@@ -20,6 +20,7 @@ export class WorkspaceController {
  plots:Plot[]=[];
  private readonly history:History<Snapshot>;
  private commandRunning=false;
+ private assertIdle(){if(this.commandRunning)throw Error('圖表命令正在處理');}
  constructor(limit=50){this.history=new History({sources:[],plots:[]},limit,copy,(a,b)=>signature(a)===signature(b));}
  get canUndo(){return this.history.canUndo;}
  get canRedo(){return this.history.canRedo;}
@@ -34,12 +35,12 @@ export class WorkspaceController {
   for(const s of sources){validateSourceInfo(s);if(!(s.bytes instanceof ArrayBuffer))throw Error('來源資料格式錯誤');if(ids.has(s.id))throw Error('重複來源識別');ids.add(s.id);}
   for(const id of sourceUsage(plots).keys())if(!ids.has(id))throw Error('圖表來源不存在');
  }
- commit(){this.validate(this.sources,this.plots);checkSourceSizes(this.retainedSources.map(s=>s.bytes.byteLength));return this.history.commit({sources:this.liveSources,plots:this.plots});}
+ commit(){this.assertIdle();this.validate(this.sources,this.plots);checkSourceSizes(this.retainedSources.map(s=>s.bytes.byteLength));return this.history.commit({sources:this.liveSources,plots:this.plots});}
  /** Lifecycle commands validate a detached candidate before publishing any history or state.
   * The verifier receives a separate copy of each changed plot; a failing verifier cannot
   * mutate the candidate. Existing mutable UI drafts remain a transitional compatibility path. */
  executePlotCommand(command:PlotCommand,verify:(plot:Plot)=>void):boolean{
-  if(this.commandRunning)throw Error('圖表命令正在處理');
+  this.assertIdle();
   this.commandRunning=true;
   try{
    const current=this.history.current.plots;
@@ -54,18 +55,18 @@ export class WorkspaceController {
    return changed;
   }finally{this.commandRunning=false;}
  }
- private publishSources(next:Source[]){this.validate(next,this.plots);const changed=this.history.commit({sources:next,plots:this.plots});this.liveSources=next;return changed;}
- reset(sources=this.sources,plots=this.plots){this.validate(sources,plots);const next=copy({sources:[...sources],plots});this.history.reset(next);this.liveSources=next.sources;this.plots=next.plots;}
- clearHistory(){this.history.reset({sources:this.liveSources,plots:this.plots});}
+ private publishSources(next:Source[]){this.assertIdle();this.validate(next,this.plots);const changed=this.history.commit({sources:next,plots:this.plots});this.liveSources=next;return changed;}
+ reset(sources=this.sources,plots=this.plots){this.assertIdle();this.validate(sources,plots);const next=copy({sources:[...sources],plots});this.history.reset(next);this.liveSources=next.sources;this.plots=next.plots;}
+ clearHistory(){this.assertIdle();this.history.reset({sources:this.liveSources,plots:this.plots});}
  private apply(s:Snapshot){this.liveSources=s.sources;this.plots=s.plots;}
- undo(){this.apply(this.history.undo());}
- redo(){this.apply(this.history.redo());}
+ undo(){this.assertIdle();this.apply(this.history.undo());}
+ redo(){this.assertIdle();this.apply(this.history.redo());}
  historicalUsage(id:string){return this.history.some(s=>sourceUsage(s.plots).has(id));}
  removalReason(id:string){return removalReason(id,this.plots,v=>this.historicalUsage(v));}
- rename(id:string,value:string){const s=this.sources.find(v=>v.id===id);if(!s)throw Error('來源不存在');const n=renameSource(s,value);return this.publishSources(this.sources.map(v=>v.id===id?n:v));}
+ rename(id:string,value:string){this.assertIdle();const s=this.sources.find(v=>v.id===id);if(!s)throw Error('來源不存在');const n=renameSource(s,value);return this.publishSources(this.sources.map(v=>v.id===id?n:v));}
  /** Import was staged against the union of live and retained raw sources. Do not revive
   * unrelated removed sources. Reimport of a retained source reuses its original buffer. */
- importSelected(selected:readonly Source[]){
+ importSelected(selected:readonly Source[]){this.assertIdle();
   const retained=new Map(this.retainedSources.map(s=>[s.id,s]));const byId=new Map(this.sources.map(s=>[s.id,s]));
   for(const s of selected){validateSourceInfo(s);const known=retained.get(s.id);if(known&&(known.name!==s.name||known.bytes!==s.bytes))throw Error('已保留來源必須沿用原始緩衝區與檔名');if(!known)retained.set(s.id,s);if(!byId.has(s.id))byId.set(s.id,known??s);}
   const next=[...byId.values()];this.validate(next,this.plots);checkSourceSizes([...retained.values()].map(s=>s.bytes.byteLength));return this.publishSources(next);
@@ -77,5 +78,5 @@ export class WorkspaceController {
   for(const id of unique){const s=byId.get(id);if(!s)throw Error('來源不存在');const reason=current.has(id)?'目前圖表仍使用此來源（含隱藏與衍生曲線）':historical.has(id)?'復原／重做紀錄仍使用此來源；請先清除圖表歷史':undefined;if(reason)throw Error(`${s.alias??s.name}：${reason}`);}
   return unique;
  }
- remove(ids:readonly string[]){const unique=this.validateRemoval(ids);return unique.size?this.publishSources(this.sources.filter(s=>!unique.has(s.id))):false;}
+ remove(ids:readonly string[]){this.assertIdle();const unique=this.validateRemoval(ids);return unique.size?this.publishSources(this.sources.filter(s=>!unique.has(s.id))):false;}
 }

@@ -68,3 +68,50 @@ test('pure planner never mutates its input and rejects invalid move direction',(
  result[0].title='changed';assert.deepEqual(initial.map(p=>p.title),['Plot','Plot']);
  assert.throws(()=>applyPlotCommand(initial,{type:'move',id:'q',direction:0}),/排序方向/);
 });
+
+test('trace commands isolate source identity, style changes and associated markers in one undo step',()=>{
+ const w=new WorkspaceController();w.importSelected([source]);add(w,plot());
+ const dispatch=command=>w.executePlotCommand(command,accept);
+ dispatch({type:'trace-add',plotId:'p',trace});dispatch({type:'trace-add',plotId:'p',trace:{...trace,id:'u'}});
+ dispatch({type:'marker-add',plotId:'p',traceId:'t',index:0});
+ dispatch({type:'marker-add',plotId:'p',traceId:'u',index:1});
+ dispatch({type:'trace-edit',plotId:'p',traceId:'t',patch:{name:'Renamed',pointCount:10,hidden:true}});
+ assert.equal(w.plots[0].traces[0].name,'Renamed');
+ assert.equal(w.plots[0].traces[0].sourceId,source.id);
+ assert.throws(()=>dispatch({type:'trace-edit',plotId:'p',traceId:'t',patch:{sourceId:'other'}}),/不允許/);
+ assert.throws(()=>dispatch({type:'trace-edit',plotId:'p',traceId:'t',patch:{pointCount:0}}),/指定資料點數/);
+ dispatch({type:'trace-remove',plotId:'p',traceId:'t'});
+ assert.deepEqual(w.plots[0].markers.map(m=>m.traceId),['u']);
+ w.undo();assert.equal(w.plots[0].traces.length,2);assert.equal(w.plots[0].markers.length,2);
+ w.redo();assert.equal(w.plots[0].traces.length,1);
+});
+test('marker commands preserve numbering, reject stale indices and failed numeric preflight',()=>{
+ const w=new WorkspaceController();w.importSelected([source]);add(w,{...plot(),traces:[trace],markers:[{traceId:'t',index:0}]});
+ const dispatch=command=>w.executePlotCommand(command,accept);
+ dispatch({type:'marker-add',plotId:'p',traceId:'t',index:2});
+ assert.deepEqual(w.plots[0].markers.map(m=>m.number),[1,2]);
+ const expected=structuredClone(w.plots[0].markers[1]);
+ dispatch({type:'marker-update',plotId:'p',slot:1,expected,index:3});
+ assert.throws(()=>dispatch({type:'marker-remove',plotId:'p',slot:1,expected}),/已變更/);
+ assert.throws(()=>w.executePlotCommand({type:'marker-add',plotId:'p',traceId:'t',index:999},()=>{throw Error('invalid sample')}),/invalid sample/);
+ assert.equal(w.plots[0].markers.length,2);
+ dispatch({type:'marker-remove',plotId:'p',slot:1,expected:w.plots[0].markers[1]});
+ assert.deepEqual(w.plots[0].markers.map(m=>m.number),[1]);
+ w.undo();assert.equal(w.plots[0].markers[1].index,3);
+});
+test('trace edit and marker update no-op keep redo available',()=>{
+ const w=new WorkspaceController();w.importSelected([source]);add(w,{...plot(),traces:[trace],markers:[{traceId:'t',index:0}]});
+ add(w,plot('q'));w.undo();
+ assert.equal(w.executePlotCommand({type:'trace-edit',plotId:'p',traceId:'t',patch:{name:trace.name}},accept),false);
+ assert.equal(w.executePlotCommand({type:'marker-update',plotId:'p',slot:0,expected:w.plots[0].markers[0],index:0},accept),false);
+ assert.equal(w.canRedo,true);
+});
+test('preflight cannot re-enter command or legacy mutators and change history',()=>{
+ const w=new WorkspaceController();w.importSelected([source]);add(w,plot());add(w,plot('q'));w.undo();
+ const state=w.committedPlots;
+ for(const mutate of [()=>w.undo(),()=>w.redo(),()=>w.reset(),()=>w.clearHistory(),()=>w.rename(source.id,'alias'),()=>w.remove([source.id]),()=>w.importSelected([]),()=>w.commit(),()=>add(w,plot('nested'))]){
+  assert.throws(()=>w.executePlotCommand({type:'add',plot:plot('r')},mutate),/圖表命令正在處理/);
+  assert.deepEqual(w.committedPlots,state);assert.equal(w.canRedo,true);assert.equal(w.sources[0].alias,undefined);
+ }
+ assert.equal(add(w,plot('r')),true);
+});

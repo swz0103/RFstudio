@@ -1,5 +1,6 @@
 import type { Source } from '../../packages/model/source';
-import { renderPlot, type Plot, type Curve } from '../../packages/chart/multi';
+import type { Plot } from '../../packages/model/plot';
+import type { TracePatch } from '../../packages/app/plot-commands';
 import { traceStyleControls } from './trace-style-controls';
 import type { PlotControlActions } from './plot-control-actions';
 function sourceCaption(t: Plot['traces'][number], byId: ReadonlyMap<string, Source>): HTMLElement {
@@ -9,25 +10,24 @@ function sourceCaption(t: Plot['traces'][number], byId: ReadonlyMap<string, Sour
     caption.textContent = t.derivation ? `實際運算來源：A ${label(t.derivation.a.sourceId)}；B ${label(t.derivation.b.sourceId)}` : `實際來源：${label(t.sourceId)}`;
     return caption;
 }
-export function curveSettings(p: Plot, byId: ReadonlyMap<string, Source>, resolvePlot: (plot: Plot) => Curve[], actions: PlotControlActions): HTMLElement {
-    const { option, btn, renderPlots, report } = actions;
+export function curveSettings(p: Plot, byId: ReadonlyMap<string, Source>, actions: PlotControlActions): HTMLElement {
+    const { option, btn, dispatch, report } = actions;
     const ul = document.createElement('ul');
     for (const t of p.traces) {
+        const edit=(patch:TracePatch)=>dispatch({type:'trace-edit',plotId:p.id,traceId:t.id,patch});
         const li = document.createElement('li');
         const c = document.createElement('input');
         c.type = 'color';
         c.value = t.color;
         c.setAttribute('aria-label', '曲線顏色');
         c.onchange = () => {
-            t.color = c.value;
-            renderPlots();
+            if(!edit({color:c.value}))c.value=t.color;
         };
         const n = document.createElement('input');
         n.value = t.name;
         n.setAttribute('aria-label', '曲線名稱');
         n.onchange = () => {
-            t.name = n.value;
-            renderPlots();
+            if(!edit({name:n.value}))n.value=t.name;
         };
         const ax = document.createElement('select');
         ax.setAttribute('aria-label', 'Y 軸位置');
@@ -36,8 +36,7 @@ export function curveSettings(p: Plot, byId: ReadonlyMap<string, Source>, resolv
         ax.value = t.axis ?? 'left';
         ax.hidden = p.kind !== 'xy';
         ax.onchange = () => {
-            t.axis = ax.value as 'left' | 'right';
-            renderPlots();
+            if(!edit({axis:ax.value as 'left'|'right'}))ax.value=t.axis??'left';
         };
         const hide = document.createElement('input');
         hide.type = 'checkbox';
@@ -45,21 +44,7 @@ export function curveSettings(p: Plot, byId: ReadonlyMap<string, Source>, resolv
         hide.title = '顯示曲線';
         hide.setAttribute('aria-label', '顯示曲線');
         hide.onchange = () => {
-            const before = t.hidden;
-            try {
-                const candidate = { ...p, traces: p.traces.map(q => q.id === t.id ? { ...q, hidden: !hide.checked } : q) };
-                renderPlot(candidate, resolvePlot(candidate));
-                t.hidden = !hide.checked;
-                renderPlots();
-            }
-            catch (e) {
-                if (before === undefined)
-                    delete t.hidden;
-                else
-                    t.hidden = before;
-                hide.checked = !before;
-                report(String(e));
-            }
+            if(!edit({hidden:!hide.checked}))hide.checked=!t.hidden;
         };
         const dash = document.createElement('select');
         dash.setAttribute('aria-label', '曲線線型');
@@ -67,27 +52,14 @@ export function curveSettings(p: Plot, byId: ReadonlyMap<string, Source>, resolv
             option(dash, v, l);
         dash.value = t.dash ?? '';
         dash.onchange = () => {
-            t.dash = dash.value;
-            renderPlots();
+            if(!edit({dash:dash.value}))dash.value=t.dash??'';
         };
         li.append(hide, c, n, ax, dash, btn('移除', () => {
-            p.traces = p.traces.filter(q => q.id !== t.id);
-            p.markers = p.markers.filter(m => m.traceId !== t.id);
-            renderPlots();
+            dispatch({type:'trace-remove',plotId:p.id,traceId:t.id});
         }));
         li.append(sourceCaption(t, byId));
         li.append(traceStyleControls(t, next => {
-            const preview = { ...p, traces: p.traces.map(q => q.id === t.id ? { ...q, ...next } : q) };
-            renderPlot(preview, resolvePlot(preview));
-            const before = p.traces;
-            p.traces = preview.traces;
-            try {
-                renderPlots();
-            }
-            catch (e) {
-                p.traces = before;
-                throw e;
-            }
+            edit(next);
         }, e => { report(String(e)); }));
         ul.append(li);
     }

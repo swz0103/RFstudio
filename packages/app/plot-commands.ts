@@ -1,5 +1,10 @@
 import type {Plot} from '../model/plot';
 import {movePlot} from '../model/plot-view';
+import {appendMarker,type Marker} from '../model/marker';
+
+type Trace=Plot['traces'][number];
+export type TracePatch=Partial<Pick<Trace,'name'|'color'|'axis'|'hidden'|'width'|'dash'|'display'|'symbol'|'pointSize'|'pointCount'>>;
+const tracePatchKeys=new Set(['name','color','axis','hidden','width','dash','display','symbol','pointSize','pointCount']);
 
 /** Explicit synchronous plot lifecycle commands. No DOM, cache or history effects. */
 export type PlotCommand =
@@ -7,7 +12,13 @@ export type PlotCommand =
  | {type:'duplicate';id:string;newId:string}
  | {type:'remove';id:string}
  | {type:'move';id:string;direction:-1|1}
- | {type:'replace';plots:readonly Plot[]};
+ | {type:'replace';plots:readonly Plot[]}
+ | {type:'trace-add';plotId:string;trace:Trace}
+ | {type:'trace-edit';plotId:string;traceId:string;patch:TracePatch}
+ | {type:'trace-remove';plotId:string;traceId:string}
+ | {type:'marker-add';plotId:string;traceId:string;index:number}
+ | {type:'marker-update';plotId:string;slot:number;expected:Marker;index:number}
+ | {type:'marker-remove';plotId:string;slot:number;expected:Marker};
 
 /** Construct a detached candidate. Replace is reserved for a staged source
  * rebind and may not alter plot identity, membership or order. */
@@ -15,6 +26,12 @@ export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Pl
  const plots=structuredClone([...current]);
  const locate=(id:string)=>{const index=plots.findIndex(p=>p.id===id);if(index<0)throw Error('圖表不存在');return index;};
  const ensureNew=(id:string)=>{if(plots.some(p=>p.id===id))throw Error('圖表識別重複');};
+ const findTrace=(p:Plot,id:string)=>{const index=p.traces.findIndex(t=>t.id===id);if(index<0)throw Error('曲線不存在');return index;};
+ const checkMarker=(p:Plot,slot:number,expected:Marker)=>{
+  const m=Number.isSafeInteger(slot)&&slot>=0?p.markers[slot]:undefined;
+  if(!m||m.traceId!==expected.traceId||m.index!==expected.index||m.number!==expected.number)throw Error('標記不存在或已變更');
+  return m;
+ };
  switch(command.type){
   case 'add':ensureNew(command.plot.id);plots.push(structuredClone(command.plot));return plots;
   case 'duplicate':{
@@ -28,5 +45,34 @@ export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Pl
   case 'replace':
    if(command.plots.length!==plots.length||command.plots.some((p,i)=>p.id!==plots[i].id))throw Error('替換不得改變圖表識別或順序');
    return structuredClone([...command.plots]);
+  case 'trace-add':{
+   const p=plots[locate(command.plotId)];
+   if(p.traces.some(t=>t.id===command.trace.id))throw Error('曲線識別重複');
+   p.traces.push(structuredClone(command.trace));return plots;
+  }
+  case 'trace-edit':{
+   const p=plots[locate(command.plotId)],t=p.traces[findTrace(p,command.traceId)];
+   if(Object.keys(command.patch).some(key=>!tracePatchKeys.has(key)))throw Error('不允許修改曲線來源或識別');
+   Object.assign(t,structuredClone(command.patch));return plots;
+  }
+  case 'trace-remove':{
+   const p=plots[locate(command.plotId)];
+   p.traces.splice(findTrace(p,command.traceId),1);
+   p.markers=p.markers.filter(m=>m.traceId!==command.traceId);return plots;
+  }
+  case 'marker-add':{
+   const p=plots[locate(command.plotId)];findTrace(p,command.traceId);
+   if(!Number.isSafeInteger(command.index)||command.index<0)throw Error('標記設定錯誤');
+   appendMarker(p.markers,command.traceId,command.index);return plots;
+  }
+  case 'marker-update':{
+   const p=plots[locate(command.plotId)],m=checkMarker(p,command.slot,command.expected);
+   if(!Number.isSafeInteger(command.index)||command.index<0)throw Error('標記設定錯誤');
+   m.index=command.index;return plots;
+  }
+  case 'marker-remove':{
+   const p=plots[locate(command.plotId)];checkMarker(p,command.slot,command.expected);
+   p.markers.splice(command.slot,1);return plots;
+  }
  }
 }

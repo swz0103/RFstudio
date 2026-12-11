@@ -1,4 +1,4 @@
-import { appendMarker, markerNumbers } from '../../packages/model/marker';
+import { markerNumbers } from '../../packages/model/marker';
 import { rfMarkerDetails, nearestRfFrequency } from '../../packages/app/rf-marker';
 import type { ParsedSource } from '../../packages/model/dataset';
 import { validateSelection } from '../../packages/app/resolve-plot';
@@ -37,7 +37,7 @@ export function markerControls(p: Plot, curves: Curve[], lookup: Lookup, actions
     HTMLElement,
     HTMLElement
 ] {
-    const { option, btn, renderPlots, report } = actions;
+    const { option, btn, dispatch, report } = actions;
     const marker = document.createElement('div');
     marker.className = 'plot-controls';
     const tr = document.createElement('select');
@@ -54,8 +54,7 @@ export function markerControls(p: Plot, curves: Curve[], lookup: Lookup, actions
         const v = Number(input.value), i = p.kind === 'xy' ? nearest(c.points, v) : v;
         if (!Number.isSafeInteger(i) || i < 0 || i >= c.points.length || !Number.isFinite(c.points[i].x) || !Number.isFinite(c.points[i].y))
             throw Error('無有效資料點');
-        appendMarker(p.markers, c.id, i);
-        renderPlots();
+        dispatch({type:'marker-add',plotId:p.id,traceId:c.id,index:i});
     }));
     if (p.kind !== 'xy') {
         const f = document.createElement('input');
@@ -70,8 +69,7 @@ export function markerControls(p: Plot, curves: Curve[], lookup: Lookup, actions
             const { net, i, j } = rfSelection(p, tr.value, lookup), k = nearestRfFrequency(net, i, j, Number(f.value) * 1e9);
             if (k < 0)
                 throw Error('無有效資料點');
-            appendMarker(p.markers, tr.value, k);
-            renderPlots();
+            dispatch({type:'marker-add',plotId:p.id,traceId:tr.value,index:k});
         }));
     }
     if (p.kind === 'xy') {
@@ -81,8 +79,7 @@ export function markerControls(p: Plot, curves: Curve[], lookup: Lookup, actions
                 const i = extremum(c.points, k);
                 if (i < 0)
                     throw Error('無有效資料');
-                appendMarker(p.markers, c.id, i);
-                renderPlots();
+                dispatch({type:'marker-add',plotId:p.id,traceId:c.id,index:i});
             }));
         marker.append(btn('目標值搜尋', () => {
             if (!input.value.trim())
@@ -102,15 +99,14 @@ export function markerControls(p: Plot, curves: Curve[], lookup: Lookup, actions
         const row = document.createElement('p');
         row.textContent = p.kind === 'xy' ? `M${numbers[i]} · ${q.x.toPrecision(6)}, ${q.y.toPrecision(6)}` : `M${numbers[i]} · ${rfMarkerCaption(p, m, lookup)}`;
         row.append(btn('移除', () => {
-            p.markers.splice(i, 1);
-            renderPlots();
+            dispatch({type:'marker-remove',plotId:p.id,slot:i,expected:m});
         }));
         list.append(row);
     }
     return [marker, list];
 }
 export function markerOperations(p: Plot, curves: Curve[], lookup: Lookup, actions: PlotControlActions): HTMLElement {
-    const { option, btn, renderPlots, report } = actions;
+    const { option, btn, dispatch, report } = actions;
     const m = document.createElement('div');
     m.className = 'plot-controls';
     const aa = document.createElement('select'), bb = document.createElement('select');
@@ -142,8 +138,7 @@ export function markerOperations(p: Plot, curves: Curve[], lookup: Lookup, actio
         const idx = +aa.value, { c } = marker(idx), v = +pos.value, k = p.kind === 'xy' ? nearest(c.points, v) : v;
         if (!Number.isSafeInteger(k) || k < 0 || k >= c.points.length || ![c.points[k].x, c.points[k].y].every(Number.isFinite))
             throw Error('無有效資料點');
-        p.markers[idx].index = k;
-        renderPlots();
+        dispatch({type:'marker-update',plotId:p.id,slot:idx,expected:p.markers[idx],index:k});
     }));
     m.append(btn('匯出標記 CSV', () => {
         const rf = p.kind !== 'xy';
