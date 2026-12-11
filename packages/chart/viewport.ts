@@ -1,0 +1,43 @@
+import {chartGeometry} from '../model/plot-geometry';
+import type {Plot,Curve} from './multi';
+import {Axis,Settings,defaults,domainFromExtents,transform,validateSettings} from './settings';
+export type Range=[number,number];
+export const xyLayout=(dual:boolean)=>({width:900,height:520,left:76,right:dual?76:22,top:45,bottom:65});
+export function viewport(plot:Plot,curves:Curve[]){
+  const cfg=plot.settings??defaults(), visible=curves.filter(c=>!c.hidden);
+  const dual=visible.some(c=>c.axis==='right');
+  // A point must be drawable on BOTH axes; scan each curve only once.
+  const bounds={x:[Infinity,-Infinity],left:[Infinity,-Infinity],right:[Infinity,-Infinity]};
+  const add=(key:'x'|'left'|'right',v:number)=>{const a=bounds[key];if(v<a[0])a[0]=v;if(v>a[1])a[1]=v;};
+  for(const c of visible){const axis=c.axis??'left';for(const q of c.points){const x=transform(q.x,cfg.x),y=transform(q.y,cfg[axis]);if(Number.isFinite(x)&&Number.isFinite(y)){add('x',x);add(axis,y);}}}
+  const range=(key:'x'|'left'|'right')=>domainFromExtents(bounds[key][0],bounds[key][1],cfg[key]);
+  return {layout:chartGeometry(plot,visible.length,dual).layout,dual,x:range('x'),left:range('left'),right:range('right')};
+}
+function fromRange(axis:Axis,range:Range):Axis{
+  const [a,b]=range.map(v=>axis.scale==='log'?10**v:v);
+  if(!Number.isFinite(a)||!Number.isFinite(b)||a>=b||(axis.scale==='log'&&a<=0))throw Error('超出可顯示座標範圍');
+  return {scale:axis.scale,min:a,max:b};
+}
+function clamp(v:number){return Math.max(0,Math.min(1,v));}
+export function zoomRange(range:Range,anchor:number,factor:number):Range{
+  if(!Number.isFinite(factor)||factor<=0||!Number.isFinite(anchor))throw Error('縮放參數錯誤');
+  const [a,b]=range,t=a+(b-a)*clamp(anchor);return [t+(a-t)*factor,t+(b-t)*factor];
+}
+export function panRange(range:Range,fraction:number):Range{
+  if(!Number.isFinite(fraction))throw Error('平移參數錯誤');
+  const d=(range[1]-range[0])*fraction;return [range[0]+d,range[1]+d];
+}
+export function selectRange(range:Range,a:number,b:number):Range{
+  if(!Number.isFinite(a)||!Number.isFinite(b))throw Error('框選參數錯誤');
+  const lo=clamp(Math.min(a,b)),hi=clamp(Math.max(a,b));
+  if(hi-lo<.005)throw Error('框選範圍過小');return [range[0]+lo*(range[1]-range[0]),range[0]+hi*(range[1]-range[0])];
+}
+export function changeView(plot:Plot,curves:Curve[],operation:(range:Range,key:'x'|'left'|'right')=>Range):Settings{
+  if(plot.kind!=='xy')throw Error('僅支援直角座標圖');
+  const cfg=structuredClone(plot.settings??defaults()),v=viewport(plot,curves);
+  for(const key of ['x','left','right'] as const){if(key==='right'&&!v.dual)continue;cfg[key]=fromRange(cfg[key],operation(v[key],key));}
+  validateSettings(cfg);return cfg;
+}
+export function resetView(plot:Plot):Settings{
+  const cfg=structuredClone(plot.settings??defaults());for(const key of ['x','left','right'] as const)cfg[key]={scale:cfg[key].scale};return cfg;
+}

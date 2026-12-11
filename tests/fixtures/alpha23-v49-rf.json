@@ -1,0 +1,245 @@
+{
+  "format": "RF Studio Plot",
+  "version": 1,
+  "mode": "smith",
+  "data": [
+    {
+      "name": "asymmetric.s2p",
+      "sheets": [
+        {
+          "name": "S-Parameter",
+          "cols": [
+            "Frequency (Hz)",
+            "S11 (dB)",
+            "S11 (Phase °)",
+            "S11 (Magnitude)",
+            "S11 (Real)",
+            "S11 (Imag)",
+            "S21 (dB)",
+            "S21 (Phase °)",
+            "S21 (Magnitude)",
+            "S21 (Real)",
+            "S21 (Imag)",
+            "S12 (dB)",
+            "S12 (Phase °)",
+            "S12 (Magnitude)",
+            "S12 (Real)",
+            "S12 (Imag)",
+            "S22 (dB)",
+            "S22 (Phase °)",
+            "S22 (Magnitude)",
+            "S22 (Real)",
+            "S22 (Imag)"
+          ],
+          "rows": [
+            [
+              1000000000,
+              -8.860566476931632,
+              56.309932474020215,
+              0.3605551275463989,
+              0.19999999999999998,
+              0.3,
+              -1.8708664335714449,
+              -29.74488129694223,
+              0.8062257748298549,
+              0.7,
+              -0.4,
+              -25.37602002101044,
+              21.801409486351808,
+              0.05385164807134504,
+              0.05,
+              0.019999999999999997,
+              -10,
+              161.56505117707798,
+              0.31622776601683794,
+              -0.3,
+              0.10000000000000002
+            ],
+            [
+              2000000000,
+              -8.860566476931632,
+              56.309932474020215,
+              0.3605551275463989,
+              0.19999999999999998,
+              0.3,
+              -3.9794000867203754,
+              -18.434948822922014,
+              0.6324555320336759,
+              0.6,
+              -0.20000000000000004,
+              -21.366771398795443,
+              -20.556045219583464,
+              0.0854400374531753,
+              0.07999999999999999,
+              -0.029999999999999992,
+              -6.9897000433601875,
+              153.43494882292202,
+              0.447213595499958,
+              -0.4,
+              0.2000000000000001
+            ]
+          ],
+          "rf": true,
+          "z0": 75
+        }
+      ]
+    }
+  ],
+  "settings": {
+    "xScale": "linear",
+    "yScale": "linear",
+    "y2Scale": "linear",
+    "y2min": "",
+    "y2max": "",
+    "y2label": "",
+    "source": 0,
+    "sheet": 0,
+    "title": "",
+    "xlabel": "",
+    "ylabel": "",
+    "xmin": "",
+    "xmax": "",
+    "ymin": "",
+    "ymax": "",
+    "grid": true,
+    "legend": true,
+    "kind": "line",
+    "bg": "#ffffff",
+    "font": 12,
+    "fontFamily": "Arial",
+    "textColor": "#23384f",
+    "titleSize": 20,
+    "labelSize": 14,
+    "legendSize": 12,
+    "gridColor": "#dde4ec",
+    "gridWidth": 1,
+    "gridDash": "",
+    "gridX": true,
+    "gridY": true,
+    "minorGrid": false,
+    "axisColor": "#23384f",
+    "axisWidth": 1,
+    "xTicks": 6,
+    "yTicks": 5,
+    "decimals": "auto",
+    "boldTitle": true,
+    "showTitle": true,
+    "showLabels": true,
+    "border": true,
+    "legendPos": "bottom",
+    "plotBg": "#ffffff",
+    "exportScale": 2,
+    "pointMode": "off",
+    "pointCount": 20,
+    "pointShape": "circle",
+    "pointSize": 4,
+    "pointOpacity": 100,
+    "rfGrid": "zy",
+    "rfRadius": 0,
+    "smithDensity": "dense",
+    "smithLabelSize": 8,
+    "smithLabelColor": "#747474",
+    "smithGridColor": "#a0a0a0",
+    "smithZColor": "#6386b1",
+    "smithYColor": "#b77e72",
+    "smithGridWidth": 0.6,
+    "smithLabels": true,
+    "rfTitleSmith": "史密斯圖",
+    "rfTitlePolar": "極座標圖",
+    "legendColumns": 0,
+    "legendDirection": "auto",
+    "legendOpacity": 96,
+    "legendBorder": true,
+    "legendBackground": "#ffffff"
+  },
+  "stores": {
+    "xy": {
+      "curves": [
+        {
+          "source": 0,
+          "sheet": 0,
+          "x": 0,
+          "y": 1,
+          "scale": 1000000000,
+          "name": "S11 dB",
+          "color": "#123456",
+          "width": 2,
+          "dash": ""
+        }
+      ],
+      "markers": []
+    },
+    "smith": {
+      "curves": [
+        {
+          "source": 0,
+          "sheet": 0,
+          "x": 4,
+          "y": 5,
+          "scale": 1,
+          "rfParam": "S11",
+          "z0": 75,
+          "color": "#315d89",
+          "width": 2,
+          "dash": "",
+          "name": "S11"
+        }
+      ],
+      "markers": [
+        {
+          "id": 1,
+          "x": 0.19999999999999998,
+          "y": 0.3,
+          "f": 2000000000,
+          "curveIndex": 0
+        }
+      ]
+    },
+    "polar": {
+      "curves": [
+        {
+          "source": 0,
+          "sheet": 0,
+          "x": 9,
+          "y": 10,
+          "scale": 1,
+          "rfParam": "S21",
+          "z0": 75,
+          "color": "#315d89",
+          "width": 2,
+          "dash": "",
+          "name": "S21"
+        },
+        {
+          "source": 0,
+          "sheet": 0,
+          "x": 14,
+          "y": 15,
+          "scale": 1,
+          "rfParam": "S12",
+          "z0": 75,
+          "color": "#315d89",
+          "width": 2,
+          "dash": "",
+          "name": "S12"
+        }
+      ],
+      "markers": [
+        {
+          "id": 2,
+          "x": 0.05,
+          "y": 0.019999999999999997,
+          "f": 1000000000,
+          "curveIndex": 1
+        }
+      ]
+    }
+  },
+  "panels": {
+    "pLeft": true,
+    "pRight": true,
+    "pBottom": true,
+    "pProp": "chart",
+    "pLower": "curves"
+  }
+}

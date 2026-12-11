@@ -1,0 +1,13 @@
+const {test}=require('node:test'),a=require('node:assert/strict');
+const {curveMath}=require('../build/packages/chart/operations');
+const {validatePlots,packWorkspace,unpackWorkspace}=require('../build/packages/project/workspace');
+const {inspectLegacy}=require('../build/packages/project/archive');
+const {sha256}=require('../build/packages/platform/storage');
+const {defaults,validateSettings}=require('../build/packages/chart/settings');
+const {renderPlot}=require('../build/packages/chart/multi');
+const points=(x,y)=>x.map((v,i)=>({x:v,y:y[i]}));
+const base={id:'p',title:'test',kind:'xy',grid:'z',traces:[],markers:[]};
+test('division pole between knots inserts invalid point',()=>{const r=curveMath(points([0,2],[1,1]),points([0,2],[-1,1]),'div');a.equal(r.length,3);a.equal(r[1].x,1);a.ok(Number.isNaN(r[1].y));a.equal(r[0].y,-1);a.equal(r[2].y,1)});
+test('derivation references persist and unknown sources rejected',async()=>{const b1=new TextEncoder().encode('X,Y\n0,1\n1,2').buffer,b2=new TextEncoder().encode('X,Y\n0,3\n1,4').buffer;const sources=[{id:await sha256(b1),name:'a.csv',bytes:b1},{id:await sha256(b2),name:'b.csv',bytes:b2}];const A={sourceId:sources[0].id,param:'1',mode:'table:0:0'},B={...A,sourceId:sources[1].id};const p={...base,traces:[{...A,id:'t',color:'#123456',name:'sum',derivation:{version:1,op:'add',a:A,b:B}}]};const archive=await packWorkspace(sources,[p]);a.equal(archive.version,3);a.equal(archive.operations[0].algorithm,'curve-math');await a.rejects(()=>unpackWorkspace({...archive,version:2}));a.deepEqual((await unpackWorkspace(archive)).plots,[p]);const bad=structuredClone(p);bad.traces[0].derivation.b.sourceId='missing';a.throws(()=>validatePlots([bad],sources));a.throws(()=>validatePlots([{...p,kind:'smith'}],sources));});
+test('legacy multi-page format can be inspected without modifying input',()=>{const v={format:'RF Studio Multi Plot',version:2,pages:[{name:'a',snapshot:{format:'RF Studio Plot',version:1}}],data:[{name:'x.csv',sheets:[{cols:['X','Y'],rows:[[1,2],[2,null]]}]}]};const before=JSON.stringify(v);a.deepEqual(inspectLegacy(v)[0].rows,[[1,2],[2,null]]);a.equal(JSON.stringify(v),before);a.throws(()=>inspectLegacy({...v,pages:[]}))});
+test('legend appearance validation and rendering',()=>{const settings=defaults();settings.legendStyle={background:'#ddeeff',opacity:.4,border:false,columns:2};validateSettings(settings);const svg=renderPlot({...base,settings},[{id:'t',name:'test',color:'#123456',points:[{x:1,y:2}]}]);a.match(svg,/fill="#ddeeff" fill-opacity="0.4" stroke="none"/);a.throws(()=>validateSettings({...settings,legendStyle:{...settings.legendStyle,background:'" onload="evil'}}));a.throws(()=>validateSettings({...settings,legendStyle:{...settings.legendStyle,columns:9}}));});

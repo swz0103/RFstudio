@@ -1,0 +1,8 @@
+/node_modules/
+/build/
+/release/*
+!/release/.gitkeep
+__pycache__/
+*.pyc
+.env
+.env.*
