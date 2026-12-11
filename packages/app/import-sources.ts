@@ -6,6 +6,7 @@ export interface ImportFile {name:string;size:number;arrayBuffer():Promise<Array
 export async function stageSources(current:readonly Source[],files:readonly ImportFile[],parse:(s:Source)=>Promise<unknown>):Promise<{sources:Source[];active:Source|undefined;added:Source[];selected:Source[]}> {
  if(files.length>LIMITS.sources)throw Error('匯入檔案數量超過限制');
  checkSourceSizes(files.map(f=>f.size));
+ checkSourceSizes(current.map(sourceByteLength));
  const sources=current.map(ownSource),added:Source[]=[];const byId=new Map(sources.map(s=>[s.id,s]));let active:Source|undefined;const selected=new Map<string,Source>();
  for(const f of files){
   const raw=await f.arrayBuffer();if(raw.byteLength!==f.size)throw Error('檔案長度不一致');

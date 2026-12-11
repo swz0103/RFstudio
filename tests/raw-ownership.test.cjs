@@ -43,3 +43,13 @@ test('reset admissions and detached buffers cannot corrupt a prior or current ra
  const detached=current.bytes;structuredClone(detached,{transfer:[detached]});
  assert.equal(await sha256(w.sources[0].bytes),current.id);
 });
+
+test('invalid and oversized admissions reject before publishing or cloning input buffers',()=>{
+ const w=new WorkspaceController(),s={id:'a'.repeat(64),name:'invalid.csv',bytes:{byteLength:8}};
+ assert.throws(()=>w.importSelected([s]),/來源資料格式錯誤/);
+ assert.equal(w.sources.length,0);assert.equal(w.canUndo,false);
+ const bytes=new ArrayBuffer(64*1024*1024+1);let copied=false;
+ bytes.slice=()=>{copied=true;throw Error('must not copy oversized bytes')};
+ assert.throws(()=>w.importSelected([{...s,bytes}]),/容量/);
+ assert.equal(copied,false);assert.equal(w.sources.length,0);assert.equal(w.canUndo,false);
+});

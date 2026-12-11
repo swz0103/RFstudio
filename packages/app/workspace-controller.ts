@@ -52,7 +52,7 @@ export class WorkspaceController {
    return changed;
   }finally{this.commandRunning=false;}
  }
- private publishSources(next:Source[]){this.assertIdle();this.validate(next,this.#livePlots);const changed=this.history.commit({sources:next,plots:this.#livePlots});this.liveSources=next.map(ownSource);return changed;}
+ private publishSources(next:Source[]){this.assertIdle();this.validate(next,this.#livePlots);const admitted=next.map(ownSource);const changed=this.history.commit({sources:admitted,plots:this.#livePlots});this.liveSources=admitted;return changed;}
  reset(sources=this.sources,plots=this.#livePlots){this.assertIdle();this.validate(sources,plots);const next=copy({sources:[...sources],plots:validatePlots(plots,sources)});this.history.reset(next);this.liveSources=next.sources;this.#livePlots=next.plots;}
  clearHistory(){this.assertIdle();this.history.reset({sources:this.liveSources,plots:this.#livePlots});}
  private apply(s:Snapshot){this.liveSources=s.sources;this.#livePlots=s.plots;}
@@ -65,7 +65,7 @@ export class WorkspaceController {
   * unrelated removed sources. Reimport of a retained source reuses its original buffer. */
  importSelected(selected:readonly Source[]){this.assertIdle();
   const retained=new Map(this.retainedSources.map(s=>[s.id,s]));const byId=new Map(this.sources.map(s=>[s.id,s]));
-  for(const s of selected){validateSourceInfo(s);const known=retained.get(s.id);if(known&&(known.name!==s.name||!sameSourceBytes(known,s)))throw Error('已保留來源必須沿用原始緩衝區與檔名');const admitted=known??ownSource(s);if(!known)retained.set(s.id,admitted);if(!byId.has(s.id))byId.set(s.id,admitted);}
+  for(const s of selected){validateSourceInfo(s);const known=retained.get(s.id);if(known&&(known.name!==s.name||!sameSourceBytes(known,s)))throw Error('已保留來源必須沿用原始緩衝區與檔名');if(!known)retained.set(s.id,s);if(!byId.has(s.id))byId.set(s.id,known??s);}
   const next=[...byId.values()];this.validate(next,this.#livePlots);checkSourceSizes([...retained.values()].map(sourceByteLength));return this.publishSources(next);
  }
  /** Atomic preflight: scan current and retained graph references once, including hidden and derived traces. */
