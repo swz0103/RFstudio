@@ -1,0 +1,44 @@
+name: RF Studio S0 core verification
+on:
+  push:
+    branches:
+      - refactor/scientific-plotting
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout exact branch commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Setup Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.16.0'
+      - name: Toolchain and original baseline integrity
+        run: |
+          node --version
+          npm --version
+          python3 --version
+          sha256sum -c baseline/SHA256SUMS
+      - name: Clean install and unit verification
+        run: |
+          npm ci
+          npm test
+          test -s release/RF_Studio_R2_M1_preview.html
+      - name: Regression runner orchestration
+        run: |
+          python3 -m unittest discover -s tests/e2e -p test_runner.py -v
+          python3 tests/e2e/run_regression.py --list
+      - name: Rebuild independent Alpha 0.30 compatibility baseline
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/rfstudio-alpha30" 008b10d173a5c4f822aac70b0db510dc347c0fa2
+          cd "$RUNNER_TEMP/rfstudio-alpha30"
+          npm ci
+          npm run build
+          test -s release/RF_Studio_R2_M1_preview.html
+          sha256sum release/RF_Studio_R2_M1_preview.html
