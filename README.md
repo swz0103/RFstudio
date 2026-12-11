@@ -36,3 +36,5 @@ cd -
 ```
 
 Bash 設定 `export RF_BASELINE_HTML="$(cd ../RFstudio-alpha30 && pwd)/release/RF_Studio_R2_M1_preview.html"`；PowerShell 設定 `$env:RF_BASELINE_HTML=(Resolve-Path ../RFstudio-alpha30/release/RF_Studio_R2_M1_preview.html).Path`。請從現行分支目錄執行。runner 檢查基準位置、提交與 tracked 檔案無修改，但不能單獨證明被忽略的 HTML 是新建置產物，因此仍須執行上述乾淨建置。測試的 set_content/hash bridge 不代表正式 origin 永久儲存驗收。
+
+第二分支的 GitHub Actions [S0 驗證](https://github.com/swz0103/RFstudio/actions) 分開執行 core 與 browser 工作，僅文件修改不觸發。實際結果與限制見統一規格第 10 節。

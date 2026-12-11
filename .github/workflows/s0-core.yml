@@ -3,6 +3,9 @@ on:
   push:
     branches:
       - refactor/scientific-plotting
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
 permissions:
   contents: read
 jobs:
@@ -42,3 +45,41 @@ jobs:
           npm run build
           test -s release/RF_Studio_R2_M1_preview.html
           sha256sum release/RF_Studio_R2_M1_preview.html
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact branch commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Setup Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.16.0'
+      - name: Build current and fixed Alpha 0.30 baseline
+        run: |
+          npm ci
+          npm run build
+          git worktree add --detach "$RUNNER_TEMP/rfstudio-alpha30" 008b10d173a5c4f822aac70b0db510dc347c0fa2
+          cd "$RUNNER_TEMP/rfstudio-alpha30"
+          npm ci
+          npm run build
+          echo "RF_BASELINE_HTML=$PWD/release/RF_Studio_R2_M1_preview.html" >> "$GITHUB_ENV"
+      - name: Isolated browser test dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/rf-e2e-python"
+          "$RUNNER_TEMP/rf-e2e-python/bin/python" -m pip install playwright==1.57.0 Pillow==12.0.0 openpyxl==3.1.5
+          npm install --prefix "$RUNNER_TEMP/rf-e2e-node" --save-exact --no-audit --no-fund playwright@1.57.0
+          "$RUNNER_TEMP/rf-e2e-python/bin/python" -m playwright install --with-deps chromium
+          CHROMIUM=$("$RUNNER_TEMP/rf-e2e-python/bin/python" -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          test -x "$CHROMIUM"
+          # The old Python suites expect this path. Only the ephemeral runner is affected.
+          sudo ln -sfn "$CHROMIUM" /usr/bin/chromium
+          echo "RF_CHROMIUM=$CHROMIUM" >> "$GITHUB_ENV"
+          echo "RF_PLAYWRIGHT=$RUNNER_TEMP/rf-e2e-node/node_modules/playwright" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/rf-e2e-python/bin" >> "$GITHUB_PATH"
+          "$CHROMIUM" --version
+      - name: Run all registered browser and storage suites
+        run: npm run test:e2e -- --group all

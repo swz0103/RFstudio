@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.2（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.3（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -256,7 +256,9 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 
 - 文件：舊 docs 36 份已由單一規格取代；原始基準、fixture 與工程程式不因文件整理變更。歷史可由基準提交取得。
 - 測試編排：`tests/e2e/test_runner.py` 在 Python 執行 9 項 runner 單元測試通過；這些測試驗證編排、缺少基準/執行環境、失敗/超時及狀態回傳，不是 RF 數值或瀏覽器產品測試。`--list` 列出 29 組。
-- 目前尚無第二分支全量 clean build、真實 E2E、IndexedDB 原子快照、RF 工程或跨平台驗收證據；G01/G05 基礎驗證未結案。下一步先取得固定 commit 的可重現建置與實際回歸結果，再進 S1 資料所有權與工作區命令層。
+- GitHub Actions [S0 core run 48782907811](https://github.com/swz0103/RFstudio/actions/runs/48782907811) 在提交 `3595bf5cd88ff70549cd4a0ba4e35ccf9c7c405a` 實際通過 Node 22.16.0 clean build、164/164 Node 單元測試、9/9 runner 測試、V0.49 HTML SHA-256 驗證及固定 Alpha 0.30 worktree 重建；基準 HTML SHA-256 為 `ab2990d594c7f40255ac3a36a34a03eb58fd188ea83d9419d0a91f4aacdaf9ff`。G01 基準建置已具證據；此 run 未執行瀏覽器與儲存回歸。
+- `.github/workflows/s0-core.yml` 新增獨立 browser job，在隔離環境固定 Playwright 1.57.0、Pillow 12.0.0、openpyxl 3.1.5 直接依賴，重建固定基準，執行全部 29 組已註冊腳本。Linux ephemeral runner 用相同 Chromium 供既有 Python/Node 腳本，尚不等於完整 transitive lock 或跨平台驗收。新 browser job 的實際結果須由對應 run 證實，不能以工作流程存在視為通過。
+- G05 實際相容、真實 IndexedDB 完整快照、RF 工程及跨平台驗收仍未結案；取得瀏覽器基準後再進 S1 資料所有權與工作區命令層。
 
 ## 11. 依賴導向的開發順序
 
