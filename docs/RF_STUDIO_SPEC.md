@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.1（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.2（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -221,7 +221,7 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 
 ### 9.3 現有測試入口的必要修正
 
-目前 `npm test` 為乾淨 TS 編譯及 `node --test tests/*.test.cjs`；`npm run test:e2e` 只呼叫 26 組舊 Python Chromium 腳本，未包含 Alpha 0.30 的 `alpha30.cjs`、第二分支的 `scientific-plotting-compat.cjs` 與 `storage.py`。新增統一測試入口，將上述測試依環境正確串接。固定 `RF_BASELINE_HTML` 指向從 Alpha 0.30 commit 重建的 HTML，保留 `RF_PLAYWRIGHT`、`RF_CHROMIUM` 等必要設定；基準比對不得拿第二分支自己當舊基準。release HTML 在 Git 只見 `.gitkeep`，須先建置；不能把 README 的「直接開啟」視為 checkout 已有產物。
+`npm test` 為乾淨 TS 編譯及 `node --test tests/*.test.cjs`。S0 已將 `npm run test:e2e` 統一為 29 組已選定回歸腳本（26 legacy + 2 native + 1 storage），支援分組及 `--list`，不因單一失敗忽略後續結果；選定範圍內 FAIL 或 BLOCKED 皆回傳非零。固定 `RF_BASELINE_HTML` 指向 `008b10d173a5c4f822aac70b0db510dc347c0fa2` 的乾淨 worktree 建置；runner 驗證 checkout commit、tracked 修改與檔案位置，不等同證明被忽略的 HTML 是最新建置，仍須重建。README 說明 `RF_PLAYWRIGHT`、`RF_CHROMIUM`、分組與平台限制。release HTML 在 Git 只見 `.gitkeep`，須先建置。E2E 工具版本與跨平台 Python 腳本、完整自動化基準建置仍待補齊。
 
 使用 `set_content` 或測試 hash bridge 的結果只算對應互動測試，不算真實 origin 或原生 SHA-256/持久化驗收。現有 `storage.py` 覆蓋 localhost 原檔保存、reload、讀回及下載相等，不等於完整快照交易、配額與崩潰復原。
 
@@ -239,7 +239,7 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 | A06 | `touchstone.ts` 支援 1–16 埠 S/RI/MA/DB、共同正實 Z0、部分 2.0 Full；沒有完整 2.x 規格或 2.1 宣告支援 | P01：規格矩陣、官方標準樣本、非支援形式拒絕，不假稱完整支援 |
 | A07 | `prepare-plot-load.ts` 解析候選來源並驗證選取、marker、可繪圖；`export-plot-batch.ts` 在非同步前 snapshot plot，均已抽離 | 保留有用分層；驗證實際 UI 端原子性、資料快照、失敗回復及匯出一致性 |
 | A08 | V0.49 遷移、雙軸、XY/Smith/Polar、50 步歷史、來源管理、模板與匯出等功能源碼存在；樣式/互動/列印/真實資料仍有缺口 | P01–P12：實際逐功能驗收；保留 V0.49 基準及資料安全 |
-| A09 | `run_regression.py` 不含最新 CJS 與 storage；沒有此 commit 的 CI 結果 | G01–G08：先修測試入口和環境可重現性，建立實際基準 |
+| A09 | `run_regression.py` 不含最新 CJS 與 storage；沒有此 commit 的 CI 結果 | G01–G08：已修測試入口；E2E 環境完整鎖定、乾淨建置及實際產品回歸仍待驗收 |
 | A10 | 現行正式架構為原生 TS、自建 HTML；無獨立 analysis/calibration/deembedding/rf-core、Tauri、React/Vite 實作 | F02–F08/ARCH：不可用空目錄/規格冒充已交付；按第 11 節推進 |
 | A11 | 舊 style library 為工作階段，完整圖例/曲線樣式、搜尋、持久化、進階 marker 與多圖直接操作仍不完整 | P06/P08/P10/P11：保留所有缺口，先使工作區資料可靠再完善操作 |
 | A12 | 歷史文件列出 D1–D7 舊版缺陷；D1 為固定位置解析、D2 為 localStorage 保存風險，D2–D7 的完整定義及重現證據尚未確認 | G05：盤點舊版可重現缺陷與 V0.49 fixture，未驗證者不可消失；不猜測 D2–D7 內容 |
@@ -251,6 +251,12 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - [resolve-plot.ts](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/packages/app/resolve-plot.ts)、[chart operations](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/packages/chart/operations.ts)、[RF marker](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/packages/app/rf-marker.ts)
 - [Touchstone parser](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/packages/parsers/touchstone.ts)、[binary codec](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/packages/project/binary.ts)
 - [E2E runner](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/tests/e2e/run_regression.py)、[compatibility test](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/tests/e2e/scientific-plotting-compat.cjs)
+
+### 10.1 現行 S0 驗證狀態
+
+- 文件：舊 docs 36 份已由單一規格取代；原始基準、fixture 與工程程式不因文件整理變更。歷史可由基準提交取得。
+- 測試編排：`tests/e2e/test_runner.py` 在 Python 執行 9 項 runner 單元測試通過；這些測試驗證編排、缺少基準/執行環境、失敗/超時及狀態回傳，不是 RF 數值或瀏覽器產品測試。`--list` 列出 29 組。
+- 目前尚無第二分支全量 clean build、真實 E2E、IndexedDB 原子快照、RF 工程或跨平台驗收證據；G01/G05 基礎驗證未結案。下一步先取得固定 commit 的可重現建置與實際回歸結果，再進 S1 資料所有權與工作區命令層。
 
 ## 11. 依賴導向的開發順序
 
