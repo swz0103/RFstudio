@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.9（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.10（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -232,7 +232,7 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 | ID | 來源碼觀察 | 本規格要求及處置 |
 |---|---|---|
 | A01 | 圖表、曲線、標記及圖表設定由統一命令提交；讀取 plot 為獨立快照，Legend 拖曳只改暫態 SVG | D01/D02：待本輪 CI；工作區檢視選擇及完整交易仍須整合 |
-| A02 | `storage.ts` 儲存 rawSources；main 匯入先提交記憶體，再嘗試儲存；完整快照未與來源一起保存 | D03：dirty/已保存狀態、原子持久快照與真實 origin 驗收；P0 |
+| A02 | IndexedDB v3 保留 rawSources，新增 workspaceSnapshots 的完整 binary checkpoint；明示保存/還原、CAS、revision 確認 | D03：本輪 CI，跨分頁/abort/損毀、配額/blocked/關閉與回復驗收；P0 |
 | A03 | raw source 與 parsed cache 已有獨立的所有權邊界；原始 bytes 讀取副本，NetworkView 僅標量讀取與迭代，DatasetView 凍結陣列；快取估算仍為 256 MiB | INV-01/D04/D06：本切片 CI、實際峰值、staging/生命週期驗收 |
 | A04 | `resolve-plot.ts` 和 `chart/operations.ts` 用 x/y label 判斷量綱，核心相位仍在 chart | RF-01/03/04：建立工程型別和共用數值規約，再做 M3 |
 | A05 | `chart/xy.ts` 對零幅度相位直接 atan2，`app/rf-marker.ts` 對零幅度回傳 null；`phaseCurveMath` 有 wrap，但 `delta` 純減 | RF-03：零幅度、跨 ±180°、顯示/標記語意一致性；現行相容需明確遷移 |
@@ -274,7 +274,9 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - S1 解析資料所有權切片：parser 仍回傳可寫的 `Network`/ `Dataset` transport DTO；ParsedCache 容量預檢後只複製一次，發佈凍結的 `ParsedView`。NetworkView 的 NumericVector 只提供 length、byteLength、at(index) 與 scalar iterator，不暴露 buffer、subarray 或可寫引用；DatasetView 深凍結欄、列、工作表，保留共享 sheet 身份。Chart、RF Marker、source preview、replace-source、prepare-load 及 Web 使用 read view；不改工程運算規則或檔案格式。快取讀取可共享同一不可變 view，避免每條曲線/每個 marker 複製全矩陣；取消的 pending parse 結果拒絕發佈且不得覆蓋新請求。新增 6 項 Node 測試（typed-array 邏輯區間、防修改、數值與 SVG 一致、worksheet、重複讀取、取消/重入、容量），更新既有 cache 測試的身份契約與取消結果。CI 尚待此提交驗證。非完整 parser schema 驗證，解析/複製峰值與 scalar 讀取效能仍待量測；256 MiB 為常駐估算而非真實 heap 上限。
 - [S1 解析資料 CI 48788594588](https://github.com/swz0103/RFstudio/actions/runs/48788594588)（`94da564`）實際通過 191/191 Node、9/9 runner、29/29 瀏覽器及儲存回歸，0 FAIL / 0 BLOCKED。
 - S1 工作區快照切片：`model/workspace-state.ts` 定義可保存的 preview descriptor、plotView、overviewColumns 及 revision snapshot。Controller 持有權威 presentation，讀取獨立快照；圖表/來源變更與 undo/redo 會清除失效引用，導航不進工程 Undo/Redo，避免重做被導航清除。revision 於有效工程或導航變更、reset、undo/redo 遞增，不隨 no-op 變動；為未來保存回報提供基準，尚未實作 dirty/save acknowledgement。Web 由快照渲染預覽、選取及版面；DOM 只提出變更，專案匯出使用單次 snapshot，載入在既有 parsed preflight 後一起 reset 工程與 presentation。沿用 codec 格式，新增 6 組單元測試；Alpha 0.4 瀏覽器測試增加 preview/工作表、總覽及圖表分頁完整 roundtrip，以及未提交 DOM 草稿不進專案的驗證。CI 待驗收。工程狀態已提交後 UI 刷新失敗不得逆轉有效歷史。 
-- S1 尚未結案：檔案 I/O 狀態、原子持久化、跨分頁競爭、記憶體壓力與失敗回復待處理；style library 與相機/焦點仍為 session/transient，未變更其既有保存契約。
+- [S1 工作區快照 CI 48793193130](https://github.com/swz0103/RFstudio/actions/runs/48793193130)（`51b44f7`）實際通過 197/197 Node、9/9 runner、29/29 瀏覽器及儲存回歸，確認 presentation roundtrip 與未提交 DOM 草稿不進專案。
+- S1 本機持久化切片：IndexedDB v3 加入 workspaceSnapshots，完整 binary Blob（既有 codec 的 manifest SHA-256、逐來源 SHA-256、工程/檢視 metadata）作單一原子 checkpoint；原始 rawSources library 保留且不作 restore 相依。選擇單 record 而非多 store 交易以避免跨引用孤兒、複雜 GC 和新 codec，代價為與 raw library 重複儲存、每次保存完整封裝。每 origin 一份、明示保存/還原，無自動保存；嚴格 durability 提示非斷電保證。交易內 CAS generation（128-bit random token）拒絕舊分頁寫入；成功 commit 後讀回並解碼檢查才確認 revision。保存與匯出區分，dirty badge 持續顯示；開啟外部檔案不代表本機已保存。還原先解碼/解析/圖表預檢，再 reset；歷史不永久化。新增 2 項 Node 測試、1 組 localhost 真實 IDB browser suite（v2 升級、完整 roundtrip、跨分頁 stale、實際 abort、損毀），runner 現為 30 組，待對應 CI 驗收。
+- S1 尚未結案：真實 quota/blocked/視窗關閉、資料損毀後安全重置策略、讀回驗證失敗後的處理、峰值記憶體及自動保存策略待處理。單一 checkpoint 不代表多版本備份，不保證永久保留；仍需匯出可攜專案。style library、相機/焦點仍為 session/transient。
 
 ## 11. 依賴導向的開發順序
 

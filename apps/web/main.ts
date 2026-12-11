@@ -29,6 +29,8 @@ import {BrowserParser} from './browser-parser';
 import {migrateLegacy} from '../../packages/project/legacy';
 import {exportPlotBatch} from '../../packages/app/export-plot-batch';
 import {WorkspaceController} from '../../packages/app/workspace-controller';
+import {WorkspaceSaveState} from '../../packages/app/workspace-save-state';
+import {readWorkspace,saveWorkspace} from '../../packages/platform/workspace-storage';
 import type {PlotCommand} from '../../packages/app/plot-commands';
 import {intersections,curveCsv,MathOp} from '../../packages/chart/operations';
 import {viewportControls,clearViewportTools} from './viewport-controls';
@@ -46,6 +48,8 @@ async function parseAsync(s:Source):Promise<Parsed>{return parsedCache.load(s)}
 function parsed(s:Source):Parsed{return parsedCache.get(s)}
 const $=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;const workspace=new WorkspaceController();const styleLibrary=new StyleLibrary();let serial=0;const uid=()=>Date.now().toString(36)+'-'+(++serial).toString(36);const status=$('status'),select=$<HTMLSelectElement>('param'),mode=$<HTMLSelectElement>('mode');
 const transaction=new WorkspaceTransaction();
+const saveState=new WorkspaceSaveState();
+function syncSaveState(){const el=$('workspaceSaveState');el.textContent=saveState.isSaved(workspace.revision)?'本機工作區已保存（修訂 '+workspace.revision+'）':workspace.revision===0?'本機工作區尚未保存':'本機工作區有未保存變更（修訂 '+workspace.revision+'）';}
 function pruneCache(){parsedCache.retain(workspace.retainedSources)}
 async function workspaceTask(task:()=>Promise<void>){
  if(transaction.busy)return;
@@ -53,7 +57,7 @@ async function workspaceTask(task:()=>Promise<void>){
  const panels=Array.from(document.querySelectorAll<HTMLElement>('main > :not(#status)'));
  const prior=panels.map(p=>p.inert);
  try{await transaction.run(async()=>{for(const p of panels)p.inert=true;status.textContent='工作區處理中…';try{await task()}finally{pruneCache();}})}
- catch(e){status.textContent=String(e)}finally{panels.forEach((p,i)=>p.inert=prior[i]);}
+ catch(e){status.textContent=String(e)}finally{panels.forEach((p,i)=>p.inert=prior[i]);syncSaveState();}
 }
 function option(s:HTMLSelectElement,value:string,label:string){const o=document.createElement('option');o.value=value;o.textContent=label;s.append(o)}
 /** DOM controls propose a selection. The controller owns the accepted selection. */
@@ -87,7 +91,7 @@ function renderPreview(){
  $('source').textContent=s.id;$('title').textContent=select.selectedOptions[0]?.textContent+' · '+sourceLabel(s);
 }
 function setPreview(view:TraceInput|null){
- workspace.setPresentation({...workspace.presentation,view},verifyPreview);renderPreview();
+ workspace.setPresentation({...workspace.presentation,view},verifyPreview);syncSaveState();renderPreview();
 }
 function activate(s:Source){setPreview(defaultPreview(s))}
 function updatePreview(sheetChanged=false){
@@ -134,7 +138,32 @@ $<HTMLInputElement>('file').onchange=e=>{const input=e.target as HTMLInputElemen
 $('saved').onclick=()=>workspaceTask(async()=>{try{const sel=$<HTMLSelectElement>('savedList');sel.replaceChildren();for(const s of await listSources())option(sel,s.id,s.name);status.textContent='已讀取清單'}catch(e){status.textContent=String(e)}});$('restore').onclick=()=>workspaceTask(async()=>{try{const s=await readSource($<HTMLSelectElement>('savedList').value);if(!s)throw Error('來源不存在或完整性錯誤');await load(s.name,s.bytes)}catch(e){status.textContent=String(e)}});
 $('saveProject').onclick=()=>workspaceTask(async()=>{try{const snapshot=workspace.snapshot();for(const p of snapshot.plots)validateMarkers(p,resolvePlot(p,snapshot.sources));const archive=await packJsonProject([...snapshot.sources],snapshot.plots,snapshot.view,snapshot.plotView,snapshot.overviewColumns);download(archive,'RF_Studio.rfproject');status.textContent='已匯出 JSON 專案'}catch(e){status.textContent='專案匯出失敗：'+String(e)}});
 $('saveBinary').onclick=()=>workspaceTask(async()=>{const b=$<HTMLButtonElement>('saveBinary');if(b.disabled)return;b.disabled=true;try{const snapshot=workspace.snapshot();for(const p of snapshot.plots)validateMarkers(p,resolvePlot(p,snapshot.sources));const archive=await packBinary([...snapshot.sources],snapshot.plots,snapshot.view,snapshot.plotView,snapshot.overviewColumns);download(archive,'RF_Studio.rfproject');status.textContent='已匯出二進位專案'}catch(e){status.textContent='專案匯出失敗：'+String(e)}finally{b.disabled=false}});
-$<HTMLInputElement>('project').onchange=e=>{const input=e.target as HTMLInputElement,f=input.files?.[0];input.value='';if(!f)return;return workspaceTask(async()=>{try{const a=await unpackProject(f);await preparePlotLoad(a,parseAsync);workspace.reset(a.sources,a.plots,{view:a.view,plotView:a.plotView,overviewColumns:a.overviewColumns??1});sourceManager.resetSelection();clearViewportTools();renderPreview();renderPlots();refresh();status.textContent='專案完整性驗證通過，已載入'}catch(e){status.textContent='專案載入失敗：'+String(e)}});};
+/** A restore is staged and verified before replacing the live project. */
+function publishLoadedProject(a:Awaited<ReturnType<typeof unpackProject>>){
+ workspace.reset(a.sources,a.plots,{view:a.view,plotView:a.plotView,overviewColumns:a.overviewColumns??1});
+ saveState.invalidate();syncSaveState();sourceManager.resetSelection();clearViewportTools();renderPreview();renderPlots();refresh();
+}
+$('saveWorkspace').onclick=()=>workspaceTask(async()=>{
+ try{
+  const snapshot=workspace.snapshot();for(const p of snapshot.plots)validateMarkers(p,resolvePlot(p,snapshot.sources));
+  const result=await saveWorkspace(snapshot,saveState.generation);
+  saveState.acknowledge(result.generation,result.revision);syncSaveState();
+  status.textContent='本機工作區保存成功，已讀回驗證';
+ }catch(e){status.textContent='本機工作區保存失敗：'+String(e);}
+});
+$('restoreWorkspace').onclick=()=>{
+ if(transaction.busy)return;
+ if(workspace.revision!==0&&!saveState.isSaved(workspace.revision)&&!confirm('還原本機工作區會取代目前未保存變更，確定繼續？'))return;
+ return workspaceTask(async()=>{
+  try{
+   const stored=await readWorkspace();if(!stored)throw Error('尚無本機工作區');
+   await preparePlotLoad(stored.project,parseAsync);
+   publishLoadedProject(stored.project);saveState.acknowledge(stored.generation,workspace.revision);syncSaveState();
+   status.textContent='本機工作區還原成功，完整性驗證通過';
+  }catch(e){status.textContent='本機工作區還原失敗：'+String(e);}
+ });
+};
+$<HTMLInputElement>('project').onchange=e=>{const input=e.target as HTMLInputElement,f=input.files?.[0];input.value='';if(!f)return;return workspaceTask(async()=>{try{const a=await unpackProject(f);await preparePlotLoad(a,parseAsync);publishLoadedProject(a);saveState.invalidate();syncSaveState();status.textContent='專案完整性驗證通過，已載入'}catch(e){status.textContent='專案載入失敗：'+String(e)}});};
 $<HTMLInputElement>('legacy').onchange=e=>{
  const input=e.target as HTMLInputElement,f=input.files?.[0];input.value='';if(!f)return;
  return workspaceTask(async()=>{try{
@@ -175,7 +204,7 @@ $('addPlot').onclick=()=>{const p:Plot={id:uid(),title:'圖表 '+(workspace.plot
 
 
 
-function syncHistory(){($<HTMLButtonElement>('undoPlot')).disabled=!workspace.canUndo;($<HTMLButtonElement>('redoPlot')).disabled=!workspace.canRedo}
+function syncHistory(){syncSaveState();($<HTMLButtonElement>('undoPlot')).disabled=!workspace.canUndo;($<HTMLButtonElement>('redoPlot')).disabled=!workspace.canRedo}
 function moveHistory(direction:'undo'|'redo'){if(transaction.busy||!(direction==='undo'?workspace.canUndo:workspace.canRedo))return;workspace[direction]();try{reconcileActive();renderPlots();refreshAfterSourceChange();status.textContent=direction==='undo'?'已復原工作區操作':'已重做工作區操作'}catch(e){status.textContent='歷史已提交，但介面更新失敗：'+String(e)}}
 $('undoPlot').onclick=()=>moveHistory('undo');
 $('redoPlot').onclick=()=>moveHistory('redo');

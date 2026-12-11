@@ -23,7 +23,7 @@ npm run test:e2e -- --list
 npm run test:e2e -- --group all
 ```
 
-`all` 包含 26 組既有 Chromium 腳本、2 組原生 Chrome/Chromium 回歸（含 Alpha 0.30 相容比對）及 1 組 localhost 儲存測試。可用 `--group legacy`、`--group native` 或 `--group storage` 單獨執行；任何選定測試失敗或受阻均回傳非零。Windows 優先執行 `native`；目前 Python legacy/storage 腳本需要 Linux `/usr/bin/chromium`、Python Playwright（legacy 另需 Pillow、openpyxl）。原生測試需 Node Playwright；`RF_PLAYWRIGHT` 可指定現有模組的絕對路徑，`RF_CHROMIUM` 可指定瀏覽器執行檔。未鎖定的 E2E 環境仍屬待補齊項。
+`all` 包含 26 組既有 Chromium 腳本、2 組原生 Chrome/Chromium 回歸（含 Alpha 0.30 相容比對）及 2 組 localhost 儲存測試。可用 `--group legacy`、`--group native` 或 `--group storage` 單獨執行；任何選定測試失敗或受阻均回傳非零。Windows 優先執行 `native`；目前 Python legacy/storage 腳本需要 Linux `/usr/bin/chromium`、Python Playwright（legacy 另需 Pillow、openpyxl）。原生測試需 Node Playwright；`RF_PLAYWRIGHT` 可指定現有模組的絕對路徑，`RF_CHROMIUM` 可指定瀏覽器執行檔。未鎖定的 E2E 環境仍屬待補齊項。
 
 相容比對必須從固定 Alpha 0.30 提交重新建置，不得使用現行分支產物：
 
@@ -38,3 +38,5 @@ cd -
 Bash 設定 `export RF_BASELINE_HTML="$(cd ../RFstudio-alpha30 && pwd)/release/RF_Studio_R2_M1_preview.html"`；PowerShell 設定 `$env:RF_BASELINE_HTML=(Resolve-Path ../RFstudio-alpha30/release/RF_Studio_R2_M1_preview.html).Path`。請從現行分支目錄執行。runner 檢查基準位置、提交與 tracked 檔案無修改，但不能單獨證明被忽略的 HTML 是新建置產物，因此仍須執行上述乾淨建置。測試的 set_content/hash bridge 不代表正式 origin 永久儲存驗收。
 
 第二分支的 GitHub Actions [S0 驗證](https://github.com/swz0103/RFstudio/actions) 分開執行 core 與 browser 工作，僅文件修改不觸發。實際結果與限制見統一規格第 10 節。
+
+本機工作區：`保存本機工作區` 使用 IndexedDB v3 的單一原子 checkpoint（相容 binary codec）；`還原本機工作區` 完整驗證並取代目前工作區。不是自動儲存；同 origin 只保留一份 checkpoint，其他分頁保存後須先還原，避免無聲覆寫。原始檔資料庫保留；另請使用二進位專案匯出備份。清除瀏覽器資料或配額回收可能移除本機資料。

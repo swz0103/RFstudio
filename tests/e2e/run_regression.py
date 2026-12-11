@@ -26,7 +26,7 @@ def plan(group):
         suites.extend((name, 'native') for name in
                       ('alpha30.cjs', 'scientific-plotting-compat.cjs'))
     if group in ('all', 'storage'):
-        suites.append(('storage.py', 'storage'))
+        suites.extend((name, 'storage') for name in ('storage.py', 'workspace_storage.py'))
     return suites
 
 
