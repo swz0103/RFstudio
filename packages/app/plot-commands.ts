@@ -3,6 +3,8 @@ import {movePlot} from '../model/plot-view';
 import {appendMarker,type Marker} from '../model/marker';
 
 type Trace=Plot['traces'][number];
+export type PlotPatch=Partial<Pick<Plot,'title'|'kind'|'grid'|'settings'|'tile'|'aspectRatio'>>;
+const plotPatchKeys=new Set(['title','kind','grid','settings','tile','aspectRatio']);
 export type TracePatch=Partial<Pick<Trace,'name'|'color'|'axis'|'hidden'|'width'|'dash'|'display'|'symbol'|'pointSize'|'pointCount'>>;
 const tracePatchKeys=new Set(['name','color','axis','hidden','width','dash','display','symbol','pointSize','pointCount']);
 
@@ -13,6 +15,7 @@ export type PlotCommand =
  | {type:'remove';id:string}
  | {type:'move';id:string;direction:-1|1}
  | {type:'replace';plots:readonly Plot[]}
+ | {type:'plot-edit';plotId:string;patch:PlotPatch}
  | {type:'trace-add';plotId:string;trace:Trace}
  | {type:'trace-edit';plotId:string;traceId:string;patch:TracePatch}
  | {type:'trace-remove';plotId:string;traceId:string}
@@ -45,6 +48,13 @@ export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Pl
   case 'replace':
    if(command.plots.length!==plots.length||command.plots.some((p,i)=>p.id!==plots[i].id))throw Error('替換不得改變圖表識別或順序');
    return structuredClone([...command.plots]);
+  case 'plot-edit':{
+   const p=plots[locate(command.plotId)];
+   if(Object.keys(command.patch).some(key=>!plotPatchKeys.has(key)))throw Error('不允許修改圖表識別或資料引用');
+   Object.assign(p,structuredClone(command.patch));
+   for(const k of ['settings','tile','aspectRatio'] as const)if(p[k]===undefined)delete p[k];
+   return plots;
+  }
   case 'trace-add':{
    const p=plots[locate(command.plotId)];
    if(p.traces.some(t=>t.id===command.trace.id))throw Error('曲線識別重複');

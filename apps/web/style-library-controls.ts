@@ -2,7 +2,7 @@ import {StyleLibrary,STYLE_BYTES,STYLE_LIMIT,captureStyle,applyStyle} from '../.
 import type {Plot,Settings} from '../../packages/model/plot';
 import {download} from './browser-export';
 
-export function styleLibraryPanel(library:StyleLibrary,plot:Plot,apply:(settings:Settings)=>void,report:(message:string)=>void):HTMLDetailsElement{
+export function styleLibraryPanel(library:StyleLibrary,plot:Plot,apply:(settings:Settings)=>boolean,report:(message:string)=>void):HTMLDetailsElement{
  const panel=document.createElement('details');panel.className='style-library';
  const summary=document.createElement('summary');summary.textContent='我的樣式庫';panel.append(summary);
  const note=document.createElement('p');note.className='notice';note.textContent='本次工作階段共用 · 僅外觀設定，不包含量測資料、座標範圍或標記。請匯出備份。';panel.append(note);
@@ -11,7 +11,7 @@ export function styleLibraryPanel(library:StyleLibrary,plot:Plot,apply:(settings
  const count=document.createElement('p');count.className='notice';
  const make=(label:string,action:()=>void)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{try{action()}catch(e){report(String(e))}};return b};
  const add=make('儲存目前樣式',()=>{library.add(captureStyle(plot,name.value));refresh(name.value.trim());notify();name.value='';report('已儲存樣式至本次工作階段')});
- const use=make('套用已存樣式',()=>{const v=library.entries.find(e=>e.kind===plot.kind&&e.name===selected.value);if(!v)throw Error('請選擇有效樣式');apply(applyStyle(plot,v));report('已套用樣式，可復原')});
+ const use=make('套用已存樣式',()=>{const v=library.entries.find(e=>e.kind===plot.kind&&e.name===selected.value);if(!v)throw Error('請選擇有效樣式');if(apply(applyStyle(plot,v)))report('已套用樣式，可復原')});
  const remove=make('刪除樣式',()=>{if(!selected.value)return;if(!confirm(`刪除樣式「${selected.value}」？不影響已套用的圖表。`))return;library.remove(plot.kind,selected.value);refresh();notify();report('已刪除樣式')});
  const refresh=(preferred=selected.value)=>{const all=library.entries,entries=all.filter(v=>v.kind===plot.kind);selected.replaceChildren();for(const e of entries){const opt=document.createElement('option');opt.value=e.name;opt.textContent=e.name;selected.append(opt)}if(entries.some(e=>e.name===preferred))selected.value=preferred;use.disabled=remove.disabled=!entries.length;selected.disabled=!entries.length;count.textContent=`${entries.length} 筆 ${plot.kind.toUpperCase()} 樣式 · 全部 ${all.length}/${STYLE_LIMIT} 筆`};
  const row=(...children:HTMLElement[])=>{const el=document.createElement('div');el.className='plot-controls library-row';el.append(...children);panel.append(el)};

@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.5（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.6（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -231,7 +231,7 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 
 | ID | 來源碼觀察 | 本規格要求及處置 |
 |---|---|---|
-| A01 | `packages/app/workspace-controller.ts` 有統一歷史、來源管理，但 `plots` 公開可寫；`apps/web/main.ts` 直接修改草稿並在 DOM 替換後 commit | D01/D02：建立命令式所有權、候選快照及回滾測試；優先處理 |
+| A01 | 圖表、曲線、標記及圖表設定由統一命令提交；讀取 plot 為獨立快照，Legend 拖曳只改暫態 SVG | D01/D02：待本輪 CI；工作區檢視選擇及完整交易仍須整合 |
 | A02 | `storage.ts` 儲存 rawSources；main 匯入先提交記憶體，再嘗試儲存；完整快照未與來源一起保存 | D03：dirty/已保存狀態、原子持久快照與真實 origin 驗收；P0 |
 | A03 | `Source.bytes` 可寫 ArrayBuffer、Network 的 TypedArray 只是 readonly 欄位；快取估算 256 MiB | INV-01/D04/D06：所有權、防修改測試、實際峰值與 staging |
 | A04 | `resolve-plot.ts` 和 `chart/operations.ts` 用 x/y label 判斷量綱，核心相位仍在 chart | RF-01/03/04：建立工程型別和共用數值規約，再做 M3 |
@@ -266,7 +266,9 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - 原 `project/workspace.ts` 的圖表結構驗證移至 `model/plot-validation.ts`，由專案 codec 與命令共用；保留既有 API re-export、schema 版本與驗證語意。沒有新狀態庫，也未改 Chart/RF 算法。
 - [S1 生命週期切片 CI 48784374593](https://github.com/swz0103/RFstudio/actions/runs/48784374593) 對提交 `426be2ea449e7ab7effc308b2c5ad086c589f0eb` 實際通過 171/171 Node 測試、9/9 runner 測試與 29/29 瀏覽器/儲存回歸（0 FAIL / 0 BLOCKED）。
 - S1 曲線與標記切片將新增/衍生、名稱、顏色、Y 軸、隱藏、線型、點數與樣式、刪除曲線，以及 Marker 新增、最近頻率、極值、更新和刪除移入同一命令入口。曲線外觀 patch 不可改來源識別；刪除曲線與其標記一次提交；Marker 更新/刪除檢查原位置與樣本身份。保留既有編號、樣本及運算規約，不修改 RF/Chart 算法。預檢期間拒絕重入既有控制器的公開修改方法，新增 4 項單元測試；該切片尚待其對應 CI 驗證。
-- 圖表級樣式、座標、圖例等仍用舊式 UI 草稿，公開 `plots` 尚未封閉；原始 ArrayBuffer 仍共享、工作區快照尚未原子持久化。S1 尚未結案。下一切片完成圖表設定命令、圖例暫態預覽與取消，封閉 UI 工程狀態所有權，再處理不可變來源與持久化。
+- [S1 曲線與標記 CI 48785981265](https://github.com/swz0103/RFstudio/actions/runs/48785981265) 已驗證 `52bbebecc0865a55904dd77922a5192c663c855b`：175/175 Node、9/9 runner、29/29 瀏覽器及儲存回歸，0 FAIL / 0 BLOCKED。
+- S1 圖表設定切片：`plot-edit` 限制名稱、圖型、格線、Settings、版面及長寬比，所有工程圖表變更共用命令、驗證與歷史；移除舊公開 commit 及可寫 plots，讀取回傳 detached snapshot，reset 亦執行 schema 驗證。Legend 控制獨立成 Web adapter，移動僅暫態 SVG；放開提交一次、取消與失去 capture 回復且不產生歷史。來源 metadata 讀取及 admission 隔離；raw ArrayBuffer 仍共享。既有相容、RF 數值與封裝格式不變。新增 4 項 Node 測試，將舊草稿測試改為命令及快照隔離等價驗證；本輪結果以 CI 為準。
+- S1 尚未結案：工作區 active source、plotView、overviewColumns 與檔案 I/O 狀態仍由 Web adapter 持有，原始 ArrayBuffer/解析資料強不可變性、完整快照原子持久化、記憶體壓力及失敗回復待處理。
 
 ## 11. 依賴導向的開發順序
 

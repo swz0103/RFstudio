@@ -58,10 +58,10 @@ test('staged rebind preserves identity/order and undo; verifies only changed plo
  assert.equal(w.plots[1].traces[0].name,'Trace');
  w.undo();assert.equal(w.plots[1].traces.length,0);
 });
-test('unfinished legacy draft cannot be silently included in a lifecycle command',()=>{
- const w=new WorkspaceController();add(w,plot());w.plots[0].title='draft';
- assert.throws(()=>add(w,plot('q')),/先完成或取消/);
- assert.equal(w.plots[0].title,'draft');assert.equal(w.committedPlots[0].title,'Plot');
+test('detached plot snapshots cannot mutate engineering state or leak into later commands',()=>{
+ const w=new WorkspaceController();add(w,plot());const draft=w.plots;draft[0].title='draft';draft.push(plot('external'));
+ assert.equal(w.plots.length,1);assert.equal(w.plots[0].title,'Plot');assert.equal(w.committedPlots[0].title,'Plot');
+ add(w,plot('q'));assert.deepEqual(w.plots.map(p=>p.title),['Plot','Plot']);
 });
 test('pure planner never mutates its input and rejects invalid move direction',()=>{
  const initial=[plot(),plot('q')];const result=applyPlotCommand(initial,{type:'move',id:'q',direction:-1});
@@ -109,9 +109,37 @@ test('trace edit and marker update no-op keep redo available',()=>{
 test('preflight cannot re-enter command or legacy mutators and change history',()=>{
  const w=new WorkspaceController();w.importSelected([source]);add(w,plot());add(w,plot('q'));w.undo();
  const state=w.committedPlots;
- for(const mutate of [()=>w.undo(),()=>w.redo(),()=>w.reset(),()=>w.clearHistory(),()=>w.rename(source.id,'alias'),()=>w.remove([source.id]),()=>w.importSelected([]),()=>w.commit(),()=>add(w,plot('nested'))]){
+ for(const mutate of [()=>w.undo(),()=>w.redo(),()=>w.reset(),()=>w.clearHistory(),()=>w.rename(source.id,'alias'),()=>w.remove([source.id]),()=>w.importSelected([]),()=>add(w,plot('nested'))]){
   assert.throws(()=>w.executePlotCommand({type:'add',plot:plot('r')},mutate),/圖表命令正在處理/);
   assert.deepEqual(w.committedPlots,state);assert.equal(w.canRedo,true);assert.equal(w.sources[0].alias,undefined);
  }
  assert.equal(add(w,plot('r')),true);
+});
+
+test('plot settings edits preserve unrelated traces and markers and reject invalid settings atomically',()=>{
+ const w=new WorkspaceController();w.importSelected([source]);add(w,{...plot(),traces:[trace],markers:[{traceId:'t',index:0}]});
+ const settings={x:{scale:'log',min:1,max:10},left:{scale:'linear'},right:{scale:'linear'},legend:'bottom',references:[],notes:[]};
+ const command={type:'plot-edit',plotId:'p',patch:{settings,title:'New',tile:{span:2,minHeight:400},aspectRatio:1.5}};
+ assert.equal(w.executePlotCommand(command,accept),true);
+ settings.x.min=0;assert.equal(w.plots[0].settings.x.min,1);assert.equal(w.plots[0].markers.length,1);
+ assert.throws(()=>w.executePlotCommand(command,accept),/座標範圍/);
+ assert.throws(()=>w.executePlotCommand({type:'plot-edit',plotId:'p',patch:{traces:[]}},accept),/不允許/);
+ assert.equal(w.plots[0].traces.length,1);
+ w.undo();assert.equal(w.plots[0].settings,undefined);w.redo();assert.equal(w.plots[0].title,'New');
+});
+test('plot optional field clearing and no-op edit preserve redo',()=>{
+ const w=new WorkspaceController();add(w,{...plot(),aspectRatio:1.5});
+ w.executePlotCommand({type:'plot-edit',plotId:'p',patch:{aspectRatio:undefined}},accept);
+ assert.equal(Object.hasOwn(w.plots[0],'aspectRatio'),false);w.undo();
+ assert.equal(w.executePlotCommand({type:'plot-edit',plotId:'p',patch:{title:'Plot'}},accept),false);
+ assert.equal(w.canRedo,true);w.redo();assert.equal(w.plots[0].aspectRatio,undefined);
+});
+test('source metadata reads and admissions are isolated while raw buffer ownership is unchanged',()=>{
+ const w=new WorkspaceController(),s={...source};w.importSelected([s]);s.name='changed.csv';w.sources[0].name='other.csv';
+ assert.equal(w.sources[0].name,'a.csv');assert.equal(w.sources[0].bytes,source.bytes);
+});
+test('reset validates plot schema before replacing prior workspace',()=>{
+ const w=new WorkspaceController();add(w,plot());
+ assert.throws(()=>w.reset([], [{...plot('q'),kind:'bad'}]),/圖表設定/);
+ assert.equal(w.plots[0].id,'p');assert.equal(w.canUndo,true);
 });
