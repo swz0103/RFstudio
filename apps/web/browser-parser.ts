@@ -1,7 +1,7 @@
 import {parseSource} from '../../packages/parsers/dispatch';
 import {parseXlsx} from '../../packages/parsers/xlsx';
 import type {ParsedSource} from '../../packages/model/dataset';
-import type {Source} from '../../packages/model/source';
+import {copySourceBytes,type Source} from '../../packages/model/source';
 export type Parsed=ParsedSource;
 class ParserInputError extends Error {}
 /** A bad input is never retried. Only unavailable or failed worker infrastructure falls back. */
@@ -22,7 +22,8 @@ export class BrowserParser {
     timer=setTimeout(()=>finish(Error('Worker 逾時')),30000);
     worker.onmessage=e=>{if(e.data?.ok===true&&e.data.result)finish(undefined,e.data.result);else if(e.data?.ok===false)finish(new ParserInputError(String(e.data.error)));else finish(Error('Worker response invalid'));};
     worker.onerror=e=>finish(Error(e.message));worker.onmessageerror=()=>finish(Error('Worker message error'));
-    worker.postMessage({name:source.name,bytes:source.bytes});
+    // Transfer only an independent copy; worker cannot detach the workspace original.
+    const bytes=copySourceBytes(source);worker.postMessage({name:source.name,bytes},[bytes]);
    }catch(e){finish(e instanceof Error?e:Error(String(e)));}
   });
  }

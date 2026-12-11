@@ -1,4 +1,4 @@
-import type {Source} from '../model/source';
+import {ownSource,sourceByteLength,sameSourceBytes,type Source} from '../model/source';
 import type {Plot} from '../model/plot';
 import {checkSourceSizes,validateSourceInfo} from '../model/source-policy';
 import {History} from './history';
@@ -7,16 +7,15 @@ import {applyPlotCommand,type PlotCommand} from './plot-commands';
 import {removalReason,renameSource,sourceUsage} from './source-management';
 
 interface Snapshot {sources:Source[];plots:Plot[]}
-// Raw bytes have shared ownership within the workspace; only metadata and plots are copied.
-// This does not make ArrayBuffer immutable against arbitrary external mutation.
-const copy=(s:Snapshot):Snapshot=>({sources:s.sources.map(v=>({...v})),plots:structuredClone(s.plots)});
+// Immutable source records share one private raw backing across history.
+const copy=(s:Snapshot):Snapshot=>({sources:s.sources.map(ownSource),plots:structuredClone(s.plots)});
 const signature=(s:Snapshot)=>JSON.stringify([s.sources.map(({id,name,alias})=>[id,name,alias]),s.plots]);
 /** One chronological history for source membership, aliases, and plot edits.
  * UI receives detached plot snapshots; only commands publish plot changes.
  * Removed sources remain available until their last retained history snapshot is released. */
 export class WorkspaceController {
  private liveSources:Source[]=[];
- get sources():readonly Source[]{return this.liveSources.map(s=>({...s}));}
+ get sources():readonly Source[]{return this.liveSources.slice();}
  #livePlots:Plot[]=[];
  get plots():Plot[]{return structuredClone(this.#livePlots);}
  private readonly history:History<Snapshot>;
@@ -28,12 +27,12 @@ export class WorkspaceController {
  get committedPlots(){return this.history.current.plots;}
  get retainedSources():Source[]{
   const all=new Map<string,Source>();
-  const add=(sources:readonly Source[])=>{for(const s of sources)if(!all.has(s.id))all.set(s.id,{...s});};
+  const add=(sources:readonly Source[])=>{for(const s of sources)if(!all.has(s.id))all.set(s.id,s);};
   add(this.sources);this.history.some(s=>{add(s.sources);return false;});return [...all.values()];
  }
  private validate(sources:readonly Source[],plots:readonly Plot[]){
-  checkSourceSizes(sources.map(s=>s.bytes.byteLength));const ids=new Set<string>();
-  for(const s of sources){validateSourceInfo(s);if(!(s.bytes instanceof ArrayBuffer))throw Error('來源資料格式錯誤');if(ids.has(s.id))throw Error('重複來源識別');ids.add(s.id);}
+  checkSourceSizes(sources.map(sourceByteLength));const ids=new Set<string>();
+  for(const s of sources){validateSourceInfo(s);if(ids.has(s.id))throw Error('重複來源識別');ids.add(s.id);}
   for(const id of sourceUsage(plots).keys())if(!ids.has(id))throw Error('圖表來源不存在');
  }
  /** Commands validate a detached candidate before publishing any history or state.
@@ -45,7 +44,7 @@ export class WorkspaceController {
    const current=this.history.current.plots;
    const candidate=validatePlots(applyPlotCommand(current,command),this.sources);
    this.validate(this.sources,candidate);
-   checkSourceSizes(this.retainedSources.map(s=>s.bytes.byteLength));
+   checkSourceSizes(this.retainedSources.map(sourceByteLength));
    const previous=new Map(current.map(p=>[p.id,JSON.stringify(p)]));
    for(const p of candidate)if(previous.get(p.id)!==JSON.stringify(p))verify(structuredClone(p));
    const changed=this.history.commit({sources:this.liveSources,plots:candidate});
@@ -53,7 +52,7 @@ export class WorkspaceController {
    return changed;
   }finally{this.commandRunning=false;}
  }
- private publishSources(next:Source[]){this.assertIdle();this.validate(next,this.#livePlots);const changed=this.history.commit({sources:next,plots:this.#livePlots});this.liveSources=next.map(s=>({...s}));return changed;}
+ private publishSources(next:Source[]){this.assertIdle();this.validate(next,this.#livePlots);const changed=this.history.commit({sources:next,plots:this.#livePlots});this.liveSources=next.map(ownSource);return changed;}
  reset(sources=this.sources,plots=this.#livePlots){this.assertIdle();this.validate(sources,plots);const next=copy({sources:[...sources],plots:validatePlots(plots,sources)});this.history.reset(next);this.liveSources=next.sources;this.#livePlots=next.plots;}
  clearHistory(){this.assertIdle();this.history.reset({sources:this.liveSources,plots:this.#livePlots});}
  private apply(s:Snapshot){this.liveSources=s.sources;this.#livePlots=s.plots;}
@@ -66,8 +65,8 @@ export class WorkspaceController {
   * unrelated removed sources. Reimport of a retained source reuses its original buffer. */
  importSelected(selected:readonly Source[]){this.assertIdle();
   const retained=new Map(this.retainedSources.map(s=>[s.id,s]));const byId=new Map(this.sources.map(s=>[s.id,s]));
-  for(const s of selected){validateSourceInfo(s);const known=retained.get(s.id);if(known&&(known.name!==s.name||known.bytes!==s.bytes))throw Error('已保留來源必須沿用原始緩衝區與檔名');if(!known)retained.set(s.id,s);if(!byId.has(s.id))byId.set(s.id,known??s);}
-  const next=[...byId.values()];this.validate(next,this.#livePlots);checkSourceSizes([...retained.values()].map(s=>s.bytes.byteLength));return this.publishSources(next);
+  for(const s of selected){validateSourceInfo(s);const known=retained.get(s.id);if(known&&(known.name!==s.name||!sameSourceBytes(known,s)))throw Error('已保留來源必須沿用原始緩衝區與檔名');const admitted=known??ownSource(s);if(!known)retained.set(s.id,admitted);if(!byId.has(s.id))byId.set(s.id,admitted);}
+  const next=[...byId.values()];this.validate(next,this.#livePlots);checkSourceSizes([...retained.values()].map(sourceByteLength));return this.publishSources(next);
  }
  /** Atomic preflight: scan current and retained graph references once, including hidden and derived traces. */
  validateRemoval(ids:readonly string[]){

@@ -1,12 +1,12 @@
-import {Source,sha256} from '../model/source';
+import {Source,sha256,sourceByteLength,copySourceBytes} from '../model/source';
 import {checkSourceSizes,validateSourceInfo} from '../model/source-policy';
 export {Source,sha256} from '../model/source';
 export type SourceInfo=Pick<Source,'id'|'name'>;
 async function open(){return new Promise<IDBDatabase>((ok,fail)=>{let blocked=false;const r=indexedDB.open('rf-studio-r2',2);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('rawSources'))r.result.createObjectStore('rawSources',{keyPath:'id'})};r.onsuccess=()=>{if(blocked)r.result.close();else ok(r.result)};r.onerror=()=>fail(r.error);r.onblocked=()=>{blocked=true;fail(Error('資料庫升級被其他視窗阻擋'))}})}
 export async function storeSource(s:Source):Promise<void>{return storeSources([s])}
 export async function storeSources(sources:readonly Source[]):Promise<void>{
- checkSourceSizes(sources.map(s=>s.bytes.byteLength));for(const s of sources)validateSourceInfo(s);
- const snapshots=sources.map(s=>({id:s.id,name:s.name,bytes:s.bytes.slice(0)}));
+ checkSourceSizes(sources.map(sourceByteLength));for(const s of sources)validateSourceInfo(s);
+ const snapshots=sources.map(s=>({id:s.id,name:s.name,bytes:copySourceBytes(s)}));
  for(const s of snapshots)if(await sha256(s.bytes)!==s.id)throw Error('來源雜湊不符');
  if(!snapshots.length)return;
  const db=await open();try{await new Promise<void>((ok,fail)=>{const tx=db.transaction('rawSources','readwrite');const st=tx.objectStore('rawSources');tx.oncomplete=()=>ok();tx.onabort=()=>fail(tx.error??Error('儲存交易取消'));tx.onerror=()=>fail(tx.error);for(const s of snapshots){const req=st.get(s.id);req.onsuccess=()=>{if(!req.result)st.add(s);else if((req.result as Source).name.split('.').at(-1)?.toLowerCase()!==s.name.split('.').at(-1)?.toLowerCase())tx.abort()}}})}finally{db.close()}}

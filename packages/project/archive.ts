@@ -1,4 +1,4 @@
-import {sha256,Source} from '../model/source';
+import {sha256,Source,sourceByteLength,copySourceBytes} from '../model/source';
 export interface Archive {format:'RF Studio Project';version:1;sources:{id:string;name:string;alias?:string;bytes:number[]}[];view:{sourceId:string;param:string;mode:string}|null;operations:{sourceId:string;algorithm:string;version:number;parameters:Record<string,string>}[]}
 import {LIMITS,validateSourceInfo,checkSourceSizes} from '../model/source-policy';
 export {LIMITS,validateSourceInfo,checkSourceSizes} from '../model/source-policy';
@@ -12,10 +12,10 @@ export function validateMetadata(raw:unknown,ids:Set<string>):Metadata {
  return {view:a.view,operations:a.operations};
 }
 export async function pack(sources:Source[],view:Archive['view']):Promise<Archive>{
- checkSourceSizes(sources.map(s=>s.bytes.byteLength));
+ checkSourceSizes(sources.map(s=>sourceByteLength(s)));
  // Legacy JSON has a much higher peak allocation than binary; keep the bound conservative.
- if(sources.reduce((a,s)=>a+s.bytes.byteLength,0)>LIMITS.legacyBytes/4)throw new JsonProjectSizeError('JSON 專案超過 16 MiB 原始資料，請使用「儲存專案（二進位）」');
- const items=[];const ids=new Set<string>();for(const s of sources){validateSourceInfo(s);if(ids.has(s.id))throw Error('重複來源');const bytes=s.bytes.slice(0);if(await sha256(bytes)!==s.id)throw Error('來源完整性錯誤');ids.add(s.id);items.push({id:s.id,name:s.name,...(s.alias===undefined?{}:{alias:s.alias}),bytes:Array.from(new Uint8Array(bytes))});}
+ if(sources.reduce((a,s)=>a+sourceByteLength(s),0)>LIMITS.legacyBytes/4)throw new JsonProjectSizeError('JSON 專案超過 16 MiB 原始資料，請使用「儲存專案（二進位）」');
+ const items=[];const ids=new Set<string>();for(const s of sources){validateSourceInfo(s);if(ids.has(s.id))throw Error('重複來源');const bytes=copySourceBytes(s);if(await sha256(bytes)!==s.id)throw Error('來源完整性錯誤');ids.add(s.id);items.push({id:s.id,name:s.name,...(s.alias===undefined?{}:{alias:s.alias}),bytes:Array.from(new Uint8Array(bytes))});}
  const metadata=validateMetadata({view,operations:view?[{sourceId:view.sourceId,algorithm:'plot-view',version:1,parameters:{param:view.param,mode:view.mode}}]:[]},ids);
  return {format:'RF Studio Project',version:1,sources:items,...metadata};
 }

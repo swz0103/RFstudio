@@ -1,5 +1,5 @@
 import type {Source} from '../model/source';
-import {sourceLabel} from '../model/source';
+import {sourceLabel,withSourceAlias} from '../model/source';
 import {validateSourceInfo} from '../model/source-policy';
 import type {Plot} from '../model/plot';
 import type {ParsedSource} from '../model/dataset';
@@ -29,7 +29,7 @@ export function sourceReferences(plots:readonly Plot[],id:string){
  return {total,rows};
 }
 export function renameSource(s:Source,value:string):Source{
- const alias=value.trim(),next={id:s.id,name:s.name,bytes:s.bytes,...(alias&&alias!==s.name?{alias}:{})};
+ const alias=value.trim(),next=withSourceAlias(s,alias&&alias!==s.name?alias:undefined);
  validateSourceInfo(next);return next;
 }
 export function searchSources(sources:readonly Source[],query:string):Source[]{

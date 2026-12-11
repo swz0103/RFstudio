@@ -134,9 +134,9 @@ test('plot optional field clearing and no-op edit preserve redo',()=>{
  assert.equal(w.executePlotCommand({type:'plot-edit',plotId:'p',patch:{title:'Plot'}},accept),false);
  assert.equal(w.canRedo,true);w.redo();assert.equal(w.plots[0].aspectRatio,undefined);
 });
-test('source metadata reads and admissions are isolated while raw buffer ownership is unchanged',()=>{
+test('source metadata reads and admissions are isolated along with raw bytes',()=>{
  const w=new WorkspaceController(),s={...source};w.importSelected([s]);s.name='changed.csv';w.sources[0].name='other.csv';
- assert.equal(w.sources[0].name,'a.csv');assert.equal(w.sources[0].bytes,source.bytes);
+ assert.equal(w.sources[0].name,'a.csv');assert.deepEqual(w.sources[0].bytes,source.bytes);assert.notEqual(w.sources[0].bytes,source.bytes);
 });
 test('reset validates plot schema before replacing prior workspace',()=>{
  const w=new WorkspaceController();add(w,plot());

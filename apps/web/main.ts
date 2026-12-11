@@ -10,7 +10,7 @@ import {stageSourceReplacement} from '../../packages/app/replace-source';
 import {plotInspector} from './plot-inspector';
 import {settingsPanel} from './settings-controls';
 import {SourceManager} from './source-manager';
-import {sourceLabel} from '../../packages/model/source';
+import {sourceLabel,sourceByteLength} from '../../packages/model/source';
 import {sourceUsage} from '../../packages/app/source-management';
 import {showChartFocus} from './chart-focus';
 import {applyOverview,applyTile,overviewControl,tileControls,aspectControls} from './overview-layout';
@@ -81,7 +81,7 @@ const sourceManager=new SourceManager($('sourceManager'),{
  }catch(e){status.textContent='替換失敗：'+String(e)}},
  download(id){if(transaction.busy)return;const s=workspace.sources.find(v=>v.id===id);if(s)download(new Blob([s.bytes]),s.name)}
 });
-function refreshSourceManager(){const s=workspace.sources.find(v=>v.id===active);const retained=workspace.retainedSources;sourceManager.update({sources:workspace.sources,plots:workspace.plots,active,usage:sourceUsage(workspace.plots),reason:s?workspace.removalReason(s.id):undefined,retainedCount:retained.length-workspace.sources.length,retainedBytes:retained.reduce((n,s)=>n+s.bytes.byteLength,0)-workspace.sources.reduce((n,s)=>n+s.bytes.byteLength,0),data:s?parsed(s):undefined,sheet:Number($<HTMLSelectElement>('sheet').value||0),canClearHistory:workspace.canUndo||workspace.canRedo,canUndo:workspace.canUndo,canRedo:workspace.canRedo});}
+function refreshSourceManager(){const s=workspace.sources.find(v=>v.id===active);const retained=workspace.retainedSources;sourceManager.update({sources:workspace.sources,plots:workspace.plots,active,usage:sourceUsage(workspace.plots),reason:s?workspace.removalReason(s.id):undefined,retainedCount:retained.length-workspace.sources.length,retainedBytes:retained.reduce((n,s)=>n+sourceByteLength(s),0)-workspace.sources.reduce((n,s)=>n+sourceByteLength(s),0),data:s?parsed(s):undefined,sheet:Number($<HTMLSelectElement>('sheet').value||0),canClearHistory:workspace.canUndo||workspace.canRedo,canUndo:workspace.canUndo,canRedo:workspace.canRedo});}
 async function loadBatch(files:readonly ImportFile[]){if(!files.length)return;try{const staged=await stageSources(workspace.retainedSources,files,parseAsync);if(!staged.active)return;workspace.importSelected(staged.selected);activate(workspace.sources.find(s=>s.id===staged.active!.id)!);pruneCache();syncHistory();refresh();try{await storeSources(staged.selected);status.textContent='已解析並保存原始檔'+(workerFallback?'（Worker 備援模式）':'')}catch{status.textContent='已解析；永久儲存失敗，請匯出專案備份'+(workerFallback?'（Worker 備援模式）':'')}}catch(e){status.textContent='匯入失敗：'+(e as Error).message}}
 async function load(name:string,bytes:ArrayBuffer){await loadBatch([{name,size:bytes.byteLength,arrayBuffer:async()=>bytes}])}
 
