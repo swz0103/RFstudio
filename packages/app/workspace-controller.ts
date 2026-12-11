@@ -2,6 +2,8 @@ import type {Source} from '../model/source';
 import type {Plot} from '../model/plot';
 import {checkSourceSizes,validateSourceInfo} from '../model/source-policy';
 import {History} from './history';
+import {validatePlots} from '../model/plot-validation';
+import {applyPlotCommand,type PlotCommand} from './plot-commands';
 import {removalReason,renameSource,sourceUsage} from './source-management';
 
 interface Snapshot {sources:Source[];plots:Plot[]}
@@ -17,6 +19,7 @@ export class WorkspaceController {
  get sources():readonly Source[]{return this.liveSources;}
  plots:Plot[]=[];
  private readonly history:History<Snapshot>;
+ private commandRunning=false;
  constructor(limit=50){this.history=new History({sources:[],plots:[]},limit,copy,(a,b)=>signature(a)===signature(b));}
  get canUndo(){return this.history.canUndo;}
  get canRedo(){return this.history.canRedo;}
@@ -32,6 +35,25 @@ export class WorkspaceController {
   for(const id of sourceUsage(plots).keys())if(!ids.has(id))throw Error('圖表來源不存在');
  }
  commit(){this.validate(this.sources,this.plots);checkSourceSizes(this.retainedSources.map(s=>s.bytes.byteLength));return this.history.commit({sources:this.liveSources,plots:this.plots});}
+ /** Lifecycle commands validate a detached candidate before publishing any history or state.
+  * The verifier receives a separate copy of each changed plot; a failing verifier cannot
+  * mutate the candidate. Existing mutable UI drafts remain a transitional compatibility path. */
+ executePlotCommand(command:PlotCommand,verify:(plot:Plot)=>void):boolean{
+  if(this.commandRunning)throw Error('圖表命令正在處理');
+  this.commandRunning=true;
+  try{
+   const current=this.history.current.plots;
+   if(JSON.stringify(this.plots)!==JSON.stringify(current))throw Error('請先完成或取消目前圖表編輯');
+   const candidate=validatePlots(applyPlotCommand(current,command),this.sources);
+   this.validate(this.sources,candidate);
+   checkSourceSizes(this.retainedSources.map(s=>s.bytes.byteLength));
+   const previous=new Map(current.map(p=>[p.id,JSON.stringify(p)]));
+   for(const p of candidate)if(previous.get(p.id)!==JSON.stringify(p))verify(structuredClone(p));
+   const changed=this.history.commit({sources:this.liveSources,plots:candidate});
+   if(changed)this.plots=candidate;
+   return changed;
+  }finally{this.commandRunning=false;}
+ }
  private publishSources(next:Source[]){this.validate(next,this.plots);const changed=this.history.commit({sources:next,plots:this.plots});this.liveSources=next;return changed;}
  reset(sources=this.sources,plots=this.plots){this.validate(sources,plots);const next=copy({sources:[...sources],plots});this.history.reset(next);this.liveSources=next.sources;this.plots=next.plots;}
  clearHistory(){this.history.reset({sources:this.liveSources,plots:this.plots});}

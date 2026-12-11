@@ -1,11 +1,9 @@
-import {validateMarkerNumbers} from '../model/marker';
-import {validateRfRadius} from '../model/rf-radius';
-import {chartGeometry} from '../model/plot-geometry';
-import {validatePlotView,validateOverviewColumns,validateTileLayout,validateAspectRatio,type OverviewColumns, type PlotView} from '../model/plot-view';
-import {validateTraceStyle} from '../model/trace-style';
-import {validateSettings} from '../model/plot';
-import type {Plot} from '../model/plot';import {Source} from '../model/source';import {JsonProjectSizeError,LIMITS,pack,unpack,validateMetadata,type Archive} from './archive';
-export function validatePlots(raw:unknown,sources:Source[]):Plot[]{if(!Array.isArray(raw))throw Error('圖表格式錯誤');const ids=new Set<string>(),sourceIds=new Set(sources.map(s=>s.id));for(const p of raw){if(!p||typeof p.id!=='string'||!/^[-a-zA-Z0-9_]+$/.test(p.id)||ids.has(p.id)||typeof p.title!=='string'||!['xy','smith','polar'].includes(p.kind)||!['z','y','zy'].includes(p.grid)||!Array.isArray(p.traces)||!Array.isArray(p.markers))throw Error('圖表設定錯誤');ids.add(p.id);validateTileLayout(p.tile);validateAspectRatio(p.aspectRatio);if(p.settings!==undefined){validateSettings(p.settings);validateRfRadius(p.settings.rfRadius,p.kind);}const traces=new Set<string>();for(const t of p.traces){if(!t||typeof t.id!=='string'||!t.id||traces.has(t.id)||!sourceIds.has(t.sourceId)||typeof t.param!=='string'||typeof t.mode!=='string'||typeof t.name!=='string'||!/^#[0-9a-f]{6}$/i.test(t.color))throw Error('曲線設定錯誤');if(t.axis!==undefined&&!['left','right'].includes(t.axis)||t.hidden!==undefined&&typeof t.hidden!=='boolean')throw Error('曲線樣式錯誤');validateTraceStyle(t);if(t.derivation!==undefined){const d=t.derivation;if(!d||p.kind!=='xy'||d.version!==1||!['add','sub','mul','div'].includes(d.op)||! [d.a,d.b].every(v=>v&&sourceIds.has(v.sourceId)&&typeof v.param==='string'&&typeof v.mode==='string')||t.sourceId!==d.a.sourceId||t.param!==d.a.param||t.mode!==d.a.mode)throw Error('衍生曲線來源錯誤')}traces.add(t.id)}for(const m of p.markers)if(!m||!traces.has(m.traceId)||!Number.isSafeInteger(m.index)||m.index<0)throw Error('標記設定錯誤');validateMarkerNumbers(p.markers);if(p.aspectRatio!==undefined){const shown=p.traces.filter((t:Plot['traces'][number])=>!t.hidden);chartGeometry(p,shown.length,shown.some((t:Plot['traces'][number])=>t.axis==='right'));}}return structuredClone(raw) as Plot[]}
+import {validatePlotView,validateOverviewColumns,type OverviewColumns,type PlotView} from '../model/plot-view';
+import type {Plot} from '../model/plot';
+import type {Source} from '../model/source';
+import {validatePlots} from '../model/plot-validation';
+export {validatePlots} from '../model/plot-validation';
+import {JsonProjectSizeError,LIMITS,pack,unpack,validateMetadata,type Archive} from './archive';
 export function workspaceMetadata(sources:Source[],plots:Plot[],plotView?:PlotView,overviewColumns?:OverviewColumns){
  const checked=validatePlots(plots,sources);
  const selection=validatePlotView(plotView,checked);
