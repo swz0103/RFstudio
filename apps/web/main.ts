@@ -26,7 +26,7 @@ import {packBinary,unpackProject} from '../../packages/project/binary';
 import {JsonProjectSizeError,LIMITS} from '../../packages/project/archive';
 import {BrowserParser} from './browser-parser';
 import {migrateLegacy} from '../../packages/project/legacy';
-import {zipFiles} from '../../packages/chart/export';
+import {exportPlotBatch} from '../../packages/app/export-plot-batch';
 import {WorkspaceController} from '../../packages/app/workspace-controller';
 import {intersections,delta,curveCsv,csvCell,MathOp} from '../../packages/chart/operations';
 import {viewportControls,clearViewportTools} from './viewport-controls';
@@ -140,7 +140,22 @@ function operationPanel(p:Plot,curves:Curve[]){
 }
 
 async function exportPng(p:Plot,curves:Curve[]){download(new Blob([await pngBytes(p,curves)],{type:'image/png'}),'rf-chart.png')}
-$('batchExport').onclick=()=>workspaceTask(async()=>{const button=$<HTMLButtonElement>('batchExport');button.disabled=true;try{const format=$<HTMLSelectElement>('batchFormat').value;const width=Number($<HTMLInputElement>('exportWidth').value),dpi=Number($<HTMLInputElement>('exportDpi').value);if(!workspace.plots.length||workspace.plots.length>100)throw Error('請建立 1–100 張圖表');const snapshot=structuredClone(workspace.plots),available=workspace.sources.slice(),files:{name:string;bytes:Uint8Array}[]=[];let total=0;for(const [i,p] of snapshot.entries()){const curves=resolvePlot(p,available);const bytes=format==='png'?await pngBytes(p,curves,width,dpi):new TextEncoder().encode(svgExport(p,curves));total+=bytes.length;if(total>120*1024*1024)throw Error('批次輸出超過容量限制');files.push({name:`chart-${String(i+1).padStart(3,'0')}.${format}`,bytes})}download(new Blob([zipFiles(files)],{type:'application/zip'}),'RF_Studio_Charts.zip');status.textContent=`已匯出 ${files.length} 張圖表`}catch(e){status.textContent='批次匯出失敗：'+String(e)}finally{button.disabled=false}});
+$('batchExport').onclick=()=>workspaceTask(async()=>{
+ const button=$<HTMLButtonElement>('batchExport');
+ button.disabled=true;
+ try{
+  const format=$<HTMLSelectElement>('batchFormat').value;
+  const width=Number($<HTMLInputElement>('exportWidth').value),dpi=Number($<HTMLInputElement>('exportDpi').value);
+  const sources=workspace.sources.slice(),encoder=new TextEncoder();
+  const {archive,count}=await exportPlotBatch(workspace.plots,format,(plot,kind)=>{
+   const curves=resolvePlot(plot,sources);
+   return kind==='png'?pngBytes(plot,curves,width,dpi):encoder.encode(svgExport(plot,curves));
+  });
+  download(new Blob([archive],{type:'application/zip'}),'RF_Studio_Charts.zip');
+  status.textContent=`已匯出 ${count} 張圖表`;
+ }catch(e){status.textContent='批次匯出失敗：'+String(e)}
+ finally{button.disabled=false}
+});
 
 initWorkspaceShell();
 renderPlots(false);
