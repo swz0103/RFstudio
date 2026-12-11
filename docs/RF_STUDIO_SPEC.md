@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.8（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.9（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -272,7 +272,9 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - S1 原始資料所有權切片：`model/source.ts` 的 owned source 私有 backing 僅在首次 admission 複製，凍結來源 metadata；讀取 bytes 僅交付副本、容量查詢不配置 raw copy，別名及歷史共享同一私有 backing。控制器、staging、重匯、容量與 codec 路徑配合新契約；原始檔與既有 JSON/binary/IndexedDB 磁碟 schema 未變。Worker 只 transfer 獨立副本，不能 detach 原始量測資料。新增 6 項 Node 測試，覆蓋輸入與讀取 buffer 修改、transfer、歷史/別名、重匯、codec roundtrip 及超限拒絕；資源與格式先檢查才 admission 複製；實際結果以本提交 CI 為準。
 - [S1 原始資料 CI 48787823503](https://github.com/swz0103/RFstudio/actions/runs/48787823503)（`9feda47`）184/184 Node；[資源限制 CI 48787923909](https://github.com/swz0103/RFstudio/actions/runs/48787923909)（`dfa2f12`）185/185 Node；兩輪皆 9/9 runner、29/29 瀏覽器/儲存回歸，0 FAIL / 0 BLOCKED。
 - S1 解析資料所有權切片：parser 仍回傳可寫的 `Network`/ `Dataset` transport DTO；ParsedCache 容量預檢後只複製一次，發佈凍結的 `ParsedView`。NetworkView 的 NumericVector 只提供 length、byteLength、at(index) 與 scalar iterator，不暴露 buffer、subarray 或可寫引用；DatasetView 深凍結欄、列、工作表，保留共享 sheet 身份。Chart、RF Marker、source preview、replace-source、prepare-load 及 Web 使用 read view；不改工程運算規則或檔案格式。快取讀取可共享同一不可變 view，避免每條曲線/每個 marker 複製全矩陣；取消的 pending parse 結果拒絕發佈且不得覆蓋新請求。新增 6 項 Node 測試（typed-array 邏輯區間、防修改、數值與 SVG 一致、worksheet、重複讀取、取消/重入、容量），更新既有 cache 測試的身份契約與取消結果。CI 尚待此提交驗證。非完整 parser schema 驗證，解析/複製峰值與 scalar 讀取效能仍待量測；256 MiB 為常駐估算而非真實 heap 上限。
-- S1 尚未結案：完整工作區 active source、plotView、overviewColumns、檔案 I/O 狀態、原子持久化、記憶體壓力與失敗回復待處理。
+- [S1 解析資料 CI 48788594588](https://github.com/swz0103/RFstudio/actions/runs/48788594588)（`94da564`）實際通過 191/191 Node、9/9 runner、29/29 瀏覽器及儲存回歸，0 FAIL / 0 BLOCKED。
+- S1 工作區快照切片：`model/workspace-state.ts` 定義可保存的 preview descriptor、plotView、overviewColumns 及 revision snapshot。Controller 持有權威 presentation，讀取獨立快照；圖表/來源變更與 undo/redo 會清除失效引用，導航不進工程 Undo/Redo，避免重做被導航清除。revision 於有效工程或導航變更、reset、undo/redo 遞增，不隨 no-op 變動；為未來保存回報提供基準，尚未實作 dirty/save acknowledgement。Web 由快照渲染預覽、選取及版面；DOM 只提出變更，專案匯出使用單次 snapshot，載入在既有 parsed preflight 後一起 reset 工程與 presentation。沿用 codec 格式，新增 6 組單元測試，CI 待驗收。工程狀態已提交後 UI 刷新失敗不得逆轉有效歷史。 
+- S1 尚未結案：檔案 I/O 狀態、原子持久化、跨分頁競爭、記憶體壓力與失敗回復待處理；style library 與相機/焦點仍為 session/transient，未變更其既有保存契約。
 
 ## 11. 依賴導向的開發順序
 

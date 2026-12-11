@@ -1,15 +1,16 @@
 import {sha256,Source,sourceByteLength,copySourceBytes} from '../model/source';
 export interface Archive {format:'RF Studio Project';version:1;sources:{id:string;name:string;alias?:string;bytes:number[]}[];view:{sourceId:string;param:string;mode:string}|null;operations:{sourceId:string;algorithm:string;version:number;parameters:Record<string,string>}[]}
 import {LIMITS,validateSourceInfo,checkSourceSizes} from '../model/source-policy';
+import {validatePreview} from '../model/workspace-state';
 export {LIMITS,validateSourceInfo,checkSourceSizes} from '../model/source-policy';
 export type Metadata = Pick<Archive,'view'|'operations'>;
 export class JsonProjectSizeError extends Error {}
 export function validateMetadata(raw:unknown,ids:Set<string>):Metadata {
  const a=raw as Partial<Metadata>|null;
  if(!a||!Array.isArray(a.operations)||a.operations.length>100000)throw Error('運算紀錄格式錯誤');
- if(a.view!==null&&(!a.view||!ids.has(a.view.sourceId)||typeof a.view.param!=='string'||typeof a.view.mode!=='string'))throw Error('圖表來源錯誤');
+ const view=validatePreview(a.view,ids);
  for(const op of a.operations){if(!op||!ids.has(op.sourceId)||typeof op.algorithm!=='string'||!Number.isSafeInteger(op.version)||op.version<1||!op.parameters||typeof op.parameters!=='object'||Array.isArray(op.parameters)||!Object.values(op.parameters).every(v=>typeof v==='string'))throw Error('運算來源或參數錯誤');}
- return {view:a.view,operations:a.operations};
+ return {view,operations:a.operations};
 }
 export async function pack(sources:Source[],view:Archive['view']):Promise<Archive>{
  checkSourceSizes(sources.map(s=>sourceByteLength(s)));
