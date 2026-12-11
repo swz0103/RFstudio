@@ -1,11 +1,11 @@
 import type {Source} from '../../packages/model/source';
 import {sourceLabel,sourceByteLength} from '../../packages/model/source';
 import type {Plot} from '../../packages/model/plot';
-import type {ParsedSource} from '../../packages/model/dataset';
+import type {ParsedView} from '../../packages/model/dataset';
 import {searchSources,sourcePreview,sourceReferences} from '../../packages/app/source-management';
 
 interface Actions {select(id:string):void;rename(id:string,value:string):void;remove(id:string):void;removeBatch(ids:readonly string[]):void;clearHistory():void;undo():void;redo():void;download(id:string):void;replace(from:string,to:string):void}
-interface State {sources:readonly Source[];plots:readonly Plot[];active:string;usage:ReadonlyMap<string,number>;reason?:string;data?:ParsedSource;sheet:number;canClearHistory:boolean;canUndo:boolean;canRedo:boolean;retainedCount:number;retainedBytes:number}
+interface State {sources:readonly Source[];plots:readonly Plot[];active:string;usage:ReadonlyMap<string,number>;reason?:string;data?:ParsedView;sheet:number;canClearHistory:boolean;canUndo:boolean;canRedo:boolean;retainedCount:number;retainedBytes:number}
 function sizeLabel(bytes:number){return bytes<1024?`${bytes} B`:bytes<1048576?`${(bytes/1024).toFixed(1)} KiB`:`${(bytes/1048576).toFixed(2)} MiB`;}
 function el<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
 export class SourceManager {

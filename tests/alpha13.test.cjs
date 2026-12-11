@@ -1,9 +1,9 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');
 const {ParsedCache}=require('../build/packages/app/parsed-cache.js');
-const s={id:'a',name:'a.csv',bytes:new ArrayBuffer(0)},v={table:{columns:['x'],rows:[[1]]}};
-test('cache shares concurrent parse and retains successful value',async()=>{let calls=0;const c=new ParsedCache(async()=>{calls++;return v});assert.deepEqual(await Promise.all([c.load(s),c.load(s)]),[v,v]);assert.equal(calls,1);assert.equal(c.get(s),v);c.retain([]);assert.throws(()=>c.get(s));await c.load(s);assert.equal(calls,2)});
-test('cache retry after rejected parse',async()=>{let calls=0;const c=new ParsedCache(async()=>{if(++calls===1)throw Error('bad');return v});await assert.rejects(c.load(s),/bad/);assert.throws(()=>c.get(s));assert.equal(await c.load(s),v)});
-test('evicted pending result cannot repopulate cache',async()=>{let release;const c=new ParsedCache(()=>new Promise(r=>release=r));const p=c.load(s);await Promise.resolve();c.retain([]);release(v);await p;assert.throws(()=>c.get(s))});
+const s={id:'a',name:'a.csv',bytes:new ArrayBuffer(0)},v={net:undefined,table:{columns:['x'],rows:[[1]],sourceId:'a'}};
+test('cache shares concurrent parse and retains successful value',async()=>{let calls=0;const c=new ParsedCache(async()=>{calls++;return v});const [first,second]=await Promise.all([c.load(s),c.load(s)]);assert.deepEqual(first,v);assert.notEqual(first,v);assert.equal(first,second);assert.equal(calls,1);assert.equal(c.get(s),first);c.retain([]);assert.throws(()=>c.get(s));await c.load(s);assert.equal(calls,2)});
+test('cache retry after rejected parse',async()=>{let calls=0;const c=new ParsedCache(async()=>{if(++calls===1)throw Error('bad');return v});await assert.rejects(c.load(s),/bad/);assert.throws(()=>c.get(s));assert.deepEqual(await c.load(s),v)});
+test('evicted pending result cannot repopulate cache',async()=>{let release;const c=new ParsedCache(()=>new Promise(r=>release=r));const p=c.load(s);await Promise.resolve();c.retain([]);release(v);await assert.rejects(p,/取消/);assert.throws(()=>c.get(s))});
 const {appearancePreset,validateAppearance}=require('../build/packages/model/appearance.js');
 const {renderPlot}=require('../build/packages/chart/multi.js');
 const {defaults}=require('../build/packages/model/plot.js');

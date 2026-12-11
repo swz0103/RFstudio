@@ -6,7 +6,7 @@ import {defaults,transform} from './settings';
 import {viewport} from './viewport';
 import {chartGeometry} from '../model/plot-geometry';
 import {smithGrid} from './smith';
-import {Network,index} from '../model/network';
+import {NetworkView,index} from '../model/network';
 import {Point} from './xy';
 import {renderCurve,renderLegendSample} from './curve-render';
 import type {TraceStyle} from '../model/trace-style';
@@ -14,7 +14,7 @@ import type {Plot} from '../model/plot';
 export type {Kind,Plot,TraceInput,Derivation} from '../model/plot';
 export interface Curve extends TraceStyle {id:string;name:string;color:string;points:Point[];axis?:'left'|'right';hidden?:boolean;xLabel?:string;yLabel?:string}
 export const esc=(s:string)=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-export function complexTrace(n:Network,i:number,j:number):Point[]{if(!Number.isInteger(i)||!Number.isInteger(j)||i<0||j<0||i>=n.ports||j>=n.ports)throw Error('埠超出範圍');return Array.from(n.freqHz,(_,k)=>{const a=index(n,k,i,j);return n.mask[a/2]?{x:n.data[a],y:n.data[a+1]}:{x:NaN,y:NaN}})}
+export function complexTrace(n:NetworkView,i:number,j:number):Point[]{if(!Number.isInteger(i)||!Number.isInteger(j)||i<0||j<0||i>=n.ports||j>=n.ports)throw Error('埠超出範圍');return Array.from(n.freqHz,(_,k)=>{const a=index(n,k,i,j);return n.mask.at(a/2)!?{x:n.data.at(a)!,y:n.data.at(a+1)!}:{x:NaN,y:NaN}})}
 export function nearest(p:Point[],x:number):number{let best=-1,d=Infinity;for(let i=0;i<p.length;i++){const q=p[i];if(Number.isFinite(q.x)&&Number.isFinite(q.y)&&Math.abs(q.x-x)<d){best=i;d=Math.abs(q.x-x)}}return best}
 export function renderPlot(p:Plot,curves:Curve[]):string{
  const cfg=p.settings??defaults();const appearance=(p.kind==='xy'?cfg.appearance:cfg.rfAppearance)??appearancePreset('standard');validateAppearance(appearance);const fonts={sans:'Arial,sans-serif',serif:'Georgia,serif',mono:'monospace'};curves=curves.filter(c=>!c.hidden);const v=p.kind==='xy'?viewport(p,curves):null;const dual=v?.dual??false;const g=chartGeometry(p,curves.length,dual),{H,cols,lw,lh,style,cx,cy,radius,legendY}=g;const {width:w,height:h,left:l,right:r,top:t,bottom:b}=g.layout;let body='';

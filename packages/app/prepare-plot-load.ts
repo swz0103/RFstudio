@@ -1,5 +1,5 @@
 import {renderPlot} from '../chart/multi';
-import type {ParsedSource} from '../model/dataset';
+import type {ParsedView} from '../model/dataset';
 import type {Plot,TraceInput} from '../model/plot';
 import type {Source} from '../model/source';
 import {resolveCurves,validateMarkers,validateSelection} from './resolve-plot';
@@ -11,8 +11,8 @@ interface PlotLoad {
 }
 
 /** Validate every plot before the caller replaces the live workspace. */
-export async function preparePlotLoad(project:PlotLoad,parse:(source:Source)=>Promise<ParsedSource>):Promise<void>{
- const parsed=new Map<string,ParsedSource>();
+export async function preparePlotLoad(project:PlotLoad,parse:(source:Source)=>Promise<ParsedView>):Promise<void>{
+ const parsed=new Map<string,ParsedView>();
  for(const source of project.sources)parsed.set(source.id,await parse(source));
  if(project.view){
   const data=parsed.get(project.view.sourceId);

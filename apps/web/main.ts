@@ -36,16 +36,16 @@ import {defaults} from '../../packages/chart/settings';
 import type {PlotPatch} from '../../packages/app/plot-commands';
 import {attachLegend} from './legend-controls';
 import {Plot,Curve,renderPlot} from '../../packages/chart/multi';import {packJsonProject} from '../../packages/project/workspace';
-import type {Network} from '../../packages/model/network';
-import type {Dataset,ParsedSource} from '../../packages/model/dataset';
+import type {NetworkView} from '../../packages/model/network';
+import type {DatasetView,ParsedView} from '../../packages/model/dataset';
 import {trace,svg} from '../../packages/chart/xy';import {storeSources,listSources,readSource,Source} from '../../packages/platform/storage';
-type Parsed=ParsedSource;let workerFallback=false;
+type Parsed=ParsedView;let workerFallback=false;
 const parser=new BrowserParser(()=> (window as Window & {rfParserWorker?:string}).rfParserWorker);
 const parsedCache=new ParsedCache(async s=>{const result=await parser.parse(s);workerFallback ||= result.fallback;return result.value});
 async function parseAsync(s:Source):Promise<Parsed>{return parsedCache.load(s)}
 function parsed(s:Source):Parsed{return parsedCache.get(s)}
 function tableMode(){return 'table:'+($<HTMLSelectElement>('sheet').value||'0')+':'+$<HTMLSelectElement>('xcol').value}
-const $=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;let net:Network|undefined,table:Dataset|undefined;let name='',active='';const workspace=new WorkspaceController();const styleLibrary=new StyleLibrary();let plotView:PlotView;let overviewColumns:OverviewColumns=1;let serial=0;const uid=()=>Date.now().toString(36)+'-'+(++serial).toString(36);const status=$('status'),select=$<HTMLSelectElement>('param'),mode=$<HTMLSelectElement>('mode');
+const $=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;let net:NetworkView|undefined,table:DatasetView|undefined;let name='',active='';const workspace=new WorkspaceController();const styleLibrary=new StyleLibrary();let plotView:PlotView;let overviewColumns:OverviewColumns=1;let serial=0;const uid=()=>Date.now().toString(36)+'-'+(++serial).toString(36);const status=$('status'),select=$<HTMLSelectElement>('param'),mode=$<HTMLSelectElement>('mode');
 const transaction=new WorkspaceTransaction();
 function pruneCache(){parsedCache.retain(workspace.retainedSources)}
 async function workspaceTask(task:()=>Promise<void>){

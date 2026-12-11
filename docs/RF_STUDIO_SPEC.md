@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.7（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.8（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -233,7 +233,7 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 |---|---|---|
 | A01 | 圖表、曲線、標記及圖表設定由統一命令提交；讀取 plot 為獨立快照，Legend 拖曳只改暫態 SVG | D01/D02：待本輪 CI；工作區檢視選擇及完整交易仍須整合 |
 | A02 | `storage.ts` 儲存 rawSources；main 匯入先提交記憶體，再嘗試儲存；完整快照未與來源一起保存 | D03：dirty/已保存狀態、原子持久快照與真實 origin 驗收；P0 |
-| A03 | `Source.bytes` 可寫 ArrayBuffer、Network 的 TypedArray 只是 readonly 欄位；快取估算 256 MiB | INV-01/D04/D06：所有權、防修改測試、實際峰值與 staging |
+| A03 | raw source 與 parsed cache 已有獨立的所有權邊界；原始 bytes 讀取副本，NetworkView 僅標量讀取與迭代，DatasetView 凍結陣列；快取估算仍為 256 MiB | INV-01/D04/D06：本切片 CI、實際峰值、staging/生命週期驗收 |
 | A04 | `resolve-plot.ts` 和 `chart/operations.ts` 用 x/y label 判斷量綱，核心相位仍在 chart | RF-01/03/04：建立工程型別和共用數值規約，再做 M3 |
 | A05 | `chart/xy.ts` 對零幅度相位直接 atan2，`app/rf-marker.ts` 對零幅度回傳 null；`phaseCurveMath` 有 wrap，但 `delta` 純減 | RF-03：零幅度、跨 ±180°、顯示/標記語意一致性；現行相容需明確遷移 |
 | A06 | `touchstone.ts` 支援 1–16 埠 S/RI/MA/DB、共同正實 Z0、部分 2.0 Full；沒有完整 2.x 規格或 2.1 宣告支援 | P01：規格矩陣、官方標準樣本、非支援形式拒絕，不假稱完整支援 |
@@ -270,7 +270,9 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - S1 圖表設定切片：`plot-edit` 限制名稱、圖型、格線、Settings、版面及長寬比，所有工程圖表變更共用命令、驗證與歷史；移除舊公開 commit 及可寫 plots，讀取回傳 detached snapshot，reset 亦執行 schema 驗證。Legend 控制獨立成 Web adapter，移動僅暫態 SVG；放開提交一次、取消與失去 capture 回復且不產生歷史。來源 metadata 讀取及 admission 隔離；raw ArrayBuffer 仍共享。既有相容、RF 數值與封裝格式不變。新增 4 項 Node 測試，將舊草稿測試改為命令及快照隔離等價驗證；既有 Alpha 0.5 瀏覽器測試增加 Legend 取消、無歷史污染及單步 Undo/Redo 驗證，保留原本儲存、恢復和圖表驗證。本輪結果以 CI 為準。
 - [S1 設定命令 CI 48787168809](https://github.com/swz0103/RFstudio/actions/runs/48787168809) 的 core 與原 29 組 browser 均成功；179/179 Node、9/9 runner。新增 Legend 取消測試的後續提交 `abd7936` 亦由 [CI 48787259006](https://github.com/swz0103/RFstudio/actions/runs/48787259006) 通過 core 與 29/29 browser，確認取消不提交、拖曳單步 Undo/Redo。
 - S1 原始資料所有權切片：`model/source.ts` 的 owned source 私有 backing 僅在首次 admission 複製，凍結來源 metadata；讀取 bytes 僅交付副本、容量查詢不配置 raw copy，別名及歷史共享同一私有 backing。控制器、staging、重匯、容量與 codec 路徑配合新契約；原始檔與既有 JSON/binary/IndexedDB 磁碟 schema 未變。Worker 只 transfer 獨立副本，不能 detach 原始量測資料。新增 6 項 Node 測試，覆蓋輸入與讀取 buffer 修改、transfer、歷史/別名、重匯、codec roundtrip 及超限拒絕；資源與格式先檢查才 admission 複製；實際結果以本提交 CI 為準。
-- S1 尚未結案：解析後 typed arrays 與快取仍共享可寫引用；完整工作區 active source、plotView、overviewColumns 與檔案 I/O 狀態、原子持久化、記憶體壓力與失敗回復待處理。原始資料所有權不等同解析數值不可變性。
+- [S1 原始資料 CI 48787823503](https://github.com/swz0103/RFstudio/actions/runs/48787823503)（`9feda47`）184/184 Node；[資源限制 CI 48787923909](https://github.com/swz0103/RFstudio/actions/runs/48787923909)（`dfa2f12`）185/185 Node；兩輪皆 9/9 runner、29/29 瀏覽器/儲存回歸，0 FAIL / 0 BLOCKED。
+- S1 解析資料所有權切片：parser 仍回傳可寫的 `Network`/ `Dataset` transport DTO；ParsedCache 容量預檢後只複製一次，發佈凍結的 `ParsedView`。NetworkView 的 NumericVector 只提供 length、byteLength、at(index) 與 scalar iterator，不暴露 buffer、subarray 或可寫引用；DatasetView 深凍結欄、列、工作表，保留共享 sheet 身份。Chart、RF Marker、source preview、replace-source、prepare-load 及 Web 使用 read view；不改工程運算規則或檔案格式。快取讀取可共享同一不可變 view，避免每條曲線/每個 marker 複製全矩陣；取消的 pending parse 結果拒絕發佈且不得覆蓋新請求。新增 6 項 Node 測試（typed-array 邏輯區間、防修改、數值與 SVG 一致、worksheet、重複讀取、取消/重入、容量），更新既有 cache 測試的身份契約與取消結果。CI 尚待此提交驗證。非完整 parser schema 驗證，解析/複製峰值與 scalar 讀取效能仍待量測；256 MiB 為常駐估算而非真實 heap 上限。
+- S1 尚未結案：完整工作區 active source、plotView、overviewColumns、檔案 I/O 狀態、原子持久化、記憶體壓力與失敗回復待處理。
 
 ## 11. 依賴導向的開發順序
 

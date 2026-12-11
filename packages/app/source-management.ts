@@ -2,7 +2,7 @@ import type {Source} from '../model/source';
 import {sourceLabel,withSourceAlias} from '../model/source';
 import {validateSourceInfo} from '../model/source-policy';
 import type {Plot} from '../model/plot';
-import type {ParsedSource} from '../model/dataset';
+import type {ParsedView} from '../model/dataset';
 import {index} from '../model/network';
 
 /** A trace may reference a source directly and through either derived operand. */
@@ -41,8 +41,8 @@ export function removalReason(id:string,plots:readonly Plot[],historyUses:(id:st
  return undefined;
 }
 /** Bounded raw numeric preview; never creates a full trace or coerces missing cells to zero. */
-export function sourcePreview(data:ParsedSource,sheet=0,i=0,j=0){
- if(data.net){const n=data.net;if(![i,j].every(v=>Number.isSafeInteger(v)&&v>=0&&v<n.ports))throw Error('S 參數索引錯誤');const label=n.ports<10?`S${i+1}${j+1}`:`S${i+1},${j+1}`;return {columns:['頻率 (Hz)',`${label} 實部`,`${label} 虛部`],rows:Array.from({length:Math.min(12,n.freqHz.length)},(_,k)=>{const a=index(n,k,i,j);return [n.freqHz[k],n.mask[a/2]?n.data[a]:null,n.mask[a/2]?n.data[a+1]:null]}),rowCount:n.freqHz.length,columnCount:3,description:`${n.ports} 埠 · ${label} 原始複數預覽`};}
+export function sourcePreview(data:ParsedView,sheet=0,i=0,j=0){
+ if(data.net){const n=data.net;if(![i,j].every(v=>Number.isSafeInteger(v)&&v>=0&&v<n.ports))throw Error('S 參數索引錯誤');const label=n.ports<10?`S${i+1}${j+1}`:`S${i+1},${j+1}`;return {columns:['頻率 (Hz)',`${label} 實部`,`${label} 虛部`],rows:Array.from({length:Math.min(12,n.freqHz.length)},(_,k)=>{const a=index(n,k,i,j);return [n.freqHz.at(k)!,n.mask.at(a/2)!?n.data.at(a)!:null,n.mask.at(a/2)!?n.data.at(a+1)!:null]}),rowCount:n.freqHz.length,columnCount:3,description:`${n.ports} 埠 · ${label} 原始複數預覽`};}
  const t=data.sheets?.[sheet]??data.table;
  return {columns:t.columns.slice(0,12),rows:t.rows.slice(0,12).map(r=>r.slice(0,12)),rowCount:t.rows.length,columnCount:t.columns.length,description:t.name??'數值資料表'};
 }

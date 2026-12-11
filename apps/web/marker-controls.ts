@@ -1,13 +1,13 @@
 import { markerNumbers } from '../../packages/model/marker';
 import { rfMarkerDetails, nearestRfFrequency } from '../../packages/app/rf-marker';
-import type { ParsedSource } from '../../packages/model/dataset';
+import type { ParsedView } from '../../packages/model/dataset';
 import { validateSelection } from '../../packages/app/resolve-plot';
 import { nearest, type Plot, type Curve } from '../../packages/chart/multi';
 import { extremum, targetCrossings } from '../../packages/chart/settings';
 import { delta, csvCell } from '../../packages/chart/operations';
 import { download } from './browser-export';
 import type { PlotControlActions } from './plot-control-actions';
-type Lookup = (id: string) => ParsedSource | undefined;
+type Lookup = (id: string) => ParsedView | undefined;
 // Resolve engineering metadata from the exact source and sample, never the projected SVG.
 function rfSelection(p: Plot, traceId: string, lookup: Lookup) {
     const t = p.traces.find(t => t.id === traceId);

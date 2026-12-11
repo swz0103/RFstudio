@@ -1,6 +1,6 @@
-import {Network,index} from '../model/network';
+import {NetworkView,index} from '../model/network';
 export type Point={x:number;y:number};
-export function trace(n:Network,i:number,j:number,mode:'db'|'mag'|'phase'|'re'|'im',xScale=1):Point[]{if(!Number.isFinite(xScale)||xScale<=0)throw Error('頻率比例錯誤');if(!Number.isInteger(i)||!Number.isInteger(j)||i<0||j<0||i>=n.ports||j>=n.ports||!['db','mag','phase','re','im'].includes(mode))throw Error('埠超出範圍');return Array.from(n.freqHz,(x,k)=>{const a=index(n,k,i,j),re=n.data[a],im=n.data[a+1],m=Math.hypot(re,im);return {x:x/xScale,y:!n.mask[a/2]?NaN:mode==='db'?20*Math.log10(m):mode==='mag'?m:mode==='phase'?Math.atan2(im,re)*180/Math.PI:mode==='re'?re:im}})}
+export function trace(n:NetworkView,i:number,j:number,mode:'db'|'mag'|'phase'|'re'|'im',xScale=1):Point[]{if(!Number.isFinite(xScale)||xScale<=0)throw Error('頻率比例錯誤');if(!Number.isInteger(i)||!Number.isInteger(j)||i<0||j<0||i>=n.ports||j>=n.ports||!['db','mag','phase','re','im'].includes(mode))throw Error('埠超出範圍');return Array.from(n.freqHz,(x,k)=>{const a=index(n,k,i,j),re=n.data.at(a)!,im=n.data.at(a+1)!,m=Math.hypot(re,im);return {x:x/xScale,y:!n.mask.at(a/2)!?NaN:mode==='db'?20*Math.log10(m):mode==='mag'?m:mode==='phase'?Math.atan2(im,re)*180/Math.PI:mode==='re'?re:im}})}
 /** Reduce valid runs independently; collapse consecutive invalid points to a single break. */
 export function downsample(p:Point[],width:number,valid:(q:Point)=>boolean=q=>Number.isFinite(q.x)&&Number.isFinite(q.y)):Point[]{
  if(!Number.isSafeInteger(width)||width<1)throw Error('降採樣寬度錯誤');

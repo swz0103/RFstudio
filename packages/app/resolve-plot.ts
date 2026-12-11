@@ -1,4 +1,4 @@
-import type {ParsedSource} from '../model/dataset';
+import type {ParsedView} from '../model/dataset';
 import type {Plot, Curve, TraceInput} from '../chart/multi';
 import {complexTrace} from '../chart/multi';
 import {validatePointCount} from '../chart/curve-render';
@@ -9,12 +9,12 @@ type Mode=typeof modes[number];
 const modeLabels:Record<Mode,string>={db:'幅度 (dB)',mag:'幅度',phase:'相位 (°)',re:'實部',im:'虛部'};
 function numericIndex(s:string):number{if(!/^(0|[1-9]\d*)$/.test(s)||!Number.isSafeInteger(Number(s)))throw Error('資料索引格式錯誤');return Number(s)}
 export function tableChoice(mode:string):{sheet:number;x:number}{const a=mode.split(':');if(a[0]!=='table'||!(a.length===2||a.length===3))throw Error('表格設定錯誤');return a.length===2?{sheet:0,x:numericIndex(a[1])}:{sheet:numericIndex(a[1]),x:numericIndex(a[2])}}
-export function validateSelection(input:TraceInput,data:ParsedSource,kind:Plot['kind']){
+export function validateSelection(input:TraceInput,data:ParsedView,kind:Plot['kind']){
  if(data.net){const parts=input.param.split(',');if(parts.length!==2)throw Error('S 參數設定錯誤');const [i,j]=parts.map(numericIndex);if(i>=data.net.ports||j>=data.net.ports||!modes.includes(input.mode as Mode))throw Error('S 參數設定錯誤');return {kind:'network' as const,net:data.net,i,j,mode:input.mode as Mode};}
  if(kind!=='xy')throw Error('史密斯圖及極座標圖需使用複數 SnP 資料');const y=numericIndex(input.param),{sheet,x}=tableChoice(input.mode),table=data.sheets?.[sheet]??(sheet===0?data.table:undefined);if(!table||x>=table.columns.length||y>=table.columns.length)throw Error('資料欄位錯誤');return {kind:'table' as const,table,x,y};
 }
 /** Convert persisted trace descriptors to data without DOM or mutable global state. */
-export function resolveCurves(plot:Plot,lookup:(sourceId:string)=>ParsedSource|undefined):Curve[]{
+export function resolveCurves(plot:Plot,lookup:(sourceId:string)=>ParsedView|undefined):Curve[]{
  return plot.traces.map(t=>{
   const base=(input:TraceInput):{points:Point[];xLabel:string;yLabel:string;phase?:true}=>{
    const data=lookup(input.sourceId);if(!data)throw Error('曲線來源不存在');const sel=validateSelection(input,data,plot.kind);
