@@ -1,0 +1,280 @@
+# RF Studio R2 — 統一產品與工程規格
+
+**文件狀態：現行工程規格 1.1（目標要求，尚非正式產品驗收）**  
+**基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
+**基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
+**基準版本：** `0.50.0-alpha.30`  
+**審查日期：** 2026-12-11
+
+本文件以需求、架構契約及驗收條件為中心，不逐版累積歷史。它將替代分散的品質紀錄、功能差異矩陣與待辦文件，成為 RF Studio 唯一的產品工程規格。Git 負責保存修改歷史；測試程式與可重現的執行結果負責提供證據。本文內的「必須」表示目標要求，不表示目前已實作或通過驗收。基準狀態在第 10 節集中描述。
+
+## 1. 產品定位與範圍
+
+RF Studio 是面向 RF 量測、設計、校正與資料分析的本機優先工程工作站。使用者能匯入 VNA、ADS 或其他工程工具產生的資料，管理原始量測與專案，進行可追溯的數值運算，以工程圖表和可攜式檔案輸出結果。Web 與 Windows 桌面使用同一工程核心及資料格式；其他桌面平台依實際驗證再列入支援矩陣。預設離線、不要求帳號、不把量測資料傳給外部服務。
+
+| ID | 模組 | 目標與邊界 |
+|---|---|---|
+| F01 | Data Plot | 表格與 RF 資料匯入、來源管理、多圖、XY/Smith/Polar、標記、樣式、匯出 |
+| F02 | RF Data Analysis | 複數網路分析、參數轉換、阻抗與相位、穩定度及其他明確定義的衍生量 |
+| F03 | Calibration | SOL、雙埠 SOLT、標準件模型、誤差項、校正套用、殘差與品質報告 |
+| F04 | De-embedding | 已知 fixture 網路的移除、參考面移動、明示算法與適用條件 |
+| F05 | RF Tools | dB/dBm/W、反射係數、VSWR、阻抗、傳輸線及其他已驗證工程計算 |
+| F06 | Circuit Drawing | 可編輯元件、連線、接地、標註、繪圖與向量匯出；不包含電路求解 |
+| F07 | Workspace | 專案、原始資料、衍生來源、樣式、交易、備份、遷移、復原 |
+| F08 | Platform | Web、Windows 桌面、離線、檔案、可重現建置、安全發佈 |
+
+**非目標：** SPICE/HB/EM 模擬器、完整 ADS 替代品、未驗證的 VNA 自動控制、任意儀器校正係數直接寫入，以及為了模組數量而設置無功能的頁面。專有儀器格式或控制必須另有型號、格式、權限、真機與回復測試。TRL 等其他校正可在 SOL/SOLT 驗收後依需求擴充，不預設已支援。
+
+## 2. 全系統不可破壞的契約
+
+- INV-01 原始檔：匯入時建立獨立的原始位元組快照與 SHA-256。重新命名只改顯示資訊。裁切、平滑、校正、轉換均建立衍生結果；不得覆寫原檔或假裝生成資料為量測原件。
+- INV-02 工程數值：以 Hz、Ω、線性複數 RI、IEEE 754 Float64 為內部基礎；dB、GHz、度為具有明確單位的投影。公式、波定義、Sij 方向、參考阻抗與有效範圍必須可追溯。
+- INV-03 缺值與奇異點：不把缺值、除零、開路、溢位、無定義相位補成正常數字。以明確狀態與遮罩表達；曲線不得跨無效區間連線，匯出須可辨認無效值。
+- INV-04 來源身分：內容雜湊識別原始位元組；解析鍵同時包含格式、必要解析選項與解析器版本。檔名和別名不作工程數據的主鍵。相同位元組的不同解析解釋須明示或拒絕，不可默默混用。
+- INV-05 資料流：圖表只顯示數值或操作檢視，不能成為 RF 運算的權威資料來源。顯示降採樣、縮放、半徑、樣式、座標切換不得改變原始樣本、計算結果或完整資料匯出。
+- INV-06 交易：匯入、開啟、替換、計算與遷移先產生候選工作區，完整驗證後一次提交；失敗時保留前次有效快照，並釋放候選資源。儲存是否成功必須有獨立且真實的狀態。
+- INV-07 可重現：衍生資料必須記錄父資料 ID、演算法 ID/版本、參數、對齊方法、單位及有效點策略。重開舊專案不得默默重新定義舊演算法；需要升級時提供明確遷移與提示。
+- INV-08 相容與安全：舊專案不支援的資料或屬性必須提示或拒絕，不可悄悄捨棄；未知格式、惡意檔案、超限輸入、公式注入、HTML/SVG 注入須有控制。雜湊是損壞偵測，不代表來源簽章或真實性。
+
+## 3. 目標架構與依賴規則
+
+採單一 TypeScript 工程核心、功能模組化、平台適配器及漸進式遷移。初期保留原生 TypeScript 與 SVG；先修資料所有權、交易與 RF 語意，再遷移 UI。下列路徑是目標邊界，非目前均已存在的資料夾。
+
+```text
+apps/
+  web/                 Web 組合入口、介面與平台綁定
+  desktop/             Tauri 組合入口、檔案與桌面權限（規劃）
+packages/
+  model/               來源、資料集、Network、量綱、Plot、操作契約
+  rf-core/             複數、矩陣、頻率網格、投影、相位與 RF 數值
+  parsers/             Touchstone、表格、XLSX、格式驗證
+  analysis/            RF 工程分析（依賴 rf-core）
+  calibration/         標準件、SOL/SOLT、誤差模型、結果診斷
+  deembedding/         fixture、級聯與參考面運算
+  chart/               渲染、軸、格線、投影結果、幾何及匯出
+  project/             封裝、schema、資料版本與遷移
+  app/                 工作區命令、交易、快取、協調、用例
+  platform/            檔案、儲存、雜湊、worker 的契約與實作
+  ui/                  共用工作區、設計系統與操作元件（規劃）
+  tools/               已驗證的工程計算（規劃）
+  circuit/             電路圖資料模型與編輯（規劃）
+tests/                 單元、契約、相容性、端對端、工程 fixture、效能
+baseline/              V0.49 相容基準及雜湊（不是歷史文件，必須保留）
+docs/RF_STUDIO_SPEC.md  唯一規範；版本歷史由 Git 管理
+README.md              簡短定位、建置、規格入口
+```
+
+允許依賴方向（箭頭指向被依賴模組）：
+
+```text
+Web / Desktop ──→ UI ──→ App ──→ 契約與核心服務
+                         │
+                         ├──→ Parsers / Project
+                         ├──→ Analysis / Calibration / De-embedding / Tools
+                         └──→ Chart / Circuit
+                                   │
+         各工程模組 ────────────────┴──→ RF Core ──→ Model
+
+平台 adapters 實作 App 所需要的介面，由入口注入；核心不得反向依賴 adapters。
+```
+
+ARCH-01：純數值、領域模型、專案 schema 不直接使用 DOM、window、IndexedDB、Tauri 或 React。雜湊等 I/O 能力以介面注入或平台獨立實作。ARCH-02：RF 核心與工程模組不依賴 Chart；Chart 可接收工程資料、執行顯示投影，但不得定義校正與量綱語意。ARCH-03：App 為唯一工程狀態命令入口；UI 可以持有尚未提交的表單草稿、焦點、折疊和相機狀態，不可直接變更已提交的 Plot 或 Source。ARCH-04：純畫圖、計算、格式讀寫、I/O 與互動各自具有測試邊界；禁止循環依賴、隱藏全域共享狀態及第二套工作區模型。ARCH-05：不為了結構漂亮而建立無實際用例的空層、框架或服務；每次抽離需有現行行為不退化的證據。
+
+### 3.1 技術選擇
+
+目前 TypeScript 5.8.3 / ES2022 / CommonJS 自建單檔 HTML，strict/noUnused 編譯。先保留可工作的建置方式。後續 React + Vite 作為正式 Web UI 的候選預設方案（不是工程正確性的前提）；完成小型遷移切片、尺寸與效能對比後才決定全面採用。Tauri 在 Web 核心、資料與平台契約穩定後接入；不複製 RF 演算法。單檔 HTML 保留為可攜預覽交付選項；正式持久化測試以支援的 origin 或桌面檔案系統為準，不把 `file://` 當成可靠資料庫。不要先引入多套大型框架、全域狀態庫或 Python runtime；scikit-rf 等可作獨立離線驗證參考。
+
+## 4. 資料模型、工作區與儲存
+
+### 4.1 資料分層
+
+| 模型 | 必須包含 | 所有權規則 |
+|---|---|---|
+| RawAsset | SHA-256、原始位元組、大小 | 不可變位元組容器；名稱不是內容身分 |
+| SourceRecord | 穩定來源 ID、RawAsset ID、原名、別名、格式、解析參數 | 由 Workspace 管理；別名可更新 |
+| Dataset | 欄位識別、型別、單位、數據、有效遮罩 | 唯讀服務；未知單位不得假定 |
+| Network | 埠數、Hz 網格、複數 Sij、Z0、波定義、有效遮罩 | 頻率優先、矩陣 row-major、RI 交錯；不得外露可寫底層 buffer |
+| DerivedRecord | 父來源、算法及版本、參數、網格、單位、狀態 | 可重算，明確追蹤；防循環依賴 |
+| Plot | 曲線引用、座標、樣式、標記、版面 | 僅 App 命令可提交；繪圖不修改資料 |
+| Workspace | 來源、衍生圖、分析與校正結果、圖表、必要配置 | 單一提交快照；可版本化遷移 |
+| Session | 選取、暫態相機、表單草稿及 Undo/Redo | 明確區分持久工程狀態與暫態狀態 |
+
+Sij = 從輸入埠 j 至輸出埠 i 的散射參數，內部埠索引 0-based，UI 1-based。頻率 k 的索引 `2*(k*N*N+i*N+j)` 是 Re 的索引，Im 為下一個元素。輸入頻率必須有限、非負且嚴格遞增；特殊不等網格情況由顯式運算策略處理。實數共同 Z0 的現有支援不可誤標為任意複數、每埠 Z0 已完成。新模型要能表示而非默認支援這些擴充。
+
+### 4.2 工作區命令與交易（D01–D04）
+
+D01 工作區命令包含匯入、來源更名/移除/替換、建立/複製/重排/移除圖表、曲線/標記/樣式/布局編輯、建立衍生結果、開啟/遷移與保存。成功一次命令產生一次有效快照；可撤銷的工程操作共用單一有界歷史。無效命令不改變工程快照、歷史或持久資料。既有 50 步上限可作初始預設。歷史不必跨關閉持久化，並須明示。
+
+D02 流程：讀入 → 驗證資源 → staging parse/cache → 數值及引用檢查 → 產生候選快照 → 提交有效快照 → 渲染訂閱更新。錯誤清除候選資源，不能在渲染成功前把候選視為已保存。需用修訂號或命令序列消除舊非同步結果覆蓋新資料。區分命令中的可撤銷工程狀態與 I/O 成功；若支援未保存的記憶體工作，必須持續顯示 dirty 狀態，並阻止使用者誤以為已保存。
+
+D03 Web 保存：原始 blobs 與指向其雜湊的 Workspace snapshot 應在同一個邏輯交易提交（IndexedDB 可用同交易跨 stores）；失敗、版本升級 blocked、配額、視窗關閉、跨分頁競爭均須有測試。儲存後讀回及重算雜湊；仍需使用者可匯出備份。桌面以相容的 project codec、同卷暫存檔與平台支援的原子替換策略，驗證失敗回復及上次有效備份。不得保證任意斷電下零資料損失。
+
+D04 來源替換預設嚴格匹配埠數、Z0、波定義、頻率/表格 X、欄位與有效 marker。異網格重取樣屬另一個明示運算，不能偷渡進替換。移除前檢查目前、隱藏與歷史曲線及衍生關係；歷史引用的資料仍須保留。快取從有效引用推導，不能把有效來源自動 LRU 淘汰造成圖表失效。所有權以不可變 Blob 或封裝式 Buffer 管理；TypedArray readonly 型別不是執行期不可變。比較複製成本、worker transfer ownership、峰值記憶體後確定實作。
+
+### 4.3 專案格式與容量（D05–D06）
+
+既有 JSON V1/V2/V3 依原契約讀取，二進位 RFSBIN01 V2/V3 為主要可攜備份格式。RFSBIN01 header = 8-byte magic + 4-byte little-endian manifest length + 64-byte ASCII SHA-256 hex；其後 UTF-8 manifest 及順序串接的原始來源位元組。不是加密、簽章或壓縮格式。保留來源 hash、長度、順序、版本、引用、布局、曲線與 marker 驗證。新增不相容語意時明確升版；舊讀者拒絕未知版本，不自動破壞原檔。遷移回傳逐項警告及不可保留欄位；V0.49 重建 CSV/SnP 必須標記為重建來源，不能冒充量測原檔。
+
+| 基準資源政策 | 目前常數或契約 |
+|---|---:|
+| 來源數量 | 256 |
+| 單檔 / 來源合計 | 64 / 128 MiB |
+| 專案 manifest | 4 MiB |
+| JSON 原始來源合計 / 完整 UTF-8 JSON | 16 / 64 MiB |
+| 解析快取估算准入 | 256 MiB |
+| 批次圖表 ZIP | 1–100 張、單批未封裝輸出合計 120 MiB |
+| Undo/Redo | 50 步預設 |
+
+以上為目前保守上限，非實測處理能力。需增加解析中間物件、解壓展開、全部圖表、worker、匯出及 staging 的整體峰值預算；不得把快取估算當成 JS heap 上限。限制改動必須有量測、失敗處理與既有檔案相容性測試。
+
+## 5. Data Plot 規格（F01）
+
+| ID | 能力 | 驗收條件 |
+|---|---|---|
+| P01 | 匯入 | SnP/TS、CSV/TSV/TXT、數值 XLSX；選工作表、資料欄、Sij；格式支援矩陣與拒絕原因清楚 |
+| P02 | 來源管理 | 清單、搜尋、別名、原始下載、預覽、雜湊、具名相依樹、嚴格替換、批次刪除與復原 |
+| P03 | XY | 多曲線、雙 Y 軸、線性/log、自動及手動範圍、比例、線型、點符號、標題、工程單位；無效 log 點形成缺口 |
+| P04 | Smith | Z/Y/Z+Y 格線、正確正規化、半徑及等比相機、獨立格線樣式、標記資訊；保留基準外觀與實軸定位 |
+| P05 | Polar | 等比複數極座標、角度格線、同心圓、半徑、相機、專屬格線模板 |
+| P06 | Marker | 實際樣本、最近頻率、min/max、差值、目標、交點、編輯與移除；插值 marker 明示區別並保存真實座標 |
+| P07 | 曲線算術 | +/−/×/÷、頻率對齊、缺值與零點策略、量綱與相位規約、鏈式衍生 DAG；dB 與複數運算不得混淆 |
+| P08 | 多圖 | 分頁、總覽 1–3 欄、自訂跨度/高度、排列、複製、獨立編輯、專注模式、視窗與觸控 |
+| P09 | 互動 | XY 滾輪/平移/框選/重置；RF 等比相機；單圖及多圖所承諾的鍵盤、觸控操作 |
+| P10 | 樣式 | 圖例位置/背景/字型/方向/透明度、參考線、註解；共用與圖型專屬樣式、具名可攜模板、持久模板庫 |
+| P11 | 匯出 | 完整解析度 CSV、RF marker CSV、SVG、PNG（像素寬高與 DPI）、批次 ZIP、列印；明確完整圖與目前視窗差別 |
+| P12 | 相容 | V0.49 實際樣本和合成工作區逐功能比對，遷移資料/marker/布局/樣式；不支援者警告或拒絕，不承諾複製舊 bug |
+
+### 5.1 目前格式與資源邊界（非目標上限）
+
+Touchstone：1–16 埠 S 參數、RI/MA/DB、共同正實 Z0；2.0 僅 Full 與明示二埠順序等支援子集。CSV/TSV/TXT：UTF-8 數字表格、標題與缺值，文字長度 40,000,000、儲存格 2,000,000 上限；不能把不明欄位視為物理單位。XLSX：僅數值工作表，ZIP 4096 項、XML/rels 展開合計 40,000,000 bytes、每張表 2,000,000 cells；不執行公式、巨集或外部連結，日期序號不得自動視為頻率等工程量。XLS/XLSM 非承諾支援。樣式庫目前 32 項、名稱 1–64 字元、JSON 128 KiB；共用與專屬格線模板不含來源、曲線、標記及工程範圍。點符號明示 1–10000 個，抽樣僅影響符號，不改折線、計算及 CSV。這些限制需透過實際測試再驗收。
+
+### 5.2 Smith Chart 不變式
+
+在正實數參考阻抗的反射係數條件下，`z=(1+Γ)/(1−Γ)`、`y=(1−Γ)/(1+Γ)`；`Z=Z0*z`。Γ=0 對應 Z0；Γ=+1 為開路、Γ=−1 為短路。實軸 r/g 刻度的位置為 `cx + sign*R*(v−1)/(v+1)`（Z +、Y −），Z+Y 保留清楚標示的 Z 實軸尺度。標籤避讓可垂直排列、引線或省略，不得水平移動而偽造實際交點。R 為單位 Γ=1 的像素半徑，手動擴大資料顯示範圍時需相應調整。非反射 Sij 可以在複數圖上顯示，但不得直接把其值當反射阻抗輸出。以非對稱二埠、50/75 Ω、已知阻抗、開短路、|Γ|>1、大/小尺寸與格線快照驗證。原始基準 HTML 不修改；只有具備數值與視覺證據才可修改格線演算法。
+
+## 6. RF 核心與工程分析（F02、F05）
+
+RF-01 建立獨立複數、矩陣、網格與量綱模型。矩陣逆/線性求解須檢查條件數或其他可靠的病態診斷，不用靜默 epsilon 修正有效性。各功能對波定義、埠數與 Z0 限制須有顯式前置檢查。
+
+RF-02 先實作並獨立驗證 RI/MA/DB 投影、|Γ|、相位、阻抗、VSWR、return loss、插入損耗及 S/Z/Y/ABCD 轉換與級聯。ABCD 僅在定義適用的二埠及非奇異條件使用。RF Tools 的功率、幅度 dB、阻抗及傳輸線必須清楚使用的物理量和參考條件。
+
+RF-03 主值相位採 [-180°,180°) 作為新算法的標準輸出；舊資料需明示相容處理。原始主值、unwrap、相位差、角度內插、繪圖跨界、交點/目標與 marker delta 均由共同規約定義。幅度為零時相位無定義；低幅度可依設定標記不可信。展相與內插不得跨越缺值；半圈相等時的方向選擇必須確定且有測試。以 `−dφ_rad/dω` 定義群延遲，必須註明數值微分方法、端點及無效區間。比較基準目前的算術、圖表投影與 RF marker 不一致問題。
+
+RF-04 網格對齊預設完全相同網格；若需插值，明示交集、目標網格及複數 RI 或其他工程合理方法，不外推、不跨缺值。對純量資料採分段線性策略；相位採角度規約；複數運算直接使用複數，不能先轉 dB 或 wrapped phase 後代替矩陣。dB 差值的物理意義與維度檢查不得僅靠顯示文字或欄名。
+
+RF-05 二埠穩定度、增益、K/Δ/μ 等以已知定義、線性 S 參數、實數共同 Z0 的適用範圍起步；分母為零、無效點、主動器件 |S|>1 不得被截成被動資料。被動性、互易性、因果性檢查是診斷，不可自動修改量測網路。進階算法各有獨立工程 fixture。
+
+## 7. Calibration 與 De-embedding（F03–F04）
+
+校正以獨立量測/標準資料與複數網路為輸入，不依賴圖表抽樣。保留原始資料、標準件定義、校正平面、量測方向、埠號、頻率、Z0、儀器設定、來源及模型版本。
+
+| ID | 規格 | 驗收要求 |
+|---|---|---|
+| C01 | 標準件 | Ideal O/S/L/T、可編輯實際標準模型及量測/EM Touchstone；可描述 offset delay/loss、open capacitance、short inductance、load mismatch；明示各模型適用的數學式和單位 |
+| C02 | One-port SOL | 直接性、反射追蹤、源匹配三項；由標準值與實測反射求解，診斷病態、殘差及無效頻點；校正資料另存 |
+| C03 | Two-port SOLT | 前向、反向完整 12-term 模型；明確反射、傳輸、源/負載匹配、isolation 規約；量測標準與 DUT 所需矩陣完整性驗證 |
+| C04 | 實際 PCB 標準 | 允許非理想 S1P/S2P 標準、不同埠的標準響應、正確已知 thru、參考面與 Z0；不能把非理想 thru 當 ideal 或僅憑 DUT 檔反推出唯一校正模型 |
+| C05 | 驗證 | 人工誤差注入、已知 DUT 復原、獨立參考求解、重複量測、不參與求解的驗證件、前後比較與診斷；無效區段可辨認 |
+| C06 | 結果輸出 | 校正後 S1P/S2P、各頻點誤差係數、標準設定、失敗狀態及工程報告；儀器係數/校正 kit 匯出僅在型號及格式實測後啟用 |
+| E01 | De-embedding | 指定 fixture 方向、左右 port mapping、參考平面、波定義與網格；驗證級聯與逆問題、病態或無傳輸區段，不虛構復原值 |
+| E02 | 追溯 | DUT raw、fixture raw、校正結果與 de-embedded 結果各自版本化，避免重複校正或重複去嵌入；保留執行順序與警告 |
+
+一埠契約採明示誤差方向，例如 `Γm = ED + ER*Γ/(1−ES*Γ)`；求逆為 `Γ=(Γm−ED)/(ER+ES*(Γm−ED))`。三項求解、至少三個適當且獨立的標準、過定約束解、頻率有效範圍及容差都須測試。雙埠採完整已定義模型（例如 TwelveTerm），不可混用不同係數慣例。獨立對照可使用固定版本 scikit-rf 和人工複數 fixture；不表示其所有算法與誤差模型彼此可互換。實際 PCB 標準要使用其真實模型及校正平面，不能僅以理想件的三點驗證替代 VNA 量測驗收。
+
+## 8. UI/UX 與平台規格（F06–F08）
+
+UI01 採工程工作站式 layout：左側可收合模組/資料導航、上方工作區及檔案工具列、中間主要工程工作區、右側依選取項顯示屬性，底部或可展開區提供交易、運算及警告。既有 RF Logo 與已選擇的淺色方向可延續；未確認的細節由可操作的 UI 視覺樣本決定。不要在功能完整前反覆重寫全介面。
+
+UI02 導入共用設計 tokens、按鈕/選單/表單/對話框/側欄元件、字體比例、鍵盤及焦點規則、清楚的禁用/錯誤/未保存狀態。工程參數以單位緊鄰數字、保留有效位數、可展開原始精度；計算結果與測試診斷不可被華麗視覺掩蓋。右側屬性依圖型與選取更新，不重置未提交草稿；警告不靠顏色單一辨識。桌面鍵盤、合理窄視窗、觸控、可讀圖表、長名稱與列印均有實際驗收。
+
+UI03 Circuit Drawing 定義元件 ID、端點、wire/net、ground、座標、旋轉、樣式、標註及 Undo/Redo；匯出向量與專案 round-trip。編輯圖面不執行 circuit simulation。是否導出特定 netlist 格式依規格另行驗證，不預設已支援。
+
+PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平台檔案存取以最小權限。Windows 安裝、離線啟動、檔案開存、中文路徑、權限不足、更新與失敗回復須實測。Firefox/WebKit/Chromium 的實際支援矩陣、手機實機與列印另行驗收。所有量測資料預設本機處理；任何外部連線均須可辨識並明確授權。
+
+## 9. 驗證與品質閘門
+
+### 9.1 每輪開發的閉環
+
+1. 從本規格選定需求 ID 和受影響不變式，固定基準 commit，列出目前行為、風險及驗收條件。
+2. 閱讀實際程式碼與測試，能重現時先重現；在修改前補上應失敗或區分新舊行為的測試。至少比較維持現況、最小修改與較大重構的代價，不為重構而重構。
+3. 實作最小可完整交付的功能切片；每個模組只承擔一類責任，錯誤路徑與資源釋放和正常路徑同等重要。
+4. 依序執行乾淨建置、單元、契約、相容性、獨立數值、E2E、必要安全/效能與故障注入。不得透過放寬正確性斷言、刪測試或改掉基準來取得綠燈；更正錯誤預期時必須有理由和獨立參考。
+5. 重新審查依賴、資料所有權、交易、風險與 UI。若有問題返回步驟 2/3；新的規格若被證明不合理，更新本文件與相關測試。
+6. 只有達成明確條件且具可重現證據才更新驗收狀態；無法執行的測試標「受阻」，不是通過。依 commit、環境、命令、fixture、結果與失敗原因保存必要證據，Git/CI 保存歷史，不再每輪建立一份說明文件。
+
+### 9.2 驗證矩陣
+
+| Gate | 驗證 | 最低通過條件 |
+|---|---|---|
+| G01 | Clean build | 鎖定工具鏈、npm ci、strict/noUnused、從乾淨 clone 生成 HTML；基準可重建 |
+| G02 | Architecture | 禁止反向依賴、循環、UI 直接改工程模型；純核心在無 DOM/儀器環境測試 |
+| G03 | Numerical | 手算/解析解及獨立工具交叉比對；複數 Re/Im、埠順序、50/75 Ω、網格與奇異點；容差依算法及條件訂定 |
+| G04 | Integrity | SHA-256、來源不變、同一操作的 commit/rollback、已損壞專案拒絕；工作區原子保存與重開、故障注入 |
+| G05 | Compatibility | V0.49 及 JSON V1–V3/RFSBIN01、Alpha 0.30 功能與匯出對照；無未說明的功能/資料退化 |
+| G06 | Browser/Desktop | 真實 origin/安裝執行、下載/重新開啟、跨重載、UI 互動、Firefox/WebKit/Chromium 及宣告支援平台 |
+| G07 | Security | 不可信檔案、ZIP/XML 解壓與異常 token、XSS/SVG、CSV 注入、路徑權限、依賴與資源耗盡測試 |
+| G08 | Performance | 固定機器與資料集下記錄解析、繪圖、匯出、操作延遲、p95、峰值記憶體；基準及上限壓力、長時間及取消/失敗 |
+| G09 | RF bench | 實際 VNA/ADS 或獨立等效工程資料；量測校正驗證件、誤差診斷；按模組適用條件驗收 |
+| G10 | Release | 所宣告支援範圍 G01–G09 適用項全數通過；無未結案 P0 資料或正確性風險；可回復與離線安裝交付 |
+
+數值測試不採全域通用容差。初始建議：非病態的合成複數基本算術可先採 `abs(error) ≤ 1e-12 + 1e-9*abs(expected)`，矩陣、校正、相位、實測資料另依條件數、解析精度與量測不確定度定義。無效點、單位/方向、位元組、schema、雜湊與 ID 屬離散性質，須精確比對。效能目標先固定基準機器、1k/100k/1M 點代表資料、1/2/16 埠及單/多圖；不得將某個百萬點 SVG 測試擴大聲稱所有 16 埠百萬點可支援，超限應可預期拒絕。效能回歸門檻待取得實測基準設定，未任意宣告毫秒或記憶體目標為已達成。
+
+### 9.3 現有測試入口的必要修正
+
+目前 `npm test` 為乾淨 TS 編譯及 `node --test tests/*.test.cjs`；`npm run test:e2e` 只呼叫 26 組舊 Python Chromium 腳本，未包含 Alpha 0.30 的 `alpha30.cjs`、第二分支的 `scientific-plotting-compat.cjs` 與 `storage.py`。新增統一測試入口，將上述測試依環境正確串接。固定 `RF_BASELINE_HTML` 指向從 Alpha 0.30 commit 重建的 HTML，保留 `RF_PLAYWRIGHT`、`RF_CHROMIUM` 等必要設定；基準比對不得拿第二分支自己當舊基準。release HTML 在 Git 只見 `.gitkeep`，須先建置；不能把 README 的「直接開啟」視為 checkout 已有產物。
+
+使用 `set_content` 或測試 hash bridge 的結果只算對應互動測試，不算真實 origin 或原生 SHA-256/持久化驗收。現有 `storage.py` 覆蓋 localhost 原檔保存、reload、讀回及下載相等，不等於完整快照交易、配額與崩潰復原。
+
+## 10. 基準狀態與待解決問題（截至指定 commit）
+
+狀態僅分為「源碼存在」、「部分實作」、「未實作/未驗收」。本次取得 GitHub 完整未截斷目錄（201 個 tree entries），比對 37 份 Markdown 文件（README 與 docs 36 份）及關鍵原始碼、測試入口。未執行該私人分支的完整建置、單元或 E2E；該 commit 的 combined status 及 push workflow runs 查詢為空。歷史 Alpha 0.30 文件的 160 tests 不等於第二分支測試證據。
+
+| ID | 來源碼觀察 | 本規格要求及處置 |
+|---|---|---|
+| A01 | `packages/app/workspace-controller.ts` 有統一歷史、來源管理，但 `plots` 公開可寫；`apps/web/main.ts` 直接修改草稿並在 DOM 替換後 commit | D01/D02：建立命令式所有權、候選快照及回滾測試；優先處理 |
+| A02 | `storage.ts` 儲存 rawSources；main 匯入先提交記憶體，再嘗試儲存；完整快照未與來源一起保存 | D03：dirty/已保存狀態、原子持久快照與真實 origin 驗收；P0 |
+| A03 | `Source.bytes` 可寫 ArrayBuffer、Network 的 TypedArray 只是 readonly 欄位；快取估算 256 MiB | INV-01/D04/D06：所有權、防修改測試、實際峰值與 staging |
+| A04 | `resolve-plot.ts` 和 `chart/operations.ts` 用 x/y label 判斷量綱，核心相位仍在 chart | RF-01/03/04：建立工程型別和共用數值規約，再做 M3 |
+| A05 | `chart/xy.ts` 對零幅度相位直接 atan2，`app/rf-marker.ts` 對零幅度回傳 null；`phaseCurveMath` 有 wrap，但 `delta` 純減 | RF-03：零幅度、跨 ±180°、顯示/標記語意一致性；現行相容需明確遷移 |
+| A06 | `touchstone.ts` 支援 1–16 埠 S/RI/MA/DB、共同正實 Z0、部分 2.0 Full；沒有完整 2.x 規格或 2.1 宣告支援 | P01：規格矩陣、官方標準樣本、非支援形式拒絕，不假稱完整支援 |
+| A07 | `prepare-plot-load.ts` 解析候選來源並驗證選取、marker、可繪圖；`export-plot-batch.ts` 在非同步前 snapshot plot，均已抽離 | 保留有用分層；驗證實際 UI 端原子性、資料快照、失敗回復及匯出一致性 |
+| A08 | V0.49 遷移、雙軸、XY/Smith/Polar、50 步歷史、來源管理、模板與匯出等功能源碼存在；樣式/互動/列印/真實資料仍有缺口 | P01–P12：實際逐功能驗收；保留 V0.49 基準及資料安全 |
+| A09 | `run_regression.py` 不含最新 CJS 與 storage；沒有此 commit 的 CI 結果 | G01–G08：先修測試入口和環境可重現性，建立實際基準 |
+| A10 | 現行正式架構為原生 TS、自建 HTML；無獨立 analysis/calibration/deembedding/rf-core、Tauri、React/Vite 實作 | F02–F08/ARCH：不可用空目錄/規格冒充已交付；按第 11 節推進 |
+| A11 | 舊 style library 為工作階段，完整圖例/曲線樣式、搜尋、持久化、進階 marker 與多圖直接操作仍不完整 | P06/P08/P10/P11：保留所有缺口，先使工作區資料可靠再完善操作 |
+| A12 | 歷史文件列出 D1–D7 舊版缺陷；D1 為固定位置解析、D2 為 localStorage 保存風險，D2–D7 的完整定義及重現證據尚未確認 | G05：盤點舊版可重現缺陷與 V0.49 fixture，未驗證者不可消失；不猜測 D2–D7 內容 |
+
+基準證據入口（皆固定至指定 commit）：
+- [專案樹](https://github.com/swz0103/RFstudio/tree/63b9c31fa6041451fb02d7ef8135ed2f52b275da)
+- [package.json](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/package.json)、[main.ts](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/apps/web/main.ts)
+- [workspace-controller.ts](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/packages/app/workspace-controller.ts)、[storage.ts](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/packages/platform/storage.ts)
+- [resolve-plot.ts](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/packages/app/resolve-plot.ts)、[chart operations](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/packages/chart/operations.ts)、[RF marker](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/packages/app/rf-marker.ts)
+- [Touchstone parser](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/packages/parsers/touchstone.ts)、[binary codec](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/packages/project/binary.ts)
+- [E2E runner](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/tests/e2e/run_regression.py)、[compatibility test](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/tests/e2e/scientific-plotting-compat.cjs)
+
+## 11. 依賴導向的開發順序
+
+| 階段 | 交付與需求 | 可開始下一階段的條件 |
+|---|---|---|
+| S0 基準與規格 | 收斂文件、乾淨建置、統一測試入口、固定 V0.49 和 Alpha 0.30 基準；修正 status 與發佈說明 | G01/G05 基礎驗證可重現，未通過項明示；規格與基準已固定 |
+| S1 資料與交易 | A01–A03、D01–D06；命令層、不可變來源、staging/rollback、Web 儲存、可攜備份 | G02/G04/P0 通過，不把既有 UI 或科學繪圖當重寫犧牲品 |
+| S2 科學繪圖完備 | P01–P12；來源、marker、圖例、模板、互動、匯出、V0.49 差異；相位共用契約的必要切片 | G03/G05/G06 適用項；Smith 格線與工程資料不退化 |
+| S3 RF 核心與分析 | RF-01–RF-05、F02/F05；S/Z/Y/ABCD、相位、頻率對齊、穩定度、基本 RF 工具 | G03 獨立 fixture、病態診斷、量綱契約通過 |
+| S4 校正 | C01–C06：SOL → 12-term SOLT → 實際 PCB 標準與報告 | G03/G09；獨立 DUT 和真實量測驗證；型號專用功能另驗 |
+| S5 去嵌入 | E01/E02、fixture 級聯及逆問題、校正與 de-embedding 輸出 | G03/G09，已知 fixture/DUT 復原與不良條件拒絕 |
+| S6 正式 UI / 平台 | UI01–UI03/PL01；共用設計系統、React/Vite 遷移決策、Tauri Windows、電路繪製 | G06/G07/G08；實際安裝與工作區往返 |
+| S7 正式發佈 | 支援矩陣、資安、效能、實測、離線交付、相容與備份 | G10，所有宣告支援功能符合各自門檻 |
+
+S1/S2/S3 可在明確介面下平行安排不相依的切片；相位與數值契約需在相關圖表功能之前先完成。UI 設計系統與頁面原型可以早期並行，但不以視覺重寫取代 P0。桌面技術驗證可提前，不應複製未穩定核心。依賴尚未通過者只能做隔離原型，不得標示正式功能已完成。
+
+## 12. 文件收斂與管理原則
+
+規格內容驗證完成後，README 只留專案定位、建置/測試命令、支援範圍摘要與本規格入口。docs 只保留 `RF_STUDIO_SPEC.md` 為單一規格，不再保留 `quality-alpha*`、`quality-gate-alpha*`、`parity-v49-alpha*`、`backlog-r2.md` 等歷史性獨立文件。既有歷史文件由本文件所列基準提交定位；遺留未驗收事項保留於第 10 節，README 只指向本規格；不修改 baseline、fixtures、測試或量測資料，不重寫 Git 歷史。獨立計算 fixture、格式 schema、可執行測試、建置檔及自動產生的驗證輸出不是歷史說明文件，不因整理文件被刪除。每次開發更新對應需求與第 10 節驗收狀態；不得以更多歷史文件替代實際修正。
+
+本規格經同意作為第二分支的現行開發依據；舊說明文件由 Git 基準提交保存，不保留於現行目錄。已完成文件索引整理與關鍵程式/測試契約靜態核對；尚未完成私人分支可執行驗收、V0.49 每一操作獨立重現、全量程式逐行審查、真實 VNA 與實機測試，因此不能宣稱目標架構已建立或數值均正確。React/Vite/Tauri、具體階段順序、資料所有權模型及初始數值容差為本次提出的設計決策，需以實際用例、相容性與測試結果持續校正。
+
+## 13. 外部工程參考
+
+- [IBIS Open Forum — Specifications](https://www.ibis.org/specs/)：Touchstone 版本與正式規格入口；目前程式的部分 2.0 支援不能等同完整 2.x 支援。
+- [scikit-rf — Calibration](https://scikit-rf.readthedocs.io/en/latest/skrf/calibration/index.html)、[OnePort](https://scikit-rf.readthedocs.io/en/latest/api/calibration/generated/skrf.calibration.calibration.OnePort.html)、[TwelveTerm](https://scikit-rf.readthedocs.io/en/latest/api/calibration/generated/skrf.calibration.calibration.TwelveTerm.html)：校正模型與獨立參考驗證入口。
+- [MDN — Using IndexedDB](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API/Using_IndexedDB)、[Storage quotas and eviction criteria](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria)：交易、儲存配額、來源及資料回復限制。
