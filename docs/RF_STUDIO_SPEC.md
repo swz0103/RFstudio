@@ -342,6 +342,12 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - UI-A 起點：`apps/web/design-tokens.css` 集中 chrome 語意色、文字、控制項、邊框、尺度與間距；standalone builder 先串接 tokens 再 workspace.css，不需額外網路資源。保留現有色值與布局、工程 SVG appearance 和既有操作；尚不是完整工作站改版。色值、字級及控制尺寸集中後再逐區導入共用元件，避免一次改變所有圖表幾何。
 - 本次 CI 驗收待確認。
 
+### 10.12 複數與多埠矩陣求解
+
+- `rf-core/complex.ts` 有限 RI 加減乘除、共軛、比例與幅度；乘除以各 RI 分量的二次冪 mantissa/exponent 表示極端中間乘積，避免整個複數正規化時抹除微小分量；純實／純虛除數採直接比例，極端結果超界明示拒絕。覆盤新增 1e308+j1e-308 除以 1 或 j 的反例。IEEE754 下溢與極端混合尺度的精度仍有限，不宣稱任意精度。
+- `rf-core/matrix.ts` 1–16 階複數 LU partial pivoting、多 RHS、infinity norm reciprocal condition 估計及相對 backward residual；預設 min rcond=1e-12、max residual=1e-10（可明示調整，非量測誤差保證），不加入 epsilon 或 diagonal loading。病態、奇異、殘差及範圍各有診斷；無隱式偽逆。全矩陣有限且不修改輸入。
+- `rf-core/network-matrix.ts` 單一頻率樣本的共同正實數 Z0 power-wave S→Z/Y，解 `(I-S) X=I+S` 或反式後比例轉換；拒絕缺值、混合/複數 Z0 及奇異矩陣。非 scalar reflection impedance；尚未加入 UI、全頻率批次、Z/Y→S、ABCD、級聯或 calibration。獨立 scalar/2-port 解析 fixture 與極端/病態測試，外部 RF 函式庫交叉驗證與 bench 仍未完成。
+
 ## 11. 依賴導向的開發順序
 
 | 階段 | 交付與需求 | 可開始下一階段的條件 |

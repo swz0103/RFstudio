@@ -1,0 +1,65 @@
+import {type Complex,assertComplex,add,sub,mul,div,magnitude} from './complex';
+
+export type ComplexMatrix=readonly (readonly Complex[])[];
+export interface SolvePolicy {readonly minReciprocalCondition?:number;readonly maxRelativeResidual?:number}
+export interface SolveResult {readonly value:Complex[][];readonly reciprocalCondition:number;readonly relativeResidual:number}
+export class MatrixSolveError extends Error{
+ constructor(readonly reason:'singular'|'ill-conditioned'|'residual'|'range',message:string,readonly reciprocalCondition?:number,readonly relativeResidual?:number){super(message);this.name='MatrixSolveError';}
+}
+const zero=():Complex=>({re:0,im:0});
+function shape(a:ComplexMatrix,rows:number,cols:number){if(a.length!==rows||a.some(r=>r.length!==cols))throw Error('複數矩陣尺寸錯誤');for(const r of a)for(const z of r)assertComplex(z);}
+function norm(a:ComplexMatrix){return Math.max(...a.map(row=>row.reduce((s,z)=>s+magnitude(z),0)));}
+function componentMax(a:ComplexMatrix){let s=0;for(const row of a)for(const z of row)s=Math.max(s,Math.abs(z.re),Math.abs(z.im));return s;}
+function normalized(a:ComplexMatrix,s:number):Complex[][]{return a.map(row=>row.map(z=>{const v={re:z.re/s,im:z.im/s};assertComplex(v);return v;}));}
+export function identity(n:number):Complex[][]{
+ if(!Number.isSafeInteger(n)||n<1||n>16)throw Error('矩陣階數須為 1–16');
+ return Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>({re:i===j?1:0,im:0})));
+}
+/** Solve A X=B for bounded RF matrices (1–16 ports, 1–16 RHS).
+ * LU partial pivoting, infinity-norm rcond estimate from solves with I,
+ * and relative backward residual. No diagonal loading, epsilon pivot
+ * substitution or silent pseudoinverse. Inputs are never modified. */
+export function solveComplexMatrix(a:ComplexMatrix,b:ComplexMatrix,policy:SolvePolicy={}):SolveResult{
+ const n=a.length,m=b[0]?.length??0;
+ if(!Number.isSafeInteger(n)||n<1||n>16||!Number.isSafeInteger(m)||m<1||m>16)throw Error('矩陣階數須為 1–16');
+ shape(a,n,n);shape(b,n,m);
+ const min=policy.minReciprocalCondition??1e-12,max=policy.maxRelativeResidual??1e-10;
+ if(!Number.isFinite(min)||min<=0||min>1||!Number.isFinite(max)||max<=0||max>=1)throw Error('矩陣求解容差錯誤');
+ const factor=componentMax(a);if(factor===0)throw new MatrixSolveError('singular','零矩陣無法求解',0);
+ try{
+  const original=normalized(a,factor),lu=original.map(row=>row.slice()),perm=Array.from({length:n},(_,i)=>i);
+  for(let k=0;k<n;k++){
+   let pivot=k;for(let i=k+1;i<n;i++)if(magnitude(lu[i][k])>magnitude(lu[pivot][k]))pivot=i;
+   if(magnitude(lu[pivot][k])===0)throw new MatrixSolveError('singular','矩陣奇異',0);
+   if(pivot!==k){[lu[k],lu[pivot]]=[lu[pivot],lu[k]];[perm[k],perm[pivot]]=[perm[pivot],perm[k]];}
+   for(let i=k+1;i<n;i++){
+    lu[i][k]=div(lu[i][k],lu[k][k]);
+    for(let j=k+1;j<n;j++)lu[i][j]=sub(lu[i][j],mul(lu[i][k],lu[k][j]));
+   }
+  }
+  function solve(rhs:ComplexMatrix):Complex[][]{
+   const x=perm.map(i=>rhs[i].slice());
+   for(let i=0;i<n;i++)for(let j=0;j<x[i].length;j++)for(let k=0;k<i;k++)x[i][j]=sub(x[i][j],mul(lu[i][k],x[k][j]));
+   for(let i=n-1;i>=0;i--)for(let j=0;j<x[i].length;j++){
+    for(let k=i+1;k<n;k++)x[i][j]=sub(x[i][j],mul(lu[i][k],x[k][j]));
+    x[i][j]=div(x[i][j],lu[i][i]);
+   }
+   return x;
+  }
+  const inv=solve(identity(n)),an=norm(original),inorm=norm(inv);
+  const rcond=(1/an)/inorm;
+  if(!Number.isFinite(rcond)||rcond<min)throw new MatrixSolveError('ill-conditioned','矩陣病態：rcond='+rcond,rcond);
+  const rhs=normalized(b,factor),x=solve(rhs);
+  const residual=original.map((row,i)=>Array.from({length:m},(_,j)=>{
+   let sum=zero();for(let k=0;k<n;k++)sum=add(sum,mul(row[k],x[k][j]));return sub(sum,rhs[i][j]);
+  }));
+  const rn=norm(residual),xn=norm(x),bn=norm(rhs);
+  // A finite denominator is required; do not report a misleading zero
+  // residual when intermediate norm arithmetic overflows.
+  const denominator=an*xn+bn;
+  if(!Number.isFinite(denominator)||!Number.isFinite(rn))throw new MatrixSolveError('range','矩陣殘差超出可表示範圍',rcond);
+  const relativeResidual=denominator===0?(rn===0?0:Infinity):rn/denominator;
+  if(relativeResidual>max||!Number.isFinite(relativeResidual))throw new MatrixSolveError('residual','矩陣相對殘差超出容差',rcond,relativeResidual);
+  return {value:x,reciprocalCondition:rcond,relativeResidual};
+ }catch(e){if(e instanceof MatrixSolveError)throw e;throw new MatrixSolveError('range','矩陣運算失敗：'+String(e));}
+}
