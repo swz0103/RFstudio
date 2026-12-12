@@ -280,6 +280,8 @@ VNA Cal Kit Parameter Extraction（C01/C04，優先於 TRL）：目標 Agilent E
 
 新增 transient Cal Kit Assignment Workspace：2-port 7 slots、4-port 18 possible slots，分別保留 accepted fit summary 與 source SHA、Entry Value、fit error、頻帶；共同 Reference Z0、Common Band 交集、source 移除清理；JSON 標記 draft/complete assignment，不宣稱完整儀器校正或原生 Cal Kit import。Browser 公開 OSLT fit 後配置 7 slots 與重讀 JSON 驗收待 CI。持久化、獨立 verification、4-port correction 仍待開發。
 
+新增 F04 Web Two-port Network Operations：完整 1–50000 點 Cascade、known-fixture De-embedding（orientation L→R）、distinct-source Verification Standard Comparison；共用既有 normalized-chain core，exact grid/real Z0，無效點保留 CSV、拒絕 SnP，verification residual 不是物理 SnP、非 uncertainty certificate。新公開 MSL Thru200 與 Stepped140 各10k點（同2018 Anritsu measurement series），另重用 Thru100；scikit-rf 生成 composite 明示為 derived，Browser cascade/deembed/verification 與獨立參考待 CI。新增六組 benchmark；修正 SOLT 50k 超出 cache budget 時 benchmark 不先多算一次。CI 49013089882 已驗證實測 PCB 80k complex Sij browser exact、termination 1.862e-16，四個 PCB fit max 0.580541/0.320306/0.189221/0.175310 全部拒絕 (0.01)。METAS browser 獨立 cascade near match cancellation 2.298e-14，固定模型重建採 dimensionless S absolute scale 1e-12 + 1e-12|ref|（仍比既有 1e-10 independent gate 嚴格），明示調整，不更動 fit acceptance 或 byte-exact gate。
+
 ### 10.3 效能、交付與下一個工作切片
 
 CI 49011887388：296/296 core；repeat resolve 10k 3.546→0.0669 ms、100k 27.178→0.1295 ms（快取命中，非 DOM/paint），完整 binary pack S2P100k 16.29→10.76、S4P100k 32.72→24.82、S16P10k 65.77→31.99 ms；cold resolveRender 尚無大幅改善。新增單 entry SOLT Result Cache，僅不可變 admitted network snapshots 完全相同且 ≤10k rows 重用三種匯出；不同 DUT/standards/isolation 不重用，來源移除清除，保留完整 row/index/invalid/診斷與 export bytes；大於上限重新計算；不同 DUT coefficient reuse 待開發。新增 paired repeat benchmark 與 4,400 點 historical public browser cache hit 驗收，待 CI。

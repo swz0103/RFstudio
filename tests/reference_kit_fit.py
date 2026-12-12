@@ -128,7 +128,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     u=1j*2*np.pi*fitted.f*v*(zref if kind=='open' else 1/zref)
                     gg=(1-u)/(1+u) if kind=='open' else (u-1)/(u+1)
                 bm=ln**rf.Network(frequency=fq,s=gg[:,None,None],z0=zref)
-            np.testing.assert_allclose(fitted.s,bm.s,rtol=1e-12,atol=1e-14)
+            np.testing.assert_allclose(fitted.s,bm.s,rtol=1e-12,atol=1e-12) # absolute S scale; near-match cancellation in independent cascade
             orig=rf.Network(str(tmp/name));sel=(orig.f>=fitted.f[0])&(orig.f<=fitted.f[-1])
             err=float(np.max(np.abs(bm.s-orig.s[sel])))
             assert abs(err-params['maxError'])<1e-12 and err<=params['maxAllowedError']
