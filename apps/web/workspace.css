@@ -1,12 +1,12 @@
 /* Foundation and shared controls. Chart SVG geometry stays in packages/chart. */
 *{box-sizing:border-box}
-body{margin:0;color:#24374b;font:14px system-ui,sans-serif}
+body{margin:0;color:var(--ink);font:14px system-ui,sans-serif}
 header{display:flex;align-items:center;gap:16px}
 header strong{font-size:21px}
-header span{font-size:12px;color:#526b83}
-.bar,.panel{background:#fff;border:1px solid #cbd9e8}
+header span{font-size:var(--font-small);color:var(--muted)}
+.bar,.panel{background:var(--surface);border:1px solid var(--line)}
 .bar{margin-bottom:12px}
-button,label.button,select{background:#fff;color:#315d89;border:1px solid #b9c9d9;font:inherit;cursor:pointer}
+button,label.button,select{background:var(--surface);color:var(--blue);border:1px solid var(--line-control);font:inherit;cursor:pointer}
 button:disabled{opacity:.42;cursor:default}
 input[type=file]{display:none}
 [hidden]{display:none!important}
@@ -15,9 +15,9 @@ h2{font-size:16px;margin:0 0 12px}
 #chart svg{width:100%;height:auto}
 #chart:empty{height:300px;display:grid;place-items:center}
 #chart:empty:after{content:'請匯入資料或載入示範資料';color:#708397}
-#status{color:#526b83}
-.side p{color:#526b83;line-height:1.6}
-.notice{font-size:12px;color:#607389}
+#status{color:var(--muted)}
+.side p{color:var(--muted);line-height:1.6}
+.notice{font-size:var(--font-small);color:var(--subtle)}
 .plot-grid{display:grid;gap:12px}
 .plot-card{border:1px solid #cbd7e3;min-width:0}
 .plot-card svg{display:block;width:100%;height:auto}
@@ -27,60 +27,59 @@ h2{font-size:16px;margin:0 0 12px}
 .plot-card ul{margin:8px 0;padding-left:20px}
 .plot-card li{margin:5px 0;overflow-wrap:anywhere}
 .plot-card h3{margin:0 0 8px}
-.plot-card .marker-list{font-size:12px;color:#526b83}
+.plot-card .marker-list{font-size:var(--font-small);color:var(--muted)}
 details{border-top:1px solid #d6e0e9;padding:10px 0;margin-top:8px}
-summary{cursor:pointer;color:#315d89;font-weight:600}
-.plot-card input:not([type=color]):not([type=checkbox]){max-width:145px;border:1px solid #b9c9d9;padding:6px;border-radius:4px}
+summary{cursor:pointer;color:var(--blue);font-weight:600}
+.plot-card input:not([type=color]):not([type=checkbox]){max-width:145px;border:1px solid var(--line-control);padding:6px;border-radius:4px}
 .plot-card details select,.plot-card details input{max-width:100%}
 [data-legend]{touch-action:none}
 /* Workspace shell: no changes to engineering SVG styles or data models. */
-:root{--nav-width:186px;--head-height:66px;--line:#cbd9e8;--ink:#24374b;--blue:#315d89;--surface:#fff;--ui:#eef3f8;--radius:9px;--shadow:0 2px 6px #183a5b0d}
-body{background:var(--ui);font-family:system-ui,"Microsoft JhengHei",sans-serif;line-height:1.45}
-.titlebar{position:sticky;top:0;z-index:5;height:var(--head-height);padding:0 23px;justify-content:space-between;background:linear-gradient(105deg,#fff 8%,#edf4ff 75%,#dce9fa);border-bottom:1px solid #c8d8ec;overflow:hidden}
-.brand{display:flex;align-items:center;gap:12px;min-width:0;z-index:1}.brand img{width:63px;height:48px;object-fit:contain}.brand strong{white-space:nowrap;letter-spacing:-.4px;color:#183a5b}.brand .version{padding:3px 8px;border:1px solid #cfdeee;border-radius:4px;white-space:nowrap}.header-context{position:relative;z-index:1;color:#526b83;font-size:12px}.wavebg{position:absolute;right:0;top:0;width:min(55%,640px);height:100%;pointer-events:none;opacity:.65}
+body{background:var(--ui);font-family:var(--font-ui);line-height:1.45}
+.titlebar{position:sticky;top:0;z-index:5;height:var(--head-height);padding:0 23px;justify-content:space-between;background:linear-gradient(105deg,var(--surface) 8%,#edf4ff 75%,#dce9fa);border-bottom:1px solid #c8d8ec;overflow:hidden}
+.brand{display:flex;align-items:center;gap:12px;min-width:0;z-index:1}.brand img{width:63px;height:48px;object-fit:contain}.brand strong{white-space:nowrap;letter-spacing:-.4px;color:var(--heading)}.brand .version{padding:3px 8px;border:1px solid #cfdeee;border-radius:4px;white-space:nowrap}.header-context{position:relative;z-index:1;color:var(--muted);font-size:var(--font-small)}.wavebg{position:absolute;right:0;top:0;width:min(55%,640px);height:100%;pointer-events:none;opacity:.65}
 main{max-width:none;margin:0;padding:16px 18px 0 calc(var(--nav-width) + 18px);min-height:calc(100vh - var(--head-height));min-width:0}
 .work-nav{position:fixed;top:var(--head-height);bottom:0;left:0;width:var(--nav-width);padding:12px 9px;display:flex;flex-direction:column;gap:5px;background:linear-gradient(155deg,#f9fbfe,#e4edf7);border-right:1px solid var(--line);z-index:4;overflow:auto}
-.work-nav a,.work-nav button{display:flex;align-items:center;gap:10px;min-height:42px;width:100%;padding:9px 10px;border:1px solid transparent;border-radius:5px;background:transparent;text-decoration:none;color:#315d89;text-align:left;font:inherit;white-space:nowrap}.work-nav button{font-weight:650;margin-bottom:8px}.work-nav svg{width:21px;height:21px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}.work-nav a:hover,.work-nav button:hover{background:#dce9f7;border-color:#c4d6e8}.nav-foot{font-size:10px;letter-spacing:.08em;color:#6b8198;margin:auto 9px 0;padding-top:18px;white-space:nowrap}.nav-compact{--nav-width:60px}.nav-compact .work-nav{background:linear-gradient(160deg,#102f52,#0a2341);padding:12px 6px}.nav-compact .work-nav a,.nav-compact .work-nav button{color:#e8f2ff;justify-content:center;padding:9px 5px}.nav-compact .work-nav a:hover,.nav-compact .work-nav button:hover{background:#234666;border-color:#52799b}.nav-compact .work-nav span{display:none}
-.workspace-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:0 0 13px}.workspace-heading h1{font-size:22px;line-height:1.2;letter-spacing:-.3px;margin:4px 0 0;color:#173b5b}.eyebrow{font-size:11px;color:#617d99;margin:0}.workspace-heading .notice{margin:0;text-align:right}.bar,.panel{border-color:var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}.bar{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;padding:13px 15px}.tool-group{min-width:0}.tool-group h2{font-size:12px;font-weight:650;letter-spacing:.02em;margin:0 0 8px;color:#526b83}.tool-row{display:flex;align-items:center;flex-wrap:wrap;gap:7px;min-width:0}.source-row{margin-top:9px}.field-label{font-size:12px;color:#526b83;white-space:nowrap}.tool-row select{max-width:100%;min-width:0}.source-row #current{max-width:min(100%,240px);min-width:110px}.project-tools{border-left:1px solid var(--line);padding-left:14px}button,label.button,select{min-height:36px;padding:7px 10px;border-radius:5px}button:hover:not(:disabled),select:hover{border-color:#7297ba}button.primary,label.button{background:#315d89;color:white;border-color:#315d89}button.primary:hover:not(:disabled),label.button:hover{background:#234a73}button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,label.button:focus-within{outline:2px solid #507fae;outline-offset:3px}label.button{position:relative;display:inline-flex;align-items:center;cursor:pointer}label.button input[type=file]{display:block;position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip-path:inset(50%)}
-.layout{grid-template-columns:minmax(0,1fr) minmax(205px,245px);align-items:start;gap:12px}.panel{padding:15px;min-width:0}.panel-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid #e0e8f0;padding-bottom:9px;margin-bottom:10px}.panel-head h2{margin:0;font-size:16px;letter-spacing:-.02em;color:#183a5b}.panel-head p{margin:3px 0 0}.side h2{font-size:14px;border-bottom:1px solid #e0e8f0;padding-bottom:10px}.side button,.side select{margin-bottom:6px;max-width:100%}.side p{font-size:12px}.plot-workspace{margin-top:12px}.plot-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,490px),1fr))}.plot-card{padding:12px;border-radius:var(--radius);background:#fff;box-shadow:0 1px 4px #183a5b0b}.plot-card h3{color:#24496b;font-size:15px}.plot-controls input,.plot-controls select{min-width:0;max-width:100%}.plot-controls>span{font-size:12px;color:#607389}.plot-card button{margin-left:0}.plot-card details{border-top:1px solid #e0e8f0}.plot-card summary{padding:4px 0}.plot-card svg{overflow:hidden}#plots:empty{border:1px dashed #c3d2e2;border-radius:6px;min-height:110px;display:grid;place-items:center;color:#607389;margin-top:12px}#plots:empty::after{content:'尚未建立圖表 · 點選「新增圖表」開始';font-size:13px;text-align:center;padding:12px}
-#status{position:sticky;bottom:0;z-index:3;min-height:34px;background:#edf3fa;border-top:1px solid #cbd9e8;padding:8px 10px;margin:12px -18px 0;font-size:12px;overflow-wrap:anywhere;box-shadow:0 -1px 3px #1c3e600a}#dataTools,#previewPanel,#plotWorkspace{scroll-margin-top:calc(var(--head-height) + 12px)}
+.work-nav a,.work-nav button{display:flex;align-items:center;gap:10px;min-height:42px;width:100%;padding:9px 10px;border:1px solid transparent;border-radius:var(--radius-control);background:transparent;text-decoration:none;color:var(--blue);text-align:left;font:inherit;white-space:nowrap}.work-nav button{font-weight:650;margin-bottom:8px}.work-nav svg{width:21px;height:21px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}.work-nav a:hover,.work-nav button:hover{background:#dce9f7;border-color:#c4d6e8}.nav-foot{font-size:10px;letter-spacing:.08em;color:#6b8198;margin:auto 9px 0;padding-top:18px;white-space:nowrap}.nav-compact{--nav-width:60px}.nav-compact .work-nav{background:linear-gradient(160deg,#102f52,#0a2341);padding:12px 6px}.nav-compact .work-nav a,.nav-compact .work-nav button{color:#e8f2ff;justify-content:center;padding:9px 5px}.nav-compact .work-nav a:hover,.nav-compact .work-nav button:hover{background:#234666;border-color:#52799b}.nav-compact .work-nav span{display:none}
+.workspace-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:0 0 13px}.workspace-heading h1{font-size:22px;line-height:1.2;letter-spacing:-.3px;margin:4px 0 0;color:#173b5b}.eyebrow{font-size:11px;color:#617d99;margin:0}.workspace-heading .notice{margin:0;text-align:right}.bar,.panel{border-color:var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}.bar{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;padding:13px 15px}.tool-group{min-width:0}.tool-group h2{font-size:var(--font-small);font-weight:650;letter-spacing:.02em;margin:0 0 8px;color:var(--muted)}.tool-row{display:flex;align-items:center;flex-wrap:wrap;gap:7px;min-width:0}.source-row{margin-top:9px}.field-label{font-size:var(--font-small);color:var(--muted);white-space:nowrap}.tool-row select{max-width:100%;min-width:0}.source-row #current{max-width:min(100%,240px);min-width:110px}.project-tools{border-left:1px solid var(--line);padding-left:14px}button,label.button,select{min-height:var(--control-height);padding:7px 10px;border-radius:var(--radius-control)}button:hover:not(:disabled),select:hover{border-color:#7297ba}button.primary,label.button{background:var(--blue);color:white;border-color:var(--blue)}button.primary:hover:not(:disabled),label.button:hover{background:var(--blue-hover)}button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,label.button:focus-within{outline:2px solid var(--focus);outline-offset:3px}label.button{position:relative;display:inline-flex;align-items:center;cursor:pointer}label.button input[type=file]{display:block;position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip-path:inset(50%)}
+.layout{grid-template-columns:minmax(0,1fr) minmax(205px,245px);align-items:start;gap:12px}.panel{padding:15px;min-width:0}.panel-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--line-soft);padding-bottom:9px;margin-bottom:10px}.panel-head h2{margin:0;font-size:16px;letter-spacing:-.02em;color:var(--heading)}.panel-head p{margin:3px 0 0}.side h2{font-size:14px;border-bottom:1px solid var(--line-soft);padding-bottom:10px}.side button,.side select{margin-bottom:6px;max-width:100%}.side p{font-size:var(--font-small)}.plot-workspace{margin-top:12px}.plot-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,490px),1fr))}.plot-card{padding:12px;border-radius:var(--radius);background:var(--surface);box-shadow:0 1px 4px #183a5b0b}.plot-card h3{color:#24496b;font-size:15px}.plot-controls input,.plot-controls select{min-width:0;max-width:100%}.plot-controls>span{font-size:var(--font-small);color:var(--subtle)}.plot-card button{margin-left:0}.plot-card details{border-top:1px solid var(--line-soft)}.plot-card summary{padding:4px 0}.plot-card svg{overflow:hidden}#plots:empty{border:1px dashed #c3d2e2;border-radius:6px;min-height:110px;display:grid;place-items:center;color:var(--subtle);margin-top:12px}#plots:empty::after{content:'尚未建立圖表 · 點選「新增圖表」開始';font-size:13px;text-align:center;padding:12px}
+#status{position:sticky;bottom:0;z-index:3;min-height:34px;background:#edf3fa;border-top:1px solid var(--line);padding:8px 10px;margin:12px -18px 0;font-size:var(--font-small);overflow-wrap:anywhere;box-shadow:0 -1px 3px #1c3e600a}#dataTools,#previewPanel,#plotWorkspace{scroll-margin-top:calc(var(--head-height) + 12px)}
 @media(max-width:1100px){.bar{grid-template-columns:1fr}.project-tools{padding-left:0;border-left:0;border-top:1px solid var(--line);padding-top:10px}}
-@media(max-width:850px){.layout{grid-template-columns:minmax(0,1fr)}.side p{margin:8px 0}.work-nav{padding:10px 6px}:root{--nav-width:152px}.nav-compact{--nav-width:56px}.work-nav a,.work-nav button{font-size:12px;gap:6px;padding:8px 6px}}
-@media(max-width:600px){:root{--head-height:56px}.titlebar{padding:0 10px}.brand{gap:7px}.brand img{width:44px;height:36px}.brand strong{font-size:17px}.brand .version{font-size:10px;padding:3px 5px}.header-context{display:none}.wavebg{width:46%}main{padding:0 8px;min-height:calc(100vh - var(--head-height))}.work-nav,.nav-compact .work-nav{position:sticky;top:var(--head-height);width:auto;flex-direction:row;align-items:center;justify-content:space-between;gap:4px;overflow:visible;margin:0 -8px 12px;padding:5px 8px;background:#edf4fc;border-right:0;border-bottom:1px solid var(--line)}.work-nav a,.nav-compact .work-nav a{width:auto;flex:1;justify-content:center;padding:6px 3px;gap:4px;min-height:38px;font-size:11px;color:#315d89}.work-nav svg{width:17px;height:17px}.nav-compact .work-nav a span{display:inline}.work-nav #navToggle,.work-nav .nav-foot{display:none}.workspace-heading{align-items:flex-start;gap:5px}.workspace-heading h1{font-size:19px}.workspace-heading .notice{max-width:125px;font-size:10px}.bar,.panel{padding:10px}.tool-row{gap:6px}.tool-row button,.tool-row label.button,.tool-row select{font-size:12px;min-height:36px}.source-row #current{max-width:100%;width:100%}.field-label{width:100%}.plot-card{padding:7px}.plot-card .plot-controls{gap:5px}.plot-card .plot-controls button{font-size:12px}.plot-card input:not([type=color]):not([type=checkbox]){max-width:100%}#status{margin:12px -8px 0}#dataTools,#previewPanel,#plotWorkspace{scroll-margin-top:calc(var(--head-height) + 60px)}}
+@media(max-width:850px){.layout{grid-template-columns:minmax(0,1fr)}.side p{margin:8px 0}.work-nav{padding:10px 6px}:root{--nav-width:152px}.nav-compact{--nav-width:56px}.work-nav a,.work-nav button{font-size:var(--font-small);gap:6px;padding:8px 6px}}
+@media(max-width:600px){:root{--head-height:56px}.titlebar{padding:0 10px}.brand{gap:7px}.brand img{width:44px;height:36px}.brand strong{font-size:17px}.brand .version{font-size:10px;padding:3px 5px}.header-context{display:none}.wavebg{width:46%}main{padding:0 8px;min-height:calc(100vh - var(--head-height))}.work-nav,.nav-compact .work-nav{position:sticky;top:var(--head-height);width:auto;flex-direction:row;align-items:center;justify-content:space-between;gap:4px;overflow:visible;margin:0 -8px 12px;padding:5px 8px;background:#edf4fc;border-right:0;border-bottom:1px solid var(--line)}.work-nav a,.nav-compact .work-nav a{width:auto;flex:1;justify-content:center;padding:6px 3px;gap:4px;min-height:38px;font-size:11px;color:var(--blue)}.work-nav svg{width:17px;height:17px}.nav-compact .work-nav a span{display:inline}.work-nav #navToggle,.work-nav .nav-foot{display:none}.workspace-heading{align-items:flex-start;gap:5px}.workspace-heading h1{font-size:19px}.workspace-heading .notice{max-width:125px;font-size:10px}.bar,.panel{padding:10px}.tool-row{gap:6px}.tool-row button,.tool-row label.button,.tool-row select{font-size:var(--font-small);min-height:var(--control-height)}.source-row #current{max-width:100%;width:100%}.field-label{width:100%}.plot-card{padding:7px}.plot-card .plot-controls{gap:5px}.plot-card .plot-controls button{font-size:var(--font-small)}.plot-card input:not([type=color]):not([type=checkbox]){max-width:100%}#status{margin:12px -8px 0}#dataTools,#previewPanel,#plotWorkspace{scroll-margin-top:calc(var(--head-height) + 60px)}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 /* Plot navigation: overview and one-plot pages share one authoritative plot list. */
 .plot-navigation{display:flex;align-items:flex-start;gap:8px;margin:12px 0;min-width:0;border-bottom:1px solid var(--line);padding-bottom:8px}
 .plot-tabs{display:flex;flex:1;min-width:0;gap:5px;overflow-x:auto;padding:3px;scrollbar-width:thin}
-.plot-tabs button{flex:0 0 auto;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
-.plot-tabs button[aria-pressed=true]{background:#e5eff9;border-color:#7899ba;color:#173b5b;font-weight:650;box-shadow:inset 0 -2px #315d89}
-.plot-page-actions{display:flex;gap:5px;flex-shrink:0;padding:3px}.plot-page-actions button{font-size:12px}
+.plot-tabs button{flex:0 0 auto;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--font-small)}
+.plot-tabs button[aria-pressed=true]{background:#e5eff9;border-color:#7899ba;color:#173b5b;font-weight:650;box-shadow:inset 0 -2px var(--blue)}
+.plot-page-actions{display:flex;gap:5px;flex-shrink:0;padding:3px}.plot-page-actions button{font-size:var(--font-small)}
 @media(max-width:600px){.plot-navigation{flex-direction:column;align-items:stretch}.plot-tabs{max-width:100%}.plot-page-actions{justify-content:flex-end}.plot-tabs button{max-width:160px}}
 
 /* Source library: bounded preview, independently scrollable list. */
 .source-manager{margin-bottom:12px;scroll-margin-top:calc(var(--head-height) + 12px)}
 .source-manager-grid{display:grid;grid-template-columns:minmax(0,245px) minmax(0,1fr);gap:16px;align-items:start}
-.source-library,.source-detail{min-width:0}.source-library input,.source-detail input{width:100%;min-width:0;border:1px solid var(--line);border-radius:5px;padding:8px;font:inherit;color:var(--ink)}
-.source-list{display:grid;gap:5px;max-height:270px;overflow:auto;margin-top:8px;padding:3px}.source-list p,.source-detail p{font-size:12px;color:#526b83;margin:6px 0}.source-list .source-item{display:flex;flex-direction:column;text-align:left;gap:3px;min-width:0;overflow-wrap:anywhere;white-space:normal}.source-item[aria-pressed=true]{background:#e4eefb;border-color:#7297ba;box-shadow:inset 3px 0 #315d89}.source-item small{font-size:11px;color:#607389}.source-detail h3{font-size:15px;margin:0;color:#24496b;overflow-wrap:anywhere}.source-meta{overflow-wrap:anywhere}.source-detail form input{flex:1;min-width:120px}.source-actions{margin-top:8px}.source-table{overflow:auto;max-height:220px;border:1px solid var(--line);border-radius:5px}.source-table table{border-collapse:collapse;width:100%;font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}.source-table th,.source-table td{padding:5px 9px;border-bottom:1px solid #e0e8f0;text-align:right}.source-table th{position:sticky;top:0;background:#edf3fa;color:#315d89}.source-table tbody tr:nth-child(even){background:#f8fafc}
+.source-library,.source-detail{min-width:0}.source-library input,.source-detail input{width:100%;min-width:0;border:1px solid var(--line);border-radius:var(--radius-control);padding:8px;font:inherit;color:var(--ink)}
+.source-list{display:grid;gap:5px;max-height:270px;overflow:auto;margin-top:8px;padding:3px}.source-list p,.source-detail p{font-size:var(--font-small);color:var(--muted);margin:6px 0}.source-list .source-item{display:flex;flex-direction:column;text-align:left;gap:3px;min-width:0;overflow-wrap:anywhere;white-space:normal}.source-item[aria-pressed=true]{background:var(--selected);border-color:#7297ba;box-shadow:inset 3px 0 var(--blue)}.source-item small{font-size:11px;color:var(--subtle)}.source-detail h3{font-size:15px;margin:0;color:#24496b;overflow-wrap:anywhere}.source-meta{overflow-wrap:anywhere}.source-detail form input{flex:1;min-width:120px}.source-actions{margin-top:8px}.source-table{overflow:auto;max-height:220px;border:1px solid var(--line);border-radius:var(--radius-control)}.source-table table{border-collapse:collapse;width:100%;font-size:var(--font-small);white-space:nowrap;font-variant-numeric:tabular-nums}.source-table th,.source-table td{padding:5px 9px;border-bottom:1px solid var(--line-soft);text-align:right}.source-table th{position:sticky;top:0;background:#edf3fa;color:var(--blue)}.source-table tbody tr:nth-child(even){background:#f8fafc}
 @media(max-width:850px){.source-manager-grid{grid-template-columns:minmax(0,1fr)}.source-list{max-height:180px}}
 @media(max-width:600px){.source-manager{scroll-margin-top:calc(var(--head-height) + 60px)}}
 
 /* The inspector is a view of the same controls in both overview and single plot modes. */
 .plot-canvas,.plot-inspector,.inspector-section{min-width:0}
-.plot-inspector{background:#f3f7fb;border:1px solid #d6e0ea;border-radius:var(--radius);padding:10px;margin-top:8px;overflow-wrap:anywhere}
-.plot-inspector h4{font-size:12px;color:#315d89;margin:0 0 7px;font-weight:650}
-.plot-inspector>h4{font-size:14px;color:#24496b;border-bottom:1px solid #d6e0ea;padding-bottom:8px}
-.inspector-section{border-top:1px solid #d6e0ea;margin-top:8px;padding-top:9px}
+.plot-inspector{background:var(--surface-raised);border:1px solid var(--line-inspector);border-radius:var(--radius);padding:10px;margin-top:8px;overflow-wrap:anywhere}
+.plot-inspector h4{font-size:var(--font-small);color:var(--blue);margin:0 0 7px;font-weight:650}
+.plot-inspector>h4{font-size:14px;color:#24496b;border-bottom:1px solid var(--line-inspector);padding-bottom:8px}
+.inspector-section{border-top:1px solid var(--line-inspector);margin-top:8px;padding-top:9px}
 .plot-inspector .plot-controls{gap:5px;margin:6px 0}
-.plot-inspector .plot-controls button,.plot-inspector select{font-size:12px}
+.plot-inspector .plot-controls button,.plot-inspector select{font-size:var(--font-small)}
 .plot-inspector ul{list-style:none;padding-left:0;margin:0}
-.plot-inspector li{padding:7px;background:white;border:1px solid #d6e0ea;border-radius:4px;display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.plot-inspector li{padding:7px;background:white;border:1px solid var(--line-inspector);border-radius:4px;display:flex;flex-wrap:wrap;gap:5px;align-items:center}
 .plot-inspector li input[aria-label="曲線名稱"]{flex:1;min-width:95px;max-width:100%}
 .plot-inspector .marker-list p{overflow-wrap:anywhere}
 @media(min-width:1180px){.plot-card.plot-single{display:grid;grid-template-columns:minmax(0,1fr) minmax(310px,350px);gap:10px;align-items:start}.plot-single>h3,.plot-single>.plot-controls{grid-column:1/-1;margin:0}.plot-single>.plot-inspector{margin-top:0;max-height:calc(100vh - 120px);overflow:auto;position:sticky;top:calc(var(--head-height) + 10px)}.plot-single>.plot-canvas{align-self:start}}
-.source-dependencies ul{max-height:160px;overflow:auto;padding-left:22px;font-size:12px;overflow-wrap:anywhere;color:#526b83}
+.source-dependencies ul{max-height:160px;overflow:auto;padding-left:22px;font-size:var(--font-small);overflow-wrap:anywhere;color:var(--muted)}
 
 /* Overview layout only; exports retain the renderer's original dimensions. */
-.overview-control{display:flex;align-items:center;gap:8px;font-size:12px;color:#315d89;margin-top:8px}
+.overview-control{display:flex;align-items:center;gap:8px;font-size:var(--font-small);color:var(--blue);margin-top:8px}
 #plots[data-columns]{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start}
 #plots[data-columns]>.plot-card{min-width:0;margin:0;grid-column:span 1}
 #plots[data-columns]>.plot-card .plot-inspector input[type=number]{max-width:100%;min-width:0}
@@ -96,25 +95,25 @@ main{max-width:none;margin:0;padding:16px 18px 0 calc(var(--nav-width) + 18px);m
 .overview-tile{display:flex;flex-direction:column;gap:8px}.overview-tile h3{overflow-wrap:anywhere;margin:0}.overview-tile>button{align-self:flex-end}.overview-tile .plot-canvas{width:100%;min-width:0}.overview-tile .plot-canvas svg{width:100%;height:auto;display:block}
 
 /* Full-window read-only chart inspection; native dialog traps keyboard focus. */
-.chart-focus{width:min(96vw,1600px);max-width:96vw;max-height:94dvh;padding:14px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:#fff;box-sizing:border-box;overflow:auto}
-.chart-focus::backdrop{background:#102f52aa}.chart-focus header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 0 10px;border-bottom:1px solid var(--line);background:#fff;color:var(--ink)}.chart-focus h2{font-size:16px;margin:0;min-width:0;overflow-wrap:anywhere}.chart-focus header button{flex-shrink:0}.focus-chart{display:grid;place-items:center;min-width:0;padding:8px 0}.focus-chart svg{width:100%;height:auto;max-height:calc(94dvh - 100px);display:block}
+.chart-focus{width:min(96vw,1600px);max-width:96vw;max-height:94dvh;padding:14px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--surface);box-sizing:border-box;overflow:auto}
+.chart-focus::backdrop{background:#102f52aa}.chart-focus header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 0 10px;border-bottom:1px solid var(--line);background:var(--surface);color:var(--ink)}.chart-focus h2{font-size:16px;margin:0;min-width:0;overflow-wrap:anywhere}.chart-focus header button{flex-shrink:0}.focus-chart{display:grid;place-items:center;min-width:0;padding:8px 0}.focus-chart svg{width:100%;height:auto;max-height:calc(94dvh - 100px);display:block}
 
 /* Curve name is a display label; actual immutable source identity is separate. */
-.trace-origin{display:block;flex:0 0 100%;min-width:0;font-size:11px;color:#526b83;overflow-wrap:anywhere;line-height:1.45}
+.trace-origin{display:block;flex:0 0 100%;min-width:0;font-size:11px;color:var(--muted);overflow-wrap:anywhere;line-height:1.45}
 .source-dependencies select{min-width:0;max-width:100%}
 /* Inspection controls are transient view tools; visually distinct from engineering settings. */
-.camera-controls{flex-basis:100%;margin:4px 0;padding:7px 8px;border:1px solid var(--line);border-radius:5px;background:#f4f8fc;min-width:0;box-sizing:border-box}
-.camera-controls button[aria-pressed=true]{background:#315d89;color:white;border-color:#315d89}.camera-controls .small{flex:1 1 190px;overflow-wrap:anywhere}.chart-focus .camera-controls{margin-top:8px}.chart-focus .focus-chart svg{max-height:calc(94dvh - 166px)}
-svg[tabindex="0"]:focus-visible{outline:2px solid #315d89;outline-offset:2px}
-.source-batch{margin-top:8px;align-items:center;gap:5px}.source-batch span{font-size:12px;color:#526b83}.source-batch-item{display:grid;grid-template-columns:20px minmax(0,1fr);align-items:center;gap:6px}.source-batch-item input[type=checkbox]{width:16px;height:16px;margin:0 auto;min-width:0}
+.camera-controls{flex-basis:100%;margin:4px 0;padding:7px 8px;border:1px solid var(--line);border-radius:var(--radius-control);background:#f4f8fc;min-width:0;box-sizing:border-box}
+.camera-controls button[aria-pressed=true]{background:var(--blue);color:white;border-color:var(--blue)}.camera-controls .small{flex:1 1 190px;overflow-wrap:anywhere}.chart-focus .camera-controls{margin-top:8px}.chart-focus .focus-chart svg{max-height:calc(94dvh - 166px)}
+svg[tabindex="0"]:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.source-batch{margin-top:8px;align-items:center;gap:5px}.source-batch span{font-size:var(--font-small);color:var(--muted)}.source-batch-item{display:grid;grid-template-columns:20px minmax(0,1fr);align-items:center;gap:6px}.source-batch-item input[type=checkbox]{width:16px;height:16px;margin:0 auto;min-width:0}
 
 /* Workspace chrome only; do not restyle engineering SVG. */
-.work-nav a[aria-current="location"]{background:#dae8f7;border-color:#bdd0e4;color:#183a5b;font-weight:700;box-shadow:inset 3px 0 #315d89}
-.nav-compact .work-nav a[aria-current="location"]{background:#284e75;border-color:#52799b;color:#fff;box-shadow:inset 3px 0 #a6c5e7}
-.plot-inspector>details{background:#fff;border:1px solid #d6e0ea;border-radius:6px;padding:8px 9px;margin:6px 0}
-.plot-inspector>details[open]>summary{color:#183a5b;border-bottom:1px solid #e0e8f0;margin-bottom:8px;padding-bottom:7px}
-.style-library input[type=text],.style-library select{flex:1 1 125px;min-width:0!important;max-width:100%!important}.style-library label.button{font-size:12px;min-height:36px}.style-library .notice{line-height:1.55;margin:6px 0}.style-library button{font-size:12px}
-@media(max-width:600px){.work-nav a[aria-current="location"]{box-shadow:inset 0 -3px #315d89}.plot-inspector>details{padding:7px}.style-library .library-row>*{min-width:0}}
+.work-nav a[aria-current="location"]{background:#dae8f7;border-color:#bdd0e4;color:var(--heading);font-weight:700;box-shadow:inset 3px 0 var(--blue)}
+.nav-compact .work-nav a[aria-current="location"]{background:#284e75;border-color:#52799b;color:var(--surface);box-shadow:inset 3px 0 #a6c5e7}
+.plot-inspector>details{background:var(--surface);border:1px solid var(--line-inspector);border-radius:6px;padding:8px 9px;margin:6px 0}
+.plot-inspector>details[open]>summary{color:var(--heading);border-bottom:1px solid var(--line-soft);margin-bottom:8px;padding-bottom:7px}
+.style-library input[type=text],.style-library select{flex:1 1 125px;min-width:0!important;max-width:100%!important}.style-library label.button{font-size:var(--font-small);min-height:var(--control-height)}.style-library .notice{line-height:1.55;margin:6px 0}.style-library button{font-size:var(--font-small)}
+@media(max-width:600px){.work-nav a[aria-current="location"]{box-shadow:inset 0 -3px var(--blue)}.plot-inspector>details{padding:7px}.style-library .library-row>*{min-width:0}}
 
 /* Native modal remains outside inert workspace panels during staged replacement. */
 #unsavedWorkspaceDialog{width:min(480px,calc(100vw - 32px));border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--ink);padding:24px;box-shadow:0 12px 48px #183a5b30}
@@ -122,4 +121,4 @@ svg[tabindex="0"]:focus-visible{outline:2px solid #315d89;outline-offset:2px}
 #unsavedWorkspaceDialog p{line-height:1.6;margin:0 0 20px}
 .unsaved-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
 .unsaved-actions [data-action=save]{background:var(--blue);color:white}
-.unsaved-actions [data-action=discard]{color:#8f402d}
+.unsaved-actions [data-action=discard]{color:var(--danger)}

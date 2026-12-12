@@ -2,7 +2,7 @@ import {defaults,type Plot} from './plot';
 import {validateAspectRatio} from './plot-view';
 /** Shared intrinsic geometry for render, pointer projection and export. Width is fixed;
  * custom ratio describes the entire SVG, including the bottom legend. */
-export function chartGeometry(p:Plot,visibleCount:number,dual:boolean){
+export function chartGeometry(p:Pick<Plot,'settings'|'aspectRatio'>,visibleCount:number,dual:boolean){
   validateAspectRatio(p.aspectRatio);
   const cfg=p.settings??defaults(),w=900;
   const style=cfg.legendStyle??{background:'#ffffff',opacity:.94,border:true,columns:0};

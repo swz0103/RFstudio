@@ -3,14 +3,15 @@ import type {Plot,Curve} from './multi';
 import {Axis,Settings,defaults,domainFromExtents,transform,validateSettings,groupDelayBounds} from './settings';
 export type Range=[number,number];
 export const xyLayout=(dual:boolean)=>({width:900,height:520,left:76,right:dual?76:22,top:45,bottom:65});
-export function viewport(plot:Plot,curves:Curve[]){
+/** Viewport can also be used with a geometry/settings-only descriptor. */
+export function viewport(plot:Pick<Plot,'settings'|'aspectRatio'>&Partial<Pick<Plot,'traces'>>,curves:Curve[]){
   const cfg=plot.settings??defaults(), visible=curves.filter(c=>!c.hidden);
   const dual=visible.some(c=>c.axis==='right');
   // A point must be drawable on BOTH axes; scan each curve only once.
   const bounds={x:[Infinity,-Infinity],left:[Infinity,-Infinity],right:[Infinity,-Infinity]};
   const add=(key:'x'|'left'|'right',v:number)=>{const a=bounds[key];if(v<a[0])a[0]=v;if(v>a[1])a[1]=v;};
   for(const c of visible){const axis=c.axis??'left';for(const q of c.points){const x=transform(q.x,cfg.x),y=transform(q.y,cfg[axis]);if(Number.isFinite(x)&&Number.isFinite(y)){add('x',x);add(axis,y);}}}
-  const modes=new Map(plot.traces.map(t=>[t.id,t.mode]));
+  const modes=new Map((plot.traces??[]).map(t=>[t.id,t.mode]));
   const range=(key:'x'|'left'|'right')=>{
    const onAxis=visible.filter(c=>(c.axis??'left')===key);
    const raw=bounds[key];

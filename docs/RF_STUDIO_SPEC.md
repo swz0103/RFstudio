@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.18（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.19（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -335,6 +335,12 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - `analysis/network-projection.ts` 取代 chart 中數值投影，chart/xy 保留相容匯出；UI preview 與 App resolve 共用。V4 新增 engineering-v2 專用 mode `phase-unwrapped`（degree）與 `group-delay`（second）。保留原始頻率索引，Hz 計算後才轉 GHz 顯示。零幅度、mask gap 及孤立群延遲點不可建立 marker。可匯出曲線/marker CSV 並永久保存；舊 V4 reader 不認得新 mode，拒絕而不靜默改值。禁止新 mode 轉 Smith/Polar、切回 V1 或建立衍生運算；待量綱與跨 gap phase reference 契約確立才擴充。
 - 覆盤修正：群延遲由局部 wrapped step 求導，不再相減大量累積展相值；極小 df 導致中間 degree/Hz overflow 時先除 360。尚不聲稱高噪聲微分、相位 aliasing、任意動態範圍或相位交點已完整解決。新增測試及實際 UI roundtrip，待最新 CI 驗收。
 - 第二次覆盤：通用 constant-axis padding 為 ±0.5，對 ns 級群延遲會掩蓋結果；群延遲線性自動範圍使用相對尺度（全零時 ±0.5 ps），不改實際秒數。新增明確 advanced mode Y 軸相容策略：兩種新 quantity 各用獨立 Y 軸；加入時選相容軸，無可用軸要求另建圖表；舊 mixed axes 不變。禁止展相跨曲線交點（各 gap 的相位基準獨立）。此為有限新功能的顯示契約，非完整量綱系統。
+
+### 10.11 覆盤修正與設計系統起點
+
+- [CI 48978733937](https://github.com/swz0103/RFstudio/actions/runs/48978733937)：230/230 Node、9/9 runner、30/30 browser，展相及群延遲 CSV/V4 roundtrip 通過。[CI 48978849486](https://github.com/swz0103/RFstudio/actions/runs/48978849486)：231/232 Node、30/30 browser；alpha14 既有獨立 viewport 測試暴露新增 `plot.traces` 依賴。修正為明確 geometry/settings-only 介面加 optional traces，不改舊測試、不放寬其數值斷言。
+- UI-A 起點：`apps/web/design-tokens.css` 集中 chrome 語意色、文字、控制項、邊框、尺度與間距；standalone builder 先串接 tokens 再 workspace.css，不需額外網路資源。保留現有色值與布局、工程 SVG appearance 和既有操作；尚不是完整工作站改版。色值、字級及控制尺寸集中後再逐區導入共用元件，避免一次改變所有圖表幾何。
+- 本次 CI 驗收待確認。
 
 ## 11. 依賴導向的開發順序
 
