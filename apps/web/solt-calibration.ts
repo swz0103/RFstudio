@@ -1,3 +1,4 @@
+import {SoltResultCache} from '../../packages/calibration/solt-result-cache';
 import {type Source,sourceLabel} from '../../packages/model/source';
 import type {ParsedView} from '../../packages/model/dataset';
 import {prepareSolt,type SoltInputs} from '../../packages/calibration/solt-session';
@@ -13,7 +14,7 @@ export function initSoltCalibration(access:Access):()=>void{
  const standard=select('soltStandardMode'),iso=select('soltIsolationMode'),status=get('soltStatus');
  const sources=[...measuredIds,...knownIds,'soltIsolation'].map(select);
  const buttons=['soltCsv','soltS2p','soltCompare'].map(id=>get<HTMLButtonElement>(id));
- let signature='';
+ let signature='';const cache=new SoltResultCache();
  function ready(){
   const required=[...measuredIds,...(standard.value==='known'?knownIds:[]),...(iso.value==='measured'?['soltIsolation']:[])];
   for(const id of knownIds)get(id+'Field').hidden=standard.value!=='known';
@@ -28,16 +29,20 @@ export function initSoltCalibration(access:Access):()=>void{
    if(standard.value!=='ideal'&&standard.value!=='known'||iso.value!=='measured'&&iso.value!=='explicit-zero')throw Error('SOLT 模式須明示');
    const input:SoltInputs={standardMode:standard.value,measured:measuredIds.slice(0,3).map(net),measuredThru:net(measuredIds[3]),dut:net(measuredIds[4]),known:standard.value==='known'?knownIds.slice(0,3).map(net):undefined,knownThru:standard.value==='known'?net(knownIds[3]):undefined,isolation:iso.value==='measured'?{kind:'measured',network:net('soltIsolation')}:{kind:'explicit-zero'}};
    const provenance=JSON.stringify({mode:'two-port',standardMode:input.standardMode,isolation:input.isolation.kind,isolationSource:input.isolation.kind==='measured'?input.isolation.network.sourceId:null,measured:input.measured.map(n=>n.sourceId),measuredThru:input.measuredThru.sourceId,dut:input.dut.sourceId,known:input.known?.map(n=>n.sourceId)??null,knownThru:input.knownThru?.sourceId??null});
-   const s=prepareSolt(input),rows:SoltRow[]=[];let invalid=0,last=performance.now();
-   for(const q of calibrateSolt(s)){rows.push(q);if(q.status==='invalid')invalid++;if(performance.now()-last>=16){status.textContent='SOLT '+rows.length+' / '+s.dut.freqHz.length;await new Promise<void>(resolve=>setTimeout(resolve,0));last=performance.now();}}
-   const result=format==='s2p'?soltTouchstone(s.dut,rows,provenance):format==='csv'?soltDiagnosticCsv(s.dut,rows,provenance):soltComparisonCsv(s.dut,rows);
+   // Reuse only exactly identical immutable inputs. A cache miss keeps the
+   // existing chunked solve and all validation; a hit skips model allocation.
+   let rows=cache.lookup(input);const reused=rows!==undefined;
+   if(!rows){const selection=prepareSolt(input),fresh:SoltRow[]=[];let last=performance.now();for(const q of calibrateSolt(selection)){fresh.push(q);if(performance.now()-last>=16){status.textContent='SOLT '+fresh.length+' / '+selection.dut.freqHz.length;await new Promise<void>(resolve=>setTimeout(resolve,0));last=performance.now();}}rows=cache.remember(input,fresh);}
+   const invalid=rows.reduce((n,q)=>n+(q.status==='invalid'?1:0),0);
+   const result=format==='s2p'?soltTouchstone(input.dut,rows,provenance):format==='csv'?soltDiagnosticCsv(input.dut,rows,provenance):soltComparisonCsv(input.dut,rows);
    download(new Blob([format==='s2p'?'':'\ufeff',result],{type:format==='s2p'?'text/plain':'text/csv;charset=utf-8'}),format==='s2p'?'solt-corrected.s2p':format==='csv'?'solt-diagnostics.csv':'solt-before-after.csv');
-   status.textContent='SOLT 已匯出 '+rows.length+' 頻點；無效 '+invalid+'（未補值）';
+   status.textContent='SOLT 已匯出 '+rows.length+' 頻點；無效 '+invalid+'（未補值） | '+(reused?'Result Cache hit':'Calculated');
   }catch(e){status.textContent=(e as Error).message;}
  }
  buttons[0].onclick=()=>void access.run(()=>run('csv'));buttons[1].onclick=()=>void access.run(()=>run('s2p'));buttons[2].onclick=()=>void access.run(()=>run('compare'));
  ready();
  return ()=>{
+  cache.retain(new Set(access.sources().map(s=>s.id)));
   const available=access.sources().filter(s=>access.lookup(s.id)?.net?.ports===2),next=JSON.stringify(available.map(s=>[s.id,sourceLabel(s)]));
   if(signature!==next){for(const s of sources){const prior=s.value;s.replaceChildren(new Option('請選擇',''));for(const n of available)s.append(new Option(sourceLabel(n),n.id));s.value=available.some(n=>n.id===prior)?prior:'';}signature=next;ready();}
  };

@@ -110,11 +110,29 @@ with tempfile.TemporaryDirectory() as tmp:
             fitted=rf.Network(str(path))
             cli=fit(tmp/name,kind,dict(delayPs=78 if kind=='thru' else 19,lossGohmPerS=.5,offsetZ0=50),.01,.05e9,6e9)
             np.testing.assert_array_equal(fitted.f,[row['frequencyHz'] for row in cli['rows']])
-            # JS engines can differ by a few ULP in transcendental functions.
-            # Cross-engine comparison uses a tight independent numerical bound;
-            # same browser repeat export and CSV-to-SnP remain exact.
+            # Compare the exported browser parameters against an independently
+            # reconstructed model, NOT the CLI's slightly different optimizer
+            # solution. Thru finite-difference Jacobians amplify ULP differences.
+            # Both optimizers must separately meet their original residual gates.
             target=mat(cli).reshape(fitted.s.shape)
-            np.testing.assert_allclose(fitted.s,target,rtol=1e-12,atol=1e-14)
+            fq=rf.Frequency.from_f(fitted.f,unit='hz')
+            off=params['offset'];ln=offset_line(fq,off['delayPs'],off['lossGohmPerS'],off['offsetZ0'],params['referenceZ0'])
+            zref=params['referenceZ0'];pp=params['parametersSI']
+            if kind=='thru':bm=ln
+            else:
+                if kind=='load':
+                    zz=complex(pp['loadRealOhm'],pp['loadImagOhm']);gg=np.full(len(fitted),(zz-zref)/(zz+zref))
+                else:
+                    prefix='C' if kind=='open' else 'L'
+                    v=np.polynomial.polynomial.polyval(fitted.f,[pp[prefix+str(i)] for i in range(4)])
+                    u=1j*2*np.pi*fitted.f*v*(zref if kind=='open' else 1/zref)
+                    gg=(1-u)/(1+u) if kind=='open' else (u-1)/(u+1)
+                bm=ln**rf.Network(frequency=fq,s=gg[:,None,None],z0=zref)
+            np.testing.assert_allclose(fitted.s,bm.s,rtol=1e-12,atol=1e-14)
+            orig=rf.Network(str(tmp/name));sel=(orig.f>=fitted.f[0])&(orig.f<=fitted.f[-1])
+            err=float(np.max(np.abs(bm.s-orig.s[sel])))
+            assert abs(err-params['maxError'])<1e-12 and err<=params['maxAllowedError']
+            public[kind]['browser_independent_model_error']=float(np.max(np.abs(fitted.s-bm.s)))
             assert download('kitModelExport')==snp
             comparison=list(csv.DictReader(io.StringIO(download('kitComparison').decode('utf-8-sig'))))
             assert len(comparison)==fitted.s.size

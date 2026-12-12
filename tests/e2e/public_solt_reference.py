@@ -85,12 +85,14 @@ with tempfile.TemporaryDirectory() as tmp:
             data=Path(info.value.path()).read_bytes()
             page.wait_for_function("!document.querySelector('main > .bar').inert")
             return data,(time.perf_counter()-start)*1000
-        snp,ms=download('soltS2p');snp2,ms2=download('soltS2p');assert snp==snp2
+        snp,ms=download('soltS2p');assert 'Calculated' in page.locator('#soltStatus').text_content()
+        snp2,ms2=download('soltS2p');assert snp==snp2
+        assert 'Result Cache hit' in page.locator('#soltStatus').text_content()
         file=Path(tmp)/'browser.s2p';file.write_bytes(snp);network=rf.Network(str(file))
         np.testing.assert_array_equal(network.f,expected.f)
         # Compare actual product browser and independent reference at all points.
         np.testing.assert_allclose(network.s,actual,rtol=1e-8,atol=1e-10)
-        before_after,cmpms=download('soltCompare')
+        before_after,cmpms=download('soltCompare');assert 'Result Cache hit' in page.locator('#soltStatus').text_content()
         compared=list(csv.DictReader(io.StringIO(before_after.decode('utf-8-sig'))))
         assert len(compared)==len(rows) and all(q['correction_valid']=='1' for q in compared)
         for k,(i,j) in zip(('S11','S12','S21','S22'),((0,0),(0,1),(1,0),(1,1))):
