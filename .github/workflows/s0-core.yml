@@ -115,6 +115,14 @@ jobs:
         run: |
           python -m pip install numpy==2.3.5 scikit-rf==2.0.0
           python tests/e2e/public_rf_reference.py
+          python tests/e2e/public_plot_reference.py
+      - name: Deliver public plot reference results
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: RF-Studio-Public-Plot-Reference-${{ github.sha }}
+          path: release/public-plot-reference/
+          if-no-files-found: error
+          retention-days: 30
       - name: Run all registered browser and storage suites
         run: npm run test:e2e -- --group all
 

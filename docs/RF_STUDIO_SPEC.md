@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.27（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.28（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -410,6 +410,12 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - 全頻 Matched GT、MAG、MSG ratio CSV 以線性功率比表示，MAG 只在嚴格穩定判據通過時提供；新增 V4 持久 dB 投影及一鍵增益圖表，三指標同軸，與 stability/其他工程量隔離；undefined 保留 gap，不自動填值。兩埠整體指標固定 0,0，不能轉 Smith 或衍生算術。未實作任意終端掃頻、實際穩定圓疊圖。
 - 公開資料驗收：scikit-rf v2.0.0 commit bae3832d6b31a3da8bb7320656670517dcc2edc6 的 190ghz_tx_measured.S2P（官方 measured active two-port example）及 ring slot.s2p；CI 自 upstream 下載並驗 Git blob SHA，原始檔透過 Chromium 的真實匯入控制載入，匯出 S、K/Δ/μ/μ′、GT/MAG/MSG CSV 與持久 gain project；以獨立 scikit-rf 2.0.0、NumPy 對照所有頻點、矩陣元素、缺值與來源 hash。不改寫資料、不把公開資料包進產品、不把一致性等同實機校正精度；公開來源不可取得時明確 CI failure。實際誤差及結果須查對應 CI，待驗收。
 - 後續新增工程模組須優先使用公開可追溯 fixture（量測或有標示的模擬），固定來源版本/雜湊、參考算法及容差，保存逐頻點失敗診斷。保留合成已知真值及反例，公開資料不能取代奇異/極端值測試。SOL/SOLT/TRL 特別要求不參與求解的 DUT/verify standard 與獨立校正工具比對。
+
+### 10.22 公開繪圖資料集與實際座標驗收
+
+- CI 48999098486：259/259 Node、30/30 browser，兩公開二埠共 1002 頻點實際匯入、數值與 scikit-rf 比對通過，Cloudflare 部署成功。各指標 max scaled error：190GHz K 1.506e-15、Δ 1.388e-16、μ 2.402e-15、GT 6.735e-16、MSG 6.624e-16、MAG 9.050e-16；Ring Slot K 8.881e-16、Δ 3.331e-16、μ 8.870e-16、GT 4.441e-16、MSG 0、MAG 1.041e-13。
+- 新增 public_plot_reference.py：固定 upstream commit/每檔 blob hash，共 10 個 1–4 埠公開資料，RI/MA/DB、50/75Ω、多行矩陣；新增一埠短路/延遲短路/天線、兩條傳輸線、三埠 tee、Agilent 四埠、Mini-Circuits 三埠。實際 Chromium 原始檔匯入、全矩陣 CSV、7 種 XY 投影 CSV、Smith/Polar RI、獨立計算 SVG 路徑座標（0.0051 intrinsic SVG units 容差，排除 >3200 點降採樣、group delay 額外 padding）、marker exact sample CSV、PNG/SVG 與 binary roundtrip。生成逐檔 JSON CI artifact。量測與合成來源分別標示，不聲稱所有 upstream 檔皆量測。新測試待 CI 實際驗收；group delay SVG、gain/stability path、對數軸、降採樣、雙 Y 軸、Excel/CSV 公開資料、完整多瀏覽器與穩定圓疊圖仍須補齊。不放寬現行測試。
+- 使用者要求不限測試數量、優先擴展具實質覆蓋的公開 fixture；增加新的格式、埠數、Z0、頻率、非互易、奇異性、缺值、操作、匯出、效能與故障注入；數量本身不是驗收指標。
 
 ## 11. 依賴導向的開發順序
 
