@@ -288,6 +288,8 @@ F 新增兩份 R&S ZVZ429 manufacturer-characterized verification S1P（Mismatch
 
 A 新增 PNA Entry Table CSV（draft/complete、slot、SHA-256、common band、fit residual、entry/display/SI，不是儀器原生匯入）；Offset Search 保留 bounded seed 作 full-grid finalist，不因抽樣排名排除 baseline，JSON 參數增加 search evidence。F 新增兩份 2018 Anritsu corrected measured PCB P2 Short/Load 各10k點、1MHz–10GHz，P2 Short 49點 |S|>1；既有 corpus 由5擴至7檔/70k frequency points/100k complex Sij，新增 O/S/L 全三組 pair exact 與 browser roundtrip，待 CI。
 
+A Offset Z0 bounded search: reference Z0 remains SnP metadata; Offset Z0 optional fixed or explicit min/max (default35–75Ω), 5 Z0 coarse samples and local refinement alongside delay/loss, full-grid finalists include seed and best tested boundary candidates; accepted tested Z0 range is NOT uncertainty or uniqueness. Zero-delay non-identifiability test and independent 60Ω transmission-line / 50Ω reference test; R&S offset search reference now includes Z0 bounds. PNA CSV test corrected to match quoted string cells, not serializer output change. CI pending.
+
 ### 10.3 效能、交付與下一個工作切片
 
 CI 49011887388：296/296 core；repeat resolve 10k 3.546→0.0669 ms、100k 27.178→0.1295 ms（快取命中，非 DOM/paint），完整 binary pack S2P100k 16.29→10.76、S4P100k 32.72→24.82、S16P10k 65.77→31.99 ms；cold resolveRender 尚無大幅改善。新增單 entry SOLT Result Cache，僅不可變 admitted network snapshots 完全相同且 ≤10k rows 重用三種匯出；不同 DUT/standards/isolation 不重用，來源移除清除，保留完整 row/index/invalid/診斷與 export bytes；大於上限重新計算；不同 DUT coefficient reuse 待開發。新增 paired repeat benchmark 與 4,400 點 historical public browser cache hit 驗收，待 CI。

@@ -36,3 +36,16 @@ test('bounded reflection offset search validates full grid and never assumes uni
  assert.ok(q.best.accepted);assert.equal(q.best.points,fs.length);assert.equal(q.best.offset.delayPs,40);assert.ok(q.finalists.length>1);
  assert.throws(()=>searchReflectionOffset(n,'short',o,{minDelayPs:80,maxDelayPs:0,minLoss:0,maxLoss:0,offsetZ0:50},0,0,1e10,1e-8),/bounds|bounded/);
 });
+
+test('fit non-50-ohm offset with independent lossless line equation; reference remains 50',()=>{
+ const {searchReflectionOffset}=require('../build/packages/calibration/offset-search');
+ // A lossless offset feeding a 50-ohm termination: impedance transform.
+ const z=60,t=100e-12,Z=50,grid=Array.from({length:81},(_,i)=>1e8+i*7e7);
+ const rows=grid.map(f=>{const x=Math.tan(2*Math.PI*f*t),den=z*z+Z*Z*x*x,re=z*z*Z*(1+x*x)/den,im=z*x*(z*z-Z*Z)/den,gden=(re+50)**2+im*im;return f+' '+((re*re+im*im-2500)/gden)+' '+(100*im/gden);});
+ const n=parseTouchstone('offset.s1p','# Hz S RI R 50\n'+rows.join('\n')),b={minDelayPs:100,maxDelayPs:100,minLoss:0,maxLoss:0,offsetZ0:50,minZ0:40,maxZ0:80};
+ const q=searchReflectionOffset(n,'load',{delayPs:100,lossGohmPerS:0,offsetZ0:50},b,0,0,1e10,1e-8);
+ assert.ok(q.best.accepted,JSON.stringify(q.finalists));assert.equal(q.best.offset.offsetZ0,60);assert.equal(q.best.referenceZ0,50);assert.equal(q.best.points,81);assert.equal(q.z0Mode,'bounded');
+ assert.throws(()=>searchReflectionOffset(n,'load',o,{...b,minZ0:90},0,0,1e10,1e-8),/bounded/);
+ const flat=parseTouchstone('open.s1p','# Hz S RI R 50\n'+grid.map(f=>f+' 1 0').join('\n')),amb=searchReflectionOffset(flat,'open',o,{...b,minDelayPs:0,maxDelayPs:0},0,0,1e10,1e-8);
+ assert.equal(amb.acceptedZ0Range.min,40);assert.equal(amb.acceptedZ0Range.max,80);assert.match(amb.scope,/uniqueness not established/);
+});

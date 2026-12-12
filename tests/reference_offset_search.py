@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         residual=float(np.max(np.abs(independent-n.s[sel])))
         assert abs(residual-best['maxError'])<1e-9 and best['accepted']==(best['maxError']<=.01)
         assert best['maxError']<=q['initialMax']+1e-12 and best['points']==26
-        report[kind]={'file':name,'sha256':hashlib.sha256(data).hexdigest(),'git_blob':sha,'original_points':len(n),'initialMax':q['initialMax'],'fit':{k:v for k,v in best.items() if k!='rows'},'finalists':q['finalists'],'independentMaxError':float(np.max(np.abs(actual-independent)))}
+        report[kind]={'file':name,'sha256':hashlib.sha256(data).hexdigest(),'git_blob':sha,'original_points':len(n),'initialMax':q['initialMax'],'fit':{k:v for k,v in best.items() if k!='rows'},'finalists':q['finalists'],'acceptedZ0Range':q['acceptedZ0Range'],'independentMaxError':float(np.max(np.abs(actual-independent)))}
     browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
     for kind,n in nets.items():
         page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
@@ -43,8 +43,8 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
         page.get_by_role('link',name='RF 分析',exact=True).click()
         page.locator('#kitKind').select_option(kind);page.locator('#kitSource').select_option(report[kind]['sha256'])
-        for key,val in [('kitDelay',0),('kitLoss',0),('kitZ0',50),('kitDelayMin',0),('kitDelayMax',80),('kitLossMin',0),('kitLossMax',5),('kitOrder',0),('kitMin',.045),('kitMax',6),('kitLimit',.01)]:page.locator('#'+key).fill(str(val))
-        page.locator('#kitKnown').check();page.locator('#kitSearchOffset').click()
+        for key,val in [('kitDelay',0),('kitLoss',0),('kitZ0',50),('kitDelayMin',0),('kitDelayMax',80),('kitLossMin',0),('kitLossMax',5),('kitZ0Min',35),('kitZ0Max',75),('kitOrder',0),('kitMin',.045),('kitMax',6),('kitLimit',.01)]:page.locator('#'+key).fill(str(val))
+        page.locator('#kitZ0Auto').check();page.locator('#kitKnown').check();page.locator('#kitSearchOffset').click()
         page.wait_for_function("!document.querySelector('#kitComparison').disabled && !document.querySelector('main > .bar').inert")
         assert 'uniqueness not established' in page.locator('#kitSearchStatus').text_content()
         assert page.locator('#kitModelExport').is_enabled()==report[kind]['fit']['accepted']
