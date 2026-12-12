@@ -123,6 +123,18 @@ with tempfile.TemporaryDirectory() as tmp:
             public[kind]['browser_cli_max_error']=float(np.max(np.abs(fitted.s-target)))
             public[kind]['browser_model_repeat_byte_exact']=True
             public[kind]['browser_csv_snp_exact_values']=True
+            # Reuse accepted physical standard at each explicit port/pair.
+            for slot in (['p1-p2-thru'] if kind=='thru' else ['p1-'+kind,'p2-'+kind]):
+                page.locator('#kitSlot').select_option(slot)
+                page.locator('#kitAssign').click()
+        assignment=json.loads(download('kitWorkspaceExport'))
+        assert assignment['assignedSlots']==7 and assignment['completeAssignment']
+        assert assignment['commonBand']=={'minHz':50000000,'maxHz':6000000000}
+        assert all(q['sourceSha256'] in {v['sha256'] for v in public.values()} for q in assignment['assignments'])
+        page.locator('#kitPorts').select_option('4')
+        assert page.locator('#kitWorkspaceTable tr').count()==18
+        page.locator('#kitPorts').select_option('2')
+        assert json.loads(download('kitWorkspaceExport'))==assignment
         assert not errors,errors
         browser.close()
     print(json.dumps({'public_metas_calkit_fit':public}),flush=True)
