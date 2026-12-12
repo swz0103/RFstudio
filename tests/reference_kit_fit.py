@@ -2,7 +2,8 @@
 The public reference data are NOT raw uncalibrated measurements. Fit quality
 is not an uncertainty certificate and unknown offset assumptions are explicit.
 """
-import json,subprocess,tempfile,hashlib,urllib.request,urllib.parse
+import json,subprocess,tempfile,hashlib,urllib.request,urllib.parse,os,time
+from playwright.sync_api import sync_playwright
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -77,6 +78,42 @@ with tempfile.TemporaryDirectory() as tmp:
         np.testing.assert_allclose(mat(q).reshape(model.s.shape),model.s,rtol=1e-8,atol=1e-10)
         public[kind]['independent_reconstruction_max_error']=float(np.max(np.abs(mat(q).reshape(model.s.shape)-model.s)))
         assert abs(float(np.max(np.abs(model.s-n.s[selected])))-q['maxError'])<1e-8
+    # Fresh browser session: independently exercise all four known standards.
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+        page=browser.new_page(accept_downloads=True);errors=[]
+        page.on('pageerror',lambda e:errors.append(str(e)))
+        page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri())
+        page.locator('#file').set_input_files([str(tmp/name) for name,_ in names.values()])
+        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+        page.get_by_role('link',name='RF 分析',exact=True).click()
+        for kind,(name,_) in names.items():
+            page.locator('#kitKind').select_option(kind)
+            page.locator('#kitSource').select_option(public[kind]['sha256'])
+            for key,val in [('kitDelay',78 if kind=='thru' else 19),('kitLoss',.5),('kitZ0',50),('kitMin',.05),('kitMax',6),('kitLimit',.01),('kitOrder',3)]:page.locator('#'+key).fill(str(val))
+            page.locator('#kitKnown').check()
+            start=time.perf_counter();page.locator('#kitFit').click()
+            page.wait_for_function("!document.querySelector('#kitModelExport').disabled && !document.querySelector('main > .bar').inert")
+            public[kind]['browser_fit_ms']=(time.perf_counter()-start)*1000
+            for mode in ('db','smith','residual'):
+                page.locator('#kitPlotMode').select_option(mode)
+                assert page.locator('#kitPlot svg').count()==1
+                assert 'NaN' not in page.locator('#kitPlot').inner_html()
+            # Each explicit click must yield an actual file; not just status text.
+            def download(button):
+                with page.expect_download(timeout=60000) as info:page.locator('#'+button).click()
+                return Path(info.value.path()).read_bytes()
+            params=json.loads(download('kitExport'))
+            assert params['sourceSha256']==public[kind]['sha256']
+            assert abs(params['maxError']-public[kind]['maxError'])<1e-12
+            snp=download('kitModelExport');path=tmp/('browser-model-'+kind+('.s2p' if kind=='thru' else '.s1p'));path.write_bytes(snp)
+            fitted=rf.Network(str(path))
+            cli=fit(tmp/name,kind,dict(delayPs=78 if kind=='thru' else 19,lossGohmPerS=.5,offsetZ0=50),.01,.05e9,6e9)
+            np.testing.assert_array_equal(fitted.f,[row['frequencyHz'] for row in cli['rows']])
+            np.testing.assert_array_equal(fitted.s,mat(cli).reshape(fitted.s.shape))
+            public[kind]['browser_model_byte_exact_values']=True
+        assert not errors,errors
+        browser.close()
     print(json.dumps({'public_metas_calkit_fit':public}),flush=True)
     out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True)
     (out/'calkit-fit-report.json').write_text(json.dumps({'synthetic':reports,'public':public},indent=2))
