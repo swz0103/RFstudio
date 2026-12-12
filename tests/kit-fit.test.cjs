@@ -20,3 +20,11 @@ test('PNA display multipliers are distinct from SI polynomial coefficients',()=>
  assert.equal(fields.find(x=>x.field==='Max Frequency').value,6);assert.equal(fields.find(x=>x.field==='Offset Loss').si,2.2e9);
  assert.deepEqual(kitLine(1e9,{delayPs:0,lossGohmPerS:2.2,offsetZ0:50},50),kitLine(1e9,o,50));
 });
+
+test('model reconstruction exports only fitted grid with exact complex samples',()=>{
+ const {kitModelNetwork}=require('../build/packages/calibration/kit-fit');
+ const {writeTouchstone}=require('../build/packages/project/touchstone-writer');
+ const n=parseTouchstone('x.s1p','# Hz S RI R 50\n'+fs.map(f=>f+' -1 0').join('\n'));
+ const q=fitReflectionKit(n,'short',o,0,2e8,1e9,1e-10),model=kitModelNetwork(q),back=parseTouchstone('model.s1p',writeTouchstone(model));
+ assert.equal(model.sourceId,'');assert.equal(model.freqHz.length,9);assert.deepEqual([...back.data],[...model.data]);assert.deepEqual([...back.freqHz],[...model.freqHz]);
+});

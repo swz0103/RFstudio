@@ -26,7 +26,7 @@ test('SOLT reflect standards ignore unused transmission masks; exports reject in
  const standards=[net('short',[[c(-1),z],[z,c(-1)]]),net('load',[[z,z],[z,z]]),net('open',[[o,z],[z,o]])];
  for(const n of standards){n.mask[1]=0;n.mask[2]=0;}
  const thru=net('thru',[[z,o],[o,z]]),dut=net('dut',[[c(.1,.2),c(.03,.04)],[c(.7,.1),c(.2,.3)]]);
- const s=prepareSolt({mode:'two-port',standardMode:'ideal',measured:standards,measuredThru:thru,dut,isolation:{kind:'explicit-zero'}});
+ const s=prepareSolt({standardMode:'ideal',measured:standards,measuredThru:thru,dut,isolation:{kind:'explicit-zero'}});
  const rows=[...calibrateSolt(s)];assert.ok(rows.every(q=>q.status==='ok'));
  const text=soltTouchstone(dut,rows,'{"test":true}'),parsed=parseTouchstone('corrected.s2p',text);
  assert.deepEqual([...parsed.data],[...dut.data]);assert.deepEqual([...parsed.freqHz],[...dut.freqHz]);
@@ -34,14 +34,15 @@ test('SOLT reflect standards ignore unused transmission masks; exports reject in
  assert.match(soltComparisonCsv(dut,rows),/S21_cal_real/);assert.match(soltDiagnosticCsv(dut,rows,'test'),/reverse_isolation_imag/);
  dut.mask[0]=0;const bad=[...calibrateSolt(s)];assert.equal(bad[0].status,'invalid');assert.throws(()=>soltTouchstone(dut,bad,'test'),/無效/);
  assert.equal(soltComparisonCsv(dut,bad).split('\r\n')[1].split(',')[1],'0');
- assert.throws(()=>prepareSolt({mode:'one-path',standardMode:'ideal',measured:standards,measuredThru:thru,dut,reverseDut:dut,isolation:{kind:'explicit-zero'}}),/不同來源/);
+ assert.throws(()=>prepareSolt({standardMode:'ideal',measured:standards,measuredThru:thru,dut:thru,isolation:{kind:'explicit-zero'}}),/不同來源/);
 });
 
-test('one-path single-orientation standards reject asymmetric known thru',()=>{
+test('full two-port accepts asymmetric known standards',()=>{
  const {prepareSolt}=require('../build/packages/calibration/solt-session');
- const known=[net('ks',[[c(-1),z],[z,c(-1)]]),net('kl',[[z,z],[z,z]]),net('ko',[[o,z],[z,o]])];
- const measured=known.map((n,i)=>({...n,sourceId:'m'+i}));
+ const known=[net('ks',[[c(-.9),z],[z,c(-1)]]),net('kl',[[z,z],[z,c(.03)]]),net('ko',[[o,z],[z,c(.8)]])];
  const thru=net('kt',[[c(.1),c(.8)],[c(.7),c(.2)]]);
- const input={mode:'one-path',standardMode:'known',known,knownThru:thru,measured,measuredThru:{...thru,sourceId:'mt'},dut:net('dut',[[z,o],[o,z]]),reverseDut:net('reverse',[[z,o],[o,z]]),isolation:{kind:'explicit-zero'}};
- assert.throws(()=>prepareSolt(input),/對稱已知標準/);
+ const measured=known.map((n,i)=>({...n,sourceId:'m'+i}));
+ const dut=net('dut',[[c(.1),c(.3)],[c(.7),c(.2)]]);
+ const rows=[...calibrateSolt(prepareSolt({standardMode:'known',known,knownThru:thru,measured,measuredThru:{...thru,sourceId:'mt'},dut,isolation:{kind:'explicit-zero'}}))];
+ assert.ok(rows.every(q=>q.status==='ok'));
 });

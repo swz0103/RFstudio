@@ -1,3 +1,4 @@
+import type {Network} from '../model/network';
 import type {NetworkView} from '../model/network';
 import {type Complex,add,sub,mul,div,scale,magnitude} from '../rf-core/complex';
 const c=(re:number,im=0):Complex=>({re,im}),one=c(1);
@@ -84,4 +85,12 @@ export function calibrationPlan(ports:2|4){if(ports!==2&&ports!==4)throw Error('
 export function pnaEntryFields(q:ReturnType<typeof fitThruKit>){
  const scale:Record<string,{factor:number;unit:string}>={C0:{factor:1e-15,unit:'×10^-15 F'},C1:{factor:1e-27,unit:'×10^-27 F/Hz'},C2:{factor:1e-36,unit:'×10^-36 F/Hz²'},C3:{factor:1e-45,unit:'×10^-45 F/Hz³'},L0:{factor:1e-12,unit:'×10^-12 H'},L1:{factor:1e-24,unit:'×10^-24 H/Hz'},L2:{factor:1e-33,unit:'×10^-33 H/Hz²'},L3:{factor:1e-42,unit:'×10^-42 H/Hz³'},loadRealOhm:{factor:1,unit:'Ω'},loadImagOhm:{factor:1,unit:'Ω'}};
  return [...Object.entries(q.parametersSI).map(([field,si])=>({field,value:si/scale[field].factor,unit:scale[field].unit,si})),{field:'Offset Delay',value:q.offset.delayPs,unit:'ps',si:q.offset.delayPs*1e-12},{field:'Offset Loss',value:q.offset.lossGohmPerS,unit:'GΩ/s @ 1 GHz',si:q.offset.lossGohmPerS*1e9},{field:'Offset Z0',value:q.offset.offsetZ0,unit:'Ω',si:q.offset.offsetZ0},{field:'Min Frequency',value:q.minHz/1e9,unit:'GHz',si:q.minHz},{field:'Max Frequency',value:q.maxHz/1e9,unit:'GHz',si:q.maxHz}];
+}
+
+/** Model reconstruction on the exact fitted grid; separate derived source. */
+export function kitModelNetwork(q:ReturnType<typeof fitThruKit>):Network{
+ const p=q.kind==='thru'?2:1,n=q.rows.length,freqHz=new Float64Array(n),data=new Float64Array(n*p*p*2),mask=new Uint8Array(n*p*p).fill(1);
+ if(!n||n!==q.points)throw Error('Invalid fit rows');
+ for(let i=0;i<n;i++){const row=q.rows[i];if(row.modeled.length!==p*p||!Number.isFinite(row.frequencyHz)||(i&&row.frequencyHz<=freqHz[i-1]))throw Error('Invalid model grid');freqHz[i]=row.frequencyHz;for(let j=0;j<p*p;j++){const v=row.modeled[j];if(!Number.isFinite(v.re)||!Number.isFinite(v.im))throw Error('Invalid model sample');data[(i*p*p+j)*2]=v.re;data[(i*p*p+j)*2+1]=v.im;}}
+ return {ports:p,waveDef:'power',freqHz,data,mask,z0:Array.from({length:p},()=>({re:q.referenceZ0,im:0})),sourceId:''};
 }

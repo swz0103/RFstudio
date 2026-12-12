@@ -1,12 +1,8 @@
 const fs=require('node:fs'),{createHash}=require('node:crypto');
 const {parseTouchstone}=require('../build/packages/parsers/touchstone');
-const {combineOnePath}=require('../build/packages/calibration/one-path');
+const {prepareSolt}=require('../build/packages/calibration/solt-session');
 const {calibrateSolt}=require('../build/packages/calibration/solt-sweep');
 const read=p=>{const bytes=fs.readFileSync(p);return {...parseTouchstone(p,bytes.toString('utf8')),sourceId:createHash('sha256').update(bytes).digest('hex')};};
-const [short,open,load,thru,forward,reverse]=process.argv.slice(2).map(read);
-const mirror=n=>combineOnePath(n,n,'one-path-standard:'+n.sourceId);
-const ideal=(id,reflect,through=false)=>{const n=short.freqHz.length,data=new Float64Array(n*8);for(let i=0;i<n;i++){data[i*8]=data[i*8+6]=reflect;if(through)data[i*8+2]=data[i*8+4]=1;}return {...short,sourceId:id,data,mask:new Uint8Array(n*4).fill(1)};};
-const measured=[short,open,load].map(mirror);
-const dut=combineOnePath(forward,reverse,'one-path-dut:'+forward.sourceId+':'+reverse.sourceId);
-const rows=[...calibrateSolt({known:[ideal('short',-1),ideal('open',1),ideal('load',0)],measured,knownThru:ideal('thru',0,true),measuredThru:mirror(thru),isolation:{kind:'explicit-zero'},dut})];
+const [short,load,open,thru,dut]=process.argv.slice(2).map(read);
+const rows=[...calibrateSolt(prepareSolt({standardMode:'ideal',measured:[short,load,open],measuredThru:thru,isolation:{kind:'explicit-zero'},dut}))];
 process.stdout.write(JSON.stringify(rows));
