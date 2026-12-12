@@ -46,8 +46,9 @@ def path_coords(svg,color):
     s=paths[0]
     matches=re.findall(r"([ML])(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)",s)
     assert "".join("".join([k,x," ",y]) for k,x,y in matches)==s,s[:200]
+    assert all(re.fullmatch(r"-?\d+\.\d{4}",v) for _,x,y in matches for v in (x,y)), "curve coordinate precision"
     return np.array([[float(x),float(y)] for _,x,y in matches]).reshape(-1,2),[k for k,_,_ in matches]
-def verify_path(svg,color,x,y,mode="xy"):
+def verify_path(svg,color,x,y,mode="xy",*,independent_rf=True):
     points,commands=path_coords(svg,color)
     good=np.isfinite(x)&np.isfinite(y)
     assert len(x)<=3200,"fixture exceeds exact line renderer limit"
@@ -64,7 +65,11 @@ def verify_path(svg,color,x,y,mode="xy"):
         radius=202/max(1,np.ceil(np.max(np.hypot(x[good],y[good]))*10)/10)
         expected=np.column_stack([450+x[good]*radius,255-y[good]*radius])
     error=float(np.max(np.abs(points-expected)))
-    assert error<=.0051,(mode,error)
+    # Independent RF algorithms can differ by ULPs magnified by near-flat axes.
+    # Keep the existing end-to-end ceiling; impose a separate, much tighter
+    # geometry/serialization gate on the exact exported values.
+    limit=.0051 if independent_rf else .00005+1e-10
+    assert error<=limit,(mode,error,limit)
     return error
 def get_plot(page):
     return page.locator(".plot-card").last
@@ -120,7 +125,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         db[~np.isfinite(db)]=np.nan
         phase=np.where(np.abs(v)>0,np.angle(v,deg=True),np.nan)
         modes=[("db",db),("mag",np.abs(v)),("re",v.real),("im",v.imag),("phase",phase),("phase-unwrapped",unwrapped),("group-delay",delay)]
-        count=0;worst=0.
+        count=0;worst=0.;worst_geometry=0.
         for mode,expected in modes:
             p.locator("#param").select_option(str(i)+","+str(j))
             p.locator("#mode").select_option(mode)
@@ -144,7 +149,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
                     worst=max(worst,verify_path(plot.locator(".plot-canvas svg"),trace["color"],f,expected))
                     # Independent value comparison above, plus exact committed CSV
                     # geometry: verify every rendered coordinate from actual values.
-                    verify_path(plot.locator(".plot-canvas svg"),trace["color"],x,y)
+                    worst_geometry=max(worst_geometry,verify_path(plot.locator(".plot-canvas svg"),trace["color"],x,y,independent_rf=False))
                 except AssertionError as error:
                     raise AssertionError((upstream,mode,float(np.nanmin(y)),float(np.nanmax(y)),str(error))) from error
             count+=len(n)
@@ -168,6 +173,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
             numeric([number(r[0]) for r in table[1:]],reflection.real)
             numeric([number(r[1]) for r in table[1:]],reflection.imag)
             worst=max(worst,verify_path(plot.locator(".plot-canvas svg"),trace["color"],reflection.real,reflection.imag,kind))
+            worst_geometry=max(worst_geometry,verify_path(plot.locator(".plot-canvas svg"),trace["color"],np.array([number(r[0]) for r in table[1:]]),np.array([number(r[1]) for r in table[1:]]),kind,independent_rf=False))
             count+=len(n)
         k=len(n)//2
         plot.get_by_label("指定頻率 (GHz)").fill(str(f[k]))
@@ -198,7 +204,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         reopened=get_plot(p).locator('.plot-inspector')
         assert download(p,reopened.get_by_role('button',name='匯出 SVG',exact=True))==svg,'SVG roundtrip not byte-exact'
         assert not errors,errors
-        item={"fixture":upstream,"sha256":hashlib.sha256(data).hexdigest(),"ports":ports,"points":len(n),"curve_sample_checks":count,"max_svg_coordinate_error":worst,"reference":rf.__version__}
+        item={"fixture":upstream,"sha256":hashlib.sha256(data).hexdigest(),"ports":ports,"points":len(n),"curve_sample_checks":count,"max_svg_coordinate_error":worst,"max_committed_geometry_error":worst_geometry,"reference":rf.__version__}
         print(json.dumps(item),flush=True);report.append(item);p.close()
     browser.close()
 out=ROOT/"release/public-plot-reference";out.mkdir(parents=True,exist_ok=True)

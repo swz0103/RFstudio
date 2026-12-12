@@ -430,6 +430,12 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - 公開 SOL 獨立驗證：scikit-rf oneport_tiered_calibration/tier1 公開 8 檔，short/load/ro 三已知及三實測輸入，未參與求解的 delay short 實測作 DUT；校正後逐頻點對照 scikit-rf OnePort 2.0.0 及三誤差項，另報告與 nominal ds 的偏差，不能等同實機精度。以實際 RF Studio parser 與 core CLI 運算，不宣稱 SOL UI 驗收。固定 upstream commit/每檔 blob 雜湊。
 - RF Analysis 加入當前頻點 ΓS/ΓL 的獨立 Smith Chart，僅被動終端單位圓內綠色表示 |Γother|<1；circle/line/degenerate、clip id 隔離、半平面、顯示範圍拒絕。為暫態 inspector，不是持久多頻疊圖；公開 stability circle 對照及 UI 座標驗收下一切片。本輪新增功能與測試待 CI。
 
+### 10.25 SVG 四位小數與分層驗收（待 CI）
+
+- 曲線與資料點符號統一於 chart/coordinate.ts 的 SVG_CURVE_DIGITS=4；原始 RF 數據、CSV、marker index、降採樣及專案 schema 不變。主圖及預覽使用獨立的 Float64 座標投影函式，僅 SVG 序列化時捨入；格線、字體、標記標籤及穩定圓獨立 renderer 不在此次格式變更範圍。
+- 保留公開獨立 RF 數值與原端到端 0.0051 SVG units 上限；新增以實際全精度 CSV 獨立投影的 0.00005 + 1e-10 SVG units 門檻、四位字串格式檢查及單元精確字串/投影端點/缺值測試。0.00005 為半個末位量化，1e-10 為普通畫布尺度浮點餘裕，不用於 RF 數值或掩蓋近常數軸放大。逐檔記錄兩種座標誤差；不宣稱跨算法位元相等。
+- 舊 Alpha 0.30 的 SVG/PNG 不再假定 byte-exact（有意變更輸出精度）；保留原工程狀態、操作、CSV 完全相同，SVG 非數字結構與原兩位座標差上限 0.0051、PNG 標頭與尺寸；本版 JSON/binary 路徑完整輸出仍須 byte-exact，公開檔重開 SVG 與 binary 仍逐位元組一致。既有合成百萬點核心降採樣檢查改成四位精確路徑，不改取樣選擇。需以 CI 查實效能與檔案大小變化、補真實大檔/群延遲/雙軸/對數/穩定圓座標驗收；本切片未完成 SOL UI。
+
 ## 11. 依賴導向的開發順序
 
 | 階段 | 交付與需求 | 可開始下一階段的條件 |

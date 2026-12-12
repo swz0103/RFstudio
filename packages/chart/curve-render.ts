@@ -1,3 +1,4 @@
+import {svgCoordinate} from './coordinate';
 import {downsample,Point} from './xy';
 import {TraceStyle,validateTraceStyle} from '../model/trace-style';
 export const MAX_SYMBOLS=10000;
@@ -6,9 +7,9 @@ export function validatePointCount(points:Point[],style:TraceStyle):void {
  let count=0;for(const p of points)if(Number.isFinite(p.x)&&Number.isFinite(p.y)&&++count>MAX_SYMBOLS)throw Error('資料點符號超過 10000 個；請使用折線');
 }
 function pointGlyph(px:number,py:number,r:number,symbol:TraceStyle['symbol']):string {
- const x=px.toFixed(2),y=py.toFixed(2);
- if(symbol==='square')return `<rect x="${(px-r).toFixed(2)}" y="${(py-r).toFixed(2)}" width="${2*r}" height="${2*r}"/>`;
- if(symbol==='diamond')return `<path d="M${x} ${(py-r).toFixed(2)}l${r} ${r}l${-r} ${r}l${-r} ${-r}z"/>`;
+ const x=svgCoordinate(px),y=svgCoordinate(py);
+ if(symbol==='square')return `<rect x="${svgCoordinate(px-r)}" y="${svgCoordinate(py-r)}" width="${2*r}" height="${2*r}"/>`;
+ if(symbol==='diamond')return `<path d="M${x} ${svgCoordinate(py-r)}l${r} ${r}l${-r} ${r}l${-r} ${-r}z"/>`;
  return `<circle cx="${x}" cy="${y}" r="${r}"/>`;
 }
 export function renderLegendSample(x:number,y:number,style:TraceStyle,color:string):string {
@@ -38,7 +39,7 @@ export function renderCurve(points:Point[],style:TraceStyle,color:string,project
  if(display!=='points'){
   const selected=reduce?downsample(points,800,drawable):points;
   let d='',open=false;
-  for(const p of selected){const x=projectX(p.x),y=projectY(p.y);if(!Number.isFinite(x)||!Number.isFinite(y)){open=false;continue;}d+=(open?'L':'M')+x.toFixed(2)+' '+y.toFixed(2);open=true;}
+  for(const p of selected){const x=projectX(p.x),y=projectY(p.y);if(!Number.isFinite(x)||!Number.isFinite(y)){open=false;continue;}d+=(open?'L':'M')+svgCoordinate(x)+' '+svgCoordinate(y);open=true;}
   result+=`<path d="${d}" stroke="${safeColor}" stroke-width="${style.width??1.8}" stroke-dasharray="${style.dash??''}" fill="none"/>`;
  }
  if(display!=='line'||points.length===1){

@@ -232,14 +232,37 @@ async function legacy(page){
  return {migrated,project:JSON.parse(opened)};
 }
 
+// The format change is intentional: preserve all non-rendered baseline
+// results, SVG structure and old geometry; require exact new-build repeat.
+function assertPrecisionTransition(oldSvg,newSvg){
+ const tokens=s=>s.toString('utf8').match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi)||[];
+ const skeleton=s=>s.toString('utf8').replace(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi,'#');
+ assert.equal(skeleton(newSvg),skeleton(oldSvg));
+ const old=tokens(oldSvg),now=tokens(newSvg);
+ assert.equal(now.length,old.length);
+ for(let i=0;i<old.length;i++){
+  if(old[i]===now[i])continue;
+  assert.match(old[i],/^-?\d+\.\d{2}$/);
+  assert.match(now[i],/^-?\d+\.\d{4}$/);
+  assert.ok(Math.abs(Number(old[i])-Number(now[i]))<=.0051,[old[i],now[i]].join(' -> '));
+ }
+}
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.RF_CHROMIUM||undefined});
  try{
   const old=await open(browser,baseline,oldProjects);
   const expected=await open(browser,baseline,page=>inspectProject(page,old.json));
+  let currentExpected;
   for(const [format,bytes] of Object.entries(old)){
-   assert.deepEqual(await open(browser,current,page=>inspectProject(page,bytes)),expected);
-   console.log(`PASS: Alpha 0.30 ${format} project; zoom, legend drag, undo/redo, reopen, edits, CSV, SVG, PNG and re-export match`);
+   const actual=await open(browser,current,page=>inspectProject(page,bytes));
+   const {svg,png,...state}=actual;
+   const {svg:oldSvg,png:oldPng,...oldState}=expected;
+   assert.deepEqual(state,oldState);
+   assertPrecisionTransition(oldSvg,svg);
+   assert.deepEqual(png.subarray(0,24),oldPng.subarray(0,24),'PNG signature and dimensions');
+   if(currentExpected)assert.deepEqual(actual,currentExpected,'current build JSON/binary outputs must be byte-exact');
+   currentExpected=actual;
+   console.log(`PASS: Alpha 0.30 ${format}; state/CSV exact, SVG precision transition and current export parity`);
   }
   assert.deepEqual(await open(browser,current,legacy),await open(browser,baseline,legacy));
   console.log('PASS: V0.49 RF fixture migrates and reopens identically');

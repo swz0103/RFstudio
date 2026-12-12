@@ -1,3 +1,4 @@
+import {linearCoordinate,verticalCoordinate,reflectionCoordinate} from './coordinate';
 import {polarGrid} from './polar';
 import {markerNumbers} from '../model/marker';
 import {validateRfRadius,rfDisplayRange} from '../model/rf-radius';
@@ -19,8 +20,8 @@ export function nearest(p:Point[],x:number):number{let best=-1,d=Infinity;for(le
 export function renderPlot(p:Plot,curves:Curve[]):string{
  const cfg=p.settings??defaults();const appearance=(p.kind==='xy'?cfg.appearance:cfg.rfAppearance)??appearancePreset('standard');validateAppearance(appearance);const fonts={sans:'Arial,sans-serif',serif:'Georgia,serif',mono:'monospace'};curves=curves.filter(c=>!c.hidden);const v=p.kind==='xy'?viewport(p,curves):null;const dual=v?.dual??false;const g=chartGeometry(p,curves.length,dual),{H,cols,lw,lh,style,cx,cy,radius,legendY}=g;const {width:w,height:h,left:l,right:r,top:t,bottom:b}=g.layout;let body='';
  const manualRadius=p.kind!=='xy'?cfg.rfRadius:undefined;validateRfRadius(manualRadius,p.kind);const rfRange=v?1:rfDisplayRange(curves,manualRadius);const R=radius/rfRange;if(!v&&(!Number.isFinite(R)||R<=0))throw Error('RF 資料超出可顯示範圍');const dx=v?.x??[0,1],dl=v?.left??[0,1],dr=v?.right??[0,1];
- const X=p.kind==='xy'?(x:number)=>l+(transform(x,cfg.x)-dx[0])/(dx[1]-dx[0])*(w-l-r):(x:number)=>cx+x*R;
- const Y=(y:number,axis:'left'|'right'='left')=>{if(p.kind!=='xy')return cy-y*R;const d=axis==='right'?dr:dl;return h-b-(transform(y,cfg[axis])-d[0])/(d[1]-d[0])*(h-t-b)};
+ const X=p.kind==='xy'?(x:number)=>linearCoordinate(transform(x,cfg.x),dx[0],dx[1],l,w-l-r):(x:number)=>reflectionCoordinate(x,cx,R);
+ const Y=(y:number,axis:'left'|'right'='left')=>{if(p.kind!=='xy')return reflectionCoordinate(y,cy,-R);const d=axis==='right'?dr:dl;return verticalCoordinate(transform(y,cfg[axis]),d[0],d[1],h-b,h-t-b)};
  const tick=(v:number,axis:'x'|'left'|'right')=>Number((cfg[axis].scale==='log'?10**v:v).toPrecision(5)).toString();
  const line=(d:string,c=appearance.gridColor,sw=.7)=>`<path d="${d}" stroke="${c}" stroke-width="${sw}" fill="none"/>`;
  const text=(x:number,y:number,v:string,anchor='middle')=>`<text x="${x}" y="${y}" text-anchor="${anchor}">${esc(v)}</text>`;

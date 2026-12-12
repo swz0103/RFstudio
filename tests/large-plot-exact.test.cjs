@@ -39,11 +39,11 @@ for(const size of [3200,3201,10001,40001,100000,1000000]){
   assert.deepEqual(chosen,expected);
   assert.ok(chosen.includes(points[peak])&&chosen.includes(points[notch]));
   assert.equal(chosen.filter(p=>!Number.isFinite(p.y)).length,size<=3200?17:1);
-  // Renderer must preserve exact retained coordinates, with only two-digit
+  // Renderer must preserve exact retained coordinates, with only four-digit
   // formatting. No line may bridge the missing run.
   const svg=renderCurve(points,{},'#315d89',x=>x,y=>y,true);
   let d='',open=false;
-  for(const p of expected){if(!Number.isFinite(p.y)){open=false;continue;}d+=(open?'L':'M')+p.x.toFixed(2)+' '+p.y.toFixed(2);open=true;}
+  for(const p of expected){if(!Number.isFinite(p.y)){open=false;continue;}d+=(open?'L':'M')+p.x.toFixed(4)+' '+p.y.toFixed(4);open=true;}
   assert.ok(svg.includes('d="'+d+'"'));
   assert.equal((d.match(/M/g)||[]).length,2);
   assert.equal(points.length,size);assert.ok(Number.isNaN(points[gapStart].y));
