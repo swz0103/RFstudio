@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.14（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.15（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -309,6 +309,12 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 
 - 外部專案完整預檢後，若目前 revision 尚未得到本機 checkpoint 確認，使用原生 modal dialog 提供保存後開啟、捨棄、取消。保存使用既有 CAS 與讀回確認；任何保存錯誤禁止取代原工作區。保留本機還原與上一版復原既有確認流程。手動離頁透過條件式 beforeunload 提示（瀏覽器政策可能抑制，不保證關閉或斷電保存）。匯出下載不視為本機 checkpoint acknowledgement。新增真實 origin 回歸，待此提交 CI 驗證。
 - [最新已驗收基準 48952076281](https://github.com/swz0103/RFstudio/actions/runs/48952076281)：213/213 Node、9/9 runner、30/30 browser，12 組 curve-comparison hash 完全相同，實際由 scientific-plotting-compat.cjs 呼叫 benchmark-curves.cjs，並非缺少 CI 執行。100k phase median 38.25→14.69 ms，intersections 29.53→13.30 ms；均為該 Linux runner 診斷。
+
+### 10.7 RF 數值投影核心與相容邊界
+
+- `rf-core/projection.ts` 集中 RI→mag/dB/phase/re/im 與單埠反射阻抗公式。engineering-v2 對零幅度相位回傳 NaN、零幅度 dB 為 -Infinity、不可表示的幅度為 NaN；有限 RI 的 dB 以比例縮放避免 overflow/underflow；非有限 RI 不作有效投影。RF marker 沿用既有 null 表達及原有 reference/port/mask 驗證，使用共用核心。反射阻抗非完整多埠 S→Z。
+- 舊專案及目前 Data Plot 明確使用 legacy-v1（保留原始 atan2 signed zero、零幅度相位及舊 magnitude/dB 表達），`trace` 提供 opt-in engineering-v2 供新數值層驗證；本輪不默默變更 marker 有效性、派生曲線、舊檔或 CSV 的意義。尚未提供 persisted projection version 與使用者遷移介面，不能宣稱現有 UI 已消除所有零幅度語意差異。新增 5 項獨立公式、極端值、strict trace/marker、mask、legacy parity 測試。
+- [前次 CI 48958245980](https://github.com/swz0103/RFstudio/actions/runs/48958245980) 213/213 Node、browser 17 PASS/13 FAIL：舊測試未操作新 project replacement modal。修正 13 組測試的明示捨棄流程，不繞過 app guard、不刪除原有驗收；本輪 CI 待確認。
 
 ## 11. 依賴導向的開發順序
 
