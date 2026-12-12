@@ -101,6 +101,11 @@ else{
  }
  for(const item of workspace)console.log(JSON.stringify(item));
  const dir='release/performance';fs.mkdirSync(dir,{recursive:true});
+ // Dedicated raw snapshot/Blob microbenchmark (same harness, exact bytes).
+ const rawStage=spawnSync(process.execPath,['--expose-gc',path.resolve('tests/benchmark-raw-blob.cjs'),base,current],{encoding:'utf8',timeout:180000});
+ if(rawStage.status!==0)throw Error(rawStage.stderr||rawStage.stdout||String(rawStage.error));
+ fs.writeFileSync(dir+'/raw-blob-comparison.json',rawStage.stdout);
+ console.log('RAW_BLOB_STAGE '+rawStage.stdout.trim());
  fs.writeFileSync(dir+'/core-comparison.json',JSON.stringify({environment:{node:process.version,platform:process.platform,arch:process.arch,cpu:os.cpus()[0]?.model,baseline:process.env.RF_PERF_BASELINE_SHA,current:process.env.GITHUB_SHA},cases:out,workspace,coverageGaps:['browser import/paint/input latency','PNG encoder','real browser project storage','XLSX/CSV/TSV parser','undo/redo','stability circle','deembedding','desktop','unsupported future functions']},null,2));
  console.log('PERF cases='+out.length+' investigate='+out.filter(q=>q.assessment==='investigate').length);
 }

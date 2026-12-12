@@ -23,7 +23,7 @@ export class KitWorkspace{
   this.#assignments.set(id,{slot:{...slot},sourceSha256,referenceZ0:q.referenceZ0,minHz:q.minHz,maxHz:q.maxHz,maxError:q.maxError,rmsError:q.rmsError,maxAllowedError:q.maxAllowedError,points:q.points,fields});
  }
  remove(id:string){this.#assignments.delete(id);}
- retain(ids:ReadonlySet<string>){for(const [id,a] of this.#assignments)if(!ids.has(a.sourceSha256))this.#assignments.delete(id);}
+ retain(ids:ReadonlySet<string>){let changed=false;for(const [id,a] of this.#assignments)if(!ids.has(a.sourceSha256)){this.#assignments.delete(id);changed=true;}return changed;}
  snapshot(){
   const assignments=this.slots.flatMap(s=>{const a=this.#assignments.get(s.id);return a?[{...a,slot:{...a.slot},fields:a.fields.map(v=>({...v}))}]:[];});
   const minHz=assignments.length?Math.max(...assignments.map(a=>a.minHz)):null,maxHz=assignments.length?Math.min(...assignments.map(a=>a.maxHz)):null;

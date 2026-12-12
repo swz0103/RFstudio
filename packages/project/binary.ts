@@ -1,5 +1,5 @@
 import {validatePlotView,validateOverviewColumns,type OverviewColumns, type PlotView} from '../model/plot-view';
-import {sha256,Source,sourceByteLength,verifiedSourceBlob} from '../model/source';
+import {sha256,Source,sourceByteLength,verifiedSourceBlob,ownSource} from '../model/source';
 import type {Plot} from '../chart/multi';
 import {checkSourceSizes,LIMITS,validateMetadata,validateSourceInfo,Archive} from './archive';
 import {workspaceMetadata,validateWorkspacePlots,unpackWorkspace} from './workspace';
@@ -10,6 +10,9 @@ import {workspaceMetadata,validateWorkspacePlots,unpackWorkspace} from './worksp
 const MAGIC='RFSBIN01', HEADER=76, encoder=new TextEncoder(), decoder=new TextDecoder('utf-8',{fatal:true});
 export async function packBinary(sources:Source[],plots:Plot[],view:Archive['view'],plotView?:PlotView,overviewColumns?:OverviewColumns):Promise<Blob>{
  checkSourceSizes(sources.map(s=>sourceByteLength(s)));
+ // Snapshot plain source metadata and bytes before any await. Owned sources
+ // already share immutable storage, so this adds no copy on workspace export.
+ sources=sources.map(ownSource);
  const metadata=workspaceMetadata(sources,plots,plotView,overviewColumns,view),ids=new Set<string>(),entries:{id:string;name:string;alias?:string;length:number}[]=[],parts:Blob[]=[];
  for(const s of sources){
   validateSourceInfo(s);if(ids.has(s.id))throw Error('重複來源');

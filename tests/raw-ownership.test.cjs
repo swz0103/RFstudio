@@ -59,5 +59,13 @@ test('binary snapshot verifies same immutable bytes with no extra caller-buffer 
  const s=await fixture(),original=s.bytes.slice(0),pending=verifiedSourceBlob(s);
  new Uint8Array(s.bytes).fill(0);assert.deepEqual(await (await pending).arrayBuffer(),original);
  const owned=ownSource({...s,bytes:original});assert.deepEqual(await (await verifiedSourceBlob(owned)).arrayBuffer(),original);
- assert.rejects(verifiedSourceBlob({...s,id:'a'.repeat(64)}),/完整性/);
+ await assert.rejects(verifiedSourceBlob({...s,id:'a'.repeat(64)}),/完整性/);
+});
+
+test('binary packing snapshots plain metadata before asynchronous hashing',async()=>{
+ const input=await fixture(),original=input.bytes.slice(0),id=input.id;
+ const pending=packBinary([input],[],null);
+ input.id='a'.repeat(64);input.name='mutated.csv';new Uint8Array(input.bytes).fill(0);
+ const restored=await unpackProject(await pending);
+ assert.equal(restored.sources[0].id,id);assert.equal(restored.sources[0].name,'a.csv');assert.deepEqual(restored.sources[0].bytes,original);
 });
