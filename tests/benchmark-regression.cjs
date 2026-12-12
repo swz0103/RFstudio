@@ -4,8 +4,8 @@
 // is characterized; digest mismatch is a hard failure for unchanged contracts.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {spawnSync}=require('node:child_process'),{performance}=require('node:perf_hooks'),{createHash}=require('node:crypto'),assert=require('node:assert/strict');
-const sizes=[10000,100000],features=['parse','trace-db','trace-phase','trace-delay','xy','smith','polar','curve-add','curve-sub','curve-mul','curve-div','curve-phase','intersection','marker','csv','s1p','sweep-s','sweep-z','sweep-y','sweep-abcd','sweep-gain','sweep-stability','sol','model','comparison','sol-solve','sol-apply','sol-cache-hit'];
-const cap=(k,n)=>k.startsWith('sweep-')?Math.min(n,50000):['sol','model','comparison','sol-solve','sol-apply','sol-cache-hit'].includes(k)?Math.min(n,50000):n;
+const sizes=[10000,100000],features=['parse','trace-db','trace-phase','trace-delay','xy','smith','polar','curve-add','curve-sub','curve-mul','curve-div','curve-phase','intersection','marker','csv','s1p','sweep-s','sweep-z','sweep-y','sweep-abcd','sweep-gain','sweep-stability','sol','model','comparison','sol-solve','sol-apply','sol-cache-hit','twelve-term'];
+const cap=(k,n)=>k.startsWith('sweep-')?Math.min(n,50000):['sol','model','comparison','sol-solve','sol-apply','sol-cache-hit','twelve-term'].includes(k)?Math.min(n,50000):n;
 const cases=features.flatMap(k=>[...new Set(sizes.map(n=>cap(k,n)))].map(n=>[k,n]));
 const digest=v=>createHash('sha256').update(typeof v==='string'?v:JSON.stringify(v,(_k,x)=>typeof x==='number'&&!Number.isFinite(x)?String(x):x)).digest('hex');
 function runChild(root,kind,count){
@@ -33,6 +33,7 @@ function runChild(root,kind,count){
  else if(kind==='model')fn=()=>writeTouchstone(modeledStandard(fixture.dut,{kind:'open',capacitanceF:1.5e-13},{delaySeconds:25e-12,oneWayLossDb:.2}));
  else if(kind==='sol-solve'||kind==='sol-apply'){const file=path.join(root,'packages/calibration/sol-coefficients.js');if(!fs.existsSync(file))return {status:'not-available'};const api=require(file);if(kind==='sol-solve')fn=()=>api.solveSolCoefficients(fixture.known,fixture.measured);else{const coeff=api.solveSolCoefficients(fixture.known,fixture.measured);fn=()=>[...api.applySolCoefficients(coeff,fixture.dut)];}}
  else if(kind==='sol-cache-hit'){const file=path.join(root,'packages/calibration/coefficient-cache.js');if(!fs.existsSync(file))return {status:'not-available'};const {SolCoefficientCache}=require(file);const cache=new SolCoefficientCache();cache.resolve(fixture.known,fixture.measured);fn=()=>{const q=cache.resolve(fixture.known,fixture.measured);assert.ok(q.reused);return q.reused;};}
+ else if(kind==='twelve-term'){const file=path.join(root,'packages/calibration/twelve-term.js');if(!fs.existsSync(file))return {status:'not-available'};const api=require(file),c=(re,im=0)=>({re,im}),f={directivity:c(.03,.01),sourceMatch:c(.12,-.07),reflectionTracking:c(.88,.04),loadMatch:c(.11,.03),transmissionTracking:c(.75,-.1),isolation:c(.002,.003)},r={...f,loadMatch:c(.04,-.09),sourceMatch:c(-.08,.06)},e={forward:f,reverse:r},m=api.embedTwelveTerm([[c(.25,.1),c(.015,-.03)],[c(1.7,-.4),c(-.13,.08)]],e);fn=()=>Array.from({length:count},()=>api.correctTwelveTerm(m,e));}
  else if(kind==='comparison'){const file=path.join(root,'packages/calibration/comparison.js');if(!fs.existsSync(file))return {status:'not-available'};fn=()=>require(file).comparisonCsv(fixture.dut,rows);}
  const times=[];let hash,bytes;
  for(let i=0;i<8;i++){global.gc?.();const t=performance.now(),v=fn(),elapsed=performance.now()-t;const h=digest(v);if(hash!==undefined)assert.equal(h,hash,kind+' repeat changed');hash=h;bytes=typeof v==='string'?Buffer.byteLength(v):null;if(i>=1)times.push(elapsed);}
@@ -79,6 +80,16 @@ else{
    workspace.push({feature:'workspace-'+key,ports:now.ports,points:now.points,baseline:old,current:v,assessment:delta>Math.max(2,old.medianMs*.2)||v.p95Ms-old.p95Ms>Math.max(5,old.p95Ms*.35)?'investigate':delta< -Math.max(2,old.medianMs*.2)?'improved-candidate':'within-diagnostic-band'});
   }
   workspace.push({feature:'workspace-resources',ports:now.ports,points:now.points,baseline:{peakRssKiB:before.peakProcessRssKiB,svgBytes:before.svgBytes,archiveBytes:before.archiveBytes,estimatedParsedBytes:before.estimatedParsedBytes},current:{peakRssKiB:now.peakProcessRssKiB,svgBytes:now.svgBytes,archiveBytes:now.archiveBytes,estimatedParsedBytes:now.estimatedParsedBytes},assessment:now.peakProcessRssKiB-before.peakProcessRssKiB>Math.max(16384,before.peakProcessRssKiB*.2)?'investigate':'within-diagnostic-band'});
+ }
+ // Re-run the same workspace harness in reverse order when any stage alarms.
+ if(workspace.some(q=>q.assessment==='investigate')){
+  const retryCurrent=workspaceRun(current),retryBaseline=workspaceRun(base);
+  for(const item of workspace.filter(q=>q.assessment==='investigate')){
+   const old=retryBaseline.find(q=>q.ports===item.ports&&q.points===item.points),now=retryCurrent.find(q=>q.ports===item.ports&&q.points===item.points);
+   assert.ok(old&&now);const key=item.feature.slice('workspace-'.length);
+   if(key==='resources'){const diff=now.peakProcessRssKiB-old.peakProcessRssKiB;item.retry={baseline:old.peakProcessRssKiB,current:now.peakProcessRssKiB,assessment:diff>Math.max(16384,old.peakProcessRssKiB*.2)?'investigate-repeated':'not-reproduced'};}
+   else{const a=old.phases[key],b=now.phases[key];item.retry={baseline:a,current:b,assessment:b.medianMs-a.medianMs>Math.max(2,a.medianMs*.2)||b.p95Ms-a.p95Ms>Math.max(5,a.p95Ms*.35)?'investigate-repeated':'not-reproduced'};}
+  }
  }
  for(const item of workspace)console.log(JSON.stringify(item));
  const dir='release/performance';fs.mkdirSync(dir,{recursive:true});

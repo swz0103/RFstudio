@@ -236,7 +236,7 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 |---|---|---|
 | F01 Data Plot | 1–16 埠及數值表格匯入、XY/Smith/Polar、雙軸、樣式、marker、曲線運算、多圖、CSV/SVG/PNG/ZIP | 明示量綱、鏈式衍生、完整圖例/模板、列印、真實大檔與跨瀏覽器；任意主值/展相交點暫拒絕，RF/表格混用須拒絕 |
 | F02 RF Analysis | 工程 V2、展相/群延遲、S/Z/Y/ABCD、K/Δ/μ/μ′、matched GT/MAG/MSG 掃頻及持久 XY、單頻 Source/Load Smith 穩定區 | 任意終端掃頻 UI、全頻穩定判決、持久多頻穩定圓疊圖與獨立公開座標驗證；小訊號結果非大訊號穩定保證 |
-| F03 Calibration | SOL 三項核心、七來源暫態選取、診斷 CSV、校正 S1P、前後比較數值 CSV、非理想模型 S1P | 可重用係數核心通過 278/278 core，暫態 Web 重用本輪新增待 CI；持久 session、校正套件多項式、超定最小平方、SOLT、PCB 萃取、TRL、Multiline TRL、實機驗證均未完成 |
+| F03 Calibration | SOL 三項核心、七來源暫態選取、診斷 CSV、校正 S1P、前後比較數值 CSV、非理想模型 S1P | 可重用係數核心通過 278/278 core，暫態 Web 重用本輪新增待 CI；十二項 SOLT 單點 apply/embed 與理想 Thru 係數求解本輪新增待 CI；持久 session、校正套件多項式、超定最小平方、完整 SOLT 掃頻/UI、非理想 Thru、PCB 萃取、TRL、Multiline TRL、實機驗證均未完成 |
 | F04 De-embedding | 二埠級聯及去嵌入單點核心、獨立 NumPy 參考 | 全頻工作流程、fixture 定向/追溯、公開 IEEE370/實測資料、UI/匯出 |
 | F05 RF Tools | 基礎 RF 數學函式及分析投影 | 獨立完整工程工具介面及功能驗收 |
 | F06 Circuit Drawing | 規劃 | 可編輯元件、wire/net、向量匯出、Undo/Redo；不含模擬 |
@@ -250,6 +250,8 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - 舊 Alpha 0.30 SVG/PNG 不要求 byte-exact，明示精度變更；現行重開/重匯出須精確一致。現有合成 3200/3201/10001/40001/100000/1000000 點核心測試驗證峰值、凹口、缺值、順序與降採樣；不等於百萬點瀏覽器支援。公開 fixture >3200 點降採樣、雙 Y/log、穩定圓、完整真實大資料與跨瀏覽器驗收仍須擴增。
 - SOL 恰三組已知及實測標準，同正實 Z0、完全相同嚴格遞增頻率、1–50000 點；rcond/殘差與近奇異拒絕，任何失敗保留 index/frequency/diagnostic，不補值。校正後 S1P 任何無效點拒絕；數值比較 CSV 缺值留空及 correction_valid 0/1，完整文字診斷由診斷 CSV 保存。常數 Open C、Short L、被動 R+jX、matched offset 單程 delay/loss 非完整商用 kit；不參與求解的 DUT/verify standard 必須獨立驗證。資料快取以原始 SHA 作來源識別，不偽造衍生資料 hash。暫態 SOL 係數只保留一組，以六個唯讀標準來源物件身分比對；更換標準或來源清單變動即清除；DUT 與匯出格式改變可重用。首次求解仍同步核心，無持久 session 或跨重開復用；本次 Web 接入待 CI。
 
+- 十二項 SOLT 初始核心（待 CI）：forward=port 1 驅動、reverse=port 2 驅動；每向 directivity/source match/reflection tracking/load match/transmission tracking/isolation，isolation 必須明示（可為零），共同正實 Z0 power-wave 矩陣。理想 flush Thru 明確限定 S11=S22=0、S21=S12=1；兩埠 SOL 已先求解，不適用任意 PCB Thru。近奇異、追蹤過小及重新嵌入殘差拒絕；64 點 75Ω 合成 scikit-rf 2.0.0 比對待驗，非實測。參考 [TwelveTerm 定義與公式](https://scikit-rf-official.readthedocs.io/en/v2.0.0/_modules/skrf/calibration/calibration.html)。
+
 ### 10.2 可重現驗收入口與證據
 
 | 證據 | 確認範圍與限制 |
@@ -258,7 +260,7 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 | [CI 49002757794](https://github.com/swz0103/RFstudio/actions/runs/49002757794) | 四位精度修正 273/273 core；不由 core 推論完整瀏覽器或部署 |
 | [CI 49003680307](https://github.com/swz0103/RFstudio/actions/runs/49003680307) | 276/276 core；入口依賴打包：main 97/102 modules、420038 module bytes；worker 5/102、16804 module bytes。這是容量而非速度證據 |
 | [CI 49004308556](https://github.com/swz0103/RFstudio/actions/runs/49004308556) | core/browser/web-package 成功、30/30 browser；10 公開繪圖最大獨立座標誤差 1.08589e-4，CSV 投影最大 4.99929e-5 SVG units；SOL 401 點、500–750 GHz，最大與 scikit-rf 複數差 3.87477e-15，nominal deviation 0.497292 並非演算法誤差；部署 gate 未通過 |
-| [CI 49004715755](https://github.com/swz0103/RFstudio/actions/runs/49004715755) | 278/278 core；54 核心與 32 工作區效能案例，4 組警戒。50k SOL 一次性 518.31ms、solve 471.65ms、apply 44.90ms；核心非 Web 端到端數據；browser/部署待核對 |
+| [CI 49004715755](https://github.com/swz0103/RFstudio/actions/runs/49004715755) | 278/278 core；54 核心與 32 工作區效能案例，4 組警戒。50k SOL 一次性 518.31ms、solve 471.65ms、apply 44.90ms；核心非 Web 端到端數據；30/30 browser 與 web-package 通過，部署 gate 失敗 |
 
 公開資料入口：tests/e2e/public_rf_reference.py、public_plot_reference.py、public_one_port_reference.py。固定 scikit-rf upstream bae3832d6b31a3da8bb7320656670517dcc2edc6、每檔 blob SHA/SHA256、NumPy/scikit-rf 版本及數值門檻；實際 Chromium 原始檔匯入、逐點矩陣/投影/校正比較、結果匯出/重開。SOL tier1 8 檔，未參與求解的 Delay Short DUT 與獨立 OnePort，nominal deviation 不是演算法誤差。保留合成已知真值及反例，公開資料不可替代它們。查明授權、不重散布無必要檔案、不可上傳私有量測。
 
@@ -266,7 +268,7 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 
 ### 10.3 效能、交付與下一個工作切片
 
-效能入口 tests/benchmark-regression.cjs、benchmark-workspace.cjs、benchmark-parser.cjs、benchmark-curves.cjs。CI 同 runner 前後獨立建置、逐功能輸出 JSON artifact；core benchmark 不等於 DOM/paint/互動速度，workspace RSS 也不是單功能 heap。新功能新增基準；未測範圍（真實瀏覽器 import/render/PNG/儲存、表格解析、Undo/Redo、穩定圓、去嵌入、桌面、長時間記憶體）持續補齊。相同契約 digest 不符硬失敗；有意規約變更必須獨立驗證及明示。診斷門檻不等於已確認重大效能退化，核心警戒案例自動反向順序重測並保留兩組原始樣本及結果，工作區警戒仍需補配對重測；重測後修正或阻擋驗收。
+效能入口 tests/benchmark-regression.cjs、benchmark-workspace.cjs、benchmark-parser.cjs、benchmark-curves.cjs。CI 同 runner 前後獨立建置、逐功能輸出 JSON artifact；core benchmark 不等於 DOM/paint/互動速度，workspace RSS 也不是單功能 heap。新功能新增基準；未測範圍（真實瀏覽器 import/render/PNG/儲存、表格解析、Undo/Redo、穩定圓、去嵌入、桌面、長時間記憶體）持續補齊。相同契約 digest 不符硬失敗；有意規約變更必須獨立驗證及明示。診斷門檻不等於已確認重大效能退化，核心警戒案例自動反向順序重測並保留兩組原始樣本及結果，工作區警戒亦在反向順序重跑同一 harness 並保留兩組結果；重測後修正或阻擋驗收。
 
 固定私人站 https://rfstudio.pages.dev/ 已有歷史部署成功證據；不是每次提交都已上線。僅 core/browser/web-package/deploy-preview 實際成功且仍為 HEAD 才宣告部署；Access 不得關閉，不公開私人程式或使用者資料。UI 美化暫緩。近期主功能：SOL 可重用求解及驗證、SOLT → PCB → TRL；同步繪圖缺口、資料安全、效能與乾淨度，不因單線修正停滯主功能。
 
