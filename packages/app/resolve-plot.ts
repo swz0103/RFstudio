@@ -3,7 +3,7 @@ import type {Plot, Curve, TraceInput} from '../chart/multi';
 import {complexTrace} from '../chart/multi';
 import {validatePointCount} from '../chart/curve-render';
 import {trace, Point} from '../chart/xy';
-import {curveMath,phaseCurveMath} from '../chart/operations';
+import {curveMath,phaseCurveMath} from '../analysis/curve-operations';
 const modes=['db','mag','phase','re','im'] as const;
 type Mode=typeof modes[number];
 const modeLabels:Record<Mode,string>={db:'幅度 (dB)',mag:'幅度',phase:'相位 (°)',re:'實部',im:'虛部'};

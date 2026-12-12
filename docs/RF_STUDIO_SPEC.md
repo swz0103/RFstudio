@@ -297,6 +297,14 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - [初版雙遍 parser CI 48928163195](https://github.com/swz0103/RFstudio/actions/runs/48928163195) core 成功：206/206 Node、9/9 runner、四組矩陣雜湊與舊 parser 完全相同。parser-only S2P 10k/100k、S4P 100k、S16P 10k 的 RSS KiB 78292→64420、151332→117980、279396→170808、321584→184160；median ms 23.88→42.42、232.69→260.83、747.76→901.23、1097.23→1376.69。記憶體下降但速度變慢，不宣稱全面最佳化。本次復盤採 16 Ki 字元以下的逐行 native split 快路徑（不建立跨行陣列），保留超長行 scalar scanner，僅有 D/d 時轉換指數；待最新 benchmark 驗證取捨。
 - Live Preview 首輪 [CI 48928021116](https://github.com/swz0103/RFstudio/actions/runs/48928021116) core 201/201，browser 29 PASS / 1 FAIL：scientific-plotting-compat 在重複專案下載時逾時，非已證明的 live guard 故障。移除同一工程狀態的多餘下載、保留最終專案內容比對，增加 timeout status 診斷；保存後刷新改用還原的持久快照驗證，避免瞬態提示競爭。未刪除任何驗收要求，不以重試遮蔽失敗。最新完整 CI 待確認。
 
+### 10.5 S2 數值運算分層與曲線對齊
+
+曲線對齊、加減乘除、交點與既有 marker delta 實作移至 `packages/analysis/curve-operations.ts`；Point 型別屬於 model。`packages/rf-core/phase.ts` 提供 version-1 派生曲線實際使用的角度 wrap 與主值相位短弧內插；chart 保留相容匯出與 CSV 格式化，App 的派生曲線解析直接使用 analysis。依賴檢查新增 analysis → analysis/rf-core/model、rf-core → rf-core/model 的限制，禁止反向依賴 Chart、App 或 Platform。
+
+對齊採遞增游標線性合併，時間由逐節點二分查找的 O((n+m) log(max(n,m))) 改為 O(n+m)；算術、相位與交點皆逐段處理，不建立整份中間對齊陣列。原始點、實際輸出點與交點清單仍需儲存，不宣稱整個運算為常數記憶體。維持共同範圍、不外推、不跨缺值、分母跨零插入斷點、半圈方向與 signed zero 等既有語意；舊專案 schema、version-1 派生運算和 UI 不變。零幅度相位顯示與 RF marker 的不同語意、marker delta 的角度語意、global unwrap 及版本遷移仍未結案，不能把本切片視為完整 RF-03 驗收。
+
+新增 7 項數值測試，包含獨立逐區間 oracle 的 80 組固定 seed 網格、缺值、退化範圍、無效 X、交點區間與角度邊界；Windows Node 共 213/213，原生瀏覽器兩組通過。`tests/benchmark-curves.cjs` 對獨立 Alpha 0.30 建置逐一比較 10k/100k 點、加減乘除/相位/交點的二進位結果 SHA-256（含缺值與交點區間）；12 組全部相同。每個版本/案例獨立程序、1 warmup + 5 samples，記錄 median 與 process high-water RSS，CI 執行同一比對，不設脆弱的時間門檻。本機 100k 相位 median 66.97→39.25 ms，交點 77.83→32.69 ms；交點 RSS 153360→98524 KiB。數字為特定 Windows/Node 診斷，包含測試資料與結果雜湊的程序峰值，非瀏覽器或全案效能保證；完整 Linux 結果以本提交 CI 為準。
+
 ## 11. 依賴導向的開發順序
 
 | 階段 | 交付與需求 | 可開始下一階段的條件 |

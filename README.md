@@ -45,4 +45,6 @@ Bash 設定 `export RF_BASELINE_HTML="$(cd ../RFstudio-alpha30 && pwd)/release/R
 
 第二分支的 GitHub Actions [S0 驗證](https://github.com/swz0103/RFstudio/actions) 分開執行 core 與 browser 工作，僅文件修改不觸發。實際結果與限制見統一規格第 10 節。
 
+曲線運算診斷：將 `RF_BASELINE_CURVES` 設為上述獨立 Alpha 0.30 建置的 `build/packages/chart/operations.js`，執行 `node tests/benchmark-curves.cjs`。比較 10k/100k 點六類運算的精確結果雜湊、五次耗時與程序記憶體峰值；數字是診斷資料，不是產品效能保證。
+
 本機工作區：`保存本機工作區` 使用 IndexedDB v3 的單一原子 checkpoint（相容 binary codec）；`還原本機工作區` 完整驗證並取代目前工作區。不是自動儲存；同 origin 保存目前 checkpoint 與上一個已驗證版本（首次保存沒有上一版）；其他分頁保存後須先還原，避免無聲覆寫。`復原上一版` 先驗證後載入為未保存工作區，使用者確認後才保存；不自動覆蓋損毀資料。原始檔資料庫保留；另請使用二進位專案匯出備份。清除瀏覽器資料或配額回收可能移除本機資料。

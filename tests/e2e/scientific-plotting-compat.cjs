@@ -1,4 +1,5 @@
 const assert=require('node:assert/strict');
+const {execFileSync}=require('node:child_process');
 const {readFile}=require('node:fs/promises');
 const fs=require('node:fs/promises');
 const os=require('node:os');
@@ -10,6 +11,12 @@ const {chromium}=require(process.env.RF_PLAYWRIGHT||'playwright');
 const current=path.resolve(__dirname,'../../release/RF_Studio_R2_M1_preview.html');
 const baseline=process.env.RF_BASELINE_HTML;
 if(!baseline)throw Error('Set RF_BASELINE_HTML to the Alpha 0.30 standalone HTML.');
+// The shared runner verifies this is the fixed, clean Alpha 0.30 worktree build.
+// Keep exact large-grid parity in the existing CI entry point as well as local runs.
+execFileSync(process.execPath,[path.resolve(__dirname,'../benchmark-curves.cjs')],{
+ env:{...process.env,RF_BASELINE_CURVES:path.resolve(path.dirname(baseline),'../build/packages/chart/operations.js')},
+ stdio:'inherit',timeout:240000,
+});
 
 const status=(page,text)=>page.waitForFunction(s=>document.querySelector('#status').textContent.includes(s),text);
 const idle=page=>page.waitForFunction(()=>!document.querySelector('main > .bar').inert);
