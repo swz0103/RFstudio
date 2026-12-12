@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.16（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.17（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -322,6 +322,12 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - TraceInput 可明示 `projectionVersion:2`；缺欄位保留 legacy-v1，不因重新開啟、複製或換圖型自動升級。選擇 RF 預覽規約影響新加入曲線，原始 XY 曲線可單獨經明示命令切換並 Undo/Redo；無效 marker 阻擋提交。衍生曲線保存兩個 operand 的版本快照，不隨原始曲線後續切換而改變；拒絕混合版本運算。表格不允許 RF 投影版本。Smith/Polar 仍用原始 RI，轉回 XY 使用保留的規約。現階段不自動批次遷移所有衍生曲線。
 - 明示 V2 descriptor 的專案採 manifest V4，JSON 與 binary 都保留 view、trace、derivation operand 版本；不改 magic 或 raw hash。舊版 reader 拒絕 V4；V1–V3 不允許偷渡新版本欄位。無 V2 的專案仍維持原格式。工程 V2 相位沿用 atan2 的 ±180 端點，統一半開區間、unwrap、marker delta 與交點規約另驗收。這是數值投影切片，不是完整 RF-03。
 - 本次 CI 驗收待確認；UI 預設仍相容 V1，以保留已建立的工程操作及回歸契約。
+
+### 10.9 相位分析與有限數值穩定性
+
+- [CI 48968419493](https://github.com/swz0103/RFstudio/actions/runs/48968419493)：221/221 Node、30/30 browser，V4 JSON/binary 實際匯出重開及 projection migration 驗收通過。
+- 新增 shortest signed phase delta（半圈保留觀測方向）、逐有效區段 unwrap、Hz/degree→second group delay：非均勻三點微分、端點單邊 secant、孤立點無效、不跨 gap。UI 增加獨立的相位最短差按鈕，原 linear delta 保留。Unwrap/group delay 目前為可測純數值 API，尚未接入 plot descriptor、CSV 或 UI；不改既有 V4 principal phase 契約。取樣相位相鄰真實變化超過 180° 時無法唯一展相。
+- 曲線交點、對齊與除法跨零在中間差值/乘積溢位時採縮放 fallback，普通運算保留既有公式與結果；極端有限數值仍受 IEEE754 可表示精度限制。新增獨立解析解與極端數值測試；以本次 CI 為準。
 
 ## 11. 依賴導向的開發順序
 

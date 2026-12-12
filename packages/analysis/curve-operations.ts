@@ -4,12 +4,16 @@ import {wrapDegrees,interpolatePrincipalDegrees} from '../rf-core/phase';
 function validateX(points:readonly Point[]){let last=-Infinity;for(const p of points){if(!Number.isFinite(p.x)||p.x<=last)throw Error('插值需要嚴格遞增且有限的 X 座標');last=p.x;}}
 type Interpolate = (a:number,b:number,t:number)=>number;
 const linear:Interpolate=(a,b,t)=>(1-t)*a+t*b;
+// Preserve ordinary arithmetic exactly; only scale when intermediate differences overflow.
+function fraction(x:number,a:number,b:number):number{const span=b-a;return Number.isFinite(span)?(x-a)/span:(x/2-a/2)/(b/2-a/2);}
+function coordinate(a:number,b:number,t:number):number{const span=b-a;return Number.isFinite(span)?a+span*t:linear(a,b,t);}
+function crossingFraction(a:number,b:number):number{const span=a-b;if(Number.isFinite(span))return a/span;const s=Math.max(Math.abs(a),Math.abs(b));return (a/s)/(a/s-b/s);}
 /** Cursors point just past the current knot. No binary search or extrapolation. */
 function valueAt(points:readonly Point[],x:number,next:number,interpolate:Interpolate):number{
  const a=points[next-1],b=points[next];
  if(a?.x===x)return a.y;
  if(!a||!b||!Number.isFinite(a.y)||!Number.isFinite(b.y))return NaN;
- const y=interpolate(a.y,b.y,(x-a.x)/(b.x-a.x));
+ const y=interpolate(a.y,b.y,fraction(x,a.x,b.x));
  return Number.isFinite(y)?y:NaN;
 }
 /** Merge sorted grids once, yielding only the common domain. Missing samples split runs. */
@@ -36,7 +40,10 @@ export function intersections(a:readonly Point[],b:readonly Point[]):Intersectio
     if(!q||!Number.isFinite(q.a)||!Number.isFinite(q.b))return;
     const e=q.a-q.b;
     if(d===0&&e===0){const last=coincident[coincident.length-1];if(last&&last[1]===p.x)last[1]=q.x;else coincident.push([p.x,q.x]);}
-    else if((d<0&&e>0)||(d>0&&e<0)){const t=d/(d-e);points.push({x:p.x+(q.x-p.x)*t,y:p.a+(q.a-p.a)*t});}
+    else if((d<0&&e>0)||(d>0&&e<0)){
+     let t:number;if(Number.isFinite(d)&&Number.isFinite(e))t=crossingFraction(d,e);else{const s=Math.max(Math.abs(p.a),Math.abs(p.b),Math.abs(q.a),Math.abs(q.b));t=crossingFraction(p.a/s-p.b/s,q.a/s-q.b/s);}
+     const x=coordinate(p.x,q.x,t),y=coordinate(p.a,q.a,t);if(Number.isFinite(x)&&Number.isFinite(y))points.push({x,y});
+    }
   }
   let previous:Knot|undefined;
   for(const next of aligned(a,b)){if(previous)segment(previous,next);previous=next;}
@@ -49,7 +56,8 @@ export function curveMath(a:readonly Point[],b:readonly Point[],op:MathOp):Point
   const out:Point[]=[];let q:{x:number;a:number;b:number}|undefined;
   for(const p of aligned(a,b)){
     if(op==='div'&&q&&Number.isFinite(q.b)&&Number.isFinite(p.b)&&((q.b<0&&p.b>0)||(q.b>0&&p.b<0))){
-      const x=q.x+(p.x-q.x)*(-q.b)/(p.b-q.b);if(x>q.x&&x<p.x)out.push({x,y:NaN});
+      const span=p.x-q.x,den=p.b-q.b,numerator=span*(-q.b);
+      const x=Number.isFinite(span)&&Number.isFinite(den)&&Number.isFinite(numerator)?q.x+numerator/den:coordinate(q.x,p.x,crossingFraction(q.b,p.b));if(x>q.x&&x<p.x)out.push({x,y:NaN});
     }
     const y=!Number.isFinite(p.a)||!Number.isFinite(p.b)?NaN:op==='add'?p.a+p.b:op==='sub'?p.a-p.b:op==='mul'?p.a*p.b:p.b===0?NaN:p.a/p.b;
     out.push({x:p.x,y:Number.isFinite(y)?y:NaN});q=p;

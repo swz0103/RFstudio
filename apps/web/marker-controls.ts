@@ -1,3 +1,4 @@
+import {wrappedPhaseDelta} from '../../packages/rf-core/phase';
 import { markerNumbers } from '../../packages/model/marker';
 import { rfMarkerDetails, nearestRfFrequency } from '../../packages/app/rf-marker';
 import type { ParsedView } from '../../packages/model/dataset';
@@ -119,7 +120,7 @@ export function markerOperations(p: Plot, curves: Curve[], lookup: Lookup, actio
         const m = p.markers[i], c = curves.find(c => c.id === m.traceId), q = c?.points[m.index];
         if (!c || !q)
             throw Error('標記不存在');
-        return { c, q };
+        return { c, q, trace:p.traces.find(t=>t.id===m.traceId) };
     }
     m.append(aa, bb, btn('標記差值 B − A', () => {
         const x = marker(+aa.value), y = marker(+bb.value);
@@ -128,6 +129,15 @@ export function markerOperations(p: Plot, curves: Curve[], lookup: Lookup, actio
         const v = delta(x.q, y.q);
         report(`Δ${p.kind === 'xy' ? 'X' : '實部'} = ${v.x.toPrecision(7)}；Δ${p.kind === 'xy' ? 'Y' : '虛部'} = ${v.y.toPrecision(7)}`);
     }));
+    if(p.kind==='xy'&&p.traces.some(t=>t.mode==='phase')){
+        m.append(btn('相位最短差 B − A',()=>{
+            const a=marker(+aa.value),b=marker(+bb.value);
+            if(a.trace?.mode!=='phase'||b.trace?.mode!=='phase'||a.trace.projectionVersion!==b.trace.projectionVersion)throw Error('請選擇相同數值規約的 RF 相位標記');
+            const value=wrappedPhaseDelta(a.q.y,b.q.y);
+            if(!Number.isFinite(value))throw Error('相位標記無效');
+            report(`最短相位差 = ${value.toPrecision(7)}°`);
+        }));
+    }
     const pos = document.createElement('input');
     pos.type = 'number';
     pos.step = 'any';
