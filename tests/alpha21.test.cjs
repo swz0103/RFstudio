@@ -25,7 +25,7 @@ test('XY ratio shares pointer geometry and leaves engineering domains unchanged'
  a.deepEqual(changeView(plot,[curve],r=>zoomRange(r,.5,.5)),changeView(p,[curve],r=>zoomRange(r,.5,.5)));
 });
 test('Smith and polar custom geometry uses equal radius, default geometry is preserved',()=>{
- for(const kind of ['smith','polar']){const p={...plot,kind,aspectRatio:2};const g=chartGeometry(p,1,false);a.equal(g.cx,450);a.equal(g.cy,205);a.equal(g.radius,152);const svg=renderPlot(p,[{...curve,points:[{x:0,y:0},{x:1,y:0}]}]);a.match(svg,/viewBox="0 0 900 450"/);a.doesNotMatch(svg,/NaN|Infinity|scale\([^)]*[, ]/);a.match(svg,/M450\.00 205\.00L602\.00 205\.00/);}
+ for(const kind of ['smith','polar']){const p={...plot,kind,aspectRatio:2};const g=chartGeometry(p,1,false);a.equal(g.cx,450);a.equal(g.cy,205);a.equal(g.radius,152);const svg=renderPlot(p,[{...curve,points:[{x:0,y:0},{x:1,y:0}]}]);a.match(svg,/viewBox="0 0 900 450"/);a.doesNotMatch(svg,/NaN|Infinity|scale\([^)]*[, ]/);a.match(svg,/M450\.0000 205\.0000L602\.0000 205\.0000/);}
 });
 test('SVG explicit dimensions and PNG target use the same intrinsic geometry',()=>{
  const p={...plot,aspectRatio:1.5};const svg=svgExport(p,[curve]);a.match(svg,/viewBox="0 0 900 600" width="900" height="600"/);a.deepEqual(exportSize(900,600,1200,300),{width:1200,height:800,dpi:300});
