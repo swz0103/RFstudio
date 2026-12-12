@@ -1,0 +1,82 @@
+"""Independent Keysight model and public characterized standards.
+The public reference data are NOT raw uncalibrated measurements. Fit quality
+is not an uncertainty certificate and unknown offset assumptions are explicit.
+"""
+import json,subprocess,tempfile,hashlib,urllib.request,urllib.parse
+from pathlib import Path
+import numpy as np
+import skrf as rf
+from skrf.media import DistributedCircuit
+ROOT=Path(__file__).resolve().parents[1]
+def fit(path,kind,offset,tolerance,min_hz,max_hz):
+    return json.loads(subprocess.check_output(['node',str(ROOT/'tests/reference_kit_fit_cli.cjs')],cwd=ROOT,input=json.dumps(dict(path=str(path),kind=kind,offset=offset,min=min_hz,max=max_hz,tolerance=tolerance,order=3)).encode()))
+def offset_line(freq,delay,loss,zoff,zref):
+    f=freq.f;t=delay*1e-12
+    R=loss*1e9*t*np.sqrt(f/1e9);L=t*zoff+R/(2*np.pi*f);C=t/zoff
+    return DistributedCircuit(frequency=freq,R=R,L=L,C=C,G=0,z0_port=zref).line(1,'m')
+def mat(q):
+    return np.array([[complex(v['re'],v['im']) for v in x['modeled']] for x in q['rows']])
+def summary(q):
+    return {k:v for k,v in q.items() if k!='rows'}
+with tempfile.TemporaryDirectory() as tmp:
+    tmp=Path(tmp);freq=rf.Frequency(.1,6,121,'ghz');f=freq.f
+    o=dict(delayPs=37.5,lossGohmPerS=.95,offsetZ0=52.)
+    line=offset_line(freq,37.5,.95,52,50)
+    # Independent cascaded-wave calculation using skrf's transmission line;
+    # terminal polynomial definition evaluated directly in NumPy.
+    C=np.array([35e-15,2e-24,-1e-34,2e-45]);L=np.array([42e-12,1e-21,2e-32,-1e-42])
+    y=1j*2*np.pi*f*np.polynomial.polynomial.polyval(f,C)*50
+    z=1j*2*np.pi*f*np.polynomial.polynomial.polyval(f,L)/50
+    loads={'open':((1-y)/(1+y),C),'short':((z-1)/(z+1),L),'load':(np.full(len(f),(49.2+.65j-50)/(49.2+.65j+50)),None)}
+    reports={}
+    for kind,(g,truth) in loads.items():
+        term=rf.Network(frequency=freq,s=g[:,None,None],z0=50)
+        n=line**term;path=tmp/(kind+'.s1p');n.write_touchstone(str(path))
+        q=fit(path,kind,o,1e-9,f[0],f[-1]);assert q['accepted'],summary(q)
+        np.testing.assert_allclose(mat(q)[:,0],n.s[:,0,0],rtol=1e-9,atol=1e-10)
+        if truth is not None:
+            prefix='C' if kind=='open' else 'L'
+            found=np.array([q['parametersSI'][prefix+str(i)] for i in range(4)])
+            np.testing.assert_allclose(np.polynomial.polynomial.polyval(f,found),np.polynomial.polynomial.polyval(f,truth),rtol=1e-8,atol=1e-23)
+        else:
+            assert abs(q['parametersSI']['loadRealOhm']-49.2)<1e-8
+            assert abs(q['parametersSI']['loadImagOhm']-.65)<1e-8
+        reports[kind]=summary(q)
+    path=tmp/'thru.s2p';line.write_touchstone(str(path))
+    q=fit(path,'thru',dict(delayPs=36,lossGohmPerS=1.,offsetZ0=51.),1e-5,f[0],f[-1])
+    assert q['accepted'],summary(q)
+    np.testing.assert_allclose(mat(q).reshape(-1,2,2),line.s,rtol=1e-4,atol=1e-5)
+    reports['thru']=summary(q)
+    print(json.dumps({'synthetic_calkit_skrf':reports}),flush=True)
+    # Known characterized standards from Hatab et al. (METAS data).
+    rev='0141813e80e4376f3129e9cd9efb169f536cc944'
+    names={'open':('open(f)_101165.s1p','df0b62dd407c24cf167f39791b75c488bcdc56dd'),'short':('short(f)_101180.s1p','a94ed915f2fe98e5546f951f63b71252b28ee3de'),'load':('match(f)_101170.s1p','27dd4b4bec611629c2fcf46490fef436565ec41b'),'thru':('Thru(ff)_101504.s2p','643eeea65e8b2ba4d8a51e85402ece7d0ef5fff6')}
+    public={}
+    for kind,(name,sha) in names.items():
+        url='https://raw.githubusercontent.com/ZiadHatab/srm-calibration/'+rev+'/Coaxial_40ghz_measurements/'+urllib.parse.quote(name)
+        with urllib.request.urlopen(url,timeout=60) as response:data=response.read(2*1024*1024)
+        assert hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==sha
+        path=tmp/name;path.write_bytes(data)
+        # 19 ps reflection offset is an explicit approximate phase-based
+        # trial assumption, not the manufacturer's actual offset parameter.
+        seed=dict(delayPs=78 if kind=='thru' else 19,lossGohmPerS=.5,offsetZ0=50)
+        q=fit(path,kind,seed,.01,.05e9,6e9)
+        public[kind]={**summary(q),'sha256':hashlib.sha256(data).hexdigest(),'offset_assumption':'local seed' if kind=='thru' else 'fixed trial 19 ps / 0.5 Gohm/s / 50 ohm'}
+        # Independently reconstruct the returned coefficients on the exact grid.
+        n=rf.Network(str(path));selected=(n.f>=q['minHz'])&(n.f<=q['maxHz']);fq=rf.Frequency.from_f(n.f[selected],unit='hz')
+        off=q['offset'];ln=offset_line(fq,off['delayPs'],off['lossGohmPerS'],off['offsetZ0'],q['referenceZ0'])
+        if kind=='thru':model=ln
+        else:
+            p=q['parametersSI'];ff=fq.f;zref=q['referenceZ0']
+            if kind=='load':zz=complex(p['loadRealOhm'],p['loadImagOhm']);gg=np.full(len(ff),(zz-zref)/(zz+zref))
+            else:
+                prefix='C' if kind=='open' else 'L';v=np.polynomial.polynomial.polyval(ff,[p[prefix+str(i)] for i in range(4)])
+                u=1j*2*np.pi*ff*v*(zref if kind=='open' else 1/zref)
+                gg=(1-u)/(1+u) if kind=='open' else (u-1)/(u+1)
+            model=ln**rf.Network(frequency=fq,s=gg[:,None,None],z0=zref)
+        np.testing.assert_allclose(mat(q).reshape(model.s.shape),model.s,rtol=1e-8,atol=1e-10)
+        public[kind]['independent_reconstruction_max_error']=float(np.max(np.abs(mat(q).reshape(model.s.shape)-model.s)))
+        assert abs(float(np.max(np.abs(model.s-n.s[selected])))-q['maxError'])<1e-8
+    print(json.dumps({'public_metas_calkit_fit':public}),flush=True)
+    out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True)
+    (out/'calkit-fit-report.json').write_text(json.dumps({'synthetic':reports,'public':public},indent=2))

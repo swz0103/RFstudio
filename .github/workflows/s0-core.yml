@@ -131,6 +131,7 @@ jobs:
           python -m pip install numpy==2.3.5 scikit-rf==2.0.0
           python -m pip install --only-binary=:all: --no-deps libvna==0.2.5
           python tests/reference_twelve_term.py
+          python tests/reference_kit_fit.py
           python tests/e2e/public_rf_reference.py
           python tests/e2e/public_plot_reference.py
           python tests/e2e/public_one_port_reference.py
