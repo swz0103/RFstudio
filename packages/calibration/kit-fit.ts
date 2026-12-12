@@ -48,6 +48,7 @@ export function fitReflectionKit(n:NetworkView,kind:'open'|'short'|'load',o:KitO
 }
 /** Local damped least-squares fit on up to 256 samples; validate ALL selected points.
  * Initial delay must be near physical phase branch; no global optimum claim. */
+export const KIT_THRU_FIT_VERSION=2;
 export function fitThruKit(n:NetworkView,seed:KitOffset,min:number,max:number,limit:number){
  validate(seed);limitCheck(limit);const {z,out}=read(n,2,min,max),m=Math.min(256,out.length),samples=Array.from({length:m},(_,i)=>out[Math.round(i*(out.length-1)/(m-1))]);
  // Normalize the variables, finite-difference Jacobian and damped
