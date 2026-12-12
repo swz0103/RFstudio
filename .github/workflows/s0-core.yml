@@ -45,6 +45,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/rf-reference"
           "$RUNNER_TEMP/rf-reference/bin/python" -m pip install numpy==2.3.5
           "$RUNNER_TEMP/rf-reference/bin/python" tests/reference_network_matrix.py
+          "$RUNNER_TEMP/rf-reference/bin/python" tests/reference_two_port.py
       - name: Record RF workspace diagnostic benchmark
         run: npm run benchmark:workspace
       - name: Regression runner orchestration

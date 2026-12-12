@@ -2,6 +2,7 @@ import {type Source,sourceLabel} from '../../packages/model/source';
 import type {ParsedView} from '../../packages/model/dataset';
 import {sampleScattering,sampleNetworkMatrix} from '../../packages/rf-core/network-matrix';
 import {twoPortStability} from '../../packages/rf-core/stability';
+import {scatteringToAbcd} from '../../packages/rf-core/two-port';
 import {csvCell} from '../../packages/chart/operations';
 import {download} from './browser-export';
 
@@ -22,9 +23,9 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
   if(!n)throw Error('請選擇 RF 資料來源');
   if(!sample.value.trim())throw Error('請輸入取樣索引');
   const k=Number(sample.value),s=sampleScattering(n,k),mode=kind.value;
-  if(mode!=='s'&&mode!=='z'&&mode!=='y')throw Error('矩陣形式錯誤');
-  const result=mode==='s'?undefined:sampleNetworkMatrix(n,k,mode);
-  return {n,k,s,mode,result,value:result?.value??s.value};
+  if(mode!=='s'&&mode!=='z'&&mode!=='y'&&mode!=='abcd')throw Error('矩陣形式錯誤');
+  const result=mode==='z'||mode==='y'?sampleNetworkMatrix(n,k,mode):undefined;
+  return {n,k,s,mode,result,value:mode==='abcd'?scatteringToAbcd(s.value,s.z0):result?.value??s.value};
  }
  function render(){
   matrix.replaceChildren();stability.replaceChildren();diagnostics.textContent='';exportButton.disabled=true;
@@ -42,10 +43,10 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
    const body=table.createTBody();
    value.forEach((row,i)=>{
     const tr=body.insertRow();heading(tr,'埠 '+(i+1),'row');
-    row.forEach(z=>{const td=tr.insertCell();td.textContent=`${fmt(z.re)} ${z.im<0?'−':'+'} j${fmt(Math.abs(z.im))}`;});
+    row.forEach((z,j)=>{const td=tr.insertCell();const prefix=mode==='abcd'?[['A · ','B (Ω) · '],['C (S) · ','D · ']][i][j]:'';td.textContent=prefix+`${fmt(z.re)} ${z.im<0?'−':'+'} j${fmt(Math.abs(z.im))}`;});
    });
    matrix.append(table);
-   diagnostics.textContent=result?`rcond = ${fmt(result.reciprocalCondition)} · relative residual = ${fmt(result.relativeResidual)}`:'原始 S 矩陣 · 無矩陣求逆';
+   diagnostics.textContent=result?`rcond = ${fmt(result.reciprocalCondition)} · relative residual = ${fmt(result.relativeResidual)}`:mode==='abcd'?'[V1,I1] = ABCD [V2,−I2]；B：Ω，C：S；已檢查 S 往返殘差':'原始 S 矩陣 · 無矩陣求逆';
    if(n.ports===2){
     try{
      const q=twoPortStability(s.value);
@@ -68,7 +69,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
   try{
    const {n,k,s,mode,result,value}=calculate();
    const rows:(string|number)[][]=[['source_sha256','sample_index','frequency_Hz','z0_ohm','kind','unit','row','column','real','imag','rcond','relative_residual']];
-   value.forEach((row,i)=>row.forEach((z,j)=>rows.push([n.sourceId,k,s.frequencyHz,s.z0,mode.toUpperCase(),mode==='z'?'ohm':mode==='y'?'siemens':'ratio',i+1,j+1,z.re,z.im,result?.reciprocalCondition??'',result?.relativeResidual??''])));
+   value.forEach((row,i)=>row.forEach((z,j)=>rows.push([n.sourceId,k,s.frequencyHz,s.z0,mode.toUpperCase(),mode==='abcd'?(i===0&&j===1?'ohm':i===1&&j===0?'siemens':'ratio'):mode==='z'?'ohm':mode==='y'?'siemens':'ratio',i+1,j+1,z.re,z.im,result?.reciprocalCondition??'',result?.relativeResidual??''])));
    download(new Blob(['\ufeff',rows.map(r=>r.map(csvCell).join(',')).join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'}),'rf-matrix-sample.csv');
   }catch(e){meta.textContent=(e as Error).message;exportButton.disabled=true;}
  };

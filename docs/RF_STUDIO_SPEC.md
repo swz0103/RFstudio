@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.22（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.23（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -371,6 +371,13 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - 真實 Chromium 截圖揭示工作站上方工具高度偏大，桌面 focus mode 將工具、總覽與匯出壓縮至共用列，限制單圖檢視高度以完整顯示 SVG；不修改 SVG 匯出尺寸。手機導覽配合新增模組調整。
 - RF Analysis 第一個可操作切片：既有 committed RF 來源、零基取樣索引、S/Z/Y 矩陣、Hz/GHz 與共同實數 Z0、LU rcond/residual、原始 SHA-256 與單點矩陣 CSV。無插值、無原檔/專案覆寫，非全掃頻結果。
 - 二埠小訊號 K、|Δ|、μ、μ′：以嚴格 K>1、|Δ|<1 及兩個 μ 判據一致才標示取樣點符合判據；分母為零、數值不可表示、距離界線 1e-12 或判據不一致不標示通過。依據 scikit-rf Network.stability 與 Keysight Measurement Expressions μ/μ′ 公式；非大訊號、全頻帶或 VNA 校正驗收。新增數值測試及實際 UI/錯誤清除/CSV capture，待 CI。
+
+### 10.17 二埠級聯／去嵌入基礎
+
+- [CI 48985138592](https://github.com/swz0103/RFstudio/actions/runs/48985138592)：243/243 Node、40/40 NumPy、9/9 runner、30/30 browser，RF Analysis 單點與實際 UI 證據通過。
+- 依使用者決策暫停 UI 美化、布局重構與框架遷移，功能必要控制及驗證保留。優先 S3 網路分析 → S4 校正 → S5 去嵌入，UI 正式改版待功能成熟。
+- `rf-core/two-port.ts` 共同正實數 Z0 power-wave S↔ABCD，電流方向兩埠均流入，內部 dimensionless T=[A,B/Z0; C*Z0,D]。直接 S-domain 連接波級聯支援 S21=0，不必轉 ABCD。去嵌入以兩次有條件數及殘差診斷的 normalized-chain solve 移除已定向 fixture；不直接求混合量綱矩陣的逆。輸入、輸出及重新嵌入均驗證。預設 min transmission=1e-12、roundtrip scaled error=1e-9 為數值保護，不是儀器動態範圍或精度保證。逐點 wrapper 要求相同取樣頻率與 Z0；不自動翻轉 fixture 或插值。
+- RF 分析單點加入 ABCD 顯示及 CSV（A/D 無量綱、B Ω、C S）；級聯與去嵌入目前為可驗證單點 API，尚未提供掃頻、輸出 S2P、結果來源入庫或專用操作流程。獨立 NumPy 物理 fixture 及連接波方程測試待 CI。
 
 ## 11. 依賴導向的開發順序
 

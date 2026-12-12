@@ -67,6 +67,17 @@ with sync_playwright() as pw:
     with p.expect_download() as info:
         p.locator("#analysisExport").click()
     info.value.save_as(out/"sample-matrix.csv")
+    p.locator("#analysisKind").select_option("abcd")
+    assert p.locator("#analysisMatrix table tbody tr").count()==2
+    assert "B (Ω)" in p.locator("#analysisMatrix").inner_text()
+    assert "C (S)" in p.locator("#analysisMatrix").inner_text()
+    with p.expect_download() as info:
+        p.locator("#analysisExport").click()
+    info.value.save_as(out/"sample-abcd.csv")
+    import csv
+    with (out/"sample-abcd.csv").open(encoding="utf-8-sig",newline="") as stream:
+        rows=list(csv.DictReader(stream))
+    assert [r["unit"] for r in rows]==["ratio","ohm","siemens","ratio"]
     p.locator("#analysisIndex").fill("999999")
     assert p.locator("#analysisExport").is_disabled()
     assert p.locator("#analysisMatrix table").count()==0
