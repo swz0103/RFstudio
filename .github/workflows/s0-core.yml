@@ -143,7 +143,6 @@ jobs:
     if: ${{ vars.RF_PREVIEW_DEPLOY_ENABLED == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment: rf-preview
     concurrency:
       group: rf-studio-verified-preview
       cancel-in-progress: false
@@ -168,6 +167,12 @@ jobs:
           test "$ACCESS_CONFIRMED" = true
           test -n "$CF_PROJECT" && test -n "$CF_ACCOUNT" && test -n "$CF_TOKEN"
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/refactor/scientific-plotting" --jq .commit.sha)" = "$GITHUB_SHA"
+          # Pages production label is independent of the Git source branch.
+          production_branch=$(curl --silent --show-error --fail --max-time 30 \
+            -H "Authorization: Bearer $CF_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/pages/projects/$CF_PROJECT" \
+            | jq -er 'select(.success == true) | .result.production_branch')
+          test "$production_branch" = main
       - name: Deploy exact verified bytes to configured Pages project
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -175,4 +180,4 @@ jobs:
           CF_PROJECT: ${{ vars.RF_PREVIEW_CF_PROJECT }}
           WRANGLER_SEND_METRICS: 'false'
         run: |
-          npm exec --yes --package=wrangler@4.173.1 -- wrangler pages deploy site --project-name="$CF_PROJECT" --branch=preview
+          npm exec --yes --package=wrangler@4.173.1 -- wrangler pages deploy site --project-name="$CF_PROJECT" --branch=main

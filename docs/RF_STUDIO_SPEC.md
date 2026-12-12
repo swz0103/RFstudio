@@ -395,7 +395,7 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - CI 48987763292：251/251 Node、40+48 組獨立 NumPy、9/9 runner、30/30 browser，前次 baseline timeout 未重現；掃頻與 Touchstone 匯出通過。
 - V4 工程 V2 增加二埠整體指標 stability-k/delta/mu/mu-prime，固定索引 0,0（非 S11），僅 XY、原始完整二埠、不可衍生算術；四指標可同軸但不可混入其他工程量。逐頻點與 sweep 使用同一核心，null/invalid 保留缺口，原始來源 ID 與規約永久保存；可由 RF Analysis 一次新增圖表、Undo/Redo、CSV 及 project roundtrip。舊版不辨識新 mode 時拒絕而不改值。尚未提供穩定度專用快取、閾值線、全頻段判決或完整量綱系統。
 - 繪圖覆盤：主值/展相曲線交點暫時拒絕，避免假交點；RF 與 table 不得只靠相同欄名建立衍生運算。既有 table 量綱仍待明示契約。
-- 固定線上網址：目前 repo private、Pages 未啟用。採 CI 通過才產生部署資產，推薦 Cloudflare Pages Direct Upload + Access，外部帳號授權/存取政策未完成，不擅自發布。瀏覽器資料保留依賴固定 origin，不同網址不共用 IndexedDB，部署前備份。
+- 固定線上網址：repo private，使用者已建立 rfstudio.pages.dev 測試站及正式/萬用子網域 Access policies，repository secrets 與專案名稱 variable 已由使用者設定；預覽實測及正式自動部署仍待確認。CI 維持 opt-in 與完整驗收門檻，Cloudflare production branch main 與 GitHub 來源分支 refactor/scientific-plotting 分離；部署前查詢 production branch，拒絕不一致設定。不修改 GitHub main、不發布未驗證成品。瀏覽器資料保留依賴固定 origin，不同網址不共用 IndexedDB，部署前備份。
 
 ## 11. 依賴導向的開發順序
 
