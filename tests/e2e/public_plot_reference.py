@@ -31,9 +31,13 @@ def number(s):
     return float(s) if s else np.nan
 def numeric(actual,expected,atol=1e-10,rtol=1e-8):
     np.testing.assert_allclose(actual,expected,atol=atol,rtol=rtol,equal_nan=True)
-def bounds(a):
+def bounds(a,engineering=False):
     lo,hi=np.min(a),np.max(a)
     if lo==hi: lo,hi=lo-.5,hi+.5
+    elif engineering:
+        half=5e-9*max(1,abs(lo),abs(hi))
+        if hi-lo<2*half:
+            middle=lo+(hi-lo)/2;lo,hi=middle-half,middle+half
     pad=(hi-lo)*.05
     return lo-pad,hi+pad
 def path_coords(svg,color):
@@ -54,7 +58,7 @@ def verify_path(svg,color,x,y,mode="xy"):
         rect=svg.locator("clipPath[id^='plot-clip-'] rect")
         l,t,w,h=[float(rect.get_attribute(a)) for a in ("x","y","width","height")]
         assert (l,t,w,h)==(76,45,802,410)
-        a,b=bounds(x[good]);c,d=bounds(y[good])
+        a,b=bounds(x[good]);c,d=bounds(y[good],engineering=True)
         expected=np.column_stack([l+(x[good]-a)/(b-a)*w,t+h-(y[good]-c)/(d-c)*h])
     else:
         radius=202/max(1,np.ceil(np.max(np.hypot(x[good],y[good]))*10)/10)
@@ -136,7 +140,13 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
             # Delay-specific padded domains have a separate tested contract; verify
             # every CSV point here, rather than reuse production geometry.
             if mode!="group-delay":
-                worst=max(worst,verify_path(plot.locator(".plot-canvas svg"),trace["color"],f,expected))
+                try:
+                    worst=max(worst,verify_path(plot.locator(".plot-canvas svg"),trace["color"],f,expected))
+                    # Independent value comparison above, plus exact committed CSV
+                    # geometry: verify every rendered coordinate from actual values.
+                    verify_path(plot.locator(".plot-canvas svg"),trace["color"],x,y)
+                except AssertionError as error:
+                    raise AssertionError((upstream,mode,float(np.nanmin(y)),float(np.nanmax(y)),str(error))) from error
             count+=len(n)
             if mode=="mag":
                 k=len(n)//2
@@ -171,6 +181,11 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         inspector=plot.locator(".plot-inspector")
         svg=download(p,inspector.get_by_role("button",name="匯出 SVG",exact=True))
         assert b"<svg" in svg and b"NaN" not in svg
+        import xml.etree.ElementTree as ET
+        exported=ET.fromstring(svg)
+        paths=[e.get('d') for e in exported.iter('{http://www.w3.org/2000/svg}path') if e.get('stroke')==trace['color']]
+        actual=plot.locator('.plot-canvas svg path[stroke="'+trace['color']+'"]').evaluate_all("els=>els.map(e=>e.getAttribute('d'))")
+        assert paths==actual,'SVG paths differ from live plot'
         png=download(p,inspector.get_by_role("button",name="匯出 PNG",exact=True))
         with Image.open(io.BytesIO(png)) as image:
             assert image.size==(1800,1040)
@@ -179,6 +194,9 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         p.reload();p.locator("#project").set_input_files({"name":"roundtrip.rfproject","mimeType":"application/octet-stream","buffer":binary})
         p.wait_for_function("document.querySelector('#status').textContent.includes('專案完整性驗證通過') && !document.querySelector('main > .bar').inert")
         assert archive(p)==before
+        assert download(p,p.locator('#saveBinary'))==binary,'binary roundtrip not byte-exact'
+        reopened=get_plot(p).locator('.plot-inspector')
+        assert download(p,reopened.get_by_role('button',name='匯出 SVG',exact=True))==svg,'SVG roundtrip not byte-exact'
         assert not errors,errors
         item={"fixture":upstream,"sha256":hashlib.sha256(data).hexdigest(),"ports":ports,"points":len(n),"curve_sample_checks":count,"max_svg_coordinate_error":worst,"reference":rf.__version__}
         print(json.dumps(item),flush=True);report.append(item);p.close()

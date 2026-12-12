@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.28（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.29（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -416,6 +416,12 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - CI 48999098486：259/259 Node、30/30 browser，兩公開二埠共 1002 頻點實際匯入、數值與 scikit-rf 比對通過，Cloudflare 部署成功。各指標 max scaled error：190GHz K 1.506e-15、Δ 1.388e-16、μ 2.402e-15、GT 6.735e-16、MSG 6.624e-16、MAG 9.050e-16；Ring Slot K 8.881e-16、Δ 3.331e-16、μ 8.870e-16、GT 4.441e-16、MSG 0、MAG 1.041e-13。
 - 新增 public_plot_reference.py：固定 upstream commit/每檔 blob hash，共 10 個 1–4 埠公開資料，RI/MA/DB、50/75Ω、多行矩陣；新增一埠短路/延遲短路/天線、兩條傳輸線、三埠 tee、Agilent 四埠、Mini-Circuits 三埠。實際 Chromium 原始檔匯入、全矩陣 CSV、7 種 XY 投影 CSV、Smith/Polar RI、獨立計算 SVG 路徑座標（0.0051 intrinsic SVG units 容差，排除 >3200 點降採樣、group delay 額外 padding）、marker exact sample CSV、PNG/SVG 與 binary roundtrip。生成逐檔 JSON CI artifact。量測與合成來源分別標示，不聲稱所有 upstream 檔皆量測。新測試待 CI 實際驗收；group delay SVG、gain/stability path、對數軸、降採樣、雙 Y 軸、Excel/CSV 公開資料、完整多瀏覽器與穩定圓疊圖仍須補齊。不放寬現行測試。
 - 使用者要求不限測試數量、優先擴展具實質覆蓋的公開 fixture；增加新的格式、埠數、Z0、頻率、非互易、奇異性、缺值、操作、匯出、效能與故障注入；數量本身不是驗收指標。
+
+### 10.23 嚴格繪圖一致性與大資料量
+
+- CI 49000002476：259/259 Node；兩份公開二埠數值及 7209+1809 曲線點檢查通過（最大 SVG 座標偏差分別 0.00500/0.004998），第三份 Delay Short 的 XY 座標誤差 0.077935 超過 0.0051，未部署。初步定位為近常數 RF 曲線自動範圍放大浮點差異。V2 線性自動 Y 軸（非群延遲，無使用者指定 min/max）非零跨度下限 1e-8 × max(1,|lo|,|hi|)，預覽亦採同規約；不修改來源、數值投影、marker 或 CSV，不擴大座標驗收容差。須經新 CI 確認原因及修正效果。
+- 公開資料新增 live/exported SVG path 完全相同、binary roundtrip byte-exact、重開後 SVG byte-exact，仍保留獨立 NumPy/scikit-rf 數值及座標驗證。原始位元組、來源雜湊、索引、缺值及同算法可重現輸出必須完全一致；跨語言獨立浮點算法採有根據的嚴格誤差門檻，不能承諾跨引擎 bitwise 等同。
+- 新增 3200/3201/10001/40001/100000/1000000 點合成降採樣單元反例：完整保留 bucket 首尾/極值、尖峰/凹口、原始順序、缺值斷點及 SVG 路徑精確一致。百萬點僅為合成 renderer core 壓力案例，非實測、非完整瀏覽器匯入容量承諾。後續須補大資料真實瀏覽器匯入、全解析度 CSV、峰值記憶體、時間、雙軸、log、非均勻網格、跨瀏覽器與公開大檔。結果待 CI。
 
 ## 11. 依賴導向的開發順序
 

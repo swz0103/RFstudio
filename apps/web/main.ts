@@ -79,7 +79,7 @@ function renderPreview(){
   for(const opt of Array.from(mode.options))if(isRestrictedRfMode(opt.value))opt.disabled=view.projectionVersion!==2||(isTwoPortMetricMode(opt.value)&&net.ports!==2);
   select.disabled=isTwoPortMetricMode(view.mode);
   $('info').textContent=`${net.ports} 埠 · ${net.freqHz.length} 點 · ${net.z0[0].re} Ω`;
-  $('chart').innerHTML=svg(trace(net,i,j,sel.mode,1,sel.policy),sel.mode,'頻率 (GHz)',1e9,rfModeLabels[sel.mode]);
+  $('chart').innerHTML=svg(trace(net,i,j,sel.mode,1,sel.policy),sel.mode,'頻率 (GHz)',1e9,rfModeLabels[sel.mode],sel.policy==='engineering-v2');
  }else{
   const {sheet}=tableChoice(view.mode),table=sel.table;
   sh.hidden=!data.sheets||data.sheets.length<2;if(data.sheets)data.sheets.forEach((v,i)=>option(sh,String(i),v.name??`工作表 ${i+1}`));

@@ -17,3 +17,15 @@ export function groupDelayBounds(lo:number,hi:number):[number,number]{
  const middle=lo+(hi-lo)/2;
  return [Math.max(-Number.MAX_VALUE,middle-half),Math.min(Number.MAX_VALUE,middle+half)];
 }
+
+/** Auto display range floor for dimensionless/angle/dB RF quantities.
+ * Prevent ~ULP noise and source decimal quantization near constant traces
+ * from dominating the entire graph. Data, CSV, markers and explicit bounds
+ * remain unchanged. Group delay has its own seconds-scale display policy. */
+export function engineeringDisplayBounds(lo:number,hi:number):[number,number]{
+ if(!Number.isFinite(lo)||!Number.isFinite(hi)||lo>hi||lo===hi)return [lo,hi];
+ const half=5e-9*Math.max(1,Math.abs(lo),Math.abs(hi));
+ if(hi-lo>=2*half)return [lo,hi];
+ const middle=lo+(hi-lo)/2;
+ return [Math.max(-Number.MAX_VALUE,middle-half),Math.min(Number.MAX_VALUE,middle+half)];
+}
