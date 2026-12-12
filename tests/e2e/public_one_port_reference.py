@@ -130,7 +130,10 @@ with tempfile.TemporaryDirectory() as tmp:
         # Actual public known S1P standards -> paired reflect S2P -> read back.
         page.locator('#pcbPort1').select_option(hashes[FILES[0][0]])
         page.locator('#pcbPort2').select_option(hashes[FILES[1][0]])
-        with page.expect_download() as info:page.locator('#pcbPairExport').click()
+        try:
+            with page.expect_download() as info:page.locator('#pcbPairExport').click()
+        except Exception as error:
+            raise AssertionError(('PCB pair',page.locator('#pcbStatus').text_content(),page.locator('#status').text_content(),page.locator('#pcbPort1').input_value(),page.locator('#pcbPort2').input_value())) from error
         pair_file=Path(tmp)/'paired-reflect.s2p';pair_file.write_bytes(Path(info.value.path()).read_bytes())
         page.wait_for_function("!document.querySelector('main > .bar').inert")
         pair=rf.Network(str(pair_file));np.testing.assert_array_equal(pair.f,n[0].f)

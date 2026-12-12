@@ -1,0 +1,14 @@
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const {kitLine,fitReflectionKit,fitThruKit,calibrationPlan}=require('../build/packages/calibration/kit-fit');
+const {parseTouchstone}=require('../build/packages/parsers/touchstone');
+const o={delayPs:0,lossGohmPerS:0,offsetZ0:50},fs=Array.from({length:31},(_,i)=>1e8+i*1e8);
+test('fit independent analytic open/short/load standards in SI units',()=>{
+ for(const kind of ['open','short','load']){
+ const text='# Hz S RI R 50\n'+fs.map(f=>{let v=kind==='open'?2*Math.PI*f*50*(30e-15+2e-24*f):2*Math.PI*f*(40e-12+1e-21*f)/50;const s=kind==='open'?[(1-v*v)/(1+v*v),-2*v/(1+v*v)]:kind==='short'?[(v*v-1)/(1+v*v),2*v/(1+v*v)]:[.1,0];return f+' '+s.join(' ')}).join('\n');
+ const q=fitReflectionKit(parseTouchstone('x.s1p',text),kind,o,3,0,1e10,1e-10);assert.ok(q.accepted,JSON.stringify(q.parametersSI));if(kind==='open')assert.ok(Math.abs(q.parametersSI.C0-30e-15)<1e-25);if(kind==='short')assert.ok(Math.abs(q.parametersSI.L0-40e-12)<1e-22);if(kind==='load')assert.ok(Math.abs(q.parametersSI.loadRealOhm-50*1.1/.9)<1e-10);
+ }
+});
+test('matched lossless thru analytic phase, local fit and four-port planning',()=>{
+ const tau=42e-12,text='# Hz S RI R 50\n'+fs.map(f=>{const a=-2*Math.PI*f*tau,t=Math.cos(a)+' '+Math.sin(a);return f+' 0 0 '+t+' '+t+' 0 0'}).join('\n');
+ const q=fitThruKit(parseTouchstone('x.s2p',text),{delayPs:40,lossGohmPerS:0,offsetZ0:50},0,1e10,1e-5);assert.ok(q.accepted);assert.ok(Math.abs(q.offset.delayPs-42)<.001);assert.equal(calibrationPlan(4).pairs.length,6);assert.equal(calibrationPlan(2).pairs.length,1);assert.equal(kitLine(1e9,o,50)[2].re,1);
+});
