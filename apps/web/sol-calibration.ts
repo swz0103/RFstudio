@@ -80,7 +80,6 @@ export function initSolCalibration(access:Access):()=>void{
   const sources=access.sources().filter(s=>access.lookup(s.id)?.net?.ports===1);
   const next=JSON.stringify(sources.map(s=>[s.id,sourceLabel(s)]));
   if(signature!==next){
-   coefficientCache.clear();
    for(const select of selects){
     const prior=select.value;select.replaceChildren(new Option('請選擇',''));
     for(const s of sources)select.append(new Option(sourceLabel(s),s.id));
@@ -89,5 +88,7 @@ export function initSolCalibration(access:Access):()=>void{
    }
    signature=next;status.textContent='選擇三個已知標準、三個實測標準與獨立 DUT；不插值';ready();
   }
+  // Reconcile on every workspace refresh, even if IDs/labels did not change.
+  coefficientCache.retain(selects.slice(0,6).map(s=>access.lookup(s.value)?.net));
  };
 }

@@ -58,3 +58,14 @@ test('transient coefficient cache reuses only the same snapshots and clears on r
  assert.equal(cache.resolve(changed,standards).reused,false);
  cache.clear();assert.equal(cache.resolve(changed,standards).reused,false);
 });
+
+test('coefficient reconciliation keeps unrelated imports but clears missing or replaced standard snapshots',()=>{
+ const {SolCoefficientCache}=require('../build/packages/calibration/coefficient-cache');
+ const {ownParsed}=require('../build/packages/model/parsed-ownership');
+ const view=(id,v)=>ownParsed({net:n(id,v),table:undefined}).net;
+ const standards=[view('short',-1),view('load',0),view('open',1)],cache=new SolCoefficientCache();
+ const first=cache.resolve(standards,standards);
+ cache.retain([...standards,...standards]);assert.equal(cache.resolve(standards,standards).coefficients,first.coefficients);
+ cache.retain([undefined,...standards.slice(1),...standards]);assert.equal(cache.resolve(standards,standards).reused,false);
+ cache.retain([view('short',-1),...standards.slice(1),...standards]);assert.equal(cache.resolve(standards,standards).reused,false);
+});

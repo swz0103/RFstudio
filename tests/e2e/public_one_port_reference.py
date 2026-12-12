@@ -103,6 +103,14 @@ with tempfile.TemporaryDirectory() as tmp:
         np.testing.assert_array_equal(model.f,n[6].f)
         np.testing.assert_allclose(model.s[:,0,0],theory,rtol=1e-10,atol=1e-12)
         assert download("solModelExport")==model_bytes
+        # Importing an unrelated additional one-port source must not discard
+        # the coefficients tied to the six committed standard snapshots.
+        page.locator("#file").set_input_files(paths[7])
+        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+        page.get_by_role("link",name="RF 分析",exact=True).click()
+        page.locator("#solDut").select_option(hashes[FILES[6][0]])
+        assert download("solCsv")==csv_bytes
+        assert "重用校正係數" in page.locator("#solStatus").text_content()
         # Reusing a solve input as holdout must be rejected before export.
         page.locator("#solDut").select_option(hashes[FILES[3][0]])
         page.locator("#solCsv").click()

@@ -1,11 +1,16 @@
 import type {NetworkView} from '../model/network';
 import {solveSolCoefficients,type SolCoefficients} from './sol-coefficients';
 /** One transient entry, keyed by committed immutable network snapshots, not
- * filenames or an ID alone. The caller must clear on workspace source changes.
+ * filenames or an ID alone. The caller reconciles selected standards after
+ * source-list changes; unrelated DUT imports and aliases need not invalidate.
  * No persistence and no retention of DUT results. */
 export class SolCoefficientCache {
  private entry?:{inputs:readonly NetworkView[];coefficients:SolCoefficients};
  clear(){this.entry=undefined;}
+ /** Retain only if all six selected snapshots still match in role order. */
+ retain(inputs:readonly (NetworkView|undefined)[]){
+  if(this.entry&&(inputs.length!==6||!inputs.every((n,i)=>n===this.entry!.inputs[i])))this.clear();
+ }
  resolve(known:readonly NetworkView[],measured:readonly NetworkView[]):{coefficients:SolCoefficients;reused:boolean}{
   const inputs=[...known,...measured];
   if(known.length!==3||measured.length!==3)throw Error('SOL 需要三組標準');
