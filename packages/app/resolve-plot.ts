@@ -5,12 +5,12 @@ import {validatePointCount} from '../chart/curve-render';
 import type {Point} from '../model/point';
 import {networkTrace} from '../analysis/network-projection';
 import {curveMath,phaseCurveMath} from '../analysis/curve-operations';
-import {validateProjectionVersion,projectionPolicy,rfModes,rfModeLabels,isRestrictedRfMode,isStabilityMode,type RfMode} from '../model/projection-version';
+import {validateProjectionVersion,projectionPolicy,rfModes,rfModeLabels,isRestrictedRfMode,isTwoPortMetricMode,type RfMode} from '../model/projection-version';
 function numericIndex(s:string):number{if(!/^(0|[1-9]\d*)$/.test(s)||!Number.isSafeInteger(Number(s)))throw Error('資料索引格式錯誤');return Number(s)}
 export function tableChoice(mode:string):{sheet:number;x:number}{const a=mode.split(':');if(a[0]!=='table'||!(a.length===2||a.length===3))throw Error('表格設定錯誤');return a.length===2?{sheet:0,x:numericIndex(a[1])}:{sheet:numericIndex(a[1]),x:numericIndex(a[2])}}
 export function validateSelection(input:TraceInput,data:ParsedView,kind:Plot['kind']){
  const version=validateProjectionVersion(input.projectionVersion,input.mode);
- if(data.net){const parts=input.param.split(',');if(parts.length!==2)throw Error('S 參數設定錯誤');const [i,j]=parts.map(numericIndex);if(i>=data.net.ports||j>=data.net.ports||!rfModes.includes(input.mode as RfMode))throw Error('S 參數設定錯誤');if(isStabilityMode(input.mode)&&(data.net.ports!==2||input.param!=='0,0'))throw Error('穩定度需要完整二埠資料與固定索引');if(isRestrictedRfMode(input.mode)&&kind!=='xy')throw Error('進階 RF 分析僅支援直角座標圖');return {kind:'network' as const,net:data.net,i,j,mode:input.mode as RfMode,policy:projectionPolicy(version)};}
+ if(data.net){const parts=input.param.split(',');if(parts.length!==2)throw Error('S 參數設定錯誤');const [i,j]=parts.map(numericIndex);if(i>=data.net.ports||j>=data.net.ports||!rfModes.includes(input.mode as RfMode))throw Error('S 參數設定錯誤');if(isTwoPortMetricMode(input.mode)&&(data.net.ports!==2||input.param!=='0,0'))throw Error('RF 分析需要完整二埠資料與固定索引');if(isRestrictedRfMode(input.mode)&&kind!=='xy')throw Error('進階 RF 分析僅支援直角座標圖');return {kind:'network' as const,net:data.net,i,j,mode:input.mode as RfMode,policy:projectionPolicy(version)};}
  if(version!==undefined)throw Error('表格不支援 RF 數值投影');if(kind!=='xy')throw Error('史密斯圖及極座標圖需使用複數 SnP 資料');const y=numericIndex(input.param),{sheet,x}=tableChoice(input.mode),table=data.sheets?.[sheet]??(sheet===0?data.table:undefined);if(!table||x>=table.columns.length||y>=table.columns.length)throw Error('資料欄位錯誤');return {kind:'table' as const,table,x,y};
 }
 /** Convert persisted trace descriptors to data without DOM or mutable global state. */

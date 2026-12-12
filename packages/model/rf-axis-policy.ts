@@ -1,8 +1,8 @@
 import type {Plot} from './plot';
-import {isRestrictedRfMode,isStabilityMode} from './projection-version';
+import {isRestrictedRfMode,isStabilityMode,isGainMode} from './projection-version';
 type Trace=Plot['traces'][number];
 type Axis='left'|'right';
-function compatible(a:string,b:string){return !isRestrictedRfMode(a)&&!isRestrictedRfMode(b)||a===b||isStabilityMode(a)&&isStabilityMode(b);}
+function compatible(a:string,b:string){return !isRestrictedRfMode(a)&&!isRestrictedRfMode(b)||a===b||isStabilityMode(a)&&isStabilityMode(b)||isGainMode(a)&&isGainMode(b);}
 /** Advanced RF quantities must not share an axis with unrelated quantities.
  * Legacy mixed axes are deliberately unchanged. Hidden curves count as well. */
 export function validateAdvancedAxes(traces:readonly Trace[]){

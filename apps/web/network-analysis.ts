@@ -13,7 +13,7 @@ interface AnalysisAccess {
  sources:()=>readonly Source[];active:()=>string;
  lookup:(id:string)=>ParsedView|undefined;
  run:(task:()=>Promise<void>)=>Promise<void>;
- plotStability:(id:string)=>boolean;
+ plotMetrics:(id:string,kind:'gain'|'stability')=>boolean;
 }
 const fmt=(n:number|null)=>n===null?'—':Number(n.toPrecision(8)).toString();
 /** Transient read-only inspector. Committed source snapshots remain authoritative.
@@ -23,7 +23,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
  const source=get<HTMLSelectElement>('analysisSource'),sample=get<HTMLInputElement>('analysisIndex'),kind=get<HTMLSelectElement>('analysisKind');
  const meta=get('analysisMeta'),matrix=get('analysisMatrix'),diagnostics=get('analysisDiagnostics'),stability=get('analysisStability'),exportButton=get<HTMLButtonElement>('analysisExport');
  const sweepButton=get<HTMLButtonElement>('analysisSweep'),stableButton=get<HTMLButtonElement>('analysisStabilitySweep'),touchstone=get<HTMLButtonElement>('analysisTouchstone');
- const plotButton=get<HTMLButtonElement>('analysisPlotStability');
+ const plotButton=get<HTMLButtonElement>('analysisPlotStability'),gainSweep=get<HTMLButtonElement>('analysisGainSweep'),gainPlot=get<HTMLButtonElement>('analysisPlotGain');
  const gain=get('analysisGain'),circles=get('analysisCircles');
  let signature='';
  function calculate(){
@@ -39,7 +39,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
   matrix.replaceChildren();stability.replaceChildren();gain.replaceChildren();circles.replaceChildren();diagnostics.textContent='';exportButton.disabled=true;
   const n=source.value?access.lookup(source.value)?.net:undefined;
   sample.max=String(Math.max(0,(n?.freqHz.length??1)-1));
-  sample.disabled=!n;kind.disabled=!n;sweepButton.disabled=!n;stableButton.disabled=n?.ports!==2;plotButton.disabled=n?.ports!==2;touchstone.disabled=!n;
+  sample.disabled=!n;kind.disabled=!n;sweepButton.disabled=!n;stableButton.disabled=n?.ports!==2;plotButton.disabled=gainSweep.disabled=gainPlot.disabled=n?.ports!==2;touchstone.disabled=!n;
   try{
    const {n,k,s,mode,result,value}=calculate();
    meta.textContent=`${n.ports} 埠 · Z₀ ${s.z0} Ω · ${fmt(s.frequencyHz/1e9)} GHz (${s.frequencyHz} Hz) · 索引 ${k} / ${n.freqHz.length-1}`;
@@ -89,7 +89,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
  async function exportSweep(mode:SweepKind){
   const n=access.lookup(source.value)?.net;if(!n)throw Error('請選擇 RF 資料來源');
   const id=source.value,rows:string[]=[];
-  const header=mode==='stability'?['source_sha256','index','frequency_Hz','z0_ohm','status','diagnostic','K','abs_delta','mu','mu_prime','verdict']:['source_sha256','index','frequency_Hz','z0_ohm','status','diagnostic','kind','row','column','unit','real','imag','rcond','relative_residual'];
+  const header=mode==='stability'?['source_sha256','index','frequency_Hz','z0_ohm','status','diagnostic','K','abs_delta','mu','mu_prime','verdict']:mode==='gain'?['source_sha256','index','frequency_Hz','z0_ohm','status','diagnostic','matched_GT_ratio','MAG_ratio','MSG_ratio']:['source_sha256','index','frequency_Hz','z0_ohm','status','diagnostic','kind','row','column','unit','real','imag','rcond','relative_residual'];
   rows.push(header.map(csvCell).join(','));
   let invalid=0,count=0;
   const push=(v:(string|number)[])=>rows.push(v.map(csvCell).join(','));
@@ -97,6 +97,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
    const common=[id,q.index,q.frequencyHz,n.z0[0].re,q.status];
    if(q.status==='invalid'){invalid++;push([...common,q.diagnostic,...Array(header.length-6).fill('')]);}
    else if(q.stability){const v=q.stability;push([...common,'',v.k??'',v.absDelta,v.mu??'',v.muPrime??'',v.verdict]);}
+   else if(q.gain)push([...common,'',q.gain.matched,q.gain.mag??'',q.gain.msg??'']);
    else q.matrix!.forEach((row,i)=>row.forEach((v,j)=>push([...common,'',mode,i+1,j+1,mode==='abcd'?(i===0&&j===1?'ohm':i===1&&j===0?'siemens':'ratio'):mode==='z'?'ohm':mode==='y'?'siemens':'ratio',v.re,v.im,q.rcond??'',q.residual??''])));
    count++;
    if(count%128===0){meta.textContent='掃頻 '+count+' / '+n.freqHz.length;await new Promise<void>(resolve=>setTimeout(resolve,0));}
@@ -107,7 +108,9 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
  const run=(task:()=>Promise<void>)=>void access.run(async()=>{try{await task()}catch(e){meta.textContent=(e as Error).message;}});
  sweepButton.onclick=()=>run(()=>exportSweep(kind.value as SweepKind));
  stableButton.onclick=()=>run(()=>exportSweep('stability'));
- plotButton.onclick=()=>{if(!access.plotStability(source.value))meta.textContent='無法建立穩定度圖表，請檢查工作區狀態與數值診斷';};
+ plotButton.onclick=()=>{if(!access.plotMetrics(source.value,'stability'))meta.textContent='無法建立穩定度圖表，請檢查工作區狀態與數值診斷';};
+ gainSweep.onclick=()=>run(()=>exportSweep('gain'));
+ gainPlot.onclick=()=>{if(!access.plotMetrics(source.value,'gain'))meta.textContent='無法建立增益圖表，請檢查工作區狀態與數值診斷';};
  touchstone.onclick=()=>run(async()=>{const n=access.lookup(source.value)?.net;if(!n)throw Error('請選擇 RF 資料來源');download(new Blob([writeTouchstone(n)],{type:'text/plain'}),'rf-export.s'+n.ports+'p');meta.textContent='已匯出 S RI；非原始檔案位元組';});
  return ()=>{
   const sources=access.sources().filter(s=>!!access.lookup(s.id)?.net);

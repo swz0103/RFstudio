@@ -31,7 +31,7 @@ import {intersections,curveCsv,MathOp} from '../../packages/chart/operations';
 import {clearViewportTools} from './viewport-controls';
 import {Plot,Curve,renderPlot} from '../../packages/chart/multi';import {packJsonProject} from '../../packages/project/workspace';
 import type {TraceInput} from '../../packages/model/plot';
-import {rfModes,rfModeLabels,isAdvancedPhaseMode,isRestrictedRfMode,isStabilityMode,stabilityModes,type RfMode} from '../../packages/model/projection-version';
+import {rfModes,rfModeLabels,isAdvancedPhaseMode,isRestrictedRfMode,isTwoPortMetricMode,stabilityModes,gainModes,type RfMode} from '../../packages/model/projection-version';
 import {axisForNewTrace} from '../../packages/model/rf-axis-policy';
 import {trace,svg} from '../../packages/chart/xy';import {storeSources,listSources,readSource,Source} from '../../packages/platform/storage';
 type Parsed=ParsedView;let workerFallback=false;
@@ -62,7 +62,7 @@ function option(s:HTMLSelectElement,value:string,label:string){const o=document.
 /** DOM controls propose a selection. The controller owns the accepted selection. */
 function defaultPreview(s:Source):TraceInput{
  const data=parsed(s),prior=workspace.presentation.view;
- if(data.net){const previous=prior?.mode;const strict=!prior||!rfModes.includes(prior.mode as RfMode)||prior.projectionVersion===2;const candidate=previous&&rfModes.includes(previous as RfMode)?previous:mode.value;const chosen=isRestrictedRfMode(candidate)&&(!strict||isStabilityMode(candidate)&&data.net.ports!==2)?'phase':candidate;return {sourceId:s.id,param:'0,0',mode:chosen,...(strict?{projectionVersion:2 as const}:{})};}
+ if(data.net){const previous=prior?.mode;const strict=!prior||!rfModes.includes(prior.mode as RfMode)||prior.projectionVersion===2;const candidate=previous&&rfModes.includes(previous as RfMode)?previous:mode.value;const chosen=isRestrictedRfMode(candidate)&&(!strict||isTwoPortMetricMode(candidate)&&data.net.ports!==2)?'phase':candidate;return {sourceId:s.id,param:'0,0',mode:chosen,...(strict?{projectionVersion:2 as const}:{})};}
  return {sourceId:s.id,param:String(Math.min(1,data.table.columns.length-1)),mode:'table:0:0'};
 }
 function verifyPreview(v:TraceInput){const data=lookupParsedSource(v.sourceId);if(!data)throw Error('圖表來源錯誤');validateSelection(v,data,'xy');}
@@ -76,8 +76,8 @@ function renderPreview(){
   const {net,i,j}=sel;
   for(let a=0;a<net.ports;a++)for(let b=0;b<net.ports;b++)option(select,a+','+b,`S${a+1},${b+1}`);
   select.value=view.param;mode.value=view.mode;projection.hidden=false;projection.value=String(view.projectionVersion??1);
-  for(const opt of Array.from(mode.options))if(isRestrictedRfMode(opt.value))opt.disabled=view.projectionVersion!==2||(isStabilityMode(opt.value)&&net.ports!==2);
-  select.disabled=isStabilityMode(view.mode);
+  for(const opt of Array.from(mode.options))if(isRestrictedRfMode(opt.value))opt.disabled=view.projectionVersion!==2||(isTwoPortMetricMode(opt.value)&&net.ports!==2);
+  select.disabled=isTwoPortMetricMode(view.mode);
   $('info').textContent=`${net.ports} 埠 · ${net.freqHz.length} 點 · ${net.z0[0].re} Ω`;
   $('chart').innerHTML=svg(trace(net,i,j,sel.mode,1,sel.policy),sel.mode,'頻率 (GHz)',1e9,rfModeLabels[sel.mode]);
  }else{
@@ -89,7 +89,7 @@ function renderPreview(){
   $('info').textContent=`${table.columns.length} 欄 · ${table.rows.length} 列`;
   $('chart').innerHTML=svg(table.rows.map(r=>({x:r[sel.x]??NaN,y:r[sel.x]===null?NaN:r[sel.y]??NaN})),'',table.columns[sel.x],1,table.columns[sel.y]);
  }
- $('source').textContent=s.id;$('title').textContent=(isStabilityMode(view.mode)?rfModeLabels[view.mode]:select.selectedOptions[0]?.textContent)+' · '+sourceLabel(s);
+ $('source').textContent=s.id;$('title').textContent=(isTwoPortMetricMode(view.mode)?rfModeLabels[view.mode]:select.selectedOptions[0]?.textContent)+' · '+sourceLabel(s);
 }
 function setPreview(view:TraceInput|null){
  workspace.setPresentation({...workspace.presentation,view},verifyPreview);syncSaveState();renderPreview();
@@ -100,7 +100,7 @@ function updatePreview(sheetChanged=false){
  const view=workspace.presentation.view;if(!view)return;
  try{
   const data=lookupParsedSource(view.sourceId);if(!data)throw Error('圖表來源錯誤');
-  if(data.net){const strict=$<HTMLSelectElement>('projectionVersion').value==='2';if(!strict&&isRestrictedRfMode(mode.value))throw Error('進階 RF 分析需要工程 V2；請先選擇其他曲線形式');setPreview({sourceId:view.sourceId,param:isStabilityMode(mode.value)?'0,0':select.value,mode:mode.value,...(strict?{projectionVersion:2 as const}:{})});}
+  if(data.net){const strict=$<HTMLSelectElement>('projectionVersion').value==='2';if(!strict&&isRestrictedRfMode(mode.value))throw Error('進階 RF 分析需要工程 V2；請先選擇其他曲線形式');setPreview({sourceId:view.sourceId,param:isTwoPortMetricMode(mode.value)?'0,0':select.value,mode:mode.value,...(strict?{projectionVersion:2 as const}:{})});}
   else{
    const sheet=Number($<HTMLSelectElement>('sheet').value||0),table=data.sheets?.[sheet]??(sheet===0?data.table:undefined);
    if(!table)throw Error('資料欄位錯誤');
@@ -297,15 +297,15 @@ const plotActions:PlotRenderActions={
   const view=workspace.presentation.view;if(!view)throw Error('請先匯入資料');
   const source=workspace.sources.find(s=>s.id===view.sourceId)!;
   const axis=axisForNewTrace(p.traces,view.mode);
-  const trace={id:uid(),...view,...(axis==='right'?{axis}:{}),name:sourceLabel(source)+' · '+(isStabilityMode(view.mode)?rfModeLabels[view.mode]: (select.selectedOptions[0]?.textContent??'')+(isAdvancedPhaseMode(view.mode)?' · '+rfModeLabels[view.mode as RfMode]:'')),color:palette[p.traces.length%palette.length]};
+  const trace={id:uid(),...view,...(axis==='right'?{axis}:{}),name:sourceLabel(source)+' · '+(isTwoPortMetricMode(view.mode)?rfModeLabels[view.mode]: (select.selectedOptions[0]?.textContent??'')+(isAdvancedPhaseMode(view.mode)?' · '+rfModeLabels[view.mode as RfMode]:'')),color:palette[p.traces.length%palette.length]};
   dispatchPlotCommand({type:'trace-add',plotId:p.id,trace});
  },
  duplicatePlot(plotId){const id=uid();dispatchPlotCommand({type:'duplicate',id:plotId,newId:id},workspace.presentation.plotView===undefined?undefined:id)},
  exportPng(p,curves){void workspaceTask(async()=>{await exportPng(p,curves);status.textContent='已匯出 PNG'})}
 };
-refreshNetworkAnalysis=initNetworkAnalysis({sources:()=>workspace.sources,active:()=>workspace.presentation.view?.sourceId??'',lookup:lookupParsedSource,run:workspaceTask,plotStability(id){
+refreshNetworkAnalysis=initNetworkAnalysis({sources:()=>workspace.sources,active:()=>workspace.presentation.view?.sourceId??'',lookup:lookupParsedSource,run:workspaceTask,plotMetrics(id,kind){
  const s=workspace.sources.find(s=>s.id===id);if(!s||lookupParsedSource(id)?.net?.ports!==2)return false;
- const p:Plot={id:uid(),title:'Stability · '+sourceLabel(s),kind:'xy',grid:'z',traces:stabilityModes.map((mode,i)=>({id:uid(),sourceId:id,param:'0,0',mode,projectionVersion:2,name:rfModeLabels[mode],color:palette[i%palette.length]})),markers:[]};
+ const p:Plot={id:uid(),title:(kind==='gain'?'Gain':'Stability')+' · '+sourceLabel(s),kind:'xy',grid:'z',traces:(kind==='gain'?gainModes:stabilityModes).map((mode,i)=>({id:uid(),sourceId:id,param:'0,0',mode,projectionVersion:2,name:rfModeLabels[mode],color:palette[i%palette.length]})),markers:[]};
  if(!dispatchPlotCommand({type:'add',plot:p},p.id))return false;navigateWorkspace('#plotWorkspace');return true;
 }});
 initWorkspaceShell();

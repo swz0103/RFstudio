@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.26（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.27（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -403,6 +403,13 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - `rf-core/gain.ts`：二埠 matched GT、任意被動 ΓS/ΓL 小訊號 GT、MSG ratio、穩定判據通過才提供 MAG；使用穩定化公式避免 K 大時相消。Source/load 穩定度邊界以反射係數平面 circle/line/degenerate 明確區分；以直接 loaded-reflection 方程驗證 locus。近退化與非有限值明確拒絕，不把單點結果視為大訊號穩定性保證。RF Analysis 顯示 matched GT/MAG/MSG ratio 與邊界參數，尚未支援任意終端 UI、掃頻 gain 曲線、Smith overlay 或穩定區域填色。參考 scikit-rf max_gain/stability_circle 文件及 Keysight 增益定義。
 - 繪圖覆盤：交點與 XY Marker delta 額外拒絕 RF 與表格混用（即使欄名相同），交點拒絕不同投影規約；仍非完整量綱系統。首次 CI 48997577952 因 gain.ts 未使用 import 未通過 strict build，已修正；不放寬編譯規約。
 - 最新線上部署已於 CI 48996207473 通過 core/browser/web-package/deploy-preview；正式站 rfstudio.pages.dev 維持 Access，後續提交僅完整 CI 通過才部署。本輪待新 CI。
+
+### 10.21 公開實測參考與增益掃頻
+
+- CI 48997742277：257/257 Node、88 組獨立參考、30/30 browser，Cloudflare 部署成功。新資料工程 V2 預設驗收。
+- 全頻 Matched GT、MAG、MSG ratio CSV 以線性功率比表示，MAG 只在嚴格穩定判據通過時提供；新增 V4 持久 dB 投影及一鍵增益圖表，三指標同軸，與 stability/其他工程量隔離；undefined 保留 gap，不自動填值。兩埠整體指標固定 0,0，不能轉 Smith 或衍生算術。未實作任意終端掃頻、實際穩定圓疊圖。
+- 公開資料驗收：scikit-rf v2.0.0 commit bae3832d6b31a3da8bb7320656670517dcc2edc6 的 190ghz_tx_measured.S2P（官方 measured active two-port example）及 ring slot.s2p；CI 自 upstream 下載並驗 Git blob SHA，原始檔透過 Chromium 的真實匯入控制載入，匯出 S、K/Δ/μ/μ′、GT/MAG/MSG CSV 與持久 gain project；以獨立 scikit-rf 2.0.0、NumPy 對照所有頻點、矩陣元素、缺值與來源 hash。不改寫資料、不把公開資料包進產品、不把一致性等同實機校正精度；公開來源不可取得時明確 CI failure。實際誤差及結果須查對應 CI，待驗收。
+- 後續新增工程模組須優先使用公開可追溯 fixture（量測或有標示的模擬），固定來源版本/雜湊、參考算法及容差，保存逐頻點失敗診斷。保留合成已知真值及反例，公開資料不能取代奇異/極端值測試。SOL/SOLT/TRL 特別要求不參與求解的 DUT/verify standard 與獨立校正工具比對。
 
 ## 11. 依賴導向的開發順序
 

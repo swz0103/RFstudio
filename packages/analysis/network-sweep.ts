@@ -2,16 +2,17 @@ import type {NetworkView} from '../model/network';
 import {sampleScattering,sampleNetworkMatrix} from '../rf-core/network-matrix';
 import {scatteringToAbcd} from '../rf-core/two-port';
 import {twoPortStability} from '../rf-core/stability';
+import {twoPortGain} from '../rf-core/gain';
 import {MatrixSolveError} from '../rf-core/matrix';
 import type {ComplexMatrix} from '../rf-core/matrix';
 
-export type SweepKind='s'|'z'|'y'|'abcd'|'stability';
+export type SweepKind='s'|'z'|'y'|'abcd'|'stability'|'gain';
 export const MAX_SWEEP_CELLS=200000;
-export type SweepSample={index:number;frequencyHz:number;status:'ok';matrix?:ComplexMatrix;rcond?:number;residual?:number;stability?:ReturnType<typeof twoPortStability>}|{index:number;frequencyHz:number;status:'invalid';diagnostic:string};
+export type SweepSample={index:number;frequencyHz:number;status:'ok';matrix?:ComplexMatrix;rcond?:number;residual?:number;stability?:ReturnType<typeof twoPortStability>;gain?:ReturnType<typeof twoPortGain>}|{index:number;frequencyHz:number;status:'invalid';diagnostic:string};
 export function checkSweep(n:NetworkView,kind:SweepKind){
- if(!['s','z','y','abcd','stability'].includes(kind))throw Error('掃頻類型錯誤');
+ if(!['s','z','y','abcd','stability','gain'].includes(kind))throw Error('掃頻類型錯誤');
  if(!Number.isSafeInteger(n.ports)||n.ports<1||n.ports>16||!n.freqHz.length)throw Error('網路尺寸錯誤');
- if((kind==='abcd'||kind==='stability')&&n.ports!==2)throw Error('此分析僅支援二埠');
+ if((kind==='abcd'||kind==='stability'||kind==='gain')&&n.ports!==2)throw Error('此分析僅支援二埠');
  const z=n.z0[0]?.re;
  if(n.waveDef!=='power'||!Number.isFinite(z)||z<=0||n.z0.length!==n.ports||n.z0.some(v=>v.re!==z||v.im!==0))throw Error('需要共同正實數參考阻抗');
  const width=kind==='stability'?4:n.ports*n.ports;
@@ -29,6 +30,7 @@ export function* networkSweep(n:NetworkView,kind:SweepKind):Generator<SweepSampl
    }else{
     const s=sampleScattering(n,index);
     if(kind==='stability')yield {index,frequencyHz,status:'ok',stability:twoPortStability(s.value)};
+    else if(kind==='gain')yield {index,frequencyHz,status:'ok',gain:twoPortGain(s.value)};
     else yield {index,frequencyHz,status:'ok',matrix:kind==='abcd'?scatteringToAbcd(s.value,s.z0):s.value};
    }
   }catch(e){yield {index,frequencyHz,status:'invalid',diagnostic:e instanceof MatrixSolveError?e.reason+': '+e.message:(e as Error).message};}

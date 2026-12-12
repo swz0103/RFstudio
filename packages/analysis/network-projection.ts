@@ -1,6 +1,6 @@
 import {index,type NetworkView} from '../model/network';
 import type {Point} from '../model/point';
-import {rfModes,isAdvancedPhaseMode,isStabilityMode,type RfMode} from '../model/projection-version';
+import {rfModes,isAdvancedPhaseMode,isStabilityMode,isGainMode,type RfMode} from '../model/projection-version';
 import {projectComponent,type ProjectionPolicy} from '../rf-core/projection';
 import {unwrapDegrees,groupDelaySeconds} from '../rf-core/phase';
 import {networkSweep} from './network-sweep';
@@ -10,6 +10,11 @@ import {networkSweep} from './network-sweep';
 export function networkTrace(n:NetworkView,i:number,j:number,mode:RfMode,xScale=1,policy:ProjectionPolicy='legacy-v1'):Point[]{
  if(!Number.isFinite(xScale)||xScale<=0)throw Error('頻率比例錯誤');
  if(!Number.isInteger(i)||!Number.isInteger(j)||i<0||j<0||i>=n.ports||j>=n.ports||!rfModes.includes(mode))throw Error('埠超出範圍');
+ if(isGainMode(mode)){
+  if(policy!=='engineering-v2'||n.ports!==2||i!==0||j!==0)throw Error('增益需要工程 V2 與完整二埠資料');
+  const key=mode==='gain-matched'?'matched':mode==='gain-mag'?'mag':'msg';
+  return Array.from(networkSweep(n,'gain'),q=>{const v=q.status==='ok'?q.gain?.[key]:null;return {x:q.frequencyHz/xScale,y:v==null?NaN:10*Math.log10(v)};});
+ }
  if(isStabilityMode(mode)){
   if(policy!=='engineering-v2'||n.ports!==2||i!==0||j!==0)throw Error('穩定度需要工程 V2 與完整二埠資料');
   const key=mode==='stability-k'?'k':mode==='stability-delta'?'absDelta':mode==='stability-mu'?'mu':'muPrime';
