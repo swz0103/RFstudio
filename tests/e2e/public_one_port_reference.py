@@ -127,6 +127,15 @@ with tempfile.TemporaryDirectory() as tmp:
         page.locator("#solDut").select_option(hashes[FILES[6][0]])
         assert download("solCsv")==csv_bytes
         assert "重用校正係數" in page.locator("#solStatus").text_content()
+        # Actual public known S1P standards -> paired reflect S2P -> read back.
+        page.locator('#pcbPort1').select_option(hashes[FILES[0][0]])
+        page.locator('#pcbPort2').select_option(hashes[FILES[1][0]])
+        with page.expect_download() as info:page.locator('#pcbPairExport').click()
+        pair_file=Path(tmp)/'paired-reflect.s2p';pair_file.write_bytes(Path(info.value.path()).read_bytes())
+        page.wait_for_function("!document.querySelector('main > .bar').inert")
+        pair=rf.Network(str(pair_file));np.testing.assert_array_equal(pair.f,n[0].f)
+        np.testing.assert_array_equal(pair.s[:,0,0],n[0].s[:,0,0]);np.testing.assert_array_equal(pair.s[:,1,1],n[1].s[:,0,0])
+        np.testing.assert_array_equal(pair.s[:,0,1],0);np.testing.assert_array_equal(pair.s[:,1,0],0)
         # Reusing a solve input as holdout must be rejected before export.
         page.locator("#solDut").select_option(hashes[FILES[3][0]])
         page.locator("#solCsv").click()

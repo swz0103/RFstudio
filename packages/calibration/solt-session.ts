@@ -25,7 +25,7 @@ export function prepareSolt(input:SoltInputs):SoltSelection{
  if(input.isolation.kind==='measured'&&(!input.isolation.network.sourceId||input.isolation.network.sourceId===input.dut.sourceId||input.isolation.network.sourceId===input.reverseDut?.sourceId||input.isolation.network.sourceId===input.measuredThru.sourceId))throw Error('SOLT isolation 來源不合法');
  let {dut,measured,measuredThru,isolation}=input;
  if(input.mode==='one-path'){
-  if(!input.reverseDut)throw Error('單向 VNA 需要第二次物理換向量測');
+  if(!input.reverseDut)throw Error('One-path VNA 需要第二次物理換向量測');
   const mirror=(n:NetworkView)=>combineOnePath(n,n,'one-path-standard:'+n.sourceId);
   measured=measured.map(mirror);measuredThru=mirror(measuredThru);
   dut=combineOnePath(dut,input.reverseDut,'one-path-dut:'+dut.sourceId+':'+input.reverseDut.sourceId);
@@ -39,10 +39,10 @@ export function prepareSolt(input:SoltInputs):SoltSelection{
  // separate directional measurements, not inferred reverse coefficients.
  if(input.mode==='one-path'&&input.standardMode==='known'){
   for(const n of [...known,knownThru]){
-   if(n.ports!==2||n.data.length!==8*n.freqHz.length||n.mask.length!==4*n.freqHz.length)throw Error('單向 VNA 已知標準尺寸錯誤');
+   if(n.ports!==2||n.data.length!==8*n.freqHz.length||n.mask.length!==4*n.freqHz.length)throw Error('One-path VNA 已知標準尺寸錯誤');
    for(let i=0;i<n.freqHz.length;i++){
     const o=i*8;
-    if(n.data.at(o)!==n.data.at(o+6)||n.data.at(o+1)!==n.data.at(o+7)||n.data.at(o+2)!==n.data.at(o+4)||n.data.at(o+3)!==n.data.at(o+5))throw Error('單向 VNA 的單次標準量測需要對稱已知標準；非對稱請使用完整雙向量測');
+    if(n.data.at(o)!==n.data.at(o+6)||n.data.at(o+1)!==n.data.at(o+7)||n.data.at(o+2)!==n.data.at(o+4)||n.data.at(o+3)!==n.data.at(o+5))throw Error('One-path VNA 的單次標準量測需要對稱已知標準；非對稱請使用完整雙向量測');
    }
   }
  }
