@@ -6,7 +6,7 @@ import type {ParsedView} from '../../packages/model/dataset';
 import {solRows,correctedNetwork,type SolSelection} from '../../packages/calibration/session';
 import type {OnePortRow} from '../../packages/calibration/one-port';
 import {writeTouchstone} from '../../packages/project/touchstone-writer';
-import {csvCell} from '../../packages/project/csv';
+import {csvCell} from '../../packages/format/csv';
 import {download} from './browser-export';
 interface Access {sources:()=>readonly Source[];lookup:(id:string)=>ParsedView|undefined;run:(task:()=>Promise<void>)=>Promise<void>}
 const ids=['solKnownShort','solKnownLoad','solKnownOpen','solMeasuredShort','solMeasuredLoad','solMeasuredOpen','solDut'];

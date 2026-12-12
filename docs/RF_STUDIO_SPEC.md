@@ -460,6 +460,8 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 
 - 效能 runner 覆盤：工程投影 policy 使用既有 engineering-v2 字串契約；同一輪 harness 修正仍以 bd8d906 為比較基準，並將既有 workspace benchmark 以兩版本配對執行（parse/admit/native/owned trace/render/pack/unpack、RSS 與容量），替代原先只有 current 的單獨診斷步驟，不刪除 benchmark script 或功能測試。
 
+- CI 49004170099 core 276/277：架構 gate 正確拒絕 chart→project；修正將共用 CSV 格式工具移至無上層依賴的 format/csv.ts，保留 chart 禁止依賴 project/platform 的限制，新增 format leaf 斷言。校正比較 CSV 改為全數字欄位與 correction_valid 0/1，避免文字診斷欄位導致現行數值表格 parser 拒絕重匯入；完整診斷仍由既有診斷 CSV 保留。增加實際 parseTable roundtrip 單測。重新驗收。
+
 ## 11. 依賴導向的開發順序
 
 | 階段 | 交付與需求 | 可開始下一階段的條件 |

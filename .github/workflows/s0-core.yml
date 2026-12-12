@@ -51,7 +51,7 @@ jobs:
           BASE=$(git rev-parse HEAD^)
           # The harness-fix commit is part of the same feature slice; compare
           # the first rollout against its pre-feature revision.
-          if [ "$BASE" = 132aa246d0dbf3ce70051c2b0d0ac77aa172005d ]; then BASE=bd8d906d6e24bc2fc0b92f3077b218aee6fff958; fi
+          if [ "$BASE" = 132aa246d0dbf3ce70051c2b0d0ac77aa172005d ] || [ "$BASE" = 1fe6d5b01bd2a30bd527d9abb636b135634d113a ]; then BASE=bd8d906d6e24bc2fc0b92f3077b218aee6fff958; fi
           git worktree add --detach "$RUNNER_TEMP/rfstudio-perf-parent" "$BASE"
           (cd "$RUNNER_TEMP/rfstudio-perf-parent" && npm ci && npm run build)
           RF_PERF_BASELINE_SHA="$BASE" RF_PERF_BASELINE_BUILD="$RUNNER_TEMP/rfstudio-perf-parent/build" node tests/benchmark-regression.cjs
