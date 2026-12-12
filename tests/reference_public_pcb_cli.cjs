@@ -19,6 +19,7 @@ for(const [role,file] of Object.entries(files)){
  results[role]={points:n.freqHz.length,parseMs,projectionRepeatReused:true};
 }
 fs.writeFileSync(path.join(out,'pair.s2p'),writeTouchstone(pairReflectStandards(nets.open1,nets.open2)));
+for(const role of ['short','load'])fs.writeFileSync(path.join(out,'pair-'+role+'.s2p'),writeTouchstone(pairReflectStandards(nets[role],nets[role+'2'])));
 for(const p of [1,2])fs.writeFileSync(path.join(out,'terminated-p'+p+'.s1p'),writeTouchstone(terminatedReflection(nets.thru,p,{re:.3,im:-.2})));
 for(const [role,kind] of [['open1','open'],['short','short'],['load','load'],['thru','thru']]){
  const n=nets[role],offset=offsets[role],min=1e8,max=6e9,tolerance=.01,t=performance.now();

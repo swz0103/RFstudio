@@ -13,3 +13,10 @@ test('2/4-port assignments enforce type, acceptance, common reference and band',
  snap.assignments[0].fields[0].value=999;assert.notEqual(w.snapshot().assignments[0].fields[0].value,999);
  w.retain(new Set());assert.equal(w.snapshot().assignedSlots,0);
 });
+
+test('manual PNA entry CSV keeps slot, provenance, fit error and SI/display units',()=>{
+ const {kitAssignmentCsv}=require('../build/packages/project/kit-assignment-export');
+ const w=new KitWorkspace(2);w.assign('p1-open','a'.repeat(64),q('open'));const csv=kitAssignmentCsv(w.snapshot());
+ assert.match(csv,/draft,2,p1-open/);assert.match(csv,/C0,10,/);assert.match(csv,/entry_value,display_unit,si_value/);
+ assert.equal(csv.trim().split('\r\n').length,10);
+});

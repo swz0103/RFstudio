@@ -20,7 +20,7 @@ export function searchReflectionOffset(n:NetworkView,kind:Kind,seed:KitOffset,b:
  const candidates:Candidate[]=[],seen=new Set<string>();
  const trial=(delayPs:number,lossGohmPerS:number)=>{const offset={delayPs,lossGohmPerS,offsetZ0:z},key=JSON.stringify(offset);if(seen.has(key))return;seen.add(key);try{const q=fitReflectionKit(small,kind,offset,order,min,max,limit);if(Number.isFinite(q.rmsError))candidates.push({offset,sampleRms:q.rmsError,sampleMax:q.maxError});}catch{/* singular / inadmissible candidates cannot win */}};
  const clamp=(v:number,a:number,b:number)=>Math.min(b,Math.max(a,v));
- trial(clamp(seed.delayPs,d0,d1),clamp(seed.lossGohmPerS,l0,l1));
+ const seedOffset={delayPs:clamp(seed.delayPs,d0,d1),lossGohmPerS:clamp(seed.lossGohmPerS,l0,l1),offsetZ0:z};trial(seedOffset.delayPs,seedOffset.lossGohmPerS);
  for(let i=0;i<=8;i++)for(let j=0;j<=4;j++)trial(d0+(d1-d0)*i/8,l0+(l1-l0)*j/4);
  const rank=()=>candidates.sort((a,b)=>a.sampleRms-b.sampleRms||a.sampleMax-b.sampleMax);
  for(let pass=0;pass<3;pass++){rank();const best=candidates[0];if(!best)throw Error('No finite offset candidates');const dd=(d1-d0)/8/2**(pass+1),dl=(l1-l0)/4/2**(pass+1);for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)trial(clamp(best.offset.delayPs+i*dd,d0,d1),clamp(best.offset.lossGohmPerS+j*dl,l0,l1));}
@@ -29,6 +29,7 @@ export function searchReflectionOffset(n:NetworkView,kind:Kind,seed:KitOffset,b:
  // ranks by maximum error, then RMS; sampled RMS is only a search heuristic.
  const finalists:Candidate[]=[];for(const q of candidates){if(finalists.length>=4)break;if(!finalists.some(v=>v.offset.delayPs===q.offset.delayPs))finalists.push(q);}
  if(finalists.length===1&&candidates.length>1)finalists.push(candidates[1]);
+ const seedCandidate=candidates.find(v=>v.offset.delayPs===seedOffset.delayPs&&v.offset.lossGohmPerS===seedOffset.lossGohmPerS);if(seedCandidate&&!finalists.includes(seedCandidate))finalists.push(seedCandidate);
  let best:Fit|undefined;const full:{offset:KitOffset;maxError:number;rmsError:number;accepted:boolean}[]=[];
  for(const a of finalists){try{const q=fitReflectionKit(n,kind,a.offset,order,min,max,limit);full.push({offset:q.offset,maxError:q.maxError,rmsError:q.rmsError,accepted:q.accepted});if(!best||q.maxError<best.maxError||q.maxError===best.maxError&&q.rmsError<best.rmsError)best=q;}catch{/* full-grid invalid */}}
  if(!best)throw Error('No full-grid offset candidate');

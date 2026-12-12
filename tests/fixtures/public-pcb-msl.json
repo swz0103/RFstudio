@@ -44,6 +44,18 @@
       "name": "P1-MSL_Thru_100-P2.s2p",
       "gitBlobSha1": "63bea38e84e1d11fe6f6318e5a7a60c490b0c299",
       "ports": 2
+    },
+    {
+      "role": "load2",
+      "name": "P2-MSL_Load_50.s1p",
+      "gitBlobSha1": "745ed063e949a7aaba7a962940cdd54a44f92a6a",
+      "ports": 1
+    },
+    {
+      "role": "short2",
+      "name": "P2-MSL_Short_50.s1p",
+      "gitBlobSha1": "c84aafd1e201a278b677296af36a0e45e123d561",
+      "ports": 1
     }
   ]
 }

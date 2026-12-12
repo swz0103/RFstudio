@@ -64,7 +64,14 @@ with tempfile.TemporaryDirectory() as tmp:
     np.testing.assert_array_equal(pair.s[:,0,0],nets['open1'].s[:,0,0]);np.testing.assert_array_equal(pair.s[:,1,1],nets['open2'].s[:,0,0])
     assert np.all(pair.s[:,0,1]==0) and np.all(pair.s[:,1,0]==0)
     np.testing.assert_array_equal(pair.f,nets['open1'].f)
-    report['pairExact']=True;report['termination']={}
+    report['pairExact']=True;report['pairAdditional']={}
+    for role in ('short','load'):
+        paired=rf.Network(str(tmp/('pair-'+role+'.s2p')))
+        np.testing.assert_array_equal(paired.f,nets[role].f)
+        np.testing.assert_array_equal(paired.s[:,0,0],nets[role].s[:,0,0]);np.testing.assert_array_equal(paired.s[:,1,1],nets[role+'2'].s[:,0,0])
+        assert np.all(paired.s[:,0,1]==0) and np.all(paired.s[:,1,0]==0)
+        report['pairAdditional'][role]=True
+    report['termination']={}
     n=nets['thru'];g=.3-.2j
     load=rf.Network(frequency=n.frequency,s=np.full((len(n),1,1),g),z0=50)
     for p in (1,2):

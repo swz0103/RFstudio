@@ -286,6 +286,8 @@ A 新增 bounded Reflection Offset Search（Delay/Loss 明示範圍，固定 Z0�
 
 F 新增兩份 R&S ZVZ429 manufacturer-characterized verification S1P（Mismatch serial101170、Offset Short serial101183；Git blob pinned 52d0f63/0620702，0–40GHz 各163點，45MHz–6GHz各26點），公開來源 Hatab srm-calibration rev0141813。此為 characterized reference files，非 raw VNA measurement。已讀取全部326點，S11 dB ranges −23.11925..−19.23683 / −0.201883..0，phase slope trial delays 35.2055 / 49.9251 ps（非標準真值）。新增 independent scikit-rf reconstruction、bounded search residual gate、Chromium actual import/search/CSV test；CI 待驗，不宣稱 fit acceptance。
 
+A 新增 PNA Entry Table CSV（draft/complete、slot、SHA-256、common band、fit residual、entry/display/SI，不是儀器原生匯入）；Offset Search 保留 bounded seed 作 full-grid finalist，不因抽樣排名排除 baseline，JSON 參數增加 search evidence。F 新增兩份 2018 Anritsu corrected measured PCB P2 Short/Load 各10k點、1MHz–10GHz，P2 Short 49點 |S|>1；既有 corpus 由5擴至7檔/70k frequency points/100k complex Sij，新增 O/S/L 全三組 pair exact 與 browser roundtrip，待 CI。
+
 ### 10.3 效能、交付與下一個工作切片
 
 CI 49011887388：296/296 core；repeat resolve 10k 3.546→0.0669 ms、100k 27.178→0.1295 ms（快取命中，非 DOM/paint），完整 binary pack S2P100k 16.29→10.76、S4P100k 32.72→24.82、S16P10k 65.77→31.99 ms；cold resolveRender 尚無大幅改善。新增單 entry SOLT Result Cache，僅不可變 admitted network snapshots 完全相同且 ≤10k rows 重用三種匯出；不同 DUT/standards/isolation 不重用，來源移除清除，保留完整 row/index/invalid/診斷與 export bytes；大於上限重新計算；不同 DUT coefficient reuse 待開發。新增 paired repeat benchmark 與 4,400 點 historical public browser cache hit 驗收，待 CI。
