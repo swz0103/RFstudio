@@ -8,7 +8,7 @@ function sqrt(z:Complex):Complex{
  if(z.re>=0){const re=Math.sqrt((m+z.re)/2);return c(re,z.im/(2*re));}
  const im=Math.sqrt((m-z.re)/2)*(z.im<0?-1:1);return c(z.im===0?0:z.im/(2*im),im);
 }
-function validate(o:KitOffset){if(![o.delayPs,o.lossGohmPerS,o.offsetZ0].every(Number.isFinite)||o.delayPs<0||o.lossGohmPerS<0||o.offsetZ0<=0||o.delayPs===0&&o.lossGohmPerS!==0)throw Error('Invalid Offset Delay / Loss / Z0');}
+function validate(o:KitOffset){if(![o.delayPs,o.lossGohmPerS,o.offsetZ0].every(Number.isFinite)||o.delayPs<0||o.lossGohmPerS<0||o.offsetZ0<=0)throw Error('Invalid Offset Delay / Loss / Z0');}
 /** Keysight AN 1287-11 integrated RLCG model, not constant dB.
  * R=loss*delay*sqrt(f/1GHz), L=delay*Zoff+R/omega, C=delay/Zoff, G=0. */
 export function kitLine(f:number,o:KitOffset,z:number):Complex[]{
@@ -69,10 +69,18 @@ export function fitThruKit(n:NetworkView,seed:KitOffset,min:number,max:number,li
   const J:number[][]=[];for(let j=0;j<3;j++){const plus=[...a],minus=[...a],h=1e-5*Math.max(1,Math.abs(a[j]));plus[j]+=h;minus[j]-=h;const p=project(plus),m=project(minus),u=residual(p),w=residual(m),dx=p[j]-m[j];J.push(u.map((x,i)=>(x-w[i])/dx));}
   const dot=(x:number[],y:number[])=>x.reduce((s,t,i)=>s+t*y[i],0),A=J.map(x=>J.map(y=>dot(x,y))),b=J.map(x=>-dot(x,v));
   for(let j=0;j<3;j++)A[j][j]+=lambda*Math.max(A[j][j],1e-12);
-  let next:number[];try{next=project(a.map((x,j)=>x+solve(A,b)[j]));}catch{lambda*=10;continue;}
+  let next:number[];try{const dx=solve(A,b);next=project(a.map((x,j)=>x+dx[j]));}catch{lambda*=10;continue;}
   try{const u=residual(next),s=score(u);if(s<best){const change=best-s;a=next;v=u;best=s;lambda=Math.max(1e-12,lambda/3);if(change<1e-18*Math.max(1,best))break;}else lambda*=10;}catch{lambda*=10;}
   if(lambda>1e12)break;
  }
  if(!Number.isFinite(best))throw Error('Thru fit failed');const o=offset(a);return report('thru',o,z,out,{},hz=>kitLine(hz,o,z),limit);
 }
 export function calibrationPlan(ports:2|4){if(ports!==2&&ports!==4)throw Error('Use 2-port or 4-port VNA');const reflections=Array.from({length:ports},(_,i)=>({port:i+1,standards:['Open','Short','Load']})),pairs=[];for(let a=1;a<=ports;a++)for(let b=a+1;b<=ports;b++)pairs.push([a,b]);return {ports,reflections,pairs,scope:'measurement planning only; not full multiport error correction'};}
+
+/** PNA nominal standard-definition table, Keysight 85033D manual table A-4.
+ * Coefficients remain SI internally. Display scale is not a unit conversion
+ * for the RF model itself. Verify the actual firmware screen before entry. */
+export function pnaEntryFields(q:ReturnType<typeof fitThruKit>){
+ const scale:Record<string,{factor:number;unit:string}>={C0:{factor:1e-15,unit:'×10^-15 F'},C1:{factor:1e-27,unit:'×10^-27 F/Hz'},C2:{factor:1e-36,unit:'×10^-36 F/Hz²'},C3:{factor:1e-45,unit:'×10^-45 F/Hz³'},L0:{factor:1e-12,unit:'×10^-12 H'},L1:{factor:1e-24,unit:'×10^-24 H/Hz'},L2:{factor:1e-33,unit:'×10^-33 H/Hz²'},L3:{factor:1e-42,unit:'×10^-42 H/Hz³'},loadRealOhm:{factor:1,unit:'Ω'},loadImagOhm:{factor:1,unit:'Ω'}};
+ return [...Object.entries(q.parametersSI).map(([field,si])=>({field,value:si/scale[field].factor,unit:scale[field].unit,si})),{field:'Offset Delay',value:q.offset.delayPs,unit:'ps',si:q.offset.delayPs*1e-12},{field:'Offset Loss',value:q.offset.lossGohmPerS,unit:'GΩ/s @ 1 GHz',si:q.offset.lossGohmPerS*1e9},{field:'Offset Z0',value:q.offset.offsetZ0,unit:'Ω',si:q.offset.offsetZ0},{field:'Min Frequency',value:q.minHz/1e9,unit:'GHz',si:q.minHz},{field:'Max Frequency',value:q.maxHz/1e9,unit:'GHz',si:q.maxHz}];
+}
