@@ -1,5 +1,6 @@
 import type {Plot,TraceInput} from './plot';
 import type {Source} from './source';
+import {validateProjectionVersion} from './projection-version';
 import {validatePlotView,validateOverviewColumns,reconcilePlotView,type PlotView,type OverviewColumns} from './plot-view';
 
 /** Persistable presentation preferences, intentionally outside engineering undo/redo. */
@@ -16,7 +17,8 @@ export function validatePreview(raw:unknown,ids:ReadonlySet<string>):TraceInput|
  if(raw===null)return null;
  const v=raw as Partial<TraceInput>|undefined;
  if(!v||typeof v.sourceId!=='string'||!ids.has(v.sourceId)||typeof v.param!=='string'||typeof v.mode!=='string')throw Error('圖表來源錯誤');
- return {sourceId:v.sourceId,param:v.param,mode:v.mode};
+ const projectionVersion=validateProjectionVersion(v.projectionVersion,v.mode);
+ return {sourceId:v.sourceId,param:v.param,mode:v.mode,...(projectionVersion===undefined?{}:{projectionVersion})};
 }
 export function validatePresentation(p:WorkspacePresentation,sources:readonly Pick<Source,'id'>[],plots:readonly Pick<Plot,'id'>[]):WorkspacePresentation{
  const view=validatePreview(p.view,new Set(sources.map(s=>s.id))),plotView=validatePlotView(p.plotView,plots);

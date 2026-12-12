@@ -18,7 +18,7 @@ export function stageSourceReplacement(plots:readonly Plot[],from:string,to:stri
  const checked=new Set<string>();let traceCount=0,plotCount=0,markerCount=0;
  function rebind<T extends TraceInput>(t:T,kind:Plot['kind']):T{
   if(t.sourceId!==from)return t;
-  const key=JSON.stringify([kind,t.param,t.mode]);
+  const key=JSON.stringify([kind,t.param,t.mode,t.projectionVersion]);
   if(!checked.has(key)){
    const a=validateSelection(t,old!,kind),b=validateSelection({...t,sourceId:to},next!,kind);
    if(a.kind==='table'&&b.kind==='table'){

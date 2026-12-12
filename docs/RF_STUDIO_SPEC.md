@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.15（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.16（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -113,7 +113,7 @@ D04 來源替換預設嚴格匹配埠數、Z0、波定義、頻率/表格 X、�
 
 ### 4.3 專案格式與容量（D05–D06）
 
-既有 JSON V1/V2/V3 依原契約讀取，二進位 RFSBIN01 V2/V3 為主要可攜備份格式。RFSBIN01 header = 8-byte magic + 4-byte little-endian manifest length + 64-byte ASCII SHA-256 hex；其後 UTF-8 manifest 及順序串接的原始來源位元組。不是加密、簽章或壓縮格式。保留來源 hash、長度、順序、版本、引用、布局、曲線與 marker 驗證。新增不相容語意時明確升版；舊讀者拒絕未知版本，不自動破壞原檔。遷移回傳逐項警告及不可保留欄位；V0.49 重建 CSV/SnP 必須標記為重建來源，不能冒充量測原檔。
+既有 JSON V1/V2/V3 依原契約讀取；JSON/RFSBIN01 V4 支援明示 RF projectionVersion=2，無 V2 descriptor 時仍輸出既有 V2/V3。二進位 RFSBIN01 V2/V3/V4 為主要可攜備份格式。RFSBIN01 header = 8-byte magic + 4-byte little-endian manifest length + 64-byte ASCII SHA-256 hex；其後 UTF-8 manifest 及順序串接的原始來源位元組。不是加密、簽章或壓縮格式。保留來源 hash、長度、順序、版本、引用、布局、曲線與 marker 驗證。新增不相容語意時明確升版；舊讀者拒絕未知版本，不自動破壞原檔。遷移回傳逐項警告及不可保留欄位；V0.49 重建 CSV/SnP 必須標記為重建來源，不能冒充量測原檔。
 
 | 基準資源政策 | 目前常數或契約 |
 |---|---:|
@@ -315,6 +315,13 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - `rf-core/projection.ts` 集中 RI→mag/dB/phase/re/im 與單埠反射阻抗公式。engineering-v2 對零幅度相位回傳 NaN、零幅度 dB 為 -Infinity、不可表示的幅度為 NaN；有限 RI 的 dB 以比例縮放避免 overflow/underflow；非有限 RI 不作有效投影。RF marker 沿用既有 null 表達及原有 reference/port/mask 驗證，使用共用核心。反射阻抗非完整多埠 S→Z。
 - 舊專案及目前 Data Plot 明確使用 legacy-v1（保留原始 atan2 signed zero、零幅度相位及舊 magnitude/dB 表達），`trace` 提供 opt-in engineering-v2 供新數值層驗證；本輪不默默變更 marker 有效性、派生曲線、舊檔或 CSV 的意義。尚未提供 persisted projection version 與使用者遷移介面，不能宣稱現有 UI 已消除所有零幅度語意差異。新增 5 項獨立公式、極端值、strict trace/marker、mask、legacy parity 測試。
 - [前次 CI 48958245980](https://github.com/swz0103/RFstudio/actions/runs/48958245980) 213/213 Node、browser 17 PASS/13 FAIL：舊測試未操作新 project replacement modal。修正 13 組測試的明示捨棄流程，不繞過 app guard、不刪除原有驗收；本輪 CI 待確認。
+
+### 10.8 RF 投影規約保存與明示遷移
+
+- [CI 48959437745](https://github.com/swz0103/RFstudio/actions/runs/48959437745)：218/218 Node、9/9 runner、30/30 browser，工作區取代保護及初版共用投影核心皆通過。13 組舊測試已修復，無跳過。
+- TraceInput 可明示 `projectionVersion:2`；缺欄位保留 legacy-v1，不因重新開啟、複製或換圖型自動升級。選擇 RF 預覽規約影響新加入曲線，原始 XY 曲線可單獨經明示命令切換並 Undo/Redo；無效 marker 阻擋提交。衍生曲線保存兩個 operand 的版本快照，不隨原始曲線後續切換而改變；拒絕混合版本運算。表格不允許 RF 投影版本。Smith/Polar 仍用原始 RI，轉回 XY 使用保留的規約。現階段不自動批次遷移所有衍生曲線。
+- 明示 V2 descriptor 的專案採 manifest V4，JSON 與 binary 都保留 view、trace、derivation operand 版本；不改 magic 或 raw hash。舊版 reader 拒絕 V4；V1–V3 不允許偷渡新版本欄位。無 V2 的專案仍維持原格式。工程 V2 相位沿用 atan2 的 ±180 端點，統一半開區間、unwrap、marker delta 與交點規約另驗收。這是數值投影切片，不是完整 RF-03。
+- 本次 CI 驗收待確認；UI 預設仍相容 V1，以保留已建立的工程操作及回歸契約。
 
 ## 11. 依賴導向的開發順序
 

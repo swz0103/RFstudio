@@ -58,22 +58,22 @@ function option(s:HTMLSelectElement,value:string,label:string){const o=document.
 /** DOM controls propose a selection. The controller owns the accepted selection. */
 function defaultPreview(s:Source):TraceInput{
  const data=parsed(s),prior=workspace.presentation.view;
- if(data.net){const previous=prior?.mode;return {sourceId:s.id,param:'0,0',mode:previous&&['db','mag','phase','re','im'].includes(previous)?previous:mode.value};}
+ if(data.net){const previous=prior?.mode;return {sourceId:s.id,param:'0,0',mode:previous&&['db','mag','phase','re','im'].includes(previous)?previous:mode.value,...(prior?.projectionVersion===2?{projectionVersion:2 as const}:{})};}
  return {sourceId:s.id,param:String(Math.min(1,data.table.columns.length-1)),mode:'table:0:0'};
 }
 function verifyPreview(v:TraceInput){const data=lookupParsedSource(v.sourceId);if(!data)throw Error('圖表來源錯誤');validateSelection(v,data,'xy');}
 function renderPreview(){
  const view=workspace.presentation.view,s=workspace.sources.find(v=>v.id===view?.sourceId);
- const sh=$<HTMLSelectElement>('sheet'),x=$<HTMLSelectElement>('xcol');
- sh.replaceChildren();x.replaceChildren();select.replaceChildren();sh.hidden=true;x.hidden=true;mode.hidden=false;
+ const sh=$<HTMLSelectElement>('sheet'),x=$<HTMLSelectElement>('xcol'),projection=$<HTMLSelectElement>('projectionVersion');
+ sh.replaceChildren();x.replaceChildren();select.replaceChildren();sh.hidden=true;x.hidden=true;mode.hidden=false;projection.hidden=true;projection.value='1';
  if(!s||!view){$('chart').replaceChildren();$('title').textContent='直角座標圖';$('info').textContent='尚未選取';$('source').textContent='';return;}
  const data=parsed(s),sel=validateSelection(view,data,'xy');
  if(sel.kind==='network'){
   const {net,i,j}=sel;
   for(let a=0;a<net.ports;a++)for(let b=0;b<net.ports;b++)option(select,a+','+b,`S${a+1},${b+1}`);
-  select.value=view.param;mode.value=view.mode;
+  select.value=view.param;mode.value=view.mode;projection.hidden=false;projection.value=String(view.projectionVersion??1);
   $('info').textContent=`${net.ports} 埠 · ${net.freqHz.length} 點 · ${net.z0[0].re} Ω`;
-  $('chart').innerHTML=svg(trace(net,i,j,sel.mode),sel.mode);
+  $('chart').innerHTML=svg(trace(net,i,j,sel.mode,1,sel.policy),sel.mode);
  }else{
   const {sheet}=tableChoice(view.mode),table=sel.table;
   sh.hidden=!data.sheets||data.sheets.length<2;if(data.sheets)data.sheets.forEach((v,i)=>option(sh,String(i),v.name??`工作表 ${i+1}`));
@@ -94,7 +94,7 @@ function updatePreview(sheetChanged=false){
  const view=workspace.presentation.view;if(!view)return;
  try{
   const data=lookupParsedSource(view.sourceId);if(!data)throw Error('圖表來源錯誤');
-  if(data.net)setPreview({...view,param:select.value,mode:mode.value});
+  if(data.net)setPreview({sourceId:view.sourceId,param:select.value,mode:mode.value,...($<HTMLSelectElement>('projectionVersion').value==='2'?{projectionVersion:2 as const}:{})});
   else{
    const sheet=Number($<HTMLSelectElement>('sheet').value||0),table=data.sheets?.[sheet]??(sheet===0?data.table:undefined);
    if(!table)throw Error('資料欄位錯誤');
@@ -129,7 +129,7 @@ function refreshSourceManager(){const view=workspace.presentation.view,active=vi
 async function loadBatch(files:readonly ImportFile[]){if(!files.length)return;try{const staged=await stageSources(workspace.retainedSources,files,parseAsync);if(!staged.active)return;const view=defaultPreview(staged.active);validateSelection(view,parsed(staged.active),'xy');workspace.importSelected(staged.selected,view);renderPreview();pruneCache();syncHistory();refresh();try{await storeSources(staged.selected);status.textContent='已解析並保存原始檔'+(workerFallback?'（Worker 備援模式）':'')}catch{status.textContent='已解析；永久儲存失敗，請匯出專案備份'+(workerFallback?'（Worker 備援模式）':'')}}catch(e){status.textContent='匯入失敗：'+(e as Error).message}}
 async function load(name:string,bytes:ArrayBuffer){await loadBatch([{name,size:bytes.byteLength,arrayBuffer:async()=>bytes}])}
 
-$<HTMLInputElement>('file').onchange=e=>{const input=e.target as HTMLInputElement,files=Array.from(input.files??[]);input.value='';return workspaceTask(()=>loadBatch(files))};select.onchange=mode.onchange=$('xcol').onchange=()=>updatePreview();$('current').onchange=()=>{if(transaction.busy)return;const s=workspace.sources.find(s=>s.id===$<HTMLSelectElement>('current').value);if(s){activate(s);refreshSourceManager()}};$('demo').onclick=()=>workspaceTask(()=>load('示範.s2p',new TextEncoder().encode('# RI GHz S R 75\n1 .1 0 .8 0 .02 0 .2 0\n2 .05 0 .6 0 .02 0 .3 0\n3 .2 0 .4 0 .01 0 .1 0').buffer));$('export').onclick=()=>{const el=$('chart').querySelector('svg');if(el)download(new Blob([el.outerHTML],{type:'image/svg+xml'}),'rf-chart.svg')};
+$<HTMLInputElement>('file').onchange=e=>{const input=e.target as HTMLInputElement,files=Array.from(input.files??[]);input.value='';return workspaceTask(()=>loadBatch(files))};select.onchange=mode.onchange=$('xcol').onchange=$('projectionVersion').onchange=()=>updatePreview();$('current').onchange=()=>{if(transaction.busy)return;const s=workspace.sources.find(s=>s.id===$<HTMLSelectElement>('current').value);if(s){activate(s);refreshSourceManager()}};$('demo').onclick=()=>workspaceTask(()=>load('示範.s2p',new TextEncoder().encode('# RI GHz S R 75\n1 .1 0 .8 0 .02 0 .2 0\n2 .05 0 .6 0 .02 0 .3 0\n3 .2 0 .4 0 .01 0 .1 0').buffer));$('export').onclick=()=>{const el=$('chart').querySelector('svg');if(el)download(new Blob([el.outerHTML],{type:'image/svg+xml'}),'rf-chart.svg')};
 $('saved').onclick=()=>workspaceTask(async()=>{try{const sel=$<HTMLSelectElement>('savedList');sel.replaceChildren();for(const s of await listSources())option(sel,s.id,s.name);status.textContent='已讀取清單'}catch(e){status.textContent=String(e)}});$('restore').onclick=()=>workspaceTask(async()=>{try{const s=await readSource($<HTMLSelectElement>('savedList').value);if(!s)throw Error('來源不存在或完整性錯誤');await load(s.name,s.bytes)}catch(e){status.textContent=String(e)}});
 $('saveProject').onclick=()=>workspaceTask(async()=>{try{const snapshot=workspace.snapshot();for(const p of snapshot.plots)validateMarkers(p,resolvePlot(p,snapshot.sources));const archive=await packJsonProject([...snapshot.sources],snapshot.plots,snapshot.view,snapshot.plotView,snapshot.overviewColumns);download(archive,'RF_Studio.rfproject');status.textContent='已匯出 JSON 專案'}catch(e){status.textContent='專案匯出失敗：'+String(e)}});
 $('saveBinary').onclick=()=>workspaceTask(async()=>{const b=$<HTMLButtonElement>('saveBinary');if(b.disabled)return;b.disabled=true;try{const snapshot=workspace.snapshot();for(const p of snapshot.plots)validateMarkers(p,resolvePlot(p,snapshot.sources));const archive=await packBinary([...snapshot.sources],snapshot.plots,snapshot.view,snapshot.plotView,snapshot.overviewColumns);download(archive,'RF_Studio.rfproject');status.textContent='已匯出二進位專案'}catch(e){status.textContent='專案匯出失敗：'+String(e)}finally{b.disabled=false}});
@@ -254,7 +254,7 @@ function operationPanel(p:Plot,curves:Curve[]){
   const r=document.createElement('div');r.className='plot-controls';const a=document.createElement('select'),b=document.createElement('select');a.setAttribute('aria-label','曲線 A');b.setAttribute('aria-label','曲線 B');for(const c of curves){option(a,c.id,c.name);option(b,c.id,c.name)}b.selectedIndex=Math.min(1,curves.length-1);
   r.append(a,btn('匯出曲線 CSV',()=>{const c=curves.find(c=>c.id===a.value)!;download(new Blob(['\ufeff',curveCsv(c.name,p.kind==='xy'?c.xLabel??'X':'實部',p.kind==='xy'?c.yLabel??'Y':'虛部',c.points)],{type:'text/csv;charset=utf-8'}),'rf-curve.csv')}));
   if(p.kind==='xy'&&curves.length>=2){r.append(b,btn('曲線交點',()=>{const x=curves.find(c=>c.id===a.value)!,y=curves.find(c=>c.id===b.value)!;if(x.id===y.id||x.xLabel!==y.xLabel||x.yLabel!==y.yLabel||(x.axis??'left')!==(y.axis??'left'))throw Error('請選擇不同曲線，且 X／Y 欄位單位及座標軸需一致');const q=intersections(x.points,y.points);status.textContent=q.points.length||q.coincident.length?`交點：${q.points.slice(0,30).map(v=>`(${v.x.toPrecision(7)}, ${v.y.toPrecision(7)})`).join('、')}；重合區間 ${q.coincident.length} 組${q.points.length>30?'（僅顯示前 30 點）':''}`:'無交點'}));}
-  if(p.kind==='xy'&&curves.length>=2){const op=document.createElement('select');op.setAttribute('aria-label','曲線運算');for(const [v,l] of [['add','A + B'],['sub','A − B'],['mul','A × B'],['div','A ÷ B']])option(op,v,l);r.append(op,btn('建立衍生曲線',()=>{const x=p.traces.find(t=>t.id===a.value),y=p.traces.find(t=>t.id===b.value);if(!x||!y||x.id===y.id||x.derivation||y.derivation)throw Error('請選擇兩條不同的原始曲線（暫不支援連鎖運算）');const symbol={add:'+',sub:'−',mul:'×',div:'÷'}[op.value as MathOp];const input=(t:typeof x)=>({sourceId:t.sourceId,param:t.param,mode:t.mode});const t={...x,id:uid(),name:`${x.name} ${symbol} ${y.name}`,color:palette[p.traces.length%palette.length],hidden:false,derivation:{version:1 as const,op:op.value as MathOp,a:input(x),b:input(y)}};if(dispatchPlotCommand({type:'trace-add',plotId:p.id,trace:t}))status.textContent='已建立衍生曲線；原始資料未變更'}));}d.append(r);if(p.markers.length)d.append(markerOperations(p,curves,lookupParsedSource,plotActions));return d;
+  if(p.kind==='xy'&&curves.length>=2){const op=document.createElement('select');op.setAttribute('aria-label','曲線運算');for(const [v,l] of [['add','A + B'],['sub','A − B'],['mul','A × B'],['div','A ÷ B']])option(op,v,l);r.append(op,btn('建立衍生曲線',()=>{const x=p.traces.find(t=>t.id===a.value),y=p.traces.find(t=>t.id===b.value);if(!x||!y||x.id===y.id||x.derivation||y.derivation)throw Error('請選擇兩條不同的原始曲線（暫不支援連鎖運算）');const symbol={add:'+',sub:'−',mul:'×',div:'÷'}[op.value as MathOp];const input=(t:typeof x)=>({sourceId:t.sourceId,param:t.param,mode:t.mode,...(t.projectionVersion===2?{projectionVersion:2 as const}:{})});const t={...x,id:uid(),name:`${x.name} ${symbol} ${y.name}`,color:palette[p.traces.length%palette.length],hidden:false,derivation:{version:1 as const,op:op.value as MathOp,a:input(x),b:input(y)}};if(dispatchPlotCommand({type:'trace-add',plotId:p.id,trace:t}))status.textContent='已建立衍生曲線；原始資料未變更'}));}d.append(r);if(p.markers.length)d.append(markerOperations(p,curves,lookupParsedSource,plotActions));return d;
 }
 
 async function exportPng(p:Plot,curves:Curve[]){download(new Blob([await pngBytes(p,curves)],{type:'image/png'}),'rf-chart.png')}

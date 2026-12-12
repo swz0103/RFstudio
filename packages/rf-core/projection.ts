@@ -1,5 +1,5 @@
-/** Projection semantics are explicit. Existing project views must keep legacy-v1
- * until a persisted algorithm version and migration are implemented. */
+/** Projection semantics are explicit. Persisted legacy descriptors keep legacy-v1;
+ * new opt-in V4 descriptors select engineering-v2. */
 export type ProjectionMode='db'|'mag'|'phase'|'re'|'im';
 export type ProjectionPolicy='legacy-v1'|'engineering-v2';
 

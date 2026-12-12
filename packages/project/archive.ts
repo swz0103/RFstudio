@@ -1,5 +1,6 @@
 import {sha256,Source,sourceByteLength,copySourceBytes} from '../model/source';
-export interface Archive {format:'RF Studio Project';version:1;sources:{id:string;name:string;alias?:string;bytes:number[]}[];view:{sourceId:string;param:string;mode:string}|null;operations:{sourceId:string;algorithm:string;version:number;parameters:Record<string,string>}[]}
+import type {TraceInput} from '../model/plot';
+export interface Archive {format:'RF Studio Project';version:1;sources:{id:string;name:string;alias?:string;bytes:number[]}[];view:TraceInput|null;operations:{sourceId:string;algorithm:string;version:number;parameters:Record<string,string>}[]}
 import {LIMITS,validateSourceInfo,checkSourceSizes} from '../model/source-policy';
 import {validatePreview} from '../model/workspace-state';
 export {LIMITS,validateSourceInfo,checkSourceSizes} from '../model/source-policy';
@@ -13,6 +14,7 @@ export function validateMetadata(raw:unknown,ids:Set<string>):Metadata {
  return {view,operations:a.operations};
 }
 export async function pack(sources:Source[],view:Archive['view']):Promise<Archive>{
+ if(view?.projectionVersion!==undefined)throw Error('RF 數值投影需要專案格式 V4');
  checkSourceSizes(sources.map(s=>sourceByteLength(s)));
  // Legacy JSON has a much higher peak allocation than binary; keep the bound conservative.
  if(sources.reduce((a,s)=>a+sourceByteLength(s),0)>LIMITS.legacyBytes/4)throw new JsonProjectSizeError('JSON 專案超過 16 MiB 原始資料，請使用「儲存專案（二進位）」');
@@ -25,6 +27,6 @@ export async function unpack(raw:unknown):Promise<{sources:Source[];view:Archive
  const sizes=a.sources.map(s=>{validateSourceInfo(s);if(!Array.isArray(s.bytes))throw Error('原始檔格式錯誤');return s.bytes.length;});checkSourceSizes(sizes);
  if(sizes.reduce((a,b)=>a+b,0)>LIMITS.legacyBytes/4)throw Error('舊版 JSON 封裝超過容量限制');
  const sources:Source[]=[];const ids=new Set<string>();for(const s of a.sources){if(ids.has(s.id))throw Error('重複來源');for(let i=0;i<s.bytes.length;i++){const b=s.bytes[i];if(!Number.isInteger(b)||b<0||b>255)throw Error('原始檔格式錯誤');}const bytes=Uint8Array.from(s.bytes).buffer;if(await sha256(bytes)!==s.id)throw Error('原始檔雜湊不符');ids.add(s.id);sources.push({id:s.id,name:s.name,...(s.alias===undefined?{}:{alias:s.alias}),bytes});}
- return {sources,view:validateMetadata(a,ids).view};
+ const {view}=validateMetadata(a,ids);if(view?.projectionVersion!==undefined)throw Error('RF 數值投影需要專案格式 V4');return {sources,view};
 }
 export function inspectLegacy(raw:unknown):{name:string;columns:string[];rows:(number|null)[][]}[]{const a=raw as any;const single=a?.format==='RF Studio Plot'&&a.version===1;const multi=a?.format==='RF Studio Multi Plot'&&a.version===2&&Array.isArray(a.pages)&&a.pages.length>0&&a.pages.every((p:any)=>typeof p?.name==='string'&&p.snapshot?.format==='RF Studio Plot'&&p.snapshot.version===1);if(!(single||multi)||!Array.isArray(a.data))throw Error('不是 V0.49 工作區');const out=[];for(const f of a.data){if(typeof f?.name!=='string'||!Array.isArray(f.sheets))throw Error('舊資料錯誤');for(const s of f.sheets){if(!Array.isArray(s.cols)||!s.cols.every((c:unknown)=>typeof c==='string')||!Array.isArray(s.rows)||!s.rows.every((r:any)=>Array.isArray(r)&&r.length===s.cols.length&&r.every((v:unknown)=>v===null||Number.isFinite(v))))throw Error('舊資料表錯誤');out.push({name:f.name,columns:s.cols,rows:s.rows})}}return out}

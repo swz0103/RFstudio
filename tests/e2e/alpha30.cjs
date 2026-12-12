@@ -79,13 +79,27 @@ async function verifyOversize(page) {
   console.log('PASS: no oversized JSON download, binary export, reload, and reopen');
 }
 
+async function verifyProjection(page) {
+ await upload(page,'#file','projection.s1p',Buffer.from('# Hz S RI R 75\n1 0 0\n2 .3 .4\n3 -1 0'));
+ await status(page,'已解析');await idle(page);
+ await page.selectOption('#mode','phase');await page.selectOption('#projectionVersion','2');
+ await page.click('#addPlot');await page.locator('.plot-card').getByRole('button',{name:'加入曲線'}).click();
+ const saved=await download(page,page.locator('#saveProject')),json=JSON.parse(saved);
+ assert.equal(json.version,4);assert.equal(json.view.projectionVersion,2);assert.equal(json.plots[0].traces[0].projectionVersion,2);
+ const binary=await download(page,page.locator('#saveBinary'));
+ await page.reload();await upload(page,'#project','projection.rfproject',binary);await status(page,'專案完整性驗證通過');await idle(page);
+ assert.equal(await page.locator('#projectionVersion').inputValue(),'2');
+ assert.deepEqual(JSON.parse(await download(page,page.locator('#saveProject'))),json);
+ console.log('PASS: V4 engineering projection actual JSON/binary export and restored preview/trace');
+}
+
 async function main() {
   const browser = await chromium.launch({
     executablePath: process.env.RF_CHROMIUM || undefined,
     args: ['--disable-background-networking']
   });
   try {
-    for (const verify of [verifyPhase, verifyOversize]) {
+    for (const verify of [verifyPhase, verifyOversize, verifyProjection]) {
       const page = await browser.newPage();
       page.setDefaultTimeout(45_000);
       const errors = [];

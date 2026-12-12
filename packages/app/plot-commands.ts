@@ -1,6 +1,7 @@
 import type {Plot} from '../model/plot';
 import {movePlot} from '../model/plot-view';
 import {appendMarker,type Marker} from '../model/marker';
+import {validateProjectionVersion,type ProjectionVersion} from '../model/projection-version';
 
 type Trace=Plot['traces'][number];
 export type PlotPatch=Partial<Pick<Plot,'title'|'kind'|'grid'|'settings'|'tile'|'aspectRatio'>>;
@@ -18,6 +19,7 @@ export type PlotCommand =
  | {type:'plot-edit';plotId:string;patch:PlotPatch}
  | {type:'trace-add';plotId:string;trace:Trace}
  | {type:'trace-edit';plotId:string;traceId:string;patch:TracePatch}
+ | {type:'trace-projection';plotId:string;traceId:string;version:ProjectionVersion|undefined}
  | {type:'trace-remove';plotId:string;traceId:string}
  | {type:'marker-add';plotId:string;traceId:string;index:number}
  | {type:'marker-update';plotId:string;slot:number;expected:Marker;index:number}
@@ -64,6 +66,13 @@ export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Pl
    const p=plots[locate(command.plotId)],t=p.traces[findTrace(p,command.traceId)];
    if(Object.keys(command.patch).some(key=>!tracePatchKeys.has(key)))throw Error('不允許修改曲線來源或識別');
    Object.assign(t,structuredClone(command.patch));return plots;
+  }
+  case 'trace-projection':{
+   const p=plots[locate(command.plotId)],t=p.traces[findTrace(p,command.traceId)];
+   if(p.kind!=='xy'||t.derivation||!['db','mag','phase','re','im'].includes(t.mode))throw Error('僅原始 RF 直角座標曲線可切換投影版本');
+   const v=validateProjectionVersion(command.version,t.mode);
+   if(v===undefined)delete t.projectionVersion;else t.projectionVersion=v;
+   return plots;
   }
   case 'trace-remove':{
    const p=plots[locate(command.plotId)];

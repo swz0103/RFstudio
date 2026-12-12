@@ -58,6 +58,13 @@ export function curveSettings(p: Plot, byId: ReadonlyMap<string, Source>, action
             dispatch({type:'trace-remove',plotId:p.id,traceId:t.id});
         }));
         li.append(sourceCaption(t, byId));
+        if(['db','mag','phase','re','im'].includes(t.mode)){
+            const badge=document.createElement('small');badge.className='trace-origin';badge.textContent='RF 數值規約：'+(t.projectionVersion===2?'工程 V2':'相容 V1');li.append(badge);
+            if(p.kind==='xy'&&!t.derivation)li.append(btn(t.projectionVersion===2?'切換為相容 V1':'切換為工程 V2',()=>{
+                if(!confirm('切換此原始曲線的數值規約？標記必須仍有效；已建立的衍生曲線保留原本運算規約。可復原。'))return;
+                if(dispatch({type:'trace-projection',plotId:p.id,traceId:t.id,version:t.projectionVersion===2?undefined:2}))report('已切換 RF 數值規約，可復原');
+            }));
+        }
         li.append(traceStyleControls(t, next => {
             edit(next);
         }, e => { report(String(e)); }));
