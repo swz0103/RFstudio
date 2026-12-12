@@ -1,6 +1,7 @@
 """Data library: original bytes, metadata, history and derived reference protection."""
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from project_dialog import confirm_project_replacement
 import hashlib,json
 root=Path(__file__).resolve().parents[2]
 html=(root/'release/RF_Studio_R2_M1_preview.html').read_text()
@@ -14,7 +15,7 @@ with sync_playwright() as pw:
   with p.expect_download() as dl:p.click(id)
   data=Path(dl.value.path()).read_bytes();p.wait_for_function("!document.querySelector('main > .bar').inert");return data
  def load(data):
-  p.locator('#project').set_input_files({'name':'test.rfproject','mimeType':'application/octet-stream','buffer':data});p.wait_for_function("!document.querySelector('main > .bar').inert && document.querySelector('#status').textContent.includes('完整性驗證通過')")
+  p.locator('#project').set_input_files({'name':'test.rfproject','mimeType':'application/octet-stream','buffer':data});confirm_project_replacement(p);p.wait_for_function("!document.querySelector('main > .bar').inert && document.querySelector('#status').textContent.includes('完整性驗證通過')")
  pick(aid);assert detail.locator('tbody tr').count()==3;assert detail.locator('tbody tr').nth(1).locator('td').nth(1).inner_text()=='—';assert p.locator('#current').input_value()==aid
  original_svg=p.locator('#chart svg').evaluate('(n)=>n.outerHTML');detail.get_by_label('資料顯示名稱').fill('測試 <A>');detail.get_by_role('button',name='套用名稱').click();assert '測試 <A>' in detail.locator('h3').inner_text();assert p.locator('#chart svg').evaluate('(n)=>n.outerHTML')==original_svg
  lib.get_by_label('搜尋來源').fill('測試');assert items.count()==1;lib.get_by_label('搜尋來源').fill('A.csv');assert items.count()==1;lib.get_by_label('搜尋來源').fill('not found');assert items.count()==0;lib.get_by_label('搜尋來源').fill('');assert items.count()==2

@@ -1,6 +1,7 @@
 """Overview layout: view-only SVG comparison, responsive columns, persistence and history."""
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from project_dialog import confirm_project_replacement
 import json, hashlib, io, zipfile
 root=Path(__file__).resolve().parents[2]
 html=(root/'release/RF_Studio_R2_M1_preview.html').read_text()
@@ -31,7 +32,7 @@ with sync_playwright() as pw:
  binary=save('#saveBinary');manifest=json.loads(binary[76:76+int.from_bytes(binary[8:12],'little')]);assert manifest['overviewColumns']==3 and manifest['plots'][0]['tile']=={'span':2,'minHeight':400}
  compat=save('#saveProject');assert json.loads(compat)['overviewColumns']==3
  def load(data):
-  p.locator('#project').set_input_files({'name':'project.rfproject','mimeType':'application/octet-stream','buffer':data});p.wait_for_function("!document.querySelector('main > .bar').inert && document.querySelector('#status').textContent.includes('專案')")
+  p.locator('#project').set_input_files({'name':'project.rfproject','mimeType':'application/octet-stream','buffer':data});confirm_project_replacement(p);p.wait_for_function("!document.querySelector('main > .bar').inert && document.querySelector('#status').textContent.includes('專案')")
  for data in [binary,compat]:
   columns.select_option('1');load(data);assert columns.input_value()=='3';assert cards.first.get_attribute('data-span')=='2';assert cards.locator('.plot-canvas svg').evaluate_all('(nodes)=>nodes.map(n=>{const c=n.cloneNode(true);c.removeAttribute("style");c.querySelector("[data-legend]")?.removeAttribute("style");return c.outerHTML})')==svg
  bad=json.loads(compat);bad['overviewColumns']=99;load(json.dumps(bad).encode());assert '失敗' in p.locator('#status').inner_text();assert columns.input_value()=='3'

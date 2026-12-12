@@ -1,6 +1,7 @@
 """RF radius, sampled marker metadata, portable legacy appearance and migration."""
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from project_dialog import confirm_project_replacement
 import csv,hashlib,io,json,math
 root=Path(__file__).resolve().parents[2]
 html=(root/'release/RF_Studio_R2_M1_preview.html').read_text()
@@ -12,7 +13,7 @@ with sync_playwright() as pw:
         with p.expect_download() as dl:p.click(selector)
         content=dl.value.path().read_bytes();idle();return content
     def load(content):
-        upload('#project','test.rfproject',content);p.wait_for_function("document.querySelector('#status').textContent.includes('完整性驗證通過')");idle()
+        upload('#project','test.rfproject',content);confirm_project_replacement(p);p.wait_for_function("document.querySelector('#status').textContent.includes('完整性驗證通過')");idle()
     upload('#file','markers.s2p',b'# Hz S RI R 75\n1000000000 .2 .3 .7 -.4 .05 .02 -.3 .1\n2000000000 1 0 .6 -.2 .08 -.03 -.4 .2\n3000000000 2 0 .4 .1 .1 .2 .3 .2\n4000000000 0 0 0 0 0 0 0 0');p.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析')");idle()
     p.click('#addPlot');c=p.locator('.plot-card');c.get_by_role('button',name='加入曲線').click();c.get_by_label('圖表類型').select_option('smith');p.locator('#plotNavigation [data-nav-key^="plot:"]').click()
     def radius(value):

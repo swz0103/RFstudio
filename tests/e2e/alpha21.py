@@ -1,6 +1,7 @@
 """Intrinsic ratio, exported dimensions, focus isolation and persistence."""
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from project_dialog import confirm_project_replacement
 from PIL import Image
 from xml.etree import ElementTree as ET
 import hashlib,json,io,zipfile,math
@@ -44,7 +45,7 @@ with sync_playwright() as pw:
  binary=save('#saveBinary');compat=save('#saveProject');assert json.loads(compat)['plots'][0]['aspectRatio']==2
  for data in [binary,compat]:
   ratio(0);assert svg.get_attribute('viewBox')==original
-  p.locator('#project').set_input_files({'name':'test.rfproject','mimeType':'application/octet-stream','buffer':data});p.wait_for_function("!document.querySelector('main > .bar').inert && document.querySelector('#status').textContent.includes('完整性驗證通過')");assert svg.get_attribute('viewBox')=='0 0 900 450'
+  p.locator('#project').set_input_files({'name':'test.rfproject','mimeType':'application/octet-stream','buffer':data});confirm_project_replacement(p);p.wait_for_function("!document.querySelector('main > .bar').inert && document.querySelector('#status').textContent.includes('完整性驗證通過')");assert svg.get_attribute('viewBox')=='0 0 900 450'
  bad=json.loads(compat);bad['plots'][0]['aspectRatio']=9;p.locator('#project').set_input_files({'name':'bad.rfproject','mimeType':'application/json','buffer':json.dumps(bad).encode()});p.wait_for_function("!document.querySelector('main > .bar').inert && document.querySelector('#status').textContent.includes('失敗')");assert svg.get_attribute('viewBox')=='0 0 900 450'
  p.locator('#plotWorkspace > details > summary').click();p.select_option('#batchFormat','png');p.fill('#exportWidth','1200');p.fill('#exportDpi','300');data=save('#batchExport');z=zipfile.ZipFile(io.BytesIO(data));assert z.testzip() is None;im=Image.open(io.BytesIO(z.read('chart-001.png')));assert im.size==(1200,600) and abs(im.info['dpi'][0]-300)<.1
  print('PASS: both projects, invalid ratio rejection without state loss, PNG batch 1200x600 300 DPI')

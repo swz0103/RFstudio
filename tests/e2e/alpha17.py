@@ -1,6 +1,7 @@
 """Plot page end-to-end: state, history, compatibility and render isolation."""
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from project_dialog import confirm_project_replacement
 import hashlib,json,zipfile,io
 root=Path(__file__).resolve().parents[2]
 html=(root/'release/RF_Studio_R2_M1_preview.html').read_text()
@@ -41,7 +42,7 @@ with sync_playwright() as pw:
         p.locator('#plotWorkspace > details > summary').click();batch=save('#batchExport')
     assert len(zipfile.ZipFile(io.BytesIO(batch)).namelist())==2
     def load(data):
-        p.locator('#project').set_input_files({'name':'project.rfproject','mimeType':'application/octet-stream','buffer':data});p.wait_for_function("!document.querySelector('main > .bar').inert && document.querySelector('#status').textContent.includes('專案')")
+        p.locator('#project').set_input_files({'name':'project.rfproject','mimeType':'application/octet-stream','buffer':data});confirm_project_replacement(p);p.wait_for_function("!document.querySelector('main > .bar').inert && document.querySelector('#status').textContent.includes('專案')")
     allbtn.click();load(binary);assert headings()==['圖表 2'];assert tab_keys()==keys[::-1]
     allbtn.click();load(compat);assert headings()==['圖表 2'];assert tab_keys()==keys[::-1]
     bad=json.loads(compat);bad['plotView']='missing';load(json.dumps(bad).encode());assert '失敗' in p.locator('#status').inner_text();assert headings()==['圖表 2']

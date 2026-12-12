@@ -1,5 +1,6 @@
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from project_dialog import confirm_project_replacement
 import hashlib,json,struct
 root=Path(__file__).resolve().parents[2]
 html=(root/'release/RF_Studio_R2_M1_preview.html').read_text()
@@ -12,7 +13,7 @@ with sync_playwright() as pw:
     def upload(data):
         p.evaluate("document.querySelector('#status').textContent='測試載入中'")
         p.locator('#project').set_input_files({'name':'test.rfproject','mimeType':'application/octet-stream','buffer':data})
-    upload(b);p.wait_for_function("document.querySelector('#status').textContent.includes('專案完整性驗證通過')");assert p.locator('.plot-card').count()==1;assert '3.00000, 4.00000' in p.locator('.marker-list').first.inner_text();print('PASS: binary project restores source, plot, marker')
+    upload(b);confirm_project_replacement(p);p.wait_for_function("document.querySelector('#status').textContent.includes('專案完整性驗證通過')");assert p.locator('.plot-card').count()==1;assert '3.00000, 4.00000' in p.locator('.marker-list').first.inner_text();print('PASS: binary project restores source, plot, marker')
     for pos in [76,len(b)-1]:
         bad=bytearray(b);bad[pos]^=1;upload(bytes(bad));p.wait_for_function("document.querySelector('#status').textContent.includes('專案載入失敗')");assert '雜湊' in p.locator('#status').inner_text();assert p.locator('.plot-card').count()==1;assert '3.00000, 4.00000' in p.locator('.marker-list').first.inner_text()
     print('PASS: damaged metadata or data rejected without replacing active plot')

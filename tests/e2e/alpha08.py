@@ -1,5 +1,6 @@
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from project_dialog import confirm_project_replacement
 from PIL import Image
 import hashlib,json,zipfile,io
 root=Path(__file__).resolve().parents[2]; html=(root/'release/RF_Studio_R2_M1_preview.html').read_text()
@@ -21,6 +22,6 @@ with sync_playwright() as pw:
     raw=json.dumps(v).encode()
     with p.expect_download() as dl:p.locator('#legacy').set_input_files({'name':'old.rfplot.json','mimeType':'application/json','buffer':raw})
     data=dl.value.path().read_bytes();a=json.loads(data);assert len(a['plots'])==2 and a['plots'][0]['markers'][0]['index']==2;assert p.locator('.plot-card').count()==2;assert hashlib.sha256(raw).hexdigest() in p.locator('#status').inner_text();print('PASS: multi-page legacy XY migration, original hash, separate download')
-    p.locator('#project').set_input_files({'name':'migrated.rfproject','mimeType':'application/json','buffer':data});p.wait_for_function("document.querySelector('#status').textContent.includes('專案完整性驗證通過')");assert p.locator('.plot-card').count()==2;assert '2.00000, -4.00000' in p.locator('.marker-list').first.inner_text();print('PASS: migrated project opened; exact marker retained')
+    p.locator('#project').set_input_files({'name':'migrated.rfproject','mimeType':'application/json','buffer':data});confirm_project_replacement(p);p.wait_for_function("document.querySelector('#status').textContent.includes('專案完整性驗證通過')");assert p.locator('.plot-card').count()==2;assert '2.00000, -4.00000' in p.locator('.marker-list').first.inner_text();print('PASS: migrated project opened; exact marker retained')
     v['pages'][0]['snapshot']['mode']='invalid';p.locator('#legacy').set_input_files({'name':'bad.rfplot.json','mimeType':'application/json','buffer':json.dumps(v).encode()});p.wait_for_function("document.querySelector('#status').textContent.includes('舊工作區遷移失敗')");assert p.locator('.plot-card').count()==2;print('PASS: unsupported legacy mode rejected without replacing active project')
     p.fill('#exportWidth','1800');p.screenshot(path=str(root/'release/alpha08-preview.png'),full_page=True);p.set_viewport_size({'width':384,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors;print('PASS: mobile width; no page exceptions; IndexedDB not tested; crypto bridge only if unavailable');browser.close()

@@ -1,6 +1,7 @@
 """Explicit point display count; Polar appearance, template, actual project and export."""
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from project_dialog import confirm_project_replacement
 import hashlib,json
 root=Path(__file__).resolve().parents[2]
 html=(root/'release/RF_Studio_R2_M1_preview.html').read_text()
@@ -12,7 +13,7 @@ with sync_playwright() as pw:
         raw=dl.value.path().read_bytes();idle();return raw
     def upload(selector,name,raw):p.locator(selector).set_input_files({'name':name,'mimeType':'application/octet-stream','buffer':raw})
     def load(raw):
-        upload('#project','test.rfproject',raw);p.wait_for_function("document.querySelector('#status').textContent.includes('完整性驗證通過')");idle()
+        upload('#project','test.rfproject',raw);confirm_project_replacement(p);p.wait_for_function("document.querySelector('#status').textContent.includes('完整性驗證通過')");idle()
     upload('#file','test.s1p',b'# GHz S RI R 75\n'+b'\n'.join(f'{i} {i/20} {(.5-i/30):.8f}'.encode() for i in range(1,11)));p.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析')");idle();p.click('#addPlot');c=p.locator('.plot-card');c.get_by_role('button',name='加入曲線').click();p.locator('#plotNavigation [data-nav-key^="plot:"]').click();svg=c.locator('.plot-canvas svg')
     c.get_by_text('標記',exact=True).click() if not c.get_by_placeholder('X 值').is_visible() else None
     c.get_by_placeholder('X 值').fill('5');c.get_by_role('button',name='新增標記',exact=True).click();before=json.loads(download('#saveProject'))
