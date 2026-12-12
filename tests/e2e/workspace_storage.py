@@ -27,6 +27,12 @@ try:
   page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.goto(url)
   # Start with a genuine version-2 raw library before any app storage access.
   page.evaluate("""async()=>{await new Promise((ok,fail)=>{const r=indexedDB.open('rf-studio-r2',2);r.onupgradeneeded=()=>r.result.createObjectStore('rawSources',{keyPath:'id'});r.onsuccess=()=>{r.result.close();ok()};r.onerror=()=>fail(r.error)})}""")
+  blocker=context.new_page();blocker.goto(url)
+  blocker.evaluate("""async()=>{window.blocker=await new Promise((ok,fail)=>{const r=indexedDB.open('rf-studio-r2',2);r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)})}""")
+  page.click('#saved');status(page,'資料庫升級被其他視窗阻擋')
+  blocker.evaluate('()=>window.blocker.close()');blocker.close()
+  page.click('#saved');status(page,'已讀取清單')
+  print('PASS: actual blocked v2 upgrade rejects and retry succeeds after connection closes')
   page.locator('#file').set_input_files({'name':'test.s1p','mimeType':'text/plain','buffer':raw});status(page,'已解析並保存原始檔')
   page.select_option('#mode','phase');page.click('#addPlot')
   card=page.locator('.plot-card').first;card.get_by_role('button',name='加入曲線').click()
@@ -52,13 +58,26 @@ try:
   assert '未保存變更' in page.locator('#workspaceSaveState').inner_text()
   other.reload();restore(other);assert export_json(other)==latest
   print('PASS: real write abort leaves previous checkpoint readable')
+  # Inject quota error at the write boundary, with a real transaction (not a measured quota exhaustion).
+  page.evaluate("""()=>{window.originalPut=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(...a){if(this.name==='workspaceSnapshots'&&a[0].id==='current')throw new DOMException('injected quota failure','QuotaExceededError');return window.originalPut.apply(this,a)}}""")
+  page.click('#saveWorkspace');status(page,'QuotaExceededError')
+  page.evaluate("()=>{IDBObjectStore.prototype.put=window.originalPut}")
+  other.reload();restore(other);assert export_json(other)==latest
+  print('PASS: injected quota error aborts both slots; current checkpoint preserved')
   # Tamper the persisted archive; restore must reject without replacing the open project.
   other.evaluate("""async()=>{await new Promise((ok,fail)=>{const r=indexedDB.open('rf-studio-r2',3);r.onsuccess=()=>{const db=r.result,tx=db.transaction('workspaceSnapshots','readwrite'),st=tx.objectStore('workspaceSnapshots'),get=st.get('current');get.onsuccess=()=>{const v=get.result;v.archive=new Blob(['invalid archive']);st.put(v)};tx.oncomplete=()=>{db.close();ok()};tx.onabort=()=>{db.close();fail(tx.error)}};r.onerror=()=>fail(r.error)})}""")
   other.click('#restoreWorkspace');status(other,'本機工作區還原失敗')
   assert export_json(other)==latest
   other.click('#saved');other.wait_for_function("document.querySelector('#savedList').options.length===1")
   assert other.locator('#savedList').input_value()==hashlib.sha256(raw).hexdigest()
-  assert not errors,errors
   print('PASS: corrupt checkpoint rejected; live state and independent raw library preserved')
+  # Previous is the first saved checkpoint (before the column count changed).
+  other.once('dialog',lambda dialog:dialog.accept());other.click('#recoverWorkspace');status(other,'已復原上一版')
+  assert '未保存變更' in other.locator('#workspaceSaveState').inner_text();assert export_json(other)==before
+  save(other);other.reload();restore(other);assert export_json(other)==before
+  # Repair must not rotate the corrupted current into the previous slot.
+  other.once('dialog',lambda dialog:dialog.accept());other.click('#recoverWorkspace');status(other,'已復原上一版');assert export_json(other)==before
+  print('PASS: verified previous recovery, dirty state, repair, damaged current never replaces backup')
+  assert not errors,errors
   b.close()
 finally:server.shutdown()

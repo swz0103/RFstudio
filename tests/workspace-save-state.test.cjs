@@ -16,3 +16,8 @@ test('invalid acknowledgement cannot replace a known saved revision',()=>{
  for(const [g,r] of [['',1],['b',-1],['b',NaN],['b',1.5]])assert.throws(()=>s.acknowledge(g,r));
  assert.equal(s.generation,'a');assert.equal(s.savedRevision,2);
 });
+
+test('recovering previous checkpoint keeps CAS generation but never acknowledges the current revision',()=>{
+ const s=new WorkspaceSaveState();s.acknowledge('old',5);s.recover('current');assert.equal(s.generation,'current');assert.equal(s.savedRevision,null);assert.equal(s.isSaved(5),false);
+ s.recover(null);assert.equal(s.generation,null);assert.equal(s.savedRevision,null);
+});

@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.10（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.11（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -276,7 +276,9 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - S1 工作區快照切片：`model/workspace-state.ts` 定義可保存的 preview descriptor、plotView、overviewColumns 及 revision snapshot。Controller 持有權威 presentation，讀取獨立快照；圖表/來源變更與 undo/redo 會清除失效引用，導航不進工程 Undo/Redo，避免重做被導航清除。revision 於有效工程或導航變更、reset、undo/redo 遞增，不隨 no-op 變動；為未來保存回報提供基準，尚未實作 dirty/save acknowledgement。Web 由快照渲染預覽、選取及版面；DOM 只提出變更，專案匯出使用單次 snapshot，載入在既有 parsed preflight 後一起 reset 工程與 presentation。沿用 codec 格式，新增 6 組單元測試；Alpha 0.4 瀏覽器測試增加 preview/工作表、總覽及圖表分頁完整 roundtrip，以及未提交 DOM 草稿不進專案的驗證。CI 待驗收。工程狀態已提交後 UI 刷新失敗不得逆轉有效歷史。 
 - [S1 工作區快照 CI 48793193130](https://github.com/swz0103/RFstudio/actions/runs/48793193130)（`51b44f7`）實際通過 197/197 Node、9/9 runner、29/29 瀏覽器及儲存回歸，確認 presentation roundtrip 與未提交 DOM 草稿不進專案。
 - S1 本機持久化切片：IndexedDB v3 加入 workspaceSnapshots，完整 binary Blob（既有 codec 的 manifest SHA-256、逐來源 SHA-256、工程/檢視 metadata）作單一原子 checkpoint；原始 rawSources library 保留且不作 restore 相依。選擇單 record 而非多 store 交易以避免跨引用孤兒、複雜 GC 和新 codec，代價為與 raw library 重複儲存、每次保存完整封裝。每 origin 一份、明示保存/還原，無自動保存；嚴格 durability 提示非斷電保證。交易內 CAS generation（128-bit random token）拒絕舊分頁寫入；成功 commit 後讀回並解碼檢查才確認 revision。保存與匯出區分，dirty badge 持續顯示；開啟外部檔案不代表本機已保存。還原先解碼/解析/圖表預檢，再 reset；歷史不永久化。新增 2 項 Node 測試、1 組 localhost 真實 IDB browser suite（v2 升級、完整 roundtrip、跨分頁 stale、實際 abort、損毀），runner 現為 30 組，待對應 CI 驗收。
-- S1 尚未結案：真實 quota/blocked/視窗關閉、資料損毀後安全重置策略、讀回驗證失敗後的處理、峰值記憶體及自動保存策略待處理。單一 checkpoint 不代表多版本備份，不保證永久保留；仍需匯出可攜專案。style library、相機/焦點仍為 session/transient。
+- [S1 本機持久化 CI 48794627908](https://github.com/swz0103/RFstudio/actions/runs/48794627908)（`6045c14`）199/199 Node、9/9 runner、30/30 browser，實際驗證 v2 升級、完整 checkpoint roundtrip、跨分頁拒絕、真實 IDB abort、損毀拒絕及 raw library 保留。
+- S1 儲存可靠性切片：同 store 的 current/previous 兩個 slots 在同一交易更新，僅將已解碼驗證的 current 轉為 previous；新 archive 寫入前驗證，CAS 仍以 current generation 保護，寫入後讀回失敗明示「交易已完成但未確認」，不宣稱已保存。使用者明示復原上一版，預檢通過才載入為 dirty 工作區，保留當下 current CAS token，下一次保存可修復有效 generation 的損毀 archive，且不將損毀 current 轉為 backup。識別自身損毀時拒絕覆寫，需匯出可攜檔後另設安全重置策略。上限兩份 checkpoint，原始 library 仍獨立；新增 1 項 Node 測試，擴充既有 localhost 測試：真實 IDB blocked/retry、注入 QuotaExceededError（不是實際耗盡配額）、兩 slot abort、備份復原及修復。實際結果以本提交 CI 為準。
+- S1 尚未結案：實際 quota exhaustion、視窗關閉及斷電限制、識別損毀安全重置、讀回失敗注入驗證、峰值記憶體與效能及自動保存策略待處理。備份只保留上一個有效版本、不保證永久保留；仍需匯出可攜專案。style library、相機/焦點仍為 session/transient。
 
 ## 11. 依賴導向的開發順序
 

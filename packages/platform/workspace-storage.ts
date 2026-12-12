@@ -3,34 +3,61 @@ import {LIMITS} from '../model/source-policy';
 import type {WorkspaceSnapshot} from '../model/workspace-state';
 import {openStorage} from './storage';
 
-const STORE='workspaceSnapshots',KEY='current';
-interface StoredWorkspace {id:typeof KEY;schema:1;generation:string;revision:number;archive:Blob}
+const STORE='workspaceSnapshots',CURRENT='current',PREVIOUS='previous';
+type Slot=typeof CURRENT|typeof PREVIOUS;
+interface StoredWorkspace {id:Slot;schema:1;generation:string;revision:number;archive:Blob}
 export class WorkspaceConflictError extends Error {
  constructor(){super('本機工作區已由其他視窗或工作階段變更；請先還原本機工作區。');}
 }
-function validateRecord(value:unknown):StoredWorkspace{
+export class WorkspaceReadbackError extends Error {
+ constructor(cause:unknown){super('寫入交易已完成，但讀回驗證失敗；請勿視為已保存，請還原本機工作區或復原上一版。',{cause});}
+}
+function validateRecord(value:unknown,slot:Slot):StoredWorkspace{
  const v=value as Partial<StoredWorkspace>|null;
- if(!v||v.id!==KEY||v.schema!==1||typeof v.generation!=='string'||!/^[0-9a-f]{32}$/.test(v.generation)||!Number.isSafeInteger(v.revision)||v.revision!<0||!(v.archive instanceof Blob)||v.archive.size>76+LIMITS.metadataBytes+LIMITS.totalBytes)throw Error('本機工作區紀錄格式錯誤');
+ if(!v||v.id!==slot||v.schema!==1||typeof v.generation!=='string'||!/^[0-9a-f]{32}$/.test(v.generation)||!Number.isSafeInteger(v.revision)||v.revision!<0||!(v.archive instanceof Blob)||v.archive.size>76+LIMITS.metadataBytes+LIMITS.totalBytes)throw Error('本機工作區紀錄格式錯誤');
  return v as StoredWorkspace;
 }
 function generation(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');}
-async function readRecord():Promise<StoredWorkspace|undefined>{
+async function readSlots():Promise<{current:unknown;previous:unknown}>{
  const db=await openStorage();
  try{return await new Promise((ok,fail)=>{
-  const tx=db.transaction(STORE,'readonly'),req=tx.objectStore(STORE).get(KEY);
-  tx.oncomplete=()=>{try{ok(req.result===undefined?undefined:validateRecord(req.result));}catch(e){fail(e)}};
+  const tx=db.transaction(STORE,'readonly'),st=tx.objectStore(STORE),current=st.get(CURRENT),previous=st.get(PREVIOUS);
+  tx.oncomplete=()=>ok({current:current.result,previous:previous.result});
   tx.onabort=()=>fail(tx.error??Error('工作區讀取交易取消'));
   tx.onerror=()=>fail(tx.error??Error('工作區讀取失敗'));
  });}finally{db.close();}
 }
-/** Encode immutable source bytes + metadata with the existing checked binary codec.
- * A single IDB record is the atomic checkpoint; the separate raw library is not
- * a dependency of restore and is never deleted by a checkpoint replacement. */
+function currentToken(value:unknown):string|null{
+ if(value===undefined)return null;
+ // A corrupt archive can be recovered, but unknown/malformed generation is
+ // deliberately not an authorization to overwrite an unrecognized record.
+ const token=(value as Partial<StoredWorkspace>|null)?.generation;
+ if(typeof token!=='string'||!/^[0-9a-f]{32}$/.test(token))throw Error('本機工作區識別損毀；請先匯出目前專案，不可直接覆寫');
+ return token;
+}
+async function decode(value:unknown,slot:Slot){
+ const record=validateRecord(value,slot);
+ // Local checkpoints must be binary, not an arbitrary compatible JSON file.
+ const magic=new Uint8Array(await record.archive.slice(0,8).arrayBuffer());
+ if(String.fromCharCode(...magic)!=='RFSBIN01')throw Error('本機工作區封裝格式錯誤');
+ const project=await unpackProject(record.archive);
+ return {record,project};
+}
+/** Encode and verify before opening the write transaction. Rotate only a verified
+ * current checkpoint into previous; both slots change in one transaction. */
 export async function saveWorkspace(snapshot:WorkspaceSnapshot,expectedGeneration:string|null):Promise<{generation:string;revision:number}>{
  if(!Number.isSafeInteger(snapshot.revision)||snapshot.revision<0)throw Error('工作區修訂號錯誤');
  const revision=snapshot.revision;
+ const observed=await readSlots();
+ if(currentToken(observed.current)!==expectedGeneration)throw new WorkspaceConflictError();
+ let previous:StoredWorkspace|undefined;
+ if(observed.current!==undefined){
+  try{previous={...(await decode(observed.current,CURRENT)).record,id:PREVIOUS};}
+  catch{ /* Preserve the prior backup instead of rotating a damaged current. */ }
+ }
  const archive=await packBinary([...snapshot.sources],snapshot.plots,snapshot.view,snapshot.plotView,snapshot.overviewColumns);
- const next:StoredWorkspace={id:KEY,schema:1,generation:generation(),revision,archive};
+ const next:StoredWorkspace={id:CURRENT,schema:1,generation:generation(),revision,archive};
+ await decode(next,CURRENT);
  const db=await openStorage();
  try{await new Promise<void>((ok,fail)=>{
   const tx=db.transaction(STORE,'readwrite',{durability:'strict'}),st=tx.objectStore(STORE);
@@ -38,24 +65,32 @@ export async function saveWorkspace(snapshot:WorkspaceSnapshot,expectedGeneratio
   tx.oncomplete=()=>ok();
   tx.onabort=()=>fail(cause??tx.error??Error('工作區儲存交易取消'));
   tx.onerror=()=>{ /* onabort reports the transaction failure */ };
-  const req=st.get(KEY);
+  const req=st.get(CURRENT);
   req.onsuccess=()=>{
    try{
-    // CAS check and put must execute within the same readwrite transaction.
-    const current=req.result===undefined?null:validateRecord(req.result).generation;
-    if(current!==expectedGeneration)throw new WorkspaceConflictError();
+    if(currentToken(req.result)!==expectedGeneration)throw new WorkspaceConflictError();
+    if(previous)st.put(previous);
     st.put(next);
-   }catch(e){cause=e;tx.abort();}
+   }catch(e){cause=e;try{tx.abort()}catch{/* Already aborted. */}}
   };
  });}finally{db.close();}
- // A completed transaction is not yet a verified acknowledgement.
- const stored=await readRecord();
- if(!stored||stored.generation!==next.generation||stored.revision!==revision)throw new WorkspaceConflictError();
- await unpackProject(stored.archive);
+ try{
+  const {current}=await readSlots(),stored=validateRecord(current,CURRENT);
+  if(stored.generation!==next.generation||stored.revision!==revision)throw new WorkspaceConflictError();
+  await decode(stored,CURRENT);
+ }catch(e){throw new WorkspaceReadbackError(e);}
  return {generation:next.generation,revision};
 }
 export async function readWorkspace(){
- const stored=await readRecord();if(!stored)return undefined;
- const project=await unpackProject(stored.archive);
- return {generation:stored.generation,revision:stored.revision,project};
+ const {current}=await readSlots();if(current===undefined)return undefined;
+ const {record,project}=await decode(current,CURRENT);
+ return {generation:record.generation,revision:record.revision,project};
+}
+/** Explicit recovery, never an implicit fallback: keep the current CAS token so
+ * the next save can repair a damaged current without overwriting a newer writer. */
+export async function readPreviousWorkspace(){
+ const slots=await readSlots();if(slots.previous===undefined)return undefined;
+ const expectedGeneration=currentToken(slots.current);
+ const {record,project}=await decode(slots.previous,PREVIOUS);
+ return {expectedGeneration,revision:record.revision,project};
 }

@@ -12,4 +12,6 @@ export class WorkspaceSaveState {
  }
  /** Opening a file is not proof of a local save. Preserve CAS expectation. */
  invalidate(){this.#revision=null;}
+ /** A recovered prior checkpoint is a dirty working copy, not the current save. */
+ recover(expectedGeneration:string|null){if(expectedGeneration!==null&&!expectedGeneration)throw Error('儲存確認格式錯誤');this.#generation=expectedGeneration;this.#revision=null;}
 }

@@ -30,7 +30,7 @@ import {migrateLegacy} from '../../packages/project/legacy';
 import {exportPlotBatch} from '../../packages/app/export-plot-batch';
 import {WorkspaceController} from '../../packages/app/workspace-controller';
 import {WorkspaceSaveState} from '../../packages/app/workspace-save-state';
-import {readWorkspace,saveWorkspace} from '../../packages/platform/workspace-storage';
+import {readWorkspace,readPreviousWorkspace,saveWorkspace,WorkspaceReadbackError} from '../../packages/platform/workspace-storage';
 import type {PlotCommand} from '../../packages/app/plot-commands';
 import {intersections,curveCsv,MathOp} from '../../packages/chart/operations';
 import {viewportControls,clearViewportTools} from './viewport-controls';
@@ -149,7 +149,7 @@ $('saveWorkspace').onclick=()=>workspaceTask(async()=>{
   const result=await saveWorkspace(snapshot,saveState.generation);
   saveState.acknowledge(result.generation,result.revision);syncSaveState();
   status.textContent='本機工作區保存成功，已讀回驗證';
- }catch(e){status.textContent='本機工作區保存失敗：'+String(e);}
+ }catch(e){if(e instanceof WorkspaceReadbackError)saveState.invalidate();status.textContent='本機工作區保存失敗：'+String(e);}
 });
 $('restoreWorkspace').onclick=()=>{
  if(transaction.busy)return;
@@ -161,6 +161,17 @@ $('restoreWorkspace').onclick=()=>{
    publishLoadedProject(stored.project);saveState.acknowledge(stored.generation,workspace.revision);syncSaveState();
    status.textContent='本機工作區還原成功，完整性驗證通過';
   }catch(e){status.textContent='本機工作區還原失敗：'+String(e);}
+ });
+};
+$('recoverWorkspace').onclick=()=>{
+ if(transaction.busy||!confirm('復原上一版會取代目前工作區，但不會直接覆寫本機保存。確認繼續？'))return;
+ return workspaceTask(async()=>{
+  try{
+   const stored=await readPreviousWorkspace();if(!stored)throw Error('尚無上一版備份');
+   await preparePlotLoad(stored.project,parseAsync);
+   publishLoadedProject(stored.project);saveState.recover(stored.expectedGeneration);syncSaveState();
+   status.textContent='已復原上一版；尚未保存，請確認後保存本機工作區';
+  }catch(e){status.textContent='上一版復原失敗：'+String(e);}
  });
 };
 $<HTMLInputElement>('project').onchange=e=>{const input=e.target as HTMLInputElement,f=input.files?.[0];input.value='';if(!f)return;return workspaceTask(async()=>{try{const a=await unpackProject(f);await preparePlotLoad(a,parseAsync);publishLoadedProject(a);saveState.invalidate();syncSaveState();status.textContent='專案完整性驗證通過，已載入'}catch(e){status.textContent='專案載入失敗：'+String(e)}});};
