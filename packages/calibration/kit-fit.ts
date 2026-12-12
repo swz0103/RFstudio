@@ -3,7 +3,11 @@ import {type Complex,add,sub,mul,div,scale,magnitude} from '../rf-core/complex';
 const c=(re:number,im=0):Complex=>({re,im}),one=c(1);
 export interface KitOffset {delayPs:number;lossGohmPerS:number;offsetZ0:number}
 export type KitKind='open'|'short'|'load'|'thru';
-function sqrt(z:Complex):Complex{const m=magnitude(z),re=Math.sqrt(Math.max(0,(m+z.re)/2));return c(re,re===0?Math.sqrt(Math.max(0,(m-z.re)/2))*(z.im<0?-1:1):z.im/(2*re));}
+function sqrt(z:Complex):Complex{
+ const m=magnitude(z);if(m===0)return c(0);
+ if(z.re>=0){const re=Math.sqrt((m+z.re)/2);return c(re,z.im/(2*re));}
+ const im=Math.sqrt((m-z.re)/2)*(z.im<0?-1:1);return c(z.im===0?0:z.im/(2*im),im);
+}
 function validate(o:KitOffset){if(![o.delayPs,o.lossGohmPerS,o.offsetZ0].every(Number.isFinite)||o.delayPs<0||o.lossGohmPerS<0||o.offsetZ0<=0||o.delayPs===0&&o.lossGohmPerS!==0)throw Error('Invalid Offset Delay / Loss / Z0');}
 /** Keysight AN 1287-11 integrated RLCG model, not constant dB.
  * R=loss*delay*sqrt(f/1GHz), L=delay*Zoff+R/omega, C=delay/Zoff, G=0. */
@@ -42,13 +46,33 @@ export function fitReflectionKit(n:NetworkView,kind:'open'|'short'|'load',o:KitO
  const y=g.map((v,i)=>kind==='open'?div(sub(one,v),scale(add(one,v),z)).im/(2*Math.PI*f[i]):div(scale(add(one,v),z),sub(one,v)).im/(2*Math.PI*f[i])),a=polyfit(f,y,order),prefix=kind==='open'?'C':'L';
  return report(kind,o,z,out,Object.fromEntries(a.map((v,i)=>[prefix+i,v])),hz=>{const v=evalPoly(a,hz),q=kind==='open'?c(0,2*Math.PI*hz*v*z):c(0,2*Math.PI*hz*v/z);return [embed(kind==='open'?div(sub(one,q),add(one,q)):div(sub(q,one),add(q,one)),kitLine(hz,o,z))];},limit);
 }
-/** Local bounded-search fit on up to 256 samples; validate ALL selected points.
+/** Local damped least-squares fit on up to 256 samples; validate ALL selected points.
  * Initial delay must be near physical phase branch; no global optimum claim. */
 export function fitThruKit(n:NetworkView,seed:KitOffset,min:number,max:number,limit:number){
  validate(seed);limitCheck(limit);const {z,out}=read(n,2,min,max),m=Math.min(256,out.length),samples=Array.from({length:m},(_,i)=>out[Math.round(i*(out.length-1)/(m-1))]);
- const score=(o:KitOffset)=>{try{return samples.reduce((sum,q)=>sum+kitLine(q.f,o,z).reduce((a,v,j)=>a+magnitude(sub(v,q.s[j]))**2,0),0);}catch{return Infinity;}};
- let a=[seed.delayPs,seed.lossGohmPerS,seed.offsetZ0],step=[Math.max(.01,seed.delayPs*.2),Math.max(.01,seed.lossGohmPerS*.5),Math.max(.1,seed.offsetZ0*.1)];const offset=(v:number[]):KitOffset=>({delayPs:v[0],lossGohmPerS:v[1],offsetZ0:v[2]});let best=score(offset(a));
- for(let iter=0;iter<100;iter++){let improved=false;for(let j=0;j<3;j++)for(const sign of [-1,1]){const next=[...a];next[j]+=sign*step[j];if(next[0]<0||next[1]<0||next[2]<=0)continue;const s=score(offset(next));if(s<best){best=s;a=next;improved=true;}}if(!improved)step=step.map(v=>v*.5);if(Math.max(...step)<1e-7)break;}
+ // Normalize the variables, finite-difference Jacobian and damped
+ // least-squares solve. Trial steps are accepted only on lower objective.
+ const scales=[Math.max(1,seed.delayPs),Math.max(1,seed.lossGohmPerS),seed.offsetZ0];
+ const offset=(v:number[]):KitOffset=>({delayPs:v[0]*scales[0],lossGohmPerS:v[1]*scales[1],offsetZ0:v[2]*scales[2]});
+ const residual=(a:number[])=>{const o=offset(a);const v:number[]=[];for(const q of samples){const model=kitLine(q.f,o,z);for(let j=0;j<4;j++){v.push(model[j].re-q.s[j].re,model[j].im-q.s[j].im);}}return v;};
+ const score=(v:number[])=>v.reduce((sum,x)=>sum+x*x,0);
+ const project=(a:number[])=>[Math.max(0,a[0]),Math.max(0,a[1]),Math.max(1e-6,a[2])];
+ const solve=(A:number[][],b:number[])=>{const m=A.map((row,i)=>[...row,b[i]]);for(let j=0;j<3;j++){let p=j;for(let i=j+1;i<3;i++)if(Math.abs(m[i][j])>Math.abs(m[p][j]))p=i;[m[p],m[j]]=[m[j],m[p]];if(Math.abs(m[j][j])<1e-30)throw Error('Fit Jacobian rank deficient');const d=m[j][j];for(let k=j;k<4;k++)m[j][k]/=d;for(let i=0;i<3;i++)if(i!==j){const q=m[i][j];for(let k=j;k<4;k++)m[i][k]-=q*m[j][k];}}return m.map(row=>row[3]);};
+ let a=[seed.delayPs/scales[0],seed.lossGohmPerS/scales[1],1],v=residual(a),best=score(v),lambda=1e-3;
+ // A zero-delay seed has no loss sensitivity. A phase-slope seed is
+ // evaluated as an alternative, without replacing the user's branch guess.
+ let sx=0,sy=0,sxx=0,sxy=0,previous=0,unwrapped=0;
+ for(let i=0;i<samples.length;i++){const q=samples[i],phase=Math.atan2(q.s[2].im,q.s[2].re);if(i===0)unwrapped=phase;else{let d=phase-previous;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;unwrapped+=d;}previous=phase;const x=q.f/1e9;sx+=x;sy+=unwrapped;sxx+=x*x;sxy+=x*unwrapped;}
+ const den=samples.length*sxx-sx*sx,delay=-(samples.length*sxy-sx*sy)/den/(2*Math.PI)*1000;
+ if(Number.isFinite(delay)&&delay>=0){const alt=project([delay/scales[0],a[1],a[2]]);try{const u=residual(alt),b=score(u);if(b<best){a=alt;v=u;best=b;}}catch{/* retain explicit seed */}}
+ for(let iter=0;iter<60&&best>1e-25;iter++){
+  const J:number[][]=[];for(let j=0;j<3;j++){const plus=[...a],minus=[...a],h=1e-5*Math.max(1,Math.abs(a[j]));plus[j]+=h;minus[j]-=h;const p=project(plus),m=project(minus),u=residual(p),w=residual(m),dx=p[j]-m[j];J.push(u.map((x,i)=>(x-w[i])/dx));}
+  const dot=(x:number[],y:number[])=>x.reduce((s,t,i)=>s+t*y[i],0),A=J.map(x=>J.map(y=>dot(x,y))),b=J.map(x=>-dot(x,v));
+  for(let j=0;j<3;j++)A[j][j]+=lambda*Math.max(A[j][j],1e-12);
+  let next:number[];try{next=project(a.map((x,j)=>x+solve(A,b)[j]));}catch{lambda*=10;continue;}
+  try{const u=residual(next),s=score(u);if(s<best){const change=best-s;a=next;v=u;best=s;lambda=Math.max(1e-12,lambda/3);if(change<1e-18*Math.max(1,best))break;}else lambda*=10;}catch{lambda*=10;}
+  if(lambda>1e12)break;
+ }
  if(!Number.isFinite(best))throw Error('Thru fit failed');const o=offset(a);return report('thru',o,z,out,{},hz=>kitLine(hz,o,z),limit);
 }
 export function calibrationPlan(ports:2|4){if(ports!==2&&ports!==4)throw Error('Use 2-port or 4-port VNA');const reflections=Array.from({length:ports},(_,i)=>({port:i+1,standards:['Open','Short','Load']})),pairs=[];for(let a=1;a<=ports;a++)for(let b=a+1;b<=ports;b++)pairs.push([a,b]);return {ports,reflections,pairs,scope:'measurement planning only; not full multiport error correction'};}

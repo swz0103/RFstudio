@@ -10,5 +10,5 @@ test('fit independent analytic open/short/load standards in SI units',()=>{
 });
 test('matched lossless thru analytic phase, local fit and four-port planning',()=>{
  const tau=42e-12,text='# Hz S RI R 50\n'+fs.map(f=>{const a=-2*Math.PI*f*tau,t=Math.cos(a)+' '+Math.sin(a);return f+' 0 0 '+t+' '+t+' 0 0'}).join('\n');
- const q=fitThruKit(parseTouchstone('x.s2p',text),{delayPs:40,lossGohmPerS:0,offsetZ0:50},0,1e10,1e-5);assert.ok(q.accepted);assert.ok(Math.abs(q.offset.delayPs-42)<.001);assert.equal(calibrationPlan(4).pairs.length,6);assert.equal(calibrationPlan(2).pairs.length,1);assert.equal(kitLine(1e9,o,50)[2].re,1);
+ const q=fitThruKit(parseTouchstone('x.s2p',text),{delayPs:40,lossGohmPerS:0,offsetZ0:50},0,1e10,1e-5);assert.ok(q.accepted,JSON.stringify({offset:q.offset,maxError:q.maxError}));assert.ok(Math.abs(q.offset.delayPs-42)<.001);assert.equal(calibrationPlan(4).pairs.length,6);assert.equal(calibrationPlan(2).pairs.length,1);assert.equal(kitLine(1e9,o,50)[2].re,1);
 });
