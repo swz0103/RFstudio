@@ -340,7 +340,7 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 
 - [CI 48978733937](https://github.com/swz0103/RFstudio/actions/runs/48978733937)：230/230 Node、9/9 runner、30/30 browser，展相及群延遲 CSV/V4 roundtrip 通過。[CI 48978849486](https://github.com/swz0103/RFstudio/actions/runs/48978849486)：231/232 Node、30/30 browser；alpha14 既有獨立 viewport 測試暴露新增 `plot.traces` 依賴。修正為明確 geometry/settings-only 介面加 optional traces，不改舊測試、不放寬其數值斷言。
 - UI-A 起點：`apps/web/design-tokens.css` 集中 chrome 語意色、文字、控制項、邊框、尺度與間距；standalone builder 先串接 tokens 再 workspace.css，不需額外網路資源。保留現有色值與布局、工程 SVG appearance 和既有操作；尚不是完整工作站改版。色值、字級及控制尺寸集中後再逐區導入共用元件，避免一次改變所有圖表幾何。
-- 本次 CI 驗收待確認。
+- [CI 48980340240](https://github.com/swz0103/RFstudio/actions/runs/48980340240) core：231/232；原 viewport 單測已恢復，唯一失敗為 alpha16 原本只允許一份 stylesheet。修訂精確比對契約為 tokens + 換行 + workspace.css 完整串接，且新增無未定義 CSS var 檢查（不移除精確比對）。最新整合 CI 待確認。
 
 ### 10.12 複數與多埠矩陣求解
 
