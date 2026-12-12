@@ -33,6 +33,8 @@ jobs:
           npm ci
           npm test
           test -s release/RF_Studio_R2_M1_preview.html
+      - name: Record RF workspace diagnostic benchmark
+        run: npm run benchmark:workspace
       - name: Regression runner orchestration
         run: |
           python3 -m unittest discover -s tests/e2e -p test_runner.py -v

@@ -78,6 +78,15 @@ try:
   # Repair must not rotate the corrupted current into the previous slot.
   other.once('dialog',lambda dialog:dialog.accept());other.click('#recoverWorkspace');status(other,'已復原上一版');assert export_json(other)==before
   print('PASS: verified previous recovery, dirty state, repair, damaged current never replaces backup')
+  # Force readback failure only after a real completed write. No false saved badge.
+  other.locator('#overviewOptions select').select_option('3')
+  proposed=export_json(other)
+  other.evaluate("""()=>{window.originalGet=IDBObjectStore.prototype.get;window.originalPut=IDBObjectStore.prototype.put;window.wrote=false;IDBObjectStore.prototype.put=function(...a){const req=window.originalPut.apply(this,a);if(this.name==='workspaceSnapshots'&&a[0].id==='current')this.transaction.addEventListener('complete',()=>window.wrote=true);return req};IDBObjectStore.prototype.get=function(...a){if(this.name==='workspaceSnapshots'&&window.wrote)throw Error('injected readback failure');return window.originalGet.apply(this,a)}}""")
+  other.click('#saveWorkspace');status(other,'寫入交易已完成，但讀回驗證失敗')
+  assert '未保存變更' in other.locator('#workspaceSaveState').inner_text()
+  other.evaluate("()=>{IDBObjectStore.prototype.get=window.originalGet;IDBObjectStore.prototype.put=window.originalPut}")
+  other.once('dialog',lambda dialog:dialog.accept());restore(other);assert export_json(other)==proposed
+  print('PASS: committed write with failed readback remains unacknowledged, explicit restore verifies it')
   assert not errors,errors
   b.close()
 finally:server.shutdown()
