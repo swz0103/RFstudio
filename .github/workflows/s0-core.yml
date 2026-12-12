@@ -47,6 +47,10 @@ jobs:
           npm run build
           test -s release/RF_Studio_R2_M1_preview.html
           sha256sum release/RF_Studio_R2_M1_preview.html
+      - name: Compare isolated parser performance and exact matrices
+        run: |
+          test "$(git -C "$RUNNER_TEMP/rfstudio-alpha30" rev-parse HEAD:packages/parsers/touchstone.ts)" = '3e5af1aff413ea27b7ff73f5b988ed49b0917591'
+          RF_BASELINE_PARSER="$RUNNER_TEMP/rfstudio-alpha30/build/packages/parsers/touchstone.js" node tests/benchmark-parser.cjs
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

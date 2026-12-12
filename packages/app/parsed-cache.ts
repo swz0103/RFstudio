@@ -1,6 +1,7 @@
 import {ownSource,type Source} from '../model/source';
 import type {ParsedSource,ParsedView} from '../model/dataset';
 import {ownParsed} from '../model/parsed-ownership';
+import {LIMITS} from '../model/source-policy';
 /** Conservative accounting estimate, not a JS heap measurement. Shared sheet references count once. */
 export function estimatedParsedBytes(value:ParsedView):number {
  if(value.net){const n=value.net;return n.freqHz.byteLength+n.data.byteLength+n.mask.byteLength+n.z0.length*48+256;}
@@ -14,7 +15,7 @@ export class ParsedCache {
   #pending=new Map<string,Promise<ParsedView>>();
   #used=0;
  private key(s:Source){return JSON.stringify([s.id,s.name]);}
- constructor(private readonly parse:(s:Source)=>Promise<ParsedSource>,private readonly budget=256*1024*1024){if(!Number.isSafeInteger(budget)||budget<=0)throw Error('快取容量設定錯誤');}
+ constructor(private readonly parse:(s:Source)=>Promise<ParsedSource>,private readonly budget:number=LIMITS.parsedBytes){if(!Number.isSafeInteger(budget)||budget<=0)throw Error('快取容量設定錯誤');}
  get estimatedBytes(){return this.#used;}
  async load(s:Source):Promise<ParsedView>{
   const key=this.key(s),old=this.#entries.get(key);if(old)return old.value;

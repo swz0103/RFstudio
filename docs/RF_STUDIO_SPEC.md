@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.12（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.13（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -320,3 +320,4 @@ S1/S2/S3 可在明確介面下平行安排不相依的切片；相位與數值�
 
 - [CI 48925449436](https://github.com/swz0103/RFstudio/actions/runs/48925449436)（`a06b679`）：201/201 Node、9/9 runner、30/30 browser，四組 RF workspace benchmark 成功。上一輪備份、blocked、abort、quota 故障注入、讀回失敗驗證已通過。[CI 48918601726](https://github.com/swz0103/RFstudio/actions/runs/48918601726) 亦全數成功。
 - 本次先修復 Live Preview 未保存已提交工程資料可能被自動刷新遺失的問題；此提交的 CI 尚待驗證。後續以固定 benchmark 及 parser-only 對照定位大型 Touchstone 暫態配置，不降低資料完整性、格式支援或回歸要求。
+- Touchstone 解析切片：不再建立全檔 lines、數值 `number[]`、2.0 body join；以逐行 header/token count 預檢及第二遍直接填入精確大小 TypedArray，支援跨行頻率記錄、Unicode whitespace、既有 RI/MA/DB、二埠順序及 2.0 子集。解析矩陣配置前採既有 256 MiB cache estimate 上限（不等於 process heap），不擴大格式支援。Worker 回傳自有 Network buffers 使用 transfer list，不移轉 workspace 原檔。新增 5 項單元測試；CI 另以 Alpha 0.30 獨立建置之同一舊 parser blob `3e5af1aff413ea27b7ff73f5b988ed49b0917591` 比較相同四組資料、獨立子程序、矩陣 byte hash、median/p95 診斷（parser-only 記錄 5 個樣本與 high-water RSS；不宣稱瀏覽器記憶體或正式效能門檻）。實際結果以本提交 CI 為準。
