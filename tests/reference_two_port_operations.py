@@ -51,7 +51,19 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     diff=nets['left'].s-nets['right'].s
     assert abs(q['maxError']-np.max(np.abs(diff)))<1e-12
     assert abs(q['rmsError']-np.sqrt(np.mean(np.abs(diff)**2)))<1e-12 and not q['accepted']
-    report['verification']=q;assert not errors,errors;browser.close()
+    report['verification']=q
+    # Verify an actual independent measured pair of S1P standards as well.
+    reflect={}
+    for name,sha in [('P1-MSL_Open_50.s1p','d86553ec61b1a1e882026c888729963557ceddba'),('P2-MSL_Open_50.s1p','93c2cdb70c8c01ef5758554ad0ca2f5ff9a85fd8')]:
+        with urllib.request.urlopen('https://raw.githubusercontent.com/scikit-rf/scikit-rf/'+REV+'/'+urllib.parse.quote(BASE+name),timeout=60) as response:data=response.read(2*1024*1024+1)
+        assert hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==sha
+        path=tmp/name;path.write_bytes(data);reflect[name]=rf.Network(str(path));files[name]=path;ids[name]=hashlib.sha256(data).hexdigest()
+    page.locator('#file').set_input_files([str(files[k]) for k in reflect])
+    page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+    page.get_by_role('link',name='RF 分析',exact=True).click()
+    run('verify',list(reflect));q=json.loads(download('connSummary'));a,b=reflect.values();diff=a.s-b.s
+    assert abs(q['maxError']-np.max(np.abs(diff)))<1e-12 and abs(q['rmsError']-np.sqrt(np.mean(np.abs(diff)**2)))<1e-12
+    report['s1p_verification']=q;assert not errors,errors;browser.close()
     out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True)
     (out/'two-port-real-measurement-report.json').write_text(json.dumps(report,indent=2))
     print('REAL_TWO_PORT '+json.dumps(report),flush=True)

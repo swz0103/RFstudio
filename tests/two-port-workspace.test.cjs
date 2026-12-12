@@ -13,3 +13,8 @@ test('cascade, oriented deembedding and distinct reference verification',()=>{
  d.mask[0]=0;const bad=[...connectionRows('cascade',[l,d])];assert.equal(bad[0].status,'invalid');assert.throws(()=>connectionNetwork('cascade',l,bad),/Invalid points/);
  d.freqHz[1]=3;assert.throws(()=>[...connectionRows('cascade',[l,d])],/Grid/);
 });
+
+test('verification supports S1P and S4P without treating residual as physical network',()=>{
+ const make=(ports,id,v)=>({ports,sourceId:id,waveDef:'power',z0:Array.from({length:ports},()=>({re:50,im:0})),freqHz:new Float64Array([1e9,2e9]),data:Float64Array.from({length:4*ports*ports},(_,i)=>i%2===0?v:0),mask:new Uint8Array(2*ports*ports).fill(1)});
+ for(const ports of [1,4]){const a=make(ports,'a',.25),b=make(ports,'b',.125),rows=[...connectionRows('verify',[a,b])],q=verificationSummary(rows,.13);assert.equal(q.accepted,true);assert.equal(q.maxError,.125);assert.equal(q.rmsError,.125);assert.equal(connectionCsv('verify',a,rows,'ids').split('\r\n')[0].split(',').length,11+2*ports*ports);assert.throws(()=>[...connectionRows('cascade',[a,b])],/Unsupported/);b.mask[0]=0;assert.equal(verificationSummary([...connectionRows('verify',[a,b])],1).accepted,false);}
+});
