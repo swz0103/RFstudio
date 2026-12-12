@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.11（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.12（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -287,7 +287,7 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 
 相容測試新增 XY 滾輪縮放、Smith 半徑、實際滑鼠圖例拖曳、逐步 undo/redo 與專案重開；使用固定 Alpha 0.30 獨立建置，逐一比較工程資料及 CSV/SVG/PNG 匯出。取消拖曳另外驗證分支修正後的契約，不要求重現 Alpha 0.30 的錯誤行為。瀏覽器測試固定縮放事件的 SVG 幾何，避免新舊控制列高度造成 WheelEvent 整數座標捨入差異。
 
-`npm run preview:live` 提供僅限 localhost 的開發預覽；成功建置內容有變才刷新，編譯錯誤不替換最後成功頁面。獨立建置輸出避免與一般 build 混用；測試涵蓋 watcher、路由限制、建置失敗保留、瀏覽器自動刷新及同 origin 已保存工作區的還原。這是整頁刷新，不保留未保存 session，也不是自動保存或公開網站部署。Windows 本機 Node 測試 201/201、runner 9/9；完整 Linux legacy/storage 回歸仍以本提交 CI 為準。
+`npm run preview:live` 提供僅限 localhost 的開發預覽；成功建置內容有變才刷新，編譯錯誤不替換最後成功頁面。獨立建置輸出避免與一般 build 混用；測試涵蓋 watcher、路由限制、建置失敗保留、瀏覽器自動刷新及同 origin 已保存工作區的還原。這是整頁刷新，不是自動保存或公開網站部署。開發預覽依 controller revision 與 save acknowledgement 判斷已提交工作區是否 dirty，I/O busy 時延後刷新；dirty 時顯示提示，保存成功後才自動刷新或使用者明示確認捨棄。新增實際 browser 回歸（取消、保存、捨棄、已保存快照不被覆寫）；未提交表單、session 模板、相機及手動關閉／刷新不屬本保護範圍。Windows 本機 Node 測試 201/201、runner 9/9；完整 Linux legacy/storage 回歸仍以本提交 CI 為準。
 
 ## 11. 依賴導向的開發順序
 
@@ -315,3 +315,8 @@ S1/S2/S3 可在明確介面下平行安排不相依的切片；相位與數值�
 - [IBIS Open Forum — Specifications](https://www.ibis.org/specs/)：Touchstone 版本與正式規格入口；目前程式的部分 2.0 支援不能等同完整 2.x 支援。
 - [scikit-rf — Calibration](https://scikit-rf.readthedocs.io/en/latest/skrf/calibration/index.html)、[OnePort](https://scikit-rf.readthedocs.io/en/latest/api/calibration/generated/skrf.calibration.calibration.OnePort.html)、[TwelveTerm](https://scikit-rf.readthedocs.io/en/latest/api/calibration/generated/skrf.calibration.calibration.TwelveTerm.html)：校正模型與獨立參考驗證入口。
 - [MDN — Using IndexedDB](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API/Using_IndexedDB)、[Storage quotas and eviction criteria](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria)：交易、儲存配額、來源及資料回復限制。
+
+### 10.4 S1 收尾驗收
+
+- [CI 48925449436](https://github.com/swz0103/RFstudio/actions/runs/48925449436)（`a06b679`）：201/201 Node、9/9 runner、30/30 browser，四組 RF workspace benchmark 成功。上一輪備份、blocked、abort、quota 故障注入、讀回失敗驗證已通過。[CI 48918601726](https://github.com/swz0103/RFstudio/actions/runs/48918601726) 亦全數成功。
+- 本次先修復 Live Preview 未保存已提交工程資料可能被自動刷新遺失的問題；此提交的 CI 尚待驗證。後續以固定 benchmark 及 parser-only 對照定位大型 Touchstone 暫態配置，不降低資料完整性、格式支援或回歸要求。

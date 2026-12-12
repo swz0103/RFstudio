@@ -115,8 +115,14 @@ async function livePreview(browser){
   await page.click('#demo');await status(page,'已解析');await idle(page);
   await page.click('#addPlot');
   await card(page,0).getByRole('button',{name:'加入曲線'}).click();
-  await page.click('#saveWorkspace');await status(page,'本機工作區保存成功');await idle(page);
   await fs.writeFile(versionFile,'two');
+  await page.locator('#rf-preview-pending').waitFor();
+  assert.equal(await page.locator('#preview-test-version').textContent(),'one','dirty project must block live reload');
+  assert.equal(await page.locator('.plot-card').count(),1);
+  page.once('dialog',dialog=>dialog.dismiss());await page.click('#rf-preview-reload');
+  assert.equal(await page.locator('#preview-test-version').textContent(),'one','cancel must retain dirty project');
+  assert.equal(await page.locator('.plot-card').count(),1);
+  await page.click('#saveWorkspace');await status(page,'本機工作區保存成功');
   await page.waitForFunction(()=>document.querySelector('#preview-test-version')?.textContent==='two');
   assert.equal(await page.locator('.plot-card').count(),0,'refresh starts a new session');
   await page.click('#restoreWorkspace');await status(page,'本機工作區還原成功');await idle(page);
@@ -125,8 +131,16 @@ async function livePreview(browser){
   await page.waitForTimeout(1500);
   assert.equal(await page.locator('#preview-test-version').textContent(),'two');
   assert.equal(await page.locator('.plot-card').count(),1,'failed build does not refresh away the session');
+  // Explicit discard is allowed, but only after confirmation.
+  await page.click('#addPlot');
   await fs.writeFile(versionFile,'three');
+  await page.locator('#rf-preview-pending').waitFor();
+  assert.equal(await page.locator('.plot-card').count(),2);
+  page.once('dialog',dialog=>dialog.accept());await page.click('#rf-preview-reload');
   await page.waitForFunction(()=>document.querySelector('#preview-test-version')?.textContent==='three');
+  assert.equal(await page.locator('.plot-card').count(),0);
+  await page.click('#restoreWorkspace');await status(page,'本機工作區還原成功');await idle(page);
+  assert.equal(await page.locator('.plot-card').count(),1,'discard must not overwrite saved checkpoint');
  }finally{
   await page?.close();
   if(server){server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}
@@ -216,6 +230,6 @@ async function legacy(page){
   await open(browser,current,page=>cancelledLegend(page,old.json));
   console.log('PASS: cancelled legend drag restores the SVG without changing state or history');
   await livePreview(browser);
-  console.log('PASS: localhost live reload, failed-build retention, and saved workspace recovery after reload');
+  console.log('PASS: localhost live reload, dirty guard, confirmed discard, failed-build retention, and saved workspace recovery');
  }finally{await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});

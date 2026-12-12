@@ -38,6 +38,9 @@ function parsed(s:Source):Parsed{return parsedCache.get(s)}
 const $=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;const workspace=new WorkspaceController();const styleLibrary=new StyleLibrary();let serial=0;const uid=()=>Date.now().toString(36)+'-'+(++serial).toString(36);const status=$('status'),select=$<HTMLSelectElement>('param'),mode=$<HTMLSelectElement>('mode');
 const transaction=new WorkspaceTransaction();
 const saveState=new WorkspaceSaveState();
+// Only the localhost development preview consumes this read-only status.
+// A failed or in-flight save never authorizes an automatic page replacement.
+(window as Window & {rfPreviewReloadState?:()=> 'busy'|'dirty'|'safe'}).rfPreviewReloadState=()=>transaction.busy?'busy':workspace.revision!==0&&!saveState.isSaved(workspace.revision)?'dirty':'safe';
 function syncSaveState(){const el=$('workspaceSaveState');el.textContent=saveState.isSaved(workspace.revision)?'本機工作區已保存（修訂 '+workspace.revision+'）':workspace.revision===0?'本機工作區尚未保存':'本機工作區有未保存變更（修訂 '+workspace.revision+'）';}
 function pruneCache(){parsedCache.retain(workspace.retainedSources)}
 async function workspaceTask(task:()=>Promise<void>){

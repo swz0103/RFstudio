@@ -35,7 +35,39 @@ function startPreview({root=__dirname,port=Number(process.env.RF_PREVIEW_PORT??4
   if(req.method!=='GET'){res.writeHead(405).end();return}
   if(req.url==='/preview-revision'){res.writeHead(200,{'Content-Type':'text/plain'}).end(String(revision));return}
   if(req.url!=='/'){res.writeHead(404).end();return}
-  const reload=`<script>setInterval(async()=>{try{const r=await fetch('/preview-revision',{cache:'no-store'});if(r.ok&&Number(await r.text())!==${revision})location.reload()}catch{}},1000)</script>`;
+  const reload=`<script>(function(){
+ const builtRevision=${revision};
+ let checking=false,reloading=false;
+ const state=()=>typeof window.rfPreviewReloadState==='function'?window.rfPreviewReloadState():'safe';
+ function refresh(force=false){
+  if(reloading)return;
+  const current=state();
+  if(current==='busy')return;
+  if(current==='dirty'&&(!force||!confirm('尚有未保存的工作區變更。重新載入將捨棄這些變更，確定繼續？')))return;
+  reloading=true;location.reload();
+ }
+ function pending(current){
+  let panel=document.getElementById('rf-preview-pending');
+  if(!panel){
+   panel=document.createElement('aside');panel.id='rf-preview-pending';
+   panel.style.cssText='position:fixed;bottom:16px;right:16px;max-width:calc(100vw - 32px);z-index:2147483647;padding:12px 16px;border:1px solid #d5b66e;border-radius:8px;background:#fff8e6;color:#423411;box-shadow:0 4px 20px #0002;font:14px system-ui,sans-serif;box-sizing:border-box';
+   const message=document.createElement('span');message.id='rf-preview-message';message.setAttribute('role','status');
+   const button=document.createElement('button');button.type='button';button.id='rf-preview-reload';button.textContent='重新載入';button.style.marginLeft='12px';button.onclick=()=>refresh(true);
+   panel.append(message,button);document.body.append(panel);
+  }
+  panel.querySelector('#rf-preview-message').textContent=current==='busy'?'新版本已就緒，等待工作區處理完成。':'新版本已就緒，未保存工作區已保留。請先保存，或確認捨棄後重新載入。';
+  panel.querySelector('button').disabled=current==='busy';
+ }
+ setInterval(async()=>{
+  if(checking||reloading)return;checking=true;
+  try{
+   const r=await fetch('/preview-revision',{cache:'no-store'});
+   if(r.ok&&Number(await r.text())!==builtRevision){
+    const current=state();if(current==='safe')refresh();else pending(current);
+   }
+  }catch{}finally{checking=false}
+ },1000);
+})();</script>`;
   res.writeHead(page?200:503,{'Content-Type':'text/html; charset=utf-8'}).end((page||'<!doctype html><meta charset="utf-8"><title>RF Studio 預覽</title><p>等待第一次成功建置…</p>')+reload);
  });
  server.once('close',()=>{closed=true;clearTimeout(timer);watchers.forEach(w=>w.close())});
