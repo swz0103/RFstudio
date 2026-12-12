@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.29（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.30（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -422,6 +422,13 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - CI 49000002476：259/259 Node；兩份公開二埠數值及 7209+1809 曲線點檢查通過（最大 SVG 座標偏差分別 0.00500/0.004998），第三份 Delay Short 的 XY 座標誤差 0.077935 超過 0.0051，未部署。初步定位為近常數 RF 曲線自動範圍放大浮點差異。V2 線性自動 Y 軸（非群延遲，無使用者指定 min/max）非零跨度下限 1e-8 × max(1,|lo|,|hi|)，預覽亦採同規約；不修改來源、數值投影、marker 或 CSV，不擴大座標驗收容差。須經新 CI 確認原因及修正效果。
 - 公開資料新增 live/exported SVG path 完全相同、binary roundtrip byte-exact、重開後 SVG byte-exact，仍保留獨立 NumPy/scikit-rf 數值及座標驗證。原始位元組、來源雜湊、索引、缺值及同算法可重現輸出必須完全一致；跨語言獨立浮點算法採有根據的嚴格誤差門檻，不能承諾跨引擎 bitwise 等同。
 - 新增 3200/3201/10001/40001/100000/1000000 點合成降採樣單元反例：完整保留 bucket 首尾/極值、尖峰/凹口、原始順序、缺值斷點及 SVG 路徑精確一致。百萬點僅為合成 renderer core 壓力案例，非實測、非完整瀏覽器匯入容量承諾。後續須補大資料真實瀏覽器匯入、全解析度 CSV、峰值記憶體、時間、雙軸、log、非均勻網格、跨瀏覽器與公開大檔。結果待 CI。
+
+### 10.24 穩定度實際繪圖與 SOL 校正核心
+
+- CI 49000756159：266/266 Node、30/30 browser、10/10 公開繪圖資料、22338 曲線樣本比對；最大 SVG 座標偏差 0.005032（門檻 0.0051）；Delay Short 修正後 0.004992；binary 與 SVG 重開 byte-exact；合成百萬點核心降採樣通過；Cloudflare 成功。公開大檔與完整大資料 browser 尚待補。
+- C01/C02 第一個核心切片：`calibration/standards.ts` 支援常數 open C、short L、被動複數 load 及匹配 offset 單程 delay/loss；不等於完整商用校正套件多項式或不匹配傳輸線。 `calibration/one-port.ts` 恰三組已知/實測標準求三項誤差，複數線性求解、rcond/residual、前向標準殘差及近奇異反算拒絕；全掃頻同正實 Z0/完全相同網格、逐點失敗診斷（50000 點上限）。不插值，不自動換成 ideal，保留獨立 DUT；尚無 SOL UI、校正 session/Touchstone 輸出、超定最小平方或 thru model。
+- 公開 SOL 獨立驗證：scikit-rf oneport_tiered_calibration/tier1 公開 8 檔，short/load/ro 三已知及三實測輸入，未參與求解的 delay short 實測作 DUT；校正後逐頻點對照 scikit-rf OnePort 2.0.0 及三誤差項，另報告與 nominal ds 的偏差，不能等同實機精度。以實際 RF Studio parser 與 core CLI 運算，不宣稱 SOL UI 驗收。固定 upstream commit/每檔 blob 雜湊。
+- RF Analysis 加入當前頻點 ΓS/ΓL 的獨立 Smith Chart，僅被動終端單位圓內綠色表示 |Γother|<1；circle/line/degenerate、clip id 隔離、半平面、顯示範圍拒絕。為暫態 inspector，不是持久多頻疊圖；公開 stability circle 對照及 UI 座標驗收下一切片。本輪新增功能與測試待 CI。
 
 ## 11. 依賴導向的開發順序
 
