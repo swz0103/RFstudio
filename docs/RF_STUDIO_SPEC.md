@@ -289,6 +289,14 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 
 `npm run preview:live` 提供僅限 localhost 的開發預覽；成功建置內容有變才刷新，編譯錯誤不替換最後成功頁面。獨立建置輸出避免與一般 build 混用；測試涵蓋 watcher、路由限制、建置失敗保留、瀏覽器自動刷新及同 origin 已保存工作區的還原。這是整頁刷新，不是自動保存或公開網站部署。開發預覽依 controller revision 與 save acknowledgement 判斷已提交工作區是否 dirty，I/O busy 時延後刷新；dirty 時顯示提示，保存成功後才自動刷新或使用者明示確認捨棄。新增實際 browser 回歸（取消、保存、捨棄、已保存快照不被覆寫）；未提交表單、session 模板、相機及手動關閉／刷新不屬本保護範圍。Windows 本機 Node 測試 201/201、runner 9/9；完整 Linux legacy/storage 回歸仍以本提交 CI 為準。
 
+### 10.4 S1 收尾驗收
+
+- [CI 48925449436](https://github.com/swz0103/RFstudio/actions/runs/48925449436)（`a06b679`）：201/201 Node、9/9 runner、30/30 browser，四組 RF workspace benchmark 成功。上一輪備份、blocked、abort、quota 故障注入、讀回失敗驗證已通過。[CI 48918601726](https://github.com/swz0103/RFstudio/actions/runs/48918601726) 亦全數成功。
+- 本次先修復 Live Preview 未保存已提交工程資料可能被自動刷新遺失的問題；此提交的 CI 尚待驗證。後續以固定 benchmark 及 parser-only 對照定位大型 Touchstone 暫態配置，不降低資料完整性、格式支援或回歸要求。
+- Touchstone 解析切片：不再建立全檔 lines、數值 `number[]`、2.0 body join；以逐行 header/token count 預檢及第二遍直接填入精確大小 TypedArray，支援跨行頻率記錄、Unicode whitespace、既有 RI/MA/DB、二埠順序及 2.0 子集。解析矩陣配置前採既有 256 MiB cache estimate 上限（不等於 process heap），不擴大格式支援。Worker 回傳自有 Network buffers 使用 transfer list，不移轉 workspace 原檔。新增 5 項單元測試；CI 另以 Alpha 0.30 獨立建置之同一舊 parser blob `3e5af1aff413ea27b7ff73f5b988ed49b0917591` 比較相同四組資料、獨立子程序、矩陣 byte hash、median 診斷（parser-only 記錄 5 個樣本與 high-water RSS；不宣稱瀏覽器記憶體或正式效能門檻）。實際結果以本提交 CI 為準。
+- [初版雙遍 parser CI 48928163195](https://github.com/swz0103/RFstudio/actions/runs/48928163195) core 成功：206/206 Node、9/9 runner、四組矩陣雜湊與舊 parser 完全相同。parser-only S2P 10k/100k、S4P 100k、S16P 10k 的 RSS KiB 78292→64420、151332→117980、279396→170808、321584→184160；median ms 23.88→42.42、232.69→260.83、747.76→901.23、1097.23→1376.69。記憶體下降但速度變慢，不宣稱全面最佳化。本次復盤採 16 Ki 字元以下的逐行 native split 快路徑（不建立跨行陣列），保留超長行 scalar scanner，僅有 D/d 時轉換指數；待最新 benchmark 驗證取捨。
+- Live Preview 首輪 [CI 48928021116](https://github.com/swz0103/RFstudio/actions/runs/48928021116) core 201/201，browser 29 PASS / 1 FAIL：scientific-plotting-compat 在重複專案下載時逾時，非已證明的 live guard 故障。移除同一工程狀態的多餘下載、保留最終專案內容比對，增加 timeout status 診斷；保存後刷新改用還原的持久快照驗證，避免瞬態提示競爭。未刪除任何驗收要求，不以重試遮蔽失敗。最新完整 CI 待確認。
+
 ## 11. 依賴導向的開發順序
 
 | 階段 | 交付與需求 | 可開始下一階段的條件 |
@@ -315,9 +323,3 @@ S1/S2/S3 可在明確介面下平行安排不相依的切片；相位與數值�
 - [IBIS Open Forum — Specifications](https://www.ibis.org/specs/)：Touchstone 版本與正式規格入口；目前程式的部分 2.0 支援不能等同完整 2.x 支援。
 - [scikit-rf — Calibration](https://scikit-rf.readthedocs.io/en/latest/skrf/calibration/index.html)、[OnePort](https://scikit-rf.readthedocs.io/en/latest/api/calibration/generated/skrf.calibration.calibration.OnePort.html)、[TwelveTerm](https://scikit-rf.readthedocs.io/en/latest/api/calibration/generated/skrf.calibration.calibration.TwelveTerm.html)：校正模型與獨立參考驗證入口。
 - [MDN — Using IndexedDB](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API/Using_IndexedDB)、[Storage quotas and eviction criteria](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria)：交易、儲存配額、來源及資料回復限制。
-
-### 10.4 S1 收尾驗收
-
-- [CI 48925449436](https://github.com/swz0103/RFstudio/actions/runs/48925449436)（`a06b679`）：201/201 Node、9/9 runner、30/30 browser，四組 RF workspace benchmark 成功。上一輪備份、blocked、abort、quota 故障注入、讀回失敗驗證已通過。[CI 48918601726](https://github.com/swz0103/RFstudio/actions/runs/48918601726) 亦全數成功。
-- 本次先修復 Live Preview 未保存已提交工程資料可能被自動刷新遺失的問題；此提交的 CI 尚待驗證。後續以固定 benchmark 及 parser-only 對照定位大型 Touchstone 暫態配置，不降低資料完整性、格式支援或回歸要求。
-- Touchstone 解析切片：不再建立全檔 lines、數值 `number[]`、2.0 body join；以逐行 header/token count 預檢及第二遍直接填入精確大小 TypedArray，支援跨行頻率記錄、Unicode whitespace、既有 RI/MA/DB、二埠順序及 2.0 子集。解析矩陣配置前採既有 256 MiB cache estimate 上限（不等於 process heap），不擴大格式支援。Worker 回傳自有 Network buffers 使用 transfer list，不移轉 workspace 原檔。新增 5 項單元測試；CI 另以 Alpha 0.30 獨立建置之同一舊 parser blob `3e5af1aff413ea27b7ff73f5b988ed49b0917591` 比較相同四組資料、獨立子程序、矩陣 byte hash、median/p95 診斷（parser-only 記錄 5 個樣本與 high-water RSS；不宣稱瀏覽器記憶體或正式效能門檻）。實際結果以本提交 CI 為準。

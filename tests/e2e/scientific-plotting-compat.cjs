@@ -15,10 +15,16 @@ const status=(page,text)=>page.waitForFunction(s=>document.querySelector('#statu
 const idle=page=>page.waitForFunction(()=>!document.querySelector('main > .bar').inert);
 const upload=(page,selector,name,buffer)=>page.locator(selector).setInputFiles({name,buffer,mimeType:'application/octet-stream'});
 async function download(page,trigger){
- const [file]=await Promise.all([page.waitForEvent('download'),trigger()]);
- const bytes=await readFile(await file.path());
  await idle(page);
- return bytes;
+ try{
+  const [file]=await Promise.all([page.waitForEvent('download'),trigger()]);
+  const bytes=await readFile(await file.path());
+  await idle(page);
+  return bytes;
+ }catch(error){
+  const detail=await page.locator('#status').textContent().catch(()=>'(status unavailable)');
+  throw Error('Download failed; status: '+detail+'; URL: '+page.url(),{cause:error});
+ }
 }
 async function open(browser,html,run){
  const page=await browser.newPage({acceptDownloads:true});
@@ -70,8 +76,7 @@ async function interactionRoundtrip(page){
  const circular=await plots();
  assert.notEqual(circular[1].settings.rfRadius,dragged[1].settings?.rfRadius);
  await page.click('#undoPlot');assert.deepEqual(await plots(),dragged);
- await page.click('#redoPlot');assert.deepEqual(await plots(),circular);
- const project=await save();
+ await page.click('#redoPlot');const project=await save();assert.deepEqual(project.plots,circular);
  await openProject(page,Buffer.from(JSON.stringify(project)));
  assert.deepEqual(await save(),project,'zoom and legend persist through project reopen');
  return {zoomed,dragged,circular};
@@ -122,7 +127,9 @@ async function livePreview(browser){
   page.once('dialog',dialog=>dialog.dismiss());await page.click('#rf-preview-reload');
   assert.equal(await page.locator('#preview-test-version').textContent(),'one','cancel must retain dirty project');
   assert.equal(await page.locator('.plot-card').count(),1);
-  await page.click('#saveWorkspace');await status(page,'本機工作區保存成功');
+  await page.click('#saveWorkspace');
+  // The pending build may reload immediately after a verified save, so the
+  // durable restore below is the assertion, not a transient pre-reload toast.
   await page.waitForFunction(()=>document.querySelector('#preview-test-version')?.textContent==='two');
   assert.equal(await page.locator('.plot-card').count(),0,'refresh starts a new session');
   await page.click('#restoreWorkspace');await status(page,'本機工作區還原成功');await idle(page);

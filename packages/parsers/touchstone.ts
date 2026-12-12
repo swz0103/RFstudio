@@ -20,7 +20,11 @@ function* lines(text:string,start=0,end=text.length){
 function space(c:number):boolean{
  return c===32||(c>=9&&c<=13)||c===160||c===0x1680||(c>=0x2000&&c<=0x200a)||c===0x2028||c===0x2029||c===0x202f||c===0x205f||c===0x3000||c===0xfeff;
 }
+// Bounded fast path: native splitting is efficient for normal physical rows;
+// exceptionally long rows keep the allocation-free scalar scanner.
+const FAST_LINE_LIMIT=16384;
 function tokenCount(line:string){
+ if(line.length<=FAST_LINE_LIMIT)return line.split(/\s+/).length;
  let count=0,inToken=false;
  for(let i=0;i<line.length;i++){
   if(space(line.charCodeAt(i)))inToken=false;
@@ -30,7 +34,7 @@ function tokenCount(line:string){
 }
 function num(s:string){
  if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eEdD][+-]?\d+)?$/.test(s))throw Error('無效數字：'+s.slice(0,120));
- const x=Number(s.replace(/[dD]/,'e'));if(!Number.isFinite(x))throw Error('非有限數值');return x;
+ const x=Number(s.includes('d')||s.includes('D')?s.replace(/[dD]/,'e'):s);if(!Number.isFinite(x))throw Error('非有限數值');return x;
 }
 function parseOption(line?:string):Option{
  const option:Option={unit:'ghz',param:'s',form:'ma',r:50};
@@ -122,28 +126,32 @@ export function parseTouchstone(name:string,text:string,sourceId=''):Network{
  const freqHz=new Float64Array(count),data=new Float64Array(count*pairs*2),mask=new Uint8Array(count*pairs).fill(1);
  const offsets=Array.from({length:pairs},(_,p)=>2*(n===2&&order==='21_12'?(p%2)*2+Math.floor(p/2):p));
  let k=0,field=0,a=0;
+ function consume(token:string){
+  const value=num(token);
+  if(field===0){
+   const f=value*factors[unit];
+   if(!Number.isFinite(f)||f<0||(k&&f<=freqHz[k-1]))throw Error('頻率須非負且嚴格遞增');
+   freqHz[k]=f;
+  }else if(field%2===1)a=value;
+  else{
+   let re=a,im=value;
+   if(form!=='ri'){
+    const mag=form==='db'?10**(a/20):a;if(mag<0)throw Error('負幅度');
+    const ph=value*Math.PI/180;re=mag*Math.cos(ph);im=mag*Math.sin(ph);
+   }
+   if(!Number.isFinite(re)||!Number.isFinite(im))throw Error('複數溢位');
+   const offset=k*pairs*2+offsets[field/2-1];data[offset]=re;data[offset+1]=im;
+  }
+  if(++field===width){field=0;k++;}
+ }
  for(const {line} of lines(text,start,end)){
+  if(line.length<=FAST_LINE_LIMIT){for(const token of line.split(/\s+/))consume(token);continue;}
   for(let i=0;i<line.length;){
    while(i<line.length&&space(line.charCodeAt(i)))i++;
    if(i===line.length)break;
    const begin=i;
    while(i<line.length&&!space(line.charCodeAt(i)))i++;
-   const value=num(line.slice(begin,i));
-   if(field===0){
-    const f=value*factors[unit];
-    if(!Number.isFinite(f)||f<0||(k&&f<=freqHz[k-1]))throw Error('頻率須非負且嚴格遞增');
-    freqHz[k]=f;
-   }else if(field%2===1)a=value;
-   else{
-    let re=a,im=value;
-    if(form!=='ri'){
-     const mag=form==='db'?10**(a/20):a;if(mag<0)throw Error('負幅度');
-     const ph=value*Math.PI/180;re=mag*Math.cos(ph);im=mag*Math.sin(ph);
-    }
-    if(!Number.isFinite(re)||!Number.isFinite(im))throw Error('複數溢位');
-    const offset=k*pairs*2+offsets[field/2-1];data[offset]=re;data[offset+1]=im;
-   }
-   if(++field===width){field=0;k++;}
+   consume(line.slice(begin,i));
   }
  }
  if(k!==count||field!==0)throw Error('資料列不完整或含不支援的雜訊資料');
