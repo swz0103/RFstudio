@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.21（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.22（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -365,6 +365,12 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - [CI 48982370063](https://github.com/swz0103/RFstudio/actions/runs/48982370063)：240/240 Node、9/9 runner、40/40 NumPy、30/30 browser，專案樹、工作站切換及 RWD 驗收通過。
 - 每次 CI 交付 commit SHA 命名之實際 standalone HTML，以及 Chromium 實際操作產生的工作站、Smith、總覽及手機 PNG、synthetic S2P、可重開 project。使用者可從 private repository Actions Artifacts 取得，保留 30 天。生成腳本不注入 mock DOM 或布局 CSS，示範資料明示為 synthetic；不代表實機量測或正式 release。Artifact 可用與完整 CI 綠燈是兩個不同狀態，交付時須核對。
 - 將可檢視介面及視覺覆盤列為後續 UI 工作的驗收證據；不以 ASCII 示意取代實際可操作成品。
+
+### 10.16 RF 分析取樣檢查與工作站密度調整
+
+- 真實 Chromium 截圖揭示工作站上方工具高度偏大，桌面 focus mode 將工具、總覽與匯出壓縮至共用列，限制單圖檢視高度以完整顯示 SVG；不修改 SVG 匯出尺寸。手機導覽配合新增模組調整。
+- RF Analysis 第一個可操作切片：既有 committed RF 來源、零基取樣索引、S/Z/Y 矩陣、Hz/GHz 與共同實數 Z0、LU rcond/residual、原始 SHA-256 與單點矩陣 CSV。無插值、無原檔/專案覆寫，非全掃頻結果。
+- 二埠小訊號 K、|Δ|、μ、μ′：以嚴格 K>1、|Δ|<1 及兩個 μ 判據一致才標示取樣點符合判據；分母為零、數值不可表示、距離界線 1e-12 或判據不一致不標示通過。依據 scikit-rf Network.stability 與 Keysight Measurement Expressions μ/μ′ 公式；非大訊號、全頻帶或 VNA 校正驗收。新增數值測試及實際 UI/錯誤清除/CSV capture，待 CI。
 
 ## 11. 依賴導向的開發順序
 

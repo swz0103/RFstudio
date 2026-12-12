@@ -22,10 +22,23 @@ export function initWorkspaceShell():void {
   // without changing application state or intercepting browser history.
   const links=Array.from(root.querySelectorAll<HTMLAnchorElement>('.work-nav a[href^="#"]'));
   const mark=(hash:string)=>{for(const link of links){if(link.hash===hash)link.setAttribute('aria-current','location');else link.removeAttribute('aria-current')}};
-  mark(location.hash||'#dataTools');window.addEventListener('hashchange',()=>{if(location.hash==='#dataTools'||location.hash==='#previewPanel')setWorkstation(false);mark(location.hash)});
+  const selectLocation=(hash:string)=>{
+    const analysis=hash==='#rfAnalysisPanel';
+    root.classList.toggle('analysis-mode',analysis);
+    const panel=document.getElementById('rfAnalysisPanel');
+    if(panel)panel.hidden=!analysis;
+    workstation.hidden=analysis;
+    const heading=root.querySelector('.workspace-heading h1');
+    const eyebrow=root.querySelector('.workspace-heading .eyebrow');
+    if(heading)heading.textContent=analysis?'RF 分析工作區':'繪圖工作區';
+    if(eyebrow)eyebrow.textContent=analysis?'RF Analysis / 網路分析':'資料分析 / 繪圖';
+    if(hash==='#dataTools'||hash==='#previewPanel')setWorkstation(false);
+    mark(hash);
+  };
+  selectLocation(location.hash||'#dataTools');window.addEventListener('hashchange',()=>selectLocation(location.hash));
   for(const link of links){
     link.addEventListener('click',()=>{
-      if(link.hash==='#dataTools'||link.hash==='#previewPanel')setWorkstation(false);
+      selectLocation(link.hash);
       const target=document.getElementById(link.hash.slice(1));
       target?.focus({preventScroll:true});mark(link.hash);
     });

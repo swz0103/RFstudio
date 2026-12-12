@@ -1,0 +1,87 @@
+import {type Source,sourceLabel} from '../../packages/model/source';
+import type {ParsedView} from '../../packages/model/dataset';
+import {sampleScattering,sampleNetworkMatrix} from '../../packages/rf-core/network-matrix';
+import {twoPortStability} from '../../packages/rf-core/stability';
+import {csvCell} from '../../packages/chart/operations';
+import {download} from './browser-export';
+
+interface AnalysisAccess {
+ sources:()=>readonly Source[];active:()=>string;
+ lookup:(id:string)=>ParsedView|undefined;
+}
+const fmt=(n:number|null)=>n===null?'—':Number(n.toPrecision(8)).toString();
+/** Transient read-only inspector. Committed source snapshots remain authoritative.
+ * Only one sample is calculated; export reruns validation on the current controls. */
+export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
+ const get=<T extends HTMLElement>(id:string)=>{const el=document.getElementById(id);if(!el)throw Error('RF 分析介面不完整');return el as T;};
+ const source=get<HTMLSelectElement>('analysisSource'),sample=get<HTMLInputElement>('analysisIndex'),kind=get<HTMLSelectElement>('analysisKind');
+ const meta=get('analysisMeta'),matrix=get('analysisMatrix'),diagnostics=get('analysisDiagnostics'),stability=get('analysisStability'),exportButton=get<HTMLButtonElement>('analysisExport');
+ let signature='';
+ function calculate(){
+  const n=access.lookup(source.value)?.net;
+  if(!n)throw Error('請選擇 RF 資料來源');
+  if(!sample.value.trim())throw Error('請輸入取樣索引');
+  const k=Number(sample.value),s=sampleScattering(n,k),mode=kind.value;
+  if(mode!=='s'&&mode!=='z'&&mode!=='y')throw Error('矩陣形式錯誤');
+  const result=mode==='s'?undefined:sampleNetworkMatrix(n,k,mode);
+  return {n,k,s,mode,result,value:result?.value??s.value};
+ }
+ function render(){
+  matrix.replaceChildren();stability.replaceChildren();diagnostics.textContent='';exportButton.disabled=true;
+  const n=source.value?access.lookup(source.value)?.net:undefined;
+  sample.max=String(Math.max(0,(n?.freqHz.length??1)-1));
+  sample.disabled=!n;kind.disabled=!n;
+  try{
+   const {n,k,s,mode,result,value}=calculate();
+   meta.textContent=`${n.ports} 埠 · Z₀ ${s.z0} Ω · ${fmt(s.frequencyHz/1e9)} GHz (${s.frequencyHz} Hz) · 索引 ${k} / ${n.freqHz.length-1}`;
+   const table=document.createElement('table');table.setAttribute('aria-label','分析複數矩陣');
+   const head=table.createTHead().insertRow();
+   const heading=(row:HTMLTableRowElement,label:string,scope:string)=>{const th=document.createElement('th');th.scope=scope;th.textContent=label;row.append(th);};
+   heading(head,mode.toUpperCase(),'col');
+   for(let j=0;j<n.ports;j++)heading(head,'埠 '+(j+1),'col');
+   const body=table.createTBody();
+   value.forEach((row,i)=>{
+    const tr=body.insertRow();heading(tr,'埠 '+(i+1),'row');
+    row.forEach(z=>{const td=tr.insertCell();td.textContent=`${fmt(z.re)} ${z.im<0?'−':'+'} j${fmt(Math.abs(z.im))}`;});
+   });
+   matrix.append(table);
+   diagnostics.textContent=result?`rcond = ${fmt(result.reciprocalCondition)} · relative residual = ${fmt(result.relativeResidual)}`:'原始 S 矩陣 · 無矩陣求逆';
+   if(n.ports===2){
+    try{
+     const q=twoPortStability(s.value);
+     const verdict=document.createElement('p');verdict.className='analysis-verdict';verdict.dataset.verdict=q.verdict;
+     verdict.textContent=q.verdict==='criteria-met'?'此取樣點符合判據':q.verdict==='criteria-not-met'?'此取樣點未符合判據':'無法可靠判定';
+     const grid=document.createElement('div');grid.className='analysis-metrics';
+     for(const [label,v] of [['K',q.k],['|Δ|',q.absDelta],['μ',q.mu],['μ′',q.muPrime]] as const){
+      const metric=document.createElement('div'),name=document.createElement('span'),number=document.createElement('strong');
+      name.textContent=label;number.textContent=fmt(v);metric.append(name,number);grid.append(metric);
+     }
+     stability.append(verdict,grid);
+    }catch(e){stability.textContent='無法計算穩定度：'+(e as Error).message;}
+   }else stability.textContent='二埠穩定度判據不適用於此埠數。';
+   exportButton.disabled=false;
+  }catch(e){meta.textContent=(e as Error).message;}
+ }
+ source.onchange=()=>{sample.value='0';render();};
+ sample.oninput=render;kind.onchange=render;
+ exportButton.onclick=()=>{
+  try{
+   const {n,k,s,mode,result,value}=calculate();
+   const rows:(string|number)[][]=[['source_sha256','sample_index','frequency_Hz','z0_ohm','kind','unit','row','column','real','imag','rcond','relative_residual']];
+   value.forEach((row,i)=>row.forEach((z,j)=>rows.push([n.sourceId,k,s.frequencyHz,s.z0,mode.toUpperCase(),mode==='z'?'ohm':mode==='y'?'siemens':'ratio',i+1,j+1,z.re,z.im,result?.reciprocalCondition??'',result?.relativeResidual??''])));
+   download(new Blob(['\ufeff',rows.map(r=>r.map(csvCell).join(',')).join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'}),'rf-matrix-sample.csv');
+  }catch(e){meta.textContent=(e as Error).message;exportButton.disabled=true;}
+ };
+ return ()=>{
+  const sources=access.sources().filter(s=>!!access.lookup(s.id)?.net);
+  const next=JSON.stringify(sources.map(s=>[s.id,sourceLabel(s)]));
+  if(signature!==next){
+   const prior=source.value;source.replaceChildren();
+   for(const s of sources){const o=document.createElement('option');o.value=s.id;o.textContent=sourceLabel(s);source.append(o);}
+   source.value=sources.some(s=>s.id===prior)?prior:sources.some(s=>s.id===access.active())?access.active():sources[0]?.id??'';
+   source.disabled=!sources.length;
+   if(source.value!==prior)sample.value='0';
+   signature=next;render();
+  }
+ };
+}

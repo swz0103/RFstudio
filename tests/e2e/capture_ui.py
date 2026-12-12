@@ -56,6 +56,23 @@ with sync_playwright() as pw:
     with p.expect_download() as info:
         p.locator("#saveBinary").click()
     info.value.save_as(out/"example.rfproject")
+    p.get_by_role("link",name="RF 分析",exact=True).click()
+    p.locator("#analysisIndex").fill("100")
+    p.locator("#analysisKind").select_option("z")
+    assert p.locator("#analysisMatrix table tbody tr").count()==2
+    assert "rcond" in p.locator("#analysisDiagnostics").inner_text()
+    assert p.locator(".analysis-metrics strong").count()==4
+    p.evaluate("window.scrollTo(0,0)")
+    p.screenshot(path=str(out/"05-rf-analysis.png"),animations="disabled")
+    with p.expect_download() as info:
+        p.locator("#analysisExport").click()
+    info.value.save_as(out/"sample-matrix.csv")
+    p.locator("#analysisIndex").fill("999999")
+    assert p.locator("#analysisExport").is_disabled()
+    assert p.locator("#analysisMatrix table").count()==0
+    p.locator("#analysisIndex").fill("100")
+    assert p.locator("#analysisExport").is_enabled()
+    p.get_by_role("link",name="圖表工作區",exact=True).click()
     p.set_viewport_size({"width":390,"height":844})
     assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
     p.evaluate("window.scrollTo(0,0)")
@@ -67,4 +84,4 @@ with sync_playwright() as pw:
     "\nOpen RF_Studio.html in Chrome/Edge. Open example.rfproject via the app's project-open control.\n"
     "PNG files are actual Chromium captures. All fixture data are synthetic, not VNA measurements.\n"
     "This package is a development preview, not production release or calibration certification.\n",encoding="utf-8")
-print("PASS: actual standalone HTML, 4 UI screenshots, synthetic S2P and project exported")
+print("PASS: actual standalone HTML, 5 UI screenshots, synthetic S2P and project exported")

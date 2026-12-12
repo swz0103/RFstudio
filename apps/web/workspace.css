@@ -148,3 +148,50 @@ svg[tabindex="0"]:focus-visible{outline:2px solid var(--blue);outline-offset:2px
  .workspace-heading-actions{gap:4px;max-width:145px}
  .workspace-heading-actions #workstationToggle{min-height:30px;padding:4px 6px}
 }
+
+/* Desktop focus mode: recover canvas height without modifying exported SVGs. */
+@media(min-width:1180px){
+ .workstation-mode .workspace-heading{margin-bottom:8px;align-items:center}
+ .workstation-mode .bar{padding:8px 11px;gap:12px;margin-bottom:8px}
+ .workstation-mode .bar h2{margin-bottom:4px}
+ .workstation-mode .bar .source-row{margin-top:5px}
+ .workstation-mode .bar button,.workstation-mode .bar label.button,.workstation-mode .bar select{min-height:31px;padding:4px 8px;font-size:12px}
+ .workstation-mode>#plotWorkspace{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px 12px;padding:10px}
+ .workstation-mode>#plotWorkspace>.panel-head{grid-column:1/-1;margin:0;padding:0 0 4px}
+ .workstation-mode>#plotWorkspace>.panel-head .notice{display:none}
+ .workstation-mode>#plotWorkspace>.plot-controls{grid-row:2;grid-column:1;margin:0}
+ .workstation-mode>#plotWorkspace>.plot-controls>span{display:none}
+ .workstation-mode>#plotWorkspace>details:not([open]){grid-row:2;grid-column:2;align-self:center;border:0;margin:0;padding:0;font-size:12px}
+ .workstation-mode>#plotWorkspace>details[open]{grid-row:3;grid-column:1/-1;margin:0;padding:6px 0}
+ .workstation-mode #overviewOptions{grid-row:2;grid-column:3;align-self:center}
+ .workstation-mode .overview-control{margin:0}
+ .workstation-mode #plotNavigation{grid-row:4;grid-column:1/-1;margin:0;padding-bottom:4px}
+ .workstation-mode #plots{grid-row:5;grid-column:1/-1}
+ .workstation-mode .plot-single>.plot-canvas>div:first-child>svg{max-height:max(350px,calc(100dvh - 380px))}
+ .workstation-mode .plot-single>.plot-inspector{max-height:max(350px,calc(100dvh - 390px))}
+}
+/* Read-only RF analysis module; no alternate engineering model. */
+.analysis-mode>#sourceManager,.analysis-mode>#previewPanel,.analysis-mode>#plotWorkspace{display:none}
+.rf-analysis{scroll-margin-top:calc(var(--head-height) + 12px)}
+.analysis-badge{font-size:11px;letter-spacing:.04em;border:1px solid var(--line);border-radius:999px;background:var(--selected);color:var(--blue);padding:4px 10px}
+.analysis-fields{display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px;margin:12px 0}
+.analysis-fields label{display:grid;gap:4px;color:var(--muted);font-size:12px;min-width:0}
+.analysis-fields select{max-width:100%;min-width:0}
+.analysis-fields input{min-height:var(--control-height);border:1px solid var(--line-control);border-radius:var(--radius-control);padding:6px 10px;width:144px;font:inherit;color:var(--ink)}
+.analysis-meta{font-size:12px;color:var(--blue);background:var(--surface-raised);border:1px solid var(--line);padding:9px 12px;border-radius:var(--radius-control);overflow-wrap:anywhere}
+.analysis-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(240px,1fr);gap:14px}
+.analysis-card{min-width:0;border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+.analysis-card h3{margin:0 0 12px;font-size:15px;color:var(--heading)}
+.analysis-table{overflow:auto;max-height:430px}
+.analysis-table table{border-collapse:collapse;width:100%;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:12px}
+.analysis-table th,.analysis-table td{border-bottom:1px solid var(--line-soft);padding:9px 12px;text-align:right}
+.analysis-table th{color:var(--muted);background:var(--surface-raised)}
+.analysis-verdict{background:var(--surface-raised);border-left:3px solid #6b8198;padding:8px 10px;color:var(--heading)}
+.analysis-verdict[data-verdict="criteria-met"]{border-color:#287e68;background:#eaf5f0;color:#236653}
+.analysis-verdict[data-verdict="criteria-not-met"]{border-color:var(--danger);background:#fff1ed;color:var(--danger)}
+.analysis-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.analysis-metrics>div{display:grid;gap:5px;padding:12px;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--surface-raised);min-width:0}
+.analysis-metrics span{font-size:12px;color:var(--muted)}
+.analysis-metrics strong{font-size:22px;font-variant-numeric:tabular-nums;color:var(--heading);overflow-wrap:anywhere}
+@media(max-width:850px){.analysis-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.work-nav a,.nav-compact .work-nav a{min-width:0;flex-direction:column;gap:2px;font-size:10px}.rf-analysis{scroll-margin-top:calc(var(--head-height) + 68px)}}
