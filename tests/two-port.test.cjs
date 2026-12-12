@@ -42,3 +42,11 @@ test('sample operations require exact matching Hz, Z0 and valid masks',()=>{
  assert.throws(()=>deembedSamples(a,b,n(1,50),0),/相同/);
  b.mask[1]=0;assert.throws(()=>cascadeSamples(a,b,0),/無效/);
 });
+
+test('small reverse transmission cannot silently disappear under a global ABCD residual',()=>{
+ const s=[[z(.2),z(1e-25)],[z(1),z(.3)]];
+ assert.throws(()=>scatteringToAbcd(s,50),/傳輸分量相對殘差/);
+ assert.throws(()=>deembedScattering(s,thru,thru),/傳輸分量相對殘差/);
+ const ordinary=[[z(.2),z(1e-6)],[z(1),z(.3)]];
+ near(abcdToScattering(scatteringToAbcd(ordinary,50),50),ordinary);
+});

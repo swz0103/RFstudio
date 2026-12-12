@@ -15,11 +15,13 @@ function transpose(a:ComplexMatrix):Complex[][]{return [[a[0][0],a[1][0]],[a[0][
 export interface ChainPolicy extends SolvePolicy{
  readonly minTransmission?:number;
  readonly maxRoundtripError?:number;
+ /** Relative transmission fidelity protects small S12 from determinant cancellation. */
+ readonly maxRelativeTransmissionError?:number;
 }
 function thresholds(p:ChainPolicy){
- const t=p.minTransmission??1e-12,e=p.maxRoundtripError??1e-9;
- if(!Number.isFinite(t)||t<=0||t>=1||!Number.isFinite(e)||e<=0||e>=1)throw Error('二埠轉換容差錯誤');
- return {t,e};
+ const t=p.minTransmission??1e-12,e=p.maxRoundtripError??1e-9,r=p.maxRelativeTransmissionError??1e-6;
+ if(![t,e,r].every(v=>Number.isFinite(v)&&v>0&&v<1))throw Error('二埠轉換容差錯誤');
+ return {t,e,r};
 }
 /** [V1, I1*Z0] = T [V2, -I2*Z0], currents entering each port.
  * Normalized chain T = [[A,B/Z0],[C*Z0,D]]; all entries dimensionless. */
@@ -44,9 +46,20 @@ function checkRoundtrip(a:ComplexMatrix,b:ComplexMatrix,p:ChainPolicy,label:stri
  if(!Number.isFinite(e)||!Number.isFinite(scale)||e/scale>thresholds(p).e)throw Error(label+' 往返殘差超出容差');
  return e/scale;
 }
+/** A global residual can hide loss of a tiny reverse transmission. Check each
+ * nonzero transmission relative to its own scale; exact zero uses the global
+ * residual policy (roundoff may produce a tiny nonzero). */
+function checkScatteringRoundtrip(a:ComplexMatrix,b:ComplexMatrix,p:ChainPolicy,label:string){
+ const e=checkRoundtrip(a,b,p,label),limit=thresholds(p).r;
+ for(const [i,j] of [[0,1],[1,0]]){
+  const base=magnitude(a[i][j]),err=magnitude(sub(a[i][j],b[i][j]));
+  if(base>0&&err/base>limit)throw Error(label+' 傳輸分量相對殘差超出容差');
+ }
+ return e;
+}
 export function scatteringToAbcd(s:ComplexMatrix,z0:number,p:ChainPolicy={}):Complex[][]{
  reference(z0);const a=toChain(s,p);
- checkRoundtrip(s,fromChain(a,p),p,'S→ABCD');
+ checkScatteringRoundtrip(s,fromChain(a,p),p,'S→ABCD');
  return [[a[0][0],guardedScale(a[0][1],z0)],[guardedDivide(a[1][0],z0),a[1][1]]];
 }
 export function abcdToScattering(a:ComplexMatrix,z0:number,p:ChainPolicy={}):Complex[][]{
@@ -75,13 +88,13 @@ export interface DeembedResult{
 export function deembedScattering(measured:ComplexMatrix,left:ComplexMatrix,right:ComplexMatrix,p:ChainPolicy={}):DeembedResult{
  const m=toChain(measured,p),l=toChain(left,p),r=toChain(right,p);
  // Refuse chain conversion that would alter the original scattering data.
- for(const [s,t] of [[measured,m],[left,l],[right,r]] as const)checkRoundtrip(s,fromChain(t,p),p,'去嵌入輸入');
+ for(const [s,t] of [[measured,m],[left,l],[right,r]] as const)checkScatteringRoundtrip(s,fromChain(t,p),p,'去嵌入輸入');
  const first=solveComplexMatrix(l,m,p);
  const second=solveComplexMatrix(transpose(r),transpose(first.value),p);
  const dut=transpose(second.value),value=fromChain(dut,p);
  checkRoundtrip(dut,toChain(value,p),p,'去嵌入輸出');
  const back=cascadeScattering(cascadeScattering(left,value,p),right,p);
- const reembedResidual=checkRoundtrip(measured,back,p,'重新嵌入');
+ const reembedResidual=checkScatteringRoundtrip(measured,back,p,'重新嵌入');
  // Additional independent chain residual check guards solve ordering errors.
  checkRoundtrip(m,product(product(l,dut),r),p,'鏈矩陣重新嵌入');
  return {value,leftRcond:first.reciprocalCondition,rightRcond:second.reciprocalCondition,reembedResidual};

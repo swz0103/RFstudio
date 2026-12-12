@@ -377,6 +377,7 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - [CI 48985138592](https://github.com/swz0103/RFstudio/actions/runs/48985138592)：243/243 Node、40/40 NumPy、9/9 runner、30/30 browser，RF Analysis 單點與實際 UI 證據通過。
 - 依使用者決策暫停 UI 美化、布局重構與框架遷移，功能必要控制及驗證保留。優先 S3 網路分析 → S4 校正 → S5 去嵌入，UI 正式改版待功能成熟。
 - `rf-core/two-port.ts` 共同正實數 Z0 power-wave S↔ABCD，電流方向兩埠均流入，內部 dimensionless T=[A,B/Z0; C*Z0,D]。直接 S-domain 連接波級聯支援 S21=0，不必轉 ABCD。去嵌入以兩次有條件數及殘差診斷的 normalized-chain solve 移除已定向 fixture；不直接求混合量綱矩陣的逆。輸入、輸出及重新嵌入均驗證。預設 min transmission=1e-12、roundtrip scaled error=1e-9 為數值保護，不是儀器動態範圍或精度保證。逐點 wrapper 要求相同取樣頻率與 Z0；不自動翻轉 fixture 或插值。
+- 二次覆盤：全矩陣 scaled residual 可能掩蓋極小 S12 在 AD−BC 相消中消失；已知 S 的往返及重新嵌入另檢查每個非零 S12/S21 的相對誤差（預設 1e-6），拒絕不可靠轉換。直接 ABCD 輸入的 determinant 相消仍受浮點精度限制，不能由往返測試推斷量測動態範圍。
 - RF 分析單點加入 ABCD 顯示及 CSV（A/D 無量綱、B Ω、C S）；級聯與去嵌入目前為可驗證單點 API，尚未提供掃頻、輸出 S2P、結果來源入庫或專用操作流程。獨立 NumPy 物理 fixture 及連接波方程測試待 CI。
 
 ## 11. 依賴導向的開發順序
