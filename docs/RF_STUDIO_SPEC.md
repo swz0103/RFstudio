@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.23（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.24（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -23,7 +23,7 @@ RF Studio 是面向 RF 量測、設計、校正與資料分析的本機優先工
 | F07 | Workspace | 專案、原始資料、衍生來源、樣式、交易、備份、遷移、復原 |
 | F08 | Platform | Web、Windows 桌面、離線、檔案、可重現建置、安全發佈 |
 
-**非目標：** SPICE/HB/EM 模擬器、完整 ADS 替代品、未驗證的 VNA 自動控制、任意儀器校正係數直接寫入，以及為了模組數量而設置無功能的頁面。專有儀器格式或控制必須另有型號、格式、權限、真機與回復測試。TRL 等其他校正可在 SOL/SOLT 驗收後依需求擴充，不預設已支援。
+**非目標：** SPICE/HB/EM 模擬器、完整 ADS 替代品、未驗證的 VNA 自動控制、任意儀器校正係數直接寫入，以及為了模組數量而設置無功能的頁面。專有儀器格式或控制必須另有型號、格式、權限、真機與回復測試。TRL 與 Multiline TRL 納入正式校正範圍 C07/C08，不預設已支援。
 
 ## 2. 全系統不可破壞的契約
 
@@ -176,6 +176,8 @@ RF-05 二埠穩定度、增益、K/Δ/μ 等以已知定義、線性 S 參數、
 | C04 | 實際 PCB 標準 | 允許非理想 S1P/S2P 標準、不同埠的標準響應、正確已知 thru、參考面與 Z0；不能把非理想 thru 當 ideal 或僅憑 DUT 檔反推出唯一校正模型 |
 | C05 | 驗證 | 人工誤差注入、已知 DUT 復原、獨立參考求解、重複量測、不參與求解的驗證件、前後比較與診斷；無效區段可辨認 |
 | C06 | 結果輸出 | 校正後 S1P/S2P、各頻點誤差係數、標準設定、失敗狀態及工程報告；儀器係數/校正 kit 匯出僅在型號及格式實測後啟用 |
+| C07 | TRL | 單線 TRL，明示 error-box/switch term 規約、Thru/Reflect/Line 定向、反射分支與傳播常數根選擇、參考面、line Z0；近 0/180° 奇異拒絕，20–160° 為設計建議而非精度保證；獨立 DUT 復原與 scikit-rf 交叉驗證 |
+| C08 | Multiline TRL | 多線共同特性阻抗、長度與頻率覆蓋、線對選擇、分支連續性、病態與不確定度診斷；line impedance renormalization 必須有明示參考阻抗資訊；獨立驗證後才宣告支援 |
 | E01 | De-embedding | 指定 fixture 方向、左右 port mapping、參考平面、波定義與網格；驗證級聯與逆問題、病態或無傳輸區段，不虛構復原值 |
 | E02 | 追溯 | DUT raw、fixture raw、校正結果與 de-embedded 結果各自版本化，避免重複校正或重複去嵌入；保留執行順序與警告 |
 
@@ -380,6 +382,14 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - 二次覆盤：全矩陣 scaled residual 可能掩蓋極小 S12 在 AD−BC 相消中消失；已知 S 的往返及重新嵌入另檢查每個非零 S12/S21 的相對誤差（預設 1e-6），拒絕不可靠轉換。直接 ABCD 輸入的 determinant 相消仍受浮點精度限制，不能由往返測試推斷量測動態範圍。
 - RF 分析單點加入 ABCD 顯示及 CSV（A/D 無量綱、B Ω、C S）；級聯與去嵌入目前為可驗證單點 API，尚未提供掃頻、輸出 S2P、結果來源入庫或專用操作流程。獨立 NumPy 物理 fixture 及連接波方程測試待 CI。
 
+### 10.18 掃頻輸出、TRL 路線與繪圖覆盤
+
+- CI 48986342012 完整成功；CI 48986406364 core 248/248、48 組獨立二埠參考（最大 scaled error 1.237e-15）、browser 29/30。唯一失敗在固定 Alpha 0.30 baseline 的 download event timeout，不能宣稱完整通過；保留原測試，需重跑確認。
+- 掃頻 S/Z/Y/ABCD 與二埠穩定度 CSV：逐點保留 Hz、索引、來源 SHA、Z0、診斷及有效值，無效樣本輸出狀態列而非補零；矩陣每次上限 200000 元素，穩定度同等指標預算，UI 每128頻點讓出事件迴圈並沿用工作區交易。未導入全掃頻結果入庫、曲線持久 descriptor、worker 或任意大檔。Touchstone 1.x S RI Hz 嚴格 writer，不輸出缺值或假裝為原始量測位元組；支援共同正實數 Z0，2-port 順序與 3+ port 矩陣順序明確。
+- TRL：參考 Keysight TRL Calibration (https://helpfiles.keysight.com/csg/NA520xA/S3_Cals/TRL_Calibration.htm) 與 scikit-rf NISTMultilineTRL (https://scikit-rf.readthedocs.io/en/latest/skrf/calibration/generated/skrf.calibration.calibration.NISTMultilineTRL.html)。先完成 switch term / error box、line impedance、reference plane、root selection 契約，再實作單線、多線及獨立驗證。尚未實作校正。
+- 繪圖功能與 RF 開發同步驗收，不恢復視覺改版。已修正展相 marker 跨 gap/跨獨立曲線比較、不同 projection version 的 XY marker delta、wrapped phase target 假交點（先拒絕，後續明示 circular 搜尋規約）；大量目標結果限制顯示前30點。後續 P0：完整量綱與 X 單位（含表格標籤誤判）、phase-aware intersections、Smith transmission/reflection 語意、log marker 可見性及極端 viewport；P1：持久模板庫、衍生 DAG、插值 marker、匯出目前視窗/完整圖、鍵盤/觸控與實際舊版功能矩陣。不得以視覺改版替代繪圖功能驗收。
+- 本次 CI 待確認。
+
 ## 11. 依賴導向的開發順序
 
 | 階段 | 交付與需求 | 可開始下一階段的條件 |
@@ -388,7 +398,7 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 | S1 資料與交易 | A01–A03、D01–D06；命令層、不可變來源、staging/rollback、Web 儲存、可攜備份 | G02/G04/P0 通過，不把既有 UI 或科學繪圖當重寫犧牲品 |
 | S2 科學繪圖完備 | P01–P12；來源、marker、圖例、模板、互動、匯出、V0.49 差異；相位共用契約的必要切片 | G03/G05/G06 適用項；Smith 格線與工程資料不退化 |
 | S3 RF 核心與分析 | RF-01–RF-05、F02/F05；S/Z/Y/ABCD、相位、頻率對齊、穩定度、基本 RF 工具 | G03 獨立 fixture、病態診斷、量綱契約通過 |
-| S4 校正 | C01–C06：SOL → 12-term SOLT → 實際 PCB 標準與報告 | G03/G09；獨立 DUT 和真實量測驗證；型號專用功能另驗 |
+| S4 校正 | C01–C08：SOL → 12-term SOLT → PCB 標準與報告 → TRL → Multiline TRL | G03/G09；獨立 DUT 和真實量測驗證；型號專用功能另驗 |
 | S5 去嵌入 | E01/E02、fixture 級聯及逆問題、校正與 de-embedding 輸出 | G03/G09，已知 fixture/DUT 復原與不良條件拒絕 |
 | S6 正式 UI / 平台 | UI01–UI03/PL01；共用設計系統、React/Vite 遷移決策、Tauri Windows、電路繪製 | G06/G07/G08；實際安裝與工作區往返 |
 | S7 正式發佈 | 支援矩陣、資安、效能、實測、離線交付、相容與備份 | G10，所有宣告支援功能符合各自門檻 |

@@ -302,6 +302,6 @@ const plotActions:PlotRenderActions={
  duplicatePlot(plotId){const id=uid();dispatchPlotCommand({type:'duplicate',id:plotId,newId:id},workspace.presentation.plotView===undefined?undefined:id)},
  exportPng(p,curves){void workspaceTask(async()=>{await exportPng(p,curves);status.textContent='已匯出 PNG'})}
 };
-refreshNetworkAnalysis=initNetworkAnalysis({sources:()=>workspace.sources,active:()=>workspace.presentation.view?.sourceId??'',lookup:lookupParsedSource});
+refreshNetworkAnalysis=initNetworkAnalysis({sources:()=>workspace.sources,active:()=>workspace.presentation.view?.sourceId??'',lookup:lookupParsedSource,run:workspaceTask});
 initWorkspaceShell();
 renderPlots();

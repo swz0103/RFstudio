@@ -5,10 +5,13 @@ import {twoPortStability} from '../../packages/rf-core/stability';
 import {scatteringToAbcd} from '../../packages/rf-core/two-port';
 import {csvCell} from '../../packages/chart/operations';
 import {download} from './browser-export';
+import {networkSweep,type SweepKind} from '../../packages/analysis/network-sweep';
+import {writeTouchstone} from '../../packages/project/touchstone-writer';
 
 interface AnalysisAccess {
  sources:()=>readonly Source[];active:()=>string;
  lookup:(id:string)=>ParsedView|undefined;
+ run:(task:()=>Promise<void>)=>Promise<void>;
 }
 const fmt=(n:number|null)=>n===null?'—':Number(n.toPrecision(8)).toString();
 /** Transient read-only inspector. Committed source snapshots remain authoritative.
@@ -17,6 +20,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
  const get=<T extends HTMLElement>(id:string)=>{const el=document.getElementById(id);if(!el)throw Error('RF 分析介面不完整');return el as T;};
  const source=get<HTMLSelectElement>('analysisSource'),sample=get<HTMLInputElement>('analysisIndex'),kind=get<HTMLSelectElement>('analysisKind');
  const meta=get('analysisMeta'),matrix=get('analysisMatrix'),diagnostics=get('analysisDiagnostics'),stability=get('analysisStability'),exportButton=get<HTMLButtonElement>('analysisExport');
+ const sweepButton=get<HTMLButtonElement>('analysisSweep'),stableButton=get<HTMLButtonElement>('analysisStabilitySweep'),touchstone=get<HTMLButtonElement>('analysisTouchstone');
  let signature='';
  function calculate(){
   const n=access.lookup(source.value)?.net;
@@ -31,7 +35,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
   matrix.replaceChildren();stability.replaceChildren();diagnostics.textContent='';exportButton.disabled=true;
   const n=source.value?access.lookup(source.value)?.net:undefined;
   sample.max=String(Math.max(0,(n?.freqHz.length??1)-1));
-  sample.disabled=!n;kind.disabled=!n;
+  sample.disabled=!n;kind.disabled=!n;sweepButton.disabled=!n;stableButton.disabled=n?.ports!==2;touchstone.disabled=!n;
   try{
    const {n,k,s,mode,result,value}=calculate();
    meta.textContent=`${n.ports} 埠 · Z₀ ${s.z0} Ω · ${fmt(s.frequencyHz/1e9)} GHz (${s.frequencyHz} Hz) · 索引 ${k} / ${n.freqHz.length-1}`;
@@ -73,6 +77,28 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
    download(new Blob(['\ufeff',rows.map(r=>r.map(csvCell).join(',')).join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'}),'rf-matrix-sample.csv');
   }catch(e){meta.textContent=(e as Error).message;exportButton.disabled=true;}
  };
+ async function exportSweep(mode:SweepKind){
+  const n=access.lookup(source.value)?.net;if(!n)throw Error('請選擇 RF 資料來源');
+  const id=source.value,rows:string[]=[];
+  const header=mode==='stability'?['source_sha256','index','frequency_Hz','z0_ohm','status','diagnostic','K','abs_delta','mu','mu_prime','verdict']:['source_sha256','index','frequency_Hz','z0_ohm','status','diagnostic','kind','row','column','unit','real','imag','rcond','relative_residual'];
+  rows.push(header.map(csvCell).join(','));
+  let invalid=0,count=0;
+  const push=(v:(string|number)[])=>rows.push(v.map(csvCell).join(','));
+  for(const q of networkSweep(n,mode)){
+   const common=[id,q.index,q.frequencyHz,n.z0[0].re,q.status];
+   if(q.status==='invalid'){invalid++;push([...common,q.diagnostic,...Array(header.length-6).fill('')]);}
+   else if(q.stability){const v=q.stability;push([...common,'',v.k??'',v.absDelta,v.mu??'',v.muPrime??'',v.verdict]);}
+   else q.matrix!.forEach((row,i)=>row.forEach((v,j)=>push([...common,'',mode,i+1,j+1,mode==='abcd'?(i===0&&j===1?'ohm':i===1&&j===0?'siemens':'ratio'):mode==='z'?'ohm':mode==='y'?'siemens':'ratio',v.re,v.im,q.rcond??'',q.residual??''])));
+   count++;
+   if(count%128===0){meta.textContent='掃頻 '+count+' / '+n.freqHz.length;await new Promise<void>(resolve=>setTimeout(resolve,0));}
+  }
+  download(new Blob(['\ufeff',rows.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'}),'rf-'+mode+'-sweep.csv');
+  meta.textContent='已匯出 '+count+' 頻點；無效頻點 '+invalid+'（未補值）';
+ }
+ const run=(task:()=>Promise<void>)=>void access.run(async()=>{try{await task()}catch(e){meta.textContent=(e as Error).message;}});
+ sweepButton.onclick=()=>run(()=>exportSweep(kind.value as SweepKind));
+ stableButton.onclick=()=>run(()=>exportSweep('stability'));
+ touchstone.onclick=()=>run(async()=>{const n=access.lookup(source.value)?.net;if(!n)throw Error('請選擇 RF 資料來源');download(new Blob([writeTouchstone(n)],{type:'text/plain'}),'rf-export.s'+n.ports+'p');meta.textContent='已匯出 S RI；非原始檔案位元組';});
  return ()=>{
   const sources=access.sources().filter(s=>!!access.lookup(s.id)?.net);
   const next=JSON.stringify(sources.map(s=>[s.id,sourceLabel(s)]));

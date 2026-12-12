@@ -78,6 +78,22 @@ with sync_playwright() as pw:
     with (out/"sample-abcd.csv").open(encoding="utf-8-sig",newline="") as stream:
         rows=list(csv.DictReader(stream))
     assert [r["unit"] for r in rows]==["ratio","ohm","siemens","ratio"]
+    with p.expect_download() as info:
+        p.locator("#analysisSweep").click()
+    info.value.save_as(out/"sweep-abcd.csv")
+    with (out/"sweep-abcd.csv").open(encoding="utf-8-sig",newline="") as stream:
+        sweep=list(csv.DictReader(stream))
+    assert len(sweep)==201*4 and all(r["status"]=="ok" for r in sweep)
+    assert sweep[0]["frequency_Hz"]=="100000000"
+    with p.expect_download() as info:
+        p.locator("#analysisStabilitySweep").click()
+    info.value.save_as(out/"sweep-stability.csv")
+    with (out/"sweep-stability.csv").open(encoding="utf-8-sig",newline="") as stream:
+        assert len(list(csv.DictReader(stream)))==201
+    with p.expect_download() as info:
+        p.locator("#analysisTouchstone").click()
+    info.value.save_as(out/"exported-amplifier.s2p")
+    p.wait_for_function("!document.querySelector('main > .bar').inert")
     p.locator("#analysisIndex").fill("999999")
     assert p.locator("#analysisExport").is_disabled()
     assert p.locator("#analysisMatrix table").count()==0

@@ -1,3 +1,4 @@
+import {validateUnwrappedDelta} from '../../packages/analysis/plot-phase-policy';
 import {wrappedPhaseDelta} from '../../packages/rf-core/phase';
 import { markerNumbers } from '../../packages/model/marker';
 import { rfMarkerDetails, nearestRfFrequency } from '../../packages/app/rf-marker';
@@ -86,8 +87,10 @@ export function markerControls(p: Plot, curves: Curve[], lookup: Lookup, actions
             if (!input.value.trim())
                 throw Error('請輸入目標 Y 值');
             const c = curves.find(c => c.id === tr.value)!;
+            const t=p.traces.find(t=>t.id===c.id);
+            if(t?.mode==='phase')throw Error('主值相位跨 ±180° 可能產生假交點；請使用展開相位進行目標搜尋');
             const out = targetCrossings(c.points, Number(input.value));
-            report(out.length ? `交點 X：${out.map(q => q.x.toPrecision(7)).join('、')}` : '無交點');
+            report(out.length ? `交點 X：${out.slice(0,30).map(q => q.x.toPrecision(7)).join('、')}${out.length>30?'（共 '+out.length+' 點，僅顯示前 30 點）':''}` : '無交點');
         }));
     }
     const list = document.createElement('div');
@@ -120,12 +123,14 @@ export function markerOperations(p: Plot, curves: Curve[], lookup: Lookup, actio
         const m = p.markers[i], c = curves.find(c => c.id === m.traceId), q = c?.points[m.index];
         if (!c || !q)
             throw Error('標記不存在');
-        return { c, q, trace:p.traces.find(t=>t.id===m.traceId) };
+        return { c, q, index:m.index, trace:p.traces.find(t=>t.id===m.traceId) };
     }
     m.append(aa, bb, btn('標記差值 B − A', () => {
         const x = marker(+aa.value), y = marker(+bb.value);
         if (x.c.xLabel !== y.c.xLabel || x.c.yLabel !== y.c.yLabel)
             throw Error('標記單位不一致');
+        if(p.kind==='xy'&&(x.trace?.mode==='phase-unwrapped'||y.trace?.mode==='phase-unwrapped'))validateUnwrappedDelta(x.c.points,x.index,y.c.points,y.index,x.c.id===y.c.id);
+        if(p.kind==='xy'&&x.trace?.projectionVersion!==y.trace?.projectionVersion)throw Error('標記數值規約不一致');
         const v = delta(x.q, y.q);
         report(`Δ${p.kind === 'xy' ? 'X' : '實部'} = ${v.x.toPrecision(7)}；Δ${p.kind === 'xy' ? 'Y' : '虛部'} = ${v.y.toPrecision(7)}`);
     }));
