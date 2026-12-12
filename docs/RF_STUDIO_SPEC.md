@@ -354,6 +354,12 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - `matrixToScattering` 完成共同正實數 Z0 power-wave Z/Y→S；與原 S→Z/Y 採相同 LU、rcond/residual policy。矩陣與參考阻抗正規化若直接把非零 RI 分量變為零，明示 range 或轉換錯誤；不默默接受錯誤零值。仍非任意精度、未含 renormalization、複數 Z0、ABCD 或掃頻 UI；單埠 rcond=1 不代表接近開路時對量測不確定度不敏感。
 - 新增獨立 NumPy 2.3.5/LAPACK 參考程式：1/2/4/8/16 ports、50/75 Ω、兩種幅度、Z/Y 40 組（各包含正逆轉換與 rcond）；CI isolated venv 驗證，預期值不由產品實作產生。本次尚待實際 CI；scikit-rf 及真實 VNA 仍未驗證。
 
+### 10.14 工作站操作切片
+
+- 左側 Project Explorer 以已提交 Source/Plot snapshots 顯示資料來源及圖表；原生 details 分組可收合、顯示數量及目前選取。點選來源、單圖或總覽沿用既有 preview/presentation 命令；只在成功後導航，不直接改工程模型或新增歷史。列表 signature 避免無變更重建，保留分組及焦點。compact/mobile 隱藏 project tree，原導覽仍可使用。
+- 圖表工作站模式為明示 UI-only toggle，隱藏大型來源管理及預覽區，保留資料選擇/專案工具、中央圖表及既有單圖 inspector；點選來源或資料導覽返回完整工作區。未改 SVG 匯出、project schema、既有 controls 或引入框架。此切片不是最終 docking/layout，尚需正式模組導航、共用 inspector、視覺驗收與草稿保護。
+- 新增實際瀏覽器操作驗證及 ID 契約，既有 320–1366 px responsive 測試仍保留；最新 CI 待確認。
+
 ## 11. 依賴導向的開發順序
 
 | 階段 | 交付與需求 | 可開始下一階段的條件 |

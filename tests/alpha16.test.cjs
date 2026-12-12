@@ -15,5 +15,5 @@ test('workspace navigation targets and control IDs are unique',()=>{
  const ids=Array.from(template.matchAll(/\bid="([^"]+)"/g),m=>m[1]);
  a.equal(new Set(ids).size,ids.length);
  for(const match of template.matchAll(/\bhref="#([^"]+)"/g))a.ok(ids.includes(match[1]),match[1]);
- for(const id of ['workspace','navToggle','dataTools','previewPanel','plotWorkspace','status','file','current','plots','addPlot','saveProject','project'])a.ok(ids.includes(id),id);
+ for(const id of ['workspace','navToggle','dataTools','previewPanel','plotWorkspace','status','file','current','plots','addPlot','saveProject','project','treeSources','treePlots','workstationToggle'])a.ok(ids.includes(id),id);
 });

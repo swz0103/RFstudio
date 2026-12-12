@@ -24,6 +24,22 @@ with sync_playwright() as pw:
     p.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
     p.click('#addPlot');p.locator('.plot-card').first.get_by_role('button',name='加入曲線').click()
     assert p.locator('.plot-card svg').count()==1
+    assert p.locator('#treeSourceCount').inner_text()=='1' and p.locator('#treePlotCount').inner_text()=='1'
+    assert p.locator('#treeSources .tree-item[aria-pressed=true]').inner_text()=='test.csv'
+    p.locator('#treePlots .tree-item').last.click()
+    assert p.locator('#treePlots .tree-item').last.get_attribute('aria-pressed')=='true'
+    assert p.locator('.plot-card.plot-single').count()==1
+    p.locator('#workstationToggle').click()
+    assert p.locator('#workstationToggle').get_attribute('aria-pressed')=='true'
+    assert not p.locator('#sourceManager').is_visible() and not p.locator('#previewPanel').is_visible()
+    assert p.locator('.plot-card svg').count()==1
+    p.locator('#treeSources .tree-item').click()
+    assert p.locator('#workstationToggle').get_attribute('aria-pressed')=='false'
+    assert p.locator('#previewPanel').is_visible()
+    p.locator('#treePlots .tree-item').first.click()
+    assert p.locator('#treePlots .tree-item').first.get_attribute('aria-pressed')=='true'
+    assert p.locator('.plot-card.plot-single').count()==0
+    print('PASS: committed project tree, focus workspace, source navigation and overview')
     p.evaluate('window.scrollTo(0,0)');p.screenshot(path=str(root/'release/alpha16-preview.png'),full_page=False)
     for width in (320,384,600,768,1024,1366):
         p.set_viewport_size({'width':width,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),f'overflow {width}'

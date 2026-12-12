@@ -10,6 +10,7 @@ import {applyOverview,overviewControl} from './overview-layout';
 import {type PlotView} from '../../packages/model/plot-view';
 import {renderPlotNavigation} from './plot-navigation';
 import {initWorkspaceShell} from './workspace-shell';
+import {renderProjectTree} from './project-tree';
 import {download,pngBytes,svgExport} from './browser-export';
 import type {ParsedView} from '../../packages/model/dataset';
 import {ParsedCache} from '../../packages/app/parsed-cache';
@@ -128,7 +129,14 @@ const sourceManager=new SourceManager($('sourceManager'),{
  }catch(e){status.textContent='替換失敗：'+String(e)}},
  download(id){if(transaction.busy)return;const s=workspace.sources.find(v=>v.id===id);if(s)download(new Blob([s.bytes]),s.name)}
 });
-function refreshSourceManager(){const view=workspace.presentation.view,active=view?.sourceId??'';const s=workspace.sources.find(v=>v.id===active);const retained=workspace.retainedSources;sourceManager.update({sources:workspace.sources,plots:workspace.plots,active,usage:sourceUsage(workspace.plots),reason:s?workspace.removalReason(s.id):undefined,retainedCount:retained.length-workspace.sources.length,retainedBytes:retained.reduce((n,s)=>n+sourceByteLength(s),0)-workspace.sources.reduce((n,s)=>n+sourceByteLength(s),0),data:s?parsed(s):undefined,sheet:view?.mode.startsWith('table:')?tableChoice(view.mode).sheet:0,canClearHistory:workspace.canUndo||workspace.canRedo,canUndo:workspace.canUndo,canRedo:workspace.canRedo});}
+function navigateWorkspace(hash:string){document.querySelector<HTMLAnchorElement>('.work-nav a[href="'+hash+'"]')?.click();}
+function refreshProjectTree(){
+ renderProjectTree({sources:workspace.sources,plots:workspace.plots,active:workspace.presentation.view?.sourceId??'',plotView:workspace.presentation.plotView},{
+  selectSource(id){if(transaction.busy)return;try{const s=workspace.sources.find(v=>v.id===id);if(!s)return;if(workspace.presentation.view?.sourceId!==id){activate(s);refresh();}navigateWorkspace('#previewPanel');}catch(e){status.textContent=String(e)}},
+  selectPlot(id){if(transaction.busy)return;setPlotView(id);if(workspace.presentation.plotView===id)navigateWorkspace('#plotWorkspace');}
+ });
+}
+function refreshSourceManager(){refreshProjectTree();const view=workspace.presentation.view,active=view?.sourceId??'';const s=workspace.sources.find(v=>v.id===active);const retained=workspace.retainedSources;sourceManager.update({sources:workspace.sources,plots:workspace.plots,active,usage:sourceUsage(workspace.plots),reason:s?workspace.removalReason(s.id):undefined,retainedCount:retained.length-workspace.sources.length,retainedBytes:retained.reduce((n,s)=>n+sourceByteLength(s),0)-workspace.sources.reduce((n,s)=>n+sourceByteLength(s),0),data:s?parsed(s):undefined,sheet:view?.mode.startsWith('table:')?tableChoice(view.mode).sheet:0,canClearHistory:workspace.canUndo||workspace.canRedo,canUndo:workspace.canUndo,canRedo:workspace.canRedo});}
 async function loadBatch(files:readonly ImportFile[]){if(!files.length)return;try{const staged=await stageSources(workspace.retainedSources,files,parseAsync);if(!staged.active)return;const view=defaultPreview(staged.active);validateSelection(view,parsed(staged.active),'xy');workspace.importSelected(staged.selected,view);renderPreview();pruneCache();syncHistory();refresh();try{await storeSources(staged.selected);status.textContent='已解析並保存原始檔'+(workerFallback?'（Worker 備援模式）':'')}catch{status.textContent='已解析；永久儲存失敗，請匯出專案備份'+(workerFallback?'（Worker 備援模式）':'')}}catch(e){status.textContent='匯入失敗：'+(e as Error).message}}
 async function load(name:string,bytes:ArrayBuffer){await loadBatch([{name,size:bytes.byteLength,arrayBuffer:async()=>bytes}])}
 

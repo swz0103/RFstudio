@@ -122,3 +122,29 @@ svg[tabindex="0"]:focus-visible{outline:2px solid var(--blue);outline-offset:2px
 .unsaved-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
 .unsaved-actions [data-action=save]{background:var(--blue);color:white}
 .unsaved-actions [data-action=discard]{color:var(--danger)}
+
+/* Project explorer: native collapsible groups and the existing workspace commands.
+ * No duplicated engineering state; compact/mobile navigation remains unchanged. */
+.project-tree{border-top:1px solid var(--line);margin-top:var(--space-3);padding-top:var(--space-3);min-width:0}
+.tree-heading{font-size:10px;font-weight:700;letter-spacing:.09em;color:var(--muted);margin:0 6px var(--space-2)}
+.project-tree details{border:0;margin:0;padding:4px 0}
+.project-tree summary{font-size:12px;padding:5px 6px;overflow-wrap:anywhere}
+.project-tree summary span{float:right;color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums}
+.tree-items{display:grid;gap:2px;max-height:230px;overflow:auto;padding:2px 0 2px 7px;min-width:0}
+.work-nav .tree-item{display:block;min-height:29px;font-size:12px;margin:0;padding:5px 7px;border-radius:var(--radius-control);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.work-nav .tree-item[aria-pressed=true]{background:var(--selected);border-color:#bdd0e4;color:var(--heading);box-shadow:inset 3px 0 var(--blue);font-weight:650}
+.tree-empty{margin:2px 7px;color:var(--muted);font-size:11px}
+.nav-compact .project-tree{display:none}
+.workspace-heading-actions{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;justify-content:flex-end}
+#workstationToggle{white-space:nowrap;font-size:var(--font-small)}
+#workstationToggle[aria-pressed=true]{background:var(--selected);border-color:var(--focus);color:var(--heading);font-weight:650}
+.workstation-mode>#sourceManager,.workstation-mode>#previewPanel{display:none}
+.workstation-mode>.plot-workspace{margin-top:0}
+@media(min-width:1180px){
+ .workstation-mode .plot-single>.plot-inspector{max-height:calc(100dvh - var(--head-height) - 30px)}
+}
+@media(max-width:600px){
+ .project-tree{display:none}
+ .workspace-heading-actions{gap:4px;max-width:145px}
+ .workspace-heading-actions #workstationToggle{min-height:30px;padding:4px 6px}
+}
