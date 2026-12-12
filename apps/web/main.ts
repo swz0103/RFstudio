@@ -1,24 +1,17 @@
 import {StyleLibrary} from '../../packages/model/style-library';
-import {styleLibraryPanel} from './style-library-controls';
-import {polarAppearancePanel} from './polar-appearance-controls';
-import {smithAppearancePanel} from './smith-appearance-controls';
-import {curveSettings} from './curve-settings';
-import {markerControls,markerOperations} from './marker-controls';
-import type {PlotControlActions} from './plot-control-actions';
+import {markerOperations} from './marker-controls';
+import {renderPlotCards,type PlotRenderActions} from './plot-workspace-renderer';
 import {preparePlotLoad} from '../../packages/app/prepare-plot-load';
 import {stageSourceReplacement} from '../../packages/app/replace-source';
-import {plotInspector} from './plot-inspector';
-import {settingsPanel} from './settings-controls';
 import {SourceManager} from './source-manager';
 import {sourceLabel,sourceByteLength} from '../../packages/model/source';
 import {sourceUsage} from '../../packages/app/source-management';
-import {showChartFocus} from './chart-focus';
-import {applyOverview,applyTile,overviewControl,tileControls,aspectControls} from './overview-layout';
-import {visiblePlots,type PlotView} from '../../packages/model/plot-view';
+import {applyOverview,overviewControl} from './overview-layout';
+import {type PlotView} from '../../packages/model/plot-view';
 import {renderPlotNavigation} from './plot-navigation';
 import {initWorkspaceShell} from './workspace-shell';
 import {download,pngBytes,svgExport} from './browser-export';
-import {appearancePanel} from './appearance-controls';
+import type {ParsedView} from '../../packages/model/dataset';
 import {ParsedCache} from '../../packages/app/parsed-cache';
 import {stageSources,ImportFile} from '../../packages/app/import-sources';
 import {WorkspaceTransaction} from '../../packages/app/transaction';
@@ -33,12 +26,8 @@ import {WorkspaceSaveState} from '../../packages/app/workspace-save-state';
 import {readWorkspace,readPreviousWorkspace,saveWorkspace,WorkspaceReadbackError} from '../../packages/platform/workspace-storage';
 import type {PlotCommand} from '../../packages/app/plot-commands';
 import {intersections,curveCsv,MathOp} from '../../packages/chart/operations';
-import {viewportControls,clearViewportTools} from './viewport-controls';
-import {defaults} from '../../packages/chart/settings';
-import type {PlotPatch} from '../../packages/app/plot-commands';
-import {attachLegend} from './legend-controls';
+import {clearViewportTools} from './viewport-controls';
 import {Plot,Curve,renderPlot} from '../../packages/chart/multi';import {packJsonProject} from '../../packages/project/workspace';
-import type {ParsedView} from '../../packages/model/dataset';
 import type {TraceInput} from '../../packages/model/plot';
 import {trace,svg} from '../../packages/chart/xy';import {storeSources,listSources,readSource,Source} from '../../packages/platform/storage';
 type Parsed=ParsedView;let workerFallback=false;
@@ -210,7 +199,15 @@ function dispatchPlotCommand(command:PlotCommand,selectAfter?:string):boolean{
  }catch(e){status.textContent=(committed?'圖表命令已提交，但介面更新失敗：':'圖表命令失敗：')+String(e);return false;}
 }
 function setPlotView(id:PlotView){if(transaction.busy)return;try{if(workspace.setPresentation({...workspace.presentation,plotView:id},verifyPreview))renderPlots()}catch(e){status.textContent=String(e)}}
-function renderPlots(){const byId=new Map(workspace.sources.map(s=>[s.id,s]));const root=$('plots');const {plotView,overviewColumns}=workspace.presentation;const fragment=document.createDocumentFragment();for(const p of visiblePlots(workspace.plots,plotView)){const edit=(patch:PlotPatch)=>dispatchPlotCommand({type:'plot-edit',plotId:p.id,patch});const card=document.createElement('article');card.className='plot-card';applyTile(card,p.tile,plotView!==undefined);const heading=document.createElement('h3');heading.textContent=p.title;card.append(heading);if(plotView===undefined&&overviewColumns>1){card.classList.add('overview-tile');const chart=document.createElement('div');chart.className='plot-canvas';chart.innerHTML=renderPlot(p,resolvePlot(p));card.append(chart,btn('專注檢視',()=>showChartFocus(p,resolvePlot(p),workspace.plots.map(q=>q.id))),btn('編輯圖表',()=>setPlotView(p.id)));fragment.append(card);continue;}const toolbar=document.createElement('div');toolbar.className='plot-controls';const kind=document.createElement('select');kind.setAttribute('aria-label','圖表類型');for(const [v,l] of [['xy','直角座標圖'],['smith','史密斯圖'],['polar','極座標圖']])option(kind,v,l);kind.value=p.kind;kind.onchange=()=>{if(!edit({kind:kind.value as Plot['kind']}))kind.value=p.kind};const grid=document.createElement('select');grid.setAttribute('aria-label','史密斯圖格線');for(const [v,l] of [['z','阻抗 Z'],['y','導納 Y'],['zy','Z＋Y']])option(grid,v,l);grid.value=p.grid;grid.hidden=p.kind!=='smith';grid.onchange=()=>{if(!edit({grid:grid.value as Plot['grid']}))grid.value=p.grid};toolbar.append(kind,grid,btn('專注檢視',()=>showChartFocus(p,resolvePlot(p),workspace.plots.map(q=>q.id))),btn('加入曲線',()=>{const view=workspace.presentation.view;if(!view)throw Error('請先匯入資料');const source=workspace.sources.find(s=>s.id===view.sourceId)!;const t={id:uid(),...view,name:sourceLabel(source)+' · '+(select.selectedOptions[0]?.textContent??''),color:palette[p.traces.length%palette.length]};dispatchPlotCommand({type:'trace-add',plotId:p.id,trace:t})}),btn('複製',()=>{const id=uid();dispatchPlotCommand({type:'duplicate',id:p.id,newId:id},plotView===undefined?undefined:id)}),btn('刪除',()=>{dispatchPlotCommand({type:'remove',id:p.id})}));card.append(toolbar);const layout=plotInspector(card,plotView!==undefined);const curves=resolvePlot(p);const chart=document.createElement('div');chart.innerHTML=renderPlot(p,curves);layout.chart.append(chart);attachLegend(chart,p,edit,()=>!transaction.busy);const vp=viewportControls(chart,p,curves,cfg=>{edit({settings:cfg})},e=>{status.textContent=String(e)});if(vp)layout.chart.append(vp);layout.inspector.append(settingsPanel(p,next=>{if(edit({settings:next}))status.textContent='已套用圖表設定';else renderPlots()},btn));layout.inspector.append(styleLibraryPanel(styleLibrary,p,next=>edit({settings:next}),message=>{status.textContent=message}));layout.inspector.append(appearancePanel(p.kind==='xy'?p.settings?.appearance:p.settings?.rfAppearance,a=>{const next={...structuredClone(p.settings??defaults()),[p.kind==='xy'?'appearance':'rfAppearance']:a};edit({settings:next})},e=>{status.textContent=String(e)}));if(p.kind==='smith')layout.inspector.append(smithAppearancePanel(p.settings?.smithAppearance,p.settings?.rfAppearance,a=>{const next=structuredClone(p.settings??defaults());if(a===undefined)delete next.smithAppearance;else next.smithAppearance=a;edit({settings:next})},e=>{status.textContent=String(e)}));if(p.kind==='polar')layout.inspector.append(polarAppearancePanel(p.settings?.polarAppearance,p.settings?.rfAppearance,a=>{const next=structuredClone(p.settings??defaults());if(a===undefined)delete next.polarAppearance;else next.polarAppearance=a;edit({settings:next})},e=>{status.textContent=String(e)}));const titleInput=document.createElement('input');titleInput.value=p.title;titleInput.setAttribute('aria-label','圖表名稱');titleInput.onchange=()=>{if(!edit({title:titleInput.value}))titleInput.value=p.title};const controls=document.createElement('div');controls.className='plot-controls';controls.append(titleInput,btn('匯出 SVG',()=>download(new Blob([svgExport(p,curves)],{type:'image/svg+xml'}),'rf-chart.svg')),btn('匯出 PNG',()=>{void workspaceTask(async()=>{await exportPng(p,curves);status.textContent='已匯出 PNG'})}));layout.section('名稱與匯出',controls);layout.section('圖表長寬比',aspectControls(p.aspectRatio,next=>{if(edit({aspectRatio:next}))status.textContent='已套用圖表長寬比'},e=>{status.textContent=String(e)}));layout.section('總覽圖表配置',tileControls(p.tile,next=>{edit({tile:next})},e=>{status.textContent=String(e)}));layout.section('曲線設定',curveSettings(p,byId,plotActions));if(curves.length){layout.section('標記',...markerControls(p,curves,lookupParsedSource,plotActions));layout.inspector.append(operationPanel(p,curves))}fragment.append(card)}applyOverview(root,overviewColumns,plotView!==undefined);root.replaceChildren(fragment);syncHistory();refreshSourceManager();$('overviewOptions').replaceChildren(overviewControl(overviewColumns,next=>{try{workspace.setPresentation({...workspace.presentation,overviewColumns:next,plotView:undefined},verifyPreview);renderPlots();$('overviewOptions').querySelector('select')?.focus({preventScroll:true})}catch(e){status.textContent=String(e)}}));renderPlotNavigation($('plotNavigation'),workspace.plots,plotView,id=>setPlotView(id),direction=>{if(plotView!==undefined)dispatchPlotCommand({type:'move',id:plotView,direction})})}
+function renderPlots() { const root = $('plots'); const { plotView, overviewColumns } = workspace.presentation; const fragment = renderPlotCards({ plots: workspace.plots, sources: workspace.sources, plotView, overviewColumns, styleLibrary }, plotActions); applyOverview(root, overviewColumns, plotView !== undefined); root.replaceChildren(fragment); syncHistory(); refreshSourceManager(); $('overviewOptions').replaceChildren(overviewControl(overviewColumns, next => { try {
+    workspace.setPresentation({ ...workspace.presentation, overviewColumns: next, plotView: undefined }, verifyPreview);
+    renderPlots();
+    $('overviewOptions').querySelector('select')?.focus({ preventScroll: true });
+}
+catch (e) {
+    status.textContent = String(e);
+} })); renderPlotNavigation($('plotNavigation'), workspace.plots, plotView, id => setPlotView(id), direction => { if (plotView !== undefined)
+    dispatchPlotCommand({ type: 'move', id: plotView, direction }); }); }
 $('addPlot').onclick=()=>{const p:Plot={id:uid(),title:'圖表 '+(workspace.plots.length+1),kind:'xy',grid:'z',traces:[],markers:[]};dispatchPlotCommand({type:'add',plot:p},workspace.presentation.plotView===undefined?undefined:p.id)};
 
 
@@ -246,6 +243,18 @@ $('batchExport').onclick=()=>workspaceTask(async()=>{
  finally{button.disabled=false}
 });
 
-const plotActions:PlotControlActions={option,btn,dispatch:dispatchPlotCommand,report:message=>{status.textContent=message}};
+const plotActions:PlotRenderActions={
+ option,btn,dispatch:dispatchPlotCommand,report:message=>{status.textContent=message},
+ resolvePlot,lookupParsedSource,openPlot:setPlotView,available:()=>!transaction.busy,
+ refresh:renderPlots,operationPanel,
+ addTrace(p){
+  const view=workspace.presentation.view;if(!view)throw Error('請先匯入資料');
+  const source=workspace.sources.find(s=>s.id===view.sourceId)!;
+  const trace={id:uid(),...view,name:sourceLabel(source)+' · '+(select.selectedOptions[0]?.textContent??''),color:palette[p.traces.length%palette.length]};
+  dispatchPlotCommand({type:'trace-add',plotId:p.id,trace});
+ },
+ duplicatePlot(plotId){const id=uid();dispatchPlotCommand({type:'duplicate',id:plotId,newId:id},workspace.presentation.plotView===undefined?undefined:id)},
+ exportPng(p,curves){void workspaceTask(async()=>{await exportPng(p,curves);status.textContent='已匯出 PNG'})}
+};
 initWorkspaceShell();
 renderPlots();

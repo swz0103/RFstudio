@@ -1,0 +1,128 @@
+import { styleLibraryPanel } from './style-library-controls';
+import { polarAppearancePanel } from './polar-appearance-controls';
+import { smithAppearancePanel } from './smith-appearance-controls';
+import { curveSettings } from './curve-settings';
+import { markerControls } from './marker-controls';
+import type { PlotControlActions } from './plot-control-actions';
+import { plotInspector } from './plot-inspector';
+import { settingsPanel } from './settings-controls';
+import { showChartFocus } from './chart-focus';
+import { applyTile, tileControls, aspectControls } from './overview-layout';
+import { visiblePlots, type PlotView, type OverviewColumns } from '../../packages/model/plot-view';
+import { download, svgExport } from './browser-export';
+import { appearancePanel } from './appearance-controls';
+import { viewportControls } from './viewport-controls';
+import { defaults } from '../../packages/chart/settings';
+import type { PlotPatch } from '../../packages/app/plot-commands';
+import { attachLegend } from './legend-controls';
+import { renderPlot, type Plot, type Curve } from '../../packages/chart/multi';
+import type { ParsedView } from '../../packages/model/dataset';
+import type { Source } from '../../packages/model/source';
+import type { StyleLibrary } from '../../packages/model/style-library';
+export interface PlotRenderModel {
+    plots: readonly Plot[];
+    sources: readonly Source[];
+    plotView: PlotView;
+    overviewColumns: OverviewColumns;
+    styleLibrary: StyleLibrary;
+}
+export interface PlotRenderActions extends PlotControlActions {
+    resolvePlot(plot: Plot): Curve[];
+    lookupParsedSource(id: string): ParsedView | undefined;
+    openPlot(id: string): void;
+    addTrace(plot: Plot): void;
+    duplicatePlot(id: string): void;
+    available(): boolean;
+    refresh(): void;
+    exportPng(plot: Plot, curves: Curve[]): void;
+    operationPanel(plot: Plot, curves: Curve[]): HTMLElement;
+}
+/** Render detached snapshots. All engineering edits go through validated commands. */
+export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActions): DocumentFragment {
+    const { plots, sources, plotView, overviewColumns, styleLibrary } = model;
+    const { resolvePlot, lookupParsedSource, option, btn, operationPanel } = actions;
+    const plotActions: PlotControlActions = actions;
+    const byId = new Map(sources.map(s => [s.id, s]));
+    const fragment = document.createDocumentFragment();
+    for (const p of visiblePlots(plots, plotView)) {
+        const edit = (patch: PlotPatch) => actions.dispatch({ type: 'plot-edit', plotId: p.id, patch });
+        const card = document.createElement('article');
+        card.className = 'plot-card';
+        applyTile(card, p.tile, plotView !== undefined);
+        const heading = document.createElement('h3');
+        heading.textContent = p.title;
+        card.append(heading);
+        if (plotView === undefined && overviewColumns > 1) {
+            card.classList.add('overview-tile');
+            const chart = document.createElement('div');
+            chart.className = 'plot-canvas';
+            chart.innerHTML = renderPlot(p, resolvePlot(p));
+            card.append(chart, btn('專注檢視', () => showChartFocus(p, resolvePlot(p), plots.map(q => q.id))), btn('編輯圖表', () => actions.openPlot(p.id)));
+            fragment.append(card);
+            continue;
+        }
+        const toolbar = document.createElement('div');
+        toolbar.className = 'plot-controls';
+        const kind = document.createElement('select');
+        kind.setAttribute('aria-label', '圖表類型');
+        for (const [v, l] of [['xy', '直角座標圖'], ['smith', '史密斯圖'], ['polar', '極座標圖']])
+            option(kind, v, l);
+        kind.value = p.kind;
+        kind.onchange = () => { if (!edit({ kind: kind.value as Plot['kind'] }))
+            kind.value = p.kind; };
+        const grid = document.createElement('select');
+        grid.setAttribute('aria-label', '史密斯圖格線');
+        for (const [v, l] of [['z', '阻抗 Z'], ['y', '導納 Y'], ['zy', 'Z＋Y']])
+            option(grid, v, l);
+        grid.value = p.grid;
+        grid.hidden = p.kind !== 'smith';
+        grid.onchange = () => { if (!edit({ grid: grid.value as Plot['grid'] }))
+            grid.value = p.grid; };
+        toolbar.append(kind, grid, btn('專注檢視', () => showChartFocus(p, resolvePlot(p), plots.map(q => q.id))), btn('加入曲線', () => actions.addTrace(p)), btn('複製', () => actions.duplicatePlot(p.id)), btn('刪除', () => { actions.dispatch({ type: 'remove', id: p.id }); }));
+        card.append(toolbar);
+        const layout = plotInspector(card, plotView !== undefined);
+        const curves = resolvePlot(p);
+        const chart = document.createElement('div');
+        chart.innerHTML = renderPlot(p, curves);
+        layout.chart.append(chart);
+        attachLegend(chart, p, edit, () => actions.available());
+        const vp = viewportControls(chart, p, curves, cfg => { edit({ settings: cfg }); }, e => { actions.report(String(e)); });
+        if (vp)
+            layout.chart.append(vp);
+        layout.inspector.append(settingsPanel(p, next => { if (edit({ settings: next }))
+            actions.report('已套用圖表設定');
+        else
+            actions.refresh(); }, btn));
+        layout.inspector.append(styleLibraryPanel(styleLibrary, p, next => edit({ settings: next }), message => { actions.report(message); }));
+        layout.inspector.append(appearancePanel(p.kind === 'xy' ? p.settings?.appearance : p.settings?.rfAppearance, a => { const next = { ...structuredClone(p.settings ?? defaults()), [p.kind === 'xy' ? 'appearance' : 'rfAppearance']: a }; edit({ settings: next }); }, e => { actions.report(String(e)); }));
+        if (p.kind === 'smith')
+            layout.inspector.append(smithAppearancePanel(p.settings?.smithAppearance, p.settings?.rfAppearance, a => { const next = structuredClone(p.settings ?? defaults()); if (a === undefined)
+                delete next.smithAppearance;
+            else
+                next.smithAppearance = a; edit({ settings: next }); }, e => { actions.report(String(e)); }));
+        if (p.kind === 'polar')
+            layout.inspector.append(polarAppearancePanel(p.settings?.polarAppearance, p.settings?.rfAppearance, a => { const next = structuredClone(p.settings ?? defaults()); if (a === undefined)
+                delete next.polarAppearance;
+            else
+                next.polarAppearance = a; edit({ settings: next }); }, e => { actions.report(String(e)); }));
+        const titleInput = document.createElement('input');
+        titleInput.value = p.title;
+        titleInput.setAttribute('aria-label', '圖表名稱');
+        titleInput.onchange = () => { if (!edit({ title: titleInput.value }))
+            titleInput.value = p.title; };
+        const controls = document.createElement('div');
+        controls.className = 'plot-controls';
+        controls.append(titleInput, btn('匯出 SVG', () => download(new Blob([svgExport(p, curves)], { type: 'image/svg+xml' }), 'rf-chart.svg')), btn('匯出 PNG', () => actions.exportPng(p, curves)));
+        layout.section('名稱與匯出', controls);
+        layout.section('圖表長寬比', aspectControls(p.aspectRatio, next => { if (edit({ aspectRatio: next }))
+            actions.report('已套用圖表長寬比'); }, e => { actions.report(String(e)); }));
+        layout.section('總覽圖表配置', tileControls(p.tile, next => { edit({ tile: next }); }, e => { actions.report(String(e)); }));
+        layout.section('曲線設定', curveSettings(p, byId, plotActions));
+        if (curves.length) {
+            layout.section('標記', ...markerControls(p, curves, lookupParsedSource, plotActions));
+            layout.inspector.append(operationPanel(p, curves));
+        }
+        fragment.append(card);
+    }
+    return fragment;
+}

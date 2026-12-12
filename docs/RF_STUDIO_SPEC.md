@@ -281,6 +281,14 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - S1 效能初步量測：`npm run benchmark:workspace` 在 CI 固定 Node 22.16.0/Linux 環境、每個 case 獨立子程序、1 次 warmup + 5 次量測，2-port 10k/100k、4-port 100k、16-port 10k；列出 parser、immutable admission、native/owned trace、resolve/render、binary pack/unpack 的樣本/median/p95、raw/parsed/archive 大小及 process high-water RSS。逐點驗證 projection 相等與 codec roundtrip；非瀏覽器 heap、DOM paint 或 IDB 壓力測試，5 樣本 p95 只作診斷，不設定未經量測的速度門檻。結果須由對應 CI 實際記錄。
 - S1 尚未結案：實際 quota exhaustion、視窗關閉及斷電限制、識別損毀安全重置、自動保存策略待處理。另加入寫入完成後讀回故障注入：dirty 不被清除，明示 restore 驗證實際落盤資料。備份只保留上一個有效版本、不保證永久保留；仍需匯出可攜專案。style library、相機/焦點仍為 session/transient。
 
+### 10.3 圖表渲染邊界與開發預覽
+
+`apps/web/plot-workspace-renderer.ts` 接收獨立圖表快照、來源清單與操作介面，建立圖表卡片及控制項；不持有 WorkspaceController、不直接修改已提交工程狀態。`main.ts` 保留命令提交、工作區導航、歷史與儲存協調；沿用既有 legend-controls 的取消拖曳與單步提交。這是既有 UI 的結構拆分，尚非 UI／UX 改版，也未導入新的狀態管理框架。
+
+相容測試新增 XY 滾輪縮放、Smith 半徑、實際滑鼠圖例拖曳、逐步 undo/redo 與專案重開；使用固定 Alpha 0.30 獨立建置，逐一比較工程資料及 CSV/SVG/PNG 匯出。取消拖曳另外驗證分支修正後的契約，不要求重現 Alpha 0.30 的錯誤行為。瀏覽器測試固定縮放事件的 SVG 幾何，避免新舊控制列高度造成 WheelEvent 整數座標捨入差異。
+
+`npm run preview:live` 提供僅限 localhost 的開發預覽；成功建置內容有變才刷新，編譯錯誤不替換最後成功頁面。獨立建置輸出避免與一般 build 混用；測試涵蓋 watcher、路由限制、建置失敗保留、瀏覽器自動刷新及同 origin 已保存工作區的還原。這是整頁刷新，不保留未保存 session，也不是自動保存或公開網站部署。Windows 本機 Node 測試 201/201、runner 9/9；完整 Linux legacy/storage 回歸仍以本提交 CI 為準。
+
 ## 11. 依賴導向的開發順序
 
 | 階段 | 交付與需求 | 可開始下一階段的條件 |

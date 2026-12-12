@@ -1,5 +1,9 @@
 const assert=require('node:assert/strict');
 const {readFile}=require('node:fs/promises');
+const fs=require('node:fs/promises');
+const os=require('node:os');
+const {once}=require('node:events');
+const {startPreview}=require('../../preview-live.cjs');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.RF_PLAYWRIGHT||'playwright');
@@ -35,6 +39,101 @@ async function openProject(page,archive){
 function card(page,index){return page.locator('.plot-card').nth(index)}
 function dataPanel(plot){return plot.locator('details').filter({hasText:'數據操作與匯出'})}
 
+async function interactionRoundtrip(page){
+ const save=async()=>JSON.parse(await download(page,()=>page.click('#saveProject')));
+ const plots=async()=>(await save()).plots;
+ const initial=await plots();
+ const xy=card(page,0),smith=card(page,1);
+ await xy.locator('svg').first().evaluate(svg=>{
+  // Fixed 1:1 geometry avoids WheelEvent integer rounding at different page offsets
+  // (the branch has additional workspace-save controls above the chart).
+  svg.style.cssText=`position:fixed;left:0;top:0;width:${svg.viewBox.baseVal.width}px;height:${svg.viewBox.baseVal.height}px;max-width:none;z-index:99999`;
+  const point=new DOMPoint(svg.viewBox.baseVal.width*.5,svg.viewBox.baseVal.height*.5).matrixTransform(svg.getScreenCTM());
+  svg.dispatchEvent(new WheelEvent('wheel',{clientX:point.x,clientY:point.y,deltaY:-200,bubbles:true,cancelable:true}));
+ });
+ const zoomed=await plots();
+ assert.notDeepEqual(zoomed[0].settings?.x,initial[0].settings?.x,'wheel must change the X range');
+ const legend=xy.locator('[data-legend]');
+ await legend.scrollIntoViewIfNeeded();
+ const box=await legend.boundingBox();
+ await page.mouse.move(box.x+15,box.y+10);
+ await page.mouse.down();
+ await page.mouse.move(box.x-25,box.y+35,{steps:4});
+ await page.mouse.up();
+ const dragged=await plots();
+ assert.notDeepEqual(dragged[0].settings.legendPosition,zoomed[0].settings.legendPosition,'legend must move');
+ await page.click('#undoPlot');assert.deepEqual(await plots(),zoomed,'drag is exactly one undo step');
+ await page.click('#undoPlot');assert.deepEqual(await plots(),initial,'zoom is exactly one undo step');
+ await page.click('#redoPlot');assert.deepEqual(await plots(),zoomed);
+ await page.click('#redoPlot');assert.deepEqual(await plots(),dragged);
+ await smith.getByRole('button',{name:'放大圓圖',exact:true}).click();
+ const circular=await plots();
+ assert.notEqual(circular[1].settings.rfRadius,dragged[1].settings?.rfRadius);
+ await page.click('#undoPlot');assert.deepEqual(await plots(),dragged);
+ await page.click('#redoPlot');assert.deepEqual(await plots(),circular);
+ const project=await save();
+ await openProject(page,Buffer.from(JSON.stringify(project)));
+ assert.deepEqual(await save(),project,'zoom and legend persist through project reopen');
+ return {zoomed,dragged,circular};
+}
+
+// Alpha 0.30 committed cancelled drags; preserve the branch's corrected behavior.
+async function cancelledLegend(page,archive){
+ await openProject(page,archive);
+ const before=JSON.parse(await download(page,()=>page.click('#saveProject')));
+ const legend=card(page,0).locator('[data-legend]');
+ await legend.scrollIntoViewIfNeeded();
+ const original=await legend.getAttribute('transform');
+ await legend.evaluate(el=>el.addEventListener('pointerdown',e=>el.dataset.testPointer=String(e.pointerId),{once:true}));
+ const box=await legend.boundingBox();
+ await page.mouse.move(box.x+15,box.y+10);await page.mouse.down();
+ await page.mouse.move(box.x-25,box.y+35,{steps:4});
+ assert.notEqual(await legend.getAttribute('transform'),original);
+ await legend.evaluate(el=>el.dispatchEvent(new PointerEvent('pointercancel',{pointerId:Number(el.dataset.testPointer),bubbles:true})));
+ await page.mouse.up();
+ assert.equal(await legend.getAttribute('transform'),original);
+ assert.equal(await page.locator('#undoPlot').isDisabled(),true);
+ assert.deepEqual(JSON.parse(await download(page,()=>page.click('#saveProject'))),before);
+}
+
+async function livePreview(browser){
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'rf-live-browser-'));
+ let server,page;
+ try{
+  await fs.mkdir(path.join(root,'apps'));await fs.mkdir(path.join(root,'packages'));
+  const versionFile=path.join(root,'apps','revision.txt');await fs.writeFile(versionFile,'one');
+  const html=await readFile(current,'utf8');
+  server=startPreview({root,port:0,log:()=>{},build:async()=>{
+   const version=await readFile(versionFile,'utf8');
+   if(version==='broken')throw Error('deliberate fixture build failure');
+   return html+`<p id="preview-test-version">${version}</p>`;
+  }});
+  await once(server,'listening');
+  page=await browser.newPage();
+  await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  await page.waitForFunction(()=>document.querySelector('#preview-test-version')?.textContent==='one');
+  await page.click('#demo');await status(page,'已解析');await idle(page);
+  await page.click('#addPlot');
+  await card(page,0).getByRole('button',{name:'加入曲線'}).click();
+  await page.click('#saveWorkspace');await status(page,'本機工作區保存成功');await idle(page);
+  await fs.writeFile(versionFile,'two');
+  await page.waitForFunction(()=>document.querySelector('#preview-test-version')?.textContent==='two');
+  assert.equal(await page.locator('.plot-card').count(),0,'refresh starts a new session');
+  await page.click('#restoreWorkspace');await status(page,'本機工作區還原成功');await idle(page);
+  assert.equal(await page.locator('.plot-card').count(),1,'saved workspace survives refresh on the same origin');
+  await fs.writeFile(versionFile,'broken');
+  await page.waitForTimeout(1500);
+  assert.equal(await page.locator('#preview-test-version').textContent(),'two');
+  assert.equal(await page.locator('.plot-card').count(),1,'failed build does not refresh away the session');
+  await fs.writeFile(versionFile,'three');
+  await page.waitForFunction(()=>document.querySelector('#preview-test-version')?.textContent==='three');
+ }finally{
+  await page?.close();
+  if(server){server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}
+  await fs.rm(root,{recursive:true,force:true});
+ }
+}
+
 async function oldProjects(page){
  await page.click('#demo');
  await status(page,'已解析');
@@ -53,6 +152,7 @@ async function oldProjects(page){
 async function inspectProject(page,archive){
  await openProject(page,archive);
  assert.equal(await page.locator('.plot-card').count(),2);
+ const interactions=await interactionRoundtrip(page);
  const xy=card(page,0),smith=card(page,1);
  await xy.getByLabel('曲線線型').selectOption('5 3');
  await xy.getByLabel('Y 軸位置').selectOption('right');
@@ -91,7 +191,7 @@ async function inspectProject(page,archive){
  await status(page,'專案載入失敗');
  await idle(page);
  assert.deepEqual(JSON.parse(await download(page,()=>page.click('#saveProject'))),project);
- return {delta,xyCsv,curveCsv,rfCsv,svg,png,project};
+ return {interactions,delta,xyCsv,curveCsv,rfCsv,svg,png,project};
 }
 async function legacy(page){
  const fixture=await readFile(path.join(__dirname,'../fixtures/alpha23-v49-rf.json'));
@@ -109,9 +209,13 @@ async function legacy(page){
   const expected=await open(browser,baseline,page=>inspectProject(page,old.json));
   for(const [format,bytes] of Object.entries(old)){
    assert.deepEqual(await open(browser,current,page=>inspectProject(page,bytes)),expected);
-   console.log(`PASS: Alpha 0.30 ${format} project; edits, CSV, SVG, PNG and re-export match`);
+   console.log(`PASS: Alpha 0.30 ${format} project; zoom, legend drag, undo/redo, reopen, edits, CSV, SVG, PNG and re-export match`);
   }
   assert.deepEqual(await open(browser,current,legacy),await open(browser,baseline,legacy));
   console.log('PASS: V0.49 RF fixture migrates and reopens identically');
+  await open(browser,current,page=>cancelledLegend(page,old.json));
+  console.log('PASS: cancelled legend drag restores the SVG without changing state or history');
+  await livePreview(browser);
+  console.log('PASS: localhost live reload, failed-build retention, and saved workspace recovery after reload');
  }finally{await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});
