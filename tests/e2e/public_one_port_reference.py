@@ -40,6 +40,7 @@ with tempfile.TemporaryDirectory() as tmp:
         terms[key]=float(np.max(np.abs(values-target)))
     sys.path.insert(0,str(ROOT/'tests'))
     from calibration_wave_reference import mobius_solve,mobius_correct
+    from calibration_libvna_reference import solve_one
     wave_terms=[mobius_solve(np.array([v.s[i,0,0] for v in n[:3]]),np.array([v.s[i,0,0] for v in n[3:6]])) for i in range(len(rows))]
     wave=np.array([mobius_correct(n[6].s[i,0,0],t) for i,t in enumerate(wave_terms)])
     np.testing.assert_allclose(actual,wave,rtol=1e-8,atol=1e-10)
@@ -48,6 +49,12 @@ with tempfile.TemporaryDirectory() as tmp:
     # The independent nominal delay-short standard is not used in the solve.
     # Deviation from nominal is reported, not conflated with algorithm error.
     result={"public_one_port_holdout":"tier1/measured/ds.s1p","points":len(rows),"start_Hz":n[6].f[0],"end_Hz":n[6].f[-1],"max_corrected_reference_error":float(np.max(np.abs(actual-expected))),"max_nominal_holdout_deviation":float(np.max(np.abs(actual-n[7].s[:,0,0]))),"max_term_error":terms,"sha256":hashes,"reference":rf.__version__}
+    z0=float(n[6].z0[0,0].real)
+    assert all(np.all(v.z0==z0) for v in n[:7])
+    lib=solve_one(n[6].f,[v.s[:,0,0] for v in n[:3]],[v.s[:,0,0] for v in n[3:6]],n[6].s[:,0,0],z0)
+    np.testing.assert_allclose(actual,lib,rtol=1e-8,atol=1e-10)
+    result['libvna_version']='0.2.5'
+    result['libvna_max_corrected_error']=float(np.max(np.abs(actual-lib)))
     result['independent_svd_max_corrected_error']=float(np.max(np.abs(actual-wave)))
     result['independent_svd_max_term_error']=wave_term_error
     # Actual browser import and explicit role selection, independent withheld DUT.

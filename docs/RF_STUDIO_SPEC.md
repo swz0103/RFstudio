@@ -254,7 +254,7 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 
 ### 10.2 可重現驗收入口與證據
 
-校正多來源驗收：每種模型至少採兩個不同來源的技術定義、獨立算法及第三方工具交叉比對；理想、非理想、合成真值、實測獨立 DUT 分開記錄。不能把同一函式的多個 wrapper 或相同資料多次執行視為獨立來源。既有 scikit-rf 2.0.0 保留；新增 NumPy SVD Möbius 一埠求解與獨立入射/反射波線性方程 B=SA 十二項 oracle（tests/calibration_wave_reference.py），不呼叫 scikit-rf calibration 或產品核心；公開 SOL 401 點、合成 64 點已知非理想 Thru 及獨立 DUT 分別比對。技術依據：[Copper Mountain 十二項模型](https://www.mwrf.com/technologies/test-measurement/article/21277729/copper-mountain-technologies-what-is-the-12-term-vna-calibration-model)、[libvna E12 模型](https://libvna.readthedocs.io/latest/cal-model.html)、[Anritsu SOLT/SOLR](https://dl.cdn-anritsu.com/en-us/test-measurement/ohs/10450-00040AE/Calibration_and_Measurement/MG_Ch03_Cal_SOLT_SOLR.08.1.html)。文件參考不等於執行第三方工具；libvna/METAS/LibreVNA 實際交叉執行、第二套公開實測來源、SOLT 完整標準件掃頻仍待取得與驗證。不得將一致性當作 VNA 不確定度。
+校正多來源驗收：每種模型至少採兩個不同來源的技術定義、獨立算法及第三方工具交叉比對；理想、非理想、合成真值、實測獨立 DUT 分開記錄。不能把同一函式的多個 wrapper 或相同資料多次執行視為獨立來源。既有 scikit-rf 2.0.0 保留；新增 NumPy SVD Möbius 一埠求解與獨立入射/反射波線性方程 B=SA 十二項 oracle（tests/calibration_wave_reference.py），不呼叫 scikit-rf calibration 或產品核心；公開 SOL 401 點、合成 64 點已知非理想 Thru 及獨立 DUT 分別比對。技術依據：[Copper Mountain 十二項模型](https://www.mwrf.com/technologies/test-measurement/article/21277729/copper-mountain-technologies-what-is-the-12-term-vna-calibration-model)、[libvna E12 模型](https://libvna.readthedocs.io/latest/cal-model.html)、[Anritsu SOLT/SOLR](https://dl.cdn-anritsu.com/en-us/test-measurement/ohs/10450-00040AE/Calibration_and_Measurement/MG_Ch03_Cal_SOLT_SOLR.08.1.html)。文件參考不等於執行第三方工具；libvna 0.2.5 E12/UE14 已接入 CI-only solver（不輸入產品求出的係數，實際以反射標準與 Thru 測量重新求解），401 點公開 SOL 與 64 點合成雙埠理想/已知非理想 Thru 均待本輪 CI；METAS/LibreVNA 實際交叉執行、第二套公開實測來源、SOLT 完整標準件掃頻仍待取得與驗證。不得將一致性當作 VNA 不確定度。
 
 | 證據 | 確認範圍與限制 |
 |---|---|

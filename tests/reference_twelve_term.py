@@ -5,6 +5,7 @@ import numpy as np
 import skrf as rf
 from skrf.calibration import TwelveTerm
 from calibration_wave_reference import wave_embed,wave_correct,wave_fit_thru
+from calibration_libvna_reference import solve_two
 ROOT=Path(__file__).resolve().parents[1]
 rng=np.random.default_rng(20261213)
 count=64
@@ -58,4 +59,12 @@ for i,row in enumerate(rows):
             a=row['fitted'][d][k];term_error=max(term_error,abs(complex(a['re'],a['im'])-coefs[d+' '+v][i]))
             a=row['knownFit'][d][k];known_error=max(known_error,abs(complex(a['re'],a['im'])-wave_fitted[i][d][k]),abs(complex(a['re'],a['im'])-coefs[d+' '+v][i]))
 assert term_error<1e-10 and known_error<1e-10
-print(json.dumps({'synthetic_twelve_term_points':count,'z0_ohm':75,'max_embed_error':float(np.max(np.abs(embed-m.s))),'max_corrected_error':float(np.max(np.abs(corrected-s))),'max_term_error':term_error,'reference':rf.__version__,'independent_wave_embed_error':float(np.max(np.abs(embed-wave_m))),'independent_wave_correct_error':float(np.max(np.abs(corrected-wave_corrected))),'known_thru_term_error':known_error,'known_thru_corrected_error':float(np.max(np.abs(known_corrected-s)))}))
+# Independent E12 / UE14 library solves the full standard measurements,
+# including off-diagonal leakage in the disconnected reflect measurements.
+standard_pairs=[(-1,1),(0,-1),(1,0)]
+standard_measured=[np.array([wave_embed(np.diag(pair).astype(complex),e) for e in physical]) for pair in standard_pairs]
+lib_ideal=solve_two(frequency.f,standard_pairs,standard_measured,thru.s,mt.s,wave_m,75)
+lib_known=solve_two(frequency.f,standard_pairs,standard_measured,known_thrus,known_m,wave_m,75)
+np.testing.assert_allclose(lib_ideal,corrected,rtol=1e-10,atol=1e-12)
+np.testing.assert_allclose(lib_known,known_corrected,rtol=1e-10,atol=1e-12)
+print(json.dumps({'synthetic_twelve_term_points':count,'z0_ohm':75,'max_embed_error':float(np.max(np.abs(embed-m.s))),'max_corrected_error':float(np.max(np.abs(corrected-s))),'max_term_error':term_error,'reference':rf.__version__,'independent_wave_embed_error':float(np.max(np.abs(embed-wave_m))),'independent_wave_correct_error':float(np.max(np.abs(corrected-wave_corrected))),'libvna_version':'0.2.5','libvna_ideal_thru_error':float(np.max(np.abs(lib_ideal-corrected))),'libvna_known_thru_error':float(np.max(np.abs(lib_known-known_corrected))),'known_thru_term_error':known_error,'known_thru_corrected_error':float(np.max(np.abs(known_corrected-s)))}))
