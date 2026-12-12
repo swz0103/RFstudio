@@ -1,9 +1,11 @@
+import {SolCoefficientCache} from '../../packages/calibration/coefficient-cache';
+import {applySolCoefficients} from '../../packages/calibration/sol-coefficients';
 import {comparisonCsv} from '../../packages/calibration/comparison';
 import {modeledStandard} from '../../packages/calibration/standard-network';
 import type {ReflectionStandard} from '../../packages/calibration/standards';
 import {type Source,sourceLabel} from '../../packages/model/source';
 import type {ParsedView} from '../../packages/model/dataset';
-import {solRows,correctedNetwork,type SolSelection} from '../../packages/calibration/session';
+import {correctedNetwork,type SolSelection} from '../../packages/calibration/session';
 import type {OnePortRow} from '../../packages/calibration/one-port';
 import {writeTouchstone} from '../../packages/project/touchstone-writer';
 import {csvCell} from '../../packages/format/csv';
@@ -16,10 +18,11 @@ export function initSolCalibration(access:Access):()=>void{
  const csv=get<HTMLButtonElement>('solCsv'),snp=get<HTMLButtonElement>('solTouchstone');
  const modelButton=get<HTMLButtonElement>('solModelExport'),modelKind=get<HTMLSelectElement>('solModelKind');
  const modelFields=['solModelC','solModelL','solModelR','solModelX','solModelDelay','solModelLoss'];
+ const coefficientCache=new SolCoefficientCache();
  let signature='';
  const compare=get<HTMLButtonElement>('solCompare');
  const ready=()=>{csv.disabled=snp.disabled=compare.disabled=selects.some(s=>!s.value);modelButton.disabled=!selects[6].value;};
- for(const s of selects)s.onchange=()=>{status.textContent='選擇已變更；匯出時重新計算';ready();};
+ for(const [i,s] of selects.entries())s.onchange=()=>{if(i<6)coefficientCache.clear();status.textContent=i<6?'標準件已變更；下次匯出重新求解':'DUT 已變更；若標準未變則重用係數';ready();};
  function selection():SolSelection{
   const n=selects.map(s=>{const net=access.lookup(s.value)?.net;if(!net||net.ports!==1)throw Error('請選擇有效的一埠來源');return net;});
   return {known:n.slice(0,3),measured:n.slice(3,6),dut:n[6]};
@@ -27,7 +30,9 @@ export function initSolCalibration(access:Access):()=>void{
  async function exportResult(format:'csv'|'s1p'|'compare'){
   try{
    const s=selection(),rows:OnePortRow[]=[];let invalid=0;
-   for(const q of solRows(s)){
+   if(s.measured.some(n=>n.sourceId===s.dut.sourceId))throw Error('三個實測標準及獨立 DUT 必須為不同來源');
+   const {coefficients,reused}=coefficientCache.resolve(s.known,s.measured);
+   for(const q of applySolCoefficients(coefficients,s.dut)){
     rows.push(q);if(q.status==='invalid')invalid++;
     if(rows.length%128===0){status.textContent='SOL '+rows.length+' / '+s.dut.freqHz.length;await new Promise<void>(resolve=>setTimeout(resolve,0));}
    }
@@ -48,7 +53,7 @@ export function initSolCalibration(access:Access):()=>void{
     }
     download(new Blob(['\ufeff',lines.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'}),'sol-diagnostics.csv');
    }
-   status.textContent='SOL 已匯出 '+rows.length+' 頻點；無效 '+invalid+'（未補值）';
+   status.textContent='SOL 已匯出 '+rows.length+' 頻點；無效 '+invalid+'（未補值）；'+(reused?'重用校正係數':'重新求解校正係數');
   }catch(e){status.textContent=(e as Error).message;}
  }
  modelButton.onclick=()=>void access.run(async()=>{
@@ -75,6 +80,7 @@ export function initSolCalibration(access:Access):()=>void{
   const sources=access.sources().filter(s=>access.lookup(s.id)?.net?.ports===1);
   const next=JSON.stringify(sources.map(s=>[s.id,sourceLabel(s)]));
   if(signature!==next){
+   coefficientCache.clear();
    for(const select of selects){
     const prior=select.value;select.replaceChildren(new Option('請選擇',''));
     for(const s of sources)select.append(new Option(sourceLabel(s),s.id));

@@ -63,6 +63,7 @@ with tempfile.TemporaryDirectory() as tmp:
             page.wait_for_function("!document.querySelector('main > .bar').inert")
             return data
         csv_bytes=download("solCsv")
+        assert "重新求解校正係數" in page.locator("#solStatus").text_content()
         report=list(csv.DictReader(io.StringIO(csv_bytes.decode("utf-8-sig"))))
         assert len(report)==len(expected) and all(q["status"]=="ok" for q in report)
         assert np.array_equal([float(q["frequency_Hz"]) for q in report],n[6].f)
@@ -70,6 +71,7 @@ with tempfile.TemporaryDirectory() as tmp:
         observed=np.array([complex(float(q["corrected_real"]),float(q["corrected_imag"])) for q in report])
         np.testing.assert_array_equal(observed,actual)
         assert download("solCsv")==csv_bytes
+        assert "重用校正係數" in page.locator("#solStatus").text_content()
         comparison=download("solCompare");assert download("solCompare")==comparison
         compared=list(csv.DictReader(io.StringIO(comparison.decode("utf-8-sig"))))
         np.testing.assert_array_equal([float(q["frequency_Hz"]) for q in compared],n[6].f)
@@ -77,6 +79,13 @@ with tempfile.TemporaryDirectory() as tmp:
         np.testing.assert_array_equal([complex(float(q["corrected_real"]),float(q["corrected_imag"])) for q in compared],actual)
         np.testing.assert_allclose([float(q["corrected_magnitude"]) for q in compared],np.abs(actual),rtol=1e-12,atol=1e-14)
         snp=download("solTouchstone");assert download("solTouchstone")==snp
+        assert "重用校正係數" in page.locator("#solStatus").text_content()
+        # Changing a standard role must invalidate the cache; switching back
+        # before the next export must still force a fresh solve.
+        page.locator("#solKnownShort").select_option(hashes[FILES[1][0]])
+        page.locator("#solKnownShort").select_option(hashes[FILES[0][0]])
+        assert download("solCsv")==csv_bytes
+        assert "重新求解校正係數" in page.locator("#solStatus").text_content()
         out=Path(tmp)/"corrected.s1p";out.write_bytes(snp)
         corrected=rf.Network(str(out))
         np.testing.assert_array_equal(corrected.f,n[6].f)

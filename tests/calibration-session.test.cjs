@@ -44,3 +44,17 @@ test('reusable SOL coefficients match one-shot for multiple independent DUTs and
  assert.equal([...applySolCoefficients(bad,n('dut-c',.1))][1].status,'invalid');
  assert.equal([...applySolCoefficients(coeff,n('dut-c',.1))][1].status,'ok');
 });
+
+test('transient coefficient cache reuses only the same snapshots and clears on replacement',()=>{
+ const {SolCoefficientCache}=require('../build/packages/calibration/coefficient-cache');
+ const {ownParsed}=require('../build/packages/model/parsed-ownership');
+ const view=(id,v)=>ownParsed({net:n(id,v),table:undefined}).net;
+ const standards=[view('short',-1),view('load',0),view('open',1)];
+ const cache=new SolCoefficientCache(),first=cache.resolve(standards,standards);
+ assert.equal(first.reused,false);
+ const second=cache.resolve(standards,standards);
+ assert.equal(second.reused,true);assert.equal(first.coefficients,second.coefficients);
+ const changed=[view('short',-1),standards[1],standards[2]];
+ assert.equal(cache.resolve(changed,standards).reused,false);
+ cache.clear();assert.equal(cache.resolve(changed,standards).reused,false);
+});
