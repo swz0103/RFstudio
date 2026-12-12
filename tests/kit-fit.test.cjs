@@ -28,3 +28,11 @@ test('model reconstruction exports only fitted grid with exact complex samples',
  const q=fitReflectionKit(n,'short',o,0,2e8,1e9,1e-10),model=kitModelNetwork(q),back=parseTouchstone('model.s1p',writeTouchstone(model));
  assert.equal(model.sourceId,'');assert.equal(model.freqHz.length,9);assert.deepEqual([...back.data],[...model.data]);assert.deepEqual([...back.freqHz],[...model.freqHz]);
 });
+
+test('bounded reflection offset search validates full grid and never assumes uniqueness',()=>{
+ const {searchReflectionOffset}=require('../build/packages/calibration/offset-search');
+ const n=parseTouchstone('x.s1p','# Hz S RI R 50\n'+fs.map(f=>{const phase=-4*Math.PI*f*40e-12;return f+' '+(-Math.cos(phase))+' '+(-Math.sin(phase));}).join('\n'));
+ const q=searchReflectionOffset(n,'short',o,{minDelayPs:0,maxDelayPs:80,minLoss:0,maxLoss:0,offsetZ0:50},0,0,1e10,1e-8);
+ assert.ok(q.best.accepted);assert.equal(q.best.points,fs.length);assert.equal(q.best.offset.delayPs,40);assert.ok(q.finalists.length>1);
+ assert.throws(()=>searchReflectionOffset(n,'short',o,{minDelayPs:80,maxDelayPs:0,minLoss:0,maxLoss:0,offsetZ0:50},0,0,1e10,1e-8),/bounds|bounded/);
+});

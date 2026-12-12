@@ -101,8 +101,11 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert 'NaN' not in page.locator('#kitPlot').inner_html()
             # Each explicit click must yield an actual file; not just status text.
             def download(button):
-                with page.expect_download(timeout=60000) as info:page.locator('#'+button).click()
-                return Path(info.value.path()).read_bytes()
+                try:
+                    with page.expect_download(timeout=60000) as info:page.locator('#'+button).click()
+                    return Path(info.value.path()).read_bytes()
+                except Exception as e:
+                    raise AssertionError((kind,button,page.locator('#kitStatus').text_content(),page.locator('#'+button).is_enabled(),errors)) from e
             params=json.loads(download('kitExport'))
             assert params['sourceSha256']==public[kind]['sha256']
             assert abs(params['maxError']-public[kind]['maxError'])<1e-12
