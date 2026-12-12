@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.20（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.21（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -359,6 +359,12 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - 左側 Project Explorer 以已提交 Source/Plot snapshots 顯示資料來源及圖表；原生 details 分組可收合、顯示數量及目前選取。點選來源、單圖或總覽沿用既有 preview/presentation 命令；只在成功後導航，不直接改工程模型或新增歷史。列表 signature 避免無變更重建，保留分組及焦點。compact/mobile 隱藏 project tree，原導覽仍可使用。
 - 圖表工作站模式為明示 UI-only toggle，隱藏大型來源管理及預覽區，保留資料選擇/專案工具、中央圖表及既有單圖 inspector；點選來源或資料導覽返回完整工作區。未改 SVG 匯出、project schema、既有 controls 或引入框架。此切片不是最終 docking/layout，尚需正式模組導航、共用 inspector、視覺驗收與草稿保護。
 - 新增實際瀏覽器操作驗證及 ID 契約，既有 320–1366 px responsive 測試仍保留；最新 CI 待確認。
+
+### 10.15 可檢視 UI 交付與回歸證據
+
+- [CI 48982370063](https://github.com/swz0103/RFstudio/actions/runs/48982370063)：240/240 Node、9/9 runner、40/40 NumPy、30/30 browser，專案樹、工作站切換及 RWD 驗收通過。
+- 每次 CI 交付 commit SHA 命名之實際 standalone HTML，以及 Chromium 實際操作產生的工作站、Smith、總覽及手機 PNG、synthetic S2P、可重開 project。使用者可從 private repository Actions Artifacts 取得，保留 30 天。生成腳本不注入 mock DOM 或布局 CSS，示範資料明示為 synthetic；不代表實機量測或正式 release。Artifact 可用與完整 CI 綠燈是兩個不同狀態，交付時須核對。
+- 將可檢視介面及視覺覆盤列為後續 UI 工作的驗收證據；不以 ASCII 示意取代實際可操作成品。
 
 ## 11. 依賴導向的開發順序
 
