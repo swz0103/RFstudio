@@ -292,6 +292,8 @@ A Offset Z0 bounded search: reference Z0 remains SnP metadata; Offset Z0 optiona
 
 A portable Cal Kit Assignment JSON Restore：先匯入原始 SnP，以 SHA-256 找 source，嚴格 slot/field/SI/reference band 驗證，固定係數重新重建全頻殘差（不是重新 optimizer），重新評估原 tolerance，全部有效才取代 matching 2/4-port set；不信任 saved acceptance/metrics、無原檔拒絕、256KiB limit。尚非 RFS project/IndexedDB persistence。F 本輪新增 2017-03-21 CPWG100/CPWG200 兩份 corrected measured two-port data（實際 Port_13；量測儀器未明），各10000點/1MHz–10GHz、50Ω reference，S21 min −3.52828/−5.69662 dB；新增 product fit 0.1–6GHz、independent DistributedCircuit model 與 Chromium CSV 全點驗證，正負結果皆保留，待 CI。
 
+Browser export 追加明示 native anchor fallback，保留 latest Blob link，使用者可直接點擊；前次 URL 延遲10s撤銷（短期可能多 Blob，不是無上限長期 cache）。METAS browser case 各 Standard 獨立 page，每件同頁仍 repeat byte-exact、CSV/SnP exact；最後用實際匯出 slot JSON test-combine、fresh page restore/full 7 assignments/CSV export 驗收。不宣稱既有間歇性多下載根因已證實。
+
 ### 10.3 效能、交付與下一個工作切片
 
 CI 49011887388：296/296 core；repeat resolve 10k 3.546→0.0669 ms、100k 27.178→0.1295 ms（快取命中，非 DOM/paint），完整 binary pack S2P100k 16.29→10.76、S4P100k 32.72→24.82、S16P10k 65.77→31.99 ms；cold resolveRender 尚無大幅改善。新增單 entry SOLT Result Cache，僅不可變 admitted network snapshots 完全相同且 ≤10k rows 重用三種匯出；不同 DUT/standards/isolation 不重用，來源移除清除，保留完整 row/index/invalid/診斷與 export bytes；大於上限重新計算；不同 DUT coefficient reuse 待開發。新增 paired repeat benchmark 與 4,400 點 historical public browser cache hit 驗收，待 CI。

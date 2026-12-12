@@ -81,13 +81,18 @@ with tempfile.TemporaryDirectory() as tmp:
     # Fresh browser session: independently exercise all four known standards.
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
-        page=browser.new_page(accept_downloads=True);errors=[]
-        page.on('pageerror',lambda e:errors.append(str(e)))
-        page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri())
-        page.locator('#file').set_input_files([str(tmp/name) for name,_ in names.values()])
-        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
-        page.get_by_role('link',name='RF 分析',exact=True).click()
+        errors=[];partials=[]
+        def setup(paths):
+            page=browser.new_page(accept_downloads=True)
+            page.on('pageerror',lambda e:errors.append(str(e)))
+            page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri())
+            page.locator('#file').set_input_files([str(x) for x in paths])
+            page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+            page.get_by_role('link',name='RF 分析',exact=True).click()
+            return page
         for kind,(name,_) in names.items():
+            # Independent page per standard; preserve same-page repeat downloads.
+            page=setup([tmp/name])
             page.locator('#kitKind').select_option(kind)
             page.locator('#kitSource').select_option(public[kind]['sha256'])
             for key,val in [('kitDelay',78 if kind=='thru' else 19),('kitLoss',.5),('kitZ0',50),('kitMin',.05),('kitMax',6),('kitLimit',.01),('kitOrder',3)]:page.locator('#'+key).fill(str(val))
@@ -148,10 +153,22 @@ with tempfile.TemporaryDirectory() as tmp:
             for slot in (['p1-p2-thru'] if kind=='thru' else ['p1-'+kind,'p2-'+kind]):
                 page.locator('#kitSlot').select_option(slot)
                 page.locator('#kitAssign').click()
+            partial=json.loads(download('kitWorkspaceExport'))
+            assert partial['assignedSlots']==(1 if kind=='thru' else 2)
+            partials.extend(partial['assignments'])
+            page.close()
+        # Restore test-combined actual exported assignments in a fresh context.
+        page=setup([tmp/name for name,_ in names.values()])
+        path=tmp/'restore-assignments.json'
+        path.write_text(json.dumps({'format':'RF Studio Cal Kit Assignment','version':1,'ports':2,'assignments':partials}))
+        page.locator('#kitWorkspaceRestoreFile').set_input_files(str(path))
+        page.wait_for_function("document.querySelector('#kitWorkspaceStatus').textContent.includes('Restored and revalidated')")
         assignment=json.loads(download('kitWorkspaceExport'))
         assert assignment['assignedSlots']==7 and assignment['completeAssignment']
         assert assignment['commonBand']=={'minHz':50000000,'maxHz':6000000000}
         assert all(q['sourceSha256'] in {v['sha256'] for v in public.values()} for q in assignment['assignments'])
+        table=list(csv.DictReader(io.StringIO(download('kitWorkspaceCsv').decode('utf-8-sig'))))
+        assert len(table)==sum(len(a['fields']) for a in assignment['assignments'])
         page.locator('#kitPorts').select_option('4')
         assert page.locator('#kitWorkspaceTable tr').count()==18
         page.locator('#kitPorts').select_option('2')
