@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.13（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.14（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -304,6 +304,11 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 對齊採遞增游標線性合併，時間由逐節點二分查找的 O((n+m) log(max(n,m))) 改為 O(n+m)；算術、相位與交點皆逐段處理，不建立整份中間對齊陣列。原始點、實際輸出點與交點清單仍需儲存，不宣稱整個運算為常數記憶體。維持共同範圍、不外推、不跨缺值、分母跨零插入斷點、半圈方向與 signed zero 等既有語意；舊專案 schema、version-1 派生運算和 UI 不變。零幅度相位顯示與 RF marker 的不同語意、marker delta 的角度語意、global unwrap 及版本遷移仍未結案，不能把本切片視為完整 RF-03 驗收。
 
 新增 7 項數值測試，包含獨立逐區間 oracle 的 80 組固定 seed 網格、缺值、退化範圍、無效 X、交點區間與角度邊界；Windows Node 共 213/213，原生瀏覽器兩組通過。`tests/benchmark-curves.cjs` 對獨立 Alpha 0.30 建置逐一比較 10k/100k 點、加減乘除/相位/交點的二進位結果 SHA-256（含缺值與交點區間）；12 組全部相同。每個版本/案例獨立程序、1 warmup + 5 samples，記錄 median 與 process high-water RSS，CI 執行同一比對，不設脆弱的時間門檻。本機 100k 相位 median 66.97→39.25 ms，交點 77.83→32.69 ms；交點 RSS 153360→98524 KiB。數字為特定 Windows/Node 診斷，包含測試資料與結果雜湊的程序峰值，非瀏覽器或全案效能保證；完整 Linux 結果以本提交 CI 為準。
+
+### 10.6 工作區取代保護
+
+- 外部專案完整預檢後，若目前 revision 尚未得到本機 checkpoint 確認，使用原生 modal dialog 提供保存後開啟、捨棄、取消。保存使用既有 CAS 與讀回確認；任何保存錯誤禁止取代原工作區。保留本機還原與上一版復原既有確認流程。手動離頁透過條件式 beforeunload 提示（瀏覽器政策可能抑制，不保證關閉或斷電保存）。匯出下載不視為本機 checkpoint acknowledgement。新增真實 origin 回歸，待此提交 CI 驗證。
+- [最新已驗收基準 48952076281](https://github.com/swz0103/RFstudio/actions/runs/48952076281)：213/213 Node、9/9 runner、30/30 browser，12 組 curve-comparison hash 完全相同，實際由 scientific-plotting-compat.cjs 呼叫 benchmark-curves.cjs，並非缺少 CI 執行。100k phase median 38.25→14.69 ms，intersections 29.53→13.30 ms；均為該 Linux runner 診斷。
 
 ## 11. 依賴導向的開發順序
 

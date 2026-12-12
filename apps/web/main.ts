@@ -38,17 +38,20 @@ function parsed(s:Source):Parsed{return parsedCache.get(s)}
 const $=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;const workspace=new WorkspaceController();const styleLibrary=new StyleLibrary();let serial=0;const uid=()=>Date.now().toString(36)+'-'+(++serial).toString(36);const status=$('status'),select=$<HTMLSelectElement>('param'),mode=$<HTMLSelectElement>('mode');
 const transaction=new WorkspaceTransaction();
 const saveState=new WorkspaceSaveState();
+function isDirty(){return workspace.revision!==0&&!saveState.isSaved(workspace.revision)}
+function beforeUnload(event:BeforeUnloadEvent){if(transaction.busy||isDirty()){event.preventDefault();event.returnValue='';}}
+function syncUnloadGuard(){window.removeEventListener('beforeunload',beforeUnload);if(transaction.busy||isDirty())window.addEventListener('beforeunload',beforeUnload);}
 // Only the localhost development preview consumes this read-only status.
 // A failed or in-flight save never authorizes an automatic page replacement.
-(window as Window & {rfPreviewReloadState?:()=> 'busy'|'dirty'|'safe'}).rfPreviewReloadState=()=>transaction.busy?'busy':workspace.revision!==0&&!saveState.isSaved(workspace.revision)?'dirty':'safe';
-function syncSaveState(){const el=$('workspaceSaveState');el.textContent=saveState.isSaved(workspace.revision)?'本機工作區已保存（修訂 '+workspace.revision+'）':workspace.revision===0?'本機工作區尚未保存':'本機工作區有未保存變更（修訂 '+workspace.revision+'）';}
+(window as Window & {rfPreviewReloadState?:()=> 'busy'|'dirty'|'safe'}).rfPreviewReloadState=()=>transaction.busy?'busy':isDirty()?'dirty':'safe';
+function syncSaveState(){syncUnloadGuard();const el=$('workspaceSaveState');el.textContent=saveState.isSaved(workspace.revision)?'本機工作區已保存（修訂 '+workspace.revision+'）':workspace.revision===0?'本機工作區尚未保存':'本機工作區有未保存變更（修訂 '+workspace.revision+'）';}
 function pruneCache(){parsedCache.retain(workspace.retainedSources)}
 async function workspaceTask(task:()=>Promise<void>){
  if(transaction.busy)return;
  workerFallback=false;
  const panels=Array.from(document.querySelectorAll<HTMLElement>('main > :not(#status)'));
  const prior=panels.map(p=>p.inert);
- try{await transaction.run(async()=>{for(const p of panels)p.inert=true;status.textContent='工作區處理中…';try{await task()}finally{pruneCache();}})}
+ try{await transaction.run(async()=>{for(const p of panels)p.inert=true;syncUnloadGuard();status.textContent='工作區處理中…';try{await task()}finally{pruneCache();}})}
  catch(e){status.textContent=String(e)}finally{panels.forEach((p,i)=>p.inert=prior[i]);syncSaveState();}
 }
 function option(s:HTMLSelectElement,value:string,label:string){const o=document.createElement('option');o.value=value;o.textContent=label;s.append(o)}
@@ -135,17 +138,43 @@ function publishLoadedProject(a:Awaited<ReturnType<typeof unpackProject>>){
  workspace.reset(a.sources,a.plots,{view:a.view,plotView:a.plotView,overviewColumns:a.overviewColumns??1});
  saveState.invalidate();syncSaveState();sourceManager.resetSelection();clearViewportTools();renderPreview();renderPlots();refresh();
 }
-$('saveWorkspace').onclick=()=>workspaceTask(async()=>{
+async function saveCheckpoint(){
+ const snapshot=workspace.snapshot();for(const p of snapshot.plots)validateMarkers(p,resolvePlot(p,snapshot.sources));
  try{
-  const snapshot=workspace.snapshot();for(const p of snapshot.plots)validateMarkers(p,resolvePlot(p,snapshot.sources));
   const result=await saveWorkspace(snapshot,saveState.generation);
   saveState.acknowledge(result.generation,result.revision);syncSaveState();
   status.textContent='本機工作區保存成功，已讀回驗證';
- }catch(e){if(e instanceof WorkspaceReadbackError)saveState.invalidate();status.textContent='本機工作區保存失敗：'+String(e);}
+ }catch(e){if(e instanceof WorkspaceReadbackError)saveState.invalidate();throw e;}
+}
+$('saveWorkspace').onclick=()=>workspaceTask(async()=>{
+ try{await saveCheckpoint()}catch(e){status.textContent='本機工作區保存失敗：'+String(e);}
 });
+/** Ask only after the candidate has passed preflight. Saving must succeed before
+ * replacement; cancel never changes the engineering state or its history. */
+async function authorizeProjectReplacement():Promise<boolean>{
+ if(!isDirty())return true;
+ const action=await chooseReplacement();
+ if(action==='cancel')return false;
+ if(action==='save'){await saveCheckpoint();if(isDirty())throw Error('工作區仍有未保存變更');}
+ return true;
+}
+function chooseReplacement():Promise<'save'|'discard'|'cancel'>{
+ return new Promise(resolve=>{
+  const dialog=document.createElement('dialog');dialog.id='unsavedWorkspaceDialog';dialog.setAttribute('aria-labelledby','unsavedWorkspaceTitle');
+  const title=document.createElement('h2');title.id='unsavedWorkspaceTitle';title.textContent='工作區有未保存變更';
+  const detail=document.createElement('p');detail.textContent='開啟其他專案會取代目前工作區。可先保存本機工作區、捨棄變更或取消。';
+  const actions=document.createElement('div');actions.className='unsaved-actions';
+  for(const [value,label] of [['save','保存後開啟'],['discard','捨棄後開啟'],['cancel','取消']] as const){
+   const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.action=value;b.onclick=()=>dialog.close(value);if(value==='cancel')b.autofocus=true;actions.append(b);
+  }
+  dialog.append(title,detail,actions);document.body.append(dialog);
+  dialog.addEventListener('close',()=>{const v=dialog.returnValue;dialog.remove();resolve(v==='save'||v==='discard'?v:'cancel')},{once:true});
+  dialog.showModal();
+ });
+}
 $('restoreWorkspace').onclick=()=>{
  if(transaction.busy)return;
- if(workspace.revision!==0&&!saveState.isSaved(workspace.revision)&&!confirm('還原本機工作區會取代目前未保存變更，確定繼續？'))return;
+ if(isDirty()&&!confirm('還原本機工作區會取代目前未保存變更，確定繼續？'))return;
  return workspaceTask(async()=>{
   try{
    const stored=await readWorkspace();if(!stored)throw Error('尚無本機工作區');
@@ -166,7 +195,7 @@ $('recoverWorkspace').onclick=()=>{
   }catch(e){status.textContent='上一版復原失敗：'+String(e);}
  });
 };
-$<HTMLInputElement>('project').onchange=e=>{const input=e.target as HTMLInputElement,f=input.files?.[0];input.value='';if(!f)return;return workspaceTask(async()=>{try{const a=await unpackProject(f);await preparePlotLoad(a,parseAsync);publishLoadedProject(a);saveState.invalidate();syncSaveState();status.textContent='專案完整性驗證通過，已載入'}catch(e){status.textContent='專案載入失敗：'+String(e)}});};
+$<HTMLInputElement>('project').onchange=e=>{const input=e.target as HTMLInputElement,f=input.files?.[0];input.value='';if(!f)return;return workspaceTask(async()=>{try{const a=await unpackProject(f);await preparePlotLoad(a,parseAsync);if(!await authorizeProjectReplacement()){status.textContent='已取消開啟專案';return;}publishLoadedProject(a);saveState.invalidate();syncSaveState();status.textContent='專案完整性驗證通過，已載入'}catch(e){status.textContent='專案載入失敗：'+String(e)}});};
 $<HTMLInputElement>('legacy').onchange=e=>{
  const input=e.target as HTMLInputElement,f=input.files?.[0];input.value='';if(!f)return;
  return workspaceTask(async()=>{try{

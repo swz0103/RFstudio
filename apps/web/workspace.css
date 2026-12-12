@@ -115,3 +115,11 @@ svg[tabindex="0"]:focus-visible{outline:2px solid #315d89;outline-offset:2px}
 .plot-inspector>details[open]>summary{color:#183a5b;border-bottom:1px solid #e0e8f0;margin-bottom:8px;padding-bottom:7px}
 .style-library input[type=text],.style-library select{flex:1 1 125px;min-width:0!important;max-width:100%!important}.style-library label.button{font-size:12px;min-height:36px}.style-library .notice{line-height:1.55;margin:6px 0}.style-library button{font-size:12px}
 @media(max-width:600px){.work-nav a[aria-current="location"]{box-shadow:inset 0 -3px #315d89}.plot-inspector>details{padding:7px}.style-library .library-row>*{min-width:0}}
+
+/* Native modal remains outside inert workspace panels during staged replacement. */
+#unsavedWorkspaceDialog{width:min(480px,calc(100vw - 32px));border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--ink);padding:24px;box-shadow:0 12px 48px #183a5b30}
+#unsavedWorkspaceDialog::backdrop{background:#183a5b66}
+#unsavedWorkspaceDialog p{line-height:1.6;margin:0 0 20px}
+.unsaved-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.unsaved-actions [data-action=save]{background:var(--blue);color:white}
+.unsaved-actions [data-action=discard]{color:#8f402d}

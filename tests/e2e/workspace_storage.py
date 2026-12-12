@@ -87,6 +87,28 @@ try:
   other.evaluate("()=>{IDBObjectStore.prototype.get=window.originalGet;IDBObjectStore.prototype.put=window.originalPut}")
   other.once('dialog',lambda dialog:dialog.accept());restore(other);assert export_json(other)==proposed
   print('PASS: committed write with failed readback remains unacknowledged, explicit restore verifies it')
+  # Guard an externally loaded project, preserving the original on cancel and save failure.
+  other.locator('#overviewOptions select').select_option('2')
+  dirty=export_json(other)
+  candidate=json.dumps(before).encode()
+  def offer():
+   other.locator('#project').set_input_files({'name':'other.rfproject','mimeType':'application/json','buffer':candidate})
+   other.locator('#unsavedWorkspaceDialog').wait_for()
+  def unload_blocked():
+   return other.evaluate("()=>{const e=new Event('beforeunload',{cancelable:true});window.dispatchEvent(e);return e.defaultPrevented}")
+  assert unload_blocked()
+  offer();other.locator('#unsavedWorkspaceDialog [data-action=cancel]').click();status(other,'已取消開啟專案')
+  assert export_json(other)==dirty
+  other.evaluate("""()=>{window.originalPut=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(...a){if(this.name==='workspaceSnapshots')throw new DOMException('injected guard save failure','QuotaExceededError');return window.originalPut.apply(this,a)}}""")
+  offer();other.locator('#unsavedWorkspaceDialog [data-action=save]').click();status(other,'QuotaExceededError')
+  other.evaluate("()=>{IDBObjectStore.prototype.put=window.originalPut}")
+  assert export_json(other)==dirty and unload_blocked()
+  offer();other.locator('#unsavedWorkspaceDialog [data-action=save]').click();status(other,'專案完整性驗證通過')
+  assert export_json(other)==before
+  assert unload_blocked() # external file is not the local checkpoint
+  other.once('dialog',lambda dialog:dialog.accept());restore(other)
+  assert export_json(other)==dirty and not unload_blocked()
+  print('PASS: external project cancel, failed save, verified save-before-open, unload guard and exact recovery')
   assert not errors,errors
   b.close()
 finally:server.shutdown()

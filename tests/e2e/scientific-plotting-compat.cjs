@@ -46,6 +46,8 @@ async function open(browser,html,run){
 }
 async function openProject(page,archive){
  await upload(page,'#project','old.rfproject',archive);
+ const outcome=await page.waitForFunction(()=>document.querySelector('#unsavedWorkspaceDialog[open]')?'prompt':document.querySelector('#status').textContent.includes('專案完整性驗證通過')?'loaded':false);
+ if(await outcome.jsonValue()==='prompt')await page.locator('#unsavedWorkspaceDialog [data-action=discard]').click();
  await status(page,'專案完整性驗證通過');
  await idle(page);
 }
