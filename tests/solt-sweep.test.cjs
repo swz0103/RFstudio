@@ -36,3 +36,12 @@ test('SOLT reflect standards ignore unused transmission masks; exports reject in
  assert.equal(soltComparisonCsv(dut,bad).split('\r\n')[1].split(',')[1],'0');
  assert.throws(()=>prepareSolt({mode:'one-path',standardMode:'ideal',measured:standards,measuredThru:thru,dut,reverseDut:dut,isolation:{kind:'explicit-zero'}}),/不同來源/);
 });
+
+test('one-path single-orientation standards reject asymmetric known thru',()=>{
+ const {prepareSolt}=require('../build/packages/calibration/solt-session');
+ const known=[net('ks',[[c(-1),z],[z,c(-1)]]),net('kl',[[z,z],[z,z]]),net('ko',[[o,z],[z,o]])];
+ const measured=known.map((n,i)=>({...n,sourceId:'m'+i}));
+ const thru=net('kt',[[c(.1),c(.8)],[c(.7),c(.2)]]);
+ const input={mode:'one-path',standardMode:'known',known,knownThru:thru,measured,measuredThru:{...thru,sourceId:'mt'},dut:net('dut',[[z,o],[o,z]]),reverseDut:net('reverse',[[z,o],[o,z]]),isolation:{kind:'explicit-zero'}};
+ assert.throws(()=>prepareSolt(input),/對稱已知標準/);
+});

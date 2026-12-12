@@ -34,5 +34,17 @@ export function prepareSolt(input:SoltInputs):SoltSelection{
  let known:readonly NetworkView[],knownThru:NetworkView;
  if(input.standardMode==='ideal'){known=(['short','load','open'] as const).map(k=>idealSoltStandard(dut,k));knownThru=idealSoltStandard(dut,'thru');}
  else {if(!input.known||input.known.length!==3||!input.knownThru)throw Error('請選擇四組已知雙埠標準');known=input.known;knownThru=input.knownThru;}
+ // A single measured orientation of a standard is mirrored only if its
+ // known network is port-symmetric. Asymmetric known standards require
+ // separate directional measurements, not inferred reverse coefficients.
+ if(input.mode==='one-path'&&input.standardMode==='known'){
+  for(const n of [...known,knownThru]){
+   if(n.ports!==2||n.data.length!==8*n.freqHz.length||n.mask.length!==4*n.freqHz.length)throw Error('單向 VNA 已知標準尺寸錯誤');
+   for(let i=0;i<n.freqHz.length;i++){
+    const o=i*8;
+    if(n.data.at(o)!==n.data.at(o+6)||n.data.at(o+1)!==n.data.at(o+7)||n.data.at(o+2)!==n.data.at(o+4)||n.data.at(o+3)!==n.data.at(o+5))throw Error('單向 VNA 的單次標準量測需要對稱已知標準；非對稱請使用完整雙向量測');
+   }
+  }
+ }
  return {known,measured,knownThru,measuredThru,isolation,dut};
 }
