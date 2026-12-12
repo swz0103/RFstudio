@@ -134,6 +134,15 @@ jobs:
           python tests/e2e/public_rf_reference.py
           python tests/e2e/public_plot_reference.py
           python tests/e2e/public_one_port_reference.py
+          python tests/e2e/public_solt_reference.py
+      - name: Deliver public SOLT calibration evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: RF-Studio-Public-SOLT-${{ github.sha }}
+          path: release/public-solt/
+          if-no-files-found: warn
+          retention-days: 30
       - name: Deliver public plot reference results
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

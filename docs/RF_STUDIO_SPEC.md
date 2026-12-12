@@ -236,7 +236,7 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 |---|---|---|
 | F01 Data Plot | 1–16 埠及數值表格匯入、XY/Smith/Polar、雙軸、樣式、marker、曲線運算、多圖、CSV/SVG/PNG/ZIP | 明示量綱、鏈式衍生、完整圖例/模板、列印、真實大檔與跨瀏覽器；任意主值/展相交點暫拒絕，RF/表格混用須拒絕 |
 | F02 RF Analysis | 工程 V2、展相/群延遲、S/Z/Y/ABCD、K/Δ/μ/μ′、matched GT/MAG/MSG 掃頻及持久 XY、單頻 Source/Load Smith 穩定區 | 任意終端掃頻 UI、全頻穩定判決、持久多頻穩定圓疊圖與獨立公開座標驗證；小訊號結果非大訊號穩定保證 |
-| F03 Calibration | SOL 三項核心、七來源暫態選取、診斷 CSV、校正 S1P、前後比較數值 CSV、非理想模型 S1P | 可重用係數核心通過 278/278 core，暫態 Web 重用本輪新增待 CI；十二項 SOLT 單點 apply/embed 與理想 Thru 係數求解本輪新增待 CI；持久 session、校正套件多項式、超定最小平方、完整 SOLT 掃頻/UI、已知非理想 Thru 單點求解本輪新增待 CI；PCB 萃取、TRL、Multiline TRL、實機驗證均未完成 |
+| F03 Calibration | SOL 三項核心、七來源暫態選取、診斷 CSV、校正 S1P、前後比較數值 CSV、非理想模型 S1P | 可重用係數核心通過 278/278 core，暫態 Web 重用本輪新增待 CI；十二項 SOLT 單點 apply/embed 與理想 Thru 係數求解本輪新增待 CI；持久 session、校正套件多項式、超定最小平方、SOLT 全頻段核心本輪新增待 CI；SOLT UI、已知非理想 Thru 單點求解本輪新增待 CI；PCB 萃取、TRL、Multiline TRL、實機驗證均未完成 |
 | F04 De-embedding | 二埠級聯及去嵌入單點核心、獨立 NumPy 參考 | 全頻工作流程、fixture 定向/追溯、公開 IEEE370/實測資料、UI/匯出 |
 | F05 RF Tools | 基礎 RF 數學函式及分析投影 | 獨立完整工程工具介面及功能驗收 |
 | F06 Circuit Drawing | 規劃 | 可編輯元件、wire/net、向量匯出、Undo/Redo；不含模擬 |
@@ -254,7 +254,7 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 
 ### 10.2 可重現驗收入口與證據
 
-校正多來源驗收：每種模型至少採兩個不同來源的技術定義、獨立算法及第三方工具交叉比對；理想、非理想、合成真值、實測獨立 DUT 分開記錄。不能把同一函式的多個 wrapper 或相同資料多次執行視為獨立來源。既有 scikit-rf 2.0.0 保留；新增 NumPy SVD Möbius 一埠求解與獨立入射/反射波線性方程 B=SA 十二項 oracle（tests/calibration_wave_reference.py），不呼叫 scikit-rf calibration 或產品核心；公開 SOL 401 點、合成 64 點已知非理想 Thru 及獨立 DUT 分別比對。技術依據：[Copper Mountain 十二項模型](https://www.mwrf.com/technologies/test-measurement/article/21277729/copper-mountain-technologies-what-is-the-12-term-vna-calibration-model)、[libvna E12 模型](https://libvna.readthedocs.io/latest/cal-model.html)、[Anritsu SOLT/SOLR](https://dl.cdn-anritsu.com/en-us/test-measurement/ohs/10450-00040AE/Calibration_and_Measurement/MG_Ch03_Cal_SOLT_SOLR.08.1.html)。文件參考不等於執行第三方工具；libvna 0.2.5 E12/UE14 已接入 CI-only solver（不輸入產品求出的係數，實際以反射標準與 Thru 測量重新求解），401 點公開 SOL 與 64 點合成雙埠理想/已知非理想 Thru 均待本輪 CI；METAS/LibreVNA 實際交叉執行、第二套公開實測來源、SOLT 完整標準件掃頻仍待取得與驗證。不得將一致性當作 VNA 不確定度。
+校正多來源驗收：每種模型至少採兩個不同來源的技術定義、獨立算法及第三方工具交叉比對；理想、非理想、合成真值、實測獨立 DUT 分開記錄。不能把同一函式的多個 wrapper 或相同資料多次執行視為獨立來源。既有 scikit-rf 2.0.0 保留；新增 NumPy SVD Möbius 一埠求解與獨立入射/反射波線性方程 B=SA 十二項 oracle（tests/calibration_wave_reference.py），不呼叫 scikit-rf calibration 或產品核心；公開 SOL 401 點、合成 64 點已知非理想 Thru 及獨立 DUT 分別比對。技術依據：[Copper Mountain 十二項模型](https://www.mwrf.com/technologies/test-measurement/article/21277729/copper-mountain-technologies-what-is-the-12-term-vna-calibration-model)、[libvna E12 模型](https://libvna.readthedocs.io/latest/cal-model.html)、[Anritsu SOLT/SOLR](https://dl.cdn-anritsu.com/en-us/test-measurement/ohs/10450-00040AE/Calibration_and_Measurement/MG_Ch03_Cal_SOLT_SOLR.08.1.html)。文件參考不等於執行第三方工具；libvna 0.2.5 E12/UE14 已接入 CI-only solver（不輸入產品求出的係數，實際以反射標準與 Thru 測量重新求解），401 點公開 SOL 與 64 點合成雙埠理想/已知非理想 Thru 均待本輪 CI；METAS/LibreVNA 實際交叉執行、第二套獨立來源與真實 SOLT 資料驗收持續擴增。CI 49006051345 browser 三路通過：401 點 SOL 與 scikit-rf/NumPy/libvna 最大差 3.875e-15/3.865e-15/2.307e-15；64 點理想/已知非理想 Thru libvna 最大差 8.951e-16。不得將一致性當作 VNA 不確定度。
 
 | 證據 | 確認範圍與限制 |
 |---|---|
@@ -267,6 +267,12 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 公開資料入口：tests/e2e/public_rf_reference.py、public_plot_reference.py、public_one_port_reference.py。固定 scikit-rf upstream bae3832d6b31a3da8bb7320656670517dcc2edc6、每檔 blob SHA/SHA256、NumPy/scikit-rf 版本及數值門檻；實際 Chromium 原始檔匯入、逐點矩陣/投影/校正比較、結果匯出/重開。SOL tier1 8 檔，未參與求解的 Delay Short DUT 與獨立 OnePort，nominal deviation 不是演算法誤差。保留合成已知真值及反例，公開資料不可替代它們。查明授權、不重散布無必要檔案、不可上傳私有量測。
 
 持續補測：S1P–S16P、RI/MA/DB、50/75Ω、不同頻率單位、主動/被動/非互易、Touchstone V1/V2、CSV/TSV/XLSX、非均勻/無效/極端網格；優先查證公開高解析 AWR Ideal_4port_xformer_hi_res.s4p（10036 點）、MSL P1-MSL_Thru_100-P2.s2p、ADS capacitor_q.s2p、resonator_72mm.s2p、IEEE370 s2xthru.s2p/fdf.s2p 的版本與授權。真實 browser 10001/40001/100000 點、完整 CSV、峰值/缺口、匯出/重開、故障注入，不以核心壓力測試代替。
+
+校正文獻與公開資料：NIST [Accuracy of Lumped-element Calibrations for Four-sampler VNAs (1998)](https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=20227) 支持三個已知非理想反射標準與標準模型誤差評估；[Developing Models for Type N Coaxial VNA Calibration Kits](https://www.nist.gov/publications/developing-models-type-n-coaxial-vna-calibration-kits-within-nist-microwave-uncertainty) 提供物理模型及不確定度框架；[Multiline TRL Revealed](https://www.nist.gov/publications/multiline-trl-revealed) 與 [An Optimal Multiline TRL Calibration Algorithm](https://www.nist.gov/publications/optimal-multiline-trl-calibration-algorithm) 為 TRL 後續依據。只以實際可取得全文/公式及資料支援算法，不將論文引用視作數值通過。
+
+- SOLT 全頻段核心使用三組雙埠獨立反射標準、已知及實測 Thru、明示 isolation 模式、獨立 DUT，1–50000 點，同網格/Z0；逐點 12 項及校正矩陣、殘差/診斷，不填值。one-path adapter 僅取兩次實際物理方向的 S11/S21，不讀反向 placeholder；標準鏡像為三接收器同一路徑的模型，不是雙向獨立實測。
+- 新增 [NanoVNA V2 四埠 splitter 公開原始量測](https://github.com/scikit-rf/scikit-rf/blob/bae3832d6b31a3da8bb7320656670517dcc2edc6/doc/source/examples/metrology/NanoVNA_V2_4port-splitter.ipynb)：固定六個原始 S2P blob hash，Short/Open/Match/Thru 與獨立 DUT 1/2 兩方向，以 upstream 明示理想標準及零 isolation 假設，實際 parser→全頻 SOLT→scikit-rf TwoPortOnePath 與 NumPy 波方程逐點比對，輸出 before/after CSV、校正 S2P 與 JSON artifact。此 CI 待驗，不代表一般四接收器非理想 SOLT 實測。
+- [Hatab SRM 公開資料](https://github.com/ZiadHatab/srm-calibration/tree/0141813e80e4376f3129e9cd9efb169f536cc944) 含 40 GHz 同軸原始重複量測、製造商已知反射與 Thru、獨立 mismatch/offset short 及 microstrip TRL 標準；須依原文 switch-term 與參考面規約核對，勿將 SOLR/TRL 資料直接假作傳統十二項 SOLT。下一步獨立來源實測及完整校正 workflow。
 
 ### 10.3 效能、交付與下一個工作切片
 
