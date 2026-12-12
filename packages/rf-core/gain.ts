@@ -1,4 +1,4 @@
-import {type Complex,assertComplex,add,sub,mul,div,scale,conjugate,magnitude} from './complex';
+import {type Complex,assertComplex,sub,mul,div,scale,conjugate,magnitude} from './complex';
 import type {ComplexMatrix} from './matrix';
 import {twoPortStability} from './stability';
 

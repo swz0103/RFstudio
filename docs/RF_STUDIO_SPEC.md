@@ -401,6 +401,7 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 
 - 使用者確認目前無既有舊資料或專案需要遷移。新匯入 RF 的預設改為 engineering V2（首次選取或從 table 切換），不因舊版 parity 限制新功能；明示選擇 V1 的現存 RF session 仍保留其規約。現行規格、工程數值及資料安全優先；舊格式遷移不再為發布必備功能，後續分離並移除產品端 legacy adapter，先盤點回歸腳本替代現行功能測試。暫保留舊 reader、既有測試與 benchmark 作為安全隔離，不刪除任何使用者資料，不默默改寫已保存 descriptor。原始 SnP/CSV/XLSX 匯入、現行專案 roundtrip、儲存及損毀保護仍必須驗收。這一輪未完成全面 codec/legacy 清除。
 - `rf-core/gain.ts`：二埠 matched GT、任意被動 ΓS/ΓL 小訊號 GT、MSG ratio、穩定判據通過才提供 MAG；使用穩定化公式避免 K 大時相消。Source/load 穩定度邊界以反射係數平面 circle/line/degenerate 明確區分；以直接 loaded-reflection 方程驗證 locus。近退化與非有限值明確拒絕，不把單點結果視為大訊號穩定性保證。RF Analysis 顯示 matched GT/MAG/MSG ratio 與邊界參數，尚未支援任意終端 UI、掃頻 gain 曲線、Smith overlay 或穩定區域填色。參考 scikit-rf max_gain/stability_circle 文件及 Keysight 增益定義。
+- 繪圖覆盤：交點與 XY Marker delta 額外拒絕 RF 與表格混用（即使欄名相同），交點拒絕不同投影規約；仍非完整量綱系統。首次 CI 48997577952 因 gain.ts 未使用 import 未通過 strict build，已修正；不放寬編譯規約。
 - 最新線上部署已於 CI 48996207473 通過 core/browser/web-package/deploy-preview；正式站 rfstudio.pages.dev 維持 Access，後續提交僅完整 CI 通過才部署。本輪待新 CI。
 
 ## 11. 依賴導向的開發順序

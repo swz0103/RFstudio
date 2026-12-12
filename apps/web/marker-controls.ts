@@ -130,7 +130,7 @@ export function markerOperations(p: Plot, curves: Curve[], lookup: Lookup, actio
         if (x.c.xLabel !== y.c.xLabel || x.c.yLabel !== y.c.yLabel)
             throw Error('標記單位不一致');
         if(p.kind==='xy'&&(x.trace?.mode==='phase-unwrapped'||y.trace?.mode==='phase-unwrapped'))validateUnwrappedDelta(x.c.points,x.index,y.c.points,y.index,x.c.id===y.c.id);
-        if(p.kind==='xy'&&x.trace?.projectionVersion!==y.trace?.projectionVersion)throw Error('標記數值規約不一致');
+        if(p.kind==='xy'&&(x.trace?.projectionVersion!==y.trace?.projectionVersion||Boolean(x.trace&&lookup(x.trace.sourceId)?.net)!==Boolean(y.trace&&lookup(y.trace.sourceId)?.net)))throw Error('標記來源類型或數值規約不一致');
         const v = delta(x.q, y.q);
         report(`Δ${p.kind === 'xy' ? 'X' : '實部'} = ${v.x.toPrecision(7)}；Δ${p.kind === 'xy' ? 'Y' : '虛部'} = ${v.y.toPrecision(7)}`);
     }));
