@@ -1,5 +1,5 @@
 import {validatePlotView,validateOverviewColumns,type OverviewColumns, type PlotView} from '../model/plot-view';
-import {sha256,Source,sourceByteLength} from '../model/source';
+import {sha256,Source,sourceByteLength,verifiedSourceBlob} from '../model/source';
 import type {Plot} from '../chart/multi';
 import {checkSourceSizes,LIMITS,validateMetadata,validateSourceInfo,Archive} from './archive';
 import {workspaceMetadata,validateWorkspacePlots,unpackWorkspace} from './workspace';
@@ -13,8 +13,8 @@ export async function packBinary(sources:Source[],plots:Plot[],view:Archive['vie
  const metadata=workspaceMetadata(sources,plots,plotView,overviewColumns,view),ids=new Set<string>(),entries:{id:string;name:string;alias?:string;length:number}[]=[],parts:Blob[]=[];
  for(const s of sources){
   validateSourceInfo(s);if(ids.has(s.id))throw Error('重複來源');
-  // Blob owns a byte snapshot; verify exactly those bytes, not a mutable caller buffer.
-  const part=new Blob([s.bytes]);if(await sha256(await part.arrayBuffer())!==s.id)throw Error('來源完整性錯誤');
+  // Hash and Blob construction use the same private immutable snapshot.
+  const part=await verifiedSourceBlob(s);
   ids.add(s.id);entries.push({id:s.id,name:s.name,...(s.alias===undefined?{}:{alias:s.alias}),length:part.size});parts.push(part);
  }
  const checked=validateMetadata({view,operations:metadata.operations},ids);

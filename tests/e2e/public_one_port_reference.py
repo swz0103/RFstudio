@@ -127,6 +127,18 @@ with tempfile.TemporaryDirectory() as tmp:
         page.locator("#solDut").select_option(hashes[FILES[6][0]])
         assert download("solCsv")==csv_bytes
         assert "重用校正係數" in page.locator("#solStatus").text_content()
+        # Reusing a solve input as holdout must be rejected before export.
+        page.locator('#solDut').select_option(hashes[FILES[3][0]])
+        page.locator('#solCsv').click()
+        page.wait_for_function("document.querySelector('#solStatus').textContent.includes('不同來源')")
+        assert not errors,errors
+        page.close()
+        # Separate browser context to isolate download policy and SOL state.
+        page=browser.new_page(accept_downloads=True);page.on('pageerror',lambda e:errors.append(str(e)))
+        page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri())
+        page.locator('#file').set_input_files(paths[:2])
+        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+        page.get_by_role('link',name='RF 分析',exact=True).click()
         # Actual public known S1P standards -> paired reflect S2P -> read back.
         page.locator('#pcbPort1').select_option(hashes[FILES[0][0]])
         page.locator('#pcbPort2').select_option(hashes[FILES[1][0]])
@@ -139,10 +151,6 @@ with tempfile.TemporaryDirectory() as tmp:
         pair=rf.Network(str(pair_file));np.testing.assert_array_equal(pair.f,n[0].f)
         np.testing.assert_array_equal(pair.s[:,0,0],n[0].s[:,0,0]);np.testing.assert_array_equal(pair.s[:,1,1],n[1].s[:,0,0])
         np.testing.assert_array_equal(pair.s[:,0,1],0);np.testing.assert_array_equal(pair.s[:,1,0],0)
-        # Reusing a solve input as holdout must be rejected before export.
-        page.locator("#solDut").select_option(hashes[FILES[3][0]])
-        page.locator("#solCsv").click()
-        page.wait_for_function("document.querySelector('#solStatus').textContent.includes('不同來源')")
         assert not errors,errors
         browser.close()
         result["browser_corrected_reference_error"]=float(np.max(np.abs(observed-expected)))

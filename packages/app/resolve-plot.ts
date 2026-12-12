@@ -3,6 +3,7 @@ import type {Plot, Curve, TraceInput} from '../chart/multi';
 import {complexTrace} from '../chart/multi';
 import {validatePointCount} from '../chart/curve-render';
 import type {Point} from '../model/point';
+import type {ProjectionCache} from './projection-cache';
 import {networkTrace} from '../analysis/network-projection';
 import {curveMath,phaseCurveMath} from '../analysis/curve-operations';
 import {validateProjectionVersion,projectionPolicy,rfModes,rfModeLabels,isRestrictedRfMode,isTwoPortMetricMode,type RfMode} from '../model/projection-version';
@@ -14,16 +15,19 @@ export function validateSelection(input:TraceInput,data:ParsedView,kind:Plot['ki
  if(version!==undefined)throw Error('表格不支援 RF 數值投影');if(kind!=='xy')throw Error('史密斯圖及極座標圖需使用複數 SnP 資料');const y=numericIndex(input.param),{sheet,x}=tableChoice(input.mode),table=data.sheets?.[sheet]??(sheet===0?data.table:undefined);if(!table||x>=table.columns.length||y>=table.columns.length)throw Error('資料欄位錯誤');return {kind:'table' as const,table,x,y};
 }
 /** Convert persisted trace descriptors to data without DOM or mutable global state. */
-export function resolveCurves(plot:Plot,lookup:(sourceId:string)=>ParsedView|undefined):Curve[]{
+export function resolveCurves(plot:Plot,lookup:(sourceId:string)=>ParsedView|undefined,cache?:ProjectionCache):Curve[]{
  return plot.traces.map(t=>{
   const base=(input:TraceInput):{points:Point[];xLabel:string;yLabel:string;phase?:true}=>{
    const data=lookup(input.sourceId);if(!data)throw Error('曲線來源不存在');const sel=validateSelection(input,data,plot.kind);
+   const project=()=>{
    if(sel.kind==='network'){
     const {net,i,j,mode}=sel;
     if(plot.kind!=='xy')return {points:complexTrace(net,i,j),xLabel:'實部',yLabel:'虛部'};
     return {points:networkTrace(net,i,j,mode,1e9,sel.policy),xLabel:'頻率 (GHz)',yLabel:rfModeLabels[mode],...(mode==='phase'?{phase:true as const}:{})};
    }
    return {points:sel.table.rows.map(r=>({x:r[sel.x]??NaN,y:r[sel.y]??NaN})),xLabel:sel.table.columns[sel.x],yLabel:sel.table.columns[sel.y]};
+   };
+   return cache?cache.resolve(data,JSON.stringify([plot.kind,input.param,input.mode,input.projectionVersion??null]),project):project();
   };
   let value:ReturnType<typeof base>;
   if(t.derivation){

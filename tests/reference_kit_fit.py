@@ -2,7 +2,7 @@
 The public reference data are NOT raw uncalibrated measurements. Fit quality
 is not an uncertainty certificate and unknown offset assumptions are explicit.
 """
-import json,subprocess,tempfile,hashlib,urllib.request,urllib.parse,os,time
+import json,subprocess,tempfile,hashlib,urllib.request,urllib.parse,os,time,csv,io
 from playwright.sync_api import sync_playwright
 from pathlib import Path
 import numpy as np
@@ -110,8 +110,19 @@ with tempfile.TemporaryDirectory() as tmp:
             fitted=rf.Network(str(path))
             cli=fit(tmp/name,kind,dict(delayPs=78 if kind=='thru' else 19,lossGohmPerS=.5,offsetZ0=50),.01,.05e9,6e9)
             np.testing.assert_array_equal(fitted.f,[row['frequencyHz'] for row in cli['rows']])
-            np.testing.assert_array_equal(fitted.s,mat(cli).reshape(fitted.s.shape))
-            public[kind]['browser_model_byte_exact_values']=True
+            # JS engines can differ by a few ULP in transcendental functions.
+            # Cross-engine comparison uses a tight independent numerical bound;
+            # same browser repeat export and CSV-to-SnP remain exact.
+            target=mat(cli).reshape(fitted.s.shape)
+            np.testing.assert_allclose(fitted.s,target,rtol=1e-12,atol=1e-14)
+            assert download('kitModelExport')==snp
+            comparison=list(csv.DictReader(io.StringIO(download('kitComparison').decode('utf-8-sig'))))
+            assert len(comparison)==fitted.s.size
+            reconstructed=np.array([complex(float(row['modeled_real']),float(row['modeled_imag'])) for row in comparison]).reshape(fitted.s.shape)
+            np.testing.assert_array_equal(fitted.s,reconstructed)
+            public[kind]['browser_cli_max_error']=float(np.max(np.abs(fitted.s-target)))
+            public[kind]['browser_model_repeat_byte_exact']=True
+            public[kind]['browser_csv_snp_exact_values']=True
         assert not errors,errors
         browser.close()
     print(json.dumps({'public_metas_calkit_fit':public}),flush=True)

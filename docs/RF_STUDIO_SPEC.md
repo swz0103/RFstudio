@@ -280,6 +280,8 @@ VNA Cal Kit Parameter Extraction（C01/C04，優先於 TRL）：目標 Agilent E
 
 ### 10.3 效能、交付與下一個工作切片
 
+本輪效能優化：immutable admitted ParsedView 專用 bounded LRU projection cache（500k points / 128 entries；weak identity，不持有整個 network、不接受 mutable input），style/marker/zoom/overview 重複投影重用全解析度數據，按 kind/mode/param/projection version 分隔，cache hit 不複製點；新增 resolve-repeat 10k/100k 同 runner 前後 benchmark；cold projection 改直接 indexed loop，數值與 index 不變。RFSBIN01 打包由 private owned snapshot 直接 hash + Blob，plain source 在 await 前 copy，不再經 public bytes copy + Blob.arrayBuffer，仍逐檔 SHA-256。原始資料、byte format 與安全契約不變。新 CI 待驗，不先宣稱速度。Cal Kit 跨 Node/Chromium 的 2.48e-16 差異不能用 byte-equality 當數學判斷；採明示 1e-14+1e-12|ref| 跨引擎誤差，同 browser repeat SnP byte-exact、CSV-to-SnP 數值 exact。PCB pairing browser failure 持續調查；獨立 context 保留真實下載與重新讀取，非跳過測試。
+
 效能入口 tests/benchmark-regression.cjs、benchmark-workspace.cjs、benchmark-parser.cjs、benchmark-curves.cjs。CI 同 runner 前後獨立建置、逐功能輸出 JSON artifact；core benchmark 不等於 DOM/paint/互動速度，workspace RSS 也不是單功能 heap。新功能新增基準；未測範圍（真實瀏覽器 import/render/PNG/儲存、表格解析、Undo/Redo、穩定圓、去嵌入、桌面、長時間記憶體）持續補齊。相同契約 digest 不符硬失敗；有意規約變更必須獨立驗證及明示。診斷門檻不等於已確認重大效能退化，核心警戒案例自動反向順序重測並保留兩組原始樣本及結果，工作區警戒亦在反向順序重跑同一 harness 並保留兩組結果；重測後修正或阻擋驗收。
 
 固定私人站 https://rfstudio.pages.dev/ 已有歷史部署成功證據；不是每次提交都已上線。僅 core/browser/web-package/deploy-preview 實際成功且仍為 HEAD 才宣告部署；Access 不得關閉，不公開私人程式或使用者資料。UI 美化暫緩。近期主功能：SOL 可重用求解及驗證、SOLT → PCB → TRL；同步繪圖缺口、資料安全、效能與乾淨度，不因單線修正停滯主功能。

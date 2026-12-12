@@ -11,6 +11,9 @@ function vector(input:Float64Array|Uint8Array):NumericVector {
   *[Symbol.iterator](){for(let k=0;k<backing.length;k++)yield backing[k];}
  });
 }
+const admittedViews=new WeakSet<ParsedView>();
+export function isOwnedParsed(v:ParsedView):boolean{return admittedViews.has(v);}
+function admit(v:ParsedView):ParsedView{admittedViews.add(v);return v;}
 function network(input:Network):NetworkView {
  return Object.freeze({
   ports:input.ports,sourceId:input.sourceId,waveDef:input.waveDef,
@@ -21,7 +24,7 @@ function network(input:Network):NetworkView {
 /** Copy on admission, not on read. Freeze table metadata, columns, rows, and
  * the sheet graph, retaining the shared first-sheet reference without copying twice. */
 export function ownParsed(input:ParsedSource):ParsedView {
- if(input.net)return Object.freeze({net:network(input.net),table:undefined});
+ if(input.net)return admit(Object.freeze({net:network(input.net),table:undefined}));
  const tables=new Map<Dataset,DatasetView>();
  function table(s:Dataset):DatasetView{
   const prior=tables.get(s);if(prior)return prior;
@@ -31,5 +34,5 @@ export function ownParsed(input:ParsedSource):ParsedView {
   });
   tables.set(s,result);return result;
  }
- return Object.freeze({net:undefined,table:table(input.table),...(input.sheets===undefined?{}:{sheets:Object.freeze(input.sheets.map(table))})});
+ return admit(Object.freeze({net:undefined,table:table(input.table),...(input.sheets===undefined?{}:{sheets:Object.freeze(input.sheets.map(table))})}));
 }

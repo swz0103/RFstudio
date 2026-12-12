@@ -36,3 +36,14 @@ export function withSourceAlias(source:Source,alias:string|undefined):Source {
 export async function sha256(bytes:ArrayBuffer):Promise<string>{const h=await crypto.subtle.digest('SHA-256',bytes);return Array.from(new Uint8Array(h),x=>x.toString(16).padStart(2,'0')).join('')}
 
 export function sourceLabel(s:Pick<Source,'name'|'alias'>):string{return s.alias??s.name}
+
+/** Verify an immutable byte snapshot, then construct the Blob from those
+ * exact bytes. Owned backing stays private; a plain caller is copied before
+ * the first await. No intermediate Blob.arrayBuffer or public getter copy. */
+export async function verifiedSourceBlob(s:Source):Promise<Blob>{
+ const existing=owned.get(s),raw=existing??s.bytes;
+ if(!(raw instanceof ArrayBuffer))throw Error('來源資料格式錯誤');
+ const snapshot=existing??raw.slice(0),id=s.id;
+ if(await sha256(snapshot)!==id)throw Error('來源完整性錯誤');
+ return new Blob([snapshot]);
+}

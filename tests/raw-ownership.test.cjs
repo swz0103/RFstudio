@@ -53,3 +53,11 @@ test('invalid and oversized admissions reject before publishing or cloning input
  assert.throws(()=>w.importSelected([{...s,bytes}]),/容量/);
  assert.equal(copied,false);assert.equal(w.sources.length,0);assert.equal(w.canUndo,false);
 });
+
+test('binary snapshot verifies same immutable bytes with no extra caller-buffer exposure',async()=>{
+ const {verifiedSourceBlob}=require('../build/packages/model/source');
+ const s=await fixture(),original=s.bytes.slice(0),pending=verifiedSourceBlob(s);
+ new Uint8Array(s.bytes).fill(0);assert.deepEqual(await (await pending).arrayBuffer(),original);
+ const owned=ownSource({...s,bytes:original});assert.deepEqual(await (await verifiedSourceBlob(owned)).arrayBuffer(),original);
+ assert.rejects(verifiedSourceBlob({...s,id:'a'.repeat(64)}),/完整性/);
+});

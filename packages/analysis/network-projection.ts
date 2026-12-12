@@ -28,5 +28,7 @@ export function networkTrace(n:NetworkView,i:number,j:number,mode:RfMode,xScale=
   const values=mode==='phase-unwrapped'?unwrapDegrees(principal):groupDelaySeconds(frequency,principal);
   return frequency.map((x,k)=>({x:x/xScale,y:values[k]}));
  }
- return Array.from(n.freqHz,(x,k)=>{const a=index(n,k,i,j);return {x:x/xScale,y:!n.mask.at(a/2)!?NaN:projectComponent(n.data.at(a)!,n.data.at(a+1)!,mode as 'db'|'mag'|'phase'|'re'|'im',policy)}});
+ const count=n.freqHz.length,points:Point[]=new Array(count),stride=n.ports*n.ports,offset=i*n.ports+j;
+ for(let k=0;k<count;k++){const a=k*stride+offset;points[k]={x:n.freqHz.at(k)!/xScale,y:!n.mask.at(a)!?NaN:projectComponent(n.data.at(2*a)!,n.data.at(2*a+1)!,mode as 'db'|'mag'|'phase'|'re'|'im',policy)};}
+ return points;
 }

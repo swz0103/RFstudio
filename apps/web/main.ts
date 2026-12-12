@@ -17,6 +17,7 @@ import type {ParsedView} from '../../packages/model/dataset';
 import {ParsedCache} from '../../packages/app/parsed-cache';
 import {stageSources,ImportFile} from '../../packages/app/import-sources';
 import {WorkspaceTransaction} from '../../packages/app/transaction';
+import {ProjectionCache} from '../../packages/app/projection-cache';
 import {resolveCurves,validateMarkers,tableChoice,validateSelection} from '../../packages/app/resolve-plot';
 import {packBinary,unpackProject} from '../../packages/project/binary';
 import {JsonProjectSizeError,LIMITS} from '../../packages/project/archive';
@@ -228,7 +229,8 @@ $<HTMLInputElement>('legacy').onchange=e=>{
  }catch(e){status.textContent='舊工作區遷移失敗：'+String(e)}});
 };
 const palette=['#315d89','#b46d60','#548b78','#8568a6','#b18a3d','#287c9b'];
-function resolvePlot(p:Plot,available=workspace.sources):Curve[]{const byId=new Map(available.map(s=>[s.id,s]));return resolveCurves(p,id=>{const s=byId.get(id);return s?parsed(s):undefined})}
+const projectionCache=new ProjectionCache();
+function resolvePlot(p:Plot,available=workspace.sources):Curve[]{const byId=new Map(available.map(s=>[s.id,s]));return resolveCurves(p,id=>{const s=byId.get(id);return s?parsed(s):undefined},projectionCache)}
 function lookupParsedSource(id:string){const source=workspace.sources.find(s=>s.id===id);return source?parsed(source):undefined}
 function btn(label:string,fn:()=>void){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{try{fn()}catch(e){renderPlots();status.textContent=String(e)}};return b}
 /** Commands commit engineering state before refreshing the view. A rendering
