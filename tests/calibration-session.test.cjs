@@ -28,3 +28,19 @@ test('model standard uses exact 75-ohm grid and passive lumped impedance',()=>{
  assert.equal(model.sourceId,'');assert.deepEqual([...dut.data],[.25,0,.25,0]);
  assert.throws(()=>modeledStandard(dut,{kind:'load',impedance:{re:-1,im:0}}),/被動/);
 });
+
+test('reusable SOL coefficients match one-shot for multiple independent DUTs and preserve solve gaps',()=>{
+ const {solveSolCoefficients,applySolCoefficients}=require('../build/packages/calibration/sol-coefficients');
+ const known=[n('short',-1),n('load',0),n('open',1)];
+ const coeff=solveSolCoefficients(known,known);
+ assert.ok(Object.isFrozen(coeff.rows));assert.ok(Object.isFrozen(coeff.rows[0].solution.terms.directivity));
+ for(const dut of [n('dut-a',.25),n('dut-b',-.4)]){
+  assert.deepEqual([...applySolCoefficients(coeff,dut)],[...solRows({known,measured:known,dut})]);
+ }
+ assert.throws(()=>[...applySolCoefficients(coeff,known[0])],/不同來源/);
+ const wrong=n('wrong',.25);wrong.freqHz[1]=3;
+ assert.throws(()=>[...applySolCoefficients(coeff,wrong)],/網格/);
+ known[1].mask[1]=0;const bad=solveSolCoefficients(known,known);
+ assert.equal([...applySolCoefficients(bad,n('dut-c',.1))][1].status,'invalid');
+ assert.equal([...applySolCoefficients(coeff,n('dut-c',.1))][1].status,'ok');
+});

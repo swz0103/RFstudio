@@ -1,10 +1,10 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.30（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.31（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
-**基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
+**本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
-**審查日期：** 2026-12-11
+**審查日期：** 2026-12-13
 
 本文件以需求、架構契約及驗收條件為中心，不逐版累積歷史。它將替代分散的品質紀錄、功能差異矩陣與待辦文件，成為 RF Studio 唯一的產品工程規格。Git 負責保存修改歷史；測試程式與可重現的執行結果負責提供證據。本文內的「必須」表示目標要求，不表示目前已實作或通過驗收。基準狀態在第 10 節集中描述。
 
@@ -52,6 +52,7 @@ packages/
   calibration/         標準件、SOL/SOLT、誤差模型、結果診斷
   deembedding/         fixture、級聯與參考面運算
   chart/               渲染、軸、格線、投影結果、幾何及匯出
+  format/              無上層依賴的共用序列化格式工具
   project/             封裝、schema、資料版本與遷移
   app/                 工作區命令、交易、快取、協調、用例
   platform/            檔案、儲存、雜湊、worker 的契約與實作
@@ -142,7 +143,7 @@ D04 來源替換預設嚴格匹配埠數、Z0、波定義、頻率/表格 X、�
 | P09 | 互動 | XY 滾輪/平移/框選/重置；RF 等比相機；單圖及多圖所承諾的鍵盤、觸控操作 |
 | P10 | 樣式 | 圖例位置/背景/字型/方向/透明度、參考線、註解；共用與圖型專屬樣式、具名可攜模板、持久模板庫 |
 | P11 | 匯出 | 完整解析度 CSV、RF marker CSV、SVG、PNG（像素寬高與 DPI）、批次 ZIP、列印；明確完整圖與目前視窗差別 |
-| P12 | 相容 | V0.49 實際樣本和合成工作區逐功能比對，遷移資料/marker/布局/樣式；不支援者警告或拒絕，不承諾複製舊 bug |
+| P12 | 相容 | 現行工作區逐功能 roundtrip；使用者確認無舊資料需遷移，V0.49 adapter 逐步清除前須以現行回歸替代必要覆蓋；不支援格式明示拒絕 |
 
 ### 5.1 目前格式與資源邊界（非目標上限）
 
@@ -212,255 +213,61 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 | G02 | Architecture | 禁止反向依賴、循環、UI 直接改工程模型；純核心在無 DOM/儀器環境測試 |
 | G03 | Numerical | 手算/解析解及獨立工具交叉比對；複數 Re/Im、埠順序、50/75 Ω、網格與奇異點；容差依算法及條件訂定 |
 | G04 | Integrity | SHA-256、來源不變、同一操作的 commit/rollback、已損壞專案拒絕；工作區原子保存與重開、故障注入 |
-| G05 | Compatibility | V0.49 及 JSON V1–V3/RFSBIN01、Alpha 0.30 功能與匯出對照；無未說明的功能/資料退化 |
+| G05 | Compatibility | 現行格式 roundtrip 與功能/資料不退化；舊格式遷移非發布必要條件，保留中的相容程式仍須安全驗收 |
 | G06 | Browser/Desktop | 真實 origin/安裝執行、下載/重新開啟、跨重載、UI 互動、Firefox/WebKit/Chromium 及宣告支援平台 |
 | G07 | Security | 不可信檔案、ZIP/XML 解壓與異常 token、XSS/SVG、CSV 注入、路徑權限、依賴與資源耗盡測試 |
 | G08 | Performance | 固定機器與資料集下記錄解析、繪圖、匯出、操作延遲、p95、峰值記憶體；基準及上限壓力、長時間及取消/失敗 |
 | G09 | RF bench | 實際 VNA/ADS 或獨立等效工程資料；量測校正驗證件、誤差診斷；按模組適用條件驗收 |
 | G10 | Release | 所宣告支援範圍 G01–G09 適用項全數通過；無未結案 P0 資料或正確性風險；可回復與離線安裝交付 |
 
-數值測試不採全域通用容差。初始建議：非病態的合成複數基本算術可先採 `abs(error) ≤ 1e-12 + 1e-9*abs(expected)`，矩陣、校正、相位、實測資料另依條件數、解析精度與量測不確定度定義。無效點、單位/方向、位元組、schema、雜湊與 ID 屬離散性質，須精確比對。效能目標先固定基準機器、1k/100k/1M 點代表資料、1/2/16 埠及單/多圖；不得將某個百萬點 SVG 測試擴大聲稱所有 16 埠百萬點可支援，超限應可預期拒絕。效能回歸門檻待取得實測基準設定，未任意宣告毫秒或記憶體目標為已達成。
+數值測試不採全域通用容差。初始建議：非病態的合成複數基本算術可先採 `abs(error) ≤ 1e-12 + 1e-9*abs(expected)`，矩陣、校正、相位、實測資料另依條件數、解析精度與量測不確定度定義。無效點、單位/方向、位元組、schema、雜湊與 ID 屬離散性質，須精確比對。效能目標先固定基準機器、1k/100k/1M 點代表資料、1/2/16 埠及單/多圖；不得將某個百萬點 SVG 測試擴大聲稱所有 16 埠百萬點可支援，超限應可預期拒絕。每輪執行所有已登錄效能案例；同 runner 獨立建置前版與現版，保留相同 fixture、版本、設定、原始樣本、median、p95、峰值 RSS、輸出 bytes、digest 與差值。初始診斷警戒 median > max(2ms,20%)、p95 > max(5ms,35%)、RSS > max(16MiB,20%)；需重測排除 runner 噪音，再訂各功能預算及可信重大退化的發布閘門。7 個樣本的 nearest-rank p95 為最大值，非可靠尾端分布估計；不得宣稱產品 SLO 已達成。
 
 ### 9.3 現有測試入口的必要修正
 
-`npm test` 為乾淨 TS 編譯及 `node --test tests/*.test.cjs`。S0 已將 `npm run test:e2e` 統一為 29 組已選定回歸腳本（26 legacy + 2 native + 1 storage），支援分組及 `--list`，不因單一失敗忽略後續結果；選定範圍內 FAIL 或 BLOCKED 皆回傳非零。固定 `RF_BASELINE_HTML` 指向 `008b10d173a5c4f822aac70b0db510dc347c0fa2` 的乾淨 worktree 建置；runner 驗證 checkout commit、tracked 修改與檔案位置，不等同證明被忽略的 HTML 是最新建置，仍須重建。README 說明 `RF_PLAYWRIGHT`、`RF_CHROMIUM`、分組與平台限制。release HTML 在 Git 只見 `.gitkeep`，須先建置。E2E 工具版本與跨平台 Python 腳本、完整自動化基準建置仍待補齊。
+`npm test` 為乾淨 TS 編譯及 `node --test tests/*.test.cjs`。S0 已將 `npm run test:e2e` 統一為 30 組已選定回歸腳本（26 legacy + 2 native + 2 storage），支援分組及 `--list`，不因單一失敗忽略後續結果；選定範圍內 FAIL 或 BLOCKED 皆回傳非零。固定 `RF_BASELINE_HTML` 指向 `008b10d173a5c4f822aac70b0db510dc347c0fa2` 的乾淨 worktree 建置；runner 驗證 checkout commit、tracked 修改與檔案位置，不等同證明被忽略的 HTML 是最新建置，仍須重建。README 說明 `RF_PLAYWRIGHT`、`RF_CHROMIUM`、分組與平台限制。release HTML 在 Git 只見 `.gitkeep`，須先建置。CI 已固定 Node 22.16.0、Playwright 1.57.0、Pillow 12.0.0、openpyxl 3.1.5、NumPy 2.3.5、scikit-rf 2.0.0 並重建基準；完整 transitive lock、Firefox/WebKit 及跨平台 Python 腳本仍待驗收。
 
 使用 `set_content` 或測試 hash bridge 的結果只算對應互動測試，不算真實 origin 或原生 SHA-256/持久化驗收。現有 `storage.py` 覆蓋 localhost 原檔保存、reload、讀回及下載相等，不等於完整快照交易、配額與崩潰復原。
 
-## 10. 基準狀態與待解決問題（截至指定 commit）
+## 10. 現行實作、驗收證據與缺口
 
-狀態僅分為「源碼存在」、「部分實作」、「未實作/未驗收」。本次取得 GitHub 完整未截斷目錄（201 個 tree entries），比對 37 份 Markdown 文件（README 與 docs 36 份）及關鍵原始碼、測試入口。未執行該私人分支的完整建置、單元或 E2E；該 commit 的 combined status 及 push workflow runs 查詢為空。歷史 Alpha 0.30 文件的 160 tests 不等於第二分支測試證據。
+本節只保存仍有效的契約、最近可確認的證據及未完成事項，不保存每輪流水帳。實作存在不等於產品驗收；最新狀態必須查對應 HEAD 的 CI。舊版 10.1–10.28 的完整開發紀錄、決策、失敗及歷史證據由 [整理前的固定版本](https://github.com/swz0103/RFstudio/blob/db03ee68991a94fd32b28672fea617729b39b732/docs/RF_STUDIO_SPEC.md#10-基準狀態與待解決問題截至指定-commit) 保存。
 
-| ID | 來源碼觀察 | 本規格要求及處置 |
+| 模組 | 現行源碼能力 | 未完成或未完整驗收 |
 |---|---|---|
-| A01 | 圖表、曲線、標記及圖表設定由統一命令提交；讀取 plot 為獨立快照，Legend 拖曳只改暫態 SVG | D01/D02：待本輪 CI；工作區檢視選擇及完整交易仍須整合 |
-| A02 | IndexedDB v3 保留 rawSources，新增 workspaceSnapshots 的完整 binary checkpoint；明示保存/還原、CAS、revision 確認 | D03：本輪 CI，跨分頁/abort/損毀、配額/blocked/關閉與回復驗收；P0 |
-| A03 | raw source 與 parsed cache 已有獨立的所有權邊界；原始 bytes 讀取副本，NetworkView 僅標量讀取與迭代，DatasetView 凍結陣列；快取估算仍為 256 MiB | INV-01/D04/D06：本切片 CI、實際峰值、staging/生命週期驗收 |
-| A04 | `resolve-plot.ts` 和 `chart/operations.ts` 用 x/y label 判斷量綱，核心相位仍在 chart | RF-01/03/04：建立工程型別和共用數值規約，再做 M3 |
-| A05 | `chart/xy.ts` 對零幅度相位直接 atan2，`app/rf-marker.ts` 對零幅度回傳 null；`phaseCurveMath` 有 wrap，但 `delta` 純減 | RF-03：零幅度、跨 ±180°、顯示/標記語意一致性；現行相容需明確遷移 |
-| A06 | `touchstone.ts` 支援 1–16 埠 S/RI/MA/DB、共同正實 Z0、部分 2.0 Full；沒有完整 2.x 規格或 2.1 宣告支援 | P01：規格矩陣、官方標準樣本、非支援形式拒絕，不假稱完整支援 |
-| A07 | `prepare-plot-load.ts` 解析候選來源並驗證選取、marker、可繪圖；`export-plot-batch.ts` 在非同步前 snapshot plot，均已抽離 | 保留有用分層；驗證實際 UI 端原子性、資料快照、失敗回復及匯出一致性 |
-| A08 | V0.49 遷移、雙軸、XY/Smith/Polar、50 步歷史、來源管理、模板與匯出等功能源碼存在；樣式/互動/列印/真實資料仍有缺口 | P01–P12：實際逐功能驗收；保留 V0.49 基準及資料安全 |
-| A09 | `run_regression.py` 不含最新 CJS 與 storage；沒有此 commit 的 CI 結果 | G01–G08：已修測試入口；E2E 環境完整鎖定、乾淨建置及實際產品回歸仍待驗收 |
-| A10 | 現行正式架構為原生 TS、自建 HTML；無獨立 analysis/calibration/deembedding/rf-core、Tauri、React/Vite 實作 | F02–F08/ARCH：不可用空目錄/規格冒充已交付；按第 11 節推進 |
-| A11 | 舊 style library 為工作階段，完整圖例/曲線樣式、搜尋、持久化、進階 marker 與多圖直接操作仍不完整 | P06/P08/P10/P11：保留所有缺口，先使工作區資料可靠再完善操作 |
-| A12 | 歷史文件列出 D1–D7 舊版缺陷；D1 為固定位置解析、D2 為 localStorage 保存風險，D2–D7 的完整定義及重現證據尚未確認 | G05：盤點舊版可重現缺陷與 V0.49 fixture，未驗證者不可消失；不猜測 D2–D7 內容 |
+| F01 Data Plot | 1–16 埠及數值表格匯入、XY/Smith/Polar、雙軸、樣式、marker、曲線運算、多圖、CSV/SVG/PNG/ZIP | 明示量綱、鏈式衍生、完整圖例/模板、列印、真實大檔與跨瀏覽器；任意主值/展相交點暫拒絕，RF/表格混用須拒絕 |
+| F02 RF Analysis | 工程 V2、展相/群延遲、S/Z/Y/ABCD、K/Δ/μ/μ′、matched GT/MAG/MSG 掃頻及持久 XY、單頻 Source/Load Smith 穩定區 | 任意終端掃頻 UI、全頻穩定判決、持久多頻穩定圓疊圖與獨立公開座標驗證；小訊號結果非大訊號穩定保證 |
+| F03 Calibration | SOL 三項核心、七來源暫態選取、診斷 CSV、校正 S1P、前後比較數值 CSV、非理想模型 S1P | 可重用係數核心本輪新增待 CI；持久 session、校正套件多項式、超定最小平方、SOLT、PCB 萃取、TRL、Multiline TRL、實機驗證均未完成 |
+| F04 De-embedding | 二埠級聯及去嵌入單點核心、獨立 NumPy 參考 | 全頻工作流程、fixture 定向/追溯、公開 IEEE370/實測資料、UI/匯出 |
+| F05 RF Tools | 基礎 RF 數學函式及分析投影 | 獨立完整工程工具介面及功能驗收 |
+| F06 Circuit Drawing | 規劃 | 可編輯元件、wire/net、向量匯出、Undo/Redo；不含模擬 |
+| F07 Workspace | 來源所有權、交易、Undo/Redo、JSON/binary 專案、IndexedDB v3 手動 checkpoint/CAS/上一版復原 | 配額/blocked/崩潰完整故障注入、跨平台、衍生來源追溯、舊 adapter 清理、整體記憶體預算 |
+| F08 Platform | 原生 TS 單檔 HTML、localhost 開發預覽、私人 Cloudflare Pages CI | Windows Desktop、Firefox/WebKit、實機、正式安裝與發布驗收 |
 
-基準證據入口（皆固定至指定 commit）：
-- [專案樹](https://github.com/swz0103/RFstudio/tree/63b9c31fa6041451fb02d7ef8135ed2f52b275da)
-- [package.json](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/package.json)、[main.ts](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/apps/web/main.ts)
-- [workspace-controller.ts](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/packages/app/workspace-controller.ts)、[storage.ts](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/packages/platform/storage.ts)
-- [resolve-plot.ts](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/packages/app/resolve-plot.ts)、[chart operations](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/packages/chart/operations.ts)、[RF marker](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/packages/app/rf-marker.ts)
-- [Touchstone parser](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/packages/parsers/touchstone.ts)、[binary codec](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/packages/project/binary.ts)
-- [E2E runner](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/tests/e2e/run_regression.py)、[compatibility test](https://github.com/swz0103/RFstudio/blob/63b9c31fa6041451fb02d7ef8135ed2f52b275da/tests/e2e/scientific-plotting-compat.cjs)
+### 10.1 現行數值與繪圖契約
 
-### 10.1 現行 S0 驗證狀態
+- 新匯入預設 engineering V2；保留中的 V1 只能明示使用，不能默默改寫既有 descriptor。使用者確認無舊資料需遷移，V0.49 相容不再為發布必要條件；逐步清理而不犧牲現行測試、來源完整性與 roundtrip。舊基準 HTML 仍被建置讀取 logo 及驗證雜湊。
+- 原始 bytes、索引、順序、有效遮罩、同版同設定 CSV/SVG/binary 重複匯出須 byte-exact。跨工具 Float64 結果採可解釋的獨立數值門檻。曲線 SVG 四位小數；保留端到端 0.0051 SVG units，另以實際全精度 CSV 獨立投影驗收 0.00005+1e-10 SVG units。這不是 RF 誤差標準。近常數 engineering V2 自動線性 Y 非零跨度下限 1e-8×max(1,|lo|,|hi|)，群延遲使用獨立秒量綱顯示政策；均不修改原始值。
+- 舊 Alpha 0.30 SVG/PNG 不要求 byte-exact，明示精度變更；現行重開/重匯出須精確一致。現有合成 3200/3201/10001/40001/100000/1000000 點核心測試驗證峰值、凹口、缺值、順序與降採樣；不等於百萬點瀏覽器支援。公開 fixture >3200 點降採樣、雙 Y/log、穩定圓、完整真實大資料與跨瀏覽器驗收仍須擴增。
+- SOL 恰三組已知及實測標準，同正實 Z0、完全相同嚴格遞增頻率、1–50000 點；rcond/殘差與近奇異拒絕，任何失敗保留 index/frequency/diagnostic，不補值。校正後 S1P 任何無效點拒絕；數值比較 CSV 缺值留空及 correction_valid 0/1，完整文字診斷由診斷 CSV 保存。常數 Open C、Short L、被動 R+jX、matched offset 單程 delay/loss 非完整商用 kit；不參與求解的 DUT/verify standard 必須獨立驗證。資料快取以原始 SHA 作來源識別，不偽造衍生資料 hash。
 
-- 文件：舊 docs 36 份已由單一規格取代；原始基準、fixture 與工程程式不因文件整理變更。歷史可由基準提交取得。
-- 測試編排：`tests/e2e/test_runner.py` 在 Python 執行 9 項 runner 單元測試通過；這些測試驗證編排、缺少基準/執行環境、失敗/超時及狀態回傳，不是 RF 數值或瀏覽器產品測試。`--list` 列出 29 組。
-- GitHub Actions [S0 core run 48782907811](https://github.com/swz0103/RFstudio/actions/runs/48782907811) 在提交 `3595bf5cd88ff70549cd4a0ba4e35ccf9c7c405a` 實際通過 Node 22.16.0 clean build、164/164 Node 單元測試、9/9 runner 測試、V0.49 HTML SHA-256 驗證及固定 Alpha 0.30 worktree 重建；基準 HTML SHA-256 為 `ab2990d594c7f40255ac3a36a34a03eb58fd188ea83d9419d0a91f4aacdaf9ff`。G01 基準建置已具證據；此 run 未執行瀏覽器與儲存回歸。
-- `.github/workflows/s0-core.yml` 新增獨立 browser job，在隔離環境固定 Playwright 1.57.0、Pillow 12.0.0、openpyxl 3.1.5 直接依賴，重建固定基準，執行全部 29 組已註冊腳本。Linux ephemeral runner 用相同 Chromium 供既有 Python/Node 腳本，尚不等於完整 transitive lock 或跨平台驗收。新 browser job 的實際結果須由對應 run 證實，不能以工作流程存在視為通過。
-- GitHub Actions [完整 S0 run 48783242930](https://github.com/swz0103/RFstudio/actions/runs/48783242930) 對提交 `a0a0c73c55db8a39d33a9f7cfc0d9619b59188d9` 的 core/browser 均成功；29 組瀏覽器與儲存測試全數通過（0 FAIL / 0 BLOCKED），其中 Alpha 0.30 JSON/二進位專案與 CSV/SVG/PNG、V0.49 RF fixture 遷移相等，localhost 原始來源儲存、reload、讀回及原始下載位元組相等通過。S0 在定義的 Linux/Chromium 基準範圍結案。這不是完整 IndexedDB 工作區快照、跨平台或 RF 數值驗收。
- 
-### 10.2 S1 現行切片：圖表生命週期命令
- 
-- `packages/app/plot-commands.ts` 定義新增、複製、刪除、移動及已 staging 的來源重綁替換命令，僅建構候選資料；`WorkspaceController.executePlotCommand` 以已提交快照為基準，拒絕未完成的舊式草稿，完整驗證圖表結構、來源引用與資源，逐一預檢變更的圖表，再一次提交同一個歷史。無效命令與 no-op 不清除 redo。預檢所見圖表為獨立副本。UI 先提交工程狀態再刷新呈現，提交後的 UI 例外與命令失敗分開提示。
-- 原 `project/workspace.ts` 的圖表結構驗證移至 `model/plot-validation.ts`，由專案 codec 與命令共用；保留既有 API re-export、schema 版本與驗證語意。沒有新狀態庫，也未改 Chart/RF 算法。
-- [S1 生命週期切片 CI 48784374593](https://github.com/swz0103/RFstudio/actions/runs/48784374593) 對提交 `426be2ea449e7ab7effc308b2c5ad086c589f0eb` 實際通過 171/171 Node 測試、9/9 runner 測試與 29/29 瀏覽器/儲存回歸（0 FAIL / 0 BLOCKED）。
-- S1 曲線與標記切片將新增/衍生、名稱、顏色、Y 軸、隱藏、線型、點數與樣式、刪除曲線，以及 Marker 新增、最近頻率、極值、更新和刪除移入同一命令入口。曲線外觀 patch 不可改來源識別；刪除曲線與其標記一次提交；Marker 更新/刪除檢查原位置與樣本身份。保留既有編號、樣本及運算規約，不修改 RF/Chart 算法。預檢期間拒絕重入既有控制器的公開修改方法，新增 4 項單元測試；該切片尚待其對應 CI 驗證。
-- [S1 曲線與標記 CI 48785981265](https://github.com/swz0103/RFstudio/actions/runs/48785981265) 已驗證 `52bbebecc0865a55904dd77922a5192c663c855b`：175/175 Node、9/9 runner、29/29 瀏覽器及儲存回歸，0 FAIL / 0 BLOCKED。
-- S1 圖表設定切片：`plot-edit` 限制名稱、圖型、格線、Settings、版面及長寬比，所有工程圖表變更共用命令、驗證與歷史；移除舊公開 commit 及可寫 plots，讀取回傳 detached snapshot，reset 亦執行 schema 驗證。Legend 控制獨立成 Web adapter，移動僅暫態 SVG；放開提交一次、取消與失去 capture 回復且不產生歷史。來源 metadata 讀取及 admission 隔離；raw ArrayBuffer 仍共享。既有相容、RF 數值與封裝格式不變。新增 4 項 Node 測試，將舊草稿測試改為命令及快照隔離等價驗證；既有 Alpha 0.5 瀏覽器測試增加 Legend 取消、無歷史污染及單步 Undo/Redo 驗證，保留原本儲存、恢復和圖表驗證。本輪結果以 CI 為準。
-- [S1 設定命令 CI 48787168809](https://github.com/swz0103/RFstudio/actions/runs/48787168809) 的 core 與原 29 組 browser 均成功；179/179 Node、9/9 runner。新增 Legend 取消測試的後續提交 `abd7936` 亦由 [CI 48787259006](https://github.com/swz0103/RFstudio/actions/runs/48787259006) 通過 core 與 29/29 browser，確認取消不提交、拖曳單步 Undo/Redo。
-- S1 原始資料所有權切片：`model/source.ts` 的 owned source 私有 backing 僅在首次 admission 複製，凍結來源 metadata；讀取 bytes 僅交付副本、容量查詢不配置 raw copy，別名及歷史共享同一私有 backing。控制器、staging、重匯、容量與 codec 路徑配合新契約；原始檔與既有 JSON/binary/IndexedDB 磁碟 schema 未變。Worker 只 transfer 獨立副本，不能 detach 原始量測資料。新增 6 項 Node 測試，覆蓋輸入與讀取 buffer 修改、transfer、歷史/別名、重匯、codec roundtrip 及超限拒絕；資源與格式先檢查才 admission 複製；實際結果以本提交 CI 為準。
-- [S1 原始資料 CI 48787823503](https://github.com/swz0103/RFstudio/actions/runs/48787823503)（`9feda47`）184/184 Node；[資源限制 CI 48787923909](https://github.com/swz0103/RFstudio/actions/runs/48787923909)（`dfa2f12`）185/185 Node；兩輪皆 9/9 runner、29/29 瀏覽器/儲存回歸，0 FAIL / 0 BLOCKED。
-- S1 解析資料所有權切片：parser 仍回傳可寫的 `Network`/ `Dataset` transport DTO；ParsedCache 容量預檢後只複製一次，發佈凍結的 `ParsedView`。NetworkView 的 NumericVector 只提供 length、byteLength、at(index) 與 scalar iterator，不暴露 buffer、subarray 或可寫引用；DatasetView 深凍結欄、列、工作表，保留共享 sheet 身份。Chart、RF Marker、source preview、replace-source、prepare-load 及 Web 使用 read view；不改工程運算規則或檔案格式。快取讀取可共享同一不可變 view，避免每條曲線/每個 marker 複製全矩陣；取消的 pending parse 結果拒絕發佈且不得覆蓋新請求。新增 6 項 Node 測試（typed-array 邏輯區間、防修改、數值與 SVG 一致、worksheet、重複讀取、取消/重入、容量），更新既有 cache 測試的身份契約與取消結果。CI 尚待此提交驗證。非完整 parser schema 驗證，解析/複製峰值與 scalar 讀取效能仍待量測；256 MiB 為常駐估算而非真實 heap 上限。
-- [S1 解析資料 CI 48788594588](https://github.com/swz0103/RFstudio/actions/runs/48788594588)（`94da564`）實際通過 191/191 Node、9/9 runner、29/29 瀏覽器及儲存回歸，0 FAIL / 0 BLOCKED。
-- S1 工作區快照切片：`model/workspace-state.ts` 定義可保存的 preview descriptor、plotView、overviewColumns 及 revision snapshot。Controller 持有權威 presentation，讀取獨立快照；圖表/來源變更與 undo/redo 會清除失效引用，導航不進工程 Undo/Redo，避免重做被導航清除。revision 於有效工程或導航變更、reset、undo/redo 遞增，不隨 no-op 變動；為未來保存回報提供基準，尚未實作 dirty/save acknowledgement。Web 由快照渲染預覽、選取及版面；DOM 只提出變更，專案匯出使用單次 snapshot，載入在既有 parsed preflight 後一起 reset 工程與 presentation。沿用 codec 格式，新增 6 組單元測試；Alpha 0.4 瀏覽器測試增加 preview/工作表、總覽及圖表分頁完整 roundtrip，以及未提交 DOM 草稿不進專案的驗證。CI 待驗收。工程狀態已提交後 UI 刷新失敗不得逆轉有效歷史。 
-- [S1 工作區快照 CI 48793193130](https://github.com/swz0103/RFstudio/actions/runs/48793193130)（`51b44f7`）實際通過 197/197 Node、9/9 runner、29/29 瀏覽器及儲存回歸，確認 presentation roundtrip 與未提交 DOM 草稿不進專案。
-- S1 本機持久化切片：IndexedDB v3 加入 workspaceSnapshots，完整 binary Blob（既有 codec 的 manifest SHA-256、逐來源 SHA-256、工程/檢視 metadata）作單一原子 checkpoint；原始 rawSources library 保留且不作 restore 相依。選擇單 record 而非多 store 交易以避免跨引用孤兒、複雜 GC 和新 codec，代價為與 raw library 重複儲存、每次保存完整封裝。每 origin 一份、明示保存/還原，無自動保存；嚴格 durability 提示非斷電保證。交易內 CAS generation（128-bit random token）拒絕舊分頁寫入；成功 commit 後讀回並解碼檢查才確認 revision。保存與匯出區分，dirty badge 持續顯示；開啟外部檔案不代表本機已保存。還原先解碼/解析/圖表預檢，再 reset；歷史不永久化。新增 2 項 Node 測試、1 組 localhost 真實 IDB browser suite（v2 升級、完整 roundtrip、跨分頁 stale、實際 abort、損毀），runner 現為 30 組，待對應 CI 驗收。
-- [S1 本機持久化 CI 48794627908](https://github.com/swz0103/RFstudio/actions/runs/48794627908)（`6045c14`）199/199 Node、9/9 runner、30/30 browser，實際驗證 v2 升級、完整 checkpoint roundtrip、跨分頁拒絕、真實 IDB abort、損毀拒絕及 raw library 保留。
-- S1 儲存可靠性切片：同 store 的 current/previous 兩個 slots 在同一交易更新，僅將已解碼驗證的 current 轉為 previous；新 archive 寫入前驗證，CAS 仍以 current generation 保護，寫入後讀回失敗明示「交易已完成但未確認」，不宣稱已保存。使用者明示復原上一版，預檢通過才載入為 dirty 工作區，保留當下 current CAS token，下一次保存可修復有效 generation 的損毀 archive，且不將損毀 current 轉為 backup。識別自身損毀時拒絕覆寫，需匯出可攜檔後另設安全重置策略。上限兩份 checkpoint，原始 library 仍獨立；新增 1 項 Node 測試，擴充既有 localhost 測試：真實 IDB blocked/retry、注入 QuotaExceededError（不是實際耗盡配額）、兩 slot abort、備份復原及修復。實際結果以本提交 CI 為準。
-- S1 效能初步量測：`npm run benchmark:workspace` 在 CI 固定 Node 22.16.0/Linux 環境、每個 case 獨立子程序、1 次 warmup + 5 次量測，2-port 10k/100k、4-port 100k、16-port 10k；列出 parser、immutable admission、native/owned trace、resolve/render、binary pack/unpack 的樣本/median/p95、raw/parsed/archive 大小及 process high-water RSS。逐點驗證 projection 相等與 codec roundtrip；非瀏覽器 heap、DOM paint 或 IDB 壓力測試，5 樣本 p95 只作診斷，不設定未經量測的速度門檻。結果須由對應 CI 實際記錄。
-- S1 尚未結案：實際 quota exhaustion、視窗關閉及斷電限制、識別損毀安全重置、自動保存策略待處理。另加入寫入完成後讀回故障注入：dirty 不被清除，明示 restore 驗證實際落盤資料。備份只保留上一個有效版本、不保證永久保留；仍需匯出可攜專案。style library、相機/焦點仍為 session/transient。
+### 10.2 可重現驗收入口與證據
 
-### 10.3 圖表渲染邊界與開發預覽
+| 證據 | 確認範圍與限制 |
+|---|---|
+| [CI 49000756159](https://github.com/swz0103/RFstudio/actions/runs/49000756159) | 266/266 Node、30/30 browser，10 公開資料（2482 頻點、22338 曲線樣本）；舊兩位 SVG 最大誤差 0.005032；部署成功。非現行四位精度結果 |
+| [CI 49002757794](https://github.com/swz0103/RFstudio/actions/runs/49002757794) | 四位精度修正 273/273 core；不由 core 推論完整瀏覽器或部署 |
+| [CI 49003680307](https://github.com/swz0103/RFstudio/actions/runs/49003680307) | 276/276 core；入口依賴打包：main 97/102 modules、420038 module bytes；worker 5/102、16804 module bytes。這是容量而非速度證據 |
+| [CI 49004308556](https://github.com/swz0103/RFstudio/actions/runs/49004308556) | 本次文件審查時仍執行，最新效能比較與部署未確認 |
 
-`apps/web/plot-workspace-renderer.ts` 接收獨立圖表快照、來源清單與操作介面，建立圖表卡片及控制項；不持有 WorkspaceController、不直接修改已提交工程狀態。`main.ts` 保留命令提交、工作區導航、歷史與儲存協調；沿用既有 legend-controls 的取消拖曳與單步提交。這是既有 UI 的結構拆分，尚非 UI／UX 改版，也未導入新的狀態管理框架。
+公開資料入口：tests/e2e/public_rf_reference.py、public_plot_reference.py、public_one_port_reference.py。固定 scikit-rf upstream bae3832d6b31a3da8bb7320656670517dcc2edc6、每檔 blob SHA/SHA256、NumPy/scikit-rf 版本及數值門檻；實際 Chromium 原始檔匯入、逐點矩陣/投影/校正比較、結果匯出/重開。SOL tier1 8 檔，未參與求解的 Delay Short DUT 與獨立 OnePort，nominal deviation 不是演算法誤差。保留合成已知真值及反例，公開資料不可替代它們。查明授權、不重散布無必要檔案、不可上傳私有量測。
 
-相容測試新增 XY 滾輪縮放、Smith 半徑、實際滑鼠圖例拖曳、逐步 undo/redo 與專案重開；使用固定 Alpha 0.30 獨立建置，逐一比較工程資料及 CSV/SVG/PNG 匯出。取消拖曳另外驗證分支修正後的契約，不要求重現 Alpha 0.30 的錯誤行為。瀏覽器測試固定縮放事件的 SVG 幾何，避免新舊控制列高度造成 WheelEvent 整數座標捨入差異。
+持續補測：S1P–S16P、RI/MA/DB、50/75Ω、不同頻率單位、主動/被動/非互易、Touchstone V1/V2、CSV/TSV/XLSX、非均勻/無效/極端網格；優先查證公開高解析 AWR Ideal_4port_xformer_hi_res.s4p（10036 點）、MSL P1-MSL_Thru_100-P2.s2p、ADS capacitor_q.s2p、resonator_72mm.s2p、IEEE370 s2xthru.s2p/fdf.s2p 的版本與授權。真實 browser 10001/40001/100000 點、完整 CSV、峰值/缺口、匯出/重開、故障注入，不以核心壓力測試代替。
 
-`npm run preview:live` 提供僅限 localhost 的開發預覽；成功建置內容有變才刷新，編譯錯誤不替換最後成功頁面。獨立建置輸出避免與一般 build 混用；測試涵蓋 watcher、路由限制、建置失敗保留、瀏覽器自動刷新及同 origin 已保存工作區的還原。這是整頁刷新，不是自動保存或公開網站部署。開發預覽依 controller revision 與 save acknowledgement 判斷已提交工作區是否 dirty，I/O busy 時延後刷新；dirty 時顯示提示，保存成功後才自動刷新或使用者明示確認捨棄。新增實際 browser 回歸（取消、保存、捨棄、已保存快照不被覆寫）；未提交表單、session 模板、相機及手動關閉／刷新不屬本保護範圍。Windows 本機 Node 測試 201/201、runner 9/9；完整 Linux legacy/storage 回歸仍以本提交 CI 為準。
+### 10.3 效能、交付與下一個工作切片
 
-### 10.4 S1 收尾驗收
+效能入口 tests/benchmark-regression.cjs、benchmark-workspace.cjs、benchmark-parser.cjs、benchmark-curves.cjs。CI 同 runner 前後獨立建置、逐功能輸出 JSON artifact；core benchmark 不等於 DOM/paint/互動速度，workspace RSS 也不是單功能 heap。新功能新增基準；未測範圍（真實瀏覽器 import/render/PNG/儲存、表格解析、Undo/Redo、穩定圓、去嵌入、桌面、長時間記憶體）持續補齊。相同契約 digest 不符硬失敗；有意規約變更必須獨立驗證及明示。診斷門檻不等於已確認重大效能退化，重測後修正或阻擋驗收。
 
-- [CI 48925449436](https://github.com/swz0103/RFstudio/actions/runs/48925449436)（`a06b679`）：201/201 Node、9/9 runner、30/30 browser，四組 RF workspace benchmark 成功。上一輪備份、blocked、abort、quota 故障注入、讀回失敗驗證已通過。[CI 48918601726](https://github.com/swz0103/RFstudio/actions/runs/48918601726) 亦全數成功。
-- 本次先修復 Live Preview 未保存已提交工程資料可能被自動刷新遺失的問題；此提交的 CI 尚待驗證。後續以固定 benchmark 及 parser-only 對照定位大型 Touchstone 暫態配置，不降低資料完整性、格式支援或回歸要求。
-- Touchstone 解析切片：不再建立全檔 lines、數值 `number[]`、2.0 body join；以逐行 header/token count 預檢及第二遍直接填入精確大小 TypedArray，支援跨行頻率記錄、Unicode whitespace、既有 RI/MA/DB、二埠順序及 2.0 子集。解析矩陣配置前採既有 256 MiB cache estimate 上限（不等於 process heap），不擴大格式支援。Worker 回傳自有 Network buffers 使用 transfer list，不移轉 workspace 原檔。新增 5 項單元測試；CI 另以 Alpha 0.30 獨立建置之同一舊 parser blob `3e5af1aff413ea27b7ff73f5b988ed49b0917591` 比較相同四組資料、獨立子程序、矩陣 byte hash、median 診斷（parser-only 記錄 5 個樣本與 high-water RSS；不宣稱瀏覽器記憶體或正式效能門檻）。實際結果以本提交 CI 為準。
-- [初版雙遍 parser CI 48928163195](https://github.com/swz0103/RFstudio/actions/runs/48928163195) core 成功：206/206 Node、9/9 runner、四組矩陣雜湊與舊 parser 完全相同。parser-only S2P 10k/100k、S4P 100k、S16P 10k 的 RSS KiB 78292→64420、151332→117980、279396→170808、321584→184160；median ms 23.88→42.42、232.69→260.83、747.76→901.23、1097.23→1376.69。記憶體下降但速度變慢，不宣稱全面最佳化。本次復盤採 16 Ki 字元以下的逐行 native split 快路徑（不建立跨行陣列），保留超長行 scalar scanner，僅有 D/d 時轉換指數；待最新 benchmark 驗證取捨。
-- Live Preview 首輪 [CI 48928021116](https://github.com/swz0103/RFstudio/actions/runs/48928021116) core 201/201，browser 29 PASS / 1 FAIL：scientific-plotting-compat 在重複專案下載時逾時，非已證明的 live guard 故障。移除同一工程狀態的多餘下載、保留最終專案內容比對，增加 timeout status 診斷；保存後刷新改用還原的持久快照驗證，避免瞬態提示競爭。未刪除任何驗收要求，不以重試遮蔽失敗。最新完整 CI 待確認。
-
-### 10.5 S2 數值運算分層與曲線對齊
-
-曲線對齊、加減乘除、交點與既有 marker delta 實作移至 `packages/analysis/curve-operations.ts`；Point 型別屬於 model。`packages/rf-core/phase.ts` 提供 version-1 派生曲線實際使用的角度 wrap 與主值相位短弧內插；chart 保留相容匯出與 CSV 格式化，App 的派生曲線解析直接使用 analysis。依賴檢查新增 analysis → analysis/rf-core/model、rf-core → rf-core/model 的限制，禁止反向依賴 Chart、App 或 Platform。
-
-對齊採遞增游標線性合併，時間由逐節點二分查找的 O((n+m) log(max(n,m))) 改為 O(n+m)；算術、相位與交點皆逐段處理，不建立整份中間對齊陣列。原始點、實際輸出點與交點清單仍需儲存，不宣稱整個運算為常數記憶體。維持共同範圍、不外推、不跨缺值、分母跨零插入斷點、半圈方向與 signed zero 等既有語意；舊專案 schema、version-1 派生運算和 UI 不變。零幅度相位顯示與 RF marker 的不同語意、marker delta 的角度語意、global unwrap 及版本遷移仍未結案，不能把本切片視為完整 RF-03 驗收。
-
-新增 7 項數值測試，包含獨立逐區間 oracle 的 80 組固定 seed 網格、缺值、退化範圍、無效 X、交點區間與角度邊界；Windows Node 共 213/213，原生瀏覽器兩組通過。`tests/benchmark-curves.cjs` 對獨立 Alpha 0.30 建置逐一比較 10k/100k 點、加減乘除/相位/交點的二進位結果 SHA-256（含缺值與交點區間）；12 組全部相同。每個版本/案例獨立程序、1 warmup + 5 samples，記錄 median 與 process high-water RSS，CI 執行同一比對，不設脆弱的時間門檻。本機 100k 相位 median 66.97→39.25 ms，交點 77.83→32.69 ms；交點 RSS 153360→98524 KiB。數字為特定 Windows/Node 診斷，包含測試資料與結果雜湊的程序峰值，非瀏覽器或全案效能保證；完整 Linux 結果以本提交 CI 為準。
-
-### 10.6 工作區取代保護
-
-- 外部專案完整預檢後，若目前 revision 尚未得到本機 checkpoint 確認，使用原生 modal dialog 提供保存後開啟、捨棄、取消。保存使用既有 CAS 與讀回確認；任何保存錯誤禁止取代原工作區。保留本機還原與上一版復原既有確認流程。手動離頁透過條件式 beforeunload 提示（瀏覽器政策可能抑制，不保證關閉或斷電保存）。匯出下載不視為本機 checkpoint acknowledgement。新增真實 origin 回歸，待此提交 CI 驗證。
-- [最新已驗收基準 48952076281](https://github.com/swz0103/RFstudio/actions/runs/48952076281)：213/213 Node、9/9 runner、30/30 browser，12 組 curve-comparison hash 完全相同，實際由 scientific-plotting-compat.cjs 呼叫 benchmark-curves.cjs，並非缺少 CI 執行。100k phase median 38.25→14.69 ms，intersections 29.53→13.30 ms；均為該 Linux runner 診斷。
-
-### 10.7 RF 數值投影核心與相容邊界
-
-- `rf-core/projection.ts` 集中 RI→mag/dB/phase/re/im 與單埠反射阻抗公式。engineering-v2 對零幅度相位回傳 NaN、零幅度 dB 為 -Infinity、不可表示的幅度為 NaN；有限 RI 的 dB 以比例縮放避免 overflow/underflow；非有限 RI 不作有效投影。RF marker 沿用既有 null 表達及原有 reference/port/mask 驗證，使用共用核心。反射阻抗非完整多埠 S→Z。
-- 舊專案及目前 Data Plot 明確使用 legacy-v1（保留原始 atan2 signed zero、零幅度相位及舊 magnitude/dB 表達），`trace` 提供 opt-in engineering-v2 供新數值層驗證；本輪不默默變更 marker 有效性、派生曲線、舊檔或 CSV 的意義。尚未提供 persisted projection version 與使用者遷移介面，不能宣稱現有 UI 已消除所有零幅度語意差異。新增 5 項獨立公式、極端值、strict trace/marker、mask、legacy parity 測試。
-- [前次 CI 48958245980](https://github.com/swz0103/RFstudio/actions/runs/48958245980) 213/213 Node、browser 17 PASS/13 FAIL：舊測試未操作新 project replacement modal。修正 13 組測試的明示捨棄流程，不繞過 app guard、不刪除原有驗收；本輪 CI 待確認。
-
-### 10.8 RF 投影規約保存與明示遷移
-
-- [CI 48959437745](https://github.com/swz0103/RFstudio/actions/runs/48959437745)：218/218 Node、9/9 runner、30/30 browser，工作區取代保護及初版共用投影核心皆通過。13 組舊測試已修復，無跳過。
-- TraceInput 可明示 `projectionVersion:2`；缺欄位保留 legacy-v1，不因重新開啟、複製或換圖型自動升級。選擇 RF 預覽規約影響新加入曲線，原始 XY 曲線可單獨經明示命令切換並 Undo/Redo；無效 marker 阻擋提交。衍生曲線保存兩個 operand 的版本快照，不隨原始曲線後續切換而改變；拒絕混合版本運算。表格不允許 RF 投影版本。Smith/Polar 仍用原始 RI，轉回 XY 使用保留的規約。現階段不自動批次遷移所有衍生曲線。
-- 明示 V2 descriptor 的專案採 manifest V4，JSON 與 binary 都保留 view、trace、derivation operand 版本；不改 magic 或 raw hash。舊版 reader 拒絕 V4；V1–V3 不允許偷渡新版本欄位。無 V2 的專案仍維持原格式。工程 V2 相位沿用 atan2 的 ±180 端點，統一半開區間、unwrap、marker delta 與交點規約另驗收。這是數值投影切片，不是完整 RF-03。
-- 本次 CI 驗收待確認；UI 預設仍相容 V1，以保留已建立的工程操作及回歸契約。
-
-### 10.9 相位分析與有限數值穩定性
-
-- [CI 48968419493](https://github.com/swz0103/RFstudio/actions/runs/48968419493)：221/221 Node、30/30 browser，V4 JSON/binary 實際匯出重開及 projection migration 驗收通過。
-- 新增 shortest signed phase delta（半圈保留觀測方向）、逐有效區段 unwrap、Hz/degree→second group delay：非均勻三點微分、端點單邊 secant、孤立點無效、不跨 gap。UI 增加獨立的相位最短差按鈕，原 linear delta 保留。Unwrap/group delay 目前為可測純數值 API，尚未接入 plot descriptor、CSV 或 UI；不改既有 V4 principal phase 契約。取樣相位相鄰真實變化超過 180° 時無法唯一展相。
-- 曲線交點、對齊與除法跨零在中間差值/乘積溢位時採縮放 fallback，普通運算保留既有公式與結果；極端有限數值仍受 IEEE754 可表示精度限制。新增獨立解析解與極端數值測試；以本次 CI 為準。
-
-### 10.10 相位分析圖表與覆盤
-
-- [CI 48973890783](https://github.com/swz0103/RFstudio/actions/runs/48973890783)：227/227 Node、30/30 browser，前次相位與極端曲線測試全通過。每輪執行「前次 CI 核對 → 原始碼與反例覆盤 → 最小完整功能切片 → 獨立數值/相容/E2E 驗證 → 未結案揭露」，不以測試數取代工程驗收。
-- `analysis/network-projection.ts` 取代 chart 中數值投影，chart/xy 保留相容匯出；UI preview 與 App resolve 共用。V4 新增 engineering-v2 專用 mode `phase-unwrapped`（degree）與 `group-delay`（second）。保留原始頻率索引，Hz 計算後才轉 GHz 顯示。零幅度、mask gap 及孤立群延遲點不可建立 marker。可匯出曲線/marker CSV 並永久保存；舊 V4 reader 不認得新 mode，拒絕而不靜默改值。禁止新 mode 轉 Smith/Polar、切回 V1 或建立衍生運算；待量綱與跨 gap phase reference 契約確立才擴充。
-- 覆盤修正：群延遲由局部 wrapped step 求導，不再相減大量累積展相值；極小 df 導致中間 degree/Hz overflow 時先除 360。尚不聲稱高噪聲微分、相位 aliasing、任意動態範圍或相位交點已完整解決。新增測試及實際 UI roundtrip，待最新 CI 驗收。
-- 第二次覆盤：通用 constant-axis padding 為 ±0.5，對 ns 級群延遲會掩蓋結果；群延遲線性自動範圍使用相對尺度（全零時 ±0.5 ps），不改實際秒數。新增明確 advanced mode Y 軸相容策略：兩種新 quantity 各用獨立 Y 軸；加入時選相容軸，無可用軸要求另建圖表；舊 mixed axes 不變。禁止展相跨曲線交點（各 gap 的相位基準獨立）。此為有限新功能的顯示契約，非完整量綱系統。
-
-### 10.11 覆盤修正與設計系統起點
-
-- [CI 48978733937](https://github.com/swz0103/RFstudio/actions/runs/48978733937)：230/230 Node、9/9 runner、30/30 browser，展相及群延遲 CSV/V4 roundtrip 通過。[CI 48978849486](https://github.com/swz0103/RFstudio/actions/runs/48978849486)：231/232 Node、30/30 browser；alpha14 既有獨立 viewport 測試暴露新增 `plot.traces` 依賴。修正為明確 geometry/settings-only 介面加 optional traces，不改舊測試、不放寬其數值斷言。
-- UI-A 起點：`apps/web/design-tokens.css` 集中 chrome 語意色、文字、控制項、邊框、尺度與間距；standalone builder 先串接 tokens 再 workspace.css，不需額外網路資源。保留現有色值與布局、工程 SVG appearance 和既有操作；尚不是完整工作站改版。色值、字級及控制尺寸集中後再逐區導入共用元件，避免一次改變所有圖表幾何。
-- [CI 48980340240](https://github.com/swz0103/RFstudio/actions/runs/48980340240) core：231/232；原 viewport 單測已恢復，唯一失敗為 alpha16 原本只允許一份 stylesheet。修訂精確比對契約為 tokens + 換行 + workspace.css 完整串接，且新增無未定義 CSS var 檢查（不移除精確比對）。最新整合 CI 待確認。
-
-### 10.12 複數與多埠矩陣求解
-
-- `rf-core/complex.ts` 有限 RI 加減乘除、共軛、比例與幅度；乘除以各 RI 分量的二次冪 mantissa/exponent 表示極端中間乘積，避免整個複數正規化時抹除微小分量；純實／純虛除數採直接比例，極端結果超界明示拒絕。覆盤新增 1e308+j1e-308 除以 1 或 j 的反例。IEEE754 下溢與極端混合尺度的精度仍有限，不宣稱任意精度。
-- `rf-core/matrix.ts` 1–16 階複數 LU partial pivoting、多 RHS、infinity norm reciprocal condition 估計及相對 backward residual；預設 min rcond=1e-12、max residual=1e-10（可明示調整，非量測誤差保證），不加入 epsilon 或 diagonal loading。病態、奇異、殘差及範圍各有診斷；無隱式偽逆。全矩陣有限且不修改輸入。
-- `rf-core/network-matrix.ts` 單一頻率樣本的共同正實數 Z0 power-wave S→Z/Y，解 `(I-S) X=I+S` 或反式後比例轉換；拒絕缺值、混合/複數 Z0 及奇異矩陣。非 scalar reflection impedance；尚未加入 UI、全頻率批次、Z/Y→S、ABCD、級聯或 calibration。獨立 scalar/2-port 解析 fixture 與極端/病態測試，外部 RF 函式庫交叉驗證與 bench 仍未完成。
-
-### 10.13 雙向網路轉換與獨立矩陣參考
-
-- [CI 48980531630](https://github.com/swz0103/RFstudio/actions/runs/48980531630)：238/238 Node、9/9 runner、30/30 browser，viewport/CSS 封裝及複數核心全數驗收。
-- `matrixToScattering` 完成共同正實數 Z0 power-wave Z/Y→S；與原 S→Z/Y 採相同 LU、rcond/residual policy。矩陣與參考阻抗正規化若直接把非零 RI 分量變為零，明示 range 或轉換錯誤；不默默接受錯誤零值。仍非任意精度、未含 renormalization、複數 Z0、ABCD 或掃頻 UI；單埠 rcond=1 不代表接近開路時對量測不確定度不敏感。
-- 新增獨立 NumPy 2.3.5/LAPACK 參考程式：1/2/4/8/16 ports、50/75 Ω、兩種幅度、Z/Y 40 組（各包含正逆轉換與 rcond）；CI isolated venv 驗證，預期值不由產品實作產生。本次尚待實際 CI；scikit-rf 及真實 VNA 仍未驗證。
-
-### 10.14 工作站操作切片
-
-- 左側 Project Explorer 以已提交 Source/Plot snapshots 顯示資料來源及圖表；原生 details 分組可收合、顯示數量及目前選取。點選來源、單圖或總覽沿用既有 preview/presentation 命令；只在成功後導航，不直接改工程模型或新增歷史。列表 signature 避免無變更重建，保留分組及焦點。compact/mobile 隱藏 project tree，原導覽仍可使用。
-- 圖表工作站模式為明示 UI-only toggle，隱藏大型來源管理及預覽區，保留資料選擇/專案工具、中央圖表及既有單圖 inspector；點選來源或資料導覽返回完整工作區。未改 SVG 匯出、project schema、既有 controls 或引入框架。此切片不是最終 docking/layout，尚需正式模組導航、共用 inspector、視覺驗收與草稿保護。
-- 新增實際瀏覽器操作驗證及 ID 契約，既有 320–1366 px responsive 測試仍保留；最新 CI 待確認。
-
-### 10.15 可檢視 UI 交付與回歸證據
-
-- [CI 48982370063](https://github.com/swz0103/RFstudio/actions/runs/48982370063)：240/240 Node、9/9 runner、40/40 NumPy、30/30 browser，專案樹、工作站切換及 RWD 驗收通過。
-- 每次 CI 交付 commit SHA 命名之實際 standalone HTML，以及 Chromium 實際操作產生的工作站、Smith、總覽及手機 PNG、synthetic S2P、可重開 project。使用者可從 private repository Actions Artifacts 取得，保留 30 天。生成腳本不注入 mock DOM 或布局 CSS，示範資料明示為 synthetic；不代表實機量測或正式 release。Artifact 可用與完整 CI 綠燈是兩個不同狀態，交付時須核對。
-- 將可檢視介面及視覺覆盤列為後續 UI 工作的驗收證據；不以 ASCII 示意取代實際可操作成品。
-
-### 10.16 RF 分析取樣檢查與工作站密度調整
-
-- 真實 Chromium 截圖揭示工作站上方工具高度偏大，桌面 focus mode 將工具、總覽與匯出壓縮至共用列，限制單圖檢視高度以完整顯示 SVG；不修改 SVG 匯出尺寸。手機導覽配合新增模組調整。
-- RF Analysis 第一個可操作切片：既有 committed RF 來源、零基取樣索引、S/Z/Y 矩陣、Hz/GHz 與共同實數 Z0、LU rcond/residual、原始 SHA-256 與單點矩陣 CSV。無插值、無原檔/專案覆寫，非全掃頻結果。
-- 二埠小訊號 K、|Δ|、μ、μ′：以嚴格 K>1、|Δ|<1 及兩個 μ 判據一致才標示取樣點符合判據；分母為零、數值不可表示、距離界線 1e-12 或判據不一致不標示通過。依據 scikit-rf Network.stability 與 Keysight Measurement Expressions μ/μ′ 公式；非大訊號、全頻帶或 VNA 校正驗收。新增數值測試及實際 UI/錯誤清除/CSV capture，待 CI。
-
-### 10.17 二埠級聯／去嵌入基礎
-
-- [CI 48985138592](https://github.com/swz0103/RFstudio/actions/runs/48985138592)：243/243 Node、40/40 NumPy、9/9 runner、30/30 browser，RF Analysis 單點與實際 UI 證據通過。
-- 依使用者決策暫停 UI 美化、布局重構與框架遷移，功能必要控制及驗證保留。優先 S3 網路分析 → S4 校正 → S5 去嵌入，UI 正式改版待功能成熟。
-- `rf-core/two-port.ts` 共同正實數 Z0 power-wave S↔ABCD，電流方向兩埠均流入，內部 dimensionless T=[A,B/Z0; C*Z0,D]。直接 S-domain 連接波級聯支援 S21=0，不必轉 ABCD。去嵌入以兩次有條件數及殘差診斷的 normalized-chain solve 移除已定向 fixture；不直接求混合量綱矩陣的逆。輸入、輸出及重新嵌入均驗證。預設 min transmission=1e-12、roundtrip scaled error=1e-9 為數值保護，不是儀器動態範圍或精度保證。逐點 wrapper 要求相同取樣頻率與 Z0；不自動翻轉 fixture 或插值。
-- 二次覆盤：全矩陣 scaled residual 可能掩蓋極小 S12 在 AD−BC 相消中消失；已知 S 的往返及重新嵌入另檢查每個非零 S12/S21 的相對誤差（預設 1e-6），拒絕不可靠轉換。直接 ABCD 輸入的 determinant 相消仍受浮點精度限制，不能由往返測試推斷量測動態範圍。
-- RF 分析單點加入 ABCD 顯示及 CSV（A/D 無量綱、B Ω、C S）；級聯與去嵌入目前為可驗證單點 API，尚未提供掃頻、輸出 S2P、結果來源入庫或專用操作流程。獨立 NumPy 物理 fixture 及連接波方程測試待 CI。
-
-### 10.18 掃頻輸出、TRL 路線與繪圖覆盤
-
-- CI 48986342012 完整成功；CI 48986406364 core 248/248、48 組獨立二埠參考（最大 scaled error 1.237e-15）、browser 29/30。唯一失敗在固定 Alpha 0.30 baseline 的 download event timeout，不能宣稱完整通過；保留原測試，需重跑確認。
-- 掃頻 S/Z/Y/ABCD 與二埠穩定度 CSV：逐點保留 Hz、索引、來源 SHA、Z0、診斷及有效值，無效樣本輸出狀態列而非補零；矩陣每次上限 200000 元素，穩定度同等指標預算，UI 每128頻點讓出事件迴圈並沿用工作區交易。未導入全掃頻結果入庫、曲線持久 descriptor、worker 或任意大檔。Touchstone 1.x S RI Hz 嚴格 writer，不輸出缺值或假裝為原始量測位元組；支援共同正實數 Z0，2-port 順序與 3+ port 矩陣順序明確。
-- TRL：參考 Keysight TRL Calibration (https://helpfiles.keysight.com/csg/NA520xA/S3_Cals/TRL_Calibration.htm) 與 scikit-rf NISTMultilineTRL (https://scikit-rf.readthedocs.io/en/latest/skrf/calibration/generated/skrf.calibration.calibration.NISTMultilineTRL.html)。先完成 switch term / error box、line impedance、reference plane、root selection 契約，再實作單線、多線及獨立驗證。尚未實作校正。
-- 繪圖功能與 RF 開發同步驗收，不恢復視覺改版。已修正展相 marker 跨 gap/跨獨立曲線比較、不同 projection version 的 XY marker delta、wrapped phase target 假交點（先拒絕，後續明示 circular 搜尋規約）；大量目標結果限制顯示前30點。後續 P0：完整量綱與 X 單位（含表格標籤誤判）、phase-aware intersections、Smith transmission/reflection 語意、log marker 可見性及極端 viewport；P1：持久模板庫、衍生 DAG、插值 marker、匯出目前視窗/完整圖、鍵盤/觸控與實際舊版功能矩陣。不得以視覺改版替代繪圖功能驗收。
-- 本次 CI 待確認。
-
-### 10.19 持久穩定度曲線與線上交付
-
-- CI 48987763292：251/251 Node、40+48 組獨立 NumPy、9/9 runner、30/30 browser，前次 baseline timeout 未重現；掃頻與 Touchstone 匯出通過。
-- V4 工程 V2 增加二埠整體指標 stability-k/delta/mu/mu-prime，固定索引 0,0（非 S11），僅 XY、原始完整二埠、不可衍生算術；四指標可同軸但不可混入其他工程量。逐頻點與 sweep 使用同一核心，null/invalid 保留缺口，原始來源 ID 與規約永久保存；可由 RF Analysis 一次新增圖表、Undo/Redo、CSV 及 project roundtrip。舊版不辨識新 mode 時拒絕而不改值。尚未提供穩定度專用快取、閾值線、全頻段判決或完整量綱系統。
-- 繪圖覆盤：主值/展相曲線交點暫時拒絕，避免假交點；RF 與 table 不得只靠相同欄名建立衍生運算。既有 table 量綱仍待明示契約。
-- 固定線上網址：repo private，使用者已建立 rfstudio.pages.dev 測試站及正式/萬用子網域 Access policies，repository secrets 與專案名稱 variable 已由使用者設定；預覽實測及正式自動部署仍待確認。CI 維持 opt-in 與完整驗收門檻，Cloudflare production branch main 與 GitHub 來源分支 refactor/scientific-plotting 分離；部署前查詢 production branch，拒絕不一致設定。不修改 GitHub main、不發布未驗證成品。瀏覽器資料保留依賴固定 origin，不同網址不共用 IndexedDB，部署前備份。
-
-### 10.20 現行資料優先與增益分析
-
-- 使用者確認目前無既有舊資料或專案需要遷移。新匯入 RF 的預設改為 engineering V2（首次選取或從 table 切換），不因舊版 parity 限制新功能；明示選擇 V1 的現存 RF session 仍保留其規約。現行規格、工程數值及資料安全優先；舊格式遷移不再為發布必備功能，後續分離並移除產品端 legacy adapter，先盤點回歸腳本替代現行功能測試。暫保留舊 reader、既有測試與 benchmark 作為安全隔離，不刪除任何使用者資料，不默默改寫已保存 descriptor。原始 SnP/CSV/XLSX 匯入、現行專案 roundtrip、儲存及損毀保護仍必須驗收。這一輪未完成全面 codec/legacy 清除。
-- `rf-core/gain.ts`：二埠 matched GT、任意被動 ΓS/ΓL 小訊號 GT、MSG ratio、穩定判據通過才提供 MAG；使用穩定化公式避免 K 大時相消。Source/load 穩定度邊界以反射係數平面 circle/line/degenerate 明確區分；以直接 loaded-reflection 方程驗證 locus。近退化與非有限值明確拒絕，不把單點結果視為大訊號穩定性保證。RF Analysis 顯示 matched GT/MAG/MSG ratio 與邊界參數，尚未支援任意終端 UI、掃頻 gain 曲線、Smith overlay 或穩定區域填色。參考 scikit-rf max_gain/stability_circle 文件及 Keysight 增益定義。
-- 繪圖覆盤：交點與 XY Marker delta 額外拒絕 RF 與表格混用（即使欄名相同），交點拒絕不同投影規約；仍非完整量綱系統。首次 CI 48997577952 因 gain.ts 未使用 import 未通過 strict build，已修正；不放寬編譯規約。
-- 最新線上部署已於 CI 48996207473 通過 core/browser/web-package/deploy-preview；正式站 rfstudio.pages.dev 維持 Access，後續提交僅完整 CI 通過才部署。本輪待新 CI。
-
-### 10.21 公開實測參考與增益掃頻
-
-- CI 48997742277：257/257 Node、88 組獨立參考、30/30 browser，Cloudflare 部署成功。新資料工程 V2 預設驗收。
-- 全頻 Matched GT、MAG、MSG ratio CSV 以線性功率比表示，MAG 只在嚴格穩定判據通過時提供；新增 V4 持久 dB 投影及一鍵增益圖表，三指標同軸，與 stability/其他工程量隔離；undefined 保留 gap，不自動填值。兩埠整體指標固定 0,0，不能轉 Smith 或衍生算術。未實作任意終端掃頻、實際穩定圓疊圖。
-- 公開資料驗收：scikit-rf v2.0.0 commit bae3832d6b31a3da8bb7320656670517dcc2edc6 的 190ghz_tx_measured.S2P（官方 measured active two-port example）及 ring slot.s2p；CI 自 upstream 下載並驗 Git blob SHA，原始檔透過 Chromium 的真實匯入控制載入，匯出 S、K/Δ/μ/μ′、GT/MAG/MSG CSV 與持久 gain project；以獨立 scikit-rf 2.0.0、NumPy 對照所有頻點、矩陣元素、缺值與來源 hash。不改寫資料、不把公開資料包進產品、不把一致性等同實機校正精度；公開來源不可取得時明確 CI failure。實際誤差及結果須查對應 CI，待驗收。
-- 後續新增工程模組須優先使用公開可追溯 fixture（量測或有標示的模擬），固定來源版本/雜湊、參考算法及容差，保存逐頻點失敗診斷。保留合成已知真值及反例，公開資料不能取代奇異/極端值測試。SOL/SOLT/TRL 特別要求不參與求解的 DUT/verify standard 與獨立校正工具比對。
-
-### 10.22 公開繪圖資料集與實際座標驗收
-
-- CI 48999098486：259/259 Node、30/30 browser，兩公開二埠共 1002 頻點實際匯入、數值與 scikit-rf 比對通過，Cloudflare 部署成功。各指標 max scaled error：190GHz K 1.506e-15、Δ 1.388e-16、μ 2.402e-15、GT 6.735e-16、MSG 6.624e-16、MAG 9.050e-16；Ring Slot K 8.881e-16、Δ 3.331e-16、μ 8.870e-16、GT 4.441e-16、MSG 0、MAG 1.041e-13。
-- 新增 public_plot_reference.py：固定 upstream commit/每檔 blob hash，共 10 個 1–4 埠公開資料，RI/MA/DB、50/75Ω、多行矩陣；新增一埠短路/延遲短路/天線、兩條傳輸線、三埠 tee、Agilent 四埠、Mini-Circuits 三埠。實際 Chromium 原始檔匯入、全矩陣 CSV、7 種 XY 投影 CSV、Smith/Polar RI、獨立計算 SVG 路徑座標（0.0051 intrinsic SVG units 容差，排除 >3200 點降採樣、group delay 額外 padding）、marker exact sample CSV、PNG/SVG 與 binary roundtrip。生成逐檔 JSON CI artifact。量測與合成來源分別標示，不聲稱所有 upstream 檔皆量測。新測試待 CI 實際驗收；group delay SVG、gain/stability path、對數軸、降採樣、雙 Y 軸、Excel/CSV 公開資料、完整多瀏覽器與穩定圓疊圖仍須補齊。不放寬現行測試。
-- 使用者要求不限測試數量、優先擴展具實質覆蓋的公開 fixture；增加新的格式、埠數、Z0、頻率、非互易、奇異性、缺值、操作、匯出、效能與故障注入；數量本身不是驗收指標。
-
-### 10.23 嚴格繪圖一致性與大資料量
-
-- CI 49000002476：259/259 Node；兩份公開二埠數值及 7209+1809 曲線點檢查通過（最大 SVG 座標偏差分別 0.00500/0.004998），第三份 Delay Short 的 XY 座標誤差 0.077935 超過 0.0051，未部署。初步定位為近常數 RF 曲線自動範圍放大浮點差異。V2 線性自動 Y 軸（非群延遲，無使用者指定 min/max）非零跨度下限 1e-8 × max(1,|lo|,|hi|)，預覽亦採同規約；不修改來源、數值投影、marker 或 CSV，不擴大座標驗收容差。須經新 CI 確認原因及修正效果。
-- 公開資料新增 live/exported SVG path 完全相同、binary roundtrip byte-exact、重開後 SVG byte-exact，仍保留獨立 NumPy/scikit-rf 數值及座標驗證。原始位元組、來源雜湊、索引、缺值及同算法可重現輸出必須完全一致；跨語言獨立浮點算法採有根據的嚴格誤差門檻，不能承諾跨引擎 bitwise 等同。
-- 新增 3200/3201/10001/40001/100000/1000000 點合成降採樣單元反例：完整保留 bucket 首尾/極值、尖峰/凹口、原始順序、缺值斷點及 SVG 路徑精確一致。百萬點僅為合成 renderer core 壓力案例，非實測、非完整瀏覽器匯入容量承諾。後續須補大資料真實瀏覽器匯入、全解析度 CSV、峰值記憶體、時間、雙軸、log、非均勻網格、跨瀏覽器與公開大檔。結果待 CI。
-
-### 10.24 穩定度實際繪圖與 SOL 校正核心
-
-- CI 49000756159：266/266 Node、30/30 browser、10/10 公開繪圖資料、22338 曲線樣本比對；最大 SVG 座標偏差 0.005032（門檻 0.0051）；Delay Short 修正後 0.004992；binary 與 SVG 重開 byte-exact；合成百萬點核心降採樣通過；Cloudflare 成功。公開大檔與完整大資料 browser 尚待補。
-- C01/C02 第一個核心切片：`calibration/standards.ts` 支援常數 open C、short L、被動複數 load 及匹配 offset 單程 delay/loss；不等於完整商用校正套件多項式或不匹配傳輸線。 `calibration/one-port.ts` 恰三組已知/實測標準求三項誤差，複數線性求解、rcond/residual、前向標準殘差及近奇異反算拒絕；全掃頻同正實 Z0/完全相同網格、逐點失敗診斷（50000 點上限）。不插值，不自動換成 ideal，保留獨立 DUT；尚無 SOL UI、校正 session/Touchstone 輸出、超定最小平方或 thru model。
-- 公開 SOL 獨立驗證：scikit-rf oneport_tiered_calibration/tier1 公開 8 檔，short/load/ro 三已知及三實測輸入，未參與求解的 delay short 實測作 DUT；校正後逐頻點對照 scikit-rf OnePort 2.0.0 及三誤差項，另報告與 nominal ds 的偏差，不能等同實機精度。以實際 RF Studio parser 與 core CLI 運算，不宣稱 SOL UI 驗收。固定 upstream commit/每檔 blob 雜湊。
-- RF Analysis 加入當前頻點 ΓS/ΓL 的獨立 Smith Chart，僅被動終端單位圓內綠色表示 |Γother|<1；circle/line/degenerate、clip id 隔離、半平面、顯示範圍拒絕。為暫態 inspector，不是持久多頻疊圖；公開 stability circle 對照及 UI 座標驗收下一切片。本輪新增功能與測試待 CI。
-
-### 10.25 SVG 四位小數與分層驗收（待 CI）
-
-- 曲線與資料點符號統一於 chart/coordinate.ts 的 SVG_CURVE_DIGITS=4；原始 RF 數據、CSV、marker index、降採樣及專案 schema 不變。主圖及預覽使用獨立的 Float64 座標投影函式，僅 SVG 序列化時捨入；格線、字體、標記標籤及穩定圓獨立 renderer 不在此次格式變更範圍。
-- 保留公開獨立 RF 數值與原端到端 0.0051 SVG units 上限；新增以實際全精度 CSV 獨立投影的 0.00005 + 1e-10 SVG units 門檻、四位字串格式檢查及單元精確字串/投影端點/缺值測試。0.00005 為半個末位量化，1e-10 為普通畫布尺度浮點餘裕，不用於 RF 數值或掩蓋近常數軸放大。逐檔記錄兩種座標誤差；不宣稱跨算法位元相等。
-- 舊 Alpha 0.30 的 SVG/PNG 不再假定 byte-exact（有意變更輸出精度）；保留原工程狀態、操作、CSV 完全相同，SVG 非數字結構與原兩位座標差上限 0.0051、PNG 標頭與尺寸；本版 JSON/binary 路徑完整輸出仍須 byte-exact，公開檔重開 SVG 與 binary 仍逐位元組一致。既有合成百萬點核心降採樣檢查改成四位精確路徑，不改取樣選擇。需以 CI 查實效能與檔案大小變化、補真實大檔/群延遲/雙軸/對數/穩定圓座標驗收；本切片未完成 SOL UI。
-
-- CI 49002656353 首輪 Node 270/273：三項既有 Smith/Polar 幾何、手動半徑及雙軸 log 缺值路徑仍硬編碼兩位小數；保留相同理論座標、路徑命令與所有其他斷言，精確更新至四位小數，重新驗收。
-
-### 10.26 三線：SOL 操作／群延遲座標／資料邊界覆盤（待 CI）
-
-- A：RF 分析新增暫態 SOL 七來源選擇、完整頻率診斷 CSV 及校正後 S1P。校正 session 模組不依賴 DOM、繪圖或儲存；明確要求三個不同實測來源及獨立 DUT。匯出重新計算，保留來源 SHA、頻率、三項複數誤差、rcond/residual、缺值；任何無效點拒絕 S1P，不自動匯入或覆寫工作區。尚未提供持久 session、解析標準件 UI、SOLT。
-- B：公開 tier1 實測校正測試擴充至實際 Chromium 七檔匯入、角色選擇、CSV/S1P 每點與 CLI/scikit-rf 比對、重複匯出 byte-exact、重用標準拒絕。公開繪圖補群延遲專用自動軸獨立投影及四位小數驗證；數值比對原門檻保留。
-- C：一埠求解前檢查資料與 mask 長度，避免將結構性損壞當作單頻缺值；衍生輸出不偽造原始 source hash，重用現有 Touchstone writer，來源快照與 UI 隔離。現階段不為暫態操作增加專案 schema，避免尚未確定的 SOLT/TRL session 需求形成錯誤抽象。仍需檢查 SVG 檔案大小與效能、完整大資料 browser、校正 provenance 與持久 schema；本輪結果以 CI 為準。
-
-### 10.27 四線：模型標準、SOL provenance 修復、bundle 清理（待 CI）
-
-- CI 49003159975 core 成功、browser SOL CSV 下載逾時，部署跳過。解析器預設空 sourceId，快取入庫改採原始位元組識別，保留 parser buffer 所有權；不是放寬獨立 DUT 檢查。公開 browser 測試失敗時印出校正與工作區診斷。
-- A：使用 DUT 精確網格及 Z0 產生 Open C、Short L、Load R+jX 與 matched offset 的模型 S1P，明確標記模型及參考網格 SHA；使用者重新匯入為已知標準。增加解析式 NumPy 比對與重複匯出檢查，尚非完整校正套件多項式。
-- B/C：共用標準核心與 Touchstone writer；解析快取作為來源識別單一權威，避免 UI 各自補 hash。打包改為 main/worker 各自從入口追蹤實際 CommonJS 靜態依賴（TypeScript scanner），不再將全部編譯模組各複製一次；加入 worker 不含 UI/校正之測試，輸出模組數與容量。全圖與效能需 CI 驗證。
-- D 檔案乾淨度：刪除四個一次性歷史跨 Alpha 版本 SVG 完全相等/截圖工具（tests/compare-alpha27.cjs、tests/compare-auto-radius.cjs、tests/compare-smith-axis.cjs、tests/e2e/compare_smith_screenshot.py），其舊版 byte-exact 前提已不適用四位小數規約；不在現行 runner、CI、package scripts 或 README。歷史可由 Git 取回，保留現行幾何、Smith、半徑、樣式、公開 SVG 回歸。baseline HTML 仍被 build 取 logo 且有雜湊驗證，release/.gitkeep 保留；未註冊早期 browser 腳本及相容 shim 尚未確認全部替代，不貿然刪除。後續建立持續孤立模組及測試入口審查。
-
-### 10.28 五線：效能獨立驗收與校正前後比較（待 CI）
-
-- A：SOL 增加可再匯入繪圖的校正前後 CSV，全頻率、原始/校正複數、幅度、狀態及缺值；獨立公開 DUT 瀏覽器測試新增逐點與重複匯出比對。
-- B/C：共用 csvCell 移至 project/csv.ts，圖表保持既有 re-export，校正不再依賴 chart 匯出工具。原有格式防公式注入保留。
-- D：上輪 core 276/276，主 bundle 97/102 模組、420038 模組 bytes，worker 5/102、16804 模組 bytes；不將產物縮小當成已證明速度改善。此次保留仍需測試的相容模組，無額外刪檔。
-- E：新增 CI 每次獨立建置 HEAD^，在同 runner 交替先後順序、同一合成輸入，以隔離子程序比較各功能 10000/100000 點（依容量限制 50000），1 次 warmup + 7 次量測，中位數/樣本最大值（7 樣本的 nearest-rank p95）、process peak RSS、輸出 bytes、digest、環境與 SHA，逐項 JSON artifact。相同契約 digest 必須一致；新功能無 parent 基準標記 new-baseline。初始效能警戒：median 超過 max(2ms,20%)、p95 超過 max(5ms,35%)、RSS 超過 max(16MiB,20%) 列 investigate；不是無條件部署阻擋或放寬正確性。需重測以區分 runner 噪音、建立各功能 SLO，持續擴增 browser 真實延遲、PNG、workspace、XLSX/CSV/TSV、undo/redo、穩定圓、去嵌入及桌面，未測項明列，不宣稱完整效能驗收。
-
-- 效能 runner 覆盤：工程投影 policy 使用既有 engineering-v2 字串契約；同一輪 harness 修正仍以 bd8d906 為比較基準，並將既有 workspace benchmark 以兩版本配對執行（parse/admit/native/owned trace/render/pack/unpack、RSS 與容量），替代原先只有 current 的單獨診斷步驟，不刪除 benchmark script 或功能測試。
-
-- CI 49004170099 core 276/277：架構 gate 正確拒絕 chart→project；修正將共用 CSV 格式工具移至無上層依賴的 format/csv.ts，保留 chart 禁止依賴 project/platform 的限制，新增 format leaf 斷言。校正比較 CSV 改為全數字欄位與 correction_valid 0/1，避免文字診斷欄位導致現行數值表格 parser 拒絕重匯入；完整診斷仍由既有診斷 CSV 保留。增加實際 parseTable roundtrip 單測。重新驗收。
+固定私人站 https://rfstudio.pages.dev/ 已有歷史部署成功證據；不是每次提交都已上線。僅 core/browser/web-package/deploy-preview 實際成功且仍為 HEAD 才宣告部署；Access 不得關閉，不公開私人程式或使用者資料。UI 美化暫緩。近期主功能：SOL 可重用求解及驗證、SOLT → PCB → TRL；同步繪圖缺口、資料安全、效能與乾淨度，不因單線修正停滯主功能。
 
 ## 11. 依賴導向的開發順序
 
@@ -477,11 +284,11 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 
 S1/S2/S3 可在明確介面下平行安排不相依的切片；相位與數值契約需在相關圖表功能之前先完成。UI 設計系統與頁面原型可以早期並行，但不以視覺重寫取代 P0。桌面技術驗證可提前，不應複製未穩定核心。依賴尚未通過者只能做隔離原型，不得標示正式功能已完成。
 
-## 12. 文件收斂與管理原則
+## 12. 文件與檔案品質管理
 
-規格內容驗證完成後，README 只留專案定位、建置/測試命令、支援範圍摘要與本規格入口。docs 只保留 `RF_STUDIO_SPEC.md` 為單一規格，不再保留 `quality-alpha*`、`quality-gate-alpha*`、`parity-v49-alpha*`、`backlog-r2.md` 等歷史性獨立文件。既有歷史文件由本文件所列基準提交定位；遺留未驗收事項保留於第 10 節，README 只指向本規格；不修改 baseline、fixtures、測試或量測資料，不重寫 Git 歷史。獨立計算 fixture、格式 schema、可執行測試、建置檔及自動產生的驗證輸出不是歷史說明文件，不因整理文件被刪除。每次開發更新對應需求與第 10 節驗收狀態；不得以更多歷史文件替代實際修正。
+README 為入口與可重現操作指引；本文件為唯一現行產品/工程規格。Git/CI 保存歷史、測試及決策證據；不另外維護逐輪流水帳、重複規格或過時待辦。每輪更新對應需求與第 10 節現況，區分已實作、已驗收、受阻、未完成。說明公式、單位、前置條件、容量、失敗行為、驗證命令、基準 SHA 和適用版本；程式註解解釋「為何」、契約及非直觀限制，不複述程式或保留無效 TODO。檢查 README、docs、註解、測試說明、CLI/help、介面提示與實際程式/CI 一致；清除過時指示、矛盾狀態、重複內容、失效連結，刪除前保留未結案要求與必要可追溯證據。無用途文件或程式須查入口、靜態/動態/type-only 引用、build、CI、fixtures 與測試覆蓋後才刪；不刪使用者資料、不重寫 Git 歷史、不移除有效驗收。歷史紀錄由上節固定連結取得。
 
-本規格經同意作為第二分支的現行開發依據；舊說明文件由 Git 基準提交保存，不保留於現行目錄。已完成文件索引整理與關鍵程式/測試契約靜態核對；尚未完成私人分支可執行驗收、V0.49 每一操作獨立重現、全量程式逐行審查、真實 VNA 與實機測試，因此不能宣稱目標架構已建立或數值均正確。React/Vite/Tauri、具體階段順序、資料所有權模型及初始數值容差為本次提出的設計決策，需以實際用例、相容性與測試結果持續校正。
+每輪以 A 新功能、B 既有功能優化、C 架構與品質覆盤、D 檔案與文件乾淨度、E 效能五線分別記錄實際變更、驗收、未完成與下一步。以最小合理改動及證據為準，不為湊數重構。
 
 ## 13. 外部工程參考
 

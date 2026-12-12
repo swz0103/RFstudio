@@ -4,8 +4,8 @@
 // is characterized; digest mismatch is a hard failure for unchanged contracts.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {spawnSync}=require('node:child_process'),{performance}=require('node:perf_hooks'),{createHash}=require('node:crypto'),assert=require('node:assert/strict');
-const sizes=[10000,100000],features=['parse','trace-db','trace-phase','trace-delay','xy','smith','polar','curve-add','curve-sub','curve-mul','curve-div','curve-phase','intersection','marker','csv','s1p','sweep-s','sweep-z','sweep-y','sweep-abcd','sweep-gain','sweep-stability','sol','model','comparison'];
-const cap=(k,n)=>k.startsWith('sweep-')?Math.min(n,50000):['sol','model','comparison'].includes(k)?Math.min(n,50000):n;
+const sizes=[10000,100000],features=['parse','trace-db','trace-phase','trace-delay','xy','smith','polar','curve-add','curve-sub','curve-mul','curve-div','curve-phase','intersection','marker','csv','s1p','sweep-s','sweep-z','sweep-y','sweep-abcd','sweep-gain','sweep-stability','sol','model','comparison','sol-solve','sol-apply'];
+const cap=(k,n)=>k.startsWith('sweep-')?Math.min(n,50000):['sol','model','comparison','sol-solve','sol-apply'].includes(k)?Math.min(n,50000):n;
 const cases=features.flatMap(k=>[...new Set(sizes.map(n=>cap(k,n)))].map(n=>[k,n]));
 const digest=v=>createHash('sha256').update(typeof v==='string'?v:JSON.stringify(v,(_k,x)=>typeof x==='number'&&!Number.isFinite(x)?String(x):x)).digest('hex');
 function runChild(root,kind,count){
@@ -17,7 +17,7 @@ function runChild(root,kind,count){
  const a=Array.from({length:count},(_,i)=>({x:i*2+1,y:i%997===0?NaN:Math.sin(i*.01)})),b=Array.from({length:count},(_,i)=>({x:i*2+2,y:Math.cos(i*.01)}));
  const c=[{id:'a',name:'S11',color:'#315d89',points:a}];
  let fixture,rows;
- if(['sol','model','comparison','s1p'].includes(kind)){const dut=one('dut',.25),known=[one('short',-1),one('load',0),one('open',1)];fixture={dut,known,measured:known};if(kind==='comparison')rows=[...solRows(fixture)];}
+ if(['sol','model','comparison','s1p','sol-solve','sol-apply'].includes(kind)){const dut=one('dut',.25),known=[one('short',-1),one('load',0),one('open',1)];fixture={dut,known,measured:known};if(kind==='comparison')rows=[...solRows(fixture)];}
  let fn;
  if(kind==='parse')fn=()=>{const v=parseTouchstone('x.s2p',text);return [Array.from(v.freqHz),Array.from(v.data),Array.from(v.mask)]};
  else if(kind.startsWith('trace-'))fn=()=>trace(n,0,0,({db:'db',phase:'phase-unwrapped',delay:'group-delay'})[kind.slice(6)],1e9,'engineering-v2');
@@ -31,6 +31,7 @@ function runChild(root,kind,count){
  else if(kind.startsWith('sweep-'))fn=()=>[...networkSweep(n,kind.slice(6))];
  else if(kind==='sol')fn=()=>[...solRows(fixture)];
  else if(kind==='model')fn=()=>writeTouchstone(modeledStandard(fixture.dut,{kind:'open',capacitanceF:1.5e-13},{delaySeconds:25e-12,oneWayLossDb:.2}));
+ else if(kind==='sol-solve'||kind==='sol-apply'){const file=path.join(root,'packages/calibration/sol-coefficients.js');if(!fs.existsSync(file))return {status:'not-available'};const api=require(file);if(kind==='sol-solve')fn=()=>api.solveSolCoefficients(fixture.known,fixture.measured);else{const coeff=api.solveSolCoefficients(fixture.known,fixture.measured);fn=()=>[...api.applySolCoefficients(coeff,fixture.dut)];}}
  else if(kind==='comparison'){const file=path.join(root,'packages/calibration/comparison.js');if(!fs.existsSync(file))return {status:'not-available'};fn=()=>require(file).comparisonCsv(fixture.dut,rows);}
  const times=[];let hash,bytes;
  for(let i=0;i<8;i++){global.gc?.();const t=performance.now(),v=fn(),elapsed=performance.now()-t;const h=digest(v);if(hash!==undefined)assert.equal(h,hash,kind+' repeat changed');hash=h;bytes=typeof v==='string'?Buffer.byteLength(v):null;if(i>=1)times.push(elapsed);}
@@ -48,6 +49,7 @@ else{
   if(before.status==='ok'){
    assert.equal(now.digest,before.digest,k+' output changed; explicitly review contract before changing benchmark');
    delta={medianMs:now.medianMs-before.medianMs,p95Ms:now.p95Ms-before.p95Ms,peakRssKiB:now.peakRssKiB-before.peakRssKiB};
+   delta.percent=Object.fromEntries(['medianMs','p95Ms','peakRssKiB'].map(key=>[key,before[key]>0?100*delta[key]/before[key]:null]));
    assessment=delta.medianMs>Math.max(2,before.medianMs*.2)||delta.p95Ms>Math.max(5,before.p95Ms*.35)||delta.peakRssKiB>Math.max(16384,before.peakRssKiB*.2)?'investigate':delta.medianMs< -Math.max(2,before.medianMs*.2)?'improved-candidate':'within-diagnostic-band';
   }
   const item={feature:k,points:n,baseline:before,current:now,delta,assessment};out.push(item);console.log(JSON.stringify(item));

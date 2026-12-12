@@ -1,6 +1,6 @@
 # RF Studio R2
 
-本機優先 RF 工程工作站，開發版本 `0.50.0-alpha.30`。目前提供 Data Plot 預覽與 RF/表格資料匯入、XY/Smith/Polar、圖表與專案匯出。完整 RF Analysis、SOL/SOLT、De-embedding、正式桌面版及工作區永久儲存仍待驗收。原始量測檔與二進位專案應另行備份。
+本機優先 RF 工程工作站，開發版本 `0.50.0-alpha.30`。目前提供 RF/數值表格匯入、多圖 XY/Smith/Polar、工作區保存與匯出、RF 掃頻分析及暫態 SOL 校正。SOLT、TRL、完整去嵌入流程與 Windows 桌面版仍未完成；實作及驗收狀態見規格第 10 節。原始量測檔與二進位專案應另行備份。
 
 唯一現行規格：[RF Studio R2 統一產品與工程規格](docs/RF_STUDIO_SPEC.md)。需求、架構、驗收條件及未結案項以此文件為準；歷史由 Git 保存。
 
@@ -29,7 +29,7 @@ npm run test:e2e -- --list
 npm run test:e2e -- --group all
 ```
 
-`all` 包含 26 組既有 Chromium 腳本、2 組原生 Chrome/Chromium 回歸（含 Alpha 0.30 相容比對）及 2 組 localhost 儲存測試。可用 `--group legacy`、`--group native` 或 `--group storage` 單獨執行；任何選定測試失敗或受阻均回傳非零。Windows 優先執行 `native`；目前 Python legacy/storage 腳本需要 Linux `/usr/bin/chromium`、Python Playwright（legacy 另需 Pillow、openpyxl）。原生測試需 Node Playwright；`RF_PLAYWRIGHT` 可指定現有模組的絕對路徑，`RF_CHROMIUM` 可指定瀏覽器執行檔。未鎖定的 E2E 環境仍屬待補齊項。
+`all` 包含 26 組既有 Chromium 腳本、2 組原生 Chrome/Chromium 回歸（含 Alpha 0.30 相容比對）及 2 組 localhost 儲存測試。可用 `--group legacy`、`--group native` 或 `--group storage` 單獨執行；任何選定測試失敗或受阻均回傳非零。Windows 優先執行 `native`；目前 Python legacy/storage 腳本需要 Linux `/usr/bin/chromium`、Python Playwright（legacy 另需 Pillow、openpyxl）。原生測試需 Node Playwright；`RF_PLAYWRIGHT` 可指定現有模組的絕對路徑，`RF_CHROMIUM` 可指定瀏覽器執行檔。CI 固定主要工具版本；完整 transitive lock 與跨平台驗收仍待補齊。
 
 相容比對必須從固定 Alpha 0.30 提交重新建置，不得使用現行分支產物：
 
@@ -53,10 +53,12 @@ Bash 設定 `export RF_BASELINE_HTML="$(cd ../RFstudio-alpha30 && pwd)/release/R
 
 第二分支的每次工程 CI 會提供 `RF-Studio-HTML-<commit>` 及 `RF-Studio-UI-<commit>` Artifacts（30 天）。在 GitHub Actions 對應 run 的 Artifacts 下載 ZIP，解壓後以 Chrome/Edge 開啟 HTML；UI 套件內含實際 Chromium 截圖與可載入的 synthetic RF project。這是開發預覽，不是正式產品發布。亦可在 checkout 後執行 `npm ci && npm run build` 產生 standalone HTML，或 `npm run preview:live` 使用 localhost 開發預覽。
 
-### 固定線上預覽（尚未啟用）
+### 固定私人線上預覽
 
 每次 core + browser 都通過後，CI 的 web-package job 才會提供 RF-Studio-Web-<commit>（index.html、revision.json、_headers）；可先手動上傳至 Cloudflare Pages Direct Upload。不包含使用者量測、示範專案或 repository 原始檔，但 HTML 包含可讀取的客戶端程式。從 file:// 或 localhost 遷移須先匯出專案再匯入；不同 origin 不共享 IndexedDB。
 
-若要啟用固定網址自動部署，先由帳號擁有者建立 Direct Upload Pages project（Cloudflare production branch 保持 main；GitHub 來源仍為 refactor/scientific-plotting），配置 Cloudflare Access 保護正式 pages.dev 及所有 preview URL，實際以未登入瀏覽器驗證拒絕存取。設定 GitHub Repository Actions：secrets CLOUDFLARE_ACCOUNT_ID、CLOUDFLARE_API_TOKEN（最小必要 Pages edit 權限）；variables RF_PREVIEW_CF_PROJECT（已建立專案名稱）、RF_PREVIEW_ACCESS_CONFIRMED=true。最後才於 repository Actions Variables 設 RF_PREVIEW_DEPLOY_ENABLED=true。未授權時保持關閉。CI 只部署完整驗收且仍是分支 HEAD 的版本；若有更新的提交則拒絕舊 run 部署。Access 設定仍需外部實測，開關不等於驗證保護。部署前 CI 另對現行正式網址與現行獨立部署網址發出不帶憑證的請求，要求 Cloudflare Access 登入轉址；不符合即拒絕部署。此檢查不能取代部署後的實際登入與新網址驗收。不得把 token 寫入 repo 或聊天。停止自動部署時將 enabled 設 false 並撤銷 token。
+私人測試站：https://rfstudio.pages.dev/ 。已有歷史成功部署，最新版本是否部署請查對應 GitHub Actions 的 deploy-preview job。CI 僅發布完整通過且仍為分支 HEAD 的產物；Cloudflare Access 必須保持啟用。原始量測資料預設本機處理，請勿在 repo 或聊天中存放部署憑證。不同 origin 不共享 IndexedDB，切換網址前先匯出專案備份。
 
-參考：https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/ 與 https://developers.cloudflare.com/pages/platform/known-issues/ 。實際部署目前未授權、未執行。
+## 效能驗證
+
+CI 使用 `tests/benchmark-regression.cjs` 同 runner 比較獨立建置的前後版本，產出 `RF-Studio-Performance-<commit>` JSON artifact；涵蓋已登錄數值、繪圖、校正與工作區測試。門檻、未測功能與資料容量見規格第 9、10 節。Core 計時不代表真實瀏覽器渲染或桌面效能。
