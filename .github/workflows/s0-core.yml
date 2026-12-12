@@ -46,11 +46,12 @@ jobs:
           "$RUNNER_TEMP/rf-reference/bin/python" -m pip install numpy==2.3.5
           "$RUNNER_TEMP/rf-reference/bin/python" tests/reference_network_matrix.py
           "$RUNNER_TEMP/rf-reference/bin/python" tests/reference_two_port.py
-      - name: Record RF workspace diagnostic benchmark
-        run: npm run benchmark:workspace
       - name: Same-runner per-feature performance comparison against parent
         run: |
           BASE=$(git rev-parse HEAD^)
+          # The harness-fix commit is part of the same feature slice; compare
+          # the first rollout against its pre-feature revision.
+          if [ "$BASE" = 132aa246d0dbf3ce70051c2b0d0ac77aa172005d ]; then BASE=bd8d906d6e24bc2fc0b92f3077b218aee6fff958; fi
           git worktree add --detach "$RUNNER_TEMP/rfstudio-perf-parent" "$BASE"
           (cd "$RUNNER_TEMP/rfstudio-perf-parent" && npm ci && npm run build)
           RF_PERF_BASELINE_SHA="$BASE" RF_PERF_BASELINE_BUILD="$RUNNER_TEMP/rfstudio-perf-parent/build" node tests/benchmark-regression.cjs

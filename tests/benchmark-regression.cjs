@@ -20,7 +20,7 @@ function runChild(root,kind,count){
  if(['sol','model','comparison','s1p'].includes(kind)){const dut=one('dut',.25),known=[one('short',-1),one('load',0),one('open',1)];fixture={dut,known,measured:known};if(kind==='comparison')rows=[...solRows(fixture)];}
  let fn;
  if(kind==='parse')fn=()=>{const v=parseTouchstone('x.s2p',text);return [Array.from(v.freqHz),Array.from(v.data),Array.from(v.mask)]};
- else if(kind.startsWith('trace-'))fn=()=>trace(n,0,0,({db:'db',phase:'phase-unwrapped',delay:'group-delay'})[kind.slice(6)],1e9,2);
+ else if(kind.startsWith('trace-'))fn=()=>trace(n,0,0,({db:'db',phase:'phase-unwrapped',delay:'group-delay'})[kind.slice(6)],1e9,'engineering-v2');
  else if(['xy','smith','polar'].includes(kind))fn=()=>renderPlot({id:'p',title:'bench',kind,grid:'z',traces:[],markers:[]},kind==='xy'?c:[{...c[0],points:a.map(p=>({x:Number.isFinite(p.y)?p.y:NaN,y:Number.isFinite(p.y)?p.y*.5:NaN}))}]);
  else if(kind==='curve-phase')fn=()=>phaseCurveMath(a,b,'sub');
  else if(kind.startsWith('curve-'))fn=()=>curveMath(a,b,kind.slice(6));
@@ -52,7 +52,25 @@ else{
   }
   const item={feature:k,points:n,baseline:before,current:now,delta,assessment};out.push(item);console.log(JSON.stringify(item));
  }
+ // Existing workspace stage benchmark uses identical fixture and harness in
+ // both revisions; retain raw stage samples rather than average unlike cases.
+ const workspaceRun=root=>{
+  const result=spawnSync(process.execPath,['--expose-gc',path.resolve(root,'../tests/benchmark-workspace.cjs')],{encoding:'utf8',timeout:240000});
+  if(result.status!==0)throw Error(result.stderr||result.stdout||String(result.error));
+  return result.stdout.trim().split('\n').map(l=>JSON.parse(l)).filter(x=>x.kind==='rf-workspace-benchmark');
+ };
+ const oldWorkspace=workspaceRun(base),newWorkspace=workspaceRun(current),workspace=[];
+ assert.equal(oldWorkspace.length,newWorkspace.length);
+ for(let i=0;i<newWorkspace.length;i++){
+  const before=oldWorkspace[i],now=newWorkspace[i];assert.equal(before.points,now.points);assert.equal(before.ports,now.ports);assert.equal(before.rawBytes,now.rawBytes);
+  for(const [key,v] of Object.entries(now.phases)){
+   const old=before.phases[key],delta=v.medianMs-old.medianMs;
+   workspace.push({feature:'workspace-'+key,ports:now.ports,points:now.points,baseline:old,current:v,assessment:delta>Math.max(2,old.medianMs*.2)||v.p95Ms-old.p95Ms>Math.max(5,old.p95Ms*.35)?'investigate':delta< -Math.max(2,old.medianMs*.2)?'improved-candidate':'within-diagnostic-band'});
+  }
+  workspace.push({feature:'workspace-resources',ports:now.ports,points:now.points,baseline:{peakRssKiB:before.peakProcessRssKiB,svgBytes:before.svgBytes,archiveBytes:before.archiveBytes,estimatedParsedBytes:before.estimatedParsedBytes},current:{peakRssKiB:now.peakProcessRssKiB,svgBytes:now.svgBytes,archiveBytes:now.archiveBytes,estimatedParsedBytes:now.estimatedParsedBytes},assessment:now.peakProcessRssKiB-before.peakProcessRssKiB>Math.max(16384,before.peakProcessRssKiB*.2)?'investigate':'within-diagnostic-band'});
+ }
+ for(const item of workspace)console.log(JSON.stringify(item));
  const dir='release/performance';fs.mkdirSync(dir,{recursive:true});
- fs.writeFileSync(dir+'/core-comparison.json',JSON.stringify({environment:{node:process.version,platform:process.platform,arch:process.arch,cpu:os.cpus()[0]?.model,baseline:process.env.RF_PERF_BASELINE_SHA,current:process.env.GITHUB_SHA},cases:out,coverageGaps:['browser import/paint/input latency','PNG encoder','project storage and pack/unpack paired comparison','XLSX/CSV/TSV parser','undo/redo','stability circle','deembedding','desktop','unsupported future functions']},null,2));
+ fs.writeFileSync(dir+'/core-comparison.json',JSON.stringify({environment:{node:process.version,platform:process.platform,arch:process.arch,cpu:os.cpus()[0]?.model,baseline:process.env.RF_PERF_BASELINE_SHA,current:process.env.GITHUB_SHA},cases:out,workspace,coverageGaps:['browser import/paint/input latency','PNG encoder','real browser project storage','XLSX/CSV/TSV parser','undo/redo','stability circle','deembedding','desktop','unsupported future functions']},null,2));
  console.log('PERF cases='+out.length+' investigate='+out.filter(q=>q.assessment==='investigate').length);
 }

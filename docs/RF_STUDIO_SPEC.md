@@ -458,6 +458,8 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - D：上輪 core 276/276，主 bundle 97/102 模組、420038 模組 bytes，worker 5/102、16804 模組 bytes；不將產物縮小當成已證明速度改善。此次保留仍需測試的相容模組，無額外刪檔。
 - E：新增 CI 每次獨立建置 HEAD^，在同 runner 交替先後順序、同一合成輸入，以隔離子程序比較各功能 10000/100000 點（依容量限制 50000），1 次 warmup + 7 次量測，中位數/樣本最大值（7 樣本的 nearest-rank p95）、process peak RSS、輸出 bytes、digest、環境與 SHA，逐項 JSON artifact。相同契約 digest 必須一致；新功能無 parent 基準標記 new-baseline。初始效能警戒：median 超過 max(2ms,20%)、p95 超過 max(5ms,35%)、RSS 超過 max(16MiB,20%) 列 investigate；不是無條件部署阻擋或放寬正確性。需重測以區分 runner 噪音、建立各功能 SLO，持續擴增 browser 真實延遲、PNG、workspace、XLSX/CSV/TSV、undo/redo、穩定圓、去嵌入及桌面，未測項明列，不宣稱完整效能驗收。
 
+- 效能 runner 覆盤：工程投影 policy 使用既有 engineering-v2 字串契約；同一輪 harness 修正仍以 bd8d906 為比較基準，並將既有 workspace benchmark 以兩版本配對執行（parse/admit/native/owned trace/render/pack/unpack、RSS 與容量），替代原先只有 current 的單獨診斷步驟，不刪除 benchmark script 或功能測試。
+
 ## 11. 依賴導向的開發順序
 
 | 階段 | 交付與需求 | 可開始下一階段的條件 |
