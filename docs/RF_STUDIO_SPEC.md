@@ -451,6 +451,13 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - B/C：共用標準核心與 Touchstone writer；解析快取作為來源識別單一權威，避免 UI 各自補 hash。打包改為 main/worker 各自從入口追蹤實際 CommonJS 靜態依賴（TypeScript scanner），不再將全部編譯模組各複製一次；加入 worker 不含 UI/校正之測試，輸出模組數與容量。全圖與效能需 CI 驗證。
 - D 檔案乾淨度：刪除四個一次性歷史跨 Alpha 版本 SVG 完全相等/截圖工具（tests/compare-alpha27.cjs、tests/compare-auto-radius.cjs、tests/compare-smith-axis.cjs、tests/e2e/compare_smith_screenshot.py），其舊版 byte-exact 前提已不適用四位小數規約；不在現行 runner、CI、package scripts 或 README。歷史可由 Git 取回，保留現行幾何、Smith、半徑、樣式、公開 SVG 回歸。baseline HTML 仍被 build 取 logo 且有雜湊驗證，release/.gitkeep 保留；未註冊早期 browser 腳本及相容 shim 尚未確認全部替代，不貿然刪除。後續建立持續孤立模組及測試入口審查。
 
+### 10.28 五線：效能獨立驗收與校正前後比較（待 CI）
+
+- A：SOL 增加可再匯入繪圖的校正前後 CSV，全頻率、原始/校正複數、幅度、狀態及缺值；獨立公開 DUT 瀏覽器測試新增逐點與重複匯出比對。
+- B/C：共用 csvCell 移至 project/csv.ts，圖表保持既有 re-export，校正不再依賴 chart 匯出工具。原有格式防公式注入保留。
+- D：上輪 core 276/276，主 bundle 97/102 模組、420038 模組 bytes，worker 5/102、16804 模組 bytes；不將產物縮小當成已證明速度改善。此次保留仍需測試的相容模組，無額外刪檔。
+- E：新增 CI 每次獨立建置 HEAD^，在同 runner 交替先後順序、同一合成輸入，以隔離子程序比較各功能 10000/100000 點（依容量限制 50000），1 次 warmup + 7 次量測，中位數/樣本最大值（7 樣本的 nearest-rank p95）、process peak RSS、輸出 bytes、digest、環境與 SHA，逐項 JSON artifact。相同契約 digest 必須一致；新功能無 parent 基準標記 new-baseline。初始效能警戒：median 超過 max(2ms,20%)、p95 超過 max(5ms,35%)、RSS 超過 max(16MiB,20%) 列 investigate；不是無條件部署阻擋或放寬正確性。需重測以區分 runner 噪音、建立各功能 SLO，持續擴增 browser 真實延遲、PNG、workspace、XLSX/CSV/TSV、undo/redo、穩定圓、去嵌入及桌面，未測項明列，不宣稱完整效能驗收。
+
 ## 11. 依賴導向的開發順序
 
 | 階段 | 交付與需求 | 可開始下一階段的條件 |

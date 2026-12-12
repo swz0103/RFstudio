@@ -1,0 +1,58 @@
+'use strict';
+// Same runner, same deterministic fixtures, isolated subprocess per feature,
+// independently built parent/current. Timing alarms are diagnostic until noise
+// is characterized; digest mismatch is a hard failure for unchanged contracts.
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const {spawnSync}=require('node:child_process'),{performance}=require('node:perf_hooks'),{createHash}=require('node:crypto'),assert=require('node:assert/strict');
+const sizes=[10000,100000],features=['parse','trace-db','trace-phase','trace-delay','xy','smith','polar','curve-add','curve-sub','curve-mul','curve-div','curve-phase','intersection','marker','csv','s1p','sweep-s','sweep-z','sweep-y','sweep-abcd','sweep-gain','sweep-stability','sol','model','comparison'];
+const cap=(k,n)=>k.startsWith('sweep-')?Math.min(n,50000):['sol','model','comparison'].includes(k)?Math.min(n,50000):n;
+const cases=features.flatMap(k=>[...new Set(sizes.map(n=>cap(k,n)))].map(n=>[k,n]));
+const digest=v=>createHash('sha256').update(typeof v==='string'?v:JSON.stringify(v,(_k,x)=>typeof x==='number'&&!Number.isFinite(x)?String(x):x)).digest('hex');
+function runChild(root,kind,count){
+ const get=p=>require(path.join(root,'packages',p));
+ const {parseTouchstone}=get('parsers/touchstone'),{trace}=get('chart/xy'),{renderPlot}=get('chart/multi'),{curveMath,phaseCurveMath,intersections,curveCsv}=get('chart/operations');
+ const {nearestRfFrequency}=get('app/rf-marker'),{networkSweep}=get('analysis/network-sweep'),{solRows}=get('calibration/session'),{modeledStandard}=get('calibration/standard-network'),{writeTouchstone}=get('project/touchstone-writer');
+ const text='# Hz S RI R 50\n'+Array.from({length:count},(_,i)=>(1e6+i*1000)+' .1 .02 .8 .01 .02 .01 .2 .01').join('\n')+'\n';
+ const n=parseTouchstone('x.s2p',text),one=(id,v)=>({...parseTouchstone('x.s1p','# Hz S RI R 50\n'+Array.from({length:count},(_,i)=>(1e6+i*1000)+' '+v+' 0').join('\n')+'\n'),sourceId:id});
+ const a=Array.from({length:count},(_,i)=>({x:i*2+1,y:i%997===0?NaN:Math.sin(i*.01)})),b=Array.from({length:count},(_,i)=>({x:i*2+2,y:Math.cos(i*.01)}));
+ const c=[{id:'a',name:'S11',color:'#315d89',points:a}];
+ let fixture,rows;
+ if(['sol','model','comparison','s1p'].includes(kind)){const dut=one('dut',.25),known=[one('short',-1),one('load',0),one('open',1)];fixture={dut,known,measured:known};if(kind==='comparison')rows=[...solRows(fixture)];}
+ let fn;
+ if(kind==='parse')fn=()=>{const v=parseTouchstone('x.s2p',text);return [Array.from(v.freqHz),Array.from(v.data),Array.from(v.mask)]};
+ else if(kind.startsWith('trace-'))fn=()=>trace(n,0,0,({db:'db',phase:'phase-unwrapped',delay:'group-delay'})[kind.slice(6)],1e9,2);
+ else if(['xy','smith','polar'].includes(kind))fn=()=>renderPlot({id:'p',title:'bench',kind,grid:'z',traces:[],markers:[]},kind==='xy'?c:[{...c[0],points:a.map(p=>({x:Number.isFinite(p.y)?p.y:NaN,y:Number.isFinite(p.y)?p.y*.5:NaN}))}]);
+ else if(kind==='curve-phase')fn=()=>phaseCurveMath(a,b,'sub');
+ else if(kind.startsWith('curve-'))fn=()=>curveMath(a,b,kind.slice(6));
+ else if(kind==='intersection')fn=()=>intersections(a,b);
+ else if(kind==='marker')fn=()=>nearestRfFrequency(n,0,0,1e6+(count-2)*1000);
+ else if(kind==='csv')fn=()=>curveCsv('S11','Hz','ratio',a);
+ else if(kind==='s1p')fn=()=>writeTouchstone(fixture.dut);
+ else if(kind.startsWith('sweep-'))fn=()=>[...networkSweep(n,kind.slice(6))];
+ else if(kind==='sol')fn=()=>[...solRows(fixture)];
+ else if(kind==='model')fn=()=>writeTouchstone(modeledStandard(fixture.dut,{kind:'open',capacitanceF:1.5e-13},{delaySeconds:25e-12,oneWayLossDb:.2}));
+ else if(kind==='comparison'){const file=path.join(root,'packages/calibration/comparison.js');if(!fs.existsSync(file))return {status:'not-available'};fn=()=>require(file).comparisonCsv(fixture.dut,rows);}
+ const times=[];let hash,bytes;
+ for(let i=0;i<8;i++){global.gc?.();const t=performance.now(),v=fn(),elapsed=performance.now()-t;const h=digest(v);if(hash!==undefined)assert.equal(h,hash,kind+' repeat changed');hash=h;bytes=typeof v==='string'?Buffer.byteLength(v):null;if(i>=1)times.push(elapsed);}
+ const sorted=[...times].sort((a,b)=>a-b);
+ return {status:'ok',medianMs:sorted[3],p95Ms:sorted[6],samplesMs:times,peakRssKiB:process.resourceUsage().maxRSS,outputBytes:bytes,digest:hash};
+}
+if(process.argv[2]==='--child'){console.log(JSON.stringify(runChild(process.argv[3],process.argv[4],Number(process.argv[5]))));}
+else{
+ const base=process.env.RF_PERF_BASELINE_BUILD;if(!base)throw Error('RF_PERF_BASELINE_BUILD required');
+ const current=path.resolve('build'),out=[];
+ const child=(root,k,n)=>{const p=spawnSync(process.execPath,['--expose-gc',__filename,'--child',path.resolve(root),k,String(n)],{encoding:'utf8',timeout:120000});if(p.status!==0)throw Error(p.stderr||p.stdout||String(p.error));return JSON.parse(p.stdout)};
+ for(const [k,n] of cases){
+  const first=out.length%2===0,old=first?child(base,k,n):null,now=child(current,k,n),before=old??child(base,k,n);
+  assert.equal(now.status,'ok');let assessment='new-baseline',delta=null;
+  if(before.status==='ok'){
+   assert.equal(now.digest,before.digest,k+' output changed; explicitly review contract before changing benchmark');
+   delta={medianMs:now.medianMs-before.medianMs,p95Ms:now.p95Ms-before.p95Ms,peakRssKiB:now.peakRssKiB-before.peakRssKiB};
+   assessment=delta.medianMs>Math.max(2,before.medianMs*.2)||delta.p95Ms>Math.max(5,before.p95Ms*.35)||delta.peakRssKiB>Math.max(16384,before.peakRssKiB*.2)?'investigate':delta.medianMs< -Math.max(2,before.medianMs*.2)?'improved-candidate':'within-diagnostic-band';
+  }
+  const item={feature:k,points:n,baseline:before,current:now,delta,assessment};out.push(item);console.log(JSON.stringify(item));
+ }
+ const dir='release/performance';fs.mkdirSync(dir,{recursive:true});
+ fs.writeFileSync(dir+'/core-comparison.json',JSON.stringify({environment:{node:process.version,platform:process.platform,arch:process.arch,cpu:os.cpus()[0]?.model,baseline:process.env.RF_PERF_BASELINE_SHA,current:process.env.GITHUB_SHA},cases:out,coverageGaps:['browser import/paint/input latency','PNG encoder','project storage and pack/unpack paired comparison','XLSX/CSV/TSV parser','undo/redo','stability circle','deembedding','desktop','unsupported future functions']},null,2));
+ console.log('PERF cases='+out.length+' investigate='+out.filter(q=>q.assessment==='investigate').length);
+}

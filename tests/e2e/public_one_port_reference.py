@@ -70,6 +70,12 @@ with tempfile.TemporaryDirectory() as tmp:
         observed=np.array([complex(float(q["corrected_real"]),float(q["corrected_imag"])) for q in report])
         np.testing.assert_array_equal(observed,actual)
         assert download("solCsv")==csv_bytes
+        comparison=download("solCompare");assert download("solCompare")==comparison
+        compared=list(csv.DictReader(io.StringIO(comparison.decode("utf-8-sig"))))
+        np.testing.assert_array_equal([float(q["frequency_Hz"]) for q in compared],n[6].f)
+        np.testing.assert_allclose([complex(float(q["measured_real"]),float(q["measured_imag"])) for q in compared],n[6].s[:,0,0],rtol=1e-10,atol=1e-12)
+        np.testing.assert_array_equal([complex(float(q["corrected_real"]),float(q["corrected_imag"])) for q in compared],actual)
+        np.testing.assert_allclose([float(q["corrected_magnitude"]) for q in compared],np.abs(actual),rtol=1e-12,atol=1e-14)
         snp=download("solTouchstone");assert download("solTouchstone")==snp
         out=Path(tmp)/"corrected.s1p";out.write_bytes(snp)
         corrected=rf.Network(str(out))

@@ -1,3 +1,4 @@
+import {comparisonCsv} from '../../packages/calibration/comparison';
 import {modeledStandard} from '../../packages/calibration/standard-network';
 import type {ReflectionStandard} from '../../packages/calibration/standards';
 import {type Source,sourceLabel} from '../../packages/model/source';
@@ -5,7 +6,7 @@ import type {ParsedView} from '../../packages/model/dataset';
 import {solRows,correctedNetwork,type SolSelection} from '../../packages/calibration/session';
 import type {OnePortRow} from '../../packages/calibration/one-port';
 import {writeTouchstone} from '../../packages/project/touchstone-writer';
-import {csvCell} from '../../packages/chart/operations';
+import {csvCell} from '../../packages/project/csv';
 import {download} from './browser-export';
 interface Access {sources:()=>readonly Source[];lookup:(id:string)=>ParsedView|undefined;run:(task:()=>Promise<void>)=>Promise<void>}
 const ids=['solKnownShort','solKnownLoad','solKnownOpen','solMeasuredShort','solMeasuredLoad','solMeasuredOpen','solDut'];
@@ -16,13 +17,14 @@ export function initSolCalibration(access:Access):()=>void{
  const modelButton=get<HTMLButtonElement>('solModelExport'),modelKind=get<HTMLSelectElement>('solModelKind');
  const modelFields=['solModelC','solModelL','solModelR','solModelX','solModelDelay','solModelLoss'];
  let signature='';
- const ready=()=>{csv.disabled=snp.disabled=selects.some(s=>!s.value);modelButton.disabled=!selects[6].value;};
+ const compare=get<HTMLButtonElement>('solCompare');
+ const ready=()=>{csv.disabled=snp.disabled=compare.disabled=selects.some(s=>!s.value);modelButton.disabled=!selects[6].value;};
  for(const s of selects)s.onchange=()=>{status.textContent='選擇已變更；匯出時重新計算';ready();};
  function selection():SolSelection{
   const n=selects.map(s=>{const net=access.lookup(s.value)?.net;if(!net||net.ports!==1)throw Error('請選擇有效的一埠來源');return net;});
   return {known:n.slice(0,3),measured:n.slice(3,6),dut:n[6]};
  }
- async function exportResult(format:'csv'|'s1p'){
+ async function exportResult(format:'csv'|'s1p'|'compare'){
   try{
    const s=selection(),rows:OnePortRow[]=[];let invalid=0;
    for(const q of solRows(s)){
@@ -33,6 +35,8 @@ export function initSolCalibration(access:Access):()=>void{
     const n=correctedNetwork(s,rows);
     const provenance='! SOL measured DUT SHA256: '+s.dut.sourceId+'\n! known standards: '+s.known.map(n=>n.sourceId).join(' ')+'\n! measured standards: '+s.measured.map(n=>n.sourceId).join(' ')+'\n';
     download(new Blob([provenance,writeTouchstone(n)],{type:'text/plain'}),'sol-corrected.s1p');
+   }else if(format==='compare'){
+    download(new Blob(['\ufeff',comparisonCsv(s.dut,rows)],{type:'text/csv;charset=utf-8'}),'sol-before-after.csv');
    }else{
     const header=['dut_sha256','known_short_sha256','known_load_sha256','known_open_sha256','measured_short_sha256','measured_load_sha256','measured_open_sha256','index','frequency_Hz','z0_ohm','status','diagnostic','corrected_real','corrected_imag','directivity_real','directivity_imag','source_match_real','source_match_imag','reflection_tracking_real','reflection_tracking_imag','rcond','relative_residual'];
     const prefix=[s.dut.sourceId,...s.known.map(n=>n.sourceId),...s.measured.map(n=>n.sourceId)];
@@ -66,6 +70,7 @@ export function initSolCalibration(access:Access):()=>void{
  });
  csv.onclick=()=>void access.run(()=>exportResult('csv'));
  snp.onclick=()=>void access.run(()=>exportResult('s1p'));
+ compare.onclick=()=>void access.run(()=>exportResult('compare'));
  return ()=>{
   const sources=access.sources().filter(s=>access.lookup(s.id)?.net?.ports===1);
   const next=JSON.stringify(sources.map(s=>[s.id,sourceLabel(s)]));
