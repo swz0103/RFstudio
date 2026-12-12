@@ -1,6 +1,7 @@
+import {connectionCsv} from '../../packages/project/connection-export';
 import type {ParsedView} from '../../packages/model/dataset';
 import {type Source,sourceLabel} from '../../packages/model/source';
-import {connectionRows,connectionNetwork,connectionCsv,verificationSummary,type Operation,type ConnectionRow} from '../../packages/analysis/two-port-workspace';
+import {connectionRows,connectionNetwork,verificationSummary,type Operation,type ConnectionRow} from '../../packages/analysis/two-port-workspace';
 import {writeTouchstone} from '../../packages/project/touchstone-writer';
 import {download} from './browser-export';
 interface Access{sources:()=>readonly Source[];lookup:(id:string)=>ParsedView|undefined;run:(task:()=>Promise<void>)=>Promise<void>}

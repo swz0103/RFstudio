@@ -1,6 +1,7 @@
+const {connectionCsv}=require('../build/packages/project/connection-export');
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {parseTouchstone}=require('../build/packages/parsers/touchstone');
-const {connectionRows,connectionNetwork,connectionCsv,verificationSummary}=require('../build/packages/analysis/two-port-workspace');
+const {connectionRows,connectionNetwork,verificationSummary}=require('../build/packages/analysis/two-port-workspace');
 const n=(id,t)=>({...parseTouchstone('x.s2p','# Hz S RI R 50\n1 0 0 '+t+' 0 '+t+' 0 0 0\n2 0 0 '+t+' 0 '+t+' 0 0 0'),sourceId:id});
 test('cascade, oriented deembedding and distinct reference verification',()=>{
  const l=n('left',.8),r=n('right',.6),d=n('dut',.5),ld=connectionNetwork('cascade',l,[...connectionRows('cascade',[l,d])]),m=connectionNetwork('cascade',l,[...connectionRows('cascade',[ld,r])]);
