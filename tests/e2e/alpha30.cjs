@@ -96,6 +96,9 @@ async function verifyProjection(page) {
 async function verifyPhaseAnalysis(page) {
  await upload(page,'#file','delay.s1p',Buffer.from('# GHz S MA R 75\n1 1 170\n1.1 1 134\n1.2 0 0\n1.3 1 -170\n1.4 1 154'));
  await status(page,'已解析');await idle(page);
+ assert.equal(await page.locator('#projectionVersion').inputValue(),'2');
+ assert.equal(await page.locator('#mode option[value="group-delay"]').isDisabled(),false);
+ await page.selectOption('#projectionVersion','1');
  assert.equal(await page.locator('#mode option[value="group-delay"]').isDisabled(),true);
  await page.selectOption('#projectionVersion','2');await page.selectOption('#mode','phase-unwrapped');
  await page.click('#addPlot');

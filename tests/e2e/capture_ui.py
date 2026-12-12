@@ -62,6 +62,10 @@ with sync_playwright() as pw:
     assert p.locator("#analysisMatrix table tbody tr").count()==2
     assert "rcond" in p.locator("#analysisDiagnostics").inner_text()
     assert p.locator(".analysis-metrics strong").count()==4
+    assert "Matched GT" in p.locator("#analysisGain").inner_text()
+    assert "MAG" in p.locator("#analysisGain").inner_text()
+    assert "Source" in p.locator("#analysisCircles").inner_text()
+    assert "Load" in p.locator("#analysisCircles").inner_text()
     p.evaluate("window.scrollTo(0,0)")
     p.screenshot(path=str(out/"05-rf-analysis.png"),animations="disabled")
     with p.expect_download() as info:

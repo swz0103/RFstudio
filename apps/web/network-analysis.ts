@@ -2,6 +2,7 @@ import {type Source,sourceLabel} from '../../packages/model/source';
 import type {ParsedView} from '../../packages/model/dataset';
 import {sampleScattering,sampleNetworkMatrix} from '../../packages/rf-core/network-matrix';
 import {twoPortStability} from '../../packages/rf-core/stability';
+import {twoPortGain,stabilityBoundary} from '../../packages/rf-core/gain';
 import {scatteringToAbcd} from '../../packages/rf-core/two-port';
 import {csvCell} from '../../packages/chart/operations';
 import {download} from './browser-export';
@@ -23,6 +24,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
  const meta=get('analysisMeta'),matrix=get('analysisMatrix'),diagnostics=get('analysisDiagnostics'),stability=get('analysisStability'),exportButton=get<HTMLButtonElement>('analysisExport');
  const sweepButton=get<HTMLButtonElement>('analysisSweep'),stableButton=get<HTMLButtonElement>('analysisStabilitySweep'),touchstone=get<HTMLButtonElement>('analysisTouchstone');
  const plotButton=get<HTMLButtonElement>('analysisPlotStability');
+ const gain=get('analysisGain'),circles=get('analysisCircles');
  let signature='';
  function calculate(){
   const n=access.lookup(source.value)?.net;
@@ -34,7 +36,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
   return {n,k,s,mode,result,value:mode==='abcd'?scatteringToAbcd(s.value,s.z0):result?.value??s.value};
  }
  function render(){
-  matrix.replaceChildren();stability.replaceChildren();diagnostics.textContent='';exportButton.disabled=true;
+  matrix.replaceChildren();stability.replaceChildren();gain.replaceChildren();circles.replaceChildren();diagnostics.textContent='';exportButton.disabled=true;
   const n=source.value?access.lookup(source.value)?.net:undefined;
   sample.max=String(Math.max(0,(n?.freqHz.length??1)-1));
   sample.disabled=!n;kind.disabled=!n;sweepButton.disabled=!n;stableButton.disabled=n?.ports!==2;plotButton.disabled=n?.ports!==2;touchstone.disabled=!n;
@@ -65,6 +67,11 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
      }
      stability.append(verdict,grid);
     }catch(e){stability.textContent='無法計算穩定度：'+(e as Error).message;}
+    try{
+     const q=twoPortGain(s.value),db=(v:number|null)=>v===null?'—':v===0?'−∞ dB':fmt(10*Math.log10(v))+' dB';
+     for(const [label,v] of [['Matched GT',q.matched],['MAG',q.mag],['MSG ratio',q.msg]] as const){const row=document.createElement('p');row.textContent=label+'：'+db(v);gain.append(row);}
+    }catch(e){gain.textContent='無法計算增益：'+(e as Error).message;}
+    for(const port of ['source','load'] as const){const row=document.createElement('p');try{const q=stabilityBoundary(s.value,port);const prefix=port==='source'?'Source ΓS':'Load ΓL';row.textContent=q.kind==='circle'?prefix+'：C = '+fmt(q.center.re)+' + j('+fmt(q.center.im)+')，r = '+fmt(q.radius)+'；|Γother| < 1 區域：'+(q.stableInside?'圓內':'圓外'):q.kind==='line'?prefix+'：直線 '+fmt(q.normal.re)+' Re Γ + '+fmt(q.normal.im)+' Im Γ = '+fmt(q.offset):prefix+'：退化邊界，請檢查原始 S 矩陣';}catch(e){row.textContent=port+'：'+(e as Error).message;}circles.append(row);}
    }else stability.textContent='二埠穩定度判據不適用於此埠數。';
    exportButton.disabled=false;
   }catch(e){meta.textContent=(e as Error).message;}

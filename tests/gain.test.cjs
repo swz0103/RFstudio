@@ -1,0 +1,36 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {transducerGain,twoPortGain,stabilityBoundary}=require('../build/packages/rf-core/gain');
+const {add,sub,mul,div,magnitude}=require('../build/packages/rf-core/complex');
+const z=(re,im=0)=>({re,im}),one=z(1),near=(a,b)=>assert.ok(Math.abs(a-b)<1e-10*Math.max(1,Math.abs(b)),a+' != '+b);
+test('matched and arbitrary termination gain for a unilateral amplifier',()=>{
+ const s=[[z(.2),z(0)],[z(2),z(.3)]];
+ near(transducerGain(s,z(0),z(0)),4);
+ near(transducerGain(s,z(.2),z(.3)),4/((1-.04)*(1-.09)));
+ assert.throws(()=>transducerGain(s,z(1),z(0)),/單位圓/);
+ assert.equal(twoPortGain(s).mag,null);
+ assert.equal(stabilityBoundary(s,'load').kind,'degenerate');
+});
+test('MAG agrees with independent stable formula; unstable network never receives MAG',()=>{
+ const s=[[z(.2),z(.05)],[z(2),z(.1)]],q=twoPortGain(s);
+ near(q.matched,4);near(q.msg,40);near(q.mag,40*(4.782-Math.sqrt(4.782**2-1)));
+ assert.equal(twoPortGain([[z(1.1),z(.5)],[z(2),z(.1)]]).mag,null);
+});
+test('source and load circles satisfy independent loaded-reflection equation',()=>{
+ const s=[[z(.4,.1),z(.13,-.04)],[z(2,.3),z(.3,-.12)]],[[a,b],[g,d]]=s;
+ for(const plane of ['source','load']){
+  const q=stabilityBoundary(s,plane);assert.equal(q.kind,'circle');
+  const p=plane==='source'?a:d,other=plane==='source'?d:a;
+  const reflection=x=>div(add(other,mul(sub(mul(b,g),mul(a,d)),x)),sub(one,mul(p,x)));
+  for(let k=0;k<16;k++){
+   const t=k*Math.PI/8,x=add(q.center,z(q.radius*Math.cos(t),q.radius*Math.sin(t)));
+   near(magnitude(reflection(x)),1);
+  }
+  assert.equal(magnitude(reflection(q.center))<1,q.stableInside);
+ }
+});
+test('exact line boundary is not reported as a circle',()=>{
+ const s=[[z(.5),z(.5)],[z(1),z(0)]],q=stabilityBoundary(s,'source');
+ assert.equal(q.kind,'line');near(q.normal.re,1);near(q.offset,1);
+});

@@ -62,14 +62,14 @@ function option(s:HTMLSelectElement,value:string,label:string){const o=document.
 /** DOM controls propose a selection. The controller owns the accepted selection. */
 function defaultPreview(s:Source):TraceInput{
  const data=parsed(s),prior=workspace.presentation.view;
- if(data.net){const previous=prior?.mode;const strict=prior?.projectionVersion===2;const candidate=previous&&rfModes.includes(previous as RfMode)?previous:mode.value;const chosen=isRestrictedRfMode(candidate)&&(!strict||isStabilityMode(candidate)&&data.net.ports!==2)?'phase':candidate;return {sourceId:s.id,param:'0,0',mode:chosen,...(strict?{projectionVersion:2 as const}:{})};}
+ if(data.net){const previous=prior?.mode;const strict=!prior||!rfModes.includes(prior.mode as RfMode)||prior.projectionVersion===2;const candidate=previous&&rfModes.includes(previous as RfMode)?previous:mode.value;const chosen=isRestrictedRfMode(candidate)&&(!strict||isStabilityMode(candidate)&&data.net.ports!==2)?'phase':candidate;return {sourceId:s.id,param:'0,0',mode:chosen,...(strict?{projectionVersion:2 as const}:{})};}
  return {sourceId:s.id,param:String(Math.min(1,data.table.columns.length-1)),mode:'table:0:0'};
 }
 function verifyPreview(v:TraceInput){const data=lookupParsedSource(v.sourceId);if(!data)throw Error('圖表來源錯誤');validateSelection(v,data,'xy');}
 function renderPreview(){
  const view=workspace.presentation.view,s=workspace.sources.find(v=>v.id===view?.sourceId);
  const sh=$<HTMLSelectElement>('sheet'),x=$<HTMLSelectElement>('xcol'),projection=$<HTMLSelectElement>('projectionVersion');
- sh.replaceChildren();x.replaceChildren();select.replaceChildren();select.disabled=false;sh.hidden=true;x.hidden=true;mode.hidden=false;projection.hidden=true;projection.value='1';
+ sh.replaceChildren();x.replaceChildren();select.replaceChildren();select.disabled=false;sh.hidden=true;x.hidden=true;mode.hidden=false;projection.hidden=true;projection.value='2';
  if(!s||!view){$('chart').replaceChildren();$('title').textContent='直角座標圖';$('info').textContent='尚未選取';$('source').textContent='';return;}
  const data=parsed(s),sel=validateSelection(view,data,'xy');
  if(sel.kind==='network'){
