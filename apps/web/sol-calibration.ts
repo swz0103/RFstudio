@@ -1,3 +1,5 @@
+import {modeledStandard} from '../../packages/calibration/standard-network';
+import type {ReflectionStandard} from '../../packages/calibration/standards';
 import {type Source,sourceLabel} from '../../packages/model/source';
 import type {ParsedView} from '../../packages/model/dataset';
 import {solRows,correctedNetwork,type SolSelection} from '../../packages/calibration/session';
@@ -11,8 +13,10 @@ export function initSolCalibration(access:Access):()=>void{
  const get=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
  const selects=ids.map(id=>get<HTMLSelectElement>(id)),status=get('solStatus');
  const csv=get<HTMLButtonElement>('solCsv'),snp=get<HTMLButtonElement>('solTouchstone');
+ const modelButton=get<HTMLButtonElement>('solModelExport'),modelKind=get<HTMLSelectElement>('solModelKind');
+ const modelFields=['solModelC','solModelL','solModelR','solModelX','solModelDelay','solModelLoss'];
  let signature='';
- const ready=()=>{csv.disabled=snp.disabled=selects.some(s=>!s.value);};
+ const ready=()=>{csv.disabled=snp.disabled=selects.some(s=>!s.value);modelButton.disabled=!selects[6].value;};
  for(const s of selects)s.onchange=()=>{status.textContent='選擇已變更；匯出時重新計算';ready();};
  function selection():SolSelection{
   const n=selects.map(s=>{const net=access.lookup(s.value)?.net;if(!net||net.ports!==1)throw Error('請選擇有效的一埠來源');return net;});
@@ -43,6 +47,23 @@ export function initSolCalibration(access:Access):()=>void{
    status.textContent='SOL 已匯出 '+rows.length+' 頻點；無效 '+invalid+'（未補值）';
   }catch(e){status.textContent=(e as Error).message;}
  }
+ modelButton.onclick=()=>void access.run(async()=>{
+  try{
+   const reference=access.lookup(selects[6].value)?.net;if(!reference)throw Error('請選擇 DUT 參考網格');
+   const [c,l,r,x,delay,loss]=modelFields.map(id=>{const v=get<HTMLInputElement>(id).value;if(!v.trim()||!Number.isFinite(Number(v)))throw Error('請輸入有限模型參數');return Number(v);});
+   const kind=modelKind.value;
+   let standard:ReflectionStandard;
+   if(kind==='open')standard={kind:'open',capacitanceF:c*1e-12};
+   else if(kind==='short')standard={kind:'short',inductanceH:l*1e-9};
+   else if(kind==='load')standard={kind:'load',impedance:{re:r,im:x}};
+   else throw Error('標準模型種類錯誤');
+   const offset={delaySeconds:delay*1e-12,oneWayLossDb:loss};
+   const net=modeledStandard(reference,standard,offset);
+   const meta='! SOL modeled standard (NOT measured): '+JSON.stringify({standard,offset,referenceGridSha256:reference.sourceId})+'\n';
+   download(new Blob([meta,writeTouchstone(net)],{type:'text/plain'}),'sol-model-'+kind+'.s1p');
+   status.textContent='已輸出模型標準 S1P；請重新匯入並選為已知標準';
+  }catch(e){status.textContent=(e as Error).message;}
+ });
  csv.onclick=()=>void access.run(()=>exportResult('csv'));
  snp.onclick=()=>void access.run(()=>exportResult('s1p'));
  return ()=>{

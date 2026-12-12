@@ -25,7 +25,8 @@ export class ParsedCache {
    if(this.#pending.get(key)!==task)throw Error('解析工作已取消');
    const bytes=estimatedParsedBytes(value);
    if(!Number.isSafeInteger(bytes)||bytes>this.budget-this.#used)throw Error('解析資料超過工作區快取容量；請使用較小的專案');
-   const admitted=ownParsed(value);
+   // The committed raw-byte identity is authoritative, not the parser's optional ID.
+   const admitted=ownParsed(value.net?{net:{...value.net,sourceId:input.id},table:undefined}:value);
    this.#entries.set(key,{value:admitted,bytes});this.#used+=bytes;
    return admitted;
   });this.#pending.set(key,task);

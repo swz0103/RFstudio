@@ -444,6 +444,13 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - B：公開 tier1 實測校正測試擴充至實際 Chromium 七檔匯入、角色選擇、CSV/S1P 每點與 CLI/scikit-rf 比對、重複匯出 byte-exact、重用標準拒絕。公開繪圖補群延遲專用自動軸獨立投影及四位小數驗證；數值比對原門檻保留。
 - C：一埠求解前檢查資料與 mask 長度，避免將結構性損壞當作單頻缺值；衍生輸出不偽造原始 source hash，重用現有 Touchstone writer，來源快照與 UI 隔離。現階段不為暫態操作增加專案 schema，避免尚未確定的 SOLT/TRL session 需求形成錯誤抽象。仍需檢查 SVG 檔案大小與效能、完整大資料 browser、校正 provenance 與持久 schema；本輪結果以 CI 為準。
 
+### 10.27 四線：模型標準、SOL provenance 修復、bundle 清理（待 CI）
+
+- CI 49003159975 core 成功、browser SOL CSV 下載逾時，部署跳過。解析器預設空 sourceId，快取入庫改採原始位元組識別，保留 parser buffer 所有權；不是放寬獨立 DUT 檢查。公開 browser 測試失敗時印出校正與工作區診斷。
+- A：使用 DUT 精確網格及 Z0 產生 Open C、Short L、Load R+jX 與 matched offset 的模型 S1P，明確標記模型及參考網格 SHA；使用者重新匯入為已知標準。增加解析式 NumPy 比對與重複匯出檢查，尚非完整校正套件多項式。
+- B/C：共用標準核心與 Touchstone writer；解析快取作為來源識別單一權威，避免 UI 各自補 hash。打包改為 main/worker 各自從入口追蹤實際 CommonJS 靜態依賴（TypeScript scanner），不再將全部編譯模組各複製一次；加入 worker 不含 UI/校正之測試，輸出模組數與容量。全圖與效能需 CI 驗證。
+- D 檔案乾淨度：刪除四個一次性歷史跨 Alpha 版本 SVG 完全相等/截圖工具（tests/compare-alpha27.cjs、tests/compare-auto-radius.cjs、tests/compare-smith-axis.cjs、tests/e2e/compare_smith_screenshot.py），其舊版 byte-exact 前提已不適用四位小數規約；不在現行 runner、CI、package scripts 或 README。歷史可由 Git 取回，保留現行幾何、Smith、半徑、樣式、公開 SVG 回歸。baseline HTML 仍被 build 取 logo 且有雜湊驗證，release/.gitkeep 保留；未註冊早期 browser 腳本及相容 shim 尚未確認全部替代，不貿然刪除。後續建立持續孤立模組及測試入口審查。
+
 ## 11. 依賴導向的開發順序
 
 | 階段 | 交付與需求 | 可開始下一階段的條件 |

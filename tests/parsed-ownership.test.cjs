@@ -56,7 +56,7 @@ test('cache shares a committed immutable view across repeated reads without new 
  const raw=network(),s=source();let calls=0;
  const c=new ParsedCache(async()=>{calls++;return {net:raw,table:undefined}});
  const [a,b]=await Promise.all([c.load(s),c.load(s)]);
- assert.equal(a,b);assert.equal(calls,1);
+ assert.equal(a,b);assert.equal(calls,1);assert.equal(a.net.sourceId,s.id);assert.equal(raw.sourceId,'');
  for(let k=0;k<1000;k++){assert.equal(c.get(s),a);assert.equal(c.get(s).net.data,a.net.data);}
  raw.data.fill(0);raw.freqHz.fill(0);assert.equal(c.get(s).net.data.at(0),.3);
  assert.equal(c.get(s).net.freqHz.at(0),1e9);assert.equal(c.estimatedBytes,estimatedParsedBytes(a));

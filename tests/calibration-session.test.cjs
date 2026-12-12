@@ -19,3 +19,12 @@ test('SOL selection preserves distinct holdout, derived network and invalid rows
  const malformed={...dut,data:new Float64Array(1)};
  assert.throws(()=>[...solRows({...s,dut:malformed})],/參考阻抗/);
 });
+
+test('model standard uses exact 75-ohm grid and passive lumped impedance',()=>{
+ const {modeledStandard}=require('../build/packages/calibration/standard-network');
+ const dut=n('dut',.25),model=modeledStandard(dut,{kind:'load',impedance:{re:50,im:0}});
+ assert.deepEqual([...model.freqHz],[1,2]);assert.equal(model.z0[0].re,75);
+ for(let i=0;i<2;i++)assert.ok(Math.abs(model.data[i*2]+.2)<1e-14);
+ assert.equal(model.sourceId,'');assert.deepEqual([...dut.data],[.25,0,.25,0]);
+ assert.throws(()=>modeledStandard(dut,{kind:'load',impedance:{re:-1,im:0}}),/被動/);
+});

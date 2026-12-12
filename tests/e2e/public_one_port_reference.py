@@ -54,8 +54,11 @@ with tempfile.TemporaryDirectory() as tmp:
         for key,(name,_) in zip(selectors,FILES):
             page.locator("#"+key).select_option(hashes[name])
         def download(button):
-            with page.expect_download() as info:
-                page.locator("#"+button).click()
+            try:
+                with page.expect_download() as info:
+                    page.locator("#"+button).click()
+            except Exception as error:
+                raise AssertionError((button,page.locator("#solStatus").text_content(),page.locator("#status").text_content())) from error
             data=Path(info.value.path()).read_bytes()
             page.wait_for_function("!document.querySelector('main > .bar').inert")
             return data
@@ -72,6 +75,19 @@ with tempfile.TemporaryDirectory() as tmp:
         corrected=rf.Network(str(out))
         np.testing.assert_array_equal(corrected.f,n[6].f)
         np.testing.assert_array_equal(corrected.s[:,0,0],actual)
+        page.get_by_text("非理想標準模型 S1P 產生器",exact=True).click()
+        page.locator("#solModelKind").select_option("open")
+        page.locator("#solModelC").fill("0.15")
+        page.locator("#solModelDelay").fill("25")
+        page.locator("#solModelLoss").fill("0.2")
+        model_bytes=download("solModelExport")
+        model_path=Path(tmp)/"model.s1p";model_path.write_bytes(model_bytes)
+        model=rf.Network(str(model_path))
+        y=1j*2*np.pi*n[6].f*0.15e-12*n[6].z0[:,0].real
+        theory=(1-y)/(1+y)*np.exp(-1j*4*np.pi*n[6].f*25e-12)*10**(-0.2/10)
+        np.testing.assert_array_equal(model.f,n[6].f)
+        np.testing.assert_allclose(model.s[:,0,0],theory,rtol=1e-10,atol=1e-12)
+        assert download("solModelExport")==model_bytes
         # Reusing a solve input as holdout must be rejected before export.
         page.locator("#solDut").select_option(hashes[FILES[3][0]])
         page.locator("#solCsv").click()
