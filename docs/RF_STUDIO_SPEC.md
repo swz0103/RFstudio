@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.24（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.25（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -389,6 +389,13 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - TRL：參考 Keysight TRL Calibration (https://helpfiles.keysight.com/csg/NA520xA/S3_Cals/TRL_Calibration.htm) 與 scikit-rf NISTMultilineTRL (https://scikit-rf.readthedocs.io/en/latest/skrf/calibration/generated/skrf.calibration.calibration.NISTMultilineTRL.html)。先完成 switch term / error box、line impedance、reference plane、root selection 契約，再實作單線、多線及獨立驗證。尚未實作校正。
 - 繪圖功能與 RF 開發同步驗收，不恢復視覺改版。已修正展相 marker 跨 gap/跨獨立曲線比較、不同 projection version 的 XY marker delta、wrapped phase target 假交點（先拒絕，後續明示 circular 搜尋規約）；大量目標結果限制顯示前30點。後續 P0：完整量綱與 X 單位（含表格標籤誤判）、phase-aware intersections、Smith transmission/reflection 語意、log marker 可見性及極端 viewport；P1：持久模板庫、衍生 DAG、插值 marker、匯出目前視窗/完整圖、鍵盤/觸控與實際舊版功能矩陣。不得以視覺改版替代繪圖功能驗收。
 - 本次 CI 待確認。
+
+### 10.19 持久穩定度曲線與線上交付
+
+- CI 48987763292：251/251 Node、40+48 組獨立 NumPy、9/9 runner、30/30 browser，前次 baseline timeout 未重現；掃頻與 Touchstone 匯出通過。
+- V4 工程 V2 增加二埠整體指標 stability-k/delta/mu/mu-prime，固定索引 0,0（非 S11），僅 XY、原始完整二埠、不可衍生算術；四指標可同軸但不可混入其他工程量。逐頻點與 sweep 使用同一核心，null/invalid 保留缺口，原始來源 ID 與規約永久保存；可由 RF Analysis 一次新增圖表、Undo/Redo、CSV 及 project roundtrip。舊版不辨識新 mode 時拒絕而不改值。尚未提供穩定度專用快取、閾值線、全頻段判決或完整量綱系統。
+- 繪圖覆盤：主值/展相曲線交點暫時拒絕，避免假交點；RF 與 table 不得只靠相同欄名建立衍生運算。既有 table 量綱仍待明示契約。
+- 固定線上網址：目前 repo private、Pages 未啟用。採 CI 通過才產生部署資產，推薦 Cloudflare Pages Direct Upload + Access，外部帳號授權/存取政策未完成，不擅自發布。瀏覽器資料保留依賴固定 origin，不同網址不共用 IndexedDB，部署前備份。
 
 ## 11. 依賴導向的開發順序
 

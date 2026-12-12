@@ -113,3 +113,66 @@ jobs:
           retention-days: 30
       - name: Run all registered browser and storage suites
         run: npm run test:e2e -- --group all
+
+  web-package:
+    needs: [core, browser]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Retrieve exact verified HTML
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: RF-Studio-HTML-${{ github.sha }}
+          path: verified
+      - name: Prepare minimal static site
+        run: |
+          mkdir -p site
+          cp verified/RF_Studio_R2_M1_preview.html site/index.html
+          cmp verified/RF_Studio_R2_M1_preview.html site/index.html
+          printf '{"commit":"%s","run_id":"%s"}\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > site/revision.json
+          printf '/index.html\n  Cache-Control: no-cache\n/revision.json\n  Cache-Control: no-store\n' > site/_headers
+      - name: Deliver verified deployment package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: RF-Studio-Web-${{ github.sha }}
+          path: site/
+          if-no-files-found: error
+          retention-days: 30
+  deploy-preview:
+    needs: [web-package]
+    if: ${{ vars.RF_PREVIEW_DEPLOY_ENABLED == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: rf-preview
+    concurrency:
+      group: rf-studio-verified-preview
+      cancel-in-progress: false
+    steps:
+      - name: Retrieve verified static site
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: RF-Studio-Web-${{ github.sha }}
+          path: site
+      - name: Setup deployment Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      - name: Verify opt-in and latest branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CF_PROJECT: ${{ vars.RF_PREVIEW_CF_PROJECT }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCESS_CONFIRMED: ${{ vars.RF_PREVIEW_ACCESS_CONFIRMED }}
+        run: |
+          test "$ACCESS_CONFIRMED" = true
+          test -n "$CF_PROJECT" && test -n "$CF_ACCOUNT" && test -n "$CF_TOKEN"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/refactor/scientific-plotting" --jq .commit.sha)" = "$GITHUB_SHA"
+      - name: Deploy exact verified bytes to configured Pages project
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_PROJECT: ${{ vars.RF_PREVIEW_CF_PROJECT }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          npm exec --yes --package=wrangler@4.173.1 -- wrangler pages deploy site --project-name="$CF_PROJECT" --branch=preview

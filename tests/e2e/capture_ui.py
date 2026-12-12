@@ -99,6 +99,12 @@ with sync_playwright() as pw:
     assert p.locator("#analysisMatrix table").count()==0
     p.locator("#analysisIndex").fill("100")
     assert p.locator("#analysisExport").is_enabled()
+    p.locator("#analysisPlotStability").click()
+    assert p.locator(".plot-card").count()==1
+    assert "Stability" in p.locator(".plot-card").inner_text()
+    with p.expect_download() as info:
+        p.locator("#saveBinary").click()
+    info.value.save_as(out/"example-stability.rfproject")
     p.get_by_role("link",name="圖表工作區",exact=True).click()
     p.set_viewport_size({"width":390,"height":844})
     assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")

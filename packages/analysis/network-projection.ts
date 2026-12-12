@@ -1,14 +1,20 @@
 import {index,type NetworkView} from '../model/network';
 import type {Point} from '../model/point';
-import {rfModes,isAdvancedPhaseMode,type RfMode} from '../model/projection-version';
+import {rfModes,isAdvancedPhaseMode,isStabilityMode,type RfMode} from '../model/projection-version';
 import {projectComponent,type ProjectionPolicy} from '../rf-core/projection';
 import {unwrapDegrees,groupDelaySeconds} from '../rf-core/phase';
+import {networkSweep} from './network-sweep';
 
 /** Sample-index-preserving RF projection. Frequency stays in Hz until final X
  * conversion; group delay is in seconds regardless of the plotted X unit. */
 export function networkTrace(n:NetworkView,i:number,j:number,mode:RfMode,xScale=1,policy:ProjectionPolicy='legacy-v1'):Point[]{
  if(!Number.isFinite(xScale)||xScale<=0)throw Error('頻率比例錯誤');
  if(!Number.isInteger(i)||!Number.isInteger(j)||i<0||j<0||i>=n.ports||j>=n.ports||!rfModes.includes(mode))throw Error('埠超出範圍');
+ if(isStabilityMode(mode)){
+  if(policy!=='engineering-v2'||n.ports!==2||i!==0||j!==0)throw Error('穩定度需要工程 V2 與完整二埠資料');
+  const key=mode==='stability-k'?'k':mode==='stability-delta'?'absDelta':mode==='stability-mu'?'mu':'muPrime';
+  return Array.from(networkSweep(n,'stability'),q=>({x:q.frequencyHz/xScale,y:q.status==='ok'?(q.stability?.[key]??NaN):NaN}));
+ }
  if(isAdvancedPhaseMode(mode)){
   if(policy!=='engineering-v2')throw Error('展相與群延遲需要工程 V2');
   const frequency=Array.from(n.freqHz),principal=frequency.map((_,k)=>{

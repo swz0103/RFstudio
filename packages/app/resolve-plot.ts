@@ -5,12 +5,12 @@ import {validatePointCount} from '../chart/curve-render';
 import type {Point} from '../model/point';
 import {networkTrace} from '../analysis/network-projection';
 import {curveMath,phaseCurveMath} from '../analysis/curve-operations';
-import {validateProjectionVersion,projectionPolicy,rfModes,rfModeLabels,isAdvancedPhaseMode,type RfMode} from '../model/projection-version';
+import {validateProjectionVersion,projectionPolicy,rfModes,rfModeLabels,isRestrictedRfMode,isStabilityMode,type RfMode} from '../model/projection-version';
 function numericIndex(s:string):number{if(!/^(0|[1-9]\d*)$/.test(s)||!Number.isSafeInteger(Number(s)))throw Error('資料索引格式錯誤');return Number(s)}
 export function tableChoice(mode:string):{sheet:number;x:number}{const a=mode.split(':');if(a[0]!=='table'||!(a.length===2||a.length===3))throw Error('表格設定錯誤');return a.length===2?{sheet:0,x:numericIndex(a[1])}:{sheet:numericIndex(a[1]),x:numericIndex(a[2])}}
 export function validateSelection(input:TraceInput,data:ParsedView,kind:Plot['kind']){
  const version=validateProjectionVersion(input.projectionVersion,input.mode);
- if(data.net){const parts=input.param.split(',');if(parts.length!==2)throw Error('S 參數設定錯誤');const [i,j]=parts.map(numericIndex);if(i>=data.net.ports||j>=data.net.ports||!rfModes.includes(input.mode as RfMode))throw Error('S 參數設定錯誤');if(isAdvancedPhaseMode(input.mode)&&kind!=='xy')throw Error('展相與群延遲僅支援直角座標圖');return {kind:'network' as const,net:data.net,i,j,mode:input.mode as RfMode,policy:projectionPolicy(version)};}
+ if(data.net){const parts=input.param.split(',');if(parts.length!==2)throw Error('S 參數設定錯誤');const [i,j]=parts.map(numericIndex);if(i>=data.net.ports||j>=data.net.ports||!rfModes.includes(input.mode as RfMode))throw Error('S 參數設定錯誤');if(isStabilityMode(input.mode)&&(data.net.ports!==2||input.param!=='0,0'))throw Error('穩定度需要完整二埠資料與固定索引');if(isRestrictedRfMode(input.mode)&&kind!=='xy')throw Error('進階 RF 分析僅支援直角座標圖');return {kind:'network' as const,net:data.net,i,j,mode:input.mode as RfMode,policy:projectionPolicy(version)};}
  if(version!==undefined)throw Error('表格不支援 RF 數值投影');if(kind!=='xy')throw Error('史密斯圖及極座標圖需使用複數 SnP 資料');const y=numericIndex(input.param),{sheet,x}=tableChoice(input.mode),table=data.sheets?.[sheet]??(sheet===0?data.table:undefined);if(!table||x>=table.columns.length||y>=table.columns.length)throw Error('資料欄位錯誤');return {kind:'table' as const,table,x,y};
 }
 /** Convert persisted trace descriptors to data without DOM or mutable global state. */
@@ -28,7 +28,7 @@ export function resolveCurves(plot:Plot,lookup:(sourceId:string)=>ParsedView|und
   let value:ReturnType<typeof base>;
   if(t.derivation){
    if(plot.kind!=='xy')throw Error('衍生曲線僅支援直角座標圖');
-   const d=t.derivation;if([t.mode,d.a.mode,d.b.mode].some(isAdvancedPhaseMode))throw Error('展相與群延遲尚不支援衍生運算');if(t.projectionVersion!==d.a.projectionVersion||d.a.projectionVersion!==d.b.projectionVersion)throw Error('衍生曲線數值投影版本不一致');const a=base(d.a),b=base(d.b);
+   const d=t.derivation;if([t.mode,d.a.mode,d.b.mode].some(isRestrictedRfMode))throw Error('進階 RF 分析尚不支援衍生運算');if(t.projectionVersion!==d.a.projectionVersion||d.a.projectionVersion!==d.b.projectionVersion)throw Error('衍生曲線數值投影版本不一致');const a=base(d.a),b=base(d.b);if(Boolean(lookup(d.a.sourceId)?.net)!==Boolean(lookup(d.b.sourceId)?.net))throw Error('RF 與表格資料不能僅依欄名判定工程量相同');
    if(a.phase!==b.phase||a.xLabel!==b.xLabel||a.yLabel!==b.yLabel)throw Error('運算欄位不一致');
    if(['mul','div'].includes(d.op)&&/dB|相位|°/i.test(a.yLabel))throw Error('對數或相位數值不支援乘除');
    const points=a.phase?phaseCurveMath(a.points,b.points,d.op):curveMath(a.points,b.points,d.op);

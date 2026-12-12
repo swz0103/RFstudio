@@ -1,15 +1,15 @@
 import type {Plot} from './plot';
-import {isAdvancedPhaseMode} from './projection-version';
+import {isRestrictedRfMode,isStabilityMode} from './projection-version';
 type Trace=Plot['traces'][number];
 type Axis='left'|'right';
-function compatible(a:string,b:string){return !isAdvancedPhaseMode(a)&&!isAdvancedPhaseMode(b)||a===b;}
+function compatible(a:string,b:string){return !isRestrictedRfMode(a)&&!isRestrictedRfMode(b)||a===b||isStabilityMode(a)&&isStabilityMode(b);}
 /** Advanced RF quantities must not share an axis with unrelated quantities.
  * Legacy mixed axes are deliberately unchanged. Hidden curves count as well. */
 export function validateAdvancedAxes(traces:readonly Trace[]){
  for(const axis of ['left','right'] as const){
   const modes=traces.filter(t=>(t.axis??'left')===axis).map(t=>t.mode);
-  const advanced=modes.find(isAdvancedPhaseMode);
-  if(advanced!==undefined&&modes.some(m=>!compatible(m,advanced)))throw Error('展相與群延遲需要獨立 Y 軸；請使用另一軸或另建圖表');
+  const advanced=modes.find(isRestrictedRfMode);
+  if(advanced!==undefined&&modes.some(m=>!compatible(m,advanced)))throw Error('不同工程量需要獨立 Y 軸；請使用另一軸或另建圖表');
  }
 }
 export function axisForNewTrace(traces:readonly Trace[],mode:string):Axis{

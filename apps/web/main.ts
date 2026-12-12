@@ -31,7 +31,7 @@ import {intersections,curveCsv,MathOp} from '../../packages/chart/operations';
 import {clearViewportTools} from './viewport-controls';
 import {Plot,Curve,renderPlot} from '../../packages/chart/multi';import {packJsonProject} from '../../packages/project/workspace';
 import type {TraceInput} from '../../packages/model/plot';
-import {rfModes,rfModeLabels,isAdvancedPhaseMode,type RfMode} from '../../packages/model/projection-version';
+import {rfModes,rfModeLabels,isAdvancedPhaseMode,isRestrictedRfMode,isStabilityMode,stabilityModes,type RfMode} from '../../packages/model/projection-version';
 import {axisForNewTrace} from '../../packages/model/rf-axis-policy';
 import {trace,svg} from '../../packages/chart/xy';import {storeSources,listSources,readSource,Source} from '../../packages/platform/storage';
 type Parsed=ParsedView;let workerFallback=false;
@@ -62,21 +62,22 @@ function option(s:HTMLSelectElement,value:string,label:string){const o=document.
 /** DOM controls propose a selection. The controller owns the accepted selection. */
 function defaultPreview(s:Source):TraceInput{
  const data=parsed(s),prior=workspace.presentation.view;
- if(data.net){const previous=prior?.mode;const strict=prior?.projectionVersion===2;const candidate=previous&&rfModes.includes(previous as RfMode)?previous:mode.value;const chosen=isAdvancedPhaseMode(candidate)&&!strict?'phase':candidate;return {sourceId:s.id,param:'0,0',mode:chosen,...(strict?{projectionVersion:2 as const}:{})};}
+ if(data.net){const previous=prior?.mode;const strict=prior?.projectionVersion===2;const candidate=previous&&rfModes.includes(previous as RfMode)?previous:mode.value;const chosen=isRestrictedRfMode(candidate)&&(!strict||isStabilityMode(candidate)&&data.net.ports!==2)?'phase':candidate;return {sourceId:s.id,param:'0,0',mode:chosen,...(strict?{projectionVersion:2 as const}:{})};}
  return {sourceId:s.id,param:String(Math.min(1,data.table.columns.length-1)),mode:'table:0:0'};
 }
 function verifyPreview(v:TraceInput){const data=lookupParsedSource(v.sourceId);if(!data)throw Error('圖表來源錯誤');validateSelection(v,data,'xy');}
 function renderPreview(){
  const view=workspace.presentation.view,s=workspace.sources.find(v=>v.id===view?.sourceId);
  const sh=$<HTMLSelectElement>('sheet'),x=$<HTMLSelectElement>('xcol'),projection=$<HTMLSelectElement>('projectionVersion');
- sh.replaceChildren();x.replaceChildren();select.replaceChildren();sh.hidden=true;x.hidden=true;mode.hidden=false;projection.hidden=true;projection.value='1';
+ sh.replaceChildren();x.replaceChildren();select.replaceChildren();select.disabled=false;sh.hidden=true;x.hidden=true;mode.hidden=false;projection.hidden=true;projection.value='1';
  if(!s||!view){$('chart').replaceChildren();$('title').textContent='直角座標圖';$('info').textContent='尚未選取';$('source').textContent='';return;}
  const data=parsed(s),sel=validateSelection(view,data,'xy');
  if(sel.kind==='network'){
   const {net,i,j}=sel;
   for(let a=0;a<net.ports;a++)for(let b=0;b<net.ports;b++)option(select,a+','+b,`S${a+1},${b+1}`);
   select.value=view.param;mode.value=view.mode;projection.hidden=false;projection.value=String(view.projectionVersion??1);
-  for(const opt of Array.from(mode.options))if(isAdvancedPhaseMode(opt.value))opt.disabled=view.projectionVersion!==2;
+  for(const opt of Array.from(mode.options))if(isRestrictedRfMode(opt.value))opt.disabled=view.projectionVersion!==2||(isStabilityMode(opt.value)&&net.ports!==2);
+  select.disabled=isStabilityMode(view.mode);
   $('info').textContent=`${net.ports} 埠 · ${net.freqHz.length} 點 · ${net.z0[0].re} Ω`;
   $('chart').innerHTML=svg(trace(net,i,j,sel.mode,1,sel.policy),sel.mode,'頻率 (GHz)',1e9,rfModeLabels[sel.mode]);
  }else{
@@ -88,7 +89,7 @@ function renderPreview(){
   $('info').textContent=`${table.columns.length} 欄 · ${table.rows.length} 列`;
   $('chart').innerHTML=svg(table.rows.map(r=>({x:r[sel.x]??NaN,y:r[sel.x]===null?NaN:r[sel.y]??NaN})),'',table.columns[sel.x],1,table.columns[sel.y]);
  }
- $('source').textContent=s.id;$('title').textContent=select.selectedOptions[0]?.textContent+' · '+sourceLabel(s);
+ $('source').textContent=s.id;$('title').textContent=(isStabilityMode(view.mode)?rfModeLabels[view.mode]:select.selectedOptions[0]?.textContent)+' · '+sourceLabel(s);
 }
 function setPreview(view:TraceInput|null){
  workspace.setPresentation({...workspace.presentation,view},verifyPreview);syncSaveState();renderPreview();
@@ -99,7 +100,7 @@ function updatePreview(sheetChanged=false){
  const view=workspace.presentation.view;if(!view)return;
  try{
   const data=lookupParsedSource(view.sourceId);if(!data)throw Error('圖表來源錯誤');
-  if(data.net){const strict=$<HTMLSelectElement>('projectionVersion').value==='2';if(!strict&&isAdvancedPhaseMode(mode.value))throw Error('展相與群延遲需要工程 V2；請先選擇其他曲線形式');setPreview({sourceId:view.sourceId,param:select.value,mode:mode.value,...(strict?{projectionVersion:2 as const}:{})});}
+  if(data.net){const strict=$<HTMLSelectElement>('projectionVersion').value==='2';if(!strict&&isRestrictedRfMode(mode.value))throw Error('進階 RF 分析需要工程 V2；請先選擇其他曲線形式');setPreview({sourceId:view.sourceId,param:isStabilityMode(mode.value)?'0,0':select.value,mode:mode.value,...(strict?{projectionVersion:2 as const}:{})});}
   else{
    const sheet=Number($<HTMLSelectElement>('sheet').value||0),table=data.sheets?.[sheet]??(sheet===0?data.table:undefined);
    if(!table)throw Error('資料欄位錯誤');
@@ -266,7 +267,7 @@ function operationPanel(p:Plot,curves:Curve[]){
   const d=document.createElement('details');const sum=document.createElement('summary');sum.textContent='數據操作與匯出';d.append(sum);
   const r=document.createElement('div');r.className='plot-controls';const a=document.createElement('select'),b=document.createElement('select');a.setAttribute('aria-label','曲線 A');b.setAttribute('aria-label','曲線 B');for(const c of curves){option(a,c.id,c.name);option(b,c.id,c.name)}b.selectedIndex=Math.min(1,curves.length-1);
   r.append(a,btn('匯出曲線 CSV',()=>{const c=curves.find(c=>c.id===a.value)!;download(new Blob(['\ufeff',curveCsv(c.name,p.kind==='xy'?c.xLabel??'X':'實部',p.kind==='xy'?c.yLabel??'Y':'虛部',c.points)],{type:'text/csv;charset=utf-8'}),'rf-curve.csv')}));
-  if(p.kind==='xy'&&curves.length>=2){r.append(b,btn('曲線交點',()=>{const x=curves.find(c=>c.id===a.value)!,y=curves.find(c=>c.id===b.value)!;if(x.id===y.id||x.xLabel!==y.xLabel||x.yLabel!==y.yLabel||(x.axis??'left')!==(y.axis??'left'))throw Error('請選擇不同曲線，且 X／Y 欄位單位及座標軸需一致');if([a.value,b.value].some(id=>p.traces.find(t=>t.id===id)?.mode==='phase-unwrapped'))throw Error('展相區段的相位基準可能不同，暫不支援曲線交點');const q=intersections(x.points,y.points);status.textContent=q.points.length||q.coincident.length?`交點：${q.points.slice(0,30).map(v=>`(${v.x.toPrecision(7)}, ${v.y.toPrecision(7)})`).join('、')}；重合區間 ${q.coincident.length} 組${q.points.length>30?'（僅顯示前 30 點）':''}`:'無交點'}));}
+  if(p.kind==='xy'&&curves.length>=2){r.append(b,btn('曲線交點',()=>{const x=curves.find(c=>c.id===a.value)!,y=curves.find(c=>c.id===b.value)!;if(x.id===y.id||x.xLabel!==y.xLabel||x.yLabel!==y.yLabel||(x.axis??'left')!==(y.axis??'left'))throw Error('請選擇不同曲線，且 X／Y 欄位單位及座標軸需一致');if([a.value,b.value].some(id=>['phase','phase-unwrapped'].includes(p.traces.find(t=>t.id===id)?.mode??'')))throw Error('主值相位或展相區段的基準可能產生假交點，暫不支援相位曲線交點');const q=intersections(x.points,y.points);status.textContent=q.points.length||q.coincident.length?`交點：${q.points.slice(0,30).map(v=>`(${v.x.toPrecision(7)}, ${v.y.toPrecision(7)})`).join('、')}；重合區間 ${q.coincident.length} 組${q.points.length>30?'（僅顯示前 30 點）':''}`:'無交點'}));}
   if(p.kind==='xy'&&curves.length>=2){const op=document.createElement('select');op.setAttribute('aria-label','曲線運算');for(const [v,l] of [['add','A + B'],['sub','A − B'],['mul','A × B'],['div','A ÷ B']])option(op,v,l);r.append(op,btn('建立衍生曲線',()=>{const x=p.traces.find(t=>t.id===a.value),y=p.traces.find(t=>t.id===b.value);if(!x||!y||x.id===y.id||x.derivation||y.derivation)throw Error('請選擇兩條不同的原始曲線（暫不支援連鎖運算）');const symbol={add:'+',sub:'−',mul:'×',div:'÷'}[op.value as MathOp];const input=(t:typeof x)=>({sourceId:t.sourceId,param:t.param,mode:t.mode,...(t.projectionVersion===2?{projectionVersion:2 as const}:{})});const t={...x,id:uid(),name:`${x.name} ${symbol} ${y.name}`,color:palette[p.traces.length%palette.length],hidden:false,derivation:{version:1 as const,op:op.value as MathOp,a:input(x),b:input(y)}};if(dispatchPlotCommand({type:'trace-add',plotId:p.id,trace:t}))status.textContent='已建立衍生曲線；原始資料未變更'}));}d.append(r);if(p.markers.length)d.append(markerOperations(p,curves,lookupParsedSource,plotActions));return d;
 }
 
@@ -296,12 +297,16 @@ const plotActions:PlotRenderActions={
   const view=workspace.presentation.view;if(!view)throw Error('請先匯入資料');
   const source=workspace.sources.find(s=>s.id===view.sourceId)!;
   const axis=axisForNewTrace(p.traces,view.mode);
-  const trace={id:uid(),...view,...(axis==='right'?{axis}:{}),name:sourceLabel(source)+' · '+(select.selectedOptions[0]?.textContent??'')+(isAdvancedPhaseMode(view.mode)?' · '+rfModeLabels[view.mode as RfMode]:''),color:palette[p.traces.length%palette.length]};
+  const trace={id:uid(),...view,...(axis==='right'?{axis}:{}),name:sourceLabel(source)+' · '+(isStabilityMode(view.mode)?rfModeLabels[view.mode]: (select.selectedOptions[0]?.textContent??'')+(isAdvancedPhaseMode(view.mode)?' · '+rfModeLabels[view.mode as RfMode]:'')),color:palette[p.traces.length%palette.length]};
   dispatchPlotCommand({type:'trace-add',plotId:p.id,trace});
  },
  duplicatePlot(plotId){const id=uid();dispatchPlotCommand({type:'duplicate',id:plotId,newId:id},workspace.presentation.plotView===undefined?undefined:id)},
  exportPng(p,curves){void workspaceTask(async()=>{await exportPng(p,curves);status.textContent='已匯出 PNG'})}
 };
-refreshNetworkAnalysis=initNetworkAnalysis({sources:()=>workspace.sources,active:()=>workspace.presentation.view?.sourceId??'',lookup:lookupParsedSource,run:workspaceTask});
+refreshNetworkAnalysis=initNetworkAnalysis({sources:()=>workspace.sources,active:()=>workspace.presentation.view?.sourceId??'',lookup:lookupParsedSource,run:workspaceTask,plotStability(id){
+ const s=workspace.sources.find(s=>s.id===id);if(!s||lookupParsedSource(id)?.net?.ports!==2)return false;
+ const p:Plot={id:uid(),title:'Stability · '+sourceLabel(s),kind:'xy',grid:'z',traces:stabilityModes.map((mode,i)=>({id:uid(),sourceId:id,param:'0,0',mode,projectionVersion:2,name:rfModeLabels[mode],color:palette[i%palette.length]})),markers:[]};
+ if(!dispatchPlotCommand({type:'add',plot:p},p.id))return false;navigateWorkspace('#plotWorkspace');return true;
+}});
 initWorkspaceShell();
 renderPlots();
