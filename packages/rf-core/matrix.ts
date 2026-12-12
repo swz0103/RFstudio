@@ -10,7 +10,7 @@ const zero=():Complex=>({re:0,im:0});
 function shape(a:ComplexMatrix,rows:number,cols:number){if(a.length!==rows||a.some(r=>r.length!==cols))throw Error('複數矩陣尺寸錯誤');for(const r of a)for(const z of r)assertComplex(z);}
 function norm(a:ComplexMatrix){return Math.max(...a.map(row=>row.reduce((s,z)=>s+magnitude(z),0)));}
 function componentMax(a:ComplexMatrix){let s=0;for(const row of a)for(const z of row)s=Math.max(s,Math.abs(z.re),Math.abs(z.im));return s;}
-function normalized(a:ComplexMatrix,s:number):Complex[][]{return a.map(row=>row.map(z=>{const v={re:z.re/s,im:z.im/s};assertComplex(v);return v;}));}
+function normalized(a:ComplexMatrix,s:number):Complex[][]{return a.map(row=>row.map(z=>{const v={re:z.re/s,im:z.im/s};assertComplex(v);if((z.re!==0&&v.re===0)||(z.im!==0&&v.im===0))throw new MatrixSolveError('range','矩陣正規化會遺失非零分量');return v;}));}
 export function identity(n:number):Complex[][]{
  if(!Number.isSafeInteger(n)||n<1||n>16)throw Error('矩陣階數須為 1–16');
  return Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>({re:i===j?1:0,im:0})));

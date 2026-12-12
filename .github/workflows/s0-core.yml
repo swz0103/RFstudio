@@ -33,6 +33,11 @@ jobs:
           npm ci
           npm test
           test -s release/RF_Studio_R2_M1_preview.html
+      - name: Independent NumPy RF matrix reference
+        run: |
+          python3 -m venv "$RUNNER_TEMP/rf-reference"
+          "$RUNNER_TEMP/rf-reference/bin/python" -m pip install numpy==2.3.5
+          "$RUNNER_TEMP/rf-reference/bin/python" tests/reference_network_matrix.py
       - name: Record RF workspace diagnostic benchmark
         run: npm run benchmark:workspace
       - name: Regression runner orchestration

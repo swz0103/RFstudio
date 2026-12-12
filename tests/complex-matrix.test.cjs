@@ -3,7 +3,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const c=require('../build/packages/rf-core/complex');
 const {solveComplexMatrix,identity,MatrixSolveError}=require('../build/packages/rf-core/matrix');
-const {sampleNetworkMatrix}=require('../build/packages/rf-core/network-matrix');
+const {sampleNetworkMatrix,matrixToScattering}=require('../build/packages/rf-core/network-matrix');
 const {parseTouchstone}=require('../build/packages/parsers/touchstone');
 const z=(re,im=0)=>({re,im});
 const near=(x,y)=>assert.ok(Math.abs(x-y)<=1e-12+1e-10*Math.abs(y),x+' != '+y);
@@ -57,4 +57,22 @@ test('asymmetric two-port conversion agrees with independent hand-derived matrix
  const Y=sampleNetworkMatrix(n,0,'y').value;
  for(let i=0;i<2;i++)for(let j=0;j<2;j++){let s=z(0);for(let k=0;k<2;k++)s=c.add(s,c.mul(Z[i][k],Y[k][j]));nearZ(s,z(i===j?1:0));}
  assert.throws(()=>sampleNetworkMatrix({...n,z0:[z(50),z(75)]},0,'z'),/共同/);
+});
+
+test('matrix normalization must not silently erase a finite nonzero component',()=>{
+ assert.throws(()=>solveComplexMatrix([[z(1e308,1e-308)]],[[z(1e308)]]),e=>e.reason==='range');
+ assert.throws(()=>solveComplexMatrix([[z(1e308)]],[[z(1e-308)]]),e=>e.reason==='range');
+});
+test('Z/Y to S roundtrip, matched/open/short limits and singular active denominator',()=>{
+ const n=parseTouchstone('a.s2p','# Hz S RI R 75\\n1 .2 .3 .4 -.2 .05 .1 -.1 .2'.replace('\\n','\n'));
+ for(const kind of ['z','y']){
+  const m=sampleNetworkMatrix(n,0,kind).value;
+  const r=matrixToScattering(m,kind,75);
+  for(let i=0;i<2;i++)for(let j=0;j<2;j++){const k=2*(i*2+j);nearZ(r.value[i][j],z(n.data[k],n.data[k+1]));}
+ }
+ nearZ(matrixToScattering([[z(75)]],'z',75).value[0][0],z(0));
+ nearZ(matrixToScattering([[z(0)]],'z',75).value[0][0],z(-1));
+ nearZ(matrixToScattering([[z(0)]],'y',75).value[0][0],z(1));
+ assert.throws(()=>matrixToScattering([[z(-75)]],'z',75),e=>e.reason==='singular');
+ assert.throws(()=>matrixToScattering([[z(1)]],'z',0));
 });

@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.19（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.20（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **基準提交：** `63b9c31fa6041451fb02d7ef8135ed2f52b275da`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -347,6 +347,12 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - `rf-core/complex.ts` 有限 RI 加減乘除、共軛、比例與幅度；乘除以各 RI 分量的二次冪 mantissa/exponent 表示極端中間乘積，避免整個複數正規化時抹除微小分量；純實／純虛除數採直接比例，極端結果超界明示拒絕。覆盤新增 1e308+j1e-308 除以 1 或 j 的反例。IEEE754 下溢與極端混合尺度的精度仍有限，不宣稱任意精度。
 - `rf-core/matrix.ts` 1–16 階複數 LU partial pivoting、多 RHS、infinity norm reciprocal condition 估計及相對 backward residual；預設 min rcond=1e-12、max residual=1e-10（可明示調整，非量測誤差保證），不加入 epsilon 或 diagonal loading。病態、奇異、殘差及範圍各有診斷；無隱式偽逆。全矩陣有限且不修改輸入。
 - `rf-core/network-matrix.ts` 單一頻率樣本的共同正實數 Z0 power-wave S→Z/Y，解 `(I-S) X=I+S` 或反式後比例轉換；拒絕缺值、混合/複數 Z0 及奇異矩陣。非 scalar reflection impedance；尚未加入 UI、全頻率批次、Z/Y→S、ABCD、級聯或 calibration。獨立 scalar/2-port 解析 fixture 與極端/病態測試，外部 RF 函式庫交叉驗證與 bench 仍未完成。
+
+### 10.13 雙向網路轉換與獨立矩陣參考
+
+- [CI 48980531630](https://github.com/swz0103/RFstudio/actions/runs/48980531630)：238/238 Node、9/9 runner、30/30 browser，viewport/CSS 封裝及複數核心全數驗收。
+- `matrixToScattering` 完成共同正實數 Z0 power-wave Z/Y→S；與原 S→Z/Y 採相同 LU、rcond/residual policy。矩陣與參考阻抗正規化若直接把非零 RI 分量變為零，明示 range 或轉換錯誤；不默默接受錯誤零值。仍非任意精度、未含 renormalization、複數 Z0、ABCD 或掃頻 UI；單埠 rcond=1 不代表接近開路時對量測不確定度不敏感。
+- 新增獨立 NumPy 2.3.5/LAPACK 參考程式：1/2/4/8/16 ports、50/75 Ω、兩種幅度、Z/Y 40 組（各包含正逆轉換與 rcond）；CI isolated venv 驗證，預期值不由產品實作產生。本次尚待實際 CI；scikit-rf 及真實 VNA 仍未驗證。
 
 ## 11. 依賴導向的開發順序
 
