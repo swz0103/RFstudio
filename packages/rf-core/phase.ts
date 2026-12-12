@@ -40,8 +40,9 @@ export function groupDelaySeconds(frequencyHz:readonly number[],principalDegrees
  if(frequencyHz.length!==principalDegrees.length)throw Error('頻率與相位長度不一致');
  let previous=-Infinity;
  for(const f of frequencyHz){if(!Number.isFinite(f)||f<0||f<=previous)throw Error('頻率須非負且嚴格遞增');previous=f;}
- const phase=unwrapDegrees(principalDegrees),out=Array<number>(phase.length).fill(NaN);
- const slope=(a:number,b:number)=>(phase[b]-phase[a])/(frequencyHz[b]-frequencyHz[a])/(-360);
+ const phase=principalDegrees,out=Array<number>(phase.length).fill(NaN);
+ // Local phase increments avoid subtracting two large accumulated phase values.
+ const slope=(a:number,b:number)=>{const step=wrappedPhaseDelta(phase[a],phase[b]),df=frequencyHz[b]-frequencyHz[a],q=step/df;return Number.isFinite(q)?q/(-360):(step/(-360))/df;};
  for(let i=0;i<phase.length;){
   if(!Number.isFinite(phase[i])){i++;continue;}
   const start=i;while(i<phase.length&&Number.isFinite(phase[i]))i++;

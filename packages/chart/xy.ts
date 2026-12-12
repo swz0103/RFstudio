@@ -1,8 +1,7 @@
-import {NetworkView,index} from '../model/network';
 import type {Point} from '../model/point';
-import {projectComponent,type ProjectionMode,type ProjectionPolicy} from '../rf-core/projection';
 export type {Point} from '../model/point';
-export function trace(n:NetworkView,i:number,j:number,mode:ProjectionMode,xScale=1,policy:ProjectionPolicy='legacy-v1'):Point[]{if(!Number.isFinite(xScale)||xScale<=0)throw Error('頻率比例錯誤');if(!Number.isInteger(i)||!Number.isInteger(j)||i<0||j<0||i>=n.ports||j>=n.ports||!['db','mag','phase','re','im'].includes(mode))throw Error('埠超出範圍');return Array.from(n.freqHz,(x,k)=>{const a=index(n,k,i,j),re=n.data.at(a)!,im=n.data.at(a+1)!;return {x:x/xScale,y:!n.mask.at(a/2)!?NaN:projectComponent(re,im,mode,policy)}})}
+// Compatibility entry point: numerical projection belongs to analysis.
+export {networkTrace as trace} from '../analysis/network-projection';
 /** Reduce valid runs independently; collapse consecutive invalid points to a single break. */
 export function downsample(p:Point[],width:number,valid:(q:Point)=>boolean=q=>Number.isFinite(q.x)&&Number.isFinite(q.y)):Point[]{
  if(!Number.isSafeInteger(width)||width<1)throw Error('降採樣寬度錯誤');

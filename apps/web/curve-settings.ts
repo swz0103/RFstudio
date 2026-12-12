@@ -1,5 +1,6 @@
 import type { Source } from '../../packages/model/source';
 import type { Plot } from '../../packages/model/plot';
+import {isAdvancedPhaseMode,rfModeLabels,type RfMode} from '../../packages/model/projection-version';
 import type { TracePatch } from '../../packages/app/plot-commands';
 import { traceStyleControls } from './trace-style-controls';
 import type { PlotControlActions } from './plot-control-actions';
@@ -58,6 +59,9 @@ export function curveSettings(p: Plot, byId: ReadonlyMap<string, Source>, action
             dispatch({type:'trace-remove',plotId:p.id,traceId:t.id});
         }));
         li.append(sourceCaption(t, byId));
+        if(isAdvancedPhaseMode(t.mode)){
+            const badge=document.createElement('small');badge.className='trace-origin';badge.textContent=rfModeLabels[t.mode as RfMode]+' · 工程 V2；不跨缺值，展相要求相鄰真實變化小於 180°';li.append(badge);
+        }
         if(['db','mag','phase','re','im'].includes(t.mode)){
             const badge=document.createElement('small');badge.className='trace-origin';badge.textContent='RF 數值規約：'+(t.projectionVersion===2?'工程 V2':'相容 V1');li.append(badge);
             if(p.kind==='xy'&&!t.derivation)li.append(btn(t.projectionVersion===2?'切換為相容 V1':'切換為工程 V2',()=>{

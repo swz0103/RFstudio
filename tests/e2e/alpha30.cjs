@@ -93,13 +93,41 @@ async function verifyProjection(page) {
  console.log('PASS: V4 engineering projection actual JSON/binary export and restored preview/trace');
 }
 
+async function verifyPhaseAnalysis(page) {
+ await upload(page,'#file','delay.s1p',Buffer.from('# GHz S MA R 75\n1 1 170\n1.1 1 134\n1.2 0 0\n1.3 1 -170\n1.4 1 154'));
+ await status(page,'已解析');await idle(page);
+ assert.equal(await page.locator('#mode option[value="group-delay"]').isDisabled(),true);
+ await page.selectOption('#projectionVersion','2');await page.selectOption('#mode','phase-unwrapped');
+ await page.click('#addPlot');
+ const chart=page.locator('.plot-card');
+ await chart.getByRole('button',{name:'加入曲線'}).click();
+ await page.selectOption('#mode','group-delay');await chart.getByRole('button',{name:'加入曲線'}).click();
+ const ops=chart.locator('details').filter({has:page.locator('summary',{hasText:'數據操作與匯出'})});
+ const csv=async()=>{
+  await ops.locator('summary').click();await ops.getByLabel('曲線 A').selectOption({index:1});
+  return download(page,ops.getByRole('button',{name:'匯出曲線 CSV'}));
+ };
+ const first=await csv(),rows=first.toString('utf8').trim().split('\r\n');
+ assert.match(rows[0],/群延遲 \(s\)/);
+ assert.equal(rows.length,6);assert.equal(rows[3].split(',')[1],'');
+ for(const k of [1,2,4,5])assert.ok(Math.abs(Number(rows[k].split(',')[1])-1e-9)<1e-20);
+ await chart.getByLabel('圖表類型').selectOption('smith');
+ assert.equal(await chart.getByLabel('圖表類型').inputValue(),'xy');
+ const json=JSON.parse(await download(page,page.locator('#saveProject')));assert.equal(json.version,4);
+ assert.deepEqual(json.plots[0].traces.map(t=>t.mode),['phase-unwrapped','group-delay']);
+ const binary=await download(page,page.locator('#saveBinary'));
+ await page.reload();await upload(page,'#project','delay.rfproject',binary);await status(page,'專案完整性驗證通過');await idle(page);
+ assert.equal(await page.locator('#mode').inputValue(),'group-delay');assert.deepEqual(await csv(),first);
+ console.log('PASS: advanced phase and group delay UI, gap-preserving CSV, incompatible Smith refusal and exact V4 reopen');
+}
+
 async function main() {
   const browser = await chromium.launch({
     executablePath: process.env.RF_CHROMIUM || undefined,
     args: ['--disable-background-networking']
   });
   try {
-    for (const verify of [verifyPhase, verifyOversize, verifyProjection]) {
+    for (const verify of [verifyPhase, verifyOversize, verifyProjection, verifyPhaseAnalysis]) {
       const page = await browser.newPage();
       page.setDefaultTimeout(45_000);
       const errors = [];
