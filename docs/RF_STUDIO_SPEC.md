@@ -284,6 +284,8 @@ VNA Cal Kit Parameter Extraction（C01/C04，優先於 TRL）：目標 Agilent E
 
 A 新增 bounded Reflection Offset Search（Delay/Loss 明示範圍，固定 Z0，129 distributed samples coarse/refine、最多4 distinct delay full-grid finalists，按 full-grid max/RMS 選候選，仍用原 fit tolerance，非全域最佳/唯一參數識別）。UI 顯示 finalist residual 與更新候選 offset，未達門檻不允許模型/參數匯出。E reflection fit 重用 offset line（原每點計算兩次，現一次），不改 mathematical output；需 paired benchmark 檢查時間和 RSS。Browser download anchor 下一個 task 移除、URL 10s revoke（原1s），補失敗診斷；不能宣稱已修復。CI 49014801601 core302/302，10k real measured operands cascade error4.743e-16、deembed1.103e-14、reembed2.421e-15、CSV/S2P exact；後段 METAS repeat download timeout 未部署。
 
+F 新增兩份 R&S ZVZ429 manufacturer-characterized verification S1P（Mismatch serial101170、Offset Short serial101183；Git blob pinned 52d0f63/0620702，0–40GHz 各163點，45MHz–6GHz各26點），公開來源 Hatab srm-calibration rev0141813。此為 characterized reference files，非 raw VNA measurement。已讀取全部326點，S11 dB ranges −23.11925..−19.23683 / −0.201883..0，phase slope trial delays 35.2055 / 49.9251 ps（非標準真值）。新增 independent scikit-rf reconstruction、bounded search residual gate、Chromium actual import/search/CSV test；CI 待驗，不宣稱 fit acceptance。
+
 ### 10.3 效能、交付與下一個工作切片
 
 CI 49011887388：296/296 core；repeat resolve 10k 3.546→0.0669 ms、100k 27.178→0.1295 ms（快取命中，非 DOM/paint），完整 binary pack S2P100k 16.29→10.76、S4P100k 32.72→24.82、S16P10k 65.77→31.99 ms；cold resolveRender 尚無大幅改善。新增單 entry SOLT Result Cache，僅不可變 admitted network snapshots 完全相同且 ≤10k rows 重用三種匯出；不同 DUT/standards/isolation 不重用，來源移除清除，保留完整 row/index/invalid/診斷與 export bytes；大於上限重新計算；不同 DUT coefficient reuse 待開發。新增 paired repeat benchmark 與 4,400 點 historical public browser cache hit 驗收，待 CI。
