@@ -31,10 +31,14 @@ def number(s):
     return float(s) if s else np.nan
 def numeric(actual,expected,atol=1e-10,rtol=1e-8):
     np.testing.assert_allclose(actual,expected,atol=atol,rtol=rtol,equal_nan=True)
-def bounds(a,engineering=False):
+def bounds(a,engineering=False,delay=False):
     lo,hi=np.min(a),np.max(a)
+    if delay:
+        magnitude=max(abs(lo),abs(hi));half=5e-13 if magnitude==0 else max(np.nextafter(0.,1.),magnitude*.025)
+        if hi-lo<2*half:
+            middle=lo+(hi-lo)/2;lo,hi=middle-half,middle+half
     if lo==hi: lo,hi=lo-.5,hi+.5
-    elif engineering:
+    elif engineering and not delay:
         half=5e-9*max(1,abs(lo),abs(hi))
         if hi-lo<2*half:
             middle=lo+(hi-lo)/2;lo,hi=middle-half,middle+half
@@ -55,11 +59,11 @@ def verify_path(svg,color,x,y,mode="xy",*,independent_rf=True):
     assert len(points)==int(good.sum()),(len(points),int(good.sum()))
     assert commands==["M" if i==0 or not good[i-1] else "L" for i in np.flatnonzero(good)]
     if not good.any(): return 0.
-    if mode=="xy":
+    if mode in ("xy","group-delay"):
         rect=svg.locator("clipPath[id^='plot-clip-'] rect")
         l,t,w,h=[float(rect.get_attribute(a)) for a in ("x","y","width","height")]
         assert (l,t,w,h)==(76,45,802,410)
-        a,b=bounds(x[good]);c,d=bounds(y[good],engineering=True)
+        a,b=bounds(x[good]);c,d=bounds(y[good],engineering=True,delay=mode=='group-delay')
         expected=np.column_stack([l+(x[good]-a)/(b-a)*w,t+h-(y[good]-c)/(d-c)*h])
     else:
         radius=202/max(1,np.ceil(np.max(np.hypot(x[good],y[good]))*10)/10)
@@ -152,6 +156,8 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
                     worst_geometry=max(worst_geometry,verify_path(plot.locator(".plot-canvas svg"),trace["color"],x,y,independent_rf=False))
                 except AssertionError as error:
                     raise AssertionError((upstream,mode,float(np.nanmin(y)),float(np.nanmax(y)),str(error))) from error
+            else:
+                worst_geometry=max(worst_geometry,verify_path(plot.locator(".plot-canvas svg"),trace["color"],x,y,"group-delay",independent_rf=False))
             count+=len(n)
             if mode=="mag":
                 k=len(n)//2

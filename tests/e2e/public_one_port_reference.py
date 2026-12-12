@@ -1,5 +1,6 @@
 """Independent scikit-rf one-port holdout validation, public tiered calibration."""
-import hashlib,json,subprocess,tempfile,urllib.request
+import csv,hashlib,io,json,os,subprocess,tempfile,urllib.request
+from playwright.sync_api import sync_playwright
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -40,4 +41,43 @@ with tempfile.TemporaryDirectory() as tmp:
     # The independent nominal delay-short standard is not used in the solve.
     # Deviation from nominal is reported, not conflated with algorithm error.
     result={"public_one_port_holdout":"tier1/measured/ds.s1p","points":len(rows),"start_Hz":n[6].f[0],"end_Hz":n[6].f[-1],"max_corrected_reference_error":float(np.max(np.abs(actual-expected))),"max_nominal_holdout_deviation":float(np.max(np.abs(actual-n[7].s[:,0,0]))),"max_term_error":terms,"sha256":hashes,"reference":rf.__version__}
+    # Actual browser import and explicit role selection, independent withheld DUT.
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(executable_path=os.environ.get("RF_CHROMIUM","/usr/bin/chromium"),args=["--no-sandbox"])
+        page=browser.new_page(accept_downloads=True);errors=[]
+        page.on("pageerror",lambda e:errors.append(str(e)))
+        page.goto((ROOT/"release/RF_Studio_R2_M1_preview.html").as_uri())
+        page.locator("#file").set_input_files(paths[:7])
+        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+        page.get_by_role("link",name="RF 分析",exact=True).click()
+        selectors=["solKnownShort","solKnownLoad","solKnownOpen","solMeasuredShort","solMeasuredLoad","solMeasuredOpen","solDut"]
+        for key,(name,_) in zip(selectors,FILES):
+            page.locator("#"+key).select_option(hashes[name])
+        def download(button):
+            with page.expect_download() as info:
+                page.locator("#"+button).click()
+            data=Path(info.value.path()).read_bytes()
+            page.wait_for_function("!document.querySelector('main > .bar').inert")
+            return data
+        csv_bytes=download("solCsv")
+        report=list(csv.DictReader(io.StringIO(csv_bytes.decode("utf-8-sig"))))
+        assert len(report)==len(expected) and all(q["status"]=="ok" for q in report)
+        assert np.array_equal([float(q["frequency_Hz"]) for q in report],n[6].f)
+        assert all(q["dut_sha256"]==hashes[FILES[6][0]] for q in report)
+        observed=np.array([complex(float(q["corrected_real"]),float(q["corrected_imag"])) for q in report])
+        np.testing.assert_array_equal(observed,actual)
+        assert download("solCsv")==csv_bytes
+        snp=download("solTouchstone");assert download("solTouchstone")==snp
+        out=Path(tmp)/"corrected.s1p";out.write_bytes(snp)
+        corrected=rf.Network(str(out))
+        np.testing.assert_array_equal(corrected.f,n[6].f)
+        np.testing.assert_array_equal(corrected.s[:,0,0],actual)
+        # Reusing a solve input as holdout must be rejected before export.
+        page.locator("#solDut").select_option(hashes[FILES[3][0]])
+        page.locator("#solCsv").click()
+        page.wait_for_function("document.querySelector('#solStatus').textContent.includes('不同來源')")
+        assert not errors,errors
+        browser.close()
+        result["browser_corrected_reference_error"]=float(np.max(np.abs(observed-expected)))
+        result["browser_csv_s1p_byte_exact"]=True
     print(json.dumps(result),flush=True)

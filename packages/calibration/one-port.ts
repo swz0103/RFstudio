@@ -38,7 +38,7 @@ export function* calibrateOnePort(known:readonly NetworkView[],measured:readonly
  const networks=[...known,...measured,dut],count=dut.freqHz.length,z=dut.z0[0]?.re;
  if(!count||count>50000)throw Error('SOL 頻點容量須介於 1–50000');
  for(const n of networks){
-  if(n.ports!==1||n.waveDef!=='power'||n.z0.length!==1||!Number.isFinite(z)||z<=0||n.z0[0].re!==z||n.z0[0].im!==0||n.freqHz.length!==count)throw Error('SOL 需要相同正實數參考阻抗與一埠頻率網格');
+  if(n.ports!==1||n.waveDef!=='power'||n.z0.length!==1||!Number.isFinite(z)||z<=0||n.z0[0].re!==z||n.z0[0].im!==0||n.freqHz.length!==count||n.data.length!==2*count||n.mask.length!==count)throw Error('SOL 需要相同正實數參考阻抗與一埠頻率網格');
  }
  let previous=-Infinity;
  for(let k=0;k<count;k++){
