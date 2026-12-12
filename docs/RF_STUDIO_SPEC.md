@@ -236,7 +236,7 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 |---|---|---|
 | F01 Data Plot | 1–16 埠及數值表格匯入、XY/Smith/Polar、雙軸、樣式、marker、曲線運算、多圖、CSV/SVG/PNG/ZIP | 明示量綱、鏈式衍生、完整圖例/模板、列印、真實大檔與跨瀏覽器；任意主值/展相交點暫拒絕，RF/表格混用須拒絕 |
 | F02 RF Analysis | 工程 V2、展相/群延遲、S/Z/Y/ABCD、K/Δ/μ/μ′、matched GT/MAG/MSG 掃頻及持久 XY、單頻 Source/Load Smith 穩定區 | 任意終端掃頻 UI、全頻穩定判決、持久多頻穩定圓疊圖與獨立公開座標驗證；小訊號結果非大訊號穩定保證 |
-| F03 Calibration | SOL 三項核心、七來源暫態選取、診斷 CSV、校正 S1P、前後比較數值 CSV、非理想模型 S1P | 可重用係數核心通過 278/278 core，暫態 Web 重用本輪新增待 CI；十二項 SOLT 單點 apply/embed 與理想 Thru 係數求解本輪新增待 CI；持久 session、校正套件多項式、超定最小平方、SOLT 全頻段核心本輪新增待 CI；SOLT UI、已知非理想 Thru 單點求解本輪新增待 CI；PCB 萃取、TRL、Multiline TRL、實機驗證均未完成 |
+| F03 Calibration | SOL 三項核心、暫態 Web 係數重用、診斷 CSV/S1P/比較 CSV、標準模型；十二項單頻與理想/已知非理想 Thru、全頻 SOLT 4,400 點公開量測通過兩套獨立參考；Web SOLT 三種匯出本輪新增待 CI | 持久 session、完整校正套件多項式、超定最小平方、一般雙向非理想實測、PCB 萃取、TRL、Multiline TRL、實機驗證 |
 | F04 De-embedding | 二埠級聯及去嵌入單點核心、獨立 NumPy 參考 | 全頻工作流程、fixture 定向/追溯、公開 IEEE370/實測資料、UI/匯出 |
 | F05 RF Tools | 基礎 RF 數學函式及分析投影 | 獨立完整工程工具介面及功能驗收 |
 | F06 Circuit Drawing | 規劃 | 可編輯元件、wire/net、向量匯出、Undo/Redo；不含模擬 |
@@ -250,7 +250,7 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - 舊 Alpha 0.30 SVG/PNG 不要求 byte-exact，明示精度變更；現行重開/重匯出須精確一致。現有合成 3200/3201/10001/40001/100000/1000000 點核心測試驗證峰值、凹口、缺值、順序與降採樣；不等於百萬點瀏覽器支援。公開 fixture >3200 點降採樣、雙 Y/log、穩定圓、完整真實大資料與跨瀏覽器驗收仍須擴增。
 - SOL 恰三組已知及實測標準，同正實 Z0、完全相同嚴格遞增頻率、1–50000 點；rcond/殘差與近奇異拒絕，任何失敗保留 index/frequency/diagnostic，不補值。校正後 S1P 任何無效點拒絕；數值比較 CSV 缺值留空及 correction_valid 0/1，完整文字診斷由診斷 CSV 保存。常數 Open C、Short L、被動 R+jX、matched offset 單程 delay/loss 非完整商用 kit；不參與求解的 DUT/verify standard 必須獨立驗證。資料快取以原始 SHA 作來源識別，不偽造衍生資料 hash。暫態 SOL 係數只保留一組，以六個唯讀標準來源物件身分比對；更換標準角色、移除或替換任一標準快照即清除；DUT、無關來源匯入、別名及匯出格式變更可重用。每次工作區 refresh 以六個選取物件身分校驗，即使 ID/標籤不變。此改善待 CI。首次求解仍同步核心，無持久 session 或跨重開復用；本次 Web 接入待 CI。
 
-- 十二項 SOLT 初始核心（待 CI）：forward=port 1 驅動、reverse=port 2 驅動；每向 directivity/source match/reflection tracking/load match/transmission tracking/isolation，isolation 必須明示（可為零），共同正實 Z0 power-wave 矩陣。已知非理想 Thru 由 SOL 還原 loaded reflection，再求雙向 load match 與 transmission tracking；要求已知完整 S 矩陣及相同參考面、雙向非零傳輸，不假定互易或無損。理想 flush Thru 明確限定 S11=S22=0、S21=S12=1；兩埠 SOL 已先求解，不適用任意 PCB Thru。近奇異、追蹤過小及重新嵌入殘差拒絕；64 點 75Ω 合成 scikit-rf 2.0.0 比對待驗，非實測。參考 [TwelveTerm 定義與公式](https://scikit-rf-official.readthedocs.io/en/v2.0.0/_modules/skrf/calibration/calibration.html)。
+- 十二項 SOLT 初始核心：forward=port 1 驅動、reverse=port 2 驅動；每向 directivity/source match/reflection tracking/load match/transmission tracking/isolation，isolation 必須明示（可為零），共同正實 Z0 power-wave 矩陣。已知非理想 Thru 由 SOL 還原 loaded reflection，再求雙向 load match 與 transmission tracking；要求已知完整 S 矩陣及相同參考面、雙向非零傳輸，不假定互易或無損。理想 flush Thru 明確限定 S11=S22=0、S21=S12=1；兩埠 SOL 已先求解，不適用任意 PCB Thru。近奇異、追蹤過小及重新嵌入殘差拒絕；64 點 75Ω 合成三路交叉驗證通過，非實測。參考 [TwelveTerm 定義與公式](https://scikit-rf-official.readthedocs.io/en/v2.0.0/_modules/skrf/calibration/calibration.html)。
 
 ### 10.2 可重現驗收入口與證據
 
@@ -270,8 +270,9 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 
 校正文獻與公開資料：NIST [Accuracy of Lumped-element Calibrations for Four-sampler VNAs (1998)](https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=20227) 支持三個已知非理想反射標準與標準模型誤差評估；[Developing Models for Type N Coaxial VNA Calibration Kits](https://www.nist.gov/publications/developing-models-type-n-coaxial-vna-calibration-kits-within-nist-microwave-uncertainty) 提供物理模型及不確定度框架；[Multiline TRL Revealed](https://www.nist.gov/publications/multiline-trl-revealed) 與 [An Optimal Multiline TRL Calibration Algorithm](https://www.nist.gov/publications/optimal-multiline-trl-calibration-algorithm) 為 TRL 後續依據。只以實際可取得全文/公式及資料支援算法，不將論文引用視作數值通過。
 
+- Web SOLT 明示完整雙向或三接收器、理想或已知 S2P 標準、Isolation 零假設或實測；同一批原始快照產生三種匯出，不覆寫來源，診斷含原始來源 ID 與十二項係數，S2P 無效頻點拒絕，數值 CSV 缺值留空。暫態操作不保存 session；完整 browser 新功能待驗。
 - SOLT 全頻段核心使用三組雙埠獨立反射標準、已知及實測 Thru、明示 isolation 模式、獨立 DUT，1–50000 點，同網格/Z0；逐點 12 項及校正矩陣、殘差/診斷，不填值。one-path adapter 僅取兩次實際物理方向的 S11/S21，不讀反向 placeholder；標準鏡像為三接收器同一路徑的模型，不是雙向獨立實測。
-- 新增 [NanoVNA V2 四埠 splitter 公開原始量測](https://github.com/scikit-rf/scikit-rf/blob/bae3832d6b31a3da8bb7320656670517dcc2edc6/doc/source/examples/metrology/NanoVNA_V2_4port-splitter.ipynb)：固定六個原始 S2P blob hash，Short/Open/Match/Thru 與獨立 DUT 1/2 兩方向，以 upstream 明示理想標準及零 isolation 假設，實際 parser→全頻 SOLT→scikit-rf TwoPortOnePath 與 NumPy 波方程逐點比對，輸出 before/after CSV、校正 S2P 與 JSON artifact。此 CI 待驗，不代表一般四接收器非理想 SOLT 實測。
+- 新增 [NanoVNA V2 四埠 splitter 公開原始量測](https://github.com/scikit-rf/scikit-rf/blob/bae3832d6b31a3da8bb7320656670517dcc2edc6/doc/source/examples/metrology/NanoVNA_V2_4port-splitter.ipynb)：固定六個原始 S2P blob hash，Short/Open/Match/Thru 與獨立 DUT 1/2 兩方向，以 upstream 明示理想標準及零 isolation 假設，實際 parser→全頻 SOLT→scikit-rf TwoPortOnePath 與 NumPy 波方程逐點比對，輸出 before/after CSV、校正 S2P 與 JSON artifact。CI 49006618895 browser 已通過 4,400/4,400 點，Sij 17,600 個複數比對，scikit-rf 最大 3.534e-15、獨立波方程 3.474e-15、重新嵌入最大 6.753e-16；非一般四接收器非理想 SOLT 實測。新版 Web 流程與匯出重新讀取仍待 CI。
 - [Hatab SRM 公開資料](https://github.com/ZiadHatab/srm-calibration/tree/0141813e80e4376f3129e9cd9efb169f536cc944) 含 40 GHz 同軸原始重複量測、製造商已知反射與 Thru、獨立 mismatch/offset short 及 microstrip TRL 標準；須依原文 switch-term 與參考面規約核對，勿將 SOLR/TRL 資料直接假作傳統十二項 SOLT。下一步獨立來源實測及完整校正 workflow。
 
 ### 10.3 效能、交付與下一個工作切片

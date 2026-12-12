@@ -18,3 +18,21 @@ test('SOLT full sweep uses known nonideal thru and independently measured isolat
  assert.throws(()=>[...calibrateSolt({...s,dut:s.measuredThru})],/不同來源/);
  s.dut.mask[4]=0;assert.equal([...calibrateSolt(s)][1].status,'invalid');
 });
+
+test('SOLT reflect standards ignore unused transmission masks; exports reject invalid correction and preserve ordering',()=>{
+ const {prepareSolt}=require('../build/packages/calibration/solt-session');
+ const {soltTouchstone,soltComparisonCsv,soltDiagnosticCsv}=require('../build/packages/calibration/solt-export');
+ const {parseTouchstone}=require('../build/packages/parsers/touchstone');
+ const standards=[net('short',[[c(-1),z],[z,c(-1)]]),net('load',[[z,z],[z,z]]),net('open',[[o,z],[z,o]])];
+ for(const n of standards){n.mask[1]=0;n.mask[2]=0;}
+ const thru=net('thru',[[z,o],[o,z]]),dut=net('dut',[[c(.1,.2),c(.03,.04)],[c(.7,.1),c(.2,.3)]]);
+ const s=prepareSolt({mode:'two-port',standardMode:'ideal',measured:standards,measuredThru:thru,dut,isolation:{kind:'explicit-zero'}});
+ const rows=[...calibrateSolt(s)];assert.ok(rows.every(q=>q.status==='ok'));
+ const text=soltTouchstone(dut,rows,'{"test":true}'),parsed=parseTouchstone('corrected.s2p',text);
+ assert.deepEqual([...parsed.data],[...dut.data]);assert.deepEqual([...parsed.freqHz],[...dut.freqHz]);
+ assert.equal(soltTouchstone(dut,rows,'{"test":true}'),text);
+ assert.match(soltComparisonCsv(dut,rows),/S21_cal_real/);assert.match(soltDiagnosticCsv(dut,rows,'test'),/reverse_isolation_imag/);
+ dut.mask[0]=0;const bad=[...calibrateSolt(s)];assert.equal(bad[0].status,'invalid');assert.throws(()=>soltTouchstone(dut,bad,'test'),/無效/);
+ assert.equal(soltComparisonCsv(dut,bad).split('\r\n')[1].split(',')[1],'0');
+ assert.throws(()=>prepareSolt({mode:'one-path',standardMode:'ideal',measured:standards,measuredThru:thru,dut,reverseDut:dut,isolation:{kind:'explicit-zero'}}),/不同來源/);
+});

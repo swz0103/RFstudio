@@ -33,10 +33,13 @@ export function* calibrateSolt(s:SoltSelection):Generator<SoltRow>{
   const frequencyHz=s.dut.freqHz.at(index)!;
   try{
    const get=(n:NetworkView)=>sampleScattering(n,index).value;
-   const known=s.known.map(get),measured=s.measured.map(get);
+   const known=s.known.map(get);
+   // Reflect measurements require only the two driven reflection values;
+   // unused transmission channels are not required to be valid.
+   const reflect=(n:NetworkView,j:number)=>{const offset=index*8+j*6,re=n.data.at(offset)!,im=n.data.at(offset+1)!;if(!n.mask.at(offset/2)||!Number.isFinite(re)||!Number.isFinite(im))throw Error('SOLT 反射標準含無效資料');return {re,im};};
    if(known.some(m=>magnitude(m[0][1])!==0||magnitude(m[1][0])!==0))throw Error('SOLT 已知反射標準必須為獨立雙埠反射');
-   const f=solveOnePort(known.map(m=>m[0][0]),measured.map(m=>m[0][0]));
-   const r=solveOnePort(known.map(m=>m[1][1]),measured.map(m=>m[1][1]));
+   const f=solveOnePort(known.map(m=>m[0][0]),s.measured.map(n=>reflect(n,0)));
+   const r=solveOnePort(known.map(m=>m[1][1]),s.measured.map(n=>reflect(n,1)));
    const iso=s.isolation.kind==='measured'?get(s.isolation.network):null;
    const terms=solveKnownThru(f.terms,r.terms,get(s.knownThru),get(s.measuredThru),{forward:iso?iso[1][0]:zero,reverse:iso?iso[0][1]:zero});
    const q=correctTwelveTerm(get(s.dut),terms);

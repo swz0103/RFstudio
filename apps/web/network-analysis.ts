@@ -1,3 +1,4 @@
+import {initSoltCalibration} from './solt-calibration';
 import {initSolCalibration} from './sol-calibration';
 import {type Source,sourceLabel} from '../../packages/model/source';
 import type {ParsedView} from '../../packages/model/dataset';
@@ -6,7 +7,7 @@ import {twoPortStability} from '../../packages/rf-core/stability';
 import {twoPortGain,stabilityBoundary} from '../../packages/rf-core/gain';
 import {stabilityChart} from '../../packages/chart/stability-chart';
 import {scatteringToAbcd} from '../../packages/rf-core/two-port';
-import {csvCell} from '../../packages/chart/operations';
+import {csvCell} from '../../packages/format/csv';
 import {download} from './browser-export';
 import {networkSweep,type SweepKind} from '../../packages/analysis/network-sweep';
 import {writeTouchstone} from '../../packages/project/touchstone-writer';
@@ -27,7 +28,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
  const sweepButton=get<HTMLButtonElement>('analysisSweep'),stableButton=get<HTMLButtonElement>('analysisStabilitySweep'),touchstone=get<HTMLButtonElement>('analysisTouchstone');
  const plotButton=get<HTMLButtonElement>('analysisPlotStability'),gainSweep=get<HTMLButtonElement>('analysisGainSweep'),gainPlot=get<HTMLButtonElement>('analysisPlotGain');
  const gain=get('analysisGain'),circles=get('analysisCircles');
- const refreshSol=initSolCalibration(access);
+ const refreshSol=initSolCalibration(access),refreshSolt=initSoltCalibration(access);
  let signature='';
  function calculate(){
   const n=access.lookup(source.value)?.net;
@@ -116,7 +117,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
  gainPlot.onclick=()=>{if(!access.plotMetrics(source.value,'gain'))meta.textContent='無法建立增益圖表，請檢查工作區狀態與數值診斷';};
  touchstone.onclick=()=>run(async()=>{const n=access.lookup(source.value)?.net;if(!n)throw Error('請選擇 RF 資料來源');download(new Blob([writeTouchstone(n)],{type:'text/plain'}),'rf-export.s'+n.ports+'p');meta.textContent='已匯出 S RI；非原始檔案位元組';});
  return ()=>{
-  refreshSol();
+  refreshSol();refreshSolt();
   const sources=access.sources().filter(s=>!!access.lookup(s.id)?.net);
   const next=JSON.stringify(sources.map(s=>[s.id,sourceLabel(s)]));
   if(signature!==next){

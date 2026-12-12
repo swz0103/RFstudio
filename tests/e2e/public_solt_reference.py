@@ -3,7 +3,8 @@ Upstream notebook documents 3-receiver, switched physical DUT orientation,
 ideal OSLT assumptions and matched unused ports. Do not treat reverse
 placeholder values as measured or manufacturer values as exact truth.
 """
-import hashlib,json,subprocess,tempfile,urllib.request
+import hashlib,json,subprocess,tempfile,urllib.request,os,time,csv,io
+from playwright.sync_api import sync_playwright
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -56,5 +57,44 @@ with tempfile.TemporaryDirectory() as tmp:
     out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True)
     np.savetxt(out/'comparison.csv',np.column_stack([expected.f,raw.reshape(-1,4).real,raw.reshape(-1,4).imag,actual.reshape(-1,4).real,actual.reshape(-1,4).imag]),delimiter=',',header='frequency_Hz,raw11_re,raw12_re,raw21_re,raw22_re,raw11_im,raw12_im,raw21_im,raw22_im,cal11_re,cal12_re,cal21_re,cal22_re,cal11_im,cal12_im,cal21_im,cal22_im',comments='')
     rf.Network(frequency=expected.frequency,s=actual,z0=50).write_touchstone(str(out/'corrected'))
+    # Actual Web path, with the original six S2P files, not CLI output.
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+        page=browser.new_page(accept_downloads=True);errors=[]
+        page.on('pageerror',lambda e:errors.append(str(e)))
+        page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri())
+        start=time.perf_counter();page.locator('#file').set_input_files(paths)
+        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+        import_ms=(time.perf_counter()-start)*1000
+        page.get_by_role('link',name='RF 分析',exact=True).click()
+        for key,val in [('soltMode','one-path'),('soltStandardMode','ideal'),('soltIsolationMode','explicit-zero')]:page.locator('#'+key).select_option(val)
+        for key,name in [('soltMeasuredShort','cal_short_raw.s2p'),('soltMeasuredLoad','cal_match_raw.s2p'),('soltMeasuredOpen','cal_open_raw.s2p'),('soltMeasuredThru','cal_thru_raw.s2p'),('soltDut','dut_raw_21.s2p'),('soltReverseDut','dut_raw_12.s2p')]:page.locator('#'+key).select_option(hashes[name])
+        def download(button):
+            start=time.perf_counter()
+            with page.expect_download(timeout=60000) as info:page.locator('#'+button).click()
+            data=Path(info.value.path()).read_bytes()
+            page.wait_for_function("!document.querySelector('main > .bar').inert")
+            return data,(time.perf_counter()-start)*1000
+        snp,ms=download('soltS2p');snp2,ms2=download('soltS2p');assert snp==snp2
+        file=Path(tmp)/'browser.s2p';file.write_bytes(snp);network=rf.Network(str(file))
+        np.testing.assert_array_equal(network.f,expected.f)
+        # Compare actual product browser and independent reference at all points.
+        np.testing.assert_allclose(network.s,actual,rtol=1e-8,atol=1e-10)
+        before_after,cmpms=download('soltCompare')
+        compared=list(csv.DictReader(io.StringIO(before_after.decode('utf-8-sig'))))
+        assert len(compared)==len(rows) and all(q['correction_valid']=='1' for q in compared)
+        for k,(i,j) in zip(('S11','S12','S21','S22'),((0,0),(0,1),(1,0),(1,1))):
+            np.testing.assert_array_equal([float(q[k+'_cal_real']) for q in compared],network.s[:,i,j].real)
+            np.testing.assert_array_equal([float(q[k+'_cal_imag']) for q in compared],network.s[:,i,j].imag)
+        diagnostic,diagms=download('soltCsv')
+        diagnostics=list(csv.DictReader(io.StringIO(diagnostic.decode('utf-8-sig'))))
+        assert len(diagnostics)==len(rows) and all(q['status']=='ok' for q in diagnostics)
+        page.locator('#soltReverseDut').select_option(hashes['dut_raw_21.s2p'])
+        page.locator('#soltS2p').click()
+        page.wait_for_function("document.querySelector('#soltStatus').textContent.includes('不同來源')")
+        assert not errors,errors
+        browser.close()
+        (out/'browser-corrected.s2p').write_bytes(snp);(out/'browser-comparison.csv').write_bytes(before_after);(out/'browser-diagnostics.csv').write_bytes(diagnostic)
+        result.update(browser_max_error=float(np.max(np.abs(network.s-expected.s))),browser_repeat_s2p_exact=True,browser_timing_ms={'import':import_ms,'s2p_first':ms,'s2p_repeat':ms2,'comparison':cmpms,'diagnostics':diagms})
     (out/'report.json').write_text(json.dumps(result,indent=2))
     print(json.dumps(result),flush=True)
