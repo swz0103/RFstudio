@@ -20,3 +20,16 @@ test('manual PNA entry CSV keeps slot, provenance, fit error and SI/display unit
  assert.match(csv,/"draft",2,"p1-open"/);assert.match(csv,/"C0",10,/);assert.match(csv,/"entry_value","display_unit","si_value"/);
  assert.equal(csv.trim().split('\r\n').length,10);
 });
+
+test('restore portable assignments only after full source/model revalidation',()=>{
+ const {parseTouchstone}=require('../build/packages/parsers/touchstone');
+ const {fitReflectionKit}=require('../build/packages/calibration/kit-fit');
+ const {restoreKitAssignments}=require('../build/packages/calibration/kit-restore');
+ const id='b'.repeat(64),n={...parseTouchstone('open.s1p','# Hz S RI R 50\n1e8 1 0\n2e8 1 0\n3e8 1 0\n4e8 1 0'),sourceId:id},fit=fitReflectionKit(n,'open',{delayPs:0,lossGohmPerS:0,offsetZ0:60},0,1e8,4e8,.01),w=new KitWorkspace(2);
+ w.assign('p1-open',id,fit);const snap=w.snapshot(),restored=restoreKitAssignments(JSON.parse(JSON.stringify(snap)),sha=>sha===id?n:undefined);
+ assert.deepEqual(restored.snapshot(),snap);
+ assert.throws(()=>restoreKitAssignments(snap,()=>undefined),/Original standard/);
+ const forged=JSON.parse(JSON.stringify(snap));forged.assignments[0].fields.find(v=>v.field==='C0').si=1e-9;forged.assignments[0].maxError=0;
+ assert.throws(()=>restoreKitAssignments(forged,()=>n),/no longer satisfies/);
+ const dup=JSON.parse(JSON.stringify(snap));dup.assignments.push(dup.assignments[0]);assert.throws(()=>restoreKitAssignments(dup,()=>n),/duplicate/);
+});

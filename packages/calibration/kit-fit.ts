@@ -94,3 +94,19 @@ export function kitModelNetwork(q:ReturnType<typeof fitThruKit>):Network{
  for(let i=0;i<n;i++){const row=q.rows[i];if(row.modeled.length!==p*p||!Number.isFinite(row.frequencyHz)||(i&&row.frequencyHz<=freqHz[i-1]))throw Error('Invalid model grid');freqHz[i]=row.frequencyHz;for(let j=0;j<p*p;j++){const v=row.modeled[j];if(!Number.isFinite(v.re)||!Number.isFinite(v.im))throw Error('Invalid model sample');data[(i*p*p+j)*2]=v.re;data[(i*p*p+j)*2+1]=v.im;}}
  return {ports:p,waveDef:'power',freqHz,data,mask,z0:Array.from({length:p},()=>({re:q.referenceZ0,im:0})),sourceId:''};
 }
+
+/** Re-evaluate saved model parameters against the original known standard.
+ * No optimizer, no trust in exported acceptance or residual fields. */
+export function evaluateKitModel(n:NetworkView,kind:KitKind,o:KitOffset,parametersSI:Record<string,number>,min:number,max:number,limit:number){
+ validate(o);limitCheck(limit);if(!['open','short','load','thru'].includes(kind))throw Error('Invalid standard kind');
+ const names=kind==='open'?['C0','C1','C2','C3']:kind==='short'?['L0','L1','L2','L3']:kind==='load'?['loadRealOhm','loadImagOhm']:[];
+ if(Object.keys(parametersSI).length!==names.length||names.some(k=>!Object.prototype.hasOwnProperty.call(parametersSI,k)||!Number.isFinite(parametersSI[k])))throw Error('Invalid saved model coefficients');
+ const {z,out}=read(n,kind==='thru'?2:1,min,max),p=Object.fromEntries(names.map(k=>[k,parametersSI[k]]));
+ if(kind==='load'&&p.loadRealOhm<0)throw Error('Nonpassive Load');
+ return report(kind,{...o},z,out,p,hz=>{
+  const line=kitLine(hz,o,z);if(kind==='thru')return line;
+  if(kind==='load'){const R=p.loadRealOhm,X=p.loadImagOhm;return [embed(div(c(R-z,X),c(R+z,X)),line)];}
+  const v=evalPoly(names.map(k=>p[k]),hz),q=kind==='open'?c(0,2*Math.PI*hz*v*z):c(0,2*Math.PI*hz*v/z);
+  return [embed(kind==='open'?div(sub(one,q),add(one,q)):div(sub(q,one),add(q,one)),line)];
+ },limit);
+}

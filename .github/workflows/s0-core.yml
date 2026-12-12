@@ -134,6 +134,7 @@ jobs:
           python tests/reference_public_pcb.py
           python tests/reference_two_port_operations.py
           python tests/reference_offset_search.py
+          python tests/reference_cpw_thru.py
           python tests/reference_kit_fit.py
           python tests/e2e/public_rf_reference.py
           python tests/e2e/public_plot_reference.py

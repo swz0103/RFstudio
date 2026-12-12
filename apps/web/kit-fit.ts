@@ -1,3 +1,4 @@
+import {restoreKitAssignments} from '../../packages/calibration/kit-restore';
 import {kitAssignmentCsv} from '../../packages/project/kit-assignment-export';
 import {searchReflectionOffset} from '../../packages/calibration/offset-search';
 import {KitWorkspace} from '../../packages/calibration/kit-workspace';
@@ -16,6 +17,7 @@ export function initKitFit(access:Access):()=>void{
  const slot=get<HTMLSelectElement>('kitSlot'),assign=get<HTMLButtonElement>('kitAssign'),workspaceExport=get<HTMLButtonElement>('kitWorkspaceExport'),workspaceCsv=get<HTMLButtonElement>('kitWorkspaceCsv'),workspaceStatus=get('kitWorkspaceStatus'),workspaceTable=get('kitWorkspaceTable');
  const workspaces={2:new KitWorkspace(2),4:new KitWorkspace(4)};
  const current=()=>workspaces[get<HTMLSelectElement>('kitPorts').value==='4'?4:2];
+ const restoreInput=get<HTMLInputElement>('kitWorkspaceRestoreFile');
  const search=get<HTMLButtonElement>('kitSearchOffset'),searchStatus=get('kitSearchStatus');
  let report:ReturnType<typeof fitThruKit>|undefined,searchEvidence:Omit<ReturnType<typeof searchReflectionOffset>,'best'>|undefined,provenance='',signature='';
  const draw=()=>{plot.replaceChildren();if(!report)return;const m=plotMode.value as FitPlotMode;if(!['db','smith','residual'].includes(m))return;try{plot.innerHTML=kitFitPlot(report.rows,Number(element.value),element.selectedOptions[0].textContent??'S11',m);}catch(e){status.textContent=(e as Error).message;}};
@@ -24,6 +26,7 @@ export function initKitFit(access:Access):()=>void{
  assign.onclick=()=>{if(!report?.accepted)return;try{current().assign(slot.value,provenance,report);renderWorkspace();}catch(e){workspaceStatus.textContent=(e as Error).message;}};
  workspaceExport.onclick=()=>{const q=current().snapshot();if(q.assignedSlots)download(new Blob([JSON.stringify(q,null,2)],{type:'application/json'}),'vna-cal-kit-'+q.ports+'port-assignments.json');};
  workspaceCsv.onclick=()=>{const q=current().snapshot();if(q.assignedSlots)download(new Blob(['\ufeff',kitAssignmentCsv(q)],{type:'text/csv;charset=utf-8'}),'vna-cal-kit-'+q.ports+'port-entry-table.csv');};
+ restoreInput.onchange=()=>{const file=restoreInput.files?.[0];restoreInput.value='';if(!file)return;void access.run(async()=>{try{if(file.size>256*1024)throw Error('Cal Kit JSON exceeds 256 KiB');const w=restoreKitAssignments(JSON.parse(await file.text()),sha=>access.lookup(sha)?.net);workspaces[w.ports]=w;get<HTMLSelectElement>('kitPorts').value=String(w.ports);showPlan();renderWorkspace();workspaceStatus.textContent+=' | Restored and revalidated against original standards.';}catch(e){workspaceStatus.textContent=(e as Error).message;}});};
  const clear=()=>{report=undefined;searchEvidence=undefined;result.replaceChildren();plot.replaceChildren();element.disabled=plotMode.disabled=true;save.disabled=comparison.disabled=model.disabled=true;button.disabled=!source.value||!get<HTMLInputElement>('kitKnown').checked;search.disabled=button.disabled||kind.value==='thru';searchStatus.textContent='';renderWorkspace();};
  const refresh=()=>{const ids=new Set(access.sources().map(s=>s.id));let removed=false;for(const w of Object.values(workspaces))if(w.retain(ids))removed=true;const p=kind.value==='thru'?2:1,items=access.sources().filter(s=>access.lookup(s.id)?.net?.ports===p),next=JSON.stringify(items.map(s=>[s.id,sourceLabel(s)]));if(next!==signature){const prior=source.value;source.replaceChildren(new Option('請選擇',''));for(const s of items)source.append(new Option(sourceLabel(s),s.id));source.value=items.some(s=>s.id===prior)?prior:'';signature=next;clear();}else if(removed)renderWorkspace();};
  kind.onchange=()=>{signature='';refresh();clear();};source.onchange=clear;
