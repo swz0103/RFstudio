@@ -48,3 +48,26 @@ export function solveIdealThru(forward:OnePortTerms,reverse:OnePortTerms,measure
  for(let i=0;i<2;i++)for(let j=0;j<2;j++)if(magnitude(sub(back[i][j],measured[i][j]))>1e-10*Math.max(1,magnitude(measured[i][j])))throw Error('Thru 殘差超限');
  return result;
 }
+
+/** Fully known non-ideal thru at the same reference plane. Both directions
+ * must transmit measurably; asymmetric reflections/transmission are allowed.
+ * First undo the one-port errors to find the loaded input reflection rho;
+ * solve rho = S11 + S12*S21*EL/(1-S22*EL) for EL, then transmission tracking.
+ * No assumed reciprocity, lossless line or guessed reference-plane delay. */
+export function solveKnownThru(forward:OnePortTerms,reverse:OnePortTerms,known:ComplexMatrix,measured:ComplexMatrix,isolation:{forward:Complex;reverse:Complex}):TwelveTerms{
+ matrix(known);matrix(measured);assertComplex(isolation.forward);assertComplex(isolation.reverse);
+ const [[a,c],[b,d]]=known,det=sub(mul(a,d),mul(c,b)),product=mul(b,c);
+ if(magnitude(b)<=1e-12||magnitude(c)<=1e-12)throw Error('已知 Thru 雙向傳輸過小');
+ function solve(e:OnePortTerms,reflection:Complex,transmission:Complex,x:Complex,input:Complex,output:Complex,through:Complex):DirectionTerms{
+  const rho=correctOnePort(reflection,e),delta=sub(rho,input),q=mul(output,delta);
+  const loadMatch=quotient(delta,add(product,q),magnitude(product)+magnitude(q));
+  const provisional={...e,loadMatch,transmissionTracking:one,isolation:x};
+  const den=directionDen(input,output,det,provisional);
+  const transmissionTracking=quotient(mul(sub(transmission,x),den.value),through);
+  const out={...provisional,transmissionTracking};terms(out);return out;
+ }
+ const result={forward:solve(forward,measured[0][0],measured[1][0],isolation.forward,a,d,b),reverse:solve(reverse,measured[1][1],measured[0][1],isolation.reverse,d,a,c)};
+ const back=embedTwelveTerm(known,result);
+ for(let i=0;i<2;i++)for(let j=0;j<2;j++)if(magnitude(sub(back[i][j],measured[i][j]))>1e-10*Math.max(1,magnitude(measured[i][j])))throw Error('已知 Thru 殘差超限');
+ return result;
+}

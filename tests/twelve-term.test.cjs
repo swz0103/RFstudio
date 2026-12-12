@@ -20,3 +20,14 @@ test('12-term refuses zero tracking, singular denominator and wrong dimensions',
  assert.throws(()=>correctTwelveTerm([[c(-1),z],[z,z]],{forward:ideal,reverse:ideal}),/奇異/);
  assert.throws(()=>embedTwelveTerm([[z]],error),/二埠/);
 });
+
+test('known asymmetric lossy thru recovers both directions; rejects blocked transmission',()=>{
+ const {solveKnownThru}=require('../build/packages/calibration/twelve-term');
+ const known=[[c(.07,.04),c(.61,-.3)],[c(.72,-.21),c(-.05,.08)]];
+ const iso={forward:f.isolation,reverse:r.isolation};
+ const fitted=solveKnownThru(f,r,known,embedTwelveTerm(known,error),iso);
+ close(fitted,error);
+ const dut=[[c(.3,-.1),c(.02,.04)],[c(1.3,-.1),c(-.2,.03)]];
+ close(correctTwelveTerm(embedTwelveTerm(dut,error),fitted).value,dut);
+ assert.throws(()=>solveKnownThru(f,r,[[z,z],[o,z]],[[z,o],[o,z]],iso),/傳輸過小/);
+});

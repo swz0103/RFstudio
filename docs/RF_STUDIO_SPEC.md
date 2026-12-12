@@ -236,7 +236,7 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 |---|---|---|
 | F01 Data Plot | 1–16 埠及數值表格匯入、XY/Smith/Polar、雙軸、樣式、marker、曲線運算、多圖、CSV/SVG/PNG/ZIP | 明示量綱、鏈式衍生、完整圖例/模板、列印、真實大檔與跨瀏覽器；任意主值/展相交點暫拒絕，RF/表格混用須拒絕 |
 | F02 RF Analysis | 工程 V2、展相/群延遲、S/Z/Y/ABCD、K/Δ/μ/μ′、matched GT/MAG/MSG 掃頻及持久 XY、單頻 Source/Load Smith 穩定區 | 任意終端掃頻 UI、全頻穩定判決、持久多頻穩定圓疊圖與獨立公開座標驗證；小訊號結果非大訊號穩定保證 |
-| F03 Calibration | SOL 三項核心、七來源暫態選取、診斷 CSV、校正 S1P、前後比較數值 CSV、非理想模型 S1P | 可重用係數核心通過 278/278 core，暫態 Web 重用本輪新增待 CI；十二項 SOLT 單點 apply/embed 與理想 Thru 係數求解本輪新增待 CI；持久 session、校正套件多項式、超定最小平方、完整 SOLT 掃頻/UI、非理想 Thru、PCB 萃取、TRL、Multiline TRL、實機驗證均未完成 |
+| F03 Calibration | SOL 三項核心、七來源暫態選取、診斷 CSV、校正 S1P、前後比較數值 CSV、非理想模型 S1P | 可重用係數核心通過 278/278 core，暫態 Web 重用本輪新增待 CI；十二項 SOLT 單點 apply/embed 與理想 Thru 係數求解本輪新增待 CI；持久 session、校正套件多項式、超定最小平方、完整 SOLT 掃頻/UI、已知非理想 Thru 單點求解本輪新增待 CI；PCB 萃取、TRL、Multiline TRL、實機驗證均未完成 |
 | F04 De-embedding | 二埠級聯及去嵌入單點核心、獨立 NumPy 參考 | 全頻工作流程、fixture 定向/追溯、公開 IEEE370/實測資料、UI/匯出 |
 | F05 RF Tools | 基礎 RF 數學函式及分析投影 | 獨立完整工程工具介面及功能驗收 |
 | F06 Circuit Drawing | 規劃 | 可編輯元件、wire/net、向量匯出、Undo/Redo；不含模擬 |
@@ -250,9 +250,11 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - 舊 Alpha 0.30 SVG/PNG 不要求 byte-exact，明示精度變更；現行重開/重匯出須精確一致。現有合成 3200/3201/10001/40001/100000/1000000 點核心測試驗證峰值、凹口、缺值、順序與降採樣；不等於百萬點瀏覽器支援。公開 fixture >3200 點降採樣、雙 Y/log、穩定圓、完整真實大資料與跨瀏覽器驗收仍須擴增。
 - SOL 恰三組已知及實測標準，同正實 Z0、完全相同嚴格遞增頻率、1–50000 點；rcond/殘差與近奇異拒絕，任何失敗保留 index/frequency/diagnostic，不補值。校正後 S1P 任何無效點拒絕；數值比較 CSV 缺值留空及 correction_valid 0/1，完整文字診斷由診斷 CSV 保存。常數 Open C、Short L、被動 R+jX、matched offset 單程 delay/loss 非完整商用 kit；不參與求解的 DUT/verify standard 必須獨立驗證。資料快取以原始 SHA 作來源識別，不偽造衍生資料 hash。暫態 SOL 係數只保留一組，以六個唯讀標準來源物件身分比對；更換標準角色、移除或替換任一標準快照即清除；DUT、無關來源匯入、別名及匯出格式變更可重用。每次工作區 refresh 以六個選取物件身分校驗，即使 ID/標籤不變。此改善待 CI。首次求解仍同步核心，無持久 session 或跨重開復用；本次 Web 接入待 CI。
 
-- 十二項 SOLT 初始核心（待 CI）：forward=port 1 驅動、reverse=port 2 驅動；每向 directivity/source match/reflection tracking/load match/transmission tracking/isolation，isolation 必須明示（可為零），共同正實 Z0 power-wave 矩陣。理想 flush Thru 明確限定 S11=S22=0、S21=S12=1；兩埠 SOL 已先求解，不適用任意 PCB Thru。近奇異、追蹤過小及重新嵌入殘差拒絕；64 點 75Ω 合成 scikit-rf 2.0.0 比對待驗，非實測。參考 [TwelveTerm 定義與公式](https://scikit-rf-official.readthedocs.io/en/v2.0.0/_modules/skrf/calibration/calibration.html)。
+- 十二項 SOLT 初始核心（待 CI）：forward=port 1 驅動、reverse=port 2 驅動；每向 directivity/source match/reflection tracking/load match/transmission tracking/isolation，isolation 必須明示（可為零），共同正實 Z0 power-wave 矩陣。已知非理想 Thru 由 SOL 還原 loaded reflection，再求雙向 load match 與 transmission tracking；要求已知完整 S 矩陣及相同參考面、雙向非零傳輸，不假定互易或無損。理想 flush Thru 明確限定 S11=S22=0、S21=S12=1；兩埠 SOL 已先求解，不適用任意 PCB Thru。近奇異、追蹤過小及重新嵌入殘差拒絕；64 點 75Ω 合成 scikit-rf 2.0.0 比對待驗，非實測。參考 [TwelveTerm 定義與公式](https://scikit-rf-official.readthedocs.io/en/v2.0.0/_modules/skrf/calibration/calibration.html)。
 
 ### 10.2 可重現驗收入口與證據
+
+校正多來源驗收：每種模型至少採兩個不同來源的技術定義、獨立算法及第三方工具交叉比對；理想、非理想、合成真值、實測獨立 DUT 分開記錄。不能把同一函式的多個 wrapper 或相同資料多次執行視為獨立來源。既有 scikit-rf 2.0.0 保留；新增 NumPy SVD Möbius 一埠求解與獨立入射/反射波線性方程 B=SA 十二項 oracle（tests/calibration_wave_reference.py），不呼叫 scikit-rf calibration 或產品核心；公開 SOL 401 點、合成 64 點已知非理想 Thru 及獨立 DUT 分別比對。技術依據：[Copper Mountain 十二項模型](https://www.mwrf.com/technologies/test-measurement/article/21277729/copper-mountain-technologies-what-is-the-12-term-vna-calibration-model)、[libvna E12 模型](https://libvna.readthedocs.io/latest/cal-model.html)、[Anritsu SOLT/SOLR](https://dl.cdn-anritsu.com/en-us/test-measurement/ohs/10450-00040AE/Calibration_and_Measurement/MG_Ch03_Cal_SOLT_SOLR.08.1.html)。文件參考不等於執行第三方工具；libvna/METAS/LibreVNA 實際交叉執行、第二套公開實測來源、SOLT 完整標準件掃頻仍待取得與驗證。不得將一致性當作 VNA 不確定度。
 
 | 證據 | 確認範圍與限制 |
 |---|---|

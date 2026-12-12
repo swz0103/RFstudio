@@ -1,5 +1,5 @@
 """Independent scikit-rf one-port holdout validation, public tiered calibration."""
-import csv,hashlib,io,json,os,subprocess,tempfile,urllib.request
+import csv,hashlib,io,json,os,subprocess,tempfile,urllib.request,sys
 from playwright.sync_api import sync_playwright
 from pathlib import Path
 import numpy as np
@@ -38,9 +38,18 @@ with tempfile.TemporaryDirectory() as tmp:
         values=np.array([c(r["solution"]["terms"][key]) for r in rows]);target=cal.coefs[ref]
         np.testing.assert_allclose(values,target,rtol=1e-8,atol=1e-10)
         terms[key]=float(np.max(np.abs(values-target)))
+    sys.path.insert(0,str(ROOT/'tests'))
+    from calibration_wave_reference import mobius_solve,mobius_correct
+    wave_terms=[mobius_solve(np.array([v.s[i,0,0] for v in n[:3]]),np.array([v.s[i,0,0] for v in n[3:6]])) for i in range(len(rows))]
+    wave=np.array([mobius_correct(n[6].s[i,0,0],t) for i,t in enumerate(wave_terms)])
+    np.testing.assert_allclose(actual,wave,rtol=1e-8,atol=1e-10)
+    wave_term_error={key:float(np.max(np.abs(np.array([c(q['solution']['terms'][key]) for q in rows])-np.array([t[key] for t in wave_terms])))) for key in ('directivity','sourceMatch','reflectionTracking')}
+    for key in wave_term_error: np.testing.assert_allclose([c(q['solution']['terms'][key]) for q in rows],[t[key] for t in wave_terms],rtol=1e-8,atol=1e-10)
     # The independent nominal delay-short standard is not used in the solve.
     # Deviation from nominal is reported, not conflated with algorithm error.
     result={"public_one_port_holdout":"tier1/measured/ds.s1p","points":len(rows),"start_Hz":n[6].f[0],"end_Hz":n[6].f[-1],"max_corrected_reference_error":float(np.max(np.abs(actual-expected))),"max_nominal_holdout_deviation":float(np.max(np.abs(actual-n[7].s[:,0,0]))),"max_term_error":terms,"sha256":hashes,"reference":rf.__version__}
+    result['independent_svd_max_corrected_error']=float(np.max(np.abs(actual-wave)))
+    result['independent_svd_max_term_error']=wave_term_error
     # Actual browser import and explicit role selection, independent withheld DUT.
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.environ.get("RF_CHROMIUM","/usr/bin/chromium"),args=["--no-sandbox"])
