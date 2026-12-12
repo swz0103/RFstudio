@@ -115,6 +115,7 @@ async function verifyPhaseAnalysis(page) {
  assert.equal(await chart.getByLabel('圖表類型').inputValue(),'xy');
  const json=JSON.parse(await download(page,page.locator('#saveProject')));assert.equal(json.version,4);
  assert.deepEqual(json.plots[0].traces.map(t=>t.mode),['phase-unwrapped','group-delay']);
+ assert.equal(json.plots[0].traces[1].axis,'right','different RF quantities require separate axes');
  const binary=await download(page,page.locator('#saveBinary'));
  await page.reload();await upload(page,'#project','delay.rfproject',binary);await status(page,'專案完整性驗證通過');await idle(page);
  assert.equal(await page.locator('#mode').inputValue(),'group-delay');assert.deepEqual(await csv(),first);

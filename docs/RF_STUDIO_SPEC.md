@@ -334,6 +334,7 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - [CI 48973890783](https://github.com/swz0103/RFstudio/actions/runs/48973890783)：227/227 Node、30/30 browser，前次相位與極端曲線測試全通過。每輪執行「前次 CI 核對 → 原始碼與反例覆盤 → 最小完整功能切片 → 獨立數值/相容/E2E 驗證 → 未結案揭露」，不以測試數取代工程驗收。
 - `analysis/network-projection.ts` 取代 chart 中數值投影，chart/xy 保留相容匯出；UI preview 與 App resolve 共用。V4 新增 engineering-v2 專用 mode `phase-unwrapped`（degree）與 `group-delay`（second）。保留原始頻率索引，Hz 計算後才轉 GHz 顯示。零幅度、mask gap 及孤立群延遲點不可建立 marker。可匯出曲線/marker CSV 並永久保存；舊 V4 reader 不認得新 mode，拒絕而不靜默改值。禁止新 mode 轉 Smith/Polar、切回 V1 或建立衍生運算；待量綱與跨 gap phase reference 契約確立才擴充。
 - 覆盤修正：群延遲由局部 wrapped step 求導，不再相減大量累積展相值；極小 df 導致中間 degree/Hz overflow 時先除 360。尚不聲稱高噪聲微分、相位 aliasing、任意動態範圍或相位交點已完整解決。新增測試及實際 UI roundtrip，待最新 CI 驗收。
+- 第二次覆盤：通用 constant-axis padding 為 ±0.5，對 ns 級群延遲會掩蓋結果；群延遲線性自動範圍使用相對尺度（全零時 ±0.5 ps），不改實際秒數。新增明確 advanced mode Y 軸相容策略：兩種新 quantity 各用獨立 Y 軸；加入時選相容軸，無可用軸要求另建圖表；舊 mixed axes 不變。禁止展相跨曲線交點（各 gap 的相位基準獨立）。此為有限新功能的顯示契約，非完整量綱系統。
 
 ## 11. 依賴導向的開發順序
 

@@ -1,6 +1,6 @@
 import {chartGeometry} from '../model/plot-geometry';
 import type {Plot,Curve} from './multi';
-import {Axis,Settings,defaults,domainFromExtents,transform,validateSettings} from './settings';
+import {Axis,Settings,defaults,domainFromExtents,transform,validateSettings,groupDelayBounds} from './settings';
 export type Range=[number,number];
 export const xyLayout=(dual:boolean)=>({width:900,height:520,left:76,right:dual?76:22,top:45,bottom:65});
 export function viewport(plot:Plot,curves:Curve[]){
@@ -10,7 +10,13 @@ export function viewport(plot:Plot,curves:Curve[]){
   const bounds={x:[Infinity,-Infinity],left:[Infinity,-Infinity],right:[Infinity,-Infinity]};
   const add=(key:'x'|'left'|'right',v:number)=>{const a=bounds[key];if(v<a[0])a[0]=v;if(v>a[1])a[1]=v;};
   for(const c of visible){const axis=c.axis??'left';for(const q of c.points){const x=transform(q.x,cfg.x),y=transform(q.y,cfg[axis]);if(Number.isFinite(x)&&Number.isFinite(y)){add('x',x);add(axis,y);}}}
-  const range=(key:'x'|'left'|'right')=>domainFromExtents(bounds[key][0],bounds[key][1],cfg[key]);
+  const modes=new Map(plot.traces.map(t=>[t.id,t.mode]));
+  const range=(key:'x'|'left'|'right')=>{
+   const onAxis=visible.filter(c=>(c.axis??'left')===key);
+   const raw=bounds[key];
+   const [lo,hi]=key!=='x'&&cfg[key].scale==='linear'&&onAxis.length>0&&onAxis.every(c=>modes.get(c.id)==='group-delay')?groupDelayBounds(raw[0],raw[1]):raw;
+   return domainFromExtents(lo,hi,cfg[key]);
+  };
   return {layout:chartGeometry(plot,visible.length,dual).layout,dual,x:range('x'),left:range('left'),right:range('right')};
 }
 function fromRange(axis:Axis,range:Range):Axis{
