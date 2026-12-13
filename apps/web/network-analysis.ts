@@ -1,3 +1,4 @@
+import {initTrlDesigner} from './trl-designer';
 import {initLineCharacterization} from './line-characterization';
 import {initTwoPortWorkspace} from './two-port-workspace';
 import {initKitFit} from './kit-fit';
@@ -33,7 +34,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
  const plotButton=get<HTMLButtonElement>('analysisPlotStability'),gainSweep=get<HTMLButtonElement>('analysisGainSweep'),gainPlot=get<HTMLButtonElement>('analysisPlotGain');
  const gain=get('analysisGain'),circles=get('analysisCircles');
  const refreshSol=initSolCalibration(access),refreshSolt=initSoltCalibration(access),refreshPcb=initPcbStandards(access),refreshKit=initKitFit(access),refreshConnection=initTwoPortWorkspace(access);
- const refreshLine=initLineCharacterization(access);
+ const refreshLine=initLineCharacterization(access);initTrlDesigner();
  let signature='';
  function calculate(){
   const n=access.lookup(source.value)?.net;
