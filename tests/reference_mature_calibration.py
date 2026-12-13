@@ -210,6 +210,29 @@ with tempfile.TemporaryDirectory() as td:
             page.locator("#kitMatureImport").set_input_files(str(fitfile))
             page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('已重新核對') && !document.querySelector('main > .bar').inert")
             assert page.locator("#kitModelExport").is_disabled()
+            # Keep genuine measured/model RI unchanged; only mutate the
+            # metadata to prove impossible parameter declarations are refused.
+            assert "拒絕原因" in page.locator("#kitMatureStatus").text_content()
+            altered=dict(q,settings=dict(q["settings"]))
+            if q["kind"]=="thru":
+                initial=list(q["settings"]["initial_offset"])
+                bounds=[list(x) for x in q["settings"]["thru_bounds"]]
+                bounds[0][0]=max(initial[0],q["offset"]["delayPs"])+1
+                altered["settings"]["thru_bounds"]=bounds
+                message="Thru fitted offset outside declared bounds"
+            else:
+                altered["settings"]["initial_offset"]=list(q["settings"]["initial_offset"])
+                altered["settings"]["initial_offset"][0]+=1
+                message="Fixed offset parameter changed"
+            fitfile.write_text(json.dumps(altered,allow_nan=False),encoding="utf-8")
+            page.locator("#kitMatureImport").set_input_files(str(fitfile))
+            page.wait_for_function("(message)=>document.querySelector('#kitMatureStatus').textContent.includes(message) && !document.querySelector('main > .bar').inert",arg=message)
+            assert page.locator("#kitModelExport").is_disabled()
+            altered=dict(q,jacobian_rcond=float(q["jacobian_rcond"])/2)
+            fitfile.write_text(json.dumps(altered,allow_nan=False),encoding="utf-8")
+            page.locator("#kitMatureImport").set_input_files(str(fitfile))
+            page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('Jacobian diagnostic mismatch') && !document.querySelector('main > .bar').inert")
+            assert page.locator("#kitModelExport").is_disabled()
             tampered=dict(q,source_sha256="0"*64);fitfile.write_text(json.dumps(tampered,allow_nan=False),encoding="utf-8")
             page.locator("#kitMatureImport").set_input_files(str(fitfile))
             page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('hash') && !document.querySelector('main > .bar').inert")
