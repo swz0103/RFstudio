@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.61（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.62（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -380,6 +380,8 @@ F joint multiline research additionally executes pinned TU Graz MPI raw first-ti
 F qualification ledger now hashes and lists the three actual joint research reports independently, records absent/zero-estimate reports and refusal counts, preserves UNQUALIFIED status; no physical gate change or fabricated pass. Experimental DUT solver exists but is not formal NIST/TUG calibration or validated physical accuracy. 
 
 A/B/C optional all-pair trace research: use actual branch-resolved pair ratios, reciprocal-projected measured traces, bounded complex Gauss-Newton (8 iterations, backtracking; passive alpha, independent velocity bounds and beta shift <= pi/(4 span)), all-pair joint traceless matrix fit. Shortest-anchor remains default and is run independently; no DUT/reference error used to select or tune candidates. Reuse chains and LU by shorter index; preserve pair refusal and trace objective diagnostics; no covariance/accuracy claim. F actual CI49089833464 337/337 core, browser and preview deploy pass, formal qualification blocked. 2020/2020 research DUT estimates, no refusal, natural line reference comparison: NIST max/median complex S .00992680/.00253462, max/median S21 delta .00403830/.00100256 dB; MPI .04057753/.00866011, .03108237/.00135947 dB; Cascade .02983985/.01175540, .03978938/.00446492 dB. Gamma max errors .07781383/52.87624/61.68795 per m respectively. New alternative runs same 3 independent measured holdouts separately, no qualification threshold relaxation. E latest XY100k initial +32.35% median, retry +.37%, not reproduced, equal digest; 10k +42.05% median, p95 -42.56%. New all-pair method has additional work, not claimed acceleration. No new dependencies.
+
+E joint research now reuses the already computed raw chain ratios and condition estimates from propagation, including pairs whose branch was refused after a successful raw solve; retained only for current frequency and copied before exposure. Existing non-retaining propagation remains default. Same math, no tolerance change; added 1k×8-line shortest/all-pair benchmark with full diagnostic/result digest against parent, plus software cache isolation regression only. Actual measured holdouts remain the only calibration evidence. Full timing, measured outputs and CI pending. No new dependencies.
 
 ## 11. 依賴導向的開發順序
 

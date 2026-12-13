@@ -74,16 +74,27 @@ function fromRatio(input:Pick<TrlPropagationInput,'deltaLengthM'|'frequencyHz'|'
 }
 /** Local prepared pair evaluator. Caller supplies one frequency's immutable measurements.
  * Lazy conversion and factorization preserve per-pair refusal ordering. */
-export function prepareProjectedTrlPairs(input:Omit<TrlPropagationInput,'thru'|'line'|'deltaLengthM'>&{readonly matrices:readonly ComplexMatrix[]}){
+export function prepareProjectedTrlPairs(input:Omit<TrlPropagationInput,'thru'|'line'|'deltaLengthM'>&{readonly matrices:readonly ComplexMatrix[]},retainRatios=false){
  const {referenceOhms:z,frequencyHz:f,phaseVelocityMin:vmin,phaseVelocityMax:vmax}=input;
  if(input.measurementState!=='common-error-boxes-switch-terms-resolved'||![z,f,vmin,vmax].every(Number.isFinite)||z<=0||f<=0||vmin<=0||vmax<vmin||input.matrices.length<3||input.matrices.length>16)throw Error('Invalid TRL pair preparation');
  const matrices=input.matrices.map(m=>m.map(r=>r.map(q=>({...q}))));
  const chains=new Map<number,ComplexMatrix>(),solvers=new Map<number,ReturnType<typeof prepareComplexMatrix>>();
+ const ratios=retainRatios?new Map<number,{value:ComplexMatrix;reciprocalCondition:number}>():undefined;
  function getChain(i:number){let t=chains.get(i);if(!t){t=chain(matrices[i],z);chains.set(i,t);}return t;}
- return (i:number,j:number,d:number)=>{
-  if(!Number.isInteger(i)||!Number.isInteger(j)||i<0||j<=i||j>=matrices.length||!Number.isFinite(d)||d<=0)throw Error('Invalid TRL pair');
+ function raw(i:number,j:number){
+  if(!Number.isInteger(i)||!Number.isInteger(j)||i<0||j<=i||j>=matrices.length)throw Error('Invalid TRL pair');
+  const key=i*matrices.length+j,prior=ratios?.get(key);if(prior)return prior;
   const a=getChain(i),b=getChain(j);let solver=solvers.get(i);if(!solver){solver=prepareComplexMatrix(transpose(a));solvers.set(i,solver);}
-  const q=solver.apply(transpose(b));return fromRatio({deltaLengthM:d,frequencyHz:f,phaseVelocityMin:vmin,phaseVelocityMax:vmax},transpose(q.value),q.reciprocalCondition,true);
+  const q=solver.apply(transpose(b)),out={value:transpose(q.value),reciprocalCondition:q.reciprocalCondition};ratios?.set(key,out);return out;
+ }
+ const evaluate=(i:number,j:number,d:number)=>{
+  if(!Number.isFinite(d)||d<=0)throw Error('Invalid TRL pair');
+  const q=raw(i,j);return fromRatio({deltaLengthM:d,frequencyHz:f,phaseVelocityMin:vmin,phaseVelocityMax:vmax},q.value,q.reciprocalCondition,true);
  };
+ // Never expose mutable cache objects; the caller owns the returned copy.
+ const copy=(a:ComplexMatrix)=>a.map(row=>row.map(v=>({...v})));
+ return Object.assign(evaluate,{rawRatio:(i:number,j:number)=>{const q=raw(i,j);return {...q,value:copy(q.value)};},
+  chainAt:(i:number)=>{if(!Number.isInteger(i)||i<0||i>=matrices.length)throw Error('Invalid TRL line index');return copy(getChain(i));}});
+
 }
 
