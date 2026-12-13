@@ -63,7 +63,10 @@ function* solveBatch(input:SoltBatchInput):Generator<{index:number;frequencyHz:n
  if(!count||count>50000)throw Error('SOLT 頻點容量須介於 1–50000');
  const ids=[...reflectMeasured,s.measuredThru,...s.duts].map(n=>n.sourceId);
  if(ids.some(id=>!id)||new Set(ids).size!==ids.length)throw Error('SOLT 標準與 DUT 必須為不同來源');
- if(s.isolation.kind==='measured'&&(!s.isolation.network.sourceId||ids.includes(s.isolation.network.sourceId)))throw Error('SOLT isolation 必須為獨立的雙端匹配量測來源');
+ // An explicitly selected paired Load-Load observation may also supply
+ // isolation (Keysight SOLT and scikit-rf SOLT documentation). No automatic
+ // reuse; other standards and DUTs are not legitimate isolation sources.
+ if(s.isolation.kind==='measured'){const id=s.isolation.network.sourceId,pairedLoad=input.kind==='paired'&&id===input.selection.measured[1].sourceId;if(!id||ids.includes(id)&&!pairedLoad)throw Error('SOLT isolation 必須為獨立的雙端匹配量測來源或明示 paired Load-Load');}
  const validate=(n:NetworkView,ports:number,allowSubset:boolean)=>{
   const size=n.freqHz.length;
   if(n.ports!==ports||n.waveDef!=='power'||n.z0.length!==ports||!Number.isFinite(z)||z<=0||n.z0.some(v=>v.re!==z||v.im!==0)||(!allowSubset&&size!==count)||n.data.length!==2*ports*ports*size||n.mask.length!==ports*ports*size)throw Error('SOLT 需要相同正實參考阻抗與相容埠數尺寸');
