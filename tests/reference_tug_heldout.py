@@ -56,3 +56,30 @@ with tempfile.TemporaryDirectory() as tmp:
  author_plane=compare_joint(lines[:5],short,lines[-1],[200e-6,450e-6,900e-6,1800e-6,3500e-6],0,st,browser_check=True)
  (out/'tug-mpi-author-plane.json').write_text(json.dumps(author_plane,indent=2,allow_nan=False))
  print(json.dumps(dict(dataset='TU Graz mpi author plane research',**{k:v for k,v in author_plane.items() if k!='rows'})),flush=True)
+
+ # P0 single-line TRL: physical length difference and predeclared velocity
+ # interval, no DUT or oracle-derived phase/reflect hint. Use the same
+ # isolated reflect diagonals in both solvers; no fabricated cross channels.
+ band=(lines[0].f>=1e9)&(lines[0].f<=6e9)
+ assert np.any(band),'No measured points in priority 1–6 GHz band'
+ def subset(n):
+  a=unterminate(n,*st);return rf.Network(frequency=rf.Frequency.from_f(a.f[band],unit='hz'),s=a.s[band],z0=a.z0[band])
+ th,ln,rr,du=map(subset,[lines[0],lines[4],short,lines[-1]])
+ delta=3300e-6;vmin,vmax=1e8,2e8
+ reflect=rr.copy();reflect.s[:,0,1]=reflect.s[:,1,0]=0
+ approx=ln.copy();approx.s[:]=0;approx.s[:,1,0]=approx.s[:,0,1]=np.exp(-1j*2*np.pi*th.f*delta/1.5e8)
+ independent=rf.TRL(measured=[th,reflect,ln],ideals=[None,-1,approx],switch_terms=None)
+ independent.run();expected=independent.apply_cal(du).s
+ inputs=[dict(thru=[[c(z) for z in row] for row in th.s[i]],line=[[c(z) for z in row] for row in ln.s[i]],dut=[[c(z) for z in row] for row in du.s[i]],measuredPort1Reflect=c(rr.s[i,0,0]),measuredPort2Reflect=c(rr.s[i,1,1]),thruLengthM=0,referenceOhms=float(th.z0[i,0].real),frequencyHz=float(hz),deltaLengthM=delta,phaseVelocityMin=vmin,phaseVelocityMax=vmax,measurementState='common-error-boxes-switch-terms-resolved',expectedReflectPhaseRad=np.pi,standardTolerance=.01) for i,hz in enumerate(th.f)]
+ js3="const fs=require('node:fs'),{prepareMeasuredTrl}=require('./build/packages/calibration/trl-known-reflect');process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(0,'utf8')).map(q=>{try{return {status:'ok',value:prepareMeasuredTrl(q).apply(q.dut)}}catch(e){return {status:'refused',diagnostic:e.message}}})));"
+ actual=json.loads(subprocess.run(['node','-e',js3],cwd=ROOT,input=json.dumps(inputs),text=True,capture_output=True,check=True).stdout)
+ accepted=[];points=[];mismatches=0
+ for i,q in enumerate(actual):
+  row=dict(frequency_Hz=float(th.f[i]),result=q)
+  if q['status']=='ok':
+   result=np.array([[complex(v['re'],v['im']) for v in r] for r in q['value']['calibrated']])
+   err=float(np.max(abs(result-expected[i])));accepted.append(err);row['max_dut_abs_error']=err;row['comparison']='pass' if err<=1e-6 else 'mismatch';mismatches+=int(err>1e-6)
+  points.append(row)
+ single=dict(scope='Independent physical-length branch hint, measured isolated reflect diagonal representation, held-out 5250um physical line, midpoint natural reference numerical comparison; no absolute impedance or physical qualification',revision=REV,files=meta,frequency_points=len(th),frequency_range_Hz=[float(th.f[0]),float(th.f[-1])],thru_length_m=200e-6,line_length_m=3500e-6,phase_velocity_bounds=[vmin,vmax],standard_fit_tolerance=.01,accepted=len(accepted),refused=len(th)-len(accepted),mismatches=mismatches,max_dut_abs_error=max(accepted,default=None),classification='PASS' if len(accepted)==len(th) and mismatches==0 else 'NOT_VALIDATED',rows=points)
+ (out/'tug-single-trl-priority-band.json').write_text(json.dumps(single,indent=2,allow_nan=False))
+ print(json.dumps(dict(dataset='TU Graz MPI single-line physical phase hint',**{k:v for k,v in single.items() if k not in ('files','rows')})),flush=True)
