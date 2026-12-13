@@ -342,6 +342,7 @@ def main():
             page.locator("#trlLocalJob").click()
             assert "確認" in page.locator("#trlStatus").text_content()
             page.locator("#trlLocalC0Attest").check()
+            page.locator("#lrlLocalPhaseMargin").fill("20")
             lrl_bytes=export_job("#trlLocalJob")
             lrl_job=json.loads(lrl_bytes)
             assert lrl_job["method"]=="lrl" and lrl_job["natural_reference"]["kind"]=="tem-capacitance-per-length"
@@ -349,6 +350,25 @@ def main():
             lrl_export,lrl_report=run_local_job(folder,"lrl-c0-browser",lrl_bytes)
             np.testing.assert_array_equal(lrl_export.f,common[ix])
             np.testing.assert_array_equal(lrl_report["original_indices"],ix)
+            assert lrl_job["minimum_lrl_phase_margin_deg"]==20
+            condition=lrl_report["line_condition"]
+            np.testing.assert_allclose(condition["solved_phase_distance_from_180_deg"],phase_distance,rtol=1e-8,atol=1e-10)
+            assert all(condition["recommended_20deg_margin"])
+            assert condition["retry_band_candidates"]==[dict(band_hz=[float(common[ix[0]]),float(common[ix[-1]])],original_index_start=int(ix[0]),original_index_end=int(ix[-1]),points=len(ix))]
+            # Strict deliberate refusal exercises the production gate without
+            # altering any real measurement or the calibrated result.
+            strict_margin=(90+float(phase_distance.min()))/2
+            page.locator("#lrlLocalPhaseMargin").fill(str(strict_margin))
+            rejected_bytes=export_job("#trlLocalJob")
+            manifest=folder/"lrl-phase-refused.json";manifest.write_bytes(rejected_bytes)
+            rejected_dir=folder/"lrl-phase-refused-output"
+            proc=subprocess.run([sys.executable,str(root/"tools"/"calibration_engine.py"),str(manifest),str(rejected_dir)],cwd=root,text=True,capture_output=True)
+            assert proc.returncode!=0 and "Invalid frequencies" in proc.stderr,proc.stderr
+            rejected=json.loads((rejected_dir/"calibration.json").read_text())
+            np.testing.assert_array_equal(rejected["valid"],phase_distance>=strict_margin)
+            assert not list(rejected_dir.glob("corrected.s?p"))
+            page.locator("#lrlLocalPhaseMargin").fill("20")
+
             np.testing.assert_allclose(lrl_export.s,lrl_expected.s,rtol=1e-8,atol=1e-10)
             np.testing.assert_allclose(from_ri(lrl_report["characteristic_impedance_ri"]),lrl_reference.z0,rtol=1e-8,atol=1e-10)
             np.testing.assert_allclose(from_ri(lrl_report["gamma_per_m_ri"]),lrl_reference.gamma,rtol=1e-8,atol=1e-10)
