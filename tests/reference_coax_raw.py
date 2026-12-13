@@ -167,6 +167,49 @@ with tempfile.TemporaryDirectory() as tmp:
  np.testing.assert_allclose(a.s,ref.s,rtol=1e-8,atol=1e-10)
  wave_terms=[wave_fit_thru(kt[i],mt[i],dict(forward=mobius_solve(known[i],meas[i,:,0]),reverse=mobius_solve(known[i],meas[i,:,1])),dict(forward=0j,reverse=0j)) for i in range(len(common))]
  native['solt']=dict(independent_wave_coefficient_delta=compare_wave_coefficients(b,wave_terms,2),points=len(a),wrapper_parity_max=float(np.max(abs(a.s-ref.s))),independent_wave_difference=float(np.max(abs(a.s-oracle))),coefficient_max_delta=compare_coefficients(b,direct),scope='Thru repeat only; not independent physical DUT')
+ # Redundant real standards: compare 3/4/5 reflect fits on the SAME exact
+ # common grid with a fixed, excluded Thru acquisition. Neither extra
+ # reflection is synthesized and no selection is based on DUT residual.
+ extra_names=['MISMATCH_FEMALE_ZVZ429_1319.1360.00_101170.s1p','OFFSET_SHORT_FEMALE_ZVZ429_1319.1347.00_101183.s1p']
+ grid=np.intersect1d(np.intersect1d(common,nets[extra_names[0]].f),nets[extra_names[1]].f)
+ assert len(grid)>=3,'Insufficient characterized extra-standard exact overlap'
+ ii=np.searchsorted(common,grid)
+ rfgrid=rf.Frequency.from_f(grid,unit='hz')
+ extra_known=np.stack([nets[name].s[np.searchsorted(nets[name].f,grid),0,0] for name in extra_names],axis=1)
+ all_known=np.concatenate((known[ii],extra_known),axis=1)
+ all_measured=np.concatenate((meas[ii],verification[ii]),axis=1)
+ all_paths=[*keys,*extra_names]
+ def redundant_source(role,s):
+  p=Path(tmp)/('redundant-'+role+'.s'+str(s.shape[1])+'p')
+  with p.open('w') as stream:
+   stream.write('! Exact subset of original measured data\\n# Hz S RI R 50\\n')
+   for hz,m in zip(grid,s):
+    stream.write(' '.join([format(hz,'.17g'),*[format(x,'.17g') for z in m.T.flat for x in (z.real,z.imag)]])+'\\n')
+  np.testing.assert_array_equal(rf.Network(str(p)).s,s)
+  return str(p)
+ measured_pairs=[[redundant_source(str(j)+'-p'+str(p+1),all_measured[:,j,p,None,None]) for p in range(2)] for j in range(5)]
+ train_path=redundant_source('thru',mt[ii]);hold_path=redundant_source('hold',hold[ii])
+ redundant=[]
+ for selected in ([0,1,2],[0,1,2,3],[0,1,2,4],[0,1,2,3,4]):
+  trial=dict(cfg,dut=hold_path,measured_reflect_pairs=[measured_pairs[j] for j in selected],
+     known_reflect_pairs=[[str(Path(tmp)/all_paths[j])]*2 for j in selected],measured_thrus=[train_path])
+  result,record=mature_solve(trial)
+  assert all(record['valid'])
+  terms=[wave_fit_thru(kt[k],mt[k],dict(forward=mobius_solve(all_known[i,selected],all_measured[i,selected,0]),reverse=mobius_solve(all_known[i,selected],all_measured[i,selected,1])),dict(forward=0j,reverse=0j)) for i,k in enumerate(ii)]
+  expected=np.array([wave_correct(hold[k],t) for k,t in zip(ii,terms)])
+  np.testing.assert_allclose(result.s,expected,rtol=1e-8,atol=1e-10)
+  delta=compare_wave_coefficients(record,terms,2)
+  excluded={}
+  for j in (3,4):
+   if j not in selected:
+    err=np.array([[abs(mobius_correct(all_measured[i,j,p],t[direction])-all_known[i,j]) for p,direction in enumerate(('forward','reverse'))] for i,t in enumerate(terms)])
+    excluded[all_paths[j]]=dict(max_abs_error_by_port=err.max(axis=0).tolist(),per_frequency_abs_error_by_port=err.tolist())
+  redundant.append(dict(standards=[all_paths[j] for j in selected],points=len(grid),original_indices=ii.tolist(),frequency_Hz=grid.tolist(),
+      independent_wave_max_delta=float(np.max(abs(result.s-expected))),coefficient_max_delta=delta,
+      thru_repeat_max_abs_error=float(np.max(abs(result.s-kt[ii]))),thru_repeat_per_frequency_abs_error=np.abs(result.s-kt[ii]).tolist(),
+      excluded_physical_reflections=excluded,scope='Real redundant reflect standards and distinct reflection holdouts; same physical Thru repeat, zero isolation assumption; not full two-port physical qualification'))
+ report['redundant_solt_measured']=redundant
+ print(json.dumps(dict(dataset='SOLT redundant measured standards',cases=[dict(standards=len(q['standards']),points=q['points'],max_wave_delta=q['independent_wave_max_delta'],max_coefficient_delta=max(q['coefficient_max_delta'].values()),thru_repeat_max=q['thru_repeat_max_abs_error'],excluded={k:v['max_abs_error_by_port'] for k,v in q['excluded_physical_reflections'].items()}) for q in redundant])),flush=True)
  # Real repeat-level SOLT cross-validation: hold each acquired Thru out,
  # solve on a different single acquired Thru (no averaging, no synthetic
  # standards), and compare all twelve physical terms plus held-out S matrix.
