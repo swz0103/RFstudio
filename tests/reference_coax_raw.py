@@ -145,6 +145,17 @@ with tempfile.TemporaryDirectory() as tmp:
           known_standard_evidence='Published characterized METAS SRM standards',
           reference_plane_evidence='Original measured connector reference')
  a,b=mature_solve(cfg);assert all(b['valid'])
+ # Software boundary regression on actual source bytes, not a measured isolation.
+ np.testing.assert_array_equal(np.asarray(b['raw_dut_ri']),np.stack((hold.real,hold.imag),axis=-1))
+ for reuse in [dict(state='measured',path=cfg['measured_thrus'][0]),
+               dict(state='measured',path=cfg['measured_thrus'][0],shared_matched_load_role='measured_thru_0')]:
+  try:
+   mature_solve(dict(cfg,isolation=reuse))
+  except ValueError as exc:
+   assert 'Isolation source reuse' in str(exc),str(exc)
+  else:
+   raise AssertionError('Thru bytes accepted as isolation')
+
  direct=rf.SOLT(measured=[rf.network.two_port_reflect(rf.Network(frequency=freq,s=meas[:,j,0,None,None],z0=50),rf.Network(frequency=freq,s=meas[:,j,1,None,None],z0=50)) for j in range(3)]+[rf.Network(frequency=freq,s=mt,z0=50)],
                 ideals=[rf.network.two_port_reflect(rf.Network(frequency=freq,s=known[:,j,None,None],z0=50)) for j in range(3)]+[rf.Network(frequency=freq,s=kt,z0=50)])
  direct.run();ref=direct.apply_cal(rf.Network(frequency=freq,s=hold,z0=50))
@@ -365,6 +376,22 @@ with tempfile.TemporaryDirectory() as tmp:
   assert verify_job['verification']['reference']['sha256']==ids['IndependentNumericalOracle']
   verified,verified_report=run_local_job(tmp,'solt-browser-local-verified',verify_job_bytes)
   assert verified_report['verification']['full_pass'];np.testing.assert_array_equal(verified.s,local.s)
+  # Exact RI values must survive both JSON and CSV serialization.
+  np.testing.assert_array_equal(np.asarray(verified_report['raw_dut_ri']),np.stack((hold.real,hold.imag),axis=-1))
+  vrows=verified_report['verification']['rows']
+  np.testing.assert_array_equal(np.asarray([r['corrected_ri'] for r in vrows]),np.stack((verified.s.real,verified.s.imag),axis=-1))
+  np.testing.assert_array_equal(np.asarray([r['reference_ri'] for r in vrows]),np.stack((oracle.real,oracle.imag),axis=-1))
+  with (Path(tmp)/'solt-browser-local-verified-output'/'verification.csv').open(newline='',encoding='utf-8') as stream:
+   exported=list(csv.DictReader(stream))
+  assert len(exported)==len(vrows)==len(common)
+  for i,(row,q) in enumerate(zip(exported,vrows)):
+   assert int(row['original_index'])==q['original_index']==i
+   assert int(row['reference_index'])==q['reference_index']==i
+   assert float(row['frequency_Hz'])==q['frequency_Hz']==common[i]
+   assert row['status']==q['status']=='pass'
+   for key in ('corrected_ri','reference_ri','element_abs_delta'):
+    assert json.loads(row[key])==q[key]
+
   # Reuse the same measured-data oracle but specify a deliberately tighter
   # comparison than its nonzero floating-point difference. No corrected file.
   comparison=verified_report['verification']['max_abs_delta']
