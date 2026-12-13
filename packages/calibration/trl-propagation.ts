@@ -1,0 +1,50 @@
+import {type Complex,add,sub,mul,div,scale,magnitude,assertComplex} from '../rf-core/complex';
+import {type ComplexMatrix,solveComplexMatrix} from '../rf-core/matrix';
+import {scatteringToAbcd} from '../rf-core/two-port';
+const one:Complex={re:1,im:0};
+function transpose(a:ComplexMatrix):Complex[][]{return [[a[0][0],a[1][0]],[a[0][1],a[1][1]]];}
+function chain(s:ComplexMatrix,z:number):Complex[][]{const a=scatteringToAbcd(s,z);return [[a[0][0],scale(a[0][1],1/z)],[scale(a[1][0],z),a[1][1]]];}
+function sqrt(z:Complex):Complex{const r=Math.sqrt(magnitude(z)),a=Math.atan2(z.im,z.re)/2;return {re:r*Math.cos(a),im:r*Math.sin(a)};}
+export interface TrlPropagationInput{
+ readonly thru:ComplexMatrix;readonly line:ComplexMatrix;
+ readonly referenceOhms:number;readonly deltaLengthM:number;
+ readonly frequencyHz:number;readonly phaseVelocityMin:number;readonly phaseVelocityMax:number;
+ /** Attestation only: both measurements use identical error boxes and have
+  * already been switch-term corrected or have verified negligible terms. */
+ readonly measurementState:'common-error-boxes-switch-terms-resolved';
+}
+export interface TrlPropagationResult{
+ readonly gammaPerM:Complex;readonly eigenvalueSeparation:number;
+ readonly determinantResidual:number;readonly solveRcond:number;
+ readonly effectiveLengthM:number;
+}
+/** TRL propagation invariant only, NOT calibrated S or absolute line Zc.
+ * Mline Mthru^-1 = L (Tline Tthru^-1) L^-1. Eigenvalues are exp(±gamma*d).
+ * Require a unique passive forward branch within independently supplied bounds.
+ * The determinant gate is a strict ideal-model consistency test, not a noise or uncertainty model. */
+export function trlPropagation(input:TrlPropagationInput):TrlPropagationResult{
+ const {referenceOhms:z,deltaLengthM:d,frequencyHz:f,phaseVelocityMin:vmin,phaseVelocityMax:vmax}=input;
+ if(input.measurementState!=='common-error-boxes-switch-terms-resolved')throw Error('Common error boxes and resolved switch terms required');
+ if(![z,d,f,vmin,vmax].every(Number.isFinite)||z<=0||d<=0||f<=0||vmin<=0||vmax<vmin)throw Error('Invalid TRL propagation inputs');
+ const solve=solveComplexMatrix(transpose(chain(input.thru,z)),transpose(chain(input.line,z)));
+ const [[a,b],[c,e]]=transpose(solve.value),half=scale(add(a,e),.5),det=sub(mul(a,e),mul(b,c));
+ const residual=magnitude(sub(det,one));
+ if(residual>1e-8)throw Error('TRL line pair determinant inconsistent with common reciprocal line');
+ // Discriminant via (A-D)^2/4+BC avoids subtraction of trace^2 and det.
+ const diff=scale(sub(a,e),.5),root=sqrt(add(mul(diff,diff),mul(b,c)));
+ const x=add(half,root),y=sub(half,root),sep=magnitude(sub(x,y))/Math.max(1,magnitude(x),magnitude(y));
+ if(sep<1e-6)throw Error('TRL eigenvalues near degenerate');
+ const lo=2*Math.PI*f*d/vmax,hi=2*Math.PI*f*d/vmin;
+ if(!Number.isFinite(lo)||!Number.isFinite(hi))throw Error('TRL phase bounds out of range');
+ const candidates:Complex[]=[];
+ for(const q of [x,y]){
+  const loss=Math.log(magnitude(q)),phase=Math.atan2(q.im,q.re);
+  if(!Number.isFinite(loss)||loss< -1e-9)continue;
+  const eps=1e-10*Math.max(1,hi),kmin=Math.ceil((lo-phase-eps)/(2*Math.PI)),kmax=Math.floor((hi-phase+eps)/(2*Math.PI));
+  if(!Number.isSafeInteger(kmin)||!Number.isSafeInteger(kmax))throw Error('TRL phase branch out of range');
+  if(kmax>kmin)throw Error('TRL phase branch ambiguous');
+  if(kmin===kmax){const g={re:loss/d,im:(phase+2*Math.PI*kmin)/d};assertComplex(g);candidates.push(g);}
+ }
+ if(candidates.length!==1)throw Error('TRL propagation has no unique passive forward branch');
+ return {gammaPerM:candidates[0],eigenvalueSeparation:sep,determinantResidual:residual,solveRcond:solve.reciprocalCondition,effectiveLengthM:d};
+}
