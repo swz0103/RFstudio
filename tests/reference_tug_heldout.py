@@ -53,6 +53,6 @@ with tempfile.TemporaryDirectory() as tmp:
  print(json.dumps(dict(dataset='TU Graz mpi all-pair trace research',**{k:v for k,v in alternative.items() if k!='rows'})),flush=True)
 
  # Author example offset is from the midpoint; translate to the product end convention.
- author_plane=compare_joint(lines[:5],short,lines[-1],[200e-6,450e-6,900e-6,1800e-6,3500e-6],0,st)
+ author_plane=compare_joint(lines[:5],short,lines[-1],[200e-6,450e-6,900e-6,1800e-6,3500e-6],0,st,browser_check=True)
  (out/'tug-mpi-author-plane.json').write_text(json.dumps(author_plane,indent=2,allow_nan=False))
  print(json.dumps(dict(dataset='TU Graz mpi author plane research',**{k:v for k,v in author_plane.items() if k!='rows'})),flush=True)

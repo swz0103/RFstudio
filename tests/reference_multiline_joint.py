@@ -8,7 +8,7 @@ import numpy as np
 from skrf.calibration import NISTMultilineTRL,unterminate
 from reference_published_tug import published_tug
 ROOT=Path(__file__).resolve().parents[1]
-def compare_joint(lines,reflect,dut,absolute_lengths,reflect_offset,switch_terms=None,method='shortest-anchor',velocity=(1e8,2e8),er_est=5+0j):
+def compare_joint(lines,reflect,dut,absolute_lengths,reflect_offset,switch_terms=None,method='shortest-anchor',velocity=(1e8,2e8),er_est=5+0j,browser_check=False):
     ref=NISTMultilineTRL(measured=[lines[0],reflect,*lines[1:]],Grefls=[-1],
                          l=list(absolute_lengths),refl_offset=[reflect_offset],
                          ref_plane=0,er_est=er_est,switch_terms=switch_terms)
@@ -54,9 +54,64 @@ def compare_joint(lines,reflect,dut,absolute_lengths,reflect_offset,switch_terms
             if abs(s[1,0])>0 and abs(expected[i,1,0])>0:
                 e=float(20*np.log10(abs(s[1,0])/abs(expected[i,1,0])));db.append(abs(e));row['s21_delta_db']=e
         rows.append(row)
-    return dict(method=method,published_tug=tug_meta,published_tug_error=oracle_error,wave_chain_failure_hz=wave_failures,tug_max_complex_s_error=max(tug_errors,default=None),tug_median_complex_s_error=float(np.median(tug_errors)) if tug_errors else None,tug_max_gamma_error_per_m=max(tug_gamma_errors,default=None),tug_vs_nist_max_complex_s_error=max(tug_nist_errors,default=None),wave_chain_compared=len(wave_errors),wave_chain_max_error=max(wave_errors,default=None),scope='research common eigenspace; external physical holdout; natural line impedance; zero isolation assumption; not formal qualification',
+    browser=browser_measured_sweep(lc,rc,dc,absolute_lengths,reflect_offset,velocity,wave) if browser_check else None
+    if browser:print(json.dumps(dict(dataset='measured MPI multiline Web sweep',**browser)),flush=True)
+    return dict(browser_sweep=browser,method=method,published_tug=tug_meta,published_tug_error=oracle_error,wave_chain_failure_hz=wave_failures,tug_max_complex_s_error=max(tug_errors,default=None),tug_median_complex_s_error=float(np.median(tug_errors)) if tug_errors else None,tug_max_gamma_error_per_m=max(tug_gamma_errors,default=None),tug_vs_nist_max_complex_s_error=max(tug_nist_errors,default=None),wave_chain_compared=len(wave_errors),wave_chain_max_error=max(wave_errors,default=None),scope='research common eigenspace; external physical holdout; natural line impedance; zero isolation assumption; not formal qualification',
                 absolute_lengths_m=list(absolute_lengths),reflect_offset_m=reflect_offset,
                 points=len(dut),estimated=len(errors),refused=len(dut)-len(errors),
                 max_complex_s_error=max(errors,default=None),median_complex_s_error=float(np.median(errors)) if errors else None,
                 max_gamma_error_per_m=max(gamma,default=None),median_gamma_error_per_m=float(np.median(gamma)) if gamma else None,
                 max_s21_delta_db=max(db,default=None),median_s21_delta_db=float(np.median(db)) if db else None,rows=rows)
+
+def browser_measured_sweep(lines,reflect,dut,lengths,offset,velocity,wave):
+    """Browser input uses actual switch-resolved observations, not synthetic S.
+    Reflect files are the actual driven diagonal entries after switch correction.
+    SHA identifies derived representations of pinned external observations."""
+    import csv,hashlib,io,os,tempfile
+    from playwright.sync_api import sync_playwright
+    with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
+        files=[];ids={}
+        def write(role,s):
+            ports=s.shape[1];p=Path(tmp)/(role+'.s'+str(ports)+'p')
+            with p.open('w') as stream:
+                stream.write('! Derived exact representation of actual public switch-resolved observations\n# Hz S RI R 50\n')
+                for f,m in zip(dut.f,s):
+                    stream.write(' '.join([format(f,'.17g'),*[format(x,'.17g') for z in m.T.flat for x in (z.real,z.imag)]])+'\n')
+            ids[role]=hashlib.sha256(p.read_bytes()).hexdigest();files.append(str(p))
+        for i,n in enumerate(lines):write('line'+str(i),n.s)
+        write('reflect1',reflect.s[:,0:1,0:1]);write('reflect2',reflect.s[:,1:2,1:2]);write('dut',dut.s)
+        browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+        page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+        page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri())
+        page.locator('#file').set_input_files(files)
+        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+        page.locator('.work-nav a[href="#rfAnalysisPanel"]').click()
+        page.locator('#mtrlCount').fill(str(len(lines)))
+        for i,l in enumerate(lengths):
+            page.locator('#mtrlSource'+str(i)).select_option(ids['line'+str(i)])
+            page.locator('#mtrlLength'+str(i)).fill(str(l*1000))
+        for control,role in [('mtrlR1','reflect1'),('mtrlR2','reflect2'),('mtrlDut','dut')]:page.locator('#'+control).select_option(ids[role])
+        for control,v in [('mtrlOffset',offset*1000),('mtrlMin',velocity[0]),('mtrlMax',velocity[1])]:page.locator('#'+control).fill(str(v))
+        page.locator('#mtrlIso').select_option('explicit-zero-assumption')
+        assert page.locator('#mtrlRun').is_disabled()
+        page.locator('#mtrlAttest').check();page.locator('#mtrlRun').click()
+        page.wait_for_function("(n)=>document.querySelector('#mtrlStatus').textContent.startsWith(n+' points |') && !document.querySelector('main > .bar').inert",arg=len(dut),timeout=120000)
+        with page.expect_download(timeout=60000) as event:page.locator('#mtrlCsv').click()
+        records=list(csv.DictReader(io.StringIO(Path(event.value.path()).read_bytes().decode('utf-8-sig'))))
+        assert len(records)==len(wave)==len(dut)
+        compared=0;refused=0;maximum=0.
+        for i,(r,q) in enumerate(zip(records,wave)):
+            assert int(r['index'])==i and float(r['frequency_Hz'])==dut.f[i]
+            p=json.loads(r['provenance']);assert p['reference']=='natural-line-reference-uncharacterized' and p['qualification']=='UNQUALIFIED' and p['dut']==ids['dut']
+            if q['status']!='estimated':
+                assert r['status']=='invalid';refused+=1;continue
+            assert r['status']=='ok'
+            actual=np.array([complex(float(r[k+'_real']),float(r[k+'_imag'])) for k in ('S11','S12','S21','S22')]).reshape(2,2)
+            expected=np.array([[complex(v['re'],v['im']) for v in row] for row in q['calibrated']])
+            np.testing.assert_allclose(actual,expected,rtol=1e-8,atol=1e-10)
+            maximum=max(maximum,float(np.max(abs(actual-expected))));compared+=1
+        assert compared>0 and page.locator('#mtrlPlot svg').count()==1
+        page.locator('#mtrlOffset').fill(str(offset*1000+0.01))
+        assert not page.locator('#mtrlAttest').is_checked() and page.locator('#mtrlRun').is_disabled() and page.locator('#mtrlCsv').is_disabled() and page.locator('#mtrlPlot svg').count()==0
+        assert not errors,errors;browser.close()
+    return dict(points=len(dut),compared=compared,refused=refused,max_core_difference=maximum,stale_attestation_invalidated=True,derived_input_sha256=ids)

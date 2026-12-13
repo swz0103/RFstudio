@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.68（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.69（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -422,6 +422,8 @@ New measured-active analysis test imports pinned original 140–220 GHz WinCal f
 C/D inventory coverage: 56 actual tracked RF-core/analysis/calibration/chart TypeScript modules mapped into 13 evidence families (including numerical and presentation adapters) in tests/fixtures/algorithm-evidence-inventory.json. CI rejects unclassified/deleted/duplicate source modules or absent rationale/status/gap. This is coverage governance, not a claim that every function has been re-derived or physically qualified. External evidence absent is explicitly recorded. Existing CI49092434902 completed public RF and published multiline evidence/wave equivalence steps successfully; latest active analysis and inventory CI pending. No new dependencies.
 
 A Multiline DUT research sweep and Web panel: 3–16 physical lines, exact common grid, explicit isolated reflect S1P, signed offset from physical ends, switch terms and isolation state, shortest-anchor wave correction only, 10k points/1M pair budget, per-frequency refusals and full provenance CSV, natural reference (no S2P). Any input/source change invalidates attestation/result. Existing single-line attestation also invalidates on settings changes. Literature basis and limitations unchanged; prior CI49092434902 published dual oracle/wave equivalence all eight reports passed, formal physical qualification blocked. CI49093161586 inventory passed, public stage failed due to repeat kit automatic download timeout; test explicit current fallback link without stale bytes, new CI pending. No new dependencies.
+
+F MPI author-plane external measured holdout now also exercises actual Web 5-line 750-point import, explicit switch-resolved/isolation and reference conditions, corrected CSV provenance and per-frequency comparison to already dual-oracle-compared wave core, stale attestation/output invalidation. Inputs are derived exact representations of actual switch-resolved observations and reflect diagonals, not new independent raw measurements. New Browser acceptance pending; no S2P with unknown natural reference. Literature NIST Multiline TRL Revealed and Hatab 2022 DOI 10.1109/ARFTG52954.2022.9844064 rechecked; published weighting is single 4x4 eigenproblem, product remains experimental approximation, not equivalent. 
 
 ## 11. 依賴導向的開發順序
 
