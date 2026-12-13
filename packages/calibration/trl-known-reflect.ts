@@ -197,3 +197,55 @@ export function fitTrlEightTerm(input:{readonly thru:ComplexMatrix;readonly line
 
  return Object.freeze({apply:correct,thruResidual,lineResidual,reflectResidual,port2ReflectResidual,reflectCrossResidual,standardFitResidual,solveRcond:fit.rcond,errorVector:fit.vector.map(x=>({...x}))});
 }
+
+/** Classical analytic wave-error-box TRL/LRL. Independent implementation of
+ * the algebraic approach, not the QR fitter. Two equal-cross-section lines,
+ * shorter normalized as a zero thru, equal reflect at midpoint. No raw
+ * measurement paths or user source code embedded. No determinant projection.
+ * The phase interval chooses a physical eigenbranch; legacy magnitude
+ * ordering is reported as a diagnostic, not silently used as a fallback.
+ * The DUT is corrected using wave equations, avoiding division by DUT S21.
+ */
+export function prepareClassicalTrl(input:Omit<UnknownReflectTrlInput,'dut'> & {readonly standardTolerance:number}){
+ const {referenceOhms:z,deltaLengthM:d,frequencyHz:f,phaseVelocityMin:vmin,phaseVelocityMax:vmax,expectedReflectPhaseRad:phase,standardTolerance:tol,measuredPort1Reflect:m,measuredPort2Reflect:n}=input;
+ if(input.thruLengthM!==0||input.measurementState!=='common-error-boxes-switch-terms-resolved'||![z,d,f,vmin,vmax,phase,tol].every(Number.isFinite)||z<=0||d<=0||f<=0||vmin<=0||vmax<vmin||tol<=0||tol>=1)throw Error('Explicit classical TRL conditions and tolerance required');
+ assertComplex(m);assertComplex(n);
+ const wave=(s:ComplexMatrix)=>{if(s.length!==2||s.some(r=>r.length!==2))throw Error('Classical TRL requires S2P');for(const r of s)for(const v of r)assertComplex(v);const [[a,b],[c,e]]=s;if(magnitude(c)<=1e-12*Math.max(1,...s.flat().map(magnitude)))throw Error('TRL standard transmission near zero');return [[div(sub(mul(b,c),mul(a,e)),c),div(a,c)],[div(scale(e,-1),c),div(one,c)]];};
+ const mt=wave(input.thru),ml=wave(input.line),ratioSolve=solveComplexMatrix(transpose(mt),transpose(ml)),ratio=transpose(ratioSolve.value);
+ const [[a,b],[c,e]]=ratio,det=sub(mul(a,e),mul(b,c)),half=scale(add(a,e),.5),diff=scale(sub(a,e),.5),disc=add(mul(diff,diff),mul(b,c));
+ const root={re:Math.sqrt(magnitude(disc))*Math.cos(Math.atan2(disc.im,disc.re)/2),im:Math.sqrt(magnitude(disc))*Math.sin(Math.atan2(disc.im,disc.re)/2)};
+ const lambdas=[add(half,root),sub(half,root)],sep=magnitude(sub(lambdas[0],lambdas[1]))/Math.max(1,...lambdas.map(magnitude));
+ if(sep<1e-6)throw Error('Classical TRL eigenvalues near degenerate');
+ const lo=2*Math.PI*f*d/vmax,hi=2*Math.PI*f*d/vmin;
+ if(!Number.isFinite(lo)||!Number.isFinite(hi))throw Error('Classical TRL phase bounds out of range');
+ const candidates:{i:number;beta:number}[]=[];
+ for(let i=0;i<2;i++){const angle=-Math.atan2(lambdas[i].im,lambdas[i].re),kmin=Math.ceil((lo-angle)/(2*Math.PI)),kmax=Math.floor((hi-angle)/(2*Math.PI));if(!Number.isSafeInteger(kmin)||!Number.isSafeInteger(kmax)||kmin<kmax)throw Error('Classical TRL phase branch ambiguous');if(kmin===kmax)candidates.push({i,beta:(angle+2*Math.PI*kmin)/d});}
+ if(candidates.length!==1)throw Error('Classical TRL has no unique physical branch');
+ const {i,beta}=candidates[0],t=lambdas[i],u=eigenvector(ratio,t),v=eigenvector(ratio,lambdas[1-i]);
+ if(magnitude(u[0])<1e-12||magnitude(v[1])<1e-12)throw Error('Classical TRL normalization chart singular');
+ const ca=div(u[1],u[0]),b0=div(v[0],v[1]),basis=[[one,b0],[ca,one]];
+ const legacyMagnitudeOrder=magnitude(b0)*magnitude(ca)<1;
+ const l=solveComplexMatrix(basis,[[m],[one]]).value;
+ const r=solveComplexMatrix(basis,product(mt,[[one,zero],[n,zero]])).value;
+ const g2=mul(div(l[0][0],l[1][0]),div(r[1][0],r[0][0]));
+ const gRoot={re:Math.sqrt(magnitude(g2))*Math.cos(Math.atan2(g2.im,g2.re)/2),im:Math.sqrt(magnitude(g2))*Math.sin(Math.atan2(g2.im,g2.re)/2)};
+ const align=Math.cos(Math.atan2(gRoot.im,gRoot.re)-phase);
+ if(magnitude(gRoot)<1e-8||Math.abs(align)<1e-8)throw Error('Classical TRL reflect sign ambiguous');
+ const g=align>0?gRoot:scale(gRoot,-1),a0=div(l[0][0],mul(g,l[1][0]));
+ const left=[[a0,b0],[mul(a0,ca),one]],leftInverse=solveComplexMatrix(left,[[one,zero],[zero,one]]),right=solveComplexMatrix(left,mt).value;
+ const correct=(s:ComplexMatrix)=>{if(s.length!==2||s.some(row=>row.length!==2))throw Error('Classical TRL requires two ports');for(const row of s)for(const q of row)assertComplex(q);
+  const x:Complex[][]=[[],[]],y:Complex[][]=[[],[]],L=leftInverse.value;
+  for(let j=0;j<2;j++){const a1=j===0?one:zero,a2=j===1?one:zero,b1=s[0][j],b2=s[1][j];
+   x[0].push(add(mul(L[1][0],b1),mul(L[1][1],a1)));y[0].push(add(mul(L[0][0],b1),mul(L[0][1],a1)));
+   x[1].push(add(mul(right[0][0],a2),mul(right[0][1],b2)));y[1].push(add(mul(right[1][0],a2),mul(right[1][1],b2)));}
+  return transpose(solveComplexMatrix(transpose(x),transpose(y)).value);
+ };
+ const residual=(a:ComplexMatrix,b:ComplexMatrix)=>Math.max(...a.flatMap((r,i)=>r.map((q,j)=>magnitude(sub(q,b[i][j])))));
+ const thruResidual=residual(correct(input.thru),[[zero,one],[one,zero]]),lineResidual=residual(correct(input.line),[[zero,t],[t,zero]]);
+ const reflect=correct([[m,zero],[zero,n]]),reflectResidual=magnitude(sub(reflect[0][0],g)),port2ReflectResidual=magnitude(sub(reflect[1][1],g));
+ const standardFitResidual=Math.max(thruResidual,lineResidual,reflectResidual,port2ReflectResidual);
+ if(!Number.isFinite(standardFitResidual)||standardFitResidual>tol)throw Error('Classical TRL standard-fit residual exceeds explicit tolerance: '+standardFitResidual);
+ const gammaPerM={re:-Math.log(magnitude(t))/d,im:beta};assertComplex(gammaPerM);
+ const diagnostics={determinantResidual:magnitude(sub(det,one)),eigenvalueSeparation:sep,legacyMagnitudeOrder,solveRcond:Math.min(ratioSolve.reciprocalCondition,leftInverse.reciprocalCondition),standardFitResidual};
+ return Object.freeze({apply:(dut:ComplexMatrix)=>({calibrated:correct(dut),gammaPerM:{...gammaPerM},solvedReflect:{...g},thruResidual,lineResidual,reflectResidual,port2ReflectResidual,...diagnostics,leftErrorBox:left.map(row=>row.map(q=>({...q}))),scaledRightErrorBox:right.map(row=>row.map(q=>({...q})))})});
+}

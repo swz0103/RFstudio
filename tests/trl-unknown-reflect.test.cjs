@@ -12,3 +12,11 @@ test('unknown identical reflect TRL resolves open and short without exact reflec
   for(let j=0;j<2;j++)for(let k=0;k<2;k++)assert.ok(Math.hypot(q.calibrated[j][k].re-dut[j][k].re,q.calibrated[j][k].im-dut[j][k].im)<1e-8);
  }
 });
+
+test('classical wave correction handles zero DUT transmission without converting DUT to T',()=>{
+ const {prepareClassicalTrl}=require('../build/packages/calibration/trl-known-reflect');
+ const z=c(0),o=c(1),thru=[[z,o],[o,z]],d=.01,v=1.5e8,f=3e9,p=c(Math.cos(2*Math.PI*f*d/v),-Math.sin(2*Math.PI*f*d/v)),g=c(.9,.04),dut=[[c(.3,.1),z],[z,c(-.2,.1)]];
+ const q=prepareClassicalTrl({thru,line:[[z,p],[p,z]],referenceOhms:50,deltaLengthM:d,frequencyHz:f,phaseVelocityMin:v*.999,phaseVelocityMax:v*1.001,measurementState:'common-error-boxes-switch-terms-resolved',thruLengthM:0,measuredPort1Reflect:g,measuredPort2Reflect:g,expectedReflectPhaseRad:0,standardTolerance:.01}).apply(dut);
+ for(let i=0;i<2;i++)for(let j=0;j<2;j++)assert.ok(Math.hypot(q.calibrated[i][j].re-dut[i][j].re,q.calibrated[i][j].im-dut[i][j].im)<1e-10);
+ assert.equal(q.legacyMagnitudeOrder,true);
+});
