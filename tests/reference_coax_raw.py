@@ -474,6 +474,25 @@ with tempfile.TemporaryDirectory() as tmp:
   sol_bytes,_=download('solLocalJob')
   sol,sol_report=run_local_job(tmp,'sol-browser-local',sol_bytes)
   np.testing.assert_allclose(sol.s[:,0,0],refs[:,0,0],rtol=1e-8,atol=1e-10)
+  # Direct Web SOL must use the same explicit known-grid contract as
+  # the mature local job. Use original characterized files, not pre-cut ones.
+  page.locator('#solLocalGrid').select_option('exact')
+  page.locator('#solTouchstone').click()
+  page.wait_for_function("document.querySelector('#solStatus').textContent.includes('尺寸') || document.querySelector('#solStatus').textContent.includes('頻率網格不一致')")
+  page.locator('#solLocalGrid').select_option('exact-subset')
+  direct_bytes,_=download('solTouchstone')
+  direct_path=Path(tmp)/'sol-direct-original-known.s1p';direct_path.write_bytes(direct_bytes)
+  direct=rf.Network(str(direct_path))
+  np.testing.assert_array_equal(direct.f,common)
+  np.testing.assert_allclose(direct.s,sol.s,rtol=1e-8,atol=1e-10)
+  repeat_bytes,_=download('solTouchstone')
+  assert repeat_bytes==direct_bytes and '重用校正係數' in page.locator('#solStatus').text_content()
+  page.locator('#solLocalGrid').select_option('exact')
+  page.locator('#solTouchstone').click()
+  page.wait_for_function("document.querySelector('#solStatus').textContent.includes('尺寸') || document.querySelector('#solStatus').textContent.includes('頻率網格不一致')")
+  page.locator('#solLocalGrid').select_option('exact-subset')
+  report['browser_direct_sol_subset']=dict(points=len(direct),max_native_delta=float(np.max(abs(direct.s-sol.s))),repeat_byte_exact=True,exact_policy_refused=True,cache_policy_invalidated=True)
+
   # Full original characterized mismatch reference: exact intersection
   # only, with unmeasured reference points explicitly refused for output.
   physical_name='MISMATCH_FEMALE_ZVZ429_1319.1360.00_101170.s1p'
