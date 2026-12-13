@@ -88,8 +88,8 @@ def fit(config, base_dir=None):
                 return rf.connect(fixed,1,rf.Network(frequency=freq,s=g[:,None,None],z0=z),0).s
             parameter_names=["loadRealOhm","loadImagOhm"]
 
-    def residual(x):
-        r=(model(x)[train]-observed[train]).ravel()
+    def residual(x, partition=train):
+        r=(model(x)[partition]-observed[partition]).ravel()
         require(np.isfinite(r).all(),"Nonfinite model residual")
         return np.concatenate((r.real,r.imag))
 
@@ -111,7 +111,48 @@ def fit(config, base_dir=None):
         p=np.polynomial.Polynomial(opt.x*unit,domain=[f[0],f[-1]]).convert().coef
         prefix=parameter_names[0][0]
         params={prefix+str(i):float(p[i]) if i<len(p) else 0. for i in range(4)}
+    # Optional independent frequency-partition refit. Never choose the best
+    # result or change the primary model using holdout data. Both fits use
+    # the exact same predeclared starting values, bounds and solver options.
+    stability=None
+    if config.get("diagnose_parameter_stability",False):
+        other=least_squares(lambda x:residual(x,hold),initial,bounds=(lower,upper),method="trf",
+                           jac="3-point",x_scale="jac",loss="linear",
+                           ftol=1e-12,xtol=1e-12,gtol=1e-12,max_nfev=300)
+        other_model=model(other.x)
+        require(np.isfinite(other_model).all(),"Nonfinite alternate partition model")
+        other_sv=np.linalg.svd(other.jac,compute_uv=False)
+        other_rank=int(np.sum(other_sv>other_sv[0]*max(other.jac.shape)*np.finfo(float).eps)) if len(other_sv) else 0
+        other_rcond=float(other_sv[-1]/other_sv[0]) if len(other_sv) and other_sv[0]>0 else 0.
+        # Convert both fits to the same instrument SI coefficient basis.
+        # Centered polynomial coefficients are also retained, since raw SI
+        # coefficient comparisons can be sensitive to extrapolation to DC.
+        def instrument_values(x):
+            if kind=="thru":return dict(zip(parameter_names,(x*scales).tolist()))
+            if kind=="load":return dict(zip(parameter_names,(z*x).tolist()))
+            p=np.polynomial.Polynomial(x*unit,domain=[f[0],f[-1]]).convert().coef
+            return {parameter_names[0][0]+str(i):float(p[i]) if i<len(p) else 0. for i in range(4)}
+        pa,pb=instrument_values(opt.x),instrument_values(other.x)
+        cross=np.abs(other_model-observed)
+        stability=dict(primary_parameters=pa,alternate_parameters=pb,
+                       parameter_absolute_delta={k:abs(pa[k]-pb[k]) for k in pa},
+                       primary_scaled_variables=opt.x.tolist(),alternate_scaled_variables=other.x.tolist(),
+                       alternate_success=bool(other.success),alternate_rank=other_rank,
+                       alternate_rcond=other_rcond,alternate_active_mask=other.active_mask.tolist(),
+                       alternate_fit_max=float(cross[hold].max()),
+                       alternate_cross_validation_max=float(cross[train].max()),
+                       max_model_difference=float(np.max(np.abs(other_model-modeled))),
+                       scope="Frequency partition sensitivity; no alternate model selection, independent hardware or parameter uncertainty")
+    # Singular-vector sensitivity in scaled optimization coordinates. This
+    # is a numerical identifiability diagnostic, not covariance/uncertainty.
+    _,_,vh=np.linalg.svd(opt.jac,full_matrices=False)
+    weakest_direction=vh[-1].tolist() if len(vh) else []
     maximum=float(errors.max())
+    rejection=[]
+    if not opt.success:rejection.append("solver-not-converged")
+    if rank!=len(opt.x):rejection.append("rank-deficient")
+    if rcond<np.sqrt(np.finfo(float).eps):rejection.append("ill-conditioned-scaled-jacobian")
+    if maximum>limit:rejection.append("complex-model-error-exceeds-tolerance")
     # Full rank and convergence are necessary, not sufficient, for identifying parameters.
     accepted=bool(opt.success and rank==len(opt.x) and rcond>=np.sqrt(np.finfo(float).eps)
                   and maximum<=limit)
@@ -128,6 +169,9 @@ def fit(config, base_dir=None):
                 solver_success=bool(opt.success),solver_message=str(opt.message),nfev=int(opt.nfev),
                 jacobian_rank=rank,parameter_count=len(opt.x),jacobian_rcond=rcond,
                 jacobian_singular_values=sv.tolist(),active_mask=opt.active_mask.tolist(),
+                scaled_variable_names=parameter_names,weakest_scaled_parameter_direction=weakest_direction,
+                rejection_reasons=rejection,parameter_stability=stability,
+                physical_parameter_status="NOT_INDEPENDENTLY_VALIDATED",
                 accepted=accepted,frequency_Hz=f.tolist(),original_indices=ix.tolist(),
                 observed_ri=complex_json(observed),modeled_ri=complex_json(modeled),
                 scope="Characterized standard fit; interleaved frequency holdout, NOT independent physical validation or uncertainty")

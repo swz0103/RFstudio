@@ -114,13 +114,19 @@ with tempfile.TemporaryDirectory() as td:
                          characterization_evidence="Published characterized METAS SRM corpus",
                          reference_plane_evidence="Published connector reference",
                          fixed_offset_evidence="TEST ONLY explicit approximate trial offset, not independently identified physical parameter",
-                         offset_ps_loss_gohm_s_z0=[delay,.5,50],order=order,
+                         offset_ps_loss_gohm_s_z0=[delay,.5,50],order=order,diagnose_parameter_stability=True,
                          thru_bounds=[[max(0,delay-30),0,35],[delay+30,10,75]])
                 try:
                     model,q=fit(cfg)
                 except (ValueError,np.linalg.LinAlgError) as e:
                     rows.append(dict(band_hz=[lo,hi],order=order,status="refused",diagnostic=str(e)));continue
                 q["source"]=m;q["order"]=order;q["band_hz"]=[lo,hi]
+                assert q["physical_parameter_status"]=="NOT_INDEPENDENTLY_VALIDATED"
+                assert bool(q["rejection_reasons"])!=q["accepted"]
+                stab=q["parameter_stability"];assert stab is not None
+                assert set(stab["primary_parameters"])==set(stab["alternate_parameters"])==set(stab["parameter_absolute_delta"])
+                assert len(q["weakest_scaled_parameter_direction"])==q["parameter_count"]
+                assert all(np.isfinite(v) and v>=0 for v in stab["parameter_absolute_delta"].values())
                 ref=json.loads(subprocess.check_output(["node","-e",js],cwd=ROOT,input=json.dumps(dict(q,path=str(path))).encode()))
                 reference=np.array([[complex(v["re"],v["im"]) for v in x["modeled"]] for x in ref["rows"]]).reshape(model.s.shape)
                 np.testing.assert_array_equal([x["frequencyHz"] for x in ref["rows"]],model.f)
@@ -225,6 +231,20 @@ with tempfile.TemporaryDirectory() as td:
     report["kits"]=dict(revision=rev,files=kits,scope="SciPy TRF and characterized real source; train/holdout frequency samples not independent hardware")
     (out/"mature-calibration-reference.json").write_text(json.dumps(report,indent=2,allow_nan=False))
     rows=[r for q in kits.values() for r in q["cases"]]
+    # Classify all failures without changing tolerance or selecting models
+    # using the alternate partition. Quantify how often parameters or modeled
+    # responses are sensitive to the partition, not physical accuracy.
+    from collections import Counter
+    breakdown=Counter(reason for r in rows for reason in r.get("rejection_reasons",[]))
+    stability_rows=[r for r in rows if r.get("parameter_stability") is not None]
+    summary=dict(rejection_reasons=dict(breakdown),cases_with_stability=len(stability_rows),
+                 alternate_rank_deficient=sum(r["parameter_stability"]["alternate_rank"]!=r["parameter_count"] for r in stability_rows),
+                 alternate_cross_validation_exceeds_limit=sum(r["parameter_stability"]["alternate_cross_validation_max"]>r["maxAllowedError"] for r in stability_rows),
+                 primary_pass_alternate_cross_validation_exceeds_limit=sum(r["accepted"] and r["parameter_stability"]["alternate_cross_validation_max"]>r["maxAllowedError"] for r in stability_rows),
+                 max_partition_model_difference=max((r["parameter_stability"]["max_model_difference"] for r in stability_rows),default=None),
+                 scope="Partition sensitivity on real characterized standards; not independently validated physical parameters")
+    (out/"kit-parameter-stability.json").write_text(json.dumps(summary,indent=2,allow_nan=False))
+    print(json.dumps(dict(dataset="characterized kit parameter stability",**summary)),flush=True)
     print(json.dumps(dict(dataset="mature calibration and characterized kit",multiline={k:dict(points=v["compared_points"],delta=v["wrapper_parity_max_abs_error"],coefficient_delta=max(v["coefficient_max_abs_error"].values()),gamma_delta=v.get("gamma_max_abs_error_per_m")) for k,v in mult.items()},
                      cases=len(rows),model_pass=sum(r["status"]=="pass" for r in rows),model_rejected=sum(r["status"]=="model-rejected" for r in rows),refused=sum(r["status"]=="refused" for r in rows),mismatch=sum(r["status"]=="reference-mismatch" for r in rows))),flush=True)
     assert all(v["compared_points"]>0 for v in mult.values()),"No usable measured multiline points"
