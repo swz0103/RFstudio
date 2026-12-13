@@ -423,7 +423,24 @@ def solve(config, base_dir=None):
             shared_matched_load_role=iso.get("shared_matched_load_role") if iso["state"]=="measured" else None,
             measured_ri=complex_json(kwargs["isolation"].s) if iso["state"]=="measured" else None,
             scope="Declared raw matched-load leakage observation; zero assumption is not measured isolation")
-    if line_condition is not None:report["line_condition"]=line_condition
+    if line_condition is not None:
+        # Give the operator exact, contiguous retry ranges rather than
+        # requiring manual reconstruction from hundreds of valid flags.
+        # Only standard-derived phase and numerical validity are used.
+        # Re-solving any proposed sub-band still has to pass its own gates.
+        retry_margin=margin if margin is not None else 20.0
+        retry_mask=valid & finite_phase & (separation>=retry_margin)
+        selected=np.flatnonzero(retry_mask)
+        runs=np.split(selected,np.flatnonzero(np.diff(indices[selected])!=1)+1) if len(selected) else []
+        line_condition["retry_band_margin_deg"]=retry_margin
+        line_condition["retry_band_candidates"]=[
+            dict(band_hz=[float(dut.f[r[0]]),float(dut.f[r[-1]])],
+                 original_index_start=int(indices[r[0]]),
+                 original_index_end=int(indices[r[-1]]),points=len(r))
+            for r in runs
+        ]
+        line_condition["retry_band_scope"]="Contiguous original measured points only; re-run with band_hz and minimum_line_phase_margin_deg. Candidate ranges are not a guarantee of valid re-solve or physical accuracy."
+        report["line_condition"]=line_condition
     if reflection_quality is not None:
         report["reflection_identifiability"]=reflection_quality
         report["standard_reconstruction"]=standard_quality
