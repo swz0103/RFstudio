@@ -4,7 +4,7 @@ import {type Source,sourceLabel} from '../../packages/model/source';
 import type {ParsedView} from '../../packages/model/dataset';
 import {prepareSolt,type SoltInputs} from '../../packages/calibration/solt-session';
 import {calibrateSolt,calibrateSeparateSoltBatch,type SoltRow,type SeparateSoltSelection} from '../../packages/calibration/solt-sweep';
-import {soltComparisonCsv,soltDiagnosticCsv,soltTouchstone} from '../../packages/calibration/solt-export';
+import {soltComparisonCsv,soltDiagnosticCsv,soltTouchstone,soltVerificationCsv} from '../../packages/calibration/solt-export';
 import {download} from './browser-export';
 interface Access {sources:()=>readonly Source[];lookup:(id:string)=>ParsedView|undefined;run:(task:()=>Promise<void>)=>Promise<void>}
 const measuredIds=['soltMeasuredShort','soltMeasuredLoad','soltMeasuredOpen','soltMeasuredThru','soltDut'];
@@ -18,7 +18,13 @@ export function initSoltCalibration(access:Access):()=>void{
  const sources=[...measuredIds,...knownIds,'soltIsolation',...oneIds].map(select);
  const buttons=['soltCsv','soltS2p','soltCompare'].map(id=>get<HTMLButtonElement>(id));
  const kitIds=[...knownPairs.flat(),knownIds[3]],kitPanel=get('soltDataKitPanel'),kitPlane=get<HTMLInputElement>('soltKitPlane'),kitSave=get<HTMLButtonElement>('soltKitSave'),kitRestore=get<HTMLInputElement>('soltKitRestore'),kitStatus=get('soltKitStatus');
- let signature='';const cache=new SoltResultCache();
+ const verifyFields=document.createElement('div');verifyFields.className='analysis-fields';
+ const verifySource=document.createElement('select');verifySource.id='soltVerifyReference';
+ const verifyLimit=document.createElement('input');verifyLimit.type='number';verifyLimit.step='any';verifyLimit.id='soltVerifyTolerance';
+ const verifyButton=document.createElement('button');verifyButton.type='button';verifyButton.id='soltVerifyRun';verifyButton.textContent='Verify corrected DUT against independent reference';
+ for(const [name,el] of [['Characterized DUT reference S2P',verifySource],['Max |ΔS| tolerance (explicit)',verifyLimit]] as const){const l=document.createElement('label');l.textContent=name;l.append(el);verifyFields.append(l);}
+ verifyFields.append(verifyButton);status.after(verifyFields);
+ let signature='',revision=0;const cache=new SoltResultCache();
  function ready(){
   const sep=reflect.value==='separate',validMode=sep||reflect.value==='paired';
   // Separate S1P mode deliberately requires characterized reference files.
@@ -35,9 +41,11 @@ export function initSoltCalibration(access:Access):()=>void{
   kitSave.disabled=!sep||standard.value!=='known'||!['exact','exact-subset'].includes(knownGrid.value)||!kitPlane.value.trim()||kitIds.some(id=>!select(id).value);
   get('soltIsolationField').hidden=iso.value!=='measured';
   for(const b of buttons)b.disabled=!validMode||(sep&&!['exact','exact-subset'].includes(knownGrid.value))||(sep?standard.value!=='known':!['ideal','known'].includes(standard.value))||!['measured','explicit-zero'].includes(iso.value)||required.some(id=>!select(id).value);
+  verifyButton.disabled=buttons.some(b=>b.disabled)||!verifySource.value||!verifyLimit.value.trim()||!Number.isFinite(Number(verifyLimit.value))||Number(verifyLimit.value)<=0;
  }
- for(const s of [...sources,standard,iso,reflect,knownGrid])s.onchange=()=>{cache.clear();status.textContent='設定已變更；匯出時重新校正';kitStatus.textContent='設定已變更；儲存前重新驗證標準件';ready();};
- kitPlane.oninput=()=>{cache.clear();kitStatus.textContent='參考平面註記已變更';ready();};
+ for(const s of [...sources,standard,iso,reflect,knownGrid])s.onchange=()=>{revision++;cache.clear();status.textContent='設定已變更；匯出時重新校正';kitStatus.textContent='設定已變更；儲存前重新驗證標準件';ready();};
+ verifySource.onchange=verifyLimit.oninput=()=>{revision++;ready();};
+ kitPlane.oninput=()=>{revision++;cache.clear();kitStatus.textContent='參考平面註記已變更';ready();};
  const net=(id:string)=>{const n=access.lookup(select(id).value)?.net;if(!n||n.ports!==(oneIds.includes(id)?1:2))throw Error('請選擇有效來源：'+id);return n;};
  kitSave.onclick=()=>void access.run(async()=>{
   try{
@@ -56,21 +64,25 @@ export function initSoltCalibration(access:Access):()=>void{
    if(networks.some((n,i)=>!Array.from(select(kitIds[i]).options).some(o=>o.value===n.sourceId)))throw Error('請先匯入全部原始已知標準件');
    reflect.value='separate';standard.value='known';knownGrid.value=q.knownGrid;kitPlane.value=q.referencePlane;
    for(let i=0;i<kitIds.length;i++)select(kitIds[i]).value=networks[i].sourceId;
-   cache.clear();ready();status.textContent='已還原已知特性；量測與 Isolation 未變更，請確認後重新校正';
+   revision++;cache.clear();ready();status.textContent='已還原已知特性；量測與 Isolation 未變更，請確認後重新校正';
    kitStatus.textContent='已還原 7 個標準件角色；共通精確頻點 '+q.commonExactPoints+'；已重新核對來源及網格';
   }catch(e){kitStatus.textContent=(e as Error).message;}});
  };
- async function run(format:'csv'|'s2p'|'compare'){
+ async function run(format:'csv'|'s2p'|'compare'|'verify'){
   try{
+   const token=++revision;
+   if(format==='verify'&&verifyButton.disabled)throw Error('Explicit independent reference and tolerance required');
    if(buttons.some(b=>b.disabled))throw Error('請完成 SOLT 設定');
    if(!['paired','separate'].includes(reflect.value)||standard.value!=='ideal'&&standard.value!=='known'||iso.value!=='measured'&&iso.value!=='explicit-zero')throw Error('SOLT 模式須明示');
+   const verify=(dut:NonNullable<ParsedView['net']>,rows:readonly SoltRow[],provenance:string,calibrationIds:readonly string[])=>{const ref=access.lookup(verifySource.value)?.net;if(!ref||calibrationIds.includes(ref.sourceId))throw Error('Verification reference must be distinct from all calibration measurements and standards');const q=soltVerificationCsv(dut,rows,ref,Number(verifyLimit.value),provenance);download(new Blob(['\ufeff',q.csv],{type:'text/csv;charset=utf-8'}),'solt-independent-verification.csv');status.textContent=(q.accepted?'PASS':'FAIL')+' | independent reference comparison | '+q.valid+'/'+rows.length+' points | max |ΔS| '+(q.maxError??'—')+' | not uncertainty certification';};
    if(reflect.value==='separate'){
     if(knownGrid.value!=='exact'&&knownGrid.value!=='exact-subset')throw Error('請選擇有效已知標準頻率網格策略');
     if(standard.value!=='known')throw Error('Separate S1P requires characterized known standards');
     const dut=net('soltDut'),input:SeparateSoltSelection={knownGrid:knownGrid.value,known:knownPairs.map(p=>[net(p[0]),net(p[1])]),measured:pairs.map(p=>[net(p[0]),net(p[1])]),knownThru:net('soltKnownThru'),measuredThru:net('soltMeasuredThru'),duts:[dut],isolation:iso.value==='measured'?{kind:'measured',network:net('soltIsolation')}:{kind:'explicit-zero'}};
     const provenance=JSON.stringify({mode:'separate-s1p',standardMode:'known',knownGrid:input.knownGrid,knownSourcePoints:input.known.map(p=>p.map(n=>n.freqHz.length)),knownThruSourcePoints:input.knownThru.freqHz.length,targetPoints:dut.freqHz.length,referencePlaneNote:kitPlane.value.trim()||null,order:['short','load','open'],portOrder:[1,2],known:input.known.map(p=>p.map(n=>n.sourceId)),measured:input.measured.map(p=>p.map(n=>n.sourceId)),knownThru:input.knownThru.sourceId,measuredThru:input.measuredThru.sourceId,dut:dut.sourceId,isolation:input.isolation.kind,isolationSource:input.isolation.kind==='measured'?input.isolation.network.sourceId:null,qualification:'engineering research; not physical accuracy certification'});
     let rows=cache.lookupSeparate(input);const reused=rows!==undefined;
-    if(!rows){const fresh:SoltRow[]=[];let last=performance.now();for(const q of calibrateSeparateSoltBatch(input)){fresh.push(q.rows[0]);if(performance.now()-last>=16){status.textContent='SOLT '+fresh.length+' / '+dut.freqHz.length;await new Promise<void>(resolve=>setTimeout(resolve,0));last=performance.now();}}rows=cache.rememberSeparate(input,fresh);}
+    if(!rows){const fresh:SoltRow[]=[];let last=performance.now();for(const q of calibrateSeparateSoltBatch(input)){fresh.push(q.rows[0]);if(performance.now()-last>=16){status.textContent='SOLT '+fresh.length+' / '+dut.freqHz.length;await new Promise<void>(resolve=>setTimeout(resolve,0));if(token!==revision)return;last=performance.now();}}rows=cache.rememberSeparate(input,fresh);}
+    if(token!==revision)return;if(format==='verify'){verify(dut,rows,provenance,[...input.known.flat(),...input.measured.flat(),input.knownThru,input.measuredThru,...(input.isolation.kind==='measured'?[input.isolation.network]:[])].map(n=>n.sourceId));return;}
     const invalid=rows.filter(q=>q.status==='invalid').length;
     const result=format==='s2p'?soltTouchstone(dut,rows,provenance):format==='csv'?soltDiagnosticCsv(dut,rows,provenance):soltComparisonCsv(dut,rows);
     download(new Blob([format==='s2p'?'':'\ufeff',result],{type:format==='s2p'?'text/plain':'text/csv;charset=utf-8'}),format==='s2p'?'solt-corrected.s2p':format==='csv'?'solt-diagnostics.csv':'solt-before-after.csv');
@@ -81,18 +93,20 @@ export function initSoltCalibration(access:Access):()=>void{
    // Reuse only exactly identical immutable inputs. A cache miss keeps the
    // existing chunked solve and all validation; a hit skips model allocation.
    let rows=cache.lookup(input);const reused=rows!==undefined;
-   if(!rows){const selection=prepareSolt(input),fresh:SoltRow[]=[];let last=performance.now();for(const q of calibrateSolt(selection)){fresh.push(q);if(performance.now()-last>=16){status.textContent='SOLT '+fresh.length+' / '+selection.dut.freqHz.length;await new Promise<void>(resolve=>setTimeout(resolve,0));last=performance.now();}}rows=cache.remember(input,fresh);}
+   if(!rows){const selection=prepareSolt(input),fresh:SoltRow[]=[];let last=performance.now();for(const q of calibrateSolt(selection)){fresh.push(q);if(performance.now()-last>=16){status.textContent='SOLT '+fresh.length+' / '+selection.dut.freqHz.length;await new Promise<void>(resolve=>setTimeout(resolve,0));if(token!==revision)return;last=performance.now();}}rows=cache.remember(input,fresh);}
+   if(token!==revision)return;if(format==='verify'){verify(input.dut,rows,provenance,[...input.measured,...(input.known??[]),input.measuredThru,...(input.knownThru?[input.knownThru]:[]),...(input.isolation.kind==='measured'?[input.isolation.network]:[])].map(n=>n.sourceId));return;}
    const invalid=rows.reduce((n,q)=>n+(q.status==='invalid'?1:0),0);
    const result=format==='s2p'?soltTouchstone(input.dut,rows,provenance):format==='csv'?soltDiagnosticCsv(input.dut,rows,provenance):soltComparisonCsv(input.dut,rows);
    download(new Blob([format==='s2p'?'':'\ufeff',result],{type:format==='s2p'?'text/plain':'text/csv;charset=utf-8'}),format==='s2p'?'solt-corrected.s2p':format==='csv'?'solt-diagnostics.csv':'solt-before-after.csv');
    status.textContent='SOLT 已匯出 '+rows.length+' 頻點；無效 '+invalid+'（未補值） | '+(reused?'Result Cache hit':'Calculated');
   }catch(e){status.textContent=(e as Error).message;}
  }
+ verifyButton.onclick=()=>void access.run(()=>run('verify'));
  buttons[0].onclick=()=>void access.run(()=>run('csv'));buttons[1].onclick=()=>void access.run(()=>run('s2p'));buttons[2].onclick=()=>void access.run(()=>run('compare'));
  ready();
  return ()=>{
   cache.retain(new Set(access.sources().map(s=>s.id)));
   const available=access.sources().filter(s=>[1,2].includes(access.lookup(s.id)?.net?.ports??0)),next=JSON.stringify(available.map(s=>[s.id,sourceLabel(s),access.lookup(s.id)?.net?.ports]));
-  if(signature!==next){for(const s of sources){const prior=s.value;s.replaceChildren(new Option('請選擇',''));const compatible=available.filter(n=>access.lookup(n.id)?.net?.ports===(oneIds.includes(s.id)?1:2));for(const n of compatible)s.append(new Option(sourceLabel(n),n.id));s.value=compatible.some(n=>n.id===prior)?prior:'';}signature=next;ready();}
+  if(signature!==next){revision++;const priorRef=verifySource.value;verifySource.replaceChildren(new Option('請選擇',''));for(const n of available.filter(s=>access.lookup(s.id)?.net?.ports===2))verifySource.append(new Option(sourceLabel(n),n.id));verifySource.value=Array.from(verifySource.options).some(o=>o.value===priorRef)?priorRef:'';for(const s of sources){const prior=s.value;s.replaceChildren(new Option('請選擇',''));const compatible=available.filter(n=>access.lookup(n.id)?.net?.ports===(oneIds.includes(s.id)?1:2));for(const n of compatible)s.append(new Option(sourceLabel(n),n.id));s.value=compatible.some(n=>n.id===prior)?prior:'';}signature=next;ready();}
  };
 }
