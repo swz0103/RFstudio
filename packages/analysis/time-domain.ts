@@ -92,7 +92,7 @@ export type LowpassWindow='rectangular'|'raised-cosine';
 export interface LowpassResult{
  readonly inputPoints:number;readonly fftPoints:number;readonly frequencyStepHz:number;
  readonly timeStepSeconds:number;readonly periodSeconds:number;readonly window:LowpassWindow;
- readonly dc: number;readonly dcSource:'file'|'user-supplied';readonly referenceOhms:number;
+ readonly dc: number;readonly dcImaginaryResidual:number;readonly dcSource:'file'|'user-supplied';readonly referenceOhms:number;
  readonly reflection:boolean;readonly timeSeconds:readonly number[];readonly impulse:readonly number[];
  readonly step:readonly number[];readonly apparentOhms:readonly (number|null)[];
 }
@@ -117,15 +117,15 @@ export function lowpassTime(n:NetworkView,row:number,column:number,window:Lowpas
  const dt=period/size;if(!Number.isFinite(dt)||dt<=0)throw Error('Time grid not representable');
  const re=new Float64Array(size),im=new Float64Array(size),lastBin=count+offset-1;
  if(offset)re[0]=suppliedDc!;
- let previous=-Infinity;
+ let previous=-Infinity,dcImaginaryResidual=0;
  for(let k=0;k<count;k++){
   const hz=n.freqHz.at(k)!,bin=k+offset,expected=bin*df,tol=Math.min(df*1e-8,8*Number.EPSILON*Math.max(1,Math.abs(hz),Math.abs(expected)));
   if(!Number.isFinite(hz)||hz<=previous||Math.abs(hz-expected)>tol)throw Error('Uniform harmonic frequency grid required');
   previous=hz;const j=index(n,k,row,column),v={re:n.data.at(j)!,im:n.data.at(j+1)!};assertComplex(v);
   if(!n.mask.at(j/2))throw Error('Invalid measured trace; no zero fill');
-  if(bin===0&&v.im!==0)throw Error('File DC must be real for Hermitian lowpass');
+  if(bin===0){dcImaginaryResidual=v.im;if(Math.abs(v.im)>1e-14*Math.max(1,Math.abs(v.re)))throw Error('File DC must be real for Hermitian lowpass');}
   const w=window==='raised-cosine'?.5*(1+Math.cos(Math.PI*bin/lastBin)):1;
-  re[bin]=v.re*w;im[bin]=v.im*w;
+  re[bin]=v.re*w;im[bin]=bin===0?0:v.im*w;
   if(bin!==0){re[size-bin]=re[bin];im[size-bin]=-im[bin];}
  }
  const dc=re[0];fft(re,im,true);
@@ -139,5 +139,5 @@ export function lowpassTime(n:NetworkView,row:number,column:number,window:Lowpas
   const z=reflection&&rho>=-1&&rho<1?z0*((1+rho)/(1-rho)):null;
   apparentOhms.push(z!==null&&Number.isFinite(z)?z:null);
  }
- return {inputPoints:count,fftPoints:size,frequencyStepHz:df,timeStepSeconds:dt,periodSeconds:period,window,dc,dcSource:offset?'user-supplied':'file',referenceOhms:z0,reflection,timeSeconds,impulse,step,apparentOhms};
+ return {inputPoints:count,fftPoints:size,frequencyStepHz:df,timeStepSeconds:dt,periodSeconds:period,window,dc,dcImaginaryResidual,dcSource:offset?'user-supplied':'file',referenceOhms:z0,reflection,timeSeconds,impulse,step,apparentOhms};
 }
