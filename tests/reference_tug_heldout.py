@@ -135,6 +135,44 @@ with tempfile.TemporaryDirectory() as tmp:
    gated,gated_report=mature_solve(dict(cfg,minimum_line_phase_margin_deg=20.))
    np.testing.assert_array_equal(gated_report['valid'],valid&margin)
    np.testing.assert_array_equal(gated.s,result.s)
+   # Exercise the actual offline CLI, not just the Python function, on
+   # the predeclared longest line pair. A phase gate must withhold the
+   # invalid full-band file while allowing an explicit valid sub-band.
+   if j==4:
+    def execute_band_job(name,settings):
+     manifest=Path(tmp)/(name+'.json');manifest.write_text(json.dumps(settings),encoding='utf-8')
+     dest=Path(tmp)/(name+'-out')
+     process=subprocess.run([sys.executable,str(ROOT/'tools/calibration_engine.py'),str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
+     payload=json.loads((dest/'calibration.json').read_text(encoding='utf-8'))
+     return process,dest,payload
+    gated_cfg=dict(cfg,minimum_line_phase_margin_deg=20.)
+    assert (valid&margin).any() and not (valid&margin).all()
+    proc,dest,payload=execute_band_job('trl-full-gated',gated_cfg)
+    assert proc.returncode!=0 and 'Invalid frequencies' in proc.stderr,proc.stderr
+    assert not list(dest.glob('corrected.s?p'))
+    np.testing.assert_array_equal(payload['valid'],valid&margin)
+    np.testing.assert_array_equal(payload['original_indices'],np.arange(len(full_f)))
+    np.testing.assert_array_equal(np.asarray(payload['raw_dut_ri']),np.stack((lines[-1].s.real,lines[-1].s.imag),axis=-1))
+    assert all(v is None for v,ok in zip(payload['corrected_ri'],valid&margin) if not ok)
+    # Select the longest contiguous phase-valid interval from standard
+    # diagnostics only; never choose the interval by DUT/reference error.
+    ix=np.flatnonzero(valid&margin)
+    runs=np.split(ix,np.flatnonzero(np.diff(ix)!=1)+1)
+    chosen=max(runs,key=len)
+    assert len(chosen)>1
+    proc,dest,payload=execute_band_job('trl-phase-valid-band',dict(gated_cfg,band_hz=[float(full_f[chosen[0]]),float(full_f[chosen[-1]])]))
+    assert proc.returncode==0,(proc.stdout,proc.stderr)
+    exported=rf.Network(str(dest/'corrected.s2p'))
+    np.testing.assert_array_equal(exported.f,full_f[chosen])
+    np.testing.assert_array_equal(payload['original_indices'],chosen)
+    assert all(payload['valid'])
+    # Re-solving the selected band may change phase-branch estimation;
+    # check against a direct library call on that same selected grid.
+    band_cal=rf.TRL(measured=[lines[0][chosen],short[chosen],lines[j][chosen]],ideals=[None,-1,ideal[chosen]],switch_terms=tuple(n[chosen] for n in st))
+    band_cal.run();band_expected=band_cal.apply_cal(lines[-1][chosen])
+    np.testing.assert_allclose(exported.s,band_expected.s,rtol=1e-8,atol=1e-10)
+    rec['cli_phase_gate']=dict(full_band_refused=True,original_points=len(full_f),selected_points=len(chosen),selected_band_Hz=[float(full_f[chosen[0]]),float(full_f[chosen[-1]])],max_library_delta=float(np.max(abs(exported.s-band_expected.s))),coefficient_max_delta=compare_coefficients(payload,band_cal),scope='Phase conditioning and numerical parity; no characterized absolute line impedance')
+
    for i,f in enumerate(full_f):
     rec['rows'].append(dict(original_index=i,frequency_Hz=float(f),finite_valid=bool(valid[i]),phase_margin_20deg=bool(margin[i]),
         phase_distance_deg=condition['solved_phase_distance_from_180_deg'][i],
