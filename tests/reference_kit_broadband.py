@@ -2,12 +2,13 @@
 Held-out points are not independent physical hardware. Never accept a model
 from training residual alone; all selected original frequencies are evaluated.
 Independent model reconstruction uses scikit-rf DistributedCircuit."""
-import json,hashlib,urllib.request,urllib.parse,subprocess,tempfile
+import json,hashlib,urllib.request,urllib.parse,subprocess,tempfile,os
 from pathlib import Path
 import numpy as np
 import skrf as rf
 from skrf.media import DistributedCircuit
 ROOT=Path(__file__).resolve().parents[1]
+REFINE=os.environ.get('RF_KIT_REFINEMENT')=='1'
 REV='0141813e80e4376f3129e9cd9efb169f536cc944'
 FILES={
  'open(f)_101165.s1p':('open','df0b62dd407c24cf167f39791b75c488bcdc56dd',19),
@@ -30,7 +31,7 @@ def reconstruct(q,freq):
   prefix='C' if kind=='open' else 'L';v=np.polynomial.polynomial.polyval(f,[p[prefix+str(i)] for i in range(4)])
   u=1j*2*np.pi*f*v*(zr if kind=='open' else 1/zr);g=(1-u)/(1+u) if kind=='open' else (u-1)/(u+1)
  return (line**rf.Network(frequency=freq,s=g[:,None,None],z0=zr)).s
-js="""const fs=require('node:fs'),{parseTouchstone}=require('./build/packages/parsers/touchstone'),{fitReflectionKit,fitThruKit,evaluateKitModel}=require('./build/packages/calibration/kit-fit');const p=JSON.parse(fs.readFileSync(0,'utf8'));const read=x=>parseTouchstone(x,fs.readFileSync(x,'utf8'));try{const n=read(p.train),full=read(p.full),q=p.kind==='thru'?fitThruKit(n,p.seed,p.min,p.max,.01):fitReflectionKit(n,p.kind,p.seed,p.order,p.min,p.max,.01);const all=evaluateKitModel(full,p.kind,q.offset,q.parametersSI,p.min,p.max,.01);process.stdout.write(JSON.stringify({train:{points:q.points,maxError:q.maxError,accepted:q.accepted},full:all}));}catch(e){process.stdout.write(JSON.stringify({diagnostic:e.message}));}"""
+js="""const fs=require('node:fs'),{parseTouchstone}=require('./build/packages/parsers/touchstone'),{fitReflectionKit,fitThruKit,evaluateKitModel}=require('./build/packages/calibration/kit-fit');const {searchReflectionOffset,refineReflectionOffset}=require('./build/packages/calibration/offset-search');const p=JSON.parse(fs.readFileSync(0,'utf8'));const read=x=>parseTouchstone(x,fs.readFileSync(x,'utf8'));try{const n=read(p.train),full=read(p.full);const fixed=p.kind==='thru'?fitThruKit(n,p.seed,p.min,p.max,.01):fitReflectionKit(n,p.kind,p.seed,p.order,p.min,p.max,.01);let q=fixed,search=null; if(p.refine&&p.kind!=='thru'){const bounds={minDelayPs:Math.max(0,p.seed.delayPs-40),maxDelayPs:p.seed.delayPs+40,minLoss:0,maxLoss:5,offsetZ0:50,minZ0:35,maxZ0:75};search=refineReflectionOffset(n,p.kind,p.seed,bounds,p.order,p.min,p.max,.01);if(search.best.maxError<q.maxError)q=search.best; if(search.best.maxError>search.refinement.baseline.maxError)throw Error('Refinement regressed training maximum');}const all=evaluateKitModel(full,p.kind,q.offset,q.parametersSI,p.min,p.max,.01);process.stdout.write(JSON.stringify({train:{points:q.points,maxError:q.maxError,accepted:q.accepted},full:all,fixed: evaluateKitModel(full,p.kind,fixed.offset,fixed.parametersSI,p.min,p.max,.01),refinement:search?.refinement??null}));}catch(e){process.stdout.write(JSON.stringify({diagnostic:e.message}));}"""
 with tempfile.TemporaryDirectory() as tmp:
  tmp=Path(tmp);report={}
  for name,(kind,sha,delay) in FILES.items():
@@ -44,7 +45,7 @@ with tempfile.TemporaryDirectory() as tmp:
    sel=ix[::2];held=ix[1::2]
    train=tmp/('training.s'+str(n.nports)+'p');n[sel].write_touchstone(str(train))
    for order in ([0,1,2,3] if kind in ['open','short'] else [0]):
-    payload=dict(train=str(train),full=str(path),kind=kind,seed=dict(delayPs=delay,lossGohmPerS=.5,offsetZ0=50),order=order,min=lo,max=hi)
+    payload=dict(train=str(train),full=str(path),kind=kind,seed=dict(delayPs=delay,lossGohmPerS=.5,offsetZ0=50),order=order,min=lo,max=hi,refine=REFINE)
     r=json.loads(subprocess.check_output(['node','-e',js],cwd=ROOT,input=json.dumps(payload).encode()))
     row=dict(band_Hz=[lo,hi],order=order,train_points=len(sel),holdout_points=len(held),scope='explicit approximate seed; not manufacturer offset')
     if 'diagnostic' in r:row.update(status='refused',diagnostic=r['diagnostic']);results.append(row);continue
@@ -54,9 +55,9 @@ with tempfile.TemporaryDirectory() as tmp:
     np.testing.assert_allclose(model,independent,rtol=1e-8,atol=1e-10)
     errors=np.max(np.abs(model-n.s[ix]),axis=(1,2));holdout=float(np.max(errors[1::2]));full=float(np.max(errors))
     assert abs(full-q['maxError'])<1e-9 and q['accepted']==(q['maxError']<=.01)
-    row.update(status='pass' if q['accepted'] else 'model-rejected',train_max_error=r['train']['maxError'],holdout_max_error=holdout,full_max_error=full,independent_max_error=float(np.max(np.abs(model-independent))),parametersSI=q['parametersSI'],offset=q['offset'])
+    fixed=r['fixed'];fixed_holdout=float(max(max(abs(complex(v['re'],v['im'])-complex(w['re'],w['im'])) for v,w in zip(x['observed'],x['modeled'])) for x in fixed['rows'][1::2]));row.update(fixed_full_max_error=fixed['maxError'],fixed_holdout_max_error=fixed_holdout,refinement=r['refinement']);row.update(status='pass' if q['accepted'] else 'model-rejected',train_max_error=r['train']['maxError'],holdout_max_error=holdout,full_max_error=full,independent_max_error=float(np.max(np.abs(model-independent))),parametersSI=q['parametersSI'],offset=q['offset'])
     results.append(row)
   report[name]=dict(url=url,git_blob=sha,sha256=hashlib.sha256(data).hexdigest(),original_points=len(n),results=results)
- out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True);(out/'kit-broadband-holdout.json').write_text(json.dumps(report,indent=2,allow_nan=False))
+ out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True);(out/('kit-broadband-refined-holdout.json' if REFINE else 'kit-broadband-holdout.json')).write_text(json.dumps(report,indent=2,allow_nan=False))
  rows=[r for q in report.values() for r in q['results']]
- print(json.dumps(dict(dataset='characterized coax standards broadband holdout',files=len(report),cases=len(rows),pass_count=sum(r['status']=='pass' for r in rows),model_rejected=sum(r['status']=='model-rejected' for r in rows),refused=sum(r['status']=='refused' for r in rows),max_independent_error=max((r['independent_max_error'] for r in rows if 'independent_max_error' in r),default=None))),flush=True)
+ print(json.dumps(dict(dataset='characterized coax standards refined holdout' if REFINE else 'characterized coax standards broadband holdout',files=len(report),cases=len(rows),pass_count=sum(r['status']=='pass' for r in rows),model_rejected=sum(r['status']=='model-rejected' for r in rows),refused=sum(r['status']=='refused' for r in rows),holdout_improved=sum(r.get('holdout_max_error',float('inf'))<r.get('fixed_holdout_max_error',0) for r in rows),holdout_regressed=sum(r.get('holdout_max_error',0)>r.get('fixed_holdout_max_error',float('inf')) for r in rows),max_independent_error=max((r['independent_max_error'] for r in rows if 'independent_max_error' in r),default=None))),flush=True)

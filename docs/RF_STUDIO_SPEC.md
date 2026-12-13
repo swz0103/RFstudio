@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.49（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.50（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -356,6 +356,8 @@ C Cal Kit prepared reflection fit: immutable measured-grid snapshot and reorthog
 E full-grid offset finalists use compact residual evaluation; only winner materializes curve, verifies identical max/rms/acceptance; fixed baseline preserved. Added paired 10k cubic short bounded-Z0 benchmark. F actual tier2 CI49069223965: all 8020/8020 solver frequency comparisons accepted across 20 holdouts, Browser job success; model deviation not qualification. Coax CI49069304023 public reference step succeeded, final raw numerical log not yet available. Latest full CI pending. No new dependencies.
 
 F actual CI49069304023 coax 382/382 SOL, 382/382 SOLT same-thru repeat; SOL reference max2.5103e-14, wave SOLT max1.0991e-15, physical deviations thru .002665, mismatch .003301, offset short .017186; zero isolation assumption. E actual CI49069223965 SOLT repeat DUT 10k×5 median 1441.802→509.455ms (-64.67%), p95 -64.92%, RSS -3.85%, same digest, synthetic workload only for timing. New matrix residual streaming eliminates temporary matrix and preserves norm arithmetic, timing pending. NIST CalNet DOI 10.18434/mds2-3404 v1.0.0 14 measured reference S2P, original archive/member SHA-256 recorded, external independent pin pending; not raw calibration. Numerical parser and Z/Y comparison on published original data pending. NIST traceability https://www.nist.gov/publications/establishing-traceability-solt-calibration-kits; NPL calibration comparison https://eprintspublications.npl.co.uk/8840/. Formal qualification is blocked by design pending independent physical evidence, not by synthetic case counts.
+
+C Cal Kit optional local full-grid minimax refinement: preserve original training winner, 6 bounded coordinate passes, <=36 candidate trials and <=1M additional point evaluations, no holdout-based candidate selection. Default unchanged, explicit research checkbox and diagnostic export; physical uniqueness not established. F same six external characterized coax standards, same 60 band/order cases, even/odd actual frequency split, independent reconstruction, baseline vs refined holdout errors and regressions recorded separately; model fit only, not calibration accuracy or independent hardware. Keysight official coefficient and data-based definitions https://helpfiles.keysight.com/csg/m9485a/s3_cals/calibration_standards.htm and accuracy https://helpfiles.keysight.com/csg/e5055a/S3_Cals/Accurate.htm. NIST official metadata confirms 14 real reference S2P https://catalog.data.gov/dataset/test-scattering-parameter-calibration-data-for-on-wafer-measurements-from-10-mhz-to-110-gh ; archive validation pending. CI49070158760 core unit success, complete qualification pending. E refinement bounded but optional extra computation, not a speed improvement. No dependency added. Previous 21/60 fixed model cases accepted, 39 rejected; new comparison pending.
 
 ## 11. 依賴導向的開發順序
 

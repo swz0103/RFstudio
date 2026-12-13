@@ -54,3 +54,40 @@ export function searchReflectionOffset(n:NetworkView,kind:Kind,seed:KitOffset,b:
  const accepted=full.filter(q=>q.accepted),acceptedZ0Range=accepted.length?{min:Math.min(...accepted.map(q=>q.offset.offsetZ0)),max:Math.max(...accepted.map(q=>q.offset.offsetZ0))}:null;
  return {best,bounds:{...b,minZ0:z0,maxZ0:z1},samplePoints:count,evaluated:seen.size+(fixed?.evaluated??0),fixedBaseline:fixed?{offset:fixed.best.offset,maxError:fixed.best.maxError,rmsError:fixed.best.rmsError,accepted:fixed.best.accepted}:null,finalists:full,acceptedZ0Range,z0Mode:z0===z1?'fixed':'bounded',scope:'bounded candidate search; accepted range describes tested finalists only, not uncertainty; uniqueness not established'};
 }
+
+/** Optional bounded full-grid local minimax refinement. The original search
+ * winner is preserved unless the training max error improves (RMS tie-break).
+ * No independent holdout is used to select candidates. No claim of uniqueness,
+ * global optimality or physical parameter identification. */
+export function refineReflectionOffset(n:NetworkView,kind:Kind,seed:KitOffset,b:OffsetBounds,order:number,min:number,max:number,limit:number):OffsetSearchResult&{refinement:{baseline:CandidateSummary;attempted:number;acceptedSteps:number;maxEvaluations:number}}{
+ const initial=searchReflectionOffset(n,kind,seed,b,order,min,max,limit);
+ const fit=prepareReflectionKit(n,kind,order,min,max,limit);
+ let best=initial.best;const baseline={offset:{...best.offset},maxError:best.maxError,rmsError:best.rmsError,accepted:best.accepted};
+ const axes=['delayPs','lossGohmPerS','offsetZ0'] as const;
+ const bounds=[[b.minDelayPs,b.maxDelayPs],[b.minLoss,b.maxLoss],[initial.bounds.minZ0,initial.bounds.maxZ0]];
+ const steps=bounds.map(([lo,hi],i)=>(hi-lo)/(i===0?32:16));
+ const seen=new Set(initial.finalists.map(v=>JSON.stringify(v.offset)));
+ const finalists=[...initial.finalists];let attempted=0,acceptedSteps=0;
+ // Limit extra work to one million frequency-candidate evaluations, and 36 trials.
+ const maxEvaluations=Math.min(36,Math.floor(1000000/best.points));
+ for(let pass=0;pass<6&&attempted<maxEvaluations;pass++){
+  let improved=false;
+  for(let i=0;i<3&&attempted<maxEvaluations;i++){
+   if(steps[i]===0)continue;
+   const key=axes[i],origin=best.offset[key];
+   for(const direction of [-1,1]){
+    if(attempted>=maxEvaluations)break;
+    const offset={...best.offset,[key]:Math.max(bounds[i][0],Math.min(bounds[i][1],origin+direction*steps[i]))};
+    const id=JSON.stringify(offset);if(seen.has(id))continue;seen.add(id);attempted++;
+    try{const q=fit(offset,false);
+     finalists.push({offset:q.offset,maxError:q.maxError,rmsError:q.rmsError,accepted:q.accepted});
+     if(q.maxError<best.maxError||q.maxError===best.maxError&&q.rmsError<best.rmsError){best=q;improved=true;acceptedSteps++;}
+    }catch{/* invalid candidate cannot win */}
+   }
+  }
+  if(!improved)for(let i=0;i<3;i++)steps[i]/=2;
+ }
+ if(!best.rows.length){const q=fit(best.offset);if(q.maxError!==best.maxError||q.rmsError!==best.rmsError||q.accepted!==best.accepted)throw Error('Refinement reconstruction inconsistent');best=q;}
+ const accepted=finalists.filter(q=>q.accepted),acceptedZ0Range=accepted.length?{min:Math.min(...accepted.map(q=>q.offset.offsetZ0)),max:Math.max(...accepted.map(q=>q.offset.offsetZ0))}:null;
+ return {...initial,best,finalists,acceptedZ0Range,evaluated:initial.evaluated+attempted,scope:initial.scope+'; optional full-grid local minimax refinement, training error only',refinement:{baseline,attempted,acceptedSteps,maxEvaluations}};
+}
