@@ -236,6 +236,21 @@
       "evidence": [],
       "status": "software/visual regression, real data re-audit pending",
       "gap": "Do not treat visual regression as calibration accuracy."
+    },
+    {
+      "family": "time-domain",
+      "paths": [
+        "packages/analysis/time-domain.ts"
+      ],
+      "basis": [
+        "Cooley/Tukey DOI 10.1090/S0025-5718-1965-0178586-1",
+        "Keysight AN 5989-5723 Time Domain Analysis Using a Network Analyzer"
+      ],
+      "evidence": [
+        "measured-time-domain.json"
+      ],
+      "status": "measured input mathematical comparison pending",
+      "gap": "Bandpass complex envelope only; no independent time-domain measurement, lowpass TDR, DC extrapolation, fixture extraction or IEEE 370 qualification."
     }
   ]
 }
