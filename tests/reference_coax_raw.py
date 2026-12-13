@@ -398,6 +398,17 @@ with tempfile.TemporaryDirectory() as tmp:
   assert comparison>0
   verify_job['verification']['max_abs_s_error']=comparison/2
   _,refused=run_local_job(tmp,'solt-browser-local-refused',json.dumps(verify_job).encode(),refuse_verification=True)
+  # Independent vector reduction of the complete complex comparison, on the
+  # same original measured Thru repeat. Matrix order is receiving, driving.
+  errors_by_element=np.abs(verified.s-oracle)
+  for verification_report,limit in ((verified_report,1e-6),(refused,comparison/2)):
+   summary=verification_report['verification']
+   np.testing.assert_array_equal(summary['element_max_abs_delta'],errors_by_element.max(axis=0))
+   np.testing.assert_array_equal(summary['element_failed_points'],(errors_by_element>limit).sum(axis=0))
+   assert summary['element_order']=="S[row=receiving port, column=driving port]"
+   assert summary['passed']==int(np.count_nonzero(np.all(errors_by_element<=limit,axis=(1,2))))
+  assert max(np.asarray(refused['verification']['element_failed_points']).flat)>0
+
   page.locator('#soltLocalVerify').uncheck()
   report['browser_local_solt']=dict(points=len(local),max_library_delta=float(np.max(abs(local.s-ref.s))),source_hash_refused=True,verification_points=verified_report['verification']['passed'],verification_max_error=comparison,failed_verification_withholds_snp=True,scope='same Thru physical repeat only')
   for role in ['Short','Load','Open']:
