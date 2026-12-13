@@ -33,3 +33,16 @@ test('TRL raw paired reflect and leakage precede switch-term correction',()=>{
  assert.throws(()=>[...calibrateTrlSweep({...input,switchTerms:{kind:'resolved'}})],/Measured isolation/);
  iso.mask[1]=0;assert.equal([...calibrateTrlSweep(input)][0].status,'invalid');
 });
+
+// Selecting a valid subband never changes or hides the original indices.
+test('TRL explicit selected band retains original indices and refuses gaps or out-of-range bands',()=>{
+ const {trlRenormalizedTouchstone,trlDiagnosticCsv}=require('../build/packages/project/trl-export');
+ const thru=net('thru',2,()=>[0,0,1,0,1,0,0,0]),line=net('line',2,(_,x)=>{const a=-2*Math.PI*x*d/v;return [0,0,Math.cos(a),Math.sin(a),Math.cos(a),Math.sin(a),0,0];}),dut=net('dut',2,()=>[.2,.1,.7,.1,.3,-.1,-.1,.05]),reflect1=net('r1',1,()=>[-.9,.02]),reflect2=net('r2',1,()=>[-.9,.02]);
+ const input={thru,line,dut,reflect1,reflect2,thruLengthM:0,lineLengthM:d,phaseVelocityMin:v*.999,phaseVelocityMax:v*1.001,expectedReflectPhaseRad:Math.PI,reflectPlane:'thru-midpoint',outputPlane:'thru-ends',isolation:'resolved',switchTerms:{kind:'resolved'},band:{startHz:6e9,stopHz:6e9}};
+ const rows=[...calibrateTrlSweep(input)];assert.equal(rows.length,1);assert.equal(rows[0].index,2);assert.equal(rows[0].status,'ok');
+ const ref={kind:'user-attested-independent-constant-real-line-reference',naturalOhms:50,targetOhms:75,evidence:'test only'};
+ const text=trlRenormalizedTouchstone(input,rows,ref),parsed=parseTouchstone('selected.s2p',text);assert.deepEqual([...parsed.freqHz],[6e9]);assert.match(text,/"band":/);assert.match(trlDiagnosticCsv(input,rows),/requested_band_start_Hz/);
+ assert.throws(()=>trlRenormalizedTouchstone({...input,band:undefined},rows,ref),/size mismatch/);
+ assert.throws(()=>[...calibrateTrlSweep({...input,band:{startHz:2e9,stopHz:3e9}})],/no original samples/);
+ assert.throws(()=>[...calibrateTrlSweep({...input,band:{startHz:0,stopHz:6e9}})],/bounds/);
+});

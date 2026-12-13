@@ -1,6 +1,6 @@
 import {type Source,sourceLabel} from '../../packages/model/source';
 import type {ParsedView} from '../../packages/model/dataset';
-import {calibrateTrlSweep,type TrlSweepInput,type TrlSweepRow} from '../../packages/calibration/trl-sweep';
+import {calibrateTrlSweep,trlBandIndices,type TrlSweepInput,type TrlSweepRow} from '../../packages/calibration/trl-sweep';
 import {calibrateMultilineDutSweep,type MultilineDutSweepInput,type MultilineDutRow} from '../../packages/calibration/trl-multiline-sweep';
 import {trlDiagnosticCsv,trlRenormalizedTouchstone,multilineDutCsv,multilineRenormalizedTouchstone} from '../../packages/project/trl-export';
 import {svg} from '../../packages/chart/xy';
@@ -20,6 +20,7 @@ export function initTrlResearch(access:Access):()=>void{
  const isoSource=document.createElement('select');isoSource.id='trlIsolationSource';field('Matched-port isolation measurement',isoSource);
  const solver=document.createElement('select');solver.id='trlSolver';solver.append(new Option('Strict ideal consistency (legacy)','strict'),new Option('Measured eight-term QR (experimental)','measured-qr'));field('TRL solver',solver);
  const fitTolerance=number('trlFitTolerance');field('Measured standard fit max |ΔS| (explicit)',fitTolerance);
+ const startGHz=number('trlBandStartGHz'),stopGHz=number('trlBandStopGHz');field('Optional band start (GHz)',startGHz);field('Optional band stop (GHz)',stopGHz);
  const natural=number('trlNaturalZ'),target=number('trlTargetZ');target.value='50';field('Independent natural line Z0 (Ω)',natural);field('Target Z0 (Ω)',target);
  const evidence=document.createElement('input');evidence.id='trlReferenceEvidence';evidence.maxLength=240;field('Reference evidence',evidence);
  const refAttest=document.createElement('input');refAttest.type='checkbox';refAttest.id='trlReferenceAttest';field('Confirm independently characterized constant real line reference',refAttest);
@@ -28,10 +29,10 @@ export function initTrlResearch(access:Access):()=>void{
  let signature='',revision=0,result:{input:TrlSweepInput;rows:TrlSweepRow[]}|undefined;
  function referenceReady(){s2p.disabled=!result||result.rows.some(q=>q.status!=='ok')||!refAttest.checked||!natural.value.trim()||!target.value.trim()||![Number(natural.value),Number(target.value)].every(x=>Number.isFinite(x)&&x>0)||!evidence.value.trim();}
  for(const q of [natural,target,evidence])q.oninput=()=>{refAttest.checked=false;referenceReady();};refAttest.onchange=referenceReady;
- function invalidate(){revision++;result=undefined;refAttest.checked=false;referenceReady();out.disabled=true;plot.replaceChildren();const measured=mode.value==='measured';fitTolerance.disabled=solver.value!=='measured-qr';forward.disabled=reverse.disabled=!measured;selectors[3].disabled=reflectInput.value==='paired-s2p';isoSource.disabled=isoMode.value!=='measured';run.disabled=!attest.checked||isoMode.value==='measured'&&(!measured||!isoSource.value)||solver.value==='measured-qr'&&(!fitTolerance.value.trim()||!Number.isFinite(Number(fitTolerance.value))||Number(fitTolerance.value)<=0||Number(fitTolerance.value)>=1)||selectors.some((s,i)=>i!==3||reflectInput.value!=='paired-s2p'?!s.value:false)||measured&&(!forward.value||!reverse.value);status.textContent='Research only: public DUT qualification has not passed.';}
+ function invalidate(){revision++;result=undefined;refAttest.checked=false;referenceReady();out.disabled=true;plot.replaceChildren();const measured=mode.value==='measured';fitTolerance.disabled=solver.value!=='measured-qr';forward.disabled=reverse.disabled=!measured;selectors[3].disabled=reflectInput.value==='paired-s2p';isoSource.disabled=isoMode.value!=='measured';run.disabled=!attest.checked||!!startGHz.value.trim()!==!!stopGHz.value.trim()||isoMode.value==='measured'&&(!measured||!isoSource.value)||solver.value==='measured-qr'&&(!fitTolerance.value.trim()||!Number.isFinite(Number(fitTolerance.value))||Number(fitTolerance.value)<=0||Number(fitTolerance.value)>=1)||selectors.some((s,i)=>i!==3||reflectInput.value!=='paired-s2p'?!s.value:false)||measured&&(!forward.value||!reverse.value);status.textContent='Research only: public DUT qualification has not passed.';}
  for(const q of [...selectors,reflect,plane,mode,forward,reverse,solver,isoMode,isoSource])q.onchange=()=>{attest.checked=false;invalidate();};
  attest.onchange=invalidate;
- for(const q of [...nums,fitTolerance])q.oninput=()=>{attest.checked=false;invalidate();};
+ for(const q of [...nums,fitTolerance,startGHz,stopGHz])q.oninput=()=>{attest.checked=false;invalidate();};
  run.onclick=()=>void access.run(async()=>{invalidate();const token=revision;try{
   if(run.disabled||!attest.checked||nums.some(n=>!n.value.trim()))throw Error('Explicit measurement conditions, lengths and velocity bounds required');
   const nets=selectors.map(s=>access.lookup(s.value)?.net),[thru,line,reflect1,r2,dut]=nets,reflect2=reflectInput.value==='paired-s2p'?reflect1:r2;
@@ -39,14 +40,14 @@ export function initTrlResearch(access:Access):()=>void{
   if(plane.value!=='thru-ends'&&plane.value!=='thru-midpoint')throw Error('Invalid output plane');
   const f=access.lookup(forward.value)?.net,r=access.lookup(reverse.value)?.net;
   if(mode.value==='measured'&&(!f||!r))throw Error('Select both measured switch terms');
-  const input:TrlSweepInput={thru,line,reflect1,reflect2,dut,thruLengthM:Number(nums[0].value)/1000,lineLengthM:Number(nums[1].value)/1000,phaseVelocityMin:Number(nums[2].value),phaseVelocityMax:Number(nums[3].value),expectedReflectPhaseRad:reflect.value==='short'?Math.PI:0,reflectPlane:'thru-midpoint',outputPlane:plane.value,isolation:isoMode.value as TrlSweepInput['isolation'],isolationNetwork:isoMode.value==='measured'?access.lookup(isoSource.value)?.net:undefined,reflectInput:reflectInput.value as TrlSweepInput['reflectInput'],solver:solver.value==='measured-qr'?{kind:'measured-qr',standardTolerance:Number(fitTolerance.value)}:{kind:'strict'},switchTerms:mode.value==='measured'&&f&&r?{kind:'measured',forward:f,reverse:r}:{kind:'resolved'}};
-  const rows:TrlSweepRow[]=[];let invalid=0;
-  for(const q of calibrateTrlSweep(input)){rows.push(q);if(q.status==='invalid')invalid++;if(rows.length%128===0){status.textContent=rows.length+' / '+dut.freqHz.length;await new Promise<void>(r=>setTimeout(r,0));if(token!==revision)return;}}
+  const input:TrlSweepInput={thru,line,reflect1,reflect2,dut,thruLengthM:Number(nums[0].value)/1000,lineLengthM:Number(nums[1].value)/1000,phaseVelocityMin:Number(nums[2].value),phaseVelocityMax:Number(nums[3].value),expectedReflectPhaseRad:reflect.value==='short'?Math.PI:0,reflectPlane:'thru-midpoint',outputPlane:plane.value,band:startGHz.value.trim()&&stopGHz.value.trim()?{startHz:Number(startGHz.value)*1e9,stopHz:Number(stopGHz.value)*1e9}:undefined,isolation:isoMode.value as TrlSweepInput['isolation'],isolationNetwork:isoMode.value==='measured'?access.lookup(isoSource.value)?.net:undefined,reflectInput:reflectInput.value as TrlSweepInput['reflectInput'],solver:solver.value==='measured-qr'?{kind:'measured-qr',standardTolerance:Number(fitTolerance.value)}:{kind:'strict'},switchTerms:mode.value==='measured'&&f&&r?{kind:'measured',forward:f,reverse:r}:{kind:'resolved'}};
+  const {first,end}=trlBandIndices(dut,input.band),rows:TrlSweepRow[]=[];let invalid=0;
+  for(const q of calibrateTrlSweep(input)){rows.push(q);if(q.status==='invalid')invalid++;if(rows.length%128===0){status.textContent=rows.length+' / '+(end-first);await new Promise<void>(r=>setTimeout(r,0));if(token!==revision)return;}}
   if(token!==revision)return;
   result={input,rows};out.disabled=false;referenceReady();
   const points=rows.map(q=>({x:q.frequencyHz,y:q.status==='ok'?Math.hypot(q.value.calibrated[1][0].re,q.value.calibrated[1][0].im):NaN}));
   if(invalid<rows.length)plot.innerHTML=svg(points,'TRL research','頻率 (GHz)',1e9,'|S21| (natural line reference)',true);
-  status.textContent=rows.length+' points | '+invalid+' invalid | '+(input.solver?.kind==='measured-qr'?'Experimental measured QR':'Strict ideal')+' | Research only; not a calibration certificate';
+  status.textContent=rows.length+' selected / '+dut.freqHz.length+' original points | '+invalid+' invalid | '+(input.solver?.kind==='measured-qr'?'Experimental measured QR':'Strict ideal')+' | Research only; not a calibration certificate';
  }catch(e){if(token===revision)status.textContent=e instanceof Error?e.message:String(e);}});
  out.onclick=()=>{try{if(result)download(new Blob(['\ufeff',trlDiagnosticCsv(result.input,result.rows)],{type:'text/csv;charset=utf-8'}),'trl-research-diagnostics.csv');}catch(e){status.textContent=e instanceof Error?e.message:String(e);}};
  s2p.onclick=()=>{try{if(!result||s2p.disabled)throw Error('Independent reference evidence required');const text=trlRenormalizedTouchstone(result.input,result.rows,{kind:'user-attested-independent-constant-real-line-reference',naturalOhms:Number(natural.value),targetOhms:Number(target.value),evidence:evidence.value});download(new Blob([text],{type:'text/plain'}),'trl-corrected-renormalized.s2p');status.textContent='Research S2P exported; physical qualification pending';}catch(e){status.textContent=e instanceof Error?e.message:String(e);}};

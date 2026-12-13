@@ -1,5 +1,5 @@
 import type {Network} from '../model/network';
-import type {TrlSweepInput,TrlSweepRow} from '../calibration/trl-sweep';
+import {trlBandIndices,type TrlSweepInput,type TrlSweepRow} from '../calibration/trl-sweep';
 import type {MultilineDutSweepInput,MultilineDutRow} from '../calibration/trl-multiline-sweep';
 import {csvCell} from '../format/csv';
 import {renormalizeRealScattering} from '../rf-core/network-matrix';
@@ -7,12 +7,14 @@ import {writeTouchstone} from './touchstone-writer';
 const labels=['S11','S12','S21','S22'];
 function check(input:TrlSweepInput,rows:readonly TrlSweepRow[]){
  if(input.reflectPlane!=='thru-midpoint'||!['thru-midpoint','thru-ends'].includes(input.outputPlane))throw Error('Explicit TRL reference planes required');
- if(input.dut.ports!==2||!rows.length||rows.length!==input.dut.freqHz.length)throw Error('TRL result size mismatch');
- for(let i=0;i<rows.length;i++)if(rows[i].index!==i||rows[i].frequencyHz!==input.dut.freqHz.at(i))throw Error('TRL result grid mismatch');
+ const {first,end}=trlBandIndices(input.dut,input.band);
+ if(input.dut.ports!==2||!rows.length||rows.length!==end-first)throw Error('TRL result size mismatch');
+ for(let i=0;i<rows.length;i++)if(rows[i].index!==first+i||rows[i].frequencyHz!==input.dut.freqHz.at(first+i))throw Error('TRL result grid mismatch');
 }
 export function trlDiagnosticCsv(input:TrlSweepInput,rows:readonly TrlSweepRow[]):string{
  check(input,rows);
  const h=['algorithm','measured_reference_ohms','output_reference_state','thru_source','line_source','reflect1_source','reflect2_source','dut_source','switch_state','forward_source','reverse_source','isolation','reflect_plane','output_plane','thru_length_m','line_length_m','velocity_min_m_s','velocity_max_m_s','reflect_phase_rad','index','frequency_Hz','status','diagnostic','alpha_Np_m','beta_rad_m','reflect_real','reflect_imag','thru_residual','line_residual','reflect1_residual','reflect2_residual',...labels.flatMap(k=>[k+'_real',k+'_imag'])];
+ const selectedBand=input.band;if(selectedBand)h.push('requested_band_start_Hz','requested_band_stop_Hz');
  const extended=input.isolation!=='resolved'||input.reflectInput==='paired-s2p';if(extended)h.push('isolation_source','reflect_input');
  const measured=input.solver?.kind==='measured-qr';if(measured)h.push('standard_fit_tolerance','standard_fit_residual','determinant_residual','fit_rcond','error_vector_json');
  const lines=[h.map(csvCell).join(',')],t=input.switchTerms;
@@ -20,7 +22,7 @@ export function trlDiagnosticCsv(input:TrlSweepInput,rows:readonly TrlSweepRow[]
   const common=[measured?'trl-single-line-measured-qr-v1':'trl-single-line-v1',input.thru.z0[0].re,'natural-line-reference-uncharacterized',input.thru.sourceId,input.line.sourceId,input.reflect1.sourceId,input.reflect2.sourceId,input.dut.sourceId,t.kind,t.kind==='measured'?t.forward.sourceId:'',t.kind==='measured'?t.reverse.sourceId:'',input.isolation,input.reflectPlane,input.outputPlane,input.thruLengthM,input.lineLengthM,input.phaseVelocityMin,input.phaseVelocityMax,input.expectedReflectPhaseRad,q.index,q.frequencyHz,q.status];
   const rest=q.status==='invalid'?[q.diagnostic,...Array(16).fill('')]:['',q.value.gammaPerM.re,q.value.gammaPerM.im,q.value.solvedReflect.re,q.value.solvedReflect.im,q.value.thruResidual,q.value.lineResidual,q.value.reflectResidual,q.value.port2ReflectResidual,...q.value.calibrated.flatMap(r=>r.flatMap(s=>[s.re,s.im]))];
   const extra=measured?[input.solver?.kind==='measured-qr'?input.solver.standardTolerance:'',...(q.status==='ok'&&'errorVector' in q.value?[q.value.standardFitResidual,q.value.determinantResidual,q.value.solveRcond,JSON.stringify(q.value.errorVector)]:['','','',''])]:[];
-  lines.push([...common,...rest,...(extended?[input.isolationNetwork?.sourceId??'',input.reflectInput??'separate-s1p']:[]),...extra].map(csvCell).join(','));
+  lines.push([...common,...rest,...(selectedBand?[selectedBand.startHz,selectedBand.stopHz]:[]),...(extended?[input.isolationNetwork?.sourceId??'',input.reflectInput??'separate-s1p']:[]),...extra].map(csvCell).join(','));
  }
  return lines.join('\r\n')+'\r\n';
 }
@@ -36,7 +38,7 @@ export function trlTouchstone(input:TrlSweepInput,rows:readonly TrlSweepRow[],re
   for(let j=0;j<4;j++){const v=q.value.calibrated[Math.floor(j/2)][j%2];if(!Number.isFinite(v.re)||!Number.isFinite(v.im))throw Error('Invalid TRL matrix');data[i*8+2*j]=v.re;data[i*8+2*j+1]=v.im;}
  }
  const net:Network={ports:2,waveDef:'power',sourceId:'',z0:[{re:reference.ohms,im:0},{re:reference.ohms,im:0}],freqHz,data,mask};
- return '! TRL natural line reference; no renormalization\n! Reference evidence: '+reference.provenance+'\n! Output plane: '+input.outputPlane+'\n'+writeTouchstone(net);
+ return '! TRL natural line reference; no renormalization\n! Reference evidence: '+reference.provenance+'\n! Output plane: '+input.outputPlane+'\n'+(input.band?'! Selected measured band: '+JSON.stringify(input.band)+'\n':'')+writeTouchstone(net);
 }
 
 /** CSV only: measured system reference is NOT calibrated natural reference. */
@@ -75,6 +77,6 @@ export function trlRenormalizedTouchstone(input:TrlSweepInput,rows:readonly TrlS
  for(let i=0;i<rows.length;i++){const q=rows[i];if(q.status!=='ok')throw Error('Invalid TRL points; use diagnostic CSV');freqHz[i]=q.frequencyHz;
   const s=renormalizeRealScattering(q.value.calibrated,ref.naturalOhms,ref.targetOhms).value;
   for(let j=0;j<4;j++){const v=s[Math.floor(j/2)][j%2];data[i*8+2*j]=v.re;data[i*8+2*j+1]=v.im;}}
- const t=input.switchTerms,provenance={algorithm:input.solver?.kind==='measured-qr'?'trl-single-line-measured-qr-v1':'trl-single-line-v1',solver:input.solver??{kind:'strict'},isolationSource:input.isolationNetwork?.sourceId??null,reflectInput:input.reflectInput??'separate-s1p',qualification:'UNQUALIFIED',referenceEvidence:'user attestation, not independently verified by software',naturalOhms:ref.naturalOhms,targetOhms:ref.targetOhms,evidence:ref.evidence.trim(),measuredReferenceOhms:input.dut.z0[0].re,thru:input.thru.sourceId,line:input.line.sourceId,reflect1:input.reflect1.sourceId,reflect2:input.reflect2.sourceId,dut:input.dut.sourceId,thruLengthM:input.thruLengthM,lineLengthM:input.lineLengthM,reflectPlane:input.reflectPlane,outputPlane:input.outputPlane,expectedReflectPhaseRad:input.expectedReflectPhaseRad,velocityMin:input.phaseVelocityMin,velocityMax:input.phaseVelocityMax,isolation:input.isolation,switchState:t.kind,forward:t.kind==='measured'?t.forward.sourceId:null,reverse:t.kind==='measured'?t.reverse.sourceId:null};
+ const t=input.switchTerms,provenance={algorithm:input.solver?.kind==='measured-qr'?'trl-single-line-measured-qr-v1':'trl-single-line-v1',solver:input.solver??{kind:'strict'},isolationSource:input.isolationNetwork?.sourceId??null,reflectInput:input.reflectInput??'separate-s1p',band:input.band??null,qualification:'UNQUALIFIED',referenceEvidence:'user attestation, not independently verified by software',naturalOhms:ref.naturalOhms,targetOhms:ref.targetOhms,evidence:ref.evidence.trim(),measuredReferenceOhms:input.dut.z0[0].re,thru:input.thru.sourceId,line:input.line.sourceId,reflect1:input.reflect1.sourceId,reflect2:input.reflect2.sourceId,dut:input.dut.sourceId,thruLengthM:input.thruLengthM,lineLengthM:input.lineLengthM,reflectPlane:input.reflectPlane,outputPlane:input.outputPlane,expectedReflectPhaseRad:input.expectedReflectPhaseRad,velocityMin:input.phaseVelocityMin,velocityMax:input.phaseVelocityMax,isolation:input.isolation,switchState:t.kind,forward:t.kind==='measured'?t.forward.sourceId:null,reverse:t.kind==='measured'?t.reverse.sourceId:null};
  return '! RESEARCH ONLY; physical calibration not qualified\n! '+JSON.stringify(provenance)+'\n'+writeTouchstone({ports:2,waveDef:'power',sourceId:'',z0:[{re:ref.targetOhms,im:0},{re:ref.targetOhms,im:0}],freqHz,data,mask});
 }

@@ -15,8 +15,22 @@ export interface TrlSweepInput{
  readonly isolation:'resolved'|'explicit-zero-assumption'|'measured';
  readonly isolationNetwork?:NetworkView;
  readonly reflectInput?:'separate-s1p'|'paired-s2p';
+ readonly band?:{readonly startHz:number;readonly stopHz:number};
  readonly solver?:{readonly kind:'strict'}|{readonly kind:'measured-qr';readonly standardTolerance:number};
  readonly switchTerms:{readonly kind:'resolved'}|{readonly kind:'measured';readonly forward:NetworkView;readonly reverse:NetworkView};
+}
+/** Original sample indices only. Explicit closed frequency interval; no
+ * interpolation or omission of invalid points inside the requested band. */
+export function trlBandIndices(reference:NetworkView,band?:TrlSweepInput['band']):{first:number;end:number}{
+ const n=reference.freqHz.length;
+ if(!n)throw Error('Empty TRL frequency grid');
+ if(!band)return {first:0,end:n};
+ const {startHz,stopHz}=band;
+ if(!Number.isFinite(startHz)||!Number.isFinite(stopHz)||startHz<0||stopHz<startHz||startHz<reference.freqHz.at(0)!||stopHz>reference.freqHz.at(n-1)!)throw Error('TRL band must be within measured frequency bounds');
+ let first=0;while(first<n&&reference.freqHz.at(first)!<startHz)first++;
+ let end=first;while(end<n&&reference.freqHz.at(end)!<=stopHz)end++;
+ if(first===end)throw Error('TRL band contains no original samples');
+ return {first,end};
 }
 export type TrlSweepRow={index:number;frequencyHz:number;status:'ok';value:UnknownReflectTrlResult|MeasuredTrlResult}|{index:number;frequencyHz:number;status:'invalid';diagnostic:string};
 export function* calibrateTrlSweep(input:TrlSweepInput):Generator<TrlSweepRow>{
@@ -46,7 +60,8 @@ export function* calibrateTrlBatch(input:Omit<TrlSweepInput,'dut'>&{readonly dut
   for(let k=0;k<n.freqHz.length;k++)if(n.freqHz.at(k)!==thru.freqHz.at(k))throw Error('TRL frequency grid mismatch');
  }
  if(two.some(n=>!n.sourceId)||new Set(two.map(n=>n.sourceId)).size!==two.length)throw Error('Thru, line and independent DUT require distinct sources');
- for(let index=0;index<thru.freqHz.length;index++){
+ const {first,end}=trlBandIndices(thru,input.band);
+ for(let index=first;index<end;index++){
   const frequencyHz=thru.freqHz.at(index)!;
   try{
    const sample=(n:NetworkView)=>sampleScattering(n,index).value;
