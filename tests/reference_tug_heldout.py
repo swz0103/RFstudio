@@ -29,6 +29,17 @@ with tempfile.TemporaryDirectory() as tmp:
  cal=NISTMultilineTRL(measured=[lines[0],short,*lines[1:5]],Grefls=[-1],l=[0,250e-6,700e-6,1600e-6,3300e-6],refl_offset=[-100e-6],er_est=5+0j,switch_terms=st)
  cal.run();dut=cal.apply_cal(lines[-1])
  assert np.isfinite(dut.s).all()
- report=dict(source='TU Graz example_2.py, raw first-tier MPI measurements',revision=REV,files=meta,switch_compared=len(cases),switch_max_abs_error=float(np.max(np.abs(actual-expected))),held_out='MPI_line_5250u.s2p',reference='scikit-rf NISTMultilineTRL',reference_points=len(dut),qualification='REFERENCE_ONLY_RF_STUDIO_MULTILINE_NOT_IMPLEMENTED',reference_s=[[[c(z) for z in row] for row in m] for m in dut.s],frequency_Hz=dut.f.tolist())
+ lengths=[0,250e-6,700e-6,1600e-6,3300e-6]
+ corrected=[unterminate(n,*st) for n in lines[:5]]
+ inputs=[dict(lines=[dict(lengthM=l,measured=[[c(z) for z in row] for row in n.s[i]]) for l,n in zip(lengths,corrected)],frequencyHz=float(f),referenceOhms=float(lines[0].z0[i,0].real),phaseVelocityMin=1e8,phaseVelocityMax=2e8,measurementState='common-error-boxes-switch-terms-resolved') for i,f in enumerate(dut.f)]
+ js2="const fs=require('node:fs'),{estimateMultilinePropagation}=require('./build/packages/calibration/trl-multiline-propagation');process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(0,'utf8')).map(q=>{try{return estimateMultilinePropagation(q)}catch(e){return {status:'refused',diagnostic:e.message}}})));"
+ estimates=json.loads(subprocess.run(['node','-e',js2],cwd=ROOT,input=json.dumps(inputs),text=True,capture_output=True,check=True).stdout)
+ errors=[];estimate_rows=[]
+ for hz,q,g in zip(dut.f,estimates,cal.gamma,strict=True):
+  row=dict(frequency_Hz=float(hz),result=q)
+  if q['status']=='estimated':
+   x=q['gammaPerM'];err=float(abs(complex(x['re'],x['im'])-g));errors.append(err);row['gamma_abs_error_per_m']=err
+  estimate_rows.append(row)
+ report=dict(source='TU Graz example_2.py, raw first-tier MPI measurements',revision=REV,files=meta,switch_compared=len(cases),switch_max_abs_error=float(np.max(np.abs(actual-expected))),held_out='MPI_line_5250u.s2p',reference='scikit-rf NISTMultilineTRL',reference_points=len(dut),estimated=len(errors),refused=len(dut)-len(errors),gamma_max_abs_error_per_m=max(errors,default=None),gamma_median_abs_error_per_m=float(np.median(errors)) if errors else None,estimate_rows=estimate_rows,qualification='REFERENCE_ONLY_RF_STUDIO_MULTILINE_NOT_IMPLEMENTED',reference_s=[[[c(z) for z in row] for row in m] for m in dut.s],frequency_Hz=dut.f.tolist())
  out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True);(out/'tug-heldout-reference.json').write_text(json.dumps(report,indent=2,allow_nan=False))
- print(json.dumps({k:v for k,v in report.items() if k not in ['reference_s','frequency_Hz','files']}))
+ print(json.dumps({k:v for k,v in report.items() if k not in ['reference_s','frequency_Hz','files','estimate_rows']}))

@@ -1,5 +1,5 @@
 import {type Complex,add,sub,mul,div,scale,magnitude,assertComplex} from '../rf-core/complex';
-import {type ComplexMatrix,solveComplexMatrix} from '../rf-core/matrix';
+import {type ComplexMatrix,solveComplexMatrix,prepareComplexMatrix} from '../rf-core/matrix';
 import {scatteringToAbcd} from '../rf-core/two-port';
 const one:Complex={re:1,im:0};
 function transpose(a:ComplexMatrix):Complex[][]{return [[a[0][0],a[1][0]],[a[0][1],a[1][1]]];}
@@ -42,9 +42,13 @@ function estimate(input:TrlPropagationInput,project:boolean){
  if(![z,d,f,vmin,vmax].every(Number.isFinite)||z<=0||d<=0||f<=0||vmin<=0||vmax<vmin)throw Error('Invalid TRL propagation inputs');
  const thruChain=chain(input.thru,z),lineChain=chain(input.line,z);
  const solve=solveComplexMatrix(transpose(thruChain),transpose(lineChain)),ratio=transpose(solve.value);
+ return {result:fromRatio(input,ratio,solve.reciprocalCondition,project),thruChain,ratio};
+}
+function fromRatio(input:Pick<TrlPropagationInput,'deltaLengthM'|'frequencyHz'|'phaseVelocityMin'|'phaseVelocityMax'>,ratio:ComplexMatrix,rcond:number,project:boolean):TrlPropagationResult{
+ const {deltaLengthM:d,frequencyHz:f,phaseVelocityMin:vmin,phaseVelocityMax:vmax}=input;
  const [[a0,b0],[c0,e0]]=ratio,det=sub(mul(a0,e0),mul(b0,c0));
  const residual=magnitude(sub(det,one));
- if(!project&&residual>1e-8)throw new TrlDeterminantError(residual,solve.reciprocalCondition);
+ if(!project&&residual>1e-8)throw new TrlDeterminantError(residual,rcond);
  if(project&&magnitude(det)<1e-12)throw Error('TRL determinant projection singular');
  const norm=project?sqrt(det):one;
  const [a,b,c,e]=project?[a0,b0,c0,e0].map(q=>div(q,norm)):[a0,b0,c0,e0];
@@ -65,6 +69,21 @@ function estimate(input:TrlPropagationInput,project:boolean){
   if(kmin===kmax){const g={re:loss/d,im:(phase+2*Math.PI*kmin)/d};assertComplex(g);candidates.push(g);}
  }
  if(candidates.length!==1)throw Error('TRL propagation has no unique passive forward branch');
- const result:TrlPropagationResult={gammaPerM:candidates[0],eigenvalueSeparation:sep,determinantResidual:residual,solveRcond:solve.reciprocalCondition,effectiveLengthM:d};
- return {result,thruChain,ratio};
+ const result:TrlPropagationResult={gammaPerM:candidates[0],eigenvalueSeparation:sep,determinantResidual:residual,solveRcond:rcond,effectiveLengthM:d};
+ return result;
 }
+/** Local prepared pair evaluator. Caller supplies one frequency's immutable measurements.
+ * Lazy conversion and factorization preserve per-pair refusal ordering. */
+export function prepareProjectedTrlPairs(input:Omit<TrlPropagationInput,'thru'|'line'|'deltaLengthM'>&{readonly matrices:readonly ComplexMatrix[]}){
+ const {referenceOhms:z,frequencyHz:f,phaseVelocityMin:vmin,phaseVelocityMax:vmax}=input;
+ if(input.measurementState!=='common-error-boxes-switch-terms-resolved'||![z,f,vmin,vmax].every(Number.isFinite)||z<=0||f<=0||vmin<=0||vmax<vmin||input.matrices.length<3||input.matrices.length>16)throw Error('Invalid TRL pair preparation');
+ const matrices=input.matrices.map(m=>m.map(r=>r.map(q=>({...q}))));
+ const chains=new Map<number,ComplexMatrix>(),solvers=new Map<number,ReturnType<typeof prepareComplexMatrix>>();
+ function getChain(i:number){let t=chains.get(i);if(!t){t=chain(matrices[i],z);chains.set(i,t);}return t;}
+ return (i:number,j:number,d:number)=>{
+  if(!Number.isInteger(i)||!Number.isInteger(j)||i<0||j<=i||j>=matrices.length||!Number.isFinite(d)||d<=0)throw Error('Invalid TRL pair');
+  const a=getChain(i),b=getChain(j);let solver=solvers.get(i);if(!solver){solver=prepareComplexMatrix(transpose(a));solvers.set(i,solver);}
+  const q=solver.apply(transpose(b));return fromRatio({deltaLengthM:d,frequencyHz:f,phaseVelocityMin:vmin,phaseVelocityMax:vmax},transpose(q.value),q.reciprocalCondition,true);
+ };
+}
+
