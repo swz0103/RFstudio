@@ -1,0 +1,162 @@
+"""Independent mTRL holdout: NIST TN 2255 §6 and data DOI 10.18434/mds2-2970.
+
+    pip install scikit-rf==2.0.0 numpy==2.3.5 scipy==1.17.0
+    python tests/reference_nist_2970_mtrl.py <fixture-cache> <report-dir> --download
+
+NIST data v1.0.0 accessed 2026-12-13; see the pinned publisher README
+for source and use terms. No raw measurements are redistributed here.
+The check attenuator is never used to solve or tune the calibration.
+This is a scikit-rf reference baseline, not a product test or MUF recreation.
+Published systematic bounds are descriptive, not a product acceptance threshold.
+Use the CSVs to inspect every residual, including failures; never select switch
+ordering by minimizing DUT residual. The swapped run is sensitivity only.
+Observed baseline: 520/520 within the published bounds, maximum residual
+0.007506783 dB and median absolute residual 0.000056131 dB. Swapped order:
+277/520 within bounds. This does not establish product calibration accuracy.
+"""
+import argparse
+import csv
+import hashlib
+import json
+from pathlib import Path
+from urllib.request import urlopen
+
+import numpy as np
+from scipy.constants import epsilon_0
+import skrf as rf
+from skrf.calibration import NISTMultilineTRL
+
+BASE = "https://data.nist.gov/od/ds/mds2-2970/"
+LINES = {"A003_c1.s2p": 25.00619, "A005_c1.s2p": 28.99361,
+         "A007_c1.s2p": 30.97264, "A008_c1.s2p": 32.99411,
+         "A684_c1.s2p": 74.98632}
+PINS = {
+    '2970_README.txt': 'fb1466249a608b0b5834da697cd6dc8d784bbc7dbc7692cf5fc493988e754d22',
+    'A003_c1.s2p': '04f5a3f055b8d62b2e2c7cf547a5f82224f63fa9a83818ba103bed99e65916cb',
+    'A005_c1.s2p': '0893728e630c9dda5c4f983ccde3634280aa41e045e3edb712edf732c54c5b60',
+    'A007_c1.s2p': 'b73008c89afd8970dda737cedadac317d3eff74fbbf98a8926c911a7374c585e',
+    'A008_c1.s2p': '4e3fcb50aa48cf865b21e48ae71075b6181c51f0c5772aa053ff3c0614fa31aa',
+    'A684_c1.s2p': '8491309be4a2548daeceb6eb3d13c25b8d4cfc937359ad800ce4cf6f0b342945',
+    'C24201_rev_c1.s2p': '8c26a443164c220443a1eb15e5df861621cd78f85162c88ca50d6fe8cebe2d54',
+    'CalibrationStandardDefinitions.txt': 'b09d42ca61cd980f377ef8af1f45dc74aa5c01fd29600be17c4fea5a323a0fb4',
+    'Fig_15_S21_20dBAttenuator_Current.txt': 'e879381435383a625177fbb34cf4bd7251b664cf8af3bed411414a5245f7898b',
+    'FlushShort_M_95472_c1.s2p': '7f222261e706dd2b1d7bd8a599dfafc649382d922b91542d2ee934c573e321fc',
+    'SwitchTerms_c1.s2p': 'ce4cc4d53089de27e9386af13799943e0bce96979d9fd5d0296292967bb5cf45',
+}
+REFLECT = "FlushShort_M_95472_c1.s2p"
+DUT = "C24201_rev_c1.s2p"
+SWITCH = "SwitchTerms_c1.s2p"
+FIG = "Fig_15_S21_20dBAttenuator_Current.txt"
+
+
+def grid(values):
+    """Normalize decimal serialization noise to integer Hz; no interpolation."""
+    hz = values * 1e9
+    key = np.rint(hz).astype(np.int64)
+    if not np.all(np.abs(hz - key) < 1e-4) or not np.all(np.diff(key) > 0):
+        raise ValueError("Invalid or nonmonotonic frequency grid")
+    return key
+
+
+def table(root, name):
+    x = np.loadtxt(root / name, skiprows=0 if name == DUT else 1)
+    if x.shape[1] != 9 or not np.all(np.isfinite(x)):
+        raise ValueError(f"Invalid raw file: {name}")
+    return grid(x[:, 0]), x[:, 1::2] + 1j * x[:, 2::2]
+
+
+def network(f, data):
+    s = data[:, [0, 2, 1, 3]].reshape(-1, 2, 2)
+    return rf.Network(frequency=f, s=s, z0=50)
+
+
+def stats(rows):
+    finite = [r for r in rows if np.isfinite(r[2])]
+    delta = np.abs([r[6] for r in finite])
+    return dict(points=len(rows), finite=len(finite),
+                within_published_systematic_interval=sum(r[4] <= r[2] <= r[5] for r in finite),
+                max_abs_db=float(np.max(delta)) if len(delta) else None,
+                median_abs_db=float(np.median(delta)) if len(delta) else None)
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("input", type=Path)
+    p.add_argument("output", type=Path)
+    p.add_argument("--download", action="store_true")
+    a = p.parse_args()
+    if rf.__version__ != "2.0.0":
+        raise SystemExit("Use scikit-rf 2.0.0")
+    if a.download:
+        a.input.mkdir(parents=True, exist_ok=True)
+    for name, digest in PINS.items():
+        path = a.input / name
+        if a.download and not path.exists():
+            with urlopen(BASE + name, timeout=30) as response:
+                payload = response.read(1_000_001)
+            if hashlib.sha256(payload).hexdigest() != digest:
+                raise ValueError(f"Downloaded SHA-256 mismatch: {name}")
+            path.write_bytes(payload)
+        if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            raise ValueError(f"SHA-256 mismatch: {name}")
+
+    raw = {name: table(a.input, name) for name in (*LINES, REFLECT, SWITCH, DUT)}
+    fig = np.loadtxt(a.input / FIG, delimiter=",", skiprows=1)
+    if not np.all(np.isfinite(fig)) or fig.shape[1] != 4 or not np.all(
+            (fig[:, 2] <= fig[:, 1]) & (fig[:, 1] <= fig[:, 3])):
+        raise ValueError("Invalid Figure 15 reference")
+    figf = grid(fig[:, 0])
+    common = figf
+    for f, _ in raw.values():
+        common = np.intersect1d(common, f, assume_unique=True)
+    if not len(common):
+        raise ValueError("No common frequencies")
+    data = {name: x[np.searchsorted(f, common)] for name, (f, x) in raw.items()}
+    f = rf.Frequency.from_f(common, unit="hz")
+    fit_names = [next(iter(LINES)), REFLECT, *list(LINES)[1:]]
+    assert DUT not in fit_names
+    # Lossless coaxial capacitance per length from TN 2255 nominal geometry.
+    c0 = 2 * np.pi * epsilon_0 / np.log(2.4000 / 1.0423)
+    reference = fig[np.searchsorted(figf, common)]
+    report = dict(dataset=BASE, scikit_rf=rf.__version__,
+                  numpy=np.__version__, fit_names=fit_names, held_out=DUT,
+                  raw_grid_counts={n: len(f) for n, (f, _) in raw.items()},
+                  reference_points=len(fig), common_points=len(common),
+                  unmatched_reference_hz=np.setdiff1d(figf, common).tolist(),
+                  first_hz=int(common[0]), last_hz=int(common[-1]),
+                  c0_F_per_m=c0, target_z0_ohm=50,
+                  switch_convention="Gamma indices interpreted by inactive port; Gamma2 forward, Gamma1 reverse; swapped sensitivity separately",
+                  reference_plane_mm_per_port=-LINES[fit_names[0]] / 2,
+                  scope="Independent scikit-rf diagnostic; simplified TEM coax, not MUF reproduction or RF Studio acceptance",
+                  cases={})
+    a.output.mkdir(parents=True, exist_ok=True)
+    for label, indices in (("inactive_port", (1, 0)), ("swapped_sensitivity", (0, 1))):
+        switches = tuple(rf.Network(frequency=f, s=data[SWITCH][:, i, None, None], z0=50)
+                         for i in indices)
+        # scikit-rf automatically subtracts half the absolute Thru length;
+        # ref_plane=0 here avoids double application of NIST's translation.
+        cal = NISTMultilineTRL([network(f, data[n]) for n in fit_names],
+                               Grefls=-1, l=[mm * 1e-3 for mm in LINES.values()],
+                               er_est=1, ref_plane=0, c0=c0, z0_ref=50,
+                               switch_terms=switches)
+        corrected = cal.apply_cal(network(f, data[DUT]))
+        with np.errstate(divide="ignore", invalid="ignore"):
+            db = 20 * np.log10(abs(corrected.s[:, 1, 0]))
+            raw_db = 20 * np.log10(abs(data[DUT][:, 1]))
+        rows = [(int(hz), float(raw), float(out), float(mid), float(lo),
+                 float(hi), float(out - mid))
+                for hz, raw, out, (_, mid, lo, hi) in zip(common, raw_db, db, reference)]
+        with (a.output / f"{label}.csv").open("w", newline="") as dest:
+            writer = csv.writer(dest)
+            writer.writerow(("frequency_hz", "raw_s21_db", "corrected_s21_db", "nist_s21_db",
+                             "nist_systematic_lower_db", "nist_systematic_upper_db", "residual_db"))
+            writer.writerows(rows)
+        report["cases"][label] = dict(all=stats(rows),
+                                      below_2GHz=stats([r for r in rows if r[0] < 2e9]),
+                                      at_or_above_2GHz=stats([r for r in rows if r[0] >= 2e9]))
+    print(json.dumps(report, indent=2, allow_nan=False))
+    (a.output / "report.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+
+
+if __name__ == "__main__":
+    main()
