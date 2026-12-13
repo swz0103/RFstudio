@@ -71,9 +71,10 @@ export function initTrlResearch(access:Access):()=>void{
  const refreshMulti=initMultilineResearch(access);
  let signature='',revision=0,result:{input:TrlSweepInput;rows:TrlSweepRow[]}|undefined;
  function referenceReady(){const missing=!result||!refAttest.checked||!natural.value.trim()||!target.value.trim()||![Number(natural.value),Number(target.value)].every(x=>Number.isFinite(x)&&x>0)||!evidence.value.trim();s2p.disabled=missing||!!result?.rows.some(q=>q.status!=='ok');verify.disabled=missing||!verifyRef.value||!verifyTol.value.trim()||!Number.isFinite(Number(verifyTol.value))||Number(verifyTol.value)<=0||!planeEvidence.value.trim();}
- for(const q of [natural,target,evidence])q.oninput=()=>{refAttest.checked=false;referenceReady();};refAttest.onchange=referenceReady;verifyRef.onchange=verifyGrid.onchange=verifyTol.oninput=planeEvidence.oninput=referenceReady;
- function invalidate(){revision++;result=undefined;refAttest.checked=false;referenceReady();out.disabled=true;plot.replaceChildren();const measured=mode.value==='measured';fitTolerance.disabled=solver.value!=='measured-qr';forward.disabled=reverse.disabled=!measured;selectors[3].disabled=reflectInput.value==='paired-s2p';isoSource.disabled=isoMode.value!=='measured';run.disabled=!attest.checked||!!startGHz.value.trim()!==!!stopGHz.value.trim()||isoMode.value==='measured'&&(!measured||!isoSource.value)||solver.value==='measured-qr'&&(!fitTolerance.value.trim()||!Number.isFinite(Number(fitTolerance.value))||Number(fitTolerance.value)<=0||Number(fitTolerance.value)>=1)||selectors.some((s,i)=>i!==3||reflectInput.value!=='paired-s2p'?!s.value:false)||measured&&(!forward.value||!reverse.value);status.textContent='Research only: public DUT qualification has not passed.';}
+ for(const q of [natural,target,evidence])q.oninput=()=>{refAttest.checked=false;nativeC0Attest.checked=false;referenceReady();};refAttest.onchange=referenceReady;verifyRef.onchange=verifyGrid.onchange=verifyTol.oninput=planeEvidence.oninput=referenceReady;
+ function invalidate(){revision++;result=undefined;refAttest.checked=false;nativeC0Attest.checked=false;referenceReady();out.disabled=true;plot.replaceChildren();const measured=mode.value==='measured';fitTolerance.disabled=solver.value!=='measured-qr';forward.disabled=reverse.disabled=!measured;selectors[3].disabled=reflectInput.value==='paired-s2p';isoSource.disabled=isoMode.value!=='measured';run.disabled=!attest.checked||!!startGHz.value.trim()!==!!stopGHz.value.trim()||isoMode.value==='measured'&&(!measured||!isoSource.value)||solver.value==='measured-qr'&&(!fitTolerance.value.trim()||!Number.isFinite(Number(fitTolerance.value))||Number(fitTolerance.value)<=0||Number(fitTolerance.value)>=1)||selectors.some((s,i)=>i!==3||reflectInput.value!=='paired-s2p'?!s.value:false)||measured&&(!forward.value||!reverse.value);status.textContent='Research only: public DUT qualification has not passed.';}
  for(const q of [...selectors,reflect,plane,mode,forward,reverse,solver,isoMode,isoSource])q.onchange=()=>{attest.checked=false;invalidate();};
+ for(const q of [nativeEr,nativeOffset,nativePlane])q.oninput=()=>{attest.checked=false;invalidate();};
  attest.onchange=invalidate;
  for(const q of [...nums,fitTolerance,startGHz,stopGHz])q.oninput=()=>{attest.checked=false;invalidate();};
  run.onclick=()=>void access.run(async()=>{invalidate();const token=revision;try{
@@ -147,9 +148,9 @@ function initMultilineResearch(access:Access):()=>void{
  let signature='',revision=0,result:{input:MultilineDutSweepInput;rows:MultilineDutRow[]}|undefined;
  const n=()=>{const v=Number(count.value);return Number.isInteger(v)&&v>=3&&v<=16?v:0;};
  function referenceReady(){s2p.disabled=!result||result.rows.some(q=>q.status!=='ok')||!refAttest.checked||!natural.value.trim()||!target.value.trim()||![Number(natural.value),Number(target.value)].every(x=>Number.isFinite(x)&&x>0)||!evidence.value.trim();}
- for(const q of [natural,target,evidence])q.oninput=()=>{refAttest.checked=false;refStatus.textContent='參考條件已變更';referenceReady();};
+ for(const q of [natural,target,evidence])q.oninput=()=>{refAttest.checked=false;nativeC0Attest.checked=false;refStatus.textContent='參考條件已變更';referenceReady();};
  refAttest.onchange=referenceReady;
- function invalidate(reset=true){if(reset)attest.checked=false;refAttest.checked=false;revision++;result=undefined;out.disabled=true;referenceReady();refStatus.textContent='請先完成校正及確認獨立參考證據';plot.replaceChildren();
+ function invalidate(reset=true){if(reset)attest.checked=false;refAttest.checked=false;nativeC0Attest.checked=false;revision++;result=undefined;out.disabled=true;referenceReady();refStatus.textContent='請先完成校正及確認獨立參考證據';plot.replaceChildren();
   const k=n(),measured=sw.value==='measured';forward.disabled=reverse.disabled=!measured;nativePaired.disabled=nativeReflectFormat.value!=='paired-s2p';
   for(let i=0;i<16;i++){get('mtrlSourceField'+i).hidden=get('mtrlLengthField'+i).hidden=i>=k;}
   run.disabled=!k||!attest.checked||!iso.value||[...sources.slice(0,k),r1,r2,dut,...(measured?[forward,reverse]:[])].some(q=>!q.value)||[...lengths.slice(0,k),offset,min,max].some(q=>!q.value.trim());
@@ -157,6 +158,7 @@ function initMultilineResearch(access:Access):()=>void{
  }
  for(const q of [...sources,r1,r2,dut,forward,reverse,sw,iso,plane,reflect,nativeReflectFormat,nativePaired])q.onchange=()=>invalidate();
  for(const q of [count,...lengths,offset,min,max])q.oninput=()=>invalidate();
+ for(const q of [nativeEr,nativeOffset,nativePlane])q.oninput=()=>invalidate();
  attest.onchange=()=>invalidate(false);
  run.onclick=()=>void access.run(async()=>{invalidate(false);const token=revision;try{
   if(run.disabled)throw Error('請完成並確認所有校正條件');
