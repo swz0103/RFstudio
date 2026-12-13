@@ -21,6 +21,12 @@ tier=load('tier2-triplet-holdouts.json')
 trl=load('public-trl-reference.json')
 kit=load('kit-broadband-holdout.json')
 nist=load('nist-calnet-reference.json')
+mature=load('mature-calibration-reference.json')
+kit_joint=load('kit-bounded-joint-reference.json')
+kit_impact=load('kit-downstream-calibration-impact.json')
+kit_stability=load('kit-parameter-stability.json')
+native_nist=load('nist-2970/native-nist-attenuator.json')
+priority_trl=load('tug-single-trl-priority-band.json')
 items=[]
 if coax and tier:
  n=coax['frequency_points'];e=coax['sol_max_reference_error'];hold=coax['nominal_holdout']
@@ -55,7 +61,40 @@ else:items.append(row('Cal Kit','MISSING','broadband report missing'))
 items.append(row('De-embedding','UNQUALIFIED','previous composite derived from measured operands; independent physically assembled DUT required'))
 items.append(row('Full four-port calibration','UNQUALIFIED','no independent full multiport measurement evidence'))
 items.append(row('NIST reference matrix analysis','REFERENCE_ONLY' if nist else 'MISSING','publisher measured reference characteristics; no raw error-box qualification',files=len(nist['files']) if nist else 0))
-report=dict(schema=1,commit=a.commit,synthetic_counts_as_accuracy_evidence=False,production_calibration_qualified=all(q['status']=='PHYSICALLY_QUALIFIED' for q in items),evidence_sha256=inputs,modules=items)
+# Preserve the legacy research evidence and formal independent-physical
+# release gate. Modern mature engine evidence is recorded separately,
+# never conflated with the prior approximate solver or a certificate.
+def max_terms(q):
+ if not isinstance(q,dict) or not q or not all(metric(v) for v in q.values()):return None
+ return max(q.values())
+evidence={}
+if coax:
+ native=coax.get('direct_mature_library',{})
+ for key in ('sol_p1','sol_p2','solt'):
+  q=native.get(key)
+  if q:
+   evidence[key]=dict(points=q.get('points'),library_coefficient_max_delta=max_terms(q.get('coefficient_max_delta')),independent_wave_coefficient_max_delta=max_terms(q.get('independent_wave_coefficient_delta')),library_s_max_delta=q.get('max_reference_difference',q.get('wrapper_parity_max')),scope='Independent wave agreement when present; not complete physical uncertainty')
+ repeat=coax.get('repeat_level_solt',[])
+ if repeat:
+  good=all(type(r.get('points')) is int and r['points']>0 and metric(r.get('max_numerical_delta')) and metric(r.get('max_same_device_deviation')) and max_terms(r.get('coefficient_max_delta')) is not None for r in repeat)
+  if good:evidence['solt_repeat_acquisitions']=dict(cases=len(repeat),points=sum(r['points'] for r in repeat),max_independent_wave_delta=max(r['max_numerical_delta'] for r in repeat),max_independent_coefficient_delta=max(max_terms(r['coefficient_max_delta']) for r in repeat),max_same_device_deviation=max(r['max_same_device_deviation'] for r in repeat),scope='Same physical Thru repeatability only; independent physical two-port DUT missing')
+if priority_trl:
+ q=priority_trl.get('direct_mature_library',{})
+ evidence['trl_priority_band']=dict(points=priority_trl.get('frequency_points'),qr_accepted=priority_trl.get('accepted'),qr_mismatches=priority_trl.get('mismatches'),qr_refused=priority_trl.get('refused'),qr_max_dut_abs_error=priority_trl.get('max_dut_abs_error'),mature_library_s_max_delta=q.get('max_reference_difference'),mature_library_coefficient_max_delta=max_terms(q.get('coefficient_max_delta')),scope='Held-out physical line with numerical solver reference; absolute line impedance not independently characterized')
+if native_nist:
+ q=native_nist.get('publisher_reference',{})
+ points=q.get('points');within=q.get('within_published_systematic_interval')
+ ok=type(points) is int and points>0 and within==points and q.get('finite')==points and metric(q.get('max_abs_db'))
+ evidence['nist_mtrl_physical_s21']=dict(status='PUBLISHED_S21_INTERVAL_AGREEMENT' if ok else 'NOT_VALIDATED',points=points,within_published_interval=within,max_s21_delta_db=q.get('max_abs_db'),library_full_complex_s_max_delta=native_nist.get('max_full_complex_s_library_difference'),library_coefficient_max_delta=max_terms(native_nist.get('coefficient_max_delta')),scope='Independent attenuator and published S21 magnitude interval only; not full complex physical S uncertainty')
+if mature:
+ rows=[r for q in mature.get('kits',{}).get('files',{}).values() for r in q.get('cases',[])]
+ evidence['mature_kit_models']=dict(cases=len(rows),passed=sum(r.get('status')=='pass' for r in rows),rejected=sum(r.get('status')=='model-rejected' for r in rows),refused=sum(r.get('status')=='refused' for r in rows),reference_mismatches=sum(r.get('status')=='reference-mismatch' for r in rows),scope='Characterized standard fit; no independent physical parameter truth')
+if kit_joint:
+ evidence['kit_joint_comparison']=dict(**kit_joint.get('summary',{}))
+if kit_stability:evidence['kit_partition_sensitivity']=kit_stability
+if kit_impact:
+ evidence['kit_downstream_physical_reflections']=dict(band_hz=kit_impact.get('band_hz'),models={k:dict(accepted=v.get('accepted'),max_error=v.get('maxError')) for k,v in kit_impact.get('model_reports',{}).items()},holdouts={k:{p:v for p,v in q.items() if p!='rows'} for k,q in kit_impact.get('reflect_holdouts',{}).items()},scope='Actual separate reflection holdouts; no independent full two-port physical qualification')
+report=dict(schema=1,commit=a.commit,mature_engine_evidence=evidence,synthetic_counts_as_accuracy_evidence=False,production_calibration_qualified=all(q['status']=='PHYSICALLY_QUALIFIED' for q in items),evidence_sha256=inputs,modules=items)
 root.mkdir(parents=True,exist_ok=True);(root/'calibration-qualification.json').write_text(json.dumps(report,indent=2,allow_nan=False))
 print(json.dumps(report),flush=True)
 if a.require_qualified and not report['production_calibration_qualified']:sys.exit('Formal calibration release blocked: independent physical qualification incomplete')

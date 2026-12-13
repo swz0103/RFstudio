@@ -26,7 +26,7 @@ export function initKitFit(access:Access):()=>void{
  const charProof=localField('kitLocalCharacterization','已獨立校正／特性量測證據'),planeProof=localField('kitLocalPlane','標準件參考平面'),offsetProof=localField('kitLocalOffsetEvidence','固定 Offset 的獨立依據（反射件）');
  const localJoint=document.createElement('input');localJoint.type='checkbox';localJoint.id='kitLocalJointOffset';const localJointLabel=document.createElement('label');localJointLabel.textContent='反射件：明示界限下聯合擬合 Offset 與末端參數（非物理唯一解）';localJointLabel.append(localJoint);local.append(localJointLabel);
  const boundsProof=localField('kitLocalBoundsEvidence','Offset 界限與固定參數的物理依據');
- const nativeSeed=document.createElement('select');nativeSeed.id='kitLocalInitialization';nativeSeed.append(new Option('由訓練頻點去嵌入初始值（反射件）','deembed-training'),new Option('原始固定初始值','explicit-default'));const seedLabel=document.createElement('label');seedLabel.textContent='成熟求解器初始化';seedLabel.append(nativeSeed);local.append(seedLabel);
+ const nativeSeed=document.createElement('select');nativeSeed.id='kitLocalInitialization';nativeSeed.append(new Option('原始固定初始值','explicit-default'),new Option('由訓練頻點去嵌入初始值（反射件，待完整驗證）','deembed-training'));const seedLabel=document.createElement('label');seedLabel.textContent='成熟求解器初始化';seedLabel.append(nativeSeed);local.append(seedLabel);
  const localExport=document.createElement('button');localExport.id='kitLocalJob';localExport.type='button';localExport.textContent='匯出 SciPy 本機萃取工作檔';local.append(localExport);externalStatus.after(local);
  localExport.onclick=()=>{try{
   if(!source.value||!get<HTMLInputElement>('kitKnown').checked)throw Error('需要確認已知標準件');
