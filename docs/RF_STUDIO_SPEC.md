@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.91（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.92（工程交付與正式計量資格分離）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -11,6 +11,9 @@
 ## 實測資格強制規則
 
 自行生成的理想、Error Box 反向嵌入、合成 NumPy/scikit-rf、EM 模擬資料僅作單元回歸、數值邊界或效能測試，不能作為演算法實測正確性或發佈精度證據。已校正參考特性、相同硬體重複量測、衍生組合、參考答案輔助相位分支均須獨立標記。正式校正資格必須依原始實測、不同物理 DUT、獨立特性與溯源及不確定度取得；頻率/參考平面/阻抗/校正模型明確，失敗及缺失不得隱藏。CI regression 與正式校正資格分離：`calibration-qualification.json` 記錄逐模組實測證據雜湊，formal-calibration-qualification job fail-closed；開發版 preview 仍由既有 core/browser gate 控制，不得標示正式校正合格。目前沒有完整物理資格，禁止以合成案例總數宣稱精度。
+
+### 工程交付契約（使用者確認 2026-12-13）
+工程可用與正式計量資格分別判定。各校正方式依序完成 SOLT（含必要 Cal Kit）、單線 TRL、NIST/TUG multiline TRL、SOL、LRL。工程交付需成熟文獻求解器、可取得的真實原始量測、獨立數值參考逐頻驗證、明確適用條件與無效點拒絕、可操作的 SnP 輸入輸出及對應版本核心與端到端測試通過；僅交付經驗證範圍。正式計量資格仍需獨立實體 DUT、溯源及不確定度，維持原 G09 / formal-calibration-qualification fail-closed；缺失不再阻塞已驗證工程範圍交付及下一功能開發。不降低精度 gate，不宣稱計量精度，禁止合成數據替代實測。
 
 ## 1. 產品定位與範圍
 
@@ -240,6 +243,9 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 使用 `set_content` 或測試 hash bridge 的結果只算對應互動測試，不算真實 origin 或原生 SHA-256/持久化驗收。現有 `storage.py` 覆蓋 localhost 原檔保存、reload、讀回及下載相等，不等於完整快照交易、配額與崩潰復原。
 
 ## 10. 現行實作、驗收證據與缺口
+
+**已驗收工程基準（限定 SOLT 範圍）：** `1143a781c4d3b9551cdd4ce6b8aeae83109e2217`，[CI #228](https://github.com/swz0103/RFstudio/actions/runs/49115423828) core/browser/web-package 成功；正式計量資格未通過，deploy-preview 未通過。實測範圍：獨立 S1P 反射標準件與已表徵 Thru、明示零 isolation 假設、50 Ω 實阻抗、exact subset；382 頻點，100 組原始 Thru 重複量測合計 38200 頻點，獨立波模型最大複數 S 差異 1.2339969803820105e-15、係數差異 7.108895957933346e-16；同實體 Thru 重複量測最大差異 0.004798498611806932，不是獨立 DUT 精度。Web manifest → 本機成熟引擎 → SnP 通過，來源 hash 拒絕、驗證失敗禁止 SnP，RI/CSV 回歸通過。使用該 CI 的 local calibration / web / public SOLT artifacts（需私有 repo 權限）。本基準不涵蓋實測 isolation、獨立完整雙埠 DUT、其他阻抗與所有校正件組合；不得宣稱正式計量合格。較新 HEAD 的冗餘標準件與新增診斷仍需自己的回歸證據，不能沿用舊版 PASS。下一工程優先為單線 TRL，先收斂待完成 SOLT 回歸，不再加非必要統計。
+
 
 本節只保存仍有效的契約、最近可確認的證據及未完成事項，不保存每輪流水帳。實作存在不等於產品驗收；最新狀態必須查對應 HEAD 的 CI。舊版 10.1–10.28 的完整開發紀錄、決策、失敗及歷史證據由 [整理前的固定版本](https://github.com/swz0103/RFstudio/blob/db03ee68991a94fd32b28672fea617729b39b732/docs/RF_STUDIO_SPEC.md#10-基準狀態與待解決問題截至指定-commit) 保存。
 
