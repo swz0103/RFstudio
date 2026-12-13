@@ -144,7 +144,7 @@ def compare_independent_dut(result, valid, original_indices, source, settings, t
     for i,(idx,j,f) in enumerate(zip(original_indices,lookup,result.f)):
         row=dict(original_index=int(idx),frequency_Hz=float(f),reference_index=None,
                  status="uncompared",max_abs_delta=None,rms_abs_delta=None,element_abs_delta=None,
-                 corrected_ri=complex_json(result.s[i]) if np.isfinite(result.s[i]).all() else None,
+                 corrected_ri=complex_json(result.s[i]) if valid[i] and np.isfinite(result.s[i]).all() else None,
                  reference_ri=None)
         if j<len(ref) and ref.f[j]==f:
             compared+=1
@@ -343,7 +343,7 @@ def solve(config, base_dir=None):
         reused=[k for k,v in source.items() if k!="isolation" and v==source["isolation"]]
         if reused:
             role=config["isolation"].get("shared_matched_load_role")
-            require(reused==[role] and role.startswith("measured_")
+            require(isinstance(role,str) and reused==[role] and role.startswith("measured_")
                     and not role.startswith(("measured_thru_","measured_reflect_pairs_")),
                     "Isolation source reuse requires an explicit paired matched-load observation")
             index=int(role.removeprefix("measured_"))
