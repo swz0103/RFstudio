@@ -18,7 +18,8 @@ export function initLineCharacterization(access:Access):()=>void{
  metric.onchange=render;
  let signature='';
  function controls(){revision++;result=undefined;render();const two=mode.value==='two';get('lineShortField').hidden=get('lineShortLengthField').hidden=!two;run.disabled=!plane.checked||!long.value||two&&(!short.value||short.value===long.value);status.textContent='Provide lengths, independent phase velocity bounds and calibrated reference planes.';}
- for(const q of [mode,long,short,ll,sl,min,max,plane])q.onchange=controls;
+ for(const q of [mode,long,short,plane])q.onchange=controls;
+ for(const q of [ll,sl,min,max])q.oninput=controls;
  run.onclick=()=>void access.run(async()=>{try{
   const token=++revision;result=undefined;render();
   const two=mode.value==='two',a=access.lookup(long.value)?.net,b=two?access.lookup(short.value)?.net:undefined;
