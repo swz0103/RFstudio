@@ -172,7 +172,46 @@ with tempfile.TemporaryDirectory() as td:
             page.locator("#kitMatureImport").set_input_files(str(fitfile))
             page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('hash') && !document.querySelector('main > .bar').inert")
             assert page.locator("#kitModelExport").is_disabled() and not errors
-            browser.close()
+            # Both mature multiline methods: original full raw S2P reflect,
+            # original line files, measured switch terms, real browser manifest.
+            page.close();page=browser.new_page(accept_downloads=True);page.on("pageerror",lambda e:errors.append(str(e)))
+            page.goto((ROOT/"release/RF_Studio_R2_M1_preview.html").as_uri())
+            native_paths=selected+[paths["MPI_short.s2p"],paths["MPI_line_5250u.s2p"]]+derived
+            source_ids=[hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in native_paths]
+            page.locator("#file").set_input_files(native_paths)
+            page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+            page.get_by_role("link",name="RF 分析",exact=True).click()
+            page.locator("#mtrlCount").fill("5")
+            for i,(l,h) in enumerate(zip(lengths,source_ids[:5])):
+                page.locator("#mtrlSource"+str(i)).select_option(h);page.locator("#mtrlLength"+str(i)).fill(str(l*1000))
+            page.locator("#mtrlLocalReflectFormat").select_option("paired-s2p");page.locator("#mtrlLocalPairedReflect").select_option(source_ids[5])
+            page.locator("#mtrlDut").select_option(source_ids[6]);page.locator("#mtrlSwitch").select_option("measured")
+            page.locator("#mtrlForward").select_option(source_ids[7]);page.locator("#mtrlReverse").select_option(source_ids[8])
+            page.locator("#mtrlIso").select_option("explicit-zero-assumption");page.locator("#mtrlPlane").select_option("thru-ends");page.locator("#mtrlReflect").select_option("short")
+            page.locator("#mtrlLocalEr").fill("5");page.locator("#mtrlLocalReflectOffset").fill("0")
+            page.locator("#mtrlLocalPlane").fill("Published line ends; numerical comparison only")
+            page.locator("#mtrlNaturalZ").fill("50");page.locator("#mtrlTargetZ").fill("50")
+            page.locator("#mtrlReferenceEvidence").fill("TEST ONLY numerical natural reference label; actual Zc not characterized")
+            page.locator("#mtrlAttest").check();page.locator("#mtrlReferenceAttest").check()
+            native_mult={}
+            from playwright.sync_api import TimeoutError as PlaywrightTimeout
+            for method in ["nist-mtrl","tug-mtrl"]:
+                page.locator("#mtrlLocalMethod").select_option(method)
+                link=page.locator("#downloadFallbackLink");before=link.get_attribute("href")
+                try:
+                    with page.expect_download(timeout=10000) as ev:page.locator("#mtrlLocalJob").click()
+                except PlaywrightTimeout:
+                    page.wait_for_function("(old)=>{const a=document.querySelector('#downloadFallbackLink');return a.href.startsWith('blob:')&&a.getAttribute('href')!==old&&!document.querySelector('#downloadFallback').hidden}",arg=before)
+                    with page.expect_download(timeout=60000) as ev:link.click()
+                raw=Path(ev.value.path()).read_bytes();job=json.loads(raw)
+                assert job["method"]==method and job["reflect_input"]=="paired-s2p" and job["reflect"]["sha256"]==source_ids[5]
+                net,rec=run_local_job(tmp,method+"-browser-local",raw)
+                expected=np.asarray(mult[method]["corrected_ri"]);expected=expected[...,0]+1j*expected[...,1]
+                np.testing.assert_allclose(net.s,expected,rtol=1e-8,atol=1e-10)
+                native_mult[method]=dict(points=len(net),max_library_delta=float(np.max(abs(net.s-expected))),scope="Raw measured held-out line; native library parity")
+            report["browser_local_multiline"]=native_mult
+            print(json.dumps(dict(dataset="browser to native NIST/TUG mTRL",**native_mult)),flush=True)
+            assert not errors,errors;browser.close()
         report["kit_browser"]=dict(source=name,source_sha256=q["source_sha256"],points=q["points"],reconstruction_delta=data["matureSolverEvidence"]["maxModelDelta"],refused_report_not_promoted=True,tampered_hash_rejected=True)
     else:
         report["kit_browser"]=dict(status="NOT_EXERCISED_NO_ACCEPTED_MODEL")
