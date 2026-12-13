@@ -1,4 +1,4 @@
-import {type Complex,add,sub,mul,div,scale,magnitude,assertComplex} from '../rf-core/complex';
+import {type Complex,add,sub,mul,div,scale,magnitude,assertComplex,conjugate} from '../rf-core/complex';
 import {type ComplexMatrix,solveComplexMatrix,prepareComplexMatrix} from '../rf-core/matrix';
 import {scatteringToAbcd,abcdToScattering} from '../rf-core/two-port';
 import {prepareTrlPropagation,type TrlPropagationInput} from './trl-propagation';
@@ -115,4 +115,71 @@ export function prepareFiniteThruTrl(input:Omit<FiniteThruInput,'dut'>){
  const factor=exp(scale(q.gammaPerM,-length));
  return {...q,calibrated:q.calibrated.map(row=>row.map(s=>mul(s,factor)))};
  }});
+}
+
+/** Measurement-tolerant single-line TRL (Engen/Hoer 1979 and Marks 1997
+ * eight-term wave model). Separate from the strict ideal consistency solver.
+ * Estimate line/reflect from actual eigenvectors, then fit the seven
+ * identifiable linear-fractional error parameters by complex QR. No
+ * determinant projection, normal equations, or silent relaxation of strict TRL.
+ * Caller must set a standard-fit tolerance BEFORE seeing the independent DUT.
+ */
+export interface MeasuredTrlResult extends UnknownReflectTrlResult{
+ readonly standardFitResidual:number;readonly determinantResidual:number;
+ readonly solveRcond:number;readonly errorVector:readonly Complex[];
+}
+function leastSquares7(a:ComplexMatrix,b:readonly Complex[]){
+ const n=a.length,p=7;if(n<p||b.length!==n||a.some(r=>r.length!==p))throw Error('Invalid TRL least squares');
+ const dot=(u:readonly Complex[],v:readonly Complex[])=>u.reduce((s,x,i)=>add(s,mul(conjugate(x),v[i])),zero);
+ const q:Complex[][]=[],r=Array.from({length:p},()=>Array.from({length:p},()=>({...zero})));
+ // Twice reorthogonalized modified Gram-Schmidt. R is solved with existing
+ // conditioned LU; rank deficiency is refused, not regularized.
+ for(let j=0;j<p;j++){
+  let v=a.map(row=>({...row[j]}));
+  for(let pass=0;pass<2;pass++)for(let k=0;k<j;k++){const h=dot(q[k],v);r[k][j]=add(r[k][j],h);v=v.map((x,i)=>sub(x,mul(q[k][i],h)));}
+  const norm=Math.hypot(...v.map(magnitude));if(!Number.isFinite(norm)||norm<=1e-14)throw Error('TRL least squares rank deficient');
+  r[j][j]={re:norm,im:0};q.push(v.map(x=>scale(x,1/norm)));
+ }
+ const fit=solveComplexMatrix(r,q.map(col=>[dot(col,b)]));
+ return {vector:fit.value.map(row=>row[0]),rcond:fit.reciprocalCondition};
+}
+export function prepareMeasuredTrl(input:Omit<UnknownReflectTrlInput,'dut'> & {readonly standardTolerance:number}){
+ const {referenceOhms:z,deltaLengthM:d,frequencyHz:f,phaseVelocityMin:vmin,phaseVelocityMax:vmax,expectedReflectPhaseRad:phase,standardTolerance:tol,measuredPort1Reflect:m,measuredPort2Reflect:n}=input;
+ if(input.thruLengthM!==0||input.measurementState!=='common-error-boxes-switch-terms-resolved'||![z,d,f,vmin,vmax,phase,tol].every(Number.isFinite)||z<=0||d<=0||f<=0||vmin<=0||vmax<vmin||tol<=0||tol>=1)throw Error('Explicit TRL measurement conditions and standard tolerance required');
+ assertComplex(m);assertComplex(n);
+ const mt=chain(input.thru,z),ml=chain(input.line,z),ratio=transpose(solveComplexMatrix(transpose(mt),transpose(ml)).value);
+ const [[a,b],[c,e]]=ratio,det=sub(mul(a,e),mul(b,c)),half=scale(add(a,e),.5),diff=scale(sub(a,e),.5),disc=add(mul(diff,diff),mul(b,c));
+ const root=exp({re:Math.log(magnitude(disc))/2,im:Math.atan2(disc.im,disc.re)/2}),lambdas=[add(half,root),sub(half,root)];
+ const sep=magnitude(sub(lambdas[0],lambdas[1]))/Math.max(1,...lambdas.map(magnitude));if(sep<1e-6)throw Error('TRL eigenvalues near degenerate');
+ const lo=2*Math.PI*f*d/vmax,hi=2*Math.PI*f*d/vmin;
+ const candidates:{t:Complex;other:Complex;beta:number}[]=[];
+ for(let i=0;i<2;i++){const t=lambdas[i],angle=-Math.atan2(t.im,t.re),kmin=Math.ceil((lo-angle)/(2*Math.PI)),kmax=Math.floor((hi-angle)/(2*Math.PI));if(!Number.isSafeInteger(kmin)||!Number.isSafeInteger(kmax)||kmin<kmax)throw Error('TRL phase branch ambiguous');if(kmin===kmax)candidates.push({t,other:lambdas[1-i],beta:(angle+2*Math.PI*kmin)/d});}
+ if(candidates.length!==1)throw Error('TRL measured line has no unique branch');
+ const {t,other,beta}=candidates[0],gammaPerM={re:-Math.log(magnitude(t))/d,im:beta};assertComplex(gammaPerM);
+ const u=eigenvector(ratio,other),v=eigenvector(ratio,t),basis=[[u[0],v[0]],[u[1],v[1]]];
+ const left=solveComplexMatrix(basis,[[add(one,m)],[sub(one,m)]]).value;
+ const right=solveComplexMatrix(basis,product(mt,[[add(one,n),zero],[scale(sub(one,n),-1),zero]])).value;
+ const g2=mul(div(left[1][0],left[0][0]),div(right[0][0],right[1][0]));
+ const gRoot=exp({re:Math.log(magnitude(g2))/2,im:Math.atan2(g2.im,g2.re)/2}),alignment=Math.cos(Math.atan2(gRoot.im,gRoot.re)-phase);
+ if(Math.abs(alignment)<1e-8||magnitude(gRoot)<1e-8)throw Error('Reflect sign ambiguous');
+ const g=alignment>0?gRoot:scale(gRoot,-1);
+ const standards=[{s:[[zero,one],[one,zero]],m:input.thru},{s:[[g,zero],[zero,g]],m:[[m,zero],[zero,n]]},{s:[[zero,t],[t,zero]],m:input.line}];
+ const design:Complex[][]=[],rhs:Complex[]=[];
+ // M(T3 S+T4)=T1 S+T2. Unknown vector
+ // [Df,Sf,detX,k*Dr,k*Sr,k*detY,k], with diagonal T blocks.
+ for(let k=0;k<standards.length;k++){const {s,m}=standards[k];for(let i=0;i<2;i++)for(let j=0;j<2;j++){
+  if(k===1&&i!==j)continue; // isolated reflect observations have no measured cross channels
+  design.push([i===0&&j===0?scale(one,-1):zero,scale(mul(m[i][0],s[0][j]),-1),i===0?s[0][j]:zero,i===1&&j===1?scale(one,-1):zero,scale(mul(m[i][1],s[1][j]),-1),i===1?s[1][j]:zero,j===1?m[i][1]:zero]);
+  rhs.push(j===0?scale(m[i][0],-1):zero);
+ }}
+ const fit=leastSquares7(design,rhs),[df,sf,dx,kdr,ksr,kdy,k]=fit.vector;
+ if(magnitude(k)<1e-12||magnitude(sub(mul(df,sf),dx))<1e-12||magnitude(sub(mul(kdr,ksr),mul(k,kdy)))<1e-12)throw Error('TRL tracking too small');
+ const correct=(m:ComplexMatrix)=>{if(m.length!==2||m.some(r=>r.length!==2))throw Error('TRL requires two ports');
+  // (T1-M T3) S = M T4-T2.
+  return solveComplexMatrix([[sub(mul(m[0][0],sf),dx),mul(m[0][1],ksr)],[mul(m[1][0],sf),sub(mul(m[1][1],ksr),kdy)]],[[sub(m[0][0],df),mul(m[0][1],k)],[m[1][0],sub(mul(m[1][1],k),kdr)]]).value;};
+ const errors=standards.map(({s,m})=>{const out=correct(m);return out.map((r,i)=>r.map((v,j)=>magnitude(sub(v,s[i][j]))));});
+ const thruResidual=Math.max(...errors[0].flat()),lineResidual=Math.max(...errors[2].flat()),reflectResidual=errors[1][0][0],port2ReflectResidual=errors[1][1][1],standardFitResidual=Math.max(thruResidual,lineResidual,reflectResidual,port2ReflectResidual);
+ if(!Number.isFinite(standardFitResidual)||standardFitResidual>tol)throw Error('Measured TRL standard-fit residual exceeds explicit tolerance: '+standardFitResidual);
+ const determinantResidual=magnitude(sub(det,one));
+ return Object.freeze({apply:(dut:ComplexMatrix):MeasuredTrlResult=>({calibrated:correct(dut),gammaPerM:{...gammaPerM},solvedReflect:{...g},thruResidual,lineResidual,reflectResidual,port2ReflectResidual,standardFitResidual,determinantResidual,solveRcond:fit.rcond,errorVector:fit.vector.map(x=>({...x}))})});
 }
