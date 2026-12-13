@@ -256,10 +256,10 @@ def main():
             page.locator("#mtrlLocalJob").click()
             assert "確認" in page.locator("#mtrlReferenceStatus").text_content()
             page.locator("#mtrlLocalC0Attest").check()
-            def export_job():
+            def export_job(selector="#mtrlLocalJob"):
                 link=page.locator("#downloadFallbackLink");before=link.get_attribute("href")
                 try:
-                    with page.expect_download(timeout=10000) as ev:page.locator("#mtrlLocalJob").click()
+                    with page.expect_download(timeout=10000) as ev:page.locator(selector).click()
                 except PlaywrightTimeout:
                     page.wait_for_function("(old)=>{const a=document.querySelector('#downloadFallbackLink');return a.href.startsWith('blob:')&&a.getAttribute('href')!==old&&!document.querySelector('#downloadFallback').hidden}",arg=before)
                     with page.expect_download(timeout=60000) as ev:link.click()
@@ -302,6 +302,74 @@ def main():
             page.locator("#mtrlLocalMethod").select_option("tug-mtrl")
             assert page.locator("#mtrlLocalReferenceModel").input_value()=="characterized-constant-real"
             assert page.locator("#mtrlLocalC0").is_disabled()
+            # LRL uses a fixed physical pair and predeclared 3–10 GHz
+            # interval, chosen from nominal electrical length separation,
+            # never from the held-out attenuator residual.
+            pair=(0,3)
+            ix=np.flatnonzero((common>=3e9)&(common<=10e9))
+            assert len(ix)>2
+            line_names=list(LINES)
+            physical_lengths=[LINES[line_names[i]] for i in pair]
+            subfreq=rf.Frequency.from_f(common[ix],unit="hz")
+            lrl_reference=NISTMultilineTRL(
+                [network(subfreq,data[line_names[pair[0]]][ix]),network(subfreq,data[REFLECT][ix]),network(subfreq,data[line_names[pair[1]]][ix])],
+                Grefls=-1,l=[v*1e-3 for v in physical_lengths],er_est=1,ref_plane=0,c0=c0,z0_ref=50,
+                switch_terms=tuple(rf.Network(frequency=subfreq,s=data[SWITCH][ix,i,None,None],z0=50) for i in (1,0)))
+            lrl_reference.run()
+            lrl_expected=lrl_reference.apply_cal(network(subfreq,data[DUT][ix]))
+            phase_distance=np.abs(np.angle(np.exp(-1j*lrl_reference.gamma.imag*(physical_lengths[1]-physical_lengths[0])*1e-3),deg=True))
+            phase_distance=np.minimum(phase_distance,180-phase_distance)
+            assert np.all(phase_distance>=20)
+            page.locator("#trlReflectInput").select_option("paired-s2p")
+            page.locator("#trlSwitchMode").select_option("measured")
+            page.locator("#trlIsolationMode").select_option("explicit-zero-assumption")
+            for key,descriptor in zip(("trlThru","trlLine","trlR1","trlDut","trlForward","trlReverse"),(line_sources[pair[0]],line_sources[pair[1]],reflection,measured_dut,*sw_sources),strict=True):
+                page.locator("#"+key).select_option(descriptor["sha256"])
+            page.locator("#trlThruM").fill(str(physical_lengths[0]))
+            page.locator("#trlLineM").fill(str(physical_lengths[1]))
+            page.locator("#trlPlane").select_option("thru-ends")
+            page.locator("#trlReflect").select_option("short")
+            page.locator("#trlLocalEr").fill("1")
+            page.locator("#trlLocalReflectOffset").fill("0")
+            page.locator("#trlLocalPlane").fill(config["reference_plane_evidence"])
+            page.locator("#trlTargetZ").fill("50")
+            page.locator("#trlBandStartGHz").fill(str(common[ix[0]]/1e9))
+            page.locator("#trlBandStopGHz").fill(str(common[ix[-1]]/1e9))
+            page.locator("#trlLocalReferenceModel").select_option("tem-capacitance-per-length")
+            page.locator("#trlLocalC0").fill(format(float(c0)*1e12,".17g"))
+            page.locator("#trlLocalC0Evidence").fill(config["natural_reference"]["evidence"])
+            page.locator("#trlAttest").check()
+            page.locator("#trlLocalJob").click()
+            assert "確認" in page.locator("#trlStatus").text_content()
+            page.locator("#trlLocalC0Attest").check()
+            lrl_bytes=export_job("#trlLocalJob")
+            lrl_job=json.loads(lrl_bytes)
+            assert lrl_job["method"]=="lrl" and lrl_job["natural_reference"]["kind"]=="tem-capacitance-per-length"
+            assert "ohms" not in lrl_job["natural_reference"]
+            lrl_export,lrl_report=run_local_job(folder,"lrl-c0-browser",lrl_bytes)
+            np.testing.assert_array_equal(lrl_export.f,common[ix])
+            np.testing.assert_array_equal(lrl_report["original_indices"],ix)
+            np.testing.assert_allclose(lrl_export.s,lrl_expected.s,rtol=1e-8,atol=1e-10)
+            np.testing.assert_allclose(from_ri(lrl_report["characteristic_impedance_ri"]),lrl_reference.z0,rtol=1e-8,atol=1e-10)
+            np.testing.assert_allclose(from_ri(lrl_report["gamma_per_m_ri"]),lrl_reference.gamma,rtol=1e-8,atol=1e-10)
+            from native_coefficient_reference import compare_coefficients
+            lrl_coef_delta=compare_coefficients(lrl_report,lrl_reference)
+            lrl_db=20*np.log10(abs(lrl_export.s[:,1,0]))
+            lrl_rows=[(int(common[k]),float(20*np.log10(abs(data[DUT][k,1]))),float(db),float(mid),float(lo),float(hi),float(db-mid))
+                      for k,db,(_,mid,lo,hi) in zip(ix,lrl_db,reference[ix],strict=True)]
+            with (a.output/"lrl-nist-attenuator.csv").open("w",newline="") as dest:
+                writer=csv.writer(dest);writer.writerow(("frequency_hz","raw_s21_db","corrected_s21_db","nist_s21_db","nist_systematic_lower_db","nist_systematic_upper_db","residual_db"));writer.writerows(lrl_rows)
+            lrl_report.update(publisher_reference=stats(lrl_rows),publisher_pins=PINS,
+                line_lengths_mm=physical_lengths,minimum_solved_phase_margin_deg=float(phase_distance.min()),
+                coefficient_max_delta=lrl_coef_delta,max_full_complex_s_library_difference=float(np.max(abs(lrl_export.s-lrl_expected.s))),
+                scope="LRL on fixed two measured lines and independent attenuator; published mTRL S21 interval descriptive, not LRL physical qualification")
+            (a.output/"lrl-nist-attenuator.json").write_text(json.dumps(lrl_report,indent=2,allow_nan=False))
+            report["browser_lrl_c0"]=dict(**stats(lrl_rows),line_lengths_mm=physical_lengths,selected_band_Hz=[float(common[ix[0]]),float(common[ix[-1]])],
+                minimum_solved_phase_margin_deg=float(phase_distance.min()),max_library_delta=lrl_report["max_full_complex_s_library_difference"],coefficient_max_delta=max(lrl_coef_delta.values()))
+            print(json.dumps(dict(dataset="LRL C0 browser to native physical attenuator",**report["browser_lrl_c0"])),flush=True)
+            page.locator("#trlThruM").fill("0")
+            assert page.locator("#trlLocalReferenceModel").input_value()=="characterized-constant-real"
+            assert page.locator("#trlLocalC0").is_disabled()
             assert not errors,errors
             browser.close()
         report["browser_nist_c0"]=dict(points=len(exported),within_published_interval=len(exported),max_native_delta=float(np.max(abs(exported.s-native.s))),selected_points=len(selected),selected_band_Hz=selected_config["band_hz"],scope="Physical attenuator S21 interval; other complex terms and impedance numerical parity only")
