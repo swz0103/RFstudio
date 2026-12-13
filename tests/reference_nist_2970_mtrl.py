@@ -18,6 +18,7 @@ import argparse
 import csv
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -154,6 +155,56 @@ def main():
         report["cases"][label] = dict(all=stats(rows),
                                       below_2GHz=stats([r for r in rows if r[0] < 2e9]),
                                       at_or_above_2GHz=stats([r for r in rows if r[0] >= 2e9]))
+    # Product research solver: independent physical attenuator never used in
+    # fitting; compare at the natural line impedance, not the published 50-ohm
+    # systematic interval. The latter requires a separate validated renormalization.
+    from skrf.calibration import unterminate
+    switches = tuple(rf.Network(frequency=f, s=data[SWITCH][:, i, None, None], z0=50)
+                     for i in (1, 0))
+    natural = NISTMultilineTRL([network(f, data[n]) for n in fit_names],
+                              Grefls=-1, l=[mm * 1e-3 for mm in LINES.values()],
+                              er_est=1, ref_plane=0, switch_terms=switches)
+    natural.run()
+    expected = natural.apply_cal(network(f, data[DUT])).s
+    corrected_lines = [unterminate(network(f, data[n]), *switches).s for n in LINES]
+    corrected_reflect = unterminate(network(f, data[REFLECT]), *switches).s
+    corrected_dut = unterminate(network(f, data[DUT]), *switches).s
+    def c(v): return dict(re=float(v.real), im=float(v.imag))
+    def matrix(v): return [[c(z) for z in row] for row in v]
+    cases = [dict(lines=[dict(lengthM=mm*1e-3, measured=matrix(s[i]))
+                         for mm,s in zip(LINES.values(),corrected_lines)],
+                  referenceOhms=50, frequencyHz=int(hz),
+                  phaseVelocityMin=2.8e8, phaseVelocityMax=3.1e8,
+                  measurementState='common-error-boxes-switch-terms-resolved',
+                  isolation='resolved', measuredPort1Reflect=c(corrected_reflect[i,0,0]),
+                  measuredPort2Reflect=c(corrected_reflect[i,1,1]), reflectOffsetM=0,
+                  expectedReflectPhaseRad=float(np.pi), outputPlane='thru-ends',
+                  dut=matrix(corrected_dut[i])) for i,hz in enumerate(common)]
+    js = """const fs=require('node:fs'),{prepareMultilineResearchTrl}=require('./build/packages/calibration/trl-multiline-research');process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(0,'utf8')).map(q=>{try{const p=prepareMultilineResearchTrl(q);return {status:'estimated',diagnostics:p.diagnostics,calibrated:p.apply(q.dut)}}catch(e){return {status:'refused',diagnostic:e.message}}})));"""
+    root = Path(__file__).resolve().parents[1]
+    result = json.loads(subprocess.run(['node','-e',js],cwd=root,input=json.dumps(cases),
+                                     text=True,capture_output=True,check=True).stdout)
+    assert len(result)==len(common)
+    errors=[];gamma_errors=[];db_errors=[];rows=[]
+    for i,(hz,q) in enumerate(zip(common,result)):
+        row=dict(frequency_Hz=int(hz),result=q)
+        if q['status']=='estimated':
+            actual=np.array([[complex(v['re'],v['im']) for v in r] for r in q['calibrated']])
+            assert np.isfinite(actual).all()
+            err=float(np.max(np.abs(actual-expected[i])));errors.append(err)
+            g=q['diagnostics']['gammaPerM'];ge=float(abs(complex(g['re'],g['im'])-natural.gamma[i]));gamma_errors.append(ge)
+            row.update(natural_reference_s=matrix(expected[i]),max_complex_s_error=err,gamma_abs_error_per_m=ge)
+            if abs(actual[1,0])>0 and abs(expected[i,1,0])>0:
+                db=float(20*np.log10(abs(actual[1,0])/abs(expected[i,1,0])));db_errors.append(abs(db));row['s21_delta_db']=db
+        rows.append(row)
+    product=dict(scope='experimental common eigenspace, natural line reference only; not NIST MultiCal or TUG solver; independent attenuator holdout; no physical qualification',
+                 points=len(common),estimated=len(errors),refused=len(common)-len(errors),
+                 max_complex_s_error=max(errors,default=None),median_complex_s_error=float(np.median(errors)) if errors else None,
+                 max_gamma_error_per_m=max(gamma_errors,default=None),median_gamma_error_per_m=float(np.median(gamma_errors)) if gamma_errors else None,
+                 max_s21_delta_db=max(db_errors,default=None),median_s21_delta_db=float(np.median(db_errors)) if db_errors else None,
+                 rows=rows)
+    (a.output/'rf-studio-multiline-research.json').write_text(json.dumps(product,indent=2,allow_nan=False))
+    report['rf_studio_multiline_research']={k:v for k,v in product.items() if k!='rows'}
     print(json.dumps(report, indent=2, allow_nan=False))
     (a.output / "report.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
 

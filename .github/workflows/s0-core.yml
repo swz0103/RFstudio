@@ -138,6 +138,7 @@ jobs:
           python tests/reference_public_trl.py
           python tests/reference_tug_heldout.py
           python tests/reference_tug_cascade.py
+          python tests/reference_nist_2970_mtrl.py "$RUNNER_TEMP/nist-2970" release/public-solt/nist-2970 --download
           python tests/reference_tier2_triplets.py
           python tests/reference_coax_raw.py
           python tests/reference_public_pcb.py
