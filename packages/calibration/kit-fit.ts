@@ -136,7 +136,7 @@ export function restoreMatureKitFit(n:NetworkView,raw:unknown){
  const off=object(q.offset),offset={delayPs:finite(off.delayPs),lossGohmPerS:finite(off.lossGohmPerS),offsetZ0:finite(off.offsetZ0)},params=Object.fromEntries(Object.entries(object(q.parametersSI)).map(([k,v])=>[k,finite(v)])),settings=object(q.settings);
  let freeCount=0;
  if(joint){const fit=object(settings.reflection_offset_fit),bounds=fit.bounds,initial=settings.initial_offset,actual=[offset.delayPs,offset.lossGohmPerS,offset.offsetZ0];if(!Array.isArray(bounds)||bounds.length!==2||!bounds.every(r=>Array.isArray(r)&&r.length===3)||!Array.isArray(initial)||initial.length!==3||fit.bounds_evidence!==q.reflection_offset_fit_evidence)throw Error('Missing joint offset bounds evidence');
-  const lo=bounds[0].map(finite),hi=bounds[1].map(finite);for(let i=0;i<3;i++){const start=finite(initial[i]);if(lo[i]>hi[i]||start<lo[i]||start>hi[i]||actual[i]<lo[i]-1e-10||actual[i]>hi[i]+1e-10)throw Error('Joint fitted offset outside declared bounds');if(lo[i]<hi[i])freeCount++;else if(actual[i]!==lo[i])throw Error('Fixed offset parameter changed');}if(!freeCount||lo[0]<0||lo[1]<0||lo[2]<=0)throw Error('Invalid joint offset bounds');}
+  const lo:number[]=bounds[0].map(finite),hi:number[]=bounds[1].map(finite);for(let i=0;i<3;i++){const start=finite(initial[i]);if(lo[i]>hi[i]||start<lo[i]||start>hi[i]||actual[i]<lo[i]-1e-10||actual[i]>hi[i]+1e-10)throw Error('Joint fitted offset outside declared bounds');if(lo[i]<hi[i])freeCount++;else if(actual[i]!==lo[i])throw Error('Fixed offset parameter changed');}if(!freeCount||lo[0]<0||lo[1]<0||lo[2]<=0)throw Error('Invalid joint offset bounds');}
  // All solver modes must preserve their declared fixed parameters and
  // physical bounds. These metadata checks do not certify measurement truth.
  const actualOffset=[offset.delayPs,offset.lossGohmPerS,offset.offsetZ0];
@@ -148,7 +148,7 @@ export function restoreMatureKitFit(n:NetworkView,raw:unknown){
   if(kind==='thru'){
    const bounds=settings.thru_bounds;
    if(!Array.isArray(bounds)||bounds.length!==2||!bounds.every(r=>Array.isArray(r)&&r.length===3))throw Error('Missing Thru offset bounds');
-   const lo=bounds[0].map(finite),hi=bounds[1].map(finite);
+   const lo:number[]=bounds[0].map(finite),hi:number[]=bounds[1].map(finite);
    if(lo[0]<0||lo[1]<0||lo[2]<=0||lo.some((v,i)=>v>=hi[i]||start[i]<v||start[i]>hi[i]||actualOffset[i]<v-1e-10||actualOffset[i]>hi[i]+1e-10))throw Error('Thru fitted offset outside declared bounds');
   }else if(start.some((v,i)=>v!==actualOffset[i]))throw Error('Fixed offset parameter changed');
  }
