@@ -19,6 +19,8 @@ import csv
 import hashlib
 import json
 import subprocess
+import tempfile
+import sys
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -155,6 +157,62 @@ def main():
         report["cases"][label] = dict(all=stats(rows),
                                       below_2GHz=stats([r for r in rows if r[0] < 2e9]),
                                       at_or_above_2GHz=stats([r for r in rows if r[0] >= 2e9]))
+    # Actual mature product engine, independently documented NIST TEM C0.
+    # Publisher tables are not all valid Touchstone as-is. Encode exact
+    # original common measured complex samples in Hz/RI; preserve input pins.
+    root=Path(__file__).resolve().parents[1]
+    sys.path.insert(0,str(root/"tools"))
+    from calibration_engine import solve,write_verified_touchstone
+    with tempfile.TemporaryDirectory() as td:
+        folder=Path(td)
+        descriptors={}
+        def source(role,n):
+            path=write_verified_touchstone(n,folder,role)
+            descriptors[role]=dict(path=path.name,sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+            return descriptors[role]
+        line_sources=[source("line-"+str(i),network(f,data[name])) for i,name in enumerate(LINES)]
+        reflection=source("reflect",network(f,data[REFLECT]))
+        measured_dut=source("dut",network(f,data[DUT]))
+        sw_sources=[source(role,rf.Network(frequency=f,s=data[SWITCH][:,i,None,None],z0=50)) for role,i in (("forward",1),("reverse",0))]
+        config=dict(method="nist-mtrl",lines=line_sources,lengths_m=[mm*1e-3 for mm in LINES.values()],
+                    reflect=reflection,reflect_sign=-1,reflect_offset_m=0.,er_est=1.,dut=measured_dut,
+                    isolation={"state":"explicit-zero"},
+                    switch_terms={"state":"measured","forward":sw_sources[0],"reverse":sw_sources[1]},
+                    natural_reference={"kind":"tem-capacitance-per-length","capacitance_F_per_m":float(c0),"assumption":"TEM-G-per-length-zero","target_ohms":50,"evidence":"NIST TN 2255 nominal coax geometry and TEM capacitance model"},
+                    reference_plane_evidence="NIST TN 2255 line ends; no additional ref_plane shift")
+        native,native_report=solve(config,folder)
+        independent=NISTMultilineTRL([network(f,data[n]) for n in fit_names],Grefls=-1,
+                    l=[mm*1e-3 for mm in LINES.values()],er_est=1,ref_plane=0,c0=c0,z0_ref=50,
+                    switch_terms=tuple(rf.Network(frequency=f,s=data[SWITCH][:,i,None,None],z0=50) for i in (1,0)))
+        independent.run();expected_native=independent.apply_cal(network(f,data[DUT]))
+        assert all(native_report["valid"])
+        np.testing.assert_array_equal(native.f,common)
+        np.testing.assert_allclose(native.s,expected_native.s,rtol=1e-8,atol=1e-10)
+        def from_ri(v):
+            a=np.asarray(v);return a[...,0]+1j*a[...,1]
+        np.testing.assert_allclose(from_ri(native_report["characteristic_impedance_ri"]),independent.z0,rtol=1e-8,atol=1e-10)
+        np.testing.assert_allclose(from_ri(native_report["gamma_per_m_ri"]),independent.gamma,rtol=1e-8,atol=1e-10)
+        np.testing.assert_allclose(from_ri(native_report["effective_permittivity_ri"]),independent.er_eff,rtol=1e-8,atol=1e-10)
+        assert set(native_report["coefficients"])==set(independent.coefs)
+        coefficient_delta={}
+        for key,value in independent.coefs.items():
+            actual=from_ri(native_report["coefficients"][key])
+            np.testing.assert_allclose(actual,value,rtol=1e-8,atol=1e-10)
+            coefficient_delta[key]=float(np.max(abs(actual-value)))
+        db=20*np.log10(abs(native.s[:,1,0]))
+        rows_native=[(int(hz),float(20*np.log10(abs(raw))),float(v),float(mid),float(lo),float(hi),float(v-mid))
+                     for hz,raw,v,(_,mid,lo,hi) in zip(common,data[DUT][:,1],db,reference)]
+        native_stats=stats(rows_native)
+        native_report.update(publisher_reference=native_stats,publisher_pins=PINS,
+            exact_ri_source_descriptors=descriptors,coefficient_max_delta=coefficient_delta,
+            max_full_complex_s_library_difference=float(np.max(abs(native.s-expected_native.s))),
+            scope="NIST independent physical attenuator S21 magnitude published interval comparison; other S terms and extracted parameters library parity only, not full physical qualification")
+        (a.output/"native-nist-attenuator.json").write_text(json.dumps(native_report,indent=2,allow_nan=False))
+        with (a.output/"native-nist-attenuator.csv").open("w",newline="") as dest:
+            w=csv.writer(dest);w.writerow(("frequency_hz","raw_s21_db","corrected_s21_db","nist_s21_db","nist_systematic_lower_db","nist_systematic_upper_db","residual_db"));w.writerows(rows_native)
+        report["native_nist_attenuator"]=dict(**native_stats,max_full_complex_s_library_difference=native_report["max_full_complex_s_library_difference"],coefficient_max_delta=max(coefficient_delta.values()))
+        print(json.dumps(dict(dataset="NIST mature engine physical attenuator",**report["native_nist_attenuator"])),flush=True)
+        assert native_stats["within_published_systematic_interval"]==len(common),"Native NIST attenuator outside published interval"
     # Product research solver: independent physical attenuator never used in
     # fitting; compare at the natural line impedance, not the published 50-ohm
     # systematic interval. The latter requires a separate validated renormalization.
