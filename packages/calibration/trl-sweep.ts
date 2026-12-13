@@ -2,7 +2,7 @@ import type {NetworkView} from '../model/network';
 import {sampleScattering} from '../rf-core/network-matrix';
 import {checkSweep} from '../analysis/network-sweep';
 import {prepareFiniteThruTrl,prepareMeasuredTrl,type UnknownReflectTrlResult,type MeasuredTrlResult} from './trl-known-reflect';
-import {mul} from '../rf-core/complex';
+import {mul,sub} from '../rf-core/complex';
 import {unterminateSwitchTerms} from './switch-terms';
 export interface TrlSweepInput{
  readonly thru:NetworkView;readonly line:NetworkView;readonly reflect1:NetworkView;readonly reflect2:NetworkView;readonly dut:NetworkView;
@@ -10,7 +10,11 @@ export interface TrlSweepInput{
  readonly phaseVelocityMin:number;readonly phaseVelocityMax:number;
  readonly expectedReflectPhaseRad:number;
  readonly reflectPlane:'thru-midpoint';readonly outputPlane:'thru-midpoint'|'thru-ends';
- readonly isolation:'resolved';
+ /** Measured additive leakage is removed in raw directional coordinates,
+  * before switch untermination. Resolved inputs are never corrected twice. */
+ readonly isolation:'resolved'|'explicit-zero-assumption'|'measured';
+ readonly isolationNetwork?:NetworkView;
+ readonly reflectInput?:'separate-s1p'|'paired-s2p';
  readonly solver?:{readonly kind:'strict'}|{readonly kind:'measured-qr';readonly standardTolerance:number};
  readonly switchTerms:{readonly kind:'resolved'}|{readonly kind:'measured';readonly forward:NetworkView;readonly reverse:NetworkView};
 }
@@ -25,14 +29,19 @@ export function* calibrateTrlBatch(input:Omit<TrlSweepInput,'dut'>&{readonly dut
  if(!duts.length||duts.length>16)throw Error('TRL batch requires 1–16 DUTs');
  if(input.solver&&input.solver.kind!=='strict'&&input.solver.kind!=='measured-qr')throw Error('Explicit TRL solver required');
  if(input.solver?.kind==='measured-qr'&&(!Number.isFinite(input.solver.standardTolerance)||input.solver.standardTolerance<=0||input.solver.standardTolerance>=1))throw Error('Explicit standard-fit tolerance required');
- if(input.isolation!=='resolved'||!['resolved','measured'].includes(switchTerms.kind))throw Error('Explicit isolation and switch-term state required');
+ if(!['resolved','explicit-zero-assumption','measured'].includes(input.isolation)||!['resolved','measured'].includes(switchTerms.kind))throw Error('Explicit isolation and switch-term state required');
+ const paired=input.reflectInput==='paired-s2p';if(input.reflectInput!==undefined&&!['separate-s1p','paired-s2p'].includes(input.reflectInput))throw Error('Invalid TRL reflect input');
+ if(paired&&reflect1!==reflect2)throw Error('Paired reflect requires one common S2P source');
+ const leakage=input.isolationNetwork;
+ if(input.isolation==='measured'?(!leakage||switchTerms.kind!=='measured'):leakage!==undefined)throw Error('Measured isolation requires raw switch-term measurements and a separate matched-port S2P');
  if(input.reflectPlane!=='thru-midpoint'||!['thru-midpoint','thru-ends'].includes(input.outputPlane))throw Error('Explicit reference planes required');
  const d=input.lineLengthM-input.thruLengthM;
  if(![d,input.thruLengthM,input.lineLengthM,input.phaseVelocityMin,input.phaseVelocityMax,input.expectedReflectPhaseRad].every(Number.isFinite)||input.thruLengthM<0||d<=0||input.phaseVelocityMin<=0||input.phaseVelocityMax<input.phaseVelocityMin)throw Error('Invalid TRL dimensions or phase bounds');
- const two=[thru,line,...duts],one=[reflect1,reflect2,...(switchTerms.kind==='measured'?[switchTerms.forward,switchTerms.reverse]:[])];
+ const two=[thru,line,...duts,...(paired?[reflect1]:[])],one=[...(paired?[]:[reflect1,reflect2]),...(switchTerms.kind==='measured'?[switchTerms.forward,switchTerms.reverse]:[])];
  for(const n of two)checkSweep(n,'abcd');
  for(const n of one){checkSweep(n,'s');if(n.ports!==1)throw Error('Reflect and switch terms require S1P');}
- for(const n of [...two,...one]){
+ if(leakage){checkSweep(leakage,'abcd');if([...two,...one].some(n=>n.sourceId===leakage.sourceId)||!leakage.sourceId)throw Error('Isolation requires independent matched-port source');}
+ for(const n of [...two,...one,...(leakage?[leakage]:[])]){
   if(n.freqHz.length!==thru.freqHz.length||n.z0[0].re!==thru.z0[0].re)throw Error('TRL grid/reference mismatch');
   for(let k=0;k<n.freqHz.length;k++)if(n.freqHz.at(k)!==thru.freqHz.at(k))throw Error('TRL frequency grid mismatch');
  }
@@ -42,10 +51,13 @@ export function* calibrateTrlBatch(input:Omit<TrlSweepInput,'dut'>&{readonly dut
   try{
    const sample=(n:NetworkView)=>sampleScattering(n,index).value;
    const terms=switchTerms.kind==='measured'?{forward:sample(switchTerms.forward)[0][0],reverse:sample(switchTerms.reverse)[0][0]}:undefined;
-   const corrected=(n:NetworkView)=>terms?unterminateSwitchTerms(sample(n),terms):sample(n);
+   const isolation=(k:number)=>{const j=index*8+2*k,re=leakage!.data.at(j)!,im=leakage!.data.at(j+1)!;if(!leakage!.mask.at(j/2)||!Number.isFinite(re)||!Number.isFinite(im))throw Error('Invalid TRL isolation transmission');return {re,im};};
+   const iso=leakage?{forward:isolation(2),reverse:isolation(1)}:undefined;
+   const corrected=(n:NetworkView)=>{const m=sample(n),raw=iso?[[m[0][0],sub(m[0][1],iso.reverse)],[sub(m[1][0],iso.forward),m[1][1]]]:m;return terms?unterminateSwitchTerms(raw,terms):raw;};
+   const reflects=paired?corrected(reflect1):undefined;
    // Reflect S1P inputs must already be isolated one-port measurements;
    // two-port switch correction is applied only to the two-port standards/DUT.
-   const standards={thru:corrected(thru),line:corrected(line),referenceOhms:thru.z0[0].re,frequencyHz,deltaLengthM:d,thruLengthM:input.thruLengthM,phaseVelocityMin:input.phaseVelocityMin,phaseVelocityMax:input.phaseVelocityMax,expectedReflectPhaseRad:input.expectedReflectPhaseRad,measurementState:'common-error-boxes-switch-terms-resolved',measuredPort1Reflect:sample(reflect1)[0][0],measuredPort2Reflect:sample(reflect2)[0][0],reflectPlane:input.reflectPlane,outputPlane:input.outputPlane} as const;
+   const standards={thru:corrected(thru),line:corrected(line),referenceOhms:thru.z0[0].re,frequencyHz,deltaLengthM:d,thruLengthM:input.thruLengthM,phaseVelocityMin:input.phaseVelocityMin,phaseVelocityMax:input.phaseVelocityMax,expectedReflectPhaseRad:input.expectedReflectPhaseRad,measurementState:'common-error-boxes-switch-terms-resolved',measuredPort1Reflect:reflects?reflects[0][0]:sample(reflect1)[0][0],measuredPort2Reflect:reflects?reflects[1][1]:sample(reflect2)[0][0],reflectPlane:input.reflectPlane,outputPlane:input.outputPlane} as const;
    const prepared=input.solver?.kind==='measured-qr'?prepareMeasuredTrl({...standards,thruLengthM:0,standardTolerance:input.solver.standardTolerance}):prepareFiniteThruTrl(standards);
    const rows:TrlSweepRow[]=duts.map(dut=>{try{const value=prepared.apply(corrected(dut));if(input.solver?.kind==='measured-qr'&&input.outputPlane==='thru-ends'&&input.thruLengthM>0){const r=Math.exp(-value.gammaPerM.re*input.thruLengthM),p=-value.gammaPerM.im*input.thruLengthM,factor={re:r*Math.cos(p),im:r*Math.sin(p)};return {index,frequencyHz,status:'ok',value:{...value,calibrated:value.calibrated.map(row=>row.map(v=>mul(v,factor)))}};}return {index,frequencyHz,status:'ok',value};}catch(e){return {index,frequencyHz,status:'invalid',diagnostic:e instanceof Error?e.message:String(e)};}});
    yield {index,frequencyHz,rows};

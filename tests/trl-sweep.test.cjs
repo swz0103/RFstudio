@@ -22,3 +22,14 @@ test('measured QR TRL explicit solver retains singular points and conditional S2
  assert.throws(()=>trlRenormalizedTouchstone(input,rows,ref),/Invalid TRL points/);
  assert.throws(()=>[...calibrateTrlSweep({...input,solver:{kind:'measured-qr',standardTolerance:0}})],/tolerance/);
 });
+
+// Software contract only, not physical accuracy evidence.
+test('TRL raw paired reflect and leakage precede switch-term correction',()=>{
+ const thru=net('thru',2,()=>[0,0,1,0,1,0,0,0]),line=net('line',2,(_,x)=>{const a=-2*Math.PI*x*d/v;return [0,0,Math.cos(a),Math.sin(a),Math.cos(a),Math.sin(a),0,0];}),dut=net('dut',2,()=>[.2,.1,.7,.1,.3,-.1,-.1,.05]),reflect=net('paired',2,()=>[-.9,.02,0,0,0,0,-.9,.02]),forward=net('f',1,()=>[0,0]),reverse=net('r',1,()=>[0,0]);
+ const iso=net('isolation',2,()=>[0,0,.001,.002,-.003,.004,0,0]);
+ const withLeak=n=>({...n,data:Float64Array.from(n.data,(x,i)=>i%8>=2&&i%8<=5?x+iso.data[i]:x)});
+ const input={thru:withLeak(thru),line:withLeak(line),dut:withLeak(dut),reflect1:withLeak(reflect),reflect2:null,reflectInput:'paired-s2p',thruLengthM:0,lineLengthM:d,phaseVelocityMin:v*.999,phaseVelocityMax:v*1.001,expectedReflectPhaseRad:Math.PI,reflectPlane:'thru-midpoint',outputPlane:'thru-ends',isolation:'measured',isolationNetwork:iso,switchTerms:{kind:'measured',forward,reverse}};input.reflect2=input.reflect1;
+ iso.mask[0]=0;const rows=[...calibrateTrlSweep(input)];assert.deepEqual(rows.map(q=>q.status),['ok','invalid','ok']);assert.ok(Math.abs(rows[0].value.calibrated[1][0].re-.7)<1e-8);
+ assert.throws(()=>[...calibrateTrlSweep({...input,switchTerms:{kind:'resolved'}})],/Measured isolation/);
+ iso.mask[1]=0;assert.equal([...calibrateTrlSweep(input)][0].status,'invalid');
+});
