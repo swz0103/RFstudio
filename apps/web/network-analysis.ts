@@ -15,7 +15,7 @@ import {stabilityChart} from '../../packages/chart/stability-chart';
 import {scatteringToAbcd} from '../../packages/rf-core/two-port';
 import {csvCell} from '../../packages/format/csv';
 import {download} from './browser-export';
-import {networkSweep,renormalizationSweep,type SweepKind} from '../../packages/analysis/network-sweep';
+import {networkSweep,renormalizationSweep,type SweepKind,type SweepSample} from '../../packages/analysis/network-sweep';
 import {writeTouchstone} from '../../packages/project/touchstone-writer';
 
 interface AnalysisAccess {
@@ -135,8 +135,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
   const rows=['source_sha256,index,frequency_Hz,old_reference_ohm,target_reference_ohm,status,diagnostic,row,column,real,imag,rcond,relative_residual'];
   const data=format==='snp'?new Float64Array(points*p*p*2):undefined,mask=format==='snp'?new Uint8Array(points*p*p):undefined;
   let invalid=0,count=0,last=performance.now();
-  function append(q:ReturnType<typeof iterator.next>['value']){
-   if(!q)return;
+  function append(q:SweepSample){
    const common=[n!.sourceId,q.index,q.frequencyHz,n!.z0[0].re,target,q.status];
    if(q.status==='invalid'){invalid++;if(format==='csv')rows.push([...common,q.diagnostic,...Array(6).fill('')].map(csvCell).join(','));}
    else q.matrix!.forEach((row,i)=>row.forEach((v,j)=>{if(data&&mask){const k=q.index*p*p+i*p+j;data[2*k]=v.re;data[2*k+1]=v.im;mask[k]=1;}else rows.push([...common,'',i+1,j+1,v.re,v.im,q.rcond??'',q.residual??''].map(csvCell).join(','));}));
