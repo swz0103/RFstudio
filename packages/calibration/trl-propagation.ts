@@ -1,4 +1,4 @@
-import {type Complex,add,sub,mul,scale,magnitude,assertComplex} from '../rf-core/complex';
+import {type Complex,add,sub,mul,div,scale,magnitude,assertComplex} from '../rf-core/complex';
 import {type ComplexMatrix,solveComplexMatrix} from '../rf-core/matrix';
 import {scatteringToAbcd} from '../rf-core/two-port';
 const one:Complex={re:1,im:0};
@@ -27,13 +27,25 @@ export interface TrlPropagationResult{
  * Require a unique passive forward branch within independently supplied bounds.
  * The determinant gate is a strict ideal-model consistency test, not a noise or uncertainty model. */
 export function trlPropagation(input:TrlPropagationInput):TrlPropagationResult{
+ return estimate(input,false);
+}
+/** Diagnostic-only reciprocal projection. Uniform determinant normalization
+ * preserves eigenvectors, but is not a validated noise model or DUT solver. */
+export function estimateProjectedTrlPropagation(input:TrlPropagationInput){
+ return estimate(input,true);
+}
+function estimate(input:TrlPropagationInput,project:boolean):TrlPropagationResult{
  const {referenceOhms:z,deltaLengthM:d,frequencyHz:f,phaseVelocityMin:vmin,phaseVelocityMax:vmax}=input;
  if(input.measurementState!=='common-error-boxes-switch-terms-resolved')throw Error('Common error boxes and resolved switch terms required');
  if(![z,d,f,vmin,vmax].every(Number.isFinite)||z<=0||d<=0||f<=0||vmin<=0||vmax<vmin)throw Error('Invalid TRL propagation inputs');
  const solve=solveComplexMatrix(transpose(chain(input.thru,z)),transpose(chain(input.line,z)));
- const [[a,b],[c,e]]=transpose(solve.value),half=scale(add(a,e),.5),det=sub(mul(a,e),mul(b,c));
+ const [[a0,b0],[c0,e0]]=transpose(solve.value),det=sub(mul(a0,e0),mul(b0,c0));
  const residual=magnitude(sub(det,one));
- if(residual>1e-8)throw new TrlDeterminantError(residual,solve.reciprocalCondition);
+ if(!project&&residual>1e-8)throw new TrlDeterminantError(residual,solve.reciprocalCondition);
+ if(project&&magnitude(det)<1e-12)throw Error('TRL determinant projection singular');
+ const norm=project?sqrt(det):one;
+ const [a,b,c,e]=project?[a0,b0,c0,e0].map(q=>div(q,norm)):[a0,b0,c0,e0];
+ const half=scale(add(a,e),.5);
  // Discriminant via (A-D)^2/4+BC avoids subtraction of trace^2 and det.
  const diff=scale(sub(a,e),.5),root=sqrt(add(mul(diff,diff),mul(b,c)));
  const x=add(half,root),y=sub(half,root),sep=magnitude(sub(x,y))/Math.max(1,magnitude(x),magnitude(y));

@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.36（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.37（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -326,6 +326,8 @@ C07 public TRL reference gate: pinned scikit-rf revision bae3832d6b31a3da8bb7320
 C10 Web design estimate: explicit εeff, thru and up to64 line lengths, band gaps, delay/first-band table and provenance CSV; input changes invalidate prior result. Not VNA native import or measured calibration. C07 public evidence CI49064904652: 647 traditional +201+201 multiline single-line attempts, all 1049 refused by determinant gate; switch-term independent max abs 4.003e-16, 2.483e-16, 3.377e-16 respectively. TRL real-data qualification FAIL, not solved by successful diagnostic job. Investigate noisy reciprocal model and independent reference rather than silently relaxing gate. 71b405b shares propagation/eigenbasis/reflect coefficient, unit stage passed; timing/digest pending. 
 
 C07 determinant gate unchanged; typed rejection exposes residual and solve condition; public TRL reports per-frequency values and min/median/p95/max determinant distribution for model investigation. C10 Web adds covered intervals. Network inspector reuses valid stability boundary for row and SVG (2→1 calls per port; actual latency unmeasured). Tree audit at 160b5a4: 296 tracked blobs, one docs specification; no deletion without reference proof.
+
+C07 experimental reciprocal determinant projection (diagnostic propagation only): R/sqrt(det R) preserves eigenvectors, estimates reciprocal eigenvalues under scalar nonreciprocity. Not a general measurement noise model, not a calibrated DUT, not a TUG implementation. Strict solver unchanged; 603 synthetic scalar-chain perturbation cases and public reference projected transmission comparison pending CI. Literature checked [NIST Multical](https://www.nist.gov/publications/multiline-trl-revealed), [TUG weighted eigenproblem](https://github.com/ZiadHatab/multiline-trl-calibration), [uncertainty](https://arxiv.org/abs/2301.09126). E fixed-size matrix product avoids nested map allocation in TRL; existing 10k paired benchmark digest gate retained, measured acceleration pending. No new dependencies.
 
 ## 11. 依賴導向的開發順序
 
