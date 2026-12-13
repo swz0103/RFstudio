@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.33（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.34（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -320,6 +320,8 @@ F Real-data Validation：本輪 pinned `tests/fixtures/public-pcb-msl.json` 記�
 C09 calibrated-line-ends Single/Two-Line point/sweep、velocity interval unique branch、Zc/γ/RLGC/εeff、Web CSV/9 metrics 已實作；68,120 行波合成及2,412 NumPy RLGC independent cases 通過前版 CI 步驟；公開 MSL/CPWG C09 本身仍未驗收。C07 TRL Propagation（common error boxes / resolved switch terms）、Switch Terms terminate/unterminate、known reflect、identical unknown reflect zero thru 已實作並通過 4d7f5db 單元測試階段；完整 CI/部署未確認。非零 thru 對稱半線參考平面轉移切片與設計器待新 CI。非一般 unequal-launch LRL，非噪聲容忍完整 mTRL。校正結果自然 line reference，不得把未知 Zc 宣告成絕對50Ω；需獨立阻抗 anchor/renormalization。完整 sweep、UI、reference comparison、真實 DUT、coefficient cache 仍待完成。
 
 C10 TRL Cal Kit Designer & Extractor：明示 Thru/Line 實際長度、εeff 或獨立 γ、Reflect approximate phase/type、reference plane、system vs line Z0、Offset Delay ps、Offset Loss GΩ/s、Offset Z0 Ω、valid band。常數 εeff 的設計估算使用第一 20–160° band，合併多線覆蓋與缺口；非實際量測有效頻帶。Offset Loss 須擬合儀器模型而非直接填 S21 dB。只允許已校正端面或獨立 anchor 的 Zc，不能由未知 fixture ratio 取得絕對阻抗。PNA 通用欄位與 TRL 必要物理條件分開，E8362C 韌體欄位待真機確認。輸出可追溯參數表，不直接寫入 VNA；多線設計不等於 multiline solver。所有未通過項不得宣稱完成。
+
+C07 public TRL reference gate: pinned scikit-rf revision bae3832d6b31a3da8bb7320656670517dcc2edc6, 14 public files in trl_data and multiline_trl_data, Git blob + SHA256, switch-term independent comparison, single-line DUT comparison and per-frequency refusal/mismatch report. Branch hints from reference are explicitly oracle-assisted; no blind extraction or physical gamma claim. Ideal-model refusal and mismatch are NOT_VALIDATED, not successful calibration. Diagnostic evidence CI must retain; full real-data qualification remains open. Literature: Engen/Hoer 1979; Marks 1991; [DeGroot/Jargon/Marks 2002](https://www.nist.gov/publications/multiline-trl-revealed); [Hatab et al. 2022](https://doi.org/10.1109/ARFTG52954.2022.9844064); [uncertainty](https://arxiv.org/abs/2206.10209); [reference impedance](https://doi.org/10.1109/OJIM.2023.3315349); [TUG measured datasets](https://github.com/ZiadHatab/uncertainty-multiline-trl-calibration), [verification](https://github.com/ZiadHatab/verification-multiline-trl-calibration). Next: genuinely independent NIST/TUG multiline reference, actual measured noise and uncertainty, physical length metadata, browser import/export. C07 finite thru and sweep unit stages passed; CSV/S2P export unit stage passed at 6edf116, full deployment not confirmed.
 
 ## 11. 依賴導向的開發順序
 
