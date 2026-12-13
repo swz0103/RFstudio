@@ -26,8 +26,16 @@ export function initSolCalibration(access:Access):()=>void{
  const localField=(id:string,label:string)=>{const l=document.createElement('label'),q=document.createElement('input');q.id=id;q.maxLength=500;l.textContent=label;l.append(q);local.append(l);return q;};
  const knownProof=localField('solLocalKnownEvidence','已知標準件特性來源'),planeProof=localField('solLocalPlaneEvidence','校正參考平面');
  const grid=document.createElement('select');grid.id='solLocalGrid';grid.append(new Option('Exact full grid','exact'),new Option('Exact known subset','exact-subset'));const l=document.createElement('label');l.textContent='Known grid policy';l.append(grid);local.append(l);
+ const bandStart=localField('solLocalBandStartGHz','本機選定頻帶起點 (GHz；選填)'),bandStop=localField('solLocalBandStopGHz','本機選定頻帶終點 (GHz；選填)'),residual=localField('solLocalMaxResidual','標準件重建最大複數誤差（選填）');
+ const verify=localField('solLocalVerify','要求獨立 DUT 全頻通過才輸出');verify.type='checkbox';
+ const verifyRef=document.createElement('select');verifyRef.id='solLocalVerifyReference';const vl=document.createElement('label');vl.textContent='獨立表徵 DUT S1P';vl.append(verifyRef);local.append(vl);
+ const verifyGrid=document.createElement('select');verifyGrid.id='solLocalVerifyGrid';verifyGrid.append(new Option('完整選定頻帶精確頻點','exact'),new Option('精確交集（仍須全頻通過）','exact-overlap'));const gl=document.createElement('label');gl.textContent='獨立 DUT 驗證網格';gl.append(verifyGrid);local.append(gl);
+ const verifyTol=localField('solLocalVerifyTolerance','獨立 DUT 最大複數 |ΔS|'),verifyEvidence=localField('solLocalVerifyEvidence','獨立 DUT 特性量測證據'),verifyPlane=localField('solLocalVerifyPlane','獨立 DUT 參考平面一致證據');
+ for(const q of [bandStart,bandStop,residual,verifyTol]){q.type='number';q.step='any';}
+ function verifyReady(){for(const q of [verifyRef,verifyGrid,verifyTol,verifyEvidence,verifyPlane])q.disabled=!verify.checked;}
+ verify.onchange=verifyReady;verifyReady();
  const native=document.createElement('button');native.type='button';native.id='solLocalJob';native.textContent='匯出 scikit-rf 本機 SOL 工作檔';local.append(native);status.after(local);
- native.onclick=()=>{try{if(selects.some(q=>!q.value))throw Error('Select all standards and DUT');const src=localJobSources(access.sources()),files=selects.map(q=>src(q.value,1));const job={method:'sol',known:files.slice(0,3),measured:files.slice(3,6),dut:files[6],known_grid:grid.value,known_standard_evidence:localJobEvidence(knownProof.value,'characterized standard evidence'),reference_plane_evidence:localJobEvidence(planeProof.value,'reference plane evidence')};download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'sol-local-job.json');status.textContent='本機 SOL 工作檔已匯出；求解前核對原始檔 SHA-256';}catch(e){status.textContent=e instanceof Error?e.message:String(e);}};
+ native.onclick=()=>{try{if(selects.some(q=>!q.value))throw Error('Select all standards and DUT');const src=localJobSources(access.sources()),files=selects.map(q=>src(q.value,1));const read=(q:HTMLInputElement)=>{if(!q.value.trim()||!Number.isFinite(Number(q.value)))throw Error('Invalid '+q.id);return Number(q.value);};if(!!bandStart.value.trim()!==!!bandStop.value.trim())throw Error('頻帶須同時提供起訖值');const band=bandStart.value.trim()?{band_hz:[read(bandStart)*1e9,read(bandStop)*1e9]}:{};if(band.band_hz&&(!band.band_hz.every(Number.isFinite)||band.band_hz[0]<0||band.band_hz[0]>band.band_hz[1]))throw Error('頻帶起訖值無效');const limit=residual.value.trim()?{max_standard_residual:read(residual)}:{};if(limit.max_standard_residual!==undefined&&limit.max_standard_residual<=0)throw Error('標準件重建誤差門檻必須為正值');if(verify.checked&&read(verifyTol)<=0)throw Error('獨立 DUT 誤差門檻必須為正值');const verification=verify.checked?{verification:{reference:src(verifyRef.value,1),grid_policy:verifyGrid.value,max_abs_s_error:read(verifyTol),characterization_evidence:localJobEvidence(verifyEvidence.value,'independent DUT characterization'),reference_plane_evidence:localJobEvidence(verifyPlane.value,'matching DUT plane')}}:{};const job={...band,...limit,...verification,method:'sol',known:files.slice(0,3),measured:files.slice(3,6),dut:files[6],known_grid:grid.value,known_standard_evidence:localJobEvidence(knownProof.value,'characterized standard evidence'),reference_plane_evidence:localJobEvidence(planeProof.value,'reference plane evidence')};download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'sol-local-job.json');status.textContent='本機 SOL 工作檔已匯出；求解前核對原始檔 SHA-256';}catch(e){status.textContent=e instanceof Error?e.message:String(e);}};
 
  const ready=()=>{csv.disabled=snp.disabled=compare.disabled=native.disabled=selects.some(s=>!s.value);modelButton.disabled=!selects[6].value;};
  for(const [i,s] of selects.entries())s.onchange=()=>{if(i<6)coefficientCache.clear();status.textContent=i<6?'標準件已變更；下次匯出重新求解':'DUT 已變更；若標準未變則重用係數';ready();};
@@ -88,7 +96,7 @@ export function initSolCalibration(access:Access):()=>void{
   const sources=access.sources().filter(s=>access.lookup(s.id)?.net?.ports===1);
   const next=JSON.stringify(sources.map(s=>[s.id,sourceLabel(s)]));
   if(signature!==next){
-   for(const select of selects){
+   for(const select of [...selects,verifyRef]){
     const prior=select.value;select.replaceChildren(new Option('請選擇',''));
     for(const s of sources)select.append(new Option(sourceLabel(s),s.id));
     select.value=sources.some(s=>s.id===prior)?prior:'';
