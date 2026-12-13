@@ -128,8 +128,8 @@ export function evaluateKitModel(n:NetworkView,kind:KitKind,o:KitOffset,paramete
 export function restoreMatureKitFit(n:NetworkView,raw:unknown){
  const object=(v:unknown):Record<string,unknown>=>{if(!v||typeof v!=='object'||Array.isArray(v))throw Error('Invalid mature fit report');return v as Record<string,unknown>;};
  const finite=(v:unknown):number=>{if(typeof v!=='number'||!Number.isFinite(v))throw Error('Nonfinite mature fit parameter');return v;};
- const q=object(raw),kind=q.kind as KitKind;
- if(q.engine!=='scipy.optimize.least_squares:trf'||typeof q.scipy!=='string'||typeof q.skrf!=='string'||!['open','short','load','thru'].includes(kind)||typeof q.source_sha256!=='string'||!n.sourceId||q.source_sha256!==n.sourceId||!/^[a-f0-9]{64}$/.test(q.source_sha256))throw Error('Mature fit source hash or engine mismatch');
+ const q=object(raw),kind=q.kind as KitKind,minimax=q.engine==='scipy.optimize.minimize:SLSQP';
+ if((q.engine!=='scipy.optimize.least_squares:trf'&&!minimax)||typeof q.scipy!=='string'||typeof q.skrf!=='string'||!['open','short','load','thru'].includes(kind)||typeof q.source_sha256!=='string'||!n.sourceId||q.source_sha256!==n.sourceId||!/^[a-f0-9]{64}$/.test(q.source_sha256))throw Error('Mature fit source hash or engine mismatch');
  const joint=q.offset_fit_mode==='bounded-joint';
  if(q.offset_fit_mode!==undefined&&!['fixed','thru','bounded-joint'].includes(q.offset_fit_mode as string)||joint&&kind==='thru')throw Error('Invalid mature fit offset mode');
  for(const k of ['characterization_evidence','reference_plane_evidence',...(kind==='thru'?[]:[joint?'reflection_offset_fit_evidence':'fixed_offset_evidence'])]){const v=q[k];if(typeof v!=='string'||!v.trim()||v.length>500||/[\x00-\x1f]/.test(v))throw Error('Missing characterization evidence');}
@@ -159,6 +159,14 @@ export function restoreMatureKitFit(n:NetworkView,raw:unknown){
  if(Math.abs(result.maxError-finite(q.maxError))>1e-8||Math.abs(trainMax-finite(q.train_max))>1e-8||Math.abs(holdoutMax-finite(q.holdout_max))>1e-8||q.train_points!==Math.ceil(result.points/2)||q.holdout_points!==Math.floor(result.points/2))throw Error('Mature fit reported residual differs from reconstruction');
  const rank=finite(q.jacobian_rank),count=finite(q.parameter_count),rcond=finite(q.jacobian_rcond),singular=q.jacobian_singular_values;
  if(!Number.isInteger(rank)||!Number.isInteger(count)||count<1||count>4+freeCount||joint&&count!==freeCount+(kind==='load'?2:finite(settings.polynomial_order)+1)||rank<0||rank>count||rcond<0||rcond>1||!Array.isArray(singular)||singular.length!==count||singular.some(v=>finite(v)<0)||typeof q.accepted!=='boolean'||typeof q.solver_success!=='boolean')throw Error('Invalid mature solver diagnostics');
+ const objective=minimax?'minimax-training':'least-squares';
+ if((q.fit_objective!==undefined&&q.fit_objective!==objective)||(settings.fit_objective!==undefined&&settings.fit_objective!==objective))throw Error('Mature fit objective mismatch');
+ if(minimax){
+  if(q.fit_objective!==objective||settings.fit_objective!==objective)throw Error('Missing minimax objective metadata');
+  const d=object(q.minimax),initial=finite(d.initial_training_max),final=finite(d.final_training_max),epigraph=finite(d.epigraph),iterations=finite(d.iterations);
+  if(initial<0||final<0||epigraph<0||!Number.isInteger(iterations)||iterations<0||typeof d.feasible!=='boolean'||typeof d.slsqp_success!=='boolean'||Math.abs(final-trainMax)>1e-8)throw Error('Invalid minimax training diagnostics');
+  if(q.solver_success&&(!d.feasible||!d.slsqp_success||final>initial+1e-7*Math.max(1,initial)||(final/limit)**2>epigraph+1e-7*Math.max(1,epigraph)))throw Error('Minimax feasibility mismatch');
+ }
  const accepted=q.accepted&&q.solver_success&&rank===count&&rcond>=Math.sqrt(Number.EPSILON)&&result.accepted;
- return {report:{...result,accepted},evidence:{engine:q.engine,scipy:q.scipy,skrf:q.skrf,sourceSha256:q.source_sha256,characterizationEvidence:q.characterization_evidence,referencePlaneEvidence:q.reference_plane_evidence,fixedOffsetEvidence:q.fixed_offset_evidence??null,reflectionOffsetFitEvidence:q.reflection_offset_fit_evidence??null,offsetFitMode:q.offset_fit_mode??'fixed',rank,count,rcond,trainMax,holdoutMax,maxModelDelta,scope:'Local solver report metadata is user supplied; original data and model revalidated; not physical qualification'}};
+ return {report:{...result,accepted},evidence:{engine:q.engine,fitObjective:objective,minimax:q.minimax??null,scipy:q.scipy,skrf:q.skrf,sourceSha256:q.source_sha256,characterizationEvidence:q.characterization_evidence,referencePlaneEvidence:q.reference_plane_evidence,fixedOffsetEvidence:q.fixed_offset_evidence??null,reflectionOffsetFitEvidence:q.reflection_offset_fit_evidence??null,offsetFitMode:q.offset_fit_mode??'fixed',rank,count,rcond,trainMax,holdoutMax,maxModelDelta,scope:'Local solver report metadata is user supplied; original data and model revalidated; not physical qualification'}};
 }
