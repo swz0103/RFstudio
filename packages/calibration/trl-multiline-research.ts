@@ -49,6 +49,7 @@ function refineTrace(seed:Complex,observations:readonly TraceObservation[],input
 
 export interface MultilineResearchInput extends MultilinePropagationInput{
  readonly method?:'shortest-anchor'|'all-pair-trace';
+ readonly dutCorrection?:'chain'|'wave';
  /** Absolute physical line lengths. Identical reflect standards and common
   * launches required; reflect offset from physical line ends (signed metres).
   * Expected phase at reflect's termination, only a sign hint. */
@@ -66,6 +67,7 @@ export function prepareMultilineResearchTrl(input:MultilineResearchInput){
  const {lines,referenceOhms:z,measuredPort1Reflect:m,measuredPort2Reflect:n}=input;
  if(!['resolved','explicit-zero-assumption'].includes(input.isolation)||!['thru-midpoint','thru-ends'].includes(input.outputPlane)||!Number.isFinite(input.reflectOffsetM)||!Number.isFinite(input.expectedReflectPhaseRad))throw Error('Explicit research reflect plane and isolation required');
  if(input.method!==undefined&&!['shortest-anchor','all-pair-trace'].includes(input.method))throw Error('Unknown multiline research method');
+ if(input.dutCorrection!==undefined&&!['chain','wave'].includes(input.dutCorrection))throw Error('Unknown DUT correction method');
  assertComplex(m);assertComplex(n);
  const {result:prop,evaluate}=prepareMultilinePropagation(input);
  if(prop.status!=='estimated')throw Error('Insufficient uniquely resolved propagation pairs');
@@ -112,10 +114,24 @@ export function prepareMultilineResearchTrl(input:MultilineResearchInput){
  const g=alignment>0?g0:scale(g0,-1),k=div(a[1][0],mul(g,a[0][0]));
  const left=[[u[0],mul(v[0],k)],[u[1],mul(v[1],k)]],right=solveComplexMatrix(left,mt).value;
  const ls=prepareComplexMatrix(left),rs=prepareComplexMatrix(trans(right)),w=[[one,one],[one,scale(one,-1)]],wi=[[scale(one,.5),scale(one,.5)],[scale(one,.5),scale(one,-.5)]];
- const correct=(s:ComplexMatrix)=>scattering(product(product(w,trans(rs.apply(trans(ls.apply(chain(s,z)).value)).value)),wi),z);
+ const correctChain=(s:ComplexMatrix)=>scattering(product(product(w,trans(rs.apply(trans(ls.apply(chain(s,z)).value)).value)),wi),z);
+ // Wave-domain projective transformation (Speciale, 1981, DOI
+ // 10.1109/MWSYM.1981.1129979). Independently derive from Tm=L D R:
+ // [a1m,b1m]=Wi L [a1,b1]; [b2,a2]=R W [b2m,a2m].
+ // Excite both measured ports, construct actual incident A and outgoing B,
+ // then solve S A = B. No division by DUT S21 and no DUT chain conversion.
+ const wave=input.dutCorrection==='wave',leftW=wave?prepareComplexMatrix(product(wi,left)):undefined,rightW=wave?product(right,w):undefined;
+ const correctWave=(s:ComplexMatrix)=>{
+  if(s.length!==2||s.some(r=>r.length!==2))throw Error('DUT must be a two-port');
+  s.forEach(r=>r.forEach(assertComplex));
+  const l=leftW!.apply([[one,zero],[s[0][0],s[0][1]]]).value;
+  const r=product(rightW!,[[s[1][0],s[1][1]],[zero,one]]);
+  return trans(solveComplexMatrix(trans([l[0],r[1]]),trans([l[1],r[0]])).value);
+ };
+ const correct=wave?correctWave:correctChain;
  const perLine=lines.map((l,i)=>{try{const p=exp(scale(gamma,-(l.lengthM-lines[0].lengthM)));return {index:i,lengthM:l.lengthM,maxComplexSResidual:maxDifference(correct(l.measured),[[zero,p],[p,zero]])};}catch(e){return {index:i,lengthM:l.lengthM,diagnostic:e instanceof Error?e.message:String(e)};}});
  const joint=samples.map(q=>{const model=j.map((row,i)=>row.map((x,k)=>add(mul(q.h,x),i===k?q.t:zero)));return {shortIndex:q.shortIndex,index:q.index,determinantResidual:q.determinantResidual,relativeRatioResidual:norm(q.ratio.map((r,i)=>r.map((x,k)=>sub(x,model[i][k]))))/Math.max(1,norm(q.ratio))};});
  const factor=input.outputPlane==='thru-ends'?exp(scale(gamma,-lines[0].lengthM)):one;
- const diagnostics={method:input.method??'shortest-anchor',traceRefinement:refinement??null,gammaPerM:{...gamma},weightedSpreadPerM:prop.weightedSpreadPerM,pairDiagnostics:prop.pairs,commonEigenvalue:root,usedLines:new Set(samples.flatMap(q=>[q.shortIndex,q.index])).size,usedRatios:samples.length,refusedLines:refused,joint,perLine,solvedReflect:g,isolation:input.isolation,reflectOffsetM:input.reflectOffsetM,outputPlane:input.outputPlane,qualification:'RESEARCH_ONLY_NO_PHYSICAL_ACCURACY_CERTIFICATION' as const};
+ const diagnostics={dutCorrection:input.dutCorrection??'chain',method:input.method??'shortest-anchor',traceRefinement:refinement??null,gammaPerM:{...gamma},weightedSpreadPerM:prop.weightedSpreadPerM,pairDiagnostics:prop.pairs,commonEigenvalue:root,usedLines:new Set(samples.flatMap(q=>[q.shortIndex,q.index])).size,usedRatios:samples.length,refusedLines:refused,joint,perLine,solvedReflect:g,isolation:input.isolation,reflectOffsetM:input.reflectOffsetM,outputPlane:input.outputPlane,qualification:'RESEARCH_ONLY_NO_PHYSICAL_ACCURACY_CERTIFICATION' as const};
  return {diagnostics,apply:(dut:ComplexMatrix)=>correct(dut).map(r=>r.map(x=>mul(x,factor)))};
 }

@@ -6,6 +6,7 @@ import json,subprocess
 from pathlib import Path
 import numpy as np
 from skrf.calibration import NISTMultilineTRL,unterminate
+from reference_published_tug import published_tug
 ROOT=Path(__file__).resolve().parents[1]
 def compare_joint(lines,reflect,dut,absolute_lengths,reflect_offset,switch_terms=None,method='shortest-anchor',velocity=(1e8,2e8),er_est=5+0j):
     ref=NISTMultilineTRL(measured=[lines[0],reflect,*lines[1:]],Grefls=[-1],
@@ -13,6 +14,7 @@ def compare_joint(lines,reflect,dut,absolute_lengths,reflect_offset,switch_terms
                          ref_plane=0,er_est=er_est,switch_terms=switch_terms)
     ref.run()
     expected=ref.apply_cal(dut).s
+    tug,tug_gamma,tug_meta=published_tug(lines,reflect,dut,absolute_lengths,reflect_offset,switch_terms,er_est);
     def resolved(n):return unterminate(n,*switch_terms) if switch_terms is not None else n
     lc=[resolved(n) for n in lines];rc=resolved(reflect);dc=resolved(dut)
     def c(v):return dict(re=float(v.real),im=float(v.imag))
@@ -26,21 +28,31 @@ def compare_joint(lines,reflect,dut,absolute_lengths,reflect_offset,switch_terms
                 expectedReflectPhaseRad=float(np.pi),outputPlane='thru-ends',dut=matrix(dc.s[i]))
            for i,f in enumerate(dut.f)]
     js="""const fs=require('node:fs'),{prepareMultilineResearchTrl}=require('./build/packages/calibration/trl-multiline-research');process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(0,'utf8')).map(q=>{try{const p=prepareMultilineResearchTrl(q);return {status:'estimated',diagnostics:p.diagnostics,calibrated:p.apply(q.dut)}}catch(e){return {status:'refused',diagnostic:e.message}}})));"""
-    actual=json.loads(subprocess.run(['node','-e',js],cwd=ROOT,input=json.dumps(cases),text=True,capture_output=True,check=True).stdout)
-    assert len(actual)==len(dut)
+    run=lambda inputs:json.loads(subprocess.run(['node','-e',js],cwd=ROOT,input=json.dumps(inputs),text=True,capture_output=True,check=True).stdout)
+    actual=run(cases);wave=run([dict(q,dutCorrection='wave') for q in cases])
+    assert len(actual)==len(wave)==len(dut)
+    wave_errors=[];wave_failures=[];tug_errors=[];tug_gamma_errors=[];tug_nist_errors=[]
     rows=[];errors=[];gamma=[];db=[]
     for i,(f,q) in enumerate(zip(dut.f,actual)):
-        row=dict(frequency_Hz=float(f),result=q)
+        row=dict(frequency_Hz=float(f),result=q,wave_status=wave[i]['status'],tug_s=matrix(tug[i]))
+        tug_nist_errors.append(float(np.max(np.abs(tug[i]-expected[i]))))
         if q['status']=='estimated':
             s=np.array([[complex(v['re'],v['im']) for v in r] for r in q['calibrated']])
             assert np.isfinite(s).all()
+            t_err=float(np.max(np.abs(s-tug[i])));tug_errors.append(t_err);row['max_tug_complex_s_error']=t_err
+            if wave[i]['status']=='estimated':
+                ws=np.array([[complex(v['re'],v['im']) for v in r] for r in wave[i]['calibrated']]);we=float(np.max(np.abs(ws-s)));wave_errors.append(we);row['wave_chain_max_error']=we
+                if not np.allclose(ws,s,rtol=1e-8,atol=1e-10):wave_failures.append(float(f))
+            else:wave_failures.append(float(f))
             err=float(np.max(np.abs(s-expected[i])));errors.append(err)
             g=q['diagnostics']['gammaPerM'];ge=float(abs(complex(g['re'],g['im'])-ref.gamma[i]));gamma.append(ge)
+            tug_gamma_errors.append(float(abs(complex(g['re'],g['im'])-tug_gamma[i])))
             row.update(natural_reference_s=matrix(expected[i]),max_complex_s_error=err,gamma_abs_error_per_m=ge)
             if abs(s[1,0])>0 and abs(expected[i,1,0])>0:
                 e=float(20*np.log10(abs(s[1,0])/abs(expected[i,1,0])));db.append(abs(e));row['s21_delta_db']=e
         rows.append(row)
-    return dict(method=method,scope='research common eigenspace; external physical holdout; natural line impedance; zero isolation assumption; not formal qualification',
+    assert not wave_failures, f'Wave/chain disagreement at {wave_failures}'
+    return dict(method=method,published_tug=tug_meta,tug_max_complex_s_error=max(tug_errors,default=None),tug_median_complex_s_error=float(np.median(tug_errors)) if tug_errors else None,tug_max_gamma_error_per_m=max(tug_gamma_errors,default=None),tug_vs_nist_max_complex_s_error=max(tug_nist_errors,default=None),wave_chain_compared=len(wave_errors),wave_chain_max_error=max(wave_errors,default=None),scope='research common eigenspace; external physical holdout; natural line impedance; zero isolation assumption; not formal qualification',
                 absolute_lengths_m=list(absolute_lengths),reflect_offset_m=reflect_offset,
                 points=len(dut),estimated=len(errors),refused=len(dut)-len(errors),
                 max_complex_s_error=max(errors,default=None),median_complex_s_error=float(np.median(errors)) if errors else None,

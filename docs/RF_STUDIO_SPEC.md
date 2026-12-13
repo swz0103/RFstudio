@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.62（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.63（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -382,6 +382,20 @@ F qualification ledger now hashes and lists the three actual joint research repo
 A/B/C optional all-pair trace research: use actual branch-resolved pair ratios, reciprocal-projected measured traces, bounded complex Gauss-Newton (8 iterations, backtracking; passive alpha, independent velocity bounds and beta shift <= pi/(4 span)), all-pair joint traceless matrix fit. Shortest-anchor remains default and is run independently; no DUT/reference error used to select or tune candidates. Reuse chains and LU by shorter index; preserve pair refusal and trace objective diagnostics; no covariance/accuracy claim. F actual CI49089833464 337/337 core, browser and preview deploy pass, formal qualification blocked. 2020/2020 research DUT estimates, no refusal, natural line reference comparison: NIST max/median complex S .00992680/.00253462, max/median S21 delta .00403830/.00100256 dB; MPI .04057753/.00866011, .03108237/.00135947 dB; Cascade .02983985/.01175540, .03978938/.00446492 dB. Gamma max errors .07781383/52.87624/61.68795 per m respectively. New alternative runs same 3 independent measured holdouts separately, no qualification threshold relaxation. E latest XY100k initial +32.35% median, retry +.37%, not reproduced, equal digest; 10k +42.05% median, p95 -42.56%. New all-pair method has additional work, not claimed acceleration. No new dependencies.
 
 E joint research now reuses the already computed raw chain ratios and condition estimates from propagation, including pairs whose branch was refused after a successful raw solve; retained only for current frequency and copied before exposure. Existing non-retaining propagation remains default. Same math, no tolerance change; added 1k×8-line shortest/all-pair benchmark with full diagnostic/result digest against parent, plus software cache isolation regression only. Actual measured holdouts remain the only calibration evidence. Full timing, measured outputs and CI pending. No new dependencies.
+
+## 演算法文獻與實測證據契約
+
+每一演算法須記錄原始論文 DOI／數學方程／程式模組／適用條件與不可識別量／獨立實作／實測來源固定版本與雜湊／未參與求解的 DUT／逐頻誤差及拒絕點。不可用自行生成數據當校正精度證明。新候選不得因理論合理或訓練 residual 降低直接取代舊版；實測退化必須保留，模型不確定度不足仍未取得正式物理資格。
+
+- Engen & Hoer (1979), https://doi.org/10.1109/TMTT.1979.1129778 — TRL error boxes, nominal reflect phase and line-defined reference impedance; strict TRL not arbitrary absolute 50 ohm.
+- Marks (1991), https://doi.org/10.1109/22.85388; DeGroot/Jargon/Marks (2002), https://www.nist.gov/publications/multiline-trl-revealed — redundant lines and MultiCal branch/weighting; pair consensus and all-pair trace are RF Studio research approximations, NOT MultiCal.
+- Williams/Wang/Arz (2003), https://doi.org/10.1109/MWSYM.2003.1210494 — iterative optimal algorithm under measurement noise; motivation only, not implemented.
+- Hatab/Gadringer/Bösch (2022), https://doi.org/10.1109/ARFTG52954.2022.9844064; (2023), https://doi.org/10.1109/TIM.2023.3296123 — single weighted eigenproblem and covariance propagation; pinned BSD author TUG implementation as second independent oracle, not vendored into product. Uncertainty propagation not implemented.
+- Speciale (1981), https://doi.org/10.1109/MWSYM.1981.1129979 — projective matrix transform, independently derived wave-domain DUT correction in trl-multiline-research.ts. Tm=L D R; [a1m,b1m]^T=W^-1 L [a1,b1]^T; [b2,a2]^T=R W [b2m,a2m]^T. Form A and B from actual waves under two measured excitations, solve S A=B by transpose solve. No DUT S21 division, original chain default retained; actual measured same-frequency wave/chain comparison and independent reference required before adoption. Exact zero transmission software boundary tests cannot establish physical accuracy.
+- Hatab et al. (2023), https://doi.org/10.1109/OJIM.2023.3315349 — stepped impedance consistency validation; independent absolute impedance anchor still required.
+- NIST TN 2255 (2023), https://doi.org/10.6028/NIST.TN.2255 and dataset https://doi.org/10.18434/mds2-2970 — traceable physical line models/uncertainty; independent 20 dB attenuator, natural reference comparisons only.
+
+F actual CI49091107248: All-pair trace 2020/2020, but max complex S errors NIST .010630814 vs .009926797, MPI .047557207 vs .040577527, Cascade .045721929 vs .029839851; all three regressed. MPI gamma max 47.98207555 vs 52.87623871, Cascade 54.67335594 vs 61.68794518; lower gamma error is insufficient to adopt candidate. Default remains shortest-anchor. New second reference and wave comparisons pending. Published TUG API reflect offsets referenced to thru midpoint; matched-comparison conversion offset_mid=offset_ends-L0/2, no DUT alignment. Original TU Graz examples specify midpoint -100um MPI / 0 Cascade; current historical absolute-end input -100um/0 differs by 100um in sign hint, retained for like-for-like comparison and to be audited separately before physical qualification. No tolerance relaxation or new package dependencies.
 
 ## 11. 依賴導向的開發順序
 
