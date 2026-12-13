@@ -484,6 +484,12 @@ P0 TRL 無固定 GHz 上限。使用原始 WinCal RAW_DATA Anritsu MS4647B MPI 0
 
 Native SOL/SOLT 加入實際反射求解矩陣逐頻SVD rank/rcond診斷，必須滿足數值rank floor；可明示更嚴 minimum_reflection_rcond。加入 fitted standards 的 measured-domain forward reconstruction，可明示 max_standard_residual；這是 in-sample residual，不是獨立驗證。無效頻點不得發布完整 corrected SnP。三項新增邊界測試通過；原始382點 SOL/SOLT 全部與獨立wave求解一致，十二項係數最大差約4.58e-16、校正S最大差9.10e-16；750點NIST/TUG/LRL library parity亦通過。完整物理資格門檻維持未結案。
 
+### PCB 校正元件頻帶操作
+
+Cal Kit 選取已匯入 SnP 元件後，以原始頻率首末點自動填入 GHz 擬合範圍並顯示原始點數；每個 source SHA + standard kind 在本次頁面工作階段保留各自選定頻帶。這不是自動判定物理有效頻帶，也不替使用者挑最佳頻帶。擬合及成熟引擎工作檔匯出前檢查範圍不超出原始資料且包含實際樣本；最少求解樣本數沿用各算法檢查。係數 JSON 增加 bandValidation，記錄 sourceCoverage、requestedFitBandHz、實際接受樣本首末範圍 modelValidBandHz、誤差/門檻及未建立的獨立物理驗證狀態；不得外推，接受係數不代表整段連續頻率已量測驗證。元件頻帶選擇目前為 session 記憶，係數與既有 assignment 匯出另保存結果頻帶。
+
+驗證：既有352項Node測試、另新增2項不等間隔/越界/空頻段測試通過；Chrome `tests/e2e/kit_band.py` 實際匯入兩個不同頻帶S1P、切換各自設定、擬合、下載JSON核對驗證欄位及越界後禁止匯出通過。此合成fixture僅驗證操作與資料契約，不作校正精度證據。
+
 ## 11. 依賴導向的開發順序
 
 **2026-12-13 使用者指定 P0：SOLT 與 TRL 並行交付，優先於其他 A 功能。** 不等待一方完成才推進另一方。首要實際使用情境為 PCB/VNA 常用至 6 GHz，但不把 6 GHz 當成支援頻帶上限。SOLT：完整雙埠十二項，已知非理想反射/Thru、雙向獨立原始量測、明示 isolation、標準件與 Cal Kit 模型、獨立 DUT；TRL：單線完整可操作校正、reflect 條件、switch terms、line phase/branch、自然參考阻抗與平面、獨立阻抗正規化、有效頻帶、獨立 DUT；Multiline TRL 正式文獻求解與實測同步推進，不以研究近似冒充正式算法。兩線均需 Web 工作流程、原始 SHA、逐頻狀態、係數/校正結果 SnP（已知正規化條件）、診斷及驗證報告、重複匯出與回歸。校正精度須來自外部真實量測與獨立求解/實體 holdout；正式資格另需溯源及不確定度，不放寬 gate、不以合成證精度。IEEE 370、TDR、四埠擴充、RF Tools、Circuit、Desktop 非必要新增切片延後，僅修阻塞兩線或安全、回歸問題；兩項均達成明確條件下可使用的驗收後再恢復其他 A 擴充。B–F 維持必要品質驗收。這是優先順序變更，不是已完成聲明。
