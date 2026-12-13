@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.38（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.39（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -330,6 +330,8 @@ C07 determinant gate unchanged; typed rejection exposes residual and solve condi
 C07 experimental reciprocal determinant projection (diagnostic propagation only): R/sqrt(det R) preserves eigenvectors, estimates reciprocal eigenvalues under scalar nonreciprocity. Not a general measurement noise model, not a calibrated DUT, not a TUG implementation. Strict solver unchanged; 603 synthetic scalar-chain perturbation cases and public reference projected transmission comparison pending CI. Literature checked [NIST Multical](https://www.nist.gov/publications/multiline-trl-revealed), [TUG weighted eigenproblem](https://github.com/ZiadHatab/multiline-trl-calibration), [uncertainty](https://arxiv.org/abs/2301.09126). E fixed-size matrix product avoids nested map allocation in TRL; existing 10k paired benchmark digest gate retained, measured acceleration pending. No new dependencies.
 
 C07 caller-scoped prepared unknown-reflect coefficient solution: one frequency, unchanged setup, zero thru; no global identity cache, no persistent coefficients or cross-grid reuse. Apply multiple DUT matrices independently, clone returned gamma/reflect values; 201×5 synthetic DUT cases, exact equality with one-shot, mutation isolation. Paired 10k×5 benchmark retains old one-shot fallback and SHA digest gate, actual median/p95/RSS pending. Projection unit stage and NumPy stage passed CI49066421073; public projection result pending. Strict real-data qualification remains FAIL. 
+
+C07 frequency-major batch 1–16 DUTs: strict identical grid/reference, distinct thru/line/DUT sources, prepared finite-thru solution shared per frequency, per-DUT failure isolation, no persistent coefficient allocation across frequencies. Single-DUT API delegates to batch. New batch regression pending CI. Historical actual CI49065756269 TRL 10k median 1765.239→1500.514 ms (-15.00%), p95 1788.743→1519.388 ms (-15.06%), RSS155568→156820 KiB (+0.80%), identical digest; deploy preflight failed. Prepared 1005-case unit stage passed CI49066591323; latest repeat-DUT performance pending. Strict public TRL qualification remains failed.
 
 ## 11. 依賴導向的開發順序
 
