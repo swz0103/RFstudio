@@ -46,6 +46,7 @@ with tempfile.TemporaryDirectory() as td:
     modes={"fixed":cfg,"bounded_joint":dict(cfg,offset_ps_loss_gohm_s_z0=[seed,.5,50],
       reflection_offset_fit={"bounds":[lower,upper],"bounds_evidence":"TEST ONLY predeclared diagnostic bounds, not independent geometry; 50-ohm offset fixed"},
       diagnose_parameter_stability=False)}
+    modes["seeded_joint"]=dict(modes["bounded_joint"],initialization="deembed-training")
     row=dict(file=name,kind=kind,order=order,band_hz=[lo,hi],source_sha256=hashlib.sha256(raw).hexdigest())
     for mode,job in modes.items():
      try:
@@ -69,14 +70,22 @@ with tempfile.TemporaryDirectory() as td:
      assert 34<diagnostic["offset"]["delayPs"]<37
      assert 59<diagnostic["parametersSI"]["loadRealOhm"]<61
      row["explicit_lossless_offset"]=diagnostic
+     _,seeded=fit(dict(lossless,initialization="deembed-training",diagnose_parameter_stability=True))
+     assert seeded["accepted"] and seeded["maxError"]<.002 and seeded["holdout_max"]<.002
+     assert seeded["parameter_stability"]["primary_scaled_initial"]!=seeded["parameter_stability"]["alternate_scaled_initial"]
+     row["explicit_lossless_offset_seeded"]=seeded
      print(json.dumps(dict(dataset="Cal Kit measured offset mismatch targeted regression",fixed_max=row["fixed"]["maxError"],
       maxError=diagnostic["maxError"],holdout_max=diagnostic["holdout_max"],offset=diagnostic["offset"],parametersSI=diagnostic["parametersSI"])),flush=True)
     rows.append(row)
     print(json.dumps(dict(dataset="Cal Kit bounded joint case",file=name,order=order,band_hz=[lo,hi],
       fixed={k:row["fixed"].get(k) for k in ("accepted","maxError","rejection_reasons","diagnostic")},
-      joint={k:row["bounded_joint"].get(k) for k in ("accepted","maxError","rejection_reasons","diagnostic","offset","parametersSI")})),flush=True)
+      joint={k:row["bounded_joint"].get(k) for k in ("accepted","maxError","rejection_reasons","diagnostic","offset","parametersSI")},
+      seeded={k:row["seeded_joint"].get(k) for k in ("accepted","maxError","rejection_reasons","diagnostic","offset","parametersSI")})),flush=True)
 summary=dict(cases=len(rows),fixed_pass=sum(r["fixed"]["accepted"] for r in rows),
  joint_pass=sum(r["bounded_joint"]["accepted"] for r in rows),
+ seeded_joint_pass=sum(r["seeded_joint"]["accepted"] for r in rows),
+ seeded_joint_rescued=sum(not r["bounded_joint"]["accepted"] and r["seeded_joint"]["accepted"] for r in rows),
+ seeded_joint_regressed=sum(r["bounded_joint"]["accepted"] and not r["seeded_joint"]["accepted"] for r in rows),
  rescued=sum(not r["fixed"]["accepted"] and r["bounded_joint"]["accepted"] for r in rows),
  regressed=sum(r["fixed"]["accepted"] and not r["bounded_joint"]["accepted"] for r in rows),
  unchanged_rejected=sum(not r["fixed"]["accepted"] and not r["bounded_joint"]["accepted"] for r in rows),

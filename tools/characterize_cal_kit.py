@@ -52,6 +52,9 @@ def fit(config, base_dir=None):
     offset=np.array(config["offset_ps_loss_gohm_s_z0"],float)
     require(offset.shape==(3,) and np.isfinite(offset).all() and offset[0]>=0
             and offset[1]>=0 and offset[2]>0,"Explicit offset required")
+    initialization=config.get("initialization","explicit-default")
+    require(initialization in ("explicit-default","deembed-training"),"Unsupported fit initialization")
+    require(kind!="thru" or initialization=="explicit-default","Thru uses explicit physical offset initial values")
     offset_fit=config.get("reflection_offset_fit")
     offset_proof=None
     offset_fit_evidence=None
@@ -129,7 +132,34 @@ def fit(config, base_dir=None):
         require(np.isfinite(r).all(),"Nonfinite model residual")
         return np.concatenate((r.real,r.imag))
 
-    opt=least_squares(residual,initial,bounds=(lower,upper),method="trf",
+    def partition_seed(partition):
+        if initialization=="explicit-default":
+            return initial.copy()
+        # Use the known initial offset as a starting model only. Mature
+        # scikit-rf network inversion removes it from TRAINING observations.
+        # The independent held-out frequencies are never used to initialize
+        # or choose the primary fit. A singular inverse is a refusal.
+        fixture=line(freq,base_offset,z)[partition]
+        termination=rf.connect(fixture.inv,1,n[ix][partition],0)
+        if kind=="open":
+            values=termination.y[:,0,0].imag/(2*np.pi*f[partition])/unit
+        elif kind=="short":
+            values=termination.z[:,0,0].imag/(2*np.pi*f[partition])/unit
+        else:
+            values=termination.z[:,0,0]/z
+        require(np.isfinite(values).all(),"Nonfinite training deembedded termination; use independently established offset")
+        if kind in ("open","short"):
+            coeff=np.polynomial.polynomial.polyfit(xfreq[partition],values,order)
+        else:
+            mean=np.mean(values)
+            coeff=np.array([max(0.,mean.real),mean.imag])
+        seed=initial.copy()
+        seed[len(free):]=coeff
+        require(np.isfinite(seed).all(),"Invalid training-only initial coefficients")
+        return np.clip(seed,lower,upper)
+
+    primary_initial=partition_seed(train)
+    opt=least_squares(residual,primary_initial,bounds=(lower,upper),method="trf",
                       jac="3-point",x_scale="jac",loss="linear",
                       ftol=1e-12,xtol=1e-12,gtol=1e-12,max_nfev=300)
     modeled=model(opt.x)
@@ -154,7 +184,8 @@ def fit(config, base_dir=None):
     # the exact same predeclared starting values, bounds and solver options.
     stability=None
     if config.get("diagnose_parameter_stability",False):
-        other=least_squares(lambda x:residual(x,hold),initial,bounds=(lower,upper),method="trf",
+        other_initial=partition_seed(hold)
+        other=least_squares(lambda x:residual(x,hold),other_initial,bounds=(lower,upper),method="trf",
                            jac="3-point",x_scale="jac",loss="linear",
                            ftol=1e-12,xtol=1e-12,gtol=1e-12,max_nfev=300)
         other_model=model(other.x)
@@ -178,6 +209,7 @@ def fit(config, base_dir=None):
         cross=np.abs(other_model-observed)
         stability=dict(primary_parameters=pa,alternate_parameters=pb,
                        parameter_absolute_delta={k:abs(pa[k]-pb[k]) for k in pa},
+                       primary_scaled_initial=primary_initial.tolist(),alternate_scaled_initial=other_initial.tolist(),
                        primary_scaled_variables=opt.x.tolist(),alternate_scaled_variables=other.x.tolist(),
                        alternate_success=bool(other.success),alternate_rank=other_rank,
                        alternate_rcond=other_rcond,alternate_active_mask=other.active_mask.tolist(),
@@ -203,7 +235,7 @@ def fit(config, base_dir=None):
                 characterization_evidence=proof,reference_plane_evidence=plane,
                 fixed_offset_evidence=offset_proof,reflection_offset_fit_evidence=offset_fit_evidence,
                 offset_fit_mode="bounded-joint" if len(free) else "thru" if kind=="thru" else "fixed",
-                settings={"band_hz":[lo,hi],"polynomial_order":config.get("order"),"initial_offset":config["offset_ps_loss_gohm_s_z0"],"thru_bounds":config.get("thru_bounds"),"reflection_offset_fit":offset_fit,"minimum_scaled_jacobian_rcond":float(np.sqrt(np.finfo(float).eps))},
+                settings={"band_hz":[lo,hi],"polynomial_order":config.get("order"),"initial_offset":config["offset_ps_loss_gohm_s_z0"],"thru_bounds":config.get("thru_bounds"),"reflection_offset_fit":offset_fit,"initialization":initialization,"minimum_scaled_jacobian_rcond":float(np.sqrt(np.finfo(float).eps))},
                 offset=dict(delayPs=float(offset[0]),lossGohmPerS=float(offset[1]),offsetZ0=float(offset[2])),
                 referenceZ0=z,parametersSI=params,minHz=float(f[0]),maxHz=float(f[-1]),
                 points=len(f),train_points=int(train.sum()),holdout_points=int(hold.sum()),
@@ -212,7 +244,7 @@ def fit(config, base_dir=None):
                 solver_success=bool(opt.success),solver_message=str(opt.message),nfev=int(opt.nfev),
                 jacobian_rank=rank,parameter_count=len(opt.x),jacobian_rcond=rcond,
                 jacobian_singular_values=sv.tolist(),active_mask=opt.active_mask.tolist(),
-                scaled_variable_names=parameter_names,weakest_scaled_parameter_direction=weakest_direction,
+                scaled_variable_names=parameter_names,initial_scaled_variables=primary_initial.tolist(),weakest_scaled_parameter_direction=weakest_direction,
                 rejection_reasons=rejection,parameter_stability=stability,
                 physical_parameter_status="NOT_INDEPENDENTLY_VALIDATED",
                 accepted=accepted,frequency_Hz=f.tolist(),original_indices=ix.tolist(),
