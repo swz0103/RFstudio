@@ -27,6 +27,7 @@ kit_impact=load('kit-downstream-calibration-impact.json')
 kit_stability=load('kit-parameter-stability.json')
 native_nist=load('nist-2970/native-nist-attenuator.json')
 priority_trl=load('tug-single-trl-priority-band.json')
+wide_trl=load('tug-single-trl-full-band.json')
 items=[]
 if coax and tier:
  n=coax['frequency_points'];e=coax['sol_max_reference_error'];hold=coax['nominal_holdout']
@@ -81,6 +82,8 @@ if coax:
 if priority_trl:
  q=priority_trl.get('direct_mature_library',{})
  evidence['trl_priority_band']=dict(points=priority_trl.get('frequency_points'),qr_accepted=priority_trl.get('accepted'),qr_mismatches=priority_trl.get('mismatches'),qr_refused=priority_trl.get('refused'),qr_max_dut_abs_error=priority_trl.get('max_dut_abs_error'),mature_library_s_max_delta=q.get('max_reference_difference'),mature_library_coefficient_max_delta=max_terms(q.get('coefficient_max_delta')),scope='Held-out physical line with numerical solver reference; absolute line impedance not independently characterized')
+if wide_trl:
+ evidence['trl_full_measured_band']=dict(start_Hz=wide_trl.get('start_Hz'),stop_Hz=wide_trl.get('stop_Hz'),points=wide_trl.get('points'),pairs=wide_trl.get('pairs'),results=[{k:v for k,v in q.items() if k!='rows'} for q in wide_trl.get('results',[])],scope=wide_trl.get('scope'))
 if native_nist:
  q=native_nist.get('publisher_reference',{})
  points=q.get('points');within=q.get('within_published_systematic_interval')

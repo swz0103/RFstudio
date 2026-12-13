@@ -286,6 +286,30 @@ def solve(config, base_dir=None):
         result = cal.apply_cal(dut)
     require(np.array_equal(result.f,dut.f), "Solver changed original grid")
     valid = np.isfinite(result.s).all(axis=(1,2))
+    line_condition=None
+    if method=="trl":
+        # Engen-Hoer phase separation: a line and thru become degenerate
+        # at integer multiples of 180 degrees. Report the solved line's
+        # phase distance from those points, not a frequency cap or a
+        # guarantee of accuracy. A caller may explicitly require a margin.
+        transmission=cal.ideals[2].s[:,1,0]
+        phase=np.abs(np.angle(transmission,deg=True))
+        separation=np.minimum(phase,180-phase)
+        finite_phase=np.isfinite(separation)&np.isfinite(transmission)&(np.abs(transmission)>0)
+        margin=config.get("minimum_line_phase_margin_deg")
+        if margin is not None:
+            margin=positive(margin,"explicit TRL line phase margin")
+            require(margin<90,"TRL phase margin must be less than 90 degrees")
+            valid &= finite_phase & (separation>=margin)
+        else:
+            valid &= finite_phase
+        line_condition=dict(solved_phase_distance_from_180_deg=[float(v) if ok else None for v,ok in zip(separation,finite_phase)],
+                            solved_line_transmission_ri=[complex_json(v) if ok else None for v,ok in zip(transmission,finite_phase)],
+                            recommended_20deg_margin=[bool(ok and v>=20) for v,ok in zip(separation,finite_phase)],
+                            required_margin_deg=margin,
+                            scope="Solved phase separation is a conditioning indicator, not independent evidence of correct branch or accuracy")
+    else:
+        require("minimum_line_phase_margin_deg" not in config,"Single-line TRL phase margin is not applicable to this method")
     coefficients = {}
     for key,value in cal.coefs.items():
         a = np.asarray(value)
@@ -303,6 +327,7 @@ def solve(config, base_dir=None):
                   coefficients=coefficients, valid=valid.tolist(),
                   corrected_ri=[complex_json(s) if ok else None for s,ok in zip(result.s,valid)],
                   scope="Engineering library execution only; no independent physical qualification")
+    if line_condition is not None:report["line_condition"]=line_condition
     # Expose mature solver line quantities, not a bespoke impedance estimate.
     for attr,key in (("gamma","gamma_per_m_ri"),("er_eff","effective_permittivity_ri")):
         if hasattr(cal,attr):

@@ -103,6 +103,63 @@ with tempfile.TemporaryDirectory() as tmp:
  (out/'tug-single-trl-priority-band.json').write_text(json.dumps(single,indent=2,allow_nan=False))
  print(json.dumps(dict(dataset='TU Graz MPI single-line physical phase hint',**{k:v for k,v in single.items() if k not in ('files','rows')})),flush=True)
 
+ # Wideband single-line TRL: test EVERY original MPI point (0.2–150 GHz),
+ # each of four physical line differences independently. Compare the
+ # measured 5250um DUT against NIST mTRL at the same virtual midpoint.
+ # No oracle-assisted branch hints, no selected best pair, no interpolation.
+ from calibration_engine import write_verified_touchstone
+ sw_files=[write_verified_touchstone(n,Path(tmp),'full-'+name) for name,n in zip(['forward','reverse'],st)]
+ full_reference=cal.apply_cal(lines[-1])
+ full_f=lines[0].f
+ full=[]
+ for j in range(1,5):
+  length=lengths[j]
+  cfg=dict(method='trl',lines=[str(Path(tmp)/list(FILES)[0]),str(Path(tmp)/list(FILES)[j])],lengths_m=[0.,length],
+      reflect=str(Path(tmp)/'MPI_short.s2p'),dut=str(Path(tmp)/'MPI_line_5250u.s2p'),
+      reflect_sign=-1,reflect_offset_m=0.,er_est=5.,reference_plane_evidence='Virtual midpoint of physical 200um line; NIST comparison uses relative lengths and -100um reflect hint',
+      natural_reference={'ohms':50,'target_ohms':50,'evidence':'TEST ONLY common natural reference label; actual absolute Zc not characterized'},
+      isolation={'state':'explicit-zero'},switch_terms={'state':'measured','forward':str(sw_files[0]),'reverse':str(sw_files[1])})
+  rec=dict(line_difference_m=length,original_points=len(full_f),rows=[])
+  try:
+   result,rrpt=mature_solve(cfg)
+   np.testing.assert_array_equal(result.f,full_f)
+   ideal=rf.media.DefinedGammaZ0(frequency=lines[0].frequency,z0=50,gamma=1j*2*np.pi*full_f*np.sqrt(5.)/299792458).line(length,unit='m')
+   baseline=rf.TRL(measured=[lines[0],short,lines[j]],ideals=[None,-1,ideal],switch_terms=st)
+   baseline.run();baseline_result=baseline.apply_cal(lines[-1])
+   valid=np.array(rrpt['valid'],bool);condition=rrpt['line_condition']
+   margin=np.array(condition['recommended_20deg_margin'],bool)
+   assert len(valid)==len(margin)==len(full_f)
+   delta=np.max(abs(result.s-baseline_result.s),axis=(1,2))
+   other=np.max(abs(result.s-full_reference.s),axis=(1,2))
+   np.testing.assert_allclose(result.s[valid],baseline_result.s[valid],rtol=1e-8,atol=1e-10)
+   gated,gated_report=mature_solve(dict(cfg,minimum_line_phase_margin_deg=20.))
+   np.testing.assert_array_equal(gated_report['valid'],valid&margin)
+   np.testing.assert_array_equal(gated.s,result.s)
+   for i,f in enumerate(full_f):
+    rec['rows'].append(dict(original_index=i,frequency_Hz=float(f),finite_valid=bool(valid[i]),phase_margin_20deg=bool(margin[i]),
+        phase_distance_deg=condition['solved_phase_distance_from_180_deg'][i],
+        library_delta=float(delta[i]) if np.isfinite(delta[i]) else None,
+        max_complex_delta_vs_multiline=float(other[i]) if np.isfinite(other[i]) else None,
+        corrected_ri=rrpt['corrected_ri'][i]))
+   rec.update(valid=int(valid.sum()),phase_margin_pass=int((valid&margin).sum()),
+       library_max_delta=float(delta[valid].max()) if valid.any() else None,
+       max_delta_vs_multiline=float(other[valid].max()) if valid.any() else None,
+       max_delta_vs_multiline_in_margin=float(other[valid&margin].max()) if (valid&margin).any() else None,
+       scope='Same measured held-out line, different calibration standard subsets; not independent characterized DUT truth')
+  except (ValueError,np.linalg.LinAlgError) as e:
+   rec.update(valid=0,phase_margin_pass=0,diagnostic=str(e))
+   rec['rows']=[dict(original_index=i,frequency_Hz=float(f),finite_valid=False,diagnostic=str(e)) for i,f in enumerate(full_f)]
+  full.append(rec)
+  print(json.dumps(dict(dataset='TU Graz MPI wideband single-line TRL',**{k:v for k,v in rec.items() if k!='rows'})),flush=True)
+ assert all(len(q['rows'])==len(full_f) for q in full)
+ assert any(q.get('valid',0)>0 for q in full)
+ wide=dict(source='WinCal raw measurements of MPI standards, Anritsu MS4647B',revision=REV,files=meta,
+     start_Hz=float(full_f[0]),stop_Hz=float(full_f[-1]),points=len(full_f),pairs=len(full),
+     scope='Full measured grid, every pair reported, scikit-rf library parity and cross-method mTRL comparison at virtual midpoint; no absolute Zc or physical uncertainty qualification',
+     results=full)
+ (out/'tug-single-trl-full-band.json').write_text(json.dumps(wide,indent=2,allow_nan=False))
+ print(json.dumps(dict(dataset='TU Graz MPI full-band TRL coverage',start_Hz=wide['start_Hz'],stop_Hz=wide['stop_Hz'],points=wide['points'],pairs=wide['pairs'],cases=sum(len(q['rows']) for q in full),valid=sum(q['valid'] for q in full),phase_margin_pass=sum(q['phase_margin_pass'] for q in full))),flush=True)
+ 
  # Real browser workflow with the original measured paired Reflect and
  # original full-length Thru/Line/DUT files. Only switch S1P are lossless
  # extracted representations of the pinned measured switch-term channels.
