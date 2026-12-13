@@ -32,7 +32,7 @@ export function initTrlResearch(access:Access):()=>void{
  const planeEvidence=document.createElement('input');planeEvidence.id='trlVerifyPlaneEvidence';planeEvidence.maxLength=240;field('Matching DUT reference plane evidence',planeEvidence);
  const verify=document.createElement('button');verify.id='trlVerifyRun';verify.type='button';verify.textContent='Export independent DUT verification';refFields.append(verify);status.after(refFields);
  const nativeEr=number('trlLocalEr'),nativeOffset=number('trlLocalReflectOffset');nativeOffset.value='0';field('本機求解：獨立有效介電常數估值',nativeEr);field('本機 LRL Reflect offset (mm，相對短線兩端，負值朝 VNA)',nativeOffset);
- const nativeMargin=number('trlLocalPhaseMargin');nativeMargin.min='0';nativeMargin.max='90';nativeMargin.value='20';field('本機單線 TRL 最小相位裕度 (°；留空不啟用)',nativeMargin);
+ const nativeMargin=number('trlLocalPhaseMargin');nativeMargin.min='0';nativeMargin.max='90';nativeMargin.placeholder='建議 20';field('本機單線 TRL 最小相位裕度 (°；留空不啟用)',nativeMargin);
  nums[0].addEventListener('input',()=>{nativeMargin.disabled=Number(nums[0].value)!==0;});nativeMargin.disabled=Number(nums[0].value)!==0;
  const nativePlane=document.createElement('input');nativePlane.id='trlLocalPlane';nativePlane.maxLength=500;field('本機輸出參考平面證據',nativePlane);
  const nativeVerify=document.createElement('input');nativeVerify.type='checkbox';nativeVerify.id='trlLocalVerify';field('本機求解後要求獨立 DUT 全頻通過才輸出',nativeVerify);
