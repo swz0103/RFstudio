@@ -152,6 +152,9 @@ jobs:
           python tests/e2e/public_plot_reference.py
           python tests/e2e/public_one_port_reference.py
           python tests/e2e/public_solt_reference.py
+      - name: Verify published multiline evidence completeness and wave equivalence
+        if: always()
+        run: python tests/validate_multiline_evidence.py
       - name: Validate experimental Cal Kit refinement on measured holdouts
         if: always()
         run: RF_KIT_REFINEMENT=1 python tests/reference_kit_broadband.py

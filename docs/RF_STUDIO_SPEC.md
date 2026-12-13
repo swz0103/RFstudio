@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.63（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.64（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -396,6 +396,8 @@ E joint research now reuses the already computed raw chain ratios and condition 
 - NIST TN 2255 (2023), https://doi.org/10.6028/NIST.TN.2255 and dataset https://doi.org/10.18434/mds2-2970 — traceable physical line models/uncertainty; independent 20 dB attenuator, natural reference comparisons only.
 
 F actual CI49091107248: All-pair trace 2020/2020, but max complex S errors NIST .010630814 vs .009926797, MPI .047557207 vs .040577527, Cascade .045721929 vs .029839851; all three regressed. MPI gamma max 47.98207555 vs 52.87623871, Cascade 54.67335594 vs 61.68794518; lower gamma error is insufficient to adopt candidate. Default remains shortest-anchor. New second reference and wave comparisons pending. Published TUG API reflect offsets referenced to thru midpoint; matched-comparison conversion offset_mid=offset_ends-L0/2, no DUT alignment. Original TU Graz examples specify midpoint -100um MPI / 0 Cascade; current historical absolute-end input -100um/0 differs by 100um in sign hint, retained for like-for-like comparison and to be audited separately before physical qualification. No tolerance relaxation or new package dependencies.
+
+F separate author-plane tests use MPI midpoint -100um -> ends 0, Cascade midpoint 0 -> ends +100um, historical offset comparison retained. Both NIST and published TUG references run on identical calibration lines, DUT excluded. All wave outputs/refusals and reference errors retained before separate fail-closed evidence completeness check; eight reports, no qualification gate relaxation. Default chain diagnostic contract unchanged to preserve benchmark digest. New results pending CI.
 
 ## 11. 依賴導向的開發順序
 

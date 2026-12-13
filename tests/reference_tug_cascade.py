@@ -43,3 +43,8 @@ with tempfile.TemporaryDirectory() as tmp:
  alternative=compare_joint(lines[:5],short,lines[-1],[200e-6,450e-6,900e-6,1800e-6,3500e-6],0,None,method='all-pair-trace')
  (out/'tug-cascade-all-pair-trace.json').write_text(json.dumps(alternative,indent=2,allow_nan=False))
  print(json.dumps(dict(dataset='TU Graz cascade all-pair trace research',**{k:v for k,v in alternative.items() if k!='rows'})),flush=True)
+
+ # Author example offset is from the midpoint; translate to the product end convention.
+ author_plane=compare_joint(lines[:5],short,lines[-1],[200e-6,450e-6,900e-6,1800e-6,3500e-6],100e-6,None)
+ (out/'tug-cascade-author-plane.json').write_text(json.dumps(author_plane,indent=2,allow_nan=False))
+ print(json.dumps(dict(dataset='TU Graz cascade author plane research',**{k:v for k,v in author_plane.items() if k!='rows'})),flush=True)

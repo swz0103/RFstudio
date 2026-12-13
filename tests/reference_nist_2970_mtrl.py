@@ -206,6 +206,10 @@ def main():
     (a.output/'rf-studio-multiline-research.json').write_text(json.dumps(product,indent=2,allow_nan=False))
     report['rf_studio_multiline_research']={k:v for k,v in product.items() if k!='rows'}
     from reference_multiline_joint import compare_joint
+    independent_shortest=compare_joint([network(f,data[name]) for name in LINES],network(f,data[REFLECT]),network(f,data[DUT]),
+                              [mm*1e-3 for mm in LINES.values()],0,switches,velocity=(2.8e8,3.1e8),er_est=1)
+    (a.output/'rf-studio-shortest-dual-reference.json').write_text(json.dumps(independent_shortest,indent=2,allow_nan=False))
+    report['rf_studio_shortest_dual_reference']={k:v for k,v in independent_shortest.items() if k!='rows'}
     alternative=compare_joint([network(f,data[name]) for name in LINES],network(f,data[REFLECT]),network(f,data[DUT]),
                               [mm*1e-3 for mm in LINES.values()],0,switches,method='all-pair-trace',velocity=(2.8e8,3.1e8),er_est=1)
     (a.output/'rf-studio-all-pair-trace.json').write_text(json.dumps(alternative,indent=2,allow_nan=False))
