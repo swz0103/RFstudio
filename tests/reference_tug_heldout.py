@@ -322,11 +322,30 @@ with tempfile.TemporaryDirectory() as tmp:
   assert job['method']=='trl' and job['dut']['sha256']==ids[3]
   trl,trl_report=run_local_job(tmp,'trl-browser-local',trl_bytes)
   np.testing.assert_array_equal(trl_report['original_indices'],np.flatnonzero(band));np.testing.assert_allclose(trl.s,expected,rtol=1e-8,atol=1e-10)
+  # Explicit native TRL conditioning gate must survive Web manifest export.
+  margin=page.locator('#trlLocalPhaseMargin');assert margin.is_enabled()
+  assert 'minimum_line_phase_margin_deg' not in job
+  margin.fill('90');page.locator('#trlLocalJob').click()
+  assert '小於 90°' in page.locator('#trlStatus').text_content()
+  margin.fill('20')
+  gated_job=json.loads(download_button('#trlLocalJob'))
+  assert gated_job['minimum_line_phase_margin_deg']==20 and gated_job['method']=='trl'
+  manifest=Path(tmp)/'trl-web-phase-gate.json';manifest.write_text(json.dumps(gated_job),encoding='utf-8')
+  dest=Path(tmp)/'trl-web-phase-gate-out'
+  call=subprocess.run([sys.executable,str(ROOT/'tools/calibration_engine.py'),str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
+  report=json.loads((dest/'calibration.json').read_text(encoding='utf-8'))
+  expected_valid=np.asarray(trl_report['valid'])&np.asarray(trl_report['line_condition']['recommended_20deg_margin'])
+  np.testing.assert_array_equal(report['valid'],expected_valid)
+  assert bool(call.returncode==0)==bool(expected_valid.all())
+  assert (dest/'corrected.s2p').exists()==bool(expected_valid.all())
   page.locator('#trlThruM').fill('.2');page.locator('#trlLineM').fill('3.5');page.locator('#trlPlane').select_option('thru-ends')
+  assert margin.is_disabled()
+
   page.locator('#trlLocalEr').fill('5');page.locator('#trlLocalPlane').fill('Short-line ends; test-only impedance label')
   page.locator('#trlTargetZ').fill('75')
   page.locator('#trlAttest').check();page.locator('#trlReferenceAttest').check()
   lrl_bytes=download_button('#trlLocalJob');assert json.loads(lrl_bytes)['method']=='lrl'
+  assert 'minimum_line_phase_margin_deg' not in json.loads(lrl_bytes)
   lrl,lrl_report=run_local_job(tmp,'lrl-browser-local',lrl_bytes)
   idx=np.flatnonzero(band)
   lrl_oracle=NISTMultilineTRL(measured=[lines[0][idx],short[idx],lines[4][idx]],Grefls=[-1],l=[200e-6,3500e-6],er_est=5.,refl_offset=[0.],ref_plane=0,z0_line=50,z0_ref=75,switch_terms=(st[0][idx],st[1][idx]))
