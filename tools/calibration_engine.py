@@ -333,6 +333,19 @@ def solve(config, base_dir=None):
             "DUT bytes must not be used as a standard")
     measured_hashes=[v for k,v in source.items() if k.startswith(("measured_","line_")) or k.startswith("reflect")]
     require(len(set(measured_hashes))==len(measured_hashes),"Distinct original measured standard bytes required")
+    if method=="solt" and "isolation" in source:
+        # A matched-load pair may legitimately supply both reflection and
+        # leakage observations, but only when explicitly identified as such.
+        # Other calibration roles must not silently double as isolation.
+        reused=[k for k,v in source.items() if k!="isolation" and v==source["isolation"]]
+        if reused:
+            role=config["isolation"].get("shared_matched_load_role")
+            require(reused==[role] and role.startswith("measured_")
+                    and not role.startswith(("measured_thru_","measured_reflect_pairs_")),
+                    "Isolation source reuse requires an explicit paired matched-load observation")
+            index=int(role.removeprefix("measured_"))
+            require(index<len(measured)-n_thrus and np.all(ideals[index].s==0),
+                    "Shared isolation must be a characterized ideal matched-load pair")
     # Keep warnings; no automatic retries or substitutions.
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
