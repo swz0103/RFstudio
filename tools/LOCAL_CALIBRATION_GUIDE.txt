@@ -1,0 +1,32 @@
+RF Studio — 本機成熟校正引擎（Engineering preview）
+
+1. 使用 RF Studio Web 匯入原始 SnP，於 SOL／SOLT／TRL／mTRL／Cal Kit
+   工作區選擇來源、輸入獨立特性及參考平面證據，匯出本機工作檔 JSON。
+   此 JSON 只含原始檔名、SHA-256、設定與證據，不含原始量測資料。
+2. 將 JSON 與原始 SnP 檔案放在同一資料夾，檔名與原始內容不可變更。
+   請使用具獨立校正／特性量測的資料當 Known Standard。
+3. 安裝官方 Python 3.12（Windows），解壓本工具到自己可寫入的資料夾。
+   PowerShell 在本工具目錄執行一次：
+   .\run-calibration.ps1 -Manifest "D:\RF\solt-local-job.json" -OutputDirectory "D:\RF\result-1" -InstallDependencies
+   只有明確指定 InstallDependencies 時會安裝固定版本的公開依賴。
+   之後同樣指令省略 -InstallDependencies；本機計算不連線。
+   若組織不允許執行 PowerShell 腳本，請遵守政策，使用下方 Python 命令。
+4. Python 3.12 直接命令（跨平台）：
+   python -m venv .venv-calibration
+   # 使用該虛擬環境 Python；Windows 為 .venv-calibration\Scripts\python.exe，
+   # Linux/macOS 為 .venv-calibration/bin/python
+   <venv-python> -m pip install -r requirements-calibration.txt
+   <venv-python> calibration_engine.py "D:/RF/solt-local-job.json" "D:/RF/result-1"
+   <venv-python> characterize_cal_kit.py "D:/RF/cal-kit-local-job.json" "D:/RF/kit-result-1"
+   注意：<venv-python> 是佔位符，須替換為實際路徑。
+5. 每次使用新的輸出目錄。校正會產生 calibration.json（全部頻點與係數；
+   頻帶裁切保留原始索引），全部有效才輸出 corrected.s1p/s2p。
+   Cal Kit 產生 kit-fit.json，通過擬合及 rank 條件才輸出 fitted-model.s1p/s2p。
+   兩種 SnP 均驗證 RI 重新讀取一致才發布。將 corrected SnP 匯回 Web 繪圖，
+   kit-fit.json 匯回 Cal Kit 工作區核對原始來源與模型。
+6. TRL：零長 Thru、相同 Reflect、獨立相速度估值／自然參考阻抗證據。
+   LRL/mTRL：使用實體線長，短線兩端為輸出面；Reflect offset 依 scikit-rf
+   定義（負值朝 VNA）。請確認符號和實體參考平面。
+   必須明示 Switch Terms、Isolation；不可用未知阻抗假裝 50 Ω。
+   各方法均為工程用途，數值一致性不等於物理量測精度認證。
+   原始資料及計算報告不應提交到版本控制或傳到外部服務。

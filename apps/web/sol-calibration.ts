@@ -9,6 +9,7 @@ import {correctedNetwork,type SolSelection} from '../../packages/calibration/ses
 import type {OnePortRow} from '../../packages/calibration/one-port';
 import {writeTouchstone} from '../../packages/project/touchstone-writer';
 import {csvCell} from '../../packages/format/csv';
+import {localJobSources,localJobEvidence} from '../../packages/project/local-calibration-job';
 import {download} from './browser-export';
 interface Access {sources:()=>readonly Source[];lookup:(id:string)=>ParsedView|undefined;run:(task:()=>Promise<void>)=>Promise<void>}
 const ids=['solKnownShort','solKnownLoad','solKnownOpen','solMeasuredShort','solMeasuredLoad','solMeasuredOpen','solDut'];
@@ -21,7 +22,14 @@ export function initSolCalibration(access:Access):()=>void{
  const coefficientCache=new SolCoefficientCache();
  let signature='';
  const compare=get<HTMLButtonElement>('solCompare');
- const ready=()=>{csv.disabled=snp.disabled=compare.disabled=selects.some(s=>!s.value);modelButton.disabled=!selects[6].value;};
+ const local=document.createElement('div');local.className='analysis-fields';
+ const localField=(id:string,label:string)=>{const l=document.createElement('label'),q=document.createElement('input');q.id=id;q.maxLength=500;l.textContent=label;l.append(q);local.append(l);return q;};
+ const knownProof=localField('solLocalKnownEvidence','已知標準件特性來源'),planeProof=localField('solLocalPlaneEvidence','校正參考平面');
+ const grid=document.createElement('select');grid.id='solLocalGrid';grid.append(new Option('Exact full grid','exact'),new Option('Exact known subset','exact-subset'));const l=document.createElement('label');l.textContent='Known grid policy';l.append(grid);local.append(l);
+ const native=document.createElement('button');native.type='button';native.id='solLocalJob';native.textContent='匯出 scikit-rf 本機 SOL 工作檔';local.append(native);status.after(local);
+ native.onclick=()=>{try{if(selects.some(q=>!q.value))throw Error('Select all standards and DUT');const src=localJobSources(access.sources()),files=selects.map(q=>src(q.value,1));const job={method:'sol',known:files.slice(0,3),measured:files.slice(3,6),dut:files[6],known_grid:grid.value,known_standard_evidence:localJobEvidence(knownProof.value,'characterized standard evidence'),reference_plane_evidence:localJobEvidence(planeProof.value,'reference plane evidence')};download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'sol-local-job.json');status.textContent='本機 SOL 工作檔已匯出；求解前核對原始檔 SHA-256';}catch(e){status.textContent=e instanceof Error?e.message:String(e);}};
+
+ const ready=()=>{csv.disabled=snp.disabled=compare.disabled=native.disabled=selects.some(s=>!s.value);modelButton.disabled=!selects[6].value;};
  for(const [i,s] of selects.entries())s.onchange=()=>{if(i<6)coefficientCache.clear();status.textContent=i<6?'標準件已變更；下次匯出重新求解':'DUT 已變更；若標準未變則重用係數';ready();};
  function selection():SolSelection{
   const n=selects.map(s=>{const net=access.lookup(s.value)?.net;if(!net||net.ports!==1)throw Error('請選擇有效的一埠來源');return net;});

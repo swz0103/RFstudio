@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import json
 import warnings
+import tempfile
 from pathlib import Path
 import numpy as np
 import scipy
@@ -253,6 +254,21 @@ def solve(config, base_dir=None):
     result.z0 = target
     return result,report
 
+def write_verified_touchstone(network, output_directory, stem):
+    """Publish only after a byte-serialized RI file reproduces all samples.
+    The temporary file is not a deliverable and is removed on failure."""
+    output_directory=Path(output_directory)
+    final=output_directory/f"{stem}.s{network.nports}p"
+    require(not final.exists(),"Refuse to overwrite output")
+    with tempfile.TemporaryDirectory(dir=output_directory) as td:
+        path=Path(td)/final.name
+        network.frequency.unit="hz"
+        network.write_touchstone(str(path),form="ri",write_z0=False,write_noise=False,format_spec_freq="{:.17g}",format_spec_A="{:.17g}",format_spec_B="{:.17g}")
+        reread=rf.Network(str(path))
+        require(np.array_equal(reread.f,network.f) and np.array_equal(reread.s,network.s) and np.array_equal(reread.z0,network.z0), "Touchstone round-trip mismatch; no output published")
+        path.rename(final)
+    return final
+
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
@@ -265,10 +281,7 @@ def main():
     args.output_directory.mkdir(parents=True,exist_ok=False)
     (args.output_directory/"calibration.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
     if all(report["valid"]):
-        result.frequency.unit="hz"
-        result.write_touchstone(str(args.output_directory/"corrected"),form="ri",write_z0=False,write_noise=False,format_spec_freq="{:.17g}",format_spec_A="{:.17g}",format_spec_B="{:.17g}")
-        exported=rf.Network(str(args.output_directory/f"corrected.s{result.nports}p"))
-        require(np.array_equal(exported.f,result.f) and np.array_equal(exported.s,result.s) and np.array_equal(exported.z0,result.z0), "Corrected Touchstone round-trip mismatch")
+        write_verified_touchstone(result,args.output_directory,"corrected")
     else:
         raise SystemExit("Invalid frequencies; see calibration.json. No corrected Touchstone.")
 

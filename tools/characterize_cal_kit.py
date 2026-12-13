@@ -13,7 +13,7 @@ import scipy
 from scipy.optimize import least_squares
 import skrf as rf
 from skrf.media import DistributedCircuit
-from calibration_engine import require, evidence, read_network, positive, complex_json
+from calibration_engine import require, evidence, read_network, positive, complex_json, write_verified_touchstone
 
 
 def line(freq, offset, z):
@@ -143,10 +143,7 @@ def main():
     a.output_directory.mkdir(parents=True,exist_ok=False)
     (a.output_directory/"kit-fit.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
     if report["accepted"]:
-        model.frequency.unit="hz"
-        model.write_touchstone(str(a.output_directory/"fitted-model"),form="ri",write_z0=False,write_noise=False,format_spec_freq="{:.17g}",format_spec_A="{:.17g}",format_spec_B="{:.17g}")
-        exported=rf.Network(str(a.output_directory/f"fitted-model.s{model.nports}p"))
-        require(np.array_equal(exported.f,model.f) and np.array_equal(exported.s,model.s) and np.array_equal(exported.z0,model.z0), "Fitted Touchstone round-trip mismatch")
+        write_verified_touchstone(model,a.output_directory,"fitted-model")
     else:
         raise SystemExit("Model refused; preserve characterized data-based standard and inspect diagnostics.")
 
