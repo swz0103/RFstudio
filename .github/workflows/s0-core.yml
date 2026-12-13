@@ -46,6 +46,7 @@ jobs:
           "$RUNNER_TEMP/rf-reference/bin/python" -m pip install numpy==2.3.5
           "$RUNNER_TEMP/rf-reference/bin/python" tests/reference_network_matrix.py
           "$RUNNER_TEMP/rf-reference/bin/python" tests/reference_two_port.py
+          "$RUNNER_TEMP/rf-reference/bin/python" tests/reference_line_characterization.py
       - name: Same-runner per-feature performance comparison against parent
         run: |
           BASE=$(git rev-parse HEAD^)
