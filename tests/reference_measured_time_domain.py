@@ -97,8 +97,21 @@ with tempfile.TemporaryDirectory() as tmp:
                 np.testing.assert_allclose([complex(float(r['gated_real']),float(r['gated_imag'])) for r in gated],cx(q['gate']['value']),rtol=1e-8,atol=1e-10)
                 np.testing.assert_allclose([complex(float(r['original_real']),float(r['original_imag'])) for r in gated],n.s[:,1,0],rtol=1e-8,atol=1e-10)
                 page.locator('#tdWindow').select_option('hann');assert page.locator('#tdCsv').is_disabled() and page.locator('#tdGate').is_disabled()
+                page.locator('#tdTrace').select_option('0:0');page.locator('#tdLowWindow').select_option('rectangular')
+                assert page.locator('#tdLowCsv').is_disabled()
+                page.locator('#tdLowRun').click()
+                page.wait_for_function("document.querySelector('#tdStatus').textContent.includes('lowpass FFT points') && !document.querySelector('main > .bar').inert")
+                low=exported('#tdLowCsv');qlo=next(r for r in payload['low'] if r['row']==0 and r['col']==0 and r['window']=='rectangular')
+                assert len(low)==qlo['fftPoints'] and all(r['dc_source']=='file' and r['source_sha256']==report['sha256'] for r in low)
+                for key,field in [('time_s','timeSeconds'),('impulse_discrete','impulse'),('step','step')]:
+                    np.testing.assert_allclose([float(r[key]) for r in low],qlo[field],rtol=1e-8,atol=1e-10)
+                for r,z in zip(low,qlo['apparentOhms']):
+                    if z is None:assert r['apparent_ohm']==''
+                    else:assert np.isclose(float(r['apparent_ohm']),z,rtol=1e-8,atol=1e-10)
+                page.locator('#tdLowMetric').select_option('ohms');assert page.locator('#tdPlot svg').count()==1
+                page.locator('#tdDc').fill('0');assert page.locator('#tdLowCsv').is_disabled()
                 assert not errors,errors;browser.close()
-                report['browser']=dict(time_points=N,gated_frequency_points=len(gated),stale_result_invalidated=True)
+                report['browser']=dict(time_points=N,gated_frequency_points=len(gated),stale_result_invalidated=True,lowpass_points=len(low))
         reports.append(report)
 out=ROOT/'release/public-solt';out.mkdir(parents=True,exist_ok=True)
 report=dict(scope='measured frequency inputs, mathematical comparison only; not independent measured time response or IEEE 370 qualification',reports=reports,issues=issues)
