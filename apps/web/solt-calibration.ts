@@ -2,32 +2,53 @@ import {SoltResultCache} from '../../packages/calibration/solt-result-cache';
 import {type Source,sourceLabel} from '../../packages/model/source';
 import type {ParsedView} from '../../packages/model/dataset';
 import {prepareSolt,type SoltInputs} from '../../packages/calibration/solt-session';
-import {calibrateSolt,type SoltRow} from '../../packages/calibration/solt-sweep';
+import {calibrateSolt,calibrateSeparateSoltBatch,type SoltRow,type SeparateSoltSelection} from '../../packages/calibration/solt-sweep';
 import {soltComparisonCsv,soltDiagnosticCsv,soltTouchstone} from '../../packages/calibration/solt-export';
 import {download} from './browser-export';
 interface Access {sources:()=>readonly Source[];lookup:(id:string)=>ParsedView|undefined;run:(task:()=>Promise<void>)=>Promise<void>}
 const measuredIds=['soltMeasuredShort','soltMeasuredLoad','soltMeasuredOpen','soltMeasuredThru','soltDut'];
+const separateIds=(kind:'Measured'|'Known')=>['Short','Load','Open'].map(k=>[1,2].map(p=>'solt'+kind+k+'P'+p) as [string,string]);
 const knownIds=['soltKnownShort','soltKnownLoad','soltKnownOpen','soltKnownThru'];
 export function initSoltCalibration(access:Access):()=>void{
  const get=<T extends HTMLElement>(id:string)=>{const e=document.getElementById(id);if(!e)throw Error('SOLT 介面不完整');return e as T;};
  const select=(id:string)=>get<HTMLSelectElement>(id);
- const standard=select('soltStandardMode'),iso=select('soltIsolationMode'),status=get('soltStatus');
- const sources=[...measuredIds,...knownIds,'soltIsolation'].map(select);
+ const reflect=select('soltReflectMode'),standard=select('soltStandardMode'),iso=select('soltIsolationMode'),status=get('soltStatus');
+ const pairs=separateIds('Measured'),knownPairs=separateIds('Known'),oneIds=[...pairs.flat(),...knownPairs.flat()];
+ const sources=[...measuredIds,...knownIds,'soltIsolation',...oneIds].map(select);
  const buttons=['soltCsv','soltS2p','soltCompare'].map(id=>get<HTMLButtonElement>(id));
  let signature='';const cache=new SoltResultCache();
  function ready(){
-  const required=[...measuredIds,...(standard.value==='known'?knownIds:[]),...(iso.value==='measured'?['soltIsolation']:[])];
-  for(const id of knownIds)get(id+'Field').hidden=standard.value!=='known';
+  const sep=reflect.value==='separate';
+  // Separate S1P mode deliberately requires characterized reference files.
+  (standard.querySelector('option[value="ideal"]') as HTMLOptionElement).disabled=sep;
+  if(sep&&standard.value==='ideal')standard.value='';
+  const required=[...(sep?pairs.flat():measuredIds.slice(0,3)),...measuredIds.slice(3),...(standard.value==='known'?[...(sep?knownPairs.flat():knownIds.slice(0,3)),knownIds[3]]:[]),...(iso.value==='measured'?['soltIsolation']:[])];
+  for(const id of measuredIds.slice(0,3))get(id+'Field').hidden=sep;
+  for(const id of knownIds.slice(0,3))get(id+'Field').hidden=sep||standard.value!=='known';
+  get(knownIds[3]+'Field').hidden=standard.value!=='known';
+  for(const id of pairs.flat())get(id+'Field').hidden=!sep;
+  for(const id of knownPairs.flat())get(id+'Field').hidden=!sep||standard.value!=='known';
   get('soltIsolationField').hidden=iso.value!=='measured';
   for(const b of buttons)b.disabled=!standard.value||!iso.value||required.some(id=>!select(id).value);
  }
- for(const s of [...sources,standard,iso])s.onchange=()=>{status.textContent='設定已變更；匯出時重新校正';ready();};
- const net=(id:string)=>{const n=access.lookup(select(id).value)?.net;if(!n||n.ports!==2)throw Error('請選擇有效二埠來源：'+id);return n;};
+ for(const s of [...sources,standard,iso,reflect])s.onchange=()=>{cache.clear();status.textContent='設定已變更；匯出時重新校正';ready();};
+ const net=(id:string)=>{const n=access.lookup(select(id).value)?.net;if(!n||n.ports!==(oneIds.includes(id)?1:2))throw Error('請選擇有效來源：'+id);return n;};
  async function run(format:'csv'|'s2p'|'compare'){
   try{
    if(buttons.some(b=>b.disabled))throw Error('請完成 SOLT 設定');
    if(standard.value!=='ideal'&&standard.value!=='known'||iso.value!=='measured'&&iso.value!=='explicit-zero')throw Error('SOLT 模式須明示');
-   const input:SoltInputs={standardMode:standard.value,measured:measuredIds.slice(0,3).map(net),measuredThru:net(measuredIds[3]),dut:net(measuredIds[4]),known:standard.value==='known'?knownIds.slice(0,3).map(net):undefined,knownThru:standard.value==='known'?net(knownIds[3]):undefined,isolation:iso.value==='measured'?{kind:'measured',network:net('soltIsolation')}:{kind:'explicit-zero'}};
+   if(reflect.value==='separate'){
+    if(standard.value!=='known')throw Error('Separate S1P requires characterized known standards');
+    const dut=net('soltDut'),input:SeparateSoltSelection={known:knownPairs.map(p=>[net(p[0]),net(p[1])]),measured:pairs.map(p=>[net(p[0]),net(p[1])]),knownThru:net('soltKnownThru'),measuredThru:net('soltMeasuredThru'),duts:[dut],isolation:iso.value==='measured'?{kind:'measured',network:net('soltIsolation')}:{kind:'explicit-zero'}};
+    const provenance=JSON.stringify({mode:'separate-s1p',standardMode:'known',order:['short','load','open'],portOrder:[1,2],known:input.known.map(p=>p.map(n=>n.sourceId)),measured:input.measured.map(p=>p.map(n=>n.sourceId)),knownThru:input.knownThru.sourceId,measuredThru:input.measuredThru.sourceId,dut:dut.sourceId,isolation:input.isolation.kind,isolationSource:input.isolation.kind==='measured'?input.isolation.network.sourceId:null,qualification:'engineering research; not physical accuracy certification'});
+    let rows=cache.lookupSeparate(input);const reused=rows!==undefined;
+    if(!rows){const fresh:SoltRow[]=[];let last=performance.now();for(const q of calibrateSeparateSoltBatch(input)){fresh.push(q.rows[0]);if(performance.now()-last>=16){status.textContent='SOLT '+fresh.length+' / '+dut.freqHz.length;await new Promise<void>(resolve=>setTimeout(resolve,0));last=performance.now();}}rows=cache.rememberSeparate(input,fresh);}
+    const invalid=rows.filter(q=>q.status==='invalid').length;
+    const result=format==='s2p'?soltTouchstone(dut,rows,provenance):format==='csv'?soltDiagnosticCsv(dut,rows,provenance):soltComparisonCsv(dut,rows);
+    download(new Blob([format==='s2p'?'':'\ufeff',result],{type:format==='s2p'?'text/plain':'text/csv;charset=utf-8'}),format==='s2p'?'solt-corrected.s2p':format==='csv'?'solt-diagnostics.csv':'solt-before-after.csv');
+    status.textContent='Separate S1P SOLT 已匯出 '+rows.length+' 頻點；無效 '+invalid+' | '+(reused?'Result Cache hit':'Calculated');return;
+   }
+   const input:SoltInputs={standardMode:standard.value,measured:measuredIds.slice(0,3).map(id=>net(id)),measuredThru:net(measuredIds[3]),dut:net(measuredIds[4]),known:standard.value==='known'?knownIds.slice(0,3).map(id=>net(id)):undefined,knownThru:standard.value==='known'?net(knownIds[3]):undefined,isolation:iso.value==='measured'?{kind:'measured',network:net('soltIsolation')}:{kind:'explicit-zero'}};
    const provenance=JSON.stringify({mode:'two-port',standardMode:input.standardMode,isolation:input.isolation.kind,isolationSource:input.isolation.kind==='measured'?input.isolation.network.sourceId:null,measured:input.measured.map(n=>n.sourceId),measuredThru:input.measuredThru.sourceId,dut:input.dut.sourceId,known:input.known?.map(n=>n.sourceId)??null,knownThru:input.knownThru?.sourceId??null});
    // Reuse only exactly identical immutable inputs. A cache miss keeps the
    // existing chunked solve and all validation; a hit skips model allocation.
@@ -43,7 +64,7 @@ export function initSoltCalibration(access:Access):()=>void{
  ready();
  return ()=>{
   cache.retain(new Set(access.sources().map(s=>s.id)));
-  const available=access.sources().filter(s=>access.lookup(s.id)?.net?.ports===2),next=JSON.stringify(available.map(s=>[s.id,sourceLabel(s)]));
-  if(signature!==next){for(const s of sources){const prior=s.value;s.replaceChildren(new Option('請選擇',''));for(const n of available)s.append(new Option(sourceLabel(n),n.id));s.value=available.some(n=>n.id===prior)?prior:'';}signature=next;ready();}
+  const available=access.sources().filter(s=>[1,2].includes(access.lookup(s.id)?.net?.ports??0)),next=JSON.stringify(available.map(s=>[s.id,sourceLabel(s),access.lookup(s.id)?.net?.ports]));
+  if(signature!==next){for(const s of sources){const prior=s.value;s.replaceChildren(new Option('請選擇',''));const compatible=available.filter(n=>access.lookup(n.id)?.net?.ports===(oneIds.includes(s.id)?1:2));for(const n of compatible)s.append(new Option(sourceLabel(n),n.id));s.value=compatible.some(n=>n.id===prior)?prior:'';}signature=next;ready();}
  };
 }
