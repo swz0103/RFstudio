@@ -13,7 +13,8 @@ export function downsample(p:Point[],width:number,valid:(q:Point)=>boolean=q=>Nu
  while(i<p.length){
   if(!valid(p[i])){out.push(p[i++]);while(i<p.length&&!valid(p[i]))i++;continue;}
   const start=i;while(i<p.length&&valid(p[i]))i++;
-  for(let a=start;a<i;a+=step){const b=Math.min(i,a+step);let lo=a,hi=a;for(let k=a+1;k<b;k++){if(p[k].y<p[lo].y)lo=k;if(p[k].y>p[hi].y)hi=k;}for(const k of [...new Set([a,lo,hi,b-1])].sort((a,b)=>a-b))out.push(p[k]);}
+  for(let a=start;a<i;a+=step){const b=Math.min(i,a+step);let lo=a,hi=a;for(let k=a+1;k<b;k++){if(p[k].y<p[lo].y)lo=k;if(p[k].y>p[hi].y)hi=k;}// a <= lo,hi <= b-1: emit unique sorted indices without allocating Set/Array/sort.
+   const first=Math.min(lo,hi),last=Math.max(lo,hi);out.push(p[a]);if(first>a)out.push(p[first]);if(last>first)out.push(p[last]);if(b-1>last)out.push(p[b-1]);}
  }
  return out;
 }

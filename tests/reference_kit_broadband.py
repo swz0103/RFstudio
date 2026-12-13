@@ -31,6 +31,41 @@ def reconstruct(q,freq):
   prefix='C' if kind=='open' else 'L';v=np.polynomial.polynomial.polyval(f,[p[prefix+str(i)] for i in range(4)])
   u=1j*2*np.pi*f*v*(zr if kind=='open' else 1/zr);g=(1-u)/(1+u) if kind=='open' else (u-1)/(u+1)
  return (line**rf.Network(frequency=freq,s=g[:,None,None],z0=zr)).s
+
+def reconstruct_abcd(q,freq):
+ """Independent normalized voltage/current transfer model.
+ Avoid S-to-Z conversion at a lossless half-wave (I-S singular).
+ Returns reflection and an explicit analytic load identity mask."""
+ f=freq.f;o=q['offset'];t=o['delayPs']*1e-12;z=o['offsetZ0'];zr=q['referenceZ0']
+ w=2*np.pi*f
+ if t:
+  R=o['lossGohmPerS']*1e9*t*np.sqrt(f/1e9)
+  series=R+1j*w*(t*z+R/w);shunt=1j*w*t/z
+  gamma=np.sqrt(series*shunt);zc=np.sqrt(series/shunt)
+  A=np.cosh(gamma);B=(zc/zr)*np.sinh(gamma);C=(zr/zc)*np.sinh(gamma)
+ else:
+  A=np.ones(len(f),complex);B=np.zeros(len(f),complex);C=B.copy()
+ # Reciprocity of a uniform scalar transmission line implies determinant 1.
+ if q['kind']=='thru':
+  den=2*A+B+C;s=np.empty((len(f),2,2),complex)
+  s[:,0,0]=s[:,1,1]=(B-C)/den;s[:,0,1]=s[:,1,0]=2/den
+  return s,np.zeros(len(f),bool),None
+ p=q['parametersSI'];kind=q['kind']
+ if kind=='load':
+  zz=complex(p['loadRealOhm'],p['loadImagOhm']);g=np.full(len(f),(zz-zr)/(zz+zr))
+ else:
+  prefix='C' if kind=='open' else 'L'
+  v=np.polynomial.polynomial.polyval(f,[p[prefix+str(i)] for i in range(4)])
+  u=1j*w*v*(zr if kind=='open' else 1/zr)
+  g=(1-u)/(1+u) if kind=='open' else (u-1)/(u+1)
+ # Terminate with voltage/current waves, including open and short without
+ # division by load admittance or impedance.
+ vin=A*(1+g)+B*(1-g);iin=C*(1+g)+A*(1-g)
+ reflection=((vin-iin)/(vin+iin))[:,None,None]
+ phase=w*t;k=np.rint(phase/np.pi)
+ halfwave=(kind=='load')&(o['lossGohmPerS']==0)&(k>=1)&(np.abs(phase-k*np.pi)<=8*np.finfo(float).eps*np.maximum(1,np.abs(phase)))
+ return reflection,halfwave,g
+
 js="""const fs=require('node:fs'),{parseTouchstone}=require('./build/packages/parsers/touchstone'),{fitReflectionKit,fitThruKit,evaluateKitModel}=require('./build/packages/calibration/kit-fit');const {searchReflectionOffset,refineReflectionOffset}=require('./build/packages/calibration/offset-search');const p=JSON.parse(fs.readFileSync(0,'utf8'));const read=x=>parseTouchstone(x,fs.readFileSync(x,'utf8'));try{const n=read(p.train),full=read(p.full);const fixed=p.kind==='thru'?fitThruKit(n,p.seed,p.min,p.max,.01):fitReflectionKit(n,p.kind,p.seed,p.order,p.min,p.max,.01);let q=fixed,search=null; if(p.refine&&p.kind!=='thru'){const bounds={minDelayPs:Math.max(0,p.seed.delayPs-40),maxDelayPs:p.seed.delayPs+40,minLoss:0,maxLoss:5,offsetZ0:50,minZ0:35,maxZ0:75};search=refineReflectionOffset(n,p.kind,p.seed,bounds,p.order,p.min,p.max,.01);if(search.best.maxError<q.maxError)q=search.best; if(search.best.maxError>search.refinement.baseline.maxError)throw Error('Refinement regressed training maximum');}const all=evaluateKitModel(full,p.kind,q.offset,q.parametersSI,p.min,p.max,.01);process.stdout.write(JSON.stringify({train:{points:q.points,maxError:q.maxError,accepted:q.accepted},full:all,fixed: evaluateKitModel(full,p.kind,fixed.offset,fixed.parametersSI,p.min,p.max,.01),refinement:search?.refinement??null}));}catch(e){process.stdout.write(JSON.stringify({diagnostic:e.message}));}"""
 with tempfile.TemporaryDirectory() as tmp:
  tmp=Path(tmp);report={}
@@ -52,12 +87,27 @@ with tempfile.TemporaryDirectory() as tmp:
     q=r['full'];model=np.array([[complex(v['re'],v['im']) for v in x['modeled']] for x in q['rows']]).reshape(-1,n.nports,n.nports)
     np.testing.assert_array_equal([x['frequencyHz'] for x in q['rows']],n.f[ix])
     independent=reconstruct(q,rf.Frequency.from_f(n.f[ix],unit='hz'))
+    stable,halfwave,terminal=reconstruct_abcd(q,rf.Frequency.from_f(n.f[ix],unit='hz'))
     agreement=np.isclose(model,independent,rtol=1e-8,atol=1e-10)
-    failures=[]
+    abcd_agreement=np.isclose(model,stable,rtol=1e-8,atol=1e-10)
+    failures=[];oracle_singularities=[]
+    def record(i,a,b,y,oracle):
+     x=model[i,a,b]
+     return dict(frequency_Hz=float(n.f[ix[i]]),element=f'S{a+1}{b+1}',rfstudio=[float(x.real),float(x.imag)],independent=[float(y.real),float(y.imag)],absolute_error=float(abs(x-y)),oracle=oracle)
+    for i,a,b in np.argwhere(~abcd_agreement):
+     failures.append(record(i,a,b,stable[i,a,b],'normalized ABCD voltage/current'))
     for i,a,b in np.argwhere(~agreement):
-     x,y=model[i,a,b],independent[i,a,b]
-     failures.append(dict(frequency_Hz=float(n.f[ix[i]]),element=f'S{a+1}{b+1}',rfstudio=[float(x.real),float(x.imag)],independent=[float(y.real),float(y.imag)],absolute_error=float(abs(x-y))))
-    row['independent_mismatches']=failures
+     entry=record(i,a,b,independent[i,a,b],'scikit-rf DistributedCircuit')
+     # Only an exact lossless half-wave load is eligible for the analytic
+     # identity: the input reflection equals the terminating reflection.
+     # Require BOTH unchanged ABCD and analytic-identity tolerances.
+     if halfwave[i] and abcd_agreement[i,a,b] and np.isclose(model[i,a,b],terminal[i],rtol=1e-8,atol=1e-10) and np.isclose(stable[i,a,b],terminal[i],rtol=1e-8,atol=1e-10):
+      entry.update(reason='lossless half-wave load identity confirms stable independent oracle; scikit-rf result numerically inconsistent',abcd_error=float(abs(model[i,a,b]-stable[i,a,b])),analytic_error=float(abs(model[i,a,b]-terminal[i])))
+      oracle_singularities.append(entry)
+     else:failures.append(entry)
+    row['independent_mismatches']=failures;row['scikit_oracle_singularities']=oracle_singularities
+    row['max_abcd_error']=float(np.max(np.abs(model-stable)))
+    if failures or oracle_singularities:print(json.dumps(dict(standard=name,band_Hz=[lo,hi],order=order,failures=failures,oracle_singularities=oracle_singularities,offset=q['offset'],parametersSI=q['parametersSI'])),flush=True)
     errors=np.max(np.abs(model-n.s[ix]),axis=(1,2));holdout=float(np.max(errors[1::2]));full=float(np.max(errors))
     assert abs(full-q['maxError'])<1e-9 and q['accepted']==(q['maxError']<=.01)
     fixed=r['fixed'];fixed_model=np.array([[complex(v['re'],v['im']) for v in x['modeled']] for x in fixed['rows']]).reshape(-1,n.nports,n.nports);fixed_holdout=float(np.max(np.abs(fixed_model[1::2]-n.s[ix[1::2]])));row.update(fixed_full_max_error=fixed['maxError'],fixed_holdout_max_error=fixed_holdout,refinement=r['refinement']);row.update(status='reference-mismatch' if failures else 'pass' if q['accepted'] else 'model-rejected',train_max_error=r['train']['maxError'],holdout_max_error=holdout,full_max_error=full,independent_max_error=float(np.max(np.abs(model-independent))),parametersSI=q['parametersSI'],offset=q['offset'])
@@ -65,7 +115,7 @@ with tempfile.TemporaryDirectory() as tmp:
   report[name]=dict(url=url,git_blob=sha,sha256=hashlib.sha256(data).hexdigest(),original_points=len(n),results=results)
  out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True);(out/('kit-broadband-refined-holdout.json' if REFINE else 'kit-broadband-holdout.json')).write_text(json.dumps(report,indent=2,allow_nan=False))
  rows=[r for q in report.values() for r in q['results']]
- print(json.dumps(dict(dataset='characterized coax standards refined holdout' if REFINE else 'characterized coax standards broadband holdout',files=len(report),cases=len(rows),pass_count=sum(r['status']=='pass' for r in rows),model_rejected=sum(r['status']=='model-rejected' for r in rows),refused=sum(r['status']=='refused' for r in rows),reference_mismatch=sum(r['status']=='reference-mismatch' for r in rows),holdout_improved=sum(r.get('holdout_max_error',float('inf'))<r.get('fixed_holdout_max_error',0)-1e-12 for r in rows),holdout_regressed=sum(r.get('holdout_max_error',0)>r.get('fixed_holdout_max_error',float('inf'))+1e-12 for r in rows),max_independent_error=max((r['independent_max_error'] for r in rows if 'independent_max_error' in r),default=None))),flush=True)
+ print(json.dumps(dict(dataset='characterized coax standards refined holdout' if REFINE else 'characterized coax standards broadband holdout',files=len(report),cases=len(rows),pass_count=sum(r['status']=='pass' for r in rows),model_rejected=sum(r['status']=='model-rejected' for r in rows),refused=sum(r['status']=='refused' for r in rows),reference_mismatch=sum(r['status']=='reference-mismatch' for r in rows),scikit_oracle_singularities=sum(len(r.get('scikit_oracle_singularities',[])) for r in rows),max_abcd_error=max((r['max_abcd_error'] for r in rows if 'max_abcd_error' in r),default=None),holdout_improved=sum(r.get('holdout_max_error',float('inf'))<r.get('fixed_holdout_max_error',0)-1e-12 for r in rows),holdout_regressed=sum(r.get('holdout_max_error',0)>r.get('fixed_holdout_max_error',float('inf'))+1e-12 for r in rows),max_independent_error=max((r['independent_max_error'] for r in rows if 'independent_max_error' in r),default=None))),flush=True)
 
 # Persist every case before rejecting any independent reference disagreement.
 assert not any(r['status']=='reference-mismatch' for r in rows),'Independent reconstruction disagreement; see per-frequency diagnostics'

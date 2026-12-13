@@ -126,7 +126,18 @@ with tempfile.TemporaryDirectory() as tmp:
   page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
   page.get_by_role('link',name='RF 分析',exact=True).click()
   page.locator('#soltReflectMode').select_option('separate')
-  assert page.locator('#soltStandardMode option[value=ideal]').is_disabled()
+  # Chromium's native option.disabled is authoritative; Playwright's
+  # is_disabled() can return false for an actual disabled option.
+  ideal=page.locator('#soltStandardMode option[value=ideal]')
+  assert ideal.evaluate('(option)=>option.disabled && option.matches(":disabled")')
+  assert page.locator('#soltMeasuredShortField').evaluate('(label)=>label.hidden')
+  assert not page.locator('#soltMeasuredShortP1Field').evaluate('(label)=>label.hidden')
+  assert page.locator('#soltS2p').is_disabled()
+  page.locator('#soltReflectMode').select_option('paired')
+  assert not ideal.evaluate('(option)=>option.disabled')
+  assert page.locator('#soltMeasuredShortP1Field').evaluate('(label)=>label.hidden')
+  page.locator('#soltReflectMode').select_option('separate')
+  assert ideal.evaluate('(option)=>option.disabled && option.matches(":disabled")')
   page.locator('#soltStandardMode').select_option('known');page.locator('#soltIsolationMode').select_option('explicit-zero')
   for role in ['Short','Load','Open']:
    for port in [1,2]:

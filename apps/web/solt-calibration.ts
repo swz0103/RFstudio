@@ -18,7 +18,7 @@ export function initSoltCalibration(access:Access):()=>void{
  const buttons=['soltCsv','soltS2p','soltCompare'].map(id=>get<HTMLButtonElement>(id));
  let signature='';const cache=new SoltResultCache();
  function ready(){
-  const sep=reflect.value==='separate';
+  const sep=reflect.value==='separate',validMode=sep||reflect.value==='paired';
   // Separate S1P mode deliberately requires characterized reference files.
   (standard.querySelector('option[value="ideal"]') as HTMLOptionElement).disabled=sep;
   if(sep&&standard.value==='ideal')standard.value='';
@@ -29,14 +29,14 @@ export function initSoltCalibration(access:Access):()=>void{
   for(const id of pairs.flat())get(id+'Field').hidden=!sep;
   for(const id of knownPairs.flat())get(id+'Field').hidden=!sep||standard.value!=='known';
   get('soltIsolationField').hidden=iso.value!=='measured';
-  for(const b of buttons)b.disabled=!standard.value||!iso.value||required.some(id=>!select(id).value);
+  for(const b of buttons)b.disabled=!validMode||(sep?standard.value!=='known':!['ideal','known'].includes(standard.value))||!['measured','explicit-zero'].includes(iso.value)||required.some(id=>!select(id).value);
  }
  for(const s of [...sources,standard,iso,reflect])s.onchange=()=>{cache.clear();status.textContent='設定已變更；匯出時重新校正';ready();};
  const net=(id:string)=>{const n=access.lookup(select(id).value)?.net;if(!n||n.ports!==(oneIds.includes(id)?1:2))throw Error('請選擇有效來源：'+id);return n;};
  async function run(format:'csv'|'s2p'|'compare'){
   try{
    if(buttons.some(b=>b.disabled))throw Error('請完成 SOLT 設定');
-   if(standard.value!=='ideal'&&standard.value!=='known'||iso.value!=='measured'&&iso.value!=='explicit-zero')throw Error('SOLT 模式須明示');
+   if(!['paired','separate'].includes(reflect.value)||standard.value!=='ideal'&&standard.value!=='known'||iso.value!=='measured'&&iso.value!=='explicit-zero')throw Error('SOLT 模式須明示');
    if(reflect.value==='separate'){
     if(standard.value!=='known')throw Error('Separate S1P requires characterized known standards');
     const dut=net('soltDut'),input:SeparateSoltSelection={known:knownPairs.map(p=>[net(p[0]),net(p[1])]),measured:pairs.map(p=>[net(p[0]),net(p[1])]),knownThru:net('soltKnownThru'),measuredThru:net('soltMeasuredThru'),duts:[dut],isolation:iso.value==='measured'?{kind:'measured',network:net('soltIsolation')}:{kind:'explicit-zero'}};
