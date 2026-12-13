@@ -120,3 +120,38 @@ export function evaluateKitModel(n:NetworkView,kind:KitKind,o:KitOffset,paramete
   return [embed(kind==='open'?div(sub(one,q),add(one,q)):div(sub(q,one),add(q,one)),line)];
  },limit);
 }
+
+/** Import a locally computed mature-library fit as UNTRUSTED evidence.
+ * Recompute the published model against the original characterized source,
+ * compare exact grid and all RI samples, and never promote a refused report.
+ * The optimizer metadata is attestation, not a signed calibration certificate. */
+export function restoreMatureKitFit(n:NetworkView,raw:unknown){
+ const object=(v:unknown):Record<string,unknown>=>{if(!v||typeof v!=='object'||Array.isArray(v))throw Error('Invalid mature fit report');return v as Record<string,unknown>;};
+ const finite=(v:unknown):number=>{if(typeof v!=='number'||!Number.isFinite(v))throw Error('Nonfinite mature fit parameter');return v;};
+ const q=object(raw),kind=q.kind as KitKind;
+ if(q.engine!=='scipy.optimize.least_squares:trf'||typeof q.scipy!=='string'||typeof q.skrf!=='string'||!['open','short','load','thru'].includes(kind)||typeof q.source_sha256!=='string'||!n.sourceId||q.source_sha256!==n.sourceId||!/^[a-f0-9]{64}$/.test(q.source_sha256))throw Error('Mature fit source hash or engine mismatch');
+ for(const k of ['characterization_evidence','reference_plane_evidence',...(kind==='thru'?[]:['fixed_offset_evidence'])]){const v=q[k];if(typeof v!=='string'||!v.trim()||v.length>500||/[\x00-\x1f]/.test(v))throw Error('Missing characterization evidence');}
+ const off=object(q.offset),offset={delayPs:finite(off.delayPs),lossGohmPerS:finite(off.lossGohmPerS),offsetZ0:finite(off.offsetZ0)},params=Object.fromEntries(Object.entries(object(q.parametersSI)).map(([k,v])=>[k,finite(v)])),settings=object(q.settings);
+ const band=settings.band_hz;if(!Array.isArray(band)||band.length!==2)throw Error('Missing requested fit band');const min=finite(band[0]),max=finite(band[1]),limit=finite(q.maxAllowedError);
+ const result=evaluateKitModel(n,kind,offset,params,min,max,limit);
+ if(result.referenceZ0!==finite(q.referenceZ0)||result.minHz!==finite(q.minHz)||result.maxHz!==finite(q.maxHz)||result.points!==finite(q.points))throw Error('Mature fit grid/reference mismatch');
+ const freq=q.frequency_Hz,indices=q.original_indices,observed=q.observed_ri,modeled=q.modeled_ri;
+ if(![freq,indices,observed,modeled].every(v=>Array.isArray(v)&&v.length===result.points))throw Error('Mature fit array size mismatch');
+ const f=freq as unknown[],ix=indices as unknown[],obs=observed as unknown[],mod=modeled as unknown[],p=kind==='thru'?2:1;
+ const expectedIndices:number[]=[];for(let i=0;i<n.freqHz.length;i++){const hz=n.freqHz.at(i)!;if(hz>0&&hz>=min&&hz<=max)expectedIndices.push(i);}
+ let maxModelDelta=0,trainMax=0,holdoutMax=0;
+ const read=(a:unknown,i:number,j:number):Complex=>{if(!Array.isArray(a)||a.length!==p||!Array.isArray(a[i])||a[i].length!==p||!Array.isArray(a[i][j])||a[i][j].length!==2)throw Error('Invalid mature fit matrix');return c(finite(a[i][j][0]),finite(a[i][j][1]));};
+ for(let k=0;k<result.points;k++){
+  const row=result.rows[k];if(finite(f[k])!==row.frequencyHz||finite(ix[k])!==expectedIndices[k])throw Error('Mature fit original index mismatch');
+  for(let i=0;i<p;i++)for(let j=0;j<p;j++){const pos=i*p+j,actual=row.observed[pos],x=read(obs[k],i,j),y=read(mod[k],i,j),target=row.modeled[pos];
+   if(x.re!==actual.re||x.im!==actual.im)throw Error('Mature fit observed RI differs from original source');
+   const delta=magnitude(sub(y,target));if(delta>1e-10+1e-8*magnitude(target))throw Error('Mature fit independent model reconstruction mismatch');
+   maxModelDelta=Math.max(maxModelDelta,delta);const error=magnitude(sub(target,actual));if(k%2===0)trainMax=Math.max(trainMax,error);else holdoutMax=Math.max(holdoutMax,error);
+  }
+ }
+ if(Math.abs(result.maxError-finite(q.maxError))>1e-8||Math.abs(trainMax-finite(q.train_max))>1e-8||Math.abs(holdoutMax-finite(q.holdout_max))>1e-8||q.train_points!==Math.ceil(result.points/2)||q.holdout_points!==Math.floor(result.points/2))throw Error('Mature fit reported residual differs from reconstruction');
+ const rank=finite(q.jacobian_rank),count=finite(q.parameter_count),rcond=finite(q.jacobian_rcond),singular=q.jacobian_singular_values;
+ if(!Number.isInteger(rank)||!Number.isInteger(count)||count<1||count>4||rank<0||rank>count||rcond<0||rcond>1||!Array.isArray(singular)||singular.length!==count||singular.some(v=>finite(v)<0)||typeof q.accepted!=='boolean'||typeof q.solver_success!=='boolean')throw Error('Invalid mature solver diagnostics');
+ const accepted=q.accepted&&q.solver_success&&rank===count&&rcond>=Math.sqrt(Number.EPSILON)&&result.accepted;
+ return {report:{...result,accepted},evidence:{engine:q.engine,scipy:q.scipy,skrf:q.skrf,sourceSha256:q.source_sha256,characterizationEvidence:q.characterization_evidence,referencePlaneEvidence:q.reference_plane_evidence,fixedOffsetEvidence:q.fixed_offset_evidence??null,rank,count,rcond,trainMax,holdoutMax,maxModelDelta,scope:'Local solver report metadata is user supplied; original data and model revalidated; not physical qualification'}};
+}

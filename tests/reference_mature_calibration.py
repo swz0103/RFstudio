@@ -43,6 +43,7 @@ with tempfile.TemporaryDirectory() as td:
     derived=[]
     for i,n in enumerate(switch):
         p=tmp/f"switch-{i}.s1p"
+        n.frequency.unit="hz"
         n.write_touchstone(str(p),form="ri",format_spec_freq=".17g",format_spec_A=".17g",format_spec_B=".17g")
         q=rf.Network(str(p));np.testing.assert_array_equal(q.s,n.s);np.testing.assert_array_equal(q.f,n.f)
         derived.append(str(p))
@@ -122,6 +123,40 @@ with tempfile.TemporaryDirectory() as td:
                 q["status"]="reference-mismatch" if not q["model_comparison_pass"] else "pass" if q["accepted"] else "model-rejected"
                 rows.append(q)
         kits[name]=dict(source=m,cases=rows)
+    # One real fitted report enters the existing Web work area; source and
+    # complex model must be checked again, never trust the imported PASS bit.
+    accepted=[(name,q) for name,v in kits.items() for q in v["cases"] if q["status"]=="pass"]
+    if accepted:
+        from playwright.sync_api import sync_playwright
+        import os
+        name,q=accepted[0];path=tmp/name.replace("/","_");fitfile=tmp/"kit-fit.json"
+        fitfile.write_text(json.dumps(q,allow_nan=False),encoding="utf-8")
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path=os.environ.get("RF_CHROMIUM","/usr/bin/chromium"),args=["--no-sandbox"])
+            page=browser.new_page(accept_downloads=True);errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
+            page.goto((ROOT/"release/RF_Studio_R2_M1_preview.html").as_uri())
+            page.locator("#file").set_input_files(str(path))
+            page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+            page.get_by_role("link",name="RF 分析",exact=True).click()
+            page.locator("#kitKind").select_option(q["kind"]);page.locator("#kitSource").select_option(q["source_sha256"])
+            page.locator("#kitKnown").check();page.locator("#kitMatureImport").set_input_files(str(fitfile))
+            page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('已重新核對') && !document.querySelector('main > .bar').inert")
+            assert page.locator("#kitModelExport").is_enabled() and page.locator("#kitExport").is_enabled()
+            with page.expect_download(timeout=60000) as ev:page.locator("#kitExport").click()
+            data=json.loads(Path(ev.value.path()).read_bytes());assert data["matureSolverEvidence"]["engine"]=="scipy.optimize.least_squares:trf"
+            assert data["sourceSha256"]==q["source_sha256"] and abs(data["maxError"]-q["maxError"])<1e-8
+            refused=dict(q,accepted=False);fitfile.write_text(json.dumps(refused,allow_nan=False),encoding="utf-8")
+            page.locator("#kitMatureImport").set_input_files(str(fitfile))
+            page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('已重新核對') && !document.querySelector('main > .bar').inert")
+            assert page.locator("#kitModelExport").is_disabled()
+            tampered=dict(q,source_sha256="0"*64);fitfile.write_text(json.dumps(tampered,allow_nan=False),encoding="utf-8")
+            page.locator("#kitMatureImport").set_input_files(str(fitfile))
+            page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('hash') && !document.querySelector('main > .bar').inert")
+            assert page.locator("#kitModelExport").is_disabled() and not errors
+            browser.close()
+        report["kit_browser"]=dict(source=name,source_sha256=q["source_sha256"],points=q["points"],reconstruction_delta=data["matureSolverEvidence"]["maxModelDelta"],refused_report_not_promoted=True,tampered_hash_rejected=True)
+    else:
+        report["kit_browser"]=dict(status="NOT_EXERCISED_NO_ACCEPTED_MODEL")
     report["kits"]=dict(revision=rev,files=kits,scope="SciPy TRF and characterized real source; train/holdout frequency samples not independent hardware")
     (out/"mature-calibration-reference.json").write_text(json.dumps(report,indent=2,allow_nan=False))
     rows=[r for q in kits.values() for r in q["cases"]]
