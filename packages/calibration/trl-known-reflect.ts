@@ -47,3 +47,31 @@ export function calibrateKnownReflectTrl(input:KnownReflectTrlInput):KnownReflec
  if(Math.max(thruResidual,lineResidual,reflectResidual)>1e-8)throw Error('Known-reflect TRL standard residual exceeds tolerance');
  return {calibrated:correct(input.dut),gammaPerM:p.gammaPerM,thruResidual,lineResidual,reflectResidual};
 }
+
+export interface UnknownReflectTrlInput extends Omit<KnownReflectTrlInput,'knownPort1Reflect'>{
+ readonly measuredPort2Reflect:Complex;
+ /** Approximate reflect phase in radians, within 90 degrees of truth. */
+ readonly expectedReflectPhaseRad:number;
+}
+export interface UnknownReflectTrlResult extends KnownReflectTrlResult{
+ readonly solvedReflect:Complex;readonly port2ReflectResidual:number;
+}
+/** Zero-length thru, identical reflect at both ports, common error boxes.
+ * The two measured reflects resolve the eigenvector scaling up to sign. */
+export function calibrateUnknownReflectTrl(input:UnknownReflectTrlInput):UnknownReflectTrlResult{
+ if(input.thruLengthM!==0)throw Error('Unknown-reflect TRL requires zero-length thru');
+ const {referenceOhms:z,measuredPort1Reflect:m,measuredPort2Reflect:n,expectedReflectPhaseRad:phase}=input;
+ assertComplex(m);assertComplex(n);if(!Number.isFinite(phase))throw Error('Reflect phase hint required');
+ const p=trlPropagation(input),mt=chain(input.thru,z),ratio=rightSolve(chain(input.line,z),mt);
+ const lambda=exp(scale(p.gammaPerM,input.deltaLengthM)),u=eigenvector(ratio,lambda),v=eigenvector(ratio,div(one,lambda)),basis=[[u[0],v[0]],[u[1],v[1]]];
+ const a=solveComplexMatrix(basis,[[add(one,m)],[sub(one,m)]]).value;
+ const b=solveComplexMatrix(basis,product(mt,[[add(one,n)],[scale(sub(one,n),-1)]].map(row=>[row[0],zero]))).value;
+ const squared=mul(div(a[1][0],a[0][0]),div(b[0][0],b[1][0]));
+ const root=exp({re:Math.log(magnitude(squared))/2,im:Math.atan2(squared.im,squared.re)/2});
+ const alignment=Math.cos(Math.atan2(root.im,root.re)-phase);
+ if(Math.abs(alignment)<1e-8||magnitude(root)<1e-8)throw Error('Reflect sign ambiguous');
+ const g=alignment>0?root:scale(root,-1),k=div(a[1][0],mul(g,a[0][0]));
+ const port2ReflectResidual=magnitude(sub(div(mul(k,b[0][0]),b[1][0]),g));
+ if(port2ReflectResidual>1e-8)throw Error('Port 2 reflect residual exceeds tolerance');
+ return {...calibrateKnownReflectTrl({...input,knownPort1Reflect:g}),solvedReflect:g,port2ReflectResidual};
+}
