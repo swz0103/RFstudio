@@ -182,9 +182,9 @@ with tempfile.TemporaryDirectory() as tmp:
  def redundant_source(role,s):
   p=Path(tmp)/('redundant-'+role+'.s'+str(s.shape[1])+'p')
   with p.open('w') as stream:
-   stream.write('! Exact subset of original measured data\\n# Hz S RI R 50\\n')
+   stream.write('! Exact subset of original measured data\n# Hz S RI R 50\n')
    for hz,m in zip(grid,s):
-    stream.write(' '.join([format(hz,'.17g'),*[format(x,'.17g') for z in m.T.flat for x in (z.real,z.imag)]])+'\\n')
+    stream.write(' '.join([format(hz,'.17g'),*[format(x,'.17g') for z in m.T.flat for x in (z.real,z.imag)]])+'\n')
   np.testing.assert_array_equal(rf.Network(str(p)).s,s)
   return str(p)
  measured_pairs=[[redundant_source(str(j)+'-p'+str(p+1),all_measured[:,j,p,None,None]) for p in range(2)] for j in range(5)]
