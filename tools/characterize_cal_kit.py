@@ -115,7 +115,7 @@ def fit(config, base_dir=None):
                 _,termination=unpack(x)
                 Z=z*complex(*termination)
                 g=np.full(len(f),(Z-z)/(Z+z),complex)
-                return rf.connect(fixed,1,rf.Network(frequency=freq,s=g[:,None,None],z0=z),0).s
+                return terminated(x,g)
             parameter_names=["loadRealOhm","loadImagOhm"]
         termination_names=parameter_names.copy()
         if len(free):

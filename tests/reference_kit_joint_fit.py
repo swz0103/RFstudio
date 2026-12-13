@@ -56,6 +56,21 @@ with tempfile.TemporaryDirectory() as td:
       row[mode]=q
      except (ValueError,np.linalg.LinAlgError) as e:
       row[mode]=dict(accepted=False,diagnostic=str(e))
+    # Targeted regression from independently characterized 25-point offset
+    # mismatch. Lossless matched line is a separate, explicitly selected
+    # approximation, not a fallback or physical geometry determination.
+    if name.startswith("MISMATCH") and lo==1e8 and hi==6e9:
+     lossless=dict(cfg,offset_ps_loss_gohm_s_z0=[40,0,50],
+       reflection_offset_fit={"bounds":[[0,0,50],[100,0,50]],"bounds_evidence":"TEST ONLY lossless 50-ohm offset approximation; delay bound 0-100ps"})
+     _,diagnostic=fit(lossless)
+     assert diagnostic["points"]==25 and diagnostic["parameter_count"]==3
+     assert not row["fixed"]["accepted"] and diagnostic["accepted"]
+     assert diagnostic["maxError"]<.002 and diagnostic["holdout_max"]<.002
+     assert 34<diagnostic["offset"]["delayPs"]<37
+     assert 59<diagnostic["parametersSI"]["loadRealOhm"]<61
+     row["explicit_lossless_offset"]=diagnostic
+     print(json.dumps(dict(dataset="Cal Kit measured offset mismatch targeted regression",fixed_max=row["fixed"]["maxError"],
+      maxError=diagnostic["maxError"],holdout_max=diagnostic["holdout_max"],offset=diagnostic["offset"],parametersSI=diagnostic["parametersSI"])),flush=True)
     rows.append(row)
     print(json.dumps(dict(dataset="Cal Kit bounded joint case",file=name,order=order,band_hz=[lo,hi],
       fixed={k:row["fixed"].get(k) for k in ("accepted","maxError","rejection_reasons","diagnostic")},
