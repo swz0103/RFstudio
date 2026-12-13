@@ -1,8 +1,9 @@
 import {connectionCsv} from '../../packages/project/connection-export';
 import type {ParsedView} from '../../packages/model/dataset';
 import {type Source,sourceLabel} from '../../packages/model/source';
-import {connectionRows,connectionNetwork,verificationSummary,type Operation,type ConnectionRow} from '../../packages/analysis/two-port-workspace';
+import {connectionRows,connectionNetwork,verificationSummary,equalFixtureRows,type EqualFixtureInput,type EqualFixtureRow,type Operation,type ConnectionRow} from '../../packages/analysis/two-port-workspace';
 import {writeTouchstone} from '../../packages/project/touchstone-writer';
+import {csvCell} from '../../packages/format/csv';
 import {download} from './browser-export';
 interface Access{sources:()=>readonly Source[];lookup:(id:string)=>ParsedView|undefined;run:(task:()=>Promise<void>)=>Promise<void>}
 export function initTwoPortWorkspace(access:Access):()=>void{
@@ -17,5 +18,39 @@ export function initTwoPortWorkspace(access:Access):()=>void{
  csv.onclick=()=>{if(result)download(new Blob(['\ufeff',connectionCsv(result.mode,result.ref,result.rows,result.provenance)],{type:'text/csv'}),result.mode+'-diagnostics.csv');};
  summary.onclick=()=>{if(result?.verification)download(new Blob([JSON.stringify({sources:JSON.parse(result.provenance),...result.verification,scope:'comparison to selected reference, not calibration uncertainty'},null,2)],{type:'application/json'}),'verification-report.json');};
  function refresh(){const available=access.sources().filter(s=>{const p=access.lookup(s.id)?.net?.ports;return mode.value==='verify'?(p===1||p===2||p===4):p===2;}),next=JSON.stringify([mode.value,available.map(s=>[s.id,sourceLabel(s)])]);if(next!==signature){for(const select of [a,b,c]){const old=select.value;select.replaceChildren(new Option('請選擇',''));for(const s of available)select.append(new Option(sourceLabel(s),s.id));select.value=available.some(s=>s.id===old)?old:'';}signature=next;clear();}}
- clear();return refresh;
+ const refreshEqual=initEqualFixture(access);
+ clear();return ()=>{refresh();refreshEqual();};
+}
+
+function initEqualFixture(access:Access):()=>void{
+ const get=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
+ const thru=get<HTMLSelectElement>('eqThru'),measured=get<HTMLSelectElement>('eqMeasured'),tol=get<HTMLInputElement>('eqTolerance'),delay=get<HTMLInputElement>('eqDelay'),attest=get<HTMLInputElement>('eqAttest'),run=get<HTMLButtonElement>('eqRun'),csv=get<HTMLButtonElement>('eqCsv'),fixture=get<HTMLButtonElement>('eqFixture'),dut=get<HTMLButtonElement>('eqDut'),status=get('eqStatus');
+ let signature='',revision=0,result:{input:EqualFixtureInput;rows:EqualFixtureRow[];provenance:string}|undefined;
+ function reset(clear=true){revision++;result=undefined;if(clear)attest.checked=false;csv.disabled=fixture.disabled=dut.disabled=true;run.disabled=!thru.value||!tol.value.trim()||!delay.value.trim()||!attest.checked;status.textContent='Research only — identical-oriented half assumption, no physical accuracy certificate.';}
+ for(const q of [thru,measured])q.onchange=()=>reset();
+ for(const q of [tol,delay])q.oninput=()=>reset();
+ attest.onchange=()=>reset(false);
+ run.onclick=()=>void access.run(async()=>{reset(false);const token=revision;try{
+  if(run.disabled)throw Error('Explicit model confirmation required');
+  const a=access.lookup(thru.value)?.net,b=measured.value?access.lookup(measured.value)?.net:undefined;
+  if(!a||measured.value&&!b)throw Error('Missing source');
+  const input:EqualFixtureInput={thru:a,measured:b,model:'identical-oriented-halves',symmetryTolerance:Number(tol.value),maxTotalDelayPs:Number(delay.value)};
+  const rows:EqualFixtureRow[]=[];let last=performance.now();
+  for(const q of equalFixtureRows(input)){rows.push(q);if(performance.now()-last>=16){status.textContent=rows.length+' / '+a.freqHz.length;await new Promise<void>(r=>setTimeout(r,0));if(token!==revision)return;last=performance.now();}}
+  if(token!==revision)return;const invalid=rows.filter(q=>q.status==='invalid').length;
+  const provenance=JSON.stringify({algorithm:'equal-oriented-fixture-root-v1',qualification:'UNQUALIFIED',model:input.model,thru:a.sourceId,measured:b?.sourceId??null,symmetryTolerance:input.symmetryTolerance,maxTotalDelayPs:input.maxTotalDelayPs});
+  result={input,rows,provenance};csv.disabled=false;fixture.disabled=invalid!==0;dut.disabled=!b||invalid!==0;
+  status.textContent=rows.length+' points | '+invalid+' invalid | Research only';
+ }catch(e){if(token===revision)status.textContent=e instanceof Error?e.message:String(e);}});
+ csv.onclick=()=>{if(!result)return;const {rows,provenance}=result,labels=['S11','S12','S21','S22'];
+ const h=['provenance','index','frequency_Hz','status','diagnostic','split_residual','symmetry','reciprocity','phase_alignment','reembed_residual',...labels.flatMap(x=>[x+'_real',x+'_imag']),...labels.flatMap(x=>['fixture_'+x+'_real','fixture_'+x+'_imag'])];
+ const lines=[h.map(csvCell).join(','),...rows.map(q=>[provenance,q.index,q.frequencyHz,q.status,...(q.status==='invalid'?[q.diagnostic,...Array(21).fill('')]:['',q.splitResidual??'',q.symmetry??'',q.reciprocity??'',q.phaseAlignment??'',q.reembedResidual??'',...q.value.flat().flatMap(v=>[v.re,v.im]),...q.fixture!.flat().flatMap(v=>[v.re,v.im])])].map(csvCell).join(','))];
+ download(new Blob(['\ufeff',lines.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'}),'equal-fixture-diagnostics.csv');};
+ const exportS=(kind:'fixture'|'dut')=>{if(!result)return;try{const {input,rows,provenance}=result;
+ if(kind==='dut'&&!input.measured)throw Error('No measured DUT');
+ const out=kind==='fixture'?rows.map(q=>q.status==='ok'?{...q,value:q.fixture!}:q):rows;
+ download(new Blob(['! RESEARCH ONLY; not IEEE 370 qualified\n! '+provenance+'\n',writeTouchstone(connectionNetwork('cascade',input.thru,out))],{type:'text/plain'}),'equal-'+kind+'.s2p');
+ }catch(e){status.textContent=e instanceof Error?e.message:String(e);}};
+ fixture.onclick=()=>exportS('fixture');dut.onclick=()=>exportS('dut');
+ reset();return ()=>{const available=access.sources().filter(s=>access.lookup(s.id)?.net?.ports===2),next=JSON.stringify(available.map(s=>[s.id,sourceLabel(s)]));if(next===signature)return;signature=next;for(const q of [thru,measured]){const old=q.value;q.replaceChildren(new Option(q===measured?'僅萃取半段':'請選擇',''));for(const s of available)q.append(new Option(sourceLabel(s),s.id));q.value=available.some(s=>s.id===old)?old:'';}reset();};
 }

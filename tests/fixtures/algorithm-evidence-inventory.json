@@ -42,13 +42,15 @@
         "packages/analysis/two-port-workspace.ts"
       ],
       "basis": [
-        "Marks/Williams DOI 10.6028/jres.097.024 §3.5"
+        "Marks/Williams DOI 10.6028/jres.097.024 §3.5",
+        "Higham Functions of Matrices 2008 DOI 10.1137/1.9780898718029; IEEE 370-2020 scope and limitations; Ellison et al DOI 10.1002/mop.32098 (NZC not implemented)"
       ],
       "evidence": [
-        "measured-active-analysis.json"
+        "measured-active-analysis.json",
+        "measured-equal-fixture.json"
       ],
       "status": "partial measured evidence",
-      "gap": "Cascade/deembed derived composites are not independent physical assembly."
+      "gap": "Equal-oriented half research only, not mirror/asymmetric NZC/ZC; measured PCB half comparison does not represent independent assembled DUT."
     },
     {
       "family": "stability-gain",

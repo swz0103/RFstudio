@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.72（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.73（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -430,6 +430,8 @@ A common-real reference renormalization: Marks/Williams 1992 DOI 10.6028/jres.09
 A generic RF Analysis common-real renormalization sweep for imported S1P–S16P with known file reference, target positive real Z0, existing 200k-cell cap, diagnostic CSV and complete valid Touchstone with source SHA and old/new references, no source modification or calibration claim. Uses same literature-derived core as mTRL conditional export. F adds actual 801-point 140–220GHz active measured Web export and reparse against scikit-rf 75ohm reference transform; pending CI. UI input changes validate target, invalid samples retained in CSV and reject Touchstone. No dependencies or physical gate changes.
 
 B CI49094820394 failed strict compile TS7006 in generic renormalization export because generator next value includes any return type. Use explicit SweepSample after done check; no numeric or evidence threshold change. Subsequent public evidence/refinement steps were not executed or lacked NumPy because build failed, not independent numeric failures. Revalidation pending.
+
+A limited 2xThru equal-oriented fixture extraction/deembedding: Higham Functions of Matrices (2008) DOI 10.1137/1.9780898718029, Cayley-Hamilton H=(T+sqrt(det T) I)/sqrt(tr T+2 sqrt(det T)), sign from anchored measured transmission phase/2 under user-attested delay bound; determinant near +1, explicit symmetry/reciprocity tolerance, singular root refusal, exact grid and self-cascade residual. Same fixture oriented twice, NOT generic mirrored launches or IEEE 370 NZC/ZC. IEEE 370-2020 https://standards.ieee.org/ieee/370/6165/ and Ellison/Smith/Agili 2020 DOI 10.1002/mop.32098 motivate full time-gated separate fixtures, not implemented. Web extract optional measured FDF, per-point diagnostics, fixture/DUT S2P only all valid, source IDs/assumptions, research-only, stale settings invalidated. F pinned actual 2018 corrected PCB 100/200mm lines, 100mm not used in fit; SciPy sqrtm/scikit-rf independent matrix reconstruction plus measured half discrepancy, preserve refusal points. Different connectors/reference physical assembly mean this is not independently measured identical fixture or FDF qualification. Upstream IEEE example se_2xthru/se_fdf explicitly synthetic per notebook; excluded from accuracy evidence. CI pending. No new dependencies.
 
 ## 11. 依賴導向的開發順序
 

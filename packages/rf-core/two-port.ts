@@ -113,3 +113,30 @@ export function deembedSamples(measured:NetworkView,left:NetworkView,right:Netwo
  if(a.frequencyHz!==b.frequencyHz||a.frequencyHz!==c.frequencyHz||a.z0!==b.z0||a.z0!==c.z0)throw Error('去嵌入需要相同頻率及參考阻抗');
  return {frequencyHz:a.frequencyHz,z0:a.z0,...deembedScattering(a.value,b.value,c.value,p)};
 }
+
+/** Restricted identical-oriented-half model T2=H H (NOT IEEE 370 NZC/ZC).
+ * Higham, Functions of Matrices (2008), DOI 10.1137/1.9780898718029:
+ * Cayley-Hamilton gives H=(T2+q I)/sqrt(tr(T2)+2q), q^2=det(T2).
+ * The determinant root is chosen near +1 for nearly reciprocal fixtures.
+ * The sign is anchored by the independently supplied half transmission phase.
+ * A small self-cascade residual is only algebraic consistency, not proof
+ * that the two physical fixtures are identical. */
+export function splitEqualFixture(s:ComplexMatrix,halfPhaseRad:number,tolerance:number){
+ check2(s);if(!Number.isFinite(halfPhaseRad)||!Number.isFinite(tolerance)||tolerance<=0||tolerance>=1)throw Error('Explicit phase and symmetry tolerance required');
+ const symmetry=magnitude(sub(s[0][0],s[1][1])),reciprocity=magnitude(sub(s[0][1],s[1][0]));
+ if(Math.max(symmetry,reciprocity)>tolerance)throw Error('Measured 2xThru not sufficiently symmetric/reciprocal for equal-half model');
+ const t=toChain(s,{});checkScatteringRoundtrip(s,fromChain(t,{}),{},'2xThru input');
+ const [[a,b],[c,d]]=t,det=sub(mul(a,d),mul(b,c));
+ const root=(v:Complex)=>{const r=Math.sqrt(magnitude(v)),p=Math.atan2(v.im,v.re)/2;return {re:r*Math.cos(p),im:r*Math.sin(p)};};
+ if(magnitude(sub(det,one))>tolerance)throw Error('2xThru chain determinant incompatible with near reciprocity');
+ const q=root(det),den=root(add(add(a,d),scale(q,2)));
+ if(magnitude(den)<1e-10*Math.max(1,Math.sqrt(norm(t))))throw Error('Equal-half matrix root near singular branch');
+ let h=t.map((r,i)=>r.map((v,j)=>div(i===j?add(v,q):v,den)));
+ let fixture=fromChain(h,{});
+ const alignment=Math.cos(Math.atan2(fixture[1][0].im,fixture[1][0].re)-halfPhaseRad);
+ if(Math.abs(alignment)<.1)throw Error('Equal-half transmission sign ambiguous');
+ if(alignment<0){h=h.map(r=>r.map(v=>scale(v,-1)));fixture=fromChain(h,{});}
+ checkRoundtrip(h,toChain(fixture,{}),{},'Equal-half output');
+ const residual=checkScatteringRoundtrip(s,cascadeScattering(fixture,fixture),{},'Equal-half self cascade');
+ return {fixture,symmetry,reciprocity,residual,phaseAlignment:Math.abs(alignment)};
+}
