@@ -4,11 +4,13 @@ export interface OffsetBounds {minDelayPs:number;maxDelayPs:number;minLoss:numbe
 export const OFFSET_SEARCH_VERSION=2;
 type Kind='open'|'short'|'load';
 type Fit=ReturnType<typeof fitReflectionKit>;
+type CandidateSummary={offset:KitOffset;maxError:number;rmsError:number;accepted:boolean};
+export interface OffsetSearchResult {best:Fit;bounds:OffsetBounds & {minZ0:number;maxZ0:number};samplePoints:number;evaluated:number;fixedBaseline:CandidateSummary|null;finalists:CandidateSummary[];acceptedZ0Range:{min:number;max:number}|null;z0Mode:'fixed'|'bounded';scope:string}
 /** Explicit bounded trial search, with fixed or bounded Offset Z0.
  * A low residual is not proof of unique delay/parasitic identification.
  * Coarse candidates are ranked on a distributed subset; all finalists are
  * recomputed on the original full grid. No acceptance on subset alone. */
-export function searchReflectionOffset(n:NetworkView,kind:Kind,seed:KitOffset,b:OffsetBounds,order:number,min:number,max:number,limit:number){
+export function searchReflectionOffset(n:NetworkView,kind:Kind,seed:KitOffset,b:OffsetBounds,order:number,min:number,max:number,limit:number):OffsetSearchResult{
  const {minDelayPs:d0,maxDelayPs:d1,minLoss:l0,maxLoss:l1,offsetZ0:z}=b;
  const z0=b.minZ0??z,z1=b.maxZ0??z;
  if(![d0,d1,l0,l1,z,z0,z1,min,max].every(Number.isFinite)||d0<0||d1<d0||l0<0||l1<l0||z<=0||z0<=0||z1<z0||min<0||max<min||n.ports!==1||n.freqHz.length>50000)throw Error('Invalid bounded offset search');
