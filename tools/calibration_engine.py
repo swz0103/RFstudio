@@ -32,11 +32,21 @@ def positive(value, name):
     return float(value)
 
 
-def read_network(path, ports):
+def read_network(path, ports, base_dir=None):
+    expected = None
+    if isinstance(path, dict):
+        require(set(path)=={'path','sha256'} and isinstance(path['path'],str) and isinstance(path['sha256'],str) and len(path['sha256'])==64 and all(c in '0123456789abcdef' for c in path['sha256']), 'Invalid hashed source descriptor')
+        expected = path['sha256']; path = path['path']
+    require(isinstance(path,(str,Path)), 'Source path required')
     path = Path(path)
+    if base_dir is not None and not path.is_absolute():
+        path = Path(base_dir)/path
     require(path.suffix.lower() == f".s{ports}p" and path.is_file()
             and path.stat().st_size <= 32*1024*1024, "Expected bounded Touchstone file")
     raw = path.read_bytes()
+    require(len(raw)<=32*1024*1024, 'Source exceeds size budget')
+    digest = hashlib.sha256(raw).hexdigest()
+    require(expected is None or digest==expected, 'Source SHA-256 mismatch; use the exact original file')
     # Parse the exact hashed bytes instead of reopening a mutable source path.
     import io
     try:
@@ -53,7 +63,7 @@ def read_network(path, ports):
             and np.isfinite(n.z0).all() and np.all(n.z0 == n.z0[0, 0])
             and n.z0[0, 0].imag == 0 and n.z0[0, 0].real > 0,
             "Finite increasing grid and common positive real reference required")
-    return n, hashlib.sha256(raw).hexdigest()
+    return n, digest
 
 
 def complex_json(values):
@@ -62,18 +72,18 @@ def complex_json(values):
     return np.stack((a.real, a.imag), axis=-1).tolist()
 
 
-def solve(config):
+def solve(config, base_dir=None):
     method = config["method"]
     require(method in ("sol", "solt", "trl", "lrl", "nist-mtrl", "tug-mtrl"),
             "Unsupported method")
     plane = evidence(config["reference_plane_evidence"], "reference plane evidence")
     ports = 1 if method == "sol" else 2
     source = {}
-    dut, source["dut"] = read_network(config["dut"], ports)
+    dut, source["dut"] = read_network(config["dut"], ports, base_dir)
     z = float(dut.z0[0, 0].real)
 
     def load(path, count, role, known=False):
-        n, h = read_network(path, count)
+        n, h = read_network(path, count, base_dir)
         require(np.all(n.z0 == z), f"{role}: reference mismatch")
         if known and config.get("known_grid","exact")=="exact-subset":
             ix=np.searchsorted(n.f,dut.f)
@@ -229,11 +239,14 @@ def main():
     args=parser.parse_args()
     require(args.manifest.stat().st_size <= 128*1024,"Manifest too large")
     config=json.loads(args.manifest.read_text(encoding="utf-8"))
-    result, report=solve(config)
+    result, report=solve(config, args.manifest.resolve().parent)
     args.output_directory.mkdir(parents=True,exist_ok=False)
     (args.output_directory/"calibration.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
     if all(report["valid"]):
-        result.write_touchstone(str(args.output_directory/"corrected"),form="ri",write_z0=False,write_noise=False)
+        result.frequency.unit="hz"
+        result.write_touchstone(str(args.output_directory/"corrected"),form="ri",write_z0=False,write_noise=False,format_spec_freq="{:.17g}",format_spec_A="{:.17g}",format_spec_B="{:.17g}")
+        exported=rf.Network(str(args.output_directory/f"corrected.s{result.nports}p"))
+        require(np.array_equal(exported.f,result.f) and np.array_equal(exported.s,result.s) and np.array_equal(exported.z0,result.z0), "Corrected Touchstone round-trip mismatch")
     else:
         raise SystemExit("Invalid frequencies; see calibration.json. No corrected Touchstone.")
 

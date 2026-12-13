@@ -5,6 +5,7 @@ import type {ParsedView} from '../../packages/model/dataset';
 import {prepareSolt,type SoltInputs} from '../../packages/calibration/solt-session';
 import {calibrateSolt,calibrateSeparateSoltBatch,type SoltRow,type SeparateSoltSelection} from '../../packages/calibration/solt-sweep';
 import {soltComparisonCsv,soltDiagnosticCsv,soltTouchstone,soltVerificationCsv} from '../../packages/calibration/solt-export';
+import {localJobSources,localJobEvidence} from '../../packages/project/local-calibration-job';
 import {download} from './browser-export';
 interface Access {sources:()=>readonly Source[];lookup:(id:string)=>ParsedView|undefined;run:(task:()=>Promise<void>)=>Promise<void>}
 const measuredIds=['soltMeasuredShort','soltMeasuredLoad','soltMeasuredOpen','soltMeasuredThru','soltDut'];
@@ -25,6 +26,19 @@ export function initSoltCalibration(access:Access):()=>void{
  const verifyButton=document.createElement('button');verifyButton.type='button';verifyButton.id='soltVerifyRun';verifyButton.textContent='Verify corrected DUT against independent reference';
  for(const [name,el] of [['Characterized DUT reference S2P',verifySource],['Reference grid policy',verifyGrid],['Max |ΔS| tolerance (explicit)',verifyLimit]] as const){const l=document.createElement('label');l.textContent=name;l.append(el);verifyFields.append(l);}
  verifyFields.append(verifyButton);status.after(verifyFields);
+ const local=document.createElement('div');local.className='analysis-fields';
+ const localField=(id:string,label:string)=>{const a=document.createElement('label'),q=document.createElement('input');q.id=id;q.maxLength=500;a.textContent=label;a.append(q);local.append(a);return q;};
+ const knownProof=localField('soltLocalKnownEvidence','已知標準件特性來源'),planeProof=localField('soltLocalPlaneEvidence','校正參考平面'),rawProof=localField('soltLocalRawEvidence','VNA 原始方向量測證據');
+ const localExport=document.createElement('button');localExport.id='soltLocalJob';localExport.type='button';localExport.textContent='匯出 scikit-rf 本機 SOLT 工作檔';local.append(localExport);
+ const localNote=document.createElement('p');localNote.textContent='將 JSON 與原始量測檔放同一資料夾，以本機成熟求解器運算；不會上傳量測檔。';local.append(localNote);verifyFields.after(local);
+ localExport.onclick=()=>{try{
+  if(buttons.some(b=>b.disabled)||standard.value!=='known')throw Error('本機 SOLT 需要完整已知標準件');
+  const src=localJobSources(access.sources()),file=(id:string)=>src(select(id).value,oneIds.includes(id)?1:2),sep=reflect.value==='separate';
+  const common={method:'solt',known_grid:knownGrid.value,reflect_input:sep?'separate-s1p':'paired-s2p',n_thrus:1,dut:file('soltDut'),isolation:iso.value==='measured'?{state:'measured',path:file('soltIsolation')}:{state:'explicit-zero'},known_standard_evidence:localJobEvidence(knownProof.value,'characterized standard evidence'),reference_plane_evidence:localJobEvidence(planeProof.value,'reference plane evidence'),directional_measurement_evidence:localJobEvidence(rawProof.value,'directional measurement evidence')};
+  const job=sep?{...common,measured_reflect_pairs:pairs.map(p=>p.map(file)),known_reflect_pairs:knownPairs.map(p=>p.map(file)),measured_thrus:[file('soltMeasuredThru')],known_thrus:[file('soltKnownThru')]}:{...common,measured:measuredIds.slice(0,4).map(file),known:knownIds.map(file)};
+  download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'solt-local-job.json');status.textContent='本機 SOLT 工作檔已匯出；原始檔 SHA-256 將於求解前核對';
+ }catch(e){status.textContent=e instanceof Error?e.message:String(e);}};
+
  let signature='',revision=0;const cache=new SoltResultCache();
  function ready(){
   const sep=reflect.value==='separate',validMode=sep||reflect.value==='paired';
@@ -42,6 +56,7 @@ export function initSoltCalibration(access:Access):()=>void{
   kitSave.disabled=!sep||standard.value!=='known'||!['exact','exact-subset'].includes(knownGrid.value)||!kitPlane.value.trim()||kitIds.some(id=>!select(id).value);
   get('soltIsolationField').hidden=iso.value!=='measured';
   for(const b of buttons)b.disabled=!validMode||(standard.value==='known'&&!['exact','exact-subset'].includes(knownGrid.value))||(sep?standard.value!=='known':!['ideal','known'].includes(standard.value))||!['measured','explicit-zero'].includes(iso.value)||required.some(id=>!select(id).value);
+  localExport.disabled=standard.value!=='known'||buttons.some(b=>b.disabled);
   verifyButton.disabled=buttons.some(b=>b.disabled)||!verifySource.value||!verifyLimit.value.trim()||!Number.isFinite(Number(verifyLimit.value))||Number(verifyLimit.value)<=0;
  }
  for(const s of [...sources,standard,iso,reflect,knownGrid])s.onchange=()=>{revision++;cache.clear();status.textContent='設定已變更；匯出時重新校正';kitStatus.textContent='設定已變更；儲存前重新驗證標準件';ready();};

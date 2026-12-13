@@ -31,12 +31,12 @@ def line(freq, offset, z):
                               C=t/zoff,G=0,z0_port=z).line(1,"m")
 
 
-def fit(config):
+def fit(config, base_dir=None):
     kind=config["kind"]
     require(kind in ("open","short","load","thru"),"Invalid standard kind")
     proof=evidence(config["characterization_evidence"],"independent characterization evidence")
     plane=evidence(config["reference_plane_evidence"],"reference plane evidence")
-    n,sha=read_network(config["source"],2 if kind=="thru" else 1)
+    n,sha=read_network(config["source"],2 if kind=="thru" else 1,base_dir)
     lo,hi=map(float,config["band_hz"])
     limit=positive(config["max_abs_s_error"],"complex S error tolerance")
     require(limit<1 and np.isfinite([lo,hi]).all() and 0<lo<hi,
@@ -139,11 +139,14 @@ def main():
     p.add_argument("manifest",type=Path);p.add_argument("output_directory",type=Path)
     a=p.parse_args()
     require(a.manifest.stat().st_size<=128*1024,"Manifest too large")
-    model,report=fit(json.loads(a.manifest.read_text(encoding="utf-8")))
+    model,report=fit(json.loads(a.manifest.read_text(encoding="utf-8")),a.manifest.resolve().parent)
     a.output_directory.mkdir(parents=True,exist_ok=False)
     (a.output_directory/"kit-fit.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
     if report["accepted"]:
-        model.write_touchstone(str(a.output_directory/"fitted-model"),form="ri",write_z0=False,write_noise=False)
+        model.frequency.unit="hz"
+        model.write_touchstone(str(a.output_directory/"fitted-model"),form="ri",write_z0=False,write_noise=False,format_spec_freq="{:.17g}",format_spec_A="{:.17g}",format_spec_B="{:.17g}")
+        exported=rf.Network(str(a.output_directory/f"fitted-model.s{model.nports}p"))
+        require(np.array_equal(exported.f,model.f) and np.array_equal(exported.s,model.s) and np.array_equal(exported.z0,model.z0), "Fitted Touchstone round-trip mismatch")
     else:
         raise SystemExit("Model refused; preserve characterized data-based standard and inspect diagnostics.")
 

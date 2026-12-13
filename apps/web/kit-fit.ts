@@ -8,6 +8,7 @@ import type {ParsedView} from '../../packages/model/dataset';
 import {type Source,sourceLabel} from '../../packages/model/source';
 import {fitReflectionKit,fitThruKit,calibrationPlan,pnaEntryFields,kitModelNetwork,restoreMatureKitFit,type KitKind} from '../../packages/calibration/kit-fit';
 import {csvCell} from '../../packages/format/csv';
+import {localJobSources,localJobEvidence} from '../../packages/project/local-calibration-job';
 import {download} from './browser-export';
 interface Access{sources:()=>readonly Source[];lookup:(id:string)=>ParsedView|undefined;run:(task:()=>Promise<void>)=>Promise<void>}
 export function initKitFit(access:Access):()=>void{
@@ -20,6 +21,17 @@ export function initKitFit(access:Access):()=>void{
  const restoreInput=get<HTMLInputElement>('kitWorkspaceRestoreFile');
  const search=get<HTMLButtonElement>('kitSearchOffset'),searchStatus=get('kitSearchStatus'),searchExport=get<HTMLButtonElement>('kitSearchExport');
  const externalLabel=document.createElement('label');externalLabel.textContent='匯入本機 SciPy / scikit-rf 擬合報告 (kit-fit.json)';const externalFile=document.createElement('input');externalFile.type='file';externalFile.accept='.json,application/json';externalFile.id='kitMatureImport';externalLabel.append(externalFile);status.after(externalLabel);const externalStatus=document.createElement('p');externalStatus.id='kitMatureStatus';externalStatus.className='notice';externalLabel.after(externalStatus);
+ const local=document.createElement('div');local.className='analysis-fields';
+ const localField=(id:string,label:string)=>{const l=document.createElement('label'),q=document.createElement('input');q.id=id;q.maxLength=500;l.textContent=label;l.append(q);local.append(l);return q;};
+ const charProof=localField('kitLocalCharacterization','已獨立校正／特性量測證據'),planeProof=localField('kitLocalPlane','標準件參考平面'),offsetProof=localField('kitLocalOffsetEvidence','固定 Offset 的獨立依據（反射件）');
+ const localExport=document.createElement('button');localExport.id='kitLocalJob';localExport.type='button';localExport.textContent='匯出 SciPy 本機萃取工作檔';local.append(localExport);externalStatus.after(local);
+ localExport.onclick=()=>{try{
+  if(!source.value||!get<HTMLInputElement>('kitKnown').checked)throw Error('需要確認已知標準件');
+  const k=kind.value;if(!['open','short','load','thru'].includes(k))throw Error('Invalid standard');
+  const initial=[num('kitDelay'),num('kitLoss'),num('kitZ0')],band=[num('kitMin')*1e9,num('kitMax')*1e9];
+  const job={kind:k,source:localJobSources(access.sources())(source.value,k==='thru'?2:1),characterization_evidence:localJobEvidence(charProof.value,'independent characterization'),reference_plane_evidence:localJobEvidence(planeProof.value,'reference plane'),fixed_offset_evidence:k==='thru'?null:localJobEvidence(offsetProof.value,'fixed offset evidence'),offset_ps_loss_gohm_s_z0:initial,band_hz:band,max_abs_s_error:num('kitLimit'),order:num('kitOrder'),...(k==='thru'?{thru_bounds:[[num('kitDelayMin'),num('kitLossMin'),num('kitZ0Min')],[num('kitDelayMax'),num('kitLossMax'),num('kitZ0Max')]]}:{})};
+  download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'cal-kit-local-job.json');externalStatus.textContent='本機工作檔已匯出；Thru 使用明示物理界限、反射件固定 Offset。';
+ }catch(e){externalStatus.textContent=e instanceof Error?e.message:String(e);}};
  let revision=0,externalEvidence:ReturnType<typeof restoreMatureKitFit>['evidence']|undefined;
  let report:ReturnType<typeof fitThruKit>|undefined,searchEvidence:Omit<ReturnType<typeof searchReflectionOffset>,'best'>&{refinement?:ReturnType<typeof refineReflectionOffset>['refinement']}|undefined,provenance='',signature='';
  const draw=()=>{plot.replaceChildren();if(!report)return;const m=plotMode.value as FitPlotMode;if(!['db','smith','residual'].includes(m))return;try{plot.innerHTML=kitFitPlot(report.rows,Number(element.value),element.selectedOptions[0].textContent??'S11',m);}catch(e){status.textContent=(e as Error).message;}};
@@ -29,7 +41,7 @@ export function initKitFit(access:Access):()=>void{
  workspaceExport.onclick=()=>{const q=current().snapshot();if(q.assignedSlots)download(new Blob([JSON.stringify(q,null,2)],{type:'application/json'}),'vna-cal-kit-'+q.ports+'port-assignments.json');};
  workspaceCsv.onclick=()=>{const q=current().snapshot();if(q.assignedSlots)download(new Blob(['\ufeff',kitAssignmentCsv(q)],{type:'text/csv;charset=utf-8'}),'vna-cal-kit-'+q.ports+'port-entry-table.csv');};
  restoreInput.onchange=()=>{const file=restoreInput.files?.[0];restoreInput.value='';if(!file)return;void access.run(async()=>{try{if(file.size>256*1024)throw Error('Cal Kit JSON exceeds 256 KiB');const w=restoreKitAssignments(JSON.parse(await file.text()),sha=>access.lookup(sha)?.net);workspaces[w.ports]=w;get<HTMLSelectElement>('kitPorts').value=String(w.ports);showPlan();renderWorkspace();workspaceStatus.textContent+=' | Restored and revalidated against original standards.';}catch(e){workspaceStatus.textContent=(e as Error).message;}});};
- const clear=()=>{revision++;externalEvidence=undefined;externalStatus.textContent='本機成熟求解器優先；瀏覽器原有擬合僅作工程診斷。';report=undefined;searchEvidence=undefined;searchExport.disabled=true;result.replaceChildren();plot.replaceChildren();element.disabled=plotMode.disabled=true;save.disabled=comparison.disabled=model.disabled=true;button.disabled=!source.value||!get<HTMLInputElement>('kitKnown').checked;search.disabled=button.disabled||kind.value==='thru';searchStatus.textContent='';renderWorkspace();};
+ const clear=()=>{revision++;externalEvidence=undefined;externalStatus.textContent='本機成熟求解器優先；瀏覽器原有擬合僅作工程診斷。';report=undefined;searchEvidence=undefined;searchExport.disabled=true;result.replaceChildren();plot.replaceChildren();element.disabled=plotMode.disabled=true;save.disabled=comparison.disabled=model.disabled=true;button.disabled=!source.value||!get<HTMLInputElement>('kitKnown').checked;localExport.disabled=button.disabled;search.disabled=button.disabled||kind.value==='thru';searchStatus.textContent='';renderWorkspace();};
  const refresh=()=>{const ids=new Set(access.sources().map(s=>s.id));let removed=false;for(const w of Object.values(workspaces))if(w.retain(ids))removed=true;const p=kind.value==='thru'?2:1,items=access.sources().filter(s=>access.lookup(s.id)?.net?.ports===p),next=JSON.stringify(items.map(s=>[s.id,sourceLabel(s)]));if(next!==signature){const prior=source.value;source.replaceChildren(new Option('請選擇',''));for(const s of items)source.append(new Option(sourceLabel(s),s.id));source.value=items.some(s=>s.id===prior)?prior:'';signature=next;clear();}else if(removed)renderWorkspace();};
  kind.onchange=()=>{signature='';refresh();clear();};source.onchange=clear;
  for(const id of ['kitDelay','kitLoss','kitZ0','kitMin','kitMax','kitOrder','kitLimit','kitKnown','kitDelayMin','kitDelayMax','kitLossMin','kitLossMax','kitZ0Auto','kitZ0Min','kitZ0Max','kitRefine'])get(id).onchange=clear;
