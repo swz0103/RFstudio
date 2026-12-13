@@ -47,6 +47,18 @@ with tempfile.TemporaryDirectory() as td:
       reflection_offset_fit={"bounds":[lower,upper],"bounds_evidence":"TEST ONLY predeclared diagnostic bounds, not independent geometry; 50-ohm offset fixed"},
       diagnose_parameter_stability=False)}
     modes["seeded_joint"]=dict(modes["bounded_joint"],initialization="deembed-training")
+    # Separate constrained approximation: keep independently specified
+    # delay and impedance fixed, fit only offset loss and termination.
+    # Trial values below are NOT independent physical geometry; report
+    # the model as a diagnostic only, never choose by validation error.
+    # In particular, do not allow delay and polynomial C/L to trade off.
+    if kind in ("open","short"):
+     fixed_delay=[delay,.5,50]
+     modes["fixed_delay_loss_fit"]=dict(cfg,offset_ps_loss_gohm_s_z0=fixed_delay,
+       reflection_offset_fit={"bounds":[[delay,0,50],[delay,10,50]],
+         "bounds_evidence":"TEST ONLY trial delay and 50-ohm impedance fixed; fit loss 0-10 Gohm/s"},
+       initialization="deembed-training",diagnose_parameter_stability=False)
+
     row=dict(file=name,kind=kind,order=order,band_hz=[lo,hi],source_sha256=hashlib.sha256(raw).hexdigest())
     for mode,job in modes.items():
      try:
@@ -97,7 +109,14 @@ with tempfile.TemporaryDirectory() as td:
       seeded={k:row["seeded_joint"].get(k) for k in ("accepted","maxError","rejection_reasons","diagnostic","offset","parametersSI")})),flush=True)
 minimax_rows=[r for r in rows if "minimax_training" in r]
 assert len(minimax_rows)==14
-summary=dict(minimax_cases=len(minimax_rows),
+fixed_delay_rows=[r for r in rows if "fixed_delay_loss_fit" in r]
+assert len(fixed_delay_rows)==48
+summary=dict(fixed_delay_cases=len(fixed_delay_rows),
+ fixed_delay_pass=sum(r["fixed_delay_loss_fit"]["accepted"] for r in fixed_delay_rows),
+ fixed_delay_baseline_pass=sum(r["seeded_joint"]["accepted"] for r in fixed_delay_rows),
+ fixed_delay_rescued=sum(not r["seeded_joint"]["accepted"] and r["fixed_delay_loss_fit"]["accepted"] for r in fixed_delay_rows),
+ fixed_delay_regressed=sum(r["seeded_joint"]["accepted"] and not r["fixed_delay_loss_fit"]["accepted"] for r in fixed_delay_rows),
+ minimax_cases=len(minimax_rows),
  minimax_pass=sum(r["minimax_training"]["accepted"] for r in minimax_rows),
  minimax_baseline_pass=sum(r["seeded_joint"]["accepted"] for r in minimax_rows),
  minimax_rescued=sum(not r["seeded_joint"]["accepted"] and r["minimax_training"]["accepted"] for r in minimax_rows),
