@@ -100,4 +100,4 @@ with tempfile.TemporaryDirectory() as tmp:
   report[group]=dict(files=meta,results=results,reference='scikit-rf '+rf.__version__,scope='oracle-assisted branch; ideal model diagnostic, not absolute impedance or uncertainty validation')
 out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True)
 (out/'public-trl-reference.json').write_text(json.dumps(report,indent=2,allow_nan=False))
-print(json.dumps({g:{n:{k:v for k,v in q.items() if k not in ('per_frequency','measured_qr','paired_qr','fixed_ideals_qr','classical')} | {mode:{k:v for k,v in q[mode].items() if k not in ('per_frequency','refusal_reasons')} for mode in ('measured_qr','paired_qr','fixed_ideals_qr')} for n,q in x['results'].items()} for g,x in report.items()}))
+print(json.dumps({g:{n:{k:v for k,v in q.items() if k not in ('per_frequency','measured_qr','paired_qr','fixed_ideals_qr','classical')} | {mode:{k:v for k,v in q[mode].items() if k not in ('per_frequency','refusal_reasons')} for mode in ('measured_qr','paired_qr','fixed_ideals_qr','classical')} for n,q in x['results'].items()} for g,x in report.items()}))

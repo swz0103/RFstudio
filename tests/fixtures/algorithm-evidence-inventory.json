@@ -130,13 +130,15 @@
         "packages/calibration/comparison.ts"
       ],
       "basis": [
-        "conventional 12-term model; Engen/Hoer DOI 10.1109/TMTT.1979.1129778"
+        "Kruppa/Sodomsky DOI 10.1109/TMTT.1971.1127466 (conventional twelve-term)",
+        "Marks 1997: Formulations of the Basic Vector Network Analyzer Error Model Including Switch Terms",
+        "NIST Ginley 2017 Establishing Traceability for SOLT Calibration Kits"
       ],
       "evidence": [
         "coax-raw-solt-reference.json"
       ],
       "status": "repeatability only",
-      "gap": "Independent full two-port physical holdout and uncertainty missing."
+      "gap": "Independent full two-port physical holdout and uncertainty missing; numerical reference on repeated Thru is not physical validation."
     },
     {
       "family": "switch",
@@ -186,13 +188,16 @@
       ],
       "basis": [
         "Engen/Hoer DOI 10.1109/TMTT.1979.1129778",
-        "Marks DOI 10.1109/22.85388"
+        "Eul/Schiek DOI 10.1109/22.76439",
+        "Marks 1997 switch terms",
+        "Keysight TRL Calibration: nonzero Thru is LRL; practical 20–160 degree line separation"
       ],
       "evidence": [
-        "public-trl-reference.json"
+        "public-trl-reference.json",
+        "tug-single-trl-priority-band.json"
       ],
-      "status": "research unqualified",
-      "gap": "Physical accuracy, independent absolute reference and phase branch."
+      "status": "research: paired QR 1033/1049 within fixed numerical tolerance; priority-band heldout 26/26, classical comparison pending",
+      "gap": "14 refusals, 2 mismatches; independent absolute Zc, physical uncertainty and complete Web qualification missing."
     },
     {
       "family": "multiline",
