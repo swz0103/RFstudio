@@ -177,6 +177,35 @@ with tempfile.TemporaryDirectory() as td:
             assert native_report["accepted"] and native_report["jacobian_rank"]==q["jacobian_rank"]
             np.testing.assert_allclose(native.s,np.asarray(q["modeled_ri"])[...,0]+1j*np.asarray(q["modeled_ri"])[...,1],rtol=1e-8,atol=1e-10)
             report["kit_local_job"]=dict(points=len(native),source_sha256=q["source_sha256"],model_delta=float(np.max(abs(native.s-(np.asarray(q["modeled_ri"])[...,0]+1j*np.asarray(q["modeled_ri"])[...,1])))),scope="Independent characterized source; not physical qualification")
+            # Predeclared alternative objective on the same characterized
+            # standard. Do not select or promote a model using holdout scores.
+            page.locator("#kitLocalObjective").select_option("minimax-training")
+            with page.expect_download(timeout=60000) as ev:page.locator("#kitLocalJob").click()
+            minimax_bytes=Path(ev.value.path()).read_bytes()
+            minimax_job=json.loads(minimax_bytes)
+            assert minimax_job["fit_objective"]=="minimax-training"
+            assert minimax_job["source"]==job["source"] and minimax_job["max_abs_s_error"]==job["max_abs_s_error"]
+            manifest=tmp/"kit-minimax-web.json";manifest.write_bytes(minimax_bytes)
+            dest=tmp/"kit-minimax-web-output"
+            proc=subprocess.run([sys.executable,str(ROOT/"tools/characterize_cal_kit.py"),str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
+            minimax_report=json.loads((dest/"kit-fit.json").read_text(encoding="utf-8"))
+            assert minimax_report["engine"]=="scipy.optimize.minimize:SLSQP"
+            assert (proc.returncode==0)==minimax_report["accepted"]
+            assert bool(list(dest.glob("fitted-model.s?p")))==minimax_report["accepted"]
+            fitfile.write_text(json.dumps(minimax_report,allow_nan=False),encoding="utf-8")
+            page.locator("#kitMatureImport").set_input_files(str(fitfile))
+            page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('已重新核對') && !document.querySelector('main > .bar').inert")
+            assert page.locator("#kitModelExport").is_enabled()==minimax_report["accepted"]
+            if minimax_report["accepted"]:
+                with page.expect_download(timeout=60000) as ev:page.locator("#kitExport").click()
+                evidence=json.loads(Path(ev.value.path()).read_bytes())["matureSolverEvidence"]
+                assert evidence["engine"]=="scipy.optimize.minimize:SLSQP" and evidence["fitObjective"]=="minimax-training"
+            invalid=dict(minimax_report,fit_objective="least-squares")
+            fitfile.write_text(json.dumps(invalid,allow_nan=False),encoding="utf-8")
+            page.locator("#kitMatureImport").set_input_files(str(fitfile))
+            page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('objective mismatch') && !document.querySelector('main > .bar').inert")
+            assert page.locator("#kitModelExport").is_disabled()
+            report["kit_minimax_browser"]=dict(accepted=minimax_report["accepted"],points=minimax_report["points"],max_error=minimax_report["maxError"],baseline_max_error=native_report["maxError"],objective_mismatch_refused=True,scope="Characterized measured standard; no physical parameter truth")
             refused=dict(q,accepted=False);fitfile.write_text(json.dumps(refused,allow_nan=False),encoding="utf-8")
             page.locator("#kitMatureImport").set_input_files(str(fitfile))
             page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('已重新核對') && !document.querySelector('main > .bar').inert")
