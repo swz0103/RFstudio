@@ -12,6 +12,8 @@ test('SOLT full sweep uses known nonideal thru and independently measured isolat
  const known=standards.map((m,i)=>net('k'+i,m)),measured=standards.map((m,i)=>net('m'+i,embedTwelveTerm(m,e)));
  const s={known,measured,knownThru:net('kt',thru),measuredThru:net('mt',embedTwelveTerm(thru,e)),dut:net('dut',embedTwelveTerm(dut,e)),isolation:{kind:'measured',network:net('iso',[[z,r.isolation],[f.isolation,z]])}};
  const rows=[...calibrateSolt(s)];assert.equal(rows.length,2);
+ const iso=s.isolation.network;iso.mask[0]=iso.mask[3]=0;assert.deepEqual([...calibrateSolt(s)],rows);iso.mask[1]=0;assert.equal([...calibrateSolt(s)][0].status,'invalid');iso.mask[1]=1;
+ assert.throws(()=>[...calibrateSolt({...s,isolation:{kind:'measured',network:s.measured[0]}})],/獨立/);
  for(const q of rows){assert.equal(q.status,'ok');for(let i=0;i<2;i++)for(let j=0;j<2;j++)assert.ok(Math.hypot(q.corrected[i][j].re-dut[i][j].re,q.corrected[i][j].im-dut[i][j].im)<1e-12);}
  const changed={...s.dut,freqHz:new Float64Array([1e9,3e9])};
  assert.throws(()=>[...calibrateSolt({...s,dut:changed})],/網格/);
@@ -45,4 +47,17 @@ test('full two-port accepts asymmetric known standards',()=>{
  const dut=net('dut',[[c(.1),c(.3)],[c(.7),c(.2)]]);
  const rows=[...calibrateSolt(prepareSolt({standardMode:'known',known,knownThru:thru,measured,measuredThru:{...thru,sourceId:'mt'},dut,isolation:{kind:'explicit-zero'}}))];
  assert.ok(rows.every(q=>q.status==='ok'));
+});
+
+test('SOLT independent reference report rejects reused DUT, retains invalid and mismatch rows',()=>{
+ const {prepareSolt}=require('../build/packages/calibration/solt-session');
+ const {soltVerificationCsv}=require('../build/packages/calibration/solt-export');
+ const standards=[net('short',[[c(-1),z],[z,c(-1)]]),net('load',[[z,z],[z,z]]),net('open',[[o,z],[z,o]])],thru=net('thru',[[z,o],[o,z]]),dut=net('dut',[[c(.1),c(.3)],[c(.7),c(.2)]]);
+ const rows=[...calibrateSolt(prepareSolt({standardMode:'ideal',measured:standards,measuredThru:thru,dut,isolation:{kind:'explicit-zero'}}))];
+ const ref=net('independent-reference',[[c(.1),c(.3)],[c(.7),c(.2)]]);
+ assert.throws(()=>soltVerificationCsv(dut,rows,dut,1e-8,'test'),/Distinct/);
+ assert.equal(soltVerificationCsv(dut,rows,ref,1e-8,'test').accepted,true);
+ ref.data[0]+=.1;assert.equal(soltVerificationCsv(dut,rows,ref,1e-8,'test').passed,1);
+ ref.mask[4]=0;const bad=soltVerificationCsv(dut,rows,ref,1e-8,'test');assert.equal(bad.valid,1);assert.equal(bad.accepted,false);
+ assert.equal(bad.csv.split('\r\n').filter(Boolean).length,3);
 });
