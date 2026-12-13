@@ -459,11 +459,11 @@ def main():
     verification=report.get("verification")
     if verification is not None:
         with (args.output_directory/"verification.csv").open("w",encoding="utf-8",newline="") as stream:
-            fields=["original_index","frequency_Hz","reference_index","status","max_abs_delta","rms_abs_delta","element_abs_delta"]
+            fields=["original_index","frequency_Hz","reference_index","status","max_abs_delta","rms_abs_delta","element_abs_delta","corrected_ri","reference_ri"]
             writer=csv.DictWriter(stream,fieldnames=fields)
             writer.writeheader()
             for row in verification["rows"]:
-                writer.writerow(dict(row,element_abs_delta=json.dumps(row["element_abs_delta"],allow_nan=False)))
+                writer.writerow(dict(row,**{key:json.dumps(row[key],allow_nan=False) for key in ("element_abs_delta","corrected_ri","reference_ri")}))
     if not all(report["valid"]):
         raise SystemExit("Invalid frequencies; see calibration.json. No corrected Touchstone.")
     if verification is not None and not verification["full_pass"]:
