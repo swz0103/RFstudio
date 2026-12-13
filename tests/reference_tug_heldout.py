@@ -79,7 +79,7 @@ with tempfile.TemporaryDirectory() as tmp:
  direct_paths=[]
  for name,n in zip(['native-thru','native-line','native-reflect','native-dut'],[th,ln,rr,du]):
   p=Path(tmp)/(name+'.s2p')
-  n.frequency.unit='hz';n.write_touchstone(str(p),form='ri',format_spec_freq='.17g',format_spec_A='.17g',format_spec_B='.17g',write_noise=False)
+  n.frequency.unit='hz';n.write_touchstone(str(p),form='ri',format_spec_freq='{:.17g}',format_spec_A='{:.17g}',format_spec_B='{:.17g}',write_noise=False)
   q=rf.Network(str(p));np.testing.assert_array_equal(q.s,n.s);np.testing.assert_array_equal(q.f,n.f);direct_paths.append(str(p))
  direct,direct_report=mature_solve(dict(method='trl',lines=direct_paths[:2],lengths_m=[0.,delta],
    reflect=direct_paths[2],dut=direct_paths[3],reflect_sign=-1,reflect_offset_m=0.,

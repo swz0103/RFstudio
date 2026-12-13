@@ -44,7 +44,7 @@ with tempfile.TemporaryDirectory() as td:
     for i,n in enumerate(switch):
         p=tmp/f"switch-{i}.s1p"
         n.frequency.unit="hz"
-        n.write_touchstone(str(p),form="ri",format_spec_freq=".17g",format_spec_A=".17g",format_spec_B=".17g")
+        n.write_touchstone(str(p),form="ri",format_spec_freq="{:.17g}",format_spec_A="{:.17g}",format_spec_B="{:.17g}")
         q=rf.Network(str(p));np.testing.assert_array_equal(q.s,n.s);np.testing.assert_array_equal(q.f,n.f)
         derived.append(str(p))
     selected=[paths[k] for k in names if k.startswith("MPI_line")][:5]
