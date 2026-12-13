@@ -1,6 +1,6 @@
 import {type NetworkView,index} from '../model/network';
-import {type Complex,assertComplex,scale,add,sub} from './complex';
-import {solveComplexMatrix,type ComplexMatrix,type SolvePolicy,type SolveResult} from './matrix';
+import {type Complex,assertComplex,scale,add,sub,mul,magnitude} from './complex';
+import {identity,solveComplexMatrix,type ComplexMatrix,type SolvePolicy,type SolveResult} from './matrix';
 
 /** Immutable, exact sampled matrix with explicit common-real-reference contract. */
 export function sampleScattering(n:NetworkView,k:number):{value:Complex[][];frequencyHz:number;z0:number}{
@@ -70,4 +70,79 @@ export function renormalizeRealScattering(s:ComplexMatrix,oldOhms:number,newOhms
  }lhs.push(l);rhs.push(h);}
  // Scalar r makes both polynomial matrices commute.
  return solveComplexMatrix(lhs,rhs,policy);
+}
+
+/** Four-port single-ended wave cascade: ports 1,2 on left and 3,4 on
+ * right, paired in order. All ports use the same positive real power-wave
+ * reference. No implicit port reorder, mixed-mode conversion or interpolation.
+ * Multiport transfer representation: [bL;aL]=T[aR;bR].
+ * See DOI 10.1002/mmce.23336 (known-fixture multiport de-embedding)
+ * and https://scikit-rf.readthedocs.io/en/latest/api/generated/skrf.network.s2t.html.
+ * This is a known-fixture numerical operation, not IEEE 370 extraction. */
+function checkFour(a:ComplexMatrix){
+ if(a.length!==4||a.some(r=>r.length!==4))throw Error('Expected 4x4 scattering matrix');
+ for(const r of a)for(const z of r)assertComplex(z);
+}
+function block4(a:ComplexMatrix,i:number,j:number):Complex[][]{
+ return a.slice(i,i+2).map(r=>r.slice(j,j+2));
+}
+function join4(a:ComplexMatrix,b:ComplexMatrix,c:ComplexMatrix,d:ComplexMatrix):Complex[][]{
+ return [...a.map((r,i)=>[...r,...b[i]]),...c.map((r,i)=>[...r,...d[i]])];
+}
+function mm(a:ComplexMatrix,b:ComplexMatrix):Complex[][]{
+ return a.map(r=>Array.from({length:b[0].length},(_,j)=>r.reduce((v,z,k)=>add(v,mul(z,b[k][j])),{re:0,im:0})));
+}
+function minusMatrix(a:ComplexMatrix,b:ComplexMatrix):Complex[][]{return a.map((r,i)=>r.map((v,j)=>sub(v,b[i][j])));}
+function negMatrix(a:ComplexMatrix):Complex[][]{return a.map(r=>r.map(v=>scale(v,-1)));}
+function transMatrix(a:ComplexMatrix):Complex[][]{return a[0].map((_,j)=>a.map(r=>r[j]));}
+function maxMatrix(a:ComplexMatrix){return Math.max(...a.flatMap(r=>r.map(magnitude)));}
+function checkFourResidual(a:ComplexMatrix,b:ComplexMatrix){
+ const e=maxMatrix(minusMatrix(a,b))/Math.max(1,maxMatrix(a));
+ if(!Number.isFinite(e)||e>1e-9)throw Error('Four-port roundtrip/re-embedding residual exceeded');
+ return e;
+}
+function toTransfer4(s:ComplexMatrix,p:SolvePolicy){
+ checkFour(s);const a=block4(s,0,0),b=block4(s,0,2),c=block4(s,2,0),d=block4(s,2,2);
+ const ci=solveComplexMatrix(c,identity(2),p),h=negMatrix(mm(ci.value,d)),g=mm(a,ci.value);
+ return {value:join4(minusMatrix(b,negMatrix(mm(a,h))),g,h,ci.value),rcond:ci.reciprocalCondition};
+}
+function fromTransfer4(t:ComplexMatrix,p:SolvePolicy){
+ checkFour(t);const e=block4(t,0,0),f=block4(t,0,2),g=block4(t,2,0),h=block4(t,2,2);
+ const c=solveComplexMatrix(h,identity(2),p),d=negMatrix(mm(c.value,g));
+ return {value:join4(mm(f,c.value),minusMatrix(e,negMatrix(mm(f,d))),c.value,d),rcond:c.reciprocalCondition};
+}
+export function scatteringToTransfer4(s:ComplexMatrix,p:SolvePolicy={}){
+ const t=toTransfer4(s,p);checkFourResidual(s,fromTransfer4(t.value,p).value);return t;
+}
+export function transferToScattering4(t:ComplexMatrix,p:SolvePolicy={}){
+ const s=fromTransfer4(t,p);checkFourResidual(t,toTransfer4(s.value,p).value);return s;
+}
+/** Direct connected-wave block solve. Forward cascade does not require
+ * an invertible transmission block, unlike fixture removal. */
+export function cascadeFourPort(left:ComplexMatrix,right:ComplexMatrix,p:SolvePolicy={}){
+ checkFour(left);checkFour(right);
+ const a=block4(left,0,0),b=block4(left,0,2),c=block4(left,2,0),d=block4(left,2,2);
+ const e=block4(right,0,0),f=block4(right,0,2),g=block4(right,2,0),h=block4(right,2,2);
+ // Internal x=bR(left), y=bL(right); x=c*aL+d*y; y=e*x+f*aR.
+ const q=solveComplexMatrix(minusMatrix(identity(2),mm(d,e)),c.map((r,i)=>[...r,...mm(d,f)[i]]),p);
+ const x=q.value.map(r=>r.slice(0,2)),z=q.value.map(r=>r.slice(2));
+ const value=join4(minusMatrix(a,negMatrix(mm(b,mm(e,x)))),mm(b,minusMatrix(f,negMatrix(mm(e,z)))),mm(g,x),minusMatrix(h,negMatrix(mm(g,z))));
+ return {value,reciprocalCondition:q.reciprocalCondition,relativeResidual:q.relativeResidual};
+}
+/** Known fixtures already oriented left to right; never infer fixture
+ * matrices from a 2xThru. Both transmission and fixture solves must pass. */
+export function deembedFourPort(measured:ComplexMatrix,left:ComplexMatrix,right:ComplexMatrix,p:SolvePolicy={}){
+ const m=scatteringToTransfer4(measured,p),l=scatteringToTransfer4(left,p),r=scatteringToTransfer4(right,p);
+ const first=solveComplexMatrix(l.value,m.value,p);
+ const second=solveComplexMatrix(transMatrix(r.value),transMatrix(first.value),p);
+ const dut=transMatrix(second.value),s=transferToScattering4(dut,p);
+ const back=cascadeFourPort(cascadeFourPort(left,s.value,p).value,right,p);
+ const reembedResidual=checkFourResidual(measured,back.value);
+ return {value:s.value,leftRcond:first.reciprocalCondition,rightRcond:second.reciprocalCondition,
+ transmissionRcond:Math.min(m.rcond,l.rcond,r.rcond,s.rcond),reembedResidual};
+}
+export function deembedFourPortSamples(measured:NetworkView,left:NetworkView,right:NetworkView,k:number,p:SolvePolicy={}){
+ const a=sampleScattering(measured,k),b=sampleScattering(left,k),c=sampleScattering(right,k);
+ if(a.frequencyHz!==b.frequencyHz||a.frequencyHz!==c.frequencyHz||a.z0!==b.z0||a.z0!==c.z0)throw Error('Four-port de-embedding requires identical sample frequency and reference impedance');
+ return {frequencyHz:a.frequencyHz,z0:a.z0,...deembedFourPort(a.value,b.value,c.value,p)};
 }
