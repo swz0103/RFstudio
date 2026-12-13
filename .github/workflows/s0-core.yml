@@ -146,10 +146,14 @@ jobs:
           python tests/reference_cpw_thru.py
           python tests/reference_kit_fit.py
           python tests/reference_kit_broadband.py
+          python tests/reference_nist_calnet.py
           python tests/e2e/public_rf_reference.py
           python tests/e2e/public_plot_reference.py
           python tests/e2e/public_one_port_reference.py
           python tests/e2e/public_solt_reference.py
+      - name: Record actual measurement qualification separately from regression
+        if: always()
+        run: python tests/calibration_qualification.py --commit "$GITHUB_SHA"
       - name: Deliver public SOLT calibration evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -167,6 +171,22 @@ jobs:
           retention-days: 30
       - name: Run all registered browser and storage suites
         run: npm run test:e2e -- --group all
+
+  formal-calibration-qualification:
+    # Engineering preview remains available when its normal checks pass.
+    # This independent gate cannot be passed by synthetic regressions.
+    needs: [browser]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: RF-Studio-Public-SOLT-${{ github.sha }}
+          path: qualification
+      - run: python3 tests/calibration_qualification.py --directory qualification --commit "$GITHUB_SHA" --require-qualified
 
   web-package:
     needs: [core, browser]

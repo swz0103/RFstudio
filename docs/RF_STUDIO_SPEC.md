@@ -1,12 +1,16 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.48（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.49（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
 **審查日期：** 2026-12-13
 
 本文件以需求、架構契約及驗收條件為中心，不逐版累積歷史。它將替代分散的品質紀錄、功能差異矩陣與待辦文件，成為 RF Studio 唯一的產品工程規格。Git 負責保存修改歷史；測試程式與可重現的執行結果負責提供證據。本文內的「必須」表示目標要求，不表示目前已實作或通過驗收。基準狀態在第 10 節集中描述。
+
+## 實測資格強制規則
+
+自行生成的理想、Error Box 反向嵌入、合成 NumPy/scikit-rf、EM 模擬資料僅作單元回歸、數值邊界或效能測試，不能作為演算法實測正確性或發佈精度證據。已校正參考特性、相同硬體重複量測、衍生組合、參考答案輔助相位分支均須獨立標記。正式校正資格必須依原始實測、不同物理 DUT、獨立特性與溯源及不確定度取得；頻率/參考平面/阻抗/校正模型明確，失敗及缺失不得隱藏。CI regression 與正式校正資格分離：`calibration-qualification.json` 記錄逐模組實測證據雜湊，formal-calibration-qualification job fail-closed；開發版 preview 仍由既有 core/browser gate 控制，不得標示正式校正合格。目前沒有完整物理資格，禁止以合成案例總數宣稱精度。
 
 ## 1. 產品定位與範圍
 
@@ -350,6 +354,8 @@ F raw coax corpus pinned SRM rev0141813e: 11 zip archives (raw directional S-par
 C Cal Kit prepared reflection fit: immutable measured-grid snapshot and reorthogonalized polynomial QR basis reused across offset candidates. Full complex model/residual and candidate order retained, returned row values copied to prevent mutation of prepared state; existing API delegates. E uses existing paired kit-offset benchmarks and exact digest, no measured gain claimed yet. F six characterized coax files across 0.1–6,6–18,18–40,0.1–40 GHz, alternate frequency holdouts, orders 0–3 for open/short, independent DistributedCircuit reconstruction; report all model failures, not independent hardware or absolute uncertainty. Latest actual CI49068841151 MPI 750/750 gamma median .841356/m max52.876239/m; Cascade 750/750 median1.761723/m max61.687945/m, research only. Prepared LU CI49068602451 repeat TRL median -15.87%, p95 -37.12%, RSS +11.25%, digest same; not 30% target. Prior SOLT batch unit stage passed CI49069304023; raw coax numeric report pending. No new dependencies.
 
 E full-grid offset finalists use compact residual evaluation; only winner materializes curve, verifies identical max/rms/acceptance; fixed baseline preserved. Added paired 10k cubic short bounded-Z0 benchmark. F actual tier2 CI49069223965: all 8020/8020 solver frequency comparisons accepted across 20 holdouts, Browser job success; model deviation not qualification. Coax CI49069304023 public reference step succeeded, final raw numerical log not yet available. Latest full CI pending. No new dependencies.
+
+F actual CI49069304023 coax 382/382 SOL, 382/382 SOLT same-thru repeat; SOL reference max2.5103e-14, wave SOLT max1.0991e-15, physical deviations thru .002665, mismatch .003301, offset short .017186; zero isolation assumption. E actual CI49069223965 SOLT repeat DUT 10k×5 median 1441.802→509.455ms (-64.67%), p95 -64.92%, RSS -3.85%, same digest, synthetic workload only for timing. New matrix residual streaming eliminates temporary matrix and preserves norm arithmetic, timing pending. NIST CalNet DOI 10.18434/mds2-3404 v1.0.0 14 measured reference S2P, original archive/member SHA-256 recorded, external independent pin pending; not raw calibration. Numerical parser and Z/Y comparison on published original data pending. NIST traceability https://www.nist.gov/publications/establishing-traceability-solt-calibration-kits; NPL calibration comparison https://eprintspublications.npl.co.uk/8840/. Formal qualification is blocked by design pending independent physical evidence, not by synthetic case counts.
 
 ## 11. 依賴導向的開發順序
 

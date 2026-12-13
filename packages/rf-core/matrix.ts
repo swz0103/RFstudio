@@ -8,7 +8,7 @@ export class MatrixSolveError extends Error{
 }
 const zero=():Complex=>({re:0,im:0});
 function shape(a:ComplexMatrix,rows:number,cols:number){if(a.length!==rows||a.some(r=>r.length!==cols))throw Error('複數矩陣尺寸錯誤');for(const r of a)for(const z of r)assertComplex(z);}
-function norm(a:ComplexMatrix){return Math.max(...a.map(row=>row.reduce((s,z)=>s+magnitude(z),0)));}
+function norm(a:ComplexMatrix){let best=0;for(const row of a){let sum=0;for(const z of row)sum+=magnitude(z);best=Math.max(best,sum);}return best;}
 function componentMax(a:ComplexMatrix){let s=0;for(const row of a)for(const z of row)s=Math.max(s,Math.abs(z.re),Math.abs(z.im));return s;}
 function normalized(a:ComplexMatrix,s:number):Complex[][]{return a.map(row=>row.map(z=>{const v={re:z.re/s,im:z.im/s};assertComplex(v);if((z.re!==0&&v.re===0)||(z.im!==0&&v.im===0))throw new MatrixSolveError('range','矩陣正規化會遺失非零分量');return v;}));}
 export function identity(n:number):Complex[][]{
@@ -61,10 +61,11 @@ function prepareValidated(a:ComplexMatrix,policy:SolvePolicy){
   if(!Number.isFinite(rcond)||rcond<min)throw new MatrixSolveError('ill-conditioned','矩陣病態：rcond='+rcond,rcond);
   return {applyValidated(b:ComplexMatrix,m:number):SolveResult{try{
   const rhs=normalized(b,factor),x=solve(rhs);
-  const residual=original.map((row,i)=>Array.from({length:m},(_,j)=>{
-   let sum=zero();for(let k=0;k<n;k++)sum=add(sum,mul(row[k],x[k][j]));return sub(sum,rhs[i][j]);
-  }));
-  const rn=norm(residual),xn=norm(x),bn=norm(rhs);
+  // Same arithmetic and row order; no temporary residual matrix.
+  let rn=0;for(let i=0;i<n;i++){let rowNorm=0;for(let j=0;j<m;j++){
+   let sum=zero();for(let k=0;k<n;k++)sum=add(sum,mul(original[i][k],x[k][j]));rowNorm+=magnitude(sub(sum,rhs[i][j]));
+  }rn=Math.max(rn,rowNorm);}
+  const xn=norm(x),bn=norm(rhs);
   // A finite denominator is required; do not report a misleading zero
   // residual when intermediate norm arithmetic overflows.
   const denominator=an*xn+bn;
