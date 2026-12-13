@@ -1,3 +1,4 @@
+import {createDataBasedKit,restoreDataBasedKit} from '../../packages/calibration/data-based-kit';
 import {SoltResultCache} from '../../packages/calibration/solt-result-cache';
 import {type Source,sourceLabel} from '../../packages/model/source';
 import type {ParsedView} from '../../packages/model/dataset';
@@ -16,6 +17,7 @@ export function initSoltCalibration(access:Access):()=>void{
  const pairs=separateIds('Measured'),knownPairs=separateIds('Known'),oneIds=[...pairs.flat(),...knownPairs.flat()];
  const sources=[...measuredIds,...knownIds,'soltIsolation',...oneIds].map(select);
  const buttons=['soltCsv','soltS2p','soltCompare'].map(id=>get<HTMLButtonElement>(id));
+ const kitIds=[...knownPairs.flat(),knownIds[3]],kitPanel=get('soltDataKitPanel'),kitPlane=get<HTMLInputElement>('soltKitPlane'),kitSave=get<HTMLButtonElement>('soltKitSave'),kitRestore=get<HTMLInputElement>('soltKitRestore'),kitStatus=get('soltKitStatus');
  let signature='';const cache=new SoltResultCache();
  function ready(){
   const sep=reflect.value==='separate',validMode=sep||reflect.value==='paired';
@@ -29,11 +31,35 @@ export function initSoltCalibration(access:Access):()=>void{
   for(const id of pairs.flat())get(id+'Field').hidden=!sep;
   for(const id of knownPairs.flat())get(id+'Field').hidden=!sep||standard.value!=='known';
   get('soltKnownGridField').hidden=!sep;
+  kitPanel.hidden=!sep;
+  kitSave.disabled=!sep||standard.value!=='known'||!['exact','exact-subset'].includes(knownGrid.value)||!kitPlane.value.trim()||kitIds.some(id=>!select(id).value);
   get('soltIsolationField').hidden=iso.value!=='measured';
   for(const b of buttons)b.disabled=!validMode||(sep&&!['exact','exact-subset'].includes(knownGrid.value))||(sep?standard.value!=='known':!['ideal','known'].includes(standard.value))||!['measured','explicit-zero'].includes(iso.value)||required.some(id=>!select(id).value);
  }
- for(const s of [...sources,standard,iso,reflect,knownGrid])s.onchange=()=>{cache.clear();status.textContent='設定已變更；匯出時重新校正';ready();};
+ for(const s of [...sources,standard,iso,reflect,knownGrid])s.onchange=()=>{cache.clear();status.textContent='設定已變更；匯出時重新校正';kitStatus.textContent='設定已變更；儲存前重新驗證標準件';ready();};
+ kitPlane.oninput=()=>{cache.clear();kitStatus.textContent='參考平面註記已變更';ready();};
  const net=(id:string)=>{const n=access.lookup(select(id).value)?.net;if(!n||n.ports!==(oneIds.includes(id)?1:2))throw Error('請選擇有效來源：'+id);return n;};
+ kitSave.onclick=()=>void access.run(async()=>{
+  try{
+   if(kitSave.disabled||knownGrid.value!=='exact'&&knownGrid.value!=='exact-subset')throw Error('請完成 Data-based Cal Kit 設定');
+   const q=createDataBasedKit(kitIds.map(id=>net(id)),knownGrid.value,kitPlane.value);
+   download(new Blob([JSON.stringify(q,null,2)],{type:'application/json'}),'rf-studio-data-based-cal-kit.json');
+   kitStatus.textContent='已儲存 7 個標準件角色；共通精確頻點 '+q.commonExactPoints+'；非校正資格認證';
+  }catch(e){kitStatus.textContent=(e as Error).message;}
+ });
+ kitRestore.onchange=()=>{
+  const file=kitRestore.files?.[0];kitRestore.value='';if(!file)return;
+  void access.run(async()=>{try{
+   if(file.size>64*1024)throw Error('Cal Kit JSON exceeds 64 KiB');
+   const {manifest:q,networks}=restoreDataBasedKit(JSON.parse(await file.text()),id=>access.lookup(id)?.net);
+   // Validate every dropdown before changing any selection.
+   if(networks.some((n,i)=>!Array.from(select(kitIds[i]).options).some(o=>o.value===n.sourceId)))throw Error('請先匯入全部原始已知標準件');
+   reflect.value='separate';standard.value='known';knownGrid.value=q.knownGrid;kitPlane.value=q.referencePlane;
+   for(let i=0;i<kitIds.length;i++)select(kitIds[i]).value=networks[i].sourceId;
+   cache.clear();ready();status.textContent='已還原已知特性；量測與 Isolation 未變更，請確認後重新校正';
+   kitStatus.textContent='已還原 7 個標準件角色；共通精確頻點 '+q.commonExactPoints+'；已重新核對來源及網格';
+  }catch(e){kitStatus.textContent=(e as Error).message;}});
+ };
  async function run(format:'csv'|'s2p'|'compare'){
   try{
    if(buttons.some(b=>b.disabled))throw Error('請完成 SOLT 設定');
@@ -42,7 +68,7 @@ export function initSoltCalibration(access:Access):()=>void{
     if(knownGrid.value!=='exact'&&knownGrid.value!=='exact-subset')throw Error('請選擇有效已知標準頻率網格策略');
     if(standard.value!=='known')throw Error('Separate S1P requires characterized known standards');
     const dut=net('soltDut'),input:SeparateSoltSelection={knownGrid:knownGrid.value,known:knownPairs.map(p=>[net(p[0]),net(p[1])]),measured:pairs.map(p=>[net(p[0]),net(p[1])]),knownThru:net('soltKnownThru'),measuredThru:net('soltMeasuredThru'),duts:[dut],isolation:iso.value==='measured'?{kind:'measured',network:net('soltIsolation')}:{kind:'explicit-zero'}};
-    const provenance=JSON.stringify({mode:'separate-s1p',standardMode:'known',knownGrid:input.knownGrid,knownSourcePoints:input.known.map(p=>p.map(n=>n.freqHz.length)),knownThruSourcePoints:input.knownThru.freqHz.length,targetPoints:dut.freqHz.length,order:['short','load','open'],portOrder:[1,2],known:input.known.map(p=>p.map(n=>n.sourceId)),measured:input.measured.map(p=>p.map(n=>n.sourceId)),knownThru:input.knownThru.sourceId,measuredThru:input.measuredThru.sourceId,dut:dut.sourceId,isolation:input.isolation.kind,isolationSource:input.isolation.kind==='measured'?input.isolation.network.sourceId:null,qualification:'engineering research; not physical accuracy certification'});
+    const provenance=JSON.stringify({mode:'separate-s1p',standardMode:'known',knownGrid:input.knownGrid,knownSourcePoints:input.known.map(p=>p.map(n=>n.freqHz.length)),knownThruSourcePoints:input.knownThru.freqHz.length,targetPoints:dut.freqHz.length,referencePlaneNote:kitPlane.value.trim()||null,order:['short','load','open'],portOrder:[1,2],known:input.known.map(p=>p.map(n=>n.sourceId)),measured:input.measured.map(p=>p.map(n=>n.sourceId)),knownThru:input.knownThru.sourceId,measuredThru:input.measuredThru.sourceId,dut:dut.sourceId,isolation:input.isolation.kind,isolationSource:input.isolation.kind==='measured'?input.isolation.network.sourceId:null,qualification:'engineering research; not physical accuracy certification'});
     let rows=cache.lookupSeparate(input);const reused=rows!==undefined;
     if(!rows){const fresh:SoltRow[]=[];let last=performance.now();for(const q of calibrateSeparateSoltBatch(input)){fresh.push(q.rows[0]);if(performance.now()-last>=16){status.textContent='SOLT '+fresh.length+' / '+dut.freqHz.length;await new Promise<void>(resolve=>setTimeout(resolve,0));last=performance.now();}}rows=cache.rememberSeparate(input,fresh);}
     const invalid=rows.filter(q=>q.status==='invalid').length;

@@ -181,10 +181,33 @@ with tempfile.TemporaryDirectory() as tmp:
   assert prov['knownGrid']=='exact-subset' and prov['knownThru']==original_ids['Thru'] and prov['known']==[[original_ids[r]]*2 for r in ['Short','Load','Open']]
   page.locator('#soltKnownGrid').select_option('exact');page.locator('#soltS2p').click();page.wait_for_function("document.querySelector('#soltStatus').textContent.includes('尺寸') || document.querySelector('#soltStatus').textContent.includes('頻率網格不一致')")
   page.locator('#soltKnownGrid').select_option('exact-subset');again,_=download('soltS2p');assert again==original_snp and 'Calculated' in page.locator('#soltStatus').text_content()
+  # Portable data-based kit using the four unmodified characterized source files.
+  page.locator('#soltKitPlane').fill('METAS characterized connector reference plane; external data')
+  manifest_bytes,_=download('soltKitSave');manifest=json.loads(manifest_bytes)
+  assert manifest['format']=='RF Studio Data-based Cal Kit' and manifest['knownGrid']=='exact-subset'
+  assert manifest['referenceZ0']==50 and manifest['commonExactPoints']>=len(common)
+  assert [a['sourceSha256'] for a in manifest['assignments']]==[original_ids[r] for r in ['Short','Short','Load','Load','Open','Open','Thru']]
+  # A tampered manifest must leave all current selections unchanged.
+  bad=dict(manifest,commonExactPoints=manifest['commonExactPoints']+1);bad_path=Path(tmp)/'bad-kit.json';bad_path.write_text(json.dumps(bad))
+  good_path=Path(tmp)/'kit.json';good_path.write_bytes(manifest_bytes)
+  page.locator('#soltKitRestore').set_input_files(str(bad_path));page.wait_for_function("document.querySelector('#soltKitStatus').textContent.includes('metadata differs')")
+  assert page.locator('#soltKnownShortP1').input_value()==original_ids['Short']
+  page.locator('#soltKnownShortP1').select_option(ids['KnownShort'])
+  page.locator('#soltKnownGrid').select_option('exact')
+  page.locator('#soltKitPlane').fill('different note')
+  page.locator('#soltKitRestore').set_input_files(str(good_path));page.wait_for_function("document.querySelector('#soltKitStatus').textContent.includes('已還原 7')")
+  assert page.locator('#soltKnownShortP1').input_value()==original_ids['Short'] and page.locator('#soltKnownGrid').input_value()=='exact-subset'
+  assert page.locator('#soltKitPlane').input_value()==manifest['referencePlane']
+  restored_bytes,_=download('soltS2p');assert 'Calculated' in page.locator('#soltStatus').text_content()
+  restored_path=Path(tmp)/'browser-restored-kit.s2p';restored_path.write_bytes(restored_bytes);restored_net=rf.Network(str(restored_path))
+  np.testing.assert_array_equal(restored_net.f,common);np.testing.assert_array_equal(restored_net.s,original_net.s)
+  restored_manifest,_=download('soltKitSave');assert restored_manifest==manifest_bytes
   assert not errors,errors;browser.close()
+ report['browser_data_based_kit']=dict(points=len(restored_net),max_restored_difference=float(np.max(np.abs(restored_net.s-original_net.s))),common_exact_points=manifest['commonExactPoints'],roles=len(manifest['assignments']),manifest_byte_exact=True,tampered_metadata_rejected=True,original_sha256=original_ids)
  report['browser_original_known_grid']=dict(points=len(original_net),max_subset_difference=float(np.max(np.abs(original_net.s-network.s))),original_sha256=original_ids,exact_mode_refused=True,cache_policy_invalidated=True,first_ms=original_ms,repeat_ms=original_repeat_ms)
  report['browser_separate_s1p']=dict(points=len(network),max_core_difference=float(np.max(np.abs(network.s-expected))),repeat_byte_exact=True,changed_source_rejected=True,cache_invalidated=True,first_ms=first,repeat_ms=repeat,derived_input_sha256=ids)
  (out/'coax-raw-solt-reference.json').write_text(json.dumps(report,indent=2,allow_nan=False))
  print(json.dumps(dict(dataset='raw coax separate S1P browser',**report['browser_separate_s1p'])),flush=True)
  print(json.dumps(dict(dataset='raw coax original known grid browser',**report['browser_original_known_grid'])),flush=True)
+ print(json.dumps(dict(dataset='raw coax portable data-based kit browser',**report['browser_data_based_kit'])),flush=True)
 
