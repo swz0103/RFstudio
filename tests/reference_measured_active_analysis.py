@@ -27,6 +27,28 @@ def cv(v):return complex(v['re'],v['im'])
 def check(actual,expected,rtol=1e-8,atol=1e-10):
     return bool(np.allclose(actual,expected,rtol=rtol,atol=atol))
 report={};issues=[]
+def browser_renorm(path,n,tmp):
+    import os
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+        page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+        page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri());page.locator('#file').set_input_files(str(path))
+        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+        page.locator('.work-nav a[href=\"#rfAnalysisPanel\"]').click()
+        original=hashlib.sha256(path.read_bytes()).hexdigest()
+        page.locator('#analysisSource').select_option(original)
+        page.locator('#analysisRenormZ').fill('75')
+        with page.expect_download(timeout=60000) as event:page.locator('#analysisRenormSnp').click()
+        exported=Path(tmp)/'active-renormalized.s2p';exported.write_bytes(Path(event.value.path()).read_bytes());q=rf.Network(str(exported))
+        expected=rf.network.renormalize_s(n.s,50,75)
+        assert np.array_equal(q.f,n.f) and np.all(q.z0==75)
+        np.testing.assert_allclose(q.s,expected,rtol=1e-8,atol=1e-10)
+        assert original in exported.read_text() and hashlib.sha256(path.read_bytes()).hexdigest()==original
+        page.locator('#analysisRenormZ').fill('0');assert page.locator('#analysisRenormSnp').is_disabled()
+        assert not errors,errors;browser.close()
+        return dict(points=len(n),max_complex_error=float(np.max(abs(q.s-expected))),source_sha256=original,target_ohms=75)
+
 with tempfile.TemporaryDirectory() as tmp:
     for name,(blob,classification) in FILES.items():
         url=f'https://raw.githubusercontent.com/scikit-rf/scikit-rf/{REV}/{name}'
@@ -103,7 +125,9 @@ with tempfile.TemporaryDirectory() as tmp:
             rows.append(row)
         for key in accepted:
             if accepted[key]==0:issues.append(f'{name}:no accepted {key} samples')
-        report[name]=dict(classification=classification,url=url,revision=REV,git_blob=blob,sha256=hashlib.sha256(data).hexdigest(),analysis_source_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),points=len(n),start_Hz=float(n.f[0]),stop_Hz=float(n.f[-1]),accepted=accepted,refused=refused,max_abs_error=maxerr,rows=rows)
+        browser=browser_renorm(path,n,tmp) if '190ghz' in name else None
+        if browser:print(json.dumps(dict(dataset='measured active Web renormalization',**browser)),flush=True)
+        report[name]=dict(browser_renormalization=browser,classification=classification,url=url,revision=REV,git_blob=blob,sha256=hashlib.sha256(data).hexdigest(),analysis_source_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),points=len(n),start_Hz=float(n.f[0]),stop_Hz=float(n.f[-1]),accepted=accepted,refused=refused,max_abs_error=maxerr,rows=rows)
 out=ROOT/'release/public-solt';out.mkdir(parents=True,exist_ok=True)
 (out/'measured-active-analysis.json').write_text(json.dumps(dict(files=report,issues=issues,scope='numerical evaluation of measured S only, no physical loaded gain or out-of-band stability certification'),indent=2,allow_nan=False))
 print(json.dumps(dict(dataset='measured active RF analysis',files={k:{x:y for x,y in v.items() if x!='rows'} for k,v in report.items()},issues=issues)),flush=True)

@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.70（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.71（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -426,6 +426,8 @@ A Multiline DUT research sweep and Web panel: 3–16 physical lines, exact commo
 F MPI author-plane external measured holdout now also exercises actual Web 5-line 750-point import, explicit switch-resolved/isolation and reference conditions, corrected CSV provenance and per-frequency comparison to already dual-oracle-compared wave core, stale attestation/output invalidation. Inputs are derived exact representations of actual switch-resolved observations and reflect diagonals, not new independent raw measurements. New Browser acceptance pending; no S2P with unknown natural reference. Literature NIST Multiline TRL Revealed and Hatab 2022 DOI 10.1109/ARFTG52954.2022.9844064 rechecked; published weighting is single 4x4 eigenproblem, product remains experimental approximation, not equivalent. 
 
 A common-real reference renormalization: Marks/Williams 1992 DOI 10.6028/jres.097.024 section 3 reference impedance transformation, independently derived from V=sqrt(R)(a+b), I=(a-b)/sqrt(R), r=(Rnew-Rold)/(Rnew+Rold), Snew=(S-rI)(I-rS)^-1; solve commuting polynomials, no S->Z singularity or explicit inverse. Complex, unequal port, frequency-dependent natural reference not supported. Multiline Web conditional research S2P export requires user-attested independent constant real natural line reference, evidence text, target positive real Z0 and all valid rows; provenance marks UNQUALIFIED and user attestation not verified, never infer from measured VNA Z0. Changes clear attestation. F actual CI49093760222 public RF passed, MPI Web 750/750 max core difference 6.1103e-15, stale attestation cleared; measured active RF 838 points x7 metrics all accepted (5866 comparisons), no mismatches/refusals. New measured active renormalization comparison 25/50/75/100 ohms to scikit-rf and conditional MPI browser export comparison (explicit numerical assumption only, not physical reference evidence) pending. B Browser compat suite failed project JSON download despite export status; validate fresh fallback link, no stale bytes. Prior deploy not successful; no precision gates relaxed. No new dependencies.
+
+A generic RF Analysis common-real renormalization sweep for imported S1P–S16P with known file reference, target positive real Z0, existing 200k-cell cap, diagnostic CSV and complete valid Touchstone with source SHA and old/new references, no source modification or calibration claim. Uses same literature-derived core as mTRL conditional export. F adds actual 801-point 140–220GHz active measured Web export and reparse against scikit-rf 75ohm reference transform; pending CI. UI input changes validate target, invalid samples retained in CSV and reject Touchstone. No dependencies or physical gate changes.
 
 ## 11. 依賴導向的開發順序
 

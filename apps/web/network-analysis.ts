@@ -15,7 +15,7 @@ import {stabilityChart} from '../../packages/chart/stability-chart';
 import {scatteringToAbcd} from '../../packages/rf-core/two-port';
 import {csvCell} from '../../packages/format/csv';
 import {download} from './browser-export';
-import {networkSweep,type SweepKind} from '../../packages/analysis/network-sweep';
+import {networkSweep,renormalizationSweep,type SweepKind} from '../../packages/analysis/network-sweep';
 import {writeTouchstone} from '../../packages/project/touchstone-writer';
 
 interface AnalysisAccess {
@@ -34,6 +34,9 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
  const sweepButton=get<HTMLButtonElement>('analysisSweep'),stableButton=get<HTMLButtonElement>('analysisStabilitySweep'),touchstone=get<HTMLButtonElement>('analysisTouchstone');
  const plotButton=get<HTMLButtonElement>('analysisPlotStability'),gainSweep=get<HTMLButtonElement>('analysisGainSweep'),gainPlot=get<HTMLButtonElement>('analysisPlotGain');
  const gain=get('analysisGain'),circles=get('analysisCircles');
+ const renormZ=get<HTMLInputElement>('analysisRenormZ'),renormCsv=get<HTMLButtonElement>('analysisRenormCsv'),renormSnp=get<HTMLButtonElement>('analysisRenormSnp'),renormStatus=get('analysisRenormStatus');
+ const renormReady=()=>{const n=access.lookup(source.value)?.net,z=Number(renormZ.value);renormCsv.disabled=renormSnp.disabled=!n||!renormZ.value.trim()||!Number.isFinite(z)||z<=0;renormStatus.textContent=n?'來源參考阻抗 '+n.z0[0]?.re+' Ω；匯出時重新驗證':'請選擇來源';};
+ renormZ.oninput=renormReady;
  const refreshSol=initSolCalibration(access),refreshSolt=initSoltCalibration(access),refreshPcb=initPcbStandards(access),refreshKit=initKitFit(access),refreshConnection=initTwoPortWorkspace(access);
  const refreshLine=initLineCharacterization(access);initTrlDesigner();const refreshTrl=initTrlResearch(access);
  let signature='';
@@ -49,6 +52,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
  function render(){
   matrix.replaceChildren();stability.replaceChildren();gain.replaceChildren();circles.replaceChildren();diagnostics.textContent='';exportButton.disabled=true;
   const n=source.value?access.lookup(source.value)?.net:undefined;
+  renormReady();
   sample.max=String(Math.max(0,(n?.freqHz.length??1)-1));
   sample.disabled=!n;kind.disabled=!n;sweepButton.disabled=!n;stableButton.disabled=n?.ports!==2;plotButton.disabled=gainSweep.disabled=gainPlot.disabled=n?.ports!==2;touchstone.disabled=!n;
   try{
@@ -122,6 +126,33 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
  plotButton.onclick=()=>{if(!access.plotMetrics(source.value,'stability'))meta.textContent='無法建立穩定度圖表，請檢查工作區狀態與數值診斷';};
  gainSweep.onclick=()=>run(()=>exportSweep('gain'));
  gainPlot.onclick=()=>{if(!access.plotMetrics(source.value,'gain'))meta.textContent='無法建立增益圖表，請檢查工作區狀態與數值診斷';};
+ async function exportRenorm(format:'csv'|'snp'){
+  const n=access.lookup(source.value)?.net,target=Number(renormZ.value);if(!n||!renormZ.value.trim())throw Error('請選擇來源與目標阻抗');
+  const p=n.ports,points=n.freqHz.length;
+  // Validate sweep capacity before allocating output buffers.
+  const iterator=renormalizationSweep(n,target),first=iterator.next();
+  if(first.done)throw Error('No frequency samples');
+  const rows=['source_sha256,index,frequency_Hz,old_reference_ohm,target_reference_ohm,status,diagnostic,row,column,real,imag,rcond,relative_residual'];
+  const data=format==='snp'?new Float64Array(points*p*p*2):undefined,mask=format==='snp'?new Uint8Array(points*p*p):undefined;
+  let invalid=0,count=0,last=performance.now();
+  function append(q:ReturnType<typeof iterator.next>['value']){
+   if(!q)return;
+   const common=[n!.sourceId,q.index,q.frequencyHz,n!.z0[0].re,target,q.status];
+   if(q.status==='invalid'){invalid++;if(format==='csv')rows.push([...common,q.diagnostic,...Array(6).fill('')].map(csvCell).join(','));}
+   else q.matrix!.forEach((row,i)=>row.forEach((v,j)=>{if(data&&mask){const k=q.index*p*p+i*p+j;data[2*k]=v.re;data[2*k+1]=v.im;mask[k]=1;}else rows.push([...common,'',i+1,j+1,v.re,v.im,q.rcond??'',q.residual??''].map(csvCell).join(','));}));
+   count++;
+  }
+  append(first.value);for(const q of iterator){append(q);if(performance.now()-last>=16){renormStatus.textContent=count+' / '+points;await new Promise<void>(r=>setTimeout(r,0));last=performance.now();}}
+  if(format==='snp'){
+   if(invalid)throw Error('存在 '+invalid+' 個無效頻點；請匯出診斷 CSV');
+   const provenance=JSON.stringify({operation:'common-real-renormalization',source_sha256:n.sourceId,oldOhms:n.z0[0].re,targetOhms:target,scope:'reference transformation only; not calibration'});
+   const text='! '+provenance+'\n'+writeTouchstone({ports:p,waveDef:'power',sourceId:'',z0:Array.from({length:p},()=>({re:target,im:0})),freqHz:Float64Array.from(n.freqHz),data:data!,mask:mask!});
+   download(new Blob([text],{type:'text/plain'}),'rf-renormalized.s'+p+'p');
+  }else download(new Blob(['\ufeff',rows.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'}),'rf-renormalization.csv');
+  renormStatus.textContent='已匯出 '+count+' 頻點；無效 '+invalid+'；來源未修改';
+ }
+ const runRenorm=(format:'csv'|'snp')=>void access.run(async()=>{try{await exportRenorm(format);}catch(e){renormStatus.textContent=e instanceof Error?e.message:String(e);}});
+ renormCsv.onclick=()=>runRenorm('csv');renormSnp.onclick=()=>runRenorm('snp');
  touchstone.onclick=()=>run(async()=>{const n=access.lookup(source.value)?.net;if(!n)throw Error('請選擇 RF 資料來源');download(new Blob([writeTouchstone(n)],{type:'text/plain'}),'rf-export.s'+n.ports+'p');meta.textContent='已匯出 S RI；非原始檔案位元組';});
  return ()=>{
   refreshSol();refreshSolt();refreshPcb();refreshKit();refreshConnection();refreshLine();refreshTrl();

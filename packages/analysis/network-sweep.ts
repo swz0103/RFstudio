@@ -1,5 +1,5 @@
 import type {NetworkView} from '../model/network';
-import {sampleScattering,sampleNetworkMatrix} from '../rf-core/network-matrix';
+import {sampleScattering,sampleNetworkMatrix,renormalizeRealScattering} from '../rf-core/network-matrix';
 import {scatteringToAbcd} from '../rf-core/two-port';
 import {twoPortStability} from '../rf-core/stability';
 import {twoPortGain} from '../rf-core/gain';
@@ -34,5 +34,18 @@ export function* networkSweep(n:NetworkView,kind:SweepKind):Generator<SweepSampl
     else yield {index,frequencyHz,status:'ok',matrix:kind==='abcd'?scatteringToAbcd(s.value,s.z0):s.value};
    }
   }catch(e){yield {index,frequencyHz,status:'invalid',diagnostic:e instanceof MatrixSolveError?e.reason+': '+e.message:(e as Error).message};}
+ }
+}
+
+/** Renormalize actual samples without modifying source or filling invalid data.
+ * The file's known common-real reference is authoritative, not a TRL estimate. */
+export function* renormalizationSweep(n:NetworkView,targetOhms:number):Generator<SweepSample>{
+ checkSweep(n,'s');
+ if(!Number.isFinite(targetOhms)||targetOhms<=0)throw Error('Target reference impedance must be positive real');
+ for(let index=0;index<n.freqHz.length;index++){
+  const frequencyHz=n.freqHz.at(index)!;
+  try{const s=sampleScattering(n,index),q=renormalizeRealScattering(s.value,s.z0,targetOhms);
+   yield {index,frequencyHz,status:'ok',matrix:q.value,rcond:q.reciprocalCondition,residual:q.relativeResidual};
+  }catch(e){yield {index,frequencyHz,status:'invalid',diagnostic:e instanceof Error?e.message:String(e)};}
  }
 }
