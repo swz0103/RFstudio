@@ -63,10 +63,10 @@ with tempfile.TemporaryDirectory() as tmp:
  sol_error=[];solt_error=[];repeat_deviation=[];rows=[];sweep_error=[]
  freq=rf.Frequency.from_f(common,unit='hz')
  # Independent scikit-rf three-standard SOL calibration, each physical port.
- refs=[]
+ refs=[];sol_calibrations=[]
  for port in range(2):
   cal=rf.OnePort(ideals=[rf.Network(frequency=freq,s=known[:,j,None,None],z0=50) for j in range(3)],measured=[rf.Network(frequency=freq,s=meas[:,j,port,None,None],z0=50) for j in range(3)])
-  cal.run();refs.append(np.stack([cal.apply_cal(rf.Network(frequency=freq,s=verification[:,j,port,None,None],z0=50)).s[:,0,0] for j in range(2)],axis=1))
+  cal.run();sol_calibrations.append(cal);refs.append(np.stack([cal.apply_cal(rf.Network(frequency=freq,s=verification[:,j,port,None,None],z0=50)).s[:,0,0] for j in range(2)],axis=1))
  refs=np.stack(refs,axis=2)
  for i,q in enumerate(got):
   row=dict(frequency_Hz=float(common[i]),result=q)
@@ -125,6 +125,7 @@ with tempfile.TemporaryDirectory() as tmp:
  import sys
  sys.path.insert(0,str(ROOT/'tools'))
  from calibration_engine import solve as mature_solve
+ from native_coefficient_reference import compare_coefficients
  def sp(role):return str(Path(tmp)/(role+'.s1p'))
  for port in (1,2):write_source('IndependentMismatchP'+str(port),verification[:,0,port-1,None,None])
  native={}
@@ -134,7 +135,7 @@ with tempfile.TemporaryDirectory() as tmp:
            known_standard_evidence='Published characterized METAS SRM standards',
            reference_plane_evidence='Original measured connector reference')
   a,b=mature_solve(cfg);np.testing.assert_allclose(a.s[:,0,0],refs[:,0,port-1],rtol=1e-8,atol=1e-10)
-  assert all(b['valid']);native['sol_p'+str(port)]=dict(points=len(a),max_reference_difference=float(np.max(abs(a.s[:,0,0]-refs[:,0,port-1]))))
+  assert all(b['valid']);native['sol_p'+str(port)]=dict(points=len(a),max_reference_difference=float(np.max(abs(a.s[:,0,0]-refs[:,0,port-1]))),coefficient_max_delta=compare_coefficients(b,sol_calibrations[port-1]))
  cfg=dict(method='solt',dut=str(Path(tmp)/'Dut.s2p'),reflect_input='separate-s1p',known_grid='exact-subset',
           measured_reflect_pairs=[[sp('Measured'+r+'P'+str(p)) for p in (1,2)] for r in ['Short','Load','Open']],
           known_reflect_pairs=[[str(Path(tmp)/k)]*2 for k in keys],
@@ -147,7 +148,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 ideals=[rf.network.two_port_reflect(rf.Network(frequency=freq,s=known[:,j,None,None],z0=50)) for j in range(3)]+[rf.Network(frequency=freq,s=kt,z0=50)])
  direct.run();ref=direct.apply_cal(rf.Network(frequency=freq,s=hold,z0=50))
  np.testing.assert_allclose(a.s,ref.s,rtol=1e-8,atol=1e-10)
- native['solt']=dict(points=len(a),wrapper_parity_max=float(np.max(abs(a.s-ref.s))),independent_wave_difference=float(np.max(abs(a.s-oracle))),scope='Thru repeat only; not independent physical DUT')
+ native['solt']=dict(points=len(a),wrapper_parity_max=float(np.max(abs(a.s-ref.s))),independent_wave_difference=float(np.max(abs(a.s-oracle))),coefficient_max_delta=compare_coefficients(b,direct),scope='Thru repeat only; not independent physical DUT')
  report['direct_mature_library']=native
  print(json.dumps(dict(dataset='native SOL SOLT measured comparison',**native)),flush=True)
  expected=np.array([arr(q['solt']['value']) for q in got if 'solt' in q])

@@ -13,6 +13,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
 from calibration_engine import solve
 from characterize_cal_kit import fit
+from native_coefficient_reference import compare_coefficients
 
 out=ROOT/"release"/"public-solt";out.mkdir(parents=True,exist_ok=True)
 report={}
@@ -79,6 +80,12 @@ with tempfile.TemporaryDirectory() as td:
         if finite.any():np.testing.assert_allclose(actual.s[finite],expected.s[finite],rtol=1e-8,atol=1e-10)
         record["wrapper_parity_max_abs_error"]=float(np.max(abs(actual.s[finite]-expected.s[finite]))) if finite.any() else None
         record["compared_points"]=int(finite.sum())
+        assert finite.all(),"Every selected original measured point must be finite"
+        record["coefficient_max_abs_error"]=compare_coefficients(record,cal)
+        if hasattr(cal,"gamma"):
+            ri=np.asarray(record["gamma_per_m_ri"]);g=ri[...,0]+1j*ri[...,1]
+            np.testing.assert_allclose(g,cal.gamma,rtol=1e-8,atol=1e-10)
+            record["gamma_max_abs_error_per_m"]=float(np.max(abs(g-cal.gamma)))
         record["physical_qualification"]="NOT_VALIDATED"
         mult[method]=record
     report["multiline"]=dict(revision=rev,files=meta,results=mult,
@@ -218,7 +225,7 @@ with tempfile.TemporaryDirectory() as td:
     report["kits"]=dict(revision=rev,files=kits,scope="SciPy TRF and characterized real source; train/holdout frequency samples not independent hardware")
     (out/"mature-calibration-reference.json").write_text(json.dumps(report,indent=2,allow_nan=False))
     rows=[r for q in kits.values() for r in q["cases"]]
-    print(json.dumps(dict(dataset="mature calibration and characterized kit",multiline={k:dict(points=v["compared_points"],delta=v["wrapper_parity_max_abs_error"]) for k,v in mult.items()},
+    print(json.dumps(dict(dataset="mature calibration and characterized kit",multiline={k:dict(points=v["compared_points"],delta=v["wrapper_parity_max_abs_error"],coefficient_delta=max(v["coefficient_max_abs_error"].values()),gamma_delta=v.get("gamma_max_abs_error_per_m")) for k,v in mult.items()},
                      cases=len(rows),model_pass=sum(r["status"]=="pass" for r in rows),model_rejected=sum(r["status"]=="model-rejected" for r in rows),refused=sum(r["status"]=="refused" for r in rows),mismatch=sum(r["status"]=="reference-mismatch" for r in rows))),flush=True)
     assert all(v["compared_points"]>0 for v in mult.values()),"No usable measured multiline points"
     assert not any(r["status"]=="reference-mismatch" for r in rows),"Independent reconstruction mismatch; report retained"

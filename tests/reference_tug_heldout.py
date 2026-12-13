@@ -76,6 +76,7 @@ with tempfile.TemporaryDirectory() as tmp:
  import sys
  sys.path.insert(0,str(ROOT/'tools'))
  from calibration_engine import solve as mature_solve
+ from native_coefficient_reference import compare_coefficients
  direct_paths=[]
  for name,n in zip(['native-thru','native-line','native-reflect','native-dut'],[th,ln,rr,du]):
   p=Path(tmp)/(name+'.s2p')
@@ -87,7 +88,7 @@ with tempfile.TemporaryDirectory() as tmp:
    natural_reference={'ohms':50,'target_ohms':50,'evidence':'TEST ONLY numerical natural reference label; actual Zc not characterized'},
    isolation={'state':'explicit-zero'},switch_terms={'state':'resolved-before-import'}))
  assert all(direct_report['valid']);np.testing.assert_allclose(direct.s,expected,rtol=1e-8,atol=1e-10)
- mature_trl=dict(points=len(direct),max_reference_difference=float(np.max(abs(direct.s-expected))),scope='Numerical library wrapper parity at virtual midpoint')
+ mature_trl=dict(points=len(direct),max_reference_difference=float(np.max(abs(direct.s-expected))),coefficient_max_delta=compare_coefficients(direct_report,independent),scope='Numerical library wrapper parity at virtual midpoint')
  inputs=[dict(thru=[[c(z) for z in row] for row in th.s[i]],line=[[c(z) for z in row] for row in ln.s[i]],dut=[[c(z) for z in row] for row in du.s[i]],measuredPort1Reflect=c(rr.s[i,0,0]),measuredPort2Reflect=c(rr.s[i,1,1]),measuredReflectMatrix=[[c(z) for z in row] for row in rr.s[i]],thruLengthM=0,referenceOhms=float(th.z0[i,0].real),frequencyHz=float(hz),deltaLengthM=delta,phaseVelocityMin=vmin,phaseVelocityMax=vmax,measurementState='common-error-boxes-switch-terms-resolved',expectedReflectPhaseRad=np.pi,standardTolerance=.01) for i,hz in enumerate(th.f)]
  js3="const fs=require('node:fs'),{prepareMeasuredTrl}=require('./build/packages/calibration/trl-known-reflect');process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(0,'utf8')).map(q=>{try{return {status:'ok',value:prepareMeasuredTrl(q).apply(q.dut)}}catch(e){return {status:'refused',diagnostic:e.message}}})));"
  actual=json.loads(subprocess.run(['node','-e',js3],cwd=ROOT,input=json.dumps(inputs),text=True,capture_output=True,check=True).stdout)
