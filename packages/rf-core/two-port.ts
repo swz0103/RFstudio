@@ -115,7 +115,7 @@ export function deembedSamples(measured:NetworkView,left:NetworkView,right:Netwo
 }
 
 /** Restricted identical-oriented-half model T2=H H (NOT IEEE 370 NZC/ZC).
- * Higham, Functions of Matrices (2008), DOI 10.1137/1.9780898718029:
+ * Higham, Functions of Matrices (2008), DOI 10.1137/1.9780898717778.ch6:
  * Cayley-Hamilton gives H=(T2+q I)/sqrt(tr(T2)+2q), q^2=det(T2).
  * The determinant root is chosen near +1 for nearly reciprocal fixtures.
  * The sign is anchored by the independently supplied half transmission phase.
