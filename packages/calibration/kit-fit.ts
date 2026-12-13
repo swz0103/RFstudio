@@ -137,6 +137,21 @@ export function restoreMatureKitFit(n:NetworkView,raw:unknown){
  let freeCount=0;
  if(joint){const fit=object(settings.reflection_offset_fit),bounds=fit.bounds,initial=settings.initial_offset,actual=[offset.delayPs,offset.lossGohmPerS,offset.offsetZ0];if(!Array.isArray(bounds)||bounds.length!==2||!bounds.every(r=>Array.isArray(r)&&r.length===3)||!Array.isArray(initial)||initial.length!==3||fit.bounds_evidence!==q.reflection_offset_fit_evidence)throw Error('Missing joint offset bounds evidence');
   const lo=bounds[0].map(finite),hi=bounds[1].map(finite);for(let i=0;i<3;i++){const start=finite(initial[i]);if(lo[i]>hi[i]||start<lo[i]||start>hi[i]||actual[i]<lo[i]-1e-10||actual[i]>hi[i]+1e-10)throw Error('Joint fitted offset outside declared bounds');if(lo[i]<hi[i])freeCount++;else if(actual[i]!==lo[i])throw Error('Fixed offset parameter changed');}if(!freeCount||lo[0]<0||lo[1]<0||lo[2]<=0)throw Error('Invalid joint offset bounds');}
+ // All solver modes must preserve their declared fixed parameters and
+ // physical bounds. These metadata checks do not certify measurement truth.
+ const actualOffset=[offset.delayPs,offset.lossGohmPerS,offset.offsetZ0];
+ if(!joint){
+  const initial=settings.initial_offset;
+  if(!Array.isArray(initial)||initial.length!==3)throw Error('Missing declared initial offset');
+  const start=initial.map(finite);
+  if(start[0]<0||start[1]<0||start[2]<=0)throw Error('Invalid declared initial offset');
+  if(kind==='thru'){
+   const bounds=settings.thru_bounds;
+   if(!Array.isArray(bounds)||bounds.length!==2||!bounds.every(r=>Array.isArray(r)&&r.length===3))throw Error('Missing Thru offset bounds');
+   const lo=bounds[0].map(finite),hi=bounds[1].map(finite);
+   if(lo[0]<0||lo[1]<0||lo[2]<=0||lo.some((v,i)=>v>=hi[i]||start[i]<v||start[i]>hi[i]||actualOffset[i]<v-1e-10||actualOffset[i]>hi[i]+1e-10))throw Error('Thru fitted offset outside declared bounds');
+  }else if(start.some((v,i)=>v!==actualOffset[i]))throw Error('Fixed offset parameter changed');
+ }
  const band=settings.band_hz;if(!Array.isArray(band)||band.length!==2)throw Error('Missing requested fit band');const min=finite(band[0]),max=finite(band[1]),limit=finite(q.maxAllowedError);
  const result=evaluateKitModel(n,kind,offset,params,min,max,limit);
  if(result.referenceZ0!==finite(q.referenceZ0)||result.minHz!==finite(q.minHz)||result.maxHz!==finite(q.maxHz)||result.points!==finite(q.points))throw Error('Mature fit grid/reference mismatch');
@@ -159,6 +174,22 @@ export function restoreMatureKitFit(n:NetworkView,raw:unknown){
  if(Math.abs(result.maxError-finite(q.maxError))>1e-8||Math.abs(trainMax-finite(q.train_max))>1e-8||Math.abs(holdoutMax-finite(q.holdout_max))>1e-8||q.train_points!==Math.ceil(result.points/2)||q.holdout_points!==Math.floor(result.points/2))throw Error('Mature fit reported residual differs from reconstruction');
  const rank=finite(q.jacobian_rank),count=finite(q.parameter_count),rcond=finite(q.jacobian_rcond),singular=q.jacobian_singular_values;
  if(!Number.isInteger(rank)||!Number.isInteger(count)||count<1||count>4+freeCount||joint&&count!==freeCount+(kind==='load'?2:finite(settings.polynomial_order)+1)||rank<0||rank>count||rcond<0||rcond>1||!Array.isArray(singular)||singular.length!==count||singular.some(v=>finite(v)<0)||typeof q.accepted!=='boolean'||typeof q.solver_success!=='boolean')throw Error('Invalid mature solver diagnostics');
+ const order=kind==='open'||kind==='short'?finite(settings.polynomial_order):0;
+ if(!Number.isInteger(order)||order<0||order>3||count!==(kind==='thru'?3:freeCount+(kind==='load'?2:order+1)))throw Error('Mature fit parameter count mismatch');
+ // Check the reported rank and reciprocal condition against singular
+ // values; this is consistency, not a second Jacobian calculation.
+ const spectrum=(singular as unknown[]).map(finite);
+ if(spectrum.some((v,i)=>i>0&&v>spectrum[i-1]))throw Error('Mature fit singular values out of order');
+ const expectedRcond=spectrum[0]>0?spectrum[count-1]/spectrum[0]:0;
+ const threshold=spectrum[0]*Math.max(2*p*p*Math.ceil(result.points/2),count)*Number.EPSILON;
+ const expectedRank=spectrum.filter(v=>v>threshold).length;
+ if(rank!==expectedRank||Math.abs(rcond-expectedRcond)>1e-12*Math.max(expectedRcond,Number.EPSILON))throw Error('Mature fit Jacobian diagnostic mismatch');
+ const rejectionReasons:string[]=[];
+ if(!q.solver_success)rejectionReasons.push('solver-not-converged');
+ if(rank!==count)rejectionReasons.push('rank-deficient');
+ if(rcond<Math.sqrt(Number.EPSILON))rejectionReasons.push('ill-conditioned-scaled-jacobian');
+ if(!result.accepted)rejectionReasons.push('complex-model-error-exceeds-tolerance');
+ if(!q.accepted&&!rejectionReasons.length)rejectionReasons.push('source-report-refused');
  const objective=minimax?'minimax-training':'least-squares';
  if((q.fit_objective!==undefined&&q.fit_objective!==objective)||(settings.fit_objective!==undefined&&settings.fit_objective!==objective))throw Error('Mature fit objective mismatch');
  if(minimax){
@@ -168,5 +199,5 @@ export function restoreMatureKitFit(n:NetworkView,raw:unknown){
   if(q.solver_success&&(!d.feasible||!d.slsqp_success||final>initial+1e-7*Math.max(1,initial)||(final/limit)**2>epigraph+1e-7*Math.max(1,epigraph)))throw Error('Minimax feasibility mismatch');
  }
  const accepted=q.accepted&&q.solver_success&&rank===count&&rcond>=Math.sqrt(Number.EPSILON)&&result.accepted;
- return {report:{...result,accepted},evidence:{engine:q.engine,fitObjective:objective,minimax:q.minimax??null,scipy:q.scipy,skrf:q.skrf,sourceSha256:q.source_sha256,characterizationEvidence:q.characterization_evidence,referencePlaneEvidence:q.reference_plane_evidence,fixedOffsetEvidence:q.fixed_offset_evidence??null,reflectionOffsetFitEvidence:q.reflection_offset_fit_evidence??null,offsetFitMode:q.offset_fit_mode??'fixed',rank,count,rcond,trainMax,holdoutMax,maxModelDelta,scope:'Local solver report metadata is user supplied; original data and model revalidated; not physical qualification'}};
+ return {report:{...result,accepted},evidence:{engine:q.engine,fitObjective:objective,minimax:q.minimax??null,scipy:q.scipy,skrf:q.skrf,sourceSha256:q.source_sha256,characterizationEvidence:q.characterization_evidence,referencePlaneEvidence:q.reference_plane_evidence,fixedOffsetEvidence:q.fixed_offset_evidence??null,reflectionOffsetFitEvidence:q.reflection_offset_fit_evidence??null,offsetFitMode:q.offset_fit_mode??'fixed',rank,count,rcond,rejectionReasons,trainMax,holdoutMax,maxModelDelta,scope:'Local solver report metadata is user supplied; original data and model revalidated; not physical qualification'}};
 }
