@@ -4,6 +4,7 @@ import {calibrateTrlSweep,trlBandIndices,type TrlSweepInput,type TrlSweepRow} fr
 import {calibrateMultilineDutSweep,type MultilineDutSweepInput,type MultilineDutRow} from '../../packages/calibration/trl-multiline-sweep';
 import {trlDiagnosticCsv,trlRenormalizedTouchstone,trlVerificationCsv,multilineDutCsv,multilineRenormalizedTouchstone} from '../../packages/project/trl-export';
 import {svg} from '../../packages/chart/xy';
+import {localJobSources,localJobEvidence} from '../../packages/project/local-calibration-job';
 import {download} from './browser-export';
 interface Access{sources:()=>readonly Source[];lookup:(id:string)=>ParsedView|undefined;run:(task:()=>Promise<void>)=>Promise<void>}
 export function initTrlResearch(access:Access):()=>void{
@@ -30,6 +31,21 @@ export function initTrlResearch(access:Access):()=>void{
  const verifyTol=number('trlVerifyTolerance');field('Independent DUT max |ΔS| tolerance',verifyTol);
  const planeEvidence=document.createElement('input');planeEvidence.id='trlVerifyPlaneEvidence';planeEvidence.maxLength=240;field('Matching DUT reference plane evidence',planeEvidence);
  const verify=document.createElement('button');verify.id='trlVerifyRun';verify.type='button';verify.textContent='Export independent DUT verification';refFields.append(verify);status.after(refFields);
+ const nativeEr=number('trlLocalEr'),nativeOffset=number('trlLocalReflectOffset');nativeOffset.value='0';field('本機求解：獨立有效介電常數估值',nativeEr);field('本機 LRL Reflect offset (mm，相對短線兩端，負值朝 VNA)',nativeOffset);
+ const nativePlane=document.createElement('input');nativePlane.id='trlLocalPlane';nativePlane.maxLength=500;field('本機輸出參考平面證據',nativePlane);
+ const nativeJob=document.createElement('button');nativeJob.type='button';nativeJob.id='trlLocalJob';nativeJob.textContent='匯出 scikit-rf 本機 TRL／LRL 工作檔';refFields.append(nativeJob);
+ const nativeNote=document.createElement('p');nativeNote.textContent='本機 TRL 使用零長 Thru；LRL 兩條有限長線以短線兩端為校正面。獨立設定 Reflect offset 與介電常數，不用研究求解結果調參。';refFields.append(nativeNote);
+ nativeJob.onclick=()=>{try{
+  if(!attest.checked||!refAttest.checked)throw Error('先確認量測條件及獨立 Line Z0');
+  const read=(q:HTMLInputElement)=>{if(!q.value.trim()||!Number.isFinite(Number(q.value)))throw Error('Invalid '+q.id);return Number(q.value);};
+  const src=localJobSources(access.sources()),short=read(nums[0])/1000,long=read(nums[1])/1000,off=read(nativeOffset)/1000,er=read(nativeEr),nZ=read(natural),tZ=read(target),paired=reflectInput.value==='paired-s2p';
+  if(short<0||long<=short||er<=0||nZ<=0||tZ<=0||short===0&&off!==0||short>0&&plane.value!=='thru-ends')throw Error('本機 LRL 需選 Thru ends；零長 TRL 需零 Reflect offset；長度、阻抗與介電常數須有效');
+  if(isoMode.value==='measured'&&(!paired||mode.value!=='measured'))throw Error('Measured isolation requires raw paired Reflect and switch terms');
+  if(!!startGHz.value.trim()!==!!stopGHz.value.trim())throw Error('Both band bounds required');
+  const job={method:short===0?'trl':'lrl',dut:src(selectors[4].value,2),lines:[src(selectors[0].value,2),src(selectors[1].value,2)],lengths_m:[short,long],reflect_input:reflectInput.value,reflect:paired?src(selectors[2].value,2):[src(selectors[2].value,1),src(selectors[3].value,1)],reflect_sign:reflect.value==='short'?-1:1,reflect_offset_m:off,er_est:er,reference_plane_evidence:localJobEvidence(nativePlane.value,'reference plane evidence'),natural_reference:{ohms:nZ,target_ohms:tZ,evidence:localJobEvidence(evidence.value,'natural Z0 evidence')},isolation:isoMode.value==='measured'?{state:'measured',path:src(isoSource.value,2)}:{state:isoMode.value==='resolved'?'resolved-before-import':'explicit-zero'},switch_terms:mode.value==='measured'?{state:'measured',forward:src(forward.value,1),reverse:src(reverse.value,1)}:{state:'resolved-before-import'},...(startGHz.value.trim()?{band_hz:[read(startGHz)*1e9,read(stopGHz)*1e9]}:{})};
+  download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'trl-local-job.json');status.textContent='已匯出本機 TRL／LRL 工作檔；原始檔 SHA-256 將於求解前核對';
+ }catch(e){status.textContent=e instanceof Error?e.message:String(e);}};
+
  const refreshMulti=initMultilineResearch(access);
  let signature='',revision=0,result:{input:TrlSweepInput;rows:TrlSweepRow[]}|undefined;
  function referenceReady(){const missing=!result||!refAttest.checked||!natural.value.trim()||!target.value.trim()||![Number(natural.value),Number(target.value)].every(x=>Number.isFinite(x)&&x>0)||!evidence.value.trim();s2p.disabled=missing||!!result?.rows.some(q=>q.status!=='ok');verify.disabled=missing||!verifyRef.value||!verifyTol.value.trim()||!Number.isFinite(Number(verifyTol.value))||Number(verifyTol.value)<=0||!planeEvidence.value.trim();}
@@ -68,6 +84,20 @@ function initMultilineResearch(access:Access):()=>void{
  const count=num('mtrlCount'),sources=Array.from({length:16},(_,i)=>sel('mtrlSource'+i)),lengths=Array.from({length:16},(_,i)=>num('mtrlLength'+i));
  const r1=sel('mtrlR1'),r2=sel('mtrlR2'),dut=sel('mtrlDut'),forward=sel('mtrlForward'),reverse=sel('mtrlReverse'),sw=sel('mtrlSwitch'),iso=sel('mtrlIso'),plane=sel('mtrlPlane'),reflect=sel('mtrlReflect'),offset=num('mtrlOffset'),min=num('mtrlMin'),max=num('mtrlMax'),attest=num('mtrlAttest'),run=get<HTMLButtonElement>('mtrlRun'),out=get<HTMLButtonElement>('mtrlCsv'),status=get('mtrlStatus'),plot=get('mtrlPlot');
  const natural=num('mtrlNaturalZ'),target=num('mtrlTargetZ'),evidence=num('mtrlReferenceEvidence'),refAttest=num('mtrlReferenceAttest'),s2p=get<HTMLButtonElement>('mtrlS2p'),refStatus=get('mtrlReferenceStatus');
+ const local=document.createElement('div');local.className='analysis-fields';
+ const localField=(id:string,label:string,type='text')=>{const l=document.createElement('label'),q=document.createElement('input');q.type=type;if(type==='number')q.step='any';q.id=id;l.textContent=label;l.append(q);local.append(l);return q;};
+ const nativeMethod=document.createElement('select');nativeMethod.id='mtrlLocalMethod';nativeMethod.append(new Option('NIST Multiline TRL','nist-mtrl'),new Option('TUG Multiline TRL','tug-mtrl'));const methodLabel=document.createElement('label');methodLabel.textContent='本機成熟求解器';methodLabel.append(nativeMethod);local.append(methodLabel);
+ const nativeEr=localField('mtrlLocalEr','獨立有效介電常數估值','number'),nativeOffset=localField('mtrlLocalReflectOffset','Reflect offset (mm，相對最短線兩端，負值朝 VNA)','number'),nativePlane=localField('mtrlLocalPlane','本機輸出參考平面證據');nativeOffset.value='0';nativePlane.maxLength=500;
+ const nativeJob=document.createElement('button');nativeJob.type='button';nativeJob.id='mtrlLocalJob';nativeJob.textContent='匯出 scikit-rf 本機 mTRL 工作檔';local.append(nativeJob);refStatus.after(local);
+ nativeJob.onclick=()=>{try{
+  if(!attest.checked||!refAttest.checked||!n())throw Error('先確認量測條件及獨立 Line Z0');
+  const read=(q:HTMLInputElement)=>{if(!q.value.trim()||!Number.isFinite(Number(q.value)))throw Error('Invalid '+q.id);return Number(q.value);};
+  const src=localJobSources(access.sources()),ls=lengths.slice(0,n()).map(q=>read(q)/1000),er=read(nativeEr),off=read(nativeOffset)/1000,nZ=read(natural),tZ=read(target);
+  if(ls[0]<0||ls.some((x,i)=>i>0&&x<=ls[i-1])||er<=0||nZ<=0||tZ<=0||ls[0]>0&&plane.value!=='thru-ends')throw Error('Line 須依實體長度遞增；非零短線須選 Thru ends；阻抗與介電常數須有效');
+  if(!['resolved','explicit-zero-assumption'].includes(iso.value)||!['resolved','measured'].includes(sw.value))throw Error('Explicit measurement state required');
+  const job={method:nativeMethod.value,dut:src(dut.value,2),lines:sources.slice(0,n()).map(q=>src(q.value,2)),lengths_m:ls,reflect_input:'separate-s1p',reflect:[src(r1.value,1),src(r2.value,1)],reflect_sign:reflect.value==='short'?-1:1,reflect_offset_m:off,er_est:er,reference_plane_evidence:localJobEvidence(nativePlane.value,'reference plane evidence'),natural_reference:{ohms:nZ,target_ohms:tZ,evidence:localJobEvidence(evidence.value,'natural Z0 evidence')},isolation:{state:iso.value==='resolved'?'resolved-before-import':'explicit-zero'},switch_terms:sw.value==='measured'?{state:'measured',forward:src(forward.value,1),reverse:src(reverse.value,1)}:{state:'resolved-before-import'}};
+  download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'mtrl-local-job.json');refStatus.textContent='已匯出本機 mTRL 工作檔；不依賴研究版求解器結果';
+ }catch(e){refStatus.textContent=e instanceof Error?e.message:String(e);}};
  let signature='',revision=0,result:{input:MultilineDutSweepInput;rows:MultilineDutRow[]}|undefined;
  const n=()=>{const v=Number(count.value);return Number.isInteger(v)&&v>=3&&v<=16?v:0;};
  function referenceReady(){s2p.disabled=!result||result.rows.some(q=>q.status!=='ok')||!refAttest.checked||!natural.value.trim()||!target.value.trim()||![Number(natural.value),Number(target.value)].every(x=>Number.isFinite(x)&&x>0)||!evidence.value.trim();}

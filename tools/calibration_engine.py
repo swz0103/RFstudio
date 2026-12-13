@@ -79,7 +79,17 @@ def solve(config, base_dir=None):
     plane = evidence(config["reference_plane_evidence"], "reference plane evidence")
     ports = 1 if method == "sol" else 2
     source = {}
-    dut, source["dut"] = read_network(config["dut"], ports, base_dir)
+    original, source["dut"] = read_network(config["dut"], ports, base_dir)
+    band = config.get("band_hz")
+    if band is not None:
+        require(isinstance(band,list) and len(band)==2 and all(isinstance(v,(int,float)) and not isinstance(v,bool) and np.isfinite(v) for v in band), "Explicit finite band bounds required")
+        lo,hi=band
+        require(original.f[0]<=lo<=hi<=original.f[-1],"Requested band outside original measurement bounds")
+        indices=np.flatnonzero((original.f>=lo)&(original.f<=hi))
+        require(len(indices)>0,"Requested band has no original samples")
+    else:
+        indices=np.arange(len(original))
+    dut=original[indices]
     z = float(dut.z0[0, 0].real)
 
     def load(path, count, role, known=False):
@@ -89,7 +99,10 @@ def solve(config, base_dir=None):
             ix=np.searchsorted(n.f,dut.f)
             require(np.all(ix<len(n.f)) and np.array_equal(n.f[ix],dut.f), f"{role}: missing exact known frequency")
             n=rf.Network(frequency=dut.frequency,s=n.s[ix],z0=z)
-        require(np.array_equal(n.f, dut.f),f"{role}: exact original grid mismatch")
+        else:
+            require(np.array_equal(n.f, original.f), f"{role}: exact original grid mismatch")
+            n=n[indices]
+        require(np.array_equal(n.f, dut.f),f"{role}: selected grid mismatch")
         source[role] = h
         return n
 
@@ -162,7 +175,16 @@ def solve(config, base_dir=None):
         lengths = np.asarray(config["lengths_m"], dtype=float)
         require(lengths.shape == (len(lines),) and np.isfinite(lengths).all()
                 and lengths[0] >= 0 and np.all(np.diff(lengths)>0), "Distinct increasing physical line lengths required")
-        reflect = load(config["reflect"], 2, "reflect")
+        reflect_input=config.get("reflect_input","paired-s2p")
+        require(reflect_input in ("paired-s2p","separate-s1p"),"Explicit reflect format required")
+        if reflect_input=="separate-s1p":
+            require(iso["state"]!="measured","Measured leakage requires paired raw reflect S2P; structural cross channels are not observations")
+            pair=config["reflect"]
+            require(isinstance(pair,list) and len(pair)==2,"Two separate S1P reflects required")
+            a,b=[load(p,1,f"reflect_{j+1}") for j,p in enumerate(pair)]
+            reflect=rf.network.two_port_reflect(a,b)
+        else:
+            reflect = load(config["reflect"], 2, "reflect")
         sign = config["reflect_sign"]
         require(sign in (-1,1) and not isinstance(sign,bool), "Reflect sign must be +1 or -1")
         er = positive(config["er_est"], "independent effective permittivity estimate")
@@ -194,7 +216,7 @@ def solve(config, base_dir=None):
 
     require(all(v != source["dut"] for k,v in source.items() if k != "dut"),
             "DUT bytes must not be used as a standard")
-    measured_hashes=[v for k,v in source.items() if k.startswith(("measured_","line_")) or k=="reflect"]
+    measured_hashes=[v for k,v in source.items() if k.startswith(("measured_","line_")) or k.startswith("reflect")]
     require(len(set(measured_hashes))==len(measured_hashes),"Distinct original measured standard bytes required")
     # Keep warnings; no automatic retries or substitutions.
     with warnings.catch_warnings(record=True) as caught:
@@ -218,7 +240,7 @@ def solve(config, base_dir=None):
                   settings={k:config[k] for k in ("known_grid","n_thrus","reflect_input","lengths_m","er_est","reflect_offset_m","reflect_sign") if k in config},
                   isolation_state=config.get("isolation",{}).get("state"),switch_state=config.get("switch_terms",{}).get("state"),
                   natural_ohms=natural, target_ohms=target,
-                  frequency_Hz=dut.f.tolist(), warnings=[str(w.message) for w in caught],
+                  frequency_Hz=dut.f.tolist(), original_indices=indices.tolist(), original_points=len(original), requested_band_hz=band, warnings=[str(w.message) for w in caught],
                   coefficients=coefficients, valid=valid.tolist(),
                   corrected_ri=[complex_json(s) if ok else None for s,ok in zip(result.s,valid)],
                   scope="Engineering library execution only; no independent physical qualification")
