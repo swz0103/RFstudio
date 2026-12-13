@@ -18,3 +18,15 @@ test('TRL exports full grid, correct Sij ordering and explicit natural impedance
  const diag=trlDiagnosticCsv(input,invalid).trim().split('\r\n');assert.equal(diag[0].split(',').length,diag[2].split(',').length);assert.match(diag[2],/"singular"/);
  assert.throws(()=>trlDiagnosticCsv(input,[rows[1],rows[0]]),/grid/);
 });
+
+// Software contract only; real reference comparison is performed on pinned measured data.
+test('TRL verification requires distinct source, matching plane evidence and explicit natural impedance',()=>{
+ const {trlVerificationCsv}=require('../build/packages/project/trl-export');
+ const d={...input,dut:{...net,sourceId:'dut'}};
+ const reference={...parseTouchstone('ref.s2p','# Hz S RI R 53\n1000000000 .1 .2 .5 .6 .3 .4 .7 .8\n2000000000 .1 .2 .5 .6 .3 .4 .7 .8'),sourceId:'reference'};
+ const modal={kind:'user-attested-independent-constant-real-line-reference',naturalOhms:53,targetOhms:53,evidence:'test only'};
+ assert.throws(()=>trlVerificationCsv(d,rows,reference,modal,.01,''),/plane evidence/);
+ assert.throws(()=>trlVerificationCsv(d,rows,{...reference,sourceId:'dut'},modal,.01,'same plane'),/reuse/);
+ const q=trlVerificationCsv(d,rows,reference,modal,.01,'same plane');assert.equal(q.accepted,true);assert.equal(q.compared,2);
+ const bad=trlVerificationCsv(d,[rows[0],{index:1,frequencyHz:2e9,status:'invalid',diagnostic:'singular'}],reference,modal,.01,'same plane');assert.equal(bad.accepted,false);assert.equal(bad.valid,1);
+});

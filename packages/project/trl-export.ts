@@ -1,8 +1,9 @@
-import type {Network} from '../model/network';
+import type {Network,NetworkView} from '../model/network';
 import {trlBandIndices,type TrlSweepInput,type TrlSweepRow} from '../calibration/trl-sweep';
 import type {MultilineDutSweepInput,MultilineDutRow} from '../calibration/trl-multiline-sweep';
 import {csvCell} from '../format/csv';
 import {renormalizeRealScattering} from '../rf-core/network-matrix';
+import {calibrationVerificationCsv,type CalibrationComparisonRow} from './calibration-verification';
 import {writeTouchstone} from './touchstone-writer';
 const labels=['S11','S12','S21','S22'];
 function check(input:TrlSweepInput,rows:readonly TrlSweepRow[]){
@@ -79,4 +80,17 @@ export function trlRenormalizedTouchstone(input:TrlSweepInput,rows:readonly TrlS
   for(let j=0;j<4;j++){const v=s[Math.floor(j/2)][j%2];data[i*8+2*j]=v.re;data[i*8+2*j+1]=v.im;}}
  const t=input.switchTerms,provenance={algorithm:input.solver?.kind==='measured-qr'?'trl-single-line-measured-qr-v1':'trl-single-line-v1',solver:input.solver??{kind:'strict'},isolationSource:input.isolationNetwork?.sourceId??null,reflectInput:input.reflectInput??'separate-s1p',band:input.band??null,qualification:'UNQUALIFIED',referenceEvidence:'user attestation, not independently verified by software',naturalOhms:ref.naturalOhms,targetOhms:ref.targetOhms,evidence:ref.evidence.trim(),measuredReferenceOhms:input.dut.z0[0].re,thru:input.thru.sourceId,line:input.line.sourceId,reflect1:input.reflect1.sourceId,reflect2:input.reflect2.sourceId,dut:input.dut.sourceId,thruLengthM:input.thruLengthM,lineLengthM:input.lineLengthM,reflectPlane:input.reflectPlane,outputPlane:input.outputPlane,expectedReflectPhaseRad:input.expectedReflectPhaseRad,velocityMin:input.phaseVelocityMin,velocityMax:input.phaseVelocityMax,isolation:input.isolation,switchState:t.kind,forward:t.kind==='measured'?t.forward.sourceId:null,reverse:t.kind==='measured'?t.reverse.sourceId:null};
  return '! RESEARCH ONLY; physical calibration not qualified\n! '+JSON.stringify(provenance)+'\n'+writeTouchstone({ports:2,waveDef:'power',sourceId:'',z0:[{re:ref.targetOhms,im:0},{re:ref.targetOhms,im:0}],freqHz,data,mask});
+}
+
+/** Compare the corrected DUT at an explicitly attested common reference
+ * plane and impedance. Invalid renormalization is recorded, never omitted.
+ * Numerical pass is not physical accuracy or uncertainty certification. */
+export function trlVerificationCsv(input:TrlSweepInput,rows:readonly TrlSweepRow[],reference:NetworkView,ref:MultilineRealReference,tolerance:number,planeEvidence:string,gridPolicy:'exact'|'exact-overlap'='exact'){
+ check(input,rows);
+ if(ref.kind!=='user-attested-independent-constant-real-line-reference'||![ref.naturalOhms,ref.targetOhms].every(x=>Number.isFinite(x)&&x>0)||typeof ref.evidence!=='string'||!ref.evidence.trim()||ref.evidence.length>240||/[\r\n\x00-\x1f]/.test(ref.evidence)||typeof planeEvidence!=='string'||!planeEvidence.trim()||planeEvidence.length>240||/[\r\n\x00-\x1f]/.test(planeEvidence))throw Error('Independent line reference and matching physical plane evidence required');
+ const t=input.switchTerms,standards=[input.thru,input.line,input.reflect1,input.reflect2,input.dut,...(input.isolationNetwork?[input.isolationNetwork]:[]),...(t.kind==='measured'?[t.forward,t.reverse]:[])];
+ if(standards.some(n=>n.sourceId===reference.sourceId))throw Error('Independent verification reference must not reuse calibration sources or DUT');
+ const compared:CalibrationComparisonRow[]=rows.map(q=>{if(q.status==='invalid')return q;try{return {index:q.index,frequencyHz:q.frequencyHz,status:'ok',corrected:renormalizeRealScattering(q.value.calibrated,ref.naturalOhms,ref.targetOhms).value};}catch(e){return {index:q.index,frequencyHz:q.frequencyHz,status:'invalid',diagnostic:e instanceof Error?e.message:String(e)};}});
+ const provenance=JSON.stringify({algorithm:'trl-single-line',solver:input.solver??{kind:'strict'},qualification:'UNQUALIFIED',calibrationSources:standards.map(n=>n.sourceId),dut:input.dut.sourceId,reference:reference.sourceId,band:input.band??null,outputPlane:input.outputPlane,reflectPlane:input.reflectPlane,thruLengthM:input.thruLengthM,lineLengthM:input.lineLengthM,reflectInput:input.reflectInput??'separate-s1p',expectedReflectPhaseRad:input.expectedReflectPhaseRad,phaseVelocityMin:input.phaseVelocityMin,phaseVelocityMax:input.phaseVelocityMax,isolation:input.isolation,isolationSource:input.isolationNetwork?.sourceId??null,switchState:t.kind,switchSources:t.kind==='measured'?[t.forward.sourceId,t.reverse.sourceId]:null,naturalOhms:ref.naturalOhms,targetOhms:ref.targetOhms,referenceEvidence:ref.evidence,planeEvidence:planeEvidence.trim()});
+ return calibrationVerificationCsv(input.dut.sourceId,compared,reference,ref.targetOhms,tolerance,provenance,gridPolicy);
 }

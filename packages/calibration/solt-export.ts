@@ -1,7 +1,7 @@
 import type {Network,NetworkView} from '../model/network';
 import type {SoltRow} from './solt-sweep';
 import {csvCell} from '../format/csv';
-import {exactKnownGrid} from './known-standard-grid';
+import {calibrationVerificationCsv} from '../project/calibration-verification';
 import {writeTouchstone} from '../project/touchstone-writer';
 const labels=['S11','S12','S21','S22'];
 function check(dut:NetworkView,rows:readonly SoltRow[]){
@@ -35,34 +35,8 @@ export function soltTouchstone(dut:NetworkView,rows:readonly SoltRow[],provenanc
  return '! SOLT provenance: '+provenance+'\n'+writeTouchstone(correctedSoltNetwork(dut,rows));
 }
 
-/** Compare an independently characterized physical DUT reference, never
- * used in calibration. Exact grid only. The explicit user tolerance is a
- * comparison criterion, not a traceable measurement uncertainty budget. */
 export function soltVerificationCsv(dut:NetworkView,rows:readonly SoltRow[],reference:NetworkView,tolerance:number,provenance:string,gridPolicy:'exact'|'exact-overlap'='exact'){
  check(dut,rows);
- const n=rows.length,z=dut.z0[0]?.re;
- if(!Number.isFinite(tolerance)||tolerance<=0||!dut.sourceId||!reference.sourceId||reference.sourceId===dut.sourceId)throw Error('Distinct reference and explicit positive tolerance required');
- if(reference.ports!==2||reference.waveDef!=='power'||reference.z0.length!==2||!Number.isFinite(z)||z<=0||reference.z0.some(v=>v.re!==z||v.im!==0)||!reference.freqHz.length||reference.freqHz.length>200000||reference.data.length!==8*reference.freqHz.length||reference.mask.length!==4*reference.freqHz.length)throw Error('Verification reference must have the same frequency grid and common real Z0');
- if(!['exact','exact-overlap'].includes(gridPolicy))throw Error('Explicit verification grid policy required');
- const count=reference.freqHz.length;if(gridPolicy==='exact'&&count!==n)throw Error('Verification frequency grid mismatch');
- // Validate both entire grids before computing the exact intersection.
- exactKnownGrid(reference.freqHz,reference.freqHz.length<=50000?reference.freqHz:Float64Array.of(reference.freqHz.at(0)!));exactKnownGrid(dut.freqHz,dut.freqHz);
- const header=['provenance','reference_source','grid_policy','index','frequency_Hz','tolerance','status','diagnostic','max_abs_delta',...labels.flatMap(k=>[k+'_reference_real',k+'_reference_imag',k+'_corrected_real',k+'_corrected_imag',k+'_abs_delta'])],lines=[header.map(csvCell).join(',')];
- let valid=0,passed=0,compared=0,refIndex=0,maxError:number|null=null;
- for(let i=0;i<n;i++){
-  const q=rows[i],hz=q.frequencyHz;
-  while(refIndex<count&&reference.freqHz.at(refIndex)!<hz)refIndex++;
-  const prefix=[provenance,reference.sourceId,gridPolicy,i,hz,tolerance];
-  if(refIndex===count||reference.freqHz.at(refIndex)!==hz){if(gridPolicy==='exact')throw Error('Verification frequency grid mismatch');lines.push([...prefix,'uncompared','No exact independent reference frequency','',...Array(20).fill('')].map(csvCell).join(','));continue;}
-  compared++;
-  if(q.status==='invalid'){lines.push([...prefix,'invalid',q.diagnostic,'',...Array(20).fill('')].map(csvCell).join(','));continue;}
-  const values:number[]=[];let peak=0,ok=true;
-  for(let j=0;j<4;j++){const re=reference.data.at(refIndex*8+2*j)!,im=reference.data.at(refIndex*8+2*j+1)!,v=q.corrected[Math.floor(j/2)][j%2],delta=Math.hypot(v.re-re,v.im-im);
-   if(!reference.mask.at(refIndex*4+j)||![re,im,v.re,v.im,delta].every(Number.isFinite)){ok=false;break;}values.push(re,im,v.re,v.im,delta);peak=Math.max(peak,delta);}
-  if(!ok){lines.push([...prefix,'invalid','Invalid reference or corrected sample','',...Array(20).fill('')].map(csvCell).join(','));continue;}
-  valid++;if(peak<=tolerance)passed++;maxError=maxError===null?peak:Math.max(maxError,peak);
-  lines.push([...prefix,peak<=tolerance?'pass':'fail','',peak,...values].map(csvCell).join(','));
- }
- if(!compared)throw Error('No exact independent reference overlap');
- return {csv:lines.join('\r\n')+'\r\n',valid,passed,compared,maxError,accepted:passed===n,overlapAccepted:passed===compared};
+ const z=dut.z0[0]?.re;if(dut.waveDef!=='power'||dut.z0.length!==2||dut.z0.some(v=>v.re!==z||v.im!==0))throw Error('Verification requires common real Z0');
+ return calibrationVerificationCsv(dut.sourceId,rows,reference,z,tolerance,provenance,gridPolicy);
 }
