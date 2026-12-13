@@ -178,8 +178,77 @@ with tempfile.TemporaryDirectory() as tmp:
      points=sum(r['points'] for r in repeat_reports),max_numerical_delta=max(r['max_numerical_delta'] for r in repeat_reports),
      max_coefficient_delta=max(max(r['coefficient_max_delta'].values()) for r in repeat_reports),
      max_same_device_deviation=max(r['max_same_device_deviation'] for r in repeat_reports))),flush=True)
+ # Downstream effect of characterized data-based vs Keysight coefficient
+ # models on REAL independent physical reflect devices. Fixed trial offset
+ # and degree chosen before evaluating holdout. No model selection by DUT,
+ # no synthetic measurements, no fitted-model fallback on rejection.
+ from characterize_cal_kit import fit as mature_fit
+ kit_models={};kit_reports={}
+ band_mask=(common>=1e8)&(common<=6e9)
+ bfreq=rf.Frequency.from_f(common[band_mask],unit='hz')
+ assert len(bfreq)>=8
+ for name,kind,delay in zip([*keys,'Thru(ff)_101504.s2p'],['short','load','open','thru'],[19,0,19,78]):
+  settings=dict(kind=kind,source=str(Path(tmp)/name),band_hz=[1e8,6e9],max_abs_s_error=.01,order=3,
+                characterization_evidence='Published characterized METAS SRM corpus',
+                reference_plane_evidence='Published connector reference',
+                fixed_offset_evidence='TEST ONLY fixed approximate trial offset, not independently identified physical parameter',
+                offset_ps_loss_gohm_s_z0=[delay,.5,50],thru_bounds=[[max(0,delay-30),0,35],[delay+30,10,75]])
+  try:
+   model,q=mature_fit(settings)
+   ix=np.searchsorted(model.f,bfreq.f);assert np.all(ix<len(model.f)) and np.array_equal(model.f[ix],bfreq.f)
+   kit_reports[kind]=q
+   if q['accepted']:kit_models[kind]=model[ix]
+  except (ValueError,np.linalg.LinAlgError) as e:
+   kit_reports[kind]=dict(accepted=False,diagnostic=str(e))
+ impact=dict(scope='Actual measured separate mismatch/offset-short physical holdouts and same-device Thru repeat; fixed trial coefficient model, no physical parameter truth or uncertainty claim',
+             band_hz=[1e8,6e9],points=len(bfreq),model_reports=kit_reports,reflect_holdouts={},solt_repeat=None)
+ for port in range(2):
+  measured=[rf.Network(frequency=bfreq,s=meas[band_mask,j,port,None,None],z0=50) for j in range(3)]
+  ideals=[rf.Network(frequency=bfreq,s=known[band_mask,j,None,None],z0=50) for j in range(3)]
+  exact=rf.OnePort(measured=measured,ideals=ideals);exact.run()
+  polynomial=None
+  if all(k in kit_models for k in ('short','load','open')):
+   polynomial=rf.OnePort(measured=measured,ideals=[kit_models[k] for k in ('short','load','open')]);polynomial.run()
+  for j,name in enumerate(['MISMATCH_FEMALE_ZVZ429_1319.1360.00_101170.s1p','OFFSET_SHORT_FEMALE_ZVZ429_1319.1347.00_101183.s1p']):
+   raw=rf.Network(frequency=bfreq,s=verification[band_mask,j,port,None,None],z0=50)
+   corrected=exact.apply_cal(raw)
+   alternative=polynomial.apply_cal(raw) if polynomial is not None else None
+   truth=nets[name];ix=np.searchsorted(truth.f,bfreq.f);in_bounds=ix<len(truth.f)
+   same=np.zeros(len(bfreq),bool);same[in_bounds]=truth.f[ix[in_bounds]]==bfreq.f[in_bounds]
+   rows_impact=[]
+   for i in range(len(bfreq)):
+    record=dict(frequency_Hz=float(bfreq.f[i]),reference_available=bool(same[i]),raw_ri=[float(raw.s[i,0,0].real),float(raw.s[i,0,0].imag)],data_based_ri=[float(corrected.s[i,0,0].real),float(corrected.s[i,0,0].imag)])
+    if alternative is not None:
+     record['model_ri']=[float(alternative.s[i,0,0].real),float(alternative.s[i,0,0].imag)]
+     record['model_vs_data_based_abs_delta']=float(abs(alternative.s[i,0,0]-corrected.s[i,0,0]))
+    if same[i]:
+     ref_value=truth.s[ix[i],0,0]
+     record.update(reference_ri=[float(ref_value.real),float(ref_value.imag)],raw_abs_error=float(abs(raw.s[i,0,0]-ref_value)),data_based_abs_error=float(abs(corrected.s[i,0,0]-ref_value)))
+     if alternative is not None:record['model_abs_error']=float(abs(alternative.s[i,0,0]-ref_value))
+    rows_impact.append(record)
+   def max_key(key):
+    return max((r[key] for r in rows_impact if key in r),default=None)
+   impact['reflect_holdouts'][name+':p'+str(port+1)]=dict(source_sha256=meta[name]['sha256'],compared=int(same.sum()),model_applied=alternative is not None,
+        max_raw_abs_error=max_key('raw_abs_error'),max_data_based_abs_error=max_key('data_based_abs_error'),max_model_abs_error=max_key('model_abs_error'),
+        max_model_vs_data_based_abs_delta=max_key('model_vs_data_based_abs_delta'),rows=rows_impact)
+ if all(k in kit_models for k in ('short','load','open','thru')):
+  raw_reflects=[rf.network.two_port_reflect(rf.Network(frequency=bfreq,s=meas[band_mask,j,0,None,None],z0=50),rf.Network(frequency=bfreq,s=meas[band_mask,j,1,None,None],z0=50)) for j in range(3)]
+  raw_thru=rf.Network(frequency=bfreq,s=mt[band_mask],z0=50)
+  dut_repeat=rf.Network(frequency=bfreq,s=hold[band_mask],z0=50)
+  cal_model=rf.SOLT(measured=raw_reflects+[raw_thru],ideals=[rf.network.two_port_reflect(kit_models[k]) for k in ('short','load','open')]+[kit_models['thru']],n_thrus=1)
+  cal_model.run();modeled_dut=cal_model.apply_cal(dut_repeat).s
+  assert np.isfinite(modeled_dut).all()
+  errors=np.max(abs(modeled_dut-a.s[band_mask]),axis=(1,2))
+  impact['solt_repeat']=dict(points=len(bfreq),max_model_vs_data_based_abs_delta=float(errors.max()),per_frequency_delta=errors.tolist(),
+       max_data_based_same_thru_deviation=float(np.max(abs(a.s[band_mask]-kt[band_mask]))),max_model_same_thru_deviation=float(np.max(abs(modeled_dut-kt[band_mask]))))
+ (out/'kit-downstream-calibration-impact.json').write_text(json.dumps(impact,indent=2,allow_nan=False))
+ print(json.dumps(dict(dataset='Cal Kit coefficient vs data-based downstream measured correction',
+     models={k:dict(accepted=q['accepted'],maxError=q.get('maxError'),reasons=q.get('rejection_reasons',[])) for k,q in kit_reports.items()},
+     reflect_holdouts={k:{p:v for p,v in q.items() if p!='rows'} for k,q in impact['reflect_holdouts'].items()},
+     solt_repeat={k:v for k,v in impact['solt_repeat'].items() if k!='per_frequency_delta'} if impact['solt_repeat'] else None)),flush=True)
  # Do not burden the existing browser import with extra repeat-only files.
  paths=[p for p in paths if not Path(p).name.startswith(('RepeatTrain','RepeatHold'))]
+ ids={k:v for k,v in ids.items() if not k.startswith(('RepeatTrain','RepeatHold'))}
  report['direct_mature_library']=native
  print(json.dumps(dict(dataset='native SOL SOLT measured comparison',**native)),flush=True)
  expected=np.array([arr(q['solt']['value']) for q in got if 'solt' in q])
