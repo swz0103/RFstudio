@@ -244,7 +244,17 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 
 ## 10. 現行實作、驗收證據與缺口
 
-**已驗收工程基準（限定 SOLT 範圍）：** `1143a781c4d3b9551cdd4ce6b8aeae83109e2217`，[CI #228](https://github.com/swz0103/RFstudio/actions/runs/49115423828) core/browser/web-package 成功；正式計量資格未通過，deploy-preview 未通過。實測範圍：獨立 S1P 反射標準件與已表徵 Thru、明示零 isolation 假設、50 Ω 實阻抗、exact subset；382 頻點，100 組原始 Thru 重複量測合計 38200 頻點，獨立波模型最大複數 S 差異 1.2339969803820105e-15、係數差異 7.108895957933346e-16；同實體 Thru 重複量測最大差異 0.004798498611806932，不是獨立 DUT 精度。Web manifest → 本機成熟引擎 → SnP 通過，來源 hash 拒絕、驗證失敗禁止 SnP，RI/CSV 回歸通過。使用該 CI 的 local calibration / web / public SOLT artifacts（需私有 repo 權限）。本基準不涵蓋實測 isolation、獨立完整雙埠 DUT、其他阻抗與所有校正件組合；不得宣稱正式計量合格。較新 HEAD 的冗餘標準件與新增診斷仍需自己的回歸證據，不能沿用舊版 PASS。下一工程優先為單線 TRL，先收斂待完成 SOLT 回歸，不再加非必要統計。
+**已驗收工程基準（限定 SOLT 範圍）：** `1143a781c4d3b9551cdd4ce6b8aeae83109e2217`，[CI #228](https://github.com/swz0103/RFstudio/actions/runs/49115423828) core/browser/web-package 成功；正式計量資格未通過，deploy-preview 未通過。實測範圍：獨立 S1P 反射標準件與已表徵 Thru、明示零 isolation 假設、50 Ω 實阻抗、exact subset；382 頻點，100 組原始 Thru 重複量測合計 38200 頻點，獨立波模型最大複數 S 差異 1.2339969803820105e-15、係數差異 7.108895957933346e-16；同實體 Thru 重複量測最大差異 0.004798498611806932，不是獨立 DUT 精度。Web manifest → 本機成熟引擎 → SnP 通過，來源 hash 拒絕、驗證失敗禁止 SnP，RI/CSV 回歸通過。使用該 CI 的 local calibration / web / public SOLT artifacts（需私有 repo 權限）。本基準不涵蓋實測 isolation、獨立完整雙埠 DUT、其他阻抗與所有校正件組合；不得宣稱正式計量合格。較新 HEAD 的冗餘標準件與新增診斷仍需自己的回歸證據，不能沿用舊版 PASS。後續工程基準見下表；新功能只接受其自身 CI 證據。
+
+| 校正工程交付基準 | 已驗收範圍 | 限制 |
+|---|---|---|
+| 單線 TRL [#235](https://github.com/swz0103/RFstudio/actions/runs/49117982487) `9c0c5a8e1c9847bf0fba033621612d06bca069bd` | 26 點 MPI 實測、獨立成熟函式庫數值一致；全頻候選相位及選帶驗證 | 未獨立表徵絕對 Line Zc，不能宣稱完整物理精度 |
+| NIST/TUG mTRL [#244](https://github.com/swz0103/RFstudio/actions/runs/49122632492) `d90b1025884377b0fe728c3da0a0bec6283e62c3` | MPI 各750點函式庫一致；NIST C0 TEM、50Ω、520點實體衰減器 S21 皆在公開參考區間，最大偏差 0.007507 dB；Web、本機求解及驗證失敗拒絕 | 其他複數 S 與 Zc 僅數值一致；無完整計量資格 |
+| SOL [#250](https://github.com/swz0103/RFstudio/actions/runs/49123870961) `e8337fe6cb7b15e0461a176f29d142fd36ba4c35` | 382點原始量測、81點獨立表徵 Mismatch 精確交集最大複數 S11 偏差 0.0030067877892844606；20點選帶；Web 直接精確子集與本機求解；缺參考頻點拒絕完整驗證輸出 | 其餘頻點僅數值一致，不等於完整物理驗收 |
+| LRL [#255](https://github.com/swz0103/RFstudio/actions/runs/49125611469) `574c888ce4d89ee378f7dab79b149f7590d6bc87` | 26點 MPI held-out line 與成熟函式庫一致；NIST 3–10 GHz 71點 C0/相位 gate/匯出流程、最小相位裕度 28.8723°、函式庫差 0 | **物理精度未達 NIST 公開參考區間：0/71，最大偏差 0.0410152 dB。** 僅可交付限定軟體流程，不能宣稱校正物理精度通過；配對排查中 |
+| Cal Kit [#260](https://github.com/swz0103/RFstudio/actions/runs/49126074184) `f5a9e7bb46032e1cb80a8013b113b7120b1d6da3` | TRF 預設不變；56組固定/聯合/去嵌入初始化聯合各25/27/28通過；14組低頻 Minimax 10通過，對照11通過；Web 工作檔與報告匯入回歸通過 | Minimax 不提升通過率，僅實驗選項；不能以擬合殘差推論參數唯一性。保留 Data-based 優先，固定參數須獨立物理依據，禁止放寬 0.01 測試門檻或使用 DUT 選模型 |
+
+上述固定版本皆已確認 core/browser/web-package 成功；formal-calibration-qualification 未通過、deploy-preview 未通過，不改變 G09。下一工程優先：LRL 實體偏差根因、Cal Kit 參數耦合與實際 DUT 校正影響；不以新功能數量或函式庫一致性掩蓋物理限制。
 
 
 本節只保存仍有效的契約、最近可確認的證據及未完成事項，不保存每輪流水帳。實作存在不等於產品驗收；最新狀態必須查對應 HEAD 的 CI。舊版 10.1–10.28 的完整開發紀錄、決策、失敗及歷史證據由 [整理前的固定版本](https://github.com/swz0103/RFstudio/blob/db03ee68991a94fd32b28672fea617729b39b732/docs/RF_STUDIO_SPEC.md#10-基準狀態與待解決問題截至指定-commit) 保存。
@@ -265,7 +275,7 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 - 新匯入預設 engineering V2；保留中的 V1 只能明示使用，不能默默改寫既有 descriptor。使用者確認無舊資料需遷移，V0.49 相容不再為發布必要條件；逐步清理而不犧牲現行測試、來源完整性與 roundtrip。舊基準 HTML 仍被建置讀取 logo 及驗證雜湊。
 - 原始 bytes、索引、順序、有效遮罩、同版同設定 CSV/SVG/binary 重複匯出須 byte-exact。跨工具 Float64 結果採可解釋的獨立數值門檻。曲線 SVG 四位小數；保留端到端 0.0051 SVG units，另以實際全精度 CSV 獨立投影驗收 0.00005+1e-10 SVG units。這不是 RF 誤差標準。近常數 engineering V2 自動線性 Y 非零跨度下限 1e-8×max(1,|lo|,|hi|)，群延遲使用獨立秒量綱顯示政策；均不修改原始值。
 - 舊 Alpha 0.30 SVG/PNG 不要求 byte-exact，明示精度變更；現行重開/重匯出須精確一致。現有合成 3200/3201/10001/40001/100000/1000000 點核心測試驗證峰值、凹口、缺值、順序與降採樣；不等於百萬點瀏覽器支援。公開 fixture >3200 點降採樣、雙 Y/log、穩定圓、完整真實大資料與跨瀏覽器驗收仍須擴增。
-- SOL 恰三組已知及實測標準，同正實 Z0、完全相同嚴格遞增頻率、1–50000 點；rcond/殘差與近奇異拒絕，任何失敗保留 index/frequency/diagnostic，不補值。校正後 S1P 任何無效點拒絕；數值比較 CSV 缺值留空及 correction_valid 0/1，完整文字診斷由診斷 CSV 保存。常數 Open C、Short L、被動 R+jX、matched offset 單程 delay/loss 非完整商用 kit；不參與求解的 DUT/verify standard 必須獨立驗證。資料快取以原始 SHA 作來源識別，不偽造衍生資料 hash。暫態 SOL 係數只保留一組，以六個唯讀標準來源物件身分比對；更換標準角色、移除或替換任一標準快照即清除；DUT、無關來源匯入、別名及匯出格式變更可重用。每次工作區 refresh 以六個選取物件身分校驗，即使 ID/標籤不變。此改善待 CI。首次求解仍同步核心，無持久 session 或跨重開復用；本次 Web 接入待 CI。
+- Web SOL 恰三組已知及實測標準，同正實 Z0、實測與 DUT 完全相同嚴格遞增頻率、1–50000 點；明示 exact-subset 時已知標準可使用原始較密網格，逐點精確對應、不插值；本機成熟求解器可接受多組已知反射標準；rcond/殘差與近奇異拒絕，任何失敗保留 index/frequency/diagnostic，不補值。校正後 S1P 任何無效點拒絕；數值比較 CSV 缺值留空及 correction_valid 0/1，完整文字診斷由診斷 CSV 保存。常數 Open C、Short L、被動 R+jX、matched offset 單程 delay/loss 非完整商用 kit；不參與求解的 DUT/verify standard 必須獨立驗證。資料快取以原始 SHA 作來源識別，不偽造衍生資料 hash。暫態 SOL 係數只保留一組，以六個唯讀標準來源物件身分及已知網格政策比對；更換標準角色、移除或替換任一標準快照即清除；DUT、無關來源匯入、別名及匯出格式變更可重用。每次工作區 refresh 以六個選取物件身分校驗，即使 ID/標籤不變。此改善及 exact-subset 已於 #250 回歸。首次求解仍同步核心，無持久 session 或跨重開復用。
 
 - 十二項 SOLT 初始核心：forward=port 1 驅動、reverse=port 2 驅動；每向 directivity/source match/reflection tracking/load match/transmission tracking/isolation，isolation 必須明示（可為零），共同正實 Z0 power-wave 矩陣。已知非理想 Thru 由 SOL 還原 loaded reflection，再求雙向 load match 與 transmission tracking；要求已知完整 S 矩陣及相同參考面、雙向非零傳輸，不假定互易或無損。理想 flush Thru 明確限定 S11=S22=0、S21=S12=1；兩埠 SOL 已先求解，不適用任意 PCB Thru。近奇異、追蹤過小及重新嵌入殘差拒絕；64 點 75Ω 合成三路交叉驗證通過，非實測。參考 [TwelveTerm 定義與公式](https://scikit-rf-official.readthedocs.io/en/v2.0.0/_modules/skrf/calibration/calibration.html)。
 
