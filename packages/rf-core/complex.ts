@@ -43,11 +43,21 @@ export function mul(a:Complex,b:Complex):Complex{
  const r=sum(product(a.re,b.re),product(-a.im,b.im)),i=sum(product(a.re,b.im),product(a.im,b.re));
  return result(ldexp(r.m,r.e),ldexp(i.m,i.e));
 }
+// With all nonzero components in [2^-250,2^250], Cartesian
+// products and their nonzero cancellations remain normal, and final
+// quotients remain normal. Power-of-two scaling in the robust path is
+// exact in this range. Preserve the robust fallback for extreme values.
+const fastMin=2**-250,fastMax=2**250;
+function bounded(x:number){const v=Math.abs(x);return v===0||v>=fastMin&&v<=fastMax;}
 export function div(a:Complex,b:Complex):Complex{
  assertComplex(a);assertComplex(b);
  if(b.re===0&&b.im===0)throw Error('複數除數為零');
  if(b.im===0)return result(a.re/b.re,a.im/b.re);
  if(b.re===0)return result(a.im/b.im,-a.re/b.im);
+ if(bounded(a.re)&&bounded(a.im)&&bounded(b.re)&&bounded(b.im)){
+  const d=b.re*b.re+b.im*b.im,r=a.re*b.re+a.im*b.im,i=a.im*b.re-a.re*b.im;
+  return result(r/d,i/d);
+ }
  // Form Cartesian products as mantissa/exponent pairs, avoiding intermediate
  // squares, products or reciprocals outside the IEEE754 finite range.
  const d=sum(product(b.re,b.re),product(b.im,b.im));

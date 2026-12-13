@@ -136,6 +136,7 @@ jobs:
           python -m pip install --only-binary=:all: --no-deps libvna==0.2.5
           python tests/reference_twelve_term.py
           python tests/reference_public_trl.py
+          python tests/reference_tug_heldout.py
           python tests/reference_public_pcb.py
           python tests/reference_two_port_operations.py
           python tests/reference_offset_search.py
