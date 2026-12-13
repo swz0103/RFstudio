@@ -8,7 +8,7 @@ import {initSoltCalibration} from './solt-calibration';
 import {initSolCalibration} from './sol-calibration';
 import {type Source,sourceLabel} from '../../packages/model/source';
 import type {ParsedView} from '../../packages/model/dataset';
-import {sampleScattering,sampleNetworkMatrix} from '../../packages/rf-core/network-matrix';
+import {sampleScattering,sampleNetworkMatrix,mixedModeFourPort,reorderFourPort} from '../../packages/rf-core/network-matrix';
 import {twoPortStability} from '../../packages/rf-core/stability';
 import {twoPortGain,stabilityBoundary} from '../../packages/rf-core/gain';
 import {stabilityChart} from '../../packages/chart/stability-chart';
@@ -37,6 +37,41 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
  const renormZ=get<HTMLInputElement>('analysisRenormZ'),renormCsv=get<HTMLButtonElement>('analysisRenormCsv'),renormSnp=get<HTMLButtonElement>('analysisRenormSnp'),renormStatus=get('analysisRenormStatus');
  const renormReady=()=>{const n=access.lookup(source.value)?.net,z=Number(renormZ.value);renormCsv.disabled=renormSnp.disabled=!n||!renormZ.value.trim()||!Number.isFinite(z)||z<=0;renormStatus.textContent=n?'來源參考阻抗 '+n.z0[0]?.re+' Ω；匯出時重新驗證':'請選擇來源';};
  renormZ.oninput=renormReady;
+ const modalPanel=document.createElement('section');modalPanel.setAttribute('aria-label','四埠差模共模分析');
+ const title=document.createElement('h3');title.textContent='四埠埠序與差模／共模';
+ const notice=document.createElement('p');notice.className='notice';notice.textContent='依實際接線指定 L+、L−、R+、R−；輸出為差模／共模 CSV 或單端重排 S4P，不將混合阻抗資料當作共同阻抗 S4P。';
+ const fields=document.createElement('div');fields.className='analysis-fields';
+ const pairs=['L+','L−','R+','R−'].map((name,i)=>{const label=document.createElement('label'),select=document.createElement('select');label.textContent=name;for(let j=0;j<4;j++)select.append(new Option('Port '+(j+1),String(j)));select.value=String(i);label.append(select);fields.append(label);return select;});
+ const confirm=document.createElement('input');confirm.type='checkbox';const confirmLabel=document.createElement('label');confirmLabel.append(confirm,document.createTextNode('確認實際埠序與極性'));
+ const mixedCsv=document.createElement('button'),reorderedSnp=document.createElement('button'),mixedStatus=document.createElement('p');mixedCsv.textContent='匯出 Mixed-mode CSV';reorderedSnp.textContent='匯出重排單端 S4P';mixedStatus.className='notice';mixedStatus.setAttribute('role','status');
+ fields.append(confirmLabel,mixedCsv,reorderedSnp);modalPanel.append(title,notice,fields,mixedStatus);
+ renormStatus.after(modalPanel);
+ let modalRevision=0;
+ const readOrder=()=>pairs.map(q=>Number(q.value));
+ function modalReady(reset=true){modalRevision++;if(reset)confirm.checked=false;const n=access.lookup(source.value)?.net,p=readOrder();modalPanel.hidden=n?.ports!==4;mixedCsv.disabled=reorderedSnp.disabled=n?.ports!==4||!confirm.checked||new Set(p).size!==4;mixedStatus.textContent=new Set(p).size!==4?'四個埠不得重複':'請確認實際接線；來源不修改。';}
+ for(const select of pairs)select.onchange=()=>modalReady();confirm.onchange=()=>modalReady(false);
+ async function exportModal(kind:'mixed'|'single'){
+  const n=access.lookup(source.value)?.net,order=readOrder(),token=modalRevision;
+  if(!n||n.ports!==4||!confirm.checked||new Set(order).size!==4||!n.freqHz.length||n.freqHz.length>12500)throw Error('需要確認四埠及極性，最多 12500 點');
+  const data=kind==='single'?new Float64Array(n.freqHz.length*32):undefined,mask=kind==='single'?new Uint8Array(n.freqHz.length*16):undefined;
+  const rows=['source_sha256,port_order,index,frequency_Hz,status,diagnostic,row_mode,column_mode,row_reference_ohm,column_reference_ohm,real,imag'];
+  const portOrder=order.map(i=>i+1).join(':'),push=(v:(string|number)[])=>rows.push(v.map(csvCell).join(','));
+  let invalid=0,last=performance.now();
+  for(let i=0;i<n.freqHz.length;i++){const common=[n.sourceId,portOrder,i,n.freqHz.at(i)!];try{
+   const q=sampleScattering(n,i);
+   if(kind==='mixed'){const m=mixedModeFourPort(q.value,q.z0,order);m.value.forEach((r,j)=>r.forEach((v,k)=>push([...common,'ok','',m.modes[j],m.modes[k],m.modalOhms[j],m.modalOhms[k],v.re,v.im])));}
+   else reorderFourPort(q.value,order).forEach((r,j)=>r.forEach((v,k)=>{const idx=i*16+j*4+k;data![2*idx]=v.re;data![2*idx+1]=v.im;mask![idx]=1;}));
+  }catch(e){invalid++;if(kind==='mixed')push([...common,'invalid',e instanceof Error?e.message:String(e),'','','','','','']);}
+   if(performance.now()-last>=16){mixedStatus.textContent=(i+1)+' / '+n.freqHz.length;await new Promise<void>(r=>setTimeout(r,0));if(token!==modalRevision)return;last=performance.now();}
+  }
+  if(token!==modalRevision)return;
+  if(kind==='single'){if(invalid)throw Error('存在無效頻點，不可匯出 S4P');const text='! '+JSON.stringify({source_sha256:n.sourceId,portOrder,operation:'single-ended-port-permutation'})+'\n'+writeTouchstone({ports:4,sourceId:'',waveDef:'power',z0:n.z0.map(v=>({...v})),freqHz:Float64Array.from(n.freqHz),data:data!,mask:mask!});download(new Blob([text],{type:'text/plain'}),'rf-reordered.s4p');}
+  else download(new Blob(['\ufeff',rows.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'}),'rf-mixed-mode.csv');
+  mixedStatus.textContent='已匯出 '+n.freqHz.length+' 點；無效 '+invalid+'；來源未修改。';
+ }
+ const runModal=(kind:'mixed'|'single')=>void access.run(async()=>{try{await exportModal(kind);}catch(e){mixedStatus.textContent=e instanceof Error?e.message:String(e);}});
+ mixedCsv.onclick=()=>runModal('mixed');reorderedSnp.onclick=()=>runModal('single');
+
  const refreshSol=initSolCalibration(access),refreshSolt=initSoltCalibration(access),refreshPcb=initPcbStandards(access),refreshKit=initKitFit(access),refreshConnection=initTwoPortWorkspace(access);
  const refreshLine=initLineCharacterization(access);initTrlDesigner();const refreshTrl=initTrlResearch(access);
  let signature='';
@@ -91,7 +126,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
    exportButton.disabled=false;
   }catch(e){meta.textContent=(e as Error).message;}
  }
- source.onchange=()=>{sample.value='0';render();};
+ source.onchange=()=>{sample.value='0';modalReady();render();};
  sample.oninput=render;kind.onchange=render;
  exportButton.onclick=()=>{
   try{
@@ -163,7 +198,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
    source.value=sources.some(s=>s.id===prior)?prior:sources.some(s=>s.id===access.active())?access.active():sources[0]?.id??'';
    source.disabled=!sources.length;
    if(source.value!==prior)sample.value='0';
-   signature=next;render();
+   signature=next;modalReady();render();
   }
  };
 }
