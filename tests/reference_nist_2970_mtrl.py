@@ -218,6 +218,10 @@ def main():
         import os
         from playwright.sync_api import sync_playwright,TimeoutError as PlaywrightTimeout
         from local_job_reference import run_local_job
+        # Direct library results are numerical references only; the
+        # publisher's S21 interval above remains the physical evidence.
+        verification_full=source("numerical-reference-full",expected_native)
+        verification_partial=source("numerical-reference-partial",expected_native[:26])
         with sync_playwright() as pw:
             browser=pw.chromium.launch(executable_path=os.environ.get("RF_CHROMIUM","/usr/bin/chromium"),args=["--no-sandbox"])
             page=browser.new_page(accept_downloads=True);errors=[]
@@ -270,6 +274,22 @@ def main():
             np.testing.assert_allclose(from_ri(web_report["characteristic_impedance_ri"]),independent.z0,rtol=1e-8,atol=1e-10)
             web_db=20*np.log10(abs(exported.s[:,1,0]))
             assert np.all((reference[:,2]<=web_db)&(web_db<=reference[:,3]))
+            page.locator("#mtrlLocalVerify").check()
+            page.locator("#mtrlLocalVerifyReference").select_option(verification_full["sha256"])
+            page.locator("#mtrlLocalVerifyTolerance").fill("0.000001")
+            page.locator("#mtrlLocalVerifyEvidence").fill("TEST ONLY direct scikit-rf numerical reference; not independent physical characterization")
+            page.locator("#mtrlLocalVerifyPlane").fill(config["reference_plane_evidence"])
+            verified_job=export_job();verified_config=json.loads(verified_job)
+            assert verified_config["verification"]["reference"]["sha256"]==verification_full["sha256"]
+            verified,verified_report=run_local_job(folder,"nist-c0-web-verified",verified_job)
+            assert verified_report["verification"]["full_pass"]
+            np.testing.assert_array_equal(verified.s,exported.s)
+            page.locator("#mtrlLocalVerifyReference").select_option(verification_partial["sha256"])
+            page.locator("#mtrlLocalVerifyGrid").select_option("exact-overlap")
+            refused_job=export_job()
+            _,refused=run_local_job(folder,"nist-c0-web-partial-refused",refused_job,refuse_verification=True)
+            assert not refused["verification"]["full_pass"]
+            page.locator("#mtrlLocalVerify").uncheck()
             page.locator("#mtrlLocalBandStartGHz").fill(str(common[0]/1e9))
             page.locator("#mtrlLocalBandStopGHz").fill(str(common[25]/1e9))
             selected_job=export_job();selected_config=json.loads(selected_job)
