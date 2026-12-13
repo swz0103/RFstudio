@@ -57,6 +57,20 @@ with tempfile.TemporaryDirectory() as td:
       row[mode]=q
      except (ValueError,np.linalg.LinAlgError) as e:
       row[mode]=dict(accepted=False,diagnostic=str(e))
+    # Predeclared low-band trial for all standards and polynomial orders,
+    # including failures. Do not select candidates using held-out error.
+    if lo==1e8 and hi==6e9:
+     try:
+      model,q=fit(dict(modes["seeded_joint"],fit_objective="minimax-training"))
+      assert q["engine"]=="scipy.optimize.minimize:SLSQP"
+      assert q["maxAllowedError"]==.01 and q["physical_parameter_status"]=="NOT_INDEPENDENTLY_VALIDATED"
+      assert q["accepted"]==bool(q["solver_success"] and q["jacobian_rank"]==q["parameter_count"] and q["jacobian_rcond"]>=np.sqrt(np.finfo(float).eps) and q["maxError"]<=.01)
+      if q["solver_success"]:
+       d=q["minimax"];assert d["feasible"] and d["final_training_max"]<=d["initial_training_max"]+1e-8
+      np.testing.assert_array_equal(model.f,n.f[(n.f>=lo)&(n.f<=hi)])
+      row["minimax_training"]=q
+     except (ValueError,np.linalg.LinAlgError) as e:
+      row["minimax_training"]=dict(accepted=False,diagnostic=str(e))
     # Targeted regression from independently characterized 25-point offset
     # mismatch. Lossless matched line is a separate, explicitly selected
     # approximation, not a fallback or physical geometry determination.
@@ -81,7 +95,14 @@ with tempfile.TemporaryDirectory() as td:
       fixed={k:row["fixed"].get(k) for k in ("accepted","maxError","rejection_reasons","diagnostic")},
       joint={k:row["bounded_joint"].get(k) for k in ("accepted","maxError","rejection_reasons","diagnostic","offset","parametersSI")},
       seeded={k:row["seeded_joint"].get(k) for k in ("accepted","maxError","rejection_reasons","diagnostic","offset","parametersSI")})),flush=True)
-summary=dict(cases=len(rows),fixed_pass=sum(r["fixed"]["accepted"] for r in rows),
+minimax_rows=[r for r in rows if "minimax_training" in r]
+assert len(minimax_rows)==14
+summary=dict(minimax_cases=len(minimax_rows),
+ minimax_pass=sum(r["minimax_training"]["accepted"] for r in minimax_rows),
+ minimax_baseline_pass=sum(r["seeded_joint"]["accepted"] for r in minimax_rows),
+ minimax_rescued=sum(not r["seeded_joint"]["accepted"] and r["minimax_training"]["accepted"] for r in minimax_rows),
+ minimax_regressed=sum(r["seeded_joint"]["accepted"] and not r["minimax_training"]["accepted"] for r in minimax_rows),
+ cases=len(rows),fixed_pass=sum(r["fixed"]["accepted"] for r in rows),
  joint_pass=sum(r["bounded_joint"]["accepted"] for r in rows),
  seeded_joint_pass=sum(r["seeded_joint"]["accepted"] for r in rows),
  seeded_joint_rescued=sum(not r["bounded_joint"]["accepted"] and r["seeded_joint"]["accepted"] for r in rows),
