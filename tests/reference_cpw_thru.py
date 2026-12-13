@@ -9,7 +9,7 @@ from skrf.media import DistributedCircuit
 from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 REV='bae3832d6b31a3da8bb7320656670517dcc2edc6'
-FILES={'CPWG100.s2p':'7643f7cf9c3d7ee8e1da867be657d9e0a0733ebd','CPWG200.s2p':'e3f0ec6366509fdf07ff64f7f7230515f72f8f4d'}
+FILES={'CPWG100.s2p':'7643f7cf9c3d7ee8e1da867be657d9e0a0733ebd','CPWG200.s2p':'e3f0ec6366509fdf07ff64f7f7230515f72f8f4d','MSL100.s2p':'e0c3d5405a5cc1dc02dcae4b0c150932b7a65328','MSL200.s2p':'5f88d560a85fa50f84c135b2789fc7e14601cfb1'}
 report={}
 with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     tmp=Path(tmp);browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
@@ -46,5 +46,5 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         assert not errors,errors;page.close()
     browser.close()
     out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True)
-    (out/'cpwg-thru-identification.json').write_text(json.dumps({'revision':REV,'classification':'corrected measured CPWG lines 2017, physical ports 1 and 3','files':report},indent=2))
+    (out/'cpwg-thru-identification.json').write_text(json.dumps({'revision':REV,'classification':'corrected measured CPWG/MSL lines 2017, physical ports 1 and 3','files':report},indent=2))
     print('REAL_CPWG_THRU '+json.dumps(report),flush=True)

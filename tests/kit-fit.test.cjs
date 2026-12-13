@@ -49,3 +49,11 @@ test('fit non-50-ohm offset with independent lossless line equation; reference r
  const flat=parseTouchstone('open.s1p','# Hz S RI R 50\n'+grid.map(f=>f+' 1 0').join('\n')),amb=searchReflectionOffset(flat,'open',o,{...b,minDelayPs:0,maxDelayPs:0},0,0,1e10,1e-8);
  assert.equal(amb.acceptedZ0Range.min,40);assert.equal(amb.acceptedZ0Range.max,80);assert.match(amb.scope,/uniqueness not established/);
 });
+
+test('bounded Z0 search cannot degrade fixed-Z0 candidate and score-only fit is numerically exact',()=>{
+ const {searchReflectionOffset}=require('../build/packages/calibration/offset-search');
+ const grid=Array.from({length:41},(_,i)=>1e8+i*1.3e8),n=parseTouchstone('short.s1p','# Hz S RI R 50\n'+grid.map((f,i)=>{const a=-4*Math.PI*f*40e-12;return f+' '+(-.999*Math.cos(a)+.002*Math.sin(i))+' '+(-.999*Math.sin(a)+.001*Math.cos(i));}).join('\n'));
+ const b={minDelayPs:0,maxDelayPs:80,minLoss:0,maxLoss:5,offsetZ0:50},fixed=searchReflectionOffset(n,'short',o,b,0,0,1e10,.01),auto=searchReflectionOffset(n,'short',o,{...b,minZ0:35,maxZ0:75},0,0,1e10,.01);
+ assert.deepEqual(auto.fixedBaseline.offset,fixed.best.offset);assert.equal(auto.fixedBaseline.maxError,fixed.best.maxError);assert.ok(auto.best.maxError<=fixed.best.maxError);assert.equal(auto.best.points,grid.length);
+ const a=fitReflectionKit(n,'short',o,0,0,1e10,.01),s=fitReflectionKit(n,'short',o,0,0,1e10,.01,false);assert.deepEqual({...a,rows:[]},s);
+});

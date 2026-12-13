@@ -236,8 +236,8 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 |---|---|---|
 | F01 Data Plot | 1–16 埠及數值表格匯入、XY/Smith/Polar、雙軸、樣式、marker、曲線運算、多圖、CSV/SVG/PNG/ZIP | 明示量綱、鏈式衍生、完整圖例/模板、列印、真實大檔與跨瀏覽器；任意主值/展相交點暫拒絕，RF/表格混用須拒絕 |
 | F02 RF Analysis | 工程 V2、展相/群延遲、S/Z/Y/ABCD、K/Δ/μ/μ′、matched GT/MAG/MSG 掃頻及持久 XY、單頻 Source/Load Smith 穩定區 | 任意終端掃頻 UI、全頻穩定判決、持久多頻穩定圓疊圖與獨立公開座標驗證；小訊號結果非大訊號穩定保證 |
-| F03 Calibration | SOL 三項核心、暫態 Web 係數重用、診斷 CSV/S1P/比較 CSV、標準模型；十二項單頻與理想/已知非理想 Thru、全頻 SOLT 4,400 點公開量測通過兩套獨立參考；Web SOLT 三種匯出與 4,400 點公開實測 Browser 驗收通過；PCB Standard Pairing / Terminated Reflection 本輪新增待 CI | 持久 session、完整校正套件多項式、超定最小平方、一般雙向非理想實測、完整 PCB 模型萃取、TRL、Multiline TRL、實機驗證 |
-| F04 De-embedding | 二埠級聯及去嵌入單點核心、獨立 NumPy 參考 | 全頻工作流程、fixture 定向/追溯、公開 IEEE370/實測資料、UI/匯出 |
+| F03 Calibration | SOL、Full Two-port SOLT（公開 4400 點 test-only composite、非一般完整雙向實測）、PCB Pairing / Termination、C0–C3/L0–L3/Load R/X、Offset Delay/Loss/Z0 bounded search、PNA Entry Table、可攜 JSON restore；CI 49018004873 通過 | Offset 可辨識性與模型失配、持久 session/RFS integration、超定求解、一般雙向非理想實測、Full Four-port Calibration、TRL、Multiline TRL、實機驗證 |
+| F04 De-embedding | 全頻 Web Cascade、Known-fixture De-embedding、S1P/S2P/S4P Verification、SnP/CSV/JSON、10k 點實測 operands 與 derived composite 獨立驗證 | 自動 2xThru/IEEE370、參考面追溯與持久化、效能 |
 | F05 RF Tools | 基礎 RF 數學函式及分析投影 | 獨立完整工程工具介面及功能驗收 |
 | F06 Circuit Drawing | 規劃 | 可編輯元件、wire/net、向量匯出、Undo/Redo；不含模擬 |
 | F07 Workspace | 來源所有權、交易、Undo/Redo、JSON/binary 專案、IndexedDB v3 手動 checkpoint/CAS/上一版復原 | 配額/blocked/崩潰完整故障注入、跨平台、衍生來源追溯、舊 adapter 清理、整體記憶體預算 |
@@ -293,6 +293,8 @@ A Offset Z0 bounded search: reference Z0 remains SnP metadata; Offset Z0 optiona
 A portable Cal Kit Assignment JSON Restore：先匯入原始 SnP，以 SHA-256 找 source，嚴格 slot/field/SI/reference band 驗證，固定係數重新重建全頻殘差（不是重新 optimizer），重新評估原 tolerance，全部有效才取代 matching 2/4-port set；不信任 saved acceptance/metrics、無原檔拒絕、256KiB limit。尚非 RFS project/IndexedDB persistence。F 本輪新增 2017-03-21 CPWG100/CPWG200 兩份 corrected measured two-port data（實際 Port_13；量測儀器未明），各10000點/1MHz–10GHz、50Ω reference，S21 min −3.52828/−5.69662 dB；新增 product fit 0.1–6GHz、independent DistributedCircuit model 與 Chromium CSV 全點驗證，正負結果皆保留，待 CI。
 
 Browser export 追加明示 native anchor fallback，保留 latest Blob link，使用者可直接點擊；前次 URL 延遲10s撤銷（短期可能多 Blob，不是無上限長期 cache）。METAS browser case 各 Standard 獨立 page，每件同頁仍 repeat byte-exact、CSV/SnP exact；最後用實際匯出 slot JSON test-combine、fresh page restore/full 7 assignments/CSV export 驗收。不宣稱既有間歇性多下載根因已證實。
+
+A/B Offset search v2：固定 seed Z0 的完整搜尋保留為候選（同 bounds、完整頻點）；聯合搜尋另增加 sampled minimax refinement，最終以全頻 Max |ΔS| 排名，保證不劣於固定候選（存在有效解時），不宣稱全域唯一解。診斷 JSON 可在 FAIL 時匯出，非儀器參數。E coarse score-only 不建構 rows，完整 finalists 保留全部資料；新契約 benchmark v2 另建基準，不混用舊 digest。F 新增 MSL100/200 2017 corrected measured Port_13 各10k點、1MHz–10GHz、50Ω，擴大 CPWG/ML S 獨立模型與 browser 驗收；CI 待驗。已部署基準 CI 49018004873：306/306 core、30/30 browser、124 perf cases、XY10k / S2P100k admit 重測警戒，Offset Short fixed max0.005970→bounded v1 max0.014631；本輪修正需實測驗收。
 
 ### 10.3 效能、交付與下一個工作切片
 

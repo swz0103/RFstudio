@@ -34,18 +34,18 @@ function polyfit(f:number[],y:number[],order:number):number[]{
  const result=[0,0,0,0],choose=[[1],[1,1],[1,2,1],[1,3,3,1]];for(let j=0;j<=order;j++)for(let k=0;k<=j;k++)result[k]+=a[j]*choose[j][k]*(-center/span)**(j-k)/span**k;if(!result.every(Number.isFinite))throw Error('Nonfinite polynomial');return result;
 }
 const evalPoly=(a:number[],f:number)=>a.reduceRight((s,v)=>s*f+v,0);
-function report(kind:KitKind,offset:KitOffset,z:number,data:Sample[],parametersSI:Record<string,number>,model:(f:number,index:number)=>Complex[],limit:number){
- let maxError=0,sum=0,count=0;const rows=data.map((q,i)=>{const modeled=model(q.f,i);for(let j=0;j<q.s.length;j++){const e=magnitude(sub(q.s[j],modeled[j]));maxError=Math.max(maxError,e);sum+=e*e;count++;}return {frequencyHz:q.f,observed:q.s,modeled};});
+function report(kind:KitKind,offset:KitOffset,z:number,data:Sample[],parametersSI:Record<string,number>,model:(f:number,index:number)=>Complex[],limit:number,includeRows=true){
+ let maxError=0,sum=0,count=0;const rows:{frequencyHz:number;observed:Complex[];modeled:Complex[]}[]=[];for(let i=0;i<data.length;i++){const q=data[i],modeled=model(q.f,i);for(let j=0;j<q.s.length;j++){const e=magnitude(sub(q.s[j],modeled[j]));maxError=Math.max(maxError,e);sum+=e*e;count++;}if(includeRows)rows.push({frequencyHz:q.f,observed:q.s,modeled});}
  return {kind,offset,referenceZ0:z,minHz:data[0].f,maxHz:data[data.length-1].f,points:data.length,parametersSI,maxError,rmsError:Math.sqrt(sum/count),accepted:maxError<=limit,maxAllowedError:limit,rows};
 }
 function limitCheck(limit:number){if(!Number.isFinite(limit)||limit<=0||limit>=1)throw Error('Invalid fit tolerance');}
 /** Fixed, explicit offsets: do not infer delay and parasitics jointly from one S1P. */
-export function fitReflectionKit(n:NetworkView,kind:'open'|'short'|'load',o:KitOffset,order:number,min:number,max:number,limit:number){
+export function fitReflectionKit(n:NetworkView,kind:'open'|'short'|'load',o:KitOffset,order:number,min:number,max:number,limit:number,includeRows=true){
  validate(o);limitCheck(limit);if(!Number.isInteger(order)||order<0||order>3)throw Error('Invalid polynomial order');
  const {z,out}=read(n,1,min,max),f=out.map(q=>q.f),lines=out.map(q=>kitLine(q.f,o,z)),g=out.map((q,i)=>terminal(q.s[0],lines[i]));
- if(kind==='load'){const Z=g.map(v=>div(scale(add(one,v),z),sub(one,v))),R=Z.reduce((a,b)=>a+b.re,0)/f.length,X=Z.reduce((a,b)=>a+b.im,0)/f.length;if(R<0)throw Error('Nonpassive fitted Load');return report(kind,o,z,out,{loadRealOhm:R,loadImagOhm:X},(_hz,i)=>[embed(div(c(R-z,X),c(R+z,X)),lines[i])],limit);}
+ if(kind==='load'){const Z=g.map(v=>div(scale(add(one,v),z),sub(one,v))),R=Z.reduce((a,b)=>a+b.re,0)/f.length,X=Z.reduce((a,b)=>a+b.im,0)/f.length;if(R<0)throw Error('Nonpassive fitted Load');return report(kind,o,z,out,{loadRealOhm:R,loadImagOhm:X},(_hz,i)=>[embed(div(c(R-z,X),c(R+z,X)),lines[i])],limit,includeRows);}
  const y=g.map((v,i)=>kind==='open'?div(sub(one,v),scale(add(one,v),z)).im/(2*Math.PI*f[i]):div(scale(add(one,v),z),sub(one,v)).im/(2*Math.PI*f[i])),a=polyfit(f,y,order),prefix=kind==='open'?'C':'L';
- return report(kind,o,z,out,Object.fromEntries(a.map((v,i)=>[prefix+i,v])),(hz,i)=>{const v=evalPoly(a,hz),q=kind==='open'?c(0,2*Math.PI*hz*v*z):c(0,2*Math.PI*hz*v/z);return [embed(kind==='open'?div(sub(one,q),add(one,q)):div(sub(q,one),add(q,one)),lines[i])];},limit);
+ return report(kind,o,z,out,Object.fromEntries(a.map((v,i)=>[prefix+i,v])),(hz,i)=>{const v=evalPoly(a,hz),q=kind==='open'?c(0,2*Math.PI*hz*v*z):c(0,2*Math.PI*hz*v/z);return [embed(kind==='open'?div(sub(one,q),add(one,q)):div(sub(q,one),add(q,one)),lines[i])];},limit,includeRows);
 }
 /** Local damped least-squares fit on up to 256 samples; validate ALL selected points.
  * Initial delay must be near physical phase branch; no global optimum claim. */

@@ -1,6 +1,6 @@
 # RF Studio R2
 
-本機優先 RF 工程工作站，開發版本 `0.50.0-alpha.30`。目前提供 RF/數值表格匯入、多圖 XY/Smith/Polar、工作區保存與匯出、RF 掃頻分析及暫態 SOL 校正。SOLT、TRL、完整去嵌入流程與 Windows 桌面版仍未完成；實作及驗收狀態見規格第 10 節。原始量測檔與二進位專案應另行備份。
+本機優先 RF 工程工作站，開發版本 `0.50.0-alpha.30`。目前提供 RF/數值表格匯入、多圖 XY/Smith/Polar、工作區保存與匯出、RF 掃頻分析、SOL / Full Two-port SOLT、PCB Cal Kit Parameter Extraction、Cal Kit JSON Restore、Cascade / Known-fixture De-embedding 與獨立 Verification。Full Four-port Calibration、TRL / Multiline TRL、2xThru、自動專案整合與 Windows 桌面版仍未完成；實作及驗收狀態見規格第 10 節。原始量測檔與二進位專案應另行備份。
 
 唯一現行規格：[RF Studio R2 統一產品與工程規格](docs/RF_STUDIO_SPEC.md)。需求、架構、驗收條件及未結案項以此文件為準；歷史由 Git 保存。
 

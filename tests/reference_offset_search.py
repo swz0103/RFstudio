@@ -33,8 +33,8 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         np.testing.assert_allclose(actual,independent,rtol=1e-8,atol=1e-10)
         residual=float(np.max(np.abs(independent-n.s[sel])))
         assert abs(residual-best['maxError'])<1e-9 and best['accepted']==(best['maxError']<=.01)
-        assert best['maxError']<=q['initialMax']+1e-12 and best['points']==26
-        report[kind]={'file':name,'sha256':hashlib.sha256(data).hexdigest(),'git_blob':sha,'original_points':len(n),'initialMax':q['initialMax'],'fit':{k:v for k,v in best.items() if k!='rows'},'finalists':q['finalists'],'acceptedZ0Range':q['acceptedZ0Range'],'independentMaxError':float(np.max(np.abs(actual-independent)))}
+        assert best['maxError']<=q['fixedMax']+1e-12 and best['maxError']<=q['initialMax']+1e-12 and best['points']==26
+        report[kind]={'file':name,'sha256':hashlib.sha256(data).hexdigest(),'git_blob':sha,'original_points':len(n),'initialMax':q['initialMax'],'fixedMax':q['fixedMax'],'fit':{k:v for k,v in best.items() if k!='rows'},'finalists':q['finalists'],'acceptedZ0Range':q['acceptedZ0Range'],'independentMaxError':float(np.max(np.abs(actual-independent)))}
     browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
     for kind,n in nets.items():
         page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
@@ -48,6 +48,9 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         page.wait_for_function("!document.querySelector('#kitComparison').disabled && !document.querySelector('main > .bar').inert")
         assert 'uniqueness not established' in page.locator('#kitSearchStatus').text_content()
         assert page.locator('#kitModelExport').is_enabled()==report[kind]['fit']['accepted']
+        with page.expect_download(timeout=60000) as info:page.locator('#kitSearchExport').click()
+        diagnostic=json.loads(Path(info.value.path()).read_text())
+        assert diagnostic['sourceSha256']==report[kind]['sha256'] and diagnostic['fit']['maxError']<=diagnostic['searchEvidence']['fixedBaseline']['maxError']+1e-12
         with page.expect_download(timeout=60000) as info:page.locator('#kitComparison').click()
         import csv,io
         rows=list(csv.DictReader(io.StringIO(Path(info.value.path()).read_text(encoding='utf-8-sig'))));assert len(rows)==26
