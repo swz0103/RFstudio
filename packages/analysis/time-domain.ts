@@ -87,3 +87,57 @@ export function gateBandpass(r:BandpassTimeResult,g:TimeGate){
  fft(re,im,false);
  return {value:Array.from({length:r.inputPoints},(_,i)=>({re:re[i],im:im[i]})),retainedTimeSamples:kept};
 }
+
+export type LowpassWindow='rectangular'|'raised-cosine';
+export interface LowpassResult{
+ readonly inputPoints:number;readonly fftPoints:number;readonly frequencyStepHz:number;
+ readonly timeStepSeconds:number;readonly periodSeconds:number;readonly window:LowpassWindow;
+ readonly dc: number;readonly dcSource:'file'|'user-supplied';readonly referenceOhms:number;
+ readonly reflection:boolean;readonly timeSeconds:readonly number[];readonly impulse:readonly number[];
+ readonly step:readonly number[];readonly apparentOhms:readonly (number|null)[];
+}
+/** Keysight low-pass time-domain and scikit-rf step_response conventions.
+ * Require DC or a user-supplied REAL DC value when the first frequency is
+ * exactly one bin above DC. Never silently extrapolate. Hermitian spectrum
+ * includes all measured positive bins, with Nyquist bin outside the band.
+ * Impulse is discrete dimensionless response (not impulse density).
+ * Step integrates on the centered finite period using trapezoidal sums.
+ * Apparent impedance is Z0*(1+rho)/(1-rho), not TDR peeling or a local Zc
+ * estimate in the presence of multiple reflections/loss. */
+export function lowpassTime(n:NetworkView,row:number,column:number,window:LowpassWindow='rectangular',suppliedDc?:number):LowpassResult{
+ const p=n.ports,count=n.freqHz.length,z0=n.z0[0]?.re;
+ if(!Number.isInteger(p)||p<1||p>16||!Number.isInteger(row)||!Number.isInteger(column)||row<0||column<0||row>=p||column>=p||count<3||count>32768||!['rectangular','raised-cosine'].includes(window))throw Error('Invalid lowpass trace or capacity');
+ if(n.waveDef!=='power'||!Number.isFinite(z0)||z0<=0||n.z0.length!==p||n.z0.some(v=>v.re!==z0||v.im!==0))throw Error('Lowpass requires common positive real power-wave references');
+ const f0=n.freqHz.at(0)!,df=(n.freqHz.at(count-1)!-f0)/(count-1),period=1/df;
+ if(!Number.isFinite(f0)||f0<0||!Number.isFinite(df)||df<=0||!Number.isFinite(period)||period<=0||n.data.length!==2*count*p*p||n.mask.length!==count*p*p)throw Error('Invalid frequency grid or data dimensions');
+ const offset=f0===0?0:1;
+ if(offset?(Math.abs(f0-df)>Math.min(df*1e-8,8*Number.EPSILON*Math.max(1,f0,df))||!Number.isFinite(suppliedDc)):suppliedDc!==undefined)throw Error('Require file DC or explicit real DC for one missing DC bin; no extrapolation');
+ let size=1;while(size<2*(count+offset))size*=2;
+ if(size>MAX_FFT)throw Error('Lowpass FFT capacity exceeded');
+ const dt=period/size;if(!Number.isFinite(dt)||dt<=0)throw Error('Time grid not representable');
+ const re=new Float64Array(size),im=new Float64Array(size),lastBin=count+offset-1;
+ if(offset)re[0]=suppliedDc!;
+ let previous=-Infinity;
+ for(let k=0;k<count;k++){
+  const hz=n.freqHz.at(k)!,bin=k+offset,expected=bin*df,tol=Math.min(df*1e-8,8*Number.EPSILON*Math.max(1,Math.abs(hz),Math.abs(expected)));
+  if(!Number.isFinite(hz)||hz<=previous||Math.abs(hz-expected)>tol)throw Error('Uniform harmonic frequency grid required');
+  previous=hz;const j=index(n,k,row,column),v={re:n.data.at(j)!,im:n.data.at(j+1)!};assertComplex(v);
+  if(!n.mask.at(j/2))throw Error('Invalid measured trace; no zero fill');
+  if(bin===0&&v.im!==0)throw Error('File DC must be real for Hermitian lowpass');
+  const w=window==='raised-cosine'?.5*(1+Math.cos(Math.PI*bin/lastBin)):1;
+  re[bin]=v.re*w;im[bin]=v.im*w;
+  if(bin!==0){re[size-bin]=re[bin];im[size-bin]=-im[bin];}
+ }
+ const dc=re[0];fft(re,im,true);
+ let maxReal=0,maxImag=0;for(let i=0;i<size;i++){maxReal=Math.max(maxReal,Math.abs(re[i]));maxImag=Math.max(maxImag,Math.abs(im[i]));}
+ if(maxImag>1e-12*Math.max(1,maxReal))throw Error('Hermitian FFT imaginary residual exceeded');
+ const timeSeconds:number[]=[],impulse:number[]=[],step:number[]=[],apparentOhms:(number|null)[]=[];
+ let rho=0,prev=0;const reflection=row===column;
+ for(let i=0;i<size;i++){
+  const j=(i+size/2)%size,v=re[j];timeSeconds.push((i-size/2)*dt);impulse.push(v);
+  if(i)rho+=(prev+v)/2;prev=v;if(!Number.isFinite(rho))throw Error('Step response out of range');step.push(rho);
+  const z=reflection&&rho>=-1&&rho<1?z0*((1+rho)/(1-rho)):null;
+  apparentOhms.push(z!==null&&Number.isFinite(z)?z:null);
+ }
+ return {inputPoints:count,fftPoints:size,frequencyStepHz:df,timeStepSeconds:dt,periodSeconds:period,window,dc,dcSource:offset?'user-supplied':'file',referenceOhms:z0,reflection,timeSeconds,impulse,step,apparentOhms};
+}
