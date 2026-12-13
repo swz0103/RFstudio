@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.41（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.42（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -336,6 +336,8 @@ C07 frequency-major batch 1–16 DUTs: strict identical grid/reference, distinct
 C07 Web research panel: select five committed sources, explicitly attest resolved switch/isolation and reflect plane, exact grid; 128-point cooperative yield with stale cancellation, natural reference S21 magnitude, diagnostic CSV only, no qualified S2P. C09 stops superseded sweeps at next cooperative yield rather than wasting remaining work. Public CI49066591323: projected propagation accepted 82/647,70/201,58/201; max line complex errors 0.003343,0.007905,0.010601; strict DUT 0/1049. Determinant median 0.005378,0.004768,0.005309. Projection is not qualification. CI49066144342 TRL10k median 1472.667→1482.135 ms (+0.64%), identical digest; do not claim speedup for this pair. Literature: [NIST optimal noisy mTRL](https://www.nist.gov/publications/optimal-multiline-trl-calibration-algorithm), [TUG dataset](https://repository.tugraz.at/records/gvzyw-1ea97), [Anritsu weighted lines](https://dl.cdn-anritsu.com/en-us/test-measurement/ohs/10450-00040AE/Calibration_and_Measurement/MG_Ch07_mTRL.12.2.html). Batch unit stage passed CI49066980453. Browser research panel not yet E2E-qualified; dataset download pending.
 
 E acceptance: prioritize high-impact bottlenecks; target >=30% median reduction per major targeted case and >=50% stretch, p95 and RSS independently report, exact unchanged-contract digest and all numerical gates mandatory. Small improvements not completion; no fabricated target attainment. Bounded complex division [2^-250,2^250] fast Cartesian path with original robust extreme fallback; local Node22.16 microbenchmark 100k operations, 9 paired runs median 96.857→5.617ms, digest exact and 100k wide-range equality; full CI pending. C07 Web measured forward/reverse S1P switch-term selection; no qualified S2P. F TU Graz raw MPI first-tier corpus pinned fb73c1c, 8 files, original example_2.py metadata, held-out 5250um line excluded from NIST reference solve, switch correction comparison, reference-only evidence not RF Studio mTRL qualification. NIST DOI 10.1109/MWSYM.2003.1210494 and TU Graz DOI 10.1109/TIM.2023.3296123 research. CI pending.
+
+C07 strict propagation reuses normalized thru chain and line/thru matrix solve in prepared coefficient basis, preserving existing numerical order and gates. Diagnostic CSV explicitly records measured reference and uncharacterized natural line reference; output plane enum validated at export. New native Chromium TRL research test covers measured switches, singular row, CSV, stale result; registered all inventory 32. E actual CI49066591323 repeat-DUT 10k×5 median 10862.039→4468.445ms (-58.86%), p95 10916.794→4554.063ms (-58.28%), RSS253880→257440KiB (+1.40%), digest equal; overall core cancelled after completed case. Move high-impact benchmarks first, persist partial evidence, extend core timeout 15→30min without skipping coverage; new speedup pending. TUG public CI49067940160 step passed, logs not yet retrievable (404), no claimed reference result until read. Strict measured TRL remains unqualified.
 
 ## 11. 依賴導向的開發順序
 

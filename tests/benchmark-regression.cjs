@@ -6,7 +6,9 @@ const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {spawnSync}=require('node:child_process'),{performance}=require('node:perf_hooks'),{createHash}=require('node:crypto'),assert=require('node:assert/strict');
 const sizes=[10000,100000],features=['complex-div','parse','trace-db','trace-phase','trace-delay','xy','smith','polar','curve-add','curve-sub','curve-mul','curve-div','curve-phase','intersection','marker','csv','s1p','sweep-s','sweep-z','sweep-y','sweep-abcd','sweep-gain','sweep-stability','sol','model','comparison','sol-solve','sol-apply','sol-cache-hit','twelve-term','known-thru','solt-sweep','solt-export','pcb-pair','pcb-termination','kit-reflection-fit','kit-thru-fit','kit-model-export','kit-fit-plot','resolve-repeat','kit-assignment','solt-result-repeat','cascade-network','deembed-network','verify-network','kit-offset-search','kit-offset-z0-search','line-single','line-two','trl-unknown','trl-repeat-dut'];
 const cap=(k,n)=>['trl-unknown','trl-repeat-dut'].includes(k)?Math.min(n,10000):k.startsWith('line-')?Math.min(n,50000):k.startsWith('sweep-')?Math.min(n,50000):['sol','model','comparison','sol-solve','sol-apply','sol-cache-hit','twelve-term','known-thru','solt-sweep','solt-export','pcb-pair','pcb-termination','kit-reflection-fit','kit-thru-fit','kit-model-export','kit-fit-plot','kit-assignment','solt-result-repeat','cascade-network','deembed-network','verify-network','kit-offset-search','kit-offset-z0-search'].includes(k)?Math.min(n,50000):n;
-const cases=features.flatMap(k=>[...new Set(sizes.map(n=>cap(k,n)))].map(n=>[k,n]));
+const priority=['complex-div','trl-repeat-dut','trl-unknown','deembed-network','solt-sweep','xy'];
+const rank=k=>priority.includes(k)?priority.indexOf(k):priority.length;
+const cases=features.flatMap(k=>[...new Set(sizes.map(n=>cap(k,n)))].map(n=>[k,n])).sort((a,b)=>rank(a[0])-rank(b[0]));
 const digest=v=>createHash('sha256').update(typeof v==='string'?v:JSON.stringify(v,(_k,x)=>typeof x==='number'&&!Number.isFinite(x)?String(x):x)).digest('hex');
 function runChild(root,kind,count){
  const get=p=>require(path.join(root,'packages',p));
@@ -87,6 +89,7 @@ else{
    item.retry={baseline:retryBaseline,current:retryNow,delta:d,assessment:repeated?'investigate-repeated':'not-reproduced'};
   }
   out.push(item);console.log(JSON.stringify(item));
+  fs.mkdirSync('release/performance',{recursive:true});fs.writeFileSync('release/performance/partial-cases.json',JSON.stringify({complete:false,expected:cases.length,completed:out.length,cases:out}));
  }
  // Existing workspace stage benchmark uses identical fixture and harness in
  // both revisions; retain raw stage samples rather than average unlike cases.
@@ -123,5 +126,6 @@ else{
  fs.writeFileSync(dir+'/raw-blob-comparison.json',rawStage.stdout);
  console.log('RAW_BLOB_STAGE '+rawStage.stdout.trim());
  fs.writeFileSync(dir+'/core-comparison.json',JSON.stringify({environment:{node:process.version,platform:process.platform,arch:process.arch,cpu:os.cpus()[0]?.model,baseline:process.env.RF_PERF_BASELINE_SHA,current:process.env.GITHUB_SHA},cases:out,workspace,coverageGaps:['browser import/paint/input latency','PNG encoder','real browser project storage','XLSX/CSV/TSV parser','undo/redo','stability circle','deembedding','desktop','unsupported future functions']},null,2));
+ fs.unlinkSync(dir+'/partial-cases.json');
  console.log('PERF cases='+out.length+' investigate='+out.filter(q=>q.assessment==='investigate').length);
 }

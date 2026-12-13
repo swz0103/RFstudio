@@ -1,0 +1,28 @@
+const assert=require('node:assert/strict');
+const {readFile}=require('node:fs/promises'),{pathToFileURL}=require('node:url'),path=require('node:path');
+const {chromium}=require(process.env.RF_PLAYWRIGHT||'playwright');
+const freq=[1e9,5e9,6e9],v=2e8,d=.02;
+const snp=rows=>Buffer.from('# Hz S RI R 50\n'+freq.map((f,i)=>[f,...rows(f,i)].join(' ')).join('\n'));
+async function main(){
+ const browser=await chromium.launch({executablePath:process.env.RF_CHROMIUM||undefined,args:['--disable-background-networking']});
+ try{
+  const page=await browser.newPage();page.setDefaultTimeout(45000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(pathToFileURL(process.env.RF_HTML||path.resolve(__dirname,'../../release/RF_Studio_R2_M1_preview.html')).href);
+  for(const [name,buffer] of [['thru.s2p',snp(()=>[0,0,1,0,1,0,0,0])],['line.s2p',snp(f=>{const a=-2*Math.PI*f*d/v;return [0,0,Math.cos(a),Math.sin(a),Math.cos(a),Math.sin(a),0,0];})],['reflect.s1p',snp(()=>[-.9,.02])],['dut.s2p',snp(()=>[.2,.1,.7,.1,.3,-.1,-.1,.05])],['switch.s1p',snp(()=>[0,0])]]){
+   await page.locator('#file').setInputFiles({name,mimeType:'application/octet-stream',buffer});
+   await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('已解析')&&!document.querySelector('main > .bar').inert);
+  }
+  await page.locator('.work-nav a[href="#rfAnalysisPanel"]').click();
+  async function select(id,name){const options=await page.locator(id+' option').evaluateAll(a=>a.map(x=>({value:x.value,text:x.textContent})));const o=options.find(x=>x.text.includes(name));assert.ok(o,name);await page.locator(id).selectOption(o.value);}
+  for(const [id,name] of [['#trlThru','thru.s2p'],['#trlLine','line.s2p'],['#trlR1','reflect.s1p'],['#trlR2','reflect.s1p'],['#trlDut','dut.s2p']])await select(id,name);
+  await page.locator('#trlLineM').fill('20');await page.locator('#trlMin').fill('199800000');await page.locator('#trlMax').fill('200200000');
+  assert.equal(await page.locator('#trlRun').isDisabled(),true);
+  await page.locator('#trlSwitchMode').selectOption('measured');await select('#trlForward','switch.s1p');await select('#trlReverse','switch.s1p');await page.locator('#trlAttest').check();
+  await page.locator('#trlRun').click();await page.waitForFunction(()=>document.querySelector('#trlStatus').textContent.includes('3 points | 1 invalid')&&!document.querySelector('main > .bar').inert);
+  assert.equal(await page.locator('#trlPlot svg').count(),1);
+  const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#trlCsv').click()]);const csv=(await readFile(await download.path())).toString('utf8');const rows=csv.trim().split(/\r?\n/);assert.equal(rows.length,4);assert.match(rows[1],/"ok"/);assert.match(rows[2],/"invalid"/);assert.match(rows[3],/"ok"/);assert.match(csv,/natural-line-reference-uncharacterized/);
+  await page.locator('#trlLineM').fill('21');assert.equal(await page.locator('#trlCsv').isDisabled(),true);assert.equal(await page.locator('#trlPlot svg').count(),0);
+  assert.deepEqual(errors,[]);console.log('PASS TRL research browser import, switch terms, singular row, CSV, stale invalidation');
+ }finally{await browser.close();}
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});

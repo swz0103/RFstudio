@@ -27,19 +27,22 @@ export interface TrlPropagationResult{
  * Require a unique passive forward branch within independently supplied bounds.
  * The determinant gate is a strict ideal-model consistency test, not a noise or uncertainty model. */
 export function trlPropagation(input:TrlPropagationInput):TrlPropagationResult{
- return estimate(input,false);
+ return estimate(input,false).result;
 }
 /** Diagnostic-only reciprocal projection. Uniform determinant normalization
  * preserves eigenvectors, but is not a validated noise model or DUT solver. */
 export function estimateProjectedTrlPropagation(input:TrlPropagationInput){
- return estimate(input,true);
+ return estimate(input,true).result;
 }
-function estimate(input:TrlPropagationInput,project:boolean):TrlPropagationResult{
+/** Internal strict prepared data, scoped to one numerical solve. */
+export function prepareTrlPropagation(input:TrlPropagationInput){return estimate(input,false);}
+function estimate(input:TrlPropagationInput,project:boolean){
  const {referenceOhms:z,deltaLengthM:d,frequencyHz:f,phaseVelocityMin:vmin,phaseVelocityMax:vmax}=input;
  if(input.measurementState!=='common-error-boxes-switch-terms-resolved')throw Error('Common error boxes and resolved switch terms required');
  if(![z,d,f,vmin,vmax].every(Number.isFinite)||z<=0||d<=0||f<=0||vmin<=0||vmax<vmin)throw Error('Invalid TRL propagation inputs');
- const solve=solveComplexMatrix(transpose(chain(input.thru,z)),transpose(chain(input.line,z)));
- const [[a0,b0],[c0,e0]]=transpose(solve.value),det=sub(mul(a0,e0),mul(b0,c0));
+ const thruChain=chain(input.thru,z),lineChain=chain(input.line,z);
+ const solve=solveComplexMatrix(transpose(thruChain),transpose(lineChain)),ratio=transpose(solve.value);
+ const [[a0,b0],[c0,e0]]=ratio,det=sub(mul(a0,e0),mul(b0,c0));
  const residual=magnitude(sub(det,one));
  if(!project&&residual>1e-8)throw new TrlDeterminantError(residual,solve.reciprocalCondition);
  if(project&&magnitude(det)<1e-12)throw Error('TRL determinant projection singular');
@@ -62,5 +65,6 @@ function estimate(input:TrlPropagationInput,project:boolean):TrlPropagationResul
   if(kmin===kmax){const g={re:loss/d,im:(phase+2*Math.PI*kmin)/d};assertComplex(g);candidates.push(g);}
  }
  if(candidates.length!==1)throw Error('TRL propagation has no unique passive forward branch');
- return {gammaPerM:candidates[0],eigenvalueSeparation:sep,determinantResidual:residual,solveRcond:solve.reciprocalCondition,effectiveLengthM:d};
+ const result:TrlPropagationResult={gammaPerM:candidates[0],eigenvalueSeparation:sep,determinantResidual:residual,solveRcond:solve.reciprocalCondition,effectiveLengthM:d};
+ return {result,thruChain,ratio};
 }

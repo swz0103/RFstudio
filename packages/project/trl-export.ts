@@ -4,15 +4,16 @@ import {csvCell} from '../format/csv';
 import {writeTouchstone} from './touchstone-writer';
 const labels=['S11','S12','S21','S22'];
 function check(input:TrlSweepInput,rows:readonly TrlSweepRow[]){
+ if(input.reflectPlane!=='thru-midpoint'||!['thru-midpoint','thru-ends'].includes(input.outputPlane))throw Error('Explicit TRL reference planes required');
  if(input.dut.ports!==2||!rows.length||rows.length!==input.dut.freqHz.length)throw Error('TRL result size mismatch');
  for(let i=0;i<rows.length;i++)if(rows[i].index!==i||rows[i].frequencyHz!==input.dut.freqHz.at(i))throw Error('TRL result grid mismatch');
 }
 export function trlDiagnosticCsv(input:TrlSweepInput,rows:readonly TrlSweepRow[]):string{
  check(input,rows);
- const h=['algorithm','thru_source','line_source','reflect1_source','reflect2_source','dut_source','switch_state','forward_source','reverse_source','isolation','reflect_plane','output_plane','thru_length_m','line_length_m','velocity_min_m_s','velocity_max_m_s','reflect_phase_rad','index','frequency_Hz','status','diagnostic','alpha_Np_m','beta_rad_m','reflect_real','reflect_imag','thru_residual','line_residual','reflect1_residual','reflect2_residual',...labels.flatMap(k=>[k+'_real',k+'_imag'])];
+ const h=['algorithm','measured_reference_ohms','output_reference_state','thru_source','line_source','reflect1_source','reflect2_source','dut_source','switch_state','forward_source','reverse_source','isolation','reflect_plane','output_plane','thru_length_m','line_length_m','velocity_min_m_s','velocity_max_m_s','reflect_phase_rad','index','frequency_Hz','status','diagnostic','alpha_Np_m','beta_rad_m','reflect_real','reflect_imag','thru_residual','line_residual','reflect1_residual','reflect2_residual',...labels.flatMap(k=>[k+'_real',k+'_imag'])];
  const lines=[h.map(csvCell).join(',')],t=input.switchTerms;
  for(const q of rows){
-  const common=['trl-single-line-v1',input.thru.sourceId,input.line.sourceId,input.reflect1.sourceId,input.reflect2.sourceId,input.dut.sourceId,t.kind,t.kind==='measured'?t.forward.sourceId:'',t.kind==='measured'?t.reverse.sourceId:'',input.isolation,input.reflectPlane,input.outputPlane,input.thruLengthM,input.lineLengthM,input.phaseVelocityMin,input.phaseVelocityMax,input.expectedReflectPhaseRad,q.index,q.frequencyHz,q.status];
+  const common=['trl-single-line-v1',input.thru.z0[0].re,'natural-line-reference-uncharacterized',input.thru.sourceId,input.line.sourceId,input.reflect1.sourceId,input.reflect2.sourceId,input.dut.sourceId,t.kind,t.kind==='measured'?t.forward.sourceId:'',t.kind==='measured'?t.reverse.sourceId:'',input.isolation,input.reflectPlane,input.outputPlane,input.thruLengthM,input.lineLengthM,input.phaseVelocityMin,input.phaseVelocityMax,input.expectedReflectPhaseRad,q.index,q.frequencyHz,q.status];
   const rest=q.status==='invalid'?[q.diagnostic,...Array(16).fill('')]:['',q.value.gammaPerM.re,q.value.gammaPerM.im,q.value.solvedReflect.re,q.value.solvedReflect.im,q.value.thruResidual,q.value.lineResidual,q.value.reflectResidual,q.value.port2ReflectResidual,...q.value.calibrated.flatMap(r=>r.flatMap(s=>[s.re,s.im]))];
   lines.push([...common,...rest].map(csvCell).join(','));
  }

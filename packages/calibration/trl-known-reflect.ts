@@ -1,7 +1,7 @@
 import {type Complex,add,sub,mul,div,scale,magnitude,assertComplex} from '../rf-core/complex';
 import {type ComplexMatrix,solveComplexMatrix} from '../rf-core/matrix';
 import {scatteringToAbcd,abcdToScattering} from '../rf-core/two-port';
-import {trlPropagation,type TrlPropagationInput} from './trl-propagation';
+import {prepareTrlPropagation,type TrlPropagationInput} from './trl-propagation';
 const one:Complex={re:1,im:0},zero:Complex={re:0,im:0};
 function transpose(a:ComplexMatrix):Complex[][]{return [[a[0][0],a[1][0]],[a[0][1],a[1][1]]];}
 function product(a:ComplexMatrix,b:ComplexMatrix):Complex[][]{const row=(r:readonly Complex[])=>[add(mul(r[0],b[0][0]),mul(r[1],b[1][0])),add(mul(r[0],b[0][1]),mul(r[1],b[1][1]))];return [row(a[0]),row(a[1])];}
@@ -27,7 +27,7 @@ export interface KnownReflectTrlResult{readonly calibrated:Complex[][];readonly 
  * Work in wave coordinates [forward,reverse] at the DUT; output S normalized
  * to the line reference, NOT automatically to absolute 50 ohms. */
 function prepareBasis(input:TrlPropagationInput){
- const p=trlPropagation(input),mt=chain(input.thru,input.referenceOhms),ratio=rightSolve(chain(input.line,input.referenceOhms),mt);
+ const {result:p,thruChain:mt,ratio}=prepareTrlPropagation(input);
  const lambda=exp(scale(p.gammaPerM,input.deltaLengthM)),inv=div(one,lambda),u=eigenvector(ratio,lambda),v=eigenvector(ratio,inv);
  return {p,mt,inv,u,v,basis:[[u[0],v[0]],[u[1],v[1]]]};
 }
