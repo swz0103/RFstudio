@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.39（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.40（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -332,6 +332,8 @@ C07 experimental reciprocal determinant projection (diagnostic propagation only)
 C07 caller-scoped prepared unknown-reflect coefficient solution: one frequency, unchanged setup, zero thru; no global identity cache, no persistent coefficients or cross-grid reuse. Apply multiple DUT matrices independently, clone returned gamma/reflect values; 201×5 synthetic DUT cases, exact equality with one-shot, mutation isolation. Paired 10k×5 benchmark retains old one-shot fallback and SHA digest gate, actual median/p95/RSS pending. Projection unit stage and NumPy stage passed CI49066421073; public projection result pending. Strict real-data qualification remains FAIL. 
 
 C07 frequency-major batch 1–16 DUTs: strict identical grid/reference, distinct thru/line/DUT sources, prepared finite-thru solution shared per frequency, per-DUT failure isolation, no persistent coefficient allocation across frequencies. Single-DUT API delegates to batch. New batch regression pending CI. Historical actual CI49065756269 TRL 10k median 1765.239→1500.514 ms (-15.00%), p95 1788.743→1519.388 ms (-15.06%), RSS155568→156820 KiB (+0.80%), identical digest; deploy preflight failed. Prepared 1005-case unit stage passed CI49066591323; latest repeat-DUT performance pending. Strict public TRL qualification remains failed.
+
+C07 Web research panel: select five committed sources, explicitly attest resolved switch/isolation and reflect plane, exact grid; 128-point cooperative yield with stale cancellation, natural reference S21 magnitude, diagnostic CSV only, no qualified S2P. C09 stops superseded sweeps at next cooperative yield rather than wasting remaining work. Public CI49066591323: projected propagation accepted 82/647,70/201,58/201; max line complex errors 0.003343,0.007905,0.010601; strict DUT 0/1049. Determinant median 0.005378,0.004768,0.005309. Projection is not qualification. CI49066144342 TRL10k median 1472.667→1482.135 ms (+0.64%), identical digest; do not claim speedup for this pair. Literature: [NIST optimal noisy mTRL](https://www.nist.gov/publications/optimal-multiline-trl-calibration-algorithm), [TUG dataset](https://repository.tugraz.at/records/gvzyw-1ea97), [Anritsu weighted lines](https://dl.cdn-anritsu.com/en-us/test-measurement/ohs/10450-00040AE/Calibration_and_Measurement/MG_Ch07_mTRL.12.2.html). Batch unit stage passed CI49066980453. Browser research panel not yet E2E-qualified; dataset download pending.
 
 ## 11. 依賴導向的開發順序
 

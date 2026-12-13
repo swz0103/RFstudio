@@ -27,7 +27,7 @@ export function initLineCharacterization(access:Access):()=>void{
   const required=[ll,min,max,...(two?[sl]:[])];if(required.some(q=>!q.value.trim()))throw Error('Explicit lengths and velocity bounds required');
   const input={longer:a,lengthM:Number(ll.value)/1000,shorter:b?{network:b,lengthM:Number(sl.value)/1000}:undefined,referencePlane:'calibrated-line-ends' as const,phaseVelocityMin:Number(min.value),phaseVelocityMax:Number(max.value)};
   const rows=[lineCsvHeader()],samples:LineSweepRow[]=[];let invalid=0,count=0;
-  for(const row of characterizeLineSweep(input)){rows.push(lineCsvRow(input,row));samples.push(row);if(row.status==='invalid')invalid++;if(++count%128===0){status.textContent=count+' / '+a.freqHz.length;await new Promise<void>(r=>setTimeout(r,0));}}
+  for(const row of characterizeLineSweep(input)){rows.push(lineCsvRow(input,row));samples.push(row);if(row.status==='invalid')invalid++;if(++count%128===0){status.textContent=count+' / '+a.freqHz.length;await new Promise<void>(r=>setTimeout(r,0));if(token!==revision)return;}}
   if(token!==revision)throw Error('Inputs changed; discard stale result');
   result=samples;render();
   download(new Blob(['\ufeff',rows.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'}),'line-characterization.csv');
