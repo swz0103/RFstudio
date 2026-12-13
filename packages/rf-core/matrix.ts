@@ -23,6 +23,16 @@ export function solveComplexMatrix(a:ComplexMatrix,b:ComplexMatrix,policy:SolveP
  const n=a.length,m=b[0]?.length??0;
  if(!Number.isSafeInteger(n)||n<1||n>16||!Number.isSafeInteger(m)||m<1||m>16)throw Error('矩陣階數須為 1–16');
  shape(a,n,n);shape(b,n,m);
+ return prepareValidated(a,policy).applyValidated(b,m);
+}
+/** Caller-scoped LU and condition estimate; every RHS retains its own residual gate. */
+export function prepareComplexMatrix(a:ComplexMatrix,policy:SolvePolicy={}){
+ const n=a.length;if(!Number.isSafeInteger(n)||n<1||n>16)throw Error('矩陣階數須為 1–16');shape(a,n,n);
+ const q=prepareValidated(a,policy);
+ return Object.freeze({apply:(b:ComplexMatrix):SolveResult=>{const m=b[0]?.length??0;if(!Number.isSafeInteger(m)||m<1||m>16)throw Error('矩陣階數須為 1–16');shape(b,n,m);return q.applyValidated(b,m);}});
+}
+function prepareValidated(a:ComplexMatrix,policy:SolvePolicy){
+ const n=a.length;
  const min=policy.minReciprocalCondition??1e-12,max=policy.maxRelativeResidual??1e-10;
  if(!Number.isFinite(min)||min<=0||min>1||!Number.isFinite(max)||max<=0||max>=1)throw Error('矩陣求解容差錯誤');
  const factor=componentMax(a);if(factor===0)throw new MatrixSolveError('singular','零矩陣無法求解',0);
@@ -49,6 +59,7 @@ export function solveComplexMatrix(a:ComplexMatrix,b:ComplexMatrix,policy:SolveP
   const inv=solve(identity(n)),an=norm(original),inorm=norm(inv);
   const rcond=(1/an)/inorm;
   if(!Number.isFinite(rcond)||rcond<min)throw new MatrixSolveError('ill-conditioned','矩陣病態：rcond='+rcond,rcond);
+  return {applyValidated(b:ComplexMatrix,m:number):SolveResult{try{
   const rhs=normalized(b,factor),x=solve(rhs);
   const residual=original.map((row,i)=>Array.from({length:m},(_,j)=>{
    let sum=zero();for(let k=0;k<n;k++)sum=add(sum,mul(row[k],x[k][j]));return sub(sum,rhs[i][j]);
@@ -61,5 +72,6 @@ export function solveComplexMatrix(a:ComplexMatrix,b:ComplexMatrix,policy:SolveP
   const relativeResidual=denominator===0?(rn===0?0:Infinity):rn/denominator;
   if(relativeResidual>max||!Number.isFinite(relativeResidual))throw new MatrixSolveError('residual','矩陣相對殘差超出容差',rcond,relativeResidual);
   return {value:x,reciprocalCondition:rcond,relativeResidual};
+  }catch(e){if(e instanceof MatrixSolveError)throw e;throw new MatrixSolveError('range','矩陣運算失敗：'+String(e));}}};
  }catch(e){if(e instanceof MatrixSolveError)throw e;throw new MatrixSolveError('range','矩陣運算失敗：'+String(e));}
 }

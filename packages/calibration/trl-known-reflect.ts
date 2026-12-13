@@ -1,5 +1,5 @@
 import {type Complex,add,sub,mul,div,scale,magnitude,assertComplex} from '../rf-core/complex';
-import {type ComplexMatrix,solveComplexMatrix} from '../rf-core/matrix';
+import {type ComplexMatrix,solveComplexMatrix,prepareComplexMatrix} from '../rf-core/matrix';
 import {scatteringToAbcd,abcdToScattering} from '../rf-core/two-port';
 import {prepareTrlPropagation,type TrlPropagationInput} from './trl-propagation';
 const one:Complex={re:1,im:0},zero:Complex={re:0,im:0};
@@ -7,7 +7,6 @@ function transpose(a:ComplexMatrix):Complex[][]{return [[a[0][0],a[1][0]],[a[0][
 function product(a:ComplexMatrix,b:ComplexMatrix):Complex[][]{const row=(r:readonly Complex[])=>[add(mul(r[0],b[0][0]),mul(r[1],b[1][0])),add(mul(r[0],b[0][1]),mul(r[1],b[1][1]))];return [row(a[0]),row(a[1])];}
 function chain(s:ComplexMatrix,z:number):Complex[][]{const a=scatteringToAbcd(s,z);return [[a[0][0],scale(a[0][1],1/z)],[scale(a[1][0],z),a[1][1]]];}
 function scattering(t:ComplexMatrix,z:number):Complex[][]{return abcdToScattering([[t[0][0],scale(t[0][1],z)],[scale(t[1][0],1/z),t[1][1]]],z);}
-function rightSolve(a:ComplexMatrix,b:ComplexMatrix):Complex[][]{return transpose(solveComplexMatrix(transpose(b),transpose(a)).value);}
 function eigenvector(t:ComplexMatrix,l:Complex):Complex[]{
  const [[a,b],[c,d]]=t,u=[b,sub(l,a)],v=[sub(l,d),c],norm=(x:Complex[])=>Math.hypot(...x.map(magnitude));
  const q=norm(u)>=norm(v)?u:v,n=norm(q);if(!Number.isFinite(n)||n<1e-12)throw Error('TRL eigenvector unresolved');
@@ -50,7 +49,8 @@ function prepareKnown(input:KnownStandardInput,prepared?:ReturnType<typeof prepa
  const left=[[u[0],mul(v[0],k)],[u[1],mul(v[1],k)]],right=solveComplexMatrix(left,mt).value;
  // Wave-chain -> normalized voltage/current chain.
  const w=[[one,one],[one,scale(one,-1)]],wi=[[scale(one,.5),scale(one,.5)],[scale(one,.5),scale(one,-.5)]];
- const correct=(s:ComplexMatrix)=>scattering(product(product(w,rightSolve(solveComplexMatrix(left,chain(s,z)).value,right)),wi),z);
+ const leftSolve=prepareComplexMatrix(left),rightSolve=prepareComplexMatrix(transpose(right));
+ const correct=(s:ComplexMatrix)=>scattering(product(product(w,transpose(rightSolve.apply(transpose(leftSolve.apply(chain(s,z)).value)).value)),wi),z);
  const thru=correct(input.thru),line=correct(input.line),trans=inv;
  const residual=(a:ComplexMatrix,b:ComplexMatrix)=>Math.max(...a.flatMap((r,i)=>r.map((q,j)=>magnitude(sub(q,b[i][j])))));
  const thruResidual=residual(thru,[[zero,one],[one,zero]]),lineResidual=residual(line,[[zero,trans],[trans,zero]]);
