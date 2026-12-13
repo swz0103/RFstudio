@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.82（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.83（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -453,6 +453,9 @@ A TRL 新增明示 opt-in measured eight-term QR solver（Engen/Hoer 1979 DOI 10
 
 P0 落地切片：CI49099754223 時域實測與 browser 匯出成功，core 通過，整體 browser 仍固定 Alpha30 download 失敗。檢查 baseline 原始 browser-export.ts 無新版 fallback DOM，compat harness 先讀不存在的 link 而可能未觸發下載；修正為有 DOM 才讀 fallback，原始基準與實際 download/parity 不變。CI49100587850 效能 parent 為中間未完整提交 5722ca3（缺 soltVerificationCsv），不是實測效能退化；明示完整切片前可建置基準4954b93，不跳過同 runner 比較。本輪 atomic tree/commit/ref，避免不完整中間 commit。
 A SOLT independent reference 驗證新增 explicit exact-overlap，整個來源網格驗證、逐 DUT 原始點保留 uncompared、compared/valid/passed、全頻 PASS 只在全部原始點合格；無 exact overlap 拒絕，不插值。不同 source 不代表物理獨立，仍須同參考平面/實體 DUT/不確定度。A TRL paired raw S2P reflect 明示一份相同 Reflect 雙埠 source（兩側相同實體反射標準、thru midpoint），以完整 raw switch correction 後取兩 diagonal，不猜測缺失反射；measured isolation matched-port S2P 僅取有效 S21/S12 且來源獨立，在 raw directional coordinates 先減 additive isolation 再 switch untermination；禁止對 already-resolved switch 狀態再次減 isolation。依 Marks 1997 NIST https://www.nist.gov/publications/formlations-basic-vector-network-analyzer-error-model-including-switch-terms 與 scikit-rf EightTerm apply_cal https://scikit-rf-official.readthedocs.io/en/latest/_modules/skrf/calibration/calibration.html ；顯式 zero assumption 或 resolved 仍允許，不宣稱完整 leakage model。A TRL 選定 closed frequency band 必須位於實測範圍內且至少一點，保留原始 index、全頻 source SHA 和 requested band，禁止自動刪除區內 invalid；所有選定點有效且獨立 natural real Z0 attestation 才 S2P。舊版 full grid/export 契約保留。F 原始 TU Graz MPI 4 個 S2P + 固定 switch 量測精確抽取兩 S1P，實際 Chromium 原始檔匯入、paired reflect、1–6GHz 實測點、逐頻 CSV/source SHA/原 index/數值與 core 比對，若全數有效才獨立 scikit-rf 50→75Ω 數學匯出比較（明示測試假設非 line Zc 證據），設定變更禁止舊匯出。新增驗收待 CI，不視為物理資格；下一輪讀 QR 數值與修正 browser baseline、擴增原始完整雙向 SOLT DUT。
+
+P0 本輪落地：CI49100785239 公開真實 TRL strict 0/1049 accepted；measured QR isolated 1035/1049 accepted，722 mismatched、14 refused、313 within 1e-6；三組 max DUT |ΔS| 0.00733483851/0.01097425422/1.77763077919，NOT_VALIDATED。既有 public RF step success 只代表診斷執行成功，不能代表物理或數值精度資格。A 原始 paired reflect 實測改用 12 個 full wave-equation observations（不以零替代 S12/S21），separate S1P 仍 10 個觀測；記錄 reflect cross residual。抽出獨立 fitTrlEightTerm，使用 oracle 已求得 Line/Reflect 的固定理想值做 QR 診斷，分離 self-standard estimation 與 linear error fit；oracle-only 不做產品 fallback，不證明獨立校正。保留三套結果 isolated/paired/fixed ideals 每點拒絕與 mismatch，維持原有 1e-6 判準。
+A SOLT paired characterized full two-port data-based kit 明示 exact-subset 同 separate 模式，原始 known 網格完整檢查、不插值、cache key 含策略，所有實測 DUT 網格仍須完全相同。A SOLT/TRL 共用 comparison CSV 核心（packages/project/calibration-verification.ts；不屬求解器），TRL 需明示常數實自然 Z0 與 target、相同物理 plane 證據、reference distinct from all roles，保留原始 index、invalid/uncompared、全頻 vs overlap pass。F 原始 SRM 同軸重複 Thru 和 TU Graz MPI heldout 實測使用 NumPy wave/scikit-rf 生成數學參考（不是新合成量測、不是獨立物理 characterization）驗證實際 browser compare CSV 與拒絕條件，保留完整 1e-6 對比；尚待 CI。公開候選 https://zenodo.org/records/22031558 為 SOLR，不直接用於 SOLT 資格；NPL TQE14 DOI 10.47120/npl.TQE14 已校正結果統計、未確認可用原始 SOLT standards，不能替代 physical holdout。完整 Web deployment/physical SOLT and TRL qualification 仍未通過，不改 main 或放寬 gate。
 
 ## 11. 依賴導向的開發順序
 

@@ -96,7 +96,14 @@ with tempfile.TemporaryDirectory() as tmp:
    stream.write('! Exact measured switch term extracted from '+meta['VNA_switch_term.s2p']['sha256']+'\n# Hz S RI R 50\n')
    for hz,z in zip(network.f,network.s[:,0,0]):stream.write(' '.join(format(float(v),'.17g') for v in [hz,z.real,z.imag])+'\n')
   np.testing.assert_array_equal(rf.Network(str(path)).s,network.s);sw_paths.append(path)
- paths=[Path(tmp)/name for name in ['MPI_line_0200u.s2p','MPI_line_3500u.s2p','MPI_short.s2p','MPI_line_5250u.s2p']]+sw_paths
+ # Independent scikit-rf correction of measured holdout; assumed natural
+ # 50 ohm ONLY for numerical comparison, not characterized physical Zc.
+ oracle_path=Path(tmp)/'independent-trl-numerical-oracle.s2p'
+ with oracle_path.open('w') as stream:
+  stream.write('! Independent scikit-rf numerical reference; not physical characterization\n# Hz S RI R 50\n')
+  for hz,m in zip(th.f,expected):stream.write(' '.join([format(hz,'.17g'),*[format(x,'.17g') for z in m.T.flat for x in [z.real,z.imag]]])+'\n')
+ np.testing.assert_array_equal(rf.Network(str(oracle_path)).s,expected)
+ paths=[Path(tmp)/name for name in ['MPI_line_0200u.s2p','MPI_line_3500u.s2p','MPI_short.s2p','MPI_line_5250u.s2p']]+sw_paths+[oracle_path]
  ids=[hashlib.sha256(p.read_bytes()).hexdigest() for p in paths]
  with sync_playwright() as pw:
   browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
@@ -133,6 +140,20 @@ with tempfile.TemporaryDirectory() as tmp:
    np.testing.assert_allclose(matrix,core,rtol=1e-8,atol=1e-10);browser_delta.append(float(np.max(abs(matrix-core))))
   assert browser_status_mismatch==0
   assert page.locator('#trlS2p').is_disabled()
+  page.locator('#trlNaturalZ').fill('50');page.locator('#trlTargetZ').fill('50')
+  page.locator('#trlReferenceEvidence').fill('TEST ONLY numerical natural reference label; not characterized Zc')
+  page.locator('#trlReferenceAttest').check()
+  page.locator('#trlVerifyReference').select_option(ids[6]);page.locator('#trlVerifyTolerance').fill('0.000001')
+  page.locator('#trlVerifyPlaneEvidence').fill('Numerical comparison at identical thru midpoint convention only')
+  verify_records=list(csv.DictReader(io.StringIO(download_button('#trlVerifyRun').decode('utf-8-sig'))))
+  assert len(verify_records)==len(th)
+  for i,(r,a) in enumerate(zip(verify_records,actual,strict=True)):
+   assert r['reference_source']==ids[6] and int(r['index'])==np.flatnonzero(band)[i]
+   if a['status']!='ok':assert r['status']=='invalid';continue
+   core=np.array([[complex(v['re'],v['im']) for v in row] for row in a['value']['calibrated']])
+   err=float(np.max(abs(core-expected[i])));np.testing.assert_allclose(float(r['max_abs_delta']),err,rtol=1e-8,atol=1e-10)
+   assert r['status']==('pass' if err<=1e-6 else 'fail')
+  single['browser_verification_numerical_only']=dict(points=len(verify_records),passed=sum(r['status']=='pass' for r in verify_records),failed=sum(r['status']=='fail' for r in verify_records),invalid=sum(r['status']=='invalid' for r in verify_records),scope='scikit-rf on physical held-out line; reference is numerical, not separately characterized physical DUT')
   if all(r['status']=='ok' for r in records):
    # Numerical renormalization-only assertion: assumed natural Z0 is
    # explicitly NOT independent characterization of these measured lines.
@@ -146,6 +167,6 @@ with tempfile.TemporaryDirectory() as tmp:
    np.testing.assert_allclose(converted.s,target.s,rtol=1e-8,atol=1e-10)
   page.locator('#trlBandStopGHz').fill(str(th.f[-1]/1e9-.001));assert page.locator('#trlCsv').is_disabled() and page.locator('#trlS2p').is_disabled()
   assert not errors,errors;browser.close()
- single['browser']=dict(selected_points=len(records),accepted=len(browser_delta),max_core_difference=max(browser_delta,default=None),status_mismatches=browser_status_mismatch,raw_paired_reflect=True,original_source_sha256=ids[:4],derived_switch_sha256=ids[4:],stale_result_invalidated=True,conditional_s2p_exercised=all(r['status']=='ok' for r in records))
+ single['browser']=dict(selected_points=len(records),accepted=len(browser_delta),max_core_difference=max(browser_delta,default=None),status_mismatches=browser_status_mismatch,raw_paired_reflect=True,original_source_sha256=ids[:4],derived_switch_sha256=ids[4:6],stale_result_invalidated=True,conditional_s2p_exercised=all(r['status']=='ok' for r in records))
  (out/'tug-single-trl-priority-band.json').write_text(json.dumps(single,indent=2,allow_nan=False))
  print(json.dumps(dict(dataset='TU Graz MPI measured single-line TRL browser',**single['browser'])),flush=True)

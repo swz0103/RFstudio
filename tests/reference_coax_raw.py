@@ -116,6 +116,10 @@ with tempfile.TemporaryDirectory() as tmp:
   write_source('Known'+role,known[:,j,None,None])
   for port in range(2):write_source('Measured'+role+'P'+str(port+1),meas[:,j,port,None,None])
  write_source('KnownThru',kt);write_source('MeasuredThru',mt);write_source('Dut',hold)
+ # Numerical-only oracle of the same original repeated Thru observation.
+ # NOT an independently characterized physical DUT. This tests UI data flow.
+ oracle=np.array([wave_correct(hold[i],wave_fit_thru(kt[i],mt[i],dict(forward=mobius_solve(known[i],meas[i,:,0]),reverse=mobius_solve(known[i],meas[i,:,1])),dict(forward=0j,reverse=0j))) for i in range(len(common))])
+ write_source('IndependentNumericalOracle',oracle)
  expected=np.array([arr(q['solt']['value']) for q in got if 'solt' in q])
  assert len(expected)==len(common)
  with sync_playwright() as pw:
@@ -162,6 +166,14 @@ with tempfile.TemporaryDirectory() as tmp:
   repeated,repeat=download('soltS2p');assert repeated==snp and 'Result Cache hit' in page.locator('#soltStatus').text_content()
   output=Path(tmp)/'browser-separate.s2p';output.write_bytes(snp);network=rf.Network(str(output))
   np.testing.assert_array_equal(network.f,common);np.testing.assert_allclose(network.s,expected,rtol=1e-8,atol=1e-10)
+  page.locator('#soltVerifyReference').select_option(ids['IndependentNumericalOracle']);page.locator('#soltVerifyTolerance').fill('0.000001')
+  page.locator('#soltVerifyGrid').select_option('exact')
+  verification,_=download('soltVerifyRun');vr=list(csv.DictReader(io.StringIO(verification.decode('utf-8-sig'))))
+  assert len(vr)==len(common) and all(q['status']=='pass' and q['reference_source']==ids['IndependentNumericalOracle'] for q in vr)
+  np.testing.assert_allclose([float(q['max_abs_delta']) for q in vr],np.max(abs(network.s-oracle),axis=(1,2)),rtol=1e-8,atol=1e-10)
+  page.locator('#soltVerifyReference').select_option(ids['KnownThru']);page.locator('#soltVerifyRun').click()
+  page.wait_for_function("document.querySelector('#soltStatus').textContent.includes('distinct from all calibration')")
+  report['browser_verification_numerical_only']=dict(points=len(vr),max_abs_delta=max(float(q['max_abs_delta']) for q in vr),same_calibration_source_rejected=True,scope='independent wave solver on original Thru repeat, NOT physical holdout')
   diagnostic,_=download('soltCsv');records=list(csv.DictReader(io.StringIO(diagnostic.decode('utf-8-sig'))))
   assert len(records)==len(common) and all(q['status']=='ok' for q in records)
   provenance=json.loads(records[0]['provenance']);assert provenance['mode']=='separate-s1p' and provenance['measured']==[[ids['Measured'+role+'P'+str(port)] for port in [1,2]] for role in ['Short','Load','Open']]
