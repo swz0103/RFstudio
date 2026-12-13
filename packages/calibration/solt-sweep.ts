@@ -63,7 +63,7 @@ function* solveBatch(input:SoltBatchInput):Generator<{index:number;frequencyHz:n
  if(!count||count>50000)throw Error('SOLT 頻點容量須介於 1–50000');
  const ids=[...reflectMeasured,s.measuredThru,...s.duts].map(n=>n.sourceId);
  if(ids.some(id=>!id)||new Set(ids).size!==ids.length)throw Error('SOLT 標準與 DUT 必須為不同來源');
- if(s.isolation.kind==='measured'&&(!s.isolation.network.sourceId||s.duts.some(d=>s.isolation.kind==='measured'&&s.isolation.network.sourceId===d.sourceId)||s.isolation.network.sourceId===s.measuredThru.sourceId))throw Error('SOLT isolation 來源不合法');
+ if(s.isolation.kind==='measured'&&(!s.isolation.network.sourceId||ids.includes(s.isolation.network.sourceId)))throw Error('SOLT isolation 必須為獨立的雙端匹配量測來源');
  const validate=(n:NetworkView,ports:number,allowSubset:boolean)=>{
   const size=n.freqHz.length;
   if(n.ports!==ports||n.waveDef!=='power'||n.z0.length!==ports||!Number.isFinite(z)||z<=0||n.z0.some(v=>v.re!==z||v.im!==0)||(!allowSubset&&size!==count)||n.data.length!==2*ports*ports*size||n.mask.length!==ports*ports*size)throw Error('SOLT 需要相同正實參考阻抗與相容埠數尺寸');
@@ -84,8 +84,11 @@ function* solveBatch(input:SoltBatchInput):Generator<{index:number;frequencyHz:n
    const one=(n:NetworkView,k=index)=>{const re=n.data.at(k*2)!,im=n.data.at(k*2+1)!;if(!n.mask.at(k)||!Number.isFinite(re)||!Number.isFinite(im))throw Error('SOLT 反射標準含無效資料');return {re,im};};
    const solve=(j:0|1)=>solveOnePort(input.kind==='separate'?input.selection.known.map(p=>one(p[j],knownIndices.get(p[j])?.[index]??index)):known!.map(m=>m[j][j]),input.kind==='separate'?input.selection.measured.map(p=>one(p[j])):input.selection.measured.map(n=>reflect(n,j)));
    const f=solve(0),r=solve(1);
-   const iso=s.isolation.kind==='measured'?get(s.isolation.network):null;
-   const terms=solveKnownThru(f.terms,r.terms,sampleScattering(s.knownThru,knownIndices.get(s.knownThru)?.[index]??index).value,get(s.measuredThru),{forward:iso?iso[1][0]:zero,reverse:iso?iso[0][1]:zero});
+   // Isolation calibration needs only the two driven transmission observations
+   // with both ports matched. Unused reflection channels need not be valid.
+   const isolationValue=(n:NetworkView,k:number)=>{const j=index*8+2*k,re=n.data.at(j)!,im=n.data.at(j+1)!;if(!n.mask.at(j/2)||!Number.isFinite(re)||!Number.isFinite(im))throw Error('SOLT isolation transmission 無效');return {re,im};};
+   const iso=s.isolation.kind==='measured'?{forward:isolationValue(s.isolation.network,2),reverse:isolationValue(s.isolation.network,1)}:{forward:zero,reverse:zero};
+   const terms=solveKnownThru(f.terms,r.terms,sampleScattering(s.knownThru,knownIndices.get(s.knownThru)?.[index]??index).value,get(s.measuredThru),iso);
    const rows:SoltRow[]=s.duts.map(d=>{try{const q=correctTwelveTerm(get(d),terms);return {index,frequencyHz,status:'ok',terms:s.duts.length===1?terms:copyTerms(terms),corrected:q.value,relativeResidual:q.relativeResidual};}catch(e){return {index,frequencyHz,status:'invalid',diagnostic:e instanceof Error?e.message:String(e)};}});
    yield {index,frequencyHz,rows};
   }catch(e){yield {index,frequencyHz,rows:s.duts.map(()=>({index,frequencyHz,status:'invalid',diagnostic:e instanceof Error?e.message:String(e)}))};}
