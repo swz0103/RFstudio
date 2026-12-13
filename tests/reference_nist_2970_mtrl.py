@@ -213,6 +213,80 @@ def main():
         report["native_nist_attenuator"]=dict(**native_stats,max_full_complex_s_library_difference=native_report["max_full_complex_s_library_difference"],coefficient_max_delta=max(coefficient_delta.values()))
         print(json.dumps(dict(dataset="NIST mature engine physical attenuator",**report["native_nist_attenuator"])),flush=True)
         assert native_stats["within_published_systematic_interval"]==len(common),"Native NIST attenuator outside published interval"
+        # Full browser-to-native NIST C0 workflow, using the same pinned
+        # publisher observations. No derived reference is used for fitting.
+        import os
+        from playwright.sync_api import sync_playwright,TimeoutError as PlaywrightTimeout
+        from local_job_reference import run_local_job
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path=os.environ.get("RF_CHROMIUM","/usr/bin/chromium"),args=["--no-sandbox"])
+            page=browser.new_page(accept_downloads=True);errors=[]
+            page.on("pageerror",lambda e:errors.append(str(e)))
+            page.goto((root/"release/RF_Studio_R2_M1_preview.html").as_uri())
+            page.locator("#file").set_input_files([str(folder/v["path"]) for v in descriptors.values()])
+            page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+            page.get_by_role("link",name="RF 分析",exact=True).click()
+            page.locator("#mtrlCount").fill(str(len(line_sources)))
+            for i,(v,length) in enumerate(zip(line_sources,LINES.values(),strict=True)):
+                page.locator("#mtrlSource"+str(i)).select_option(v["sha256"])
+                page.locator("#mtrlLength"+str(i)).fill(str(length))
+            page.locator("#mtrlLocalReflectFormat").select_option("paired-s2p")
+            page.locator("#mtrlLocalPairedReflect").select_option(reflection["sha256"])
+            page.locator("#mtrlDut").select_option(measured_dut["sha256"])
+            page.locator("#mtrlSwitch").select_option("measured")
+            page.locator("#mtrlForward").select_option(sw_sources[0]["sha256"])
+            page.locator("#mtrlReverse").select_option(sw_sources[1]["sha256"])
+            page.locator("#mtrlIso").select_option("explicit-zero-assumption")
+            page.locator("#mtrlPlane").select_option("thru-ends")
+            page.locator("#mtrlReflect").select_option("short")
+            page.locator("#mtrlLocalEr").fill("1")
+            page.locator("#mtrlLocalReflectOffset").fill("0")
+            page.locator("#mtrlLocalPlane").fill(config["reference_plane_evidence"])
+            page.locator("#mtrlTargetZ").fill("50")
+            page.locator("#mtrlLocalMethod").select_option("nist-mtrl")
+            page.locator("#mtrlLocalReferenceModel").select_option("tem-capacitance-per-length")
+            page.locator("#mtrlLocalC0").fill(format(float(c0)*1e12,".17g"))
+            page.locator("#mtrlLocalC0Evidence").fill(config["natural_reference"]["evidence"])
+            page.locator("#mtrlAttest").check()
+            # No constant-real Zc attestation may substitute for C0 evidence.
+            page.locator("#mtrlLocalJob").click()
+            assert "確認" in page.locator("#mtrlReferenceStatus").text_content()
+            page.locator("#mtrlLocalC0Attest").check()
+            def export_job():
+                link=page.locator("#downloadFallbackLink");before=link.get_attribute("href")
+                try:
+                    with page.expect_download(timeout=10000) as ev:page.locator("#mtrlLocalJob").click()
+                except PlaywrightTimeout:
+                    page.wait_for_function("(old)=>{const a=document.querySelector('#downloadFallbackLink');return a.href.startsWith('blob:')&&a.getAttribute('href')!==old&&!document.querySelector('#downloadFallback').hidden}",arg=before)
+                    with page.expect_download(timeout=60000) as ev:link.click()
+                return Path(ev.value.path()).read_bytes()
+            raw_job=export_job();job=json.loads(raw_job)
+            assert job["method"]=="nist-mtrl" and job["dut"]["sha256"]==measured_dut["sha256"]
+            assert job["natural_reference"]["kind"]=="tem-capacitance-per-length" and "ohms" not in job["natural_reference"]
+            np.testing.assert_allclose(job["natural_reference"]["capacitance_F_per_m"],c0,rtol=1e-14)
+            exported,web_report=run_local_job(folder,"nist-c0-browser",raw_job)
+            np.testing.assert_array_equal(exported.f,common)
+            np.testing.assert_allclose(exported.s,native.s,rtol=1e-8,atol=1e-10)
+            np.testing.assert_allclose(from_ri(web_report["characteristic_impedance_ri"]),independent.z0,rtol=1e-8,atol=1e-10)
+            web_db=20*np.log10(abs(exported.s[:,1,0]))
+            assert np.all((reference[:,2]<=web_db)&(web_db<=reference[:,3]))
+            page.locator("#mtrlLocalBandStartGHz").fill(str(common[0]/1e9))
+            page.locator("#mtrlLocalBandStopGHz").fill(str(common[25]/1e9))
+            selected_job=export_job();selected_config=json.loads(selected_job)
+            assert selected_config["band_hz"]==[float(common[0]),float(common[25])]
+            selected,selected_report=run_local_job(folder,"nist-c0-browser-band",selected_job)
+            np.testing.assert_array_equal(selected.f,common[:26])
+            np.testing.assert_array_equal(selected_report["original_indices"],np.arange(26))
+            expected_band,_=solve(dict(config,band_hz=selected_config["band_hz"]),folder)
+            np.testing.assert_allclose(selected.s,expected_band.s,rtol=1e-8,atol=1e-10)
+            page.locator("#mtrlLocalMethod").select_option("tug-mtrl")
+            assert page.locator("#mtrlLocalReferenceModel").input_value()=="characterized-constant-real"
+            assert page.locator("#mtrlLocalC0").is_disabled()
+            assert not errors,errors
+            browser.close()
+        report["browser_nist_c0"]=dict(points=len(exported),within_published_interval=len(exported),max_native_delta=float(np.max(abs(exported.s-native.s))),selected_points=len(selected),selected_band_Hz=selected_config["band_hz"],scope="Physical attenuator S21 interval; other complex terms and impedance numerical parity only")
+        print(json.dumps(dict(dataset="NIST C0 browser to native",**report["browser_nist_c0"])),flush=True)
+
     # Product research solver: independent physical attenuator never used in
     # fitting; compare at the natural line impedance, not the published 50-ohm
     # systematic interval. The latter requires a separate validated renormalization.
