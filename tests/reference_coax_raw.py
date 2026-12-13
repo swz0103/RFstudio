@@ -1,0 +1,90 @@
+"""Real METAS-traceable coax corpus from Hatab et al. SRM (2024).
+Raw directional measurements, no switch untermination before conventional
+12-term correction. Separate port reflect measurements supply only S11/S22.
+Thru repeat holdout is repeatability, not independent hardware.
+All known standards use exact common frequencies, never implicit interpolation.
+"""
+import hashlib,io,json,subprocess,tempfile,urllib.request,urllib.parse,zipfile
+from pathlib import Path
+import numpy as np
+import skrf as rf
+from calibration_wave_reference import mobius_solve,mobius_correct,wave_fit_thru,wave_correct
+ROOT=Path(__file__).resolve().parents[1]
+REV='0141813e80e4376f3129e9cd9efb169f536cc944'
+FILES={"open_p1.zip":"dfc5aea9e9052a22549d46c41cd3d92c38826e2f","open_p2.zip":"1d5a2a8b27306bcc80af300ef08f8c37f7892645","short_p1.zip":"981755b9d8fe1541c2645bb0658e4d4aef9f6b90","short_p2.zip":"11ccc1a2c14177d87531a70713a2b064658d1a1d","match_p1.zip":"e618063eb83745025613df23e21b1eddb0ec2b2d","match_p2.zip":"ae05b1d7a93664b841f178bcde009b37ee94b074","mismatch_p1.zip":"3dee703f38966960385e354c9a9b8a61d6641d3a","mismatch_p2.zip":"d2775c4dc44c083ba61322df15bc6f011738aaa3","offsetshort_p1.zip":"5344a0166585ecd93e5983b0200c825384284b06","offsetshort_p2.zip":"46fd1d25e5de8d0ca99e5486aa9e6d42de4fb6c1","thru.zip":"b7691347f1df68fd1fc3f5237aadba4b9c2e1e78","open(f)_101165.s1p":"df0b62dd407c24cf167f39791b75c488bcdc56dd","short(f)_101180.s1p":"a94ed915f2fe98e5546f951f63b71252b28ee3de","match(f)_101170.s1p":"27dd4b4bec611629c2fcf46490fef436565ec41b","Thru(ff)_101504.s2p":"643eeea65e8b2ba4d8a51e85402ece7d0ef5fff6","MISMATCH_FEMALE_ZVZ429_1319.1360.00_101170.s1p":"52d0f63d5c90bdfe0f61294d3c6b7137c8f940f0","OFFSET_SHORT_FEMALE_ZVZ429_1319.1347.00_101183.s1p":"0620702ec0781114fd76e33ac77473a90b9b5970"}
+base='https://raw.githubusercontent.com/ZiadHatab/srm-calibration/'+REV+'/Coaxial_40ghz_measurements/'
+def c(z):return dict(re=float(z.real),im=float(z.imag))
+def mat(a):return [[c(z) for z in row] for row in a]
+def arr(a):return np.array([[complex(z['re'],z['im']) for z in row] for row in a])
+def zc(a):return complex(a['re'],a['im'])
+with tempfile.TemporaryDirectory() as tmp:
+ nets={};repeats={};meta={}
+ for name,sha in FILES.items():
+  url=base+urllib.parse.quote(name)
+  with urllib.request.urlopen(url,timeout=60) as response:data=response.read(8*1024*1024+1)
+  assert len(data)<=8*1024*1024 and hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==sha,name
+  meta[name]=dict(url=url,git_blob=sha,sha256=hashlib.sha256(data).hexdigest())
+  if name.endswith('.zip'):
+   with zipfile.ZipFile(io.BytesIO(data)) as archive:
+    assert sum(x.file_size for x in archive.infolist())<=64*1024*1024
+    raw=rf.read_zipped_touchstones(archive)
+   selected=[v for k,v in sorted(raw.items()) if name[:-4]+'_S_param' in k]
+   assert len(selected)>=2,name
+   assert all(np.array_equal(n.f,selected[0].f) and np.all(n.z0==50) for n in selected),name
+   repeats[name]=selected;meta[name]['measurement_repeats']=len(selected);meta[name]['points_per_repeat']=len(selected[0])
+   # Keep one physically remeasured thru out of the calibration mean.
+   used=selected[:-1] if name=='thru.zip' else selected
+   nets[name]=rf.Network(frequency=selected[0].frequency,s=np.mean([n.s for n in used],axis=0),z0=50)
+  else:
+   p=Path(tmp)/name;p.write_bytes(data);nets[name]=rf.Network(str(p))
+ # Use intersection of the actual known and measured calibration grids only.
+ keys=['short(f)_101180.s1p','match(f)_101170.s1p','open(f)_101165.s1p']
+ roles=['short','match','open']
+ common=nets['thru.zip'].f
+ for name in [*keys,'Thru(ff)_101504.s2p',*[k for k in FILES if k.endswith('.zip')]]:
+  common=np.intersect1d(common,nets[name].f)
+ common=common[(common>=1e8)&(common<=40e9)]
+ assert len(common)>=3,'Insufficient exact overlap'
+ def take(n):
+  idx=np.searchsorted(n.f,common);assert np.array_equal(n.f[idx],common) and np.all(n.z0[idx]==50)
+  return n.s[idx]
+ known=np.stack([take(nets[k])[:,0,0] for k in keys],axis=1)
+ meas=np.stack([np.stack([take(nets[r+'_p1.zip'])[:,0,0],take(nets[r+'_p2.zip'])[:,1,1]],axis=1) for r in roles],axis=1)
+ kt=take(nets['Thru(ff)_101504.s2p']);mt=take(nets['thru.zip']);hold=take(repeats['thru.zip'][-1])
+ verification=np.stack([np.stack([take(nets[r+'_p1.zip'])[:,0,0],take(nets[r+'_p2.zip'])[:,1,1]],axis=1) for r in ['mismatch','offsetshort']],axis=1)
+ cases=[dict(known=[c(x) for x in known[i]],measured=[[c(z) for z in row] for row in meas[i]],knownThru=mat(kt[i]),measuredThru=mat(mt[i]),hold=mat(hold[i]),verification=[[c(z) for z in row] for row in verification[i]]) for i in range(len(common))]
+ js="""const fs=require('node:fs'),{solveOnePort,correctOnePort}=require('./build/packages/calibration/one-port'),{solveKnownThru,correctTwelveTerm}=require('./build/packages/calibration/twelve-term');const z={re:0,im:0};process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(0,'utf8')).map(q=>{const out={};try{const f=solveOnePort(q.known,q.measured.map(r=>r[0])),r=solveOnePort(q.known,q.measured.map(r=>r[1]));out.sol=q.verification.map(v=>[correctOnePort(v[0],f.terms),correctOnePort(v[1],r.terms)]);try{const t=solveKnownThru(f.terms,r.terms,q.knownThru,q.measuredThru,{forward:z,reverse:z});out.solt=correctTwelveTerm(q.hold,t);}catch(e){out.solt_refused=e.message;}}catch(e){out.sol_refused=e.message;}return out;})));"""
+ got=json.loads(subprocess.run(['node','-e',js],cwd=ROOT,input=json.dumps(cases),text=True,capture_output=True,check=True).stdout)
+ sol_error=[];solt_error=[];repeat_deviation=[];rows=[]
+ freq=rf.Frequency.from_f(common,unit='hz')
+ # Independent scikit-rf three-standard SOL calibration, each physical port.
+ refs=[]
+ for port in range(2):
+  cal=rf.OnePort(ideals=[rf.Network(frequency=freq,s=known[:,j,None,None],z0=50) for j in range(3)],measured=[rf.Network(frequency=freq,s=meas[:,j,port,None,None],z0=50) for j in range(3)])
+  cal.run();refs.append(np.stack([cal.apply_cal(rf.Network(frequency=freq,s=verification[:,j,port,None,None],z0=50)).s[:,0,0] for j in range(2)],axis=1))
+ refs=np.stack(refs,axis=2)
+ for i,q in enumerate(got):
+  row=dict(frequency_Hz=float(common[i]),result=q)
+  if 'sol' in q:
+   a=arr(q['sol']);np.testing.assert_allclose(a,refs[i],rtol=1e-8,atol=1e-10)
+   f=mobius_solve(known[i],meas[i,:,0]);r=mobius_solve(known[i],meas[i,:,1])
+   wave=np.array([[mobius_correct(x[0],f),mobius_correct(x[1],r)] for x in verification[i]])
+   np.testing.assert_allclose(a,wave,rtol=1e-8,atol=1e-10);err=float(np.max(np.abs(a-refs[i])));sol_error.append(err);row['sol_max_error']=err
+   if 'solt' in q:
+    t=wave_fit_thru(kt[i],mt[i],dict(forward=f,reverse=r),dict(forward=0j,reverse=0j));expected=wave_correct(hold[i],t);actual=arr(q['solt']['value'])
+    np.testing.assert_allclose(actual,expected,rtol=1e-8,atol=1e-10)
+    err=float(np.max(np.abs(actual-expected)));solt_error.append(err);repeat_deviation.append(float(np.max(np.abs(actual-kt[i]))));row['solt_max_error']=err
+  rows.append(row)
+ # Characterized verification standards may be on different grids; only
+ # exact intersections are compared, and absence is explicitly reported.
+ nominal={}
+ for j,name in enumerate(['MISMATCH_FEMALE_ZVZ429_1319.1360.00_101170.s1p','OFFSET_SHORT_FEMALE_ZVZ429_1319.1347.00_101183.s1p']):
+  n=nets[name];deviations=[]
+  for i,q in enumerate(got):
+   if 'sol' not in q:continue
+   ix=np.searchsorted(n.f,common[i])
+   if ix<len(n) and n.f[ix]==common[i] and n.z0[ix,0]==50:deviations.extend(abs(zc(z)-n.s[ix,0,0]) for z in q['sol'][j])
+  nominal[name]=dict(compared=len(deviations),max_deviation=float(max(deviations)) if deviations else None)
+ report=dict(source='Hatab et al. SRM 2024 coaxial raw corpus',revision=REV,files=meta,frequency_points=len(common),start_Hz=float(common[0]),stop_Hz=float(common[-1]),sol_accepted=len(sol_error),sol_max_reference_error=max(sol_error,default=None),solt_repeat_accepted=len(solt_error),solt_repeat_max_wave_error=max(solt_error,default=None),solt_repeat_max_standard_deviation=max(repeat_deviation,default=None),nominal_holdout=nominal,isolation='explicit-zero assumption, no isolation measurement',scope='raw repeat means; separate driven reflect channels; SOLT independent repeat of same thru, no independent full two-port DUT qualification',rows=rows)
+ out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True);(out/'coax-raw-solt-reference.json').write_text(json.dumps(report,indent=2,allow_nan=False))
+ print(json.dumps({k:v for k,v in report.items() if k not in ['files','rows']}),flush=True)
