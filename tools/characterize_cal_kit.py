@@ -119,6 +119,7 @@ def fit(config):
                 scipy=scipy.__version__,skrf=rf.__version__,source_sha256=sha,
                 characterization_evidence=proof,reference_plane_evidence=plane,
                 fixed_offset_evidence=offset_proof if kind!="thru" else None,
+                settings={"band_hz":[lo,hi],"polynomial_order":config.get("order"),"initial_offset":config["offset_ps_loss_gohm_s_z0"],"thru_bounds":config.get("thru_bounds"),"minimum_scaled_jacobian_rcond":float(np.sqrt(np.finfo(float).eps))},
                 offset=dict(delayPs=float(offset[0]),lossGohmPerS=float(offset[1]),offsetZ0=float(offset[2])),
                 referenceZ0=z,parametersSI=params,minHz=float(f[0]),maxHz=float(f[-1]),
                 points=len(f),train_points=int(train.sum()),holdout_points=int(hold.sum()),
@@ -142,7 +143,7 @@ def main():
     a.output_directory.mkdir(parents=True,exist_ok=False)
     (a.output_directory/"kit-fit.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
     if report["accepted"]:
-        model.write_touchstone(str(a.output_directory/"fitted-model"),form="ri",write_z0=False)
+        model.write_touchstone(str(a.output_directory/"fitted-model"),form="ri",write_z0=False,write_noise=False)
     else:
         raise SystemExit("Model refused; preserve characterized data-based standard and inspect diagnostics.")
 

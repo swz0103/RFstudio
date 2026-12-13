@@ -39,7 +39,11 @@ def read_network(path, ports):
     raw = path.read_bytes()
     # Parse the exact hashed bytes instead of reopening a mutable source path.
     import io
-    stream = io.StringIO(raw.decode("utf-8-sig"))
+    try:
+        decoded=raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        decoded=raw.decode("iso8859-1")
+    stream = io.StringIO(decoded)
     stream.name = f"source.s{ports}p"
     n = rf.Network(stream)
     f = n.f
@@ -68,17 +72,21 @@ def solve(config):
     dut, source["dut"] = read_network(config["dut"], ports)
     z = float(dut.z0[0, 0].real)
 
-    def load(path, count, role):
+    def load(path, count, role, known=False):
         n, h = read_network(path, count)
-        require(np.array_equal(n.f, dut.f) and np.all(n.z0 == z),
-                f"{role}: exact original grid/reference mismatch")
+        require(np.all(n.z0 == z), f"{role}: reference mismatch")
+        if known and config.get("known_grid","exact")=="exact-subset":
+            ix=np.searchsorted(n.f,dut.f)
+            require(np.all(ix<len(n.f)) and np.array_equal(n.f[ix],dut.f), f"{role}: missing exact known frequency")
+            n=rf.Network(frequency=dut.frequency,s=n.s[ix],z0=z)
+        require(np.array_equal(n.f, dut.f),f"{role}: exact original grid mismatch")
         source[role] = h
         return n
 
-    def load_group(paths, count, prefix, minimum, maximum=16):
+    def load_group(paths, count, prefix, minimum, maximum=16, known=False):
         require(isinstance(paths, list) and minimum <= len(paths) <= maximum,
                 f"Invalid {prefix} count")
-        return [load(p, count, f"{prefix}{i}") for i,p in enumerate(paths)]
+        return [load(p, count, f"{prefix}{i}",known) for i,p in enumerate(paths)]
 
     kwargs = {}
     if ports == 2:
@@ -102,8 +110,31 @@ def solve(config):
             evidence(config["directional_measurement_evidence"], "raw directional measurement evidence")
 
     if method in ("sol", "solt"):
-        measured = load_group(config["measured"], ports, "measured_", 3 if ports == 1 else 4)
-        ideals = load_group(config["known"], ports, "known_", len(measured),len(measured))
+        require(config.get("known_grid","exact") in ("exact","exact-subset"),"Explicit known grid policy required")
+        separate=method=="solt" and config.get("reflect_input","paired-s2p")=="separate-s1p"
+        if separate:
+            def pairs(key,known=False):
+                values=config[key]
+                require(isinstance(values,list) and 3<=len(values)<=15,"Three or more reflect pairs required")
+                result=[]
+                for i,pair in enumerate(values):
+                    require(isinstance(pair,list) and len(pair)==2,"Two explicit S1P observations required")
+                    a,b=[load(p,1,f"{key}_{i}_p{j+1}",known) for j,p in enumerate(pair)]
+                    # scikit-rf's documented disconnected reflect representation;
+                    # structural zeros are not measured transmission data.
+                    result.append(rf.network.two_port_reflect(a,b))
+                return result
+            measured=pairs("measured_reflect_pairs")
+            ideals=pairs("known_reflect_pairs",True)
+            require(len(measured)==len(ideals),"Measured/known reflect role mismatch")
+            mth=load_group(config["measured_thrus"],2,"measured_thru_",1)
+            kth=load_group(config["known_thrus"],2,"known_thru_",len(mth),len(mth),True)
+            require(config["n_thrus"]==len(mth),"Thru count mismatch")
+            measured+=mth;ideals+=kth
+        else:
+            require(method=="sol" or config.get("reflect_input","paired-s2p")=="paired-s2p","Invalid reflect input")
+            measured = load_group(config["measured"], ports, "measured_", 3 if ports == 1 else 4)
+            ideals = load_group(config["known"], ports, "known_", len(measured),len(measured),True)
         if ports == 1:
             cal = OnePort(measured=measured, ideals=ideals)
         else:
@@ -153,6 +184,8 @@ def solve(config):
 
     require(all(v != source["dut"] for k,v in source.items() if k != "dut"),
             "DUT bytes must not be used as a standard")
+    measured_hashes=[v for k,v in source.items() if k.startswith(("measured_","line_")) or k=="reflect"]
+    require(len(set(measured_hashes))==len(measured_hashes),"Distinct original measured standard bytes required")
     # Keep warnings; no automatic retries or substitutions.
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -172,6 +205,8 @@ def solve(config):
     report = dict(method=method, engine="scikit-rf", version=rf.__version__,
                   numpy=np.__version__, scipy=scipy.__version__, source_sha256=source,
                   reference_plane_evidence=plane, reference_evidence=ref_evidence,
+                  settings={k:config[k] for k in ("known_grid","n_thrus","reflect_input","lengths_m","er_est","reflect_offset_m","reflect_sign") if k in config},
+                  isolation_state=config.get("isolation",{}).get("state"),switch_state=config.get("switch_terms",{}).get("state"),
                   natural_ohms=natural, target_ohms=target,
                   frequency_Hz=dut.f.tolist(), warnings=[str(w.message) for w in caught],
                   coefficients=coefficients, valid=valid.tolist(),
@@ -198,7 +233,7 @@ def main():
     args.output_directory.mkdir(parents=True,exist_ok=False)
     (args.output_directory/"calibration.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
     if all(report["valid"]):
-        result.write_touchstone(str(args.output_directory/"corrected"),form="ri",write_z0=False)
+        result.write_touchstone(str(args.output_directory/"corrected"),form="ri",write_z0=False,write_noise=False)
     else:
         raise SystemExit("Invalid frequencies; see calibration.json. No corrected Touchstone.")
 
