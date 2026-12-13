@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.65（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.66（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -400,6 +400,24 @@ F actual CI49091107248: All-pair trace 2020/2020, but max complex S errors NIST 
 F separate author-plane tests use MPI midpoint -100um -> ends 0, Cascade midpoint 0 -> ends +100um, historical offset comparison retained. Both NIST and published TUG references run on identical calibration lines, DUT excluded. All wave outputs/refusals and reference errors retained before separate fail-closed evidence completeness check; eight reports, no qualification gate relaxation. Default chain diagnostic contract unchanged to preserve benchmark digest. New results pending CI.
 
 E actual CI49091244448 338/338 core, Browser success, formal qualification blocked. Retained-ratio optimization regression: shortest 358.222675→414.448912ms (+15.70% median), P95 399.168422→575.429136ms (+44.16%), RSS +1.99%, retry investigate-repeated; all-pair 422.828065→434.858903ms (+2.85%), P95 -7.24%, RSS +4.58%. Digests exact. Revert retained-ratio product path and its unused helper/test to proven pre-cache implementation while retaining full performance benchmark, measured-data comparisons, wave correction and literature evidence contract. Replace cache isolation test with zero-transmission software boundary regression, never physical accuracy evidence. CI49092012433 benchmark failed because added default diagnostic changed output digest; previous commit restores unchanged default diagnostic shape, not bypassing digest. Revert efficacy pending actual CI. No claimed new acceleration.
+
+### 既有數值核心再審查（全量盤點，逐項重驗未完成）
+
+| 演算法族 | 原始理論或標準 | 已有外部實測證據 | 缺口 |
+|---|---|---|---|
+| Complex / Matrix LU | Higham, Accuracy and Stability of Numerical Algorithms, 2nd ed., SIAM 2002; DOI 10.1137/1.9780898718027 | NIST CalNet measured Z/Y indirectly exercises LU | extreme conditioning software checks only; no universal error bound |
+| S/Z/Y and reflection impedance | Kurokawa 1965 DOI 10.1109/TMTT.1965.1125964; Marks/Williams 1992 DOI 10.6028/jres.097.024 | CalNet 177800 frequencies / 355600 comparisons | measured multiport >2 and non-common/complex reference not qualified |
+| ABCD / cascade / deembedding | Marks/Williams 1992 §3.5; connected-wave equations | MSL measured operands, derived composite only | independent assembled fixture+DUT absent; near-zero transmission chain restrictions |
+| K, delta, mu, mu-prime, MAG/MSG/GT and stability boundaries | Rollett 1962 DOI 10.1109/TCT.1962.1086854; Edwards/Sinsky 1992 DOI 10.1109/22.179894 | new BFU520 measured deembedded S (5V,9.99mA), 140–220GHz active WinCal measurements pinned | new CI pending; loaded GT is numerical evaluation, not physically measured gain; no out-of-band stability claim |
+| Phase / unwrap / group delay | Keysight https://helpfiles.keysight.com/csg/m9485a/tutorials/group_delay6_5.htm and https://helpfiles.keysight.com/csg/C_Series_FieldFox_WebHelp/Chapter_5_NA_(Network_Analyzer)_Mode.htm | new same active device measured phase, NumPy nonuniform derivative | phase aliasing if true adjacent step >180deg, aperture differs from VNA; do not infer absolute delay from undersampled data |
+| Uniform line Zc / gamma / RLGC | Marks/Williams 1992 §2–3, uniform line telegrapher model | corrected CPWG/MSL model fits only | direct line characterization has no independent absolute line Zc proof; strict symmetry/reciprocity gate; audit passive RLGC consistency and physical plane |
+| SOL / SOLT / switch terms | three-term Mobius and conventional 12-term; Engen/Hoer; Marks 1997 Formulations of the Basic VNA Error Model including Switch Terms | raw coax 382 points, tier2 8020 comparisons, switch 5250 | independent full two-port DUT, isolation and uncertainty missing |
+| Cal Kit polynomial / offset / PCB standards | Keysight calibration standard definitions; distributed line model | 60 cases 39 accepted/21 rejected; original characterized exact-grid sources | not independent hardware, model identifiability/uncertainty; native vendor compatibility |
+| TRL / mTRL / line design | literature contract above | 2020 research DUT points; all-pair regressed | absolute impedance anchor, published solver and independent physical accuracy |
+| Curve arithmetic / interpolation / plotting | linear interpolation, local phase convention, Smith bilinear transform | existing measured plotting regression | visual correctness only, no RF calibration proof; full real-data chart audit pending |
+| Full four-port / 2xThru | not implemented complete | none | formal development and independent physical evidence required |
+
+New measured-active analysis test imports pinned original 140–220 GHz WinCal file and S-only unchanged nine-field BFU520 measurements (noise records excluded explicitly, original and derived SHA-256 retained). Independent scikit-rf K, MAG/MSG, ABCD; NumPy determinant, mu/mu-prime, boundary, loaded GT, group delay. Per-frequency mismatches/refusals retained; fail on mismatch or zero accepted metric. No claim of physical loaded gain, stability across unmeasured frequencies or calibration accuracy. CI pending. No new dependencies.
 
 ## 11. 依賴導向的開發順序
 
