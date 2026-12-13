@@ -413,6 +413,16 @@ def solve(config, base_dir=None):
                   corrected_ri=[complex_json(s) if ok else None for s,ok in zip(result.s,valid)],
                   raw_dut_ri=complex_json(dut.s),
                   scope="Engineering library execution only; no independent physical qualification")
+    if method=="solt":
+        # Retain declared acquisition conditions with the numerical result.
+        # Structural zeros in S1P reflect pairs are not leakage observations.
+        report["directional_measurement_evidence"]=config["directional_measurement_evidence"]
+        report["isolation_observation"]=dict(
+            state=iso["state"],
+            source_sha256=source.get("isolation"),
+            shared_matched_load_role=iso.get("shared_matched_load_role") if iso["state"]=="measured" else None,
+            measured_ri=complex_json(kwargs["isolation"].s) if iso["state"]=="measured" else None,
+            scope="Declared raw matched-load leakage observation; zero assumption is not measured isolation")
     if line_condition is not None:report["line_condition"]=line_condition
     if reflection_quality is not None:
         report["reflection_identifiability"]=reflection_quality
