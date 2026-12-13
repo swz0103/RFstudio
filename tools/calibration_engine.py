@@ -159,6 +159,8 @@ def solve(config, base_dir=None):
         return [load(p, count, f"{prefix}{i}",known) for i,p in enumerate(paths)]
 
     kwargs = {}
+    reference_mode='characterized-constant-real'
+    c0=None
     if ports == 2:
         iso = config["isolation"]
         require(iso["state"] in ("explicit-zero", "measured", "resolved-before-import"),
@@ -238,9 +240,18 @@ def solve(config, base_dir=None):
         off = float(config["reflect_offset_m"])
         require(np.isfinite(off), "Finite reflect offset required")
         ref = config["natural_reference"]
-        natural = positive(ref["ohms"], "characterized constant real line reference")
         target = positive(ref["target_ohms"], "target reference")
         ref_evidence = evidence(ref["evidence"], "independent line reference evidence")
+        reference_mode=ref.get("kind","characterized-constant-real")
+        require(reference_mode in ("characterized-constant-real","tem-capacitance-per-length"),"Explicit supported line reference model required")
+        if reference_mode=="tem-capacitance-per-length":
+            require(method in ("lrl","nist-mtrl") and "ohms" not in ref and ref.get("assumption")=="TEM-G-per-length-zero",
+                    "NIST TEM capacitance reference requires independently known C0, G=0 assumption and no constant Zc override")
+            c0=positive(ref["capacitance_F_per_m"],"independent capacitance per length")
+            natural=None
+        else:
+            require("capacitance_F_per_m" not in ref,"Do not combine independent capacitance and constant line reference")
+            natural=positive(ref["ohms"],"characterized constant real line reference")
         if method == "trl":
             require(len(lines) == 2 and lengths[0] == 0 and off == 0,
                     "TRL path uses zero-length Thru and midpoint reflect; use LRL for finite Thru")
@@ -255,7 +266,7 @@ def solve(config, base_dir=None):
                     "LRL uses two finite lines; mTRL uses at least three")
             cal = NISTMultilineTRL(measured=[lines[0],reflect,*lines[1:]],Grefls=[sign],
                     l=lengths.tolist(),er_est=er,refl_offset=[off],ref_plane=0,
-                    z0_line=natural,z0_ref=target,**kwargs)
+                    z0_line=natural,c0=c0,z0_ref=target,**kwargs)
         else:
             require(len(lines)>=3,"TUG mTRL requires at least three lines")
             cal = TUGMultilineTRL(line_meas=lines,line_lengths=lengths.tolist(),er_est=er,
@@ -286,15 +297,25 @@ def solve(config, base_dir=None):
                   reference_plane_evidence=plane, reference_evidence=ref_evidence,
                   settings={k:config[k] for k in ("known_grid","n_thrus","reflect_input","lengths_m","er_est","reflect_offset_m","reflect_sign") if k in config},
                   isolation_state=config.get("isolation",{}).get("state"),switch_state=config.get("switch_terms",{}).get("state"),
-                  natural_ohms=natural, target_ohms=target,
+                  natural_ohms=natural, target_ohms=target, reference_mode=reference_mode, capacitance_F_per_m=c0,
+                  reference_model_assumption='TEM-G-per-length-zero' if c0 is not None else None,
                   frequency_Hz=dut.f.tolist(), original_indices=indices.tolist(), original_points=len(original), requested_band_hz=band, warnings=[str(w.message) for w in caught],
                   coefficients=coefficients, valid=valid.tolist(),
                   corrected_ri=[complex_json(s) if ok else None for s,ok in zip(result.s,valid)],
                   scope="Engineering library execution only; no independent physical qualification")
-    if hasattr(cal,"gamma"):
-        gamma=np.asarray(cal.gamma)
-        if gamma.shape == (len(dut),):
-            report["gamma_per_m_ri"]=[complex_json(v) if np.isfinite(v) else None for v in gamma]
+    # Expose mature solver line quantities, not a bespoke impedance estimate.
+    for attr,key in (("gamma","gamma_per_m_ri"),("er_eff","effective_permittivity_ri")):
+        if hasattr(cal,attr):
+            values=np.asarray(getattr(cal,attr))
+            if values.shape==(len(dut),):
+                report[key]=[complex_json(v) if np.isfinite(v) else None for v in values]
+    if c0 is not None:
+        zc=np.asarray(cal.z0)
+        require(zc.shape==(len(dut),),"Unexpected NIST characteristic impedance dimensions")
+        valid &= np.isfinite(zc)&(zc.real>0)
+        report["characteristic_impedance_ri"]=[complex_json(v) if np.isfinite(v) else None for v in zc]
+        report["valid"]=valid.tolist()
+        report["corrected_ri"]=[complex_json(s) if ok else None for s,ok in zip(result.s,valid)]
     # The returned Network metadata can retain the instrument reference;
     # after explicit known natural-to-target reference conversion, label target.
     result.z0 = target
