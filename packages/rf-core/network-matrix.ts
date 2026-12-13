@@ -146,3 +146,24 @@ export function deembedFourPortSamples(measured:NetworkView,left:NetworkView,rig
  if(a.frequencyHz!==b.frequencyHz||a.frequencyHz!==c.frequencyHz||a.z0!==b.z0||a.z0!==c.z0)throw Error('Four-port de-embedding requires identical sample frequency and reference impedance');
  return {frequencyHz:a.frequencyHz,z0:a.z0,...deembedFourPort(a.value,b.value,c.value,p)};
 }
+
+/** Explicit new-index -> old-index permutation; same permutation on both
+ * wave axes. Zero-based indices; no implicit side/polarity inference. */
+export function reorderFourPort(s:ComplexMatrix,order:readonly number[]):Complex[][]{
+ checkFour(s);
+ if(order.length!==4||new Set(order).size!==4||order.some(i=>!Number.isInteger(i)||i<0||i>3))throw Error('Four-port permutation must contain each port once');
+ return order.map(i=>order.map(j=>({...s[i][j]})));
+}
+/** Equal positive real single-ended power-wave reference only.
+ * Pair order [left+,left-,right+,right-]; modal order [dL,dR,cL,cR].
+ * Bockelman & Eisenstadt, IEEE T-MTT 1995, DOI 10.1109/22.392911.
+ * U is real orthonormal, Smm=U Sse U^T; Zdiff=2Z0, Zcommon=Z0/2.
+ * Modal matrices cannot be treated as ordinary common-reference S4P. */
+export function mixedModeFourPort(s:ComplexMatrix,z0:number,order:readonly number[]=[0,1,2,3]){
+ if(!Number.isFinite(z0)||z0<=0||!Number.isFinite(2*z0)||z0/2===0)throw Error('Invalid common real single-ended reference');
+ const a=reorderFourPort(s,order),k=Math.SQRT1_2;
+ const u=[[k,-k,0,0],[0,0,k,-k],[k,k,0,0],[0,0,k,k]].map(r=>r.map(re=>({re,im:0})));
+ const value=mm(mm(u,a),transMatrix(u));
+ checkFourResidual(a,mm(mm(transMatrix(u),value),u));
+ return {value,modalOhms:[2*z0,2*z0,z0/2,z0/2],order:[...order],modes:['dL','dR','cL','cR'] as const};
+}
