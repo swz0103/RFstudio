@@ -481,6 +481,28 @@ def solve(config, base_dir=None):
         ]
         line_condition["retry_band_scope"]="Contiguous original measured points only; re-run with band_hz and the applicable explicit phase margin. Candidate ranges are not a guarantee of valid re-solve or physical accuracy."
         report["line_condition"]=line_condition
+    # Retain independent rejection causes; do not infer physical accuracy
+    # from a valid numerical solution.
+    reasons=[[] for _ in range(len(dut))]
+    def mark(mask, reason):
+        for i in np.flatnonzero(mask):
+            reasons[i].append(reason)
+    mark(~np.isfinite(result.s).all(axis=(1,2)), "nonfinite-corrected-s")
+    if reflection_quality is not None:
+        mark(~reflection_valid, "reflection-identifiability")
+        mark(~standard_valid, "standard-reconstruction")
+    if line_condition is not None:
+        mark(~finite_phase, "nonfinite-line-phase")
+        if margin is not None:
+            mark(finite_phase & (separation<margin), "line-phase-margin")
+    for key, values in coefficients.items():
+        mark(np.array([v is None for v in values]), "nonfinite-coefficient:"+key)
+    if c0 is not None:
+        mark(~(np.isfinite(zc)&(zc.real>0)), "invalid-characteristic-impedance")
+    for i, ok in enumerate(valid):
+        if not ok and not reasons[i]:
+            reasons[i].append("unspecified-numerical-rejection")
+    report["invalid_reasons"]=reasons
     # The returned Network metadata can retain the instrument reference;
     # after explicit known natural-to-target reference conversion, label target.
     result.z0 = target
