@@ -52,6 +52,9 @@ jobs:
           # The harness-fix commit is part of the same feature slice; compare
           # the first rollout against its pre-feature revision.
           if [ "$BASE" = 132aa246d0dbf3ce70051c2b0d0ac77aa172005d ] || [ "$BASE" = 1fe6d5b01bd2a30bd527d9abb636b135634d113a ]; then BASE=bd8d906d6e24bc2fc0b92f3077b218aee6fff958; fi
+          # Offset search v2 intermediate commit failed strict TS; compare the
+          # complete corrected feature slice with the last verified v1 build.
+          if [ "$BASE" = 1b3e171e298a4f5b55b30cc7d29fdd7c9a854eb0 ] || [ "$BASE" = cbaac19c48474c2f993fd99cb1a07f90f3be33f1 ]; then BASE=68d9fcba49a6ade4ecb016d622f7ef55da9074e0; fi
           git worktree add --detach "$RUNNER_TEMP/rfstudio-perf-parent" "$BASE"
           (cd "$RUNNER_TEMP/rfstudio-perf-parent" && npm ci && npm run build)
           RF_PERF_BASELINE_SHA="$BASE" RF_PERF_BASELINE_BUILD="$RUNNER_TEMP/rfstudio-perf-parent/build" node tests/benchmark-regression.cjs
