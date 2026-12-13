@@ -34,6 +34,7 @@ export function initSolCalibration(access:Access):()=>void{
  for(const q of [bandStart,bandStop,residual,verifyTol]){q.type='number';q.step='any';}
  function verifyReady(){for(const q of [verifyRef,verifyGrid,verifyTol,verifyEvidence,verifyPlane])q.disabled=!verify.checked;}
  verify.onchange=verifyReady;verifyReady();
+ grid.onchange=()=>{coefficientCache.clear();status.textContent='已知標準頻率網格政策已變更；下次匯出重新求解';};
  const native=document.createElement('button');native.type='button';native.id='solLocalJob';native.textContent='匯出 scikit-rf 本機 SOL 工作檔';local.append(native);status.after(local);
  native.onclick=()=>{try{if(selects.some(q=>!q.value))throw Error('Select all standards and DUT');const src=localJobSources(access.sources()),files=selects.map(q=>src(q.value,1));const read=(q:HTMLInputElement)=>{if(!q.value.trim()||!Number.isFinite(Number(q.value)))throw Error('Invalid '+q.id);return Number(q.value);};if(!!bandStart.value.trim()!==!!bandStop.value.trim())throw Error('頻帶須同時提供起訖值');const band=bandStart.value.trim()?{band_hz:[read(bandStart)*1e9,read(bandStop)*1e9]}:{};if(band.band_hz&&(!band.band_hz.every(Number.isFinite)||band.band_hz[0]<0||band.band_hz[0]>band.band_hz[1]))throw Error('頻帶起訖值無效');const limit=residual.value.trim()?{max_standard_residual:read(residual)}:{};if(limit.max_standard_residual!==undefined&&limit.max_standard_residual<=0)throw Error('標準件重建誤差門檻必須為正值');if(verify.checked&&read(verifyTol)<=0)throw Error('獨立 DUT 誤差門檻必須為正值');const verification=verify.checked?{verification:{reference:src(verifyRef.value,1),grid_policy:verifyGrid.value,max_abs_s_error:read(verifyTol),characterization_evidence:localJobEvidence(verifyEvidence.value,'independent DUT characterization'),reference_plane_evidence:localJobEvidence(verifyPlane.value,'matching DUT plane')}}:{};const job={...band,...limit,...verification,method:'sol',known:files.slice(0,3),measured:files.slice(3,6),dut:files[6],known_grid:grid.value,known_standard_evidence:localJobEvidence(knownProof.value,'characterized standard evidence'),reference_plane_evidence:localJobEvidence(planeProof.value,'reference plane evidence')};download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'sol-local-job.json');status.textContent='本機 SOL 工作檔已匯出；求解前核對原始檔 SHA-256';}catch(e){status.textContent=e instanceof Error?e.message:String(e);}};
 
@@ -47,14 +48,15 @@ export function initSolCalibration(access:Access):()=>void{
   try{
    const s=selection(),rows:OnePortRow[]=[];let invalid=0;
    if(s.measured.some(n=>n.sourceId===s.dut.sourceId))throw Error('三個實測標準及獨立 DUT 必須為不同來源');
-   const {coefficients,reused}=coefficientCache.resolve(s.known,s.measured);
+   const knownGrid=grid.value==='exact-subset'?'exact-subset':'exact';
+   const {coefficients,reused}=coefficientCache.resolve(s.known,s.measured,knownGrid);
    for(const q of applySolCoefficients(coefficients,s.dut)){
     rows.push(q);if(q.status==='invalid')invalid++;
     if(rows.length%128===0){status.textContent='SOL '+rows.length+' / '+s.dut.freqHz.length;await new Promise<void>(resolve=>setTimeout(resolve,0));}
    }
    if(format==='s1p'){
     const n=correctedNetwork(s,rows);
-    const provenance='! SOL measured DUT SHA256: '+s.dut.sourceId+'\n! known standards: '+s.known.map(n=>n.sourceId).join(' ')+'\n! measured standards: '+s.measured.map(n=>n.sourceId).join(' ')+'\n';
+    const provenance='! SOL known grid: '+knownGrid+'\n! SOL measured DUT SHA256: '+s.dut.sourceId+'\n! known standards: '+s.known.map(n=>n.sourceId).join(' ')+'\n! measured standards: '+s.measured.map(n=>n.sourceId).join(' ')+'\n';
     download(new Blob([provenance,writeTouchstone(n)],{type:'text/plain'}),'sol-corrected.s1p');
    }else if(format==='compare'){
     download(new Blob(['\ufeff',comparisonCsv(s.dut,rows)],{type:'text/csv;charset=utf-8'}),'sol-before-after.csv');
@@ -102,7 +104,7 @@ export function initSolCalibration(access:Access):()=>void{
     select.value=sources.some(s=>s.id===prior)?prior:'';
     select.disabled=!sources.length;
    }
-   signature=next;status.textContent='選擇三個已知標準、三個實測標準與獨立 DUT；不插值';ready();
+   verifyReady();signature=next;status.textContent='選擇三個已知標準、三個實測標準與獨立 DUT；不插值';ready();
   }
   // Reconcile on every workspace refresh, even if IDs/labels did not change.
   coefficientCache.retain(selects.slice(0,6).map(s=>access.lookup(s.value)?.net));
