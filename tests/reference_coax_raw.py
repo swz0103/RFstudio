@@ -120,6 +120,11 @@ with tempfile.TemporaryDirectory() as tmp:
  # NOT an independently characterized physical DUT. This tests UI data flow.
  oracle=np.array([wave_correct(hold[i],wave_fit_thru(kt[i],mt[i],dict(forward=mobius_solve(known[i],meas[i,:,0]),reverse=mobius_solve(known[i],meas[i,:,1])),dict(forward=0j,reverse=0j))) for i in range(len(common))])
  write_source('IndependentNumericalOracle',oracle)
+ # Independent Mobius SVD reference of the actual measured mismatch.
+ # This numerical oracle is not independent physical characterization.
+ sol_oracle=np.array([mobius_correct(verification[i,0,0],mobius_solve(known[i],meas[i,:,0])) for i in range(len(common))])
+ write_source('IndependentSolNumericalOracle',sol_oracle[:,None,None])
+
  # Direct mature SOL/SOLT path uses the same pinned physical observations,
  # original characterized grids and mature two_port_reflect adapter.
  import sys
@@ -469,7 +474,50 @@ with tempfile.TemporaryDirectory() as tmp:
   sol_bytes,_=download('solLocalJob')
   sol,sol_report=run_local_job(tmp,'sol-browser-local',sol_bytes)
   np.testing.assert_allclose(sol.s[:,0,0],refs[:,0,0],rtol=1e-8,atol=1e-10)
-  report['browser_local_sol']=dict(points=len(sol),max_library_delta=float(np.max(abs(sol.s[:,0,0]-refs[:,0,0]))),scope='numerical library agreement on distinct measured mismatch')
+  # Full original characterized mismatch reference: exact intersection
+  # only, with unmeasured reference points explicitly refused for output.
+  physical_name='MISMATCH_FEMALE_ZVZ429_1319.1360.00_101170.s1p'
+  page.locator('#file').set_input_files(str(Path(tmp)/physical_name))
+  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+  page.locator('#solLocalVerify').check()
+  page.locator('#solLocalVerifyReference').select_option(meta[physical_name]['sha256'])
+  page.locator('#solLocalVerifyGrid').select_option('exact-overlap')
+  page.locator('#solLocalVerifyTolerance').fill('0.01')
+  page.locator('#solLocalVerifyEvidence').fill('Published independently characterized METAS mismatch standard')
+  page.locator('#solLocalVerifyPlane').fill('Published connector reference')
+  physical_job,_=download('solLocalJob')
+  _,physical_report=run_local_job(tmp,'sol-physical-overlap',physical_job,refuse_verification=True)
+  pv=physical_report['verification']
+  ix=np.flatnonzero(np.isin(common,nets[physical_name].f))
+  assert 0<len(ix)<len(common) and pv['compared']==len(ix)
+  physical_ref=nets[physical_name].s[np.searchsorted(nets[physical_name].f,common[ix]),0,0]
+  err=np.abs(sol.s[ix,0,0]-physical_ref)
+  np.testing.assert_allclose(pv['max_abs_delta'],err.max(),rtol=1e-10,atol=1e-12)
+  assert pv['passed']==int((err<=.01).sum())
+  assert sum(q['status']=='uncompared' for q in pv['rows'])==len(common)-len(ix)
+  # Numeric verification on the full original measured grid, then an
+  # explicitly selected band with the same unchanged reference.
+  page.locator('#solLocalVerifyReference').select_option(ids['IndependentSolNumericalOracle'])
+  page.locator('#solLocalVerifyGrid').select_option('exact')
+  page.locator('#solLocalVerifyTolerance').fill('0.000001')
+  page.locator('#solLocalVerifyEvidence').fill('TEST ONLY independent Mobius numerical comparison; not physical characterization')
+  page.locator('#solLocalMaxResidual').fill('0.000001')
+  verified_bytes,_=download('solLocalJob')
+  verified_sol,verified_sol_report=run_local_job(tmp,'sol-web-verified',verified_bytes)
+  assert verified_sol_report['verification']['full_pass']
+  np.testing.assert_array_equal(verified_sol.s,sol.s)
+  page.locator('#solLocalBandStartGHz').fill(str(common[0]/1e9))
+  page.locator('#solLocalBandStopGHz').fill(str(common[19]/1e9))
+  page.locator('#solLocalVerifyGrid').select_option('exact-overlap')
+  band_bytes,_=download('solLocalJob')
+  band_sol,band_report=run_local_job(tmp,'sol-web-band',band_bytes)
+  np.testing.assert_array_equal(band_sol.f,common[:20])
+  np.testing.assert_array_equal(band_report['original_indices'],np.arange(20))
+  np.testing.assert_allclose(band_sol.s,sol.s[:20],rtol=1e-8,atol=1e-10)
+  assert band_report['verification']['full_pass']
+  page.locator('#solLocalVerify').uncheck()
+  report['browser_local_sol']=dict(points=len(sol),max_library_delta=float(np.max(abs(sol.s[:,0,0]-refs[:,0,0]))),physical_overlap_points=len(ix),physical_overlap_max_delta=float(err.max()),physical_overlap_full_export_refused=True,numerical_verification_passed=verified_sol_report['verification']['passed'],selected_band_points=len(band_sol),scope='Distinct measured mismatch with independently characterized exact overlap; full grid numerical oracle only, not uncertainty qualification')
+
   print(json.dumps(dict(dataset='browser to native SOL/SOLT',sol=report['browser_local_sol'],solt=report['browser_local_solt'])),flush=True)
   # Portable data-based kit using the four unmodified characterized source files.
   page.locator('#soltKitPlane').fill('METAS characterized connector reference plane; external data')
