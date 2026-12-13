@@ -125,7 +125,7 @@ with tempfile.TemporaryDirectory() as tmp:
  import sys
  sys.path.insert(0,str(ROOT/'tools'))
  from calibration_engine import solve as mature_solve
- from native_coefficient_reference import compare_coefficients
+ from native_coefficient_reference import compare_coefficients,compare_wave_coefficients
  def sp(role):return str(Path(tmp)/(role+'.s1p'))
  for port in (1,2):write_source('IndependentMismatchP'+str(port),verification[:,0,port-1,None,None])
  native={}
@@ -135,7 +135,8 @@ with tempfile.TemporaryDirectory() as tmp:
            known_standard_evidence='Published characterized METAS SRM standards',
            reference_plane_evidence='Original measured connector reference')
   a,b=mature_solve(cfg);np.testing.assert_allclose(a.s[:,0,0],refs[:,0,port-1],rtol=1e-8,atol=1e-10)
-  assert all(b['valid']);native['sol_p'+str(port)]=dict(points=len(a),max_reference_difference=float(np.max(abs(a.s[:,0,0]-refs[:,0,port-1]))),coefficient_max_delta=compare_coefficients(b,sol_calibrations[port-1]))
+  assert all(b['valid']);independent_terms=[mobius_solve(known[i],meas[i,:,port-1]) for i in range(len(common))]
+  native['sol_p'+str(port)]=dict(points=len(a),max_reference_difference=float(np.max(abs(a.s[:,0,0]-refs[:,0,port-1]))),coefficient_max_delta=compare_coefficients(b,sol_calibrations[port-1]),independent_wave_coefficient_delta=compare_wave_coefficients(b,independent_terms,1))
  cfg=dict(method='solt',dut=str(Path(tmp)/'Dut.s2p'),reflect_input='separate-s1p',known_grid='exact-subset',
           measured_reflect_pairs=[[sp('Measured'+r+'P'+str(p)) for p in (1,2)] for r in ['Short','Load','Open']],
           known_reflect_pairs=[[str(Path(tmp)/k)]*2 for k in keys],
@@ -148,7 +149,37 @@ with tempfile.TemporaryDirectory() as tmp:
                 ideals=[rf.network.two_port_reflect(rf.Network(frequency=freq,s=known[:,j,None,None],z0=50)) for j in range(3)]+[rf.Network(frequency=freq,s=kt,z0=50)])
  direct.run();ref=direct.apply_cal(rf.Network(frequency=freq,s=hold,z0=50))
  np.testing.assert_allclose(a.s,ref.s,rtol=1e-8,atol=1e-10)
- native['solt']=dict(points=len(a),wrapper_parity_max=float(np.max(abs(a.s-ref.s))),independent_wave_difference=float(np.max(abs(a.s-oracle))),coefficient_max_delta=compare_coefficients(b,direct),scope='Thru repeat only; not independent physical DUT')
+ wave_terms=[wave_fit_thru(kt[i],mt[i],dict(forward=mobius_solve(known[i],meas[i,:,0]),reverse=mobius_solve(known[i],meas[i,:,1])),dict(forward=0j,reverse=0j)) for i in range(len(common))]
+ native['solt']=dict(independent_wave_coefficient_delta=compare_wave_coefficients(b,wave_terms,2),points=len(a),wrapper_parity_max=float(np.max(abs(a.s-ref.s))),independent_wave_difference=float(np.max(abs(a.s-oracle))),coefficient_max_delta=compare_coefficients(b,direct),scope='Thru repeat only; not independent physical DUT')
+ # Real repeat-level SOLT cross-validation: hold each acquired Thru out,
+ # solve on a different single acquired Thru (no averaging, no synthetic
+ # standards), and compare all twelve physical terms plus held-out S matrix.
+ # Fixed cyclic pairing independent of DUT result. Keep every failure.
+ repeat_reports=[]
+ for j in range(len(repeats['thru.zip'])):
+  train_index=(j+1)%len(repeats['thru.zip'])
+  tr=take(repeats['thru.zip'][train_index]);held=take(repeats['thru.zip'][j])
+  write_source('RepeatTrain'+str(j),tr);write_source('RepeatHold'+str(j),held)
+  repeat_config=dict(cfg,dut=str(Path(tmp)/('RepeatHold'+str(j)+'.s2p')),measured_thrus=[str(Path(tmp)/('RepeatTrain'+str(j)+'.s2p'))])
+  repeat_result,repeat_record=mature_solve(repeat_config)
+  assert all(repeat_record['valid'])
+  terms=[wave_fit_thru(kt[i],tr[i],dict(forward=mobius_solve(known[i],meas[i,:,0]),reverse=mobius_solve(known[i],meas[i,:,1])),dict(forward=0j,reverse=0j)) for i in range(len(common))]
+  reference=np.array([wave_correct(held[i],terms[i]) for i in range(len(common))])
+  np.testing.assert_allclose(repeat_result.s,reference,rtol=1e-8,atol=1e-10)
+  coefficient_delta=compare_wave_coefficients(repeat_record,terms,2)
+  residual=np.max(abs(repeat_result.s-kt),axis=(1,2))
+  repeat_reports.append(dict(train_repeat=train_index,hold_repeat=j,points=len(common),train_sha256=ids['RepeatTrain'+str(j)],hold_sha256=ids['RepeatHold'+str(j)],
+      max_numerical_delta=float(np.max(abs(repeat_result.s-reference))),coefficient_max_delta=coefficient_delta,
+      max_same_device_deviation=float(residual.max()),median_same_device_deviation=float(np.median(residual)),
+      original_frequency_hz=common.tolist(),per_frequency_same_device_deviation=residual.tolist(),
+      scope='Independent acquisition of same physical Thru; repeatability, not independent DUT'))
+ report['repeat_level_solt']=repeat_reports
+ print(json.dumps(dict(dataset='SOLT measured repeat-level independent wave comparison',cases=len(repeat_reports),
+     points=sum(r['points'] for r in repeat_reports),max_numerical_delta=max(r['max_numerical_delta'] for r in repeat_reports),
+     max_coefficient_delta=max(max(r['coefficient_max_delta'].values()) for r in repeat_reports),
+     max_same_device_deviation=max(r['max_same_device_deviation'] for r in repeat_reports))),flush=True)
+ # Do not burden the existing browser import with extra repeat-only files.
+ paths=[p for p in paths if not Path(p).name.startswith(('RepeatTrain','RepeatHold'))]
  report['direct_mature_library']=native
  print(json.dumps(dict(dataset='native SOL SOLT measured comparison',**native)),flush=True)
  expected=np.array([arr(q['solt']['value']) for q in got if 'solt' in q])
