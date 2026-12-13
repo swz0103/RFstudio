@@ -2,7 +2,8 @@
 
 Independent, already characterized S-parameters only; not raw VNA readings.
 Model: Keysight 5989-4840; scikit-rf DistributedCircuit calibration example.
-Fixed reflection offsets avoid non-identifiable joint delay/reactance fits.
+Fixed reflection offsets remain the default. Explicit bounded joint offset
+and termination fits use the same published model, not a new model.
 All selected original points checked, even-index fit / odd-index holdout.
 """
 import argparse
@@ -51,7 +52,15 @@ def fit(config, base_dir=None):
     offset=np.array(config["offset_ps_loss_gohm_s_z0"],float)
     require(offset.shape==(3,) and np.isfinite(offset).all() and offset[0]>=0
             and offset[1]>=0 and offset[2]>0,"Explicit offset required")
+    offset_fit=config.get("reflection_offset_fit")
+    offset_proof=None
+    offset_fit_evidence=None
+    free=np.array([],dtype=int)
+    offset_scales=np.maximum(np.abs(offset),[1.,1.,1.])
+    base_offset=offset.copy()
+    offset_names=["delay_ps","loss_gohm_s","offset_z0"]
     if kind=="thru":
+        require(offset_fit is None,"Reflection offset settings not valid for Thru")
         bounds=np.array(config["thru_bounds"],float)
         require(bounds.shape==(2,3) and np.isfinite(bounds).all()
                 and np.all(bounds[0]<bounds[1]) and np.all(offset>=bounds[0])
@@ -64,8 +73,27 @@ def fit(config, base_dir=None):
             return line(freq,x*scales,z).s
         parameter_names=["delay_ps","loss_gohm_s","offset_z0"]
     else:
-        offset_proof=evidence(config["fixed_offset_evidence"],"independently established offset evidence")
-        fixed=line(freq,offset,z)
+        if offset_fit is None:
+            offset_proof=evidence(config["fixed_offset_evidence"],"independently established offset evidence")
+        else:
+            require(isinstance(offset_fit,dict),"Explicit reflection offset fit settings required")
+            offset_fit_evidence=evidence(offset_fit["bounds_evidence"],"physical offset bound and fixed-parameter evidence")
+            bounds=np.asarray(offset_fit["bounds"],float)
+            require(bounds.shape==(2,3) and np.isfinite(bounds).all() and np.all(bounds[0]<=bounds[1])
+                    and np.all(offset>=bounds[0]) and np.all(offset<=bounds[1])
+                    and bounds[0,0]>=0 and bounds[0,1]>=0 and bounds[0,2]>0,
+                    "Explicit reflection offset bounds required; equal bounds fix a parameter")
+            free=np.flatnonzero(bounds[1]>bounds[0])
+            require(len(free)>0,"At least one independently bounded offset parameter must be free")
+        def unpack(x):
+            o=base_offset.copy()
+            o[free]=x[:len(free)]*offset_scales[free]
+            return o,x[len(free):]
+        fixed=line(freq,offset,z) if not len(free) else None
+        def terminated(x,g):
+            o,_=unpack(x)
+            fixture=fixed if fixed is not None else line(freq,o,z)
+            return rf.connect(fixture,1,rf.Network(frequency=freq,s=g[:,None,None],z0=z),0).s
         if kind in ("open","short"):
             order=config["order"]
             require(isinstance(order,int) and not isinstance(order,bool) and 0<=order<=3,
@@ -75,18 +103,26 @@ def fit(config, base_dir=None):
             initial=np.zeros(order+1)
             lower=np.full(order+1,-np.inf);upper=-lower
             def model(x):
-                value=unit*np.polynomial.polynomial.polyval(xfreq,x)
+                _,termination=unpack(x)
+                value=unit*np.polynomial.polynomial.polyval(xfreq,termination)
                 q=1j*2*np.pi*f*value*(z if kind=="open" else 1/z)
                 g=(1-q)/(1+q) if kind=="open" else (q-1)/(q+1)
-                return rf.connect(fixed,1,rf.Network(frequency=freq,s=g[:,None,None],z0=z),0).s
+                return terminated(x,g)
             parameter_names=[("C" if kind=="open" else "L")+str(i) for i in range(order+1)]
         else:
             initial=np.array([1.,0.]);lower=np.array([0.,-np.inf]);upper=np.array([np.inf,np.inf])
             def model(x):
-                Z=z*complex(*x)
+                _,termination=unpack(x)
+                Z=z*complex(*termination)
                 g=np.full(len(f),(Z-z)/(Z+z),complex)
                 return rf.connect(fixed,1,rf.Network(frequency=freq,s=g[:,None,None],z0=z),0).s
             parameter_names=["loadRealOhm","loadImagOhm"]
+        termination_names=parameter_names.copy()
+        if len(free):
+            initial=np.r_[base_offset[free]/offset_scales[free],initial]
+            lower=np.r_[bounds[0,free]/offset_scales[free],lower]
+            upper=np.r_[bounds[1,free]/offset_scales[free],upper]
+            parameter_names=[offset_names[i] for i in free]+termination_names
 
     def residual(x, partition=train):
         r=(model(x)[partition]-observed[partition]).ravel()
@@ -105,12 +141,14 @@ def fit(config, base_dir=None):
     rcond=float(sv[-1]/sv[0]) if len(sv) and sv[0]>0 else 0.
     if kind=="thru":
         offset=opt.x*scales; params={}
-    elif kind=="load":
-        params=dict(loadRealOhm=float(z*opt.x[0]),loadImagOhm=float(z*opt.x[1]))
     else:
-        p=np.polynomial.Polynomial(opt.x*unit,domain=[f[0],f[-1]]).convert().coef
-        prefix=parameter_names[0][0]
-        params={prefix+str(i):float(p[i]) if i<len(p) else 0. for i in range(4)}
+        offset,termination=unpack(opt.x)
+        if kind=="load":
+            params=dict(loadRealOhm=float(z*termination[0]),loadImagOhm=float(z*termination[1]))
+        else:
+            p=np.polynomial.Polynomial(termination*unit,domain=[f[0],f[-1]]).convert().coef
+            prefix=termination_names[0][0]
+            params={prefix+str(i):float(p[i]) if i<len(p) else 0. for i in range(4)}
     # Optional independent frequency-partition refit. Never choose the best
     # result or change the primary model using holdout data. Both fits use
     # the exact same predeclared starting values, bounds and solver options.
@@ -129,9 +167,13 @@ def fit(config, base_dir=None):
         # coefficient comparisons can be sensitive to extrapolation to DC.
         def instrument_values(x):
             if kind=="thru":return dict(zip(parameter_names,(x*scales).tolist()))
-            if kind=="load":return dict(zip(parameter_names,(z*x).tolist()))
-            p=np.polynomial.Polynomial(x*unit,domain=[f[0],f[-1]]).convert().coef
-            return {parameter_names[0][0]+str(i):float(p[i]) if i<len(p) else 0. for i in range(4)}
+            o,termination=unpack(x)
+            v=dict(zip(offset_names,o.tolist())) if len(free) else {}
+            if kind=="load":v.update(zip(termination_names,(z*termination).tolist()))
+            else:
+                p=np.polynomial.Polynomial(termination*unit,domain=[f[0],f[-1]]).convert().coef
+                v.update({termination_names[0][0]+str(i):float(p[i]) if i<len(p) else 0. for i in range(4)})
+            return v
         pa,pb=instrument_values(opt.x),instrument_values(other.x)
         cross=np.abs(other_model-observed)
         stability=dict(primary_parameters=pa,alternate_parameters=pb,
@@ -159,8 +201,9 @@ def fit(config, base_dir=None):
     report=dict(kind=kind,engine="scipy.optimize.least_squares:trf",
                 scipy=scipy.__version__,skrf=rf.__version__,source_sha256=sha,
                 characterization_evidence=proof,reference_plane_evidence=plane,
-                fixed_offset_evidence=offset_proof if kind!="thru" else None,
-                settings={"band_hz":[lo,hi],"polynomial_order":config.get("order"),"initial_offset":config["offset_ps_loss_gohm_s_z0"],"thru_bounds":config.get("thru_bounds"),"minimum_scaled_jacobian_rcond":float(np.sqrt(np.finfo(float).eps))},
+                fixed_offset_evidence=offset_proof,reflection_offset_fit_evidence=offset_fit_evidence,
+                offset_fit_mode="bounded-joint" if len(free) else "thru" if kind=="thru" else "fixed",
+                settings={"band_hz":[lo,hi],"polynomial_order":config.get("order"),"initial_offset":config["offset_ps_loss_gohm_s_z0"],"thru_bounds":config.get("thru_bounds"),"reflection_offset_fit":offset_fit,"minimum_scaled_jacobian_rcond":float(np.sqrt(np.finfo(float).eps))},
                 offset=dict(delayPs=float(offset[0]),lossGohmPerS=float(offset[1]),offsetZ0=float(offset[2])),
                 referenceZ0=z,parametersSI=params,minHz=float(f[0]),maxHz=float(f[-1]),
                 points=len(f),train_points=int(train.sum()),holdout_points=int(hold.sum()),

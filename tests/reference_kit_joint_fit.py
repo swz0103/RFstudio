@@ -1,0 +1,72 @@
+"""Fixed vs bounded joint Keysight model on pinned characterized hardware.
+Trial bounds are a diagnostic experiment, NOT independently known geometry.
+Do not tune on held-out points, pick the better fit, or relax the 0.01 gate.
+All original measurements, same frequency partitions and numerical model.
+"""
+import hashlib,json,sys,tempfile,urllib.request,urllib.parse
+from pathlib import Path
+import numpy as np
+import skrf as rf
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"tools"))
+from characterize_cal_kit import fit
+REV="0141813e80e4376f3129e9cd9efb169f536cc944"
+FILES={
+ "open(f)_101165.s1p":("open","df0b62dd407c24cf167f39791b75c488bcdc56dd",19),
+ "short(f)_101180.s1p":("short","a94ed915f2fe98e5546f951f63b71252b28ee3de",19),
+ "match(f)_101170.s1p":("load","27dd4b4bec611629c2fcf46490fef436565ec41b",0),
+ "MISMATCH_FEMALE_ZVZ429_1319.1360.00_101170.s1p":("load","52d0f63d5c90bdfe0f61294d3c6b7137c8f940f0",0),
+ "OFFSET_SHORT_FEMALE_ZVZ429_1319.1347.00_101183.s1p":("short","0620702ec0781114fd76e33ac77473a90b9b5970",40)}
+BANDS=[(1e8,6e9),(6e9,18e9),(18e9,40e9),(1e8,40e9)]
+rows=[]
+with tempfile.TemporaryDirectory() as td:
+ for name,(kind,blob,delay) in FILES.items():
+  url=f"https://raw.githubusercontent.com/ZiadHatab/srm-calibration/{REV}/Coaxial_40ghz_measurements/"+urllib.parse.quote(name)
+  with urllib.request.urlopen(url,timeout=60) as response:raw=response.read(2*1024*1024+1)
+  assert len(raw)<=2*1024*1024 and hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()==blob
+  path=Path(td)/name;path.write_bytes(raw)
+  n=rf.Network(str(path))
+  for lo,hi in BANDS:
+   if np.count_nonzero((n.f>=lo)&(n.f<=hi))<8:continue
+   for order in ([0,1,2,3] if kind in ("open","short") else [0]):
+    cfg=dict(kind=kind,source=str(path),band_hz=[lo,hi],max_abs_s_error=.01,order=order,
+      characterization_evidence="Published characterized METAS SRM corpus",
+      reference_plane_evidence="Published connector reference",
+      fixed_offset_evidence="TEST ONLY approximate trial offset, not independently identified physical parameter",
+      offset_ps_loss_gohm_s_z0=[delay,.5,50])
+    # Deliberately predeclare the trial ranges, independent of any DUT
+    # or holdout score. Fix offset impedance at the trial 50 ohm value.
+    # An offset mismatch has a substantial one-way delay; seed 40ps as a
+    # generic trial (not certified geometry). Near-match seed 1ps.
+    if kind=="load":
+     seed=40 if name.startswith("MISMATCH") else 1
+     lower=[0,0,50];upper=[100 if name.startswith("MISMATCH") else 30,10,50]
+    else:
+     seed=delay;lower=[max(0,delay-10),0,50];upper=[delay+10,10,50]
+    modes={"fixed":cfg,"bounded_joint":dict(cfg,offset_ps_loss_gohm_s_z0=[seed,.5,50],
+      reflection_offset_fit={"bounds":[lower,upper],"bounds_evidence":"TEST ONLY predeclared diagnostic bounds, not independent geometry; 50-ohm offset fixed"},
+      diagnose_parameter_stability=False)}
+    row=dict(file=name,kind=kind,order=order,band_hz=[lo,hi],source_sha256=hashlib.sha256(raw).hexdigest())
+    for mode,job in modes.items():
+     try:
+      model,q=fit(job)
+      assert q["physical_parameter_status"]=="NOT_INDEPENDENTLY_VALIDATED"
+      assert q["maxAllowedError"]==.01
+      np.testing.assert_array_equal(model.f,n.f[(n.f>=lo)&(n.f<=hi)])
+      row[mode]=q
+     except (ValueError,np.linalg.LinAlgError) as e:
+      row[mode]=dict(accepted=False,diagnostic=str(e))
+    rows.append(row)
+    print(json.dumps(dict(dataset="Cal Kit bounded joint case",file=name,order=order,band_hz=[lo,hi],
+      fixed={k:row["fixed"].get(k) for k in ("accepted","maxError","rejection_reasons","diagnostic")},
+      joint={k:row["bounded_joint"].get(k) for k in ("accepted","maxError","rejection_reasons","diagnostic","offset","parametersSI")})),flush=True)
+summary=dict(cases=len(rows),fixed_pass=sum(r["fixed"]["accepted"] for r in rows),
+ joint_pass=sum(r["bounded_joint"]["accepted"] for r in rows),
+ rescued=sum(not r["fixed"]["accepted"] and r["bounded_joint"]["accepted"] for r in rows),
+ regressed=sum(r["fixed"]["accepted"] and not r["bounded_joint"]["accepted"] for r in rows),
+ unchanged_rejected=sum(not r["fixed"]["accepted"] and not r["bounded_joint"]["accepted"] for r in rows),
+ scope="Fixed vs bounded joint model, identical gate. Numerical fit only; no physical parameter truth or independent hardware validation.")
+out=ROOT/"release"/"public-solt";out.mkdir(parents=True,exist_ok=True)
+(out/"kit-bounded-joint-reference.json").write_text(json.dumps(dict(summary=summary,rows=rows),indent=2,allow_nan=False))
+print(json.dumps(dict(dataset="Cal Kit bounded joint summary",**summary)),flush=True)
+assert rows and summary["cases"]==56

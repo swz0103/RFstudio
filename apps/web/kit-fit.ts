@@ -24,13 +24,17 @@ export function initKitFit(access:Access):()=>void{
  const local=document.createElement('div');local.className='analysis-fields';
  const localField=(id:string,label:string)=>{const l=document.createElement('label'),q=document.createElement('input');q.id=id;q.maxLength=500;l.textContent=label;l.append(q);local.append(l);return q;};
  const charProof=localField('kitLocalCharacterization','已獨立校正／特性量測證據'),planeProof=localField('kitLocalPlane','標準件參考平面'),offsetProof=localField('kitLocalOffsetEvidence','固定 Offset 的獨立依據（反射件）');
+ const localJoint=document.createElement('input');localJoint.type='checkbox';localJoint.id='kitLocalJointOffset';const localJointLabel=document.createElement('label');localJointLabel.textContent='反射件：明示界限下聯合擬合 Offset 與末端參數（非物理唯一解）';localJointLabel.append(localJoint);local.append(localJointLabel);
+ const boundsProof=localField('kitLocalBoundsEvidence','Offset 界限與固定參數的物理依據');
  const localExport=document.createElement('button');localExport.id='kitLocalJob';localExport.type='button';localExport.textContent='匯出 SciPy 本機萃取工作檔';local.append(localExport);externalStatus.after(local);
  localExport.onclick=()=>{try{
   if(!source.value||!get<HTMLInputElement>('kitKnown').checked)throw Error('需要確認已知標準件');
   const k=kind.value;if(!['open','short','load','thru'].includes(k))throw Error('Invalid standard');
   const initial=[num('kitDelay'),num('kitLoss'),num('kitZ0')],band=[num('kitMin')*1e9,num('kitMax')*1e9];
-  const job={kind:k,source:localJobSources(access.sources())(source.value,k==='thru'?2:1),characterization_evidence:localJobEvidence(charProof.value,'independent characterization'),reference_plane_evidence:localJobEvidence(planeProof.value,'reference plane'),fixed_offset_evidence:k==='thru'?null:localJobEvidence(offsetProof.value,'fixed offset evidence'),offset_ps_loss_gohm_s_z0:initial,band_hz:band,max_abs_s_error:num('kitLimit'),order:num('kitOrder'),...(k==='thru'?{thru_bounds:[[num('kitDelayMin'),num('kitLossMin'),num('kitZ0Min')],[num('kitDelayMax'),num('kitLossMax'),num('kitZ0Max')]]}:{})};
-  download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'cal-kit-local-job.json');externalStatus.textContent='本機工作檔已匯出；Thru 使用明示物理界限、反射件固定 Offset。';
+  const bounded=k!=='thru'&&localJoint.checked;
+  const bounds=()=>[[num('kitDelayMin'),num('kitLossMin'),get<HTMLInputElement>('kitZ0Auto').checked?num('kitZ0Min'):initial[2]],[num('kitDelayMax'),num('kitLossMax'),get<HTMLInputElement>('kitZ0Auto').checked?num('kitZ0Max'):initial[2]]];
+  const job={kind:k,source:localJobSources(access.sources())(source.value,k==='thru'?2:1),characterization_evidence:localJobEvidence(charProof.value,'independent characterization'),reference_plane_evidence:localJobEvidence(planeProof.value,'reference plane'),fixed_offset_evidence:k==='thru'||bounded?null:localJobEvidence(offsetProof.value,'fixed offset evidence'),offset_ps_loss_gohm_s_z0:initial,band_hz:band,max_abs_s_error:num('kitLimit'),order:num('kitOrder'),...(bounded?{reflection_offset_fit:{bounds:bounds(),bounds_evidence:localJobEvidence(boundsProof.value,'offset bounds evidence')},diagnose_parameter_stability:true}:{}),...(k==='thru'?{thru_bounds:[[num('kitDelayMin'),num('kitLossMin'),num('kitZ0Min')],[num('kitDelayMax'),num('kitLossMax'),num('kitZ0Max')]]}:{})};
+  download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'cal-kit-local-job.json');externalStatus.textContent='本機工作檔已匯出；Thru 與聯合擬合使用明示物理界限；未勾選聯合擬合的反射件固定 Offset。';
  }catch(e){externalStatus.textContent=e instanceof Error?e.message:String(e);}};
  let revision=0,externalEvidence:ReturnType<typeof restoreMatureKitFit>['evidence']|undefined;
  let report:ReturnType<typeof fitThruKit>|undefined,searchEvidence:Omit<ReturnType<typeof searchReflectionOffset>,'best'>&{refinement?:ReturnType<typeof refineReflectionOffset>['refinement']}|undefined,provenance='',signature='';
