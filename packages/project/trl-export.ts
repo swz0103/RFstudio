@@ -1,0 +1,34 @@
+import type {Network} from '../model/network';
+import type {TrlSweepInput,TrlSweepRow} from '../calibration/trl-sweep';
+import {csvCell} from '../format/csv';
+import {writeTouchstone} from './touchstone-writer';
+const labels=['S11','S12','S21','S22'];
+function check(input:TrlSweepInput,rows:readonly TrlSweepRow[]){
+ if(input.dut.ports!==2||!rows.length||rows.length!==input.dut.freqHz.length)throw Error('TRL result size mismatch');
+ for(let i=0;i<rows.length;i++)if(rows[i].index!==i||rows[i].frequencyHz!==input.dut.freqHz.at(i))throw Error('TRL result grid mismatch');
+}
+export function trlDiagnosticCsv(input:TrlSweepInput,rows:readonly TrlSweepRow[]):string{
+ check(input,rows);
+ const h=['algorithm','thru_source','line_source','reflect1_source','reflect2_source','dut_source','switch_state','forward_source','reverse_source','isolation','reflect_plane','output_plane','thru_length_m','line_length_m','velocity_min_m_s','velocity_max_m_s','reflect_phase_rad','index','frequency_Hz','status','diagnostic','alpha_Np_m','beta_rad_m','reflect_real','reflect_imag','thru_residual','line_residual','reflect1_residual','reflect2_residual',...labels.flatMap(k=>[k+'_real',k+'_imag'])];
+ const lines=[h.map(csvCell).join(',')],t=input.switchTerms;
+ for(const q of rows){
+  const common=['trl-single-line-v1',input.thru.sourceId,input.line.sourceId,input.reflect1.sourceId,input.reflect2.sourceId,input.dut.sourceId,t.kind,t.kind==='measured'?t.forward.sourceId:'',t.kind==='measured'?t.reverse.sourceId:'',input.isolation,input.reflectPlane,input.outputPlane,input.thruLengthM,input.lineLengthM,input.phaseVelocityMin,input.phaseVelocityMax,input.expectedReflectPhaseRad,q.index,q.frequencyHz,q.status];
+  const rest=q.status==='invalid'?[q.diagnostic,...Array(16).fill('')]:['',q.value.gammaPerM.re,q.value.gammaPerM.im,q.value.solvedReflect.re,q.value.solvedReflect.im,q.value.thruResidual,q.value.lineResidual,q.value.reflectResidual,q.value.port2ReflectResidual,...q.value.calibrated.flatMap(r=>r.flatMap(s=>[s.re,s.im]))];
+  lines.push([...common,...rest].map(csvCell).join(','));
+ }
+ return lines.join('\r\n')+'\r\n';
+}
+/** Natural line reference is not necessarily the measured system Z0.
+ * A caller must supply independently established, constant, real line Z0.
+ * No renormalization is performed; this only labels the natural reference. */
+export function trlTouchstone(input:TrlSweepInput,rows:readonly TrlSweepRow[],reference:{kind:'independently-established-real-line-reference';ohms:number;provenance:string}):string{
+ check(input,rows);
+ if(reference.kind!=='independently-established-real-line-reference'||!Number.isFinite(reference.ohms)||reference.ohms<=0||!reference.provenance.trim()||/[\r\n]/.test(reference.provenance))throw Error('Independent real line reference evidence required');
+ const n=rows.length,data=new Float64Array(n*8),freqHz=new Float64Array(n),mask=new Uint8Array(n*4).fill(1);
+ for(let i=0;i<n;i++){const q=rows[i];if(q.status!=='ok')throw Error('TRL contains invalid points; export diagnostic CSV');
+  freqHz[i]=q.frequencyHz;
+  for(let j=0;j<4;j++){const v=q.value.calibrated[Math.floor(j/2)][j%2];if(!Number.isFinite(v.re)||!Number.isFinite(v.im))throw Error('Invalid TRL matrix');data[i*8+2*j]=v.re;data[i*8+2*j+1]=v.im;}
+ }
+ const net:Network={ports:2,waveDef:'power',sourceId:'',z0:[{re:reference.ohms,im:0},{re:reference.ohms,im:0}],freqHz,data,mask};
+ return '! TRL natural line reference; no renormalization\n! Reference evidence: '+reference.provenance+'\n! Output plane: '+input.outputPlane+'\n'+writeTouchstone(net);
+}
