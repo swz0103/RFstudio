@@ -125,7 +125,7 @@ export function prepareFiniteThruTrl(input:Omit<FiniteThruInput,'dut'>){
  * Caller must set a standard-fit tolerance BEFORE seeing the independent DUT.
  */
 export interface MeasuredTrlResult extends UnknownReflectTrlResult{
- readonly standardFitResidual:number;readonly determinantResidual:number;
+ readonly standardFitResidual:number;readonly determinantResidual:number;readonly reflectCrossResidual:number|null;
  readonly solveRcond:number;readonly errorVector:readonly Complex[];
 }
 function leastSquares7(a:ComplexMatrix,b:readonly Complex[]){
@@ -143,7 +143,7 @@ function leastSquares7(a:ComplexMatrix,b:readonly Complex[]){
  const fit=solveComplexMatrix(r,q.map(col=>[dot(col,b)]));
  return {vector:fit.value.map(row=>row[0]),rcond:fit.reciprocalCondition};
 }
-export function prepareMeasuredTrl(input:Omit<UnknownReflectTrlInput,'dut'> & {readonly standardTolerance:number}){
+export function prepareMeasuredTrl(input:Omit<UnknownReflectTrlInput,'dut'> & {readonly standardTolerance:number;readonly measuredReflectMatrix?:ComplexMatrix}){
  const {referenceOhms:z,deltaLengthM:d,frequencyHz:f,phaseVelocityMin:vmin,phaseVelocityMax:vmax,expectedReflectPhaseRad:phase,standardTolerance:tol,measuredPort1Reflect:m,measuredPort2Reflect:n}=input;
  if(input.thruLengthM!==0||input.measurementState!=='common-error-boxes-switch-terms-resolved'||![z,d,f,vmin,vmax,phase,tol].every(Number.isFinite)||z<=0||d<=0||f<=0||vmin<=0||vmax<vmin||tol<=0||tol>=1)throw Error('Explicit TRL measurement conditions and standard tolerance required');
  assertComplex(m);assertComplex(n);
@@ -163,12 +163,26 @@ export function prepareMeasuredTrl(input:Omit<UnknownReflectTrlInput,'dut'> & {r
  const gRoot=exp({re:Math.log(magnitude(g2))/2,im:Math.atan2(g2.im,g2.re)/2}),alignment=Math.cos(Math.atan2(gRoot.im,gRoot.re)-phase);
  if(Math.abs(alignment)<1e-8||magnitude(gRoot)<1e-8)throw Error('Reflect sign ambiguous');
  const g=alignment>0?gRoot:scale(gRoot,-1);
- const standards=[{s:[[zero,one],[one,zero]],m:input.thru},{s:[[g,zero],[zero,g]],m:[[m,zero],[zero,n]]},{s:[[zero,t],[t,zero]],m:input.line}];
+ const fit=fitTrlEightTerm({...input,lineTransmission:t,reflect:g});
+ const determinantResidual=magnitude(sub(det,one));
+ return Object.freeze({apply:(dut:ComplexMatrix):MeasuredTrlResult=>({calibrated:fit.apply(dut),gammaPerM:{...gammaPerM},solvedReflect:{...g},thruResidual:fit.thruResidual,lineResidual:fit.lineResidual,reflectResidual:fit.reflectResidual,port2ReflectResidual:fit.port2ReflectResidual,reflectCrossResidual:fit.reflectCrossResidual,standardFitResidual:fit.standardFitResidual,determinantResidual,solveRcond:fit.solveRcond,errorVector:fit.errorVector.map(x=>({...x}))})});
+}
+
+/** Independently characterized matched line and identical reflect ideals.
+ * Used to isolate the linear error-model fit from TRL self-standard estimation.
+ * Only actual paired observations contribute cross-channel equations. */
+export function fitTrlEightTerm(input:{readonly thru:ComplexMatrix;readonly line:ComplexMatrix;readonly measuredPort1Reflect:Complex;readonly measuredPort2Reflect:Complex;readonly measuredReflectMatrix?:ComplexMatrix;readonly lineTransmission:Complex;readonly reflect:Complex;readonly standardTolerance:number}){
+ const {measuredPort1Reflect:m,measuredPort2Reflect:n,lineTransmission:t,reflect:g,standardTolerance:tol,measuredReflectMatrix:paired}=input;
+ if(!Number.isFinite(tol)||tol<=0||tol>=1)throw Error('Explicit standard-fit tolerance required');
+ for(const v of [m,n,t,g])assertComplex(v);
+ for(const a of [input.thru,input.line,...(paired?[paired]:[])]){if(a.length!==2||a.some(r=>r.length!==2))throw Error('TRL requires two ports');for(const r of a)for(const v of r)assertComplex(v);}
+ if(paired&&(magnitude(sub(paired[0][0],m))!==0||magnitude(sub(paired[1][1],n))!==0))throw Error('Paired reflect diagonal mismatch');
+ const standards=[{s:[[zero,one],[one,zero]],m:input.thru},{s:[[g,zero],[zero,g]],m:paired??[[m,zero],[zero,n]]},{s:[[zero,t],[t,zero]],m:input.line}];
  const design:Complex[][]=[],rhs:Complex[]=[];
  // M(T3 S+T4)=T1 S+T2. Unknown vector
  // [Df,Sf,detX,k*Dr,k*Sr,k*detY,k], with diagonal T blocks.
  for(let k=0;k<standards.length;k++){const {s,m}=standards[k];for(let i=0;i<2;i++)for(let j=0;j<2;j++){
-  if(k===1&&i!==j)continue; // isolated reflect observations have no measured cross channels
+  if(k===1&&i!==j&&!paired)continue; // isolated reflect observations have no measured cross channels
   design.push([i===0&&j===0?scale(one,-1):zero,scale(mul(m[i][0],s[0][j]),-1),i===0?s[0][j]:zero,i===1&&j===1?scale(one,-1):zero,scale(mul(m[i][1],s[1][j]),-1),i===1?s[1][j]:zero,j===1?m[i][1]:zero]);
   rhs.push(j===0?scale(m[i][0],-1):zero);
  }}
@@ -178,8 +192,8 @@ export function prepareMeasuredTrl(input:Omit<UnknownReflectTrlInput,'dut'> & {r
   // (T1-M T3) S = M T4-T2.
   return solveComplexMatrix([[sub(mul(m[0][0],sf),dx),mul(m[0][1],ksr)],[mul(m[1][0],sf),sub(mul(m[1][1],ksr),kdy)]],[[sub(m[0][0],df),mul(m[0][1],k)],[m[1][0],sub(mul(m[1][1],k),kdr)]]).value;};
  const errors=standards.map(({s,m})=>{const out=correct(m);return out.map((r,i)=>r.map((v,j)=>magnitude(sub(v,s[i][j]))));});
- const thruResidual=Math.max(...errors[0].flat()),lineResidual=Math.max(...errors[2].flat()),reflectResidual=errors[1][0][0],port2ReflectResidual=errors[1][1][1],standardFitResidual=Math.max(thruResidual,lineResidual,reflectResidual,port2ReflectResidual);
+ const thruResidual=Math.max(...errors[0].flat()),lineResidual=Math.max(...errors[2].flat()),reflectResidual=errors[1][0][0],port2ReflectResidual=errors[1][1][1],reflectCrossResidual=paired?Math.max(errors[1][0][1],errors[1][1][0]):null,standardFitResidual=Math.max(thruResidual,lineResidual,reflectResidual,port2ReflectResidual,reflectCrossResidual??0);
  if(!Number.isFinite(standardFitResidual)||standardFitResidual>tol)throw Error('Measured TRL standard-fit residual exceeds explicit tolerance: '+standardFitResidual);
- const determinantResidual=magnitude(sub(det,one));
- return Object.freeze({apply:(dut:ComplexMatrix):MeasuredTrlResult=>({calibrated:correct(dut),gammaPerM:{...gammaPerM},solvedReflect:{...g},thruResidual,lineResidual,reflectResidual,port2ReflectResidual,standardFitResidual,determinantResidual,solveRcond:fit.rcond,errorVector:fit.vector.map(x=>({...x}))})});
+
+ return Object.freeze({apply:correct,thruResidual,lineResidual,reflectResidual,port2ReflectResidual,reflectCrossResidual,standardFitResidual,solveRcond:fit.rcond,errorVector:fit.vector.map(x=>({...x}))});
 }
