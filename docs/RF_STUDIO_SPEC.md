@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.35（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.36（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -324,6 +324,8 @@ C10 TRL Cal Kit Designer & Extractor：明示 Thru/Line 實際長度、εeff 或
 C07 public TRL reference gate: pinned scikit-rf revision bae3832d6b31a3da8bb7320656670517dcc2edc6, 14 public files in trl_data and multiline_trl_data, Git blob + SHA256, switch-term independent comparison, single-line DUT comparison and per-frequency refusal/mismatch report. Branch hints from reference are explicitly oracle-assisted; no blind extraction or physical gamma claim. Ideal-model refusal and mismatch are NOT_VALIDATED, not successful calibration. Diagnostic evidence CI must retain; full real-data qualification remains open. Literature: Engen/Hoer 1979; Marks 1991; [DeGroot/Jargon/Marks 2002](https://www.nist.gov/publications/multiline-trl-revealed); [Hatab et al. 2022](https://doi.org/10.1109/ARFTG52954.2022.9844064); [uncertainty](https://arxiv.org/abs/2206.10209); [reference impedance](https://doi.org/10.1109/OJIM.2023.3315349); [TUG measured datasets](https://github.com/ZiadHatab/uncertainty-multiline-trl-calibration), [verification](https://github.com/ZiadHatab/verification-multiline-trl-calibration). Next: genuinely independent NIST/TUG multiline reference, actual measured noise and uncertainty, physical length metadata, browser import/export. C07 finite thru and sweep unit stages passed; CSV/S2P export unit stage passed at 6edf116, full deployment not confirmed.
 
 C10 Web design estimate: explicit εeff, thru and up to64 line lengths, band gaps, delay/first-band table and provenance CSV; input changes invalidate prior result. Not VNA native import or measured calibration. C07 public evidence CI49064904652: 647 traditional +201+201 multiline single-line attempts, all 1049 refused by determinant gate; switch-term independent max abs 4.003e-16, 2.483e-16, 3.377e-16 respectively. TRL real-data qualification FAIL, not solved by successful diagnostic job. Investigate noisy reciprocal model and independent reference rather than silently relaxing gate. 71b405b shares propagation/eigenbasis/reflect coefficient, unit stage passed; timing/digest pending. 
+
+C07 determinant gate unchanged; typed rejection exposes residual and solve condition; public TRL reports per-frequency values and min/median/p95/max determinant distribution for model investigation. C10 Web adds covered intervals. Network inspector reuses valid stability boundary for row and SVG (2→1 calls per port; actual latency unmeasured). Tree audit at 160b5a4: 296 tracked blobs, one docs specification; no deletion without reference proof.
 
 ## 11. 依賴導向的開發順序
 

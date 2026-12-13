@@ -5,6 +5,10 @@ const one:Complex={re:1,im:0};
 function transpose(a:ComplexMatrix):Complex[][]{return [[a[0][0],a[1][0]],[a[0][1],a[1][1]]];}
 function chain(s:ComplexMatrix,z:number):Complex[][]{const a=scatteringToAbcd(s,z);return [[a[0][0],scale(a[0][1],1/z)],[scale(a[1][0],z),a[1][1]]];}
 function sqrt(z:Complex):Complex{const r=Math.sqrt(magnitude(z)),a=Math.atan2(z.im,z.re)/2;return {re:r*Math.cos(a),im:r*Math.sin(a)};}
+/** Keep numerical gate unchanged; expose measured magnitude for diagnosis. */
+export class TrlDeterminantError extends Error{
+ constructor(readonly determinantResidual:number,readonly solveRcond:number){super('TRL line pair determinant inconsistent with common reciprocal line');this.name='TrlDeterminantError';}
+}
 export interface TrlPropagationInput{
  readonly thru:ComplexMatrix;readonly line:ComplexMatrix;
  readonly referenceOhms:number;readonly deltaLengthM:number;
@@ -29,7 +33,7 @@ export function trlPropagation(input:TrlPropagationInput):TrlPropagationResult{
  const solve=solveComplexMatrix(transpose(chain(input.thru,z)),transpose(chain(input.line,z)));
  const [[a,b],[c,e]]=transpose(solve.value),half=scale(add(a,e),.5),det=sub(mul(a,e),mul(b,c));
  const residual=magnitude(sub(det,one));
- if(residual>1e-8)throw Error('TRL line pair determinant inconsistent with common reciprocal line');
+ if(residual>1e-8)throw new TrlDeterminantError(residual,solve.reciprocalCondition);
  // Discriminant via (A-D)^2/4+BC avoids subtraction of trace^2 and det.
  const diff=scale(sub(a,e),.5),root=sqrt(add(mul(diff,diff),mul(b,c)));
  const x=add(half,root),y=sub(half,root),sep=magnitude(sub(x,y))/Math.max(1,magnitude(x),magnitude(y));

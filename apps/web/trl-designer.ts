@@ -16,6 +16,7 @@ export function initTrlDesigner(){
   const rows:(string|number)[][]=[['Thru',Number(thru.value),q.thruDelaySeconds*1e12,'',''],...q.bands.map((b,i)=>['Line '+(i+1),b.lengthM*1000,b.offsetDelaySeconds*1e12,b.firstMinHz/1e9,b.firstMaxHz/1e9])];
   for(const row of rows){const tr=body.insertRow();for(const x of row)tr.insertCell().textContent=typeof x==='number'?String(Number(x.toPrecision(8))):x;}
   view.append(table);
+  const summary=document.createElement('p');summary.textContent='Covered GHz intervals: '+(q.coverage.map(g=>(g.minHz/1e9).toPrecision(6)+'–'+(g.maxHz/1e9).toPrecision(6)).join('; ')||'none');view.append(summary);
   status.textContent=q.fullyCovered?'First-band design coverage complete; not measured validity.':'Uncovered GHz intervals: '+q.gaps.map(g=>(g.minHz/1e9).toPrecision(6)+'–'+(g.maxHz/1e9).toPrecision(6)).join('; ');
   csv=[['scope','effective_permittivity','start_Hz','stop_Hz','standard','length_mm','delay_ps','min_GHz','max_GHz'],...rows.map(r=>[q.scope,Number(eps.value),Number(start.value)*1e9,Number(stop.value)*1e9,...r])].map(r=>r.map(csvCell).join(',')).join('\r\n')+'\r\n';out.disabled=false;
  }catch(e){status.textContent=e instanceof Error?e.message:String(e);}};

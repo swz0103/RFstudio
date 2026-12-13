@@ -24,7 +24,7 @@ process.stdout.write(JSON.stringify(x.map(q=>{
  const [thru,reflect,line,dut]=corrected;
  const value=calibrateUnknownReflectTrl({...q.input,thru,line,dut,measuredPort1Reflect:reflect[0][0],measuredPort2Reflect:reflect[1][1]});
  return {corrected,value};
- }catch(e){return {corrected,diagnostic:e.message};}
+ }catch(e){return {corrected,diagnostic:e.message,determinantResidual:e.determinantResidual,solveRcond:e.solveRcond};}
 })));
 """
 report={}
@@ -60,15 +60,17 @@ with tempfile.TemporaryDirectory() as tmp:
     indices.append(i)
    assert cases
    actual=json.loads(subprocess.run(['node','-e',bridge],cwd=ROOT,input=json.dumps(cases),text=True,check=True,capture_output=True).stdout)
-   switch_error=0.;errors=[];diagnostics={};points=[]
+   switch_error=0.;errors=[];diagnostics={};points=[];determinants=[];conditions=[]
    for i,q in zip(indices,actual,strict=True):
     a=np.array([[[complex(v['re'],v['im']) for v in row] for row in m] for m in q['corrected']]);b=np.array([m[i] for m in corrected])
     np.testing.assert_allclose(a,b,rtol=1e-10,atol=1e-12);switch_error=max(switch_error,float(np.max(np.abs(a-b))))
     if 'value' not in q:
-     d=q['diagnostic'];diagnostics[d]=diagnostics.get(d,0)+1;points.append(dict(frequency_Hz=float(t.f[i]),status='refused',diagnostic=d));continue
+     d=q['diagnostic'];diagnostics[d]=diagnostics.get(d,0)+1
+     if 'determinantResidual' in q:determinants.append(q['determinantResidual']);conditions.append(q['solveRcond'])
+     points.append(dict(frequency_Hz=float(t.f[i]),status='refused',diagnostic=d,determinantResidual=q.get('determinantResidual'),solveRcond=q.get('solveRcond')));continue
     s=np.array([[complex(v['re'],v['im']) for v in row] for row in q['value']['calibrated']])
     err=float(np.max(np.abs(s-expected[i])));errors.append(err);points.append(dict(frequency_Hz=float(t.f[i]),status='pass' if err<=1e-6 else 'mismatch',max_abs_error=err))
-   results[name]=dict(points_total=len(t),points_compared=len(indices),switch_max_abs_error=switch_error,accepted=len(errors),refused=len(indices)-len(errors),skipped=len(t)-len(indices),max_dut_abs_error=max(errors,default=None),diagnostics=diagnostics,per_frequency=points,classification='PASS' if len(errors)==len(t) and max(errors,default=1)<=1e-6 else 'NOT_VALIDATED')
+   results[name]=dict(points_total=len(t),points_compared=len(indices),switch_max_abs_error=switch_error,accepted=len(errors),refused=len(indices)-len(errors),skipped=len(t)-len(indices),max_dut_abs_error=max(errors,default=None),diagnostics=diagnostics,determinant_residual_quantiles=np.quantile(determinants,[0,.5,.95,1]).tolist() if determinants else None,min_solve_rcond=min(conditions,default=None),per_frequency=points,classification='PASS' if len(errors)==len(t) and max(errors,default=1)<=1e-6 else 'NOT_VALIDATED')
   report[group]=dict(files=meta,results=results,reference='scikit-rf '+rf.__version__,scope='oracle-assisted branch; ideal model diagnostic, not absolute impedance or uncertainty validation')
 out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True)
 (out/'public-trl-reference.json').write_text(json.dumps(report,indent=2,allow_nan=False))
