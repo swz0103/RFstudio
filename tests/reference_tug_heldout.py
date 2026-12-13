@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 import skrf as rf
 from skrf.calibration import NISTMultilineTRL,unterminate
+from reference_multiline_joint import compare_joint
 ROOT=Path(__file__).resolve().parents[1]
 REV='fb73c1c563bec2c82749ad005df73cfd7c5ff29e'
 FILES={'MPI_line_0200u.s2p':'a5e423560269e1fcdfb8f399164330d6ae18077a','MPI_line_0450u.s2p':'0a7741b89c23f055f0309765b90a70abde7084d3','MPI_line_0900u.s2p':'d88a44140772b97dfb0566d09dbdb7f138e7475b','MPI_line_1800u.s2p':'22a9cb246aaa854b910a2511c8d3d3fa7368113e','MPI_line_3500u.s2p':'7d2998a6a4a8aadd64329eb7d20d0d267eed82e6','MPI_line_5250u.s2p':'567fdacdf91762be13270e9d73d545eb4021934a','MPI_short.s2p':'2ae603204d1e92cd24cb3c7f9c893e20ddaee029','VNA_switch_term.s2p':'bb3a8bf0f56610c1bb41f2cf3f82b3c42987a979'}
@@ -43,3 +44,6 @@ with tempfile.TemporaryDirectory() as tmp:
  report=dict(source='TU Graz example_2.py, raw first-tier MPI measurements',revision=REV,files=meta,switch_compared=len(cases),switch_max_abs_error=float(np.max(np.abs(actual-expected))),held_out='MPI_line_5250u.s2p',reference='scikit-rf NISTMultilineTRL',reference_points=len(dut),estimated=len(errors),refused=len(dut)-len(errors),gamma_max_abs_error_per_m=max(errors,default=None),gamma_median_abs_error_per_m=float(np.median(errors)) if errors else None,estimate_rows=estimate_rows,qualification='REFERENCE_ONLY_RF_STUDIO_MULTILINE_NOT_IMPLEMENTED',reference_s=[[[c(z) for z in row] for row in m] for m in dut.s],frequency_Hz=dut.f.tolist())
  out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True);(out/'tug-heldout-reference.json').write_text(json.dumps(report,indent=2,allow_nan=False))
  print(json.dumps({k:v for k,v in report.items() if k not in ['reference_s','frequency_Hz','files','estimate_rows']}))
+ joint=compare_joint(lines[:5],short,lines[-1],[200e-6,450e-6,900e-6,1800e-6,3500e-6],-100e-6,st)
+ (out/'tug-mpi-joint-research.json').write_text(json.dumps(joint,indent=2,allow_nan=False))
+ print(json.dumps(dict(dataset='TU Graz MPI joint research',**{k:v for k,v in joint.items() if k!='rows'})),flush=True)

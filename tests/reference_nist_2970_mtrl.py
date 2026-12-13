@@ -176,7 +176,7 @@ def main():
                   referenceOhms=50, frequencyHz=int(hz),
                   phaseVelocityMin=2.8e8, phaseVelocityMax=3.1e8,
                   measurementState='common-error-boxes-switch-terms-resolved',
-                  isolation='resolved', measuredPort1Reflect=c(corrected_reflect[i,0,0]),
+                  isolation='explicit-zero-assumption', measuredPort1Reflect=c(corrected_reflect[i,0,0]),
                   measuredPort2Reflect=c(corrected_reflect[i,1,1]), reflectOffsetM=0,
                   expectedReflectPhaseRad=float(np.pi), outputPlane='thru-ends',
                   dut=matrix(corrected_dut[i])) for i,hz in enumerate(common)]

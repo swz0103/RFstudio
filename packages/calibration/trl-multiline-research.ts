@@ -18,7 +18,7 @@ export interface MultilineResearchInput extends MultilinePropagationInput{
   * Expected phase at reflect's termination, only a sign hint. */
  readonly measuredPort1Reflect:Complex;readonly measuredPort2Reflect:Complex;
  readonly reflectOffsetM:number;readonly expectedReflectPhaseRad:number;
- readonly isolation:'resolved';readonly outputPlane:'thru-midpoint'|'thru-ends';
+ readonly isolation:'resolved'|'explicit-zero-assumption';readonly outputPlane:'thru-midpoint'|'thru-ends';
 }
 /** Experimental joint common eigenspace estimate, NOT NIST MultiCal or TUG
  * Takagi solver. No covariance weighting or uncertainty qualification.
@@ -28,11 +28,11 @@ export interface MultilineResearchInput extends MultilinePropagationInput{
  * Every line residual is retained; returned DUT values are research only. */
 export function prepareMultilineResearchTrl(input:MultilineResearchInput){
  const {lines,referenceOhms:z,measuredPort1Reflect:m,measuredPort2Reflect:n}=input;
- if(input.isolation!=='resolved'||!['thru-midpoint','thru-ends'].includes(input.outputPlane)||!Number.isFinite(input.reflectOffsetM)||!Number.isFinite(input.expectedReflectPhaseRad))throw Error('Explicit research reflect plane and isolation required');
+ if(!['resolved','explicit-zero-assumption'].includes(input.isolation)||!['thru-midpoint','thru-ends'].includes(input.outputPlane)||!Number.isFinite(input.reflectOffsetM)||!Number.isFinite(input.expectedReflectPhaseRad))throw Error('Explicit research reflect plane and isolation required');
  assertComplex(m);assertComplex(n);
  const prop=estimateMultilinePropagation(input);
  if(prop.status!=='estimated')throw Error('Insufficient uniquely resolved propagation pairs');
- const gamma=prop.gammaPerM,mt=chain(lines[0].measured,z),solve=prepareComplexMatrix(trans(mt)),J=[[zero,zero],[zero,zero]];
+ const gamma=prop.gammaPerM,mt=chain(lines[0].measured,z),solve=prepareComplexMatrix(trans(mt));let J=[[zero,zero],[zero,zero]];
  const samples:{index:number;ratio:ComplexMatrix;h:Complex;t:Complex;weight:number;determinantResidual:number}[]=[];
  const refused:{index:number;diagnostic:string}[]=[];
  let total=0;
@@ -48,8 +48,9 @@ export function prepareMultilineResearchTrl(input:MultilineResearchInput){
    const trace=scale(add(ratio[0][0],ratio[1][1]),.5);
    const v=ratio.map((row,j)=>row.map((x,k)=>j===k?sub(x,trace):x));
    const factor=scale(conjugate(h),weight);
-   for(let j=0;j<2;j++)for(let k=0;k<2;k++)J[j][k]=add(J[j][k],mul(factor,v[j][k]));
-   total+=energy;samples.push({index:i,ratio,h,t,weight,determinantResidual:magnitude(sub(det,one))});
+   const updated=J.map((row,j)=>row.map((x,k)=>add(x,mul(factor,v[j][k]))));
+   if(!Number.isFinite(total+energy))throw Error('Multiline joint weight overflow');
+   J=updated;total+=energy;samples.push({index:i,ratio,h,t,weight,determinantResidual:magnitude(sub(det,one))});
   }catch(e){refused.push({index:i,diagnostic:e instanceof Error?e.message:String(e)});}
  }
  if(samples.length<2||!Number.isFinite(total)||total<=0)throw Error('Require at least two usable non-thru lines');
@@ -68,6 +69,6 @@ export function prepareMultilineResearchTrl(input:MultilineResearchInput){
  const perLine=lines.map((l,i)=>{try{const p=exp(scale(gamma,-(l.lengthM-lines[0].lengthM)));return {index:i,lengthM:l.lengthM,maxComplexSResidual:maxDifference(correct(l.measured),[[zero,p],[p,zero]])};}catch(e){return {index:i,lengthM:l.lengthM,diagnostic:e instanceof Error?e.message:String(e)};}});
  const joint=samples.map(q=>{const model=j.map((row,i)=>row.map((x,k)=>add(mul(q.h,x),i===k?q.t:zero)));return {index:q.index,determinantResidual:q.determinantResidual,relativeRatioResidual:norm(q.ratio.map((r,i)=>r.map((x,k)=>sub(x,model[i][k]))))/Math.max(1,norm(q.ratio))};});
  const factor=input.outputPlane==='thru-ends'?exp(scale(gamma,-lines[0].lengthM)):one;
- const diagnostics={gammaPerM:{...gamma},weightedSpreadPerM:prop.weightedSpreadPerM,pairDiagnostics:prop.pairs,commonEigenvalue:root,usedLines:samples.length,refusedLines:refused,joint,perLine,solvedReflect:g,outputPlane:input.outputPlane,qualification:'RESEARCH_ONLY_NO_PHYSICAL_ACCURACY_CERTIFICATION' as const};
+ const diagnostics={gammaPerM:{...gamma},weightedSpreadPerM:prop.weightedSpreadPerM,pairDiagnostics:prop.pairs,commonEigenvalue:root,usedLines:samples.length,refusedLines:refused,joint,perLine,solvedReflect:g,isolation:input.isolation,reflectOffsetM:input.reflectOffsetM,outputPlane:input.outputPlane,qualification:'RESEARCH_ONLY_NO_PHYSICAL_ACCURACY_CERTIFICATION' as const};
  return {diagnostics,apply:(dut:ComplexMatrix)=>correct(dut).map(r=>r.map(x=>mul(x,factor)))};
 }
