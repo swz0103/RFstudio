@@ -7,10 +7,10 @@ from pathlib import Path
 import numpy as np
 from skrf.calibration import NISTMultilineTRL,unterminate
 ROOT=Path(__file__).resolve().parents[1]
-def compare_joint(lines,reflect,dut,absolute_lengths,reflect_offset,switch_terms=None):
+def compare_joint(lines,reflect,dut,absolute_lengths,reflect_offset,switch_terms=None,method='shortest-anchor',velocity=(1e8,2e8),er_est=5+0j):
     ref=NISTMultilineTRL(measured=[lines[0],reflect,*lines[1:]],Grefls=[-1],
                          l=list(absolute_lengths),refl_offset=[reflect_offset],
-                         ref_plane=0,er_est=5+0j,switch_terms=switch_terms)
+                         ref_plane=0,er_est=er_est,switch_terms=switch_terms)
     ref.run()
     expected=ref.apply_cal(dut).s
     def resolved(n):return unterminate(n,*switch_terms) if switch_terms is not None else n
@@ -19,7 +19,7 @@ def compare_joint(lines,reflect,dut,absolute_lengths,reflect_offset,switch_terms
     def matrix(v):return [[c(x) for x in row] for row in v]
     cases=[dict(lines=[dict(lengthM=l,measured=matrix(n.s[i])) for l,n in zip(absolute_lengths,lc)],
                 referenceOhms=float(lines[0].z0[i,0].real),frequencyHz=float(f),
-                phaseVelocityMin=1e8,phaseVelocityMax=2e8,
+                phaseVelocityMin=velocity[0],phaseVelocityMax=velocity[1],method=method,
                 measurementState='common-error-boxes-switch-terms-resolved',
                 isolation='explicit-zero-assumption',measuredPort1Reflect=c(rc.s[i,0,0]),
                 measuredPort2Reflect=c(rc.s[i,1,1]),reflectOffsetM=reflect_offset,
@@ -40,7 +40,7 @@ def compare_joint(lines,reflect,dut,absolute_lengths,reflect_offset,switch_terms
             if abs(s[1,0])>0 and abs(expected[i,1,0])>0:
                 e=float(20*np.log10(abs(s[1,0])/abs(expected[i,1,0])));db.append(abs(e));row['s21_delta_db']=e
         rows.append(row)
-    return dict(scope='research common eigenspace; held-out physical longest line; natural line impedance; zero isolation assumption; not formal qualification',
+    return dict(method=method,scope='research common eigenspace; external physical holdout; natural line impedance; zero isolation assumption; not formal qualification',
                 absolute_lengths_m=list(absolute_lengths),reflect_offset_m=reflect_offset,
                 points=len(dut),estimated=len(errors),refused=len(dut)-len(errors),
                 max_complex_s_error=max(errors,default=None),median_complex_s_error=float(np.median(errors)) if errors else None,

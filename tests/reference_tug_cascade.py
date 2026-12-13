@@ -39,3 +39,7 @@ with tempfile.TemporaryDirectory() as tmp:
  joint=compare_joint(lines[:5],short,lines[-1],[200e-6,450e-6,900e-6,1800e-6,3500e-6],0)
  (out/'tug-cascade-joint-research.json').write_text(json.dumps(joint,indent=2,allow_nan=False))
  print(json.dumps(dict(dataset='TU Graz Cascade joint research',**{k:v for k,v in joint.items() if k!='rows'})),flush=True)
+
+ alternative=compare_joint(lines[:5],short,lines[-1],[200e-6,450e-6,900e-6,1800e-6,3500e-6],0,None,method='all-pair-trace')
+ (out/'tug-cascade-all-pair-trace.json').write_text(json.dumps(alternative,indent=2,allow_nan=False))
+ print(json.dumps(dict(dataset='TU Graz cascade all-pair trace research',**{k:v for k,v in alternative.items() if k!='rows'})),flush=True)

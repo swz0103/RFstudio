@@ -205,6 +205,11 @@ def main():
                  rows=rows)
     (a.output/'rf-studio-multiline-research.json').write_text(json.dumps(product,indent=2,allow_nan=False))
     report['rf_studio_multiline_research']={k:v for k,v in product.items() if k!='rows'}
+    from reference_multiline_joint import compare_joint
+    alternative=compare_joint([network(f,data[name]) for name in LINES],network(f,data[REFLECT]),network(f,data[DUT]),
+                              [mm*1e-3 for mm in LINES.values()],0,switches,method='all-pair-trace',velocity=(2.8e8,3.1e8),er_est=1)
+    (a.output/'rf-studio-all-pair-trace.json').write_text(json.dumps(alternative,indent=2,allow_nan=False))
+    report['rf_studio_all_pair_trace']={k:v for k,v in alternative.items() if k!='rows'}
     print(json.dumps(report, indent=2, allow_nan=False))
     (a.output / "report.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
 
