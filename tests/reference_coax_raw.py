@@ -145,6 +145,11 @@ with tempfile.TemporaryDirectory() as tmp:
           known_standard_evidence='Published characterized METAS SRM standards',
           reference_plane_evidence='Original measured connector reference')
  a,b=mature_solve(cfg);assert all(b['valid'])
+ assert b['directional_measurement_evidence']==cfg['directional_measurement_evidence']
+ obs=b['isolation_observation']
+ assert obs['state']=='explicit-zero' and obs['source_sha256'] is None
+ assert obs['measured_ri'] is None and obs['shared_matched_load_role'] is None
+
  # Software boundary regression on actual source bytes, not a measured isolation.
  np.testing.assert_array_equal(np.asarray(b['raw_dut_ri']),np.stack((hold.real,hold.imag),axis=-1))
  for reuse in [dict(state='measured',path=cfg['measured_thrus'][0]),
