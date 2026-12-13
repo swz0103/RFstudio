@@ -26,26 +26,36 @@ type Sample={f:number;s:Complex[]};
 function read(n:NetworkView,p:number,min:number,max:number){const z=n.z0[0]?.re,N=n.freqHz.length;if(n.ports!==p||n.waveDef!=='power'||n.z0.length!==p||!Number.isFinite(z)||z<=0||n.z0.some(v=>v.re!==z||v.im!==0)||!N||N>50000||n.data.length!==2*N*p*p||n.mask.length!==N*p*p||!Number.isFinite(min)||!Number.isFinite(max)||min<0||max<min)throw Error('Invalid fit input / range / Z0');
  const out:Sample[]=[];let prev=-Infinity;for(let i=0;i<N;i++){const f=n.freqHz.at(i)!;if(!Number.isFinite(f)||f<=prev||f<0)throw Error('Invalid frequency grid');prev=f;if(f<min||f>max||f===0)continue;const s=[];for(let j=0;j<p*p;j++){const k=i*p*p+j,re=n.data.at(2*k)!,im=n.data.at(2*k+1)!;if(!n.mask.at(k)||!Number.isFinite(re)||!Number.isFinite(im))throw Error('Invalid sample within fit range');s.push(c(re,im));}out.push({f,s});}if(out.length<4)throw Error('At least four positive frequency samples required');return {z,out};}
 /** Centered/scaled, reorthogonalized QR. Return Hz-based SI coefficients. */
-function polyfit(f:number[],y:number[],order:number):number[]{
+function preparePolyfit(f:number[],order:number){
  const center=(f[0]+f[f.length-1])/2,span=(f[f.length-1]-f[0])/2;if(!(span>0))throw Error('Frequency span is zero');
  const x=f.map(v=>(v-center)/span),q:number[][]=[],r=Array.from({length:order+1},()=>Array(order+1).fill(0)),dot=(a:number[],b:number[])=>a.reduce((s,v,i)=>s+v*b[i],0);
  for(let j=0;j<=order;j++){let v=x.map(t=>t**j);for(let pass=0;pass<2;pass++)for(let i=0;i<j;i++){const d=dot(q[i],v);r[i][j]+=d;v=v.map((t,k)=>t-d*q[i][k]);}const norm=Math.sqrt(dot(v,v));if(norm<1e-10*Math.sqrt(x.length))throw Error('Polynomial fit rank deficient');r[j][j]=norm;q.push(v.map(t=>t/norm));}
+ return (y:number[]):number[]=>{
  const a=q.map(v=>dot(v,y));for(let i=order;i>=0;i--){for(let j=i+1;j<=order;j++)a[i]-=r[i][j]*a[j];a[i]/=r[i][i];}
  const result=[0,0,0,0],choose=[[1],[1,1],[1,2,1],[1,3,3,1]];for(let j=0;j<=order;j++)for(let k=0;k<=j;k++)result[k]+=a[j]*choose[j][k]*(-center/span)**(j-k)/span**k;if(!result.every(Number.isFinite))throw Error('Nonfinite polynomial');return result;
+ };
 }
 const evalPoly=(a:number[],f:number)=>a.reduceRight((s,v)=>s*f+v,0);
 function report(kind:KitKind,offset:KitOffset,z:number,data:Sample[],parametersSI:Record<string,number>,model:(f:number,index:number)=>Complex[],limit:number,includeRows=true){
- let maxError=0,sum=0,count=0;const rows:{frequencyHz:number;observed:Complex[];modeled:Complex[]}[]=[];for(let i=0;i<data.length;i++){const q=data[i],modeled=model(q.f,i);for(let j=0;j<q.s.length;j++){const e=magnitude(sub(q.s[j],modeled[j]));maxError=Math.max(maxError,e);sum+=e*e;count++;}if(includeRows)rows.push({frequencyHz:q.f,observed:q.s,modeled});}
+ let maxError=0,sum=0,count=0;const rows:{frequencyHz:number;observed:Complex[];modeled:Complex[]}[]=[];for(let i=0;i<data.length;i++){const q=data[i],modeled=model(q.f,i);for(let j=0;j<q.s.length;j++){const e=magnitude(sub(q.s[j],modeled[j]));maxError=Math.max(maxError,e);sum+=e*e;count++;}if(includeRows)rows.push({frequencyHz:q.f,observed:q.s.map(v=>({...v})),modeled:modeled.map(v=>({...v}))});}
  return {kind,offset,referenceZ0:z,minHz:data[0].f,maxHz:data[data.length-1].f,points:data.length,parametersSI,maxError,rmsError:Math.sqrt(sum/count),accepted:maxError<=limit,maxAllowedError:limit,rows};
 }
 function limitCheck(limit:number){if(!Number.isFinite(limit)||limit<=0||limit>=1)throw Error('Invalid fit tolerance');}
 /** Fixed, explicit offsets: do not infer delay and parasitics jointly from one S1P. */
 export function fitReflectionKit(n:NetworkView,kind:'open'|'short'|'load',o:KitOffset,order:number,min:number,max:number,limit:number,includeRows=true){
- validate(o);limitCheck(limit);if(!Number.isInteger(order)||order<0||order>3)throw Error('Invalid polynomial order');
- const {z,out}=read(n,1,min,max),f=out.map(q=>q.f),lines=out.map(q=>kitLine(q.f,o,z)),g=out.map((q,i)=>terminal(q.s[0],lines[i]));
+ return prepareReflectionKit(n,kind,order,min,max,limit)(o,includeRows);
+}
+/** Caller-scoped immutable grid and QR basis, reused for candidate offsets.
+ * Every candidate still computes the full complex model and residuals. */
+export function prepareReflectionKit(n:NetworkView,kind:'open'|'short'|'load',order:number,min:number,max:number,limit:number){
+ limitCheck(limit);if(!['open','short','load'].includes(kind)||!Number.isInteger(order)||order<0||order>3)throw Error('Invalid reflection model / polynomial order');
+ const {z,out}=read(n,1,min,max),f=out.map(q=>q.f),fit=kind==='load'?undefined:preparePolyfit(f,order);
+ return (o:KitOffset,includeRows=true)=>{
+ validate(o);const lines=out.map(q=>kitLine(q.f,o,z)),g=out.map((q,i)=>terminal(q.s[0],lines[i]));
  if(kind==='load'){const Z=g.map(v=>div(scale(add(one,v),z),sub(one,v))),R=Z.reduce((a,b)=>a+b.re,0)/f.length,X=Z.reduce((a,b)=>a+b.im,0)/f.length;if(R<0)throw Error('Nonpassive fitted Load');return report(kind,o,z,out,{loadRealOhm:R,loadImagOhm:X},(_hz,i)=>[embed(div(c(R-z,X),c(R+z,X)),lines[i])],limit,includeRows);}
- const y=g.map((v,i)=>kind==='open'?div(sub(one,v),scale(add(one,v),z)).im/(2*Math.PI*f[i]):div(scale(add(one,v),z),sub(one,v)).im/(2*Math.PI*f[i])),a=polyfit(f,y,order),prefix=kind==='open'?'C':'L';
+ const y=g.map((v,i)=>kind==='open'?div(sub(one,v),scale(add(one,v),z)).im/(2*Math.PI*f[i]):div(scale(add(one,v),z),sub(one,v)).im/(2*Math.PI*f[i])),a=fit!(y),prefix=kind==='open'?'C':'L';
  return report(kind,o,z,out,Object.fromEntries(a.map((v,i)=>[prefix+i,v])),(hz,i)=>{const v=evalPoly(a,hz),q=kind==='open'?c(0,2*Math.PI*hz*v*z):c(0,2*Math.PI*hz*v/z);return [embed(kind==='open'?div(sub(one,q),add(one,q)):div(sub(q,one),add(q,one)),lines[i])];},limit,includeRows);
+ };
 }
 /** Local damped least-squares fit on up to 256 samples; validate ALL selected points.
  * Initial delay must be near physical phase branch; no global optimum claim. */

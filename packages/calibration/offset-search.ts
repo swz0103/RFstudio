@@ -1,5 +1,5 @@
 import type {Network,NetworkView} from '../model/network';
-import {fitReflectionKit,type KitOffset} from './kit-fit';
+import {fitReflectionKit,prepareReflectionKit,type KitOffset} from './kit-fit';
 export interface OffsetBounds {minDelayPs:number;maxDelayPs:number;minLoss:number;maxLoss:number;offsetZ0:number;minZ0?:number;maxZ0?:number}
 export const OFFSET_SEARCH_VERSION=2;
 type Kind='open'|'short'|'load';
@@ -21,8 +21,9 @@ export function searchReflectionOffset(n:NetworkView,kind:Kind,seed:KitOffset,b:
  const count=Math.min(129,selected.length),ix=Array.from({length:count},(_,i)=>selected[Math.round(i*(selected.length-1)/(count-1))]);
  const small:Network={ports:1,waveDef:n.waveDef,z0:n.z0.map(v=>({...v})),freqHz:Float64Array.from(ix,i=>n.freqHz.at(i)!),data:Float64Array.from(ix.flatMap(i=>[n.data.at(2*i)!,n.data.at(2*i+1)!])),mask:new Uint8Array(count).fill(1),sourceId:''};
  type Candidate={offset:KitOffset;sampleRms:number;sampleMax:number};
+ const sampleFit=prepareReflectionKit(small,kind,order,min,max,limit),fullFit=prepareReflectionKit(n,kind,order,min,max,limit);
  const candidates:Candidate[]=[],seen=new Set<string>();
- const trial=(delayPs:number,lossGohmPerS:number,offsetZ0:number)=>{const offset={delayPs,lossGohmPerS,offsetZ0},key=JSON.stringify(offset);if(seen.has(key))return;seen.add(key);try{const q=fitReflectionKit(small,kind,offset,order,min,max,limit,false);if(Number.isFinite(q.rmsError))candidates.push({offset,sampleRms:q.rmsError,sampleMax:q.maxError});}catch{/* singular / inadmissible candidates cannot win */}};
+ const trial=(delayPs:number,lossGohmPerS:number,offsetZ0:number)=>{const offset={delayPs,lossGohmPerS,offsetZ0},key=JSON.stringify(offset);if(seen.has(key))return;seen.add(key);try{const q=sampleFit(offset,false);if(Number.isFinite(q.rmsError))candidates.push({offset,sampleRms:q.rmsError,sampleMax:q.maxError});}catch{/* singular / inadmissible candidates cannot win */}};
  const clamp=(v:number,a:number,b:number)=>Math.min(b,Math.max(a,v));
  const seedOffset={delayPs:clamp(seed.delayPs,d0,d1),lossGohmPerS:clamp(seed.lossGohmPerS,l0,l1),offsetZ0:clamp(seed.offsetZ0,z0,z1)};trial(seedOffset.delayPs,seedOffset.lossGohmPerS,seedOffset.offsetZ0);
  const zs=z0===z1?[z0]:Array.from({length:5},(_,i)=>z0+(z1-z0)*i/4);
@@ -45,7 +46,7 @@ export function searchReflectionOffset(n:NetworkView,kind:Kind,seed:KitOffset,b:
  // Include the best candidate at each Z0 boundary, even when its sampled rank is poor.
  for(const boundary of [z0,z1]){const v=candidates.find(q=>q.offset.offsetZ0===boundary);if(v&&!finalists.includes(v))finalists.push(v);}
  let best:Fit|undefined=fixed?.best;const full:{offset:KitOffset;maxError:number;rmsError:number;accepted:boolean}[]=fixed?[{offset:fixed.best.offset,maxError:fixed.best.maxError,rmsError:fixed.best.rmsError,accepted:fixed.best.accepted}]:[];
- for(const a of finalists){if(full.some(q=>q.offset.delayPs===a.offset.delayPs&&q.offset.lossGohmPerS===a.offset.lossGohmPerS&&q.offset.offsetZ0===a.offset.offsetZ0))continue;try{const q=fitReflectionKit(n,kind,a.offset,order,min,max,limit);full.push({offset:q.offset,maxError:q.maxError,rmsError:q.rmsError,accepted:q.accepted});if(!best||q.maxError<best.maxError||q.maxError===best.maxError&&q.rmsError<best.rmsError)best=q;}catch{/* full-grid invalid */}}
+ for(const a of finalists){if(full.some(q=>q.offset.delayPs===a.offset.delayPs&&q.offset.lossGohmPerS===a.offset.lossGohmPerS&&q.offset.offsetZ0===a.offset.offsetZ0))continue;try{const q=fullFit(a.offset);full.push({offset:q.offset,maxError:q.maxError,rmsError:q.rmsError,accepted:q.accepted});if(!best||q.maxError<best.maxError||q.maxError===best.maxError&&q.rmsError<best.rmsError)best=q;}catch{/* full-grid invalid */}}
  if(!best)throw Error('No full-grid offset candidate');
  const accepted=full.filter(q=>q.accepted),acceptedZ0Range=accepted.length?{min:Math.min(...accepted.map(q=>q.offset.offsetZ0)),max:Math.max(...accepted.map(q=>q.offset.offsetZ0))}:null;
  return {best,bounds:{...b,minZ0:z0,maxZ0:z1},samplePoints:count,evaluated:seen.size+(fixed?.evaluated??0),fixedBaseline:fixed?{offset:fixed.best.offset,maxError:fixed.best.maxError,rmsError:fixed.best.rmsError,accepted:fixed.best.accepted}:null,finalists:full,acceptedZ0Range,z0Mode:z0===z1?'fixed':'bounded',scope:'bounded candidate search; accepted range describes tested finalists only, not uncertainty; uniqueness not established'};

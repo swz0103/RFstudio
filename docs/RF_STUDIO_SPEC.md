@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.46（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.47（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -346,6 +346,8 @@ C07 experimental multiline sweep: distinct source IDs, 3–16 lengths, exact ref
 C SOLT frequency-major batch 1–16 DUTs: solve standards once/frequency, independent result ownership and invalid rows, exact-grid existing guards; single API delegates. E 10k×5 SOLT paired benchmark; actual CI49067940160 complex fast path deembed 50k 3803.227→1581.476ms (-58.42%), 10k -55.65%, single TRL -48.72%, repeat TRL -51.71%, SOLT 50k -3.52% (not target), unchanged digests; deployment failed. F Cascade CI49068602451 estimated 750/750, gamma median 1.7617/m max61.6879/m; research only. Added tier2 ten pinned files, all ten triplets and two withheld physical standards each, independent scikit-rf and wave SVD. Raw coax SRM corpus identified for next expansion (doi:10.1109/TIM.2024.3350124), not yet executed. No new dependencies. 
 
 F raw coax corpus pinned SRM rev0141813e: 11 zip archives (raw directional S-parameters, mean of actual repeated measurements), 6 characterized standard files; exact common-grid only, no interpolation, separate port driven reflections, two independent SOL verification standards mismatch/offset short; known nonideal thru 12-term solve and held-out repeat of same thru vs independent wave model. Isolation explicitly zero assumption; not independent full two-port DUT or SRM implementation. Per-frequency failures and nominal deviation preserved. Browser/core CI timeout 40 min to accommodate added verification, no test bypass. Data execution pending; paper DOI 10.1109/TIM.2024.3350124. 
+
+C Cal Kit prepared reflection fit: immutable measured-grid snapshot and reorthogonalized polynomial QR basis reused across offset candidates. Full complex model/residual and candidate order retained, returned row values copied to prevent mutation of prepared state; existing API delegates. E uses existing paired kit-offset benchmarks and exact digest, no measured gain claimed yet. F six characterized coax files across 0.1–6,6–18,18–40,0.1–40 GHz, alternate frequency holdouts, orders 0–3 for open/short, independent DistributedCircuit reconstruction; report all model failures, not independent hardware or absolute uncertainty. Latest actual CI49068841151 MPI 750/750 gamma median .841356/m max52.876239/m; Cascade 750/750 median1.761723/m max61.687945/m, research only. Prepared LU CI49068602451 repeat TRL median -15.87%, p95 -37.12%, RSS +11.25%, digest same; not 30% target. Prior SOLT batch unit stage passed CI49069304023; raw coax numeric report pending. No new dependencies.
 
 ## 11. 依賴導向的開發順序
 

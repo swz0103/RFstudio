@@ -1,0 +1,62 @@
+"""Cross-band and interleaved frequency holdout of characterized standards.
+Held-out points are not independent physical hardware. Never accept a model
+from training residual alone; all selected original frequencies are evaluated.
+Independent model reconstruction uses scikit-rf DistributedCircuit."""
+import json,hashlib,urllib.request,urllib.parse,subprocess,tempfile
+from pathlib import Path
+import numpy as np
+import skrf as rf
+from skrf.media import DistributedCircuit
+ROOT=Path(__file__).resolve().parents[1]
+REV='0141813e80e4376f3129e9cd9efb169f536cc944'
+FILES={
+ 'open(f)_101165.s1p':('open','df0b62dd407c24cf167f39791b75c488bcdc56dd',19),
+ 'short(f)_101180.s1p':('short','a94ed915f2fe98e5546f951f63b71252b28ee3de',19),
+ 'match(f)_101170.s1p':('load','27dd4b4bec611629c2fcf46490fef436565ec41b',0),
+ 'Thru(ff)_101504.s2p':('thru','643eeea65e8b2ba4d8a51e85402ece7d0ef5fff6',78),
+ 'MISMATCH_FEMALE_ZVZ429_1319.1360.00_101170.s1p':('load','52d0f63d5c90bdfe0f61294d3c6b7137c8f940f0',0),
+ 'OFFSET_SHORT_FEMALE_ZVZ429_1319.1347.00_101183.s1p':('short','0620702ec0781114fd76e33ac77473a90b9b5970',40)}
+def reconstruct(q,freq):
+ f=freq.f;o=q['offset'];t=o['delayPs']*1e-12;z=o['offsetZ0'];zr=q['referenceZ0']
+ if t:
+  R=o['lossGohmPerS']*1e9*t*np.sqrt(f/1e9);line=DistributedCircuit(frequency=freq,R=R,L=t*z+R/(2*np.pi*f),C=t/z,G=0,z0_port=zr).line(1,'m')
+ else:
+  s=np.zeros((len(f),2,2),complex);s[:,0,1]=s[:,1,0]=1;line=rf.Network(frequency=freq,s=s,z0=zr)
+ if q['kind']=='thru':return line.s
+ p=q['parametersSI'];kind=q['kind']
+ if kind=='load':
+  zz=complex(p['loadRealOhm'],p['loadImagOhm']);g=np.full(len(f),(zz-zr)/(zz+zr))
+ else:
+  prefix='C' if kind=='open' else 'L';v=np.polynomial.polynomial.polyval(f,[p[prefix+str(i)] for i in range(4)])
+  u=1j*2*np.pi*f*v*(zr if kind=='open' else 1/zr);g=(1-u)/(1+u) if kind=='open' else (u-1)/(u+1)
+ return (line**rf.Network(frequency=freq,s=g[:,None,None],z0=zr)).s
+js="""const fs=require('node:fs'),{parseTouchstone}=require('./build/packages/parsers/touchstone'),{fitReflectionKit,fitThruKit,evaluateKitModel}=require('./build/packages/calibration/kit-fit');const p=JSON.parse(fs.readFileSync(0,'utf8'));const read=x=>parseTouchstone(x,fs.readFileSync(x,'utf8'));try{const n=read(p.train),full=read(p.full),q=p.kind==='thru'?fitThruKit(n,p.seed,p.min,p.max,.01):fitReflectionKit(n,p.kind,p.seed,p.order,p.min,p.max,.01);const all=evaluateKitModel(full,p.kind,q.offset,q.parametersSI,p.min,p.max,.01);process.stdout.write(JSON.stringify({train:{points:q.points,maxError:q.maxError,accepted:q.accepted},full:all}));}catch(e){process.stdout.write(JSON.stringify({diagnostic:e.message}));}"""
+with tempfile.TemporaryDirectory() as tmp:
+ tmp=Path(tmp);report={}
+ for name,(kind,sha,delay) in FILES.items():
+  url='https://raw.githubusercontent.com/ZiadHatab/srm-calibration/'+REV+'/Coaxial_40ghz_measurements/'+urllib.parse.quote(name)
+  with urllib.request.urlopen(url,timeout=60) as response:data=response.read(2*1024*1024+1)
+  assert len(data)<=2*1024*1024 and hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==sha
+  path=tmp/name;path.write_bytes(data);n=rf.Network(str(path));results=[]
+  for lo,hi in [(1e8,6e9),(6e9,18e9),(18e9,40e9),(1e8,40e9)]:
+   ix=np.flatnonzero((n.f>=lo)&(n.f<=hi))
+   if len(ix)<8:results.append(dict(band_Hz=[lo,hi],status='insufficient-points'));continue
+   sel=ix[::2];held=ix[1::2]
+   train=tmp/('training.s'+str(n.nports)+'p');n[sel].write_touchstone(str(train))
+   for order in ([0,1,2,3] if kind in ['open','short'] else [0]):
+    payload=dict(train=str(train),full=str(path),kind=kind,seed=dict(delayPs=delay,lossGohmPerS=.5,offsetZ0=50),order=order,min=lo,max=hi)
+    r=json.loads(subprocess.check_output(['node','-e',js],cwd=ROOT,input=json.dumps(payload).encode()))
+    row=dict(band_Hz=[lo,hi],order=order,train_points=len(sel),holdout_points=len(held),scope='explicit approximate seed; not manufacturer offset')
+    if 'diagnostic' in r:row.update(status='refused',diagnostic=r['diagnostic']);results.append(row);continue
+    q=r['full'];model=np.array([[complex(v['re'],v['im']) for v in x['modeled']] for x in q['rows']]).reshape(-1,n.nports,n.nports)
+    np.testing.assert_array_equal([x['frequencyHz'] for x in q['rows']],n.f[ix])
+    independent=reconstruct(q,rf.Frequency.from_f(n.f[ix],unit='hz'))
+    np.testing.assert_allclose(model,independent,rtol=1e-8,atol=1e-10)
+    errors=np.max(np.abs(model-n.s[ix]),axis=(1,2));holdout=float(np.max(errors[1::2]));full=float(np.max(errors))
+    assert abs(full-q['maxError'])<1e-9 and q['accepted']==(q['maxError']<=.01)
+    row.update(status='pass' if q['accepted'] else 'model-rejected',train_max_error=r['train']['maxError'],holdout_max_error=holdout,full_max_error=full,independent_max_error=float(np.max(np.abs(model-independent))),parametersSI=q['parametersSI'],offset=q['offset'])
+    results.append(row)
+  report[name]=dict(url=url,git_blob=sha,sha256=hashlib.sha256(data).hexdigest(),original_points=len(n),results=results)
+ out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True);(out/'kit-broadband-holdout.json').write_text(json.dumps(report,indent=2,allow_nan=False))
+ rows=[r for q in report.values() for r in q['results']]
+ print(json.dumps(dict(dataset='characterized coax standards broadband holdout',files=len(report),cases=len(rows),pass_count=sum(r['status']=='pass' for r in rows),model_rejected=sum(r['status']=='model-rejected' for r in rows),refused=sum(r['status']=='refused' for r in rows),max_independent_error=max((r['independent_max_error'] for r in rows if 'independent_max_error' in r),default=None))),flush=True)
