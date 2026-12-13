@@ -26,14 +26,16 @@
       ],
       "basis": [
         "Kurokawa DOI 10.1109/TMTT.1965.1125964",
-        "Marks/Williams DOI 10.6028/jres.097.024"
+        "Marks/Williams DOI 10.6028/jres.097.024",
+        "Bockelman/Eisenstadt 1995 DOI 10.1109/22.392911"
       ],
       "evidence": [
         "nist-calnet-reference.json",
-        "measured-active-analysis.json"
+        "measured-active-analysis.json",
+        "measured-four-port.json"
       ],
-      "status": "partial measured evidence",
-      "gap": "Absolute impedance and multiport >2 measured references absent."
+      "status": "partial measured evidence; S4P and mixed-mode independent revalidation pending",
+      "gap": "Four-port TE measured numerical comparison pending after previous cascade chain-oracle disagreement; no independent assembled physical holdout, complex/unequal references or generalized mixed-mode impedance qualification."
     },
     {
       "family": "two-port-connection",
