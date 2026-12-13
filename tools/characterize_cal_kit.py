@@ -11,7 +11,8 @@ import json
 from pathlib import Path
 import numpy as np
 import scipy
-from scipy.optimize import least_squares
+from scipy.optimize import least_squares, minimize
+from types import SimpleNamespace
 import skrf as rf
 from skrf.media import DistributedCircuit
 from calibration_engine import require, evidence, read_network, positive, complex_json, write_verified_touchstone
@@ -158,10 +159,51 @@ def fit(config, base_dir=None):
         require(np.isfinite(seed).all(),"Invalid training-only initial coefficients")
         return np.clip(seed,lower,upper)
 
+    objective=config.get("fit_objective","least-squares")
+    require(objective in ("least-squares","minimax-training"),"Unsupported explicit fitting objective")
+    # Optional bounded Chebyshev (epigraph) fit, using SciPy SLSQP:
+    # https://docs.scipy.org/doc/scipy/reference/optimize.minimize-slsqp.html
+    # Minimize t subject to |S_model-S_observed|^2 / tolerance^2 <= t
+    # on TRAINING complex samples only. No holdout selection or fallback.
+    # Same Keysight model and unchanged full-grid acceptance gate.
+    def optimize_partition(partition,seed):
+        fun=lambda x:residual(x,partition)
+        ls=least_squares(fun,seed,bounds=(lower,upper),method="trf",
+                         jac="3-point",x_scale="jac",loss="linear",
+                         ftol=1e-12,xtol=1e-12,gtol=1e-12,max_nfev=300)
+        if objective=="least-squares":
+            return ls
+        require(int(partition.sum())*observed.shape[1]*observed.shape[2]<=8192,
+                "Minimax training capacity exceeded; use explicit narrower fit band or least-squares")
+        def squared(x):
+            r=fun(x)/limit
+            a,b=np.split(r,2)
+            return a*a+b*b
+        t0=float(squared(ls.x).max())
+        q=minimize(lambda v:float(v[-1]),np.r_[ls.x,t0],
+                   method="SLSQP",jac=lambda v:np.r_[np.zeros(len(ls.x)),1.],
+                   bounds=list(zip(lower,upper))+[(0.,None)],
+                   constraints=[{"type":"ineq","fun":lambda v:v[-1]-squared(v[:-1])}],
+                   options={"ftol":1e-10,"maxiter":300})
+        require(np.isfinite(q.x).all(),"Nonfinite minimax solution")
+        # Obtain the ordinary complex residual Jacobian at the candidate
+        # using the public mature TRF API, without taking an optimization step.
+        # TRF may move bound-active variables infinitesimally inside bounds;
+        # use its returned x consistently for all diagnostics and export.
+        probe=least_squares(fun,q.x[:-1],bounds=(lower,upper),method="trf",
+                            jac="3-point",x_scale="jac",max_nfev=1)
+        peak=float(squared(probe.x).max())
+        feasible=peak<=float(q.x[-1])+1e-7*max(1.,abs(float(q.x[-1])))
+        return SimpleNamespace(x=probe.x,jac=probe.jac,active_mask=probe.active_mask,
+            success=bool(q.success and feasible and peak<=t0+1e-7*max(1.,t0)),
+            message=str(q.message),nfev=int(ls.nfev+q.nfev+probe.nfev),
+            minimax=dict(initial_training_max=float(np.sqrt(t0)*limit),
+                         final_training_max=float(np.sqrt(peak)*limit),
+                         epigraph=float(q.x[-1]),feasible=bool(feasible),
+                         slsqp_success=bool(q.success),iterations=int(q.nit),
+                         scope="Training-only local constrained optimization; not global optimality"))
     primary_initial=partition_seed(train)
-    opt=least_squares(residual,primary_initial,bounds=(lower,upper),method="trf",
-                      jac="3-point",x_scale="jac",loss="linear",
-                      ftol=1e-12,xtol=1e-12,gtol=1e-12,max_nfev=300)
+    opt=optimize_partition(train,primary_initial)
     modeled=model(opt.x)
     require(np.isfinite(modeled).all(),"Nonfinite fitted response")
     errors=np.abs(modeled-observed)
@@ -185,9 +227,7 @@ def fit(config, base_dir=None):
     stability=None
     if config.get("diagnose_parameter_stability",False):
         other_initial=partition_seed(hold)
-        other=least_squares(lambda x:residual(x,hold),other_initial,bounds=(lower,upper),method="trf",
-                           jac="3-point",x_scale="jac",loss="linear",
-                           ftol=1e-12,xtol=1e-12,gtol=1e-12,max_nfev=300)
+        other=optimize_partition(hold,other_initial)
         other_model=model(other.x)
         require(np.isfinite(other_model).all(),"Nonfinite alternate partition model")
         other_sv=np.linalg.svd(other.jac,compute_uv=False)
@@ -230,12 +270,13 @@ def fit(config, base_dir=None):
     # Full rank and convergence are necessary, not sufficient, for identifying parameters.
     accepted=bool(opt.success and rank==len(opt.x) and rcond>=np.sqrt(np.finfo(float).eps)
                   and maximum<=limit)
-    report=dict(kind=kind,engine="scipy.optimize.least_squares:trf",
+    report=dict(kind=kind,engine="scipy.optimize.least_squares:trf" if objective=="least-squares" else "scipy.optimize.minimize:SLSQP",
+                fit_objective=objective,minimax=getattr(opt,"minimax",None),
                 scipy=scipy.__version__,skrf=rf.__version__,source_sha256=sha,
                 characterization_evidence=proof,reference_plane_evidence=plane,
                 fixed_offset_evidence=offset_proof,reflection_offset_fit_evidence=offset_fit_evidence,
                 offset_fit_mode="bounded-joint" if len(free) else "thru" if kind=="thru" else "fixed",
-                settings={"band_hz":[lo,hi],"polynomial_order":config.get("order"),"initial_offset":config["offset_ps_loss_gohm_s_z0"],"thru_bounds":config.get("thru_bounds"),"reflection_offset_fit":offset_fit,"initialization":initialization,"minimum_scaled_jacobian_rcond":float(np.sqrt(np.finfo(float).eps))},
+                settings={"band_hz":[lo,hi],"polynomial_order":config.get("order"),"initial_offset":config["offset_ps_loss_gohm_s_z0"],"thru_bounds":config.get("thru_bounds"),"reflection_offset_fit":offset_fit,"initialization":initialization,"fit_objective":objective,"minimum_scaled_jacobian_rcond":float(np.sqrt(np.finfo(float).eps))},
                 offset=dict(delayPs=float(offset[0]),lossGohmPerS=float(offset[1]),offsetZ0=float(offset[2])),
                 referenceZ0=z,parametersSI=params,minHz=float(f[0]),maxHz=float(f[-1]),
                 points=len(f),train_points=int(train.sum()),holdout_points=int(hold.sum()),
