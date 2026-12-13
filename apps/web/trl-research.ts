@@ -98,14 +98,28 @@ function initMultilineResearch(access:Access):()=>void{
  const nativeReflectFormat=document.createElement('select');nativeReflectFormat.id='mtrlLocalReflectFormat';nativeReflectFormat.append(new Option('完整雙埠 Reflect S2P','paired-s2p'),new Option('兩個獨立 Reflect S1P','separate-s1p'));const formatLabel=document.createElement('label');formatLabel.textContent='本機 Reflect 量測格式';formatLabel.append(nativeReflectFormat);local.append(formatLabel);
  const nativePaired=document.createElement('select');nativePaired.id='mtrlLocalPairedReflect';const pairedLabel=document.createElement('label');pairedLabel.textContent='本機完整雙埠 Reflect 原始檔';pairedLabel.append(nativePaired);local.append(pairedLabel);
  const nativeEr=localField('mtrlLocalEr','獨立有效介電常數估值','number'),nativeOffset=localField('mtrlLocalReflectOffset','Reflect offset (mm，相對最短線兩端，負值朝 VNA)','number'),nativePlane=localField('mtrlLocalPlane','本機輸出參考平面證據');nativeOffset.value='0';nativePlane.maxLength=500;
+ const nativeModel=document.createElement('select');nativeModel.id='mtrlLocalReferenceModel';nativeModel.append(new Option('獨立常數實數 Line Z0','characterized-constant-real'),new Option('NIST TEM 已知 C0／G=0','tem-capacitance-per-length'));const modelLabel=document.createElement('label');modelLabel.textContent='本機參考阻抗模型';modelLabel.append(nativeModel);local.append(modelLabel);
+ const nativeC0=localField('mtrlLocalC0','獨立單位長度電容 C0 (pF/m)','number'),nativeC0Evidence=localField('mtrlLocalC0Evidence','C0 特性與 TEM 模型證據'),nativeC0Attest=localField('mtrlLocalC0Attest','確認 C0 已知、TEM 且 G=0 假設適用','checkbox');nativeC0Evidence.maxLength=500;
+ const nativeStart=localField('mtrlLocalBandStartGHz','本機選定頻帶起點 (GHz；選填)','number'),nativeStop=localField('mtrlLocalBandStopGHz','本機選定頻帶終點 (GHz；選填)','number');
+ function updateNativeReference(){const useC0=nativeMethod.value==='nist-mtrl'&&nativeModel.value==='tem-capacitance-per-length';nativeC0.disabled=nativeC0Evidence.disabled=nativeC0Attest.disabled=!useC0;nativeModel.options[1].disabled=nativeMethod.value!=='nist-mtrl';nativeC0Attest.checked=false;}
+ nativeMethod.onchange=()=>{if(nativeMethod.value!=='nist-mtrl')nativeModel.value='characterized-constant-real';updateNativeReference();};
+ nativeModel.onchange=updateNativeReference;nativeC0.oninput=nativeC0Evidence.oninput=()=>{nativeC0Attest.checked=false;};updateNativeReference();
  const nativeJob=document.createElement('button');nativeJob.type='button';nativeJob.id='mtrlLocalJob';nativeJob.textContent='匯出 scikit-rf 本機 mTRL 工作檔';local.append(nativeJob);refStatus.after(local);
  nativeJob.onclick=()=>{try{
-  if(!attest.checked||!refAttest.checked||!n())throw Error('先確認量測條件及獨立 Line Z0');
+  const useC0=nativeModel.value==='tem-capacitance-per-length';
+  if(!attest.checked||!n()||(useC0?!nativeC0Attest.checked:!refAttest.checked))throw Error('先確認量測條件及所選獨立參考阻抗模型');
+  if(useC0&&nativeMethod.value!=='nist-mtrl')throw Error('TEM C0 模型僅適用 NIST mTRL');
   const read=(q:HTMLInputElement)=>{if(!q.value.trim()||!Number.isFinite(Number(q.value)))throw Error('Invalid '+q.id);return Number(q.value);};
-  const src=localJobSources(access.sources()),ls=lengths.slice(0,n()).map(q=>read(q)/1000),er=read(nativeEr),off=read(nativeOffset)/1000,nZ=read(natural),tZ=read(target);
-  if(ls[0]<0||ls.some((x,i)=>i>0&&x<=ls[i-1])||er<=0||nZ<=0||tZ<=0||ls[0]>0&&plane.value!=='thru-ends')throw Error('Line 須依實體長度遞增；非零短線須選 Thru ends；阻抗與介電常數須有效');
+  const src=localJobSources(access.sources()),ls=lengths.slice(0,n()).map(q=>read(q)/1000),er=read(nativeEr),off=read(nativeOffset)/1000,nZ=useC0?undefined:read(natural),tZ=read(target);
+  if(ls[0]<0||ls.some((x,i)=>i>0&&x<=ls[i-1])||er<=0||(nZ!==undefined&&nZ<=0)||tZ<=0||ls[0]>0&&plane.value!=='thru-ends')throw Error('Line 須依實體長度遞增；非零短線須選 Thru ends；阻抗與介電常數須有效');
   if(!['resolved','explicit-zero-assumption'].includes(iso.value)||!['resolved','measured'].includes(sw.value))throw Error('Explicit measurement state required');
-  const job={method:nativeMethod.value,dut:src(dut.value,2),lines:sources.slice(0,n()).map(q=>src(q.value,2)),lengths_m:ls,reflect_input:nativeReflectFormat.value,reflect:nativeReflectFormat.value==='paired-s2p'?src(nativePaired.value,2):[src(r1.value,1),src(r2.value,1)],reflect_sign:reflect.value==='short'?-1:1,reflect_offset_m:off,er_est:er,reference_plane_evidence:localJobEvidence(nativePlane.value,'reference plane evidence'),natural_reference:{ohms:nZ,target_ohms:tZ,evidence:localJobEvidence(evidence.value,'natural Z0 evidence')},isolation:{state:iso.value==='resolved'?'resolved-before-import':'explicit-zero'},switch_terms:sw.value==='measured'?{state:'measured',forward:src(forward.value,1),reverse:src(reverse.value,1)}:{state:'resolved-before-import'}};
+  const capacitance=useC0?read(nativeC0)*1e-12:undefined;
+  if(capacitance!==undefined&&(!Number.isFinite(capacitance)||capacitance<=0))throw Error('C0 必須為正值');
+  const reference=useC0?{kind:'tem-capacitance-per-length',capacitance_F_per_m:capacitance,assumption:'TEM-G-per-length-zero',target_ohms:tZ,evidence:localJobEvidence(nativeC0Evidence.value,'independent TEM capacitance evidence')}:{ohms:nZ,target_ohms:tZ,evidence:localJobEvidence(evidence.value,'natural Z0 evidence')};
+  if(!!nativeStart.value.trim()!==!!nativeStop.value.trim())throw Error('本機頻帶必須同時提供起訖值');
+  const band=nativeStart.value.trim()?{band_hz:[read(nativeStart)*1e9,read(nativeStop)*1e9]}:{};
+  if(band.band_hz&&(!band.band_hz.every(Number.isFinite)||band.band_hz[0]<0||band.band_hz[1]<band.band_hz[0]))throw Error('本機頻帶起訖值無效');
+  const job={method:nativeMethod.value,dut:src(dut.value,2),lines:sources.slice(0,n()).map(q=>src(q.value,2)),lengths_m:ls,reflect_input:nativeReflectFormat.value,reflect:nativeReflectFormat.value==='paired-s2p'?src(nativePaired.value,2):[src(r1.value,1),src(r2.value,1)],reflect_sign:reflect.value==='short'?-1:1,reflect_offset_m:off,er_est:er,reference_plane_evidence:localJobEvidence(nativePlane.value,'reference plane evidence'),natural_reference:reference,...band,isolation:{state:iso.value==='resolved'?'resolved-before-import':'explicit-zero'},switch_terms:sw.value==='measured'?{state:'measured',forward:src(forward.value,1),reverse:src(reverse.value,1)}:{state:'resolved-before-import'}};
   download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'mtrl-local-job.json');refStatus.textContent='已匯出本機 mTRL 工作檔；不依賴研究版求解器結果';
  }catch(e){refStatus.textContent=e instanceof Error?e.message:String(e);}};
  let signature='',revision=0,result:{input:MultilineDutSweepInput;rows:MultilineDutRow[]}|undefined;
