@@ -26,15 +26,22 @@ export interface KnownReflectTrlResult{readonly calibrated:Complex[][];readonly 
 /** Ideal common-error-box TRL variant with independently known nonzero reflect.
  * Work in wave coordinates [forward,reverse] at the DUT; output S normalized
  * to the line reference, NOT automatically to absolute 50 ohms. */
+function prepareBasis(input:TrlPropagationInput){
+ const p=trlPropagation(input),mt=chain(input.thru,input.referenceOhms),ratio=rightSolve(chain(input.line,input.referenceOhms),mt);
+ const lambda=exp(scale(p.gammaPerM,input.deltaLengthM)),inv=div(one,lambda),u=eigenvector(ratio,lambda),v=eigenvector(ratio,inv);
+ return {p,mt,inv,u,v,basis:[[u[0],v[0]],[u[1],v[1]]]};
+}
 export function calibrateKnownReflectTrl(input:KnownReflectTrlInput):KnownReflectTrlResult{
+ return solveKnown(input);
+}
+function solveKnown(input:KnownReflectTrlInput,prepared?:ReturnType<typeof prepareBasis>,knownCoeff?:ComplexMatrix):KnownReflectTrlResult{
  if(input.thruLengthM!==0)throw Error('Known-reflect TRL requires zero-length thru');
  const {referenceOhms:z,knownPort1Reflect:g,measuredPort1Reflect:m}=input;
  assertComplex(g);assertComplex(m);if(magnitude(g)<1e-8)throw Error('Known reflect must be nonzero');
- const p=trlPropagation(input),mt=chain(input.thru,z),ml=chain(input.line,z),ratio=rightSolve(ml,mt);
- const lambda=exp(scale(p.gammaPerM,input.deltaLengthM)),inv=div(one,lambda),u=eigenvector(ratio,lambda),v=eigenvector(ratio,inv);
+ const {p,mt,inv,u,v,basis}=prepared??prepareBasis(input);
  // Measured input wave vector [V,I*Zref]=[1+m,1-m].
  // The left error box maps [1,g] into this vector, up to scale.
- const basis=[[u[0],v[0]],[u[1],v[1]]],coeff=solveComplexMatrix(basis,[[add(one,m)],[sub(one,m)]]).value;
+ const coeff=knownCoeff??solveComplexMatrix(basis,[[add(one,m)],[sub(one,m)]]).value;
  const k=div(coeff[1][0],mul(g,coeff[0][0]));
  const left=[[u[0],mul(v[0],k)],[u[1],mul(v[1],k)]],right=solveComplexMatrix(left,mt).value;
  // Wave-chain -> normalized voltage/current chain.
@@ -60,10 +67,9 @@ export interface UnknownReflectTrlResult extends KnownReflectTrlResult{
  * The two measured reflects resolve the eigenvector scaling up to sign. */
 export function calibrateUnknownReflectTrl(input:UnknownReflectTrlInput):UnknownReflectTrlResult{
  if(input.thruLengthM!==0)throw Error('Unknown-reflect TRL requires zero-length thru');
- const {referenceOhms:z,measuredPort1Reflect:m,measuredPort2Reflect:n,expectedReflectPhaseRad:phase}=input;
+ const {measuredPort1Reflect:m,measuredPort2Reflect:n,expectedReflectPhaseRad:phase}=input;
  assertComplex(m);assertComplex(n);if(!Number.isFinite(phase))throw Error('Reflect phase hint required');
- const p=trlPropagation(input),mt=chain(input.thru,z),ratio=rightSolve(chain(input.line,z),mt);
- const lambda=exp(scale(p.gammaPerM,input.deltaLengthM)),u=eigenvector(ratio,lambda),v=eigenvector(ratio,div(one,lambda)),basis=[[u[0],v[0]],[u[1],v[1]]];
+ const prepared=prepareBasis(input),{mt,basis}=prepared;
  const a=solveComplexMatrix(basis,[[add(one,m)],[sub(one,m)]]).value;
  const b=solveComplexMatrix(basis,product(mt,[[add(one,n)],[scale(sub(one,n),-1)]].map(row=>[row[0],zero]))).value;
  const squared=mul(div(a[1][0],a[0][0]),div(b[0][0],b[1][0]));
@@ -73,7 +79,7 @@ export function calibrateUnknownReflectTrl(input:UnknownReflectTrlInput):Unknown
  const g=alignment>0?root:scale(root,-1),k=div(a[1][0],mul(g,a[0][0]));
  const port2ReflectResidual=magnitude(sub(div(mul(k,b[0][0]),b[1][0]),g));
  if(port2ReflectResidual>1e-8)throw Error('Port 2 reflect residual exceeds tolerance');
- return {...calibrateKnownReflectTrl({...input,knownPort1Reflect:g}),solvedReflect:g,port2ReflectResidual};
+ return {...solveKnown({...input,knownPort1Reflect:g},prepared,a),solvedReflect:g,port2ReflectResidual};
 }
 
 /** Nonzero thru, split equally between the two virtual error boxes.
