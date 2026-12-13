@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.44（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.45（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -342,6 +342,8 @@ C07 strict propagation reuses normalized thru chain and line/thru matrix solve i
 C07 experimental pairwise multi-line propagation: 3–16 ordered line lengths, projected pair estimates, heuristic length/separation/rcond weights, >=2 accepted pairs spanning >=3 lines, report all rejections and weighted spread; correlated pairs, not covariance-optimal NIST or TUG 4×4 solver; no DUT correction. References [NIST Multical](https://www.nist.gov/publications/multiline-trl-revealed), [TUG weighted eigenproblem](https://tugraz.elsevierpure.com/en/publications/improving-the-reliability-of-the-multiline-trl-calibration-algori/), [uncertainty](https://arxiv.org/abs/2301.09126). E prepared LU snapshots normalized matrix and policy, preserves per-RHS residual and condition gates, reused by TRL left/right correction; 1005 exact prepared-vs-single tests and 201×6 pair tests pending. F actual MPI CI49067940160: 5250 switch comparisons max error 3.511e-16, 750 holdout reference points; NOT RF Studio mTRL qualification. Added seven pinned Cascade second-tier files, held-out 5250um, independent velocity bounds and NIST gamma comparison. New data execution pending. No new dependencies.
 
 C07 experimental multiline sweep: distinct source IDs, 3–16 lengths, exact reference and grid, switch correction, 1M pair budget, streamed per-frequency diagnostics. Prepared projected pair evaluator snapshots single-frequency matrices; caches successful chain conversion and LU per short line, preserves original pair order and residual gates. 201×15 exact comparisons and 3 sweep rows added. E paired 1000×28 pair benchmark against parent, no speedup claimed before measurement. F MPI raw first-tier independent 750-point NIST gamma comparison added with physical velocity bounds 1e8–2e8; diagnostic only, held-out DUT reference remains unqualified. NIST MultiCal and TUG weighted eigenproblem reviewed; heuristic estimator is not either full algorithm. CI49068602451 unit stage passed. Cascade and full performance pending. No new dependencies.
+
+C SOLT frequency-major batch 1–16 DUTs: solve standards once/frequency, independent result ownership and invalid rows, exact-grid existing guards; single API delegates. E 10k×5 SOLT paired benchmark; actual CI49067940160 complex fast path deembed 50k 3803.227→1581.476ms (-58.42%), 10k -55.65%, single TRL -48.72%, repeat TRL -51.71%, SOLT 50k -3.52% (not target), unchanged digests; deployment failed. F Cascade CI49068602451 estimated 750/750, gamma median 1.7617/m max61.6879/m; research only. Added tier2 ten pinned files, all ten triplets and two withheld physical standards each, independent scikit-rf and wave SVD. Raw coax SRM corpus identified for next expansion (doi:10.1109/TIM.2024.3350124), not yet executed. No new dependencies. 
 
 ## 11. 依賴導向的開發順序
 

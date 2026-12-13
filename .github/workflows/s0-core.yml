@@ -138,6 +138,7 @@ jobs:
           python tests/reference_public_trl.py
           python tests/reference_tug_heldout.py
           python tests/reference_tug_cascade.py
+          python tests/reference_tier2_triplets.py
           python tests/reference_public_pcb.py
           python tests/reference_two_port_operations.py
           python tests/reference_offset_search.py

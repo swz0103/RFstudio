@@ -12,25 +12,35 @@ export interface SoltSelection{
 }
 export type SoltRow={index:number;frequencyHz:number;status:'ok';terms:TwelveTerms;corrected:ComplexMatrix;relativeResidual:number}|{index:number;frequencyHz:number;status:'invalid';diagnostic:string};
 const zero:Complex={re:0,im:0};
+function copyTerms(t:TwelveTerms):TwelveTerms{
+ const copy=(d:TwelveTerms['forward'])=>({directivity:{...d.directivity},sourceMatch:{...d.sourceMatch},reflectionTracking:{...d.reflectionTracking},loadMatch:{...d.loadMatch},transmissionTracking:{...d.transmissionTracking},isolation:{...d.isolation}});
+ return {forward:copy(t.forward),reverse:copy(t.reverse)};
+}
 /** Exact-grid, same real Z0 power-wave contract for paired reflect standards.
  * A two-port reflect standard is a diagonal known network, not a thru.
  * Measured off-diagonal reflect values are not used except for an explicit
  * isolation measurement. No interpolation or inferred isolation. */
 export function* calibrateSolt(s:SoltSelection):Generator<SoltRow>{
+ for(const row of calibrateSoltBatch({...s,duts:[s.dut]}))yield row.rows[0];
+}
+/** Frequency-major batch with independent per-DUT failure isolation. */
+export function* calibrateSoltBatch(s:Omit<SoltSelection,'dut'>&{readonly duts:readonly NetworkView[]}):Generator<{index:number;frequencyHz:number;rows:SoltRow[]}>{
+ if(!s.duts.length||s.duts.length>16)throw Error('SOLT batch requires 1–16 DUTs');
+ const dut=s.duts[0];
  if(s.known.length!==3||s.measured.length!==3)throw Error('SOLT 需要三組已知及實測雙埠反射標準');
  if(s.isolation.kind!=='explicit-zero'&&s.isolation.kind!=='measured')throw Error('SOLT isolation 必須明示');
- const networks=[...s.known,...s.measured,s.knownThru,s.measuredThru,s.dut,...(s.isolation.kind==='measured'?[s.isolation.network]:[])];
- const count=s.dut.freqHz.length,z=s.dut.z0[0]?.re;
+ const networks=[...s.known,...s.measured,s.knownThru,s.measuredThru,...s.duts,...(s.isolation.kind==='measured'?[s.isolation.network]:[])];
+ const count=dut.freqHz.length,z=dut.z0[0]?.re;
  if(!count||count>50000)throw Error('SOLT 頻點容量須介於 1–50000');
- const ids=[...s.measured,s.measuredThru,s.dut].map(n=>n.sourceId);
+ const ids=[...s.measured,s.measuredThru,...s.duts].map(n=>n.sourceId);
  if(ids.some(id=>!id)||new Set(ids).size!==ids.length)throw Error('SOLT 標準與 DUT 必須為不同來源');
- if(s.isolation.kind==='measured'&&(!s.isolation.network.sourceId||s.isolation.network.sourceId===s.dut.sourceId||s.isolation.network.sourceId===s.measuredThru.sourceId))throw Error('SOLT isolation 來源不合法');
+ if(s.isolation.kind==='measured'&&(!s.isolation.network.sourceId||s.duts.some(d=>s.isolation.kind==='measured'&&s.isolation.network.sourceId===d.sourceId)||s.isolation.network.sourceId===s.measuredThru.sourceId))throw Error('SOLT isolation 來源不合法');
  for(const n of networks){
   if(n.ports!==2||n.waveDef!=='power'||n.z0.length!==2||!Number.isFinite(z)||z<=0||n.z0.some(v=>v.re!==z||v.im!==0)||n.freqHz.length!==count||n.data.length!==8*count||n.mask.length!==4*count)throw Error('SOLT 需要相同正實參考阻抗與二埠尺寸');
-  let previous=-Infinity;for(let i=0;i<count;i++){const hz=n.freqHz.at(i)!;if(!Number.isFinite(hz)||hz<0||hz<=previous||hz!==s.dut.freqHz.at(i))throw Error('SOLT 頻率網格不一致');previous=hz;}
+  let previous=-Infinity;for(let i=0;i<count;i++){const hz=n.freqHz.at(i)!;if(!Number.isFinite(hz)||hz<0||hz<=previous||hz!==dut.freqHz.at(i))throw Error('SOLT 頻率網格不一致');previous=hz;}
  }
  for(let index=0;index<count;index++){
-  const frequencyHz=s.dut.freqHz.at(index)!;
+  const frequencyHz=dut.freqHz.at(index)!;
   try{
    const get=(n:NetworkView)=>sampleScattering(n,index).value;
    const known=s.known.map(get);
@@ -42,8 +52,8 @@ export function* calibrateSolt(s:SoltSelection):Generator<SoltRow>{
    const r=solveOnePort(known.map(m=>m[1][1]),s.measured.map(n=>reflect(n,1)));
    const iso=s.isolation.kind==='measured'?get(s.isolation.network):null;
    const terms=solveKnownThru(f.terms,r.terms,get(s.knownThru),get(s.measuredThru),{forward:iso?iso[1][0]:zero,reverse:iso?iso[0][1]:zero});
-   const q=correctTwelveTerm(get(s.dut),terms);
-   yield {index,frequencyHz,status:'ok',terms,corrected:q.value,relativeResidual:q.relativeResidual};
-  }catch(e){yield {index,frequencyHz,status:'invalid',diagnostic:(e as Error).message};}
+   const rows:SoltRow[]=s.duts.map(d=>{try{const q=correctTwelveTerm(get(d),terms);return {index,frequencyHz,status:'ok',terms:s.duts.length===1?terms:copyTerms(terms),corrected:q.value,relativeResidual:q.relativeResidual};}catch(e){return {index,frequencyHz,status:'invalid',diagnostic:e instanceof Error?e.message:String(e)};}});
+   yield {index,frequencyHz,rows};
+  }catch(e){yield {index,frequencyHz,rows:s.duts.map(()=>({index,frequencyHz,status:'invalid',diagnostic:e instanceof Error?e.message:String(e)}))};}
  }
 }
