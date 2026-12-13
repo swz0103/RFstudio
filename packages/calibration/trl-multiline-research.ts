@@ -1,7 +1,7 @@
 import {type Complex,add,sub,mul,div,scale,magnitude,conjugate,assertComplex} from '../rf-core/complex';
 import {type ComplexMatrix,prepareComplexMatrix,solveComplexMatrix} from '../rf-core/matrix';
 import {scatteringToAbcd,abcdToScattering} from '../rf-core/two-port';
-import {prepareMultilinePropagation,type MultilinePropagationInput} from './trl-multiline-propagation';
+import {estimateMultilinePropagation,type MultilinePropagationInput} from './trl-multiline-propagation';
 const one:Complex={re:1,im:0},zero:Complex={re:0,im:0};
 const trans=(a:ComplexMatrix)=>[[a[0][0],a[1][0]],[a[0][1],a[1][1]]];
 const product=(a:ComplexMatrix,b:ComplexMatrix)=>a.map(r=>[add(mul(r[0],b[0][0]),mul(r[1],b[1][0])),add(mul(r[0],b[0][1]),mul(r[1],b[1][1]))]);
@@ -69,18 +69,21 @@ export function prepareMultilineResearchTrl(input:MultilineResearchInput){
  if(input.method!==undefined&&!['shortest-anchor','all-pair-trace'].includes(input.method))throw Error('Unknown multiline research method');
  if(input.dutCorrection!==undefined&&!['chain','wave'].includes(input.dutCorrection))throw Error('Unknown DUT correction method');
  assertComplex(m);assertComplex(n);
- const {result:prop,evaluate}=prepareMultilinePropagation(input);
+ const prop=estimateMultilinePropagation(input);
  if(prop.status!=='estimated')throw Error('Insufficient uniquely resolved propagation pairs');
- const mt=evaluate.chainAt(0);let J=[[zero,zero],[zero,zero]];
+ const mt=chain(lines[0].measured,z),solve=prepareComplexMatrix(trans(mt));let J=[[zero,zero],[zero,zero]];
  let gamma=prop.gammaPerM;const all=input.method==='all-pair-trace';
  const ratioSamples:{shortIndex:number;index:number;delta:number;ratio:ComplexMatrix;weight:number;determinantResidual:number}[]=[];
+ const chainCache=new Map<number,ComplexMatrix>([[0,mt]]),solverCache=new Map([[0,solve]]);
+ const getChain=(i:number)=>{let q=chainCache.get(i);if(!q){q=chain(lines[i].measured,z);chainCache.set(i,q);}return q;};
+ const getSolve=(i:number)=>{let q=solverCache.get(i);if(!q){q=prepareComplexMatrix(trans(getChain(i)));solverCache.set(i,q);}return q;};
  const samples:{shortIndex:number;index:number;ratio:ComplexMatrix;h:Complex;t:Complex;weight:number;determinantResidual:number}[]=[];
  const refused:{shortIndex:number;index:number;diagnostic:string}[]=[];
  let total=0;
  const pairs=all?prop.pairs.filter(p=>p.gammaPerM!==undefined).map(p=>[p.shortIndex,p.longIndex]):lines.slice(1).map((_,i)=>[0,i+1]);
  for(const [shortIndex,i] of pairs){
   try{
-   const q=evaluate.rawRatio(shortIndex,i),r=q.value;
+   const q=getSolve(shortIndex).apply(trans(getChain(i))),r=trans(q.value);
    const det=sub(mul(r[0][0],r[1][1]),mul(r[0][1],r[1][0]));
    if(magnitude(det)<1e-12||det.re<=0)throw Error('Multiline ratio determinant normalization unresolved');
    const root=sqrt(det),ratio=r.map(row=>row.map(v=>div(v,root)));

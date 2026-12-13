@@ -10,14 +10,11 @@ export interface PairDiagnostic{shortIndex:number;longIndex:number;weight:number
 /** Research-only pairwise consensus. Heuristic weights, correlated pairs;
  * not covariance-weighted NIST MultiCal or the TUG 4x4 calibration solver.
  * No DUT correction or absolute impedance is produced. */
-export function estimateMultilinePropagation(input:MultilinePropagationInput){return run(input,false).result;}
-/** Caller-scoped propagation plus retained actual chain ratios. */
-export function prepareMultilinePropagation(input:MultilinePropagationInput){return run(input,true);}
-function run(input:MultilinePropagationInput,retainRatios:boolean){
+export function estimateMultilinePropagation(input:MultilinePropagationInput){
  const {lines,frequencyHz:f,referenceOhms:z,phaseVelocityMin:vmin,phaseVelocityMax:vmax}=input;
  if(lines.length<3||lines.length>16||lines.some((l,i)=>!Number.isFinite(l.lengthM)||l.lengthM<0||i>0&&l.lengthM<=lines[i-1].lengthM))throw Error('Require 3–16 strictly increasing line lengths');
  if(![f,z,vmin,vmax].every(Number.isFinite)||f<=0||z<=0||vmin<=0||vmax<vmin||input.measurementState!=='common-error-boxes-switch-terms-resolved')throw Error('Invalid multiline propagation input');
- const evaluate=prepareProjectedTrlPairs({...input,matrices:lines.map(l=>l.measured)},retainRatios);
+ const evaluate=prepareProjectedTrlPairs({...input,matrices:lines.map(l=>l.measured)});
  const pairs:PairDiagnostic[]=[];let wr=0,wi=0,total=0;
  const span=lines[lines.length-1].lengthM-lines[0].lengthM;
  for(let i=0;i<lines.length;i++)for(let j=i+1;j<lines.length;j++){
@@ -31,9 +28,9 @@ function run(input:MultilinePropagationInput,retainRatios:boolean){
   }catch(e){pairs.push({shortIndex:i,longIndex:j,weight:0,diagnostic:e instanceof Error?e.message:String(e)});}
  }
  const accepted=pairs.filter(p=>p.gammaPerM!==undefined);
- if(accepted.length<2||new Set(accepted.flatMap(p=>[p.shortIndex,p.longIndex])).size<3)return {result:{status:'insufficient-pairs' as const,pairs},evaluate};
+ if(accepted.length<2||new Set(accepted.flatMap(p=>[p.shortIndex,p.longIndex])).size<3)return {status:'insufficient-pairs' as const,pairs};
  const gammaPerM={re:wr/total,im:wi/total};assertComplex(gammaPerM);
  const spread=Math.sqrt(accepted.reduce((s,p)=>s+p.weight*((p.gammaPerM!.re-gammaPerM.re)**2+(p.gammaPerM!.im-gammaPerM.im)**2),0)/total);
  if(!Number.isFinite(spread))throw Error('Nonfinite pair spread');
- return {result:{status:'estimated' as const,gammaPerM,weightedSpreadPerM:spread,pairs},evaluate};
+ return {status:'estimated' as const,gammaPerM,weightedSpreadPerM:spread,pairs};
 }
