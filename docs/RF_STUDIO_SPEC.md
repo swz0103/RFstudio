@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.37（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.38（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -328,6 +328,8 @@ C10 Web design estimate: explicit εeff, thru and up to64 line lengths, band gap
 C07 determinant gate unchanged; typed rejection exposes residual and solve condition; public TRL reports per-frequency values and min/median/p95/max determinant distribution for model investigation. C10 Web adds covered intervals. Network inspector reuses valid stability boundary for row and SVG (2→1 calls per port; actual latency unmeasured). Tree audit at 160b5a4: 296 tracked blobs, one docs specification; no deletion without reference proof.
 
 C07 experimental reciprocal determinant projection (diagnostic propagation only): R/sqrt(det R) preserves eigenvectors, estimates reciprocal eigenvalues under scalar nonreciprocity. Not a general measurement noise model, not a calibrated DUT, not a TUG implementation. Strict solver unchanged; 603 synthetic scalar-chain perturbation cases and public reference projected transmission comparison pending CI. Literature checked [NIST Multical](https://www.nist.gov/publications/multiline-trl-revealed), [TUG weighted eigenproblem](https://github.com/ZiadHatab/multiline-trl-calibration), [uncertainty](https://arxiv.org/abs/2301.09126). E fixed-size matrix product avoids nested map allocation in TRL; existing 10k paired benchmark digest gate retained, measured acceleration pending. No new dependencies.
+
+C07 caller-scoped prepared unknown-reflect coefficient solution: one frequency, unchanged setup, zero thru; no global identity cache, no persistent coefficients or cross-grid reuse. Apply multiple DUT matrices independently, clone returned gamma/reflect values; 201×5 synthetic DUT cases, exact equality with one-shot, mutation isolation. Paired 10k×5 benchmark retains old one-shot fallback and SHA digest gate, actual median/p95/RSS pending. Projection unit stage and NumPy stage passed CI49066421073; public projection result pending. Strict real-data qualification remains FAIL. 
 
 ## 11. 依賴導向的開發順序
 

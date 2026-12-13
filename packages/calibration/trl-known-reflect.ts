@@ -35,6 +35,10 @@ export function calibrateKnownReflectTrl(input:KnownReflectTrlInput):KnownReflec
  return solveKnown(input);
 }
 function solveKnown(input:KnownReflectTrlInput,prepared?:ReturnType<typeof prepareBasis>,knownCoeff?:ComplexMatrix):KnownReflectTrlResult{
+ return prepareKnown(input,prepared,knownCoeff).apply(input.dut);
+}
+type KnownStandardInput=Omit<KnownReflectTrlInput,'dut'>;
+function prepareKnown(input:KnownStandardInput,prepared?:ReturnType<typeof prepareBasis>,knownCoeff?:ComplexMatrix){
  if(input.thruLengthM!==0)throw Error('Known-reflect TRL requires zero-length thru');
  const {referenceOhms:z,knownPort1Reflect:g,measuredPort1Reflect:m}=input;
  assertComplex(g);assertComplex(m);if(magnitude(g)<1e-8)throw Error('Known reflect must be nonzero');
@@ -52,7 +56,7 @@ function solveKnown(input:KnownReflectTrlInput,prepared?:ReturnType<typeof prepa
  const thruResidual=residual(thru,[[zero,one],[one,zero]]),lineResidual=residual(line,[[zero,trans],[trans,zero]]);
  const refl=product(left,[[one,zero],[g,zero]]),pred=div(sub(refl[0][0],refl[1][0]),add(refl[0][0],refl[1][0])),reflectResidual=magnitude(sub(pred,m));
  if(Math.max(thruResidual,lineResidual,reflectResidual)>1e-8)throw Error('Known-reflect TRL standard residual exceeds tolerance');
- return {calibrated:correct(input.dut),gammaPerM:p.gammaPerM,thruResidual,lineResidual,reflectResidual};
+ return {apply:(dut:ComplexMatrix):KnownReflectTrlResult=>({calibrated:correct(dut),gammaPerM:{...p.gammaPerM},thruResidual,lineResidual,reflectResidual})};
 }
 
 export interface UnknownReflectTrlInput extends Omit<KnownReflectTrlInput,'knownPort1Reflect'>{
@@ -66,6 +70,11 @@ export interface UnknownReflectTrlResult extends KnownReflectTrlResult{
 /** Zero-length thru, identical reflect at both ports, common error boxes.
  * The two measured reflects resolve the eigenvector scaling up to sign. */
 export function calibrateUnknownReflectTrl(input:UnknownReflectTrlInput):UnknownReflectTrlResult{
+ return prepareUnknownReflectTrl(input).apply(input.dut);
+}
+/** Caller-scoped immutable numerical solution; no global or source-ID cache.
+ * Only valid for the original frequency, reference plane, and unchanged measurement setup. */
+export function prepareUnknownReflectTrl(input:Omit<UnknownReflectTrlInput,'dut'>){
  if(input.thruLengthM!==0)throw Error('Unknown-reflect TRL requires zero-length thru');
  const {measuredPort1Reflect:m,measuredPort2Reflect:n,expectedReflectPhaseRad:phase}=input;
  assertComplex(m);assertComplex(n);if(!Number.isFinite(phase))throw Error('Reflect phase hint required');
@@ -79,7 +88,8 @@ export function calibrateUnknownReflectTrl(input:UnknownReflectTrlInput):Unknown
  const g=alignment>0?root:scale(root,-1),k=div(a[1][0],mul(g,a[0][0]));
  const port2ReflectResidual=magnitude(sub(div(mul(k,b[0][0]),b[1][0]),g));
  if(port2ReflectResidual>1e-8)throw Error('Port 2 reflect residual exceeds tolerance');
- return {...solveKnown({...input,knownPort1Reflect:g},prepared,a),solvedReflect:g,port2ReflectResidual};
+ const known=prepareKnown({...input,knownPort1Reflect:g},prepared,a);
+ return Object.freeze({apply:(dut:ComplexMatrix):UnknownReflectTrlResult=>({...known.apply(dut),solvedReflect:{...g},port2ReflectResidual})});
 }
 
 /** Nonzero thru, split equally between the two virtual error boxes.
