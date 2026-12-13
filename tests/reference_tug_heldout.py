@@ -70,6 +70,24 @@ with tempfile.TemporaryDirectory() as tmp:
  approx=ln.copy();approx.s[:]=0;approx.s[:,1,0]=approx.s[:,0,1]=np.exp(-1j*2*np.pi*th.f*delta/1.5e8)
  independent=rf.TRL(measured=[th,reflect,ln],ideals=[None,-1,approx],switch_terms=None)
  independent.run();expected=independent.apply_cal(du).s
+ # Native scikit-rf TRL on the original measured observations, with finite
+ # short-line length absorbed into virtual midpoint reference as above.
+ # Exact RI serialization, no fabricated DUT or standards.
+ import sys
+ sys.path.insert(0,str(ROOT/'tools'))
+ from calibration_engine import solve as mature_solve
+ direct_paths=[]
+ for name,n in zip(['native-thru','native-line','native-reflect','native-dut'],[th,ln,rr,du]):
+  p=Path(tmp)/(name+'.s2p')
+  n.frequency.unit='hz';n.write_touchstone(str(p),form='ri',format_spec_freq='.17g',format_spec_A='.17g',format_spec_B='.17g',write_noise=False)
+  q=rf.Network(str(p));np.testing.assert_array_equal(q.s,n.s);np.testing.assert_array_equal(q.f,n.f);direct_paths.append(str(p))
+ direct,direct_report=mature_solve(dict(method='trl',lines=direct_paths[:2],lengths_m=[0.,delta],
+   reflect=direct_paths[2],dut=direct_paths[3],reflect_sign=-1,reflect_offset_m=0.,
+   er_est=(299792458/1.5e8)**2,reference_plane_evidence='Equivalent short-line midpoint; original physical length 200 um absorbed into error boxes',
+   natural_reference={'ohms':50,'target_ohms':50,'evidence':'TEST ONLY numerical natural reference label; actual Zc not characterized'},
+   isolation={'state':'explicit-zero'},switch_terms={'state':'resolved-before-import'}))
+ assert all(direct_report['valid']);np.testing.assert_allclose(direct.s,expected,rtol=1e-8,atol=1e-10)
+ mature_trl=dict(points=len(direct),max_reference_difference=float(np.max(abs(direct.s-expected))),scope='Numerical library wrapper parity at virtual midpoint')
  inputs=[dict(thru=[[c(z) for z in row] for row in th.s[i]],line=[[c(z) for z in row] for row in ln.s[i]],dut=[[c(z) for z in row] for row in du.s[i]],measuredPort1Reflect=c(rr.s[i,0,0]),measuredPort2Reflect=c(rr.s[i,1,1]),measuredReflectMatrix=[[c(z) for z in row] for row in rr.s[i]],thruLengthM=0,referenceOhms=float(th.z0[i,0].real),frequencyHz=float(hz),deltaLengthM=delta,phaseVelocityMin=vmin,phaseVelocityMax=vmax,measurementState='common-error-boxes-switch-terms-resolved',expectedReflectPhaseRad=np.pi,standardTolerance=.01) for i,hz in enumerate(th.f)]
  js3="const fs=require('node:fs'),{prepareMeasuredTrl}=require('./build/packages/calibration/trl-known-reflect');process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(0,'utf8')).map(q=>{try{return {status:'ok',value:prepareMeasuredTrl(q).apply(q.dut)}}catch(e){return {status:'refused',diagnostic:e.message}}})));"
  actual=json.loads(subprocess.run(['node','-e',js3],cwd=ROOT,input=json.dumps(inputs),text=True,capture_output=True,check=True).stdout)
@@ -80,7 +98,7 @@ with tempfile.TemporaryDirectory() as tmp:
    result=np.array([[complex(v['re'],v['im']) for v in r] for r in q['value']['calibrated']])
    err=float(np.max(abs(result-expected[i])));accepted.append(err);row['max_dut_abs_error']=err;row['comparison']='pass' if err<=1e-6 else 'mismatch';mismatches+=int(err>1e-6)
   points.append(row)
- single=dict(scope='Independent physical-length branch hint, complete measured paired reflect representation, held-out 5250um physical line, midpoint natural reference numerical comparison; no absolute impedance or physical qualification',revision=REV,files=meta,frequency_points=len(th),frequency_range_Hz=[float(th.f[0]),float(th.f[-1])],thru_length_m=200e-6,line_length_m=3500e-6,phase_velocity_bounds=[vmin,vmax],standard_fit_tolerance=.01,accepted=len(accepted),refused=len(th)-len(accepted),mismatches=mismatches,max_dut_abs_error=max(accepted,default=None),classification='PASS' if len(accepted)==len(th) and mismatches==0 else 'NOT_VALIDATED',rows=points)
+ single=dict(direct_mature_library=mature_trl,scope='Independent physical-length branch hint, complete measured paired reflect representation, held-out 5250um physical line, midpoint natural reference numerical comparison; no absolute impedance or physical qualification',revision=REV,files=meta,frequency_points=len(th),frequency_range_Hz=[float(th.f[0]),float(th.f[-1])],thru_length_m=200e-6,line_length_m=3500e-6,phase_velocity_bounds=[vmin,vmax],standard_fit_tolerance=.01,accepted=len(accepted),refused=len(th)-len(accepted),mismatches=mismatches,max_dut_abs_error=max(accepted,default=None),classification='PASS' if len(accepted)==len(th) and mismatches==0 else 'NOT_VALIDATED',rows=points)
  (out/'tug-single-trl-priority-band.json').write_text(json.dumps(single,indent=2,allow_nan=False))
  print(json.dumps(dict(dataset='TU Graz MPI single-line physical phase hint',**{k:v for k,v in single.items() if k not in ('files','rows')})),flush=True)
 

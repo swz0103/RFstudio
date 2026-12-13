@@ -18,7 +18,7 @@ async function main(){
   await page.locator('#trlLineM').fill('20');await page.locator('#trlMin').fill('199800000');await page.locator('#trlMax').fill('200200000');
   assert.equal(await page.locator('#trlRun').isDisabled(),true);
   await page.locator('#trlSwitchMode').selectOption('measured');await select('#trlForward','switch.s1p');await select('#trlReverse','switch.s1p');await page.locator('#trlAttest').check();
-  await page.locator('#trlRun').click();await page.waitForFunction(()=>document.querySelector('#trlStatus').textContent.includes('3 points | 1 invalid')&&!document.querySelector('main > .bar').inert);
+  await page.locator('#trlRun').click();await page.waitForFunction(()=>document.querySelector('#trlStatus').textContent.includes('3 selected / 3 original points | 1 invalid')&&!document.querySelector('main > .bar').inert);
   assert.equal(await page.locator('#trlPlot svg').count(),1);
   const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#trlCsv').click()]);const csv=(await readFile(await download.path())).toString('utf8');const rows=csv.trim().split(/\r?\n/);assert.equal(rows.length,4);assert.match(rows[1],/"ok"/);assert.match(rows[2],/"invalid"/);assert.match(rows[3],/"ok"/);assert.match(csv,/natural-line-reference-uncharacterized/);
   await page.locator('#trlLineM').fill('21');assert.equal(await page.locator('#trlCsv').isDisabled(),true);assert.equal(await page.locator('#trlPlot svg').count(),0);

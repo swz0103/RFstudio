@@ -144,7 +144,9 @@ export function restoreMatureKitFit(n:NetworkView,raw:unknown){
  for(let k=0;k<result.points;k++){
   const row=result.rows[k];if(finite(f[k])!==row.frequencyHz||finite(ix[k])!==expectedIndices[k])throw Error('Mature fit original index mismatch');
   for(let i=0;i<p;i++)for(let j=0;j<p;j++){const pos=i*p+j,actual=row.observed[pos],x=read(obs[k],i,j),y=read(mod[k],i,j),target=row.modeled[pos];
-   if(x.re!==actual.re||x.im!==actual.im)throw Error('Mature fit observed RI differs from original source');
+   // Same original bytes are SHA-checked; MA/DB parsing across mature
+   // libraries can differ by roundoff. Compare parsed RI, not decimal strings.
+   if(magnitude(sub(x,actual))>1e-12+1e-10*magnitude(actual))throw Error('Mature fit observed RI differs from original source');
    const delta=magnitude(sub(y,target));if(delta>1e-10+1e-8*magnitude(target))throw Error('Mature fit independent model reconstruction mismatch');
    maxModelDelta=Math.max(maxModelDelta,delta);const error=magnitude(sub(target,actual));if(k%2===0)trainMax=Math.max(trainMax,error);else holdoutMax=Math.max(holdoutMax,error);
   }

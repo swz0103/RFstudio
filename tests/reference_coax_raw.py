@@ -120,6 +120,36 @@ with tempfile.TemporaryDirectory() as tmp:
  # NOT an independently characterized physical DUT. This tests UI data flow.
  oracle=np.array([wave_correct(hold[i],wave_fit_thru(kt[i],mt[i],dict(forward=mobius_solve(known[i],meas[i,:,0]),reverse=mobius_solve(known[i],meas[i,:,1])),dict(forward=0j,reverse=0j))) for i in range(len(common))])
  write_source('IndependentNumericalOracle',oracle)
+ # Direct mature SOL/SOLT path uses the same pinned physical observations,
+ # original characterized grids and mature two_port_reflect adapter.
+ import sys
+ sys.path.insert(0,str(ROOT/'tools'))
+ from calibration_engine import solve as mature_solve
+ def sp(role):return str(Path(tmp)/(role+'.s1p'))
+ for port in (1,2):write_source('IndependentMismatchP'+str(port),verification[:,0,port-1,None,None])
+ native={}
+ for port in (1,2):
+  cfg=dict(method='sol',dut=sp('IndependentMismatchP'+str(port)),measured=[sp('Measured'+r+'P'+str(port)) for r in ['Short','Load','Open']],
+           known=[str(Path(tmp)/k) for k in keys],known_grid='exact-subset',
+           known_standard_evidence='Published characterized METAS SRM standards',
+           reference_plane_evidence='Original measured connector reference')
+  a,b=mature_solve(cfg);np.testing.assert_allclose(a.s[:,0,0],refs[:,0,port-1],rtol=1e-8,atol=1e-10)
+  assert all(b['valid']);native['sol_p'+str(port)]=dict(points=len(a),max_reference_difference=float(np.max(abs(a.s[:,0,0]-refs[:,0,port-1]))))
+ cfg=dict(method='solt',dut=str(Path(tmp)/'Dut.s2p'),reflect_input='separate-s1p',known_grid='exact-subset',
+          measured_reflect_pairs=[[sp('Measured'+r+'P'+str(p)) for p in (1,2)] for r in ['Short','Load','Open']],
+          known_reflect_pairs=[[str(Path(tmp)/k)]*2 for k in keys],
+          measured_thrus=[str(Path(tmp)/'MeasuredThru.s2p')],known_thrus=[str(Path(tmp)/'Thru(ff)_101504.s2p')],n_thrus=1,
+          isolation={'state':'explicit-zero'},directional_measurement_evidence='Published raw driven reflect and directional thru observations',
+          known_standard_evidence='Published characterized METAS SRM standards',
+          reference_plane_evidence='Original measured connector reference')
+ a,b=mature_solve(cfg);assert all(b['valid'])
+ direct=rf.SOLT(measured=[rf.network.two_port_reflect(rf.Network(frequency=freq,s=meas[:,j,0,None,None],z0=50),rf.Network(frequency=freq,s=meas[:,j,1,None,None],z0=50)) for j in range(3)]+[rf.Network(frequency=freq,s=mt,z0=50)],
+                ideals=[rf.network.two_port_reflect(rf.Network(frequency=freq,s=known[:,j,None,None],z0=50)) for j in range(3)]+[rf.Network(frequency=freq,s=kt,z0=50)])
+ direct.run();ref=direct.apply_cal(rf.Network(frequency=freq,s=hold,z0=50))
+ np.testing.assert_allclose(a.s,ref.s,rtol=1e-8,atol=1e-10)
+ native['solt']=dict(points=len(a),wrapper_parity_max=float(np.max(abs(a.s-ref.s))),independent_wave_difference=float(np.max(abs(a.s-oracle))),scope='Thru repeat only; not independent physical DUT')
+ report['direct_mature_library']=native
+ print(json.dumps(dict(dataset='native SOL SOLT measured comparison',**native)),flush=True)
  expected=np.array([arr(q['solt']['value']) for q in got if 'solt' in q])
  assert len(expected)==len(common)
  with sync_playwright() as pw:
