@@ -34,23 +34,34 @@ export function initTrlResearch(access:Access):()=>void{
  const nativeEr=number('trlLocalEr'),nativeOffset=number('trlLocalReflectOffset');nativeOffset.value='0';field('本機求解：獨立有效介電常數估值',nativeEr);field('本機 LRL Reflect offset (mm，相對短線兩端，負值朝 VNA)',nativeOffset);
  const nativeMargin=number('trlLocalPhaseMargin');nativeMargin.min='0';nativeMargin.max='90';nativeMargin.placeholder='建議 20';field('本機單線 TRL 最小相位裕度 (°；留空不啟用)',nativeMargin);
  nums[0].addEventListener('input',()=>{nativeMargin.disabled=Number(nums[0].value)!==0;});nativeMargin.disabled=Number(nums[0].value)!==0;
+ const nativeModel=document.createElement('select');nativeModel.id='trlLocalReferenceModel';nativeModel.append(new Option('獨立常數實數 Line Z0','characterized-constant-real'),new Option('LRL TEM 已知 C0／G=0','tem-capacitance-per-length'));field('本機參考阻抗模型',nativeModel);
+ const nativeC0=number('trlLocalC0');field('LRL 獨立單位長度電容 C0 (pF/m)',nativeC0);
+ const nativeC0Proof=document.createElement('input');nativeC0Proof.id='trlLocalC0Evidence';nativeC0Proof.maxLength=500;field('C0 特性與 TEM 模型證據',nativeC0Proof);
+ const nativeC0Attest=document.createElement('input');nativeC0Attest.id='trlLocalC0Attest';nativeC0Attest.type='checkbox';field('確認 C0 已知、TEM 且 G=0 假設適用',nativeC0Attest);
+ function updateNativeReference(){const lrl=Number(nums[0].value)>0;nativeModel.options[1].disabled=!lrl;if(!lrl)nativeModel.value='characterized-constant-real';const useC0=lrl&&nativeModel.value==='tem-capacitance-per-length';nativeC0.disabled=nativeC0Proof.disabled=nativeC0Attest.disabled=!useC0;nativeC0Attest.checked=false;}
+ nativeModel.onchange=updateNativeReference;nums[0].addEventListener('input',updateNativeReference);nativeC0.oninput=nativeC0Proof.oninput=()=>{nativeC0Attest.checked=false;};updateNativeReference();
  const nativePlane=document.createElement('input');nativePlane.id='trlLocalPlane';nativePlane.maxLength=500;field('本機輸出參考平面證據',nativePlane);
  const nativeVerify=document.createElement('input');nativeVerify.type='checkbox';nativeVerify.id='trlLocalVerify';field('本機求解後要求獨立 DUT 全頻通過才輸出',nativeVerify);
  const nativeVerifyProof=document.createElement('input');nativeVerifyProof.id='trlLocalVerifyEvidence';nativeVerifyProof.maxLength=500;field('獨立 DUT 特性量測證據',nativeVerifyProof);
  const nativeJob=document.createElement('button');nativeJob.type='button';nativeJob.id='trlLocalJob';nativeJob.textContent='匯出 scikit-rf 本機 TRL／LRL 工作檔';refFields.append(nativeJob);
  const nativeNote=document.createElement('p');nativeNote.textContent='本機 TRL 使用零長 Thru；LRL 兩條有限長線以短線兩端為校正面。獨立設定 Reflect offset 與介電常數，不用研究求解結果調參。';refFields.append(nativeNote);
  nativeJob.onclick=()=>{try{
-  if(!attest.checked||!refAttest.checked)throw Error('先確認量測條件及獨立 Line Z0');
+  const useC0=nativeModel.value==='tem-capacitance-per-length';
+  if(!attest.checked||(useC0?!nativeC0Attest.checked:!refAttest.checked))throw Error('先確認量測條件及獨立參考阻抗模型');
   const read=(q:HTMLInputElement)=>{if(!q.value.trim()||!Number.isFinite(Number(q.value)))throw Error('Invalid '+q.id);return Number(q.value);};
-  const src=localJobSources(access.sources()),short=read(nums[0])/1000,long=read(nums[1])/1000,off=read(nativeOffset)/1000,er=read(nativeEr),nZ=read(natural),tZ=read(target),paired=reflectInput.value==='paired-s2p';
-  if(short<0||long<=short||er<=0||nZ<=0||tZ<=0||short===0&&off!==0||short>0&&plane.value!=='thru-ends')throw Error('本機 LRL 需選 Thru ends；零長 TRL 需零 Reflect offset；長度、阻抗與介電常數須有效');
+  const src=localJobSources(access.sources()),short=read(nums[0])/1000,long=read(nums[1])/1000,off=read(nativeOffset)/1000,er=read(nativeEr),nZ=useC0?undefined:read(natural),tZ=read(target),paired=reflectInput.value==='paired-s2p';
+  if(short<0||long<=short||er<=0||(nZ!==undefined&&nZ<=0)||tZ<=0||short===0&&off!==0||short>0&&plane.value!=='thru-ends')throw Error('本機 LRL 需選 Thru ends；零長 TRL 需零 Reflect offset；長度、阻抗與介電常數須有效');
   if(isoMode.value==='measured'&&(!paired||mode.value!=='measured'))throw Error('Measured isolation requires raw paired Reflect and switch terms');
   if(!!startGHz.value.trim()!==!!stopGHz.value.trim())throw Error('Both band bounds required');
   const margin=short===0&&nativeMargin.value.trim()?read(nativeMargin):undefined;
   if(margin!==undefined&&(margin<=0||margin>=90))throw Error('單線 TRL 最小相位裕度必須大於 0° 且小於 90°');
   const verification=nativeVerify.checked?{verification:{reference:src(verifyRef.value,2),grid_policy:verifyGrid.value,max_abs_s_error:read(verifyTol),characterization_evidence:localJobEvidence(nativeVerifyProof.value,'independent DUT characterization'),reference_plane_evidence:localJobEvidence(planeEvidence.value,'matching DUT plane')}}:{};
   if(nativeVerify.checked&&read(verifyTol)<=0)throw Error('Explicit positive verification tolerance required');
-  const job={...verification,...(margin===undefined?{}:{minimum_line_phase_margin_deg:margin}),method:short===0?'trl':'lrl',dut:src(selectors[4].value,2),lines:[src(selectors[0].value,2),src(selectors[1].value,2)],lengths_m:[short,long],reflect_input:reflectInput.value,reflect:paired?src(selectors[2].value,2):[src(selectors[2].value,1),src(selectors[3].value,1)],reflect_sign:reflect.value==='short'?-1:1,reflect_offset_m:off,er_est:er,reference_plane_evidence:localJobEvidence(nativePlane.value,'reference plane evidence'),natural_reference:{ohms:nZ,target_ohms:tZ,evidence:localJobEvidence(evidence.value,'natural Z0 evidence')},isolation:isoMode.value==='measured'?{state:'measured',path:src(isoSource.value,2)}:{state:isoMode.value==='resolved'?'resolved-before-import':'explicit-zero'},switch_terms:mode.value==='measured'?{state:'measured',forward:src(forward.value,1),reverse:src(reverse.value,1)}:{state:'resolved-before-import'},...(startGHz.value.trim()?{band_hz:[read(startGHz)*1e9,read(stopGHz)*1e9]}:{})};
+  if(useC0&&short<=0)throw Error('TEM C0 模型僅適用有限長 LRL');
+  const capacitance=useC0?read(nativeC0)*1e-12:undefined;
+  if(capacitance!==undefined&&(!Number.isFinite(capacitance)||capacitance<=0))throw Error('C0 必須為正值');
+  const reference=useC0?{kind:'tem-capacitance-per-length',capacitance_F_per_m:capacitance,assumption:'TEM-G-per-length-zero',target_ohms:tZ,evidence:localJobEvidence(nativeC0Proof.value,'independent TEM capacitance evidence')}:{ohms:nZ,target_ohms:tZ,evidence:localJobEvidence(evidence.value,'natural Z0 evidence')};
+  const job={...verification,...(margin===undefined?{}:{minimum_line_phase_margin_deg:margin}),method:short===0?'trl':'lrl',dut:src(selectors[4].value,2),lines:[src(selectors[0].value,2),src(selectors[1].value,2)],lengths_m:[short,long],reflect_input:reflectInput.value,reflect:paired?src(selectors[2].value,2):[src(selectors[2].value,1),src(selectors[3].value,1)],reflect_sign:reflect.value==='short'?-1:1,reflect_offset_m:off,er_est:er,reference_plane_evidence:localJobEvidence(nativePlane.value,'reference plane evidence'),natural_reference:reference,isolation:isoMode.value==='measured'?{state:'measured',path:src(isoSource.value,2)}:{state:isoMode.value==='resolved'?'resolved-before-import':'explicit-zero'},switch_terms:mode.value==='measured'?{state:'measured',forward:src(forward.value,1),reverse:src(reverse.value,1)}:{state:'resolved-before-import'},...(startGHz.value.trim()?{band_hz:[read(startGHz)*1e9,read(stopGHz)*1e9]}:{})};
   download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'trl-local-job.json');status.textContent='已匯出本機 TRL／LRL 工作檔；原始檔 SHA-256 將於求解前核對';
  }catch(e){status.textContent=e instanceof Error?e.message:String(e);}};
 
