@@ -161,8 +161,30 @@ with tempfile.TemporaryDirectory() as tmp:
   page.locator('#soltS2p').click();page.wait_for_function("document.querySelector('#soltStatus').textContent.includes('不同來源')")
   page.locator('#soltMeasuredShortP2').select_option(ids['MeasuredShortP2'])
   restored,_=download('soltS2p');assert restored==snp and 'Calculated' in page.locator('#soltStatus').text_content()
+  # Use original characterized standard bytes, not derived grid subsets.
+  original_ids={role:meta[name]['sha256'] for role,name in zip(['Short','Load','Open','Thru'],[*keys,'Thru(ff)_101504.s2p'])}
+  original_paths=[str(Path(tmp)/name) for name in [*keys,'Thru(ff)_101504.s2p']]
+  page.locator('#file').set_input_files(original_paths)
+  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+  for role in ['Short','Load','Open']:
+   for port in [1,2]:page.locator('#soltKnown'+role+'P'+str(port)).select_option(original_ids[role])
+  page.locator('#soltKnownThru').select_option(original_ids['Thru'])
+  assert page.locator('#soltKnownGrid').input_value()=='exact'
+  assert any(not np.array_equal(nets[name].f,common) for name in [*keys,'Thru(ff)_101504.s2p'])
+  page.locator('#soltS2p').click();page.wait_for_function("document.querySelector('#soltStatus').textContent.includes('尺寸') || document.querySelector('#soltStatus').textContent.includes('頻率網格不一致')")
+  page.locator('#soltKnownGrid').select_option('exact-subset')
+  original_snp,original_ms=download('soltS2p');assert 'Calculated' in page.locator('#soltStatus').text_content()
+  original_repeat,original_repeat_ms=download('soltS2p');assert original_repeat==original_snp and 'Result Cache hit' in page.locator('#soltStatus').text_content()
+  original_out=Path(tmp)/'browser-original-known.s2p';original_out.write_bytes(original_snp);original_net=rf.Network(str(original_out))
+  np.testing.assert_array_equal(original_net.f,common);np.testing.assert_array_equal(original_net.s,network.s)
+  diag,_=download('soltCsv');record=next(csv.DictReader(io.StringIO(diag.decode('utf-8-sig'))));prov=json.loads(record['provenance'])
+  assert prov['knownGrid']=='exact-subset' and prov['knownThru']==original_ids['Thru'] and prov['known']==[[original_ids[r]]*2 for r in ['Short','Load','Open']]
+  page.locator('#soltKnownGrid').select_option('exact');page.locator('#soltS2p').click();page.wait_for_function("document.querySelector('#soltStatus').textContent.includes('尺寸') || document.querySelector('#soltStatus').textContent.includes('頻率網格不一致')")
+  page.locator('#soltKnownGrid').select_option('exact-subset');again,_=download('soltS2p');assert again==original_snp and 'Calculated' in page.locator('#soltStatus').text_content()
   assert not errors,errors;browser.close()
+ report['browser_original_known_grid']=dict(points=len(original_net),max_subset_difference=float(np.max(np.abs(original_net.s-network.s))),original_sha256=original_ids,exact_mode_refused=True,cache_policy_invalidated=True,first_ms=original_ms,repeat_ms=original_repeat_ms)
  report['browser_separate_s1p']=dict(points=len(network),max_core_difference=float(np.max(np.abs(network.s-expected))),repeat_byte_exact=True,changed_source_rejected=True,cache_invalidated=True,first_ms=first,repeat_ms=repeat,derived_input_sha256=ids)
  (out/'coax-raw-solt-reference.json').write_text(json.dumps(report,indent=2,allow_nan=False))
  print(json.dumps(dict(dataset='raw coax separate S1P browser',**report['browser_separate_s1p'])),flush=True)
+ print(json.dumps(dict(dataset='raw coax original known grid browser',**report['browser_original_known_grid'])),flush=True)
 

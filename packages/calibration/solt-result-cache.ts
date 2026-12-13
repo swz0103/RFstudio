@@ -17,7 +17,8 @@ function separateIdentity(s:SeparateSoltSelection):Key|undefined{
  if(s.duts.length!==1||s.known.length!==3||s.measured.length!==3||[...s.known,...s.measured].some(p=>p.length!==2)||!['explicit-zero','measured'].includes(s.isolation.kind))return;
  const networks=[...s.measured.flat(),...s.known.flat(),s.measuredThru,s.knownThru,s.duts[0],...(s.isolation.kind==='measured'?[s.isolation.network]:[])];
  if(networks.some(n=>!isOwnedNetwork(n)))return;
- return {mode:'separate-s1p',isolation:s.isolation.kind,networks};
+ if(s.knownGrid!==undefined&&!['exact','exact-subset'].includes(s.knownGrid))return;
+ return {mode:'separate-s1p:'+(s.knownGrid??'exact'),isolation:s.isolation.kind,networks};
 }
 function freezeRow(row:SoltRow){
  if(row.status==='ok'){

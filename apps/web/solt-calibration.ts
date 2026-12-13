@@ -12,7 +12,7 @@ const knownIds=['soltKnownShort','soltKnownLoad','soltKnownOpen','soltKnownThru'
 export function initSoltCalibration(access:Access):()=>void{
  const get=<T extends HTMLElement>(id:string)=>{const e=document.getElementById(id);if(!e)throw Error('SOLT 介面不完整');return e as T;};
  const select=(id:string)=>get<HTMLSelectElement>(id);
- const reflect=select('soltReflectMode'),standard=select('soltStandardMode'),iso=select('soltIsolationMode'),status=get('soltStatus');
+ const reflect=select('soltReflectMode'),knownGrid=select('soltKnownGrid'),standard=select('soltStandardMode'),iso=select('soltIsolationMode'),status=get('soltStatus');
  const pairs=separateIds('Measured'),knownPairs=separateIds('Known'),oneIds=[...pairs.flat(),...knownPairs.flat()];
  const sources=[...measuredIds,...knownIds,'soltIsolation',...oneIds].map(select);
  const buttons=['soltCsv','soltS2p','soltCompare'].map(id=>get<HTMLButtonElement>(id));
@@ -28,19 +28,21 @@ export function initSoltCalibration(access:Access):()=>void{
   get(knownIds[3]+'Field').hidden=standard.value!=='known';
   for(const id of pairs.flat())get(id+'Field').hidden=!sep;
   for(const id of knownPairs.flat())get(id+'Field').hidden=!sep||standard.value!=='known';
+  get('soltKnownGridField').hidden=!sep;
   get('soltIsolationField').hidden=iso.value!=='measured';
-  for(const b of buttons)b.disabled=!validMode||(sep?standard.value!=='known':!['ideal','known'].includes(standard.value))||!['measured','explicit-zero'].includes(iso.value)||required.some(id=>!select(id).value);
+  for(const b of buttons)b.disabled=!validMode||(sep&&!['exact','exact-subset'].includes(knownGrid.value))||(sep?standard.value!=='known':!['ideal','known'].includes(standard.value))||!['measured','explicit-zero'].includes(iso.value)||required.some(id=>!select(id).value);
  }
- for(const s of [...sources,standard,iso,reflect])s.onchange=()=>{cache.clear();status.textContent='設定已變更；匯出時重新校正';ready();};
+ for(const s of [...sources,standard,iso,reflect,knownGrid])s.onchange=()=>{cache.clear();status.textContent='設定已變更；匯出時重新校正';ready();};
  const net=(id:string)=>{const n=access.lookup(select(id).value)?.net;if(!n||n.ports!==(oneIds.includes(id)?1:2))throw Error('請選擇有效來源：'+id);return n;};
  async function run(format:'csv'|'s2p'|'compare'){
   try{
    if(buttons.some(b=>b.disabled))throw Error('請完成 SOLT 設定');
    if(!['paired','separate'].includes(reflect.value)||standard.value!=='ideal'&&standard.value!=='known'||iso.value!=='measured'&&iso.value!=='explicit-zero')throw Error('SOLT 模式須明示');
    if(reflect.value==='separate'){
+    if(knownGrid.value!=='exact'&&knownGrid.value!=='exact-subset')throw Error('請選擇有效已知標準頻率網格策略');
     if(standard.value!=='known')throw Error('Separate S1P requires characterized known standards');
-    const dut=net('soltDut'),input:SeparateSoltSelection={known:knownPairs.map(p=>[net(p[0]),net(p[1])]),measured:pairs.map(p=>[net(p[0]),net(p[1])]),knownThru:net('soltKnownThru'),measuredThru:net('soltMeasuredThru'),duts:[dut],isolation:iso.value==='measured'?{kind:'measured',network:net('soltIsolation')}:{kind:'explicit-zero'}};
-    const provenance=JSON.stringify({mode:'separate-s1p',standardMode:'known',order:['short','load','open'],portOrder:[1,2],known:input.known.map(p=>p.map(n=>n.sourceId)),measured:input.measured.map(p=>p.map(n=>n.sourceId)),knownThru:input.knownThru.sourceId,measuredThru:input.measuredThru.sourceId,dut:dut.sourceId,isolation:input.isolation.kind,isolationSource:input.isolation.kind==='measured'?input.isolation.network.sourceId:null,qualification:'engineering research; not physical accuracy certification'});
+    const dut=net('soltDut'),input:SeparateSoltSelection={knownGrid:knownGrid.value,known:knownPairs.map(p=>[net(p[0]),net(p[1])]),measured:pairs.map(p=>[net(p[0]),net(p[1])]),knownThru:net('soltKnownThru'),measuredThru:net('soltMeasuredThru'),duts:[dut],isolation:iso.value==='measured'?{kind:'measured',network:net('soltIsolation')}:{kind:'explicit-zero'}};
+    const provenance=JSON.stringify({mode:'separate-s1p',standardMode:'known',knownGrid:input.knownGrid,knownSourcePoints:input.known.map(p=>p.map(n=>n.freqHz.length)),knownThruSourcePoints:input.knownThru.freqHz.length,targetPoints:dut.freqHz.length,order:['short','load','open'],portOrder:[1,2],known:input.known.map(p=>p.map(n=>n.sourceId)),measured:input.measured.map(p=>p.map(n=>n.sourceId)),knownThru:input.knownThru.sourceId,measuredThru:input.measuredThru.sourceId,dut:dut.sourceId,isolation:input.isolation.kind,isolationSource:input.isolation.kind==='measured'?input.isolation.network.sourceId:null,qualification:'engineering research; not physical accuracy certification'});
     let rows=cache.lookupSeparate(input);const reused=rows!==undefined;
     if(!rows){const fresh:SoltRow[]=[];let last=performance.now();for(const q of calibrateSeparateSoltBatch(input)){fresh.push(q.rows[0]);if(performance.now()-last>=16){status.textContent='SOLT '+fresh.length+' / '+dut.freqHz.length;await new Promise<void>(resolve=>setTimeout(resolve,0));last=performance.now();}}rows=cache.rememberSeparate(input,fresh);}
     const invalid=rows.filter(q=>q.status==='invalid').length;
