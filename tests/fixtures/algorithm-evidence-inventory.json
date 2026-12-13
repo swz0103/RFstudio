@@ -165,7 +165,8 @@
         "packages/calibration/data-based-kit.ts",
         "packages/calibration/kit-restore.ts",
         "packages/calibration/kit-workspace.ts",
-        "packages/calibration/known-standard-grid.ts"
+        "packages/calibration/known-standard-grid.ts",
+        "packages/calibration/kit-band.ts"
       ],
       "basis": [
         "Keysight https://helpfiles.keysight.com/csg/m9485a/s3_cals/calibration_standards.htm",
