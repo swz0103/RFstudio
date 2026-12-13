@@ -140,7 +140,9 @@ with tempfile.TemporaryDirectory() as tmp:
         phase_distance_deg=condition['solved_phase_distance_from_180_deg'][i],
         library_delta=float(delta[i]) if np.isfinite(delta[i]) else None,
         max_complex_delta_vs_multiline=float(other[i]) if np.isfinite(other[i]) else None,
-        corrected_ri=rrpt['corrected_ri'][i]))
+        corrected_ri=rrpt['corrected_ri'][i],
+        raw_dut_ri=[[[float(v.real),float(v.imag)] for v in r] for r in lines[-1].s[i]],
+        multiline_reference_ri=[[[float(v.real),float(v.imag)] for v in r] for r in full_reference.s[i]]))
    rec.update(valid=int(valid.sum()),phase_margin_pass=int((valid&margin).sum()),
        library_max_delta=float(delta[valid].max()) if valid.any() else None,
        max_delta_vs_multiline=float(other[valid].max()) if valid.any() else None,
@@ -149,8 +151,16 @@ with tempfile.TemporaryDirectory() as tmp:
   except (ValueError,np.linalg.LinAlgError) as e:
    rec.update(valid=0,phase_margin_pass=0,diagnostic=str(e))
    rec['rows']=[dict(original_index=i,frequency_Hz=float(f),finite_valid=False,diagnostic=str(e)) for i,f in enumerate(full_f)]
+  # Deterministic reporting frequencies, including invalid cases; this
+  # illustrates actual measured complex values, not just error summaries.
+  example_hz=[.2e9,1e9,6e9,10e9,30e9,60e9,100e9,150e9]
+  examples=[]
+  for wanted in example_hz:
+   i=int(np.searchsorted(full_f,wanted))
+   if i<len(full_f) and full_f[i]==wanted:examples.append(rec['rows'][i])
+  rec['examples']=examples
   full.append(rec)
-  print(json.dumps(dict(dataset='TU Graz MPI wideband single-line TRL',**{k:v for k,v in rec.items() if k!='rows'})),flush=True)
+  print(json.dumps(dict(dataset='TU Graz MPI wideband single-line TRL',**{k:v for k,v in rec.items() if k not in ('rows','examples')})),flush=True)
  assert all(len(q['rows'])==len(full_f) for q in full)
  assert any(q.get('valid',0)>0 for q in full)
  wide=dict(source='WinCal raw measurements of MPI standards, Anritsu MS4647B',revision=REV,files=meta,
@@ -158,6 +168,25 @@ with tempfile.TemporaryDirectory() as tmp:
      scope='Full measured grid, every pair reported, scikit-rf library parity and cross-method mTRL comparison at virtual midpoint; no absolute Zc or physical uncertainty qualification',
      results=full)
  (out/'tug-single-trl-full-band.json').write_text(json.dumps(wide,indent=2,allow_nan=False))
+ # Full complex raw / corrected / cross-method reference, on the original
+ # frequency grid. File is small enough for a practical spreadsheet review.
+ import csv
+ with (out/'tug-single-trl-full-band-examples.csv').open('w',newline='',encoding='utf-8') as stream:
+  fields=['line_difference_um','original_index','frequency_Hz','finite_valid','phase_margin_20deg','phase_distance_deg','max_complex_delta_vs_multiline']
+  channels=['S11','S12','S21','S22']
+  for name in ['raw','corrected','multiline_reference']:
+   fields.extend(f'{name}_{channel}_{part}' for channel in channels for part in ('real','imag'))
+  writer=csv.DictWriter(stream,fieldnames=fields);writer.writeheader()
+  for q in full:
+   for row in q['rows']:
+    entry={k:row.get(k) for k in fields[:7]}
+    entry['line_difference_um']=q['line_difference_m']*1e6
+    for name in ['raw','corrected','multiline_reference']:
+     matrix=row.get('raw_dut_ri' if name=='raw' else name+'_ri')
+     if matrix is None:continue
+     for p,channel in enumerate(channels):
+      for t,part in enumerate(('real','imag')):entry[f'{name}_{channel}_{part}']=matrix[p//2][p%2][t]
+    writer.writerow(entry)
  print(json.dumps(dict(dataset='TU Graz MPI full-band TRL coverage',start_Hz=wide['start_Hz'],stop_Hz=wide['stop_Hz'],points=wide['points'],pairs=wide['pairs'],cases=sum(len(q['rows']) for q in full),valid=sum(q['valid'] for q in full),phase_margin_pass=sum(q['phase_margin_pass'] for q in full))),flush=True)
  
  # Real browser workflow with the original measured paired Reflect and
