@@ -21,6 +21,8 @@ RF Studio — 本機成熟校正引擎（Engineering preview）
    注意：<venv-python> 是佔位符，須替換為實際路徑。
 5. 每次使用新的輸出目錄。校正會產生 calibration.json（全部頻點與係數；
    頻帶裁切保留原始索引），全部有效才輸出 corrected.s1p/s2p。
+   若指定獨立 DUT 驗證，另有 verification.csv，所有選定頻點必須符合
+   明示門檻才發布 SnP；部分交集通過或超限僅保留診斷，並非物理資格。
    Cal Kit 產生 kit-fit.json，通過擬合及 rank 條件才輸出 fitted-model.s1p/s2p。
    兩種 SnP 均驗證 RI 重新讀取一致才發布。將 corrected SnP 匯回 Web 繪圖，
    kit-fit.json 匯回 Cal Kit 工作區核對原始來源與模型。

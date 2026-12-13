@@ -29,13 +29,17 @@ export function initSoltCalibration(access:Access):()=>void{
  const local=document.createElement('div');local.className='analysis-fields';
  const localField=(id:string,label:string)=>{const a=document.createElement('label'),q=document.createElement('input');q.id=id;q.maxLength=500;a.textContent=label;a.append(q);local.append(a);return q;};
  const knownProof=localField('soltLocalKnownEvidence','已知標準件特性來源'),planeProof=localField('soltLocalPlaneEvidence','校正參考平面'),rawProof=localField('soltLocalRawEvidence','VNA 原始方向量測證據');
+ const localVerify=document.createElement('input');localVerify.type='checkbox';localVerify.id='soltLocalVerify';const localVerifyLabel=document.createElement('label');localVerifyLabel.textContent='本機求解後要求獨立 DUT 全頻通過才輸出';localVerifyLabel.append(localVerify);local.append(localVerifyLabel);
+ const verifyProof=localField('soltLocalVerifyEvidence','獨立 DUT 特性量測證據'),verifyPlaneProof=localField('soltLocalVerifyPlane','DUT 參考平面一致證據');
  const localExport=document.createElement('button');localExport.id='soltLocalJob';localExport.type='button';localExport.textContent='匯出 scikit-rf 本機 SOLT 工作檔';local.append(localExport);
  const localNote=document.createElement('p');localNote.textContent='將 JSON 與原始量測檔放同一資料夾，以本機成熟求解器運算；不會上傳量測檔。';local.append(localNote);verifyFields.after(local);
  localExport.onclick=()=>{try{
   if(buttons.some(b=>b.disabled)||standard.value!=='known')throw Error('本機 SOLT 需要完整已知標準件');
   const src=localJobSources(access.sources()),file=(id:string)=>src(select(id).value,oneIds.includes(id)?1:2),sep=reflect.value==='separate';
   const common={method:'solt',known_grid:knownGrid.value,reflect_input:sep?'separate-s1p':'paired-s2p',n_thrus:1,dut:file('soltDut'),isolation:iso.value==='measured'?{state:'measured',path:file('soltIsolation')}:{state:'explicit-zero'},known_standard_evidence:localJobEvidence(knownProof.value,'characterized standard evidence'),reference_plane_evidence:localJobEvidence(planeProof.value,'reference plane evidence'),directional_measurement_evidence:localJobEvidence(rawProof.value,'directional measurement evidence')};
-  const job=sep?{...common,measured_reflect_pairs:pairs.map(p=>p.map(file)),known_reflect_pairs:knownPairs.map(p=>p.map(file)),measured_thrus:[file('soltMeasuredThru')],known_thrus:[file('soltKnownThru')]}:{...common,measured:measuredIds.slice(0,4).map(file),known:knownIds.map(file)};
+  const verification=localVerify.checked?{verification:{reference:file('soltVerifyReference'),grid_policy:verifyGrid.value,max_abs_s_error:Number(verifyLimit.value),characterization_evidence:localJobEvidence(verifyProof.value,'independent DUT characterization'),reference_plane_evidence:localJobEvidence(verifyPlaneProof.value,'matching DUT plane')}}:{};
+  if(localVerify.checked&&(!verifyLimit.value.trim()||!Number.isFinite(Number(verifyLimit.value))||Number(verifyLimit.value)<=0))throw Error('Explicit DUT verification tolerance required');
+  const job=sep?{...common,...verification,measured_reflect_pairs:pairs.map(p=>p.map(file)),known_reflect_pairs:knownPairs.map(p=>p.map(file)),measured_thrus:[file('soltMeasuredThru')],known_thrus:[file('soltKnownThru')]}:{...common,...verification,measured:measuredIds.slice(0,4).map(file),known:knownIds.map(file)};
   download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'solt-local-job.json');status.textContent='本機 SOLT 工作檔已匯出；原始檔 SHA-256 將於求解前核對';
  }catch(e){status.textContent=e instanceof Error?e.message:String(e);}};
 

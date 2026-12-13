@@ -5,6 +5,7 @@ See scikit-rf 2.0.0 calibration API, Engen/Hoer, Marks, Hatab et al.
 Outputs are engineering results, not traceable calibration certificates.
 """
 import argparse
+import csv
 import hashlib
 import json
 import warnings
@@ -71,6 +72,51 @@ def complex_json(values):
     a = np.asarray(values)
     require(np.isfinite(a).all(), "Nonfinite numerical result")
     return np.stack((a.real, a.imag), axis=-1).tolist()
+
+
+def compare_independent_dut(result, valid, original_indices, source, settings, target, base_dir):
+    """Compare only original exact frequencies and an independently supplied
+    reference at the same physical plane. A numeric threshold is not a
+    measurement uncertainty budget. Uncompared points never count as a pass."""
+    proof=evidence(settings["characterization_evidence"],"independent DUT characterization evidence")
+    plane=evidence(settings["reference_plane_evidence"],"matching DUT reference plane evidence")
+    limit=positive(settings["max_abs_s_error"],"DUT complex S tolerance")
+    policy=settings["grid_policy"]
+    require(policy in ("exact","exact-overlap"),"Explicit verification grid policy required")
+    ref,digest=read_network(settings["reference"],result.nports,base_dir)
+    require(digest not in source.values(),"Verification reference must be distinct from all calibration sources and DUT")
+    require(np.all(ref.z0==target),"Verification reference must use the exact target reference impedance")
+    if policy=="exact":
+        require(np.array_equal(ref.f,result.f),"Verification exact grid mismatch")
+    lookup=np.searchsorted(ref.f,result.f)
+    rows=[];compared=accepted=valid_compared=0;maximum=None
+    for i,(idx,j,f) in enumerate(zip(original_indices,lookup,result.f)):
+        row=dict(original_index=int(idx),frequency_Hz=float(f),reference_index=None,
+                 status="uncompared",max_abs_delta=None,rms_abs_delta=None,element_abs_delta=None)
+        if j<len(ref) and ref.f[j]==f:
+            compared+=1
+            row["reference_index"]=int(j)
+            if not valid[i]:
+                row["status"]="invalid"
+            else:
+                delta=np.abs(result.s[i]-ref.s[j])
+                if np.isfinite(delta).all():
+                    valid_compared+=1
+                    peak=float(delta.max())
+                    row.update(status="pass" if peak<=limit else "fail",max_abs_delta=peak,
+                               rms_abs_delta=float(np.sqrt(np.mean(delta**2))),element_abs_delta=delta.tolist())
+                    accepted+=int(peak<=limit)
+                    maximum=peak if maximum is None else max(maximum,peak)
+                else:
+                    row["status"]="invalid"
+        rows.append(row)
+    require(compared>0,"No exact independent DUT reference frequency overlap")
+    return dict(reference_sha256=digest,grid_policy=policy,target_ohms=target,
+                characterization_evidence=proof,reference_plane_evidence=plane,
+                max_abs_s_error=limit,selected_points=len(result),compared=compared,
+                valid_compared=valid_compared,passed=accepted,max_abs_delta=maximum,
+                full_pass=accepted==len(result),overlap_pass=accepted==compared,rows=rows,
+                scope="Explicit numerical comparison; no independent physical qualification or uncertainty certification")
 
 
 def solve(config, base_dir=None):
@@ -252,6 +298,8 @@ def solve(config, base_dir=None):
     # The returned Network metadata can retain the instrument reference;
     # after explicit known natural-to-target reference conversion, label target.
     result.z0 = target
+    if "verification" in config:
+        report["verification"]=compare_independent_dut(result,valid,indices,source,config["verification"],target,base_dir)
     return result,report
 
 def write_verified_touchstone(network, output_directory, stem):
@@ -280,10 +328,19 @@ def main():
     result, report=solve(config, args.manifest.resolve().parent)
     args.output_directory.mkdir(parents=True,exist_ok=False)
     (args.output_directory/"calibration.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
-    if all(report["valid"]):
-        write_verified_touchstone(result,args.output_directory,"corrected")
-    else:
+    verification=report.get("verification")
+    if verification is not None:
+        with (args.output_directory/"verification.csv").open("w",encoding="utf-8",newline="") as stream:
+            fields=["original_index","frequency_Hz","reference_index","status","max_abs_delta","rms_abs_delta","element_abs_delta"]
+            writer=csv.DictWriter(stream,fieldnames=fields)
+            writer.writeheader()
+            for row in verification["rows"]:
+                writer.writerow(dict(row,element_abs_delta=json.dumps(row["element_abs_delta"],allow_nan=False)))
+    if not all(report["valid"]):
         raise SystemExit("Invalid frequencies; see calibration.json. No corrected Touchstone.")
+    if verification is not None and not verification["full_pass"]:
+        raise SystemExit("Requested DUT verification did not pass the entire selected grid; see calibration.json and verification.csv. No corrected Touchstone.")
+    write_verified_touchstone(result,args.output_directory,"corrected")
 
 
 if __name__=="__main__":

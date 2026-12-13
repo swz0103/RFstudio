@@ -8,7 +8,7 @@ import numpy as np
 import skrf as rf
 ROOT=Path(__file__).resolve().parents[1]
 
-def run_local_job(directory,name,job_bytes,kind="calibration",refuse_hash=False):
+def run_local_job(directory,name,job_bytes,kind="calibration",refuse_hash=False,refuse_verification=False):
     directory=Path(directory)
     path=directory/(name+".json")
     path.write_bytes(job_bytes)
@@ -18,6 +18,12 @@ def run_local_job(directory,name,job_bytes,kind="calibration",refuse_hash=False)
     if refuse_hash:
         assert call.returncode!=0 and "Source SHA-256 mismatch" in call.stderr and not output.exists(),call.stderr
         return None,None
+    if refuse_verification:
+        assert call.returncode!=0 and "Requested DUT verification did not pass" in call.stderr,call.stderr
+        assert not list(output.glob("corrected.s?p")) and (output/"verification.csv").is_file()
+        report=json.loads((output/"calibration.json").read_text(encoding="utf-8"))
+        assert not report["verification"]["full_pass"]
+        return None,report
     assert call.returncode==0,(call.stdout,call.stderr)
     report=json.loads((output/("calibration.json" if kind=="calibration" else "kit-fit.json")).read_text(encoding="utf-8"))
     files=list(output.glob("corrected.s?p" if kind=="calibration" else "fitted-model.s?p"))

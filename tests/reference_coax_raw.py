@@ -242,7 +242,25 @@ with tempfile.TemporaryDirectory() as tmp:
   assert local_report['source_sha256']['dut']==ids['Dut'] and all(local_report['valid'])
   bad_job=dict(job,dut=dict(job['dut'],sha256='0'*64))
   run_local_job(tmp,'solt-bad-hash',json.dumps(bad_job).encode(),refuse_hash=True)
-  report['browser_local_solt']=dict(points=len(local),max_library_delta=float(np.max(abs(local.s-ref.s))),source_hash_refused=True,scope='same Thru physical repeat only')
+  # Exercise requested numeric verification against the independent wave
+  # solver on the very same held-out Thru observation, not physical accuracy.
+  page.locator('#soltVerifyReference').select_option(ids['IndependentNumericalOracle'])
+  page.locator('#soltVerifyTolerance').fill('0.000001')
+  page.locator('#soltLocalVerify').check()
+  page.locator('#soltLocalVerifyEvidence').fill('TEST ONLY independent numerical wave solver; not physical characterization')
+  page.locator('#soltLocalVerifyPlane').fill('Same connector reference plane convention')
+  verify_job_bytes,_=download('soltLocalJob');verify_job=json.loads(verify_job_bytes)
+  assert verify_job['verification']['reference']['sha256']==ids['IndependentNumericalOracle']
+  verified,verified_report=run_local_job(tmp,'solt-browser-local-verified',verify_job_bytes)
+  assert verified_report['verification']['full_pass'];np.testing.assert_array_equal(verified.s,local.s)
+  # Reuse the same measured-data oracle but specify a deliberately tighter
+  # comparison than its nonzero floating-point difference. No corrected file.
+  comparison=verified_report['verification']['max_abs_delta']
+  assert comparison>0
+  verify_job['verification']['max_abs_s_error']=comparison/2
+  _,refused=run_local_job(tmp,'solt-browser-local-refused',json.dumps(verify_job).encode(),refuse_verification=True)
+  page.locator('#soltLocalVerify').uncheck()
+  report['browser_local_solt']=dict(points=len(local),max_library_delta=float(np.max(abs(local.s-ref.s))),source_hash_refused=True,verification_points=verified_report['verification']['passed'],verification_max_error=comparison,failed_verification_withholds_snp=True,scope='same Thru physical repeat only')
   for role in ['Short','Load','Open']:
    page.locator('#solKnown'+role).select_option(original_ids[role])
    page.locator('#solMeasured'+role).select_option(ids['Measured'+role+'P1'])
