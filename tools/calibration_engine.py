@@ -141,6 +141,8 @@ def compare_independent_dut(result, valid, original_indices, source, settings, t
         require(np.array_equal(ref.f,result.f),"Verification exact grid mismatch")
     lookup=np.searchsorted(ref.f,result.f)
     rows=[];compared=accepted=valid_compared=0;maximum=None
+    element_maximum=np.zeros((result.nports,result.nports),dtype=float)
+    element_failures=np.zeros((result.nports,result.nports),dtype=int)
     for i,(idx,j,f) in enumerate(zip(original_indices,lookup,result.f)):
         row=dict(original_index=int(idx),frequency_Hz=float(f),reference_index=None,
                  status="uncompared",max_abs_delta=None,rms_abs_delta=None,element_abs_delta=None,
@@ -156,6 +158,8 @@ def compare_independent_dut(result, valid, original_indices, source, settings, t
                 delta=np.abs(result.s[i]-ref.s[j])
                 if np.isfinite(delta).all():
                     valid_compared+=1
+                    element_maximum=np.maximum(element_maximum,delta)
+                    element_failures+=(delta>limit)
                     peak=float(delta.max())
                     row.update(status="pass" if peak<=limit else "fail",max_abs_delta=peak,
                                rms_abs_delta=float(np.sqrt(np.mean(delta**2))),element_abs_delta=delta.tolist())
@@ -169,6 +173,9 @@ def compare_independent_dut(result, valid, original_indices, source, settings, t
                 characterization_evidence=proof,reference_plane_evidence=plane,
                 max_abs_s_error=limit,selected_points=len(result),compared=compared,
                 valid_compared=valid_compared,passed=accepted,max_abs_delta=maximum,
+                element_max_abs_delta=element_maximum.tolist() if valid_compared else None,
+                element_failed_points=element_failures.tolist(),
+                element_order="S[row=receiving port, column=driving port]",
                 full_pass=accepted==len(result),overlap_pass=accepted==compared,rows=rows,
                 scope="Explicit numerical comparison; no independent physical qualification or uncertainty certification")
 
