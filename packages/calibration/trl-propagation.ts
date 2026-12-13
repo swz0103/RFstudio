@@ -1,4 +1,4 @@
-import {type Complex,add,sub,mul,div,scale,magnitude,assertComplex} from '../rf-core/complex';
+import {type Complex,add,sub,mul,scale,magnitude,assertComplex} from '../rf-core/complex';
 import {type ComplexMatrix,solveComplexMatrix} from '../rf-core/matrix';
 import {scatteringToAbcd} from '../rf-core/two-port';
 const one:Complex={re:1,im:0};
