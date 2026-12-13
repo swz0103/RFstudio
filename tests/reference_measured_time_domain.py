@@ -6,16 +6,17 @@ from pathlib import Path
 import numpy as np
 import skrf as rf
 from scipy.signal.windows import hann
+from scipy.integrate import cumulative_trapezoid
 ROOT=Path(__file__).resolve().parents[1]
 FILES=[
  ('https://raw.githubusercontent.com/savob/statopt-python/1cf410350d1c57b4a785bbcade99bc0e51e074a6/channels/TEC_Whisper27in_THRU_G14G15_07202016.s4p','ee8327b857fae150a91c11d6045de20b6c8d7348','TE Connectivity measured backplane'),
  ('https://raw.githubusercontent.com/scikit-rf/scikit-rf/bae3832d6b31a3da8bb7320656670517dcc2edc6/doc/source/examples/networktheory/tdr_measurement_vs_simulation/measurement/P1-MSL_Thru_100-P2.s2p','63bea38e84e1d11fe6f6318e5a7a60c490b0c299','2018 corrected PCB measurement')]
-JS="""const fs=require('node:fs'),{parseTouchstone}=require('./build/packages/parsers/touchstone'),{bandpassTime,timeAt,gateBandpass}=require('./build/packages/analysis/time-domain');
+JS="""const fs=require('node:fs'),{parseTouchstone}=require('./build/packages/parsers/touchstone'),{bandpassTime,timeAt,gateBandpass,lowpassTime}=require('./build/packages/analysis/time-domain');
 const path=process.argv[1],n=parseTouchstone(path,fs.readFileSync(path,'utf8')),results=[];
 for(const [row,col] of [[0,0],[1,0]])for(const window of ['rectangular','hann']){
  const r=bandpassTime(n,row,col,window),time=Array.from({length:r.fftPoints},(_,i)=>timeAt(r,i)),gate=window==='rectangular'?gateBandpass(r,{startSeconds:.02*r.periodSeconds,stopSeconds:.1*r.periodSeconds,taperSeconds:.01*r.periodSeconds}):null;
  results.push({row,col,...r,time,gate});}
-process.stdout.write(JSON.stringify(results));"""
+const low=[];if(n.freqHz.at(0)===0)for(const [row,col] of [[0,0],[1,0]])for(const window of ['rectangular','raised-cosine'])low.push({row,col,...lowpassTime(n,row,col,window)});process.stdout.write(JSON.stringify({results,low}));"""
 def cx(rows):return np.array([complex(q['re'],q['im']) for q in rows])
 reports=[];issues=[]
 with tempfile.TemporaryDirectory() as tmp:
@@ -23,7 +24,7 @@ with tempfile.TemporaryDirectory() as tmp:
         with urllib.request.urlopen(url,timeout=60) as response:data=response.read(5*1024*1024+1)
         assert len(data)<=5*1024*1024 and hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==blob
         path=Path(tmp)/url.rsplit('/',1)[1];path.write_bytes(data);n=rf.Network(str(path))
-        rows=json.loads(subprocess.check_output(['node','-e',JS,str(path)],cwd=ROOT));assert len(rows)==4
+        payload=json.loads(subprocess.check_output(['node','-e',JS,str(path)],cwd=ROOT));rows=payload['results'];assert len(rows)==4
         report=dict(url=url,git_blob=blob,sha256=hashlib.sha256(data).hexdigest(),classification=classification,input_points=len(n),cases=[])
         for r in rows:
             N=r['fftPoints'];df=(n.f[-1]-n.f[0])/(len(n)-1)
@@ -42,7 +43,28 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert r['gate']['retainedTimeSamples']==np.count_nonzero(weights>0)
                 if not np.allclose(expected_gate,actual_gate,rtol=1e-8,atol=1e-10):issues.append(dict(file=path.name,case=case,operation='gate'))
             report['cases'].append(case)
+        report['lowpass_cases']=[]
+        for r in payload['low']:
+            N=r['fftPoints'];s=n.s[:,r['row'],r['col']].copy()
+            assert r['dcSource']=='file' and abs(s[0].imag)<=1e-14*max(1,abs(s[0].real))
+            assert np.isclose(r['dcImaginaryResidual'],s[0].imag,rtol=1e-8,atol=1e-25)
+            s[0]=s[0].real
+            if r['window']=='raised-cosine':s*=.5*(1+np.cos(np.pi*np.arange(len(s))/(len(s)-1)))
+            expected=np.fft.fftshift(np.fft.irfft(s,n=N))
+            step=cumulative_trapezoid(expected,initial=0)
+            t=np.fft.fftshift(np.fft.fftfreq(N,d=r['frequencyStepHz']))
+            np.testing.assert_allclose(r['timeSeconds'],t,rtol=1e-12,atol=1e-18)
+            case=dict(row=r['row']+1,column=r['col']+1,window=r['window'],fft_points=N,dc=r['dc'],dc_imaginary_residual=r['dcImaginaryResidual'],max_impulse_error=float(np.max(abs(expected-r['impulse']))),max_step_error=float(np.max(abs(step-r['step']))))
+            if not np.allclose(expected,r['impulse'],rtol=1e-8,atol=1e-10) or not np.allclose(step,r['step'],rtol=1e-8,atol=1e-10):issues.append(dict(file=path.name,case=case,operation='lowpass'))
+            valid=(step>=-1)&(step<1) if r['reflection'] else np.zeros(N,dtype=bool)
+            observed=np.array([v is not None for v in r['apparentOhms']]);assert np.array_equal(valid,observed)
+            if np.any(valid):
+                impedance=50*(1+step[valid])/(1-step[valid]);actual=np.array([v for v in r['apparentOhms'] if v is not None])
+                case['max_apparent_ohm_error']=float(np.max(abs(impedance-actual)))
+                if not np.allclose(impedance,actual,rtol=1e-8,atol=1e-10):issues.append(dict(file=path.name,case=case,operation='apparent_impedance'))
+            report['lowpass_cases'].append(case)
         if classification.startswith('TE Connectivity'):
+            assert len(report['lowpass_cases'])==4
             # Actual original-file browser import and both export paths.
             import csv,io,os
             from playwright.sync_api import sync_playwright
