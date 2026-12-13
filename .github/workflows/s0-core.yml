@@ -130,6 +130,8 @@ jobs:
           path: release/ui-preview/
           if-no-files-found: error
           retention-days: 30
+      - name: Verify algorithm evidence inventory coverage
+        run: python tests/validate_algorithm_inventory.py
       - name: Validate actual public RF measurements against scikit-rf
         run: |
           python -m pip install numpy==2.3.5 scikit-rf==2.0.0

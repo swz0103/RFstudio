@@ -1,0 +1,237 @@
+{
+  "schema": 1,
+  "scope": "All RF numerical, analysis, calibration and chart TypeScript modules; coverage inventory, not completed mathematical review or acceptance",
+  "groups": [
+    {
+      "family": "complex-lu",
+      "paths": [
+        "packages/rf-core/complex.ts",
+        "packages/rf-core/matrix.ts"
+      ],
+      "basis": [
+        "Higham 2002 DOI 10.1137/1.9780898718027"
+      ],
+      "evidence": [
+        "nist-calnet-reference.json"
+      ],
+      "status": "indirect measured numerical evidence",
+      "gap": "Conditioning limits and non-RF extreme numerical inputs require separate software tests."
+    },
+    {
+      "family": "network-matrices",
+      "paths": [
+        "packages/rf-core/network-matrix.ts",
+        "packages/rf-core/projection.ts",
+        "packages/analysis/network-sweep.ts"
+      ],
+      "basis": [
+        "Kurokawa DOI 10.1109/TMTT.1965.1125964",
+        "Marks/Williams DOI 10.6028/jres.097.024"
+      ],
+      "evidence": [
+        "nist-calnet-reference.json",
+        "measured-active-analysis.json"
+      ],
+      "status": "partial measured evidence",
+      "gap": "Absolute impedance and multiport >2 measured references absent."
+    },
+    {
+      "family": "two-port-connection",
+      "paths": [
+        "packages/rf-core/two-port.ts",
+        "packages/analysis/two-port-workspace.ts"
+      ],
+      "basis": [
+        "Marks/Williams DOI 10.6028/jres.097.024 §3.5"
+      ],
+      "evidence": [
+        "measured-active-analysis.json"
+      ],
+      "status": "partial measured evidence",
+      "gap": "Cascade/deembed derived composites are not independent physical assembly."
+    },
+    {
+      "family": "stability-gain",
+      "paths": [
+        "packages/rf-core/stability.ts",
+        "packages/rf-core/gain.ts",
+        "packages/chart/stability-chart.ts"
+      ],
+      "basis": [
+        "Rollett DOI 10.1109/TCT.1962.1086854",
+        "Edwards/Sinsky DOI 10.1109/22.179894"
+      ],
+      "evidence": [
+        "measured-active-analysis.json"
+      ],
+      "status": "new measured comparison pending",
+      "gap": "Loaded gain computed from measured S; no independent loaded physical gain or out-of-band stability."
+    },
+    {
+      "family": "phase-delay",
+      "paths": [
+        "packages/rf-core/phase.ts",
+        "packages/analysis/network-projection.ts",
+        "packages/analysis/plot-phase-policy.ts"
+      ],
+      "basis": [
+        "Keysight https://helpfiles.keysight.com/csg/m9485a/tutorials/group_delay6_5.htm"
+      ],
+      "evidence": [
+        "measured-active-analysis.json"
+      ],
+      "status": "new measured comparison pending",
+      "gap": "Phase aliasing and instrument aperture; unwrapped phase is not absolute delay proof."
+    },
+    {
+      "family": "line-rlgc",
+      "paths": [
+        "packages/analysis/line-characterization.ts",
+        "packages/analysis/line-metrics.ts",
+        "packages/analysis/line-sweep.ts"
+      ],
+      "basis": [
+        "Marks/Williams DOI 10.6028/jres.097.024"
+      ],
+      "evidence": [],
+      "status": "unqualified",
+      "gap": "Independent measured line-end Zc/RLGC reference missing."
+    },
+    {
+      "family": "sol",
+      "paths": [
+        "packages/calibration/one-port.ts",
+        "packages/calibration/sol-coefficients.ts",
+        "packages/calibration/session.ts",
+        "packages/calibration/coefficient-cache.ts"
+      ],
+      "basis": [
+        "three-term Mobius error model; Engen/Hoer DOI 10.1109/TMTT.1979.1129778"
+      ],
+      "evidence": [
+        "coax-raw-solt-reference.json",
+        "tier2-triplet-holdouts.json"
+      ],
+      "status": "solver agreement only",
+      "gap": "Complete uncertainty absent; cache is software contract."
+    },
+    {
+      "family": "solt",
+      "paths": [
+        "packages/calibration/twelve-term.ts",
+        "packages/calibration/solt-session.ts",
+        "packages/calibration/solt-sweep.ts",
+        "packages/calibration/solt-result-cache.ts",
+        "packages/calibration/solt-export.ts",
+        "packages/calibration/comparison.ts"
+      ],
+      "basis": [
+        "conventional 12-term model; Engen/Hoer DOI 10.1109/TMTT.1979.1129778"
+      ],
+      "evidence": [
+        "coax-raw-solt-reference.json"
+      ],
+      "status": "repeatability only",
+      "gap": "Independent full two-port physical holdout and uncertainty missing."
+    },
+    {
+      "family": "switch",
+      "paths": [
+        "packages/calibration/switch-terms.ts"
+      ],
+      "basis": [
+        "Marks 1997 Formulations of the Basic VNA Error Model including Switch Terms"
+      ],
+      "evidence": [
+        "tug-heldout-reference.json"
+      ],
+      "status": "measured solver agreement",
+      "gap": "Independent measured isolation not established."
+    },
+    {
+      "family": "kit",
+      "paths": [
+        "packages/calibration/kit-fit.ts",
+        "packages/calibration/offset-search.ts",
+        "packages/calibration/pcb-standards.ts",
+        "packages/calibration/standards.ts",
+        "packages/calibration/standard-network.ts",
+        "packages/calibration/data-based-kit.ts",
+        "packages/calibration/kit-restore.ts",
+        "packages/calibration/kit-workspace.ts",
+        "packages/calibration/known-standard-grid.ts"
+      ],
+      "basis": [
+        "Keysight https://helpfiles.keysight.com/csg/m9485a/s3_cals/calibration_standards.htm",
+        "Marks/Williams DOI 10.6028/jres.097.024"
+      ],
+      "evidence": [
+        "kit-broadband-holdout.json",
+        "coax-raw-solt-reference.json"
+      ],
+      "status": "model fit and source assignment only",
+      "gap": "Model failures, parameter identifiability and native vendor format; portable JSON is software contract."
+    },
+    {
+      "family": "trl",
+      "paths": [
+        "packages/calibration/trl-known-reflect.ts",
+        "packages/calibration/trl-propagation.ts",
+        "packages/calibration/trl-sweep.ts",
+        "packages/calibration/trl-line-design.ts"
+      ],
+      "basis": [
+        "Engen/Hoer DOI 10.1109/TMTT.1979.1129778",
+        "Marks DOI 10.1109/22.85388"
+      ],
+      "evidence": [
+        "public-trl-reference.json"
+      ],
+      "status": "research unqualified",
+      "gap": "Physical accuracy, independent absolute reference and phase branch."
+    },
+    {
+      "family": "multiline",
+      "paths": [
+        "packages/calibration/trl-multiline-propagation.ts",
+        "packages/calibration/trl-multiline-research.ts",
+        "packages/calibration/trl-multiline-sweep.ts"
+      ],
+      "basis": [
+        "Marks DOI 10.1109/22.85388",
+        "Hatab DOI 10.1109/ARFTG52954.2022.9844064",
+        "Speciale DOI 10.1109/MWSYM.1981.1129979"
+      ],
+      "evidence": [
+        "nist-2970/rf-studio-multiline-research.json",
+        "multiline-literature-evidence.json"
+      ],
+      "status": "research unqualified",
+      "gap": "All-pair regression, uncertainty, absolute impedance; wave correction equivalence only."
+    },
+    {
+      "family": "chart-and-curve",
+      "paths": [
+        "packages/analysis/curve-operations.ts",
+        "packages/chart/camera.ts",
+        "packages/chart/coordinate.ts",
+        "packages/chart/curve-render.ts",
+        "packages/chart/export.ts",
+        "packages/chart/kit-fit-plot.ts",
+        "packages/chart/multi.ts",
+        "packages/chart/operations.ts",
+        "packages/chart/polar.ts",
+        "packages/chart/settings.ts",
+        "packages/chart/smith.ts",
+        "packages/chart/viewport.ts",
+        "packages/chart/xy.ts"
+      ],
+      "basis": [
+        "piecewise linear interpolation, exact extrema downsampling, Smith reflection bilinear mapping; Kurokawa DOI 10.1109/TMTT.1965.1125964"
+      ],
+      "evidence": [],
+      "status": "software/visual regression, real data re-audit pending",
+      "gap": "Do not treat visual regression as calibration accuracy."
+    }
+  ]
+}
