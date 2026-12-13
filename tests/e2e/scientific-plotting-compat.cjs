@@ -24,7 +24,11 @@ const upload=(page,selector,name,buffer)=>page.locator(selector).setInputFiles({
 async function download(page,trigger){
  await idle(page);
  try{
-  const [file]=await Promise.all([page.waitForEvent('download'),trigger()]);
+  const link=page.locator('#downloadFallbackLink'),prior=await link.getAttribute('href');
+  let file;try{[file]=await Promise.all([page.waitForEvent('download',{timeout:10000}),trigger()]);}catch(error){
+   await idle(page);await page.waitForFunction(old=>{const a=document.querySelector('#downloadFallbackLink');return a.href.startsWith('blob:')&&a.getAttribute('href')!==old&&!document.querySelector('#downloadFallback').hidden},prior,{timeout:10000});
+   [file]=await Promise.all([page.waitForEvent('download'),link.click()]);
+  }
   const bytes=await readFile(await file.path());
   await idle(page);
   return bytes;

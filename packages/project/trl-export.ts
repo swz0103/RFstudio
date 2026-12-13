@@ -2,6 +2,7 @@ import type {Network} from '../model/network';
 import type {TrlSweepInput,TrlSweepRow} from '../calibration/trl-sweep';
 import type {MultilineDutSweepInput,MultilineDutRow} from '../calibration/trl-multiline-sweep';
 import {csvCell} from '../format/csv';
+import {renormalizeRealScattering} from '../rf-core/network-matrix';
 import {writeTouchstone} from './touchstone-writer';
 const labels=['S11','S12','S21','S22'];
 function check(input:TrlSweepInput,rows:readonly TrlSweepRow[]){
@@ -41,4 +42,23 @@ export function multilineDutCsv(input:MultilineDutSweepInput,rows:readonly Multi
  const t=input.switchTerms,provenance=JSON.stringify({algorithm:'research-shortest-anchor-wave-v1',qualification:'UNQUALIFIED',reference:'natural-line-reference-uncharacterized',measuredReferenceOhms:input.dut.z0[0].re,lines:input.lines.map(l=>({source:l.network.sourceId,lengthM:l.lengthM})),reflect1:input.reflect1.sourceId,reflect2:input.reflect2.sourceId,dut:input.dut.sourceId,reflectOffsetFromEndsM:input.reflectOffsetM,expectedReflectPhaseRad:input.expectedReflectPhaseRad,outputPlane:input.outputPlane,velocityMin:input.phaseVelocityMin,velocityMax:input.phaseVelocityMax,isolation:input.isolation,switchState:t.kind,forward:t.kind==='measured'?t.forward.sourceId:null,reverse:t.kind==='measured'?t.reverse.sourceId:null});
  const h=['provenance','index','frequency_Hz','status','diagnostic','alpha_Np_m','beta_rad_m','used_lines','used_ratios','diagnostics_json',...labels.flatMap(k=>[k+'_real',k+'_imag'])];
  return [h.map(csvCell).join(','),...rows.map(q=>[provenance,q.index,q.frequencyHz,q.status,...(q.status==='invalid'?[q.diagnostic,...Array(13).fill('')]:['',q.diagnostics.gammaPerM.re,q.diagnostics.gammaPerM.im,q.diagnostics.usedLines,q.diagnostics.usedRatios,JSON.stringify(q.diagnostics),...q.calibrated.flatMap(r=>r.flatMap(v=>[v.re,v.im]))])].map(csvCell).join(','))].join('\r\n')+'\r\n';
+}
+
+export interface MultilineRealReference{
+ readonly kind:'user-attested-independent-constant-real-line-reference';
+ readonly naturalOhms:number;readonly targetOhms:number;readonly evidence:string;
+}
+/** Conditional research export, not a physical calibration certificate.
+ * Unknown/complex/frequency-dependent line references cannot be represented
+ * by this contract. Never infer naturalOhms from DUT or measured VNA Z0. */
+export function multilineRenormalizedTouchstone(input:MultilineDutSweepInput,rows:readonly MultilineDutRow[],ref:MultilineRealReference):string{
+ if(ref.kind!=='user-attested-independent-constant-real-line-reference'||![ref.naturalOhms,ref.targetOhms].every(x=>Number.isFinite(x)&&x>0)||typeof ref.evidence!=='string'||!ref.evidence.trim()||ref.evidence.length>240||/[\r\n\x00-\x1f]/.test(ref.evidence))throw Error('Independent constant real line reference evidence required');
+ if(input.dut.ports!==2||!rows.length||rows.length!==input.dut.freqHz.length||rows.some((q,i)=>q.index!==i||q.frequencyHz!==input.dut.freqHz.at(i)))throw Error('Multiline result grid mismatch');
+ const freqHz=new Float64Array(rows.length),data=new Float64Array(rows.length*8),mask=new Uint8Array(rows.length*4).fill(1);
+ for(let i=0;i<rows.length;i++){const q=rows[i];if(q.status!=='ok')throw Error('Invalid calibration points; use diagnostic CSV');
+  freqHz[i]=q.frequencyHz;const s=renormalizeRealScattering(q.calibrated,ref.naturalOhms,ref.targetOhms).value;
+  for(let j=0;j<4;j++){const v=s[Math.floor(j/2)][j%2];data[i*8+2*j]=v.re;data[i*8+2*j+1]=v.im;}
+ }
+ const t=input.switchTerms,provenance={algorithm:'research-shortest-anchor-wave-v1',qualification:'UNQUALIFIED',referenceEvidence:'user attestation, not independently verified by software',naturalOhms:ref.naturalOhms,targetOhms:ref.targetOhms,evidence:ref.evidence.trim(),measuredReferenceOhms:input.dut.z0[0].re,lines:input.lines.map(l=>({source:l.network.sourceId,lengthM:l.lengthM})),reflect1:input.reflect1.sourceId,reflect2:input.reflect2.sourceId,dut:input.dut.sourceId,reflectOffsetFromEndsM:input.reflectOffsetM,expectedReflectPhaseRad:input.expectedReflectPhaseRad,outputPlane:input.outputPlane,velocityMin:input.phaseVelocityMin,velocityMax:input.phaseVelocityMax,isolation:input.isolation,switchState:t.kind,forward:t.kind==='measured'?t.forward.sourceId:null,reverse:t.kind==='measured'?t.reverse.sourceId:null};
+ return '! RESEARCH ONLY; physical calibration not qualified\n! '+JSON.stringify(provenance)+'\n'+writeTouchstone({ports:2,waveDef:'power',sourceId:'',z0:[{re:ref.targetOhms,im:0},{re:ref.targetOhms,im:0}],freqHz,data,mask});
 }

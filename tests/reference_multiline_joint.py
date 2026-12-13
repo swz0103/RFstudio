@@ -111,7 +111,25 @@ def browser_measured_sweep(lines,reflect,dut,lengths,offset,velocity,wave):
             np.testing.assert_allclose(actual,expected,rtol=1e-8,atol=1e-10)
             maximum=max(maximum,float(np.max(abs(actual-expected))));compared+=1
         assert compared>0 and page.locator('#mtrlPlot svg').count()==1
+        # Numerical exercise only: 50-ohm natural reference is NOT established
+        # for this DUT; this checks conditional export, not physical accuracy.
+        assert page.locator('#mtrlS2p').is_disabled()
+        page.locator('#mtrlNaturalZ').fill('50');page.locator('#mtrlTargetZ').fill('75')
+        page.locator('#mtrlReferenceEvidence').fill('Numerical test assumption only; not physical line reference')
+        assert page.locator('#mtrlS2p').is_disabled()
+        page.locator('#mtrlReferenceAttest').check()
+        assert not page.locator('#mtrlS2p').is_disabled()
+        with page.expect_download(timeout=60000) as event:page.locator('#mtrlS2p').click()
+        exported=Path(tmp)/'renormalized.s2p';exported.write_bytes(Path(event.value.path()).read_bytes())
+        import skrf as rf
+        net=rf.Network(str(exported));assert np.all(net.z0==75) and np.array_equal(net.f,dut.f)
+        natural=np.array([[[complex(v['re'],v['im']) for v in row] for row in q['calibrated']] for q in wave])
+        expected_75=rf.network.renormalize_s(natural,50,75)
+        np.testing.assert_allclose(net.s,expected_75,rtol=1e-8,atol=1e-10)
+        renorm_error=float(np.max(abs(net.s-expected_75)))
+        assert 'UNQUALIFIED' in exported.read_text() and 'Numerical test assumption only' in exported.read_text()
+        page.locator('#mtrlTargetZ').fill('100');assert page.locator('#mtrlS2p').is_disabled()
         page.locator('#mtrlOffset').fill(str(offset*1000+0.01))
         assert not page.locator('#mtrlAttest').is_checked() and page.locator('#mtrlRun').is_disabled() and page.locator('#mtrlCsv').is_disabled() and page.locator('#mtrlPlot svg').count()==0
         assert not errors,errors;browser.close()
-    return dict(points=len(dut),compared=compared,refused=refused,max_core_difference=maximum,stale_attestation_invalidated=True,derived_input_sha256=ids)
+    return dict(points=len(dut),compared=compared,refused=refused,max_core_difference=maximum,conditional_renormalization_max_error=renorm_error,conditional_reference_not_physically_established=True,stale_attestation_invalidated=True,derived_input_sha256=ids)

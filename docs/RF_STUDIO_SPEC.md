@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.69（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.70（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -424,6 +424,8 @@ C/D inventory coverage: 56 actual tracked RF-core/analysis/calibration/chart Typ
 A Multiline DUT research sweep and Web panel: 3–16 physical lines, exact common grid, explicit isolated reflect S1P, signed offset from physical ends, switch terms and isolation state, shortest-anchor wave correction only, 10k points/1M pair budget, per-frequency refusals and full provenance CSV, natural reference (no S2P). Any input/source change invalidates attestation/result. Existing single-line attestation also invalidates on settings changes. Literature basis and limitations unchanged; prior CI49092434902 published dual oracle/wave equivalence all eight reports passed, formal physical qualification blocked. CI49093161586 inventory passed, public stage failed due to repeat kit automatic download timeout; test explicit current fallback link without stale bytes, new CI pending. No new dependencies.
 
 F MPI author-plane external measured holdout now also exercises actual Web 5-line 750-point import, explicit switch-resolved/isolation and reference conditions, corrected CSV provenance and per-frequency comparison to already dual-oracle-compared wave core, stale attestation/output invalidation. Inputs are derived exact representations of actual switch-resolved observations and reflect diagonals, not new independent raw measurements. New Browser acceptance pending; no S2P with unknown natural reference. Literature NIST Multiline TRL Revealed and Hatab 2022 DOI 10.1109/ARFTG52954.2022.9844064 rechecked; published weighting is single 4x4 eigenproblem, product remains experimental approximation, not equivalent. 
+
+A common-real reference renormalization: Marks/Williams 1992 DOI 10.6028/jres.097.024 section 3 reference impedance transformation, independently derived from V=sqrt(R)(a+b), I=(a-b)/sqrt(R), r=(Rnew-Rold)/(Rnew+Rold), Snew=(S-rI)(I-rS)^-1; solve commuting polynomials, no S->Z singularity or explicit inverse. Complex, unequal port, frequency-dependent natural reference not supported. Multiline Web conditional research S2P export requires user-attested independent constant real natural line reference, evidence text, target positive real Z0 and all valid rows; provenance marks UNQUALIFIED and user attestation not verified, never infer from measured VNA Z0. Changes clear attestation. F actual CI49093760222 public RF passed, MPI Web 750/750 max core difference 6.1103e-15, stale attestation cleared; measured active RF 838 points x7 metrics all accepted (5866 comparisons), no mismatches/refusals. New measured active renormalization comparison 25/50/75/100 ohms to scikit-rf and conditional MPI browser export comparison (explicit numerical assumption only, not physical reference evidence) pending. B Browser compat suite failed project JSON download despite export status; validate fresh fallback link, no stale bytes. Prior deploy not successful; no precision gates relaxed. No new dependencies.
 
 ## 11. 依賴導向的開發順序
 

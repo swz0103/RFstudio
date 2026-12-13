@@ -51,3 +51,23 @@ export function matrixToScattering(matrix:ComplexMatrix,kind:'z'|'y',z0:number,p
  }
  return solveComplexMatrix(a,b,policy);
 }
+
+/** Common positive real power-wave references only.
+ * Marks & Williams (1992), DOI 10.6028/jres.097.024, sec. 3 reference
+ * transformation; independently derived from V=sqrt(R)(a+b), I=(a-b)/sqrt(R).
+ * r=(Rnew-Rold)/(Rnew+Rold), Snew=(S-rI)(I-rS)^-1.
+ * Avoid S->Z singularity at eigenvalue +1, solve without explicit inverse.
+ * Does not establish or estimate the physical reference impedance. */
+export function renormalizeRealScattering(s:ComplexMatrix,oldOhms:number,newOhms:number,policy:SolvePolicy={}):SolveResult{
+ const p=s.length;
+ if(!Number.isInteger(p)||p<1||p>16||s.some(row=>row.length!==p)||![oldOhms,newOhms].every(x=>Number.isFinite(x)&&x>0))throw Error('Renormalization requires 1–16 ports and common positive real references');
+ const unit=Math.max(oldOhms,newOhms),a=oldOhms/unit,b=newOhms/unit,r=(b-a)/(a+b);
+ if(!Number.isFinite(r)||Math.abs(r)>=1||oldOhms!==newOhms&&r===0)throw Error('Reference impedance ratio not representable');
+ const lhs:Complex[][]=[],rhs:Complex[][]=[];
+ for(let i=0;i<p;i++){const l:Complex[]=[],h:Complex[]=[];for(let j=0;j<p;j++){
+  const v=s[i][j];assertComplex(v);const d={re:i===j?1:0,im:0};
+  l.push(sub(d,scale(v,r)));h.push(sub(v,scale(d,r)));
+ }lhs.push(l);rhs.push(h);}
+ // Scalar r makes both polynomial matrices commute.
+ return solveComplexMatrix(lhs,rhs,policy);
+}

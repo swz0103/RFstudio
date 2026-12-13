@@ -2,7 +2,7 @@ import {type Source,sourceLabel} from '../../packages/model/source';
 import type {ParsedView} from '../../packages/model/dataset';
 import {calibrateTrlSweep,type TrlSweepInput,type TrlSweepRow} from '../../packages/calibration/trl-sweep';
 import {calibrateMultilineDutSweep,type MultilineDutSweepInput,type MultilineDutRow} from '../../packages/calibration/trl-multiline-sweep';
-import {trlDiagnosticCsv,multilineDutCsv} from '../../packages/project/trl-export';
+import {trlDiagnosticCsv,multilineDutCsv,multilineRenormalizedTouchstone} from '../../packages/project/trl-export';
 import {svg} from '../../packages/chart/xy';
 import {download} from './browser-export';
 interface Access{sources:()=>readonly Source[];lookup:(id:string)=>ParsedView|undefined;run:(task:()=>Promise<void>)=>Promise<void>}
@@ -44,9 +44,13 @@ function initMultilineResearch(access:Access):()=>void{
  const sel=(id:string)=>get<HTMLSelectElement>(id),num=(id:string)=>get<HTMLInputElement>(id);
  const count=num('mtrlCount'),sources=Array.from({length:16},(_,i)=>sel('mtrlSource'+i)),lengths=Array.from({length:16},(_,i)=>num('mtrlLength'+i));
  const r1=sel('mtrlR1'),r2=sel('mtrlR2'),dut=sel('mtrlDut'),forward=sel('mtrlForward'),reverse=sel('mtrlReverse'),sw=sel('mtrlSwitch'),iso=sel('mtrlIso'),plane=sel('mtrlPlane'),reflect=sel('mtrlReflect'),offset=num('mtrlOffset'),min=num('mtrlMin'),max=num('mtrlMax'),attest=num('mtrlAttest'),run=get<HTMLButtonElement>('mtrlRun'),out=get<HTMLButtonElement>('mtrlCsv'),status=get('mtrlStatus'),plot=get('mtrlPlot');
+ const natural=num('mtrlNaturalZ'),target=num('mtrlTargetZ'),evidence=num('mtrlReferenceEvidence'),refAttest=num('mtrlReferenceAttest'),s2p=get<HTMLButtonElement>('mtrlS2p'),refStatus=get('mtrlReferenceStatus');
  let signature='',revision=0,result:{input:MultilineDutSweepInput;rows:MultilineDutRow[]}|undefined;
  const n=()=>{const v=Number(count.value);return Number.isInteger(v)&&v>=3&&v<=16?v:0;};
- function invalidate(reset=true){if(reset)attest.checked=false;revision++;result=undefined;out.disabled=true;plot.replaceChildren();
+ function referenceReady(){s2p.disabled=!result||result.rows.some(q=>q.status!=='ok')||!refAttest.checked||!natural.value.trim()||!target.value.trim()||![Number(natural.value),Number(target.value)].every(x=>Number.isFinite(x)&&x>0)||!evidence.value.trim();}
+ for(const q of [natural,target,evidence])q.oninput=()=>{refAttest.checked=false;refStatus.textContent='參考條件已變更';referenceReady();};
+ refAttest.onchange=referenceReady;
+ function invalidate(reset=true){if(reset)attest.checked=false;refAttest.checked=false;revision++;result=undefined;out.disabled=true;referenceReady();refStatus.textContent='請先完成校正及確認獨立參考證據';plot.replaceChildren();
   const k=n(),measured=sw.value==='measured';forward.disabled=reverse.disabled=!measured;
   for(let i=0;i<16;i++){get('mtrlSourceField'+i).hidden=get('mtrlLengthField'+i).hidden=i>=k;}
   run.disabled=!k||!attest.checked||!iso.value||[...sources.slice(0,k),r1,r2,dut,...(measured?[forward,reverse]:[])].some(q=>!q.value)||[...lengths.slice(0,k),offset,min,max].some(q=>!q.value.trim());
@@ -64,9 +68,10 @@ function initMultilineResearch(access:Access):()=>void{
   for(const q of calibrateMultilineDutSweep(input)){rows.push(q);if(q.status==='invalid')invalid++;if(performance.now()-last>=16){status.textContent=rows.length+' / '+input.dut.freqHz.length;await new Promise<void>(r=>setTimeout(r,0));if(token!==revision)return;last=performance.now();}}
   if(token!==revision)return;result={input,rows};out.disabled=false;
   if(invalid<rows.length)plot.innerHTML=svg(rows.map(q=>({x:q.frequencyHz,y:q.status==='ok'?Math.hypot(q.calibrated[1][0].re,q.calibrated[1][0].im):NaN})),'Multiline TRL research','頻率 (GHz)',1e9,'|S21| (natural line reference)',true);
-  status.textContent=rows.length+' points | '+invalid+' invalid | Research only';
+  status.textContent=rows.length+' points | '+invalid+' invalid | Research only';referenceReady();
  }catch(e){if(token===revision)status.textContent=e instanceof Error?e.message:String(e);}});
  out.onclick=()=>{try{if(result)download(new Blob(['\ufeff',multilineDutCsv(result.input,result.rows)],{type:'text/csv;charset=utf-8'}),'multiline-trl-research.csv');}catch(e){status.textContent=e instanceof Error?e.message:String(e);}};
+ s2p.onclick=()=>{try{if(!result||s2p.disabled)throw Error('獨立參考阻抗證據不足');const text=multilineRenormalizedTouchstone(result.input,result.rows,{kind:'user-attested-independent-constant-real-line-reference',naturalOhms:Number(natural.value),targetOhms:Number(target.value),evidence:evidence.value});download(new Blob([text],{type:'text/plain'}),'multiline-trl-research-renormalized.s2p');refStatus.textContent='已輸出研究版 S2P；非物理精度認證';}catch(e){refStatus.textContent=e instanceof Error?e.message:String(e);}};
  invalidate();return ()=>{const available=access.sources().filter(s=>[1,2].includes(access.lookup(s.id)?.net?.ports??0)),next=JSON.stringify(available.map(s=>[s.id,sourceLabel(s),access.lookup(s.id)?.net?.ports]));if(next===signature)return;signature=next;
  for(const q of [...sources,dut,r1,r2,forward,reverse]){const previous=q.value,ports=sources.includes(q)||q===dut?2:1,eligible=available.filter(s=>access.lookup(s.id)?.net?.ports===ports);q.replaceChildren(new Option('請選擇',''));for(const s of eligible)q.append(new Option(sourceLabel(s),s.id));q.value=eligible.some(s=>s.id===previous)?previous:'';}invalidate();};
 }

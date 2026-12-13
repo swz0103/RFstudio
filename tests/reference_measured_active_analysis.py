@@ -16,11 +16,11 @@ FILES={
  'doc/source/examples/networktheory/BFU520_05V0_010mA_NF_SP.s2p':('6953a82e2bdeb7c20055fbbe97f7edac0beb8847','deembedded transistor, 5 V, 9.99 mA; S-only subset'),
  'doc/source/examples/vectorfitting/190ghz_tx_measured.S2P':('28ab2d554bb5163b6f8f875910e1081ac87187e9','WinCal calibrated VNA active circuit, 2018-06-13')
 }
-JS=r"""const fs=require('node:fs'),{parseTouchstone}=require('./build/packages/parsers/touchstone'),{networkSweep}=require('./build/packages/analysis/network-sweep'),{networkTrace}=require('./build/packages/analysis/network-projection'),{twoPortGain,transducerGain,stabilityBoundary}=require('./build/packages/rf-core/gain'),{sampleScattering}=require('./build/packages/rf-core/network-matrix');
+JS=r"""const fs=require('node:fs'),{parseTouchstone}=require('./build/packages/parsers/touchstone'),{networkSweep}=require('./build/packages/analysis/network-sweep'),{networkTrace}=require('./build/packages/analysis/network-projection'),{twoPortGain,transducerGain,stabilityBoundary}=require('./build/packages/rf-core/gain'),{sampleScattering,renormalizeRealScattering}=require('./build/packages/rf-core/network-matrix');
 const path=process.argv[1],n=parseTouchstone(path,fs.readFileSync(path,'utf8'));
 const c=(re,im)=>({re,im});
 const rows=Array.from(n.freqHz,(f,i)=>{const s=sampleScattering(n,i).value;const attempt=fn=>{try{return {status:'ok',value:fn()}}catch(e){return {status:'refused',diagnostic:e.message}}};
-return {frequencyHz:f,gain:attempt(()=>twoPortGain(s)),gt:attempt(()=>transducerGain(s,c(.2,.1),c(-.15,.25))),source:attempt(()=>stabilityBoundary(s,'source')),load:attempt(()=>stabilityBoundary(s,'load'))};});
+return {frequencyHz:f,renorm:[25,50,75,100].map(z=>attempt(()=>renormalizeRealScattering(s,50,z).value)),gain:attempt(()=>twoPortGain(s)),gt:attempt(()=>transducerGain(s,c(.2,.1),c(-.15,.25))),source:attempt(()=>stabilityBoundary(s,'source')),load:attempt(()=>stabilityBoundary(s,'load'))};});
 process.stdout.write(JSON.stringify({freq:Array.from(n.freqHz),s:Array.from(n.data),stability:[...networkSweep(n,'stability')],abcd:[...networkSweep(n,'abcd')],delay:networkTrace(n,1,0,'group-delay',1,'engineering-v2'),rows}));"""
 def matrix(q):return np.array([[complex(v['re'],v['im']) for v in r] for r in q])
 def cv(v):return complex(v['re'],v['im'])
@@ -51,7 +51,7 @@ with tempfile.TemporaryDirectory() as tmp:
         phase=np.unwrap(np.angle(c));delay=-np.gradient(phase,n.f)/(2*np.pi)
         # Numerical load/source exercise of measured S, not measured loaded gain.
         gs=.2+.1j;gl=-.15+.25j;gt=abs(c)**2*(1-abs(gs)**2)*(1-abs(gl)**2)/abs((1-a*gs)*(1-e*gl)-b*c*gs*gl)**2
-        expected_abcd=n.a;rows=[];accepted={x:0 for x in ('stability','gain','gt','source','load','abcd','delay')};refused={x:0 for x in accepted};maxerr={x:0. for x in accepted}
+        expected_abcd=n.a;renorm_targets=[25,50,75,100];renorm_expected=[rf.network.renormalize_s(n.s,50,z) for z in renorm_targets];rows=[];accepted={x:0 for x in ('stability','gain','gt','source','load','abcd','delay',*[f'renorm_{z}' for z in renorm_targets])};refused={x:0 for x in accepted};maxerr={x:0. for x in accepted}
         for i,r in enumerate(q['rows']):
             row={'frequency_Hz':float(n.f[i]),'results':{}}
             def metric(key,actual,expected,rtol=1e-8,atol=1e-10):
@@ -60,6 +60,10 @@ with tempfile.TemporaryDirectory() as tmp:
                 if not passed:issues.append(f'{name}:{i}:{key}:{err}')
                 row['results'][key]=dict(status='ok' if passed else 'mismatch',max_abs_error=err)
             def refusal(key,detail):refused[key]+=1;row['results'][key]=dict(status='refused',diagnostic=detail)
+            for j,z in enumerate(renorm_targets):
+                v=r['renorm'][j];key=f'renorm_{z}'
+                if v['status']=='ok':metric(key,matrix(v['value']),renorm_expected[j][i])
+                else:refusal(key,v['diagnostic']);issues.append(f'{name}:{i}:{key}:unexpected refusal')
             st=q['stability'][i]
             if st['status']=='ok':
                 v=st['stability'];metric('stability',[v['k'],v['absDelta'],v['mu'],v['muPrime']],[k[i],abs(delta[i]),mu[i],mup[i]])
