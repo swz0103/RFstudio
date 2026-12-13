@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.59（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.60（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -376,6 +376,8 @@ C Data-based Cal Kit portable manifest v1 for separate S1P SOLT: seven ordered r
 A/C Multiline experimental common eigenspace core: pair-consensus gamma, normalized chain ratios relative to shortest line, complex least squares traceless J, common eigenbasis, two identical measured reflects resolve scale/sign, explicit signed reflect offset and finite-thru output plane, natural line reference only. Retain all line/ratio residuals and refusal diagnostics. This is not covariance-weighted NIST MultiCal or TUG Takagi, no accuracy or uncertainty qualification; no Web integration yet. Existing strict TRL unchanged. F NIST DOI 10.18434/mds2-2970 reference script integrated in public CI; original pinned external line/reflect/switch/attenuator observations, no holdout used for fit, inactive-port switch ordering fixed, natural line reference comparison against NISTMultilineTRL, per-frequency S/gamma/dB residuals/refusals. Published 50-ohm systematic interval stays separate; no product renormalization or physical acceptance claimed. Literature NIST Multiline TRL Revealed https://www.nist.gov/publications/multiline-trl-revealed and Hatab et al DOI 10.1109/ARFTG52954.2022.9844064. Actual CI49087126618 core 337/337, browser and preview deploy pass, formal qualification blocked; portable kit 436 common points, 382/382 restored raw calibration, zero difference, manifest byte exact, tamper refused. E XY 10k median -17.10%, p95 +43.68%, RSS +3.11%; 100k -21.83%, p95 -8.88%, RSS -2.53%, identical digests, no new renderer change and no causal speed claim. New research product results pending CI.
 
 F joint multiline research additionally executes pinned TU Graz MPI raw first-tier and Cascade second-tier corpora with five actual calibration lines, independent held-out 5250um line, absolute lengths 200/450/900/1800/3500um, upstream signed reflect offset -100um MPI / 0 Cascade, original switch convention, natural line reference comparison to independently solved NISTMultilineTRL. Historical relative-length reference reports remain unchanged; new reports separately store physical plane convention and all per-frequency residuals/refusals. Explicit zero isolation assumption recorded for NIST/MPI/Cascade, not verified isolation; new core accumulation commits only complete line contributions. No result or accuracy claim before actual CI. No dependencies added.
+
+F qualification ledger now hashes and lists the three actual joint research reports independently, records absent/zero-estimate reports and refusal counts, preserves UNQUALIFIED status; no physical gate change or fabricated pass. Experimental DUT solver exists but is not formal NIST/TUG calibration or validated physical accuracy. 
 
 ## 11. 依賴導向的開發順序
 

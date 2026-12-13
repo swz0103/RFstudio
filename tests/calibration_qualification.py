@@ -34,7 +34,20 @@ if trl:
  cases=[v for g in trl.values() for v in g['results'].values()]
  items.append(row('TRL','UNQUALIFIED','oracle-assisted branch comparison; not independent physical qualification',compared=sum(q['points_compared'] for q in cases),accepted=sum(q['accepted'] for q in cases),failed_cases=sum(q['classification']!='PASS' for q in cases)))
 else:items.append(row('TRL','MISSING','public TRL report missing'))
-items.append(row('Multiline TRL','UNQUALIFIED','propagation-only diagnostics and external reference; RF Studio DUT solver not implemented'))
+joint_sources={
+ 'NIST independent attenuator':'nist-2970/rf-studio-multiline-research.json',
+ 'TU Graz MPI longest line':'tug-mpi-joint-research.json',
+ 'TU Graz Cascade longest line':'tug-cascade-joint-research.json',
+}
+joint={}
+for label,filename in joint_sources.items():
+ q=load(filename)
+ if q is None:
+  joint[label]=dict(status='MISSING');continue
+ points=q.get('points');estimated=q.get('estimated');refused=q.get('refused')
+ valid=all(type(v) is int and v>=0 for v in (points,estimated,refused)) and points>0 and estimated+refused==points and len(q.get('rows',[]))==points
+ joint[label]=dict(status='RESEARCH_ONLY' if valid and estimated>0 else 'FAILED_OR_NO_ESTIMATES',points=points,estimated=estimated,refused=refused,max_complex_s_error=q.get('max_complex_s_error'),median_complex_s_error=q.get('median_complex_s_error'),max_s21_delta_db=q.get('max_s21_delta_db'))
+items.append(row('Multiline TRL','UNQUALIFIED','experimental joint eigenspace DUT correction; natural line reference only, assumed zero isolation, no validated uncertainty or absolute reference renormalization; no formal acceptance',external_holdouts=joint))
 if kit:
  cases=[r for q in kit.values() for r in q['results']]
  items.append(row('Cal Kit','MODEL_FIT_ONLY','characterized samples, frequency holdouts are not independent hardware',cases=len(cases),passed=sum(r['status']=='pass' for r in cases),rejected=sum(r['status']!='pass' for r in cases)))
