@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.67（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.68（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -420,6 +420,8 @@ E actual CI49091244448 338/338 core, Browser success, formal qualification block
 New measured-active analysis test imports pinned original 140–220 GHz WinCal file and S-only unchanged nine-field BFU520 measurements (noise records excluded explicitly, original and derived SHA-256 retained). Independent scikit-rf K, MAG/MSG, ABCD; NumPy determinant, mu/mu-prime, boundary, loaded GT, group delay. Per-frequency mismatches/refusals retained; fail on mismatch or zero accepted metric. No claim of physical loaded gain, stability across unmeasured frequencies or calibration accuracy. CI pending. No new dependencies.
 
 C/D inventory coverage: 56 actual tracked RF-core/analysis/calibration/chart TypeScript modules mapped into 13 evidence families (including numerical and presentation adapters) in tests/fixtures/algorithm-evidence-inventory.json. CI rejects unclassified/deleted/duplicate source modules or absent rationale/status/gap. This is coverage governance, not a claim that every function has been re-derived or physically qualified. External evidence absent is explicitly recorded. Existing CI49092434902 completed public RF and published multiline evidence/wave equivalence steps successfully; latest active analysis and inventory CI pending. No new dependencies.
+
+A Multiline DUT research sweep and Web panel: 3–16 physical lines, exact common grid, explicit isolated reflect S1P, signed offset from physical ends, switch terms and isolation state, shortest-anchor wave correction only, 10k points/1M pair budget, per-frequency refusals and full provenance CSV, natural reference (no S2P). Any input/source change invalidates attestation/result. Existing single-line attestation also invalidates on settings changes. Literature basis and limitations unchanged; prior CI49092434902 published dual oracle/wave equivalence all eight reports passed, formal physical qualification blocked. CI49093161586 inventory passed, public stage failed due to repeat kit automatic download timeout; test explicit current fallback link without stale bytes, new CI pending. No new dependencies.
 
 ## 11. 依賴導向的開發順序
 

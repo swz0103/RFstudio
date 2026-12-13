@@ -1,5 +1,6 @@
 import type {Network} from '../model/network';
 import type {TrlSweepInput,TrlSweepRow} from '../calibration/trl-sweep';
+import type {MultilineDutSweepInput,MultilineDutRow} from '../calibration/trl-multiline-sweep';
 import {csvCell} from '../format/csv';
 import {writeTouchstone} from './touchstone-writer';
 const labels=['S11','S12','S21','S22'];
@@ -32,4 +33,12 @@ export function trlTouchstone(input:TrlSweepInput,rows:readonly TrlSweepRow[],re
  }
  const net:Network={ports:2,waveDef:'power',sourceId:'',z0:[{re:reference.ohms,im:0},{re:reference.ohms,im:0}],freqHz,data,mask};
  return '! TRL natural line reference; no renormalization\n! Reference evidence: '+reference.provenance+'\n! Output plane: '+input.outputPlane+'\n'+writeTouchstone(net);
+}
+
+/** CSV only: measured system reference is NOT calibrated natural reference. */
+export function multilineDutCsv(input:MultilineDutSweepInput,rows:readonly MultilineDutRow[]):string{
+ if(!rows.length||rows.length!==input.dut.freqHz.length||rows.some((q,i)=>q.index!==i||q.frequencyHz!==input.dut.freqHz.at(i)))throw Error('Multiline result grid mismatch');
+ const t=input.switchTerms,provenance=JSON.stringify({algorithm:'research-shortest-anchor-wave-v1',qualification:'UNQUALIFIED',reference:'natural-line-reference-uncharacterized',measuredReferenceOhms:input.dut.z0[0].re,lines:input.lines.map(l=>({source:l.network.sourceId,lengthM:l.lengthM})),reflect1:input.reflect1.sourceId,reflect2:input.reflect2.sourceId,dut:input.dut.sourceId,reflectOffsetFromEndsM:input.reflectOffsetM,expectedReflectPhaseRad:input.expectedReflectPhaseRad,outputPlane:input.outputPlane,velocityMin:input.phaseVelocityMin,velocityMax:input.phaseVelocityMax,isolation:input.isolation,switchState:t.kind,forward:t.kind==='measured'?t.forward.sourceId:null,reverse:t.kind==='measured'?t.reverse.sourceId:null});
+ const h=['provenance','index','frequency_Hz','status','diagnostic','alpha_Np_m','beta_rad_m','used_lines','used_ratios','diagnostics_json',...labels.flatMap(k=>[k+'_real',k+'_imag'])];
+ return [h.map(csvCell).join(','),...rows.map(q=>[provenance,q.index,q.frequencyHz,q.status,...(q.status==='invalid'?[q.diagnostic,...Array(13).fill('')]:['',q.diagnostics.gammaPerM.re,q.diagnostics.gammaPerM.im,q.diagnostics.usedLines,q.diagnostics.usedRatios,JSON.stringify(q.diagnostics),...q.calibrated.flatMap(r=>r.flatMap(v=>[v.re,v.im]))])].map(csvCell).join(','))].join('\r\n')+'\r\n';
 }

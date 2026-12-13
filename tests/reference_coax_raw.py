@@ -146,7 +146,15 @@ with tempfile.TemporaryDirectory() as tmp:
   for role in ['KnownThru','MeasuredThru','Dut']:page.locator('#solt'+role).select_option(ids[role])
   def download(button):
    start=time.perf_counter()
-   with page.expect_download(timeout=60000) as info:page.locator('#'+button).click()
+   # Automatic browser downloads may be throttled; only use the current
+   # explicit fallback after verifying its new blob URL, never a stale file.
+   from playwright.sync_api import TimeoutError as PlaywrightTimeout
+   link=page.locator('#downloadFallbackLink');before=link.get_attribute('href')
+   try:
+    with page.expect_download(timeout=10000) as info:page.locator('#'+button).click()
+   except PlaywrightTimeout:
+    page.wait_for_function("(old)=>{const a=document.querySelector('#downloadFallbackLink');return a.href.startsWith('blob:')&&a.getAttribute('href')!==old&&!document.querySelector('#downloadFallback').hidden}",arg=before)
+    with page.expect_download(timeout=60000) as info:link.click()
    data=Path(info.value.path()).read_bytes()
    page.wait_for_function("!document.querySelector('main > .bar').inert")
    return data,(time.perf_counter()-start)*1000

@@ -1,7 +1,8 @@
 import {type Source,sourceLabel} from '../../packages/model/source';
 import type {ParsedView} from '../../packages/model/dataset';
 import {calibrateTrlSweep,type TrlSweepInput,type TrlSweepRow} from '../../packages/calibration/trl-sweep';
-import {trlDiagnosticCsv} from '../../packages/project/trl-export';
+import {calibrateMultilineDutSweep,type MultilineDutSweepInput,type MultilineDutRow} from '../../packages/calibration/trl-multiline-sweep';
+import {trlDiagnosticCsv,multilineDutCsv} from '../../packages/project/trl-export';
 import {svg} from '../../packages/chart/xy';
 import {download} from './browser-export';
 interface Access{sources:()=>readonly Source[];lookup:(id:string)=>ParsedView|undefined;run:(task:()=>Promise<void>)=>Promise<void>}
@@ -11,10 +12,12 @@ export function initTrlResearch(access:Access):()=>void{
  const mode=get<HTMLSelectElement>('trlSwitchMode'),forward=get<HTMLSelectElement>('trlForward'),reverse=get<HTMLSelectElement>('trlReverse');
  const nums=['trlThruM','trlLineM','trlMin','trlMax'].map(id=>get<HTMLInputElement>(id));
  const reflect=get<HTMLSelectElement>('trlReflect'),plane=get<HTMLSelectElement>('trlPlane'),attest=get<HTMLInputElement>('trlAttest'),run=get<HTMLButtonElement>('trlRun'),out=get<HTMLButtonElement>('trlCsv'),status=get('trlStatus'),plot=get('trlPlot');
+ const refreshMulti=initMultilineResearch(access);
  let signature='',revision=0,result:{input:TrlSweepInput;rows:TrlSweepRow[]}|undefined;
  function invalidate(){revision++;result=undefined;out.disabled=true;plot.replaceChildren();const measured=mode.value==='measured';forward.disabled=reverse.disabled=!measured;run.disabled=!attest.checked||selectors.some(s=>!s.value)||measured&&(!forward.value||!reverse.value);status.textContent='Research only: public DUT qualification has not passed.';}
- for(const q of [...selectors,reflect,plane,attest,mode,forward,reverse])q.onchange=invalidate;
- for(const q of nums)q.oninput=invalidate;
+ for(const q of [...selectors,reflect,plane,mode,forward,reverse])q.onchange=()=>{attest.checked=false;invalidate();};
+ attest.onchange=invalidate;
+ for(const q of nums)q.oninput=()=>{attest.checked=false;invalidate();};
  run.onclick=()=>void access.run(async()=>{invalidate();const token=revision;try{
   if(!attest.checked||nums.some(n=>!n.value.trim()))throw Error('Explicit measurement conditions, lengths and velocity bounds required');
   const nets=selectors.map(s=>access.lookup(s.value)?.net),[thru,line,reflect1,reflect2,dut]=nets;
@@ -33,5 +36,37 @@ export function initTrlResearch(access:Access):()=>void{
  }catch(e){if(token===revision)status.textContent=e instanceof Error?e.message:String(e);}});
  out.onclick=()=>{try{if(result)download(new Blob(['\ufeff',trlDiagnosticCsv(result.input,result.rows)],{type:'text/csv;charset=utf-8'}),'trl-research-diagnostics.csv');}catch(e){status.textContent=e instanceof Error?e.message:String(e);}};
  invalidate();
- return ()=>{const available=access.sources().filter(s=>[1,2].includes(access.lookup(s.id)?.net?.ports??0)),next=JSON.stringify(available.map(s=>[s.id,sourceLabel(s),access.lookup(s.id)?.net?.ports]));if(next===signature)return;signature=next;[...selectors,forward,reverse].forEach((q,i)=>{const prev=q.value,eligible=available.filter(s=>access.lookup(s.id)?.net?.ports===(i===2||i===3||i>=5?1:2));q.replaceChildren(new Option('請選擇',''));for(const s of eligible)q.append(new Option(sourceLabel(s),s.id));q.value=eligible.some(s=>s.id===prev)?prev:'';});attest.checked=false;invalidate();};
+ return ()=>{refreshMulti();const available=access.sources().filter(s=>[1,2].includes(access.lookup(s.id)?.net?.ports??0)),next=JSON.stringify(available.map(s=>[s.id,sourceLabel(s),access.lookup(s.id)?.net?.ports]));if(next===signature)return;signature=next;[...selectors,forward,reverse].forEach((q,i)=>{const prev=q.value,eligible=available.filter(s=>access.lookup(s.id)?.net?.ports===(i===2||i===3||i>=5?1:2));q.replaceChildren(new Option('請選擇',''));for(const s of eligible)q.append(new Option(sourceLabel(s),s.id));q.value=eligible.some(s=>s.id===prev)?prev:'';});attest.checked=false;invalidate();};
+}
+
+function initMultilineResearch(access:Access):()=>void{
+ const get=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
+ const sel=(id:string)=>get<HTMLSelectElement>(id),num=(id:string)=>get<HTMLInputElement>(id);
+ const count=num('mtrlCount'),sources=Array.from({length:16},(_,i)=>sel('mtrlSource'+i)),lengths=Array.from({length:16},(_,i)=>num('mtrlLength'+i));
+ const r1=sel('mtrlR1'),r2=sel('mtrlR2'),dut=sel('mtrlDut'),forward=sel('mtrlForward'),reverse=sel('mtrlReverse'),sw=sel('mtrlSwitch'),iso=sel('mtrlIso'),plane=sel('mtrlPlane'),reflect=sel('mtrlReflect'),offset=num('mtrlOffset'),min=num('mtrlMin'),max=num('mtrlMax'),attest=num('mtrlAttest'),run=get<HTMLButtonElement>('mtrlRun'),out=get<HTMLButtonElement>('mtrlCsv'),status=get('mtrlStatus'),plot=get('mtrlPlot');
+ let signature='',revision=0,result:{input:MultilineDutSweepInput;rows:MultilineDutRow[]}|undefined;
+ const n=()=>{const v=Number(count.value);return Number.isInteger(v)&&v>=3&&v<=16?v:0;};
+ function invalidate(reset=true){if(reset)attest.checked=false;revision++;result=undefined;out.disabled=true;plot.replaceChildren();
+  const k=n(),measured=sw.value==='measured';forward.disabled=reverse.disabled=!measured;
+  for(let i=0;i<16;i++){get('mtrlSourceField'+i).hidden=get('mtrlLengthField'+i).hidden=i>=k;}
+  run.disabled=!k||!attest.checked||!iso.value||[...sources.slice(0,k),r1,r2,dut,...(measured?[forward,reverse]:[])].some(q=>!q.value)||[...lengths.slice(0,k),offset,min,max].some(q=>!q.value.trim());
+  status.textContent='Research only — natural reference, no physical accuracy certificate.';
+ }
+ for(const q of [...sources,r1,r2,dut,forward,reverse,sw,iso,plane,reflect])q.onchange=()=>invalidate();
+ for(const q of [count,...lengths,offset,min,max])q.oninput=()=>invalidate();
+ attest.onchange=()=>invalidate(false);
+ run.onclick=()=>void access.run(async()=>{invalidate(false);const token=revision;try{
+  if(run.disabled)throw Error('請完成並確認所有校正條件');
+  const net=(q:HTMLSelectElement)=>{const a=access.lookup(q.value)?.net;if(!a)throw Error('Missing source: '+q.id);return a;};
+  if(!['short','open'].includes(reflect.value)||!['resolved','measured'].includes(sw.value)||!['resolved','explicit-zero-assumption'].includes(iso.value)||!['thru-ends','thru-midpoint'].includes(plane.value))throw Error('Invalid measurement state');
+  const input:MultilineDutSweepInput={lines:sources.slice(0,n()).map((q,i)=>({network:net(q),lengthM:Number(lengths[i].value)/1000})),reflect1:net(r1),reflect2:net(r2),dut:net(dut),reflectOffsetM:Number(offset.value)/1000,phaseVelocityMin:Number(min.value),phaseVelocityMax:Number(max.value),expectedReflectPhaseRad:reflect.value==='short'?Math.PI:0,isolation:iso.value as MultilineDutSweepInput['isolation'],outputPlane:plane.value as MultilineDutSweepInput['outputPlane'],switchTerms:sw.value==='measured'?{kind:'measured',forward:net(forward),reverse:net(reverse)}:{kind:'resolved'}};
+  const rows:MultilineDutRow[]=[];let invalid=0,last=performance.now();
+  for(const q of calibrateMultilineDutSweep(input)){rows.push(q);if(q.status==='invalid')invalid++;if(performance.now()-last>=16){status.textContent=rows.length+' / '+input.dut.freqHz.length;await new Promise<void>(r=>setTimeout(r,0));if(token!==revision)return;last=performance.now();}}
+  if(token!==revision)return;result={input,rows};out.disabled=false;
+  if(invalid<rows.length)plot.innerHTML=svg(rows.map(q=>({x:q.frequencyHz,y:q.status==='ok'?Math.hypot(q.calibrated[1][0].re,q.calibrated[1][0].im):NaN})),'Multiline TRL research','頻率 (GHz)',1e9,'|S21| (natural line reference)',true);
+  status.textContent=rows.length+' points | '+invalid+' invalid | Research only';
+ }catch(e){if(token===revision)status.textContent=e instanceof Error?e.message:String(e);}});
+ out.onclick=()=>{try{if(result)download(new Blob(['\ufeff',multilineDutCsv(result.input,result.rows)],{type:'text/csv;charset=utf-8'}),'multiline-trl-research.csv');}catch(e){status.textContent=e instanceof Error?e.message:String(e);}};
+ invalidate();return ()=>{const available=access.sources().filter(s=>[1,2].includes(access.lookup(s.id)?.net?.ports??0)),next=JSON.stringify(available.map(s=>[s.id,sourceLabel(s),access.lookup(s.id)?.net?.ports]));if(next===signature)return;signature=next;
+ for(const q of [...sources,dut,r1,r2,forward,reverse]){const previous=q.value,ports=sources.includes(q)||q===dut?2:1,eligible=available.filter(s=>access.lookup(s.id)?.net?.ports===ports);q.replaceChildren(new Option('請選擇',''));for(const s of eligible)q.append(new Option(sourceLabel(s),s.id));q.value=eligible.some(s=>s.id===previous)?previous:'';}invalidate();};
 }
