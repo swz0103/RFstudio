@@ -146,12 +146,14 @@ jobs:
           python tests/reference_cpw_thru.py
           python tests/reference_kit_fit.py
           python tests/reference_kit_broadband.py
-          RF_KIT_REFINEMENT=1 python tests/reference_kit_broadband.py
           python tests/reference_nist_calnet.py
           python tests/e2e/public_rf_reference.py
           python tests/e2e/public_plot_reference.py
           python tests/e2e/public_one_port_reference.py
           python tests/e2e/public_solt_reference.py
+      - name: Validate experimental Cal Kit refinement on measured holdouts
+        if: always()
+        run: RF_KIT_REFINEMENT=1 python tests/reference_kit_broadband.py
       - name: Record actual measurement qualification separately from regression
         if: always()
         run: python tests/calibration_qualification.py --commit "$GITHUB_SHA"

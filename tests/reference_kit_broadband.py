@@ -52,12 +52,20 @@ with tempfile.TemporaryDirectory() as tmp:
     q=r['full'];model=np.array([[complex(v['re'],v['im']) for v in x['modeled']] for x in q['rows']]).reshape(-1,n.nports,n.nports)
     np.testing.assert_array_equal([x['frequencyHz'] for x in q['rows']],n.f[ix])
     independent=reconstruct(q,rf.Frequency.from_f(n.f[ix],unit='hz'))
-    np.testing.assert_allclose(model,independent,rtol=1e-8,atol=1e-10)
+    agreement=np.isclose(model,independent,rtol=1e-8,atol=1e-10)
+    failures=[]
+    for i,a,b in np.argwhere(~agreement):
+     x,y=model[i,a,b],independent[i,a,b]
+     failures.append(dict(frequency_Hz=float(n.f[ix[i]]),element=f'S{a+1}{b+1}',rfstudio=[float(x.real),float(x.imag)],independent=[float(y.real),float(y.imag)],absolute_error=float(abs(x-y))))
+    row['independent_mismatches']=failures
     errors=np.max(np.abs(model-n.s[ix]),axis=(1,2));holdout=float(np.max(errors[1::2]));full=float(np.max(errors))
     assert abs(full-q['maxError'])<1e-9 and q['accepted']==(q['maxError']<=.01)
-    fixed=r['fixed'];fixed_holdout=float(max(max(abs(complex(v['re'],v['im'])-complex(w['re'],w['im'])) for v,w in zip(x['observed'],x['modeled'])) for x in fixed['rows'][1::2]));row.update(fixed_full_max_error=fixed['maxError'],fixed_holdout_max_error=fixed_holdout,refinement=r['refinement']);row.update(status='pass' if q['accepted'] else 'model-rejected',train_max_error=r['train']['maxError'],holdout_max_error=holdout,full_max_error=full,independent_max_error=float(np.max(np.abs(model-independent))),parametersSI=q['parametersSI'],offset=q['offset'])
+    fixed=r['fixed'];fixed_model=np.array([[complex(v['re'],v['im']) for v in x['modeled']] for x in fixed['rows']]).reshape(-1,n.nports,n.nports);fixed_holdout=float(np.max(np.abs(fixed_model[1::2]-n.s[ix[1::2]])));row.update(fixed_full_max_error=fixed['maxError'],fixed_holdout_max_error=fixed_holdout,refinement=r['refinement']);row.update(status='reference-mismatch' if failures else 'pass' if q['accepted'] else 'model-rejected',train_max_error=r['train']['maxError'],holdout_max_error=holdout,full_max_error=full,independent_max_error=float(np.max(np.abs(model-independent))),parametersSI=q['parametersSI'],offset=q['offset'])
     results.append(row)
   report[name]=dict(url=url,git_blob=sha,sha256=hashlib.sha256(data).hexdigest(),original_points=len(n),results=results)
  out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True);(out/('kit-broadband-refined-holdout.json' if REFINE else 'kit-broadband-holdout.json')).write_text(json.dumps(report,indent=2,allow_nan=False))
  rows=[r for q in report.values() for r in q['results']]
- print(json.dumps(dict(dataset='characterized coax standards refined holdout' if REFINE else 'characterized coax standards broadband holdout',files=len(report),cases=len(rows),pass_count=sum(r['status']=='pass' for r in rows),model_rejected=sum(r['status']=='model-rejected' for r in rows),refused=sum(r['status']=='refused' for r in rows),holdout_improved=sum(r.get('holdout_max_error',float('inf'))<r.get('fixed_holdout_max_error',0) for r in rows),holdout_regressed=sum(r.get('holdout_max_error',0)>r.get('fixed_holdout_max_error',float('inf')) for r in rows),max_independent_error=max((r['independent_max_error'] for r in rows if 'independent_max_error' in r),default=None))),flush=True)
+ print(json.dumps(dict(dataset='characterized coax standards refined holdout' if REFINE else 'characterized coax standards broadband holdout',files=len(report),cases=len(rows),pass_count=sum(r['status']=='pass' for r in rows),model_rejected=sum(r['status']=='model-rejected' for r in rows),refused=sum(r['status']=='refused' for r in rows),reference_mismatch=sum(r['status']=='reference-mismatch' for r in rows),holdout_improved=sum(r.get('holdout_max_error',float('inf'))<r.get('fixed_holdout_max_error',0)-1e-12 for r in rows),holdout_regressed=sum(r.get('holdout_max_error',0)>r.get('fixed_holdout_max_error',float('inf'))+1e-12 for r in rows),max_independent_error=max((r['independent_max_error'] for r in rows if 'independent_max_error' in r),default=None))),flush=True)
+
+# Persist every case before rejecting any independent reference disagreement.
+assert not any(r['status']=='reference-mismatch' for r in rows),'Independent reconstruction disagreement; see per-frequency diagnostics'
