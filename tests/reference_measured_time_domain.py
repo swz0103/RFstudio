@@ -42,6 +42,41 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert r['gate']['retainedTimeSamples']==np.count_nonzero(weights>0)
                 if not np.allclose(expected_gate,actual_gate,rtol=1e-8,atol=1e-10):issues.append(dict(file=path.name,case=case,operation='gate'))
             report['cases'].append(case)
+        if classification.startswith('TE Connectivity'):
+            # Actual original-file browser import and both export paths.
+            import csv,io,os
+            from playwright.sync_api import sync_playwright
+            q=next(r for r in rows if r['row']==1 and r['col']==0 and r['window']=='rectangular')
+            with sync_playwright() as pw:
+                browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+                page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+                page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri())
+                page.locator('#file').set_input_files(str(path))
+                page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+                page.locator('.work-nav a[href="#rfAnalysisPanel"]').click()
+                page.locator('#analysisSource').select_option(report['sha256'])
+                page.locator('#tdTrace').select_option('1:0')
+                page.locator('#tdWindow').select_option('rectangular')
+                assert page.locator('#tdCsv').is_disabled()
+                page.locator('#tdRun').click()
+                page.wait_for_function("document.querySelector('#tdStatus').textContent.includes('FFT points') && !document.querySelector('main > .bar').inert")
+                assert page.locator('#tdPlot svg').count()==1
+                def exported(selector):
+                    with page.expect_download(timeout=60000) as ev:page.locator(selector).click()
+                    return list(csv.DictReader(io.StringIO(Path(ev.value.path()).read_bytes().decode('utf-8-sig'))))
+                actual=exported('#tdCsv');N=q['fftPoints'];assert len(actual)==N
+                ix=np.fft.fftshift(np.arange(N))
+                np.testing.assert_allclose([float(r['time_s']) for r in actual],np.array(q['time'])[ix],rtol=1e-12,atol=1e-18)
+                np.testing.assert_allclose([complex(float(r['real']),float(r['imag'])) for r in actual],cx(q['impulse'])[ix],rtol=1e-8,atol=1e-10)
+                assert all(r['source_sha256']==report['sha256'] and r['row']=='2' and r['column']=='1' for r in actual)
+                period=q['periodSeconds'];page.locator('#tdStart').fill(str(.02*period*1e9));page.locator('#tdStop').fill(str(.1*period*1e9));page.locator('#tdTaper').fill(str(.01*period*1e9))
+                gated=exported('#tdGate');assert len(gated)==len(n)
+                np.testing.assert_array_equal([float(r['frequency_Hz']) for r in gated],n.f)
+                np.testing.assert_allclose([complex(float(r['gated_real']),float(r['gated_imag'])) for r in gated],cx(q['gate']['value']),rtol=1e-8,atol=1e-10)
+                np.testing.assert_allclose([complex(float(r['original_real']),float(r['original_imag'])) for r in gated],n.s[:,1,0],rtol=1e-8,atol=1e-10)
+                page.locator('#tdWindow').select_option('hann');assert page.locator('#tdCsv').is_disabled() and page.locator('#tdGate').is_disabled()
+                assert not errors,errors;browser.close()
+                report['browser']=dict(time_points=N,gated_frequency_points=len(gated),stale_result_invalidated=True)
         reports.append(report)
 out=ROOT/'release/public-solt';out.mkdir(parents=True,exist_ok=True)
 report=dict(scope='measured frequency inputs, mathematical comparison only; not independent measured time response or IEEE 370 qualification',reports=reports,issues=issues)
