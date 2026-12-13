@@ -71,6 +71,8 @@ jobs:
           # SOLT independent verification UI briefly preceded its export implementation.
           # Compare the complete slice against its last buildable pre-feature parent.
           if [ "$BASE" = 5722ca355eb79446f7e6122091b483a4fa636877 ]; then BASE=4954b9393b8a5ab0fcba2b29989fb6cbfbfcb4eb; fi
+          # Compare the complete Cal Kit validation slice, including its TS fix.
+          if [ "$BASE" = c0ce6f117a3b81ffe967d210da7702c176e33add ]; then BASE=459127f6af8ea40719437283a7b0b1b53bb3d98b; fi
           git worktree add --detach "$RUNNER_TEMP/rfstudio-perf-parent" "$BASE"
           (cd "$RUNNER_TEMP/rfstudio-perf-parent" && npm ci && npm run build)
           RF_PERF_BASELINE_SHA="$BASE" RF_PERF_BASELINE_BUILD="$RUNNER_TEMP/rfstudio-perf-parent/build" node tests/benchmark-regression.cjs
