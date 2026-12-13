@@ -24,8 +24,11 @@ const upload=(page,selector,name,buffer)=>page.locator(selector).setInputFiles({
 async function download(page,trigger){
  await idle(page);
  try{
-  const link=page.locator('#downloadFallbackLink'),prior=await link.getAttribute('href');
+  const link=page.locator('#downloadFallbackLink'),hasFallback=await link.count()===1,prior=hasFallback?await link.getAttribute('href'):null;
   let file;try{[file]=await Promise.all([page.waitForEvent('download',{timeout:10000}),trigger()]);}catch(error){
+   // Fixed Alpha30 predates the fallback link. Exercise its actual download;
+   // never wait for a nonexistent newer UI control or skip parity checks.
+   if(!hasFallback)throw error;
    await idle(page);await page.waitForFunction(old=>{const a=document.querySelector('#downloadFallbackLink');return a.href.startsWith('blob:')&&a.getAttribute('href')!==old&&!document.querySelector('#downloadFallback').hidden},prior,{timeout:10000});
    [file]=await Promise.all([page.waitForEvent('download'),link.click()]);
   }

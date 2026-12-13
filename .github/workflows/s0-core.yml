@@ -56,6 +56,9 @@ jobs:
           # Offset search v2 intermediate commit failed strict TS; compare the
           # complete corrected feature slice with the last verified v1 build.
           if [ "$BASE" = 1b3e171e298a4f5b55b30cc7d29fdd7c9a854eb0 ] || [ "$BASE" = cbaac19c48474c2f993fd99cb1a07f90f3be33f1 ]; then BASE=68d9fcba49a6ade4ecb016d622f7ef55da9074e0; fi
+          # SOLT independent verification UI briefly preceded its export implementation.
+          # Compare the complete slice against its last buildable pre-feature parent.
+          if [ "$BASE" = 5722ca355eb79446f7e6122091b483a4fa636877 ]; then BASE=4954b9393b8a5ab0fcba2b29989fb6cbfbfcb4eb; fi
           git worktree add --detach "$RUNNER_TEMP/rfstudio-perf-parent" "$BASE"
           (cd "$RUNNER_TEMP/rfstudio-perf-parent" && npm ci && npm run build)
           RF_PERF_BASELINE_SHA="$BASE" RF_PERF_BASELINE_BUILD="$RUNNER_TEMP/rfstudio-perf-parent/build" node tests/benchmark-regression.cjs

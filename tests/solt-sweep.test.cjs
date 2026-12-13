@@ -61,3 +61,12 @@ test('SOLT independent reference report rejects reused DUT, retains invalid and 
  ref.mask[4]=0;const bad=soltVerificationCsv(dut,rows,ref,1e-8,'test');assert.equal(bad.valid,1);assert.equal(bad.accepted,false);
  assert.equal(bad.csv.split('\r\n').filter(Boolean).length,3);
 });
+
+test('SOLT verification exact overlap never promotes incomplete coverage to full acceptance',()=>{
+ const {soltVerificationCsv}=require('../build/packages/calibration/solt-export');
+ const dut=net('dut',[[z,c(.2)],[c(.3),z]]),reference={...net('reference',[[z,c(.2)],[c(.3),z]]),freqHz:Float64Array.of(2e9),data:dut.data.slice(8),mask:dut.mask.slice(4)};
+ const rows=[0,1].map(i=>({index:i,frequencyHz:dut.freqHz[i],status:'ok',corrected:[[z,c(.2)],[c(.3),z]]}));
+ assert.throws(()=>soltVerificationCsv(dut,rows,reference,.01,'test'),/grid/);
+ const out=soltVerificationCsv(dut,rows,reference,.01,'test','exact-overlap');assert.equal(out.compared,1);assert.equal(out.overlapAccepted,true);assert.equal(out.accepted,false);assert.match(out.csv,/uncompared/);
+ assert.throws(()=>soltVerificationCsv(dut,rows,{...reference,freqHz:Float64Array.of(3e9)},.01,'test','exact-overlap'),/No exact/);
+});

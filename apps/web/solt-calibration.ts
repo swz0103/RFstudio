@@ -20,9 +20,10 @@ export function initSoltCalibration(access:Access):()=>void{
  const kitIds=[...knownPairs.flat(),knownIds[3]],kitPanel=get('soltDataKitPanel'),kitPlane=get<HTMLInputElement>('soltKitPlane'),kitSave=get<HTMLButtonElement>('soltKitSave'),kitRestore=get<HTMLInputElement>('soltKitRestore'),kitStatus=get('soltKitStatus');
  const verifyFields=document.createElement('div');verifyFields.className='analysis-fields';
  const verifySource=document.createElement('select');verifySource.id='soltVerifyReference';
+ const verifyGrid=document.createElement('select');verifyGrid.id='soltVerifyGrid';verifyGrid.append(new Option('Exact full grid','exact'),new Option('Exact overlap only (partial coverage)','exact-overlap'));
  const verifyLimit=document.createElement('input');verifyLimit.type='number';verifyLimit.step='any';verifyLimit.id='soltVerifyTolerance';
  const verifyButton=document.createElement('button');verifyButton.type='button';verifyButton.id='soltVerifyRun';verifyButton.textContent='Verify corrected DUT against independent reference';
- for(const [name,el] of [['Characterized DUT reference S2P',verifySource],['Max |ΔS| tolerance (explicit)',verifyLimit]] as const){const l=document.createElement('label');l.textContent=name;l.append(el);verifyFields.append(l);}
+ for(const [name,el] of [['Characterized DUT reference S2P',verifySource],['Reference grid policy',verifyGrid],['Max |ΔS| tolerance (explicit)',verifyLimit]] as const){const l=document.createElement('label');l.textContent=name;l.append(el);verifyFields.append(l);}
  verifyFields.append(verifyButton);status.after(verifyFields);
  let signature='',revision=0;const cache=new SoltResultCache();
  function ready(){
@@ -44,7 +45,7 @@ export function initSoltCalibration(access:Access):()=>void{
   verifyButton.disabled=buttons.some(b=>b.disabled)||!verifySource.value||!verifyLimit.value.trim()||!Number.isFinite(Number(verifyLimit.value))||Number(verifyLimit.value)<=0;
  }
  for(const s of [...sources,standard,iso,reflect,knownGrid])s.onchange=()=>{revision++;cache.clear();status.textContent='設定已變更；匯出時重新校正';kitStatus.textContent='設定已變更；儲存前重新驗證標準件';ready();};
- verifySource.onchange=verifyLimit.oninput=()=>{revision++;ready();};
+ verifySource.onchange=verifyGrid.onchange=verifyLimit.oninput=()=>{revision++;ready();};
  kitPlane.oninput=()=>{revision++;cache.clear();kitStatus.textContent='參考平面註記已變更';ready();};
  const net=(id:string)=>{const n=access.lookup(select(id).value)?.net;if(!n||n.ports!==(oneIds.includes(id)?1:2))throw Error('請選擇有效來源：'+id);return n;};
  kitSave.onclick=()=>void access.run(async()=>{
@@ -74,7 +75,7 @@ export function initSoltCalibration(access:Access):()=>void{
    if(format==='verify'&&verifyButton.disabled)throw Error('Explicit independent reference and tolerance required');
    if(buttons.some(b=>b.disabled))throw Error('請完成 SOLT 設定');
    if(!['paired','separate'].includes(reflect.value)||standard.value!=='ideal'&&standard.value!=='known'||iso.value!=='measured'&&iso.value!=='explicit-zero')throw Error('SOLT 模式須明示');
-   const verify=(dut:NonNullable<ParsedView['net']>,rows:readonly SoltRow[],provenance:string,calibrationIds:readonly string[])=>{const ref=access.lookup(verifySource.value)?.net;if(!ref||calibrationIds.includes(ref.sourceId))throw Error('Verification reference must be distinct from all calibration measurements and standards');const q=soltVerificationCsv(dut,rows,ref,Number(verifyLimit.value),provenance);download(new Blob(['\ufeff',q.csv],{type:'text/csv;charset=utf-8'}),'solt-independent-verification.csv');status.textContent=(q.accepted?'PASS':'FAIL')+' | independent reference comparison | '+q.valid+'/'+rows.length+' points | max |ΔS| '+(q.maxError??'—')+' | not uncertainty certification';};
+   const verify=(dut:NonNullable<ParsedView['net']>,rows:readonly SoltRow[],provenance:string,calibrationIds:readonly string[])=>{const ref=access.lookup(verifySource.value)?.net;if(!ref||calibrationIds.includes(ref.sourceId))throw Error('Verification reference must be distinct from all calibration measurements and standards');const q=soltVerificationCsv(dut,rows,ref,Number(verifyLimit.value),provenance,verifyGrid.value as 'exact'|'exact-overlap');download(new Blob(['\ufeff',q.csv],{type:'text/csv;charset=utf-8'}),'solt-independent-verification.csv');status.textContent=(q.accepted?'PASS':q.overlapAccepted?'PARTIAL PASS — exact overlap only':'FAIL')+' | independent reference comparison | '+q.valid+'/'+q.compared+' valid compared / '+rows.length+' total points | max |ΔS| '+(q.maxError??'—')+' | not uncertainty certification';};
    if(reflect.value==='separate'){
     if(knownGrid.value!=='exact'&&knownGrid.value!=='exact-subset')throw Error('請選擇有效已知標準頻率網格策略');
     if(standard.value!=='known')throw Error('Separate S1P requires characterized known standards');
