@@ -1,0 +1,151 @@
+"""Keysight coefficient model fitted using SciPy's mature bounded TRF solver.
+
+Independent, already characterized S-parameters only; not raw VNA readings.
+Model: Keysight 5989-4840; scikit-rf DistributedCircuit calibration example.
+Fixed reflection offsets avoid non-identifiable joint delay/reactance fits.
+All selected original points checked, even-index fit / odd-index holdout.
+"""
+import argparse
+import json
+from pathlib import Path
+import numpy as np
+import scipy
+from scipy.optimize import least_squares
+import skrf as rf
+from skrf.media import DistributedCircuit
+from calibration_engine import require, evidence, read_network, positive, complex_json
+
+
+def line(freq, offset, z):
+    delay, loss, zoff = map(float,offset)
+    require(np.isfinite([delay,loss,zoff]).all() and delay>=0 and loss>=0 and zoff>0,
+            "Invalid offset")
+    if delay == 0:
+        s=np.zeros((len(freq),2,2),complex)
+        s[:,0,1]=s[:,1,0]=1
+        return rf.Network(frequency=freq,s=s,z0=z)
+    f=freq.f
+    t=delay*1e-12
+    R=loss*1e9*t*np.sqrt(f/1e9)
+    return DistributedCircuit(frequency=freq,R=R,L=t*zoff+R/(2*np.pi*f),
+                              C=t/zoff,G=0,z0_port=z).line(1,"m")
+
+
+def fit(config):
+    kind=config["kind"]
+    require(kind in ("open","short","load","thru"),"Invalid standard kind")
+    proof=evidence(config["characterization_evidence"],"independent characterization evidence")
+    plane=evidence(config["reference_plane_evidence"],"reference plane evidence")
+    n,sha=read_network(config["source"],2 if kind=="thru" else 1)
+    lo,hi=map(float,config["band_hz"])
+    limit=positive(config["max_abs_s_error"],"complex S error tolerance")
+    require(limit<1 and np.isfinite([lo,hi]).all() and 0<lo<hi,
+            "Explicit positive frequency band and tolerance required")
+    ix=np.flatnonzero((n.f>=lo)&(n.f<=hi))
+    require(len(ix)>=8,"At least eight original positive frequency points required")
+    f=n.f[ix]; observed=n.s[ix]
+    z=float(n.z0[0,0].real)
+    freq=rf.Frequency.from_f(f,unit="hz")
+    train=np.arange(len(f))%2==0
+    hold=~train
+    offset=np.array(config["offset_ps_loss_gohm_s_z0"],float)
+    require(offset.shape==(3,) and np.isfinite(offset).all() and offset[0]>=0
+            and offset[1]>=0 and offset[2]>0,"Explicit offset required")
+    if kind=="thru":
+        bounds=np.array(config["thru_bounds"],float)
+        require(bounds.shape==(2,3) and np.isfinite(bounds).all()
+                and np.all(bounds[0]<bounds[1]) and np.all(offset>=bounds[0])
+                and np.all(offset<=bounds[1]) and bounds[0,0]>=0 and bounds[0,1]>=0
+                and bounds[0,2]>0,"Explicit physical thru bounds required")
+        scales=np.maximum(np.abs(offset),[1.,1.,1.])
+        initial=offset/scales
+        lower,upper=bounds/scales
+        def model(x):
+            return line(freq,x*scales,z).s
+        parameter_names=["delay_ps","loss_gohm_s","offset_z0"]
+    else:
+        offset_proof=evidence(config["fixed_offset_evidence"],"independently established offset evidence")
+        fixed=line(freq,offset,z)
+        if kind in ("open","short"):
+            order=config["order"]
+            require(isinstance(order,int) and not isinstance(order,bool) and 0<=order<=3,
+                    "Explicit polynomial order 0-3 required")
+            unit=1e-15 if kind=="open" else 1e-12
+            xfreq=(2*f-f[0]-f[-1])/(f[-1]-f[0])
+            initial=np.zeros(order+1)
+            lower=np.full(order+1,-np.inf);upper=-lower
+            def model(x):
+                value=unit*np.polynomial.polynomial.polyval(xfreq,x)
+                q=1j*2*np.pi*f*value*(z if kind=="open" else 1/z)
+                g=(1-q)/(1+q) if kind=="open" else (q-1)/(q+1)
+                return rf.connect(fixed,1,rf.Network(frequency=freq,s=g[:,None,None],z0=z),0).s
+            parameter_names=[("C" if kind=="open" else "L")+str(i) for i in range(order+1)]
+        else:
+            initial=np.array([1.,0.]);lower=np.array([0.,-np.inf]);upper=np.array([np.inf,np.inf])
+            def model(x):
+                Z=z*complex(*x)
+                g=np.full(len(f),(Z-z)/(Z+z),complex)
+                return rf.connect(fixed,1,rf.Network(frequency=freq,s=g[:,None,None],z0=z),0).s
+            parameter_names=["loadRealOhm","loadImagOhm"]
+
+    def residual(x):
+        r=(model(x)[train]-observed[train]).ravel()
+        require(np.isfinite(r).all(),"Nonfinite model residual")
+        return np.concatenate((r.real,r.imag))
+
+    opt=least_squares(residual,initial,bounds=(lower,upper),method="trf",
+                      jac="3-point",x_scale="jac",loss="linear",
+                      ftol=1e-12,xtol=1e-12,gtol=1e-12,max_nfev=300)
+    modeled=model(opt.x)
+    require(np.isfinite(modeled).all(),"Nonfinite fitted response")
+    errors=np.abs(modeled-observed)
+    sv=np.linalg.svd(opt.jac,compute_uv=False)
+    # Numerical rank in scaled variables, not a physical uncertainty claim.
+    rank=int(np.sum(sv>sv[0]*max(opt.jac.shape)*np.finfo(float).eps)) if len(sv) else 0
+    rcond=float(sv[-1]/sv[0]) if len(sv) and sv[0]>0 else 0.
+    if kind=="thru":
+        offset=opt.x*scales; params={}
+    elif kind=="load":
+        params=dict(loadRealOhm=float(z*opt.x[0]),loadImagOhm=float(z*opt.x[1]))
+    else:
+        p=np.polynomial.Polynomial(opt.x*unit,domain=[f[0],f[-1]]).convert().coef
+        prefix=parameter_names[0][0]
+        params={prefix+str(i):float(p[i]) if i<len(p) else 0. for i in range(4)}
+    maximum=float(errors.max())
+    # Full rank and convergence are necessary, not sufficient, for identifying parameters.
+    accepted=bool(opt.success and rank==len(opt.x) and rcond>=np.sqrt(np.finfo(float).eps)
+                  and maximum<=limit)
+    report=dict(kind=kind,engine="scipy.optimize.least_squares:trf",
+                scipy=scipy.__version__,skrf=rf.__version__,source_sha256=sha,
+                characterization_evidence=proof,reference_plane_evidence=plane,
+                fixed_offset_evidence=offset_proof if kind!="thru" else None,
+                offset=dict(delayPs=float(offset[0]),lossGohmPerS=float(offset[1]),offsetZ0=float(offset[2])),
+                referenceZ0=z,parametersSI=params,minHz=float(f[0]),maxHz=float(f[-1]),
+                points=len(f),train_points=int(train.sum()),holdout_points=int(hold.sum()),
+                train_max=float(errors[train].max()),holdout_max=float(errors[hold].max()),
+                maxError=maximum,rmsError=float(np.sqrt(np.mean(errors**2))),maxAllowedError=limit,
+                solver_success=bool(opt.success),solver_message=str(opt.message),nfev=int(opt.nfev),
+                jacobian_rank=rank,parameter_count=len(opt.x),jacobian_rcond=rcond,
+                jacobian_singular_values=sv.tolist(),active_mask=opt.active_mask.tolist(),
+                accepted=accepted,frequency_Hz=f.tolist(),original_indices=ix.tolist(),
+                observed_ri=complex_json(observed),modeled_ri=complex_json(modeled),
+                scope="Characterized standard fit; interleaved frequency holdout, NOT independent physical validation or uncertainty")
+    return rf.Network(frequency=freq,s=modeled,z0=z),report
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("manifest",type=Path);p.add_argument("output_directory",type=Path)
+    a=p.parse_args()
+    require(a.manifest.stat().st_size<=128*1024,"Manifest too large")
+    model,report=fit(json.loads(a.manifest.read_text(encoding="utf-8")))
+    a.output_directory.mkdir(parents=True,exist_ok=False)
+    (a.output_directory/"kit-fit.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
+    if report["accepted"]:
+        model.write_touchstone(str(a.output_directory/"fitted-model"),form="ri",write_z0=False)
+    else:
+        raise SystemExit("Model refused; preserve characterized data-based standard and inspect diagnostics.")
+
+
+if __name__=="__main__":
+    main()

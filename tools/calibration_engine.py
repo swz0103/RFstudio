@@ -1,0 +1,207 @@
+"""Local engineering backend using published scikit-rf calibration classes.
+
+No network services, no proprietary models, no hidden interpolation.
+See scikit-rf 2.0.0 calibration API, Engen/Hoer, Marks, Hatab et al.
+Outputs are engineering results, not traceable calibration certificates.
+"""
+import argparse
+import hashlib
+import json
+import warnings
+from pathlib import Path
+import numpy as np
+import scipy
+import skrf as rf
+from skrf.calibration import OnePort, SOLT, TRL, NISTMultilineTRL, TUGMultilineTRL
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def evidence(value, name):
+    require(isinstance(value, str) and 0 < len(value.strip()) <= 500
+            and not any(ord(c) < 32 for c in value), f"Explicit {name} required")
+    return value.strip()
+
+
+def positive(value, name):
+    require(isinstance(value, (int, float)) and not isinstance(value, bool)
+            and np.isfinite(value) and value > 0, f"Positive finite {name} required")
+    return float(value)
+
+
+def read_network(path, ports):
+    path = Path(path)
+    require(path.suffix.lower() == f".s{ports}p" and path.is_file()
+            and path.stat().st_size <= 32*1024*1024, "Expected bounded Touchstone file")
+    raw = path.read_bytes()
+    # Parse the exact hashed bytes instead of reopening a mutable source path.
+    import io
+    stream = io.StringIO(raw.decode("utf-8-sig"))
+    stream.name = f"source.s{ports}p"
+    n = rf.Network(stream)
+    f = n.f
+    require(n.nports == ports and 0 < len(f) <= 50000
+            and np.isfinite(f).all() and np.all(f >= 0)
+            and np.all(np.diff(f) > 0) and np.isfinite(n.s).all()
+            and np.isfinite(n.z0).all() and np.all(n.z0 == n.z0[0, 0])
+            and n.z0[0, 0].imag == 0 and n.z0[0, 0].real > 0,
+            "Finite increasing grid and common positive real reference required")
+    return n, hashlib.sha256(raw).hexdigest()
+
+
+def complex_json(values):
+    a = np.asarray(values)
+    require(np.isfinite(a).all(), "Nonfinite numerical result")
+    return np.stack((a.real, a.imag), axis=-1).tolist()
+
+
+def solve(config):
+    method = config["method"]
+    require(method in ("sol", "solt", "trl", "lrl", "nist-mtrl", "tug-mtrl"),
+            "Unsupported method")
+    plane = evidence(config["reference_plane_evidence"], "reference plane evidence")
+    ports = 1 if method == "sol" else 2
+    source = {}
+    dut, source["dut"] = read_network(config["dut"], ports)
+    z = float(dut.z0[0, 0].real)
+
+    def load(path, count, role):
+        n, h = read_network(path, count)
+        require(np.array_equal(n.f, dut.f) and np.all(n.z0 == z),
+                f"{role}: exact original grid/reference mismatch")
+        source[role] = h
+        return n
+
+    def load_group(paths, count, prefix, minimum, maximum=16):
+        require(isinstance(paths, list) and minimum <= len(paths) <= maximum,
+                f"Invalid {prefix} count")
+        return [load(p, count, f"{prefix}{i}") for i,p in enumerate(paths)]
+
+    kwargs = {}
+    if ports == 2:
+        iso = config["isolation"]
+        require(iso["state"] in ("explicit-zero", "measured", "resolved-before-import"),
+                "Explicit isolation state required")
+        if iso["state"] == "measured":
+            kwargs["isolation"] = load(iso["path"], 2, "isolation")
+        if method not in ("solt",):
+            sw = config["switch_terms"]
+            require(sw["state"] in ("measured", "resolved-before-import"),
+                    "Explicit switch-term state required")
+            if sw["state"] == "measured":
+                kwargs["switch_terms"] = (load(sw["forward"], 1, "switch_forward"),
+                                          load(sw["reverse"], 1, "switch_reverse"))
+            require(not (iso["state"] == "measured" and sw["state"] != "measured"),
+                    "Measured raw isolation requires raw switch-term state")
+        else:
+            require(iso["state"] != "resolved-before-import",
+                    "12-term SOLT requires raw directional data or explicit zero isolation")
+            evidence(config["directional_measurement_evidence"], "raw directional measurement evidence")
+
+    if method in ("sol", "solt"):
+        measured = load_group(config["measured"], ports, "measured_", 3 if ports == 1 else 4)
+        ideals = load_group(config["known"], ports, "known_", len(measured),len(measured))
+        if ports == 1:
+            cal = OnePort(measured=measured, ideals=ideals)
+        else:
+            n_thrus = config["n_thrus"]
+            require(isinstance(n_thrus,int) and not isinstance(n_thrus,bool)
+                    and 1 <= n_thrus <= len(measured)-3, "Explicit thru count required")
+            require(all(np.all(n.s[:,0,1] == 0) and np.all(n.s[:,1,0] == 0)
+                        for n in ideals[:-n_thrus]), "Known reflect standards must be isolated")
+            cal = SOLT(measured=measured, ideals=ideals, n_thrus=n_thrus, **kwargs)
+        natural = target = z
+        ref_evidence = evidence(config["known_standard_evidence"], "characterized standard evidence")
+    else:
+        require(np.all(dut.f > 0), "TRL requires positive frequencies")
+        lines = load_group(config["lines"], 2, "line_", 2)
+        lengths = np.asarray(config["lengths_m"], dtype=float)
+        require(lengths.shape == (len(lines),) and np.isfinite(lengths).all()
+                and lengths[0] >= 0 and np.all(np.diff(lengths)>0), "Distinct increasing physical line lengths required")
+        reflect = load(config["reflect"], 2, "reflect")
+        sign = config["reflect_sign"]
+        require(sign in (-1,1) and not isinstance(sign,bool), "Reflect sign must be +1 or -1")
+        er = positive(config["er_est"], "independent effective permittivity estimate")
+        off = float(config["reflect_offset_m"])
+        require(np.isfinite(off), "Finite reflect offset required")
+        ref = config["natural_reference"]
+        natural = positive(ref["ohms"], "characterized constant real line reference")
+        target = positive(ref["target_ohms"], "target reference")
+        ref_evidence = evidence(ref["evidence"], "independent line reference evidence")
+        if method == "trl":
+            require(len(lines) == 2 and lengths[0] == 0 and off == 0,
+                    "TRL path uses zero-length Thru and midpoint reflect; use LRL for finite Thru")
+            media = rf.media.DefinedGammaZ0(frequency=dut.frequency,
+                        z0=z, gamma=1j*2*np.pi*dut.f*np.sqrt(er)/299792458)
+            approx = media.line(float(lengths[1]), unit="m")
+            cal = TRL(measured=[lines[0],reflect,lines[1]],
+                      ideals=[None,sign,approx], **kwargs)
+        elif method in ("lrl", "nist-mtrl"):
+            require((method=="lrl" and len(lines)==2 and lengths[0]>0)
+                    or (method=="nist-mtrl" and len(lines)>=3),
+                    "LRL uses two finite lines; mTRL uses at least three")
+            cal = NISTMultilineTRL(measured=[lines[0],reflect,*lines[1:]],Grefls=[sign],
+                    l=lengths.tolist(),er_est=er,refl_offset=[off],ref_plane=0,
+                    z0_line=natural,z0_ref=target,**kwargs)
+        else:
+            require(len(lines)>=3,"TUG mTRL requires at least three lines")
+            cal = TUGMultilineTRL(line_meas=lines,line_lengths=lengths.tolist(),er_est=er,
+                    reflect_meas=reflect,reflect_est=sign,reflect_offset=off,ref_plane=0,**kwargs)
+
+    require(all(v != source["dut"] for k,v in source.items() if k != "dut"),
+            "DUT bytes must not be used as a standard")
+    # Keep warnings; no automatic retries or substitutions.
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        cal.run()
+        if method in ("trl","tug-mtrl") and natural != target:
+            # Mature eight-term reference change, not custom rederivation.
+            cal.renormalize(natural,target)
+        result = cal.apply_cal(dut)
+    require(np.array_equal(result.f,dut.f), "Solver changed original grid")
+    valid = np.isfinite(result.s).all(axis=(1,2))
+    coefficients = {}
+    for key,value in cal.coefs.items():
+        a = np.asarray(value)
+        require(a.shape == (len(dut),), f"Unexpected coefficient dimensions: {key}")
+        coefficients[key] = [complex_json(v) if np.isfinite(v) else None for v in a]
+        valid &= np.isfinite(a)
+    report = dict(method=method, engine="scikit-rf", version=rf.__version__,
+                  numpy=np.__version__, scipy=scipy.__version__, source_sha256=source,
+                  reference_plane_evidence=plane, reference_evidence=ref_evidence,
+                  natural_ohms=natural, target_ohms=target,
+                  frequency_Hz=dut.f.tolist(), warnings=[str(w.message) for w in caught],
+                  coefficients=coefficients, valid=valid.tolist(),
+                  corrected_ri=[complex_json(s) if ok else None for s,ok in zip(result.s,valid)],
+                  scope="Engineering library execution only; no independent physical qualification")
+    if hasattr(cal,"gamma"):
+        gamma=np.asarray(cal.gamma)
+        if gamma.shape == (len(dut),):
+            report["gamma_per_m_ri"]=[complex_json(v) if np.isfinite(v) else None for v in gamma]
+    # The returned Network metadata can retain the instrument reference;
+    # after explicit known natural-to-target reference conversion, label target.
+    result.z0 = target
+    return result,report
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("manifest",type=Path)
+    parser.add_argument("output_directory",type=Path)
+    args=parser.parse_args()
+    require(args.manifest.stat().st_size <= 128*1024,"Manifest too large")
+    config=json.loads(args.manifest.read_text(encoding="utf-8"))
+    result, report=solve(config)
+    args.output_directory.mkdir(parents=True,exist_ok=False)
+    (args.output_directory/"calibration.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
+    if all(report["valid"]):
+        result.write_touchstone(str(args.output_directory/"corrected"),form="ri",write_z0=False)
+    else:
+        raise SystemExit("Invalid frequencies; see calibration.json. No corrected Touchstone.")
+
+
+if __name__=="__main__":
+    main()
