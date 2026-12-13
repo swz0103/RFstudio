@@ -1,6 +1,7 @@
 import type {NetworkView} from '../model/network';
 import {evaluateKitModel} from './kit-fit';
 import {KitWorkspace} from './kit-workspace';
+import {validateKitBand} from './kit-band';
 function obj(x:unknown):Record<string,unknown>{if(!x||typeof x!=='object'||Array.isArray(x))throw Error('Invalid Cal Kit JSON object');return x as Record<string,unknown>;}
 function number(x:unknown):number{if(typeof x!=='number'||!Number.isFinite(x))throw Error('Invalid Cal Kit numeric field');return x;}
 function text(x:unknown):string{if(typeof x!=='string')throw Error('Invalid Cal Kit text field');return x;}
@@ -22,6 +23,7 @@ export function restoreKitAssignments(input:unknown,lookup:(sha:string)=>Network
   if(fields.size!==names.length+5)throw Error('Unexpected Cal Kit field');
   const min=get('Min Frequency'),max=get('Max Frequency'),reference=number(a.referenceZ0),limit=number(a.maxAllowedError);
   if(min!==number(a.minHz)||max!==number(a.maxHz))throw Error('Inconsistent saved frequency band');
+  validateKitBand(n,min,max);
   const fit=evaluateKitModel(n,slot.kind,{delayPs:get('Offset Delay')/1e-12,lossGohmPerS:get('Offset Loss')/1e9,offsetZ0:get('Offset Z0')},Object.fromEntries(names.map(k=>[k,get(k)])),min,max,limit);
   if(fit.referenceZ0!==reference||fit.points!==number(a.points)||fit.minHz!==min||fit.maxHz!==max||!fit.accepted)throw Error('Saved Cal Kit no longer satisfies original source/grid/tolerance');
   w.assign(slotId,sha,fit);

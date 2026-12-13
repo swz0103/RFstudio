@@ -490,6 +490,10 @@ Cal Kit 選取已匯入 SnP 元件後，以原始頻率首末點自動填入 GHz
 
 驗證：既有352項Node測試、另新增2項不等間隔/越界/空頻段測試通過；Chrome `tests/e2e/kit_band.py` 實際匯入兩個不同頻帶S1P、切換各自設定、擬合、下載JSON核對驗證欄位及越界後禁止匯出通過。此合成fixture僅驗證操作與資料契約，不作校正精度證據。
 
+### Cal Kit 套件頻帶完整性
+
+KitWorkspace.validateBand 對明示校正頻帶逐一回報 missing-standard / outside-component-band；所有必要角色都涵蓋才 covered，不等於物理校正資格。Web assignment 表顯示每個元件有效擬合頻帶，並列出共同頻帶內缺少的角色。CSV 在既有欄位後附加 component_min_Hz/component_max_Hz/fit_tolerance/fit_points/physical_qualification。JSON restore 在重算 residual 前再次確認模型頻帶位於原始SnP內；assignment拒絕非有限/非正門檻與負誤差。既有分段元件頻帶及人工DUT驗證要求不變。新增套件頻帶與缺漏測試；校正相關6項及Chrome頻帶操作回歸通過。尚未完成校正session完整專案持久化、實體不確定度及獨立雙埠DUT物理資格。
+
 ## 11. 依賴導向的開發順序
 
 **2026-12-13 使用者指定 P0：SOLT 與 TRL 並行交付，優先於其他 A 功能。** 不等待一方完成才推進另一方。首要實際使用情境為 PCB/VNA 常用至 6 GHz，但不把 6 GHz 當成支援頻帶上限。SOLT：完整雙埠十二項，已知非理想反射/Thru、雙向獨立原始量測、明示 isolation、標準件與 Cal Kit 模型、獨立 DUT；TRL：單線完整可操作校正、reflect 條件、switch terms、line phase/branch、自然參考阻抗與平面、獨立阻抗正規化、有效頻帶、獨立 DUT；Multiline TRL 正式文獻求解與實測同步推進，不以研究近似冒充正式算法。兩線均需 Web 工作流程、原始 SHA、逐頻狀態、係數/校正結果 SnP（已知正規化條件）、診斷及驗證報告、重複匯出與回歸。校正精度須來自外部真實量測與獨立求解/實體 holdout；正式資格另需溯源及不確定度，不放寬 gate、不以合成證精度。IEEE 370、TDR、四埠擴充、RF Tools、Circuit、Desktop 非必要新增切片延後，僅修阻塞兩線或安全、回歸問題；兩項均達成明確條件下可使用的驗收後再恢復其他 A 擴充。B–F 維持必要品質驗收。這是優先順序變更，不是已完成聲明。

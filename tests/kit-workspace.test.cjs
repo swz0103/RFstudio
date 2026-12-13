@@ -2,6 +2,17 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {KitWorkspace}=require('../build/packages/calibration/kit-workspace');
 const q=(kind,min=1e8,max=6e9,z=50)=>({kind,offset:{delayPs:0,lossGohmPerS:0,offsetZ0:50},referenceZ0:z,minHz:min,maxHz:max,points:10,parametersSI:kind==='open'?{C0:1e-14,C1:0,C2:0,C3:0}:kind==='short'?{L0:1e-12,L1:0,L2:0,L3:0}:kind==='load'?{loadRealOhm:50,loadImagOhm:0}:{},maxError:.001,rmsError:.0005,maxAllowedError:.01,accepted:true,rows:[]});
+
+test('requested calibration band reports every missing or out-of-band component',()=>{
+ const w=new KitWorkspace(2),id='a'.repeat(64);
+ assert.equal(w.validateBand(1e8,6e9).issues.length,7);
+ for(const slot of w.slots)w.assign(slot.id,id,q(slot.kind,slot.kind==='load'?2e8:1e8));
+ assert.equal(w.validateBand(2e8,6e9).covered,true);
+ assert.deepEqual(w.validateBand(1e8,6e9).issues.map(v=>v.slotId),['p1-load','p2-load']);
+ const result=w.validateBand(2e8,6e9);result.issues.push({slotId:'fake',reason:'missing-standard'});
+ assert.equal(w.validateBand(2e8,6e9).covered,true);
+ for(const args of [[NaN,6e9],[0,Infinity],[6e9,1e8],[-1,6e9]])assert.throws(()=>w.validateBand(...args));
+});
 test('2/4-port assignments enforce type, acceptance, common reference and band',()=>{
  const w=new KitWorkspace(2),id='a'.repeat(64);assert.equal(w.slots.length,7);assert.equal(new KitWorkspace(4).slots.length,18);
  for(const slot of w.slots)w.assign(slot.id,id,q(slot.kind,slot.kind==='load'?2e8:1e8));
