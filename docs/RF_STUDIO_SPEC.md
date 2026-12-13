@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.32（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.33（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -315,6 +315,12 @@ F Real-data Validation：本輪 pinned `tests/fixtures/public-pcb-msl.json` 記�
 
 固定私人站 https://rfstudio.pages.dev/ 已有歷史部署成功證據；不是每次提交都已上線。僅 core/browser/web-package/deploy-preview 實際成功且仍為 HEAD 才宣告部署；Access 不得關閉，不公開私人程式或使用者資料。UI 美化暫緩。近期主功能：SOL 可重用求解及驗證、SOLT → PCB → TRL；同步繪圖缺口、資料安全、效能與乾淨度，不因單線修正停滯主功能。
 
+### 10.4 C07/C09 現行實作切片與 TRL Cal Kit 設計契約
+
+C09 calibrated-line-ends Single/Two-Line point/sweep、velocity interval unique branch、Zc/γ/RLGC/εeff、Web CSV/9 metrics 已實作；68,120 行波合成及2,412 NumPy RLGC independent cases 通過前版 CI 步驟；公開 MSL/CPWG C09 本身仍未驗收。C07 TRL Propagation（common error boxes / resolved switch terms）、Switch Terms terminate/unterminate、known reflect、identical unknown reflect zero thru 已實作並通過 4d7f5db 單元測試階段；完整 CI/部署未確認。非零 thru 對稱半線參考平面轉移切片與設計器待新 CI。非一般 unequal-launch LRL，非噪聲容忍完整 mTRL。校正結果自然 line reference，不得把未知 Zc 宣告成絕對50Ω；需獨立阻抗 anchor/renormalization。完整 sweep、UI、reference comparison、真實 DUT、coefficient cache 仍待完成。
+
+C10 TRL Cal Kit Designer & Extractor：明示 Thru/Line 實際長度、εeff 或獨立 γ、Reflect approximate phase/type、reference plane、system vs line Z0、Offset Delay ps、Offset Loss GΩ/s、Offset Z0 Ω、valid band。常數 εeff 的設計估算使用第一 20–160° band，合併多線覆蓋與缺口；非實際量測有效頻帶。Offset Loss 須擬合儀器模型而非直接填 S21 dB。只允許已校正端面或獨立 anchor 的 Zc，不能由未知 fixture ratio 取得絕對阻抗。PNA 通用欄位與 TRL 必要物理條件分開，E8362C 韌體欄位待真機確認。輸出可追溯參數表，不直接寫入 VNA；多線設計不等於 multiline solver。所有未通過項不得宣稱完成。
+
 ## 11. 依賴導向的開發順序
 
 | 階段 | 交付與需求 | 可開始下一階段的條件 |
@@ -323,7 +329,7 @@ F Real-data Validation：本輪 pinned `tests/fixtures/public-pcb-msl.json` 記�
 | S1 資料與交易 | A01–A03、D01–D06；命令層、不可變來源、staging/rollback、Web 儲存、可攜備份 | G02/G04/P0 通過，不把既有 UI 或科學繪圖當重寫犧牲品 |
 | S2 科學繪圖完備 | P01–P12；來源、marker、圖例、模板、互動、匯出、V0.49 差異；相位共用契約的必要切片 | G03/G05/G06 適用項；Smith 格線與工程資料不退化 |
 | S3 RF 核心與分析 | RF-01–RF-05、F02/F05；S/Z/Y/ABCD、相位、頻率對齊、穩定度、基本 RF 工具 | G03 獨立 fixture、病態診斷、量綱契約通過 |
-| S4 校正 | C01–C08：SOL → 12-term SOLT → PCB 標準與報告 → TRL → Multiline TRL | G03/G09；獨立 DUT 和真實量測驗證；型號專用功能另驗 |
+| S4 校正 | C01–C10：SOL → 12-term SOLT → PCB 標準與報告 → TRL → Multiline TRL | G03/G09；獨立 DUT 和真實量測驗證；型號專用功能另驗 |
 | S5 去嵌入 | E01/E02、fixture 級聯及逆問題、校正與 de-embedding 輸出 | G03/G09，已知 fixture/DUT 復原與不良條件拒絕 |
 | S6 正式 UI / 平台 | UI01–UI03/PL01；共用設計系統、React/Vite 遷移決策、Tauri Windows、電路繪製 | G06/G07/G08；實際安裝與工作區往返 |
 | S7 正式發佈 | 支援矩陣、資安、效能、實測、離線交付、相容與備份 | G10，所有宣告支援功能符合各自門檻 |

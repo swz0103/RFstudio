@@ -75,3 +75,22 @@ export function calibrateUnknownReflectTrl(input:UnknownReflectTrlInput):Unknown
  if(port2ReflectResidual>1e-8)throw Error('Port 2 reflect residual exceeds tolerance');
  return {...calibrateKnownReflectTrl({...input,knownPort1Reflect:g}),solvedReflect:g,port2ReflectResidual};
 }
+
+/** Nonzero thru, split equally between the two virtual error boxes.
+ * Reflect measurements must be defined at the shifted (thru midpoint) planes.
+ * Output can then be moved outward to the physical thru ends with the known
+ * propagation factor. This is not a general unequal-launch LRL solution. */
+export function calibrateFiniteThruTrl(input:Omit<UnknownReflectTrlInput,'thruLengthM'>&{
+ readonly thruLengthM:number;
+ readonly reflectPlane:'thru-midpoint';
+ readonly outputPlane:'thru-midpoint'|'thru-ends';
+}):UnknownReflectTrlResult{
+ if(!Number.isFinite(input.thruLengthM)||input.thruLengthM<0||input.reflectPlane!=='thru-midpoint'||!['thru-midpoint','thru-ends'].includes(input.outputPlane))throw Error('Explicit finite thru reference planes required');
+ const q=calibrateUnknownReflectTrl({...input,thruLengthM:0});
+ if(input.outputPlane==='thru-midpoint'||input.thruLengthM===0)return q;
+ // Midpoint calibration absorbs half the physical thru into each error box.
+ // Recover DUT at original outer planes: T_outer=P_half T_mid P_half.
+ // For matched line propagation this multiplies all four S by exp(-gamma*l).
+ const factor=exp(scale(q.gammaPerM,-input.thruLengthM));
+ return {...q,calibrated:q.calibrated.map(row=>row.map(s=>mul(s,factor)))};
+}
