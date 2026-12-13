@@ -7,10 +7,10 @@ import type {SoltRow,SeparateSoltSelection} from './solt-sweep';
  * The 10k-row cap avoids retaining the largest object-heavy sweeps. */
 function identity(s:SoltInputs):{mode:string;isolation:string;networks:NetworkView[]}|undefined{
  if(s.measured.length!==3||!['ideal','known'].includes(s.standardMode)||!['explicit-zero','measured'].includes(s.isolation.kind))return;
- if(s.standardMode==='known'&&(!s.known||s.known.length!==3||!s.knownThru))return;
+ if(s.standardMode==='known'&&(!s.known||s.known.length!==3||!s.knownThru||s.knownGrid!==undefined&&!['exact','exact-subset'].includes(s.knownGrid)))return;
  const networks=[...s.measured,s.measuredThru,s.dut,...(s.standardMode==='known'?[...s.known!,s.knownThru!]:[]),...(s.isolation.kind==='measured'?[s.isolation.network]:[])];
  if(networks.some(n=>!isOwnedNetwork(n)))return;
- return {mode:s.standardMode,isolation:s.isolation.kind,networks};
+ return {mode:s.standardMode+':'+(s.standardMode==='known'?s.knownGrid??'exact':'exact'),isolation:s.isolation.kind,networks};
 }
 type Key=NonNullable<ReturnType<typeof identity>>;
 function separateIdentity(s:SeparateSoltSelection):Key|undefined{

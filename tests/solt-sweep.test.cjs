@@ -70,3 +70,15 @@ test('SOLT verification exact overlap never promotes incomplete coverage to full
  const out=soltVerificationCsv(dut,rows,reference,.01,'test','exact-overlap');assert.equal(out.compared,1);assert.equal(out.overlapAccepted,true);assert.equal(out.accepted,false);assert.match(out.csv,/uncompared/);
  assert.throws(()=>soltVerificationCsv(dut,rows,{...reference,freqHz:Float64Array.of(3e9)},.01,'test','exact-overlap'),/No exact/);
 });
+
+// Boundary and policy test, not physical accuracy evidence.
+test('paired characterized SOLT supports exact known-grid subsets only by explicit policy',()=>{
+ const {prepareSolt}=require('../build/packages/calibration/solt-session');
+ const standards=[net('short',[[c(-1),z],[z,c(-1)]]),net('load',[[z,z],[z,z]]),net('open',[[o,z],[z,o]])],thru=net('thru',[[z,o],[o,z]]),dut=net('dut',[[c(.1),c(.3)],[c(.7),c(.2)]]);
+ const dense=n=>({...n,sourceId:'known-'+n.sourceId,freqHz:Float64Array.of(1e9,1.5e9,2e9),data:Float64Array.from([...n.data.slice(0,8),...n.data]),mask:new Uint8Array(12).fill(1)});
+ const input={standardMode:'known',known:standards.map(dense),knownThru:dense(thru),measured:standards,measuredThru:thru,dut,isolation:{kind:'explicit-zero'}};
+ assert.throws(()=>[...calibrateSolt(prepareSolt(input))],/尺寸/);
+ const rows=[...calibrateSolt(prepareSolt({...input,knownGrid:'exact-subset'}))];assert.ok(rows.every(q=>q.status==='ok'));
+ assert.deepEqual(rows.map(q=>q.corrected.flat().flatMap(v=>[v.re,v.im])).flat(),[...dut.data]);
+ input.known[0].freqHz[2]=2.1e9;assert.throws(()=>[...calibrateSolt(prepareSolt({...input,knownGrid:'exact-subset'}))],/missing exact frequency/);
+});

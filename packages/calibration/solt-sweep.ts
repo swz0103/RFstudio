@@ -8,6 +8,7 @@ import type {ComplexMatrix} from '../rf-core/matrix';
 
 export type Isolation={kind:'explicit-zero'}|{kind:'measured';network:NetworkView};
 export interface SoltSelection{
+ readonly knownGrid?:'exact'|'exact-subset';
  known:readonly NetworkView[];measured:readonly NetworkView[];
  knownThru:NetworkView;measuredThru:NetworkView;isolation:Isolation;dut:NetworkView;
 }
@@ -55,8 +56,8 @@ function* solveBatch(input:SoltBatchInput):Generator<{index:number;frequencyHz:n
  if(input.kind==='separate'&&[...input.selection.known,...input.selection.measured].some(p=>p.length!==2))throw Error('SOLT separate reflect pair requires two S1P sources');
  const reflectKnown=input.kind==='separate'?input.selection.known.flat():input.selection.known;
  const reflectMeasured=input.kind==='separate'?input.selection.measured.flat():input.selection.measured;
- const subset=input.kind==='separate'&&input.selection.knownGrid==='exact-subset';
- if(input.kind==='separate'&&input.selection.knownGrid!==undefined&&!['exact','exact-subset'].includes(input.selection.knownGrid))throw Error('Invalid known standard grid policy');
+ const subset=s.knownGrid==='exact-subset';
+ if(s.knownGrid!==undefined&&!['exact','exact-subset'].includes(s.knownGrid))throw Error('Invalid known standard grid policy');
  const knownNetworks=[...reflectKnown,s.knownThru],measuredNetworks=[...reflectMeasured,s.measuredThru,...s.duts,...(s.isolation.kind==='measured'?[s.isolation.network]:[])];
  const knownIndices=new Map<NetworkView,Int32Array>();
  const count=dut.freqHz.length,z=dut.z0[0]?.re;
@@ -79,7 +80,7 @@ function* solveBatch(input:SoltBatchInput):Generator<{index:number;frequencyHz:n
   const frequencyHz=dut.freqHz.at(index)!;
   try{
    const get=(n:NetworkView)=>sampleScattering(n,index).value;
-   const known=input.kind==='paired'?input.selection.known.map(get):undefined;
+   const known=input.kind==='paired'?input.selection.known.map(n=>sampleScattering(n,knownIndices.get(n)?.[index]??index).value):undefined;
    // Reflect measurements require only the two driven reflection values;
    // unused transmission channels are not required to be valid.
    const reflect=(n:NetworkView,j:number)=>{const offset=index*8+j*6,re=n.data.at(offset)!,im=n.data.at(offset+1)!;if(!n.mask.at(offset/2)||!Number.isFinite(re)||!Number.isFinite(im))throw Error('SOLT 反射標準含無效資料');return {re,im};};

@@ -2,6 +2,7 @@ import type {Network,NetworkView} from '../model/network';
 import type {Isolation,SoltSelection} from './solt-sweep';
 export interface SoltInputs{
  standardMode:'ideal'|'known';
+ knownGrid?:'exact'|'exact-subset';
  measured:readonly NetworkView[];measuredThru:NetworkView;dut:NetworkView;
  known?:readonly NetworkView[];knownThru?:NetworkView;isolation:Isolation;
 }
@@ -17,6 +18,7 @@ export function idealSoltStandard(reference:NetworkView,kind:'short'|'load'|'ope
 }
 /** Full two-port measurements only. No inferred reverse data. */
 export function prepareSolt(input:SoltInputs):SoltSelection{
+ if(input.knownGrid!==undefined&&!['exact','exact-subset'].includes(input.knownGrid))throw Error('Invalid known standard grid policy');
  if(input.measured.length!==3||!['ideal','known'].includes(input.standardMode))throw Error('SOLT 標準選擇錯誤');
  const {dut,measured,measuredThru,isolation}=input;
  const ids=[...measured,measuredThru,dut].map(n=>n.sourceId);
@@ -25,5 +27,5 @@ export function prepareSolt(input:SoltInputs):SoltSelection{
  let known:readonly NetworkView[],knownThru:NetworkView;
  if(input.standardMode==='ideal'){known=(['short','load','open'] as const).map(k=>idealSoltStandard(dut,k));knownThru=idealSoltStandard(dut,'thru');}
  else {if(!input.known||input.known.length!==3||!input.knownThru)throw Error('請選擇四組已知雙埠標準');known=input.known;knownThru=input.knownThru;}
- return {known,measured,knownThru,measuredThru,isolation,dut};
+ return {knownGrid:input.standardMode==='known'?input.knownGrid:'exact',known,measured,knownThru,measuredThru,isolation,dut};
 }

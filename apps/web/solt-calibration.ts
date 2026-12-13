@@ -37,11 +37,11 @@ export function initSoltCalibration(access:Access):()=>void{
   get(knownIds[3]+'Field').hidden=standard.value!=='known';
   for(const id of pairs.flat())get(id+'Field').hidden=!sep;
   for(const id of knownPairs.flat())get(id+'Field').hidden=!sep||standard.value!=='known';
-  get('soltKnownGridField').hidden=!sep;
+  get('soltKnownGridField').hidden=standard.value!=='known';
   kitPanel.hidden=!sep;
   kitSave.disabled=!sep||standard.value!=='known'||!['exact','exact-subset'].includes(knownGrid.value)||!kitPlane.value.trim()||kitIds.some(id=>!select(id).value);
   get('soltIsolationField').hidden=iso.value!=='measured';
-  for(const b of buttons)b.disabled=!validMode||(sep&&!['exact','exact-subset'].includes(knownGrid.value))||(sep?standard.value!=='known':!['ideal','known'].includes(standard.value))||!['measured','explicit-zero'].includes(iso.value)||required.some(id=>!select(id).value);
+  for(const b of buttons)b.disabled=!validMode||(standard.value==='known'&&!['exact','exact-subset'].includes(knownGrid.value))||(sep?standard.value!=='known':!['ideal','known'].includes(standard.value))||!['measured','explicit-zero'].includes(iso.value)||required.some(id=>!select(id).value);
   verifyButton.disabled=buttons.some(b=>b.disabled)||!verifySource.value||!verifyLimit.value.trim()||!Number.isFinite(Number(verifyLimit.value))||Number(verifyLimit.value)<=0;
  }
  for(const s of [...sources,standard,iso,reflect,knownGrid])s.onchange=()=>{revision++;cache.clear();status.textContent='設定已變更；匯出時重新校正';kitStatus.textContent='設定已變更；儲存前重新驗證標準件';ready();};
@@ -89,8 +89,8 @@ export function initSoltCalibration(access:Access):()=>void{
     download(new Blob([format==='s2p'?'':'\ufeff',result],{type:format==='s2p'?'text/plain':'text/csv;charset=utf-8'}),format==='s2p'?'solt-corrected.s2p':format==='csv'?'solt-diagnostics.csv':'solt-before-after.csv');
     status.textContent='Separate S1P SOLT 已匯出 '+rows.length+' 頻點；無效 '+invalid+' | '+(reused?'Result Cache hit':'Calculated');return;
    }
-   const input:SoltInputs={standardMode:standard.value,measured:measuredIds.slice(0,3).map(id=>net(id)),measuredThru:net(measuredIds[3]),dut:net(measuredIds[4]),known:standard.value==='known'?knownIds.slice(0,3).map(id=>net(id)):undefined,knownThru:standard.value==='known'?net(knownIds[3]):undefined,isolation:iso.value==='measured'?{kind:'measured',network:net('soltIsolation')}:{kind:'explicit-zero'}};
-   const provenance=JSON.stringify({mode:'two-port',standardMode:input.standardMode,isolation:input.isolation.kind,isolationSource:input.isolation.kind==='measured'?input.isolation.network.sourceId:null,measured:input.measured.map(n=>n.sourceId),measuredThru:input.measuredThru.sourceId,dut:input.dut.sourceId,known:input.known?.map(n=>n.sourceId)??null,knownThru:input.knownThru?.sourceId??null});
+   const input:SoltInputs={standardMode:standard.value,knownGrid:standard.value==='known'?knownGrid.value as 'exact'|'exact-subset':'exact',measured:measuredIds.slice(0,3).map(id=>net(id)),measuredThru:net(measuredIds[3]),dut:net(measuredIds[4]),known:standard.value==='known'?knownIds.slice(0,3).map(id=>net(id)):undefined,knownThru:standard.value==='known'?net(knownIds[3]):undefined,isolation:iso.value==='measured'?{kind:'measured',network:net('soltIsolation')}:{kind:'explicit-zero'}};
+   const provenance=JSON.stringify({mode:'two-port',standardMode:input.standardMode,knownGrid:input.knownGrid,knownSourcePoints:input.known?.map(n=>n.freqHz.length)??null,knownThruSourcePoints:input.knownThru?.freqHz.length??null,targetPoints:input.dut.freqHz.length,isolation:input.isolation.kind,isolationSource:input.isolation.kind==='measured'?input.isolation.network.sourceId:null,measured:input.measured.map(n=>n.sourceId),measuredThru:input.measuredThru.sourceId,dut:input.dut.sourceId,known:input.known?.map(n=>n.sourceId)??null,knownThru:input.knownThru?.sourceId??null});
    // Reuse only exactly identical immutable inputs. A cache miss keeps the
    // existing chunked solve and all validation; a hit skips model allocation.
    let rows=cache.lookup(input);const reused=rows!==undefined;
