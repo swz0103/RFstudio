@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.47（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.48（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -348,6 +348,8 @@ C SOLT frequency-major batch 1–16 DUTs: solve standards once/frequency, indepe
 F raw coax corpus pinned SRM rev0141813e: 11 zip archives (raw directional S-parameters, mean of actual repeated measurements), 6 characterized standard files; exact common-grid only, no interpolation, separate port driven reflections, two independent SOL verification standards mismatch/offset short; known nonideal thru 12-term solve and held-out repeat of same thru vs independent wave model. Isolation explicitly zero assumption; not independent full two-port DUT or SRM implementation. Per-frequency failures and nominal deviation preserved. Browser/core CI timeout 40 min to accommodate added verification, no test bypass. Data execution pending; paper DOI 10.1109/TIM.2024.3350124. 
 
 C Cal Kit prepared reflection fit: immutable measured-grid snapshot and reorthogonalized polynomial QR basis reused across offset candidates. Full complex model/residual and candidate order retained, returned row values copied to prevent mutation of prepared state; existing API delegates. E uses existing paired kit-offset benchmarks and exact digest, no measured gain claimed yet. F six characterized coax files across 0.1–6,6–18,18–40,0.1–40 GHz, alternate frequency holdouts, orders 0–3 for open/short, independent DistributedCircuit reconstruction; report all model failures, not independent hardware or absolute uncertainty. Latest actual CI49068841151 MPI 750/750 gamma median .841356/m max52.876239/m; Cascade 750/750 median1.761723/m max61.687945/m, research only. Prepared LU CI49068602451 repeat TRL median -15.87%, p95 -37.12%, RSS +11.25%, digest same; not 30% target. Prior SOLT batch unit stage passed CI49069304023; raw coax numeric report pending. No new dependencies.
+
+E full-grid offset finalists use compact residual evaluation; only winner materializes curve, verifies identical max/rms/acceptance; fixed baseline preserved. Added paired 10k cubic short bounded-Z0 benchmark. F actual tier2 CI49069223965: all 8020/8020 solver frequency comparisons accepted across 20 holdouts, Browser job success; model deviation not qualification. Coax CI49069304023 public reference step succeeded, final raw numerical log not yet available. Latest full CI pending. No new dependencies.
 
 ## 11. 依賴導向的開發順序
 

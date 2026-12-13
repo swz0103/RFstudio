@@ -46,8 +46,11 @@ export function searchReflectionOffset(n:NetworkView,kind:Kind,seed:KitOffset,b:
  // Include the best candidate at each Z0 boundary, even when its sampled rank is poor.
  for(const boundary of [z0,z1]){const v=candidates.find(q=>q.offset.offsetZ0===boundary);if(v&&!finalists.includes(v))finalists.push(v);}
  let best:Fit|undefined=fixed?.best;const full:{offset:KitOffset;maxError:number;rmsError:number;accepted:boolean}[]=fixed?[{offset:fixed.best.offset,maxError:fixed.best.maxError,rmsError:fixed.best.rmsError,accepted:fixed.best.accepted}]:[];
- for(const a of finalists){if(full.some(q=>q.offset.delayPs===a.offset.delayPs&&q.offset.lossGohmPerS===a.offset.lossGohmPerS&&q.offset.offsetZ0===a.offset.offsetZ0))continue;try{const q=fullFit(a.offset);full.push({offset:q.offset,maxError:q.maxError,rmsError:q.rmsError,accepted:q.accepted});if(!best||q.maxError<best.maxError||q.maxError===best.maxError&&q.rmsError<best.rmsError)best=q;}catch{/* full-grid invalid */}}
+ for(const a of finalists){if(full.some(q=>q.offset.delayPs===a.offset.delayPs&&q.offset.lossGohmPerS===a.offset.lossGohmPerS&&q.offset.offsetZ0===a.offset.offsetZ0))continue;try{const q=fullFit(a.offset,false);full.push({offset:q.offset,maxError:q.maxError,rmsError:q.rmsError,accepted:q.accepted});if(!best||q.maxError<best.maxError||q.maxError===best.maxError&&q.rmsError<best.rmsError)best=q;}catch{/* full-grid invalid */}}
  if(!best)throw Error('No full-grid offset candidate');
+ // All finalists were evaluated on the full grid. Materialize only the winning
+ // curve; compact evaluation never changes its full-grid residual or ranking.
+ if(!best.rows.length){const winner=fullFit(best.offset);if(winner.maxError!==best.maxError||winner.rmsError!==best.rmsError||winner.accepted!==best.accepted)throw Error('Offset candidate reconstruction inconsistent');best=winner;}
  const accepted=full.filter(q=>q.accepted),acceptedZ0Range=accepted.length?{min:Math.min(...accepted.map(q=>q.offset.offsetZ0)),max:Math.max(...accepted.map(q=>q.offset.offsetZ0))}:null;
  return {best,bounds:{...b,minZ0:z0,maxZ0:z1},samplePoints:count,evaluated:seen.size+(fixed?.evaluated??0),fixedBaseline:fixed?{offset:fixed.best.offset,maxError:fixed.best.maxError,rmsError:fixed.best.rmsError,accepted:fixed.best.accepted}:null,finalists:full,acceptedZ0Range,z0Mode:z0===z1?'fixed':'bounded',scope:'bounded candidate search; accepted range describes tested finalists only, not uncertainty; uniqueness not established'};
 }
