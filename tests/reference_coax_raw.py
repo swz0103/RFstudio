@@ -183,6 +183,8 @@ with tempfile.TemporaryDirectory() as tmp:
  # and degree chosen before evaluating holdout. No model selection by DUT,
  # no synthetic measurements, no fitted-model fallback on rejection.
  from characterize_cal_kit import fit as mature_fit
+ kit_mode=os.environ.get('RF_KIT_DOWNSTREAM_MODE','fixed')
+ assert kit_mode in ('fixed','bounded-joint','seeded-joint'), 'Explicit downstream kit mode required'
  kit_models={};kit_reports={}
  band_mask=(common>=1e8)&(common<=6e9)
  bfreq=rf.Frequency.from_f(common[band_mask],unit='hz')
@@ -193,6 +195,13 @@ with tempfile.TemporaryDirectory() as tmp:
                 reference_plane_evidence='Published connector reference',
                 fixed_offset_evidence='TEST ONLY fixed approximate trial offset, not independently identified physical parameter',
                 offset_ps_loss_gohm_s_z0=[delay,.5,50],thru_bounds=[[max(0,delay-30),0,35],[delay+30,10,75]])
+  if kit_mode!='fixed' and kind!='thru':
+   seed=1 if kind=='load' else delay
+   lower=[0 if kind=='load' else max(0,delay-10),0,50]
+   upper=[30 if kind=='load' else delay+10,10,50]
+   settings.update(offset_ps_loss_gohm_s_z0=[seed,.5,50],
+     reflection_offset_fit={'bounds':[lower,upper],'bounds_evidence':'TEST ONLY predeclared trial bounds; no holdout tuning'},
+     initialization='deembed-training' if kit_mode=='seeded-joint' else 'explicit-default')
   try:
    model,q=mature_fit(settings)
    ix=np.searchsorted(model.f,bfreq.f);assert np.all(ix<len(model.f)) and np.array_equal(model.f[ix],bfreq.f)
@@ -241,7 +250,9 @@ with tempfile.TemporaryDirectory() as tmp:
   errors=np.max(abs(modeled_dut-a.s[band_mask]),axis=(1,2))
   impact['solt_repeat']=dict(points=len(bfreq),max_model_vs_data_based_abs_delta=float(errors.max()),per_frequency_delta=errors.tolist(),
        max_data_based_same_thru_deviation=float(np.max(abs(a.s[band_mask]-kt[band_mask]))),max_model_same_thru_deviation=float(np.max(abs(modeled_dut-kt[band_mask]))))
- (out/'kit-downstream-calibration-impact.json').write_text(json.dumps(impact,indent=2,allow_nan=False))
+ impact['kit_mode']=kit_mode
+ impact_name='kit-downstream-calibration-impact.json' if kit_mode=='fixed' else 'kit-downstream-'+kit_mode+'.json'
+ (out/impact_name).write_text(json.dumps(impact,indent=2,allow_nan=False))
  print(json.dumps(dict(dataset='Cal Kit coefficient vs data-based downstream measured correction',
      models={k:dict(accepted=q['accepted'],maxError=q.get('maxError'),reasons=q.get('rejection_reasons',[])) for k,q in kit_reports.items()},
      reflect_holdouts={k:{p:v for p,v in q.items() if p!='rows'} for k,q in impact['reflect_holdouts'].items()},

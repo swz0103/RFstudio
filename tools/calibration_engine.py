@@ -74,6 +74,57 @@ def complex_json(values):
     return np.stack((a.real, a.imag), axis=-1).tolist()
 
 
+def reflection_identifiability(measured, ideals, ports, n_thrus=0, minimum=None):
+    """Diagnostics for the actual OnePort linear system, not another solver.
+
+    m = d + t*g/(1-s*g) gives [g, 1, g*m] [a,d,s]^T = m.
+    A finite least-squares answer is not evidence that all three unknowns are
+    identifiable. SVD uses the same unscaled, dimensionless system as scikit-rf.
+    The mandatory floor is numerical rank, not a physical accuracy tolerance.
+    """
+    count=len(measured)-n_thrus
+    floor=max(count,3)*np.finfo(float).eps
+    threshold=floor if minimum is None else positive(minimum,"minimum reflection reciprocal condition")
+    require(floor<=threshold<1,"Reflection reciprocal condition must be at least the numerical rank floor and below one")
+    valid=np.ones(len(measured[0]),dtype=bool)
+    rows=[]
+    for port in range(ports):
+        g=np.stack([n.s[:,port,port] for n in ideals[:count]],axis=1)
+        m=np.stack([n.s[:,port,port] for n in measured[:count]],axis=1)
+        design=np.stack((g,np.ones_like(g),g*m),axis=-1)
+        singular=np.linalg.svd(design,compute_uv=False)
+        ratio=singular[:,-1]/singular[:,0]
+        ranks=np.sum(singular>singular[:,0,None]*floor,axis=1)
+        accepted=(ranks==3)&np.isfinite(ratio)&(ratio>=threshold)
+        valid &= accepted
+        rows.append(dict(port=port+1,rank=ranks.tolist(),rcond=ratio.tolist(),
+                         singular_values=singular.tolist(),valid=accepted.tolist()))
+    return valid,dict(standard_count=count,numerical_rank_floor=floor,
+                      minimum_rcond=threshold,ports=rows,
+                      scope="Numerical identifiability only; not measurement uncertainty or physical accuracy")
+
+
+def standard_reconstruction(cal, measured, ideals, ports, n_thrus=0, maximum=None):
+    """Forward reconstruction in the measured domain. These are fitted
+    standards, never held-out validation. SOLT reflect cross channels are not
+    fitted observations and are excluded; actual Thru uses all four elements."""
+    limit=None if maximum is None else positive(maximum,"standard reconstruction complex S tolerance")
+    valid=np.ones(len(measured[0]),dtype=bool)
+    rows=[]
+    for index,(actual,known) in enumerate(zip(measured,ideals)):
+        predicted=cal.embed(known).s
+        delta=np.abs(predicted-actual.s)
+        channels=delta if ports==1 or index>=len(measured)-n_thrus else np.diagonal(delta,axis1=1,axis2=2)
+        finite=np.isfinite(channels).reshape(len(actual),-1).all(axis=1)
+        peak=np.max(channels.reshape(len(actual),-1),axis=1)
+        accepted=finite if limit is None else finite&(peak<=limit)
+        valid &= accepted
+        rows.append(dict(standard_index=index,channels="full-matrix" if ports==1 or index>=len(measured)-n_thrus else "driven-reflections-only",
+                         max_abs_delta=[float(v) if ok else None for v,ok in zip(peak,finite)],valid=accepted.tolist()))
+    return valid,dict(max_abs_s_error=limit,standards=rows,
+                      scope="In-sample forward reconstruction; not independent DUT verification")
+
+
 def compare_independent_dut(result, valid, original_indices, source, settings, target, base_dir):
     """Compare only original exact frequencies and an independently supplied
     reference at the same physical plane. A numeric threshold is not a
@@ -159,6 +210,8 @@ def solve(config, base_dir=None):
         return [load(p, count, f"{prefix}{i}",known) for i,p in enumerate(paths)]
 
     kwargs = {}
+    reflection_quality=None
+    reflection_valid=np.ones(len(dut),dtype=bool)
     reference_mode='characterized-constant-real'
     c0=None
     if ports == 2:
@@ -216,9 +269,13 @@ def solve(config, base_dir=None):
             require(all(np.all(n.s[:,0,1] == 0) and np.all(n.s[:,1,0] == 0)
                         for n in ideals[:-n_thrus]), "Known reflect standards must be isolated")
             cal = SOLT(measured=measured, ideals=ideals, n_thrus=n_thrus, **kwargs)
+        reflection_valid,reflection_quality=reflection_identifiability(
+            measured,ideals,ports,0 if ports==1 else n_thrus,config.get("minimum_reflection_rcond"))
         natural = target = z
         ref_evidence = evidence(config["known_standard_evidence"], "characterized standard evidence")
     else:
+        require("minimum_reflection_rcond" not in config and "max_standard_residual" not in config,
+                "SOL/SOLT standard acceptance settings do not apply to TRL methods")
         require(np.all(dut.f > 0), "TRL requires positive frequencies")
         lines = load_group(config["lines"], 2, "line_", 2)
         lengths = np.asarray(config["lengths_m"], dtype=float)
@@ -286,6 +343,11 @@ def solve(config, base_dir=None):
         result = cal.apply_cal(dut)
     require(np.array_equal(result.f,dut.f), "Solver changed original grid")
     valid = np.isfinite(result.s).all(axis=(1,2))
+    standard_quality=None
+    if reflection_quality is not None:
+        standard_valid,standard_quality=standard_reconstruction(
+            cal,measured,ideals,ports,0 if ports==1 else n_thrus,config.get("max_standard_residual"))
+        valid &= reflection_valid & standard_valid
     line_condition=None
     if method=="trl":
         # Engen-Hoer phase separation: a line and thru become degenerate
@@ -328,6 +390,9 @@ def solve(config, base_dir=None):
                   corrected_ri=[complex_json(s) if ok else None for s,ok in zip(result.s,valid)],
                   scope="Engineering library execution only; no independent physical qualification")
     if line_condition is not None:report["line_condition"]=line_condition
+    if reflection_quality is not None:
+        report["reflection_identifiability"]=reflection_quality
+        report["standard_reconstruction"]=standard_quality
     # Expose mature solver line quantities, not a bespoke impedance estimate.
     for attr,key in (("gamma","gamma_per_m_ri"),("er_eff","effective_permittivity_ri")):
         if hasattr(cal,attr):
