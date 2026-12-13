@@ -62,3 +62,16 @@ export function multilineRenormalizedTouchstone(input:MultilineDutSweepInput,row
  const t=input.switchTerms,provenance={algorithm:'research-shortest-anchor-wave-v1',qualification:'UNQUALIFIED',referenceEvidence:'user attestation, not independently verified by software',naturalOhms:ref.naturalOhms,targetOhms:ref.targetOhms,evidence:ref.evidence.trim(),measuredReferenceOhms:input.dut.z0[0].re,lines:input.lines.map(l=>({source:l.network.sourceId,lengthM:l.lengthM})),reflect1:input.reflect1.sourceId,reflect2:input.reflect2.sourceId,dut:input.dut.sourceId,reflectOffsetFromEndsM:input.reflectOffsetM,expectedReflectPhaseRad:input.expectedReflectPhaseRad,outputPlane:input.outputPlane,velocityMin:input.phaseVelocityMin,velocityMax:input.phaseVelocityMax,isolation:input.isolation,switchState:t.kind,forward:t.kind==='measured'?t.forward.sourceId:null,reverse:t.kind==='measured'?t.reverse.sourceId:null};
  return '! RESEARCH ONLY; physical calibration not qualified\n! '+JSON.stringify(provenance)+'\n'+writeTouchstone({ports:2,waveDef:'power',sourceId:'',z0:[{re:ref.targetOhms,im:0},{re:ref.targetOhms,im:0}],freqHz,data,mask});
 }
+
+/** Single-line TRL: explicit independently characterized constant real natural
+ * impedance, followed by common-real power-wave renormalization. No inferred Z0. */
+export function trlRenormalizedTouchstone(input:TrlSweepInput,rows:readonly TrlSweepRow[],ref:MultilineRealReference):string{
+ check(input,rows);
+ if(ref.kind!=='user-attested-independent-constant-real-line-reference'||![ref.naturalOhms,ref.targetOhms].every(x=>Number.isFinite(x)&&x>0)||typeof ref.evidence!=='string'||!ref.evidence.trim()||ref.evidence.length>240||/[\r\n\x00-\x1f]/.test(ref.evidence))throw Error('Independent constant real line reference evidence required');
+ const freqHz=new Float64Array(rows.length),data=new Float64Array(rows.length*8),mask=new Uint8Array(rows.length*4).fill(1);
+ for(let i=0;i<rows.length;i++){const q=rows[i];if(q.status!=='ok')throw Error('Invalid TRL points; use diagnostic CSV');freqHz[i]=q.frequencyHz;
+  const s=renormalizeRealScattering(q.value.calibrated,ref.naturalOhms,ref.targetOhms).value;
+  for(let j=0;j<4;j++){const v=s[Math.floor(j/2)][j%2];data[i*8+2*j]=v.re;data[i*8+2*j+1]=v.im;}}
+ const t=input.switchTerms,provenance={algorithm:'trl-single-line-v1',qualification:'UNQUALIFIED',referenceEvidence:'user attestation, not independently verified by software',naturalOhms:ref.naturalOhms,targetOhms:ref.targetOhms,evidence:ref.evidence.trim(),measuredReferenceOhms:input.dut.z0[0].re,thru:input.thru.sourceId,line:input.line.sourceId,reflect1:input.reflect1.sourceId,reflect2:input.reflect2.sourceId,dut:input.dut.sourceId,thruLengthM:input.thruLengthM,lineLengthM:input.lineLengthM,reflectPlane:input.reflectPlane,outputPlane:input.outputPlane,expectedReflectPhaseRad:input.expectedReflectPhaseRad,velocityMin:input.phaseVelocityMin,velocityMax:input.phaseVelocityMax,isolation:input.isolation,switchState:t.kind,forward:t.kind==='measured'?t.forward.sourceId:null,reverse:t.kind==='measured'?t.reverse.sourceId:null};
+ return '! RESEARCH ONLY; physical calibration not qualified\n! '+JSON.stringify(provenance)+'\n'+writeTouchstone({ports:2,waveDef:'power',sourceId:'',z0:[{re:ref.targetOhms,im:0},{re:ref.targetOhms,im:0}],freqHz,data,mask});
+}
