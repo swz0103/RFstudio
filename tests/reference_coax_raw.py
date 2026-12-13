@@ -231,6 +231,30 @@ with tempfile.TemporaryDirectory() as tmp:
   assert prov['knownGrid']=='exact-subset' and prov['knownThru']==original_ids['Thru'] and prov['known']==[[original_ids[r]]*2 for r in ['Short','Load','Open']]
   page.locator('#soltKnownGrid').select_option('exact');page.locator('#soltS2p').click();page.wait_for_function("document.querySelector('#soltStatus').textContent.includes('尺寸') || document.querySelector('#soltStatus').textContent.includes('頻率網格不一致')")
   page.locator('#soltKnownGrid').select_option('exact-subset');again,_=download('soltS2p');assert again==original_snp and 'Calculated' in page.locator('#soltStatus').text_content()
+  # Full Web -> hashed local manifest -> subprocess -> original-grid SnP.
+  from local_job_reference import run_local_job
+  for key,value in dict(soltLocalKnownEvidence='METAS characterized standards',soltLocalPlaneEvidence='Published connector reference plane',soltLocalRawEvidence='Published raw driven reflect and directional thru observations').items():page.locator('#'+key).fill(value)
+  job_bytes,_=download('soltLocalJob');job=json.loads(job_bytes)
+  assert job['known_grid']=='exact-subset' and job['dut']['sha256']==ids['Dut']
+  assert [x['sha256'] for pair in job['known_reflect_pairs'] for x in pair]==[original_ids[r] for r in ['Short','Short','Load','Load','Open','Open']]
+  local,local_report=run_local_job(tmp,'solt-browser-local',job_bytes)
+  np.testing.assert_allclose(local.s,ref.s,rtol=1e-8,atol=1e-10)
+  assert local_report['source_sha256']['dut']==ids['Dut'] and all(local_report['valid'])
+  bad_job=dict(job,dut=dict(job['dut'],sha256='0'*64))
+  run_local_job(tmp,'solt-bad-hash',json.dumps(bad_job).encode(),refuse_hash=True)
+  report['browser_local_solt']=dict(points=len(local),max_library_delta=float(np.max(abs(local.s-ref.s))),source_hash_refused=True,scope='same Thru physical repeat only')
+  for role in ['Short','Load','Open']:
+   page.locator('#solKnown'+role).select_option(original_ids[role])
+   page.locator('#solMeasured'+role).select_option(ids['Measured'+role+'P1'])
+  page.locator('#solDut').select_option(ids['IndependentMismatchP1'])
+  page.locator('#solLocalGrid').select_option('exact-subset')
+  page.locator('#solLocalKnownEvidence').fill('METAS characterized standards')
+  page.locator('#solLocalPlaneEvidence').fill('Published connector reference')
+  sol_bytes,_=download('solLocalJob')
+  sol,sol_report=run_local_job(tmp,'sol-browser-local',sol_bytes)
+  np.testing.assert_allclose(sol.s[:,0,0],refs[:,0,0],rtol=1e-8,atol=1e-10)
+  report['browser_local_sol']=dict(points=len(sol),max_library_delta=float(np.max(abs(sol.s[:,0,0]-refs[:,0,0]))),scope='numerical library agreement on distinct measured mismatch')
+  print(json.dumps(dict(dataset='browser to native SOL/SOLT',sol=report['browser_local_sol'],solt=report['browser_local_solt'])),flush=True)
   # Portable data-based kit using the four unmodified characterized source files.
   page.locator('#soltKitPlane').fill('METAS characterized connector reference plane; external data')
   manifest_bytes,_=download('soltKitSave');manifest=json.loads(manifest_bytes)

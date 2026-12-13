@@ -183,6 +183,31 @@ with tempfile.TemporaryDirectory() as tmp:
    core_s=np.array([[[complex(v['re'],v['im']) for v in row] for row in q['value']['calibrated']] for q in actual])
    target=rf.Network(frequency=th.frequency,s=core_s,z0=50);target.renormalize(75)
    np.testing.assert_allclose(converted.s,target.s,rtol=1e-8,atol=1e-10)
+  # Execute both mature Web-exported single-line jobs against the exact
+  # original raw measured files and switch terms. First the virtual midpoint
+  # TRL, then finite-line LRL at the line ends with explicit 50->75 transform.
+  from local_job_reference import run_local_job
+  page.locator('#trlThruM').fill('0');page.locator('#trlLineM').fill('3.3')
+  page.locator('#trlLocalEr').fill(str((299792458/1.5e8)**2));page.locator('#trlLocalReflectOffset').fill('0')
+  page.locator('#trlLocalPlane').fill('Equivalent virtual short-line midpoint; test-only impedance label')
+  page.locator('#trlNaturalZ').fill('50');page.locator('#trlTargetZ').fill('50')
+  page.locator('#trlReferenceEvidence').fill('TEST ONLY numerical natural reference label; not characterized Zc')
+  page.locator('#trlAttest').check();page.locator('#trlReferenceAttest').check()
+  trl_bytes=download_button('#trlLocalJob');job=json.loads(trl_bytes)
+  assert job['method']=='trl' and job['dut']['sha256']==ids[3]
+  trl,trl_report=run_local_job(tmp,'trl-browser-local',trl_bytes)
+  np.testing.assert_array_equal(trl_report['original_indices'],np.flatnonzero(band));np.testing.assert_allclose(trl.s,expected,rtol=1e-8,atol=1e-10)
+  page.locator('#trlThruM').fill('.2');page.locator('#trlLineM').fill('3.5');page.locator('#trlPlane').select_option('thru-ends')
+  page.locator('#trlLocalEr').fill('5');page.locator('#trlLocalPlane').fill('Short-line ends; test-only impedance label')
+  page.locator('#trlTargetZ').fill('75')
+  page.locator('#trlAttest').check();page.locator('#trlReferenceAttest').check()
+  lrl_bytes=download_button('#trlLocalJob');assert json.loads(lrl_bytes)['method']=='lrl'
+  lrl,lrl_report=run_local_job(tmp,'lrl-browser-local',lrl_bytes)
+  idx=np.flatnonzero(band)
+  lrl_oracle=NISTMultilineTRL(measured=[lines[0][idx],short[idx],lines[4][idx]],Grefls=[-1],l=[200e-6,3500e-6],er_est=5.,refl_offset=[0.],ref_plane=0,z0_line=50,z0_ref=75,switch_terms=(st[0][idx],st[1][idx]))
+  lrl_oracle.run();lrl_ref=lrl_oracle.apply_cal(lines[-1][idx]);np.testing.assert_allclose(lrl.s,lrl_ref.s,rtol=1e-8,atol=1e-10)
+  single['browser_local_jobs']=dict(trl_points=len(trl),trl_max_library_delta=float(np.max(abs(trl.s-expected))),lrl_points=len(lrl),lrl_max_library_delta=float(np.max(abs(lrl.s-lrl_ref.s))),lrl_target_ohms=75,scope='Measured held-out line, library numerical parity; no characterized absolute line Zc')
+  print(json.dumps(dict(dataset='browser to native TRL and LRL',**single['browser_local_jobs'])),flush=True)
   page.locator('#trlBandStopGHz').fill(str(th.f[-1]/1e9-.001));assert page.locator('#trlCsv').is_disabled() and page.locator('#trlS2p').is_disabled()
   assert not errors,errors;browser.close()
  single['browser']=dict(selected_points=len(records),accepted=len(browser_delta),max_core_difference=max(browser_delta,default=None),status_mismatches=browser_status_mismatch,raw_paired_reflect=True,original_source_sha256=ids[:4],derived_switch_sha256=ids[4:6],stale_result_invalidated=True,conditional_s2p_exercised=all(r['status']=='ok' for r in records))

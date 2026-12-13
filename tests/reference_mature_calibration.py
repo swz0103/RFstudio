@@ -145,6 +145,25 @@ with tempfile.TemporaryDirectory() as td:
             with page.expect_download(timeout=60000) as ev:page.locator("#kitExport").click()
             data=json.loads(Path(ev.value.path()).read_bytes());assert data["matureSolverEvidence"]["engine"]=="scipy.optimize.least_squares:trf"
             assert data["sourceSha256"]==q["source_sha256"] and abs(data["maxError"]-q["maxError"])<1e-8
+            # Use the same characterized source and settings through the Web
+            # job export. Run actual CLI from a different working directory.
+            from local_job_reference import run_local_job
+            settings=q["settings"]
+            initial=settings["initial_offset"];lo,hi=settings["band_hz"]
+            for key,val in dict(kitDelay=initial[0],kitLoss=initial[1],kitZ0=initial[2],kitMin=lo/1e9,kitMax=hi/1e9,kitLimit=q["maxAllowedError"],kitOrder=q["order"]).items():page.locator("#"+key).fill(str(val))
+            if q["kind"]=="thru":
+                bounds=settings["thru_bounds"]
+                for key,val in dict(kitDelayMin=bounds[0][0],kitLossMin=bounds[0][1],kitZ0Min=bounds[0][2],kitDelayMax=bounds[1][0],kitLossMax=bounds[1][1],kitZ0Max=bounds[1][2]).items():page.locator("#"+key).fill(str(val))
+            page.locator("#kitLocalCharacterization").fill("Published characterized METAS SRM corpus")
+            page.locator("#kitLocalPlane").fill("Published connector reference")
+            page.locator("#kitLocalOffsetEvidence").fill("TEST ONLY explicit approximate trial offset, not independently identified physical parameter")
+            with page.expect_download(timeout=60000) as ev:page.locator("#kitLocalJob").click()
+            job_bytes=Path(ev.value.path()).read_bytes();job=json.loads(job_bytes)
+            assert job["source"]["sha256"]==q["source_sha256"]
+            native,native_report=run_local_job(tmp,"kit-browser-local",job_bytes,"kit")
+            assert native_report["accepted"] and native_report["jacobian_rank"]==q["jacobian_rank"]
+            np.testing.assert_allclose(native.s,np.asarray(q["modeled_ri"])[...,0]+1j*np.asarray(q["modeled_ri"])[...,1],rtol=1e-8,atol=1e-10)
+            report["kit_local_job"]=dict(points=len(native),source_sha256=q["source_sha256"],model_delta=float(np.max(abs(native.s-(np.asarray(q["modeled_ri"])[...,0]+1j*np.asarray(q["modeled_ri"])[...,1])))),scope="Independent characterized source; not physical qualification")
             refused=dict(q,accepted=False);fitfile.write_text(json.dumps(refused,allow_nan=False),encoding="utf-8")
             page.locator("#kitMatureImport").set_input_files(str(fitfile))
             page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('已重新核對') && !document.querySelector('main > .bar').inert")
