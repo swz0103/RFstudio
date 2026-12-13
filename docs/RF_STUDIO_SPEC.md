@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.79（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.80（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -448,6 +448,8 @@ A Time-domain foundation: bounded radix-2 complex FFT/IFFT (Cooley/Tukey DOI 10.
 A Lowpass time-domain: common positive real power-wave references, harmonic uniform grid including DC or explicit user-supplied real DC only for exactly one missing bin; no silent extrapolation, no interpolation, input count 3–32768 subject to FFT limit 65536. Hermitian spectrum with Nyquist outside measured band, rectangular or DC-unity raised cosine taper, centered real discrete impulse and trapezoidal cumulative step. File DC imaginary roundoff recorded and projected only within 1e-14*max(1,abs(real DC)); otherwise refuse. Reflection-only apparent Z=Z0*(1+rho)/(1-rho), valid -1<=rho<1, null invalid/overflow or transmission; not local characteristic impedance or loss-aware TDR peeling. Keysight https://helpfiles.keysight.com/csg/e5063a/measurement/time_domain_analysis/transformation_to_time_domain.htm and https://helpfiles.keysight.com/csg/N1930xB/Analyzing/Analyzing_Data_in_the_Time_Domain.html ; scikit-rf step_response. Web impulse/step/apparent impedance chart and CSV including DC provenance/residual, original source SHA, no source modification. F original TE 4001-point DC-inclusive measured backplane, independent NumPy irfft/SciPy cumulative_trapezoid, all reflection/transmission window cases and Chromium reflection export, fixed tolerances; no independent time-domain measurement or IEEE 370 qualification. Other measured PCB without DC remains bandpass only absent explicit independent DC. Software boundary tests not physical evidence. Previous CI49099180645 and CI49099509247 still pending when inspected, no passing claim. No new dependencies.
 
 ## 11. 依賴導向的開發順序
+
+**2026-12-13 使用者指定 P0：SOLT 與 TRL 並行交付，優先於其他 A 功能。** 不等待一方完成才推進另一方。首要實際使用情境為 PCB/VNA 常用至 6 GHz，但不把 6 GHz 當成支援頻帶上限。SOLT：完整雙埠十二項，已知非理想反射/Thru、雙向獨立原始量測、明示 isolation、標準件與 Cal Kit 模型、獨立 DUT；TRL：單線完整可操作校正、reflect 條件、switch terms、line phase/branch、自然參考阻抗與平面、獨立阻抗正規化、有效頻帶、獨立 DUT；Multiline TRL 正式文獻求解與實測同步推進，不以研究近似冒充正式算法。兩線均需 Web 工作流程、原始 SHA、逐頻狀態、係數/校正結果 SnP（已知正規化條件）、診斷及驗證報告、重複匯出與回歸。校正精度須來自外部真實量測與獨立求解/實體 holdout；正式資格另需溯源及不確定度，不放寬 gate、不以合成證精度。IEEE 370、TDR、四埠擴充、RF Tools、Circuit、Desktop 非必要新增切片延後，僅修阻塞兩線或安全、回歸問題；兩項均達成明確條件下可使用的驗收後再恢復其他 A 擴充。B–F 維持必要品質驗收。這是優先順序變更，不是已完成聲明。
 
 | 階段 | 交付與需求 | 可開始下一階段的條件 |
 |---|---|---|
