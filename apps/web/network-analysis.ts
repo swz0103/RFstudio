@@ -1,3 +1,4 @@
+import {initTimeDomain} from './time-domain';
 import {initTrlResearch} from './trl-research';
 import {initTrlDesigner} from './trl-designer';
 import {initLineCharacterization} from './line-characterization';
@@ -46,6 +47,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
  const mixedCsv=document.createElement('button'),reorderedSnp=document.createElement('button'),mixedStatus=document.createElement('p');mixedCsv.textContent='匯出 Mixed-mode CSV';reorderedSnp.textContent='匯出重排單端 S4P';mixedStatus.className='notice';mixedStatus.setAttribute('role','status');
  fields.append(confirmLabel,mixedCsv,reorderedSnp);modalPanel.append(title,notice,fields,mixedStatus);
  renormStatus.after(modalPanel);
+ const refreshTime=initTimeDomain(modalPanel,{network:()=>access.lookup(source.value)?.net,run:access.run});
  let modalRevision=0;
  const readOrder=()=>pairs.map(q=>Number(q.value));
  function modalReady(reset=true){modalRevision++;if(reset)confirm.checked=false;const n=access.lookup(source.value)?.net,p=readOrder();modalPanel.hidden=n?.ports!==4;mixedCsv.disabled=reorderedSnp.disabled=n?.ports!==4||!confirm.checked||new Set(p).size!==4;mixedStatus.textContent=new Set(p).size!==4?'四個埠不得重複':'請確認實際接線；來源不修改。';}
@@ -126,7 +128,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
    exportButton.disabled=false;
   }catch(e){meta.textContent=(e as Error).message;}
  }
- source.onchange=()=>{sample.value='0';modalReady();render();};
+ source.onchange=()=>{sample.value='0';modalReady();refreshTime();render();};
  sample.oninput=render;kind.onchange=render;
  exportButton.onclick=()=>{
   try{
@@ -198,7 +200,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
    source.value=sources.some(s=>s.id===prior)?prior:sources.some(s=>s.id===access.active())?access.active():sources[0]?.id??'';
    source.disabled=!sources.length;
    if(source.value!==prior)sample.value='0';
-   signature=next;modalReady();render();
+   signature=next;modalReady();refreshTime();render();
   }
  };
 }
