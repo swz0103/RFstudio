@@ -135,6 +135,22 @@ with tempfile.TemporaryDirectory() as tmp:
    gated,gated_report=mature_solve(dict(cfg,minimum_line_phase_margin_deg=20.))
    np.testing.assert_array_equal(gated_report['valid'],valid&margin)
    np.testing.assert_array_equal(gated.s,result.s)
+   # Every reported retry band must be exactly a maximal contiguous run
+   # of original measured points, never bridge a phase-invalid sample.
+   candidate_mask=valid&margin
+   expected_indices=np.flatnonzero(candidate_mask)
+   expected_runs=np.split(expected_indices,np.flatnonzero(np.diff(expected_indices)!=1)+1) if len(expected_indices) else []
+   for phase_report in (rrpt,gated_report):
+    info=phase_report['line_condition']
+    assert info['retry_band_margin_deg']==20
+    candidates=info['retry_band_candidates']
+    assert len(candidates)==len(expected_runs)
+    for candidate,run in zip(candidates,expected_runs,strict=True):
+     assert candidate['band_hz']==[float(full_f[run[0]]),float(full_f[run[-1]])]
+     assert candidate['original_index_start']==int(run[0])
+     assert candidate['original_index_end']==int(run[-1])
+     assert candidate['points']==len(run)
+
    # Exercise the actual offline CLI, not just the Python function, on
    # the predeclared longest line pair. A phase gate must withhold the
    # invalid full-band file while allowing an explicit valid sub-band.
