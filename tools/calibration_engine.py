@@ -393,8 +393,32 @@ def solve(config, base_dir=None):
                             recommended_20deg_margin=[bool(ok and v>=20) for v,ok in zip(separation,finite_phase)],
                             required_margin_deg=margin,
                             scope="Solved phase separation is a conditioning indicator, not independent evidence of correct branch or accuracy")
+    elif method=="lrl":
+        require("minimum_line_phase_margin_deg" not in config,"Use the explicit LRL phase margin for finite lines")
+        # Use the mature NIST solver's propagation constant and actual
+        # physical length difference. No fixed frequency ceiling, no DUT
+        # error-based selection, and no new calibration algorithm.
+        delta_length=float(lengths[1]-lengths[0])
+        gamma=np.asarray(cal.gamma)
+        require(gamma.shape==(len(dut),),"Unexpected LRL gamma dimensions")
+        finite_phase=np.isfinite(gamma)
+        phase=np.full(len(dut),np.nan)
+        phase[finite_phase]=np.remainder(np.rad2deg(gamma[finite_phase].imag*delta_length),180.)
+        separation=np.minimum(phase,180.-phase)
+        finite_phase &= np.isfinite(separation)
+        margin=config.get("minimum_lrl_phase_margin_deg")
+        if margin is not None:
+            margin=positive(margin,"explicit LRL line phase margin")
+            require(margin<90,"LRL phase margin must be less than 90 degrees")
+            valid &= separation>=margin
+        valid &= finite_phase
+        line_condition=dict(solved_phase_distance_from_180_deg=[float(v) if ok else None for v,ok in zip(separation,finite_phase)],
+                            recommended_20deg_margin=[bool(ok and v>=20) for v,ok in zip(separation,finite_phase)],
+                            required_margin_deg=margin,length_difference_m=delta_length,
+                            scope="NIST solved gamma and finite line length difference; conditioning indicator only, not physical accuracy")
     else:
         require("minimum_line_phase_margin_deg" not in config,"Single-line TRL phase margin is not applicable to this method")
+    require(method=="lrl" or "minimum_lrl_phase_margin_deg" not in config,"LRL phase margin is only applicable to finite two-line LRL")
     coefficients = {}
     for key,value in cal.coefs.items():
         a = np.asarray(value)
@@ -423,24 +447,6 @@ def solve(config, base_dir=None):
             shared_matched_load_role=iso.get("shared_matched_load_role") if iso["state"]=="measured" else None,
             measured_ri=complex_json(kwargs["isolation"].s) if iso["state"]=="measured" else None,
             scope="Declared raw matched-load leakage observation; zero assumption is not measured isolation")
-    if line_condition is not None:
-        # Give the operator exact, contiguous retry ranges rather than
-        # requiring manual reconstruction from hundreds of valid flags.
-        # Only standard-derived phase and numerical validity are used.
-        # Re-solving any proposed sub-band still has to pass its own gates.
-        retry_margin=margin if margin is not None else 20.0
-        retry_mask=valid & finite_phase & (separation>=retry_margin)
-        selected=np.flatnonzero(retry_mask)
-        runs=np.split(selected,np.flatnonzero(np.diff(indices[selected])!=1)+1) if len(selected) else []
-        line_condition["retry_band_margin_deg"]=retry_margin
-        line_condition["retry_band_candidates"]=[
-            dict(band_hz=[float(dut.f[r[0]]),float(dut.f[r[-1]])],
-                 original_index_start=int(indices[r[0]]),
-                 original_index_end=int(indices[r[-1]]),points=len(r))
-            for r in runs
-        ]
-        line_condition["retry_band_scope"]="Contiguous original measured points only; re-run with band_hz and minimum_line_phase_margin_deg. Candidate ranges are not a guarantee of valid re-solve or physical accuracy."
-        report["line_condition"]=line_condition
     if reflection_quality is not None:
         report["reflection_identifiability"]=reflection_quality
         report["standard_reconstruction"]=standard_quality
@@ -457,6 +463,24 @@ def solve(config, base_dir=None):
         report["characteristic_impedance_ri"]=[complex_json(v) if np.isfinite(v) else None for v in zc]
         report["valid"]=valid.tolist()
         report["corrected_ri"]=[complex_json(s) if ok else None for s,ok in zip(result.s,valid)]
+    if line_condition is not None:
+        # Give the operator exact, contiguous retry ranges rather than
+        # requiring manual reconstruction from hundreds of valid flags.
+        # Only standard-derived phase and numerical validity are used.
+        # Re-solving any proposed sub-band still has to pass its own gates.
+        retry_margin=margin if margin is not None else 20.0
+        retry_mask=valid & finite_phase & (separation>=retry_margin)
+        selected=np.flatnonzero(retry_mask)
+        runs=np.split(selected,np.flatnonzero(np.diff(indices[selected])!=1)+1) if len(selected) else []
+        line_condition["retry_band_margin_deg"]=retry_margin
+        line_condition["retry_band_candidates"]=[
+            dict(band_hz=[float(dut.f[r[0]]),float(dut.f[r[-1]])],
+                 original_index_start=int(indices[r[0]]),
+                 original_index_end=int(indices[r[-1]]),points=len(r))
+            for r in runs
+        ]
+        line_condition["retry_band_scope"]="Contiguous original measured points only; re-run with band_hz and the applicable explicit phase margin. Candidate ranges are not a guarantee of valid re-solve or physical accuracy."
+        report["line_condition"]=line_condition
     # The returned Network metadata can retain the instrument reference;
     # after explicit known natural-to-target reference conversion, label target.
     result.z0 = target
