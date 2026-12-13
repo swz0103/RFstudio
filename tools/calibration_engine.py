@@ -143,10 +143,13 @@ def compare_independent_dut(result, valid, original_indices, source, settings, t
     rows=[];compared=accepted=valid_compared=0;maximum=None
     for i,(idx,j,f) in enumerate(zip(original_indices,lookup,result.f)):
         row=dict(original_index=int(idx),frequency_Hz=float(f),reference_index=None,
-                 status="uncompared",max_abs_delta=None,rms_abs_delta=None,element_abs_delta=None)
+                 status="uncompared",max_abs_delta=None,rms_abs_delta=None,element_abs_delta=None,
+                 corrected_ri=complex_json(result.s[i]) if np.isfinite(result.s[i]).all() else None,
+                 reference_ri=None)
         if j<len(ref) and ref.f[j]==f:
             compared+=1
             row["reference_index"]=int(j)
+            row["reference_ri"]=complex_json(ref.s[j])
             if not valid[i]:
                 row["status"]="invalid"
             else:
@@ -401,6 +404,7 @@ def solve(config, base_dir=None):
                   frequency_Hz=dut.f.tolist(), original_indices=indices.tolist(), original_points=len(original), requested_band_hz=band, warnings=[str(w.message) for w in caught],
                   coefficients=coefficients, valid=valid.tolist(),
                   corrected_ri=[complex_json(s) if ok else None for s,ok in zip(result.s,valid)],
+                  raw_dut_ri=complex_json(dut.s),
                   scope="Engineering library execution only; no independent physical qualification")
     if line_condition is not None:report["line_condition"]=line_condition
     if reflection_quality is not None:
