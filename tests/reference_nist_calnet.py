@@ -1,6 +1,6 @@
 """NIST CalNet v1.0.0, DOI 10.18434/mds2-3404, measured reference S2P.
 Read only original published bytes; no simulated S matrices or derived DUTs.
-Archive SHA is recorded on first acquisition, not independently pinned yet.
+Archive SHA pinned to first successful publisher acquisition in CI49070158760.
 Reference characteristics only; not a raw calibration or accuracy qualification."""
 import hashlib,io,json,subprocess,tempfile,urllib.request,zipfile
 from pathlib import Path
@@ -13,7 +13,8 @@ JS=r"""const fs=require('node:fs'),{parseTouchstone}=require('./build/packages/p
 with urllib.request.urlopen(URL,timeout=90) as r:
  data=r.read(64*1024*1024+1)
  assert len(data)<=64*1024*1024
-report=dict(doi='10.18434/mds2-3404',version='1.0.0',url=URL,archive_sha256=hashlib.sha256(data).hexdigest(),provenance='publisher archive hash recorded; independent pin pending',classification='measured reference characteristics; not raw calibration',files={})
+assert hashlib.sha256(data).hexdigest()=='7bd942ca23ff2910a17414dd291c6a3288473661f35f62e91a753140d4ac11b7','NIST archive changed; review publisher version before updating pin'
+report=dict(doi='10.18434/mds2-3404',version='1.0.0',url=URL,archive_sha256=hashlib.sha256(data).hexdigest(),provenance='publisher archive pinned from CI49070158760; not publisher-signed',classification='measured reference characteristics; not raw calibration',files={})
 with zipfile.ZipFile(io.BytesIO(data)) as archive,tempfile.TemporaryDirectory() as tmp:
  entries=archive.infolist();assert sum(e.file_size for e in entries)<=256*1024*1024
  for name in NAMES:

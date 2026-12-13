@@ -55,7 +55,12 @@ with tempfile.TemporaryDirectory() as tmp:
  cases=[dict(known=[c(x) for x in known[i]],measured=[[c(z) for z in row] for row in meas[i]],knownThru=mat(kt[i]),measuredThru=mat(mt[i]),hold=mat(hold[i]),verification=[[c(z) for z in row] for row in verification[i]]) for i in range(len(common))]
  js="""const fs=require('node:fs'),{solveOnePort,correctOnePort}=require('./build/packages/calibration/one-port'),{solveKnownThru,correctTwelveTerm}=require('./build/packages/calibration/twelve-term');const z={re:0,im:0};process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(0,'utf8')).map(q=>{const out={};try{const f=solveOnePort(q.known,q.measured.map(r=>r[0])),r=solveOnePort(q.known,q.measured.map(r=>r[1]));out.sol=q.verification.map(v=>[correctOnePort(v[0],f.terms),correctOnePort(v[1],r.terms)]);try{const t=solveKnownThru(f.terms,r.terms,q.knownThru,q.measuredThru,{forward:z,reverse:z});out.solt=correctTwelveTerm(q.hold,t);}catch(e){out.solt_refused=e.message;}}catch(e){out.sol_refused=e.message;}return out;})));"""
  got=json.loads(subprocess.run(['node','-e',js],cwd=ROOT,input=json.dumps(cases),text=True,capture_output=True,check=True).stdout)
- sol_error=[];solt_error=[];repeat_deviation=[];rows=[]
+ # Exercise the actual separate-S1P sweep on the same external observations.
+ # Extract driven channels, never synthesize missing transmission observations.
+ js_sweep=r"""const fs=require('node:fs'),{calibrateSeparateSoltBatch}=require('./build/packages/calibration/solt-sweep');const x=JSON.parse(fs.readFileSync(0,'utf8')),f=Float64Array.from(x.frequencies),q=x.cases;const net=(id,p,values)=>({sourceId:id,ports:p,waveDef:'power',z0:Array.from({length:p},()=>({re:50,im:0})),freqHz:f,data:Float64Array.from(values.flatMap(v=>v.flatMap(z=>[z.re,z.im]))),mask:new Uint8Array(f.length*p*p).fill(1)});const known=[0,1,2].map(j=>{const n=net('known-'+j,1,q.map(v=>[v.known[j]]));return [n,n]});const measured=[0,1,2].map(j=>[0,1].map(p=>net('measured-'+j+'-'+p,1,q.map(v=>[v.measured[j][p]]))));const thru=key=>net(key,2,q.map(v=>v[key].flat()));const rows=[...calibrateSeparateSoltBatch({known,measured,knownThru:thru('knownThru'),measuredThru:thru('measuredThru'),duts:[thru('hold')],isolation:{kind:'explicit-zero'}})].map(v=>v.rows[0]);process.stdout.write(JSON.stringify(rows));"""
+ sweep=json.loads(subprocess.run(['node','-e',js_sweep],cwd=ROOT,input=json.dumps(dict(frequencies=common.tolist(),cases=cases)),text=True,capture_output=True,check=True).stdout)
+ assert len(sweep)==len(common)
+ sol_error=[];solt_error=[];repeat_deviation=[];rows=[];sweep_error=[]
  freq=rf.Frequency.from_f(common,unit='hz')
  # Independent scikit-rf three-standard SOL calibration, each physical port.
  refs=[]
@@ -73,8 +78,11 @@ with tempfile.TemporaryDirectory() as tmp:
    if 'solt' in q:
     t=wave_fit_thru(kt[i],mt[i],dict(forward=f,reverse=r),dict(forward=0j,reverse=0j));expected=wave_correct(hold[i],t);actual=arr(q['solt']['value'])
     np.testing.assert_allclose(actual,expected,rtol=1e-8,atol=1e-10)
+    sr=sweep[i];assert sr['status']=='ok' and sr['frequencyHz']==common[i] and sr['index']==i
+    sv=arr(sr['corrected']);np.testing.assert_allclose(sv,expected,rtol=1e-8,atol=1e-10);sweep_error.append(float(np.max(np.abs(sv-expected))))
     err=float(np.max(np.abs(actual-expected)));solt_error.append(err);repeat_deviation.append(float(np.max(np.abs(actual-kt[i]))));row['solt_max_error']=err
-  rows.append(row)
+  if 'solt' not in q:assert sweep[i]['status']=='invalid'
+  row['separate_s1p_sweep']=sweep[i];rows.append(row)
  # Characterized verification standards may be on different grids; only
  # exact intersections are compared, and absence is explicitly reported.
  nominal={}
@@ -85,6 +93,6 @@ with tempfile.TemporaryDirectory() as tmp:
    ix=np.searchsorted(n.f,common[i])
    if ix<len(n) and n.f[ix]==common[i] and n.z0[ix,0]==50:deviations.extend(abs(zc(z)-n.s[ix,0,0]) for z in q['sol'][j])
   nominal[name]=dict(compared=len(deviations),max_deviation=float(max(deviations)) if deviations else None)
- report=dict(source='Hatab et al. SRM 2024 coaxial raw corpus',revision=REV,files=meta,frequency_points=len(common),start_Hz=float(common[0]),stop_Hz=float(common[-1]),sol_accepted=len(sol_error),sol_max_reference_error=max(sol_error,default=None),solt_repeat_accepted=len(solt_error),solt_repeat_max_wave_error=max(solt_error,default=None),solt_repeat_max_standard_deviation=max(repeat_deviation,default=None),nominal_holdout=nominal,isolation='explicit-zero assumption, no isolation measurement',scope='raw repeat means; separate driven reflect channels; SOLT independent repeat of same thru, no independent full two-port DUT qualification',rows=rows)
+ report=dict(source='Hatab et al. SRM 2024 coaxial raw corpus',revision=REV,files=meta,frequency_points=len(common),start_Hz=float(common[0]),stop_Hz=float(common[-1]),sol_accepted=len(sol_error),sol_max_reference_error=max(sol_error,default=None),solt_repeat_accepted=len(solt_error),separate_s1p_sweep_accepted=len(sweep_error),separate_s1p_sweep_max_wave_error=max(sweep_error,default=None),solt_repeat_max_wave_error=max(solt_error,default=None),solt_repeat_max_standard_deviation=max(repeat_deviation,default=None),nominal_holdout=nominal,isolation='explicit-zero assumption, no isolation measurement',scope='raw repeat means; separate driven reflect channels; SOLT independent repeat of same thru, no independent full two-port DUT qualification',rows=rows)
  out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True);(out/'coax-raw-solt-reference.json').write_text(json.dumps(report,indent=2,allow_nan=False))
  print(json.dumps({k:v for k,v in report.items() if k not in ['files','rows']}),flush=True)
