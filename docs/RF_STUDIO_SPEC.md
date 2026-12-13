@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.53（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.54（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -364,6 +364,8 @@ C SOLT separate physical S1P reflect pairs: exact common grid and positive real 
 F CI49070542293 experimental refinement failed independent reconstruction at 1/121 samples, absolute 1.99471431e-9, relative 2.00466815e-7; no tolerance relaxation or correctness claim. Persist all case-level and per-frequency mismatch evidence before nonzero exit; reference mismatch cannot pass model acceptance. Separate experimental CI step after baseline public corpus so a failed refinement does not prevent other measurement evidence. Holdout comparison uses identical NumPy norm and labels changes within 1e-12 as unchanged solely for improvement counting, not qualification. Refined solver still unqualified, root cause pending.
 
 C Separate S1P SOLT web input: six measured and six characterized S1P selectors, explicit port and short/load/open order, known-only mode (ideal disabled), S2P thru/DUT/isolation, same core; typed source filtering, provenance JSON in diagnostic CSV/S2P, bounded immutable single-result cache segregated by input mode and all source identities. Comparison CSV retains existing schema. F actual CI49071005963 382/382 raw coax separate-S1P sweep, independent wave max1.0990647e-15, same physical thru repeat with zero isolation assumption, not independent DUT. F CI49071050711 refinement 39/60 accepted, 20 model rejected, one reference mismatch max1.9947143e-9; 56 holdout improved, 0 regressed, 4 unchanged. Experimental CI remains failed, no tolerance relaxation. NIST pinned rerun 177800 frequencies zero refusal/mismatch. E same CI SOLT 50k median -1.24%, 10k -1.57%, repeat +.23%, RSS repeat +7.70%, digest exact; not target. UI/cache validation pending. No new dependencies.
+
+F separate S1P browser E2E uses the pinned actual raw coax repeat means and exact common frequency subset, serializes driven channels losslessly (derived representation, not independent new raw data), imports characterized S1P and measured thru/holdout S2P; verifies browser S2P with core already cross-checked against independent wave solver, provenance, duplicate driven source refusal, byte-identical repeated export and cache invalidation. Records actual first/repeat browser latency, no speedup claimed before run. Physical DUT qualification unchanged. CI pending.
 
 ## 11. 依賴導向的開發順序
 

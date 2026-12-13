@@ -96,3 +96,62 @@ with tempfile.TemporaryDirectory() as tmp:
  report=dict(source='Hatab et al. SRM 2024 coaxial raw corpus',revision=REV,files=meta,frequency_points=len(common),start_Hz=float(common[0]),stop_Hz=float(common[-1]),sol_accepted=len(sol_error),sol_max_reference_error=max(sol_error,default=None),solt_repeat_accepted=len(solt_error),separate_s1p_sweep_accepted=len(sweep_error),separate_s1p_sweep_max_wave_error=max(sweep_error,default=None),solt_repeat_max_wave_error=max(solt_error,default=None),solt_repeat_max_standard_deviation=max(repeat_deviation,default=None),nominal_holdout=nominal,isolation='explicit-zero assumption, no isolation measurement',scope='raw repeat means; separate driven reflect channels; SOLT independent repeat of same thru, no independent full two-port DUT qualification',rows=rows)
  out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True);(out/'coax-raw-solt-reference.json').write_text(json.dumps(report,indent=2,allow_nan=False))
  print(json.dumps({k:v for k,v in report.items() if k not in ['files','rows']}),flush=True)
+
+ # Exercise browser on the same real observations. Subset and serialize the
+ # measured repeat means and driven channels; do not generate missing S terms.
+ # These files are derived representations of the pinned raw observations.
+ from playwright.sync_api import sync_playwright
+ import os,csv,time
+ paths=[];ids={}
+ def write_source(role,values):
+  values=np.asarray(values);p=values.shape[1];assert values.shape==(len(common),p,p)
+  path=Path(tmp)/(role+'.s'+str(p)+'p')
+  with path.open('w') as stream:
+   stream.write('! Exact-grid subset of published measurements or characterized standard\n# Hz S RI R 50\n')
+   for f,m in zip(common,values):
+    stream.write(' '.join([format(f,'.17g'),*[format(x,'.17g') for z in m.T.flat for x in [z.real,z.imag]]])+'\n')
+  paths.append(str(path));ids[role]=hashlib.sha256(path.read_bytes()).hexdigest()
+  np.testing.assert_array_equal(rf.Network(str(path)).s,values)
+ for j,role in enumerate(['Short','Load','Open']):
+  write_source('Known'+role,known[:,j,None,None])
+  for port in range(2):write_source('Measured'+role+'P'+str(port+1),meas[:,j,port,None,None])
+ write_source('KnownThru',kt);write_source('MeasuredThru',mt);write_source('Dut',hold)
+ expected=np.array([arr(q['solt']['value']) for q in got if 'solt' in q])
+ assert len(expected)==len(common)
+ with sync_playwright() as pw:
+  browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+  page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+  page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri())
+  page.locator('#file').set_input_files(paths)
+  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+  page.get_by_role('link',name='RF 分析',exact=True).click()
+  page.locator('#soltReflectMode').select_option('separate')
+  assert page.locator('#soltStandardMode option[value=ideal]').is_disabled()
+  page.locator('#soltStandardMode').select_option('known');page.locator('#soltIsolationMode').select_option('explicit-zero')
+  for role in ['Short','Load','Open']:
+   for port in [1,2]:
+    page.locator('#soltKnown'+role+'P'+str(port)).select_option(ids['Known'+role])
+    name='Measured'+role+'P'+str(port);page.locator('#solt'+name).select_option(ids[name])
+  for role in ['KnownThru','MeasuredThru','Dut']:page.locator('#solt'+role).select_option(ids[role])
+  def download(button):
+   start=time.perf_counter()
+   with page.expect_download(timeout=60000) as info:page.locator('#'+button).click()
+   data=Path(info.value.path()).read_bytes()
+   page.wait_for_function("!document.querySelector('main > .bar').inert")
+   return data,(time.perf_counter()-start)*1000
+  snp,first=download('soltS2p');assert 'Calculated' in page.locator('#soltStatus').text_content()
+  repeated,repeat=download('soltS2p');assert repeated==snp and 'Result Cache hit' in page.locator('#soltStatus').text_content()
+  output=Path(tmp)/'browser-separate.s2p';output.write_bytes(snp);network=rf.Network(str(output))
+  np.testing.assert_array_equal(network.f,common);np.testing.assert_allclose(network.s,expected,rtol=1e-8,atol=1e-10)
+  diagnostic,_=download('soltCsv');records=list(csv.DictReader(io.StringIO(diagnostic.decode('utf-8-sig'))))
+  assert len(records)==len(common) and all(q['status']=='ok' for q in records)
+  provenance=json.loads(records[0]['provenance']);assert provenance['mode']=='separate-s1p' and provenance['measured']==[[ids['Measured'+role+'P'+str(port)] for port in [1,2]] for role in ['Short','Load','Open']]
+  page.locator('#soltMeasuredShortP2').select_option(ids['MeasuredShortP1'])
+  page.locator('#soltS2p').click();page.wait_for_function("document.querySelector('#soltStatus').textContent.includes('不同來源')")
+  page.locator('#soltMeasuredShortP2').select_option(ids['MeasuredShortP2'])
+  restored,_=download('soltS2p');assert restored==snp and 'Calculated' in page.locator('#soltStatus').text_content()
+  assert not errors,errors;browser.close()
+ report['browser_separate_s1p']=dict(points=len(network),max_core_difference=float(np.max(np.abs(network.s-expected))),repeat_byte_exact=True,changed_source_rejected=True,cache_invalidated=True,first_ms=first,repeat_ms=repeat,derived_input_sha256=ids)
+ (out/'coax-raw-solt-reference.json').write_text(json.dumps(report,indent=2,allow_nan=False))
+ print(json.dumps(dict(dataset='raw coax separate S1P browser',**report['browser_separate_s1p'])),flush=True)
+
