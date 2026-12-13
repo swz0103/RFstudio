@@ -1,6 +1,6 @@
 # RF Studio R2 — 統一產品與工程規格
 
-**文件狀態：現行工程規格 1.31（目標要求，尚非正式產品驗收）**  
+**文件狀態：現行工程規格 1.32（目標要求，尚非正式產品驗收）**  
 **基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
@@ -179,8 +179,15 @@ RF-05 二埠穩定度、增益、K/Δ/μ 等以已知定義、線性 S 參數、
 | C06 | 結果輸出 | 校正後 S1P/S2P、各頻點誤差係數、標準設定、失敗狀態及工程報告；儀器係數/校正 kit 匯出僅在型號及格式實測後啟用 |
 | C07 | TRL | 單線 TRL，明示 error-box/switch term 規約、Thru/Reflect/Line 定向、反射分支與傳播常數根選擇、參考面、line Z0；近 0/180° 奇異拒絕，20–160° 為設計建議而非精度保證；獨立 DUT 復原與 scikit-rf 交叉驗證 |
 | C08 | Multiline TRL | 多線共同特性阻抗、長度與頻率覆蓋、線對選擇、分支連續性、病態與不確定度診斷；line impedance renormalization 必須有明示參考阻抗資訊；獨立驗證後才宣告支援 |
+| C09 | Transmission Line Characterization | 已知絕對阻抗參考及線端參考面下，以單線 ABCD 或同截面異長雙線差矩陣萃取複數 Zc、γ、RLGC；未知共同 fixture 時僅允許 similarity-invariant γ，禁止直接輸出絕對 Zc；TRL 使用已知 C/G 或獨立阻抗標準建立絕對尺度；區分 Touchstone reference Z0、physical Zc、PNA offset Z0；需獨立公開資料與合成反例驗收 |
 | E01 | De-embedding | 指定 fixture 方向、左右 port mapping、參考平面、波定義與網格；驗證級聯與逆問題、病態或無傳輸區段，不虛構復原值 |
 | E02 | 追溯 | DUT raw、fixture raw、校正結果與 de-embedded 結果各自版本化，避免重複校正或重複去嵌入；保留執行順序與警告 |
+
+### Transmission Line Characterization (C09, implementation target)
+- Single-line / Two-line: require known common positive real reference impedance, uniform reciprocal line, identical cross section and mode for both lengths, explicit reference plane and length in metres. Convert S to ABCD using existing core. With calibrated line ends, Mdelta=Mlong inv(Mshort), Zc=±sqrt(B/C), gamma=acosh((A+D)/2)/deltaLength with physically justified branch and continuity; reject ambiguous roots, near-zero transmission and half-wave singularities. For unknown but identical launch error boxes, Mdelta is a similarity transform: eigenvalues determine gamma, not absolute Zc. Never infer Zc by imposing symmetry alone.
+- TRL impedance anchor: Zc=gamma/(G+jωC), with C in F/m and G in S/m; G=0 only with explicit approximation. Keep unanchored TRL line-normalized impedance separate from absolute ohms. Do not silently substitute 50 Ω. RLGC from gamma*Zc and gamma/Zc; report residual, branch, conditioning, invalid mask and provenance. Complex-reference renormalization requires separately validated wave convention.
+- PNA offset model: extracted dispersive Zc is not automatically the scalar Offset Z0; fit the existing instrument model over a declared band and report model mismatch, independent verify standard and acceptance. No direct instrument write.
+- Tests: independent NumPy/scikit-rf ABCD/RLGC oracle, 50/75 Ω reference, non-50 Ω lossy line, multiple lengths, phase wraps, half-wave and unknown-launch similarity counterexample; public measured line pairs with pinned hashes and metadata; independent DUT, no relaxation of thresholds. References: [NIST transmission line characterization](https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=3071), [scikit-rf multiline TRL](https://scikit-rf.readthedocs.io/en/latest/examples/metrology/Multiline%20TRL.html), [2023 SOLT/TRL impedance extraction](https://doi.org/10.3390/mi14010215), [Keysight TRL/LRM](https://helpfiles.keysight.com/csg/N1930xB/VNACalAndMeas/TRL_and_LRM_Calibration.htm). These references are design evidence, not completed validation.
 
 一埠契約採明示誤差方向，例如 `Γm = ED + ER*Γ/(1−ES*Γ)`；求逆為 `Γ=(Γm−ED)/(ER+ES*(Γm−ED))`。三項求解、至少三個適當且獨立的標準、過定約束解、頻率有效範圍及容差都須測試。雙埠採完整已定義模型（例如 TwelveTerm），不可混用不同係數慣例。獨立對照可使用固定版本 scikit-rf 和人工複數 fixture；不表示其所有算法與誤差模型彼此可互換。實際 PCB 標準要使用其真實模型及校正平面，不能僅以理想件的三點驗證替代 VNA 量測驗收。
 
