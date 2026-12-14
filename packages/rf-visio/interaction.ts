@@ -40,3 +40,10 @@ export function finishDrag(h:History,d:Drag,p:Point,grid:number):History {
  if(p.x===d.start.x&&p.y===d.start.y)return h;
  return apply(h,previewDrag(d,p,grid));
 }
+
+export function marqueeSelection(d:Drawing,start:Point,end:Point):string[]{
+ if(![start.x,start.y,end.x,end.y].every(Number.isFinite))throw Error("Invalid selection bounds");
+ const l=Math.min(start.x,end.x),r=Math.max(start.x,end.x),t=Math.min(start.y,end.y),b=Math.max(start.y,end.y);
+ if(l===r||t===b)return [];
+ return d.shapes.filter(s=>s.x>=l&&s.x+s.width<=r&&s.y>=t&&s.y+s.height<=b).map(s=>s.id);
+}
