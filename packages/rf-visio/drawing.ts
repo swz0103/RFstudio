@@ -1,0 +1,40 @@
+/** RF engineering drawing model. No dependency on calibration or DOM. */
+export type SymbolKind = "amplifier" | "attenuator" | "filter" | "coupler" | "splitter" | "mixer" | "switch" | "vna" | "source" | "load";
+export type Port = { id: string; x: number; y: number };
+const left = {id:"in",x:0,y:.5};
+const right = {id:"out",x:1,y:.5};
+export const symbols: Record<SymbolKind, readonly Port[]> = {
+ amplifier:[left,right], attenuator:[left,right], filter:[left,right],
+ coupler:[{id:"in",x:0,y:.25},{id:"out",x:1,y:.25},{id:"coupled",x:1,y:.75},{id:"isolated",x:0,y:.75}],
+ splitter:[left,{id:"out1",x:1,y:.25},{id:"out2",x:1,y:.75}],
+ mixer:[left,right,{id:"lo",x:.5,y:1}], switch:[left,{id:"out1",x:1,y:.25},{id:"out2",x:1,y:.75}],
+ vna:[{id:"p1",x:.25,y:1},{id:"p2",x:.75,y:1}], source:[right],load:[left]
+};
+export type Shape = {id:string; kind:SymbolKind; x:number; y:number; width:number; height:number; label:string};
+export type Endpoint = {shapeId:string; portId:string};
+export type Connector = {id:string; from:Endpoint; to:Endpoint};
+export type Drawing = {version:1; shapes:Shape[]; connectors:Connector[]};
+export function emptyDrawing(): Drawing {return {version:1,shapes:[],connectors:[]};}
+export function portPosition(d:Drawing,e:Endpoint): {x:number;y:number} {
+ const s=d.shapes.find(s=>s.id===e.shapeId);
+ if(!s) throw new Error("Unknown shape");
+ const p=symbols[s.kind].find(p=>p.id===e.portId);
+ if(!p) throw new Error("Unknown port");
+ return {x:s.x+p.x*s.width,y:s.y+p.y*s.height};
+}
+export function addShape(d:Drawing,s:Shape):Drawing {
+ if(!s.id || d.shapes.some(x=>x.id===s.id)||!Object.prototype.hasOwnProperty.call(symbols,s.kind)||![s.x,s.y,s.width,s.height].every(Number.isFinite)||s.width<=0||s.height<=0) throw new Error("Invalid shape");
+ return {...d,shapes:[...d.shapes,{...s}]};
+}
+export function connect(d:Drawing,c:Connector):Drawing {
+ if(!c.id||d.connectors.some(x=>x.id===c.id)|| (c.from.shapeId===c.to.shapeId&&c.from.portId===c.to.portId)) throw new Error("Invalid connector");
+ portPosition(d,c.from);portPosition(d,c.to);
+ return {...d,connectors:[...d.connectors,{...c,from:{...c.from},to:{...c.to}}]};
+}
+export function moveShape(d:Drawing,id:string,x:number,y:number):Drawing {
+ if(!Number.isFinite(x)||!Number.isFinite(y)||!d.shapes.some(s=>s.id===id)) throw new Error("Invalid move");
+ return {...d,shapes:d.shapes.map(s=>s.id===id?{...s,x,y}:s)};
+}
+export function removeShape(d:Drawing,id:string):Drawing {
+ return {...d,shapes:d.shapes.filter(s=>s.id!==id),connectors:d.connectors.filter(c=>c.from.shapeId!==id&&c.to.shapeId!==id)};
+}
