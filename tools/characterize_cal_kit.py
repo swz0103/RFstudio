@@ -281,6 +281,20 @@ def fit(config, base_dir=None):
                        alternate_cross_validation_max=float(cross[train].max()),
                        max_model_difference=float(np.max(np.abs(other_model-modeled))),
                        scope="Frequency partition sensitivity; no alternate model selection, independent hardware or parameter uncertainty")
+    # Column-normalized Jacobian reveals local parameter coupling separately
+    # from differences in sensitivity magnitude. No covariance or uncertainty
+    # is inferred from this deterministic frequency-domain fit.
+    column_norm=np.linalg.norm(opt.jac,axis=0)
+    normalized=np.divide(opt.jac,column_norm,
+                         out=np.zeros_like(opt.jac),where=column_norm>0)
+    coupling=normalized.T@normalized
+    pairs=[]
+    for i in range(len(parameter_names)):
+        for j in range(i+1,len(parameter_names)):
+            if column_norm[i]>0 and column_norm[j]>0:
+                pairs.append(dict(first=parameter_names[i],second=parameter_names[j],
+                                  cosine=float(np.clip(coupling[i,j],-1,1))))
+    pairs.sort(key=lambda p:abs(p["cosine"]),reverse=True)
     # Singular-vector sensitivity in scaled optimization coordinates. This
     # is a numerical identifiability diagnostic, not covariance/uncertainty.
     _,_,vh=np.linalg.svd(opt.jac,full_matrices=False)
@@ -311,6 +325,8 @@ def fit(config, base_dir=None):
                 jacobian_singular_values=sv.tolist(),active_mask=opt.active_mask.tolist(),
                 scaled_variable_names=parameter_names,initial_scaled_variables=primary_initial.tolist(),weakest_scaled_parameter_direction=weakest_direction,
                 rejection_reasons=rejection,parameter_stability=stability,
+                local_parameter_coupling=dict(column_norm=column_norm.tolist(),pairs=pairs,
+                    scope="Local normalized residual Jacobian column cosine; not parameter covariance or physical uncertainty"),
                 termination_scaled_bounds=termination_bounds,termination_bounds_evidence=termination_bounds_evidence,
                 termination_scaled_basis=("centered polynomial on [-1,1], fF" if kind=="open" else "centered polynomial on [-1,1], pH" if kind=="short" else "load impedance divided by reference Z0" if kind=="load" else None),
                 physical_parameter_status="NOT_INDEPENDENTLY_VALIDATED",
