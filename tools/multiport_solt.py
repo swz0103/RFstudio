@@ -5,10 +5,10 @@ from pathlib import Path
 import numpy as np
 import skrf as rf
 from skrf.calibration import MultiportCal, SOLT
-from calibration_engine import read_network, require, write_verified_touchstone
+from calibration_engine import read_network, require, write_verified_touchstone, reflection_identifiability
 
 def solve(config,base=None):
-    require(set(config)=={"dut","pairs","isolation"},"Expected DUT, pairs and isolation")
+    require({"dut","pairs","isolation"} <= set(config) <= {"dut","pairs","isolation","minimum_reflection_rcond"},"Expected DUT, pairs and isolation")
     dut,dh=read_network(config["dut"],4,base)
     hashes={"dut":dh}
     def load(role,source,ports):
@@ -21,6 +21,7 @@ def solve(config,base=None):
     require(isinstance(pairs,dict) and set(pairs)=={"1-2","1-3","1-4"},
             "Explicit common port 1 star calibration required")
     cal_dict={}
+    reflection_quality={}
     for i in (2,3,4):
         key=f"1-{i}"
         pair=pairs[key]
@@ -31,6 +32,11 @@ def solve(config,base=None):
         known=[load(key+"-known-"+k,pair["known"][k],2) for k in ("open","short","load","thru")]
         require(len({hashes[key+"-measured-"+k] for k in ("open","short","load","thru")})==4,
                 "Distinct measured standards required")
+        require(all(np.all(n.s[:,0,1]==0) and np.all(n.s[:,1,0]==0) for n in known[:-1]),
+                f"{key}: known reflect standards must be isolated")
+        valid,quality=reflection_identifiability(measured,known,2,1,config.get("minimum_reflection_rcond"))
+        require(np.all(valid),f"{key}: unidentifiable reflection standards at {np.count_nonzero(~valid)} frequency points")
+        reflection_quality[key]=quality
         cal_dict[(0,i-1)]=dict(method=SOLT,measured=measured,ideals=known,n_thrus=1)
     iso=config["isolation"]
     require(isinstance(iso,dict),"Explicit isolation policy required")
@@ -47,7 +53,7 @@ def solve(config,base=None):
             "Invalid corrected four-port network")
     return corrected,dict(method="MultiportCal-SOLT",engine="scikit-rf",version=rf.__version__,
         source_sha256=hashes,frequency_Hz=dut.f.tolist(),isolation_state=iso["state"],
-        common_port=1,physical_qualification=False,
+        common_port=1,physical_qualification=False,reflection_quality=reflection_quality,
         scope="Common-port multiport error model; independent physical DUT validation required")
 
 def main():
