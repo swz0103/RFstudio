@@ -1,6 +1,7 @@
 """Four-port SOLT via scikit-rf MultiportCal; exploratory engineering only."""
 import argparse
 import json
+import warnings
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -46,8 +47,11 @@ def solve(config,base=None):
         require(set(iso)=={"state","source"} and iso["state"]=="measured","Invalid isolation policy")
         isolation=load("isolation",iso["source"],4)
     cal=MultiportCal(cal_dict,isolation=isolation)
-    cal.run()
-    corrected=cal.apply_cal(dut.copy())
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        cal.run()
+        corrected=cal.apply_cal(dut.copy())
+    solver_warnings=[dict(category=w.category.__name__,message=str(w.message)) for w in caught]
     require(corrected.nports==4 and np.array_equal(corrected.f,dut.f)
             and np.array_equal(corrected.z0,dut.z0) and np.isfinite(corrected.s).all(),
             "Invalid corrected four-port network")
@@ -60,7 +64,7 @@ def solve(config,base=None):
     return corrected,dict(method="MultiportCal-SOLT",engine="scikit-rf",version=rf.__version__,
         source_sha256=hashes,frequency_Hz=dut.f.tolist(),isolation_state=iso["state"],
         common_port=1,physical_qualification=False,reflection_quality=reflection_quality,
-        independent_dut_verification=verification,reference_plane_evidence=config.get("reference_plane_evidence"),
+        solver_warnings=solver_warnings,independent_dut_verification=verification,reference_plane_evidence=config.get("reference_plane_evidence"),
         scope="Common-port multiport error model; independent physical DUT validation required")
 
 def main():
