@@ -219,3 +219,14 @@ test('group scale and mirror preserve transformed port relationships',()=>{
  const m=mirrorSelection(d,['a'],'x'),v=portPosition(m,e);
  assert.ok(Math.abs(v.x+p.x-80)<1e-9&&Math.abs(v.y-p.y)<1e-9);
 });
+
+test('group corner resize and stable z-order preserve identity',()=>{
+ const {groupShapes,resizeSelectionCorner,reorderShapes,selectionBounds}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();
+ for(const [id,x] of [['a',10],['b',50],['c',100]])d=addShape(d,{id,kind:'filter',x,y:20,width:20,height:20,label:id});
+ d=groupShapes(d,['a','b'],'g');
+ const n=resizeSelectionCorner(d,['a'],'se',{x:60,y:20});
+ assert.deepEqual(selectionBounds(n,['a']),{x:10,y:20,width:120,height:40});
+ assert.deepEqual(reorderShapes(d,['a'],'front').shapes.map(s=>s.id),['c','a','b']);
+ assert.deepEqual(reorderShapes(d,['a'],'forward').shapes.map(s=>s.id),['c','a','b']);
+});
