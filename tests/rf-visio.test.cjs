@@ -277,3 +277,17 @@ test('group locks persist and reject geometry or deletion while allowing visibil
  assert.doesNotThrow(()=>assertLockedUnchanged(d,setVisibility(d,['a'],false)));
  assert.doesNotThrow(()=>assertLockedUnchanged(d,setLocked(d,['a'],false)));
 });
+
+test('label typography persists, renders and rejects unsafe values',()=>{
+ const {styleShapes,defaultStyle}=require('../build/packages/rf-visio/drawing.js');
+ const d=addShape(emptyDrawing(),{id:'a',kind:'filter',x:10,y:20,width:60,height:40,label:'BPF'});
+ const n=styleShapes(d,['a'],{fontFamily:'monospace',textAlign:'right'});
+ assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
+ assert.ok(renderSvg(n).includes('x="60" y="56" text-anchor="end" font-family="monospace"'));
+ assert.ok(renderSvg(d).includes('text-anchor="middle" font-family="sans-serif"'));
+ assert.throws(()=>styleShapes(d,['a'],{fontFamily:'" onload="bad'}));
+ assert.throws(()=>styleShapes(d,['a'],{textAlign:'justify'}));
+ const {fontFamily,textAlign,...legacy}=defaultStyle;
+ const old=addShape(emptyDrawing(),{...d.shapes[0],style:legacy});
+ assert.deepEqual(parseDrawing(JSON.stringify(old)),old);
+});
