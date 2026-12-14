@@ -102,3 +102,14 @@ test('marquee selects only fully contained shapes in either direction',()=>{
  assert.deepEqual(marqueeSelection(d,{x:65,y:50},{x:0,y:0}),['a','b']);
  assert.deepEqual(marqueeSelection(d,{x:10,y:10},{x:10,y:10}),[]);
 });
+
+test('smart snap aligns edges and preserves group offsets',()=>{
+ const {beginDrag,guidedDrag}=require('../build/packages/rf-visio/interaction.js');
+ let d=emptyDrawing();
+ for(const [id,x,y] of [['a',10,10],['b',40,10],['c',100,80]])d=addShape(d,{id,kind:'filter',x,y,width:20,height:20,label:id});
+ const drag=beginDrag(d,{x:15,y:15},['a','b']);
+ const result=guidedDrag(drag,{x:73,y:84},0,3);
+ assert.deepEqual(result.drawing.shapes.map(s=>[s.x,s.y]),[[70,80],[100,80],[100,80]]);
+ assert.equal(result.guides.length,2);
+ assert.equal(guidedDrag(drag,drag.start,10,6).drawing,d);
+});
