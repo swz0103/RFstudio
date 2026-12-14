@@ -277,6 +277,7 @@ def fit(config, base_dir=None):
     opt=optimize_partition(train,primary_initial)
     # Optional deterministic multistart: choose on selection frequencies only.
     candidates=[]
+    start_diagnostics=[]
     if selection is not None:
         starts=[primary_initial]
         if config.get('multistart',False):
@@ -291,7 +292,16 @@ def fit(config, base_dir=None):
         for candidate in solutions:
             delta=np.abs(model(candidate.x,selection)-observed[selection])
             candidates.append(float(delta.max()))
-        chosen=min(range(len(solutions)),key=lambda i:(not solutions[i].success,candidates[i],i))
+        # A low selection residual cannot rescue an unidentifiable start.
+        # Apply the same scaled Jacobian gate as final acceptance, without
+        # consulting the final holdout.
+        start_diagnostics=[]
+        for candidate in solutions:
+            singular=np.linalg.svd(candidate.jac,compute_uv=False)
+            rank=int(np.sum(singular>singular[0]*max(candidate.jac.shape)*np.finfo(float).eps)) if len(singular) else 0
+            rcond=float(singular[-1]/singular[0]) if len(singular) and singular[0]>0 else 0.
+            start_diagnostics.append(dict(rank=rank,rcond=rcond,identifiable=bool(candidate.success and rank==len(candidate.x) and rcond>=np.sqrt(np.finfo(float).eps))))
+        chosen=min(range(len(solutions)),key=lambda i:(not start_diagnostics[i]["identifiable"],not solutions[i].success,candidates[i],i))
         opt=solutions[chosen]
         primary_initial=starts[chosen]
 
@@ -387,7 +397,7 @@ def fit(config, base_dir=None):
                 points=len(f),train_points=int(train.sum()),holdout_points=int(hold.sum()),
                 partition_policy=partition_policy,selection_points=int(selection.sum()) if selection is not None else 0,
                 selection_max=float(errors[selection].max()) if selection is not None else None,
-                candidate_selection_max=candidates,
+                candidate_selection_max=candidates,candidate_start_diagnostics=start_diagnostics,
                 train_max=float(errors[train].max()),holdout_max=float(errors[hold].max()),
                 maxError=maximum,rmsError=float(np.sqrt(np.mean(errors**2))),maxAllowedError=limit,
                 solver_success=bool(opt.success),solver_message=str(opt.message),nfev=int(opt.nfev),
