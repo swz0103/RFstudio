@@ -91,14 +91,18 @@ def compare_solt_models(config, candidate_directory, output_directory, base_dir=
             "Expected Open, Short, Load in that order and one Thru")
     require(config.get("candidate_reflect_order")==["open","short","load"],
             "Explicit candidate role order required")
-    require(config.get("candidate_shared_port_evidence"),"Explicit shared-standard applicability evidence required")
+    port2_directory=config.get("candidate_port2_directory")
+    require(port2_directory or config.get("candidate_shared_port_evidence"),"Specify Port 2 kit or explicit shared-standard applicability evidence")
     candidate_directory=Path(candidate_directory).resolve()
     manifest=json.loads((candidate_directory/"exploratory-kit.json").read_text())
     require(manifest["physical_qualification"] is False,"Expected exploratory kit")
+    port2= (Path(base_dir or ".")/port2_directory).resolve() if port2_directory else candidate_directory
+    second=json.loads((port2/"exploratory-kit.json").read_text())
+    require(second["physical_qualification"] is False,"Expected exploratory Port 2 kit")
     candidate=dict(config,known_grid="exact-subset",
-        known_reflect_pairs=[[str(candidate_directory/(kind+".s1p"))]*2 for kind in ("open","short","load")],
+        known_reflect_pairs=[[str(directory/(kind+".s1p")) for directory in (candidate_directory,port2)] for kind in ("open","short","load")],
         known_thrus=[str(candidate_directory/"thru.s2p")],
-        known_standard_evidence="Exploratory fitted models; "+config["candidate_shared_port_evidence"])
+        known_standard_evidence="Exploratory fitted models; "+(config.get("candidate_shared_port_evidence") or "Explicit separate per-port kit assignments"))
     baseline,br=solve(config,base_dir)
     modeled,mr=solve(candidate,base_dir)
     require(np.array_equal(baseline.f,modeled.f) and np.array_equal(baseline.z0,modeled.z0),
