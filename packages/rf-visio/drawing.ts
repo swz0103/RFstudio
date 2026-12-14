@@ -29,7 +29,7 @@ export function validateWireStyle(s:WireStyle):WireStyle{
  if(!s||typeof s.stroke!=="string"||!/^#[0-9a-f]{6}$/i.test(s.stroke)||!Number.isFinite(s.strokeWidth)||s.strokeWidth<.25||s.strokeWidth>20||!["solid","dash","dot"].includes(s.lineType)||!Number.isFinite(s.opacity)||s.opacity<0||s.opacity>1||typeof s.startArrow!=="boolean"||typeof s.endArrow!=="boolean")throw Error("Invalid wire style");
  return {stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,opacity:s.opacity,startArrow:s.startArrow,endArrow:s.endArrow};
 }
-export type Connector = {id:string; from:Endpoint; to:Endpoint;style?:WireStyle};
+export type Connector = {id:string; from:Endpoint; to:Endpoint;style?:WireStyle; bends?:{x:number;y:number}[]};
 export function styleWire(d:Drawing,id:string,patch:Partial<WireStyle>):Drawing{
  if(!d.connectors.some(c=>c.id===id))throw Error("Unknown wire");
  return {...d,connectors:d.connectors.map(c=>c.id===id?{...c,style:validateWireStyle({...defaultWireStyle,...c.style,...patch})}:c)};
@@ -54,7 +54,7 @@ export function addShape(d:Drawing,s:Shape):Drawing {
 export function connect(d:Drawing,c:Connector):Drawing {
  if(!c.id||d.connectors.some(x=>x.id===c.id)|| (c.from.shapeId===c.to.shapeId&&c.from.portId===c.to.portId)) throw new Error("Invalid connector");
  portPosition(d,c.from);portPosition(d,c.to);
- return {...d,connectors:[...d.connectors,{...c,from:{...c.from},to:{...c.to},...(c.style===undefined?{}:{style:validateWireStyle(c.style)})}]};
+ return {...d,connectors:[...d.connectors,{...c,from:{...c.from},to:{...c.to},...(c.style===undefined?{}:{style:validateWireStyle(c.style)}),...(c.bends===undefined?{}:{bends:validateBends(c.bends)})}]};
 }
 export function moveShape(d:Drawing,id:string,x:number,y:number):Drawing {
  if(!Number.isFinite(x)||!Number.isFinite(y)||!d.shapes.some(s=>s.id===id)) throw new Error("Invalid move");
@@ -157,7 +157,7 @@ export function pasteSelection(d:Drawing,clip:Drawing,newId:()=>string,dx=20,dy=
  const ids=new Map<string,string>(),groups=new Map<string,string>();let next=d;
  for(const s of clip.shapes){const id=fresh();ids.set(s.id,id);let groupId:string|undefined;if(s.groupId){if(!groups.has(s.groupId))groups.set(s.groupId,fresh());groupId=groups.get(s.groupId);}
  next=addShape(next,{...s,id,x:s.x+dx,y:s.y+dy,...(groupId?{groupId}:{})});}
- for(const c of clip.connectors){const from=ids.get(c.from.shapeId),to=ids.get(c.to.shapeId);if(!from||!to)throw Error("Invalid clipboard endpoint");next=connect(next,{...c,id:fresh(),from:{...c.from,shapeId:from},to:{...c.to,shapeId:to}});}
+ for(const c of clip.connectors){const from=ids.get(c.from.shapeId),to=ids.get(c.to.shapeId);if(!from||!to)throw Error("Invalid clipboard endpoint");next=connect(next,{...c,...(c.bends===undefined?{}:{bends:c.bends.map(p=>({x:p.x+dx,y:p.y+dy}))}),id:fresh(),from:{...c.from,shapeId:from},to:{...c.to,shapeId:to}});}
  return {drawing:next,ids:[...ids.values()]};
 }
 
@@ -183,12 +183,10 @@ export function assertLockedUnchanged(before:Drawing,after:Drawing):void{
 }
 
 export function wirePoints(d:Drawing,w:Connector):{x:number;y:number}[]{
- const a=portPosition(d,w.from),b=portPosition(d,w.to),mid=(a.x+b.x)/2;
- return [a,{x:mid,y:a.y},{x:mid,y:b.y},b];
+ return routePoints(portPosition(d,w.from),portPosition(d,w.to),w.bends);
 }
 export function wirePath(points:ReturnType<typeof wirePoints>):string{
- const [a,m,n,b]=points;
- return `M${a.x} ${a.y} H${m.x} V${n.y} H${b.x}`;
+ return points.map((p,i)=>{if(!i)return `M${p.x} ${p.y}`;const q=points[i-1];return p.y===q.y?`H${p.x}`:p.x===q.x?`V${p.y}`:`L${p.x} ${p.y}`;}).join(' ');
 }
 export function removeWire(d:Drawing,id:string):Drawing{
  if(!d.connectors.some(w=>w.id===id))throw Error("Unknown wire");
@@ -206,4 +204,16 @@ export function reconnectWire(d:Drawing,id:string,side:"from"|"to",endpoint:Endp
  const next={...w,[side]:{...endpoint}};
  const validated=connect({...d,connectors:[]},next).connectors[0];
  return {...d,connectors:d.connectors.map(c=>c.id===id?validated:c)};
+}
+
+export function validateBends(value:unknown):{x:number;y:number}[]{
+ if(!Array.isArray(value)||value.length>64)throw Error("Invalid wire bends");
+ return value.map(p=>{if(!p||typeof p!=="object"||!Number.isFinite(p.x)||!Number.isFinite(p.y)||Math.abs(p.x)>1e6||Math.abs(p.y)>1e6)throw Error("Invalid bend coordinate");return {x:p.x,y:p.y};});
+}
+export function routePoints(a:{x:number;y:number},b:{x:number;y:number},bends?:Connector["bends"]):{x:number;y:number}[]{
+ const mid=(a.x+b.x)/2;return bends===undefined?[a,{x:mid,y:a.y},{x:mid,y:b.y},b]:[a,...bends,b];
+}
+export function setWireBends(d:Drawing,id:string,bends:Connector["bends"]):Drawing{
+ if(!d.connectors.some(w=>w.id===id))throw Error("Unknown wire");
+ return {...d,connectors:d.connectors.map(w=>{if(w.id!==id)return w;const next={...w};if(bends===undefined)delete next.bends;else next.bends=validateBends(bends);return next;})};
 }
