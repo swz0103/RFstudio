@@ -1,4 +1,4 @@
-import { Drawing } from "./drawing";
+import { Drawing, setGeometry } from "./drawing";
 import { History, apply } from "./editor";
 export type Point={x:number;y:number};
 export type Viewport={x:number;y:number;zoom:number};
@@ -66,4 +66,14 @@ export function guidedDrag(d:Drag,p:Point,grid:number,tolerance:number):{drawing
   else shift[axis]=fallback.shapes.find(s=>s.id===d.id)![axis]-raw.shapes.find(s=>s.id===d.id)![axis];
  }
  return {drawing:{...raw,shapes:raw.shapes.map(s=>ids.has(s.id)?{...s,x:s.x+shift.x,y:s.y+shift.y}:s)},guides};
+}
+
+export type ResizeHandle="nw"|"n"|"ne"|"e"|"se"|"s"|"sw"|"w";
+export function resizeShape(d:Drawing,id:string,handle:ResizeHandle,delta:Point,lock:boolean):Drawing{
+ const s=d.shapes.find(s=>s.id===id);
+ if(!s||!["nw","n","ne","e","se","s","sw","w"].includes(handle)||![delta.x,delta.y].every(Number.isFinite))throw Error("Invalid resize");
+ const hx=handle.includes("w")?-1:handle.includes("e")?1:0,hy=handle.includes("n")?-1:handle.includes("s")?1:0;
+ let w=Math.max(.01,s.width+hx*delta.x),h=Math.max(.01,s.height+hy*delta.y);
+ if(lock){const scale=Math.max(.01/s.width,.01/s.height,hx&&hy?(Math.abs(w/s.width-1)>=Math.abs(h/s.height-1)?w/s.width:h/s.height):hx?w/s.width:h/s.height);w=s.width*scale;h=s.height*scale;}
+ return setGeometry(d,id,{x:s.x+(s.width-w)*(hx<0?1:hx===0?.5:0),y:s.y+(s.height-h)*(hy<0?1:hy===0?.5:0),width:w,height:h});
 }
