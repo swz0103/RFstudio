@@ -53,9 +53,10 @@ def batch(cases, base):
 def export_candidate_kit(result, destination):
     """Export a complete exploratory kit, never a qualified calibration."""
     cases=result["cases"]
-    require(len(cases)==4 and {c["kind"] for c in cases}=={"open","short","load","thru"},
-            "Exactly one standard of each kind required")
-    require(all(c["status"]=="candidate-pass" for c in cases),"All four candidates must pass")
+    kinds={c["kind"] for c in cases}
+    require(len(cases)==len(kinds) and kinds in ({"open","short","load"},{"open","short","load","thru"}),
+            "Exactly one Open, Short, Load and optional Thru required")
+    require(all(c["status"]=="candidate-pass" and c["report"]["candidate_fit_accepted"] for c in cases),"All candidates must pass")
     reports=[c["report"] for c in cases]
     f=np.asarray(reports[0]["frequency_Hz"])
     z=reports[0]["referenceZ0"]
@@ -99,6 +100,8 @@ def compare_solt_models(config, candidate_directory, output_directory, base_dir=
     port2= (Path(base_dir or ".")/port2_directory).resolve() if port2_directory else candidate_directory
     second=json.loads((port2/"exploratory-kit.json").read_text())
     require(second["physical_qualification"] is False,"Expected exploratory Port 2 kit")
+    require({x["kind"] for x in manifest["standards"]}=={"open","short","load","thru"},"Port 1 kit must include Thru")
+    require({"open","short","load"}.issubset({x["kind"] for x in second["standards"]}),"Port 2 reflect kit incomplete")
     candidate=dict(config,known_grid="exact-subset",
         known_reflect_pairs=[[str(directory/(kind+".s1p")) for directory in (candidate_directory,port2)] for kind in ("open","short","load")],
         known_thrus=[str(candidate_directory/"thru.s2p")],
