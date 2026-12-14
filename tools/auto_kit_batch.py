@@ -14,7 +14,7 @@ from calibration_engine import require, read_network, write_verified_touchstone,
 import skrf as rf
 
 
-def batch(cases, base):
+def batch(cases, base, *, band=None):
     require(isinstance(cases,list) and 0<len(cases)<=100, "Expected 1–100 cases")
     results=[]
     for case in cases:
@@ -26,9 +26,11 @@ def batch(cases, base):
         try:
             n,digest=read_network(path,2 if kind=="thru" else 1)
             entry["source_sha256"]=digest
-            r=automatic(kind,path)
+            r=automatic(kind,path,_band=band)
             require(r["source_sha256"]==digest,"Source changed during batch")
             ix=np.flatnonzero(n.f > 0)
+            if band is not None:
+                ix=ix[(n.f[ix]>=band[0]) & (n.f[ix]<=band[1])]
             require(np.array_equal(ix,r["original_indices"])
                     and np.array_equal(n.f[ix],r["frequency_Hz"]), "Full original positive-frequency grid required")
             require(r["frequency_coverage"] == dict(
@@ -41,7 +43,7 @@ def batch(cases, base):
             require(np.isfinite(err).all(),"Nonfinite model error")
             require(np.isclose(err.max(),r["maxError"],rtol=1e-12,atol=1e-15),"Residual mismatch")
             entry.update(status="candidate-pass" if r["candidate_fit_accepted"] else "candidate-rejected",
-                         full_grid_max=float(err.max()),grid_scope="original_positive_frequencies",report=r)
+                         full_grid_max=float(err.max()),grid_scope="original_positive_frequencies" if band is None else "requested_calibration_band",report=r)
         except (ValueError,RuntimeError,OSError,np.linalg.LinAlgError,FloatingPointError) as exc:
             entry.update(status="refused",reason=str(exc))
         results.append(entry)
@@ -140,7 +142,7 @@ def automatic_solt(config, destination, base_dir=None):
         cases=[dict(kind=k,source=p[port]) for k,p in zip(("open","short","load"),pairs)]
         if port==0:
             cases.append(dict(kind="thru",source=config["known_thrus"][0]))
-        result=batch(cases,base)
+        result=batch(cases,base,band=config.get("band_hz"))
         results.append(result)
         with (destination/f"port{port+1}-fit.json").open("x",encoding="utf-8") as out:
             json.dump(result,out,indent=2,allow_nan=False)
