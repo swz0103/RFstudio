@@ -24,14 +24,18 @@ export function initWorkspaceShell():void {
   const mark=(hash:string)=>{for(const link of links){if(link.hash===hash)link.setAttribute('aria-current','location');else link.removeAttribute('aria-current')}};
   const selectLocation=(hash:string)=>{
     const analysis=hash==='#rfAnalysisPanel';
+    const visio=hash==='#rfVisioPanel';
+    root.classList.toggle('visio-mode',visio);
+    const drawing=document.getElementById('rfVisioPanel');
+    if(drawing)drawing.hidden=!visio;
     root.classList.toggle('analysis-mode',analysis);
     const panel=document.getElementById('rfAnalysisPanel');
     if(panel)panel.hidden=!analysis;
-    workstation.hidden=analysis;
+    workstation.hidden=analysis||visio;
     const heading=root.querySelector('.workspace-heading h1');
     const eyebrow=root.querySelector('.workspace-heading .eyebrow');
-    if(heading)heading.textContent=analysis?'RF 分析工作區':'繪圖工作區';
-    if(eyebrow)eyebrow.textContent=analysis?'RF Analysis / 網路分析':'資料分析 / 繪圖';
+    if(heading)heading.textContent=visio?'RF Visio 工程繪圖':analysis?'RF 分析工作區':'繪圖工作區';
+    if(eyebrow)eyebrow.textContent=visio?'RF Visio / 工程圖':analysis?'RF Analysis / 網路分析':'資料分析 / 繪圖';
     if(hash==='#dataTools'||hash==='#previewPanel')setWorkstation(false);
     mark(hash);
   };
