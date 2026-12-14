@@ -24,7 +24,7 @@ def select_order(reports, tolerance):
     return min(reports, key=lambda r: (not identifiable(r),
         r["selection_max"] > tolerance,
         r["settings"]["polynomial_order"] if r["selection_max"] <= tolerance else r["selection_max"],
-        r["settings"]["polynomial_order"]))
+        r["settings"]["polynomial_order"], r["parameter_count"], r["selection_max"]))
 
 
 def automatic(kind, source):
@@ -62,6 +62,17 @@ def automatic(kind, source):
         for order in range(4):
             try:
                 reports.append(fit(dict(cfg, order=order))[1])
+                # Nested matched-offset model removes a strongly coupled
+                # coordinate without requiring user-supplied geometry.
+                matched = dict(cfg, order=order,
+                    reflection_offset_fit=dict(bounds=[[0.,0.,z],[delay_max,1e4,z]],
+                        bounds_evidence="Exploratory matched offset model; not independent geometry"))
+                try:
+                    candidate = fit(matched)[1]
+                    candidate["automatic_offset_model"] = "matched"
+                    reports.append(candidate)
+                except (ValueError,RuntimeError,np.linalg.LinAlgError,FloatingPointError) as exc:
+                    failures.append(dict(order=order, model="matched", reason=str(exc)))
             except (ValueError, RuntimeError, np.linalg.LinAlgError, FloatingPointError) as exc:
                 failures.append(dict(order=order, reason=str(exc)))
         require(bool(reports), "All candidate orders refused: " + json.dumps(failures))
@@ -69,6 +80,7 @@ def automatic(kind, source):
         cfg["order"] = report["settings"]["polynomial_order"]
         report["order_candidates"] = [
             dict(order=r["settings"]["polynomial_order"],
+                 model=r.get("automatic_offset_model","joint"),
                  selection_max=r["selection_max"],
                  solver_success=r["solver_success"],
                  rank=r["jacobian_rank"], parameter_count=r["parameter_count"],
