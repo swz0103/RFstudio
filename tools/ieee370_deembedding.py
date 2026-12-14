@@ -13,7 +13,7 @@ from calibration_engine import read_network, require, write_verified_touchstone
 
 def solve(config, base=None):
     required={"two_x_thru","fixture_dut_fixture"}
-    require(required<=set(config) and set(config)<=required|{"method","port_order"}, "Invalid manifest")
+    require(required<=set(config) and set(config)<=required|{"method","port_order","verification"}, "Invalid manifest")
     method=config.get("method","nzc")
     require(method in ("nzc","zc","mm-nzc","mm-zc"), "Select nzc, zc, mm-nzc or mm-zc")
     mixed=method.startswith("mm-")
@@ -54,6 +54,23 @@ def solve(config, base=None):
                 physical_qualification=False,
                 scope="Exploratory engineering result; self-deembedding is not independent DUT validation",
                 impedance_correction_uses_fdf=method in ("zc","mm-zc"))
+    if "verification" in config:
+        v=config["verification"]
+        require(isinstance(v,dict) and set(v)=={"reference","maximum_complex_delta"}, "Invalid verification descriptor")
+        limit=v["maximum_complex_delta"]
+        require(isinstance(limit,(int,float)) and not isinstance(limit,bool) and np.isfinite(limit) and limit>0,
+                "Positive explicit verification tolerance required")
+        reference,rh=read_network(v["reference"],ports,base)
+        require(rh not in (th,dh), "Independent reference must differ from fixture measurements")
+        require(np.array_equal(reference.f,corrected.f) and np.array_equal(reference.z0,corrected.z0),
+                "Independent reference must share exact grid and impedance")
+        error=np.abs(corrected.s-reference.s)
+        per_point=np.max(error,axis=(1,2))
+        report["verification"]=dict(reference_sha256=rh,maximum_complex_delta=float(limit),
+            maximum_observed_delta=float(per_point.max()),rms_complex_delta=float(np.sqrt(np.mean(error**2))),
+            per_frequency_maximum=per_point.tolist(),valid=(per_point<=limit).tolist(),
+            full_pass=bool(np.all(per_point<=limit)),
+            scope="Numerical comparison; independent physical provenance must be established separately")
     return corrected,report
 
 def main():
@@ -66,6 +83,8 @@ def main():
     corrected,report=solve(config,args.manifest.resolve().parent)
     args.output_directory.mkdir(parents=True,exist_ok=False)
     (args.output_directory/"deembedding.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
+    if "verification" in report and not report["verification"]["full_pass"]:
+        raise SystemExit("Independent comparison failed; no corrected Touchstone published")
     write_verified_touchstone(corrected,args.output_directory,"exploratory-corrected")
 
 if __name__=="__main__":
