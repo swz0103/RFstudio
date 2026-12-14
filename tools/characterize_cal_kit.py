@@ -160,7 +160,6 @@ def fit(config, base_dir=None):
     if fixed_values is not None:
         require(kind!="thru" and isinstance(fixed_values,dict) and bool(fixed_values),
                 "Fixed termination values require a reflection standard")
-        require(initialization=="explicit-default","Fixed termination coordinates require explicit-default initialization")
         fixed_evidence=evidence(config["fixed_termination_evidence"],"independent fixed termination evidence")
         require(set(fixed_values)<=set(termination_names),"Unknown fixed termination parameter")
         require(all(isinstance(v,(int,float)) and not isinstance(v,bool) and np.isfinite(v)
@@ -213,8 +212,12 @@ def fit(config, base_dir=None):
         else:
             mean=np.mean(values)
             coeff=np.array([max(0.,mean.real),mean.imag])
-        seed=initial.copy()
+        # Seed in full model coordinates, then project onto the free
+        # coordinates. Independently locked values are never overwritten.
+        seed=expand(initial).copy()
         seed[len(free):]=coeff
+        if fixed_values is not None:
+            seed=seed[active]
         require(np.isfinite(seed).all(),"Invalid training-only initial coefficients")
         return np.clip(seed,lower,upper)
 
