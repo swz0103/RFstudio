@@ -1,4 +1,4 @@
-import { Drawing, setGeometry, transformPoint, shapeBounds } from "./drawing";
+import { Drawing, setGeometry, transformPoint, shapeBounds, portPosition } from "./drawing";
 import { History, apply } from "./editor";
 export type Point={x:number;y:number};
 export type Viewport={x:number;y:number;zoom:number};
@@ -85,4 +85,19 @@ export function resizeShape(d:Drawing,id:string,handle:ResizeHandle,delta:Point,
  const old=transformPoint(s,ax*s.width,ay*s.height);
  const next=transformPoint({...s,width:w,height:h},ax*w,ay*h);
  return setGeometry(d,id,{x:s.x+old.x-next.x,y:s.y+old.y-next.y,width:w,height:h});
+}
+
+/** Hit the same orthogonal centerline used by SVG; last painted wire wins. */
+export function hitWire(d:Drawing,p:Point,tolerance:number):string|null{
+ if(![p.x,p.y,tolerance].every(Number.isFinite)||tolerance<0)throw Error("Invalid wire hit");
+ const visible=new Set(d.shapes.filter(s=>!s.hidden).map(s=>s.id));
+ for(let i=d.connectors.length-1;i>=0;i--){
+  const w=d.connectors[i];if(!visible.has(w.from.shapeId)||!visible.has(w.to.shapeId))continue;
+  const a=portPosition(d,w.from),b=portPosition(d,w.to),mid=(a.x+b.x)/2,points=[a,{x:mid,y:a.y},{x:mid,y:b.y},b];
+  for(let j=1;j<points.length;j++){const u=points[j-1],v=points[j],dx=v.x-u.x,dy=v.y-u.y,len=dx*dx+dy*dy;
+   const t=len?Math.max(0,Math.min(1,((p.x-u.x)*dx+(p.y-u.y)*dy)/len)):0;
+   if(Math.hypot(p.x-u.x-t*dx,p.y-u.y-t*dy)<=tolerance+(w.style?.strokeWidth??2)/2)return w.id;
+  }
+ }
+ return null;
 }
