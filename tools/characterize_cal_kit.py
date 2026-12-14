@@ -128,6 +128,24 @@ def fit(config, base_dir=None):
             upper=np.r_[bounds[1,free]/offset_scales[free],upper]
             parameter_names=[offset_names[i] for i in free]+termination_names
 
+    # Optional independently established bounds in the documented scaled
+    # termination basis. Never derive bounds from held-out observations.
+    termination_bounds=config.get("termination_scaled_bounds")
+    termination_bounds_evidence=None
+    if termination_bounds is not None:
+        require(kind!="thru","Termination bounds do not apply to Thru")
+        termination_bounds_evidence=evidence(config["termination_bounds_evidence"],
+                                             "independent termination bounds evidence")
+        b=np.asarray(termination_bounds,dtype=float)
+        count=len(termination_names)
+        require(b.shape==(2,count) and np.isfinite(b).all() and np.all(b[0]<b[1]),
+                "Finite increasing scaled termination bounds required")
+        start=len(free)
+        lower[start:]=np.maximum(lower[start:],b[0])
+        upper[start:]=np.minimum(upper[start:],b[1])
+        require(np.all(lower<upper),"Termination bounds conflict with physical constraints")
+        initial=np.clip(initial,lower,upper)
+
     def residual(x, partition=train):
         r=(model(x)[partition]-observed[partition]).ravel()
         require(np.isfinite(r).all(),"Nonfinite model residual")
@@ -287,6 +305,8 @@ def fit(config, base_dir=None):
                 jacobian_singular_values=sv.tolist(),active_mask=opt.active_mask.tolist(),
                 scaled_variable_names=parameter_names,initial_scaled_variables=primary_initial.tolist(),weakest_scaled_parameter_direction=weakest_direction,
                 rejection_reasons=rejection,parameter_stability=stability,
+                termination_scaled_bounds=termination_bounds,termination_bounds_evidence=termination_bounds_evidence,
+                termination_scaled_basis=("centered polynomial on [-1,1], fF" if kind=="open" else "centered polynomial on [-1,1], pH" if kind=="short" else "load impedance divided by reference Z0" if kind=="load" else None),
                 physical_parameter_status="NOT_INDEPENDENTLY_VALIDATED",
                 accepted=accepted,frequency_Hz=f.tolist(),original_indices=ix.tolist(),
                 observed_ri=complex_json(observed),modeled_ri=complex_json(modeled),
