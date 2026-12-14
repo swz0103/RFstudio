@@ -101,3 +101,22 @@ export function rotateSelection(d:Drawing,ids:readonly string[],angle:number):Dr
  const a=angle%360*Math.PI/180,c=Math.cos(a),q=Math.sin(a);
  return {...d,shapes:d.shapes.map(s=>{if(!set.has(s.id))return s;const x=s.x+s.width/2-cx,y=s.y+s.height/2-cy;return {...s,x:cx+c*x-q*y-s.width/2,y:cy+q*x+c*y-s.height/2,rotation:((s.rotation??0)+angle%360)%360};})};
 }
+
+export function selectionBounds(d:Drawing,ids:readonly string[]){
+ const set=new Set(expandGroups(d,ids)),bounds=d.shapes.filter(s=>set.has(s.id)).map(shapeBounds);
+ if(!bounds.length)throw Error("Empty selection");
+ const x=Math.min(...bounds.map(b=>b.x)),y=Math.min(...bounds.map(b=>b.y));
+ return {x,y,width:Math.max(...bounds.map(b=>b.x+b.width))-x,height:Math.max(...bounds.map(b=>b.y+b.height))-y};
+}
+export function scaleSelection(d:Drawing,ids:readonly string[],factor:number):Drawing{
+ if(!Number.isFinite(factor)||factor<=0)throw Error("Invalid scale");
+ const set=new Set(expandGroups(d,ids)),b=selectionBounds(d,ids);
+ return {...d,shapes:d.shapes.map(s=>{if(!set.has(s.id))return s;
+ const n={...s,x:b.x+(s.x-b.x)*factor,y:b.y+(s.y-b.y)*factor,width:s.width*factor,height:s.height*factor};
+ if(![n.x,n.y,n.width,n.height,n.x+n.width,n.y+n.height].every(Number.isFinite)||n.width<.01||n.height<.01)throw Error("Invalid scaled geometry");
+ return n;})};
+}
+export function flipSelection(d:Drawing,ids:readonly string[],axis:"x"|"y"):Drawing{
+ const set=new Set(expandGroups(d,ids)),b=selectionBounds(d,ids);
+ return {...d,shapes:d.shapes.map(s=>!set.has(s.id)?s:axis==="x"?{...s,x:2*b.x+b.width-s.x-s.width,rotation:-(s.rotation??0)%360,flipX:!s.flipX}:{...s,y:2*b.y+b.height-s.y-s.height,rotation:-(s.rotation??0)%360,flipY:!s.flipY})};
+}
