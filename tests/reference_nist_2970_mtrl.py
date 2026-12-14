@@ -233,20 +233,21 @@ def main():
         report["native_nist_attenuator"]=dict(**native_stats,max_full_complex_s_library_difference=native_report["max_full_complex_s_library_difference"],coefficient_max_delta=max(coefficient_delta.values()))
         print(json.dumps(dict(dataset="NIST mature engine physical attenuator",**report["native_nist_attenuator"])),flush=True)
         assert native_stats["within_published_systematic_interval"]==len(common),"Native NIST attenuator outside published interval"
-        # Separate physical comparison across EVERY shortest-anchor LRL
+        # Separate physical comparison across EVERY finite LRL
         # pair. Predeclare nominal TEM phase windows from physical lengths
         # and er=1 before evaluating the held-out attenuator. Retain all
         # comparisons, failures and uncovered frequencies; never choose a
         # preferred calibration using DUT residuals.
         pair_rows=[]
         lengths_mm=list(LINES.values())
-        for j in range(1,len(line_sources)):
-            delta_m=(lengths_mm[j]-lengths_mm[0])*1e-3
+        from itertools import combinations
+        for i,j in combinations(range(len(line_sources)),2):
+            delta_m=(lengths_mm[j]-lengths_mm[i])*1e-3
             nominal=np.remainder(360*common*delta_m/299792458.,180.)
             nominal=np.minimum(nominal,180.-nominal)
             eligible=np.flatnonzero(nominal>=20)
             runs=np.split(eligible,np.flatnonzero(np.diff(eligible)!=1)+1) if len(eligible) else []
-            pair=dict(line_lengths_mm=[lengths_mm[0],lengths_mm[j]],nominal_eligible_points=len(eligible),
+            pair=dict(line_lengths_mm=[lengths_mm[i],lengths_mm[j]],nominal_eligible_points=len(eligible),
                       nominal_excluded_indices=np.flatnonzero(nominal<20).tolist(),bands=[])
             for run in runs:
                 item=dict(original_indices=run.tolist(),band_hz=[float(common[run[0]]),float(common[run[-1]])])
@@ -254,8 +255,8 @@ def main():
                 if len(run)<3:
                     item.update(status="insufficient-contiguous-samples");continue
                 try:
-                    candidate,rec=solve(dict(config,method="lrl",lines=[line_sources[0],line_sources[j]],
-                        lengths_m=[lengths_mm[0]*1e-3,lengths_mm[j]*1e-3],band_hz=item["band_hz"],
+                    candidate,rec=solve(dict(config,method="lrl",lines=[line_sources[i],line_sources[j]],
+                        lengths_m=[lengths_mm[i]*1e-3,lengths_mm[j]*1e-3],band_hz=item["band_hz"],
                         minimum_lrl_phase_margin_deg=20.),folder)
                 except (ValueError,np.linalg.LinAlgError) as exc:
                     item.update(status="solver-refused",diagnostic=str(exc));continue
@@ -276,8 +277,9 @@ def main():
                     max_abs_db=max((abs(q["residual_db"]) for q in comparison if q["residual_db"] is not None),default=None),
                     solved_phase_margin_deg=rec["line_condition"]["solved_phase_distance_from_180_deg"],rows=comparison)
             pair_rows.append(pair)
+        assert len(pair_rows)==len(line_sources)*(len(line_sources)-1)//2
         (a.output/"lrl-nist-all-pairs.json").write_text(json.dumps(dict(publisher_pins=PINS,
-            scope="All predeclared shortest-anchor line pairs; nominal phase selection only; independent physical attenuator comparison, no DUT-based selection",pairs=pair_rows),indent=2,allow_nan=False))
+            scope="All predeclared finite line pairs; nominal phase selection only; independent physical attenuator comparison, no DUT-based selection",pairs=pair_rows),indent=2,allow_nan=False))
         report["lrl_pair_diagnostics"]=[dict(line_lengths_mm=p["line_lengths_mm"],nominal_eligible_points=p["nominal_eligible_points"],
             valid_points=sum(b.get("valid_points",0) for b in p["bands"]),within_published_interval=sum(b.get("within_published_interval",0) for b in p["bands"]),
             refused_bands=sum(b["status"]!="all-valid" for b in p["bands"]),max_abs_db=max((b["max_abs_db"] for b in p["bands"] if b.get("max_abs_db") is not None),default=None)) for p in pair_rows]
