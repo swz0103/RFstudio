@@ -174,8 +174,21 @@ def automatic_solt(config, destination, base_dir=None):
         results.append(result)
         with (destination/f"port{port+1}-fit.json").open("x",encoding="utf-8") as out:
             json.dump(result,out,indent=2,allow_nan=False)
-    require(all(c["status"]=="candidate-pass" for r in results for c in r["cases"]),
-            "At least one fitted standard rejected; see per-port fit reports")
+    if not all(c["status"]=="candidate-pass" for r in results for c in r["cases"]):
+        # A failed parametric fit does not invalidate characterized SnP.
+        # Preserve the usable data-based calibration independently.
+        baseline,details=solve(config,base)
+        verification=details.get("verification")
+        eligible=all(details["valid"]) and (verification is None or verification["full_pass"])
+        summary=dict(physical_qualification=False,status="model-rejected",
+                     baseline=details,baseline_export=None,
+                     rejected_standards=[dict(port=port,kind=c["kind"],status=c["status"])
+                         for port,r in enumerate(results,1) for c in r["cases"] if c["status"]!="candidate-pass"])
+        if eligible:
+            summary["baseline_export"]=write_verified_touchstone(baseline,destination,"data-based-corrected").name
+        with (destination/"solt-fallback.json").open("x",encoding="utf-8") as out:
+            json.dump(summary,out,indent=2,allow_nan=False)
+        return summary
     for port,result in enumerate(results,1):
         export_candidate_kit(result,destination/f"port{port}")
     return compare_solt_models(dict(config,candidate_port2_directory=str(destination/"port2")),
