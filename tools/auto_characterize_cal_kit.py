@@ -13,6 +13,20 @@ import skrf as rf
 from characterize_cal_kit import fit
 
 
+def select_order(reports, tolerance):
+    """Choose the smallest identifiable model meeting selection tolerance.
+
+    Never inspect final holdout or full-grid acceptance during selection.
+    """
+    def identifiable(r):
+        return (r["solver_success"] and r["jacobian_rank"] == r["parameter_count"]
+                and r["jacobian_rcond"] >= np.sqrt(np.finfo(float).eps))
+    return min(reports, key=lambda r: (not identifiable(r),
+        r["selection_max"] > tolerance,
+        r["settings"]["polynomial_order"] if r["selection_max"] <= tolerance else r["selection_max"],
+        r["settings"]["polynomial_order"]))
+
+
 def automatic(kind, source):
     require(kind in ("open","short","load","thru"), "Select standard kind")
     n, digest = read_network(source, 2 if kind == "thru" else 1)
@@ -40,7 +54,12 @@ def automatic(kind, source):
             cfg["order"]=1
     cfg['partition_policy']='interleaved-three-way'
     cfg['multistart']=True
-    _, report = fit(cfg)
+    if kind in ("open", "short"):
+        reports = [fit(dict(cfg, order=order))[1] for order in range(4)]
+        report = select_order(reports, cfg["max_abs_s_error"])
+        cfg["order"] = report["settings"]["polynomial_order"]
+    else:
+        _, report = fit(cfg)
     # Selection frequencies choose the start; final holdout never chooses it.
     report["candidate_fit_accepted"]=report["accepted"]
     report["accepted"]=False
