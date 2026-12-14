@@ -288,6 +288,21 @@ def fit(config, base_dir=None):
                 else:
                     seed*=factor
                 starts.append(np.clip(seed,lower,upper))
+            # Independently perturb offset loss and impedance, rather than
+            # assuming all local minima differ only in electrical delay.
+            # Use scaled coordinates and never move fixed parameters.
+            for name in ("loss_gohm_s","offset_z0"):
+                if name in parameter_names:
+                    j=parameter_names.index(name)
+                    for factor in (0.25,4.0) if name=="loss_gohm_s" else (0.7,1.4):
+                        seed=primary_initial.copy()
+                        seed[j]*=factor
+                        starts.append(np.clip(seed,lower,upper))
+        unique=[]
+        for seed in starts:
+            if not any(np.array_equal(seed,previous) for previous in unique):
+                unique.append(seed)
+        starts=unique
         solutions=[opt]+[optimize_partition(train,seed) for seed in starts[1:]]
         for candidate in solutions:
             delta=np.abs(model(candidate.x,selection)-observed[selection])
