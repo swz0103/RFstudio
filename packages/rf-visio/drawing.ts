@@ -19,7 +19,7 @@ export function validateStyle(value:unknown):ShapeStyle{
  if(!color(s.stroke)||!color(s.textColor)||!(s.fill==="none"||color(s.fill))||!["solid","dash","dot"].includes(s.lineType)||!Number.isFinite(s.strokeWidth)||s.strokeWidth<.25||s.strokeWidth>20||!Number.isFinite(s.opacity)||s.opacity<0||s.opacity>1||!Number.isFinite(s.fontSize)||s.fontSize<6||s.fontSize>96)throw Error("Invalid style");
  return {stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,fill:s.fill,opacity:s.opacity,fontSize:s.fontSize,textColor:s.textColor};
 }
-export type Shape = {id:string; kind:SymbolKind; x:number; y:number; width:number; height:number; label:string;style?:ShapeStyle;rotation?:number;flipX?:boolean;flipY?:boolean;groupId?:string};
+export type Shape = {id:string; kind:SymbolKind; x:number; y:number; width:number; height:number; label:string;style?:ShapeStyle;rotation?:number;flipX?:boolean;flipY?:boolean;groupId?:string;hidden?:boolean};
 export type Endpoint = {shapeId:string; portId:string};
 export type Connector = {id:string; from:Endpoint; to:Endpoint};
 export type Drawing = {version:1; shapes:Shape[]; connectors:Connector[]};
@@ -32,6 +32,7 @@ export function portPosition(d:Drawing,e:Endpoint): {x:number;y:number} {
  return transformPoint(s,p.x*s.width,p.y*s.height);
 }
 export function addShape(d:Drawing,s:Shape):Drawing {
+ if(s.hidden!==undefined&&typeof s.hidden!=='boolean')throw Error('Invalid visibility');
  if(s.groupId!==undefined&&(typeof s.groupId!=='string'||!s.groupId||s.groupId.length>128))throw Error('Invalid group');
  if((s.rotation!==undefined&&!Number.isFinite(s.rotation))||(s.flipX!==undefined&&typeof s.flipX!=='boolean')||(s.flipY!==undefined&&typeof s.flipY!=='boolean'))throw Error('Invalid transform');
  if(!s.id || d.shapes.some(x=>x.id===s.id)||!Object.prototype.hasOwnProperty.call(symbols,s.kind)||![s.x,s.y,s.width,s.height].every(Number.isFinite)||s.width<=0||s.height<=0) throw new Error("Invalid shape");
@@ -150,4 +151,9 @@ export function pasteSelection(d:Drawing,clip:Drawing,newId:()=>string,dx=20,dy=
 export function renameShape(d:Drawing,id:string,label:string):Drawing{
  if(typeof label!=="string"||label.length>2000||!d.shapes.some(s=>s.id===id))throw Error("Invalid label");
  return {...d,shapes:d.shapes.map(s=>s.id===id?{...s,label}:s)};
+}
+
+export function setVisibility(d:Drawing,ids:readonly string[],visible:boolean):Drawing{
+ const set=new Set(expandGroups(d,ids));if(!set.size||typeof visible!=="boolean")throw Error("Invalid visibility");
+ return {...d,shapes:d.shapes.map(s=>set.has(s.id)?{...s,hidden:!visible}:s)};
 }
