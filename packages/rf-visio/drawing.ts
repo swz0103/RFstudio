@@ -194,3 +194,16 @@ export function removeWire(d:Drawing,id:string):Drawing{
  if(!d.connectors.some(w=>w.id===id))throw Error("Unknown wire");
  return {...d,connectors:d.connectors.filter(w=>w.id!==id)};
 }
+
+/** Replace one endpoint without changing wire identity, style or stacking order. */
+export function reconnectWire(d:Drawing,id:string,side:"from"|"to",endpoint:Endpoint):Drawing{
+ const w=d.connectors.find(c=>c.id===id);
+ if(!w||(side!=="from"&&side!=="to"))throw Error("Invalid wire endpoint");
+ const target=d.shapes.find(s=>s.id===endpoint.shapeId);
+ if(!target||target.hidden||target.locked)throw Error("Unavailable port");
+ const old=d.shapes.find(s=>s.id===w[side].shapeId);
+ if(old?.locked)throw Error("Locked port");
+ const next={...w,[side]:{...endpoint}};
+ const validated=connect({...d,connectors:[]},next).connectors[0];
+ return {...d,connectors:d.connectors.map(c=>c.id===id?validated:c)};
+}
