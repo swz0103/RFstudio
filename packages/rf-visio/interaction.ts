@@ -1,4 +1,4 @@
-import { Drawing, setGeometry } from "./drawing";
+import { Drawing, setGeometry, transformPoint } from "./drawing";
 import { History, apply } from "./editor";
 export type Point={x:number;y:number};
 export type Viewport={x:number;y:number;zoom:number};
@@ -14,7 +14,8 @@ export function zoomAt(v:Viewport,p:Point,zoom:number):Viewport {
 export function hitShape(d:Drawing,p:Point):string|null {
  for(let i=d.shapes.length-1;i>=0;i--){
   const s=d.shapes[i];
-  if(p.x>=s.x&&p.x<=s.x+s.width&&p.y>=s.y&&p.y<=s.y+s.height)return s.id;
+  const local=transformPoint(s,p.x,p.y,true);
+  if(local.x>=0&&local.x<=s.width&&local.y>=0&&local.y<=s.height)return s.id;
  }
  return null;
 }
