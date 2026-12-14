@@ -1,6 +1,6 @@
 import {addShape,connect,removeShape,symbols,SymbolKind,Endpoint,styleShapes,defaultStyle,ShapeStyle} from "../../packages/rf-visio/drawing";
 import {history,apply,undo,redo,parseDrawing} from "../../packages/rf-visio/editor";
-import {beginDrag,previewDrag,finishDrag,Drag} from "../../packages/rf-visio/interaction";
+import {beginDrag,previewDrag,finishDrag,Drag,Point,marqueeSelection} from "../../packages/rf-visio/interaction";
 import {alignShapes,distributeShapes,Alignment} from "../../packages/rf-visio/arrange";
 import {renderSvg} from "../../packages/rf-visio/svg";
 import {download} from "./browser-export";
@@ -13,12 +13,14 @@ export function initRfVisio():void {
  const canvas=panel.querySelector<HTMLElement>("[data-canvas]")!,select=panel.querySelector("select")!,status=panel.querySelector<HTMLElement>("[role=status]")!;
  for(const kind of Object.keys(symbols)){const o=document.createElement("option");o.value=kind;o.textContent=kind;select.append(o);}
  let zoom=1;let h=history(),selected=new Set<string>(),drag:Drag|null=null,serial=0,from:Endpoint|null=null,connecting=false;
+ let marquee:{start:Point;end:Point;prior:Set<string>;pointer:number}|null=null;
  const fields=Array.from(panel.querySelectorAll<HTMLInputElement|HTMLSelectElement>("[data-prop]"));
  const syncStyle=()=>{const shapes=h.present.shapes.filter(s=>selected.has(s.id));panel.querySelector<HTMLFieldSetElement>("[data-style]")!.disabled=!shapes.length;const mixed:string[]=[];for(const field of fields){const key=field.dataset.prop as keyof ShapeStyle;const values=shapes.map(s=>(s.style??defaultStyle)[key]);const v=values[0]??defaultStyle[key];if(values.some(x=>x!==v))mixed.push(key);field.value=v==="none"?"#ffffff":String(v);}panel.querySelector("[data-styleinfo]")!.textContent=shapes.length+" 個物件"+(mixed.length?" · 部分屬性不同":"");};
  const id=()=>crypto.randomUUID?.()??Date.now().toString(36)+"-"+(++serial);
  const render=(d=h.present)=>{canvas.innerHTML=renderSvg(d);const svg=canvas.querySelector("svg")!;svg.style.display="block";svg.style.maxWidth="none";svg.style.width=(1000*zoom)+"px";svg.style.height="auto";
  selected=new Set([...selected].filter(id=>d.shapes.some(s=>s.id===id)));for(const s of d.shapes.filter(s=>selected.has(s.id))){const r=document.createElementNS("http://www.w3.org/2000/svg","rect");for(const [k,v] of Object.entries({x:s.x-4,y:s.y-4,width:s.width+8,height:s.height+8,fill:"none",stroke:"#3078d4","stroke-dasharray":"4 3","pointer-events":"none"}))r.setAttribute(k,String(v));svg.append(r);}
- if(!drag)syncStyle();
+ if(marquee){const {start:a,end:b}=marquee;const rect=document.createElementNS('http://www.w3.org/2000/svg','rect');for(const [k,v] of Object.entries({x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),width:Math.abs(a.x-b.x),height:Math.abs(a.y-b.y),fill:'#3078d4','fill-opacity':'.08',stroke:'#3078d4','stroke-dasharray':'4 3','pointer-events':'none'}))rect.setAttribute(k,String(v));svg.append(rect);}
+ if(!drag&&!marquee)syncStyle();
  if(connecting)for(const s of d.shapes)for(const p of symbols[s.kind]){const c=document.createElementNS("http://www.w3.org/2000/svg","circle");c.setAttribute("cx",String(s.x+p.x*s.width));c.setAttribute("cy",String(s.y+p.y*s.height));c.setAttribute("r","6");c.setAttribute("fill",from?.shapeId===s.id&&from.portId===p.id?"#e58b22":"#3078d4");c.dataset.shape=s.id;c.dataset.port=p.id;svg.append(c);}
  };
  const commit=(d:typeof h.present)=>{h=apply(h,d);render();};
@@ -28,7 +30,7 @@ export function initRfVisio():void {
  button("nofill",()=>commit(styleShapes(h.present,[...selected],{fill:"none"})));button("resetstyle",()=>commit(styleShapes(h.present,[...selected],defaultStyle)));
  const setZoom=(z:number)=>{zoom=Math.max(.1,Math.min(8,z));render();status.textContent="縮放 "+Math.round(zoom*100)+"%";};
  button("zoomout",()=>setZoom(zoom/1.25));button("zoomin",()=>setZoom(zoom*1.25));button("resetzoom",()=>setZoom(1));
- canvas.addEventListener("wheel",e=>{if(!e.ctrlKey||drag)return;e.preventDefault();const rect=canvas.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top,old=zoom,sx=canvas.scrollLeft,sy=canvas.scrollTop;setZoom(zoom*(e.deltaY<0?1.25:.8));canvas.scrollLeft=(sx+x)*zoom/old-x;canvas.scrollTop=(sy+y)*zoom/old-y;},{passive:false});
+ canvas.addEventListener("wheel",e=>{if(!e.ctrlKey||drag||marquee)return;e.preventDefault();const rect=canvas.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top,old=zoom,sx=canvas.scrollLeft,sy=canvas.scrollTop;setZoom(zoom*(e.deltaY<0?1.25:.8));canvas.scrollLeft=(sx+x)*zoom/old-x;canvas.scrollTop=(sy+y)*zoom/old-y;},{passive:false});
  button("add",()=>{const kind=select.value as SymbolKind;const newId=id();selected=new Set([newId]);commit(addShape(h.present,{id:newId,kind,x:40+(h.present.shapes.length%8)*110,y:40+Math.floor(h.present.shapes.length/8)%6*100,width:80,height:55,label:kind}));});
  button("delete",()=>{if(selected.size){commit([...selected].reduce((d,id)=>removeShape(d,id),h.present));selected.clear();render();}});
  button("all",()=>{selected=new Set(h.present.shapes.map(s=>s.id));render();});button("clear",()=>{selected.clear();render();});
@@ -39,10 +41,10 @@ export function initRfVisio():void {
  button("save",()=>download(new Blob([JSON.stringify(h.present)],{type:"application/json"}),"drawing.rfdiagram"));
  button("svg",()=>download(new Blob([renderSvg(h.present)],{type:"image/svg+xml"}),"drawing.svg"));
  panel.querySelector<HTMLInputElement>('input[type="file"]')!.onchange=async e=>{try{const f=(e.target as HTMLInputElement).files?.[0];if(!f)return;if(f.size>5_000_000)throw Error("文件過大");const d=parseDrawing(await f.text());selected.clear();from=null;connecting=false;commit(d);}catch(e){status.textContent=String(e)}};
- canvas.onpointerdown=e=>{if(e.button!==0||drag)return;if(connecting){const t=e.target as SVGElement;if(!t.dataset.shape||!t.dataset.port)return;const to={shapeId:t.dataset.shape,portId:t.dataset.port};if(!from){from=to;render();}else{try{commit(connect(h.present,{id:id(),from,to}));from=null;render();}catch(e){status.textContent=String(e)}}return;}
- const candidate=beginDrag(h.present,point(e),[...selected]);if(e.ctrlKey||e.shiftKey||e.metaKey){if(candidate){if(selected.has(candidate.id))selected.delete(candidate.id);else selected.add(candidate.id);}render();return;}drag=candidate;selected=new Set(drag?drag.ids:[]);if(drag)canvas.setPointerCapture(e.pointerId);render();};
- canvas.onpointermove=e=>{if(drag&&canvas.hasPointerCapture(e.pointerId))render(previewDrag(drag,point(e),10));};
- canvas.onpointerup=e=>{if(!drag||!canvas.hasPointerCapture(e.pointerId))return;try{h=finishDrag(h,drag,point(e),10);}catch(e){status.textContent=String(e)}finally{drag=null;render();}};
- canvas.onpointercancel=e=>{if(canvas.hasPointerCapture(e.pointerId)){drag=null;render();}};canvas.onlostpointercapture=()=>{if(drag){drag=null;render();}};
+ canvas.onpointerdown=e=>{if(e.button!==0||drag||marquee)return;if(connecting){const t=e.target as SVGElement;if(!t.dataset.shape||!t.dataset.port)return;const to={shapeId:t.dataset.shape,portId:t.dataset.port};if(!from){from=to;render();}else{try{commit(connect(h.present,{id:id(),from,to}));from=null;render();}catch(e){status.textContent=String(e)}}return;}
+ const candidate=beginDrag(h.present,point(e),[...selected]);if(!candidate){const start=point(e);marquee={start,end:start,prior:new Set(e.ctrlKey||e.shiftKey||e.metaKey?selected:[]),pointer:e.pointerId};selected=new Set(marquee.prior);canvas.setPointerCapture(e.pointerId);render();return;}if(e.ctrlKey||e.shiftKey||e.metaKey){if(candidate){if(selected.has(candidate.id))selected.delete(candidate.id);else selected.add(candidate.id);}render();return;}drag=candidate;selected=new Set(drag?drag.ids:[]);if(drag)canvas.setPointerCapture(e.pointerId);render();};
+ canvas.onpointermove=e=>{if(marquee&&marquee.pointer===e.pointerId){marquee.end=point(e);selected=new Set([...marquee.prior,...marqueeSelection(h.present,marquee.start,marquee.end)]);render();return;}if(drag&&canvas.hasPointerCapture(e.pointerId))render(previewDrag(drag,point(e),10));};
+ canvas.onpointerup=e=>{if(marquee&&marquee.pointer===e.pointerId){selected=new Set([...marquee.prior,...marqueeSelection(h.present,marquee.start,point(e))]);marquee=null;render();return;}if(!drag||!canvas.hasPointerCapture(e.pointerId))return;try{h=finishDrag(h,drag,point(e),10);}catch(e){status.textContent=String(e)}finally{drag=null;render();}};
+ canvas.onpointercancel=e=>{if(canvas.hasPointerCapture(e.pointerId)){if(marquee&&marquee.pointer===e.pointerId){selected=marquee.prior;marquee=null;}drag=null;render();}};canvas.onlostpointercapture=e=>{if(marquee&&marquee.pointer===e.pointerId){selected=marquee.prior;marquee=null;render();}if(drag){drag=null;render();}};
  render();
 }
