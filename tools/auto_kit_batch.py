@@ -21,10 +21,11 @@ def batch(cases, base, *, band=None):
         require(isinstance(case,dict) and set(case)=={"kind","source"}, "Only kind and source allowed")
         kind=case["kind"]
         require(kind in ("open","short","load","thru"), "Invalid standard kind")
-        path=base/case["source"]
         entry=dict(kind=kind,source=case["source"])
         try:
-            n,digest=read_network(path,2 if kind=="thru" else 1)
+            source=case["source"]
+            n,digest=read_network(source,2 if kind=="thru" else 1,base)
+            path=Path(base)/(source["path"] if isinstance(source,dict) else source)
             entry["source_sha256"]=digest
             r=automatic(kind,path,_band=band)
             require(r["source_sha256"]==digest,"Source changed during batch")
@@ -135,7 +136,13 @@ def automatic_solt(config, destination, base_dir=None):
     require(len(pairs)==3 and all(len(p)==2 for p in pairs) and len(config["known_thrus"])==1
             and config["n_thrus"]==1,"Expected six reflections and one Thru")
     base=Path(base_dir or ".").resolve()
-    dut,_=read_network(config["dut"],2,base)
+    dut,dut_digest=read_network(config["dut"],2,base)
+    def pinned(source,ports):
+        _,digest=read_network(source,ports,base)
+        return dict(path=str(source["path"] if isinstance(source,dict) else source),sha256=digest)
+    pairs=[[pinned(source,1) for source in pair] for pair in pairs]
+    config=dict(config,dut=dict(path=str(config["dut"]["path"] if isinstance(config["dut"],dict) else config["dut"]),sha256=dut_digest),
+                known_reflect_pairs=pairs,known_thrus=[pinned(config["known_thrus"][0],2)])
     requested=config.get("band_hz")
     if requested is None:
         require(np.all(dut.f>0),"Automatic model calibration requires positive DUT frequencies; select a positive band")
