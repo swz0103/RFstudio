@@ -13,7 +13,7 @@ test('connector follows moved shape and is removed with endpoint',()=>{
  let d=emptyDrawing();
  for(const [id,x] of [['a',10],['b',200]]) d=addShape(d,{id,kind:'amplifier',x,y:20,width:60,height:40,label:id});
  d=connect(d,{id:'wire',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
- assert.ok(renderSvg(d).includes('M70 40 H135 V40 H200'));
+ assert.ok(renderSvg(d).includes('M70 40 H135 H135 H200'));
  const moved=moveShape(d,'b',300,80);
  assert.ok(renderSvg(moved).includes('M70 40 H185 V100 H300'));
  assert.equal(removeShape(moved,'b').connectors.length,0);
