@@ -1,5 +1,5 @@
 import { Drawing } from "./drawing";
-import { History, apply, snapMove } from "./editor";
+import { History, apply } from "./editor";
 export type Point={x:number;y:number};
 export type Viewport={x:number;y:number;zoom:number};
 export function worldPoint(p:Point,v:Viewport):Point {
@@ -18,15 +18,22 @@ export function hitShape(d:Drawing,p:Point):string|null {
  }
  return null;
 }
-export type Drag={id:string;start:Point;origin:Point;base:Drawing};
-export function beginDrag(d:Drawing,p:Point):Drag|null {
+export type Drag={id:string;start:Point;origin:Point;base:Drawing;ids:readonly string[]};
+export function beginDrag(d:Drawing,p:Point,selected:readonly string[]=[]):Drag|null {
  const id=hitShape(d,p);
  if(id===null)return null;
  const s=d.shapes.find(s=>s.id===id)!;
- return {id,start:{...p},origin:{x:s.x,y:s.y},base:d};
+ const ids=selected.includes(id)?[...new Set(selected)]:[id];
+ if(ids.some(id=>!d.shapes.some(s=>s.id===id)))throw Error('Invalid selection');
+ return {id,ids,start:{...p},origin:{x:s.x,y:s.y},base:d};
 }
 export function previewDrag(d:Drag,p:Point,grid:number):Drawing {
- return snapMove(d.base,d.id,d.origin.x+p.x-d.start.x,d.origin.y+p.y-d.start.y,grid);
+ if(![p.x,p.y,grid].every(Number.isFinite)||grid<0)throw Error("Invalid drag");
+ if(p.x===d.start.x&&p.y===d.start.y)return d.base;
+ const snap=(v:number)=>grid?Math.round(v/grid)*grid:v;
+ const dx=snap(d.origin.x+p.x-d.start.x)-d.origin.x,dy=snap(d.origin.y+p.y-d.start.y)-d.origin.y;
+ const ids=new Set(d.ids);
+ return {...d.base,shapes:d.base.shapes.map(s=>{if(!ids.has(s.id))return s;const x=s.x+dx,y=s.y+dy;if(!Number.isFinite(x)||!Number.isFinite(y))throw Error("Invalid move");return {...s,x,y};})};
 }
 export function finishDrag(h:History,d:Drag,p:Point,grid:number):History {
  if(h.present!==d.base)throw new Error("Drawing changed during drag");
