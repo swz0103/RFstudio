@@ -242,3 +242,15 @@ test('clipboard remaps internal wires and excludes external wires',()=>{
  const wire=n.drawing.connectors[2];assert.ok(n.ids.includes(wire.from.shapeId)&&n.ids.includes(wire.to.shapeId));
  assert.notEqual(n.drawing.shapes[3].groupId,'g');
 });
+
+test('rename preserves shape identity, wires and history',()=>{
+ const {renameShape}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();for(const [id,x] of [['a',10],['b',50]])d=addShape(d,{id,kind:'filter',x,y:20,width:20,height:20,label:id});
+ d=connect(d,{id:'w',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
+ const n=renameShape(d,'a','Input <BPF>');
+ assert.equal(n.shapes[0].id,'a');assert.deepEqual(n.connectors,d.connectors);
+ assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
+ assert.ok(renderSvg(n).includes('Input &lt;BPF&gt;'));
+ assert.deepEqual(undo(apply(history(d),n)).present,d);
+ assert.throws(()=>renameShape(d,'missing','x'));assert.throws(()=>renameShape(d,'a','x'.repeat(2001)));
+});
