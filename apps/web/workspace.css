@@ -195,3 +195,9 @@ svg[tabindex="0"]:focus-visible{outline:2px solid var(--blue);outline-offset:2px
 .analysis-metrics strong{font-size:22px;font-variant-numeric:tabular-nums;color:var(--heading);overflow-wrap:anywhere}
 @media(max-width:850px){.analysis-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.work-nav a,.nav-compact .work-nav a{min-width:0;flex-direction:column;gap:2px;font-size:10px}.rf-analysis{scroll-margin-top:calc(var(--head-height) + 68px)}}
+
+/* RF Visio is an independent workspace, not a plotting panel. */
+.visio-mode>#dataTools,.visio-mode>#sourceManager,.visio-mode>#previewPanel,.visio-mode>#plotWorkspace,.visio-mode>#rfAnalysisPanel{display:none}
+#rfVisioPanel[hidden]{display:none}
+#rfVisioPanel{min-width:0;scroll-margin-top:calc(var(--head-height) + 12px)}
+#rfVisioPanel [data-canvas]{max-height:70dvh;min-height:300px}
