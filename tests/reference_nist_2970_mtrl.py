@@ -188,6 +188,26 @@ def main():
         assert all(native_report["valid"])
         np.testing.assert_array_equal(native.f,common)
         np.testing.assert_allclose(native.s,expected_native.s,rtol=1e-8,atol=1e-10)
+        # NIST published shortest-line half-length translation, fixed before
+        # examining DUT residuals. Compare wrapper with direct library call.
+        shift=[-float(next(iter(LINES.values())))*0.5e-3]*2
+        shifted,shift_report=solve(dict(config,reference_plane_shift_m=shift,
+            reference_plane_shift_evidence="NIST TN 2255 shortest-line half-length translation; diagnostic convention comparison"),folder)
+        direct_shift=NISTMultilineTRL([network(f,data[n]) for n in fit_names],Grefls=-1,
+                    l=[mm*1e-3 for mm in LINES.values()],er_est=1,ref_plane=shift,c0=c0,z0_ref=50,
+                    switch_terms=tuple(rf.Network(frequency=f,s=data[SWITCH][:,i,None,None],z0=50) for i in (1,0)))
+        direct_shift.run()
+        expected_shift=direct_shift.apply_cal(network(f,data[DUT]))
+        assert all(shift_report["valid"])
+        np.testing.assert_allclose(shifted.s,expected_shift.s,rtol=1e-8,atol=1e-10)
+        shifted_db=20*np.log10(abs(shifted.s[:,1,0]))
+        shifted_rows=[(int(hz),float(20*np.log10(abs(raw))),float(v),float(mid),float(lo),float(hi),float(v-mid))
+                     for hz,raw,v,(_,mid,lo,hi) in zip(common,data[DUT][:,1],shifted_db,reference)]
+        shift_report.update(publisher_reference=stats(shifted_rows),
+            max_full_complex_s_library_difference=float(np.max(abs(shifted.s-expected_shift.s))),
+            scope="Predeclared plane convention diagnostic; not selection or independent full complex S qualification")
+        (a.output/"nist-reference-plane-shift.json").write_text(json.dumps(shift_report,indent=2,allow_nan=False))
+        print(json.dumps(dict(dataset="NIST reference plane diagnostic",shift_m=shift,**stats(shifted_rows))),flush=True)
         def from_ri(v):
             a=np.asarray(v);return a[...,0]+1j*a[...,1]
         np.testing.assert_allclose(from_ri(native_report["characteristic_impedance_ri"]),independent.z0,rtol=1e-8,atol=1e-10)
