@@ -5,10 +5,10 @@ from pathlib import Path
 import numpy as np
 import skrf as rf
 from skrf.calibration import MultiportCal, SOLT
-from calibration_engine import read_network, require, write_verified_touchstone, reflection_identifiability
+from calibration_engine import read_network, require, write_verified_touchstone, reflection_identifiability, compare_independent_dut, evidence
 
 def solve(config,base=None):
-    require({"dut","pairs","isolation"} <= set(config) <= {"dut","pairs","isolation","minimum_reflection_rcond"},"Expected DUT, pairs and isolation")
+    require({"dut","pairs","isolation"} <= set(config) <= {"dut","pairs","isolation","minimum_reflection_rcond","verification","reference_plane_evidence"},"Expected DUT, pairs and isolation")
     dut,dh=read_network(config["dut"],4,base)
     hashes={"dut":dh}
     def load(role,source,ports):
@@ -51,9 +51,16 @@ def solve(config,base=None):
     require(corrected.nports==4 and np.array_equal(corrected.f,dut.f)
             and np.array_equal(corrected.z0,dut.z0) and np.isfinite(corrected.s).all(),
             "Invalid corrected four-port network")
+    verification=None
+    if "verification" in config:
+        evidence(config.get("reference_plane_evidence"),"calibration reference plane evidence")
+        verification=compare_independent_dut(
+            corrected,np.ones(len(corrected),dtype=bool),np.arange(len(corrected)),
+            hashes,config["verification"],float(dut.z0[0,0].real),base)
     return corrected,dict(method="MultiportCal-SOLT",engine="scikit-rf",version=rf.__version__,
         source_sha256=hashes,frequency_Hz=dut.f.tolist(),isolation_state=iso["state"],
         common_port=1,physical_qualification=False,reflection_quality=reflection_quality,
+        independent_dut_verification=verification,reference_plane_evidence=config.get("reference_plane_evidence"),
         scope="Common-port multiport error model; independent physical DUT validation required")
 
 def main():
