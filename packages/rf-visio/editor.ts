@@ -6,7 +6,7 @@ export function parseDrawing(json:string):Drawing {
  let d=emptyDrawing();
  for(const s of v.shapes){
   if(!s||typeof s.id!=="string"||typeof s.label!=="string"||typeof s.kind!=="string"||s.label.length>2000) throw new Error("Invalid shape");
-  const shape:Shape={id:s.id,kind:s.kind,x:s.x,y:s.y,width:s.width,height:s.height,label:s.label,...(s.rotation===undefined?{}:{rotation:s.rotation}),...(s.flipX===undefined?{}:{flipX:s.flipX}),...(s.flipY===undefined?{}:{flipY:s.flipY}),...(s.style===undefined?{}:{style:s.style})};
+  const shape:Shape={id:s.id,kind:s.kind,x:s.x,y:s.y,width:s.width,height:s.height,label:s.label,...(s.groupId===undefined?{}:{groupId:s.groupId}),...(s.rotation===undefined?{}:{rotation:s.rotation}),...(s.flipX===undefined?{}:{flipX:s.flipX}),...(s.flipY===undefined?{}:{flipY:s.flipY}),...(s.style===undefined?{}:{style:s.style})};
   d=addShape(d,shape);
  }
  for(const c of v.connectors){
