@@ -60,21 +60,20 @@ def automatic(kind, source):
         reports = []
         failures = []
         for order in range(4):
-            try:
-                reports.append(fit(dict(cfg, order=order))[1])
-                # Nested matched-offset model removes a strongly coupled
-                # coordinate without requiring user-supplied geometry.
-                matched = dict(cfg, order=order,
-                    reflection_offset_fit=dict(bounds=[[0.,0.,z],[delay_max,1e4,z]],
-                        bounds_evidence="Exploratory matched offset model; not independent geometry"))
+            matched = dict(cfg, order=order,
+                reflection_offset_fit=dict(bounds=[[0.,0.,z],[delay_max,1e4,z]],
+                    bounds_evidence="Exploratory matched offset model; not independent geometry"))
+            # Independently try each model and initialization. Deembedding
+            # uses only training observations in the mature fitter.
+            for name, job in (("joint",dict(cfg,order=order)),
+                              ("matched",matched),
+                              ("matched-deembedded",dict(matched,initialization="deembed-training"))):
                 try:
-                    candidate = fit(matched)[1]
-                    candidate["automatic_offset_model"] = "matched"
+                    candidate = fit(job)[1]
+                    candidate["automatic_offset_model"] = name
                     reports.append(candidate)
                 except (ValueError,RuntimeError,np.linalg.LinAlgError,FloatingPointError) as exc:
-                    failures.append(dict(order=order, model="matched", reason=str(exc)))
-            except (ValueError, RuntimeError, np.linalg.LinAlgError, FloatingPointError) as exc:
-                failures.append(dict(order=order, reason=str(exc)))
+                    failures.append(dict(order=order,model=name,reason=str(exc)))
         require(bool(reports), "All candidate orders refused: " + json.dumps(failures))
         report = select_order(reports, cfg["max_abs_s_error"])
         cfg["order"] = report["settings"]["polynomial_order"]
