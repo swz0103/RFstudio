@@ -27,10 +27,12 @@ def select_order(reports, tolerance):
         r["settings"]["polynomial_order"], r["parameter_count"], r["selection_max"]))
 
 
-def automatic(kind, source):
+def automatic(kind, source, *, _band=None):
     require(kind in ("open","short","load","thru"), "Select standard kind")
     n, digest = read_network(source, 2 if kind == "thru" else 1)
     positive_indices = np.flatnonzero(n.f > 0)
+    if _band is not None:
+        positive_indices = positive_indices[(n.f[positive_indices]>=_band[0]) & (n.f[positive_indices]<=_band[1])]
     f = n.f[positive_indices]
     require(len(f)>=12, "At least 12 positive frequency points required")
     # Seed from the same every-third-index training partition as the fitter.
@@ -141,14 +143,38 @@ def automatic(kind, source):
     return report
 
 
+def automatic_subbands(kind, source):
+    """Predeclared dyadic halves, independently fitted; no holdout-driven search.
+
+    Full-band failure is preserved. Subband candidates never qualify the kit.
+    """
+    n, digest = read_network(source, 2 if kind=="thru" else 1)
+    f=n.f[n.f>0]
+    reports=[]
+    for indices in np.array_split(np.arange(len(f)),2):
+        if len(indices)<12:
+            continue
+        band=[float(f[indices[0]]),float(f[indices[-1]])]
+        try:
+            r=automatic(kind,source,_band=band)
+            require(r["source_sha256"]==digest,"Source changed during subband fit")
+            reports.append(dict(band_hz=band,report=r))
+        except (ValueError,RuntimeError,np.linalg.LinAlgError,FloatingPointError) as exc:
+            reports.append(dict(band_hz=band,reason=str(exc)))
+    return reports
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("kind",choices=["open","short","load","thru"])
     p.add_argument("source",type=Path)
     p.add_argument("output",type=Path)
     p.add_argument('--reconstructed-directory',type=Path,help='Optional exploratory model SnP; never qualified kit')
+    p.add_argument('--subbands',action='store_true',help='Also fit two predetermined positive-frequency subbands; exploratory only')
     a=p.parse_args()
     report=automatic(a.kind,a.source)
+    if a.subbands:
+        report['independent_subband_candidates']=automatic_subbands(a.kind,a.source)
     # Always preserve the numerical report, including rejected candidates.
     with a.output.open("x",encoding="utf-8") as out:
         json.dump(report,out,indent=2,allow_nan=False)
