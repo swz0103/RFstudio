@@ -92,14 +92,15 @@ def main():
     p.add_argument('--reconstructed-directory',type=Path,help='Optional exploratory model SnP; never qualified kit')
     a=p.parse_args()
     report=automatic(a.kind,a.source)
+    # Always preserve the numerical report, including rejected candidates.
+    with a.output.open("x",encoding="utf-8") as out:
+        json.dump(report,out,indent=2,allow_nan=False)
     if a.reconstructed_directory is not None:
-        require(report['candidate_fit_accepted'], 'Candidate rejected; no reconstructed SnP')
+        require(report['candidate_fit_accepted'], 'Candidate rejected; no reconstructed SnP; see JSON report')
         ri=np.asarray(report['modeled_ri'])
         model=rf.Network(frequency=rf.Frequency.from_f(report['frequency_Hz'],unit='hz'),s=ri[...,0]+1j*ri[...,1],z0=report['referenceZ0'])
         a.reconstructed_directory.mkdir(parents=True,exist_ok=False)
         write_verified_touchstone(model,a.reconstructed_directory,'exploratory-model')
-    with a.output.open("x",encoding="utf-8") as out:
-        json.dump(report,out,indent=2,allow_nan=False)
 
 
 if __name__=="__main__":
