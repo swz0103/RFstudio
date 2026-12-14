@@ -73,3 +73,9 @@ export function orientShapes(d:Drawing,ids:readonly string[],action:"rotate"|"fl
  const set=new Set(ids);if(!set.size||[...set].some(id=>!d.shapes.some(s=>s.id===id))||!Number.isFinite(angle))throw Error("Invalid orientation");
  return {...d,shapes:d.shapes.map(s=>!set.has(s.id)?s:action==="rotate"?{...s,rotation:((s.rotation??0)+angle)%360}:action==="flipX"?{...s,flipX:!s.flipX}:{...s,flipY:!s.flipY})};
 }
+
+export function shapeBounds(s:Shape):{x:number;y:number;width:number;height:number}{
+ const a=(s.rotation??0)%360*Math.PI/180,c=Math.abs(Math.cos(a)),q=Math.abs(Math.sin(a));
+ const width=c*s.width+q*s.height,height=q*s.width+c*s.height;
+ return {x:s.x+(s.width-width)/2,y:s.y+(s.height-height)/2,width,height};
+}
