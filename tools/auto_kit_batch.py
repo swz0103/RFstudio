@@ -135,6 +135,14 @@ def automatic_solt(config, destination, base_dir=None):
     require(len(pairs)==3 and all(len(p)==2 for p in pairs) and len(config["known_thrus"])==1
             and config["n_thrus"]==1,"Expected six reflections and one Thru")
     base=Path(base_dir or ".").resolve()
+    dut,_=read_network(config["dut"],2,base)
+    requested=config.get("band_hz")
+    if requested is None:
+        require(np.all(dut.f>0),"Automatic model calibration requires positive DUT frequencies; select a positive band")
+        requested=[float(dut.f[0]),float(dut.f[-1])]
+    require(isinstance(requested,(list,tuple)) and len(requested)==2 and np.isfinite(requested).all()
+            and 0<requested[0]<requested[1],"Invalid positive calibration band")
+    config=dict(config,band_hz=list(requested),known_grid="exact-subset")
     destination=Path(destination).resolve()
     destination.mkdir(parents=True,exist_ok=False)
     results=[]
