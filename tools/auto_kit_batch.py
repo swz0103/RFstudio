@@ -10,7 +10,8 @@ import json
 from pathlib import Path
 import numpy as np
 from auto_characterize_cal_kit import automatic
-from calibration_engine import require, read_network
+from calibration_engine import require, read_network, write_verified_touchstone
+import skrf as rf
 
 
 def batch(cases, base):
@@ -49,15 +50,42 @@ def batch(cases, base):
                 cases=results)
 
 
+def export_candidate_kit(result, destination):
+    """Export a complete exploratory kit, never a qualified calibration."""
+    cases=result["cases"]
+    require(len(cases)==4 and {c["kind"] for c in cases}=={"open","short","load","thru"},
+            "Exactly one standard of each kind required")
+    require(all(c["status"]=="candidate-pass" for c in cases),"All four candidates must pass")
+    reports=[c["report"] for c in cases]
+    f=np.asarray(reports[0]["frequency_Hz"])
+    z=reports[0]["referenceZ0"]
+    require(all(np.array_equal(f,r["frequency_Hz"]) and r["referenceZ0"]==z for r in reports),
+            "Exact common frequency grid and reference impedance required")
+    destination.mkdir(parents=True,exist_ok=False)
+    for c,r in zip(cases,reports):
+        ri=np.asarray(r["modeled_ri"])
+        model=rf.Network(frequency=rf.Frequency.from_f(f,unit="hz"),
+                         s=ri[...,0]+1j*ri[...,1],z0=z)
+        write_verified_touchstone(model,destination,c["kind"])
+    with (destination/"exploratory-kit.json").open("x",encoding="utf-8") as out:
+        json.dump(dict(physical_qualification=False,scope="Exploratory models only; not instrument qualification",
+                       standards=[dict(kind=c["kind"],source_sha256=r["source_sha256"],
+                                       offset=r["offset"],parametersSI=r["parametersSI"]) for c,r in zip(cases,reports)]),
+                  out,indent=2,allow_nan=False)
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("cases",type=Path)
     p.add_argument("output",type=Path)
+    p.add_argument('--candidate-kit-directory',type=Path,help='Export complete passing exploratory kit on exact common grid')
     a=p.parse_args()
     require(a.cases.stat().st_size<=128*1024,"Case manifest too large")
     result=batch(json.loads(a.cases.read_text(encoding="utf-8")),a.cases.resolve().parent)
     with a.output.open("x",encoding="utf-8") as out:
         json.dump(result,out,indent=2,allow_nan=False)
+    if a.candidate_kit_directory is not None:
+        export_candidate_kit(result,a.candidate_kit_directory)
 
 
 if __name__=="__main__":
