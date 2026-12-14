@@ -23,7 +23,17 @@ export function validateStyle(value:unknown):ShapeStyle{
 }
 export type Shape = {id:string; kind:SymbolKind; x:number; y:number; width:number; height:number; label:string;style?:ShapeStyle;rotation?:number;flipX?:boolean;flipY?:boolean;groupId?:string;hidden?:boolean;locked?:boolean};
 export type Endpoint = {shapeId:string; portId:string};
-export type Connector = {id:string; from:Endpoint; to:Endpoint};
+export type WireStyle={stroke:string;strokeWidth:number;lineType:"solid"|"dash"|"dot";opacity:number;startArrow:boolean;endArrow:boolean};
+export const defaultWireStyle:Readonly<WireStyle>=Object.freeze({stroke:"#243247",strokeWidth:2,lineType:"solid",opacity:1,startArrow:false,endArrow:false});
+export function validateWireStyle(s:WireStyle):WireStyle{
+ if(!s||typeof s.stroke!=="string"||!/^#[0-9a-f]{6}$/i.test(s.stroke)||!Number.isFinite(s.strokeWidth)||s.strokeWidth<.25||s.strokeWidth>20||!["solid","dash","dot"].includes(s.lineType)||!Number.isFinite(s.opacity)||s.opacity<0||s.opacity>1||typeof s.startArrow!=="boolean"||typeof s.endArrow!=="boolean")throw Error("Invalid wire style");
+ return {stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,opacity:s.opacity,startArrow:s.startArrow,endArrow:s.endArrow};
+}
+export type Connector = {id:string; from:Endpoint; to:Endpoint;style?:WireStyle};
+export function styleWire(d:Drawing,id:string,patch:Partial<WireStyle>):Drawing{
+ if(!d.connectors.some(c=>c.id===id))throw Error("Unknown wire");
+ return {...d,connectors:d.connectors.map(c=>c.id===id?{...c,style:validateWireStyle({...defaultWireStyle,...c.style,...patch})}:c)};
+}
 export type Drawing = {version:1; shapes:Shape[]; connectors:Connector[]};
 export function emptyDrawing(): Drawing {return {version:1,shapes:[],connectors:[]};}
 export function portPosition(d:Drawing,e:Endpoint): {x:number;y:number} {
@@ -44,7 +54,7 @@ export function addShape(d:Drawing,s:Shape):Drawing {
 export function connect(d:Drawing,c:Connector):Drawing {
  if(!c.id||d.connectors.some(x=>x.id===c.id)|| (c.from.shapeId===c.to.shapeId&&c.from.portId===c.to.portId)) throw new Error("Invalid connector");
  portPosition(d,c.from);portPosition(d,c.to);
- return {...d,connectors:[...d.connectors,{...c,from:{...c.from},to:{...c.to}}]};
+ return {...d,connectors:[...d.connectors,{...c,from:{...c.from},to:{...c.to},...(c.style===undefined?{}:{style:validateWireStyle(c.style)})}]};
 }
 export function moveShape(d:Drawing,id:string,x:number,y:number):Drawing {
  if(!Number.isFinite(x)||!Number.isFinite(y)||!d.shapes.some(s=>s.id===id)) throw new Error("Invalid move");
