@@ -167,3 +167,13 @@ test('marquee respects rotated shape extent rather than original rectangle',()=>
  assert.deepEqual(marqueeSelection(d,{x:10,y:20},{x:90,y:60}),[]);
  assert.deepEqual(marqueeSelection(d,{x:30,y:0},{x:70,y:80}),['a']);
 });
+
+test('rotated alignment uses visual edges',()=>{
+ const {alignShapes}=require('../build/packages/rf-visio/arrange.js');
+ const {shapeBounds}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();
+ d=addShape(d,{id:'a',kind:'filter',x:10,y:20,width:80,height:40,label:'A',rotation:90});
+ d=addShape(d,{id:'b',kind:'filter',x:100,y:20,width:20,height:20,label:'B'});
+ const n=alignShapes(d,['a','b'],'left');
+ assert.ok(Math.abs(shapeBounds(n.shapes[0]).x-shapeBounds(n.shapes[1]).x)<1e-9);
+});
