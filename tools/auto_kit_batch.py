@@ -114,6 +114,8 @@ def compare_solt_models(config, candidate_directory, output_directory, base_dir=
     require(np.array_equal(baseline.f,modeled.f) and np.array_equal(baseline.z0,modeled.z0),
             "SOLT comparison grid mismatch")
     require(all(br["valid"]) and all(mr["valid"]),"Invalid SOLT frequencies")
+    require(br["original_indices"]==mr["original_indices"],"SOLT original index mismatch")
+    require(all(br["source_sha256"].get(k)==mr["source_sha256"].get(k) for k in br["source_sha256"] if not k.startswith("known")), "Measured inputs changed between SOLT solves")
     delta=np.abs(baseline.s-modeled.s)
     require(np.isfinite(delta).all(),"Nonfinite SOLT difference")
     output_directory=Path(output_directory)
@@ -123,6 +125,17 @@ def compare_solt_models(config, candidate_directory, output_directory, base_dir=
                 element_abs_delta=delta.tolist(),baseline=br,candidate=mr)
     with (output_directory/"solt-model-comparison.json").open("x",encoding="utf-8") as out:
         json.dump(report,out,indent=2,allow_nan=False)
+    exports={}
+    for name,network,details in (("data-based-corrected",baseline,br),("exploratory-model-corrected",modeled,mr)):
+        verification=details.get("verification")
+        if verification is not None and not verification["full_pass"]:
+            exports[name]=dict(status="refused",reason="Independent DUT verification failed")
+            continue
+        path=write_verified_touchstone(network,output_directory,name)
+        exports[name]=dict(status="exported",file=path.name,physical_qualification=False)
+    report["exports"]=exports
+    with (output_directory/"solt-export-summary.json").open("x",encoding="utf-8") as out:
+        json.dump(exports,out,indent=2,allow_nan=False)
     return report
 
 
