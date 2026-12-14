@@ -547,15 +547,16 @@ def main():
     # A portable per-frequency diagnostic is useful even when no independent
     # DUT reference is available or the corrected Touchstone is refused.
     with (args.output_directory/"calibration-points.csv").open("w",encoding="utf-8",newline="") as stream:
-        fields=["original_index","frequency_Hz","valid","raw_dut_ri","corrected_ri"]
+        fields=["original_index","frequency_Hz","valid","raw_dut_ri","corrected_ri","invalid_reasons"]
         writer=csv.DictWriter(stream,fieldnames=fields)
         writer.writeheader()
-        for index,frequency,valid,raw,corrected in zip(
+        for index,frequency,valid,raw,corrected,reasons in zip(
                 report["original_indices"],report["frequency_Hz"],report["valid"],
-                report["raw_dut_ri"],report["corrected_ri"]):
+                report["raw_dut_ri"],report["corrected_ri"],report["invalid_reasons"]):
             writer.writerow(dict(original_index=index,frequency_Hz=frequency,valid=valid,
                                  raw_dut_ri=json.dumps(raw,allow_nan=False),
-                                 corrected_ri=json.dumps(corrected,allow_nan=False)))
+                                 corrected_ri=json.dumps(corrected,allow_nan=False),
+                                 invalid_reasons=json.dumps(reasons,allow_nan=False)))
     if not all(report["valid"]):
         raise SystemExit("Invalid frequencies; see calibration.json. No corrected Touchstone.")
     if verification is not None and not verification["full_pass"]:
