@@ -177,3 +177,16 @@ test('rotated alignment uses visual edges',()=>{
  const n=alignShapes(d,['a','b'],'left');
  assert.ok(Math.abs(shapeBounds(n.shapes[0]).x-shapeBounds(n.shapes[1]).x)<1e-9);
 });
+
+test('group membership survives roundtrip and common rotation preserves spacing',()=>{
+ const {groupShapes,ungroupShapes,expandGroups,rotateSelection}=require('../build/packages/rf-visio/drawing.js');
+ const {parseDrawing}=require('../build/packages/rf-visio/editor.js');
+ let d=emptyDrawing();
+ for(const [id,x] of [['a',10],['b',50]])d=addShape(d,{id,kind:'filter',x,y:20,width:20,height:20,label:id});
+ d=groupShapes(d,['a','b'],'g');
+ assert.deepEqual(expandGroups(d,['a']),['a','b']);
+ assert.deepEqual(parseDrawing(JSON.stringify(d)),d);
+ const n=rotateSelection(d,['a'],90);
+ assert.ok(Math.abs(n.shapes[1].y-n.shapes[0].y-40)<1e-9);
+ assert.deepEqual(ungroupShapes(n,['a']).shapes.map(s=>s.groupId),[undefined,undefined]);
+});
