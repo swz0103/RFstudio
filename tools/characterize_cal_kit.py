@@ -231,7 +231,7 @@ def fit(config, base_dir=None):
     modeled=model(opt.x)
     require(np.isfinite(modeled).all(),"Nonfinite fitted response")
     errors=np.abs(modeled-observed)
-    sv=np.linalg.svd(opt.jac,compute_uv=False)
+    _,sv,vh=np.linalg.svd(opt.jac,full_matrices=False)
     # Numerical rank in scaled variables, not a physical uncertainty claim.
     rank=int(np.sum(sv>sv[0]*max(opt.jac.shape)*np.finfo(float).eps)) if len(sv) else 0
     rcond=float(sv[-1]/sv[0]) if len(sv) and sv[0]>0 else 0.
@@ -297,7 +297,7 @@ def fit(config, base_dir=None):
     pairs.sort(key=lambda p:abs(p["cosine"]),reverse=True)
     # Singular-vector sensitivity in scaled optimization coordinates. This
     # is a numerical identifiability diagnostic, not covariance/uncertainty.
-    _,_,vh=np.linalg.svd(opt.jac,full_matrices=False)
+    # Reuse the primary SVD for the weakest direction; no second decomposition.
     weakest_direction=vh[-1].tolist() if len(vh) else []
     maximum=float(errors.max())
     rejection=[]
