@@ -370,3 +370,16 @@ test('endpoint preview snaps consistently without mutating drawing',()=>{
  assert.equal(free.target,null);assert.deepEqual(free.points[0],{x:300,y:400});
  assert.throws(()=>previewWireEndpoint(d,'missing','to',p,2));
 });
+
+test('manual wire waypoints round trip and share endpoint preview geometry',()=>{
+ const {setWireBends,wirePoints,wirePath}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();for(const [id,x] of [['a',10],['b',100]])d=addShape(d,{id,kind:'filter',x,y:20,width:20,height:20,label:id});
+ d=connect(d,{id:'w',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
+ const bends=[{x:50,y:80},{x:70,y:90}];const n=setWireBends(d,'w',bends);
+ assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
+ assert.deepEqual(wirePoints(n,n.connectors[0]).slice(1,-1),bends);
+ assert.match(wirePath(wirePoints(n,n.connectors[0])),/L50 80 L70 90/);
+ assert.throws(()=>setWireBends(d,'w',[{x:Infinity,y:0}]));
+ assert.throws(()=>setWireBends(d,'w',Array(65).fill({x:0,y:0})));
+ assert.deepEqual(setWireBends(n,'w',undefined),d);
+});
