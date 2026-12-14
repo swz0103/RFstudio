@@ -1,0 +1,58 @@
+"""Batch actual characterized SnP through the zero-setting kit entrypoint.
+
+Usage: python tools/auto_kit_batch.py cases.json report.json
+Cases: [{"kind":"open","source":"measured.s1p"}, ...]
+Only type and file are supplied to the solver. No physical qualification
+is inferred from fit residuals. Use independently characterized inputs.
+"""
+import argparse
+import json
+from pathlib import Path
+import numpy as np
+from auto_characterize_cal_kit import automatic
+from calibration_engine import require, read_network
+
+
+def batch(cases, base):
+    require(isinstance(cases,list) and 0<len(cases)<=100, "Expected 1–100 cases")
+    results=[]
+    for case in cases:
+        require(isinstance(case,dict) and set(case)=={"kind","source"}, "Only kind and source allowed")
+        kind=case["kind"]
+        require(kind in ("open","short","load","thru"), "Invalid standard kind")
+        path=base/case["source"]
+        entry=dict(kind=kind,source=case["source"])
+        try:
+            n,digest=read_network(path,2 if kind=="thru" else 1)
+            entry["source_sha256"]=digest
+            r=automatic(kind,path)
+            require(r["source_sha256"]==digest,"Source changed during batch")
+            require(np.array_equal(n.f,np.asarray(r["frequency_Hz"])),"Full original grid required")
+            ri=np.asarray(r["modeled_ri"])
+            require(ri.shape==n.s.shape+(2,), "Invalid reconstructed shape")
+            err=np.abs(ri[...,0]+1j*ri[...,1]-n.s)
+            require(np.isfinite(err).all(),"Nonfinite model error")
+            require(np.isclose(err.max(),r["maxError"],rtol=1e-12,atol=1e-15),"Residual mismatch")
+            entry.update(status="candidate-pass" if r["candidate_fit_accepted"] else "candidate-rejected",
+                         full_grid_max=float(err.max()),report=r)
+        except (ValueError,RuntimeError,OSError,np.linalg.LinAlgError,FloatingPointError) as exc:
+            entry.update(status="refused",reason=str(exc))
+        results.append(entry)
+    return dict(scope="Exploratory fit regression; not physical accuracy or uncertainty",
+                counts={s:sum(r["status"]==s for r in results) for s in ("candidate-pass","candidate-rejected","refused")},
+                cases=results)
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("cases",type=Path)
+    p.add_argument("output",type=Path)
+    a=p.parse_args()
+    require(a.cases.stat().st_size<=128*1024,"Case manifest too large")
+    result=batch(json.loads(a.cases.read_text(encoding="utf-8")),a.cases.resolve().parent)
+    with a.output.open("x",encoding="utf-8") as out:
+        json.dump(result,out,indent=2,allow_nan=False)
+
+
+if __name__=="__main__":
+    main()
