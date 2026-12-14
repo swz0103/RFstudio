@@ -11,7 +11,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
 from characterize_cal_kit import fit
 from auto_kit_batch import batch
-from auto_characterize_cal_kit import automatic_subbands
+from auto_characterize_cal_kit import automatic_subbands, automatic
 REV="0141813e80e4376f3129e9cd9efb169f536cc944"
 FILES={
  "open(f)_101165.s1p":("open","df0b62dd407c24cf167f39791b75c488bcdc56dd",19),
@@ -159,6 +159,24 @@ with tempfile.TemporaryDirectory() as td:
   assert combined==case['report']['original_indices']
   subband_results.append(dict(source=case['source'],candidates=candidates))
  auto_result['subband_regression']=subband_results
+ # Predeclared engineering band used by the existing measured kit regression.
+ # Build a complete candidate kit only if every standard meets its own gate.
+ kit=[]
+ for case in auto_result['cases']:
+  if case['source'].startswith(("MISMATCH","OFFSET_SHORT")):
+   continue
+  try:
+   r=automatic(case['kind'],Path(td)/case['source'],_band=[1e8,6e9])
+   kit.append(dict(kind=case['kind'],report=r))
+  except (ValueError,RuntimeError,np.linalg.LinAlgError,FloatingPointError) as exc:
+   kit.append(dict(kind=case['kind'],reason=str(exc)))
+ assert {x['kind'] for x in kit}=={'open','short','load','thru'}
+ auto_result['solt_candidate_kit']=dict(band_hz=[1e8,6e9],standards=kit,
+   numerical_ready=all(x.get('report',{}).get('candidate_fit_accepted',False) for x in kit),
+   physical_qualification=False)
+ print(json.dumps(dict(dataset='Automatic SOLT candidate kit',standards=[
+   dict(kind=x['kind'],accepted=x.get('report',{}).get('candidate_fit_accepted',False),
+        maxError=x.get('report',{}).get('maxError'),reason=x.get('reason')) for x in kit])),flush=True)
  auto_out=ROOT/'release'/'public-solt';auto_out.mkdir(parents=True,exist_ok=True)
  (auto_out/'kit-auto-full-band-reference.json').write_text(json.dumps(auto_result,indent=2,allow_nan=False))
  print(json.dumps(dict(dataset='Automatic Cal Kit full-band',**auto_result['counts'])),flush=True)
