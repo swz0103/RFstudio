@@ -108,7 +108,7 @@ export function selectionBounds(d:Drawing,ids:readonly string[]){
  const x=Math.min(...bs.map(b=>b.x)),y=Math.min(...bs.map(b=>b.y));
  return {x,y,width:Math.max(...bs.map(b=>b.x+b.width))-x,height:Math.max(...bs.map(b=>b.y+b.height))-y};
 }
-export function scaleSelection(d:Drawing,ids:readonly string[],scale:number,anchor=selectionBounds(d,ids)):Drawing{
+export function scaleSelection(d:Drawing,ids:readonly string[],scale:number,anchor:{x:number;y:number}=selectionBounds(d,ids)):Drawing{
  if(!Number.isFinite(scale)||scale<=0||![anchor.x,anchor.y].every(Number.isFinite))throw Error("Invalid scale");
  const set=new Set(expandGroups(d,ids));if(!set.size)throw Error("Empty selection");
  return {...d,shapes:d.shapes.map(s=>{if(!set.has(s.id))return s;const x=anchor.x+(s.x-anchor.x)*scale,y=anchor.y+(s.y-anchor.y)*scale,width=s.width*scale,height=s.height*scale;if(![x,y,width,height,x+width,y+height].every(Number.isFinite)||width<.01||height<.01)throw Error("Invalid scaled geometry");return {...s,x,y,width,height};})};
@@ -145,4 +145,9 @@ export function pasteSelection(d:Drawing,clip:Drawing,newId:()=>string,dx=20,dy=
  next=addShape(next,{...s,id,x:s.x+dx,y:s.y+dy,...(groupId?{groupId}:{})});}
  for(const c of clip.connectors){const from=ids.get(c.from.shapeId),to=ids.get(c.to.shapeId);if(!from||!to)throw Error("Invalid clipboard endpoint");next=connect(next,{...c,id:fresh(),from:{...c.from,shapeId:from},to:{...c.to,shapeId:to}});}
  return {drawing:next,ids:[...ids.values()]};
+}
+
+export function renameShape(d:Drawing,id:string,label:string):Drawing{
+ if(typeof label!=="string"||label.length>2000||!d.shapes.some(s=>s.id===id))throw Error("Invalid label");
+ return {...d,shapes:d.shapes.map(s=>s.id===id?{...s,label}:s)};
 }
