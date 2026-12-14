@@ -65,3 +65,17 @@ test('alignment and equal gaps preserve unselected shapes and original drawing',
  assert.equal(d.shapes[1].x,60);
  assert.throws(()=>alignShapes(d,['a','missing'],'left'));
 });
+
+test('appearance roundtrip, batch patch and unsafe SVG color rejection',()=>{
+ const {styleShapes}=require('../build/packages/rf-visio/drawing.js');
+ const {parseDrawing}=require('../build/packages/rf-visio/editor.js');
+ const {renderSvg}=require('../build/packages/rf-visio/svg.js');
+ let d=emptyDrawing();
+ for(const id of ['a','b'])d=addShape(d,{id,kind:'filter',x:10,y:20,width:80,height:55,label:id});
+ const styled=styleShapes(d,['a','b'],{stroke:'#112233',strokeWidth:3,lineType:'dash',fill:'#ffffff'});
+ assert.deepEqual(parseDrawing(JSON.stringify(styled)),styled);
+ assert.equal(d.shapes[0].style,undefined);
+ assert.match(renderSvg(styled),/stroke="#112233" stroke-width="3"/);
+ assert.throws(()=>styleShapes(d,['a'],{stroke:'url(https://example.com)'}));
+ assert.throws(()=>styleShapes(d,['a'],{opacity:2}));
+});
