@@ -59,16 +59,21 @@ def export_candidate_kit(result, destination):
     reports=[c["report"] for c in cases]
     f=np.asarray(reports[0]["frequency_Hz"])
     z=reports[0]["referenceZ0"]
-    require(all(np.array_equal(f,r["frequency_Hz"]) and r["referenceZ0"]==z for r in reports),
-            "Exact common frequency grid and reference impedance required")
+    require(all(r["referenceZ0"]==z for r in reports),"Common reference impedance required")
+    # Use only exactly shared measured frequencies, never interpolate.
+    for r in reports[1:]:
+        f=np.intersect1d(f,np.asarray(r["frequency_Hz"]),assume_unique=True)
+    require(len(f)>=12,"At least twelve exact shared frequency points required")
     destination.mkdir(parents=True,exist_ok=False)
     for c,r in zip(cases,reports):
-        ri=np.asarray(r["modeled_ri"])
+        ix=np.searchsorted(np.asarray(r["frequency_Hz"]),f)
+        require(np.array_equal(np.asarray(r["frequency_Hz"])[ix],f),"Exact shared grid mismatch")
+        ri=np.asarray(r["modeled_ri"])[ix]
         model=rf.Network(frequency=rf.Frequency.from_f(f,unit="hz"),
                          s=ri[...,0]+1j*ri[...,1],z0=z)
         write_verified_touchstone(model,destination,c["kind"])
     with (destination/"exploratory-kit.json").open("x",encoding="utf-8") as out:
-        json.dump(dict(physical_qualification=False,scope="Exploratory models only; not instrument qualification",
+        json.dump(dict(physical_qualification=False,frequency_Hz=f.tolist(),referenceZ0=z,scope="Exploratory models only; not instrument qualification",
                        standards=[dict(kind=c["kind"],source_sha256=r["source_sha256"],
                                        offset=r["offset"],parametersSI=r["parametersSI"]) for c,r in zip(cases,reports)]),
                   out,indent=2,allow_nan=False)
