@@ -326,3 +326,18 @@ test('shared wire path matches SVG and independent deletion is undoable',()=>{
  const n=removeWire(d,'w');assert.deepEqual(n.shapes,d.shapes);assert.equal(n.connectors.length,0);
  assert.deepEqual(undo(apply(history(d),n)).present,d);assert.throws(()=>removeWire(d,'missing'));
 });
+
+test('reconnect preserves wire style and identity, rejects invalid and locked ports, and roundtrips',()=>{
+ const {reconnectWire,styleWire,setLocked,setVisibility}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();for(const [id,x] of [['a',10],['b',50],['c',90]])d=addShape(d,{id,kind:'filter',x,y:20,width:20,height:20,label:id});
+ d=connect(d,{id:'w',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
+ d=styleWire(d,'w',{endArrow:true,strokeWidth:3});
+ const e={shapeId:'c',portId:'in'},n=reconnectWire(d,'w','to',e);
+ assert.deepEqual(n.connectors[0],{...d.connectors[0],to:e});
+ assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
+ assert.deepEqual(undo(apply(history(d),n)).present,d);
+ assert.throws(()=>reconnectWire(d,'w','to',d.connectors[0].from));
+ assert.throws(()=>reconnectWire(d,'w','to',{shapeId:'c',portId:'missing'}));
+ assert.throws(()=>reconnectWire(setLocked(d,['b'],true),'w','to',e));
+ assert.throws(()=>reconnectWire(setVisibility(d,['c'],false),'w','to',e));
+});
