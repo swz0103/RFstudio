@@ -10,14 +10,16 @@ export const symbols: Record<SymbolKind, readonly Port[]> = {
  mixer:[left,right,{id:"lo",x:.5,y:1}], switch:[left,{id:"out1",x:1,y:.25},{id:"out2",x:1,y:.75}],
  vna:[{id:"p1",x:.25,y:1},{id:"p2",x:.75,y:1}], source:[right],load:[left]
 };
-export type ShapeStyle={stroke:string;strokeWidth:number;lineType:"solid"|"dash"|"dot";fill:string;opacity:number;fontSize:number;textColor:string};
-export const defaultStyle:Readonly<ShapeStyle>=Object.freeze({stroke:"#243247",strokeWidth:2,lineType:"solid",fill:"none",opacity:1,fontSize:12,textColor:"#243247"});
+export type ShapeStyle={stroke:string;strokeWidth:number;lineType:"solid"|"dash"|"dot";fill:string;opacity:number;fontSize:number;textColor:string;fontFamily?:"sans-serif"|"serif"|"monospace";textAlign?:"left"|"center"|"right"};
+export const defaultStyle:Readonly<ShapeStyle>=Object.freeze({stroke:"#243247",strokeWidth:2,lineType:"solid",fill:"none",opacity:1,fontSize:12,textColor:"#243247",fontFamily:"sans-serif",textAlign:"center"});
 export function validateStyle(value:unknown):ShapeStyle{
  if(!value||typeof value!=="object")throw Error("Invalid style");
  const s=value as ShapeStyle;
  const color=(x:unknown)=>typeof x==="string"&&/^#[0-9a-f]{6}$/i.test(x);
  if(!color(s.stroke)||!color(s.textColor)||!(s.fill==="none"||color(s.fill))||!["solid","dash","dot"].includes(s.lineType)||!Number.isFinite(s.strokeWidth)||s.strokeWidth<.25||s.strokeWidth>20||!Number.isFinite(s.opacity)||s.opacity<0||s.opacity>1||!Number.isFinite(s.fontSize)||s.fontSize<6||s.fontSize>96)throw Error("Invalid style");
- return {stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,fill:s.fill,opacity:s.opacity,fontSize:s.fontSize,textColor:s.textColor};
+ if(s.fontFamily!==undefined&&!['sans-serif','serif','monospace'].includes(s.fontFamily))throw Error('Invalid font family');
+ if(s.textAlign!==undefined&&!['left','center','right'].includes(s.textAlign))throw Error('Invalid text alignment');
+ return {stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,fill:s.fill,opacity:s.opacity,fontSize:s.fontSize,textColor:s.textColor,...(s.fontFamily===undefined?{}:{fontFamily:s.fontFamily}),...(s.textAlign===undefined?{}:{textAlign:s.textAlign})};
 }
 export type Shape = {id:string; kind:SymbolKind; x:number; y:number; width:number; height:number; label:string;style?:ShapeStyle;rotation?:number;flipX?:boolean;flipY?:boolean;groupId?:string;hidden?:boolean;locked?:boolean};
 export type Endpoint = {shapeId:string; portId:string};
