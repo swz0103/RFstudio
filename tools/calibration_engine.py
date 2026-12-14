@@ -328,11 +328,16 @@ def solve(config, base_dir=None):
             cal = TRL(measured=[lines[0],reflect,lines[1]],
                       ideals=[None,sign,approx], **kwargs)
         elif method in ("lrl", "nist-mtrl"):
+            shift=config.get("reference_plane_shift_m",[0.,0.])
+            require(isinstance(shift,list) and len(shift)==2 and all(isinstance(v,(int,float)) and not isinstance(v,bool) and np.isfinite(v) for v in shift),
+                    "Reference plane shift must contain two finite signed distances in meters")
+            if any(shift):
+                evidence(config.get("reference_plane_shift_evidence"),"independent reference plane shift evidence")
             require((method=="lrl" and len(lines)==2 and lengths[0]>0)
                     or (method=="nist-mtrl" and len(lines)>=3),
                     "LRL uses two finite lines; mTRL uses at least three")
             cal = NISTMultilineTRL(measured=[lines[0],reflect,*lines[1:]],Grefls=[sign],
-                    l=lengths.tolist(),er_est=er,refl_offset=[off],ref_plane=0,
+                    l=lengths.tolist(),er_est=er,refl_offset=[off],ref_plane=shift,
                     z0_line=natural,c0=c0,z0_ref=target,**kwargs)
         else:
             require(len(lines)>=3,"TUG mTRL requires at least three lines")
@@ -419,6 +424,8 @@ def solve(config, base_dir=None):
     else:
         require("minimum_line_phase_margin_deg" not in config,"Single-line TRL phase margin is not applicable to this method")
     require(method=="lrl" or "minimum_lrl_phase_margin_deg" not in config,"LRL phase margin is only applicable to finite two-line LRL")
+    require(method in ("lrl","nist-mtrl") or "reference_plane_shift_m" not in config,
+            "Explicit reference plane shift currently supported only for NIST LRL/mTRL")
     coefficients = {}
     for key,value in cal.coefs.items():
         a = np.asarray(value)
@@ -428,7 +435,7 @@ def solve(config, base_dir=None):
     report = dict(method=method, engine="scikit-rf", version=rf.__version__,
                   numpy=np.__version__, scipy=scipy.__version__, source_sha256=source,
                   reference_plane_evidence=plane, reference_evidence=ref_evidence,
-                  settings={k:config[k] for k in ("known_grid","n_thrus","reflect_input","lengths_m","er_est","reflect_offset_m","reflect_sign") if k in config},
+                  settings={k:config[k] for k in ("known_grid","n_thrus","reflect_input","lengths_m","er_est","reflect_offset_m","reflect_sign","reference_plane_shift_m","reference_plane_shift_evidence") if k in config},
                   isolation_state=config.get("isolation",{}).get("state"),switch_state=config.get("switch_terms",{}).get("state"),
                   natural_ohms=natural, target_ohms=target, reference_mode=reference_mode, capacitance_F_per_m=c0,
                   reference_model_assumption='TEM-G-per-length-zero' if c0 is not None else None,
