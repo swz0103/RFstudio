@@ -1,4 +1,4 @@
-import { Drawing, setGeometry, transformPoint } from "./drawing";
+import { Drawing, setGeometry, transformPoint, shapeBounds } from "./drawing";
 import { History, apply } from "./editor";
 export type Point={x:number;y:number};
 export type Viewport={x:number;y:number;zoom:number};
@@ -46,7 +46,7 @@ export function marqueeSelection(d:Drawing,start:Point,end:Point):string[]{
  if(![start.x,start.y,end.x,end.y].every(Number.isFinite))throw Error("Invalid selection bounds");
  const l=Math.min(start.x,end.x),r=Math.max(start.x,end.x),t=Math.min(start.y,end.y),b=Math.max(start.y,end.y);
  if(l===r||t===b)return [];
- return d.shapes.filter(s=>[[0,0],[s.width,0],[0,s.height],[s.width,s.height]].every(([x,y])=>{const p=transformPoint(s,x,y);return p.x>=l-1e-9&&p.x<=r+1e-9&&p.y>=t-1e-9&&p.y<=b+1e-9;})).map(s=>s.id);
+ return d.shapes.filter(s=>{const a=shapeBounds(s);return a.x>=l-1e-9&&a.x+a.width<=r+1e-9&&a.y>=t-1e-9&&a.y+a.height<=b+1e-9;}).map(s=>s.id);
 }
 
 export type Guide={axis:"x"|"y";position:number};
@@ -58,10 +58,14 @@ export function guidedDrag(d:Drag,p:Point,grid:number,tolerance:number):{drawing
  const guides:Guide[]=[];const shift={x:0,y:0};
  for(const axis of ["x","y"] as const){
   const size=axis==="x"?"width":"height";
-  const anchors=(s:typeof moving[number])=>[s[axis],s[axis]+s[size]/2,s[axis]+s[size]];
+  const anchors=(s:typeof moving[number])=>{const b=shapeBounds(s);return [b[axis],b[axis]+b[size]/2,b[axis]+b[size]];};
+  const targets=fixed.flatMap(anchors).sort((a,b)=>a-b);
   let best=tolerance,match:number|undefined,delta=0;
-  if(tolerance>0)for(const a of moving)for(const b of fixed)for(const x of anchors(a))for(const y of anchors(b)){
+  if(tolerance>0)for(const a of moving)for(const x of anchors(a)){
+   let lo=0,hi=targets.length;while(lo<hi){const mid=(lo+hi)>>>1;if(targets[mid]<x)lo=mid+1;else hi=mid;}
+   for(const y of targets.slice(Math.max(0,lo-1),lo+1)){
    const distance=Math.abs(y-x);if(distance<=best&&(match===undefined||distance<best)){best=distance;match=y;delta=y-x;}
+  }
   }
   if(match!==undefined){shift[axis]=delta;guides.push({axis,position:match});}
   else shift[axis]=fallback.shapes.find(s=>s.id===d.id)![axis]-raw.shapes.find(s=>s.id===d.id)![axis];
