@@ -533,13 +533,53 @@ def write_verified_touchstone(network, output_directory, stem):
     return final
 
 
+def solve_retry_bands(config, destination, base_dir=None):
+    """Re-solve standard-conditioned contiguous bands without stitching."""
+    require(config.get("method") in ("trl","lrl"),"Retry bands require TRL or LRL")
+    _, initial=solve(config,base_dir)
+    condition=initial["line_condition"]
+    destination=Path(destination)
+    destination.mkdir(parents=True,exist_ok=False)
+    (destination/"initial.json").write_text(json.dumps(initial,indent=2,allow_nan=False),encoding="utf-8")
+    entries=[]
+    margin_key="minimum_lrl_phase_margin_deg" if config["method"]=="lrl" else "minimum_line_phase_margin_deg"
+    for i,band in enumerate(condition["retry_band_candidates"]):
+        entry=dict(band,status="refused")
+        entries.append(entry)
+        if band["points"]<3:
+            entry["reason"]="Insufficient contiguous samples"
+            continue
+        try:
+            result,report=solve(dict(config,band_hz=band["band_hz"],**{margin_key:condition["retry_band_margin_deg"]}),base_dir)
+            require(report["original_indices"]==list(range(band["original_index_start"],band["original_index_end"]+1)),
+                    "Retry changed original sample coverage")
+            folder=destination/f"band-{i+1}"
+            folder.mkdir()
+            (folder/"calibration.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
+            require(all(report["valid"]),"Retry contains invalid frequencies")
+            require("verification" not in report or report["verification"]["full_pass"],"Independent verification failed")
+            write_verified_touchstone(result,folder,"corrected")
+            entry.update(status="exported",directory=folder.name)
+        except (ValueError,RuntimeError,np.linalg.LinAlgError,FloatingPointError) as exc:
+            entry["reason"]=str(exc)
+    summary=dict(scope="Separate re-solved bands; no stitching or physical qualification",bands=entries)
+    (destination/"retry-summary.json").write_text(json.dumps(summary,indent=2,allow_nan=False),encoding="utf-8")
+    return summary
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest",type=Path)
     parser.add_argument("output_directory",type=Path)
+    parser.add_argument("--retry-bands",action="store_true",help="Re-solve and export separate valid TRL/LRL bands")
     args=parser.parse_args()
     require(args.manifest.stat().st_size <= 128*1024,"Manifest too large")
     config=json.loads(args.manifest.read_text(encoding="utf-8"))
+    if args.retry_bands:
+        summary=solve_retry_bands(config,args.output_directory,args.manifest.resolve().parent)
+        if not any(b["status"]=="exported" for b in summary["bands"]):
+            raise SystemExit("No retry bands passed; see retry-summary.json")
+        return
     result, report=solve(config, args.manifest.resolve().parent)
     args.output_directory.mkdir(parents=True,exist_ok=False)
     (args.output_directory/"calibration.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
