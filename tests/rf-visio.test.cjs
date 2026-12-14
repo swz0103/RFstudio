@@ -1,0 +1,21 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {emptyDrawing,addShape,connect,moveShape,removeShape,symbols}=require('../build/packages/rf-visio/drawing.js');
+const {renderSvg}=require('../build/packages/rf-visio/svg.js');
+test('all RF symbols render and labels are escaped',()=>{
+ let d=emptyDrawing();
+ for(const [i,kind] of Object.keys(symbols).entries()) d=addShape(d,{id:String(i),kind,x:i*80,y:10,width:60,height:40,label:'<script>&'});
+ const svg=renderSvg(d);
+ assert.equal((svg.match(/&lt;script&gt;&amp;/g)||[]).length,10);
+ assert.ok(!svg.includes('<script>'));
+});
+test('connector follows moved shape and is removed with endpoint',()=>{
+ let d=emptyDrawing();
+ for(const [id,x] of [['a',10],['b',200]]) d=addShape(d,{id,kind:'amplifier',x,y:20,width:60,height:40,label:id});
+ d=connect(d,{id:'wire',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
+ assert.ok(renderSvg(d).includes('M70 40 H135 V40 H200'));
+ const moved=moveShape(d,'b',300,80);
+ assert.ok(renderSvg(moved).includes('M70 40 H185 V100 H300'));
+ assert.equal(removeShape(moved,'b').connectors.length,0);
+ assert.equal(d.shapes[1].x,200);
+});
