@@ -47,3 +47,23 @@ export function marqueeSelection(d:Drawing,start:Point,end:Point):string[]{
  if(l===r||t===b)return [];
  return d.shapes.filter(s=>s.x>=l&&s.x+s.width<=r&&s.y>=t&&s.y+s.height<=b).map(s=>s.id);
 }
+
+export type Guide={axis:"x"|"y";position:number};
+export function guidedDrag(d:Drag,p:Point,grid:number,tolerance:number):{drawing:Drawing;guides:Guide[]}{
+ if(!Number.isFinite(tolerance)||tolerance<0)throw Error("Invalid snap tolerance");
+ const raw=previewDrag(d,p,0);
+ if(raw===d.base)return {drawing:raw,guides:[]};
+ const fallback=previewDrag(d,p,grid),ids=new Set(d.ids),moving=raw.shapes.filter(s=>ids.has(s.id)),fixed=raw.shapes.filter(s=>!ids.has(s.id));
+ const guides:Guide[]=[];const shift={x:0,y:0};
+ for(const axis of ["x","y"] as const){
+  const size=axis==="x"?"width":"height";
+  const anchors=(s:typeof moving[number])=>[s[axis],s[axis]+s[size]/2,s[axis]+s[size]];
+  let best=tolerance,match:number|undefined,delta=0;
+  if(tolerance>0)for(const a of moving)for(const b of fixed)for(const x of anchors(a))for(const y of anchors(b)){
+   const distance=Math.abs(y-x);if(distance<=best&&(match===undefined||distance<best)){best=distance;match=y;delta=y-x;}
+  }
+  if(match!==undefined){shift[axis]=delta;guides.push({axis,position:match});}
+  else shift[axis]=fallback.shapes.find(s=>s.id===d.id)![axis]-raw.shapes.find(s=>s.id===d.id)![axis];
+ }
+ return {drawing:{...raw,shapes:raw.shapes.map(s=>ids.has(s.id)?{...s,x:s.x+shift.x,y:s.y+shift.y}:s)},guides};
+}
