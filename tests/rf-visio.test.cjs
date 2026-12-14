@@ -341,3 +341,16 @@ test('reconnect preserves wire style and identity, rejects invalid and locked po
  assert.throws(()=>reconnectWire(setLocked(d,['b'],true),'w','to',e));
  assert.throws(()=>reconnectWire(setVisibility(d,['c'],false),'w','to',e));
 });
+
+test('nearest port respects transformed geometry, exclusion and visibility',()=>{
+ const {nearestPort}=require('../build/packages/rf-visio/interaction.js');
+ const {portPosition,setLocked,setVisibility}=require('../build/packages/rf-visio/drawing.js');
+ let d=addShape(emptyDrawing(),{id:'a',kind:'filter',x:10,y:20,width:40,height:20,label:'A',rotation:90});
+ const e={shapeId:'a',portId:'out'},p=portPosition(d,e);
+ assert.deepEqual(nearestPort(d,p,1),e);
+ assert.equal(nearestPort(d,p,1,e),null);
+ assert.equal(nearestPort(setLocked(d,['a'],true),p,1),null);
+ assert.equal(nearestPort(setVisibility(d,['a'],false),p,1),null);
+ assert.equal(nearestPort(d,{x:p.x+2,y:p.y},1),null);
+ assert.throws(()=>nearestPort(d,p,-1));
+});
