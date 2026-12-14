@@ -57,6 +57,15 @@ def fit(config, base_dir=None):
     full=slice(None)
     train=np.arange(len(f))%2==0
     hold=~train
+    partition_policy=config.get('partition_policy','interleaved-two-way')
+    require(partition_policy in ('interleaved-two-way','interleaved-three-way'), 'Unsupported partition policy')
+    selection=None
+    if partition_policy=='interleaved-three-way':
+        require(len(f)>=12,'At least twelve points for three-way partition')
+        groups=np.arange(len(f))%3
+        train=groups==0
+        selection=groups==1
+        hold=groups==2
     offset=np.array(config["offset_ps_loss_gohm_s_z0"],float)
     require(offset.shape==(3,) and np.isfinite(offset).all() and offset[0]>=0
             and offset[1]>=0 and offset[2]>0,"Explicit offset required")
@@ -266,6 +275,26 @@ def fit(config, base_dir=None):
                          scope="Training-only local constrained optimization; not global optimality"))
     primary_initial=partition_seed(train)
     opt=optimize_partition(train,primary_initial)
+    # Optional deterministic multistart: choose on selection frequencies only.
+    candidates=[]
+    if selection is not None:
+        starts=[primary_initial]
+        if config.get('multistart',False):
+            for factor in (0.5,2.0):
+                seed=primary_initial.copy()
+                if kind=='thru' or (len(free) and free[0]==0 and fixed_values is None):
+                    seed[0]*=factor
+                else:
+                    seed*=factor
+                starts.append(np.clip(seed,lower,upper))
+        solutions=[opt]+[optimize_partition(train,seed) for seed in starts[1:]]
+        for candidate in solutions:
+            delta=np.abs(model(candidate.x,selection)-observed[selection])
+            candidates.append(float(delta.max()))
+        chosen=min(range(len(solutions)),key=lambda i:(not solutions[i].success,candidates[i],i))
+        opt=solutions[chosen]
+        primary_initial=starts[chosen]
+
     modeled=model(opt.x)
     require(np.isfinite(modeled).all(),"Nonfinite fitted response")
     errors=np.abs(modeled-observed)
@@ -356,6 +385,9 @@ def fit(config, base_dir=None):
                 offset=dict(delayPs=float(offset[0]),lossGohmPerS=float(offset[1]),offsetZ0=float(offset[2])),
                 referenceZ0=z,parametersSI=params,minHz=float(f[0]),maxHz=float(f[-1]),
                 points=len(f),train_points=int(train.sum()),holdout_points=int(hold.sum()),
+                partition_policy=partition_policy,selection_points=int(selection.sum()) if selection is not None else 0,
+                selection_max=float(errors[selection].max()) if selection is not None else None,
+                candidate_selection_max=candidates,
                 train_max=float(errors[train].max()),holdout_max=float(errors[hold].max()),
                 maxError=maximum,rmsError=float(np.sqrt(np.mean(errors**2))),maxAllowedError=limit,
                 solver_success=bool(opt.success),solver_message=str(opt.message),nfev=int(opt.nfev),
