@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 import numpy as np
 from auto_characterize_cal_kit import automatic
-from calibration_engine import require, read_network, write_verified_touchstone
+from calibration_engine import require, read_network, write_verified_touchstone, solve
 import skrf as rf
 
 
@@ -77,6 +77,43 @@ def export_candidate_kit(result, destination):
                        standards=[dict(kind=c["kind"],source_sha256=r["source_sha256"],
                                        offset=r["offset"],parametersSI=r["parametersSI"]) for c,r in zip(cases,reports)]),
                   out,indent=2,allow_nan=False)
+
+
+def compare_solt_models(config, candidate_directory, output_directory):
+    """Compare two mature SOLT solves; candidate models are not qualified.
+
+    Baseline manifest supplies actual measured and characterized standards,
+    including explicit per-port assignments. Never infer port equivalence.
+    """
+    require(config.get("method")=="solt" and config.get("reflect_input")=="separate-s1p",
+            "Explicit separate-S1P SOLT manifest required")
+    require(len(config["known_reflect_pairs"])==3 and config["n_thrus"]==1,
+            "Expected Open, Short, Load in that order and one Thru")
+    require(config.get("candidate_reflect_order")==["open","short","load"],
+            "Explicit candidate role order required")
+    require(config.get("candidate_shared_port_evidence"),"Explicit shared-standard applicability evidence required")
+    candidate_directory=Path(candidate_directory).resolve()
+    manifest=json.loads((candidate_directory/"exploratory-kit.json").read_text())
+    require(manifest["physical_qualification"] is False,"Expected exploratory kit")
+    candidate=dict(config,known_grid="exact-subset",
+        known_reflect_pairs=[[str(candidate_directory/(kind+".s1p"))]*2 for kind in ("open","short","load")],
+        known_thrus=[str(candidate_directory/"thru.s2p")],
+        known_standard_evidence="Exploratory fitted models; "+config["candidate_shared_port_evidence"])
+    baseline,br=solve(config)
+    modeled,mr=solve(candidate)
+    require(np.array_equal(baseline.f,modeled.f) and np.array_equal(baseline.z0,modeled.z0),
+            "SOLT comparison grid mismatch")
+    require(all(br["valid"]) and all(mr["valid"]),"Invalid SOLT frequencies")
+    delta=np.abs(baseline.s-modeled.s)
+    require(np.isfinite(delta).all(),"Nonfinite SOLT difference")
+    output_directory=Path(output_directory)
+    output_directory.mkdir(parents=True,exist_ok=False)
+    report=dict(physical_qualification=False,scope="Model sensitivity versus characterized data-based SOLT, not independent DUT accuracy",
+                frequency_Hz=baseline.f.tolist(),max_abs_delta=float(delta.max()),
+                element_abs_delta=delta.tolist(),baseline=br,candidate=mr)
+    with (output_directory/"solt-model-comparison.json").open("x",encoding="utf-8") as out:
+        json.dump(report,out,indent=2,allow_nan=False)
+    return report
 
 
 def main():
