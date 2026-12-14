@@ -10,7 +10,7 @@ import skrf as rf
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
 from characterize_cal_kit import fit
-from auto_kit_batch import batch
+from auto_kit_batch import batch, export_candidate_kit
 from auto_characterize_cal_kit import automatic_subbands, automatic
 REV="0141813e80e4376f3129e9cd9efb169f536cc944"
 FILES={
@@ -177,6 +177,22 @@ with tempfile.TemporaryDirectory() as td:
  print(json.dumps(dict(dataset='Automatic SOLT candidate kit',standards=[
    dict(kind=x['kind'],accepted=x.get('report',{}).get('candidate_fit_accepted',False),
         maxError=x.get('report',{}).get('maxError'),reason=x.get('reason')) for x in kit])),flush=True)
+ if auto_result['solt_candidate_kit']['numerical_ready']:
+  export_dir=Path(td)/'automatic-solt-kit'
+  export_candidate_kit(dict(cases=[dict(x,status='candidate-pass') for x in kit]),export_dir)
+  manifest=json.loads((export_dir/'exploratory-kit.json').read_text())
+  assert not manifest['physical_qualification']
+  common=np.asarray(manifest['frequency_Hz'])
+  assert len(common)>=12
+  for x in kit:
+   r=x['report'];kind=x['kind']
+   model=rf.Network(str(export_dir/(kind+('.s2p' if kind=='thru' else '.s1p'))))
+   np.testing.assert_array_equal(model.f,common)
+   ix=np.searchsorted(r['frequency_Hz'],common)
+   ri=np.asarray(r['modeled_ri'])[ix]
+   np.testing.assert_allclose(model.s,ri[...,0]+1j*ri[...,1],rtol=1e-10,atol=1e-12)
+  auto_result['solt_candidate_kit']['export_verified_points']=len(common)
+  print(json.dumps(dict(dataset='Automatic SOLT kit export roundtrip',points=len(common),standards=4)),flush=True)
  auto_out=ROOT/'release'/'public-solt';auto_out.mkdir(parents=True,exist_ok=True)
  (auto_out/'kit-auto-full-band-reference.json').write_text(json.dumps(auto_result,indent=2,allow_nan=False))
  print(json.dumps(dict(dataset='Automatic Cal Kit full-band',**auto_result['counts'])),flush=True)
