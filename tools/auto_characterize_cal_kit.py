@@ -30,14 +30,16 @@ def select_order(reports, tolerance):
 def automatic(kind, source):
     require(kind in ("open","short","load","thru"), "Select standard kind")
     n, digest = read_network(source, 2 if kind == "thru" else 1)
-    f = n.f
-    require(len(f)>=12 and f[0]>0, "At least 12 positive frequency points required")
+    positive_indices = np.flatnonzero(n.f > 0)
+    f = n.f[positive_indices]
+    require(len(f)>=12, "At least 12 positive frequency points required")
     # Seed from the same every-third-index training partition as the fitter.
     z = float(n.z0[0,0].real)
     # Numerical search envelope only; phase aliasing remains possible.
     delay_max = float(1e12/(2*np.max(np.diff(f))))
     require(np.isfinite(delay_max) and delay_max>0, "Invalid delay search envelope")
-    g = n.s[::3,1,0] if kind=="thru" else n.s[::3,0,0]
+    seed_indices = positive_indices[::3]
+    g = n.s[seed_indices,1,0] if kind=="thru" else n.s[seed_indices,0,0]
     slope = np.polyfit(f[::3]-f[0], np.unwrap(np.angle(g)), 1)[0]
     delay = float(np.clip(-slope*1e12/(2*np.pi*(1 if kind=="thru" else 2)),0,delay_max))
     bounds = [[0.,0.,z/10],[delay_max,1e4,z*10]]
@@ -74,6 +76,11 @@ def automatic(kind, source):
         report["order_candidate_failures"] = failures
     else:
         _, report = fit(cfg)
+    require(np.array_equal(report["original_indices"], positive_indices)
+            and np.array_equal(report["frequency_Hz"], f), "Positive-frequency fit coverage mismatch")
+    report["frequency_coverage"] = dict(
+        original_points=len(n.f), modeled_positive_points=len(f),
+        excluded_dc_original_indices=np.flatnonzero(n.f == 0).tolist())
     # Selection frequencies choose the start; final holdout never chooses it.
     report["candidate_fit_accepted"]=report["accepted"]
     report["accepted"]=False

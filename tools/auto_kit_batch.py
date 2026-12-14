@@ -27,14 +27,20 @@ def batch(cases, base):
             entry["source_sha256"]=digest
             r=automatic(kind,path)
             require(r["source_sha256"]==digest,"Source changed during batch")
-            require(np.array_equal(n.f,np.asarray(r["frequency_Hz"])),"Full original grid required")
+            ix=np.flatnonzero(n.f > 0)
+            require(np.array_equal(ix,r["original_indices"])
+                    and np.array_equal(n.f[ix],r["frequency_Hz"]), "Full original positive-frequency grid required")
+            require(r["frequency_coverage"] == dict(
+                original_points=len(n.f), modeled_positive_points=len(ix),
+                excluded_dc_original_indices=np.flatnonzero(n.f == 0).tolist()),
+                "Frequency coverage mismatch")
             ri=np.asarray(r["modeled_ri"])
-            require(ri.shape==n.s.shape+(2,), "Invalid reconstructed shape")
-            err=np.abs(ri[...,0]+1j*ri[...,1]-n.s)
+            require(ri.shape==(len(ix), *n.s.shape[1:], 2), "Invalid reconstructed shape")
+            err=np.abs(ri[...,0]+1j*ri[...,1]-n.s[ix])
             require(np.isfinite(err).all(),"Nonfinite model error")
             require(np.isclose(err.max(),r["maxError"],rtol=1e-12,atol=1e-15),"Residual mismatch")
             entry.update(status="candidate-pass" if r["candidate_fit_accepted"] else "candidate-rejected",
-                         full_grid_max=float(err.max()),report=r)
+                         full_grid_max=float(err.max()),grid_scope="original_positive_frequencies",report=r)
         except (ValueError,RuntimeError,OSError,np.linalg.LinAlgError,FloatingPointError) as exc:
             entry.update(status="refused",reason=str(exc))
         results.append(entry)

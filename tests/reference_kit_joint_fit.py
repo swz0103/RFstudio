@@ -119,8 +119,17 @@ with tempfile.TemporaryDirectory() as td:
  auto_result=batch(auto_cases,Path(td))
  assert len(auto_result['cases'])==len(FILES)+1
  assert sum(auto_result['counts'].values())==len(FILES)+1
+ expected_points = dict(zip(FILES, (436, 436, 436, 162, 162)))
  for case in auto_result['cases']:
   assert case.get('source_sha256')
+  assert case['status'] != 'refused', case
+  positive_points = expected_points.get(case['source'], 436)
+  excluded = [0] if case['source'] in FILES else []
+  coverage = case['report']['frequency_coverage']
+  assert coverage == dict(original_points=positive_points+len(excluded),
+                          modeled_positive_points=positive_points,
+                          excluded_dc_original_indices=excluded), case['source']
+  assert case['report']['original_indices'] == list(range(len(excluded), coverage['original_points']))
   print(json.dumps({k:v for k,v in case.items() if k!='report'}),flush=True)
   if 'report' in case:
    assert not case['report']['accepted']
