@@ -207,3 +207,15 @@ test('group scale and reflection preserve transformed port relationships',()=>{
  }
  assert.throws(()=>scaleSelection(d,['a'],0));
 });
+
+test('group scale and mirror preserve transformed port relationships',()=>{
+ const {groupShapes,scaleSelection,mirrorSelection,portPosition}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();
+ for(const [id,x] of [['a',10],['b',50]])d=addShape(d,{id,kind:'filter',x,y:20,width:20,height:20,label:id,rotation:35});
+ d=groupShapes(d,['a','b'],'g');
+ const e={shapeId:'a',portId:'out'},p=portPosition(d,e);
+ const n=scaleSelection(d,['a'],2,{x:0,y:0}),q=portPosition(n,e);
+ assert.ok(Math.hypot(q.x-2*p.x,q.y-2*p.y)<1e-9);
+ const m=mirrorSelection(d,['a'],'x'),v=portPosition(m,e);
+ assert.ok(Math.abs(v.x+p.x-80)<1e-9&&Math.abs(v.y-p.y)<1e-9);
+});
