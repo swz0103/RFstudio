@@ -88,6 +88,24 @@ def automatic(kind, source):
         report["order_candidate_failures"] = failures
     else:
         _, report = fit(cfg)
+        if kind == "thru":
+            # Peak complex error is the acceptance metric. Compare the
+            # mature minimax training solver against least squares without
+            # using the final holdout for model selection.
+            try:
+                _, alternative = fit(dict(cfg, fit_objective="minimax-training", multistart=False))
+                def score_thru(r):
+                    identifiable = (r["solver_success"] and r["jacobian_rank"] == r["parameter_count"]
+                                    and r["jacobian_rcond"] >= np.sqrt(np.finfo(float).eps))
+                    return (not identifiable, r["selection_max"])
+                candidates = [report, alternative]
+                report = min(candidates, key=score_thru)
+                report["thru_objective_candidates"] = [
+                    dict(objective=name, selection_max=r["selection_max"], solver_success=r["solver_success"])
+                    for name,r in zip(("least-squares","minimax-training"),candidates)]
+                report["selected_thru_objective"] = "minimax-training" if report is alternative else "least-squares"
+            except (ValueError,RuntimeError,np.linalg.LinAlgError,FloatingPointError) as exc:
+                report["thru_objective_candidate_failure"] = str(exc)
         if kind == "load":
             # A matched, lossless offset is a nested instrument model.
             # Compare using selection points only, never final holdout.
