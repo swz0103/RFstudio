@@ -103,31 +103,12 @@ export function rotateSelection(d:Drawing,ids:readonly string[],angle:number):Dr
 }
 
 export function selectionBounds(d:Drawing,ids:readonly string[]){
- const set=new Set(expandGroups(d,ids)),bounds=d.shapes.filter(s=>set.has(s.id)).map(shapeBounds);
- if(!bounds.length)throw Error("Empty selection");
- const x=Math.min(...bounds.map(b=>b.x)),y=Math.min(...bounds.map(b=>b.y));
- return {x,y,width:Math.max(...bounds.map(b=>b.x+b.width))-x,height:Math.max(...bounds.map(b=>b.y+b.height))-y};
-}
-export function scaleSelection(d:Drawing,ids:readonly string[],factor:number):Drawing{
- if(!Number.isFinite(factor)||factor<=0)throw Error("Invalid scale");
- const set=new Set(expandGroups(d,ids)),b=selectionBounds(d,ids);
- return {...d,shapes:d.shapes.map(s=>{if(!set.has(s.id))return s;
- const n={...s,x:b.x+(s.x-b.x)*factor,y:b.y+(s.y-b.y)*factor,width:s.width*factor,height:s.height*factor};
- if(![n.x,n.y,n.width,n.height,n.x+n.width,n.y+n.height].every(Number.isFinite)||n.width<.01||n.height<.01)throw Error("Invalid scaled geometry");
- return n;})};
-}
-export function flipSelection(d:Drawing,ids:readonly string[],axis:"x"|"y"):Drawing{
- const set=new Set(expandGroups(d,ids)),b=selectionBounds(d,ids);
- return {...d,shapes:d.shapes.map(s=>!set.has(s.id)?s:axis==="x"?{...s,x:2*b.x+b.width-s.x-s.width,rotation:-(s.rotation??0)%360,flipX:!s.flipX}:{...s,y:2*b.y+b.height-s.y-s.height,rotation:-(s.rotation??0)%360,flipY:!s.flipY})};
-}
-
-export function selectionBounds(d:Drawing,ids:readonly string[]){
  const set=new Set(expandGroups(d,ids)),bs=d.shapes.filter(s=>set.has(s.id)).map(shapeBounds);
  if(!bs.length)throw Error("Empty selection");
  const x=Math.min(...bs.map(b=>b.x)),y=Math.min(...bs.map(b=>b.y));
  return {x,y,width:Math.max(...bs.map(b=>b.x+b.width))-x,height:Math.max(...bs.map(b=>b.y+b.height))-y};
 }
-export function scaleSelection(d:Drawing,ids:readonly string[],scale:number,anchor:{x:number;y:number}):Drawing{
+export function scaleSelection(d:Drawing,ids:readonly string[],scale:number,anchor=selectionBounds(d,ids)):Drawing{
  if(!Number.isFinite(scale)||scale<=0||![anchor.x,anchor.y].every(Number.isFinite))throw Error("Invalid scale");
  const set=new Set(expandGroups(d,ids));if(!set.size)throw Error("Empty selection");
  return {...d,shapes:d.shapes.map(s=>{if(!set.has(s.id))return s;const x=anchor.x+(s.x-anchor.x)*scale,y=anchor.y+(s.y-anchor.y)*scale,width=s.width*scale,height=s.height*scale;if(![x,y,width,height,x+width,y+height].every(Number.isFinite)||width<.01||height<.01)throw Error("Invalid scaled geometry");return {...s,x,y,width,height};})};
@@ -150,4 +131,18 @@ export function resizeSelectionCorner(d:Drawing,ids:readonly string[],corner:"nw
  const vx=hx*b.width,vy=hy*b.height;
  const scale=1+(delta.x*vx+delta.y*vy)/(vx*vx+vy*vy);
  return scaleSelection(d,ids,scale,{x:b.x+(hx<0?b.width:0),y:b.y+(hy<0?b.height:0)});
+}
+
+export function copySelection(d:Drawing,ids:readonly string[]):Drawing{
+ const set=new Set(expandGroups(d,ids));return {...emptyDrawing(),shapes:d.shapes.filter(s=>set.has(s.id)),connectors:d.connectors.filter(c=>set.has(c.from.shapeId)&&set.has(c.to.shapeId))};
+}
+export function pasteSelection(d:Drawing,clip:Drawing,newId:()=>string,dx=20,dy=20):{drawing:Drawing;ids:string[]}{
+ if(![dx,dy].every(Number.isFinite)||d.shapes.length+clip.shapes.length>2000||d.connectors.length+clip.connectors.length>4000)throw Error("Paste exceeds document limits");
+ const used=new Set([...d.shapes.map(s=>s.id),...d.connectors.map(c=>c.id),...d.shapes.flatMap(s=>s.groupId?[s.groupId]:[])]);
+ const fresh=()=>{const id=newId();if(!id||used.has(id))throw Error("Duplicate generated ID");used.add(id);return id;};
+ const ids=new Map<string,string>(),groups=new Map<string,string>();let next=d;
+ for(const s of clip.shapes){const id=fresh();ids.set(s.id,id);let groupId:string|undefined;if(s.groupId){if(!groups.has(s.groupId))groups.set(s.groupId,fresh());groupId=groups.get(s.groupId);}
+ next=addShape(next,{...s,id,x:s.x+dx,y:s.y+dy,...(groupId?{groupId}:{})});}
+ for(const c of clip.connectors){const from=ids.get(c.from.shapeId),to=ids.get(c.to.shapeId);if(!from||!to)throw Error("Invalid clipboard endpoint");next=connect(next,{...c,id:fresh(),from:{...c.from,shapeId:from},to:{...c.to,shapeId:to}});}
+ return {drawing:next,ids:[...ids.values()]};
 }
