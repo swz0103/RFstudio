@@ -110,11 +110,18 @@ with tempfile.TemporaryDirectory() as td:
       fixed={k:row["fixed"].get(k) for k in ("accepted","maxError","rejection_reasons","diagnostic")},
       joint={k:row["bounded_joint"].get(k) for k in ("accepted","maxError","rejection_reasons","diagnostic","offset","parametersSI")},
       seeded={k:row["seeded_joint"].get(k) for k in ("accepted","maxError","rejection_reasons","diagnostic","offset","parametersSI")})),flush=True)
+ name="Thru(ff)_101504.s2p"
+ url=f"https://raw.githubusercontent.com/ZiadHatab/srm-calibration/{REV}/Coaxial_40ghz_measurements/"+urllib.parse.quote(name)
+ with urllib.request.urlopen(url,timeout=60) as response:raw=response.read(2*1024*1024+1)
+ assert len(raw)<=2*1024*1024 and hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()=="643eeea65e8b2ba4d8a51e85402ece7d0ef5fff6"
+ (Path(td)/name).write_bytes(raw)
+ auto_cases.append(dict(kind="thru",source=name))
  auto_result=batch(auto_cases,Path(td))
- assert len(auto_result['cases'])==len(FILES)
- assert sum(auto_result['counts'].values())==len(FILES)
+ assert len(auto_result['cases'])==len(FILES)+1
+ assert sum(auto_result['counts'].values())==len(FILES)+1
  for case in auto_result['cases']:
   assert case.get('source_sha256')
+  print(json.dumps({k:v for k,v in case.items() if k!='report'}),flush=True)
   if 'report' in case:
    assert not case['report']['accepted']
    assert case['report']['maxAllowedError']==.01
