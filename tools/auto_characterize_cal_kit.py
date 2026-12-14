@@ -8,7 +8,8 @@ import argparse
 import json
 from pathlib import Path
 import numpy as np
-from calibration_engine import read_network, require
+from calibration_engine import read_network, require, write_verified_touchstone
+import skrf as rf
 from characterize_cal_kit import fit
 
 
@@ -17,13 +18,13 @@ def automatic(kind, source):
     n, digest = read_network(source, 2 if kind == "thru" else 1)
     f = n.f
     require(len(f)>=12 and f[0]>0, "At least 12 positive frequency points required")
-    # Seed from the same even-index training partition as the fitter.
+    # Seed from the same every-third-index training partition as the fitter.
     z = float(n.z0[0,0].real)
     # Numerical search envelope only; phase aliasing remains possible.
     delay_max = float(1e12/(2*np.max(np.diff(f))))
     require(np.isfinite(delay_max) and delay_max>0, "Invalid delay search envelope")
-    g = n.s[::2,1,0] if kind=="thru" else n.s[::2,0,0]
-    slope = np.polyfit(f[::2]-f[0], np.unwrap(np.angle(g)), 1)[0]
+    g = n.s[::3,1,0] if kind=="thru" else n.s[::3,0,0]
+    slope = np.polyfit(f[::3]-f[0], np.unwrap(np.angle(g)), 1)[0]
     delay = float(np.clip(-slope*1e12/(2*np.pi*(1 if kind=="thru" else 2)),0,delay_max))
     bounds = [[0.,0.,z/10],[delay_max,1e4,z*10]]
     cfg = dict(kind=kind,source=dict(path=str(Path(source).resolve()),sha256=digest),
@@ -37,9 +38,10 @@ def automatic(kind, source):
         cfg["reflection_offset_fit"]=dict(bounds=bounds,bounds_evidence="Exploratory numerical search envelope; not independent physical bounds")
         if kind in ("open","short"):
             cfg["order"]=1
+    cfg['partition_policy']='interleaved-three-way'
+    cfg['multistart']=True
     _, report = fit(cfg)
-    # The existing fitter uses interleaved holdout; no independent third
-    # partition or multistart selection is claimed in this initial entrypoint.
+    # Selection frequencies choose the start; final holdout never chooses it.
     report["candidate_fit_accepted"]=report["accepted"]
     report["accepted"]=False
     report["automatic_status"]="EXPLORATORY_ONLY"
@@ -54,8 +56,15 @@ def main():
     p.add_argument("kind",choices=["open","short","load","thru"])
     p.add_argument("source",type=Path)
     p.add_argument("output",type=Path)
+    p.add_argument('--reconstructed-directory',type=Path,help='Optional exploratory model SnP; never qualified kit')
     a=p.parse_args()
     report=automatic(a.kind,a.source)
+    if a.reconstructed_directory is not None:
+        require(report['candidate_fit_accepted'], 'Candidate rejected; no reconstructed SnP')
+        ri=np.asarray(report['modeled_ri'])
+        model=rf.Network(frequency=rf.Frequency.from_f(report['frequency_Hz'],unit='hz'),s=ri[...,0]+1j*ri[...,1],z0=report['referenceZ0'])
+        a.reconstructed_directory.mkdir(parents=True,exist_ok=False)
+        write_verified_touchstone(model,a.reconstructed_directory,'exploratory-model')
     with a.output.open("x",encoding="utf-8") as out:
         json.dump(report,out,indent=2,allow_nan=False)
 
