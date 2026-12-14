@@ -254,3 +254,15 @@ test('rename preserves shape identity, wires and history',()=>{
  assert.deepEqual(undo(apply(history(d),n)).present,d);
  assert.throws(()=>renameShape(d,'missing','x'));assert.throws(()=>renameShape(d,'a','x'.repeat(2001)));
 });
+
+test('hidden objects retain connections but disappear from export and selection',()=>{
+ const {setVisibility}=require('../build/packages/rf-visio/drawing.js');
+ const {hitShape,marqueeSelection}=require('../build/packages/rf-visio/interaction.js');
+ let d=emptyDrawing();for(const [id,x] of [['a',10],['b',50]])d=addShape(d,{id,kind:'filter',x,y:20,width:20,height:20,label:id==='a'?'HIDDEN_LABEL':'VISIBLE_LABEL'});
+ d=connect(d,{id:'w',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
+ const n=setVisibility(d,['a'],false);
+ assert.deepEqual(n.connectors,d.connectors);assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
+ assert.equal(hitShape(n,{x:20,y:30}),null);assert.deepEqual(marqueeSelection(n,{x:0,y:0},{x:100,y:100}),['b']);
+ assert.ok(!renderSvg(n).includes('HIDDEN_LABEL'));assert.ok(!renderSvg(n).includes('M30 30 H40 V30 H50'));
+ assert.ok(renderSvg(setVisibility(n,['a'],true)).includes('HIDDEN_LABEL'));
+});
