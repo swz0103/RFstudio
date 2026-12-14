@@ -192,7 +192,7 @@ test('group membership survives roundtrip and common rotation preserves spacing'
 });
 
 test('group scale and reflection preserve transformed port relationships',()=>{
- const {groupShapes,selectionBounds,scaleSelection,flipSelection,portPosition}=require('../build/packages/rf-visio/drawing.js');
+ const {groupShapes,selectionBounds,scaleSelection,mirrorSelection,portPosition}=require('../build/packages/rf-visio/drawing.js');
  let d=emptyDrawing();
  for(const [id,x] of [['a',10],['b',90]])d=addShape(d,{id,kind:'filter',x,y:20,width:40,height:20,label:id,rotation:35,flipY:true});
  d=groupShapes(d,['a','b'],'g');
@@ -201,7 +201,7 @@ test('group scale and reflection preserve transformed port relationships',()=>{
  const n=scaleSelection(d,['a'],2),q=portPosition(n,e);
  assert.ok(Math.hypot(q.x-(b.x+2*(p.x-b.x)),q.y-(b.y+2*(p.y-b.y)))<1e-9);
  for(const axis of ['x','y']){
- const f=flipSelection(d,['a'],axis),v=portPosition(f,e);
+ const f=mirrorSelection(d,['a'],axis),v=portPosition(f,e);
  assert.ok(Math.hypot(v.x-(axis==='x'?2*b.x+b.width-p.x:p.x),v.y-(axis==='y'?2*b.y+b.height-p.y:p.y))<1e-9);
  assert.deepEqual(f.connectors,d.connectors);
  }
@@ -229,4 +229,16 @@ test('group corner resize and stable z-order preserve identity',()=>{
  assert.deepEqual(selectionBounds(n,['a']),{x:10,y:20,width:120,height:40});
  assert.deepEqual(reorderShapes(d,['a'],'front').shapes.map(s=>s.id),['c','a','b']);
  assert.deepEqual(reorderShapes(d,['a'],'forward').shapes.map(s=>s.id),['c','a','b']);
+});
+
+test('clipboard remaps internal wires and excludes external wires',()=>{
+ const {groupShapes,copySelection,pasteSelection}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();for(const [id,x] of [['a',10],['b',50],['c',100]])d=addShape(d,{id,kind:'filter',x,y:20,width:20,height:20,label:id});
+ d=groupShapes(d,['a','b'],'g');
+ d=connect(d,{id:'ab',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
+ d=connect(d,{id:'bc',from:{shapeId:'b',portId:'out'},to:{shapeId:'c',portId:'in'}});
+ let i=0;const n=pasteSelection(d,copySelection(d,['a']),()=> 'new'+(++i));
+ assert.equal(n.drawing.shapes.length,5);assert.equal(n.drawing.connectors.length,3);
+ const wire=n.drawing.connectors[2];assert.ok(n.ids.includes(wire.from.shapeId)&&n.ids.includes(wire.to.shapeId));
+ assert.notEqual(n.drawing.shapes[3].groupId,'g');
 });
