@@ -4,22 +4,25 @@ import {beginDrag,previewDrag,finishDrag,Drag} from "../../packages/rf-visio/int
 import {renderSvg} from "../../packages/rf-visio/svg";
 import {download} from "./browser-export";
 export function initRfVisio():void {
- const panel=document.createElement("section");panel.className="panel";panel.id="rfVisioPanel";
- panel.innerHTML='<h2>RF Visio</h2><p>RF 工程繪圖 · 獨立文件</p><div class="tool-row"><select aria-label="RF 元件"></select><button data-add>新增元件</button><button data-delete>刪除</button><button data-undo>復原</button><button data-redo>重做</button><button data-connect>連接 Port</button><button data-save>儲存工程圖</button><button data-svg>匯出 SVG</button><label>開啟工程圖<input type="file" accept=".rfdiagram"></label></div><p role="status"></p><div data-canvas style="overflow:auto;touch-action:none;border:1px solid #aab7c6;background:white"></div>';
+ const panel=document.createElement("section");panel.className="panel";panel.id="rfVisioPanel";panel.tabIndex=-1;panel.hidden=true;
+ panel.innerHTML='<h2>RF Visio</h2><p>RF 工程繪圖 · 獨立文件</p><div class="tool-row"><select aria-label="RF 元件"></select><button data-zoomout>−</button><button data-zoomin>＋</button><button data-resetzoom>100%</button><button data-add>新增元件</button><button data-delete>刪除</button><button data-undo>復原</button><button data-redo>重做</button><button data-connect>連接 Port</button><button data-save>儲存工程圖</button><button data-svg>匯出 SVG</button><label>開啟工程圖<input type="file" accept=".rfdiagram"></label></div><p role="status"></p><div data-canvas style="overflow:auto;touch-action:none;border:1px solid #aab7c6;background:white"></div>';
  const root=document.getElementById("workspace");if(!root)return;
  root.append(panel);
  const nav=document.querySelector(".work-nav");const link=document.createElement("a");link.href="#rfVisioPanel";link.textContent="RF Visio";nav?.append(link);
  const canvas=panel.querySelector<HTMLElement>("[data-canvas]")!,select=panel.querySelector("select")!,status=panel.querySelector<HTMLElement>("[role=status]")!;
  for(const kind of Object.keys(symbols)){const o=document.createElement("option");o.value=kind;o.textContent=kind;select.append(o);}
- let h=history(),selected:string|null=null,drag:Drag|null=null,serial=0,from:Endpoint|null=null,connecting=false;
+ let zoom=1;let h=history(),selected:string|null=null,drag:Drag|null=null,serial=0,from:Endpoint|null=null,connecting=false;
  const id=()=>crypto.randomUUID?.()??Date.now().toString(36)+"-"+(++serial);
- const render=(d=h.present)=>{canvas.innerHTML=renderSvg(d);const svg=canvas.querySelector("svg")!;svg.style.display="block";svg.style.maxWidth="100%";svg.style.height="auto";
+ const render=(d=h.present)=>{canvas.innerHTML=renderSvg(d);const svg=canvas.querySelector("svg")!;svg.style.display="block";svg.style.maxWidth="none";svg.style.width=(1000*zoom)+"px";svg.style.height="auto";
  const s=d.shapes.find(s=>s.id===selected);if(s){const r=document.createElementNS("http://www.w3.org/2000/svg","rect");for(const [k,v] of Object.entries({x:s.x-4,y:s.y-4,width:s.width+8,height:s.height+8,fill:"none",stroke:"#3078d4","stroke-dasharray":"4 3","pointer-events":"none"}))r.setAttribute(k,String(v));svg.append(r);}
  if(connecting)for(const s of d.shapes)for(const p of symbols[s.kind]){const c=document.createElementNS("http://www.w3.org/2000/svg","circle");c.setAttribute("cx",String(s.x+p.x*s.width));c.setAttribute("cy",String(s.y+p.y*s.height));c.setAttribute("r","6");c.setAttribute("fill",from?.shapeId===s.id&&from.portId===p.id?"#e58b22":"#3078d4");c.dataset.shape=s.id;c.dataset.port=p.id;svg.append(c);}
  };
  const commit=(d:typeof h.present)=>{h=apply(h,d);render();};
  const point=(e:PointerEvent)=>{const r=canvas.querySelector("svg")!.getBoundingClientRect();return {x:(e.clientX-r.left)*1000/r.width,y:(e.clientY-r.top)*700/r.height};};
  const button=(key:string,fn:()=>void)=>{panel.querySelector<HTMLButtonElement>("[data-"+key+"]")!.onclick=()=>{try{fn()}catch(e){status.textContent=String(e)}};};
+ const setZoom=(z:number)=>{zoom=Math.max(.1,Math.min(8,z));render();status.textContent="縮放 "+Math.round(zoom*100)+"%";};
+ button("zoomout",()=>setZoom(zoom/1.25));button("zoomin",()=>setZoom(zoom*1.25));button("resetzoom",()=>setZoom(1));
+ canvas.addEventListener("wheel",e=>{if(!e.ctrlKey||drag)return;e.preventDefault();const rect=canvas.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top,old=zoom,sx=canvas.scrollLeft,sy=canvas.scrollTop;setZoom(zoom*(e.deltaY<0?1.25:.8));canvas.scrollLeft=(sx+x)*zoom/old-x;canvas.scrollTop=(sy+y)*zoom/old-y;},{passive:false});
  button("add",()=>{const kind=select.value as SymbolKind;selected=id();commit(addShape(h.present,{id:selected,kind,x:40+(h.present.shapes.length%8)*110,y:40+Math.floor(h.present.shapes.length/8)%6*100,width:80,height:55,label:kind}));});
  button("delete",()=>{if(selected){commit(removeShape(h.present,selected));selected=null;render();}});
  button("undo",()=>{h=undo(h);render();});button("redo",()=>{h=redo(h);render();});
