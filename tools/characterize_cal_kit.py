@@ -39,7 +39,13 @@ def fit(config, base_dir=None):
     proof=evidence(config["characterization_evidence"],"independent characterization evidence")
     plane=evidence(config["reference_plane_evidence"],"reference plane evidence")
     n,sha=read_network(config["source"],2 if kind=="thru" else 1,base_dir)
-    lo,hi=map(float,config["band_hz"])
+    band=config["band_hz"]
+    require(isinstance(band,list) and len(band)==2
+            and all(isinstance(v,(int,float)) and not isinstance(v,bool) and np.isfinite(v) for v in band),
+            "Explicit finite numeric fit band required")
+    lo,hi=map(float,band)
+    require(n.f[0]<=lo<=hi<=n.f[-1],
+            "Fit band outside characterized measurement bounds")
     limit=positive(config["max_abs_s_error"],"complex S error tolerance")
     require(limit<1 and np.isfinite([lo,hi]).all() and 0<lo<hi,
             "Explicit positive frequency band and tolerance required")
