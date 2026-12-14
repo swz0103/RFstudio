@@ -133,3 +133,17 @@ test('resize handles preserve opposite anchor and aspect ratio',()=>{
  assert.deepEqual([e.x,e.y,e.width,e.height],[10,10,120,60]);
  assert.equal(d.shapes[0].width,80);
 });
+
+test('orientation preserves port identity and document roundtrip',()=>{
+ const {orientShapes,portPosition}=require('../build/packages/rf-visio/drawing.js');
+ const {parseDrawing}=require('../build/packages/rf-visio/editor.js');
+ const {hitShape}=require('../build/packages/rf-visio/interaction.js');
+ const d=addShape(emptyDrawing(),{id:'a',kind:'filter',x:10,y:20,width:80,height:40,label:'A'});
+ const n=orientShapes(d,['a'],'rotate',90);
+ const p=portPosition(n,{shapeId:'a',portId:'out'});
+ assert.ok(Math.abs(p.x-50)<1e-9&&Math.abs(p.y-80)<1e-9);
+ assert.equal(hitShape(n,{x:50,y:75}),'a');
+ assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
+ const f=orientShapes(n,['a'],'flipX');
+ assert.ok(Math.abs(portPosition(f,{shapeId:'a',portId:'out'}).y)<1e-9);
+});
