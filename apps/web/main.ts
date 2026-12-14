@@ -9,6 +9,7 @@ import {sourceUsage} from '../../packages/app/source-management';
 import {applyOverview,overviewControl} from './overview-layout';
 import {type PlotView} from '../../packages/model/plot-view';
 import {renderPlotNavigation} from './plot-navigation';
+import {initRfVisio} from './rf-visio';
 import {initWorkspaceShell} from './workspace-shell';
 import {initNetworkAnalysis} from './network-analysis';
 import {renderProjectTree} from './project-tree';
@@ -310,5 +311,5 @@ refreshNetworkAnalysis=initNetworkAnalysis({sources:()=>workspace.sources,active
  const p:Plot={id:uid(),title:(kind==='gain'?'Gain':'Stability')+' · '+sourceLabel(s),kind:'xy',grid:'z',traces:(kind==='gain'?gainModes:stabilityModes).map((mode,i)=>({id:uid(),sourceId:id,param:'0,0',mode,projectionVersion:2,name:rfModeLabels[mode],color:palette[i%palette.length]})),markers:[]};
  if(!dispatchPlotCommand({type:'add',plot:p},p.id))return false;navigateWorkspace('#plotWorkspace');return true;
 }});
-initWorkspaceShell();
+initRfVisio();initWorkspaceShell();
 renderPlots();
