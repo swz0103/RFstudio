@@ -1,4 +1,4 @@
-import { Drawing, setGeometry, transformPoint, shapeBounds, wirePoints, symbols, portPosition, Endpoint } from "./drawing";
+import { Drawing, setGeometry, transformPoint, shapeBounds, wirePoints, routePoints, symbols, portPosition, Endpoint } from "./drawing";
 import { History, apply } from "./editor";
 export type Point={x:number;y:number};
 export type Viewport={x:number;y:number;zoom:number};
@@ -121,6 +121,6 @@ export function previewWireEndpoint(d:Drawing,id:string,side:"from"|"to",p:Point
  const fixed=w[side==="from"?"to":"from"];
  const target=nearestPort(d,p,tolerance,fixed);
  const moving=target?portPosition(d,target):p,anchor=portPosition(d,fixed);
- const a=side==="from"?moving:anchor,b=side==="from"?anchor:moving,mid=(a.x+b.x)/2;
- return {points:[a,{x:mid,y:a.y},{x:mid,y:b.y},b],target};
+ const a=side==="from"?moving:anchor,b=side==="from"?anchor:moving;
+ return {points:routePoints(a,b,w.bends),target};
 }
