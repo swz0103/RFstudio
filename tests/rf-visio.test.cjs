@@ -79,3 +79,17 @@ test('appearance roundtrip, batch patch and unsafe SVG color rejection',()=>{
  assert.throws(()=>styleShapes(d,['a'],{stroke:'url(https://example.com)'}));
  assert.throws(()=>styleShapes(d,['a'],{opacity:2}));
 });
+
+test('multi-selection drag preserves relative offsets and one undo',()=>{
+ const {beginDrag,previewDrag,finishDrag}=require('../build/packages/rf-visio/interaction.js');
+ const {history,undo}=require('../build/packages/rf-visio/editor.js');
+ let d=emptyDrawing();
+ for(const [id,x,y] of [['a',13,17],['b',86,49],['c',200,100]])d=addShape(d,{id,kind:'filter',x,y,width:30,height:20,label:id});
+ const drag=beginDrag(d,{x:15,y:19},['a','b']);
+ const p={x:32,y:32},preview=previewDrag(drag,p,10);
+ assert.deepEqual(preview.shapes.map(s=>[s.x,s.y]),[[30,30],[103,62],[200,100]]);
+ const h=finishDrag(history(d),drag,p,10);
+ assert.equal(h.past.length,1);
+ assert.deepEqual(undo(h).present,d);
+ assert.equal(previewDrag(drag,drag.start,10),d);
+});
