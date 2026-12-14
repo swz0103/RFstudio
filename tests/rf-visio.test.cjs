@@ -354,3 +354,19 @@ test('nearest port respects transformed geometry, exclusion and visibility',()=>
  assert.equal(nearestPort(d,{x:p.x+2,y:p.y},1),null);
  assert.throws(()=>nearestPort(d,p,-1));
 });
+
+test('endpoint preview snaps consistently without mutating drawing',()=>{
+ const {previewWireEndpoint}=require('../build/packages/rf-visio/interaction.js');
+ const {portPosition,wirePoints,reconnectWire}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();for(const [id,x,y] of [['a',10,20],['b',90,70],['c',150,120]])d=addShape(d,{id,kind:'filter',x,y,width:20,height:20,label:id});
+ d=connect(d,{id:'w',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
+ const before=JSON.stringify(d),target={shapeId:'c',portId:'in'},p=portPosition(d,target);
+ const preview=previewWireEndpoint(d,'w','to',p,2);
+ assert.deepEqual(preview.target,target);
+ const next=reconnectWire(d,'w','to',target);
+ assert.deepEqual(preview.points,wirePoints(next,next.connectors[0]));
+ assert.equal(JSON.stringify(d),before);
+ const free=previewWireEndpoint(d,'w','from',{x:300,y:400},2);
+ assert.equal(free.target,null);assert.deepEqual(free.points[0],{x:300,y:400});
+ assert.throws(()=>previewWireEndpoint(d,'missing','to',p,2));
+});
