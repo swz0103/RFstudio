@@ -113,3 +113,14 @@ export function nearestPort(d:Drawing,p:Point,tolerance:number,exclude?:Endpoint
  }}
  return result;
 }
+
+/** Transient endpoint preview: never mutates the document or history. */
+export function previewWireEndpoint(d:Drawing,id:string,side:"from"|"to",p:Point,tolerance:number):{points:Point[];target:Endpoint|null}{
+ const w=d.connectors.find(w=>w.id===id);
+ if(!w||(side!=="from"&&side!=="to"))throw Error("Invalid wire endpoint");
+ const fixed=w[side==="from"?"to":"from"];
+ const target=nearestPort(d,p,tolerance,fixed);
+ const moving=target?portPosition(d,target):p,anchor=portPosition(d,fixed);
+ const a=side==="from"?moving:anchor,b=side==="from"?anchor:moving,mid=(a.x+b.x)/2;
+ return {points:[a,{x:mid,y:a.y},{x:mid,y:b.y},b],target};
+}
