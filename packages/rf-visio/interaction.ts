@@ -46,7 +46,7 @@ export function marqueeSelection(d:Drawing,start:Point,end:Point):string[]{
  if(![start.x,start.y,end.x,end.y].every(Number.isFinite))throw Error("Invalid selection bounds");
  const l=Math.min(start.x,end.x),r=Math.max(start.x,end.x),t=Math.min(start.y,end.y),b=Math.max(start.y,end.y);
  if(l===r||t===b)return [];
- return d.shapes.filter(s=>s.x>=l&&s.x+s.width<=r&&s.y>=t&&s.y+s.height<=b).map(s=>s.id);
+ return d.shapes.filter(s=>[[0,0],[s.width,0],[0,s.height],[s.width,s.height]].every(([x,y])=>{const p=transformPoint(s,x,y);return p.x>=l-1e-9&&p.x<=r+1e-9&&p.y>=t-1e-9&&p.y<=b+1e-9;})).map(s=>s.id);
 }
 
 export type Guide={axis:"x"|"y";position:number};
