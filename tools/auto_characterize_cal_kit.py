@@ -88,46 +88,39 @@ def automatic(kind, source, *, _band=None):
                  rcond=r["jacobian_rcond"]) for r in reports]
         report["order_candidate_failures"] = failures
     else:
-        _, report = fit(cfg)
-        if kind == "thru":
-            # Peak complex error is the acceptance metric. Compare the
-            # mature minimax training solver against least squares without
-            # using the final holdout for model selection.
+        jobs=[("least-squares" if kind=="thru" else "joint",cfg)]
+        if kind=="thru":
+            jobs.append(("minimax-training",dict(cfg,fit_objective="minimax-training",multistart=False)))
+        else:
+            for name,loss_upper in (("matched",1e4),("matched-lossless",0.)):
+                jobs.append((name,dict(cfg,
+                    offset_ps_loss_gohm_s_z0=[max(delay,delay_max*1e-8),min(1.,loss_upper),z],
+                    reflection_offset_fit=dict(bounds=[[0.,0.,z],[delay_max,loss_upper,z]],
+                        bounds_evidence="Exploratory matched offset model; not independent geometry"))))
+        candidates=[]
+        failures=[]
+        for name,job in jobs:
             try:
-                _, alternative = fit(dict(cfg, fit_objective="minimax-training", multistart=False))
-                def score_thru(r):
-                    identifiable = (r["solver_success"] and r["jacobian_rank"] == r["parameter_count"]
-                                    and r["jacobian_rcond"] >= np.sqrt(np.finfo(float).eps))
-                    return (not identifiable, r["selection_max"])
-                candidates = [report, alternative]
-                report = min(candidates, key=score_thru)
-                report["thru_objective_candidates"] = [
-                    dict(objective=name, selection_max=r["selection_max"], solver_success=r["solver_success"])
-                    for name,r in zip(("least-squares","minimax-training"),candidates)]
-                report["selected_thru_objective"] = "minimax-training" if report is alternative else "least-squares"
+                candidates.append((name,fit(job)[1]))
             except (ValueError,RuntimeError,np.linalg.LinAlgError,FloatingPointError) as exc:
-                report["thru_objective_candidate_failure"] = str(exc)
-        if kind == "load":
-            # A matched, lossless offset is a nested instrument model.
-            # Compare using selection points only, never final holdout.
-            reduced = dict(cfg, offset_ps_loss_gohm_s_z0=[max(delay,delay_max*1e-8),0.,z],
-                reflection_offset_fit=dict(bounds=[[0.,0.,z],[delay_max,0.,z]],
-                    bounds_evidence="Exploratory matched lossless offset model; not independent geometry"))
-            try:
-                _, alternative = fit(reduced)
-                def score(r):
-                    identifiable = (r["solver_success"] and r["jacobian_rank"] == r["parameter_count"]
-                                    and r["jacobian_rcond"] >= np.sqrt(np.finfo(float).eps))
-                    return (not identifiable, r["selection_max"] > cfg["max_abs_s_error"],
-                            r["parameter_count"] if r["selection_max"] <= cfg["max_abs_s_error"] else r["selection_max"])
-                candidates = [report, alternative]
-                report = min(candidates,key=score)
-                report["load_model_candidates"] = [
-                    dict(model=name, selection_max=r["selection_max"], parameter_count=r["parameter_count"])
-                    for name,r in zip(("joint","matched-lossless"),candidates)]
-                report["selected_load_model"] = "matched-lossless" if report is alternative else "joint"
-            except (ValueError,RuntimeError,np.linalg.LinAlgError,FloatingPointError) as exc:
-                report["load_model_candidate_failure"] = str(exc)
+                failures.append(dict(model=name,reason=str(exc)))
+        require(bool(candidates),"All candidate models refused: "+json.dumps(failures))
+        def score(item):
+            _,r=item
+            identifiable=(r["solver_success"] and r["jacobian_rank"]==r["parameter_count"]
+                          and r["jacobian_rcond"]>=np.sqrt(np.finfo(float).eps))
+            if kind=="thru":
+                return (not identifiable,r["selection_max"])
+            meets=r["selection_max"]<=cfg["max_abs_s_error"]
+            return (not identifiable,not meets,r["parameter_count"] if meets else r["selection_max"],r["selection_max"])
+        selected,report=min(candidates,key=score)
+        prefix="thru_objective" if kind=="thru" else "load_model"
+        report[prefix+"_candidates"]=[
+            dict(**{("objective" if kind=="thru" else "model"):name},selection_max=r["selection_max"],
+                 solver_success=r["solver_success"],parameter_count=r["parameter_count"])
+            for name,r in candidates]
+        report["selected_"+prefix]=selected
+        report[prefix+"_candidate_failures"]=failures
     require(np.array_equal(report["original_indices"], positive_indices)
             and np.array_equal(report["frequency_Hz"], f), "Positive-frequency fit coverage mismatch")
     report["frequency_coverage"] = dict(
