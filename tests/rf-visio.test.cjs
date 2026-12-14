@@ -52,3 +52,16 @@ test('zoom preserves cursor world position and drag commits once',()=>{
  assert.throws(()=>finishDrag(committed,drag,{x:44,y:53},10));
  assert.equal(finishDrag(h,drag,{x:20,y:30},10),h);
 });
+
+const {alignShapes,distributeShapes}=require('../build/packages/rf-visio/arrange.js');
+test('alignment and equal gaps preserve unselected shapes and original drawing',()=>{
+ let d=emptyDrawing();
+ for(const [id,x,y,width] of [['a',10,20,20],['b',60,40,40],['c',180,60,30],['d',300,90,20]])d=addShape(d,{id,kind:'filter',x,y,width,height:20,label:id});
+ const ids=['a','b','c'];
+ const a=alignShapes(d,ids,'middle');
+ assert.deepEqual(a.shapes.map(s=>s.y),[40,40,40,90]);
+ const b=distributeShapes(d,ids,'horizontal');
+ assert.deepEqual(b.shapes.map(s=>s.x),[10,85,180,300]);
+ assert.equal(d.shapes[1].x,60);
+ assert.throws(()=>alignShapes(d,['a','missing'],'left'));
+});
