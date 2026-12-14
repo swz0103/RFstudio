@@ -276,8 +276,8 @@ def main():
                     valid_points=int(valid.sum()),within_published_interval=sum(q["within_published_interval"] for q in comparison),
                     max_abs_db=max((abs(q["residual_db"]) for q in comparison if q["residual_db"] is not None),default=None),
                     solved_phase_margin_deg=rec["line_condition"]["solved_phase_distance_from_180_deg"],
-                    gamma_per_m_ri=rec["gamma_per_m_ri"],characteristic_impedance_ri=rec["characteristic_impedance_ri"],
-                    effective_permittivity_ri=rec["effective_permittivity_ri"],
+                    gamma_per_m_ri=rec.get("gamma_per_m_ri"),characteristic_impedance_ri=rec.get("characteristic_impedance_ri"),
+                    effective_permittivity_ri=rec.get("effective_permittivity_ri"),
                     corrected_ri=rec["corrected_ri"],invalid_reasons=rec["invalid_reasons"],rows=comparison)
             pair_rows.append(pair)
         assert len(pair_rows)==len(line_sources)*(len(line_sources)-1)//2
