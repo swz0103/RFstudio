@@ -190,3 +190,20 @@ test('group membership survives roundtrip and common rotation preserves spacing'
  assert.ok(Math.abs(n.shapes[1].y-n.shapes[0].y-40)<1e-9);
  assert.deepEqual(ungroupShapes(n,['a']).shapes.map(s=>s.groupId),[undefined,undefined]);
 });
+
+test('group scale and reflection preserve transformed port relationships',()=>{
+ const {groupShapes,selectionBounds,scaleSelection,flipSelection,portPosition}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();
+ for(const [id,x] of [['a',10],['b',90]])d=addShape(d,{id,kind:'filter',x,y:20,width:40,height:20,label:id,rotation:35,flipY:true});
+ d=groupShapes(d,['a','b'],'g');
+ d=connect(d,{id:'w',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
+ const b=selectionBounds(d,['a']),e=d.connectors[0].from,p=portPosition(d,e);
+ const n=scaleSelection(d,['a'],2),q=portPosition(n,e);
+ assert.ok(Math.hypot(q.x-(b.x+2*(p.x-b.x)),q.y-(b.y+2*(p.y-b.y)))<1e-9);
+ for(const axis of ['x','y']){
+ const f=flipSelection(d,['a'],axis),v=portPosition(f,e);
+ assert.ok(Math.hypot(v.x-(axis==='x'?2*b.x+b.width-p.x:p.x),v.y-(axis==='y'?2*b.y+b.height-p.y:p.y))<1e-9);
+ assert.deepEqual(f.connectors,d.connectors);
+ }
+ assert.throws(()=>scaleSelection(d,['a'],0));
+});
