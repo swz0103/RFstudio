@@ -35,3 +35,20 @@ test('grid snapping, undo redo and divergent edit',()=>{
  assert.deepEqual(redo(undo(h)).present,h.present);
  assert.equal(apply(undo(h),snapMove(d,'a',60,60,10)).future.length,0);
 });
+
+const {worldPoint,zoomAt,hitShape,beginDrag,previewDrag,finishDrag}=require('../build/packages/rf-visio/interaction.js');
+test('zoom preserves cursor world position and drag commits once',()=>{
+ const v={x:20,y:30,zoom:2},p={x:100,y:110};
+ assert.deepEqual(worldPoint(p,zoomAt(v,p,4)),worldPoint(p,v));
+ let d=emptyDrawing();
+ for(const id of ['a','b'])d=addShape(d,{id,kind:'filter',x:10,y:20,width:60,height:40,label:id});
+ assert.equal(hitShape(d,{x:20,y:30}),'b');
+ const drag=beginDrag(d,{x:20,y:30}),h=history(d);
+ assert.equal(previewDrag(drag,{x:44,y:53},10).shapes[1].x,30);
+ assert.equal(h.present.shapes[1].x,10);
+ const committed=finishDrag(h,drag,{x:44,y:53},10);
+ assert.equal(committed.past.length,1);
+ assert.deepEqual(undo(committed).present,d);
+ assert.throws(()=>finishDrag(committed,drag,{x:44,y:53},10));
+ assert.equal(finishDrag(h,drag,{x:20,y:30},10),h);
+});
