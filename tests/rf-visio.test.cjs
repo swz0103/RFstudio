@@ -19,3 +19,19 @@ test('connector follows moved shape and is removed with endpoint',()=>{
  assert.equal(removeShape(moved,'b').connectors.length,0);
  assert.equal(d.shapes[1].x,200);
 });
+
+const {parseDrawing,snapMove,history,apply,undo,redo}=require('../build/packages/rf-visio/editor.js');
+test('validated document roundtrip and dangling connector rejection',()=>{
+ const d=addShape(emptyDrawing(),{id:'a',kind:'filter',x:10,y:20,width:60,height:40,label:'BPF'});
+ assert.deepEqual(parseDrawing(JSON.stringify(d)),d);
+ assert.throws(()=>parseDrawing(JSON.stringify({...d,connectors:[{id:'w',from:{shapeId:'a',portId:'out'},to:{shapeId:'missing',portId:'in'}}]})));
+});
+test('grid snapping, undo redo and divergent edit',()=>{
+ const d=addShape(emptyDrawing(),{id:'a',kind:'filter',x:10,y:20,width:60,height:40,label:'BPF'});
+ const h=apply(history(d),snapMove(d,'a',34,46,10));
+ assert.equal(h.present.shapes[0].x,30);
+ assert.equal(h.present.shapes[0].y,50);
+ assert.deepEqual(undo(h).present,d);
+ assert.deepEqual(redo(undo(h)).present,h.present);
+ assert.equal(apply(undo(h),snapMove(d,'a',60,60,10)).future.length,0);
+});
