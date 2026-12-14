@@ -274,7 +274,10 @@ def fit(config, base_dir=None):
                          slsqp_success=bool(q.success),iterations=int(q.nit),
                          scope="Training-only local constrained optimization; not global optimality"))
     primary_initial=partition_seed(train)
-    opt=optimize_partition(train,primary_initial)
+    opt=None
+    start_failures=[]
+    if selection is None:
+        opt=optimize_partition(train,primary_initial)
     # Optional deterministic multistart: choose on selection frequencies only.
     candidates=[]
     start_diagnostics=[]
@@ -303,7 +306,20 @@ def fit(config, base_dir=None):
             if not any(np.array_equal(seed,previous) for previous in unique):
                 unique.append(seed)
         starts=unique
-        solutions=[opt]+[optimize_partition(train,seed) for seed in starts[1:]]
+        solutions=[]
+        successful_starts=[]
+        for seed in starts:
+            try:
+                solution=optimize_partition(train,seed)
+                require(np.isfinite(solution.x).all() and np.isfinite(solution.jac).all(),"Nonfinite optimization result")
+                delta=np.abs(model(solution.x,selection)-observed[selection])
+                require(np.isfinite(delta).all(),"Nonfinite selection residual")
+                solutions.append(solution)
+                successful_starts.append(seed)
+            except (ValueError,RuntimeError,np.linalg.LinAlgError,FloatingPointError) as exc:
+                start_failures.append(dict(initial_scaled_variables=seed.tolist(),reason=str(exc)))
+        require(bool(solutions),"All optimization starts refused: "+str(start_failures))
+        starts=successful_starts
         for candidate in solutions:
             delta=np.abs(model(candidate.x,selection)-observed[selection])
             candidates.append(float(delta.max()))
@@ -412,7 +428,7 @@ def fit(config, base_dir=None):
                 points=len(f),train_points=int(train.sum()),holdout_points=int(hold.sum()),
                 partition_policy=partition_policy,selection_points=int(selection.sum()) if selection is not None else 0,
                 selection_max=float(errors[selection].max()) if selection is not None else None,
-                candidate_selection_max=candidates,candidate_start_diagnostics=start_diagnostics,
+                candidate_selection_max=candidates,candidate_start_diagnostics=start_diagnostics,candidate_start_failures=start_failures,
                 train_max=float(errors[train].max()),holdout_max=float(errors[hold].max()),
                 maxError=maximum,rmsError=float(np.sqrt(np.mean(errors**2))),maxAllowedError=limit,
                 solver_success=bool(opt.success),solver_message=str(opt.message),nfev=int(opt.nfev),
