@@ -11,6 +11,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
 from characterize_cal_kit import fit
 from auto_kit_batch import batch
+from auto_characterize_cal_kit import automatic_subbands
 REV="0141813e80e4376f3129e9cd9efb169f536cc944"
 FILES={
  "open(f)_101165.s1p":("open","df0b62dd407c24cf167f39791b75c488bcdc56dd",19),
@@ -134,6 +135,30 @@ with tempfile.TemporaryDirectory() as td:
   if 'report' in case:
    assert not case['report']['accepted']
    assert case['report']['maxAllowedError']==.01
+ subband_results=[]
+ for case in auto_result['cases']:
+  if case['status'] != 'candidate-rejected':
+   continue
+  source=Path(td)/case['source']
+  candidates=automatic_subbands(case['kind'],source)
+  assert len(candidates)==2
+  combined=[]
+  for candidate in candidates:
+   assert 'report' in candidate, candidate
+   r=candidate['report']
+   assert not r['accepted'] and r['maxAllowedError']==.01
+   assert r['source_sha256']==case['source_sha256']
+   combined.extend(r['original_indices'])
+   observed=np.asarray(r['observed_ri'])
+   modeled=np.asarray(r['modeled_ri'])
+   delta=modeled-observed
+   assert np.isclose(np.hypot(delta[...,0],delta[...,1]).max(),r['maxError'])
+   print(json.dumps(dict(dataset='Automatic Cal Kit subband',source=case['source'],
+     band_hz=candidate['band_hz'],points=r['points'],candidate_pass=r['candidate_fit_accepted'],
+     maxError=r['maxError'])),flush=True)
+  assert combined==case['report']['original_indices']
+  subband_results.append(dict(source=case['source'],candidates=candidates))
+ auto_result['subband_regression']=subband_results
  auto_out=ROOT/'release'/'public-solt';auto_out.mkdir(parents=True,exist_ok=True)
  (auto_out/'kit-auto-full-band-reference.json').write_text(json.dumps(auto_result,indent=2,allow_nan=False))
  print(json.dumps(dict(dataset='Automatic Cal Kit full-band',**auto_result['counts'])),flush=True)
