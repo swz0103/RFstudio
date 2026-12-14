@@ -18,7 +18,7 @@ export function initRfVisio():void {
  const id=()=>crypto.randomUUID?.()??Date.now().toString(36)+"-"+(++serial);
  const render=(d=h.present)=>{canvas.innerHTML=renderSvg(d);const svg=canvas.querySelector("svg")!;svg.style.display="block";svg.style.maxWidth="none";svg.style.width=(1000*zoom)+"px";svg.style.height="auto";
  selected=new Set([...selected].filter(id=>d.shapes.some(s=>s.id===id)));for(const s of d.shapes.filter(s=>selected.has(s.id))){const r=document.createElementNS("http://www.w3.org/2000/svg","rect");for(const [k,v] of Object.entries({x:s.x-4,y:s.y-4,width:s.width+8,height:s.height+8,fill:"none",stroke:"#3078d4","stroke-dasharray":"4 3","pointer-events":"none"}))r.setAttribute(k,String(v));svg.append(r);}
- syncStyle();
+ if(!drag)syncStyle();
  if(connecting)for(const s of d.shapes)for(const p of symbols[s.kind]){const c=document.createElementNS("http://www.w3.org/2000/svg","circle");c.setAttribute("cx",String(s.x+p.x*s.width));c.setAttribute("cy",String(s.y+p.y*s.height));c.setAttribute("r","6");c.setAttribute("fill",from?.shapeId===s.id&&from.portId===p.id?"#e58b22":"#3078d4");c.dataset.shape=s.id;c.dataset.port=p.id;svg.append(c);}
  };
  const commit=(d:typeof h.present)=>{h=apply(h,d);render();};
@@ -40,9 +40,9 @@ export function initRfVisio():void {
  button("svg",()=>download(new Blob([renderSvg(h.present)],{type:"image/svg+xml"}),"drawing.svg"));
  panel.querySelector<HTMLInputElement>('input[type="file"]')!.onchange=async e=>{try{const f=(e.target as HTMLInputElement).files?.[0];if(!f)return;if(f.size>5_000_000)throw Error("文件過大");const d=parseDrawing(await f.text());selected.clear();from=null;connecting=false;commit(d);}catch(e){status.textContent=String(e)}};
  canvas.onpointerdown=e=>{if(e.button!==0||drag)return;if(connecting){const t=e.target as SVGElement;if(!t.dataset.shape||!t.dataset.port)return;const to={shapeId:t.dataset.shape,portId:t.dataset.port};if(!from){from=to;render();}else{try{commit(connect(h.present,{id:id(),from,to}));from=null;render();}catch(e){status.textContent=String(e)}}return;}
- const candidate=beginDrag(h.present,point(e));if(e.ctrlKey||e.shiftKey||e.metaKey){if(candidate){if(selected.has(candidate.id))selected.delete(candidate.id);else selected.add(candidate.id);}render();return;}drag=candidate;selected=new Set(drag?[drag.id]:[]);if(drag)canvas.setPointerCapture(e.pointerId);render();};
+ const candidate=beginDrag(h.present,point(e),[...selected]);if(e.ctrlKey||e.shiftKey||e.metaKey){if(candidate){if(selected.has(candidate.id))selected.delete(candidate.id);else selected.add(candidate.id);}render();return;}drag=candidate;selected=new Set(drag?drag.ids:[]);if(drag)canvas.setPointerCapture(e.pointerId);render();};
  canvas.onpointermove=e=>{if(drag&&canvas.hasPointerCapture(e.pointerId))render(previewDrag(drag,point(e),10));};
  canvas.onpointerup=e=>{if(!drag||!canvas.hasPointerCapture(e.pointerId))return;try{h=finishDrag(h,drag,point(e),10);}catch(e){status.textContent=String(e)}finally{drag=null;render();}};
- canvas.onpointercancel=()=>{drag=null;render();};canvas.onlostpointercapture=()=>{if(drag){drag=null;render();}};
+ canvas.onpointercancel=e=>{if(canvas.hasPointerCapture(e.pointerId)){drag=null;render();}};canvas.onlostpointercapture=()=>{if(drag){drag=null;render();}};
  render();
 }
