@@ -54,6 +54,7 @@ def fit(config, base_dir=None):
     f=n.f[ix]; observed=n.s[ix]
     z=float(n.z0[0,0].real)
     freq=rf.Frequency.from_f(f,unit="hz")
+    full=slice(None)
     train=np.arange(len(f))%2==0
     hold=~train
     offset=np.array(config["offset_ps_loss_gohm_s_z0"],float)
@@ -79,8 +80,8 @@ def fit(config, base_dir=None):
         scales=np.maximum(np.abs(offset),[1.,1.,1.])
         initial=offset/scales
         lower,upper=bounds/scales
-        def model(x):
-            return line(freq,x*scales,z).s
+        def model(x, partition=full):
+            return line(rf.Frequency.from_f(f[partition],unit="hz"),x*scales,z).s
         parameter_names=["delay_ps","loss_gohm_s","offset_z0"]
     else:
         if offset_fit is None:
@@ -100,10 +101,11 @@ def fit(config, base_dir=None):
             o[free]=x[:len(free)]*offset_scales[free]
             return o,x[len(free):]
         fixed=line(freq,offset,z) if not len(free) else None
-        def terminated(x,g):
+        def terminated(x,g,partition):
             o,_=unpack(x)
-            fixture=fixed if fixed is not None else line(freq,o,z)
-            return rf.connect(fixture,1,rf.Network(frequency=freq,s=g[:,None,None],z0=z),0).s
+            selected=rf.Frequency.from_f(f[partition],unit="hz")
+            fixture=fixed[partition] if fixed is not None else line(selected,o,z)
+            return rf.connect(fixture,1,rf.Network(frequency=selected,s=g[:,None,None],z0=z),0).s
         if kind in ("open","short"):
             order=config["order"]
             require(isinstance(order,int) and not isinstance(order,bool) and 0<=order<=3,
@@ -112,20 +114,20 @@ def fit(config, base_dir=None):
             xfreq=(2*f-f[0]-f[-1])/(f[-1]-f[0])
             initial=np.zeros(order+1)
             lower=np.full(order+1,-np.inf);upper=-lower
-            def model(x):
+            def model(x, partition=full):
                 _,termination=unpack(x)
-                value=unit*np.polynomial.polynomial.polyval(xfreq,termination)
-                q=1j*2*np.pi*f*value*(z if kind=="open" else 1/z)
+                value=unit*np.polynomial.polynomial.polyval(xfreq[partition],termination)
+                q=1j*2*np.pi*f[partition]*value*(z if kind=="open" else 1/z)
                 g=(1-q)/(1+q) if kind=="open" else (q-1)/(q+1)
-                return terminated(x,g)
+                return terminated(x,g,partition)
             parameter_names=[("C" if kind=="open" else "L")+str(i) for i in range(order+1)]
         else:
             initial=np.array([1.,0.]);lower=np.array([0.,-np.inf]);upper=np.array([np.inf,np.inf])
-            def model(x):
+            def model(x, partition=full):
                 _,termination=unpack(x)
                 Z=z*complex(*termination)
-                g=np.full(len(f),(Z-z)/(Z+z),complex)
-                return terminated(x,g)
+                g=np.full(len(f[partition]),(Z-z)/(Z+z),complex)
+                return terminated(x,g,partition)
             parameter_names=["loadRealOhm","loadImagOhm"]
         termination_names=parameter_names.copy()
         if len(free):
@@ -153,7 +155,7 @@ def fit(config, base_dir=None):
         initial=np.clip(initial,lower,upper)
 
     def residual(x, partition=train):
-        r=(model(x)[partition]-observed[partition]).ravel()
+        r=(model(x,partition)-observed[partition]).ravel()
         require(np.isfinite(r).all(),"Nonfinite model residual")
         return np.concatenate((r.real,r.imag))
 
