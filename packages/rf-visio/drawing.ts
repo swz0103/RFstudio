@@ -53,3 +53,11 @@ export function styleShapes(d:Drawing,ids:readonly string[],patch:Partial<ShapeS
  if(!set.size||[...set].some(id=>!d.shapes.some(s=>s.id===id)))throw Error("Invalid selection");
  return {...d,shapes:d.shapes.map(s=>set.has(s.id)?{...s,style:validateStyle({...defaultStyle,...s.style,...patch})}:s)};
 }
+
+export function setGeometry(d:Drawing,id:string,patch:Partial<Pick<Shape,"x"|"y"|"width"|"height">>,lockAspect=false):Drawing{
+ const s=d.shapes.find(s=>s.id===id);if(!s)throw Error("Unknown shape");
+ const n={...s,x:patch.x??s.x,y:patch.y??s.y,width:patch.width??s.width,height:patch.height??s.height};
+ if(lockAspect){if(patch.width!==undefined)n.height=s.height*n.width/s.width;else if(patch.height!==undefined)n.width=s.width*n.height/s.height;}
+ if(![n.x,n.y,n.width,n.height,n.x+n.width,n.y+n.height].every(Number.isFinite)||n.width<=0||n.height<=0)throw Error("Invalid geometry");
+ return {...d,shapes:d.shapes.map(s=>s.id===id?n:s)};
+}
