@@ -113,3 +113,13 @@ test('smart snap aligns edges and preserves group offsets',()=>{
  assert.equal(result.guides.length,2);
  assert.equal(guidedDrag(drag,drag.start,10,6).drawing,d);
 });
+
+test('geometry inspector preserves aspect ratio and rejects invalid dimensions',()=>{
+ const {setGeometry,portPosition}=require('../build/packages/rf-visio/drawing.js');
+ const d=addShape(emptyDrawing(),{id:'a',kind:'filter',x:10,y:20,width:80,height:40,label:'A'});
+ const n=setGeometry(d,'a',{width:120},true);
+ assert.equal(n.shapes[0].height,60);
+ assert.deepEqual(portPosition(n,{shapeId:'a',portId:'out'}),{x:130,y:50});
+ assert.equal(d.shapes[0].width,80);
+ assert.throws(()=>setGeometry(d,'a',{height:0}));
+});
