@@ -154,6 +154,39 @@ def fit(config, base_dir=None):
         require(np.all(lower<upper),"Termination bounds conflict with physical constraints")
         initial=np.clip(initial,lower,upper)
 
+    # Remove independently fixed termination coordinates from the solver.
+    fixed_values=config.get("fixed_termination_scaled_values")
+    fixed_evidence=None
+    if fixed_values is not None:
+        require(kind!="thru" and isinstance(fixed_values,dict) and bool(fixed_values),
+                "Fixed termination values require a reflection standard")
+        require(initialization=="explicit-default","Fixed termination coordinates require explicit-default initialization")
+        fixed_evidence=evidence(config["fixed_termination_evidence"],"independent fixed termination evidence")
+        require(set(fixed_values)<=set(termination_names),"Unknown fixed termination parameter")
+        require(all(isinstance(v,(int,float)) and not isinstance(v,bool) and np.isfinite(v)
+                    for v in fixed_values.values()),"Finite fixed termination values required")
+        template=initial.copy()
+        locked=np.array([parameter_names.index(k) for k in fixed_values],dtype=int)
+        template[locked]=list(fixed_values.values())
+        require(np.all(template[locked]>=lower[locked]) and np.all(template[locked]<=upper[locked]),
+                "Fixed termination values outside bounds")
+        active=np.array([i for i in range(len(initial)) if i not in locked],dtype=int)
+        require(len(active)>0,"At least one free parameter required")
+        original_model=model
+        def expand(x):
+            v=template.copy()
+            v[active]=x
+            return v
+        def model(x, partition=full):
+            return original_model(expand(x),partition)
+        # Original model closures resolve unpack dynamically; keep unpack
+        # unchanged during model evaluation, expand only for report extraction.
+        initial=initial[active]
+        lower,upper=lower[active],upper[active]
+        parameter_names=[parameter_names[i] for i in active]
+    else:
+        def expand(x): return x
+
     def residual(x, partition=train):
         r=(model(x,partition)-observed[partition]).ravel()
         require(np.isfinite(r).all(),"Nonfinite model residual")
@@ -240,7 +273,7 @@ def fit(config, base_dir=None):
     if kind=="thru":
         offset=opt.x*scales; params={}
     else:
-        offset,termination=unpack(opt.x)
+        offset,termination=unpack(expand(opt.x))
         if kind=="load":
             params=dict(loadRealOhm=float(z*termination[0]),loadImagOhm=float(z*termination[1]))
         else:
@@ -264,7 +297,7 @@ def fit(config, base_dir=None):
         # coefficient comparisons can be sensitive to extrapolation to DC.
         def instrument_values(x):
             if kind=="thru":return dict(zip(parameter_names,(x*scales).tolist()))
-            o,termination=unpack(x)
+            o,termination=unpack(expand(x))
             v=dict(zip(offset_names,o.tolist())) if len(free) else {}
             if kind=="load":v.update(zip(termination_names,(z*termination).tolist()))
             else:
@@ -331,6 +364,7 @@ def fit(config, base_dir=None):
                     scope="Local normalized residual Jacobian column cosine; not parameter covariance or physical uncertainty"),
                 termination_scaled_bounds=termination_bounds,termination_bounds_evidence=termination_bounds_evidence,
                 termination_scaled_basis=("centered polynomial on [-1,1], fF" if kind=="open" else "centered polynomial on [-1,1], pH" if kind=="short" else "load impedance divided by reference Z0" if kind=="load" else None),
+                fixed_termination_scaled_values=fixed_values,fixed_termination_evidence=fixed_evidence,
                 physical_parameter_status="NOT_INDEPENDENTLY_VALIDATED",
                 accepted=accepted,frequency_Hz=f.tolist(),original_indices=ix.tolist(),
                 observed_ri=complex_json(observed),modeled_ri=complex_json(modeled),
