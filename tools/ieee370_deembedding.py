@@ -7,11 +7,13 @@ import json
 from pathlib import Path
 import numpy as np
 import skrf as rf
-from skrf.calibration.deembedding import IEEEP370_SE_NZC_2xThru
+from skrf.calibration.deembedding import IEEEP370_SE_NZC_2xThru, IEEEP370_SE_ZC_2xThru
 from calibration_engine import read_network, require, write_verified_touchstone
 
 def solve(config, base=None):
-    require(set(config)=={"two_x_thru","fixture_dut_fixture"}, "Expected two measured S2P sources")
+    require(set(config) in ({"two_x_thru","fixture_dut_fixture"}, {"two_x_thru","fixture_dut_fixture","method"}), "Expected two measured S2P sources and optional method")
+    method=config.get("method","nzc")
+    require(method in ("nzc","zc"), "Select nzc or zc")
     thru, th = read_network(config["two_x_thru"],2,base)
     fdf, dh = read_network(config["fixture_dut_fixture"],2,base)
     require(th != dh, "DUT measurement must be distinct from 2xThru")
@@ -21,7 +23,9 @@ def solve(config, base=None):
     step=np.diff(thru.f)
     require(np.allclose(step,step[0],rtol=1e-8,atol=0) and np.isclose(thru.f[0],step[0],rtol=1e-8,atol=0),
             "Uniform harmonic grid required; no implicit resampling")
-    engine=IEEEP370_SE_NZC_2xThru(thru,z0=float(thru.z0[0,0].real))
+    z0=float(thru.z0[0,0].real)
+    engine=(IEEEP370_SE_NZC_2xThru(thru,z0=z0) if method=="nzc"
+            else IEEEP370_SE_ZC_2xThru(thru,fdf,z0=z0))
     corrected=engine.deembed(fdf)
     residual=engine.deembed(thru)
     ideal=np.zeros_like(residual.s)
@@ -30,12 +34,13 @@ def solve(config, base=None):
             and np.array_equal(residual.f,thru.f) and np.isfinite(corrected.s).all()
             and np.isfinite(residual.s).all(), "Invalid deembedding result")
     delta=np.max(np.abs(residual.s-ideal),axis=(1,2))
-    report=dict(method="IEEE370-SE-NZC-2xThru",engine="scikit-rf",version=rf.__version__,
+    report=dict(method=f"IEEE370-SE-{method.upper()}-2xThru",engine="scikit-rf",version=rf.__version__,
                 source_sha256=dict(two_x_thru=th,fixture_dut_fixture=dh),
                 frequency_Hz=fdf.f.tolist(),self_deembed_max_abs_delta=delta.tolist(),
                 maximum_self_deembed_delta=float(delta.max()),
                 physical_qualification=False,
-                scope="Exploratory engineering result; self-deembedding is not independent DUT validation")
+                scope="Exploratory engineering result; self-deembedding is not independent DUT validation",
+                impedance_correction_uses_fdf=method=="zc")
     return corrected,report
 
 def main():
