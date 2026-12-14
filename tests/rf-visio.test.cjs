@@ -291,3 +291,14 @@ test('label typography persists, renders and rejects unsafe values',()=>{
  const old=addShape(emptyDrawing(),{...d.shapes[0],style:legacy});
  assert.deepEqual(parseDrawing(JSON.stringify(old)),old);
 });
+
+test('wire appearance roundtrip and safe arrow rendering',()=>{
+ const {styleWire}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();for(const [id,x] of [['a',10],['b',50]])d=addShape(d,{id,kind:'filter',x,y:20,width:20,height:20,label:id});
+ d=connect(d,{id:'w',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
+ const n=styleWire(d,'w',{stroke:'#123456',strokeWidth:3,lineType:'dash',opacity:.5,startArrow:true,endArrow:true});
+ assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
+ const svg=renderSvg(n);assert.ok(svg.includes('stroke="#123456"'));assert.ok(svg.includes('stroke-dasharray="8 5"'));assert.equal((svg.match(/M0 0 L-8 -4 L-8 4 Z/g)||[]).length,2);
+ assert.throws(()=>styleWire(d,'w',{stroke:'url(evil)'}));assert.throws(()=>styleWire(d,'w',{opacity:2}));
+ assert.deepEqual(undo(apply(history(d),n)).present,d);
+});
