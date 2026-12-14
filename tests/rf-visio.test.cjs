@@ -123,3 +123,13 @@ test('geometry inspector preserves aspect ratio and rejects invalid dimensions',
  assert.equal(d.shapes[0].width,80);
  assert.throws(()=>setGeometry(d,'a',{height:0}));
 });
+
+test('resize handles preserve opposite anchor and aspect ratio',()=>{
+ const {resizeShape}=require('../build/packages/rf-visio/interaction.js');
+ const d=addShape(emptyDrawing(),{id:'a',kind:'filter',x:10,y:20,width:80,height:40,label:'A'});
+ const n=resizeShape(d,'a','nw',{x:-40,y:-20},true).shapes[0];
+ assert.deepEqual([n.x,n.y,n.width,n.height],[-30,0,120,60]);
+ const e=resizeShape(d,'a','e',{x:40,y:0},true).shapes[0];
+ assert.deepEqual([e.x,e.y,e.width,e.height],[10,10,120,60]);
+ assert.equal(d.shapes[0].width,80);
+});
