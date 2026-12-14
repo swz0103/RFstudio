@@ -19,7 +19,7 @@ export function validateStyle(value:unknown):ShapeStyle{
  if(!color(s.stroke)||!color(s.textColor)||!(s.fill==="none"||color(s.fill))||!["solid","dash","dot"].includes(s.lineType)||!Number.isFinite(s.strokeWidth)||s.strokeWidth<.25||s.strokeWidth>20||!Number.isFinite(s.opacity)||s.opacity<0||s.opacity>1||!Number.isFinite(s.fontSize)||s.fontSize<6||s.fontSize>96)throw Error("Invalid style");
  return {stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,fill:s.fill,opacity:s.opacity,fontSize:s.fontSize,textColor:s.textColor};
 }
-export type Shape = {id:string; kind:SymbolKind; x:number; y:number; width:number; height:number; label:string;style?:ShapeStyle};
+export type Shape = {id:string; kind:SymbolKind; x:number; y:number; width:number; height:number; label:string;style?:ShapeStyle;rotation?:number;flipX?:boolean;flipY?:boolean};
 export type Endpoint = {shapeId:string; portId:string};
 export type Connector = {id:string; from:Endpoint; to:Endpoint};
 export type Drawing = {version:1; shapes:Shape[]; connectors:Connector[]};
@@ -29,9 +29,10 @@ export function portPosition(d:Drawing,e:Endpoint): {x:number;y:number} {
  if(!s) throw new Error("Unknown shape");
  const p=symbols[s.kind].find(p=>p.id===e.portId);
  if(!p) throw new Error("Unknown port");
- return {x:s.x+p.x*s.width,y:s.y+p.y*s.height};
+ return transformPoint(s,p.x*s.width,p.y*s.height);
 }
 export function addShape(d:Drawing,s:Shape):Drawing {
+ if((s.rotation!==undefined&&!Number.isFinite(s.rotation))||(s.flipX!==undefined&&typeof s.flipX!=='boolean')||(s.flipY!==undefined&&typeof s.flipY!=='boolean'))throw Error('Invalid transform');
  if(!s.id || d.shapes.some(x=>x.id===s.id)||!Object.prototype.hasOwnProperty.call(symbols,s.kind)||![s.x,s.y,s.width,s.height].every(Number.isFinite)||s.width<=0||s.height<=0) throw new Error("Invalid shape");
  return {...d,shapes:[...d.shapes,{...s,...(s.style===undefined?{}:{style:validateStyle(s.style)})}]};
 }
@@ -60,4 +61,15 @@ export function setGeometry(d:Drawing,id:string,patch:Partial<Pick<Shape,"x"|"y"
  if(lockAspect){if(patch.width!==undefined)n.height=s.height*n.width/s.width;else if(patch.height!==undefined)n.width=s.width*n.height/s.height;}
  if(![n.x,n.y,n.width,n.height,n.x+n.width,n.y+n.height].every(Number.isFinite)||n.width<=0||n.height<=0)throw Error("Invalid geometry");
  return {...d,shapes:d.shapes.map(s=>s.id===id?n:s)};
+}
+
+export function transformPoint(s:Shape,x:number,y:number,inverse=false):{x:number;y:number}{
+ const a=(s.rotation??0)*Math.PI/180,c=Math.cos(a),q=Math.sin(a),fx=s.flipX?-1:1,fy=s.flipY?-1:1;
+ if(inverse){const u=x-s.x-s.width/2,v=y-s.y-s.height/2;return {x:(c*u+q*v)*fx+s.width/2,y:(-q*u+c*v)*fy+s.height/2};}
+ const u=(x-s.width/2)*fx,v=(y-s.height/2)*fy;
+ return {x:s.x+s.width/2+c*u-q*v,y:s.y+s.height/2+q*u+c*v};
+}
+export function orientShapes(d:Drawing,ids:readonly string[],action:"rotate"|"flipX"|"flipY",angle=90):Drawing{
+ const set=new Set(ids);if(!set.size||[...set].some(id=>!d.shapes.some(s=>s.id===id))||!Number.isFinite(angle))throw Error("Invalid orientation");
+ return {...d,shapes:d.shapes.map(s=>!set.has(s.id)?s:action==="rotate"?{...s,rotation:((s.rotation??0)+angle)%360}:action==="flipX"?{...s,flipX:!s.flipX}:{...s,flipY:!s.flipY})};
 }
