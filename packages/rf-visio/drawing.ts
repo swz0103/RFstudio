@@ -19,7 +19,7 @@ export function validateStyle(value:unknown):ShapeStyle{
  if(!color(s.stroke)||!color(s.textColor)||!(s.fill==="none"||color(s.fill))||!["solid","dash","dot"].includes(s.lineType)||!Number.isFinite(s.strokeWidth)||s.strokeWidth<.25||s.strokeWidth>20||!Number.isFinite(s.opacity)||s.opacity<0||s.opacity>1||!Number.isFinite(s.fontSize)||s.fontSize<6||s.fontSize>96)throw Error("Invalid style");
  return {stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,fill:s.fill,opacity:s.opacity,fontSize:s.fontSize,textColor:s.textColor};
 }
-export type Shape = {id:string; kind:SymbolKind; x:number; y:number; width:number; height:number; label:string;style?:ShapeStyle;rotation?:number;flipX?:boolean;flipY?:boolean;groupId?:string;hidden?:boolean};
+export type Shape = {id:string; kind:SymbolKind; x:number; y:number; width:number; height:number; label:string;style?:ShapeStyle;rotation?:number;flipX?:boolean;flipY?:boolean;groupId?:string;hidden?:boolean;locked?:boolean};
 export type Endpoint = {shapeId:string; portId:string};
 export type Connector = {id:string; from:Endpoint; to:Endpoint};
 export type Drawing = {version:1; shapes:Shape[]; connectors:Connector[]};
@@ -32,6 +32,7 @@ export function portPosition(d:Drawing,e:Endpoint): {x:number;y:number} {
  return transformPoint(s,p.x*s.width,p.y*s.height);
 }
 export function addShape(d:Drawing,s:Shape):Drawing {
+ if(s.locked!==undefined&&typeof s.locked!=='boolean')throw Error('Invalid lock');
  if(s.hidden!==undefined&&typeof s.hidden!=='boolean')throw Error('Invalid visibility');
  if(s.groupId!==undefined&&(typeof s.groupId!=='string'||!s.groupId||s.groupId.length>128))throw Error('Invalid group');
  if((s.rotation!==undefined&&!Number.isFinite(s.rotation))||(s.flipX!==undefined&&typeof s.flipX!=='boolean')||(s.flipY!==undefined&&typeof s.flipY!=='boolean'))throw Error('Invalid transform');
@@ -156,4 +157,15 @@ export function renameShape(d:Drawing,id:string,label:string):Drawing{
 export function setVisibility(d:Drawing,ids:readonly string[],visible:boolean):Drawing{
  const set=new Set(expandGroups(d,ids));if(!set.size||typeof visible!=="boolean")throw Error("Invalid visibility");
  return {...d,shapes:d.shapes.map(s=>set.has(s.id)?{...s,hidden:!visible}:s)};
+}
+
+export function setLocked(d:Drawing,ids:readonly string[],locked:boolean):Drawing{
+ const set=new Set(expandGroups(d,ids));if(!set.size||typeof locked!=="boolean")throw Error("Invalid lock");
+ return {...d,shapes:d.shapes.map(s=>set.has(s.id)?{...s,locked}:s)};
+}
+export function assertLockedUnchanged(before:Drawing,after:Drawing):void{
+ const next=new Map(after.shapes.map(s=>[s.id,s]));
+ for(const s of before.shapes){if(!s.locked)continue;const n=next.get(s.id);
+ if(!n||JSON.stringify({...s,locked:false,hidden:false})!==JSON.stringify({...n,locked:false,hidden:false}))throw Error("Locked object cannot be edited");
+ }
 }
