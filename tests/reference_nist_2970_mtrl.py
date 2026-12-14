@@ -191,10 +191,12 @@ def main():
         # NIST published shortest-line half-length translation, fixed before
         # examining DUT residuals. Compare wrapper with direct library call.
         shift=[-float(next(iter(LINES.values())))*0.5e-3]*2
+        original_shift=tuple(shift)
         shifted,shift_report=solve(dict(config,reference_plane_shift_m=shift,
             reference_plane_shift_evidence="NIST TN 2255 shortest-line half-length translation; diagnostic convention comparison"),folder)
+        assert tuple(shift)==original_shift, "Solver mutated caller reference plane settings"
         direct_shift=NISTMultilineTRL([network(f,data[n]) for n in fit_names],Grefls=-1,
-                    l=[mm*1e-3 for mm in LINES.values()],er_est=1,ref_plane=shift,c0=c0,z0_ref=50,
+                    l=[mm*1e-3 for mm in LINES.values()],er_est=1,ref_plane=list(shift),c0=c0,z0_ref=50,
                     switch_terms=tuple(rf.Network(frequency=f,s=data[SWITCH][:,i,None,None],z0=50) for i in (1,0)))
         direct_shift.run()
         expected_shift=direct_shift.apply_cal(network(f,data[DUT]))
