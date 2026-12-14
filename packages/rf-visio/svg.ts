@@ -14,10 +14,11 @@ const glyphs: Record<SymbolKind,string> = {
 function escapeXml(s:string):string {return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c] ?? c));}
 export function renderSvg(d:Drawing,width=1000,height=700):string {
  if(!Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0) throw new Error("Invalid canvas");
- const wires=d.connectors.map(c=>{
+ const visible=new Set(d.shapes.filter(s=>!s.hidden).map(s=>s.id));
+ const wires=d.connectors.filter(c=>visible.has(c.from.shapeId)&&visible.has(c.to.shapeId)).map(c=>{
   const a=portPosition(d,c.from),b=portPosition(d,c.to),mid=(a.x+b.x)/2;
   return `<path d="M${a.x} ${a.y} H${mid} V${b.y} H${b.x}"/>`;
  }).join("");
- const shapes=d.shapes.map(s=>{const a=validateStyle(s.style??defaultStyle);const dash=a.lineType==="dash"?"8 5":a.lineType==="dot"?"2 4":"none";return `<g transform="translate(${s.x} ${s.y})" opacity="${a.opacity}"><g transform="translate(${s.width/2} ${s.height/2}) rotate(${s.rotation??0}) scale(${s.flipX?-1:1} ${s.flipY?-1:1}) translate(${-s.width/2} ${-s.height/2})"><svg stroke="${a.stroke}" stroke-width="${a.strokeWidth}" stroke-dasharray="${dash}" fill="${a.fill}" width="${s.width}" height="${s.height}" viewBox="0 0 100 100" preserveAspectRatio="none" overflow="visible">${glyphs[s.kind].replace(/<(path|rect|circle) /g,'<$1 vector-effect="non-scaling-stroke" ')}</svg></g><text x="${s.width/2}" y="${s.height+16}" text-anchor="middle" fill="${a.textColor}" font-size="${a.fontSize}" stroke="none">${escapeXml(s.label)}</text></g>`;}).join("");
+ const shapes=d.shapes.filter(s=>!s.hidden).map(s=>{const a=validateStyle(s.style??defaultStyle);const dash=a.lineType==="dash"?"8 5":a.lineType==="dot"?"2 4":"none";return `<g transform="translate(${s.x} ${s.y})" opacity="${a.opacity}"><g transform="translate(${s.width/2} ${s.height/2}) rotate(${s.rotation??0}) scale(${s.flipX?-1:1} ${s.flipY?-1:1}) translate(${-s.width/2} ${-s.height/2})"><svg stroke="${a.stroke}" stroke-width="${a.strokeWidth}" stroke-dasharray="${dash}" fill="${a.fill}" width="${s.width}" height="${s.height}" viewBox="0 0 100 100" preserveAspectRatio="none" overflow="visible">${glyphs[s.kind].replace(/<(path|rect|circle) /g,'<$1 vector-effect="non-scaling-stroke" ')}</svg></g><text x="${s.width/2}" y="${s.height+16}" text-anchor="middle" fill="${a.textColor}" font-size="${a.fontSize}" stroke="none">${escapeXml(s.label)}</text></g>`;}).join("");
  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><g fill="none" stroke="#243247" stroke-width="2" font-family="sans-serif" font-size="12">${wires}${shapes}</g></svg>`;
 }
