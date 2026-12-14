@@ -266,3 +266,14 @@ test('hidden objects retain connections but disappear from export and selection'
  assert.ok(!renderSvg(n).includes('HIDDEN_LABEL'));assert.ok(!renderSvg(n).includes('M30 30 H40 V30 H50'));
  assert.ok(renderSvg(setVisibility(n,['a'],true)).includes('HIDDEN_LABEL'));
 });
+
+test('group locks persist and reject geometry or deletion while allowing visibility',()=>{
+ const {setLocked,assertLockedUnchanged,groupShapes,setVisibility}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();for(const [id,x] of [['a',10],['b',50]])d=addShape(d,{id,kind:'filter',x,y:20,width:20,height:20,label:id});
+ d=setLocked(groupShapes(d,['a','b'],'g'),['a'],true);
+ assert.ok(d.shapes.every(s=>s.locked));assert.deepEqual(parseDrawing(JSON.stringify(d)),d);
+ assert.throws(()=>assertLockedUnchanged(d,moveShape(d,'a',100,20)));
+ assert.throws(()=>assertLockedUnchanged(d,removeShape(d,'b')));
+ assert.doesNotThrow(()=>assertLockedUnchanged(d,setVisibility(d,['a'],false)));
+ assert.doesNotThrow(()=>assertLockedUnchanged(d,setLocked(d,['a'],false)));
+});
