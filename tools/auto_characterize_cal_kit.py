@@ -55,9 +55,23 @@ def automatic(kind, source):
     cfg['partition_policy']='interleaved-three-way'
     cfg['multistart']=True
     if kind in ("open", "short"):
-        reports = [fit(dict(cfg, order=order))[1] for order in range(4)]
+        reports = []
+        failures = []
+        for order in range(4):
+            try:
+                reports.append(fit(dict(cfg, order=order))[1])
+            except (ValueError, RuntimeError, np.linalg.LinAlgError, FloatingPointError) as exc:
+                failures.append(dict(order=order, reason=str(exc)))
+        require(bool(reports), "All candidate orders refused: " + json.dumps(failures))
         report = select_order(reports, cfg["max_abs_s_error"])
         cfg["order"] = report["settings"]["polynomial_order"]
+        report["order_candidates"] = [
+            dict(order=r["settings"]["polynomial_order"],
+                 selection_max=r["selection_max"],
+                 solver_success=r["solver_success"],
+                 rank=r["jacobian_rank"], parameter_count=r["parameter_count"],
+                 rcond=r["jacobian_rcond"]) for r in reports]
+        report["order_candidate_failures"] = failures
     else:
         _, report = fit(cfg)
     # Selection frequencies choose the start; final holdout never chooses it.
