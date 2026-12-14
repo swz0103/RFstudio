@@ -10,6 +10,7 @@ import skrf as rf
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
 from characterize_cal_kit import fit
+from auto_kit_batch import batch
 REV="0141813e80e4376f3129e9cd9efb169f536cc944"
 FILES={
  "open(f)_101165.s1p":("open","df0b62dd407c24cf167f39791b75c488bcdc56dd",19),
@@ -19,12 +20,14 @@ FILES={
  "OFFSET_SHORT_FEMALE_ZVZ429_1319.1347.00_101183.s1p":("short","0620702ec0781114fd76e33ac77473a90b9b5970",40)}
 BANDS=[(1e8,6e9),(6e9,18e9),(18e9,40e9),(1e8,40e9)]
 rows=[]
+auto_cases=[]
 with tempfile.TemporaryDirectory() as td:
  for name,(kind,blob,delay) in FILES.items():
   url=f"https://raw.githubusercontent.com/ZiadHatab/srm-calibration/{REV}/Coaxial_40ghz_measurements/"+urllib.parse.quote(name)
   with urllib.request.urlopen(url,timeout=60) as response:raw=response.read(2*1024*1024+1)
   assert len(raw)<=2*1024*1024 and hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()==blob
   path=Path(td)/name;path.write_bytes(raw)
+  auto_cases.append(dict(kind=kind,source=name))
   n=rf.Network(str(path))
   for lo,hi in BANDS:
    if np.count_nonzero((n.f>=lo)&(n.f<=hi))<8:continue
@@ -107,6 +110,17 @@ with tempfile.TemporaryDirectory() as td:
       fixed={k:row["fixed"].get(k) for k in ("accepted","maxError","rejection_reasons","diagnostic")},
       joint={k:row["bounded_joint"].get(k) for k in ("accepted","maxError","rejection_reasons","diagnostic","offset","parametersSI")},
       seeded={k:row["seeded_joint"].get(k) for k in ("accepted","maxError","rejection_reasons","diagnostic","offset","parametersSI")})),flush=True)
+ auto_result=batch(auto_cases,Path(td))
+ assert len(auto_result['cases'])==len(FILES)
+ assert sum(auto_result['counts'].values())==len(FILES)
+ for case in auto_result['cases']:
+  assert case.get('source_sha256')
+  if 'report' in case:
+   assert not case['report']['accepted']
+   assert case['report']['maxAllowedError']==.01
+ auto_out=ROOT/'release'/'public-solt';auto_out.mkdir(parents=True,exist_ok=True)
+ (auto_out/'kit-auto-full-band-reference.json').write_text(json.dumps(auto_result,indent=2,allow_nan=False))
+ print(json.dumps(dict(dataset='Automatic Cal Kit full-band',**auto_result['counts'])),flush=True)
 minimax_rows=[r for r in rows if "minimax_training" in r]
 assert len(minimax_rows)==14
 fixed_delay_rows=[r for r in rows if "fixed_delay_loss_fit" in r]
