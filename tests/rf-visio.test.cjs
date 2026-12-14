@@ -302,3 +302,17 @@ test('wire appearance roundtrip and safe arrow rendering',()=>{
  assert.throws(()=>styleWire(d,'w',{stroke:'url(evil)'}));assert.throws(()=>styleWire(d,'w',{opacity:2}));
  assert.deepEqual(undo(apply(history(d),n)).present,d);
 });
+
+test('wire hit testing covers bends, tolerance, stacking and hidden endpoints',()=>{
+ const {hitWire}=require('../build/packages/rf-visio/interaction.js');
+ const {setVisibility}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();
+ d=addShape(d,{id:'a',kind:'filter',x:10,y:20,width:20,height:20,label:'A'});
+ d=addShape(d,{id:'b',kind:'filter',x:110,y:80,width:20,height:20,label:'B'});
+ for(const id of ['w1','w2'])d=connect(d,{id,from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
+ assert.equal(hitWire(d,{x:70,y:60},2),'w2');
+ assert.equal(hitWire(d,{x:50,y:33},2),'w2');
+ assert.equal(hitWire(d,{x:50,y:40},2),null);
+ assert.equal(hitWire(setVisibility(d,['a'],false),{x:70,y:60},2),null);
+ assert.throws(()=>hitWire(d,{x:0,y:0},-1));
+});
