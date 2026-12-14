@@ -136,3 +136,18 @@ export function mirrorSelection(d:Drawing,ids:readonly string[],axis:"x"|"y"):Dr
  const set=new Set(expandGroups(d,ids)),b=selectionBounds(d,ids);
  return {...d,shapes:d.shapes.map(s=>!set.has(s.id)?s:axis==="x"?{...s,x:2*b.x+b.width-s.x-s.width,rotation:-(s.rotation??0),flipX:!s.flipX}:{...s,y:2*b.y+b.height-s.y-s.height,rotation:-(s.rotation??0),flipY:!s.flipY})};
 }
+
+export function reorderShapes(d:Drawing,ids:readonly string[],mode:"front"|"back"|"forward"|"backward"):Drawing{
+ const set=new Set(expandGroups(d,ids)),shapes=[...d.shapes];
+ if(!set.size)throw Error("Empty selection");
+ if(mode==="front"||mode==="back"){const a=shapes.filter(s=>set.has(s.id)),b=shapes.filter(s=>!set.has(s.id));return {...d,shapes:mode==="front"?[...b,...a]:[...a,...b]};}
+ if(mode==="forward"){for(let i=shapes.length-2;i>=0;i--)if(set.has(shapes[i].id)&&!set.has(shapes[i+1].id))[shapes[i],shapes[i+1]]=[shapes[i+1],shapes[i]];}
+ else{for(let i=1;i<shapes.length;i++)if(set.has(shapes[i].id)&&!set.has(shapes[i-1].id))[shapes[i],shapes[i-1]]=[shapes[i-1],shapes[i]];}
+ return {...d,shapes};
+}
+export function resizeSelectionCorner(d:Drawing,ids:readonly string[],corner:"nw"|"ne"|"sw"|"se",delta:{x:number;y:number}):Drawing{
+ const b=selectionBounds(d,ids),hx=corner.includes("w")?-1:1,hy=corner.includes("n")?-1:1;
+ const vx=hx*b.width,vy=hy*b.height;
+ const scale=1+(delta.x*vx+delta.y*vy)/(vx*vx+vy*vy);
+ return scaleSelection(d,ids,scale,{x:b.x+(hx<0?b.width:0),y:b.y+(hy<0?b.height:0)});
+}
