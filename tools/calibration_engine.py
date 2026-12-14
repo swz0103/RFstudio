@@ -337,7 +337,7 @@ def solve(config, base_dir=None):
                     or (method=="nist-mtrl" and len(lines)>=3),
                     "LRL uses two finite lines; mTRL uses at least three")
             cal = NISTMultilineTRL(measured=[lines[0],reflect,*lines[1:]],Grefls=[sign],
-                    l=lengths.tolist(),er_est=er,refl_offset=[off],ref_plane=shift,
+                    l=lengths.tolist(),er_est=er,refl_offset=[off],ref_plane=list(shift),
                     z0_line=natural,c0=c0,z0_ref=target,**kwargs)
         else:
             require(len(lines)>=3,"TUG mTRL requires at least three lines")
