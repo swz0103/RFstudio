@@ -74,7 +74,11 @@ export function resizeShape(d:Drawing,id:string,handle:ResizeHandle,delta:Point,
  const s=d.shapes.find(s=>s.id===id);
  if(!s||!["nw","n","ne","e","se","s","sw","w"].includes(handle)||![delta.x,delta.y].every(Number.isFinite))throw Error("Invalid resize");
  const hx=handle.includes("w")?-1:handle.includes("e")?1:0,hy=handle.includes("n")?-1:handle.includes("s")?1:0;
- let w=Math.max(.01,s.width+hx*delta.x),h=Math.max(.01,s.height+hy*delta.y);
+ const a=transformPoint(s,0,0),local=transformPoint(s,a.x+delta.x,a.y+delta.y,true);
+ let w=Math.max(.01,s.width+hx*local.x),h=Math.max(.01,s.height+hy*local.y);
  if(lock){const scale=Math.max(.01/s.width,.01/s.height,hx&&hy?(Math.abs(w/s.width-1)>=Math.abs(h/s.height-1)?w/s.width:h/s.height):hx?w/s.width:h/s.height);w=s.width*scale;h=s.height*scale;}
- return setGeometry(d,id,{x:s.x+(s.width-w)*(hx<0?1:hx===0?.5:0),y:s.y+(s.height-h)*(hy<0?1:hy===0?.5:0),width:w,height:h});
+ const ax=(1-hx)/2,ay=(1-hy)/2;
+ const old=transformPoint(s,ax*s.width,ay*s.height);
+ const next=transformPoint({...s,width:w,height:h},ax*w,ay*h);
+ return setGeometry(d,id,{x:s.x+old.x-next.x,y:s.y+old.y-next.y,width:w,height:h});
 }
