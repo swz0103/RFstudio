@@ -191,6 +191,20 @@ with tempfile.TemporaryDirectory() as td:
    ix=np.searchsorted(r['frequency_Hz'],common)
    ri=np.asarray(r['modeled_ri'])[ix]
    np.testing.assert_allclose(model.s,ri[...,0]+1j*ri[...,1],rtol=1e-10,atol=1e-12)
+  # Exercise the production band-aware batch path on the pinned measured files.
+  band_cases=[c for c in auto_cases if not c['source'].startswith(("MISMATCH","OFFSET_SHORT"))]
+  band_result=batch(band_cases,Path(td),band=[1e8,6e9])
+  assert band_result['counts']==dict(zip(("candidate-pass","candidate-rejected","refused"),(4,0,0))), band_result['counts']
+  for c in band_result['cases']:
+   r=c['report']
+   original=rf.Network(str(Path(td)/c['source']))
+   ix=np.flatnonzero((original.f>=1e8)&(original.f<=6e9))
+   np.testing.assert_array_equal(r['original_indices'],ix)
+   np.testing.assert_array_equal(r['frequency_Hz'],original.f[ix])
+  port2_dir=Path(td)/'automatic-reflect-kit'
+  export_candidate_kit(dict(cases=[c for c in band_result['cases'] if c['kind']!='thru']),port2_dir)
+  assert {p.name for p in port2_dir.iterdir()}=={'open.s1p','short.s1p','load.s1p','exploratory-kit.json'}
+  auto_result['solt_candidate_kit']['band_batch_counts']=band_result['counts']
   auto_result['solt_candidate_kit']['export_verified_points']=len(common)
   print(json.dumps(dict(dataset='Automatic SOLT kit export roundtrip',points=len(common),standards=4)),flush=True)
  auto_out=ROOT/'release'/'public-solt';auto_out.mkdir(parents=True,exist_ok=True)
