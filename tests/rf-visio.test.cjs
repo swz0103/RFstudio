@@ -316,3 +316,13 @@ test('wire hit testing covers bends, tolerance, stacking and hidden endpoints',(
  assert.equal(hitWire(setVisibility(d,['a'],false),{x:70,y:60},2),null);
  assert.throws(()=>hitWire(d,{x:0,y:0},-1));
 });
+
+test('shared wire path matches SVG and independent deletion is undoable',()=>{
+ const {wirePoints,wirePath,removeWire}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();for(const [id,x,y] of [['a',10,20],['b',90,70]])d=addShape(d,{id,kind:'filter',x,y,width:20,height:20,label:id});
+ d=connect(d,{id:'w',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
+ const path=wirePath(wirePoints(d,d.connectors[0]));
+ assert.equal(path,'M30 30 H60 V80 H90');assert.ok(renderSvg(d).includes(path));
+ const n=removeWire(d,'w');assert.deepEqual(n.shapes,d.shapes);assert.equal(n.connectors.length,0);
+ assert.deepEqual(undo(apply(history(d),n)).present,d);assert.throws(()=>removeWire(d,'missing'));
+});
