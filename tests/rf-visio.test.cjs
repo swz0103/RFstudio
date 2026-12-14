@@ -93,3 +93,12 @@ test('multi-selection drag preserves relative offsets and one undo',()=>{
  assert.deepEqual(undo(h).present,d);
  assert.equal(previewDrag(drag,drag.start,10),d);
 });
+
+test('marquee selects only fully contained shapes in either direction',()=>{
+ const {marqueeSelection}=require('../build/packages/rf-visio/interaction.js');
+ let d=emptyDrawing();
+ for(const [id,x,y] of [['a',10,10],['b',40,20],['c',90,90]])d=addShape(d,{id,kind:'filter',x,y,width:20,height:20,label:id});
+ assert.deepEqual(marqueeSelection(d,{x:0,y:0},{x:50,y:50}),['a']);
+ assert.deepEqual(marqueeSelection(d,{x:65,y:50},{x:0,y:0}),['a','b']);
+ assert.deepEqual(marqueeSelection(d,{x:10,y:10},{x:10,y:10}),[]);
+});
