@@ -147,3 +147,16 @@ test('orientation preserves port identity and document roundtrip',()=>{
  const f=orientShapes(n,['a'],'flipX');
  assert.ok(Math.abs(portPosition(f,{shapeId:'a',portId:'out'}).y)<1e-9);
 });
+
+test('rotated and flipped resize keeps opposite world anchor',()=>{
+ const {resizeShape}=require('../build/packages/rf-visio/interaction.js');
+ const {transformPoint}=require('../build/packages/rf-visio/drawing.js');
+ for(const flipX of [false,true]){
+ const d=addShape(emptyDrawing(),{id:'a',kind:'filter',x:10,y:20,width:80,height:40,label:'A',rotation:90,flipX});
+ const s=d.shapes[0],anchor=transformPoint(s,0,20);
+ const n=resizeShape(d,'a','e',{x:0,y:flipX?-40:40},true).shapes[0];
+ assert.ok(Math.abs(n.width-120)<1e-9&&Math.abs(n.height-60)<1e-9);
+ const p=transformPoint(n,0,n.height/2);
+ assert.ok(Math.hypot(p.x-anchor.x,p.y-anchor.y)<1e-9);
+ }
+});
