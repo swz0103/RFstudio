@@ -160,3 +160,10 @@ test('rotated and flipped resize keeps opposite world anchor',()=>{
  assert.ok(Math.hypot(p.x-anchor.x,p.y-anchor.y)<1e-9);
  }
 });
+
+test('marquee respects rotated shape extent rather than original rectangle',()=>{
+ const {marqueeSelection}=require('../build/packages/rf-visio/interaction.js');
+ const d=addShape(emptyDrawing(),{id:'a',kind:'filter',x:10,y:20,width:80,height:40,label:'A',rotation:90});
+ assert.deepEqual(marqueeSelection(d,{x:10,y:20},{x:90,y:60}),[]);
+ assert.deepEqual(marqueeSelection(d,{x:30,y:0},{x:70,y:80}),['a']);
+});
