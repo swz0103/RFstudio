@@ -181,3 +181,16 @@ export function assertLockedUnchanged(before:Drawing,after:Drawing):void{
  if(!n||JSON.stringify({...s,locked:false,hidden:false})!==JSON.stringify({...n,locked:false,hidden:false}))throw Error("Locked object cannot be edited");
  }
 }
+
+export function wirePoints(d:Drawing,w:Connector):{x:number;y:number}[]{
+ const a=portPosition(d,w.from),b=portPosition(d,w.to),mid=(a.x+b.x)/2;
+ return [a,{x:mid,y:a.y},{x:mid,y:b.y},b];
+}
+export function wirePath(points:ReturnType<typeof wirePoints>):string{
+ const [a,m,n,b]=points;
+ return `M${a.x} ${a.y} H${m.x} V${n.y} H${b.x}`;
+}
+export function removeWire(d:Drawing,id:string):Drawing{
+ if(!d.connectors.some(w=>w.id===id))throw Error("Unknown wire");
+ return {...d,connectors:d.connectors.filter(w=>w.id!==id)};
+}
