@@ -1,0 +1,23 @@
+import { Drawing, SymbolKind, portPosition } from "./drawing";
+const glyphs: Record<SymbolKind,string> = {
+ amplifier:'<path d="M0 50H15V10L85 50L15 90V50 M85 50H100"/>',
+ attenuator:'<rect x="10" y="10" width="80" height="80"/><path d="M0 50H10 M90 50H100 M25 75L75 25 M55 25H75V45"/>',
+ filter:'<rect x="10" y="10" width="80" height="80"/><path d="M0 50H10 M90 50H100 M20 50Q30 15 40 50T60 50T80 50"/>',
+ coupler:'<rect x="10" y="5" width="80" height="90"/><path d="M0 25H100 M0 75H100 M35 25L65 75" stroke-dasharray="4 3"/>',
+ splitter:'<path d="M0 50H35L75 25H100 M35 50L75 75H100"/>',
+ mixer:'<circle cx="50" cy="50" r="35"/><path d="M0 50H15 M85 50H100 M50 85V100 M30 30L70 70 M70 30L30 70"/>',
+ switch:'<path d="M0 50H25L75 25H100 M75 75H100"/><circle cx="25" cy="50" r="3"/>',
+ vna:'<rect x="5" y="5" width="90" height="80" rx="3"/><rect x="12" y="15" width="55" height="45"/><path d="M20 50L30 30L45 45L60 25 M25 85V100 M75 85V100"/><circle cx="80" cy="30" r="5"/>',
+ source:'<circle cx="50" cy="50" r="35"/><path d="M85 50H100 M25 50Q37.5 15 50 50T75 50"/>',
+ load:'<path d="M0 50H20L30 30L40 70L50 30L60 70L70 30L80 50H90 M90 30V70"/>'
+};
+function escapeXml(s:string):string {return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c] ?? c));}
+export function renderSvg(d:Drawing,width=1000,height=700):string {
+ if(!Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0) throw new Error("Invalid canvas");
+ const wires=d.connectors.map(c=>{
+  const a=portPosition(d,c.from),b=portPosition(d,c.to),mid=(a.x+b.x)/2;
+  return `<path d="M${a.x} ${a.y} H${mid} V${b.y} H${b.x}"/>`;
+ }).join("");
+ const shapes=d.shapes.map(s=>`<g transform="translate(${s.x} ${s.y})"><svg width="${s.width}" height="${s.height}" viewBox="0 0 100 100" preserveAspectRatio="none" overflow="visible">${glyphs[s.kind]}</svg><text x="${s.width/2}" y="${s.height+16}" text-anchor="middle" fill="#243247" stroke="none">${escapeXml(s.label)}</text></g>`).join("");
+ return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><g fill="none" stroke="#243247" stroke-width="2" font-family="sans-serif" font-size="12">${wires}${shapes}</g></svg>`;
+}
