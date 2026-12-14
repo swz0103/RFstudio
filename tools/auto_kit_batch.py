@@ -123,8 +123,45 @@ def compare_solt_models(config, candidate_directory, output_directory, base_dir=
     return report
 
 
+def automatic_solt(config, destination, base_dir=None):
+    """Fit the explicitly assigned characterized standards, then compare SOLT."""
+    require(config.get("method")=="solt" and config.get("reflect_input")=="separate-s1p",
+            "Explicit separate-S1P SOLT manifest required")
+    require(config.get("candidate_reflect_order")==["open","short","load"],
+            "Explicit candidate role order required")
+    pairs=config["known_reflect_pairs"]
+    require(len(pairs)==3 and all(len(p)==2 for p in pairs) and len(config["known_thrus"])==1
+            and config["n_thrus"]==1,"Expected six reflections and one Thru")
+    base=Path(base_dir or ".").resolve()
+    destination=Path(destination).resolve()
+    destination.mkdir(parents=True,exist_ok=False)
+    results=[]
+    for port in range(2):
+        cases=[dict(kind=k,source=p[port]) for k,p in zip(("open","short","load"),pairs)]
+        if port==0:
+            cases.append(dict(kind="thru",source=config["known_thrus"][0]))
+        result=batch(cases,base)
+        results.append(result)
+        with (destination/f"port{port+1}-fit.json").open("x",encoding="utf-8") as out:
+            json.dump(result,out,indent=2,allow_nan=False)
+    require(all(c["status"]=="candidate-pass" for r in results for c in r["cases"]),
+            "At least one fitted standard rejected; see per-port fit reports")
+    for port,result in enumerate(results,1):
+        export_candidate_kit(result,destination/f"port{port}")
+    return compare_solt_models(dict(config,candidate_port2_directory=str(destination/"port2")),
+                               destination/"port1",destination/"comparison",base)
+
+
 def main():
     import sys
+    if len(sys.argv)>1 and sys.argv[1]=='auto-solt':
+        p=argparse.ArgumentParser(description='Fit seven characterized standards and compare SOLT')
+        p.add_argument('manifest',type=Path)
+        p.add_argument('output_directory',type=Path)
+        a=p.parse_args(sys.argv[2:])
+        require(a.manifest.stat().st_size<=128*1024,'Manifest too large')
+        automatic_solt(json.loads(a.manifest.read_text(encoding='utf-8')),a.output_directory,a.manifest.resolve().parent)
+        return
     if len(sys.argv)>1 and sys.argv[1]=='compare-solt':
         p=argparse.ArgumentParser(description='Compare characterized and fitted SOLT kits')
         p.add_argument('manifest',type=Path)
