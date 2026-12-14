@@ -79,7 +79,7 @@ def export_candidate_kit(result, destination):
                   out,indent=2,allow_nan=False)
 
 
-def compare_solt_models(config, candidate_directory, output_directory):
+def compare_solt_models(config, candidate_directory, output_directory, base_dir=None):
     """Compare two mature SOLT solves; candidate models are not qualified.
 
     Baseline manifest supplies actual measured and characterized standards,
@@ -99,8 +99,8 @@ def compare_solt_models(config, candidate_directory, output_directory):
         known_reflect_pairs=[[str(candidate_directory/(kind+".s1p"))]*2 for kind in ("open","short","load")],
         known_thrus=[str(candidate_directory/"thru.s2p")],
         known_standard_evidence="Exploratory fitted models; "+config["candidate_shared_port_evidence"])
-    baseline,br=solve(config)
-    modeled,mr=solve(candidate)
+    baseline,br=solve(config,base_dir)
+    modeled,mr=solve(candidate,base_dir)
     require(np.array_equal(baseline.f,modeled.f) and np.array_equal(baseline.z0,modeled.z0),
             "SOLT comparison grid mismatch")
     require(all(br["valid"]) and all(mr["valid"]),"Invalid SOLT frequencies")
@@ -117,6 +117,17 @@ def compare_solt_models(config, candidate_directory, output_directory):
 
 
 def main():
+    import sys
+    if len(sys.argv)>1 and sys.argv[1]=='compare-solt':
+        p=argparse.ArgumentParser(description='Compare characterized and fitted SOLT kits')
+        p.add_argument('manifest',type=Path)
+        p.add_argument('candidate_directory',type=Path)
+        p.add_argument('output_directory',type=Path)
+        a=p.parse_args(sys.argv[2:])
+        require(a.manifest.stat().st_size<=128*1024,'Manifest too large')
+        compare_solt_models(json.loads(a.manifest.read_text(encoding='utf-8')),a.candidate_directory,
+                            a.output_directory,a.manifest.resolve().parent)
+        return
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("cases",type=Path)
     p.add_argument("output",type=Path)
