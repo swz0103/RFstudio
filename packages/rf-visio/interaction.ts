@@ -13,7 +13,7 @@ export function zoomAt(v:Viewport,p:Point,zoom:number):Viewport {
 }
 export function hitShape(d:Drawing,p:Point):string|null {
  for(let i=d.shapes.length-1;i>=0;i--){
-  const s=d.shapes[i];
+  const s=d.shapes[i];if(s.hidden)continue;
   const local=transformPoint(s,p.x,p.y,true);
   if(local.x>=0&&local.x<=s.width&&local.y>=0&&local.y<=s.height)return s.id;
  }
@@ -46,7 +46,7 @@ export function marqueeSelection(d:Drawing,start:Point,end:Point):string[]{
  if(![start.x,start.y,end.x,end.y].every(Number.isFinite))throw Error("Invalid selection bounds");
  const l=Math.min(start.x,end.x),r=Math.max(start.x,end.x),t=Math.min(start.y,end.y),b=Math.max(start.y,end.y);
  if(l===r||t===b)return [];
- return d.shapes.filter(s=>{const a=shapeBounds(s);return a.x>=l-1e-9&&a.x+a.width<=r+1e-9&&a.y>=t-1e-9&&a.y+a.height<=b+1e-9;}).map(s=>s.id);
+ return d.shapes.filter(s=>{if(s.hidden)return false;const a=shapeBounds(s);return a.x>=l-1e-9&&a.x+a.width<=r+1e-9&&a.y>=t-1e-9&&a.y+a.height<=b+1e-9;}).map(s=>s.id);
 }
 
 export type Guide={axis:"x"|"y";position:number};
@@ -54,7 +54,7 @@ export function guidedDrag(d:Drag,p:Point,grid:number,tolerance:number):{drawing
  if(!Number.isFinite(tolerance)||tolerance<0)throw Error("Invalid snap tolerance");
  const raw=previewDrag(d,p,0);
  if(raw===d.base)return {drawing:raw,guides:[]};
- const fallback=previewDrag(d,p,grid),ids=new Set(d.ids),moving=raw.shapes.filter(s=>ids.has(s.id)),fixed=raw.shapes.filter(s=>!ids.has(s.id));
+ const fallback=previewDrag(d,p,grid),ids=new Set(d.ids),moving=raw.shapes.filter(s=>ids.has(s.id)),fixed=raw.shapes.filter(s=>!s.hidden&&!ids.has(s.id));
  const guides:Guide[]=[];const shift={x:0,y:0};
  for(const axis of ["x","y"] as const){
   const size=axis==="x"?"width":"height";
