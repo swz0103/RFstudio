@@ -438,6 +438,25 @@ with tempfile.TemporaryDirectory() as tmp:
           isolation={'state':'explicit-zero'},directional_measurement_evidence='Published raw driven reflect and directional thru observations',
           known_standard_evidence='Published characterized METAS SRM standards',
           reference_plane_evidence='Original measured connector reference')
+ # Structural floor from original characterized bytes, independent of
+ # optimizer and raw DUT. Full published span and three engineering bands.
+ characterized_thru=nets['Thru(ff)_101504.s2p']
+ thru_structure=[]
+ for lower_hz,upper_hz in ((1e8,6e9),(6e9,18e9),(18e9,40e9),(1e8,40e9)):
+  selected=(characterized_thru.f>=lower_hz)&(characterized_thru.f<=upper_hz)
+  observed_thru=characterized_thru.s[selected]
+  reflected=abs(observed_thru[:,0,0]-observed_thru[:,1,1])/2
+  transmitted=abs(observed_thru[:,0,1]-observed_thru[:,1,0])/2
+  floor=np.maximum(reflected,transmitted)
+  thru_structure.append(dict(band_Hz=[lower_hz,upper_hz],points=int(selected.sum()),
+      lower_bound_max=float(floor.max()),reflection_half_max=float(reflected.max()),
+      nonreciprocity_half_max=float(transmitted.max()),points_above_0_001=int((floor>0.001).sum())))
+ assert thru_structure[-1]['points']==400 and thru_structure[-1]['points_above_0_001']==321
+ np.testing.assert_allclose(thru_structure[-1]['lower_bound_max'],0.014938513316752288,rtol=1e-12)
+ (out/'coax-thru-structural-floor.json').write_text(json.dumps(dict(revision=REV,
+     source=meta['Thru(ff)_101504.s2p'],cases=thru_structure,
+     scope='Necessary symmetric reciprocal model error lower bound; no physical uncertainty claim'),indent=2,allow_nan=False))
+ print(json.dumps(dict(dataset='coax characterized Thru structural floor',cases=thru_structure)),flush=True)
  # Full S11/S12/S21/S22 comparison on an excluded physical Thru repeat.
  # Same device as the characterized calibration Thru: NOT independent DUT.
  trial_cfg=dict(cfg,band_hz=band)
@@ -461,6 +480,15 @@ with tempfile.TemporaryDirectory() as tmp:
  repeat_trial=compare_kit(dict(calibration=trial_cfg,fits=trial_fits,max_calibration_delta=0.01,
       repeatability=dict(known_thru_index=0,max_abs_s_error=0.01,
                          acquisition_evidence='Last published Thru repeat excluded from calibration mean')))
+ thru_fit=repeat_trial['fit_reports']['known_thru_0']
+ diag=thru_fit['thru_model_diagnostics']
+ obs_ri=np.asarray(thru_fit['observed_ri']);obs_thru=obs_ri[...,0]+1j*obs_ri[...,1]
+ independently_computed_floor=np.maximum(abs(obs_thru[:,0,0]-obs_thru[:,1,1]),
+     abs(obs_thru[:,0,1]-obs_thru[:,1,0]))/2
+ np.testing.assert_allclose([r['structural_minimax_lower_bound'] for r in diag['rows']],
+     independently_computed_floor,rtol=1e-12,atol=1e-15)
+ assert diag['all']['model_max_abs_error']+1e-12>=diag['all']['structural_minimax_lower_bound']
+ print(json.dumps(dict(dataset='coax fitted Thru structural decomposition',metrics=diag['all'])),flush=True)
  assert repeat_trial['status'] in ('fit-refused','repeatability-pass','repeatability-failed')
  assert not repeat_trial['physical_qualification'] and 'verification' not in repeat_trial['data_based']
  assert repeat_trial['repeatability']['data_based']['points']==len(selected_grid)
