@@ -12,7 +12,8 @@ from calibration_engine import read_network,require,evidence,positive,write_veri
 def convert_pairs(pairs,minimum_rcond):
     require(1<=len(pairs)<=50,"One to fifty paired observations required")
     minimum_rcond=positive(minimum_rcond,"minimum incident-wave reciprocal condition")
-    require(minimum_rcond<1,"Reciprocal condition must be below one")
+    floor=2*np.finfo(float).eps
+    require(floor<=minimum_rcond<1,"Reciprocal condition must be at least the numerical rank floor and below one")
     first=pairs[0][0];z=first.z0
     values=[];conditions=[]
     for a,b in pairs:
@@ -27,8 +28,10 @@ def convert_pairs(pairs,minimum_rcond):
         values.append(s);conditions.append(ratio)
     values=np.asarray(values);mean=values.mean(axis=0)
     scatter=np.sqrt(np.mean(abs(values-mean[None,...])**2,axis=0))
+    require(np.isfinite(mean).all() and np.isfinite(scatter).all(),"Nonfinite mean or repeat scatter")
     return rf.Network(frequency=first.frequency,s=mean,z0=z),dict(points=len(first),repeats=len(pairs),
-        minimum_observed_rcond=float(np.min(conditions)),maximum_repeat_rms_by_element=scatter.max(axis=0).tolist(),
+        minimum_observed_rcond=float(np.min(conditions)),minimum_rcond_by_frequency=np.min(conditions,axis=0).tolist(),
+        numerical_rank_floor=float(floor),maximum_repeat_rms_by_element=scatter.max(axis=0).tolist(),
         repeat_rms_by_frequency=scatter.tolist(),physical_qualification=False,
         scope="Measured wave-ratio conversion; repeat scatter only, no absolute calibration or complete uncertainty budget")
 
