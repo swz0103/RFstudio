@@ -312,8 +312,8 @@ def solve(config, base_dir=None):
         reference_mode=ref.get("kind","characterized-constant-real")
         require(reference_mode in ("characterized-constant-real","tem-capacitance-per-length"),"Explicit supported line reference model required")
         if reference_mode=="tem-capacitance-per-length":
-            require(method in ("lrl","nist-mtrl") and "ohms" not in ref and ref.get("assumption")=="TEM-G-per-length-zero",
-                    "NIST TEM capacitance reference requires independently known C0, G=0 assumption and no constant Zc override")
+            require(method in ("lrl","nist-mtrl","tug-mtrl") and "ohms" not in ref and ref.get("assumption")=="TEM-G-per-length-zero",
+                    "Multiline TEM capacitance reference requires independently known C0, G=0 assumption and no constant Zc override")
             c0=positive(ref["capacitance_F_per_m"],"independent capacitance per length")
             natural=None
         else:
@@ -365,7 +365,16 @@ def solve(config, base_dir=None):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         cal.run()
-        if method in ("trl","tug-mtrl") and natural != target:
+        if method=="tug-mtrl" and c0 is not None:
+            # Same TEM, G'=0 reference model as NISTMultilineTRL.
+            # TUG solves gamma but does not solve absolute Zc without an anchor.
+            # Use the documented EightTerm renormalization for traveling waves.
+            tug_gamma=np.asarray(cal.gamma)
+            tug_zc=tug_gamma/(1j*2*np.pi*dut.f*c0)
+            require(tug_zc.shape==(len(dut),) and np.isfinite(tug_zc).all()
+                    and np.all(tug_zc.real>0),"Invalid anchored TUG characteristic impedance")
+            cal.renormalize(tug_zc,target)
+        elif method in ("trl","tug-mtrl") and natural != target:
             # Mature eight-term reference change, not custom rederivation.
             cal.renormalize(natural,target)
         result = cal.apply_cal(dut)
@@ -523,8 +532,8 @@ def solve(config, base_dir=None):
             if values.shape==(len(dut),):
                 report[key]=[complex_json(v) if np.isfinite(v) else None for v in values]
     if c0 is not None:
-        zc=np.asarray(cal.z0)
-        require(zc.shape==(len(dut),),"Unexpected NIST characteristic impedance dimensions")
+        zc=tug_zc if method=="tug-mtrl" else np.asarray(cal.z0)
+        require(zc.shape==(len(dut),),"Unexpected anchored characteristic impedance dimensions")
         valid &= np.isfinite(zc)&(zc.real>0)
         report["characteristic_impedance_ri"]=[complex_json(v) if np.isfinite(v) else None for v in zc]
         report["valid"]=valid.tolist()
