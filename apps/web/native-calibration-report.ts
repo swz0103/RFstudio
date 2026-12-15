@@ -1,6 +1,8 @@
 import type {Source} from '../../packages/model/source';
 import type {ParsedView} from '../../packages/model/dataset';
 import {svg} from '../../packages/chart/xy';
+import {packLocalJob} from '../../packages/project/local-job-bundle';
+import {download} from './browser-export';
 
 interface Access{sources:()=>readonly Source[];lookup:(id:string)=>ParsedView|undefined;run:(task:()=>Promise<void>)=>Promise<void>}
 type RI=[number,number];
@@ -71,6 +73,14 @@ export function initNativeReport(parent:HTMLElement,access:Access):()=>void{
  const heading=document.createElement('h3');heading.textContent='成熟校正結果檢視（本機 calibration.json）';panel.append(heading);
  const note=document.createElement('p');note.textContent='支援 SOL / SOLT / SOLR / TRL / LRL / NIST / TUG。核對原始來源與 DUT RI；數值由本機報告提供，不重新求解、不認證物理精度、不直接輸出校正 SnP。無效點與拒絕原因保留。';panel.append(note);
  const launcher=document.createElement('p');launcher.textContent='統一本機執行方式：將 Web 工作檔 JSON 與原始 SnP 放在同一資料夾，於已安裝專案依賴的本機執行 python tools/run_rf_job.py <工作檔.json>。依工作檔自動選擇成熟引擎，結果存於同名 -output 資料夾；不覆蓋舊結果。';panel.append(launcher);
+ const bundleLabel=document.createElement('label');bundleLabel.textContent='將已匯出的工作檔 JSON 與目前原始 SnP 封裝為 .rfjob';
+ const bundleFile=document.createElement('input');bundleFile.id='nativeJobBundleFile';bundleFile.type='file';bundleFile.accept='.json,application/json';bundleLabel.append(bundleFile);panel.append(bundleLabel);
+ const bundleStatus=document.createElement('p');bundleStatus.id='nativeJobBundleStatus';bundleStatus.className='notice';panel.append(bundleStatus);
+ bundleFile.onchange=()=>{const f=bundleFile.files?.[0];bundleFile.value='';if(!f)return;void access.run(async()=>{try{
+  if(f.size>128*1024)throw Error('Local job manifest too large');
+  const job=JSON.parse(await f.text()),bundle=await packLocalJob(job,access.sources());
+  download(bundle,'rf-studio-calibration.rfjob');bundleStatus.textContent='已封裝原始檔與工作檔；本機執行 python tools/run_rf_job.py rf-studio-calibration.rfjob。未上傳、未求解。';
+ }catch(e){bundleStatus.textContent=(e as Error).message;}});};
  const label=document.createElement('label');label.textContent='匯入校正報告';const file=document.createElement('input');file.id='nativeReportFile';file.type='file';file.accept='.json,application/json';label.append(file);panel.append(label);
  const status=document.createElement('p');status.id='nativeReportStatus';status.className='notice';panel.append(status);
  const metric=document.createElement('select');metric.id='nativeReportMetric';const ml=document.createElement('label');ml.textContent='工程曲線';ml.append(metric);panel.append(ml);
