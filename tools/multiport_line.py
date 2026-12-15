@@ -1,4 +1,4 @@
-"""Four-port TRL/LRL/NIST mTRL using mature pair calibrations and MultiportCal.
+"""Four-port TRL/LRL/NIST/TUG mTRL using mature pair calibrations and MultiportCal.
 
 Restricted to a common independently characterized constant real line reference
 equal to the raw S4P reference. No unverified impedance conversion between
@@ -8,12 +8,24 @@ import argparse,json,warnings
 from pathlib import Path
 import numpy as np
 import skrf as rf
-from skrf.calibration import MultiportCal, TRL, NISTMultilineTRL
+from skrf.calibration import MultiportCal, TRL, NISTMultilineTRL, TUGMultilineTRL
 from calibration_engine import read_network,require,evidence,positive,complex_json,compare_independent_dut,write_verified_touchstone
 from multiport_solt import common_port_consistency
 
 STAR=("1-2","1-3","1-4")
 EXTRA=("2-3","2-4","3-4")
+
+class TUGPair(TUGMultilineTRL):
+    """Adapt MultiportCal's isolation-corrected measured list to TUG's API.
+
+    Never pass a second raw line list around the library's isolation path.
+    Order: all transmission lines, then the required symmetric reflect.
+    """
+    def __init__(self,measured,line_lengths,reflect_est,er_est,switch_terms):
+        require(len(measured)==len(line_lengths)+1,"TUG pair requires one reflect after all lines")
+        super().__init__(line_meas=measured[:-1],line_lengths=line_lengths,
+            reflect_meas=measured[-1],reflect_est=reflect_est,er_est=er_est,
+            reflect_offset=0.,ref_plane=0.,switch_terms=switch_terms)
 
 def line_arguments(method,lines,reflect,lengths,sign,er,switches,z):
     require(len(lines)==len(lengths) and len(lengths)>=2 and np.isfinite(lengths).all()
@@ -31,6 +43,9 @@ def line_arguments(method,lines,reflect,lengths,sign,er,switches,z):
         ideal_reflect.s[:,0,0]=ideal_reflect.s[:,1,1]=sign
         return dict(method=TRL,measured=[lines[0],reflect,lines[1]],
             ideals=[thru,ideal_reflect,media.line(float(lengths[1]),unit="m")],switch_terms=switches)
+    if method=="tug-mtrl":
+        require(len(lines)>=3,"TUG mTRL requires at least three lines")
+        return dict(method=TUGPair,measured=[*lines,reflect],line_lengths=lengths.tolist(),reflect_est=sign,er_est=er,switch_terms=switches)
     require((method=="lrl" and len(lines)==2 and lengths[0]>0) or (method=="nist-mtrl" and len(lines)>=3),
         "LRL requires two finite lines; NIST mTRL requires at least three")
     return dict(method=NISTMultilineTRL,measured=[lines[0],reflect,*lines[1:]],Grefls=[sign],
@@ -57,14 +72,16 @@ def line_quality(method,cal,lengths,margin):
 def solve(config,base=None):
     required={"line_pair_method","dut","line_pairs","switch_terms_by_port","isolation","natural_reference",
         "reference_plane_evidence","acquisition_evidence","minimum_line_phase_margin_deg","maximum_common_port_delta"}
-    require(isinstance(config,dict) and required<=set(config)<=required|{"verification","measured_standard_ports"},"Explicit four-port line calibration manifest required")
+    require(isinstance(config,dict) and required<=set(config)<=required|{"verification","measured_standard_ports","target_ohms"},"Explicit four-port line calibration manifest required")
     method=config["line_pair_method"]
-    require(method in ("trl","lrl","nist-mtrl"),"Unsupported four-port line calibration method")
+    require(method in ("trl","lrl","nist-mtrl","tug-mtrl"),"Unsupported four-port line calibration method")
     dut,dh=read_network(config["dut"],4,base);hashes={"dut":dh};z=float(dut.z0[0,0].real)
     ref=config["natural_reference"]
     require(isinstance(ref,dict) and set(ref)=={"ohms","evidence"} and positive(ref["ohms"],"natural line reference")==z,
         "Independently characterized constant line reference must equal raw S4P reference")
     evidence(ref["evidence"],"natural reference evidence")
+    target=positive(config.get("target_ohms",z),"output reference impedance")
+    require(method!="tug-mtrl" or np.all(dut.f>0),"TUG mTRL requires positive frequencies")
     evidence(config["reference_plane_evidence"],"common calibration reference plane")
     evidence(config["acquisition_evidence"],"raw multiport measurement and unused-port termination evidence")
     margin=positive(config["minimum_line_phase_margin_deg"],"line phase margin")
@@ -112,13 +129,18 @@ def solve(config,base=None):
         corrected=cal.apply_cal(dut.copy())
     require(corrected.nports==4 and np.array_equal(corrected.f,dut.f) and np.array_equal(corrected.z0,dut.z0)
         and np.isfinite(corrected.s).all(),"Invalid corrected S4P")
+    # Renormalize the complete solved S4P once, not separate pair slices.
+    # The independently characterized common natural reference remains z.
+    if target!=z:
+        corrected.renormalize(target)
+        require(np.all(corrected.z0==target) and np.isfinite(corrected.s).all(),"Invalid final S4P reference conversion")
     verification=None
     if "verification" in config:
-        verification=compare_independent_dut(corrected,np.ones(len(dut),bool),np.arange(len(dut)),hashes,config["verification"],z,base)
+        verification=compare_independent_dut(corrected,np.ones(len(dut),bool),np.arange(len(dut)),hashes,config["verification"],target,base)
     accepted=all(q["full_pass"] for q in quality.values()) and consistency["full_pass"] and (verification is None or verification["full_pass"])
     return corrected,dict(method="MultiportCal-"+method,source_sha256=hashes,frequency_Hz=dut.f.tolist(),
-        line_quality=quality,common_port_consistency=consistency,independent_dut_verification=verification,
-        natural_reference=ref,reference_plane_evidence=config["reference_plane_evidence"],isolation_state=iso["state"],
+        line_quality=quality,propagation_constant_per_m_ri={key:complex_json(cal.cals[(0,int(key[-1])-1)].gamma) for key in STAR} if method!="trl" else None,common_port_consistency=consistency,independent_dut_verification=verification,
+        natural_reference=ref,output_reference_ohms=target,reference_plane_evidence=config["reference_plane_evidence"],isolation_state=iso["state"],
         acquisition_evidence=config["acquisition_evidence"],solver_warnings=[dict(category=w.category.__name__,message=str(w.message)) for w in caught],
         accepted=bool(accepted),physical_qualification=False,scope="Common constant natural line reference only; independent four-port DUT and uncertainty validation required")
 
