@@ -1142,10 +1142,13 @@ with tempfile.TemporaryDirectory() as tmp:
   page.locator('#soltEntryJob_known_reflect_pairs_0_p1').set_input_files(str(short_entry_path))
   page.wait_for_function("document.querySelector('#soltEntryJob_known_reflect_pairs_0_p1').closest('label').nextElementSibling.textContent.includes('已載入') && !document.querySelector('main > .bar').inert")
   page.locator('#soltEntryComparisonLimit').fill('0.01')
+  page.locator('#soltImpact_known_reflect_pairs_0_p1').fill('0.01')
   entered_bytes,_=download('soltEntryComparisonJob')
   entered_job=json.loads(entered_bytes)
   assert entered_job['calibration']==selected_job
   assert entered_job['fits']=={'known_reflect_pairs_0_p1':short_entry_job}
+  assert entered_job['diagnose_standard_impact'] is True
+  assert entered_job['standard_impact_limits']=={'known_reflect_pairs_0_p1':.01}
   assert set(entered_job['data_based_roles'])==set(trial_fits)-{'known_reflect_pairs_0_p1'}
   manifest_entry=Path(tmp)/'solt-entry-browser-comparison.json';manifest_entry.write_bytes(entered_bytes)
   dest_entry=Path(tmp)/'solt-entry-browser-comparison-output'
@@ -1158,10 +1161,14 @@ with tempfile.TemporaryDirectory() as tmp:
   for role in entered_job['data_based_roles']:
    assert result_entry['coefficient_based']['source_sha256'][role]==result_entry['data_based']['source_sha256'][role]
   assert result_entry['candidate_parameter_sources']['known_reflect_pairs_0_p1']=='explicit-entered-values'
+  assert result_entry['standard_impact_acceptance']['full_pass']
+  assert result_entry['standard_impact_acceptance']['roles']['known_reflect_pairs_0_p1']['limit']==.01
   wrong_short=Path(tmp)/'solt-entry-wrong-hash.json'
   wrong_short.write_text(json.dumps(dict(short_entry_job,source=dict(short_entry_job['source'],sha256='0'*64))),encoding='utf-8')
   page.locator('#soltEntryJob_known_reflect_pairs_0_p1').set_input_files(str(wrong_short))
   page.wait_for_function("document.querySelector('#soltEntryJob_known_reflect_pairs_0_p1').closest('label').nextElementSibling.textContent.includes('mismatch') && !document.querySelector('main > .bar').inert")
+  assert page.locator('#soltImpact_known_reflect_pairs_0_p1').is_disabled()
+  assert not page.locator('#soltImpact_known_reflect_pairs_0_p1').input_value()
   page.locator('#soltEntryComparisonJob').click()
   assert '至少選擇' in page.locator('#soltEntryComparisonStatus').text_content()
   page.locator('#soltLocalBandStartGHz').fill('')
@@ -1260,10 +1267,13 @@ with tempfile.TemporaryDirectory() as tmp:
   page.locator('#solEntryJobload').set_input_files(str(load_entry_path))
   page.wait_for_function("document.querySelector('#solEntryJobload').closest('label').nextElementSibling.textContent.includes('已載入') && !document.querySelector('main > .bar').inert")
   page.locator('#solEntryComparisonLimit').fill('0.01')
+  page.locator('#solImpact_known_1').fill('0.01')
   comparison_bytes,_=download('solEntryComparisonJob')
   comparison_job=json.loads(comparison_bytes)
   assert comparison_job['calibration']==raw_sol_job
   assert comparison_job['fits']=={'known_1':load_entry_job}
+  assert comparison_job['diagnose_standard_impact'] is True
+  assert comparison_job['standard_impact_limits']=={'known_1':.01}
   assert comparison_job['data_based_roles']==['known_0','known_2']
   manifest=Path(tmp)/'sol-entry-browser-comparison.json';manifest.write_bytes(comparison_bytes)
   destination=Path(tmp)/'sol-entry-browser-comparison-output'
@@ -1273,6 +1283,8 @@ with tempfile.TemporaryDirectory() as tmp:
   assert proc.returncode!=0 and result_entry['status']=='comparison-failed',proc.stderr
   assert result_entry['fit_reports']['known_1']['nfev']==0
   assert result_entry['candidate_parameter_sources']['known_1']=='explicit-entered-values'
+  assert result_entry['standard_impact_acceptance']['full_pass']
+  assert result_entry['standard_impact_acceptance']['roles']['known_1']['limit']==.01
   assert not result_entry['physical_qualification'] and not (destination/'candidate-kit').exists()
   assert result_entry['verification_coverage']['data_based']['compared']<result_entry['verification_coverage']['data_based']['points']
   # Wrong original hash must not leave the previous imported job active.
@@ -1280,6 +1292,8 @@ with tempfile.TemporaryDirectory() as tmp:
   wrong.write_text(json.dumps(dict(load_entry_job,source=dict(load_entry_job['source'],sha256='0'*64))),encoding='utf-8')
   page.locator('#solEntryJobload').set_input_files(str(wrong))
   page.wait_for_function("document.querySelector('#solEntryJobload').closest('label').nextElementSibling.textContent.includes('SHA mismatch') && !document.querySelector('main > .bar').inert")
+  assert page.locator('#solImpact_known_1').is_disabled()
+  assert not page.locator('#solImpact_known_1').input_value()
   page.locator('#solEntryComparisonJob').click()
   assert '至少選擇' in page.locator('#solEntryComparisonStatus').text_content()
   page.locator('#solLocalBandStartGHz').fill('')
