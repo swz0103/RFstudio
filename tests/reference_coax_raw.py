@@ -203,6 +203,43 @@ with tempfile.TemporaryDirectory() as tmp:
           isolation={'state':'explicit-zero'},directional_measurement_evidence='Published raw driven reflect and directional thru observations',
           known_standard_evidence='Published characterized METAS SRM standards',
           reference_plane_evidence='Original measured connector reference')
+ # Full S11/S12/S21/S22 comparison on an excluded physical Thru repeat.
+ # Same device as the characterized calibration Thru: NOT independent DUT.
+ trial_cfg=dict(cfg,band_hz=band)
+ trial_fits={}
+ for j,kind in enumerate(('short','load','open')):
+  for port in (1,2):
+   fc=dict(kind=kind,source=str(Path(tmp)/keys[j]),
+       characterization_evidence='Published METAS characterized standard',
+       reference_plane_evidence='Published connector reference',
+       band_hz=band,max_abs_s_error=0.01,
+       offset_ps_loss_gohm_s_z0=[19.,0.5,50.],
+       fixed_offset_evidence='Research trial from existing reference_kit_fit.py; NOT independent physical offset')
+   if kind!='load':fc['order']=3
+   trial_fits[f'known_reflect_pairs_{j}_p{port}']=fc
+ trial_fits['known_thru_0']=dict(kind='thru',source=str(Path(tmp)/'Thru(ff)_101504.s2p'),
+      characterization_evidence='Published METAS characterized Thru',
+      reference_plane_evidence='Published connector reference',
+      band_hz=band,max_abs_s_error=0.01,
+      offset_ps_loss_gohm_s_z0=[78.,0.5,50.],
+      thru_bounds=[[48.,0.,35.],[108.,10.,75.]])
+ repeat_trial=compare_kit(dict(calibration=trial_cfg,fits=trial_fits,max_calibration_delta=0.01,
+      repeatability=dict(known_thru_index=0,max_abs_s_error=0.01,
+                         acquisition_evidence='Last published Thru repeat excluded from calibration mean')))
+ assert repeat_trial['status'] in ('fit-refused','repeatability-pass','repeatability-failed')
+ assert not repeat_trial['physical_qualification'] and 'verification' not in repeat_trial['data_based']
+ assert repeat_trial['repeatability']['data_based']['points']==len(selected_grid)
+ if repeat_trial['coefficient_based'] is not None:
+  assert repeat_trial['comparison']['points']==len(selected_grid)
+  assert np.asarray(repeat_trial['comparison']['element_max_abs_delta']).shape==(2,2)
+  assert 'verification' not in repeat_trial['coefficient_based']
+ (out/'coax-kit-solt-repeatability.json').write_text(json.dumps(dict(revision=REV,files=meta,trial=repeat_trial),indent=2,allow_nan=False))
+ print(json.dumps(dict(dataset='coax measured Cal Kit SOLT repeatability',
+    status=repeat_trial['status'],points=len(selected_grid),
+    fits={k:v['accepted'] for k,v in repeat_trial['fit_reports'].items()},
+    data_based_max=repeat_trial['repeatability']['data_based']['max_abs_delta'],
+    coefficient_based_max=repeat_trial['repeatability']['coefficient_based']['max_abs_delta'] if repeat_trial['repeatability']['coefficient_based'] else None,
+    comparison_max=repeat_trial['comparison']['max_abs_delta'] if repeat_trial['comparison'] else None)),flush=True)
  a,b=mature_solve(cfg);assert all(b['valid'])
  assert b['directional_measurement_evidence']==cfg['directional_measurement_evidence']
  obs=b['isolation_observation']
