@@ -328,8 +328,12 @@ def solve(config, base_dir=None):
             kwargs["isolation"] = load(iso["path"], 2, "isolation")
         if method not in ("solt",):
             sw = config["switch_terms"]
-            require(sw["state"] in ("measured", "resolved-before-import"),
+            allowed_switch_states=("measured","resolved-before-import","explicit-zero") if method=="solr" else ("measured","resolved-before-import")
+            require(sw["state"] in allowed_switch_states,
                     "Explicit switch-term state required")
+            if sw["state"]=="explicit-zero":
+                require(iso["state"]=="explicit-zero" and set(sw)=={"state"},
+                        "SOLR zero-switch assumption requires explicit zero isolation and no supplied switch files")
             if sw["state"] == "measured":
                 kwargs["switch_terms"] = (load(sw["forward"], 1, "switch_forward"),
                                           load(sw["reverse"], 1, "switch_reverse"))
