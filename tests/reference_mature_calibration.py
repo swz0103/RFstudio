@@ -182,6 +182,41 @@ with tempfile.TemporaryDirectory() as td:
             with page.expect_download(timeout=60000) as ev:page.locator("#kitExport").click()
             data=json.loads(Path(ev.value.path()).read_bytes());assert data["matureSolverEvidence"]["engine"]=="scipy.optimize.least_squares:trf"
             assert data["sourceSha256"]==q["source_sha256"] and abs(data["maxError"]-q["maxError"])<1e-8
+            # Export actual editable instrument-entry values through the
+            # same Web workspace, then execute the native evaluator.
+            page.locator("#kitLocalCharacterization").fill("Published characterized METAS SRM corpus")
+            page.locator("#kitLocalPlane").fill("Published connector reference")
+            if q["kind"]=="load":
+                page.locator("#kitEntryProfile").select_option("keysight-pxie-complex-arbitrary-impedance")
+            page.locator("#kitEntrySeed").click()
+            page.locator("#kitEntryFirmware").fill("TEST ONLY documented display units; no instrument checked")
+            page.locator("#kitEntryEvidence").fill("TEST ONLY seeded candidate values; not actual readback")
+            with page.expect_download(timeout=60000) as ev:page.locator("#kitEntryJob").click()
+            entry_bytes=Path(ev.value.path()).read_bytes();entry_job=json.loads(entry_bytes)
+            assert entry_job["source"]["sha256"]==q["source_sha256"]
+            assert entry_job["band_hz"]==[q["minHz"],q["maxHz"]]
+            expected={r["parameter"]:r["entry_value"] for r in q["instrument_entry"]["rows"]}
+            assert set(entry_job["entries"])==set(expected)
+            for key,val in expected.items():np.testing.assert_allclose(entry_job["entries"][key],val,rtol=1e-12,atol=1e-14)
+            entry_manifest=tmp/"entry-web.json";entry_manifest.write_bytes(entry_bytes)
+            entry_out=tmp/"entry-web-output"
+            proc=subprocess.run([sys.executable,str(ROOT/"tools/verify_instrument_entries.py"),str(entry_manifest),str(entry_out)],cwd=ROOT,text=True,capture_output=True)
+            assert proc.returncode==0,(proc.stdout,proc.stderr)
+            entry_result=json.loads((entry_out/"instrument-entry-verification.json").read_text(encoding="utf-8"))
+            assert entry_result["accepted"] and entry_result["nfev"]==0 and not entry_result["physical_qualification"]
+            assert entry_result["source_sha256"]==q["source_sha256"]
+            assert entry_result["firmware_compatibility"]=="NOT_VERIFIED"
+            entry_model=rf.Network(str(next(entry_out.glob("verified-entered-model.s?p"))))
+            qri=np.asarray(q["modeled_ri"])
+            np.testing.assert_allclose(entry_model.s,qri[...,0]+1j*qri[...,1],rtol=1e-8,atol=1e-10)
+            # Blank evidence is refused before download; edits remain explicit.
+            page.locator("#kitEntryEvidence").fill("")
+            page.locator("#kitEntryJob").click()
+            assert "entered values evidence" in page.locator("#kitEntryStatus").text_content()
+            report["kit_entry_browser"]=dict(points=len(entry_model),max_error=entry_result["maxError"],
+                max_model_delta=float(np.max(abs(entry_model.s-(qri[...,0]+1j*qri[...,1])))),
+                nfev=0,source_sha256=entry_result["source_sha256"],missing_evidence_refused=True,
+                scope="Web manifest to native evaluation of characterized measured data; not actual VNA readback")
             # Use the same characterized source and settings through the Web
             # job export. Run actual CLI from a different working directory.
             from local_job_reference import run_local_job
