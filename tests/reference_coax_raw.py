@@ -189,6 +189,51 @@ with tempfile.TemporaryDirectory() as tmp:
    coverage=trial['verification_coverage']['data_based']
    assert coverage['points']==len(selected_grid)
    assert coverage['compared']==trial['data_based']['verification']['compared']
+   # Predeclare the exact reference intersection from frequency metadata,
+   # independently of DUT residuals. Retain the original full-band trial.
+   exact_indices=np.flatnonzero((common>=band[0])&(common<=band[1])&
+                                 np.isin(common,nets[holdout_name].f))
+   assert len(exact_indices)>0
+   exact_cfg=dict(cfg_kit,original_sample_indices=exact_indices.tolist(),
+       sample_selection_evidence='Exact frequency intersection of original measured and published characterized holdout; no residual-based selection')
+   exact_trial=compare_kit(dict(calibration=exact_cfg,fits=fits,max_calibration_delta=0.01))
+   assert exact_trial['data_based']['original_indices']==exact_indices.tolist()
+   assert exact_trial['verification_coverage']['data_based']['uncompared']==0
+   assert exact_trial['data_based']['source_sha256']==trial['data_based']['source_sha256']
+   baseline_lookup={idx:i for i,idx in enumerate(trial['data_based']['original_indices'])}
+   baseline_rows=[baseline_lookup[i] for i in exact_indices]
+   if all(exact_trial['data_based']['valid']) and all(trial['data_based']['valid'][i] for i in baseline_rows):
+    np.testing.assert_allclose(np.asarray(exact_trial['data_based']['corrected_ri']),
+       np.asarray(trial['data_based']['corrected_ri'])[baseline_rows],rtol=1e-10,atol=1e-12)
+   if exact_trial['coefficient_based'] is not None:
+    assert exact_trial['verification_coverage']['coefficient_based']['uncompared']==0
+    assert exact_trial['comparison']['points']==len(exact_indices)
+   trial['exact_reference_subset']=dict(selected_original_indices=exact_indices.tolist(),
+       full_band_points=len(selected_grid),excluded_band_points=len(selected_grid)-len(exact_indices),
+       status=exact_trial['status'],data_based=exact_trial['verification_coverage']['data_based'],
+       coefficient_based=exact_trial['verification_coverage']['coefficient_based'],
+       comparison=exact_trial['comparison'],
+       scope='Only predeclared exact covered original points; does not qualify excluded frequencies')
+   # Existing mature corpus uses a zero-delay Load trial. Compare it with
+   # the previous 19 ps research assumption without choosing a winner using DUT.
+   alternate_fits={k:dict(v) for k,v in fits.items()}
+   alternate_fits['known_1']=dict(alternate_fits['known_1'],
+       offset_ps_loss_gohm_s_z0=[0.,0.5,50.],
+       fixed_offset_evidence='Predeclared zero-delay Load research trial from reference_mature_calibration.py; not manufacturer offset')
+   alternate=compare_kit(dict(calibration=exact_cfg,fits=alternate_fits,max_calibration_delta=0.01))
+   assert alternate['data_based']['source_sha256']==exact_trial['data_based']['source_sha256']
+   trial['zero_delay_load_trial']=dict(status=alternate['status'],
+       fit_reports=alternate['fit_reports'],verification_coverage=alternate['verification_coverage'],
+       comparison=alternate['comparison'],
+       scope='Fixed alternative model assumption; no DUT-based selection or independent offset evidence')
+   if h==0 and port==1:
+    for bad in ([True],[int(exact_indices[0])]*2],[-1],[len(common)],[]):
+     try:
+      mature_solve(dict(exact_cfg,original_sample_indices=bad))
+     except ValueError:
+      pass
+     else:
+      raise AssertionError('Invalid original sample selection accepted')
    kit_trials.append(trial)
  kit_report=dict(revision=REV,files=meta,band_hz=band,trials=kit_trials,
                  scope='Actual published raw measurements; predeclared research model; all refusals retained')
@@ -197,6 +242,9 @@ with tempfile.TemporaryDirectory() as tmp:
      dict(port=t['port'],holdout=t['holdout_name'],status=t['status'],
           fits={k:v['accepted'] for k,v in t['fit_reports'].items()},
           coverage=t['verification_coverage'],coverage_only_refusal=t.get('coverage_only_refusal'),
+          exact_subset={k:v for k,v in t['exact_reference_subset'].items() if k not in ('comparison','selected_original_indices')},
+          zero_delay_load_status=t['zero_delay_load_trial']['status'],
+          zero_delay_load_reference=t['zero_delay_load_trial']['verification_coverage']['coefficient_based'],
           standard_impact=[dict(role=c['role'],kind=c['kind'],status=c['status'],
               max_delta=c.get('comparison',{}).get('max_abs_delta'),
               reference=c.get('reference_summary')) for c in t['standard_impact']['cases']],
