@@ -1,4 +1,5 @@
 import {initTimeDomain} from './time-domain';
+import {initNativeReport} from './native-calibration-report';
 import {initTrlResearch} from './trl-research';
 import {initTrlDesigner} from './trl-designer';
 import {initLineCharacterization} from './line-characterization';
@@ -76,6 +77,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
 
  const refreshSol=initSolCalibration(access),refreshSolt=initSoltCalibration(access),refreshPcb=initPcbStandards(access),refreshKit=initKitFit(access),refreshConnection=initTwoPortWorkspace(access);
  const refreshLine=initLineCharacterization(access);initTrlDesigner();const refreshTrl=initTrlResearch(access);
+ const refreshNative=initNativeReport(get('analysisDiagnostics'),access);
  let signature='';
  function calculate(){
   const n=access.lookup(source.value)?.net;
@@ -191,7 +193,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
  renormCsv.onclick=()=>runRenorm('csv');renormSnp.onclick=()=>runRenorm('snp');
  touchstone.onclick=()=>run(async()=>{const n=access.lookup(source.value)?.net;if(!n)throw Error('請選擇 RF 資料來源');download(new Blob([writeTouchstone(n)],{type:'text/plain'}),'rf-export.s'+n.ports+'p');meta.textContent='已匯出 S RI；非原始檔案位元組';});
  return ()=>{
-  refreshSol();refreshSolt();refreshPcb();refreshKit();refreshConnection();refreshLine();refreshTrl();
+  refreshSol();refreshSolt();refreshPcb();refreshKit();refreshConnection();refreshLine();refreshTrl();refreshNative();
   const sources=access.sources().filter(s=>!!access.lookup(s.id)?.net);
   const next=JSON.stringify(sources.map(s=>[s.id,sourceLabel(s)]));
   if(signature!==next){
