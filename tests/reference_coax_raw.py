@@ -524,6 +524,36 @@ with tempfile.TemporaryDirectory() as tmp:
           isolation={'state':'explicit-zero'},directional_measurement_evidence='Published raw driven reflect and directional thru observations',
           known_standard_evidence='Published characterized METAS SRM standards',
           reference_plane_evidence='Original measured connector reference')
+ # Actual characterized METAS Thru: an intentionally imperfect uniform
+ # line candidate, never an independently known characteristic impedance.
+ # Compare mature ABCD extraction against direct S-ratio algebra.
+ from characterize_line_impedance import solve as solve_zc
+ line_name="Thru(ff)_101504.s2p"
+ zc_job=dict(line_impedance_method="uniform-calibrated-abcd",
+    source=dict(path=line_name,sha256=meta[line_name]["sha256"]),
+    calibration_evidence="Published METAS characterized Thru",
+    uniform_line_evidence="TEST ONLY candidate uniform-line model, not proven physical uniformity",
+    reference_plane_evidence="Published connector planes",
+    maximum_reflection_asymmetry=.001,maximum_transmission_nonreciprocity=.001,
+    minimum_transmission=.01,minimum_normalized_bc=.01)
+ zc_result=solve_zc(zc_job,Path(tmp))
+ sn=nets[line_name];s11,s21,s12,s22=sn.s[:,0,0],sn.s[:,1,0],sn.s[:,0,1],sn.s[:,1,1]
+ b=(1+s11)*(1+s22)-s12*s21
+ c=(1-s11)*(1-s22)-s12*s21
+ expected=50*np.sqrt(b/c)
+ observed=np.asarray([complex(*r["candidate_Zc_ohm_ri"]) for r in zc_result["rows"]])
+ np.testing.assert_allclose(observed,expected,rtol=1e-10,atol=1e-10)
+ mask=(abs(s11-s22)<=.001)&(abs(s21-s12)<=.001)&(np.minimum(abs(s21),abs(s12))>=.01)&(np.minimum(abs(b/(2*s21)),abs(c/(2*s21)))>=.01)&(expected.real>0)
+ np.testing.assert_array_equal([r["valid"] for r in zc_result["rows"]],mask)
+ assert zc_result["valid_points"]==30 and zc_result["points"]==436 and not zc_result["accepted"]
+ manifest_zc=Path(tmp)/"zc-job.json";manifest_zc.write_text(json.dumps(zc_job),encoding="utf-8")
+ dest_zc=Path(tmp)/"zc-result"
+ proc_zc=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(manifest_zc),str(dest_zc)],cwd=ROOT,text=True,capture_output=True)
+ assert proc_zc.returncode!=0 and (dest_zc/"line-impedance.json").exists() and not (dest_zc/"line-impedance.csv").exists()
+ print(json.dumps(dict(dataset="METAS Thru uniform-line impedance diagnostic",points=len(sn),
+    valid_points=int(mask.sum()),maximum_reflection_asymmetry=float(abs(s11-s22).max()),
+    maximum_transmission_nonreciprocity=float(abs(s21-s12).max()),independent_algebra_max_delta=float(abs(observed-expected).max()),
+    physical_qualification=False)),flush=True)
  # Official response-only CITI export from actual independently
  # characterized METAS standards; no synthetic uncertainty or fitted data.
  from export_data_based_response import prepare as prepare_cti,decode_response,PROFILE
