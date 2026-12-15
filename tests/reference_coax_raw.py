@@ -142,6 +142,54 @@ with tempfile.TemporaryDirectory() as tmp:
   a,b=mature_solve(cfg);np.testing.assert_allclose(a.s[:,0,0],refs[:,0,port-1],rtol=1e-8,atol=1e-10)
   assert all(b['valid']);independent_terms=[mobius_solve(known[i],meas[i,:,port-1]) for i in range(len(common))]
   native['sol_p'+str(port)]=dict(points=len(a),max_reference_difference=float(np.max(abs(a.s[:,0,0]-refs[:,0,port-1]))),coefficient_max_delta=compare_coefficients(b,sol_calibrations[port-1]),independent_wave_coefficient_delta=compare_wave_coefficients(b,independent_terms,1))
+ # Independent repeated acquisitions of the actual excluded mismatch and
+ # offset-short, with the same SOL standard means. No generated noise.
+ from repeatability_analysis import run as repeat_analysis
+ repeat_study=[]
+ for port in (1,2):
+  for kind in ('mismatch','offsetshort'):
+   raw_repeats=repeats[kind+'_p'+str(port)+'.zip']
+   # Corpus may contain more than the CLI capacity; predeclare first 32.
+   raw_repeats=raw_repeats[:32]
+   repeat_paths=[];oracle=[];raw_matrix=[]
+   for i,net in enumerate(raw_repeats):
+    role='PhysicalRepeat'+kind+'P'+str(port)+'N'+str(i)
+    s=take(net)[:,port-1,port-1,None,None]
+    write_source(role,s)
+    paths.pop();ids.pop(role)
+    repeat_paths.append(sp(role));raw_matrix.append(s)
+    oracle.append(sol_calibrations[port-1].apply_cal(rf.Network(frequency=freq,s=s,z0=50)).s)
+   repeat_config=dict(method='sol',measured=[sp('Measured'+r+'P'+str(port)) for r in ['Short','Load','Open']],
+       known=[str(Path(tmp)/k) for k in keys],known_grid='exact-subset',
+       known_standard_evidence='Published characterized METAS SRM standards',
+       reference_plane_evidence='Original measured connector reference')
+   study_cfg=dict(calibration=repeat_config,dut_repeats=repeat_paths,
+       acquisition_evidence='Published separate acquisitions of excluded reflect standard, same calibration standard means',
+       max_pairwise_complex_delta=0.01)
+   study=repeat_analysis(study_cfg)
+   assert study['acquisitions']==len(raw_repeats) and study['jointly_valid']==len(common)
+   independent=np.asarray(oracle)
+   expected_peak=np.maximum.reduce([abs(independent[i]-independent[j]) for i in range(len(independent)) for j in range(i)])
+   np.testing.assert_allclose(np.asarray([r['corrected_pairwise_max'] for r in study['rows']]),expected_peak,rtol=1e-8,atol=1e-12)
+   expected_rms=np.sqrt(np.mean(abs(independent-independent.mean(axis=0))**2,axis=0))
+   np.testing.assert_allclose(np.asarray([r['corrected_rms_about_mean'] for r in study['rows']]),expected_rms,rtol=1e-8,atol=1e-12)
+   raw_matrix=np.asarray(raw_matrix)
+   raw_peak=np.maximum.reduce([abs(raw_matrix[i]-raw_matrix[j]) for i in range(len(raw_matrix)) for j in range(i)])
+   np.testing.assert_allclose(np.asarray([r['raw_pairwise_max'] for r in study['rows']]),raw_peak,rtol=1e-8,atol=1e-12)
+   assert not study['physical_qualification']
+   if port==1 and kind=='mismatch':
+    try:
+     repeat_analysis(dict(study_cfg,dut_repeats=[repeat_paths[0]]*2))
+    except ValueError as exc:
+     assert 'duplicates' in str(exc)
+    else:
+     raise AssertionError('Duplicate acquisition accepted')
+   repeat_study.append(dict(port=port,kind=kind,result=study))
+ (out/'coax-physical-dut-repeatability.json').write_text(json.dumps(dict(revision=REV,files=meta,cases=repeat_study),indent=2,allow_nan=False))
+ print(json.dumps(dict(dataset='coax physical excluded DUT repeatability',cases=[
+     dict(port=c['port'],kind=c['kind'],**{k:v for k,v in c['result'].items() if k in
+         ('acquisitions','points','passed','raw_max_pairwise_complex_delta','corrected_max_pairwise_complex_delta','full_pass')})
+     for c in repeat_study])),flush=True)
  # Verify the comparison tool on real excluded characterized reflection
  # standards. Two ports x two separate physical holdouts, fixed settings
  # chosen before DUT comparison. The trial offset is NOT manufacturer data.
