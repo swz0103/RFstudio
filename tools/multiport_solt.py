@@ -29,8 +29,35 @@ def common_port_consistency(pair_coefficients,limit=None):
         gate_enabled=limit is not None,full_pass=passed if limit is not None else None,
         scope="Common-port 8-term coefficient consistency only; not independent DUT accuracy. No averaging or reordering by residual.")
 
+def pair_closure(port_coefficients, pair, observed, limit):
+    """Compare an independently solved non-star pair against star errors.
+    T matrices are normalized by the first pair port's k; this leaves
+    the relative transmission coefficient k_j/k_i. No refit or averaging.
+    """
+    i,j=pair
+    a,b=port_coefficients[i],port_coefficients[j]
+    expected={f"{direction} {term}":c[term]
+        for direction,c in (("forward",a),("reverse",b))
+        for term in ("directivity","source match","reflection tracking")}
+    expected.update({"forward switch term":b["switch term"],"reverse switch term":a["switch term"]})
+    require(np.all(np.isfinite(a["k"])) and np.all(np.abs(a["k"])>0),"Nonfinite or zero closure reference k")
+    expected["k"]=np.asarray(b["k"])/np.asarray(a["k"])
+    terms={}
+    for name,value in expected.items():
+        value=np.asarray(value);actual=np.asarray(observed[name])
+        require(value.shape==actual.shape and value.ndim==1 and np.isfinite(value).all() and np.isfinite(actual).all(),
+                "Invalid closure coefficient grid")
+        residual=np.abs(value-actual)
+        require(np.isfinite(residual).all(),"Nonfinite closure residual")
+        terms[name]=dict(maximum_delta=float(residual.max()),rms_delta=float(np.sqrt(np.mean(residual**2))),
+            per_frequency_delta=residual.tolist(),predicted_ri=complex_json(value),observed_ri=complex_json(actual),
+            full_pass=bool(np.all(residual<=limit)))
+    return dict(pair=f"{i+1}-{j+1}",terms=terms,maximum_allowed_delta=limit,
+        full_pass=all(t["full_pass"] for t in terms.values()),
+        scope="Independent pair coefficient closure against fixed star solution; not physical DUT qualification")
+
 def solve(config,base=None):
-    require({"dut","pairs","isolation"} <= set(config) <= {"dut","pairs","isolation","minimum_reflection_rcond","verification","reference_plane_evidence","maximum_common_port_delta","measured_standard_ports"},"Expected DUT, pairs and isolation")
+    require({"dut","pairs","isolation"} <= set(config) <= {"dut","pairs","isolation","minimum_reflection_rcond","verification","reference_plane_evidence","maximum_common_port_delta","measured_standard_ports","pair_closure_verification"},"Expected DUT, pairs and isolation")
     dut,dh=read_network(config["dut"],4,base)
     hashes={"dut":dh}
     def load(role,source,ports):
@@ -47,15 +74,14 @@ def solve(config,base=None):
             "Explicit common port 1 star calibration required")
     cal_dict={}
     reflection_quality={}
-    for i in (2,3,4):
-        key=f"1-{i}"
-        pair=pairs[key]
+    def pair_inputs(key,pair,ports):
+        i,j=(int(p)-1 for p in key.split("-"))
         require(set(pair)=={"measured","known"},"Expected measured and known standards")
         require(set(pair["measured"])==set(pair["known"])=={"open","short","load","thru"},
                 "Explicit OSLT standards required for each pair")
-        raw_measured=[load(key+"-measured-"+k,pair["measured"][k],raw_ports) for k in ("open","short","load","thru")]
+        raw_measured=[load(key+"-measured-"+k,pair["measured"][k],ports) for k in ("open","short","load","thru")]
         # S4P raw acquisition is extracted using physical port ordering.
-        measured=[rf.subnetwork(n,[0,i-1]) for n in raw_measured] if raw_ports==4 else raw_measured
+        measured=[rf.subnetwork(n,[i,j]) for n in raw_measured] if ports==4 else raw_measured
         known=[load(key+"-known-"+k,pair["known"][k],2) for k in ("open","short","load","thru")]
         require(len({hashes[key+"-measured-"+k] for k in ("open","short","load","thru")})==4,
                 "Distinct measured standards required")
@@ -64,6 +90,10 @@ def solve(config,base=None):
         valid,quality=reflection_identifiability(measured,known,2,1,config.get("minimum_reflection_rcond"))
         require(np.all(valid),f"{key}: unidentifiable reflection standards at {np.count_nonzero(~valid)} frequency points")
         reflection_quality[key]=quality
+        return measured,known
+    for i in (2,3,4):
+        key=f"1-{i}"
+        measured,known=pair_inputs(key,pairs[key],raw_ports)
         cal_dict[(0,i-1)]=dict(method=SOLT,measured=measured,ideals=known,n_thrus=1)
     iso=config["isolation"]
     require(isinstance(iso,dict),"Explicit isolation policy required")
@@ -77,6 +107,30 @@ def solve(config,base=None):
         warnings.simplefilter("always")
         cal.run()
         consistency=common_port_consistency({f"1-{i}":cal.cals[(0,i-1)].coefs_8term for i in (2,3,4)},limit)
+        closure=None
+        if "pair_closure_verification" in config:
+            request=config["pair_closure_verification"]
+            require(isinstance(request,dict) and set(request)=={"pairs","maximum_coefficient_delta","acquisition_evidence"},"Explicit pair closure verification required")
+            proof=evidence(request["acquisition_evidence"],"independent non-star pair acquisition evidence")
+            threshold=positive(request["maximum_coefficient_delta"],"maximum closure coefficient delta")
+            extra=request["pairs"]
+            require(isinstance(extra,dict) and set(extra)=={"2-3","2-4","3-4"},"All three independent non-star pairs required")
+            observations=[]
+            # A common raw S4P reflect acquisition can legitimately be shared;
+            # a non-star Thru must not be a star Thru or another pair Thru.
+            used_thrus={hashes[f"1-{i}-measured-thru"] for i in (2,3,4)}
+            for key in ("2-3","2-4","3-4"):
+                i,j=(int(p)-1 for p in key.split("-"))
+                measured,known=pair_inputs(key,extra[key],raw_ports)
+                h=hashes[key+"-measured-thru"]
+                require(h not in used_thrus,"Distinct non-star Thru acquisition required")
+                used_thrus.add(h)
+                iso_pair=rf.subnetwork(cal.isolation,[i,j])
+                check=SOLT(measured=[m-iso_pair for m in measured],ideals=known,n_thrus=1)
+                check.run()
+                observations.append(pair_closure(cal.coefs,(i,j),check.coefs_8term,threshold))
+            closure=dict(pairs=observations,acquisition_evidence=proof,maximum_coefficient_delta=threshold,
+                full_pass=all(p["full_pass"] for p in observations),scope="Non-star pair verification only; the fixed star solution is unchanged")
         corrected=cal.apply_cal(dut.copy())
     solver_warnings=[dict(category=w.category.__name__,message=str(w.message)) for w in caught]
     require(corrected.nports==4 and np.array_equal(corrected.f,dut.f)
@@ -90,7 +144,7 @@ def solve(config,base=None):
             hashes,config["verification"],float(dut.z0[0,0].real),base)
     return corrected,dict(method="MultiportCal-SOLT",engine="scikit-rf",version=rf.__version__,
         source_sha256=hashes,frequency_Hz=dut.f.tolist(),isolation_state=iso["state"],
-        common_port=1,measured_standard_ports=raw_ports,common_port_consistency=consistency,physical_qualification=False,reflection_quality=reflection_quality,
+        common_port=1,measured_standard_ports=raw_ports,common_port_consistency=consistency,pair_closure_verification=closure,physical_qualification=False,reflection_quality=reflection_quality,
         solver_warnings=solver_warnings,independent_dut_verification=verification,reference_plane_evidence=config.get("reference_plane_evidence"),
         scope="Common-port multiport error model; independent physical DUT validation required")
 
@@ -112,6 +166,9 @@ def publish_result(corrected,report,destination):
     consistency=report.get("common_port_consistency")
     if consistency is not None and consistency["gate_enabled"] and not consistency["full_pass"]:
         raise SystemExit("Common-port coefficient consistency failed; see multiport-solt.json. No corrected S4P.")
+    closure=report.get("pair_closure_verification")
+    if closure is not None and not closure["full_pass"]:
+        raise SystemExit("Non-star pair closure verification failed; see multiport-solt.json. No corrected S4P.")
     verification=report["independent_dut_verification"]
     if verification is not None and not verification["full_pass"]:
         raise SystemExit("Requested DUT verification did not pass the entire selected grid; see multiport-solt.json. No corrected S4P.")
