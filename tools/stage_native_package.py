@@ -12,6 +12,7 @@ SCRIPTS = (
     "multiport_line.py", "multiport_solt.py", "export_data_based_response.py",
     "verify_instrument_entries.py", "convert_wave_matrices.py",
     "characterize_stepped_impedance.py", "ieee370_deembedding.py",
+    "automatic_kit_job.py", "auto_characterize_cal_kit.py",
 )
 FILES = (*SCRIPTS, "requirements-calibration.txt", "run-calibration.ps1",
          "LOCAL_CALIBRATION_GUIDE.txt")

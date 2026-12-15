@@ -3,7 +3,7 @@ Trial bounds are a diagnostic experiment, NOT independently known geometry.
 Do not tune on held-out points, pick the better fit, or relax the 0.01 gate.
 All original measurements, same frequency partitions and numerical model.
 """
-import hashlib,json,sys,tempfile,urllib.request,urllib.parse
+import csv,hashlib,json,subprocess,sys,tempfile,urllib.request,urllib.parse
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -207,6 +207,23 @@ with tempfile.TemporaryDirectory() as td:
   auto_result['solt_candidate_kit']['band_batch_counts']=band_result['counts']
   auto_result['solt_candidate_kit']['export_verified_points']=len(common)
   print(json.dumps(dict(dataset='Automatic SOLT kit export roundtrip',points=len(common),standards=4)),flush=True)
+ # End-to-end packaged job uses the original published matched Load.
+ from stage_native_package import stage
+ root=Path(td);package=stage(root/"automatic-package")
+ name="match(f)_101170.s1p";source=root/name
+ job=dict(automatic_kit=True,kind="load",source=dict(path=name,sha256=hashlib.sha256(source.read_bytes()).hexdigest()))
+ path=root/"automatic-job.json";path.write_text(json.dumps(job),encoding="utf-8")
+ dest=root/"automatic-job-output"
+ result=subprocess.run([sys.executable,str(package/"run_rf_job.py"),str(path),str(dest)],cwd=root,text=True,capture_output=True)
+ native=json.loads((dest/"automatic-kit.json").read_text())
+ assert (result.returncode==0)==native["candidate_fit_accepted"],result.stderr
+ assert not native["accepted"] and not native["physical_qualification"]
+ assert not (dest/"exploratory-instrument-entry.csv").exists()
+ assert (dest/"exploratory-model.s1p").exists()==native["candidate_fit_accepted"]
+ with (dest/"fit-diagnostics.csv").open(newline="",encoding="utf-8") as stream:diagnostic=list(csv.DictReader(stream))
+ assert len(diagnostic)==native["points"]
+ np.testing.assert_array_equal([float(x["frequency_Hz"]) for x in diagnostic],native["frequency_Hz"])
+ auto_result["packaged_automatic_load"]=dict(points=len(diagnostic),candidate_pass=native["candidate_fit_accepted"],maxError=native["maxError"])
  auto_out=ROOT/'release'/'public-solt';auto_out.mkdir(parents=True,exist_ok=True)
  (auto_out/'kit-auto-full-band-reference.json').write_text(json.dumps(auto_result,indent=2,allow_nan=False))
  print(json.dumps(dict(dataset='Automatic Cal Kit full-band',**auto_result['counts'])),flush=True)
