@@ -59,6 +59,26 @@ def run(folder):
     np.testing.assert_allclose([r["rms"] for r in measured_error],[0.005623229712295535,0.005315499139743288],rtol=1e-8,atol=1e-12)
     np.testing.assert_allclose([r["max"] for r in measured_error],[0.0667645335490694,0.07517674033037285],rtol=1e-8,atol=1e-12)
     assert all(a["rms"]<b["rms"] for a,b in zip(measured_error,zero_error,strict=True))
+    # Optional independent direct receiver reference, on the full original
+    # grid. Predetermined loose and strict regression gates are not universal
+    # instrument accuracy tolerances; never select a gate from DUT residuals.
+    proof=dict(forward=sources["Gamma_21.s1p"],reverse=sources["Gamma_12.s1p"],
+        acquisition_evidence="Published independent fourth receiver measurements")
+    confirmed,confirmed_report=estimate(dict(cfg,direct_verification=dict(proof,max_abs_error=.1)),folder)
+    check=confirmed_report["direct_verification"]
+    assert confirmed is not None and check["full_pass"] and check["passed_points"]==len(f)
+    np.testing.assert_allclose(check["element_max_abs_error"],[r["max"] for r in measured_error],rtol=1e-12)
+    np.testing.assert_allclose(check["element_rms_abs_error"],[r["rms"] for r in measured_error],rtol=1e-12)
+    refused_direct,strict_report=estimate(dict(cfg,direct_verification=dict(proof,max_abs_error=.001)),folder)
+    strict=strict_report["direct_verification"]
+    expected_mask=np.all(np.column_stack([abs(a.s[:,0,0]-b.s[:,0,0]) for a,b in zip(terms,direct,strict=True)])<=.001,axis=1)
+    assert refused_direct is None and not strict["full_pass"] and strict["passed_points"]==int(expected_mask.sum())
+    assert strict_report["valid_points"]==len(f) and not strict_report["accepted"]
+    np.testing.assert_array_equal([r["status"]=="pass" for r in strict["rows"]],expected_mask)
+    for a,b in zip(confirmed,terms,strict=True):np.testing.assert_array_equal(a.s,b.s)
+    print(json.dumps(dict(dataset="ZVA67 independent direct switch gate",points=len(f),
+        loose_passed=check["passed_points"],strict_passed=strict["passed_points"],
+        estimate_unchanged=True,physical_qualification=False)),flush=True)
     # Refusal with measured operands, no fabricated calibration standards.
     refused,gate=estimate(dict(cfg,minimum_rank3_rcond=.999),folder)
     assert refused is None and not gate["accepted"] and gate["valid_points"]<len(f)
@@ -170,6 +190,7 @@ def run(folder):
             element_rms=np.sqrt(np.mean(abs(delta)**2,axis=0)).tolist())
     result=dict(source_revision=REV,points=len(f),band_hz=[float(f[0]),float(f[-1])],
         source_hashes=sources,estimated_vs_direct=measured_error,zero_vs_direct=zero_error,
+        direct_verification_loose=check["passed_points"],direct_verification_strict=strict["passed_points"],
         minimum_rank3_rcond=float(min(r["rank3_rcond"] for r in report["rows"])),
         integrated_mtrl_max_delta=integrated_delta,launcher_roundtrip_exact=True,web_manifest_exact=True,web_solver_exact=True,web_dut_reuse_refused=True,
         gated_valid_points=gate["valid_points"],indirect_mtrl_vs_direct_switch=matrix_stats(indirect-truth),
