@@ -245,6 +245,37 @@ def run(folder):
             inferred_switch_ri=complex_json(switch_corrected.s[i]),known_thru_eight_term_ri=complex_json(eight_corrected.s[i]))
         for i,hz in enumerate(f)]
     print(json.dumps(dict(dataset="PCB SOLR switch sensitivity",**result["solr_switch_sensitivity"])),flush=True)
+
+    # Counterfactual only: impose the UnknownThru reciprocity assumption
+    # on the TUG-derived known standard while retaining the two reflection
+    # coefficients and the complex transmission product. This is not a
+    # new characterization of the physical Thru or a production correction.
+    known_s=kthru.s.copy()
+    forward_s=known_s[:,1,0].copy();reverse_s=known_s[:,0,1].copy()
+    assert np.all(abs(forward_s)>0) and np.all(abs(reverse_s)>0)
+    common_tx=np.sqrt(forward_s*reverse_s)
+    # Choose the sign against the same predeclared phase hypothesis used
+    # by SOLR, not the held-out DUT error.
+    common_tx=np.where(np.real(common_tx*np.conj(guess.s[:,1,0]))>=0,common_tx,-common_tx)
+    known_s[:,0,1]=known_s[:,1,0]=common_tx
+    np.testing.assert_allclose(known_s[:,0,1]*known_s[:,1,0],forward_s*reverse_s,rtol=1e-12,atol=1e-14)
+    reciprocal_hypothesis=kthru.copy();reciprocal_hypothesis.s=known_s
+    reciprocal_eight=EightTerm(measured=[*measured,thru],ideals=[*known,reciprocal_hypothesis],switch_terms=inferred_networks)
+    reciprocal_eight.run()
+    reciprocal_dut=reciprocal_eight.apply_cal(dut)
+    raw_nonreciprocity=np.abs(forward_s-reverse_s)
+    result["solr_reciprocity_counterfactual"]=dict(points=len(f),
+        reference_thru_nonreciprocity_max=float(raw_nonreciprocity.max()),
+        reference_thru_nonreciprocity_rms=float(np.sqrt(np.mean(raw_nonreciprocity**2))),
+        original_known_thru_vs_tug=difference(eight_corrected,ref),
+        reciprocal_hypothesis_vs_tug=difference(reciprocal_dut,ref),
+        reciprocal_hypothesis_vs_original=difference(reciprocal_dut,eight_corrected),
+        reciprocal_hypothesis_vs_solr=difference(reciprocal_dut,switch_corrected),
+        transmission_product_preserved=True,reflection_values_preserved=True,
+        physical_qualification=False,
+        scope="Counterfactual only: enforce reciprocity on shared TUG-derived known Thru without altering raw measurements, held-out DUT, switch estimates or branch evidence; never export as a characterized standard")
+    print(json.dumps(dict(dataset="PCB SOLR reciprocity assumption sensitivity",**result["solr_reciprocity_counterfactual"])),flush=True)
+
     # Browser exports the same SOLR job on real PCB measurement sources.
     # Known reflect characterization and phase estimate remain derived
     # references with explicitly declared scope, not independent hardware.
