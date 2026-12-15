@@ -264,6 +264,47 @@ with tempfile.TemporaryDirectory() as tmp:
     assert replay_report['source_sha256']==hybrid['coefficient_based']['source_sha256']
     assert replay_report['verification']['full_pass']
     np.testing.assert_array_equal(replay_report['corrected_ri'],hybrid['coefficient_based']['corrected_ri'])
+    # Exercise the supported import path, not a manually assembled kit.
+    imported={k:v for k,v in exact_cfg.items() if k!='known'}
+    imported['candidate_kit']=dict(path=str(bundle/'candidate-kit.json'),
+        sha256=hybrid['candidate_kit_export']['manifest_sha256'])
+    imported_net,imported_report=mature_solve(imported)
+    np.testing.assert_array_equal(imported_net.s,replay_net.s)
+    assert imported_report['source_sha256']==replay_report['source_sha256']
+    provenance=imported_report['candidate_kit_provenance']
+    assert provenance['physical_qualification'] is False
+    assert provenance['standard_roles']==hybrid['standard_model_roles']
+    # Refuse unverified frequencies and manifest tampering; these are
+    # software-boundary checks on real measured files, not accuracy data.
+    bad=dict(imported,candidate_kit=dict(imported['candidate_kit'],sha256='0'*64))
+    try:
+     mature_solve(bad)
+    except ValueError as exc:
+     assert 'manifest SHA-256 mismatch' in str(exc)
+    else:
+     raise AssertionError('Changed candidate manifest accepted')
+    outside=np.setdiff1d(np.flatnonzero((common>=band[0])&(common<=band[1])),exact_indices)
+    if len(outside):
+     bad=dict(imported,original_sample_indices=[int(outside[0])])
+     try:
+      mature_solve(bad)
+     except ValueError as exc:
+      assert 'outside candidate kit validated scope' in str(exc)
+     else:
+      raise AssertionError('Out-of-scope candidate frequency accepted')
+    retained_path=bundle/'standard-01.s1p'
+    retained_bytes=retained_path.read_bytes()
+    try:
+     retained_path.write_bytes(retained_bytes+b'\n! changed\n')
+     try:
+      mature_solve(imported)
+     except ValueError as exc:
+      assert 'Source SHA-256 mismatch' in str(exc)
+     else:
+      raise AssertionError('Modified retained Load accepted')
+    finally:
+     retained_path.write_bytes(retained_bytes)
+
    else:
     assert not bundle.exists() and 'candidate_kit_export' not in hybrid
    assert hybrid['candidate_model_mode']=='hybrid'
