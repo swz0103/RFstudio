@@ -266,6 +266,27 @@ with tempfile.TemporaryDirectory() as tmp:
     assert fit_report['source_sha256']==trial['data_based']['source_sha256']['known_1']
     assert fit_report['instrument_entry_status']=='DATA_BASED_ONLY_NO_NATIVE_MAPPING'
     assert cr['data_based']['source_sha256']==exact_trial['data_based']['source_sha256']
+    if h==0 and port==1:
+     # Exercise the actual standalone CLI on the identical measured
+     # characterization bytes, including deterministic refusal behavior.
+     manifest=Path(tmp)/('load-'+model+'.json')
+     manifest.write_text(json.dumps(fc,allow_nan=False),encoding='utf-8')
+     dest=Path(tmp)/('load-'+model+'-out')
+     proc=subprocess.run([sys.executable,str(ROOT/'tools'/'characterize_load_network.py'),str(manifest),str(dest)],
+         cwd=ROOT,text=True,capture_output=True)
+     cli_report=json.loads((dest/'load-model.json').read_text(encoding='utf-8'))
+     assert cli_report['accepted']==fit_report['accepted']
+     assert cli_report['source_sha256']==fit_report['source_sha256']
+     np.testing.assert_array_equal(cli_report['frequency_Hz'],fit_report['frequency_Hz'])
+     np.testing.assert_allclose(cli_report['modeled_ri'],fit_report['modeled_ri'],rtol=1e-12,atol=1e-14)
+     assert not (dest/'candidate-instrument-entry.csv').exists()
+     if fit_report['accepted']:
+      assert proc.returncode==0,proc.stderr
+      n=rf.Network(str(dest/'fitted-load-model.s1p'))
+      ri=np.asarray(cli_report['modeled_ri'])
+      np.testing.assert_array_equal(n.s,ri[...,0]+1j*ri[...,1])
+     else:
+      assert proc.returncode!=0 and not (dest/'fitted-load-model.s1p').exists()
     circuit_trials.append(dict(model=model,status=cr['status'],fit=fit_report,
         verification_coverage=cr['verification_coverage'],comparison=cr['comparison']))
    trial['passive_load_circuit_trials']=circuit_trials
