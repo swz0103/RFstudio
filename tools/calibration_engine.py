@@ -180,7 +180,81 @@ def compare_independent_dut(result, valid, original_indices, source, settings, t
                 scope="Explicit numerical comparison; no independent physical qualification or uncertainty certification")
 
 
+def load_candidate_kit(config,base_dir=None):
+    """Import portable standards without extending the validated frequency scope.
+    A pinned manifest proves byte identity, not trusted metrology provenance."""
+    import copy
+    config=copy.deepcopy(config)
+    descriptor=config.pop("candidate_kit")
+    require(isinstance(descriptor,dict) and set(descriptor)=={"path","sha256"},
+            "Explicit pinned candidate kit manifest required")
+    require(isinstance(descriptor["path"],str) and isinstance(descriptor["sha256"],str)
+            and len(descriptor["sha256"])==64,"Invalid candidate kit descriptor")
+    path=Path(descriptor["path"])
+    if base_dir is not None and not path.is_absolute():path=Path(base_dir)/path
+    require(path.is_file() and path.stat().st_size<=4*1024*1024,"Expected bounded candidate kit manifest")
+    raw=path.read_bytes()
+    require(len(raw)<=4*1024*1024 and hashlib.sha256(raw).hexdigest()==descriptor["sha256"],
+            "Candidate kit manifest SHA-256 mismatch")
+    kit=json.loads(raw)
+    require(kit["schema"]==1 and kit["physical_qualification"] is False
+            and kit["method"]==config["method"] and kit["known_grid"]=="exact-subset",
+            "Incompatible candidate kit")
+    require(kit["reference_plane_evidence"]==config["reference_plane_evidence"],
+            "Candidate kit reference plane evidence mismatch")
+    require(not any(k in config for k in ("known","known_reflect_pairs","known_thrus")),
+            "Candidate kit cannot be mixed with explicit known standard roles")
+    method=config["method"]
+    if method=="sol":
+        count=len(config["measured"])
+        require(3<=count<=16,"Invalid SOL standard count")
+        expected=[(f"known_{i}",1) for i in range(count)]
+    else:
+        require(method=="solt" and config.get("reflect_input")=="separate-s1p",
+                "Candidate kit requires SOL or separate-S1P SOLT")
+        count=len(config["measured_reflect_pairs"])
+        through=len(config["measured_thrus"])
+        require(3<=count<=15 and 1<=through<=16 and through==config["n_thrus"],
+                "Invalid SOLT standard count")
+        expected=[(f"known_reflect_pairs_{i}_p{j+1}",1) for i in range(count) for j in range(2)]
+        expected.extend((f"known_thru_{i}",2) for i in range(through))
+    rows=kit["standards"]
+    require(isinstance(rows,list) and len(rows)==len(expected),"Candidate kit role count mismatch")
+    sources=[]
+    for i,(row,(role,ports)) in enumerate(zip(rows,expected,strict=True)):
+        require(row["role"]==role and row["model"] in ("data-based","coefficient-based"),
+                "Candidate kit role or model mismatch")
+        src=row["source"]
+        require(isinstance(src,dict) and set(src)=={"path","sha256"}
+                and src["path"]==f"standard-{i:02d}.s{ports}p","Unsafe candidate kit source name")
+        file=path.parent/src["path"]
+        require(not file.is_symlink() and file.resolve().parent==path.parent.resolve(),
+                "Candidate kit source must be local regular file")
+        n,digest=read_network(dict(path=str(file.resolve()),sha256=src["sha256"]),ports)
+        require(np.all(n.z0==kit["reference_ohms"]),"Candidate kit standard impedance mismatch")
+        if row["model"]=="data-based":
+            require(digest==row["characterized_source_sha256"],"Retained standard source mismatch")
+        sources.append(dict(path=str(file.resolve()),sha256=digest))
+    if method=="sol":config["known"]=sources
+    else:
+        config["known_reflect_pairs"]=[sources[2*i:2*i+2] for i in range(count)]
+        config["known_thrus"]=sources[2*count:]
+    config["known_grid"]="exact-subset"
+    f=np.asarray(kit["frequency_Hz"],dtype=float)
+    require(f.ndim==1 and 0<len(f)<=50000 and np.isfinite(f).all()
+            and np.all(f>=0) and np.all(np.diff(f)>0),"Invalid kit validated frequency grid")
+    return config,dict(manifest_sha256=descriptor["sha256"],frequency_Hz=f.tolist(),
+        reference_ohms=positive(kit["reference_ohms"],"kit reference impedance"),
+        standard_roles={r["role"]:r["model"] for r in rows},
+        independent_reference_sha256=kit["independent_reference_sha256"],
+        physical_qualification=False,
+        scope="Candidate standard reuse only; not validation of a new DUT or calibration acquisition")
+
+
 def solve(config, base_dir=None):
+    kit_provenance=None
+    if "candidate_kit" in config:
+        config,kit_provenance=load_candidate_kit(config,base_dir)
     method = config["method"]
     require(method in ("sol", "solt", "trl", "lrl", "nist-mtrl", "tug-mtrl"),
             "Unsupported method")
@@ -216,6 +290,10 @@ def solve(config, base_dir=None):
         require("sample_selection_evidence" not in config,"Selection evidence requires explicit sample indices")
     dut=original[indices]
     z = float(dut.z0[0, 0].real)
+    if kit_provenance is not None:
+        require(z==kit_provenance["reference_ohms"],"Candidate kit DUT impedance mismatch")
+        require(np.isin(dut.f,kit_provenance["frequency_Hz"]).all(),
+                "Requested DUT frequencies outside candidate kit validated scope")
 
     def load(path, count, role, known=False):
         n, h = read_network(path, count, base_dir)
@@ -530,6 +608,8 @@ def solve(config, base_dir=None):
                   corrected_ri=[complex_json(s) if ok else None for s,ok in zip(result.s,valid)],
                   raw_dut_ri=complex_json(dut.s),
                   scope="Engineering library execution only; no independent physical qualification")
+    if kit_provenance is not None:
+        report["candidate_kit_provenance"]=kit_provenance
     if method=="solt":
         # Retain declared acquisition conditions with the numerical result.
         # Structural zeros in S1P reflect pairs are not leakage observations.
