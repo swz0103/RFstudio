@@ -110,6 +110,15 @@ def validate_sources(config,folder):
         if config["isolation"]["state"]=="measured":descriptor(config["isolation"]["source"],4)
         if "verification" in config:descriptor(config["verification"]["reference"],4)
         script="multiport_line.py"
+    elif "wave_matrix_method" in config:
+        require(config["wave_matrix_method"]=="paired-ba-inverse","Unsupported wave matrix method")
+        entries=config.get("pairs")
+        require(isinstance(entries,list) and 1<=len(entries)<=50,"One to fifty paired observations required")
+        for entry in entries:
+            require(isinstance(entry,dict) and set(entry)=={"incident","reflected"},"Explicit paired incident/reflected matrices required")
+            descriptor(entry["incident"],2)
+            descriptor(entry["reflected"],2)
+        script="convert_wave_matrices.py"
     elif "pairs" in config:
         descriptor(config["dut"],4)
         require(isinstance(config["pairs"],dict) and set(config["pairs"])=={"1-2","1-3","1-4"},"Explicit common-port pairs required")
