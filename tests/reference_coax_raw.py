@@ -956,3 +956,6 @@ with tempfile.TemporaryDirectory() as tmp:
  print(json.dumps(dict(dataset='raw coax original known grid browser',**report['browser_original_known_grid'])),flush=True)
  print(json.dumps(dict(dataset='raw coax portable data-based kit browser',**report['browser_data_based_kit'])),flush=True)
 
+
+# Run the additional pinned PCB corpus in the existing public-measurement CI.
+subprocess.run([sys.executable,str(ROOT/'tests'/'reference_pcb_microstrip_solt.py')],cwd=ROOT,check=True)
