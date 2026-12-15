@@ -7,6 +7,7 @@ import {calibrateSolt,calibrateSeparateSoltBatch,type SoltRow,type SeparateSoltS
 import {soltComparisonCsv,soltDiagnosticCsv,soltTouchstone,soltVerificationCsv} from '../../packages/calibration/solt-export';
 import {localJobSources,localJobEvidence} from '../../packages/project/local-calibration-job';
 import {download} from './browser-export';
+import {createStandardImpactFields} from './standard-impact-fields';
 import {initIndirectSwitchFields} from './indirect-switch-fields';
 interface Access {sources:()=>readonly Source[];lookup:(id:string)=>ParsedView|undefined;run:(task:()=>Promise<void>)=>Promise<void>}
 const measuredIds=['soltMeasuredShort','soltMeasuredLoad','soltMeasuredOpen','soltMeasuredThru','soltDut'];
@@ -89,15 +90,16 @@ export function initSoltCalibration(access:Access):()=>void{
  const heading=document.createElement('h3');heading.textContent='SOLT 原廠係數／原始標準件比較（本機）';comparePanel.append(heading);
  const note=document.createElement('p');note.textContent='獨立 S1P 反射標準件模式；七個角色可分別保留原始 SnP 或指定輸入值工作檔。必須明示獨立 DUT 驗證，不能以同一 Thru 重測代替。';comparePanel.append(note);
  const entryRoles=[...knownPairs.flatMap((pair,i)=>pair.map((id,j)=>({id,role:'known_reflect_pairs_'+i+'_p'+(j+1),kind:['short','load','open'][i],ports:1 as const,label:['Short','Load','Open'][i]+' P'+(j+1)}))),{id:knownIds[3],role:'known_thru_0',kind:'thru',ports:2 as const,label:'Thru'}];
+ const budgets=createStandardImpactFields(comparePanel,'soltImpact_');
  const entryJobs=new Map<string,Record<string,unknown>>(),entryMessages=new Map<string,HTMLElement>();
  let entryRevision=0;
- const resetEntries=()=>{entryRevision++;entryJobs.clear();for(const msg of entryMessages.values())msg.textContent='保留原始資料';};
+ const resetEntries=()=>{entryRevision++;entryJobs.clear();budgets.reset();for(const msg of entryMessages.values())msg.textContent='保留原始資料';};
  for(const r of entryRoles){
   const label=document.createElement('label');label.textContent=r.label+'：VNA 輸入值工作檔（選填）';
   const file=document.createElement('input');file.type='file';file.accept='.json,application/json';file.id='soltEntryJob_'+r.role;label.append(file);comparePanel.append(label);
   const msg=document.createElement('p');msg.textContent='保留原始資料';entryMessages.set(r.role,msg);comparePanel.append(msg);
-  const remove=document.createElement('button');remove.type='button';remove.textContent='保留原始 '+r.label;remove.onclick=()=>{entryRevision++;entryJobs.delete(r.role);file.value='';msg.textContent='保留原始資料';};comparePanel.append(remove);
-  file.onchange=()=>{const f=file.files?.[0];file.value='';if(!f)return;void access.run(async()=>{entryJobs.delete(r.role);const token=++entryRevision;try{
+  const remove=document.createElement('button');remove.type='button';remove.textContent='保留原始 '+r.label;remove.onclick=()=>{entryRevision++;entryJobs.delete(r.role);budgets.reset(r.role);file.value='';msg.textContent='保留原始資料';};comparePanel.append(remove);
+  file.onchange=()=>{const f=file.files?.[0];file.value='';if(!f)return;void access.run(async()=>{entryJobs.delete(r.role);budgets.reset(r.role);const token=++entryRevision;try{
    if(f.size>128*1024)throw Error('Entry job exceeds 128 KiB');
    const raw:unknown=JSON.parse(await f.text());if(token!==entryRevision)return;
    if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('Invalid entry job');
@@ -105,8 +107,9 @@ export function initSoltCalibration(access:Access):()=>void{
    if(j.kind!==r.kind||!src||typeof src!=='object'||Array.isArray(src)||!j.entries||typeof j.entries!=='object'||Array.isArray(j.entries))throw Error('Entry job standard kind or fields mismatch');
    const source=localJobSources(access.sources())(select(r.id).value,r.ports);
    if((src as Record<string,unknown>).sha256!==source.sha256||(src as Record<string,unknown>).path!==source.path)throw Error('Entry job original standard SHA or filename mismatch');
-   entryJobs.set(r.role,j);msg.textContent='已載入輸入值工作檔，尚未驗收';
+   entryJobs.set(r.role,j);budgets.enable(r.role);msg.textContent='已載入輸入值工作檔，尚未驗收';
   }catch(e){if(token===entryRevision)msg.textContent=(e as Error).message;}});};
+  budgets.add(r.role,r.label);
  }
  const comparisonLimit=document.createElement('input');comparisonLimit.type='number';comparisonLimit.step='any';comparisonLimit.id='soltEntryComparisonLimit';const cl=document.createElement('label');cl.textContent='相較原始標準件校正最大複數差異門檻';cl.append(comparisonLimit);comparePanel.append(cl);
  const comparisonExport=document.createElement('button');comparisonExport.type='button';comparisonExport.id='soltEntryComparisonJob';comparisonExport.textContent='匯出 SOLT 校正比較工作檔';comparePanel.append(comparisonExport);
@@ -122,7 +125,7 @@ export function initSoltCalibration(access:Access):()=>void{
    if(prior.sha256!==source.sha256||prior.path!==source.path)throw Error('Entry job original source changed');
    fits[r.role]=j;
   }
-  download(new Blob([JSON.stringify({calibration,fits,data_based_roles:retained,max_calibration_delta:limit},null,2)],{type:'application/json'}),'solt-entry-comparison-job.json');
+  download(new Blob([JSON.stringify({calibration,fits,data_based_roles:retained,max_calibration_delta:limit,...budgets.build(fits)},null,2)],{type:'application/json'}),'solt-entry-comparison-job.json');
   comparisonStatus.textContent='已匯出；與原始 SnP 放在同一資料夾，執行 tools/compare_kit_calibration.py；尚未驗收。';
  }catch(e){comparisonStatus.textContent=(e as Error).message;}};
 
