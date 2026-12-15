@@ -78,12 +78,46 @@ def run(folder):
         assert np.array_equal(corrected.f,f) and np.isfinite(corrected.s).all()
         return corrected.s
     truth=correct(tuple(direct));indirect=correct(tuple(terms));zero=correct(None)
+    # First-class native state: estimates are derived from original
+    # reciprocal sources in the same solve, never marked measured.
+    from calibration_engine import solve
+    import subprocess
+    job=dict(method="tug-mtrl",dut=sources["step_line.s2p"],
+        lines=[sources[k] for k in names],lengths_m=[0.,.0025,.01,.015,.05],
+        reflect_input="paired-s2p",reflect=sources["short_0_0mm.s2p"],
+        reflect_sign=-1,reflect_offset_m=0.,er_est=3.5,
+        isolation={"state":"explicit-zero"},
+        switch_terms={"state":"indirect-reciprocal","estimation":cfg},
+        natural_reference={"ohms":1.,"target_ohms":1.,"evidence":"TEST ONLY unchanged natural reference metadata; no independently characterized impedance"},
+        reference_plane_evidence="Published line ends; natural reference only")
+    output,integrated=solve(job,folder)
+    assert all(integrated["valid"]) and integrated["switch_state"]=="indirect-reciprocal"
+    assert integrated["indirect_switch_estimation"]==report
+    for i,k in enumerate(devices):
+        assert integrated["source_sha256"]["switch_reciprocal_"+str(i)]==sources[k]["sha256"]
+    np.testing.assert_allclose(output.s,indirect,rtol=1e-10,atol=1e-12)
+    manifest=folder/"integrated-switch-mtrl.json"
+    manifest.write_text(json.dumps(job),encoding="utf-8")
+    dest=folder/"integrated-switch-output"
+    proc=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
+    assert proc.returncode==0,(proc.stdout,proc.stderr)
+    saved=rf.Network(str(dest/"corrected.s2p"))
+    np.testing.assert_array_equal(saved.s,output.s)
+    native=json.loads((dest/"calibration.json").read_text(encoding="utf-8"))
+    assert native["indirect_switch_estimation"]==report
+    for bad in (dict(cfg,minimum_rank3_rcond=.999),
+                dict(cfg,reciprocal_devices=[sources["step_line.s2p"],*cfg["reciprocal_devices"][1:]])):
+        try:solve(dict(job,switch_terms={"state":"indirect-reciprocal","estimation":bad}),folder)
+        except ValueError:pass
+        else:raise AssertionError("Invalid indirect switch acquisition accepted")
+    integrated_delta=float(np.max(abs(output.s-indirect)))
     def matrix_stats(delta):
         return dict(element_max=abs(delta).max(axis=0).tolist(),
             element_rms=np.sqrt(np.mean(abs(delta)**2,axis=0)).tolist())
     result=dict(source_revision=REV,points=len(f),band_hz=[float(f[0]),float(f[-1])],
         source_hashes=sources,estimated_vs_direct=measured_error,zero_vs_direct=zero_error,
         minimum_rank3_rcond=float(min(r["rank3_rcond"] for r in report["rows"])),
+        integrated_mtrl_max_delta=integrated_delta,launcher_roundtrip_exact=True,
         gated_valid_points=gate["valid_points"],indirect_mtrl_vs_direct_switch=matrix_stats(indirect-truth),
         zero_mtrl_vs_direct_switch=matrix_stats(zero-truth),physical_qualification=False,
         scope="Direct receiver switch-term comparison; natural-line mTRL cross-method DUT only; no independent absolute DUT truth",
