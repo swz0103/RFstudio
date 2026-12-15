@@ -197,6 +197,23 @@ def solve(config, base_dir=None):
         require(len(indices)>0,"Requested band has no original samples")
     else:
         indices=np.arange(len(original))
+    # SOL/SOLT solve each frequency independently. A caller may explicitly
+    # predeclare sparse ORIGINAL sample indices for a characterized-reference
+    # comparison. Never infer this selection from DUT errors; never apply to
+    # TRL/mTRL where dropping samples may alter propagation branch tracking.
+    selection=config.get("original_sample_indices")
+    if "original_sample_indices" in config:
+        require(method in ("sol","solt"),"Sparse sample selection is supported only for SOL/SOLT")
+        require(isinstance(selection,list) and 0<len(selection)<=len(original)
+                and all(type(i) is int and 0<=i<len(original) for i in selection),
+                "Explicit nonempty original integer sample indices required")
+        selected=np.asarray(selection,dtype=int)
+        require(np.all(np.diff(selected)>0),"Original sample indices must be unique and increasing")
+        require(np.isin(selected,indices).all(),"Original sample selection falls outside requested band")
+        evidence(config.get("sample_selection_evidence"),"original sample selection evidence")
+        indices=selected
+    else:
+        require("sample_selection_evidence" not in config,"Selection evidence requires explicit sample indices")
     dut=original[indices]
     z = float(dut.z0[0, 0].real)
 
@@ -505,7 +522,10 @@ def solve(config, base_dir=None):
                   isolation_state=config.get("isolation",{}).get("state"),switch_state=config.get("switch_terms",{}).get("state"),
                   natural_ohms=natural, target_ohms=target, reference_mode=reference_mode, capacitance_F_per_m=c0,
                   reference_model_assumption='TEM-G-per-length-zero' if c0 is not None else None,
-                  frequency_Hz=dut.f.tolist(), original_indices=indices.tolist(), original_points=len(original), requested_band_hz=band, warnings=[str(w.message) for w in caught],
+                  frequency_Hz=dut.f.tolist(), original_indices=indices.tolist(), original_points=len(original), requested_band_hz=band,
+                  sample_selection_policy="explicit-original-indices" if selection is not None else "all-in-band",
+                  sample_selection_evidence=config.get("sample_selection_evidence"),
+                  excluded_original_points=len(original)-len(indices), warnings=[str(w.message) for w in caught],
                   coefficients=coefficients, valid=valid.tolist(),
                   corrected_ri=[complex_json(s) if ok else None for s,ok in zip(result.s,valid)],
                   raw_dut_ri=complex_json(dut.s),
