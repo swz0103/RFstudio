@@ -13,7 +13,7 @@ from calibration_engine import read_network,require,evidence,positive,complex_js
 
 def estimate(config,base=None):
     required={"reciprocal_devices","reciprocity_evidence","acquisition_evidence","minimum_transmission","minimum_rank3_rcond"}
-    require(isinstance(config,dict) and required<=set(config)<=required|{"maximum_nullspace_ratio"},"Invalid indirect switch-term settings")
+    require(isinstance(config,dict) and required<=set(config)<=required|{"maximum_nullspace_ratio","direct_verification"},"Invalid indirect switch-term settings")
     paths=config["reciprocal_devices"]
     require(isinstance(paths,list) and 3<=len(paths)<=16,"At least three distinct reciprocal devices required")
     rec=evidence(config["reciprocity_evidence"],"reciprocity evidence")
@@ -55,6 +55,28 @@ def estimate(config,base=None):
         for dest,term in zip(terms,estimated,strict=True):
             dest[selected]=term.s[:,0,0]
     valid &= np.isfinite(terms[0])&np.isfinite(terms[1])
+    verification=None
+    if "direct_verification" in config:
+        v=config["direct_verification"]
+        require(isinstance(v,dict) and set(v)=={"forward","reverse","max_abs_error","acquisition_evidence"},"Invalid direct switch verification settings")
+        proof=evidence(v["acquisition_evidence"],"independent direct switch measurement evidence")
+        tolerance=positive(v["max_abs_error"],"direct switch complex error tolerance")
+        references=[read_network(v[k],1,base) for k in ("forward","reverse")]
+        ref_nets,ref_hashes=zip(*references)
+        require(len(set([*hashes,*ref_hashes]))==len(hashes)+2,"Direct switch reference must be distinct from estimation sources and other direction")
+        require(all(np.array_equal(a.f,f) and np.all(a.z0==z) for a in ref_nets),"Direct switch reference requires exact original grid/reference metadata")
+        observed=np.stack([a.s[:,0,0] for a in ref_nets],axis=1)
+        delta=np.abs(np.stack(terms,axis=1)-observed)
+        comparable=valid & np.isfinite(delta).all(axis=1)
+        passed=comparable & (delta<=tolerance).all(axis=1)
+        verification=dict(source_sha256=dict(zip(("forward","reverse"),ref_hashes)),acquisition_evidence=proof,
+            max_allowed_error=tolerance,comparable_points=int(comparable.sum()),passed_points=int(passed.sum()),
+            full_pass=bool(passed.all()),element_max_abs_error=[float(x) for x in delta[comparable].max(axis=0)] if comparable.any() else None,
+            element_rms_abs_error=[float(x) for x in np.sqrt(np.mean(delta[comparable]**2,axis=0))] if comparable.any() else None,
+            rows=[dict(original_index=i,frequency_Hz=float(hz),status="pass" if passed[i] else "fail" if comparable[i] else "unavailable",
+                forward_reference_ri=complex_json(observed[i,0]),reverse_reference_ri=complex_json(observed[i,1]),
+                forward_abs_error=float(delta[i,0]) if comparable[i] else None,reverse_abs_error=float(delta[i,1]) if comparable[i] else None)
+                for i,hz in enumerate(f)],scope="Declared direct receiver measurements on exact original grid; no independent DUT or uncertainty certification")
     rows=[]
     def real(v):return float(v) if np.isfinite(v) else None
     for i,hz in enumerate(f):
@@ -65,9 +87,10 @@ def estimate(config,base=None):
     report=dict(method="indirect-reciprocal-switch-terms",engine="scikit-rf",source_sha256=list(hashes),
         frequency_Hz=f.tolist(),reference_ohms=z,reciprocity_evidence=rec,acquisition_evidence=acq,
         minimum_transmission=min_tx,minimum_rank3_rcond=min_rank,maximum_nullspace_ratio=limit,
-        points=len(f),valid_points=int(valid.sum()),accepted=bool(valid.all()),rows=rows,
+        points=len(f),valid_points=int(valid.sum()),accepted=bool(valid.all() and (verification is None or verification["full_pass"])),rows=rows,
         physical_qualification=False,scope="Indirect reciprocal-device estimate; no direct receiver reference or uncertainty certification")
-    if not valid.all():return None,report
+    if verification is not None:report["direct_verification"]=verification
+    if not report["accepted"]:return None,report
     # Gamma is a measured wave ratio, not a renormalizable device impedance.
     # Match the raw input reference metadata without renormalizing the ratio.
     import skrf as rf
