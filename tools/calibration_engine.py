@@ -259,6 +259,8 @@ def solve(config, base_dir=None):
     method = config["method"]
     require(method in ("sol", "solt", "solr", "trl", "lrl", "nist-mtrl", "tug-mtrl"),
             "Unsupported method")
+    require(method=="solt" or "maximum_12term_consistency_error" not in config,
+            "12-term consistency threshold applies only to SOLT")
     plane = evidence(config["reference_plane_evidence"], "reference plane evidence")
     ports = 1 if method == "sol" else 2
     source = {}
@@ -528,6 +530,29 @@ def solve(config, base_dir=None):
             standard_valid,standard_quality=standard_reconstruction(
                 cal,measured,ideals,ports,0 if ports==1 else n_thrus,config.get("max_standard_residual"))
         valid &= reflection_valid & standard_valid
+    twelve_quality=None
+    twelve_valid=np.ones(len(dut),dtype=bool)
+    if method=="solt":
+        # Marks consistency relation as implemented by scikit-rf.
+        # This is a standard-only algebraic diagnostic, not independent
+        # accuracy or uncertainty. Do not silently modify the coefficients.
+        with np.errstate(divide="ignore",invalid="ignore",over="ignore"):
+            residual=np.asarray(cal.verify_12term)
+            magnitude=np.abs(residual)
+        require(residual.shape==(len(dut),),"Unexpected 12-term consistency dimensions")
+        finite=np.isfinite(residual)&np.isfinite(magnitude)
+        limit=config.get("maximum_12term_consistency_error")
+        if "maximum_12term_consistency_error" in config:
+            limit=positive(limit,"maximum SOLT 12-term consistency error")
+            twelve_valid=finite&(magnitude<=limit)
+            valid &= twelve_valid
+        twelve_quality=dict(residual_ri=[complex_json(v) if ok else None for v,ok in zip(residual,finite)],
+            residual_magnitude=[float(v) if ok else None for v,ok in zip(magnitude,finite)],
+            finite=finite.tolist(),maximum_allowed=limit,gate_enabled=limit is not None,
+            accepted=twelve_valid.tolist() if limit is not None else None,
+            max_finite_magnitude=float(magnitude[finite].max()) if finite.any() else None,
+            reference="https://scikit-rf.readthedocs.io/en/latest/api/calibration/generated/skrf.calibration.calibration.SOLT.verify_12term.html",
+            scope="Marks 12-term consistency relation; standard-derived internal error-model check only, not independent DUT accuracy")
     line_condition=None
     if method=="trl":
         # Engen-Hoer phase separation: a line and thru become degenerate
@@ -668,6 +693,8 @@ def solve(config, base_dir=None):
             shared_matched_load_role=iso.get("shared_matched_load_role") if iso["state"]=="measured" else None,
             measured_ri=complex_json(kwargs["isolation"].s) if iso["state"]=="measured" else None,
             scope="Declared raw matched-load leakage observation; zero assumption is not measured isolation")
+    if twelve_quality is not None:
+        report["twelve_term_consistency"]=twelve_quality
     if solr_quality is not None:
         report["unknown_thru_diagnostics"]=solr_quality
     if multiline_quality is not None:
@@ -736,6 +763,8 @@ def solve(config, base_dir=None):
         for i in np.flatnonzero(mask):
             reasons[i].append(reason)
     mark(~np.isfinite(result.s).all(axis=(1,2)), "nonfinite-corrected-s")
+    if twelve_quality is not None and twelve_quality["gate_enabled"]:
+        mark(~twelve_valid,"twelve-term-consistency")
     if solr_quality is not None:mark(~solr_valid,"unknown-thru-branch-or-reciprocity")
     if multiline_quality is not None:
         mark(~multiline_valid,"multiline-conditioning")
