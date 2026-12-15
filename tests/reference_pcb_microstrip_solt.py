@@ -217,6 +217,28 @@ def run(folder):
             assert refused.returncode!=0 and not bad.with_name(bad.stem+"-output").exists()
             assert ("basename" if label=="absolute" else "SHA-256 mismatch") in refused.stderr
         result["local_job_launcher"]=dict(method="solr",overwrite_refused=True,absolute_path_refused=True,wrong_hash_refused=True)
+        # Package the actual browser-exported manifest and exact original
+        # measured files. No generated measurement data or interpolation.
+        with page.expect_download(timeout=60000) as ev:
+            page.locator("#nativeJobBundleFile").set_input_files(str(manifest))
+        bundle=folder/"pcb-portable.rfjob"
+        bundle.write_bytes(Path(ev.value.path()).read_bytes())
+        bundle_dest=folder/"pcb-portable-output"
+        proc_bundle=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(bundle),str(bundle_dest)],cwd=ROOT,text=True,capture_output=True)
+        assert proc_bundle.returncode==0,(proc_bundle.stdout,proc_bundle.stderr)
+        assert (bundle_dest/"calibration.json").read_bytes()==(dest/"calibration.json").read_bytes()
+        np.testing.assert_array_equal(rf.Network(str(bundle_dest/"corrected.s2p")).s,rf.Network(str(dest/"corrected.s2p")).s)
+        extracted=folder/"pcb-portable-sources"
+        assert json.loads((extracted/"job.json").read_text(encoding="utf-8"))==job
+        for p in inputs:
+            assert (extracted/p.name).read_bytes()==p.read_bytes()
+        bad_bundle=folder/"pcb-corrupt.rfjob"
+        damaged=bytearray(bundle.read_bytes());damaged[-1]^=1;bad_bundle.write_bytes(damaged)
+        bad_run=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(bad_bundle)],cwd=ROOT,text=True,capture_output=True)
+        assert bad_run.returncode!=0 and "Bundle source hash mismatch" in bad_run.stderr
+        assert not (folder/"pcb-corrupt-sources").exists()
+        result["portable_job_bundle"]=dict(source_count=len(inputs),bundle_bytes=bundle.stat().st_size,
+            exact_original_bytes=True,calibration_report_byte_exact=True,corrupt_source_refused=True)
         native=json.loads((dest/"calibration.json").read_text(encoding="utf-8"))
         assert native["source_sha256"]==solr_report["source_sha256"]
         assert native["valid"]==solr_report["valid"]
