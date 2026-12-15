@@ -12,12 +12,49 @@ function simplify(points:Point[]):Point[]{
  for(const p of points){
   const q=out[out.length-1],prev=out[out.length-2];
   if(q&&p.x===q.x&&p.y===q.y)continue;
-  if(prev&&q&&((prev.x===q.x&&q.x===p.x)||(prev.y===q.y&&q.y===p.y)))out.pop();
+  if(prev&&q&&((prev.x===q.x&&q.x===p.x&&(q.y-prev.y)*(p.y-q.y)>=0)||(prev.y===q.y&&q.y===p.y&&(q.x-prev.x)*(p.x-q.x)>=0)))out.pop();
   out.push(p);
  }
  return out;
 }
-/** Explicit bounded orthogonal routing: at most two bends. The endpoint
+/** Bounded visibility grid fallback. Direction is part of the state so
+ * the shortest path includes a bend penalty. Adjacent grid edges suffice
+ * because all obstacles are axis-aligned expanded rectangles. */
+function gridRoute(a:Point,b:Point,rects:Rect[],xs:Set<number>,ys:Set<number>,penalty:number):Point[]{
+ if(rects.length>32)throw Error("Complex route exceeds 32-obstacle search budget; add manual waypoints");
+ const x=[...xs].sort((a,b)=>a-b),y=[...ys].sort((a,b)=>a-b),nx=x.length,ny=y.length;
+ const point=(n:number):Point=>({x:x[n%nx],y:y[Math.floor(n/nx)]});
+ const node=(p:Point)=>y.indexOf(p.y)*nx+x.indexOf(p.x);
+ const start=node(a)*3,target=node(b);
+ const dist=new Float64Array(nx*ny*3).fill(Infinity),prev=new Int32Array(dist.length).fill(-1);
+ type Entry={state:number;cost:number};
+ const heap:Entry[]=[];
+ const push=(e:Entry)=>{let i=heap.length;heap.push(e);while(i){const p=(i-1)>>1;if(heap[p].cost<=e.cost)break;heap[i]=heap[p];i=p;}heap[i]=e;};
+ const pop=()=>{const top=heap[0],last=heap.pop()!;if(heap.length){let i=0;while(i*2+1<heap.length){let j=i*2+1;if(j+1<heap.length&&heap[j+1].cost<heap[j].cost)j++;if(heap[j].cost>=last.cost)break;heap[i]=heap[j];i=j;}heap[i]=last;}return top;};
+ dist[start]=0;push({state:start,cost:0});
+ let end=-1;
+ while(heap.length){
+  const cur=pop();if(cur.cost!==dist[cur.state])continue;
+  const n=Math.floor(cur.state/3),dir=cur.state%3;
+  if(n===target){end=cur.state;break;}
+  const col=n%nx,row=Math.floor(n/nx),p=point(n);
+  const adjacent:[number,number][]=[];
+  if(col>0)adjacent.push([n-1,1]);if(col+1<nx)adjacent.push([n+1,1]);
+  if(row>0)adjacent.push([n-nx,2]);if(row+1<ny)adjacent.push([n+nx,2]);
+  for(const [next,nd] of adjacent){
+   const q=point(next);if(!clear(p,q,rects))continue;
+   const state=next*3+nd,cost=cur.cost+Math.abs(p.x-q.x)+Math.abs(p.y-q.y)+(dir&&dir!==nd?penalty:0);
+   if(cost<dist[state]){dist[state]=cost;prev[state]=cur.state;push({state,cost});}
+  }
+ }
+ if(end<0)throw Error("No clear orthogonal route; add manual waypoints");
+ const path:Point[]=[];for(let s=end;s>=0;s=prev[s])path.push(point(Math.floor(s/3)));
+ const result=simplify(path.reverse());
+ if(result.length>66||result.some((p,i)=>i>0&&!clear(result[i-1],p,rects)))throw Error("Route exceeds waypoint limit");
+ return result;
+}
+
+/** Explicit bounded orthogonal routing: fast two-bend path, then grid fallback. The endpoint
  * shapes and text labels are excluded; only visible non-endpoint shape
  * bounding boxes are obstacles. No path is silently accepted on failure. */
 export function obstacleAvoidingBends(d:Drawing,w:Connector,clearance=12):Point[]{
@@ -41,7 +78,7 @@ export function obstacleAvoidingBends(d:Drawing,w:Connector,clearance=12):Point[
  }
  for(const x of xs)consider([a,{x,y:a.y},{x,y:b.y},b]);
  for(const y of ys)consider([a,{x:a.x,y},{x:b.x,y},b]);
- if(!best)throw Error("No clear two-bend route; add manual waypoints");
+ if(!best)best=gridRoute(a,b,rects,xs,ys,Math.max(1,clearance));
  return best.slice(1,-1);
 }
 export function routeAroundObstacles(d:Drawing,id:string,clearance=12):Drawing{

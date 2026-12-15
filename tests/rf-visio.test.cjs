@@ -440,3 +440,28 @@ test('explicit orthogonal obstacle routing preserves wire identity and roundtrip
  assert.throws(()=>routeAroundObstacles(d,'wire',-1));
  assert.throws(()=>routeAroundObstacles(d,'missing'));
 });
+
+test('multi-obstacle orthogonal fallback finds a route requiring more than two bends',()=>{
+ const {routeAroundObstacles}=require('../build/packages/rf-visio/routing.js');
+ const {wirePoints,shapeBounds}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();
+ for(const [id,x,y,w,h] of [['a',0,40,20,20],['b',180,40,20,20],['middle',85,30,30,40],
+  ['at',10,0,20,30],['ab',10,70,20,30],['bt',170,0,20,30],['bb',170,70,20,30]])
+  d=addShape(d,{id,kind:'filter',x,y,width:w,height:h,label:id});
+ d=connect(d,{id:'w',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
+ const n=routeAroundObstacles(d,'w',5);
+ const points=wirePoints(n,n.connectors[0]);
+ assert.ok(points.length>4&&points.length<=66);
+ const obstacles=d.shapes.slice(2).map(shapeBounds);
+ for(let i=1;i<points.length;i++){
+  const a=points[i-1],b=points[i];
+  assert.ok(a.x===b.x||a.y===b.y);
+  for(const r of obstacles){
+   if(a.x===b.x)assert.ok(a.x<=r.x-5||a.x>=r.x+r.width+5||Math.max(a.y,b.y)<=r.y-5||Math.min(a.y,b.y)>=r.y+r.height+5);
+   else assert.ok(a.y<=r.y-5||a.y>=r.y+r.height+5||Math.max(a.x,b.x)<=r.x-5||Math.min(a.x,b.x)>=r.x+r.width+5);
+  }
+ }
+ assert.deepEqual(routeAroundObstacles(d,'w',5),n);
+ assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
+ assert.deepEqual(undo(apply(history(d),n)).present,d);
+});
