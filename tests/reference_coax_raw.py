@@ -234,6 +234,22 @@ with tempfile.TemporaryDirectory() as tmp:
       pass
      else:
       raise AssertionError('Invalid original sample selection accepted')
+   # Development hypothesis from earlier independent substitution diagnostics.
+   # Retain the actual characterized Load and only replace Open/Short.
+   # Keep all results; never promote the hybrid to physical qualification.
+   hybrid=compare_kit(dict(calibration=exact_cfg,
+       fits={k:v for k,v in fits.items() if k!='known_1'},
+       data_based_roles=['known_1'],max_calibration_delta=0.01))
+   assert hybrid['candidate_model_mode']=='hybrid'
+   assert hybrid['standard_model_roles']['known_1']=='data-based'
+   assert set(hybrid['fit_reports'])=={'known_0','known_2'}
+   assert not hybrid['physical_qualification']
+   if hybrid['coefficient_based'] is not None:
+    assert hybrid['coefficient_based']['source_sha256']['known_1']==hybrid['data_based']['source_sha256']['known_1']
+   trial['hybrid_load_retained']=dict(status=hybrid['status'],
+       model_roles=hybrid['standard_model_roles'],
+       verification_coverage=hybrid['verification_coverage'],comparison=hybrid['comparison'],
+       scope='Development comparison based on prior diagnostic results; not a fresh independent hardware qualification')
    kit_trials.append(trial)
  kit_report=dict(revision=REV,files=meta,band_hz=band,trials=kit_trials,
                  scope='Actual published raw measurements; predeclared research model; all refusals retained')
@@ -243,6 +259,9 @@ with tempfile.TemporaryDirectory() as tmp:
           fits={k:v['accepted'] for k,v in t['fit_reports'].items()},
           coverage=t['verification_coverage'],coverage_only_refusal=t.get('coverage_only_refusal'),
           exact_subset={k:v for k,v in t['exact_reference_subset'].items() if k not in ('comparison','selected_original_indices')},
+          hybrid_status=t['hybrid_load_retained']['status'],
+          hybrid_reference=t['hybrid_load_retained']['verification_coverage']['coefficient_based'],
+          hybrid_max_delta=t['hybrid_load_retained']['comparison']['max_abs_delta'] if t['hybrid_load_retained']['comparison'] else None,
           zero_delay_load_status=t['zero_delay_load_trial']['status'],
           zero_delay_load_reference=t['zero_delay_load_trial']['verification_coverage']['coefficient_based'],
           standard_impact=[dict(role=c['role'],kind=c['kind'],status=c['status'],
