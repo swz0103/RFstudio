@@ -5,7 +5,7 @@ import warnings
 from pathlib import Path
 import numpy as np
 import skrf as rf
-from skrf.calibration import MultiportCal, SOLT
+from skrf.calibration import MultiportCal, SOLT, UnknownThru
 from calibration_engine import read_network, require, write_verified_touchstone, reflection_identifiability, compare_independent_dut, evidence, positive, complex_json
 
 def common_port_consistency(pair_coefficients,limit=None):
@@ -57,7 +57,7 @@ def pair_closure(port_coefficients, pair, observed, limit):
         scope="Independent pair coefficient closure against fixed star solution; not physical DUT qualification")
 
 def solve(config,base=None):
-    require({"dut","pairs","isolation"} <= set(config) <= {"dut","pairs","isolation","minimum_reflection_rcond","verification","reference_plane_evidence","maximum_common_port_delta","measured_standard_ports","pair_closure_verification"},"Expected DUT, pairs and isolation")
+    require({"dut","pairs","isolation"} <= set(config) <= {"dut","pairs","isolation","minimum_reflection_rcond","verification","reference_plane_evidence","maximum_common_port_delta","measured_standard_ports","pair_closure_verification","pair_method","solr_evidence","switch_terms_by_port","maximum_thru_phase_error_deg","maximum_thru_reciprocity_residual"},"Expected DUT, pairs and isolation")
     dut,dh=read_network(config["dut"],4,base)
     hashes={"dut":dh}
     def load(role,source,ports):
@@ -69,6 +69,24 @@ def solve(config,base=None):
     raw_ports=config.get("measured_standard_ports",2)
     require(type(raw_ports) is int and raw_ports in (2,4),"Measured standards must be uniformly S2P or S4P")
     limit=positive(config["maximum_common_port_delta"],"maximum common-port coefficient delta") if "maximum_common_port_delta" in config else None
+    method=config.get("pair_method","solt")
+    require(method in ("solt","solr"),"Unsupported four-port pair method")
+    solr_fields={"solr_evidence","switch_terms_by_port","maximum_thru_phase_error_deg","maximum_thru_reciprocity_residual"}
+    switches={}
+    if method=="solr":
+        require(solr_fields<=set(config),"Explicit SOLR switch, branch and reciprocity conditions required")
+        proof=config["solr_evidence"]
+        require(isinstance(proof,dict) and set(proof)=={"reciprocity","phase_estimate","acquisition"},"Explicit SOLR acquisition evidence required")
+        for key in proof:evidence(proof[key],key)
+        phase_limit=positive(config["maximum_thru_phase_error_deg"],"maximum Thru phase error")
+        require(phase_limit<90,"Thru branch margin must be below 90 degrees")
+        reciprocal_limit=positive(config["maximum_thru_reciprocity_residual"],"maximum Thru reciprocity residual")
+        sw=config["switch_terms_by_port"]
+        require(isinstance(sw,dict) and set(sw)=={"1","2","3","4"},"Four explicit measured receiver switch terms required")
+        for p in range(4):switches[p]=load(f"port-{p+1}-switch",sw[str(p+1)],1)
+        require(len({hashes[f"port-{p+1}-switch"] for p in range(4)})==4,"Distinct original switch acquisitions required")
+    else:
+        require(not solr_fields.intersection(config),"SOLR-only settings cannot be used with SOLT")
     pairs=config["pairs"]
     require(isinstance(pairs,dict) and set(pairs)=={"1-2","1-3","1-4"},
             "Explicit common port 1 star calibration required")
@@ -90,11 +108,29 @@ def solve(config,base=None):
         valid,quality=reflection_identifiability(measured,known,2,1,config.get("minimum_reflection_rcond"))
         require(np.all(valid),f"{key}: unidentifiable reflection standards at {np.count_nonzero(~valid)} frequency points")
         reflection_quality[key]=quality
+        if method=="solr":
+            require(hashes[key+"-known-thru"]!=hashes[key+"-measured-thru"],"Phase estimate cannot be the raw Thru")
+            require(np.array_equal(known[-1].s[:,0,1],known[-1].s[:,1,0]) and np.all(abs(known[-1].s[:,1,0])>0),
+                    "SOLR requires a reciprocal nonzero phase hypothesis, not a characterized Thru")
         return measured,known
+    def arguments(key,measured,known):
+        i,j=(int(p)-1 for p in key.split("-"))
+        if method=="solr":return dict(method=UnknownThru,measured=measured,ideals=known,switch_terms=(switches[j],switches[i]))
+        return dict(method=SOLT,measured=measured,ideals=known,n_thrus=1)
+    def branch_check(key,calibration):
+        hypothesis=calibration.ideals[-1]
+        corrected=calibration.apply_cal(calibration.measured[-1])
+        phase=np.abs(np.angle(corrected.s[:,1,0]/hypothesis.s[:,1,0],deg=True))
+        reciprocal=np.abs(corrected.s[:,1,0]-corrected.s[:,0,1])
+        require(np.isfinite(phase).all() and np.isfinite(reciprocal).all(),"Nonfinite SOLR Thru branch residual")
+        valid=(phase<=phase_limit)&(reciprocal<=reciprocal_limit)&(abs(corrected.s[:,1,0])>0)
+        return dict(pair=key,phase_error_deg=phase.tolist(),reciprocity_residual=reciprocal.tolist(),
+            full_pass=bool(valid.all()),valid_points=int(valid.sum()),points=len(valid),
+            maximum_phase_error_deg=phase_limit,maximum_reciprocity_residual=reciprocal_limit)
     for i in (2,3,4):
         key=f"1-{i}"
         measured,known=pair_inputs(key,pairs[key],raw_ports)
-        cal_dict[(0,i-1)]=dict(method=SOLT,measured=measured,ideals=known,n_thrus=1)
+        cal_dict[(0,i-1)]=arguments(key,measured,known)
     iso=config["isolation"]
     require(isinstance(iso,dict),"Explicit isolation policy required")
     if iso=={"state":"explicit-zero"}:
@@ -107,6 +143,7 @@ def solve(config,base=None):
         warnings.simplefilter("always")
         cal.run()
         consistency=common_port_consistency({f"1-{i}":cal.cals[(0,i-1)].coefs_8term for i in (2,3,4)},limit)
+        branches=[branch_check(f"1-{i}",cal.cals[(0,i-1)]) for i in (2,3,4)] if method=="solr" else None
         closure=None
         if "pair_closure_verification" in config:
             request=config["pair_closure_verification"]
@@ -126,8 +163,10 @@ def solve(config,base=None):
                 require(h not in used_thrus,"Distinct non-star Thru acquisition required")
                 used_thrus.add(h)
                 iso_pair=rf.subnetwork(cal.isolation,[i,j])
-                check=SOLT(measured=[m-iso_pair for m in measured],ideals=known,n_thrus=1)
+                args=arguments(key,[m-iso_pair for m in measured],known)
+                klass=args.pop("method");check=klass(**args)
                 check.run()
+                if branches is not None:branches.append(branch_check(key,check))
                 observations.append(pair_closure(cal.coefs,(i,j),check.coefs_8term,threshold))
             closure=dict(pairs=observations,acquisition_evidence=proof,maximum_coefficient_delta=threshold,
                 full_pass=all(p["full_pass"] for p in observations),scope="Non-star pair verification only; the fixed star solution is unchanged")
@@ -142,7 +181,7 @@ def solve(config,base=None):
         verification=compare_independent_dut(
             corrected,np.ones(len(corrected),dtype=bool),np.arange(len(corrected)),
             hashes,config["verification"],float(dut.z0[0,0].real),base)
-    return corrected,dict(method="MultiportCal-SOLT",engine="scikit-rf",version=rf.__version__,
+    return corrected,dict(method="MultiportCal-"+method.upper(),solr_branch_verification=None if branches is None else dict(pairs=branches,full_pass=all(p["full_pass"] for p in branches),evidence=proof),engine="scikit-rf",version=rf.__version__,
         source_sha256=hashes,frequency_Hz=dut.f.tolist(),isolation_state=iso["state"],
         common_port=1,measured_standard_ports=raw_ports,common_port_consistency=consistency,pair_closure_verification=closure,physical_qualification=False,reflection_quality=reflection_quality,
         solver_warnings=solver_warnings,independent_dut_verification=verification,reference_plane_evidence=config.get("reference_plane_evidence"),
@@ -163,6 +202,9 @@ def publish_result(corrected,report,destination):
     """Preserve diagnostics and refuse corrected S4P on failed requested DUT verification."""
     destination=Path(destination)
     (destination/"multiport-solt.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
+    branch=report.get("solr_branch_verification")
+    if branch is not None and not branch["full_pass"]:
+        raise SystemExit("SOLR Thru branch verification failed; see multiport-solt.json. No corrected S4P.")
     consistency=report.get("common_port_consistency")
     if consistency is not None and consistency["gate_enabled"] and not consistency["full_pass"]:
         raise SystemExit("Common-port coefficient consistency failed; see multiport-solt.json. No corrected S4P.")
