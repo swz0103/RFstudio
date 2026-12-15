@@ -41,9 +41,11 @@ PNA_COEFFICIENT_SCALES={
     "short":(1e-12,1e-24,1e-33,1e-42),
 }
 PNA_REFERENCE="https://helpfiles.keysight.com/csg/pxivna/S3_Cals/Translating_8510_Models.htm"
+PXIE_STANDARDS_REFERENCE="https://helpfiles.keysight.com/csg/pxivna/S3_Cals/Standards_Tab.htm"
+PXIE_LOAD_PROFILE="keysight-pxie-complex-arbitrary-impedance"
 
 
-def instrument_entry_rows(kind,offset,params):
+def instrument_entry_rows(kind,offset,params,profile=None):
     """Candidate displayed values, with explicit SI scales and units.
     A complex research Load is not automatically a native PNA Load type."""
     rows=[]
@@ -65,7 +67,8 @@ def instrument_entry_rows(kind,offset,params):
                 f"{u} per {scale:.0e}","documented-display")
     elif kind=="load":
         for name in ("loadRealOhm","loadImagOhm"):
-            add(name,params[name],1.,"ohm","ohm","research-termination-not-native-field")
+            add(name,params[name],1.,"ohm","ohm",
+                "documented-complex-arbitrary-impedance" if profile==PXIE_LOAD_PROFILE else "research-termination-not-native-field")
     return rows
 
 
@@ -140,6 +143,15 @@ def thru_model_diagnostics(observed, modeled, f, train, hold, limit):
 def fit(config, base_dir=None):
     kind=config["kind"]
     require(kind in ("open","short","load","thru"),"Invalid standard kind")
+    profile=config.get("instrument_profile")
+    profile_evidence=None
+    if profile is not None:
+        require(kind=="load" and profile==PXIE_LOAD_PROFILE,
+                "Complex Arbitrary Impedance profile is applicable only to Load")
+        profile_evidence=evidence(config.get("instrument_profile_evidence"),
+                "operator-confirmed model/firmware and Complex Impedance field availability")
+    else:
+        require("instrument_profile_evidence" not in config,"Instrument profile evidence requires explicit profile")
     proof=evidence(config["characterization_evidence"],"independent characterization evidence")
     plane=evidence(config["reference_plane_evidence"],"reference plane evidence")
     n,sha=read_network(config["source"],2 if kind=="thru" else 1,base_dir)
@@ -457,7 +469,7 @@ def fit(config, base_dir=None):
             p=np.polynomial.Polynomial(termination*unit,domain=[f[0],f[-1]]).convert().coef
             prefix=termination_names[0][0]
             params={prefix+str(i):float(p[i]) if i<len(p) else 0. for i in range(4)}
-    instrument_rows=instrument_entry_rows(kind,offset,params)
+    instrument_rows=instrument_entry_rows(kind,offset,params,profile)
     rebuilt=reconstruct_instrument_entries(kind,freq,z,instrument_rows)
     require(np.array_equal(rebuilt.f,f) and np.array_equal(rebuilt.z0,n.z0[ix]),
             "Instrument entry reconstruction changed grid or reference")
@@ -561,7 +573,11 @@ def fit(config, base_dir=None):
                 termination_scaled_basis=("centered polynomial on [-1,1], fF" if kind=="open" else "centered polynomial on [-1,1], pH" if kind=="short" else "load impedance divided by reference Z0" if kind=="load" else None),
                 fixed_termination_scaled_values=fixed_values,fixed_termination_evidence=fixed_evidence,
                 instrument_entry=dict(reference=PNA_REFERENCE,rows=instrument_rows,roundtrip=entry_check,
-                    mapping_status="RESEARCH_LOAD_MODEL" if kind=="load" else "DOCUMENTED_DISPLAY_MULTIPLIERS",
+                    mapping_status=("DOCUMENTED_COMPLEX_ARBITRARY_IMPEDANCE" if profile==PXIE_LOAD_PROFILE else "RESEARCH_LOAD_MODEL") if kind=="load" else "DOCUMENTED_DISPLAY_MULTIPLIERS",
+                    instrument_profile=profile,instrument_profile_evidence=profile_evidence,
+                    instrument_standard_type="LOAD / Arbitrary Impedance" if profile==PXIE_LOAD_PROFILE else None,
+                    field_labels={"loadRealOhm":"Real","loadImagOhm":"Imaginary"} if profile==PXIE_LOAD_PROFILE else {},
+                    standards_reference=PXIE_STANDARDS_REFERENCE if profile==PXIE_LOAD_PROFILE else None,
                     firmware_compatibility="NOT_VERIFIED",scope="Candidate values only; no native kit file or instrument write"),
                 physical_parameter_status="NOT_INDEPENDENTLY_VALIDATED",
                 accepted=accepted,frequency_Hz=f.tolist(),original_indices=ix.tolist(),
