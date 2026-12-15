@@ -199,8 +199,24 @@ def run(folder):
         assert job["switch_terms"]=={"state":"explicit-zero"}
         manifest=folder/"solr-browser.json";manifest.write_bytes(payload)
         dest=folder/"solr-browser-output"
-        proc=subprocess.run([sys.executable,str(ROOT/"tools/calibration_engine.py"),str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
+        # Run through the common Web-job launcher from a different CWD.
+        proc=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
         assert proc.returncode==0,(proc.stdout,proc.stderr)
+        # Existing destination and invalid descriptors must fail before
+        # solver execution; never modify the original published report.
+        original_report=(dest/"calibration.json").read_bytes()
+        duplicate=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
+        assert duplicate.returncode!=0 and "Output directory already exists" in duplicate.stderr
+        assert (dest/"calibration.json").read_bytes()==original_report
+        for label,descriptor in (
+            ("absolute",dict(job["dut"],path=str(folder/"dut_stepline.s2p"))),
+            ("hash",dict(job["dut"],sha256="0"*64))):
+            bad=folder/("solr-launcher-"+label+".json")
+            bad.write_text(json.dumps(dict(job,dut=descriptor)),encoding="utf-8")
+            refused=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(bad)],cwd=ROOT,text=True,capture_output=True)
+            assert refused.returncode!=0 and not bad.with_name(bad.stem+"-output").exists()
+            assert ("basename" if label=="absolute" else "SHA-256 mismatch") in refused.stderr
+        result["local_job_launcher"]=dict(method="solr",overwrite_refused=True,absolute_path_refused=True,wrong_hash_refused=True)
         native=json.loads((dest/"calibration.json").read_text(encoding="utf-8"))
         assert native["source_sha256"]==solr_report["source_sha256"]
         assert native["valid"]==solr_report["valid"]
