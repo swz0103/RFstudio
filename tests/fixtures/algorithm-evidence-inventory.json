@@ -257,6 +257,19 @@
       ],
       "status": "measured input mathematical comparison pending",
       "gap": "Bandpass complex envelope only; no independent time-domain measurement, lowpass TDR, DC extrapolation, fixture extraction or IEEE 370 qualification."
+    },
+    {
+      "family": "Entered coefficient report reconstruction",
+      "paths": [
+        "packages/calibration/entry-verification-restore.ts"
+      ],
+      "basis": "Documented Keysight coefficient display multipliers and existing published model evaluation; report metadata untrusted.",
+      "status": "model fit and source assignment only",
+      "gap": "Browser to native roundtrip and tamper rejection tests added; actual hardware readback and independent physical accuracy not established.",
+      "evidence": [
+        "tests/reference_mature_calibration.py",
+        "tools/verify_instrument_entries.py"
+      ]
     }
   ]
 }
