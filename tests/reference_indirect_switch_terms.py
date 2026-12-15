@@ -98,6 +98,48 @@ def run(folder):
         assert np.array_equal(corrected.f,f) and np.isfinite(corrected.s).all()
         return corrected.s
     truth=correct(tuple(direct));indirect=correct(tuple(terms));zero=correct(None)
+    # Predeclared physical designs: retain the author's complementary
+    # asymmetric reciprocal structures, then add all finite uniform lines
+    # or all lines including the zero-length thru. No best-subset search
+    # against direct switch observations or held-out DUT.
+    designs={
+        "author_three":devices,
+        "asymmetric_plus_all_finite_lines":[*devices[:2],*names[1:]],
+        "asymmetric_plus_all_lines":[*devices[:2],*names],
+    }
+    design_results={}
+    def compare_design(selected):
+        est,diag=estimate(dict(cfg,reciprocal_devices=[sources[k] for k in selected]),folder)
+        entry=dict(devices=selected,points=len(f),valid_points=diag["valid_points"],accepted=diag["accepted"],
+            minimum_rank3_rcond=min((r["rank3_rcond"] for r in diag["rows"] if r["rank3_rcond"] is not None),default=None),
+            maximum_nullspace_ratio=max((r["nullspace_ratio"] for r in diag["rows"] if r["nullspace_ratio"] is not None),default=None))
+        if est is None:return entry
+        expected=compute_switch_terms([nets[k] for k in selected])
+        for a,b in zip(est,expected,strict=True):np.testing.assert_allclose(a.s,b.s,rtol=1e-12,atol=1e-14)
+        error=np.column_stack([abs(a.s[:,0,0]-b.s[:,0,0]) for a,b in zip(est,direct,strict=True)])
+        corrected=correct(tuple(est));delta=np.abs(corrected-truth)
+        entry.update(switch_error=[stats(a.s-b.s) for a,b in zip(est,direct,strict=True)],
+            pass_counts={str(t):int(np.all(error<=t,axis=1).sum()) for t in (.1,.01,.005,.001)},
+            worst_frequency_hz=float(f[np.argmax(error.max(axis=1))]),
+            error_at_12_15GHz=error[np.flatnonzero(f==12.15e9)[0]].tolist(),
+            dut_element_max=delta.max(axis=0).tolist(),dut_element_rms=np.sqrt(np.mean(delta**2,axis=0)).tolist(),
+            per_frequency=[dict(frequency_Hz=float(hz),forward_abs_error=float(e[0]),reverse_abs_error=float(e[1]),
+                rank3_rcond=row["rank3_rcond"],nullspace_ratio=row["nullspace_ratio"])
+                for hz,e,row in zip(f,error,diag["rows"],strict=True)])
+        return entry
+    for label,selected in designs.items():design_results[label]=compare_design(selected)
+    assert design_results["author_three"]["pass_counts"]=={"0.1":399,"0.01":384,"0.005":311,"0.001":31}
+    # A nullspace gate applies only to overdetermined observations.
+    # Stress test the full predefined design without changing coefficients.
+    over_cfg=dict(cfg,reciprocal_devices=[sources[k] for k in designs["asymmetric_plus_all_lines"]])
+    _,over_report=estimate(over_cfg,folder)
+    _,over_gated=estimate(dict(over_cfg,maximum_nullspace_ratio=1e-8),folder)
+    expected_valid=[row["valid"] and row["nullspace_ratio"] is not None and row["nullspace_ratio"]<=1e-8 for row in over_report["rows"]]
+    np.testing.assert_array_equal([row["valid"] for row in over_gated["rows"]],expected_valid)
+    assert over_gated["valid_points"]==sum(expected_valid)
+    print(json.dumps(dict(dataset="ZVA67 predeclared overdetermined reciprocal-device study",
+        designs={k:{field:v for field,v in d.items() if field!="per_frequency"} for k,d in design_results.items()},
+        nullspace_stress_passed=over_gated["valid_points"],physical_qualification=False)),flush=True)
     # First-class native state: estimates are derived from original
     # reciprocal sources in the same solve, never marked measured.
     from calibration_engine import solve
@@ -190,6 +232,7 @@ def run(folder):
             element_rms=np.sqrt(np.mean(abs(delta)**2,axis=0)).tolist())
     result=dict(source_revision=REV,points=len(f),band_hz=[float(f[0]),float(f[-1])],
         source_hashes=sources,estimated_vs_direct=measured_error,zero_vs_direct=zero_error,
+        reciprocal_designs=design_results,overdetermined_nullspace_stress_passed=over_gated["valid_points"],
         direct_verification_loose=check["passed_points"],direct_verification_strict=strict["passed_points"],
         minimum_rank3_rcond=float(min(r["rank3_rcond"] for r in report["rows"])),
         integrated_mtrl_max_delta=integrated_delta,launcher_roundtrip_exact=True,web_manifest_exact=True,web_solver_exact=True,web_dut_reuse_refused=True,
@@ -204,4 +247,4 @@ if __name__=="__main__":
     with tempfile.TemporaryDirectory() as temp:result=run(temp)
     out=ROOT/"release"/"public-solt";out.mkdir(parents=True,exist_ok=True)
     (out/"indirect-switch-terms-measured.json").write_text(json.dumps(result,indent=2,allow_nan=False),encoding="utf-8")
-    print(json.dumps(dict(dataset="Published ZVA67 direct/indirect switch terms",**{k:v for k,v in result.items() if k not in ("rows","source_hashes")})),flush=True)
+    print(json.dumps(dict(dataset="Published ZVA67 direct/indirect switch terms",**{k:v for k,v in result.items() if k not in ("rows","source_hashes","reciprocal_designs")})),flush=True)
