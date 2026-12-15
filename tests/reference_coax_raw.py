@@ -339,6 +339,42 @@ with tempfile.TemporaryDirectory() as tmp:
     data_based_max=repeat_trial['repeatability']['data_based']['max_abs_delta'],
     coefficient_based_max=repeat_trial['repeatability']['coefficient_based']['max_abs_delta'] if repeat_trial['repeatability']['coefficient_based'] else None,
     comparison_max=repeat_trial['comparison']['max_abs_delta'] if repeat_trial['comparison'] else None)),flush=True)
+ # Same held-out physical Thru repeat, complete four-element matrix.
+ # Prior SOL diagnosis identified Load as a dominant model-error source.
+ # Declare retained Load for both ports, rather than choosing by DUT error.
+ hybrid_roles=['known_reflect_pairs_1_p1','known_reflect_pairs_1_p2']
+ repeat_settings=dict(known_thru_index=0,max_abs_s_error=0.01,
+                      acquisition_evidence='Last published Thru repeat excluded from calibration mean')
+ hybrid_repeat=compare_kit(dict(calibration=trial_cfg,
+     fits={k:v for k,v in trial_fits.items() if k not in hybrid_roles},
+     data_based_roles=hybrid_roles,max_calibration_delta=0.01,
+     repeatability=repeat_settings))
+ assert hybrid_repeat['candidate_model_mode']=='hybrid'
+ assert set(hybrid_repeat['fit_reports'])==set(trial_fits)-set(hybrid_roles)
+ assert not hybrid_repeat['physical_qualification']
+ assert hybrid_repeat['data_based']['source_sha256']==repeat_trial['data_based']['source_sha256']
+ assert hybrid_repeat['repeatability']['data_based']==repeat_trial['repeatability']['data_based']
+ if hybrid_repeat['coefficient_based'] is not None:
+  assert hybrid_repeat['comparison']['points']==len(selected_grid)
+  assert np.asarray(hybrid_repeat['comparison']['element_max_abs_delta']).shape==(2,2)
+  for role in hybrid_roles:
+   assert hybrid_repeat['coefficient_based']['source_sha256'][role]==repeat_trial['data_based']['source_sha256'][role]
+ study=dict(revision=REV,files=meta,band_hz=band,
+     scope='Same physical Thru repeat only; hybrid hypothesis from prior SOL diagnostic; no independent two-port DUT qualification',
+     all_coefficients=repeat_trial,hybrid_loads=hybrid_repeat)
+ (out/'coax-kit-solt-hybrid-repeatability.json').write_text(json.dumps(study,indent=2,allow_nan=False))
+ def summarize_repeat(rec):
+  comp=rec['comparison']
+  reference=rec['repeatability']['coefficient_based']
+  return dict(status=rec['status'],points=rec['repeatability']['data_based']['points'],
+      data_based_max=rec['repeatability']['data_based']['max_abs_delta'],
+      candidate_reference_max=reference['max_abs_delta'] if reference else None,
+      element_reference_max=reference['element_max_abs_delta'] if reference else None,
+      candidate_baseline_max=comp['max_abs_delta'] if comp else None,
+      element_baseline_max=comp['element_max_abs_delta'] if comp else None,
+      elapsed_seconds=rec['elapsed_seconds'])
+ print(json.dumps(dict(dataset='coax measured SOLT hybrid Load repeatability',
+     all_coefficients=summarize_repeat(repeat_trial),hybrid_loads=summarize_repeat(hybrid_repeat))),flush=True)
  a,b=mature_solve(cfg);assert all(b['valid'])
  assert b['directional_measurement_evidence']==cfg['directional_measurement_evidence']
  obs=b['isolation_observation']
