@@ -75,8 +75,17 @@ def main():
     require(args.manifest.stat().st_size<=128*1024,"Manifest too large")
     corrected,report=solve(json.loads(args.manifest.read_text(encoding="utf-8")),args.manifest.resolve().parent)
     args.output_directory.mkdir(parents=True,exist_ok=False)
-    write_verified_touchstone(corrected,args.output_directory,"exploratory-corrected")
-    (args.output_directory/"multiport-solt.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
+    publish_result(corrected,report,args.output_directory)
+
+
+def publish_result(corrected,report,destination):
+    """Preserve diagnostics and refuse corrected S4P on failed requested DUT verification."""
+    destination=Path(destination)
+    (destination/"multiport-solt.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
+    verification=report["independent_dut_verification"]
+    if verification is not None and not verification["full_pass"]:
+        raise SystemExit("Requested DUT verification did not pass the entire selected grid; see multiport-solt.json. No corrected S4P.")
+    return write_verified_touchstone(corrected,destination,"exploratory-corrected")
 
 if __name__=="__main__":
     main()
