@@ -186,6 +186,36 @@ with tempfile.TemporaryDirectory() as td:
             # same Web workspace, then execute the native evaluator.
             page.locator("#kitLocalCharacterization").fill("Published characterized METAS SRM corpus")
             page.locator("#kitLocalPlane").fill("Published connector reference")
+            # Response-only path uses the ORIGINAL characterization,
+            # not the accepted fitted model or its selected fit band.
+            from export_data_based_response import decode_response
+            page.locator("#kitDataBasedInstrument").fill("TEST ONLY Keysight PXIe")
+            page.locator("#kitDataBasedFirmware").fill("TEST ONLY hardware not checked")
+            with page.expect_download(timeout=60000) as ev:page.locator("#kitDataBasedResponseJob").click()
+            citi_manifest=tmp/"response-web.json";citi_manifest.write_bytes(Path(ev.value.path()).read_bytes())
+            citi_job=json.loads(citi_manifest.read_bytes())
+            assert citi_job["source"]["sha256"]==q["source_sha256"]
+            assert "band_hz" not in citi_job and "entries" not in citi_job
+            citi_out=tmp/"response-web-output"
+            proc_cti=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(citi_manifest),str(citi_out)],cwd=ROOT,text=True,capture_output=True)
+            assert proc_cti.returncode==0,(proc_cti.stdout,proc_cti.stderr)
+            original=rf.Network(str(path))
+            citi=(citi_out/"standard-response.cti").read_bytes()
+            cf,cs=decode_response(citi,original.nports)
+            np.testing.assert_array_equal(cf,original.f)
+            np.testing.assert_array_equal(cs,original.s)
+            import skrf.io.citi as citi_io
+            parsed=citi_io.Citi(str(citi_out/"standard-response.cti")).get_network()
+            np.testing.assert_array_equal(parsed.f,original.f)
+            np.testing.assert_array_equal(parsed.s,original.s)
+            data_report=json.loads((citi_out/"data-based-response.json").read_text(encoding="utf-8"))
+            assert data_report["confidence_factor"]=="NOT_PROVIDED" and data_report["firmware_compatibility"]=="NOT_VERIFIED"
+            page.locator("#kitDataBasedFirmware").fill("")
+            page.locator("#kitDataBasedResponseJob").click()
+            assert "firmware version" in page.locator("#kitDataBasedResponseStatus").text_content()
+            report["data_based_response_browser"]=dict(points=len(cf),source_sha256=q["source_sha256"],
+                exact_original_response=True,independent_citi_reader=True,missing_firmware_refused=True,
+                physical_qualification=False)
             if q["kind"]=="load":
                 page.locator("#kitEntryProfile").select_option("keysight-pxie-complex-arbitrary-impedance")
             page.locator("#kitEntrySeed").click()
