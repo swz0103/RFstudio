@@ -121,6 +121,41 @@ def run(folder):
             dict(frequency_Hz=float(hz),valid=bool(ok),reference_ri=complex_json(ref.s[i]),
                  solt_ri=ar["corrected_ri"][i],invalid_reasons=ar["invalid_reasons"][i])
             for i,(hz,ok) in enumerate(zip(f,valid))])
+    # SOLR uses only a predeclared approximate reciprocal transmission
+    # phase, not the TUG-characterized Thru definition. The 8.5 mm
+    # simulation line is a research branch estimate, not a measured length
+    # certification of the separate reciprocal standard.
+    phase_guess=np.zeros_like(dut.s)
+    phase_guess[:,1,0]=phase_guess[:,0,1]=np.exp(-1j*gamma_sim.imag*8.5e-3)
+    guess=rf.Network(frequency=dut.frequency,s=phase_guess,z0=50)
+    guess_path=save(guess,"approximate-reciprocal-thru-phase")
+    solr_cfg=dict(cfg,method="solr",thru_phase_estimate=guess_path,
+        reciprocal_thru_evidence="Published reciprocal SRM line standard",
+        thru_phase_estimate_evidence="Predeclared 8.5 mm simulation line phase hypothesis; not characterized Thru",
+        switch_terms={"state":"explicit-zero"},
+        switch_term_evidence="Research assumption only; publisher does not supply raw switch-term files for this PCB dataset",
+        maximum_thru_phase_estimate_error_deg=89.,
+        maximum_thru_reciprocity_error=1e-8)
+    solr_cfg.pop("known_thrus")
+    solr_actual,solr_report=solve(solr_cfg)
+    from skrf.calibration import UnknownThru
+    solr_oracle=UnknownThru(measured=[*measured,thru],ideals=[*known,guess])
+    solr_oracle.run()
+    solr_expected=solr_oracle.apply_cal(dut)
+    solr_valid=np.asarray(solr_report["valid"],bool)
+    # Retain numerical results even when branch hypothesis is refused.
+    if solr_valid.any():
+        np.testing.assert_allclose(solr_actual.s[solr_valid],solr_expected.s[solr_valid],rtol=1e-8,atol=1e-10)
+    diagnostics=solr_report["unknown_thru_diagnostics"]
+    assert all(r["channels"]=="driven-reflections-only" for r in solr_report["standard_reconstruction"]["standards"])
+    assert "known_thru_0" not in solr_report["source_sha256"]
+    assert solr_report["switch_state"]=="explicit-zero"
+    result["solr"]=dict(points=len(f),valid=int(solr_valid.sum()),
+        library_max_delta=float(np.max(abs(solr_actual.s[solr_valid]-solr_expected.s[solr_valid]))) if solr_valid.any() else None,
+        element_max_cross_method_delta=abs(solr_actual.s[solr_valid]-ref.s[solr_valid]).max(axis=0).tolist() if solr_valid.any() else None,
+        phase_estimate_error_deg=diagnostics["phase_estimate_error_deg"],
+        reciprocity_delta=diagnostics["reciprocity_delta"],
+        scope="Measured PCB SOLR with assumed zero switch terms and simulated phase hypothesis; shared TUG-derived known reflects; no independent physical qualification")
     return result
 
 
