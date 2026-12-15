@@ -15,6 +15,7 @@ import time
 import numpy as np
 from calibration_engine import require, positive, solve, write_verified_touchstone, read_network, evidence
 from characterize_cal_kit import fit
+from characterize_load_network import fit_load
 
 
 def roles(cal):
@@ -149,7 +150,7 @@ def run(config,base_dir=None):
                     f"{role}: standard type mismatch")
             cache_key=json.dumps(fc,sort_keys=True,allow_nan=False)
             if cache_key not in cache:
-                cache[cache_key]=fit(fc,base_dir)
+                cache[cache_key]=(fit_load if "load_network_model" in fc else fit)(fc,base_dir)
             model,fr=cache[cache_key]
             require(fr["source_sha256"]==ar["source_sha256"][role],
                     f"{role}: fit must use exact baseline characterized bytes")
