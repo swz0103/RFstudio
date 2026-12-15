@@ -176,7 +176,7 @@ with tempfile.TemporaryDirectory() as tmp:
         offset_ps_loss_gohm_s_z0=[19.,0.5,50.],
         fixed_offset_evidence='Research trial from existing reference_kit_fit.py; NOT independently established physical offset')
     if kind!='load':fits['known_'+str(j)]['order']=3
-   trial=compare_kit(dict(calibration=cfg_kit,fits=fits,max_calibration_delta=0.01))
+   trial=compare_kit(dict(calibration=cfg_kit,fits=fits,max_calibration_delta=0.01,diagnose_standard_impact=True))
    trial['holdout_name']=holdout_name;trial['port']=port
    trial['scope']='Research trial offset only; distinct characterized reflection holdout; no manufacturer parameter or physical qualification claim'
    assert trial['status'] in ('pass','fit-refused','comparison-failed')
@@ -185,6 +185,10 @@ with tempfile.TemporaryDirectory() as tmp:
    if trial['coefficient_based'] is not None:
     assert trial['comparison']['points']==len(selected_grid)
     assert trial['coefficient_based']['verification']['reference_sha256']==trial['data_based']['verification']['reference_sha256']
+   assert len(trial['standard_impact']['cases'])==3
+   coverage=trial['verification_coverage']['data_based']
+   assert coverage['points']==len(selected_grid)
+   assert coverage['compared']==trial['data_based']['verification']['compared']
    kit_trials.append(trial)
  kit_report=dict(revision=REV,files=meta,band_hz=band,trials=kit_trials,
                  scope='Actual published raw measurements; predeclared research model; all refusals retained')
@@ -192,6 +196,10 @@ with tempfile.TemporaryDirectory() as tmp:
  print(json.dumps(dict(dataset='coax measured Cal Kit calibration comparison',cases=[
      dict(port=t['port'],holdout=t['holdout_name'],status=t['status'],
           fits={k:v['accepted'] for k,v in t['fit_reports'].items()},
+          coverage=t['verification_coverage'],coverage_only_refusal=t.get('coverage_only_refusal'),
+          standard_impact=[dict(role=c['role'],kind=c['kind'],status=c['status'],
+              max_delta=c.get('comparison',{}).get('max_abs_delta'),
+              reference=c.get('reference_summary')) for c in t['standard_impact']['cases']],
           data_based_max=t['data_based']['verification']['max_abs_delta'],
           coefficient_based_max=t['coefficient_based']['verification']['max_abs_delta'] if t['coefficient_based'] else None,
           comparison_max=t['comparison']['max_abs_delta'] if t['comparison'] else None)
