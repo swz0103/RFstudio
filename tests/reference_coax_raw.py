@@ -401,6 +401,52 @@ with tempfile.TemporaryDirectory() as tmp:
         accepted=native_entry['accepted'],parameters=native_entry['parametersSI'],
         max_model_error=native_entry['maxError'],roundtrip=native_entry['instrument_entry']['roundtrip'],
         firmware_compatibility=native_entry['instrument_entry']['firmware_compatibility'])),flush=True)
+   # Default ideal Fixed Load is an evaluated standard, not an arbitrary
+   # impedance fit. The physical METAS Load is nonideal: retain both pass
+   # and refusal results at predeclared tolerances.
+   from characterize_cal_kit import fit as evaluate_load, PXIE_FIXED_LOAD_PROFILE
+   fixed_cfg={k:fits['known_1'][k] for k in ('kind','source','band_hz','characterization_evidence','reference_plane_evidence')}
+   fixed_cfg.update(max_abs_s_error=0.01,offset_ps_loss_gohm_s_z0=[0.,0.,50.],
+       fixed_offset_evidence='TEST ONLY documented default ideal matched termination',
+       instrument_profile=PXIE_FIXED_LOAD_PROFILE,
+       instrument_profile_evidence='TEST ONLY documented default Fixed Load fields; no specific firmware verified')
+   fixed_trial=compare_kit(dict(calibration=exact_cfg,
+       fits=dict(fits,known_1=fixed_cfg),max_calibration_delta=0.01))
+   fixed_report=fixed_trial['fit_reports']['known_1']
+   assert fixed_report['accepted'] and fixed_report['nfev']==0
+   assert fixed_report['parametersSI']=={}
+   assert fixed_report['source_sha256']==trial['data_based']['source_sha256']['known_1']
+   assert fixed_report['instrument_entry']['mapping_status']=='DOCUMENTED_IDEAL_FIXED_LOAD'
+   assert [r['parameter'] for r in fixed_report['instrument_entry']['rows']]==['Offset Delay','Offset Loss','Offset Z0']
+   np.testing.assert_array_equal(np.asarray(fixed_report['modeled_ri']),np.zeros((fixed_report['points'],1,1,2)))
+   known_load=nets[keys[1]]
+   band_mask=(known_load.f>=band[0])&(known_load.f<=band[1])
+   np.testing.assert_allclose(fixed_report['maxError'],np.max(abs(known_load.s[band_mask])),rtol=1e-12)
+   if h==0 and port==1:
+    strict_cfg=dict(fixed_cfg,max_abs_s_error=0.001)
+    _,strict=evaluate_load(strict_cfg)
+    assert not strict['accepted'] and strict['rejection_reasons']==['ideal-fixed-load-error-exceeds-tolerance']
+    assert strict['maxError']==fixed_report['maxError']
+    for bad in (dict(fixed_cfg,offset_ps_loss_gohm_s_z0=[19.,0.,50.]),
+                dict(fixed_cfg,fixed_termination_scaled_values={'loadRealOhm':1.})):
+     try:
+      evaluate_load(bad)
+     except ValueError:
+      pass
+     else:
+      raise AssertionError('Invalid default Fixed Load definition accepted')
+    for name,fc in (('accepted',fixed_cfg),('refused',strict_cfg)):
+     mf=Path(tmp)/('ideal-fixed-'+name+'.json');mf.write_text(json.dumps(fc),encoding='utf-8')
+     dest=Path(tmp)/('ideal-fixed-'+name)
+     proc=subprocess.run([sys.executable,str(ROOT/'tools'/'characterize_cal_kit.py'),str(mf),str(dest)],cwd=ROOT,text=True,capture_output=True)
+     checked=json.loads((dest/'kit-fit.json').read_text(encoding='utf-8'))
+     assert checked['accepted']==(name=='accepted')
+     assert (proc.returncode==0)==checked['accepted'],proc.stderr
+     assert (dest/'fitted-model.s1p').exists()==checked['accepted']
+     assert (dest/'candidate-instrument-entry.csv').exists()==checked['accepted']
+   trial['ideal_fixed_load_trial']=dict(status=fixed_trial['status'],
+       fit=fixed_report,verification_coverage=fixed_trial['verification_coverage'],
+       comparison=fixed_trial['comparison'])
    # Published passive circuit alternatives, fixed predeclared research
    # bounds and offsets, no choice using DUT residuals. Coax data are a
    # transferability study of the on-wafer RL model, not its validation.
@@ -455,6 +501,10 @@ with tempfile.TemporaryDirectory() as tmp:
               reference=c['verification_coverage']['coefficient_based'],
               max_delta=c['comparison']['max_abs_delta'] if c['comparison'] else None)
               for c in t['passive_load_circuit_trials']],
+          ideal_fixed_load=dict(status=t['ideal_fixed_load_trial']['status'],
+              fit_max=t['ideal_fixed_load_trial']['fit']['maxError'],
+              reference=t['ideal_fixed_load_trial']['verification_coverage']['coefficient_based'],
+              max_delta=t['ideal_fixed_load_trial']['comparison']['max_abs_delta'] if t['ideal_fixed_load_trial']['comparison'] else None),
           hybrid_status=t['hybrid_load_retained']['status'],
           hybrid_reference=t['hybrid_load_retained']['verification_coverage']['coefficient_based'],
           hybrid_max_delta=t['hybrid_load_retained']['comparison']['max_abs_delta'] if t['hybrid_load_retained']['comparison'] else None,
