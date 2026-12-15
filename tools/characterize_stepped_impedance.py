@@ -189,6 +189,19 @@ def main():
     report=solve(json.loads(args.manifest.read_text(encoding="utf-8")),args.manifest.resolve().parent)
     args.output_directory.mkdir(parents=True,exist_ok=False)
     (args.output_directory/"stepped-impedance.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
+    # Retain row-level failure evidence for every frequency, even if the full
+    # grid is refused. Never export the accepted-only table on a failed job.
+    with (args.output_directory/"stepped-impedance-diagnostics.csv").open("w",newline="",encoding="utf-8") as file:
+        w=csv.writer(file)
+        w.writerow(["original_index","frequency_Hz","valid","phase_gate_passed","reference_phase_margin_deg",
+            "step_phase_margin_deg","reciprocal_condition","side_disagreement","left_real","left_imag",
+            "right_real","right_imag","candidate_ratio_real","candidate_ratio_imag"])
+        for row in report["rows"]:
+            w.writerow([row["original_index"],row["frequency_Hz"],row["valid"],row["phase_gate_passed"],
+                row["reference_best_line_phase_margin_deg"],row["step_best_line_phase_margin_deg"],
+                row["reciprocal_condition"],row["side_disagreement"],
+                *(row["gamma_left_ri"] or ["",""]),*(row["gamma_right_ri"] or ["",""]),
+                *(row["candidate_impedance_ratio_ri"] or ["",""])])
     if not report["accepted"]:raise SystemExit("Full-grid relative impedance gates refused; see diagnostic report.")
     with (args.output_directory/"stepped-impedance.csv").open("w",newline="",encoding="utf-8") as file:
         w=csv.writer(file);w.writerow(["frequency_Hz","ratio_real","ratio_imag","anchored_Zc_real_ohm","anchored_Zc_imag_ohm"])

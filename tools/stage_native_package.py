@@ -11,6 +11,7 @@ SCRIPTS = (
     "estimate_switch_terms.py", "characterize_line_impedance.py",
     "multiport_line.py", "multiport_solt.py", "export_data_based_response.py",
     "verify_instrument_entries.py", "convert_wave_matrices.py",
+    "characterize_stepped_impedance.py",
 )
 FILES = (*SCRIPTS, "requirements-calibration.txt", "run-calibration.ps1",
          "LOCAL_CALIBRATION_GUIDE.txt")

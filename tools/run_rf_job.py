@@ -92,6 +92,14 @@ def validate_sources(config,folder):
     elif "reciprocal_devices" in config:
         switch_estimation(config)
         script="estimate_switch_terms.py"
+    elif "stepped_impedance_method" in config:
+        require(config["stepped_impedance_method"] in {"tug-symmetric-transition","tug-y-z-transition","tug-z-y-transition"},"Unsupported stepped impedance method")
+        for role in ("reference","step"):
+            family=config[role]
+            require(isinstance(family,dict) and isinstance(family.get("lines"),list) and 3<=len(family["lines"])<=16,"Explicit multiline source family required")
+            group(family["lines"],2)
+            descriptor(family["reflect"],2)
+        script="characterize_stepped_impedance.py"
     elif config.get("line_impedance_method")=="uniform-calibrated-abcd":
         descriptor(config["source"],2)
         script="characterize_line_impedance.py"

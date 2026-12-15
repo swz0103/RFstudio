@@ -3,7 +3,7 @@ Hatab et al. IEEE OJIM 2023 doi:10.1109/OJIM.2023.3315349.
 Compare the published normalized 4x4 transformation against the factorized
 2x2 implementation, not independently characterized absolute impedance.
 """
-import hashlib,io,json,sys,tempfile,urllib.request,zipfile
+import csv,hashlib,io,json,subprocess,sys,tempfile,urllib.request,zipfile
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -13,6 +13,8 @@ sys.path.insert(0,str(ROOT/"tools"))
 from convert_wave_matrices import convert_pairs
 from characterize_stepped_impedance import transition_ratio,solve,MODELS,phase_diversity
 from calibration_engine import write_verified_touchstone
+from stage_native_package import stage
+from run_rf_job import validate_sources
 from reference_public_wave_matrices import REV,BASE
 
 PINS={
@@ -135,6 +137,31 @@ def run(folder):
             maximum_right_delta=float(np.max(abs(values["right"][mask]-r[mask]))),
             maximum_ratio_delta=float(np.max(abs(values["ratio"][mask]-ratio[mask]))),
             side_disagreement_max=float(np.max(abs(l[mask]-r[mask]))))
+    # Exercise the shipped package and its hash checks, not just imported functions.
+    manifest=dict(base,stepped_impedance_method="tug-symmetric-transition",minimum_line_phase_margin_deg=20.)
+    assert validate_sources(manifest,folder)=="characterize_stepped_impedance.py"
+    bad=dict(manifest,step=dict(manifest["step"],reflect=dict(manifest["step"]["reflect"],sha256="0"*64)))
+    try:validate_sources(bad,folder)
+    except ValueError as exc:assert "Conflicting source" in str(exc) or "SHA-256 mismatch" in str(exc)
+    else:raise AssertionError("Tampered reflect accepted")
+    path=folder/"stepped-job.json";path.write_text(json.dumps(manifest),encoding="utf-8")
+    dest=folder/"stepped-output";package=stage(folder/"package")
+    run=subprocess.run([sys.executable,str(package/"run_rf_job.py"),str(path),str(dest)],cwd=folder,capture_output=True,text=True)
+    native=json.loads((dest/"stepped-impedance.json").read_text(encoding="utf-8"))
+    assert (run.returncode==0)==native["accepted"],run.stderr
+    assert (dest/"stepped-impedance.csv").exists()==native["accepted"]
+    with (dest/"stepped-impedance-diagnostics.csv").open(newline="",encoding="utf-8") as stream:
+        rows=list(csv.DictReader(stream))
+    assert len(rows)==len(native["rows"])
+    for row,expected in zip(rows,native["rows"],strict=True):
+        assert int(row["original_index"])==expected["original_index"]
+        assert float(row["frequency_Hz"])==expected["frequency_Hz"]
+        assert row["valid"]==str(expected["valid"])
+        assert row["phase_gate_passed"]==str(expected["phase_gate_passed"])
+        for prefix,key in (("left","gamma_left_ri"),("right","gamma_right_ri"),("candidate_ratio","candidate_impedance_ratio_ri")):
+            pair=expected[key]
+            if pair is None:assert row[prefix+"_real"]==row[prefix+"_imag"]==""
+            else:assert [float(row[prefix+"_real"]),float(row[prefix+"_imag"])]==pair
     return dict(revision=REV,source_archive_sha256=hashes,paired_sweeps=25*len(PINS),models=studies,
         physical_qualification=False,scope="Measured data conversion and published algebra equivalence only; no absolute Zc or uncertainty qualification")
 
