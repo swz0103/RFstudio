@@ -1092,6 +1092,58 @@ with tempfile.TemporaryDirectory() as tmp:
    for key in ('corrected_ri','reference_ri','element_abs_delta'):
     assert json.loads(row[key])==q[key]
 
+  # Web SOLT mixed entered coefficients on the same measured data.
+  # The numerical oracle is explicitly TEST ONLY, not an independent
+  # physical DUT reference. Do not export a candidate kit from this test.
+  page.locator('#soltLocalBandStartGHz').fill(str(band[0]/1e9))
+  page.locator('#soltLocalBandStopGHz').fill(str(band[1]/1e9))
+  page.locator('#soltVerifyGrid').select_option('exact-overlap')
+  page.locator('#soltVerifyTolerance').fill('0.01')
+  selected_job=json.loads(download('soltLocalJob')[0])
+  entered_short=repeat_trial['fit_reports']['known_reflect_pairs_0_p1']
+  short_entry_job=dict(kind='short',source=selected_job['known_reflect_pairs'][0][0],
+      band_hz=band,max_abs_s_error=0.01,
+      characterization_evidence='Published characterized METAS Short',
+      reference_plane_evidence='Published connector reference',
+      instrument_profile=COEFFICIENT_PROFILE,
+      instrument_profile_evidence='TEST ONLY documented display units; no instrument checked',
+      entry_evidence='TEST ONLY predeclared candidate display values; not actual readback',
+      entries={r['parameter']:r['entry_value'] for r in entered_short['instrument_entry']['rows']})
+  short_entry_path=Path(tmp)/'solt-web-entry-short.json'
+  short_entry_path.write_text(json.dumps(short_entry_job),encoding='utf-8')
+  page.locator('#soltEntryJob_known_reflect_pairs_0_p1').set_input_files(str(short_entry_path))
+  page.wait_for_function("document.querySelector('#soltEntryJob_known_reflect_pairs_0_p1').closest('label').nextElementSibling.textContent.includes('已載入') && !document.querySelector('main > .bar').inert")
+  page.locator('#soltEntryComparisonLimit').fill('0.01')
+  entered_bytes,_=download('soltEntryComparisonJob')
+  entered_job=json.loads(entered_bytes)
+  assert entered_job['calibration']==selected_job
+  assert entered_job['fits']=={'known_reflect_pairs_0_p1':short_entry_job}
+  assert set(entered_job['data_based_roles'])==set(trial_fits)-{'known_reflect_pairs_0_p1'}
+  manifest_entry=Path(tmp)/'solt-entry-browser-comparison.json';manifest_entry.write_bytes(entered_bytes)
+  dest_entry=Path(tmp)/'solt-entry-browser-comparison-output'
+  proc_entry=subprocess.run([sys.executable,str(ROOT/'tools'/'compare_kit_calibration.py'),str(manifest_entry),str(dest_entry)],cwd=ROOT,text=True,capture_output=True)
+  result_entry=json.loads((dest_entry/'kit-calibration-comparison.json').read_text(encoding='utf-8'))
+  assert proc_entry.returncode==0 and result_entry['status']=='pass',proc_entry.stderr
+  assert result_entry['fit_reports']['known_reflect_pairs_0_p1']['nfev']==0
+  assert not result_entry['physical_qualification']
+  assert result_entry['comparison']['points']==len(selected_grid)
+  for role in entered_job['data_based_roles']:
+   assert result_entry['coefficient_based']['source_sha256'][role]==result_entry['data_based']['source_sha256'][role]
+  assert result_entry['candidate_parameter_sources']['known_reflect_pairs_0_p1']=='explicit-entered-values'
+  wrong_short=Path(tmp)/'solt-entry-wrong-hash.json'
+  wrong_short.write_text(json.dumps(dict(short_entry_job,source=dict(short_entry_job['source'],sha256='0'*64))),encoding='utf-8')
+  page.locator('#soltEntryJob_known_reflect_pairs_0_p1').set_input_files(str(wrong_short))
+  page.wait_for_function("document.querySelector('#soltEntryJob_known_reflect_pairs_0_p1').closest('label').nextElementSibling.textContent.includes('mismatch') && !document.querySelector('main > .bar').inert")
+  page.locator('#soltEntryComparisonJob').click()
+  assert '至少選擇' in page.locator('#soltEntryComparisonStatus').text_content()
+  page.locator('#soltLocalBandStartGHz').fill('')
+  page.locator('#soltLocalBandStopGHz').fill('')
+  page.locator('#soltVerifyGrid').select_option('exact')
+  page.locator('#soltVerifyTolerance').fill('0.000001')
+  report['browser_solt_entered_comparison']=dict(points=result_entry['comparison']['points'],
+      max_delta=result_entry['comparison']['max_abs_delta'],status=result_entry['status'],
+      source_hash_refused=True,retained_roles=entered_job['data_based_roles'],
+      scope='Measured same-Thru numerical oracle only; no independent physical qualification')
   # Reuse the same measured-data oracle but specify a deliberately tighter
   # comparison than its nonzero floating-point difference. No corrected file.
   comparison=verified_report['verification']['max_abs_delta']
