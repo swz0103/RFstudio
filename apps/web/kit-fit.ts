@@ -57,6 +57,19 @@ export function initKitFit(access:Access):()=>void{
   download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'data-based-response-job.json');dataStatus.textContent='已匯出工作檔；本機執行 python tools/run_rf_job.py data-based-response-job.json。尚未驗證儀器相容性。';
  }catch(e){dataStatus.textContent=(e as Error).message;}};
 
+ const autoPanel=document.createElement('fieldset');autoPanel.className='analysis-fields';
+ const autoLegend=document.createElement('legend');autoLegend.textContent='自動 Cal Kit（免數值設定）';autoPanel.append(autoLegend);
+ const autoNote=document.createElement('p');autoNote.textContent='選擇已獨立校正的原始標準件與類型即可，使用全部正頻率點及固定 0.01 複數誤差門檻。結果僅為候選模型；不是正式儀器校正參數。';autoPanel.append(autoNote);
+ const autoButton=document.createElement('button');autoButton.type='button';autoButton.id='kitAutomaticJob';autoButton.textContent='匯出自動萃取工作檔';autoPanel.append(autoButton);
+ const autoStatus=document.createElement('p');autoStatus.id='kitAutomaticStatus';autoStatus.className='notice';autoPanel.append(autoStatus);local.prepend(autoPanel);
+ autoButton.onclick=()=>{try{
+  const k=kind.value,p=k==='thru'?2:1,n=access.lookup(source.value)?.net;
+  if(!['open','short','load','thru'].includes(k)||!n||n.ports!==p||!get<HTMLInputElement>('kitKnown').checked)throw Error('請選擇已獨立表徵的原始標準件並確認參考平面');
+  if(Array.from(n.freqHz).filter(f=>f>0).length<12)throw Error('至少需要 12 個正頻率點');
+  const job={automatic_kit:true,kind:k,source:localJobSources(access.sources())(source.value,p)};
+  download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'automatic-kit-job.json');
+  autoStatus.textContent='已匯出。將原始 SnP 與 JSON 放在同一資料夾，執行 python tools/run_rf_job.py automatic-kit-job.json；候選結果 automatic-kit.json 不可當作正式校正值。';
+ }catch(e){autoStatus.textContent=(e as Error).message;}};
  const localJoint=document.createElement('input');localJoint.type='checkbox';localJoint.id='kitLocalJointOffset';const localJointLabel=document.createElement('label');localJointLabel.textContent='反射件：明示界限下聯合擬合 Offset 與末端參數（非物理唯一解）';localJointLabel.append(localJoint);local.append(localJointLabel);
  const boundsProof=localField('kitLocalBoundsEvidence','Offset 界限與固定參數的物理依據');
  const nativeSeed=document.createElement('select');nativeSeed.id='kitLocalInitialization';nativeSeed.append(new Option('原始固定初始值','explicit-default'),new Option('由訓練頻點去嵌入初始值（反射件，待完整驗證）','deembed-training'));const seedLabel=document.createElement('label');seedLabel.textContent='成熟求解器初始化';seedLabel.append(nativeSeed);local.append(seedLabel);
@@ -145,7 +158,7 @@ export function initKitFit(access:Access):()=>void{
  workspaceExport.onclick=()=>{const q=current().snapshot();if(q.assignedSlots)download(new Blob([JSON.stringify(q,null,2)],{type:'application/json'}),'vna-cal-kit-'+q.ports+'port-assignments.json');};
  workspaceCsv.onclick=()=>{const q=current().snapshot();if(q.assignedSlots)download(new Blob(['\ufeff',kitAssignmentCsv(q)],{type:'text/csv;charset=utf-8'}),'vna-cal-kit-'+q.ports+'port-entry-table.csv');};
  restoreInput.onchange=()=>{const file=restoreInput.files?.[0];restoreInput.value='';if(!file)return;void access.run(async()=>{try{if(file.size>256*1024)throw Error('Cal Kit JSON exceeds 256 KiB');const w=restoreKitAssignments(JSON.parse(await file.text()),sha=>access.lookup(sha)?.net);workspaces[w.ports]=w;get<HTMLSelectElement>('kitPorts').value=String(w.ports);showPlan();renderWorkspace();workspaceStatus.textContent+=' | Restored and revalidated against original standards.';}catch(e){workspaceStatus.textContent=(e as Error).message;}});};
- const clear=()=>{revision++;externalEvidence=undefined;externalStatus.textContent='本機成熟求解器優先；瀏覽器原有擬合僅作工程診斷。';report=undefined;searchEvidence=undefined;searchExport.disabled=true;result.replaceChildren();plot.replaceChildren();element.disabled=plotMode.disabled=true;save.disabled=comparison.disabled=model.disabled=true;button.disabled=!source.value||!get<HTMLInputElement>('kitKnown').checked;localExport.disabled=button.disabled;search.disabled=button.disabled||kind.value==='thru';searchStatus.textContent='';resetEntry();resetReadback();renderWorkspace();};
+ const clear=()=>{revision++;externalEvidence=undefined;externalStatus.textContent='本機成熟求解器優先；瀏覽器原有擬合僅作工程診斷。';report=undefined;searchEvidence=undefined;searchExport.disabled=true;result.replaceChildren();plot.replaceChildren();element.disabled=plotMode.disabled=true;save.disabled=comparison.disabled=model.disabled=true;button.disabled=!source.value||!get<HTMLInputElement>('kitKnown').checked;localExport.disabled=autoButton.disabled=button.disabled;autoStatus.textContent="";search.disabled=button.disabled||kind.value==='thru';searchStatus.textContent='';resetEntry();resetReadback();renderWorkspace();};
  const refresh=()=>{refreshReadback();const ids=new Set(access.sources().map(s=>s.id));let removed=false;for(const w of Object.values(workspaces))if(w.retain(ids))removed=true;const p=kind.value==='thru'?2:1,items=access.sources().filter(s=>access.lookup(s.id)?.net?.ports===p),next=JSON.stringify(items.map(s=>[s.id,sourceLabel(s)]));if(next!==signature){const prior=source.value;source.replaceChildren(new Option('請選擇',''));for(const s of items)source.append(new Option(sourceLabel(s),s.id));source.value=items.some(s=>s.id===prior)?prior:'';signature=next;clear();}else if(removed)renderWorkspace();};
  kind.onchange=()=>{signature='';refresh();selectBand();clear();};source.onchange=()=>{selectBand();clear();};
  for(const id of ['kitDelay','kitLoss','kitZ0','kitMin','kitMax','kitOrder','kitLimit','kitKnown','kitDelayMin','kitDelayMax','kitLossMin','kitLossMax','kitZ0Auto','kitZ0Min','kitZ0Max','kitRefine'])get(id).onchange=clear;

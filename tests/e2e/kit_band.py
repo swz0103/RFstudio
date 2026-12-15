@@ -1,5 +1,5 @@
 """Synthetic UI contract only: per-component source coverage and coefficient metadata."""
-import json,os
+import hashlib,json,os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[2]
@@ -36,5 +36,19 @@ with sync_playwright() as pw:
     page.locator('#kitFit').click()
     page.wait_for_function("document.querySelector('#kitStatus').textContent.includes('original SnP')")
     assert page.locator('#kitExport').is_disabled()
+    # Synthetic data exercises browser manifest wiring only, not calibration accuracy.
+    raw=('# GHz S RI R 50\\n'+'\\n'.join(f'{i} 1 0' for i in range(1,13))+'\\n').encode()
+    page.locator('#file').set_input_files(dict(name='auto-open.s1p',mimeType='text/plain',buffer=raw))
+    page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+    sha=hashlib.sha256(raw).hexdigest()
+    source.select_option(sha)
+    page.locator('#kitKnown').check()
+    # Numeric fields must not affect the automatic job.
+    page.locator('#kitDelay').fill('')
+    with page.expect_download() as downloaded:page.locator('#kitAutomaticJob').click()
+    job=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8'))
+    assert job==dict(automatic_kit=True,kind='open',source=dict(path='auto-open.s1p',sha256=sha))
+    page.locator('#kitKnown').uncheck()
+    assert page.locator('#kitAutomaticJob').is_disabled()
     browser.close()
 print('PASS: SnP coverage, per-component bands, coefficient validation metadata, and out-of-range refusal')
