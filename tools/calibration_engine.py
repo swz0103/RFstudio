@@ -355,6 +355,9 @@ def solve(config, base_dir=None):
                 for i,h in enumerate(indirect_switch_quality["source_sha256"]):
                     require(h!=source["dut"],"DUT bytes must not be used to estimate switch terms")
                     source[f"switch_reciprocal_{i}"]=h
+                if "direct_verification" in indirect_switch_quality:
+                    for direction,h in indirect_switch_quality["direct_verification"]["source_sha256"].items():
+                        source[f"switch_direct_reference_{direction}"]=h
                 kwargs["switch_terms"]=tuple(t[indices] for t in terms)
             require(not (iso["state"] == "measured" and sw["state"] != "measured"),
                     "Measured raw isolation requires directly measured switch-term state")
