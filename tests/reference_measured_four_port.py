@@ -30,6 +30,32 @@ with tempfile.TemporaryDirectory() as tmp:
     assert b'MODEL STATUS: Measured' in data and b'Port   1  ----->  Side A' in data and b'Port   3  ----->  Side A' in data
     path=Path(tmp)/NAME;path.write_bytes(data);n=rf.Network(str(path))
     assert n.nports==4 and np.all(n.z0==50)
+    # Publication boundary test only: use a real S4P serialization operand,
+    # not a solved calibration or synthetic physical accuracy reference.
+    import sys
+    sys.path.insert(0,str(ROOT/"tools"))
+    from multiport_solt import publish_result
+    for name,verification,accepted in (
+        ("refused",{"full_pass":False},False),
+        ("passed",{"full_pass":True},True),
+        ("exploratory",None,True)):
+        dest=Path(tmp)/("publication-"+name);dest.mkdir()
+        record=dict(independent_dut_verification=verification,physical_qualification=False,
+            scope="TEST ONLY publication gate with original measured S4P serialization operand")
+        try:
+            publish_result(n.copy(),record,dest)
+        except SystemExit as exc:
+            assert not accepted and "No corrected S4P" in str(exc)
+        else:
+            assert accepted
+        assert json.loads((dest/"multiport-solt.json").read_text())==record
+        assert (dest/"exploratory-corrected.s4p").exists()==accepted
+        if accepted:
+            roundtrip=rf.Network(str(dest/"exploratory-corrected.s4p"))
+            np.testing.assert_array_equal(roundtrip.s,n.s)
+            np.testing.assert_array_equal(roundtrip.f,n.f)
+    print(json.dumps(dict(dataset="measured S4P publication boundary",failed_verification_refused=True,
+        full_pass_roundtrip=True,exploratory_roundtrip=True,physical_qualification=False)),flush=True)
     p=[0,2,1,3];s=n.s[:,p][:,:,p]
     rows=json.loads(subprocess.check_output(['node','-e',JS,str(path)],cwd=ROOT))
     assert len(rows)==len(n)
