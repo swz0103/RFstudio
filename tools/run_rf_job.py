@@ -72,6 +72,8 @@ def validate_sources(config,folder):
         if c.get("isolation",{}).get("state")=="measured":descriptor(c["isolation"]["path"],2)
         if c.get("switch_terms",{}).get("state")=="measured":
             for key in ("forward","reverse"):descriptor(c["switch_terms"][key],1)
+        elif c.get("switch_terms",{}).get("state")=="indirect-reciprocal":
+            group(c["switch_terms"]["estimation"]["reciprocal_devices"],2)
         if "verification" in c:descriptor(c["verification"]["reference"],ports)
     def standard(c):
         require(isinstance(c,dict) and c.get("kind") in KINDS,"Invalid standard job")
@@ -83,6 +85,9 @@ def validate_sources(config,folder):
         calibration(config["calibration"])
         for c in config["fits"].values():standard(c)
         script="compare_kit_calibration.py"
+    elif "reciprocal_devices" in config:
+        group(config["reciprocal_devices"],2)
+        script="estimate_switch_terms.py"
     elif "pairs" in config:
         descriptor(config["dut"],4)
         require(isinstance(config["pairs"],dict) and set(config["pairs"])=={"1-2","1-3","1-4"},"Explicit common-port pairs required")
