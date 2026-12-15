@@ -46,6 +46,7 @@ jobs:
           name: RF-Studio-Local-Calibration-${{ github.sha }}
           path: |
             tools/calibration_engine.py
+            tools/convert_wave_matrices.py
             tools/characterize_cal_kit.py
             tools/requirements-calibration.txt
             tools/run-calibration.ps1
