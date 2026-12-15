@@ -1,0 +1,122 @@
+"""Pinned physical PCB microstrip cross-method study (Hatab et al.).
+
+Source: https://github.com/ZiadHatab/srm-calibration, revision below.
+DOI: 10.1109/TIM.2026.3664542, example_ms_w_model_fit.py.
+Use the author's TUG reference-plane and impedance normalization recipe.
+The derived OSLT definitions and held-out DUT reference share the same TUG
+calibration, so this is a cross-method comparison, NOT independent truth.
+"""
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import urllib.request
+import sys
+import numpy as np
+import skrf as rf
+from skrf.calibration import TUGMultilineTRL, SOLT
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"tools"))
+from calibration_engine import solve, write_verified_touchstone, complex_json
+
+REV="0141813e80e4376f3129e9cd9efb169f536cc944"
+BASE="https://raw.githubusercontent.com/ZiadHatab/srm-calibration/"+REV+"/Microstrip_measurements/"
+FILES={
+    "trl_line_0_0mm.s2p":"b17ca8c6541f96f4ef4c68d47de6adfb966f3fee",
+    "trl_line_0_5mm.s2p":"271a84acfb46fadcc42acd9b3716fe5c94b68167",
+    "trl_line_4_0mm.s2p":"e078fb3f9b5f4a5ab29bc6ca22107b4447ead6f0",
+    "trl_line_5_5mm.s2p":"3d265571b099e3895aeef6c4080c44a8cd6ca7c8",
+    "trl_line_6_5mm.s2p":"0a8eb169e01316959b295f4faa8656513d1d5b0d",
+    "trl_line_8_5mm.s2p":"3cf8bbd8eabf7d9a47b6dfb8c261f3581ab59555",
+    "srm_open.s2p":"9bdc07d2183f3c1b2c9cbda38533b1bbb0e1b171",
+    "srm_short.s2p":"c1d8126db143e0b45360332e522abd8420b3f0e2",
+    "srm_match.s2p":"cb588a5950a0f87ed3173c437e82558591769841",
+    "srm_line.s2p":"5d3d0eb1fcaca5d35b0dbb7b2bb0563ea6a6abde",
+    "dut_stepline.s2p":"3e885099f206e20496ef6efc3d735a60126210a9",
+    "microstrip_sim_gamma_z0.csv":"75ab43657ed2437ac84adeb71a0297bc662e2a18",
+}
+LENGTHS=np.array([0.,.5,4.,5.5,6.5,8.5])*1e-3
+REFLECTS=["srm_short.s2p","srm_match.s2p","srm_open.s2p"]
+
+
+def run(folder):
+    folder=Path(folder)
+    metadata={};nets={}
+    for name,blob in FILES.items():
+        url=BASE+name
+        with urllib.request.urlopen(url,timeout=60) as response:
+            payload=response.read(8*1024*1024+1)
+        assert len(payload)<=8*1024*1024
+        assert hashlib.sha1(b"blob "+str(len(payload)).encode()+b"\0"+payload).hexdigest()==blob,name
+        path=folder/name;path.write_bytes(payload)
+        metadata[name]=dict(url=url,git_blob=blob,sha256=hashlib.sha256(payload).hexdigest())
+        if name.endswith(".s2p"):nets[name]=rf.Network(str(path))
+    dut=nets["dut_stepline.s2p"];f=dut.f
+    assert all(np.array_equal(n.f,f) and np.all(n.z0==50) for n in nets.values())
+    lines=[nets[name] for name in FILES if name.startswith("trl_line_")]
+    assert len(lines)==len(LENGTHS)
+    tug=TUGMultilineTRL(line_meas=lines,line_lengths=LENGTHS,er_est=2.5,
+        reflect_meas=nets["srm_open.s2p"],reflect_est=1,reflect_offset=0)
+    # Author explicitly interpolates the SIMULATION anchor, not measured S.
+    # Refuse extrapolation beyond that simulation's characterized span.
+    sim=np.loadtxt(folder/"microstrip_sim_gamma_z0.csv",delimiter=",",skiprows=1)
+    sf=sim[:,0];assert np.all(np.diff(sf)>0) and sf[0]<=f[0] and f[-1]<=sf[-1]
+    def interpolate(col):
+        return np.interp(f,sf,sim[:,col])+1j*np.interp(f,sf,sim[:,col+1])
+    gamma_sim=interpolate(1);zc_sim=interpolate(3)
+    zc=gamma_sim*zc_sim/tug.gamma
+    assert np.isfinite(zc).all() and np.all(zc.real>0)
+    tug.renormalize(z0_old=zc,z0_new=50*np.ones_like(f))
+    ref=tug.apply_cal(dut)
+    def save(n,stem):
+        # Serialize only exact original measured frequency grids.
+        return str(write_verified_touchstone(n,folder,stem))
+    known_pairs=[];measured_pairs=[];known=[];measured=[]
+    for i,name in enumerate(REFLECTS):
+        raw=nets[name];corrected=tug.apply_cal(raw)
+        m=[raw.s11,raw.s22];k=[corrected.s11,corrected.s22]
+        measured_pairs.append([save(n,f"measured-{i}-{j}") for j,n in enumerate(m)])
+        known_pairs.append([save(n,f"known-{i}-{j}") for j,n in enumerate(k)])
+        measured.append(rf.network.two_port_reflect(*m))
+        known.append(rf.network.two_port_reflect(*k))
+    thru=nets["srm_line.s2p"]
+    kthru=tug.apply_cal(thru)
+    # Distinct line and stepped-impedance DUT; neither is a TUG line input.
+    assert metadata["srm_line.s2p"]["sha256"] not in [metadata[n]["sha256"] for n in FILES if n.startswith("trl_line_")]
+    cfg=dict(method="solt",dut=str(folder/"dut_stepline.s2p"),
+        reflect_input="separate-s1p",known_grid="exact",
+        measured_reflect_pairs=measured_pairs,known_reflect_pairs=known_pairs,
+        measured_thrus=[str(folder/"srm_line.s2p")],known_thrus=[save(kthru,"known-thru")],
+        n_thrus=1,isolation={"state":"explicit-zero"},
+        directional_measurement_evidence="Published PCB S2P driven diagonal observations; no measured isolation supplied",
+        known_standard_evidence="TUG calibrated PCB standards; same calibration used for cross-method reference",
+        reference_plane_evidence="Author TUG plane and simulation-assisted impedance anchor")
+    actual,ar=solve(cfg)
+    oracle=SOLT(measured=[*measured,thru],ideals=[*known,kthru],n_thrus=1)
+    oracle.run();expected=oracle.apply_cal(dut)
+    valid=np.asarray(ar["valid"],bool)
+    assert valid.any()
+    np.testing.assert_allclose(actual.s[valid],expected.s[valid],rtol=1e-8,atol=1e-10)
+    delta=abs(actual.s[valid]-ref.s[valid])
+    result=dict(source="Hatab PCB microstrip physical measurements",
+        revision=REV,files=metadata,lengths_m=LENGTHS.tolist(),points=len(f),
+        valid=int(valid.sum()),start_Hz=float(f[0]),stop_Hz=float(f[-1]),
+        max_library_delta=float(np.max(abs(actual.s[valid]-expected.s[valid]))),
+        max_cross_method_delta=float(delta.max()),element_max_cross_method_delta=delta.max(axis=0).tolist(),
+        element_rms_cross_method_delta=np.sqrt(np.mean(delta**2,axis=0)).tolist(),
+        simulation_anchor_interpolated=True,measured_s_interpolated=False,
+        scope="SOLT vs TUG with shared TUG-derived known standards and DUT reference; simulation impedance anchor, no measured switch terms or isolation; not independent physical qualification",
+        physical_qualification=False,rows=[
+            dict(frequency_Hz=float(hz),valid=bool(ok),reference_ri=complex_json(ref.s[i]),
+                 solt_ri=ar["corrected_ri"][i],invalid_reasons=ar["invalid_reasons"][i])
+            for i,(hz,ok) in enumerate(zip(f,valid))])
+    return result
+
+
+if __name__=="__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        result=run(tmp)
+    out=ROOT/"release"/"public-solt";out.mkdir(parents=True,exist_ok=True)
+    (out/"pcb-microstrip-solt-tug-cross-method.json").write_text(json.dumps(result,indent=2,allow_nan=False),encoding="utf-8")
+    print(json.dumps({k:v for k,v in result.items() if k not in ("files","rows")}),flush=True)
