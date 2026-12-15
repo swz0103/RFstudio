@@ -106,7 +106,10 @@ def validate_sources(config,folder):
     elif "method" in config:
         calibration(config);script="calibration_engine.py"
     elif config.get("profile")=="keysight-pxie-data-based-cti-response":
-        standard(config);script="export_data_based_response.py"
+        standard(config)
+        if "readback_verification" in config:
+            descriptor(config["readback_verification"]["source"],2 if config["kind"]=="thru" else 1)
+        script="export_data_based_response.py"
     elif "kind" in config:
         standard(config);script="verify_instrument_entries.py" if "entries" in config else "characterize_cal_kit.py"
     else:
