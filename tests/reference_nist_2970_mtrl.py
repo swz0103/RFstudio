@@ -235,6 +235,65 @@ def main():
         report["native_nist_attenuator"]=dict(**native_stats,max_full_complex_s_library_difference=native_report["max_full_complex_s_library_difference"],coefficient_max_delta=max(coefficient_delta.values()))
         print(json.dumps(dict(dataset="NIST mature engine physical attenuator",**report["native_nist_attenuator"])),flush=True)
         assert native_stats["within_published_systematic_interval"]==len(common),"Native NIST attenuator outside published interval"
+        # Verify the derived distributed model on actual measured gamma/Zc.
+        # C and G are model assumptions, not independent material measurements.
+        distributed=native_report["distributed_line_model"]
+        assert distributed["available_points"]==len(common)
+        rl=distributed["rows"]
+        R,L,G,C=(np.asarray([row[key] for row in rl]) for key in
+                 ("R_ohm_per_m","L_H_per_m","G_S_per_m","C_F_per_m"))
+        omega=2*np.pi*common
+        np.testing.assert_allclose(R+1j*omega*L,independent.gamma*independent.z0,rtol=1e-12,atol=1e-10)
+        np.testing.assert_allclose(G+1j*omega*C,independent.gamma/independent.z0,rtol=1e-12,atol=1e-10)
+        np.testing.assert_allclose(C,c0,rtol=1e-12,atol=1e-20)
+        np.testing.assert_allclose(G,0,rtol=0,atol=1e-10)
+        # Reconstruct the wave quantities with the published distributed
+        # circuit model. Compare squared quantities to avoid claiming
+        # independent verification of the square-root branch convention.
+        media=rf.media.DistributedCircuit(frequency=f,R=R,L=L,G=G,C=C)
+        np.testing.assert_allclose(media.gamma**2,independent.gamma**2,rtol=1e-10,atol=1e-8)
+        np.testing.assert_allclose(media.z0**2,independent.z0**2,rtol=1e-10,atol=1e-8)
+
+        # Predeclared leave-one-line-out study on the same raw independent
+        # attenuator. Retain the shortest line so the plane stays fixed.
+        # No DUT-driven selection, no replacement of the full-line solution.
+        omitted_cases=[]
+        for omitted in range(1,len(line_sources)):
+            selected=[i for i in range(len(line_sources)) if i!=omitted]
+            record=dict(omitted_name=list(LINES)[omitted],
+                selected_names=[list(LINES)[i] for i in selected])
+            omitted_cases.append(record)
+            try:
+                trial,rr=solve(dict(config,lines=[line_sources[i] for i in selected],
+                    lengths_m=[list(LINES.values())[i]*1e-3 for i in selected]),folder)
+            except (ValueError,np.linalg.LinAlgError) as exc:
+                record.update(status="solver-refused",diagnostic=str(exc));continue
+            np.testing.assert_array_equal(trial.f,common)
+            valid=np.asarray(rr["valid"],bool)
+            with np.errstate(divide="ignore",invalid="ignore"):
+                db=20*np.log10(abs(trial.s[:,1,0]))
+            rows=[]
+            for i,(ok,v,(_,mid,lo,hi)) in enumerate(zip(valid,db,reference,strict=True)):
+                finite=bool(ok and np.isfinite(v))
+                rows.append(dict(frequency_Hz=int(common[i]),valid=bool(ok),
+                    s21_db=float(v) if finite else None,
+                    nist_s21_db=float(mid),nist_lower_db=float(lo),nist_upper_db=float(hi),
+                    residual_db=float(v-mid) if finite else None,
+                    within_published_interval=bool(finite and lo<=v<=hi),
+                    max_complex_s_delta_from_full=float(np.max(abs(trial.s[i]-native.s[i]))) if ok else None))
+            record.update(status="all-valid" if valid.all() else "contains-invalid",
+                valid_points=int(valid.sum()),within_published_interval=sum(row["within_published_interval"] for row in rows),
+                max_abs_db=max((abs(row["residual_db"]) for row in rows if row["residual_db"] is not None),default=None),
+                gamma_per_m_ri=rr.get("gamma_per_m_ri"),characteristic_impedance_ri=rr.get("characteristic_impedance_ri"),
+                distributed_line_model=rr.get("distributed_line_model"),invalid_reasons=rr["invalid_reasons"],rows=rows)
+        assert len(omitted_cases)==len(line_sources)-1
+        (a.output/"nist-line-omission-sensitivity.json").write_text(json.dumps(dict(publisher_pins=PINS,
+            scope="Fixed shortest line and reference plane; independent published S21 magnitude only; no DUT-driven selection",
+            cases=omitted_cases),indent=2,allow_nan=False))
+        report["line_omission_sensitivity"]=[{k:v for k,v in c.items() if k in
+            ("omitted_name","selected_names","status","valid_points","within_published_interval","max_abs_db","diagnostic")} for c in omitted_cases]
+        print(json.dumps(dict(dataset="NIST measured line omission sensitivity",cases=report["line_omission_sensitivity"])),flush=True)
+
         # Separate physical comparison across EVERY finite LRL
         # pair. Predeclare nominal TEM phase windows from physical lengths
         # and er=1 before evaluating the held-out attenuator. Retain all
