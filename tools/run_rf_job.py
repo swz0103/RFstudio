@@ -95,7 +95,12 @@ def validate_sources(config,folder):
     elif "pairs" in config:
         descriptor(config["dut"],4)
         require(isinstance(config["pairs"],dict) and set(config["pairs"])=={"1-2","1-3","1-4"},"Explicit common-port pairs required")
-        for pair in config["pairs"].values():
+        families=list(config["pairs"].values())
+        if "pair_closure_verification" in config:
+            extra=config["pair_closure_verification"]["pairs"]
+            require(isinstance(extra,dict) and set(extra)=={"2-3","2-4","3-4"},"Explicit non-star closure pairs required")
+            families.extend(extra.values())
+        for pair in families:
             require(set(pair)=={"measured","known"},"Expected known and measured pair standards")
             measured_ports=config.get("measured_standard_ports",2)
             require(type(measured_ports) is int and measured_ports in (2,4),"Invalid measured standard port count")
