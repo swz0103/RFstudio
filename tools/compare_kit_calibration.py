@@ -6,6 +6,7 @@ or interpolated frequency samples are introduced.
 """
 import argparse
 import copy
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -73,8 +74,32 @@ def repeat_reference(cal,settings,result,report,base_dir):
     return ref[ix],digest,proof,limit
 
 
+def verification_summary(record):
+    """Distinguish lack of exact reference coverage from numeric disagreement."""
+    rows=record["rows"]
+    counts={status:sum(r["status"]==status for r in rows)
+            for status in ("pass","fail","invalid","uncompared")}
+    require(sum(counts.values())==len(rows),"Unexpected verification row status")
+    compared=counts["pass"]+counts["fail"]+counts["invalid"]
+    return dict(points=len(rows),compared=compared,**counts,
+                coverage_fraction=compared/len(rows),
+                overlap_pass=compared>0 and counts["pass"]==compared,
+                full_pass=counts["pass"]==len(rows),
+                max_abs_delta=record["max_abs_delta"])
+
+
+def check_source_identity(baseline,other,replaced,models,independent):
+    expected=dict(baseline["source_sha256"])
+    expected.update({k:models[k]["sha256"] for k in replaced})
+    require(other["source_sha256"]==expected,
+            "Calibration source changed outside declared model substitution")
+    if independent:
+        require(baseline["verification"]["reference_sha256"]==other["verification"]["reference_sha256"],
+                "Independent reference changed between runs")
+
+
 def run(config,base_dir=None):
-    require({"calibration","fits","max_calibration_delta"} <= set(config) <= {"calibration","fits","max_calibration_delta","repeatability"},"Explicit comparison manifest required")
+    require({"calibration","fits","max_calibration_delta"} <= set(config) <= {"calibration","fits","max_calibration_delta","repeatability","diagnose_standard_impact"},"Explicit comparison manifest required")
     cal=copy.deepcopy(config["calibration"])
     repeat=config.get("repeatability")
     require(("verification" in cal) != (repeat is not None),
@@ -83,6 +108,9 @@ def run(config,base_dir=None):
     require(cal.get("known_grid","exact") in ("exact","exact-subset"),"Invalid known grid policy")
     limit=positive(config["max_calibration_delta"],"calibration comparison tolerance")
     plan=roles(cal)
+    diagnose=config.get("diagnose_standard_impact",False)
+    require(type(diagnose) is bool,"Explicit boolean impact diagnostic required")
+    require(not diagnose or len(plan)<=32,"At most 32 individual substitutions per diagnostic run")
     require(isinstance(config["fits"],dict) and set(config["fits"])=={r[0] for r in plan},
             "One predeclared fit configuration per characterized role required")
     start=time.perf_counter()
@@ -91,6 +119,8 @@ def run(config,base_dir=None):
     report=dict(method=cal["method"],status="fit-refused",physical_qualification=False,
                 data_based=ar,coefficient_based=None,comparison=None,fit_reports={},
                 elapsed_seconds={"data_based":elapsed},scope="Same raw measurement, independent DUT reference; no model selection using DUT; numerical engineering comparison, not physical qualification")
+    if repeat is None:
+        report["verification_coverage"]={"data_based":verification_summary(ar["verification"]),"coefficient_based":None}
     ref=None
     if repeat is not None:
         ref,digest,proof,repeat_limit=repeat_reference(cal,repeat,a,ar,base_dir)
@@ -104,6 +134,7 @@ def run(config,base_dir=None):
         candidate["known_grid"]="exact-subset"
         start=time.perf_counter()
         cache={}
+        models={}
         for index,(role,path,expected) in enumerate(plan):
             fc=copy.deepcopy(config["fits"][role])
             require(fc["kind"]==expected if expected else fc["kind"] in ("open","short","load"),
@@ -119,22 +150,40 @@ def run(config,base_dir=None):
             if fr["accepted"]:
                 require(np.isin(a.f,model.f).all(),f"{role}: fitted band must cover every original selected DUT frequency")
                 path_out=write_verified_touchstone(model,Path(td),f"model-{index}")
-                replace_role(candidate,path,str(path_out.resolve()))
+                models[role]=dict(path=str(path_out.resolve()),sha256=hashlib.sha256(path_out.read_bytes()).hexdigest())
+                replace_role(candidate,path,models[role])
         report["elapsed_seconds"]["fits"]=time.perf_counter()-start
+        if diagnose:
+            diagnostics=[]
+            impact_start=time.perf_counter()
+            for role,path,_ in plan:
+                entry=dict(role=role,kind=config["fits"][role]["kind"],status="fit-refused")
+                diagnostics.append(entry)
+                if role not in models:
+                    continue
+                single=copy.deepcopy(cal)
+                single["known_grid"]="exact-subset"
+                replace_role(single,path,models[role])
+                try:
+                    c,cr=solve(single,base_dir)
+                except (ValueError,np.linalg.LinAlgError) as exc:
+                    entry.update(status="solver-refused",diagnostic=str(exc))
+                    continue
+                check_source_identity(ar,cr,{role},models,repeat is None)
+                impact=compare_networks(a,ar,c,cr,limit)
+                measured=(compare_networks(c,cr,ref,ref_report,repeat_limit)
+                          if repeat is not None else cr["verification"])
+                entry.update(status="compared",comparison=impact,
+                    reference_summary=verification_summary(measured))
+            report["standard_impact"]=dict(cases=diagnostics,
+                scope="One predeclared role replaced at a time; diagnostic only; interactions are not additive and no DUT-based selection")
+            report["elapsed_seconds"]["standard_impact"]=time.perf_counter()-impact_start
         if not all(fr["accepted"] for fr in report["fit_reports"].values()):
             return report
         start=time.perf_counter()
         b,br=solve(candidate,base_dir)
         report["elapsed_seconds"]["coefficient_based"]=time.perf_counter()-start
-        # Reject source mutation between the two runs; only the declared
-        # characterized standard roles may change.
-        keys={role for role,_,_ in plan}
-        require({k:v for k,v in ar["source_sha256"].items() if k not in keys}
-                =={k:v for k,v in br["source_sha256"].items() if k not in keys},
-                "Raw measurement bytes changed between runs")
-        if repeat is None:
-            require(ar["verification"]["reference_sha256"]==br["verification"]["reference_sha256"],
-                    "Independent reference changed between runs")
+        check_source_identity(ar,br,{role for role,_,_ in plan},models,repeat is None)
         report["coefficient_based"]=br
         report["comparison"]=compare_networks(a,ar,b,br,limit)
         if repeat is not None:
@@ -143,6 +192,11 @@ def run(config,base_dir=None):
             report["status"]="repeatability-pass" if (report["repeatability"]["data_based"]["full_pass"]
                 and rb["full_pass"] and report["comparison"]["full_pass"]) else "repeatability-failed"
         else:
+            report["verification_coverage"]["coefficient_based"]=verification_summary(br["verification"])
+            av=report["verification_coverage"]["data_based"]
+            bv=report["verification_coverage"]["coefficient_based"]
+            report["coverage_only_refusal"]=bool(av["overlap_pass"] and bv["overlap_pass"]
+                and report["comparison"]["full_pass"] and not (av["full_pass"] and bv["full_pass"]))
             report["status"]="pass" if (ar["verification"]["full_pass"] and br["verification"]["full_pass"]
                                         and report["comparison"]["full_pass"]) else "comparison-failed"
         return report
