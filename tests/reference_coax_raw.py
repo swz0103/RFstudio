@@ -701,6 +701,50 @@ with tempfile.TemporaryDirectory() as tmp:
       elapsed_seconds=rec['elapsed_seconds'])
  print(json.dumps(dict(dataset='coax measured SOLT hybrid Load repeatability',
      all_coefficients=summarize_repeat(repeat_trial),hybrid_loads=summarize_repeat(hybrid_repeat))),flush=True)
+ # Evaluate supplied displayed coefficients all the way through SOLT.
+ # Same raw repeat and exact original grid; no fit or DUT-driven rounding.
+ entered_solt_trials=[]
+ for retained in ([],["known_reflect_pairs_1_p1","known_reflect_pairs_1_p2","known_thru_0"]):
+  for digits in (None,3):
+   entered_configs={}
+   for role,fc in trial_fits.items():
+    if role in retained:continue
+    fr=repeat_trial['fit_reports'][role]
+    values={r['parameter']:r['entry_value'] for r in fr['instrument_entry']['rows']}
+    if digits is not None:values={k:float(format(v,f'.{digits}g')) for k,v in values.items()}
+    entered_configs[role]=dict(kind=fr['kind'],source=fc['source'],band_hz=band,
+        max_abs_s_error=fc['max_abs_s_error'],
+        characterization_evidence=fc['characterization_evidence'],
+        reference_plane_evidence=fc['reference_plane_evidence'],
+        instrument_profile=PXIE_LOAD_PROFILE if fr['kind']=='load' else COEFFICIENT_PROFILE,
+        instrument_profile_evidence='TEST ONLY documented PXIe display units; no instrument checked',
+        entry_evidence='TEST ONLY predeclared rounding study; not actual readback',
+        entries=values)
+   entered_result=compare_kit(dict(calibration=trial_cfg,fits=entered_configs,
+       data_based_roles=retained,max_calibration_delta=0.01,repeatability=repeat_settings))
+   assert entered_result['data_based']['source_sha256']==repeat_trial['data_based']['source_sha256']
+   assert entered_result['repeatability']['data_based']==repeat_trial['repeatability']['data_based']
+   assert set(entered_result['fit_reports'])==set(entered_configs)
+   assert all(r['nfev']==0 for r in entered_result['fit_reports'].values())
+   assert not entered_result['physical_qualification']
+   for role in entered_configs:
+    assert entered_result['candidate_parameter_sources'][role]=='explicit-entered-values'
+   for role in retained:
+    assert entered_result['candidate_parameter_sources'][role]=='original-characterization'
+    if entered_result['coefficient_based'] is not None:
+     assert entered_result['coefficient_based']['source_sha256'][role]==entered_result['data_based']['source_sha256'][role]
+   if digits is None and not retained:
+    assert entered_result['status']==repeat_trial['status']
+    if entered_result['coefficient_based'] is not None:
+     np.testing.assert_allclose(np.asarray(entered_result['coefficient_based']['corrected_ri']),
+         np.asarray(repeat_trial['coefficient_based']['corrected_ri']),rtol=1e-8,atol=1e-10)
+   entered_solt_trials.append(dict(retained=retained,digits=digits,result=entered_result))
+ (out/'coax-instrument-entry-solt-impact.json').write_text(json.dumps(dict(
+     revision=REV,files=meta,band_hz=band,cases=entered_solt_trials,
+     scope='Same physical Thru repeat; exact or predeclared three significant digits, not actual VNA readback or independent DUT qualification'),indent=2,allow_nan=False))
+ print(json.dumps(dict(dataset='coax entered coefficients SOLT impact',cases=[
+     dict(retained=c['retained'],digits=c['digits'],**summarize_repeat(c['result']))
+     for c in entered_solt_trials])),flush=True)
  # Two-port Thru repeat is nearly insensitive to Load retention in the
  # preceding experiment. Isolate whole standard types (both physical ports
  # together) to identify other error sources without selecting on DUT.
