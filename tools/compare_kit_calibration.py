@@ -99,7 +99,7 @@ def check_source_identity(baseline,other,replaced,models,independent):
 
 
 def run(config,base_dir=None):
-    require({"calibration","fits","max_calibration_delta"} <= set(config) <= {"calibration","fits","max_calibration_delta","repeatability","diagnose_standard_impact"},"Explicit comparison manifest required")
+    require({"calibration","fits","max_calibration_delta"} <= set(config) <= {"calibration","fits","max_calibration_delta","repeatability","diagnose_standard_impact","data_based_roles"},"Explicit comparison manifest required")
     cal=copy.deepcopy(config["calibration"])
     repeat=config.get("repeatability")
     require(("verification" in cal) != (repeat is not None),
@@ -107,12 +107,18 @@ def run(config,base_dir=None):
     require(repeat is None or isinstance(repeat,dict),"Invalid repeatability settings")
     require(cal.get("known_grid","exact") in ("exact","exact-subset"),"Invalid known grid policy")
     limit=positive(config["max_calibration_delta"],"calibration comparison tolerance")
-    plan=roles(cal)
+    all_roles=roles(cal)
+    role_names={r[0] for r in all_roles}
+    retained=config.get("data_based_roles",[])
+    require(isinstance(retained,list) and all(isinstance(r,str) for r in retained)
+            and len(set(retained))==len(retained) and set(retained)<role_names,
+            "Explicit retained data-based roles must be a proper subset of known roles")
+    plan=[r for r in all_roles if r[0] not in retained]
     diagnose=config.get("diagnose_standard_impact",False)
     require(type(diagnose) is bool,"Explicit boolean impact diagnostic required")
     require(not diagnose or len(plan)<=32,"At most 32 individual substitutions per diagnostic run")
     require(isinstance(config["fits"],dict) and set(config["fits"])=={r[0] for r in plan},
-            "One predeclared fit configuration per characterized role required")
+            "One predeclared fit configuration per non-retained characterized role required")
     start=time.perf_counter()
     a,ar=solve(cal,base_dir)
     elapsed=time.perf_counter()-start
@@ -121,6 +127,8 @@ def run(config,base_dir=None):
                 elapsed_seconds={"data_based":elapsed},scope="Same raw measurement, independent DUT reference; no model selection using DUT; numerical engineering comparison, not physical qualification")
     if repeat is None:
         report["verification_coverage"]={"data_based":verification_summary(ar["verification"]),"coefficient_based":None}
+    report["candidate_model_mode"]="hybrid" if retained else "all-coefficient"
+    report["standard_model_roles"]={role:("data-based" if role in retained else "coefficient-based") for role,_,_ in all_roles}
     ref=None
     if repeat is not None:
         ref,digest,proof,repeat_limit=repeat_reference(cal,repeat,a,ar,base_dir)
