@@ -36,10 +36,55 @@ export function initSolCalibration(access:Access):()=>void{
  verify.onchange=verifyReady;verifyReady();
  grid.onchange=()=>{coefficientCache.clear();status.textContent='已知標準頻率網格政策已變更；下次匯出重新求解';};
  const native=document.createElement('button');native.type='button';native.id='solLocalJob';native.textContent='匯出 scikit-rf 本機 SOL 工作檔';local.append(native);status.after(local);
- native.onclick=()=>{try{if(selects.some(q=>!q.value))throw Error('Select all standards and DUT');const src=localJobSources(access.sources()),files=selects.map(q=>src(q.value,1));const read=(q:HTMLInputElement)=>{if(!q.value.trim()||!Number.isFinite(Number(q.value)))throw Error('Invalid '+q.id);return Number(q.value);};if(!!bandStart.value.trim()!==!!bandStop.value.trim())throw Error('頻帶須同時提供起訖值');const band=bandStart.value.trim()?{band_hz:[read(bandStart)*1e9,read(bandStop)*1e9]}:{};if(band.band_hz&&(!band.band_hz.every(Number.isFinite)||band.band_hz[0]<0||band.band_hz[0]>band.band_hz[1]))throw Error('頻帶起訖值無效');const limit=residual.value.trim()?{max_standard_residual:read(residual)}:{};if(limit.max_standard_residual!==undefined&&limit.max_standard_residual<=0)throw Error('標準件重建誤差門檻必須為正值');if(verify.checked&&read(verifyTol)<=0)throw Error('獨立 DUT 誤差門檻必須為正值');const verification=verify.checked?{verification:{reference:src(verifyRef.value,1),grid_policy:verifyGrid.value,max_abs_s_error:read(verifyTol),characterization_evidence:localJobEvidence(verifyEvidence.value,'independent DUT characterization'),reference_plane_evidence:localJobEvidence(verifyPlane.value,'matching DUT plane')}}:{};const job={...band,...limit,...verification,method:'sol',known:files.slice(0,3),measured:files.slice(3,6),dut:files[6],known_grid:grid.value,known_standard_evidence:localJobEvidence(knownProof.value,'characterized standard evidence'),reference_plane_evidence:localJobEvidence(planeProof.value,'reference plane evidence')};download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'sol-local-job.json');status.textContent='本機 SOL 工作檔已匯出；求解前核對原始檔 SHA-256';}catch(e){status.textContent=e instanceof Error?e.message:String(e);}};
+ const buildNativeJob=()=>{if(selects.some(q=>!q.value))throw Error('Select all standards and DUT');const src=localJobSources(access.sources()),files=selects.map(q=>src(q.value,1));const read=(q:HTMLInputElement)=>{if(!q.value.trim()||!Number.isFinite(Number(q.value)))throw Error('Invalid '+q.id);return Number(q.value);};if(!!bandStart.value.trim()!==!!bandStop.value.trim())throw Error('頻帶須同時提供起訖值');const band=bandStart.value.trim()?{band_hz:[read(bandStart)*1e9,read(bandStop)*1e9]}:{};if(band.band_hz&&(!band.band_hz.every(Number.isFinite)||band.band_hz[0]<0||band.band_hz[0]>band.band_hz[1]))throw Error('頻帶起訖值無效');const limit=residual.value.trim()?{max_standard_residual:read(residual)}:{};if(limit.max_standard_residual!==undefined&&limit.max_standard_residual<=0)throw Error('標準件重建誤差門檻必須為正值');if(verify.checked&&read(verifyTol)<=0)throw Error('獨立 DUT 誤差門檻必須為正值');const verification=verify.checked?{verification:{reference:src(verifyRef.value,1),grid_policy:verifyGrid.value,max_abs_s_error:read(verifyTol),characterization_evidence:localJobEvidence(verifyEvidence.value,'independent DUT characterization'),reference_plane_evidence:localJobEvidence(verifyPlane.value,'matching DUT plane')}}:{};const job={...band,...limit,...verification,method:'sol',known:files.slice(0,3),measured:files.slice(3,6),dut:files[6],known_grid:grid.value,known_standard_evidence:localJobEvidence(knownProof.value,'characterized standard evidence'),reference_plane_evidence:localJobEvidence(planeProof.value,'reference plane evidence')};return job;};
+ native.onclick=()=>{try{const job=buildNativeJob();download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'sol-local-job.json');status.textContent='本機 SOL 工作檔已匯出；求解前核對原始檔 SHA-256';}catch(e){status.textContent=e instanceof Error?e.message:String(e);}};
+ // Reuse exported entered-value manifests, never trust an uploaded PASS.
+ // The native comparison reconstructs models and checks exact original SHA.
+ const comparePanel=document.createElement('section');comparePanel.className='analysis-fields';
+ const compareTitle=document.createElement('h3');compareTitle.textContent='SOL 原廠係數／原始標準件比較（本機）';comparePanel.append(compareTitle);
+ const note=document.createElement('p');note.textContent='每種標準件可保留原始 SnP，或匯入 Cal Kit 的 VNA 輸入值工作檔。需啟用獨立 DUT 驗證；不接受擬合報告代替輸入工作檔。';comparePanel.append(note);
+ const kinds=['short','load','open'] as const;
+ const entryJobs=new Map<string,Record<string,unknown>>();
+ const entryMessages=new Map<string,HTMLElement>();
+ const entryFiles=new Map<string,HTMLInputElement>();
+ let comparisonRevision=0;
+ const resetComparison=()=>{comparisonRevision++;entryJobs.clear();for(const k of kinds){const q=entryFiles.get(k);if(q)q.value='';const m=entryMessages.get(k);if(m)m.textContent='保留原始資料';}};
+ for(const k of kinds){
+  const label=document.createElement('label');label.textContent=k.toUpperCase()+'：選擇 VNA 輸入值工作檔（選填）';
+  const file=document.createElement('input');file.type='file';file.accept='.json,application/json';file.id='solEntryJob'+k;label.append(file);comparePanel.append(label);entryFiles.set(k,file);
+  const msg=document.createElement('p');msg.textContent='保留原始資料';comparePanel.append(msg);entryMessages.set(k,msg);
+  const remove=document.createElement('button');remove.type='button';remove.textContent='保留原始 '+k.toUpperCase();remove.onclick=()=>{comparisonRevision++;entryJobs.delete(k);file.value='';msg.textContent='保留原始資料';};comparePanel.append(remove);
+  file.onchange=()=>{const f=file.files?.[0];file.value='';if(!f)return;void access.run(async()=>{entryJobs.delete(k);const token=++comparisonRevision;try{
+   if(f.size>128*1024)throw Error('Entry job exceeds 128 KiB');
+   const raw:unknown=JSON.parse(await f.text());if(token!==comparisonRevision)return;
+   if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('Invalid entry job');
+   const j=raw as Record<string,unknown>,src=j.source;
+   if(j.kind!==k||!src||typeof src!=='object'||Array.isArray(src)||!j.entries||typeof j.entries!=='object'||Array.isArray(j.entries))throw Error('Entry job standard kind or fields mismatch');
+   const id=selects[kinds.indexOf(k)].value;
+   if(!id||(src as Record<string,unknown>).sha256!==id)throw Error('Entry job original standard SHA mismatch');
+   const source=localJobSources(access.sources())(id,1);
+   if((src as Record<string,unknown>).path!==source.path)throw Error('Entry job source filename mismatch');
+   entryJobs.set(k,j);msg.textContent='已載入輸入值工作檔，尚未驗收';
+  }catch(e){if(token===comparisonRevision)msg.textContent=(e as Error).message;}});};
+ }
+ const comparisonLimit=document.createElement('input');comparisonLimit.type='number';comparisonLimit.step='any';comparisonLimit.id='solEntryComparisonLimit';const cl=document.createElement('label');cl.textContent='相較原始標準件校正最大複數差異門檻';cl.append(comparisonLimit);comparePanel.append(cl);
+ const comparisonExport=document.createElement('button');comparisonExport.type='button';comparisonExport.id='solEntryComparisonJob';comparisonExport.textContent='匯出 SOL 校正比較工作檔';comparePanel.append(comparisonExport);
+ const comparisonStatus=document.createElement('p');comparisonStatus.id='solEntryComparisonStatus';comparisonStatus.className='notice';comparePanel.append(comparisonStatus);local.after(comparePanel);
+ comparisonExport.onclick=()=>{try{
+  const calibration=buildNativeJob();if(!verify.checked||!('verification' in calibration))throw Error('必須啟用獨立 DUT 驗證');
+  if(!entryJobs.size)throw Error('至少選擇一個輸入值工作檔');
+  const limit=Number(comparisonLimit.value);if(!comparisonLimit.value.trim()||!Number.isFinite(limit)||limit<=0)throw Error('Invalid comparison tolerance');
+  const fits:Record<string,unknown>={},retained:string[]=[];
+  for(const [i,k] of kinds.entries()){const role='known_'+i,j=entryJobs.get(k);if(!j){retained.push(role);continue;}
+   const source=j.source as Record<string,unknown>;if(source.sha256!==calibration.known[i].sha256||source.path!==calibration.known[i].path)throw Error('Entry job original source changed');
+   fits[role]=j;
+  }
+  const manifest={calibration,fits,data_based_roles:retained,max_calibration_delta:limit};
+  download(new Blob([JSON.stringify(manifest,null,2)],{type:'application/json'}),'sol-entry-comparison-job.json');comparisonStatus.textContent='已匯出；與原始 SnP 放在同一資料夾，執行 tools/compare_kit_calibration.py；尚未驗收。';
+ }catch(e){comparisonStatus.textContent=(e as Error).message;}};
 
  const ready=()=>{csv.disabled=snp.disabled=compare.disabled=native.disabled=selects.some(s=>!s.value);modelButton.disabled=!selects[6].value;};
- for(const [i,s] of selects.entries())s.onchange=()=>{if(i<6)coefficientCache.clear();status.textContent=i<6?'標準件已變更；下次匯出重新求解':'DUT 已變更；若標準未變則重用係數';ready();};
+ for(const [i,s] of selects.entries())s.onchange=()=>{if(i<6)coefficientCache.clear();if(i<3)resetComparison();status.textContent=i<6?'標準件已變更；下次匯出重新求解':'DUT 已變更；若標準未變則重用係數';ready();};
  function selection():SolSelection{
   const n=selects.map(s=>{const net=access.lookup(s.value)?.net;if(!net||net.ports!==1)throw Error('請選擇有效的一埠來源');return net;});
   return {known:n.slice(0,3),measured:n.slice(3,6),dut:n[6]};
@@ -98,6 +143,7 @@ export function initSolCalibration(access:Access):()=>void{
   const sources=access.sources().filter(s=>access.lookup(s.id)?.net?.ports===1);
   const next=JSON.stringify(sources.map(s=>[s.id,sourceLabel(s)]));
   if(signature!==next){
+   resetComparison();
    for(const select of [...selects,verifyRef]){
     const prior=select.value;select.replaceChildren(new Option('請選擇',''));
     for(const s of sources)select.append(new Option(sourceLabel(s),s.id));
