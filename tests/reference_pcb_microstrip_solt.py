@@ -210,6 +210,28 @@ def run(folder):
     # Known-Thru eight-term control with identical inferred switches.
     eight=EightTerm(measured=[*measured,thru],ideals=[*known,kthru],switch_terms=inferred_networks)
     eight.run();eight_corrected=eight.apply_cal(dut)
+
+    # Exercise common-port diagnostic on actual measured-data solutions.
+    # These are alternative two-port solutions, NOT three physically
+    # measured four-port pairs. Only the diagnostic math is tested here.
+    from multiport_solt import common_port_consistency
+    observations={"known-thru-solt":oracle.coefs_8term,"known-thru-eight-term":eight.coefs_8term,
+        "unknown-thru":with_switch.coefs_8term}
+    cc=common_port_consistency(observations)
+    for name,row in cc["terms"].items():
+        values=[np.asarray(c[name]) for c in observations.values()]
+        independent=np.maximum.reduce([abs(values[i]-values[j]) for i in range(len(values)) for j in range(i+1,len(values))])
+        np.testing.assert_array_equal(row["per_frequency_max"],independent)
+        assert row["maximum_pairwise_delta"]==float(independent.max())
+    loose=common_port_consistency(observations,1.)
+    strict=common_port_consistency(observations,1e-14)
+    assert loose["full_pass"] and not strict["full_pass"]
+    result["common_port_diagnostic_measured_operands"]=dict(points=len(f),
+        maxima={name:row["maximum_pairwise_delta"] for name,row in cc["terms"].items()},
+        loose_gate_pass=loose["full_pass"],strict_gate_pass=strict["full_pass"],
+        physical_four_port_qualification=False,scope="Actual PCB two-port solutions; diagnostic arithmetic only, not a four-port acquisition")
+    print(json.dumps(dict(dataset="Common-port diagnostic measured two-port operands",**result["common_port_diagnostic_measured_operands"])),flush=True)
+
     # Preserve all outcomes, including worsening or a sign-branch failure.
     # No DUT-driven selection, threshold relaxation, or physical qualification.
     def difference(a,b):
