@@ -151,14 +151,14 @@ with tempfile.TemporaryDirectory() as tmp:
    raw_repeats=repeats[kind+'_p'+str(port)+'.zip']
    # Corpus may contain more than the CLI capacity; predeclare first 32.
    raw_repeats=raw_repeats[:32]
-   repeat_paths=[];oracle=[];raw_matrix=[]
+   repeat_paths=[];repeat_oracle=[];raw_matrix=[]
    for i,net in enumerate(raw_repeats):
     role='PhysicalRepeat'+kind+'P'+str(port)+'N'+str(i)
     s=take(net)[:,port-1,port-1,None,None]
     write_source(role,s)
     paths.pop();ids.pop(role)
     repeat_paths.append(sp(role));raw_matrix.append(s)
-    oracle.append(sol_calibrations[port-1].apply_cal(rf.Network(frequency=freq,s=s,z0=50)).s)
+    repeat_oracle.append(sol_calibrations[port-1].apply_cal(rf.Network(frequency=freq,s=s,z0=50)).s)
    repeat_config=dict(method='sol',measured=[sp('Measured'+r+'P'+str(port)) for r in ['Short','Load','Open']],
        known=[str(Path(tmp)/k) for k in keys],known_grid='exact-subset',
        known_standard_evidence='Published characterized METAS SRM standards',
@@ -168,7 +168,7 @@ with tempfile.TemporaryDirectory() as tmp:
        max_pairwise_complex_delta=0.01)
    study=repeat_analysis(study_cfg)
    assert study['acquisitions']==len(raw_repeats) and study['jointly_valid']==len(common)
-   independent=np.asarray(oracle)
+   independent=np.asarray(repeat_oracle)
    expected_peak=np.maximum.reduce([abs(independent[i]-independent[j]) for i in range(len(independent)) for j in range(i)])
    np.testing.assert_allclose(np.asarray([r['corrected_pairwise_max'] for r in study['rows']]),expected_peak,rtol=1e-8,atol=1e-12)
    expected_rms=np.sqrt(np.mean(abs(independent-independent.mean(axis=0))**2,axis=0))
@@ -537,6 +537,31 @@ with tempfile.TemporaryDirectory() as tmp:
      scope='Predeclared substitutions by standard type on same physical Thru repeat; not independent DUT or additive errors'),indent=2,allow_nan=False))
  print(json.dumps(dict(dataset='coax measured SOLT standard type impact',
      cases=[dict(kind=c['kind'],**summarize_repeat(c['result'])) for c in type_trials])),flush=True)
+ # Prior completed standard-type experiment identified the Thru model as
+ # dominant for this repeated-Thru observation. Retain the characterized
+ # Thru, and separately retain both Load standards as a second hypothesis.
+ # Both are engineering development comparisons, not independent DUT truth.
+ thru_retention_trials=[]
+ for label,retained in (
+     ('retain-thru',['known_thru_0']),
+     ('retain-thru-and-loads',['known_thru_0',*hybrid_roles])):
+  candidate=compare_kit(dict(calibration=trial_cfg,
+      fits={k:v for k,v in trial_fits.items() if k not in retained},
+      data_based_roles=retained,max_calibration_delta=0.01,
+      repeatability=repeat_settings))
+  assert candidate['data_based']['source_sha256']==repeat_trial['data_based']['source_sha256']
+  assert candidate['repeatability']['data_based']==repeat_trial['repeatability']['data_based']
+  assert not candidate['physical_qualification']
+  if candidate['coefficient_based'] is not None:
+   for role in retained:
+    assert candidate['coefficient_based']['source_sha256'][role]==candidate['data_based']['source_sha256'][role]
+   assert candidate['comparison']['points']==len(selected_grid)
+  thru_retention_trials.append(dict(label=label,retained=retained,result=candidate))
+ (out/'coax-kit-solt-thru-retention.json').write_text(json.dumps(dict(
+     revision=REV,files=meta,band_hz=band,cases=thru_retention_trials,
+     scope='Development hypotheses based on prior same-Thru repeat diagnostics; not independent DUT qualification'),indent=2,allow_nan=False))
+ print(json.dumps(dict(dataset='coax measured SOLT Thru retention',
+     cases=[dict(label=c['label'],**summarize_repeat(c['result'])) for c in thru_retention_trials])),flush=True)
  a,b=mature_solve(cfg);assert all(b['valid'])
  assert b['directional_measurement_evidence']==cfg['directional_measurement_evidence']
  obs=b['isolation_observation']
