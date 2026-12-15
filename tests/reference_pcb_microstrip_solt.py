@@ -106,6 +106,38 @@ def run(folder):
     valid=np.asarray(ar["valid"],bool)
     assert valid.any()
     np.testing.assert_allclose(actual.s[valid],expected.s[valid],rtol=1e-8,atol=1e-10)
+    # Verify the documented Marks relation independently against the
+    # library's own diagnostic on the same physical observations.
+    quality=ar["twelve_term_consistency"]
+    residual=np.asarray(oracle.verify_12term)
+    np.testing.assert_array_equal(np.asarray(quality["residual_ri"]),complex_json(residual))
+    np.testing.assert_array_equal(quality["residual_magnitude"],np.abs(residual))
+    assert not quality["gate_enabled"] and quality["accepted"] is None
+    # Predetermined engineering stress gate, not a physical tolerance.
+    # Preserve the solved coefficients; only validity may change.
+    gate_limit=1e-12
+    gated,gated_report=solve(dict(cfg,maximum_12term_consistency_error=gate_limit))
+    qg=gated_report["twelve_term_consistency"]
+    expected_mask=np.abs(residual)<=gate_limit
+    np.testing.assert_array_equal(qg["accepted"],expected_mask)
+    np.testing.assert_array_equal(gated_report["valid"],valid&expected_mask)
+    np.testing.assert_array_equal(gated.s,actual.s)
+    assert gated_report["coefficients"]==ar["coefficients"]
+    for i,ok in enumerate(expected_mask):
+        if not ok:
+            assert "twelve-term-consistency" in gated_report["invalid_reasons"][i]
+            assert gated_report["corrected_ri"][i] is None
+    for bad in (0,-1,None):
+        try:
+            solve(dict(cfg,maximum_12term_consistency_error=bad))
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Invalid 12-term threshold accepted")
+    print(json.dumps(dict(dataset="PCB SOLT 12-term consistency",
+        points=len(f),maximum_residual=quality["max_finite_magnitude"],
+        stress_limit=gate_limit,accepted=int(expected_mask.sum()),
+        coefficients_unchanged=True,physical_qualification=False)),flush=True)
     delta=abs(actual.s[valid]-ref.s[valid])
     result=dict(source="Hatab PCB microstrip physical measurements",
         revision=REV,files=metadata,lengths_m=LENGTHS.tolist(),points=len(f),
@@ -121,6 +153,7 @@ def run(folder):
             dict(frequency_Hz=float(hz),valid=bool(ok),reference_ri=complex_json(ref.s[i]),
                  solt_ri=ar["corrected_ri"][i],invalid_reasons=ar["invalid_reasons"][i])
             for i,(hz,ok) in enumerate(zip(f,valid))])
+    result["twelve_term_consistency"]=dict(quality=quality,stress_limit=gate_limit,stress_accepted=int(expected_mask.sum()),coefficients_unchanged=True)
     # SOLR uses only a predeclared approximate reciprocal transmission
     # phase, not the TUG-characterized Thru definition. The 8.5 mm
     # simulation line is a research branch estimate, not a measured length
