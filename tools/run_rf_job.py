@@ -95,6 +95,10 @@ def validate_sources(config,folder):
     elif "pairs" in config:
         descriptor(config["dut"],4)
         require(isinstance(config["pairs"],dict) and set(config["pairs"])=={"1-2","1-3","1-4"},"Explicit common-port pairs required")
+        if config.get("pair_method","solt")=="solr":
+            switch=config["switch_terms_by_port"]
+            require(isinstance(switch,dict) and set(switch)=={"1","2","3","4"},"Explicit four port switch terms required")
+            for source in switch.values():descriptor(source,1)
         families=list(config["pairs"].values())
         if "pair_closure_verification" in config:
             extra=config["pair_closure_verification"]["pairs"]
