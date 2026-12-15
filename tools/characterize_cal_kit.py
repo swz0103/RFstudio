@@ -43,6 +43,7 @@ PNA_COEFFICIENT_SCALES={
 PNA_REFERENCE="https://helpfiles.keysight.com/csg/pxivna/S3_Cals/Translating_8510_Models.htm"
 PXIE_STANDARDS_REFERENCE="https://helpfiles.keysight.com/csg/pxivna/S3_Cals/Standards_Tab.htm"
 PXIE_LOAD_PROFILE="keysight-pxie-complex-arbitrary-impedance"
+PXIE_FIXED_LOAD_PROFILE="keysight-pxie-ideal-fixed-load"
 
 
 def instrument_entry_rows(kind,offset,params,profile=None):
@@ -65,7 +66,7 @@ def instrument_entry_rows(kind,offset,params,profile=None):
             u=unit if i==0 else f"{unit}/Hz^{i}"
             add(prefix+str(i),params[prefix+str(i)],scale,u,
                 f"{u} per {scale:.0e}","documented-display")
-    elif kind=="load":
+    elif kind=="load" and profile!=PXIE_FIXED_LOAD_PROFILE:
         for name in ("loadRealOhm","loadImagOhm"):
             add(name,params[name],1.,"ohm","ohm",
                 "documented-complex-arbitrary-impedance" if profile==PXIE_LOAD_PROFILE else "research-termination-not-native-field")
@@ -88,7 +89,13 @@ def reconstruct_instrument_entries(kind,freq,z,rows):
         q=1j*2*np.pi*f*polynomial*(z if kind=="open" else 1/z)
         reflection=(1-q)/(1+q) if kind=="open" else (q-1)/(q+1)
     else:
-        impedance=complex(entries["loadRealOhm"],entries["loadImagOhm"])
+        if "loadRealOhm" not in entries and "loadImagOhm" not in entries:
+            require(set(entries)=={"Offset Delay","Offset Loss","Offset Z0"} and
+                    entries["Offset Delay"]==0 and entries["Offset Loss"]==0 and entries["Offset Z0"]==z,
+                    "Ideal Fixed Load requires zero offset and reference-matched Z0")
+            impedance=complex(z)
+        else:
+            impedance=complex(entries["loadRealOhm"],entries["loadImagOhm"])
         reflection=np.full(len(f),(impedance-z)/(impedance+z),dtype=complex)
     termination=rf.Network(frequency=freq,s=reflection[:,None,None],z0=z)
     return rf.network.connect(fixture,1,termination,0)
@@ -140,16 +147,65 @@ def thru_model_diagnostics(observed, modeled, f, train, hold, limit):
         scope="Mathematical lower bound for any symmetric reciprocal S matrix, not a physical uncertainty claim; measurement asymmetry may include uncertainty")
 
 
+def evaluate_ideal_fixed_load(config,n,sha,ix,freq,z,observed,train,hold,selection,
+                              proof,plane,profile_evidence,limit):
+    """Evaluate the manufacturer's DEFAULT Fixed Load, not fit arbitrary R/X.
+
+    This deliberately excludes offset-mismatched Fixed Loads and compound
+    Offset Load standards. A nonideal measured load may fail this profile.
+    """
+    allowed={"kind","source","band_hz","max_abs_s_error","characterization_evidence",
+        "reference_plane_evidence","offset_ps_loss_gohm_s_z0","fixed_offset_evidence",
+        "instrument_profile","instrument_profile_evidence","partition_policy"}
+    require(set(config)<=allowed,"Ideal Fixed Load does not accept optimizer or termination settings")
+    offset=np.asarray(config["offset_ps_loss_gohm_s_z0"],dtype=float)
+    require(offset.shape==(3,) and np.array_equal(offset,[0.,0.,z]),
+            "Ideal Fixed Load requires zero delay, zero loss and matched offset Z0")
+    offset_proof=evidence(config["fixed_offset_evidence"],"declared ideal Fixed Load definition evidence")
+    entries=instrument_entry_rows("load",offset,{},PXIE_FIXED_LOAD_PROFILE)
+    model=reconstruct_instrument_entries("load",freq,z,entries)
+    require(np.array_equal(model.f,n.f[ix]) and np.array_equal(model.z0,n.z0[ix])
+            and np.all(model.s==0),"Ideal Fixed Load reconstruction mismatch")
+    errors=np.abs(observed-model.s)
+    maximum=float(errors.max())
+    accepted=maximum<=limit
+    f=freq.f
+    report=dict(kind="load",engine="fixed-model-evaluation:no-optimizer",source_sha256=sha,
+        characterization_evidence=proof,reference_plane_evidence=plane,
+        fixed_offset_evidence=offset_proof,referenceZ0=z,parametersSI={},
+        offset=dict(delayPs=0.,lossGohmPerS=0.,offsetZ0=z),
+        settings=dict(band_hz=list(config["band_hz"]),initial_offset=offset.tolist()),
+        frequency_Hz=f.tolist(),original_indices=ix.tolist(),minHz=float(f[0]),maxHz=float(f[-1]),
+        points=len(f),train_points=int(train.sum()),holdout_points=int(hold.sum()),
+        partition_policy=config.get("partition_policy","interleaved-two-way"),
+        train_max=float(errors[train].max()),holdout_max=float(errors[hold].max()),
+        selection_max=float(errors[selection].max()) if selection is not None else None,
+        maxError=maximum,rmsError=float(np.sqrt(np.mean(errors**2))),maxAllowedError=limit,
+        solver_success=True,nfev=0,jacobian_rank=0,parameter_count=0,jacobian_rcond=None,
+        rejection_reasons=[] if accepted else ["ideal-fixed-load-error-exceeds-tolerance"],
+        instrument_entry=dict(reference=PNA_REFERENCE,standards_reference=PXIE_STANDARDS_REFERENCE,
+            rows=entries,roundtrip=dict(passed=True,max_abs_delta=0.,max_observed_error=maximum,
+                scope="Default ideal termination reconstruction, not instrument firmware verification"),
+            mapping_status="DOCUMENTED_IDEAL_FIXED_LOAD",instrument_profile=PXIE_FIXED_LOAD_PROFILE,
+            instrument_profile_evidence=profile_evidence,instrument_standard_type="LOAD / Fixed Load",
+            field_labels={},firmware_compatibility="NOT_VERIFIED",
+            scope="Zero-offset ideal Fixed Load only; no arbitrary impedance fields"),
+        physical_parameter_status="NOT_INDEPENDENTLY_VALIDATED",
+        accepted=accepted,observed_ri=complex_json(observed),modeled_ri=complex_json(model.s),
+        scope="Measured characterized Load compared to default ideal Fixed Load. No parameters fitted; not an independent hardware qualification")
+    return model,report
+
+
 def fit(config, base_dir=None):
     kind=config["kind"]
     require(kind in ("open","short","load","thru"),"Invalid standard kind")
     profile=config.get("instrument_profile")
     profile_evidence=None
     if profile is not None:
-        require(kind=="load" and profile==PXIE_LOAD_PROFILE,
-                "Complex Arbitrary Impedance profile is applicable only to Load")
+        require(kind=="load" and profile in (PXIE_LOAD_PROFILE,PXIE_FIXED_LOAD_PROFILE),
+                "Supported instrument profiles are applicable only to Load")
         profile_evidence=evidence(config.get("instrument_profile_evidence"),
-                "operator-confirmed model/firmware and Complex Impedance field availability")
+                "operator-confirmed model/firmware and selected Load type availability")
     else:
         require("instrument_profile_evidence" not in config,"Instrument profile evidence requires explicit profile")
     proof=evidence(config["characterization_evidence"],"independent characterization evidence")
@@ -182,6 +238,8 @@ def fit(config, base_dir=None):
         train=groups==0
         selection=groups==1
         hold=groups==2
+    if profile==PXIE_FIXED_LOAD_PROFILE:
+        return evaluate_ideal_fixed_load(config,n,sha,ix,freq,z,observed,train,hold,selection,proof,plane,profile_evidence,limit)
     offset=np.array(config["offset_ps_loss_gohm_s_z0"],float)
     require(offset.shape==(3,) and np.isfinite(offset).all() and offset[0]>=0
             and offset[1]>=0 and offset[2]>0,"Explicit offset required")
