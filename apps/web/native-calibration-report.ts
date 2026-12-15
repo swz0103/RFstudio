@@ -70,6 +70,7 @@ export function initNativeReport(parent:HTMLElement,access:Access):()=>void{
  const panel=document.createElement('section');panel.className='analysis-fields';panel.id='nativeCalibrationReport';
  const heading=document.createElement('h3');heading.textContent='成熟校正結果檢視（本機 calibration.json）';panel.append(heading);
  const note=document.createElement('p');note.textContent='支援 SOL / SOLT / SOLR / TRL / LRL / NIST / TUG。核對原始來源與 DUT RI；數值由本機報告提供，不重新求解、不認證物理精度、不直接輸出校正 SnP。無效點與拒絕原因保留。';panel.append(note);
+ const launcher=document.createElement('p');launcher.textContent='統一本機執行方式：將 Web 工作檔 JSON 與原始 SnP 放在同一資料夾，於已安裝專案依賴的本機執行 python tools/run_rf_job.py <工作檔.json>。依工作檔自動選擇成熟引擎，結果存於同名 -output 資料夾；不覆蓋舊結果。';panel.append(launcher);
  const label=document.createElement('label');label.textContent='匯入校正報告';const file=document.createElement('input');file.id='nativeReportFile';file.type='file';file.accept='.json,application/json';label.append(file);panel.append(label);
  const status=document.createElement('p');status.id='nativeReportStatus';status.className='notice';panel.append(status);
  const metric=document.createElement('select');metric.id='nativeReportMetric';const ml=document.createElement('label');ml.textContent='工程曲線';ml.append(metric);panel.append(ml);
