@@ -61,9 +61,17 @@ def run(folder):
     # Author explicitly interpolates the SIMULATION anchor, not measured S.
     # Refuse extrapolation beyond that simulation's characterized span.
     sim=np.loadtxt(folder/"microstrip_sim_gamma_z0.csv",delimiter=",",skiprows=1)
-    sf=sim[:,0];assert np.all(np.diff(sf)>0) and sf[0]<=f[0] and f[-1]<=sf[-1]
+    sf=sim[:,0]
+    assert np.isfinite(sim).all() and np.all(np.diff(sf)>0)
+    # The published last simulation frequency is 49999999999.99999 Hz,
+    # one representable float below the 50 GHz measured endpoint.
+    # Snap ONLY a one-ULP endpoint discrepancy in the simulation query.
+    # Never round measured S frequencies or permit actual extrapolation.
+    assert np.nextafter(sf[0],-np.inf)<=f[0] and f[-1]<=np.nextafter(sf[-1],np.inf)
+    anchor_f=np.clip(f,sf[0],sf[-1])
+    endpoint_adjustments=int(np.count_nonzero(anchor_f!=f))
     def interpolate(col):
-        return np.interp(f,sf,sim[:,col])+1j*np.interp(f,sf,sim[:,col+1])
+        return np.interp(anchor_f,sf,sim[:,col])+1j*np.interp(anchor_f,sf,sim[:,col+1])
     gamma_sim=interpolate(1);zc_sim=interpolate(3)
     zc=gamma_sim*zc_sim/tug.gamma
     assert np.isfinite(zc).all() and np.all(zc.real>0)
@@ -106,6 +114,8 @@ def run(folder):
         max_cross_method_delta=float(delta.max()),element_max_cross_method_delta=delta.max(axis=0).tolist(),
         element_rms_cross_method_delta=np.sqrt(np.mean(delta**2,axis=0)).tolist(),
         simulation_anchor_interpolated=True,measured_s_interpolated=False,
+        simulation_anchor_endpoint_adjustments=endpoint_adjustments,
+        simulation_anchor_max_adjustment_Hz=float(np.max(abs(anchor_f-f))),
         scope="SOLT vs TUG with shared TUG-derived known standards and DUT reference; simulation impedance anchor, no measured switch terms or isolation; not independent physical qualification",
         physical_qualification=False,rows=[
             dict(frequency_Hz=float(hz),valid=bool(ok),reference_ri=complex_json(ref.s[i]),
