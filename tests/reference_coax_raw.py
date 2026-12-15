@@ -227,7 +227,7 @@ with tempfile.TemporaryDirectory() as tmp:
        comparison=alternate['comparison'],
        scope='Fixed alternative model assumption; no DUT-based selection or independent offset evidence')
    if h==0 and port==1:
-    for bad in ([True],[int(exact_indices[0])]*2],[-1],[len(common)],[]):
+    for bad in ([True],[int(exact_indices[0])]*2,[-1],[len(common)],[]):
      try:
       mature_solve(dict(exact_cfg,original_sample_indices=bad))
      except ValueError:
