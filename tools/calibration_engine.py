@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import scipy
 import skrf as rf
-from skrf.calibration import OnePort, SOLT, TRL, NISTMultilineTRL, TUGMultilineTRL
+from skrf.calibration import OnePort, SOLT, UnknownThru, TRL, NISTMultilineTRL, TUGMultilineTRL
 
 
 def require(condition, message):
@@ -256,7 +256,7 @@ def solve(config, base_dir=None):
     if "candidate_kit" in config:
         config,kit_provenance=load_candidate_kit(config,base_dir)
     method = config["method"]
-    require(method in ("sol", "solt", "trl", "lrl", "nist-mtrl", "tug-mtrl"),
+    require(method in ("sol", "solt", "solr", "trl", "lrl", "nist-mtrl", "tug-mtrl"),
             "Unsupported method")
     plane = evidence(config["reference_plane_evidence"], "reference plane evidence")
     ports = 1 if method == "sol" else 2
@@ -339,9 +339,18 @@ def solve(config, base_dir=None):
                     "12-term SOLT requires raw directional data or explicit zero isolation")
             evidence(config["directional_measurement_evidence"], "raw directional measurement evidence")
 
-    if method in ("sol", "solt"):
+    solr_quality=None
+    if method in ("sol", "solt", "solr"):
         require(config.get("known_grid","exact") in ("exact","exact-subset"),"Explicit known grid policy required")
-        separate=method=="solt" and config.get("reflect_input","paired-s2p")=="separate-s1p"
+        separate=method in ("solt","solr") and config.get("reflect_input","paired-s2p")=="separate-s1p"
+        if method=="solr":
+            require(separate and iso["state"]!="measured",
+                    "SOLR requires separate S1P reflects and explicit-zero or previously resolved isolation")
+            evidence(config["reciprocal_thru_evidence"],"reciprocal Thru evidence")
+            evidence(config["thru_phase_estimate_evidence"],"independent Thru phase estimate evidence")
+            evidence(config["switch_term_evidence"],"switch-term acquisition or prior resolution evidence")
+            require("known_thrus" not in config and "max_standard_residual" not in config,
+                    "SOLR takes a branch estimate, not characterized Thru or known-standard full reconstruction gate")
         if separate:
             def pairs(key,known=False):
                 values=config[key]
@@ -358,7 +367,14 @@ def solve(config, base_dir=None):
             ideals=pairs("known_reflect_pairs",True)
             require(len(measured)==len(ideals),"Measured/known reflect role mismatch")
             mth=load_group(config["measured_thrus"],2,"measured_thru_",1)
-            kth=load_group(config["known_thrus"],2,"known_thru_",len(mth),len(mth),True)
+            if method=="solr":
+                require(len(mth)==1,"SOLR requires exactly one reciprocal Thru")
+                kth=[load(config["thru_phase_estimate"],2,"thru_phase_estimate",True)]
+                require(np.array_equal(kth[0].s[:,0,1],kth[0].s[:,1,0]) and
+                        np.all(np.abs(kth[0].s[:,1,0])>0),
+                        "Reciprocal nonzero Thru transmission branch estimate required")
+            else:
+                kth=load_group(config["known_thrus"],2,"known_thru_",len(mth),len(mth),True)
             require(config["n_thrus"]==len(mth),"Thru count mismatch")
             measured+=mth;ideals+=kth
         else:
@@ -373,7 +389,11 @@ def solve(config, base_dir=None):
                     and 1 <= n_thrus <= len(measured)-3, "Explicit thru count required")
             require(all(np.all(n.s[:,0,1] == 0) and np.all(n.s[:,1,0] == 0)
                         for n in ideals[:-n_thrus]), "Known reflect standards must be isolated")
-            cal = SOLT(measured=measured, ideals=ideals, n_thrus=n_thrus, **kwargs)
+            if method=="solr":
+                require(n_thrus==1,"SOLR requires one unknown Thru")
+                cal=UnknownThru(measured=measured,ideals=ideals,**kwargs)
+            else:
+                cal = SOLT(measured=measured, ideals=ideals, n_thrus=n_thrus, **kwargs)
         reflection_valid,reflection_quality=reflection_identifiability(
             measured,ideals,ports,0 if ports==1 else n_thrus,config.get("minimum_reflection_rcond"))
         natural = target = z
@@ -477,8 +497,33 @@ def solve(config, base_dir=None):
     valid = np.isfinite(result.s).all(axis=(1,2))
     standard_quality=None
     if reflection_quality is not None:
-        standard_valid,standard_quality=standard_reconstruction(
-            cal,measured,ideals,ports,0 if ports==1 else n_thrus,config.get("max_standard_residual"))
+        if method=="solr":
+            # The approximate Thru is not a characterized standard. Check
+            # only the known disconnected reflect channels in reconstruction.
+            standard_valid,standard_quality=standard_reconstruction(cal,measured[:-1],ideals[:-1],2,0)
+            # standard_reconstruction with zero throughs treats every
+            # disconnected reflect as a driven reflection observation.
+            solved=cal.apply_cal(measured[-1]).s
+            phase_est=ideals[-1].s[:,1,0]
+            transmission=solved[:,1,0]
+            reciprocal_delta=np.abs(transmission-solved[:,0,1])
+            phase_delta=np.abs(np.angle(transmission/phase_est,deg=True))
+            margin=positive(config["maximum_thru_phase_estimate_error_deg"],"SOLR branch phase gate")
+            require(margin<90,"SOLR branch gate must be below 90 degrees")
+            reciprocity_limit=positive(config["maximum_thru_reciprocity_error"],"SOLR reciprocity gate")
+            solr_valid=np.isfinite(solved).all(axis=(1,2)) & np.isfinite(phase_delta) & (np.abs(transmission)>0) & (phase_delta<=margin) & (reciprocal_delta<=reciprocity_limit)
+            valid &= solr_valid
+            solr_quality=dict(phase_estimate_error_deg=[float(v) if np.isfinite(v) else None for v in phase_delta],
+                reciprocity_delta=[float(v) if np.isfinite(v) else None for v in reciprocal_delta],
+                accepted=solr_valid.tolist(),maximum_phase_error_deg=margin,maximum_reciprocity_error=reciprocity_limit,
+                solved_thru_ri=[complex_json(v) if np.isfinite(v).all() else None for v in solved],
+                reciprocal_thru_evidence=config["reciprocal_thru_evidence"],
+                thru_phase_estimate_evidence=config["thru_phase_estimate_evidence"],
+                switch_term_evidence=config["switch_term_evidence"],
+                scope="UnknownThru branch and reciprocity consistency; not independent Thru characterization or accuracy")
+        else:
+            standard_valid,standard_quality=standard_reconstruction(
+                cal,measured,ideals,ports,0 if ports==1 else n_thrus,config.get("max_standard_residual"))
         valid &= reflection_valid & standard_valid
     line_condition=None
     if method=="trl":
@@ -620,6 +665,8 @@ def solve(config, base_dir=None):
             shared_matched_load_role=iso.get("shared_matched_load_role") if iso["state"]=="measured" else None,
             measured_ri=complex_json(kwargs["isolation"].s) if iso["state"]=="measured" else None,
             scope="Declared raw matched-load leakage observation; zero assumption is not measured isolation")
+    if solr_quality is not None:
+        report["unknown_thru_diagnostics"]=solr_quality
     if multiline_quality is not None:
         report["multiline_conditioning"]=multiline_quality
     if reflection_quality is not None:
@@ -686,6 +733,7 @@ def solve(config, base_dir=None):
         for i in np.flatnonzero(mask):
             reasons[i].append(reason)
     mark(~np.isfinite(result.s).all(axis=(1,2)), "nonfinite-corrected-s")
+    if solr_quality is not None:mark(~solr_valid,"unknown-thru-branch-or-reciprocity")
     if multiline_quality is not None:
         mark(~multiline_valid,"multiline-conditioning")
     if reflection_quality is not None:
