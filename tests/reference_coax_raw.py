@@ -1161,6 +1161,53 @@ with tempfile.TemporaryDirectory() as tmp:
   np.testing.assert_allclose(pv['max_abs_delta'],err.max(),rtol=1e-10,atol=1e-12)
   assert pv['passed']==int((err<=.01).sum())
   assert sum(q['status']=='uncompared' for q in pv['rows'])==len(common)-len(ix)
+  # Web SOL entered-value comparison on original measured Mismatch.
+  # Preserve incomplete reference coverage; no interpolation or false PASS.
+  page.locator('#solLocalBandStartGHz').fill(str(band[0]/1e9))
+  page.locator('#solLocalBandStopGHz').fill(str(band[1]/1e9))
+  raw_sol_job=json.loads(download('solLocalJob')[0])
+  entered_load=repeat_trial['fit_reports']['known_reflect_pairs_1_p1']
+  load_entry_job=dict(kind='load',source=raw_sol_job['known'][1],
+      band_hz=band,max_abs_s_error=0.01,
+      characterization_evidence='Published characterized METAS Load',
+      reference_plane_evidence='Published connector reference',
+      instrument_profile=PXIE_LOAD_PROFILE,
+      instrument_profile_evidence='TEST ONLY documented display units; no instrument checked',
+      entry_evidence='TEST ONLY predeclared candidate display values; not actual readback',
+      entries={r['parameter']:r['entry_value'] for r in entered_load['instrument_entry']['rows']})
+  load_entry_path=Path(tmp)/'sol-web-entry-load.json'
+  load_entry_path.write_text(json.dumps(load_entry_job),encoding='utf-8')
+  page.locator('#solEntryJobload').set_input_files(str(load_entry_path))
+  page.wait_for_function("document.querySelector('#solEntryJobload').closest('label').nextElementSibling.textContent.includes('已載入') && !document.querySelector('main > .bar').inert")
+  page.locator('#solEntryComparisonLimit').fill('0.01')
+  comparison_bytes,_=download('solEntryComparisonJob')
+  comparison_job=json.loads(comparison_bytes)
+  assert comparison_job['calibration']==raw_sol_job
+  assert comparison_job['fits']=={'known_1':load_entry_job}
+  assert comparison_job['data_based_roles']==['known_0','known_2']
+  manifest=Path(tmp)/'sol-entry-browser-comparison.json';manifest.write_bytes(comparison_bytes)
+  destination=Path(tmp)/'sol-entry-browser-comparison-output'
+  proc=subprocess.run([sys.executable,str(ROOT/'tools'/'compare_kit_calibration.py'),str(manifest),str(destination),
+      '--export-candidate-kit'],cwd=ROOT,text=True,capture_output=True)
+  result_entry=json.loads((destination/'kit-calibration-comparison.json').read_text(encoding='utf-8'))
+  assert proc.returncode!=0 and result_entry['status']=='comparison-failed',proc.stderr
+  assert result_entry['fit_reports']['known_1']['nfev']==0
+  assert result_entry['candidate_parameter_sources']['known_1']=='explicit-entered-values'
+  assert not result_entry['physical_qualification'] and not (destination/'candidate-kit').exists()
+  assert result_entry['verification_coverage']['data_based']['compared']<result_entry['verification_coverage']['data_based']['points']
+  # Wrong original hash must not leave the previous imported job active.
+  wrong=Path(tmp)/'sol-entry-wrong-hash.json'
+  wrong.write_text(json.dumps(dict(load_entry_job,source=dict(load_entry_job['source'],sha256='0'*64))),encoding='utf-8')
+  page.locator('#solEntryJobload').set_input_files(str(wrong))
+  page.wait_for_function("document.querySelector('#solEntryJobload').closest('label').nextElementSibling.textContent.includes('SHA mismatch') && !document.querySelector('main > .bar').inert")
+  page.locator('#solEntryComparisonJob').click()
+  assert '至少選擇' in page.locator('#solEntryComparisonStatus').text_content()
+  page.locator('#solLocalBandStartGHz').fill('')
+  page.locator('#solLocalBandStopGHz').fill('')
+  report['browser_sol_entered_comparison']=dict(status=result_entry['status'],
+      coverage=result_entry['verification_coverage'],source_hash_refused=True,
+      parameter_source=result_entry['candidate_parameter_sources']['known_1'],
+      scope='Actual excluded reflection reference; incomplete frequency coverage refuses candidate export')
   # Numeric verification on the full original measured grid, then an
   # explicitly selected band with the same unchanged reference.
   page.locator('#solLocalVerifyReference').select_option(ids['IndependentSolNumericalOracle'])
