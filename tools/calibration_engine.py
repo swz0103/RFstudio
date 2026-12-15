@@ -660,6 +660,68 @@ def solve_retry_bands(config, destination, base_dir=None):
     return summary
 
 
+def write_engineering_tables(report, destination):
+    """Machine-readable SI tables, including refused points, no interpolation."""
+    destination=Path(destination)
+    indices=report["original_indices"]
+    frequency=report["frequency_Hz"]
+    valid=report["valid"]
+    count=len(frequency)
+    def vector(key):
+        return report.get(key,[None]*count)
+    def ri(value):
+        return (None,None) if value is None else tuple(value)
+    with (destination/"error-terms.csv").open("x",encoding="utf-8",newline="") as stream:
+        writer=csv.writer(stream)
+        writer.writerow(["original_index","frequency_Hz","valid","term","real","imag"])
+        for i,(idx,hz,ok) in enumerate(zip(indices,frequency,valid,strict=True)):
+            for name,values in sorted(report["coefficients"].items()):
+                writer.writerow([idx,hz,ok,name,*ri(values[i])])
+    if not any(k in report for k in ("gamma_per_m_ri","line_condition","multiline_conditioning")):
+        return
+    line=report.get("line_condition",{})
+    mult=report.get("multiline_conditioning",{})
+    model=report.get("distributed_line_model",{})
+    rows=model.get("rows",[None]*count)
+    gamma=vector("gamma_per_m_ri")
+    er=vector("effective_permittivity_ri")
+    zc=vector("characteristic_impedance_ri")
+    empty=[None]*count
+    phase_margin=line.get("solved_phase_distance_from_180_deg",empty)
+    pairs=mult.get("best_pair_indices",empty)
+    pair_margin=mult.get("best_pair_phase_margin_deg",empty)
+    pair_count=mult.get("pairs_at_least_20deg",empty)
+    metric=mult.get("metric",empty)
+    fields=["original_index","frequency_Hz","valid","invalid_reasons",
+        "target_reference_ohm","reference_mode","gamma_real_per_m","gamma_imag_per_m",
+        "er_eff_real","er_eff_imag","zc_real_ohm","zc_imag_ohm",
+        "R_ohm_per_m","L_H_per_m","G_S_per_m","C_F_per_m",
+        "alpha_Np_per_m","beta_rad_per_m",
+        "line_phase_margin_deg","best_pair_first_index","best_pair_second_index",
+        "best_pair_phase_margin_deg","pairs_at_least_20deg","conditioning_metric_name","conditioning_metric"]
+    with (destination/"line-parameters.csv").open("x",encoding="utf-8",newline="") as stream:
+        writer=csv.DictWriter(stream,fieldnames=fields)
+        writer.writeheader()
+        for i,(idx,hz,ok) in enumerate(zip(indices,frequency,valid,strict=True)):
+            pair=pairs[i]
+            row=dict(original_index=idx,frequency_Hz=hz,valid=ok,
+                invalid_reasons=json.dumps(report["invalid_reasons"][i],allow_nan=False),
+                target_reference_ohm=report["target_ohms"],reference_mode=report["reference_mode"],
+                gamma_real_per_m=ri(gamma[i])[0],gamma_imag_per_m=ri(gamma[i])[1],
+                er_eff_real=ri(er[i])[0],er_eff_imag=ri(er[i])[1],
+                zc_real_ohm=ri(zc[i])[0],zc_imag_ohm=ri(zc[i])[1],
+                line_phase_margin_deg=phase_margin[i],
+                best_pair_first_index=pair[0] if pair is not None else None,
+                best_pair_second_index=pair[1] if pair is not None else None,
+                best_pair_phase_margin_deg=pair_margin[i],
+                pairs_at_least_20deg=pair_count[i],
+                conditioning_metric_name=mult.get("metric_name"),
+                conditioning_metric=metric[i])
+            if rows[i] is not None:
+                row.update(rows[i])
+            writer.writerow(row)
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest",type=Path)
@@ -676,6 +738,7 @@ def main():
     result, report=solve(config, args.manifest.resolve().parent)
     args.output_directory.mkdir(parents=True,exist_ok=False)
     (args.output_directory/"calibration.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
+    write_engineering_tables(report,args.output_directory)
     verification=report.get("verification")
     if verification is not None:
         with (args.output_directory/"verification.csv").open("w",encoding="utf-8",newline="") as stream:
