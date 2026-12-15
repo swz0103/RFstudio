@@ -126,19 +126,19 @@ with tempfile.TemporaryDirectory() as td:
                 entry=q["instrument_entry"]
                 by_name={r["parameter"]:r for r in entry["rows"]}
                 assert entry["firmware_compatibility"]=="NOT_VERIFIED"
-                for name,scale,expected in (
+                for field_name,scale,expected in (
                     ("Offset Delay",1e-12,q["offset"]["delayPs"]),
                     ("Offset Loss",1e9,q["offset"]["lossGohmPerS"]),
                     ("Offset Z0",1.,q["offset"]["offsetZ0"])):
-                    assert by_name[name]["display_multiplier_to_si"]==scale
-                    np.testing.assert_allclose(by_name[name]["entry_value"],expected,rtol=1e-14,atol=0)
+                    assert by_name[field_name]["display_multiplier_to_si"]==scale
+                    np.testing.assert_allclose(by_name[field_name]["entry_value"],expected,rtol=1e-14,atol=0)
                 if kind in ("open","short"):
                     scales=[1e-15,1e-27,1e-36,1e-45] if kind=="open" else [1e-12,1e-24,1e-33,1e-42]
                     prefix="C" if kind=="open" else "L"
                     for i,scale in enumerate(scales):
-                        name=prefix+str(i);row=by_name[name]
+                        field_name=prefix+str(i);row=by_name[field_name]
                         assert row["display_multiplier_to_si"]==scale
-                        np.testing.assert_allclose(row["entry_value"]*scale,q["parametersSI"][name],rtol=1e-14,atol=0)
+                        np.testing.assert_allclose(row["entry_value"]*scale,q["parametersSI"][field_name],rtol=1e-14,atol=0)
                 elif kind=="load":
                     assert entry["mapping_status"]=="RESEARCH_LOAD_MODEL"
                     assert by_name["loadImagOhm"]["mapping"]=="research-termination-not-native-field"
