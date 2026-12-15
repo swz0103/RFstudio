@@ -237,9 +237,35 @@ with tempfile.TemporaryDirectory() as tmp:
    # Development hypothesis from earlier independent substitution diagnostics.
    # Retain the actual characterized Load and only replace Open/Short.
    # Keep all results; never promote the hybrid to physical qualification.
+   bundle=Path(tmp)/('hybrid-kit-'+str(h)+'-'+str(port))
    hybrid=compare_kit(dict(calibration=exact_cfg,
        fits={k:v for k,v in fits.items() if k!='known_1'},
-       data_based_roles=['known_1'],max_calibration_delta=0.01))
+       data_based_roles=['known_1'],max_calibration_delta=0.01),export_directory=bundle)
+   if hybrid['status']=='pass':
+    assert bundle.is_dir()
+    packed=json.loads((bundle/'candidate-kit.json').read_text(encoding='utf-8'))
+    assert packed['physical_qualification'] is False
+    assert packed['frequency_Hz']==hybrid['data_based']['frequency_Hz']
+    assert packed['original_indices']==exact_indices.tolist()
+    assert len(packed['standards'])==3
+    assert {r['role'] for r in packed['standards']}=={'known_0','known_1','known_2'}
+    assert hashlib.sha256((bundle/'candidate-kit.json').read_bytes()).hexdigest()==hybrid['candidate_kit_export']['manifest_sha256']
+    replay=dict(exact_cfg,known_grid='exact-subset')
+    replay['known']=[]
+    for rec in packed['standards']:
+     role=rec['role'];p=bundle/rec['source']['path']
+     digest=hashlib.sha256(p.read_bytes()).hexdigest()
+     assert digest==rec['source']['sha256']==hybrid['coefficient_based']['source_sha256'][role]
+     if role=='known_1':
+      assert digest==hybrid['data_based']['source_sha256'][role]
+      assert p.read_bytes()==(Path(tmp)/keys[1]).read_bytes()
+     replay['known'].append(dict(path=str(p),sha256=digest))
+    replay_net,replay_report=mature_solve(replay)
+    assert replay_report['source_sha256']==hybrid['coefficient_based']['source_sha256']
+    assert replay_report['verification']['full_pass']
+    np.testing.assert_array_equal(replay_report['corrected_ri'],hybrid['coefficient_based']['corrected_ri'])
+   else:
+    assert not bundle.exists() and 'candidate_kit_export' not in hybrid
    assert hybrid['candidate_model_mode']=='hybrid'
    assert hybrid['standard_model_roles']['known_1']=='data-based'
    assert set(hybrid['fit_reports'])=={'known_0','known_2'}
@@ -247,7 +273,7 @@ with tempfile.TemporaryDirectory() as tmp:
    if hybrid['coefficient_based'] is not None:
     assert hybrid['coefficient_based']['source_sha256']['known_1']==hybrid['data_based']['source_sha256']['known_1']
    trial['hybrid_load_retained']=dict(status=hybrid['status'],
-       model_roles=hybrid['standard_model_roles'],
+       model_roles=hybrid['standard_model_roles'],candidate_kit_export=hybrid.get('candidate_kit_export'),
        verification_coverage=hybrid['verification_coverage'],comparison=hybrid['comparison'],
        scope='Development comparison based on prior diagnostic results; not a fresh independent hardware qualification')
    # Published passive circuit alternatives, fixed predeclared research
