@@ -254,6 +254,31 @@ def main():
         np.testing.assert_allclose(media.gamma**2,independent.gamma**2,rtol=1e-10,atol=1e-8)
         np.testing.assert_allclose(media.z0**2,independent.z0**2,rtol=1e-10,atol=1e-8)
 
+        quality=native_report["multiline_conditioning"]
+        np.testing.assert_allclose(quality["metric"],independent.nstd,rtol=1e-12,atol=1e-12)
+        assert quality["metric_name"]=="nist_normalized_standard_deviation"
+        lengths=np.asarray(list(LINES.values()))*1e-3
+        phase=np.remainder(np.rad2deg(independent.gamma.imag[:,None]*
+            np.asarray([lengths[j]-lengths[i] for i in range(len(lengths))
+                        for j in range(i+1,len(lengths))])[None,:]),180.)
+        distances=np.minimum(phase,180.-phase)
+        np.testing.assert_allclose(quality["best_pair_phase_margin_deg"],distances.max(axis=1),rtol=1e-12,atol=1e-12)
+        np.testing.assert_array_equal(quality["pairs_at_least_20deg"],(distances>=20).sum(axis=1))
+        assert quality["pair_count"]==10
+        # Diagnostic test threshold from standard-only nstd, not from DUT.
+        threshold=float(np.median(independent.nstd))
+        gated,gate_report=solve(dict(config,maximum_normalized_std=threshold),folder)
+        expected_mask=np.asarray(independent.nstd)<=threshold
+        np.testing.assert_array_equal(gate_report["valid"],expected_mask)
+        np.testing.assert_allclose(gated.s,native.s,rtol=1e-12,atol=1e-12)
+        assert all("multiline-conditioning" in reasons for ok,reasons in
+                   zip(expected_mask,gate_report["invalid_reasons"]) if not ok)
+        print(json.dumps(dict(dataset="NIST measured multiline conditioning",
+            points=len(common),nstd_min=float(np.min(independent.nstd)),
+            nstd_median=threshold,nstd_max=float(np.max(independent.nstd)),
+            best_phase_min=float(distances.max(axis=1).min()),
+            threshold_test_accepted=int(expected_mask.sum()))),flush=True)
+
         # Predeclared leave-one-line-out study on the same raw independent
         # attenuator. Retain the shortest line so the plane stays fixed.
         # No DUT-driven selection, no replacement of the full-line solution.
