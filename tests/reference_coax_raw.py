@@ -365,6 +365,42 @@ with tempfile.TemporaryDirectory() as tmp:
        model_roles=hybrid['standard_model_roles'],candidate_kit_export=hybrid.get('candidate_kit_export'),
        verification_coverage=hybrid['verification_coverage'],comparison=hybrid['comparison'],
        scope='Development comparison based on prior diagnostic results; not a fresh independent hardware qualification')
+   # The documented PXIe complex Arbitrary Impedance fields describe the
+   # same constant complex termination, not a new fit. Verify on original
+   # characterized data, without claiming a particular instrument was tested.
+   if h==0 and port==1:
+    from characterize_cal_kit import fit as fit_instrument_profile, PXIE_LOAD_PROFILE
+    load_cfg=dict(fits['known_1'])
+    original_load,original_entry=fit_instrument_profile(load_cfg)
+    profile_cfg=dict(load_cfg,instrument_profile=PXIE_LOAD_PROFILE,
+        instrument_profile_evidence='TEST ONLY documented PXIe fields; no instrument firmware or hardware verified')
+    native_load,native_entry=fit_instrument_profile(profile_cfg)
+    np.testing.assert_array_equal(original_load.s,native_load.s)
+    assert original_entry['source_sha256']==native_entry['source_sha256']
+    assert original_entry['accepted']==native_entry['accepted']
+    assert native_entry['instrument_entry']['mapping_status']=='DOCUMENTED_COMPLEX_ARBITRARY_IMPEDANCE'
+    assert native_entry['instrument_entry']['field_labels']=={'loadRealOhm':'Real','loadImagOhm':'Imaginary'}
+    assert native_entry['instrument_entry']['firmware_compatibility']=='NOT_VERIFIED'
+    assert native_entry['physical_parameter_status']=='NOT_INDEPENDENTLY_VALIDATED'
+    assert original_entry['instrument_entry']['mapping_status']=='RESEARCH_LOAD_MODEL'
+    entries={r['parameter']:r for r in native_entry['instrument_entry']['rows']}
+    for field in ('loadRealOhm','loadImagOhm'):
+     assert entries[field]['entry_value']==native_entry['parametersSI'][field]
+     assert entries[field]['mapping']=='documented-complex-arbitrary-impedance'
+    # Missing attestation or unsupported profile must fail closed.
+    for bad in (dict(load_cfg,instrument_profile=PXIE_LOAD_PROFILE),
+                dict(profile_cfg,instrument_profile='unspecified-vna')):
+     try:
+      fit_instrument_profile(bad)
+     except ValueError:
+      pass
+     else:
+      raise AssertionError('Unsupported or unattested instrument profile accepted')
+    (out/'coax-load-instrument-profile.json').write_text(json.dumps(native_entry,indent=2,allow_nan=False))
+    print(json.dumps(dict(dataset='coax measured PXIe Load field mapping',
+        accepted=native_entry['accepted'],parameters=native_entry['parametersSI'],
+        max_model_error=native_entry['maxError'],roundtrip=native_entry['instrument_entry']['roundtrip'],
+        firmware_compatibility=native_entry['instrument_entry']['firmware_compatibility'])),flush=True)
    # Published passive circuit alternatives, fixed predeclared research
    # bounds and offsets, no choice using DUT residuals. Coax data are a
    # transferability study of the on-wafer RL model, not its validation.
