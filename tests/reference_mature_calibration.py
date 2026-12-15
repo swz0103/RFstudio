@@ -351,7 +351,7 @@ with tempfile.TemporaryDirectory() as td:
             native_mult={}
             from playwright.sync_api import TimeoutError as PlaywrightTimeout
             for method in ["nist-mtrl","tug-mtrl"]:
-                page.locator("#mtrlLocalMethod").select_option(method)
+                page.locator("#mtrlLocalMethod").select_option(method);page.locator("#mtrlReferenceAttest").check()
                 link=page.locator("#downloadFallbackLink");before=link.get_attribute("href")
                 try:
                     with page.expect_download(timeout=10000) as ev:page.locator("#mtrlLocalJob").click()
