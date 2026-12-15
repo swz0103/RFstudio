@@ -105,6 +105,8 @@ def validate_sources(config,folder):
         script="multiport_solt.py"
     elif "method" in config:
         calibration(config);script="calibration_engine.py"
+    elif config.get("profile")=="keysight-pxie-data-based-cti-response":
+        standard(config);script="export_data_based_response.py"
     elif "kind" in config:
         standard(config);script="verify_instrument_entries.py" if "entries" in config else "characterize_cal_kit.py"
     else:
