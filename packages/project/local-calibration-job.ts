@@ -4,7 +4,7 @@ import type {Source} from '../model/source';
  * No generated/alias names, absolute paths or network services. */
 export function localJobSources(sources:readonly Source[]){
  const used=new Map<string,string>();
- return (id:string,ports:1|2)=>{
+ return (id:string,ports:1|2|4)=>{
   const s=sources.find(x=>x.id===id);
   if(!s||!/^[a-f0-9]{64}$/.test(s.id))throw Error('Select an original SHA-256 source');
   const path=s.name;
