@@ -32,3 +32,13 @@ RF Studio — 本機成熟校正引擎（Engineering preview）
    必須明示 Switch Terms、Isolation；不可用未知阻抗假裝 50 Ω。
    各方法均為工程用途，數值一致性不等於物理量測精度認證。
    原始資料及計算報告不應提交到版本控制或傳到外部服務。
+
+7. 統一本機入口（支援已雜湊 JSON 及 .rfjob）：
+   <venv-python> run_rf_job.py "D:/RF/job.json" "D:/RF/result-new"
+   Windows PowerShell 啟動器也使用此入口；舊的未雜湊研究工作檔請使用各專用 CLI。
+   A/B 波矩陣：wave_matrix_method 為 paired-ba-inverse，pairs 為 1–50 組
+   incident/reflected 原始 S2P 描述子（path 為檔名，sha256 為原始內容雜湊）。
+   必須提供 minimum_rcond 及 acquisition_evidence。A、B 必須來自同一掃頻配對，
+   頻率與波定義一致；不能將一般已校正的 S2P 當成 A/B。
+   輸出 wave-ratio-mean.s2p、wave-matrix.json、wave-matrix.csv。
+   此結果僅為波比轉換與重複量測散布，非絕對校正或完整不確定度。

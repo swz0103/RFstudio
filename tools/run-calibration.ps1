@@ -22,10 +22,7 @@ if ($InstallDependencies) {
 if (!(Test-Path -LiteralPath $Python)) { throw 'Install Python 3.12, then rerun with -InstallDependencies once.' }
 & $Python -c "import numpy, scipy, skrf; assert (numpy.__version__,scipy.__version__,skrf.__version__)==('2.3.5','1.17.0','2.0.0'), 'Pinned dependency versions required'"
 if ($LASTEXITCODE -ne 0) { throw 'Dependency verification failed. Rerun with -InstallDependencies.' }
-$Job = Get-Content -LiteralPath $ManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
-if ($Job.PSObject.Properties.Name -contains 'method') { $Script = 'calibration_engine.py' }
-elseif ($Job.PSObject.Properties.Name -contains 'kind') { $Script = 'characterize_cal_kit.py' }
-else { throw 'Manifest must specify calibration method or kit kind.' }
-& $Python (Join-Path $Root $Script) $ManifestPath $OutputPath
+# One dispatcher for hashed JSON and portable RFJOB bundles.
+& $Python (Join-Path $Root 'run_rf_job.py') $ManifestPath $OutputPath
 if ($LASTEXITCODE -ne 0) { throw 'Calculation refused or failed. Check terminal and any diagnostic JSON in the output directory.' }
 Write-Host "Engineering output (not a calibration certificate): $OutputPath"

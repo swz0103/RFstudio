@@ -40,17 +40,13 @@ jobs:
           path: release/RF_Studio_R2_M1_preview.html
           if-no-files-found: error
           retention-days: 30
+      - name: Stage complete local calibration engineering engine
+        run: python3 tools/stage_native_package.py release/local-calibration
       - name: Deliver local calibration engineering engine
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: RF-Studio-Local-Calibration-${{ github.sha }}
-          path: |
-            tools/calibration_engine.py
-            tools/convert_wave_matrices.py
-            tools/characterize_cal_kit.py
-            tools/requirements-calibration.txt
-            tools/run-calibration.ps1
-            tools/LOCAL_CALIBRATION_GUIDE.txt
+          path: release/local-calibration/
           if-no-files-found: error
           retention-days: 30
       - name: Independent NumPy RF matrix reference

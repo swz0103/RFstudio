@@ -3,7 +3,7 @@
 S A = B. Use batched solves, never average A/B before converting.
 Repeat scatter is a diagnostic only, not a complete uncertainty budget.
 """
-import argparse,json
+import argparse,csv,json
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -58,6 +58,11 @@ def main():
     network,report=solve(json.loads(args.manifest.read_text(encoding="utf-8")),args.manifest.resolve().parent)
     args.output_directory.mkdir(parents=True,exist_ok=False)
     (args.output_directory/"wave-matrix.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
+    with (args.output_directory/"wave-matrix.csv").open("w",newline="",encoding="utf-8") as stream:
+        writer=csv.writer(stream)
+        writer.writerow(["frequency_Hz","minimum_rcond","S11_repeat_rms","S21_repeat_rms","S12_repeat_rms","S22_repeat_rms"])
+        for hz,rcond,scatter in zip(report["frequency_Hz"],report["minimum_rcond_by_frequency"],report["repeat_rms_by_frequency"],strict=True):
+            writer.writerow([hz,rcond,scatter[0][0],scatter[1][0],scatter[0][1],scatter[1][1]])
     write_verified_touchstone(network,args.output_directory,"wave-ratio-mean")
 
 if __name__=="__main__":main()

@@ -3,13 +3,14 @@ Reference B @ inv(A) follows the published main.py. This proves conversion
 and repeat diagnostics, not calibration accuracy or traceable impedance.
 DOI: 10.1109/OJIM.2023.3315349
 """
-import hashlib,io,json,subprocess,sys,tempfile,urllib.request,zipfile
+import csv,hashlib,io,json,subprocess,sys,tempfile,urllib.request,zipfile
 from pathlib import Path
 import numpy as np
 import skrf as rf
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
 from convert_wave_matrices import solve
+from stage_native_package import stage
 
 REV="021e7359b77c33507a407f6b35205dbe9152e467"
 BASE="https://raw.githubusercontent.com/ZiadHatab/verification-multiline-trl-calibration/"+REV+"/Measurements/"
@@ -66,7 +67,16 @@ def run(name,pin,folder):
     refused(dict(config,minimum_rcond=threshold),folder)
     manifest=folder/"job.json";manifest.write_text(json.dumps(config),encoding="utf-8")
     dest=folder/"output"
-    subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(manifest),str(dest)],check=True)
+    package=stage(folder/"native-package")
+    subprocess.run([sys.executable,str(package/"run_rf_job.py"),str(manifest),str(dest)],cwd=folder,check=True)
+    with (dest/"wave-matrix.csv").open(newline="",encoding="utf-8") as stream:
+        rows=list(csv.DictReader(stream))
+    assert len(rows)==len(result)
+    for i,row in enumerate(rows):
+        assert float(row["frequency_Hz"])==result.f[i]
+        assert float(row["minimum_rcond"])==report["minimum_rcond_by_frequency"][i]
+        for label,j,k in (("S11",0,0),("S21",1,0),("S12",0,1),("S22",1,1)):
+            assert float(row[label+"_repeat_rms"])==report["repeat_rms_by_frequency"][i][j][k]
     saved=rf.Network(str(dest/"wave-ratio-mean.s2p"))
     np.testing.assert_array_equal(saved.s,result.s)
     np.testing.assert_array_equal(saved.f,result.f)
