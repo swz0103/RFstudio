@@ -31,6 +31,22 @@ export function initKitFit(access:Access):()=>void{
  const local=document.createElement('div');local.className='analysis-fields';
  const localField=(id:string,label:string)=>{const l=document.createElement('label'),q=document.createElement('input');q.id=id;q.maxLength=500;l.textContent=label;l.append(q);local.append(l);return q;};
  const charProof=localField('kitLocalCharacterization','已獨立校正／特性量測證據'),planeProof=localField('kitLocalPlane','標準件參考平面'),offsetProof=localField('kitLocalOffsetEvidence','固定 Offset 的獨立依據（反射件）');
+ const dataPanel=document.createElement('fieldset');dataPanel.className='analysis-fields';const dataTitle=document.createElement('legend');dataTitle.textContent='Keysight PXIe Data-Based Response（本機 CITI）';dataPanel.append(dataTitle);
+ const dataNote=document.createElement('p');dataNote.textContent='完整原始 50 Ω S1P／S2P 特性資料，不擬合、不插值。僅輸出 Response .cti；不產生不確定度或完整原廠 Cal Kit。儀器及韌體相容性須實機確認。';dataPanel.append(dataNote);
+ const dataField=(id:string,label:string)=>{const l=document.createElement('label'),q=document.createElement('input');q.id=id;q.maxLength=500;l.textContent=label;l.append(q);dataPanel.append(l);return q;};
+ const dataModel=dataField('kitDataBasedInstrument','VNA 型號'),dataFirmware=dataField('kitDataBasedFirmware','VNA 韌體版本');
+ const dataButton=document.createElement('button');dataButton.type='button';dataButton.id='kitDataBasedResponseJob';dataButton.textContent='匯出 Data-Based Response 工作檔';dataPanel.append(dataButton);
+ const dataStatus=document.createElement('p');dataStatus.id='kitDataBasedResponseStatus';dataStatus.className='notice';dataPanel.append(dataStatus);local.append(dataPanel);
+ dataButton.onclick=()=>{try{
+  const k=kind.value,n=access.lookup(source.value)?.net,p=k==='thru'?2:1;
+  if(!['open','short','load','thru'].includes(k)||!n||n.ports!==p||!get<HTMLInputElement>('kitKnown').checked)throw Error('選擇獨立表徵標準件並確認來源');
+  if(n.z0.some(z=>z.re!==50||z.im!==0))throw Error('Response-only profile requires existing 50 ohm reference');
+  const job={profile:'keysight-pxie-data-based-cti-response',kind:k,source:localJobSources(access.sources())(source.value,p),
+   characterization_evidence:localJobEvidence(charProof.value,'independent characterization evidence'),reference_plane_evidence:localJobEvidence(planeProof.value,'reference plane evidence'),
+   instrument_model:localJobEvidence(dataModel.value,'instrument model'),firmware:localJobEvidence(dataFirmware.value,'firmware version')};
+  download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'data-based-response-job.json');dataStatus.textContent='已匯出工作檔；本機執行 python tools/run_rf_job.py data-based-response-job.json。尚未驗證儀器相容性。';
+ }catch(e){dataStatus.textContent=(e as Error).message;}};
+
  const localJoint=document.createElement('input');localJoint.type='checkbox';localJoint.id='kitLocalJointOffset';const localJointLabel=document.createElement('label');localJointLabel.textContent='反射件：明示界限下聯合擬合 Offset 與末端參數（非物理唯一解）';localJointLabel.append(localJoint);local.append(localJointLabel);
  const boundsProof=localField('kitLocalBoundsEvidence','Offset 界限與固定參數的物理依據');
  const nativeSeed=document.createElement('select');nativeSeed.id='kitLocalInitialization';nativeSeed.append(new Option('原始固定初始值','explicit-default'),new Option('由訓練頻點去嵌入初始值（反射件，待完整驗證）','deembed-training'));const seedLabel=document.createElement('label');seedLabel.textContent='成熟求解器初始化';seedLabel.append(nativeSeed);local.append(seedLabel);
