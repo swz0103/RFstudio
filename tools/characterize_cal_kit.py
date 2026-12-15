@@ -7,6 +7,7 @@ and termination fits use the same published model, not a new model.
 All selected original points checked, even-index fit / odd-index holdout.
 """
 import argparse
+import csv
 import json
 from pathlib import Path
 import numpy as np
@@ -31,6 +32,63 @@ def line(freq, offset, z):
     R=loss*1e9*t*np.sqrt(f/1e9)
     return DistributedCircuit(frequency=freq,R=R,L=t*zoff+R/(2*np.pi*f),
                               C=t/zoff,G=0,z0_port=z).line(1,"m")
+
+
+# Keysight 85033D guide, Table A-4, and 5989-4840 application note:
+# PNA coefficient display multipliers are NOT uniformly spaced in order.
+PNA_COEFFICIENT_SCALES={
+    "open":(1e-15,1e-27,1e-36,1e-45),
+    "short":(1e-12,1e-24,1e-33,1e-42),
+}
+PNA_REFERENCE="https://helpfiles.keysight.com/csg/pxivna/S3_Cals/Translating_8510_Models.htm"
+
+
+def instrument_entry_rows(kind,offset,params):
+    """Candidate displayed values, with explicit SI scales and units.
+    A complex research Load is not automatically a native PNA Load type."""
+    rows=[]
+    def add(name,value,scale,unit,display_unit,mapping):
+        value=float(value)
+        entry=value/scale
+        require(np.isfinite([value,entry]).all(),"Nonfinite instrument entry value")
+        rows.append(dict(parameter=name,si_value=value,si_unit=unit,
+                         display_multiplier_to_si=scale,entry_value=entry,
+                         entry_unit=display_unit,mapping=mapping))
+    add("Offset Delay",offset[0]*1e-12,1e-12,"s","ps","documented-display")
+    add("Offset Loss",offset[1]*1e9,1e9,"ohm/s","Gohm/s","documented-display")
+    add("Offset Z0",offset[2],1.,"ohm","ohm","documented-display")
+    if kind in PNA_COEFFICIENT_SCALES:
+        prefix,unit=("C","F") if kind=="open" else ("L","H")
+        for i,scale in enumerate(PNA_COEFFICIENT_SCALES[kind]):
+            u=unit if i==0 else f"{unit}/Hz^{i}"
+            add(prefix+str(i),params[prefix+str(i)],scale,u,
+                f"{u} per {scale:.0e}","documented-display")
+    elif kind=="load":
+        for name in ("loadRealOhm","loadImagOhm"):
+            add(name,params[name],1.,"ohm","ohm","research-termination-not-native-field")
+    return rows
+
+
+def reconstruct_instrument_entries(kind,freq,z,rows):
+    """Reconstruct from displayed values, not the optimizer coordinates.
+    Use the published termination model and mature network connection."""
+    entries={r["parameter"]:r["entry_value"]*r["display_multiplier_to_si"] for r in rows}
+    fixture=line(freq,[entries["Offset Delay"]*1e12,entries["Offset Loss"]*1e-9,
+                       entries["Offset Z0"]],z)
+    if kind=="thru":
+        return fixture
+    f=freq.f
+    if kind in ("open","short"):
+        prefix="C" if kind=="open" else "L"
+        # Horner evaluation on physical Hz, using displayed-coefficient SI.
+        polynomial=np.polynomial.polynomial.polyval(f,[entries[prefix+str(i)] for i in range(4)])
+        q=1j*2*np.pi*f*polynomial*(z if kind=="open" else 1/z)
+        reflection=(1-q)/(1+q) if kind=="open" else (q-1)/(q+1)
+    else:
+        impedance=complex(entries["loadRealOhm"],entries["loadImagOhm"])
+        reflection=np.full(len(f),(impedance-z)/(impedance+z),dtype=complex)
+    termination=rf.Network(frequency=freq,s=reflection[:,None,None],z0=z)
+    return rf.network.connect(fixture,1,termination,0)
 
 
 def fit(config, base_dir=None):
@@ -353,6 +411,19 @@ def fit(config, base_dir=None):
             p=np.polynomial.Polynomial(termination*unit,domain=[f[0],f[-1]]).convert().coef
             prefix=termination_names[0][0]
             params={prefix+str(i):float(p[i]) if i<len(p) else 0. for i in range(4)}
+    instrument_rows=instrument_entry_rows(kind,offset,params)
+    rebuilt=reconstruct_instrument_entries(kind,freq,z,instrument_rows)
+    require(np.array_equal(rebuilt.f,f) and np.array_equal(rebuilt.z0,n.z0[ix]),
+            "Instrument entry reconstruction changed grid or reference")
+    reconstruction_delta=np.abs(rebuilt.s-modeled)
+    reconstruction_finite=bool(np.isfinite(reconstruction_delta).all())
+    reconstruction_ok=bool(reconstruction_finite and
+                           np.all(reconstruction_delta<=1e-14+1e-12*np.abs(modeled)))
+    entry_check=dict(passed=reconstruction_ok,
+        max_abs_delta=float(reconstruction_delta.max()) if reconstruction_finite else None,
+        absolute_tolerance=1e-14,relative_tolerance=1e-12,
+        max_observed_error=float(np.max(np.abs(rebuilt.s-observed))) if reconstruction_finite else None,
+        scope="Numerical displayed-value round trip, not independent manufacturer or hardware validation")
     # Optional independent frequency-partition refit. Never choose the best
     # result or change the primary model using holdout data. Both fits use
     # the exact same predeclared starting values, bounds and solver options.
@@ -413,9 +484,11 @@ def fit(config, base_dir=None):
     if rank!=len(opt.x):rejection.append("rank-deficient")
     if rcond<np.sqrt(np.finfo(float).eps):rejection.append("ill-conditioned-scaled-jacobian")
     if maximum>limit:rejection.append("complex-model-error-exceeds-tolerance")
+    if not reconstruction_ok:rejection.append("instrument-entry-roundtrip-failed")
+    if entry_check["max_observed_error"] is not None and entry_check["max_observed_error"]>limit:
+        rejection.append("instrument-entry-observed-error-exceeds-tolerance")
     # Full rank and convergence are necessary, not sufficient, for identifying parameters.
-    accepted=bool(opt.success and rank==len(opt.x) and rcond>=np.sqrt(np.finfo(float).eps)
-                  and maximum<=limit)
+    accepted=not rejection
     report=dict(kind=kind,engine="scipy.optimize.least_squares:trf" if objective=="least-squares" else "scipy.optimize.minimize:SLSQP",
                 fit_objective=objective,minimax=getattr(opt,"minimax",None),
                 scipy=scipy.__version__,skrf=rf.__version__,source_sha256=sha,
@@ -441,6 +514,9 @@ def fit(config, base_dir=None):
                 termination_scaled_bounds=termination_bounds,termination_bounds_evidence=termination_bounds_evidence,
                 termination_scaled_basis=("centered polynomial on [-1,1], fF" if kind=="open" else "centered polynomial on [-1,1], pH" if kind=="short" else "load impedance divided by reference Z0" if kind=="load" else None),
                 fixed_termination_scaled_values=fixed_values,fixed_termination_evidence=fixed_evidence,
+                instrument_entry=dict(reference=PNA_REFERENCE,rows=instrument_rows,roundtrip=entry_check,
+                    mapping_status="RESEARCH_LOAD_MODEL" if kind=="load" else "DOCUMENTED_DISPLAY_MULTIPLIERS",
+                    firmware_compatibility="NOT_VERIFIED",scope="Candidate values only; no native kit file or instrument write"),
                 physical_parameter_status="NOT_INDEPENDENTLY_VALIDATED",
                 accepted=accepted,frequency_Hz=f.tolist(),original_indices=ix.tolist(),
                 observed_ri=complex_json(observed),modeled_ri=complex_json(modeled),
@@ -458,6 +534,11 @@ def main():
     (a.output_directory/"kit-fit.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
     if report["accepted"]:
         write_verified_touchstone(model,a.output_directory,"fitted-model")
+        with (a.output_directory/"candidate-instrument-entry.csv").open("x",encoding="utf-8",newline="") as stream:
+            fields=["parameter","si_value","si_unit","display_multiplier_to_si","entry_value","entry_unit","mapping"]
+            writer=csv.DictWriter(stream,fieldnames=fields)
+            writer.writeheader()
+            writer.writerows(report["instrument_entry"]["rows"])
     else:
         raise SystemExit("Model refused; preserve characterized data-based standard and inspect diagnostics.")
 
