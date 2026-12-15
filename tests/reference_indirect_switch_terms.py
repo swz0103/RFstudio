@@ -48,6 +48,46 @@ def run(folder):
     terms,report=estimate(cfg,folder)
     assert report["accepted"] and report["valid_points"]==len(f)
     direct=[nets["Gamma_21.s1p"],nets["Gamma_12.s1p"]]
+    # Verify the line-family arguments of the four-port wrapper against
+    # standalone mature two-port solvers on original measured operands.
+    # This is deliberately not a synthetic S4P calibration or absolute Zc
+    # claim. The wave-ratio metadata of 1 ohm is unchanged for this test.
+    from multiport_line import line_arguments,line_quality
+    from skrf.calibration import TRL,NISTMultilineTRL
+    ix=np.flatnonzero((f>=4e9)&(f<=6e9))
+    subset=lambda name:nets[name][ix]
+    observed=[subset(k) for k in ("line_0_0mm.s2p","line_2_5mm.s2p","line_10_0mm.s2p","line_15_0mm.s2p")]
+    refl=subset("short_0_0mm.s2p");held=subset("step_line.s2p")
+    sw=tuple(n[ix] for n in direct)
+    length_cases={"trl":([observed[0],observed[2]],[0.,.01]),
+                  "lrl":([observed[1],observed[2]],[.0025,.01]),
+                  "nist-mtrl":(observed,[0.,.0025,.01,.015])}
+    line_cases={}
+    for method,(measure,length) in length_cases.items():
+        lengths=np.asarray(length)
+        args=line_arguments(method,measure,refl,lengths,-1,3.5,sw,1.)
+        klass=args.pop("method")
+        actual=klass(**args);actual.run()
+        if method=="trl":
+            medium=rf.media.DefinedGammaZ0(frequency=held.frequency,z0=1.,
+                gamma=1j*2*np.pi*held.f*np.sqrt(3.5)/299792458)
+            expected=TRL(measured=[measure[0],refl,measure[1]],
+                ideals=[None,-1,medium.line(length[-1],unit="m")],switch_terms=sw)
+        else:
+            expected=NISTMultilineTRL(measured=[measure[0],refl,*measure[1:]],Grefls=[-1],
+                l=length,er_est=3.5,refl_offset=[0.],ref_plane=[0.,0.],z0_line=1.,z0_ref=1.,switch_terms=sw)
+        expected.run()
+        delta=abs(actual.apply_cal(held).s-expected.apply_cal(held).s)
+        assert np.isfinite(delta).all()
+        np.testing.assert_allclose(actual.apply_cal(held).s,expected.apply_cal(held).s,rtol=1e-10,atol=1e-12)
+        for key,val in expected.coefs_8term.items():
+            np.testing.assert_allclose(actual.coefs_8term[key],val,rtol=1e-10,atol=1e-12)
+        quality=line_quality(method,actual,lengths,20.)
+        assert quality["passed_points"]==sum(v is not None and v>=20. for v in quality["phase_margin_deg"])
+        line_cases[method]=dict(points=len(ix),maximum_complex_delta=float(delta.max()),
+            phase_margin_passed=quality["passed_points"],physical_qualification=False)
+    print(json.dumps(dict(dataset="Four-port line argument regression on ZVA67 measured two-port operands",
+        cases=line_cases,scope="Pair API and conditioning only, no four-port measurement or characterized absolute impedance")),flush=True)
     library=compute_switch_terms([nets[k] for k in devices])
     for a,b in zip(terms,library,strict=True):
         np.testing.assert_array_equal(a.f,f)
