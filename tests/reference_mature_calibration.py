@@ -213,6 +213,41 @@ with tempfile.TemporaryDirectory() as td:
             np.testing.assert_array_equal(parsed.s,original.s)
             data_report=json.loads((citi_out/"data-based-response.json").read_text(encoding="utf-8"))
             assert data_report["confidence_factor"]=="NOT_PROVIDED" and data_report["firmware_compatibility"]=="NOT_VERIFIED"
+            # File roundtrip test only, never label copied bytes a hardware
+            # readback. The report must expose this provenance limitation.
+            page.locator("#kitDataBasedReadbackVerify").check()
+            page.locator("#kitDataBasedReadback").select_option(q["source_sha256"])
+            page.locator("#kitDataBasedReadbackTolerance").fill("1e-12")
+            page.locator("#kitDataBasedReadbackEvidence").fill("TEST ONLY original file used as numerical roundtrip, not instrument readback")
+            with page.expect_download(timeout=60000) as ev:page.locator("#kitDataBasedResponseJob").click()
+            readback_job=json.loads(Path(ev.value.path()).read_bytes())
+            assert readback_job["readback_verification"]["source"]==citi_job["source"]
+            rb_manifest=tmp/"response-readback-web.json"
+            rb_manifest.write_text(json.dumps(readback_job),encoding="utf-8")
+            rb_out=tmp/"response-readback-web-output"
+            proc_rb=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(rb_manifest),str(rb_out)],cwd=ROOT,text=True,capture_output=True)
+            assert proc_rb.returncode==0,(proc_rb.stdout,proc_rb.stderr)
+            rb_report=json.loads((rb_out/"data-based-response.json").read_text(encoding="utf-8"))
+            rb=rb_report["readback_verification"]
+            assert rb["same_source_bytes"] and rb["exact_grid"] and rb["full_pass"]
+            assert rb["passed_points"]==len(original)
+            assert np.all(np.asarray(rb["element_max_abs_error"])==0)
+            assert rb_report["firmware_compatibility"]=="NOT_VERIFIED"
+            # Subset of actual original measurements: coverage failure only,
+            # without fabricating any new measured data or changing S.
+            from calibration_engine import write_verified_touchstone
+            subset_path=write_verified_touchstone(original[1:],tmp,"response-incomplete")
+            import hashlib
+            subset_desc=dict(path=subset_path.name,sha256=hashlib.sha256(subset_path.read_bytes()).hexdigest())
+            incomplete=dict(readback_job,readback_verification=dict(readback_job["readback_verification"],source=subset_desc))
+            rb_manifest.write_text(json.dumps(incomplete),encoding="utf-8")
+            refused_out=tmp/"response-readback-incomplete-output"
+            proc_rb=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(rb_manifest),str(refused_out)],cwd=ROOT,text=True,capture_output=True)
+            assert proc_rb.returncode!=0 and not (refused_out/"standard-response.cti").exists()
+            refused=json.loads((refused_out/"data-based-response.json").read_text(encoding="utf-8"))["readback_verification"]
+            assert not refused["full_pass"] and refused["passed_points"]==len(original)-1
+            assert refused["rows"][0]["status"]=="uncompared"
+            page.locator("#kitDataBasedReadbackVerify").uncheck()
             page.locator("#kitDataBasedFirmware").fill("")
             page.locator("#kitDataBasedResponseJob").click()
             assert "firmware version" in page.locator("#kitDataBasedResponseStatus").text_content()
