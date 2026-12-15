@@ -88,6 +88,17 @@ def run_local_job(directory,name,job_bytes,kind="calibration",refuse_hash=False,
     assert call.returncode==0,(call.stdout,call.stderr)
     report=json.loads((output/("calibration.json" if kind=="calibration" else "kit-fit.json")).read_text(encoding="utf-8"))
     if kind=="calibration":verify_engineering_tables(output,report)
+    else:
+        with (output/"candidate-instrument-entry.csv").open(newline="",encoding="utf-8") as stream:
+            rows=list(csv.DictReader(stream))
+        expected=report["instrument_entry"]["rows"]
+        assert len(rows)==len(expected)
+        for actual,record in zip(rows,expected,strict=True):
+            for key in ("parameter","si_unit","entry_unit","mapping"):
+                assert actual[key]==record[key]
+            for key in ("si_value","entry_value","display_multiplier_to_si"):
+                assert float(actual[key])==record[key]
+        assert report["instrument_entry"]["roundtrip"]["passed"]
     files=list(output.glob("corrected.s?p" if kind=="calibration" else "fitted-model.s?p"))
     assert len(files)==1,files
     n=rf.Network(str(files[0]))
