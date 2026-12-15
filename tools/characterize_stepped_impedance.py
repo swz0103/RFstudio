@@ -85,10 +85,23 @@ def transition_ratio(reference,step,gamma_reference,gamma_step,offset_reference,
     valid=finite&(disagreement<=maximum_side_disagreement)
     return dict(left=left,right=right,mean=mean,ratio=ratio,rcond=rcond,finite=finite,valid=valid,disagreement=disagreement)
 
+def phase_diversity(gamma,lengths):
+    """Best pair distance from n*pi at each frequency, in degrees.
+    This standard-only diagnostic is not an uncertainty estimate.
+    """
+    g=np.asarray(gamma)
+    l=np.asarray(lengths,dtype=float)
+    require(g.ndim==1 and np.isfinite(g).all() and len(l)>=3,"Finite gamma and three line lengths required")
+    i,j=np.triu_indices(len(l),1)
+    phase=np.remainder(g.imag[:,None]*(l[j]-l[i])[None,:],np.pi)
+    margins=np.minimum(phase,np.pi-phase)*180/np.pi
+    require(np.isfinite(margins).all(),"Nonfinite line phase diversity")
+    return margins.max(axis=1)
+
 def solve(config,base=None):
     required={"stepped_impedance_method","reference","step","switch_state","acquisition_evidence",
         "transition_model_evidence","maximum_side_disagreement","minimum_rcond","minimum_denominator"}
-    require(isinstance(config,dict) and required<=set(config)<=required|{"independent_reference_anchor"} and
+    require(isinstance(config,dict) and required<=set(config)<=required|{"independent_reference_anchor","minimum_line_phase_margin_deg"} and
         config["stepped_impedance_method"] in MODELS,"Explicit stepped impedance manifest required")
     require(config["switch_state"]=="resolved-before-import","Original switch effects must already be resolved")
     for k in ("acquisition_evidence","transition_model_evidence"):evidence(config[k],k)
@@ -96,7 +109,11 @@ def solve(config,base=None):
     rcond=positive(config["minimum_rcond"],"minimum reciprocal condition")
     den=positive(config["minimum_denominator"],"minimum normalized denominator")
     require(2*np.finfo(float).eps<=rcond<1,"Reciprocal condition must be at least the numerical rank floor and below one")
-    hashes={};used=set();grid=None;z=None;calibrations={};offsets={}
+    phase_limit=config.get("minimum_line_phase_margin_deg")
+    if phase_limit is not None:
+        phase_limit=positive(phase_limit,"minimum line phase margin (degrees)")
+        require(phase_limit<=90,"Phase margin cannot exceed 90 degrees")
+    hashes={};used=set();grid=None;z=None;calibrations={};offsets={};phase_margins={}
     for role in ("reference","step"):
         q=config[role]
         require(isinstance(q,dict) and set(q)=={"lines","lengths_m","reflect","reflect_sign","er_est","reflect_offset_m","transition_offset_m","reference_plane_evidence"},"Explicit line set and physical offsets required")
@@ -127,6 +144,7 @@ def solve(config,base=None):
         cal=TUGMultilineTRL(line_meas=lines,line_lengths=lengths.tolist(),reflect_meas=refl,
             reflect_est=q["reflect_sign"],reflect_offset=off,er_est=er,ref_plane=0.)
         cal.run();calibrations[role]=cal
+        phase_margins[role]=phase_diversity(cal.gamma,lengths)
     require(not used.intersection({hashes["reference-reflect"],hashes["step-reflect"]}),"Reflect cannot reuse a line acquisition")
     a,b=calibrations["reference"],calibrations["step"]
     values=transition_ratio(a.coefs_8term,b.coefs_8term,a.gamma,b.gamma,offsets["reference"],offsets["step"],tol,rcond,den,config["stepped_impedance_method"])
@@ -141,10 +159,15 @@ def solve(config,base=None):
     rows=[]
     for i,f in enumerate(grid):
         finite=bool(values["finite"][i]);valid=bool(values["valid"][i])
+        phase_valid=phase_limit is None or all(m[i]>=phase_limit for m in phase_margins.values())
+        valid=valid and phase_valid
         ratio=values["ratio"][i]
         absolute=anchor*ratio if anchor is not None and valid else None
         if absolute is not None and (not np.isfinite(absolute) or absolute.real<=0):valid=False;absolute=None
         rows.append(dict(original_index=i,frequency_Hz=float(f),valid=valid,
+            reference_best_line_phase_margin_deg=float(phase_margins["reference"][i]),
+            step_best_line_phase_margin_deg=float(phase_margins["step"][i]),
+            phase_gate_passed=bool(phase_valid) if phase_limit is not None else None,
             gamma_left_ri=complex_json(values["left"][i]) if np.isfinite(values["left"][i]) else None,
             gamma_right_ri=complex_json(values["right"][i]) if np.isfinite(values["right"][i]) else None,
             side_disagreement=float(values["disagreement"][i]) if np.isfinite(values["disagreement"][i]) else None,
@@ -154,6 +177,8 @@ def solve(config,base=None):
             anchored_step_impedance_ohm_ri=complex_json(absolute) if absolute is not None else None))
     return dict(method=config["stepped_impedance_method"],source_sha256=hashes,points=len(rows),
         valid_points=sum(r["valid"] for r in rows),accepted=all(r["valid"] for r in rows),
+        phase_gate=dict(minimum_deg=phase_limit,enabled=phase_limit is not None,
+            passed_points=int(np.sum((phase_margins["reference"]>=phase_limit)&(phase_margins["step"]>=phase_limit))) if phase_limit is not None else None),
         rows=rows,settings={k:v for k,v in config.items() if k not in ("reference","step")},
         reference=REFERENCE,author_code=AUTHOR,absolute_anchor_provided=anchor is not None,
         physical_qualification=False,scope="Relative impedance under explicitly selected transition model. Constant independent anchor, if supplied, is an external assumption, not inferred absolute truth. No uncertainty propagation.")

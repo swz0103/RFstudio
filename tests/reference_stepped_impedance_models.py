@@ -11,7 +11,7 @@ from skrf.calibration import TUGMultilineTRL
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
 from convert_wave_matrices import convert_pairs
-from characterize_stepped_impedance import transition_ratio,solve,MODELS
+from characterize_stepped_impedance import transition_ratio,solve,MODELS,phase_diversity
 from calibration_engine import write_verified_touchstone
 from reference_public_wave_matrices import REV,BASE
 
@@ -97,6 +97,14 @@ def run(folder):
         acquisition_evidence="Published original paired A/B waves; means derived from 25 sweeps per standard",
         transition_model_evidence="Published models 1, 2 and 3 evaluated separately; no DUT selection",
         maximum_side_disagreement=limit,minimum_rcond=1e-10,minimum_denominator=1e-12)
+    # Independent pairwise distance from the nearest n*180 degree phase.
+    phase={}
+    for role,cal in cals.items():
+        expected=np.array([max(abs(p-180*round(p/180)) for i in range(len(LENGTHS))
+            for j in range(i+1,len(LENGTHS))
+            for p in [float(g.imag*(LENGTHS[j]-LENGTHS[i])*180/np.pi)]) for g in cal.gamma])
+        np.testing.assert_allclose(phase_diversity(cal.gamma,LENGTHS),expected,rtol=1e-10,atol=1e-10)
+        phase[role]=expected
     studies={}
     for method in sorted(MODELS):
         l,r=oracle(a,b,method)
@@ -114,7 +122,15 @@ def run(folder):
         for i,row in enumerate(report["rows"]):
             if row["valid"]:np.testing.assert_allclose(complex(*row["accepted_impedance_ratio_ri"]),ratio[i],rtol=1e-9,atol=1e-11)
             else:assert row["accepted_impedance_ratio_ri"] is None
-        studies[method]=dict(points=len(mask),finite_points=int(mask.sum()),side_gate_passed=report["valid_points"],
+        assert not report["phase_gate"]["enabled"]
+        np.testing.assert_allclose([row["reference_best_line_phase_margin_deg"] for row in report["rows"]],phase["reference"],atol=1e-10)
+        np.testing.assert_allclose([row["step_best_line_phase_margin_deg"] for row in report["rows"]],phase["step"],atol=1e-10)
+        gated=solve(dict(base,stepped_impedance_method=method,minimum_line_phase_margin_deg=20.),folder)
+        phase_mask=(phase["reference"]>=20)&(phase["step"]>=20)
+        np.testing.assert_array_equal([row["phase_gate_passed"] for row in gated["rows"]],phase_mask)
+        np.testing.assert_array_equal([row["valid"] for row in gated["rows"]],values["valid"]&phase_mask)
+        assert gated["phase_gate"]["passed_points"]==int(phase_mask.sum())
+        studies[method]=dict(phase_gate_passed=gated["valid_points"],points=len(mask),finite_points=int(mask.sum()),side_gate_passed=report["valid_points"],
             maximum_left_delta=float(np.max(abs(values["left"][mask]-l[mask]))),
             maximum_right_delta=float(np.max(abs(values["right"][mask]-r[mask]))),
             maximum_ratio_delta=float(np.max(abs(values["ratio"][mask]-ratio[mask]))),
