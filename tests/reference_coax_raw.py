@@ -566,6 +566,82 @@ with tempfile.TemporaryDirectory() as tmp:
  repeat_trial=compare_kit(dict(calibration=trial_cfg,fits=trial_fits,max_calibration_delta=0.01,
       repeatability=dict(known_thru_index=0,max_abs_s_error=0.01,
                          acquisition_evidence='Last published Thru repeat excluded from calibration mean')))
+ # Verify actual entered coefficient values on the original characterized
+ # Open/Short/Load/Thru corpus. Full-precision and predeclared 3-significant-
+ # digit studies are reported separately; neither is actual VNA readback.
+ from verify_instrument_entries import evaluate as check_entered, COEFFICIENT_PROFILE
+ from characterize_cal_kit import PXIE_LOAD_PROFILE, PXIE_FIXED_LOAD_PROFILE
+ entered_cases=[]
+ for role in ('known_reflect_pairs_0_p1','known_reflect_pairs_1_p1',
+              'known_reflect_pairs_2_p1','known_thru_0'):
+  fit_record=repeat_trial['fit_reports'][role]
+  fit_config=trial_fits[role]
+  entered_kind=fit_record['kind']
+  entry_values={r['parameter']:r['entry_value'] for r in fit_record['instrument_entry']['rows']}
+  entry_cfg=dict(kind=entered_kind,source=fit_config['source'],band_hz=band,
+      max_abs_s_error=fit_config['max_abs_s_error'],
+      characterization_evidence=fit_config['characterization_evidence'],
+      reference_plane_evidence=fit_config['reference_plane_evidence'],
+      instrument_profile=PXIE_LOAD_PROFILE if entered_kind=='load' else COEFFICIENT_PROFILE,
+      instrument_profile_evidence='TEST ONLY documented PXIe display units; no instrument checked',
+      entry_evidence='TEST ONLY exact candidate display values, not instrument readback',
+      entries=entry_values)
+  exact_net,exact_entries=check_entered(entry_cfg)
+  fit_ri=np.asarray(fit_record['modeled_ri'])
+  np.testing.assert_allclose(exact_net.s,fit_ri[...,0]+1j*fit_ri[...,1],rtol=1e-12,atol=1e-14)
+  assert exact_entries['source_sha256']==fit_record['source_sha256']
+  assert exact_entries['frequency_Hz']==fit_record['frequency_Hz']
+  assert exact_entries['nfev']==0 and not exact_entries['physical_qualification']
+  assert exact_entries['firmware_compatibility']=='NOT_VERIFIED'
+  rounded={k:float(format(v,'.3g')) for k,v in entry_values.items()}
+  rounded_cfg=dict(entry_cfg,entries=rounded,
+      entry_evidence='TEST ONLY predeclared three significant digits, not actual instrument resolution')
+  rounded_net,rounded_entries=check_entered(rounded_cfg)
+  # Compare with original characterized observations rather than the
+  # fitted model alone. Rounding can worsen or improve residuals.
+  observed_ri=np.asarray(fit_record['observed_ri'])
+  observed_net=observed_ri[...,0]+1j*observed_ri[...,1]
+  np.testing.assert_allclose(rounded_entries['maxError'],np.max(abs(rounded_net.s-observed_net)),rtol=1e-12)
+  entered_cases.append(dict(role=role,exact=exact_entries,rounded=rounded_entries,
+      rounding_delta=float(np.max(abs(exact_net.s-rounded_net.s)))))
+  if entered_kind=='open':
+   for invalid_values in (dict(entry_values,C0=True),
+                          {k:v for k,v in entry_values.items() if k!='C3'},
+                          dict(entry_values,unexpected=1.)):
+    try:
+     check_entered(dict(entry_cfg,entries=invalid_values))
+    except ValueError:
+     pass
+    else:
+     raise AssertionError('Malformed instrument entries accepted')
+ # Exercise independent CLI with measured Load, with predetermined
+ # strict and loose limits, not synthetic standard data.
+ entered_fixed=dict(kind='load',source=trial_fits['known_reflect_pairs_1_p1']['source'],
+     band_hz=band,max_abs_s_error=0.01,
+     characterization_evidence='Published characterized METAS Load',
+     reference_plane_evidence='Published connector reference',
+     instrument_profile=PXIE_FIXED_LOAD_PROFILE,
+     instrument_profile_evidence='TEST ONLY documented default ideal matched termination',
+     entry_evidence='TEST ONLY explicit default ideal Load values',
+     entries={'Offset Delay':0.,'Offset Loss':0.,'Offset Z0':50.})
+ for label,tolerance in (('pass',0.01),('fail',0.001)):
+  manifest=Path(tmp)/('entered-fixed-'+label+'.json')
+  manifest.write_text(json.dumps(dict(entered_fixed,max_abs_s_error=tolerance)),encoding='utf-8')
+  dest=Path(tmp)/('entered-fixed-'+label)
+  proc=subprocess.run([sys.executable,str(ROOT/'tools'/'verify_instrument_entries.py'),
+      str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
+  result_entry=json.loads((dest/'instrument-entry-verification.json').read_text(encoding='utf-8'))
+  assert result_entry['accepted']==(label=='pass')
+  assert (proc.returncode==0)==result_entry['accepted'],proc.stderr
+  assert (dest/'instrument-entry-verification.csv').is_file()
+  assert (dest/'verified-entered-model.s1p').exists()==result_entry['accepted']
+ (out/'coax-instrument-entry-verification.json').write_text(json.dumps(dict(
+     revision=REV,files=meta,cases=entered_cases,
+     scope='Full precision and predeclared rounding study on original characterized data; no actual VNA readback'),indent=2,allow_nan=False))
+ print(json.dumps(dict(dataset='coax actual coefficient entry evaluation',cases=[
+     dict(role=c['role'],exact_max=c['exact']['maxError'],rounded_max=c['rounded']['maxError'],
+          rounded_accepted=c['rounded']['accepted'],rounding_delta=c['rounding_delta'])
+     for c in entered_cases])),flush=True)
  thru_fit=repeat_trial['fit_reports']['known_thru_0']
  diag=thru_fit['thru_model_diagnostics']
  obs_ri=np.asarray(thru_fit['observed_ri']);obs_thru=obs_ri[...,0]+1j*obs_ri[...,1]
