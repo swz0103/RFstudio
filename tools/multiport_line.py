@@ -23,8 +23,14 @@ def line_arguments(method,lines,reflect,lengths,sign,er,switches,z):
         require(len(lines)==2 and lengths[0]==0,"TRL requires zero-length Thru and one finite line")
         media=rf.media.DefinedGammaZ0(frequency=lines[0].frequency,z0=z,
             gamma=1j*2*np.pi*lines[0].f*np.sqrt(er)/299792458)
+        # MultiportCal requires actual Network ideals even though standalone
+        # TRL accepts None and scalar reflect shortcuts. Same initial values.
+        thru=media.thru()
+        ideal_reflect=reflect.copy()
+        ideal_reflect.s[:]=0
+        ideal_reflect.s[:,0,0]=ideal_reflect.s[:,1,1]=sign
         return dict(method=TRL,measured=[lines[0],reflect,lines[1]],
-            ideals=[None,sign,media.line(float(lengths[1]),unit="m")],switch_terms=switches)
+            ideals=[thru,ideal_reflect,media.line(float(lengths[1]),unit="m")],switch_terms=switches)
     require((method=="lrl" and len(lines)==2 and lengths[0]>0) or (method=="nist-mtrl" and len(lines)>=3),
         "LRL requires two finite lines; NIST mTRL requires at least three")
     return dict(method=NISTMultilineTRL,measured=[lines[0],reflect,*lines[1:]],Grefls=[sign],
