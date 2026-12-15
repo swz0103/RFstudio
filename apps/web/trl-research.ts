@@ -113,11 +113,15 @@ function initMultilineResearch(access:Access):()=>void{
  const nativeReflectFormat=document.createElement('select');nativeReflectFormat.id='mtrlLocalReflectFormat';nativeReflectFormat.append(new Option('完整雙埠 Reflect S2P','paired-s2p'),new Option('兩個獨立 Reflect S1P','separate-s1p'));const formatLabel=document.createElement('label');formatLabel.textContent='本機 Reflect 量測格式';formatLabel.append(nativeReflectFormat);local.append(formatLabel);
  const nativePaired=document.createElement('select');nativePaired.id='mtrlLocalPairedReflect';const pairedLabel=document.createElement('label');pairedLabel.textContent='本機完整雙埠 Reflect 原始檔';pairedLabel.append(nativePaired);local.append(pairedLabel);
  const nativeEr=localField('mtrlLocalEr','獨立有效介電常數估值','number'),nativeOffset=localField('mtrlLocalReflectOffset','Reflect offset (mm，相對最短線兩端，負值朝 VNA)','number'),nativePlane=localField('mtrlLocalPlane','本機輸出參考平面證據');nativeOffset.value='0';nativePlane.maxLength=500;
- const nativeModel=document.createElement('select');nativeModel.id='mtrlLocalReferenceModel';nativeModel.append(new Option('獨立常數實數 Line Z0','characterized-constant-real'),new Option('NIST TEM 已知 C0／G=0','tem-capacitance-per-length'));const modelLabel=document.createElement('label');modelLabel.textContent='本機參考阻抗模型';modelLabel.append(nativeModel);local.append(modelLabel);
+ const nativeModel=document.createElement('select');nativeModel.id='mtrlLocalReferenceModel';nativeModel.append(new Option('獨立常數實數 Line Z0','characterized-constant-real'),new Option('NIST／TUG TEM 已知 C0／G=0','tem-capacitance-per-length'));const modelLabel=document.createElement('label');modelLabel.textContent='本機參考阻抗模型';modelLabel.append(nativeModel);local.append(modelLabel);
  const nativeC0=localField('mtrlLocalC0','獨立單位長度電容 C0 (pF/m)','number'),nativeC0Evidence=localField('mtrlLocalC0Evidence','C0 特性與 TEM 模型證據'),nativeC0Attest=localField('mtrlLocalC0Attest','確認 C0 已知、TEM 且 G=0 假設適用','checkbox');nativeC0Evidence.maxLength=500;
  const nativeStart=localField('mtrlLocalBandStartGHz','本機選定頻帶起點 (GHz；選填)','number'),nativeStop=localField('mtrlLocalBandStopGHz','本機選定頻帶終點 (GHz；選填)','number');
- function updateNativeReference(){const useC0=nativeMethod.value==='nist-mtrl'&&nativeModel.value==='tem-capacitance-per-length';nativeC0.disabled=nativeC0Evidence.disabled=nativeC0Attest.disabled=!useC0;nativeModel.options[1].disabled=nativeMethod.value!=='nist-mtrl';nativeC0Attest.checked=false;}
- nativeMethod.onchange=()=>{if(nativeMethod.value!=='nist-mtrl')nativeModel.value='characterized-constant-real';updateNativeReference();};
+ const nistStd=localField('mtrlLocalMaximumNstd','NIST 最大 normalized standard deviation（選填）','number');
+ const tugPhase=localField('mtrlLocalMinimumEffectivePhase','TUG 最小有效相位 (°；選填)','number');
+ const shift1=localField('mtrlLocalShiftP1','NIST Port 1 參考面位移 (mm；選填)','number'),shift2=localField('mtrlLocalShiftP2','NIST Port 2 參考面位移 (mm；選填)','number');
+ const shiftProof=localField('mtrlLocalShiftEvidence','NIST 參考面位移物理依據');shiftProof.maxLength=500;
+ function updateNativeReference(){const useC0=nativeModel.value==='tem-capacitance-per-length',nist=nativeMethod.value==='nist-mtrl';nativeC0.disabled=nativeC0Evidence.disabled=nativeC0Attest.disabled=!useC0;nativeC0Attest.checked=false;nistStd.disabled=shift1.disabled=shift2.disabled=shiftProof.disabled=!nist;tugPhase.disabled=nist;}
+ nativeMethod.onchange=()=>{refAttest.checked=false;updateNativeReference();};
  nativeModel.onchange=updateNativeReference;nativeC0.oninput=nativeC0Evidence.oninput=()=>{nativeC0Attest.checked=false;};updateNativeReference();
  const nativeVerify=localField('mtrlLocalVerify','本機求解後要求獨立 DUT 全頻通過才輸出','checkbox');
  const nativeVerifyRef=document.createElement('select');nativeVerifyRef.id='mtrlLocalVerifyReference';const verifyLabel=document.createElement('label');verifyLabel.textContent='獨立表徵 DUT S2P';verifyLabel.append(nativeVerifyRef);local.append(verifyLabel);
@@ -125,11 +129,11 @@ function initMultilineResearch(access:Access):()=>void{
  const nativeVerifyTol=localField('mtrlLocalVerifyTolerance','獨立 DUT 最大複數 |ΔS|','number'),nativeVerifyProof=localField('mtrlLocalVerifyEvidence','獨立 DUT 特性量測證據'),nativeVerifyPlane=localField('mtrlLocalVerifyPlane','獨立 DUT 參考平面一致證據');nativeVerifyProof.maxLength=nativeVerifyPlane.maxLength=500;
  function updateNativeVerification(){for(const q of [nativeVerifyRef,nativeVerifyGrid,nativeVerifyTol,nativeVerifyProof,nativeVerifyPlane])q.disabled=!nativeVerify.checked;}
  nativeVerify.onchange=updateNativeVerification;updateNativeVerification();
- const nativeJob=document.createElement('button');nativeJob.type='button';nativeJob.id='mtrlLocalJob';nativeJob.textContent='匯出 scikit-rf 本機 mTRL 工作檔';local.append(nativeJob);refStatus.after(local);
+ const nativeJob=document.createElement('button');nativeJob.type='button';nativeJob.id='mtrlLocalJob';nativeJob.textContent='匯出 scikit-rf 本機 mTRL 工作檔';local.append(nativeJob);const note=document.createElement('p');note.textContent='條件門檻只控制頻點有效性，不會調整解或選擇 DUT 最小誤差。C0 必須獨立取得，NIST 位移需明示證據；TUG 不接受此位移設定。';local.append(note);refStatus.after(local);
  nativeJob.onclick=()=>{try{
   const useC0=nativeModel.value==='tem-capacitance-per-length';
   if(!attest.checked||!n()||(useC0?!nativeC0Attest.checked:!refAttest.checked))throw Error('先確認量測條件及所選獨立參考阻抗模型');
-  if(useC0&&nativeMethod.value!=='nist-mtrl')throw Error('TEM C0 模型僅適用 NIST mTRL');
+  if(!['nist-mtrl','tug-mtrl'].includes(nativeMethod.value))throw Error('Invalid mature multiline method');
   const read=(q:HTMLInputElement)=>{if(!q.value.trim()||!Number.isFinite(Number(q.value)))throw Error('Invalid '+q.id);return Number(q.value);};
   const src=localJobSources(access.sources()),ls=lengths.slice(0,n()).map(q=>read(q)/1000),er=read(nativeEr),off=read(nativeOffset)/1000,nZ=useC0?undefined:read(natural),tZ=read(target);
   if(ls[0]<0||ls.some((x,i)=>i>0&&x<=ls[i-1])||er<=0||(nZ!==undefined&&nZ<=0)||tZ<=0||ls[0]>0&&plane.value!=='thru-ends')throw Error('Line 須依實體長度遞增；非零短線須選 Thru ends；阻抗與介電常數須有效');
@@ -142,7 +146,15 @@ function initMultilineResearch(access:Access):()=>void{
   if(band.band_hz&&(!band.band_hz.every(Number.isFinite)||band.band_hz[0]<0||band.band_hz[1]<band.band_hz[0]))throw Error('本機頻帶起訖值無效');
   if(nativeVerify.checked&&read(nativeVerifyTol)<=0)throw Error('獨立 DUT 複數誤差門檻必須為正值');
   const verification=nativeVerify.checked?{verification:{reference:src(nativeVerifyRef.value,2),grid_policy:nativeVerifyGrid.value,max_abs_s_error:read(nativeVerifyTol),characterization_evidence:localJobEvidence(nativeVerifyProof.value,'independent DUT characterization'),reference_plane_evidence:localJobEvidence(nativeVerifyPlane.value,'matching DUT plane')}}:{};
-  const job={...verification,method:nativeMethod.value,dut:src(dut.value,2),lines:sources.slice(0,n()).map(q=>src(q.value,2)),lengths_m:ls,reflect_input:nativeReflectFormat.value,reflect:nativeReflectFormat.value==='paired-s2p'?src(nativePaired.value,2):[src(r1.value,1),src(r2.value,1)],reflect_sign:reflect.value==='short'?-1:1,reflect_offset_m:off,er_est:er,reference_plane_evidence:localJobEvidence(nativePlane.value,'reference plane evidence'),natural_reference:reference,...band,isolation:{state:iso.value==='resolved'?'resolved-before-import':'explicit-zero'},switch_terms:sw.value==='measured'?{state:'measured',forward:src(forward.value,1),reverse:src(reverse.value,1)}:{state:'resolved-before-import'}};
+  const nist=nativeMethod.value==='nist-mtrl';
+  const maxStd=nist&&nistStd.value.trim()?read(nistStd):undefined,minPhase=!nist&&tugPhase.value.trim()?read(tugPhase):undefined;
+  if(maxStd!==undefined&&maxStd<=0)throw Error('NIST normalized standard deviation threshold must be positive');
+  if(minPhase!==undefined&&(minPhase<=0||minPhase>90))throw Error('TUG effective phase threshold must be in (0,90]');
+  if(nist&&!!shift1.value.trim()!==!!shift2.value.trim())throw Error('參考面位移須同時提供兩埠數值');
+  const shift=nist&&shift1.value.trim()?[read(shift1)/1000,read(shift2)/1000]:undefined;
+  const conditioning={...(maxStd===undefined?{}:{maximum_normalized_std:maxStd}),...(minPhase===undefined?{}:{minimum_effective_phase_deg:minPhase})};
+  const shiftSettings=shift?{reference_plane_shift_m:shift,...(shift.some(v=>v!==0)?{reference_plane_shift_evidence:localJobEvidence(shiftProof.value,'independent reference plane shift evidence')}:{})}:{};
+  const job={...verification,...conditioning,...shiftSettings,method:nativeMethod.value,dut:src(dut.value,2),lines:sources.slice(0,n()).map(q=>src(q.value,2)),lengths_m:ls,reflect_input:nativeReflectFormat.value,reflect:nativeReflectFormat.value==='paired-s2p'?src(nativePaired.value,2):[src(r1.value,1),src(r2.value,1)],reflect_sign:reflect.value==='short'?-1:1,reflect_offset_m:off,er_est:er,reference_plane_evidence:localJobEvidence(nativePlane.value,'reference plane evidence'),natural_reference:reference,...band,isolation:{state:iso.value==='resolved'?'resolved-before-import':'explicit-zero'},switch_terms:sw.value==='measured'?{state:'measured',forward:src(forward.value,1),reverse:src(reverse.value,1)}:{state:'resolved-before-import'}};
   download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'mtrl-local-job.json');refStatus.textContent='已匯出本機 mTRL 工作檔；不依賴研究版求解器結果';
  }catch(e){refStatus.textContent=e instanceof Error?e.message:String(e);}};
  let signature='',revision=0,result:{input:MultilineDutSweepInput;rows:MultilineDutRow[]}|undefined;
