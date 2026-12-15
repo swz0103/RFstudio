@@ -4,7 +4,7 @@ Run from repo root: python -m unittest discover -s tools -p 'test_compare_kit_ca
 import unittest
 from unittest.mock import patch
 import numpy as np
-from compare_kit_calibration import compare_networks, roles, run
+from compare_kit_calibration import compare_networks, roles, run, verification_summary, check_source_identity
 
 
 class Network:
@@ -47,6 +47,26 @@ class ComparisonTests(unittest.TestCase):
         with self.assertRaises((ValueError,RuntimeError)):
             compare_networks(a,report([True,True]),b,report([True,True]),0.01)
 
+    def test_coverage_only_is_not_full_pass(self):
+        result=verification_summary(dict(rows=[{"status":"pass"},{"status":"uncompared"}],max_abs_delta=0.001))
+        self.assertTrue(result["overlap_pass"])
+        self.assertFalse(result["full_pass"])
+        self.assertEqual(result["coverage_fraction"],0.5)
+
+    def test_invalid_is_not_coverage_only(self):
+        result=verification_summary(dict(rows=[{"status":"invalid"},{"status":"pass"}],max_abs_delta=0.001))
+        self.assertFalse(result["overlap_pass"])
+        self.assertEqual(result["invalid"],1)
+
+    def test_substitution_source_identity(self):
+        baseline=dict(source_sha256={"dut":"a","known_0":"b","known_1":"c"})
+        expected=dict(source_sha256={"dut":"a","known_0":"d","known_1":"c"})
+        models={"known_0":{"sha256":"d"}}
+        check_source_identity(baseline,expected,{"known_0"},models,False)
+        changed=dict(source_sha256={"dut":"a","known_0":"d","known_1":"e"})
+        with self.assertRaises(ValueError):
+            check_source_identity(baseline,changed,{"known_0"},models,False)
+
     def test_solt_roles(self):
         cal={"method":"solt","reflect_input":"separate-s1p",
              "known_reflect_pairs":[["a","b"],["c","d"],["e","f"]],
@@ -61,7 +81,8 @@ class ComparisonTests(unittest.TestCase):
         cal={"method":"sol","known":["a","b","c"],"verification":{}}
         fits={f"known_{i}":{"kind":kind} for i,kind in enumerate(("open","short","load"))}
         a=Network([0,0])
-        ar=dict(source_sha256={k:k for k in fits},target_ohms=50.)
+        ar=dict(source_sha256={k:k for k in fits},target_ohms=50.,
+                verification=dict(rows=[{"status":"pass"},{"status":"uncompared"}],max_abs_delta=0.))
         solve.return_value=(a,ar)
         fit.side_effect=[(None,dict(source_sha256=k,referenceZ0=50.,accepted=False)) for k in fits]
         result=run(dict(calibration=cal,fits=fits,max_calibration_delta=0.01))
