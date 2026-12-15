@@ -318,6 +318,7 @@ def solve(config, base_dir=None):
         return [load(p, count, f"{prefix}{i}",known) for i,p in enumerate(paths)]
 
     kwargs = {}
+    indirect_switch_quality=None
     reflection_quality=None
     reflection_valid=np.ones(len(dut),dtype=bool)
     reference_mode='characterized-constant-real'
@@ -330,7 +331,7 @@ def solve(config, base_dir=None):
             kwargs["isolation"] = load(iso["path"], 2, "isolation")
         if method not in ("solt",):
             sw = config["switch_terms"]
-            allowed_switch_states=("measured","resolved-before-import","explicit-zero") if method=="solr" else ("measured","resolved-before-import")
+            allowed_switch_states=("measured","indirect-reciprocal","resolved-before-import","explicit-zero") if method=="solr" else ("measured","indirect-reciprocal","resolved-before-import")
             require(sw["state"] in allowed_switch_states,
                     "Explicit switch-term state required")
             if sw["state"]=="explicit-zero":
@@ -339,8 +340,24 @@ def solve(config, base_dir=None):
             if sw["state"] == "measured":
                 kwargs["switch_terms"] = (load(sw["forward"], 1, "switch_forward"),
                                           load(sw["reverse"], 1, "switch_reverse"))
+            if sw["state"]=="indirect-reciprocal":
+                require(set(sw)=={"state","estimation"} and iso["state"]=="explicit-zero",
+                        "Indirect switch terms require explicit zero isolation and a reciprocal-device estimation job")
+                from estimate_switch_terms import estimate
+                estimation=sw["estimation"]
+                # The estimates must be derived from original reciprocal
+                # measurements, never from a DUT or corrected data chosen by residual.
+                require(isinstance(estimation,dict),"Explicit switch estimation settings required")
+                terms,indirect_switch_quality=estimate(estimation,base_dir)
+                require(terms is not None,"Indirect switch-term estimation refused on original grid")
+                require(all(np.array_equal(t.f,original.f) and np.all(t.z0==z) for t in terms),
+                        "Indirect switch estimate original grid/reference mismatch")
+                for i,h in enumerate(indirect_switch_quality["source_sha256"]):
+                    require(h!=source["dut"],"DUT bytes must not be used to estimate switch terms")
+                    source[f"switch_reciprocal_{i}"]=h
+                kwargs["switch_terms"]=tuple(t[indices] for t in terms)
             require(not (iso["state"] == "measured" and sw["state"] != "measured"),
-                    "Measured raw isolation requires raw switch-term state")
+                    "Measured raw isolation requires directly measured switch-term state")
         else:
             require(iso["state"] != "resolved-before-import",
                     "12-term SOLT requires raw directional data or explicit zero isolation")
@@ -683,6 +700,10 @@ def solve(config, base_dir=None):
                   scope="Engineering library execution only; no independent physical qualification")
     if kit_provenance is not None:
         report["candidate_kit_provenance"]=kit_provenance
+    if indirect_switch_quality is not None:
+        # Keep the original estimation grid and conditioning evidence even
+        # when calibration selects a band. Never relabel as direct measurement.
+        report["indirect_switch_estimation"]=indirect_switch_quality
     if method=="solt":
         # Retain declared acquisition conditions with the numerical result.
         # Structural zeros in S1P reflect pairs are not leakage observations.
