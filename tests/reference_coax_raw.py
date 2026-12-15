@@ -142,6 +142,60 @@ with tempfile.TemporaryDirectory() as tmp:
   a,b=mature_solve(cfg);np.testing.assert_allclose(a.s[:,0,0],refs[:,0,port-1],rtol=1e-8,atol=1e-10)
   assert all(b['valid']);independent_terms=[mobius_solve(known[i],meas[i,:,port-1]) for i in range(len(common))]
   native['sol_p'+str(port)]=dict(points=len(a),max_reference_difference=float(np.max(abs(a.s[:,0,0]-refs[:,0,port-1]))),coefficient_max_delta=compare_coefficients(b,sol_calibrations[port-1]),independent_wave_coefficient_delta=compare_wave_coefficients(b,independent_terms,1))
+ # Verify the comparison tool on real excluded characterized reflection
+ # standards. Two ports x two separate physical holdouts, fixed settings
+ # chosen before DUT comparison. The trial offset is NOT manufacturer data.
+ from compare_kit_calibration import run as compare_kit
+ subprocess.run([sys.executable,'-m','unittest','discover','-s',str(ROOT/'tools'),
+                 '-p','test_compare_kit_calibration.py'],cwd=ROOT,check=True)
+ kit_trials=[]
+ selected_grid=common[(common>=1e8)&(common<=6e9)]
+ assert len(selected_grid)>=8
+ band=[float(selected_grid[0]),float(selected_grid[-1])]
+ holdout_names=['MISMATCH_FEMALE_ZVZ429_1319.1360.00_101170.s1p',
+                'OFFSET_SHORT_FEMALE_ZVZ429_1319.1347.00_101183.s1p']
+ for h,holdout_name in enumerate(holdout_names):
+  for port in (1,2):
+   role='KitHoldout'+str(h)+'P'+str(port)
+   write_source(role,verification[:,h,port-1,None,None])
+   cfg_kit=dict(method='sol',dut=sp(role),
+        measured=[sp('Measured'+r+'P'+str(port)) for r in ['Short','Load','Open']],
+        known=[str(Path(tmp)/k) for k in keys],known_grid='exact-subset',
+        band_hz=band,known_standard_evidence='Published characterized METAS SRM standards',
+        reference_plane_evidence='Original measured connector reference',
+        verification=dict(reference=str(Path(tmp)/holdout_name),grid_policy='exact-overlap',
+            characterization_evidence='Published characterized excluded reflection standard',
+            reference_plane_evidence='Original connector reference; physical plane equivalence not independently certified',
+            max_abs_s_error=0.01))
+   fits={}
+   for j,kind in enumerate(('short','load','open')):
+    fits['known_'+str(j)]=dict(kind=kind,source=str(Path(tmp)/keys[j]),
+        characterization_evidence='Published METAS characterized standard',
+        reference_plane_evidence='Published connector reference',
+        band_hz=band,max_abs_s_error=0.01,
+        offset_ps_loss_gohm_s_z0=[19.,0.5,50.],
+        fixed_offset_evidence='Research trial from existing reference_kit_fit.py; NOT independently established physical offset')
+    if kind!='load':fits['known_'+str(j)]['order']=3
+   trial=compare_kit(dict(calibration=cfg_kit,fits=fits,max_calibration_delta=0.01))
+   trial['holdout_name']=holdout_name;trial['port']=port
+   trial['scope']='Research trial offset only; distinct characterized reflection holdout; no manufacturer parameter or physical qualification claim'
+   assert trial['status'] in ('pass','fit-refused','comparison-failed')
+   assert trial['physical_qualification'] is False
+   assert trial['data_based']['verification']['compared']>0
+   if trial['coefficient_based'] is not None:
+    assert trial['comparison']['points']==len(selected_grid)
+    assert trial['coefficient_based']['verification']['reference_sha256']==trial['data_based']['verification']['reference_sha256']
+   kit_trials.append(trial)
+ kit_report=dict(revision=REV,files=meta,band_hz=band,trials=kit_trials,
+                 scope='Actual published raw measurements; predeclared research model; all refusals retained')
+ (out/'coax-kit-calibration-comparison.json').write_text(json.dumps(kit_report,indent=2,allow_nan=False))
+ print(json.dumps(dict(dataset='coax measured Cal Kit calibration comparison',cases=[
+     dict(port=t['port'],holdout=t['holdout_name'],status=t['status'],
+          fits={k:v['accepted'] for k,v in t['fit_reports'].items()},
+          data_based_max=t['data_based']['verification']['max_abs_delta'],
+          coefficient_based_max=t['coefficient_based']['verification']['max_abs_delta'] if t['coefficient_based'] else None,
+          comparison_max=t['comparison']['max_abs_delta'] if t['comparison'] else None)
+     for t in kit_trials])),flush=True)
  cfg=dict(method='solt',dut=str(Path(tmp)/'Dut.s2p'),reflect_input='separate-s1p',known_grid='exact-subset',
           measured_reflect_pairs=[[sp('Measured'+r+'P'+str(p)) for p in (1,2)] for r in ['Short','Load','Open']],
           known_reflect_pairs=[[str(Path(tmp)/k)]*2 for k in keys],
