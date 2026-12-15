@@ -92,6 +92,21 @@ def validate_sources(config,folder):
     elif "reciprocal_devices" in config:
         switch_estimation(config)
         script="estimate_switch_terms.py"
+    elif "line_pair_method" in config:
+        descriptor(config["dut"],4)
+        ports=config.get("measured_standard_ports",2)
+        require(type(ports) is int and ports in (2,4),"Invalid line observation port count")
+        pairs=config["line_pairs"]
+        require(isinstance(pairs,dict) and set(pairs)=={"1-2","1-3","1-4"},"Explicit common-port line pairs required")
+        for p in pairs.values():
+            group(p["lines"],ports)
+            descriptor(p["reflect"],ports)
+        sw=config["switch_terms_by_port"]
+        require(isinstance(sw,dict) and set(sw)=={"1","2","3","4"},"Four explicit switch terms required")
+        for source in sw.values():descriptor(source,1)
+        if config["isolation"]["state"]=="measured":descriptor(config["isolation"]["source"],4)
+        if "verification" in config:descriptor(config["verification"]["reference"],4)
+        script="multiport_line.py"
     elif "pairs" in config:
         descriptor(config["dut"],4)
         require(isinstance(config["pairs"],dict) and set(config["pairs"])=={"1-2","1-3","1-4"},"Explicit common-port pairs required")
