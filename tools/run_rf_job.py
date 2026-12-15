@@ -104,12 +104,73 @@ def validate_sources(config,folder):
     return script
 
 
+def unpack_job_bundle(bundle, destination):
+    """Unpack only a bounded, hashed manifest and original SnP basenames.
+    Stage in a temporary directory, publish only after source preflight."""
+    import struct
+    import tempfile
+    bundle=Path(bundle);destination=Path(destination)
+    require(not destination.exists() and not destination.is_symlink(),"Bundle destination already exists")
+    require(bundle.is_file() and bundle.stat().st_size<=76+256*1024+256*1024*1024,"Invalid bundle size")
+    with bundle.open("rb") as stream:
+        header=stream.read(76)
+        require(len(header)==76 and header[:8]==b"RFSJOB01","Invalid RF Studio bundle header")
+        size=struct.unpack("<I",header[8:12])[0]
+        require(0<size<=256*1024,"Invalid bundle metadata length")
+        raw=stream.read(size)
+        require(len(raw)==size and hashlib.sha256(raw).hexdigest().encode("ascii")==header[12:],"Bundle metadata hash mismatch")
+        meta=json.loads(raw.decode("utf-8"))
+        require(isinstance(meta,dict) and set(meta)=={"version","job","sources"} and meta["version"]==1,"Invalid bundle metadata")
+        entries=meta["sources"];job=meta["job"]
+        require(isinstance(entries,list) and 1<=len(entries)<=100 and isinstance(job,dict),"Invalid bundle source list")
+        job_bytes=json.dumps(job,ensure_ascii=False,allow_nan=False).encode("utf-8")
+        require(len(job_bytes)<=128*1024,"Job manifest too large")
+        expected=set()
+        def visit(v,depth=0):
+            require(depth<=32,"Invalid job nesting")
+            if isinstance(v,list):
+                for x in v:visit(x,depth+1)
+            elif isinstance(v,dict):
+                if "path" in v and "sha256" in v:
+                    require(set(v)=={"path","sha256"} and isinstance(v["path"],str) and isinstance(v["sha256"],str),"Invalid source descriptor")
+                    expected.add((v["path"],v["sha256"]))
+                else:
+                    for x in v.values():visit(x,depth+1)
+        visit(job)
+        seen=set();actual=set();total=0
+        with tempfile.TemporaryDirectory(dir=destination.parent,prefix=".rf-job-") as stage:
+            folder=Path(stage)/"sources";folder.mkdir()
+            for item in entries:
+                require(isinstance(item,dict) and set(item)=={"path","sha256","length"},"Invalid bundle entry")
+                name=item["path"];digest=item["sha256"];length=item["length"]
+                require(isinstance(name,str) and 0<len(name)<=240 and name==name.strip()
+                    and re.fullmatch(r'[^<>:"/\\|?*\x00-\x1f]+',name)
+                    and not re.match(r"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])\.",name,re.I)
+                    and re.search(r"\.s[124]p$",name,re.I),"Invalid bundle source basename")
+                require(isinstance(digest,str) and re.fullmatch(r"[a-f0-9]{64}",digest),"Invalid bundle source hash")
+                require(type(length) is int and 0<length<=32*1024*1024,"Invalid bundle source length")
+                total+=length
+                require(total<=256*1024*1024 and name.casefold() not in seen,"Duplicate or oversized bundle sources")
+                seen.add(name.casefold());actual.add((name,digest))
+                require((name,digest) in expected,"Unexpected bundle source")
+                data=stream.read(length)
+                require(len(data)==length and hashlib.sha256(data).hexdigest()==digest,"Bundle source hash mismatch")
+                (folder/name).write_bytes(data)
+            require(actual==expected and not stream.read(1),"Missing sources or trailing bundle bytes")
+            validate_sources(job,folder)
+            (folder/"job.json").write_bytes(job_bytes)
+            folder.rename(destination)
+    return destination/"job.json"
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest",type=Path)
     parser.add_argument("output_directory",type=Path,nargs="?")
     args=parser.parse_args()
     manifest=args.manifest.resolve(strict=True)
+    if manifest.suffix.lower()==".rfjob":
+        manifest=unpack_job_bundle(manifest,manifest.with_name(manifest.stem+"-sources"))
     require(manifest.is_file() and manifest.stat().st_size<=128*1024,"Manifest too large or invalid")
     config=json.loads(manifest.read_text(encoding="utf-8"))
     script=validate_sources(config,manifest.parent)
