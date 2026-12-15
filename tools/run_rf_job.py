@@ -55,6 +55,10 @@ def validate_sources(config,folder):
         for pair in v:
             require(isinstance(pair,list) and len(pair)==2,"Invalid reflect pair")
             group(pair,1)
+    def switch_estimation(c):
+        group(c["reciprocal_devices"],2)
+        if "direct_verification" in c:
+            for k in ("forward","reverse"):descriptor(c["direct_verification"][k],1)
     def calibration(c):
         require(isinstance(c,dict) and c.get("method") in METHODS and "candidate_kit" not in c,"Unsupported browser calibration job")
         method=c["method"];ports=1 if method=="sol" else 2
@@ -73,7 +77,7 @@ def validate_sources(config,folder):
         if c.get("switch_terms",{}).get("state")=="measured":
             for key in ("forward","reverse"):descriptor(c["switch_terms"][key],1)
         elif c.get("switch_terms",{}).get("state")=="indirect-reciprocal":
-            group(c["switch_terms"]["estimation"]["reciprocal_devices"],2)
+            switch_estimation(c["switch_terms"]["estimation"])
         if "verification" in c:descriptor(c["verification"]["reference"],ports)
     def standard(c):
         require(isinstance(c,dict) and c.get("kind") in KINDS,"Invalid standard job")
@@ -86,7 +90,7 @@ def validate_sources(config,folder):
         for c in config["fits"].values():standard(c)
         script="compare_kit_calibration.py"
     elif "reciprocal_devices" in config:
-        group(config["reciprocal_devices"],2)
+        switch_estimation(config)
         script="estimate_switch_terms.py"
     elif "pairs" in config:
         descriptor(config["dut"],4)
