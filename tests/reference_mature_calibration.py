@@ -209,6 +209,37 @@ with tempfile.TemporaryDirectory() as td:
             entry_model=rf.Network(str(next(entry_out.glob("verified-entered-model.s?p"))))
             qri=np.asarray(q["modeled_ri"])
             np.testing.assert_allclose(entry_model.s,qri[...,0]+1j*qri[...,1],rtol=1e-8,atol=1e-10)
+            # Return native results to the same current Web settings.
+            entry_result_file=entry_out/"instrument-entry-verification.json"
+            page.locator("#kitEntryImport").set_input_files(str(entry_result_file))
+            page.wait_for_function("document.querySelector('#kitEntryStatus').textContent.includes('已重新核對') && !document.querySelector('main > .bar').inert")
+            assert page.locator("#kitEntryModel").is_enabled()
+            assert str(entry_result["points"]) in page.locator("#kitEntryResult").text_content()
+            assert page.locator("#kitEntryPlot svg").count()>0
+            with page.expect_download(timeout=60000) as ev:page.locator("#kitEntryModel").click()
+            web_model_path=tmp/("web-entry-model.s"+str(entry_model.nports)+"p")
+            web_model_path.write_bytes(Path(ev.value.path()).read_bytes())
+            web_entry=rf.Network(str(web_model_path))
+            np.testing.assert_array_equal(web_entry.f,entry_model.f)
+            np.testing.assert_allclose(web_entry.s,entry_model.s,rtol=1e-8,atol=1e-10)
+            # Metadata and RI tampering must not enable an export.
+            for label,changed in (
+                ("summary",dict(entry_result,passed_points=0)),
+                ("source",dict(entry_result,source_sha256="0"*64)),
+                ("row",dict(entry_result,rows=[dict(entry_result["rows"][0],max_abs_error=123.)]+entry_result["rows"][1:]))):
+                corrupt=tmp/("entry-corrupt-"+label+".json")
+                corrupt.write_text(json.dumps(changed,allow_nan=False),encoding="utf-8")
+                page.locator("#kitEntryImport").set_input_files(str(corrupt))
+                page.wait_for_function("document.querySelector('#kitEntryStatus').textContent.includes('mismatch') && !document.querySelector('main > .bar').inert")
+                assert page.locator("#kitEntryModel").is_disabled()
+            page.locator("#kitEntryImport").set_input_files(str(entry_result_file))
+            page.wait_for_function("document.querySelector('#kitEntryStatus').textContent.includes('已重新核對') && !document.querySelector('main > .bar').inert")
+            assert page.locator("#kitEntryModel").is_enabled()
+            page.locator("#kitEntryEvidence").fill("changed evidence")
+            assert page.locator("#kitEntryModel").is_disabled()
+            page.locator("#kitEntryImport").set_input_files(str(entry_result_file))
+            page.wait_for_function("document.querySelector('#kitEntryStatus').textContent.includes('evidence mismatch') && !document.querySelector('main > .bar').inert")
+            assert page.locator("#kitEntryModel").is_disabled()
             # Blank evidence is refused before download; edits remain explicit.
             page.locator("#kitEntryEvidence").fill("")
             page.locator("#kitEntryJob").click()
