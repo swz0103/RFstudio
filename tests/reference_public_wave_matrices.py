@@ -51,6 +51,10 @@ def run(name,pin,folder):
     np.testing.assert_array_equal(result.f,nets[pairs[0][0]].f)
     np.testing.assert_allclose(result.s,reference,rtol=1e-11,atol=1e-12)
     np.testing.assert_allclose(report["repeat_rms_by_frequency"],rms,rtol=1e-9,atol=1e-12)
+    singular=np.stack([np.linalg.svd(nets[a].s,compute_uv=False) for a,b in pairs])
+    expected_rcond=(singular[...,1]/singular[...,0]).min(axis=0)
+    np.testing.assert_allclose(report["minimum_rcond_by_frequency"],expected_rcond,rtol=1e-12)
+    refused(dict(config,minimum_rcond=1e-30),folder)
     assert report["repeats"]==25 and not report["physical_qualification"] and not report["absolute_calibration_verified"]
     assert report["source_sha256"]==[dict(incident=descriptors[a]["sha256"],reflected=descriptors[b]["sha256"]) for a,b in pairs]
     # Exercise fail-closed paths on actual original files, not synthesized networks.
@@ -62,7 +66,7 @@ def run(name,pin,folder):
     refused(dict(config,minimum_rcond=threshold),folder)
     manifest=folder/"job.json";manifest.write_text(json.dumps(config),encoding="utf-8")
     dest=folder/"output"
-    subprocess.run([sys.executable,str(ROOT/"tools/convert_wave_matrices.py"),str(manifest),str(dest)],check=True)
+    subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(manifest),str(dest)],check=True)
     saved=rf.Network(str(dest/"wave-ratio-mean.s2p"))
     np.testing.assert_array_equal(saved.s,result.s)
     np.testing.assert_array_equal(saved.f,result.f)
