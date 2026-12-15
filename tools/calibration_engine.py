@@ -104,7 +104,7 @@ def reflection_identifiability(measured, ideals, ports, n_thrus=0, minimum=None)
                       scope="Numerical identifiability only; not measurement uncertainty or physical accuracy")
 
 
-def standard_reconstruction(cal, measured, ideals, ports, n_thrus=0, maximum=None):
+def standard_reconstruction(cal, measured, ideals, ports, n_thrus=0, maximum=None, reflect_only=False):
     """Forward reconstruction in the measured domain. These are fitted
     standards, never held-out validation. SOLT reflect cross channels are not
     fitted observations and are excluded; actual Thru uses all four elements."""
@@ -114,12 +114,13 @@ def standard_reconstruction(cal, measured, ideals, ports, n_thrus=0, maximum=Non
     for index,(actual,known) in enumerate(zip(measured,ideals)):
         predicted=cal.embed(known).s
         delta=np.abs(predicted-actual.s)
-        channels=delta if ports==1 or index>=len(measured)-n_thrus else np.diagonal(delta,axis1=1,axis2=2)
+        full_matrix=ports==1 or (not reflect_only and index>=len(measured)-n_thrus)
+        channels=delta if full_matrix else np.diagonal(delta,axis1=1,axis2=2)
         finite=np.isfinite(channels).reshape(len(actual),-1).all(axis=1)
         peak=np.max(channels.reshape(len(actual),-1),axis=1)
         accepted=finite if limit is None else finite&(peak<=limit)
         valid &= accepted
-        rows.append(dict(standard_index=index,channels="full-matrix" if ports==1 or index>=len(measured)-n_thrus else "driven-reflections-only",
+        rows.append(dict(standard_index=index,channels="full-matrix" if full_matrix else "driven-reflections-only",
                          max_abs_delta=[float(v) if ok else None for v,ok in zip(peak,finite)],valid=accepted.tolist()))
     return valid,dict(max_abs_s_error=limit,standards=rows,
                       scope="In-sample forward reconstruction; not independent DUT verification")
@@ -500,9 +501,7 @@ def solve(config, base_dir=None):
         if method=="solr":
             # The approximate Thru is not a characterized standard. Check
             # only the known disconnected reflect channels in reconstruction.
-            standard_valid,standard_quality=standard_reconstruction(cal,measured[:-1],ideals[:-1],2,0)
-            # standard_reconstruction with zero throughs treats every
-            # disconnected reflect as a driven reflection observation.
+            standard_valid,standard_quality=standard_reconstruction(cal,measured[:-1],ideals[:-1],2,0,reflect_only=True)
             solved=cal.apply_cal(measured[-1]).s
             phase_est=ideals[-1].s[:,1,0]
             transmission=solved[:,1,0]
