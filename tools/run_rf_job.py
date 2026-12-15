@@ -83,6 +83,17 @@ def validate_sources(config,folder):
         calibration(config["calibration"])
         for c in config["fits"].values():standard(c)
         script="compare_kit_calibration.py"
+    elif "pairs" in config:
+        descriptor(config["dut"],4)
+        require(isinstance(config["pairs"],dict) and set(config["pairs"])=={"1-2","1-3","1-4"},"Explicit common-port pairs required")
+        for pair in config["pairs"].values():
+            require(set(pair)=={"measured","known"},"Expected known and measured pair standards")
+            for family in pair.values():
+                require(set(family)=={"open","short","load","thru"},"Expected complete OSLT pair")
+                for source in family.values():descriptor(source,2)
+        if config["isolation"]["state"]=="measured":descriptor(config["isolation"]["source"],4)
+        if "verification" in config:descriptor(config["verification"]["reference"],4)
+        script="multiport_solt.py"
     elif "method" in config:
         calibration(config);script="calibration_engine.py"
     elif "kind" in config:
