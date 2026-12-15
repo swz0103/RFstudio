@@ -463,6 +463,32 @@ with tempfile.TemporaryDirectory() as tmp:
       elapsed_seconds=rec['elapsed_seconds'])
  print(json.dumps(dict(dataset='coax measured SOLT hybrid Load repeatability',
      all_coefficients=summarize_repeat(repeat_trial),hybrid_loads=summarize_repeat(hybrid_repeat))),flush=True)
+ # Two-port Thru repeat is nearly insensitive to Load retention in the
+ # preceding experiment. Isolate whole standard types (both physical ports
+ # together) to identify other error sources without selecting on DUT.
+ type_trials=[]
+ groups=[('short',['known_reflect_pairs_0_p1','known_reflect_pairs_0_p2']),
+         ('load',['known_reflect_pairs_1_p1','known_reflect_pairs_1_p2']),
+         ('open',['known_reflect_pairs_2_p1','known_reflect_pairs_2_p2']),
+         ('thru',['known_thru_0'])]
+ for kind,replaced in groups:
+  retained=[k for k in trial_fits if k not in replaced]
+  single=compare_kit(dict(calibration=trial_cfg,
+      fits={k:v for k,v in trial_fits.items() if k in replaced},
+      data_based_roles=retained,max_calibration_delta=0.01,
+      repeatability=repeat_settings))
+  assert single['data_based']['source_sha256']==repeat_trial['data_based']['source_sha256']
+  assert single['repeatability']['data_based']==repeat_trial['repeatability']['data_based']
+  assert set(single['fit_reports'])==set(replaced)
+  if single['coefficient_based'] is not None:
+   for role in retained:
+    assert single['coefficient_based']['source_sha256'][role]==single['data_based']['source_sha256'][role]
+  type_trials.append(dict(kind=kind,replaced_roles=replaced,result=single))
+ (out/'coax-kit-solt-standard-type-impact.json').write_text(json.dumps(dict(
+     revision=REV,files=meta,band_hz=band,cases=type_trials,
+     scope='Predeclared substitutions by standard type on same physical Thru repeat; not independent DUT or additive errors'),indent=2,allow_nan=False))
+ print(json.dumps(dict(dataset='coax measured SOLT standard type impact',
+     cases=[dict(kind=c['kind'],**summarize_repeat(c['result'])) for c in type_trials])),flush=True)
  a,b=mature_solve(cfg);assert all(b['valid'])
  assert b['directional_measurement_evidence']==cfg['directional_measurement_evidence']
  obs=b['isolation_observation']
