@@ -33,15 +33,62 @@ export function initSoltCalibration(access:Access):()=>void{
  const verifyProof=localField('soltLocalVerifyEvidence','獨立 DUT 特性量測證據'),verifyPlaneProof=localField('soltLocalVerifyPlane','DUT 參考平面一致證據');
  const localExport=document.createElement('button');localExport.id='soltLocalJob';localExport.type='button';localExport.textContent='匯出 scikit-rf 本機 SOLT 工作檔';local.append(localExport);
  const localNote=document.createElement('p');localNote.textContent='將 JSON 與原始量測檔放同一資料夾，以本機成熟求解器運算；不會上傳量測檔。';local.append(localNote);verifyFields.after(local);
- localExport.onclick=()=>{try{
+ const bandStart=localField('soltLocalBandStartGHz','本機選定頻帶起點 (GHz；選填)'),bandStop=localField('soltLocalBandStopGHz','本機選定頻帶終點 (GHz；選填)');for(const q of [bandStart,bandStop]){q.type='number';q.step='any';}
+ const buildNativeJob=()=>{
   if(buttons.some(b=>b.disabled)||standard.value!=='known')throw Error('本機 SOLT 需要完整已知標準件');
   const src=localJobSources(access.sources()),file=(id:string)=>src(select(id).value,oneIds.includes(id)?1:2),sep=reflect.value==='separate';
-  const common={method:'solt',known_grid:knownGrid.value,reflect_input:sep?'separate-s1p':'paired-s2p',n_thrus:1,dut:file('soltDut'),isolation:iso.value==='measured'?{state:'measured',path:file('soltIsolation')}:{state:'explicit-zero'},known_standard_evidence:localJobEvidence(knownProof.value,'characterized standard evidence'),reference_plane_evidence:localJobEvidence(planeProof.value,'reference plane evidence'),directional_measurement_evidence:localJobEvidence(rawProof.value,'directional measurement evidence')};
+  if(!!bandStart.value.trim()!==!!bandStop.value.trim())throw Error('頻帶須同時提供起訖值');
+  const band=bandStart.value.trim()?{band_hz:[Number(bandStart.value)*1e9,Number(bandStop.value)*1e9]}:{};
+  if(band.band_hz&&(!band.band_hz.every(Number.isFinite)||band.band_hz[0]<0||band.band_hz[0]>band.band_hz[1]))throw Error('頻帶起訖值無效');
+  const common={...band,method:'solt',known_grid:knownGrid.value,reflect_input:sep?'separate-s1p':'paired-s2p',n_thrus:1,dut:file('soltDut'),isolation:iso.value==='measured'?{state:'measured',path:file('soltIsolation')}:{state:'explicit-zero'},known_standard_evidence:localJobEvidence(knownProof.value,'characterized standard evidence'),reference_plane_evidence:localJobEvidence(planeProof.value,'reference plane evidence'),directional_measurement_evidence:localJobEvidence(rawProof.value,'directional measurement evidence')};
   const verification=localVerify.checked?{verification:{reference:file('soltVerifyReference'),grid_policy:verifyGrid.value,max_abs_s_error:Number(verifyLimit.value),characterization_evidence:localJobEvidence(verifyProof.value,'independent DUT characterization'),reference_plane_evidence:localJobEvidence(verifyPlaneProof.value,'matching DUT plane')}}:{};
   if(localVerify.checked&&(!verifyLimit.value.trim()||!Number.isFinite(Number(verifyLimit.value))||Number(verifyLimit.value)<=0))throw Error('Explicit DUT verification tolerance required');
   const job=sep?{...common,...verification,measured_reflect_pairs:pairs.map(p=>p.map(file)),known_reflect_pairs:knownPairs.map(p=>p.map(file)),measured_thrus:[file('soltMeasuredThru')],known_thrus:[file('soltKnownThru')]}:{...common,...verification,measured:measuredIds.slice(0,4).map(file),known:knownIds.map(file)};
-  download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'solt-local-job.json');status.textContent='本機 SOLT 工作檔已匯出；原始檔 SHA-256 將於求解前核對';
- }catch(e){status.textContent=e instanceof Error?e.message:String(e);}};
+  return job;
+ };
+ localExport.onclick=()=>{try{const job=buildNativeJob();download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'solt-local-job.json');status.textContent='本機 SOLT 工作檔已匯出；原始檔 SHA-256 將於求解前核對';}catch(e){status.textContent=(e as Error).message;}};
+ // Explicit hybrid standard assignment; all entered values are evaluated
+ // by the native comparison against the same source bytes, never refitted.
+ const comparePanel=document.createElement('section');comparePanel.className='analysis-fields';
+ const heading=document.createElement('h3');heading.textContent='SOLT 原廠係數／原始標準件比較（本機）';comparePanel.append(heading);
+ const note=document.createElement('p');note.textContent='獨立 S1P 反射標準件模式；七個角色可分別保留原始 SnP 或指定輸入值工作檔。必須明示獨立 DUT 驗證，不能以同一 Thru 重測代替。';comparePanel.append(note);
+ const entryRoles=[...knownPairs.flatMap((pair,i)=>pair.map((id,j)=>({id,role:'known_reflect_pairs_'+i+'_p'+(j+1),kind:['short','load','open'][i],ports:1 as const,label:['Short','Load','Open'][i]+' P'+(j+1)}))),{id:knownIds[3],role:'known_thru_0',kind:'thru',ports:2 as const,label:'Thru'}];
+ const entryJobs=new Map<string,Record<string,unknown>>(),entryMessages=new Map<string,HTMLElement>();
+ let entryRevision=0;
+ const resetEntries=()=>{entryRevision++;entryJobs.clear();for(const msg of entryMessages.values())msg.textContent='保留原始資料';};
+ for(const r of entryRoles){
+  const label=document.createElement('label');label.textContent=r.label+'：VNA 輸入值工作檔（選填）';
+  const file=document.createElement('input');file.type='file';file.accept='.json,application/json';file.id='soltEntryJob_'+r.role;label.append(file);comparePanel.append(label);
+  const msg=document.createElement('p');msg.textContent='保留原始資料';entryMessages.set(r.role,msg);comparePanel.append(msg);
+  const remove=document.createElement('button');remove.type='button';remove.textContent='保留原始 '+r.label;remove.onclick=()=>{entryRevision++;entryJobs.delete(r.role);file.value='';msg.textContent='保留原始資料';};comparePanel.append(remove);
+  file.onchange=()=>{const f=file.files?.[0];file.value='';if(!f)return;void access.run(async()=>{entryJobs.delete(r.role);const token=++entryRevision;try{
+   if(f.size>128*1024)throw Error('Entry job exceeds 128 KiB');
+   const raw:unknown=JSON.parse(await f.text());if(token!==entryRevision)return;
+   if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('Invalid entry job');
+   const j=raw as Record<string,unknown>,src=j.source;
+   if(j.kind!==r.kind||!src||typeof src!=='object'||Array.isArray(src)||!j.entries||typeof j.entries!=='object'||Array.isArray(j.entries))throw Error('Entry job standard kind or fields mismatch');
+   const source=localJobSources(access.sources())(select(r.id).value,r.ports);
+   if((src as Record<string,unknown>).sha256!==source.sha256||(src as Record<string,unknown>).path!==source.path)throw Error('Entry job original standard SHA or filename mismatch');
+   entryJobs.set(r.role,j);msg.textContent='已載入輸入值工作檔，尚未驗收';
+  }catch(e){if(token===entryRevision)msg.textContent=(e as Error).message;}});};
+ }
+ const comparisonLimit=document.createElement('input');comparisonLimit.type='number';comparisonLimit.step='any';comparisonLimit.id='soltEntryComparisonLimit';const cl=document.createElement('label');cl.textContent='相較原始標準件校正最大複數差異門檻';cl.append(comparisonLimit);comparePanel.append(cl);
+ const comparisonExport=document.createElement('button');comparisonExport.type='button';comparisonExport.id='soltEntryComparisonJob';comparisonExport.textContent='匯出 SOLT 校正比較工作檔';comparePanel.append(comparisonExport);
+ const comparisonStatus=document.createElement('p');comparisonStatus.id='soltEntryComparisonStatus';comparisonStatus.className='notice';comparePanel.append(comparisonStatus);local.after(comparePanel);
+ comparisonExport.onclick=()=>{try{
+  if(reflect.value!=='separate'||standard.value!=='known'||!localVerify.checked)throw Error('需要獨立 S1P 已知標準件模式與獨立 DUT 驗證');
+  if(!entryJobs.size)throw Error('至少選擇一個輸入值工作檔');
+  const calibration=buildNativeJob(),limit=Number(comparisonLimit.value);
+  if(!comparisonLimit.value.trim()||!Number.isFinite(limit)||limit<=0)throw Error('Invalid comparison tolerance');
+  const fits:Record<string,unknown>={},retained:string[]=[];
+  for(const r of entryRoles){const j=entryJobs.get(r.role);if(!j){retained.push(r.role);continue;}
+   const source=localJobSources(access.sources())(select(r.id).value,r.ports),prior=j.source as Record<string,unknown>;
+   if(prior.sha256!==source.sha256||prior.path!==source.path)throw Error('Entry job original source changed');
+   fits[r.role]=j;
+  }
+  download(new Blob([JSON.stringify({calibration,fits,data_based_roles:retained,max_calibration_delta:limit},null,2)],{type:'application/json'}),'solt-entry-comparison-job.json');
+  comparisonStatus.textContent='已匯出；與原始 SnP 放在同一資料夾，執行 tools/compare_kit_calibration.py；尚未驗收。';
+ }catch(e){comparisonStatus.textContent=(e as Error).message;}};
 
  let signature='',revision=0;const cache=new SoltResultCache();
  function ready(){
@@ -61,9 +108,10 @@ export function initSoltCalibration(access:Access):()=>void{
   get('soltIsolationField').hidden=iso.value!=='measured';
   for(const b of buttons)b.disabled=!validMode||(standard.value==='known'&&!['exact','exact-subset'].includes(knownGrid.value))||(sep?standard.value!=='known':!['ideal','known'].includes(standard.value))||!['measured','explicit-zero'].includes(iso.value)||required.some(id=>!select(id).value);
   localExport.disabled=standard.value!=='known'||buttons.some(b=>b.disabled);
+  comparePanel.hidden=!sep||standard.value!=='known';comparisonExport.disabled=localExport.disabled||!sep;
   verifyButton.disabled=buttons.some(b=>b.disabled)||!verifySource.value||!verifyLimit.value.trim()||!Number.isFinite(Number(verifyLimit.value))||Number(verifyLimit.value)<=0;
  }
- for(const s of [...sources,standard,iso,reflect,knownGrid])s.onchange=()=>{revision++;cache.clear();status.textContent='設定已變更；匯出時重新校正';kitStatus.textContent='設定已變更；儲存前重新驗證標準件';ready();};
+ for(const s of [...sources,standard,iso,reflect,knownGrid])s.onchange=()=>{revision++;cache.clear();if(kitIds.includes(s.id)||s===reflect||s===standard)resetEntries();status.textContent='設定已變更；匯出時重新校正';kitStatus.textContent='設定已變更；儲存前重新驗證標準件';ready();};
  verifySource.onchange=verifyGrid.onchange=verifyLimit.oninput=()=>{revision++;ready();};
  kitPlane.oninput=()=>{revision++;cache.clear();kitStatus.textContent='參考平面註記已變更';ready();};
  const net=(id:string)=>{const n=access.lookup(select(id).value)?.net;if(!n||n.ports!==(oneIds.includes(id)?1:2))throw Error('請選擇有效來源：'+id);return n;};
@@ -84,7 +132,7 @@ export function initSoltCalibration(access:Access):()=>void{
    if(networks.some((n,i)=>!Array.from(select(kitIds[i]).options).some(o=>o.value===n.sourceId)))throw Error('請先匯入全部原始已知標準件');
    reflect.value='separate';standard.value='known';knownGrid.value=q.knownGrid;kitPlane.value=q.referencePlane;
    for(let i=0;i<kitIds.length;i++)select(kitIds[i]).value=networks[i].sourceId;
-   revision++;cache.clear();ready();status.textContent='已還原已知特性；量測與 Isolation 未變更，請確認後重新校正';
+   revision++;cache.clear();resetEntries();ready();status.textContent='已還原已知特性；量測與 Isolation 未變更，請確認後重新校正';
    kitStatus.textContent='已還原 7 個標準件角色；共通精確頻點 '+q.commonExactPoints+'；已重新核對來源及網格';
   }catch(e){kitStatus.textContent=(e as Error).message;}});
  };
@@ -127,6 +175,6 @@ export function initSoltCalibration(access:Access):()=>void{
  return ()=>{
   cache.retain(new Set(access.sources().map(s=>s.id)));
   const available=access.sources().filter(s=>[1,2].includes(access.lookup(s.id)?.net?.ports??0)),next=JSON.stringify(available.map(s=>[s.id,sourceLabel(s),access.lookup(s.id)?.net?.ports]));
-  if(signature!==next){revision++;const priorRef=verifySource.value;verifySource.replaceChildren(new Option('請選擇',''));for(const n of available.filter(s=>access.lookup(s.id)?.net?.ports===2))verifySource.append(new Option(sourceLabel(n),n.id));verifySource.value=Array.from(verifySource.options).some(o=>o.value===priorRef)?priorRef:'';for(const s of sources){const prior=s.value;s.replaceChildren(new Option('請選擇',''));const compatible=available.filter(n=>access.lookup(n.id)?.net?.ports===(oneIds.includes(s.id)?1:2));for(const n of compatible)s.append(new Option(sourceLabel(n),n.id));s.value=compatible.some(n=>n.id===prior)?prior:'';}signature=next;ready();}
+  if(signature!==next){revision++;resetEntries();const priorRef=verifySource.value;verifySource.replaceChildren(new Option('請選擇',''));for(const n of available.filter(s=>access.lookup(s.id)?.net?.ports===2))verifySource.append(new Option(sourceLabel(n),n.id));verifySource.value=Array.from(verifySource.options).some(o=>o.value===priorRef)?priorRef:'';for(const s of sources){const prior=s.value;s.replaceChildren(new Option('請選擇',''));const compatible=available.filter(n=>access.lookup(n.id)?.net?.ports===(oneIds.includes(s.id)?1:2));for(const n of compatible)s.append(new Option(sourceLabel(n),n.id));s.value=compatible.some(n=>n.id===prior)?prior:'';}signature=next;ready();}
  };
 }
