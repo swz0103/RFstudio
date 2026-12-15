@@ -5,10 +5,13 @@ Eq. (22): series R-L. Parallel R-C is the shunt-C / terminating-R
 subset of the NIST StatistiCAL equivalent circuit (publisher URL below).
 No native VNA coefficient mapping is claimed. Fit only characterized S1P.
 """
+import argparse
+import json
+from pathlib import Path
 import numpy as np
 import skrf as rf
 from scipy.optimize import least_squares
-from calibration_engine import require, evidence, positive, read_network, complex_json
+from calibration_engine import require, evidence, positive, read_network, complex_json, write_verified_touchstone
 from characterize_cal_kit import line
 
 REFERENCES={
@@ -100,3 +103,24 @@ def fit_load(config,base_dir=None):
         instrument_entry_status="DATA_BASED_ONLY_NO_NATIVE_MAPPING",
         scope="Passive lumped circuit research hypothesis; fixed offset; interleaved characterization holdout; no DUT-based fitting or physical qualification")
     return rf.Network(frequency=freq,s=modeled,z0=z),report
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("manifest",type=Path)
+    parser.add_argument("output_directory",type=Path)
+    args=parser.parse_args()
+    require(args.manifest.stat().st_size<=128*1024,"Manifest too large")
+    config=json.loads(args.manifest.read_text(encoding="utf-8"))
+    model,report=fit_load(config,args.manifest.resolve().parent)
+    args.output_directory.mkdir(parents=True,exist_ok=False)
+    (args.output_directory/"load-model.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
+    if not report["accepted"]:
+        raise SystemExit("Load circuit model refused; retain original characterized S1P.")
+    # This file represents a fitted network, not the original measurement.
+    # No native instrument coefficients are exported by this research CLI.
+    write_verified_touchstone(model,args.output_directory,"fitted-load-model")
+
+
+if __name__=="__main__":
+    main()
