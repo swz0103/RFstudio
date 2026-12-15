@@ -152,7 +152,7 @@ def export_candidate_kit(cal,all_roles,models,report,destination,base_dir):
 
 
 def run(config,base_dir=None,export_directory=None):
-    require({"calibration","fits","max_calibration_delta"} <= set(config) <= {"calibration","fits","max_calibration_delta","repeatability","diagnose_standard_impact","data_based_roles"},"Explicit comparison manifest required")
+    require({"calibration","fits","max_calibration_delta"} <= set(config) <= {"calibration","fits","max_calibration_delta","repeatability","diagnose_standard_impact","data_based_roles","standard_impact_limits"},"Explicit comparison manifest required")
     cal=copy.deepcopy(config["calibration"])
     repeat=config.get("repeatability")
     require(("verification" in cal) != (repeat is not None),
@@ -169,6 +169,11 @@ def run(config,base_dir=None,export_directory=None):
     plan=[r for r in all_roles if r[0] not in retained]
     diagnose=config.get("diagnose_standard_impact",False)
     require(type(diagnose) is bool,"Explicit boolean impact diagnostic required")
+    impact_limits=config.get("standard_impact_limits",{})
+    require(isinstance(impact_limits,dict) and set(impact_limits)<={r[0] for r in plan},
+            "Impact limits must name explicitly substituted roles")
+    require(not impact_limits or diagnose,"Standard impact limits require explicit individual impact diagnostics")
+    impact_limits={role:positive(value,f"{role} downstream complex S impact limit") for role,value in impact_limits.items()}
     require(not diagnose or len(plan)<=32,"At most 32 individual substitutions per diagnostic run")
     require(isinstance(config["fits"],dict) and set(config["fits"])=={r[0] for r in plan}
             and all(isinstance(v,dict) for v in config["fits"].values()),
@@ -238,13 +243,20 @@ def run(config,base_dir=None,export_directory=None):
                     entry.update(status="solver-refused",diagnostic=str(exc))
                     continue
                 check_source_identity(ar,cr,{role},models,repeat is None)
-                impact=compare_networks(a,ar,c,cr,limit)
+                impact=compare_networks(a,ar,c,cr,impact_limits.get(role,limit))
                 measured=(compare_networks(c,cr,ref,ref_report,repeat_limit)
                           if repeat is not None else cr["verification"])
                 entry.update(status="compared",comparison=impact,
                     reference_summary=verification_summary(measured))
             report["standard_impact"]=dict(cases=diagnostics,
-                scope="One predeclared role replaced at a time; diagnostic only; interactions are not additive and no DUT-based selection")
+                scope="One predeclared role replaced at a time; interactions are not additive and no DUT-based selection")
+            if impact_limits:
+                checks={e["role"]:dict(limit=impact_limits[e["role"]],
+                    status=e["status"],full_pass=bool(e.get("comparison",{}).get("full_pass",False)),
+                    max_abs_delta=e.get("comparison",{}).get("max_abs_delta"))
+                    for e in diagnostics if e["role"] in impact_limits}
+                report["standard_impact_acceptance"]=dict(roles=checks,full_pass=all(v["full_pass"] for v in checks.values()),
+                    scope="Explicit per-role downstream perturbation limit relative to characterized-data baseline; not independent DUT accuracy")
             report["elapsed_seconds"]["standard_impact"]=time.perf_counter()-impact_start
         if not all(fr["accepted"] for fr in report["fit_reports"].values()):
             return report
@@ -267,6 +279,8 @@ def run(config,base_dir=None,export_directory=None):
                 and report["comparison"]["full_pass"] and not (av["full_pass"] and bv["full_pass"]))
             report["status"]="pass" if (ar["verification"]["full_pass"] and br["verification"]["full_pass"]
                                         and report["comparison"]["full_pass"]) else "comparison-failed"
+        if impact_limits and not report["standard_impact_acceptance"]["full_pass"]:
+            report["status"]="standard-impact-failed"
         if export_directory is not None and report["status"]=="pass":
             report["candidate_kit_export"]=export_candidate_kit(cal,all_roles,models,report,export_directory,base_dir)
         return report
