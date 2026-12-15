@@ -205,7 +205,10 @@ with tempfile.TemporaryDirectory() as td:
             np.testing.assert_array_equal(cf,original.f)
             np.testing.assert_array_equal(cs,original.s)
             import skrf.io.citi as citi_io
-            parsed=citi_io.Citi(str(citi_out/"standard-response.cti")).get_network()
+            parsed_networks=citi_io.Citi(str(citi_out/"standard-response.cti")).networks
+            assert len(parsed_networks)==1
+            parsed=parsed_networks[0]
+            assert np.all(parsed.z0==50)
             np.testing.assert_array_equal(parsed.f,original.f)
             np.testing.assert_array_equal(parsed.s,original.s)
             data_report=json.loads((citi_out/"data-based-response.json").read_text(encoding="utf-8"))
