@@ -153,6 +153,7 @@ jobs:
         run: |
           python -m pip install -r tools/requirements-calibration.txt
           python -m pip install --only-binary=:all: --no-deps libvna==0.2.5
+          python tests/reference_indirect_switch_terms.py
           python tests/reference_twelve_term.py
           python tests/reference_public_trl.py
           python tests/reference_tug_heldout.py
