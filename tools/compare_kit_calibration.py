@@ -16,6 +16,7 @@ import numpy as np
 from calibration_engine import require, positive, solve, write_verified_touchstone, read_network, evidence
 from characterize_cal_kit import fit
 from characterize_load_network import fit_load
+from verify_instrument_entries import evaluate as evaluate_entered
 
 
 def roles(cal):
@@ -133,6 +134,7 @@ def export_candidate_kit(cal,all_roles,models,report,destination,base_dir):
             _,verified=read_network(dict(path=filename,sha256=digest),2 if expected=="thru" else 1,stage)
             require(verified==digest,"Export roundtrip hash mismatch")
             records.append(dict(role=role,model=report["standard_model_roles"][role],
+                parameter_source=report["candidate_parameter_sources"][role],
                 source=dict(path=filename,sha256=digest),
                 characterized_source_sha256=report["data_based"]["source_sha256"][role]))
         manifest=dict(schema=1,method=cal["method"],known_grid="exact-subset",
@@ -168,8 +170,11 @@ def run(config,base_dir=None,export_directory=None):
     diagnose=config.get("diagnose_standard_impact",False)
     require(type(diagnose) is bool,"Explicit boolean impact diagnostic required")
     require(not diagnose or len(plan)<=32,"At most 32 individual substitutions per diagnostic run")
-    require(isinstance(config["fits"],dict) and set(config["fits"])=={r[0] for r in plan},
-            "One predeclared fit configuration per non-retained characterized role required")
+    require(isinstance(config["fits"],dict) and set(config["fits"])=={r[0] for r in plan}
+            and all(isinstance(v,dict) for v in config["fits"].values()),
+            "One predeclared fit or entered-value configuration per non-retained characterized role required")
+    require(all(not ("entries" in v and "load_network_model" in v) for v in config["fits"].values()),
+            "Entered values cannot be combined with a research circuit fit")
     start=time.perf_counter()
     a,ar=solve(cal,base_dir)
     elapsed=time.perf_counter()-start
@@ -180,6 +185,8 @@ def run(config,base_dir=None,export_directory=None):
         report["verification_coverage"]={"data_based":verification_summary(ar["verification"]),"coefficient_based":None}
     report["candidate_model_mode"]="hybrid" if retained else "all-coefficient"
     report["standard_model_roles"]={role:("data-based" if role in retained else "coefficient-based") for role,_,_ in all_roles}
+    report["candidate_parameter_sources"]={role:("original-characterization" if role in retained else
+        "explicit-entered-values" if "entries" in config["fits"][role] else "fitted-model") for role,_,_ in all_roles}
     ref=None
     if repeat is not None:
         ref,digest,proof,repeat_limit=repeat_reference(cal,repeat,a,ar,base_dir)
@@ -200,7 +207,9 @@ def run(config,base_dir=None,export_directory=None):
                     f"{role}: standard type mismatch")
             cache_key=json.dumps(fc,sort_keys=True,allow_nan=False)
             if cache_key not in cache:
-                cache[cache_key]=(fit_load if "load_network_model" in fc else fit)(fc,base_dir)
+                # Entered coefficients are evaluated as supplied, not refitted.
+                evaluator=(evaluate_entered if "entries" in fc else fit_load if "load_network_model" in fc else fit)
+                cache[cache_key]=evaluator(fc,base_dir)
             model,fr=cache[cache_key]
             require(fr["source_sha256"]==ar["source_sha256"][role],
                     f"{role}: fit must use exact baseline characterized bytes")
