@@ -745,6 +745,34 @@ with tempfile.TemporaryDirectory() as tmp:
  print(json.dumps(dict(dataset='coax entered coefficients SOLT impact',cases=[
      dict(retained=c['retained'],digits=c['digits'],**summarize_repeat(c['result']))
      for c in entered_solt_trials])),flush=True)
+ # Predeclared per-role complex S engineering budgets, not physical
+ # tolerances. The same measured baseline and fitted Thru are held fixed.
+ # Check that a loose combined comparison cannot hide a local failure.
+ impact_role="known_thru_0"
+ impact_base=dict(calibration=trial_cfg,fits={impact_role:trial_fits[impact_role]},
+     data_based_roles=[k for k in trial_fits if k!=impact_role],
+     max_calibration_delta=.01,repeatability=repeat_settings,diagnose_standard_impact=True)
+ loose_impact=compare_kit(dict(impact_base,standard_impact_limits={impact_role:.01}))
+ strict_impact=compare_kit(dict(impact_base,standard_impact_limits={impact_role:.001}))
+ assert loose_impact["status"]=="repeatability-pass"
+ assert strict_impact["status"]=="standard-impact-failed"
+ assert loose_impact["standard_impact_acceptance"]["full_pass"]
+ assert not strict_impact["standard_impact_acceptance"]["full_pass"]
+ assert strict_impact["comparison"]==loose_impact["comparison"]
+ assert strict_impact["fit_reports"]==loose_impact["fit_reports"]
+ np.testing.assert_array_equal(strict_impact["coefficient_based"]["corrected_ri"],loose_impact["coefficient_based"]["corrected_ri"])
+ assert strict_impact["repeatability"]==loose_impact["repeatability"]
+ for bad in (dict(impact_base,diagnose_standard_impact=False,standard_impact_limits={impact_role:.001}),
+             dict(impact_base,standard_impact_limits={"known_reflect_pairs_1_p1":.001}),
+             dict(impact_base,standard_impact_limits={impact_role:0})):
+  try:compare_kit(bad)
+  except ValueError:pass
+  else:raise AssertionError("Invalid standard impact budget accepted")
+ (out/"coax-kit-standard-impact-budget.json").write_text(json.dumps(dict(
+     loose=loose_impact,strict=strict_impact,physical_qualification=False),indent=2,allow_nan=False))
+ print(json.dumps(dict(dataset="coax measured Thru downstream impact budget",
+     loose=loose_impact["standard_impact_acceptance"],strict=strict_impact["standard_impact_acceptance"],
+     aggregate_comparison_unchanged=True,physical_qualification=False)),flush=True)
  # Two-port Thru repeat is nearly insensitive to Load retention in the
  # preceding experiment. Isolate whole standard types (both physical ports
  # together) to identify other error sources without selecting on DUT.
