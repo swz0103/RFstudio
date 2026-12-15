@@ -156,6 +156,62 @@ def run(folder):
         phase_estimate_error_deg=diagnostics["phase_estimate_error_deg"],
         reciprocity_delta=diagnostics["reciprocity_delta"],
         scope="Measured PCB SOLR with assumed zero switch terms and simulated phase hypothesis; shared TUG-derived known reflects; no independent physical qualification")
+    # Diagnostic only: Marks 12/8-term conversion of the *known-Thru*
+    # SOLT solution. This explicitly uses knowledge SOLR normally lacks.
+    # Never substitute these estimates for independently measured switches.
+    from skrf.calibration import EightTerm
+    from skrf.calibration.calibration import convert_12term_2_8term
+    converted=convert_12term_2_8term(oracle.coefs_12term,redundant_k=True)
+    keys=("forward switch term","reverse switch term")
+    inferred=[np.asarray(converted[k]) for k in keys]
+    assert all(v.shape==(len(f),) and np.isfinite(v).all() for v in inferred)
+    inferred_networks=tuple(rf.Network(frequency=dut.frequency,s=v[:,None,None],z0=50) for v in inferred)
+    k_first=np.asarray(converted["k first"]);k_second=np.asarray(converted["k second"])
+    assert np.isfinite(k_first).all() and np.isfinite(k_second).all()
+    # Hold the actual standard observations, reference plane, and branch
+    # estimate fixed; vary ONLY the switch assumption in UnknownThru.
+    with_switch=UnknownThru(measured=[*measured,thru],ideals=[*known,guess],switch_terms=inferred_networks)
+    with_switch.run()
+    switch_corrected=with_switch.apply_cal(dut)
+    switch_thru=with_switch.apply_cal(thru)
+    # Known-Thru eight-term control with identical inferred switches.
+    eight=EightTerm(measured=[*measured,thru],ideals=[*known,kthru],switch_terms=inferred_networks)
+    eight.run();eight_corrected=eight.apply_cal(dut)
+    # Preserve all outcomes, including worsening or a sign-branch failure.
+    # No DUT-driven selection, threshold relaxation, or physical qualification.
+    def difference(a,b):
+        d=np.abs(a.s-b.s)
+        assert np.isfinite(d).all()
+        return dict(element_max=d.max(axis=0).tolist(),
+                    element_rms=np.sqrt(np.mean(d**2,axis=0)).tolist(),
+                    max=float(d.max()))
+    inferred_phase=np.abs(np.angle(switch_thru.s[:,1,0]/guess.s[:,1,0],deg=True))
+    inferred_reciprocity=np.abs(switch_thru.s[:,1,0]-switch_thru.s[:,0,1])
+    inferred_valid=np.isfinite(inferred_phase)&np.isfinite(inferred_reciprocity)&(inferred_phase<=89.)&(inferred_reciprocity<=1e-8)
+    result["solr_switch_sensitivity"]=dict(
+        source="Marks 12-to-8-term conversion using same characterized Thru as SOLT; not independent switch measurements",
+        reference="https://scikit-rf-official.readthedocs.io/en/latest/skrf/calibration/generated/skrf.calibration.calibration.convert_12term_2_8term.html",
+        points=len(f),inferred_switch_max_magnitude=[float(np.max(abs(v))) for v in inferred],
+        redundant_k_max_delta=float(np.max(abs(k_first-k_second))),
+        characterized_thru_reciprocity_max=float(np.max(abs(kthru.s[:,1,0]-kthru.s[:,0,1]))),
+        inferred_switch_branch_and_reciprocity_valid=int(inferred_valid.sum()),
+        zero_switch_vs_tug=difference(solr_actual,ref),
+        inferred_switch_vs_tug=difference(switch_corrected,ref),
+        inferred_switch_vs_zero=difference(switch_corrected,solr_actual),
+        known_thru_eight_term_vs_tug=difference(eight_corrected,ref),
+        known_thru_eight_term_vs_solt=difference(eight_corrected,actual),
+        inferred_switch_solr_vs_known_thru_eight_term=difference(switch_corrected,eight_corrected),
+        physical_qualification=False,
+        scope="Diagnostic counterfactual on measured PCB data; shared TUG characterization and known-Thru-derived switches; no independent DUT truth or measured switch terms")
+    result["solr_switch_sensitivity_rows"]=[
+        dict(frequency_Hz=float(hz),forward_switch_ri=complex_json(inferred[0][i]),
+            reverse_switch_ri=complex_json(inferred[1][i]),
+            redundant_k_delta=float(abs(k_first[i]-k_second[i])),
+            phase_error_deg=float(inferred_phase[i]),reciprocity_delta=float(inferred_reciprocity[i]),
+            inferred_branch_valid=bool(inferred_valid[i]),zero_switch_ri=complex_json(solr_actual.s[i]),
+            inferred_switch_ri=complex_json(switch_corrected.s[i]),known_thru_eight_term_ri=complex_json(eight_corrected.s[i]))
+        for i,hz in enumerate(f)]
+    print(json.dumps(dict(dataset="PCB SOLR switch sensitivity",**result["solr_switch_sensitivity"])),flush=True)
     # Browser exports the same SOLR job on real PCB measurement sources.
     # Known reflect characterization and phase estimate remain derived
     # references with explicitly declared scope, not independent hardware.
@@ -279,4 +335,4 @@ if __name__=="__main__":
         result=run(tmp)
     out=ROOT/"release"/"public-solt";out.mkdir(parents=True,exist_ok=True)
     (out/"pcb-microstrip-solt-tug-cross-method.json").write_text(json.dumps(result,indent=2,allow_nan=False),encoding="utf-8")
-    print(json.dumps({k:v for k,v in result.items() if k not in ("files","rows")}),flush=True)
+    print(json.dumps({k:v for k,v in result.items() if k not in ("files","rows","solr_switch_sensitivity_rows")}),flush=True)
