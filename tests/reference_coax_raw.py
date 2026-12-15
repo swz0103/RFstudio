@@ -524,6 +524,40 @@ with tempfile.TemporaryDirectory() as tmp:
           isolation={'state':'explicit-zero'},directional_measurement_evidence='Published raw driven reflect and directional thru observations',
           known_standard_evidence='Published characterized METAS SRM standards',
           reference_plane_evidence='Original measured connector reference')
+ # Official response-only CITI export from actual independently
+ # characterized METAS standards; no synthetic uncertainty or fitted data.
+ from export_data_based_response import prepare as prepare_cti,decode_response,PROFILE
+ import hashlib
+ citi_cases=[]
+ for kind,name in zip(("short","load","open","thru"),[*keys,"Thru(ff)_101504.s2p"],strict=True):
+  source_path=Path(tmp)/name
+  source=dict(path=source_path.name,sha256=hashlib.sha256(source_path.read_bytes()).hexdigest())
+  job=dict(profile=PROFILE,kind=kind,source=source,
+      characterization_evidence="Published METAS characterized standard",
+      reference_plane_evidence="Published connector reference",
+      instrument_model="TEST ONLY Keysight PXIe documented profile",
+      firmware="TEST ONLY hardware not checked")
+  payload,cti_report=prepare_cti(job,Path(tmp))
+  original=nets[name];f_citi,s_citi=decode_response(payload,original.nports)
+  np.testing.assert_array_equal(f_citi,original.f)
+  np.testing.assert_array_equal(s_citi,original.s)
+  assert cti_report["source_sha256"]==source["sha256"]
+  assert cti_report["confidence_factor"]=="NOT_PROVIDED" and cti_report["firmware_compatibility"]=="NOT_VERIFIED"
+  assert b"DATA U[" not in payload and b"COVERAGEFACTOR" not in payload
+  manifest_cti=Path(tmp)/("response-"+kind+".json")
+  manifest_cti.write_text(json.dumps(job),encoding="utf-8")
+  dest_cti=Path(tmp)/("response-"+kind+"-output")
+  proc_cti=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(manifest_cti),str(dest_cti)],cwd=ROOT,text=True,capture_output=True)
+  assert proc_cti.returncode==0,(proc_cti.stdout,proc_cti.stderr)
+  assert (dest_cti/"standard-response.cti").read_bytes()==payload
+  assert json.loads((dest_cti/"data-based-response.json").read_text(encoding="utf-8"))==cti_report
+  try:decode_response(payload+b"END\\n",original.nports)
+  except ValueError:pass
+  else:raise AssertionError("Trailing CITI data accepted")
+  citi_cases.append(dict(kind=kind,points=len(f_citi),ports=original.nports,bytes=len(payload),
+      exact_response=True,source_sha256=source["sha256"],firmware_compatibility="NOT_VERIFIED"))
+ (out/"coax-data-based-citi-response.json").write_text(json.dumps(dict(cases=citi_cases,physical_qualification=False),indent=2))
+ print(json.dumps(dict(dataset="METAS characterized CITI response export",cases=citi_cases,physical_qualification=False)),flush=True)
  # Structural floor from original characterized bytes, independent of
  # optimizer and raw DUT. Full published span and three engineering bands.
  characterized_thru=nets['Thru(ff)_101504.s2p']
