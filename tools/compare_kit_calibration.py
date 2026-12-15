@@ -99,7 +99,57 @@ def check_source_identity(baseline,other,replaced,models,independent):
                 "Independent reference changed between runs")
 
 
-def run(config,base_dir=None):
+def export_candidate_kit(cal,all_roles,models,report,destination,base_dir):
+    """Portable engineering standard set, never raw DUT or native VNA kit."""
+    require(report["status"]=="pass" and report["comparison"]["full_pass"],
+            "Independent full selected-grid comparison required for candidate kit export")
+    require("verification_coverage" in report and
+            all(report["verification_coverage"][key]["full_pass"]
+                for key in ("data_based","coefficient_based")),
+            "Independent DUT reference coverage incomplete")
+    destination=Path(destination)
+    require(not destination.exists(),"Candidate kit destination already exists")
+    destination.parent.mkdir(parents=True,exist_ok=True)
+    records=[]
+    with tempfile.TemporaryDirectory(prefix=".kit-stage-",dir=destination.parent) as temp:
+        stage=Path(temp)/"candidate-kit"
+        stage.mkdir()
+        for index,(role,path,expected) in enumerate(all_roles):
+            source=cal
+            for key in path:
+                source=source[key]
+            if role in models:
+                source=models[role]
+            source_path=Path(source["path"] if isinstance(source,dict) else source)
+            if base_dir is not None and not source_path.is_absolute():
+                source_path=Path(base_dir)/source_path
+            payload=source_path.read_bytes()
+            digest=hashlib.sha256(payload).hexdigest()
+            require(digest==report["coefficient_based"]["source_sha256"][role],
+                    f"{role}: candidate bytes changed before export")
+            suffix=".s2p" if expected=="thru" else ".s1p"
+            filename=f"standard-{index:02d}{suffix}"
+            (stage/filename).write_bytes(payload)
+            _,verified=read_network(dict(path=filename,sha256=digest),2 if expected=="thru" else 1,stage)
+            require(verified==digest,"Export roundtrip hash mismatch")
+            records.append(dict(role=role,model=report["standard_model_roles"][role],
+                source=dict(path=filename,sha256=digest),
+                characterized_source_sha256=report["data_based"]["source_sha256"][role]))
+        manifest=dict(schema=1,method=cal["method"],known_grid="exact-subset",
+            standards=records,frequency_Hz=report["data_based"]["frequency_Hz"],
+            original_indices=report["data_based"]["original_indices"],
+            reference_ohms=report["data_based"]["target_ohms"],
+            reference_plane_evidence=cal["reference_plane_evidence"],
+            independent_reference_sha256=report["data_based"]["verification"]["reference_sha256"],
+            physical_qualification=False,
+            scope="Portable candidate standards only, validated on listed selected frequencies; not native VNA kit or independent physical qualification")
+        (stage/"candidate-kit.json").write_text(json.dumps(manifest,indent=2,allow_nan=False),encoding="utf-8")
+        stage.rename(destination)
+    return dict(directory=destination.name,standard_count=len(records),
+                manifest_sha256=hashlib.sha256((destination/"candidate-kit.json").read_bytes()).hexdigest())
+
+
+def run(config,base_dir=None,export_directory=None):
     require({"calibration","fits","max_calibration_delta"} <= set(config) <= {"calibration","fits","max_calibration_delta","repeatability","diagnose_standard_impact","data_based_roles"},"Explicit comparison manifest required")
     cal=copy.deepcopy(config["calibration"])
     repeat=config.get("repeatability")
@@ -208,6 +258,8 @@ def run(config,base_dir=None):
                 and report["comparison"]["full_pass"] and not (av["full_pass"] and bv["full_pass"]))
             report["status"]="pass" if (ar["verification"]["full_pass"] and br["verification"]["full_pass"]
                                         and report["comparison"]["full_pass"]) else "comparison-failed"
+        if export_directory is not None and report["status"]=="pass":
+            report["candidate_kit_export"]=export_candidate_kit(cal,all_roles,models,report,export_directory,base_dir)
         return report
 
 
@@ -215,11 +267,14 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest",type=Path)
     parser.add_argument("output_directory",type=Path)
+    parser.add_argument("--export-candidate-kit",action="store_true",help="Export portable standards only after independent full selected-grid comparison")
     args=parser.parse_args()
     require(args.manifest.stat().st_size<=128*1024,"Manifest too large")
     config=json.loads(args.manifest.read_text(encoding="utf-8"))
-    report=run(config,args.manifest.resolve().parent)
-    args.output_directory.mkdir(parents=True,exist_ok=False)
+    require(not args.output_directory.exists(),"Output directory already exists")
+    report=run(config,args.manifest.resolve().parent,
+               args.output_directory/"candidate-kit" if args.export_candidate_kit else None)
+    args.output_directory.mkdir(parents=True,exist_ok="candidate_kit_export" in report)
     (args.output_directory/"kit-calibration-comparison.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
     if report["status"] not in ("pass","repeatability-pass"):
         raise SystemExit("Comparison not accepted; inspect report")
