@@ -34,6 +34,37 @@ export function initSoltCalibration(access:Access):()=>void{
  const localExport=document.createElement('button');localExport.id='soltLocalJob';localExport.type='button';localExport.textContent='匯出 scikit-rf 本機 SOLT 工作檔';local.append(localExport);
  const localNote=document.createElement('p');localNote.textContent='將 JSON 與原始量測檔放同一資料夾，以本機成熟求解器運算；不會上傳量測檔。';local.append(localNote);verifyFields.after(local);
  const bandStart=localField('soltLocalBandStartGHz','本機選定頻帶起點 (GHz；選填)'),bandStop=localField('soltLocalBandStopGHz','本機選定頻帶終點 (GHz；選填)');for(const q of [bandStart,bandStop]){q.type='number';q.step='any';}
+ const solrPanel=document.createElement('section');solrPanel.className='analysis-fields';
+ const solrTitle=document.createElement('h3');solrTitle.textContent='SOLR / Unknown Thru（本機成熟求解器）';solrPanel.append(solrTitle);
+ const solrNote=document.createElement('p');solrNote.textContent='使用上方六個獨立 S1P 已知／實測反射件、實測 Thru 及 DUT；不使用已知 Thru 欄位。相位近似僅用於分支判定，零 Switch Terms 僅為明示研究假設。';solrPanel.append(solrNote);
+ const solrField=(id:string,label:string)=>{const l=document.createElement('label'),q=document.createElement('input');q.id=id;q.maxLength=500;l.textContent=label;l.append(q);solrPanel.append(l);return q;};
+ const solrSelect=(id:string,label:string)=>{const l=document.createElement('label'),q=document.createElement('select');q.id=id;l.textContent=label;l.append(q);solrPanel.append(l);return q;};
+ const phase=solrSelect('solrPhaseEstimate','互易 Thru 相位近似 S2P');
+ const swState=solrSelect('solrSwitchState','Switch Terms 狀態');swState.append(new Option('請明示',''),new Option('實測','measured'),new Option('匯入前已處理','resolved-before-import'),new Option('研究假設為零','explicit-zero'));
+ const forward=solrSelect('solrSwitchForward','Forward Switch Term S1P'),reverse=solrSelect('solrSwitchReverse','Reverse Switch Term S1P');
+ const solrIsolation=solrSelect('solrIsolationState','Isolation 狀態');solrIsolation.append(new Option('請明示',''),new Option('明示為零','explicit-zero'),new Option('匯入前已處理','resolved-before-import'));
+ const reciprocalProof=solrField('solrReciprocalEvidence','實體 Thru 互易性依據'),phaseProof=solrField('solrPhaseEvidence','獨立相位近似依據'),switchProof=solrField('solrSwitchEvidence','Switch Terms 量測或處理依據');
+ const phaseLimit=solrField('solrPhaseLimit','最大相位近似誤差 (度，0–90 不含端點)'),reciprocityLimit=solrField('solrReciprocityLimit','最大互易性複數 S 誤差');
+ for(const q of [phaseLimit,reciprocityLimit]){q.type='number';q.step='any';}
+ const solrExport=document.createElement('button');solrExport.id='solrLocalJob';solrExport.type='button';solrExport.textContent='匯出 scikit-rf SOLR 工作檔';solrPanel.append(solrExport);
+ const solrStatus=document.createElement('p');solrStatus.id='solrLocalStatus';solrStatus.className='notice';solrPanel.append(solrStatus);local.after(solrPanel);
+ const solrReady=()=>{solrPanel.hidden=reflect.value!=='separate'||standard.value!=='known';forward.disabled=reverse.disabled=swState.value!=='measured';};
+ swState.onchange=solrReady;
+ solrExport.onclick=()=>{try{
+  if(reflect.value!=='separate'||standard.value!=='known')throw Error('SOLR 需要獨立已知 S1P 反射標準');
+  const src=localJobSources(access.sources()),file=(id:string)=>src(select(id).value,oneIds.includes(id)?1:2);
+  const number=(q:HTMLInputElement)=>{const v=Number(q.value);if(!q.value.trim()||!Number.isFinite(v)||v<=0)throw Error('Invalid '+q.id);return v;};
+  const margin=number(phaseLimit);if(margin>=90)throw Error('SOLR phase limit must be below 90 degrees');
+  const state=swState.value,isoState=solrIsolation.value;if(!['measured','resolved-before-import','explicit-zero'].includes(state)||!['explicit-zero','resolved-before-import'].includes(isoState)||state==='explicit-zero'&&isoState!=='explicit-zero')throw Error('Explicit compatible switch and isolation states required');
+  if(!!bandStart.value.trim()!==!!bandStop.value.trim())throw Error('頻帶須同時提供起訖值');
+  const band=bandStart.value.trim()?{band_hz:[Number(bandStart.value)*1e9,Number(bandStop.value)*1e9]}:{};
+  if(band.band_hz&&(!band.band_hz.every(Number.isFinite)||band.band_hz[0]<0||band.band_hz[0]>band.band_hz[1]))throw Error('頻帶起訖值無效');
+  if(!['exact','exact-subset'].includes(knownGrid.value))throw Error('Invalid known grid');
+  const phaseFile=src(phase.value,2),measuredThru=file('soltMeasuredThru');if(phaseFile.sha256===measuredThru.sha256)throw Error('Phase estimate must not reuse raw Thru bytes');
+  const verification=localVerify.checked?{verification:{reference:file('soltVerifyReference'),grid_policy:verifyGrid.value,max_abs_s_error:number(verifyLimit),characterization_evidence:localJobEvidence(verifyProof.value,'independent DUT characterization'),reference_plane_evidence:localJobEvidence(verifyPlaneProof.value,'matching DUT plane')}}:{};
+  const job={...band,...verification,method:'solr',known_grid:knownGrid.value,reflect_input:'separate-s1p',n_thrus:1,dut:file('soltDut'),measured_reflect_pairs:pairs.map(p=>p.map(file)),known_reflect_pairs:knownPairs.map(p=>p.map(file)),measured_thrus:[measuredThru],thru_phase_estimate:phaseFile,isolation:{state:isoState},switch_terms:state==='measured'?{state,forward:src(forward.value,1),reverse:src(reverse.value,1)}:{state},known_standard_evidence:localJobEvidence(knownProof.value,'characterized standard evidence'),reference_plane_evidence:localJobEvidence(planeProof.value,'reference plane evidence'),reciprocal_thru_evidence:localJobEvidence(reciprocalProof.value,'reciprocal Thru evidence'),thru_phase_estimate_evidence:localJobEvidence(phaseProof.value,'phase estimate evidence'),switch_term_evidence:localJobEvidence(switchProof.value,'switch state evidence'),maximum_thru_phase_estimate_error_deg:margin,maximum_thru_reciprocity_error:number(reciprocityLimit)};
+  download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'solr-local-job.json');solrStatus.textContent='已匯出 SOLR 工作檔；本機執行 calibration_engine.py，尚未驗收。';
+ }catch(e){solrStatus.textContent=(e as Error).message;}};
  const buildNativeJob=()=>{
   if(buttons.some(b=>b.disabled)||standard.value!=='known')throw Error('本機 SOLT 需要完整已知標準件');
   const src=localJobSources(access.sources()),file=(id:string)=>src(select(id).value,oneIds.includes(id)?1:2),sep=reflect.value==='separate';
@@ -108,7 +139,7 @@ export function initSoltCalibration(access:Access):()=>void{
   get('soltIsolationField').hidden=iso.value!=='measured';
   for(const b of buttons)b.disabled=!validMode||(standard.value==='known'&&!['exact','exact-subset'].includes(knownGrid.value))||(sep?standard.value!=='known':!['ideal','known'].includes(standard.value))||!['measured','explicit-zero'].includes(iso.value)||required.some(id=>!select(id).value);
   localExport.disabled=standard.value!=='known'||buttons.some(b=>b.disabled);
-  comparePanel.hidden=!sep||standard.value!=='known';comparisonExport.disabled=localExport.disabled||!sep;
+  solrReady();comparePanel.hidden=!sep||standard.value!=='known';comparisonExport.disabled=localExport.disabled||!sep;
   verifyButton.disabled=buttons.some(b=>b.disabled)||!verifySource.value||!verifyLimit.value.trim()||!Number.isFinite(Number(verifyLimit.value))||Number(verifyLimit.value)<=0;
  }
  for(const s of [...sources,standard,iso,reflect,knownGrid])s.onchange=()=>{revision++;cache.clear();if(kitIds.includes(s.id)||s===reflect||s===standard)resetEntries();status.textContent='設定已變更；匯出時重新校正';kitStatus.textContent='設定已變更；儲存前重新驗證標準件';ready();};
@@ -175,6 +206,6 @@ export function initSoltCalibration(access:Access):()=>void{
  return ()=>{
   cache.retain(new Set(access.sources().map(s=>s.id)));
   const available=access.sources().filter(s=>[1,2].includes(access.lookup(s.id)?.net?.ports??0)),next=JSON.stringify(available.map(s=>[s.id,sourceLabel(s),access.lookup(s.id)?.net?.ports]));
-  if(signature!==next){revision++;resetEntries();const priorRef=verifySource.value;verifySource.replaceChildren(new Option('請選擇',''));for(const n of available.filter(s=>access.lookup(s.id)?.net?.ports===2))verifySource.append(new Option(sourceLabel(n),n.id));verifySource.value=Array.from(verifySource.options).some(o=>o.value===priorRef)?priorRef:'';for(const s of sources){const prior=s.value;s.replaceChildren(new Option('請選擇',''));const compatible=available.filter(n=>access.lookup(n.id)?.net?.ports===(oneIds.includes(s.id)?1:2));for(const n of compatible)s.append(new Option(sourceLabel(n),n.id));s.value=compatible.some(n=>n.id===prior)?prior:'';}signature=next;ready();}
+  if(signature!==next){revision++;resetEntries();for(const [q,p] of [[phase,2],[forward,1],[reverse,1]] as const){const prior=q.value;q.replaceChildren(new Option('請選擇',''));for(const n of available.filter(s=>access.lookup(s.id)?.net?.ports===p))q.append(new Option(sourceLabel(n),n.id));q.value=Array.from(q.options).some(o=>o.value===prior)?prior:'';}const priorRef=verifySource.value;verifySource.replaceChildren(new Option('請選擇',''));for(const n of available.filter(s=>access.lookup(s.id)?.net?.ports===2))verifySource.append(new Option(sourceLabel(n),n.id));verifySource.value=Array.from(verifySource.options).some(o=>o.value===priorRef)?priorRef:'';for(const s of sources){const prior=s.value;s.replaceChildren(new Option('請選擇',''));const compatible=available.filter(n=>access.lookup(n.id)?.net?.ports===(oneIds.includes(s.id)?1:2));for(const n of compatible)s.append(new Option(sourceLabel(n),n.id));s.value=compatible.some(n=>n.id===prior)?prior:'';}signature=next;ready();}
  };
 }
