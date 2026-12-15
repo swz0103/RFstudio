@@ -92,6 +92,9 @@ def validate_sources(config,folder):
     elif "reciprocal_devices" in config:
         switch_estimation(config)
         script="estimate_switch_terms.py"
+    elif config.get("line_impedance_method")=="uniform-calibrated-abcd":
+        descriptor(config["source"],2)
+        script="characterize_line_impedance.py"
     elif "line_pair_method" in config:
         descriptor(config["dut"],4)
         ports=config.get("measured_standard_ports",2)
