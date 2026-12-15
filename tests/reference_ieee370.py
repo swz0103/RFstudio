@@ -1,6 +1,8 @@
 """Public upstream fixture regression, not independent physical qualification."""
 import hashlib
+import csv
 import json
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -11,6 +13,7 @@ from skrf.calibration.deembedding import IEEEP370_SE_NZC_2xThru, IEEEP370_SE_ZC_
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
 from ieee370_deembedding import solve
 from calibration_engine import write_verified_touchstone
+from stage_native_package import stage
 
 BASE="https://raw.githubusercontent.com/scikit-rf/scikit-rf/bae3832d6b31a3da8bb7320656670517dcc2edc6/skrf/calibration/tests/deembed/"
 FILES={"s2xthru.s2p":"0bade20fa080acc070a60c780e05e6ccc519978e",
@@ -27,6 +30,9 @@ def main():
             (root/name).write_bytes(raw)
         thru=rf.Network(str(root/"s2xthru.s2p"))
         fdf=rf.Network(str(root/"fdf.s2p"))
+        package=stage(root/"package")
+        def source(name):
+            return dict(path=name,sha256=hashlib.sha256((root/name).read_bytes()).hexdigest())
         for method in ("nzc","zc"):
             config=dict(method=method,two_x_thru="s2xthru.s2p",fixture_dut_fixture="fdf.s2p")
             actual,report=solve(config,root)
@@ -37,6 +43,30 @@ def main():
             np.testing.assert_allclose(actual.s,expected.s,rtol=0,atol=1e-12)
             write_verified_touchstone(actual,root,method)
             assert report["physical_qualification"] is False
+            # Existing measured fixture file; threshold boundary is a software
+            # gate test, not a claimed IEEE 370 physical acceptance limit.
+            peak=report["maximum_self_deembed_delta"]
+            assert peak>0
+            for label,limit,passed in (("allow",peak*2,True),("refuse",peak/2,False)):
+                job=dict(method=method,two_x_thru=source("s2xthru.s2p"),
+                         fixture_dut_fixture=source("fdf.s2p"),maximum_self_deembed_delta=limit)
+                manifest=root/f"{method}-{label}.json";manifest.write_text(json.dumps(job))
+                out=root/f"{method}-{label}-output"
+                run=subprocess.run([sys.executable,str(package/"run_rf_job.py"),str(manifest),str(out)],
+                                   cwd=root,capture_output=True,text=True)
+                assert (run.returncode==0)==passed,run.stderr
+                native=json.loads((out/"deembedding.json").read_text())
+                assert native["self_deembed_gate"]["full_pass"]==passed
+                assert not native["physical_qualification"]
+                assert (out/"exploratory-corrected.s2p").exists()==passed
+                with (out/"deembedding-diagnostics.csv").open(newline="") as stream:
+                    rows=list(csv.DictReader(stream))
+                assert len(rows)==len(actual.f)
+                for i,row in enumerate(rows):
+                    assert float(row["frequency_Hz"])==actual.f[i]
+                    assert float(row["self_deembed_max_abs_delta"])==native["self_deembed_max_abs_delta"][i]
+                    assert row["self_deembed_pass"]==str(native["self_deembed_gate"]["valid"][i])
+                    assert row["independent_pass"]==""
             print(json.dumps(dict(method=method,points=len(actual.f),
                 maximum_wrapper_delta=float(np.max(np.abs(actual.s-expected.s))),
                 maximum_self_deembed_delta=report["maximum_self_deembed_delta"],

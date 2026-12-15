@@ -3,6 +3,7 @@ Input: measured 2xThru and fixture-DUT-fixture S2P or S4P on identical grids.
 No physical qualification is inferred from fixture self-deembedding.
 """
 import argparse
+import csv
 import json
 from pathlib import Path
 import numpy as np
@@ -13,7 +14,7 @@ from calibration_engine import read_network, require, write_verified_touchstone
 
 def solve(config, base=None):
     required={"two_x_thru","fixture_dut_fixture"}
-    require(required<=set(config) and set(config)<=required|{"method","port_order","verification"}, "Invalid manifest")
+    require(required<=set(config) and set(config)<=required|{"method","port_order","verification","maximum_self_deembed_delta"}, "Invalid manifest")
     method=config.get("method","nzc")
     require(method in ("nzc","zc","mm-nzc","mm-zc"), "Select nzc, zc, mm-nzc or mm-zc")
     mixed=method.startswith("mm-")
@@ -54,6 +55,13 @@ def solve(config, base=None):
                 physical_qualification=False,
                 scope="Exploratory engineering result; self-deembedding is not independent DUT validation",
                 impedance_correction_uses_fdf=method in ("zc","mm-zc"))
+    if "maximum_self_deembed_delta" in config:
+        limit=config["maximum_self_deembed_delta"]
+        require(type(limit) in (float,int) and np.isfinite(limit) and limit>0,
+                "Positive explicit self-deembedding tolerance required")
+        report["self_deembed_gate"]=dict(maximum_allowed_delta=float(limit),
+            valid=(delta<=limit).tolist(),full_pass=bool(np.all(delta<=limit)),
+            scope="Fixture consistency only, not independent DUT accuracy")
     if "verification" in config:
         v=config["verification"]
         require(isinstance(v,dict) and set(v)=={"reference","maximum_complex_delta"}, "Invalid verification descriptor")
@@ -83,6 +91,16 @@ def main():
     corrected,report=solve(config,args.manifest.resolve().parent)
     args.output_directory.mkdir(parents=True,exist_ok=False)
     (args.output_directory/"deembedding.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
+    with (args.output_directory/"deembedding-diagnostics.csv").open("w",newline="",encoding="utf-8") as file:
+        w=csv.writer(file)
+        w.writerow(["original_index","frequency_Hz","self_deembed_max_abs_delta","self_deembed_pass",
+            "independent_max_abs_delta","independent_pass"])
+        check=report.get("verification");gate=report.get("self_deembed_gate")
+        for i,f in enumerate(report["frequency_Hz"]):
+            w.writerow([i,f,report["self_deembed_max_abs_delta"][i],gate["valid"][i] if gate else "",
+                check["per_frequency_maximum"][i] if check else "",check["valid"][i] if check else ""])
+    if "self_deembed_gate" in report and not report["self_deembed_gate"]["full_pass"]:
+        raise SystemExit("Fixture consistency gate failed; no corrected Touchstone published")
     if "verification" in report and not report["verification"]["full_pass"]:
         raise SystemExit("Independent comparison failed; no corrected Touchstone published")
     write_verified_touchstone(corrected,args.output_directory,"exploratory-corrected")

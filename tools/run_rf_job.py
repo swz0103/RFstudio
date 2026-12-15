@@ -92,6 +92,14 @@ def validate_sources(config,folder):
     elif "reciprocal_devices" in config:
         switch_estimation(config)
         script="estimate_switch_terms.py"
+    elif "two_x_thru" in config:
+        method=config.get("method","nzc")
+        require(method in ("nzc","zc","mm-nzc","mm-zc"),"Unsupported IEEE 370 job method")
+        ports=4 if method.startswith("mm-") else 2
+        descriptor(config["two_x_thru"],ports)
+        descriptor(config["fixture_dut_fixture"],ports)
+        if "verification" in config:descriptor(config["verification"]["reference"],ports)
+        script="ieee370_deembedding.py"
     elif "stepped_impedance_method" in config:
         require(config["stepped_impedance_method"] in {"tug-symmetric-transition","tug-y-z-transition","tug-z-y-transition"},"Unsupported stepped impedance method")
         for role in ("reference","step"):
