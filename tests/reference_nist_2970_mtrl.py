@@ -508,9 +508,64 @@ def main():
             np.testing.assert_array_equal(selected_report["original_indices"],np.arange(26))
             expected_band,_=solve(dict(config,band_hz=selected_config["band_hz"]),folder)
             np.testing.assert_allclose(selected.s,expected_band.s,rtol=1e-8,atol=1e-10)
+            # Native method-specific quality gates and reference-plane
+            # settings must be explicit, not inferred from DUT residuals.
+            page.locator("#mtrlLocalMaximumNstd").fill("0.7")
+            page.locator("#mtrlLocalShiftP1").fill("0.1")
+            page.locator("#mtrlLocalShiftP2").fill("-0.1")
+            page.locator("#mtrlLocalJob").click()
+            assert "shift evidence" in page.locator("#mtrlReferenceStatus").text_content()
+            page.locator("#mtrlLocalShiftEvidence").fill("TEST ONLY predeclared signed reference translation; not a measured fixture dimension")
+            gated_shift_bytes=export_job();gated_shift_job=json.loads(gated_shift_bytes)
+            assert gated_shift_job["maximum_normalized_std"]==0.7
+            np.testing.assert_allclose(gated_shift_job["reference_plane_shift_m"],[1e-4,-1e-4],rtol=0,atol=1e-18)
+            shifted,shifted_report=solve(gated_shift_job,folder)
+            expected_shift,expected_shift_report=solve(dict(config,band_hz=selected_config["band_hz"],maximum_normalized_std=0.7,
+                reference_plane_shift_m=[1e-4,-1e-4],reference_plane_shift_evidence=gated_shift_job["reference_plane_shift_evidence"]),folder)
+            np.testing.assert_array_equal(shifted_report["valid"],expected_shift_report["valid"])
+            mask=np.asarray(shifted_report["valid"],bool)
+            np.testing.assert_allclose(shifted.s[mask],expected_shift.s[mask],rtol=1e-8,atol=1e-10)
+            # Same independent C0 anchor, full measured band, TUG method.
             page.locator("#mtrlLocalMethod").select_option("tug-mtrl")
-            assert page.locator("#mtrlLocalReferenceModel").input_value()=="characterized-constant-real"
-            assert page.locator("#mtrlLocalC0").is_disabled()
+            assert page.locator("#mtrlLocalReferenceModel").input_value()=="tem-capacitance-per-length"
+            assert page.locator("#mtrlLocalC0").is_enabled()
+            assert not page.locator("#mtrlLocalC0Attest").is_checked()
+            assert page.locator("#mtrlLocalMaximumNstd").is_disabled()
+            assert page.locator("#mtrlLocalShiftP1").is_disabled()
+            assert page.locator("#mtrlLocalMinimumEffectivePhase").is_enabled()
+            page.locator("#mtrlLocalBandStartGHz").fill("")
+            page.locator("#mtrlLocalBandStopGHz").fill("")
+            page.locator("#mtrlLocalJob").click()
+            assert "確認" in page.locator("#mtrlReferenceStatus").text_content()
+            page.locator("#mtrlLocalC0Attest").check()
+            tug_bytes=export_job();tug_job=json.loads(tug_bytes)
+            assert tug_job["method"]=="tug-mtrl"
+            assert tug_job["natural_reference"]["kind"]=="tem-capacitance-per-length"
+            assert "maximum_normalized_std" not in tug_job and "reference_plane_shift_m" not in tug_job
+            tug_web,tug_web_report=run_local_job(folder,"tug-c0-browser",tug_bytes)
+            np.testing.assert_array_equal(tug_web.f,common)
+            np.testing.assert_allclose(tug_web.s,tug.s,rtol=1e-8,atol=1e-10)
+            np.testing.assert_allclose(from_ri(tug_web_report["characteristic_impedance_ri"]),direct_zc,rtol=1e-8,atol=1e-10)
+            tug_web_db=20*np.log10(abs(tug_web.s[:,1,0]))
+            assert np.all((reference[:,2]<=tug_web_db)&(tug_web_db<=reference[:,3]))
+            page.locator("#mtrlLocalMinimumEffectivePhase").fill("91")
+            page.locator("#mtrlLocalJob").click()
+            assert "threshold" in page.locator("#mtrlReferenceStatus").text_content()
+            page.locator("#mtrlLocalMinimumEffectivePhase").fill("90")
+            strict_bytes=export_job();strict_job=json.loads(strict_bytes)
+            assert strict_job["minimum_effective_phase_deg"]==90
+            strict_manifest=folder/"tug-phase-refused.json";strict_manifest.write_bytes(strict_bytes)
+            strict_dest=folder/"tug-phase-refused-output"
+            proc=subprocess.run([sys.executable,str(root/"tools"/"calibration_engine.py"),str(strict_manifest),str(strict_dest)],cwd=root,text=True,capture_output=True)
+            assert proc.returncode!=0 and "Invalid frequencies" in proc.stderr,proc.stderr
+            strict_report=json.loads((strict_dest/"calibration.json").read_text())
+            np.testing.assert_array_equal(strict_report["valid"],np.asarray(tug_web_report["multiline_conditioning"]["metric"])>=90)
+            assert not list(strict_dest.glob("corrected.s?p"))
+            report["browser_tug_c0"]=dict(points=len(tug_web),within_published_interval=len(tug_web),
+                max_native_delta=float(np.max(abs(tug_web.s-tug.s))),
+                strict_valid_points=sum(strict_report["valid"]),shifted_nist_valid_points=int(mask.sum()),
+                scope="Measured attenuator and published S21 magnitude only; explicit conditioning gate and signed translation software tests")
+            print(json.dumps(dict(dataset="TUG C0 browser to native physical attenuator",**report["browser_tug_c0"])),flush=True)
             # LRL uses a fixed physical pair and predeclared 3–10 GHz
             # interval, chosen from nominal electrical length separation,
             # never from the held-out attenuator residual.
