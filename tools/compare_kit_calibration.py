@@ -12,7 +12,7 @@ import tempfile
 import time
 
 import numpy as np
-from calibration_engine import require, positive, solve, write_verified_touchstone
+from calibration_engine import require, positive, solve, write_verified_touchstone, read_network, evidence
 from characterize_cal_kit import fit
 
 
@@ -55,10 +55,31 @@ def compare_networks(a,ar,b,br,limit):
                 element_order="S[row=receiving port,column=driving port]",rows=rows)
 
 
+def repeat_reference(cal,settings,result,report,base_dir):
+    """Same physical Thru repeat, explicitly NOT independent DUT validation."""
+    require(cal["method"]=="solt" and set(settings)=={"known_thru_index","max_abs_s_error","acquisition_evidence"},
+            "Repeatability requires an explicit SOLT known Thru role")
+    i=settings["known_thru_index"]
+    require(type(i) is int and 0<=i<len(cal["known_thrus"]),"Invalid repeat Thru index")
+    proof=evidence(settings["acquisition_evidence"],"distinct repeat acquisition evidence")
+    ref,digest=read_network(cal["known_thrus"][i],2,base_dir)
+    require(digest==report["source_sha256"][f"known_thru_{i}"],
+            "Repeat reference bytes differ from baseline characterized Thru")
+    require(np.all(ref.z0==result.z0[0,0]),"Repeat reference impedance mismatch")
+    ix=np.searchsorted(ref.f,result.f)
+    require(np.all(ix<len(ref.f)) and np.array_equal(ref.f[ix],result.f),
+            "Repeat reference lacks exact selected frequency grid")
+    limit=positive(settings["max_abs_s_error"],"repeatability tolerance")
+    return ref[ix],digest,proof,limit
+
+
 def run(config,base_dir=None):
-    require(set(config)=={"calibration","fits","max_calibration_delta"},"Explicit comparison manifest required")
+    require({"calibration","fits","max_calibration_delta"} <= set(config) <= {"calibration","fits","max_calibration_delta","repeatability"},"Explicit comparison manifest required")
     cal=copy.deepcopy(config["calibration"])
-    require("verification" in cal,"Independent DUT reference required")
+    repeat=config.get("repeatability")
+    require(("verification" in cal) != (repeat is not None),
+            "Choose independent DUT verification OR explicit same-Thru repeatability")
+    require(repeat is None or isinstance(repeat,dict),"Invalid repeatability settings")
     require(cal.get("known_grid","exact") in ("exact","exact-subset"),"Invalid known grid policy")
     limit=positive(config["max_calibration_delta"],"calibration comparison tolerance")
     plan=roles(cal)
@@ -70,15 +91,27 @@ def run(config,base_dir=None):
     report=dict(method=cal["method"],status="fit-refused",physical_qualification=False,
                 data_based=ar,coefficient_based=None,comparison=None,fit_reports={},
                 elapsed_seconds={"data_based":elapsed},scope="Same raw measurement, independent DUT reference; no model selection using DUT; numerical engineering comparison, not physical qualification")
+    ref=None
+    if repeat is not None:
+        ref,digest,proof,repeat_limit=repeat_reference(cal,repeat,a,ar,base_dir)
+        ref_report=dict(valid=[True]*len(ref),original_indices=ar["original_indices"])
+        report.update(scope="Same physical Thru repeat only; not independent DUT or physical qualification",
+                      repeatability=dict(reference_sha256=digest,acquisition_evidence=proof,
+                        data_based=compare_networks(a,ar,ref,ref_report,repeat_limit),
+                        coefficient_based=None))
     with tempfile.TemporaryDirectory(prefix="rfstudio-kit-") as td:
         candidate=copy.deepcopy(cal)
         candidate["known_grid"]="exact-subset"
         start=time.perf_counter()
+        cache={}
         for index,(role,path,expected) in enumerate(plan):
             fc=copy.deepcopy(config["fits"][role])
             require(fc["kind"]==expected if expected else fc["kind"] in ("open","short","load"),
                     f"{role}: standard type mismatch")
-            model,fr=fit(fc,base_dir)
+            cache_key=json.dumps(fc,sort_keys=True,allow_nan=False)
+            if cache_key not in cache:
+                cache[cache_key]=fit(fc,base_dir)
+            model,fr=cache[cache_key]
             require(fr["source_sha256"]==ar["source_sha256"][role],
                     f"{role}: fit must use exact baseline characterized bytes")
             require(fr["referenceZ0"]==ar["target_ohms"],f"{role}: reference mismatch")
@@ -99,12 +132,19 @@ def run(config,base_dir=None):
         require({k:v for k,v in ar["source_sha256"].items() if k not in keys}
                 =={k:v for k,v in br["source_sha256"].items() if k not in keys},
                 "Raw measurement bytes changed between runs")
-        require(ar["verification"]["reference_sha256"]==br["verification"]["reference_sha256"],
-                "Independent reference changed between runs")
+        if repeat is None:
+            require(ar["verification"]["reference_sha256"]==br["verification"]["reference_sha256"],
+                    "Independent reference changed between runs")
         report["coefficient_based"]=br
         report["comparison"]=compare_networks(a,ar,b,br,limit)
-        report["status"]="pass" if (ar["verification"]["full_pass"] and br["verification"]["full_pass"]
-                                    and report["comparison"]["full_pass"]) else "comparison-failed"
+        if repeat is not None:
+            rb=compare_networks(b,br,ref,ref_report,repeat_limit)
+            report["repeatability"]["coefficient_based"]=rb
+            report["status"]="repeatability-pass" if (report["repeatability"]["data_based"]["full_pass"]
+                and rb["full_pass"] and report["comparison"]["full_pass"]) else "repeatability-failed"
+        else:
+            report["status"]="pass" if (ar["verification"]["full_pass"] and br["verification"]["full_pass"]
+                                        and report["comparison"]["full_pass"]) else "comparison-failed"
         return report
 
 
@@ -118,7 +158,7 @@ def main():
     report=run(config,args.manifest.resolve().parent)
     args.output_directory.mkdir(parents=True,exist_ok=False)
     (args.output_directory/"kit-calibration-comparison.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
-    if report["status"]!="pass":
+    if report["status"] not in ("pass","repeatability-pass"):
         raise SystemExit("Comparison not accepted; inspect report")
 
 
