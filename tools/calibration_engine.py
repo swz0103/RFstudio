@@ -426,6 +426,63 @@ def solve(config, base_dir=None):
     require(method=="lrl" or "minimum_lrl_phase_margin_deg" not in config,"LRL phase margin is only applicable to finite two-line LRL")
     require(method in ("lrl","nist-mtrl") or "reference_plane_shift_m" not in config,
             "Explicit reference plane shift currently supported only for NIST LRL/mTRL")
+    # Use the mature solver's own standard-only conditioning metric.
+    # No DUT-based line selection or uncertainty claim. Optional explicit
+    # thresholds affect validity, but do not alter the solved coefficients.
+    multiline_quality=None
+    multiline_valid=np.ones(len(dut),dtype=bool)
+    nist_methods=("lrl","nist-mtrl")
+    require(method in nist_methods or "maximum_normalized_std" not in config,
+            "Normalized standard deviation threshold requires NIST LRL/mTRL")
+    require(method=="tug-mtrl" or "minimum_effective_phase_deg" not in config,
+            "Effective phase threshold requires TUG mTRL")
+    if method in nist_methods or method=="tug-mtrl":
+        gamma=np.asarray(cal.gamma)
+        require(gamma.shape==(len(dut),),"Unexpected multiline propagation dimensions")
+        # For each physical pair, distance to multiples of 180 degrees.
+        # Accumulate only per-point extrema/counts, not an Nxpair matrix.
+        finite=np.isfinite(gamma)
+        best=np.zeros(len(dut));best_pair=np.full((len(dut),2),-1,dtype=int)
+        count=np.zeros(len(dut),dtype=int)
+        with np.errstate(invalid="ignore",over="ignore"):
+            for i in range(len(lengths)):
+                for j in range(i+1,len(lengths)):
+                    phase=np.remainder(np.rad2deg(gamma.imag*(lengths[j]-lengths[i])),180.)
+                    distance=np.minimum(phase,180.-phase)
+                    ok=finite & np.isfinite(distance)
+                    improve=ok & ((best_pair[:,0]<0)|(distance>best))
+                    best[improve]=distance[improve];best_pair[improve]=[i,j]
+                    count+=ok & (distance>=20.)
+        multiline_valid &= finite & (best_pair[:,0]>=0)
+        multiline_quality=dict(pair_count=len(lengths)*(len(lengths)-1)//2,
+            best_pair_indices=[row.tolist() if row[0]>=0 else None for row in best_pair],
+            best_pair_phase_margin_deg=[float(v) if pair[0]>=0 else None for v,pair in zip(best,best_pair)],
+            pairs_at_least_20deg=count.tolist(),
+            scope="Standard-only solved phase coverage and library conditioning; not measured uncertainty or DUT-based selection")
+        if method in nist_methods:
+            metric=np.asarray(cal.nstd,dtype=float)
+            require(metric.shape==(len(dut),),"Unexpected NIST nstd dimensions")
+            metric_valid=np.isfinite(metric)&(metric>0)
+            threshold=config.get("maximum_normalized_std")
+            if threshold is not None:
+                threshold=positive(threshold,"maximum NIST normalized standard deviation")
+                metric_valid &= metric<=threshold
+            multiline_quality.update(metric_name="nist_normalized_standard_deviation",
+                metric=[float(v) if np.isfinite(v) else None for v in metric],maximum_normalized_std=threshold)
+        else:
+            metric=np.asarray(cal.effective_phase_deg,dtype=float)
+            require(metric.shape==(len(dut),),"Unexpected TUG effective phase dimensions")
+            metric_valid=np.isfinite(metric)&(metric>=0)&(metric<=90)
+            threshold=config.get("minimum_effective_phase_deg")
+            if threshold is not None:
+                threshold=positive(threshold,"minimum TUG effective phase")
+                require(threshold<=90,"TUG effective phase cannot exceed 90 degrees")
+                metric_valid &= metric>=threshold
+            multiline_quality.update(metric_name="tug_effective_phase_deg",
+                metric=[float(v) if np.isfinite(v) else None for v in metric],minimum_effective_phase_deg=threshold)
+        multiline_valid &= metric_valid
+        valid &= multiline_valid
+        multiline_quality["accepted"]=multiline_valid.tolist()
     coefficients = {}
     for key,value in cal.coefs.items():
         a = np.asarray(value)
@@ -454,6 +511,8 @@ def solve(config, base_dir=None):
             shared_matched_load_role=iso.get("shared_matched_load_role") if iso["state"]=="measured" else None,
             measured_ri=complex_json(kwargs["isolation"].s) if iso["state"]=="measured" else None,
             scope="Declared raw matched-load leakage observation; zero assumption is not measured isolation")
+    if multiline_quality is not None:
+        report["multiline_conditioning"]=multiline_quality
     if reflection_quality is not None:
         report["reflection_identifiability"]=reflection_quality
         report["standard_reconstruction"]=standard_quality
@@ -518,6 +577,8 @@ def solve(config, base_dir=None):
         for i in np.flatnonzero(mask):
             reasons[i].append(reason)
     mark(~np.isfinite(result.s).all(axis=(1,2)), "nonfinite-corrected-s")
+    if multiline_quality is not None:
+        mark(~multiline_valid,"multiline-conditioning")
     if reflection_quality is not None:
         mark(~reflection_valid, "reflection-identifiability")
         mark(~standard_valid, "standard-reconstruction")
