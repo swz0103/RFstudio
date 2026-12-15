@@ -1,0 +1,129 @@
+"""Original 30/50-ohm line families, 25 paired measured sweeps each.
+Hatab et al. IEEE OJIM 2023 doi:10.1109/OJIM.2023.3315349.
+Compare the published normalized 4x4 transformation against the factorized
+2x2 implementation, not independently characterized absolute impedance.
+"""
+import hashlib,io,json,sys,tempfile,urllib.request,zipfile
+from pathlib import Path
+import numpy as np
+import skrf as rf
+from skrf.calibration import TUGMultilineTRL
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"tools"))
+from convert_wave_matrices import convert_pairs
+from characterize_stepped_impedance import transition_ratio,solve,MODELS
+from calibration_engine import write_verified_touchstone
+from reference_public_wave_matrices import REV,BASE
+
+PINS={
+"line_30__0_0mm":"77c3793aec0a81369e101fccf15ab6a629896022",
+"line_30__0_5mm":"aaf2f3d7e3aa54b300597a51027d946516b39254",
+"line_30__1_0mm":"f850898fb409d9ed8dd357baed85f2cb292b3dcc",
+"line_30__3_0mm":"0b02641151ca64171433a7bbf8a78474eb299749",
+"line_30__5_0mm":"ec9613c85e6d6b85adf8574993201c0227a3ab2a",
+"line_30__6_5mm":"522cd504607de99af1b3073ebf5aa924ad3f4d4f",
+"line_50__0_0mm":"a16a5c4d6cec91a85b5906b7905442eb223e5ef4",
+"line_50__0_5mm":"a5c8c59c24a3f1531b04c3c7e7a159059ab00cf8",
+"line_50__1_0mm":"c6ced632f778fe2259544927f444057bf1be77d4",
+"line_50__3_0mm":"1139e998a2c50cce41333c4f8d6f0b4f732897b1",
+"line_50__5_0mm":"c3daa6d45342216fc6e8c24bdf3c087930e93687",
+"line_50__6_5mm":"b7ee54fcfd8a22ac9511e1eeeb1c7ae906d3a35f",
+"open":"e4858eb83d9b394d4b3d80782674206289727af2"}
+LENGTHS=[0,.0005,.001,.003,.005,.0065]
+LABELS=["0_0","0_5","1_0","3_0","5_0","6_5"]
+
+def load(name,folder):
+    with urllib.request.urlopen(BASE+name+".zip",timeout=60) as response:
+        raw=response.read(4*1024*1024+1)
+    assert len(raw)<=4*1024*1024 and hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()==PINS[name]
+    expected={f"{name}_{wave}_{i:02}.s2p" for wave in ("A","B") for i in range(1,26)}
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        assert len(archive.infolist())==50 and set(archive.namelist())==expected
+        assert all(0<m.file_size<=1024*1024 for m in archive.infolist())
+        nets=rf.read_zipped_touchstones(archive)
+    pairs=[]
+    for i in range(1,26):
+        pair=[]
+        for wave in ("A","B"):
+            filename=f"{name}_{wave}_{i:02}"
+            key=next(k for k in nets if Path(k).stem==filename or k==filename)
+            pair.append(nets[key])
+        pairs.append(tuple(pair))
+    result,diagnostic=convert_pairs(pairs,1e-10)
+    expected_s=np.mean([b.s@np.linalg.inv(a.s) for a,b in pairs],axis=0)
+    np.testing.assert_allclose(result.s,expected_s,atol=1e-12,rtol=1e-11)
+    path=write_verified_touchstone(result,folder,name)
+    return result,dict(path=path.name,sha256=hashlib.sha256(path.read_bytes()).hexdigest()),hashlib.sha256(raw).hexdigest()
+
+def full_x(coefs,i):
+    # Independent explicit 4x4 formulation, based on the published X factors.
+    d,s,t,D,S,T=[coefs[k][i] for k in ("forward directivity","forward source match",
+      "forward reflection tracking","reverse directivity","reverse source match","reverse reflection tracking")]
+    return np.kron([[T-D*S,-D],[S,1]],[[t-d*s,d],[-s,1]])
+
+def oracle(a,b,method):
+    left=[];right=[]
+    for i,(g,h) in enumerate(zip(a.gamma,b.gamma,strict=True)):
+        x=np.linalg.inv(full_x(a.coefs_8term,i))@full_x(b.coefs_8term,i)
+        x=x/x[3,3]
+        for output,diagonal,lower,upper in ((left,x[2,2],x[3,2],x[2,3]),
+                                            (right,x[1,1],-x[3,1],-x[1,3])):
+            d=diagonal*np.exp(2*(g+h)*.0005)
+            l=lower*np.exp(2*h*.0005);u=upper*np.exp(2*g*.0005)
+            if method=="tug-symmetric-transition":value=(l+u)/(d+1)
+            elif method=="tug-y-z-transition":
+                value=((d+l+u+1)**2-4*(d-l*u))/((d+l+u+1)**2+4*(d-l*u))
+            else:
+                value=-((d-l-u+1)**2-4*(d-l*u))/((d-l-u+1)**2+4*(d-l*u))
+            output.append(value)
+    return np.array(left),np.array(right)
+
+def run(folder):
+    nets={};sources={};hashes={}
+    for name in PINS:nets[name],sources[name],hashes[name]=load(name,folder)
+    configs={};cals={}
+    for role,ohms in (("reference",50),("step",30)):
+        names=[f"line_{ohms}__{label}mm" for label in LABELS]
+        configs[role]=dict(lines=[sources[n] for n in names],lengths_m=LENGTHS,
+            reflect=sources["open"],reflect_sign=1,er_est=2.5,reflect_offset_m=-.0053/2,
+            transition_offset_m=.0005,reference_plane_evidence="Published geometry and transition offset")
+        cal=TUGMultilineTRL(line_meas=[nets[n] for n in names],line_lengths=LENGTHS,
+            reflect_meas=nets["open"],reflect_est=1,reflect_offset=-.0053/2,er_est=2.5,ref_plane=0.)
+        cal.run();cals[role]=cal
+    a,b=cals["reference"],cals["step"]
+    # Fixed diagnostic side-disagreement limit, not a physical acceptance criterion.
+    limit=.01
+    base=dict(**configs,switch_state="resolved-before-import",
+        acquisition_evidence="Published original paired A/B waves; means derived from 25 sweeps per standard",
+        transition_model_evidence="Published models 1, 2 and 3 evaluated separately; no DUT selection",
+        maximum_side_disagreement=limit,minimum_rcond=1e-10,minimum_denominator=1e-12)
+    studies={}
+    for method in sorted(MODELS):
+        l,r=oracle(a,b,method)
+        values=transition_ratio(a.coefs_8term,b.coefs_8term,a.gamma,b.gamma,.0005,.0005,limit,1e-10,1e-12,method)
+        mask=values["finite"]
+        assert mask.any()
+        np.testing.assert_allclose(values["left"][mask],l[mask],rtol=1e-9,atol=1e-11)
+        np.testing.assert_allclose(values["right"][mask],r[mask],rtol=1e-9,atol=1e-11)
+        ratio=(1+(l+r)/2)/(1-(l+r)/2)
+        np.testing.assert_allclose(values["ratio"][mask],ratio[mask],rtol=1e-9,atol=1e-11)
+        report=solve(dict(base,stepped_impedance_method=method),folder)
+        assert not report["physical_qualification"] and not report["absolute_anchor_provided"]
+        assert report["valid_points"]==int(values["valid"].sum())
+        assert all(row["anchored_step_impedance_ohm_ri"] is None for row in report["rows"])
+        for i,row in enumerate(report["rows"]):
+            if row["valid"]:np.testing.assert_allclose(complex(*row["accepted_impedance_ratio_ri"]),ratio[i],rtol=1e-9,atol=1e-11)
+            else:assert row["accepted_impedance_ratio_ri"] is None
+        studies[method]=dict(points=len(mask),finite_points=int(mask.sum()),side_gate_passed=report["valid_points"],
+            maximum_left_delta=float(np.max(abs(values["left"][mask]-l[mask]))),
+            maximum_right_delta=float(np.max(abs(values["right"][mask]-r[mask]))),
+            maximum_ratio_delta=float(np.max(abs(values["ratio"][mask]-ratio[mask]))),
+            side_disagreement_max=float(np.max(abs(l[mask]-r[mask]))))
+    return dict(revision=REV,source_archive_sha256=hashes,paired_sweeps=25*len(PINS),models=studies,
+        physical_qualification=False,scope="Measured data conversion and published algebra equivalence only; no absolute Zc or uncertainty qualification")
+
+if __name__=="__main__":
+    with tempfile.TemporaryDirectory() as tmp:report=run(Path(tmp))
+    out=ROOT/"release"/"public-solt";out.mkdir(parents=True,exist_ok=True)
+    (out/"stepped-impedance-models.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
+    print(json.dumps(report,indent=2),flush=True)

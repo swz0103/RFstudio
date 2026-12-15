@@ -1,7 +1,7 @@
 """Relative line impedance from two independent multiline calibrations.
 
 Hatab et al., IEEE OJIM 2023, doi:10.1109/OJIM.2023.3315349.
-Uses the symmetric-transition model in the authors' main.py (pinned
+Uses the three explicit transition models in the authors' main.py (pinned
 021e7359b77c33507a407f6b35205dbe9152e467). No inference of absolute
 impedance without a separately characterized anchor. No automatic DUT-driven
 choice of transition model or transition offset.
@@ -14,6 +14,23 @@ from calibration_engine import read_network,require,evidence,positive,complex_js
 
 REFERENCE="https://doi.org/10.1109/OJIM.2023.3315349"
 AUTHOR="https://github.com/ZiadHatab/verification-multiline-trl-calibration/blob/021e7359b77c33507a407f6b35205dbe9152e467/main.py"
+
+MODELS={"tug-symmetric-transition","tug-y-z-transition","tug-z-y-transition"}
+
+def transition_gamma(diagonal,lower,upper,method,minimum_denominator):
+    """Published normalized T-parameter transition equations (no DUT selection)."""
+    if method=="tug-symmetric-transition":
+        numerator=lower+upper;denominator=diagonal+1
+    else:
+        determinant=4*(diagonal-lower*upper)
+        total=(diagonal+1+lower+upper)**2 if method=="tug-y-z-transition" else (diagonal+1-lower-upper)**2
+        numerator=total-determinant
+        if method=="tug-z-y-transition":numerator=-numerator
+        denominator=total+determinant
+    valid=np.isfinite(numerator)&np.isfinite(denominator)&(abs(denominator)>=minimum_denominator)
+    out=np.full(diagonal.shape,np.nan+1j*np.nan,complex)
+    out[valid]=numerator[valid]/denominator[valid]
+    return out,valid&np.isfinite(out)
 
 def boxes(coefs):
     """Normalized wave-cascade A and transposed B factors of the author's X.
@@ -31,14 +48,15 @@ def boxes(coefs):
     return a,b
 
 def transition_ratio(reference,step,gamma_reference,gamma_step,offset_reference,offset_step,
-                     maximum_side_disagreement,minimum_rcond,minimum_denominator):
-    """Symmetric-transition model, preserving both independent sides.
+                     maximum_side_disagreement,minimum_rcond,minimum_denominator,method="tug-symmetric-transition"):
+    """Explicit transition model, preserving both independent sides.
 
     Uses batched 2x2 solves instead of building and inverting Kronecker
     products. This gives the same normalized transition factors as the
     published 4x4 transformation. Failed points retain finite candidates
     but are never treated as accepted relative impedance values.
     """
+    require(method in MODELS,"Explicit supported transition model required")
     a,b=boxes(reference);c,d=boxes(step)
     gr,gs=np.asarray(gamma_reference),np.asarray(gamma_step)
     require(a.shape==b.shape==c.shape==d.shape and gr.shape==gs.shape==(len(a),)
@@ -56,12 +74,10 @@ def transition_ratio(reference,step,gamma_reference,gamma_step,offset_reference,
             indices=np.flatnonzero(usable)[valid];u=u[valid];v=v[valid]
             u=u/u[:,1,1,None,None];v=v/v[:,1,1,None,None]
             er=np.exp(2*gr[indices]*offset_reference);es=np.exp(2*gs[indices]*offset_step)
-            dl=1+u[:,0,0]*er*es;dr=1+v[:,0,0]*er*es
-            ok=(abs(dl)>=minimum_denominator)&(abs(dr)>=minimum_denominator)
-            idx=indices[ok]
-            left[idx]=(u[ok,1,0]*es[ok]+u[ok,0,1]*er[ok])/dl[ok]
-            right[idx]=(-v[ok,1,0]*es[ok]-v[ok,0,1]*er[ok])/dr[ok]
-            normal[idx]=True
+            gl,vl=transition_gamma(u[:,0,0]*er*es,u[:,1,0]*es,u[:,0,1]*er,method,minimum_denominator)
+            gright,vr=transition_gamma(v[:,0,0]*er*es,-v[:,1,0]*es,-v[:,0,1]*er,method,minimum_denominator)
+            left[indices]=gl;right[indices]=gright
+            normal[indices]=vl&vr
         disagreement=abs(left-right)
         mean=(left+right)/2
         ratio=(1+mean)/(1-mean)
@@ -73,13 +89,13 @@ def solve(config,base=None):
     required={"stepped_impedance_method","reference","step","switch_state","acquisition_evidence",
         "transition_model_evidence","maximum_side_disagreement","minimum_rcond","minimum_denominator"}
     require(isinstance(config,dict) and required<=set(config)<=required|{"independent_reference_anchor"} and
-        config["stepped_impedance_method"]=="tug-symmetric-transition","Explicit stepped impedance manifest required")
+        config["stepped_impedance_method"] in MODELS,"Explicit stepped impedance manifest required")
     require(config["switch_state"]=="resolved-before-import","Original switch effects must already be resolved")
     for k in ("acquisition_evidence","transition_model_evidence"):evidence(config[k],k)
     tol=positive(config["maximum_side_disagreement"],"maximum side disagreement")
     rcond=positive(config["minimum_rcond"],"minimum reciprocal condition")
     den=positive(config["minimum_denominator"],"minimum normalized denominator")
-    require(rcond<1,"Reciprocal condition must be below one")
+    require(2*np.finfo(float).eps<=rcond<1,"Reciprocal condition must be at least the numerical rank floor and below one")
     hashes={};used=set();grid=None;z=None;calibrations={};offsets={}
     for role in ("reference","step"):
         q=config[role]
@@ -113,7 +129,7 @@ def solve(config,base=None):
         cal.run();calibrations[role]=cal
     require(not used.intersection({hashes["reference-reflect"],hashes["step-reflect"]}),"Reflect cannot reuse a line acquisition")
     a,b=calibrations["reference"],calibrations["step"]
-    values=transition_ratio(a.coefs_8term,b.coefs_8term,a.gamma,b.gamma,offsets["reference"],offsets["step"],tol,rcond,den)
+    values=transition_ratio(a.coefs_8term,b.coefs_8term,a.gamma,b.gamma,offsets["reference"],offsets["step"],tol,rcond,den,config["stepped_impedance_method"])
     anchor=None
     if "independent_reference_anchor" in config:
         q=config["independent_reference_anchor"]
@@ -140,7 +156,7 @@ def solve(config,base=None):
         valid_points=sum(r["valid"] for r in rows),accepted=all(r["valid"] for r in rows),
         rows=rows,settings={k:v for k,v in config.items() if k not in ("reference","step")},
         reference=REFERENCE,author_code=AUTHOR,absolute_anchor_provided=anchor is not None,
-        physical_qualification=False,scope="Relative impedance under symmetric-transition model. Constant independent anchor, if supplied, is an external assumption, not inferred absolute truth. No uncertainty propagation.")
+        physical_qualification=False,scope="Relative impedance under explicitly selected transition model. Constant independent anchor, if supplied, is an external assumption, not inferred absolute truth. No uncertainty propagation.")
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument("manifest",type=Path);parser.add_argument("output_directory",type=Path)
