@@ -470,6 +470,29 @@ def solve(config, base_dir=None):
         report["characteristic_impedance_ri"]=[complex_json(v) if np.isfinite(v) else None for v in zc]
         report["valid"]=valid.tolist()
         report["corrected_ri"]=[complex_json(s) if ok else None for s,ok in zip(result.s,valid)]
+    # Only an explicitly anchored complex characteristic impedance allows
+    # a model-based RLGC extraction. Do not treat target/reference Z0 as Zc.
+    # scikit-rf's documented conversion: Y'=gamma/Zc, Z'=gamma*Zc.
+    if c0 is not None:
+        from skrf.tlineFunctions import propagation_impedance_2_distributed_circuit
+        gamma=np.asarray(cal.gamma)
+        require(gamma.shape==zc.shape,"Unexpected propagation constant dimensions")
+        usable=valid & np.isfinite(gamma) & (np.abs(zc)>0) & (dut.f>0)
+        with np.errstate(divide="ignore",invalid="ignore",over="ignore"):
+            y,zseries=propagation_impedance_2_distributed_circuit(gamma[usable],zc[usable])
+            omega=2*np.pi*dut.f[usable]
+            values=np.column_stack((zseries.real,zseries.imag/omega,y.real,y.imag/omega))
+        finite=np.isfinite(values).all(axis=1)
+        rows=[None]*len(dut)
+        for i,v,ok in zip(np.flatnonzero(usable),values,finite):
+            if ok:
+                rows[int(i)]=dict(R_ohm_per_m=float(v[0]),L_H_per_m=float(v[1]),
+                    G_S_per_m=float(v[2]),C_F_per_m=float(v[3]),
+                    alpha_Np_per_m=float(gamma[i].real),beta_rad_per_m=float(gamma[i].imag))
+        report["distributed_line_model"]=dict(rows=rows,available_points=sum(r is not None for r in rows),
+            input_capacitance_F_per_m=c0,assumption="TEM-G-per-length-zero",
+            scope="Derived from solver gamma and anchored Zc, not independently measured RLGC; C and G reflect assumed model. Negative values retained for diagnostics.",
+            reference="https://scikit-rf-official.readthedocs.io/en/stable/skrf/generated/skrf.tlineFunctions.propagation_impedance_2_distributed_circuit.html")
     if line_condition is not None:
         # Give the operator exact, contiguous retry ranges rather than
         # requiring manual reconstruction from hundreds of valid flags.
