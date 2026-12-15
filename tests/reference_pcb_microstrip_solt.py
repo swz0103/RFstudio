@@ -266,6 +266,20 @@ def run(folder):
     inferred_phase=np.abs(np.angle(switch_thru.s[:,1,0]/guess.s[:,1,0],deg=True))
     inferred_reciprocity=np.abs(switch_thru.s[:,1,0]-switch_thru.s[:,0,1])
     inferred_valid=np.isfinite(inferred_phase)&np.isfinite(inferred_reciprocity)&(inferred_phase<=89.)&(inferred_reciprocity<=1e-8)
+
+    # Exercise the new multiport SOLR branch acceptance on the existing
+    # actual PCB two-port solution. Inferred switches remain diagnostic;
+    # this test is not a four-port or independently measured switch test.
+    from multiport_solt import solr_branch_check
+    branch=solr_branch_check("1-2",with_switch,89.,1e-8)
+    np.testing.assert_array_equal(branch["phase_error_deg"],inferred_phase)
+    np.testing.assert_array_equal(branch["reciprocity_residual"],inferred_reciprocity)
+    assert branch["valid_points"]==int(inferred_valid.sum())
+    assert branch["full_pass"]==bool(inferred_valid.all())
+    result["multiport_solr_branch_measured_operand"]=dict(points=len(f),
+        valid=branch["valid_points"],exact_diagnostic_parity=True,physical_qualification=False)
+    print(json.dumps(dict(dataset="Multiport SOLR branch measured two-port operand",**result["multiport_solr_branch_measured_operand"])),flush=True)
+
     result["solr_switch_sensitivity"]=dict(
         source="Marks 12-to-8-term conversion using same characterized Thru as SOLT; not independent switch measurements",
         reference="https://scikit-rf-official.readthedocs.io/en/latest/skrf/calibration/generated/skrf.calibration.calibration.convert_12term_2_8term.html",
