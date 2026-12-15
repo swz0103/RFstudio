@@ -232,6 +232,29 @@ def run(folder):
         physical_four_port_qualification=False,scope="Actual PCB two-port solutions; diagnostic arithmetic only, not a four-port acquisition")
     print(json.dumps(dict(dataset="Common-port diagnostic measured two-port operands",**result["common_port_diagnostic_measured_operands"])),flush=True)
 
+    # Validate closure arithmetic using the actual measured PCB SOLT
+    # coefficient set with a reference normalization k_1=1. The alternate
+    # measured two-port solution is a diagnostic operand only, not a
+    # claimed independently acquired non-star four-port pair.
+    from multiport_solt import pair_closure
+    terms=oracle.coefs_8term
+    ports=[dict({k:terms[d+" "+k] for k in ("directivity","source match","reflection tracking")},
+                **{"switch term":terms[other+" switch term"],
+                   "k":np.ones(len(f),complex) if d=="forward" else terms["k"]})
+           for d,other in (("forward","reverse"),("reverse","forward"))]
+    identity=pair_closure(ports,(0,1),terms,1e-14)
+    assert identity["full_pass"] and all(t["maximum_delta"]==0 for t in identity["terms"].values())
+    alternate=pair_closure(ports,(0,1),with_switch.coefs_8term,1e-14)
+    for name,row in alternate["terms"].items():
+        expected=np.abs(terms[name]-with_switch.coefs_8term[name])
+        np.testing.assert_array_equal(row["per_frequency_delta"],expected)
+    assert not alternate["full_pass"]
+    result["pair_closure_measured_operands"]=dict(points=len(f),identity_exact=True,alternate_refused=True,
+        maximum_deltas={k:v["maximum_delta"] for k,v in alternate["terms"].items()},
+        physical_four_port_qualification=False,scope="Measured two-port coefficient arithmetic; not independent non-star four-port acquisitions")
+    print(json.dumps(dict(dataset="Pair closure measured two-port operands",**result["pair_closure_measured_operands"])),flush=True)
+
+
     # Preserve all outcomes, including worsening or a sign-branch failure.
     # No DUT-driven selection, threshold relaxation, or physical qualification.
     def difference(a,b):
