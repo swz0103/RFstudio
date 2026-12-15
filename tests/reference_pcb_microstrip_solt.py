@@ -205,6 +205,23 @@ def run(folder):
         assert native["source_sha256"]==solr_report["source_sha256"]
         assert native["valid"]==solr_report["valid"]
         np.testing.assert_array_equal(native["corrected_ri"],solr_report["corrected_ri"])
+        # Check native report viewer on the original measured DUT.
+        report_path=dest/"calibration.json"
+        page.locator("#nativeReportFile").set_input_files(str(report_path))
+        page.wait_for_function("document.querySelector('#nativeReportStatus').textContent.includes('DUT RI') && !document.querySelector('#nativeReportMetric').disabled")
+        page.locator("#nativeReportMetric").select_option(label="SOLR phase estimate error (°)")
+        page.locator("#nativeReportIndex").fill("7")
+        sample=page.locator("#nativeReportSample").text_content()
+        np.testing.assert_allclose(float(sample.rsplit(" = ",1)[-1]),native["unknown_thru_diagnostics"]["phase_estimate_error_deg"][7],rtol=1e-14)
+        altered=json.loads(report_path.read_text(encoding="utf-8"))
+        altered["raw_dut_ri"][0][0][0][0]+=0.01
+        corrupt=folder/"report-bad-raw.json"
+        corrupt.write_text(json.dumps(altered),encoding="utf-8")
+        page.locator("#nativeReportFile").set_input_files(str(corrupt))
+        page.wait_for_function("document.querySelector('#nativeReportStatus').textContent.includes('Raw DUT RI differs')")
+        assert page.locator("#nativeReportMetric").is_disabled()
+        assert page.locator("#nativeReportPlot svg").count()==0
+        result["native_report_browser"]=dict(points=len(f),raw_ri_tamper_refused=True)
         page.locator("#solrPhaseLimit").fill("90")
         page.locator("#solrLocalJob").click()
         assert "below 90" in page.locator("#solrLocalStatus").text_content()
