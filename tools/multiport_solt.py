@@ -56,6 +56,17 @@ def pair_closure(port_coefficients, pair, observed, limit):
         full_pass=all(t["full_pass"] for t in terms.values()),
         scope="Independent pair coefficient closure against fixed star solution; not physical DUT qualification")
 
+def solr_branch_check(key,calibration,phase_limit,reciprocal_limit):
+    hypothesis=calibration.ideals[-1]
+    corrected=calibration.apply_cal(calibration.measured[-1])
+    phase=np.abs(np.angle(corrected.s[:,1,0]/hypothesis.s[:,1,0],deg=True))
+    reciprocal=np.abs(corrected.s[:,1,0]-corrected.s[:,0,1])
+    require(np.isfinite(phase).all() and np.isfinite(reciprocal).all(),"Nonfinite SOLR Thru branch residual")
+    valid=(phase<=phase_limit)&(reciprocal<=reciprocal_limit)&(abs(corrected.s[:,1,0])>0)
+    return dict(pair=key,phase_error_deg=phase.tolist(),reciprocity_residual=reciprocal.tolist(),
+        full_pass=bool(valid.all()),valid_points=int(valid.sum()),points=len(valid),
+        maximum_phase_error_deg=phase_limit,maximum_reciprocity_residual=reciprocal_limit)
+
 def solve(config,base=None):
     require({"dut","pairs","isolation"} <= set(config) <= {"dut","pairs","isolation","minimum_reflection_rcond","verification","reference_plane_evidence","maximum_common_port_delta","measured_standard_ports","pair_closure_verification","pair_method","solr_evidence","switch_terms_by_port","maximum_thru_phase_error_deg","maximum_thru_reciprocity_residual"},"Expected DUT, pairs and isolation")
     dut,dh=read_network(config["dut"],4,base)
@@ -117,16 +128,6 @@ def solve(config,base=None):
         i,j=(int(p)-1 for p in key.split("-"))
         if method=="solr":return dict(method=UnknownThru,measured=measured,ideals=known,switch_terms=(switches[j],switches[i]))
         return dict(method=SOLT,measured=measured,ideals=known,n_thrus=1)
-    def branch_check(key,calibration):
-        hypothesis=calibration.ideals[-1]
-        corrected=calibration.apply_cal(calibration.measured[-1])
-        phase=np.abs(np.angle(corrected.s[:,1,0]/hypothesis.s[:,1,0],deg=True))
-        reciprocal=np.abs(corrected.s[:,1,0]-corrected.s[:,0,1])
-        require(np.isfinite(phase).all() and np.isfinite(reciprocal).all(),"Nonfinite SOLR Thru branch residual")
-        valid=(phase<=phase_limit)&(reciprocal<=reciprocal_limit)&(abs(corrected.s[:,1,0])>0)
-        return dict(pair=key,phase_error_deg=phase.tolist(),reciprocity_residual=reciprocal.tolist(),
-            full_pass=bool(valid.all()),valid_points=int(valid.sum()),points=len(valid),
-            maximum_phase_error_deg=phase_limit,maximum_reciprocity_residual=reciprocal_limit)
     for i in (2,3,4):
         key=f"1-{i}"
         measured,known=pair_inputs(key,pairs[key],raw_ports)
@@ -143,7 +144,7 @@ def solve(config,base=None):
         warnings.simplefilter("always")
         cal.run()
         consistency=common_port_consistency({f"1-{i}":cal.cals[(0,i-1)].coefs_8term for i in (2,3,4)},limit)
-        branches=[branch_check(f"1-{i}",cal.cals[(0,i-1)]) for i in (2,3,4)] if method=="solr" else None
+        branches=[solr_branch_check(f"1-{i}",cal.cals[(0,i-1)],phase_limit,reciprocal_limit) for i in (2,3,4)] if method=="solr" else None
         closure=None
         if "pair_closure_verification" in config:
             request=config["pair_closure_verification"]
@@ -166,7 +167,7 @@ def solve(config,base=None):
                 args=arguments(key,[m-iso_pair for m in measured],known)
                 klass=args.pop("method");check=klass(**args)
                 check.run()
-                if branches is not None:branches.append(branch_check(key,check))
+                if branches is not None:branches.append(solr_branch_check(key,check,phase_limit,reciprocal_limit))
                 observations.append(pair_closure(cal.coefs,(i,j),check.coefs_8term,threshold))
             closure=dict(pairs=observations,acquisition_evidence=proof,maximum_coefficient_delta=threshold,
                 full_pass=all(p["full_pass"] for p in observations),scope="Non-star pair verification only; the fixed star solution is unchanged")
