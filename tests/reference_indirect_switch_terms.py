@@ -61,7 +61,8 @@ def run(folder):
     sw=tuple(n[ix] for n in direct)
     length_cases={"trl":([observed[0],observed[2]],[0.,.01]),
                   "lrl":([observed[1],observed[2]],[.0025,.01]),
-                  "nist-mtrl":(observed,[0.,.0025,.01,.015])}
+                  "nist-mtrl":(observed,[0.,.0025,.01,.015]),
+                  "tug-mtrl":(observed,[0.,.0025,.01,.015])}
     line_cases={}
     for method,(measure,length) in length_cases.items():
         lengths=np.asarray(length)
@@ -73,6 +74,9 @@ def run(folder):
                 gamma=1j*2*np.pi*held.f*np.sqrt(3.5)/299792458)
             expected=TRL(measured=[measure[0],refl,measure[1]],
                 ideals=[None,-1,medium.line(length[-1],unit="m")],switch_terms=sw)
+        elif method=="tug-mtrl":
+            expected=TUGMultilineTRL(line_meas=measure,line_lengths=length,reflect_meas=refl,
+                reflect_est=-1,reflect_offset=0.,ref_plane=0.,er_est=3.5,switch_terms=sw)
         else:
             expected=NISTMultilineTRL(measured=[measure[0],refl,*measure[1:]],Grefls=[-1],
                 l=length,er_est=3.5,refl_offset=[0.],ref_plane=[0.,0.],z0_line=1.,z0_ref=1.,switch_terms=sw)
@@ -82,6 +86,7 @@ def run(folder):
         np.testing.assert_allclose(actual.apply_cal(held).s,expected.apply_cal(held).s,rtol=1e-10,atol=1e-12)
         for key,val in expected.coefs_8term.items():
             np.testing.assert_allclose(actual.coefs_8term[key],val,rtol=1e-10,atol=1e-12)
+        if method!="trl":np.testing.assert_allclose(actual.gamma,expected.gamma,rtol=1e-10,atol=1e-12)
         quality=line_quality(method,actual,lengths,20.)
         assert quality["passed_points"]==sum(v is not None and v>=20. for v in quality["phase_margin_deg"])
         line_cases[method]=dict(points=len(ix),maximum_complex_delta=float(delta.max()),
