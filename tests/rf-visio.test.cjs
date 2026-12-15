@@ -383,3 +383,31 @@ test('manual wire waypoints round trip and share endpoint preview geometry',()=>
  assert.throws(()=>setWireBends(d,'w',Array(65).fill({x:0,y:0})));
  assert.deepEqual(setWireBends(n,'w',undefined),d);
 });
+
+test('group-aware arrangement preserves member geometry, connectors and undo',()=>{
+ const {groupShapes,selectionBounds,setLocked}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();
+ for(const [id,x,y,w,h,rotation] of [['a',10,20,20,10,90],['b',40,45,20,20,0],['c',100,80,40,20,0],['e',240,110,20,20,0],['other',400,300,20,20,0]])
+  d=addShape(d,{id,kind:'filter',x,y,width:w,height:h,label:id,rotation});
+ d=groupShapes(d,['a','b'],'g');
+ d=connect(d,{id:'internal',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
+ const original=JSON.stringify(d),a=d.shapes[0],b=d.shapes[1];
+ const rigid=n=>{
+  assert.equal(n.shapes[1].x-n.shapes[0].x,b.x-a.x);
+  assert.equal(n.shapes[1].y-n.shapes[0].y,b.y-a.y);
+  assert.equal(n.shapes[0].rotation,a.rotation);
+  assert.deepEqual(n.connectors,d.connectors);
+  assert.equal(n.shapes[4],d.shapes[4]);
+  assert.deepEqual(undo(apply(history(d),n)).present,d);
+ };
+ const aligned=alignShapes(d,['a','c'],'bottom');rigid(aligned);
+ const g=selectionBounds(aligned,['a']),single=selectionBounds(aligned,['c']);
+ assert.ok(Math.abs(g.y+g.height-single.y-single.height)<1e-10);
+ const spaced=distributeShapes(d,['a','c','e'],'horizontal');rigid(spaced);
+ const bounds=['a','c','e'].map(id=>selectionBounds(spaced,[id]));
+ assert.ok(Math.abs((bounds[1].x-bounds[0].x-bounds[0].width)-(bounds[2].x-bounds[1].x-bounds[1].width))<1e-10);
+ assert.throws(()=>alignShapes(d,['a','b'],'left'));
+ assert.throws(()=>distributeShapes(d,['a','b','c'],'horizontal'));
+ assert.throws(()=>alignShapes(setLocked(d,['a'],true),['a','c'],'bottom'));
+ assert.equal(JSON.stringify(d),original);
+});

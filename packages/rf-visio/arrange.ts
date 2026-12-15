@@ -1,31 +1,60 @@
-import {Drawing,Shape,shapeBounds} from "./drawing";
+import {Drawing,Shape,shapeBounds,expandGroups,assertLockedUnchanged} from "./drawing";
 export type Alignment="left"|"center"|"right"|"top"|"middle"|"bottom";
-function selection(d:Drawing,ids:readonly string[],min:number):Shape[]{
- const set=new Set(ids),s=d.shapes.filter(s=>set.has(s.id));
- if(s.length!==set.size||s.length<min)throw Error("Invalid selection");
- return s;
+type Unit={members:Shape[];x:number;y:number;width:number;height:number};
+
+/** Treat each selected group as one rigid object, including transformed bounds. */
+function selection(d:Drawing,ids:readonly string[],min:number):Unit[]{
+ const requested=new Set(ids);
+ if(d.shapes.filter(s=>requested.has(s.id)).length!==requested.size)throw Error("Invalid selection");
+ const set=new Set(expandGroups(d,ids)),groups=new Map<string,Shape[]>();
+ for(const s of d.shapes){
+  if(!set.has(s.id))continue;
+  const key=s.groupId===undefined?"shape:"+s.id:"group:"+s.groupId;
+  const members=groups.get(key);
+  if(members)members.push(s);else groups.set(key,[s]);
+ }
+ if(groups.size<min)throw Error("Select at least "+min+" independent objects or groups");
+ return [...groups.values()].map(members=>{
+  const bounds=members.map(shapeBounds);
+  const x=Math.min(...bounds.map(b=>b.x)),y=Math.min(...bounds.map(b=>b.y));
+  return {members,x,y,width:Math.max(...bounds.map(b=>b.x+b.width))-x,height:Math.max(...bounds.map(b=>b.y+b.height))-y};
+ });
+}
+function translate(d:Drawing,units:Unit[],delta:(u:Unit)=>{x:number;y:number}):Drawing{
+ const offsets=new Map<string,{x:number;y:number}>();
+ for(const u of units){const v=delta(u);for(const s of u.members)offsets.set(s.id,v);}
+ const next={...d,shapes:d.shapes.map(s=>{
+  const v=offsets.get(s.id);if(!v||v.x===0&&v.y===0)return s;
+  const x=s.x+v.x,y=s.y+v.y;
+  if(![x,y,x+s.width,y+s.height].every(Number.isFinite))throw Error("Invalid arranged geometry");
+  return {...s,x,y};
+ })};
+ assertLockedUnchanged(d,next);
+ return next;
 }
 export function alignShapes(d:Drawing,ids:readonly string[],mode:Alignment):Drawing{
- const s=selection(d,ids,2).map(shapeBounds),left=Math.min(...s.map(x=>x.x)),right=Math.max(...s.map(x=>x.x+x.width)),top=Math.min(...s.map(x=>x.y)),bottom=Math.max(...s.map(x=>x.y+x.height));
- const set=new Set(ids);
- return {...d,shapes:d.shapes.map(x=>{if(!set.has(x.id))return x;
- const b=shapeBounds(x);
- switch(mode){
- case "left":return {...x,x:x.x+left-b.x};
- case "center":return {...x,x:x.x+(left+right-b.width)/2-b.x};
- case "right":return {...x,x:x.x+right-b.x-b.width};
- case "top":return {...x,y:x.y+top-b.y};
- case "middle":return {...x,y:x.y+(top+bottom-b.height)/2-b.y};
- case "bottom":return {...x,y:x.y+bottom-b.y-b.height};
- }})};
+ const units=selection(d,ids,2),left=Math.min(...units.map(x=>x.x)),right=Math.max(...units.map(x=>x.x+x.width)),top=Math.min(...units.map(x=>x.y)),bottom=Math.max(...units.map(x=>x.y+x.height));
+ return translate(d,units,u=>{
+  switch(mode){
+  case "left":return {x:left-u.x,y:0};
+  case "center":return {x:(left+right-u.width)/2-u.x,y:0};
+  case "right":return {x:right-u.x-u.width,y:0};
+  case "top":return {x:0,y:top-u.y};
+  case "middle":return {x:0,y:(top+bottom-u.height)/2-u.y};
+  case "bottom":return {x:0,y:bottom-u.y-u.height};
+  default:throw Error("Invalid alignment");
+  }
+ });
 }
 export function distributeShapes(d:Drawing,ids:readonly string[],axis:"horizontal"|"vertical"):Drawing{
- const s=selection(d,ids,3).map(x=>({id:x.id,...shapeBounds(x)})),pos=axis==="horizontal"?"x":"y",size=axis==="horizontal"?"width":"height";
- s.sort((a,b)=>a[pos]-b[pos]);
- const start=s[0][pos],end=Math.max(...s.map(x=>x[pos]+x[size]));
- const gap=(end-start-s.reduce((n,x)=>n+x[size],0))/(s.length-1);
+ if(axis!=="horizontal"&&axis!=="vertical")throw Error("Invalid distribution axis");
+ const units=selection(d,ids,3),pos=axis==="horizontal"?"x":"y",size=axis==="horizontal"?"width":"height";
+ units.sort((a,b)=>a[pos]-b[pos]);
+ const start=units[0][pos],end=Math.max(...units.map(x=>x[pos]+x[size]));
+ const gap=(end-start-units.reduce((n,x)=>n+x[size],0))/(units.length-1);
  if(gap<0)throw Error("Insufficient space for non-overlapping distribution");
- let cursor=start;const positions=new Map<string,number>();
- for(const x of s){positions.set(x.id,cursor);cursor+=x[size]+gap;}
- return {...d,shapes:d.shapes.map(x=>positions.has(x.id)?{...x,[pos]:x[pos]+positions.get(x.id)!-shapeBounds(x)[pos]}:x)};
+ let cursor=start;
+ const positions=new Map<Unit,number>();
+ for(const u of units){positions.set(u,cursor);cursor+=u[size]+gap;}
+ return translate(d,units,u=>({x:axis==="horizontal"?positions.get(u)!-u.x:0,y:axis==="vertical"?positions.get(u)!-u.y:0}));
 }
