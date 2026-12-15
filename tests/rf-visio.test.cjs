@@ -411,3 +411,32 @@ test('group-aware arrangement preserves member geometry, connectors and undo',()
  assert.throws(()=>alignShapes(setLocked(d,['a'],true),['a','c'],'bottom'));
  assert.equal(JSON.stringify(d),original);
 });
+
+test('explicit orthogonal obstacle routing preserves wire identity and roundtrips',()=>{
+ const {routeAroundObstacles}=require('../build/packages/rf-visio/routing.js');
+ const {wirePoints,shapeBounds,setVisibility,styleWire}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();
+ for(const [id,x,y,w,h,rotation] of [['a',0,40,20,20,0],['b',180,40,20,20,0],['block',85,30,30,40,0]])
+  d=addShape(d,{id,kind:'filter',x,y,width:w,height:h,label:id,rotation});
+ d=connect(d,{id:'wire',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
+ d=styleWire(d,'wire',{stroke:'#123456',endArrow:true});
+ const old=JSON.stringify(d),n=routeAroundObstacles(d,'wire',10);
+ assert.deepEqual(n.shapes,d.shapes);assert.deepEqual(n.connectors[0].style,d.connectors[0].style);
+ assert.equal(n.connectors[0].id,'wire');
+ const points=wirePoints(n,n.connectors[0]),rect=shapeBounds(d.shapes[2]);
+ assert.equal(points.length,4);
+ for(let i=1;i<points.length;i++){
+  const a=points[i-1],b=points[i];
+  assert.ok(a.x===b.x||a.y===b.y);
+  if(a.x===b.x)assert.ok(a.x<=rect.x-10||a.x>=rect.x+rect.width+10||Math.max(a.y,b.y)<=rect.y-10||Math.min(a.y,b.y)>=rect.y+rect.height+10);
+  else assert.ok(a.y<=rect.y-10||a.y>=rect.y+rect.height+10||Math.max(a.x,b.x)<=rect.x-10||Math.min(a.x,b.x)>=rect.x+rect.width+10);
+ }
+ assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
+ assert.deepEqual(undo(apply(history(d),n)).present,d);
+ assert.equal(JSON.stringify(d),old);
+ const hidden=routeAroundObstacles(setVisibility(d,['block'],false),'wire',10);
+ assert.deepEqual(hidden.connectors[0].bends,[]);
+ assert.throws(()=>routeAroundObstacles(d,'wire',100),/inside an obstacle/);
+ assert.throws(()=>routeAroundObstacles(d,'wire',-1));
+ assert.throws(()=>routeAroundObstacles(d,'missing'));
+});
