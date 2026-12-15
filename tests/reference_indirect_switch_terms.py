@@ -1,0 +1,98 @@
+"""Published ZVA67 four-receiver switch-term measurement corpus.
+No synthetic accuracy measurements. The DUT is excluded from switch estimation.
+Direct switch measurements are the independent comparison; calibrated DUT
+comparison shares the same line standards and is not absolute S-parameter truth.
+"""
+import hashlib,json,tempfile,urllib.request,sys
+from pathlib import Path
+import numpy as np
+import skrf as rf
+from skrf.calibration import TUGMultilineTRL
+from skrf.calibration.calibration import compute_switch_terms
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"tools"))
+from estimate_switch_terms import estimate
+REV="c719d9fbf4c35873335adbd8927f7ad42188a25c"
+FILES={
+    "Gamma_21.s1p":"acc795be4cc6329bc78608d06de494e92c7c1adb",
+    "Gamma_12.s1p":"1f20ddcce11d8557bad5566aca001487c3eba1c6",
+    "line_0_0mm.s2p":"fac3914e39820c0ba4d11a239f42cc212c17bec9",
+    "line_2_5mm.s2p":"c82fb59f4af9dbdb06f7059718d1acea8ffe373b",
+    "line_10_0mm.s2p":"aeb0d8a997ec33f34093ac20262256644455db44",
+    "line_15_0mm.s2p":"46b345447316a40b2af21dd7e02ff635b7353979",
+    "line_50_0mm.s2p":"5acf3e9b472daadcdbecb39acc1e0e9a53682def",
+    "short_0_0mm.s2p":"d7c8422f8cc09fd3918f466f76cf6fbdffbfedbe",
+    "step_line.s2p":"6aecb69cd9c2f9951c815c2e01505248039d8944",
+    "shunt_series.s2p":"d7acde69565f2f9ce031b201a063e0e1f11e9f9f",
+    "series_shunt.s2p":"5f64f50aaf1bcc7fb63568a81f131d4fc8179531"}
+BASE="https://raw.githubusercontent.com/ZiadHatab/vna-switch-terms/"+REV+"/Measurements/"
+def stats(v):
+    x=np.abs(v)
+    return dict(max=float(x.max()),rms=float(np.sqrt(np.mean(x*x))),median=float(np.median(x)))
+def run(folder):
+    folder=Path(folder);nets={};sources={}
+    for name,pin in FILES.items():
+        with urllib.request.urlopen(BASE+name,timeout=60) as response:
+            data=response.read(1024*1024+1)
+        assert len(data)<=1024*1024 and hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest()==pin
+        path=folder/name;path.write_bytes(data);nets[name]=rf.Network(str(path))
+        sources[name]=dict(path=name,sha256=hashlib.sha256(data).hexdigest())
+    dut=nets["step_line.s2p"];f=dut.f
+    assert len(f)==399 and f[0]==1e8 and f[-1]==20e9
+    assert all(np.array_equal(n.f,f) and np.all(n.z0==1) for n in nets.values())
+    devices=["shunt_series.s2p","series_shunt.s2p","line_50_0mm.s2p"]
+    cfg=dict(reciprocal_devices=[sources[k] for k in devices],
+        reciprocity_evidence="Published Hatab et al. reciprocal devices, exact author-selected combination",
+        acquisition_evidence="Published same ZVA67 raw wave-ratio measurements, 2023-06-01",
+        minimum_transmission=1e-6,minimum_rank3_rcond=1e-10)
+    terms,report=estimate(cfg,folder)
+    assert report["accepted"] and report["valid_points"]==len(f)
+    direct=[nets["Gamma_21.s1p"],nets["Gamma_12.s1p"]]
+    library=compute_switch_terms([nets[k] for k in devices])
+    for a,b in zip(terms,library,strict=True):
+        np.testing.assert_array_equal(a.f,f)
+        np.testing.assert_allclose(a.s,b.s,rtol=1e-12,atol=1e-14)
+    measured_error=[stats(a.s-b.s) for a,b in zip(terms,direct,strict=True)]
+    zero_error=[stats(b.s) for b in direct]
+    # Independent complex cofactor evaluation on the pinned original files.
+    # These are observed baseline statistics, not acceptance tolerances.
+    np.testing.assert_allclose([r["rms"] for r in measured_error],[0.005623229712295535,0.005315499139743288],rtol=1e-8,atol=1e-12)
+    np.testing.assert_allclose([r["max"] for r in measured_error],[0.0667645335490694,0.07517674033037285],rtol=1e-8,atol=1e-12)
+    assert all(a["rms"]<b["rms"] for a,b in zip(measured_error,zero_error,strict=True))
+    # Refusal with measured operands, no fabricated calibration standards.
+    refused,gate=estimate(dict(cfg,minimum_rank3_rcond=.999),folder)
+    assert refused is None and not gate["accepted"] and gate["valid_points"]<len(f)
+    try:estimate(dict(cfg,reciprocal_devices=[sources[devices[0]]]*3),folder)
+    except ValueError:pass
+    else:raise AssertionError("Duplicate reciprocal device accepted")
+    # Compare author's three switch-state scenarios on the excluded DUT.
+    # All results remain at the natural line reference, not absolute 50 ohms.
+    names=["line_0_0mm.s2p","line_2_5mm.s2p","line_10_0mm.s2p","line_15_0mm.s2p","line_50_0mm.s2p"]
+    def correct(switch):
+        cal=TUGMultilineTRL(line_meas=[nets[k] for k in names],
+            line_lengths=np.array([0,2.5,10,15,50])*1e-3,
+            reflect_meas=nets["short_0_0mm.s2p"],reflect_est=-1,reflect_offset=0.,
+            er_est=3.5,ref_plane=0,switch_terms=switch)
+        cal.run()
+        corrected=cal.apply_cal(dut)
+        assert np.array_equal(corrected.f,f) and np.isfinite(corrected.s).all()
+        return corrected.s
+    truth=correct(tuple(direct));indirect=correct(tuple(terms));zero=correct(None)
+    def matrix_stats(delta):
+        return dict(element_max=abs(delta).max(axis=0).tolist(),
+            element_rms=np.sqrt(np.mean(abs(delta)**2,axis=0)).tolist())
+    result=dict(source_revision=REV,points=len(f),band_hz=[float(f[0]),float(f[-1])],
+        source_hashes=sources,estimated_vs_direct=measured_error,zero_vs_direct=zero_error,
+        minimum_rank3_rcond=float(min(r["rank3_rcond"] for r in report["rows"])),
+        gated_valid_points=gate["valid_points"],indirect_mtrl_vs_direct_switch=matrix_stats(indirect-truth),
+        zero_mtrl_vs_direct_switch=matrix_stats(zero-truth),physical_qualification=False,
+        scope="Direct receiver switch-term comparison; natural-line mTRL cross-method DUT only; no independent absolute DUT truth",
+        rows=[dict(**row,direct_forward_ri=[float(direct[0].s[i,0,0].real),float(direct[0].s[i,0,0].imag)],
+            direct_reverse_ri=[float(direct[1].s[i,0,0].real),float(direct[1].s[i,0,0].imag)])
+            for i,row in enumerate(report["rows"])])
+    return result
+if __name__=="__main__":
+    with tempfile.TemporaryDirectory() as temp:result=run(temp)
+    out=ROOT/"release"/"public-solt";out.mkdir(parents=True,exist_ok=True)
+    (out/"indirect-switch-terms-measured.json").write_text(json.dumps(result,indent=2,allow_nan=False),encoding="utf-8")
+    print(json.dumps(dict(dataset="Published ZVA67 direct/indirect switch terms",**{k:v for k,v in result.items() if k not in ("rows","source_hashes")})),flush=True)
