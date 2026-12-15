@@ -54,6 +54,25 @@ with tempfile.TemporaryDirectory() as tmp:
             roundtrip=rf.Network(str(dest/"exploratory-corrected.s4p"))
             np.testing.assert_array_equal(roundtrip.s,n.s)
             np.testing.assert_array_equal(roundtrip.f,n.f)
+    # Original S4P extraction semantics: the unused ports are matched in
+    # the network representation. Preserve physical port ordering and all
+    # complex entries. This is measured operand arithmetic, not SOLT proof.
+    for i in (1,2,3):
+        pair=rf.subnetwork(n,[0,i])
+        np.testing.assert_array_equal(pair.f,n.f)
+        np.testing.assert_array_equal(pair.s,n.s[:,[0,i]][:,:,[0,i]])
+        np.testing.assert_array_equal(pair.z0,n.z0[:,[0,i]])
+    dest=Path(tmp)/"common-port-refused";dest.mkdir()
+    record=dict(independent_dut_verification={"full_pass":True},
+        common_port_consistency={"gate_enabled":True,"full_pass":False},
+        physical_qualification=False,scope="TEST ONLY publication gate with measured S4P serialization operand")
+    try:publish_result(n.copy(),record,dest)
+    except SystemExit as exc:assert "Common-port coefficient consistency failed" in str(exc)
+    else:raise AssertionError("Inconsistent common port accepted for publication")
+    assert not (dest/"exploratory-corrected.s4p").exists()
+    assert json.loads((dest/"multiport-solt.json").read_text())==record
+    print(json.dumps(dict(dataset="Measured S4P pair extraction",points=len(n),pairs=3,
+        exact_grid_and_complex_values=True,common_port_gate_refused=True,physical_qualification=False)),flush=True)
     print(json.dumps(dict(dataset="measured S4P publication boundary",failed_verification_refused=True,
         full_pass_roundtrip=True,exploratory_roundtrip=True,physical_qualification=False)),flush=True)
     p=[0,2,1,3];s=n.s[:,p][:,:,p]
