@@ -60,6 +60,7 @@ function inspect(raw:unknown,access:Access){
   for(const [key,label] of [['R_ohm_per_m','R′ (Ω/m)'],['L_H_per_m','L′ (H/m)'],['G_S_per_m','G′ (S/m)'],['C_F_per_m','C′ (F/m)']] as const)add(label,rows.map(v=>v===null?null:finite(v[key])));
  }
  const diagnostic=(container:string,key:string,label:string)=>{if(q[container]!==undefined){const v=object(q[container])[key];if(v!==undefined)add(label,vec(v,n).map(x=>x===null?null:finite(x)));}};
+ diagnostic('twelve_term_consistency','residual_magnitude','SOLT 12-term consistency residual');
  diagnostic('line_condition','solved_phase_distance_from_180_deg','Line phase margin (°)');
  diagnostic('multiline_conditioning','best_pair_phase_margin_deg','Best line pair phase margin (°)');
  diagnostic('multiline_conditioning','metric','Multiline conditioning metric');
