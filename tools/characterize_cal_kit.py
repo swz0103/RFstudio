@@ -91,6 +91,52 @@ def reconstruct_instrument_entries(kind,freq,z,rows):
     return rf.network.connect(fixture,1,termination,0)
 
 
+def thru_model_diagnostics(observed, modeled, f, train, hold, limit):
+    """Necessary structural bounds for a uniform reciprocal symmetric Thru.
+
+    Equal reference impedances at both ports are already required by the
+    input parser. The closest unrestricted symmetric reciprocal matrix
+    in Frobenius norm is its pairwise complex average. This is a lower
+    bound, NOT a physically realizable model or a replacement for measured S.
+    """
+    reflection_gap=np.abs(observed[:,0,0]-observed[:,1,1])/2
+    transmission_gap=np.abs(observed[:,0,1]-observed[:,1,0])/2
+    lower=np.maximum(reflection_gap,transmission_gap)
+    model_error=np.abs(modeled-observed)
+    # Pair averaging is an orthogonal projection in complex S space.
+    diag=(observed[:,0,0]+observed[:,1,1])/2
+    cross=(observed[:,0,1]+observed[:,1,0])/2
+    projection=np.empty_like(observed)
+    projection[:,0,0]=projection[:,1,1]=diag
+    projection[:,0,1]=projection[:,1,0]=cross
+    projection_error=np.abs(projection-observed)
+    remaining=np.abs(modeled-projection)
+    # Pythagorean identity per point for squared Frobenius errors.
+    lhs=np.sum(model_error**2,axis=(1,2))
+    rhs=np.sum(projection_error**2+remaining**2,axis=(1,2))
+    np.testing.assert_allclose(lhs,rhs,rtol=1e-8,atol=1e-24)
+    sv=np.linalg.svd(observed,compute_uv=False)[:,0]
+    def stats(mask):
+        return dict(points=int(np.count_nonzero(mask)),
+            structural_minimax_lower_bound=float(lower[mask].max()),
+            reflection_asymmetry_half_max=float(reflection_gap[mask].max()),
+            nonreciprocity_half_max=float(transmission_gap[mask].max()),
+            unavoidable_points=int(np.count_nonzero(lower[mask]>limit)),
+            measured_max_singular_value=float(sv[mask].max()),
+            model_max_abs_error=float(model_error[mask].max()),
+            structural_rms_lower_bound=float(np.sqrt(np.mean(projection_error[mask]**2))),
+            remaining_symmetric_model_rms=float(np.sqrt(np.mean(remaining[mask]**2))),
+            model_element_max_abs_error=model_error[mask].max(axis=0).tolist())
+    full=np.ones(len(f),bool)
+    return dict(all=stats(full),train=stats(train),holdout=stats(hold),
+        lower_bound_exceeds_tolerance=bool(np.any(lower>limit)),
+        rows=[dict(frequency_Hz=float(hz),reflection_asymmetry_half=float(r),
+            nonreciprocity_half=float(t),structural_minimax_lower_bound=float(b),
+            model_element_abs_error=e.tolist(),max_measured_singular_value=float(v))
+            for hz,r,t,b,e,v in zip(f,reflection_gap,transmission_gap,lower,model_error,sv)],
+        scope="Mathematical lower bound for any symmetric reciprocal S matrix, not a physical uncertainty claim; measurement asymmetry may include uncertainty")
+
+
 def fit(config, base_dir=None):
     kind=config["kind"]
     require(kind in ("open","short","load","thru"),"Invalid standard kind")
@@ -521,6 +567,8 @@ def fit(config, base_dir=None):
                 accepted=accepted,frequency_Hz=f.tolist(),original_indices=ix.tolist(),
                 observed_ri=complex_json(observed),modeled_ri=complex_json(modeled),
                 scope="Characterized standard fit; interleaved frequency holdout, NOT independent physical validation or uncertainty")
+    if kind=="thru":
+        report["thru_model_diagnostics"]=thru_model_diagnostics(observed,modeled,f,train,hold,limit)
     return rf.Network(frequency=freq,s=modeled,z0=z),report
 
 
