@@ -156,6 +156,66 @@ def run(folder):
         phase_estimate_error_deg=diagnostics["phase_estimate_error_deg"],
         reciprocity_delta=diagnostics["reciprocity_delta"],
         scope="Measured PCB SOLR with assumed zero switch terms and simulated phase hypothesis; shared TUG-derived known reflects; no independent physical qualification")
+    # Browser exports the same SOLR job on real PCB measurement sources.
+    # Known reflect characterization and phase estimate remain derived
+    # references with explicitly declared scope, not independent hardware.
+    from playwright.sync_api import sync_playwright
+    import os,subprocess
+    inputs=[Path(p) for pair in measured_pairs+known_pairs for p in pair]
+    inputs += [folder/"srm_line.s2p",folder/"dut_stepline.s2p",Path(guess_path)]
+    def digest(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(executable_path=os.environ.get("RF_CHROMIUM","/usr/bin/chromium"),args=["--no-sandbox"])
+        page=browser.new_page(accept_downloads=True)
+        page.goto((ROOT/"release/RF_Studio_R2_M1_preview.html").as_uri())
+        page.locator("#file").set_input_files([str(p) for p in inputs])
+        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+        page.get_by_role("link",name="RF 分析",exact=True).click()
+        page.locator("#soltReflectMode").select_option("separate")
+        page.locator("#soltStandardMode").select_option("known")
+        for i,k in enumerate(("Short","Load","Open")):
+            for j in range(2):
+                page.locator(f"#soltMeasured{k}P{j+1}").select_option(digest(measured_pairs[i][j]))
+                page.locator(f"#soltKnown{k}P{j+1}").select_option(digest(known_pairs[i][j]))
+        page.locator("#soltMeasuredThru").select_option(digest(folder/"srm_line.s2p"))
+        page.locator("#soltDut").select_option(digest(folder/"dut_stepline.s2p"))
+        page.locator("#soltKnownGrid").select_option("exact")
+        page.locator("#solrPhaseEstimate").select_option(digest(guess_path))
+        page.locator("#solrSwitchState").select_option("explicit-zero")
+        page.locator("#solrIsolationState").select_option("explicit-zero")
+        for field,value in {
+            "soltLocalKnownEvidence":solr_cfg["known_standard_evidence"],
+            "soltLocalPlaneEvidence":solr_cfg["reference_plane_evidence"],
+            "solrReciprocalEvidence":solr_cfg["reciprocal_thru_evidence"],
+            "solrPhaseEvidence":solr_cfg["thru_phase_estimate_evidence"],
+            "solrSwitchEvidence":solr_cfg["switch_term_evidence"],
+            "solrPhaseLimit":"89","solrReciprocityLimit":"1e-8"}.items():
+            page.locator("#"+field).fill(value)
+        assert not page.locator("#soltKnownThru").input_value()
+        with page.expect_download(timeout=60000) as ev:page.locator("#solrLocalJob").click()
+        payload=Path(ev.value.path()).read_bytes();job=json.loads(payload)
+        assert job["method"]=="solr" and "known_thrus" not in job
+        assert job["thru_phase_estimate"]["sha256"]==digest(guess_path)
+        assert job["switch_terms"]=={"state":"explicit-zero"}
+        manifest=folder/"solr-browser.json";manifest.write_bytes(payload)
+        dest=folder/"solr-browser-output"
+        proc=subprocess.run([sys.executable,str(ROOT/"tools/calibration_engine.py"),str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
+        assert proc.returncode==0,(proc.stdout,proc.stderr)
+        native=json.loads((dest/"calibration.json").read_text(encoding="utf-8"))
+        assert native["source_sha256"]==solr_report["source_sha256"]
+        assert native["valid"]==solr_report["valid"]
+        np.testing.assert_array_equal(native["corrected_ri"],solr_report["corrected_ri"])
+        page.locator("#solrPhaseLimit").fill("90")
+        page.locator("#solrLocalJob").click()
+        assert "below 90" in page.locator("#solrLocalStatus").text_content()
+        page.locator("#solrPhaseLimit").fill("89")
+        page.locator("#solrPhaseEstimate").select_option(digest(folder/"srm_line.s2p"))
+        page.locator("#solrLocalJob").click()
+        assert "reuse raw Thru" in page.locator("#solrLocalStatus").text_content()
+        browser.close()
+    result["solr_browser"]=dict(points=len(f),valid=int(solr_valid.sum()),max_native_delta=0.,
+        phase_limit_refused=True,raw_thru_reuse_refused=True,
+        scope="Measured PCB cross-method study; derived known reflects and simulated phase hypothesis; zero-switch assumption")
     return result
 
 
