@@ -250,6 +250,25 @@ with tempfile.TemporaryDirectory() as tmp:
        model_roles=hybrid['standard_model_roles'],
        verification_coverage=hybrid['verification_coverage'],comparison=hybrid['comparison'],
        scope='Development comparison based on prior diagnostic results; not a fresh independent hardware qualification')
+   # Published passive circuit alternatives, fixed predeclared research
+   # bounds and offsets, no choice using DUT residuals. Coax data are a
+   # transferability study of the on-wafer RL model, not its validation.
+   circuit_trials=[]
+   for model,initial,limits in (
+       ('series-rl',[50.,10.],[[40.,0.],[60.,1000.]]),
+       ('parallel-rc',[50.,10.],[[40.,0.],[60.,1000.]])):
+    fc={k:v for k,v in fits['known_1'].items() if k!='order'}
+    fc.update(load_network_model=model,load_initial=initial,load_bounds=limits,
+        load_bounds_evidence='Predeclared broad research bounds, ohms and pH or fF; not manufacturer physical dimensions')
+    alternative=dict(fits,known_1=fc)
+    cr=compare_kit(dict(calibration=exact_cfg,fits=alternative,max_calibration_delta=0.01))
+    fit_report=cr['fit_reports']['known_1']
+    assert fit_report['source_sha256']==trial['data_based']['source_sha256']['known_1']
+    assert fit_report['instrument_entry_status']=='DATA_BASED_ONLY_NO_NATIVE_MAPPING'
+    assert cr['data_based']['source_sha256']==exact_trial['data_based']['source_sha256']
+    circuit_trials.append(dict(model=model,status=cr['status'],fit=fit_report,
+        verification_coverage=cr['verification_coverage'],comparison=cr['comparison']))
+   trial['passive_load_circuit_trials']=circuit_trials
    kit_trials.append(trial)
  kit_report=dict(revision=REV,files=meta,band_hz=band,trials=kit_trials,
                  scope='Actual published raw measurements; predeclared research model; all refusals retained')
@@ -259,6 +278,11 @@ with tempfile.TemporaryDirectory() as tmp:
           fits={k:v['accepted'] for k,v in t['fit_reports'].items()},
           coverage=t['verification_coverage'],coverage_only_refusal=t.get('coverage_only_refusal'),
           exact_subset={k:v for k,v in t['exact_reference_subset'].items() if k not in ('comparison','selected_original_indices')},
+          passive_load_circuit_trials=[dict(model=c['model'],status=c['status'],
+              fit_max=c['fit']['maxError'],fit_holdout_max=c['fit']['holdout_max'],
+              reference=c['verification_coverage']['coefficient_based'],
+              max_delta=c['comparison']['max_abs_delta'] if c['comparison'] else None)
+              for c in t['passive_load_circuit_trials']],
           hybrid_status=t['hybrid_load_retained']['status'],
           hybrid_reference=t['hybrid_load_retained']['verification_coverage']['coefficient_based'],
           hybrid_max_delta=t['hybrid_load_retained']['comparison']['max_abs_delta'] if t['hybrid_load_retained']['comparison'] else None,
