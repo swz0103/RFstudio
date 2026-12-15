@@ -97,9 +97,11 @@ def validate_sources(config,folder):
         require(isinstance(config["pairs"],dict) and set(config["pairs"])=={"1-2","1-3","1-4"},"Explicit common-port pairs required")
         for pair in config["pairs"].values():
             require(set(pair)=={"measured","known"},"Expected known and measured pair standards")
-            for family in pair.values():
+            measured_ports=config.get("measured_standard_ports",2)
+            require(type(measured_ports) is int and measured_ports in (2,4),"Invalid measured standard port count")
+            for name,family in pair.items():
                 require(set(family)=={"open","short","load","thru"},"Expected complete OSLT pair")
-                for source in family.values():descriptor(source,2)
+                for source in family.values():descriptor(source,measured_ports if name=="measured" else 2)
         if config["isolation"]["state"]=="measured":descriptor(config["isolation"]["source"],4)
         if "verification" in config:descriptor(config["verification"]["reference"],4)
         script="multiport_solt.py"
