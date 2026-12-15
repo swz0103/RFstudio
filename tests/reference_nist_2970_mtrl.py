@@ -319,6 +319,48 @@ def main():
             ("omitted_name","selected_names","status","valid_points","within_published_interval","max_abs_db","diagnostic")} for c in omitted_cases]
         print(json.dumps(dict(dataset="NIST measured line omission sensitivity",cases=report["line_omission_sensitivity"])),flush=True)
 
+        # Compare the same physical attenuator using TUG and NIST with
+        # independently documented common TEM capacitance and reference plane.
+        # TUG is never selected by its DUT residual. Keep both outcomes.
+        from skrf.calibration import TUGMultilineTRL
+        tug,tug_report=solve(dict(config,method="tug-mtrl"),folder)
+        direct_tug=TUGMultilineTRL(line_meas=[network(f,data[name]) for name in LINES],
+            line_lengths=[mm*1e-3 for mm in LINES.values()],er_est=1.,
+            reflect_meas=network(f,data[REFLECT]),reflect_est=-1,reflect_offset=0.,
+            ref_plane=0,switch_terms=tuple(rf.Network(frequency=f,
+                s=data[SWITCH][:,i,None,None],z0=50) for i in (1,0)))
+        direct_tug.run()
+        direct_zc=direct_tug.gamma/(1j*2*np.pi*common*c0)
+        direct_tug.renormalize(direct_zc,50)
+        tug_expected=direct_tug.apply_cal(network(f,data[DUT]))
+        np.testing.assert_array_equal(tug.f,common)
+        np.testing.assert_allclose(tug.s,tug_expected.s,rtol=1e-8,atol=1e-10)
+        np.testing.assert_allclose(from_ri(tug_report["characteristic_impedance_ri"]),direct_zc,rtol=1e-8,atol=1e-10)
+        np.testing.assert_allclose(tug_report["multiline_conditioning"]["metric"],direct_tug.effective_phase_deg,rtol=1e-12,atol=1e-12)
+        assert all(tug_report["valid"])
+        assert tug_report["distributed_line_model"]["available_points"]==len(common)
+        tdb=20*np.log10(abs(tug.s[:,1,0]))
+        trows=[(int(hz),float(20*np.log10(abs(raw))),float(v),float(mid),float(lo),float(hi),float(v-mid))
+                  for hz,raw,v,(_,mid,lo,hi) in zip(common,data[DUT][:,1],tdb,reference)]
+        cross=dict(publisher_pins=PINS,frequency_Hz=common.tolist(),
+            scope="Same measured standards and physical attenuator, common TEM C0 model; published reference covers S21 magnitude only. No DUT-based method selection.",
+            nist_publisher_reference=native_stats,tug_publisher_reference=stats(trows),
+            max_complex_s_delta=float(np.max(abs(tug.s-native.s))),
+            element_max_complex_s_delta=np.max(abs(tug.s-native.s),axis=0).tolist(),
+            max_gamma_delta_per_m=float(np.max(abs(direct_tug.gamma-independent.gamma))),
+            max_zc_delta_ohms=float(np.max(abs(direct_zc-independent.z0))),
+            tug_wrapper_parity=float(np.max(abs(tug.s-tug_expected.s))),
+            rows=[dict(frequency_Hz=int(hz),nist_s21_db=float(n),tug_s21_db=float(t),
+                       publisher_mid_db=float(mid),publisher_lower_db=float(lo),publisher_upper_db=float(hi),
+                       complex_s_abs_delta=abs(tug.s[i]-native.s[i]).tolist())
+                for i,(hz,n,t,(_,mid,lo,hi)) in enumerate(zip(common,20*np.log10(abs(native.s[:,1,0])),tdb,reference))],
+            tug_report=tug_report)
+        (a.output/"nist-tug-anchored-crosscheck.json").write_text(json.dumps(cross,indent=2,allow_nan=False))
+        report["nist_tug_anchored_crosscheck"]={k:v for k,v in cross.items()
+            if k not in ("publisher_pins","frequency_Hz","rows","tug_report")}
+        print(json.dumps(dict(dataset="NIST/TUG anchored measured attenuator",
+            **report["nist_tug_anchored_crosscheck"])),flush=True)
+
         # Separate physical comparison across EVERY finite LRL
         # pair. Predeclare nominal TEM phase windows from physical lengths
         # and er=1 before evaluating the held-out attenuator. Retain all
