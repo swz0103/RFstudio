@@ -223,7 +223,9 @@ with tempfile.TemporaryDirectory() as td:
  with (dest/"fit-diagnostics.csv").open(newline="",encoding="utf-8") as stream:diagnostic=list(csv.DictReader(stream))
  assert len(diagnostic)==native["points"]
  np.testing.assert_array_equal([float(x["frequency_Hz"]) for x in diagnostic],native["frequency_Hz"])
- auto_result["packaged_automatic_load"]=dict(points=len(diagnostic),candidate_pass=native["candidate_fit_accepted"],maxError=native["maxError"])
+ restored=json.loads(subprocess.check_output(["node",str(ROOT/"tests/reference_automatic_kit_restore.cjs")],cwd=ROOT,input=json.dumps(dict(path=str(source),report=native)).encode()))
+ assert restored["points"]==native["points"] and not restored["accepted"]
+ auto_result["packaged_automatic_load"]=dict(points=len(diagnostic),candidate_pass=native["candidate_fit_accepted"],maxError=native["maxError"],web_reconstruction=restored)
  auto_out=ROOT/'release'/'public-solt';auto_out.mkdir(parents=True,exist_ok=True)
  (auto_out/'kit-auto-full-band-reference.json').write_text(json.dumps(auto_result,indent=2,allow_nan=False))
  print(json.dumps(dict(dataset='Automatic Cal Kit full-band',**auto_result['counts'])),flush=True)

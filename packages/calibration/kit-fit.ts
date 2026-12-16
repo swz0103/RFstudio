@@ -159,7 +159,11 @@ export function restoreMatureKitFit(n:NetworkView,raw:unknown){
  if(![freq,indices,observed,modeled].every(v=>Array.isArray(v)&&v.length===result.points))throw Error('Mature fit array size mismatch');
  const f=freq as unknown[],ix=indices as unknown[],obs=observed as unknown[],mod=modeled as unknown[],p=kind==='thru'?2:1;
  const expectedIndices:number[]=[];for(let i=0;i<n.freqHz.length;i++){const hz=n.freqHz.at(i)!;if(hz>0&&hz>=min&&hz<=max)expectedIndices.push(i);}
- let maxModelDelta=0,trainMax=0,holdoutMax=0;
+ const partition=q.partition_policy??'interleaved-two-way',three=partition==='interleaved-three-way';
+ if(partition!=='interleaved-two-way'&&!three||three&&result.points<12)throw Error('Invalid mature fit partition policy');
+ const automatic=q.automatic_status!==undefined||q.candidate_fit_accepted!==undefined||q.workflow_status!==undefined;
+ if(automatic&&(q.automatic_status!=='EXPLORATORY_ONLY'||q.accepted!==false||q.physical_parameter_status!=='NOT_INDEPENDENTLY_VALIDATED'||typeof q.candidate_fit_accepted!=='boolean'||!three||limit!==.01||expectedIndices.length!==Array.from(n.freqHz).filter(f=>f>0).length))throw Error('Invalid exploratory automatic fit report');
+ let maxModelDelta=0,trainMax=0,holdoutMax=0,selectionMax=0;
  const read=(a:unknown,i:number,j:number):Complex=>{if(!Array.isArray(a)||a.length!==p||!Array.isArray(a[i])||a[i].length!==p||!Array.isArray(a[i][j])||a[i][j].length!==2)throw Error('Invalid mature fit matrix');return c(finite(a[i][j][0]),finite(a[i][j][1]));};
  for(let k=0;k<result.points;k++){
   const row=result.rows[k];if(finite(f[k])!==row.frequencyHz||finite(ix[k])!==expectedIndices[k])throw Error('Mature fit original index mismatch');
@@ -168,10 +172,11 @@ export function restoreMatureKitFit(n:NetworkView,raw:unknown){
    // libraries can differ by roundoff. Compare parsed RI, not decimal strings.
    if(magnitude(sub(x,actual))>1e-12+1e-10*magnitude(actual))throw Error('Mature fit observed RI differs from original source');
    const delta=magnitude(sub(y,target));if(delta>1e-10+1e-8*magnitude(target))throw Error('Mature fit independent model reconstruction mismatch');
-   maxModelDelta=Math.max(maxModelDelta,delta);const error=magnitude(sub(target,actual));if(k%2===0)trainMax=Math.max(trainMax,error);else holdoutMax=Math.max(holdoutMax,error);
+   maxModelDelta=Math.max(maxModelDelta,delta);const error=magnitude(sub(target,actual));if(k%(three?3:2)===0)trainMax=Math.max(trainMax,error);else if(three&&k%3===1)selectionMax=Math.max(selectionMax,error);else holdoutMax=Math.max(holdoutMax,error);
   }
  }
- if(Math.abs(result.maxError-finite(q.maxError))>1e-8||Math.abs(trainMax-finite(q.train_max))>1e-8||Math.abs(holdoutMax-finite(q.holdout_max))>1e-8||q.train_points!==Math.ceil(result.points/2)||q.holdout_points!==Math.floor(result.points/2))throw Error('Mature fit reported residual differs from reconstruction');
+ const trainCount=Math.ceil(result.points/(three?3:2)),selectionCount=three?Math.floor((result.points+1)/3):0,holdCount=result.points-trainCount-selectionCount;
+ if(Math.abs(result.maxError-finite(q.maxError))>1e-8||Math.abs(trainMax-finite(q.train_max))>1e-8||Math.abs(holdoutMax-finite(q.holdout_max))>1e-8||q.train_points!==trainCount||q.holdout_points!==holdCount||three&&(q.selection_points!==selectionCount||Math.abs(selectionMax-finite(q.selection_max))>1e-8))throw Error('Mature fit reported residual differs from reconstruction');
  const rank=finite(q.jacobian_rank),count=finite(q.parameter_count),rcond=finite(q.jacobian_rcond),singular=q.jacobian_singular_values;
  if(!Number.isInteger(rank)||!Number.isInteger(count)||count<1||count>4+freeCount||joint&&count!==freeCount+(kind==='load'?2:finite(settings.polynomial_order)+1)||rank<0||rank>count||rcond<0||rcond>1||!Array.isArray(singular)||singular.length!==count||singular.some(v=>finite(v)<0)||typeof q.accepted!=='boolean'||typeof q.solver_success!=='boolean')throw Error('Invalid mature solver diagnostics');
  const order=kind==='open'||kind==='short'?finite(settings.polynomial_order):0;
@@ -181,7 +186,7 @@ export function restoreMatureKitFit(n:NetworkView,raw:unknown){
  const spectrum=(singular as unknown[]).map(finite);
  if(spectrum.some((v,i)=>i>0&&v>spectrum[i-1]))throw Error('Mature fit singular values out of order');
  const expectedRcond=spectrum[0]>0?spectrum[count-1]/spectrum[0]:0;
- const threshold=spectrum[0]*Math.max(2*p*p*Math.ceil(result.points/2),count)*Number.EPSILON;
+ const threshold=spectrum[0]*Math.max(2*p*p*trainCount,count)*Number.EPSILON;
  const expectedRank=spectrum.filter(v=>v>threshold).length;
  if(rank!==expectedRank||Math.abs(rcond-expectedRcond)>1e-12*Math.max(expectedRcond,Number.EPSILON))throw Error('Mature fit Jacobian diagnostic mismatch');
  const rejectionReasons:string[]=[];
@@ -198,6 +203,8 @@ export function restoreMatureKitFit(n:NetworkView,raw:unknown){
   if(initial<0||final<0||epigraph<0||!Number.isInteger(iterations)||iterations<0||typeof d.feasible!=='boolean'||typeof d.slsqp_success!=='boolean'||Math.abs(final-trainMax)>1e-8)throw Error('Invalid minimax training diagnostics');
   if(q.solver_success&&(!d.feasible||!d.slsqp_success||final>initial+1e-7*Math.max(1,initial)||(final/limit)**2>epigraph+1e-7*Math.max(1,epigraph)))throw Error('Minimax feasibility mismatch');
  }
- const accepted=q.accepted&&q.solver_success&&rank===count&&rcond>=Math.sqrt(Number.EPSILON)&&result.accepted;
- return {report:{...result,accepted},evidence:{engine:q.engine,fitObjective:objective,minimax:q.minimax??null,scipy:q.scipy,skrf:q.skrf,sourceSha256:q.source_sha256,characterizationEvidence:q.characterization_evidence,referencePlaneEvidence:q.reference_plane_evidence,fixedOffsetEvidence:q.fixed_offset_evidence??null,reflectionOffsetFitEvidence:q.reflection_offset_fit_evidence??null,offsetFitMode:q.offset_fit_mode??'fixed',rank,count,rcond,rejectionReasons,trainMax,holdoutMax,maxModelDelta,scope:'Local solver report metadata is user supplied; original data and model revalidated; not physical qualification'}};
+ const numerical=q.solver_success&&rank===count&&rcond>=Math.sqrt(Number.EPSILON)&&result.accepted;
+ if(automatic&&q.candidate_fit_accepted&&!numerical)throw Error('Automatic candidate acceptance conflicts with reconstructed model');
+ const accepted=!automatic&&q.accepted&&numerical;
+ return {report:{...result,accepted},evidence:{engine:q.engine,fitObjective:objective,minimax:q.minimax??null,scipy:q.scipy,skrf:q.skrf,sourceSha256:q.source_sha256,characterizationEvidence:q.characterization_evidence,referencePlaneEvidence:q.reference_plane_evidence,fixedOffsetEvidence:q.fixed_offset_evidence??null,reflectionOffsetFitEvidence:q.reflection_offset_fit_evidence??null,offsetFitMode:q.offset_fit_mode??'fixed',rank,count,rcond,rejectionReasons,trainMax,holdoutMax,selectionMax:three?selectionMax:null,partitionPolicy:partition,automaticCandidate:automatic,candidateFitAccepted:automatic?q.candidate_fit_accepted===true:null,maxModelDelta,scope:'Local solver report metadata is user supplied; original data and model revalidated; not physical qualification'}};
 }
