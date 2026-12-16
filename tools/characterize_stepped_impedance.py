@@ -148,14 +148,33 @@ def solve(config,base=None):
     require(not used.intersection({hashes["reference-reflect"],hashes["step-reflect"]}),"Reflect cannot reuse a line acquisition")
     a,b=calibrations["reference"],calibrations["step"]
     values=transition_ratio(a.coefs_8term,b.coefs_8term,a.gamma,b.gamma,offsets["reference"],offsets["step"],tol,rcond,den,config["stepped_impedance_method"])
-    anchor=None
+    anchor=None;anchor_mode=None;anchor_source_class=None
     if "independent_reference_anchor" in config:
         q=config["independent_reference_anchor"]
-        require(isinstance(q,dict) and set(q)=={"real_ohm","imag_ohm","evidence"},"Explicit independent constant impedance anchor required")
-        re=positive(q["real_ohm"],"anchor real impedance");im=q["imag_ohm"]
-        require(type(im) in (int,float) and np.isfinite(im),"Finite anchor imaginary impedance required")
-        evidence(q["evidence"],"independent impedance anchor evidence")
-        anchor=complex(re,im)
+        require(isinstance(q,dict),"Explicit impedance anchor required")
+        if set(q)=={"real_ohm","imag_ohm","evidence"}:
+            re=positive(q["real_ohm"],"anchor real impedance");im=q["imag_ohm"]
+            require(type(im) in (int,float) and np.isfinite(im),"Finite anchor imaginary impedance required")
+            evidence(q["evidence"],"independent impedance anchor evidence")
+            anchor=np.full(len(grid),complex(re,im),complex)
+            anchor_mode="constant";anchor_source_class="external-assumption"
+        else:
+            require(set(q)=={"frequency_Hz","impedance_ohm_ri","evidence","source_class"} and
+                q["source_class"] in ("independent-characterization","simulation-reference"),
+                "Frequency-dependent anchor requires explicit source class")
+            evidence(q["evidence"],"frequency-dependent impedance anchor evidence")
+            f=q["frequency_Hz"];ri=q["impedance_ohm_ri"]
+            require(isinstance(f,list) and isinstance(ri,list) and 2<=len(f)==len(ri)<=50000 and
+                all(type(x) in (float,int) and np.isfinite(x) and x>0 for x in f) and
+                all(isinstance(row,list) and len(row)==2 and all(type(x) in (float,int) and np.isfinite(x) for x in row) and row[0]>0 for row in ri),
+                "Finite positive-real impedance anchor table required")
+            f=np.asarray(f,float);ri=np.asarray(ri,float)
+            require(np.all(np.diff(f)>0),"Anchor frequency must be strictly increasing")
+            anchor=np.full(len(grid),np.nan+1j*np.nan,complex)
+            common,grid_ix,anchor_ix=np.intersect1d(grid,f,assume_unique=True,return_indices=True)
+            require(len(common)>=2,"At least two exactly matching original anchor frequencies required")
+            anchor[grid_ix]=ri[anchor_ix,0]+1j*ri[anchor_ix,1]
+            anchor_mode="exact-frequency-table";anchor_source_class=q["source_class"]
     # The complete measured grid is always solved. An explicit evaluation
     # band only limits the published acceptance scope, never selects a model.
     band=config.get("evaluation_band_hz")
@@ -182,10 +201,15 @@ def solve(config,base=None):
             reasons.append("line-phase-diversity")
         valid=valid and phase_valid
         ratio=values["ratio"][i]
-        absolute=anchor*ratio if anchor is not None and valid else None
+        relative_valid=valid
+        anchor_value=anchor[i] if anchor is not None and np.isfinite(anchor[i]) else None
+        absolute=anchor_value*ratio if anchor_value is not None and valid else None
+        if anchor is not None and anchor_value is None:
+            valid=False;reasons.append("missing-exact-anchor-frequency")
         if absolute is not None and (not np.isfinite(absolute) or absolute.real<=0):
             valid=False;absolute=None;reasons.append("invalid-anchored-impedance")
-        rows.append(dict(original_index=int(i),frequency_Hz=float(f),valid=valid,invalid_reasons=reasons,
+        rows.append(dict(original_index=int(i),frequency_Hz=float(f),valid=valid,relative_valid=relative_valid,invalid_reasons=reasons,
+            reference_anchor_ohm_ri=complex_json(anchor_value) if anchor_value is not None else None,
             reference_best_line_phase_margin_deg=float(phase_margins["reference"][i]),
             step_best_line_phase_margin_deg=float(phase_margins["step"][i]),
             phase_gate_passed=bool(phase_valid) if phase_limit is not None else None,
@@ -195,6 +219,7 @@ def solve(config,base=None):
             reciprocal_condition=float(values["rcond"][i]) if np.isfinite(values["rcond"][i]) else None,
             candidate_impedance_ratio_ri=complex_json(ratio) if finite else None,
             accepted_impedance_ratio_ri=complex_json(ratio) if valid else None,
+            relative_only_impedance_ratio_ri=complex_json(ratio) if relative_valid else None,
             anchored_step_impedance_ohm_ri=complex_json(absolute) if absolute is not None else None))
     return dict(method=config["stepped_impedance_method"],source_sha256=hashes,points=len(rows),
         valid_points=sum(r["valid"] for r in rows),accepted=all(r["valid"] for r in rows),
@@ -206,7 +231,10 @@ def solve(config,base=None):
             passed_points=int(np.sum((phase_margins["reference"][selected]>=phase_limit)&(phase_margins["step"][selected]>=phase_limit))) if phase_limit is not None else None),
         rows=rows,settings={k:v for k,v in config.items() if k not in ("reference","step")},
         reference=REFERENCE,author_code=AUTHOR,absolute_anchor_provided=anchor is not None,
-        physical_qualification=False,scope="Relative impedance under explicitly selected transition model. Constant independent anchor, if supplied, is an external assumption, not inferred absolute truth. No uncertainty propagation.")
+        anchor_mode=anchor_mode,anchor_source_class=anchor_source_class,
+        anchor_covered_points=sum(row["reference_anchor_ohm_ri"] is not None for row in rows) if anchor is not None else None,
+        relative_valid_points=sum(row["relative_valid"] for row in rows),
+        physical_qualification=False,scope="Relative impedance under explicitly selected transition model. External constant or exact-frequency anchor is not inferred absolute truth. Simulation anchors are not measured evidence. No uncertainty propagation.")
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument("manifest",type=Path);parser.add_argument("output_directory",type=Path)
@@ -220,13 +248,14 @@ def main():
         w=csv.writer(file)
         w.writerow(["original_index","frequency_Hz","valid","invalid_reasons","phase_gate_passed","reference_phase_margin_deg",
             "step_phase_margin_deg","reciprocal_condition","side_disagreement","left_real","left_imag",
-            "right_real","right_imag","candidate_ratio_real","candidate_ratio_imag"])
+            "right_real","right_imag","candidate_ratio_real","candidate_ratio_imag","relative_valid","anchor_real_ohm","anchor_imag_ohm","anchored_real_ohm","anchored_imag_ohm"])
         for row in report["rows"]:
             w.writerow([row["original_index"],row["frequency_Hz"],row["valid"],json.dumps(row["invalid_reasons"]),row["phase_gate_passed"],
                 row["reference_best_line_phase_margin_deg"],row["step_best_line_phase_margin_deg"],
                 row["reciprocal_condition"],row["side_disagreement"],
                 *(row["gamma_left_ri"] or ["",""]),*(row["gamma_right_ri"] or ["",""]),
-                *(row["candidate_impedance_ratio_ri"] or ["",""])])
+                *(row["candidate_impedance_ratio_ri"] or ["",""]),row["relative_valid"],
+                *(row["reference_anchor_ohm_ri"] or ["",""]),*(row["anchored_step_impedance_ohm_ri"] or ["",""])])
     if not report["accepted"]:raise SystemExit("Requested original-grid relative impedance gates refused; see diagnostic report.")
     with (args.output_directory/"stepped-impedance.csv").open("w",newline="",encoding="utf-8") as file:
         w=csv.writer(file);w.writerow(["frequency_Hz","ratio_real","ratio_imag","anchored_Zc_real_ohm","anchored_Zc_imag_ohm"])

@@ -177,7 +177,46 @@ def run(folder):
             pair=expected[key]
             if pair is None:assert row[prefix+"_real"]==row[prefix+"_imag"]==""
             else:assert [float(row[prefix+"_real"]),float(row[prefix+"_imag"])]==pair
-    return dict(revision=REV,source_archive_sha256=hashes,paired_sweeps=25*len(PINS),models=studies,
+    # Additional pinned public simulation reference (not independent measured
+    # truth): the author's HFSS complex impedance tables, no interpolation.
+    sim={}
+    sim_pins={"re_Z0.csv":"0eec27d0816c6fa15732d53b4c3260e2342b1117",
+              "im_Z0.csv":"44a9d90f5b48e35bec10bf93d2bb94c9ee43ceef"}
+    for name,pin in sim_pins.items():
+        url=f"https://raw.githubusercontent.com/ZiadHatab/verification-multiline-trl-calibration/{REV}/csv/{name}"
+        with urllib.request.urlopen(url,timeout=60) as response:raw=response.read(65537)
+        assert len(raw)<=65536 and hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()==pin
+        sim[name]=np.loadtxt(io.BytesIO(raw),delimiter=",",skiprows=1)
+    re,im=sim["re_Z0.csv"],sim["im_Z0.csv"]
+    assert re.shape==im.shape==(150,3)
+    np.testing.assert_array_equal(re[:,0],im[:,0])
+    frequency=re[:,0]*1e9
+    ref_z=re[:,1]+1j*im[:,1];step_z=re[:,2]+1j*im[:,2]
+    anchor=dict(frequency_Hz=frequency.tolist(),impedance_ohm_ri=np.column_stack((ref_z.real,ref_z.imag)).tolist(),
+        evidence="Published HFSS impedance CSVs at pinned revision; simulation-only reference",source_class="simulation-reference")
+    anchored=solve(dict(manifest,independent_reference_anchor=anchor),folder)
+    assert anchored["anchor_mode"]=="exact-frequency-table" and anchored["anchor_source_class"]=="simulation-reference"
+    assert not anchored["physical_qualification"]
+    common=np.intersect1d(grid,frequency)
+    assert len(common)>=2 and anchored["anchor_covered_points"]==len(common)
+    errors=[]
+    for i,row in enumerate(anchored["rows"]):
+        f=row["frequency_Hz"];idx=np.searchsorted(frequency,f)
+        matched=idx<len(frequency) and frequency[idx]==f
+        assert row["relative_valid"]==full["rows"][i]["valid"]
+        if not matched:
+            assert not row["valid"] and row["reference_anchor_ohm_ri"] is None
+            assert "missing-exact-anchor-frequency" in row["invalid_reasons"]
+        else:
+            np.testing.assert_array_equal(row["reference_anchor_ohm_ri"],[ref_z[idx].real,ref_z[idx].imag])
+            if row["valid"]:
+                z=complex(*row["anchored_step_impedance_ohm_ri"])
+                np.testing.assert_allclose(z,ref_z[idx]*complex(*full["rows"][i]["accepted_impedance_ratio_ri"]),rtol=1e-12,atol=1e-12)
+                errors.append(float(abs(z-step_z[idx])))
+    simulation_comparison=dict(source_class="simulation-reference",source_git_blobs=sim_pins,
+        simulation_points=len(frequency),exact_overlap=len(common),accepted_anchored_points=len(errors),
+        maximum_step_impedance_difference_ohm=max(errors) if errors else None,physical_qualification=False)
+    return dict(revision=REV,source_archive_sha256=hashes,paired_sweeps=25*len(PINS),models=studies,simulation_reference=simulation_comparison,
         physical_qualification=False,scope="Measured data conversion and published algebra equivalence only; no absolute Zc or uncertainty qualification")
 
 if __name__=="__main__":
