@@ -68,6 +68,43 @@ export function appendGlyphFromDrag(d:Drawing,id:string,kind:GlyphPrimitive["kin
  else throw Error("Unknown glyph tool");
  return setCustomGlyph(d,id,[...(s.glyph??[]),primitive]);
 }
+function editableGlyph(d:Drawing,id:string,index:number):{shape:Shape;glyph:GlyphPrimitive[];primitive:GlyphPrimitive}{
+ const shape=d.shapes.find(s=>s.id===id);
+ if(!shape||shape.kind!=="block"||shape.locked||shape.hidden||!shape.glyph||!Number.isInteger(index)||index<0||index>=shape.glyph.length)throw Error("Select an editable glyph primitive");
+ return {shape,glyph:shape.glyph,primitive:shape.glyph[index]};
+}
+/** Translate a single primitive in the block's local coordinates, clamping
+ * the complete primitive to the symbol bounds rather than deforming it. */
+export function moveGlyphPrimitive(d:Drawing,id:string,index:number,start:{x:number;y:number},end:{x:number;y:number}):Drawing{
+ const {shape:s,glyph,primitive:p}=editableGlyph(d,id,index);
+ if(![start.x,start.y,end.x,end.y].every(Number.isFinite))throw Error("Invalid glyph movement");
+ const a=transformPoint(s,start.x,start.y,true),b=transformPoint(s,end.x,end.y,true);
+ const dx=Math.round((b.x-a.x)/s.width*100000)/1000,dy=Math.round((b.y-a.y)/s.height*100000)/1000;
+ const clamp=(n:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,n));
+ let next:GlyphPrimitive;
+ if(p.kind==="line"){
+  const tx=clamp(dx,-Math.min(p.x1,p.x2),100-Math.max(p.x1,p.x2)),ty=clamp(dy,-Math.min(p.y1,p.y2),100-Math.max(p.y1,p.y2));
+  if(!tx&&!ty)return d;
+  next={kind:"line",x1:p.x1+tx,y1:p.y1+ty,x2:p.x2+tx,y2:p.y2+ty};
+ }else{
+  const x=clamp(p.x+dx,0,100-p.width),y=clamp(p.y+dy,0,100-p.height);
+  if(x===p.x&&y===p.y)return d;
+  next={...p,x,y};
+ }
+ return setCustomGlyph(d,id,glyph.map((q,i)=>i===index?next:q));
+}
+export function removeGlyphPrimitive(d:Drawing,id:string,index:number):Drawing{
+ const {glyph}=editableGlyph(d,id,index);
+ const next=glyph.filter((_,i)=>i!==index);
+ return setCustomGlyph(d,id,next.length?next:undefined);
+}
+export function reorderGlyphPrimitive(d:Drawing,id:string,index:number,direction:-1|1):Drawing{
+ const {glyph}=editableGlyph(d,id,index);
+ if(direction!==-1&&direction!==1)throw Error("Invalid glyph order");
+ const to=index+direction;if(to<0||to>=glyph.length)return d;
+ const next=glyph.slice();[next[index],next[to]]=[next[to],next[index]];
+ return setCustomGlyph(d,id,next);
+}
 export function validateCustomPorts(value:unknown):Port[]{
  if(!Array.isArray(value)||value.length>32)throw Error("Invalid custom ports");
  const ids=new Set<string>();return value.map(p=>{if(!p||typeof p.id!=="string"||! /^[A-Za-z0-9_-]{1,32}$/.test(p.id)||ids.has(p.id)||![p.x,p.y].every(n=>typeof n==="number"&&Number.isFinite(n)&&n>=0&&n<=1)||!(p.x===0||p.x===1||p.y===0||p.y===1))throw Error("Custom ports must have unique IDs and lie on the object perimeter");ids.add(p.id);return {id:p.id,x:p.x,y:p.y};});

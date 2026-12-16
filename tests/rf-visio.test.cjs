@@ -718,3 +718,24 @@ test('port edit hit-testing ignores overlapping blocks and respects locks',()=>{
  assert.equal(nearestEditablePort({...d,shapes:d.shapes.map(s=>s.id==='a'?{...s,locked:true}:s)},'a',p,3),null);
  assert.equal(nearestEditablePort(d,'missing',p,3),null);
 });
+
+test('glyph primitive translation clamps without deformation, ordering and delete preserve RF connections',()=>{
+ const {setCustomGlyph,setCustomPorts,moveGlyphPrimitive,reorderGlyphPrimitive,removeGlyphPrimitive,transformPoint}=require('../build/packages/rf-visio/drawing.js');
+ let d=addShape(emptyDrawing(),{id:'a',kind:'block',x:10,y:20,width:80,height:40,label:'A',rotation:90,flipX:true});
+ d=addShape(d,{id:'b',kind:'load',x:200,y:20,width:40,height:40,label:'B'});
+ d=setCustomPorts(d,'a',[{id:'rf',x:1,y:.25}]);
+ d=connect(d,{id:'w',from:{shapeId:'a',portId:'rf'},to:{shapeId:'b',portId:'in'}});
+ const glyph=[{kind:'rect',x:10,y:10,width:40,height:30},{kind:'line',x1:20,y1:30,x2:80,y2:50}];
+ d=setCustomGlyph(d,'a',glyph);const s=d.shapes[0],world=(x,y)=>transformPoint(s,x,y);
+ const moved=moveGlyphPrimitive(d,'a',0,world(10,10),world(100,50));
+ assert.deepEqual(moved.shapes[0].glyph[0],{kind:'rect',x:60,y:70,width:40,height:30});
+ const line=moveGlyphPrimitive(moved,'a',1,world(0,0),world(-80,-40));
+ assert.deepEqual(line.shapes[0].glyph[1],{kind:'line',x1:0,y1:0,x2:60,y2:20});
+ const swapped=reorderGlyphPrimitive(line,'a',1,-1);
+ assert.deepEqual(swapped.shapes[0].glyph,[line.shapes[0].glyph[1],line.shapes[0].glyph[0]]);
+ const removed=removeGlyphPrimitive(swapped,'a',1);
+ assert.equal(removed.shapes[0].glyph.length,1);assert.equal(removeGlyphPrimitive(removed,'a',0).shapes[0].glyph,undefined);
+ assert.equal(removed.connectors,d.connectors);assert.deepEqual(removed.shapes[0].ports,d.shapes[0].ports);
+ assert.deepEqual(undo(apply(history(d),moved)).present,d);
+ assert.throws(()=>moveGlyphPrimitive(d,'a',2,world(0,0),world(1,1)));
+});
