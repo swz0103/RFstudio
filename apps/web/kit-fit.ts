@@ -7,11 +7,10 @@ import {kitFitPlot,type FitPlotMode} from '../../packages/chart/kit-fit-plot';
 import {writeTouchstone} from '../../packages/project/touchstone-writer';
 import type {ParsedView} from '../../packages/model/dataset';
 import {type Source,sourceLabel} from '../../packages/model/source';
-import {fitReflectionKit,fitThruKit,calibrationPlan,pnaEntryFields,kitModelNetwork,restoreMatureKitFit,type KitKind} from '../../packages/calibration/kit-fit';
+import {fitReflectionKit,fitThruKit,calibrationPlan,pnaEntryFields,kitModelNetwork,evaluateKitModel,restoreMatureKitFit,type KitKind} from '../../packages/calibration/kit-fit';
 import {csvCell} from '../../packages/format/csv';
 import {localJobSources,localJobEvidence} from '../../packages/project/local-calibration-job';
 import {download} from './browser-export';
-import {restoreEnteredKit} from '../../packages/calibration/entry-verification-restore';
 interface Access{sources:()=>readonly Source[];lookup:(id:string)=>ParsedView|undefined;run:(task:()=>Promise<void>)=>Promise<void>}
 export function initKitFit(access:Access):()=>void{
  const get=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
@@ -123,89 +122,45 @@ export function initKitFit(access:Access):()=>void{
   const job={kind:k,source:localJobSources(access.sources())(source.value,k==='thru'?2:1),characterization_evidence:localJobEvidence(charProof.value,'independent characterization'),reference_plane_evidence:localJobEvidence(planeProof.value,'reference plane'),fixed_offset_evidence:k==='thru'||bounded?null:localJobEvidence(offsetProof.value,'fixed offset evidence'),offset_ps_loss_gohm_s_z0:initial,band_hz:band,max_abs_s_error:num('kitLimit'),order:num('kitOrder'),initialization:k==='thru'?'explicit-default':nativeSeed.value,fit_objective:objective.value,...(bounded?{reflection_offset_fit:{bounds:bounds(),bounds_evidence:localJobEvidence(boundsProof.value,'offset bounds evidence')},diagnose_parameter_stability:true}:{}),...(k==='thru'?{thru_bounds:[[num('kitDelayMin'),num('kitLossMin'),num('kitZ0Min')],[num('kitDelayMax'),num('kitLossMax'),num('kitZ0Max')]]}:{})};
   download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'cal-kit-local-job.json');externalStatus.textContent='本機工作檔已匯出；Thru 與聯合擬合使用明示物理界限；未勾選聯合擬合的反射件固定 Offset。';
  }catch(e){externalStatus.textContent=e instanceof Error?e.message:String(e);}};
- // Enter actual instrument display values without re-fitting. Native
- // verification consumes original source bytes locally; no upload or VNA I/O.
- const entryPanel=document.createElement('section');entryPanel.className='analysis-fields';
- const entryTitle=document.createElement('h3');entryTitle.textContent='VNA 輸入值驗證（本機成熟引擎）';entryPanel.append(entryTitle);
- const profileLabel=document.createElement('label');profileLabel.textContent='儀器標準件欄位模式';
- const entryProfile=document.createElement('select');entryProfile.id='kitEntryProfile';profileLabel.append(entryProfile);entryPanel.append(profileLabel);
- const entryNote=document.createElement('p');entryNote.textContent='請先核對實際儀器型號、韌體及欄位單位。E8362C 不應假定支援新版 PXIe 複數 Load。此處只匯出工作檔，不連線儀器，也不重新擬合。';entryPanel.append(entryNote);
- const entryFields=document.createElement('div');entryFields.className='analysis-fields';entryPanel.append(entryFields);
- const entryProof=(id:string,label:string)=>{const l=document.createElement('label'),q=document.createElement('input');q.id=id;q.maxLength=500;l.textContent=label;l.append(q);entryPanel.append(l);return q;};
- const entryFirmware=entryProof('kitEntryFirmware','儀器型號／韌體與欄位確認依據');
- const entryEvidence=entryProof('kitEntryEvidence','實際讀回／手動輸入值或明示測試依據');
- const entrySeed=document.createElement('button');entrySeed.id='kitEntrySeed';entrySeed.type='button';entrySeed.textContent='帶入目前合格擬合候選值';entryPanel.append(entrySeed);
- const entryExport=document.createElement('button');entryExport.id='kitEntryJob';entryExport.type='button';entryExport.textContent='匯出 VNA 輸入值驗證工作檔';entryPanel.append(entryExport);
- const entryStatus=document.createElement('p');entryStatus.id='kitEntryStatus';entryStatus.className='notice';entryPanel.append(entryStatus);local.after(entryPanel);
- const entryInputs=new Map<string,HTMLInputElement>();
- const entryImportLabel=document.createElement('label');entryImportLabel.textContent='回匯本機 instrument-entry-verification.json';
- const entryImport=document.createElement('input');entryImport.type='file';entryImport.id='kitEntryImport';entryImport.accept='.json,application/json';entryImportLabel.append(entryImport);entryPanel.append(entryImportLabel);
- const entryResult=document.createElement('div');entryResult.id='kitEntryResult';entryPanel.append(entryResult);
- const entryPlot=document.createElement('div');entryPlot.id='kitEntryPlot';entryPanel.append(entryPlot);
- const entryElement=document.createElement('select');entryElement.id='kitEntryElement';entryElement.disabled=true;entryPanel.append(entryElement);
- const entrySave=document.createElement('button');entrySave.id='kitEntryModel';entrySave.type='button';entrySave.textContent='匯出重新驗證的輸入值模型 SnP';entrySave.disabled=true;entryPanel.append(entrySave);
- let checkedEntry:ReturnType<typeof restoreEnteredKit>|undefined,entryRevision=0;
- const invalidateEntry=()=>{entryRevision++;checkedEntry=undefined;entryResult.replaceChildren();entryPlot.replaceChildren();entrySave.disabled=entryElement.disabled=true;};
- const drawEntry=()=>{entryPlot.replaceChildren();if(checkedEntry)entryPlot.innerHTML=kitFitPlot(checkedEntry.report.rows,Number(entryElement.value),entryElement.selectedOptions[0]?.textContent??'S11','residual');};
- entryElement.onchange=drawEntry;
- entrySave.onclick=()=>{if(!checkedEntry?.report.accepted)return;try{const n=kitModelNetwork(checkedEntry.report);download(new Blob(['! Reconstructed entered coefficients; not measured data\n',writeTouchstone(n)],{type:'text/plain'}),'entered-verified.s'+n.ports+'p');}catch(e){entryStatus.textContent=(e as Error).message;}};
- for(const input of [entryFirmware,entryEvidence,charProof,planeProof])input.addEventListener('input',invalidateEntry);
- const resetEntryFields=()=>{
-  invalidateEntry();entryInputs.clear();entryFields.replaceChildren();entryStatus.textContent='';
-  const names=['Offset Delay','Offset Loss','Offset Z0'];
-  const units=['ps','GΩ/s','Ω'];
-  if(kind.value==='open'||kind.value==='short'){const prefix=kind.value==='open'?'C':'L';const scales=kind.value==='open'?['10^-15 F','10^-27 F/Hz','10^-36 F/Hz²','10^-45 F/Hz³']:['10^-12 H','10^-24 H/Hz','10^-33 H/Hz²','10^-42 H/Hz³'];for(let i=0;i<4;i++){names.push(prefix+i);units.push(scales[i]);}}
-  if(kind.value==='load'&&entryProfile.value==='keysight-pxie-complex-arbitrary-impedance'){names.push('loadRealOhm','loadImagOhm');units.push('Ω','Ω');}
-  for(let i=0;i<names.length;i++){const label=document.createElement('label'),q=document.createElement('input');q.type='text';q.inputMode='decimal';q.id='kitEntryValue'+i;q.maxLength=64;q.dataset.entryField=names[i];q.oninput=invalidateEntry;label.textContent=names[i]+' ('+units[i]+')';label.append(q);entryFields.append(label);entryInputs.set(names[i],q);}
-  entrySeed.disabled=!report?.accepted||entryProfile.value==='keysight-pxie-ideal-fixed-load';
-  entryExport.disabled=!source.value||!get<HTMLInputElement>('kitKnown').checked;
- };
- const resetEntry=()=>{entryProfile.replaceChildren(...(kind.value==='load'?[new Option('請明示 Load 模式',''),new Option('預設理想 Fixed Load（零 Offset）','keysight-pxie-ideal-fixed-load'),new Option('複數 Arbitrary Impedance（須確認韌體）','keysight-pxie-complex-arbitrary-impedance')]:[new Option('Keysight 係數顯示欄位（須核對韌體）','keysight-pxie-coefficients')]));entryFirmware.value='';entryEvidence.value='';resetEntryFields();};
- entryProfile.onchange=resetEntryFields;
- entrySeed.onclick=()=>{invalidateEntry();try{if(!report?.accepted||report.kind!==kind.value||!entryProfile.value||entryProfile.value==='keysight-pxie-ideal-fixed-load')throw Error('請選擇相容欄位模式及合格模型');const values=new Map(pnaEntryFields(report).map(q=>[q.field,q.value]));for(const [field,input] of entryInputs){const value=values.get(field);if(value===undefined||!Number.isFinite(value))throw Error('Missing '+field);input.value=String(value);}entryEvidence.value='';entryStatus.textContent='已帶入候選值；請修改為實際儀器輸入／讀回值，並填寫依據。';}catch(e){entryStatus.textContent=(e as Error).message;}};
- const currentEntryJob=()=>{
-  if(!source.value||!get<HTMLInputElement>('kitKnown').checked||!entryProfile.value)throw Error('請選原始已知標準件及明示欄位模式');
-  const k=kind.value,network=access.lookup(source.value)?.net;if(!network)throw Error('Select original standard');
-  const band=[num('kitMin')*1e9,num('kitMax')*1e9];validateKitBand(network,band[0],band[1]);
-  const entries:Record<string,number>={};for(const [field,input] of entryInputs){const v=input.value.trim();if(!v||!Number.isFinite(Number(v)))throw Error('Invalid '+field);entries[field]=Number(v);}
-  const limit=num('kitLimit');if(!(limit>0&&limit<1))throw Error('Invalid complex S tolerance');
-  if(entries['Offset Delay']<0||entries['Offset Loss']<0||entries['Offset Z0']<=0)throw Error('Invalid offset');
-  if(k==='load'&&entryProfile.value==='keysight-pxie-complex-arbitrary-impedance'&&entries.loadRealOhm<0)throw Error('Invalid passive Load resistance');
-  return {kind:k,source:localJobSources(access.sources())(source.value,k==='thru'?2:1),band_hz:band,max_abs_s_error:limit,characterization_evidence:localJobEvidence(charProof.value,'independent characterization'),reference_plane_evidence:localJobEvidence(planeProof.value,'reference plane'),instrument_profile:entryProfile.value,instrument_profile_evidence:localJobEvidence(entryFirmware.value,'instrument model/firmware and field availability'),entry_evidence:localJobEvidence(entryEvidence.value,'entered values evidence'),entries};
- };
- entryExport.onclick=()=>{try{const job=currentEntryJob();
-  download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'vna-entry-local-job.json');entryStatus.textContent='已匯出。與原始 SnP 放在同一資料夾，執行 tools/verify_instrument_entries.py；尚未驗收。';
- }catch(e){entryStatus.textContent=(e as Error).message;}};
- entryImport.onchange=()=>{const file=entryImport.files?.[0];entryImport.value='';if(!file)return;void access.run(async()=>{invalidateEntry();const token=entryRevision;try{
-  if(file.size>32*1024*1024)throw Error('Entry verification JSON exceeds 32 MiB');
-  const job=currentEntryJob(),n=access.lookup(source.value)?.net;if(!n)throw Error('Select original standard');
-  const raw=JSON.parse(await file.text());if(token!==entryRevision)return;
-  if(JSON.stringify(job)!==JSON.stringify(currentEntryJob()))throw Error('Entry settings changed during import');
-  const checked=restoreEnteredKit(n,raw,job);checkedEntry=checked;
-  const r=checked.report;const summary=document.createElement('p');summary.textContent='重新核對 '+checked.passed+'/'+r.points+' 點｜Max |ΔS| '+r.maxError.toPrecision(6)+'｜RMS '+r.rmsError.toPrecision(6);entryResult.append(summary);
-  const t=document.createElement('table');const h=t.createTHead().insertRow();for(const name of ['Field','Entered value','Unit']){const th=document.createElement('th');th.textContent=name;h.append(th);}for(const field of checked.fields){const row=t.insertRow();for(const v of [field.field,job.entries[field.field],field.unit])row.insertCell().textContent=String(v);}entryResult.append(t);
-  entryElement.replaceChildren(...(kind.value==='thru'?['S11','S12','S21','S22']:['S11']).map((v,i)=>new Option(v,String(i))));entryElement.disabled=false;entrySave.disabled=!r.accepted;drawEntry();
-  entryStatus.textContent=(r.accepted?'輸入值驗收通過':'輸入值驗收未通過')+'；原始 SHA、頻率、係數及複數模型已重新核對。非實體 VNA 讀回或物理資格認證。';
- }catch(e){if(token===entryRevision){invalidateEntry();entryStatus.textContent=(e as Error).message;}}});};
  let revision=0,externalEvidence:ReturnType<typeof restoreMatureKitFit>['evidence']|undefined;
  let report:ReturnType<typeof fitThruKit>|undefined,searchEvidence:Omit<ReturnType<typeof searchReflectionOffset>,'best'>&{refinement?:ReturnType<typeof refineReflectionOffset>['refinement']}|undefined,provenance='',signature='';
- const draw=()=>{plot.replaceChildren();if(!report)return;const m=plotMode.value as FitPlotMode;if(!['db','smith','residual'].includes(m))return;try{plot.innerHTML=kitFitPlot(report.rows,Number(element.value),element.selectedOptions[0].textContent??'S11',m);}catch(e){status.textContent=(e as Error).message;}};
+ let tuned:ReturnType<typeof evaluateKitModel>|undefined;
+ const draw=()=>{plot.replaceChildren();if(!report)return;const m=plotMode.value as FitPlotMode;if(!['db','smith','residual','phase'].includes(m))return;try{plot.innerHTML=kitFitPlot((tuned??report).rows,Number(element.value),element.selectedOptions[0].textContent??'S11',m,tuned?report.rows:undefined);}catch(e){status.textContent=(e as Error).message;}};
+ plotMode.append(new Option('Phase (°)','phase'));
  element.onchange=plotMode.onchange=draw;
  const renderWorkspace=()=>{const w=current(),snap=w.snapshot(),prior=slot.value;slot.replaceChildren(...w.slots.filter(q=>q.kind===kind.value).map(q=>new Option(q.label,q.id)));if(Array.from(slot.options).some(o=>o.value===prior))slot.value=prior;assign.disabled=!report?.accepted||!slot.value;workspaceExport.disabled=workspaceCsv.disabled=!snap.assignedSlots;workspaceStatus.textContent=snap.assignedSlots+' / '+snap.expectedSlots+' assignments | '+(snap.commonBand?'Common band: '+snap.commonBand.minHz/1e9+'–'+snap.commonBand.maxHz/1e9+' GHz':'No common band')+' | '+(snap.completeAssignment?'Assignment set complete; independent verification required':'Draft assignment');workspaceTable.replaceChildren();const t=document.createElement('table');for(const q of w.slots){const row=t.insertRow();row.insertCell().textContent=q.label;const a=snap.assignments.find(v=>v.slot.id===q.id);row.insertCell().textContent=a?'Max |ΔS| '+a.maxError.toPrecision(4):'Not assigned';row.insertCell().textContent=a?'Valid fit band: '+a.minHz/1e9+'–'+a.maxHz/1e9+' GHz':'No validated band';const cell=row.insertCell();if(a){const b=document.createElement('button');b.textContent='Remove';b.onclick=()=>{w.remove(q.id);renderWorkspace();};cell.append(b);}}workspaceTable.append(t);if(snap.commonBand){const check=w.validateBand(snap.commonBand.minHz,snap.commonBand.maxHz);const note=document.createElement('p');note.textContent=check.covered?'All assigned standards cover the common band; independent DUT verification remains required.':'Incomplete calibration kit: '+check.issues.map(v=>v.slotId+' ('+v.reason+')').join(', ');workspaceTable.append(note);}};
  assign.onclick=()=>{if(!report?.accepted)return;try{current().assign(slot.value,provenance,report);renderWorkspace();}catch(e){workspaceStatus.textContent=(e as Error).message;}};
  workspaceExport.onclick=()=>{const q=current().snapshot();if(q.assignedSlots)download(new Blob([JSON.stringify(q,null,2)],{type:'application/json'}),'vna-cal-kit-'+q.ports+'port-assignments.json');};
  workspaceCsv.onclick=()=>{const q=current().snapshot();if(q.assignedSlots)download(new Blob(['\ufeff',kitAssignmentCsv(q)],{type:'text/csv;charset=utf-8'}),'vna-cal-kit-'+q.ports+'port-entry-table.csv');};
  restoreInput.onchange=()=>{const file=restoreInput.files?.[0];restoreInput.value='';if(!file)return;void access.run(async()=>{try{if(file.size>256*1024)throw Error('Cal Kit JSON exceeds 256 KiB');const w=restoreKitAssignments(JSON.parse(await file.text()),sha=>access.lookup(sha)?.net);workspaces[w.ports]=w;get<HTMLSelectElement>('kitPorts').value=String(w.ports);showPlan();renderWorkspace();workspaceStatus.textContent+=' | Restored and revalidated against original standards.';}catch(e){workspaceStatus.textContent=(e as Error).message;}});};
- const clear=()=>{revision++;externalEvidence=undefined;externalStatus.textContent='本機成熟求解器優先；瀏覽器原有擬合僅作工程診斷。';report=undefined;searchEvidence=undefined;searchExport.disabled=true;result.replaceChildren();plot.replaceChildren();element.disabled=plotMode.disabled=true;save.disabled=comparison.disabled=model.disabled=true;button.disabled=!source.value||!get<HTMLInputElement>('kitKnown').checked;localExport.disabled=autoButton.disabled=button.disabled;autoStatus.textContent="";search.disabled=button.disabled||kind.value==='thru';searchStatus.textContent='';resetEntry();resetReadback();renderWorkspace();};
+ const clear=()=>{revision++;externalEvidence=undefined;externalStatus.textContent='本機成熟求解器優先；瀏覽器原有擬合僅作工程診斷。';report=undefined;tuned=undefined;searchEvidence=undefined;searchExport.disabled=true;result.replaceChildren();plot.replaceChildren();element.disabled=plotMode.disabled=true;save.disabled=comparison.disabled=model.disabled=true;button.disabled=!source.value||!get<HTMLInputElement>('kitKnown').checked;localExport.disabled=autoButton.disabled=button.disabled;autoStatus.textContent="";search.disabled=button.disabled||kind.value==='thru';searchStatus.textContent='';resetReadback();renderWorkspace();};
  const refresh=()=>{refreshBatch();refreshReadback();const ids=new Set(access.sources().map(s=>s.id));let removed=false;for(const w of Object.values(workspaces))if(w.retain(ids))removed=true;const p=kind.value==='thru'?2:1,items=access.sources().filter(s=>access.lookup(s.id)?.net?.ports===p),next=JSON.stringify(items.map(s=>[s.id,sourceLabel(s)]));if(next!==signature){const prior=source.value;source.replaceChildren(new Option('請選擇',''));for(const s of items)source.append(new Option(sourceLabel(s),s.id));source.value=items.some(s=>s.id===prior)?prior:'';signature=next;clear();}else if(removed)renderWorkspace();};
  kind.onchange=()=>{signature='';refresh();selectBand();clear();};source.onchange=()=>{selectBand();clear();};
  for(const id of ['kitDelay','kitLoss','kitZ0','kitMin','kitMax','kitOrder','kitLimit','kitKnown','kitDelayMin','kitDelayMax','kitLossMin','kitLossMax','kitZ0Auto','kitZ0Min','kitZ0Max','kitRefine'])get(id).onchange=clear;
  for(const id of ['kitMin','kitMax'])get(id).onchange=()=>{rememberBand();clear();};
  const num=(id:string)=>{const s=get<HTMLInputElement>(id).value;if(!s.trim()||!Number.isFinite(Number(s)))throw Error('Invalid '+id);return Number(s);};
  const renderReport=()=>{if(!report)return;
+ const initial=report;
  const table=document.createElement('table'),head=table.createTHead().insertRow();
- for(const label of ['PNA Field','Entry Value','Display Unit','SI Value']){const th=document.createElement('th');th.textContent=label;head.append(th);}
- for(const q of pnaEntryFields(report)){const tr=table.insertRow();for(const v of [q.field,q.value,q.unit,q.si])tr.insertCell().textContent=String(v);}result.append(table);
+ for(const label of ['參數','初始萃取值','手動調整值','單位']){const th=document.createElement('th');th.textContent=label;head.append(th);}
+ const offsetKeys:Record<string,'delayPs'|'lossGohmPerS'|'offsetZ0'>={'Offset Delay':'delayPs','Offset Loss':'lossGohmPerS','Offset Z0':'offsetZ0'};
+ const scales:Record<string,number>={C0:1e-15,C1:1e-27,C2:1e-36,C3:1e-45,L0:1e-12,L1:1e-24,L2:1e-33,L3:1e-42,loadRealOhm:1,loadImagOhm:1};
+ const names=initial.kind==='open'?['C0','C1','C2','C3']:initial.kind==='short'?['L0','L1','L2','L3']:initial.kind==='load'?['loadRealOhm','loadImagOhm']:[];
+ const baseParams=Object.fromEntries(names.map(k=>[k,initial.parametersSI[k]??0]));
+ const fields=pnaEntryFields({...initial,parametersSI:baseParams}).filter(q=>q.field in offsetKeys||q.field in scales);
+ const inputs=new Map<string,HTMLInputElement>();
+ const tuningStatus=document.createElement('p');tuningStatus.id='kitTuneStatus';
+ const tune=()=>{if(report!==initial)return;try{
+  const n=access.lookup(source.value)?.net;if(!n||n.sourceId!==provenance)throw Error('原始量測已變更');
+  const o={...initial.offset},p={...baseParams};
+  for(const [key,input] of inputs){const value=input.valueAsNumber;if(!Number.isFinite(value))throw Error('請輸入有限數值：'+key);if(key in offsetKeys)o[offsetKeys[key]]=value;else p[key]=value*scales[key];}
+  const q=evaluateKitModel(n,initial.kind,o,p,initial.minHz,initial.maxHz,initial.maxAllowedError);
+  if(!Number.isFinite(q.maxError)||!Number.isFinite(q.rmsError)||q.rows.some(r=>r.modeled.some(v=>!Number.isFinite(v.re)||!Number.isFinite(v.im))))throw Error('模型結果無定義');
+  tuned=q;tuningStatus.textContent='手動模型｜Max |ΔS| '+q.maxError.toPrecision(6)+'｜RMS '+q.rmsError.toPrecision(6)+(q.accepted?'':'｜誤差超出參考容許值');draw();
+ }catch(e){tuned=undefined;tuningStatus.textContent=(e as Error).message;draw();}};
+ for(const q of fields){const tr=table.insertRow();tr.insertCell().textContent=q.field;tr.insertCell().textContent=String(q.value);const input=document.createElement('input');input.type='number';input.step='any';input.value=String(q.value);input.dataset.kitTune=q.field;input.setAttribute('aria-label',q.field+' ('+q.unit+')');input.oninput=tune;tr.insertCell().append(input);tr.insertCell().textContent=q.unit;inputs.set(q.field,input);}
+ result.append(table);
+ const reset=document.createElement('button');reset.type='button';reset.id='kitTuneReset';reset.textContent='恢復初始萃取值';reset.onclick=()=>{for(const q of fields)inputs.get(q.field)!.value=String(q.value);tuned=undefined;tuningStatus.textContent='已恢復初始模型';draw();};result.append(reset,tuningStatus);
  const metrics=document.createElement('p');metrics.textContent='Fit points: '+report.points+' | Max |ΔS|: '+report.maxError+' | RMS |ΔS|: '+report.rmsError;result.append(metrics);
  const diagnostic=document.createElement('table');diagnostic.id='kitResidualSummary';
  const header=diagnostic.createTHead().insertRow();
@@ -217,13 +172,11 @@ export function initKitFit(access:Access):()=>void{
   const tr=diagnostic.insertRow();for(const value of [label,peak.toPrecision(6),Math.sqrt(sum/report.rows.length).toPrecision(6),(worst/1e9).toPrecision(8),peak<=report.maxAllowedError?'範圍內':'超標'])tr.insertCell().textContent=value;
  }
  result.append(diagnostic);
- const diagnosticExport=document.createElement('button');diagnosticExport.type='button';diagnosticExport.textContent='匯出 S 參數誤差摘要 CSV';
- diagnosticExport.onclick=()=>{const lines=Array.from(diagnostic.rows).map(row=>Array.from(row.cells).map(cell=>csvCell(cell.textContent??'')).join(','));download(new Blob(['\uFEFF',lines.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'}),'cal-kit-residual-summary.csv');};
- result.append(diagnosticExport);
 
 
- status.textContent=report.accepted?'Fit within selected tolerance；仍需獨立 Verification Standard。':'Fit exceeds tolerance；不建議填入 VNA，僅允許診斷匯出。';save.disabled=model.disabled=!report.accepted;comparison.disabled=false;
- element.replaceChildren(...(report.kind==='thru'?['S11','S12','S21','S22']:['S11']).map((v,i)=>new Option(v,String(i))));element.disabled=plotMode.disabled=false;entrySeed.disabled=!report.accepted||entryProfile.value==='keysight-pxie-ideal-fixed-load';draw();renderWorkspace();
+
+ status.textContent=report.accepted?'Fit within selected tolerance；仍需獨立 Verification Standard。':'擬合誤差超出參考容許值；可查看及調整候選模型。';save.disabled=model.disabled=!report.accepted;comparison.disabled=false;
+ element.replaceChildren(...(report.kind==='thru'?['S11','S12','S21','S22']:['S11']).map((v,i)=>new Option(v,String(i))));element.disabled=plotMode.disabled=false;draw();renderWorkspace();
  };
  externalFile.onchange=()=>{const file=externalFile.files?.[0];externalFile.value='';if(!file)return;void access.run(async()=>{clear();const token=revision;try{if(file.size>32*1024*1024)throw Error('Mature fit JSON exceeds 32 MiB');const n=access.lookup(source.value)?.net;if(!n||!get<HTMLInputElement>('kitKnown').checked)throw Error('先匯入並選擇原始已知校正件，確認參考平面');const raw=JSON.parse(await file.text());if(token!==revision)return;const q=restoreMatureKitFit(n,raw);if(q.report.kind!==kind.value)throw Error('校正件類型不一致');report=q.report;externalEvidence=q.evidence;provenance=n.sourceId;
  for(const [id,value] of [['kitDelay',report.offset.delayPs],['kitLoss',report.offset.lossGohmPerS],['kitZ0',report.offset.offsetZ0],['kitMin',report.minHz/1e9],['kitMax',report.maxHz/1e9],['kitLimit',report.maxAllowedError]] as const)get<HTMLInputElement>(id).value=String(value);
