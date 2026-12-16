@@ -41,7 +41,18 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         observed=np.array([complex(float(x['observed_real']),float(x['observed_imag'])) for x in rows]).reshape(-1,2,2)
         modeled=np.array([complex(float(x['modeled_real']),float(x['modeled_imag'])) for x in rows]).reshape(-1,2,2)
         np.testing.assert_array_equal(observed,n.s[mask]);berr=float(np.max(np.abs(observed-modeled)))
-        assert abs(berr-residual)<1e-6 and page.locator('#kitModelExport').is_enabled()==(berr<=.01)
+        assert abs(berr-residual)<1e-6
+        # The candidate is available for engineering judgment even above the tolerance.
+        # Acceptance and independent reference checks above are unchanged.
+        assert page.locator('#kitModelExport').is_enabled()
+        with page.expect_download(timeout=60000) as info:page.locator('#kitModelExport').click()
+        candidate=Path(info.value.path()).read_text()
+        assert candidate.startswith('! Candidate Cal Kit model; not measured data: ')
+        meta=json.loads(candidate.splitlines()[0].split('data: ',1)[1])
+        assert meta['withinTolerance']==q['accepted'] and not meta['manual']
+        assert abs(meta['maxError']-residual)<1e-6
+        exported=tmp/('candidate-'+name);exported.write_text(candidate)
+        np.testing.assert_allclose(rf.Network(str(exported)).s,independent.s,rtol=1e-8,atol=1e-10)
         report[name]={'sha256':hashlib.sha256(data).hexdigest(),'git_blob':sha,'original_points':len(n),'fit_points':len(f),'initial_delay_ps':delay,'reference_z0':50,'offset':o,'max_error':residual,'rms_error':q['rmsError'],'accepted':q['accepted'],'independent_model_max_error':float(np.max(np.abs(actual-independent.s))),'browser_max_error':berr,'browser_fit_ms':elapsed}
         assert not errors,errors;page.close()
     browser.close()
