@@ -197,7 +197,10 @@ function metadata(png){
   assert.equal(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.getAttribute('data-edit-port'),{x:cx,y:cy}),'RF_IN');
   await page.mouse.move(cx,cy);await page.mouse.down();
   assert.match(await panel.locator('[role=status]').innerText(),/正在移動 Port RF_IN/);
+  const scrollBefore=await canvas.evaluate(el=>[el.scrollLeft,el.scrollTop]);
   await page.mouse.move(cx,cy+dy,{steps:5});await page.mouse.up();
+  assert.match(await panel.locator("[role=status]").innerText(),/已移動 Port RF_IN/);
+  assert.deepEqual(await canvas.evaluate(el=>[el.scrollLeft,el.scrollTop]),scrollBefore);
   const [movedPort]=await Promise.all([page.waitForEvent('download'),panel.locator('[data-save]').click()]);
   const movedDrawing=JSON.parse(await readFile(await movedPort.path(),'utf8'));
   const moved=movedDrawing.shapes.at(-1).ports[0];

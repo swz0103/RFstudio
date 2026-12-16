@@ -114,6 +114,14 @@ export function nearestPort(d:Drawing,p:Point,tolerance:number,exclude?:Endpoint
  return result;
 }
 
+/** Editing must not pick a nearby port on a different object, even
+ * when drawings overlap. Hit-test only the selected, editable RF block. */
+export function nearestEditablePort(d:Drawing,id:string,p:Point,tolerance:number):Endpoint|null{
+ const s=d.shapes.find(s=>s.id===id);
+ if(!s||s.kind!=="block"||s.hidden||s.locked)return null;
+ return nearestPort({...d,shapes:[s]},p,tolerance);
+}
+
 /** Transient endpoint preview: never mutates the document or history. */
 export function previewWireEndpoint(d:Drawing,id:string,side:"from"|"to",p:Point,tolerance:number):{points:Point[];target:Endpoint|null}{
  const w=d.connectors.find(w=>w.id===id);

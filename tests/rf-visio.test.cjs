@@ -703,3 +703,18 @@ test('glyph drawing converts transformed coordinates and appends bounded primiti
  assert.throws(()=>appendGlyphFromDrag(d,'a','ellipse',world(0,0),world(0,0)));
  assert.equal(d.shapes[0].glyph,undefined);
 });
+
+test('port edit hit-testing ignores overlapping blocks and respects locks',()=>{
+ const {nearestEditablePort}=require('../build/packages/rf-visio/interaction.js');
+ const {setCustomPorts,transformPoint}=require('../build/packages/rf-visio/drawing.js');
+ let d=addShape(emptyDrawing(),{id:'a',kind:'block',x:10,y:20,width:80,height:40,label:'A',rotation:90});
+ d=addShape(d,{id:'b',kind:'block',x:10,y:20,width:80,height:40,label:'B',rotation:90});
+ d=setCustomPorts(d,'a',[{id:'a-out',x:1,y:.25}]);
+ d=setCustomPorts(d,'b',[{id:'b-out',x:1,y:.25}]);
+ const p=transformPoint(d.shapes[0],80,10);
+ assert.deepEqual(nearestEditablePort(d,'a',{x:p.x+1,y:p.y},3),{shapeId:'a',portId:'a-out'});
+ assert.deepEqual(nearestEditablePort(d,'b',p,3),{shapeId:'b',portId:'b-out'});
+ assert.equal(nearestEditablePort(d,'a',{x:p.x+10,y:p.y},3),null);
+ assert.equal(nearestEditablePort({...d,shapes:d.shapes.map(s=>s.id==='a'?{...s,locked:true}:s)},'a',p,3),null);
+ assert.equal(nearestEditablePort(d,'missing',p,3),null);
+});
