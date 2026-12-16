@@ -1,3 +1,4 @@
+import {renderPlot,type Plot,type Curve} from '../../packages/chart/multi';
 import {initTimeDomain} from './time-domain';
 import {initNativeReport} from './native-calibration-report';
 import {initMultiportCalibration} from './multiport-calibration';
@@ -14,7 +15,7 @@ import {type Source,sourceLabel} from '../../packages/model/source';
 import type {ParsedView} from '../../packages/model/dataset';
 import {sampleScattering,sampleNetworkMatrix,mixedModeFourPort,reorderFourPort} from '../../packages/rf-core/network-matrix';
 import {twoPortStability} from '../../packages/rf-core/stability';
-import {twoPortGain,stabilityBoundary} from '../../packages/rf-core/gain';
+import {twoPortGain,stabilityBoundary,transducerGain} from '../../packages/rf-core/gain';
 import {stabilityChart} from '../../packages/chart/stability-chart';
 import {scatteringToAbcd} from '../../packages/rf-core/two-port';
 import {csvCell} from '../../packages/format/csv';
@@ -39,6 +40,29 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
  const plotButton=get<HTMLButtonElement>('analysisPlotStability'),gainSweep=get<HTMLButtonElement>('analysisGainSweep'),gainPlot=get<HTMLButtonElement>('analysisPlotGain');
  const gain=get('analysisGain'),circles=get('analysisCircles');
  const renormZ=get<HTMLInputElement>('analysisRenormZ'),renormCsv=get<HTMLButtonElement>('analysisRenormCsv'),renormSnp=get<HTMLButtonElement>('analysisRenormSnp'),renormStatus=get('analysisRenormStatus');
+ const matching=document.createElement('section');matching.id='rfMatching';matching.hidden=true;
+ const matchTitle=document.createElement('h3');matchTitle.textContent='源／負載匹配與轉換功率增益 GT';
+ const matchFields=document.createElement('div');matchFields.className='analysis-fields';
+ const matchNumber=(label:string,value:string)=>{const l=document.createElement('label'),q=document.createElement('input');q.type='number';q.step='any';q.value=value;l.textContent=label;l.append(q);matchFields.append(l);return q;};
+ const gsR=matchNumber('ΓS 實部','0'),gsI=matchNumber('ΓS 虛部','0'),glR=matchNumber('ΓL 實部','0'),glI=matchNumber('ΓL 虛部','0');
+ const matchRun=document.createElement('button');matchRun.type='button';matchRun.textContent='計算全頻 GT';const matchReset=document.createElement('button');matchReset.type='button';matchReset.textContent='恢復匹配終端 Γ=0';
+ const matchStatus=document.createElement('p'),matchChart=document.createElement('div');matching.append(matchTitle,matchFields,matchRun,matchReset,matchStatus,matchChart);circles.after(matching);
+ let matchRevision=0;
+ const clearMatching=()=>{matchRevision++;matchChart.replaceChildren();const n=access.lookup(source.value)?.net;matching.hidden=n?.ports!==2;matchRun.disabled=n?.ports!==2;matchStatus.textContent='輸入相對於來源共同實數 Z0 的被動終端反射係數；GT 為小訊號代數結果，不保證穩定操作。';};
+ for(const q of [gsR,gsI,glR,glI])q.oninput=clearMatching;
+ matchReset.onclick=()=>{for(const q of [gsR,gsI,glR,glI])q.value='0';clearMatching();};
+ matchRun.onclick=()=>void access.run(async()=>{clearMatching();const token=matchRevision;try{
+  const n=access.lookup(source.value)?.net;if(!n||n.ports!==2)throw Error('請選擇二埠來源');
+  const gS={re:gsR.valueAsNumber,im:gsI.valueAsNumber},gL={re:glR.valueAsNumber,im:glI.valueAsNumber};
+  if(![gS.re,gS.im,gL.re,gL.im].every(Number.isFinite)||Math.hypot(gS.re,gS.im)>=1||Math.hypot(gL.re,gL.im)>=1)throw Error('ΓS、ΓL 必須位於開放單位圓內');
+  const curve=(id:string,name:string,color:string):Curve=>({id,name,color,xLabel:'Frequency (GHz)',yLabel:'Gain (dB)',points:[]});
+  const matched=curve('matched','50 Ω/來源 Z0 匹配','#315d89'),tuned=curve('gt','指定終端 GT','#b45309');
+  let invalid=0,unconditional=0,valid=0,last=performance.now();const db=(x:number)=>x>0?10*Math.log10(x):NaN;
+  for(const q of networkSweep(n,'s')){let a=NaN,b=NaN;try{if(q.status!=='ok'||!q.matrix)throw Error('無效頻點');a=db(twoPortGain(q.matrix).matched);b=db(transducerGain(q.matrix,gS,gL));if(twoPortStability(q.matrix).verdict==='criteria-met')unconditional++;valid++;}catch{invalid++;}
+   matched.points.push({x:q.frequencyHz/1e9,y:a});tuned.points.push({x:q.frequencyHz/1e9,y:b});
+   if(performance.now()-last>=16){matchStatus.textContent=matched.points.length+' / '+n.freqHz.length;await new Promise<void>(r=>setTimeout(r,0));if(token!==matchRevision)return;last=performance.now();}}
+  if(token!==matchRevision)return;matched.name=n.z0[0].re+' Ω 匹配 GT';const p:Plot={id:'matching-gt',title:'Transducer Gain',kind:'xy',grid:'z',traces:[],markers:[]};matchChart.innerHTML=renderPlot(p,[matched,tuned]);matchStatus.textContent='有效 '+valid+' / '+n.freqHz.length+' 點；無效 '+invalid+'；無條件穩定判據符合 '+unconditional+' 點。零增益（−∞ dB）留空，不補值。';
+ }catch(e){if(token===matchRevision)matchStatus.textContent=String(e);}});
  const renormReady=()=>{const n=access.lookup(source.value)?.net,z=Number(renormZ.value);renormCsv.disabled=renormSnp.disabled=!n||!renormZ.value.trim()||!Number.isFinite(z)||z<=0;renormStatus.textContent=n?'來源參考阻抗 '+n.z0[0]?.re+' Ω；匯出時重新驗證':'請選擇來源';};
  renormZ.oninput=renormReady;
  const modalPanel=document.createElement('section');modalPanel.setAttribute('aria-label','四埠差模共模分析');
@@ -134,7 +158,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
    exportButton.disabled=false;
   }catch(e){meta.textContent=(e as Error).message;}
  }
- source.onchange=()=>{sample.value='0';modalReady();refreshTime();render();};
+ source.onchange=()=>{sample.value='0';clearMatching();modalReady();refreshTime();render();};
  sample.oninput=render;kind.onchange=render;
  exportButton.onclick=()=>{
   try{
@@ -206,7 +230,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
    source.value=sources.some(s=>s.id===prior)?prior:sources.some(s=>s.id===access.active())?access.active():sources[0]?.id??'';
    source.disabled=!sources.length;
    if(source.value!==prior)sample.value='0';
-   signature=next;modalReady();refreshTime();render();
+   signature=next;clearMatching();modalReady();refreshTime();render();
   }
  };
 }
