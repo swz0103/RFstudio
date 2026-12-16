@@ -4,8 +4,8 @@ import {appendMarker,type Marker} from '../model/marker';
 import {validateProjectionVersion,type ProjectionVersion} from '../model/projection-version';
 
 type Trace=Plot['traces'][number];
-export type PlotPatch=Partial<Pick<Plot,'title'|'kind'|'grid'|'settings'|'tile'|'aspectRatio'>>;
-const plotPatchKeys=new Set(['title','kind','grid','settings','tile','aspectRatio']);
+export type PlotPatch=Partial<Pick<Plot,'title'|'kind'|'grid'|'settings'|'tile'|'aspectRatio'|'inset'>>;
+const plotPatchKeys=new Set(['title','kind','grid','settings','tile','aspectRatio','inset']);
 export type TracePatch=Partial<Pick<Trace,'name'|'color'|'axis'|'hidden'|'width'|'dash'|'display'|'symbol'|'pointSize'|'pointCount'>>;
 const tracePatchKeys=new Set(['name','color','axis','hidden','width','dash','display','symbol','pointSize','pointCount']);
 
@@ -65,13 +65,13 @@ export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Pl
    if(Object.keys(command.patch).some(key=>!plotPatchKeys.has(key)))throw Error('不允許修改圖表識別或資料引用');
    const before=JSON.stringify((p.settings??defaults()).x),group=p.xLink;
    Object.assign(p,structuredClone(command.patch));
-   if(p.kind!=='xy')delete p.xLink;
+   if(p.kind!=='xy'){delete p.xLink;delete p.inset;}
    if(p.xLink&&group&&before!==JSON.stringify((p.settings??defaults()).x)){
     const axis=(p.settings??defaults()).x;
     if(axis.min===undefined||axis.max===undefined){for(const q of plots)if(q.xLink===group)delete q.xLink;}
     else for(const q of plots)if(q.id!==p.id&&q.xLink===group&&q.kind==='xy'){const settings=structuredClone(q.settings??defaults());settings.x=structuredClone(axis);validateSettings(settings);q.settings=settings;}
    }
-   for(const k of ['settings','tile','aspectRatio'] as const)if(p[k]===undefined)delete p[k];
+   for(const k of ['settings','tile','aspectRatio','inset'] as const)if(p[k]===undefined)delete p[k];
    return plots;
   }
   case 'trace-add':{

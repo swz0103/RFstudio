@@ -130,6 +130,16 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
             if(targets.options.length||p.xLink){for(const o of Array.from(targets.options))o.selected=!!p.xLink&&plots.some(q=>q.id===o.value&&q.xLink===p.xLink);const continuous=document.createElement('input');continuous.type='checkbox';continuous.checked=!!p.xLink;const linkLabel=document.createElement('label');linkLabel.append(continuous,'持續聯動');const apply=btn('同步目前 X 軸範圍',()=>{try{const ids=Array.from(targets.selectedOptions).map(o=>o.value);if(!ids.length)throw Error('請選擇目標圖表');const scale=(p.settings??defaults()).x.scale,[a,b]=viewport(p,curves).x;const min=scale==='log'?10**a:a,max=scale==='log'?10**b:b;if(actions.dispatch({type:'plot-sync-x',plotIds:[p.id,...ids],axis:{scale,min,max},...(continuous.checked?{linkGroup:p.xLink??('x-'+p.id)}:{})}))actions.report(continuous.checked?'已建立 X 軸聯動群組；重設自動範圍時解除聯動':'已同步 X 軸；各圖 Y 軸保持不變，可一次復原');}catch(e){actions.report(String(e));}});sync.append(targets,linkLabel,apply);if(p.xLink)sync.append(btn('解除本圖聯動',()=>actions.dispatch({type:'plot-unlink-x',plotId:p.id})));layout.section('多圖 X 軸同步（'+unit+'）',sync);}
         }
 
+        if(p.kind==='xy'&&curves.some(c=>!c.hidden)){
+            const fields=document.createElement('div');fields.className='plot-controls';
+            const input=(label:string,value:number)=>{const n=document.createElement('input');n.type='number';n.step='any';n.setAttribute('aria-label',label);n.value=String(value);return n;};
+            const scale=(p.settings??defaults()).x.scale,[a,b]=viewport(p,curves).x,decode=(v:number)=>scale==='log'?10**v:v;
+            const low=input('局部放大 X 起點',p.inset?.min??decode(a+(b-a)*.35)),high=input('局部放大 X 終點',p.inset?.max??decode(a+(b-a)*.65));
+            const position=document.createElement('select');position.setAttribute('aria-label','局部放大圖位置');for(const [v,l] of [['top-left','左上'],['top-right','右上'],['bottom-left','左下'],['bottom-right','右下']])option(position,v,l);position.value=p.inset?.position??'top-right';
+            fields.append('X 起點',low,'X 終點',high,position,btn('套用局部放大圖',()=>{if(!low.value.trim()||!high.value.trim())throw Error('請輸入範圍');edit({inset:{min:low.valueAsNumber,max:high.valueAsNumber,position:position.value as NonNullable<Plot['inset']>['position']}});}));
+            if(p.inset)fields.append(btn('移除局部放大圖',()=>{edit({inset:undefined});}));
+            layout.section('Inset 局部放大圖',fields);
+        }
         const traceList=curveSettings(p, byId, plotActions);
         const selector=document.createElement('select');
         selector.setAttribute('aria-label','選取曲線屬性');
