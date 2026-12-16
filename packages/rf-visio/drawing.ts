@@ -93,6 +93,32 @@ export function moveGlyphPrimitive(d:Drawing,id:string,index:number,start:{x:num
  }
  return setCustomGlyph(d,id,glyph.map((q,i)=>i===index?next:q));
 }
+/** Resize the selected primitive from its local endpoint/corner; keep
+ * the opposite endpoint fixed and never alter the parent or RF ports. */
+export function resizeGlyphPrimitive(d:Drawing,id:string,index:number,side:"start"|"end",start:{x:number;y:number},end:{x:number;y:number}):Drawing{
+ const {shape:s,glyph,primitive:p}=editableGlyph(d,id,index);
+ if((side!=="start"&&side!=="end")||![start.x,start.y,end.x,end.y].every(Number.isFinite))throw Error("Invalid glyph resize");
+ const a=transformPoint(s,start.x,start.y,true),b=transformPoint(s,end.x,end.y,true);
+ const dx=(b.x-a.x)/s.width*100,dy=(b.y-a.y)/s.height*100;
+ const clamp=(n:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,n));
+ const round=(n:number)=>Math.round(n*1000)/1000;
+ let next:GlyphPrimitive;
+ if(p.kind==="line"){
+  const x=round(clamp((side==="start"?p.x1:p.x2)+dx,0,100)),y=round(clamp((side==="start"?p.y1:p.y2)+dy,0,100));
+  next=side==="start"?{...p,x1:x,y1:y}:{...p,x2:x,y2:y};
+  if(next.x1===next.x2&&next.y1===next.y2)return d;
+ }else{
+  const right=p.x+p.width,bottom=p.y+p.height;
+  const x=side==="start"?round(clamp(p.x+dx,0,Math.max(0,right-.001))):p.x;
+  const y=side==="start"?round(clamp(p.y+dy,0,Math.max(0,bottom-.001))):p.y;
+  const x2=side==="end"?round(clamp(right+dx,Math.min(100,p.x+.001),100)):right;
+  const y2=side==="end"?round(clamp(bottom+dy,Math.min(100,p.y+.001),100)):bottom;
+  if(x2<=x||y2<=y)return d;
+  next={...p,x,y,width:x2-x,height:y2-y};
+ }
+ if(JSON.stringify(next)===JSON.stringify(p))return d;
+ return setCustomGlyph(d,id,glyph.map((q,i)=>i===index?next:q));
+}
 export function removeGlyphPrimitive(d:Drawing,id:string,index:number):Drawing{
  const {glyph}=editableGlyph(d,id,index);
  const next=glyph.filter((_,i)=>i!==index);

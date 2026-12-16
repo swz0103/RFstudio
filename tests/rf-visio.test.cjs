@@ -740,3 +740,21 @@ test('glyph primitive translation clamps without deformation, ordering and delet
  assert.deepEqual(undo(apply(history(d),moved)).present,d);
  assert.throws(()=>moveGlyphPrimitive(d,'a',2,world(0,0),world(1,1)));
 });
+
+test('glyph resize holds opposite local endpoint and preserves ports on rotated flipped blocks',()=>{
+ const {setCustomGlyph,setCustomPorts,resizeGlyphPrimitive,transformPoint}=require('../build/packages/rf-visio/drawing.js');
+ let d=addShape(emptyDrawing(),{id:'a',kind:'block',x:10,y:20,width:80,height:40,label:'A',rotation:90,flipX:true});
+ d=setCustomPorts(d,'a',[{id:'rf',x:1,y:.25}]);
+ d=setCustomGlyph(d,'a',[{kind:'rect',x:10,y:20,width:40,height:30},{kind:'line',x1:20,y1:30,x2:80,y2:50}]);
+ const s=d.shapes[0],world=(x,y)=>transformPoint(s,x,y);
+ const resized=resizeGlyphPrimitive(d,'a',0,'end',world(40,20),world(64,32));
+ assert.deepEqual(resized.shapes[0].glyph[0],{kind:'rect',x:10,y:20,width:70,height:60});
+ const clamped=resizeGlyphPrimitive(resized,'a',0,'start',world(8,8),world(-20,-20));
+ assert.deepEqual(clamped.shapes[0].glyph[0],{kind:'rect',x:0,y:0,width:80,height:80});
+ const line=resizeGlyphPrimitive(d,'a',1,'start',world(16,12),world(8,8));
+ assert.deepEqual(line.shapes[0].glyph[1],{kind:'line',x1:10,y1:20,x2:80,y2:50});
+ assert.equal(resizeGlyphPrimitive(d,'a',1,'start',world(16,12),world(64,20)),d);
+ assert.deepEqual(resized.shapes[0].ports,d.shapes[0].ports);
+ assert.deepEqual(undo(apply(history(d),resized)).present,d);
+ assert.throws(()=>resizeGlyphPrimitive(d,'a',0,'invalid',world(0,0),world(1,1)));
+});
