@@ -3,10 +3,29 @@ import type {ParsedView} from '../../packages/model/dataset';
 import {calibrateTrlSweep,trlBandIndices,type TrlSweepInput,type TrlSweepRow} from '../../packages/calibration/trl-sweep';
 import {calibrateMultilineDutSweep,type MultilineDutSweepInput,type MultilineDutRow} from '../../packages/calibration/trl-multiline-sweep';
 import {trlDiagnosticCsv,trlRenormalizedTouchstone,trlVerificationCsv,multilineDutCsv,multilineRenormalizedTouchstone} from '../../packages/project/trl-export';
-import {svg} from '../../packages/chart/xy';
+import {renderPlot,type Curve,type Plot} from '../../packages/chart/multi';
 import {localJobSources,localJobEvidence} from '../../packages/project/local-calibration-job';
 import {download} from './browser-export';
 import {initIndirectSwitchFields} from './indirect-switch-fields';
+/** Shared TRL/mTRL comparison; keep natural line reference distinct from raw DUT Z0. */
+function comparisonControls(plot:HTMLElement){
+ const controls=document.createElement('div');controls.className='analysis-fields';
+ const element=document.createElement('select');element.setAttribute('aria-label','校正比較 S 參數');
+ for(const [i,name] of ['S11','S12','S21','S22'].entries())element.append(new Option(name,String(i)));element.value='2';
+ const mode=document.createElement('select');mode.setAttribute('aria-label','校正比較圖表');for(const [v,name] of [['db','Magnitude (dB)'],['phase','Phase (°)'],['smith','Smith Chart']])mode.append(new Option(name,v));
+ const note=document.createElement('p');note.textContent='原始 DUT 為量測參考阻抗；校正後為自然線路參考阻抗，未重新正規化。';
+ controls.append(element,mode,note);plot.before(controls);controls.hidden=true;
+ type Row={index:number;frequencyHz:number;matrix?:readonly (readonly {re:number;im:number}[])[]};
+ let data:{dut:NonNullable<ParsedView['net']>;rows:Row[];title:string}|undefined;
+ const draw=()=>{if(!data)return;const {dut,rows,title}=data,j=Number(element.value),m=mode.value;
+  const point=(f:number,re:number,im:number)=>{const ok=Number.isFinite(re)&&Number.isFinite(im);return m==='smith'?{x:ok?re:NaN,y:ok?im:NaN}:{x:f/1e9,y:!ok?NaN:m==='phase'?Math.atan2(im,re)*180/Math.PI:20*Math.log10(Math.hypot(re,im))};};
+  const base={xLabel:'Frequency (GHz)',yLabel:m==='phase'?'Phase (°)':'Magnitude (dB)'};
+  const curves:Curve[]=[{...base,id:'raw',name:'Raw DUT',color:'#315d89',points:rows.map(r=>point(r.frequencyHz,dut.mask.at(r.index*4+j)?dut.data.at(r.index*8+2*j)!:NaN,dut.mask.at(r.index*4+j)?dut.data.at(r.index*8+2*j+1)!:NaN))},{...base,id:'corrected',name:'Natural line reference',color:'#b45309',points:rows.map(r=>{const v=r.matrix?.[Math.floor(j/2)]?.[j%2];return point(r.frequencyHz,v?.re??NaN,v?.im??NaN);})}];
+  const p:Plot={id:plot.id+'-comparison',title:title+' '+element.selectedOptions[0].textContent,kind:m==='smith'?'smith':'xy',grid:'z',traces:[],markers:[]};plot.innerHTML=renderPlot(p,curves);
+ };
+ element.onchange=mode.onchange=()=>{try{draw();}catch(e){plot.textContent=String(e);}};
+ return {clear(){data=undefined;controls.hidden=true;plot.replaceChildren();},show(dut:NonNullable<ParsedView['net']>,rows:Row[],title:string){data={dut,rows,title};controls.hidden=false;draw();}};
+}
 interface Access{sources:()=>readonly Source[];lookup:(id:string)=>ParsedView|undefined;run:(task:()=>Promise<void>)=>Promise<void>}
 export function initTrlResearch(access:Access):()=>void{
  const get=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
@@ -14,6 +33,7 @@ export function initTrlResearch(access:Access):()=>void{
  const mode=get<HTMLSelectElement>('trlSwitchMode'),forward=get<HTMLSelectElement>('trlForward'),reverse=get<HTMLSelectElement>('trlReverse');
  const nums=['trlThruM','trlLineM','trlMin','trlMax'].map(id=>get<HTMLInputElement>(id));
  const reflect=get<HTMLSelectElement>('trlReflect'),plane=get<HTMLSelectElement>('trlPlane'),attest=get<HTMLInputElement>('trlAttest'),run=get<HTMLButtonElement>('trlRun'),out=get<HTMLButtonElement>('trlCsv'),status=get('trlStatus'),plot=get('trlPlot');
+ const comparison=comparisonControls(plot);
  const refFields=document.createElement('div');refFields.className='analysis-fields';
  const field=(name:string,el:HTMLElement)=>{const label=document.createElement('label');label.textContent=name;label.append(el);refFields.append(label);};
  const number=(id:string)=>{const q=document.createElement('input');q.type='number';q.step='any';q.id=id;return q;};
@@ -76,7 +96,7 @@ export function initTrlResearch(access:Access):()=>void{
  let signature='',revision=0,result:{input:TrlSweepInput;rows:TrlSweepRow[]}|undefined;
  function referenceReady(){const missing=!result||!refAttest.checked||!natural.value.trim()||!target.value.trim()||![Number(natural.value),Number(target.value)].every(x=>Number.isFinite(x)&&x>0)||!evidence.value.trim();s2p.disabled=missing||!!result?.rows.some(q=>q.status!=='ok');verify.disabled=missing||!verifyRef.value||!verifyTol.value.trim()||!Number.isFinite(Number(verifyTol.value))||Number(verifyTol.value)<=0||!planeEvidence.value.trim();}
  for(const q of [natural,target,evidence])q.oninput=()=>{refAttest.checked=false;nativeC0Attest.checked=false;referenceReady();};refAttest.onchange=referenceReady;verifyRef.onchange=verifyGrid.onchange=verifyTol.oninput=planeEvidence.oninput=referenceReady;
- function invalidate(){revision++;result=undefined;refAttest.checked=false;nativeC0Attest.checked=false;referenceReady();out.disabled=true;plot.replaceChildren();const measured=mode.value==='measured';indirect.show(mode.value==='indirect-reciprocal');fitTolerance.disabled=solver.value!=='measured-qr';forward.disabled=reverse.disabled=!measured;selectors[3].disabled=reflectInput.value==='paired-s2p';isoSource.disabled=isoMode.value!=='measured';run.disabled=mode.value==='indirect-reciprocal'||!attest.checked||!!startGHz.value.trim()!==!!stopGHz.value.trim()||isoMode.value==='measured'&&(!measured||!isoSource.value)||solver.value==='measured-qr'&&(!fitTolerance.value.trim()||!Number.isFinite(Number(fitTolerance.value))||Number(fitTolerance.value)<=0||Number(fitTolerance.value)>=1)||selectors.some((s,i)=>i!==3||reflectInput.value!=='paired-s2p'?!s.value:false)||measured&&(!forward.value||!reverse.value);status.textContent='Research only: public DUT qualification has not passed.';}
+ function invalidate(){revision++;result=undefined;refAttest.checked=false;nativeC0Attest.checked=false;referenceReady();out.disabled=true;comparison.clear();const measured=mode.value==='measured';indirect.show(mode.value==='indirect-reciprocal');fitTolerance.disabled=solver.value!=='measured-qr';forward.disabled=reverse.disabled=!measured;selectors[3].disabled=reflectInput.value==='paired-s2p';isoSource.disabled=isoMode.value!=='measured';run.disabled=mode.value==='indirect-reciprocal'||!attest.checked||!!startGHz.value.trim()!==!!stopGHz.value.trim()||isoMode.value==='measured'&&(!measured||!isoSource.value)||solver.value==='measured-qr'&&(!fitTolerance.value.trim()||!Number.isFinite(Number(fitTolerance.value))||Number(fitTolerance.value)<=0||Number(fitTolerance.value)>=1)||selectors.some((s,i)=>i!==3||reflectInput.value!=='paired-s2p'?!s.value:false)||measured&&(!forward.value||!reverse.value);status.textContent='Research only: public DUT qualification has not passed.';}
  for(const q of [...selectors,reflect,plane,mode,forward,reverse,solver,isoMode,isoSource])q.onchange=()=>{attest.checked=false;invalidate();};
  for(const q of [nativeEr,nativeOffset,nativePlane])q.oninput=()=>{attest.checked=false;invalidate();};
  attest.onchange=invalidate;
@@ -93,8 +113,7 @@ export function initTrlResearch(access:Access):()=>void{
   for(const q of calibrateTrlSweep(input)){rows.push(q);if(q.status==='invalid')invalid++;if(rows.length%128===0){status.textContent=rows.length+' / '+(end-first);await new Promise<void>(r=>setTimeout(r,0));if(token!==revision)return;}}
   if(token!==revision)return;
   result={input,rows};out.disabled=false;referenceReady();
-  const points=rows.map(q=>({x:q.frequencyHz,y:q.status==='ok'?Math.hypot(q.value.calibrated[1][0].re,q.value.calibrated[1][0].im):NaN}));
-  if(invalid<rows.length)plot.innerHTML=svg(points,'TRL research','頻率 (GHz)',1e9,'|S21| (natural line reference)',true);
+  comparison.show(dut,rows.map(q=>({index:q.index,frequencyHz:q.frequencyHz,matrix:q.status==='ok'?q.value.calibrated:undefined})),'TRL');
   status.textContent=rows.length+' selected / '+dut.freqHz.length+' original points | '+invalid+' invalid | '+(input.solver?.kind==='measured-qr'?'Experimental measured QR':'Strict ideal')+' | Research only; not a calibration certificate';
  }catch(e){if(token===revision)status.textContent=e instanceof Error?e.message:String(e);}});
  out.onclick=()=>{try{if(result)download(new Blob(['\ufeff',trlDiagnosticCsv(result.input,result.rows)],{type:'text/csv;charset=utf-8'}),'trl-research-diagnostics.csv');}catch(e){status.textContent=e instanceof Error?e.message:String(e);}};
@@ -110,6 +129,7 @@ function initMultilineResearch(access:Access):()=>void{
  const sel=(id:string)=>get<HTMLSelectElement>(id),num=(id:string)=>get<HTMLInputElement>(id);
  const count=num('mtrlCount'),sources=Array.from({length:16},(_,i)=>sel('mtrlSource'+i)),lengths=Array.from({length:16},(_,i)=>num('mtrlLength'+i));
  const r1=sel('mtrlR1'),r2=sel('mtrlR2'),dut=sel('mtrlDut'),forward=sel('mtrlForward'),reverse=sel('mtrlReverse'),sw=sel('mtrlSwitch'),iso=sel('mtrlIso'),plane=sel('mtrlPlane'),reflect=sel('mtrlReflect'),offset=num('mtrlOffset'),min=num('mtrlMin'),max=num('mtrlMax'),attest=num('mtrlAttest'),run=get<HTMLButtonElement>('mtrlRun'),out=get<HTMLButtonElement>('mtrlCsv'),status=get('mtrlStatus'),plot=get('mtrlPlot');
+ const comparison=comparisonControls(plot);
  const natural=num('mtrlNaturalZ'),target=num('mtrlTargetZ'),evidence=num('mtrlReferenceEvidence'),refAttest=num('mtrlReferenceAttest'),s2p=get<HTMLButtonElement>('mtrlS2p'),refStatus=get('mtrlReferenceStatus');
  const local=document.createElement('div');local.className='analysis-fields';
  const localField=(id:string,label:string,type='text')=>{const l=document.createElement('label'),q=document.createElement('input');q.type=type;if(type==='number')q.step='any';q.id=id;l.textContent=label;l.append(q);local.append(l);return q;};
@@ -169,7 +189,7 @@ function initMultilineResearch(access:Access):()=>void{
  function referenceReady(){s2p.disabled=!result||result.rows.some(q=>q.status!=='ok')||!refAttest.checked||!natural.value.trim()||!target.value.trim()||![Number(natural.value),Number(target.value)].every(x=>Number.isFinite(x)&&x>0)||!evidence.value.trim();}
  for(const q of [natural,target,evidence])q.oninput=()=>{refAttest.checked=false;nativeC0Attest.checked=false;refStatus.textContent='參考條件已變更';referenceReady();};
  refAttest.onchange=referenceReady;
- function invalidate(reset=true){if(reset)attest.checked=false;indirect.show(sw.value==='indirect-reciprocal');refAttest.checked=false;nativeC0Attest.checked=false;revision++;result=undefined;out.disabled=true;referenceReady();refStatus.textContent='請先完成校正及確認獨立參考證據';plot.replaceChildren();
+ function invalidate(reset=true){if(reset)attest.checked=false;indirect.show(sw.value==='indirect-reciprocal');refAttest.checked=false;nativeC0Attest.checked=false;revision++;result=undefined;out.disabled=true;referenceReady();refStatus.textContent='請先完成校正及確認獨立參考證據';comparison.clear();
   const k=n(),measured=sw.value==='measured';forward.disabled=reverse.disabled=!measured;nativePaired.disabled=nativeReflectFormat.value!=='paired-s2p';
   for(let i=0;i<16;i++){get('mtrlSourceField'+i).hidden=get('mtrlLengthField'+i).hidden=i>=k;}
   run.disabled=sw.value==='indirect-reciprocal'||!k||!attest.checked||!iso.value||[...sources.slice(0,k),r1,r2,dut,...(measured?[forward,reverse]:[])].some(q=>!q.value)||[...lengths.slice(0,k),offset,min,max].some(q=>!q.value.trim());
@@ -187,7 +207,7 @@ function initMultilineResearch(access:Access):()=>void{
   const rows:MultilineDutRow[]=[];let invalid=0,last=performance.now();
   for(const q of calibrateMultilineDutSweep(input)){rows.push(q);if(q.status==='invalid')invalid++;if(performance.now()-last>=16){status.textContent=rows.length+' / '+input.dut.freqHz.length;await new Promise<void>(r=>setTimeout(r,0));if(token!==revision)return;last=performance.now();}}
   if(token!==revision)return;result={input,rows};out.disabled=false;
-  if(invalid<rows.length)plot.innerHTML=svg(rows.map(q=>({x:q.frequencyHz,y:q.status==='ok'?Math.hypot(q.calibrated[1][0].re,q.calibrated[1][0].im):NaN})),'Multiline TRL research','頻率 (GHz)',1e9,'|S21| (natural line reference)',true);
+  comparison.show(input.dut,rows.map(q=>({index:q.index,frequencyHz:q.frequencyHz,matrix:q.status==='ok'?q.calibrated:undefined})),'Multiline TRL');
   status.textContent=rows.length+' points | '+invalid+' invalid | Research only';referenceReady();
  }catch(e){if(token===revision)status.textContent=e instanceof Error?e.message:String(e);}});
  out.onclick=()=>{try{if(result)download(new Blob(['\ufeff',multilineDutCsv(result.input,result.rows)],{type:'text/csv;charset=utf-8'}),'multiline-trl-research.csv');}catch(e){status.textContent=e instanceof Error?e.message:String(e);}};
