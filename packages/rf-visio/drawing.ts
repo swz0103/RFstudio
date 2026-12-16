@@ -21,7 +21,7 @@ export function validateStyle(value:unknown):ShapeStyle{
  if(s.textAlign!==undefined&&!['left','center','right'].includes(s.textAlign))throw Error('Invalid text alignment');
  return {stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,fill:s.fill,opacity:s.opacity,fontSize:s.fontSize,textColor:s.textColor,...(s.fontFamily===undefined?{}:{fontFamily:s.fontFamily}),...(s.textAlign===undefined?{}:{textAlign:s.textAlign})};
 }
-export type Shape = {id:string; kind:SymbolKind; x:number; y:number; width:number; height:number; label:string;style?:ShapeStyle;rotation?:number;flipX?:boolean;flipY?:boolean;groupId?:string;hidden?:boolean;locked?:boolean};
+export type Shape = {id:string; kind:SymbolKind; x:number; y:number; width:number; height:number; label:string;style?:ShapeStyle;rotation?:number;flipX?:boolean;flipY?:boolean;groupId?:string;hidden?:boolean;locked?:boolean;layer?:string};
 export type Endpoint = {shapeId:string; portId:string};
 export type WireStyle={stroke:string;strokeWidth:number;lineType:"solid"|"dash"|"dot";opacity:number;startArrow:boolean;endArrow:boolean};
 export const defaultWireStyle:Readonly<WireStyle>=Object.freeze({stroke:"#243247",strokeWidth:2,lineType:"solid",opacity:1,startArrow:false,endArrow:false});
@@ -43,7 +43,34 @@ export function portPosition(d:Drawing,e:Endpoint): {x:number;y:number} {
  if(!p) throw new Error("Unknown port");
  return transformPoint(s,p.x*s.width,p.y*s.height);
 }
+export const DEFAULT_LAYER="Default";
+export function validateLayerName(value:unknown):string{
+ if(typeof value!=="string"||!value.trim()||value!==value.trim()||value.length>80||/[\x00-\x1f]/.test(value))throw Error("Invalid layer name");
+ return value;
+}
+export function shapeLayer(s:Shape):string{return s.layer??DEFAULT_LAYER;}
+export function layerNames(d:Drawing):string[]{return [...new Set([DEFAULT_LAYER,...d.shapes.map(shapeLayer)])];}
+export function layerShapeIds(d:Drawing,name:string):string[]{
+ validateLayerName(name);return d.shapes.filter(s=>shapeLayer(s)===name).map(s=>s.id);
+}
+/** Layer assignment is independent of stacking order; groups move together. */
+export function assignLayer(d:Drawing,ids:readonly string[],name:string):Drawing{
+ validateLayerName(name);
+ if(!ids.length||ids.some(id=>!d.shapes.some(s=>s.id===id)))throw Error("Invalid layer selection");
+ const set=new Set(expandGroups(d,ids));
+ if(d.shapes.some(s=>set.has(s.id)&&s.locked&&shapeLayer(s)!==name))throw Error("Locked object cannot change layer");
+ return {...d,shapes:d.shapes.map(s=>set.has(s.id)&&shapeLayer(s)!==name?{...s,layer:name}:s)};
+}
+/** Bulk visibility acts on layer members only. It must not silently affect
+ * other layers; refuse if a group crosses the chosen layer boundary. */
+export function setLayerVisibility(d:Drawing,name:string,visible:boolean):Drawing{
+ const ids=layerShapeIds(d,name),set=new Set(ids);
+ if(!ids.length||typeof visible!=="boolean")throw Error("Invalid layer visibility");
+ if(expandGroups(d,ids).some(id=>!set.has(id)))throw Error("Group spans layers; assign the whole group to one layer first");
+ return setVisibility(d,ids,visible);
+}
 export function addShape(d:Drawing,s:Shape):Drawing {
+ if(s.layer!==undefined)validateLayerName(s.layer);
  if(s.locked!==undefined&&typeof s.locked!=='boolean')throw Error('Invalid lock');
  if(s.hidden!==undefined&&typeof s.hidden!=='boolean')throw Error('Invalid visibility');
  if(s.groupId!==undefined&&(typeof s.groupId!=='string'||!s.groupId||s.groupId.length>128))throw Error('Invalid group');

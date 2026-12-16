@@ -514,3 +514,25 @@ test('page export names are portable, deterministic and unique by page order',()
  assert.ok(Buffer.byteLength(pageExportName(31,'😀'.repeat(50),'png'))<255);
  assert.throws(()=>pageExportName(32,'x','png'));assert.throws(()=>pageExportName(0,'x','exe'));
 });
+
+test('named layers persist independently of stacking and support bulk visibility with group boundary guard',()=>{
+ const {assignLayer,layerNames,layerShapeIds,setLayerVisibility,groupShapes}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();
+ for(const [id,x] of [['a',10],['b',120],['c',240]])d=addShape(d,{id,kind:'filter',x,y:20,width:30,height:20,label:id});
+ d=connect(d,{id:'w',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
+ const n=assignLayer(d,['a','b'],'RF signal');
+ assert.deepEqual(layerNames(n),['Default','RF signal']);
+ assert.deepEqual(layerShapeIds(n,'RF signal'),['a','b']);
+ assert.equal(n.connectors,d.connectors);assert.equal(n.shapes[2],d.shapes[2]);
+ assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
+ const hidden=setLayerVisibility(n,'RF signal',false);
+ assert.equal(hidden.shapes[0].hidden,true);assert.equal(hidden.shapes[1].hidden,true);assert.equal(hidden.shapes[2].hidden,undefined);
+ assert.ok(!renderSvg(hidden).includes('M40 30'));
+ assert.deepEqual(undo(apply(history(n),hidden)).present,n);
+ assert.throws(()=>assignLayer(n,['a'],'bad\nname'));assert.throws(()=>assignLayer(n,['missing'],'X'));
+ const locked={...n,shapes:n.shapes.map(s=>s.id==='a'?{...s,locked:true}:s)};
+ assert.throws(()=>assignLayer(locked,['a'],'Other'));
+ const grouped=groupShapes(n,['b','c'],'g');
+ assert.throws(()=>setLayerVisibility(grouped,'RF signal',false),/spans layers/);
+ assert.deepEqual(layerShapeIds(assignLayer(grouped,['b'],'RF signal'),'RF signal'),['a','b','c']);
+});
