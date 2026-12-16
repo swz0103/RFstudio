@@ -791,5 +791,6 @@ test('glyph canvas hit selects topmost visible geometry on transformed block, no
  assert.equal(hitGlyphPrimitive(d,'a',world(10,20),1),0);
  assert.equal(hitGlyphPrimitive(d,'a',world(31,25),0),null);
  assert.equal(hitGlyphPrimitive({...d,shapes:[{...s,locked:true}]},'a',world(50,40),1),null);
+ assert.equal(hitGlyphPrimitive({...d,shapes:[{...s,style:{...style,opacity:0}}]},'a',world(50,33),1),null);
  assert.equal(hitGlyphPrimitive(d,'missing',world(50,40),1),null);
 });
