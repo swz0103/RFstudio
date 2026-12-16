@@ -118,7 +118,14 @@ def verified_candidate_sources(directory, expected_roles, base_dir=None):
         if kind in expected_roles:
             original,digest=read_network(expected_roles[kind],ports,base_dir)
             require(digest==row.get("source_sha256"),"Candidate original standard role SHA-256 mismatch")
-            require(np.isin(f,original.f).all() and np.all(original.z0==z),"Candidate outside original grid or reference impedance")
+            ix=np.searchsorted(original.f,f)
+            require(np.all(ix<len(original.f)) and np.array_equal(original.f[ix],f) and np.all(original.z0==z),"Candidate outside original grid or reference impedance")
+            # A manifest digest can be recomputed after changing the model.
+            # Independently re-evaluate the serialized model on the original
+            # characterized samples, using the existing automatic-fit limit.
+            residual=np.abs(n.s-original.s[ix])
+            require(np.isfinite(residual).all() and float(residual.max())<=0.01,
+                    "Candidate model exceeds original standard residual limit 0.01")
             sources[kind]=model
     return sources
 

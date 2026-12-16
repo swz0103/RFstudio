@@ -205,6 +205,23 @@ with tempfile.TemporaryDirectory() as td:
    except ValueError as exc:assert "SHA-256 mismatch" in str(exc)
    else:raise AssertionError("Modified candidate bytes accepted")
   finally:model.write_bytes(payload)
+  # A valid digest alone cannot establish that the exported model still
+  # fits its original standard. Substitute the actual measured Short
+  # model for Open, with a matching digest, role metadata and frequency grid.
+  manifest_path=export_dir/"exploratory-kit.json"
+  original_manifest=manifest_path.read_bytes()
+  try:
+   model.write_bytes((export_dir/"short.s1p").read_bytes())
+   altered=json.loads(original_manifest)
+   next(row for row in altered["standards"] if row["kind"]=="open")["model_sha256"]=hashlib.sha256(model.read_bytes()).hexdigest()
+   manifest_path.write_text(json.dumps(altered),encoding="utf-8")
+   try:verified_candidate_sources(export_dir,originals,Path(td))
+   except ValueError as exc:assert "residual limit 0.01" in str(exc),str(exc)
+   else:raise AssertionError("Rehashed but incompatible standard model accepted")
+  finally:
+   model.write_bytes(payload)
+   manifest_path.write_bytes(original_manifest)
+  assert set(verified_candidate_sources(export_dir,originals,Path(td)))==set(originals)
   # Exercise the production band-aware batch path on the pinned measured files.
   band_cases=[c for c in auto_cases if not c['source'].startswith(("MISMATCH","OFFSET_SHORT"))]
   band_result=batch(band_cases,Path(td),band=[1e8,6e9])
