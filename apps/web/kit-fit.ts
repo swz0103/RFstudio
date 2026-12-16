@@ -203,9 +203,29 @@ export function initKitFit(access:Access):()=>void{
  renderReport();
  }catch(e){status.textContent=(e as Error).message;}};
  button.onclick=()=>void access.run(()=>fit(false));search.onclick=()=>void access.run(()=>fit(true));
+ // Direct browser candidate extraction: use the existing bounded solver,
+ // not an additional optimizer or a mandatory instrument job.
+ const direct=document.createElement('button');direct.type='button';direct.id='kitDirectFit';direct.textContent='直接萃取（瀏覽器）';button.before(direct);
+ const syncDirect=()=>{direct.disabled=!source.value;};
+ direct.onclick=()=>void access.run(async()=>{try{
+  const n=access.lookup(source.value)?.net;if(!n)throw Error('請選擇校正件 SnP');
+  const k=kind.value as KitKind,coverage=kitSourceBand(n);
+  const z=n.z0[0]?.re;if(!Number.isFinite(z)||z<=0)throw Error('無效參考阻抗');
+  const seed={delayPs:0,lossGohmPerS:0,offsetZ0:z};
+  clear();get<HTMLInputElement>('kitMin').value=String(coverage.minHz/1e9);get<HTMLInputElement>('kitMax').value=String(coverage.maxHz/1e9);
+  get<HTMLInputElement>('kitDelay').value='0';get<HTMLInputElement>('kitLoss').value='0';get<HTMLInputElement>('kitZ0').value=String(z);
+  rememberBand();const limit=num('kitLimit');
+  if(k==='thru')report=fitThruKit(n,seed,coverage.minHz,coverage.maxHz,limit);
+  else if(k==='open'||k==='short'||k==='load')report=searchReflectionOffset(n,k,seed,{minDelayPs:0,maxDelayPs:500,minLoss:0,maxLoss:20,offsetZ0:z},Math.min(3,Math.max(0,coverage.points-1)),coverage.minHz,coverage.maxHz,limit).best;
+  else throw Error('無效校正件類型');
+  provenance=n.sourceId;renderReport();
+  status.textContent='瀏覽器候選模型；反射件搜尋 0–500 ps、0–20 GΩ/s，Offset Z0 固定參考阻抗；Thru 使用局部求解，可能有相位分支。可手動調整，非獨立實測驗收。';
+ }catch(e){status.textContent=(e as Error).message;}});
+ source.addEventListener('change',syncDirect);kind.addEventListener('change',syncDirect);syncDirect();
+
  searchExport.onclick=()=>{if(!report||!searchEvidence)return;const {rows,...fit}=report;download(new Blob([JSON.stringify({scope:'Diagnostic candidate search; not certified instrument parameters',sourceSha256:provenance,fit,searchEvidence},null,2)],{type:'application/json'}),'offset-search-diagnostics.json');};
  save.onclick=()=>{if(!report?.accepted)return;const {rows,...summary}=report;download(new Blob([JSON.stringify({profile:'Keysight coaxial coefficient model; verify actual firmware field units',sourceSha256:provenance,pnaEntryFields:pnaEntryFields(report),searchEvidence:searchEvidence??null,...(externalEvidence?{matureSolverEvidence:externalEvidence}:{}),...summary,bandValidation:{sourceCoverage:kitSourceBand(access.lookup(provenance)!.net!),requestedFitBandHz:{minHz:Number(get<HTMLInputElement>('kitMin').value)*1e9,maxHz:Number(get<HTMLInputElement>('kitMax').value)*1e9},modelValidBandHz:report.accepted?{minHz:report.minHz,maxHz:report.maxHz}:null,fitAccepted:report.accepted,maxAbsSError:report.maxError,tolerance:report.maxAllowedError,independentPhysicalValidation:'NOT_ESTABLISHED',extrapolationAllowed:false}},null,2)],{type:'application/json'}),'vna-cal-kit-parameters.json');};
  comparison.onclick=()=>{const active=tuned??report;if(!active||tuneInvalid)return;const lines=['frequency_Hz,element,observed_real,observed_imag,modeled_real,modeled_imag,abs_error'];for(const q of active.rows)q.observed.forEach((v,i)=>{const m=q.modeled[i];lines.push([q.frequencyHz,active.kind==='thru'?['S11','S12','S21','S22'][i]:'S11',v.re,v.im,m.re,m.im,Math.hypot(v.re-m.re,v.im-m.im)].map(csvCell).join(','));});download(new Blob([lines.join('\r\n')+'\r\n'],{type:'text/csv'}),'cal-kit-fit-comparison.csv');};
  model.onclick=()=>{const active=tuned??report;if(!active||tuneInvalid)return;try{const n=kitModelNetwork(active),meta=JSON.stringify({sourceSha256:provenance,kind:active.kind,offset:active.offset,parametersSI:active.parametersSI,maxError:active.maxError,withinTolerance:active.accepted,manual:!!tuned});download(new Blob(['! Candidate Cal Kit model; not measured data: '+meta+'\n',writeTouchstone(n)],{type:'text/plain'}),'model-'+active.kind+'.s'+n.ports+'p');}catch(e){status.textContent=(e as Error).message;}};
- const ports=get<HTMLSelectElement>('kitPorts'),plan=get('kitPlan');const showPlan=()=>{const p=calibrationPlan(ports.value==='4'?4:2);plan.textContent=p.reflections.map(q=>'Port '+q.port+': O/S/L').join(' · ')+' | Thru pairs: '+p.pairs.map(q=>q.join('–')).join(', ')+' (measurement plan only)';};ports.onchange=()=>{showPlan();renderWorkspace();};showPlan();clear();return refresh;
+ const ports=get<HTMLSelectElement>('kitPorts'),plan=get('kitPlan');const showPlan=()=>{const p=calibrationPlan(ports.value==='4'?4:2);plan.textContent=p.reflections.map(q=>'Port '+q.port+': O/S/L').join(' · ')+' | Thru pairs: '+p.pairs.map(q=>q.join('–')).join(', ')+' (measurement plan only)';};ports.onchange=()=>{showPlan();renderWorkspace();};showPlan();clear();return ()=>{refresh();syncDirect();};
 }
