@@ -89,6 +89,7 @@ def validate_sources(config,folder):
         require(isinstance(c,dict) and c.get("method")=="solt" and c.get("reflect_input")=="separate-s1p" and c.get("candidate_reflect_order")==["open","short","load"],"Explicit OSL separate-S1P SOLT required")
         require(not any(k in c for k in ("candidate_kit","candidate_port2_directory","candidate_shared_port_evidence","known","measured")),"No external candidate override")
         require(type(c.get("allow_hybrid",False)) is bool,"Explicit boolean hybrid option required")
+        require(type(c.get("reflection_minimax",False)) is bool,"Explicit boolean reflection minimax option required")
         if "maximum_model_delta" in c:
             import math
             limit=c["maximum_model_delta"]

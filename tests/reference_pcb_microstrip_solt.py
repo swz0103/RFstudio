@@ -180,7 +180,7 @@ def run(folder):
         measured_reflect_pairs=[[pin(x) for x in cfg["measured_reflect_pairs"][i]] for i in order],
         known_thrus=[pin(cfg["known_thrus"][0])],measured_thrus=[pin(cfg["measured_thrus"][0])])
     cfg_auto["maximum_model_delta"]=.01 # Explicit regression-only model sensitivity limit.
-    job=dict(automatic_solt=True,solt=dict(cfg_auto,allow_hybrid=True))
+    job=dict(automatic_solt=True,solt=dict(cfg_auto,allow_hybrid=True,reflection_minimax=True))
     assert validate_sources(job,folder)=="automatic_solt_job.py"
     package=stage(folder/"automatic-solt-package")
     manifest=folder/"automatic-solt.json";manifest.write_text(json.dumps(job))
@@ -200,6 +200,11 @@ def run(folder):
                 assert row["maximum_abs_error"]==fit["maxError"]
                 assert row["rejection_reasons"]==fit["rejection_reasons"]
                 assert row["holdout_max"]==fit["holdout_max"]
+                if case["kind"]!="thru":
+                    refinement=fit["reflection_minimax_comparison"]
+                    assert row["reflection_minimax_comparison"]==refinement
+                    assert refinement["final_full_max"]==fit["maxError"]
+                    if refinement["selected"]:assert refinement["candidate_identifiable"] and fit["fit_objective"]=="minimax-training"
                 if case["kind"]=="thru":
                     observed=np.asarray(fit["observed_ri"])
                     observed=observed[...,0]+1j*observed[...,1]

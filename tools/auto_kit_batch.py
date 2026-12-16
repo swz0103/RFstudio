@@ -18,7 +18,7 @@ from calibration_engine import require, read_network, write_verified_touchstone,
 import skrf as rf
 
 
-def batch(cases, base, *, band=None, _fit_cache=None):
+def batch(cases, base, *, band=None, _fit_cache=None, _reflection_minimax=False):
     require(isinstance(cases,list) and 0<len(cases)<=100, "Expected 1–100 cases")
     results=[]
     cache={} if _fit_cache is None else _fit_cache
@@ -36,12 +36,12 @@ def batch(cases, base, *, band=None, _fit_cache=None):
             # Reuse only within this job, with the same role, exact original
             # bytes, canonical source path and requested frequency band.
             # Never infer equivalence of different standards or port roles.
-            key=(kind,str(path.resolve()),digest,None if band is None else tuple(band))
+            key=(kind,str(path.resolve()),digest,None if band is None else tuple(band),bool(_reflection_minimax))
             if key in cache:
                 r=copy.deepcopy(cache[key]);reused+=1
             else:
                 start=perf_counter();fit_calls+=1
-                try:r=automatic(kind,path,_band=band)
+                try:r=automatic(kind,path,_band=band,_reflection_minimax=_reflection_minimax)
                 finally:fit_seconds+=perf_counter()-start
             require(r["source_sha256"]==digest,"Source changed during batch")
             ix=np.flatnonzero(n.f > 0)

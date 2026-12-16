@@ -30,7 +30,7 @@ def select_order(reports, tolerance):
         r["settings"]["polynomial_order"], r["parameter_count"], r["selection_max"]))
 
 
-def automatic(kind, source, *, _band=None, _exhaustive_orders=False):
+def automatic(kind, source, *, _band=None, _exhaustive_orders=False, _reflection_minimax=False):
     require(kind in ("open","short","load","thru"), "Select standard kind")
     n, digest = read_network(source, 2 if kind == "thru" else 1)
     positive_indices = np.flatnonzero(n.f > 0)
@@ -61,6 +61,7 @@ def automatic(kind, source, *, _band=None, _exhaustive_orders=False):
             cfg["order"]=1
     cfg['partition_policy']='interleaved-three-way'
     cfg['multistart']=True
+    refinement_job=None
     if kind in ("open", "short"):
         reports = []
         failures = []
@@ -90,6 +91,11 @@ def automatic(kind, source, *, _band=None, _exhaustive_orders=False):
                 last_order=order;break
         require(bool(reports), "All candidate orders refused: " + json.dumps(failures))
         report = select_order(reports, cfg["max_abs_s_error"])
+        order=report["settings"]["polynomial_order"]
+        matched=dict(cfg,order=order,reflection_offset_fit=dict(bounds=[[0.,0.,z],[delay_max,1e4,z]],
+                    bounds_evidence="Exploratory matched offset model; not independent geometry"))
+        refinement_job={"joint":dict(cfg,order=order),"matched":matched,
+                        "matched-deembedded":dict(matched,initialization="deembed-training")}[report["automatic_offset_model"]]
         cfg["order"] = report["settings"]["polynomial_order"]
         report["order_candidates"] = [
             dict(order=r["settings"]["polynomial_order"],
@@ -129,6 +135,7 @@ def automatic(kind, source, *, _band=None, _exhaustive_orders=False):
             meets=r["selection_max"]<=cfg["max_abs_s_error"]
             return (not identifiable,not meets,r["parameter_count"] if meets else r["selection_max"],r["selection_max"])
         selected,report=min(candidates,key=score)
+        if kind=="load":refinement_job=next(job for name,job in jobs if name==selected)
         prefix="thru_objective" if kind=="thru" else "load_model"
         report[prefix+"_candidates"]=[
             dict(**{("objective" if kind=="thru" else "model"):name},selection_max=r["selection_max"],
@@ -136,6 +143,24 @@ def automatic(kind, source, *, _band=None, _exhaustive_orders=False):
             for name,r in candidates]
         report["selected_"+prefix]=selected
         report[prefix+"_candidate_failures"]=failures
+    if _reflection_minimax and refinement_job is not None:
+        # Predeclared alternative objective on exactly the chosen model.
+        # Compare on selection only; no holdout-driven retry or DUT selection.
+        baseline=report
+        detail=dict(objective="minimax-training",selected=False,baseline_selection_max=baseline["selection_max"])
+        try:
+            refined=fit(dict(refinement_job,fit_objective="minimax-training",multistart=False))[1]
+            detail.update(candidate_selection_max=refined["selection_max"],candidate_identifiable=bool(identifiable(refined)))
+            if identifiable(refined) and (not identifiable(baseline) or refined["selection_max"]<baseline["selection_max"]):
+                # Preserve the order/structure search record while updating
+                # every fitted parameter and numerical acceptance diagnostic.
+                metadata={k:v for k,v in baseline.items() if k.startswith(("order_","load_model","selected_load_model","automatic_offset_model"))}
+                report=dict(refined,**metadata);detail["selected"]=True
+        except (ValueError,RuntimeError,OSError,np.linalg.LinAlgError,FloatingPointError) as exc:
+            detail["reason"]=str(exc)
+        detail.update(baseline_full_max=baseline["maxError"],final_full_max=report["maxError"],
+                      baseline_holdout_max=baseline["holdout_max"],final_holdout_max=report["holdout_max"])
+        report["reflection_minimax_comparison"]=detail
     require(np.array_equal(report["original_indices"], positive_indices)
             and np.array_equal(report["frequency_Hz"], f), "Positive-frequency fit coverage mismatch")
     report["frequency_coverage"] = dict(

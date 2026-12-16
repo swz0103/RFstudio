@@ -87,12 +87,13 @@ export function initSoltCalibration(access:Access):()=>void{
  const impactLimit=document.createElement('input');impactLimit.type='number';impactLimit.step='any';impactLimit.min='0';impactLimit.id='soltAutomaticImpactLimit';
  const impactLabel=document.createElement('label');impactLabel.textContent='候選模型造成的 DUT 最大複數 S 差異上限（選填；非物理精度）';impactLabel.append(impactLimit);local.append(impactLabel);
  const hybrid=document.createElement('input');hybrid.type='checkbox';hybrid.id='soltAutomaticHybrid';const hybridLabel=document.createElement('label');hybridLabel.textContent='允許混合模式：不合格模型保留原始 SnP 標準件';hybridLabel.append(hybrid);local.append(hybridLabel);
+ const minimax=document.createElement('input');minimax.type='checkbox';minimax.id='soltAutomaticMinimax';const minimaxLabel=document.createElement('label');minimaxLabel.textContent='探索反射標準件 minimax 訓練（較慢；選模不使用 DUT）';minimaxLabel.append(minimax);local.append(minimaxLabel);
  const autoSolt=document.createElement('button');autoSolt.type='button';autoSolt.id='soltAutomaticJob';autoSolt.textContent='匯出自動 Cal Kit ＋ SOLT 比較工作檔';local.append(autoSolt);
  autoSolt.onclick=()=>{try{
   const c=buildNativeJob();if(c.reflect_input!=='separate-s1p'||!('known_reflect_pairs' in c)||!c.known_reflect_pairs||!c.measured_reflect_pairs)throw Error('需要獨立 S1P 反射標準件');
   // UI lists Short, Load, Open. The automatic engine explicitly consumes O,S,L.
   const limit=impactLimit.value.trim()?Number(impactLimit.value):undefined;if(limit!==undefined&&(!Number.isFinite(limit)||limit<=0))throw Error('模型影響上限須為正數');
-  const order=[2,0,1],solt={...c,...(hybrid.checked?{allow_hybrid:true}:{}),...(limit===undefined?{}:{maximum_model_delta:limit}),known_reflect_pairs:order.map(i=>c.known_reflect_pairs![i]),measured_reflect_pairs:order.map(i=>c.measured_reflect_pairs![i]),candidate_reflect_order:['open','short','load']};
+  const order=[2,0,1],solt={...c,...(minimax.checked?{reflection_minimax:true}:{}),...(hybrid.checked?{allow_hybrid:true}:{}),...(limit===undefined?{}:{maximum_model_delta:limit}),known_reflect_pairs:order.map(i=>c.known_reflect_pairs![i]),measured_reflect_pairs:order.map(i=>c.measured_reflect_pairs![i]),candidate_reflect_order:['open','short','load']};
   download(new Blob([JSON.stringify({automatic_solt:true,solt},null,2)],{type:'application/json'}),'automatic-solt-job.json');
   status.textContent='已匯出；本機執行 python tools/run_rf_job.py automatic-solt-job.json。候選模型不取代原始資料基準。';
  }catch(e){status.textContent=(e as Error).message;}};
@@ -159,7 +160,7 @@ export function initSoltCalibration(access:Access):()=>void{
   get('soltIsolationField').hidden=iso.value!=='measured';
   for(const b of buttons)b.disabled=!validMode||(standard.value==='known'&&!['exact','exact-subset'].includes(knownGrid.value))||(sep?standard.value!=='known':!['ideal','known'].includes(standard.value))||!['measured','explicit-zero'].includes(iso.value)||required.some(id=>!select(id).value);
   localExport.disabled=standard.value!=='known'||buttons.some(b=>b.disabled);
-  solrReady();comparePanel.hidden=!sep||standard.value!=='known';comparisonExport.disabled=autoSolt.disabled=impactLimit.disabled=hybrid.disabled=localExport.disabled||!sep;
+  solrReady();comparePanel.hidden=!sep||standard.value!=='known';comparisonExport.disabled=autoSolt.disabled=impactLimit.disabled=hybrid.disabled=minimax.disabled=localExport.disabled||!sep;
   verifyButton.disabled=buttons.some(b=>b.disabled)||!verifySource.value||!verifyLimit.value.trim()||!Number.isFinite(Number(verifyLimit.value))||Number(verifyLimit.value)<=0;
  }
  for(const s of [...sources,standard,iso,reflect,knownGrid])s.onchange=()=>{revision++;cache.clear();if(kitIds.includes(s.id)||s===reflect||s===standard)resetEntries();status.textContent='設定已變更；匯出時重新校正';kitStatus.textContent='設定已變更；儲存前重新驗證標準件';ready();};

@@ -24,7 +24,8 @@ def standard_fit_summary(results):
                 selection_max=r.get("selection_max"),holdout_max=r.get("holdout_max"),
                 jacobian_rank=r.get("jacobian_rank"),parameter_count=r.get("parameter_count"),
                 jacobian_rcond=r.get("jacobian_rcond"),structural_minimax_lower_bound=structural,
-                structural_limit_exceeded=bool(d.get("lower_bound_exceeds_tolerance",False))))
+                structural_limit_exceeded=bool(d.get("lower_bound_exceeds_tolerance",False)),
+                reflection_minimax_comparison=r.get("reflection_minimax_comparison")))
     return rows
 
 def run(job,base,dest):
@@ -44,6 +45,7 @@ def run(job,base,dest):
         limit=c["maximum_model_delta"]
         require(type(limit) in (float,int) and np.isfinite(limit) and limit>0,"Explicit positive model impact tolerance required")
     require(type(c.get("allow_hybrid",False)) is bool,"Explicit boolean hybrid option required")
+    require(type(c.get("reflection_minimax",False)) is bool,"Explicit boolean reflection minimax option required")
     c=dict(c,band_hz=band)
     # First solve and record the original data-based calibration. A model
     # rejection must never erase the independently eligible baseline.
@@ -63,7 +65,7 @@ def run(job,base,dest):
     for port in range(2):
         cases=[dict(kind=k,source=p[port]) for k,p in zip(("open","short","load"),c["known_reflect_pairs"],strict=True)]
         if port==0:cases.append(dict(kind="thru",source=c["known_thrus"][0]))
-        result=batch(cases,base,band=band,_fit_cache=fit_cache)
+        result=batch(cases,base,band=band,_fit_cache=fit_cache,_reflection_minimax=c.get("reflection_minimax",False))
         results.append(result);write(f"port{port+1}-fit.json",result)
     status["fit_execution"]={k:sum(r["fit_execution"][k] for r in results) for k in ("solver_calls","reused","solver_seconds","elapsed_seconds")}
     status["standard_fit_summary"]=standard_fit_summary(results)
