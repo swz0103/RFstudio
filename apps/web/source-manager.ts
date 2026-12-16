@@ -1,10 +1,11 @@
+import type {WorksheetFormula,WorksheetOp} from '../../packages/app/worksheet-formula';
 import type {Source} from '../../packages/model/source';
 import {sourceLabel,sourceByteLength} from '../../packages/model/source';
 import type {Plot} from '../../packages/model/plot';
 import type {ParsedView} from '../../packages/model/dataset';
 import {searchSources,sourcePreview,sourceReferences} from '../../packages/app/source-management';
 
-interface Actions {plotWorksheet(id:string,sheet:number,x:number,ys:readonly number[]):void;select(id:string):void;rename(id:string,value:string):void;remove(id:string):void;removeBatch(ids:readonly string[]):void;clearHistory():void;undo():void;redo():void;download(id:string):void;replace(from:string,to:string):void}
+interface Actions {deriveWorksheet(id:string,sheet:number,formula:WorksheetFormula):void;plotWorksheet(id:string,sheet:number,x:number,ys:readonly number[]):void;select(id:string):void;rename(id:string,value:string):void;remove(id:string):void;removeBatch(ids:readonly string[]):void;clearHistory():void;undo():void;redo():void;download(id:string):void;replace(from:string,to:string):void}
 interface State {sources:readonly Source[];plots:readonly Plot[];active:string;usage:ReadonlyMap<string,number>;reason?:string;data?:ParsedView;sheet:number;canClearHistory:boolean;canUndo:boolean;canRedo:boolean;retainedCount:number;retainedBytes:number}
 function sizeLabel(bytes:number){return bytes<1024?`${bytes} B`:bytes<1048576?`${(bytes/1024).toFixed(1)} KiB`:`${(bytes/1048576).toFixed(2)} MiB`;}
 function el<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
@@ -58,6 +59,15 @@ export class SourceManager {
    x.value='0';if(t.columns.length>1)y.options[1].selected=true;
    const plot=button('建立 XY 圖表',()=>{const ys=Array.from(y.selectedOptions).map(o=>Number(o.value)).filter(v=>v!==Number(x.value));if(ys.length)this.actions.plotWorksheet(f.id,s.sheet,Number(x.value),ys);});
    const validate=()=>{plot.disabled=!Array.from(y.selectedOptions).some(o=>o.value!==x.value);};x.onchange=y.onchange=validate;validate();fields.append('X',x,'Y（可複選）',y,plot);section.append(fields);
+   const formula=el('details');formula.append(el('summary','建立衍生欄位'));
+   const controls=el('div');controls.className='tool-row';
+   const col=(label:string)=>{const s=el('select');s.setAttribute('aria-label',label);t.columns.forEach((v,i)=>{const o=el('option',v);o.value=String(i);s.append(o)});return s;};
+   const a=col('公式 A 欄'),b=col('公式 B 欄');b.selectedIndex=Math.min(1,t.columns.length-1);
+   const op=el('select');op.setAttribute('aria-label','欄位運算');for(const [v,label] of [['add','＋'],['sub','−'],['mul','×'],['div','÷']]){const o=el('option',label);o.value=v;op.append(o);}
+   const numeric=(label:string,value:string)=>{const n=el('input');n.type='number';n.step='any';n.value=value;n.setAttribute('aria-label',label);return n;};
+   const scale=numeric('公式倍率','1'),offset=numeric('公式偏移','0'),name=el('input');name.value='衍生欄';name.maxLength=80;name.setAttribute('aria-label','衍生欄名稱');
+   controls.append('倍率',scale,'× (',a,op,b,') +',offset,'名稱',name,button('計算並建立新工作表',()=>this.actions.deriveWorksheet(f.id,s.sheet,{a:Number(a.value),b:Number(b.value),op:op.value as WorksheetOp,scale:scale.valueAsNumber,offset:offset.valueAsNumber,name:name.value})));
+   formula.append(controls,el('p','結果建立獨立資料來源；缺值、除零與非有限值留空，不改原始資料。'));section.append(formula);
    const count=50,total=Math.max(1,Math.ceil(t.rows.length/count));this.worksheetPage=Math.min(this.worksheetPage,total-1);
    const pager=el('div');pager.className='tool-row';const info=el('span');const wrap=el('div');wrap.className='source-table';wrap.tabIndex=0;
    const table=el('table'),head=el('thead'),hr=el('tr');hr.append(el('th','列'));for(const name of t.columns)hr.append(el('th',name));head.append(hr);const body=el('tbody');table.append(head,body);wrap.append(table);
