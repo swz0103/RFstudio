@@ -188,6 +188,24 @@ def run(folder):
     process=subprocess.run([sys.executable,str(package/"run_rf_job.py"),str(manifest),str(dest)],cwd=folder,capture_output=True,text=True)
     summary=json.loads((dest/"automatic-solt-summary.json").read_text())
     assert summary["physical_qualification"] is False
+    diagnostics=summary["standard_fit_summary"]
+    assert len(diagnostics)==7
+    for port in (1,2):
+        report=json.loads((dest/f"port{port}-fit.json").read_text())
+        for case in report["cases"]:
+            row=next(x for x in diagnostics if x["port"]==port and x["kind"]==case["kind"])
+            assert row["status"]==case["status"]
+            if "report" in case:
+                fit=case["report"]
+                assert row["maximum_abs_error"]==fit["maxError"]
+                assert row["rejection_reasons"]==fit["rejection_reasons"]
+                assert row["holdout_max"]==fit["holdout_max"]
+                if case["kind"]=="thru":
+                    observed=np.asarray(fit["observed_ri"])
+                    observed=observed[...,0]+1j*observed[...,1]
+                    bound=max(float(np.max(abs(observed[:,0,0]-observed[:,1,1]))/2),float(np.max(abs(observed[:,0,1]-observed[:,1,0]))/2))
+                    assert row["structural_minimax_lower_bound"]==bound
+                    assert row["structural_limit_exceeded"]==(bound>fit["maxAllowedError"])
     assert (process.returncode==0)==(summary["status"] in ("comparison-complete","hybrid-complete")),process.stderr
     if summary.get("rejected_standards"):
         assignments=summary["hybrid_assignments"]

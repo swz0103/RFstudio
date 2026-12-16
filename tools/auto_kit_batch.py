@@ -162,7 +162,7 @@ def model_impact(baseline, modeled, maximum=None):
                 element_rms=np.sqrt(np.mean(delta**2,axis=0)).tolist(),
                 maximum=float(delta.max()))
 
-def compare_solt_models(config, candidate_directory, output_directory, base_dir=None):
+def compare_solt_models(config, candidate_directory, output_directory, base_dir=None, *, baseline_result=None):
     """Compare two mature SOLT solves; candidate models are not qualified.
 
     Baseline manifest supplies actual measured and characterized standards,
@@ -188,7 +188,7 @@ def compare_solt_models(config, candidate_directory, output_directory, base_dir=
         known_reflect_pairs=[[first[k],second[k]] for k in roles],
         known_thrus=[first["thru"]],
         known_standard_evidence="Exploratory fitted models; "+(config.get("candidate_shared_port_evidence") or "Explicit separate per-port kit assignments"))
-    return compare_solt_configurations(config,candidate,output_directory,base_dir)
+    return compare_solt_configurations(config,candidate,output_directory,base_dir,baseline_result=baseline_result)
 
 
 def compare_solt_configurations(config,candidate,output_directory,base_dir=None,*,hybrid=False,baseline_result=None):

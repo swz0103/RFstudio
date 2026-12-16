@@ -10,6 +10,23 @@ import numpy as np
 from calibration_engine import read_network,require,solve,write_verified_touchstone
 from auto_kit_batch import batch,export_candidate_kit,compare_solt_models,compare_solt_configurations
 
+def standard_fit_summary(results):
+    """Expose the actual fit failure mechanism without selecting on DUT data."""
+    rows=[]
+    for port,result in enumerate(results,1):
+        for case in result["cases"]:
+            r=case.get("report",{})
+            d=r.get("thru_model_diagnostics",{})
+            structural=d.get("all",{}).get("structural_minimax_lower_bound")
+            rows.append(dict(port=port,kind=case["kind"],status=case["status"],
+                reason=case.get("reason"),rejection_reasons=r.get("rejection_reasons",[]),
+                maximum_abs_error=r.get("maxError"),training_max=r.get("train_max"),
+                selection_max=r.get("selection_max"),holdout_max=r.get("holdout_max"),
+                jacobian_rank=r.get("jacobian_rank"),parameter_count=r.get("parameter_count"),
+                jacobian_rcond=r.get("jacobian_rcond"),structural_minimax_lower_bound=structural,
+                structural_limit_exceeded=bool(d.get("lower_bound_exceeds_tolerance",False))))
+    return rows
+
 def run(job,base,dest):
     require(isinstance(job,dict) and set(job)=={"automatic_solt","solt"} and job["automatic_solt"] is True,"Explicit automatic SOLT job required")
     c=job["solt"]
@@ -49,6 +66,7 @@ def run(job,base,dest):
         result=batch(cases,base,band=band,_fit_cache=fit_cache)
         results.append(result);write(f"port{port+1}-fit.json",result)
     status["fit_execution"]={k:sum(r["fit_execution"][k] for r in results) for k in ("solver_calls","reused","solver_seconds","elapsed_seconds")}
+    status["standard_fit_summary"]=standard_fit_summary(results)
     rejected=[dict(port=i+1,kind=x["kind"],status=x["status"]) for i,result in enumerate(results) for x in result["cases"] if x["status"]!="candidate-pass"]
     if rejected:
         status["rejected_standards"]=rejected
@@ -63,6 +81,8 @@ def run(job,base,dest):
                 for i,case in enumerate(result["cases"]):
                     source=case["source"];kind=case["kind"];mode="data-based"
                     original,digest=read_network(source,2 if kind=="thru" else 1,base)
+                    role="known_thru_0" if kind=="thru" else f"known_reflect_pairs_{i}_p{port+1}"
+                    require(digest==br["source_sha256"][role],"Original standard changed since baseline solve")
                     if case["status"]=="candidate-pass":
                         r=case["report"];f=np.asarray(r["frequency_Hz"]);ix=np.searchsorted(f,selected)
                         require(np.all(ix<len(f)) and np.array_equal(f[ix],selected),"Hybrid model lacks exact DUT coverage")
@@ -95,7 +115,7 @@ def run(job,base,dest):
                 f=np.asarray(case["report"]["frequency_Hz"])
                 require(np.isin(selected,f).all(),"Candidate lacks exact DUT frequency coverage")
             export_candidate_kit(result,dest/f"port{port}")
-        report=compare_solt_models(dict(c,candidate_port2_directory=str(dest/"port2")),dest/"port1",dest/"comparison",base)
+        report=compare_solt_models(dict(c,candidate_port2_directory=str(dest/"port2")),dest/"port1",dest/"comparison",base,baseline_result=(baseline,br))
         accepted=report["exports"]["exploratory-model-corrected"]["status"]=="exported"
         reason="comparison-complete" if accepted else ("model-impact-refused" if report["model_impact"]["full_pass"] is False else "model-verification-refused")
         write("automatic-solt-summary.json",dict(status,status=reason,maximum_model_delta=report["max_abs_delta"],model_impact=report["model_impact"]))
