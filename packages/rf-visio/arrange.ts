@@ -50,12 +50,13 @@ export function alignShapes(d:Drawing,ids:readonly string[],mode:Alignment,refer
   }
  });
 }
-export function distributeShapes(d:Drawing,ids:readonly string[],axis:"horizontal"|"vertical"):Drawing{
+export function distributeShapes(d:Drawing,ids:readonly string[],axis:"horizontal"|"vertical",spacing?:number):Drawing{
  if(axis!=="horizontal"&&axis!=="vertical")throw Error("Invalid distribution axis");
  const units=selection(d,ids,3),pos=axis==="horizontal"?"x":"y",size=axis==="horizontal"?"width":"height";
  units.sort((a,b)=>a[pos]-b[pos]);
  const start=units[0][pos],end=Math.max(...units.map(x=>x[pos]+x[size]));
- const gap=(end-start-units.reduce((n,x)=>n+x[size],0))/(units.length-1);
+ if(spacing!==undefined&&(!Number.isFinite(spacing)||spacing<0))throw Error("Invalid spacing");
+ const gap=spacing??(end-start-units.reduce((n,x)=>n+x[size],0))/(units.length-1);
  if(gap<0)throw Error("Insufficient space for non-overlapping distribution");
  let cursor=start;
  const positions=new Map<Unit,number>();
