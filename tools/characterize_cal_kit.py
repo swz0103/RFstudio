@@ -520,14 +520,13 @@ def fit(config, base_dir=None, *, _minimax_seed=None):
                 delta=np.abs(model(solution.x,selection)-observed[selection])
                 require(np.isfinite(delta).all(),"Nonfinite selection residual")
                 solutions.append(solution)
+                candidates.append(float(delta.max()))
                 successful_starts.append(seed)
             except (ValueError,RuntimeError,np.linalg.LinAlgError,FloatingPointError) as exc:
                 start_failures.append(dict(initial_scaled_variables=seed.tolist(),reason=str(exc)))
         require(bool(solutions),"All optimization starts refused: "+str(start_failures))
         starts=successful_starts
-        for candidate in solutions:
-            delta=np.abs(model(candidate.x,selection)-observed[selection])
-            candidates.append(float(delta.max()))
+        # Reuse the already evaluated selection residual for each successful start.
         # A low selection residual cannot rescue an unidentifiable start.
         # Apply the same scaled Jacobian gate as final acceptance, without
         # consulting the final holdout.
