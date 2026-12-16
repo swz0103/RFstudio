@@ -83,7 +83,14 @@ def validate_sources(config,folder):
         require(isinstance(c,dict) and c.get("kind") in KINDS,"Invalid standard job")
         descriptor(c["source"],2 if c["kind"]=="thru" else 1)
     require(isinstance(config,dict),"Job must be a JSON object")
-    if "calibration" in config:
+    if "automatic_solt" in config:
+        require(set(config)=={"automatic_solt","solt"} and config["automatic_solt"] is True,"Invalid automatic SOLT job")
+        c=config["solt"]
+        require(isinstance(c,dict) and c.get("method")=="solt" and c.get("reflect_input")=="separate-s1p" and c.get("candidate_reflect_order")==["open","short","load"],"Explicit OSL separate-S1P SOLT required")
+        require(not any(k in c for k in ("candidate_kit","candidate_port2_directory","candidate_shared_port_evidence","known","measured")),"No external candidate override")
+        calibration(c)
+        script="automatic_solt_job.py"
+    elif "calibration" in config:
         require("fits" in config and isinstance(config["fits"],dict) and "repeatability" not in config,
                 "Only independent DUT Web comparison jobs supported")
         calibration(config["calibration"])

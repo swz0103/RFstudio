@@ -12,6 +12,7 @@ from pathlib import Path
 import tempfile
 import urllib.request
 import sys
+import subprocess
 import numpy as np
 import skrf as rf
 from skrf.calibration import TUGMultilineTRL, SOLT
@@ -154,6 +155,34 @@ def run(folder):
                  solt_ri=ar["corrected_ri"][i],invalid_reasons=ar["invalid_reasons"][i])
             for i,(hz,ok) in enumerate(zip(f,valid))])
     result["twelve_term_consistency"]=dict(quality=quality,stress_limit=gate_limit,stress_accepted=int(expected_mask.sum()),coefficients_unchanged=True)
+    # The packaged automatic comparison consumes the exact same measured
+    # operands; the derived known standards are not independent physical truth.
+    from stage_native_package import stage
+    from run_rf_job import validate_sources
+    def pin(path):
+        p=Path(path);return dict(path=p.name,sha256=hashlib.sha256(p.read_bytes()).hexdigest())
+    order=(2,0,1)
+    cfg_auto=dict(cfg,band_hz=[float(f[0]),float(f[20])],
+        candidate_reflect_order=["open","short","load"],dut=pin(cfg["dut"]),
+        known_reflect_pairs=[[pin(x) for x in cfg["known_reflect_pairs"][i]] for i in order],
+        measured_reflect_pairs=[[pin(x) for x in cfg["measured_reflect_pairs"][i]] for i in order],
+        known_thrus=[pin(cfg["known_thrus"][0])],measured_thrus=[pin(cfg["measured_thrus"][0])])
+    job=dict(automatic_solt=True,solt=cfg_auto)
+    assert validate_sources(job,folder)=="automatic_solt_job.py"
+    package=stage(folder/"automatic-solt-package")
+    manifest=folder/"automatic-solt.json";manifest.write_text(json.dumps(job))
+    dest=folder/"automatic-solt-result"
+    process=subprocess.run([sys.executable,str(package/"run_rf_job.py"),str(manifest),str(dest)],cwd=folder,capture_output=True,text=True)
+    summary=json.loads((dest/"automatic-solt-summary.json").read_text())
+    assert summary["physical_qualification"] is False
+    assert (process.returncode==0)==(summary["status"]=="comparison-complete"),process.stderr
+    expected,base_report=solve(cfg_auto,folder)
+    assert summary["baseline_export"] is not None
+    original=rf.Network(str(dest/summary["baseline_export"]))
+    np.testing.assert_array_equal(original.f,expected.f)
+    np.testing.assert_allclose(original.s,expected.s,rtol=1e-10,atol=1e-12)
+    assert not (dest/"comparison"/"exploratory-model-corrected.s2p").exists() or summary["status"]=="comparison-complete"
+    result["automatic_solt_workflow"]=summary
     # SOLR uses only a predeclared approximate reciprocal transmission
     # phase, not the TUG-characterized Thru definition. The 8.5 mm
     # simulation line is a research branch estimate, not a measured length

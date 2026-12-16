@@ -13,7 +13,7 @@ SCRIPTS = (
     "verify_instrument_entries.py", "convert_wave_matrices.py",
     "characterize_stepped_impedance.py", "ieee370_deembedding.py",
     "automatic_kit_job.py", "auto_characterize_cal_kit.py",
-    "automatic_kit_batch_job.py", "auto_kit_batch.py",
+    "automatic_kit_batch_job.py", "auto_kit_batch.py", "automatic_solt_job.py",
 )
 FILES = (*SCRIPTS, "requirements-calibration.txt", "run-calibration.ps1",
          "LOCAL_CALIBRATION_GUIDE.txt")
