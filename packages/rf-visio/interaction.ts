@@ -108,6 +108,23 @@ export function guidedDrag(d:Drag,p:Point,grid:number,tolerance:number):{drawing
    const distance=Math.abs(y-x);if(distance<=best&&(match===undefined||distance<best)){best=distance;match=y;delta=y-x;}
   }
   }
+  // Equal edge-to-edge gaps between nearest neighbours in the same row/column.
+  // Compute one rigid selection envelope so grouped shapes keep their offsets.
+  if(tolerance>0&&moving.length){
+   const other=axis==="x"?"y":"x",otherSize=axis==="x"?"height":"width";
+   const boxes=moving.map(shapeBounds),left=Math.min(...boxes.map(b=>b[axis])),right=Math.max(...boxes.map(b=>b[axis]+b[size]));
+   const crossMin=Math.min(...boxes.map(b=>b[other])),crossMax=Math.max(...boxes.map(b=>b[other]+b[otherSize]));
+   let before=-Infinity,after=Infinity;
+   for(const s of fixed){const b=shapeBounds(s);if(b[other]+b[otherSize]<crossMin||b[other]>crossMax)continue;const end=b[axis]+b[size];if(end<=left)before=Math.max(before,end);if(b[axis]>=right)after=Math.min(after,b[axis]);}
+   if(Number.isFinite(before)&&Number.isFinite(after)){
+    const gap=(after-before-(right-left))/2,desired=before+gap-left,distance=Math.abs(desired);
+    if(gap>=0&&distance<=best&&(match===undefined||distance<best)){best=distance;delta=desired;match=left+desired;}
+   }
+   // A matching port coordinate is also a valid alignment target.
+   const ports=(shapes:typeof moving)=>shapes.flatMap(s=>shapePorts(s).map(port=>portPosition(raw,{shapeId:s.id,portId:port.id})[axis]));
+   const fixedPorts=ports(fixed).sort((a,b)=>a-b);
+   for(const x of ports(moving)){let lo=0,hi=fixedPorts.length;while(lo<hi){const mid=(lo+hi)>>>1;if(fixedPorts[mid]<x)lo=mid+1;else hi=mid;}for(const y of fixedPorts.slice(Math.max(0,lo-1),lo+1)){const distance=Math.abs(y-x);if(distance<=best&&(match===undefined||distance<best)){best=distance;match=y;delta=y-x;}}}
+  }
   if(match!==undefined){shift[axis]=delta;guides.push({axis,position:match});}
   else shift[axis]=fallback.shapes.find(s=>s.id===d.id)![axis]-raw.shapes.find(s=>s.id===d.id)![axis];
  }
