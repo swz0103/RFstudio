@@ -116,6 +116,20 @@ function metadata(png){
   assert.equal(await panel.locator('[data-layerpick]').inputValue(),'Reserved');
   await panel.locator('[data-layerremove]').click();
   assert.equal(await panel.locator('[data-layerpick] option[value="Reserved"]').count(),0);
+  await panel.locator('[data-add]').click();
+  await panel.locator('[data-assemblyname]').fill('Reusable filter');
+  await panel.locator('[data-assemblycapture]').click();
+  const [component]=await Promise.all([page.waitForEvent('download'),panel.locator('[data-assemblyexport]').click()]);
+  assert.equal(component.suggestedFilename(),'assembly.rfcomponent');
+  const bytes=await readFile(await component.path());
+  const assembly=JSON.parse(bytes.toString('utf8'));assert.equal(assembly.name,'Reusable filter');assert.equal(assembly.drawing.shapes.length,1);
+  await panel.locator('[data-assemblyremove]').click();
+  await panel.locator('[data-assemblyimport]').setInputFiles({name:'assembly.rfcomponent',mimeType:'application/json',buffer:bytes});
+  await page.waitForFunction(()=>document.querySelector('[data-assemblypick]').value==='Reusable filter');
+  await panel.locator('[data-assemblyinsert]').click();
+  const [drawing]=await Promise.all([page.waitForEvent('download'),panel.locator('[data-save]').click()]);
+  const saved=JSON.parse(await readFile(await drawing.path(),'utf8'));
+  assert.equal(saved.shapes.length,3);assert.equal(new Set(saved.shapes.map(s=>s.id)).size,3);
   assert.deepEqual(errors,[]);
   console.log('PASS: Visio PNG resolution/DPI, white/transparent background, clean-document export, invalid size refusal');
  }finally{await browser.close();}

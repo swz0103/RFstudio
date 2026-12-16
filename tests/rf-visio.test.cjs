@@ -572,3 +572,28 @@ test('declared empty layers persist across document roundtrip and undo without c
  assert.throws(()=>parseDrawing(JSON.stringify({...original,declaredLayers:['x','x']})));
  assert.throws(()=>parseDrawing(JSON.stringify({...original,declaredLayers:['Default']})));
 });
+
+test('portable native assemblies preserve internal wiring and fresh IDs without sharing source locks',()=>{
+ const {captureAssembly,parseAssembly,serializeAssembly,insertAssembly}=require('../build/packages/rf-visio/assembly.js');
+ const {groupShapes,setWireBends,assignLayer,setLocked}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();
+ for(const [id,x] of [['a',10],['b',120],['c',240]])d=addShape(d,{id,kind:'filter',x,y:20,width:30,height:20,label:id});
+ d=connect(d,{id:'w',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
+ d=connect(d,{id:'outside',from:{shapeId:'b',portId:'out'},to:{shapeId:'c',portId:'in'}});
+ d=setWireBends(d,'w',[{x:60,y:40}]);d=assignLayer(d,['a','b'],'RF');
+ d=groupShapes(d,['a','b'],'g');d=setLocked(d,['a'],true);
+ const a=captureAssembly(d,['a'],'Front end');
+ assert.deepEqual(parseAssembly(serializeAssembly(a)),a);
+ assert.equal(a.drawing.shapes.length,2);assert.equal(a.drawing.connectors.length,1);
+ let n=0;const pasted=insertAssembly(d,a,()=>`new-${++n}`,40,60);
+ assert.equal(pasted.drawing.shapes.length,5);assert.equal(pasted.drawing.connectors.length,3);
+ const added=pasted.drawing.shapes.slice(-2);
+ assert.ok(added.every(s=>!s.locked&&s.layer==='RF'));
+ assert.equal(added[0].x,40);assert.equal(added[0].y,60);
+ assert.notEqual(added[0].groupId,'g');assert.equal(added[0].groupId,added[1].groupId);
+ assert.deepEqual(pasted.drawing.connectors.at(-1).bends,[{x:90,y:80}]);
+ assert.deepEqual(undo(apply(history(d),pasted.drawing)).present,d);
+ assert.throws(()=>captureAssembly(d,[],'Empty'));
+ assert.throws(()=>parseAssembly(JSON.stringify({...a,version:2})));
+ assert.throws(()=>parseAssembly(JSON.stringify({...a,drawing:{version:1,shapes:[],connectors:[]}})));
+});
