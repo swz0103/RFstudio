@@ -1,3 +1,4 @@
+import {renderPlot,type Curve,type Plot} from '../../packages/chart/multi';
 import {createDataBasedKit,restoreDataBasedKit} from '../../packages/calibration/data-based-kit';
 import {SoltResultCache} from '../../packages/calibration/solt-result-cache';
 import {type Source,sourceLabel} from '../../packages/model/source';
@@ -20,6 +21,24 @@ export function initSoltCalibration(access:Access):()=>void{
  const pairs=separateIds('Measured'),knownPairs=separateIds('Known'),oneIds=[...pairs.flat(),...knownPairs.flat()];
  const sources=[...measuredIds,...knownIds,'soltIsolation',...oneIds].map(select);
  const buttons=['soltCsv','soltS2p','soltCompare'].map(id=>get<HTMLButtonElement>(id));
+ const calculate=document.createElement('button');calculate.type='button';calculate.id='soltCalculate';calculate.textContent='計算並顯示校正結果';buttons[0].before(calculate);
+ const preview=document.createElement('section');preview.id='soltPreview';preview.hidden=true;
+ const controls=document.createElement('div');controls.className='analysis-fields';
+ const sij=document.createElement('select');sij.setAttribute('aria-label','SOLT 比較 S 參數');for(const [i,name] of ['S11','S12','S21','S22'].entries())sij.append(new Option(name,String(i)));sij.value='2';
+ const plotMode=document.createElement('select');plotMode.setAttribute('aria-label','SOLT 比較圖表');for(const [v,name] of [['db','Magnitude (dB)'],['phase','Phase (°)'],['smith','Smith Chart']])plotMode.append(new Option(name,v));
+ const summary=document.createElement('p'),chart=document.createElement('div');controls.append(sij,plotMode);preview.append(controls,summary,chart);status.after(preview);
+ let shown:{dut:NonNullable<ParsedView['net']>;rows:readonly SoltRow[]}|undefined;
+ const invalidatePreview=()=>{shown=undefined;preview.hidden=true;chart.replaceChildren();};
+ const drawPreview=()=>{if(!shown)return;const {dut,rows}=shown,j=Number(sij.value),mode=plotMode.value;
+  const point=(frequencyHz:number,re:number,im:number)=>{const valid=Number.isFinite(re)&&Number.isFinite(im);return mode==='smith'?{x:valid?re:NaN,y:valid?im:NaN}:{x:frequencyHz/1e9,y:!valid?NaN:mode==='phase'?Math.atan2(im,re)*180/Math.PI:20*Math.log10(Math.hypot(re,im))};};
+  const label=sij.selectedOptions[0].textContent??'S21';
+  const base={xLabel:'Frequency (GHz)',yLabel:mode==='phase'?'Phase (°)':'Magnitude (dB)'};
+  const curves:Curve[]=[{...base,id:'raw',name:'原始 DUT',color:'#315d89',points:rows.map((r,i)=>point(r.frequencyHz,dut.mask.at(i*4+j)?dut.data.at(i*8+2*j)!:NaN,dut.mask.at(i*4+j)?dut.data.at(i*8+2*j+1)!:NaN))},{...base,id:'corrected',name:'校正後 DUT',color:'#b45309',points:rows.map(r=>{const v=r.status==='ok'?r.corrected[Math.floor(j/2)][j%2]:undefined;return point(r.frequencyHz,v?.re??NaN,v?.im??NaN);})}];
+  const p:Plot={id:'solt-preview',title:label+' 校正前後比較',kind:mode==='smith'?'smith':'xy',grid:'z',traces:[],markers:[]};
+  chart.innerHTML=renderPlot(p,curves);
+ };
+ sij.onchange=plotMode.onchange=()=>{try{drawPreview();}catch(e){chart.replaceChildren();summary.textContent=String(e);}};
+ const showResult=(dut:NonNullable<ParsedView['net']>,rows:readonly SoltRow[])=>{shown={dut,rows};preview.hidden=false;summary.textContent='有效 '+rows.filter(r=>r.status==='ok').length+' / '+rows.length+' 頻點；無效頻點留空，不跨點補值。';drawPreview();};
  const kitIds=[...knownPairs.flat(),knownIds[3]],kitPanel=get('soltDataKitPanel'),kitPlane=get<HTMLInputElement>('soltKitPlane'),kitSave=get<HTMLButtonElement>('soltKitSave'),kitRestore=get<HTMLInputElement>('soltKitRestore'),kitStatus=get('soltKitStatus');
  const verifyFields=document.createElement('div');verifyFields.className='analysis-fields';
  const verifySource=document.createElement('select');verifySource.id='soltVerifyReference';
@@ -159,13 +178,14 @@ export function initSoltCalibration(access:Access):()=>void{
   kitSave.disabled=!sep||standard.value!=='known'||!['exact','exact-subset'].includes(knownGrid.value)||!kitPlane.value.trim()||kitIds.some(id=>!select(id).value);
   get('soltIsolationField').hidden=iso.value!=='measured';
   for(const b of buttons)b.disabled=!validMode||(standard.value==='known'&&!['exact','exact-subset'].includes(knownGrid.value))||(sep?standard.value!=='known':!['ideal','known'].includes(standard.value))||!['measured','explicit-zero'].includes(iso.value)||required.some(id=>!select(id).value);
+  calculate.disabled=buttons.some(b=>b.disabled);
   localExport.disabled=standard.value!=='known'||buttons.some(b=>b.disabled);
   solrReady();comparePanel.hidden=!sep||standard.value!=='known';comparisonExport.disabled=autoSolt.disabled=impactLimit.disabled=hybrid.disabled=minimax.disabled=localExport.disabled||!sep;
   verifyButton.disabled=buttons.some(b=>b.disabled)||!verifySource.value||!verifyLimit.value.trim()||!Number.isFinite(Number(verifyLimit.value))||Number(verifyLimit.value)<=0;
  }
- for(const s of [...sources,standard,iso,reflect,knownGrid])s.onchange=()=>{revision++;cache.clear();if(kitIds.includes(s.id)||s===reflect||s===standard)resetEntries();status.textContent='設定已變更；匯出時重新校正';kitStatus.textContent='設定已變更；儲存前重新驗證標準件';ready();};
+ for(const s of [...sources,standard,iso,reflect,knownGrid])s.onchange=()=>{revision++;cache.clear();invalidatePreview();if(kitIds.includes(s.id)||s===reflect||s===standard)resetEntries();status.textContent='設定已變更；匯出時重新校正';kitStatus.textContent='設定已變更；儲存前重新驗證標準件';ready();};
  verifySource.onchange=verifyGrid.onchange=verifyLimit.oninput=()=>{revision++;ready();};
- kitPlane.oninput=()=>{revision++;cache.clear();kitStatus.textContent='參考平面註記已變更';ready();};
+ kitPlane.oninput=()=>{revision++;cache.clear();invalidatePreview();kitStatus.textContent='參考平面註記已變更';ready();};
  const net=(id:string)=>{const n=access.lookup(select(id).value)?.net;if(!n||n.ports!==(oneIds.includes(id)?1:2))throw Error('請選擇有效來源：'+id);return n;};
  kitSave.onclick=()=>void access.run(async()=>{
   try{
@@ -184,11 +204,11 @@ export function initSoltCalibration(access:Access):()=>void{
    if(networks.some((n,i)=>!Array.from(select(kitIds[i]).options).some(o=>o.value===n.sourceId)))throw Error('請先匯入全部原始已知標準件');
    reflect.value='separate';standard.value='known';knownGrid.value=q.knownGrid;kitPlane.value=q.referencePlane;
    for(let i=0;i<kitIds.length;i++)select(kitIds[i]).value=networks[i].sourceId;
-   revision++;cache.clear();resetEntries();ready();status.textContent='已還原已知特性；量測與 Isolation 未變更，請確認後重新校正';
+   revision++;cache.clear();invalidatePreview();resetEntries();ready();status.textContent='已還原已知特性；量測與 Isolation 未變更，請確認後重新校正';
    kitStatus.textContent='已還原 7 個標準件角色；共通精確頻點 '+q.commonExactPoints+'；已重新核對來源及網格';
   }catch(e){kitStatus.textContent=(e as Error).message;}});
  };
- async function run(format:'csv'|'s2p'|'compare'|'verify'){
+ async function run(format:'csv'|'s2p'|'compare'|'verify'|'preview'){
   try{
    const token=++revision;
    if(format==='verify'&&verifyButton.disabled)throw Error('Explicit independent reference and tolerance required');
@@ -203,6 +223,7 @@ export function initSoltCalibration(access:Access):()=>void{
     let rows=cache.lookupSeparate(input);const reused=rows!==undefined;
     if(!rows){const fresh:SoltRow[]=[];let last=performance.now();for(const q of calibrateSeparateSoltBatch(input)){fresh.push(q.rows[0]);if(performance.now()-last>=16){status.textContent='SOLT '+fresh.length+' / '+dut.freqHz.length;await new Promise<void>(resolve=>setTimeout(resolve,0));if(token!==revision)return;last=performance.now();}}rows=cache.rememberSeparate(input,fresh);}
     if(token!==revision)return;if(format==='verify'){verify(dut,rows,provenance,[...input.known.flat(),...input.measured.flat(),input.knownThru,input.measuredThru,...(input.isolation.kind==='measured'?[input.isolation.network]:[])].map(n=>n.sourceId));return;}
+    if(format==='preview'){showResult(dut,rows);status.textContent='SOLT 計算完成，可比較校正前後結果';return;}
     const invalid=rows.filter(q=>q.status==='invalid').length;
     const result=format==='s2p'?soltTouchstone(dut,rows,provenance):format==='csv'?soltDiagnosticCsv(dut,rows,provenance):soltComparisonCsv(dut,rows);
     download(new Blob([format==='s2p'?'':'\ufeff',result],{type:format==='s2p'?'text/plain':'text/csv;charset=utf-8'}),format==='s2p'?'solt-corrected.s2p':format==='csv'?'solt-diagnostics.csv':'solt-before-after.csv');
@@ -215,18 +236,20 @@ export function initSoltCalibration(access:Access):()=>void{
    let rows=cache.lookup(input);const reused=rows!==undefined;
    if(!rows){const selection=prepareSolt(input),fresh:SoltRow[]=[];let last=performance.now();for(const q of calibrateSolt(selection)){fresh.push(q);if(performance.now()-last>=16){status.textContent='SOLT '+fresh.length+' / '+selection.dut.freqHz.length;await new Promise<void>(resolve=>setTimeout(resolve,0));if(token!==revision)return;last=performance.now();}}rows=cache.remember(input,fresh);}
    if(token!==revision)return;if(format==='verify'){verify(input.dut,rows,provenance,[...input.measured,...(input.known??[]),input.measuredThru,...(input.knownThru?[input.knownThru]:[]),...(input.isolation.kind==='measured'?[input.isolation.network]:[])].map(n=>n.sourceId));return;}
+   if(format==='preview'){showResult(input.dut,rows);status.textContent='SOLT 計算完成，可比較校正前後結果';return;}
    const invalid=rows.reduce((n,q)=>n+(q.status==='invalid'?1:0),0);
    const result=format==='s2p'?soltTouchstone(input.dut,rows,provenance):format==='csv'?soltDiagnosticCsv(input.dut,rows,provenance):soltComparisonCsv(input.dut,rows);
    download(new Blob([format==='s2p'?'':'\ufeff',result],{type:format==='s2p'?'text/plain':'text/csv;charset=utf-8'}),format==='s2p'?'solt-corrected.s2p':format==='csv'?'solt-diagnostics.csv':'solt-before-after.csv');
    status.textContent='SOLT 已匯出 '+rows.length+' 頻點；無效 '+invalid+'（未補值） | '+(reused?'Result Cache hit':'Calculated');
   }catch(e){status.textContent=(e as Error).message;}
  }
+ calculate.onclick=()=>void access.run(()=>run('preview'));
  verifyButton.onclick=()=>void access.run(()=>run('verify'));
  buttons[0].onclick=()=>void access.run(()=>run('csv'));buttons[1].onclick=()=>void access.run(()=>run('s2p'));buttons[2].onclick=()=>void access.run(()=>run('compare'));
  ready();
  return ()=>{
   cache.retain(new Set(access.sources().map(s=>s.id)));
   const available=access.sources().filter(s=>[1,2].includes(access.lookup(s.id)?.net?.ports??0)),next=JSON.stringify(available.map(s=>[s.id,sourceLabel(s),access.lookup(s.id)?.net?.ports]));
-  if(signature!==next){revision++;resetEntries();indirect.refresh();for(const [q,p] of [[phase,2],[forward,1],[reverse,1]] as const){const prior=q.value;q.replaceChildren(new Option('請選擇',''));for(const n of available.filter(s=>access.lookup(s.id)?.net?.ports===p))q.append(new Option(sourceLabel(n),n.id));q.value=Array.from(q.options).some(o=>o.value===prior)?prior:'';}const priorRef=verifySource.value;verifySource.replaceChildren(new Option('請選擇',''));for(const n of available.filter(s=>access.lookup(s.id)?.net?.ports===2))verifySource.append(new Option(sourceLabel(n),n.id));verifySource.value=Array.from(verifySource.options).some(o=>o.value===priorRef)?priorRef:'';for(const s of sources){const prior=s.value;s.replaceChildren(new Option('請選擇',''));const compatible=available.filter(n=>access.lookup(n.id)?.net?.ports===(oneIds.includes(s.id)?1:2));for(const n of compatible)s.append(new Option(sourceLabel(n),n.id));s.value=compatible.some(n=>n.id===prior)?prior:'';}signature=next;ready();}
+  if(signature!==next){revision++;invalidatePreview();resetEntries();indirect.refresh();for(const [q,p] of [[phase,2],[forward,1],[reverse,1]] as const){const prior=q.value;q.replaceChildren(new Option('請選擇',''));for(const n of available.filter(s=>access.lookup(s.id)?.net?.ports===p))q.append(new Option(sourceLabel(n),n.id));q.value=Array.from(q.options).some(o=>o.value===prior)?prior:'';}const priorRef=verifySource.value;verifySource.replaceChildren(new Option('請選擇',''));for(const n of available.filter(s=>access.lookup(s.id)?.net?.ports===2))verifySource.append(new Option(sourceLabel(n),n.id));verifySource.value=Array.from(verifySource.options).some(o=>o.value===priorRef)?priorRef:'';for(const s of sources){const prior=s.value;s.replaceChildren(new Option('請選擇',''));const compatible=available.filter(n=>access.lookup(n.id)?.net?.ports===(oneIds.includes(s.id)?1:2));for(const n of compatible)s.append(new Option(sourceLabel(n),n.id));s.value=compatible.some(n=>n.id===prior)?prior:'';}signature=next;ready();}
  };
 }
