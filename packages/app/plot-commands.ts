@@ -1,4 +1,4 @@
-import type {Plot} from '../model/plot';
+import {defaults,validateSettings,type Plot,type Axis} from '../model/plot';
 import {movePlot} from '../model/plot-view';
 import {appendMarker,type Marker} from '../model/marker';
 import {validateProjectionVersion,type ProjectionVersion} from '../model/projection-version';
@@ -17,6 +17,7 @@ export type PlotCommand =
  | {type:'move';id:string;direction:-1|1}
  | {type:'replace';plots:readonly Plot[]}
  | {type:'plot-edit';plotId:string;patch:PlotPatch}
+ | {type:'plot-sync-x';plotIds:readonly string[];axis:Axis}
  | {type:'trace-add';plotId:string;trace:Trace}
  | {type:'trace-edit';plotId:string;traceId:string;patch:TracePatch}
  | {type:'trace-projection';plotId:string;traceId:string;version:ProjectionVersion|undefined}
@@ -50,6 +51,12 @@ export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Pl
   case 'replace':
    if(command.plots.length!==plots.length||command.plots.some((p,i)=>p.id!==plots[i].id))throw Error('替換不得改變圖表識別或順序');
    return structuredClone([...command.plots]);
+  case 'plot-sync-x':{
+   if(command.plotIds.length<2||new Set(command.plotIds).size!==command.plotIds.length)throw Error('至少選取兩張不同圖表');
+   if(command.axis.min===undefined||command.axis.max===undefined)throw Error('同步須明示 X 軸範圍');
+   for(const id of command.plotIds){const p=plots[locate(id)];if(p.kind!=='xy')throw Error('僅支援 XY 圖表同步');const settings=structuredClone(p.settings??defaults());settings.x=structuredClone(command.axis);validateSettings(settings);p.settings=settings;}
+   return plots;
+  }
   case 'plot-edit':{
    const p=plots[locate(command.plotId)];
    if(Object.keys(command.patch).some(key=>!plotPatchKeys.has(key)))throw Error('不允許修改圖表識別或資料引用');

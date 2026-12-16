@@ -1,3 +1,4 @@
+import {viewport} from '../../packages/chart/viewport';
 import { styleLibraryPanel } from './style-library-controls';
 import { polarAppearancePanel } from './polar-appearance-controls';
 import { smithAppearancePanel } from './smith-appearance-controls';
@@ -119,6 +120,16 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
         layout.section('圖表長寬比', aspectControls(p.aspectRatio, next => { if (edit({ aspectRatio: next }))
             actions.report('已套用圖表長寬比'); }, e => { actions.report(String(e)); }));
         layout.section('總覽圖表配置', tileControls(p.tile, next => { edit({ tile: next }); }, e => { actions.report(String(e)); }));
+        if(p.kind==='xy'&&curves.some(c=>!c.hidden)){
+            const xSignature=(cs:Curve[])=>{const visible=cs.filter(c=>!c.hidden);const names=new Set(visible.map(c=>c.xLabel));return visible.length&&names.size===1&&visible[0].xLabel?visible[0].xLabel:undefined;};
+            const unit=xSignature(curves);
+            const sync=document.createElement('div');sync.className='plot-controls';
+            const targets=document.createElement('select');targets.multiple=true;targets.setAttribute('aria-label','同步 X 軸目標圖表');
+            if(unit)for(const other of plots){if(other.id===p.id||other.kind!=='xy')continue;try{if(xSignature(resolvePlot(other))===unit)option(targets,other.id,other.title);}catch{/* unresolved target is not offered */}}
+            targets.size=Math.min(5,Math.max(2,targets.options.length));
+            if(targets.options.length){const apply=btn('同步目前 X 軸範圍',()=>{try{const ids=Array.from(targets.selectedOptions).map(o=>o.value);if(!ids.length)throw Error('請選擇目標圖表');const scale=(p.settings??defaults()).x.scale,[a,b]=viewport(p,curves).x;const min=scale==='log'?10**a:a,max=scale==='log'?10**b:b;if(actions.dispatch({type:'plot-sync-x',plotIds:[p.id,...ids],axis:{scale,min,max}}))actions.report('已同步 X 軸；各圖 Y 軸保持不變，可一次復原');}catch(e){actions.report(String(e));}});sync.append(targets,apply);layout.section('多圖 X 軸同步（'+unit+'）',sync);}
+        }
+
         const traceList=curveSettings(p, byId, plotActions);
         const selector=document.createElement('select');
         selector.setAttribute('aria-label','選取曲線屬性');

@@ -837,6 +837,7 @@ test('wire node insertion preserves visible route and allows deletion',()=>{
  const next=insertWireNode(d,'w',{x:80,y:10},5);
  assert.equal(next.connectors[0].bends.length,3);
  assert.deepEqual(next.connectors[0].bends[0],{x:80,y:10});
- assert.deepEqual(wirePoints(removeWireNode(next,'w',0),next.connectors[0]).length,5);
+ const removed=removeWireNode(next,'w',0);
+ assert.equal(wirePoints(removed,removed.connectors[0]).length,4);
  assert.equal(removeWireNode(next,'w',0).connectors[0].bends.length,2);
 });
