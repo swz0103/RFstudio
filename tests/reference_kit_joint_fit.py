@@ -304,6 +304,9 @@ with tempfile.TemporaryDirectory() as td:
  assert refined["reflection_minimax_requested"] is True and not refined["physical_qualification"]
  detail=refined["reflection_minimax_comparison"]
  assert len(detail["candidates"])==4
+ warm=next(x for x in detail["candidates"] if x["model"]=="selected-structure")
+ assert warm["minimax"]["warm_start"] and warm["minimax"]["least_squares_nfev"]==0
+ np.testing.assert_allclose(warm["minimax"]["initial_training_max"],band_native["train_max"],rtol=1e-12,atol=1e-15)
  eligible=[x for x in detail["candidates"] if x["identifiable"]]
  if eligible:
   best=min(eligible,key=lambda x:(x["selection_max"],x["parameter_count"]))

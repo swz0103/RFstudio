@@ -205,6 +205,10 @@ def run(folder):
                     assert row["reflection_minimax_comparison"]==refinement
                     assert refinement["final_full_max"]==fit["maxError"]
                     if refinement["selected"]:assert refinement["candidate_identifiable"] and fit["fit_objective"]=="minimax-training"
+                    warm=next(x for x in refinement["candidates"] if x["model"]=="selected-structure")
+                    assert "reason" not in warm,warm
+                    assert warm["minimax"]["warm_start"] and warm["minimax"]["least_squares_nfev"]==0
+                    assert warm["minimax"]["final_training_max"]<=warm["minimax"]["initial_training_max"]+1e-5 or not warm["solver_success"]
                     if case["kind"]=="load":
                         options=refinement["candidates"]
                         assert {x["model"] for x in options}=={"selected-structure","joint-real-termination","matched-real-termination","matched-lossless-real-termination"}

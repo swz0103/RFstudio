@@ -161,11 +161,13 @@ def automatic(kind, source, *, _band=None, _exhaustive_orders=False, _reflection
         evaluated=[];records=[]
         for name,job in variants:
             try:
-                candidate=fit(dict(job,fit_objective="minimax-training",multistart=False))[1]
+                candidate=fit(dict(job,fit_objective="minimax-training",multistart=False),
+                              _minimax_seed=baseline if name=="selected-structure" else None)[1]
                 ok=bool(identifiable(candidate))
                 records.append(dict(model=name,selection_max=candidate["selection_max"],identifiable=ok,
                     solver_success=candidate["solver_success"],rank=candidate["jacobian_rank"],
-                    parameter_count=candidate["parameter_count"],rcond=candidate["jacobian_rcond"]))
+                    parameter_count=candidate["parameter_count"],rcond=candidate["jacobian_rcond"],
+                    minimax=candidate["minimax"]))
                 evaluated.append((name,candidate))
             except (ValueError,RuntimeError,OSError,np.linalg.LinAlgError,FloatingPointError) as exc:
                 records.append(dict(model=name,reason=str(exc),identifiable=False))

@@ -196,7 +196,7 @@ def evaluate_ideal_fixed_load(config,n,sha,ix,freq,z,observed,train,hold,selecti
     return model,report
 
 
-def fit(config, base_dir=None):
+def fit(config, base_dir=None, *, _minimax_seed=None):
     kind=config["kind"]
     require(kind in ("open","short","load","thru"),"Invalid standard kind")
     profile=config.get("instrument_profile")
@@ -411,11 +411,42 @@ def fit(config, base_dir=None):
     # Minimize t subject to |S_model-S_observed|^2 / tolerance^2 <= t
     # on TRAINING complex samples only. No holdout selection or fallback.
     # Same Keysight model and unchanged full-grid acceptance gate.
+    # Internal-only warm start from the exact selected training solution.
+    # A user manifest cannot inject this argument. Validate the original
+    # source, grid, partition and coordinates before reusing a solved point.
+    warm=None
+    if _minimax_seed is not None:
+        require(objective=="minimax-training" and selection is not None and not config.get("multistart",False),
+                "Warm minimax requires the same three-way single-start fit")
+        prior=_minimax_seed
+        require(prior["source_sha256"]==sha and prior["kind"]==kind
+                and prior["partition_policy"]==partition_policy
+                and prior["original_indices"]==ix.tolist()
+                and prior["scaled_variable_names"]==parameter_names
+                and prior["fit_objective"]=="least-squares"
+                and prior["settings"]["polynomial_order"]==config.get("order")
+                and prior["settings"]["initial_offset"]==config["offset_ps_loss_gohm_s_z0"]
+                and prior["settings"]["reflection_offset_fit"]==offset_fit
+                and prior["settings"]["thru_bounds"]==config.get("thru_bounds")
+                and prior["fixed_termination_scaled_values"]==fixed_values
+                and prior["termination_scaled_bounds"]==termination_bounds
+                and prior["settings"]["initialization"]==initialization,
+                "Warm start model or measurement mismatch")
+        warm=np.asarray(prior["optimized_scaled_variables"],dtype=float)
+        require(warm.shape==initial.shape and np.isfinite(warm).all() and np.all(warm>=lower) and np.all(warm<=upper),
+                "Invalid warm start coordinates")
+        measured_training_max=float(np.abs(model(warm,train)-observed[train]).max())
+        require(np.isclose(measured_training_max,prior["train_max"],rtol=1e-10,atol=1e-14),
+                "Warm start training response mismatch")
     def optimize_partition(partition,seed):
         fun=lambda x:residual(x,partition)
-        ls=least_squares(fun,seed,bounds=(lower,upper),method="trf",
-                         jac="3-point",x_scale="jac",loss="linear",
-                         ftol=1e-12,xtol=1e-12,gtol=1e-12,max_nfev=300)
+        use_warm=warm is not None and np.array_equal(partition,train)
+        if use_warm:
+            ls=SimpleNamespace(x=warm.copy(),nfev=0)
+        else:
+            ls=least_squares(fun,seed,bounds=(lower,upper),method="trf",
+                             jac="3-point",x_scale="jac",loss="linear",
+                             ftol=1e-12,xtol=1e-12,gtol=1e-12,max_nfev=300)
         if objective=="least-squares":
             return ls
         require(int(partition.sum())*observed.shape[1]*observed.shape[2]<=8192,
@@ -442,12 +473,12 @@ def fit(config, base_dir=None):
         return SimpleNamespace(x=probe.x,jac=probe.jac,active_mask=probe.active_mask,
             success=bool(q.success and feasible and peak<=t0+1e-7*max(1.,t0)),
             message=str(q.message),nfev=int(ls.nfev+q.nfev+probe.nfev),
-            minimax=dict(initial_training_max=float(np.sqrt(t0)*limit),
+            minimax=dict(warm_start=bool(use_warm),least_squares_nfev=int(ls.nfev),initial_training_max=float(np.sqrt(t0)*limit),
                          final_training_max=float(np.sqrt(peak)*limit),
                          epigraph=float(q.x[-1]),feasible=bool(feasible),
                          slsqp_success=bool(q.success),iterations=int(q.nit),
                          scope="Training-only local constrained optimization; not global optimality"))
-    primary_initial=partition_seed(train)
+    primary_initial=warm.copy() if warm is not None else partition_seed(train)
     opt=None
     start_failures=[]
     if selection is None:
@@ -623,7 +654,7 @@ def fit(config, base_dir=None):
                 solver_success=bool(opt.success),solver_message=str(opt.message),nfev=int(opt.nfev),
                 jacobian_rank=rank,parameter_count=len(opt.x),jacobian_rcond=rcond,
                 jacobian_singular_values=sv.tolist(),active_mask=opt.active_mask.tolist(),
-                scaled_variable_names=parameter_names,initial_scaled_variables=primary_initial.tolist(),weakest_scaled_parameter_direction=weakest_direction,
+                scaled_variable_names=parameter_names,initial_scaled_variables=primary_initial.tolist(),optimized_scaled_variables=opt.x.tolist(),weakest_scaled_parameter_direction=weakest_direction,
                 rejection_reasons=rejection,parameter_stability=stability,
                 local_parameter_coupling=dict(column_norm=column_norm.tolist(),pairs=pairs,
                     scope="Local normalized residual Jacobian column cosine; not parameter covariance or physical uncertainty"),
