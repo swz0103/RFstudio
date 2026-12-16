@@ -148,16 +148,36 @@ def automatic(kind, source, *, _band=None, _exhaustive_orders=False, _reflection
         # Compare on selection only; no holdout-driven retry or DUT selection.
         baseline=report
         detail=dict(objective="minimax-training",selected=False,baseline_selection_max=baseline["selection_max"])
-        try:
-            refined=fit(dict(refinement_job,fit_objective="minimax-training",multistart=False))[1]
-            detail.update(candidate_selection_max=refined["selection_max"],candidate_identifiable=bool(identifiable(refined)))
+        variants=[("selected-structure",refinement_job)]
+        if kind=="load":
+            # A real termination is a predeclared reduced physical model,
+            # NOT an independently known resistance or proof of zero reactance.
+            # The existing complex-load/offset fit can be locally unidentifiable.
+            # Test fewer free parameters before adding more model complexity.
+            for name,job in jobs:
+                variants.append((name+"-real-termination",dict(job,
+                    fixed_termination_scaled_values={"loadImagOhm":0.},
+                    fixed_termination_evidence="Exploratory real termination hypothesis; not independently characterized")))
+        evaluated=[];records=[]
+        for name,job in variants:
+            try:
+                candidate=fit(dict(job,fit_objective="minimax-training",multistart=False))[1]
+                ok=bool(identifiable(candidate))
+                records.append(dict(model=name,selection_max=candidate["selection_max"],identifiable=ok,
+                    solver_success=candidate["solver_success"],rank=candidate["jacobian_rank"],
+                    parameter_count=candidate["parameter_count"],rcond=candidate["jacobian_rcond"]))
+                evaluated.append((name,candidate))
+            except (ValueError,RuntimeError,OSError,np.linalg.LinAlgError,FloatingPointError) as exc:
+                records.append(dict(model=name,reason=str(exc),identifiable=False))
+        detail["candidates"]=records
+        if evaluated:
+            name,refined=min(evaluated,key=lambda item:(not identifiable(item[1]),item[1]["selection_max"],item[1]["parameter_count"]))
+            detail.update(candidate_model=name,candidate_selection_max=refined["selection_max"],candidate_identifiable=bool(identifiable(refined)))
             if identifiable(refined) and (not identifiable(baseline) or refined["selection_max"]<baseline["selection_max"]):
-                # Preserve the order/structure search record while updating
-                # every fitted parameter and numerical acceptance diagnostic.
                 metadata={k:v for k,v in baseline.items() if k.startswith(("order_","load_model","selected_load_model","automatic_offset_model"))}
                 report=dict(refined,**metadata);detail["selected"]=True
-        except (ValueError,RuntimeError,OSError,np.linalg.LinAlgError,FloatingPointError) as exc:
-            detail["reason"]=str(exc)
+                if kind=="load" and name!="selected-structure":report["selected_load_model"]=name
+        else:detail["reason"]="All refinement structures refused"
         detail.update(baseline_full_max=baseline["maxError"],final_full_max=report["maxError"],
                       baseline_holdout_max=baseline["holdout_max"],final_holdout_max=report["holdout_max"])
         report["reflection_minimax_comparison"]=detail

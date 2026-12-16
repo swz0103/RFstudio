@@ -205,6 +205,17 @@ def run(folder):
                     assert row["reflection_minimax_comparison"]==refinement
                     assert refinement["final_full_max"]==fit["maxError"]
                     if refinement["selected"]:assert refinement["candidate_identifiable"] and fit["fit_objective"]=="minimax-training"
+                    if case["kind"]=="load":
+                        options=refinement["candidates"]
+                        assert {x["model"] for x in options}=={"selected-structure","joint-real-termination","matched-real-termination","matched-lossless-real-termination"}
+                        usable=[x for x in options if x["identifiable"]]
+                        if usable:
+                            winner=min(usable,key=lambda x:(x["selection_max"],x["parameter_count"]))
+                            assert refinement["candidate_model"]==winner["model"]
+                            assert refinement["candidate_selection_max"]==winner["selection_max"]
+                        if refinement["selected"] and refinement["candidate_model"].endswith("-real-termination"):
+                            assert fit["parametersSI"]["loadImagOhm"]==0 and fit["fixed_termination_scaled_values"]=={"loadImagOhm":0.}
+                            assert fit["selected_load_model"]==refinement["candidate_model"]
                 if case["kind"]=="thru":
                     observed=np.asarray(fit["observed_ri"])
                     observed=observed[...,0]+1j*observed[...,1]

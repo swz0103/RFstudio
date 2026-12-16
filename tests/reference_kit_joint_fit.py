@@ -303,6 +303,12 @@ with tempfile.TemporaryDirectory() as td:
  refined=json.loads((refine_dest/"automatic-kit.json").read_text())
  assert refined["reflection_minimax_requested"] is True and not refined["physical_qualification"]
  detail=refined["reflection_minimax_comparison"]
+ assert len(detail["candidates"])==4
+ eligible=[x for x in detail["candidates"] if x["identifiable"]]
+ if eligible:
+  best=min(eligible,key=lambda x:(x["selection_max"],x["parameter_count"]))
+  assert detail["candidate_model"]==best["model"]
+  assert detail["candidate_selection_max"]==best["selection_max"]
  assert detail["baseline_full_max"]==band_native["maxError"]
  assert detail["baseline_selection_max"]==band_native["selection_max"]
  assert detail["final_full_max"]==refined["maxError"]
