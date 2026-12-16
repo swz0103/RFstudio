@@ -137,6 +137,22 @@ D04 來源替換預設嚴格匹配埠數、Z0、波定義、頻率/表格 X、�
 
 ## 5. Data Plot 規格（F01）
 
+### C 主線獨立開發契約（2026-12-16）
+
+Data Plot 獨立為 C 主線，對標 Origin/OriginPro 科學繪圖與資料分析工作流程，保留 RF Studio 的 SnP、Smith、Polar、RF 投影能力，不複製專有介面或檔案格式。A 校正、B RF Visio、C Data Plot 分別負責核心功能交付，共用 RF core、資料模型、Workspace 與平台；不得建立互相競爭的資料所有權或重複數值核心。
+
+官方參考：[Origin Graphing](https://docs.originlab.com/tutorials/graphing/)、[Customizing Graphs](https://docs.originlab.com/user-guide/customizing-graphs/)、[Graph Templates](https://docs.originlab.com/origin-help/graph-template-basics/)。
+
+C 主線優先順序：
+1. Worksheet / X-Y 欄位角色、單位、欄位公式與可追溯衍生資料；原始 bytes 不可變。
+2. Plot Details：Page → Layer → Curve → Axis 分層屬性、線型/點符號、字體、圖例、格線、參考線、尺寸、樣式；直接選取與精確編輯。
+3. 多圖層、聯動座標、多 Y 軸、局部放大 inset、疊圖與圖面排列；既有 XY/Smith/Polar 行為不可退化。
+4. 科學分析：線性/非線性擬合、插值、統計、平滑、峰值、FFT；每種運算保留參數、單位、有效範圍與獨立參考測試，不覆寫原始量測。
+5. 可重用模板、批量繪圖、向量出版品質匯出、實際大資料與跨瀏覽器效能驗收。
+
+以上是目標而非已完成聲明。每輪完成一個核心功能切片（資料模型/運算、UI、測試及保存重開），而非只增加報告、診斷或匯出選項。維持 80% 核心、15% 驗證、5% 必要維護的優先方向，非工時統計。不得降低原有精度、資料完整性、校正與 Visio 回歸門檻。
+
+
 | ID | 能力 | 驗收條件 |
 |---|---|---|
 | P01 | 匯入 | SnP/TS、CSV/TSV/TXT、數值 XLSX；選工作表、資料欄、Sij；格式支援矩陣與拒絕原因清楚 |
