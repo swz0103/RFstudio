@@ -227,6 +227,13 @@ def fit(config, base_dir=None, *, _minimax_seed=None):
     z=float(n.z0[0,0].real)
     freq=rf.Frequency.from_f(f,unit="hz")
     full=slice(None)
+    # Cache immutable frequency grids per partition across optimizer evaluations.
+    frequency_cache={}
+    def selected_frequency(partition):
+        key=(partition.start,partition.stop,partition.step) if isinstance(partition,slice) else (partition.dtype.str,partition.shape,partition.tobytes())
+        if key not in frequency_cache:
+            frequency_cache[key]=rf.Frequency.from_f(f[partition],unit="hz")
+        return frequency_cache[key].copy()
     train=np.arange(len(f))%2==0
     hold=~train
     partition_policy=config.get('partition_policy','interleaved-two-way')
@@ -264,7 +271,7 @@ def fit(config, base_dir=None, *, _minimax_seed=None):
         initial=offset/scales
         lower,upper=bounds/scales
         def model(x, partition=full):
-            return line(rf.Frequency.from_f(f[partition],unit="hz"),x*scales,z).s
+            return line(selected_frequency(partition),x*scales,z).s
         parameter_names=["delay_ps","loss_gohm_s","offset_z0"]
     else:
         if offset_fit is None:
@@ -286,7 +293,7 @@ def fit(config, base_dir=None, *, _minimax_seed=None):
         fixed=line(freq,offset,z) if not len(free) else None
         def terminated(x,g,partition):
             o,_=unpack(x)
-            selected=rf.Frequency.from_f(f[partition],unit="hz")
+            selected=selected_frequency(partition)
             fixture=fixed[partition] if fixed is not None else line(selected,o,z)
             return rf.connect(fixture,1,rf.Network(frequency=selected,s=g[:,None,None],z0=z),0).s
         if kind in ("open","short"):
