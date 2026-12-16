@@ -7,6 +7,7 @@ is inferred from fit residuals. Use independently characterized inputs.
 """
 import argparse
 import csv
+import hashlib
 import json
 from pathlib import Path
 import numpy as np
@@ -70,18 +71,56 @@ def export_candidate_kit(result, destination):
         f=np.intersect1d(f,np.asarray(r["frequency_Hz"]),assume_unique=True)
     require(len(f)>=12,"At least twelve exact shared frequency points required")
     destination.mkdir(parents=True,exist_ok=False)
+    standards=[]
     for c,r in zip(cases,reports):
         ix=np.searchsorted(np.asarray(r["frequency_Hz"]),f)
         require(np.array_equal(np.asarray(r["frequency_Hz"])[ix],f),"Exact shared grid mismatch")
         ri=np.asarray(r["modeled_ri"])[ix]
         model=rf.Network(frequency=rf.Frequency.from_f(f,unit="hz"),
                          s=ri[...,0]+1j*ri[...,1],z0=z)
-        write_verified_touchstone(model,destination,c["kind"])
+        path=write_verified_touchstone(model,destination,c["kind"])
+        standards.append(dict(kind=c["kind"],source_sha256=r["source_sha256"],
+            model_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),model_file=path.name,
+            offset=r["offset"],parametersSI=r["parametersSI"]))
     with (destination/"exploratory-kit.json").open("x",encoding="utf-8") as out:
-        json.dump(dict(physical_qualification=False,frequency_Hz=f.tolist(),referenceZ0=z,scope="Exploratory models only; not instrument qualification",
-                       standards=[dict(kind=c["kind"],source_sha256=r["source_sha256"],
-                                       offset=r["offset"],parametersSI=r["parametersSI"]) for c,r in zip(cases,reports)]),
+        json.dump(dict(version=2,physical_qualification=False,frequency_Hz=f.tolist(),referenceZ0=z,
+                       scope="Exploratory models only; not instrument qualification",standards=standards),
                   out,indent=2,allow_nan=False)
+
+
+def verified_candidate_sources(directory, expected_roles, base_dir=None):
+    """Check exact model bytes, grid, impedance and original role provenance.
+    A matching digest is integrity evidence, not proof of fit quality or
+    authentication of an untrusted external manifest.
+    """
+    directory=Path(directory).resolve()
+    path=directory/"exploratory-kit.json"
+    require(path.is_file() and path.stat().st_size<=8*1024*1024,"Missing or oversized candidate manifest")
+    manifest=json.loads(path.read_text(encoding="utf-8"))
+    require(manifest.get("version")==2 and manifest.get("physical_qualification") is False,
+            "Regenerate candidate kit using current verified export")
+    rows=manifest["standards"]
+    require(isinstance(rows,list) and len(rows)==len({r["kind"] for r in rows})
+            and {r["kind"] for r in rows} in ({"open","short","load"},{"open","short","load","thru"})
+            and set(expected_roles)<= {r["kind"] for r in rows},"Candidate role set mismatch")
+    f=np.asarray(manifest["frequency_Hz"],float);z=manifest["referenceZ0"]
+    require(f.ndim==1 and 12<=len(f)<=50000 and np.isfinite(f).all() and np.all(f>0)
+            and np.all(np.diff(f)>0) and type(z) in (float,int) and np.isfinite(z) and z>0,
+            "Invalid candidate common grid or reference impedance")
+    sources={}
+    for row in rows:
+        kind=row["kind"];ports=2 if kind=="thru" else 1
+        filename=f"{kind}.s{ports}p"
+        require(row.get("model_file")==filename,"Candidate model filename mismatch")
+        model=dict(path=str(directory/filename),sha256=row.get("model_sha256"))
+        n,_=read_network(model,ports)
+        require(np.array_equal(n.f,f) and np.all(n.z0==z),"Candidate model grid or reference impedance mismatch")
+        if kind in expected_roles:
+            original,digest=read_network(expected_roles[kind],ports,base_dir)
+            require(digest==row.get("source_sha256"),"Candidate original standard role SHA-256 mismatch")
+            require(np.isin(f,original.f).all() and np.all(original.z0==z),"Candidate outside original grid or reference impedance")
+            sources[kind]=model
+    return sources
 
 
 def model_impact(baseline, modeled, maximum=None):
@@ -116,16 +155,16 @@ def compare_solt_models(config, candidate_directory, output_directory, base_dir=
     port2_directory=config.get("candidate_port2_directory")
     require(port2_directory or config.get("candidate_shared_port_evidence"),"Specify Port 2 kit or explicit shared-standard applicability evidence")
     candidate_directory=Path(candidate_directory).resolve()
-    manifest=json.loads((candidate_directory/"exploratory-kit.json").read_text())
-    require(manifest["physical_qualification"] is False,"Expected exploratory kit")
-    port2= (Path(base_dir or ".")/port2_directory).resolve() if port2_directory else candidate_directory
-    second=json.loads((port2/"exploratory-kit.json").read_text())
-    require(second["physical_qualification"] is False,"Expected exploratory Port 2 kit")
-    require({x["kind"] for x in manifest["standards"]}=={"open","short","load","thru"},"Port 1 kit must include Thru")
-    require({"open","short","load"}.issubset({x["kind"] for x in second["standards"]}),"Port 2 reflect kit incomplete")
+    port2=(Path(base_dir or ".")/port2_directory).resolve() if port2_directory else candidate_directory
+    roles=("open","short","load")
+    first_expected={k:pair[0] for k,pair in zip(roles,config["known_reflect_pairs"],strict=True)}
+    first_expected["thru"]=config["known_thrus"][0]
+    second_expected={k:pair[1] for k,pair in zip(roles,config["known_reflect_pairs"],strict=True)}
+    first=verified_candidate_sources(candidate_directory,first_expected,base_dir)
+    second=verified_candidate_sources(port2,second_expected,base_dir)
     candidate=dict(config,known_grid="exact-subset",
-        known_reflect_pairs=[[str(directory/(kind+".s1p")) for directory in (candidate_directory,port2)] for kind in ("open","short","load")],
-        known_thrus=[str(candidate_directory/"thru.s2p")],
+        known_reflect_pairs=[[first[k],second[k]] for k in roles],
+        known_thrus=[first["thru"]],
         known_standard_evidence="Exploratory fitted models; "+(config.get("candidate_shared_port_evidence") or "Explicit separate per-port kit assignments"))
     baseline,br=solve(config,base_dir)
     modeled,mr=solve(candidate,base_dir)

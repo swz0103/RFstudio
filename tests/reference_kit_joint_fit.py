@@ -10,7 +10,7 @@ import skrf as rf
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
 from characterize_cal_kit import fit
-from auto_kit_batch import batch, export_candidate_kit
+from auto_kit_batch import batch, export_candidate_kit, verified_candidate_sources
 from auto_characterize_cal_kit import automatic_subbands, automatic
 REV="0141813e80e4376f3129e9cd9efb169f536cc944"
 FILES={
@@ -181,7 +181,7 @@ with tempfile.TemporaryDirectory() as td:
   export_dir=Path(td)/'automatic-solt-kit'
   export_candidate_kit(dict(cases=[dict(x,status='candidate-pass') for x in kit]),export_dir)
   manifest=json.loads((export_dir/'exploratory-kit.json').read_text())
-  assert not manifest['physical_qualification']
+  assert manifest['version']==2 and not manifest['physical_qualification']
   common=np.asarray(manifest['frequency_Hz'])
   assert len(common)>=12
   for x in kit:
@@ -191,6 +191,20 @@ with tempfile.TemporaryDirectory() as td:
    ix=np.searchsorted(r['frequency_Hz'],common)
    ri=np.asarray(r['modeled_ri'])[ix]
    np.testing.assert_allclose(model.s,ri[...,0]+1j*ri[...,1],rtol=1e-10,atol=1e-12)
+  originals={c["kind"]:c["source"] for c in auto_cases if not c["source"].startswith(("MISMATCH","OFFSET_SHORT"))}
+  verified=verified_candidate_sources(export_dir,originals,Path(td))
+  assert set(verified)=={"open","short","load","thru"}
+  wrong=dict(originals,open=originals["short"])
+  try:verified_candidate_sources(export_dir,wrong,Path(td))
+  except ValueError as exc:assert "role SHA-256 mismatch" in str(exc)
+  else:raise AssertionError("Wrong original role accepted")
+  model=export_dir/"open.s1p";payload=model.read_bytes()
+  try:
+   model.write_bytes(payload+b"\\n! changed model bytes\\n")
+   try:verified_candidate_sources(export_dir,originals,Path(td))
+   except ValueError as exc:assert "SHA-256 mismatch" in str(exc)
+   else:raise AssertionError("Modified candidate bytes accepted")
+  finally:model.write_bytes(payload)
   # Exercise the production band-aware batch path on the pinned measured files.
   band_cases=[c for c in auto_cases if not c['source'].startswith(("MISMATCH","OFFSET_SHORT"))]
   band_result=batch(band_cases,Path(td),band=[1e8,6e9])
