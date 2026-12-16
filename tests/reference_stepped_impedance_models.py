@@ -11,7 +11,7 @@ from skrf.calibration import TUGMultilineTRL
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
 from convert_wave_matrices import convert_pairs
-from characterize_stepped_impedance import transition_ratio,solve,MODELS,phase_diversity
+from characterize_stepped_impedance import transition_ratio,solve,MODELS,phase_diversity,compare_step_reference
 from calibration_engine import write_verified_touchstone
 from stage_native_package import stage
 from run_rf_job import validate_sources
@@ -107,7 +107,7 @@ def run(folder):
             for p in [float(g.imag*(LENGTHS[j]-LENGTHS[i])*180/np.pi)]) for g in cal.gamma])
         np.testing.assert_allclose(phase_diversity(cal.gamma,LENGTHS),expected,rtol=1e-10,atol=1e-10)
         phase[role]=expected
-    studies={}
+    studies={};gated_reports={}
     for method in sorted(MODELS):
         l,r=oracle(a,b,method)
         values=transition_ratio(a.coefs_8term,b.coefs_8term,a.gamma,b.gamma,.0005,.0005,limit,1e-10,1e-12,method)
@@ -130,6 +130,7 @@ def run(folder):
         np.testing.assert_allclose([row["reference_best_line_phase_margin_deg"] for row in report["rows"]],phase["reference"],atol=1e-10)
         np.testing.assert_allclose([row["step_best_line_phase_margin_deg"] for row in report["rows"]],phase["step"],atol=1e-10)
         gated=solve(dict(base,stepped_impedance_method=method,minimum_line_phase_margin_deg=20.),folder)
+        gated_reports[method]=gated
         phase_mask=(phase["reference"]>=20)&(phase["step"]>=20)
         np.testing.assert_array_equal([row["phase_gate_passed"] for row in gated["rows"]],phase_mask)
         np.testing.assert_array_equal([row["valid"] for row in gated["rows"]],values["valid"]&phase_mask)
@@ -216,6 +217,36 @@ def run(folder):
     simulation_comparison=dict(source_class="simulation-reference",source_git_blobs=sim_pins,
         simulation_points=len(frequency),exact_overlap=len(common),accepted_anchored_points=len(errors),
         maximum_step_impedance_difference_ohm=max(errors) if errors else None,physical_qualification=False)
+    # Same published anchor/reference tables and exact measured grid for
+    # every predeclared method. Report coverage separately from error.
+    # A 2-ohm diagnostic limit is an explicit simulation-study setting,
+    # not a metrology qualification or an inferred instrument tolerance.
+    step_reference=dict(frequency_Hz=frequency.tolist(),impedance_ohm_ri=np.column_stack((step_z.real,step_z.imag)).tolist(),
+        evidence="Published HFSS step impedance table at pinned revision",source_class="simulation-reference",maximum_difference_ohm=2.)
+    comparisons={}
+    for method in sorted(MODELS):
+        result=solve(dict(manifest,stepped_impedance_method=method,independent_reference_anchor=anchor,step_reference_comparison=step_reference),folder)
+        comp=result["step_reference_comparison"]
+        assert comp["exact_overlap"]==len(common)
+        assert not comp["physical_qualification"] and not result["physical_qualification"]
+        assert result["accepted"]==(result["relative_and_anchor_accepted"] and comp["full_pass"])
+        diffs=[]
+        for row,previous,verified in zip(result["rows"],gated_reports[method]["rows"],comp["rows"],strict=True):
+            assert row["relative_valid"]==previous["valid"]
+            assert row["original_index"]==verified["original_index"]
+            i=np.searchsorted(frequency,row["frequency_Hz"])
+            if row["valid"]:
+                expected=abs(ref_z[i]*complex(*previous["accepted_impedance_ratio_ri"])-step_z[i])
+                np.testing.assert_allclose(verified["difference_ohm"],expected,rtol=1e-12,atol=1e-12)
+                assert verified["status"]==("pass" if expected<=2. else "difference-exceeds-limit")
+                diffs.append(expected)
+            else:assert verified["difference_ohm"] is None
+        assert comp["compared_points"]==len(diffs)
+        if diffs:
+            np.testing.assert_allclose(comp["maximum_observed_difference_ohm"],max(diffs),rtol=1e-12,atol=1e-12)
+        comparisons[method]={k:v for k,v in comp.items() if k!="rows"}
+    assert comparisons["tug-symmetric-transition"]["compared_points"]==len(errors)
+    simulation_comparison["all_transition_models"]=comparisons
     return dict(revision=REV,source_archive_sha256=hashes,paired_sweeps=25*len(PINS),models=studies,simulation_reference=simulation_comparison,
         physical_qualification=False,scope="Measured data conversion and published algebra equivalence only; no absolute Zc or uncertainty qualification")
 

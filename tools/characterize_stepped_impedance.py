@@ -98,10 +98,47 @@ def phase_diversity(gamma,lengths):
     require(np.isfinite(margins).all(),"Nonfinite line phase diversity")
     return margins.max(axis=1)
 
+def compare_step_reference(report,reference):
+    """Compare accepted anchored rows to a separate, exact-grid reference.
+    Never fill missing rows, interpolate, or choose a transition model.
+    A simulation comparison is explicitly not independent metrology.
+    """
+    require(report["absolute_anchor_provided"],"Absolute reference anchor required")
+    require(isinstance(reference,dict) and set(reference)=={"frequency_Hz","impedance_ohm_ri","evidence","source_class","maximum_difference_ohm"}
+        and reference["source_class"] in ("independent-characterization","simulation-reference"),"Explicit step reference and tolerance required")
+    evidence(reference["evidence"],"Step impedance comparison evidence")
+    limit=positive(reference["maximum_difference_ohm"],"Maximum step impedance difference (ohm)")
+    f=reference["frequency_Hz"];ri=reference["impedance_ohm_ri"]
+    require(isinstance(f,list) and isinstance(ri,list) and 2<=len(f)==len(ri)<=50000
+        and all(type(x) in (float,int) and np.isfinite(x) and x>0 for x in f)
+        and all(isinstance(row,list) and len(row)==2 and all(type(x) in (float,int) and np.isfinite(x) for x in row) and row[0]>0 for row in ri),
+        "Finite positive-real step reference required")
+    f=np.asarray(f,float);ri=np.asarray(ri,float)
+    require(np.all(np.diff(f)>0),"Step reference frequency must be strictly increasing")
+    rows=[]
+    for row in report["rows"]:
+        hz=row["frequency_Hz"];i=int(np.searchsorted(f,hz))
+        matched=i<len(f) and f[i]==hz
+        reference_z=complex(*ri[i]) if matched else None
+        measured=row["anchored_step_impedance_ohm_ri"]
+        delta=abs(complex(*measured)-reference_z) if row["valid"] and measured is not None and matched else None
+        rows.append(dict(original_index=row["original_index"],frequency_Hz=hz,
+            reference_ohm_ri=complex_json(reference_z) if matched else None,
+            difference_ohm=float(delta) if delta is not None else None,
+            status="missing-reference" if not matched else "calibration-refused" if delta is None else "pass" if delta<=limit else "difference-exceeds-limit"))
+    differences=[r["difference_ohm"] for r in rows if r["difference_ohm"] is not None]
+    return dict(source_class=reference["source_class"],evidence=reference["evidence"],maximum_difference_ohm=limit,
+        exact_overlap=sum(r["reference_ohm_ri"] is not None for r in rows),
+        compared_points=len(differences),passed_points=sum(r["status"]=="pass" for r in rows),
+        maximum_observed_difference_ohm=max(differences) if differences else None,
+        rms_difference_ohm=float(np.sqrt(np.mean(np.square(differences)))) if differences else None,
+        full_pass=all(r["status"]=="pass" for r in rows),rows=rows,physical_qualification=False,
+        scope="Separate absolute step comparison; no interpolation or model selection, no uncertainty qualification")
+
 def solve(config,base=None):
     required={"stepped_impedance_method","reference","step","switch_state","acquisition_evidence",
         "transition_model_evidence","maximum_side_disagreement","minimum_rcond","minimum_denominator"}
-    require(isinstance(config,dict) and required<=set(config)<=required|{"independent_reference_anchor","minimum_line_phase_margin_deg","evaluation_band_hz"} and
+    require(isinstance(config,dict) and required<=set(config)<=required|{"independent_reference_anchor","minimum_line_phase_margin_deg","evaluation_band_hz","step_reference_comparison"} and
         config["stepped_impedance_method"] in MODELS,"Explicit stepped impedance manifest required")
     require(config["switch_state"]=="resolved-before-import","Original switch effects must already be resolved")
     for k in ("acquisition_evidence","transition_model_evidence"):evidence(config[k],k)
@@ -221,7 +258,7 @@ def solve(config,base=None):
             accepted_impedance_ratio_ri=complex_json(ratio) if valid else None,
             relative_only_impedance_ratio_ri=complex_json(ratio) if relative_valid else None,
             anchored_step_impedance_ohm_ri=complex_json(absolute) if absolute is not None else None))
-    return dict(method=config["stepped_impedance_method"],source_sha256=hashes,points=len(rows),
+    report=dict(method=config["stepped_impedance_method"],source_sha256=hashes,points=len(rows),
         valid_points=sum(r["valid"] for r in rows),accepted=all(r["valid"] for r in rows),
         original_points=len(grid),original_indices=selected.tolist(),evaluation_band_hz=band,
         evaluated_frequency_Hz=[float(grid[selected[0]]),float(grid[selected[-1]])],
@@ -235,6 +272,12 @@ def solve(config,base=None):
         anchor_covered_points=sum(row["reference_anchor_ohm_ri"] is not None for row in rows) if anchor is not None else None,
         relative_valid_points=sum(row["relative_valid"] for row in rows),
         physical_qualification=False,scope="Relative impedance under explicitly selected transition model. External constant or exact-frequency anchor is not inferred absolute truth. Simulation anchors are not measured evidence. No uncertainty propagation.")
+    if "step_reference_comparison" in config:
+        report["step_reference_comparison"]=compare_step_reference(report,config["step_reference_comparison"])
+        report["relative_and_anchor_accepted"]=report["accepted"]
+        report["accepted"]=report["accepted"] and report["step_reference_comparison"]["full_pass"]
+        report["full_original_grid_accepted"]=report["full_original_grid_accepted"] and report["accepted"]
+    return report
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument("manifest",type=Path);parser.add_argument("output_directory",type=Path)
@@ -256,7 +299,9 @@ def main():
                 *(row["gamma_left_ri"] or ["",""]),*(row["gamma_right_ri"] or ["",""]),
                 *(row["candidate_impedance_ratio_ri"] or ["",""]),row["relative_valid"],
                 *(row["reference_anchor_ohm_ri"] or ["",""]),*(row["anchored_step_impedance_ohm_ri"] or ["",""])])
-    if not report["accepted"]:raise SystemExit("Requested original-grid relative impedance gates refused; see diagnostic report.")
+    if "step_reference_comparison" in report:
+        (args.output_directory/"step-reference-comparison.json").write_text(json.dumps(report["step_reference_comparison"],indent=2,allow_nan=False),encoding="utf-8")
+    if not report["accepted"]:raise SystemExit("Requested original-grid impedance or reference comparison gates refused; see diagnostic report.")
     with (args.output_directory/"stepped-impedance.csv").open("w",newline="",encoding="utf-8") as file:
         w=csv.writer(file);w.writerow(["frequency_Hz","ratio_real","ratio_imag","anchored_Zc_real_ohm","anchored_Zc_imag_ohm"])
         for row in report["rows"]:
