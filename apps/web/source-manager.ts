@@ -76,9 +76,9 @@ export class SourceManager {
    const fitStatus=el('p'),fitChart=el('div'),residualChart=el('div');
    const previewFit=button('預覽擬合及殘差',()=>{try{const x=Number(fx.value),y=Number(fy.value),q=fitLinearWorksheet(t,x,y),n=t.columns.length;
     const valid=q.rows.filter(r=>r[n]!=null&&r[n+1]!=null),base={xLabel:t.columns[x],yLabel:t.columns[y]};
-    const observed:Curve={...base,id:'observed',name:'原始數據',color:'#315d89',points:valid.map(r=>({x:r[x]!,y:r[y]!}))};
+    const observed:Curve={...base,id:'observed',name:'原始數據',color:'#315d89',display:'points',symbol:'circle',points:valid.map(r=>({x:r[x]!,y:r[y]!}))};
     const predicted:Curve={...base,id:'fit',name:'線性擬合',color:'#b45309',points:valid.map(r=>({x:r[x]!,y:r[n]!})).sort((a,b)=>a.x-b.x)};
-    const residual:Curve={xLabel:t.columns[x],yLabel:'Residual',id:'residual',name:'殘差',color:'#16835d',points:valid.map(r=>({x:r[x]!,y:r[n+1]!}))};
+    const residual:Curve={xLabel:t.columns[x],yLabel:'Residual',id:'residual',name:'殘差',color:'#16835d',display:'points',symbol:'circle',points:valid.map(r=>({x:r[x]!,y:r[n+1]!}))};
     const plot=(id:string,title:string):Plot=>({id,title,kind:'xy',grid:'z',traces:[],markers:[]});
     fitChart.innerHTML=renderPlot(plot('worksheet-fit','原始數據與線性擬合'),[observed,predicted]);residualChart.innerHTML=renderPlot(plot('worksheet-residual','擬合殘差'),[residual]);
     fitStatus.textContent='a = '+q.intercept.toPrecision(8)+'；b = '+q.slope.toPrecision(8)+'；R² = '+(q.rSquared?.toPrecision(8)??'未定義')+'；殘差 SD = '+(q.residualSD?.toPrecision(8)??'未定義')+'；有效 '+q.count+' 筆。';
