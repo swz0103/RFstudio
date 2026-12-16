@@ -482,3 +482,15 @@ test('manual waypoint edit changes only one persisted bend and is undoable',()=>
  assert.throws(()=>moveWireBend(d,'w',2,{x:40,y:50}));
  assert.throws(()=>moveWireBend(d,'w',0,{x:Infinity,y:0}));
 });
+
+test('multi-page engineering book roundtrip keeps drawings separate and rejects malformed pages',()=>{
+ const {parseDrawingBook,serializeDrawingBook}=require('../build/packages/rf-visio/book.js');
+ const a=addShape(emptyDrawing(),{id:'a',kind:'filter',x:10,y:20,width:20,height:20,label:'A'});
+ const b=addShape(emptyDrawing(),{id:'a',kind:'filter',x:100,y:20,width:20,height:20,label:'B'});
+ const book={version:2,activePageId:'p2',pages:[{id:'p1',name:'RF input',drawing:a},{id:'p2',name:'RF output',drawing:b}]};
+ assert.deepEqual(parseDrawingBook(serializeDrawingBook(book)),book);
+ assert.throws(()=>serializeDrawingBook({...book,activePageId:'missing'}));
+ assert.throws(()=>serializeDrawingBook({...book,pages:[book.pages[0],book.pages[0]]}));
+ assert.throws(()=>serializeDrawingBook({...book,pages:[{...book.pages[1],name:' ' }]}));
+ assert.throws(()=>parseDrawingBook(JSON.stringify({...book,pages:[{...book.pages[1],drawing:{version:1,shapes:[],connectors:[{id:'w'}]}}]})));
+});

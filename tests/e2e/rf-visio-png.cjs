@@ -41,6 +41,23 @@ function metadata(png){
   await panel.locator('[data-pngwidth]').fill('9000');
   await panel.locator('[data-png]').click();
   await page.waitForFunction(()=>document.querySelector('#rfVisioPanel [role=status]').textContent.includes('8192'));
+  const firstPage=await panel.locator('[data-pagepick]').inputValue();
+  await panel.locator('[data-pageadd]').click();
+  const secondPage=await panel.locator('[data-pagepick]').inputValue();assert.notEqual(firstPage,secondPage);
+  await panel.locator('[data-add]').click();await panel.locator('[data-add]').click();
+  await panel.locator('[data-undo]').click();
+  await panel.locator('[data-pagename]').fill('RF output');await panel.locator('[data-pagerename]').click();
+  await panel.locator('[data-pagepick]').selectOption(firstPage);
+  await panel.locator('[data-undo]').click();
+  await panel.locator('[data-pagepick]').selectOption(secondPage);
+  await panel.locator('[data-redo]').click();
+  const [bookFile]=await Promise.all([page.waitForEvent('download'),panel.locator('[data-pagesave]').click()]);
+  const book=JSON.parse(await readFile(await bookFile.path(),'utf8'));
+  assert.equal(book.version,2);assert.equal(book.activePageId,secondPage);
+  assert.deepEqual(book.pages.map(p=>p.drawing.shapes.length),[0,2]);assert.equal(book.pages[1].name,'RF output');
+  page.once('dialog',d=>d.accept());
+  await panel.locator('[data-pageopen]').setInputFiles({name:'drawing.rfbook',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(book))});
+  await page.waitForFunction(()=>document.querySelector('[data-pagename]').value==='RF output');
   assert.deepEqual(errors,[]);
   console.log('PASS: Visio PNG resolution/DPI, white/transparent background, clean-document export, invalid size refusal');
  }finally{await browser.close();}
