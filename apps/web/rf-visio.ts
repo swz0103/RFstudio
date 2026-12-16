@@ -82,7 +82,7 @@ export function initRfVisio():void {
  for(const f of wireFields)f.onchange=()=>{try{const v=f instanceof HTMLInputElement&&f.type==='checkbox'?f.checked:f.type==='number'?Number(f.value):f.value;commit(styleWire(h.present,wirePick.value,{[f.dataset.wireprop!]:v}));}catch(e){status.textContent=String(e);syncWire();}};
  const point=(e:PointerEvent)=>{const svg=canvas.querySelector("svg")!,matrix=svg.getScreenCTM();if(!matrix)throw Error("畫布不可見");const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());if(!Number.isFinite(p.x)||!Number.isFinite(p.y))throw Error("無效畫布座標");return {x:p.x,y:p.y};};
  const pagePanel=document.createElement('div');pagePanel.className='analysis-fields';
- pagePanel.innerHTML='<label>工程圖頁面 <select data-pagepick></select></label><button data-pageadd>新增頁面</button><button data-pageduplicate>複製頁面</button><button data-pageimport>匯入單頁為新頁面</button><input data-pageimportfile type="file" accept=".rfdiagram" hidden><label>頁名 <input data-pagename maxlength="100"></label><button data-pagerename>重新命名</button><button data-pageup>前移頁面</button><button data-pagedown>後移頁面</button><button data-pagedelete>刪除頁面</button><button data-pagesave>儲存多頁工程文件</button><button data-pagesvg>全部頁面 SVG ZIP</button><button data-pagepng>全部頁面 PNG ZIP</button><button data-pageprint>多頁列印／PDF</button><label>開啟多頁工程文件<input data-pageopen type="file" accept=".rfbook"></label>';
+ pagePanel.innerHTML='<label>工程圖頁面 <select data-pagepick></select></label><button data-pageadd>新增頁面</button><button data-pageduplicate>複製頁面</button><button data-pageimport>匯入單頁為新頁面</button><button data-pagemerge>合併多頁工程文件</button><input data-pagemergefile type="file" accept=".rfbook" hidden><input data-pageimportfile type="file" accept=".rfdiagram" hidden><label>頁名 <input data-pagename maxlength="100"></label><button data-pagerename>重新命名</button><button data-pageup>前移頁面</button><button data-pagedown>後移頁面</button><button data-pagedelete>刪除頁面</button><button data-pagesave>儲存多頁工程文件</button><button data-pagesvg>全部頁面 SVG ZIP</button><button data-pagepng>全部頁面 PNG ZIP</button><button data-pageprint>多頁列印／PDF</button><label>開啟多頁工程文件<input data-pageopen type="file" accept=".rfbook"></label>';
  canvas.before(pagePanel);
  const pagePick=pagePanel.querySelector<HTMLSelectElement>('[data-pagepick]')!,pageName=pagePanel.querySelector<HTMLInputElement>('[data-pagename]')!;
  let activePage=id(),pages=[{id:activePage,name:'頁面 1',state:h}],pageEpoch=0,openTicket=0;
@@ -201,6 +201,19 @@ export function initRfVisio():void {
   if(busy()||h!==before||pageEpoch!==epoch||ticket!==openTicket||pages.length>=MAX_PAGES)throw Error('文件讀取期間已變更圖面');
   const name=validatePageName(f.name.replace(/\.rfdiagram$/i,'').replace(/[\x00-\x1f]/g,'_').slice(0,100).trim()||'匯入頁面');
   persistPage();const original=pages.find(p=>p.id===activePage)!;const p={id:id(),name,state:history(d)};pages.splice(pages.indexOf(original)+1,0,p);switchPage(p.id);status.textContent='已匯入單頁，原有頁面保留';
+ }catch(e){status.textContent=String(e);}};
+ const mergeFile=pagePanel.querySelector<HTMLInputElement>('[data-pagemergefile]')!;
+ button("pagemerge",()=>{if(busy()||pages.length>=MAX_PAGES)throw Error('頁數已滿或編輯中');mergeFile.click();});
+ mergeFile.onchange=async()=>{const f=mergeFile.files?.[0];mergeFile.value='';if(!f)return;try{
+  if(busy()||f.size>MAX_BOOK_BYTES)throw Error('文件過大或編輯中');
+  const ticket=++openTicket,before=h,epoch=pageEpoch,book=parseDrawingBook(await f.text());
+  if(busy()||h!==before||pageEpoch!==epoch||ticket!==openTicket)throw Error('文件讀取期間已變更圖面');
+  if(pages.length+book.pages.length>MAX_PAGES)throw Error('合併後超過 32 頁');
+  persistPage();const original=pages.find(p=>p.id===activePage)!;
+  const added=book.pages.map(p=>({id:id(),name:p.name,state:history(p.drawing)}));
+  const next=[...pages];next.splice(next.indexOf(original)+1,0,...added);
+  serializeDrawingBook({version:2,activePageId:added[0].id,pages:next.map(p=>({id:p.id,name:p.name,drawing:p.state.present}))});
+  pages=next;switchPage(added[0].id);status.textContent='已合併 '+added.length+' 頁，原有頁面保留';
  }catch(e){status.textContent=String(e);}};
  button("pagerename",()=>{if(busy())throw Error('請先完成拖曳操作');const name=validatePageName(pageName.value);pages.find(p=>p.id===activePage)!.name=name;pageEpoch++;refreshPages();});
  const reorderPage=(delta:-1|1)=>{if(busy())throw Error('請先完成拖曳操作');persistPage();pages=movePage(pages,activePage,delta);pageEpoch++;refreshPages();};
