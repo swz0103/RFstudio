@@ -226,6 +226,24 @@ with tempfile.TemporaryDirectory() as td:
  restored=json.loads(subprocess.check_output(["node",str(ROOT/"tests/reference_automatic_kit_restore.cjs")],cwd=ROOT,input=json.dumps(dict(path=str(source),report=native)).encode()))
  assert restored["points"]==native["points"] and not restored["accepted"]
  auto_result["packaged_automatic_load"]=dict(points=len(diagnostic),candidate_pass=native["candidate_fit_accepted"],maxError=native["maxError"],web_reconstruction=restored)
+ # Explicit user-selected band; no full-band failure is overwritten.
+ band_path=root/"automatic-band-job.json";band_path.write_text(json.dumps(dict(job,band_hz=[1e8,6e9])))
+ band_dest=root/"automatic-band-output"
+ band_run=subprocess.run([sys.executable,str(package/"run_rf_job.py"),str(band_path),str(band_dest)],cwd=root,text=True,capture_output=True)
+ assert band_run.returncode==0,band_run.stderr
+ band_native=json.loads((band_dest/"automatic-kit.json").read_text())
+ assert band_native["automatic_requested_band_hz"]==[1e8,6e9] and band_native["candidate_fit_accepted"] and not band_native["accepted"]
+ f=rf.Network(str(source)).f;ix=np.flatnonzero((f>=1e8)&(f<=6e9))
+ np.testing.assert_array_equal(band_native["original_indices"],ix)
+ np.testing.assert_array_equal(band_native["frequency_Hz"],f[ix])
+ band_restored=json.loads(subprocess.check_output(["node",str(ROOT/"tests/reference_automatic_kit_restore.cjs")],cwd=ROOT,input=json.dumps(dict(path=str(source),report=band_native)).encode()))
+ assert band_restored["points"]==len(ix) and not band_restored["accepted"]
+ assert json.loads((dest/"automatic-kit.json").read_text())==native
+ auto_result["packaged_automatic_load"]["selected_band"]=band_restored
+ invalid_path=root/"automatic-invalid-band.json";invalid_path.write_text(json.dumps(dict(job,band_hz=[0,1e15])))
+ invalid=subprocess.run([sys.executable,str(package/"run_rf_job.py"),str(invalid_path),str(root/"invalid-band-output")],cwd=root,text=True,capture_output=True)
+ assert invalid.returncode!=0 and not (root/"invalid-band-output").exists()
+
  auto_out=ROOT/'release'/'public-solt';auto_out.mkdir(parents=True,exist_ok=True)
  (auto_out/'kit-auto-full-band-reference.json').write_text(json.dumps(auto_result,indent=2,allow_nan=False))
  print(json.dumps(dict(dataset='Automatic Cal Kit full-band',**auto_result['counts'])),flush=True)

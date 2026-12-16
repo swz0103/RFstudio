@@ -162,7 +162,18 @@ export function restoreMatureKitFit(n:NetworkView,raw:unknown){
  const partition=q.partition_policy??'interleaved-two-way',three=partition==='interleaved-three-way';
  if(partition!=='interleaved-two-way'&&!three||three&&result.points<12)throw Error('Invalid mature fit partition policy');
  const automatic=q.automatic_status!==undefined||q.candidate_fit_accepted!==undefined||q.workflow_status!==undefined;
- if(automatic&&(q.automatic_status!=='EXPLORATORY_ONLY'||q.accepted!==false||q.physical_parameter_status!=='NOT_INDEPENDENTLY_VALIDATED'||typeof q.candidate_fit_accepted!=='boolean'||!three||limit!==.01||expectedIndices.length!==Array.from(n.freqHz).filter(f=>f>0).length))throw Error('Invalid exploratory automatic fit report');
+ if(automatic&&(q.automatic_status!=='EXPLORATORY_ONLY'||q.accepted!==false||q.physical_parameter_status!=='NOT_INDEPENDENTLY_VALIDATED'||typeof q.candidate_fit_accepted!=='boolean'||!three||limit!==.01))throw Error('Invalid exploratory automatic fit report');
+ if(automatic){
+  const requested=q.automatic_requested_band_hz;
+  let lower=0,upper=Infinity;
+  if(requested!==undefined&&requested!==null){
+   if(!Array.isArray(requested)||requested.length!==2)throw Error('Invalid automatic requested band');
+   lower=finite(requested[0]);upper=finite(requested[1]);
+   if(lower>=upper||lower<n.freqHz.at(0)!||upper>n.freqHz.at(n.freqHz.length-1)!)throw Error('Automatic requested band outside original source');
+  }
+  const exact:number[]=[];for(let i=0;i<n.freqHz.length;i++){const hz=n.freqHz.at(i)!;if(hz>0&&hz>=lower&&hz<=upper)exact.push(i);}
+  if(exact.length!==expectedIndices.length||exact.some((i,k)=>i!==expectedIndices[k]))throw Error('Automatic requested band coverage mismatch');
+ }
  let maxModelDelta=0,trainMax=0,holdoutMax=0,selectionMax=0;
  const read=(a:unknown,i:number,j:number):Complex=>{if(!Array.isArray(a)||a.length!==p||!Array.isArray(a[i])||a[i].length!==p||!Array.isArray(a[i][j])||a[i][j].length!==2)throw Error('Invalid mature fit matrix');return c(finite(a[i][j][0]),finite(a[i][j][1]));};
  for(let k=0;k<result.points;k++){

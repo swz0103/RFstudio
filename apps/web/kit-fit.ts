@@ -59,14 +59,18 @@ export function initKitFit(access:Access):()=>void{
 
  const autoPanel=document.createElement('fieldset');autoPanel.className='analysis-fields';
  const autoLegend=document.createElement('legend');autoLegend.textContent='自動 Cal Kit（免數值設定）';autoPanel.append(autoLegend);
- const autoNote=document.createElement('p');autoNote.textContent='選擇已獨立校正的原始標準件與類型即可，使用全部正頻率點及固定 0.01 複數誤差門檻。結果僅為候選模型；不是正式儀器校正參數。';autoPanel.append(autoNote);
+ const autoNote=document.createElement('p');autoNote.textContent='選擇已獨立校正的原始標準件與類型即可，預設使用全部正頻率點，可明示選定上方元件頻帶；固定 0.01 複數誤差門檻，不會自動縮窄頻帶。結果僅為候選模型；不是正式儀器校正參數。';autoPanel.append(autoNote);
+ const autoBand=document.createElement('input');autoBand.type='checkbox';autoBand.id='kitAutomaticSelectedBand';const autoBandLabel=document.createElement('label');autoBandLabel.textContent='使用選定元件頻帶（GHz）';autoBandLabel.append(autoBand);autoPanel.append(autoBandLabel);
  const autoButton=document.createElement('button');autoButton.type='button';autoButton.id='kitAutomaticJob';autoButton.textContent='匯出自動萃取工作檔';autoPanel.append(autoButton);
  const autoStatus=document.createElement('p');autoStatus.id='kitAutomaticStatus';autoStatus.className='notice';autoPanel.append(autoStatus);local.prepend(autoPanel);
  autoButton.onclick=()=>{try{
   const k=kind.value,p=k==='thru'?2:1,n=access.lookup(source.value)?.net;
   if(!['open','short','load','thru'].includes(k)||!n||n.ports!==p||!get<HTMLInputElement>('kitKnown').checked)throw Error('請選擇已獨立表徵的原始標準件並確認參考平面');
-  if(Array.from(n.freqHz).filter(f=>f>0).length<12)throw Error('至少需要 12 個正頻率點');
-  const job={automatic_kit:true,kind:k,source:localJobSources(access.sources())(source.value,p)};
+  const lo=autoBand.checked?num('kitMin')*1e9:undefined,hi=autoBand.checked?num('kitMax')*1e9:undefined;
+  if(lo!==undefined&&hi!==undefined){validateKitBand(n,lo,hi);if(lo>=hi)throw Error('頻帶起訖值無效');}
+  const points=Array.from(n.freqHz).filter(f=>f>0&&(lo===undefined||f>=lo)&&(hi===undefined||f<=hi));
+  if(points.length<12)throw Error('至少需要 12 個正頻率點');
+  const job={automatic_kit:true,kind:k,source:localJobSources(access.sources())(source.value,p),...(lo===undefined?{}:{band_hz:[lo,hi]})};
   download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'automatic-kit-job.json');
   autoStatus.textContent='已匯出。將原始 SnP 與 JSON 放在同一資料夾，執行 python tools/run_rf_job.py automatic-kit-job.json；候選結果 automatic-kit.json 不可當作正式校正值。';
  }catch(e){autoStatus.textContent=(e as Error).message;}};

@@ -165,7 +165,7 @@ def validate_sources(config,folder):
             descriptor(config["readback_verification"]["source"],2 if config["kind"]=="thru" else 1)
         script="export_data_based_response.py"
     elif "automatic_kit" in config:
-        require(config["automatic_kit"] is True and set(config)=={"automatic_kit","kind","source"},"Invalid automatic kit job")
+        require(config["automatic_kit"] is True and {"automatic_kit","kind","source"}<=set(config)<={"automatic_kit","kind","source","band_hz"},"Invalid automatic kit job")
         standard(config)
         script="automatic_kit_job.py"
     elif "kind" in config:
