@@ -178,13 +178,15 @@ def validate_sources(config,folder):
             descriptor(config["readback_verification"]["source"],2 if config["kind"]=="thru" else 1)
         script="export_data_based_response.py"
     elif "automatic_kit_batch" in config:
-        require(config["automatic_kit_batch"] is True and {"automatic_kit_batch","standards"}<=set(config)<={"automatic_kit_batch","standards","band_hz"},"Invalid automatic kit batch job")
+        require(config["automatic_kit_batch"] is True and {"automatic_kit_batch","standards"}<=set(config)<={"automatic_kit_batch","standards","band_hz","reflection_minimax"},"Invalid automatic kit batch job")
+        require(type(config.get("reflection_minimax",False)) is bool,"Explicit boolean reflection minimax option required")
         standards=config["standards"]
         require(isinstance(standards,dict) and set(standards) in ({"open","short","load"},{"open","short","load","thru"}),"Expected complete OSL or OSLT")
         for kind,source in standards.items():standard(dict(kind=kind,source=source))
         script="automatic_kit_batch_job.py"
     elif "automatic_kit" in config:
-        require(config["automatic_kit"] is True and {"automatic_kit","kind","source"}<=set(config)<={"automatic_kit","kind","source","band_hz"},"Invalid automatic kit job")
+        require(config["automatic_kit"] is True and {"automatic_kit","kind","source"}<=set(config)<={"automatic_kit","kind","source","band_hz","reflection_minimax"},"Invalid automatic kit job")
+        require(type(config.get("reflection_minimax",False)) is bool,"Explicit boolean reflection minimax option required")
         standard(config)
         script="automatic_kit_job.py"
     elif "kind" in config:

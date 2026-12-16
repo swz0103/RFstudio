@@ -61,6 +61,7 @@ export function initKitFit(access:Access):()=>void{
  const autoLegend=document.createElement('legend');autoLegend.textContent='自動 Cal Kit（免數值設定）';autoPanel.append(autoLegend);
  const autoNote=document.createElement('p');autoNote.textContent='選擇已獨立校正的原始標準件與類型即可，預設使用全部正頻率點，可明示選定上方元件頻帶；固定 0.01 複數誤差門檻，不會自動縮窄頻帶。結果僅為候選模型；不是正式儀器校正參數。';autoPanel.append(autoNote);
  const autoBand=document.createElement('input');autoBand.type='checkbox';autoBand.id='kitAutomaticSelectedBand';const autoBandLabel=document.createElement('label');autoBandLabel.textContent='使用選定元件頻帶（GHz）';autoBandLabel.append(autoBand);autoPanel.append(autoBandLabel);
+ const autoMinimax=document.createElement('input');autoMinimax.type='checkbox';autoMinimax.id='kitAutomaticMinimax';const autoMinimaxLabel=document.createElement('label');autoMinimaxLabel.textContent='探索反射標準件 minimax（僅訓練資料，較慢）';autoMinimaxLabel.append(autoMinimax);autoPanel.append(autoMinimaxLabel);
  const autoButton=document.createElement('button');autoButton.type='button';autoButton.id='kitAutomaticJob';autoButton.textContent='匯出自動萃取工作檔';autoPanel.append(autoButton);
  const autoStatus=document.createElement('p');autoStatus.id='kitAutomaticStatus';autoStatus.className='notice';autoPanel.append(autoStatus);local.prepend(autoPanel);
  autoButton.onclick=()=>{try{
@@ -70,7 +71,7 @@ export function initKitFit(access:Access):()=>void{
   if(lo!==undefined&&hi!==undefined){validateKitBand(n,lo,hi);if(lo>=hi)throw Error('頻帶起訖值無效');}
   const points=Array.from(n.freqHz).filter(f=>f>0&&(lo===undefined||f>=lo)&&(hi===undefined||f<=hi));
   if(points.length<12)throw Error('至少需要 12 個正頻率點');
-  const job={automatic_kit:true,kind:k,source:localJobSources(access.sources())(source.value,p),...(lo===undefined?{}:{band_hz:[lo,hi]})};
+  const job={automatic_kit:true,kind:k,source:localJobSources(access.sources())(source.value,p),...(autoMinimax.checked?{reflection_minimax:true}:{}),...(lo===undefined?{}:{band_hz:[lo,hi]})};
   download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'automatic-kit-job.json');
   autoStatus.textContent='已匯出。將原始 SnP 與 JSON 放在同一資料夾，執行 python tools/run_rf_job.py automatic-kit-job.json；候選結果 automatic-kit.json 不可當作正式校正值。';
  }catch(e){autoStatus.textContent=(e as Error).message;}};
@@ -82,6 +83,7 @@ export function initKitFit(access:Access):()=>void{
  const batchBand=document.createElement('input');batchBand.type='checkbox';batchBand.id='kitBatchSelectedBand';const batchBandLabel=document.createElement('label');batchBandLabel.textContent='指定整組共同頻帶（GHz）';batchBandLabel.append(batchBand);batchPanel.append(batchBandLabel);
  const batchMin=document.createElement('input'),batchMax=document.createElement('input');for(const [field,key,label] of [[batchMin,'kitBatchMin','Start GHz'],[batchMax,'kitBatchMax','Stop GHz']] as const){field.type='number';field.step='any';field.id=key;field.disabled=true;const item=document.createElement('label');item.textContent=label;item.append(field);batchPanel.append(item);}
  batchBand.onchange=()=>{batchMin.disabled=batchMax.disabled=!batchBand.checked;};
+ const batchMinimax=document.createElement('input');batchMinimax.type='checkbox';batchMinimax.id='kitBatchMinimax';const batchMinimaxLabel=document.createElement('label');batchMinimaxLabel.textContent='探索反射標準件 minimax（僅訓練資料，較慢）';batchMinimaxLabel.append(batchMinimax);batchPanel.append(batchMinimaxLabel);
  const batchButton=document.createElement('button');batchButton.type='button';batchButton.id='kitBatchJob';batchButton.textContent='匯出完整校正套件工作檔';batchPanel.append(batchButton);
  const batchStatus=document.createElement('p');batchStatus.id='kitBatchStatus';batchStatus.className='notice';batchPanel.append(batchStatus);
  let batchSignature='';
@@ -102,7 +104,7 @@ export function initKitFit(access:Access):()=>void{
    const set=new Set(points);common=common===undefined?set:new Set<number>(Array.from(common).filter(f=>set.has(f)));standards[k]=src(id,p);
   }
   if(!common||common.size<12)throw Error('至少需要 12 個完全相同的原始頻點，不允許插值');
-  const job={automatic_kit_batch:true,standards,...(lo===undefined?{}:{band_hz:[lo,hi]})};
+  const job={automatic_kit_batch:true,standards,...(batchMinimax.checked?{reflection_minimax:true}:{}),...(lo===undefined?{}:{band_hz:[lo,hi]})};
   download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'automatic-oslt-job.json');
   batchStatus.textContent='已匯出；共同原始頻點 '+common.size+'。本機執行 python tools/run_rf_job.py automatic-oslt-job.json；候選套件不具正式物理資格。';
  }catch(e){batchStatus.textContent=(e as Error).message;}};

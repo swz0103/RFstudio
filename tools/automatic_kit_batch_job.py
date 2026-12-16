@@ -6,7 +6,7 @@ from calibration_engine import read_network,require
 from auto_kit_batch import batch,export_candidate_kit
 
 def run(config,base,dest):
-    require(isinstance(config,dict) and {"automatic_kit_batch","standards"}<=set(config)<={"automatic_kit_batch","standards","band_hz"} and config["automatic_kit_batch"] is True,
+    require(isinstance(config,dict) and {"automatic_kit_batch","standards"}<=set(config)<={"automatic_kit_batch","standards","band_hz","reflection_minimax"} and config["automatic_kit_batch"] is True,
             "Explicit automatic kit batch required")
     standards=config["standards"]
     require(isinstance(standards,dict) and set(standards) in ({"open","short","load"},{"open","short","load","thru"}),"Exactly OSL or OSLT required")
@@ -35,10 +35,12 @@ def run(config,base,dest):
         common=n.f[ix] if common is None else np.intersect1d(common,n.f[ix],assume_unique=True)
         cases.append(dict(kind=kind,source=source))
     require(len(common)>=12,"At least twelve exactly shared frequencies required; no interpolation")
-    result=batch(cases,base,band=band)
+    require(type(config.get("reflection_minimax",False)) is bool,"Explicit boolean reflection minimax option required")
+    result=batch(cases,base,band=band,_reflection_minimax=config.get("reflection_minimax",False))
     eligible=all(c["status"]=="candidate-pass" for c in result["cases"])
     dest=Path(dest);dest.mkdir(parents=True,exist_ok=False)
     report=dict(**result,physical_qualification=False,requested_band_hz=band,
+                reflection_minimax_requested=config.get("reflection_minimax",False),
                 exact_common_frequency_Hz=common.tolist(),referenceZ0=z,
                 complete_candidate_pass=eligible)
     (dest/"automatic-kit-batch.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")

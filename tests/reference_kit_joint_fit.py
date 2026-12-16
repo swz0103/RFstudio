@@ -295,6 +295,26 @@ with tempfile.TemporaryDirectory() as td:
  assert band_restored["points"]==len(ix) and not band_restored["accepted"]
  assert json.loads((dest/"automatic-kit.json").read_text())==native
  auto_result["packaged_automatic_load"]["selected_band"]=band_restored
+ # Real measured Load: explicitly opt into the alternative objective.
+ # Keep the existing accepted baseline test above; do not lower its gate.
+ refine_path=root/"automatic-refine-job.json";refine_path.write_text(json.dumps(dict(job,band_hz=[1e8,6e9],reflection_minimax=True)))
+ refine_dest=root/"automatic-refine-output"
+ refine_run=subprocess.run([sys.executable,str(package/"run_rf_job.py"),str(refine_path),str(refine_dest)],cwd=root,text=True,capture_output=True)
+ refined=json.loads((refine_dest/"automatic-kit.json").read_text())
+ assert refined["reflection_minimax_requested"] is True and not refined["physical_qualification"]
+ detail=refined["reflection_minimax_comparison"]
+ assert detail["baseline_full_max"]==band_native["maxError"]
+ assert detail["baseline_selection_max"]==band_native["selection_max"]
+ assert detail["final_full_max"]==refined["maxError"]
+ assert (refine_run.returncode==0)==refined["candidate_fit_accepted"],refine_run.stderr
+ assert (refine_dest/"exploratory-model.s1p").exists()==refined["candidate_fit_accepted"]
+ np.testing.assert_array_equal(refined["original_indices"],ix)
+ if detail["selected"]:
+  assert detail["candidate_identifiable"] and refined["fit_objective"]=="minimax-training"
+  assert detail["candidate_selection_max"]<detail["baseline_selection_max"] or band_native["jacobian_rank"]!=band_native["parameter_count"] or not band_native["solver_success"] or band_native["jacobian_rcond"]<np.sqrt(np.finfo(float).eps)
+ else:assert refined["modeled_ri"]==band_native["modeled_ri"]
+ auto_result["packaged_automatic_load"]["minimax_comparison"]=detail
+ print(json.dumps(dict(dataset="Measured automatic Load minimax comparison",**detail)),flush=True)
  # Packaged complete kit job, using the same pinned measured OSLT archives.
  standards={c["kind"]:dict(path=c["source"],sha256=hashlib.sha256((root/c["source"]).read_bytes()).hexdigest())
             for c in auto_cases if not c["source"].startswith(("MISMATCH","OFFSET_SHORT"))}
@@ -317,6 +337,22 @@ with tempfile.TemporaryDirectory() as td:
   np.testing.assert_array_equal(measured.f[np.searchsorted(measured.f,common)],common)
  assert json.loads((kit_dir/"exploratory-kit.json").read_text())["physical_qualification"] is False
  auto_result["packaged_oslt_batch"]=dict(points=len(common),counts=kit_report["counts"])
+ # Test the complete measured kit through the same public native launcher.
+ refine_batch_path=root/"automatic-oslt-refine.json";refine_batch_path.write_text(json.dumps(dict(batch_job,reflection_minimax=True)))
+ refine_batch_dest=root/"automatic-oslt-refine-output"
+ refined_run=subprocess.run([sys.executable,str(package/"run_rf_job.py"),str(refine_batch_path),str(refine_batch_dest)],cwd=root,text=True,capture_output=True)
+ refined_kit=json.loads((refine_batch_dest/"automatic-kit-batch.json").read_text())
+ assert refined_kit["reflection_minimax_requested"] and not refined_kit["physical_qualification"]
+ assert (refined_run.returncode==0)==refined_kit["complete_candidate_pass"],refined_run.stderr
+ assert (refine_batch_dest/"exploratory-kit").exists()==refined_kit["complete_candidate_pass"]
+ assert refined_kit["exact_common_frequency_Hz"]==kit_report["exact_common_frequency_Hz"]
+ for case in refined_kit["cases"]:
+  assert case["status"]!="refused",case
+  if case["kind"]!="thru":
+   detail=case["report"]["reflection_minimax_comparison"]
+   original=next(x["report"] for x in kit_report["cases"] if x["kind"]==case["kind"])
+   assert detail["baseline_full_max"]==original["maxError"]
+ auto_result["packaged_oslt_batch"]["minimax_counts"]=refined_kit["counts"]
  bad_path=root/"automatic-oslt-incomplete.json";bad_path.write_text(json.dumps(dict(batch_job,standards={k:v for k,v in standards.items() if k!="load"})))
  bad_dest=root/"automatic-oslt-incomplete-output"
  bad_run=subprocess.run([sys.executable,str(package/"run_rf_job.py"),str(bad_path),str(bad_dest)],cwd=root,text=True,capture_output=True)

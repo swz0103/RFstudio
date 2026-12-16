@@ -9,7 +9,7 @@ from calibration_engine import read_network,require,write_verified_touchstone
 from auto_characterize_cal_kit import automatic
 
 def run(config,base,destination):
-    require(isinstance(config,dict) and {"automatic_kit","kind","source"}<=set(config)<={"automatic_kit","kind","source","band_hz"}
+    require(isinstance(config,dict) and {"automatic_kit","kind","source"}<=set(config)<={"automatic_kit","kind","source","band_hz","reflection_minimax"}
         and config["automatic_kit"] is True,"Explicit automatic kit job required")
     kind=config["kind"]
     require(kind in ("open","short","load","thru"),"Select standard kind")
@@ -26,7 +26,9 @@ def run(config,base,destination):
             "Explicit band must lie within original SnP coverage")
         selected &= (observed.f>=band[0]) & (observed.f<=band[1])
     require(np.count_nonzero(selected)>=12,"At least 12 original positive frequency points required")
-    report=automatic(kind,path,_band=band)
+    require(type(config.get("reflection_minimax",False)) is bool,"Explicit boolean reflection minimax option required")
+    report=automatic(kind,path,_band=band,_reflection_minimax=config.get("reflection_minimax",False))
+    report["reflection_minimax_requested"]=config.get("reflection_minimax",False)
     report["automatic_requested_band_hz"]=band
     require(report["source_sha256"]==digest,"Source changed during fit")
     require(report["accepted"] is False and report["physical_parameter_status"]=="NOT_INDEPENDENTLY_VALIDATED",
