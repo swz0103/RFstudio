@@ -26,7 +26,8 @@ export function hitGlyphPrimitive(d:Drawing,id:string,p:Point,tolerance:number):
  };
  for(let i=s.glyph.length-1;i>=0;i--){
   const g=s.glyph[i],style=g.style??s.style;
-  if((style?.opacity??1)===0)continue;
+  // SVG applies parent opacity to every primitive, including overrides.
+  if((s.style?.opacity??1)===0||(style?.opacity??1)===0)continue;
   const radius=tolerance+(style?.strokeWidth??2)/2;
   const x=(n:number)=>n*s.width/100,y=(n:number)=>n*s.height/100;
   if(g.kind==="line"){
