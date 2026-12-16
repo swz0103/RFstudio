@@ -130,6 +130,18 @@ function metadata(png){
   const [drawing]=await Promise.all([page.waitForEvent('download'),panel.locator('[data-save]').click()]);
   const saved=JSON.parse(await readFile(await drawing.path(),'utf8'));
   assert.equal(saved.shapes.length,3);assert.equal(new Set(saved.shapes.map(s=>s.id)).size,3);
+  const [library]=await Promise.all([page.waitForEvent('download'),panel.locator('[data-libraryexport]').click()]);
+  assert.equal(library.suggestedFilename(),'assemblies.rflibrary');
+  const lib=await readFile(await library.path());
+  assert.equal(JSON.parse(lib.toString('utf8')).assemblies[0].name,'Reusable filter');
+  await panel.locator('[data-librarysave]').click();
+  await panel.locator('[data-assemblyremove]').click();
+  await panel.locator('[data-libraryload]').click();
+  assert.equal(await panel.locator('[data-assemblypick] option[value="Reusable filter"]').count(),1);
+  await panel.locator('[data-assemblypick]').selectOption('Reusable filter');
+  await panel.locator('[data-assemblyremove]').click();
+  await panel.locator('[data-libraryimport]').setInputFiles({name:'assemblies.rflibrary',mimeType:'application/json',buffer:lib});
+  await panel.locator('[data-assemblypick] option[value="Reusable filter"]').waitFor({state:'attached'});
   assert.deepEqual(errors,[]);
   console.log('PASS: Visio PNG resolution/DPI, white/transparent background, clean-document export, invalid size refusal');
  }finally{await browser.close();}

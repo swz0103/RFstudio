@@ -597,3 +597,14 @@ test('portable native assemblies preserve internal wiring and fresh IDs without 
  assert.throws(()=>parseAssembly(JSON.stringify({...a,version:2})));
  assert.throws(()=>parseAssembly(JSON.stringify({...a,drawing:{version:1,shapes:[],connectors:[]}})));
 });
+
+test('assembly library validates every entry, duplicate names and total capacity',()=>{
+ const {captureAssembly,serializeAssemblyLibrary,parseAssemblyLibrary}=require('../build/packages/rf-visio/assembly.js');
+ const d=addShape(emptyDrawing(),{id:'a',kind:'filter',x:10,y:20,width:30,height:20,label:'a'});
+ const a=captureAssembly(d,['a'],'Filter'),b=captureAssembly(d,['a'],'Second');
+ assert.deepEqual(parseAssemblyLibrary(serializeAssemblyLibrary([a,b])),{version:1,assemblies:[a,b]});
+ assert.deepEqual(parseAssemblyLibrary(serializeAssemblyLibrary([])),{version:1,assemblies:[]});
+ assert.throws(()=>serializeAssemblyLibrary([a,a]));
+ assert.throws(()=>parseAssemblyLibrary(JSON.stringify({version:1,assemblies:[a,{...b,version:2}]})));
+ assert.throws(()=>parseAssemblyLibrary(JSON.stringify({version:1,assemblies:Array.from({length:65},(_,i)=>({...a,name:String(i)}))})));
+});

@@ -33,3 +33,18 @@ export function insertAssembly(d:Drawing,a:Assembly,newId:()=>string,x=40,y=40){
  const minX=Math.min(...drawing.shapes.map(s=>s.x)),minY=Math.min(...drawing.shapes.map(s=>s.y));
  return pasteSelection(d,drawing,newId,x-minX,y-minY);
 }
+
+export const MAX_LIBRARY_BYTES=4_000_000,MAX_ASSEMBLIES=64;
+export type AssemblyLibrary={version:1;assemblies:Assembly[]};
+/** Validate all templates before replacing the live library. */
+export function parseAssemblyLibrary(json:string):AssemblyLibrary{
+ if(json.length>MAX_LIBRARY_BYTES||new TextEncoder().encode(json).length>MAX_LIBRARY_BYTES)throw Error("Assembly library too large");
+ const v=JSON.parse(json);
+ if(!v||v.version!==1||Object.keys(v).sort().join(",")!=="assemblies,version"||!Array.isArray(v.assemblies)||v.assemblies.length>MAX_ASSEMBLIES)throw Error("Invalid assembly library");
+ const assemblies:Assembly[]=v.assemblies.map((a:unknown)=>parseAssembly(JSON.stringify(a)));
+ if(new Set(assemblies.map(a=>a.name)).size!==assemblies.length)throw Error("Duplicate assembly name");
+ return {version:1,assemblies};
+}
+export function serializeAssemblyLibrary(assemblies:readonly Assembly[]):string{
+ const json=JSON.stringify({version:1,assemblies});parseAssemblyLibrary(json);return json;
+}
