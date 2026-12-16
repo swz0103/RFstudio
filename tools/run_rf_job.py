@@ -88,6 +88,10 @@ def validate_sources(config,folder):
         c=config["solt"]
         require(isinstance(c,dict) and c.get("method")=="solt" and c.get("reflect_input")=="separate-s1p" and c.get("candidate_reflect_order")==["open","short","load"],"Explicit OSL separate-S1P SOLT required")
         require(not any(k in c for k in ("candidate_kit","candidate_port2_directory","candidate_shared_port_evidence","known","measured")),"No external candidate override")
+        if "maximum_model_delta" in c:
+            import math
+            limit=c["maximum_model_delta"]
+            require(type(limit) in (int,float) and math.isfinite(limit) and limit>0,"Explicit positive model impact tolerance required")
         calibration(c)
         script="automatic_solt_job.py"
     elif "calibration" in config:

@@ -139,6 +139,18 @@ def run(folder):
         points=len(f),maximum_residual=quality["max_finite_magnitude"],
         stress_limit=gate_limit,accepted=int(expected_mask.sum()),
         coefficients_unchanged=True,physical_qualification=False)),flush=True)
+    # Actual measured cross-method networks exercise the sensitivity gate.
+    # This is a gate boundary regression, not a physical uncertainty claim.
+    from auto_kit_batch import model_impact
+    impact=model_impact(actual[valid],ref[valid])
+    independent=np.abs(actual.s[valid]-ref.s[valid])
+    assert impact["maximum"]==float(independent.max()) and impact["maximum"]>0
+    np.testing.assert_array_equal(impact["per_frequency_maximum"],independent.max(axis=(1,2)))
+    np.testing.assert_array_equal(impact["element_maximum"],independent.max(axis=0))
+    assert impact["full_pass"] is None and model_impact(actual[valid],ref[valid],impact["maximum"])["full_pass"]
+    refused=model_impact(actual[valid],ref[valid],impact["maximum"]/2)
+    assert refused["full_pass"] is False
+    np.testing.assert_array_equal(refused["valid"],independent.max(axis=(1,2))<=impact["maximum"]/2)
     delta=abs(actual.s[valid]-ref.s[valid])
     result=dict(source="Hatab PCB microstrip physical measurements",
         revision=REV,files=metadata,lengths_m=LENGTHS.tolist(),points=len(f),
@@ -167,6 +179,7 @@ def run(folder):
         known_reflect_pairs=[[pin(x) for x in cfg["known_reflect_pairs"][i]] for i in order],
         measured_reflect_pairs=[[pin(x) for x in cfg["measured_reflect_pairs"][i]] for i in order],
         known_thrus=[pin(cfg["known_thrus"][0])],measured_thrus=[pin(cfg["measured_thrus"][0])])
+    cfg_auto["maximum_model_delta"]=.01 # Explicit regression-only model sensitivity limit.
     job=dict(automatic_solt=True,solt=cfg_auto)
     assert validate_sources(job,folder)=="automatic_solt_job.py"
     package=stage(folder/"automatic-solt-package")
@@ -182,6 +195,15 @@ def run(folder):
     np.testing.assert_array_equal(original.f,expected.f)
     np.testing.assert_allclose(original.s,expected.s,rtol=1e-10,atol=1e-12)
     assert not (dest/"comparison"/"exploratory-model-corrected.s2p").exists() or summary["status"]=="comparison-complete"
+    if "model_impact" in summary:
+        import csv
+        impact=summary["model_impact"]
+        with (dest/"comparison"/"model-impact.csv").open(newline="",encoding="utf-8") as file:
+            rows=list(csv.DictReader(file))
+        assert len(rows)==len(original.f)
+        assert [float(row["maximum"]) for row in rows]==impact["per_frequency_maximum"]
+        assert [row["within_model_impact_limit"]=="True" for row in rows]==impact["valid"]
+        if not impact["full_pass"]:assert summary["status"]=="model-impact-refused"
     result["automatic_solt_workflow"]=summary
     # SOLR uses only a predeclared approximate reciprocal transmission
     # phase, not the TUG-characterized Thru definition. The 8.5 mm

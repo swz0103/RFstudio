@@ -6,6 +6,7 @@ Only type and file are supplied to the solver. No physical qualification
 is inferred from fit residuals. Use independently characterized inputs.
 """
 import argparse
+import csv
 import json
 from pathlib import Path
 import numpy as np
@@ -83,6 +84,23 @@ def export_candidate_kit(result, destination):
                   out,indent=2,allow_nan=False)
 
 
+def model_impact(baseline, modeled, maximum=None):
+    """Complex S model sensitivity, not physical accuracy or uncertainty."""
+    require(np.array_equal(baseline.f,modeled.f) and np.array_equal(baseline.z0,modeled.z0)
+            and baseline.s.shape==modeled.s.shape and len(baseline.f)>0,"Model impact grid mismatch")
+    delta=np.abs(baseline.s-modeled.s)
+    require(np.isfinite(delta).all(),"Nonfinite SOLT difference")
+    if maximum is not None:
+        require(type(maximum) in (float,int) and np.isfinite(maximum) and maximum>0,"Explicit positive model impact tolerance required")
+    per_frequency=delta.max(axis=(1,2))
+    return dict(maximum_allowed=maximum,gate_enabled=maximum is not None,
+                full_pass=None if maximum is None else bool(np.all(per_frequency<=maximum)),
+                valid=None if maximum is None else (per_frequency<=maximum).tolist(),
+                per_frequency_maximum=per_frequency.tolist(),
+                element_maximum=delta.max(axis=0).tolist(),
+                element_rms=np.sqrt(np.mean(delta**2,axis=0)).tolist(),
+                maximum=float(delta.max()))
+
 def compare_solt_models(config, candidate_directory, output_directory, base_dir=None):
     """Compare two mature SOLT solves; candidate models are not qualified.
 
@@ -117,16 +135,25 @@ def compare_solt_models(config, candidate_directory, output_directory, base_dir=
     require(br["original_indices"]==mr["original_indices"],"SOLT original index mismatch")
     require(all(br["source_sha256"].get(k)==mr["source_sha256"].get(k) for k in br["source_sha256"] if not k.startswith("known")), "Measured inputs changed between SOLT solves")
     delta=np.abs(baseline.s-modeled.s)
-    require(np.isfinite(delta).all(),"Nonfinite SOLT difference")
+    impact=model_impact(baseline,modeled,config.get("maximum_model_delta"))
     output_directory=Path(output_directory)
     output_directory.mkdir(parents=True,exist_ok=False)
     report=dict(physical_qualification=False,scope="Model sensitivity versus characterized data-based SOLT, not independent DUT accuracy",
                 frequency_Hz=baseline.f.tolist(),max_abs_delta=float(delta.max()),
-                element_abs_delta=delta.tolist(),baseline=br,candidate=mr)
+                element_abs_delta=delta.tolist(),model_impact=impact,baseline=br,candidate=mr)
     with (output_directory/"solt-model-comparison.json").open("x",encoding="utf-8") as out:
         json.dump(report,out,indent=2,allow_nan=False)
+    with (output_directory/"model-impact.csv").open("x",encoding="utf-8",newline="") as out:
+        w=csv.writer(out)
+        w.writerow(["original_index","frequency_Hz","abs_delta_S11","abs_delta_S21","abs_delta_S12","abs_delta_S22","maximum","within_model_impact_limit"])
+        for i,row in enumerate(delta):
+            w.writerow([br["original_indices"][i],float(baseline.f[i]),row[0,0],row[1,0],row[0,1],row[1,1],
+                        impact["per_frequency_maximum"][i],"" if impact["valid"] is None else impact["valid"][i]])
     exports={}
     for name,network,details in (("data-based-corrected",baseline,br),("exploratory-model-corrected",modeled,mr)):
+        if name=="exploratory-model-corrected" and impact["full_pass"] is False:
+            exports[name]=dict(status="refused",reason="Explicit model impact tolerance exceeded")
+            continue
         verification=details.get("verification")
         if verification is not None and not verification["full_pass"]:
             exports[name]=dict(status="refused",reason="Independent DUT verification failed")

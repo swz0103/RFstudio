@@ -22,6 +22,9 @@ def run(job,base,dest):
     require(dut.f[0]<=band[0]<band[1]<=dut.f[-1],"Requested band outside DUT grid")
     selected=dut.f[(dut.f>=band[0])&(dut.f<=band[1])]
     require(len(selected)>=12,"At least twelve original DUT points required")
+    if "maximum_model_delta" in c:
+        limit=c["maximum_model_delta"]
+        require(type(limit) in (float,int) and np.isfinite(limit) and limit>0,"Explicit positive model impact tolerance required")
     c=dict(c,band_hz=band)
     # First solve and record the original data-based calibration. A model
     # rejection must never erase the independently eligible baseline.
@@ -55,7 +58,8 @@ def run(job,base,dest):
             export_candidate_kit(result,dest/f"port{port}")
         report=compare_solt_models(dict(c,candidate_port2_directory=str(dest/"port2")),dest/"port1",dest/"comparison",base)
         accepted=report["exports"]["exploratory-model-corrected"]["status"]=="exported"
-        write("automatic-solt-summary.json",dict(status,status="comparison-complete" if accepted else "model-verification-refused",maximum_model_delta=report["max_abs_delta"]))
+        reason="comparison-complete" if accepted else ("model-impact-refused" if report["model_impact"]["full_pass"] is False else "model-verification-refused")
+        write("automatic-solt-summary.json",dict(status,status=reason,maximum_model_delta=report["max_abs_delta"],model_impact=report["model_impact"]))
         return accepted
     except (ValueError,RuntimeError,OSError,np.linalg.LinAlgError,FloatingPointError) as exc:
         write("automatic-solt-summary.json",dict(status,status="comparison-refused",reason=str(exc)));return False
