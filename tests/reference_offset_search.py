@@ -48,9 +48,11 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         page.wait_for_function("!document.querySelector('#kitComparison').disabled && !document.querySelector('main > .bar').inert")
         assert 'uniqueness not established' in page.locator('#kitSearchStatus').text_content()
         assert page.locator('#kitModelExport').is_enabled()==report[kind]['fit']['accepted']
-        with page.expect_download(timeout=60000) as info:page.locator('#kitSearchExport').click()
+        assert page.locator('#kitSearchExport').count()==0
+        with page.expect_download(timeout=60000) as info:page.locator('#kitExport').click()
         diagnostic=json.loads(Path(info.value.path()).read_text())
-        assert diagnostic['sourceSha256']==report[kind]['sha256'] and diagnostic['fit']['maxError']<=diagnostic['searchEvidence']['fixedBaseline']['maxError']+1e-12
+        assert diagnostic['sourceSha256']==report[kind]['sha256'] and diagnostic['maxError']<=diagnostic['searchEvidence']['fixedBaseline']['maxError']+1e-12
+        assert abs(diagnostic['maxError']-report[kind]['fit']['maxError'])<1e-9
         with page.expect_download(timeout=60000) as info:page.locator('#kitComparison').click()
         import csv,io
         rows=list(csv.DictReader(io.StringIO(Path(info.value.path()).read_text(encoding='utf-8-sig'))));assert len(rows)==26
