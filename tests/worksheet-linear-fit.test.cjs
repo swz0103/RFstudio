@@ -8,5 +8,11 @@ test('NIST Norris measured linear regression agrees with certified coefficients 
  assert.equal(q.count,36);assert.ok(Math.abs(q.intercept-(-0.262323073774029))<1e-10);
  assert.ok(Math.abs(q.slope-1.00211681802045)<1e-12);assert.ok(Math.abs(q.rSquared-0.999993745883712)<1e-12);
  assert.ok(Math.abs(q.residualSD-0.884796396144373)<1e-10);assert.equal(JSON.stringify(t),before);
+ assert.ok(Math.abs(q.interceptSE-0.232818234301152)<1e-10);
+ assert.ok(Math.abs(q.slopeSE-0.000429796848199937)<1e-13);
+ assert.ok(Math.abs(q.anova.ssRegression-4255954.13232369)<1e-6);
+ assert.ok(Math.abs(q.anova.ssResidual-26.6173985294224)<1e-8);
+ assert.equal(q.anova.dfResidual,34);
+ assert.ok(Math.abs(q.anova.fStatistic-5436385.54079785)<1e-4);
  assert.equal(q.rows.length,36);assert.equal(q.rows[0].length,4);
 });

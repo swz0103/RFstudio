@@ -508,3 +508,25 @@ export function editPolylineNode(d:Drawing,id:string,index:number,p:{x:number;y:
  const glyph=points.slice(1).map((b,i)=>({...s.glyph![i],kind:'line' as const,x1:points[i].x,y1:points[i].y,x2:b.x,y2:b.y}));
  return setCustomGlyph(d,id,glyph);
 }
+
+/** Split a selected outgoing segment at its midpoint, preserving edge appearance. */
+export function insertPolylineVertex(d:Drawing,id:string,index:number):Drawing{
+ const s=d.shapes.find(q=>q.id===id),path=s&&polylineNodes(s);
+ if(!s||s.locked||s.hidden||!path||!Number.isInteger(index)||index<0||index>=s.glyph!.length||s.glyph!.length>=128)throw Error('Select a segment; path limit 128 edges');
+ const edge=s.glyph![index];if(edge.kind!=='line')throw Error('Invalid vector segment');
+ const x=(edge.x1+edge.x2)/2,y=(edge.y1+edge.y2)/2;
+ return setCustomGlyph(d,id,[...s.glyph!.slice(0,index),{...edge,x2:x,y2:y},{...edge,x1:x,y1:y},...s.glyph!.slice(index+1)]);
+}
+/** Remove a vertex, joining adjacent edges only if their styles match. */
+export function deletePolylineVertex(d:Drawing,id:string,index:number):Drawing{
+ const s=d.shapes.find(q=>q.id===id),path=s&&polylineNodes(s);
+ if(!s||s.locked||s.hidden||!path||!Number.isInteger(index)||index<0||index>=path.points.length||path.points.length<=(path.closed?3:2))throw Error('Cannot remove this vertex');
+ const edges=s.glyph!;
+ if(!path.closed&&index===0)return setCustomGlyph(d,id,edges.slice(1));
+ if(!path.closed&&index===path.points.length-1)return setCustomGlyph(d,id,edges.slice(0,-1));
+ const prev=(index+edges.length-1)%edges.length,a=edges[prev],b=edges[index];
+ if(a.kind!=='line'||b.kind!=='line'||JSON.stringify(a.style??null)!==JSON.stringify(b.style??null))throw Error('Adjacent segment styles differ; unify them before deleting the vertex');
+ const joined={...a,x2:b.x2,y2:b.y2};
+ if(index===0)return setCustomGlyph(d,id,[...edges.slice(1,-1),joined]);
+ return setCustomGlyph(d,id,[...edges.slice(0,prev),joined,...edges.slice(index+1)]);
+}

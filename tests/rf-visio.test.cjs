@@ -871,3 +871,12 @@ test('editing a closed polyline vertex preserves connected edges and undoable im
  assert.deepEqual(polylineNodes(d.shapes[0]).points[0],{x:0,y:0});
  assert.throws(()=>editPolylineNode(d,'path',0,{x:100,y:0}));
 });
+
+test('vector topology edit splits and rejoins an edge without losing closed path or source geometry',()=>{
+ const {addPolyline,polylineNodes,insertPolylineVertex,deletePolylineVertex}=require('../build/packages/rf-visio/drawing.js');
+ const d=addPolyline(emptyDrawing(),'p',[{x:0,y:0},{x:100,y:0},{x:100,y:100}],true);
+ const next=insertPolylineVertex(d,'p',0);assert.deepEqual(polylineNodes(next.shapes[0]).points[1],{x:50,y:0});
+ assert.deepEqual(deletePolylineVertex(next,'p',1),d);assert.equal(polylineNodes(next.shapes[0]).closed,true);
+ const last=insertPolylineVertex(d,'p',2);assert.deepEqual(deletePolylineVertex(last,'p',3),d);
+ assert.throws(()=>deletePolylineVertex(d,'p',0));
+});

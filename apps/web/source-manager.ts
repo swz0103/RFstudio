@@ -73,7 +73,7 @@ export class SourceManager {
    const fit=el('details');fit.append(el('summary','線性擬合（最小平方法）'));
    const fx=col('擬合 X 欄'),fy=col('擬合 Y 欄');fy.selectedIndex=Math.min(1,t.columns.length-1);
    const fitButton=button('擬合並建立結果工作表',()=>this.actions.fitWorksheet(f.id,s.sheet,Number(fx.value),Number(fy.value)));
-   const fitStatus=el('p'),fitChart=el('div'),residualChart=el('div');
+   const fitStatus=el('p'),fitChart=el('div'),residualChart=el('div'),fitStatistics=el('div');
    const previewFit=button('預覽擬合及殘差',()=>{try{const x=Number(fx.value),y=Number(fy.value),q=fitLinearWorksheet(t,x,y),n=t.columns.length;
     const valid=q.rows.filter(r=>r[n]!=null&&r[n+1]!=null),base={xLabel:t.columns[x],yLabel:t.columns[y]};
     const observed:Curve={...base,id:'observed',name:'原始數據',color:'#315d89',display:'points',symbol:'circle',points:valid.map(r=>({x:r[x]!,y:r[y]!}))};
@@ -81,10 +81,15 @@ export class SourceManager {
     const residual:Curve={xLabel:t.columns[x],yLabel:'Residual',id:'residual',name:'殘差',color:'#16835d',display:'points',symbol:'circle',points:valid.map(r=>({x:r[x]!,y:r[n+1]!}))};
     const plot=(id:string,title:string):Plot=>({id,title,kind:'xy',grid:'z',traces:[],markers:[]});
     fitChart.innerHTML=renderPlot(plot('worksheet-fit','原始數據與線性擬合'),[observed,predicted]);residualChart.innerHTML=renderPlot(plot('worksheet-residual','擬合殘差'),[residual]);
+    const stats=el('table'),head=stats.createTHead().insertRow();for(const title of ['參數','估計值','標準誤'])head.append(el('th',title));const body=stats.createTBody(),fmt=(v:number|null)=>v===null?'—':v.toPrecision(9);
+    for(const [name,value,se] of [['截距 a',q.intercept,q.interceptSE],['斜率 b',q.slope,q.slopeSE]] as const){const row=body.insertRow();for(const v of [name,fmt(value),fmt(se)])row.insertCell().textContent=v;}
+    const an=el('table'),ah=an.createTHead().insertRow();for(const label of ['變異來源','自由度','平方和','均方','F'])ah.append(el('th',label));const ab=an.createTBody(),v=q.anova;
+    for(const [label,df,ss,ms,F] of [['迴歸',v.dfRegression,v.ssRegression,v.ssRegression,v.fStatistic],['殘差',v.dfResidual,v.ssResidual,v.mse,null],['總和',v.dfTotal,v.ssTotal,null,null]] as const){const row=ab.insertRow();for(const cell of [label,String(df),fmt(ss),fmt(ms),fmt(F)])row.insertCell().textContent=cell;}
+    fitStatistics.replaceChildren(stats,an,el('small','標準誤與 F 統計量採一般最小平方法假設；請自行檢查殘差獨立性與等變異性。'));
     fitStatus.textContent='a = '+q.intercept.toPrecision(8)+'；b = '+q.slope.toPrecision(8)+'；R² = '+(q.rSquared?.toPrecision(8)??'未定義')+'；殘差 SD = '+(q.residualSD?.toPrecision(8)??'未定義')+'；有效 '+q.count+' 筆。';
-   }catch(e){fitChart.replaceChildren();residualChart.replaceChildren();fitStatus.textContent=String(e);}});
-   const fitReady=()=>{fitButton.disabled=previewFit.disabled=fx.value===fy.value;fitChart.replaceChildren();residualChart.replaceChildren();fitStatus.textContent='';};fx.onchange=fy.onchange=fitReady;fitReady();
-   const fitFields=el('div');fitFields.className='tool-row';fitFields.append('X',fx,'Y',fy,previewFit,fitButton);fit.append(fitFields,el('p','模型 y = a + bx；只使用有效的 X/Y 成對數據。輸出原始資料、擬合值與殘差，不外推。'),fitStatus,fitChart,residualChart);section.append(fit);
+   }catch(e){fitChart.replaceChildren();residualChart.replaceChildren();fitStatistics.replaceChildren();fitStatus.textContent=String(e);}});
+   const fitReady=()=>{fitButton.disabled=previewFit.disabled=fx.value===fy.value;fitChart.replaceChildren();residualChart.replaceChildren();fitStatistics.replaceChildren();fitStatus.textContent='';};fx.onchange=fy.onchange=fitReady;fitReady();
+   const fitFields=el('div');fitFields.className='tool-row';fitFields.append('X',fx,'Y',fy,previewFit,fitButton);fit.append(fitFields,el('p','模型 y = a + bx；只使用有效的 X/Y 成對數據。輸出原始資料、擬合值與殘差，不外推。'),fitStatus,fitStatistics,fitChart,residualChart);section.append(fit);
    const count=50,total=Math.max(1,Math.ceil(t.rows.length/count));this.worksheetPage=Math.min(this.worksheetPage,total-1);
    const pager=el('div');pager.className='tool-row';const info=el('span');const wrap=el('div');wrap.className='source-table';wrap.tabIndex=0;
    const table=el('table'),head=el('thead'),hr=el('tr');hr.append(el('th','列'));for(const name of t.columns)hr.append(el('th',name));head.append(hr);const body=el('tbody');table.append(head,body);wrap.append(table);

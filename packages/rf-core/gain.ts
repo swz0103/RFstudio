@@ -1,4 +1,4 @@
-import {type Complex,assertComplex,sub,mul,div,scale,conjugate,magnitude} from './complex';
+import {type Complex,assertComplex,add,sub,mul,div,scale,conjugate,magnitude} from './complex';
 import type {ComplexMatrix} from './matrix';
 import {twoPortStability} from './stability';
 
@@ -62,4 +62,21 @@ export function stabilityBoundary(s:ComplexMatrix,plane:'source'|'load'):Stabili
  const center=div(conjugate(c),{re:D,im:0}),radius=magnitude(cross)/Math.abs(D);
  if(!Number.isFinite(radius)||radius===0)throw Error('邊界半徑超出可表示範圍');
  return {kind:'circle',center,radius,stableInside:D<0};
+}
+
+/** One-sided conjugate match with the opposite termination held fixed.
+ * Standard loaded two-port reflection formula. Not a simultaneous match or stability proof.
+ * Reference: Pozar, Microwave Engineering, amplifier gain and stability. */
+export function conjugateTermination(s:ComplexMatrix,side:'source'|'load',fixed:Complex){
+ check(s);assertComplex(fixed);if(magnitude(fixed)>=1)throw Error('固定終端必須在開放單位圓內');
+ if(side!=='source'&&side!=='load')throw Error('無效終端');
+ const [[a,b],[c,d]]=s,other=side==='source'?d:a,base=side==='source'?a:d,feedback=mul(other,fixed),den=sub(one,feedback);
+ if(magnitude(den)<=1e-12*Math.max(1,magnitude(feedback)))throw Error('終端反射計算近奇異');
+ const gamma=conjugate(add(base,div(mul(mul(b,c),fixed),den)));
+ if(magnitude(gamma)>=1)throw Error('不存在開放單位圓內的被動共軛終端');
+ return gamma;
+}
+export function terminationImpedance(gamma:Complex,z0:number):Complex{
+ assertComplex(gamma);if(!Number.isFinite(z0)||z0<=0||magnitude(gamma)>=1)throw Error('無效被動終端或參考阻抗');
+ return scale(div(add(one,gamma),sub(one,gamma)),z0);
 }

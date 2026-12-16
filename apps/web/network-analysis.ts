@@ -15,7 +15,7 @@ import {type Source,sourceLabel} from '../../packages/model/source';
 import type {ParsedView} from '../../packages/model/dataset';
 import {sampleScattering,sampleNetworkMatrix,mixedModeFourPort,reorderFourPort} from '../../packages/rf-core/network-matrix';
 import {twoPortStability} from '../../packages/rf-core/stability';
-import {twoPortGain,stabilityBoundary,transducerGain} from '../../packages/rf-core/gain';
+import {twoPortGain,stabilityBoundary,transducerGain,conjugateTermination,terminationImpedance} from '../../packages/rf-core/gain';
 import {stabilityChart} from '../../packages/chart/stability-chart';
 import {scatteringToAbcd} from '../../packages/rf-core/two-port';
 import {csvCell} from '../../packages/format/csv';
@@ -63,6 +63,15 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
    if(performance.now()-last>=16){matchStatus.textContent=matched.points.length+' / '+n.freqHz.length;await new Promise<void>(r=>setTimeout(r,0));if(token!==matchRevision)return;last=performance.now();}}
   if(token!==matchRevision)return;matched.name=n.z0[0].re+' Ω 匹配 GT';const p:Plot={id:'matching-gt',title:'Transducer Gain',kind:'xy',grid:'z',traces:[],markers:[]};matchChart.innerHTML=renderPlot(p,[matched,tuned]);matchStatus.textContent='有效 '+valid+' / '+n.freqHz.length+' 點；無效 '+invalid+'；無條件穩定判據符合 '+unconditional+' 點。零增益（−∞ dB）留空，不補值。';
  }catch(e){if(token===matchRevision)matchStatus.textContent=String(e);}});
+ const matchAt=document.createElement('p'),suggestSource=document.createElement('button'),suggestLoad=document.createElement('button');suggestSource.type=suggestLoad.type='button';suggestSource.textContent='依目前頻點共軛匹配源端';suggestLoad.textContent='依目前頻點共軛匹配負載端';matchFields.after(suggestSource,suggestLoad,matchAt);
+ const suggest=(side:'source'|'load')=>{try{
+  const n=access.lookup(source.value)?.net,index=Number(sample.value);if(!n||n.ports!==2||!Number.isInteger(index)||index<0||index>=n.freqHz.length)throw Error('請選擇有效二埠頻點');
+  const q=sampleScattering(n,index),fixed=side==='source'?{re:glR.valueAsNumber,im:glI.valueAsNumber}:{re:gsR.valueAsNumber,im:gsI.valueAsNumber};
+  const gamma=conjugateTermination(q.value,side,fixed),imp=terminationImpedance(gamma,q.z0),gs=side==='source'?gamma:fixed,gl=side==='load'?gamma:fixed,gt=transducerGain(q.value,gs,gl),criteria=twoPortStability(q.value).verdict;
+  const [re,im]=side==='source'?[gsR,gsI]:[glR,glI];re.value=String(gamma.re);im.value=String(gamma.im);clearMatching();matchAt.textContent=(n.freqHz.at(index)!/1e9)+' GHz；目標 Z = '+imp.re.toPrecision(6)+(imp.im<0?' − j':' + j')+Math.abs(imp.im).toPrecision(6)+' Ω；GT = '+(gt>0?(10*Math.log10(gt)).toPrecision(6)+' dB':'−∞ dB')+'；'+(criteria==='criteria-met'?'此頻點符合無條件穩定判據':'穩定性未確立')+'。固定另一端，非同時共軛匹配。按計算全頻 GT 比較。';
+ }catch(e){matchAt.textContent=String(e);}};
+ suggestSource.onclick=()=>suggest('source');suggestLoad.onclick=()=>suggest('load');
+ for(const q of [gsR,gsI,glR,glI])q.addEventListener('input',()=>{matchAt.textContent='';});source.addEventListener('change',()=>{matchAt.textContent='';});sample.addEventListener('input',()=>{matchAt.textContent='';});matchReset.addEventListener('click',()=>{matchAt.textContent='';});
  const renormPanel=document.createElement('section'),renormPreview=document.createElement('button');renormPreview.type='button';renormPreview.textContent='計算並比較阻抗正規化結果';renormPanel.append(renormPreview);
  const renormElement=document.createElement('select');renormElement.setAttribute('aria-label','阻抗正規化 S 參數');
  const renormMode=document.createElement('select');renormMode.setAttribute('aria-label','阻抗正規化圖表');for(const [v,label] of [['db','Magnitude (dB)'],['phase','Phase (°)'],['smith','Smith Chart']])renormMode.append(new Option(label,v));

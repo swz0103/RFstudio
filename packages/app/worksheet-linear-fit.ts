@@ -17,8 +17,15 @@ export function fitLinearWorksheet(t:DatasetView,x:number,y:number){
  const residuals=pairs.map(p=>p[1]-predict(p[0])),sse=sum(residuals.map(v=>v*v)),sst=sum(pairs.map(p=>(p[1]-my)**2));
  if(!Number.isFinite(sse)||!Number.isFinite(sst))throw Error('殘差統計超出可表示範圍');
  const residualSD=count>2?Math.sqrt(sse/(count-2)):null,rSquared=sst>0?1-sse/sst:null;
+ // Standard OLS coefficient errors and one-predictor ANOVA; no claim of
+ // independent/homoscedastic residuals unless the user verifies assumptions.
+ const slopeSE=residualSD===null?null:residualSD/sx/Math.sqrt(sxx);
+ const interceptSE=residualSD===null?null:residualSD*Math.hypot(1/Math.sqrt(count),mx/sx/Math.sqrt(sxx));
+ const ssRegression=sy?sum(pairs.map(p=>((predict(p[0])-my)**2))):0;
+ const mse=count>2?sse/(count-2):null,fStatistic=mse!==null&&mse>0?ssRegression/mse:null;
+ if([slopeSE,interceptSE,ssRegression,fStatistic].some(v=>v!==null&&!Number.isFinite(v)))throw Error('統計值超出可表示範圍');
  const prefix=t.columns[y]+' [OLS a='+intercept.toPrecision(12)+' b='+slope.toPrecision(12)+']',columns=[...t.columns,prefix+' fit',prefix+' residual'];
  if(new Set(columns).size!==columns.length)throw Error('擬合欄名重複');
  const rows=t.rows.map(r=>{const a=r[x],b=r[y];if(a==null||b==null||!Number.isFinite(a)||!Number.isFinite(b))return [...r,null,null];const p=predict(a),e=b-p;if(!Number.isFinite(p)||!Number.isFinite(e))throw Error('無效擬合值');return [...r,p,e];});
- return {columns,rows,missing:t.rows.length-count,count,slope,intercept,rSquared,residualSD};
+ return {columns,rows,missing:t.rows.length-count,count,slope,intercept,rSquared,residualSD,slopeSE,interceptSE,anova:{ssRegression,ssResidual:sse,ssTotal:sst,dfRegression:1,dfResidual:count-2,dfTotal:count-1,mse,fStatistic}};
 }
