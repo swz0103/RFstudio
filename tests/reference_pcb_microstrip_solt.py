@@ -390,7 +390,7 @@ def run(folder):
     # Known reflect characterization and phase estimate remain derived
     # references with explicitly declared scope, not independent hardware.
     from playwright.sync_api import sync_playwright
-    import os,subprocess
+    import os
     inputs=[Path(p) for pair in measured_pairs+known_pairs for p in pair]
     inputs += [folder/"srm_line.s2p",folder/"dut_stepline.s2p",Path(guess_path)]
     def digest(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
