@@ -188,8 +188,14 @@ def compare_solt_models(config, candidate_directory, output_directory, base_dir=
         known_reflect_pairs=[[first[k],second[k]] for k in roles],
         known_thrus=[first["thru"]],
         known_standard_evidence="Exploratory fitted models; "+(config.get("candidate_shared_port_evidence") or "Explicit separate per-port kit assignments"))
-    baseline,br=solve(config,base_dir)
+    return compare_solt_configurations(config,candidate,output_directory,base_dir)
+
+
+def compare_solt_configurations(config,candidate,output_directory,base_dir=None,*,hybrid=False,baseline_result=None):
+    """Compare explicit known-standard substitutions; never select using DUT errors."""
+    baseline,br=solve(config,base_dir) if baseline_result is None else baseline_result
     modeled,mr=solve(candidate,base_dir)
+    candidate_name="exploratory-hybrid-corrected" if hybrid else "exploratory-model-corrected"
     require(np.array_equal(baseline.f,modeled.f) and np.array_equal(baseline.z0,modeled.z0),
             "SOLT comparison grid mismatch")
     require(all(br["valid"]) and all(mr["valid"]),"Invalid SOLT frequencies")
@@ -199,7 +205,7 @@ def compare_solt_models(config, candidate_directory, output_directory, base_dir=
     impact=model_impact(baseline,modeled,config.get("maximum_model_delta"))
     output_directory=Path(output_directory)
     output_directory.mkdir(parents=True,exist_ok=False)
-    report=dict(physical_qualification=False,scope="Model sensitivity versus characterized data-based SOLT, not independent DUT accuracy",
+    report=dict(physical_qualification=False,hybrid=hybrid,scope="Model sensitivity versus characterized data-based SOLT, not independent DUT accuracy",
                 frequency_Hz=baseline.f.tolist(),max_abs_delta=float(delta.max()),
                 element_abs_delta=delta.tolist(),model_impact=impact,baseline=br,candidate=mr)
     with (output_directory/"solt-model-comparison.json").open("x",encoding="utf-8") as out:
@@ -211,8 +217,8 @@ def compare_solt_models(config, candidate_directory, output_directory, base_dir=
             w.writerow([br["original_indices"][i],float(baseline.f[i]),row[0,0],row[1,0],row[0,1],row[1,1],
                         impact["per_frequency_maximum"][i],"" if impact["valid"] is None else impact["valid"][i]])
     exports={}
-    for name,network,details in (("data-based-corrected",baseline,br),("exploratory-model-corrected",modeled,mr)):
-        if name=="exploratory-model-corrected" and impact["full_pass"] is False:
+    for name,network,details in (("data-based-corrected",baseline,br),(candidate_name,modeled,mr)):
+        if name==candidate_name and impact["full_pass"] is False:
             exports[name]=dict(status="refused",reason="Explicit model impact tolerance exceeded")
             continue
         verification=details.get("verification")

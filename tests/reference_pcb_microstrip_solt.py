@@ -180,7 +180,7 @@ def run(folder):
         measured_reflect_pairs=[[pin(x) for x in cfg["measured_reflect_pairs"][i]] for i in order],
         known_thrus=[pin(cfg["known_thrus"][0])],measured_thrus=[pin(cfg["measured_thrus"][0])])
     cfg_auto["maximum_model_delta"]=.01 # Explicit regression-only model sensitivity limit.
-    job=dict(automatic_solt=True,solt=cfg_auto)
+    job=dict(automatic_solt=True,solt=dict(cfg_auto,allow_hybrid=True))
     assert validate_sources(job,folder)=="automatic_solt_job.py"
     package=stage(folder/"automatic-solt-package")
     manifest=folder/"automatic-solt.json";manifest.write_text(json.dumps(job))
@@ -188,7 +188,15 @@ def run(folder):
     process=subprocess.run([sys.executable,str(package/"run_rf_job.py"),str(manifest),str(dest)],cwd=folder,capture_output=True,text=True)
     summary=json.loads((dest/"automatic-solt-summary.json").read_text())
     assert summary["physical_qualification"] is False
-    assert (process.returncode==0)==(summary["status"]=="comparison-complete"),process.stderr
+    assert (process.returncode==0)==(summary["status"] in ("comparison-complete","hybrid-complete")),process.stderr
+    if summary.get("rejected_standards"):
+        assignments=summary["hybrid_assignments"]
+        assert len(assignments)==7
+        rejected={(x["port"],x["kind"]) for x in summary["rejected_standards"]}
+        assert {(a["port"],a["kind"]) for a in assignments if a["mode"]=="data-based"}==rejected
+        assert summary["status"] in ("hybrid-complete","hybrid-refused")
+        assert not (dest/"comparison"/"exploratory-model-corrected.s2p").exists()
+        assert (dest/"comparison"/"exploratory-hybrid-corrected.s2p").exists()==(summary["status"]=="hybrid-complete")
     expected,base_report=solve(cfg_auto,folder)
     assert summary["baseline_export"] is not None
     original=rf.Network(str(dest/summary["baseline_export"]))
@@ -203,7 +211,7 @@ def run(folder):
         assert len(rows)==len(original.f)
         assert [float(row["maximum"]) for row in rows]==impact["per_frequency_maximum"]
         assert [row["within_model_impact_limit"]=="True" for row in rows]==impact["valid"]
-        if not impact["full_pass"]:assert summary["status"]=="model-impact-refused"
+        if not impact["full_pass"]:assert summary["status"] in ("model-impact-refused","hybrid-refused")
     result["automatic_solt_workflow"]=summary
     # SOLR uses only a predeclared approximate reciprocal transmission
     # phase, not the TUG-characterized Thru definition. The 8.5 mm

@@ -3,11 +3,12 @@
 No model is promoted to a qualified kit. The baseline uses original known
 standards; all candidate fits use only those standards, not the DUT.
 """
-import argparse,json
+import argparse,hashlib,json
+import skrf as rf
 from pathlib import Path
 import numpy as np
 from calibration_engine import read_network,require,solve,write_verified_touchstone
-from auto_kit_batch import batch,export_candidate_kit,compare_solt_models
+from auto_kit_batch import batch,export_candidate_kit,compare_solt_models,compare_solt_configurations
 
 def run(job,base,dest):
     require(isinstance(job,dict) and set(job)=={"automatic_solt","solt"} and job["automatic_solt"] is True,"Explicit automatic SOLT job required")
@@ -25,6 +26,7 @@ def run(job,base,dest):
     if "maximum_model_delta" in c:
         limit=c["maximum_model_delta"]
         require(type(limit) in (float,int) and np.isfinite(limit) and limit>0,"Explicit positive model impact tolerance required")
+    require(type(c.get("allow_hybrid",False)) is bool,"Explicit boolean hybrid option required")
     c=dict(c,band_hz=band)
     # First solve and record the original data-based calibration. A model
     # rejection must never erase the independently eligible baseline.
@@ -49,7 +51,43 @@ def run(job,base,dest):
     status["fit_execution"]={k:sum(r["fit_execution"][k] for r in results) for k in ("solver_calls","reused","solver_seconds","elapsed_seconds")}
     rejected=[dict(port=i+1,kind=x["kind"],status=x["status"]) for i,result in enumerate(results) for x in result["cases"] if x["status"]!="candidate-pass"]
     if rejected:
-        write("automatic-solt-summary.json",dict(status,status="model-rejected",rejected_standards=rejected));return False
+        status["rejected_standards"]=rejected
+        if not c.get("allow_hybrid",False):
+            write("automatic-solt-summary.json",dict(status,status="model-rejected"));return False
+        # Only the standard-only fit verdict determines the assignment.
+        # Neither DUT nor verification errors influence model selection.
+        assignments=[];pairs=[list(p) for p in c["known_reflect_pairs"]];thrus=list(c["known_thrus"])
+        try:
+            models=dest/"hybrid-standards";models.mkdir()
+            for port,result in enumerate(results):
+                for i,case in enumerate(result["cases"]):
+                    source=case["source"];kind=case["kind"];mode="data-based"
+                    original,digest=read_network(source,2 if kind=="thru" else 1,base)
+                    if case["status"]=="candidate-pass":
+                        r=case["report"];f=np.asarray(r["frequency_Hz"]);ix=np.searchsorted(f,selected)
+                        require(np.all(ix<len(f)) and np.array_equal(f[ix],selected),"Hybrid model lacks exact DUT coverage")
+                        ri=np.asarray(r["modeled_ri"])[ix]
+                        n=rf.Network(frequency=rf.Frequency.from_f(selected,unit="hz"),s=ri[...,0]+1j*ri[...,1],z0=r["referenceZ0"])
+                        oi=np.searchsorted(original.f,selected)
+                        require(np.all(oi<len(original.f)) and np.array_equal(original.f[oi],selected) and np.all(original.z0==n.z0[0,0]),"Hybrid original grid or impedance mismatch")
+                        require(digest==r["source_sha256"] and np.max(np.abs(n.s-original.s[oi]))<=0.01,"Hybrid model residual or digest mismatch")
+                        path=write_verified_touchstone(n,models,f"p{port+1}-{kind}")
+                        source=dict(path=str(path),sha256=hashlib.sha256(path.read_bytes()).hexdigest());mode="coefficient-model"
+                    assignments.append(dict(port=port+1,kind=kind,mode=mode,original_sha256=digest,source=source))
+                    if kind=="thru":thrus[0]=source
+                    else:pairs[i][port]=source
+            status["hybrid_assignments"]=assignments
+            write("hybrid-assignments.json",assignments)
+            require(any(a["mode"]=="coefficient-model" for a in assignments),"No accepted models for hybrid")
+            candidate=dict(c,known_grid="exact-subset",known_reflect_pairs=pairs,known_thrus=thrus,
+                known_standard_evidence="Explicit hybrid: passing exploratory fits and original characterized standards")
+            report=compare_solt_configurations(c,candidate,dest/"comparison",base,hybrid=True,baseline_result=(baseline,br))
+            accepted=report["exports"]["exploratory-hybrid-corrected"]["status"]=="exported"
+            write("automatic-solt-summary.json",dict(status,status="hybrid-complete" if accepted else "hybrid-refused",
+                 model_impact=report["model_impact"],maximum_model_delta=report["max_abs_delta"]))
+            return accepted
+        except (ValueError,RuntimeError,OSError,np.linalg.LinAlgError,FloatingPointError) as exc:
+            write("automatic-solt-summary.json",dict(status,status="hybrid-refused",reason=str(exc)));return False
     try:
         # Exact measured frequency coverage; no model extrapolation.
         for port,result in enumerate(results,1):
