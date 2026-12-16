@@ -32,6 +32,26 @@ with sync_playwright() as pw:
     assert band['sourceCoverage']==dict(minHz=1e9,maxHz=6e9,points=6)
     assert band['modelValidBandHz']==dict(minHz=2e9,maxHz=6e9)
     assert band['fitAccepted'] and not band['extrapolationAllowed']
+    # Synthetic fixture verifies interaction only, never physical accuracy.
+    assert page.locator('#kitEntryJob').count()==0
+    assert page.locator('[data-kit-tune]').count()==7
+    delay=page.locator('[data-kit-tune="Offset Delay"]')
+    initial=delay.input_value()
+    before=page.locator('#kitPlot').inner_html()
+    delay.fill('25')
+    page.wait_for_function("document.querySelector('#kitTuneStatus').textContent.includes('手動模型')")
+    assert 'Tuned Model' in page.locator('#kitPlot').inner_html()
+    assert 'Initial Model' in page.locator('#kitPlot').inner_html()
+    assert page.locator('#kitPlot').inner_html()!=before
+    page.locator('#kitPlotMode').select_option('phase')
+    assert 'Phase' in page.locator('#kitPlot').inner_html()
+    delay.fill('-1')
+    assert '手動模型' not in page.locator('#kitTuneStatus').inner_text()
+    page.locator('#kitTuneReset').click()
+    assert delay.input_value()==initial
+    assert 'Tuned Model' not in page.locator('#kitPlot').inner_html()
+    page.locator('#kitPlotMode').select_option('db')
+    assert page.locator('#kitPlot').inner_html()==before
     page.locator('#kitMax').fill('8');page.locator('#kitMax').dispatch_event('change')
     page.locator('#kitFit').click()
     page.wait_for_function("document.querySelector('#kitStatus').textContent.includes('original SnP')")
