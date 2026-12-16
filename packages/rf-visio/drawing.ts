@@ -54,6 +54,20 @@ export function setCustomGlyph(d:Drawing,id:string,glyph:unknown):Drawing{
  const next=glyph===undefined?undefined:validateGlyph(glyph);
  return {...d,shapes:d.shapes.map(s=>{if(s.id!==id)return s;const copy={...s};if(next===undefined)delete copy.glyph;else copy.glyph=next;return copy;})};
 }
+/** Draw in world coordinates, then convert to the rotated/flipped block's
+ * bounded local symbol coordinates. The first primitive replaces the default
+ * glyph; subsequent primitives append without touching ports or wiring. */
+export function appendGlyphFromDrag(d:Drawing,id:string,kind:GlyphPrimitive["kind"],start:{x:number;y:number},end:{x:number;y:number}):Drawing{
+ const s=d.shapes.find(s=>s.id===id);
+ if(!s||s.kind!=="block"||s.locked||s.hidden||![start.x,start.y,end.x,end.y].every(Number.isFinite))throw Error("Unavailable RF block");
+ const normalize=(p:{x:number;y:number})=>{const q=transformPoint(s,p.x,p.y,true);return {x:Math.round(Math.max(0,Math.min(100,q.x/s.width*100))*1000)/1000,y:Math.round(Math.max(0,Math.min(100,q.y/s.height*100))*1000)/1000};};
+ const a=normalize(start),b=normalize(end);
+ let primitive:GlyphPrimitive;
+ if(kind==="line")primitive={kind,x1:a.x,y1:a.y,x2:b.x,y2:b.y};
+ else if(kind==="rect"||kind==="ellipse"){const x=Math.min(a.x,b.x),y=Math.min(a.y,b.y);primitive={kind,x,y,width:Math.max(a.x,b.x)-x,height:Math.max(a.y,b.y)-y};}
+ else throw Error("Unknown glyph tool");
+ return setCustomGlyph(d,id,[...(s.glyph??[]),primitive]);
+}
 export function validateCustomPorts(value:unknown):Port[]{
  if(!Array.isArray(value)||value.length>32)throw Error("Invalid custom ports");
  const ids=new Set<string>();return value.map(p=>{if(!p||typeof p.id!=="string"||! /^[A-Za-z0-9_-]{1,32}$/.test(p.id)||ids.has(p.id)||![p.x,p.y].every(n=>typeof n==="number"&&Number.isFinite(n)&&n>=0&&n<=1)||!(p.x===0||p.x===1||p.y===0||p.y===1))throw Error("Custom ports must have unique IDs and lie on the object perimeter");ids.add(p.id);return {id:p.id,x:p.x,y:p.y};});

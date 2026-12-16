@@ -207,6 +207,20 @@ function metadata(png){
   await panel.locator('[data-resetglyph]').click();
   const [resetDoc]=await Promise.all([page.waitForEvent('download'),panel.locator('[data-save]').click()]);
   assert.equal(JSON.parse(await readFile(await resetDoc.path(),'utf8')).shapes.at(-1).glyph,undefined);
+  await panel.locator('[data-glyphdraw]').click();
+  await panel.locator('[data-glyphtool]').selectOption('rect');
+  await canvas.scrollIntoViewIfNeeded();
+  const view=await canvas.locator('svg').first().boundingBox();assert.ok(view);
+  const shape=customDrawing.shapes.at(-1),px=(x)=>view.x+x*view.width/1000,py=(y)=>view.y+y*view.height/700;
+  await page.mouse.move(px(shape.x+shape.width*.2),py(shape.y+shape.height*.2));await page.mouse.down();
+  await page.mouse.move(px(shape.x+shape.width*.8),py(shape.y+shape.height*.8),{steps:5});await page.mouse.up();
+  const [drawn]=await Promise.all([page.waitForEvent('download'),panel.locator('[data-save]').click()]);
+  const drawnShape=JSON.parse(await readFile(await drawn.path(),'utf8')).shapes.at(-1);
+  assert.equal(drawnShape.glyph[0].kind,'rect');
+  assert.ok(Math.abs(drawnShape.glyph[0].width-60)<4);
+  assert.deepEqual(drawnShape.ports,shape.ports);
+  await panel.locator('[data-glyphdraw]').click();
+  await panel.locator('[data-undo]').click();
   assert.deepEqual(errors,[]);
   console.log('PASS: Visio PNG resolution/DPI, white/transparent background, clean-document export, invalid size refusal');
  }finally{await browser.close();}

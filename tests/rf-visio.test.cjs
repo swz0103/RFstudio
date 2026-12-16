@@ -688,3 +688,18 @@ test('custom block glyphs are bounded native vectors and persist with port ident
  const pasted=insertAssembly(n,template,()=>`glyph-${++serial}`);
  assert.deepEqual(pasted.drawing.shapes[1].glyph,glyph);
 });
+
+test('glyph drawing converts transformed coordinates and appends bounded primitives without moving ports',()=>{
+ const {appendGlyphFromDrag,transformPoint,setCustomPorts,portPosition}=require('../build/packages/rf-visio/drawing.js');
+ let d=addShape(emptyDrawing(),{id:'a',kind:'block',x:10,y:20,width:80,height:40,label:'A',rotation:90,flipX:true});
+ d=setCustomPorts(d,'a',[{id:'in',x:0,y:.5}]);
+ const s=d.shapes[0],world=(x,y)=>transformPoint(s,x,y);
+ const first=appendGlyphFromDrag(d,'a','rect',world(8,4),world(72,36));
+ assert.deepEqual(first.shapes[0].glyph,[{kind:'rect',x:10,y:10,width:80,height:80}]);
+ const second=appendGlyphFromDrag(first,'a','line',world(0,20),world(90,20));
+ assert.deepEqual(second.shapes[0].glyph[1],{kind:'line',x1:0,y1:50,x2:100,y2:50});
+ assert.deepEqual(portPosition(second,{shapeId:'a',portId:'in'}),portPosition(d,{shapeId:'a',portId:'in'}));
+ assert.deepEqual(undo(apply(history(first),second)).present,first);
+ assert.throws(()=>appendGlyphFromDrag(d,'a','ellipse',world(0,0),world(0,0)));
+ assert.equal(d.shapes[0].glyph,undefined);
+});
