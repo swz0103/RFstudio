@@ -224,7 +224,15 @@ with tempfile.TemporaryDirectory() as td:
   assert set(verified_candidate_sources(export_dir,originals,Path(td)))==set(originals)
   # Exercise the production band-aware batch path on the pinned measured files.
   band_cases=[c for c in auto_cases if not c['source'].startswith(("MISMATCH","OFFSET_SHORT"))]
-  band_result=batch(band_cases,Path(td),band=[1e8,6e9])
+  fit_cache={}
+  band_result=batch(band_cases,Path(td),band=[1e8,6e9],_fit_cache=fit_cache)
+  assert band_result["fit_execution"]["solver_calls"]==4 and band_result["fit_execution"]["reused"]==0
+  cached=batch(band_cases,Path(td),band=[1e8,6e9],_fit_cache=fit_cache)
+  assert cached["cases"]==band_result["cases"] and cached["counts"]==band_result["counts"]
+  assert cached["fit_execution"]["solver_calls"]==0 and cached["fit_execution"]["reused"]==4
+  assert cached["fit_execution"]["solver_seconds"]==0
+  auto_result["same_job_fit_reuse"]=dict(cold=band_result["fit_execution"],reused=cached["fit_execution"])
+  print(json.dumps(dict(dataset="Measured Cal Kit same-job fit reuse",**auto_result["same_job_fit_reuse"])),flush=True)
   assert band_result['counts']==dict(zip(("candidate-pass","candidate-rejected","refused"),(4,0,0))), band_result['counts']
   for c in band_result['cases']:
    r=c['report']

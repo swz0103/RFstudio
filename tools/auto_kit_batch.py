@@ -7,8 +7,10 @@ is inferred from fit residuals. Use independently characterized inputs.
 """
 import argparse
 import csv
+import copy
 import hashlib
 import json
+from time import perf_counter
 from pathlib import Path
 import numpy as np
 from auto_characterize_cal_kit import automatic
@@ -16,9 +18,11 @@ from calibration_engine import require, read_network, write_verified_touchstone,
 import skrf as rf
 
 
-def batch(cases, base, *, band=None):
+def batch(cases, base, *, band=None, _fit_cache=None):
     require(isinstance(cases,list) and 0<len(cases)<=100, "Expected 1–100 cases")
     results=[]
+    cache={} if _fit_cache is None else _fit_cache
+    fit_calls=0; reused=0; fit_seconds=0.; started=perf_counter()
     for case in cases:
         require(isinstance(case,dict) and set(case)=={"kind","source"}, "Only kind and source allowed")
         kind=case["kind"]
@@ -29,7 +33,16 @@ def batch(cases, base, *, band=None):
             n,digest=read_network(source,2 if kind=="thru" else 1,base)
             path=Path(base)/(source["path"] if isinstance(source,dict) else source)
             entry["source_sha256"]=digest
-            r=automatic(kind,path,_band=band)
+            # Reuse only within this job, with the same role, exact original
+            # bytes, canonical source path and requested frequency band.
+            # Never infer equivalence of different standards or port roles.
+            key=(kind,str(path.resolve()),digest,None if band is None else tuple(band))
+            if key in cache:
+                r=copy.deepcopy(cache[key]);reused+=1
+            else:
+                start=perf_counter();fit_calls+=1
+                try:r=automatic(kind,path,_band=band)
+                finally:fit_seconds+=perf_counter()-start
             require(r["source_sha256"]==digest,"Source changed during batch")
             ix=np.flatnonzero(n.f > 0)
             if band is not None:
@@ -45,6 +58,8 @@ def batch(cases, base, *, band=None):
             err=np.abs(ri[...,0]+1j*ri[...,1]-n.s[ix])
             require(np.isfinite(err).all(),"Nonfinite model error")
             require(np.isclose(err.max(),r["maxError"],rtol=1e-12,atol=1e-15),"Residual mismatch")
+            # Every reuse still passes original grid and residual checks.
+            if key not in cache:cache[key]=copy.deepcopy(r)
             entry.update(status="candidate-pass" if r["candidate_fit_accepted"] else "candidate-rejected",
                          full_grid_max=float(err.max()),grid_scope="original_positive_frequencies" if band is None else "requested_calibration_band",report=r)
         except (ValueError,RuntimeError,OSError,np.linalg.LinAlgError,FloatingPointError) as exc:
@@ -52,7 +67,7 @@ def batch(cases, base, *, band=None):
         results.append(entry)
     return dict(scope="Exploratory fit regression; not physical accuracy or uncertainty",
                 counts={s:sum(r["status"]==s for r in results) for s in ("candidate-pass","candidate-rejected","refused")},
-                cases=results)
+                cases=results,fit_execution=dict(solver_calls=fit_calls,reused=reused,solver_seconds=fit_seconds,elapsed_seconds=perf_counter()-started))
 
 
 def export_candidate_kit(result, destination):
@@ -238,12 +253,12 @@ def automatic_solt(config, destination, base_dir=None):
     config=dict(config,band_hz=list(requested),known_grid="exact-subset")
     destination=Path(destination).resolve()
     destination.mkdir(parents=True,exist_ok=False)
-    results=[]
+    results=[];fit_cache={}
     for port in range(2):
         cases=[dict(kind=k,source=p[port]) for k,p in zip(("open","short","load"),pairs)]
         if port==0:
             cases.append(dict(kind="thru",source=config["known_thrus"][0]))
-        result=batch(cases,base,band=config.get("band_hz"))
+        result=batch(cases,base,band=config.get("band_hz"),_fit_cache=fit_cache)
         results.append(result)
         with (destination/f"port{port+1}-fit.json").open("x",encoding="utf-8") as out:
             json.dump(result,out,indent=2,allow_nan=False)

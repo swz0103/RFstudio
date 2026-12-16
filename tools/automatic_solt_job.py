@@ -40,12 +40,13 @@ def run(job,base,dest):
         scope="Candidate sensitivity against original characterized standards; not independent hardware accuracy")
     if not baseline_ok:
         write("automatic-solt-summary.json",dict(status,status="baseline-refused"));return False
-    results=[]
+    results=[];fit_cache={}
     for port in range(2):
         cases=[dict(kind=k,source=p[port]) for k,p in zip(("open","short","load"),c["known_reflect_pairs"],strict=True)]
         if port==0:cases.append(dict(kind="thru",source=c["known_thrus"][0]))
-        result=batch(cases,base,band=band)
+        result=batch(cases,base,band=band,_fit_cache=fit_cache)
         results.append(result);write(f"port{port+1}-fit.json",result)
+    status["fit_execution"]={k:sum(r["fit_execution"][k] for r in results) for k in ("solver_calls","reused","solver_seconds","elapsed_seconds")}
     rejected=[dict(port=i+1,kind=x["kind"],status=x["status"]) for i,result in enumerate(results) for x in result["cases"] if x["status"]!="candidate-pass"]
     if rejected:
         write("automatic-solt-summary.json",dict(status,status="model-rejected",rejected_standards=rejected));return False
