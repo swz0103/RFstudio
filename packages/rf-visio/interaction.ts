@@ -132,13 +132,20 @@ export function guidedDrag(d:Drag,p:Point,grid:number,tolerance:number):{drawing
 }
 
 export type ResizeHandle="nw"|"n"|"ne"|"e"|"se"|"s"|"sw"|"w";
-export function resizeShape(d:Drawing,id:string,handle:ResizeHandle,delta:Point,lock:boolean):Drawing{
+export function resizeShape(d:Drawing,id:string,handle:ResizeHandle,delta:Point,lock:boolean,snapTolerance=0):Drawing{
  const s=d.shapes.find(s=>s.id===id);
  if(!s||!["nw","n","ne","e","se","s","sw","w"].includes(handle)||![delta.x,delta.y].every(Number.isFinite))throw Error("Invalid resize");
  const hx=handle.includes("w")?-1:handle.includes("e")?1:0,hy=handle.includes("n")?-1:handle.includes("s")?1:0;
  const a=transformPoint(s,0,0),local=transformPoint(s,a.x+delta.x,a.y+delta.y,true);
  let w=Math.max(.01,s.width+hx*local.x),h=Math.max(.01,s.height+hy*local.y);
  if(lock){const scale=Math.max(.01/s.width,.01/s.height,hx&&hy?(Math.abs(w/s.width-1)>=Math.abs(h/s.height-1)?w/s.width:h/s.height):hx?w/s.width:h/s.height);w=s.width*scale;h=s.height*scale;}
+ if(!Number.isFinite(snapTolerance)||snapTolerance<0)throw Error("Invalid resize snap tolerance");
+ if(snapTolerance>0){
+  const targets=d.shapes.filter(q=>q.id!==id&&!q.hidden&&(s.groupId===undefined||q.groupId!==s.groupId));
+  const nearest=(value:number,key:"width"|"height")=>{let best=value,distance=snapTolerance;for(const q of targets){const next=q[key],error=Math.abs(value-next);if(next>=.01&&error<=distance){distance=error;best=next;}}return best;};
+  if(lock){const candidates=[...(hx?[nearest(w,"width")/s.width]:[]),...(hy?[nearest(h,"height")/s.height]:[])].filter(f=>Math.abs(f*s.width-w)>1e-12||Math.abs(f*s.height-h)>1e-12);if(candidates.length){const factor=candidates.reduce((a,b)=>Math.hypot(a*s.width-w,a*s.height-h)<=Math.hypot(b*s.width-w,b*s.height-h)?a:b);w=factor*s.width;h=factor*s.height;}}
+  else {if(hx)w=nearest(w,"width");if(hy)h=nearest(h,"height");}
+ }
  const ax=(1-hx)/2,ay=(1-hy)/2;
  const old=transformPoint(s,ax*s.width,ay*s.height);
  const next=transformPoint({...s,width:w,height:h},ax*w,ay*h);
