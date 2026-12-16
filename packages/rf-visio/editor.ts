@@ -1,9 +1,10 @@
-import { Drawing, Shape, Connector, emptyDrawing, addShape, connect, moveShape } from "./drawing";
+import { Drawing, Shape, Connector, emptyDrawing, addShape, connect, moveShape, validateDeclaredLayers } from "./drawing";
 export function parseDrawing(json:string):Drawing {
  if(json.length>5_000_000) throw new Error("Drawing too large");
  const v=JSON.parse(json);
  if(!v||v.version!==1||!Array.isArray(v.shapes)||!Array.isArray(v.connectors)||v.shapes.length>2000||v.connectors.length>4000) throw new Error("Invalid drawing");
  let d=emptyDrawing();
+ if(v.declaredLayers!==undefined)d={...d,declaredLayers:validateDeclaredLayers(v.declaredLayers)};
  for(const s of v.shapes){
   if(!s||typeof s.id!=="string"||typeof s.label!=="string"||typeof s.kind!=="string"||s.label.length>2000) throw new Error("Invalid shape");
   const shape:Shape={id:s.id,kind:s.kind,x:s.x,y:s.y,width:s.width,height:s.height,label:s.label,...(s.locked===undefined?{}:{locked:s.locked}),...(s.hidden===undefined?{}:{hidden:s.hidden}),...(s.groupId===undefined?{}:{groupId:s.groupId}),...(s.layer===undefined?{}:{layer:s.layer}),...(s.rotation===undefined?{}:{rotation:s.rotation}),...(s.flipX===undefined?{}:{flipX:s.flipX}),...(s.flipY===undefined?{}:{flipY:s.flipY}),...(s.style===undefined?{}:{style:s.style})};

@@ -107,6 +107,15 @@ function metadata(png){
   assert.match(await panel.locator('[data-layerinfo]').innerText(),/顯示 0\/1/);
   await panel.locator('[data-layershow]').click();
   assert.match(await panel.locator('[data-layerinfo]').innerText(),/顯示 1\/1/);
+  await panel.locator('[data-layername]').fill('Spare');
+  await panel.locator('[data-layernew]').click();
+  assert.equal(await panel.locator('[data-layerpick]').inputValue(),'Spare');
+  assert.match(await panel.locator('[data-layerinfo]').innerText(),/顯示 0\/0/);
+  await panel.locator('[data-layername]').fill('Reserved');
+  await panel.locator('[data-layerrename]').click();
+  assert.equal(await panel.locator('[data-layerpick]').inputValue(),'Reserved');
+  await panel.locator('[data-layerremove]').click();
+  assert.equal(await panel.locator('[data-layerpick] option[value="Reserved"]').count(),0);
   assert.deepEqual(errors,[]);
   console.log('PASS: Visio PNG resolution/DPI, white/transparent background, clean-document export, invalid size refusal');
  }finally{await browser.close();}

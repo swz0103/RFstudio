@@ -1,4 +1,4 @@
-import {addShape,connect,removeShape,symbols,SymbolKind,Endpoint,styleShapes,defaultStyle,ShapeStyle,setGeometry,orientShapes,portPosition,transformPoint,expandGroups,groupShapes,ungroupShapes,rotateSelection,selectionBounds,scaleSelection,mirrorSelection,reorderShapes,resizeSelectionCorner,copySelection,pasteSelection,renameShape,setVisibility,setLocked,assertLockedUnchanged,styleWire,defaultWireStyle,WireStyle,wirePoints,wirePath,removeWire,reconnectWire,setWireBends,moveWireBend,DEFAULT_LAYER,shapeLayer,layerNames,layerShapeIds,assignLayer,setLayerVisibility,layerSummary,setLayerLocked,renameLayer} from "../../packages/rf-visio/drawing";
+import {addShape,connect,removeShape,symbols,SymbolKind,Endpoint,styleShapes,defaultStyle,ShapeStyle,setGeometry,orientShapes,portPosition,transformPoint,expandGroups,groupShapes,ungroupShapes,rotateSelection,selectionBounds,scaleSelection,mirrorSelection,reorderShapes,resizeSelectionCorner,copySelection,pasteSelection,renameShape,setVisibility,setLocked,assertLockedUnchanged,styleWire,defaultWireStyle,WireStyle,wirePoints,wirePath,removeWire,reconnectWire,setWireBends,moveWireBend,DEFAULT_LAYER,shapeLayer,layerShapeIds,assignLayer,setLayerVisibility,layerSummary,setLayerLocked,renameLayer,createLayer,removeEmptyLayer} from "../../packages/rf-visio/drawing";
 import {history,apply,undo,redo,parseDrawing} from "../../packages/rf-visio/editor";
 import {parseDrawingBook,serializeDrawingBook,validatePageName,MAX_PAGES,MAX_BOOK_BYTES,movePage,removePage,pageExportName} from "../../packages/rf-visio/book";
 import {beginDrag,guidedDrag,Guide,Drag,Point,marqueeSelection,resizeShape,ResizeHandle,hitWire,previewWireEndpoint} from "../../packages/rf-visio/interaction";
@@ -16,7 +16,7 @@ export function initRfVisio():void {
  const nav=document.querySelector(".work-nav");const link=document.createElement("a");link.href="#rfVisioPanel";link.textContent="RF Visio";nav?.append(link);
  const canvas=panel.querySelector<HTMLElement>("[data-canvas]")!,select=panel.querySelector("select")!,status=panel.querySelector<HTMLElement>("[role=status]")!;
  const layerPanel=document.createElement('div');layerPanel.className='tool-row';
- layerPanel.innerHTML='<label>圖層<select data-layerpick></select></label><label>圖層名稱<input data-layername maxlength="80"></label><button data-layerassign>指派選取物件</button><button data-layerselect>選取圖層</button><button data-layerhide>隱藏圖層</button><button data-layershow>顯示圖層</button><button data-layerlock>鎖定圖層物件</button><button data-layerunlock>解鎖圖層物件</button><button data-layerrename>重新命名圖層</button><span data-layerinfo></span>';
+ layerPanel.innerHTML='<label>圖層<select data-layerpick></select></label><label>圖層名稱<input data-layername maxlength="80"></label><button data-layerassign>指派選取物件</button><button data-layerselect>選取圖層</button><button data-layerhide>隱藏圖層</button><button data-layershow>顯示圖層</button><button data-layerlock>鎖定圖層物件</button><button data-layerunlock>解鎖圖層物件</button><button data-layerrename>重新命名圖層</button><button data-layernew>建立空圖層</button><button data-layerremove>刪除空圖層</button><span data-layerinfo></span>';
  canvas.before(layerPanel);
  const layerPick=layerPanel.querySelector<HTMLSelectElement>('[data-layerpick]')!,layerName=layerPanel.querySelector<HTMLInputElement>('[data-layername]')!;
  const layerInfo=layerPanel.querySelector<HTMLElement>('[data-layerinfo]')!;
@@ -87,6 +87,8 @@ export function initRfVisio():void {
  button("layerhide",()=>toggleLayer(false));button("layershow",()=>toggleLayer(true));
  const lockLayer=(locked:boolean)=>{if(busy())throw Error('請先完成拖曳操作');const next=setLayerLocked(h.present,layerPick.value,locked);selected.clear();selectedWire=null;from=null;connecting=false;commit(next);};
  button("layerlock",()=>lockLayer(true));button("layerunlock",()=>lockLayer(false));
+ button("layernew",()=>{if(busy())throw Error("請先完成拖曳操作");const name=layerName.value.trim();commit(createLayer(h.present,name));layerPick.value=name;updateLayerInfo();});
+ button("layerremove",()=>{if(busy())throw Error("請先完成拖曳操作");commit(removeEmptyLayer(h.present,layerPick.value));layerName.value=layerPick.value;updateLayerInfo();});
  button("layerrename",()=>{if(busy())throw Error('請先完成拖曳操作');const name=layerName.value.trim();commit(renameLayer(h.present,layerPick.value,name));layerPick.value=name;updateLayerInfo();});
 
  button("add",()=>{const kind=select.value as SymbolKind;const newId=id();selected=new Set([newId]);commit(addShape(h.present,{id:newId,kind,x:40+(h.present.shapes.length%8)*110,y:40+Math.floor(h.present.shapes.length/8)%6*100,width:80,height:55,label:kind,...(layerPick.value===DEFAULT_LAYER?{}:{layer:layerPick.value})}));});

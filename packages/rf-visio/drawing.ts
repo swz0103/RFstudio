@@ -34,7 +34,7 @@ export function styleWire(d:Drawing,id:string,patch:Partial<WireStyle>):Drawing{
  if(!d.connectors.some(c=>c.id===id))throw Error("Unknown wire");
  return {...d,connectors:d.connectors.map(c=>c.id===id?{...c,style:validateWireStyle({...defaultWireStyle,...c.style,...patch})}:c)};
 }
-export type Drawing = {version:1; shapes:Shape[]; connectors:Connector[]};
+export type Drawing = {version:1; shapes:Shape[]; connectors:Connector[]; declaredLayers?:string[]};
 export function emptyDrawing(): Drawing {return {version:1,shapes:[],connectors:[]};}
 export function portPosition(d:Drawing,e:Endpoint): {x:number;y:number} {
  const s=d.shapes.find(s=>s.id===e.shapeId);
@@ -51,6 +51,7 @@ export function validateLayerName(value:unknown):string{
 export function shapeLayer(s:Shape):string{return s.layer??DEFAULT_LAYER;}
 export function layerSummary(d:Drawing):{name:string;count:number;visible:number;locked:number}[]{
  const groups=new Map<string,{name:string;count:number;visible:number;locked:number}>([[DEFAULT_LAYER,{name:DEFAULT_LAYER,count:0,visible:0,locked:0}]]);
+ for(const name of d.declaredLayers??[])if(!groups.has(name))groups.set(name,{name,count:0,visible:0,locked:0});
  for(const s of d.shapes){
   const name=shapeLayer(s);let row=groups.get(name);
   if(!row){row={name,count:0,visible:0,locked:0};groups.set(name,row);}
@@ -61,6 +62,24 @@ export function layerSummary(d:Drawing):{name:string;count:number;visible:number
 export function layerNames(d:Drawing):string[]{return layerSummary(d).map(s=>s.name);}
 export function layerShapeIds(d:Drawing,name:string):string[]{
  validateLayerName(name);return d.shapes.filter(s=>shapeLayer(s)===name).map(s=>s.id);
+}
+/** Declared empty layers persist in old-compatible optional document metadata. */
+export function validateDeclaredLayers(value:unknown):string[]{
+ if(!Array.isArray(value)||value.length>128)throw Error("Invalid declared layers");
+ const names=value.map(validateLayerName);
+ if(names.includes(DEFAULT_LAYER)||new Set(names).size!==names.length)throw Error("Duplicate or reserved layer");
+ return names;
+}
+export function createLayer(d:Drawing,name:string):Drawing{
+ validateLayerName(name);
+ if(layerNames(d).includes(name))throw Error("Duplicate layer name");
+ return {...d,declaredLayers:validateDeclaredLayers([...(d.declaredLayers??[]),name])};
+}
+export function removeEmptyLayer(d:Drawing,name:string):Drawing{
+ validateLayerName(name);
+ if(name===DEFAULT_LAYER||!d.declaredLayers?.includes(name)||layerShapeIds(d,name).length)throw Error("Only declared empty non-default layers can be removed");
+ const next=d.declaredLayers.filter(n=>n!==name);
+ return {...d,declaredLayers:next};
 }
 /** Layer assignment is independent of stacking order; groups move together. */
 export function assignLayer(d:Drawing,ids:readonly string[],name:string):Drawing{
@@ -91,11 +110,11 @@ export function renameLayer(d:Drawing,oldName:string,newName:string):Drawing{
  if(oldName===newName)return d;
  if(oldName===DEFAULT_LAYER)throw Error("Default layer cannot be renamed");
  const ids=layerShapeIds(d,oldName);
- if(!ids.length||layerNames(d).includes(newName))throw Error("Unknown layer or duplicate layer name");
+ if(!layerNames(d).includes(oldName)||layerNames(d).includes(newName))throw Error("Unknown layer or duplicate layer name");
  const set=new Set(ids);
  if(d.shapes.some(s=>set.has(s.id)&&s.locked))throw Error("Unlock layer members before renaming");
  if(expandGroups(d,ids).some(id=>!set.has(id)))throw Error("Group spans layers; assign the whole group to one layer first");
- return {...d,shapes:d.shapes.map(s=>set.has(s.id)?{...s,layer:newName}:s)};
+ return {...d,...(d.declaredLayers===undefined?{}:{declaredLayers:d.declaredLayers.map(n=>n===oldName?newName:n)}),shapes:d.shapes.map(s=>set.has(s.id)?{...s,layer:newName}:s)};
 }
 export function addShape(d:Drawing,s:Shape):Drawing {
  if(s.layer!==undefined)validateLayerName(s.layer);

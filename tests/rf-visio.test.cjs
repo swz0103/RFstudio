@@ -554,3 +554,21 @@ test('layer summaries, bulk locks and safe renaming are undoable and retain unre
  assert.throws(()=>renameLayer(d,'RF','Default'));assert.throws(()=>renameLayer(d,'Default','New'));
  assert.throws(()=>setLayerLocked(groupShapes(d,['b','c'],'g'),'RF',true),/spans layers/);
 });
+
+test('declared empty layers persist across document roundtrip and undo without changing old drawings',()=>{
+ const {createLayer,removeEmptyLayer,renameLayer,layerSummary,assignLayer}=require('../build/packages/rf-visio/drawing.js');
+ const original=emptyDrawing(),d=createLayer(original,'Bias');
+ assert.deepEqual(layerSummary(d),[{name:'Default',count:0,visible:0,locked:0},{name:'Bias',count:0,visible:0,locked:0}]);
+ assert.deepEqual(parseDrawing(JSON.stringify(d)),d);
+ assert.deepEqual(parseDrawing(JSON.stringify(original)),original);
+ const renamed=renameLayer(d,'Bias','Supply');
+ assert.deepEqual(renamed.declaredLayers,['Supply']);
+ assert.deepEqual(undo(apply(history(d),renamed)).present,d);
+ const populated=addShape(renamed,{id:'s',kind:'filter',x:10,y:20,width:30,height:20,label:'s',layer:'Supply'});
+ assert.throws(()=>removeEmptyLayer(populated,'Supply'));
+ const moved=assignLayer(populated,['s'],'Default');
+ assert.deepEqual(removeEmptyLayer(moved,'Supply').declaredLayers,[]);
+ assert.throws(()=>createLayer(d,'Bias'));
+ assert.throws(()=>parseDrawing(JSON.stringify({...original,declaredLayers:['x','x']})));
+ assert.throws(()=>parseDrawing(JSON.stringify({...original,declaredLayers:['Default']})));
+});
