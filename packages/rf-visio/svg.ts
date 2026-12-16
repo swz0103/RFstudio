@@ -9,7 +9,11 @@ const glyphs: Record<SymbolKind,string> = {
  switch:'<path d="M0 50H25L75 25H100 M75 75H100"/><circle cx="25" cy="50" r="3"/>',
  vna:'<rect x="5" y="5" width="90" height="80" rx="3"/><rect x="12" y="15" width="55" height="45"/><path d="M20 50L30 30L45 45L60 25 M25 85V100 M75 85V100"/><circle cx="80" cy="30" r="5"/>',
  source:'<circle cx="50" cy="50" r="35"/><path d="M85 50H100 M25 50Q37.5 15 50 50T75 50"/>',
- load:'<path d="M0 50H20L30 30L40 70L50 30L60 70L70 30L80 50H90 M90 30V70"/>'
+ load:'<path d="M0 50H20L30 30L40 70L50 30L60 70L70 30L80 50H90 M90 30V70"/>',
+ block:'<rect x="10" y="5" width="80" height="90"/><path d="M0 50H10 M90 50H100"/>',
+ rectangle:'<rect x="0" y="0" width="100" height="100"/>',
+ ellipse:'<ellipse cx="50" cy="50" rx="50" ry="50"/>',
+ annotation:''
 };
 function escapeXml(s:string):string {return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c] ?? c));}
 export function renderSvg(d:Drawing,width=1000,height=700):string {
@@ -23,6 +27,6 @@ export function renderSvg(d:Drawing,width=1000,height=700):string {
   const arrow=(p:typeof route[number],q:typeof route[number])=>{const angle=Math.atan2(p.y-q.y,p.x-q.x)*180/Math.PI;return `<path transform="translate(${p.x} ${p.y}) rotate(${angle})" d="M0 0 L-8 -4 L-8 4 Z" fill="${s.stroke}" stroke="none"/>`;};
   return `<g opacity="${s.opacity}" stroke="${s.stroke}" stroke-width="${s.strokeWidth}"><path stroke-dasharray="${dash}" d="${path}"/>${points.length>1&&s.startArrow?arrow(points[0],points[1]):""}${points.length>1&&s.endArrow?arrow(points[points.length-1],points[points.length-2]):""}</g>`;
  }).join("");
- const shapes=d.shapes.filter(s=>!s.hidden).map(s=>{const a=validateStyle(s.style??defaultStyle);const dash=a.lineType==="dash"?"8 5":a.lineType==="dot"?"2 4":"none";return `<g transform="translate(${s.x} ${s.y})" opacity="${a.opacity}"><g transform="translate(${s.width/2} ${s.height/2}) rotate(${s.rotation??0}) scale(${s.flipX?-1:1} ${s.flipY?-1:1}) translate(${-s.width/2} ${-s.height/2})"><svg stroke="${a.stroke}" stroke-width="${a.strokeWidth}" stroke-dasharray="${dash}" fill="${a.fill}" width="${s.width}" height="${s.height}" viewBox="0 0 100 100" preserveAspectRatio="none" overflow="visible">${glyphs[s.kind].replace(/<(path|rect|circle) /g,'<$1 vector-effect="non-scaling-stroke" ')}</svg></g><text x="${a.textAlign==="left"?0:a.textAlign==="right"?s.width:s.width/2}" y="${s.height+16}" text-anchor="${a.textAlign==="left"?"start":a.textAlign==="right"?"end":"middle"}" font-family="${a.fontFamily??"sans-serif"}" fill="${a.textColor}" font-size="${a.fontSize}" stroke="none">${escapeXml(s.label)}</text></g>`;}).join("");
+ const shapes=d.shapes.filter(s=>!s.hidden).map(s=>{const a=validateStyle(s.style??defaultStyle);const dash=a.lineType==="dash"?"8 5":a.lineType==="dot"?"2 4":"none";return `<g transform="translate(${s.x} ${s.y})" opacity="${a.opacity}"><g transform="translate(${s.width/2} ${s.height/2}) rotate(${s.rotation??0}) scale(${s.flipX?-1:1} ${s.flipY?-1:1}) translate(${-s.width/2} ${-s.height/2})"><svg stroke="${a.stroke}" stroke-width="${a.strokeWidth}" stroke-dasharray="${dash}" fill="${a.fill}" width="${s.width}" height="${s.height}" viewBox="0 0 100 100" preserveAspectRatio="none" overflow="visible">${glyphs[s.kind].replace(/<(path|rect|circle|ellipse) /g,'<$1 vector-effect="non-scaling-stroke" ')}</svg></g><text x="${a.textAlign==="left"?0:a.textAlign==="right"?s.width:s.width/2}" y="${s.kind==="annotation"||s.kind==="block"||s.kind==="rectangle"||s.kind==="ellipse"?s.height/2:s.height+16}"${["annotation","block","rectangle","ellipse"].includes(s.kind)?' dominant-baseline="central"':""} text-anchor="${a.textAlign==="left"?"start":a.textAlign==="right"?"end":"middle"}" font-family="${a.fontFamily??"sans-serif"}" fill="${a.textColor}" font-size="${a.fontSize}" stroke="none">${escapeXml(s.label)}</text></g>`;}).join("");
  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><g fill="none" stroke="#243247" stroke-width="2" font-family="sans-serif" font-size="12">${wires}${shapes}</g></svg>`;
 }

@@ -6,7 +6,7 @@ test('all RF symbols render and labels are escaped',()=>{
  let d=emptyDrawing();
  for(const [i,kind] of Object.keys(symbols).entries()) d=addShape(d,{id:String(i),kind,x:i*80,y:10,width:60,height:40,label:'<script>&'});
  const svg=renderSvg(d);
- assert.equal((svg.match(/&lt;script&gt;&amp;/g)||[]).length,10);
+ assert.equal((svg.match(/&lt;script&gt;&amp;/g)||[]).length,Object.keys(symbols).length);
  assert.ok(!svg.includes('<script>'));
 });
 test('connector follows moved shape and is removed with endpoint',()=>{
@@ -617,4 +617,18 @@ test('assembly library merge is atomic and refuses duplicate names without chang
  assert.deepEqual(mergeAssemblyLibraries(current,incoming),{version:1,assemblies:[a,b]});
  assert.throws(()=>mergeAssemblyLibraries(current,[b,a]),/Duplicate/);
  assert.deepEqual(current,[a]);assert.deepEqual(incoming,[b]);
+});
+
+test('native primitive shapes and annotation are portable and only blocks expose RF ports',()=>{
+ let d=emptyDrawing();
+ for(const [i,kind] of ['block','rectangle','ellipse','annotation'].entries())d=addShape(d,{id:kind,kind,x:i*110,y:10,width:80,height:40,label:kind==='annotation'?'A < B & C':kind});
+ assert.deepEqual(parseDrawing(JSON.stringify(d)),d);
+ assert.deepEqual(symbols.rectangle,[]);assert.deepEqual(symbols.ellipse,[]);assert.deepEqual(symbols.annotation,[]);
+ assert.deepEqual(symbols.block.map(p=>p.id),['in','out']);
+ assert.throws(()=>connect(d,{id:'bad',from:{shapeId:'annotation',portId:'out'},to:{shapeId:'block',portId:'in'}}));
+ const svg=renderSvg(d);assert.ok(svg.includes('<ellipse vector-effect="non-scaling-stroke"'));assert.ok(svg.includes('A &lt; B &amp; C'));assert.ok(svg.includes('dominant-baseline="central"'));
+ const {captureAssembly,insertAssembly}=require('../build/packages/rf-visio/assembly.js');
+ const template=captureAssembly(d,['rectangle','annotation'],'Note box');let n=0;
+ const added=insertAssembly(d,template,()=>`p${++n}`);
+ assert.equal(added.drawing.shapes.length,6);
 });

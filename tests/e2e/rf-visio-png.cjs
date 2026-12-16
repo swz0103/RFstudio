@@ -165,6 +165,14 @@ function metadata(png){
   await panel.locator('[data-librarymerge]').setInputFiles({name:'duplicate.rflibrary',mimeType:'application/json',buffer:lib});
   await page.waitForFunction(()=>document.querySelector('#rfVisioPanel [role=status]').textContent.includes('Duplicate assembly name'));
   assert.equal(await panel.locator('[data-assemblypick] option').count(),3);
+  const kinds=panel.locator('select[aria-label="RF 元件"]');
+  for(const kind of ['block','rectangle','ellipse','annotation']){
+   await kinds.selectOption(kind);await panel.locator('[data-add]').click();
+  }
+  const [primitives]=await Promise.all([page.waitForEvent('download'),panel.locator('[data-save]').click()]);
+  const drawingWithPrimitives=JSON.parse(await readFile(await primitives.path(),'utf8'));
+  assert.deepEqual(drawingWithPrimitives.shapes.slice(-4).map(s=>s.kind),['block','rectangle','ellipse','annotation']);
+  assert.ok(await canvas.locator('svg ellipse').count());
   assert.deepEqual(errors,[]);
   console.log('PASS: Visio PNG resolution/DPI, white/transparent background, clean-document export, invalid size refusal');
  }finally{await browser.close();}

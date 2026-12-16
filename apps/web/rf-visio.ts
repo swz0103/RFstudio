@@ -29,7 +29,7 @@ export function initRfVisio():void {
   updateLayerInfo();
  };
  layerPick.onchange=()=>{layerName.value=layerPick.value;updateLayerInfo();};
- for(const kind of Object.keys(symbols)){const o=document.createElement("option");o.value=kind;o.textContent=kind;select.append(o);}
+ for(const kind of Object.keys(symbols)){const o=document.createElement("option");o.value=kind;o.textContent=({block:"通用雙埠方塊",rectangle:"矩形",ellipse:"橢圓",annotation:"文字"} as Record<string,string>)[kind]??kind;select.append(o);}
  let bendDrag:{id:string;index:number;pointer:number;base:typeof h.present}|null=null;
  let endpointDrag:{id:string;side:'from'|'to';pointer:number;base:typeof h.present}|null=null;let selectedWire:string|null=null;let zoom=1;
  let pan:{pointer:number;x:number;y:number;sx:number;sy:number}|null=null,panMode=false;let h=history(),selected=new Set<string>(),drag:Drag|null=null,serial=0,from:Endpoint|null=null,connecting=false;
@@ -98,7 +98,7 @@ export function initRfVisio():void {
  button("layerremove",()=>{if(busy())throw Error("請先完成拖曳操作");commit(removeEmptyLayer(h.present,layerPick.value));layerName.value=layerPick.value;updateLayerInfo();});
  button("layerrename",()=>{if(busy())throw Error('請先完成拖曳操作');const name=layerName.value.trim();commit(renameLayer(h.present,layerPick.value,name));layerPick.value=name;updateLayerInfo();});
 
- button("add",()=>{const kind=select.value as SymbolKind;const newId=id();selected=new Set([newId]);commit(addShape(h.present,{id:newId,kind,x:40+(h.present.shapes.length%8)*110,y:40+Math.floor(h.present.shapes.length/8)%6*100,width:80,height:55,label:kind,...(layerPick.value===DEFAULT_LAYER?{}:{layer:layerPick.value})}));});
+ button("add",()=>{const kind=select.value as SymbolKind;const newId=id();selected=new Set([newId]);commit(addShape(h.present,{id:newId,kind,x:40+(h.present.shapes.length%8)*110,y:40+Math.floor(h.present.shapes.length/8)%6*100,width:kind==="annotation"?120:80,height:kind==="annotation"?32:55,label:kind==="annotation"?"文字":kind==="block"?"RF Block":kind==="rectangle"||kind==="ellipse"?"":kind,...(layerPick.value===DEFAULT_LAYER?{}:{layer:layerPick.value})}));});
  let clipboard:ReturnType<typeof copySelection>|null=null,pasteCount=0;
  const copy=()=>{if(!selected.size)throw Error("請選取物件");clipboard=copySelection(h.present,[...selected]);pasteCount=0;};
  const paste=()=>{if(!clipboard)throw Error("剪貼簿為空");const n=pasteSelection(h.present,clipboard,id,20*(pasteCount+1),20*(pasteCount+1));pasteCount++;selected=new Set(n.ids);commit(n.drawing);};

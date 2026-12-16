@@ -1,5 +1,5 @@
 /** RF engineering drawing model. No dependency on calibration or DOM. */
-export type SymbolKind = "amplifier" | "attenuator" | "filter" | "coupler" | "splitter" | "mixer" | "switch" | "vna" | "source" | "load";
+export type SymbolKind = "amplifier" | "attenuator" | "filter" | "coupler" | "splitter" | "mixer" | "switch" | "vna" | "source" | "load" | "block" | "rectangle" | "ellipse" | "annotation";
 export type Port = { id: string; x: number; y: number };
 const left = {id:"in",x:0,y:.5};
 const right = {id:"out",x:1,y:.5};
@@ -8,7 +8,8 @@ export const symbols: Record<SymbolKind, readonly Port[]> = {
  coupler:[{id:"in",x:0,y:.25},{id:"out",x:1,y:.25},{id:"coupled",x:1,y:.75},{id:"isolated",x:0,y:.75}],
  splitter:[left,{id:"out1",x:1,y:.25},{id:"out2",x:1,y:.75}],
  mixer:[left,right,{id:"lo",x:.5,y:1}], switch:[left,{id:"out1",x:1,y:.25},{id:"out2",x:1,y:.75}],
- vna:[{id:"p1",x:.25,y:1},{id:"p2",x:.75,y:1}], source:[right],load:[left]
+ vna:[{id:"p1",x:.25,y:1},{id:"p2",x:.75,y:1}], source:[right],load:[left],
+ block:[left,right],rectangle:[],ellipse:[],annotation:[]
 };
 export type ShapeStyle={stroke:string;strokeWidth:number;lineType:"solid"|"dash"|"dot";fill:string;opacity:number;fontSize:number;textColor:string;fontFamily?:"sans-serif"|"serif"|"monospace";textAlign?:"left"|"center"|"right"};
 export const defaultStyle:Readonly<ShapeStyle>=Object.freeze({stroke:"#243247",strokeWidth:2,lineType:"solid",fill:"none",opacity:1,fontSize:12,textColor:"#243247",fontFamily:"sans-serif",textAlign:"center"});
