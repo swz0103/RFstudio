@@ -1,6 +1,6 @@
 import {addShape,connect,removeShape,symbols,SymbolKind,Endpoint,styleShapes,defaultStyle,ShapeStyle,setGeometry,orientShapes,portPosition,transformPoint,expandGroups,groupShapes,ungroupShapes,rotateSelection,selectionBounds,scaleSelection,mirrorSelection,reorderShapes,resizeSelectionCorner,copySelection,pasteSelection,renameShape,setVisibility,setLocked,assertLockedUnchanged,styleWire,defaultWireStyle,WireStyle,wirePoints,wirePath,removeWire,reconnectWire,setWireBends,moveWireBend} from "../../packages/rf-visio/drawing";
 import {history,apply,undo,redo,parseDrawing} from "../../packages/rf-visio/editor";
-import {parseDrawingBook,serializeDrawingBook,validatePageName,MAX_PAGES,MAX_BOOK_BYTES} from "../../packages/rf-visio/book";
+import {parseDrawingBook,serializeDrawingBook,validatePageName,MAX_PAGES,MAX_BOOK_BYTES,movePage,removePage} from "../../packages/rf-visio/book";
 import {beginDrag,guidedDrag,Guide,Drag,Point,marqueeSelection,resizeShape,ResizeHandle,hitWire,previewWireEndpoint} from "../../packages/rf-visio/interaction";
 import {alignShapes,distributeShapes,Alignment} from "../../packages/rf-visio/arrange";
 import {renderSvg} from "../../packages/rf-visio/svg";
@@ -45,14 +45,16 @@ export function initRfVisio():void {
  for(const f of wireFields)f.onchange=()=>{try{const v=f instanceof HTMLInputElement&&f.type==='checkbox'?f.checked:f.type==='number'?Number(f.value):f.value;commit(styleWire(h.present,wirePick.value,{[f.dataset.wireprop!]:v}));}catch(e){status.textContent=String(e);syncWire();}};
  const point=(e:PointerEvent)=>{const r=canvas.querySelector("svg")!.getBoundingClientRect();return {x:(e.clientX-r.left)*1000/r.width,y:(e.clientY-r.top)*700/r.height};};
  const pagePanel=document.createElement('div');pagePanel.className='analysis-fields';
- pagePanel.innerHTML='<label>工程圖頁面 <select data-pagepick></select></label><button data-pageadd>新增頁面</button><label>頁名 <input data-pagename maxlength="100"></label><button data-pagerename>重新命名</button><button data-pagesave>儲存多頁工程文件</button><label>開啟多頁工程文件<input data-pageopen type="file" accept=".rfbook"></label>';
+ pagePanel.innerHTML='<label>工程圖頁面 <select data-pagepick></select></label><button data-pageadd>新增頁面</button><label>頁名 <input data-pagename maxlength="100"></label><button data-pagerename>重新命名</button><button data-pageup>前移頁面</button><button data-pagedown>後移頁面</button><button data-pagedelete>刪除頁面</button><button data-pagesave>儲存多頁工程文件</button><label>開啟多頁工程文件<input data-pageopen type="file" accept=".rfbook"></label>';
  canvas.before(pagePanel);
  const pagePick=pagePanel.querySelector<HTMLSelectElement>('[data-pagepick]')!,pageName=pagePanel.querySelector<HTMLInputElement>('[data-pagename]')!;
- let activePage=id(),pages=[{id:activePage,name:'頁面 1',state:h}];
+ let activePage=id(),pages=[{id:activePage,name:'頁面 1',state:h}],pageEpoch=0,openTicket=0;
  const busy=()=>!!(drag||marquee||resize||groupResize||endpointDrag||bendDrag);
  const persistPage=()=>{const p=pages.find(p=>p.id===activePage)!;p.state=h;};
- const refreshPages=()=>{pagePick.replaceChildren(...pages.map(p=>new Option(p.name,p.id)));pagePick.value=activePage;pageName.value=pages.find(p=>p.id===activePage)!.name;};
- const switchPage=(target:string)=>{if(busy())throw Error('請先完成拖曳操作');persistPage();const p=pages.find(p=>p.id===target);if(!p)throw Error('Unknown page');activePage=p.id;h=p.state;selected.clear();selectedWire=null;from=null;connecting=false;refreshPages();render();};
+ const refreshPages=()=>{pagePick.replaceChildren(...pages.map(p=>new Option(p.name,p.id)));pagePick.value=activePage;pageName.value=pages.find(p=>p.id===activePage)!.name;const i=pages.findIndex(p=>p.id===activePage);
+ pagePanel.querySelector<HTMLButtonElement>('[data-pageup]')!.disabled=i===0;pagePanel.querySelector<HTMLButtonElement>('[data-pagedown]')!.disabled=i===pages.length-1;pagePanel.querySelector<HTMLButtonElement>('[data-pagedelete]')!.disabled=pages.length===1;
+ };
+ const switchPage=(target:string)=>{if(busy())throw Error('請先完成拖曳操作');persistPage();const p=pages.find(p=>p.id===target);if(!p)throw Error('Unknown page');activePage=p.id;pageEpoch++;h=p.state;selected.clear();selectedWire=null;from=null;connecting=false;refreshPages();render();};
  pagePick.onchange=()=>{try{switchPage(pagePick.value);}catch(e){status.textContent=String(e);refreshPages();}};
  refreshPages();
  const button=(key:string,fn:()=>void)=>{panel.querySelector<HTMLButtonElement>("[data-"+key+"]")!.onclick=()=>{try{fn()}catch(e){status.textContent=String(e)}};};
@@ -80,16 +82,19 @@ export function initRfVisio():void {
  button("connect",()=>{connecting=!connecting;from=null;status.textContent=connecting?"依序選取兩個 Port":"已離開連線模式";render();});
  button("save",()=>download(new Blob([JSON.stringify(h.present)],{type:"application/json"}),"drawing.rfdiagram"));
  button("pageadd",()=>{if(busy())throw Error('請先完成拖曳操作');if(pages.length>=MAX_PAGES)throw Error('最多 32 頁');const p={id:id(),name:'頁面 '+(pages.length+1),state:history()};pages.push(p);switchPage(p.id);});
- button("pagerename",()=>{const name=validatePageName(pageName.value);pages.find(p=>p.id===activePage)!.name=name;refreshPages();});
+ button("pagerename",()=>{if(busy())throw Error('請先完成拖曳操作');const name=validatePageName(pageName.value);pages.find(p=>p.id===activePage)!.name=name;pageEpoch++;refreshPages();});
+ const reorderPage=(delta:-1|1)=>{if(busy())throw Error('請先完成拖曳操作');persistPage();pages=movePage(pages,activePage,delta);pageEpoch++;refreshPages();};
+ button("pageup",()=>reorderPage(-1));button("pagedown",()=>reorderPage(1));
+ button("pagedelete",()=>{if(busy())throw Error('請先完成拖曳操作');const next=removePage(pages,activePage);if(!window.confirm('刪除此頁及其獨立編輯歷史？此操作無法復原。'))return;persistPage();pages=next.pages;activePage=next.activePageId;pageEpoch++;h=pages.find(p=>p.id===activePage)!.state;selected.clear();selectedWire=null;from=null;connecting=false;refreshPages();render();});
  button("pagesave",()=>{if(busy())throw Error('請先完成拖曳操作');persistPage();const payload=serializeDrawingBook({version:2,activePageId:activePage,pages:pages.map(p=>({id:p.id,name:p.name,drawing:p.state.present}))});download(new Blob([payload],{type:'application/json'}),'drawing.rfbook');});
  const bookFile=pagePanel.querySelector<HTMLInputElement>('[data-pageopen]')!;
  bookFile.onchange=async()=>{const f=bookFile.files?.[0];bookFile.value='';if(!f)return;try{
   if(busy()||f.size>MAX_BOOK_BYTES)throw Error('文件過大或編輯中');
-  const before=h,prior=activePage,priorPages=pages,book=parseDrawingBook(await f.text());
-  if(busy()||h!==before||activePage!==prior||pages!==priorPages)throw Error('文件讀取期間已變更圖面');
+  const ticket=++openTicket,before=h,epoch=pageEpoch,book=parseDrawingBook(await f.text());
+  if(busy()||h!==before||pageEpoch!==epoch||ticket!==openTicket)throw Error('文件讀取期間已變更圖面');
   if(!window.confirm('開啟多頁文件將取代目前全部頁面，確定已儲存現有文件？'))return;
-  pages=book.pages.map(p=>({id:p.id,name:p.name,state:history(p.drawing)}));activePage=book.activePageId;h=pages.find(p=>p.id===activePage)!.state;
-  selected.clear();selectedWire=null;from=null;connecting=false;refreshPages();render();
+  pages=book.pages.map(p=>({id:p.id,name:p.name,state:history(p.drawing)}));pageEpoch++;activePage=book.activePageId;h=pages.find(p=>p.id===activePage)!.state;
+  selected.clear();selectedWire=null;from=null;connecting=false;refreshPages();render();status.textContent='多頁工程文件已開啟';
  }catch(e){status.textContent=String(e);}};
 
  button("svg",()=>download(new Blob([renderSvg(h.present)],{type:"image/svg+xml"}),"drawing.svg"));
@@ -107,7 +112,7 @@ export function initRfVisio():void {
    status.textContent='PNG 已匯出';
   }catch(e){status.textContent=String(e);}finally{pngButton.disabled=false;}
  };
- panel.querySelector<HTMLInputElement>('input[type="file"][accept=".rfdiagram"]')!.onchange=async e=>{try{const f=(e.target as HTMLInputElement).files?.[0];if(!f)return;if(f.size>5_000_000)throw Error("文件過大");const d=parseDrawing(await f.text());selectedWire=null;selected.clear();from=null;connecting=false;h=apply(h,d);render();}catch(e){status.textContent=String(e)}};
+ panel.querySelector<HTMLInputElement>('input[type="file"][accept=".rfdiagram"]')!.onchange=async e=>{try{const field=e.target as HTMLInputElement,f=field.files?.[0];field.value='';if(!f)return;if(busy()||f.size>5_000_000)throw Error("文件過大或編輯中");const ticket=++openTicket,before=h,epoch=pageEpoch,d=parseDrawing(await f.text());if(busy()||h!==before||pageEpoch!==epoch||ticket!==openTicket)throw Error('文件讀取期間已變更圖面');selectedWire=null;selected.clear();from=null;connecting=false;h=apply(h,d);render();}catch(e){status.textContent=String(e)}};
  canvas.onpointerdown=e=>{panel.focus({preventScroll:true});if(e.button!==0||drag||marquee||resize||groupResize||endpointDrag||bendDrag)return;const bend=(e.target as SVGElement).dataset.wireBend;if(bend!==undefined&&selectedWire){bendDrag={id:selectedWire,index:Number(bend),pointer:e.pointerId,base:h.present};canvas.setPointerCapture(e.pointerId);return;}const side=(e.target as SVGElement).dataset.wireEnd as 'from'|'to'|undefined;if(side&&selectedWire){endpointDrag={id:selectedWire,side,pointer:e.pointerId,base:h.present};canvas.setPointerCapture(e.pointerId);return;}const corner=(e.target as SVGElement).dataset.groupResize as 'nw'|'ne'|'sw'|'se'|undefined;if(corner&&selected.size>1&&!connecting&&!h.present.shapes.some(s=>selected.has(s.id)&&s.locked)){groupResize={ids:[...selected],corner,start:point(e),base:h.present,pointer:e.pointerId};canvas.setPointerCapture(e.pointerId);return;}const handle=(e.target as SVGElement).dataset.resize as ResizeHandle|undefined;if(handle&&selected.size===1&&!connecting&&!h.present.shapes.some(s=>selected.has(s.id)&&s.locked)){resize={id:[...selected][0],handle,start:point(e),base:h.present,pointer:e.pointerId};canvas.setPointerCapture(e.pointerId);return;}if(connecting){const t=e.target as SVGElement;if(!t.dataset.shape||!t.dataset.port)return;const to={shapeId:t.dataset.shape,portId:t.dataset.port};if(!from){from=to;render();}else{try{commit(connect(h.present,{id:id(),from,to}));from=null;render();}catch(e){status.textContent=String(e)}}return;}
  let candidate=beginDrag(h.present,point(e),[...selected]);if(candidate)candidate=beginDrag(h.present,point(e),expandGroups(h.present,candidate.ids));if(!candidate){const wire=hitWire(h.present,point(e),5/zoom);if(wire){selectedWire=wire;selected.clear();render();return;}selectedWire=null;const start=point(e);marquee={start,end:start,prior:new Set(e.ctrlKey||e.shiftKey||e.metaKey?selected:[]),pointer:e.pointerId};selected=new Set(marquee.prior);canvas.setPointerCapture(e.pointerId);render();return;}selectedWire=null;if(e.ctrlKey||e.shiftKey||e.metaKey){if(candidate){const members=expandGroups(h.present,[candidate.id]);const remove=selected.has(candidate.id);for(const member of members){if(remove)selected.delete(member);else selected.add(member);}}render();return;}selected=new Set(candidate.ids);drag=h.present.shapes.some(s=>selected.has(s.id)&&s.locked)?null:candidate;if(drag)canvas.setPointerCapture(e.pointerId);render();};
  const resizePreview=(e:PointerEvent)=>{const r=resize!,p=point(e);return resizeShape(r.base,r.id,r.handle,{x:p.x-r.start.x,y:p.y-r.start.y},e.shiftKey||panel.querySelector<HTMLInputElement>('[data-aspect]')!.checked);};

@@ -8,7 +8,7 @@ export function validatePageName(name:unknown):string{
  return name;
 }
 export function parseDrawingBook(json:string):DrawingBook{
- if(json.length>MAX_BOOK_BYTES)throw Error("Drawing book too large");
+ if(json.length>MAX_BOOK_BYTES||new TextEncoder().encode(json).length>MAX_BOOK_BYTES)throw Error("Drawing book too large");
  const v=JSON.parse(json);
  if(!v||v.version!==2||!Array.isArray(v.pages)||!v.pages.length||v.pages.length>MAX_PAGES||typeof v.activePageId!=="string")throw Error("Invalid drawing book");
  const ids=new Set<string>();
@@ -17,13 +17,29 @@ export function parseDrawingBook(json:string):DrawingBook{
   const q=p as Record<string,unknown>,id=q.id;
   if(typeof id!=="string"||!id||id.length>128||ids.has(id))throw Error("Invalid page identifier");
   ids.add(id);
-  return {id,name:validatePageName(q.name),drawing:parseDrawing(JSON.stringify(q.drawing))};
+  const drawing=JSON.stringify(q.drawing);
+  if(typeof drawing!=="string"||new TextEncoder().encode(drawing).length>5_000_000)throw Error("Drawing page too large");
+  return {id,name:validatePageName(q.name),drawing:parseDrawing(drawing)};
  });
  if(!ids.has(v.activePageId))throw Error("Unknown active page");
  return {version:2,activePageId:v.activePageId,pages};
 }
 export function serializeDrawingBook(book:DrawingBook):string{
  const json=JSON.stringify(book);parseDrawingBook(json);
- if(new TextEncoder().encode(json).length>MAX_BOOK_BYTES)throw Error("Drawing book too large");
  return json;
+}
+
+/** Reorder page records without changing their drawing or undo history. */
+export function movePage<T extends {id:string}>(pages:readonly T[],id:string,delta:-1|1):T[]{
+ const i=pages.findIndex(p=>p.id===id);
+ if(i<0||delta!==-1&&delta!==1)throw Error("Invalid page reorder");
+ const j=i+delta;
+ if(j<0||j>=pages.length)return [...pages];
+ const result=[...pages];[result[i],result[j]]=[result[j],result[i]];return result;
+}
+export function removePage<T extends {id:string}>(pages:readonly T[],id:string):{pages:T[];activePageId:string}{
+ const i=pages.findIndex(p=>p.id===id);
+ if(i<0||pages.length<=1)throw Error("Cannot remove the last or unknown page");
+ const remaining=pages.filter(p=>p.id!==id);
+ return {pages:remaining,activePageId:remaining[Math.min(i,remaining.length-1)].id};
 }

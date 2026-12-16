@@ -494,3 +494,14 @@ test('multi-page engineering book roundtrip keeps drawings separate and rejects 
  assert.throws(()=>serializeDrawingBook({...book,pages:[{...book.pages[1],name:' ' }]}));
  assert.throws(()=>parseDrawingBook(JSON.stringify({...book,pages:[{...book.pages[1],drawing:{version:1,shapes:[],connectors:[{id:'w'}]}}]})));
 });
+
+test('page ordering and removal retain untouched page histories and enforce a last-page guard',()=>{
+ const {movePage,removePage}=require('../build/packages/rf-visio/book.js');
+ const pages=['a','b','c'].map(id=>({id,state:history()}));
+ const reordered=movePage(pages,'b',1);
+ assert.deepEqual(reordered.map(p=>p.id),['a','c','b']);assert.equal(reordered[2],pages[1]);
+ assert.deepEqual(pages.map(p=>p.id),['a','b','c']);
+ assert.deepEqual(movePage(pages,'a',-1),pages);
+ const next=removePage(reordered,'b');assert.equal(next.activePageId,'c');assert.equal(next.pages[1],pages[2]);
+ assert.throws(()=>removePage([pages[0]],'a'));assert.throws(()=>movePage(pages,'missing',1));
+});

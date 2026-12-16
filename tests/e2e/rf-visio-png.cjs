@@ -57,7 +57,15 @@ function metadata(png){
   assert.deepEqual(book.pages.map(p=>p.drawing.shapes.length),[0,2]);assert.equal(book.pages[1].name,'RF output');
   page.once('dialog',d=>d.accept());
   await panel.locator('[data-pageopen]').setInputFiles({name:'drawing.rfbook',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(book))});
-  await page.waitForFunction(()=>document.querySelector('[data-pagename]').value==='RF output');
+  await page.waitForFunction(()=>document.querySelector('#rfVisioPanel [role=status]').textContent==='多頁工程文件已開啟');
+  await panel.locator('[data-pageup]').click();
+  assert.deepEqual(await panel.locator('[data-pagepick] option').evaluateAll(items=>items.map(o=>o.value)),[secondPage,firstPage]);
+  page.once('dialog',d=>d.dismiss());await panel.locator('[data-pagedelete]').click();
+  assert.equal(await panel.locator('[data-pagepick] option').count(),2);
+  page.once('dialog',d=>d.accept());await panel.locator('[data-pagedelete]').click();
+  assert.equal(await panel.locator('[data-pagepick]').inputValue(),firstPage);
+  assert.equal(await panel.locator('[data-pagepick] option').count(),1);
+  assert.ok(await panel.locator('[data-pagedelete]').isDisabled());
   assert.deepEqual(errors,[]);
   console.log('PASS: Visio PNG resolution/DPI, white/transparent background, clean-document export, invalid size refusal');
  }finally{await browser.close();}
