@@ -12,7 +12,7 @@ export function parseDrawing(json:string):Drawing {
  }
  for(const c of v.connectors){
   if(!c||typeof c.id!=="string"||!c.from||!c.to||![c.from.shapeId,c.from.portId,c.to.shapeId,c.to.portId].every(x=>typeof x==="string")) throw new Error("Invalid connector");
-  const wire:Connector={id:c.id,from:{shapeId:c.from.shapeId,portId:c.from.portId},to:{shapeId:c.to.shapeId,portId:c.to.portId},...(c.style===undefined?{}:{style:c.style}),...(c.bends===undefined?{}:{bends:c.bends})};
+  const wire:Connector={id:c.id,from:{shapeId:c.from.shapeId,portId:c.from.portId},to:{shapeId:c.to.shapeId,portId:c.to.portId},...(c.style===undefined?{}:{style:c.style}),...(c.bends===undefined?{}:{bends:c.bends}),...(c.autoRouteClearance===undefined?{}:{autoRouteClearance:c.autoRouteClearance})};
   d=connect(d,wire);
  }
  return d;

@@ -811,3 +811,20 @@ test('smart resize matches peer dimensions without moving opposite anchor',()=>{
  assert.equal(locked.shapes.find(s=>s.id==='a').width,100);
  assert.equal(locked.shapes.find(s=>s.id==='a').height,50);
 });
+
+test('dynamic route recomputes after obstacle movement and manual waypoint disables it',()=>{
+ const {enableDynamicRoute,refreshDynamicRoutes}=require('../build/packages/rf-visio/routing.js');
+ const {connect,moveShape,setWireBends}=require('../build/packages/rf-visio/drawing.js');
+ const {parseDrawing}=require('../build/packages/rf-visio/editor.js');
+ let d=emptyDrawing();
+ for(const [id,x,y] of [['a',10,10],['b',210,10],['c',100,80]])d=addShape(d,{id,kind:'filter',x,y,width:40,height:20,label:id});
+ const {shapePorts}=require('../build/packages/rf-visio/drawing.js');
+ d=connect(d,{id:'w',from:{shapeId:'a',portId:shapePorts(d.shapes[0])[1].id},to:{shapeId:'b',portId:shapePorts(d.shapes[1])[0].id}});
+ d=enableDynamicRoute(d,'w',5);
+ const next=refreshDynamicRoutes(moveShape(d,'c',100,10));
+ assert.notDeepEqual(next.connectors[0].bends,d.connectors[0].bends);
+ assert.equal(parseDrawing(JSON.stringify(next)).connectors[0].autoRouteClearance,5);
+ const manual=setWireBends(next,'w',[{x:80,y:60}]);
+ assert.equal(manual.connectors[0].autoRouteClearance,undefined);
+ assert.deepEqual(refreshDynamicRoutes(moveShape(manual,'c',110,20)).connectors,manual.connectors);
+});

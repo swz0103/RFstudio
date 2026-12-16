@@ -86,3 +86,20 @@ export function routeAroundObstacles(d:Drawing,id:string,clearance=12):Drawing{
  if(!wire)throw Error("Unknown wire");
  return setWireBends(d,id,obstacleAvoidingBends(d,wire,clearance));
 }
+
+/** Explicit dynamic routing intent; ordinary/manual bends remain untouched. */
+export function enableDynamicRoute(d:Drawing,id:string,clearance=12):Drawing{
+ const routed=routeAroundObstacles(d,id,clearance);
+ return {...routed,connectors:routed.connectors.map(w=>w.id===id?{...w,autoRouteClearance:clearance}:w)};
+}
+export function refreshDynamicRoutes(d:Drawing):Drawing{
+ let changed=false;
+ const visible=new Set(d.shapes.filter(s=>!s.hidden).map(s=>s.id));
+ const connectors=d.connectors.map(w=>{
+  if(w.autoRouteClearance===undefined||!visible.has(w.from.shapeId)||!visible.has(w.to.shapeId))return w;
+  const bends=obstacleAvoidingBends(d,w,w.autoRouteClearance);
+  if(JSON.stringify(bends)===JSON.stringify(w.bends))return w;
+  changed=true;return {...w,bends};
+ });
+ return changed?{...d,connectors}:d;
+}
