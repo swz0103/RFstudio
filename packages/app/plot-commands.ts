@@ -17,7 +17,8 @@ export type PlotCommand =
  | {type:'move';id:string;direction:-1|1}
  | {type:'replace';plots:readonly Plot[]}
  | {type:'plot-edit';plotId:string;patch:PlotPatch}
- | {type:'plot-sync-x';plotIds:readonly string[];axis:Axis}
+ | {type:'plot-sync-x';plotIds:readonly string[];axis:Axis;linkGroup?:string}
+ | {type:'plot-unlink-x';plotId:string}
  | {type:'trace-add';plotId:string;trace:Trace}
  | {type:'trace-edit';plotId:string;traceId:string;patch:TracePatch}
  | {type:'trace-projection';plotId:string;traceId:string;version:ProjectionVersion|undefined}
@@ -42,7 +43,7 @@ export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Pl
   case 'add':ensureNew(command.plot.id);plots.push(structuredClone(command.plot));return plots;
   case 'duplicate':{
    const i=locate(command.id);ensureNew(command.newId);
-   const p=structuredClone(plots[i]);p.id=command.newId;p.title+=' 副本';plots.push(p);return plots;
+   const p=structuredClone(plots[i]);p.id=command.newId;delete p.xLink;p.title+=' 副本';plots.push(p);return plots;
   }
   case 'remove':plots.splice(locate(command.id),1);return plots;
   case 'move':
@@ -51,23 +52,32 @@ export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Pl
   case 'replace':
    if(command.plots.length!==plots.length||command.plots.some((p,i)=>p.id!==plots[i].id))throw Error('替換不得改變圖表識別或順序');
    return structuredClone([...command.plots]);
+  case 'plot-unlink-x':{delete plots[locate(command.plotId)].xLink;return plots;}
   case 'plot-sync-x':{
    if(command.plotIds.length<2||new Set(command.plotIds).size!==command.plotIds.length)throw Error('至少選取兩張不同圖表');
    if(command.axis.min===undefined||command.axis.max===undefined)throw Error('同步須明示 X 軸範圍');
-   for(const id of command.plotIds){const p=plots[locate(id)];if(p.kind!=='xy')throw Error('僅支援 XY 圖表同步');const settings=structuredClone(p.settings??defaults());settings.x=structuredClone(command.axis);validateSettings(settings);p.settings=settings;}
+   const ids=new Set(command.plotIds);if(command.linkGroup!==undefined){if(!/^[-a-zA-Z0-9_]{1,128}$/.test(command.linkGroup))throw Error('無效聯動群組');for(const p of plots)if(p.xLink===command.linkGroup&&!ids.has(p.id))delete p.xLink;}
+   for(const id of command.plotIds){const p=plots[locate(id)];if(p.kind!=='xy')throw Error('僅支援 XY 圖表同步');const settings=structuredClone(p.settings??defaults());settings.x=structuredClone(command.axis);validateSettings(settings);p.settings=settings;if(command.linkGroup!==undefined)p.xLink=command.linkGroup;else delete p.xLink;}
    return plots;
   }
   case 'plot-edit':{
    const p=plots[locate(command.plotId)];
    if(Object.keys(command.patch).some(key=>!plotPatchKeys.has(key)))throw Error('不允許修改圖表識別或資料引用');
+   const before=JSON.stringify((p.settings??defaults()).x),group=p.xLink;
    Object.assign(p,structuredClone(command.patch));
+   if(p.kind!=='xy')delete p.xLink;
+   if(p.xLink&&group&&before!==JSON.stringify((p.settings??defaults()).x)){
+    const axis=(p.settings??defaults()).x;
+    if(axis.min===undefined||axis.max===undefined){for(const q of plots)if(q.xLink===group)delete q.xLink;}
+    else for(const q of plots)if(q.id!==p.id&&q.xLink===group&&q.kind==='xy'){const settings=structuredClone(q.settings??defaults());settings.x=structuredClone(axis);validateSettings(settings);q.settings=settings;}
+   }
    for(const k of ['settings','tile','aspectRatio'] as const)if(p[k]===undefined)delete p[k];
    return plots;
   }
   case 'trace-add':{
    const p=plots[locate(command.plotId)];
    if(p.traces.some(t=>t.id===command.trace.id))throw Error('曲線識別重複');
-   p.traces.push(structuredClone(command.trace));return plots;
+   delete p.xLink;p.traces.push(structuredClone(command.trace));return plots;
   }
   case 'trace-edit':{
    const p=plots[locate(command.plotId)],t=p.traces[findTrace(p,command.traceId)];
@@ -83,7 +93,7 @@ export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Pl
   }
   case 'trace-remove':{
    const p=plots[locate(command.plotId)];
-   p.traces.splice(findTrace(p,command.traceId),1);
+   delete p.xLink;p.traces.splice(findTrace(p,command.traceId),1);
    p.markers=p.markers.filter(m=>m.traceId!==command.traceId);return plots;
   }
   case 'marker-add':{
