@@ -74,6 +74,38 @@ export function initKitFit(access:Access):()=>void{
   download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'automatic-kit-job.json');
   autoStatus.textContent='已匯出。將原始 SnP 與 JSON 放在同一資料夾，執行 python tools/run_rf_job.py automatic-kit-job.json；候選結果 automatic-kit.json 不可當作正式校正值。';
  }catch(e){autoStatus.textContent=(e as Error).message;}};
+ const batchPanel=document.createElement('fieldset');batchPanel.className='analysis-fields';autoPanel.after(batchPanel);
+ const batchLegend=document.createElement('legend');batchLegend.textContent='整組 OSL／OSLT 自動萃取';batchPanel.append(batchLegend);
+ const batchKinds=['open','short','load','thru'] as const;
+ const batchFields=batchKinds.map(k=>{const label=document.createElement('label');label.textContent=k.toUpperCase()+(k==='thru'?'（OSL 可省略）':'');const field=document.createElement('select');field.id='kitBatch'+k;label.append(field);batchPanel.append(label);return field;});
+ const batchKnown=document.createElement('input');batchKnown.type='checkbox';batchKnown.id='kitBatchKnown';const batchKnownLabel=document.createElement('label');batchKnownLabel.textContent='全部為獨立表徵的原始標準件，參考平面已確認';batchKnownLabel.append(batchKnown);batchPanel.append(batchKnownLabel);
+ const batchBand=document.createElement('input');batchBand.type='checkbox';batchBand.id='kitBatchSelectedBand';const batchBandLabel=document.createElement('label');batchBandLabel.textContent='指定整組共同頻帶（GHz）';batchBandLabel.append(batchBand);batchPanel.append(batchBandLabel);
+ const batchMin=document.createElement('input'),batchMax=document.createElement('input');for(const [field,key,label] of [[batchMin,'kitBatchMin','Start GHz'],[batchMax,'kitBatchMax','Stop GHz']] as const){field.type='number';field.step='any';field.id=key;field.disabled=true;const item=document.createElement('label');item.textContent=label;item.append(field);batchPanel.append(item);}
+ batchBand.onchange=()=>{batchMin.disabled=batchMax.disabled=!batchBand.checked;};
+ const batchButton=document.createElement('button');batchButton.type='button';batchButton.id='kitBatchJob';batchButton.textContent='匯出完整校正套件工作檔';batchPanel.append(batchButton);
+ const batchStatus=document.createElement('p');batchStatus.id='kitBatchStatus';batchStatus.className='notice';batchPanel.append(batchStatus);
+ let batchSignature='';
+ const refreshBatch=()=>{const items=access.sources().filter(s=>{const p=access.lookup(s.id)?.net?.ports;return p===1||p===2;});const key=JSON.stringify(items.map(s=>[s.id,sourceLabel(s),access.lookup(s.id)?.net?.ports]));if(key===batchSignature)return;batchSignature=key;
+  for(let i=0;i<batchKinds.length;i++){const field=batchFields[i],prior=field.value,available=items.filter(s=>access.lookup(s.id)?.net?.ports===(i===3?2:1));field.replaceChildren(new Option(i===3?'不包含 Thru':'請選擇',''));for(const s of available)field.append(new Option(sourceLabel(s),s.id));field.value=available.some(s=>s.id===prior)?prior:'';}batchKnown.checked=false;batchStatus.textContent='';};
+ for(const f of batchFields)f.onchange=()=>{batchKnown.checked=false;batchStatus.textContent='';};
+ batchButton.onclick=()=>{try{
+  if(!batchKnown.checked)throw Error('請確認全部標準件的獨立表徵及參考平面');
+  if(batchFields.slice(0,3).some(f=>!f.value))throw Error('Open、Short、Load 均須指定');
+  const lo=batchBand.checked?Number(batchMin.value)*1e9:undefined,hi=batchBand.checked?Number(batchMax.value)*1e9:undefined;
+  if(lo!==undefined&&hi!==undefined&&(!batchMin.value.trim()||!batchMax.value.trim()||!Number.isFinite(lo)||!Number.isFinite(hi)||lo<0||lo>=hi))throw Error('共同頻帶無效');
+  const src=localJobSources(access.sources()),standards:Record<string,{path:string;sha256:string}>={},ids=new Set<string>();let common:Set<number>|undefined,reference:number|undefined;
+  for(let i=0;i<batchKinds.length;i++){const id=batchFields[i].value,k=batchKinds[i];if(!id)continue;const p=k==='thru'?2:1,n=access.lookup(id)?.net;
+   if(!n||n.ports!==p||ids.has(id))throw Error('請選擇不同且埠數正確的原始標準件');ids.add(id);
+   const z=n.z0[0]?.re;if(!Number.isFinite(z)||z<=0||n.z0.some(v=>v.im!==0||v.re!==z)||reference!==undefined&&reference!==z)throw Error('標準件參考阻抗不一致');reference=z;
+   if(lo!==undefined&&hi!==undefined)validateKitBand(n,lo,hi);
+   const points=Array.from(n.freqHz).filter(f=>f>0&&(lo===undefined||f>=lo)&&(hi===undefined||f<=hi));if(points.length<12)throw Error('每個標準件至少需要 12 個正頻率點');
+   const set=new Set(points);common=common===undefined?set:new Set<number>(Array.from(common).filter(f=>set.has(f)));standards[k]=src(id,p);
+  }
+  if(!common||common.size<12)throw Error('至少需要 12 個完全相同的原始頻點，不允許插值');
+  const job={automatic_kit_batch:true,standards,...(lo===undefined?{}:{band_hz:[lo,hi]})};
+  download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'automatic-oslt-job.json');
+  batchStatus.textContent='已匯出；共同原始頻點 '+common.size+'。本機執行 python tools/run_rf_job.py automatic-oslt-job.json；候選套件不具正式物理資格。';
+ }catch(e){batchStatus.textContent=(e as Error).message;}};
  const localJoint=document.createElement('input');localJoint.type='checkbox';localJoint.id='kitLocalJointOffset';const localJointLabel=document.createElement('label');localJointLabel.textContent='反射件：明示界限下聯合擬合 Offset 與末端參數（非物理唯一解）';localJointLabel.append(localJoint);local.append(localJointLabel);
  const boundsProof=localField('kitLocalBoundsEvidence','Offset 界限與固定參數的物理依據');
  const nativeSeed=document.createElement('select');nativeSeed.id='kitLocalInitialization';nativeSeed.append(new Option('原始固定初始值','explicit-default'),new Option('由訓練頻點去嵌入初始值（反射件，待完整驗證）','deembed-training'));const seedLabel=document.createElement('label');seedLabel.textContent='成熟求解器初始化';seedLabel.append(nativeSeed);local.append(seedLabel);
@@ -163,7 +195,7 @@ export function initKitFit(access:Access):()=>void{
  workspaceCsv.onclick=()=>{const q=current().snapshot();if(q.assignedSlots)download(new Blob(['\ufeff',kitAssignmentCsv(q)],{type:'text/csv;charset=utf-8'}),'vna-cal-kit-'+q.ports+'port-entry-table.csv');};
  restoreInput.onchange=()=>{const file=restoreInput.files?.[0];restoreInput.value='';if(!file)return;void access.run(async()=>{try{if(file.size>256*1024)throw Error('Cal Kit JSON exceeds 256 KiB');const w=restoreKitAssignments(JSON.parse(await file.text()),sha=>access.lookup(sha)?.net);workspaces[w.ports]=w;get<HTMLSelectElement>('kitPorts').value=String(w.ports);showPlan();renderWorkspace();workspaceStatus.textContent+=' | Restored and revalidated against original standards.';}catch(e){workspaceStatus.textContent=(e as Error).message;}});};
  const clear=()=>{revision++;externalEvidence=undefined;externalStatus.textContent='本機成熟求解器優先；瀏覽器原有擬合僅作工程診斷。';report=undefined;searchEvidence=undefined;searchExport.disabled=true;result.replaceChildren();plot.replaceChildren();element.disabled=plotMode.disabled=true;save.disabled=comparison.disabled=model.disabled=true;button.disabled=!source.value||!get<HTMLInputElement>('kitKnown').checked;localExport.disabled=autoButton.disabled=button.disabled;autoStatus.textContent="";search.disabled=button.disabled||kind.value==='thru';searchStatus.textContent='';resetEntry();resetReadback();renderWorkspace();};
- const refresh=()=>{refreshReadback();const ids=new Set(access.sources().map(s=>s.id));let removed=false;for(const w of Object.values(workspaces))if(w.retain(ids))removed=true;const p=kind.value==='thru'?2:1,items=access.sources().filter(s=>access.lookup(s.id)?.net?.ports===p),next=JSON.stringify(items.map(s=>[s.id,sourceLabel(s)]));if(next!==signature){const prior=source.value;source.replaceChildren(new Option('請選擇',''));for(const s of items)source.append(new Option(sourceLabel(s),s.id));source.value=items.some(s=>s.id===prior)?prior:'';signature=next;clear();}else if(removed)renderWorkspace();};
+ const refresh=()=>{refreshBatch();refreshReadback();const ids=new Set(access.sources().map(s=>s.id));let removed=false;for(const w of Object.values(workspaces))if(w.retain(ids))removed=true;const p=kind.value==='thru'?2:1,items=access.sources().filter(s=>access.lookup(s.id)?.net?.ports===p),next=JSON.stringify(items.map(s=>[s.id,sourceLabel(s)]));if(next!==signature){const prior=source.value;source.replaceChildren(new Option('請選擇',''));for(const s of items)source.append(new Option(sourceLabel(s),s.id));source.value=items.some(s=>s.id===prior)?prior:'';signature=next;clear();}else if(removed)renderWorkspace();};
  kind.onchange=()=>{signature='';refresh();selectBand();clear();};source.onchange=()=>{selectBand();clear();};
  for(const id of ['kitDelay','kitLoss','kitZ0','kitMin','kitMax','kitOrder','kitLimit','kitKnown','kitDelayMin','kitDelayMax','kitLossMin','kitLossMax','kitZ0Auto','kitZ0Min','kitZ0Max','kitRefine'])get(id).onchange=clear;
  for(const id of ['kitMin','kitMax'])get(id).onchange=()=>{rememberBand();clear();};

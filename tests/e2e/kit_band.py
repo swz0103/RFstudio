@@ -55,5 +55,24 @@ with sync_playwright() as pw:
     assert band_job==dict(job,band_hz=[1e9,12e9])
     page.locator('#kitKnown').uncheck()
     assert page.locator('#kitAutomaticJob').is_disabled()
+    # Synthetic standard roles test only the batch manifest UI, not calibration accuracy.
+    inputs={}
+    for role,ri in [('open','1 0'),('short','-1 0'),('load','0 0')]:
+        data=('# GHz S RI R 50\\n'+'\\n'.join(f'{i} {ri}' for i in range(1,13))+'\\n').encode()
+        inputs[role]=dict(name=f'batch-{role}.s1p',mimeType='text/plain',buffer=data)
+    page.locator('#file').set_input_files(list(inputs.values()))
+    page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+    expected={}
+    for role,entry in inputs.items():
+        sha=hashlib.sha256(entry['buffer']).hexdigest()
+        page.locator('#kitBatch'+role).select_option(sha)
+        expected[role]=dict(path=entry['name'],sha256=sha)
+    page.locator('#kitBatchKnown').check()
+    with page.expect_download() as downloaded:page.locator('#kitBatchJob').click()
+    actual=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8'))
+    assert actual==dict(automatic_kit_batch=True,standards=expected)
+    page.locator('#kitBatchshort').select_option(expected['open']['sha256'])
+    page.locator('#kitBatchKnown').check();page.locator('#kitBatchJob').click()
+    assert '不同' in page.locator('#kitBatchStatus').inner_text()
     browser.close()
 print('PASS: SnP coverage, per-component bands, coefficient validation metadata, and out-of-range refusal')
