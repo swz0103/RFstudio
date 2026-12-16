@@ -209,6 +209,18 @@ def run(folder):
                     assert "reason" not in warm,warm
                     assert warm["minimax"]["warm_start"] and warm["minimax"]["least_squares_nfev"]==0
                     assert warm["minimax"]["final_training_max"]<=warm["minimax"]["initial_training_max"]+1e-5 or not warm["solver_success"]
+                    if case["kind"]=="short":
+                        options=refinement["candidates"]
+                        assert 1<=len(options)<=3
+                        assert len({x["model"] for x in options})==len(options)
+                        for option in options:
+                            if "reason" not in option:
+                                assert option["minimax"]["warm_start"] and option["minimax"]["least_squares_nfev"]==0
+                        usable=[x for x in options if x["identifiable"]]
+                        if usable:
+                            winner=min(usable,key=lambda x:(x["selection_max"],x["parameter_count"]))
+                            assert refinement["candidate_model"]==winner["model"]
+                            if refinement["selected"]:assert fit["settings"]["polynomial_order"]==winner["polynomial_order"]
                     if case["kind"]=="load":
                         options=refinement["candidates"]
                         assert {x["model"] for x in options}=={"selected-structure","joint-real-termination","matched-real-termination","matched-lossless-real-termination"}

@@ -64,6 +64,7 @@ def automatic(kind, source, *, _band=None, _exhaustive_orders=False, _reflection
     refinement_job=None
     if kind in ("open", "short"):
         reports = []
+        reflection_jobs = {}
         failures = []
         started=perf_counter();attempts=0;last_order=3
         for order in range(4):
@@ -80,6 +81,7 @@ def automatic(kind, source, *, _band=None, _exhaustive_orders=False, _reflection
                     candidate = fit(job)[1]
                     candidate["automatic_offset_model"] = name
                     reports.append(candidate)
+                    reflection_jobs[(order,name)]=job
                 except (ValueError,RuntimeError,np.linalg.LinAlgError,FloatingPointError) as exc:
                     failures.append(dict(order=order,model=name,reason=str(exc)))
             # The existing lexicographic score first requires identifiability
@@ -148,7 +150,16 @@ def automatic(kind, source, *, _band=None, _exhaustive_orders=False, _reflection
         # Compare on selection only; no holdout-driven retry or DUT selection.
         baseline=report
         detail=dict(objective="minimax-training",selected=False,baseline_selection_max=baseline["selection_max"])
-        variants=[("selected-structure",refinement_job)]
+        variants=[("selected-structure",refinement_job,baseline)]
+        if kind=="short":
+            # Refine the two strongest other identifiable LS structures
+            # from the existing search, with their own exact training seeds.
+            # The shortlist is fixed by selection error only, not holdout.
+            alternatives=sorted((r for r in reports if r is not baseline and identifiable(r)),
+                key=lambda r:(r["selection_max"],r["parameter_count"],r["settings"]["polynomial_order"],r["automatic_offset_model"]))[:2]
+            for prior in alternatives:
+                order=prior["settings"]["polynomial_order"];name=prior["automatic_offset_model"]
+                variants.append((f"order-{order}-{name}",reflection_jobs[(order,name)],prior))
         if kind=="load":
             # A real termination is a predeclared reduced physical model,
             # NOT an independently known resistance or proof of zero reactance.
@@ -157,17 +168,18 @@ def automatic(kind, source, *, _band=None, _exhaustive_orders=False, _reflection
             for name,job in jobs:
                 variants.append((name+"-real-termination",dict(job,
                     fixed_termination_scaled_values={"loadImagOhm":0.},
-                    fixed_termination_evidence="Exploratory real termination hypothesis; not independently characterized")))
+                    fixed_termination_evidence="Exploratory real termination hypothesis; not independently characterized"),None))
         evaluated=[];records=[]
-        for name,job in variants:
+        for name,job,prior in variants:
             try:
                 candidate=fit(dict(job,fit_objective="minimax-training",multistart=False),
-                              _minimax_seed=baseline if name=="selected-structure" else None)[1]
+                              _minimax_seed=prior)[1]
                 ok=bool(identifiable(candidate))
                 records.append(dict(model=name,selection_max=candidate["selection_max"],identifiable=ok,
                     solver_success=candidate["solver_success"],rank=candidate["jacobian_rank"],
                     parameter_count=candidate["parameter_count"],rcond=candidate["jacobian_rcond"],
-                    minimax=candidate["minimax"]))
+                    minimax=candidate["minimax"],polynomial_order=candidate["settings"]["polynomial_order"],
+                    seed_selection_max=prior["selection_max"] if prior is not None else None))
                 evaluated.append((name,candidate))
             except (ValueError,RuntimeError,OSError,np.linalg.LinAlgError,FloatingPointError) as exc:
                 records.append(dict(model=name,reason=str(exc),identifiable=False))
@@ -179,6 +191,9 @@ def automatic(kind, source, *, _band=None, _exhaustive_orders=False, _reflection
                 metadata={k:v for k,v in baseline.items() if k.startswith(("order_","load_model","selected_load_model","automatic_offset_model"))}
                 report=dict(refined,**metadata);detail["selected"]=True
                 if kind=="load" and name!="selected-structure":report["selected_load_model"]=name
+                if kind=="short" and name!="selected-structure":
+                    report["automatic_offset_model"]=name.split("-",2)[2]
+                    cfg["order"]=report["settings"]["polynomial_order"]
         else:detail["reason"]="All refinement structures refused"
         detail.update(baseline_full_max=baseline["maxError"],final_full_max=report["maxError"],
                       baseline_holdout_max=baseline["holdout_max"],final_holdout_max=report["holdout_max"])
