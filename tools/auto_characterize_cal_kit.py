@@ -6,6 +6,7 @@ Never promote these candidates to qualified instrument parameters.
 """
 import argparse
 import json
+from time import perf_counter
 from pathlib import Path
 import numpy as np
 from calibration_engine import read_network, require, write_verified_touchstone
@@ -13,21 +14,23 @@ import skrf as rf
 from characterize_cal_kit import fit
 
 
+def identifiable(r):
+    return (r["solver_success"] and r["jacobian_rank"] == r["parameter_count"]
+            and r["jacobian_rcond"] >= np.sqrt(np.finfo(float).eps))
+
+
 def select_order(reports, tolerance):
     """Choose the smallest identifiable model meeting selection tolerance.
 
     Never inspect final holdout or full-grid acceptance during selection.
     """
-    def identifiable(r):
-        return (r["solver_success"] and r["jacobian_rank"] == r["parameter_count"]
-                and r["jacobian_rcond"] >= np.sqrt(np.finfo(float).eps))
     return min(reports, key=lambda r: (not identifiable(r),
         r["selection_max"] > tolerance,
         r["settings"]["polynomial_order"] if r["selection_max"] <= tolerance else r["selection_max"],
         r["settings"]["polynomial_order"], r["parameter_count"], r["selection_max"]))
 
 
-def automatic(kind, source, *, _band=None):
+def automatic(kind, source, *, _band=None, _exhaustive_orders=False):
     require(kind in ("open","short","load","thru"), "Select standard kind")
     n, digest = read_network(source, 2 if kind == "thru" else 1)
     positive_indices = np.flatnonzero(n.f > 0)
@@ -61,6 +64,7 @@ def automatic(kind, source, *, _band=None):
     if kind in ("open", "short"):
         reports = []
         failures = []
+        started=perf_counter();attempts=0;last_order=3
         for order in range(4):
             matched = dict(cfg, order=order,
                 reflection_offset_fit=dict(bounds=[[0.,0.,z],[delay_max,1e4,z]],
@@ -70,12 +74,20 @@ def automatic(kind, source, *, _band=None):
             for name, job in (("joint",dict(cfg,order=order)),
                               ("matched",matched),
                               ("matched-deembedded",dict(matched,initialization="deembed-training"))):
+                attempts+=1
                 try:
                     candidate = fit(job)[1]
                     candidate["automatic_offset_model"] = name
                     reports.append(candidate)
                 except (ValueError,RuntimeError,np.linalg.LinAlgError,FloatingPointError) as exc:
                     failures.append(dict(order=order,model=name,reason=str(exc)))
+            # The existing lexicographic score first requires identifiability
+            # and selection tolerance, then prefers the smallest order.
+            # Finish ALL variants at this order. A greater order cannot win
+            # once any identifiable candidate meets the selection limit.
+            # No holdout, full-grid error or DUT response is consulted.
+            if not _exhaustive_orders and any(identifiable(r) and r["selection_max"]<=cfg["max_abs_s_error"] for r in reports):
+                last_order=order;break
         require(bool(reports), "All candidate orders refused: " + json.dumps(failures))
         report = select_order(reports, cfg["max_abs_s_error"])
         cfg["order"] = report["settings"]["polynomial_order"]
@@ -87,6 +99,9 @@ def automatic(kind, source, *, _band=None):
                  rank=r["jacobian_rank"], parameter_count=r["parameter_count"],
                  rcond=r["jacobian_rcond"]) for r in reports]
         report["order_candidate_failures"] = failures
+        report["order_search_execution"]=dict(attempted_candidates=attempts,skipped_higher_orders=list(range(last_order+1,4)),
+            exhaustive_requested=bool(_exhaustive_orders),elapsed_seconds=perf_counter()-started,
+            policy="Complete each order; stop only after identifiable selection-pass; same lexicographic selection as exhaustive")
     else:
         jobs=[("least-squares" if kind=="thru" else "joint",cfg)]
         if kind=="thru":

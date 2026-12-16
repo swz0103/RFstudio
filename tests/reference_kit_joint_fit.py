@@ -171,6 +171,22 @@ with tempfile.TemporaryDirectory() as td:
   except (ValueError,RuntimeError,np.linalg.LinAlgError,FloatingPointError) as exc:
    kit.append(dict(kind=case['kind'],reason=str(exc)))
  assert {x['kind'] for x in kit}=={'open','short','load','thru'}
+ # Compare the optimized and exhaustive existing policy on the same
+ # pinned measured Open and Short, never using holdout to stop the search.
+ order_comparisons=[]
+ for kind in ("open","short"):
+  case=next(c for c in auto_cases if c["kind"]==kind and not c["source"].startswith(("MISMATCH","OFFSET_SHORT")))
+  optimized=next(x["report"] for x in kit if x["kind"]==kind)
+  exhaustive=automatic(kind,Path(td)/case["source"],_band=[1e8,6e9],_exhaustive_orders=True)
+  for key in ("automatic_offset_model","offset","parametersSI","modeled_ri","original_indices","candidate_fit_accepted","maxError","holdout_max","selection_max","rejection_reasons"):
+   assert optimized[key]==exhaustive[key],(kind,key)
+  assert optimized["settings"]["polynomial_order"]==exhaustive["settings"]["polynomial_order"]
+  a,b=optimized["order_search_execution"],exhaustive["order_search_execution"]
+  assert b["attempted_candidates"]==12 and a["attempted_candidates"]<=12
+  assert a["attempted_candidates"]+3*len(a["skipped_higher_orders"])==12
+  order_comparisons.append(dict(kind=kind,optimized=a,exhaustive=b,identical_result=True))
+ auto_result["order_search_comparison"]=order_comparisons
+ print(json.dumps(dict(dataset="Measured Open Short order-search equivalence",cases=order_comparisons)),flush=True)
  auto_result['solt_candidate_kit']=dict(band_hz=[1e8,6e9],standards=kit,
    numerical_ready=all(x.get('report',{}).get('candidate_fit_accepted',False) for x in kit),
    physical_qualification=False)
