@@ -32,6 +32,22 @@ function metadata(png){
    return bytes;
   }
   const first=await exportPng();
+  const canvas=panel.locator('[data-canvas]');
+  await panel.locator('[data-fitpage]').click();
+  assert.ok(await canvas.evaluate(el=>el.querySelector('svg').getBoundingClientRect().width<=el.clientWidth+1));
+  await panel.locator('[data-resetzoom]').click();
+  await panel.locator('[data-zoomin]').click();await panel.locator('[data-zoomin]').click();
+  await canvas.evaluate(el=>{el.style.width='360px';el.style.height='280px';el.scrollLeft=100;el.scrollTop=100;});
+  await panel.locator('[data-panmode]').click();
+  assert.equal(await panel.locator('[data-panmode]').getAttribute('aria-pressed'),'true');
+  await canvas.scrollIntoViewIfNeeded();const box=await canvas.boundingBox();
+  assert.ok(box);
+  await page.mouse.move(box.x+150,box.y+150);await page.mouse.down();await page.mouse.move(box.x+90,box.y+100,{steps:5});await page.mouse.up();
+  assert.deepEqual(await canvas.evaluate(el=>[el.scrollLeft,el.scrollTop]),[160,150]);
+  await panel.locator('[data-panmode]').click();assert.equal(await panel.locator('[data-panmode]').getAttribute('aria-pressed'),'false');
+  await canvas.evaluate(el=>{el.style.width='';el.style.height='';el.scrollLeft=0;el.scrollTop=0;});
+  await panel.locator('[data-resetzoom]').click();
+  assert.deepEqual(await exportPng(),first,'Panning and fit-page must never change document export');
   await panel.locator('[data-zoomin]').click();
   await panel.locator('[data-clear]').click();
   assert.deepEqual(await exportPng(),first,'Editor zoom/selection must not change exported pixels');
