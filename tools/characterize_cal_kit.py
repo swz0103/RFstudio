@@ -506,6 +506,16 @@ def fit(config, base_dir=None, *, _minimax_seed=None):
                         seed=primary_initial.copy()
                         seed[j]*=factor
                         starts.append(np.clip(seed,lower,upper))
+            # Add independent interior delay seeds when multiplicative seeds
+            # collapse near zero or fail to cover the permitted phase branch.
+            # All candidates use the same training/selection partitions.
+            if "delay_ps" in parameter_names:
+                j=parameter_names.index("delay_ps")
+                for fraction in (0.25,0.75):
+                    seed=primary_initial.copy()
+                    seed[j]=lower[j]+fraction*(upper[j]-lower[j])
+                    if np.isfinite(seed[j]):
+                        starts.append(np.clip(seed,lower,upper))
         unique=[]
         for seed in starts:
             if not any(np.array_equal(seed,previous) for previous in unique):
