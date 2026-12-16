@@ -76,6 +76,17 @@ function metadata(png){
   for(const p of png)assert.deepEqual(metadata(p.data),{width:1200,height:840,dpi:Math.round(300/.0254)});
   assert.notDeepEqual(png[0].data,png[1].data);
   assert.equal(await panel.locator('[data-pagepick]').inputValue(),secondPage);
+  const [preview]=await Promise.all([page.waitForEvent('popup'),panel.locator('[data-pageprint]').click()]);
+  await preview.waitForFunction(()=>document.querySelectorAll('.print-sheet').length===2);
+  assert.deepEqual(await preview.locator('.print-name').allTextContents(),['RF output','頁面 1']);
+  assert.equal(await preview.locator('.print-sheet > svg').count(),2);
+  assert.equal(await preview.locator('canvas, img, iframe, script').count(),0);
+  assert.equal(await preview.evaluate(()=>window.opener),null);
+  const pdf=await preview.pdf({preferCSSPageSize:true,printBackground:true});
+  assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
+  assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length,2);
+  await preview.close();
+  assert.equal(await panel.locator('[data-pagepick]').inputValue(),secondPage);
   page.once('dialog',d=>d.dismiss());await panel.locator('[data-pagedelete]').click();
   assert.equal(await panel.locator('[data-pagepick] option').count(),2);
   page.once('dialog',d=>d.accept());await panel.locator('[data-pagedelete]').click();
