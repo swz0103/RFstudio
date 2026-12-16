@@ -216,6 +216,9 @@ function metadata(png){
   assert.deepEqual(customGlyph.glyph.map(p=>p.kind),['rect','ellipse','line']);
   assert.deepEqual(customGlyph.ports,customDrawing.shapes.at(-1).ports);
   await panel.locator("[data-glyphpick]").selectOption("1");
+  assert.equal(await canvas.locator("[data-glyph-highlight]").count(),1);
+  const [cleanSymbol]=await Promise.all([page.waitForEvent("download"),panel.locator("[data-svg]").click()]);
+  assert.ok(!(await readFile(await cleanSymbol.path(),"utf8")).includes("data-glyph-highlight"));
   await panel.locator("[data-glyphback]").click();
   const [reorderedGlyph]=await Promise.all([page.waitForEvent("download"),panel.locator("[data-save]").click()]);
   assert.deepEqual(JSON.parse(await readFile(await reorderedGlyph.path(),"utf8")).shapes.at(-1).glyph.map(p=>p.kind),["ellipse","rect","line"]);
@@ -255,6 +258,11 @@ function metadata(png){
   assert.deepEqual(translatedShape.ports,shape.ports);
   await panel.locator('[data-glyphmove]').click();
   await panel.locator('[data-undo]').click();await panel.locator('[data-undo]').click();
+  await panel.locator('[data-glyphdraw]').click();
+  await panel.locator('[data-pageadd]').click();
+  assert.equal(await panel.locator('[data-glyphdraw]').getAttribute('aria-pressed'),'false');
+  assert.equal(await panel.locator('[data-portedit]').getAttribute('aria-pressed'),'false');
+  assert.equal(await canvas.locator('[data-glyph-highlight]').count(),0);
   assert.deepEqual(errors,[]);
   console.log('PASS: Visio PNG resolution/DPI, white/transparent background, clean-document export, invalid size refusal');
  }finally{await browser.close();}

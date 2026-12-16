@@ -21,16 +21,27 @@ execFileSync(process.execPath,[path.resolve(__dirname,'../benchmark-curves.cjs')
 const status=(page,text)=>page.waitForFunction(s=>document.querySelector('#status').textContent.includes(s),text);
 const idle=page=>page.waitForFunction(()=>!document.querySelector('main > .bar').inert);
 const upload=(page,selector,name,buffer)=>page.locator(selector).setInputFiles({name,buffer,mimeType:'application/octet-stream'});
-async function download(page,trigger){
+async function download(page,trigger,{baselineSave=false}={}){
  await idle(page);
  try{
   const link=page.locator('#downloadFallbackLink'),hasFallback=await link.count()===1,prior=hasFallback?await link.getAttribute('href'):null;
   let file;try{[file]=await Promise.all([page.waitForEvent('download',{timeout:10000}),trigger()]);}catch(error){
    // Fixed Alpha30 predates the fallback link. Exercise its actual download;
    // never wait for a nonexistent newer UI control or skip parity checks.
-   if(!hasFallback)throw error;
-   await idle(page);await page.waitForFunction(old=>{const a=document.querySelector('#downloadFallbackLink');return a.href.startsWith('blob:')&&a.getAttribute('href')!==old&&!document.querySelector('#downloadFallback').hidden},prior,{timeout:10000});
-   [file]=await Promise.all([page.waitForEvent('download'),link.click()]);
+   if(!hasFallback){
+    // A previous CI run completed the immutable Alpha 0.30 JSON save
+    // but Chromium delivered no download event. Retry only this
+    // idempotent operation, not a failed save or an import. Exact
+    // project and export parity assertions below remain mandatory.
+    const expectedUrl=pathToFileURL(path.resolve(baseline)).href;
+    if(!baselineSave||page.url()!==expectedUrl||error.name!=='TimeoutError'||!(await page.locator('#status').textContent()).includes('已匯出 JSON 專案'))throw error;
+    console.warn('Alpha 0.30 JSON save reported completion without download event; retrying once');
+    await idle(page);
+    [file]=await Promise.all([page.waitForEvent('download',{timeout:15000}),trigger()]);
+   }else{
+    await idle(page);await page.waitForFunction(old=>{const a=document.querySelector('#downloadFallbackLink');return a.href.startsWith('blob:')&&a.getAttribute('href')!==old&&!document.querySelector('#downloadFallback').hidden},prior,{timeout:10000});
+    [file]=await Promise.all([page.waitForEvent('download'),link.click()]);
+   }
   }
   const bytes=await readFile(await file.path());
   await idle(page);
@@ -62,7 +73,7 @@ function card(page,index){return page.locator('.plot-card').nth(index)}
 function dataPanel(plot){return plot.locator('details').filter({hasText:'數據操作與匯出'})}
 
 async function interactionRoundtrip(page){
- const save=async()=>JSON.parse(await download(page,()=>page.click('#saveProject')));
+ const save=async()=>JSON.parse(await download(page,()=>page.click('#saveProject'),{baselineSave:true}));
  const plots=async()=>(await save()).plots;
  const initial=await plots();
  const xy=card(page,0),smith=card(page,1);
@@ -101,7 +112,7 @@ async function interactionRoundtrip(page){
 // Alpha 0.30 committed cancelled drags; preserve the branch's corrected behavior.
 async function cancelledLegend(page,archive){
  await openProject(page,archive);
- const before=JSON.parse(await download(page,()=>page.click('#saveProject')));
+ const before=JSON.parse(await download(page,()=>page.click('#saveProject'),{baselineSave:true}));
  const legend=card(page,0).locator('[data-legend]');
  await legend.scrollIntoViewIfNeeded();
  const original=await legend.getAttribute('transform');
@@ -114,7 +125,7 @@ async function cancelledLegend(page,archive){
  await page.mouse.up();
  assert.equal(await legend.getAttribute('transform'),original);
  assert.equal(await page.locator('#undoPlot').isDisabled(),true);
- assert.deepEqual(JSON.parse(await download(page,()=>page.click('#saveProject'))),before);
+ assert.deepEqual(JSON.parse(await download(page,()=>page.click('#saveProject'),{baselineSave:true})),before);
 }
 
 async function livePreview(browser){
@@ -182,7 +193,7 @@ async function oldProjects(page){
  await card(page,1).getByLabel('指定頻率 (GHz)').fill('2');
  await card(page,1).getByRole('button',{name:'新增最近頻率標記'}).click();
  return {
-  json:await download(page,()=>page.click('#saveProject')),
+  json:await download(page,()=>page.click('#saveProject'),{baselineSave:true}),
   binary:await download(page,()=>page.click('#saveBinary')),
  };
 }
@@ -220,14 +231,14 @@ async function inspectProject(page,archive){
  await rfRows.last().getByRole('button',{name:'移除',exact:true}).click();
  const svg=await download(page,()=>xy.locator('.plot-inspector').getByRole('button',{name:'匯出 SVG',exact:true}).click());
  const png=await download(page,()=>smith.locator('.plot-inspector').getByRole('button',{name:'匯出 PNG',exact:true}).click());
- const save=await download(page,()=>page.click('#saveProject'));
+ const save=await download(page,()=>page.click('#saveProject'),{baselineSave:true});
  const project=JSON.parse(save);
  const broken=structuredClone(project);
  broken.plots[0].markers[0].index=9999;
  await upload(page,'#project','invalid-marker.rfproject',Buffer.from(JSON.stringify(broken)));
  await status(page,'專案載入失敗');
  await idle(page);
- assert.deepEqual(JSON.parse(await download(page,()=>page.click('#saveProject'))),project);
+ assert.deepEqual(JSON.parse(await download(page,()=>page.click('#saveProject'),{baselineSave:true})),project);
  return {interactions,delta,xyCsv,curveCsv,rfCsv,svg,png,project};
 }
 async function legacy(page){
@@ -235,7 +246,7 @@ async function legacy(page){
  const migrated=await download(page,()=>upload(page,'#legacy','v49.rfplot.json',fixture));
  await openProject(page,migrated);
  assert.ok(await page.locator('.plot-card').count()>0);
- const opened=await download(page,()=>page.click('#saveProject'));
+ const opened=await download(page,()=>page.click('#saveProject'),{baselineSave:true});
  return {migrated,project:JSON.parse(opened)};
 }
 
