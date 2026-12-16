@@ -48,6 +48,22 @@ export function setCustomPorts(d:Drawing,id:string,ports:unknown):Drawing{
  if(d.connectors.some(c=>[c.from,c.to].some(e=>e.shapeId===id&&!ids.has(e.portId))))throw Error("Cannot remove a connected port");
  return {...d,shapes:d.shapes.map(s=>s.id===id?{...s,ports:next}:s)};
 }
+/** Project a world-space pointer onto the closest point of the transformed
+ * block perimeter, preserving the existing port identity and connections. */
+export function moveCustomPort(d:Drawing,id:string,portId:string,point:{x:number;y:number}):Drawing{
+ const s=d.shapes.find(s=>s.id===id);
+ if(!s||s.kind!=="block"||s.locked||s.hidden||![point.x,point.y].every(Number.isFinite))throw Error("Unavailable RF block");
+ const ports=shapePorts(s);if(!ports.some(p=>p.id===portId))throw Error("Unknown port");
+ const local=transformPoint(s,point.x,point.y,true);
+ const clamp=(n:number,max:number)=>Math.max(0,Math.min(max,n));
+ const x=clamp(local.x,s.width),y=clamp(local.y,s.height);
+ const candidates=[{x:0,y},{x:s.width,y},{x,y:0},{x,y:s.height}];
+ const nearest=candidates.reduce((a,b)=>Math.hypot(b.x-local.x,b.y-local.y)<Math.hypot(a.x-local.x,a.y-local.y)?b:a);
+ const normalized={x:Math.round(nearest.x/s.width*10000)/10000,y:Math.round(nearest.y/s.height*10000)/10000};
+ const old=ports.find(p=>p.id===portId)!;
+ if(old.x===normalized.x&&old.y===normalized.y)return d;
+ return setCustomPorts(d,id,ports.map(p=>p.id===portId?{id:p.id,...normalized}:p));
+}
 export function portPosition(d:Drawing,e:Endpoint): {x:number;y:number} {
  const s=d.shapes.find(s=>s.id===e.shapeId);
  if(!s) throw new Error("Unknown shape");

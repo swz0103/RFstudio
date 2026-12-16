@@ -182,6 +182,22 @@ function metadata(png){
   const [custom]=await Promise.all([page.waitForEvent("download"),panel.locator("[data-save]").click()]);
   const customDrawing=JSON.parse(await readFile(await custom.path(),"utf8"));
   assert.deepEqual(customDrawing.shapes.at(-1).ports,[{id:"RF_IN",x:0,y:.25},{id:"RF_OUT",x:1,y:.75},{id:"BIAS",x:.5,y:1}]);
+  await panel.locator('[data-portedit]').click();
+  const handle=canvas.locator('[data-edit-port="RF_IN"]');
+  await handle.scrollIntoViewIfNeeded();
+  const handleBox=await handle.boundingBox();assert.ok(handleBox);
+  const svgBox=await canvas.locator('svg').first().boundingBox();assert.ok(svgBox);
+  const dy=customDrawing.shapes.at(-1).height*.5*svgBox.height/700;
+  await page.mouse.move(handleBox.x+handleBox.width/2,handleBox.y+handleBox.height/2);
+  await page.mouse.down();await page.mouse.move(handleBox.x+handleBox.width/2,handleBox.y+handleBox.height/2+dy,{steps:5});await page.mouse.up();
+  const [movedPort]=await Promise.all([page.waitForEvent('download'),panel.locator('[data-save]').click()]);
+  const movedDrawing=JSON.parse(await readFile(await movedPort.path(),'utf8'));
+  const moved=movedDrawing.shapes.at(-1).ports[0];
+  assert.equal(moved.id,'RF_IN');assert.equal(moved.x,0);assert.ok(Math.abs(moved.y-.75)<.03,JSON.stringify(moved));
+  await panel.locator('[data-undo]').click();
+  const [restoredPort]=await Promise.all([page.waitForEvent('download'),panel.locator('[data-save]').click()]);
+  assert.deepEqual(JSON.parse(await readFile(await restoredPort.path(),'utf8')),customDrawing);
+  await panel.locator('[data-portedit]').click();
   assert.deepEqual(errors,[]);
   console.log('PASS: Visio PNG resolution/DPI, white/transparent background, clean-document export, invalid size refusal');
  }finally{await browser.close();}

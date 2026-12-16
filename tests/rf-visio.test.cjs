@@ -654,3 +654,16 @@ test('custom RF block ports preserve connected identity through edits and templa
  assert.equal(pasted.drawing.connectors.at(-1).from.portId,'rf');
  assert.deepEqual(undo(apply(history(d),n)).present,d);
 });
+
+test('graphical port move projects onto transformed block perimeter without changing wire identity',()=>{
+ const {moveCustomPort,portPosition,transformPoint,setCustomPorts}=require('../build/packages/rf-visio/drawing.js');
+ let d=addShape(emptyDrawing(),{id:'a',kind:'block',x:10,y:20,width:80,height:40,label:'A',rotation:90,flipX:true});
+ d=addShape(d,{id:'b',kind:'load',x:200,y:20,width:40,height:40,label:'B'});
+ d=setCustomPorts(d,'a',[{id:'rf',x:1,y:.25}]);
+ d=connect(d,{id:'w',from:{shapeId:'a',portId:'rf'},to:{shapeId:'b',portId:'in'}});
+ const n=moveCustomPort(d,'a','rf',transformPoint(d.shapes[0],78,30));
+ assert.deepEqual(n.shapes[0].ports,[{id:'rf',x:1,y:.75}]);assert.equal(n.connectors,d.connectors);
+ assert.deepEqual(portPosition(n,{shapeId:'a',portId:'rf'}),transformPoint(d.shapes[0],80,30));
+ assert.deepEqual(undo(apply(history(d),n)).present,d);
+ assert.throws(()=>moveCustomPort(d,'a','missing',{x:0,y:0}));
+});
