@@ -440,3 +440,23 @@ export function moveWireBend(d:Drawing,id:string,index:number,p:{x:number;y:numb
  const bends=w.bends.map((q,i)=>i===index?{x:p.x,y:p.y}:q);
  return setWireBends(d,id,bends);
 }
+
+/** Insert a waypoint at the nearest projected point on the visible route.
+ * Materialize the current route first, so editing does not discard other bends. */
+export function insertWireNode(d:Drawing,id:string,point:{x:number;y:number},tolerance:number):Drawing{
+ const w=d.connectors.find(q=>q.id===id);
+ if(!w||![point.x,point.y,tolerance].every(Number.isFinite)||tolerance<0)throw Error('Invalid wire node');
+ const points=wirePoints(d,w);let best=tolerance,segment=-1,position:{x:number;y:number}|undefined;
+ for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;if(!len)continue;
+  const t=Math.max(0,Math.min(1,((point.x-a.x)*dx+(point.y-a.y)*dy)/len));if(t<=1e-8||t>=1-1e-8)continue;
+  const q={x:a.x+t*dx,y:a.y+t*dy},distance=Math.hypot(point.x-q.x,point.y-q.y);
+  if(distance<=best){best=distance;segment=i;position=q;}
+ }
+ if(segment<0||!position)throw Error('Select the interior of a wire segment');
+ const bends=points.slice(1,-1);bends.splice(segment-1,0,position);return setWireBends(d,id,bends);
+}
+export function removeWireNode(d:Drawing,id:string,index:number):Drawing{
+ const w=d.connectors.find(q=>q.id===id);
+ if(!w?.bends||!Number.isInteger(index)||index<0||index>=w.bends.length)throw Error('Invalid wire node index');
+ return setWireBends(d,id,w.bends.filter((_,i)=>i!==index));
+}

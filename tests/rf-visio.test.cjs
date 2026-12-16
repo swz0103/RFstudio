@@ -828,3 +828,15 @@ test('dynamic route recomputes after obstacle movement and manual waypoint disab
  assert.equal(manual.connectors[0].autoRouteClearance,undefined);
  assert.deepEqual(refreshDynamicRoutes(moveShape(manual,'c',110,20)).connectors,manual.connectors);
 });
+
+test('wire node insertion preserves visible route and allows deletion',()=>{
+ const {connect,shapePorts,wirePoints,insertWireNode,removeWireNode}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();
+ for(const [id,x] of [['a',0],['b',200]])d=addShape(d,{id,kind:'filter',x,y:0,width:40,height:20,label:id});
+ d=connect(d,{id:'w',from:{shapeId:'a',portId:shapePorts(d.shapes[0])[1].id},to:{shapeId:'b',portId:shapePorts(d.shapes[1])[0].id}});
+ const next=insertWireNode(d,'w',{x:80,y:10},5);
+ assert.equal(next.connectors[0].bends.length,3);
+ assert.deepEqual(next.connectors[0].bends[0],{x:80,y:10});
+ assert.deepEqual(wirePoints(removeWireNode(next,'w',0),next.connectors[0]).length,5);
+ assert.equal(removeWireNode(next,'w',0).connectors[0].bends.length,2);
+});
