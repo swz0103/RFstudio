@@ -853,3 +853,11 @@ test('manual rounded wire uses bounded quadratic corners and dynamic path stays 
  assert.equal(parseDrawing(JSON.stringify(d)).connectors[0].style.cornerRadius,20);
  assert.doesNotMatch(connectorPath(d,{...d.connectors[0],autoRouteClearance:12}),/Q/);
 });
+
+test('standalone polyline has editable geometry, no ports, and persists',()=>{
+ const {addPolyline,shapePorts}=require('../build/packages/rf-visio/drawing.js');
+ const {parseDrawing}=require('../build/packages/rf-visio/editor.js');
+ const d=emptyDrawing(),next=addPolyline(d,'path',[{x:10,y:20},{x:30,y:20},{x:30,y:40}],true);
+ assert.equal(d.shapes.length,0);assert.equal(next.shapes[0].glyph.length,3);assert.equal(shapePorts(next.shapes[0]).length,0);
+ assert.deepEqual(parseDrawing(JSON.stringify(next)),next);
+});

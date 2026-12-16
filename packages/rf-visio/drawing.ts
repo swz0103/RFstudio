@@ -479,3 +479,15 @@ export function connectorPath(d:Drawing,w:Connector):string{
  }
  const last=p[p.length-1];return path+' L'+last.x+' '+last.y;
 }
+
+/** A standalone editable vector object, using existing normalized glyph geometry. */
+export function addPolyline(d:Drawing,id:string,points:readonly {x:number;y:number}[],closed=false):Drawing{
+ if(points.length<2||points.length>128||points.some(p=>![p.x,p.y].every(v=>Number.isFinite(v)&&Math.abs(v)<=1e6)))throw Error('Invalid polyline points');
+ const all=points.filter((p,i)=>!i||p.x!==points[i-1].x||p.y!==points[i-1].y);
+ if(all.length<(closed?3:2))throw Error('Insufficient distinct polyline vertices');
+ const x=Math.min(...all.map(p=>p.x)),y=Math.min(...all.map(p=>p.y)),width=Math.max(1,Math.max(...all.map(p=>p.x))-x),height=Math.max(1,Math.max(...all.map(p=>p.y))-y);
+ const local=all.map(p=>({x:(p.x-x)/width*100,y:(p.y-y)/height*100}));
+ if(closed&&(local[0].x!==local[local.length-1].x||local[0].y!==local[local.length-1].y))local.push(local[0]);
+ const glyph=local.slice(1).map((b,i)=>({kind:'line' as const,x1:local[i].x,y1:local[i].y,x2:b.x,y2:b.y}));
+ return addShape(d,{id,kind:'block',x,y,width,height,label:'',ports:[],glyph});
+}
