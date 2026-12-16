@@ -758,3 +758,22 @@ test('glyph resize holds opposite local endpoint and preserves ports on rotated 
  assert.deepEqual(undo(apply(history(d),resized)).present,d);
  assert.throws(()=>resizeGlyphPrimitive(d,'a',0,'invalid',world(0,0),world(1,1)));
 });
+
+test('individual glyph appearance is safe, inherited by default and preserved by geometry edits',()=>{
+ const {setCustomGlyph,styleGlyphPrimitive,moveGlyphPrimitive,resizeGlyphPrimitive}=require('../build/packages/rf-visio/drawing.js');
+ let d=addShape(emptyDrawing(),{id:'a',kind:'block',x:10,y:20,width:100,height:100,label:'A'});
+ d=setCustomGlyph(d,'a',[{kind:'line',x1:20,y1:30,x2:80,y2:50},{kind:'rect',x:10,y:10,width:20,height:30}]);
+ const style={stroke:'#aabbcc',strokeWidth:3,lineType:'dash',fill:'#112233',opacity:.5};
+ const n=styleGlyphPrimitive(d,'a',0,style);
+ assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
+ assert.equal(n.shapes[0].glyph[1].style,undefined);
+ assert.ok(renderSvg(n).includes('fill="none" stroke="#aabbcc" stroke-width="3" stroke-dasharray="8 5" opacity="0.5"'));
+ const moved=moveGlyphPrimitive(n,'a',0,{x:30,y:50},{x:35,y:55});
+ assert.deepEqual(moved.shapes[0].glyph[0].style,style);
+ const resized=resizeGlyphPrimitive(moved,'a',0,'end',{x:80,y:70},{x:85,y:75});
+ assert.deepEqual(resized.shapes[0].glyph[0].style,style);
+ assert.deepEqual(styleGlyphPrimitive(n,'a',0,undefined),d);
+ assert.deepEqual(undo(apply(history(d),n)).present,d);
+ assert.throws(()=>styleGlyphPrimitive(d,'a',0,{...style,fill:'url(javascript:alert(1))'}));
+ assert.throws(()=>styleGlyphPrimitive(d,'a',0,{...style,strokeWidth:0}));
+});

@@ -22,7 +22,14 @@ export function validateStyle(value:unknown):ShapeStyle{
  if(s.textAlign!==undefined&&!['left','center','right'].includes(s.textAlign))throw Error('Invalid text alignment');
  return {stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,fill:s.fill,opacity:s.opacity,fontSize:s.fontSize,textColor:s.textColor,...(s.fontFamily===undefined?{}:{fontFamily:s.fontFamily}),...(s.textAlign===undefined?{}:{textAlign:s.textAlign})};
 }
-export type GlyphPrimitive={kind:"line";x1:number;y1:number;x2:number;y2:number}|{kind:"rect"|"ellipse";x:number;y:number;width:number;height:number};
+export type GlyphStyle=Pick<ShapeStyle,"stroke"|"strokeWidth"|"lineType"|"fill"|"opacity">;
+export function validateGlyphStyle(value:unknown):GlyphStyle{
+ if(!value||typeof value!=="object")throw Error("Invalid glyph style");
+ const a=value as GlyphStyle;
+ const checked=validateStyle({...defaultStyle,stroke:a.stroke,strokeWidth:a.strokeWidth,lineType:a.lineType,fill:a.fill,opacity:a.opacity});
+ return {stroke:checked.stroke,strokeWidth:checked.strokeWidth,lineType:checked.lineType,fill:checked.fill,opacity:checked.opacity};
+}
+export type GlyphPrimitive=({kind:"line";x1:number;y1:number;x2:number;y2:number}|{kind:"rect"|"ellipse";x:number;y:number;width:number;height:number})&{style?:GlyphStyle};
 export type Shape = {id:string; kind:SymbolKind; x:number; y:number; width:number; height:number; label:string;style?:ShapeStyle;rotation?:number;flipX?:boolean;flipY?:boolean;groupId?:string;hidden?:boolean;locked?:boolean;layer?:string;ports?:Port[];glyph?:GlyphPrimitive[]};
 export type Endpoint = {shapeId:string; portId:string};
 export type WireStyle={stroke:string;strokeWidth:number;lineType:"solid"|"dash"|"dot";opacity:number;startArrow:boolean;endArrow:boolean};
@@ -43,8 +50,9 @@ export function validateGlyph(value:unknown):GlyphPrimitive[]{
  const coordinate=(n:unknown):n is number=>typeof n==="number"&&Number.isFinite(n)&&n>=0&&n<=100;
  return value.map(p=>{
   if(!p||typeof p!=="object")throw Error("Invalid glyph primitive");
-  if(p.kind==="line"&&[p.x1,p.y1,p.x2,p.y2].every(coordinate)&&(p.x1!==p.x2||p.y1!==p.y2))return {kind:"line",x1:p.x1,y1:p.y1,x2:p.x2,y2:p.y2};
-  if((p.kind==="rect"||p.kind==="ellipse")&&[p.x,p.y,p.width,p.height].every(coordinate)&&p.width>0&&p.height>0&&p.x+p.width<=100&&p.y+p.height<=100)return {kind:p.kind,x:p.x,y:p.y,width:p.width,height:p.height};
+  const style=p.style===undefined?{}:{style:validateGlyphStyle(p.style)};
+  if(p.kind==="line"&&[p.x1,p.y1,p.x2,p.y2].every(coordinate)&&(p.x1!==p.x2||p.y1!==p.y2))return {kind:"line",x1:p.x1,y1:p.y1,x2:p.x2,y2:p.y2,...style};
+  if((p.kind==="rect"||p.kind==="ellipse")&&[p.x,p.y,p.width,p.height].every(coordinate)&&p.width>0&&p.height>0&&p.x+p.width<=100&&p.y+p.height<=100)return {kind:p.kind,x:p.x,y:p.y,width:p.width,height:p.height,...style};
   throw Error("Invalid glyph geometry: use bounded numeric lines, rectangles or ellipses");
  });
 }
@@ -85,7 +93,7 @@ export function moveGlyphPrimitive(d:Drawing,id:string,index:number,start:{x:num
  if(p.kind==="line"){
   const tx=clamp(dx,-Math.min(p.x1,p.x2),100-Math.max(p.x1,p.x2)),ty=clamp(dy,-Math.min(p.y1,p.y2),100-Math.max(p.y1,p.y2));
   if(!tx&&!ty)return d;
-  next={kind:"line",x1:p.x1+tx,y1:p.y1+ty,x2:p.x2+tx,y2:p.y2+ty};
+  next={...p,x1:p.x1+tx,y1:p.y1+ty,x2:p.x2+tx,y2:p.y2+ty};
  }else{
   const x=clamp(p.x+dx,0,100-p.width),y=clamp(p.y+dy,0,100-p.height);
   if(x===p.x&&y===p.y)return d;
@@ -118,6 +126,12 @@ export function resizeGlyphPrimitive(d:Drawing,id:string,index:number,side:"star
  }
  if(JSON.stringify(next)===JSON.stringify(p))return d;
  return setCustomGlyph(d,id,glyph.map((q,i)=>i===index?next:q));
+}
+export function styleGlyphPrimitive(d:Drawing,id:string,index:number,style:unknown):Drawing{
+ const {glyph,primitive}=editableGlyph(d,id,index);
+ const next={...primitive};if(style===undefined)delete next.style;else next.style=validateGlyphStyle(style);
+ if(JSON.stringify(next)===JSON.stringify(primitive))return d;
+ return setCustomGlyph(d,id,glyph.map((p,i)=>i===index?next:p));
 }
 export function removeGlyphPrimitive(d:Drawing,id:string,index:number):Drawing{
  const {glyph}=editableGlyph(d,id,index);
