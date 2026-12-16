@@ -189,11 +189,14 @@ with tempfile.TemporaryDirectory() as td:
             # Response-only path uses the ORIGINAL characterization,
             # not the accepted fitted model or its selected fit band.
             from export_data_based_response import decode_response
-            page.locator("#kitDataBasedInstrument").fill("TEST ONLY Keysight PXIe")
-            page.locator("#kitDataBasedFirmware").fill("TEST ONLY hardware not checked")
-            with page.expect_download(timeout=60000) as ev:page.locator("#kitDataBasedResponseJob").click()
-            citi_manifest=tmp/"response-web.json";citi_manifest.write_bytes(Path(ev.value.path()).read_bytes())
-            citi_job=json.loads(citi_manifest.read_bytes())
+            assert page.locator("#kitDataBasedResponseJob").count()==0
+            assert page.locator("#kitEntryJob").count()==0
+            citi_job=dict(profile="keysight-pxie-data-based-cti-response",kind=q["kind"],
+                source=dict(path=path.name,sha256=q["source_sha256"]),
+                characterization_evidence="Published characterized METAS SRM corpus",
+                reference_plane_evidence="Published connector reference",
+                instrument_model="TEST ONLY Keysight PXIe",firmware="TEST ONLY hardware not checked")
+            citi_manifest=tmp/"response-native.json";citi_manifest.write_text(json.dumps(citi_job))
             assert citi_job["source"]["sha256"]==q["source_sha256"]
             assert "band_hz" not in citi_job and "entries" not in citi_job
             citi_out=tmp/"response-web-output"
@@ -215,13 +218,8 @@ with tempfile.TemporaryDirectory() as td:
             assert data_report["confidence_factor"]=="NOT_PROVIDED" and data_report["firmware_compatibility"]=="NOT_VERIFIED"
             # File roundtrip test only, never label copied bytes a hardware
             # readback. The report must expose this provenance limitation.
-            page.locator("#kitDataBasedReadbackVerify").check()
-            page.locator("#kitDataBasedReadback").select_option(q["source_sha256"])
-            page.locator("#kitDataBasedReadbackTolerance").fill("1e-12")
-            page.locator("#kitDataBasedReadbackEvidence").fill("TEST ONLY original file used as numerical roundtrip, not instrument readback")
-            with page.expect_download(timeout=60000) as ev:page.locator("#kitDataBasedResponseJob").click()
-            readback_job=json.loads(Path(ev.value.path()).read_bytes())
-            assert readback_job["readback_verification"]["source"]==citi_job["source"]
+            readback_job=dict(citi_job,readback_verification=dict(source=citi_job["source"],max_abs_error=1e-12,
+                acquisition_evidence="TEST ONLY original file used as numerical roundtrip, not instrument readback"))
             rb_manifest=tmp/"response-readback-web.json"
             rb_manifest.write_text(json.dumps(readback_job),encoding="utf-8")
             rb_out=tmp/"response-readback-web-output"
@@ -247,25 +245,21 @@ with tempfile.TemporaryDirectory() as td:
             refused=json.loads((refused_out/"data-based-response.json").read_text(encoding="utf-8"))["readback_verification"]
             assert not refused["full_pass"] and refused["passed_points"]==len(original)-1
             assert refused["rows"][0]["status"]=="uncompared"
-            page.locator("#kitDataBasedReadbackVerify").uncheck()
-            page.locator("#kitDataBasedFirmware").fill("")
-            page.locator("#kitDataBasedResponseJob").click()
-            assert "firmware version" in page.locator("#kitDataBasedResponseStatus").text_content()
-            report["data_based_response_browser"]=dict(points=len(cf),source_sha256=q["source_sha256"],
+            citi_manifest.write_text(json.dumps(dict(citi_job,firmware="")))
+            missing_out=tmp/"response-missing-firmware"
+            proc_missing=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(citi_manifest),str(missing_out)],cwd=ROOT,text=True,capture_output=True)
+            assert proc_missing.returncode!=0 and not (missing_out/"standard-response.cti").exists()
+            report["data_based_response_native"]=dict(points=len(cf),source_sha256=q["source_sha256"],
                 exact_original_response=True,independent_citi_reader=True,missing_firmware_refused=True,
                 physical_qualification=False)
-            if q["kind"]=="load":
-                page.locator("#kitEntryProfile").select_option("keysight-pxie-complex-arbitrary-impedance")
-            page.locator("#kitEntrySeed").click()
-            page.locator("#kitEntryFirmware").fill("TEST ONLY documented display units; no instrument checked")
-            page.locator("#kitEntryEvidence").fill("TEST ONLY seeded candidate values; not actual readback")
-            with page.expect_download(timeout=60000) as ev:page.locator("#kitEntryJob").click()
-            entry_bytes=Path(ev.value.path()).read_bytes();entry_job=json.loads(entry_bytes)
-            assert entry_job["source"]["sha256"]==q["source_sha256"]
-            assert entry_job["band_hz"]==[q["minHz"],q["maxHz"]]
             expected={r["parameter"]:r["entry_value"] for r in q["instrument_entry"]["rows"]}
-            assert set(entry_job["entries"])==set(expected)
-            for key,val in expected.items():np.testing.assert_allclose(entry_job["entries"][key],val,rtol=1e-12,atol=1e-14)
+            entry_job=dict(kind=q["kind"],source=citi_job["source"],band_hz=[q["minHz"],q["maxHz"]],
+                max_abs_s_error=q["maxAllowedError"],characterization_evidence=citi_job["characterization_evidence"],
+                reference_plane_evidence=citi_job["reference_plane_evidence"],
+                instrument_profile="keysight-pxie-complex-arbitrary-impedance" if q["kind"]=="load" else "keysight-pxie-coefficients",
+                instrument_profile_evidence="TEST ONLY documented display units; no instrument checked",
+                entry_evidence="TEST ONLY seeded candidate values; not actual readback",entries=expected)
+            entry_bytes=json.dumps(entry_job).encode()
             entry_manifest=tmp/"entry-web.json";entry_manifest.write_bytes(entry_bytes)
             entry_out=tmp/"entry-web-output"
             proc=subprocess.run([sys.executable,str(ROOT/"tools/verify_instrument_entries.py"),str(entry_manifest),str(entry_out)],cwd=ROOT,text=True,capture_output=True)
@@ -277,45 +271,16 @@ with tempfile.TemporaryDirectory() as td:
             entry_model=rf.Network(str(next(entry_out.glob("verified-entered-model.s?p"))))
             qri=np.asarray(q["modeled_ri"])
             np.testing.assert_allclose(entry_model.s,qri[...,0]+1j*qri[...,1],rtol=1e-8,atol=1e-10)
-            # Return native results to the same current Web settings.
-            entry_result_file=entry_out/"instrument-entry-verification.json"
-            page.locator("#kitEntryImport").set_input_files(str(entry_result_file))
-            page.wait_for_function("document.querySelector('#kitEntryStatus').textContent.includes('已重新核對') && !document.querySelector('main > .bar').inert")
-            assert page.locator("#kitEntryModel").is_enabled()
-            assert str(entry_result["points"]) in page.locator("#kitEntryResult").text_content()
-            assert page.locator("#kitEntryPlot svg").count()>0
-            with page.expect_download(timeout=60000) as ev:page.locator("#kitEntryModel").click()
-            web_model_path=tmp/("web-entry-model.s"+str(entry_model.nports)+"p")
-            web_model_path.write_bytes(Path(ev.value.path()).read_bytes())
-            web_entry=rf.Network(str(web_model_path))
-            np.testing.assert_array_equal(web_entry.f,entry_model.f)
-            np.testing.assert_allclose(web_entry.s,entry_model.s,rtol=1e-8,atol=1e-10)
-            # Metadata and RI tampering must not enable an export.
-            for label,changed in (
-                ("summary",dict(entry_result,passed_points=0)),
-                ("source",dict(entry_result,source_sha256="0"*64)),
-                ("row",dict(entry_result,rows=[dict(entry_result["rows"][0],max_abs_error=123.)]+entry_result["rows"][1:]))):
-                corrupt=tmp/("entry-corrupt-"+label+".json")
-                corrupt.write_text(json.dumps(changed,allow_nan=False),encoding="utf-8")
-                page.locator("#kitEntryImport").set_input_files(str(corrupt))
-                page.wait_for_function("document.querySelector('#kitEntryStatus').textContent.includes('mismatch') && !document.querySelector('main > .bar').inert")
-                assert page.locator("#kitEntryModel").is_disabled()
-            page.locator("#kitEntryImport").set_input_files(str(entry_result_file))
-            page.wait_for_function("document.querySelector('#kitEntryStatus').textContent.includes('已重新核對') && !document.querySelector('main > .bar').inert")
-            assert page.locator("#kitEntryModel").is_enabled()
-            page.locator("#kitEntryEvidence").fill("changed evidence")
-            assert page.locator("#kitEntryModel").is_disabled()
-            page.locator("#kitEntryImport").set_input_files(str(entry_result_file))
-            page.wait_for_function("document.querySelector('#kitEntryStatus').textContent.includes('evidence mismatch') && !document.querySelector('main > .bar').inert")
-            assert page.locator("#kitEntryModel").is_disabled()
-            # Blank evidence is refused before download; edits remain explicit.
-            page.locator("#kitEntryEvidence").fill("")
-            page.locator("#kitEntryJob").click()
-            assert "entered values evidence" in page.locator("#kitEntryStatus").text_content()
-            report["kit_entry_browser"]=dict(points=len(entry_model),max_error=entry_result["maxError"],
+            # Keep native evidence refusal, but do not exercise removed Web controls.
+            blank_manifest=tmp/"entry-blank-evidence.json"
+            blank_manifest.write_text(json.dumps(dict(entry_job,entry_evidence="")))
+            blank_out=tmp/"entry-blank-evidence-output"
+            proc_blank=subprocess.run([sys.executable,str(ROOT/"tools/verify_instrument_entries.py"),str(blank_manifest),str(blank_out)],cwd=ROOT,text=True,capture_output=True)
+            assert proc_blank.returncode!=0 and not list(blank_out.glob("verified-entered-model.s?p"))
+            report["kit_entry_native"]=dict(points=len(entry_model),max_error=entry_result["maxError"],
                 max_model_delta=float(np.max(abs(entry_model.s-(qri[...,0]+1j*qri[...,1])))),
                 nfev=0,source_sha256=entry_result["source_sha256"],missing_evidence_refused=True,
-                scope="Web manifest to native evaluation of characterized measured data; not actual VNA readback")
+                scope="Native evaluation of characterized measured data; not actual VNA readback")
             # Use the same characterized source and settings through the Web
             # job export. Run actual CLI from a different working directory.
             from local_job_reference import run_local_job
@@ -353,7 +318,8 @@ with tempfile.TemporaryDirectory() as td:
             fitfile.write_text(json.dumps(minimax_report,allow_nan=False),encoding="utf-8")
             page.locator("#kitMatureImport").set_input_files(str(fitfile))
             page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('已重新核對') && !document.querySelector('main > .bar').inert")
-            assert page.locator("#kitModelExport").is_enabled()==minimax_report["accepted"]
+            assert page.locator("#kitModelExport").is_enabled()
+            assert page.locator("#kitExport").is_enabled()==minimax_report["accepted"]
             if minimax_report["accepted"]:
                 with page.expect_download(timeout=60000) as ev:page.locator("#kitExport").click()
                 evidence=json.loads(Path(ev.value.path()).read_bytes())["matureSolverEvidence"]
@@ -367,7 +333,7 @@ with tempfile.TemporaryDirectory() as td:
             refused=dict(q,accepted=False);fitfile.write_text(json.dumps(refused,allow_nan=False),encoding="utf-8")
             page.locator("#kitMatureImport").set_input_files(str(fitfile))
             page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('已重新核對') && !document.querySelector('main > .bar').inert")
-            assert page.locator("#kitModelExport").is_disabled()
+            assert page.locator("#kitModelExport").is_enabled() and page.locator("#kitExport").is_disabled()
             # Keep genuine measured/model RI unchanged; only mutate the
             # metadata to prove impossible parameter declarations are refused.
             assert "拒絕原因" in page.locator("#kitMatureStatus").text_content()
