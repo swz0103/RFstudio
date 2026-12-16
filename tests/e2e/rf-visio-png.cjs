@@ -93,6 +93,20 @@ function metadata(png){
   assert.equal(await panel.locator('[data-pagepick]').inputValue(),firstPage);
   assert.equal(await panel.locator('[data-pagepick] option').count(),1);
   assert.ok(await panel.locator('[data-pagedelete]').isDisabled());
+  await panel.locator('[data-add]').click();
+  await panel.locator('[data-layername]').fill('RF signals');
+  await panel.locator('[data-layerassign]').click();
+  assert.equal(await panel.locator('[data-layerpick]').inputValue(),'RF signals');
+  await panel.locator('[data-layerlock]').click();
+  assert.match(await panel.locator('[data-layerinfo]').innerText(),/鎖定 1\/1/);
+  await panel.locator('[data-layerunlock]').click();
+  await panel.locator('[data-layername]').fill('Signal path');
+  await panel.locator('[data-layerrename]').click();
+  assert.equal(await panel.locator('[data-layerpick]').inputValue(),'Signal path');
+  await panel.locator('[data-layerhide]').click();
+  assert.match(await panel.locator('[data-layerinfo]').innerText(),/顯示 0\/1/);
+  await panel.locator('[data-layershow]').click();
+  assert.match(await panel.locator('[data-layerinfo]').innerText(),/顯示 1\/1/);
   assert.deepEqual(errors,[]);
   console.log('PASS: Visio PNG resolution/DPI, white/transparent background, clean-document export, invalid size refusal');
  }finally{await browser.close();}

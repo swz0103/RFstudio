@@ -536,3 +536,21 @@ test('named layers persist independently of stacking and support bulk visibility
  assert.throws(()=>setLayerVisibility(grouped,'RF signal',false),/spans layers/);
  assert.deepEqual(layerShapeIds(assignLayer(grouped,['b'],'RF signal'),'RF signal'),['a','b','c']);
 });
+
+test('layer summaries, bulk locks and safe renaming are undoable and retain unrelated shapes',()=>{
+ const {assignLayer,layerSummary,renameLayer,setLayerLocked,setLayerVisibility,groupShapes}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();
+ for(const [id,x] of [['a',10],['b',120],['c',240]])d=addShape(d,{id,kind:'filter',x,y:20,width:30,height:20,label:id});
+ d=assignLayer(d,['a','b'],'RF');
+ const locked=setLayerLocked(d,'RF',true);
+ assert.deepEqual(layerSummary(locked),[{name:'Default',count:1,visible:1,locked:0},{name:'RF',count:2,visible:2,locked:2}]);
+ assert.equal(locked.shapes[2],d.shapes[2]);assert.throws(()=>renameLayer(locked,'RF','New'));
+ const hidden=setLayerVisibility(locked,'RF',false);
+ assert.equal(layerSummary(hidden)[1].visible,0);
+ const unlocked=setLayerLocked(hidden,'RF',false),renamed=renameLayer(unlocked,'RF','Signal');
+ assert.equal(renamed.shapes[0].layer,'Signal');assert.equal(renamed.shapes[2],d.shapes[2]);
+ assert.deepEqual(parseDrawing(JSON.stringify(renamed)),renamed);
+ assert.deepEqual(undo(apply(history(unlocked),renamed)).present,unlocked);
+ assert.throws(()=>renameLayer(d,'RF','Default'));assert.throws(()=>renameLayer(d,'Default','New'));
+ assert.throws(()=>setLayerLocked(groupShapes(d,['b','c'],'g'),'RF',true),/spans layers/);
+});

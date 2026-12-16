@@ -1,4 +1,4 @@
-import {addShape,connect,removeShape,symbols,SymbolKind,Endpoint,styleShapes,defaultStyle,ShapeStyle,setGeometry,orientShapes,portPosition,transformPoint,expandGroups,groupShapes,ungroupShapes,rotateSelection,selectionBounds,scaleSelection,mirrorSelection,reorderShapes,resizeSelectionCorner,copySelection,pasteSelection,renameShape,setVisibility,setLocked,assertLockedUnchanged,styleWire,defaultWireStyle,WireStyle,wirePoints,wirePath,removeWire,reconnectWire,setWireBends,moveWireBend,DEFAULT_LAYER,shapeLayer,layerNames,layerShapeIds,assignLayer,setLayerVisibility} from "../../packages/rf-visio/drawing";
+import {addShape,connect,removeShape,symbols,SymbolKind,Endpoint,styleShapes,defaultStyle,ShapeStyle,setGeometry,orientShapes,portPosition,transformPoint,expandGroups,groupShapes,ungroupShapes,rotateSelection,selectionBounds,scaleSelection,mirrorSelection,reorderShapes,resizeSelectionCorner,copySelection,pasteSelection,renameShape,setVisibility,setLocked,assertLockedUnchanged,styleWire,defaultWireStyle,WireStyle,wirePoints,wirePath,removeWire,reconnectWire,setWireBends,moveWireBend,DEFAULT_LAYER,shapeLayer,layerNames,layerShapeIds,assignLayer,setLayerVisibility,layerSummary,setLayerLocked,renameLayer} from "../../packages/rf-visio/drawing";
 import {history,apply,undo,redo,parseDrawing} from "../../packages/rf-visio/editor";
 import {parseDrawingBook,serializeDrawingBook,validatePageName,MAX_PAGES,MAX_BOOK_BYTES,movePage,removePage,pageExportName} from "../../packages/rf-visio/book";
 import {beginDrag,guidedDrag,Guide,Drag,Point,marqueeSelection,resizeShape,ResizeHandle,hitWire,previewWireEndpoint} from "../../packages/rf-visio/interaction";
@@ -16,11 +16,18 @@ export function initRfVisio():void {
  const nav=document.querySelector(".work-nav");const link=document.createElement("a");link.href="#rfVisioPanel";link.textContent="RF Visio";nav?.append(link);
  const canvas=panel.querySelector<HTMLElement>("[data-canvas]")!,select=panel.querySelector("select")!,status=panel.querySelector<HTMLElement>("[role=status]")!;
  const layerPanel=document.createElement('div');layerPanel.className='tool-row';
- layerPanel.innerHTML='<label>圖層<select data-layerpick></select></label><label>圖層名稱<input data-layername maxlength="80"></label><button data-layerassign>指派選取物件</button><button data-layerselect>選取圖層</button><button data-layerhide>隱藏圖層</button><button data-layershow>顯示圖層</button>';
+ layerPanel.innerHTML='<label>圖層<select data-layerpick></select></label><label>圖層名稱<input data-layername maxlength="80"></label><button data-layerassign>指派選取物件</button><button data-layerselect>選取圖層</button><button data-layerhide>隱藏圖層</button><button data-layershow>顯示圖層</button><button data-layerlock>鎖定圖層物件</button><button data-layerunlock>解鎖圖層物件</button><button data-layerrename>重新命名圖層</button><span data-layerinfo></span>';
  canvas.before(layerPanel);
  const layerPick=layerPanel.querySelector<HTMLSelectElement>('[data-layerpick]')!,layerName=layerPanel.querySelector<HTMLInputElement>('[data-layername]')!;
- const refreshLayers=(drawing:typeof h.present)=>{const prior=layerPick.value,names=layerNames(drawing);layerPick.replaceChildren(...names.map(name=>new Option(name+' ('+layerShapeIds(drawing,name).length+')',name)));layerPick.value=names.includes(prior)?prior:DEFAULT_LAYER;};
- layerPick.onchange=()=>{layerName.value=layerPick.value;};
+ const layerInfo=layerPanel.querySelector<HTMLElement>('[data-layerinfo]')!;
+ let lastLayerSignature='';
+ let layerRows:ReturnType<typeof layerSummary>=[];
+ const updateLayerInfo=()=>{const row=layerRows.find(r=>r.name===layerPick.value);layerInfo.textContent=row?'顯示 '+row.visible+'/'+row.count+' · 鎖定 '+row.locked+'/'+row.count:'';};
+ const refreshLayers=(drawing:typeof h.present)=>{const prior=layerPick.value;layerRows=layerSummary(drawing);const signature=JSON.stringify(layerRows);
+  if(signature!==lastLayerSignature){lastLayerSignature=signature;layerPick.replaceChildren(...layerRows.map(row=>new Option(row.name+' ('+row.count+')',row.name)));layerPick.value=layerRows.some(row=>row.name===prior)?prior:DEFAULT_LAYER;}
+  updateLayerInfo();
+ };
+ layerPick.onchange=()=>{layerName.value=layerPick.value;updateLayerInfo();};
  for(const kind of Object.keys(symbols)){const o=document.createElement("option");o.value=kind;o.textContent=kind;select.append(o);}
  let bendDrag:{id:string;index:number;pointer:number;base:typeof h.present}|null=null;
  let endpointDrag:{id:string;side:'from'|'to';pointer:number;base:typeof h.present}|null=null;let selectedWire:string|null=null;let zoom=1;let h=history(),selected=new Set<string>(),drag:Drag|null=null,serial=0,from:Endpoint|null=null,connecting=false;
@@ -74,10 +81,14 @@ export function initRfVisio():void {
  const setZoom=(z:number)=>{zoom=Math.max(.1,Math.min(8,z));render();status.textContent="縮放 "+Math.round(zoom*100)+"%";};
  button("zoomout",()=>setZoom(zoom/1.25));button("zoomin",()=>setZoom(zoom*1.25));button("resetzoom",()=>setZoom(1));
  canvas.addEventListener("wheel",e=>{if(!e.ctrlKey||drag||marquee||resize||groupResize||endpointDrag||bendDrag)return;e.preventDefault();const rect=canvas.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top,old=zoom,sx=canvas.scrollLeft,sy=canvas.scrollTop;setZoom(zoom*(e.deltaY<0?1.25:.8));canvas.scrollLeft=(sx+x)*zoom/old-x;canvas.scrollTop=(sy+y)*zoom/old-y;},{passive:false});
- button("layerassign",()=>{if(busy())throw Error('請先完成拖曳操作');const name=layerName.value.trim()||layerPick.value;const next=assignLayer(h.present,[...selected],name);commit(next);layerPick.value=name;layerName.value=name;});
+ button("layerassign",()=>{if(busy())throw Error('請先完成拖曳操作');const name=layerName.value.trim()||layerPick.value;const next=assignLayer(h.present,[...selected],name);commit(next);layerPick.value=name;layerName.value=name;updateLayerInfo();});
  button("layerselect",()=>{if(busy())throw Error('請先完成拖曳操作');const ids=layerShapeIds(h.present,layerPick.value).filter(id=>!h.present.shapes.find(s=>s.id===id)?.hidden);selected=new Set(expandGroups(h.present,ids));selectedWire=null;from=null;connecting=false;render();});
  const toggleLayer=(visible:boolean)=>{if(busy())throw Error('請先完成拖曳操作');const next=setLayerVisibility(h.present,layerPick.value,visible);selected.clear();selectedWire=null;from=null;connecting=false;commit(next);};
  button("layerhide",()=>toggleLayer(false));button("layershow",()=>toggleLayer(true));
+ const lockLayer=(locked:boolean)=>{if(busy())throw Error('請先完成拖曳操作');const next=setLayerLocked(h.present,layerPick.value,locked);selected.clear();selectedWire=null;from=null;connecting=false;commit(next);};
+ button("layerlock",()=>lockLayer(true));button("layerunlock",()=>lockLayer(false));
+ button("layerrename",()=>{if(busy())throw Error('請先完成拖曳操作');const name=layerName.value.trim();commit(renameLayer(h.present,layerPick.value,name));layerPick.value=name;updateLayerInfo();});
+
  button("add",()=>{const kind=select.value as SymbolKind;const newId=id();selected=new Set([newId]);commit(addShape(h.present,{id:newId,kind,x:40+(h.present.shapes.length%8)*110,y:40+Math.floor(h.present.shapes.length/8)%6*100,width:80,height:55,label:kind,...(layerPick.value===DEFAULT_LAYER?{}:{layer:layerPick.value})}));});
  let clipboard:ReturnType<typeof copySelection>|null=null,pasteCount=0;
  const copy=()=>{if(!selected.size)throw Error("請選取物件");clipboard=copySelection(h.present,[...selected]);pasteCount=0;};

@@ -49,7 +49,16 @@ export function validateLayerName(value:unknown):string{
  return value;
 }
 export function shapeLayer(s:Shape):string{return s.layer??DEFAULT_LAYER;}
-export function layerNames(d:Drawing):string[]{return [...new Set([DEFAULT_LAYER,...d.shapes.map(shapeLayer)])];}
+export function layerSummary(d:Drawing):{name:string;count:number;visible:number;locked:number}[]{
+ const groups=new Map<string,{name:string;count:number;visible:number;locked:number}>([[DEFAULT_LAYER,{name:DEFAULT_LAYER,count:0,visible:0,locked:0}]]);
+ for(const s of d.shapes){
+  const name=shapeLayer(s);let row=groups.get(name);
+  if(!row){row={name,count:0,visible:0,locked:0};groups.set(name,row);}
+  row.count++;if(!s.hidden)row.visible++;if(s.locked)row.locked++;
+ }
+ return [...groups.values()];
+}
+export function layerNames(d:Drawing):string[]{return layerSummary(d).map(s=>s.name);}
 export function layerShapeIds(d:Drawing,name:string):string[]{
  validateLayerName(name);return d.shapes.filter(s=>shapeLayer(s)===name).map(s=>s.id);
 }
@@ -68,6 +77,25 @@ export function setLayerVisibility(d:Drawing,name:string,visible:boolean):Drawin
  if(!ids.length||typeof visible!=="boolean")throw Error("Invalid layer visibility");
  if(expandGroups(d,ids).some(id=>!set.has(id)))throw Error("Group spans layers; assign the whole group to one layer first");
  return setVisibility(d,ids,visible);
+}
+/** A layer lock changes only member locks, with no silent cross-layer edits. */
+export function setLayerLocked(d:Drawing,name:string,locked:boolean):Drawing{
+ const ids=layerShapeIds(d,name),set=new Set(ids);
+ if(!ids.length||typeof locked!=="boolean")throw Error("Invalid layer lock");
+ if(expandGroups(d,ids).some(id=>!set.has(id)))throw Error("Group spans layers; assign the whole group to one layer first");
+ return setLocked(d,ids,locked);
+}
+/** Rename a populated layer; refuse implicit merges and locked edits. */
+export function renameLayer(d:Drawing,oldName:string,newName:string):Drawing{
+ validateLayerName(oldName);validateLayerName(newName);
+ if(oldName===newName)return d;
+ if(oldName===DEFAULT_LAYER)throw Error("Default layer cannot be renamed");
+ const ids=layerShapeIds(d,oldName);
+ if(!ids.length||layerNames(d).includes(newName))throw Error("Unknown layer or duplicate layer name");
+ const set=new Set(ids);
+ if(d.shapes.some(s=>set.has(s.id)&&s.locked))throw Error("Unlock layer members before renaming");
+ if(expandGroups(d,ids).some(id=>!set.has(id)))throw Error("Group spans layers; assign the whole group to one layer first");
+ return {...d,shapes:d.shapes.map(s=>set.has(s.id)?{...s,layer:newName}:s)};
 }
 export function addShape(d:Drawing,s:Shape):Drawing {
  if(s.layer!==undefined)validateLayerName(s.layer);
