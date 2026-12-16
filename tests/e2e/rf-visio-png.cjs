@@ -182,14 +182,22 @@ function metadata(png){
   const [custom]=await Promise.all([page.waitForEvent("download"),panel.locator("[data-save]").click()]);
   const customDrawing=JSON.parse(await readFile(await custom.path(),"utf8"));
   assert.deepEqual(customDrawing.shapes.at(-1).ports,[{id:"RF_IN",x:0,y:.25},{id:"RF_OUT",x:1,y:.75},{id:"BIAS",x:.5,y:1}]);
+  // A real pointer gesture must begin on a hit-testable handle and finish
+  // inside the viewport. The full document is taller than the viewport.
+  await page.setViewportSize({width:1600,height:1200});
+  await panel.locator('[data-fitpage]').click();
   await panel.locator('[data-portedit]').click();
   const handle=canvas.locator('[data-edit-port="RF_IN"]');
-  await handle.scrollIntoViewIfNeeded();
+  await handle.hover();
   const handleBox=await handle.boundingBox();assert.ok(handleBox);
   const svgBox=await canvas.locator('svg').first().boundingBox();assert.ok(svgBox);
   const dy=customDrawing.shapes.at(-1).height*.5*svgBox.height/700;
-  await page.mouse.move(handleBox.x+handleBox.width/2,handleBox.y+handleBox.height/2);
-  await page.mouse.down();await page.mouse.move(handleBox.x+handleBox.width/2,handleBox.y+handleBox.height/2+dy,{steps:5});await page.mouse.up();
+  const cx=handleBox.x+handleBox.width/2,cy=handleBox.y+handleBox.height/2;
+  assert.ok(cy+dy<1200&&cy>0&&cx>0&&cx<1600,'Port drag must remain in viewport');
+  assert.equal(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.getAttribute('data-edit-port'),{x:cx,y:cy}),'RF_IN');
+  await page.mouse.move(cx,cy);await page.mouse.down();
+  assert.match(await panel.locator('[role=status]').innerText(),/正在移動 Port RF_IN/);
+  await page.mouse.move(cx,cy+dy,{steps:5});await page.mouse.up();
   const [movedPort]=await Promise.all([page.waitForEvent('download'),panel.locator('[data-save]').click()]);
   const movedDrawing=JSON.parse(await readFile(await movedPort.path(),'utf8'));
   const moved=movedDrawing.shapes.at(-1).ports[0];
@@ -212,6 +220,8 @@ function metadata(png){
   await canvas.scrollIntoViewIfNeeded();
   const view=await canvas.locator('svg').first().boundingBox();assert.ok(view);
   const shape=customDrawing.shapes.at(-1),px=(x)=>view.x+x*view.width/1000,py=(y)=>view.y+y*view.height/700;
+  assert.ok(await page.evaluate(({x,y})=>!!document.elementFromPoint(x,y)?.closest('[data-canvas]'),{x:px(shape.x+shape.width*.2),y:py(shape.y+shape.height*.2)}),'Glyph start must hit the canvas');
+  assert.ok(py(shape.y+shape.height*.8)<1200,'Glyph end must remain in viewport');
   await page.mouse.move(px(shape.x+shape.width*.2),py(shape.y+shape.height*.2));await page.mouse.down();
   await page.mouse.move(px(shape.x+shape.width*.8),py(shape.y+shape.height*.8),{steps:5});await page.mouse.up();
   const [drawn]=await Promise.all([page.waitForEvent('download'),panel.locator('[data-save]').click()]);
