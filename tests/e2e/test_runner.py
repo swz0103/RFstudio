@@ -12,9 +12,9 @@ import run_regression as runner
 class RunnerTests(unittest.TestCase):
     def test_inventory(self):
         self.assertEqual(len(runner.plan('legacy')), 26)
-        self.assertEqual(len(runner.plan('native')), 4)
+        self.assertEqual(len(runner.plan('native')), 5)
         self.assertEqual(len(runner.plan('storage')), 2)
-        self.assertEqual(len(set(runner.plan('all'))), 32)
+        self.assertEqual(len(set(runner.plan('all'))), 33)
 
     def test_list_does_not_execute(self):
         with patch.object(runner, 'run_suite') as run, contextlib.redirect_stdout(io.StringIO()) as out:
@@ -23,9 +23,9 @@ class RunnerTests(unittest.TestCase):
             run.assert_not_called()
 
     def test_fail_and_blocked_are_not_success(self):
-        with patch.object(runner, 'run_suite', side_effect=[('FAIL', 'error'), ('BLOCKED', 'missing'), ('PASS', ''), ('PASS', '')]), contextlib.redirect_stdout(io.StringIO()) as out:
+        with patch.object(runner, 'run_suite', side_effect=[('FAIL', 'error'), ('BLOCKED', 'missing'), ('PASS', ''), ('PASS', ''), ('PASS', '')]), contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(runner.main(['--group', 'native']), 1)
-            self.assertIn('2 PASS / 1 FAIL / 1 BLOCKED', out.getvalue())
+            self.assertIn('3 PASS / 1 FAIL / 1 BLOCKED', out.getvalue())
 
     def test_pass_requires_all_selected_to_pass(self):
         with patch.object(runner, 'run_suite', return_value=('PASS', '')), contextlib.redirect_stdout(io.StringIO()):
