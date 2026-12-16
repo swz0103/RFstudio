@@ -120,6 +120,8 @@ def run(folder):
         report=solve(dict(base,stepped_impedance_method=method),folder)
         assert not report["physical_qualification"] and not report["absolute_anchor_provided"]
         assert report["valid_points"]==int(values["valid"].sum())
+        assert report["full_original_grid_evaluated"] and report["full_original_grid_accepted"]==report["accepted"]
+        assert all(bool(row["invalid_reasons"])!=row["valid"] for row in report["rows"])
         assert all(row["anchored_step_impedance_ohm_ri"] is None for row in report["rows"])
         for i,row in enumerate(report["rows"]):
             if row["valid"]:np.testing.assert_allclose(complex(*row["accepted_impedance_ratio_ri"]),ratio[i],rtol=1e-9,atol=1e-11)
@@ -140,6 +142,18 @@ def run(folder):
     # Exercise the shipped package and its hash checks, not just imported functions.
     manifest=dict(base,stepped_impedance_method="tug-symmetric-transition",minimum_line_phase_margin_deg=20.)
     assert validate_sources(manifest,folder)=="characterize_stepped_impedance.py"
+    # Predeclared index window, independent of the model residuals. Same
+    # measured full-grid calibration; no search for a passing subband.
+    grid=nets["open"].f
+    window=[float(grid[10]),float(grid[30])]
+    full=solve(manifest,folder)
+    partial=solve(dict(manifest,evaluation_band_hz=window),folder)
+    assert partial["original_points"]==len(grid) and partial["original_indices"]==list(range(10,31))
+    assert partial["rows"]==full["rows"][10:31]
+    assert not partial["full_original_grid_evaluated"] and not partial["full_original_grid_accepted"]
+    assert partial["accepted"]==all(row["valid"] for row in partial["rows"])
+    assert partial["phase_gate"]["passed_points"]==sum(row["phase_gate_passed"] for row in partial["rows"])
+
     bad=dict(manifest,step=dict(manifest["step"],reflect=dict(manifest["step"]["reflect"],sha256="0"*64)))
     try:validate_sources(bad,folder)
     except ValueError as exc:assert "Conflicting source" in str(exc) or "SHA-256 mismatch" in str(exc)
@@ -157,6 +171,7 @@ def run(folder):
         assert int(row["original_index"])==expected["original_index"]
         assert float(row["frequency_Hz"])==expected["frequency_Hz"]
         assert row["valid"]==str(expected["valid"])
+        assert json.loads(row["invalid_reasons"])==expected["invalid_reasons"]
         assert row["phase_gate_passed"]==str(expected["phase_gate_passed"])
         for prefix,key in (("left","gamma_left_ri"),("right","gamma_right_ri"),("candidate_ratio","candidate_impedance_ratio_ri")):
             pair=expected[key]

@@ -101,7 +101,7 @@ def phase_diversity(gamma,lengths):
 def solve(config,base=None):
     required={"stepped_impedance_method","reference","step","switch_state","acquisition_evidence",
         "transition_model_evidence","maximum_side_disagreement","minimum_rcond","minimum_denominator"}
-    require(isinstance(config,dict) and required<=set(config)<=required|{"independent_reference_anchor","minimum_line_phase_margin_deg"} and
+    require(isinstance(config,dict) and required<=set(config)<=required|{"independent_reference_anchor","minimum_line_phase_margin_deg","evaluation_band_hz"} and
         config["stepped_impedance_method"] in MODELS,"Explicit stepped impedance manifest required")
     require(config["switch_state"]=="resolved-before-import","Original switch effects must already be resolved")
     for k in ("acquisition_evidence","transition_model_evidence"):evidence(config[k],k)
@@ -156,15 +156,36 @@ def solve(config,base=None):
         require(type(im) in (int,float) and np.isfinite(im),"Finite anchor imaginary impedance required")
         evidence(q["evidence"],"independent impedance anchor evidence")
         anchor=complex(re,im)
+    # The complete measured grid is always solved. An explicit evaluation
+    # band only limits the published acceptance scope, never selects a model.
+    band=config.get("evaluation_band_hz")
+    selected=np.arange(len(grid))
+    if "evaluation_band_hz" in config:
+        require(isinstance(band,list) and len(band)==2 and
+            all(type(x) in (float,int) and np.isfinite(x) for x in band)
+            and grid[0]<=band[0]<band[1]<=grid[-1],"Evaluation band must lie within original measured coverage")
+        selected=np.flatnonzero((grid>=band[0])&(grid<=band[1]))
+        require(len(selected)>=2,"At least two original frequency points required")
     rows=[]
-    for i,f in enumerate(grid):
+    for i in selected:
+        f=grid[i]
         finite=bool(values["finite"][i]);valid=bool(values["valid"][i])
         phase_valid=phase_limit is None or all(m[i]>=phase_limit for m in phase_margins.values())
+        reasons=[]
+        if not np.isfinite(values["rcond"][i]) or values["rcond"][i]<rcond:
+            reasons.append("error-box-conditioning")
+        if not finite:
+            reasons.append("transition-normalization-or-nonpositive-ratio")
+        elif not values["valid"][i]:
+            reasons.append("left-right-disagreement")
+        if not phase_valid:
+            reasons.append("line-phase-diversity")
         valid=valid and phase_valid
         ratio=values["ratio"][i]
         absolute=anchor*ratio if anchor is not None and valid else None
-        if absolute is not None and (not np.isfinite(absolute) or absolute.real<=0):valid=False;absolute=None
-        rows.append(dict(original_index=i,frequency_Hz=float(f),valid=valid,
+        if absolute is not None and (not np.isfinite(absolute) or absolute.real<=0):
+            valid=False;absolute=None;reasons.append("invalid-anchored-impedance")
+        rows.append(dict(original_index=int(i),frequency_Hz=float(f),valid=valid,invalid_reasons=reasons,
             reference_best_line_phase_margin_deg=float(phase_margins["reference"][i]),
             step_best_line_phase_margin_deg=float(phase_margins["step"][i]),
             phase_gate_passed=bool(phase_valid) if phase_limit is not None else None,
@@ -177,8 +198,12 @@ def solve(config,base=None):
             anchored_step_impedance_ohm_ri=complex_json(absolute) if absolute is not None else None))
     return dict(method=config["stepped_impedance_method"],source_sha256=hashes,points=len(rows),
         valid_points=sum(r["valid"] for r in rows),accepted=all(r["valid"] for r in rows),
+        original_points=len(grid),original_indices=selected.tolist(),evaluation_band_hz=band,
+        evaluated_frequency_Hz=[float(grid[selected[0]]),float(grid[selected[-1]])],
+        full_original_grid_evaluated=len(selected)==len(grid),
+        full_original_grid_accepted=len(selected)==len(grid) and all(r["valid"] for r in rows),
         phase_gate=dict(minimum_deg=phase_limit,enabled=phase_limit is not None,
-            passed_points=int(np.sum((phase_margins["reference"]>=phase_limit)&(phase_margins["step"]>=phase_limit))) if phase_limit is not None else None),
+            passed_points=int(np.sum((phase_margins["reference"][selected]>=phase_limit)&(phase_margins["step"][selected]>=phase_limit))) if phase_limit is not None else None),
         rows=rows,settings={k:v for k,v in config.items() if k not in ("reference","step")},
         reference=REFERENCE,author_code=AUTHOR,absolute_anchor_provided=anchor is not None,
         physical_qualification=False,scope="Relative impedance under explicitly selected transition model. Constant independent anchor, if supplied, is an external assumption, not inferred absolute truth. No uncertainty propagation.")
@@ -193,16 +218,16 @@ def main():
     # grid is refused. Never export the accepted-only table on a failed job.
     with (args.output_directory/"stepped-impedance-diagnostics.csv").open("w",newline="",encoding="utf-8") as file:
         w=csv.writer(file)
-        w.writerow(["original_index","frequency_Hz","valid","phase_gate_passed","reference_phase_margin_deg",
+        w.writerow(["original_index","frequency_Hz","valid","invalid_reasons","phase_gate_passed","reference_phase_margin_deg",
             "step_phase_margin_deg","reciprocal_condition","side_disagreement","left_real","left_imag",
             "right_real","right_imag","candidate_ratio_real","candidate_ratio_imag"])
         for row in report["rows"]:
-            w.writerow([row["original_index"],row["frequency_Hz"],row["valid"],row["phase_gate_passed"],
+            w.writerow([row["original_index"],row["frequency_Hz"],row["valid"],json.dumps(row["invalid_reasons"]),row["phase_gate_passed"],
                 row["reference_best_line_phase_margin_deg"],row["step_best_line_phase_margin_deg"],
                 row["reciprocal_condition"],row["side_disagreement"],
                 *(row["gamma_left_ri"] or ["",""]),*(row["gamma_right_ri"] or ["",""]),
                 *(row["candidate_impedance_ratio_ri"] or ["",""])])
-    if not report["accepted"]:raise SystemExit("Full-grid relative impedance gates refused; see diagnostic report.")
+    if not report["accepted"]:raise SystemExit("Requested original-grid relative impedance gates refused; see diagnostic report.")
     with (args.output_directory/"stepped-impedance.csv").open("w",newline="",encoding="utf-8") as file:
         w=csv.writer(file);w.writerow(["frequency_Hz","ratio_real","ratio_imag","anchored_Zc_real_ohm","anchored_Zc_imag_ohm"])
         for row in report["rows"]:
