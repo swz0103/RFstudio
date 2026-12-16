@@ -22,7 +22,7 @@ export function validateStyle(value:unknown):ShapeStyle{
  if(s.textAlign!==undefined&&!['left','center','right'].includes(s.textAlign))throw Error('Invalid text alignment');
  return {stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,fill:s.fill,opacity:s.opacity,fontSize:s.fontSize,textColor:s.textColor,...(s.fontFamily===undefined?{}:{fontFamily:s.fontFamily}),...(s.textAlign===undefined?{}:{textAlign:s.textAlign})};
 }
-export type Shape = {id:string; kind:SymbolKind; x:number; y:number; width:number; height:number; label:string;style?:ShapeStyle;rotation?:number;flipX?:boolean;flipY?:boolean;groupId?:string;hidden?:boolean;locked?:boolean;layer?:string};
+export type Shape = {id:string; kind:SymbolKind; x:number; y:number; width:number; height:number; label:string;style?:ShapeStyle;rotation?:number;flipX?:boolean;flipY?:boolean;groupId?:string;hidden?:boolean;locked?:boolean;layer?:string;ports?:Port[]};
 export type Endpoint = {shapeId:string; portId:string};
 export type WireStyle={stroke:string;strokeWidth:number;lineType:"solid"|"dash"|"dot";opacity:number;startArrow:boolean;endArrow:boolean};
 export const defaultWireStyle:Readonly<WireStyle>=Object.freeze({stroke:"#243247",strokeWidth:2,lineType:"solid",opacity:1,startArrow:false,endArrow:false});
@@ -37,10 +37,21 @@ export function styleWire(d:Drawing,id:string,patch:Partial<WireStyle>):Drawing{
 }
 export type Drawing = {version:1; shapes:Shape[]; connectors:Connector[]; declaredLayers?:string[]};
 export function emptyDrawing(): Drawing {return {version:1,shapes:[],connectors:[]};}
+export function validateCustomPorts(value:unknown):Port[]{
+ if(!Array.isArray(value)||value.length>32)throw Error("Invalid custom ports");
+ const ids=new Set<string>();return value.map(p=>{if(!p||typeof p.id!=="string"||! /^[A-Za-z0-9_-]{1,32}$/.test(p.id)||ids.has(p.id)||![p.x,p.y].every(n=>typeof n==="number"&&Number.isFinite(n)&&n>=0&&n<=1)||!(p.x===0||p.x===1||p.y===0||p.y===1))throw Error("Custom ports must have unique IDs and lie on the object perimeter");ids.add(p.id);return {id:p.id,x:p.x,y:p.y};});
+}
+export function shapePorts(s:Shape):readonly Port[]{return s.ports??symbols[s.kind];}
+export function setCustomPorts(d:Drawing,id:string,ports:unknown):Drawing{
+ const s=d.shapes.find(s=>s.id===id);if(!s||s.kind!=="block"||s.locked)throw Error("Select an unlocked RF block");
+ const next=validateCustomPorts(ports),ids=new Set(next.map(p=>p.id));
+ if(d.connectors.some(c=>[c.from,c.to].some(e=>e.shapeId===id&&!ids.has(e.portId))))throw Error("Cannot remove a connected port");
+ return {...d,shapes:d.shapes.map(s=>s.id===id?{...s,ports:next}:s)};
+}
 export function portPosition(d:Drawing,e:Endpoint): {x:number;y:number} {
  const s=d.shapes.find(s=>s.id===e.shapeId);
  if(!s) throw new Error("Unknown shape");
- const p=symbols[s.kind].find(p=>p.id===e.portId);
+ const p=shapePorts(s).find(p=>p.id===e.portId);
  if(!p) throw new Error("Unknown port");
  return transformPoint(s,p.x*s.width,p.y*s.height);
 }
@@ -119,12 +130,14 @@ export function renameLayer(d:Drawing,oldName:string,newName:string):Drawing{
 }
 export function addShape(d:Drawing,s:Shape):Drawing {
  if(s.layer!==undefined)validateLayerName(s.layer);
+ if(s.ports!==undefined&&s.kind!=="block")throw Error("Custom ports require RF block");
+ const ports=s.ports===undefined?undefined:validateCustomPorts(s.ports);
  if(s.locked!==undefined&&typeof s.locked!=='boolean')throw Error('Invalid lock');
  if(s.hidden!==undefined&&typeof s.hidden!=='boolean')throw Error('Invalid visibility');
  if(s.groupId!==undefined&&(typeof s.groupId!=='string'||!s.groupId||s.groupId.length>128))throw Error('Invalid group');
  if((s.rotation!==undefined&&!Number.isFinite(s.rotation))||(s.flipX!==undefined&&typeof s.flipX!=='boolean')||(s.flipY!==undefined&&typeof s.flipY!=='boolean'))throw Error('Invalid transform');
  if(!s.id || d.shapes.some(x=>x.id===s.id)||!Object.prototype.hasOwnProperty.call(symbols,s.kind)||![s.x,s.y,s.width,s.height].every(Number.isFinite)||s.width<=0||s.height<=0) throw new Error("Invalid shape");
- return {...d,shapes:[...d.shapes,{...s,...(s.style===undefined?{}:{style:validateStyle(s.style)})}]};
+ return {...d,shapes:[...d.shapes,{...s,...(ports===undefined?{}:{ports}),...(s.style===undefined?{}:{style:validateStyle(s.style)})}]};
 }
 export function connect(d:Drawing,c:Connector):Drawing {
  if(!c.id||d.connectors.some(x=>x.id===c.id)|| (c.from.shapeId===c.to.shapeId&&c.from.portId===c.to.portId)) throw new Error("Invalid connector");

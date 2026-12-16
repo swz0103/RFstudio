@@ -1,4 +1,4 @@
-import { Drawing, setGeometry, transformPoint, shapeBounds, wirePoints, routePoints, symbols, portPosition, Endpoint } from "./drawing";
+import { Drawing, setGeometry, transformPoint, shapeBounds, wirePoints, routePoints, shapePorts, portPosition, Endpoint } from "./drawing";
 import { History, apply } from "./editor";
 export type Point={x:number;y:number};
 export type Viewport={x:number;y:number;zoom:number};
@@ -107,7 +107,7 @@ export function nearestPort(d:Drawing,p:Point,tolerance:number,exclude?:Endpoint
  if(![p.x,p.y,tolerance].every(Number.isFinite)||tolerance<0)throw Error("Invalid port hit");
  let best=tolerance,result:Endpoint|null=null;
  for(const s of d.shapes){if(s.hidden||s.locked)continue;
- for(const port of symbols[s.kind]){const e={shapeId:s.id,portId:port.id};if(exclude?.shapeId===e.shapeId&&exclude.portId===e.portId)continue;
+ for(const port of shapePorts(s)){const e={shapeId:s.id,portId:port.id};if(exclude?.shapeId===e.shapeId&&exclude.portId===e.portId)continue;
  const q=portPosition(d,e),distance=Math.hypot(p.x-q.x,p.y-q.y);
  if(distance<=best){best=distance;result=e;}
  }}

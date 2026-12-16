@@ -632,3 +632,25 @@ test('native primitive shapes and annotation are portable and only blocks expose
  const added=insertAssembly(d,template,()=>`p${++n}`);
  assert.equal(added.drawing.shapes.length,6);
 });
+
+test('custom RF block ports preserve connected identity through edits and templates',()=>{
+ const {shapePorts,setCustomPorts,portPosition}=require('../build/packages/rf-visio/drawing.js');
+ const {captureAssembly,insertAssembly}=require('../build/packages/rf-visio/assembly.js');
+ let d=addShape(emptyDrawing(),{id:'a',kind:'block',x:10,y:20,width:80,height:40,label:'A'});
+ d=addShape(d,{id:'b',kind:'load',x:200,y:20,width:40,height:40,label:'B'});
+ d=setCustomPorts(d,'a',[{id:'rf',x:1,y:.25},{id:'bias',x:.5,y:1}]);
+ d=connect(d,{id:'w',from:{shapeId:'a',portId:'rf'},to:{shapeId:'b',portId:'in'}});
+ assert.deepEqual(portPosition(d,{shapeId:'a',portId:'rf'}),{x:90,y:30});
+ const n=setCustomPorts(d,'a',[{id:'rf',x:1,y:.75}]);
+ assert.deepEqual(portPosition(n,{shapeId:'a',portId:'rf'}),{x:90,y:50});
+ assert.deepEqual(n.connectors,d.connectors);assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
+ assert.throws(()=>setCustomPorts(d,'a',[]),/connected port/);
+ assert.throws(()=>setCustomPorts(d,'a',[{id:'x',x:.5,y:.5}]));
+ assert.throws(()=>setCustomPorts(d,'b',[]));
+ assert.throws(()=>setCustomPorts(d,'a',[{id:'rf',x:1,y:0},{id:'rf',x:0,y:0}]));
+ const template=captureAssembly(d,['a','b'],'Two port block');let serial=0;
+ const pasted=insertAssembly(d,template,()=>`custom-${++serial}`);
+ assert.deepEqual(shapePorts(pasted.drawing.shapes[2]),shapePorts(d.shapes[0]));
+ assert.equal(pasted.drawing.connectors.at(-1).from.portId,'rf');
+ assert.deepEqual(undo(apply(history(d),n)).present,d);
+});

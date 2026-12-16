@@ -173,6 +173,15 @@ function metadata(png){
   const drawingWithPrimitives=JSON.parse(await readFile(await primitives.path(),'utf8'));
   assert.deepEqual(drawingWithPrimitives.shapes.slice(-4).map(s=>s.kind),['block','rectangle','ellipse','annotation']);
   assert.ok(await canvas.locator('svg ellipse').count());
+  await kinds.selectOption("block");await panel.locator("[data-add]").click();
+  await panel.locator("[data-customports]").fill("RF_IN,0,0.25\nRF_OUT,1,0.75\nBIAS,0.5,1");
+  await panel.locator("[data-applyports]").click();
+  await panel.locator("[data-connect]").click();
+  assert.equal(await canvas.locator('[data-port="BIAS"]').count(),1);
+  await panel.locator("[data-connect]").click();
+  const [custom]=await Promise.all([page.waitForEvent("download"),panel.locator("[data-save]").click()]);
+  const customDrawing=JSON.parse(await readFile(await custom.path(),"utf8"));
+  assert.deepEqual(customDrawing.shapes.at(-1).ports,[{id:"RF_IN",x:0,y:.25},{id:"RF_OUT",x:1,y:.75},{id:"BIAS",x:.5,y:1}]);
   assert.deepEqual(errors,[]);
   console.log('PASS: Visio PNG resolution/DPI, white/transparent background, clean-document export, invalid size refusal');
  }finally{await browser.close();}
