@@ -32,6 +32,14 @@ RF Studio 是面向 RF 量測、設計、校正與資料分析的本機優先工
 
 **非目標：** SPICE/HB/EM 模擬器、完整 ADS 替代品、未驗證的 VNA 自動控制、任意儀器校正係數直接寫入，以及為了模組數量而設置無功能的頁面。專有儀器格式或控制必須另有型號、格式、權限、真機與回復測試。TRL 與 Multiline TRL 納入正式校正範圍 C07/C08，不預設已支援。
 
+### 三條產品主線（2026-12-16）
+
+A = RF Engineering 射頻工程分析與運算（不是僅 Calibration）；B = RF Visio 工程向量繪圖；C = Data Plot 科學繪圖與資料分析（Origin/OriginPro 對標）。共用資料模型、RF Core、Workspace、解析器及平台。校正為 A 的現階段優先子模組，不代表 A 的全部產品範圍。
+
+A 子模組目標：A01 Calibration（SOL/SOLT/TRL/LRL/mTRL/mLRL/多埠）；A02 Cal Kit（標準件、自動萃取、VNA 參數）；A03 Network Analysis（S/Z/Y/ABCD/T、阻抗、相位、群延遲）；A04 De-embedding（fixture、2xThru、IEEE370、參考面）；A05 Network Operations（級聯、埠交換、重新正規化、混合模式）；A06 Stability Analysis（K/Delta/mu、穩定圓）；A07 Gain & Matching（MAG/MSG/GT、增益圓、阻抗匹配）；A08 Transmission Line（Zc、gamma、電氣長度、衰減）；A09 RF Tools（功率、dB、VSWR、失配損耗、耦合度等）；A10 RF Verification（量測比較、誤差、被動性、互易性、因果性）；A11 RF System Analysis（級聯 Gain/NF/IP3/P1dB，須明示模型假設，不含電路模擬）。上述是規劃，非既有功能驗收聲明；原 F01–F08 與既有驗收契約保留。
+
+A 負責 RF 數值與物理語意，C 負責科學繪圖、工作表與通用資料分析，B 負責工程圖幾何、圖元與連線，不把 Gain/NF/IP3 等計算屬性塞入 Visio 物件。跨主線透過共用資料契約及衍生結果傳遞；不得重複建立運算核心。A 先完成目前 SOLT/TRL/Cal Kit 的工程可用範圍，正式計量資格仍獨立，不降低驗收門檻。
+
 ## 2. 全系統不可破壞的契約
 
 - INV-01 原始檔：匯入時建立獨立的原始位元組快照與 SHA-256。重新命名只改顯示資訊。裁切、平滑、校正、轉換均建立衍生結果；不得覆寫原檔或假裝生成資料為量測原件。
@@ -139,7 +147,7 @@ D04 來源替換預設嚴格匹配埠數、Z0、波定義、頻率/表格 X、�
 
 ### C 主線獨立開發契約（2026-12-16）
 
-Data Plot 獨立為 C 主線，對標 Origin/OriginPro 科學繪圖與資料分析工作流程，保留 RF Studio 的 SnP、Smith、Polar、RF 投影能力，不複製專有介面或檔案格式。A 校正、B RF Visio、C Data Plot 分別負責核心功能交付，共用 RF core、資料模型、Workspace 與平台；不得建立互相競爭的資料所有權或重複數值核心。
+Data Plot 獨立為 C 主線，對標 Origin/OriginPro 科學繪圖與資料分析工作流程，保留 RF Studio 的 SnP、Smith、Polar、RF 投影能力，不複製專有介面或檔案格式。A RF Engineering、B RF Visio、C Data Plot 分別負責核心功能交付，共用 RF core、資料模型、Workspace 與平台；不得建立互相競爭的資料所有權或重複數值核心。
 
 官方參考：[Origin Graphing](https://docs.originlab.com/tutorials/graphing/)、[Customizing Graphs](https://docs.originlab.com/user-guide/customizing-graphs/)、[Graph Templates](https://docs.originlab.com/origin-help/graph-template-basics/)。
 
