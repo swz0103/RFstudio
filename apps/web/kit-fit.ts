@@ -207,6 +207,17 @@ export function initKitFit(access:Access):()=>void{
  for(const label of ['PNA Field','Entry Value','Display Unit','SI Value']){const th=document.createElement('th');th.textContent=label;head.append(th);}
  for(const q of pnaEntryFields(report)){const tr=table.insertRow();for(const v of [q.field,q.value,q.unit,q.si])tr.insertCell().textContent=String(v);}result.append(table);
  const metrics=document.createElement('p');metrics.textContent='Fit points: '+report.points+' | Max |ΔS|: '+report.maxError+' | RMS |ΔS|: '+report.rmsError;result.append(metrics);
+ const diagnostic=document.createElement('table');diagnostic.id='kitResidualSummary';
+ const header=diagnostic.createTHead().insertRow();
+ for(const label of ['S 參數','最大複數誤差','RMS 複數誤差','最差頻率 (GHz)','數值容許值']){const th=document.createElement('th');th.textContent=label;header.append(th);}
+ const labels=report.kind==='thru'?['S11','S12','S21','S22']:['S11'];
+ for(const [i,label] of labels.entries()){
+  let peak=-1,sum=0,worst=0;
+  for(const row of report.rows){const a=row.observed[i],b=row.modeled[i],error=Math.hypot(a.re-b.re,a.im-b.im);sum+=error*error;if(error>peak){peak=error;worst=row.frequencyHz;}}
+  const tr=diagnostic.insertRow();for(const value of [label,peak.toPrecision(6),Math.sqrt(sum/report.rows.length).toPrecision(6),(worst/1e9).toPrecision(8),peak<=report.maxAllowedError?'範圍內':'超標'])tr.insertCell().textContent=value;
+ }
+ result.append(diagnostic);
+
  status.textContent=report.accepted?'Fit within selected tolerance；仍需獨立 Verification Standard。':'Fit exceeds tolerance；不建議填入 VNA，僅允許診斷匯出。';save.disabled=model.disabled=!report.accepted;comparison.disabled=false;
  element.replaceChildren(...(report.kind==='thru'?['S11','S12','S21','S22']:['S11']).map((v,i)=>new Option(v,String(i))));element.disabled=plotMode.disabled=false;entrySeed.disabled=!report.accepted||entryProfile.value==='keysight-pxie-ideal-fixed-load';draw();renderWorkspace();
  };
