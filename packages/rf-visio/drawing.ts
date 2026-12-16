@@ -22,7 +22,8 @@ export function validateStyle(value:unknown):ShapeStyle{
  if(s.textAlign!==undefined&&!['left','center','right'].includes(s.textAlign))throw Error('Invalid text alignment');
  return {stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,fill:s.fill,opacity:s.opacity,fontSize:s.fontSize,textColor:s.textColor,...(s.fontFamily===undefined?{}:{fontFamily:s.fontFamily}),...(s.textAlign===undefined?{}:{textAlign:s.textAlign})};
 }
-export type Shape = {id:string; kind:SymbolKind; x:number; y:number; width:number; height:number; label:string;style?:ShapeStyle;rotation?:number;flipX?:boolean;flipY?:boolean;groupId?:string;hidden?:boolean;locked?:boolean;layer?:string;ports?:Port[]};
+export type GlyphPrimitive={kind:"line";x1:number;y1:number;x2:number;y2:number}|{kind:"rect"|"ellipse";x:number;y:number;width:number;height:number};
+export type Shape = {id:string; kind:SymbolKind; x:number; y:number; width:number; height:number; label:string;style?:ShapeStyle;rotation?:number;flipX?:boolean;flipY?:boolean;groupId?:string;hidden?:boolean;locked?:boolean;layer?:string;ports?:Port[];glyph?:GlyphPrimitive[]};
 export type Endpoint = {shapeId:string; portId:string};
 export type WireStyle={stroke:string;strokeWidth:number;lineType:"solid"|"dash"|"dot";opacity:number;startArrow:boolean;endArrow:boolean};
 export const defaultWireStyle:Readonly<WireStyle>=Object.freeze({stroke:"#243247",strokeWidth:2,lineType:"solid",opacity:1,startArrow:false,endArrow:false});
@@ -37,6 +38,22 @@ export function styleWire(d:Drawing,id:string,patch:Partial<WireStyle>):Drawing{
 }
 export type Drawing = {version:1; shapes:Shape[]; connectors:Connector[]; declaredLayers?:string[]};
 export function emptyDrawing(): Drawing {return {version:1,shapes:[],connectors:[]};}
+export function validateGlyph(value:unknown):GlyphPrimitive[]{
+ if(!Array.isArray(value)||value.length<1||value.length>128)throw Error("Custom glyph requires 1–128 primitives");
+ const coordinate=(n:unknown):n is number=>typeof n==="number"&&Number.isFinite(n)&&n>=0&&n<=100;
+ return value.map(p=>{
+  if(!p||typeof p!=="object")throw Error("Invalid glyph primitive");
+  if(p.kind==="line"&&[p.x1,p.y1,p.x2,p.y2].every(coordinate)&&(p.x1!==p.x2||p.y1!==p.y2))return {kind:"line",x1:p.x1,y1:p.y1,x2:p.x2,y2:p.y2};
+  if((p.kind==="rect"||p.kind==="ellipse")&&[p.x,p.y,p.width,p.height].every(coordinate)&&p.width>0&&p.height>0&&p.x+p.width<=100&&p.y+p.height<=100)return {kind:p.kind,x:p.x,y:p.y,width:p.width,height:p.height};
+  throw Error("Invalid glyph geometry: use bounded numeric lines, rectangles or ellipses");
+ });
+}
+export function setCustomGlyph(d:Drawing,id:string,glyph:unknown):Drawing{
+ const s=d.shapes.find(s=>s.id===id);
+ if(!s||s.kind!=="block"||s.locked)throw Error("Select an unlocked RF block");
+ const next=glyph===undefined?undefined:validateGlyph(glyph);
+ return {...d,shapes:d.shapes.map(s=>{if(s.id!==id)return s;const copy={...s};if(next===undefined)delete copy.glyph;else copy.glyph=next;return copy;})};
+}
 export function validateCustomPorts(value:unknown):Port[]{
  if(!Array.isArray(value)||value.length>32)throw Error("Invalid custom ports");
  const ids=new Set<string>();return value.map(p=>{if(!p||typeof p.id!=="string"||! /^[A-Za-z0-9_-]{1,32}$/.test(p.id)||ids.has(p.id)||![p.x,p.y].every(n=>typeof n==="number"&&Number.isFinite(n)&&n>=0&&n<=1)||!(p.x===0||p.x===1||p.y===0||p.y===1))throw Error("Custom ports must have unique IDs and lie on the object perimeter");ids.add(p.id);return {id:p.id,x:p.x,y:p.y};});
@@ -148,12 +165,14 @@ export function addShape(d:Drawing,s:Shape):Drawing {
  if(s.layer!==undefined)validateLayerName(s.layer);
  if(s.ports!==undefined&&s.kind!=="block")throw Error("Custom ports require RF block");
  const ports=s.ports===undefined?undefined:validateCustomPorts(s.ports);
+ if(s.glyph!==undefined&&s.kind!=="block")throw Error("Custom glyph requires RF block");
+ const glyph=s.glyph===undefined?undefined:validateGlyph(s.glyph);
  if(s.locked!==undefined&&typeof s.locked!=='boolean')throw Error('Invalid lock');
  if(s.hidden!==undefined&&typeof s.hidden!=='boolean')throw Error('Invalid visibility');
  if(s.groupId!==undefined&&(typeof s.groupId!=='string'||!s.groupId||s.groupId.length>128))throw Error('Invalid group');
  if((s.rotation!==undefined&&!Number.isFinite(s.rotation))||(s.flipX!==undefined&&typeof s.flipX!=='boolean')||(s.flipY!==undefined&&typeof s.flipY!=='boolean'))throw Error('Invalid transform');
  if(!s.id || d.shapes.some(x=>x.id===s.id)||!Object.prototype.hasOwnProperty.call(symbols,s.kind)||![s.x,s.y,s.width,s.height].every(Number.isFinite)||s.width<=0||s.height<=0) throw new Error("Invalid shape");
- return {...d,shapes:[...d.shapes,{...s,...(ports===undefined?{}:{ports}),...(s.style===undefined?{}:{style:validateStyle(s.style)})}]};
+ return {...d,shapes:[...d.shapes,{...s,...(ports===undefined?{}:{ports}),...(glyph===undefined?{}:{glyph}),...(s.style===undefined?{}:{style:validateStyle(s.style)})}]};
 }
 export function connect(d:Drawing,c:Connector):Drawing {
  if(!c.id||d.connectors.some(x=>x.id===c.id)|| (c.from.shapeId===c.to.shapeId&&c.from.portId===c.to.portId)) throw new Error("Invalid connector");

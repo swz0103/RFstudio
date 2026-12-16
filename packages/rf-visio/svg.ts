@@ -1,4 +1,4 @@
-import { Drawing, SymbolKind, wirePoints, wirePath, defaultStyle, validateStyle, validateWireStyle } from "./drawing";
+import { Drawing, SymbolKind, wirePoints, wirePath, defaultStyle, validateStyle, validateWireStyle, validateGlyph } from "./drawing";
 const glyphs: Record<SymbolKind,string> = {
  amplifier:'<path d="M0 50H15V10L85 50L15 90V50 M85 50H100"/>',
  attenuator:'<rect x="10" y="10" width="80" height="80"/><path d="M0 50H10 M90 50H100 M25 75L75 25 M55 25H75V45"/>',
@@ -15,6 +15,9 @@ const glyphs: Record<SymbolKind,string> = {
  ellipse:'<ellipse cx="50" cy="50" rx="50" ry="50"/>',
  annotation:''
 };
+function customGlyph(value:unknown):string{
+ return validateGlyph(value).map(p=>p.kind==="line"?`<path d="M${p.x1} ${p.y1} L${p.x2} ${p.y2}" fill="none"/>`:p.kind==="rect"?`<rect x="${p.x}" y="${p.y}" width="${p.width}" height="${p.height}"/>`:`<ellipse cx="${p.x+p.width/2}" cy="${p.y+p.height/2}" rx="${p.width/2}" ry="${p.height/2}"/>`).join("");
+}
 function escapeXml(s:string):string {return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c] ?? c));}
 export function renderSvg(d:Drawing,width=1000,height=700):string {
  if(!Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0) throw new Error("Invalid canvas");
@@ -27,6 +30,6 @@ export function renderSvg(d:Drawing,width=1000,height=700):string {
   const arrow=(p:typeof route[number],q:typeof route[number])=>{const angle=Math.atan2(p.y-q.y,p.x-q.x)*180/Math.PI;return `<path transform="translate(${p.x} ${p.y}) rotate(${angle})" d="M0 0 L-8 -4 L-8 4 Z" fill="${s.stroke}" stroke="none"/>`;};
   return `<g opacity="${s.opacity}" stroke="${s.stroke}" stroke-width="${s.strokeWidth}"><path stroke-dasharray="${dash}" d="${path}"/>${points.length>1&&s.startArrow?arrow(points[0],points[1]):""}${points.length>1&&s.endArrow?arrow(points[points.length-1],points[points.length-2]):""}</g>`;
  }).join("");
- const shapes=d.shapes.filter(s=>!s.hidden).map(s=>{const a=validateStyle(s.style??defaultStyle);const dash=a.lineType==="dash"?"8 5":a.lineType==="dot"?"2 4":"none";return `<g transform="translate(${s.x} ${s.y})" opacity="${a.opacity}"><g transform="translate(${s.width/2} ${s.height/2}) rotate(${s.rotation??0}) scale(${s.flipX?-1:1} ${s.flipY?-1:1}) translate(${-s.width/2} ${-s.height/2})"><svg stroke="${a.stroke}" stroke-width="${a.strokeWidth}" stroke-dasharray="${dash}" fill="${a.fill}" width="${s.width}" height="${s.height}" viewBox="0 0 100 100" preserveAspectRatio="none" overflow="visible">${glyphs[s.kind].replace(/<(path|rect|circle|ellipse) /g,'<$1 vector-effect="non-scaling-stroke" ')}</svg></g><text x="${a.textAlign==="left"?0:a.textAlign==="right"?s.width:s.width/2}" y="${s.kind==="annotation"||s.kind==="block"||s.kind==="rectangle"||s.kind==="ellipse"?s.height/2:s.height+16}"${["annotation","block","rectangle","ellipse"].includes(s.kind)?' dominant-baseline="central"':""} text-anchor="${a.textAlign==="left"?"start":a.textAlign==="right"?"end":"middle"}" font-family="${a.fontFamily??"sans-serif"}" fill="${a.textColor}" font-size="${a.fontSize}" stroke="none">${escapeXml(s.label)}</text></g>`;}).join("");
+ const shapes=d.shapes.filter(s=>!s.hidden).map(s=>{const a=validateStyle(s.style??defaultStyle);const dash=a.lineType==="dash"?"8 5":a.lineType==="dot"?"2 4":"none";return `<g transform="translate(${s.x} ${s.y})" opacity="${a.opacity}"><g transform="translate(${s.width/2} ${s.height/2}) rotate(${s.rotation??0}) scale(${s.flipX?-1:1} ${s.flipY?-1:1}) translate(${-s.width/2} ${-s.height/2})"><svg stroke="${a.stroke}" stroke-width="${a.strokeWidth}" stroke-dasharray="${dash}" fill="${a.fill}" width="${s.width}" height="${s.height}" viewBox="0 0 100 100" preserveAspectRatio="none" overflow="visible">${(s.glyph===undefined?glyphs[s.kind]:customGlyph(s.glyph)).replace(/<(path|rect|circle|ellipse) /g,'<$1 vector-effect="non-scaling-stroke" ')}</svg></g><text x="${a.textAlign==="left"?0:a.textAlign==="right"?s.width:s.width/2}" y="${s.kind==="annotation"||s.kind==="block"||s.kind==="rectangle"||s.kind==="ellipse"?s.height/2:s.height+16}"${["annotation","block","rectangle","ellipse"].includes(s.kind)?' dominant-baseline="central"':""} text-anchor="${a.textAlign==="left"?"start":a.textAlign==="right"?"end":"middle"}" font-family="${a.fontFamily??"sans-serif"}" fill="${a.textColor}" font-size="${a.fontSize}" stroke="none">${escapeXml(s.label)}</text></g>`;}).join("");
  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><g fill="none" stroke="#243247" stroke-width="2" font-family="sans-serif" font-size="12">${wires}${shapes}</g></svg>`;
 }

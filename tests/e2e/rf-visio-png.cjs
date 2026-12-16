@@ -198,6 +198,15 @@ function metadata(png){
   const [restoredPort]=await Promise.all([page.waitForEvent('download'),panel.locator('[data-save]').click()]);
   assert.deepEqual(JSON.parse(await readFile(await restoredPort.path(),'utf8')),customDrawing);
   await panel.locator('[data-portedit]').click();
+  await panel.locator('[data-glyph]').fill('rect,10,10,80,80\nellipse,30,20,40,30\nline,0,50,100,50');
+  await panel.locator('[data-applyglyph]').click();
+  const [glyphDoc]=await Promise.all([page.waitForEvent('download'),panel.locator('[data-save]').click()]);
+  const customGlyph=JSON.parse(await readFile(await glyphDoc.path(),'utf8')).shapes.at(-1);
+  assert.deepEqual(customGlyph.glyph.map(p=>p.kind),['rect','ellipse','line']);
+  assert.deepEqual(customGlyph.ports,customDrawing.shapes.at(-1).ports);
+  await panel.locator('[data-resetglyph]').click();
+  const [resetDoc]=await Promise.all([page.waitForEvent('download'),panel.locator('[data-save]').click()]);
+  assert.equal(JSON.parse(await readFile(await resetDoc.path(),'utf8')).shapes.at(-1).glyph,undefined);
   assert.deepEqual(errors,[]);
   console.log('PASS: Visio PNG resolution/DPI, white/transparent background, clean-document export, invalid size refusal');
  }finally{await browser.close();}

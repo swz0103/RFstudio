@@ -667,3 +667,24 @@ test('graphical port move projects onto transformed block perimeter without chan
  assert.deepEqual(undo(apply(history(d),n)).present,d);
  assert.throws(()=>moveCustomPort(d,'a','missing',{x:0,y:0}));
 });
+
+test('custom block glyphs are bounded native vectors and persist with port identity',()=>{
+ const {setCustomGlyph,setCustomPorts,portPosition}=require('../build/packages/rf-visio/drawing.js');
+ const {captureAssembly,insertAssembly}=require('../build/packages/rf-visio/assembly.js');
+ let d=addShape(emptyDrawing(),{id:'a',kind:'block',x:10,y:20,width:80,height:40,label:'A'});
+ d=setCustomPorts(d,'a',[{id:'in',x:0,y:.5}]);
+ const glyph=[{kind:'rect',x:10,y:10,width:80,height:80},{kind:'ellipse',x:30,y:20,width:40,height:30},{kind:'line',x1:0,y1:50,x2:100,y2:50}];
+ const n=setCustomGlyph(d,'a',glyph);
+ assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
+ assert.deepEqual(portPosition(n,{shapeId:'a',portId:'in'}),portPosition(d,{shapeId:'a',portId:'in'}));
+ assert.ok(renderSvg(n).includes('cx="50" cy="35" rx="20" ry="15"'));
+ assert.ok(renderSvg(n).includes('M0 50 L100 50'));
+ assert.deepEqual(setCustomGlyph(n,'a',undefined),d);
+ assert.deepEqual(undo(apply(history(d),n)).present,d);
+ assert.throws(()=>setCustomGlyph(d,'a',[{kind:'script',code:'alert(1)'}]));
+ assert.throws(()=>setCustomGlyph(d,'a',[{kind:'rect',x:90,y:0,width:20,height:30}]));
+ assert.throws(()=>setCustomGlyph(d,'a',[{kind:'line',x1:0,y1:0,x2:Infinity,y2:0}]));
+ const template=captureAssembly(n,['a'],'Glyph');let serial=0;
+ const pasted=insertAssembly(n,template,()=>`glyph-${++serial}`);
+ assert.deepEqual(pasted.drawing.shapes[1].glyph,glyph);
+});
