@@ -40,6 +40,13 @@ def run(config,base,destination):
     require(s.shape==observed.s[ix].shape and np.isfinite(s).all(),"Invalid candidate response")
     delta=np.abs(s-observed.s[ix])
     require(np.isclose(delta.max(),report["maxError"],rtol=1e-12,atol=1e-15),"Candidate residual mismatch")
+    # Recheck the declared numerical acceptance against the measured grid.
+    # A rejected candidate can have a small residual but fail other gates.
+    limit=report["maxAllowedError"]
+    require(type(limit) in (float,int) and np.isfinite(limit) and limit>0,
+        "Invalid candidate residual limit")
+    require(not report["candidate_fit_accepted"] or delta.max()<=limit,
+        "Accepted candidate exceeds measured residual limit")
     destination=Path(destination);destination.mkdir(parents=True,exist_ok=False)
     report["physical_qualification"]=False
     report["workflow_status"]="EXPLORATORY_CANDIDATE" if report["candidate_fit_accepted"] else "MODEL_REJECTED_RETAIN_ORIGINAL"
