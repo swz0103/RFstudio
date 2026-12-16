@@ -217,6 +217,10 @@ export function initKitFit(access:Access):()=>void{
   const tr=diagnostic.insertRow();for(const value of [label,peak.toPrecision(6),Math.sqrt(sum/report.rows.length).toPrecision(6),(worst/1e9).toPrecision(8),peak<=report.maxAllowedError?'範圍內':'超標'])tr.insertCell().textContent=value;
  }
  result.append(diagnostic);
+ const diagnosticExport=document.createElement('button');diagnosticExport.type='button';diagnosticExport.textContent='匯出 S 參數誤差摘要 CSV';
+ diagnosticExport.onclick=()=>{const lines=Array.from(diagnostic.rows).map(row=>Array.from(row.cells).map(cell=>csvCell(cell.textContent??'')).join(','));download(new Blob(['\uFEFF',lines.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'}),'cal-kit-residual-summary.csv');};
+ result.append(diagnosticExport);
+
 
  status.textContent=report.accepted?'Fit within selected tolerance；仍需獨立 Verification Standard。':'Fit exceeds tolerance；不建議填入 VNA，僅允許診斷匯出。';save.disabled=model.disabled=!report.accepted;comparison.disabled=false;
  element.replaceChildren(...(report.kind==='thru'?['S11','S12','S21','S22']:['S11']).map((v,i)=>new Option(v,String(i))));element.disabled=plotMode.disabled=false;entrySeed.disabled=!report.accepted||entryProfile.value==='keysight-pxie-ideal-fixed-load';draw();renderWorkspace();
