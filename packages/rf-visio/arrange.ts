@@ -32,8 +32,12 @@ function translate(d:Drawing,units:Unit[],delta:(u:Unit)=>{x:number;y:number}):D
  assertLockedUnchanged(d,next);
  return next;
 }
-export function alignShapes(d:Drawing,ids:readonly string[],mode:Alignment):Drawing{
- const units=selection(d,ids,2),left=Math.min(...units.map(x=>x.x)),right=Math.max(...units.map(x=>x.x+x.width)),top=Math.min(...units.map(x=>x.y)),bottom=Math.max(...units.map(x=>x.y+x.height));
+export function alignShapes(d:Drawing,ids:readonly string[],mode:Alignment,referenceId?:string):Drawing{
+ const units=selection(d,ids,2);
+ const reference=referenceId===undefined?undefined:units.find(u=>u.members.some(s=>s.id===referenceId));
+ if(referenceId!==undefined&&!reference)throw Error("Reference object must be selected");
+ const targets=reference?[reference]:units;
+ const left=Math.min(...targets.map(x=>x.x)),right=Math.max(...targets.map(x=>x.x+x.width)),top=Math.min(...targets.map(x=>x.y)),bottom=Math.max(...targets.map(x=>x.y+x.height));
  return translate(d,units,u=>{
   switch(mode){
   case "left":return {x:left-u.x,y:0};
