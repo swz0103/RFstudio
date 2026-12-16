@@ -505,3 +505,12 @@ test('page ordering and removal retain untouched page histories and enforce a la
  const next=removePage(reordered,'b');assert.equal(next.activePageId,'c');assert.equal(next.pages[1],pages[2]);
  assert.throws(()=>removePage([pages[0]],'a'));assert.throws(()=>movePage(pages,'missing',1));
 });
+
+test('page export names are portable, deterministic and unique by page order',()=>{
+ const {pageExportName}=require('../build/packages/rf-visio/book.js');
+ assert.equal(pageExportName(0,'RF / Input','svg'),'01-RF _ Input.svg');
+ assert.equal(pageExportName(1,'CON','png'),'02-CON.png');
+ assert.notEqual(pageExportName(0,'same','svg'),pageExportName(1,'same','svg'));
+ assert.ok(Buffer.byteLength(pageExportName(31,'😀'.repeat(50),'png'))<255);
+ assert.throws(()=>pageExportName(32,'x','png'));assert.throws(()=>pageExportName(0,'x','exe'));
+});

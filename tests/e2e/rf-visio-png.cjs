@@ -60,6 +60,22 @@ function metadata(png){
   await page.waitForFunction(()=>document.querySelector('#rfVisioPanel [role=status]').textContent==='多頁工程文件已開啟');
   await panel.locator('[data-pageup]').click();
   assert.deepEqual(await panel.locator('[data-pagepick] option').evaluateAll(items=>items.map(o=>o.value)),[secondPage,firstPage]);
+  function zipEntries(bytes){
+   const entries=[];let i=0;
+   while(bytes.readUInt32LE(i)===0x04034b50){const size=bytes.readUInt32LE(i+18),n=bytes.readUInt16LE(i+26),extra=bytes.readUInt16LE(i+28),start=i+30+n+extra;entries.push({name:bytes.toString('utf8',i+30,i+30+n),data:bytes.subarray(start,start+size)});i=start+size;}
+   assert.equal(bytes.readUInt32LE(i),0x02014b50);return entries;
+  }
+  async function exportBook(format){
+   const [file]=await Promise.all([page.waitForEvent('download'),panel.locator('[data-page'+format+']').click()]);
+   assert.equal(file.suggestedFilename(),'drawing-pages-'+format+'.zip');return zipEntries(await readFile(await file.path()));
+  }
+  const svg=await exportBook('svg');assert.deepEqual(svg.map(p=>p.name),['01-RF output.svg','02-頁面 1.svg']);
+  assert.ok(svg.every(p=>p.data.toString('utf8').includes('viewBox="0 0 1000 700"')));
+  await panel.locator('[data-pngwidth]').fill('1200');
+  const png=await exportBook('png');assert.deepEqual(png.map(p=>p.name),['01-RF output.png','02-頁面 1.png']);
+  for(const p of png)assert.deepEqual(metadata(p.data),{width:1200,height:840,dpi:Math.round(300/.0254)});
+  assert.notDeepEqual(png[0].data,png[1].data);
+  assert.equal(await panel.locator('[data-pagepick]').inputValue(),secondPage);
   page.once('dialog',d=>d.dismiss());await panel.locator('[data-pagedelete]').click();
   assert.equal(await panel.locator('[data-pagepick] option').count(),2);
   page.once('dialog',d=>d.accept());await panel.locator('[data-pagedelete]').click();

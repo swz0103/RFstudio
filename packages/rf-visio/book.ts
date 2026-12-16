@@ -43,3 +43,12 @@ export function removePage<T extends {id:string}>(pages:readonly T[],id:string):
  const remaining=pages.filter(p=>p.id!==id);
  return {pages:remaining,activePageId:remaining[Math.min(i,remaining.length-1)].id};
 }
+
+/** Stable, unique, portable names regardless of page names or IDs. */
+export function pageExportName(index:number,name:string,extension:"svg"|"png"):string{
+ if(!Number.isInteger(index)||index<0||index>=MAX_PAGES||!["svg","png"].includes(extension))throw Error("Invalid page export");
+ const clean=validatePageName(name).replace(/[<>:"/\\|?*\x00-\x1f]/g,"_").replace(/[. ]+$/g,"").trim();
+ // Limit by Unicode code points; 48 four-byte characters fit ZIP's name limit.
+ const stem=Array.from(clean).slice(0,48).join("")||"page";
+ return String(index+1).padStart(2,"0")+"-"+stem+"."+extension;
+}
