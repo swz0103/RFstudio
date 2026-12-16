@@ -63,8 +63,22 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
    if(performance.now()-last>=16){matchStatus.textContent=matched.points.length+' / '+n.freqHz.length;await new Promise<void>(r=>setTimeout(r,0));if(token!==matchRevision)return;last=performance.now();}}
   if(token!==matchRevision)return;matched.name=n.z0[0].re+' Ω 匹配 GT';const p:Plot={id:'matching-gt',title:'Transducer Gain',kind:'xy',grid:'z',traces:[],markers:[]};matchChart.innerHTML=renderPlot(p,[matched,tuned]);matchStatus.textContent='有效 '+valid+' / '+n.freqHz.length+' 點；無效 '+invalid+'；無條件穩定判據符合 '+unconditional+' 點。零增益（−∞ dB）留空，不補值。';
  }catch(e){if(token===matchRevision)matchStatus.textContent=String(e);}});
- const renormReady=()=>{const n=access.lookup(source.value)?.net,z=Number(renormZ.value);renormCsv.disabled=renormSnp.disabled=!n||!renormZ.value.trim()||!Number.isFinite(z)||z<=0;renormStatus.textContent=n?'來源參考阻抗 '+n.z0[0]?.re+' Ω；匯出時重新驗證':'請選擇來源';};
- renormZ.oninput=renormReady;
+ const renormPanel=document.createElement('section'),renormPreview=document.createElement('button');renormPreview.type='button';renormPreview.textContent='計算並比較阻抗正規化結果';renormPanel.append(renormPreview);
+ const renormElement=document.createElement('select');renormElement.setAttribute('aria-label','阻抗正規化 S 參數');
+ const renormMode=document.createElement('select');renormMode.setAttribute('aria-label','阻抗正規化圖表');for(const [v,label] of [['db','Magnitude (dB)'],['phase','Phase (°)'],['smith','Smith Chart']])renormMode.append(new Option(label,v));
+ const renormChart=document.createElement('div'),renormNote=document.createElement('p');renormPanel.append(renormElement,renormMode,renormNote,renormChart);renormStatus.before(renormPanel);
+ let renormRevision=0,renormResult:{n:NonNullable<ParsedView['net']>;target:number;rows:SweepSample[]}|undefined;
+ const invalidateRenorm=()=>{renormRevision++;renormResult=undefined;renormChart.replaceChildren();renormElement.disabled=renormMode.disabled=true;renormNote.textContent='僅改變參考阻抗，並非重新校正。';};invalidateRenorm();
+ const drawRenorm=()=>{if(!renormResult)return;const {n,target,rows}=renormResult,p=n.ports,j=Number(renormElement.value),i=Math.floor(j/p),k=j%p,m=renormMode.value;
+  const point=(frequencyHz:number,re:number,im:number)=>{const ok=Number.isFinite(re)&&Number.isFinite(im);return m==='smith'?{x:ok?re:NaN,y:ok?im:NaN}:{x:frequencyHz/1e9,y:!ok?NaN:m==='phase'?Math.atan2(im,re)*180/Math.PI:20*Math.log10(Math.hypot(re,im))};};
+  const common={xLabel:'Frequency (GHz)',yLabel:m==='phase'?'Phase (°)':'Magnitude (dB)'};
+  const curves:Curve[]=[{...common,id:'original',name:'原始 '+n.z0[0].re+' Ω',color:'#315d89',points:rows.map(q=>{const a=q.index*p*p+j;return point(q.frequencyHz,n.mask.at(a)?n.data.at(2*a)!:NaN,n.mask.at(a)?n.data.at(2*a+1)!:NaN);})},{...common,id:'target',name:'目標 '+target+' Ω',color:'#b45309',points:rows.map(q=>{const v=q.status==='ok'?q.matrix?.[i]?.[k]:undefined;return point(q.frequencyHz,v?.re??NaN,v?.im??NaN);})}];
+  const plot:Plot={id:'renorm-compare',title:'S'+(i+1)+(k+1)+' · 參考阻抗轉換',kind:m==='smith'?'smith':'xy',grid:'z',traces:[],markers:[]};renormChart.innerHTML=renderPlot(plot,curves);
+ };
+ renormElement.onchange=renormMode.onchange=()=>{try{drawRenorm();}catch(e){renormChart.textContent=String(e);}};
+ renormPreview.onclick=()=>void access.run(async()=>{invalidateRenorm();const token=renormRevision;try{const n=access.lookup(source.value)?.net,target=renormZ.valueAsNumber;if(!n||!Number.isFinite(target)||target<=0)throw Error('請選擇來源與正實數參考阻抗');const rows:SweepSample[]=[];let last=performance.now();for(const q of renormalizationSweep(n,target)){rows.push(q);if(performance.now()-last>=16){renormNote.textContent=rows.length+' / '+n.freqHz.length;await new Promise<void>(r=>setTimeout(r,0));if(token!==renormRevision)return;last=performance.now();}}if(token!==renormRevision)return;renormResult={n,target,rows};renormElement.replaceChildren(...Array.from({length:n.ports*n.ports},(_,j)=>new Option('S'+(Math.floor(j/n.ports)+1)+(j%n.ports+1),String(j))));renormElement.disabled=renormMode.disabled=false;drawRenorm();renormNote.textContent='無效頻點 '+rows.filter(q=>q.status==='invalid').length+' / '+rows.length+'；原始資料不變。';}catch(e){if(token===renormRevision)renormNote.textContent=String(e);}});
+ const renormReady=()=>{const n=access.lookup(source.value)?.net,z=Number(renormZ.value);renormPreview.disabled=renormCsv.disabled=renormSnp.disabled=!n||!renormZ.value.trim()||!Number.isFinite(z)||z<=0;renormStatus.textContent=n?'來源參考阻抗 '+n.z0[0]?.re+' Ω；匯出時重新驗證':'請選擇來源';};
+ renormZ.oninput=()=>{invalidateRenorm();renormReady();};
  const modalPanel=document.createElement('section');modalPanel.setAttribute('aria-label','四埠差模共模分析');
  const title=document.createElement('h3');title.textContent='四埠埠序與差模／共模';
  const notice=document.createElement('p');notice.className='notice';notice.textContent='依實際接線指定 L+、L−、R+、R−；輸出為差模／共模 CSV 或單端重排 S4P，不將混合阻抗資料當作共同阻抗 S4P。';
@@ -158,7 +172,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
    exportButton.disabled=false;
   }catch(e){meta.textContent=(e as Error).message;}
  }
- source.onchange=()=>{sample.value='0';clearMatching();modalReady();refreshTime();render();};
+ source.onchange=()=>{sample.value='0';invalidateRenorm();clearMatching();modalReady();refreshTime();render();};
  sample.oninput=render;kind.onchange=render;
  exportButton.onclick=()=>{
   try{
@@ -230,7 +244,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
    source.value=sources.some(s=>s.id===prior)?prior:sources.some(s=>s.id===access.active())?access.active():sources[0]?.id??'';
    source.disabled=!sources.length;
    if(source.value!==prior)sample.value='0';
-   signature=next;clearMatching();modalReady();refreshTime();render();
+   signature=next;invalidateRenorm();clearMatching();modalReady();refreshTime();render();
   }
  };
 }

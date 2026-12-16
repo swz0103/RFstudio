@@ -1,3 +1,5 @@
+import {fitLinearWorksheet} from '../../packages/app/worksheet-linear-fit';
+import {renderPlot,type Curve} from '../../packages/chart/multi';
 import type {WorksheetFormula,WorksheetOp} from '../../packages/app/worksheet-formula';
 import type {Source} from '../../packages/model/source';
 import {sourceLabel,sourceByteLength} from '../../packages/model/source';
@@ -71,8 +73,18 @@ export class SourceManager {
    const fit=el('details');fit.append(el('summary','線性擬合（最小平方法）'));
    const fx=col('擬合 X 欄'),fy=col('擬合 Y 欄');fy.selectedIndex=Math.min(1,t.columns.length-1);
    const fitButton=button('擬合並建立結果工作表',()=>this.actions.fitWorksheet(f.id,s.sheet,Number(fx.value),Number(fy.value)));
-   const fitReady=()=>{fitButton.disabled=fx.value===fy.value;};fx.onchange=fy.onchange=fitReady;fitReady();
-   const fitFields=el('div');fitFields.className='tool-row';fitFields.append('X',fx,'Y',fy,fitButton);fit.append(fitFields,el('p','模型 y = a + bx；只使用有效的 X/Y 成對數據。輸出原始資料、擬合值與殘差，不外推。'));section.append(fit);
+   const fitStatus=el('p'),fitChart=el('div'),residualChart=el('div');
+   const previewFit=button('預覽擬合及殘差',()=>{try{const x=Number(fx.value),y=Number(fy.value),q=fitLinearWorksheet(t,x,y),n=t.columns.length;
+    const valid=q.rows.filter(r=>r[n]!=null&&r[n+1]!=null),base={xLabel:t.columns[x],yLabel:t.columns[y]};
+    const observed:Curve={...base,id:'observed',name:'原始數據',color:'#315d89',points:valid.map(r=>({x:r[x]!,y:r[y]!}))};
+    const predicted:Curve={...base,id:'fit',name:'線性擬合',color:'#b45309',points:valid.map(r=>({x:r[x]!,y:r[n]!})).sort((a,b)=>a.x-b.x)};
+    const residual:Curve={xLabel:t.columns[x],yLabel:'Residual',id:'residual',name:'殘差',color:'#16835d',points:valid.map(r=>({x:r[x]!,y:r[n+1]!}))};
+    const plot=(id:string,title:string):Plot=>({id,title,kind:'xy',grid:'z',traces:[],markers:[]});
+    fitChart.innerHTML=renderPlot(plot('worksheet-fit','原始數據與線性擬合'),[observed,predicted]);residualChart.innerHTML=renderPlot(plot('worksheet-residual','擬合殘差'),[residual]);
+    fitStatus.textContent='a = '+q.intercept.toPrecision(8)+'；b = '+q.slope.toPrecision(8)+'；R² = '+(q.rSquared?.toPrecision(8)??'未定義')+'；殘差 SD = '+(q.residualSD?.toPrecision(8)??'未定義')+'；有效 '+q.count+' 筆。';
+   }catch(e){fitChart.replaceChildren();residualChart.replaceChildren();fitStatus.textContent=String(e);}});
+   const fitReady=()=>{fitButton.disabled=previewFit.disabled=fx.value===fy.value;fitChart.replaceChildren();residualChart.replaceChildren();fitStatus.textContent='';};fx.onchange=fy.onchange=fitReady;fitReady();
+   const fitFields=el('div');fitFields.className='tool-row';fitFields.append('X',fx,'Y',fy,previewFit,fitButton);fit.append(fitFields,el('p','模型 y = a + bx；只使用有效的 X/Y 成對數據。輸出原始資料、擬合值與殘差，不外推。'),fitStatus,fitChart,residualChart);section.append(fit);
    const count=50,total=Math.max(1,Math.ceil(t.rows.length/count));this.worksheetPage=Math.min(this.worksheetPage,total-1);
    const pager=el('div');pager.className='tool-row';const info=el('span');const wrap=el('div');wrap.className='source-table';wrap.tabIndex=0;
    const table=el('table'),head=el('thead'),hr=el('tr');hr.append(el('th','列'));for(const name of t.columns)hr.append(el('th',name));head.append(hr);const body=el('tbody');table.append(head,body);wrap.append(table);
