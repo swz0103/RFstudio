@@ -202,9 +202,9 @@ export function initRfVisio():void {
   const name=validatePageName(f.name.replace(/\.rfdiagram$/i,'').replace(/[\x00-\x1f]/g,'_').slice(0,100).trim()||'匯入頁面');
   persistPage();const original=pages.find(p=>p.id===activePage)!;const p={id:id(),name,state:history(d)};pages.splice(pages.indexOf(original)+1,0,p);switchPage(p.id);status.textContent='已匯入單頁，原有頁面保留';
  }catch(e){status.textContent=String(e);}};
- const mergeFile=pagePanel.querySelector<HTMLInputElement>('[data-pagemergefile]')!;
- button("pagemerge",()=>{if(busy()||pages.length>=MAX_PAGES)throw Error('頁數已滿或編輯中');mergeFile.click();});
- mergeFile.onchange=async()=>{const f=mergeFile.files?.[0];mergeFile.value='';if(!f)return;try{
+ const bookMergeFile=pagePanel.querySelector<HTMLInputElement>('[data-pagemergefile]')!;
+ button("pagemerge",()=>{if(busy()||pages.length>=MAX_PAGES)throw Error('頁數已滿或編輯中');bookMergeFile.click();});
+ bookMergeFile.onchange=async()=>{const f=bookMergeFile.files?.[0];bookMergeFile.value='';if(!f)return;try{
   if(busy()||f.size>MAX_BOOK_BYTES)throw Error('文件過大或編輯中');
   const ticket=++openTicket,before=h,epoch=pageEpoch,book=parseDrawingBook(await f.text());
   if(busy()||h!==before||pageEpoch!==epoch||ticket!==openTicket)throw Error('文件讀取期間已變更圖面');
