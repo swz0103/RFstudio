@@ -796,3 +796,18 @@ test('glyph canvas hit selects topmost visible geometry on transformed block, no
  assert.equal(hitGlyphPrimitive({...d,shapes:[{...s,style:{...style,opacity:0}}]},'a',world(50,33),1),null);
  assert.equal(hitGlyphPrimitive(d,'missing',world(50,40),1),null);
 });
+
+test('smart resize matches peer dimensions without moving opposite anchor',()=>{
+ const {resizeShape}=require('../build/packages/rf-visio/interaction.js');
+ let d=emptyDrawing();
+ d=addShape(d,{id:'a',kind:'filter',x:10,y:20,width:80,height:40,label:'A'});
+ d=addShape(d,{id:'b',kind:'filter',x:200,y:20,width:100,height:50,label:'B'});
+ const next=resizeShape(d,'a','se',{x:18,y:8},false,3);
+ const a=next.shapes.find(s=>s.id==='a');
+ assert.deepEqual([a.x,a.y,a.width,a.height],[10,20,100,50]);
+ const plain=resizeShape(d,'a','se',{x:18,y:8},false);
+ assert.equal(plain.shapes.find(s=>s.id==='a').width,98);
+ const locked=resizeShape(d,'a','se',{x:18,y:8},true,3);
+ assert.equal(locked.shapes.find(s=>s.id==='a').width,100);
+ assert.equal(locked.shapes.find(s=>s.id==='a').height,50);
+});
