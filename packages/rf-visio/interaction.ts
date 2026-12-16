@@ -120,6 +120,20 @@ export function guidedDrag(d:Drag,p:Point,grid:number,tolerance:number):{drawing
     const gap=(after-before-(right-left))/2,desired=before+gap-left,distance=Math.abs(desired);
     if(gap>=0&&distance<=best&&(match===undefined||distance<best)){best=distance;delta=desired;match=left+desired;}
    }
+   // Extend the nearest non-overlapping pair on either side of the selection.
+   // Only use neighbours sharing the selection's cross-axis span.
+   const row=fixed.map(shapeBounds).filter(b=>b[other]+b[otherSize]>=crossMin&&b[other]<=crossMax);
+   const preceding=row.filter(b=>b[axis]+b[size]<=left).sort((a,b)=>(b[axis]+b[size])-(a[axis]+a[size]));
+   const following=row.filter(b=>b[axis]>=right).sort((a,b)=>a[axis]-b[axis]);
+   const considerGap=(desired:number)=>{const distance=Math.abs(desired);if(distance<=best&&(match===undefined||distance<best)){best=distance;delta=desired;match=left+desired;}};
+   if(preceding.length>=2){
+    const near=preceding[0],far=preceding.slice(1).find(b=>b[axis]+b[size]<=near[axis]);
+    if(far){const gap=near[axis]-far[axis]-far[size];considerGap(near[axis]+near[size]+gap-left);}
+   }
+   if(following.length>=2){
+    const near=following[0],far=following.slice(1).find(b=>b[axis]>=near[axis]+near[size]);
+    if(far){const gap=far[axis]-near[axis]-near[size];considerGap(near[axis]-gap-right);}
+   }
    // A matching port coordinate is also a valid alignment target.
    const ports=(shapes:typeof moving)=>shapes.flatMap(s=>shapePorts(s).map(port=>portPosition(raw,{shapeId:s.id,portId:port.id})[axis]));
    const fixedPorts=ports(fixed).sort((a,b)=>a-b);
