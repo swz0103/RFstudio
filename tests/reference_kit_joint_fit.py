@@ -277,6 +277,16 @@ with tempfile.TemporaryDirectory() as td:
  assert (dest/"exploratory-model.s1p").exists()==native["candidate_fit_accepted"]
  with (dest/"fit-diagnostics.csv").open(newline="",encoding="utf-8") as stream:diagnostic=list(csv.DictReader(stream))
  assert len(diagnostic)==native["points"]
+ # Independently recompute the new S11 diagnostic from the pinned measured file.
+ measured=rf.Network(str(source))
+ indices=np.asarray(native["original_indices"],dtype=int)
+ ri=np.asarray(native["modeled_ri"])
+ residual=np.abs(ri[...,0]+1j*ri[...,1]-measured.s[indices])
+ assert set(native["measured_residual_by_s_parameter"])=={"S11"}
+ metrics=native["measured_residual_by_s_parameter"]["S11"]
+ np.testing.assert_allclose(metrics["max_abs_error"],residual.max(),rtol=1e-12,atol=1e-15)
+ np.testing.assert_allclose(metrics["rms_abs_error"],np.sqrt(np.mean(residual**2)),rtol=1e-12,atol=1e-15)
+
  np.testing.assert_array_equal([float(x["frequency_Hz"]) for x in diagnostic],native["frequency_Hz"])
  restored=json.loads(subprocess.check_output(["node",str(ROOT/"tests/reference_automatic_kit_restore.cjs")],cwd=ROOT,input=json.dumps(dict(path=str(source),report=native)).encode()))
  assert restored["points"]==native["points"] and not restored["accepted"]
