@@ -109,6 +109,16 @@ function metadata(png){
   assert.equal(await panel.locator('[data-pagepick]').inputValue(),firstPage);
   assert.equal(await panel.locator('[data-pagepick] option').count(),1);
   assert.ok(await panel.locator('[data-pagedelete]').isDisabled());
+  await panel.locator('[data-pagemergefile]').setInputFiles({name:'merge.rfbook',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(book))});
+  await page.waitForFunction(()=>document.querySelector('#rfVisioPanel [role=status]').textContent.includes('已合併 2 頁'));
+  const mergedIds=await panel.locator('[data-pagepick] option').evaluateAll(items=>items.map(o=>o.value));
+  assert.equal(mergedIds.length,3);assert.equal(new Set(mergedIds).size,3);assert.equal(mergedIds[0],firstPage);
+  const [mergedFile]=await Promise.all([page.waitForEvent('download'),panel.locator('[data-pagesave]').click()]);
+  const merged=JSON.parse(await readFile(await mergedFile.path(),'utf8'));
+  assert.deepEqual(merged.pages.slice(1).map(p=>p.drawing),book.pages.map(p=>p.drawing));
+  for(let i=0;i<2;i++){page.once('dialog',d=>d.accept());await panel.locator('[data-pagedelete]').click();}
+  assert.equal(await panel.locator('[data-pagepick]').inputValue(),firstPage);
+
   await panel.locator('[data-add]').click();
   await panel.locator('[data-layername]').fill('RF signals');
   await panel.locator('[data-layerassign]').click();
