@@ -861,3 +861,13 @@ test('standalone polyline has editable geometry, no ports, and persists',()=>{
  assert.equal(d.shapes.length,0);assert.equal(next.shapes[0].glyph.length,3);assert.equal(shapePorts(next.shapes[0]).length,0);
  assert.deepEqual(parseDrawing(JSON.stringify(next)),next);
 });
+
+test('editing a closed polyline vertex preserves connected edges and undoable immutability',()=>{
+ const {addPolyline,polylineNodes,editPolylineNode}=require('../build/packages/rf-visio/drawing.js');
+ const d=addPolyline(emptyDrawing(),'path',[{x:0,y:0},{x:100,y:0},{x:100,y:100}],true);
+ const next=editPolylineNode(d,'path',0,{x:20,y:30});
+ const p=next.shapes[0];assert.deepEqual(polylineNodes(p).points[0],{x:20,y:30});
+ assert.equal(p.glyph[0].x1,p.glyph[2].x2);assert.equal(p.glyph[0].y1,p.glyph[2].y2);
+ assert.deepEqual(polylineNodes(d.shapes[0]).points[0],{x:0,y:0});
+ assert.throws(()=>editPolylineNode(d,'path',0,{x:100,y:0}));
+});

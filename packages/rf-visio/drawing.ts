@@ -491,3 +491,20 @@ export function addPolyline(d:Drawing,id:string,points:readonly {x:number;y:numb
  const glyph=local.slice(1).map((b,i)=>({kind:'line' as const,x1:local[i].x,y1:local[i].y,x2:b.x,y2:b.y}));
  return addShape(d,{id,kind:'block',x,y,width,height,label:'',ports:[],glyph});
 }
+
+/** Return contiguous standalone path vertices, including closure as a flag. */
+export function polylineNodes(s:Shape):{points:{x:number;y:number}[];closed:boolean}|undefined{
+ if(s.kind!=='block'||s.ports?.length!==0||!s.glyph?.length)return;
+ const points:{x:number;y:number}[]=[];
+ for(const p of s.glyph){if(p.kind!=='line')return;if(!points.length)points.push({x:p.x1,y:p.y1});const a=points[points.length-1];if(a.x!==p.x1||a.y!==p.y1)return;points.push({x:p.x2,y:p.y2});}
+ const last=points[points.length-1],closed=points.length>3&&last.x===points[0].x&&last.y===points[0].y;
+ if(closed)points.pop();return {points,closed};
+}
+/** Change both adjacent segments together, including the closing edge. */
+export function editPolylineNode(d:Drawing,id:string,index:number,p:{x:number;y:number}):Drawing{
+ const s=d.shapes.find(q=>q.id===id),path=s&&polylineNodes(s);
+ if(!s||s.locked||s.hidden||!path||!Number.isInteger(index)||index<0||index>=path.points.length||![p.x,p.y].every(v=>Number.isFinite(v)&&v>=0&&v<=100))throw Error('Invalid vector node');
+ const points=path.points.map((q,i)=>i===index?{...p}:q);if(path.closed)points.push(points[0]);
+ const glyph=points.slice(1).map((b,i)=>({...s.glyph![i],kind:'line' as const,x1:points[i].x,y1:points[i].y,x2:b.x,y2:b.y}));
+ return setCustomGlyph(d,id,glyph);
+}
