@@ -465,3 +465,20 @@ test('multi-obstacle orthogonal fallback finds a route requiring more than two b
  assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
  assert.deepEqual(undo(apply(history(d),n)).present,d);
 });
+
+test('manual waypoint edit changes only one persisted bend and is undoable',()=>{
+ const {moveWireBend,setWireBends,wirePoints}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();
+ for(const [id,x] of [['a',10],['b',120]])d=addShape(d,{id,kind:'filter',x,y:20,width:20,height:20,label:id});
+ d=connect(d,{id:'w',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
+ assert.throws(()=>moveWireBend(d,'w',0,{x:40,y:40}));
+ d=setWireBends(d,'w',[{x:40,y:50},{x:90,y:50}]);
+ const n=moveWireBend(d,'w',0,{x:60,y:70});
+ assert.deepEqual(n.connectors[0].bends,[{x:60,y:70},{x:90,y:50}]);
+ assert.deepEqual(d.connectors[0].bends,[{x:40,y:50},{x:90,y:50}]);
+ assert.equal(n.shapes,d.shapes);assert.deepEqual(wirePoints(n,n.connectors[0]).slice(1,-1),n.connectors[0].bends);
+ assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
+ assert.deepEqual(undo(apply(history(d),n)).present,d);
+ assert.throws(()=>moveWireBend(d,'w',2,{x:40,y:50}));
+ assert.throws(()=>moveWireBend(d,'w',0,{x:Infinity,y:0}));
+});

@@ -217,3 +217,11 @@ export function setWireBends(d:Drawing,id:string,bends:Connector["bends"]):Drawi
  if(!d.connectors.some(w=>w.id===id))throw Error("Unknown wire");
  return {...d,connectors:d.connectors.map(w=>{if(w.id!==id)return w;const next={...w};if(bends===undefined)delete next.bends;else next.bends=validateBends(bends);return next;})};
 }
+
+/** Move a persisted waypoint; explicit manual edits may be nonorthogonal. */
+export function moveWireBend(d:Drawing,id:string,index:number,p:{x:number;y:number}):Drawing{
+ const w=d.connectors.find(c=>c.id===id);
+ if(!w?.bends||!Number.isInteger(index)||index<0||index>=w.bends.length)throw Error("Unknown wire waypoint");
+ const bends=w.bends.map((q,i)=>i===index?{x:p.x,y:p.y}:q);
+ return setWireBends(d,id,bends);
+}
