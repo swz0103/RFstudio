@@ -35,6 +35,9 @@ def automatic(kind, source, *, _band=None, _exhaustive_orders=False, _reflection
     n, digest = read_network(source, 2 if kind == "thru" else 1)
     positive_indices = np.flatnonzero(n.f > 0)
     if _band is not None:
+        require(isinstance(_band,(list,tuple)) and len(_band)==2
+                and all(type(x) in (float,int) and np.isfinite(x) for x in _band)
+                and n.f[0]<=_band[0]<_band[1]<=n.f[-1], "Explicit band must lie within original SnP coverage")
         positive_indices = positive_indices[(n.f[positive_indices]>=_band[0]) & (n.f[positive_indices]<=_band[1])]
     f = n.f[positive_indices]
     require(len(f)>=12, "At least 12 positive frequency points required")
@@ -256,8 +259,11 @@ def main():
     p.add_argument("output",type=Path)
     p.add_argument('--reconstructed-directory',type=Path,help='Optional exploratory model SnP; never qualified kit')
     p.add_argument('--subbands',action='store_true',help='Also fit two predetermined positive-frequency subbands; exploratory only')
+    p.add_argument('--band-hz',nargs=2,type=float,metavar=('START','STOP'),help='Explicit fit band inside original measured coverage')
+    p.add_argument('--minimax',action='store_true',help='Compare training-only minimax refinement without changing acceptance gates')
     a=p.parse_args()
-    report=automatic(a.kind,a.source)
+    require(not (a.subbands and a.band_hz is not None),'Choose explicit band or full-band subband diagnostics')
+    report=automatic(a.kind,a.source,_band=a.band_hz,_reflection_minimax=a.minimax)
     if a.subbands:
         report['independent_subband_candidates']=automatic_subbands(a.kind,a.source)
     # Always preserve the numerical report, including rejected candidates.
