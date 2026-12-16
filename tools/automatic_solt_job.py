@@ -104,7 +104,7 @@ def run(job,base,dest):
             report=compare_solt_configurations(c,candidate,dest/"comparison",base,hybrid=True,baseline_result=(baseline,br))
             accepted=report["exports"]["exploratory-hybrid-corrected"]["status"]=="exported"
             write("automatic-solt-summary.json",dict(status,status="hybrid-complete" if accepted else "hybrid-refused",
-                 model_impact=report["model_impact"],maximum_model_delta=report["max_abs_delta"]))
+                 model_impact=report["model_impact"],maximum_model_delta=report["max_abs_delta"],individual_standard_impact=report["individual_standard_impact"]))
             return accepted
         except (ValueError,RuntimeError,OSError,np.linalg.LinAlgError,FloatingPointError) as exc:
             write("automatic-solt-summary.json",dict(status,status="hybrid-refused",reason=str(exc)));return False
@@ -118,7 +118,7 @@ def run(job,base,dest):
         report=compare_solt_models(dict(c,candidate_port2_directory=str(dest/"port2")),dest/"port1",dest/"comparison",base,baseline_result=(baseline,br))
         accepted=report["exports"]["exploratory-model-corrected"]["status"]=="exported"
         reason="comparison-complete" if accepted else ("model-impact-refused" if report["model_impact"]["full_pass"] is False else "model-verification-refused")
-        write("automatic-solt-summary.json",dict(status,status=reason,maximum_model_delta=report["max_abs_delta"],model_impact=report["model_impact"]))
+        write("automatic-solt-summary.json",dict(status,status=reason,maximum_model_delta=report["max_abs_delta"],model_impact=report["model_impact"],individual_standard_impact=report["individual_standard_impact"]))
         return accepted
     except (ValueError,RuntimeError,OSError,np.linalg.LinAlgError,FloatingPointError) as exc:
         write("automatic-solt-summary.json",dict(status,status="comparison-refused",reason=str(exc)));return False

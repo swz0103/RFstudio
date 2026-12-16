@@ -191,6 +191,36 @@ def compare_solt_models(config, candidate_directory, output_directory, base_dir=
     return compare_solt_configurations(config,candidate,output_directory,base_dir,baseline_result=baseline_result)
 
 
+def individual_standard_impact(config,candidate,baseline,br,base_dir=None):
+    """Fixed one-role-at-a-time sensitivity, not a model selection procedure."""
+    roles=config["candidate_reflect_order"]
+    require(roles==["open","short","load"],"Explicit role order required")
+    substitutions=[]
+    for i,kind in enumerate(roles):
+        for port in range(2):
+            if candidate["known_reflect_pairs"][i][port]!=config["known_reflect_pairs"][i][port]:
+                pairs=[list(p) for p in config["known_reflect_pairs"]]
+                pairs[i][port]=candidate["known_reflect_pairs"][i][port]
+                substitutions.append((f"p{port+1}-{kind}",dict(known_reflect_pairs=pairs)))
+    if candidate["known_thrus"][0]!=config["known_thrus"][0]:
+        substitutions.append(("shared-thru",dict(known_thrus=candidate["known_thrus"])))
+    rows=[]
+    for role,patch in substitutions:
+        try:
+            n,details=solve(dict(config,known_grid="exact-subset",**patch),base_dir)
+            require(np.array_equal(n.f,baseline.f) and np.array_equal(n.z0,baseline.z0)
+                    and details["original_indices"]==br["original_indices"],"Sensitivity grid mismatch")
+            require(all(details["valid"]),"Invalid one-role calibration frequencies")
+            require(all(br["source_sha256"].get(k)==details["source_sha256"].get(k)
+                        for k in br["source_sha256"] if not k.startswith("known")),"Measured input changed")
+            rows.append(dict(role=role,status="computed",impact=model_impact(baseline,n),
+                independent_verification=details.get("verification")))
+        except (ValueError,RuntimeError,OSError,np.linalg.LinAlgError,FloatingPointError) as exc:
+            rows.append(dict(role=role,status="refused",reason=str(exc)))
+    return dict(scope="One fixed standard substitution per solve; nonadditive sensitivity, not independent accuracy or model selection",
+                rows=rows)
+
+
 def compare_solt_configurations(config,candidate,output_directory,base_dir=None,*,hybrid=False,baseline_result=None):
     """Compare explicit known-standard substitutions; never select using DUT errors."""
     baseline,br=solve(config,base_dir) if baseline_result is None else baseline_result
@@ -208,6 +238,9 @@ def compare_solt_configurations(config,candidate,output_directory,base_dir=None,
     report=dict(physical_qualification=False,hybrid=hybrid,scope="Model sensitivity versus characterized data-based SOLT, not independent DUT accuracy",
                 frequency_Hz=baseline.f.tolist(),max_abs_delta=float(delta.max()),
                 element_abs_delta=delta.tolist(),model_impact=impact,baseline=br,candidate=mr)
+    report["individual_standard_impact"]=individual_standard_impact(config,candidate,baseline,br,base_dir)
+    with (output_directory/"individual-standard-impact.json").open("x",encoding="utf-8") as out:
+        json.dump(report["individual_standard_impact"],out,indent=2,allow_nan=False)
     with (output_directory/"solt-model-comparison.json").open("x",encoding="utf-8") as out:
         json.dump(report,out,indent=2,allow_nan=False)
     with (output_directory/"model-impact.csv").open("x",encoding="utf-8",newline="") as out:

@@ -224,6 +224,21 @@ def run(folder):
     if "model_impact" in summary:
         import csv
         impact=summary["model_impact"]
+        sensitivity=summary["individual_standard_impact"]
+        assert json.loads((dest/"comparison"/"individual-standard-impact.json").read_text())==sensitivity
+        if summary.get("hybrid_assignments"):
+            assignments=[a for a in summary["hybrid_assignments"] if a["mode"]=="coefficient-model"]
+            assert len(sensitivity["rows"])==len(assignments)
+            for a in assignments:
+                role="shared-thru" if a["kind"]=="thru" else f'p{a["port"]}-{a["kind"]}'
+                row=next(x for x in sensitivity["rows"] if x["role"]==role)
+                assert row["status"]=="computed",row
+                pairs=[list(p) for p in cfg_auto["known_reflect_pairs"]]
+                thrus=list(cfg_auto["known_thrus"])
+                if a["kind"]=="thru":thrus[0]=a["source"]
+                else:pairs[["open","short","load"].index(a["kind"])][a["port"]-1]=a["source"]
+                one,_=solve(dict(cfg_auto,known_grid="exact-subset",known_reflect_pairs=pairs,known_thrus=thrus),folder)
+                np.testing.assert_allclose(row["impact"]["per_frequency_maximum"],np.abs(one.s-expected.s).max(axis=(1,2)),rtol=1e-10,atol=1e-12)
         with (dest/"comparison"/"model-impact.csv").open(newline="",encoding="utf-8") as file:
             rows=list(csv.DictReader(file))
         assert len(rows)==len(original.f)
