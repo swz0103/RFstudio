@@ -1,3 +1,4 @@
+import {fitLinearWorksheet} from '../../packages/app/worksheet-linear-fit';
 import {deriveWorksheet,worksheetCsv} from '../../packages/app/worksheet-formula';
 import {StyleLibrary} from '../../packages/model/style-library';
 import {markerOperations} from './marker-controls';
@@ -120,6 +121,8 @@ function reconcileActive(){if(!workspace.presentation.view&&workspace.sources.le
 function refreshAfterSourceChange(){reconcileActive();pruneCache();syncHistory();refresh();}
 function removeSources(ids:readonly string[]){if(transaction.busy||!ids.length)return;try{workspace.validateRemoval(ids);if(!confirm(`移除 ${ids.length} 個工作區來源？可復原；原始檔與本機備份不會刪除。`))return;workspace.remove(ids);refreshAfterSourceChange();status.textContent='已移除工作區來源；歷史仍保留原檔與解析快取，可復原'}catch(e){status.textContent=String(e)}}
 const sourceManager=new SourceManager($('sourceManager'),{
+ fitWorksheet(id,sheet,x,y){if(transaction.busy)return;void workspaceTask(async()=>{const data=lookupParsedSource(id);if(!data||data.net)throw Error('請選擇工作表');const t=data.sheets?.[sheet]??(sheet===0?data.table:undefined);if(!t)throw Error('無效工作表');const q=fitLinearWorksheet(t,x,y),csv=worksheetCsv(q);if(csv.length>40_000_000)throw Error('擬合資料過大');const bytes=new TextEncoder().encode(csv);await load('linear-fit-'+id+'-sheet'+(sheet+1)+'.csv',bytes.buffer);if(status.textContent?.startsWith('已解析'))status.textContent='線性擬合：a='+q.intercept.toPrecision(8)+'；b='+q.slope.toPrecision(8)+'；R²='+ (q.rSquared===null?'未定義':q.rSquared.toPrecision(8))+'；殘差 SD='+ (q.residualSD===null?'未定義':q.residualSD.toPrecision(8))+'；有效 '+q.count+' 點。擬合與殘差已建立獨立工作表。';});},
+
  deriveWorksheet(id,sheet,formula){if(transaction.busy)return;void workspaceTask(async()=>{const data=lookupParsedSource(id);if(!data||data.net)throw Error('請選擇工作表');const t=data.sheets?.[sheet]??(sheet===0?data.table:undefined);if(!t)throw Error('無效工作表');const derived=deriveWorksheet(t,formula),csv=worksheetCsv(derived);if(csv.length>40_000_000)throw Error('衍生資料過大');const bytes=new TextEncoder().encode(csv);await load('worksheet-'+id+'-sheet'+(sheet+1)+'.csv',bytes.buffer);if(status.textContent?.startsWith('已解析'))status.textContent='已建立衍生工作表；'+derived.missing+' 筆無定義值留空，原始資料保留，可復原';});},
 
  plotWorksheet(id,sheet,x,ys){if(transaction.busy)return;try{

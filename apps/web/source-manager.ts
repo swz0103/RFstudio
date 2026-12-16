@@ -5,7 +5,7 @@ import type {Plot} from '../../packages/model/plot';
 import type {ParsedView} from '../../packages/model/dataset';
 import {searchSources,sourcePreview,sourceReferences} from '../../packages/app/source-management';
 
-interface Actions {deriveWorksheet(id:string,sheet:number,formula:WorksheetFormula):void;plotWorksheet(id:string,sheet:number,x:number,ys:readonly number[]):void;select(id:string):void;rename(id:string,value:string):void;remove(id:string):void;removeBatch(ids:readonly string[]):void;clearHistory():void;undo():void;redo():void;download(id:string):void;replace(from:string,to:string):void}
+interface Actions {fitWorksheet(id:string,sheet:number,x:number,y:number):void;deriveWorksheet(id:string,sheet:number,formula:WorksheetFormula):void;plotWorksheet(id:string,sheet:number,x:number,ys:readonly number[]):void;select(id:string):void;rename(id:string,value:string):void;remove(id:string):void;removeBatch(ids:readonly string[]):void;clearHistory():void;undo():void;redo():void;download(id:string):void;replace(from:string,to:string):void}
 interface State {sources:readonly Source[];plots:readonly Plot[];active:string;usage:ReadonlyMap<string,number>;reason?:string;data?:ParsedView;sheet:number;canClearHistory:boolean;canUndo:boolean;canRedo:boolean;retainedCount:number;retainedBytes:number}
 function sizeLabel(bytes:number){return bytes<1024?`${bytes} B`:bytes<1048576?`${(bytes/1024).toFixed(1)} KiB`:`${(bytes/1048576).toFixed(2)} MiB`;}
 function el<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
@@ -68,6 +68,11 @@ export class SourceManager {
    const scale=numeric('公式倍率','1'),offset=numeric('公式偏移','0'),name=el('input');name.value='衍生欄';name.maxLength=80;name.setAttribute('aria-label','衍生欄名稱');
    controls.append('倍率',scale,'× (',a,op,b,') +',offset,'名稱',name,button('計算並建立新工作表',()=>this.actions.deriveWorksheet(f.id,s.sheet,{a:Number(a.value),b:Number(b.value),op:op.value as WorksheetOp,scale:scale.valueAsNumber,offset:offset.valueAsNumber,name:name.value})));
    formula.append(controls,el('p','結果建立獨立資料來源；缺值、除零與非有限值留空，不改原始資料。'));section.append(formula);
+   const fit=el('details');fit.append(el('summary','線性擬合（最小平方法）'));
+   const fx=col('擬合 X 欄'),fy=col('擬合 Y 欄');fy.selectedIndex=Math.min(1,t.columns.length-1);
+   const fitButton=button('擬合並建立結果工作表',()=>this.actions.fitWorksheet(f.id,s.sheet,Number(fx.value),Number(fy.value)));
+   const fitReady=()=>{fitButton.disabled=fx.value===fy.value;};fx.onchange=fy.onchange=fitReady;fitReady();
+   const fitFields=el('div');fitFields.className='tool-row';fitFields.append('X',fx,'Y',fy,fitButton);fit.append(fitFields,el('p','模型 y = a + bx；只使用有效的 X/Y 成對數據。輸出原始資料、擬合值與殘差，不外推。'));section.append(fit);
    const count=50,total=Math.max(1,Math.ceil(t.rows.length/count));this.worksheetPage=Math.min(this.worksheetPage,total-1);
    const pager=el('div');pager.className='tool-row';const info=el('span');const wrap=el('div');wrap.className='source-table';wrap.tabIndex=0;
    const table=el('table'),head=el('thead'),hr=el('tr');hr.append(el('th','列'));for(const name of t.columns)hr.append(el('th',name));head.append(hr);const body=el('tbody');table.append(head,body);wrap.append(table);
