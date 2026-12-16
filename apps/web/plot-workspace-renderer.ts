@@ -38,6 +38,7 @@ export interface PlotRenderActions extends PlotControlActions {
     operationPanel(plot: Plot, curves: Curve[]): HTMLElement;
 }
 /** Render detached snapshots. All engineering edits go through validated commands. */
+const selectedCurves=new Map<string,string>();
 export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActions): DocumentFragment {
     const { plots, sources, plotView, overviewColumns, styleLibrary } = model;
     const { resolvePlot, lookupParsedSource, option, btn, operationPanel } = actions;
@@ -83,7 +84,7 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
         const layout = plotInspector(card, plotView !== undefined);
         const curves = resolvePlot(p);
         const chart = document.createElement('div');
-        chart.innerHTML = renderPlot(p, curves);
+        chart.innerHTML = renderPlot(p, curves, true);
         layout.chart.append(chart);
         attachLegend(chart, p, edit, () => actions.available());
         const vp = viewportControls(chart, p, curves, cfg => { edit({ settings: cfg }); }, e => { actions.report(String(e)); });
@@ -117,7 +118,23 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
         layout.section('圖表長寬比', aspectControls(p.aspectRatio, next => { if (edit({ aspectRatio: next }))
             actions.report('已套用圖表長寬比'); }, e => { actions.report(String(e)); }));
         layout.section('總覽圖表配置', tileControls(p.tile, next => { edit({ tile: next }); }, e => { actions.report(String(e)); }));
-        layout.section('曲線設定', curveSettings(p, byId, plotActions));
+        const traceList=curveSettings(p, byId, plotActions);
+        const selector=document.createElement('select');
+        selector.setAttribute('aria-label','選取曲線屬性');
+        option(selector,'','全部曲線');
+        for(const t of p.traces)option(selector,t.id,t.name);
+        const visible=curves.filter(c=>!c.hidden);
+        const selectTrace=(id:string)=>{const index=p.traces.findIndex(t=>t.id===id);selector.value=index<0?'':id;
+            if(index<0)selectedCurves.delete(p.id);else {selectedCurves.delete(p.id);selectedCurves.set(p.id,id);if(selectedCurves.size>128)selectedCurves.delete(selectedCurves.keys().next().value!);}
+            Array.from(traceList.children).forEach((el,i)=>(el as HTMLElement).hidden=index>=0&&i!==index);
+            for(const g of chart.querySelectorAll<SVGGElement>('[data-plot-curve]')){const active=index>=0&&visible[Number(g.dataset.plotCurve)]?.id===id;g.setAttribute('data-selected',String(active));g.style.opacity=index>=0&&!active?'0.45':'1';}
+        };
+        selector.onchange=()=>selectTrace(selector.value);
+        layout.section('曲線設定',selector,traceList);
+        selectTrace(selectedCurves.get(p.id)??'');
+        chart.addEventListener('dblclick',e=>{const target=e.target instanceof Element?e.target.closest<SVGGElement>('[data-plot-curve]'):null;if(!target)return;const id=visible[Number(target.dataset.plotCurve)]?.id;if(!id)return;selectTrace(id);selector.focus({preventScroll:true});selector.scrollIntoView({block:'nearest'});});
+        for(const g of chart.querySelectorAll<SVGGElement>('[data-plot-curve]'))g.style.cursor='pointer';
+
         if (curves.length) {
             layout.section('標記', ...markerControls(p, curves, lookupParsedSource, plotActions));
             layout.inspector.append(operationPanel(p, curves));
