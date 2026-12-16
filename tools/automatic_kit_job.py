@@ -39,6 +39,12 @@ def run(config,base,destination):
     modeled=np.asarray(report["modeled_ri"]);s=modeled[...,0]+1j*modeled[...,1]
     require(s.shape==observed.s[ix].shape and np.isfinite(s).all(),"Invalid candidate response")
     delta=np.abs(s-observed.s[ix])
+    # Preserve a directly usable per-S-parameter error breakdown for a two-port Thru.
+    report["measured_residual_by_s_parameter"]={
+        f"S{row+1}{col+1}": {"max_abs_error":float(delta[:,row,col].max()),
+                            "rms_abs_error":float(np.sqrt(np.mean(delta[:,row,col]**2)))}
+        for row in range(s.shape[1]) for col in range(s.shape[2])}
+
     require(np.isclose(delta.max(),report["maxError"],rtol=1e-12,atol=1e-15),"Candidate residual mismatch")
     # Recheck the declared numerical acceptance against the measured grid.
     # A rejected candidate can have a small residual but fail other gates.
