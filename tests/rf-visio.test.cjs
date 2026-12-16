@@ -608,3 +608,13 @@ test('assembly library validates every entry, duplicate names and total capacity
  assert.throws(()=>parseAssemblyLibrary(JSON.stringify({version:1,assemblies:[a,{...b,version:2}]})));
  assert.throws(()=>parseAssemblyLibrary(JSON.stringify({version:1,assemblies:Array.from({length:65},(_,i)=>({...a,name:String(i)}))})));
 });
+
+test('assembly library merge is atomic and refuses duplicate names without changing inputs',()=>{
+ const {captureAssembly,mergeAssemblyLibraries}=require('../build/packages/rf-visio/assembly.js');
+ const d=addShape(emptyDrawing(),{id:'a',kind:'filter',x:10,y:20,width:30,height:20,label:'a'});
+ const a=captureAssembly(d,['a'],'Filter'),b=captureAssembly(d,['a'],'Second');
+ const current=[a],incoming=[b];
+ assert.deepEqual(mergeAssemblyLibraries(current,incoming),{version:1,assemblies:[a,b]});
+ assert.throws(()=>mergeAssemblyLibraries(current,[b,a]),/Duplicate/);
+ assert.deepEqual(current,[a]);assert.deepEqual(incoming,[b]);
+});

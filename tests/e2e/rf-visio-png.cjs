@@ -142,6 +142,13 @@ function metadata(png){
   await panel.locator('[data-assemblyremove]').click();
   await panel.locator('[data-libraryimport]').setInputFiles({name:'assemblies.rflibrary',mimeType:'application/json',buffer:lib});
   await panel.locator('[data-assemblypick] option[value="Reusable filter"]').waitFor({state:'attached'});
+  const alternate=JSON.parse(lib.toString('utf8'));alternate.assemblies[0].name='Second filter';
+  await panel.locator('[data-librarymerge]').setInputFiles({name:'second.rflibrary',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(alternate))});
+  await panel.locator('[data-assemblypick] option[value="Second filter"]').waitFor({state:'attached'});
+  assert.equal(await panel.locator('[data-assemblypick] option').count(),3);
+  await panel.locator('[data-librarymerge]').setInputFiles({name:'duplicate.rflibrary',mimeType:'application/json',buffer:lib});
+  await page.waitForFunction(()=>document.querySelector('#rfVisioPanel [role=status]').textContent.includes('Duplicate assembly name'));
+  assert.equal(await panel.locator('[data-assemblypick] option').count(),3);
   assert.deepEqual(errors,[]);
   console.log('PASS: Visio PNG resolution/DPI, white/transparent background, clean-document export, invalid size refusal');
  }finally{await browser.close();}
