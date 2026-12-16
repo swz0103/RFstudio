@@ -32,11 +32,12 @@ export function validateGlyphStyle(value:unknown):GlyphStyle{
 export type GlyphPrimitive=({kind:"line";x1:number;y1:number;x2:number;y2:number}|{kind:"rect"|"ellipse";x:number;y:number;width:number;height:number})&{style?:GlyphStyle};
 export type Shape = {id:string; kind:SymbolKind; x:number; y:number; width:number; height:number; label:string;style?:ShapeStyle;rotation?:number;flipX?:boolean;flipY?:boolean;groupId?:string;hidden?:boolean;locked?:boolean;layer?:string;ports?:Port[];glyph?:GlyphPrimitive[]};
 export type Endpoint = {shapeId:string; portId:string};
-export type WireStyle={stroke:string;strokeWidth:number;lineType:"solid"|"dash"|"dot";opacity:number;startArrow:boolean;endArrow:boolean};
+export type WireStyle={stroke:string;strokeWidth:number;lineType:"solid"|"dash"|"dot";opacity:number;startArrow:boolean;endArrow:boolean;cornerRadius?:number};
 export const defaultWireStyle:Readonly<WireStyle>=Object.freeze({stroke:"#243247",strokeWidth:2,lineType:"solid",opacity:1,startArrow:false,endArrow:false});
 export function validateWireStyle(s:WireStyle):WireStyle{
  if(!s||typeof s.stroke!=="string"||!/^#[0-9a-f]{6}$/i.test(s.stroke)||!Number.isFinite(s.strokeWidth)||s.strokeWidth<.25||s.strokeWidth>20||!["solid","dash","dot"].includes(s.lineType)||!Number.isFinite(s.opacity)||s.opacity<0||s.opacity>1||typeof s.startArrow!=="boolean"||typeof s.endArrow!=="boolean")throw Error("Invalid wire style");
- return {stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,opacity:s.opacity,startArrow:s.startArrow,endArrow:s.endArrow};
+ if(s.cornerRadius!==undefined&&(!Number.isFinite(s.cornerRadius)||s.cornerRadius<0||s.cornerRadius>1000))throw Error('Invalid wire corner radius');
+ return {stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,opacity:s.opacity,startArrow:s.startArrow,endArrow:s.endArrow,...(s.cornerRadius?{cornerRadius:s.cornerRadius}:{})};
 }
 export type Connector = {id:string; from:Endpoint; to:Endpoint;style?:WireStyle; autoRouteClearance?:number; bends?:{x:number;y:number}[]};
 export function styleWire(d:Drawing,id:string,patch:Partial<WireStyle>):Drawing{
@@ -459,4 +460,22 @@ export function removeWireNode(d:Drawing,id:string,index:number):Drawing{
  const w=d.connectors.find(q=>q.id===id);
  if(!w?.bends||!Number.isInteger(index)||index<0||index>=w.bends.length)throw Error('Invalid wire node index');
  return setWireBends(d,id,w.bends.filter((_,i)=>i!==index));
+}
+
+/** Rounded manual corners use quadratic Bézier segments and never overshoot
+ * half of either neighbouring segment. Dynamic obstacle routes stay sharp. */
+export function connectorPath(d:Drawing,w:Connector):string{
+ const points=wirePoints(d,w),r=w.autoRouteClearance===undefined?(w.style?.cornerRadius??0):0;
+ if(!r)return wirePath(points);
+ const p=points.filter((q,i)=>!i||q.x!==points[i-1].x||q.y!==points[i-1].y);
+ if(p.length<3)return wirePath(p);
+ let path='M'+p[0].x+' '+p[0].y;
+ for(let i=1;i<p.length-1;i++){
+  const a=p[i-1],b=p[i],c=p[i+1],u=Math.hypot(a.x-b.x,a.y-b.y),v=Math.hypot(c.x-b.x,c.y-b.y);
+  const cross=(b.x-a.x)*(c.y-b.y)-(b.y-a.y)*(c.x-b.x);
+  if(!u||!v||Math.abs(cross)<=1e-10*u*v){path+=' L'+b.x+' '+b.y;continue;}
+  const t=Math.min(r,u/2,v/2),x=b.x+(a.x-b.x)*t/u,y=b.y+(a.y-b.y)*t/u,X=b.x+(c.x-b.x)*t/v,Y=b.y+(c.y-b.y)*t/v;
+  path+=' L'+x+' '+y+' Q'+b.x+' '+b.y+' '+X+' '+Y;
+ }
+ const last=p[p.length-1];return path+' L'+last.x+' '+last.y;
 }

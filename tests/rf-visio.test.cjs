@@ -841,3 +841,15 @@ test('wire node insertion preserves visible route and allows deletion',()=>{
  assert.equal(wirePoints(removed,removed.connectors[0]).length,4);
  assert.equal(removeWireNode(next,'w',0).connectors[0].bends.length,2);
 });
+
+test('manual rounded wire uses bounded quadratic corners and dynamic path stays orthogonal',()=>{
+ const {connect,shapePorts,setWireBends,styleWire,connectorPath}=require('../build/packages/rf-visio/drawing.js');
+ const {parseDrawing}=require('../build/packages/rf-visio/editor.js');
+ let d=emptyDrawing();
+ for(const [id,x,y] of [['a',0,0],['b',200,100]])d=addShape(d,{id,kind:'filter',x,y,width:40,height:20,label:id});
+ d=connect(d,{id:'w',from:{shapeId:'a',portId:shapePorts(d.shapes[0])[1].id},to:{shapeId:'b',portId:shapePorts(d.shapes[1])[0].id}});
+ d=setWireBends(d,'w',[{x:100,y:10},{x:100,y:110}]);d=styleWire(d,'w',{cornerRadius:20});
+ assert.match(connectorPath(d,d.connectors[0]),/Q100 10/);
+ assert.equal(parseDrawing(JSON.stringify(d)).connectors[0].style.cornerRadius,20);
+ assert.doesNotMatch(connectorPath(d,{...d.connectors[0],autoRouteClearance:12}),/Q/);
+});

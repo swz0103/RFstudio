@@ -1,4 +1,4 @@
-import { Drawing, SymbolKind, wirePoints, wirePath, defaultStyle, validateStyle, validateWireStyle, validateGlyph } from "./drawing";
+import { Drawing, SymbolKind, wirePoints, connectorPath, defaultStyle, validateStyle, validateWireStyle, validateGlyph } from "./drawing";
 const glyphs: Record<SymbolKind,string> = {
  amplifier:'<path d="M0 50H15V10L85 50L15 90V50 M85 50H100"/>',
  attenuator:'<rect x="10" y="10" width="80" height="80"/><path d="M0 50H10 M90 50H100 M25 75L75 25 M55 25H75V45"/>',
@@ -27,7 +27,7 @@ export function renderSvg(d:Drawing,width=1000,height=700):string {
  if(!Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0) throw new Error("Invalid canvas");
  const visible=new Set(d.shapes.filter(s=>!s.hidden).map(s=>s.id));
  const wires=d.connectors.filter(c=>visible.has(c.from.shapeId)&&visible.has(c.to.shapeId)).map(c=>{
-  const route=wirePoints(d,c),path=wirePath(route);
+  const route=wirePoints(d,c),path=connectorPath(d,c);
   if(!c.style)return `<path d="${path}"/>`;
   const s=validateWireStyle(c.style),dash=s.lineType==="dash"?"8 5":s.lineType==="dot"?"2 4":"none";
   const points=route.filter((p,i,all)=>i===0||p.x!==all[i-1].x||p.y!==all[i-1].y);
