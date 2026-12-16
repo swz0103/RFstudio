@@ -127,6 +127,19 @@ def automatic(kind, source, *, _band=None, _exhaustive_orders=False, _reflection
                 candidates.append((name,fit(job)[1]))
             except (ValueError,RuntimeError,np.linalg.LinAlgError,FloatingPointError) as exc:
                 failures.append(dict(model=name,reason=str(exc)))
+        # Compare cold and exact training warm-start minimax for Thru.
+        # Only the existing opt-in refinement workflow adds this candidate;
+        # selection uses the same identifiable/selection-error policy.
+        if kind=="thru" and _reflection_minimax:
+            prior=next((r for name,r in candidates if name=="least-squares" and identifiable(r)),None)
+            if prior is not None:
+                try:
+                    candidate=fit(dict(cfg,fit_objective="minimax-training",multistart=False),_minimax_seed=prior)[1]
+                    candidates.append(("minimax-warm-training",candidate))
+                except (ValueError,RuntimeError,np.linalg.LinAlgError,FloatingPointError) as exc:
+                    failures.append(dict(model="minimax-warm-training",reason=str(exc)))
+            else:
+                failures.append(dict(model="minimax-warm-training",reason="No identifiable least-squares training solution"))
         require(bool(candidates),"All candidate models refused: "+json.dumps(failures))
         def score(item):
             _,r=item
@@ -141,7 +154,9 @@ def automatic(kind, source, *, _band=None, _exhaustive_orders=False, _reflection
         prefix="thru_objective" if kind=="thru" else "load_model"
         report[prefix+"_candidates"]=[
             dict(**{("objective" if kind=="thru" else "model"):name},selection_max=r["selection_max"],
-                 solver_success=r["solver_success"],parameter_count=r["parameter_count"])
+                 solver_success=r["solver_success"],parameter_count=r["parameter_count"],
+                 identifiable=bool(identifiable(r)),
+                 **({"minimax":r.get("minimax"),"rank":r["jacobian_rank"],"rcond":r["jacobian_rcond"]} if kind=="thru" else {}))
             for name,r in candidates]
         report["selected_"+prefix]=selected
         report[prefix+"_candidate_failures"]=failures

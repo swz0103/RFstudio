@@ -233,6 +233,16 @@ def run(folder):
                             assert fit["parametersSI"]["loadImagOhm"]==0 and fit["fixed_termination_scaled_values"]=={"loadImagOhm":0.}
                             assert fit["selected_load_model"]==refinement["candidate_model"]
                 if case["kind"]=="thru":
+                    options=fit["thru_objective_candidates"]
+                    usable=[x for x in options if x["identifiable"]]
+                    if usable:
+                        assert fit["selected_thru_objective"]==min(usable,key=lambda x:x["selection_max"])["objective"]
+                    warm=next((x for x in options if x["objective"]=="minimax-warm-training"),None)
+                    if warm is not None:
+                        assert warm["minimax"]["warm_start"] and warm["minimax"]["least_squares_nfev"]==0
+                    else:
+                        assert any(x["model"]=="minimax-warm-training" for x in fit["thru_objective_candidate_failures"])
+                    print(json.dumps(dict(dataset="Measured PCB Thru objective comparison",selected=fit["selected_thru_objective"],candidates=options,maximum=fit["maxError"])),flush=True)
                     observed=np.asarray(fit["observed_ri"])
                     observed=observed[...,0]+1j*observed[...,1]
                     bound=max(float(np.max(abs(observed[:,0,0]-observed[:,1,1]))/2),float(np.max(abs(observed[:,0,1]-observed[:,1,0]))/2))

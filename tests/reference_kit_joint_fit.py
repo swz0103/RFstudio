@@ -357,7 +357,16 @@ with tempfile.TemporaryDirectory() as td:
  assert refined_kit["exact_common_frequency_Hz"]==kit_report["exact_common_frequency_Hz"]
  for case in refined_kit["cases"]:
   assert case["status"]!="refused",case
-  if case["kind"]!="thru":
+  if case["kind"]=="thru":
+   fit=case["report"];options=fit["thru_objective_candidates"]
+   warm=next((x for x in options if x["objective"]=="minimax-warm-training"),None)
+   if warm is not None:
+    assert warm["minimax"]["warm_start"] and warm["minimax"]["least_squares_nfev"]==0
+   else:assert any(x["model"]=="minimax-warm-training" for x in fit["thru_objective_candidate_failures"])
+   usable=[x for x in options if x["identifiable"]]
+   if usable:assert fit["selected_thru_objective"]==min(usable,key=lambda x:x["selection_max"])["objective"]
+   print(json.dumps(dict(dataset="Measured METAS Thru objective comparison",selected=fit["selected_thru_objective"],candidates=options,maximum=fit["maxError"])),flush=True)
+  else:
    detail=case["report"]["reflection_minimax_comparison"]
    original=next(x["report"] for x in kit_report["cases"] if x["kind"]==case["kind"])
    assert detail["baseline_full_max"]==original["maxError"]
