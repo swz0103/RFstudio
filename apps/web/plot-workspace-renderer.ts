@@ -90,10 +90,11 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
         const vp = viewportControls(chart, p, curves, cfg => { edit({ settings: cfg }); }, e => { actions.report(String(e)); });
         if (vp)
             layout.chart.append(vp);
-        layout.inspector.append(settingsPanel(p, next => { if (edit({ settings: next }))
+        const axisPanel=settingsPanel(p, next => { if (edit({ settings: next }))
             actions.report('已套用圖表設定');
         else
-            actions.refresh(); }, btn));
+            actions.refresh(); }, btn);
+        layout.inspector.append(axisPanel);
         layout.inspector.append(styleLibraryPanel(styleLibrary, p, next => edit({ settings: next }), message => { actions.report(message); }));
         layout.inspector.append(appearancePanel(p.kind === 'xy' ? p.settings?.appearance : p.settings?.rfAppearance, a => { const next = { ...structuredClone(p.settings ?? defaults()), [p.kind === 'xy' ? 'appearance' : 'rfAppearance']: a }; edit({ settings: next }); }, e => { actions.report(String(e)); }));
         if (p.kind === 'smith')
@@ -132,9 +133,17 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
         selector.onchange=()=>selectTrace(selector.value);
         layout.section('曲線設定',selector,traceList);
         selectTrace(selectedCurves.get(p.id)??'');
-        chart.addEventListener('dblclick',e=>{const target=e.target instanceof Element?e.target.closest<SVGGElement>('[data-plot-curve]'):null;if(!target)return;const id=visible[Number(target.dataset.plotCurve)]?.id;if(!id)return;selectTrace(id);selector.focus({preventScroll:true});selector.scrollIntoView({block:'nearest'});});
+        chart.addEventListener('dblclick',e=>{
+            const editTarget=e.target instanceof Element?e.target.closest<SVGGElement>('[data-plot-edit]'):null;
+            if(editTarget){const key=editTarget.dataset.plotEdit;let control:HTMLElement|null=null;
+                if(key==='title')control=titleInput;
+                else {const labels:Record<string,string>={x:'X 軸刻度',left:'左 Y 軸刻度',right:'右 Y 軸刻度'};if(key&&labels[key]){axisPanel.open=true;control=axisPanel.querySelector<HTMLElement>('[aria-label="'+labels[key]+'"]');}}
+                if(control){control.focus({preventScroll:true});control.scrollIntoView({block:'nearest'});}return;
+            }
+            const target=e.target instanceof Element?e.target.closest<SVGGElement>('[data-plot-curve]'):null;if(!target)return;const id=visible[Number(target.dataset.plotCurve)]?.id;if(!id)return;selectTrace(id);selector.focus({preventScroll:true});selector.scrollIntoView({block:'nearest'});});
         for(const g of Array.from(chart.querySelectorAll<SVGGElement>('[data-plot-curve]')))g.style.cursor='pointer';
 
+        for(const g of Array.from(chart.querySelectorAll<SVGGElement>('[data-plot-edit]')))g.style.cursor='pointer';
         if (curves.length) {
             layout.section('標記', ...markerControls(p, curves, lookupParsedSource, plotActions));
             layout.inspector.append(operationPanel(p, curves));
