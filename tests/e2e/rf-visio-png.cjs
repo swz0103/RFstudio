@@ -215,7 +215,13 @@ function metadata(png){
   const customGlyph=JSON.parse(await readFile(await glyphDoc.path(),'utf8')).shapes.at(-1);
   assert.deepEqual(customGlyph.glyph.map(p=>p.kind),['rect','ellipse','line']);
   assert.deepEqual(customGlyph.ports,customDrawing.shapes.at(-1).ports);
-  await panel.locator("[data-glyphpick]").selectOption("1");
+  await panel.locator("[data-glyphpick]").selectOption("0");
+  await panel.locator("[data-glyphpoint]").click();
+  await canvas.scrollIntoViewIfNeeded();
+  const pickAt=await canvas.locator("svg").first().evaluate((svg,s)=>{const p=new DOMPoint(s.x+s.width*.5,s.y+s.height*.2).matrixTransform(svg.getScreenCTM());return {x:p.x,y:p.y};},customGlyph);
+  await page.mouse.click(pickAt.x,pickAt.y);
+  assert.equal(await panel.locator("[data-glyphpick]").inputValue(),"1");
+  await panel.locator("[data-glyphpoint]").click();
   assert.equal(await canvas.locator("[data-glyph-highlight]").count(),1);
   await panel.locator('[data-gs="stroke"]').fill("#aabbcc");
   await panel.locator('[data-gs="strokeWidth"]').fill("3");

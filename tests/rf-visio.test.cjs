@@ -777,3 +777,19 @@ test('individual glyph appearance is safe, inherited by default and preserved by
  assert.throws(()=>styleGlyphPrimitive(d,'a',0,{...style,fill:'url(javascript:alert(1))'}));
  assert.throws(()=>styleGlyphPrimitive(d,'a',0,{...style,strokeWidth:0}));
 });
+
+test('glyph canvas hit selects topmost visible geometry on transformed block, not empty bounding boxes',()=>{
+ const {hitGlyphPrimitive}=require('../build/packages/rf-visio/interaction.js');
+ const {setCustomGlyph,transformPoint}=require('../build/packages/rf-visio/drawing.js');
+ let d=addShape(emptyDrawing(),{id:'a',kind:'block',x:10,y:20,width:100,height:80,label:'A',rotation:90,flipX:true});
+ const style={stroke:'#112233',strokeWidth:1,lineType:'solid',fill:'#ffffff',opacity:1};
+ d=setCustomGlyph(d,'a',[{kind:'rect',x:10,y:10,width:80,height:80},{kind:'ellipse',x:30,y:30,width:40,height:40,style},{kind:'line',x1:0,y1:50,x2:100,y2:50}]);
+ const s=d.shapes[0],world=(x,y)=>transformPoint(s,x,y);
+ assert.equal(hitGlyphPrimitive(d,'a',world(50,40),1),2);
+ assert.equal(hitGlyphPrimitive(d,'a',world(50,33),1),1);
+ assert.equal(hitGlyphPrimitive(d,'a',world(20,20),1),null);
+ assert.equal(hitGlyphPrimitive(d,'a',world(10,20),1),0);
+ assert.equal(hitGlyphPrimitive(d,'a',world(31,25),0),null);
+ assert.equal(hitGlyphPrimitive({...d,shapes:[{...s,locked:true}]},'a',world(50,40),1),null);
+ assert.equal(hitGlyphPrimitive(d,'missing',world(50,40),1),null);
+});

@@ -11,6 +11,46 @@ export function zoomAt(v:Viewport,p:Point,zoom:number):Viewport {
  if(!Number.isFinite(zoom)||zoom<.1||zoom>8) throw new Error("Invalid zoom");
  return {x:p.x-w.x*zoom,y:p.y-w.y*zoom,zoom};
 }
+/** Select only a visible primitive of the selected editable RF block.
+ * Reverse draw order is intentional; a filled glyph covers lower glyphs.
+ * Tolerance is in world units, independent of symbol rotation and scale. */
+export function hitGlyphPrimitive(d:Drawing,id:string,p:Point,tolerance:number):number|null{
+ if(![p.x,p.y,tolerance].every(Number.isFinite)||tolerance<0)throw Error("Invalid glyph hit point");
+ const s=d.shapes.find(s=>s.id===id);
+ if(!s||s.kind!=="block"||s.hidden||s.locked||!s.glyph)return null;
+ const q=transformPoint(s,p.x,p.y,true);
+ const distance=(ax:number,ay:number,bx:number,by:number)=>{
+  const dx=bx-ax,dy=by-ay,den=dx*dx+dy*dy;
+  const u=den?Math.max(0,Math.min(1,((q.x-ax)*dx+(q.y-ay)*dy)/den)):0;
+  return Math.hypot(q.x-ax-u*dx,q.y-ay-u*dy);
+ };
+ for(let i=s.glyph.length-1;i>=0;i--){
+  const g=s.glyph[i],style=g.style??s.style;
+  if((style?.opacity??1)===0)continue;
+  const radius=tolerance+(style?.strokeWidth??2)/2;
+  const x=(n:number)=>n*s.width/100,y=(n:number)=>n*s.height/100;
+  if(g.kind==="line"){
+   if(distance(x(g.x1),y(g.y1),x(g.x2),y(g.y2))<=radius)return i;
+  }else{
+   const left=x(g.x),top=y(g.y),w=x(g.width),h=y(g.height);
+   const filled=(style?.fill??"none")!=="none";
+   if(g.kind==="rect"){
+    const inside=q.x>=left&&q.x<=left+w&&q.y>=top&&q.y<=top+h;
+    if(filled&&inside)return i;
+    if(Math.min(distance(left,top,left+w,top),distance(left+w,top,left+w,top+h),distance(left+w,top+h,left,top+h),distance(left,top+h,left,top))<=radius)return i;
+   }else{
+    const rx=w/2,ry=h/2,dx=q.x-left-rx,dy=q.y-top-ry;
+    const radial=Math.hypot(dx/rx,dy/ry);
+    if(filled&&radial<=1)return i;
+    // Conservative outline hit near a scaled ellipse: compare to the
+    // intersection along the local radial ray; no bounding-box false hits.
+    if(radial>0&&Math.hypot(dx-dx/radial,dy-dy/radial)<=radius)return i;
+    if(radial===0&&Math.min(rx,ry)<=radius)return i;
+   }
+  }
+ }
+ return null;
+}
 export function hitShape(d:Drawing,p:Point):string|null {
  for(let i=d.shapes.length-1;i>=0;i--){
   const s=d.shapes[i];if(s.hidden)continue;
