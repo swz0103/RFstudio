@@ -127,13 +127,13 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
         const selectTrace=(id:string)=>{const index=p.traces.findIndex(t=>t.id===id);selector.value=index<0?'':id;
             if(index<0)selectedCurves.delete(p.id);else {selectedCurves.delete(p.id);selectedCurves.set(p.id,id);if(selectedCurves.size>128)selectedCurves.delete(selectedCurves.keys().next().value!);}
             Array.from(traceList.children).forEach((el,i)=>(el as HTMLElement).hidden=index>=0&&i!==index);
-            for(const g of chart.querySelectorAll<SVGGElement>('[data-plot-curve]')){const active=index>=0&&visible[Number(g.dataset.plotCurve)]?.id===id;g.setAttribute('data-selected',String(active));g.style.opacity=index>=0&&!active?'0.45':'1';}
+            for(const g of Array.from(chart.querySelectorAll<SVGGElement>('[data-plot-curve]'))){const active=index>=0&&visible[Number(g.dataset.plotCurve)]?.id===id;g.setAttribute('data-selected',String(active));g.style.opacity=index>=0&&!active?'0.45':'1';}
         };
         selector.onchange=()=>selectTrace(selector.value);
         layout.section('曲線設定',selector,traceList);
         selectTrace(selectedCurves.get(p.id)??'');
         chart.addEventListener('dblclick',e=>{const target=e.target instanceof Element?e.target.closest<SVGGElement>('[data-plot-curve]'):null;if(!target)return;const id=visible[Number(target.dataset.plotCurve)]?.id;if(!id)return;selectTrace(id);selector.focus({preventScroll:true});selector.scrollIntoView({block:'nearest'});});
-        for(const g of chart.querySelectorAll<SVGGElement>('[data-plot-curve]'))g.style.cursor='pointer';
+        for(const g of Array.from(chart.querySelectorAll<SVGGElement>('[data-plot-curve]')))g.style.cursor='pointer';
 
         if (curves.length) {
             layout.section('標記', ...markerControls(p, curves, lookupParsedSource, plotActions));
