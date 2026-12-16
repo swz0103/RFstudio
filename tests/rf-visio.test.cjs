@@ -513,6 +513,8 @@ test('page export names are portable, deterministic and unique by page order',()
  assert.equal(pageExportName(0,'RF\u202eInput\u2066\u2069\x7f','svg'),'01-RF_Input___.svg');
  assert.notEqual(pageExportName(0,'same','svg'),pageExportName(1,'same','svg'));
  assert.ok(Buffer.byteLength(pageExportName(31,'😀'.repeat(50),'png'))<255);
+ assert.equal(pageExportName(0,'測'.repeat(47)+'.後續','svg'),'01-'+'測'.repeat(47)+'.svg');
+ assert.equal(pageExportName(0,'測'.repeat(47)+' 後續','png'),'01-'+'測'.repeat(47)+'.png');
  assert.throws(()=>pageExportName(32,'x','png'));assert.throws(()=>pageExportName(0,'x','exe'));
 });
 
