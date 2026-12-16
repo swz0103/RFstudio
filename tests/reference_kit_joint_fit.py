@@ -240,6 +240,33 @@ with tempfile.TemporaryDirectory() as td:
  assert band_restored["points"]==len(ix) and not band_restored["accepted"]
  assert json.loads((dest/"automatic-kit.json").read_text())==native
  auto_result["packaged_automatic_load"]["selected_band"]=band_restored
+ # Packaged complete kit job, using the same pinned measured OSLT archives.
+ standards={c["kind"]:dict(path=c["source"],sha256=hashlib.sha256((root/c["source"]).read_bytes()).hexdigest())
+            for c in auto_cases if not c["source"].startswith(("MISMATCH","OFFSET_SHORT"))}
+ assert set(standards)=={"open","short","load","thru"}
+ batch_job=dict(automatic_kit_batch=True,standards=standards,band_hz=[1e8,6e9])
+ batch_path=root/"automatic-oslt-job.json";batch_path.write_text(json.dumps(batch_job))
+ batch_dest=root/"automatic-oslt-output"
+ batch_run=subprocess.run([sys.executable,str(package/"run_rf_job.py"),str(batch_path),str(batch_dest)],cwd=root,text=True,capture_output=True)
+ assert batch_run.returncode==0,batch_run.stderr
+ kit_report=json.loads((batch_dest/"automatic-kit-batch.json").read_text())
+ assert kit_report["complete_candidate_pass"] and not kit_report["physical_qualification"]
+ assert kit_report["counts"]==dict(zip(("candidate-pass","candidate-rejected","refused"),(4,0,0)))
+ kit_dir=batch_dest/"exploratory-kit"
+ common=np.asarray(kit_report["exact_common_frequency_Hz"])
+ assert len(common)>=12
+ for kind,src in standards.items():
+  measured=rf.Network(str(root/src["path"]))
+  model=rf.Network(str(kit_dir/(kind+(".s2p" if kind=="thru" else ".s1p"))))
+  np.testing.assert_array_equal(model.f,common)
+  np.testing.assert_array_equal(measured.f[np.searchsorted(measured.f,common)],common)
+ assert json.loads((kit_dir/"exploratory-kit.json").read_text())["physical_qualification"] is False
+ auto_result["packaged_oslt_batch"]=dict(points=len(common),counts=kit_report["counts"])
+ bad_path=root/"automatic-oslt-incomplete.json";bad_path.write_text(json.dumps(dict(batch_job,standards={k:v for k,v in standards.items() if k!="load"})))
+ bad_dest=root/"automatic-oslt-incomplete-output"
+ bad_run=subprocess.run([sys.executable,str(package/"run_rf_job.py"),str(bad_path),str(bad_dest)],cwd=root,text=True,capture_output=True)
+ assert bad_run.returncode!=0 and not bad_dest.exists()
+
  invalid_path=root/"automatic-invalid-band.json";invalid_path.write_text(json.dumps(dict(job,band_hz=[0,1e15])))
  invalid=subprocess.run([sys.executable,str(package/"run_rf_job.py"),str(invalid_path),str(root/"invalid-band-output")],cwd=root,text=True,capture_output=True)
  assert invalid.returncode!=0 and not (root/"invalid-band-output").exists()
