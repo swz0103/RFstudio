@@ -119,6 +119,14 @@ function reconcileActive(){if(!workspace.presentation.view&&workspace.sources.le
 function refreshAfterSourceChange(){reconcileActive();pruneCache();syncHistory();refresh();}
 function removeSources(ids:readonly string[]){if(transaction.busy||!ids.length)return;try{workspace.validateRemoval(ids);if(!confirm(`移除 ${ids.length} 個工作區來源？可復原；原始檔與本機備份不會刪除。`))return;workspace.remove(ids);refreshAfterSourceChange();status.textContent='已移除工作區來源；歷史仍保留原檔與解析快取，可復原'}catch(e){status.textContent=String(e)}}
 const sourceManager=new SourceManager($('sourceManager'),{
+ plotWorksheet(id,sheet,x,ys){if(transaction.busy)return;try{
+  const data=lookupParsedSource(id),s=workspace.sources.find(v=>v.id===id);if(!s||!data||data.net)throw Error('請選擇工作表');
+  const t=data.sheets?.[sheet]??(sheet===0?data.table:undefined);
+  if(!t||!Number.isInteger(x)||x<0||x>=t.columns.length||!ys.length||ys.some(y=>!Number.isInteger(y)||y<0||y>=t.columns.length||y===x)||new Set(ys).size!==ys.length)throw Error('無效 X/Y 欄位');
+  const p:Plot={id:uid(),title:sourceLabel(s)+' · '+(t.name??'Worksheet'),kind:'xy',grid:'z',traces:ys.map((y,i)=>({id:uid(),sourceId:id,param:String(y),mode:'table:'+sheet+':'+x,name:t.columns[y],color:palette[i%palette.length]})),markers:[]};
+  if(dispatchPlotCommand({type:'add',plot:p},p.id)){navigateWorkspace('#plotWorkspace');status.textContent='已由工作表建立 '+ys.length+' 條曲線，可復原；原始資料未變更';}
+ }catch(e){status.textContent=String(e)}},
+
  select(id){if(transaction.busy||workspace.presentation.view?.sourceId===id)return;const s=workspace.sources.find(v=>v.id===id);if(s){activate(s);refresh()}},
  rename(id,value){if(transaction.busy)return;try{workspace.rename(id,value);refreshAfterSourceChange();status.textContent='顯示名稱已更新，可復原；請儲存專案'}catch(e){status.textContent=String(e)}},
  remove(id){removeSources([id])},

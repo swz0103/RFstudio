@@ -4,7 +4,7 @@ import type {Plot} from '../../packages/model/plot';
 import type {ParsedView} from '../../packages/model/dataset';
 import {searchSources,sourcePreview,sourceReferences} from '../../packages/app/source-management';
 
-interface Actions {select(id:string):void;rename(id:string,value:string):void;remove(id:string):void;removeBatch(ids:readonly string[]):void;clearHistory():void;undo():void;redo():void;download(id:string):void;replace(from:string,to:string):void}
+interface Actions {plotWorksheet(id:string,sheet:number,x:number,ys:readonly number[]):void;select(id:string):void;rename(id:string,value:string):void;remove(id:string):void;removeBatch(ids:readonly string[]):void;clearHistory():void;undo():void;redo():void;download(id:string):void;replace(from:string,to:string):void}
 interface State {sources:readonly Source[];plots:readonly Plot[];active:string;usage:ReadonlyMap<string,number>;reason?:string;data?:ParsedView;sheet:number;canClearHistory:boolean;canUndo:boolean;canRedo:boolean;retainedCount:number;retainedBytes:number}
 function sizeLabel(bytes:number){return bytes<1024?`${bytes} B`:bytes<1048576?`${(bytes/1024).toFixed(1)} KiB`:`${(bytes/1048576).toFixed(2)} MiB`;}
 function el<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
@@ -13,6 +13,8 @@ export class SourceManager {
  private selected=new Set<string>();
  private readonly batch:HTMLElement;
  private previewSource="";
+ private worksheetPage=0;
+ private worksheetKey='';
  private previewPorts:[number,number]=[0,0];
  private readonly query:HTMLInputElement;
  private readonly list:HTMLElement;
@@ -45,6 +47,24 @@ export class SourceManager {
   const references=sourceReferences(s.plots,f.id);if(references.total){const deps=el('details');deps.className='source-dependencies';deps.append(el('summary',`目前圖表相依性（${references.total} 條曲線）`));const ul=el('ul');for(const r of references.rows)ul.append(el('li',`${r.plotTitle||'未命名圖表'} / ${r.traceName||'未命名曲線'}${r.hidden?' · 隱藏':''}${r.derived?' · 衍生':''}`));deps.append(ul);if(references.total>references.rows.length)deps.append(el('p',`僅顯示前 ${references.rows.length} 條；移除保護仍檢查全部曲線。`));this.detail.append(deps);}
   if(this.previewSource!==f.id){this.previewSource=f.id;this.previewPorts=[0,0];}
   if(s.data.net){const row=el('div');row.className='tool-row';const portSelect=(label:string,k:0|1)=>{const select=el('select');select.setAttribute('aria-label',label);for(let n=0;n<s.data!.net!.ports;n++){const option=el('option',String(n+1));option.value=String(n);select.append(option)}select.value=String(this.previewPorts[k]);select.onchange=()=>{this.previewPorts[k]=Number(select.value);this.renderDetail();this.detail.querySelector<HTMLSelectElement>(`[aria-label="${label}"]`)?.focus({preventScroll:true})};return select};row.append('輸出埠 i',portSelect('預覽輸出埠',0),'輸入埠 j',portSelect('預覽輸入埠',1));this.detail.append(row);}
+  if(!s.data.net){
+   const t=s.data.sheets?.[s.sheet]??s.data.table,key=f.id+':'+s.sheet;
+   if(this.worksheetKey!==key){this.worksheetKey=key;this.worksheetPage=0;}
+   const section=el('section');section.className='source-worksheet';section.append(el('h3','Worksheet 工作表'));
+   const fields=el('div');fields.className='tool-row';
+   const x=el('select');x.setAttribute('aria-label','工作表 X 欄');
+   const y=el('select');y.multiple=true;y.size=Math.min(6,t.columns.length);y.setAttribute('aria-label','工作表 Y 欄（可複選）');
+   t.columns.forEach((name,i)=>{for(const select of [x,y]){const opt=el('option',name);opt.value=String(i);select.append(opt);}});
+   x.value='0';if(t.columns.length>1)y.options[1].selected=true;
+   const plot=button('建立 XY 圖表',()=>{const ys=Array.from(y.selectedOptions).map(o=>Number(o.value)).filter(v=>v!==Number(x.value));if(ys.length)this.actions.plotWorksheet(f.id,s.sheet,Number(x.value),ys);});
+   const validate=()=>{plot.disabled=!Array.from(y.selectedOptions).some(o=>o.value!==x.value);};x.onchange=y.onchange=validate;validate();fields.append('X',x,'Y（可複選）',y,plot);section.append(fields);
+   const count=50,total=Math.max(1,Math.ceil(t.rows.length/count));this.worksheetPage=Math.min(this.worksheetPage,total-1);
+   const pager=el('div');pager.className='tool-row';const info=el('span');const wrap=el('div');wrap.className='source-table';wrap.tabIndex=0;
+   const table=el('table'),head=el('thead'),hr=el('tr');hr.append(el('th','列'));for(const name of t.columns)hr.append(el('th',name));head.append(hr);const body=el('tbody');table.append(head,body);wrap.append(table);
+   const prior=button('上一頁',()=>{this.worksheetPage--;renderRows();}),next=button('下一頁',()=>{this.worksheetPage++;renderRows();});
+   const renderRows=()=>{const start=this.worksheetPage*count;body.replaceChildren();for(const [i,row] of t.rows.slice(start,start+count).entries()){const tr=el('tr');tr.append(el('th',String(start+i+1)));for(let j=0;j<t.columns.length;j++){const v=row[j];tr.append(el('td',v==null||!Number.isFinite(v)?'—':String(v)));}body.append(tr);}info.textContent=(this.worksheetPage+1)+' / '+total+' 頁 · '+t.rows.length+' 列';prior.disabled=this.worksheetPage===0;next.disabled=this.worksheetPage>=total-1;};
+   pager.append(prior,info,next);section.append(pager,wrap);renderRows();this.detail.append(section);return;
+  }
   const preview=sourcePreview(s.data,s.sheet,...this.previewPorts);this.detail.append(el('p',`${preview.description} · 顯示前 ${preview.rows.length}/${preview.rowCount} 列、${preview.columns.length}/${preview.columnCount} 欄`));const wrap=el('div');wrap.className='source-table';wrap.tabIndex=0;wrap.setAttribute('aria-label','數據預覽，可水平捲動');const table=el('table'),head=el('thead'),hr=el('tr');for(const c of preview.columns){const th=el('th',c);th.scope='col';hr.append(th)}head.append(hr);const body=el('tbody');for(const r of preview.rows){const tr=el('tr');for(const v of r)tr.append(el('td',v===null||!Number.isFinite(v)?'—':String(v)));body.append(tr)}table.append(head,body);wrap.append(table);this.detail.append(wrap);
  }
 }
