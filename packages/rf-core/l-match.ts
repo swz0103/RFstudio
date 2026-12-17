@@ -26,3 +26,9 @@ export function synthesizeLMatch(z0:number,load:Complex,f:number):LMatch[]{
  if(r<=1){const t=Math.sqrt(r)*Math.sqrt(1-r);for(const v of [t,-t])push('shunt-series',v-x,v/r);}
  if(!out.length)throw Error('沒有可表示的 L 型匹配解');return out;
 }
+
+/** S11 in dB at an actual load sample. Invalid/singular or exactly zero
+ * reflection has no finite plotted ordinate; never invent a floor. */
+export function lMatchReturnLoss(q:LMatch,load:Complex,f:number,z0:number):number{
+ try{if(!Number.isFinite(z0)||z0<=0)return NaN;const z=lMatchInput(q,load,f),g=magnitude(div({re:z.re-z0,im:z.im},{re:z.re+z0,im:z.im}));return g>0?20*Math.log10(g):NaN;}catch{return NaN;}
+}

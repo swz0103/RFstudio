@@ -312,7 +312,7 @@ function metadata(png){
    await open.setInputFiles({name:'curve.rfdiagram',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(drawing))});
    const first=drawing.shapes[0].glyph[0];
    const start='M'+first.x1+' '+first.y1+' C'+first.cx1+' '+first.cy1+' '+first.cx2+' '+first.cy2+' '+first.x2+' '+first.y2;
-   await canvas.locator('path[d="'+start+'"]').waitFor({state:'attached'});
+   await canvas.locator('path[vector-effect="non-scaling-stroke"][d="'+start+'"]').waitFor({state:'attached'});
    await panel.locator('[data-all]').click();
    await panel.getByLabel('向量節點',{exact:true}).waitFor({state:'visible'});
   }

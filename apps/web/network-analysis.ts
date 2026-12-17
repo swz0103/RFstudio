@@ -1,4 +1,4 @@
-import {synthesizeLMatch,lMatchInput} from '../../packages/rf-core/l-match';
+import {synthesizeLMatch,lMatchInput,lMatchReturnLoss} from '../../packages/rf-core/l-match';
 import {renderPlot,type Plot,type Curve} from '../../packages/chart/multi';
 import {initTimeDomain} from './time-domain';
 import {initNativeReport} from './native-calibration-report';
@@ -83,15 +83,22 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
  const lf=document.createElement('div');lf.className='analysis-fields';
  const lField=(label:string,value:string)=>{const l=document.createElement('label'),q=document.createElement('input');q.type='number';q.step='any';q.value=value;l.textContent=label;l.append(q);lf.append(l);return q;};
  const lRef=lField('輸入參考阻抗 Ω','50'),lR=lField('負載 R Ω','200'),lX=lField('負載 X Ω','0'),lFrequency=lField('設計頻率 GHz','1');
+ const lMeasured=document.createElement('input');lMeasured.type='checkbox';const lUse=document.createElement('label');lUse.append(lMeasured,'使用目前 S1P 量測負載及取樣頻點');lf.append(lUse);
  const lRun=document.createElement('button');lRun.type='button';lRun.textContent='求解全部理想 L 型匹配';const lResults=document.createElement('div'),lChart=document.createElement('div'),lNote=document.createElement('p');
  lNote.textContent='理想集中 L/C 元件，固定複數負載；不包含寄生、傳輸線、耐流及功率限制。頻率掃描僅示意固定負載近似。';lPanel.append(lf,lRun,lNote,lResults,lChart);
- for(const q of [lRef,lR,lX,lFrequency])q.oninput=()=>{lResults.replaceChildren();lChart.replaceChildren();};
- lRun.onclick=()=>{lResults.replaceChildren();lChart.replaceChildren();try{const z0=lRef.valueAsNumber,load={re:lR.valueAsNumber,im:lX.valueAsNumber},f=lFrequency.valueAsNumber*1e9,solutions=synthesizeLMatch(z0,load,f);
+ const clearL=()=>{lResults.replaceChildren();lChart.replaceChildren();};
+ const syncL=()=>{clearL();for(const q of [lR,lX,lFrequency])q.disabled=lMeasured.checked;lNote.textContent=lMeasured.checked?'使用目前 RF 分析來源的 S1P 原始頻率網格，採選定頻點求解，其他頻點使用各自量測阻抗；無效或非正電阻留空。不插值。理想集中 L/C，不含寄生及 PCB。':'理想集中 L/C 元件，固定複數負載；不包含寄生、傳輸線、耐流及功率限制。頻率掃描僅示意固定負載近似。';};
+ lMeasured.onchange=syncL;source.addEventListener('change',clearL);sample.addEventListener('input',clearL);for(const q of [lRef,lR,lX,lFrequency])q.oninput=clearL;
+ lRun.onclick=()=>{lResults.replaceChildren();lChart.replaceChildren();try{const z0=lRef.valueAsNumber,net=lMeasured.checked?access.lookup(source.value)?.net:undefined,index=Number(sample.value);
+ if(lMeasured.checked&&(!net||net.ports!==1))throw Error('請在 RF 分析選擇有效 S1P 來源');
+ const f=net?sampleScattering(net,index).frequencyHz:lFrequency.valueAsNumber*1e9,load=net?sampleNetworkMatrix(net,index,'z').value[0][0]:{re:lR.valueAsNumber,im:lX.valueAsNumber},solutions=synthesizeLMatch(z0,load,f);
+ const sweep=net?Array.from({length:net.freqHz.length},(_,k)=>{const hz=net.freqHz.at(k)!;try{return {hz,z:sampleNetworkMatrix(net,k,'z').value[0][0]};}catch{return {hz,z:undefined};}}):Array.from({length:201},(_,k)=>({hz:f*(.5+k/200),z:load}));
+ lNote.textContent=(net?'量測負載：':'固定負載：')+load.re.toPrecision(6)+' + j'+load.im.toPrecision(6)+' Ω @ '+(f/1e9).toPrecision(8)+' GHz；理想 L/C，零反射 dB 留空，無效資料不補值。';
  const table=document.createElement('table'),h=table.createTHead().insertRow();for(const t of ['順序（輸入→負載）','串聯元件','並聯元件','設計點 Zin (Ω)']){const th=document.createElement('th');th.textContent=t;h.append(th);}const body=table.createTBody(),fmt=(v:number)=>v.toPrecision(6);
  const component=(v:{kind:'L'|'C'|'none';value:number})=>v.kind==='none'?'不需元件':fmt(v.value*(v.kind==='L'?1e9:1e12))+(v.kind==='L'?' nH':' pF');
  const colors=['#315d89','#b45309','#16835d','#8967b6'];const curves:Curve[]=solutions.map((q,i)=>{const zin=lMatchInput(q,load,f),row=body.insertRow();for(const t of [q.order==='series-shunt'?'串聯 → 並聯':'並聯 → 串聯',component(q.series),component(q.shunt),fmt(zin.re)+' + j'+fmt(zin.im)])row.insertCell().textContent=t;
- return {id:'match-'+i,name:'方案 '+(i+1),color:colors[i%colors.length],xLabel:'Frequency (GHz)',yLabel:'S11 (dB)',points:Array.from({length:201},(_,k)=>{const hz=f*(.5+k/200);try{const z=lMatchInput(q,load,hz),g=Math.hypot(z.re-z0,z.im)/Math.hypot(z.re+z0,z.im);return {x:hz/1e9,y:g===0?NaN:20*Math.log10(g)};}catch{return {x:hz/1e9,y:NaN};}})};});
- lResults.append(table);const plot:Plot={id:'ideal-l-match',title:'理想匹配 S11（固定負載近似）',kind:'xy',grid:'z',traces:[],markers:[]};lChart.innerHTML=renderPlot(plot,curves);
+ return {id:'match-'+i,name:'方案 '+(i+1),color:colors[i%colors.length],xLabel:'Frequency (GHz)',yLabel:'S11 (dB)',points:sweep.map(({hz,z})=>({x:hz/1e9,y:z?lMatchReturnLoss(q,z,hz,z0):NaN}))};});
+ lResults.append(table);const plot:Plot={id:'ideal-l-match',title:net?'理想匹配 S11（量測負載）':'理想匹配 S11（固定負載近似）',kind:'xy',grid:'z',traces:[],markers:[]};lChart.innerHTML=renderPlot(plot,curves);
  }catch(e){lResults.textContent=String(e);}};
  const renormPanel=document.createElement('section'),renormPreview=document.createElement('button');renormPreview.type='button';renormPreview.textContent='計算並比較阻抗正規化結果';renormPanel.append(renormPreview);
  const renormElement=document.createElement('select');renormElement.setAttribute('aria-label','阻抗正規化 S 參數');
@@ -274,7 +281,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
    source.value=sources.some(s=>s.id===prior)?prior:sources.some(s=>s.id===access.active())?access.active():sources[0]?.id??'';
    source.disabled=!sources.length;
    if(source.value!==prior)sample.value='0';
-   signature=next;invalidateRenorm();clearMatching();modalReady();refreshTime();render();
+   signature=next;clearL();invalidateRenorm();clearMatching();modalReady();refreshTime();render();
   }
  };
 }
