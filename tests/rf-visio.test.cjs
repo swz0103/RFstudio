@@ -960,3 +960,17 @@ test('closed cubic path shares seam anchor and keeps endpoint equality through e
  const r=editVectorNode(q,'closed',6,{x:30,y:30});assert.deepEqual(vectorNodes(r.shapes[0]).points[0],{x:30,y:30});
  assert.deepEqual(parseDrawing(JSON.stringify(r)),r);assert.deepEqual(vectorNodes(d.shapes[0]).points[0],v.points[0]);
 });
+
+test('closed vector uses one compound fill contour and keeps original stroke geometry',()=>{
+ const {addCubicPath,addPolyline,styleShapes}=require('../build/packages/rf-visio/drawing.js');
+ const {renderSvg}=require('../build/packages/rf-visio/svg.js');
+ const {parseDrawing}=require('../build/packages/rf-visio/editor.js');
+ const points=[{x:0,y:0},{x:20,y:100},{x:80,y:100},{x:100,y:0}];
+ const d=addCubicPath(emptyDrawing(),'c',points,true),styled=styleShapes(d,['c'],{fill:'#abcdef'});
+ const svg=renderSvg(styled);assert.equal((svg.match(/data-vector-fill=/g)||[]).length,1);assert.match(svg,/data-vector-fill="" d="M0 0 C20 100 80 100 100 0 C[^"]+ Z" fill="#abcdef" fill-rule="evenodd" stroke="none"/);
+ assert.match(svg,/d="M0 0 C20 100 80 100 100 0" fill="none"/);
+ assert.equal(renderSvg(parseDrawing(JSON.stringify(styled))),svg);
+ assert.doesNotMatch(renderSvg(d),/data-vector-fill/);
+ assert.doesNotMatch(renderSvg(styleShapes(addCubicPath(emptyDrawing(),'c',points),['c'],{fill:'#abcdef'})),/data-vector-fill/);
+ assert.match(renderSvg(styleShapes(addPolyline(emptyDrawing(),'p',[{x:0,y:0},{x:100,y:0},{x:100,y:100}],true),['p'],{fill:'#abcdef'})),/data-vector-fill="" d="M0 0 L100 0 L100 100 Z"/);
+});
