@@ -33,7 +33,7 @@ export function initRfVisio():void {
  let bendDrag:{id:string;index:number;pointer:number;base:typeof h.present}|null=null;
  let endpointDrag:{id:string;side:'from'|'to';pointer:number;base:typeof h.present}|null=null;let selectedWire:string|null=null;let zoom=1;
  let pan:{pointer:number;x:number;y:number;sx:number;sy:number}|null=null,panMode=false;
- let portDrag:{id:string;portId:string;pointer:number;base:typeof h.present;x:number;y:number}|null=null,portEdit=false;let glyphDrag:{id:string;kind:"line"|"rect"|"ellipse";index?:number;side?:"start"|"end";pointer:number;base:typeof h.present;start:{x:number;y:number};clientX:number;clientY:number}|null=null,glyphEdit=false,glyphMove=false,glyphPoint=false;let h=history(),selected=new Set<string>(),drag:Drag|null=null,serial=0,from:Endpoint|null=null,connecting=false;
+ let portDrag:{id:string;portId:string;pointer:number;base:typeof h.present;x:number;y:number}|null=null,portEdit=false;let glyphDrag:{id:string;kind:"line"|"rect"|"ellipse"|"cubic";index?:number;side?:"start"|"end";pointer:number;base:typeof h.present;start:{x:number;y:number};clientX:number;clientY:number}|null=null,glyphEdit=false,glyphMove=false,glyphPoint=false;let h=history(),selected=new Set<string>(),drag:Drag|null=null,serial=0,from:Endpoint|null=null,connecting=false;
  let groupResize:{ids:string[];corner:'nw'|'ne'|'sw'|'se';start:Point;base:typeof h.present;pointer:number}|null=null;
  let resize:{id:string;handle:ResizeHandle;start:Point;base:typeof h.present;pointer:number}|null=null;
  let marquee:{start:Point;end:Point;prior:Set<string>;pointer:number}|null=null;
