@@ -1,3 +1,4 @@
+import {fitSaturationWorksheet} from '../../packages/app/worksheet-saturation-fit';
 import {fitQuadraticWorksheet} from '../../packages/app/worksheet-quadratic-fit';
 import {fitLinearWorksheet} from '../../packages/app/worksheet-linear-fit';
 import {renderPlot,type Curve} from '../../packages/chart/multi';
@@ -8,7 +9,7 @@ import type {Plot} from '../../packages/model/plot';
 import type {ParsedView} from '../../packages/model/dataset';
 import {searchSources,sourcePreview,sourceReferences} from '../../packages/app/source-management';
 
-interface Actions {fitWorksheet(id:string,sheet:number,x:number,y:number,degree:1|2):void;deriveWorksheet(id:string,sheet:number,formula:WorksheetFormula):void;plotWorksheet(id:string,sheet:number,x:number,ys:readonly number[]):void;select(id:string):void;rename(id:string,value:string):void;remove(id:string):void;removeBatch(ids:readonly string[]):void;clearHistory():void;undo():void;redo():void;download(id:string):void;replace(from:string,to:string):void}
+interface Actions {fitSaturation(id:string,sheet:number,x:number,y:number,min:number,max:number):void;fitWorksheet(id:string,sheet:number,x:number,y:number,degree:1|2):void;deriveWorksheet(id:string,sheet:number,formula:WorksheetFormula):void;plotWorksheet(id:string,sheet:number,x:number,ys:readonly number[]):void;select(id:string):void;rename(id:string,value:string):void;remove(id:string):void;removeBatch(ids:readonly string[]):void;clearHistory():void;undo():void;redo():void;download(id:string):void;replace(from:string,to:string):void}
 interface State {sources:readonly Source[];plots:readonly Plot[];active:string;usage:ReadonlyMap<string,number>;reason?:string;data?:ParsedView;sheet:number;canClearHistory:boolean;canUndo:boolean;canRedo:boolean;retainedCount:number;retainedBytes:number}
 function sizeLabel(bytes:number){return bytes<1024?`${bytes} B`:bytes<1048576?`${(bytes/1024).toFixed(1)} KiB`:`${(bytes/1048576).toFixed(2)} MiB`;}
 function el<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
@@ -91,6 +92,23 @@ export class SourceManager {
    }catch(e){fitChart.replaceChildren();residualChart.replaceChildren();fitStatistics.replaceChildren();fitStatus.textContent=String(e);}});
    const fitReady=()=>{fitButton.disabled=previewFit.disabled=fx.value===fy.value;fitChart.replaceChildren();residualChart.replaceChildren();fitStatistics.replaceChildren();fitStatus.textContent='';};fx.onchange=fy.onchange=degree.onchange=fitReady;fitReady();
    const fitFields=el('div');fitFields.className='tool-row';fitFields.append('X',fx,'Y',fy,'階數',degree,previewFit,fitButton);fit.append(fitFields,el('p','模型 y = a + bx 或 y = a + bx + cx²；只使用有效的 X/Y 成對數據。輸出原始資料、擬合值與殘差，不外推。'),fitStatus,fitStatistics,fitChart,residualChart);section.append(fit);
+   const nonlinear=el('details');nonlinear.append(el('summary','非線性飽和指數擬合'));
+   const nx=col('非線性擬合 X 欄'),ny=col('非線性擬合 Y 欄');ny.selectedIndex=Math.min(1,t.columns.length-1);
+   const low=el('input'),high=el('input');for(const [q,label] of [[low,'速率下限'],[high,'速率上限']] as const){q.type='number';q.step='any';q.setAttribute('aria-label',label);}
+   const observedX=t.rows.reduce((m,r)=>{const a=r[Number(nx.value)];return a!=null&&Number.isFinite(a)?Math.max(m,a):m;},0);
+   low.value=String(observedX>0?1e-4/observedX:1e-6);high.value=String(observedX>0?20/observedX:1);
+   const ns=el('p'),nc=el('div'),nr=el('div'),clear=()=>{ns.textContent='';nc.replaceChildren();nr.replaceChildren();};
+   const preview=button('預覽非線性擬合',()=>{clear();try{const x=Number(nx.value),y=Number(ny.value),q=fitSaturationWorksheet(t,x,y,low.valueAsNumber,high.valueAsNumber),n=t.columns.length,valid=q.rows.filter(r=>r[n]!=null&&r[n+1]!=null),base={xLabel:t.columns[x],yLabel:t.columns[y]};
+   const obs:Curve={...base,id:'observed',name:'原始數據',color:'#315d89',display:'points',symbol:'circle',points:valid.map(r=>({x:r[x]!,y:r[y]!}))};
+   const pred:Curve={...base,id:'model',name:'飽和指數模型',color:'#b45309',points:valid.map(r=>({x:r[x]!,y:r[n]!})).sort((a,b)=>a.x-b.x)};
+   const res:Curve={xLabel:t.columns[x],yLabel:'Residual',id:'residual',name:'殘差',color:'#16835d',display:'points',symbol:'circle',points:valid.map(r=>({x:r[x]!,y:r[n+1]!}))};
+   const plot=(id:string,title:string):Plot=>({id,title,kind:'xy',grid:'z',traces:[],markers:[]});
+   nc.innerHTML=renderPlot(plot('saturation-fit','飽和指數擬合'),[obs,pred]);nr.innerHTML=renderPlot(plot('saturation-residual','非線性殘差'),[res]);
+   ns.textContent='A = '+q.amplitude.toPrecision(10)+'；k = '+q.rate.toPrecision(10)+'；SSE = '+q.sse.toPrecision(9)+'；殘差 SD = '+(q.residualSD?.toPrecision(9)??'—')+'；有效 '+q.count+' 筆。'+(q.boundary?'速率落在搜尋邊界附近，請檢查界限與模型。':'有限範圍內的候選解，非全域最佳化證明。');
+   }catch(e){ns.textContent=String(e);}});
+   const create=button('建立非線性結果工作表',()=>this.actions.fitSaturation(f.id,s.sheet,Number(nx.value),Number(ny.value),low.valueAsNumber,high.valueAsNumber));
+   nx.onchange=ny.onchange=low.oninput=high.oninput=clear;
+   nonlinear.append(el('p','模型 y = A(1 − exp(−kx))；X ≥ 0、k > 0。最小化原始 Y 空間殘差平方和，不以對數轉換改變權重。請依 X 的單位設定速率搜尋界限。'),nx,ny,el('label','k 下限'),low,el('label','k 上限'),high,preview,create,ns,nc,nr);section.append(nonlinear);
    const count=50,total=Math.max(1,Math.ceil(t.rows.length/count));this.worksheetPage=Math.min(this.worksheetPage,total-1);
    const pager=el('div');pager.className='tool-row';const info=el('span');const wrap=el('div');wrap.className='source-table';wrap.tabIndex=0;
    const table=el('table'),head=el('thead'),hr=el('tr');hr.append(el('th','列'));for(const name of t.columns)hr.append(el('th',name));head.append(hr);const body=el('tbody');table.append(head,body);wrap.append(table);
