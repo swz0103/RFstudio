@@ -29,7 +29,7 @@ export function validateGlyphStyle(value:unknown):GlyphStyle{
  const checked=validateStyle({...defaultStyle,stroke:a.stroke,strokeWidth:a.strokeWidth,lineType:a.lineType,fill:a.fill,opacity:a.opacity});
  return {stroke:checked.stroke,strokeWidth:checked.strokeWidth,lineType:checked.lineType,fill:checked.fill,opacity:checked.opacity};
 }
-export type GlyphPrimitive=({kind:"line";x1:number;y1:number;x2:number;y2:number}|{kind:"rect"|"ellipse";x:number;y:number;width:number;height:number})&{style?:GlyphStyle};
+export type GlyphPrimitive=({kind:"line";x1:number;y1:number;x2:number;y2:number}|{kind:"cubic";x1:number;y1:number;cx1:number;cy1:number;cx2:number;cy2:number;x2:number;y2:number}|{kind:"rect"|"ellipse";x:number;y:number;width:number;height:number})&{style?:GlyphStyle};
 export type Shape = {id:string; kind:SymbolKind; x:number; y:number; width:number; height:number; label:string;style?:ShapeStyle;rotation?:number;flipX?:boolean;flipY?:boolean;groupId?:string;hidden?:boolean;locked?:boolean;layer?:string;ports?:Port[];glyph?:GlyphPrimitive[]};
 export type Endpoint = {shapeId:string; portId:string};
 export type WireStyle={stroke:string;strokeWidth:number;lineType:"solid"|"dash"|"dot";opacity:number;startArrow:boolean;endArrow:boolean;cornerRadius?:number};
@@ -53,6 +53,7 @@ export function validateGlyph(value:unknown):GlyphPrimitive[]{
   if(!p||typeof p!=="object")throw Error("Invalid glyph primitive");
   const style=p.style===undefined?{}:{style:validateGlyphStyle(p.style)};
   if(p.kind==="line"&&[p.x1,p.y1,p.x2,p.y2].every(coordinate)&&(p.x1!==p.x2||p.y1!==p.y2))return {kind:"line",x1:p.x1,y1:p.y1,x2:p.x2,y2:p.y2,...style};
+  if(p.kind==="cubic"&&[p.x1,p.y1,p.cx1,p.cy1,p.cx2,p.cy2,p.x2,p.y2].every(coordinate)&&([p.cx1,p.cx2,p.x2].some(x=>x!==p.x1)||[p.cy1,p.cy2,p.y2].some(y=>y!==p.y1)))return {kind:"cubic",x1:p.x1,y1:p.y1,cx1:p.cx1,cy1:p.cy1,cx2:p.cx2,cy2:p.cy2,x2:p.x2,y2:p.y2,...style};
   if((p.kind==="rect"||p.kind==="ellipse")&&[p.x,p.y,p.width,p.height].every(coordinate)&&p.width>0&&p.height>0&&p.x+p.width<=100&&p.y+p.height<=100)return {kind:p.kind,x:p.x,y:p.y,width:p.width,height:p.height,...style};
   throw Error("Invalid glyph geometry: use bounded numeric lines, rectangles or ellipses");
  });
@@ -95,6 +96,9 @@ export function moveGlyphPrimitive(d:Drawing,id:string,index:number,start:{x:num
   const tx=clamp(dx,-Math.min(p.x1,p.x2),100-Math.max(p.x1,p.x2)),ty=clamp(dy,-Math.min(p.y1,p.y2),100-Math.max(p.y1,p.y2));
   if(!tx&&!ty)return d;
   next={...p,x1:p.x1+tx,y1:p.y1+ty,x2:p.x2+tx,y2:p.y2+ty};
+ }else if(p.kind==="cubic"){
+  const tx=clamp(dx,-Math.min(p.x1,p.cx1,p.cx2,p.x2),100-Math.max(p.x1,p.cx1,p.cx2,p.x2)),ty=clamp(dy,-Math.min(p.y1,p.cy1,p.cy2,p.y2),100-Math.max(p.y1,p.cy1,p.cy2,p.y2));if(!tx&&!ty)return d;
+  next={...p,x1:p.x1+tx,y1:p.y1+ty,cx1:p.cx1+tx,cy1:p.cy1+ty,cx2:p.cx2+tx,cy2:p.cy2+ty,x2:p.x2+tx,y2:p.y2+ty};
  }else{
   const x=clamp(p.x+dx,0,100-p.width),y=clamp(p.y+dy,0,100-p.height);
   if(x===p.x&&y===p.y)return d;
@@ -116,6 +120,9 @@ export function resizeGlyphPrimitive(d:Drawing,id:string,index:number,side:"star
   const x=round(clamp((side==="start"?p.x1:p.x2)+dx,0,100)),y=round(clamp((side==="start"?p.y1:p.y2)+dy,0,100));
   next=side==="start"?{...p,x1:x,y1:y}:{...p,x2:x,y2:y};
   if(next.x1===next.x2&&next.y1===next.y2)return d;
+ }else if(p.kind==="cubic"){
+  const x=round(clamp((side==="start"?p.x1:p.x2)+dx,0,100)),y=round(clamp((side==="start"?p.y1:p.y2)+dy,0,100));
+  next=side==="start"?{...p,x1:x,y1:y}:{...p,x2:x,y2:y};
  }else{
   const right=p.x+p.width,bottom=p.y+p.height;
   const x=side==="start"?round(clamp(p.x+dx,0,Math.max(0,right-.001))):p.x;
@@ -529,4 +536,24 @@ export function deletePolylineVertex(d:Drawing,id:string,index:number):Drawing{
  const joined={...a,x2:b.x2,y2:b.y2};
  if(index===0)return setCustomGlyph(d,id,[...edges.slice(1,-1),joined]);
  return setCustomGlyph(d,id,[...edges.slice(0,prev),joined,...edges.slice(index+1)]);
+}
+
+/** True independent cubic Bézier object; all four controls are preserved
+ * in normalized glyph coordinates, including coincident endpoints. */
+export function addCubicPath(d:Drawing,id:string,points:readonly {x:number;y:number}[]):Drawing{
+ if(points.length!==4||points.some(p=>![p.x,p.y].every(v=>Number.isFinite(v)&&Math.abs(v)<=1e6)))throw Error('Cubic path requires four finite controls');
+ const x=Math.min(...points.map(p=>p.x)),y=Math.min(...points.map(p=>p.y)),width=Math.max(1,Math.max(...points.map(p=>p.x))-x),height=Math.max(1,Math.max(...points.map(p=>p.y))-y);
+ const [a,b,c,e]=points.map(p=>({x:(p.x-x)/width*100,y:(p.y-y)/height*100}));
+ return addShape(d,{id,kind:'block',x,y,width,height,label:'',ports:[],glyph:[{kind:'cubic',x1:a.x,y1:a.y,cx1:b.x,cy1:b.y,cx2:c.x,cy2:c.y,x2:e.x,y2:e.y}]});
+}
+export function vectorNodes(s:Shape):{points:{x:number;y:number}[];closed:boolean;cubic:boolean}|undefined{
+ const p=s.glyph?.[0];if(s.kind==='block'&&s.ports?.length===0&&s.glyph?.length===1&&p?.kind==='cubic')return {points:[{x:p.x1,y:p.y1},{x:p.cx1,y:p.cy1},{x:p.cx2,y:p.cy2},{x:p.x2,y:p.y2}],closed:false,cubic:true};
+ const q=polylineNodes(s);return q?{...q,cubic:false}:undefined;
+}
+export function editVectorNode(d:Drawing,id:string,index:number,p:{x:number;y:number}):Drawing{
+ const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);if(!s||!v||s.locked||s.hidden||!Number.isInteger(index)||index<0||index>=v.points.length||![p.x,p.y].every(n=>Number.isFinite(n)&&n>=0&&n<=100))throw Error('Invalid vector node');
+ if(!v.cubic)return editPolylineNode(d,id,index,p);
+ const old=s.glyph![0];if(old.kind!=='cubic')throw Error('Invalid cubic path');
+ const [a,b,c,e]=v.points.map((q,i)=>i===index?p:q);
+ return setCustomGlyph(d,id,[{...old,x1:a.x,y1:a.y,cx1:b.x,cy1:b.y,cx2:c.x,cy2:c.y,x2:e.x,y2:e.y}]);
 }

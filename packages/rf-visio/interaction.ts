@@ -32,6 +32,18 @@ export function hitGlyphPrimitive(d:Drawing,id:string,p:Point,tolerance:number):
   const x=(n:number)=>n*s.width/100,y=(n:number)=>n*s.height/100;
   if(g.kind==="line"){
    if(distance(x(g.x1),y(g.y1),x(g.x2),y(g.y2))<=radius)return i;
+  }else if(g.kind==="cubic"){
+   // Adaptive de Casteljau subdivision in world-scale local coordinates;
+   // flatness relative to the hit tolerance, bounded recursion.
+   const a={x:x(g.x1),y:y(g.y1)},b={x:x(g.cx1),y:y(g.cy1)},c={x:x(g.cx2),y:y(g.cy2)},e={x:x(g.x2),y:y(g.y2)};
+   const mid=(p:Point,q:Point)=>({x:(p.x+q.x)/2,y:(p.y+q.y)/2});
+   const hit=(a:Point,b:Point,c:Point,e:Point,depth:number):boolean=>{
+    if(q.x<Math.min(a.x,b.x,c.x,e.x)-radius||q.x>Math.max(a.x,b.x,c.x,e.x)+radius||q.y<Math.min(a.y,b.y,c.y,e.y)-radius||q.y>Math.max(a.y,b.y,c.y,e.y)+radius)return false;
+    const flat=Math.hypot(a.x-2*b.x+c.x,a.y-2*b.y+c.y)+Math.hypot(b.x-2*c.x+e.x,b.y-2*c.y+e.y);
+    if(depth>=14||flat<=Math.max(.001,radius/4))return distance(a.x,a.y,e.x,e.y)<=radius;
+    const ab=mid(a,b),bc=mid(b,c),ce=mid(c,e),abc=mid(ab,bc),bce=mid(bc,ce),m=mid(abc,bce);
+    return hit(a,ab,abc,m,depth+1)||hit(m,bce,ce,e,depth+1);
+   };if(hit(a,b,c,e,0))return i;
   }else{
    const left=x(g.x),top=y(g.y),w=x(g.width),h=y(g.height);
    const filled=(style?.fill??"none")!=="none";

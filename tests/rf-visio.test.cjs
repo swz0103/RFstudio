@@ -880,3 +880,16 @@ test('vector topology edit splits and rejoins an edge without losing closed path
  const last=insertPolylineVertex(d,'p',2);assert.deepEqual(deletePolylineVertex(last,'p',3),d);
  assert.throws(()=>deletePolylineVertex(d,'p',0));
 });
+
+test('true cubic path preserves independent controls, export geometry and document roundtrip',()=>{
+ const {addCubicPath,vectorNodes,editVectorNode}=require('../build/packages/rf-visio/drawing.js');
+ const {renderSvg}=require('../build/packages/rf-visio/svg.js');
+ const {parseDrawing}=require('../build/packages/rf-visio/editor.js');
+ const d=addCubicPath(emptyDrawing(),'c',[{x:0,y:0},{x:25,y:100},{x:75,y:100},{x:100,y:0}]);
+ assert.match(renderSvg(d),/M0 0 C25 100 75 100 100 0/);
+ const n=editVectorNode(d,'c',1,{x:40,y:80});
+ assert.deepEqual(vectorNodes(n.shapes[0]).points[1],{x:40,y:80});
+ assert.deepEqual(vectorNodes(d.shapes[0]).points[1],{x:25,y:100});
+ assert.match(renderSvg(n),/M0 0 C40 80 75 100 100 0/);
+ assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
+});

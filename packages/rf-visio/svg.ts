@@ -19,7 +19,7 @@ function customGlyph(value:unknown):string{
  return validateGlyph(value).map(p=>{
   const a=p.style,attrs=a?` stroke="${a.stroke}" stroke-width="${a.strokeWidth}" stroke-dasharray="${a.lineType==="dash"?"8 5":a.lineType==="dot"?"2 4":"none"}" opacity="${a.opacity}"`:"";
   const fill=a?` fill="${a.fill}"`:"";
-  return p.kind==="line"?`<path d="M${p.x1} ${p.y1} L${p.x2} ${p.y2}" fill="none"${attrs}/>`:p.kind==="rect"?`<rect x="${p.x}" y="${p.y}" width="${p.width}" height="${p.height}"${attrs}${fill}/>`:`<ellipse cx="${p.x+p.width/2}" cy="${p.y+p.height/2}" rx="${p.width/2}" ry="${p.height/2}"${attrs}${fill}/>`;
+  return p.kind==="line"?`<path d="M${p.x1} ${p.y1} L${p.x2} ${p.y2}" fill="none"${attrs}/>`:p.kind==="cubic"?`<path d="M${p.x1} ${p.y1} C${p.cx1} ${p.cy1} ${p.cx2} ${p.cy2} ${p.x2} ${p.y2}" fill="none"${attrs}/>`:p.kind==="rect"?`<rect x="${p.x}" y="${p.y}" width="${p.width}" height="${p.height}"${attrs}${fill}/>`:`<ellipse cx="${p.x+p.width/2}" cy="${p.y+p.height/2}" rx="${p.width/2}" ry="${p.height/2}"${attrs}${fill}/>`;
  }).join("");
 }
 function escapeXml(s:string):string {return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c] ?? c));}
