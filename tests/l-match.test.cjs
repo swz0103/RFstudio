@@ -42,3 +42,13 @@ test('intermediate impedance grid search evaluates observed band, retains exact-
  assert.ok(q.mid>=50&&q.mid<=200.00000000001);assert.ok(twoSectionReflection(q.candidate,z,1e9,50)<1e-8);
  assert.throws(()=>scanTwoSectionMatch(50,z,1e9,samples,2e9,3e9,-10,50,200));
 });
+
+test('two-section tolerance enumerates every independent corner, preserves invalid samples',()=>{
+ const {twoSectionTolerance,synthesizeTwoSectionMatch,twoSectionReflection}=require('../build/packages/rf-core/l-match.js');
+ const z={re:200,im:0},q=synthesizeTwoSectionMatch(50,z,1e9,100)[0],before=JSON.stringify(q),samples=[{hz:1e9,z},{hz:1.2e9,z},{hz:1.1e9}];
+ const t=twoSectionTolerance(q,samples,50,5);assert.equal(t.scenarios,17);
+ assert.equal(t.rows[0].nominal,twoSectionReflection(q,z,1e9,50));
+ for(const r of t.rows.slice(0,2)){assert.ok(r.best<=r.nominal&&r.nominal<=r.worst);}
+ assert.ok(Number.isNaN(t.rows[2].worst));assert.equal(JSON.stringify(q),before);
+ assert.equal(twoSectionTolerance(q,samples,50,0).scenarios,1);assert.throws(()=>twoSectionTolerance(q,samples,50,100));
+});

@@ -646,3 +646,16 @@ export function joinOpenVectors(d:Drawing,ids:readonly string[],newId:string):Dr
  const at=Math.min(d.shapes.indexOf(a),d.shapes.indexOf(b)),remaining=base.shapes.slice();remaining.splice(at,0,result);
  return {...d,shapes:remaining};
 }
+
+/** Split at an existing interior anchor, without changing either segment's
+ * local coordinates, transform, appearance or world-space geometry.
+ * Both new objects retain the original coordinate frame. */
+export function splitOpenVector(d:Drawing,id:string,index:number,newId:string):Drawing{
+ const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);
+ if(!s||!v||v.closed||s.locked||s.hidden||s.groupId||s.label||d.connectors.some(w=>w.from.shapeId===id||w.to.shapeId===id)||!newId||d.shapes.some(q=>q.id===newId))throw Error('Select an unlocked standalone open path');
+ if(!Number.isInteger(index)||index<=0||index>=v.points.length-1||v.cubic&&index%3!==0)throw Error('Select an interior anchor');
+ const segment=v.cubic?index/3:index;
+ const a={...s,glyph:validateGlyph(s.glyph!.slice(0,segment))},b={...s,id:newId,glyph:validateGlyph(s.glyph!.slice(segment))};
+ const shapes=d.shapes.flatMap(q=>q.id===id?[a,b]:[q]);
+ return {...d,shapes};
+}

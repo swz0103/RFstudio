@@ -984,3 +984,13 @@ test('join open cubic paths preserves original control geometry and reverses the
  for(const [i,p] of [...a,...b.slice().reverse()].entries()){const w=world[i<4?i:i+2];assert.ok(Math.hypot(p.x-w.x,p.y-w.y)<1e-8);}
  assert.equal(d.shapes.length,2);assert.throws(()=>joinOpenVectors({...d,shapes:[{...d.shapes[0],locked:true},d.shapes[1]]},['a','b'],'bad'));
 });
+
+test('split open vector retains exact transformed geometry, styles and original path',()=>{
+ const {addCubicPath,splitOpenVector,orientShapes,styleShapes}=require('../build/packages/rf-visio/drawing.js');
+ let d=addCubicPath(emptyDrawing(),'p',[{x:0,y:0},{x:10,y:30},{x:20,y:30},{x:30,y:0},{x:40,y:20},{x:50,y:20},{x:60,y:0}]);
+ d=styleShapes(orientShapes(d,['p'],'rotate',37),['p'],{stroke:'#315d89'});
+ const q=splitOpenVector(d,'p',3,'q');assert.equal(q.shapes.length,2);
+ assert.deepEqual(q.shapes.flatMap(s=>s.glyph),d.shapes[0].glyph);
+ for(const s of q.shapes){assert.equal(s.rotation,37);assert.deepEqual(s.style,d.shapes[0].style);assert.equal(s.width,d.shapes[0].width);}
+ assert.equal(d.shapes.length,1);assert.throws(()=>splitOpenVector(d,'p',1,'q'));
+});

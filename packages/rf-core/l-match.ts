@@ -85,3 +85,16 @@ export function scanTwoSectionMatch(z0:number,load:Complex,f:number,samples:read
  if(!best)throw Error('搜尋未取得有效候選');
  return {...best,evaluated,rejected,gridPoints:mids.length};
 }
+
+/** Deterministic independent component tolerance corners. Evaluates nominal
+ * and every +/- corner at each original sample, not a Monte Carlo yield
+ * estimate or proof of the worst case over the continuous tolerance box. */
+export function twoSectionTolerance(q:{first:LMatch;second:LMatch},samples:readonly {hz:number;z?:Complex}[],z0:number,percent:number){
+ if(!Number.isFinite(percent)||percent<0||percent>=100||!Number.isFinite(z0)||z0<=0)throw Error('容差須為 0 至小於 100%');
+ const parts=[q.first.series,q.first.shunt,q.second.series,q.second.shunt],active=parts.map((p,i)=>p.kind==='none'?-1:i).filter(i=>i>=0),nominal=parts.map(p=>p.value);
+ const count=percent===0?0:2**active.length;
+ if(samples.length*(count+1)>2_000_000)throw Error('容差分析容量超限，請縮小資料範圍');
+ const candidates=[q];for(let mask=0;mask<count;mask++){const values=nominal.slice();active.forEach((i,k)=>{values[i]*=1+((mask>>k)&1?1:-1)*percent/100;});candidates.push(tuneTwoSection(q,values));}
+ const rows=samples.map(({hz,z})=>{const values=candidates.map(c=>z?twoSectionReflection(c,z,hz,z0):NaN),valid=values.every(v=>Number.isFinite(v)&&v>=0);return {hz,nominal:values[0],best:valid?Math.min(...values):NaN,worst:valid?Math.max(...values):NaN};});
+ return {rows,scenarios:candidates.length};
+}
