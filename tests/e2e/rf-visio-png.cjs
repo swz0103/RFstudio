@@ -305,6 +305,36 @@ function metadata(png){
   assert.equal(await panel.locator('[data-glyphdraw]').getAttribute('aria-pressed'),'false');
   assert.equal(await panel.locator('[data-portedit]').getAttribute('aria-pressed'),'false');
   assert.equal(await canvas.locator('[data-glyph-highlight]').count(),0);
+  const {emptyDrawing,addCubicPath}=require('../../build/packages/rf-visio/drawing.js');
+  const cubic=addCubicPath(emptyDrawing(),'split-me',[{x:0,y:0},{x:20,y:100},{x:80,y:100},{x:100,y:0}]);
+  const open=panel.locator('input[accept=".rfdiagram"]:not([data-pageimportfile])');
+  async function reopenDrawing(drawing){
+   await open.setInputFiles({name:'curve.rfdiagram',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(drawing))});
+   const first=drawing.shapes[0].glyph[0];
+   const start='M'+first.x1+' '+first.y1+' C'+first.cx1+' '+first.cy1+' '+first.cx2+' '+first.cy2+' '+first.x2+' '+first.y2;
+   await canvas.locator('path[d="'+start+'"]').waitFor({state:'attached'});
+   await panel.locator('[data-all]').click();
+   await panel.getByLabel('向量節點',{exact:true}).waitFor({state:'visible'});
+  }
+  async function saveCurve(){
+   const [file]=await Promise.all([page.waitForEvent('download'),panel.locator('[data-save]').click()]);
+   return JSON.parse(await readFile(await file.path(),'utf8'));
+  }
+  await reopenDrawing(cubic);
+  const nodes=panel.getByLabel('向量節點',{exact:true});
+  const split=panel.getByRole('button',{name:'後方線段插入節點',exact:true});
+  await nodes.selectOption('1');assert.ok(await split.isDisabled());
+  await nodes.selectOption('3');assert.ok(await split.isDisabled());
+  await nodes.selectOption('0');await split.click();
+  assert.equal(await nodes.inputValue(),'3');
+  const splitDoc=await saveCurve(), [left,right]=splitDoc.shapes[0].glyph;
+  assert.deepEqual([left.x2,left.y2,right.x1,right.y1],[50,75,50,75]);
+  await panel.locator('[data-undo]').click();
+  assert.deepEqual(await saveCurve(),cubic);
+  await panel.locator('[data-redo]').click();
+  assert.deepEqual(await saveCurve(),splitDoc);
+  await reopenDrawing(splitDoc);
+  assert.equal(await nodes.locator('option').count(),7);
   assert.deepEqual(errors,[]);
   console.log('PASS: Visio PNG resolution/DPI, white/transparent background, clean-document export, invalid size refusal');
  }finally{await browser.close();}

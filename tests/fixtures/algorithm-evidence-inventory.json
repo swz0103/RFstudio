@@ -270,6 +270,18 @@
         "tests/reference_mature_calibration.py",
         "tools/verify_instrument_entries.py"
       ]
+    },
+    {
+      "family": "l-match",
+      "paths": [
+        "packages/rf-core/l-match.ts"
+      ],
+      "basis": "Single-frequency two-element L-network synthesis by series and shunt reactance; published QuickSmith 500 Ω to 50 Ω example.",
+      "evidence": [
+        "tests/l-match.test.cjs"
+      ],
+      "status": "published analytic example and synthetic boundary regression; unqualified",
+      "gap": "Ideal lumped elements only; no measured physical matching-network accuracy or component parasitics."
     }
   ]
 }

@@ -562,3 +562,18 @@ export function editVectorNode(d:Drawing,id:string,index:number,p:{x:number;y:nu
  const glyph=s.glyph!.map((old,i)=>{if(old.kind!=='cubic')throw Error('Invalid cubic path');const [a,b,c,e]=points.slice(3*i,3*i+4);return {...old,x1:a.x,y1:a.y,cx1:b.x,cy1:b.y,cx2:c.x,cy2:c.y,x2:e.x,y2:e.y};});
  return setCustomGlyph(d,id,glyph);
 }
+
+/** Subdivide the outgoing cubic at t=1/2 without changing its curve. */
+export function insertCubicAnchor(d:Drawing,id:string,index:number):Drawing{
+ const s=d.shapes.find(q=>q.id===id),path=s&&vectorNodes(s);
+ if(!s||s.locked||s.hidden||!path?.cubic||!Number.isInteger(index)||index<0||index%3!==0||index+3>=path.points.length||s.glyph!.length>=128)throw Error('Select an outgoing cubic anchor; path limit 128 segments');
+ const segment=index/3,edge=s.glyph![segment];
+ if(edge.kind!=='cubic')throw Error('Invalid cubic segment');
+ const [p0,p1,p2,p3]=path.points.slice(index,index+4);
+ const mid=(p:typeof p0,q:typeof p0)=>({x:(p.x+q.x)/2,y:(p.y+q.y)/2});
+ const a=mid(p0,p1),b=mid(p1,p2),c=mid(p2,p3),v=mid(a,b),w=mid(b,c),m=mid(v,w);
+ return setCustomGlyph(d,id,[...s.glyph!.slice(0,segment),
+  {...edge,cx1:a.x,cy1:a.y,cx2:v.x,cy2:v.y,x2:m.x,y2:m.y},
+  {...edge,x1:m.x,y1:m.y,cx1:w.x,cy1:w.y,cx2:c.x,cy2:c.y},
+  ...s.glyph!.slice(segment+1)]);
+}

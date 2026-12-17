@@ -906,3 +906,27 @@ test('multi-segment cubic shares adjacent anchors and remains editable after doc
  assert.deepEqual(vectorNodes(d.shapes[0]).points[3],{x:50,y:50});
  assert.throws(()=>addCubicPath(emptyDrawing(),'bad',[{x:0,y:0},{x:1,y:1},{x:2,y:2},{x:3,y:3},{x:4,y:4}]));
 });
+
+test('cubic midpoint insertion preserves the curve, another segment, and undo',()=>{
+ const {addCubicPath,insertCubicAnchor,vectorNodes,editVectorNode,setLocked,setVisibility}=require('../build/packages/rf-visio/drawing.js');
+ const controls=[{x:0,y:0},{x:20,y:100},{x:80,y:100},{x:100,y:0},{x:95,y:20},{x:90,y:40},{x:90,y:50}];
+ const d=addCubicPath(emptyDrawing(),'c',controls);
+ const q=insertCubicAnchor(d,'c',0);
+ const p=vectorNodes(q.shapes[0]).points;
+ assert.deepEqual(p.slice(0,7),[{x:0,y:0},{x:10,y:50},{x:30,y:75},{x:50,y:75},{x:70,y:75},{x:90,y:50},{x:100,y:0}]);
+ assert.deepEqual(q.shapes[0].glyph[2],d.shapes[0].glyph[1]);
+ const evalAxis=(v,t,k)=>((1-t)**3*v[0][k]+3*(1-t)**2*t*v[1][k]+3*(1-t)*t*t*v[2][k]+t**3*v[3][k]);
+ for(let i=0;i<=1000;i++){
+  const t=i/1000,start=t<=.5?0:3,local=t<=.5?2*t:2*t-1;
+  for(const axis of ['x','y']) assert.ok(Math.abs(evalAxis(controls,t,axis)-evalAxis(p.slice(start,start+4),local,axis))<1e-12);
+ }
+ const edited=editVectorNode(q,'c',3,{x:45,y:70}).shapes[0].glyph;
+ assert.deepEqual([edited[0].x2,edited[0].y2,edited[1].x1,edited[1].y1],[45,70,45,70]);
+ assert.deepEqual(parseDrawing(JSON.stringify(q)),q);
+ const h=apply(history(d),q);assert.deepEqual(undo(h).present,d);assert.deepEqual(redo(undo(h)).present,q);
+ for(const index of [1,2,6,-1,0.5])assert.throws(()=>insertCubicAnchor(d,'c',index));
+ assert.throws(()=>insertCubicAnchor(setLocked(d,['c'],true),'c',0));
+ assert.throws(()=>insertCubicAnchor(setVisibility(d,['c'],false),'c',0));
+ const capped=addCubicPath(emptyDrawing(),'c',Array.from({length:385},(_,i)=>({x:i%101,y:i%10})));
+ assert.throws(()=>insertCubicAnchor(capped,'c',0),/128/);
+});
