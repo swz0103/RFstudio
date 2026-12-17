@@ -282,6 +282,18 @@
       ],
       "status": "published analytic example and synthetic boundary regression; unqualified",
       "gap": "Ideal lumped elements only; no measured physical matching-network accuracy or component parasitics."
+    },
+    {
+      "family": "publication-figure",
+      "paths": [
+        "packages/chart/figure.ts"
+      ],
+      "basis": "SVG nested viewports with local unique plot identities; independent panels, aspect-preserving placement.",
+      "evidence": [
+        "tests/plot-figure.test.cjs"
+      ],
+      "status": "software layout regression; not an RF numerical qualification",
+      "gap": "Browser visual and publication-scale rendering verification remain separate."
     }
   ]
 }
