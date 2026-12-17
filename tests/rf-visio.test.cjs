@@ -941,3 +941,12 @@ test('smooth cubic joint aligns opposite handles and translates adjacent control
  for(const i of [2,3,4]){assert.ok(Math.abs(r[i].x-p[i].x-5)<1e-10);assert.ok(Math.abs(r[i].y-p[i].y-5)<1e-10);}
  assert.deepEqual(vectorNodes(d.shapes[0]).points[4],{x:70,y:50});
 });
+
+test('inverse cubic subdivision merges exactly and refuses modified geometry',()=>{
+ const {addCubicPath,insertCubicAnchor,mergeCubicAnchor,editVectorNode}=require('../build/packages/rf-visio/drawing.js');
+ const d=addCubicPath(emptyDrawing(),'c',[{x:0,y:0},{x:20,y:100},{x:80,y:100},{x:100,y:0}]),split=insertCubicAnchor(d,'c',0);
+ assert.deepEqual(mergeCubicAnchor(split,'c',3),d);
+ const edited=editVectorNode(split,'c',3,{x:50,y:70});
+ assert.throws(()=>mergeCubicAnchor(edited,'c',3),/without changing/);
+ assert.throws(()=>mergeCubicAnchor(split,'c',1));
+});

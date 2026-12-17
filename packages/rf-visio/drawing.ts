@@ -597,3 +597,19 @@ export function insertCubicAnchor(d:Drawing,id:string,index:number):Drawing{
   {...edge,x1:m.x,y1:m.y,cx1:w.x,cy1:w.y,cx2:c.x,cy2:c.y},
   ...s.glyph!.slice(segment+1)]);
 }
+
+/** Inverse of midpoint subdivision. Refuse arbitrary destructive merges:
+ * reconstruct the parent, subdivide again, compare all child controls. */
+export function mergeCubicAnchor(d:Drawing,id:string,index:number):Drawing{
+ const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);
+ if(!s||s.locked||s.hidden||!v?.cubic||!Number.isInteger(index)||index%3!==0||index<3||index+3>=v.points.length)throw Error('Select an interior cubic anchor');
+ const i=index/3,left=s.glyph![i-1],right=s.glyph![i];
+ if(left.kind!=='cubic'||right.kind!=='cubic'||JSON.stringify(left.style??null)!==JSON.stringify(right.style??null))throw Error('Adjacent cubic styles differ');
+ const [p0,l1,l2,m,r1,r2,p3]=v.points.slice(index-3,index+4);
+ const p1={x:2*l1.x-p0.x,y:2*l1.y-p0.y},p2={x:2*r2.x-p3.x,y:2*r2.y-p3.y};
+ const mid=(a:typeof p0,b:typeof p0)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+ const a=mid(p0,p1),b=mid(p1,p2),c=mid(p2,p3),u=mid(a,b),w=mid(b,c),center=mid(u,w);
+ const same=(a:typeof p0,b:typeof p0)=>Math.hypot(a.x-b.x,a.y-b.y)<=1e-9;
+ if(![p1,p2].every(q=>q.x>=0&&q.x<=100&&q.y>=0&&q.y<=100)||!same(a,l1)||!same(u,l2)||!same(center,m)||!same(w,r1)||!same(c,r2))throw Error('Cannot merge without changing curve geometry; undo subdivision or retain the anchor');
+ return setCustomGlyph(d,id,[...s.glyph!.slice(0,i-1),{...left,cx1:p1.x,cy1:p1.y,cx2:p2.x,cy2:p2.y,x2:p3.x,y2:p3.y},...s.glyph!.slice(i+1)]);
+}
