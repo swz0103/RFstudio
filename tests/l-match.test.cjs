@@ -33,3 +33,12 @@ test('two-section tuning preserves original synthesis and topology, rejects inva
  assert.equal(adjusted.first.order,q.first.order);assert.ok(twoSectionReflection(adjusted,{re:200,im:0},1e9,50)>1e-4);
  assert.equal(JSON.stringify(q),before);assert.throws(()=>tuneTwoSection(q,[0,...values.slice(1)]));
 });
+
+test('intermediate impedance grid search evaluates observed band, retains exact-zero and missing samples',()=>{
+ const {scanTwoSectionMatch,twoSectionReflection}=require('../build/packages/rf-core/l-match.js');
+ const z={re:200,im:0},samples=[{hz:8e8,z},{hz:1e9,z},{hz:1.2e9,z},{hz:1.1e9}];
+ const q=scanTwoSectionMatch(50,z,1e9,samples,8e8,1.2e9,-10,50,200);
+ assert.equal(q.gridPoints,17);assert.equal(q.band.total,4);assert.equal(q.band.valid,3);assert.ok(q.band.pass<=3);
+ assert.ok(q.mid>=50&&q.mid<=200.00000000001);assert.ok(twoSectionReflection(q.candidate,z,1e9,50)<1e-8);
+ assert.throws(()=>scanTwoSectionMatch(50,z,1e9,samples,2e9,3e9,-10,50,200));
+});

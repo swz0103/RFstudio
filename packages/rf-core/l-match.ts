@@ -65,3 +65,23 @@ export function tuneTwoSection(q:{first:LMatch;second:LMatch},values:readonly nu
  const edit=(v:Element,n:number):Element=>{if(!Number.isFinite(n)||(v.kind==='none'?n!==0:n<=0))throw Error('有效元件值須為正數；略過元件須為零');return {...v,value:n};};
  return {first:{...q.first,series:edit(q.first.series,values[0]),shunt:edit(q.first.shunt,values[1])},second:{...q.second,series:edit(q.second.series,values[2]),shunt:edit(q.second.shunt,values[3])}};
 }
+
+/** Bounded, deterministic grid search over real intermediate impedances.
+ * Uses original load samples and the existing exact single-frequency synthesis.
+ * Optimize only observed points, never claim continuous or global optimum. */
+export function scanTwoSectionMatch(z0:number,load:Complex,f:number,samples:readonly {hz:number;z?:Complex}[],bandMin:number,bandMax:number,threshold:number,midMin:number,midMax:number){
+ matchBandSummary([],bandMin,bandMax,threshold);
+ if(![midMin,midMax].every(Number.isFinite)||midMin<=0||midMax<midMin)throw Error('無效中間阻抗搜尋範圍');
+ const band=samples.filter(s=>Number.isFinite(s.hz)&&s.hz>=bandMin&&s.hz<=bandMax);
+ if(!band.length)throw Error('指定頻帶沒有取樣點');
+ const mids=midMin===midMax?[midMin]:Array.from({length:17},(_,i)=>Math.exp(Math.log(midMin)+(Math.log(midMax)-Math.log(midMin))*i/16));
+ // At most 16 topology combinations per intermediate impedance.
+ if(band.length*mids.length*16>2_000_000)throw Error('搜尋容量超限，請縮小評估頻帶；不自動略過資料點');
+ let best:{mid:number;candidate:{first:LMatch;second:LMatch};band:ReturnType<typeof matchBandSummary>}|undefined,evaluated=0,rejected=0;
+ for(const mid of mids){let candidates:ReturnType<typeof synthesizeTwoSectionMatch>;try{candidates=synthesizeTwoSectionMatch(z0,load,f,mid);}catch{rejected++;continue;}
+ for(const candidate of candidates){const m=matchBandSummary(band.map(s=>({hz:s.hz,reflection:s.z?twoSectionReflection(candidate,s.z,s.hz,z0):NaN})),bandMin,bandMax,threshold);evaluated++;
+ if(!m.valid)continue;
+ if(!best||m.pass>best.band.pass||(m.pass===best.band.pass&&(m.valid>best.band.valid||(m.valid===best.band.valid&&(m.worstDb??Infinity)<(best.band.worstDb??Infinity)))))best={mid,candidate,band:m};}}
+ if(!best)throw Error('搜尋未取得有效候選');
+ return {...best,evaluated,rejected,gridPoints:mids.length};
+}
