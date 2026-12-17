@@ -39,7 +39,7 @@ export function renderPlot(p:Plot,curves:Curve[],interactive=false):string{
   const local=selected.map(c=>({...c,points:c.points.filter(q=>Number.isFinite(q.x)&&q.x>=inset.min&&q.x<=inset.max)}));
   const inside=viewport(sub,local);
   for(const key of ['left','right'] as const){if(key==='right'&&!inside.dual)continue;const scale=settings[key].scale,[a,b]=inside[key],min=scale==='log'?10**a:a,max=scale==='log'?10**b:b;if(Number.isFinite(min)&&Number.isFinite(max)&&min<max&&(scale!=='log'||min>0))settings[key]={scale,min,max};}
-  if(inset.left)settings.left={...settings.left,...inset.left};
+  if(inset.left)settings.left={...settings.left,...inset.left};if(inset.right)settings.right={...settings.right,...inset.right};
   const iw=(w-l-r)*.48,ih=(h-t-b)*.47,ix=inset.position.endsWith('right')?w-r-iw-8:l+8,iy=inset.position.startsWith('bottom')?h-b-ih-8:t+8;
   const nested=renderPlot(sub,selected,false).replace('<svg ',`<svg x="${ix}" y="${iy}" width="${iw}" height="${ih}" overflow="hidden" `);
   body+=`<g data-inset="true">${nested}<rect x="${ix}" y="${iy}" width="${iw}" height="${ih}" fill="none" stroke="${appearance.axisColor}"/></g>`;
