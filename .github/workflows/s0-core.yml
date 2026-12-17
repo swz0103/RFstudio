@@ -72,6 +72,9 @@ jobs:
           if [ "$BASE" = c0ce6f117a3b81ffe967d210da7702c176e33add ]; then BASE=459127f6af8ea40719437283a7b0b1b53bb3d98b; fi
           # Visio layer summary intermediate revision had an unused import; compare the fixed slice against the previous buildable commit.
           if [ "$BASE" = 351466483f14895d8cf12170be00e0877bf4c220 ]; then BASE=60ff961cf8ac3f0b6de93bbbf7003e413201744c; fi
+          # Cal Kit CSV intermediate revision has a verified strict TS type error.
+          # Compare the entire repaired slice against its last buildable parent.
+          if [ "$BASE" = ed184c4eb08a2373f93c97a40b03075392dee816 ] || [ "$BASE" = 3ac19415f138875e2aa9ee133cde2a74b5da6867 ]; then BASE=6bb03efa96e9dfc4c488e22a7c8bfdbc30d19b5e; fi
           git worktree add --detach "$RUNNER_TEMP/rfstudio-perf-parent" "$BASE"
           (cd "$RUNNER_TEMP/rfstudio-perf-parent" && npm ci && npm run build)
           RF_PERF_BASELINE_SHA="$BASE" RF_PERF_BASELINE_BUILD="$RUNNER_TEMP/rfstudio-perf-parent/build" node tests/benchmark-regression.cjs
