@@ -22,6 +22,21 @@ with sync_playwright() as pw:
     assert page.locator('#kitMax').input_value()=='7'
     page.locator('#kitMin').fill('3');page.locator('#kitMin').dispatch_event('change')
     source.select_option(ids[0]);assert page.locator('#kitMin').input_value()=='2'
+    # Direct candidate calculations are accessible without attestation;
+    # assignment remains prohibited. This is a synthetic UI contract only.
+    assert not page.locator('#kitKnown').is_checked()
+    assert page.locator('#kitDirectFit').is_enabled()
+    assert page.locator('#kitFit').is_disabled()
+    assert page.locator('#kitAssign').is_disabled()
+    page.locator('#kitDirectFit').click()
+    page.wait_for_function("document.querySelector('#kitStatus').textContent.includes('瀏覽器候選模型')")
+    assert page.locator('#kitAssign').is_disabled()
+    with page.expect_download() as downloaded:page.locator('#kitExport').click()
+    candidate=json.loads(Path(downloaded.value.path()).read_text(encoding='utf-8'))
+    assert candidate['bandValidation']['characterizedStandardConfirmed'] is False
+    assert candidate['bandValidation']['modelValidBandHz'] is None
+    assert candidate['bandValidation']['independentPhysicalValidation']=='NOT_ESTABLISHED'
+    assert candidate['bandValidation']['requestedFitBandHz']==dict(minHz=2e9,maxHz=6e9)
     page.locator('#kitKnown').check()
     for key,value in [('kitDelay','0'),('kitLoss','0'),('kitZ0','50'),('kitOrder','0')]:page.locator('#'+key).fill(value)
     page.locator('#kitFit').click()
