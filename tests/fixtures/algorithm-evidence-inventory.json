@@ -302,13 +302,14 @@
       ],
       "basis": [
         "Cooley-Tukey radix-2 FFT and Bluestein chirp convolution",
-        "SciPy FFT and periodogram conventions; periodic Hann coherent gain and window energy normalization"
+        "SciPy FFT and periodogram conventions; periodic Hann coherent gain and window energy normalization",
+        "Welch averaged modified periodograms, independent segment mean removal and explicit overlap"
       ],
       "evidence": [
         "tests/worksheet-spectrum.test.cjs"
       ],
       "status": "independent SciPy numerical comparison using NIST Misra1a observed records; not RF physical qualification",
-      "gap": "PSD is a single periodogram, not Welch averaging; physical time series needs known sample units."
+      "gap": "Welch mean and single periodogram supported; physical time series needs known sample units. No confidence interval or median averaging."
     }
   ]
 }

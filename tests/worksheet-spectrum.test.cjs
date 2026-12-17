@@ -31,3 +31,10 @@ test('SciPy periodogram of NIST observed volume records, periodic Hann and const
  q.rows.forEach((r,i)=>near(r[5],expected[i],Math.max(1e-8,expected[i]*1e-7)));
  near(q.enbw,1.5/14);assert.equal(q.missing,0);
 });
+
+test('Welch agrees with scipy.signal.welch on NIST Misra1a observed records',()=>{
+ const {worksheetWelch}=require('../build/packages/app/worksheet-spectrum.js');
+ const y=[10.07,14.73,17.94,23.93,29.61,35.18,40.02,44.82,50.76,55.05,61.01,66.40,75.47,81.78],t={columns:['record','volume'],rows:y.map((v,i)=>[i,v])};
+ const expected=[23.999794444444557,125.88381111111117,5.130748148148139,.2242129629629622],q=worksheetWelch(t,0,1,'hann',true,6,3);assert.equal(q.segments,3);assert.equal(q.unusedTail,2);q.rows.forEach((r,i)=>{near(r[0],i/6,1e-12);near(r[1],expected[i],1e-10);});
+ const rect=worksheetWelch(t,0,1,'rectangular',true,6,3);rect.rows.forEach((r,i)=>near(r[1],[0,321.405,111.53131111111111,41.31613333333334][i],1e-10));assert.throws(()=>worksheetWelch(t,0,1,'hann',true,6,6));
+});

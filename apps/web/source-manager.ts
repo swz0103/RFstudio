@@ -1,4 +1,4 @@
-import {worksheetSpectrum,type SpectrumWindow} from '../../packages/app/worksheet-spectrum';
+import {worksheetSpectrum,worksheetWelch,type SpectrumWindow} from '../../packages/app/worksheet-spectrum';
 import {fitSaturationWorksheet} from '../../packages/app/worksheet-saturation-fit';
 import {fitQuadraticWorksheet} from '../../packages/app/worksheet-quadratic-fit';
 import {fitLinearWorksheet} from '../../packages/app/worksheet-linear-fit';
@@ -10,7 +10,7 @@ import type {Plot} from '../../packages/model/plot';
 import type {ParsedView} from '../../packages/model/dataset';
 import {searchSources,sourcePreview,sourceReferences} from '../../packages/app/source-management';
 
-interface Actions {spectrum(id:string,sheet:number,x:number,y:number,window:SpectrumWindow,demean:boolean):void;fitSaturation(id:string,sheet:number,x:number,y:number,min:number,max:number):void;fitWorksheet(id:string,sheet:number,x:number,y:number,degree:1|2):void;deriveWorksheet(id:string,sheet:number,formula:WorksheetFormula):void;plotWorksheet(id:string,sheet:number,x:number,ys:readonly number[]):void;select(id:string):void;rename(id:string,value:string):void;remove(id:string):void;removeBatch(ids:readonly string[]):void;clearHistory():void;undo():void;redo():void;download(id:string):void;replace(from:string,to:string):void}
+interface Actions {welch(id:string,sheet:number,x:number,y:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number):void;spectrum(id:string,sheet:number,x:number,y:number,window:SpectrumWindow,demean:boolean):void;fitSaturation(id:string,sheet:number,x:number,y:number,min:number,max:number):void;fitWorksheet(id:string,sheet:number,x:number,y:number,degree:1|2):void;deriveWorksheet(id:string,sheet:number,formula:WorksheetFormula):void;plotWorksheet(id:string,sheet:number,x:number,ys:readonly number[]):void;select(id:string):void;rename(id:string,value:string):void;remove(id:string):void;removeBatch(ids:readonly string[]):void;clearHistory():void;undo():void;redo():void;download(id:string):void;replace(from:string,to:string):void}
 interface State {sources:readonly Source[];plots:readonly Plot[];active:string;usage:ReadonlyMap<string,number>;reason?:string;data?:ParsedView;sheet:number;canClearHistory:boolean;canUndo:boolean;canRedo:boolean;retainedCount:number;retainedBytes:number}
 function sizeLabel(bytes:number){return bytes<1024?`${bytes} B`:bytes<1048576?`${(bytes/1024).toFixed(1)} KiB`:`${(bytes/1048576).toFixed(2)} MiB`;}
 function el<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
@@ -127,6 +127,16 @@ export class SourceManager {
    const fftCreate=button('建立 FFT 頻譜工作表',()=>{const a=args();this.actions.spectrum(f.id,s.sheet,a.x,a.y,a.window,a.demean);});
    sx.onchange=sy.onchange=window.onchange=demean.onchange=metric.onchange=fftClear;
    fft.append(el('p','X 必須等間距、嚴格遞增；所有 X/Y 必須有效。不插值、不補零、不移除資料列。頻率單位為 X 單位的倒數（X 為秒時才是 Hz）。輸出未正規化複數 DFT、單邊峰值振幅、相位與 periodogram PSD；相位以首筆樣本為基準。PSD 使用視窗平方和正規化，非振幅平方。'),sx,sy,window,metric,dLabel,fftPreview,fftCreate,fftStatus,fftChart);section.append(fft);
+   const welch=el('details');welch.append(el('summary','Welch 平均功率頻譜'));
+   const wx=col('Welch X 欄'),wy=col('Welch Y 欄');wy.selectedIndex=Math.min(1,t.columns.length-1);
+   const ww=el('select');ww.setAttribute('aria-label','Welch 視窗');for(const [v,label] of [['hann','Hann 窗'],['rectangular','矩形窗']]){const opt=el('option',label);opt.value=v;ww.append(opt);}
+   const wl=el('input'),wo=el('input');for(const [q,label] of [[wl,'Welch 區段樣本數'],[wo,'Welch 重疊樣本數']] as const){q.type='number';q.step='1';q.setAttribute('aria-label',label);}wl.value=String(Math.min(256,t.rows.length));wo.value=String(Math.floor(Number(wl.value)/2));
+   const wd=el('input');wd.type='checkbox';wd.checked=true;const wdl=el('label');wdl.append(wd,'每區段扣除平均值');
+   const ws=el('p'),wc=el('div'),clearW=()=>{ws.textContent='';wc.replaceChildren();};
+   const wa=()=>({x:Number(wx.value),y:Number(wy.value),window:ww.value as SpectrumWindow,demean:wd.checked,length:wl.valueAsNumber,overlap:wo.valueAsNumber});
+   const wp=button('預覽 Welch PSD',()=>{clearW();try{const a=wa(),q=worksheetWelch(t,a.x,a.y,a.window,a.demean,a.length,a.overlap),p:Plot={id:'worksheet-welch',title:'Welch 平均功率頻譜密度',kind:'xy',grid:'z',traces:[],markers:[]};const curve:Curve={id:'welch',name:'PSD',color:'#315d89',xLabel:q.columns[0],yLabel:q.columns[1],points:q.rows.map(r=>({x:r[0],y:r[1]}))};wc.innerHTML=renderPlot(p,[curve]);ws.textContent=q.segments+' 個完整區段；尾端未使用 '+q.unusedTail+' 筆；頻率間距 '+q.resolution.toPrecision(8)+'；ENBW '+q.enbw.toPrecision(8)+'。';}catch(e){ws.textContent=String(e);}});
+   const wcreate=button('建立 Welch PSD 工作表',()=>{const a=wa();this.actions.welch(f.id,s.sheet,a.x,a.y,a.window,a.demean,a.length,a.overlap);});
+   wx.onchange=wy.onchange=ww.onchange=wd.onchange=wl.oninput=wo.oninput=clearW;welch.append(el('p','完整等間距資料；固定長度區段、指定重疊、單邊 PSD 算術平均。未滿區段的尾端明確列出，不補零。'),wx,wy,ww,el('label','區段樣本數'),wl,el('label','重疊樣本數'),wo,wdl,wp,wcreate,ws,wc);section.append(welch);
    const count=50,total=Math.max(1,Math.ceil(t.rows.length/count));this.worksheetPage=Math.min(this.worksheetPage,total-1);
    const pager=el('div');pager.className='tool-row';const info=el('span');const wrap=el('div');wrap.className='source-table';wrap.tabIndex=0;
    const table=el('table'),head=el('thead'),hr=el('tr');hr.append(el('th','列'));for(const name of t.columns)hr.append(el('th',name));head.append(hr);const body=el('tbody');table.append(head,body);wrap.append(table);

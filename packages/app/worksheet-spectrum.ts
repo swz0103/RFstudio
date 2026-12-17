@@ -53,3 +53,16 @@ export function worksheetSpectrum(t:DatasetView,x:number,y:number,window:Spectru
  }
  return {columns:['Frequency (1 / '+t.columns[x]+')','DFT real ['+t.columns[y]+']','DFT imag ['+t.columns[y]+']','Peak amplitude ['+t.columns[y]+']','Phase (deg)','PSD ['+t.columns[y]+'² / (1 / '+t.columns[x]+')]'],rows,missing:0,count:n,spacing:dt,resolution,coherentGain:weight/n,enbw:energy/(weight*weight*dt)};
 }
+
+/** Welch mean of one-sided periodograms; complete segments only, no padding.
+ * Detrend each segment independently; same FFT and window-energy convention
+ * as worksheetSpectrum. Reference scipy.signal.welch, average='mean'. */
+export function worksheetWelch(t:DatasetView,x:number,y:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number){
+ const n=t.rows.length;if(!Number.isSafeInteger(length)||!Number.isSafeInteger(overlap)||length<2||length>n||overlap<0||overlap>=length)throw Error('無效區段長度或重疊點數');
+ const checked=worksheetSpectrum(t,x,y,window,false),step=length-overlap,segments=1+Math.floor((n-length)/step);
+ if(segments*length>2_000_000)throw Error('Welch 分段運算容量超限');
+ const bins=Math.floor(length/2)+1,mean=new Float64Array(bins);let enbw=0,resolution=0;
+ for(let i=0;i<segments;i++){const start=i*step,q=worksheetSpectrum({...t,rows:t.rows.slice(start,start+length)},x,y,window,demean);enbw=q.enbw;resolution=1/(length*checked.spacing);for(let k=0;k<bins;k++){const p=q.rows[k][5]!;mean[k]+=(p-mean[k])/(i+1);}}
+ const rows=Array.from(mean,(v,k)=>[k*resolution,v]);if(rows.some(r=>r.some(v=>!Number.isFinite(v))))throw Error('Welch 結果超出可表示範圍');
+ return {columns:[checked.columns[0],checked.columns[5]],rows,missing:0,count:n,segments,length,overlap,unusedTail:n-((segments-1)*step+length),resolution,enbw};
+}

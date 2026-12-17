@@ -1028,3 +1028,10 @@ test('convex difference partitions a contained polygon hole into disjoint pieces
  const disjoint=addPolyline(d,'c',rect(200,200,30,30),true),r=intersectConvexVectors(disjoint,['a','c'],'copy',true);
  assert.equal(r.shapes.length,4);assert.ok(Math.abs(area(r.shapes[3])-10000)<1e-8);
 });
+
+test('convex union partitions conserve area including disjoint and contained cases',()=>{
+ const {addPolyline,unionConvexVectors,vectorNodes,transformPoint}=require('../build/packages/rf-visio/drawing.js');
+ const rect=(x,y,w,h)=>[{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}];
+ const area=s=>{const p=vectorNodes(s).points.map(v=>transformPoint(s,v.x*s.width/100,v.y*s.height/100));return Math.abs(p.reduce((a,v,i)=>{const w=p[(i+1)%p.length];return a+v.x*w.y-v.y*w.x;},0))/2;};
+ for(const [x,y,w,h,expected] of [[50,25,100,100,16250],[20,20,20,20,10000],[200,0,50,50,12500]]){let d=addPolyline(emptyDrawing(),'a',rect(0,0,100,100),true);d=addPolyline(d,'b',rect(x,y,w,h),true);const q=unionConvexVectors(d,['a','b'],'u');assert.deepEqual(q.shapes.slice(0,2),d.shapes);assert.ok(Math.abs(q.shapes.slice(2).reduce((a,s)=>a+area(s),0)-expected)<1e-6);}
+});
