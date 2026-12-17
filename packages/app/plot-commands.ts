@@ -4,8 +4,8 @@ import {appendMarker,markerNumbers,type Marker} from '../model/marker';
 import {validateProjectionVersion,type ProjectionVersion} from '../model/projection-version';
 
 type Trace=Plot['traces'][number];
-export type PlotPatch=Partial<Pick<Plot,'title'|'kind'|'grid'|'settings'|'tile'|'aspectRatio'|'inset'|'insets'>>;
-const plotPatchKeys=new Set(['title','kind','grid','settings','tile','aspectRatio','inset','insets']);
+export type PlotPatch=Partial<Pick<Plot,'title'|'kind'|'grid'|'settings'|'tile'|'aspectRatio'|'inset'|'insets'|'figure'>>;
+const plotPatchKeys=new Set(['title','kind','grid','settings','tile','aspectRatio','inset','insets','figure']);
 export type TracePatch=Partial<Pick<Trace,'name'|'color'|'axis'|'hidden'|'width'|'dash'|'display'|'symbol'|'pointSize'|'pointCount'>>;
 const tracePatchKeys=new Set(['name','color','axis','hidden','width','dash','display','symbol','pointSize','pointCount']);
 
@@ -49,9 +49,9 @@ export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Pl
   case 'add':ensureNew(command.plot.id);plots.push(structuredClone(command.plot));return plots;
   case 'duplicate':{
    const i=locate(command.id);ensureNew(command.newId);
-   const p=structuredClone(plots[i]);p.id=command.newId;delete p.xLink;p.title+=' 副本';plots.push(p);return plots;
+   const p=structuredClone(plots[i]);p.id=command.newId;delete p.xLink;delete p.figure;p.title+=' 副本';plots.push(p);return plots;
   }
-  case 'remove':plots.splice(locate(command.id),1);return plots;
+  case 'remove':plots.splice(locate(command.id),1);for(const p of plots){if(!p.figure)continue;p.figure.plotIds=p.figure.plotIds.filter(id=>id!==command.id);if(!p.figure.plotIds.length)delete p.figure;}return plots;
   case 'move':
    locate(command.id);if(command.direction!==-1&&command.direction!==1)throw Error('圖表排序方向錯誤');
    return movePlot(plots,command.id,command.direction);
@@ -77,7 +77,7 @@ export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Pl
     if(axis.min===undefined||axis.max===undefined){for(const q of plots)if(q.xLink===group)delete q.xLink;}
     else for(const q of plots)if(q.id!==p.id&&q.xLink===group&&q.kind==='xy'){const settings=structuredClone(q.settings??defaults());settings.x=structuredClone(axis);validateSettings(settings);q.settings=settings;}
    }
-   for(const k of ['settings','tile','aspectRatio','inset','insets'] as const)if(p[k]===undefined)delete p[k];
+   for(const k of ['settings','tile','aspectRatio','inset','insets','figure'] as const)if(p[k]===undefined)delete p[k];
    return plots;
   }
   case 'trace-add':{
