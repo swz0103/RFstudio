@@ -26,7 +26,8 @@ function realDft(x:Float64Array){
  return {re,im};
 }
 /** Real-valued one-sided peak amplitude; periodic Hann coherent gain.
- * No interpolation, missing-row removal, external padding, or PSD claim. */
+ * One-sided periodogram density uses sum(w²), not coherent gain.
+ * No interpolation, missing-row removal or external signal padding. */
 export function worksheetSpectrum(t:DatasetView,x:number,y:number,window:SpectrumWindow,demean=false){
  if(![x,y].every(i=>Number.isSafeInteger(i)&&i>=0&&i<t.columns.length)||x===y)throw Error('請選擇不同 X/Y 欄位');
  if(!['rectangular','hann'].includes(window)||typeof demean!=='boolean')throw Error('無效 FFT 設定');
@@ -39,12 +40,16 @@ export function worksheetSpectrum(t:DatasetView,x:number,y:number,window:Spectru
  const resolution=1/(n*dt);if(!Number.isFinite(resolution)||resolution<=0)throw Error('無效頻率間距');
  const scale=ys.reduce((m,v)=>Math.max(m,Math.abs(v)),0)||1;
  const mean=demean?ys.reduce((s,v)=>s+v/scale/n,0):0;
- let weight=0;const data=Float64Array.from(ys,(v,i)=>{const w=window==='hann'?.5-.5*Math.cos(2*Math.PI*i/n):1;weight+=w;return (v/scale-mean)*w;});
+ let weight=0,energy=0;const data=Float64Array.from(ys,(v,i)=>{const w=window==='hann'?.5-.5*Math.cos(2*Math.PI*i/n):1;weight+=w;energy+=w*w;return (v/scale-mean)*w;});
  const {re,im}=realDft(data),rows:(number|null)[][]=[];
  for(let k=0;k<=Math.floor(n/2);k++){
   const r=re[k]*scale,v=k===0||n%2===0&&k===n/2?0:im[k]*scale,m=Math.hypot(re[k],k===0||n%2===0&&k===n/2?0:im[k]),factor=k===0||n%2===0&&k===n/2?1:2,amp=(factor*m/weight)*scale,frequency=k*resolution,phase=m===0?null:Math.atan2(v,r)*180/Math.PI;
   if(![r,v,amp,frequency].every(Number.isFinite)||phase!==null&&!Number.isFinite(phase))throw Error('FFT 結果超出可表示範圍');
-  rows.push([frequency,r,v,amp,phase]);
+  // Standard one-sided periodogram: |DFT|²/(Fs * sum(w²)),
+  // doubled only for positive bins other than the Nyquist endpoint.
+  const density=(m*scale)**2*(dt/energy)*factor;
+  if(!Number.isFinite(density))throw Error('PSD 超出可表示範圍');
+  rows.push([frequency,r,v,amp,phase,density]);
  }
- return {columns:['Frequency (1 / '+t.columns[x]+')','DFT real ['+t.columns[y]+']','DFT imag ['+t.columns[y]+']','Peak amplitude ['+t.columns[y]+']','Phase (deg)'],rows,count:n,spacing:dt,resolution,coherentGain:weight/n};
+ return {columns:['Frequency (1 / '+t.columns[x]+')','DFT real ['+t.columns[y]+']','DFT imag ['+t.columns[y]+']','Peak amplitude ['+t.columns[y]+']','Phase (deg)','PSD ['+t.columns[y]+'² / (1 / '+t.columns[x]+')]'],rows,missing:0,count:n,spacing:dt,resolution,coherentGain:weight/n,enbw:energy/(weight*weight*dt)};
 }

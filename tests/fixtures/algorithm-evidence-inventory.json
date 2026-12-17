@@ -294,6 +294,21 @@
       ],
       "status": "software layout regression; not an RF numerical qualification",
       "gap": "Browser visual and publication-scale rendering verification remain separate."
+    },
+    {
+      "family": "worksheet-spectrum",
+      "paths": [
+        "packages/app/worksheet-spectrum.ts"
+      ],
+      "basis": [
+        "Cooley-Tukey radix-2 FFT and Bluestein chirp convolution",
+        "SciPy FFT and periodogram conventions; periodic Hann coherent gain and window energy normalization"
+      ],
+      "evidence": [
+        "tests/worksheet-spectrum.test.cjs"
+      ],
+      "status": "independent SciPy numerical comparison using NIST Misra1a observed records; not RF physical qualification",
+      "gap": "PSD is a single periodogram, not Welch averaging; physical time series needs known sample units."
     }
   ]
 }

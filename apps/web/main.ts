@@ -1,4 +1,4 @@
-import {worksheetSpectrum,type SpectrumWindow} from '../../packages/app/worksheet-spectrum';
+import {worksheetSpectrum} from '../../packages/app/worksheet-spectrum';
 import {fitSaturationWorksheet} from '../../packages/app/worksheet-saturation-fit';
 import {fitQuadraticWorksheet} from '../../packages/app/worksheet-quadratic-fit';
 import {fitLinearWorksheet} from '../../packages/app/worksheet-linear-fit';

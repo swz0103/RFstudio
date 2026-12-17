@@ -116,16 +116,17 @@ export class SourceManager {
    const sx=col('FFT X 欄'),sy=col('FFT Y 欄');sy.selectedIndex=Math.min(1,t.columns.length-1);
    const window=el('select');window.setAttribute('aria-label','FFT 視窗函數');for(const [v,label] of [['rectangular','矩形窗'],['hann','Hann 窗']]){const opt=el('option',label);opt.value=v;window.append(opt);}
    const demean=el('input');demean.type='checkbox';const dLabel=el('label');dLabel.append(demean,'扣除平均值');
+   const metric=el('select');metric.setAttribute('aria-label','FFT 頻譜顯示');for(const [v,label] of [['3','單邊峰值振幅'],['5','功率頻譜密度 PSD']]){const opt=el('option',label);opt.value=v;metric.append(opt);}
    const fftStatus=el('p'),fftChart=el('div'),fftClear=()=>{fftStatus.textContent='';fftChart.replaceChildren();};
    const args=()=>({x:Number(sx.value),y:Number(sy.value),window:window.value as SpectrumWindow,demean:demean.checked});
    const fftPreview=button('預覽 FFT 頻譜',()=>{fftClear();try{const a=args(),q=worksheetSpectrum(t,a.x,a.y,a.window,a.demean);
-    const p:Plot={id:'worksheet-fft',title:'單邊振幅頻譜',kind:'xy',grid:'z',traces:[],markers:[]};
-    const c:Curve={id:'fft-amplitude',name:'振幅',color:'#315d89',xLabel:q.columns[0],yLabel:q.columns[3],points:q.rows.map(r=>({x:r[0]!,y:r[3]!}))};
-    fftChart.innerHTML=renderPlot(p,[c]);fftStatus.textContent=q.count+' 點；取樣間距 '+q.spacing.toPrecision(8)+'；頻率間距 '+q.resolution.toPrecision(8)+'（每 X 單位）；相干增益 '+q.coherentGain.toPrecision(6)+'。';
+    const k=Number(metric.value),p:Plot={id:'worksheet-fft',title:k===5?'單邊功率頻譜密度':'單邊振幅頻譜',kind:'xy',grid:'z',traces:[],markers:[]};
+    const c:Curve={id:'fft-amplitude',name:k===5?'PSD':'振幅',color:'#315d89',xLabel:q.columns[0],yLabel:q.columns[k],points:q.rows.map(r=>({x:r[0]!,y:r[k]!}))};
+    fftChart.innerHTML=renderPlot(p,[c]);fftStatus.textContent=q.count+' 點；取樣間距 '+q.spacing.toPrecision(8)+'；頻率間距 '+q.resolution.toPrecision(8)+'（每 X 單位）；相干增益 '+q.coherentGain.toPrecision(6)+'；等效雜訊頻寬 '+q.enbw.toPrecision(6)+'（每 X 單位）。';
    }catch(e){fftStatus.textContent=String(e);}});
    const fftCreate=button('建立 FFT 頻譜工作表',()=>{const a=args();this.actions.spectrum(f.id,s.sheet,a.x,a.y,a.window,a.demean);});
-   sx.onchange=sy.onchange=window.onchange=demean.onchange=fftClear;
-   fft.append(el('p','X 必須等間距、嚴格遞增；所有 X/Y 必須有效。不插值、不補零、不移除資料列。頻率單位為 X 單位的倒數（X 為秒時才是 Hz）。輸出未正規化複數 DFT、單邊峰值振幅及相位；相位以首筆樣本為基準。'),sx,sy,window,dLabel,fftPreview,fftCreate,fftStatus,fftChart);section.append(fft);
+   sx.onchange=sy.onchange=window.onchange=demean.onchange=metric.onchange=fftClear;
+   fft.append(el('p','X 必須等間距、嚴格遞增；所有 X/Y 必須有效。不插值、不補零、不移除資料列。頻率單位為 X 單位的倒數（X 為秒時才是 Hz）。輸出未正規化複數 DFT、單邊峰值振幅、相位與 periodogram PSD；相位以首筆樣本為基準。PSD 使用視窗平方和正規化，非振幅平方。'),sx,sy,window,metric,dLabel,fftPreview,fftCreate,fftStatus,fftChart);section.append(fft);
    const count=50,total=Math.max(1,Math.ceil(t.rows.length/count));this.worksheetPage=Math.min(this.worksheetPage,total-1);
    const pager=el('div');pager.className='tool-row';const info=el('span');const wrap=el('div');wrap.className='source-table';wrap.tabIndex=0;
    const table=el('table'),head=el('thead'),hr=el('tr');hr.append(el('th','列'));for(const name of t.columns)hr.append(el('th',name));head.append(hr);const body=el('tbody');table.append(head,body);wrap.append(table);

@@ -23,3 +23,11 @@ test('radix-2 and Hann amplitude normalization, invalid grid refusal (software b
  assert.throws(()=>worksheetSpectrum({...t,rows:[[0,1],[1,2],[3,4]]},0,1,'rectangular'),/等間距/);
  assert.throws(()=>worksheetSpectrum({...t,rows:[[0,1],[1,null]]},0,1,'rectangular'),/缺漏/);
 });
+
+test('SciPy periodogram of NIST observed volume records, periodic Hann and constant detrending',()=>{
+ const ys=[10.07,14.73,17.94,23.93,29.61,35.18,40.02,44.82,50.76,55.05,61.01,66.40,75.47,81.78];
+ const expected=[36.4566267,1465.58167,52.3013494,3.50256112,2.32025036,.0227093284,1.02009305,.324374542];
+ const q=worksheetSpectrum({columns:['record','volume'],rows:ys.map((v,i)=>[i,v])},0,1,'hann',true);
+ q.rows.forEach((r,i)=>near(r[5],expected[i],Math.max(1e-8,expected[i]*1e-7)));
+ near(q.enbw,1.5/14);assert.equal(q.missing,0);
+});
