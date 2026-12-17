@@ -1,6 +1,6 @@
 import {defaults,validateSettings,type Plot,type Axis} from '../model/plot';
 import {movePlot} from '../model/plot-view';
-import {appendMarker,type Marker} from '../model/marker';
+import {appendMarker,markerNumbers,type Marker} from '../model/marker';
 import {validateProjectionVersion,type ProjectionVersion} from '../model/projection-version';
 
 type Trace=Plot['traces'][number];
@@ -23,6 +23,7 @@ export type PlotCommand =
  | {type:'trace-edit';plotId:string;traceId:string;patch:TracePatch}
  | {type:'trace-projection';plotId:string;traceId:string;version:ProjectionVersion|undefined}
  | {type:'trace-remove';plotId:string;traceId:string}
+ | {type:'trace-transfer';plotId:string;traceId:string;targetId:string;move:boolean}
  | {type:'marker-add';plotId:string;traceId:string;index:number}
  | {type:'marker-update';plotId:string;slot:number;expected:Marker;index:number}
  | {type:'marker-remove';plotId:string;slot:number;expected:Marker};
@@ -89,6 +90,16 @@ export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Pl
    if(p.kind!=='xy'||t.derivation||!['db','mag','phase','re','im'].includes(t.mode))throw Error('僅原始 RF 直角座標曲線可切換投影版本');
    const v=validateProjectionVersion(command.version,t.mode);
    if(v===undefined)delete t.projectionVersion;else t.projectionVersion=v;
+   return plots;
+  }
+  case 'trace-transfer':{
+   const from=plots[locate(command.plotId)],to=plots[locate(command.targetId)];
+   if(from===to||from.kind!==to.kind||typeof command.move!=='boolean')throw Error('請選擇另一張相同類型圖表');
+   const i=findTrace(from,command.traceId),trace=structuredClone(from.traces[i]),oldId=trace.id;
+   let id=oldId,n=1;while(to.traces.some(t=>t.id===id))id=oldId+'-copy-'+n++;
+   trace.id=id;to.traces.push(trace);delete to.xLink;
+   for(const m of from.markers.filter(m=>m.traceId===oldId))appendMarker(to.markers,id,m.index);
+   if(command.move){const labels=markerNumbers(from.markers);from.markers.forEach((m,k)=>{if(m.number===undefined)m.number=labels[k]});from.traces.splice(i,1);from.markers=from.markers.filter(m=>m.traceId!==oldId);delete from.xLink;}
    return plots;
   }
   case 'trace-remove':{

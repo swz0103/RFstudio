@@ -153,6 +153,17 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
         };
         selector.onchange=()=>selectTrace(selector.value);
         layout.section('曲線設定',selector,traceList);
+        const candidates=plots.filter(q=>q.id!==p.id&&q.kind===p.kind);
+        if(candidates.length&&p.traces.length){
+            const tools=document.createElement('div');tools.className='plot-controls';
+            const trace=document.createElement('select');trace.setAttribute('aria-label','移動或複製的曲線');
+            for(const t of p.traces)option(trace,t.id,t.name);
+            const target=document.createElement('select');target.setAttribute('aria-label','曲線目標圖表');
+            for(const q of candidates)option(target,q.id,q.title);
+            const transfer=(move:boolean)=>{if(actions.dispatch({type:'trace-transfer',plotId:p.id,traceId:trace.value,targetId:target.value,move}))actions.report(move?'已移動曲線與標記，可一次復原':'已複製曲線與標記，仍共用原始資料');};
+            tools.append('曲線',trace,'目標',target,btn('複製到圖表',()=>transfer(false)),btn('移動到圖表',()=>transfer(true)));
+            layout.section('跨圖表曲線配置',tools);
+        }
         selectTrace(selectedCurves.get(p.id)??'');
         chart.addEventListener('dblclick',e=>{
             const editTarget=e.target instanceof Element?e.target.closest<SVGGElement>('[data-plot-edit]'):null;
