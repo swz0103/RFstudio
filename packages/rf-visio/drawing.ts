@@ -540,8 +540,9 @@ export function deletePolylineVertex(d:Drawing,id:string,index:number):Drawing{
 
 /** True independent cubic Bézier object; all four controls are preserved
  * in normalized glyph coordinates, including coincident endpoints. */
-export function addCubicPath(d:Drawing,id:string,points:readonly {x:number;y:number}[]):Drawing{
+export function addCubicPath(d:Drawing,id:string,points:readonly {x:number;y:number}[],closed=false):Drawing{
  if(points.length<4||points.length>385||(points.length-1)%3!==0||points.some(p=>![p.x,p.y].every(v=>Number.isFinite(v)&&Math.abs(v)<=1e6)))throw Error('Cubic path requires 1 + 3n finite controls, at most 128 segments');
+ if(closed){const a=points[0],b=points[points.length-1];if(a.x!==b.x||a.y!==b.y){if(points.length+3>385)throw Error('Closed path exceeds 128 segments');points=[...points,{x:b.x+(a.x-b.x)/3,y:b.y+(a.y-b.y)/3},{x:b.x+2*(a.x-b.x)/3,y:b.y+2*(a.y-b.y)/3},a];}}
  const x=Math.min(...points.map(p=>p.x)),y=Math.min(...points.map(p=>p.y)),width=Math.max(1,Math.max(...points.map(p=>p.x))-x),height=Math.max(1,Math.max(...points.map(p=>p.y))-y);
  const local=points.map(p=>({x:(p.x-x)/width*100,y:(p.y-y)/height*100})),glyph:GlyphPrimitive[]=[];
  for(let i=0;i<local.length-1;i+=3){const [a,b,c,e]=local.slice(i,i+4);glyph.push({kind:'cubic',x1:a.x,y1:a.y,cx1:b.x,cy1:b.y,cx2:c.x,cy2:c.y,x2:e.x,y2:e.y});}
@@ -551,26 +552,28 @@ export function vectorNodes(s:Shape):{points:{x:number;y:number}[];closed:boolea
  if(s.kind==='block'&&s.ports?.length===0&&s.glyph?.length&&s.glyph.every(p=>p.kind==='cubic')){
   const points:{x:number;y:number}[]=[];
   for(const p of s.glyph){if(p.kind!=='cubic')return;const a={x:p.x1,y:p.y1};if(!points.length)points.push(a);else if(points[points.length-1].x!==a.x||points[points.length-1].y!==a.y)return;points.push({x:p.cx1,y:p.cy1},{x:p.cx2,y:p.cy2},{x:p.x2,y:p.y2});}
-  return {points,closed:false,cubic:true};
+  const last=points[points.length-1],first=points[0];return {points,closed:last.x===first.x&&last.y===first.y,cubic:true};
  }
  const q=polylineNodes(s);return q?{...q,cubic:false}:undefined;
 }
 export function editVectorNode(d:Drawing,id:string,index:number,p:{x:number;y:number},smooth=false):Drawing{
  const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);if(!s||!v||s.locked||s.hidden||!Number.isInteger(index)||index<0||index>=v.points.length||![p.x,p.y].every(n=>Number.isFinite(n)&&n>=0&&n<=100))throw Error('Invalid vector node');
  if(!v.cubic)return editPolylineNode(d,id,index,p);
+ const last=v.points.length-1;if(v.closed&&index===last)index=0;
  const points=v.points.map((q,i)=>i===index?{...p}:{...q});
+ if(v.closed&&index===0)points[last]={...p};
  if(smooth){
   // Move interior anchors and both attached handles together; when a handle
   // is edited, align its opposite handle without changing its length unless
   // the existing normalized bounds require shortening.
   const inside=(n:number)=>Math.max(0,Math.min(100,n));
-  if(index%3===0&&index>0&&index<points.length-1){
+  if(index%3===0&&(v.closed||index>0&&index<last)){
    const dx=p.x-v.points[index].x,dy=p.y-v.points[index].y;
-   const old=[v.points[index-1],v.points[index],v.points[index+1]];
+   const prev=index===0?last-1:index-1,next=index+1,old=[v.points[prev],v.points[index],v.points[next]];
    const tx=Math.max(-Math.min(...old.map(q=>q.x)),Math.min(100-Math.max(...old.map(q=>q.x)),dx)),ty=Math.max(-Math.min(...old.map(q=>q.y)),Math.min(100-Math.max(...old.map(q=>q.y)),dy));
-   for(const i of [index-1,index,index+1])points[i]={x:inside(v.points[i].x+tx),y:inside(v.points[i].y+ty)};
+   for(const i of [prev,index,next])points[i]={x:inside(v.points[i].x+tx),y:inside(v.points[i].y+ty)};if(v.closed&&index===0)points[last]={...points[0]};
   }else if(index%3!==0){
-   const anchor=index%3===1?index-1:index+1,opposite=2*anchor-index;
+   const anchor=index%3===1?index-1:index+1;let opposite=2*anchor-index;if(v.closed&&anchor===0)opposite=last-1;else if(v.closed&&anchor===last)opposite=1;
    if(opposite>=0&&opposite<points.length){
     const a=points[anchor],dx=a.x-p.x,dy=a.y-p.y,n=Math.hypot(dx,dy),old=v.points[opposite],length=Math.hypot(old.x-a.x,old.y-a.y);
     if(n===0)throw Error('Smooth control cannot coincide with its anchor');

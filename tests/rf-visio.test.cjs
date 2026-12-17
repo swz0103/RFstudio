@@ -950,3 +950,13 @@ test('inverse cubic subdivision merges exactly and refuses modified geometry',()
  assert.throws(()=>mergeCubicAnchor(edited,'c',3),/without changing/);
  assert.throws(()=>mergeCubicAnchor(split,'c',1));
 });
+
+test('closed cubic path shares seam anchor and keeps endpoint equality through edits',()=>{
+ const {addCubicPath,vectorNodes,editVectorNode}=require('../build/packages/rf-visio/drawing.js');
+ const {parseDrawing}=require('../build/packages/rf-visio/editor.js');
+ const d=addCubicPath(emptyDrawing(),'closed',[{x:10,y:10},{x:20,y:90},{x:80,y:90},{x:90,y:10}],true);
+ const v=vectorNodes(d.shapes[0]);assert.equal(v.closed,true);assert.equal(v.points.length,7);
+ const q=editVectorNode(d,'closed',0,{x:20,y:20}),p=vectorNodes(q.shapes[0]);assert.deepEqual(p.points[0],p.points.at(-1));assert.equal(p.closed,true);
+ const r=editVectorNode(q,'closed',6,{x:30,y:30});assert.deepEqual(vectorNodes(r.shapes[0]).points[0],{x:30,y:30});
+ assert.deepEqual(parseDrawing(JSON.stringify(r)),r);assert.deepEqual(vectorNodes(d.shapes[0]).points[0],v.points[0]);
+});
