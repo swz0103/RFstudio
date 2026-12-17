@@ -18,3 +18,10 @@ test('band summary counts exact zero and refuses to count missing samples as pas
  assert.equal(lMatchReflection(q,{re:50,im:0},1e9,50),0);
  assert.equal(matchBandSummary([{hz:1,reflection:0}],1,1,-10).worstDb,-Infinity);
 });
+
+test('two-section matching cascades both synthesized sections in physical order',()=>{
+ const {synthesizeTwoSectionMatch,twoSectionInput,twoSectionReflection}=require('../build/packages/rf-core/l-match.js');
+ const load={re:200,im:0},f=1e9,qs=synthesizeTwoSectionMatch(50,load,f,100);assert.equal(qs.length,4);
+ for(const q of qs){const z=twoSectionInput(q,load,f);assert.ok(Math.hypot(z.re-50,z.im)<1e-8);assert.ok(twoSectionReflection(q,load,f,50)<1e-10);}
+ assert.throws(()=>synthesizeTwoSectionMatch(50,load,f,-1));
+});

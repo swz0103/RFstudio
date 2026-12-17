@@ -43,3 +43,18 @@ export function matchBandSummary(samples:readonly {hz:number;reflection:number}[
  for(const {hz,reflection:g} of samples){if(!Number.isFinite(hz)||hz<min||hz>max)continue;total++;if(!Number.isFinite(g)||g<0)continue;valid++;worst=Math.max(worst,g);if(g<=limit)pass++;}
  return {total,valid,pass,worstDb:valid?(worst===0?-Infinity:20*Math.log10(worst)):null};
 }
+
+/** Cascade two lossless L sections through a chosen real intermediate impedance.
+ * Geometric mean is a design seed, not a proof of optimum broadband match.
+ * Each section uses the same standard impedance synthesis as the single L. */
+export function synthesizeTwoSectionMatch(z0:number,load:Complex,f:number,mid:number):{first:LMatch;second:LMatch}[]{
+ if(!Number.isFinite(mid)||mid<=0)throw Error('中間參考阻抗須為正數');
+ const first=synthesizeLMatch(z0,{re:mid,im:0},f),second=synthesizeLMatch(mid,load,f);
+ return first.flatMap(a=>second.map(b=>({first:a,second:b})));
+}
+export function twoSectionInput(q:{first:LMatch;second:LMatch},load:Complex,f:number):Complex{
+ return lMatchInput(q.first,lMatchInput(q.second,load,f),f);
+}
+export function twoSectionReflection(q:{first:LMatch;second:LMatch},load:Complex,f:number,z0:number):number{
+ try{if(!Number.isFinite(z0)||z0<=0)return NaN;const z=twoSectionInput(q,load,f);return magnitude(div({re:z.re-z0,im:z.im},{re:z.re+z0,im:z.im}));}catch{return NaN;}
+}
