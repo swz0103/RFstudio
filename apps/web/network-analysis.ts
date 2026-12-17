@@ -15,7 +15,7 @@ import {type Source,sourceLabel} from '../../packages/model/source';
 import type {ParsedView} from '../../packages/model/dataset';
 import {sampleScattering,sampleNetworkMatrix,mixedModeFourPort,reorderFourPort} from '../../packages/rf-core/network-matrix';
 import {twoPortStability} from '../../packages/rf-core/stability';
-import {twoPortGain,stabilityBoundary,transducerGain,conjugateTermination,terminationImpedance} from '../../packages/rf-core/gain';
+import {twoPortGain,stabilityBoundary,transducerGain,conjugateTermination,terminationImpedance,simultaneousConjugateMatch} from '../../packages/rf-core/gain';
 import {stabilityChart} from '../../packages/chart/stability-chart';
 import {scatteringToAbcd} from '../../packages/rf-core/two-port';
 import {csvCell} from '../../packages/format/csv';
@@ -71,6 +71,12 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
   const [re,im]=side==='source'?[gsR,gsI]:[glR,glI];re.value=String(gamma.re);im.value=String(gamma.im);clearMatching();matchAt.textContent=(n.freqHz.at(index)!/1e9)+' GHz；目標 Z = '+imp.re.toPrecision(6)+(imp.im<0?' − j':' + j')+Math.abs(imp.im).toPrecision(6)+' Ω；GT = '+(gt>0?(10*Math.log10(gt)).toPrecision(6)+' dB':'−∞ dB')+'；'+(criteria==='criteria-met'?'此頻點符合無條件穩定判據':'穩定性未確立')+'。固定另一端，非同時共軛匹配。按計算全頻 GT 比較。';
  }catch(e){matchAt.textContent=String(e);}};
  suggestSource.onclick=()=>suggest('source');suggestLoad.onclick=()=>suggest('load');
+ const suggestBoth=document.createElement('button');suggestBoth.type='button';suggestBoth.textContent='同時共軛匹配（設計頻點）';suggestLoad.after(suggestBoth);
+ suggestBoth.onclick=()=>{try{const n=access.lookup(source.value)?.net,index=Number(sample.value);if(!n||n.ports!==2)throw Error('請選擇二埠來源');const q=sampleScattering(n,index),fit=simultaneousConjugateMatch(q.value),zs=terminationImpedance(fit.source,q.z0),zl=terminationImpedance(fit.load,q.z0);
+ gsR.value=String(fit.source.re);gsI.value=String(fit.source.im);glR.value=String(fit.load.re);glI.value=String(fit.load.im);clearMatching();
+ const z=(v:{re:number;im:number})=>v.re.toPrecision(6)+(v.im<0?' − j':' + j')+Math.abs(v.im).toPrecision(6)+' Ω';
+ matchAt.textContent=(q.frequencyHz/1e9)+' GHz；ZS = '+z(zs)+'；ZL = '+z(zl)+'；GT = '+(fit.gain>0?(10*Math.log10(fit.gain)).toPrecision(6)+' dB':'−∞ dB')+'。單頻理想終端，非實體匹配網路；可計算全頻 GT。';}catch(e){matchAt.textContent=String(e);}};
+
  for(const q of [gsR,gsI,glR,glI])q.addEventListener('input',()=>{matchAt.textContent='';});source.addEventListener('change',()=>{matchAt.textContent='';});sample.addEventListener('input',()=>{matchAt.textContent='';});matchReset.addEventListener('click',()=>{matchAt.textContent='';});
  const renormPanel=document.createElement('section'),renormPreview=document.createElement('button');renormPreview.type='button';renormPreview.textContent='計算並比較阻抗正規化結果';renormPanel.append(renormPreview);
  const renormElement=document.createElement('select');renormElement.setAttribute('aria-label','阻抗正規化 S 參數');

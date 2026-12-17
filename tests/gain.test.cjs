@@ -34,3 +34,19 @@ test('exact line boundary is not reported as a circle',()=>{
  const s=[[z(.5),z(.5)],[z(1),z(0)]],q=stabilityBoundary(s,'source');
  assert.equal(q.kind,'line');near(q.normal.re,1);near(q.offset,1);
 });
+
+test('bilateral conjugate match reproduces published 1.4 GHz amplifier example',()=>{
+ const {simultaneousConjugateMatch}=require('../build/packages/rf-core/gain');
+ const polar=(m,a)=>z(m*Math.cos(a*Math.PI/180),m*Math.sin(a*Math.PI/180));
+ // Published Table 1 at 1.4 GHz, example 2 (rounded article result, not a measured qualification).
+ // https://www.allaboutcircuits.com/technical-articles/bilateral-rf-amplifier-design-simultaneous-conjugate-matching-for-maximum-gain/
+ const s=[[polar(.533,176.6),polar(.06,58.4)],[polar(2.8,64.5),polar(.604,-58.3)]],q=simultaneousConjugateMatch(s);
+ const angle=v=>Math.atan2(v.im,v.re)*180/Math.PI;
+ assert.ok(Math.abs(magnitude(q.source)-.83)<.015);
+ assert.ok(Math.abs(magnitude(q.load)-.85)<.015);
+ assert.ok(Math.abs(angle(q.source)+177.66)<.6);
+ assert.ok(Math.abs(angle(q.load)-57.51)<.6);
+ assert.ok(Math.abs(10*Math.log10(q.gain)-14.58)<.12);
+ near(q.gain,twoPortGain(s).mag);
+ assert.throws(()=>simultaneousConjugateMatch([[z(1.1),z(.5)],[z(2),z(.1)]]));
+});

@@ -80,3 +80,25 @@ export function terminationImpedance(gamma:Complex,z0:number):Complex{
  assertComplex(gamma);if(!Number.isFinite(z0)||z0<=0||magnitude(gamma)>=1)throw Error('無效被動終端或參考阻抗');
  return scale(div(add(one,gamma),sub(one,gamma)),z0);
 }
+
+/** Bilateral simultaneous conjugate matching at one frequency.
+ * Standard B1/B2, C1/C2 solution, rationalized to avoid cancellation.
+ * Ref: https://www.allaboutcircuits.com/technical-articles/bilateral-rf-amplifier-design-simultaneous-conjugate-matching-for-maximum-gain/
+ * A passive candidate is shown only when the unconditional stability
+ * criteria are satisfied (or the strictly unilateral case is stable). */
+export function simultaneousConjugateMatch(s:ComplexMatrix){
+ check(s);const [[a,b],[c,d]]=s,cross=mul(b,c),delta=sub(mul(a,d),cross),p=power(a),q=power(d),D=power(delta);
+ if(magnitude(cross)===0){if(p>=1||q>=1)throw Error('此頻點不符合無條件穩定條件');const source=conjugate(a),load=conjugate(d);return {source,load,gain:transducerGain(s,source,load)};}
+ if(twoPortStability(s).verdict!=='criteria-met')throw Error('此頻點不符合無條件穩定條件；可改用單側匹配候選');
+ const root=(B:number,C:Complex):Complex=>{
+  const m=magnitude(C);if(!Number.isFinite(B)||B<=0||B<=2*m)throw Error('共軛匹配根近奇異或無有效解');
+  // 2*C* / (B + sqrt(B² - 4|C|²)); C=0 returns exactly 0.
+  const v=2*m/B,den=1+Math.sqrt(1-v)*Math.sqrt(1+v);
+  const out=scale(conjugate(C),2/B/den);
+  if(magnitude(out)>=1)throw Error('無被動共軛匹配終端');return out;
+ };
+ const source=root(1+p-q-D,sub(a,mul(delta,conjugate(d)))),load=root(1+q-p-D,sub(d,mul(delta,conjugate(a))));
+ const error=Math.max(magnitude(sub(source,conjugateTermination(s,'source',load))),magnitude(sub(load,conjugateTermination(s,'load',source))));
+ if(!Number.isFinite(error)||error>1e-8)throw Error('共軛匹配數值殘差過大');
+ return {source,load,gain:transducerGain(s,source,load)};
+}
