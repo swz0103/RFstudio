@@ -714,3 +714,18 @@ export function intersectConvexVectors(d:Drawing,ids:readonly string[],newId:str
 /** Union of two convex regions, represented by B and disjoint interiors
  * partitioning A minus B. Internal seams remain editable; not a merged outline. */
 export function unionConvexVectors(d:Drawing,ids:readonly string[],newId:string):Drawing{return intersectConvexVectors(d,ids,newId,true,true);}
+
+/** Ear clipping of a simple polygon in world coordinates. Rejects
+ * self intersections and degenerate input before producing triangles.
+ * Foundation for concave polygon boolean partitioning. */
+export function triangulateSimplePolygon(points:readonly {x:number;y:number}[]){
+ type P={x:number;y:number};const n=points.length;if(n<3||n>128||points.some(p=>![p.x,p.y].every(v=>Number.isFinite(v)&&Math.abs(v)<=1e6)))throw Error('Invalid polygon');
+ const o=points[0],scale=Math.max(1,...points.map(p=>Math.max(Math.abs(p.x-o.x),Math.abs(p.y-o.y)))),p=points.map(v=>({x:(v.x-o.x)/scale,y:(v.y-o.y)/scale})),eps=1e-12;
+ const cross=(a:P,b:P,c:P)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+ const on=(a:P,b:P,c:P)=>Math.abs(cross(a,b,c))<=eps&&c.x>=Math.min(a.x,b.x)-eps&&c.x<=Math.max(a.x,b.x)+eps&&c.y>=Math.min(a.y,b.y)-eps&&c.y<=Math.max(a.y,b.y)+eps;
+ for(let i=0;i<n;i++){const a=p[i],b=p[(i+1)%n];if(Math.hypot(a.x-b.x,a.y-b.y)<=eps)throw Error('Repeated vertex');for(let j=i+1;j<n;j++){if(j===i+1||i===0&&j===n-1)continue;const c=p[j],d=p[(j+1)%n];if(on(a,b,c)||on(a,b,d)||on(c,d,a)||on(c,d,b)||cross(a,b,c)*cross(a,b,d)<0&&cross(c,d,a)*cross(c,d,b)<0)throw Error('Self-intersecting polygon');}}
+ const area=p.reduce((s,v,i)=>s+v.x*p[(i+1)%n].y-v.y*p[(i+1)%n].x,0);if(Math.abs(area)<=eps)throw Error('Degenerate polygon');
+ const ids=Array.from({length:n},(_,i)=>area>0?i:n-1-i),out:P[][]=[];
+ while(ids.length>3){let found=false;for(let i=0;i<ids.length;i++){const a=ids[(i+ids.length-1)%ids.length],b=ids[i],c=ids[(i+1)%ids.length];if(cross(p[a],p[b],p[c])<=eps)continue;if(ids.some(k=>k!==a&&k!==b&&k!==c&&cross(p[a],p[b],p[k])>=-eps&&cross(p[b],p[c],p[k])>=-eps&&cross(p[c],p[a],p[k])>=-eps))continue;out.push([points[a],points[b],points[c]].map(v=>({...v})));ids.splice(i,1);found=true;break;}if(!found)throw Error('Polygon cannot be triangulated');}
+ if(cross(p[ids[0]],p[ids[1]],p[ids[2]])<=eps)throw Error('Degenerate final triangle');out.push(ids.map(i=>({...points[i]})));return out;
+}
