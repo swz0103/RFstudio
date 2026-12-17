@@ -132,13 +132,19 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
 
         if(p.kind==='xy'&&curves.some(c=>!c.hidden)){
             const fields=document.createElement('div');fields.className='plot-controls';
+            const current=p.insets??(p.inset?[p.inset]:[]);
             const input=(label:string,value:number)=>{const n=document.createElement('input');n.type='number';n.step='any';n.setAttribute('aria-label',label);n.value=String(value);return n;};
             const scale=(p.settings??defaults()).x.scale,[a,b]=viewport(p,curves).x,decode=(v:number)=>scale==='log'?10**v:v;
-            const low=input('局部放大 X 起點',p.inset?.min??decode(a+(b-a)*.35)),high=input('局部放大 X 終點',p.inset?.max??decode(a+(b-a)*.65));
-            const position=document.createElement('select');position.setAttribute('aria-label','局部放大圖位置');for(const [v,l] of [['top-left','左上'],['top-right','右上'],['bottom-left','左下'],['bottom-right','右下']])option(position,v,l);position.value=p.inset?.position??'top-right';
-            fields.append('X 起點',low,'X 終點',high,position,btn('套用局部放大圖',()=>{if(!low.value.trim()||!high.value.trim())throw Error('請輸入範圍');edit({inset:{min:low.valueAsNumber,max:high.valueAsNumber,position:position.value as NonNullable<Plot['inset']>['position']}});}));
-            if(p.inset)fields.append(btn('移除局部放大圖',()=>{edit({inset:undefined});}));
-            layout.section('Inset 局部放大圖',fields);
+            const defaultMin=decode(a+(b-a)*.35),defaultMax=decode(a+(b-a)*.65);
+            const low=input('局部放大 X 起點',defaultMin),high=input('局部放大 X 終點',defaultMax);
+            const position=document.createElement('select');position.setAttribute('aria-label','局部放大圖位置');for(const [v,l] of [['top-left','左上'],['top-right','右上'],['bottom-left','左下'],['bottom-right','右下']])option(position,v,l+(current.some(i=>i.position===v)?'（已設定）':''));
+            position.value=current[0]?.position??'top-right';
+            const remove=btn('移除局部放大圖',()=>{const next=current.filter(i=>i.position!==position.value);edit({inset:undefined,insets:next.length?next:undefined});});
+            const sync=()=>{const i=current.find(i=>i.position===position.value);low.value=String(i?.min??defaultMin);high.value=String(i?.max??defaultMax);remove.disabled=!i;};
+            position.onchange=sync;sync();
+            fields.append('X 起點',low,'X 終點',high,position,btn('套用局部放大圖',()=>{if(!low.value.trim()||!high.value.trim())throw Error('請輸入範圍');const v={min:low.valueAsNumber,max:high.valueAsNumber,position:position.value as NonNullable<Plot['inset']>['position']};edit({inset:undefined,insets:[...current.filter(i=>i.position!==v.position),v]});}),remove);
+            const hint=document.createElement('small');hint.textContent='已設定 '+current.length+' / 4 個獨立放大視窗。選取位置可新增或修改該視窗。';
+            layout.section('Inset 局部放大圖',fields,hint);
         }
         const traceList=curveSettings(p, byId, plotActions);
         const selector=document.createElement('select');
