@@ -98,3 +98,24 @@ export function twoSectionTolerance(q:{first:LMatch;second:LMatch},samples:reado
  const rows=samples.map(({hz,z})=>{const values=candidates.map(c=>z?twoSectionReflection(c,z,hz,z0):NaN),valid=values.every(v=>Number.isFinite(v)&&v>=0);return {hz,nominal:values[0],best:valid?Math.min(...values):NaN,worst:valid?Math.max(...values):NaN};});
  return {rows,scenarios:candidates.length};
 }
+
+/** Constant component Q approximation: each physical L/C has series ESR
+ * |X(f)|/Q, including components connected as shunts. A fixed Q is not a
+ * measured wideband component model; SRF and other parasitics are excluded.
+ * Reference: Keysight, Impedance Measurement Handbook, series Q=|X|/Rs. */
+export function finiteQLMatchInput(q:LMatch,load:Complex,f:number,inductorQ:number,capacitorQ:number):Complex{
+ assertComplex(load);const w=2*Math.PI*f;
+ if(load.re<=0||!Number.isFinite(w)||w<=0||![inductorQ,capacitorQ].every(v=>v>0&&(Number.isFinite(v)||v===Infinity)))throw Error('無效負載、頻率或 Q');
+ const impedance=(v:Element):Complex=>{
+  if(v.kind==='none')return {re:0,im:0};
+  if(!Number.isFinite(v.value)||v.value<=0)throw Error('無效元件');
+  const x=v.kind==='L'?w*v.value:-1/(w*v.value),r=Math.abs(x)/(v.kind==='L'?inductorQ:capacitorQ);
+  const z={re:r,im:x};assertComplex(z);return z;
+ };
+ const series=(z:Complex)=>add(z,impedance(q.series)),shunt=(z:Complex)=>q.shunt.kind==='none'?z:div(one,add(div(one,z),div(one,impedance(q.shunt))));
+ if(q.order==='series-shunt')return series(shunt(load));
+ if(q.order==='shunt-series')return shunt(series(load));throw Error('無效拓撲');
+}
+export function finiteQTwoSectionReflection(q:{first:LMatch;second:LMatch},load:Complex,f:number,z0:number,inductorQ:number,capacitorQ:number):number{
+ try{if(!Number.isFinite(z0)||z0<=0)return NaN;const z=finiteQLMatchInput(q.first,finiteQLMatchInput(q.second,load,f,inductorQ,capacitorQ),f,inductorQ,capacitorQ);return magnitude(div({re:z.re-z0,im:z.im},{re:z.re+z0,im:z.im}));}catch{return NaN;}
+}

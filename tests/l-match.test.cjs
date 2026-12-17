@@ -52,3 +52,16 @@ test('two-section tolerance enumerates every independent corner, preserves inval
  assert.ok(Number.isNaN(t.rows[2].worst));assert.equal(JSON.stringify(q),before);
  assert.equal(twoSectionTolerance(q,samples,50,0).scenarios,1);assert.throws(()=>twoSectionTolerance(q,samples,50,100));
 });
+
+test('finite Q equivalent ESR agrees with series and parallel impedance identities',()=>{
+ const {finiteQLMatchInput,finiteQTwoSectionReflection,synthesizeTwoSectionMatch,twoSectionReflection}=require('../build/packages/rf-core/l-match.js');
+ const f=1e9,w=2*Math.PI*f,load={re:50,im:0},q={order:'series-shunt',frequencyHz:f,series:{kind:'L',value:10/w},shunt:{kind:'none',value:0}};
+ const v=finiteQLMatchInput(q,load,f,10,20);assert.ok(Math.hypot(v.re-51,v.im-10)<1e-12);
+ const p={...q,series:{kind:'none',value:0},shunt:{kind:'C',value:1/(w*50)}};
+ const a=finiteQLMatchInput(p,load,f,10,10);
+ // Parallel combination of 50 ohm with 5-j50 ohm.
+ assert.ok(Math.hypot(a.re-50*(5*55+2500)/(55*55+2500),a.im+125000/(55*55+2500))<1e-10);
+ const n=synthesizeTwoSectionMatch(50,{re:200,im:0},f,100)[0];
+ assert.ok(Math.abs(finiteQTwoSectionReflection(n,{re:200,im:0},f,50,Infinity,Infinity)-twoSectionReflection(n,{re:200,im:0},f,50))<1e-12);
+ assert.ok(Number.isNaN(finiteQTwoSectionReflection(n,load,f,50,0,20)));
+});

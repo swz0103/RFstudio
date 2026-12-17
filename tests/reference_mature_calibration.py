@@ -319,7 +319,7 @@ with tempfile.TemporaryDirectory() as td:
             page.locator("#kitMatureImport").set_input_files(str(fitfile))
             page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('已重新核對') && !document.querySelector('main > .bar').inert")
             assert page.locator("#kitModelExport").is_enabled()
-            assert page.locator("#kitExport").is_enabled()==minimax_report["accepted"]
+            assert page.locator("#kitExport").is_enabled()
             if minimax_report["accepted"]:
                 with page.expect_download(timeout=60000) as ev:page.locator("#kitExport").click()
                 evidence=json.loads(Path(ev.value.path()).read_bytes())["matureSolverEvidence"]
@@ -333,7 +333,13 @@ with tempfile.TemporaryDirectory() as td:
             refused=dict(q,accepted=False);fitfile.write_text(json.dumps(refused,allow_nan=False),encoding="utf-8")
             page.locator("#kitMatureImport").set_input_files(str(fitfile))
             page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('已重新核對') && !document.querySelector('main > .bar').inert")
-            assert page.locator("#kitModelExport").is_enabled() and page.locator("#kitExport").is_disabled()
+            assert page.locator("#kitModelExport").is_enabled() and page.locator("#kitExport").is_enabled()
+            assert page.locator("#kitAssign").is_disabled()
+            with page.expect_download(timeout=60000) as ev:page.locator("#kitExport").click()
+            candidate=json.loads(Path(ev.value.path()).read_bytes())
+            assert not candidate["accepted"] and not candidate["bandValidation"]["fitAccepted"]
+            assert candidate["bandValidation"]["modelValidBandHz"] is None
+            assert candidate["bandValidation"]["independentPhysicalValidation"]=="NOT_ESTABLISHED"
             # Keep genuine measured/model RI unchanged; only mutate the
             # metadata to prove impossible parameter declarations are refused.
             assert "拒絕原因" in page.locator("#kitMatureStatus").text_content()
