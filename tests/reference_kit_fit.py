@@ -167,8 +167,13 @@ with tempfile.TemporaryDirectory() as tmp:
         assert assignment['assignedSlots']==7 and assignment['completeAssignment']
         assert assignment['commonBand']=={'minHz':50000000,'maxHz':6000000000}
         assert all(q['sourceSha256'] in {v['sha256'] for v in public.values()} for q in assignment['assignments'])
-        table=list(csv.DictReader(io.StringIO(download('kitWorkspaceCsv').decode('utf-8-sig'))))
-        assert len(table)==sum(len(a['fields']) for a in assignment['assignments'])
+        # The dedicated instrument entry CSV was retired. Verify the same
+        # complete field coverage and finite SI values in the retained JSON.
+        assert page.locator('#kitWorkspaceCsv').count()==0
+        fields=[(a['slot']['id'],v['field'],v['si']) for a in assignment['assignments'] for v in a['fields']]
+        assert fields and len({(slot,field) for slot,field,_ in fields})==len(fields)
+        assert all(np.isfinite(si) for _,_,si in fields)
+        assert len({a['slot']['id'] for a in assignment['assignments']})==7
         page.locator('#kitPorts').select_option('4')
         assert page.locator('#kitWorkspaceTable tr').count()==18
         page.locator('#kitPorts').select_option('2')
