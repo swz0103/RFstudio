@@ -108,9 +108,9 @@ export function initKitFit(access:Access):()=>void{
  assign.onclick=()=>{const active=assignableReport();if(!active?.accepted)return;try{current().assign(slot.value,provenance,active);renderWorkspace();}catch(e){workspaceStatus.textContent=(e as Error).message;}};
  workspaceExport.onclick=()=>{const q=current().snapshot();if(q.assignedSlots)download(new Blob([JSON.stringify(q,null,2)],{type:'application/json'}),'cal-kit-'+q.ports+'port-assignments.json');};
  restoreInput.onchange=()=>{const file=restoreInput.files?.[0];restoreInput.value='';if(!file)return;void access.run(async()=>{try{if(file.size>256*1024)throw Error('Cal Kit JSON exceeds 256 KiB');const w=restoreKitAssignments(JSON.parse(await file.text()),sha=>access.lookup(sha)?.net);workspaces[w.ports]=w;get<HTMLSelectElement>('kitPorts').value=String(w.ports);showPlan();renderWorkspace();workspaceStatus.textContent+=' | Restored and revalidated against original standards.';}catch(e){workspaceStatus.textContent=(e as Error).message;}});};
- const clear=()=>{revision++;externalEvidence=undefined;externalStatus.textContent='本機成熟求解器優先；瀏覽器原有擬合僅作工程診斷。';report=undefined;tuned=undefined;tuneInvalid=false;overlays.clear();searchEvidence=undefined;result.replaceChildren();plot.replaceChildren();element.disabled=plotMode.disabled=true;save.disabled=comparison.disabled=model.disabled=true;button.disabled=!source.value||!get<HTMLInputElement>('kitKnown').checked;localExport.disabled=autoButton.disabled=button.disabled;autoStatus.textContent="";search.disabled=button.disabled||kind.value==='thru';searchStatus.textContent='';renderWorkspace();};
- const refresh=()=>{refreshBatch();const ids=new Set(access.sources().map(s=>s.id));let removed=false;for(const w of Object.values(workspaces))if(w.retain(ids))removed=true;const p=kind.value==='thru'?2:1,items=access.sources().filter(s=>access.lookup(s.id)?.net?.ports===p),next=JSON.stringify(items.map(s=>[s.id,sourceLabel(s)]));if(next!==signature){const prior=source.value;source.replaceChildren(new Option('請選擇',''));for(const s of items)source.append(new Option(sourceLabel(s),s.id));source.value=items.some(s=>s.id===prior)?prior:'';signature=next;clear();}else if(removed)renderWorkspace();};
- kind.onchange=()=>{signature='';refresh();selectBand();clear();};source.onchange=()=>{selectBand();clear();};
+ const clear=()=>{revision++;externalEvidence=undefined;externalStatus.textContent='本機成熟求解器優先；瀏覽器原有擬合僅作工程診斷。';report=undefined;tuned=undefined;tuneInvalid=false;overlays.clear();searchEvidence=undefined;result.replaceChildren();plot.replaceChildren();element.disabled=plotMode.disabled=true;save.disabled=comparison.disabled=model.disabled=true;button.disabled=!source.value||!get<HTMLInputElement>('kitKnown').checked;syncDirect();localExport.disabled=autoButton.disabled=button.disabled;autoStatus.textContent="";search.disabled=button.disabled||kind.value==='thru';searchStatus.textContent='';renderWorkspace();};
+ const refresh=()=>{refreshBatch();const ids=new Set(access.sources().map(s=>s.id));let removed=false;for(const w of Object.values(workspaces))if(w.retain(ids))removed=true;const p=kind.value==='thru'?2:1,items=access.sources().filter(s=>access.lookup(s.id)?.net?.ports===p),next=JSON.stringify(items.map(s=>[s.id,sourceLabel(s)]));if(next!==signature){const prior=source.value;source.replaceChildren(new Option('請選擇',''));for(const s of items)source.append(new Option(sourceLabel(s),s.id));source.value=items.some(s=>s.id===prior)?prior:'';if(source.value!==prior)get<HTMLInputElement>('kitKnown').checked=false;signature=next;clear();}else if(removed)renderWorkspace();};
+ kind.onchange=()=>{get<HTMLInputElement>('kitKnown').checked=false;signature='';refresh();selectBand();clear();};source.onchange=()=>{get<HTMLInputElement>('kitKnown').checked=false;selectBand();clear();};
  for(const id of ['kitDelay','kitLoss','kitZ0','kitMin','kitMax','kitOrder','kitLimit','kitKnown','kitDelayMin','kitDelayMax','kitLossMin','kitLossMax','kitZ0Auto','kitZ0Min','kitZ0Max','kitRefine'])get(id).onchange=clear;
  for(const id of ['kitMin','kitMax'])get(id).onchange=()=>{rememberBand();clear();};
  const num=(id:string)=>{const s=get<HTMLInputElement>(id).value;if(!s.trim()||!Number.isFinite(Number(s)))throw Error('Invalid '+id);return Number(s);};
@@ -183,13 +183,12 @@ export function initKitFit(access:Access):()=>void{
  // Direct browser candidate extraction: use the existing bounded solver,
  // not an additional optimizer or a mandatory instrument job.
  const direct=document.createElement('button');direct.type='button';direct.id='kitDirectFit';direct.textContent='直接萃取（瀏覽器）';button.before(direct);
- const syncDirect=()=>{direct.disabled=!source.value;};
+ const syncDirect=()=>{direct.disabled=!source.value||!get<HTMLInputElement>('kitKnown').checked;};
  direct.onclick=()=>void access.run(async()=>{try{
-  const n=access.lookup(source.value)?.net;if(!n)throw Error('請選擇校正件 SnP');
+  clear();const n=access.lookup(source.value)?.net;if(!n||!get<HTMLInputElement>('kitKnown').checked)throw Error('請選擇已獨立表徵的校正件 SnP 並確認參考平面');
   const k=kind.value as KitKind,coverage=validateKitBand(n,num('kitMin')*1e9,num('kitMax')*1e9);
-  const z=n.z0[0]?.re;if(!Number.isFinite(z)||z<=0)throw Error('無效參考阻抗');
+  const z=n.z0[0]?.re;if(!Number.isFinite(z)||z<=0||n.z0.some(v=>v.im!==0||v.re!==z))throw Error('需要一致的正實數參考阻抗');
   const seed={delayPs:0,lossGohmPerS:0,offsetZ0:z};
-  clear();
   get<HTMLInputElement>('kitDelay').value='0';get<HTMLInputElement>('kitLoss').value='0';get<HTMLInputElement>('kitZ0').value=String(z);
   rememberBand();const limit=num('kitLimit');
   if(k==='thru')report=fitThruKit(n,seed,coverage.minHz,coverage.maxHz,limit);
