@@ -659,3 +659,21 @@ export function splitOpenVector(d:Drawing,id:string,index:number,newId:string):D
  const shapes=d.shapes.flatMap(q=>q.id===id?[a,b]:[q]);
  return {...d,shapes};
 }
+
+/** Tighten a standalone path's local control-point envelope while preserving
+ * world coordinates under rotation/mirror, stroke styles and path topology.
+ * This is a control envelope, not the analytical extrema of a cubic. */
+export function fitVectorFrame(d:Drawing,id:string):Drawing{
+ const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);
+ if(!s||!v||s.locked||s.hidden||s.groupId||s.label||d.connectors.some(w=>w.from.shapeId===id||w.to.shapeId===id))throw Error('Select a standalone unlocked vector path');
+ const p=v.points.map(q=>({x:q.x*s.width/100,y:q.y*s.height/100}));
+ const xmin=Math.min(...p.map(q=>q.x)),xmax=Math.max(...p.map(q=>q.x)),ymin=Math.min(...p.map(q=>q.y)),ymax=Math.max(...p.map(q=>q.y));
+ const width=Math.max(1,xmax-xmin),height=Math.max(1,ymax-ymin),left=(xmin+xmax-width)/2,top=(ymin+ymax-height)/2;
+ const center=transformPoint(s,left+width/2,top+height/2);
+ const clamp=(v:number)=>Math.max(0,Math.min(100,v));
+ const x=(q:number)=>clamp((q*s.width/100-left)/width*100),y=(q:number)=>clamp((q*s.height/100-top)/height*100);
+ const glyph=s.glyph!.map(g=>{if(g.kind==='line')return {...g,x1:x(g.x1),y1:y(g.y1),x2:x(g.x2),y2:y(g.y2)};
+ if(g.kind==='cubic')return {...g,x1:x(g.x1),y1:y(g.y1),cx1:x(g.cx1),cy1:y(g.cy1),cx2:x(g.cx2),cy2:y(g.cy2),x2:x(g.x2),y2:y(g.y2)};throw Error('Unsupported path segment');});
+ const next={...s,x:center.x-width/2,y:center.y-height/2,width,height,glyph:validateGlyph(glyph)};
+ return {...d,shapes:d.shapes.map(q=>q.id===id?next:q)};
+}

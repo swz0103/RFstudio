@@ -994,3 +994,14 @@ test('split open vector retains exact transformed geometry, styles and original 
  for(const s of q.shapes){assert.equal(s.rotation,37);assert.deepEqual(s.style,d.shapes[0].style);assert.equal(s.width,d.shapes[0].width);}
  assert.equal(d.shapes.length,1);assert.throws(()=>splitOpenVector(d,'p',1,'q'));
 });
+
+test('fit vector control envelope shrinks split frame and preserves rotated mirrored world controls',()=>{
+ const {addCubicPath,splitOpenVector,fitVectorFrame,vectorNodes,transformPoint,orientShapes}=require('../build/packages/rf-visio/drawing.js');
+ let d=addCubicPath(emptyDrawing(),'p',[{x:0,y:0},{x:10,y:15},{x:20,y:15},{x:30,y:0},{x:40,y:20},{x:80,y:100},{x:100,y:50}]);
+ d=orientShapes(orientShapes(d,['p'],'rotate',37),['p'],'flipX');
+ d=splitOpenVector(d,'p',3,'q');const a=d.shapes[0],before=JSON.stringify(d),n=fitVectorFrame(d,'p'),b=n.shapes[0];
+ const world=s=>vectorNodes(s).points.map(p=>transformPoint(s,p.x*s.width/100,p.y*s.height/100));
+ assert.ok(b.width<a.width&&b.height<a.height);
+ for(const [i,p] of world(a).entries()){const q=world(b)[i];assert.ok(Math.hypot(p.x-q.x,p.y-q.y)<1e-8);}
+ assert.deepEqual(n.shapes[1],d.shapes[1]);assert.equal(JSON.stringify(d),before);
+});

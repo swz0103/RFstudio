@@ -25,8 +25,21 @@ export function fitSaturationWorksheet(t:DatasetView,x:number,y:number,min:numbe
  const amplitude=best.amplitude,rate=best.rate,sse=best.loss*sy*sy,residualSD=Math.sqrt(sse/(count-2));
  if(![amplitude,rate,sse,residualSD].every(Number.isFinite))throw Error('擬合結果超出可表示範圍');
  const boundary=Math.min(best.log-lo,hi-best.log)<=Math.max(1e-8,(hi-lo)*1e-6);
+ // Local linearized covariance sigma^2 (J^T J)^-1 in original parameter
+ // units. Orthogonalize scaled columns rather than subtract nearly equal
+ // Gram determinants. Boundary-constrained and rank-deficient fits have no
+ // reported unconstrained standard errors.
+ let amplitudeSE:number|null=null,rateSE:number|null=null,parameterCorrelation:number|null=null;
+ if(!boundary){
+  const g=pairs.map(p=>-Math.expm1(-rate*p[0])),h=pairs.map(p=>{const z=rate*p[0];return Number.isFinite(z)?amplitude*(p[0]*Math.exp(-z)):0;});
+  const norm=(a:number[])=>a.reduce((n,v)=>Math.hypot(n,v),0),ng=norm(g),nh=norm(h);
+  if(Number.isFinite(ng)&&Number.isFinite(nh)&&ng>0&&nh>0){
+   const u=g.map(v=>v/ng),w=h.map(v=>v/nh),rho=Math.max(-1,Math.min(1,sum(u.map((v,i)=>v*w[i])))),orth=norm(w.map((v,i)=>v-rho*u[i]));
+   if(orth>1e-10){const sa=residualSD/ng/orth,sk=residualSD/nh/orth;if([sa,sk].every(Number.isFinite)){amplitudeSE=sa;rateSE=sk;parameterCorrelation=-rho;}}
+  }
+ }
  const prefix=t.columns[y]+' [saturation A='+amplitude.toPrecision(12)+' k='+rate.toPrecision(12)+']',columns=[...t.columns,prefix+' fit',prefix+' residual'];
  if(new Set(columns).size!==columns.length)throw Error('擬合欄名重複');
  const rows=t.rows.map(r=>{const a=r[x],b=r[y];if(a==null||b==null||!Number.isFinite(a)||!Number.isFinite(b))return [...r,null,null];const p=amplitude*(-Math.expm1(-rate*a)),e=b-p;if(!Number.isFinite(p)||!Number.isFinite(e))throw Error('無效擬合值');return [...r,p,e];});
- return {columns,rows,missing:t.rows.length-count,count,amplitude,rate,sse,residualSD,boundary};
+ return {columns,rows,missing:t.rows.length-count,count,amplitude,rate,sse,residualSD,boundary,amplitudeSE,rateSE,parameterCorrelation};
 }

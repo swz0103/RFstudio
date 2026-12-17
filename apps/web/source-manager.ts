@@ -97,18 +97,20 @@ export class SourceManager {
    const low=el('input'),high=el('input');for(const [q,label] of [[low,'速率下限'],[high,'速率上限']] as const){q.type='number';q.step='any';q.setAttribute('aria-label',label);}
    const observedX=t.rows.reduce((m,r)=>{const a=r[Number(nx.value)];return a!=null&&Number.isFinite(a)?Math.max(m,a):m;},0);
    low.value=String(observedX>0?1e-4/observedX:1e-6);high.value=String(observedX>0?20/observedX:1);
-   const ns=el('p'),nc=el('div'),nr=el('div'),clear=()=>{ns.textContent='';nc.replaceChildren();nr.replaceChildren();};
+   const ns=el('p'),nc=el('div'),nr=el('div'),nStats=el('div'),clear=()=>{ns.textContent='';nc.replaceChildren();nr.replaceChildren();nStats.replaceChildren();};
    const preview=button('預覽非線性擬合',()=>{clear();try{const x=Number(nx.value),y=Number(ny.value),q=fitSaturationWorksheet(t,x,y,low.valueAsNumber,high.valueAsNumber),n=t.columns.length,valid=q.rows.filter(r=>r[n]!=null&&r[n+1]!=null),base={xLabel:t.columns[x],yLabel:t.columns[y]};
    const obs:Curve={...base,id:'observed',name:'原始數據',color:'#315d89',display:'points',symbol:'circle',points:valid.map(r=>({x:r[x]!,y:r[y]!}))};
    const pred:Curve={...base,id:'model',name:'飽和指數模型',color:'#b45309',points:valid.map(r=>({x:r[x]!,y:r[n]!})).sort((a,b)=>a.x-b.x)};
    const res:Curve={xLabel:t.columns[x],yLabel:'Residual',id:'residual',name:'殘差',color:'#16835d',display:'points',symbol:'circle',points:valid.map(r=>({x:r[x]!,y:r[n+1]!}))};
    const plot=(id:string,title:string):Plot=>({id,title,kind:'xy',grid:'z',traces:[],markers:[]});
    nc.innerHTML=renderPlot(plot('saturation-fit','飽和指數擬合'),[obs,pred]);nr.innerHTML=renderPlot(plot('saturation-residual','非線性殘差'),[res]);
+   const stats=el('table'),header=stats.createTHead().insertRow();for(const title of ['參數','估計值','標準誤'])header.append(el('th',title));const body=stats.createTBody();for(const [label,value,se] of [['A',q.amplitude,q.amplitudeSE],['k',q.rate,q.rateSE]] as const){const row=body.insertRow();for(const cell of [label,value.toPrecision(10),se===null?'未定義':se.toPrecision(9)])row.insertCell().textContent=cell;}
+   nStats.replaceChildren(stats,el('small','局部線性化 Jacobian 標準誤；參數相關係數 '+(q.parameterCorrelation?.toPrecision(8)??'未定義')+'。假設殘差獨立、等變異；邊界或病態解不報標準誤。'));
    ns.textContent='A = '+q.amplitude.toPrecision(10)+'；k = '+q.rate.toPrecision(10)+'；SSE = '+q.sse.toPrecision(9)+'；殘差 SD = '+(q.residualSD?.toPrecision(9)??'—')+'；有效 '+q.count+' 筆。'+(q.boundary?'速率落在搜尋邊界附近，請檢查界限與模型。':'有限範圍內的候選解，非全域最佳化證明。');
    }catch(e){ns.textContent=String(e);}});
    const create=button('建立非線性結果工作表',()=>this.actions.fitSaturation(f.id,s.sheet,Number(nx.value),Number(ny.value),low.valueAsNumber,high.valueAsNumber));
    nx.onchange=ny.onchange=low.oninput=high.oninput=clear;
-   nonlinear.append(el('p','模型 y = A(1 − exp(−kx))；X ≥ 0、k > 0。最小化原始 Y 空間殘差平方和，不以對數轉換改變權重。請依 X 的單位設定速率搜尋界限。'),nx,ny,el('label','k 下限'),low,el('label','k 上限'),high,preview,create,ns,nc,nr);section.append(nonlinear);
+   nonlinear.append(el('p','模型 y = A(1 − exp(−kx))；X ≥ 0、k > 0。最小化原始 Y 空間殘差平方和，不以對數轉換改變權重。請依 X 的單位設定速率搜尋界限。'),nx,ny,el('label','k 下限'),low,el('label','k 上限'),high,preview,create,ns,nStats,nc,nr);section.append(nonlinear);
    const count=50,total=Math.max(1,Math.ceil(t.rows.length/count));this.worksheetPage=Math.min(this.worksheetPage,total-1);
    const pager=el('div');pager.className='tool-row';const info=el('span');const wrap=el('div');wrap.className='source-table';wrap.tabIndex=0;
    const table=el('table'),head=el('thead'),hr=el('tr');hr.append(el('th','列'));for(const name of t.columns)hr.append(el('th',name));head.append(hr);const body=el('tbody');table.append(head,body);wrap.append(table);
