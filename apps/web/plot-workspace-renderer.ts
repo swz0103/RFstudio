@@ -1,3 +1,4 @@
+import {renderFigure} from '../../packages/chart/figure';
 import {viewport} from '../../packages/chart/viewport';
 import { styleLibraryPanel } from './style-library-controls';
 import { polarAppearancePanel } from './polar-appearance-controls';
@@ -117,6 +118,17 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
         controls.className = 'plot-controls';
         controls.append(titleInput, btn('匯出 SVG', () => download(new Blob([svgExport(p, curves)], { type: 'image/svg+xml' }), 'rf-chart.svg')), btn('匯出 PNG', () => actions.exportPng(p, curves)));
         layout.section('名稱與匯出', controls);
+        if(plots.length>1){
+            const figure=document.createElement('div');figure.className='plot-controls';
+            const panels=document.createElement('select');panels.multiple=true;panels.size=Math.min(6,plots.length);panels.setAttribute('aria-label','組圖包含的圖表');
+            for(const q of plots){option(panels,q.id,q.title);panels.options[panels.options.length-1].selected=q.id===p.id;}
+            const columns=document.createElement('select');columns.setAttribute('aria-label','組圖欄數');for(const n of [1,2,3])option(columns,String(n),n+' 欄');columns.value='2';
+            const gap=document.createElement('input');gap.type='number';gap.min='0';gap.max='100';gap.value='16';gap.setAttribute('aria-label','組圖間距');
+            const preview=document.createElement('div');const build=()=>{const ids=new Set(Array.from(panels.selectedOptions).map(o=>o.value));return renderFigure(plots.filter(q=>ids.has(q.id)).map(q=>({plot:q,curves:resolvePlot(q)})),Number(columns.value),gap.valueAsNumber);};
+            const clear=()=>preview.replaceChildren();panels.onchange=columns.onchange=gap.oninput=clear;
+            figure.append('圖表（可複選）',panels,columns,'間距',gap,btn('預覽出版組圖',()=>{try{preview.innerHTML=build();}catch(e){preview.replaceChildren();actions.report(String(e));}}),btn('匯出組圖 SVG',()=>{try{download(new Blob([build()],{type:'image/svg+xml'}),'rf-figure.svg');}catch(e){actions.report(String(e));}}));
+            layout.section('多圖組版',figure,preview);
+        }
         layout.section('圖表長寬比', aspectControls(p.aspectRatio, next => { if (edit({ aspectRatio: next }))
             actions.report('已套用圖表長寬比'); }, e => { actions.report(String(e)); }));
         layout.section('總覽圖表配置', tileControls(p.tile, next => { edit({ tile: next }); }, e => { actions.report(String(e)); }));
