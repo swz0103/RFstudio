@@ -677,3 +677,35 @@ export function fitVectorFrame(d:Drawing,id:string):Drawing{
  const next={...s,x:center.x-width/2,y:center.y-height/2,width,height,glyph:validateGlyph(glyph)};
  return {...d,shapes:d.shapes.map(q=>q.id===id?next:q)};
 }
+
+/** Convex polygon intersection (Sutherland–Hodgman clipping).
+ * Reject curved, concave, self-intersecting or degenerate inputs rather than
+ * approximate them. Keep original objects, add the overlap as a new shape. */
+export function intersectConvexVectors(d:Drawing,ids:readonly string[],newId:string):Drawing{
+ if(ids.length!==2||ids[0]===ids[1]||d.shapes.length>=2000||!newId||d.shapes.some(s=>s.id===newId))throw Error('Select exactly two different closed polygons');
+ const a=d.shapes.find(s=>s.id===ids[0]),b=d.shapes.find(s=>s.id===ids[1]);
+ if(!a||!b||[a,b].some(s=>s.hidden||s.locked||s.groupId||s.label)||shapeLayer(a)!==shapeLayer(b))throw Error('Choose unlocked standalone polygons on the same layer');
+ type P={x:number;y:number};
+ const world=(s:Shape):P[]=>{const p=polylineNodes(s);if(!p?.closed)throw Error('Only closed straight-sided convex polygons are supported');return p.points.map(v=>transformPoint(s,v.x*s.width/100,v.y*s.height/100));};
+ const aa=world(a),bb=world(b),all=[...aa,...bb];
+ if(all.some(p=>![p.x,p.y].every(v=>Number.isFinite(v)&&Math.abs(v)<=1e6)))throw Error('Coordinates exceed drawing limits');
+ const origin=all[0],scale=Math.max(1,...all.map(p=>Math.max(Math.abs(p.x-origin.x),Math.abs(p.y-origin.y))));
+ const normalized=(ps:P[])=>ps.map(p=>({x:(p.x-origin.x)/scale,y:(p.y-origin.y)/scale}));
+ const cross=(a:P,b:P,c:P)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+ const eps=1e-12,dist=(a:P,b:P)=>Math.hypot(a.x-b.x,a.y-b.y);
+ const area=(ps:P[])=>ps.reduce((s,p,i)=>{const q=ps[(i+1)%ps.length];return s+p.x*q.y-p.y*q.x;},0)/2;
+ const convex=(ps:P[])=>{const ar=area(ps);if(Math.abs(ar)<=eps)throw Error('Degenerate polygon');const oriented=ar>0?ps:ps.slice().reverse();
+ for(let i=0;i<oriented.length;i++){const u=oriented[i],v=oriented[(i+1)%oriented.length];if(dist(u,v)<=eps||oriented.some((p,j)=>j!==i&&j!==(i+1)%oriented.length&&cross(u,v,p)<=eps))throw Error('Polygon must be strictly convex with no repeated or collinear vertices');}return oriented;};
+ let out=convex(normalized(aa));const clip=convex(normalized(bb));
+ const clean=(ps:P[])=>{const q=ps.filter((p,i)=>!i||dist(p,ps[i-1])>eps);if(q.length>1&&dist(q[0],q[q.length-1])<=eps)q.pop();return q;};
+ for(let i=0;i<clip.length;i++){const u=clip[i],v=clip[(i+1)%clip.length],input=out;out=[];if(!input.length)break;
+ for(let j=0;j<input.length;j++){const p=input[j],q=input[(j+1)%input.length],dp=cross(u,v,p),dq=cross(u,v,q),pin=dp>=0,qin=dq>=0;
+ if(pin!==qin){const t=dp/(dp-dq);out.push({x:p.x+t*(q.x-p.x),y:p.y+t*(q.y-p.y)});}if(qin)out.push(q);}
+ out=clean(out);
+ }
+ if(out.length<3||Math.abs(area(out))<=eps)throw Error('No positive-area polygon intersection');
+ if(out.length>128)throw Error('Intersection exceeds vector segment limit');
+ const points=out.map(p=>({x:origin.x+p.x*scale,y:origin.y+p.y*scale}));
+ const next=addPolyline(d,newId,points,true),style=validateStyle(a.style??defaultStyle);
+ return {...next,shapes:next.shapes.map(s=>s.id===newId?{...s,style,...(a.layer===undefined?{}:{layer:a.layer})}:s)};
+}

@@ -1005,3 +1005,14 @@ test('fit vector control envelope shrinks split frame and preserves rotated mirr
  for(const [i,p] of world(a).entries()){const q=world(b)[i];assert.ok(Math.hypot(p.x-q.x,p.y-q.y)<1e-8);}
  assert.deepEqual(n.shapes[1],d.shapes[1]);assert.equal(JSON.stringify(d),before);
 });
+
+test('convex polygon intersection preserves original objects, handles opposite winding and refuses nonconvex input',()=>{
+ const {addPolyline,intersectConvexVectors,vectorNodes,transformPoint}=require('../build/packages/rf-visio/drawing.js');
+ const rect=(x,y,w,h)=>[{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}];
+ let d=addPolyline(emptyDrawing(),'a',rect(0,0,100,100),true);d=addPolyline(d,'b',rect(50,25,100,100).reverse(),true);
+ const q=intersectConvexVectors(d,['a','b'],'i'),s=q.shapes[2],p=vectorNodes(s).points.map(v=>transformPoint(s,v.x*s.width/100,v.y*s.height/100));
+ assert.equal(q.shapes.length,3);assert.deepEqual(q.shapes.slice(0,2),d.shapes);
+ assert.equal(p.length,4);assert.ok(Math.abs(s.x-50)<1e-9&&Math.abs(s.y-25)<1e-9&&Math.abs(s.width-50)<1e-9&&Math.abs(s.height-75)<1e-9);
+ const far=addPolyline(d,'far',rect(200,200,30,30),true);assert.throws(()=>intersectConvexVectors(far,['a','far'],'i'),/No positive/);
+ const concave=addPolyline(d,'c',[{x:0,y:0},{x:80,y:0},{x:20,y:20},{x:80,y:80},{x:0,y:80}],true);assert.throws(()=>intersectConvexVectors(concave,['a','c'],'i'),/convex/);
+});
