@@ -38,3 +38,5 @@ test('Welch agrees with scipy.signal.welch on NIST Misra1a observed records',()=
  const expected=[23.999794444444557,125.88381111111117,5.130748148148139,.2242129629629622],q=worksheetWelch(t,0,1,'hann',true,6,3);assert.equal(q.segments,3);assert.equal(q.unusedTail,2);q.rows.forEach((r,i)=>{near(r[0],i/6,1e-12);near(r[1],expected[i],1e-10);});
  const rect=worksheetWelch(t,0,1,'rectangular',true,6,3);rect.rows.forEach((r,i)=>near(r[1],[0,321.405,111.53131111111111,41.31613333333334][i],1e-10));assert.throws(()=>worksheetWelch(t,0,1,'hann',true,6,6));
 });
+
+test('peak prominence and interpolated widths match documented SciPy peak_widths example',()=>{const {worksheetPeaks}=require('../build/packages/app/worksheet-spectrum.js');const t={columns:['x','y'],rows:[0,1,0,3,1,0,2,0].map((v,i)=>[i,v])};const q=worksheetPeaks(t,0,1,1.5);assert.equal(q.rows.length,2);assert.deepEqual(q.rows.map(r=>r.slice(0,3)),[[3,3,3],[6,2,2]]);near(q.rows[0][3],1.25);near(q.rows[1][3],1);assert.throws(()=>worksheetPeaks({...t,rows:[[0,1],[1,null],[2,1]]},0,1),/完整/);});

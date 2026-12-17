@@ -697,7 +697,7 @@ export function intersectConvexVectors(d:Drawing,ids:readonly string[],newId:str
  const convex=(ps:P[])=>{const ar=area(ps);if(Math.abs(ar)<=eps)throw Error('Degenerate polygon');const oriented=ar>0?ps:ps.slice().reverse();
  for(let i=0;i<oriented.length;i++){const u=oriented[i],v=oriented[(i+1)%oriented.length];if(dist(u,v)<=eps||oriented.some((p,j)=>j!==i&&j!==(i+1)%oriented.length&&cross(u,v,p)<=eps))throw Error('Polygon must be strictly convex with no repeated or collinear vertices');}return oriented;};
  let out=convex(normalized(aa));const clip=convex(normalized(bb)),pieces:P[][]=union?[clip]:[];
- const clean=(ps:P[])=>{const q=ps.filter((p,i)=>!i||dist(p,ps[i-1])>eps);if(q.length>1&&dist(q[0],q[q.length-1])<=eps)q.pop();return q;};
+ const clean=(ps:P[])=>{const q=ps.filter((p,i)=>!i||dist(p,ps[i-1])>eps);if(q.length>1&&dist(q[0],q[q.length-1])<=eps)q.pop();let changed=true;while(changed&&q.length>3){changed=false;for(let i=0;i<q.length;i++){const a=q[(i+q.length-1)%q.length],b=q[i],c=q[(i+1)%q.length];if(Math.abs(cross(a,b,c))<=eps&&(b.x-a.x)*(b.x-c.x)+(b.y-a.y)*(b.y-c.y)<=0){q.splice(i,1);changed=true;break;}}}return q;};
  // The outside portion for each successive clip edge is disjoint in
  // interior from earlier pieces. Their union is A minus B, including
  // a contained B (represented as separate convex pieces, not a hole path).
