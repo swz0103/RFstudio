@@ -930,3 +930,14 @@ test('cubic midpoint insertion preserves the curve, another segment, and undo',(
  const capped=addCubicPath(emptyDrawing(),'c',Array.from({length:385},(_,i)=>({x:i%101,y:i%10})));
  assert.throws(()=>insertCubicAnchor(capped,'c',0),/128/);
 });
+
+test('smooth cubic joint aligns opposite handles and translates adjacent controls atomically',()=>{
+ const {addCubicPath,vectorNodes,editVectorNode}=require('../build/packages/rf-visio/drawing.js');
+ const d=addCubicPath(emptyDrawing(),'smooth',[{x:0,y:0},{x:20,y:20},{x:30,y:50},{x:50,y:50},{x:70,y:50},{x:80,y:80},{x:100,y:100}]);
+ const q=editVectorNode(d,'smooth',2,{x:40,y:40},true),p=vectorNodes(q.shapes[0]).points;
+ assert.ok(Math.abs((p[4].x-50)-(p[4].y-50))<1e-10);
+ assert.ok(Math.abs(Math.hypot(p[4].x-50,p[4].y-50)-20)<1e-10);
+ const r=vectorNodes(editVectorNode(q,'smooth',3,{x:55,y:55},true).shapes[0]).points;
+ for(const i of [2,3,4]){assert.ok(Math.abs(r[i].x-p[i].x-5)<1e-10);assert.ok(Math.abs(r[i].y-p[i].y-5)<1e-10);}
+ assert.deepEqual(vectorNodes(d.shapes[0]).points[4],{x:70,y:50});
+});

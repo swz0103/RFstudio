@@ -555,10 +555,30 @@ export function vectorNodes(s:Shape):{points:{x:number;y:number}[];closed:boolea
  }
  const q=polylineNodes(s);return q?{...q,cubic:false}:undefined;
 }
-export function editVectorNode(d:Drawing,id:string,index:number,p:{x:number;y:number}):Drawing{
+export function editVectorNode(d:Drawing,id:string,index:number,p:{x:number;y:number},smooth=false):Drawing{
  const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);if(!s||!v||s.locked||s.hidden||!Number.isInteger(index)||index<0||index>=v.points.length||![p.x,p.y].every(n=>Number.isFinite(n)&&n>=0&&n<=100))throw Error('Invalid vector node');
  if(!v.cubic)return editPolylineNode(d,id,index,p);
- const points=v.points.map((q,i)=>i===index?p:q);
+ const points=v.points.map((q,i)=>i===index?{...p}:{...q});
+ if(smooth){
+  // Move interior anchors and both attached handles together; when a handle
+  // is edited, align its opposite handle without changing its length unless
+  // the existing normalized bounds require shortening.
+  const inside=(n:number)=>Math.max(0,Math.min(100,n));
+  if(index%3===0&&index>0&&index<points.length-1){
+   const dx=p.x-v.points[index].x,dy=p.y-v.points[index].y;
+   const old=[v.points[index-1],v.points[index],v.points[index+1]];
+   const tx=Math.max(-Math.min(...old.map(q=>q.x)),Math.min(100-Math.max(...old.map(q=>q.x)),dx)),ty=Math.max(-Math.min(...old.map(q=>q.y)),Math.min(100-Math.max(...old.map(q=>q.y)),dy));
+   for(const i of [index-1,index,index+1])points[i]={x:inside(v.points[i].x+tx),y:inside(v.points[i].y+ty)};
+  }else if(index%3!==0){
+   const anchor=index%3===1?index-1:index+1,opposite=2*anchor-index;
+   if(opposite>=0&&opposite<points.length){
+    const a=points[anchor],dx=a.x-p.x,dy=a.y-p.y,n=Math.hypot(dx,dy),old=v.points[opposite],length=Math.hypot(old.x-a.x,old.y-a.y);
+    if(n===0)throw Error('Smooth control cannot coincide with its anchor');
+    const ux=dx/n,uy=dy/n,limit=(a:number,u:number)=>u>0?(100-a)/u:u<0?-a/u:Infinity,l=Math.min(length,limit(a.x,ux),limit(a.y,uy));
+    points[opposite]={x:inside(a.x+l*ux),y:inside(a.y+l*uy)};
+   }
+  }
+ }
  const glyph=s.glyph!.map((old,i)=>{if(old.kind!=='cubic')throw Error('Invalid cubic path');const [a,b,c,e]=points.slice(3*i,3*i+4);return {...old,x1:a.x,y1:a.y,cx1:b.x,cy1:b.y,cx2:c.x,cy2:c.y,x2:e.x,y2:e.y};});
  return setCustomGlyph(d,id,glyph);
 }
