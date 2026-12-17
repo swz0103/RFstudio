@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "scope": "All RF numerical, analysis, calibration and chart TypeScript modules; coverage inventory, not completed mathematical review or acceptance",
+  "scope": "All RF numerical, analysis, calibration and chart TypeScript modules; coverage inventory, not completed mathematical review or acceptance; includes worksheet FFT and PSD numerical implementation in packages/app/worksheet-spectrum.ts",
   "groups": [
     {
       "family": "complex-lu",

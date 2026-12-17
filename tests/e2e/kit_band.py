@@ -74,6 +74,12 @@ with sync_playwright() as pw:
     candidates=page.locator('#kitCandidateComparison')
     assert candidates.locator('tbody tr').count()==4
     assert '模型 1' in candidates.inner_text() and '模型 2' in candidates.inner_text()
+    with page.expect_download() as downloaded:page.locator('#kitCandidateExport').click()
+    import csv
+    rows=list(csv.DictReader(Path(downloaded.value.path()).read_text(encoding='utf-8').splitlines()))
+    assert [r['model'] for r in rows]==['初始模型','手動模型','模型 1','模型 2']
+    assert all(r['physical_qualification']=='NOT_ESTABLISHED' for r in rows)
+    assert rows[2]['Offset Delay']=='25' and rows[3]['Offset Delay']=='35'
     page.get_by_role('button',name='清除疊圖',exact=True).click()
     assert '模型 1' not in page.locator('#kitPlot').inner_html()
     assert candidates.locator('tbody tr').count()==2
