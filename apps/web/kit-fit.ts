@@ -115,7 +115,7 @@ export function initKitFit(access:Access):()=>void{
  const renderReport=()=>{if(!report)return;
  const initial=report;
  const table=document.createElement('table'),head=table.createTHead().insertRow();
- for(const label of ['參數','初始萃取值','手動調整值','單位']){const th=document.createElement('th');th.textContent=label;head.append(th);}
+ for(const label of ['參數','初始萃取值','手動調整值','單位','恢復']){const th=document.createElement('th');th.textContent=label;head.append(th);}
  const offsetKeys:Record<string,'delayPs'|'lossGohmPerS'|'offsetZ0'>={'Offset Delay':'delayPs','Offset Loss':'lossGohmPerS','Offset Z0':'offsetZ0'};
  const scales:Record<string,number>={C0:1e-15,C1:1e-27,C2:1e-36,C3:1e-45,L0:1e-12,L1:1e-24,L2:1e-33,L3:1e-42,loadRealOhm:1,loadImagOhm:1};
  const names=initial.kind==='open'?['C0','C1','C2','C3']:initial.kind==='short'?['L0','L1','L2','L3']:initial.kind==='load'?['loadRealOhm','loadImagOhm']:[];
@@ -129,9 +129,9 @@ export function initKitFit(access:Access):()=>void{
   for(const [key,input] of inputs){const value=input.valueAsNumber;if(!Number.isFinite(value))throw Error('請輸入有限數值：'+key);if(key in offsetKeys)o[offsetKeys[key]]=value;else p[key]=value*scales[key];}
   const q=evaluateKitModel(n,initial.kind,o,p,initial.minHz,initial.maxHz,initial.maxAllowedError);
   if(!Number.isFinite(q.maxError)||!Number.isFinite(q.rmsError)||q.rows.some(r=>r.modeled.some(v=>!Number.isFinite(v.re)||!Number.isFinite(v.im))))throw Error('模型結果無定義');
-  tuned=q;tuneInvalid=false;model.disabled=comparison.disabled=false;tuningStatus.textContent='手動模型｜Max |ΔS| '+q.maxError.toPrecision(6)+'｜RMS '+q.rmsError.toPrecision(6)+(q.accepted?'':'｜誤差超出參考容許值');draw();
- }catch(e){tuned=undefined;tuneInvalid=true;model.disabled=comparison.disabled=true;tuningStatus.textContent=(e as Error).message;draw();}};
- for(const q of fields){const tr=table.insertRow();tr.insertCell().textContent=q.field;tr.insertCell().textContent=String(q.value);const input=document.createElement('input');input.type='number';input.step='any';input.value=String(q.value);input.dataset.kitTune=q.field;input.setAttribute('aria-label',q.field+' ('+q.unit+')');input.oninput=tune;tr.insertCell().append(input);tr.insertCell().textContent=q.unit;inputs.set(q.field,input);}
+  tuned=q;tuneInvalid=false;model.disabled=comparison.disabled=false;updateResidualSummary();tuningStatus.textContent='手動模型｜Max |ΔS| '+q.maxError.toPrecision(6)+'｜RMS '+q.rmsError.toPrecision(6)+(q.accepted?'':'｜誤差超出參考容許值');draw();
+ }catch(e){tuned=undefined;tuneInvalid=true;model.disabled=comparison.disabled=true;updateResidualSummary();tuningStatus.textContent=(e as Error).message;draw();}};
+ for(const q of fields){const tr=table.insertRow();tr.insertCell().textContent=q.field;tr.insertCell().textContent=String(q.value);const input=document.createElement('input');input.type='number';input.step='any';input.value=String(q.value);input.dataset.kitTune=q.field;input.setAttribute('aria-label',q.field+' ('+q.unit+')');input.oninput=tune;tr.insertCell().append(input);tr.insertCell().textContent=q.unit;inputs.set(q.field,input);const restore=document.createElement('button');restore.type='button';restore.textContent='恢復';restore.setAttribute('aria-label','恢復 '+q.field);restore.onclick=()=>{input.value=String(q.value);tune();};tr.insertCell().append(restore);}
  result.append(table);
  const candidates=new Map<string,number[]>(),picker=document.createElement('select');picker.id='kitTuneCandidate';picker.setAttribute('aria-label','手動候選模型');picker.append(new Option('選擇已保留模型',''));
  const store=document.createElement('button');store.type='button';store.textContent='保留目前模型';store.id='kitTuneStore';
@@ -143,17 +143,20 @@ export function initKitFit(access:Access):()=>void{
  const removeCandidate=document.createElement('button');removeCandidate.type='button';removeCandidate.textContent='刪除所選模型';removeCandidate.onclick=()=>{const id=picker.value;if(candidates.delete(id))picker.selectedOptions[0]?.remove();overlays.delete(id);picker.value='';draw();};
  const clearOverlays=document.createElement('button');clearOverlays.type='button';clearOverlays.textContent='清除疊圖';clearOverlays.onclick=()=>{overlays.clear();draw();};
  result.append(store,picker,toggleOverlay,removeCandidate,clearOverlays);
- const reset=document.createElement('button');reset.type='button';reset.id='kitTuneReset';reset.textContent='恢復初始萃取值';reset.onclick=()=>{for(const q of fields)inputs.get(q.field)!.value=String(q.value);tuned=undefined;tuneInvalid=false;model.disabled=comparison.disabled=false;picker.value='';tuningStatus.textContent='已恢復初始模型';draw();};result.append(reset,tuningStatus);
+ const reset=document.createElement('button');reset.type='button';reset.id='kitTuneReset';reset.textContent='恢復初始萃取值';reset.onclick=()=>{for(const q of fields)inputs.get(q.field)!.value=String(q.value);tuned=undefined;tuneInvalid=false;model.disabled=comparison.disabled=false;picker.value='';tuningStatus.textContent='已恢復初始模型';updateResidualSummary();draw();};result.append(reset,tuningStatus);
  const metrics=document.createElement('p');metrics.textContent='Fit points: '+report.points+' | Max |ΔS|: '+report.maxError+' | RMS |ΔS|: '+report.rmsError;result.append(metrics);
  const diagnostic=document.createElement('table');diagnostic.id='kitResidualSummary';
  const header=diagnostic.createTHead().insertRow();
  for(const label of ['S 參數','最大複數誤差','RMS 複數誤差','最差頻率 (GHz)','數值容許值']){const th=document.createElement('th');th.textContent=label;header.append(th);}
- const labels=report.kind==='thru'?['S11','S12','S21','S22']:['S11'];
+ const updateResidualSummary=()=>{while(diagnostic.rows.length>1)diagnostic.deleteRow(1);if(tuneInvalid)return;const active=tuned??initial;
+ const labels=active.kind==='thru'?['S11','S12','S21','S22']:['S11'];
  for(const [i,label] of labels.entries()){
   let peak=-1,sum=0,worst=0;
-  for(const row of report.rows){const a=row.observed[i],b=row.modeled[i],error=Math.hypot(a.re-b.re,a.im-b.im);sum+=error*error;if(error>peak){peak=error;worst=row.frequencyHz;}}
-  const tr=diagnostic.insertRow();for(const value of [label,peak.toPrecision(6),Math.sqrt(sum/report.rows.length).toPrecision(6),(worst/1e9).toPrecision(8),peak<=report.maxAllowedError?'範圍內':'超標'])tr.insertCell().textContent=value;
+  for(const row of active.rows){const a=row.observed[i],b=row.modeled[i],error=Math.hypot(a.re-b.re,a.im-b.im);sum+=error*error;if(error>peak){peak=error;worst=row.frequencyHz;}}
+  const tr=diagnostic.insertRow();for(const value of [label,peak.toPrecision(6),Math.sqrt(sum/active.rows.length).toPrecision(6),(worst/1e9).toPrecision(8),peak<=active.maxAllowedError?'範圍內':'超標'])tr.insertCell().textContent=value;
  }
+ };
+ updateResidualSummary();
  result.append(diagnostic);
 
 
