@@ -1,3 +1,4 @@
+import {fitQuadraticWorksheet} from '../../packages/app/worksheet-quadratic-fit';
 import {fitLinearWorksheet} from '../../packages/app/worksheet-linear-fit';
 import {renderPlot,type Curve} from '../../packages/chart/multi';
 import type {WorksheetFormula,WorksheetOp} from '../../packages/app/worksheet-formula';
@@ -7,7 +8,7 @@ import type {Plot} from '../../packages/model/plot';
 import type {ParsedView} from '../../packages/model/dataset';
 import {searchSources,sourcePreview,sourceReferences} from '../../packages/app/source-management';
 
-interface Actions {fitWorksheet(id:string,sheet:number,x:number,y:number):void;deriveWorksheet(id:string,sheet:number,formula:WorksheetFormula):void;plotWorksheet(id:string,sheet:number,x:number,ys:readonly number[]):void;select(id:string):void;rename(id:string,value:string):void;remove(id:string):void;removeBatch(ids:readonly string[]):void;clearHistory():void;undo():void;redo():void;download(id:string):void;replace(from:string,to:string):void}
+interface Actions {fitWorksheet(id:string,sheet:number,x:number,y:number,degree:1|2):void;deriveWorksheet(id:string,sheet:number,formula:WorksheetFormula):void;plotWorksheet(id:string,sheet:number,x:number,ys:readonly number[]):void;select(id:string):void;rename(id:string,value:string):void;remove(id:string):void;removeBatch(ids:readonly string[]):void;clearHistory():void;undo():void;redo():void;download(id:string):void;replace(from:string,to:string):void}
 interface State {sources:readonly Source[];plots:readonly Plot[];active:string;usage:ReadonlyMap<string,number>;reason?:string;data?:ParsedView;sheet:number;canClearHistory:boolean;canUndo:boolean;canRedo:boolean;retainedCount:number;retainedBytes:number}
 function sizeLabel(bytes:number){return bytes<1024?`${bytes} B`:bytes<1048576?`${(bytes/1024).toFixed(1)} KiB`:`${(bytes/1048576).toFixed(2)} MiB`;}
 function el<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
@@ -70,26 +71,26 @@ export class SourceManager {
    const scale=numeric('公式倍率','1'),offset=numeric('公式偏移','0'),name=el('input');name.value='衍生欄';name.maxLength=80;name.setAttribute('aria-label','衍生欄名稱');
    controls.append('倍率',scale,'× (',a,op,b,') +',offset,'名稱',name,button('計算並建立新工作表',()=>this.actions.deriveWorksheet(f.id,s.sheet,{a:Number(a.value),b:Number(b.value),op:op.value as WorksheetOp,scale:scale.valueAsNumber,offset:offset.valueAsNumber,name:name.value})));
    formula.append(controls,el('p','結果建立獨立資料來源；缺值、除零與非有限值留空，不改原始資料。'));section.append(formula);
-   const fit=el('details');fit.append(el('summary','線性擬合（最小平方法）'));
+   const fit=el('details');fit.append(el('summary','多項式擬合（最小平方法）'));
    const fx=col('擬合 X 欄'),fy=col('擬合 Y 欄');fy.selectedIndex=Math.min(1,t.columns.length-1);
-   const fitButton=button('擬合並建立結果工作表',()=>this.actions.fitWorksheet(f.id,s.sheet,Number(fx.value),Number(fy.value)));
+   const degree=el('select');degree.setAttribute('aria-label','多項式階數');for(const [v,label] of [['1','一次（線性）'],['2','二次']]){const opt=el('option',label);opt.value=v;degree.append(opt);}const fitButton=button('擬合並建立結果工作表',()=>this.actions.fitWorksheet(f.id,s.sheet,Number(fx.value),Number(fy.value),degree.value==='2'?2:1));
    const fitStatus=el('p'),fitChart=el('div'),residualChart=el('div'),fitStatistics=el('div');
-   const previewFit=button('預覽擬合及殘差',()=>{try{const x=Number(fx.value),y=Number(fy.value),q=fitLinearWorksheet(t,x,y),n=t.columns.length;
+   const previewFit=button('預覽擬合及殘差',()=>{try{const x=Number(fx.value),y=Number(fy.value),q=degree.value==='2'?fitQuadraticWorksheet(t,x,y):fitLinearWorksheet(t,x,y),n=t.columns.length;
     const valid=q.rows.filter(r=>r[n]!=null&&r[n+1]!=null),base={xLabel:t.columns[x],yLabel:t.columns[y]};
     const observed:Curve={...base,id:'observed',name:'原始數據',color:'#315d89',display:'points',symbol:'circle',points:valid.map(r=>({x:r[x]!,y:r[y]!}))};
-    const predicted:Curve={...base,id:'fit',name:'線性擬合',color:'#b45309',points:valid.map(r=>({x:r[x]!,y:r[n]!})).sort((a,b)=>a.x-b.x)};
+    const predicted:Curve={...base,id:'fit',name:degree.value==='2'?'二次擬合':'線性擬合',color:'#b45309',points:valid.map(r=>({x:r[x]!,y:r[n]!})).sort((a,b)=>a.x-b.x)};
     const residual:Curve={xLabel:t.columns[x],yLabel:'Residual',id:'residual',name:'殘差',color:'#16835d',display:'points',symbol:'circle',points:valid.map(r=>({x:r[x]!,y:r[n+1]!}))};
     const plot=(id:string,title:string):Plot=>({id,title,kind:'xy',grid:'z',traces:[],markers:[]});
-    fitChart.innerHTML=renderPlot(plot('worksheet-fit','原始數據與線性擬合'),[observed,predicted]);residualChart.innerHTML=renderPlot(plot('worksheet-residual','擬合殘差'),[residual]);
+    fitChart.innerHTML=renderPlot(plot('worksheet-fit','原始數據與多項式擬合'),[observed,predicted]);residualChart.innerHTML=renderPlot(plot('worksheet-residual','擬合殘差'),[residual]);
     const stats=el('table'),head=stats.createTHead().insertRow();for(const title of ['參數','估計值','標準誤'])head.append(el('th',title));const body=stats.createTBody(),fmt=(v:number|null)=>v===null?'—':v.toPrecision(9);
-    for(const [name,value,se] of [['截距 a',q.intercept,q.interceptSE],['斜率 b',q.slope,q.slopeSE]] as const){const row=body.insertRow();for(const v of [name,fmt(value),fmt(se)])row.insertCell().textContent=v;}
+    for(const [name,value,se] of ([['截距 a',q.intercept,q.interceptSE],['一次係數 b',q.slope,q.slopeSE],...('curvature' in q?[['二次係數 c',q.curvature,q.curvatureSE]]:[])] as [string,number,number|null][])){const row=body.insertRow();for(const v of [name,fmt(value),fmt(se)])row.insertCell().textContent=v;}
     const an=el('table'),ah=an.createTHead().insertRow();for(const label of ['變異來源','自由度','平方和','均方','F'])ah.append(el('th',label));const ab=an.createTBody(),v=q.anova;
-    for(const [label,df,ss,ms,F] of [['迴歸',v.dfRegression,v.ssRegression,v.ssRegression,v.fStatistic],['殘差',v.dfResidual,v.ssResidual,v.mse,null],['總和',v.dfTotal,v.ssTotal,null,null]] as const){const row=ab.insertRow();for(const cell of [label,String(df),fmt(ss),fmt(ms),fmt(F)])row.insertCell().textContent=cell;}
+    for(const [label,df,ss,ms,F] of [['迴歸',v.dfRegression,v.ssRegression,v.ssRegression/v.dfRegression,v.fStatistic],['殘差',v.dfResidual,v.ssResidual,v.mse,null],['總和',v.dfTotal,v.ssTotal,null,null]] as const){const row=ab.insertRow();for(const cell of [label,String(df),fmt(ss),fmt(ms),fmt(F)])row.insertCell().textContent=cell;}
     fitStatistics.replaceChildren(stats,an,el('small','標準誤與 F 統計量採一般最小平方法假設；請自行檢查殘差獨立性與等變異性。'));
-    fitStatus.textContent='a = '+q.intercept.toPrecision(8)+'；b = '+q.slope.toPrecision(8)+'；R² = '+(q.rSquared?.toPrecision(8)??'未定義')+'；殘差 SD = '+(q.residualSD?.toPrecision(8)??'未定義')+'；有效 '+q.count+' 筆。';
+    fitStatus.textContent='a = '+q.intercept.toPrecision(8)+'；b = '+q.slope.toPrecision(8)+('curvature' in q?'；c = '+q.curvature.toPrecision(8):'')+'；R² = '+(q.rSquared?.toPrecision(8)??'未定義')+'；殘差 SD = '+(q.residualSD?.toPrecision(8)??'未定義')+'；有效 '+q.count+' 筆。';
    }catch(e){fitChart.replaceChildren();residualChart.replaceChildren();fitStatistics.replaceChildren();fitStatus.textContent=String(e);}});
-   const fitReady=()=>{fitButton.disabled=previewFit.disabled=fx.value===fy.value;fitChart.replaceChildren();residualChart.replaceChildren();fitStatistics.replaceChildren();fitStatus.textContent='';};fx.onchange=fy.onchange=fitReady;fitReady();
-   const fitFields=el('div');fitFields.className='tool-row';fitFields.append('X',fx,'Y',fy,previewFit,fitButton);fit.append(fitFields,el('p','模型 y = a + bx；只使用有效的 X/Y 成對數據。輸出原始資料、擬合值與殘差，不外推。'),fitStatus,fitStatistics,fitChart,residualChart);section.append(fit);
+   const fitReady=()=>{fitButton.disabled=previewFit.disabled=fx.value===fy.value;fitChart.replaceChildren();residualChart.replaceChildren();fitStatistics.replaceChildren();fitStatus.textContent='';};fx.onchange=fy.onchange=degree.onchange=fitReady;fitReady();
+   const fitFields=el('div');fitFields.className='tool-row';fitFields.append('X',fx,'Y',fy,'階數',degree,previewFit,fitButton);fit.append(fitFields,el('p','模型 y = a + bx 或 y = a + bx + cx²；只使用有效的 X/Y 成對數據。輸出原始資料、擬合值與殘差，不外推。'),fitStatus,fitStatistics,fitChart,residualChart);section.append(fit);
    const count=50,total=Math.max(1,Math.ceil(t.rows.length/count));this.worksheetPage=Math.min(this.worksheetPage,total-1);
    const pager=el('div');pager.className='tool-row';const info=el('span');const wrap=el('div');wrap.className='source-table';wrap.tabIndex=0;
    const table=el('table'),head=el('thead'),hr=el('tr');hr.append(el('th','列'));for(const name of t.columns)hr.append(el('th',name));head.append(hr);const body=el('tbody');table.append(head,body);wrap.append(table);
