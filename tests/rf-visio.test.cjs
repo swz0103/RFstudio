@@ -893,3 +893,16 @@ test('true cubic path preserves independent controls, export geometry and docume
  assert.match(renderSvg(n),/M0 0 C40 80 75 100 100 0/);
  assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
 });
+
+test('multi-segment cubic shares adjacent anchors and remains editable after document roundtrip',()=>{
+ const {addCubicPath,vectorNodes,editVectorNode}=require('../build/packages/rf-visio/drawing.js');
+ const {parseDrawing}=require('../build/packages/rf-visio/editor.js');
+ const d=addCubicPath(emptyDrawing(),'c',[{x:0,y:0},{x:10,y:50},{x:30,y:20},{x:50,y:50},{x:70,y:80},{x:90,y:100},{x:100,y:100}]);
+ const q=editVectorNode(d,'c',3,{x:60,y:40});
+ assert.equal(q.shapes[0].glyph.length,2);assert.equal(vectorNodes(q.shapes[0]).points.length,7);
+ assert.deepEqual([q.shapes[0].glyph[0].x2,q.shapes[0].glyph[0].y2],[60,40]);
+ assert.deepEqual([q.shapes[0].glyph[1].x1,q.shapes[0].glyph[1].y1],[60,40]);
+ assert.deepEqual(parseDrawing(JSON.stringify(q)),q);
+ assert.deepEqual(vectorNodes(d.shapes[0]).points[3],{x:50,y:50});
+ assert.throws(()=>addCubicPath(emptyDrawing(),'bad',[{x:0,y:0},{x:1,y:1},{x:2,y:2},{x:3,y:3},{x:4,y:4}]));
+});

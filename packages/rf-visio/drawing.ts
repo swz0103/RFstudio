@@ -541,19 +541,24 @@ export function deletePolylineVertex(d:Drawing,id:string,index:number):Drawing{
 /** True independent cubic Bézier object; all four controls are preserved
  * in normalized glyph coordinates, including coincident endpoints. */
 export function addCubicPath(d:Drawing,id:string,points:readonly {x:number;y:number}[]):Drawing{
- if(points.length!==4||points.some(p=>![p.x,p.y].every(v=>Number.isFinite(v)&&Math.abs(v)<=1e6)))throw Error('Cubic path requires four finite controls');
+ if(points.length<4||points.length>385||(points.length-1)%3!==0||points.some(p=>![p.x,p.y].every(v=>Number.isFinite(v)&&Math.abs(v)<=1e6)))throw Error('Cubic path requires 1 + 3n finite controls, at most 128 segments');
  const x=Math.min(...points.map(p=>p.x)),y=Math.min(...points.map(p=>p.y)),width=Math.max(1,Math.max(...points.map(p=>p.x))-x),height=Math.max(1,Math.max(...points.map(p=>p.y))-y);
- const [a,b,c,e]=points.map(p=>({x:(p.x-x)/width*100,y:(p.y-y)/height*100}));
- return addShape(d,{id,kind:'block',x,y,width,height,label:'',ports:[],glyph:[{kind:'cubic',x1:a.x,y1:a.y,cx1:b.x,cy1:b.y,cx2:c.x,cy2:c.y,x2:e.x,y2:e.y}]});
+ const local=points.map(p=>({x:(p.x-x)/width*100,y:(p.y-y)/height*100})),glyph:GlyphPrimitive[]=[];
+ for(let i=0;i<local.length-1;i+=3){const [a,b,c,e]=local.slice(i,i+4);glyph.push({kind:'cubic',x1:a.x,y1:a.y,cx1:b.x,cy1:b.y,cx2:c.x,cy2:c.y,x2:e.x,y2:e.y});}
+ return addShape(d,{id,kind:'block',x,y,width,height,label:'',ports:[],glyph});
 }
 export function vectorNodes(s:Shape):{points:{x:number;y:number}[];closed:boolean;cubic:boolean}|undefined{
- const p=s.glyph?.[0];if(s.kind==='block'&&s.ports?.length===0&&s.glyph?.length===1&&p?.kind==='cubic')return {points:[{x:p.x1,y:p.y1},{x:p.cx1,y:p.cy1},{x:p.cx2,y:p.cy2},{x:p.x2,y:p.y2}],closed:false,cubic:true};
+ if(s.kind==='block'&&s.ports?.length===0&&s.glyph?.length&&s.glyph.every(p=>p.kind==='cubic')){
+  const points:{x:number;y:number}[]=[];
+  for(const p of s.glyph){if(p.kind!=='cubic')return;const a={x:p.x1,y:p.y1};if(!points.length)points.push(a);else if(points[points.length-1].x!==a.x||points[points.length-1].y!==a.y)return;points.push({x:p.cx1,y:p.cy1},{x:p.cx2,y:p.cy2},{x:p.x2,y:p.y2});}
+  return {points,closed:false,cubic:true};
+ }
  const q=polylineNodes(s);return q?{...q,cubic:false}:undefined;
 }
 export function editVectorNode(d:Drawing,id:string,index:number,p:{x:number;y:number}):Drawing{
  const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);if(!s||!v||s.locked||s.hidden||!Number.isInteger(index)||index<0||index>=v.points.length||![p.x,p.y].every(n=>Number.isFinite(n)&&n>=0&&n<=100))throw Error('Invalid vector node');
  if(!v.cubic)return editPolylineNode(d,id,index,p);
- const old=s.glyph![0];if(old.kind!=='cubic')throw Error('Invalid cubic path');
- const [a,b,c,e]=v.points.map((q,i)=>i===index?p:q);
- return setCustomGlyph(d,id,[{...old,x1:a.x,y1:a.y,cx1:b.x,cy1:b.y,cx2:c.x,cy2:c.y,x2:e.x,y2:e.y}]);
+ const points=v.points.map((q,i)=>i===index?p:q);
+ const glyph=s.glyph!.map((old,i)=>{if(old.kind!=='cubic')throw Error('Invalid cubic path');const [a,b,c,e]=points.slice(3*i,3*i+4);return {...old,x1:a.x,y1:a.y,cx1:b.x,cy1:b.y,cx2:c.x,cy2:c.y,x2:e.x,y2:e.y};});
+ return setCustomGlyph(d,id,glyph);
 }
