@@ -9,3 +9,12 @@ test('complex load topology and exact matched boundary',()=>{
  for(const z of [{re:15.7,im:5.3},{re:200,im:-100},{re:50,im:0}])for(const q of synthesizeLMatch(50,z,1.5e9)){const v=lMatchInput(q,z,1.5e9);assert.ok(Math.hypot(v.re-50,v.im)<1e-8);}
  assert.throws(()=>synthesizeLMatch(50,{re:0,im:1},1e9));
 });
+
+test('band summary counts exact zero and refuses to count missing samples as passing',()=>{
+ const {matchBandSummary,lMatchReflection}=require('../build/packages/rf-core/l-match.js');
+ const m=matchBandSummary([{hz:1,reflection:0},{hz:2,reflection:.1},{hz:3,reflection:NaN},{hz:4,reflection:.5},{hz:5,reflection:1}],1,4,-10);
+ assert.deepEqual(m,{total:4,valid:3,pass:2,worstDb:20*Math.log10(.5)});
+ const q=synthesizeLMatch(50,{re:50,im:0},1e9)[0];
+ assert.equal(lMatchReflection(q,{re:50,im:0},1e9,50),0);
+ assert.equal(matchBandSummary([{hz:1,reflection:0}],1,1,-10).worstDb,-Infinity);
+});

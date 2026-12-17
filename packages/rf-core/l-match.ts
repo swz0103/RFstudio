@@ -29,6 +29,17 @@ export function synthesizeLMatch(z0:number,load:Complex,f:number):LMatch[]{
 
 /** S11 in dB at an actual load sample. Invalid/singular or exactly zero
  * reflection has no finite plotted ordinate; never invent a floor. */
+export function lMatchReflection(q:LMatch,load:Complex,f:number,z0:number):number{
+ try{if(!Number.isFinite(z0)||z0<=0)return NaN;const z=lMatchInput(q,load,f);return magnitude(div({re:z.re-z0,im:z.im},{re:z.re+z0,im:z.im}));}catch{return NaN;}
+}
 export function lMatchReturnLoss(q:LMatch,load:Complex,f:number,z0:number):number{
- try{if(!Number.isFinite(z0)||z0<=0)return NaN;const z=lMatchInput(q,load,f),g=magnitude(div({re:z.re-z0,im:z.im},{re:z.re+z0,im:z.im}));return g>0?20*Math.log10(g):NaN;}catch{return NaN;}
+ const g=lMatchReflection(q,load,f,z0);return g>0?20*Math.log10(g):NaN;
+}
+/** Count observed frequency samples, not an interpolated bandwidth.
+ * Zero reflection is valid and satisfies any finite return-loss threshold. */
+export function matchBandSummary(samples:readonly {hz:number;reflection:number}[],min:number,max:number,thresholdDb:number){
+ if(![min,max,thresholdDb].every(Number.isFinite)||min>max||min<0||thresholdDb>=0)throw Error('無效頻帶或 S11 門檻');
+ const limit=10**(thresholdDb/20);let total=0,valid=0,pass=0,worst=0;
+ for(const {hz,reflection:g} of samples){if(!Number.isFinite(hz)||hz<min||hz>max)continue;total++;if(!Number.isFinite(g)||g<0)continue;valid++;worst=Math.max(worst,g);if(g<=limit)pass++;}
+ return {total,valid,pass,worstDb:valid?(worst===0?-Infinity:20*Math.log10(worst)):null};
 }

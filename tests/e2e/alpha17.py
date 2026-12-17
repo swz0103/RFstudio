@@ -48,7 +48,7 @@ with sync_playwright() as pw:
     bad=json.loads(compat);bad['plotView']='missing';load(json.dumps(bad).encode());assert '失敗' in p.locator('#status').inner_text();assert headings()==['圖表 2']
     del bad['plotView'];load(json.dumps(bad).encode());assert headings()==['圖表 2','增益測試']
     print('PASS: binary/JSON selection persistence, old default overview, invalid selection rejection, batch exports hidden plots')
-    pick(keys[0]);cards.get_by_role('button',name='複製').click();assert headings()==['增益測試 副本'];assert len(tab_keys())==3
+    pick(keys[0]);cards.get_by_role('button',name='複製',exact=True).click();assert headings()==['增益測試 副本'];assert len(tab_keys())==3
     cards.get_by_role('button',name='刪除',exact=True).click();assert len(headings())==2 and allbtn.get_attribute('aria-pressed')=='true'
     p.click('#undoPlot');assert len(headings())==3
     pick(keys[1]);p.click('#addPlot');assert len(headings())==1 and len(tab_keys())==4
