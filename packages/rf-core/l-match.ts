@@ -1,0 +1,28 @@
+import {type Complex,assertComplex,add,div,magnitude} from './complex';
+export type Element={kind:'L'|'C'|'none';value:number};
+export interface LMatch {order:'series-shunt'|'shunt-series';series:Element;shunt:Element;frequencyHz:number}
+const one={re:1,im:0};
+function element(v:number,w:number,shunt:boolean):Element{
+ if(v===0)return {kind:'none',value:0};
+ const inductive=shunt?v<0:v>0,kind=inductive?'L':'C',value=shunt?(inductive?-1/(w*v):v/w):(inductive?v/w:-1/(w*v));
+ if(!Number.isFinite(value)||value<=0)throw Error('元件值超出可表示範圍');return {kind,value};
+}
+export function lMatchInput(q:LMatch,load:Complex,f:number):Complex{
+ assertComplex(load);const w=2*Math.PI*f;if(!Number.isFinite(w)||w<=0||load.re<=0)throw Error('無效頻率或負載');
+ const x=q.series.kind==='L'?w*q.series.value:q.series.kind==='C'?-1/(w*q.series.value):0;
+ const b=q.shunt.kind==='C'?w*q.shunt.value:q.shunt.kind==='L'?-1/(w*q.shunt.value):0;
+ const series=(z:Complex)=>add(z,{re:0,im:x}),shunt=(z:Complex)=>div(one,add(div(one,z),{re:0,im:b}));
+ if(q.order==='series-shunt')return series(shunt(load));if(q.order==='shunt-series')return shunt(series(load));throw Error('無效拓撲');
+}
+/** Standard lossless two-reactance match to real positive R0. Enumerate
+ * both sign branches of both arrangements in normalized impedance.
+ * Ref https://quicksmith.online/help/examples/examples/EXAMPLE_2.html */
+export function synthesizeLMatch(z0:number,load:Complex,f:number):LMatch[]{
+ assertComplex(load);const w=2*Math.PI*f;if(!Number.isFinite(z0)||z0<=0||load.re<=0||!Number.isFinite(w)||w<=0)throw Error('需正實數參考阻抗、正負載電阻及正頻率');
+ const r=load.re/z0,x=load.im/z0;if(!Number.isFinite(r)||!Number.isFinite(x)||r<=0)throw Error('正規化阻抗超出範圍');
+ const y=div(one,{re:r,im:x}),out:LMatch[]=[];
+ const push=(order:LMatch['order'],xs:number,bs:number)=>{const q:LMatch={order,frequencyHz:f,series:element(xs*z0,w,false),shunt:element(bs/z0,w,true)};const z=lMatchInput(q,load,f),err=magnitude({re:z.re/z0-1,im:z.im/z0});if(err>1e-8)throw Error('匹配殘差過大');if(!out.some(v=>JSON.stringify(v)===JSON.stringify(q)))out.push(q);};
+ if(y.re>0&&y.re<=1){const g=y.re,t=Math.sqrt(g)*Math.sqrt(1-g);for(const b of [t,-t])push('series-shunt',b/g,b-y.im);}
+ if(r<=1){const t=Math.sqrt(r)*Math.sqrt(1-r);for(const v of [t,-t])push('shunt-series',v-x,v/r);}
+ if(!out.length)throw Error('沒有可表示的 L 型匹配解');return out;
+}
