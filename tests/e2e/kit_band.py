@@ -71,11 +71,16 @@ with sync_playwright() as pw:
     page.locator('#kitTuneOverlay').click()
     assert '模型 1' in page.locator('#kitPlot').inner_html()
     assert '模型 2' in page.locator('#kitPlot').inner_html()
+    candidates=page.locator('#kitCandidateComparison')
+    assert candidates.locator('tbody tr').count()==4
+    assert '模型 1' in candidates.inner_text() and '模型 2' in candidates.inner_text()
     page.get_by_role('button',name='清除疊圖',exact=True).click()
     assert '模型 1' not in page.locator('#kitPlot').inner_html()
+    assert candidates.locator('tbody tr').count()==2
     page.locator('#kitTuneReset').click()
     assert delay.input_value()==initial
     assert 'Tuned Model' not in page.locator('#kitPlot').inner_html()
+    assert candidates.locator('tbody tr').count()==1
     page.locator('#kitPlotMode').select_option('db')
     assert page.locator('#kitPlot').inner_html()==before
     page.locator('#kitMax').fill('8');page.locator('#kitMax').dispatch_event('change')

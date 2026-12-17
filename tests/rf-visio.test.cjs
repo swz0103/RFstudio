@@ -1016,3 +1016,15 @@ test('convex polygon intersection preserves original objects, handles opposite w
  const far=addPolyline(d,'far',rect(200,200,30,30),true);assert.throws(()=>intersectConvexVectors(far,['a','far'],'i'),/No positive/);
  const concave=addPolyline(d,'c',[{x:0,y:0},{x:80,y:0},{x:20,y:20},{x:80,y:80},{x:0,y:80}],true);assert.throws(()=>intersectConvexVectors(concave,['a','c'],'i'),/convex/);
 });
+
+test('convex difference partitions a contained polygon hole into disjoint pieces and preserves original paths',()=>{
+ const {addPolyline,intersectConvexVectors,polylineNodes,transformPoint}=require('../build/packages/rf-visio/drawing.js');
+ const rect=(x,y,w,h)=>[{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}];
+ let d=addPolyline(emptyDrawing(),'a',rect(0,0,100,100),true);d=addPolyline(d,'b',rect(25,25,50,50),true);
+ const q=intersectConvexVectors(d,['a','b'],'diff',true);assert.equal(q.shapes.length,6);assert.deepEqual(q.shapes.slice(0,2),d.shapes);
+ const area=s=>{const p=polylineNodes(s).points.map(v=>transformPoint(s,v.x*s.width/100,v.y*s.height/100));return Math.abs(p.reduce((a,v,i)=>{const n=p[(i+1)%p.length];return a+v.x*n.y-v.y*n.x;},0)/2);};
+ assert.ok(Math.abs(q.shapes.slice(2).reduce((a,s)=>a+area(s),0)-7500)<1e-8);
+ assert.throws(()=>intersectConvexVectors(d,['b','a'],'none',true),/No positive/);
+ const disjoint=addPolyline(d,'c',rect(200,200,30,30),true),r=intersectConvexVectors(disjoint,['a','c'],'copy',true);
+ assert.equal(r.shapes.length,4);assert.ok(Math.abs(area(r.shapes[3])-10000)<1e-8);
+});
