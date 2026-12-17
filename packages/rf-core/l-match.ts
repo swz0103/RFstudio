@@ -58,3 +58,10 @@ export function twoSectionInput(q:{first:LMatch;second:LMatch},load:Complex,f:nu
 export function twoSectionReflection(q:{first:LMatch;second:LMatch},load:Complex,f:number,z0:number):number{
  try{if(!Number.isFinite(z0)||z0<=0)return NaN;const z=twoSectionInput(q,load,f);return magnitude(div({re:z.re-z0,im:z.im},{re:z.re+z0,im:z.im}));}catch{return NaN;}
 }
+
+/** Edit the four physical element values without changing topology or initial candidate. */
+export function tuneTwoSection(q:{first:LMatch;second:LMatch},values:readonly number[]):{first:LMatch;second:LMatch}{
+ if(values.length!==4)throw Error('需四個元件值');
+ const edit=(v:Element,n:number):Element=>{if(!Number.isFinite(n)||(v.kind==='none'?n!==0:n<=0))throw Error('有效元件值須為正數；略過元件須為零');return {...v,value:n};};
+ return {first:{...q.first,series:edit(q.first.series,values[0]),shunt:edit(q.first.shunt,values[1])},second:{...q.second,series:edit(q.second.series,values[2]),shunt:edit(q.second.shunt,values[3])}};
+}

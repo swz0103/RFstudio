@@ -25,3 +25,11 @@ test('two-section matching cascades both synthesized sections in physical order'
  for(const q of qs){const z=twoSectionInput(q,load,f);assert.ok(Math.hypot(z.re-50,z.im)<1e-8);assert.ok(twoSectionReflection(q,load,f,50)<1e-10);}
  assert.throws(()=>synthesizeTwoSectionMatch(50,load,f,-1));
 });
+
+test('two-section tuning preserves original synthesis and topology, rejects invalid values',()=>{
+ const {synthesizeTwoSectionMatch,tuneTwoSection,twoSectionReflection}=require('../build/packages/rf-core/l-match.js');
+ const q=synthesizeTwoSectionMatch(50,{re:200,im:0},1e9,100)[0],before=JSON.stringify(q),values=[q.first.series.value,q.first.shunt.value,q.second.series.value,q.second.shunt.value];
+ assert.deepEqual(tuneTwoSection(q,values),q);const adjusted=tuneTwoSection(q,[values[0]*1.2,...values.slice(1)]);
+ assert.equal(adjusted.first.order,q.first.order);assert.ok(twoSectionReflection(adjusted,{re:200,im:0},1e9,50)>1e-4);
+ assert.equal(JSON.stringify(q),before);assert.throws(()=>tuneTwoSection(q,[0,...values.slice(1)]));
+});

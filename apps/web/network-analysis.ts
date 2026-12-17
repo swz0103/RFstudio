@@ -1,4 +1,4 @@
-import {synthesizeLMatch,lMatchInput,lMatchReflection,matchBandSummary,synthesizeTwoSectionMatch,twoSectionInput,twoSectionReflection,type LMatch} from '../../packages/rf-core/l-match';
+import {synthesizeLMatch,lMatchInput,lMatchReflection,matchBandSummary,synthesizeTwoSectionMatch,twoSectionInput,twoSectionReflection,tuneTwoSection,type LMatch} from '../../packages/rf-core/l-match';
 import {renderPlot,type Plot,type Curve} from '../../packages/chart/multi';
 import {initTimeDomain} from './time-domain';
 import {initNativeReport} from './native-calibration-report';
@@ -129,6 +129,20 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
  for(const [rank,r] of results.entries()){const row=body.insertRow(),z=twoSectionInput(r.q,load,f);for(const t of ['方案 '+(r.i+1),section(r.q.first),section(r.q.second),(r.band.worstDb===null?'—':fmt(r.band.worstDb)+' dB')+'；'+r.band.pass+'/'+r.band.total+'（'+(r.band.total-r.band.valid)+' 無效）',fmt(z.re)+' + j'+fmt(z.im)])row.insertCell().textContent=t;const o=new Option('方案 '+(r.i+1),String(rank));o.selected=rank<4;pick.append(o);}
  const note=document.createElement('p');note.textContent='中間阻抗 '+fmt(mid)+' Ω；依指定頻帶的通過點數排序，不代表全域最佳化。兩段可能有相鄰元件可合併；理想 L/C，不含實體寄生。';twoResults.append(note,table,pick);
  const draw=()=>{const cs:Curve[]=Array.from(pick.selectedOptions).map(o=>{const r=results[Number(o.value)];return {id:'two-'+r.i,name:'方案 '+(r.i+1),color:colors[r.i%colors.length],xLabel:'Frequency (GHz)',yLabel:'S11 (dB)',points:r.samples.map(({hz,reflection:g})=>({x:hz/1e9,y:g>0?20*Math.log10(g):NaN}))};});const p:Plot={id:'two-section-match',title:'兩段 L 理想匹配候選',kind:'xy',grid:'z',traces:[],markers:[]};twoChart.innerHTML=renderPlot(p,cs);};pick.onchange=draw;draw();
+ const tuning=document.createElement('section'),title=document.createElement('h4');title.textContent='兩段匹配元件調整';
+ const choose=document.createElement('select');choose.setAttribute('aria-label','手動調整兩段匹配方案');for(const [rank,r] of results.entries())choose.append(new Option('方案 '+(r.i+1),String(rank)));
+ const values=document.createElement('div'),metrics=document.createElement('p'),comparison=document.createElement('div'),restore=document.createElement('button');restore.type='button';restore.textContent='還原兩段初始值';
+ tuning.append(title,choose,values,restore,metrics,comparison);twoResults.append(tuning);
+ let revision=0;
+ const setup=()=>{revision++;values.replaceChildren();const r=results[Number(choose.value)],parts=[r.q.first.series,r.q.first.shunt,r.q.second.series,r.q.second.shunt];
+ const controls=parts.map((v,i)=>{const label=document.createElement('label'),q=document.createElement('input'),scale=v.kind==='L'?1e9:1e12;label.textContent=['第一段串聯','第一段並聯','第二段串聯','第二段並聯'][i]+(v.kind==='L'?' (nH)':v.kind==='C'?' (pF)':'（略過）');q.type='number';q.step='any';q.min='0';q.value=String(v.value*scale);q.disabled=v.kind==='none';label.append(q);values.append(label);return {q,scale,initial:v.value*scale,kind:v.kind};});
+ const preview=()=>{const token=++revision;comparison.replaceChildren();metrics.textContent='';try{const candidate=tuneTwoSection(r.q,controls.map(v=>v.kind==='none'?0:v.q.valueAsNumber/v.scale)),z=twoSectionInput(candidate,load,f),adjusted=sweep.map(({hz,z})=>({hz,reflection:z?twoSectionReflection(candidate,z,hz,z0):NaN})),band=matchBandSummary(adjusted,min,max,threshold);
+ const make=(id:string,name:string,color:string,samples:typeof adjusted):Curve=>({id,name,color,xLabel:'Frequency (GHz)',yLabel:'S11 (dB)',points:samples.map(({hz,reflection:g})=>({x:hz/1e9,y:g>0?20*Math.log10(g):NaN}))});
+ if(token!==revision)return;metrics.textContent='設計點 Zin = '+fmt(z.re)+' + j'+fmt(z.im)+' Ω；頻帶最差 '+(band.worstDb===null?'—':fmt(band.worstDb)+' dB')+'；'+band.pass+'/'+band.total+' 通過（'+(band.total-band.valid)+' 無效）';
+ const p:Plot={id:'two-match-tune',title:'兩段匹配：初始與手動調整',kind:'xy',grid:'z',traces:[],markers:[]};comparison.innerHTML=renderPlot(p,[make('initial','初始','#8995a5',r.samples),make('adjusted','手動調整','#b45309',adjusted)]);
+ }catch(e){metrics.textContent=String(e);}};
+ for(const v of controls)v.q.onchange=preview;restore.onclick=()=>{for(const v of controls)v.q.value=String(v.initial);preview();};preview();
+ };choose.onchange=setup;setup();
  }catch(e){twoResults.textContent=String(e);}};
  const renormPanel=document.createElement('section'),renormPreview=document.createElement('button');renormPreview.type='button';renormPreview.textContent='計算並比較阻抗正規化結果';renormPanel.append(renormPreview);
  const renormElement=document.createElement('select');renormElement.setAttribute('aria-label','阻抗正規化 S 參數');
