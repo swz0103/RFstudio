@@ -35,11 +35,13 @@ export function renderPlot(p:Plot,curves:Curve[],interactive=false):string{
   if(![inset.min,inset.max].every(Number.isFinite)||inset.min>=inset.max||(cfg.x.scale==='log'&&inset.min<=0))throw Error('Invalid inset range');
   const settings=structuredClone(cfg);settings.x={...settings.x,min:inset.min,max:inset.max};settings.left={scale:settings.left.scale};settings.right={scale:settings.right.scale};settings.legend='none';settings.references=[];settings.notes=[];settings.appearance={...appearance,title:false};
   const sub:Plot={...p,id:p.id+'-inset'+(insetIndex?'-'+insetIndex:''),inset:undefined,insets:undefined,xLink:undefined,settings,markers:[]};
-  const local=curves.map(c=>({...c,points:c.points.filter(q=>Number.isFinite(q.x)&&q.x>=inset.min&&q.x<=inset.max)}));
+  const selected=inset.traceIds===undefined?curves:curves.filter(c=>inset.traceIds!.includes(c.id));
+  const local=selected.map(c=>({...c,points:c.points.filter(q=>Number.isFinite(q.x)&&q.x>=inset.min&&q.x<=inset.max)}));
   const inside=viewport(sub,local);
   for(const key of ['left','right'] as const){if(key==='right'&&!inside.dual)continue;const scale=settings[key].scale,[a,b]=inside[key],min=scale==='log'?10**a:a,max=scale==='log'?10**b:b;if(Number.isFinite(min)&&Number.isFinite(max)&&min<max&&(scale!=='log'||min>0))settings[key]={scale,min,max};}
+  if(inset.left)settings.left={...settings.left,...inset.left};
   const iw=(w-l-r)*.48,ih=(h-t-b)*.47,ix=inset.position.endsWith('right')?w-r-iw-8:l+8,iy=inset.position.startsWith('bottom')?h-b-ih-8:t+8;
-  const nested=renderPlot(sub,curves,false).replace('<svg ',`<svg x="${ix}" y="${iy}" width="${iw}" height="${ih}" overflow="hidden" `);
+  const nested=renderPlot(sub,selected,false).replace('<svg ',`<svg x="${ix}" y="${iy}" width="${iw}" height="${ih}" overflow="hidden" `);
   body+=`<g data-inset="true">${nested}<rect x="${ix}" y="${iy}" width="${iw}" height="${ih}" fill="none" stroke="${appearance.axisColor}"/></g>`;
  }
  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${H}" font-family="${fonts[appearance.font]}" font-size="${appearance.fontSize}" fill="${appearance.textColor}"><rect width="${w}" height="${H}" fill="${appearance.background}"/>${appearance.title?editTarget('title',text(450,20,p.title)):''}${body}</svg>`

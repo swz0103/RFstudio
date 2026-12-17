@@ -35,6 +35,11 @@ export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Pl
  const locate=(id:string)=>{const index=plots.findIndex(p=>p.id===id);if(index<0)throw Error('圖表不存在');return index;};
  const ensureNew=(id:string)=>{if(plots.some(p=>p.id===id))throw Error('圖表識別重複');};
  const findTrace=(p:Plot,id:string)=>{const index=p.traces.findIndex(t=>t.id===id);if(index<0)throw Error('曲線不存在');return index;};
+ const pruneInsetTrace=(p:Plot,id:string)=>{
+  const keep=(i:NonNullable<Plot['inset']>)=>{if(i.traceIds===undefined)return true;i.traceIds=i.traceIds.filter(v=>v!==id);return i.traceIds.length>0;};
+  if(p.inset&&!keep(p.inset))delete p.inset;
+  if(p.insets){p.insets=p.insets.filter(keep);if(!p.insets.length)delete p.insets;}
+ };
  const checkMarker=(p:Plot,slot:number,expected:Marker)=>{
   const m=Number.isSafeInteger(slot)&&slot>=0?p.markers[slot]:undefined;
   if(!m||m.traceId!==expected.traceId||m.index!==expected.index||m.number!==expected.number)throw Error('標記不存在或已變更');
@@ -99,12 +104,12 @@ export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Pl
    let id=oldId,n=1;while(to.traces.some(t=>t.id===id))id=oldId+'-copy-'+n++;
    trace.id=id;to.traces.push(trace);delete to.xLink;
    for(const m of from.markers.filter(m=>m.traceId===oldId))appendMarker(to.markers,id,m.index);
-   if(command.move){const labels=markerNumbers(from.markers);from.markers.forEach((m,k)=>{if(m.number===undefined)m.number=labels[k]});from.traces.splice(i,1);from.markers=from.markers.filter(m=>m.traceId!==oldId);delete from.xLink;}
+   if(command.move){const labels=markerNumbers(from.markers);from.markers.forEach((m,k)=>{if(m.number===undefined)m.number=labels[k]});from.traces.splice(i,1);pruneInsetTrace(from,oldId);from.markers=from.markers.filter(m=>m.traceId!==oldId);delete from.xLink;}
    return plots;
   }
   case 'trace-remove':{
    const p=plots[locate(command.plotId)];
-   delete p.xLink;p.traces.splice(findTrace(p,command.traceId),1);
+   delete p.xLink;p.traces.splice(findTrace(p,command.traceId),1);pruneInsetTrace(p,command.traceId);
    p.markers=p.markers.filter(m=>m.traceId!==command.traceId);return plots;
   }
   case 'marker-add':{

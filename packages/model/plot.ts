@@ -14,7 +14,7 @@ export interface Settings {rfRadius?:number;rfAppearance?:Appearance;smithAppear
 export type Kind='xy'|'smith'|'polar';
 export interface TraceInput {sourceId:string;param:string;mode:string;projectionVersion?:ProjectionVersion}
 export interface Derivation {version:1;op:'add'|'sub'|'mul'|'div';a:TraceInput;b:TraceInput}
-export interface PlotInset {min:number;max:number;position:'top-left'|'top-right'|'bottom-left'|'bottom-right'}
+export interface PlotInset {traceIds?:string[];left?:{min:number;max:number};min:number;max:number;position:'top-left'|'top-right'|'bottom-left'|'bottom-right'}
 export interface Plot {inset?:PlotInset;insets?:PlotInset[];xLink?:string;id:string;title:string;kind:Kind;grid:'z'|'y'|'zy';traces:(TraceStyle & TraceInput & {id:string;derivation?:Derivation;name:string;color:string;axis?:'left'|'right';hidden?:boolean})[];settings?:Settings;tile?:TileLayout;aspectRatio?:number;markers:Marker[]}
 
 export function defaults():Settings{return {x:{scale:'linear'},left:{scale:'linear'},right:{scale:'linear'},legend:'bottom',references:[],notes:[]}}
