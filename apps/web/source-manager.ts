@@ -54,7 +54,7 @@ export class SourceManager {
   if(!s.data.net){
    const t=s.data.sheets?.[s.sheet]??s.data.table,key=f.id+':'+s.sheet;
    if(this.worksheetKey!==key){this.worksheetKey=key;this.worksheetPage=0;}
-   const section=el('section');section.className='source-worksheet';section.append(el('h3','Worksheet 工作表'));
+   const section=el('section');section.className='source-worksheet';section.append(el('h4','Worksheet 工作表'));
    const fields=el('div');fields.className='tool-row';
    const x=el('select');x.setAttribute('aria-label','工作表 X 欄');
    const y=el('select');y.multiple=true;y.size=Math.min(6,t.columns.length);y.setAttribute('aria-label','工作表 Y 欄（可複選）');
