@@ -1,0 +1,50 @@
+import type {DatasetView} from '../model/dataset';
+export type SpectrumWindow='rectangular'|'hann';
+/** In-place radix-2 DFT, inverse normalized by N. */
+function radix2(re:Float64Array,im:Float64Array,inverse=false){
+ const n=re.length;
+ for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]];}}
+ for(let size=2;size<=n;size*=2){const half=size/2;for(let j=0;j<half;j++){const a=(inverse?2:-2)*Math.PI*j/size,c=Math.cos(a),s=Math.sin(a);
+  for(let i=j;i<n;i+=size){const k=i+half,r=re[k]*c-im[k]*s,v=re[k]*s+im[k]*c;re[k]=re[i]-r;im[k]=im[i]-v;re[i]+=r;im[i]+=v;}
+ }}
+ if(inverse)for(let i=0;i<n;i++){re[i]/=n;im[i]/=n;}
+}
+/** Bluestein chirp convolution for arbitrary sample count. Internal FFT
+ * convolution padding is not signal zero padding: output has exact N bins.
+ * DFT convention follows https://docs.scipy.org/doc/scipy/tutorial/fft.html */
+function realDft(x:Float64Array){
+ const n=x.length;if((n&(n-1))===0){const re=x.slice(),im=new Float64Array(n);radix2(re,im);return {re,im};}
+ let m=1;while(m<2*n-1)m*=2;
+ const ar=new Float64Array(m),ai=new Float64Array(m),br=new Float64Array(m),bi=new Float64Array(m);
+ const chirp=(i:number)=>Math.PI*(i*i%(2*n))/n;
+ for(let i=0;i<n;i++){const a=chirp(i),c=Math.cos(a),s=Math.sin(a);ar[i]=x[i]*c;ai[i]=-x[i]*s;br[i]=c;bi[i]=s;if(i){br[m-i]=c;bi[m-i]=s;}}
+ radix2(ar,ai);radix2(br,bi);
+ for(let i=0;i<m;i++){const r=ar[i]*br[i]-ai[i]*bi[i],v=ar[i]*bi[i]+ai[i]*br[i];ar[i]=r;ai[i]=v;}
+ radix2(ar,ai,true);
+ const re=new Float64Array(n),im=new Float64Array(n);
+ for(let i=0;i<n;i++){const a=chirp(i),c=Math.cos(a),s=Math.sin(a);re[i]=ar[i]*c+ai[i]*s;im[i]=ai[i]*c-ar[i]*s;}
+ return {re,im};
+}
+/** Real-valued one-sided peak amplitude; periodic Hann coherent gain.
+ * No interpolation, missing-row removal, external padding, or PSD claim. */
+export function worksheetSpectrum(t:DatasetView,x:number,y:number,window:SpectrumWindow,demean=false){
+ if(![x,y].every(i=>Number.isSafeInteger(i)&&i>=0&&i<t.columns.length)||x===y)throw Error('請選擇不同 X/Y 欄位');
+ if(!['rectangular','hann'].includes(window)||typeof demean!=='boolean')throw Error('無效 FFT 設定');
+ const n=t.rows.length;if(n<2||n>131072)throw Error('FFT 支援 2–131072 個完整樣本');
+ const a=t.rows.map(r=>r[x]),b=t.rows.map(r=>r[y]);
+ if(a.some(v=>v==null||!Number.isFinite(v))||b.some(v=>v==null||!Number.isFinite(v)))throw Error('FFT 不接受缺漏或非有限值');
+ const xs=a as number[],ys=b as number[],dt=(xs[n-1]-xs[0])/(n-1);
+ if(!Number.isFinite(dt)||dt<=0)throw Error('X 必須嚴格遞增且等間距');
+ for(let i=1;i<n;i++){const step=xs[i]-xs[i-1];if(step<=0||Math.abs(step-dt)>1e-6*dt)throw Error('X 非等間距；不自動插值');}
+ const resolution=1/(n*dt);if(!Number.isFinite(resolution)||resolution<=0)throw Error('無效頻率間距');
+ const scale=ys.reduce((m,v)=>Math.max(m,Math.abs(v)),0)||1;
+ const mean=demean?ys.reduce((s,v)=>s+v/scale/n,0):0;
+ let weight=0;const data=Float64Array.from(ys,(v,i)=>{const w=window==='hann'?.5-.5*Math.cos(2*Math.PI*i/n):1;weight+=w;return (v/scale-mean)*w;});
+ const {re,im}=realDft(data),rows:(number|null)[][]=[];
+ for(let k=0;k<=Math.floor(n/2);k++){
+  const r=re[k]*scale,v=k===0||n%2===0&&k===n/2?0:im[k]*scale,m=Math.hypot(re[k],k===0||n%2===0&&k===n/2?0:im[k]),factor=k===0||n%2===0&&k===n/2?1:2,amp=(factor*m/weight)*scale,frequency=k*resolution,phase=m===0?null:Math.atan2(v,r)*180/Math.PI;
+  if(![r,v,amp,frequency].every(Number.isFinite)||phase!==null&&!Number.isFinite(phase))throw Error('FFT 結果超出可表示範圍');
+  rows.push([frequency,r,v,amp,phase]);
+ }
+ return {columns:['Frequency (1 / '+t.columns[x]+')','DFT real ['+t.columns[y]+']','DFT imag ['+t.columns[y]+']','Peak amplitude ['+t.columns[y]+']','Phase (deg)'],rows,count:n,spacing:dt,resolution,coherentGain:weight/n};
+}

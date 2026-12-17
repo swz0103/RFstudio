@@ -1,3 +1,4 @@
+import {worksheetSpectrum,type SpectrumWindow} from '../../packages/app/worksheet-spectrum';
 import {fitSaturationWorksheet} from '../../packages/app/worksheet-saturation-fit';
 import {fitQuadraticWorksheet} from '../../packages/app/worksheet-quadratic-fit';
 import {fitLinearWorksheet} from '../../packages/app/worksheet-linear-fit';
@@ -9,7 +10,7 @@ import type {Plot} from '../../packages/model/plot';
 import type {ParsedView} from '../../packages/model/dataset';
 import {searchSources,sourcePreview,sourceReferences} from '../../packages/app/source-management';
 
-interface Actions {fitSaturation(id:string,sheet:number,x:number,y:number,min:number,max:number):void;fitWorksheet(id:string,sheet:number,x:number,y:number,degree:1|2):void;deriveWorksheet(id:string,sheet:number,formula:WorksheetFormula):void;plotWorksheet(id:string,sheet:number,x:number,ys:readonly number[]):void;select(id:string):void;rename(id:string,value:string):void;remove(id:string):void;removeBatch(ids:readonly string[]):void;clearHistory():void;undo():void;redo():void;download(id:string):void;replace(from:string,to:string):void}
+interface Actions {spectrum(id:string,sheet:number,x:number,y:number,window:SpectrumWindow,demean:boolean):void;fitSaturation(id:string,sheet:number,x:number,y:number,min:number,max:number):void;fitWorksheet(id:string,sheet:number,x:number,y:number,degree:1|2):void;deriveWorksheet(id:string,sheet:number,formula:WorksheetFormula):void;plotWorksheet(id:string,sheet:number,x:number,ys:readonly number[]):void;select(id:string):void;rename(id:string,value:string):void;remove(id:string):void;removeBatch(ids:readonly string[]):void;clearHistory():void;undo():void;redo():void;download(id:string):void;replace(from:string,to:string):void}
 interface State {sources:readonly Source[];plots:readonly Plot[];active:string;usage:ReadonlyMap<string,number>;reason?:string;data?:ParsedView;sheet:number;canClearHistory:boolean;canUndo:boolean;canRedo:boolean;retainedCount:number;retainedBytes:number}
 function sizeLabel(bytes:number){return bytes<1024?`${bytes} B`:bytes<1048576?`${(bytes/1024).toFixed(1)} KiB`:`${(bytes/1048576).toFixed(2)} MiB`;}
 function el<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
@@ -111,6 +112,20 @@ export class SourceManager {
    const create=button('建立非線性結果工作表',()=>this.actions.fitSaturation(f.id,s.sheet,Number(nx.value),Number(ny.value),low.valueAsNumber,high.valueAsNumber));
    nx.onchange=ny.onchange=low.oninput=high.oninput=clear;
    nonlinear.append(el('p','模型 y = A(1 − exp(−kx))；X ≥ 0、k > 0。最小化原始 Y 空間殘差平方和，不以對數轉換改變權重。請依 X 的單位設定速率搜尋界限。'),nx,ny,el('label','k 下限'),low,el('label','k 上限'),high,preview,create,ns,nStats,nc,nr);section.append(nonlinear);
+   const fft=el('details');fft.append(el('summary','FFT 頻譜分析'));
+   const sx=col('FFT X 欄'),sy=col('FFT Y 欄');sy.selectedIndex=Math.min(1,t.columns.length-1);
+   const window=el('select');window.setAttribute('aria-label','FFT 視窗函數');for(const [v,label] of [['rectangular','矩形窗'],['hann','Hann 窗']]){const opt=el('option',label);opt.value=v;window.append(opt);}
+   const demean=el('input');demean.type='checkbox';const dLabel=el('label');dLabel.append(demean,'扣除平均值');
+   const fftStatus=el('p'),fftChart=el('div'),fftClear=()=>{fftStatus.textContent='';fftChart.replaceChildren();};
+   const args=()=>({x:Number(sx.value),y:Number(sy.value),window:window.value as SpectrumWindow,demean:demean.checked});
+   const fftPreview=button('預覽 FFT 頻譜',()=>{fftClear();try{const a=args(),q=worksheetSpectrum(t,a.x,a.y,a.window,a.demean);
+    const p:Plot={id:'worksheet-fft',title:'單邊振幅頻譜',kind:'xy',grid:'z',traces:[],markers:[]};
+    const c:Curve={id:'fft-amplitude',name:'振幅',color:'#315d89',xLabel:q.columns[0],yLabel:q.columns[3],points:q.rows.map(r=>({x:r[0]!,y:r[3]!}))};
+    fftChart.innerHTML=renderPlot(p,[c]);fftStatus.textContent=q.count+' 點；取樣間距 '+q.spacing.toPrecision(8)+'；頻率間距 '+q.resolution.toPrecision(8)+'（每 X 單位）；相干增益 '+q.coherentGain.toPrecision(6)+'。';
+   }catch(e){fftStatus.textContent=String(e);}});
+   const fftCreate=button('建立 FFT 頻譜工作表',()=>{const a=args();this.actions.spectrum(f.id,s.sheet,a.x,a.y,a.window,a.demean);});
+   sx.onchange=sy.onchange=window.onchange=demean.onchange=fftClear;
+   fft.append(el('p','X 必須等間距、嚴格遞增；所有 X/Y 必須有效。不插值、不補零、不移除資料列。頻率單位為 X 單位的倒數（X 為秒時才是 Hz）。輸出未正規化複數 DFT、單邊峰值振幅及相位；相位以首筆樣本為基準。'),sx,sy,window,dLabel,fftPreview,fftCreate,fftStatus,fftChart);section.append(fft);
    const count=50,total=Math.max(1,Math.ceil(t.rows.length/count));this.worksheetPage=Math.min(this.worksheetPage,total-1);
    const pager=el('div');pager.className='tool-row';const info=el('span');const wrap=el('div');wrap.className='source-table';wrap.tabIndex=0;
    const table=el('table'),head=el('thead'),hr=el('tr');hr.append(el('th','列'));for(const name of t.columns)hr.append(el('th',name));head.append(hr);const body=el('tbody');table.append(head,body);wrap.append(table);
