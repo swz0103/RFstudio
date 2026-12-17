@@ -66,3 +66,31 @@ export function worksheetWelch(t:DatasetView,x:number,y:number,window:SpectrumWi
  const rows=Array.from(mean,(v,k)=>[k*resolution,v]);if(rows.some(r=>r.some(v=>!Number.isFinite(v))))throw Error('Welch 結果超出可表示範圍');
  return {columns:[checked.columns[0],checked.columns[5]],rows,missing:0,count:n,segments,length,overlap,unusedTail:n-((segments-1)*step+length),resolution,enbw};
 }
+
+/** Local maxima with SciPy-compatible flat-top midpoint and prominence.
+ * Width is measured at half prominence by linear interpolation in X.
+ * Missing values are rejected, never silently bridged. */
+export function worksheetPeaks(t:DatasetView,x:number,y:number,minProminence=0){
+ if(![x,y].every(i=>Number.isSafeInteger(i)&&i>=0&&i<t.columns.length)||x===y||!Number.isFinite(minProminence)||minProminence<0)throw Error('無效峰值設定');
+ const n=t.rows.length;if(n<3||n>131072)throw Error('峰值分析支援 3–131072 筆');
+ const xs=t.rows.map(r=>r[x]),ys=t.rows.map(r=>r[y]);
+ if(xs.some((v,i)=>v==null||!Number.isFinite(v)||i>0&&v<=xs[i-1]!)||ys.some(v=>v==null||!Number.isFinite(v)))throw Error('峰值分析需要完整且遞增 X 資料');
+ const a=xs as number[],b=ys as number[],rows:number[][]=[];
+ let work=0;
+ for(let i=1;i<n-1;i++){
+  if(b[i]<=b[i-1])continue;
+  let j=i;while(j+1<n&&b[j+1]===b[i])j++;
+  if(j===n-1||b[j+1]>=b[i]){i=j;continue;}
+  const k=Math.floor((i+j)/2),h=b[k];let l=k,r=k,lb=k,rb=k;
+  while(l>0&&b[l-1]<=h){if(++work>5000000)throw Error('峰值搜尋容量超限');l--;if(b[l]<b[lb])lb=l;}
+  while(r<n-1&&b[r+1]<=h){if(++work>5000000)throw Error('峰值搜尋容量超限');r++;if(b[r]<b[rb])rb=r;}
+  const prominence=h-Math.max(b[lb],b[rb]);if(prominence>=minProminence){
+   const level=h-prominence/2;let u=k,v=k;
+   while(u>lb&&b[u]>level)u--;while(v<rb&&b[v]>level)v++;
+   const left=b[u]===level||u===k?a[u]:a[u]+(a[u+1]-a[u])*(level-b[u])/(b[u+1]-b[u]);
+   const right=b[v]===level||v===k?a[v]:a[v-1]+(a[v]-a[v-1])*(level-b[v-1])/(b[v]-b[v-1]);
+   const row=[a[k],h,prominence,right-left,left,right];if(!row.every(Number.isFinite))throw Error('峰值結果超出可表示範圍');rows.push(row);
+  }i=j;
+ }
+ return {columns:[t.columns[x],t.columns[y],'Prominence','Half-prominence width','Left X','Right X'],rows,missing:0};
+}
