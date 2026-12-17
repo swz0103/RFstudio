@@ -974,3 +974,13 @@ test('closed vector uses one compound fill contour and keeps original stroke geo
  assert.doesNotMatch(renderSvg(styleShapes(addCubicPath(emptyDrawing(),'c',points),['c'],{fill:'#abcdef'})),/data-vector-fill/);
  assert.match(renderSvg(styleShapes(addPolyline(emptyDrawing(),'p',[{x:0,y:0},{x:100,y:0},{x:100,y:100}],true),['p'],{fill:'#abcdef'})),/data-vector-fill="" d="M0 0 L100 0 L100 100 Z"/);
 });
+
+test('join open cubic paths preserves original control geometry and reverses the second path as needed',()=>{
+ const {addCubicPath,joinOpenVectors,vectorNodes,transformPoint}=require('../build/packages/rf-visio/drawing.js');
+ const a=[{x:0,y:0},{x:10,y:30},{x:20,y:30},{x:30,y:0}],b=[{x:70,y:0},{x:60,y:30},{x:50,y:30},{x:40,y:0}];
+ let d=addCubicPath(emptyDrawing(),'a',a);d=addCubicPath(d,'b',b);
+ const q=joinOpenVectors(d,['a','b'],'joined'),s=q.shapes[0],v=vectorNodes(s),world=v.points.map(p=>transformPoint(s,p.x*s.width/100,p.y*s.height/100));
+ assert.equal(q.shapes.length,1);assert.equal(s.glyph.length,3);assert.equal(v.closed,false);
+ for(const [i,p] of [...a,...b.slice().reverse()].entries()){const w=world[i<4?i:i+2];assert.ok(Math.hypot(p.x-w.x,p.y-w.y)<1e-8);}
+ assert.equal(d.shapes.length,2);assert.throws(()=>joinOpenVectors({...d,shapes:[{...d.shapes[0],locked:true},d.shapes[1]]},['a','b'],'bad'));
+});

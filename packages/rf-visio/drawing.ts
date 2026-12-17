@@ -616,3 +616,33 @@ export function mergeCubicAnchor(d:Drawing,id:string,index:number):Drawing{
  if(![p1,p2].every(q=>q.x>=0&&q.x<=100&&q.y>=0&&q.y<=100)||!same(a,l1)||!same(u,l2)||!same(center,m)||!same(w,r1)||!same(c,r2))throw Error('Cannot merge without changing curve geometry; undo subdivision or retain the anchor');
  return setCustomGlyph(d,id,[...s.glyph!.slice(0,i-1),{...left,cx1:p1.x,cy1:p1.y,cx2:p2.x,cy2:p2.y,x2:p3.x,y2:p3.y},...s.glyph!.slice(i+1)]);
 }
+
+/** Join two standalone open paths of the same kind at their closest ends.
+ * Preserve all original world-space controls and per-segment stroke styles.
+ * A noncoincident seam receives one explicit straight segment; no arbitrary
+ * Boolean union or shape approximation. */
+export function joinOpenVectors(d:Drawing,ids:readonly string[],newId:string):Drawing{
+ if(ids.length!==2||ids[0]===ids[1]||d.shapes.some(s=>s.id===newId))throw Error('Select exactly two different open vector paths');
+ const shapes=ids.map(id=>d.shapes.find(s=>s.id===id));
+ const a=shapes[0],b=shapes[1],pa=a&&vectorNodes(a),pb=b&&vectorNodes(b);
+ if(!a||!b||!pa||!pb||pa.closed||pb.closed||pa.cubic!==pb.cubic||[a,b].some(s=>s.locked||s.hidden||s.groupId||s.label||d.connectors.some(w=>w.from.shapeId===s.id||w.to.shapeId===s.id)))throw Error('Only visible, ungrouped, unlabeled, unconnected open paths of the same kind can be joined');
+ const style=validateStyle(a.style??defaultStyle);
+ if(shapeLayer(a)!==shapeLayer(b)||JSON.stringify(style)!==JSON.stringify(validateStyle(b.style??defaultStyle)))throw Error('Paths must share layer and object style');
+ const world=(s:Shape,p:typeof pa)=>p.points.map(q=>transformPoint(s,q.x*s.width/100,q.y*s.height/100));
+ const av=world(a,pa),bv=world(b,pb),distance=(p:typeof av[number],q:typeof av[number])=>Math.hypot(p.x-q.x,p.y-q.y);
+ let choice={ra:false,rb:false,gap:Infinity};
+ for(const ra of [false,true])for(const rb of [false,true]){const gap=distance(av[ra?0:av.length-1],bv[rb?bv.length-1:0]);if(gap<choice.gap)choice={ra,rb,gap};}
+ const first=choice.ra?av.slice().reverse():av,second=choice.rb?bv.slice().reverse():bv;
+ const ast=choice.ra?a.glyph!.slice().reverse():a.glyph!,bst=choice.rb?b.glyph!.slice().reverse():b.glyph!;
+ const end=first[first.length-1],start=second[0],bridge=choice.gap>0;
+ const controls=pa.cubic&&bridge?[{x:end.x+(start.x-end.x)/3,y:end.y+(start.y-end.y)/3},{x:end.x+2*(start.x-end.x)/3,y:end.y+2*(start.y-end.y)/3}]:[];
+ const points=[...first,...controls,...(bridge?second:second.slice(1))];
+ const base={...d,shapes:d.shapes.filter(s=>s.id!==a.id&&s.id!==b.id)};
+ const created=pa.cubic?addCubicPath(base,newId,points):addPolyline(base,newId,points);
+ const joined=created.shapes[created.shapes.length-1],styles=[...ast.map(g=>g.style),...(bridge?[undefined]:[]),...bst.map(g=>g.style)];
+ if(joined.glyph!.length!==styles.length)throw Error('Path contains degenerate or unrepresentable segment');
+ const glyph=joined.glyph!.map((g,i)=>styles[i]===undefined?g:{...g,style:styles[i]});
+ const result={...joined,style,...(a.layer===undefined?{}:{layer:a.layer}),glyph:validateGlyph(glyph)};
+ const at=Math.min(d.shapes.indexOf(a),d.shapes.indexOf(b)),remaining=base.shapes.slice();remaining.splice(at,0,result);
+ return {...d,shapes:remaining};
+}
