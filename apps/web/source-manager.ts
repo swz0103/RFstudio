@@ -1,4 +1,4 @@
-import {worksheetSpectrum,worksheetWelch,type SpectrumWindow} from '../../packages/app/worksheet-spectrum';
+import {worksheetSpectrum,worksheetWelch,worksheetPeaks,type SpectrumWindow} from '../../packages/app/worksheet-spectrum';
 import {fitSaturationWorksheet} from '../../packages/app/worksheet-saturation-fit';
 import {fitQuadraticWorksheet} from '../../packages/app/worksheet-quadratic-fit';
 import {fitLinearWorksheet} from '../../packages/app/worksheet-linear-fit';
@@ -137,6 +137,13 @@ export class SourceManager {
    const wp=button('預覽 Welch PSD',()=>{clearW();try{const a=wa(),q=worksheetWelch(t,a.x,a.y,a.window,a.demean,a.length,a.overlap),p:Plot={id:'worksheet-welch',title:'Welch 平均功率頻譜密度',kind:'xy',grid:'z',traces:[],markers:[]};const curve:Curve={id:'welch',name:'PSD',color:'#315d89',xLabel:q.columns[0],yLabel:q.columns[1],points:q.rows.map(r=>({x:r[0],y:r[1]}))};wc.innerHTML=renderPlot(p,[curve]);ws.textContent=q.segments+' 個完整區段；尾端未使用 '+q.unusedTail+' 筆；頻率間距 '+q.resolution.toPrecision(8)+'；ENBW '+q.enbw.toPrecision(8)+'。';}catch(e){ws.textContent=String(e);}});
    const wcreate=button('建立 Welch PSD 工作表',()=>{const a=wa();this.actions.welch(f.id,s.sheet,a.x,a.y,a.window,a.demean,a.length,a.overlap);});
    wx.onchange=wy.onchange=ww.onchange=wd.onchange=wl.oninput=wo.oninput=clearW;welch.append(el('p','完整等間距資料；固定長度區段、指定重疊、單邊 PSD 算術平均。未滿區段的尾端明確列出，不補零。'),wx,wy,ww,el('label','區段樣本數'),wl,el('label','重疊樣本數'),wo,wdl,wp,wcreate,ws,wc);section.append(welch);
+   const peaks=el('details');peaks.append(el('summary','峰值分析'));
+   const px=col('峰值 X 欄'),py=col('峰值 Y 欄');py.selectedIndex=Math.min(1,t.columns.length-1);
+   const prominence=el('input');prominence.type='number';prominence.min='0';prominence.step='any';prominence.value='0';prominence.setAttribute('aria-label','最小突出度');
+   const peakResult=el('div'),clearPeaks=()=>peakResult.replaceChildren();
+   const runPeaks=button('分析峰值',()=>{clearPeaks();try{const q=worksheetPeaks(t,Number(px.value),Number(py.value),prominence.valueAsNumber),table=el('table'),head=table.createTHead().insertRow();for(const name of q.columns)head.append(el('th',name));const body=table.createTBody();for(const r of q.rows.slice(0,200)){const row=body.insertRow();for(const v of r)row.insertCell().textContent=v.toPrecision(9);}peakResult.append(el('p','找到 '+q.rows.length+' 個峰值；最多顯示 200 筆。峰寬使用半突出度，不一定等於半高全寬。'),table);}catch(e){peakResult.append(el('p',String(e)));}});
+   px.onchange=py.onchange=prominence.oninput=clearPeaks;peaks.append(px,py,el('label','最小突出度'),prominence,runPeaks,peakResult);section.append(peaks);
+
    const count=50,total=Math.max(1,Math.ceil(t.rows.length/count));this.worksheetPage=Math.min(this.worksheetPage,total-1);
    const pager=el('div');pager.className='tool-row';const info=el('span');const wrap=el('div');wrap.className='source-table';wrap.tabIndex=0;
    const table=el('table'),head=el('thead'),hr=el('tr');hr.append(el('th','列'));for(const name of t.columns)hr.append(el('th',name));head.append(hr);const body=el('tbody');table.append(head,body);wrap.append(table);
