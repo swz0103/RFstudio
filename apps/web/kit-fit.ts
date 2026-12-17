@@ -181,17 +181,17 @@ export function initKitFit(access:Access):()=>void{
  const syncDirect=()=>{direct.disabled=!source.value;};
  direct.onclick=()=>void access.run(async()=>{try{
   const n=access.lookup(source.value)?.net;if(!n)throw Error('請選擇校正件 SnP');
-  const k=kind.value as KitKind,coverage=kitSourceBand(n);
+  const k=kind.value as KitKind,coverage=validateKitBand(n,num('kitMin')*1e9,num('kitMax')*1e9);
   const z=n.z0[0]?.re;if(!Number.isFinite(z)||z<=0)throw Error('無效參考阻抗');
   const seed={delayPs:0,lossGohmPerS:0,offsetZ0:z};
-  clear();get<HTMLInputElement>('kitMin').value=String(coverage.minHz/1e9);get<HTMLInputElement>('kitMax').value=String(coverage.maxHz/1e9);
+  clear();
   get<HTMLInputElement>('kitDelay').value='0';get<HTMLInputElement>('kitLoss').value='0';get<HTMLInputElement>('kitZ0').value=String(z);
   rememberBand();const limit=num('kitLimit');
   if(k==='thru')report=fitThruKit(n,seed,coverage.minHz,coverage.maxHz,limit);
   else if(k==='open'||k==='short'||k==='load')report=searchReflectionOffset(n,k,seed,{minDelayPs:0,maxDelayPs:500,minLoss:0,maxLoss:20,offsetZ0:z},Math.min(3,Math.max(0,coverage.points-1)),coverage.minHz,coverage.maxHz,limit).best;
   else throw Error('無效校正件類型');
   provenance=n.sourceId;renderReport();
-  status.textContent='瀏覽器候選模型；反射件搜尋 0–500 ps、0–20 GΩ/s，Offset Z0 固定參考阻抗；Thru 使用局部求解，可能有相位分支。可手動調整，非獨立實測驗收。';
+  status.textContent='瀏覽器候選模型；使用指定頻帶，不外推。反射件搜尋 0–500 ps、0–20 GΩ/s，Offset Z0 固定參考阻抗；Thru 使用局部求解，可能有相位分支。可手動調整，非獨立實測驗收。';
  }catch(e){status.textContent=(e as Error).message;}});
  source.addEventListener('change',syncDirect);kind.addEventListener('change',syncDirect);syncDirect();
 
