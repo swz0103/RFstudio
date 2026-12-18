@@ -116,6 +116,7 @@ with tempfile.TemporaryDirectory() as tmp:
   write_source('Known'+role,known[:,j,None,None])
   for port in range(2):write_source('Measured'+role+'P'+str(port+1),meas[:,j,port,None,None])
  write_source('KnownThru',kt);write_source('MeasuredThru',mt);write_source('Dut',hold)
+ batch_train=take(repeats['thru.zip'][0]);batch_hold=take(repeats['thru.zip'][1]);write_source('BatchTrain',batch_train);write_source('BatchHold',batch_hold)
  # Numerical-only oracle of the same original repeated Thru observation.
  # NOT an independently characterized physical DUT. This tests UI data flow.
  oracle=np.array([wave_correct(hold[i],wave_fit_thru(kt[i],mt[i],dict(forward=mobius_solve(known[i],meas[i,:,0]),reverse=mobius_solve(known[i],meas[i,:,1])),dict(forward=0j,reverse=0j))) for i in range(len(common))])
@@ -1111,6 +1112,19 @@ with tempfile.TemporaryDirectory() as tmp:
   repeated,repeat=download('soltS2p');assert repeated==snp and 'Result Cache hit' in page.locator('#soltStatus').text_content()
   output=Path(tmp)/'browser-separate.s2p';output.write_bytes(snp);network=rf.Network(str(output))
   np.testing.assert_array_equal(network.f,common);np.testing.assert_allclose(network.s,expected,rtol=1e-8,atol=1e-10)
+  # Browser batch uses one raw acquisition as calibration and two other actual acquisitions as DUTs.
+  # Both DUTs are independent acquisitions of the same physical Thru; numeric agreement only.
+  page.locator('#soltMeasuredThru').select_option(ids['BatchTrain'])
+  page.locator('#soltBatchDuts').select_option(ids['BatchHold']);page.locator('#soltBatchRun').click()
+  page.wait_for_function("document.querySelector('#soltBatchResults tbody')?.rows.length===2")
+  batch_terms=[wave_fit_thru(kt[i],batch_train[i],dict(forward=mobius_solve(known[i],meas[i,:,0]),reverse=mobius_solve(known[i],meas[i,:,1])),dict(forward=0j,reverse=0j)) for i in range(len(common))]
+  batch_errors=[]
+  for j,raw in enumerate([hold,batch_hold]):
+   data,_=download('soltBatchS2p'+str(j));f=Path(tmp)/('batch-corrected-'+str(j)+'.s2p');f.write_bytes(data);actual=rf.Network(str(f));np.testing.assert_array_equal(actual.f,common)
+   ref_batch=np.array([wave_correct(raw[i],batch_terms[i]) for i in range(len(common))]);np.testing.assert_allclose(actual.s,ref_batch,rtol=1e-8,atol=1e-10);batch_errors.append(float(np.max(abs(actual.s-ref_batch))))
+  print(json.dumps(dict(dataset='browser batch SOLT measured repeat parity',duts=2,points=2*len(common),max_delta=max(batch_errors),scope='distinct acquisitions of same Thru, not independent physical devices')),flush=True)
+  page.locator('#soltBatchDuts').select_option([]);assert page.locator('#soltBatchResults tbody').count()==0
+  page.locator('#soltMeasuredThru').select_option(ids['MeasuredThru'])
   page.locator('#soltVerifyReference').select_option(ids['IndependentNumericalOracle']);page.locator('#soltVerifyTolerance').fill('0.000001')
   page.locator('#soltVerifyGrid').select_option('exact')
   verification,_=download('soltVerifyRun');vr=list(csv.DictReader(io.StringIO(verification.decode('utf-8-sig'))))
