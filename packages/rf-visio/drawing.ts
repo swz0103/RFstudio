@@ -789,3 +789,13 @@ export function reverseVector(d:Drawing,id:string):Drawing{
  const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);if(!s||!v||s.locked||s.hidden||s.groupId||s.label||d.connectors.some(w=>w.from.shapeId===id||w.to.shapeId===id))throw Error('Select an unlocked standalone vector');
  const glyph=s.glyph!.slice().reverse().map(g=>{if(g.kind==='line')return {...g,x1:g.x2,y1:g.y2,x2:g.x1,y2:g.y1};if(g.kind==='cubic')return {...g,x1:g.x2,y1:g.y2,cx1:g.cx2,cy1:g.cy2,cx2:g.cx1,cy2:g.cy1,x2:g.x1,y2:g.y1};throw Error('Unsupported path segment');});return {...d,shapes:d.shapes.map(q=>q.id===id?{...s,glyph:validateGlyph(glyph)}:q)};
 }
+
+/** Close an existing open path with an explicit straight closing segment,
+ * or open a closed path by removing the selected outgoing segment. */
+export function changeVectorClosure(d:Drawing,id:string,close:boolean,edgeIndex=0):Drawing{
+ const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);if(!s||!v||s.locked||s.hidden||s.groupId||s.label||d.connectors.some(w=>w.from.shapeId===id||w.to.shapeId===id))throw Error('Select an unlocked standalone vector');if(v.closed===close)return d;
+ const edges=s.glyph!,first=v.points[0],last=v.points[v.points.length-1];let glyph:GlyphPrimitive[];
+ if(close){if(edges.length>=128||!v.cubic&&v.points.length<3||first.x===last.x&&first.y===last.y)throw Error('Cannot close this path');const base={x1:last.x,y1:last.y,x2:first.x,y2:first.y};glyph=[...edges,v.cubic?{kind:'cubic',...base,cx1:last.x+(first.x-last.x)/3,cy1:last.y+(first.y-last.y)/3,cx2:last.x+2*(first.x-last.x)/3,cy2:last.y+2*(first.y-last.y)/3}:{kind:'line',...base}];}
+ else {if(!Number.isInteger(edgeIndex)||edgeIndex<0||edgeIndex>=edges.length||edges.length<2)throw Error('Select an outgoing edge to remove');glyph=[...edges.slice(edgeIndex+1),...edges.slice(0,edgeIndex)];}
+ return {...d,shapes:d.shapes.map(q=>q.id===id?{...s,glyph:validateGlyph(glyph)}:q)};
+}
