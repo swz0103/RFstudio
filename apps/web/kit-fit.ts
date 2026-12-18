@@ -34,7 +34,7 @@ export function initKitFit(access:Access):()=>void{
  const autoLegend=document.createElement('legend');autoLegend.textContent='自動 Cal Kit（免數值設定）';autoPanel.append(autoLegend);
  const autoNote=document.createElement('p');autoNote.textContent='選擇已獨立校正的原始標準件與類型即可，預設使用全部正頻率點，可明示選定上方元件頻帶；固定 0.01 複數誤差門檻，不會自動縮窄頻帶。結果僅為候選模型；不是正式儀器校正參數。';autoPanel.append(autoNote);
  const autoBand=document.createElement('input');autoBand.type='checkbox';autoBand.id='kitAutomaticSelectedBand';const autoBandLabel=document.createElement('label');autoBandLabel.textContent='使用選定元件頻帶（GHz）';autoBandLabel.append(autoBand);autoPanel.append(autoBandLabel);
- const autoMinimax=document.createElement('input');autoMinimax.type='checkbox';autoMinimax.id='kitAutomaticMinimax';const autoMinimaxLabel=document.createElement('label');autoMinimaxLabel.textContent='探索反射標準件 minimax（僅訓練資料，較慢）';autoMinimaxLabel.append(autoMinimax);autoPanel.append(autoMinimaxLabel);
+ const autoMinimax=document.createElement('input');autoMinimax.type='checkbox';autoMinimax.id='kitAutomaticMinimax';const autoMinimaxLabel=document.createElement('label');autoMinimaxLabel.textContent='反射標準件全頻 minimax 精修（瀏覽器／本機，較慢）';autoMinimaxLabel.append(autoMinimax);autoPanel.append(autoMinimaxLabel);
  const autoButton=document.createElement('button');autoButton.type='button';autoButton.id='kitAutomaticJob';autoButton.textContent='匯出自動萃取工作檔';autoPanel.append(autoButton);
  const autoStatus=document.createElement('p');autoStatus.id='kitAutomaticStatus';autoStatus.className='notice';autoPanel.append(autoStatus);local.prepend(autoPanel);
  autoButton.onclick=()=>{try{
@@ -56,7 +56,7 @@ export function initKitFit(access:Access):()=>void{
  const batchBand=document.createElement('input');batchBand.type='checkbox';batchBand.id='kitBatchSelectedBand';const batchBandLabel=document.createElement('label');batchBandLabel.textContent='指定整組共同頻帶（GHz）';batchBandLabel.append(batchBand);batchPanel.append(batchBandLabel);
  const batchMin=document.createElement('input'),batchMax=document.createElement('input');for(const [field,key,label] of [[batchMin,'kitBatchMin','Start GHz'],[batchMax,'kitBatchMax','Stop GHz']] as const){field.type='number';field.step='any';field.id=key;field.disabled=true;const item=document.createElement('label');item.textContent=label;item.append(field);batchPanel.append(item);}
  batchBand.onchange=()=>{batchMin.disabled=batchMax.disabled=!batchBand.checked;};
- const batchMinimax=document.createElement('input');batchMinimax.type='checkbox';batchMinimax.id='kitBatchMinimax';const batchMinimaxLabel=document.createElement('label');batchMinimaxLabel.textContent='探索反射標準件 minimax（僅訓練資料，較慢）';batchMinimaxLabel.append(batchMinimax);batchPanel.append(batchMinimaxLabel);
+ const batchMinimax=document.createElement('input');batchMinimax.type='checkbox';batchMinimax.id='kitBatchMinimax';const batchMinimaxLabel=document.createElement('label');batchMinimaxLabel.textContent='反射標準件全頻 minimax 精修（瀏覽器／本機，較慢）';batchMinimaxLabel.append(batchMinimax);batchPanel.append(batchMinimaxLabel);
  const batchButton=document.createElement('button');batchButton.type='button';batchButton.id='kitBatchJob';batchButton.textContent='匯出完整校正套件工作檔';batchPanel.append(batchButton);
  const batchStatus=document.createElement('p');batchStatus.id='kitBatchStatus';batchStatus.className='notice';batchPanel.append(batchStatus);
 
@@ -78,13 +78,13 @@ export function initKitFit(access:Access):()=>void{
  rawTransfer.onclick=()=>void access.run(()=>transfer(false));modelTransfer.onclick=()=>void access.run(()=>transfer(true));
  let batchResult:ReturnType<typeof fitAutomaticKitBatch>|undefined;
  const clearBatch=()=>{batchResult=undefined;batchSave.disabled=true;batchTable.replaceChildren();batchStatus.textContent='';syncTransfer();};
- for(const f of [batchBand,batchMin,batchMax])f.addEventListener('input',clearBatch);
+ for(const f of [batchBand,batchMin,batchMax,batchMinimax])f.addEventListener('input',clearBatch);
  batchKnown.addEventListener('change',()=>{syncTransfer();});
  batchDirect.onclick=()=>void access.run(async()=>{clearBatch();try{
   const inputs=batchKinds.flatMap((kind,i)=>{const id=batchFields[i].value;if(!id)return [];const network=access.lookup(id)?.net;if(!network)throw Error('標準件不存在');return [{kind,network}];});
   const band=batchBand.checked?{minHz:Number(batchMin.value)*1e9,maxHz:Number(batchMax.value)*1e9}:undefined;
   if(batchBand.checked&&(!batchMin.value.trim()||!batchMax.value.trim()))throw Error('請輸入整組頻帶');
-  const q=fitAutomaticKitBatch(inputs,band);batchResult=q;
+  const q=fitAutomaticKitBatch(inputs,band,batchMinimax.checked);batchResult=q;
   const table=document.createElement('table'),header=table.createTHead().insertRow();
   for(const label of ['標準件','Offset Delay (ps)','Loss (GΩ/s)','Z0 (Ω)','最大 |ΔS|','頻點','留出最大 |ΔS|','留出點數','結果','操作']){const th=document.createElement('th');th.textContent=label;header.append(th);}
   const body=table.createTBody();for(const entry of q.results){const row=body.insertRow(),f=entry.fit?.best;
@@ -96,7 +96,7 @@ export function initKitFit(access:Access):()=>void{
    };row.insertCell().append(view);
   }batchTable.append(table);batchSave.disabled=false;syncTransfer();batchStatus.textContent=(q.accepted&&q.frequencyValidationAccepted?'所有模型通過數值及留出門檻':'部分模型超標、留出未通過或無解')+'；共同原始頻點 '+q.commonPoints+'；'+q.minHz/1e9+'–'+q.maxHz/1e9+' GHz。留出為同一標準件的原始頻點，候選結果不代表正式物理資格。';
  }catch(e){batchStatus.textContent=String(e);}});
- batchSave.onclick=()=>{const q=batchResult;if(!q)return;const rows=q.results.map(r=>{if(!r.fit)return {kind:r.kind,sourceId:r.sourceId,diagnostic:r.diagnostic};const {rows,...summary}=r.fit.best;return {kind:r.kind,sourceId:r.sourceId,summary,selected:r.fit.selected,baselineMaxError:r.fit.baseline.maxError,holdout:r.holdout,holdoutDiagnostic:r.holdoutDiagnostic};});download(new Blob([JSON.stringify({modelType:'coaxial coefficient model batch',...q,results:rows,characterizedStandardConfirmed:batchKnown.checked,independentPhysicalValidation:'NOT_ESTABLISHED',extrapolationAllowed:false},null,2)],{type:'application/json'}),'cal-kit-batch-parameters.json');};
+ batchSave.onclick=()=>{const q=batchResult;if(!q)return;const rows=q.results.map(r=>{if(!r.fit)return {kind:r.kind,sourceId:r.sourceId,diagnostic:r.diagnostic};const {rows,...summary}=r.fit.best;return {kind:r.kind,sourceId:r.sourceId,summary,selected:r.fit.selected,baselineMaxError:r.fit.baseline.maxError,refinement:r.fit.refinement,holdout:r.holdout,holdoutDiagnostic:r.holdoutDiagnostic};});download(new Blob([JSON.stringify({modelType:'coaxial coefficient model batch',...q,results:rows,characterizedStandardConfirmed:batchKnown.checked,independentPhysicalValidation:'NOT_ESTABLISHED',extrapolationAllowed:false},null,2)],{type:'application/json'}),'cal-kit-batch-parameters.json');};
 
  // Port-specific OSL fits share the existing P1 selections and Thru, but
  // retain distinct P2 standard source identities all the way to SOLT.
@@ -115,14 +115,14 @@ export function initKitFit(access:Access):()=>void{
  const resetDual=(clearProof=false)=>{dualResult=undefined;dualTable.replaceChildren();dualStatus.textContent='';if(clearProof){dualKnown.checked=false;dualPlane.value='';}syncDual();};
  dualKnown.onchange=dualPlane.oninput=syncDual;for(const f of p2Fields)f.onchange=()=>resetDual(true);
  for(const f of batchFields)f.addEventListener('change',()=>resetDual(true));
- for(const f of [batchBand,batchMin,batchMax])f.addEventListener('input',()=>resetDual());
+ for(const f of [batchBand,batchMin,batchMax,batchMinimax])f.addEventListener('input',()=>resetDual());
  const renderDual=(q:ReturnType<typeof fitAutomaticDualPortKit>)=>{dualResult=q;dualTable.replaceChildren();
   const table=document.createElement('table'),head=table.createTHead().insertRow();
   for(const label of ['角色','最大 |ΔS|','留出最大 |ΔS|','結果']){const th=document.createElement('th');th.textContent=label;head.append(th);}
   const body=table.createTBody();for(const r of q.results){const row=body.insertRow();for(const v of [r.slot,r.fit?.best.maxError,r.holdout?.validationMaxError,r.fit?.best.accepted&&r.holdout?.accepted?'通過':r.diagnostic??'未通過'])row.insertCell().textContent=typeof v==='number'?v.toPrecision(7):String(v??'—');}
   dualTable.append(table);dualStatus.textContent='七角色／'+q.distinctSources+' 個來源；共同精確頻點 '+q.commonPoints+'；'+(q.accepted&&q.frequencyValidationAccepted?'數值及留出皆通過':'未通過')+'，非獨立物理資格。';syncDual();
  };
- dualFit.onclick=()=>void access.run(async()=>{resetDual();try{renderDual(fitAutomaticDualPortKit(dualNetworks(),dualBand()));}catch(e){dualStatus.textContent=String(e);}});
+ dualFit.onclick=()=>void access.run(async()=>{resetDual();try{renderDual(fitAutomaticDualPortKit(dualNetworks(),dualBand(),batchMinimax.checked));}catch(e){dualStatus.textContent=String(e);}});
  dualSave.onclick=()=>{if(!dualResult)return;download(new Blob([JSON.stringify(exportDualPortKit(dualResult),null,2)],{type:'application/json'}),'dual-port-cal-kit.json');};
  dualRestore.onchange=()=>{const file=dualRestore.files?.[0];dualRestore.value='';if(!file)return;void access.run(async()=>{resetDual(true);try{
   if(file.size>2_000_000)throw Error('雙埠候選模型檔案過大');
@@ -182,7 +182,7 @@ export function initKitFit(access:Access):()=>void{
   download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'cal-kit-local-job.json');externalStatus.textContent='本機工作檔已匯出；Thru 與聯合擬合使用明示物理界限；未勾選聯合擬合的反射件固定 Offset。';
  }catch(e){externalStatus.textContent=e instanceof Error?e.message:String(e);}};
  let revision=0,externalEvidence:ReturnType<typeof restoreMatureKitFit>['evidence']|undefined;
- let requestedBand:{minHz:number;maxHz:number}|undefined;let report:ReturnType<typeof fitThruKit>|undefined,searchEvidence:Omit<ReturnType<typeof searchReflectionOffset>,'best'>&{refinement?:ReturnType<typeof refineReflectionOffset>['refinement']}|undefined,provenance='',signature='';
+ let requestedBand:{minHz:number;maxHz:number}|undefined;let report:ReturnType<typeof fitThruKit>|undefined,searchEvidence:(Omit<ReturnType<typeof searchReflectionOffset>,'best'>&{refinement?:ReturnType<typeof refineReflectionOffset>['refinement']})|{refinement:ReturnType<typeof refineReflectionOffset>['refinement']}|undefined,provenance='',signature='';
  let tuned:ReturnType<typeof evaluateKitModel>|undefined,tuneInvalid=false;
  const activeReport=()=>tuneInvalid?undefined:(tuned??report);
  const assignableReport=()=>report?.accepted&&get<HTMLInputElement>('kitKnown').checked?activeReport():undefined;
@@ -279,11 +279,11 @@ export function initKitFit(access:Access):()=>void{
   const k=kind.value as KitKind,coverage=validateKitBand(n,num('kitMin')*1e9,num('kitMax')*1e9);
   if(k!=='open'&&k!=='short'&&k!=='load'&&k!=='thru')throw Error('無效校正件類型');
   rememberBand();const limit=num('kitLimit');
-  const fit=fitAutomaticKit(n,k,Math.min(3,Math.max(0,coverage.points-1)),coverage.minHz,coverage.maxHz,limit);
-  report=fit.best;
+  const fit=fitAutomaticKit(n,k,Math.min(3,Math.max(0,coverage.points-1)),coverage.minHz,coverage.maxHz,limit,autoMinimax.checked);
+  report=fit.best;searchEvidence=fit.refinement?{refinement:fit.refinement}:undefined;
   get<HTMLInputElement>('kitDelay').value=String(report.offset.delayPs);get<HTMLInputElement>('kitLoss').value=String(report.offset.lossGohmPerS);get<HTMLInputElement>('kitZ0').value=String(report.offset.offsetZ0);
   provenance=n.sourceId;renderReport();
-  status.textContent=(get<HTMLInputElement>('kitKnown').checked?'已確認標準件；':'未確認獨立表徵，僅供計算比較，不可指派至校正套件；')+'瀏覽器候選模型；'+(fit.selected==='baseline'?'保留原始搜尋解':'採用額外初值搜尋解')+'，以指定頻帶原始點最大複數誤差比較，不外推。參數不保證唯一；可手動調整。';
+  status.textContent=(get<HTMLInputElement>('kitKnown').checked?'已確認標準件；':'未確認獨立表徵，僅供計算比較，不可指派至校正套件；')+'瀏覽器候選模型；'+(fit.selected==='minimax-refined'?'採用全頻 minimax 精修解':fit.selected==='baseline'?'保留原始搜尋解':'採用額外初值搜尋解')+'，以指定頻帶原始點最大複數誤差比較，不外推。參數不保證唯一；可手動調整。';
  }catch(e){status.textContent=(e as Error).message;}});
  source.addEventListener('change',syncDirect);kind.addEventListener('change',syncDirect);syncDirect();
 
