@@ -4,7 +4,7 @@ Raw directional measurements, no switch untermination before conventional
 Thru repeat holdout is repeatability, not independent hardware.
 All known standards use exact common frequencies, never implicit interpolation.
 """
-import hashlib,io,json,subprocess,tempfile,urllib.request,urllib.parse,zipfile
+import csv,hashlib,io,json,subprocess,tempfile,urllib.request,urllib.parse,zipfile
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -57,17 +57,19 @@ with tempfile.TemporaryDirectory() as tmp:
  terms=[wave_fit_thru(kt[i],train[i],dict(forward=mobius_solve(known[i],meas[i,:,0]),reverse=mobius_solve(known[i],meas[i,:,1])),dict(forward=0j,reverse=0j)) for i in range(len(common))]
  from playwright.sync_api import sync_playwright
  paths=[];ids={}
- def write_source(role,values):
+ def write_source(role,values,oracle=False):
   values=np.asarray(values);p=values.shape[1];assert values.shape==(len(common),p,p)
   path=Path(tmp)/(role+'.s'+str(p)+'p')
   with path.open('w') as stream:
-   stream.write('! Exact-grid subset of pinned external measured/characterized observations\n# Hz S RI R 50\n')
+   stream.write(('! Independent wave numerical oracle derived from external raw acquisitions; NOT measured data\n' if oracle else '! Exact-grid subset of pinned external measured/characterized observations\n')+'# Hz S RI R 50\n')
    for f,m in zip(common,values):stream.write(' '.join([format(f,'.17g'),*[format(x,'.17g') for z in m.T.flat for x in [z.real,z.imag]]])+'\n')
   paths.append(str(path));ids[role]=hashlib.sha256(path.read_bytes()).hexdigest();np.testing.assert_array_equal(rf.Network(str(path)).s,values)
  for j,role in enumerate(['Short','Load','Open']):
   write_source('Known'+role,known[:,j,None,None])
   for port in range(2):write_source('Measured'+role+'P'+str(port+1),meas[:,j,port,None,None])
  write_source('KnownThru',kt);write_source('MeasuredThru',train);write_source('Dut',duts[0]);write_source('Dut2',duts[1]);assert len(set(ids.values()))==len(ids)
+ # Numerical oracle from independent wave formulation, NOT a physical reference.
+ for j,raw in enumerate(duts):write_source('Oracle'+str(j),np.array([wave_correct(raw[i],terms[i]) for i in range(len(common))]),oracle=True)
  # The measured low-band subsets remain original acquisitions on exact
  # frequencies, independently extracted from the pinned corpus.
  low=(common>=1e8)&(common<=6e9);freq=common[low];low_paths=[];low_ids={}
@@ -94,6 +96,21 @@ with tempfile.TemporaryDirectory() as tmp:
   for j,raw in enumerate(duts):
    with page.expect_download() as dl:page.locator('#soltBatchS2p'+str(j)).click()
    f=Path(tmp)/('calibrated-'+str(j)+'.s2p');dl.value.save_as(f);actual=rf.Network(str(f));np.testing.assert_array_equal(actual.f,common);expected=np.array([wave_correct(raw[i],terms[i]) for i in range(len(common))]);np.testing.assert_allclose(actual.s,expected,rtol=1e-8,atol=1e-10);comparison.append(dict(dut_source=ids['Dut' if j==0 else 'Dut2'],points=len(common),max_delta=float(np.max(abs(actual.s-expected))),same_thru_deviation=float(np.max(abs(actual.s-kt)))))
+  # Validate batch comparison against independent solver outputs from actual raw
+  # observations. These oracle files are not independent hardware evidence.
+  for j in range(2):
+   field=page.locator('#soltBatchReference'+str(j))
+   assert ids['KnownThru'] not in field.locator('option').evaluate_all('(items)=>items.map(o=>o.value)')
+   field.select_option(ids['Oracle'+str(j)])
+  page.locator('#soltBatchVerifyTolerance').fill('1e-8');page.locator('#soltBatchVerifyEvidence').fill('Independent wave numerical oracle on the published raw acquisitions; not physical qualification')
+  page.locator('#soltBatchVerifyRun').click()
+  assert 'PASS' in page.locator('#soltBatchVerifyStatus').inner_text(),page.locator('#soltBatchVerifyStatus').inner_text()
+  with page.expect_download() as dl:page.locator('#soltBatchVerifySummary').click()
+  verification=list(csv.DictReader(io.StringIO(Path(dl.value.path()).read_text(encoding='utf-8-sig'))))
+  assert len(verification)==2 and all(r['verdict']=='PASS' and int(r['valid'])==len(common) and float(r['max_abs_delta'])<=1e-8 for r in verification)
+  for j in range(2):assert abs(float(verification[j]['max_abs_delta'])-comparison[j]['max_delta'])<1e-12
+  print('BATCH_VERIFICATION '+json.dumps(verification),flush=True)
+  page.locator('#soltBatchVerifyTolerance').fill('1e-7');assert page.locator('#soltBatchVerifySummary').is_disabled()
   page.locator('#soltBatchPlot1').click();assert page.locator('#soltPreview').is_visible();page.locator('#soltBatchDuts').select_option([]);assert page.locator('#soltBatchResults tbody').count()==0
   # One-click transfer of both the original data-based set and the fitted
   # coefficient set. Explicit shared standards confirmation is required.
