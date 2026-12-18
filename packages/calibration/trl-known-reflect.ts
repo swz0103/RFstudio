@@ -280,5 +280,5 @@ export function prepareApproximateTrl(input:{thru:ComplexMatrix;line:ComplexMatr
  const denominator=mul(mul(add(n,gamma),sub(one,div(m,x))),sub(one,div(E,x)));
  const a2=div(numerator,denominator),aRoot=exp({re:Math.log(magnitude(a2))/2,im:Math.atan2(a2.im,a2.re)/2});
  const gRoot=div(sub(m,y),mul(aRoot,sub(one,div(m,x)))),opposite=scale(gRoot,-1),d1=magnitude(sub(gRoot,reflectGuess)),d2=magnitude(sub(opposite,reflectGuess));if(Math.abs(d1-d2)<=1e-10*Math.max(1,d1,d2))throw Error('Reflect sign ambiguous');const g=d1<d2?gRoot:opposite;
- const fit=fitTrlEightTerm({...input,lineTransmission:t,reflect:g,measuredPort1Reflect:m,measuredPort2Reflect:n});return Object.freeze({lineTransmission:t,solvedReflect:g,branchMargin:margin,eigenSeparation:separation,standardFitResidual:fit.standardFitResidual,apply:fit.apply});
+ const fit=fitTrlEightTerm({...input,lineTransmission:t,reflect:g,measuredPort1Reflect:m,measuredPort2Reflect:n});return Object.freeze({lineTransmission:t,solvedReflect:g,branchMargin:margin,eigenSeparation:separation,standardFitResidual:fit.standardFitResidual,thruResidual:fit.thruResidual,lineResidual:fit.lineResidual,reflectResidual:fit.reflectResidual,port2ReflectResidual:fit.port2ReflectResidual,apply:fit.apply});
 }
