@@ -1160,6 +1160,26 @@ with tempfile.TemporaryDirectory() as tmp:
   assert prov['knownGrid']=='exact-subset' and prov['knownThru']==original_ids['Thru'] and prov['known']==[[original_ids[r]]*2 for r in ['Short','Load','Open']]
   page.locator('#soltKnownGrid').select_option('exact');page.locator('#soltS2p').click();page.wait_for_function("document.querySelector('#soltStatus').textContent.includes('尺寸') || document.querySelector('#soltStatus').textContent.includes('頻率網格不一致')")
   page.locator('#soltKnownGrid').select_option('exact-subset');again,_=download('soltS2p');assert again==original_snp and 'Calculated' in page.locator('#soltStatus').text_content()
+  # Direct use of the wider raw calibration acquisitions for a sparse DUT:
+  # derive ONLY the selection of original observed rows; no interpolation.
+  subset_ix=np.arange(0,len(common),3)
+  short_path=Path(tmp)/'SparseOriginalDut.s2p'
+  with short_path.open('w') as stream:
+   stream.write('! Original measured DUT sparse row selection; never interpolated\n# Hz S RI R 50\n')
+   for i in subset_ix:stream.write(' '.join([format(common[i],'.17g'),*[format(x,'.17g') for z in hold[i].T.flat for x in [z.real,z.imag]]])+'\n')
+  sparse_hash=hashlib.sha256(short_path.read_bytes()).hexdigest()
+  page.locator('#file').set_input_files(str(short_path))
+  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+  page.locator('#soltDut').select_option(sparse_hash)
+  page.locator('#soltS2p').click();page.wait_for_function("document.querySelector('#soltStatus').textContent.includes('尺寸')")
+  page.locator('#soltMeasuredGrid').select_option('exact-subset')
+  sub_bytes,_=download('soltS2p');sub_path=Path(tmp)/'browser-sparse-corrected.s2p';sub_path.write_bytes(sub_bytes);sparse=rf.Network(str(sub_path))
+  np.testing.assert_array_equal(sparse.f,common[subset_ix]);np.testing.assert_allclose(sparse.s,oracle[subset_ix],rtol=1e-8,atol=1e-10)
+  sub_repeat,_=download('soltS2p');assert sub_repeat==sub_bytes and 'Result Cache hit' in page.locator('#soltStatus').text_content()
+  diag,_=download('soltCsv');sub_prov=json.loads(next(csv.DictReader(io.StringIO(diag.decode('utf-8-sig'))))['provenance']);assert sub_prov['measuredGrid']=='exact-subset'
+  page.locator('#soltMeasuredGrid').select_option('exact');page.locator('#soltS2p').click();page.wait_for_function("document.querySelector('#soltStatus').textContent.includes('尺寸')")
+  page.locator('#soltDut').select_option(ids['Dut'])
+  report['browser_measured_grid_subset']=dict(points=len(sparse),max_independent_wave_delta=float(np.max(np.abs(sparse.s-oracle[subset_ix]))),scope='actual raw same-thru repeat; sparse selection only, no interpolation',cache_policy_invalidated=True)
   # Full Web -> hashed local manifest -> subprocess -> original-grid SnP.
   from local_job_reference import run_local_job
   for key,value in dict(soltLocalKnownEvidence='METAS characterized standards',soltLocalPlaneEvidence='Published connector reference plane',soltLocalRawEvidence='Published raw driven reflect and directional thru observations').items():page.locator('#'+key).fill(value)
