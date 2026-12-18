@@ -1,4 +1,4 @@
-import {Drawing,Connector,portPosition,shapeBounds,setWireBends} from "./drawing";
+import {type Drawing,type Connector,portPosition,shapeBounds,setWireBends,validateBends} from "./drawing";
 type Point={x:number;y:number};
 type Rect={left:number;right:number;top:number;bottom:number};
 function clear(a:Point,b:Point,rects:Rect[]):boolean{
@@ -102,4 +102,19 @@ export function refreshDynamicRoutes(d:Drawing):Drawing{
   changed=true;return {...w,bends};
  });
  return changed?{...d,connectors}:d;
+}
+
+/** Reroute a selected visible network atomically, preserving endpoint IDs and
+ * line styles. Wires incident to hidden components are never modified.
+ * Obstacles are components, not other wires; crossing avoidance is not claimed. */
+export function routeSelectedWires(d:Drawing,ids:readonly string[],scope:'internal'|'incident',clearance:number,dynamic=false){
+ if(!['internal','incident'].includes(scope)||!Number.isFinite(clearance)||clearance<0||clearance>1000||!ids.length)throw Error('Invalid batch routing selection');
+ const visible=new Set(d.shapes.filter(s=>!s.hidden).map(s=>s.id)),selected=new Set(ids);
+ if(ids.some(id=>!visible.has(id)))throw Error('Select visible objects only');
+ const targets=d.connectors.filter(w=>visible.has(w.from.shapeId)&&visible.has(w.to.shapeId)&&(scope==='internal'?selected.has(w.from.shapeId)&&selected.has(w.to.shapeId):selected.has(w.from.shapeId)||selected.has(w.to.shapeId)));
+ if(!targets.length||targets.length>128)throw Error('Select 1–128 connected wires');
+ // All route calculations/validation precede document creation.
+ const changes=new Map(targets.map(w=>[w.id,validateBends(obstacleAvoidingBends(d,w,clearance))]));
+ const connectors=d.connectors.map(w=>{const bends=changes.get(w.id);if(!bends)return w;const next={...w,bends};delete next.autoRouteClearance;if(dynamic)next.autoRouteClearance=clearance;return next;});
+ return {drawing:{...d,connectors},count:targets.length};
 }

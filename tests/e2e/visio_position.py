@@ -82,6 +82,14 @@ with sync_playwright() as pw:
  assert panel.locator('[data-objects] button').filter(has_text='✓').count()==3
  assert save()==before
 
+ # Batch dynamic routing preserves topology and commits one undo operation.
+ panel.locator('[data-all]').click()
+ panel.locator('#visioBatchRouteClearance').fill('8');panel.locator('#visioBatchRouteDynamic').check()
+ panel.locator('#visioBatchRouteRun').click();routed=save()
+ assert routed['shapes']==before['shapes']
+ assert all(w['autoRouteClearance']==8 for w in routed['connectors'])
+ assert [(w['id'],w['from'],w['to']) for w in routed['connectors']]==[(w['id'],w['from'],w['to']) for w in before['connectors']]
+ panel.locator('[data-undo]').click();assert save()==before
  # The last selected shape is the interior, locked distribution anchor.
  fixture={'version':1,'shapes':[dict(id='l',kind='amplifier',x=0,y=20,width=20,height=20,label='L'),dict(id='r',kind='amplifier',x=260,y=20,width=20,height=20,label='R'),dict(id='key',kind='amplifier',x=150,y=20,width=30,height=20,label='Key',locked=True)],'connectors':[]}
  panel.locator('input[type="file"][accept=".rfdiagram"]:not([data-pageimportfile])').set_input_files(dict(name='anchored-distribution.rfdiagram',mimeType='application/json',buffer=json.dumps(fixture).encode()))
