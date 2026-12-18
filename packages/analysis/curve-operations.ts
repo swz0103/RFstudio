@@ -311,3 +311,37 @@ export function fitLinearPhaseDelay(points:readonly Point[],loGHz:number,hiGHz:n
  if(![delayPs,centerPhaseDeg,slopeDegPerGHz,maxResidualDeg,rmsResidualDeg,peakToPeakDeg].every(Number.isFinite)||rows.some(r=>!Number.isFinite(r.fittedDeg)||!Number.isFinite(r.residualDeg)))throw Error('Phase fit overflow');
  return {delayPs,centerGHz:loGHz+width/2,centerPhaseDeg,slopeDegPerGHz,maxResidualDeg,rmsResidualDeg,peakToPeakDeg,rows};
 }
+
+
+/** Compare unwrapped phase traces using circular separation in [0,180]
+ * on the continuous common band. Insert all 180° turning points of the
+ * absolute circular distance before solving the tolerance crossings.
+ * Missing runs and out-of-domain intervals never count as passing. */
+export function phaseMatchCompliance(a:readonly Point[],b:readonly Point[],lo:number,hi:number,toleranceDeg:number){
+ if(![lo,hi,hi-lo,toleranceDeg].every(Number.isFinite)||hi<=lo||lo<0||toleranceDeg<0||toleranceDeg>180||a.length+b.length>400000)throw Error('Invalid phase matching band or tolerance');
+ const error:Point[]=[],violations:{start:number;end:number;width:number}[]=[],runs:{start:number;end:number}[]=[];let previous:{x:number;a:number;b:number}|undefined,covered=0,violated=0,sum=0,max=0;
+ const push=(x:number,y:number)=>{const last=error.at(-1);if(last?.x===x){if(last.y!==y&&Number.isFinite(last.y)&&Number.isFinite(y)&&Math.abs(last.y-y)>1e-7)throw Error('Inconsistent phase segment');return;}if(error.length>=400000)throw Error('Phase match capacity exceeded');error.push({x,y});};
+ const segment=(x:number,y:number,l:number,r:number)=>{
+  const w=y-x;covered+=w;sum+=w*(l*l+l*r+r*r)/3;max=Math.max(max,l,r);
+  const left=l>toleranceDeg,right=r>toleranceDeg;
+  if(left||right){let start=x,end=y;if(left!==right){const cross=coordinate(x,y,(toleranceDeg-l)/(r-l));if(left)end=cross;else start=cross;}
+   if(end>start){violated+=end-start;const last=violations.at(-1);if(last&&last.end===start){last.end=end;last.width=end-last.start;}else violations.push({start,end,width:end-start});}
+  }
+ };
+ for(const p of aligned(a,b)){
+  const q=previous;previous=p;if(!q||![q.a,q.b,p.a,p.b].every(Number.isFinite))continue;
+  const start=Math.max(lo,q.x),end=Math.min(hi,p.x);if(!(end>start))continue;
+  const left=q.a-q.b,right=p.a-p.b;if(![left,right].every(Number.isFinite)||Math.max(Math.abs(left),Math.abs(right))>1e12)throw Error('Unrepresentable phase difference');
+  const d0=linear(left,right,fraction(start,q.x,p.x)),d1=linear(left,right,fraction(end,q.x,p.x));
+  const last=runs.at(-1);if(last&&last.end===start)last.end=end;else{if(last)push((last.end+start)/2,NaN);runs.push({start,end});}
+  const knots=[{x:start,y:Math.abs(wrapDegrees(d0))}];
+  const lower=Math.min(d0,d1),upper=Math.max(d0,d1),first=Math.floor(lower/180)+1,lastTurn=Math.ceil(upper/180)-1;
+  if(lastTurn-first>400000-error.length)throw Error('Phase match capacity exceeded');
+  for(let k=first;k<=lastTurn;k++){const x=coordinate(start,end,(k*180-d0)/(d1-d0));if(x>start&&x<end)knots.push({x,y:Math.abs(wrapDegrees(k*180))});}
+  knots.sort((a,b)=>a.x-b.x);knots.push({x:end,y:Math.abs(wrapDegrees(d1))});
+  push(knots[0].x,knots[0].y);for(let i=1;i<knots.length;i++){const a=knots[i-1],b=knots[i];if(b.x<=a.x)continue;segment(a.x,b.x,a.y,b.y);push(b.x,b.y);}
+ }
+ if(!covered||!Number.isFinite(sum))throw Error('No continuous valid phase matching intervals');
+ const complete=runs.length===1&&runs[0].start===lo&&runs[0].end===hi;
+ return {error,violations,toleranceDeg,maxErrorDeg:max,rmsErrorDeg:Math.sqrt(sum/covered),covered,coverage:Math.min(1,covered/(hi-lo)),violatedWidth:violated,complete,verdict:max>toleranceDeg?'FAIL' as const:complete?'PASS' as const:'INCOMPLETE' as const};
+}

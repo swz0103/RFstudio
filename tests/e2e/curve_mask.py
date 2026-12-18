@@ -103,6 +103,22 @@ with sync_playwright() as pw:
  phase_rows=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))[1:]
  assert len(phase_rows)>100 and float(phase_rows[0][0])==80 and float(phase_rows[-1][0])==100
  assert all(math.isfinite(float(v)) for row in phase_rows for v in row)
+ # Compare distinct actual line acquisitions on the same plot.
+ page.locator('#file').set_input_files(str(root/'tests/fixtures/public-skrf-trl/line.s2p'))
+ page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+ page.locator('#projectionVersion').select_option('2');page.locator('#param').select_option('1,0');page.locator('#mode').select_option('phase-unwrapped')
+ new_chart.get_by_role('button',name='加入曲線').click()
+ if new_ops.get_attribute('open') is None:new_ops.locator('summary').click()
+ new_ops.get_by_label('曲線 A').select_option(index=0);new_ops.get_by_label('曲線 B').select_option(index=1)
+ match=new_ops.locator('fieldset').filter(has=page.locator('legend',has_text='雙曲線相位匹配規格'))
+ match.get_by_label('相位匹配起點 GHz').fill('80');match.get_by_label('相位匹配終點 GHz').fill('100');match.get_by_label('相位差容許度（度）').fill('30')
+ match.get_by_role('button',name='分析相位匹配').click()
+ result=match.locator('output p').inner_text();assert '覆蓋 100.00%' in result and 'FAIL' in result,result
+ assert match.locator('output svg').count()>=1
+ with page.expect_download() as e:match.get_by_role('button',name='匯出相位差曲線 CSV').click()
+ matched=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))[1:]
+ assert len(matched)>100 and float(matched[0][0])==80 and float(matched[-1][0])==100
+ assert all(0<=float(row[1])<=180 for row in matched)
  browser.close()
  print('Curve mask browser: exact classified spans and margin worksheet PASS')
 
