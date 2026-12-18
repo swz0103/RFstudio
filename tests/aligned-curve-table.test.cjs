@@ -120,3 +120,24 @@ test('multi-band extrema and limit crossings agree with independent calculation 
   for(let m=1;m<arr.length;m++){const a=arr[m-1],z=arr[m],v=k===0?level-a.y:a.y-level,w=k===0?level-z.y:z.y-level,dx=z.x-a.x;if(v>0&&w>0)expected+=dx;else if((v>0)!==(w>0))expected+=dx*Math.max(v,w)/Math.abs(v-w);}
   assert.ok(Math.abs(expected-b.violatedWidth)<1e-9);assert.ok(b.violatedWidth>0&&b.violatedWidth<b.end-b.start);}
 });
+
+test('electrical delay fit uses continuous nonuniform grid weights, refuses gaps and out-of-range data (logic only)',()=>{
+ const {fitLinearPhaseDelay}=require('../build/packages/analysis/curve-operations.js'),p=(x,y)=>({x,y});
+ const points=[p(1,10),p(2,-26),p(2.1,-29.6),p(4,-98)];
+ const q=fitLinearPhaseDelay(points,1.5,3.5);assert.ok(Math.abs(q.delayPs-100)<1e-10);assert.ok(q.rmsResidualDeg<1e-10);assert.equal(q.rows[0].x,1.5);assert.equal(q.rows.at(-1).x,3.5);
+ assert.throws(()=>fitLinearPhaseDelay(points,0,3),/continuous|coverage/);assert.throws(()=>fitLinearPhaseDelay([p(1,10),p(2,NaN),p(3,10),p(4,20)],1,4),/continuous/);
+});
+test('electrical delay on public measured TRL mismatched line matches independent Gauss quadrature of original complex phase',()=>{
+ const fs=require('node:fs'),path=require('node:path'),{parseTouchstone}=require('../build/packages/parsers/touchstone'),{sampleScattering}=require('../build/packages/rf-core/network-matrix'),{fitLinearPhaseDelay}=require('../build/packages/analysis/curve-operations.js'),{unwrapDegrees}=require('../build/packages/rf-core/phase');
+ const n=parseTouchstone('mismatched line.s2p',fs.readFileSync(path.join(__dirname,'fixtures/public-skrf-trl/mismatched line.s2p'),'utf8'));
+ const f=Array.from(n.freqHz,x=>x/1e9),complex=Array.from(n.freqHz,(_,i)=>sampleScattering(n,i).value[1][0]),phase=unwrapDegrees(complex.map(z=>Math.atan2(z.im,z.re)*180/Math.PI));
+ const i0=8,i1=f.length-9,lo=f[i0],hi=f[i1],mid=(lo+hi)/2,W=hi-lo,independent=[Math.atan2(complex[0].im,complex[0].re)*180/Math.PI];
+ for(let i=1;i<f.length;i++){const a=complex[i-1],b=complex[i];independent.push(independent.at(-1)+Math.atan2(b.im*a.re-b.re*a.im,b.re*a.re+b.im*a.im)*180/Math.PI);}
+ // Two-point Gauss-Legendre quadrature independently integrates phase and
+ // x*phase exactly for every piecewise-linear segment.
+ let sy=0,sxy=0,sxx=0;const quadrature=[];
+ for(let i=i0+1;i<=i1;i++){const a=f[i-1],b=f[i],w=(b-a)/2;for(const g of [-1/Math.sqrt(3),1/Math.sqrt(3)]){const t=(g+1)/2,x=a+(b-a)*t-mid,y=independent[i-1]*(1-t)+independent[i]*t;sy+=w*y;sxy+=w*x*y;sxx+=w*x*x;quadrature.push([w,x,y]);}}
+ const slope=sxy/sxx,center=sy/W,rms=Math.sqrt(quadrature.reduce((acc,[w,x,y])=>acc+w*(y-center-slope*x)**2,0)/W);
+ const q=fitLinearPhaseDelay(f.map((x,i)=>({x,y:phase[i]})),lo,hi);assert.ok(Math.abs(q.delayPs+slope*1000/360)<1e-8);assert.ok(Math.abs(q.rmsResidualDeg-rms)<1e-8);
+ assert.ok(q.maxResidualDeg>0&&q.rmsResidualDeg>0);
+});

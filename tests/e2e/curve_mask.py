@@ -84,6 +84,25 @@ with sync_playwright() as pw:
  with page.expect_download() as d:page.locator('#saveProject').click()
  project=json.loads(Path(d.value.path()).read_text(encoding='utf-8'));assert 'curve-ensemble-' in json.dumps(project)
  print('Multi-curve ensemble exact/interpolated grids and worksheet PASS')
+ # Real measured line, unwrapped S21 in an independent plot.
+ page.locator('#file').set_input_files(str(root/'tests/fixtures/public-skrf-trl/mismatched line.s2p'))
+ page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+ page.locator('#projectionVersion').select_option('2');page.locator('#param').select_option('1,0')
+ page.locator('#mode').select_option('phase-unwrapped')
+ page.locator('#addPlot').click()
+ new_chart=page.locator('.plot-card').last
+ new_chart.get_by_role('button',name='加入曲線').click()
+ new_ops=new_chart.locator('details').filter(has=page.locator('summary',has_text='數據操作與匯出'))
+ new_ops.locator('summary').click()
+ fit=new_ops.locator('fieldset').filter(has=page.locator('legend',has_text='電氣延遲／線性相位擬合'))
+ fit.get_by_label('相位擬合起點 GHz').fill('80');fit.get_by_label('相位擬合終點 GHz').fill('100')
+ fit.get_by_role('button',name='擬合電氣延遲').click()
+ assert '電氣延遲' in fit.locator('output p').inner_text()
+ assert fit.locator('output svg').count()>=1
+ with page.expect_download() as e:fit.get_by_role('button',name='匯出相位擬合 CSV').click()
+ phase_rows=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))[1:]
+ assert len(phase_rows)>100 and float(phase_rows[0][0])==80 and float(phase_rows[-1][0])==100
+ assert all(math.isfinite(float(v)) for row in phase_rows for v in row)
  browser.close()
  print('Curve mask browser: exact classified spans and margin worksheet PASS')
 
