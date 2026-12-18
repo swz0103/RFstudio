@@ -1252,3 +1252,15 @@ test('key-object distribution holds interior reference fixed and moves only inte
  const matched=matchShapeSize(locked,['a','key'],'key','width');assert.deepEqual(matched.connectors[0].bends,[{x:30,y:22.5}]);assert.deepEqual(matched.connectors[1],d.connectors[1]);
  assert.throws(()=>distributeShapes(locked,['a','key','r'],'horizontal',20,false,'edge','missing'),/Reference/);
 });
+
+test('directed connectivity traverses RF branches and cycles, respects hidden cuts and groups',()=>{
+ const {connectedSelection}=require('../build/packages/rf-visio/interaction.js'),{groupShapes,setVisibility,setLocked}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();for(const [i,id] of ['input','split','top','bottom','loop','isolated','hidden','after','groupmate'].entries())d=addShape(d,{id,kind:id==='split'?'splitter':'amplifier',x:i*100,y:20,width:60,height:40,label:id});
+ const wire=(id,a,b,port='out')=>{d=connect(d,{id,from:{shapeId:a,portId:port},to:{shapeId:b,portId:'in'}});};
+ wire('w0','input','split');wire('w1','split','top','out1');wire('w2','split','bottom','out2');wire('w3','top','loop');wire('w4','loop','top');wire('w5','bottom','hidden');wire('w6','hidden','after');
+ d=groupShapes(d,['bottom','groupmate'],'g');d=setVisibility(d,['hidden'],false);d=setLocked(d,['top'],true);
+ assert.deepEqual(connectedSelection(d,['split'],'downstream'),['split','top','bottom','loop','groupmate']);
+ assert.deepEqual(connectedSelection(d,['top'],'upstream'),['input','split','top','loop']);
+ assert.deepEqual(connectedSelection(d,['split'],'both'),['input','split','top','bottom','loop','groupmate']);
+ assert.deepEqual(connectedSelection(d,['after'],'both'),['after']);assert.throws(()=>connectedSelection(d,['hidden'],'both'),/visible/);
+});

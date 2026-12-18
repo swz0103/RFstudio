@@ -71,6 +71,17 @@ with sync_playwright() as pw:
  assert [w['bends'] for w in swapped['connectors']]==[w['bends'] for w in before['connectors']]
  panel.locator('[data-undo]').click();assert save()==before
  print('RF Visio connected component replacement with explicit remapping PASS')
+ # Connected topology follows connector direction, without altering the drawing.
+ panel.locator('[data-objects]').get_by_role('button',name='splitter ·',exact=False).click()
+ panel.locator('[data-downstream]').click()
+ assert panel.locator('[data-objects] button').filter(has_text='✓').count()==3
+ panel.locator('[data-objects]').get_by_role('button',name='amplifier ·',exact=False).first.click()
+ panel.locator('[data-upstream]').click()
+ assert panel.locator('[data-objects] button').filter(has_text='✓').count()==2
+ panel.locator('[data-connected]').click()
+ assert panel.locator('[data-objects] button').filter(has_text='✓').count()==3
+ assert save()==before
+
  # The last selected shape is the interior, locked distribution anchor.
  fixture={'version':1,'shapes':[dict(id='l',kind='amplifier',x=0,y=20,width=20,height=20,label='L'),dict(id='r',kind='amplifier',x=260,y=20,width=20,height=20,label='R'),dict(id='key',kind='amplifier',x=150,y=20,width=30,height=20,label='Key',locked=True)],'connectors':[]}
  panel.locator('input[type="file"][accept=".rfdiagram"]:not([data-pageimportfile])').set_input_files(dict(name='anchored-distribution.rfdiagram',mimeType='application/json',buffer=json.dumps(fixture).encode()))
