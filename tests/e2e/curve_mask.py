@@ -119,6 +119,15 @@ with sync_playwright() as pw:
  matched=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))[1:]
  assert len(matched)>100 and float(matched[0][0])==80 and float(matched[-1][0])==100
  assert all(0<=float(row[1])<=180 for row in matched)
+ # The same two raw SnP inputs, but compare complex S21 without interpolation.
+ cm=new_ops.locator('fieldset').filter(has=page.locator('legend',has_text='複數 S 參數匹配規格'))
+ cm.get_by_label('複數匹配起點 GHz').fill('80');cm.get_by_label('複數匹配終點 GHz').fill('100')
+ cm.get_by_role('button',name='分析複數 S 參數匹配').click()
+ assert 'FAIL' in cm.locator('output p').inner_text(),cm.locator('output').inner_text()
+ assert cm.locator('output svg').count()>=1
+ with page.expect_download() as e: cm.get_by_role('button',name='匯出複數匹配 CSV').click()
+ cmrows=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))[1:]
+ assert len(cmrows)>100 and all(0<=float(row[5]) and abs(float(row[7]))<=180 for row in cmrows)
  # Actual measured S21 dB, frequency-weighted mean linear power.
  page.locator('#mode').select_option('db');page.locator('#addPlot').click()
  power_chart=page.locator('.plot-card').last;power_chart.get_by_role('button',name='加入曲線').click()

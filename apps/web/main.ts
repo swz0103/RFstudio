@@ -1,3 +1,4 @@
+import {complexMatchComparison} from '../../packages/analysis/complex-comparison';
 import {worksheetSpectrum,worksheetWelch,worksheetPeaks,worksheetSmooth} from '../../packages/app/worksheet-spectrum';
 import {fitSaturationWorksheet} from '../../packages/app/worksheet-saturation-fit';
 import {fitQuadraticWorksheet} from '../../packages/app/worksheet-quadratic-fit';
@@ -319,6 +320,20 @@ function operationPanel(p:Plot,curves:Curve[]){
     const host=document.createElement('div'),rp:Plot={id:'delay-fit-residual',title:'移除線性相位後的殘差',kind:'xy',grid:'z',traces:[],markers:[]};host.innerHTML=renderPlot(rp,[{id:'delay-residual',name:'相位殘差',xLabel:'頻率 (GHz)',yLabel:'殘差 (°)',color:'#315d89',points:q.rows.map(r=>({x:r.x,y:r.residualDeg}))}]);output.append(host);
     data=worksheetCsv({columns:['Frequency (GHz)','Observed phase (deg)','Fitted phase (deg)','Phase residual (deg)','Fitted delay (ps)'],rows:q.rows.map(r=>[r.x,r.observedDeg,r.fittedDeg,r.residualDeg,q.delayPs]),missing:0});
    }),output,btn('匯出相位擬合 CSV',()=>{if(!data)throw Error('請先執行電氣延遲擬合');download(new Blob(['\ufeff',data],{type:'text/csv;charset=utf-8'}),'electrical-delay-fit.csv');}),btn('建立相位殘差工作表',()=>{if(!data)throw Error('請先執行電氣延遲擬合');const csv=data;if(transaction.busy)return;void workspaceTask(async()=>{await load('electrical-delay-fit-'+uid()+'.csv',new TextEncoder().encode(csv).buffer);});}));r.append(panel);
+  }
+  if(p.kind==='xy'&&p.traces.length>=2){
+   const panel=document.createElement('fieldset');panel.className='analysis-fields';const legend=document.createElement('legend');legend.textContent='複數 S 參數匹配規格（原始頻點）';panel.append(legend);
+   const field=(label:string,value='')=>{const l=document.createElement('label'),f=document.createElement('input');f.type='number';f.step='any';f.value=value;f.setAttribute('aria-label',label);l.append(label,f);panel.append(l);return f;};
+   const lo=field('複數匹配起點 GHz'),hi=field('複數匹配終點 GHz'),complex=field('複數差容許值','0.1'),amp=field('幅度差容許值 dB','1'),phase=field('相位差容許值（度）','10'),out=document.createElement('output');let saved:string|undefined;
+   const clear=()=>{saved=undefined;out.replaceChildren();};for(const f of [a,b,lo,hi,complex,amp,phase])f.addEventListener('input',clear);
+   panel.append(btn('分析複數 S 參數匹配',()=>{clear();const ta=p.traces.find(t=>t.id===a.value),tb=p.traces.find(t=>t.id===b.value);
+    if(!ta||!tb||ta===tb||ta.param!==tb.param||!/^\d+,\d+$/.test(ta.param)||ta.projectionVersion!==2||tb.projectionVersion!==2||![lo,hi,complex,amp,phase].every(f=>f.value.trim()))throw Error('選擇兩個不同 RF V2 曲線、相同 Sij 與明示規格');
+    const na=lookupParsedSource(ta.sourceId)?.net,nb=lookupParsedSource(tb.sourceId)?.net;if(!na||!nb)throw Error('需要原始量測 SnP');
+    const [row,col]=ta.param.split(',').map(Number),q=complexMatchComparison(na,nb,row,col,lo.valueAsNumber*1e9,hi.valueAsNumber*1e9,{complex:complex.valueAsNumber,amplitudeDb:amp.valueAsNumber,phaseDeg:phase.valueAsNumber}),summary=document.createElement('p');
+    summary.textContent=q.verdict+'；有效 '+q.valid+'/'+q.rows.length+' 原始頻點；通過 '+q.passed+'；最大複數差 '+(q.maxComplex?.toPrecision(7)??'—')+'；最大幅度差 '+(q.maxAmplitudeDb?.toPrecision(7)??'—')+' dB；最大相位差 '+(q.maxPhaseDeg?.toPrecision(7)??'—')+'°；樣點 RMS '+(q.rmsComplex?.toPrecision(7)??'—')+'。不插值，不代表連續頻帶認證。';out.append(summary);
+    const host=document.createElement('div'),rp:Plot={id:'complex-match',title:'原始複數 S 參數差',kind:'xy',grid:'z',traces:[],markers:[]};host.innerHTML=renderPlot(rp,[{id:'delta',name:'複數差',xLabel:'頻率 (GHz)',yLabel:'|ΔS|',color:'#315d89',points:q.rows.map(r=>({x:r.frequencyHz/1e9,y:r.complexDelta??NaN}))},{id:'limit',name:'容許值',xLabel:'頻率 (GHz)',yLabel:'|ΔS|',color:'#b45309',points:[{x:lo.valueAsNumber,y:complex.valueAsNumber},{x:hi.valueAsNumber,y:complex.valueAsNumber}]}]);out.append(host);
+    saved=worksheetCsv({columns:['Frequency (Hz)','A real','A imag','B real','B imag','Complex delta','Amplitude delta (dB)','Circular phase delta (deg)','Status (1 pass / 0 fail / -1 missing / -2 invalid)'],rows:q.rows.map(r=>[r.frequencyHz,r.aRe??null,r.aIm??null,r.bRe??null,r.bIm??null,r.complexDelta??null,r.amplitudeDeltaDb??null,r.phaseDeltaDeg??null,r.status==='pass'?1:r.status==='fail'?0:r.status==='missing'?-1:-2]),missing:q.rows.length-q.valid});
+   }),out,btn('匯出複數匹配 CSV',()=>{if(!saved)throw Error('請先分析');download(new Blob(['\ufeff',saved],{type:'text/csv;charset=utf-8'}),'complex-s-match.csv');}));r.append(panel);
   }
   if(p.kind==='xy'&&p.traces.some(t=>t.mode==='db')){
    const panel=document.createElement('fieldset');panel.className='analysis-fields';const legend=document.createElement('legend');legend.textContent='頻帶平均傳輸功率';panel.append(legend);
