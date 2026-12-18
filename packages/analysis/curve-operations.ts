@@ -275,3 +275,39 @@ export function filterBandCompliance(points:readonly Point[],passband:FilterBand
  const rows=[evaluate(passband,'pass'),...stopbands.map(b=>evaluate(b,'stop'))];
  return {bands:rows,limits:{...limits},verdict:rows.some(b=>b.verdict==='FAIL')?'FAIL' as const:rows.every(b=>b.verdict==='PASS')?'PASS' as const:'INCOMPLETE' as const};
 }
+
+
+/** Best-fit electrical delay of an ALREADY unwrapped phase trace in degrees
+ * versus GHz. Fits a continuous piecewise-linear trace with equal frequency
+ * weighting (not equal sample weighting). Refuses every missing segment,
+ * because separate unwrap runs have no reliable common 360° phase origin.
+ * Delay is an affine phase slope, not the frequency-resolved group delay. */
+export function fitLinearPhaseDelay(points:readonly Point[],loGHz:number,hiGHz:number){
+ validateX(points);const width=hiGHz-loGHz;
+ if(points.length>400000||![loGHz,hiGHz,width].every(Number.isFinite)||loGHz<0||width<=0)throw Error('Invalid electrical delay band');
+ const knots:Point[]=[];let cursor=loGHz;
+ for(let i=1;i<points.length;i++){
+  const a=points[i-1],b=points[i],start=Math.max(a.x,loGHz),end=Math.min(b.x,hiGHz);
+  if(end<=start)continue;
+  if(!Number.isFinite(a.y)||!Number.isFinite(b.y)||start!==cursor)throw Error('Phase fit requires one continuous valid unwrap run');
+  const left=linear(a.y,b.y,fraction(start,a.x,b.x)),right=linear(a.y,b.y,fraction(end,a.x,b.x));
+  if(!Number.isFinite(left)||!Number.isFinite(right))throw Error('Invalid phase sample');
+  if(!knots.length)knots.push({x:start,y:left});knots.push({x:end,y:right});cursor=end;
+ }
+ if(cursor!==hiGHz||knots.length<3)throw Error('Phase fit requires complete coverage and at least three knots');
+ const phaseRef=knots[0].y,t=(x:number)=>(x-loGHz)/width-.5;
+ let average=0,covariance=0;
+ for(let i=1;i<knots.length;i++){
+  const a=knots[i-1],b=knots[i],u=t(a.x),v=t(b.x),l=a.y-phaseRef,r=b.y-phaseRef,w=(b.x-a.x)/width;
+  average+=w*(l+r)/2;
+  // Exact integral of the product of two linear functions on the segment.
+  covariance+=w*(2*u*l+u*r+v*l+2*v*r)/6;
+ }
+ const slopeNormalized=12*covariance,slopeDegPerGHz=slopeNormalized/width,delayPs=-slopeDegPerGHz*1000/360,centerPhaseDeg=phaseRef+average;
+ const rows=knots.map(p=>{const model=average+slopeNormalized*t(p.x);return {x:p.x,observedDeg:p.y,fittedDeg:phaseRef+model,residualDeg:(p.y-phaseRef)-model};});
+ let maxResidualDeg=0,minResidual=Infinity,maxResidual=-Infinity,ss=0;
+ for(let i=0;i<rows.length;i++){const r=rows[i].residualDeg;maxResidualDeg=Math.max(maxResidualDeg,Math.abs(r));minResidual=Math.min(minResidual,r);maxResidual=Math.max(maxResidual,r);if(i){const a=rows[i-1],w=(rows[i].x-a.x)/width,l=a.residualDeg;ss+=w*(l*l+l*r+r*r)/3;}}
+ const rmsResidualDeg=Math.sqrt(Math.max(0,ss)),peakToPeakDeg=maxResidual-minResidual;
+ if(![delayPs,centerPhaseDeg,slopeDegPerGHz,maxResidualDeg,rmsResidualDeg,peakToPeakDeg].every(Number.isFinite)||rows.some(r=>!Number.isFinite(r.fittedDeg)||!Number.isFinite(r.residualDeg)))throw Error('Phase fit overflow');
+ return {delayPs,centerGHz:loGHz+width/2,centerPhaseDeg,slopeDegPerGHz,maxResidualDeg,rmsResidualDeg,peakToPeakDeg,rows};
+}
