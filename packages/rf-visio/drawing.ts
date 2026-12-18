@@ -30,7 +30,8 @@ export function validateGlyphStyle(value:unknown):GlyphStyle{
  return {stroke:checked.stroke,strokeWidth:checked.strokeWidth,lineType:checked.lineType,fill:checked.fill,opacity:checked.opacity};
 }
 export type GlyphPrimitive=({kind:"line";x1:number;y1:number;x2:number;y2:number}|{kind:"cubic";x1:number;y1:number;cx1:number;cy1:number;cx2:number;cy2:number;x2:number;y2:number}|{kind:"rect"|"ellipse";x:number;y:number;width:number;height:number})&{style?:GlyphStyle};
-export type Shape = {id:string; kind:SymbolKind; x:number; y:number; width:number; height:number; label:string;style?:ShapeStyle;rotation?:number;flipX?:boolean;flipY?:boolean;groupId?:string;hidden?:boolean;locked?:boolean;layer?:string;ports?:Port[];glyph?:GlyphPrimitive[]};
+type VectorPoint={x:number;y:number};
+export type Shape = {id:string; kind:SymbolKind; x:number; y:number; width:number; height:number; label:string;style?:ShapeStyle;rotation?:number;flipX?:boolean;flipY?:boolean;groupId?:string;hidden?:boolean;locked?:boolean;layer?:string;ports?:Port[];glyph?:GlyphPrimitive[];rings?:VectorPoint[][]};
 export type Endpoint = {shapeId:string; portId:string};
 export type WireStyle={stroke:string;strokeWidth:number;lineType:"solid"|"dash"|"dot";opacity:number;startArrow:boolean;endArrow:boolean;cornerRadius?:number};
 export const defaultWireStyle:Readonly<WireStyle>=Object.freeze({stroke:"#243247",strokeWidth:2,lineType:"solid",opacity:1,startArrow:false,endArrow:false});
@@ -60,7 +61,7 @@ export function validateGlyph(value:unknown):GlyphPrimitive[]{
 }
 export function setCustomGlyph(d:Drawing,id:string,glyph:unknown):Drawing{
  const s=d.shapes.find(s=>s.id===id);
- if(!s||s.kind!=="block"||s.locked)throw Error("Select an unlocked RF block");
+ if(!s||s.kind!=="block"||s.locked||s.rings)throw Error("Select an unlocked ordinary RF block");
  const next=glyph===undefined?undefined:validateGlyph(glyph);
  return {...d,shapes:d.shapes.map(s=>{if(s.id!==id)return s;const copy={...s};if(next===undefined)delete copy.glyph;else copy.glyph=next;return copy;})};
 }
@@ -159,7 +160,7 @@ export function validateCustomPorts(value:unknown):Port[]{
 }
 export function shapePorts(s:Shape):readonly Port[]{return s.ports??symbols[s.kind];}
 export function setCustomPorts(d:Drawing,id:string,ports:unknown):Drawing{
- const s=d.shapes.find(s=>s.id===id);if(!s||s.kind!=="block"||s.locked)throw Error("Select an unlocked RF block");
+ const s=d.shapes.find(s=>s.id===id);if(!s||s.kind!=="block"||s.locked||s.rings)throw Error("Select an unlocked ordinary RF block");
  const next=validateCustomPorts(ports),ids=new Set(next.map(p=>p.id));
  if(d.connectors.some(c=>[c.from,c.to].some(e=>e.shapeId===id&&!ids.has(e.portId))))throw Error("Cannot remove a connected port");
  return {...d,shapes:d.shapes.map(s=>s.id===id?{...s,ports:next}:s)};
@@ -266,12 +267,14 @@ export function addShape(d:Drawing,s:Shape):Drawing {
  const ports=s.ports===undefined?undefined:validateCustomPorts(s.ports);
  if(s.glyph!==undefined&&s.kind!=="block")throw Error("Custom glyph requires RF block");
  const glyph=s.glyph===undefined?undefined:validateGlyph(s.glyph);
+ if(s.rings!==undefined&&(s.kind!=='block'||ports?.length!==0||glyph!==undefined))throw Error('Compound polygons cannot have glyphs or ports');
+ const rings=s.rings===undefined?undefined:validateRings(s.rings);
  if(s.locked!==undefined&&typeof s.locked!=='boolean')throw Error('Invalid lock');
  if(s.hidden!==undefined&&typeof s.hidden!=='boolean')throw Error('Invalid visibility');
  if(s.groupId!==undefined&&(typeof s.groupId!=='string'||!s.groupId||s.groupId.length>128))throw Error('Invalid group');
  if((s.rotation!==undefined&&!Number.isFinite(s.rotation))||(s.flipX!==undefined&&typeof s.flipX!=='boolean')||(s.flipY!==undefined&&typeof s.flipY!=='boolean'))throw Error('Invalid transform');
  if(!s.id || d.shapes.some(x=>x.id===s.id)||!Object.prototype.hasOwnProperty.call(symbols,s.kind)||![s.x,s.y,s.width,s.height].every(Number.isFinite)||s.width<=0||s.height<=0) throw new Error("Invalid shape");
- return {...d,shapes:[...d.shapes,{...s,...(ports===undefined?{}:{ports}),...(glyph===undefined?{}:{glyph}),...(s.style===undefined?{}:{style:validateStyle(s.style)})}]};
+ return {...d,shapes:[...d.shapes,{...s,...(ports===undefined?{}:{ports}),...(glyph===undefined?{}:{glyph}),...(rings===undefined?{}:{rings}),...(s.style===undefined?{}:{style:validateStyle(s.style)})}]};
 }
 export function connect(d:Drawing,c:Connector):Drawing {
  if(!c.id||d.connectors.some(x=>x.id===c.id)|| (c.from.shapeId===c.to.shapeId&&c.from.portId===c.to.portId)) throw new Error("Invalid connector");
@@ -572,6 +575,7 @@ export function editPolylineNode(d:Drawing,id:string,index:number,p:{x:number;y:
 /** Split a selected outgoing segment at its midpoint, preserving edge appearance. */
 export function insertPolylineVertex(d:Drawing,id:string,index:number):Drawing{
  const s=d.shapes.find(q=>q.id===id),path=s&&polylineNodes(s);
+ if(s?.rings)return changeRingNode(d,s,index,undefined,'insert');
  if(!s||s.locked||s.hidden||!path||!Number.isInteger(index)||index<0||index>=s.glyph!.length||s.glyph!.length>=128)throw Error('Select a segment; path limit 128 edges');
  const edge=s.glyph![index];if(edge.kind!=='line')throw Error('Invalid vector segment');
  const x=(edge.x1+edge.x2)/2,y=(edge.y1+edge.y2)/2;
@@ -580,6 +584,7 @@ export function insertPolylineVertex(d:Drawing,id:string,index:number):Drawing{
 /** Remove a vertex, joining adjacent edges only if their styles match. */
 export function deletePolylineVertex(d:Drawing,id:string,index:number):Drawing{
  const s=d.shapes.find(q=>q.id===id),path=s&&polylineNodes(s);
+ if(s?.rings)return changeRingNode(d,s,index,undefined,'delete');
  if(!s||s.locked||s.hidden||!path||!Number.isInteger(index)||index<0||index>=path.points.length||path.points.length<=(path.closed?3:2))throw Error('Cannot remove this vertex');
  const edges=s.glyph!;
  if(!path.closed&&index===0)return setCustomGlyph(d,id,edges.slice(1));
@@ -601,7 +606,65 @@ export function addCubicPath(d:Drawing,id:string,points:readonly {x:number;y:num
  for(let i=0;i<local.length-1;i+=3){const [a,b,c,e]=local.slice(i,i+4);glyph.push({kind:'cubic',x1:a.x,y1:a.y,cx1:b.x,cy1:b.y,cx2:c.x,cy2:c.y,x2:e.x,y2:e.y});}
  return addShape(d,{id,kind:'block',x,y,width,height,label:'',ports:[],glyph});
 }
-export function vectorNodes(s:Shape):{points:{x:number;y:number}[];closed:boolean;cubic:boolean}|undefined{
+/** Local normalized coordinates. Ring 0 is the exterior; all other rings
+ * are disjoint, strictly interior holes. Reject edits that change topology. */
+const ringArea=(p:readonly VectorPoint[])=>p.reduce((sum,a,i)=>{
+ const b=p[(i+1)%p.length],o=p[0];return sum+(a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x);
+},0)/2;
+function insideRing(p:VectorPoint,r:readonly VectorPoint[]):boolean{
+ let inside=false;
+ for(let i=0,j=r.length-1;i<r.length;j=i++){
+  const a=r[i],b=r[j];
+  if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)inside=!inside;
+ }
+ return inside;
+}
+function validateRings(value:unknown):VectorPoint[][]{
+ if(!Array.isArray(value)||value.length<2||value.length>42)throw Error('Expected an exterior and one or more holes');
+ let count=0;
+ const rings=value.map((ring:unknown)=>{
+  if(!Array.isArray(ring)||ring.length<3||(count+=ring.length)>128)throw Error('Compound polygon limit: 128 nodes');
+  return ring.map((p:VectorPoint)=>{
+   if(!p||![p.x,p.y].every(n=>Number.isFinite(n)&&n>=0&&n<=100))throw Error('Invalid ring coordinate');
+   return {x:p.x,y:p.y};
+  });
+ });
+ const eps=1e-8;
+ const cross=(a:VectorPoint,b:VectorPoint,c:VectorPoint)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+ const on=(a:VectorPoint,b:VectorPoint,p:VectorPoint)=>Math.abs(cross(a,b,p))<=eps&&
+  p.x>=Math.min(a.x,b.x)-eps&&p.x<=Math.max(a.x,b.x)+eps&&p.y>=Math.min(a.y,b.y)-eps&&p.y<=Math.max(a.y,b.y)+eps;
+ for(const r of rings)triangulateSimplePolygon(r);
+ for(let i=1;i<rings.length;i++){
+  const a=rings[i];
+  if(!insideRing(a[0],rings[0]))throw Error('Hole must remain inside the exterior');
+  for(let j=0;j<i;j++){
+   const b=rings[j];
+   if(j>0&&(insideRing(a[0],b)||insideRing(b[0],a)))throw Error('Holes cannot overlap or nest');
+   for(let k=0;k<a.length;k++)for(let m=0;m<b.length;m++){
+    const u=a[k],v=a[(k+1)%a.length],w=b[m],z=b[(m+1)%b.length];
+    if(on(u,v,w)||on(u,v,z)||on(w,z,u)||on(w,z,v)||
+     cross(u,v,w)*cross(u,v,z)<0&&cross(w,z,u)*cross(w,z,v)<0)throw Error('Polygon rings cannot intersect or touch');
+   }
+  }
+ }
+ return rings;
+}
+function changeRingNode(d:Drawing,s:Shape,index:number,p?:VectorPoint,mode:'move'|'insert'|'delete'='move'):Drawing{
+ if(s.locked||s.hidden||!Number.isInteger(index)||index<0||!s.rings)throw Error('Invalid compound polygon node');
+ let offset=index;
+ const rings=s.rings.map(r=>r.slice());
+ const ring=rings.find(r=>{if(offset<r.length)return true;offset-=r.length;return false;});
+ if(!ring)throw Error('Invalid compound polygon node');
+ if(mode==='delete')ring.splice(offset,1);
+ else if(mode==='insert'){
+  const a=ring[offset],b=ring[(offset+1)%ring.length];
+  ring.splice(offset+1,0,{x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+ }else ring[offset]=p!;
+ const checked=validateRings(rings);
+ return {...d,shapes:d.shapes.map(q=>q.id===s.id?{...s,rings:checked}:q)};
+}
+export function vectorNodes(s:Shape):{points:{x:number;y:number}[];closed:boolean;cubic:boolean;ringSizes?:number[]}|undefined{
+ if(s.rings)return {points:s.rings.flat(),ringSizes:s.rings.map(r=>r.length),closed:true,cubic:false};
  if(s.kind==='block'&&s.ports?.length===0&&s.glyph?.length&&s.glyph.every(p=>p.kind==='cubic')){
   const points:{x:number;y:number}[]=[];
   for(const p of s.glyph){if(p.kind!=='cubic')return;const a={x:p.x1,y:p.y1};if(!points.length)points.push(a);else if(points[points.length-1].x!==a.x||points[points.length-1].y!==a.y)return;points.push({x:p.cx1,y:p.cy1},{x:p.cx2,y:p.cy2},{x:p.x2,y:p.y2});}
@@ -611,6 +674,7 @@ export function vectorNodes(s:Shape):{points:{x:number;y:number}[];closed:boolea
 }
 export function editVectorNode(d:Drawing,id:string,index:number,p:{x:number;y:number},smooth=false):Drawing{
  const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);if(!s||!v||s.locked||s.hidden||!Number.isInteger(index)||index<0||index>=v.points.length||![p.x,p.y].every(n=>Number.isFinite(n)&&n>=0&&n<=100))throw Error('Invalid vector node');
+ if(s.rings)return changeRingNode(d,s,index,p);
  if(!v.cubic)return editPolylineNode(d,id,index,p);
  const last=v.points.length-1;if(v.closed&&index===last)index=0;
  const points=v.points.map((q,i)=>i===index?{...p}:{...q});
@@ -718,6 +782,7 @@ export function splitOpenVector(d:Drawing,id:string,index:number,newId:string):D
  * This is a control envelope, not the analytical extrema of a cubic. */
 export function fitVectorFrame(d:Drawing,id:string):Drawing{
  const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);
+ if(s?.rings)throw Error('This operation requires a single contour');
  if(!s||!v||s.locked||s.hidden||s.groupId||s.label||d.connectors.some(w=>w.from.shapeId===id||w.to.shapeId===id))throw Error('Select a standalone unlocked vector path');
  const p=v.points.map(q=>({x:q.x*s.width/100,y:q.y*s.height/100}));
  const xmin=Math.min(...p.map(q=>q.x)),xmax=Math.max(...p.map(q=>q.x)),ymin=Math.min(...p.map(q=>q.y)),ymax=Math.max(...p.map(q=>q.y));
@@ -783,6 +848,75 @@ export function triangulateSimplePolygon(points:readonly {x:number;y:number}[]){
  if(cross(p[ids[0]],p[ids[1]],p[ids[2]])<=eps)throw Error('Degenerate final triangle');out.push(ids.map(i=>({...points[i]})));return out;
 }
 
+/** Cancel shared partition edges, splitting at every T-junction first.
+ * Use the same normalized tolerance and bound potentially quadratic work. */
+function traceBooleanOutlines(pieces:VectorPoint[][],eps:number):VectorPoint[][][]|undefined{
+ const count=pieces.reduce((n,p)=>n+p.length,0);
+ if(count*count>200000)return;
+ const vertices:VectorPoint[]=[];
+ const dist=(a:VectorPoint,b:VectorPoint)=>Math.hypot(a.x-b.x,a.y-b.y);
+ const key=(p:VectorPoint)=>{
+  const i=vertices.findIndex(v=>dist(v,p)<=eps);
+  if(i>=0)return i;
+  vertices.push(p);return vertices.length-1;
+ };
+ const ids=pieces.map(p=>p.map(key));
+ const edges=new Map<string,[number,number]>();
+ for(const poly of ids)for(let i=0;i<poly.length;i++){
+  const u=poly[i],v=poly[(i+1)%poly.length];
+  if(u===v)continue;
+  const a=vertices[u],b=vertices[v],dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy;
+  const hits=vertices.map((p,k)=>({k,t:((p.x-a.x)*dx+(p.y-a.y)*dy)/l})).filter(({k,t})=>
+   k!==u&&k!==v&&t>0&&t<1&&dist(vertices[k],{x:a.x+t*dx,y:a.y+t*dy})<=eps
+  ).sort((a,b)=>a.t-b.t);
+  const part=[u,...hits.map(h=>h.k),v];
+  for(let j=0;j+1<part.length;j++){
+   const a=part[j],b=part[j+1],forward=a+':'+b,reverse=b+':'+a;
+   if(edges.has(reverse))edges.delete(reverse);
+   else if(edges.has(forward))return;
+   else edges.set(forward,[a,b]);
+  }
+ }
+ const outgoing=new Map<number,number[]>();
+ for(const [a,b] of edges.values())outgoing.set(a,[...(outgoing.get(a)??[]),b]);
+ const todo=new Set(edges.keys()),rings:VectorPoint[][]=[];
+ const angle=(a:number,b:number)=>Math.atan2(vertices[b].y-vertices[a].y,vertices[b].x-vertices[a].x);
+ while(todo.size){
+  const [first,second]=edges.get(todo.values().next().value!)!,ring:VectorPoint[]=[],seen=new Set<number>();
+  let a=first,b=second;
+  do{
+   if(seen.has(a)||!todo.delete(a+':'+b))return;
+   seen.add(a);ring.push(vertices[a]);
+   const reverse=angle(b,a),options=outgoing.get(b);
+   if(!options?.length)return;
+   // Follow the filled face on the left. At a point contact, turn around
+   // that face instead of splicing both contours into a self-touching ring.
+   const clockwise=(k:number)=>(reverse-angle(b,k)+2*Math.PI)%(2*Math.PI);
+   const next=options.reduce((best,k)=>clockwise(k)<clockwise(best)?k:best);
+   a=b;b=next;
+  }while(a!==first||b!==second);
+  let changed=true;
+  while(changed&&ring.length>3){
+   changed=false;
+   for(let i=0;i<ring.length;i++){
+    const a=ring[(i+ring.length-1)%ring.length],b=ring[i],c=ring[(i+1)%ring.length];
+    if(Math.abs((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x))<=eps&&
+     (b.x-a.x)*(b.x-c.x)+(b.y-a.y)*(b.y-c.y)<=0){ring.splice(i,1);changed=true;break;}
+   }
+  }
+  if(ring.length<3||Math.abs(ringArea(ring))<=eps)return;
+  rings.push(ring);
+ }
+ if(!rings.length||Math.abs(rings.reduce((s,p)=>s+ringArea(p),0)-pieces.reduce((s,p)=>s+ringArea(p),0))>eps*Math.max(10,pieces.length))return;
+ const outer=rings.filter(r=>ringArea(r)>0).map(r=>[r]);
+ for(const hole of rings.filter(r=>ringArea(r)<0)){
+  const owner=outer.filter(([p])=>insideRing(hole[0],p)).sort(([a],[b])=>ringArea(a)-ringArea(b))[0];
+  if(!owner)return;
+  owner.push(hole);
+ }
+ return outer;
+}
+
 /** Intersection of arbitrary simple straight-sided polygons via disjoint
  * triangle pairs. Result is a partition, not a merged compound outline. */
 export function intersectSimpleVectors(d:Drawing,ids:readonly string[],newId:string,mode:'intersection'|'difference'|'union'|'xor'='intersection'):Drawing{
@@ -790,9 +924,9 @@ export function intersectSimpleVectors(d:Drawing,ids:readonly string[],newId:str
  const a=d.shapes.find(s=>s.id===ids[0]),b=d.shapes.find(s=>s.id===ids[1]);
  if(!a||!b||[a,b].some(s=>s.hidden||s.locked||s.groupId||s.label)||shapeLayer(a)!==shapeLayer(b))throw Error('Choose unlocked standalone polygons on the same layer');
  type P={x:number;y:number};
- const world=(s:Shape)=>{const p=polylineNodes(s);if(!p?.closed)throw Error('Only closed straight-sided polygons');return p.points.map(v=>transformPoint(s,v.x*s.width/100,v.y*s.height/100));};
- const aa=world(a),bb=world(b),o=aa[0],scale=Math.max(1,...[...aa,...bb].map(p=>Math.max(Math.abs(p.x-o.x),Math.abs(p.y-o.y))));
- const norm=(p:P)=>({x:(p.x-o.x)/scale,y:(p.y-o.y)/scale}),ta=triangulateSimplePolygon(aa).map(t=>t.map(norm)),tb=triangulateSimplePolygon(bb).map(t=>t.map(norm)),eps=1e-12;
+ const world=(s:Shape):P[][]=>{const rings=s.rings?validateRings(s.rings):undefined,p=rings?undefined:polylineNodes(s);if(!rings&&!p?.closed)throw Error('Only closed straight-sided polygons');return (rings??[p!.points]).map(r=>r.map(v=>transformPoint(s,v.x*s.width/100,v.y*s.height/100)));};
+ const aa=world(a),bb=world(b),o=aa[0][0],scale=Math.max(1,...[...aa.flat(),...bb.flat()].map(p=>Math.max(Math.abs(p.x-o.x),Math.abs(p.y-o.y))));
+ const norm=(p:P)=>({x:(p.x-o.x)/scale,y:(p.y-o.y)/scale}),eps=1e-12;
  const cross=(a:P,b:P,c:P)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
  const area=(p:P[])=>p.reduce((s,v,i)=>s+v.x*p[(i+1)%p.length].y-v.y*p[(i+1)%p.length].x,0)/2;
  const dist=(a:P,b:P)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -800,9 +934,40 @@ export function intersectSimpleVectors(d:Drawing,ids:readonly string[],newId:str
  const limit=2000-d.shapes.length,valid=(p:P[])=>p.length>=3&&area(p)>eps;
  const half=(p:P[],u:P,v:P,inside:boolean)=>{const q:P[]=[];for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length],da=cross(u,v,a),db=cross(u,v,b),ain=inside?da>=0:da<=0,bin=inside?db>=0:db<=0;if(ain!==bin){const t=da/(da-db);q.push({x:a.x+t*(b.x-a.x),y:a.y+t*(b.y-a.y)});}if(bin)q.push(b);}const clean=q.filter((v,i)=>!i||dist(v,q[i-1])>eps);if(clean.length>1&&dist(clean[0],clean[clean.length-1])<=eps)clean.pop();return clean;};
  const put=(p:P[])=>{if(valid(p)){pieces.push(p);if(pieces.length>limit)throw Error('Result exceeds drawing capacity');}};
- if(mode==='intersection'){for(const x of ta)for(const y of tb){let p=x.slice();for(let j=0;j<3&&p.length;j++)p=half(p,y[j],y[(j+1)%3],true);put(p);}}
- else {let work=0;const subtract=(from:P[][],clips:P[][])=>{let remaining=from;for(const y of clips){const next:P[][]=[];for(const x of remaining){if(++work>200000)throw Error('Boolean operation exceeds computation capacity');let p=x;for(let j=0;j<3&&valid(p);j++){const u=y[j],v=y[(j+1)%3],outside=half(p,u,v,false);if(valid(outside))next.push(outside);p=half(p,u,v,true);if(next.length>limit)throw Error('Result exceeds drawing capacity');}}remaining=next;if(!remaining.length)break;}for(const p of remaining)put(p);};if(mode==='union')for(const y of tb)put(y);subtract(ta,tb);if(mode==='xor')subtract(tb,ta);}
+ // A compound region is the exterior's disjoint convex pieces minus all
+ // hole triangles. Clip against every edge (pieces may have >3 vertices).
+ let operations=0;
+ const subtract=(from:P[][],clips:P[][]):P[][]=>{let remaining=from;for(const y of clips){const next:P[][]=[];for(const x of remaining){if(++operations>200000)throw Error('Boolean operation exceeds computation capacity');let p=x;for(let j=0;j<y.length&&valid(p);j++){const u=y[j],v=y[(j+1)%y.length],outside=half(p,u,v,false);if(valid(outside))next.push(outside);p=half(p,u,v,true);if(next.length>2000)throw Error('Result exceeds drawing capacity');}}remaining=next;if(!remaining.length)break;}return remaining;};
+ const partition=(rings:P[][])=>{let out=triangulateSimplePolygon(rings[0]).map(t=>t.map(norm));for(const hole of rings.slice(1))out=subtract(out,triangulateSimplePolygon(hole).map(t=>t.map(norm)));return out;};
+ const ta=partition(aa),tb=partition(bb);
+ if(mode==='intersection'){for(const x of ta)for(const y of tb){if(++operations>200000)throw Error('Boolean operation exceeds computation capacity');let p=x.slice();for(let j=0;j<y.length&&p.length;j++)p=half(p,y[j],y[(j+1)%y.length],true);put(p);}}
+ else {if(mode==='union')for(const y of tb)put(y);for(const p of subtract(ta,tb))put(p);if(mode==='xor')for(const p of subtract(tb,ta))put(p);}
  if(!pieces.length)throw Error('No positive-area polygon result');
+ const style=validateStyle(a.style??defaultStyle);
+ const worldPoint=(p:P)=>({x:o.x+p.x*scale,y:o.y+p.y*scale});
+ const outlines=traceBooleanOutlines(pieces,eps);
+ if(outlines){
+  try{
+   let next=d;
+   for(const [i,rings] of outlines.entries()){
+    const id=i===0?newId:newId+'-'+i;
+    const world=rings.map(r=>r.map(worldPoint));
+    const source=addPolyline(emptyDrawing(),id,world[0],true).shapes[0];
+    const appearance={style,...(a.layer===undefined?{}:{layer:a.layer})};
+    if(rings.length===1){
+     triangulateSimplePolygon(world[0]);
+     next=addShape(next,{...source,...appearance});
+    }else{
+     const {glyph,...frame}=source;
+     const local=(n:number)=>Math.min(100,Math.max(0,n));
+     next=addShape(next,{...frame,...appearance,rings:world.map(r=>r.map(p=>({
+      x:local((p.x-frame.x)/frame.width*100),y:local((p.y-frame.y)/frame.height*100)
+     })))});
+    }
+   }
+   return next;
+  }catch{/* Preserve the disjoint pieces if a touching or ill-conditioned ring cannot be represented. */}
+ }
  // Merge pieces sharing a complete opposite edge. Validate the candidate
  // as a simple polygon and retain partitions where a hole or T-junction
  // cannot be represented by this native shape model.
@@ -826,7 +991,7 @@ export function intersectSimpleVectors(d:Drawing,ids:readonly string[],newId:str
  try{triangulateSimplePolygon(p.map(v=>({x:o.x+v.x*scale,y:o.y+v.y*scale})));}catch{continue;}
  pieces[i]=p;pieces.splice(j,1);changed=true;break outer;
  }}
- let next=d;const style=validateStyle(a.style??defaultStyle);
+ let next=d;
  for(const [i,piece] of pieces.entries()){const id=i===0?newId:newId+'-'+i;if(next.shapes.some(s=>s.id===id))throw Error('Result ID collision');next=addPolyline(next,id,piece.map(p=>({x:o.x+p.x*scale,y:o.y+p.y*scale})),true);next={...next,shapes:next.shapes.map(s=>s.id===id?{...s,style,...(a.layer===undefined?{}:{layer:a.layer})}:s)};}return next;
 }
 
@@ -839,14 +1004,14 @@ export function booleanVectors(d:Drawing,ids:readonly string[],newId:string,mode
 
 /** Reverse a standalone vector while preserving every segment's world geometry and style. */
 export function reverseVector(d:Drawing,id:string):Drawing{
- const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);if(!s||!v||s.locked||s.hidden||s.groupId||s.label||d.connectors.some(w=>w.from.shapeId===id||w.to.shapeId===id))throw Error('Select an unlocked standalone vector');
+ const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);if(s?.rings)throw Error('This operation requires a single contour');if(!s||!v||s.locked||s.hidden||s.groupId||s.label||d.connectors.some(w=>w.from.shapeId===id||w.to.shapeId===id))throw Error('Select an unlocked standalone vector');
  const glyph=s.glyph!.slice().reverse().map(g=>{if(g.kind==='line')return {...g,x1:g.x2,y1:g.y2,x2:g.x1,y2:g.y1};if(g.kind==='cubic')return {...g,x1:g.x2,y1:g.y2,cx1:g.cx2,cy1:g.cy2,cx2:g.cx1,cy2:g.cy1,x2:g.x1,y2:g.y1};throw Error('Unsupported path segment');});return {...d,shapes:d.shapes.map(q=>q.id===id?{...s,glyph:validateGlyph(glyph)}:q)};
 }
 
 /** Close an existing open path with an explicit straight closing segment,
  * or open a closed path by removing the selected outgoing segment. */
 export function changeVectorClosure(d:Drawing,id:string,close:boolean,edgeIndex=0):Drawing{
- const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);if(!s||!v||s.locked||s.hidden||s.groupId||s.label||d.connectors.some(w=>w.from.shapeId===id||w.to.shapeId===id))throw Error('Select an unlocked standalone vector');if(v.closed===close)return d;
+ const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);if(s?.rings)throw Error('This operation requires a single contour');if(!s||!v||s.locked||s.hidden||s.groupId||s.label||d.connectors.some(w=>w.from.shapeId===id||w.to.shapeId===id))throw Error('Select an unlocked standalone vector');if(v.closed===close)return d;
  const edges=s.glyph!,first=v.points[0],last=v.points[v.points.length-1];let glyph:GlyphPrimitive[];
  if(close){if(edges.length>=128||!v.cubic&&v.points.length<3||first.x===last.x&&first.y===last.y)throw Error('Cannot close this path');const base={x1:last.x,y1:last.y,x2:first.x,y2:first.y};glyph=[...edges,v.cubic?{kind:'cubic',...base,cx1:last.x+(first.x-last.x)/3,cy1:last.y+(first.y-last.y)/3,cx2:last.x+2*(first.x-last.x)/3,cy2:last.y+2*(first.y-last.y)/3}:{kind:'line',...base}];}
  else {if(!Number.isInteger(edgeIndex)||edgeIndex<0||edgeIndex>=edges.length||edges.length<2)throw Error('Select an outgoing edge to remove');glyph=[...edges.slice(edgeIndex+1),...edges.slice(0,edgeIndex)];}
@@ -856,12 +1021,29 @@ export function changeVectorClosure(d:Drawing,id:string,close:boolean,edgeIndex=
 /** Measure path in drawing coordinates; cubic length is bounded by the
  * chord and control polygon, refined by midpoint subdivision. */
 export function measureVector(d:Drawing,id:string,tolerance=.01){
- const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);if(!s||!v||!Number.isFinite(tolerance)||tolerance<=0)throw Error('Select a vector and positive tolerance');const p=v.points.map(q=>transformPoint(s,q.x*s.width/100,q.y*s.height/100));type P=typeof p[number];const dist=(a:P,b:P)=>Math.hypot(a.x-b.x,a.y-b.y),mid=(a:P,b:P)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});let lower=0,upper=0,work=0;const segment=(a:P,b:P,c:P,e:P,tol:number,depth:number)=>{const lo=dist(a,e),hi=dist(a,b)+dist(b,c)+dist(c,e);if(++work>100000)throw Error('Path measurement capacity exceeded');if(hi-lo<=tol||depth>=20){lower+=lo;upper+=hi;return;}const x=mid(a,b),y=mid(b,c),z=mid(c,e),u=mid(x,y),w=mid(y,z),m=mid(u,w);segment(a,x,u,m,tol/2,depth+1);segment(m,w,z,e,tol/2,depth+1);};if(v.cubic){for(let i=0;i+3<p.length;i+=3)segment(p[i],p[i+1],p[i+2],p[i+3],tolerance/((p.length-1)/3),0);}else{for(let i=1;i<p.length;i++)lower+=dist(p[i-1],p[i]);if(v.closed)lower+=dist(p[p.length-1],p[0]);upper=lower;}return {length:(lower+upper)/2,lower,upper,errorBound:(upper-lower)/2,closed:v.closed,segments:s.glyph!.length};
+ const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);if(!s||!v||!Number.isFinite(tolerance)||tolerance<=0)throw Error('Select a vector and positive tolerance');
+ if(s.rings){
+  let length=0,segments=0;
+  for(const r of s.rings)for(let i=0;i<r.length;i++){
+   const a=r[i],b=r[(i+1)%r.length];
+   length+=Math.hypot((b.x-a.x)*s.width/100,(b.y-a.y)*s.height/100);segments++;
+  }
+  if(!Number.isFinite(length))throw Error('Length overflow');
+  return {length,lower:length,upper:length,errorBound:0,closed:true,segments};
+ }
+ const p=v.points.map(q=>transformPoint(s,q.x*s.width/100,q.y*s.height/100));type P=typeof p[number];const dist=(a:P,b:P)=>Math.hypot(a.x-b.x,a.y-b.y),mid=(a:P,b:P)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});let lower=0,upper=0,work=0;const segment=(a:P,b:P,c:P,e:P,tol:number,depth:number)=>{const lo=dist(a,e),hi=dist(a,b)+dist(b,c)+dist(c,e);if(++work>100000)throw Error('Path measurement capacity exceeded');if(hi-lo<=tol||depth>=20){lower+=lo;upper+=hi;return;}const x=mid(a,b),y=mid(b,c),z=mid(c,e),u=mid(x,y),w=mid(y,z),m=mid(u,w);segment(a,x,u,m,tol/2,depth+1);segment(m,w,z,e,tol/2,depth+1);};if(v.cubic){for(let i=0;i+3<p.length;i+=3)segment(p[i],p[i+1],p[i+2],p[i+3],tolerance/((p.length-1)/3),0);}else{for(let i=1;i<p.length;i++)lower+=dist(p[i-1],p[i]);if(v.closed)lower+=dist(p[p.length-1],p[0]);upper=lower;}return {length:(lower+upper)/2,lower,upper,errorBound:(upper-lower)/2,closed:v.closed,segments:s.glyph!.length};
 }
 
 /** Exact enclosed area of a simple polygon, or signed algebraic area of a
  * closed cubic path (Green's theorem). Cubic self-intersection is not certified. */
-export function measureVectorArea(d:Drawing,id:string){const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);if(!s||!v?.closed)throw Error('Select a closed vector');const p=v.points.map(q=>transformPoint(s,q.x*s.width/100,q.y*s.height/100)),origin=p[0],local=p.map(q=>({x:q.x-origin.x,y:q.y-origin.y}));let signed=0;if(!v.cubic){triangulateSimplePolygon(p);for(let i=0;i<local.length;i++){const a=local[i],b=local[(i+1)%local.length];signed+=(a.x*b.y-a.y*b.x)/2;}}else{for(let i=0;i+3<local.length;i+=3){const a=local.slice(i,i+4),coef=(k:'x'|'y')=>[a[0][k],3*(a[1][k]-a[0][k]),3*(a[2][k]-2*a[1][k]+a[0][k]),a[3][k]-3*a[2][k]+3*a[1][k]-a[0][k]],x=coef('x'),y=coef('y');for(let j=0;j<4;j++)for(let k=1;k<4;k++)signed+=(x[j]*k*y[k]-y[j]*k*x[k])/(2*(j+k));}}if(!Number.isFinite(signed))throw Error('Area overflow');return {area:Math.abs(signed),signedArea:signed,kind:v.cubic?'algebraic':'simple-polygon'};}
+export function measureVectorArea(d:Drawing,id:string){const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);if(!s||!v?.closed)throw Error('Select a closed vector');
+ if(s.rings){
+  const [outer,...holes]=s.rings.map(ringArea);
+  const area=(Math.abs(outer)-holes.reduce((sum,h)=>sum+Math.abs(h),0))*(s.width/100)*(s.height/100);
+  if(!Number.isFinite(area))throw Error('Area overflow');
+  return {area,signedArea:area*Math.sign(outer)*(!!s.flipX===!!s.flipY?1:-1),kind:'compound-polygon'};
+ }
+ const p=v.points.map(q=>transformPoint(s,q.x*s.width/100,q.y*s.height/100)),origin=p[0],local=p.map(q=>({x:q.x-origin.x,y:q.y-origin.y}));let signed=0;if(!v.cubic){triangulateSimplePolygon(p);for(let i=0;i<local.length;i++){const a=local[i],b=local[(i+1)%local.length];signed+=(a.x*b.y-a.y*b.x)/2;}}else{for(let i=0;i+3<local.length;i+=3){const a=local.slice(i,i+4),coef=(k:'x'|'y')=>[a[0][k],3*(a[1][k]-a[0][k]),3*(a[2][k]-2*a[1][k]+a[0][k]),a[3][k]-3*a[2][k]+3*a[1][k]-a[0][k]],x=coef('x'),y=coef('y');for(let j=0;j<4;j++)for(let k=1;k<4;k++)signed+=(x[j]*k*y[k]-y[j]*k*x[k])/(2*(j+k));}}if(!Number.isFinite(signed))throw Error('Area overflow');return {area:Math.abs(signed),signedArea:signed,kind:v.cubic?'algebraic':'simple-polygon'};}
 
 /** Tight world-space geometry bounds; cubic extrema are evaluated analytically.
  * Does not include stroke width, labels or connector decorations. */
