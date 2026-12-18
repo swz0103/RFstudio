@@ -9,7 +9,7 @@ with sync_playwright() as pw:
  page.goto((root/'release/RF_Studio_R2_M1_preview.html').as_uri())
  page.get_by_role('link',name='RF Visio',exact=True).click()
  panel=page.locator('#rfVisioPanel')
- panel.get_by_label('RF 元件').select_option('amplifier')
+ panel.get_by_label('RF 元件',exact=True).select_option('amplifier')
  panel.locator('[data-add]').click();panel.locator('[data-add]').click();panel.locator('[data-all]').click();panel.locator('[data-group]').click()
  def save():
   with page.expect_download() as event:panel.locator('[data-save]').click()
