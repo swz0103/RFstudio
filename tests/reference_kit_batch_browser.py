@@ -104,7 +104,17 @@ with tempfile.TemporaryDirectory() as tmp:
    assert abs(actual-h['validationMaxError'])<1e-8
    dual_cases.append(dict(slot=r['slot'],holdout_max_error=actual))
   assert dual['accepted'] and dual['frequencyValidationAccepted']
-  assert page.locator('#kitDualRaw').is_disabled()
+  assert dual['version']==1 and dual['format']=='rfstudio-dual-port-kit'
+  bad=json.loads(json.dumps(dual));bad['results'][0]['holdout']['validationMaxError']+=.01
+  page.locator('#kitDualRestore').set_input_files({'name':'tampered.json','mimeType':'application/json','buffer':json.dumps(bad).encode()})
+  page.wait_for_function("document.querySelector('#kitDualStatus').textContent.includes('不一致')")
+  assert page.locator('#kitDualExport').is_disabled() and page.locator('#kitDualModel').is_disabled()
+  page.locator('#kitBatchP2short').select_option('')
+  page.locator('#kitDualRestore').set_input_files({'name':'saved.json','mimeType':'application/json','buffer':json.dumps(dual).encode()})
+  page.wait_for_function("document.querySelector('#kitDualStatus').textContent.startsWith('已重新計算')")
+  assert page.locator('#kitDualResults tbody tr').count()==7
+  assert page.locator('#kitBatchP2short').input_value()==dual['results'][1]['sourceId']
+  assert not page.locator('#kitDualKnown').is_checked() and page.locator('#kitDualRaw').is_disabled()
   page.locator('#kitDualKnown').check();page.locator('#kitDualPlane').fill('P1 and P2 characterized coax planes')
   expected=[page.locator('#kitBatchshort').input_value(),page.locator('#kitBatchP2short').input_value()]
   page.locator('#kitDualRaw').click()
