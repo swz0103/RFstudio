@@ -33,3 +33,12 @@ test('variable specification mask solves crossings across unequal grids and refu
  const cut=curveLimitMask([p(1,1),p(4,1)],lower,upper,0,4);assert.equal(cut.accepted,false);assert.equal(cut.unobservedWidth,1);
  assert.throws(()=>curveLimitMask(signal,upper,lower,0,4),/crosses/);
 });
+
+test('mask classifies all disjoint violations and gaps, with worst signed margin and exact partial-band crossings',()=>{
+ const {curveLimitMask}=require('../build/packages/analysis/curve-operations.js'),p=(x,y)=>({x,y});
+ const s=[p(0,-2),p(2,2),p(4,2),p(5,NaN),p(6,0),p(8,0)];
+ const q=curveLimitMask(s,[p(0,-1),p(8,-1)],[p(0,1),p(8,1)],0,8);
+ assert.deepEqual(q.spans,[{start:0,end:.5,width:.5,state:'below'},{start:.5,end:1.5,width:1,state:'pass'},{start:1.5,end:4,width:2.5,state:'above'},{start:4,end:6,width:2,state:'unobserved'},{start:6,end:8,width:2,state:'pass'}]);
+ assert.equal(q.belowWidth,.5);assert.equal(q.aboveWidth,2.5);assert.equal(q.unobservedWidth,2);assert.equal(q.worst.margin,-1);assert.equal(q.worst.x,0);assert.equal(q.accepted,false);
+ const none=curveLimitMask([p(10,0),p(11,0)],[p(0,-1),p(8,-1)],[p(0,1),p(8,1)],0,8);assert.equal(none.coverage,0);assert.equal(none.worst,null);assert.equal(none.accepted,false);
+});
