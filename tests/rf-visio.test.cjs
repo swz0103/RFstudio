@@ -1183,3 +1183,26 @@ test('compound Boolean operands preserve empty holes across repeated editing, in
  assert.ok(Math.abs(sum(booleanVectors(pair,['ring','ring2'],'x','xor',true))-10000)<1e-8);
  assert.deepEqual(parseDrawing(JSON.stringify(overlap)),overlap);
 });
+
+test('compound contour edit preserves area, hole extraction and frame transforms',()=>{
+ const {addPolyline,booleanVectors,editCompoundHole,measureVectorArea,measureVectorBounds,reverseVector,fitVectorFrame,setLocked,rotateSelection,mirrorSelection}=require('../build/packages/rf-visio/drawing.js');
+ const rect=(x,y,w,h)=>[{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}];
+ let d=addPolyline(emptyDrawing(),'outer',rect(0,0,100,100),true);
+ d=addPolyline(d,'a',rect(15,15,20,20),true);d=booleanVectors(d,['outer','a'],'r','difference',true);
+ d=addPolyline(d,'b',rect(60,60,20,20),true);d=booleanVectors(d,['r','b'],'ring','difference',true);
+ assert.equal(d.shapes.length,1);assert.equal(d.shapes[0].rings.length,3);
+ assert.equal(measureVectorArea(d,'ring').area,9200);
+ const fill=editCompoundHole(d,'ring',1);assert.equal(fill.shapes[0].rings.length,2);assert.equal(measureVectorArea(fill,'ring').area,9600);
+ const extract=editCompoundHole(fill,'ring',1,'new');assert.equal(extract.shapes.length,2);assert.equal(extract.shapes[0].rings,undefined);
+ assert.ok(Math.abs(measureVectorArea(extract,'ring').area-10000)<1e-8);assert.ok(Math.abs(measureVectorArea(extract,'new').area-400)<1e-8);
+ assert.deepEqual(parseDrawing(JSON.stringify(extract)),extract);assert.deepEqual(undo(apply(history(d),fill)).present,d);
+ assert.throws(()=>editCompoundHole(d,'ring',0),/hole contour/);assert.throws(()=>editCompoundHole(setLocked(d,['ring'],true),'ring',1));
+ const reflected=mirrorSelection(rotateSelection(d,['ring'],30),['ring'],'x'),reverse=reverseVector(reflected,'ring');
+ assert.ok(Math.abs(measureVectorArea(reverse,'ring').signedArea+measureVectorArea(reflected,'ring').signedArea)<1e-8);
+ assert.deepEqual(reverseVector(reverse,'ring'),reflected);
+ const padded={...reflected,shapes:reflected.shapes.map(s=>({...s,rings:s.rings.map(r=>r.map(p=>({x:10+p.x*.8,y:10+p.y*.8})))}))};
+ const tight=fitVectorFrame(padded,'ring'),before=measureVectorBounds(padded,'ring'),after=measureVectorBounds(tight,'ring');
+ assert.ok(tight.shapes[0].width<padded.shapes[0].width);
+ for(const key of Object.keys(before))assert.ok(Math.abs(before[key]-after[key])<1e-8,key);
+ assert.ok(Math.abs(measureVectorArea(padded,'ring').area-measureVectorArea(tight,'ring').area)<1e-8);
+});
