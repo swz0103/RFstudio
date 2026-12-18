@@ -166,7 +166,8 @@
         "packages/calibration/kit-restore.ts",
         "packages/calibration/kit-workspace.ts",
         "packages/calibration/known-standard-grid.ts",
-        "packages/calibration/kit-band.ts"
+        "packages/calibration/kit-band.ts",
+        "packages/calibration/automatic-kit-fit.ts"
       ],
       "basis": [
         "Keysight https://helpfiles.keysight.com/csg/m9485a/s3_cals/calibration_standards.htm",
@@ -174,9 +175,10 @@
       ],
       "evidence": [
         "kit-broadband-holdout.json",
-        "coax-raw-solt-reference.json"
+        "coax-raw-solt-reference.json",
+        "kit-broadband-auto-holdout.json"
       ],
-      "status": "model fit and source assignment only",
+      "status": "model candidates, measured holdout and source assignment only",
       "gap": "Model failures, parameter identifiability and native vendor format; portable JSON is software contract."
     },
     {

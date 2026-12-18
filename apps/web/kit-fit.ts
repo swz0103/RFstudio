@@ -1,4 +1,4 @@
-import {fitAutomaticKit} from '../../packages/calibration/automatic-kit-fit';
+import {fitAutomaticKit,fitAutomaticKitBatch} from '../../packages/calibration/automatic-kit-fit';
 import {restoreKitAssignments} from '../../packages/calibration/kit-restore';
 import {kitSourceBand,validateKitBand} from '../../packages/calibration/kit-band';
 import {searchReflectionOffset,refineReflectionOffset} from '../../packages/calibration/offset-search';
@@ -59,10 +59,35 @@ export function initKitFit(access:Access):()=>void{
  const batchMinimax=document.createElement('input');batchMinimax.type='checkbox';batchMinimax.id='kitBatchMinimax';const batchMinimaxLabel=document.createElement('label');batchMinimaxLabel.textContent='探索反射標準件 minimax（僅訓練資料，較慢）';batchMinimaxLabel.append(batchMinimax);batchPanel.append(batchMinimaxLabel);
  const batchButton=document.createElement('button');batchButton.type='button';batchButton.id='kitBatchJob';batchButton.textContent='匯出完整校正套件工作檔';batchPanel.append(batchButton);
  const batchStatus=document.createElement('p');batchStatus.id='kitBatchStatus';batchStatus.className='notice';batchPanel.append(batchStatus);
+
+ const batchDirect=document.createElement('button');batchDirect.type='button';batchDirect.id='kitBatchDirect';batchDirect.textContent='直接萃取整組（瀏覽器）';batchButton.before(batchDirect);
+ const batchTable=document.createElement('div');batchTable.id='kitBatchResults';batchStatus.after(batchTable);
+ const batchSave=document.createElement('button');batchSave.type='button';batchSave.id='kitBatchExport';batchSave.textContent='匯出整組候選 JSON';batchSave.disabled=true;batchTable.after(batchSave);
+ let batchResult:ReturnType<typeof fitAutomaticKitBatch>|undefined;
+ const clearBatch=()=>{batchResult=undefined;batchSave.disabled=true;batchTable.replaceChildren();batchStatus.textContent='';};
+ for(const f of [batchBand,batchMin,batchMax])f.addEventListener('input',clearBatch);
+ batchKnown.addEventListener('change',clearBatch);
+ batchDirect.onclick=()=>void access.run(async()=>{clearBatch();try{
+  const inputs=batchKinds.flatMap((kind,i)=>{const id=batchFields[i].value;if(!id)return [];const network=access.lookup(id)?.net;if(!network)throw Error('標準件不存在');return [{kind,network}];});
+  const band=batchBand.checked?{minHz:Number(batchMin.value)*1e9,maxHz:Number(batchMax.value)*1e9}:undefined;
+  if(batchBand.checked&&(!batchMin.value.trim()||!batchMax.value.trim()))throw Error('請輸入整組頻帶');
+  const q=fitAutomaticKitBatch(inputs,band);batchResult=q;
+  const table=document.createElement('table'),header=table.createTHead().insertRow();
+  for(const label of ['標準件','Offset Delay (ps)','Loss (GΩ/s)','Z0 (Ω)','最大 |ΔS|','頻點','結果','操作']){const th=document.createElement('th');th.textContent=label;header.append(th);}
+  const body=table.createTBody();for(const entry of q.results){const row=body.insertRow(),f=entry.fit?.best;
+   for(const value of [entry.kind.toUpperCase(),f?.offset.delayPs,f?.offset.lossGohmPerS,f?.offset.offsetZ0,f?.maxError,f?.points,f?(f.accepted?'通過數值門檻':'超標'):entry.diagnostic])row.insertCell().textContent=typeof value==='number'?value.toPrecision(7):String(value??'—');
+   const view=document.createElement('button');view.type='button';view.textContent='檢視／調整';view.disabled=!f;view.onclick=()=>{if(!f||!batchResult||!access.lookup(entry.sourceId)?.net)return;kind.value=entry.kind;kind.dispatchEvent(new Event('change'));source.value=entry.sourceId;source.dispatchEvent(new Event('change'));
+    get<HTMLInputElement>('kitMin').value=String(q.minHz/1e9);get<HTMLInputElement>('kitMax').value=String(q.maxHz/1e9);get<HTMLInputElement>('kitLimit').value=String(q.tolerance);
+    get<HTMLInputElement>('kitDelay').value=String(f.offset.delayPs);get<HTMLInputElement>('kitLoss').value=String(f.offset.lossGohmPerS);get<HTMLInputElement>('kitZ0').value=String(f.offset.offsetZ0);
+    get<HTMLInputElement>('kitKnown').checked=batchKnown.checked;rememberBand();report=f;provenance=entry.sourceId;renderReport();status.textContent='整組萃取候選；參數不保證物理唯一性，仍可手動調整。';result.scrollIntoView({block:'nearest'});
+   };row.insertCell().append(view);
+  }batchTable.append(table);batchSave.disabled=false;batchStatus.textContent=(q.accepted?'所有模型通過數值門檻':'部分模型超標或無解')+'；共同原始頻點 '+q.commonPoints+'；'+q.minHz/1e9+'–'+q.maxHz/1e9+' GHz。候選結果不代表正式物理資格。';
+ }catch(e){batchStatus.textContent=String(e);}});
+ batchSave.onclick=()=>{const q=batchResult;if(!q)return;const rows=q.results.map(r=>{if(!r.fit)return {kind:r.kind,sourceId:r.sourceId,diagnostic:r.diagnostic};const {rows,...summary}=r.fit.best;return {kind:r.kind,sourceId:r.sourceId,summary,selected:r.fit.selected,baselineMaxError:r.fit.baseline.maxError};});download(new Blob([JSON.stringify({modelType:'coaxial coefficient model batch',...q,results:rows,characterizedStandardConfirmed:batchKnown.checked,independentPhysicalValidation:'NOT_ESTABLISHED',extrapolationAllowed:false},null,2)],{type:'application/json'}),'cal-kit-batch-parameters.json');};
  let batchSignature='';
  const refreshBatch=()=>{const items=access.sources().filter(s=>{const p=access.lookup(s.id)?.net?.ports;return p===1||p===2;});const key=JSON.stringify(items.map(s=>[s.id,sourceLabel(s),access.lookup(s.id)?.net?.ports]));if(key===batchSignature)return;batchSignature=key;
-  for(let i=0;i<batchKinds.length;i++){const field=batchFields[i],prior=field.value,available=items.filter(s=>access.lookup(s.id)?.net?.ports===(i===3?2:1));field.replaceChildren(new Option(i===3?'不包含 Thru':'請選擇',''));for(const s of available)field.append(new Option(sourceLabel(s),s.id));field.value=available.some(s=>s.id===prior)?prior:'';}batchKnown.checked=false;batchStatus.textContent='';};
- for(const f of batchFields)f.onchange=()=>{batchKnown.checked=false;batchStatus.textContent='';};
+  for(let i=0;i<batchKinds.length;i++){const field=batchFields[i],prior=field.value,available=items.filter(s=>access.lookup(s.id)?.net?.ports===(i===3?2:1));field.replaceChildren(new Option(i===3?'不包含 Thru':'請選擇',''));for(const s of available)field.append(new Option(sourceLabel(s),s.id));field.value=available.some(s=>s.id===prior)?prior:'';}batchKnown.checked=false;clearBatch();};
+ for(const f of batchFields)f.onchange=()=>{batchKnown.checked=false;clearBatch();};
  batchButton.onclick=()=>{try{
   if(!batchKnown.checked)throw Error('請確認全部標準件的獨立表徵及參考平面');
   if(batchFields.slice(0,3).some(f=>!f.value))throw Error('Open、Short、Load 均須指定');
