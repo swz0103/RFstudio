@@ -79,7 +79,7 @@ export function initKitFit(access:Access):()=>void{
  let batchResult:ReturnType<typeof fitAutomaticKitBatch>|undefined;
  const clearBatch=()=>{batchResult=undefined;batchSave.disabled=true;batchTable.replaceChildren();batchStatus.textContent='';syncTransfer();};
  for(const f of [batchBand,batchMin,batchMax])f.addEventListener('input',clearBatch);
- batchKnown.addEventListener('change',clearBatch);
+ batchKnown.addEventListener('change',()=>{syncTransfer();});
  batchDirect.onclick=()=>void access.run(async()=>{clearBatch();try{
   const inputs=batchKinds.flatMap((kind,i)=>{const id=batchFields[i].value;if(!id)return [];const network=access.lookup(id)?.net;if(!network)throw Error('標準件不存在');return [{kind,network}];});
   const band=batchBand.checked?{minHz:Number(batchMin.value)*1e9,maxHz:Number(batchMax.value)*1e9}:undefined;
