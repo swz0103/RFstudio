@@ -777,3 +777,10 @@ export function intersectSimpleVectors(d:Drawing,ids:readonly string[],newId:str
  let next=d;const style=validateStyle(a.style??defaultStyle);
  for(const [i,piece] of pieces.entries()){const id=i===0?newId:newId+'-'+i;if(next.shapes.some(s=>s.id===id))throw Error('Result ID collision');next=addPolyline(next,id,piece.map(p=>({x:o.x+p.x*scale,y:o.y+p.y*scale})),true);next={...next,shapes:next.shapes.map(s=>s.id===id?{...s,style,...(a.layer===undefined?{}:{layer:a.layer})}:s)};}return next;
 }
+
+/** Optional destructive boolean edit is atomic, undoable by the editor and
+ * rejects connected operands rather than deleting existing RF wiring. */
+export function booleanVectors(d:Drawing,ids:readonly string[],newId:string,mode:'intersection'|'difference'|'union',replaceOperands=false):Drawing{
+ if(replaceOperands&&d.connectors.some(c=>ids.includes(c.from.shapeId)||ids.includes(c.to.shapeId)))throw Error('Connected operands cannot be replaced');
+ const next=intersectSimpleVectors(d,ids,newId,mode);if(!replaceOperands)return next;const source=new Set(ids);return {...next,shapes:next.shapes.filter(s=>!source.has(s.id))};
+}
