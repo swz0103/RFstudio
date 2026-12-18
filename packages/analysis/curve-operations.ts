@@ -193,3 +193,20 @@ export function ensembleCurveStats(curves:readonly (readonly Point[])[],lo:numbe
  });
  return {rows,curves:curves.length,minCount,policy,completeRows:rows.filter(v=>v.count===curves.length).length,computedRows:rows.filter(v=>v.mean!==null).length,scope:'Pointwise sample standard deviation (n-1) in displayed units; no extrapolation or continuous bandwidth guarantee'};
 }
+
+/** Repeatability on the requested exact/linear grid. An incomplete row
+ * can report the available spread but never establish all-run compliance.
+ * This is pointwise, not a continuous-band or uncertainty claim. */
+export function ensembleRepeatability(curves:readonly (readonly Point[])[],lo:number,hi:number,policy:EnsembleGrid,tolerance:number){
+ if(!Number.isFinite(tolerance)||tolerance<0)throw Error('Invalid peak-to-peak tolerance');
+ const ensemble=ensembleCurveStats(curves,lo,hi,policy,2);
+ const rows=ensemble.rows.map(r=>{
+  const spread=r.min===null||r.max===null?null:r.max-r.min;
+  if(spread!==null&&!Number.isFinite(spread))throw Error('Repeatability spread exceeds numerical range');
+  const state=r.count!==curves.length?'unobserved':spread!<=tolerance?'pass':'fail';
+  return {...r,spread,state};
+ });
+ const pass=rows.filter(r=>r.state==='pass').length,fail=rows.filter(r=>r.state==='fail').length,unobserved=rows.length-pass-fail;
+ const worst=rows.reduce<typeof rows[number]|null>((a,b)=>b.state!=='unobserved'&&(!a||b.spread!>a.spread!)?b:a,null);
+ return {rows,pass,fail,unobserved,worst,accepted:pass>0&&fail===0&&unobserved===0,tolerance,scope:'pointwise peak-to-peak spread only; no continuous coverage or uncertainty claim'};
+}
