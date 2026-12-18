@@ -1,4 +1,4 @@
-import {synthesizeLMatch,lMatchInput,lMatchReflection,matchBandSummary,synthesizeTwoSectionMatch,twoSectionInput,twoSectionReflection,tuneTwoSection,scanTwoSectionMatch,twoSectionTolerance,finiteQTwoSectionReflection,type LMatch} from '../../packages/rf-core/l-match';
+import {synthesizeLMatch,lMatchInput,lMatchReflection,matchBandSummary,synthesizeTwoSectionMatch,twoSectionInput,twoSectionReflection,tuneTwoSection,scanTwoSectionMatch,twoSectionTolerance,finiteQTwoSectionReflection,finiteQMatchPower,type LMatch} from '../../packages/rf-core/l-match';
 import {renderPlot,type Plot,type Curve} from '../../packages/chart/multi';
 import {initTimeDomain} from './time-domain';
 import {initNativeReport} from './native-calibration-report';
@@ -153,6 +153,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
  const make=(id:string,name:string,color:string,samples:typeof ideal):Curve=>({id,name,color,xLabel:'Frequency (GHz)',yLabel:'S11 (dB)',points:samples.map(({hz,reflection:g})=>({x:hz/1e9,y:g>0?20*Math.log10(g):NaN}))});
  const p:Plot={id:'two-match-finite-q',title:'理想／有限 Q 匹配比較',kind:'xy',grid:'z',traces:[],markers:[]};qChart.innerHTML=renderPlot(p,[make('ideal','理想','#315d89',ideal),make('finite','有限 Q','#b45309',lossy)]);
  qStatus.textContent='固定 Q 串聯 ESR 近似；最差 S11 '+(m.worstDb===null?'—':fmt(m.worstDb)+' dB')+'；'+m.pass+'/'+m.total+' 通過（'+(m.total-m.valid)+' 無效）。不含自諧振或廠商實測寄生；低 S11 不等於低插入損耗。';
+ const budget=finiteQMatchPower([candidate.first,candidate.second],load,f,z0,L,C);qStatus.textContent+=' 設計頻率功率分配：反射 '+fmt(100*budget.reflection**2)+'%；負載 '+fmt(100*budget.transducerGain)+'%；元件耗散 '+fmt(100*budget.dissipatedFraction)+'%（各級 '+budget.sectionLossFractions.map(v=>fmt(100*v)+'%').join(' / ')+'）。';
  }catch(e){qStatus.textContent=String(e);}};
  for(const v of controls)v.q.onchange=preview;restore.onclick=()=>{for(const v of controls)v.q.value=String(v.initial);preview();};preview();
  };choose.onchange=setup;setup();

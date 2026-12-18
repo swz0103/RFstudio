@@ -65,3 +65,5 @@ test('finite Q equivalent ESR agrees with series and parallel impedance identiti
  assert.ok(Math.abs(finiteQTwoSectionReflection(n,{re:200,im:0},f,50,Infinity,Infinity)-twoSectionReflection(n,{re:200,im:0},f,50))<1e-12);
  assert.ok(Number.isNaN(finiteQTwoSectionReflection(n,load,f,50,0,20)));
 });
+
+test('finite Q power budget agrees with closed-form series ESR circuit and conserves power',()=>{const {finiteQMatchPower,synthesizeTwoSectionMatch}=require('../build/packages/rf-core/l-match.js');const f=1e9,w=2*Math.PI*f,load={re:50,im:0},q={order:'series-shunt',frequencyHz:f,series:{kind:'L',value:10/w},shunt:{kind:'none',value:0}},p=finiteQMatchPower([q],load,f,50,10,20);assert.ok(Math.abs(p.transducerGain-10000/10301)<1e-12);assert.ok(Math.abs(p.dissipatedFraction-200/10301)<1e-12);assert.ok(Math.abs(p.reflection**2+p.transducerGain+p.dissipatedFraction-1)<1e-12);const n=synthesizeTwoSectionMatch(50,{re:200,im:0},f,100)[0],r=finiteQMatchPower([n.first,n.second],{re:200,im:0},f,50,Infinity,Infinity);assert.ok(Math.abs(r.transducerGain-1)<1e-12);assert.equal(r.dissipatedFraction,0);});
