@@ -6,19 +6,21 @@ import type {SoltRow,SeparateSoltSelection} from './solt-sweep';
  * snapshots. No cross-DUT coefficient reuse, and no caching mutable inputs.
  * The 10k-row cap avoids retaining the largest object-heavy sweeps. */
 function identity(s:SoltInputs):{mode:string;isolation:string;networks:NetworkView[]}|undefined{
+ if(s.measuredGrid!==undefined&&!['exact','exact-subset'].includes(s.measuredGrid))return;
  if(s.measured.length!==3||!['ideal','known'].includes(s.standardMode)||!['explicit-zero','measured'].includes(s.isolation.kind))return;
  if(s.standardMode==='known'&&(!s.known||s.known.length!==3||!s.knownThru||s.knownGrid!==undefined&&!['exact','exact-subset'].includes(s.knownGrid)))return;
  const networks=[...s.measured,s.measuredThru,s.dut,...(s.standardMode==='known'?[...s.known!,s.knownThru!]:[]),...(s.isolation.kind==='measured'?[s.isolation.network]:[])];
  if(networks.some(n=>!isOwnedNetwork(n)))return;
- return {mode:s.standardMode+':'+(s.standardMode==='known'?s.knownGrid??'exact':'exact'),isolation:s.isolation.kind,networks};
+ return {mode:s.standardMode+':'+(s.standardMode==='known'?s.knownGrid??'exact':'exact')+':measured:'+(s.measuredGrid??'exact'),isolation:s.isolation.kind,networks};
 }
 type Key=NonNullable<ReturnType<typeof identity>>;
 function separateIdentity(s:SeparateSoltSelection):Key|undefined{
+ if(s.measuredGrid!==undefined&&!['exact','exact-subset'].includes(s.measuredGrid))return;
  if(s.duts.length!==1||s.known.length!==3||s.measured.length!==3||[...s.known,...s.measured].some(p=>p.length!==2)||!['explicit-zero','measured'].includes(s.isolation.kind))return;
  const networks=[...s.measured.flat(),...s.known.flat(),s.measuredThru,s.knownThru,s.duts[0],...(s.isolation.kind==='measured'?[s.isolation.network]:[])];
  if(networks.some(n=>!isOwnedNetwork(n)))return;
  if(s.knownGrid!==undefined&&!['exact','exact-subset'].includes(s.knownGrid))return;
- return {mode:'separate-s1p:'+(s.knownGrid??'exact'),isolation:s.isolation.kind,networks};
+ return {mode:'separate-s1p:'+(s.knownGrid??'exact')+':measured:'+(s.measuredGrid??'exact'),isolation:s.isolation.kind,networks};
 }
 function freezeRow(row:SoltRow){
  if(row.status==='ok'){

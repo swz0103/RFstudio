@@ -11,3 +11,14 @@ test('SOLT batch shares standards, preserves exact outputs, isolates DUT failure
  rows[0].rows[0].terms.forward.directivity.re=999;assert.equal(rows[0].rows[1].terms.forward.directivity.re,0);
  assert.throws(()=>[...calibrateSoltBatch({...s,duts:[a,a]})],/不同來源/);
 });
+
+test('SOLT exact measured subset maps reflect, thru and isolation independently; rejects missing knots and unequal DUT grids (schema/logic only)',()=>{
+ const make=(id,idx)=>({...parseTouchstone(id+'.s2p','# Hz S RI R 50\n'+idx.map(i=>i+' .1 .02 .6 .01 .2 .01 .1 .02').join('\n')),sourceId:id});
+ const full=make('full',[1,2,3,4,5]),dut=make('dut',[2,4]),known=['short','load','open'].map(k=>idealSoltStandard(dut,k)),knownThru=idealSoltStandard(dut,'thru'),measured=['short','load','open'].map((k,i)=>({...idealSoltStandard(full,k),sourceId:'m'+i})),measuredThru={...idealSoltStandard(full,'thru'),sourceId:'mt'},iso={...idealSoltStandard(full,'load'),sourceId:'i'};
+ const s={known,knownThru,measured,measuredThru,isolation:{kind:'measured',network:iso},dut};
+ assert.throws(()=>[...calibrateSolt(s)],/尺寸/);
+ const out=[...calibrateSolt({...s,measuredGrid:'exact-subset'})];assert.ok(out.every(q=>q.status==='ok'));
+ const direct=[...calibrateSolt({...s,measured:known.map((n,i)=>({...n,sourceId:'m'+i})),measuredThru:{...knownThru,sourceId:'mt'},isolation:{kind:'measured',network:{...idealSoltStandard(dut,'load'),sourceId:'i'}}})];assert.deepEqual(out,direct);
+ assert.throws(()=>[...calibrateSolt({...s,measuredGrid:'exact-subset',measuredThru:{...idealSoltStandard(make('x',[1,3,5]),'thru'),sourceId:'mt'}})],/missing exact frequency/);
+ assert.throws(()=>[...calibrateSoltBatch({...s,measuredGrid:'exact-subset',duts:[dut,make('b',[2,3])]})],/頻率網格/);
+});
