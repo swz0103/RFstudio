@@ -732,7 +732,7 @@ export function triangulateSimplePolygon(points:readonly {x:number;y:number}[]){
 
 /** Intersection of arbitrary simple straight-sided polygons via disjoint
  * triangle pairs. Result is a partition, not a merged compound outline. */
-export function intersectSimpleVectors(d:Drawing,ids:readonly string[],newId:string,mode:'intersection'|'difference'|'union'='intersection'):Drawing{
+export function intersectSimpleVectors(d:Drawing,ids:readonly string[],newId:string,mode:'intersection'|'difference'|'union'|'xor'='intersection'):Drawing{
  if(ids.length!==2||ids[0]===ids[1]||!newId||d.shapes.some(s=>s.id===newId))throw Error('Select exactly two polygons');
  const a=d.shapes.find(s=>s.id===ids[0]),b=d.shapes.find(s=>s.id===ids[1]);
  if(!a||!b||[a,b].some(s=>s.hidden||s.locked||s.groupId||s.label)||shapeLayer(a)!==shapeLayer(b))throw Error('Choose unlocked standalone polygons on the same layer');
@@ -748,8 +748,7 @@ export function intersectSimpleVectors(d:Drawing,ids:readonly string[],newId:str
  const half=(p:P[],u:P,v:P,inside:boolean)=>{const q:P[]=[];for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length],da=cross(u,v,a),db=cross(u,v,b),ain=inside?da>=0:da<=0,bin=inside?db>=0:db<=0;if(ain!==bin){const t=da/(da-db);q.push({x:a.x+t*(b.x-a.x),y:a.y+t*(b.y-a.y)});}if(bin)q.push(b);}const clean=q.filter((v,i)=>!i||dist(v,q[i-1])>eps);if(clean.length>1&&dist(clean[0],clean[clean.length-1])<=eps)clean.pop();return clean;};
  const put=(p:P[])=>{if(valid(p)){pieces.push(p);if(pieces.length>limit)throw Error('Result exceeds drawing capacity');}};
  if(mode==='intersection'){for(const x of ta)for(const y of tb){let p=x.slice();for(let j=0;j<3&&p.length;j++)p=half(p,y[j],y[(j+1)%3],true);put(p);}}
- else {if(mode==='union')for(const y of tb)put(y);let remaining=ta;let work=0;
- for(const y of tb){const next:P[][]=[];for(const x of remaining){if(++work>200000)throw Error('Boolean operation exceeds computation capacity');let p=x;for(let j=0;j<3&&valid(p);j++){const u=y[j],v=y[(j+1)%3],outside=half(p,u,v,false);if(valid(outside))next.push(outside);p=half(p,u,v,true);if(next.length>limit)throw Error('Result exceeds drawing capacity');}}remaining=next;if(!remaining.length)break;}for(const p of remaining)put(p);}
+ else {let work=0;const subtract=(from:P[][],clips:P[][])=>{let remaining=from;for(const y of clips){const next:P[][]=[];for(const x of remaining){if(++work>200000)throw Error('Boolean operation exceeds computation capacity');let p=x;for(let j=0;j<3&&valid(p);j++){const u=y[j],v=y[(j+1)%3],outside=half(p,u,v,false);if(valid(outside))next.push(outside);p=half(p,u,v,true);if(next.length>limit)throw Error('Result exceeds drawing capacity');}}remaining=next;if(!remaining.length)break;}for(const p of remaining)put(p);};if(mode==='union')for(const y of tb)put(y);subtract(ta,tb);if(mode==='xor')subtract(tb,ta);}
  if(!pieces.length)throw Error('No positive-area polygon result');
  // Merge pieces sharing a complete opposite edge. Validate the candidate
  // as a simple polygon and retain partitions where a hole or T-junction
@@ -780,7 +779,7 @@ export function intersectSimpleVectors(d:Drawing,ids:readonly string[],newId:str
 
 /** Optional destructive boolean edit is atomic, undoable by the editor and
  * rejects connected operands rather than deleting existing RF wiring. */
-export function booleanVectors(d:Drawing,ids:readonly string[],newId:string,mode:'intersection'|'difference'|'union',replaceOperands=false):Drawing{
+export function booleanVectors(d:Drawing,ids:readonly string[],newId:string,mode:'intersection'|'difference'|'union'|'xor',replaceOperands=false):Drawing{
  if(replaceOperands&&d.connectors.some(c=>ids.includes(c.from.shapeId)||ids.includes(c.to.shapeId)))throw Error('Connected operands cannot be replaced');
  const next=intersectSimpleVectors(d,ids,newId,mode);if(!replaceOperands)return next;const source=new Set(ids);return {...next,shapes:next.shapes.filter(s=>!source.has(s.id))};
 }
