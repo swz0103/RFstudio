@@ -732,7 +732,7 @@ export function triangulateSimplePolygon(points:readonly {x:number;y:number}[]){
 
 /** Intersection of arbitrary simple straight-sided polygons via disjoint
  * triangle pairs. Result is a partition, not a merged compound outline. */
-export function intersectSimpleVectors(d:Drawing,ids:readonly string[],newId:string):Drawing{
+export function intersectSimpleVectors(d:Drawing,ids:readonly string[],newId:string,mode:'intersection'|'difference'|'union'='intersection'):Drawing{
  if(ids.length!==2||ids[0]===ids[1]||!newId||d.shapes.some(s=>s.id===newId))throw Error('Select exactly two polygons');
  const a=d.shapes.find(s=>s.id===ids[0]),b=d.shapes.find(s=>s.id===ids[1]);
  if(!a||!b||[a,b].some(s=>s.hidden||s.locked||s.groupId||s.label)||shapeLayer(a)!==shapeLayer(b))throw Error('Choose unlocked standalone polygons on the same layer');
@@ -744,9 +744,13 @@ export function intersectSimpleVectors(d:Drawing,ids:readonly string[],newId:str
  const area=(p:P[])=>p.reduce((s,v,i)=>s+v.x*p[(i+1)%p.length].y-v.y*p[(i+1)%p.length].x,0)/2;
  const dist=(a:P,b:P)=>Math.hypot(a.x-b.x,a.y-b.y);
  const pieces:P[][]=[];
- for(const x of ta)for(const y of tb){let p=x.slice();for(let j=0;j<3&&p.length;j++){const u=y[j],v=y[(j+1)%3],q:P[]=[];for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length],da=cross(u,v,a),db=cross(u,v,b);if((da>=0)!==(db>=0)){const t=da/(da-db);q.push({x:a.x+t*(b.x-a.x),y:a.y+t*(b.y-a.y)});}if(db>=0)q.push(b);}p=q.filter((v,i)=>!i||dist(v,q[i-1])>eps);if(p.length>1&&dist(p[0],p[p.length-1])<=eps)p.pop();}
- if(p.length>=3&&area(p)>eps){pieces.push(p);if(pieces.length+d.shapes.length>2000)throw Error('Result exceeds drawing capacity');}}
- if(!pieces.length)throw Error('No positive-area polygon intersection');
+ const limit=2000-d.shapes.length,valid=(p:P[])=>p.length>=3&&area(p)>eps;
+ const half=(p:P[],u:P,v:P,inside:boolean)=>{const q:P[]=[];for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length],da=cross(u,v,a),db=cross(u,v,b),ain=inside?da>=0:da<=0,bin=inside?db>=0:db<=0;if(ain!==bin){const t=da/(da-db);q.push({x:a.x+t*(b.x-a.x),y:a.y+t*(b.y-a.y)});}if(bin)q.push(b);}const clean=q.filter((v,i)=>!i||dist(v,q[i-1])>eps);if(clean.length>1&&dist(clean[0],clean[clean.length-1])<=eps)clean.pop();return clean;};
+ const put=(p:P[])=>{if(valid(p)){pieces.push(p);if(pieces.length>limit)throw Error('Result exceeds drawing capacity');}};
+ if(mode==='intersection'){for(const x of ta)for(const y of tb){let p=x.slice();for(let j=0;j<3&&p.length;j++)p=half(p,y[j],y[(j+1)%3],true);put(p);}}
+ else {if(mode==='union')for(const y of tb)put(y);let remaining=ta;let work=0;
+ for(const y of tb){const next:P[][]=[];for(const x of remaining){if(++work>200000)throw Error('Boolean operation exceeds computation capacity');let p=x;for(let j=0;j<3&&valid(p);j++){const u=y[j],v=y[(j+1)%3],outside=half(p,u,v,false);if(valid(outside))next.push(outside);p=half(p,u,v,true);if(next.length>limit)throw Error('Result exceeds drawing capacity');}}remaining=next;if(!remaining.length)break;}for(const p of remaining)put(p);}
+ if(!pieces.length)throw Error('No positive-area polygon result');
  let next=d;const style=validateStyle(a.style??defaultStyle);
  for(const [i,piece] of pieces.entries()){const id=i===0?newId:newId+'-'+i;if(next.shapes.some(s=>s.id===id))throw Error('Result ID collision');next=addPolyline(next,id,piece.map(p=>({x:o.x+p.x*scale,y:o.y+p.y*scale})),true);next={...next,shapes:next.shapes.map(s=>s.id===id?{...s,style,...(a.layer===undefined?{}:{layer:a.layer})}:s)};}return next;
 }
