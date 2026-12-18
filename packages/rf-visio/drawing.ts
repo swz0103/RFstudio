@@ -755,14 +755,15 @@ export function intersectSimpleVectors(d:Drawing,ids:readonly string[],newId:str
  // as a simple polygon and retain partitions where a hole or T-junction
  // cannot be represented by this native shape model.
  let work=0,changed=true;const near=(a:P,b:P)=>dist(a,b)<=eps;
- while(changed&&work<200000){changed=false;outer:for(let i=0;i<pieces.length;i++)for(let j=i+1;j<pieces.length;j++){if(++work>200000)break outer;const a=pieces[i],b=pieces[j];
+ const splitAt=(poly:P[],other:P[])=>{const out:P[]=[];for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;out.push(a);if(len<=eps*eps)continue;const hits=other.map(v=>({v,t:((v.x-a.x)*dx+(v.y-a.y)*dy)/len})).filter(({v,t})=>t>eps&&t<1-eps&&dist(v,{x:a.x+t*dx,y:a.y+t*dy})<=eps).sort((a,b)=>a.t-b.t);for(const h of hits)if(!near(out[out.length-1],h.v)&&!near(b,h.v))out.push(h.v);}return out;};
+ while(changed&&work<200000){changed=false;outer:for(let i=0;i<pieces.length;i++)for(let j=i+1;j<pieces.length;j++){if(++work>200000)break outer;const originalA=pieces[i],originalB=pieces[j];if((work+=originalA.length*originalB.length)>200000)break outer;const a=splitAt(originalA,originalB),b=splitAt(originalB,originalA);
  for(let k=0;k<a.length;k++)for(let l=0;l<b.length;l++){
  if(++work>200000)break outer;
  if(!near(a[k],b[(l+1)%b.length])||!near(a[(k+1)%a.length],b[l]))continue;
  const p=[...Array.from({length:a.length},(_,m)=>a[(k+1+m)%a.length]),...Array.from({length:b.length-2},(_,m)=>b[(l+2+m)%b.length])];
  // Remove redundant collinear points, but never alter a turning vertex.
  let removed=true;while(removed&&p.length>3){removed=false;for(let m=0;m<p.length;m++){const u=p[(m+p.length-1)%p.length],v=p[m],w=p[(m+1)%p.length];if(Math.abs(cross(u,v,w))<=eps&&(v.x-u.x)*(v.x-w.x)+(v.y-u.y)*(v.y-w.y)<=0){p.splice(m,1);removed=true;break;}}}
- if(p.length>128||Math.abs(area(p)-area(a)-area(b))>eps*10)continue;
+ if(p.length>128||Math.abs(area(p)-area(originalA)-area(originalB))>eps*10)continue;
  try{triangulateSimplePolygon(p.map(v=>({x:o.x+v.x*scale,y:o.y+v.y*scale})));}catch{continue;}
  pieces[i]=p;pieces.splice(j,1);changed=true;break outer;
  }}}
