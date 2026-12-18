@@ -279,6 +279,21 @@ export function connect(d:Drawing,c:Connector):Drawing {
  portPosition(d,c.from);portPosition(d,c.to);
  return {...d,connectors:[...d.connectors,{...c,from:{...c.from},to:{...c.to},...(c.style===undefined?{}:{style:validateWireStyle(c.style)}),...(c.bends===undefined?{}:{bends:validateBends(c.bends)})}]};
 }
+/** Replace a standard RF symbol by identity. All connected old ports must
+ * have a one-to-one destination; no wire may be silently dropped or shorted.
+ * Custom block glyphs/ports and non-RF drawing primitives are not overwritten. */
+export function replaceRfSymbol(d:Drawing,id:string,kind:SymbolKind,portMap:Readonly<Record<string,string>>={}):Drawing{
+ const old=d.shapes.find(s=>s.id===id);
+ if(!old||old.locked||old.hidden||old.ports||old.glyph||!symbols[old.kind].length||!Object.prototype.hasOwnProperty.call(symbols,kind)||!symbols[kind].length||old.kind===kind)throw Error('Choose a different standard RF symbol on an unlocked ordinary component');
+ const target=new Set(symbols[kind].map(p=>p.id)),oldPorts=new Set(shapePorts(old).map(p=>p.id));
+ const used=new Set(d.connectors.flatMap(w=>[w.from,w.to].filter(e=>e.shapeId===id).map(e=>e.portId)));
+ if(Object.keys(portMap).some(p=>!used.has(p)||!oldPorts.has(p)))throw Error('Unknown connected port mapping');
+ const resolved=new Map<string,string>();for(const port of used){const dest=Object.prototype.hasOwnProperty.call(portMap,port)?portMap[port]:port;if(!target.has(dest)||[...resolved.values()].includes(dest))throw Error('Assign a distinct valid destination for every connected port: '+port);resolved.set(port,dest);}
+ const endpoint=(e:Endpoint):Endpoint=>e.shapeId===id?{...e,portId:resolved.get(e.portId)!}:e;
+ const next={...d,shapes:d.shapes.map(s=>s.id===id?{...s,kind,label:s.label===s.kind?kind:s.label}:s),connectors:d.connectors.map(w=>w.from.shapeId===id||w.to.shapeId===id?{...w,from:endpoint(w.from),to:endpoint(w.to)}:w)};
+ for(const w of next.connectors)if(w.from.shapeId===id||w.to.shapeId===id){portPosition(next,w.from);portPosition(next,w.to);if(w.from.shapeId===w.to.shapeId&&w.from.portId===w.to.portId)throw Error('Replacement creates a self-short');}
+ assertLockedUnchanged(d,next);return next;
+}
 export function moveShape(d:Drawing,id:string,x:number,y:number):Drawing {
  if(!Number.isFinite(x)||!Number.isFinite(y)||!d.shapes.some(s=>s.id===id)) throw new Error("Invalid move");
  return {...d,shapes:d.shapes.map(s=>s.id===id?{...s,x,y}:s)};

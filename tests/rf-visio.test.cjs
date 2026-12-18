@@ -1091,3 +1091,17 @@ test('precise group position honors transformed anchor, translates only internal
  assert.throws(()=>placeSelection(setLocked(d,['a'],true),['a'],'center',{x:20,y:20}),/Locked/);
  assert.throws(()=>placeSelection(d,['unknown'],'center',{x:20,y:20}),/Invalid/);
 });
+
+test('replace a connected RF component with explicit distinct port mapping, preserving geometry and wire properties',()=>{
+ const {replaceRfSymbol,portPosition,setLocked}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();for(const [id,kind,x,y] of [['split','splitter',0,0],['amp1','amplifier',200,0],['amp2','amplifier',200,90]])d=addShape(d,{id,kind,x,y,width:80,height:60,label:id});
+ d=connect(d,{id:'a',from:{shapeId:'split',portId:'out1'},to:{shapeId:'amp1',portId:'in'},bends:[{x:125,y:15}]});
+ d=connect(d,{id:'b',from:{shapeId:'split',portId:'out2'},to:{shapeId:'amp2',portId:'in'},bends:[{x:125,y:45}]});
+ const q=replaceRfSymbol(d,'split','coupler',{out1:'out',out2:'coupled'});
+ assert.deepEqual(q.shapes[0],{...d.shapes[0],kind:'coupler'});assert.equal(q.connectors[0].id,'a');assert.equal(q.connectors[1].id,'b');assert.equal(q.connectors[0].from.portId,'out');assert.equal(q.connectors[1].from.portId,'coupled');assert.deepEqual(q.connectors.map(w=>w.bends),d.connectors.map(w=>w.bends));
+ assert.deepEqual(portPosition(q,q.connectors[0].from),{x:80,y:15});
+ assert.deepEqual(parseDrawing(JSON.stringify(q)),q);assert.deepEqual(undo(apply(history(d),q)).present,d);
+ assert.throws(()=>replaceRfSymbol(d,'split','coupler'),/destination/);
+ assert.throws(()=>replaceRfSymbol(d,'split','coupler',{out1:'out',out2:'out'}),/distinct/);
+ assert.throws(()=>replaceRfSymbol(setLocked(d,['split'],true),'split','coupler',{out1:'out',out2:'coupled'}),/unlocked/);
+});

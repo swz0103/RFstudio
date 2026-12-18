@@ -31,5 +31,23 @@ with sync_playwright() as pw:
  panel.locator('input[type="file"][accept=".rfdiagram"]:not([data-pageimportfile])').set_input_files(dict(name='position.rfdiagram',mimeType='application/json',buffer=json.dumps(array).encode()))
  page.wait_for_function("document.querySelectorAll('#rfVisioPanel [data-canvas] svg svg').length===12",timeout=10000)
  reopened=save();assert reopened==array
+ # Replace a connected three-port symbol without invalidating wire IDs.
+ fixture={'version':1,'shapes':[dict(id='split',kind='splitter',x=30,y=20,width=80,height=60,label='Splitter'),dict(id='a',kind='amplifier',x=250,y=10,width=80,height=60,label='A'),dict(id='b',kind='amplifier',x=250,y=100,width=80,height=60,label='B')],'connectors':[dict(id='w1',from_={'shapeId':'split','portId':'out1'},to={'shapeId':'a','portId':'in'},bends=[dict(x=180,y=35)]),dict(id='w2',from_={'shapeId':'split','portId':'out2'},to={'shapeId':'b','portId':'in'},bends=[dict(x=180,y=65)])]}
+ for w in fixture['connectors']:w['from']=w.pop('from_')
+ panel.locator('input[type="file"][accept=".rfdiagram"]:not([data-pageimportfile])').set_input_files(dict(name='swap.rfdiagram',mimeType='application/json',buffer=json.dumps(fixture).encode()))
+ page.wait_for_function("document.querySelectorAll('#rfVisioPanel [data-canvas] svg svg').length===3")
+ before=save()
+ panel.locator('[data-objects]').get_by_role('button',name='splitter ·',exact=False).click()
+ panel.get_by_label('替換成 RF 元件').select_option('coupler')
+ panel.get_by_role('button',name='載入選取元件連接埠').click()
+ panel.get_by_label('原連接埠 out1 的新連接埠').select_option('out')
+ panel.get_by_label('原連接埠 out2 的新連接埠').select_option('coupled')
+ panel.get_by_role('button',name='替換元件',exact=True).click()
+ swapped=save();assert swapped['shapes'][0]['kind']=='coupler'
+ assert [w['id'] for w in swapped['connectors']]==['w1','w2']
+ assert [w['from']['portId'] for w in swapped['connectors']]==['out','coupled']
+ assert [w['bends'] for w in swapped['connectors']]==[w['bends'] for w in before['connectors']]
+ panel.locator('[data-undo]').click();assert save()==before
+ print('RF Visio connected component replacement with explicit remapping PASS')
  browser.close()
  print('RF Visio precise group placement + rectangular array + undo, redo and file roundtrip PASS')
