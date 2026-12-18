@@ -40,3 +40,22 @@ export function soltVerificationCsv(dut:NetworkView,rows:readonly SoltRow[],refe
  const z=dut.z0[0]?.re;if(dut.waveDef!=='power'||dut.z0.length!==2||dut.z0.some(v=>v.re!==z||v.im!==0))throw Error('Verification requires common real Z0');
  return calibrationVerificationCsv(dut.sourceId,rows,reference,z,tolerance,provenance,gridPolicy);
 }
+
+export type BatchVerificationEntry={dut:NetworkView;rows:readonly SoltRow[];reference:NetworkView;provenance:string};
+/** Compare all DUTs against explicit references distinct from every measured
+ * DUT and calibration source. Reuse of an independent reference across repeats
+ * is permitted, but evidence is caller-attested and not a qualification claim. */
+export function verifySoltBatch(entries:readonly BatchVerificationEntry[],calibrationSources:readonly string[],tolerance:number,gridPolicy:'exact'|'exact-overlap',evidence:string){
+ if(entries.length<2||entries.length>16||new Set(entries.map(x=>x.dut.sourceId)).size!==entries.length||entries.reduce((n,e)=>n+e.rows.length,0)>200000)throw Error('Invalid SOLT verification batch');
+ if(!Number.isFinite(tolerance)||tolerance<=0||!['exact','exact-overlap'].includes(gridPolicy)||typeof evidence!=='string'||!evidence.trim()||evidence.length>500||/[\x00-\x1f]/.test(evidence))throw Error('Explicit tolerance, comparison policy and reference evidence required');
+ const excluded=new Set([...calibrationSources,...entries.map(x=>x.dut.sourceId)]);
+ if(entries.some(x=>!x.reference.sourceId||excluded.has(x.reference.sourceId)))throw Error('Reference must be distinct from all measured DUTs and calibration sources');
+ const results=entries.map(e=>{
+  try{const provenance=JSON.stringify({calibration:e.provenance,referenceEvidence:evidence.trim(),scope:'numerical comparison; physical qualification not established'}),q=soltVerificationCsv(e.dut,e.rows,e.reference,tolerance,provenance,gridPolicy);
+   return {dut:e.dut.sourceId,reference:e.reference.sourceId,total:e.rows.length,verdict:q.accepted?'PASS':q.overlapAccepted?'PARTIAL':'FAIL',comparison:q,diagnostic:null};
+  }catch(err){return {dut:e.dut.sourceId,reference:e.reference.sourceId,total:e.rows.length,verdict:'ERROR',comparison:null,diagnostic:String(err)};}
+ });
+ const columns=['dut_source','reference_source','reference_evidence','grid_policy','tolerance','total','compared','valid','passed','max_abs_delta','verdict','diagnostic',...labels.flatMap(x=>[x+'_max',x+'_rms'])];
+ const csv=[columns,...results.map(r=>[r.dut,r.reference,evidence.trim(),gridPolicy,tolerance,r.total,r.comparison?.compared??'',r.comparison?.valid??'',r.comparison?.passed??'',r.comparison?.maxError??'',r.verdict,r.diagnostic??'',...labels.flatMap((_,j)=>[r.comparison?.elementStats[j].max??'',r.comparison?.elementStats[j].rms??''])])].map(r=>r.map(csvCell).join(',')).join('\r\n')+'\r\n';
+ return {results,accepted:results.every(r=>r.verdict==='PASS'),passed:results.filter(r=>r.verdict==='PASS').length,csv};
+}
