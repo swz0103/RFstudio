@@ -1,6 +1,6 @@
 import type {Point} from '../model/point';
 // Compatibility entry point for existing chart callers. Numerical work belongs to analysis.
-export {peakRelativeBandwidth,curveResidualAnalysis,simultaneousThresholdIntervals,thresholdIntervals,intervalCurveStats,cumulativeIntegralTable,integrateCurve,alignedCurveTable,intersections,curveMath,phaseCurveMath,delta,type IntersectionResult,type MathOp} from '../analysis/curve-operations';
+export {curveLimitMask,peakRelativeBandwidth,curveResidualAnalysis,simultaneousThresholdIntervals,thresholdIntervals,intervalCurveStats,cumulativeIntegralTable,integrateCurve,alignedCurveTable,intersections,curveMath,phaseCurveMath,delta,type IntersectionResult,type MathOp} from '../analysis/curve-operations';
 /** Protect spreadsheet consumers from formula injection in text headers. */
 import {csvCell} from '../format/csv';
 export {csvCell} from '../format/csv';
