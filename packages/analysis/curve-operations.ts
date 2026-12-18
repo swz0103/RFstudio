@@ -4,6 +4,8 @@ import {wrapDegrees,interpolatePrincipalDegrees} from '../rf-core/phase';
 function validateX(points:readonly Point[]){let last=-Infinity;for(const p of points){if(!Number.isFinite(p.x)||p.x<=last)throw Error('插值需要嚴格遞增且有限的 X 座標');last=p.x;}}
 type Interpolate = (a:number,b:number,t:number)=>number;
 const linear:Interpolate=(a,b,t)=>(1-t)*a+t*b;
+// Avoid losing subnormal ordinates when averaging equal-sign endpoints.
+function trapezoidMean(a:number,b:number):number{const sum=a+b;return Number.isFinite(sum)?sum/2:a/2+b/2;}
 // Preserve ordinary arithmetic exactly; only scale when intermediate differences overflow.
 function fraction(x:number,a:number,b:number):number{const span=b-a;return Number.isFinite(span)?(x-a)/span:(x/2-a/2)/(b/2-a/2);}
 function coordinate(a:number,b:number,t:number):number{const span=b-a;return Number.isFinite(span)?a+span*t:linear(a,b,t);}
@@ -82,7 +84,7 @@ export function alignedCurveTable(a:readonly Point[],b:readonly Point[],xLabel:s
 
 /** Integrate piecewise linear finite segments over a requested closed interval.
  * Invalid endpoints break the integral; no extrapolation or gap bridging. */
-export function integrateCurve(points:readonly Point[],lo:number,hi:number){validateX(points);if(!Number.isFinite(lo)||!Number.isFinite(hi)||hi<=lo||!Number.isFinite(hi-lo))throw Error('Invalid integration range');let integral=0,covered=0,segments=0;for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],x=Math.max(lo,a.x),y=Math.min(hi,b.x);if(y<=x||!Number.isFinite(a.y)||!Number.isFinite(b.y))continue;const l=linear(a.y,b.y,fraction(x,a.x,b.x)),h=linear(a.y,b.y,fraction(y,a.x,b.x)),part=(l/2+h/2)*(y-x);if(!Number.isFinite(part))throw Error('Integral overflow');integral+=part;covered+=y-x;segments++;}if(!segments||!Number.isFinite(integral))throw Error('No finite integration segments');return {integral,covered,requested:hi-lo,coverage:Math.min(1,covered/(hi-lo)),segments,mean:integral/covered};}
+export function integrateCurve(points:readonly Point[],lo:number,hi:number){validateX(points);if(!Number.isFinite(lo)||!Number.isFinite(hi)||hi<=lo||!Number.isFinite(hi-lo))throw Error('Invalid integration range');let integral=0,covered=0,segments=0;for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],x=Math.max(lo,a.x),y=Math.min(hi,b.x);if(y<=x||!Number.isFinite(a.y)||!Number.isFinite(b.y))continue;const l=linear(a.y,b.y,fraction(x,a.x,b.x)),h=linear(a.y,b.y,fraction(y,a.x,b.x)),part=trapezoidMean(l,h)*(y-x);if(!Number.isFinite(part))throw Error('Integral overflow');integral+=part;covered+=y-x;segments++;}if(!segments||!Number.isFinite(integral))throw Error('No finite integration segments');return {integral,covered,requested:hi-lo,coverage:Math.min(1,covered/(hi-lo)),segments,mean:integral/covered};}
 
 /** Cumulative integral with explicit per-segment bounds and missing coverage.
  * Undefined intervals retain null output and cannot contribute to totals. */
@@ -90,6 +92,6 @@ export function cumulativeIntegralTable(points:readonly Point[],lo:number,hi:num
  validateX(points);if(!Number.isFinite(lo)||!Number.isFinite(hi)||hi<=lo||!Number.isFinite(hi-lo)||points.length>200000)throw Error('Invalid integration range or capacity');
  const rows:(number|null)[][]=[];let total=0,covered=0,missing=0,valid=0;let previous=lo;
  const gap=(a:number,b:number)=>{if(b>a){rows.push([a,b,null,null,covered,covered/(b-lo)]);missing++;}};
- for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],x=Math.max(lo,a.x),y=Math.min(hi,b.x);if(y<=x)continue;if(x>previous)gap(previous,x);previous=y;if(!Number.isFinite(a.y)||!Number.isFinite(b.y)){gap(x,y);continue;}const l=linear(a.y,b.y,fraction(x,a.x,b.x)),h=linear(a.y,b.y,fraction(y,a.x,b.x)),part=(l/2+h/2)*(y-x);if(!Number.isFinite(part)||!Number.isFinite(total+part))throw Error('Integral overflow');total+=part;covered+=y-x;valid++;rows.push([x,y,part,total,covered,Math.min(1,covered/(y-lo))]);}
+ for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],x=Math.max(lo,a.x),y=Math.min(hi,b.x);if(y<=x)continue;if(x>previous)gap(previous,x);previous=y;if(!Number.isFinite(a.y)||!Number.isFinite(b.y)){gap(x,y);continue;}const l=linear(a.y,b.y,fraction(x,a.x,b.x)),h=linear(a.y,b.y,fraction(y,a.x,b.x)),part=trapezoidMean(l,h)*(y-x);if(!Number.isFinite(part)||!Number.isFinite(total+part))throw Error('Integral overflow');total+=part;covered+=y-x;valid++;rows.push([x,y,part,total,covered,Math.min(1,covered/(y-lo))]);}
  if(previous<hi)gap(previous,hi);if(!valid)throw Error('No finite integration segments');return {columns:[xLabel+' start',xLabel+' end','Segment integral ['+yLabel+' × '+xLabel+']','Cumulative integral ['+yLabel+' × '+xLabel+']','Covered '+xLabel,'Coverage fraction'],rows,missing,integral:total,covered,coverage:Math.min(1,covered/(hi-lo))};
 }
