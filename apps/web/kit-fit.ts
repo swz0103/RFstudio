@@ -6,7 +6,7 @@ import {kitFitPlot,type FitPlotMode} from '../../packages/chart/kit-fit-plot';
 import {writeTouchstone} from '../../packages/project/touchstone-writer';
 import type {ParsedView} from '../../packages/model/dataset';
 import {type Source,sourceLabel} from '../../packages/model/source';
-import {fitReflectionKit,fitThruKit,calibrationPlan,pnaEntryFields,kitModelNetwork,evaluateKitModel,restoreMatureKitFit,type KitKind} from '../../packages/calibration/kit-fit';
+import {fitReflectionKit,fitThruKit,calibrationPlan,pnaEntryFields,kitModelNetwork,evaluateKitModel,kitFailureBands,restoreMatureKitFit,type KitKind} from '../../packages/calibration/kit-fit';
 import {csvCell} from '../../packages/format/csv';
 import {localJobSources,localJobEvidence} from '../../packages/project/local-calibration-job';
 import {download} from './browser-export';
@@ -150,11 +150,11 @@ export function initKitFit(access:Access):()=>void{
  const compareInitial=document.createElement('button');compareInitial.type='button';compareInitial.textContent='顯示參數變動量';const deltaTable=document.createElement('table');compareInitial.onclick=()=>{deltaTable.replaceChildren();const head=deltaTable.insertRow();for(const label of ['參數','初始值','目前值','差值','單位'])head.insertCell().textContent=label;for(const q of fields){const value=inputs.get(q.field)!.valueAsNumber,row=deltaTable.insertRow();for(const v of [q.field,String(q.value),Number.isFinite(value)?String(value):'無效',Number.isFinite(value)?(value-Number(q.value)).toPrecision(8):'無效',q.unit])row.insertCell().textContent=v;}};result.append(compareInitial,deltaTable);
  const reset=document.createElement('button');reset.type='button';reset.id='kitTuneReset';reset.textContent='恢復初始萃取值';reset.onclick=()=>{for(const q of fields)inputs.get(q.field)!.value=String(q.value);tuned=undefined;tuneInvalid=false;model.disabled=comparison.disabled=false;picker.value='';tuningStatus.textContent='已恢復初始模型';updateResidualSummary();updateCandidates();draw();};result.append(reset,tuningStatus);
  const metrics=document.createElement('p');metrics.textContent='Fit points: '+report.points+' | Max |ΔS|: '+report.maxError+' | RMS |ΔS|: '+report.rmsError;result.append(metrics);
- const diagnostic=document.createElement('table');diagnostic.id='kitResidualSummary';
+ const failureHost=document.createElement('section');const diagnostic=document.createElement('table');diagnostic.id='kitResidualSummary';
  const header=diagnostic.createTHead().insertRow();
  for(const label of ['S 參數','最大複數誤差','RMS 複數誤差','最差頻率 (GHz)','數值容許值']){const th=document.createElement('th');th.textContent=label;header.append(th);}
- const updateResidualSummary=()=>{while(diagnostic.rows.length>1)diagnostic.deleteRow(1);const active=activeReport();save.disabled=!active;renderWorkspace();if(!active){metrics.textContent='目前模型無定義';return;}metrics.textContent='Fit points: '+active.points+' | Max |ΔS|: '+active.maxError+' | RMS |ΔS|: '+active.rmsError;
- const labels=active.kind==='thru'?['S11','S12','S21','S22']:['S11'];
+ const updateResidualSummary=()=>{failureHost.replaceChildren();while(diagnostic.rows.length>1)diagnostic.deleteRow(1);const active=activeReport();save.disabled=!active;renderWorkspace();if(!active){metrics.textContent='目前模型無定義';return;}metrics.textContent='Fit points: '+active.points+' | Max |ΔS|: '+active.maxError+' | RMS |ΔS|: '+active.rmsError;
+ const failures=kitFailureBands(active),note=document.createElement('p');note.textContent='原始頻點：'+failures.passed+'/'+failures.total+' 通過；'+failures.bands.length+' 段連續超標點。僅為數值門檻，未證明物理精度。';failureHost.append(note);if(failures.bands.length){const table=document.createElement('table'),h=table.createTHead().insertRow();for(const name of ['起點 GHz','終點 GHz','點數','最大 |ΔS|','最差 GHz','S 參數']){const th=document.createElement('th');th.textContent=name;h.append(th);}const body=table.createTBody();for(const b of failures.bands.slice(0,100)){const row=body.insertRow();for(const v of [b.firstHz/1e9,b.lastHz/1e9,b.points,b.peakError,b.peakHz/1e9,b.element])row.insertCell().textContent=typeof v==='number'?v.toPrecision(8):v;}const exportBands=document.createElement('button');exportBands.type='button';exportBands.textContent='匯出全部超標頻段 CSV';exportBands.onclick=()=>{const lines=[['first_Hz','last_Hz','points','max_abs_delta','peak_Hz','element'].join(','),...failures.bands.map(b=>[b.firstHz,b.lastHz,b.points,b.peakError,b.peakHz,b.element].map(csvCell).join(','))];download(new Blob([lines.join('\r\n')+'\r\n'],{type:'text/csv'}),'kit-failure-bands.csv');};failureHost.append(table,exportBands);if(failures.bands.length>100)note.textContent+=' 表格顯示前 100 段；CSV 全部輸出。';}const labels=active.kind==='thru'?['S11','S12','S21','S22']:['S11'];
  for(const [i,label] of labels.entries()){
   let peak=-1,sum=0,worst=0;
   for(const row of active.rows){const a=row.observed[i],b=row.modeled[i],error=Math.hypot(a.re-b.re,a.im-b.im);sum+=error*error;if(error>peak){peak=error;worst=row.frequencyHz;}}
@@ -162,7 +162,7 @@ export function initKitFit(access:Access):()=>void{
  }
  };
  updateResidualSummary();
- result.append(diagnostic);
+ result.append(diagnostic,failureHost);
 
 
 
