@@ -249,3 +249,20 @@ export function prepareClassicalTrl(input:Omit<UnknownReflectTrlInput,'dut'> & {
  const diagnostics={determinantResidual:magnitude(sub(det,one)),eigenvalueSeparation:sep,legacyMagnitudeOrder,solveRcond:Math.min(ratioSolve.reciprocalCondition,leftInverse.reciprocalCondition),standardFitResidual};
  return Object.freeze({apply:(dut:ComplexMatrix)=>({calibrated:correct(dut),gammaPerM:{...gammaPerM},solvedReflect:{...g},thruResidual,lineResidual,reflectResidual,port2ReflectResidual,...diagnostics,leftErrorBox:left.map(row=>row.map(q=>({...q}))),scaledRightErrorBox:right.map(row=>row.map(q=>({...q})))})});
 }
+
+/** Flush-thru TRL with explicit approximate complex line and reflect ideals.
+ * Engen/Hoer eigenvalue branch selection; no claim of unwrapped propagation
+ * constant or physical line length. Approximate ideals resolve ambiguity only. */
+export function prepareApproximateTrl(input:{thru:ComplexMatrix;line:ComplexMatrix;measuredReflectMatrix:ComplexMatrix;referenceOhms:number;approximateLine:Complex;approximateReflect:Complex;standardTolerance:number}){
+ const {thru,line,measuredReflectMatrix:reflect,referenceOhms:z,approximateLine:guess,approximateReflect:reflectGuess}=input;
+ assertComplex(guess);assertComplex(reflectGuess);if(!Number.isFinite(z)||z<=0||magnitude(guess)<1e-12||magnitude(reflectGuess)<1e-12||reflect.length!==2||reflect.some(r=>r.length!==2))throw Error('Explicit approximate TRL ideals required');for(const r of reflect)for(const v of r)assertComplex(v);
+ const mt=chain(thru,z),ml=chain(line,z),ratio=transpose(solveComplexMatrix(transpose(mt),transpose(ml)).value);
+ const [[a,b],[c,e]]=ratio,half=scale(add(a,e),.5),diff=scale(sub(a,e),.5),disc=add(mul(diff,diff),mul(b,c));
+ const root=exp({re:Math.log(magnitude(disc))/2,im:Math.atan2(disc.im,disc.re)/2}),lambdas=[add(half,root),sub(half,root)];
+ const separation=magnitude(sub(lambdas[0],lambdas[1]))/Math.max(1,...lambdas.map(magnitude));if(!Number.isFinite(separation)||separation<1e-6)throw Error('TRL eigenvalues near degenerate');
+ const distances=lambdas.map(v=>magnitude(sub(v,guess))),margin=Math.abs(distances[0]-distances[1]);if(margin<=1e-10*Math.max(1,...distances))throw Error('Approximate line branch ambiguous');
+ const i=distances[0]<distances[1]?0:1,t=lambdas[i],other=lambdas[1-i],u=eigenvector(ratio,other),v=eigenvector(ratio,t),basis=[[u[0],v[0]],[u[1],v[1]]];
+ const m=reflect[0][0],n=reflect[1][1],left=solveComplexMatrix(basis,[[add(one,m)],[sub(one,m)]]).value,right=solveComplexMatrix(basis,product(mt,[[add(one,n),zero],[scale(sub(one,n),-1),zero]])).value;
+ const g2=mul(div(left[1][0],left[0][0]),div(right[0][0],right[1][0])),gRoot=exp({re:Math.log(magnitude(g2))/2,im:Math.atan2(g2.im,g2.re)/2}),opposite=scale(gRoot,-1),d1=magnitude(sub(gRoot,reflectGuess)),d2=magnitude(sub(opposite,reflectGuess));if(Math.abs(d1-d2)<=1e-10*Math.max(1,d1,d2))throw Error('Reflect sign ambiguous');const g=d1<d2?gRoot:opposite;
+ const fit=fitTrlEightTerm({...input,lineTransmission:t,reflect:g,measuredPort1Reflect:m,measuredPort2Reflect:n});return Object.freeze({lineTransmission:t,solvedReflect:g,branchMargin:margin,eigenSeparation:separation,standardFitResidual:fit.standardFitResidual,apply:fit.apply});
+}
