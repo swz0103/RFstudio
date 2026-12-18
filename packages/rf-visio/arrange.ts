@@ -70,3 +70,12 @@ export function distributeShapes(d:Drawing,ids:readonly string[],axis:"horizonta
  for(const u of units){positions.set(u,cursor);cursor+=u[size]+gap;}
  return translate(d,units,u=>({x:axis==="horizontal"?positions.get(u)!-u.x:0,y:axis==="vertical"?positions.get(u)!-u.y:0}));
 }
+
+/** Match each group's or individual object's width or height to a selected reference.
+ * Uniform scaling maintains rotation, aspect ratio, relative ports and group geometry.
+ * The chosen bounding-box center remains fixed; stroke and text styling are unchanged. */
+export function matchShapeSize(d:Drawing,ids:readonly string[],referenceId:string,axis:'width'|'height',geometry=false):Drawing{
+ if(axis!=='width'&&axis!=='height')throw Error('Invalid size dimension');const units=selection(d,ids,2,geometry),ref=units.find(u=>u.members.some(s=>s.id===referenceId));if(!ref)throw Error('Reference object must be selected');if(!Number.isFinite(ref[axis])||ref[axis]<=1e-9)throw Error('Reference size is zero');
+ const transforms=new Map<string,{factor:number;x:number;y:number}>();for(const unit of units){if(unit===ref)continue;if(unit[axis]<=1e-9)throw Error('Cannot scale zero geometry extent');const factor=ref[axis]/unit[axis];if(!Number.isFinite(factor)||factor<=0)throw Error('Invalid matching scale');for(const s of unit.members)transforms.set(s.id,{factor,x:unit.x+unit.width/2,y:unit.y+unit.height/2});}
+ const next={...d,shapes:d.shapes.map(s=>{const v=transforms.get(s.id);if(!v||v.factor===1)return s;const x=v.x+(s.x-v.x)*v.factor,y=v.y+(s.y-v.y)*v.factor,width=s.width*v.factor,height=s.height*v.factor;if(![x,y,width,height,x+width,y+height].every(Number.isFinite)||width<.01||height<.01)throw Error('Invalid matched geometry');return {...s,x,y,width,height};})};assertLockedUnchanged(d,next);return next;
+}
