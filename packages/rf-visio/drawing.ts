@@ -799,3 +799,9 @@ export function changeVectorClosure(d:Drawing,id:string,close:boolean,edgeIndex=
  else {if(!Number.isInteger(edgeIndex)||edgeIndex<0||edgeIndex>=edges.length||edges.length<2)throw Error('Select an outgoing edge to remove');glyph=[...edges.slice(edgeIndex+1),...edges.slice(0,edgeIndex)];}
  return {...d,shapes:d.shapes.map(q=>q.id===id?{...s,glyph:validateGlyph(glyph)}:q)};
 }
+
+/** Measure path in drawing coordinates; cubic length is bounded by the
+ * chord and control polygon, refined by midpoint subdivision. */
+export function measureVector(d:Drawing,id:string,tolerance=.01){
+ const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);if(!s||!v||!Number.isFinite(tolerance)||tolerance<=0)throw Error('Select a vector and positive tolerance');const p=v.points.map(q=>transformPoint(s,q.x*s.width/100,q.y*s.height/100));type P=typeof p[number];const dist=(a:P,b:P)=>Math.hypot(a.x-b.x,a.y-b.y),mid=(a:P,b:P)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});let lower=0,upper=0,work=0;const segment=(a:P,b:P,c:P,e:P,tol:number,depth:number)=>{const lo=dist(a,e),hi=dist(a,b)+dist(b,c)+dist(c,e);if(++work>100000)throw Error('Path measurement capacity exceeded');if(hi-lo<=tol||depth>=20){lower+=lo;upper+=hi;return;}const x=mid(a,b),y=mid(b,c),z=mid(c,e),u=mid(x,y),w=mid(y,z),m=mid(u,w);segment(a,x,u,m,tol/2,depth+1);segment(m,w,z,e,tol/2,depth+1);};if(v.cubic){for(let i=0;i+3<p.length;i+=3)segment(p[i],p[i+1],p[i+2],p[i+3],tolerance/((p.length-1)/3),0);}else{for(let i=1;i<p.length;i++)lower+=dist(p[i-1],p[i]);if(v.closed)lower+=dist(p[p.length-1],p[0]);upper=lower;}return {length:(lower+upper)/2,lower,upper,errorBound:(upper-lower)/2,closed:v.closed,segments:s.glyph!.length};
+}
