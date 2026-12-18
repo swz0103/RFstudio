@@ -131,13 +131,35 @@ export function peakRelativeBandwidth(points:readonly Point[],lo:number,hi:numbe
 /** Piecewise-linear upper/lower masks on unequal increasing grids. A result
  * can pass only when the entire requested interval is observed and in bounds.
  * A gap in any of the three curves is not counted as a passing interval. */
+export type MaskState='pass'|'below'|'above'|'unobserved';
 export function curveLimitMask(signal:readonly Point[],lower:readonly Point[],upper:readonly Point[],lo:number,hi:number){
  if(signal.length+lower.length+upper.length>400000)throw Error('Mask exceeds capacity');
- const envelope=curveMath(upper,lower,'sub'),bounds=intervalCurveStats(envelope,lo,hi);
- if(bounds.min<0)throw Error('Upper mask crosses below lower mask');
- const above=curveMath(signal,lower,'sub'),below=curveMath(upper,signal,'sub');
- const q=simultaneousThresholdIntervals(above,below,lo,hi,{level:0,direction:'above'},{level:0,direction:'above'});
- // Topological coverage, rather than a rounded percentage, controls the gate.
- const complete=q.intervals.length===1&&q.intervals[0].start===lo&&q.intervals[0].end===hi;
- return {...q,accepted:complete,unobservedWidth:Math.max(0,hi-lo-q.covered),violatedWidth:Math.max(0,q.covered-q.matched)};
+ if(![lo,hi,hi-lo].every(Number.isFinite)||hi<=lo)throw Error('Invalid mask range');
+ const curves=[signal,lower,upper];curves.forEach(validateX);
+ // Build a single knot grid including both analysis endpoints. A knot from
+ // ANY curve subdivides the piecewise-linear interval; gaps are never bridged.
+ const grid=[...new Set([lo,hi,...curves.flatMap(p=>p.filter(v=>v.x>lo&&v.x<hi).map(v=>v.x))])].sort((a,b)=>a-b);
+ const next=[0,0,0];
+ const rows=grid.map(x=>{
+  const y=curves.map((p,i)=>{while(next[i]<p.length&&p[next[i]].x<=x)next[i]++;return valueAt(p,x,next[i],linear);});
+  const [signal,lower,upper]=y;
+  if(Number.isFinite(lower)&&Number.isFinite(upper)&&upper<lower)throw Error('Upper mask crosses below lower mask');
+  const finite=y.every(Number.isFinite),down=finite?signal-lower:NaN,up=finite?upper-signal:NaN;
+  if(finite&&![down,up].every(Number.isFinite))throw Error('Mask margin exceeds numerical range');
+  return {x,signal,lower,upper,down,up,margin:finite?Math.min(down,up):NaN};
+ });
+ const spans:{start:number;end:number;width:number;state:MaskState}[]=[];
+ const add=(start:number,end:number,state:MaskState)=>{if(end<=start)return;const last=spans[spans.length-1];if(last&&last.end===start&&last.state===state){last.end=end;last.width=end-last.start;}else spans.push({start,end,width:end-start,state});};
+ for(let i=1;i<rows.length;i++){
+  const a=rows[i-1],b=rows[i];if(!Number.isFinite(a.margin)||!Number.isFinite(b.margin)){add(a.x,b.x,'unobserved');continue;}
+  const cuts=[0,1];for(const [p,q] of [[a.down,b.down],[a.up,b.up]])if((p<0)!==(q<0)&&p!==q)cuts.push(Math.max(0,Math.min(1,crossingFraction(p,q))));
+  cuts.sort((x,y)=>x-y);
+  for(let j=1;j<cuts.length;j++){const t=(cuts[j-1]+cuts[j])/2,state:MaskState=linear(a.down,b.down,t)<0?'below':linear(a.up,b.up,t)<0?'above':'pass';add(cuts[j-1]===0?a.x:coordinate(a.x,b.x,cuts[j-1]),cuts[j]===1?b.x:coordinate(a.x,b.x,cuts[j]),state);}
+ }
+ const widths:Record<MaskState,number>={pass:0,below:0,above:0,unobserved:0};for(const s of spans)widths[s.state]+=s.width;
+ const covered=widths.pass+widths.below+widths.above,matched=widths.pass;
+ const intervals=spans.filter(v=>v.state==='pass').map(({start,end,width})=>({start,end,width}));
+ const worst=rows.reduce<typeof rows[number]|null>((a,b)=>Number.isFinite(b.margin)&&(!a||b.margin<a.margin)?b:a,null);
+ const accepted=spans.length===1&&spans[0].state==='pass'&&rows.every(r=>r.margin>=0);
+ return {intervals,spans,rows,covered,matched,coverage:Math.min(1,covered/(hi-lo)),fraction:covered?Math.min(1,matched/covered):0,accepted,unobservedWidth:widths.unobserved,violatedWidth:widths.below+widths.above,belowWidth:widths.below,aboveWidth:widths.above,worst};
 }
