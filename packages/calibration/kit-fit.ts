@@ -228,3 +228,14 @@ export function kitFailureBands(q:Pick<ReturnType<typeof fitThruKit>,'rows'|'max
  for(const row of q.rows){if(!Number.isFinite(row.frequencyHz)||row.frequencyHz<=previous||row.observed.length!==count||row.modeled.length!==count)throw Error('Invalid fit diagnostic grid');previous=row.frequencyHz;let peak=0,j=0;for(let i=0;i<count;i++){const e=magnitude(sub(row.observed[i],row.modeled[i]));if(!Number.isFinite(e))throw Error('Invalid model residual');if(e>peak){peak=e;j=i;}}if(peak<=q.maxAllowedError){current=undefined;continue;}failed++;if(!current){current={firstHz:row.frequencyHz,lastHz:row.frequencyHz,points:0,peakError:peak,peakHz:row.frequencyHz,element:names[j]};bands.push(current);}current.lastHz=row.frequencyHz;current.points++;if(peak>current.peakError){current.peakError=peak;current.peakHz=row.frequencyHz;current.element=names[j];}}
  return {bands,failed,passed:q.rows.length-failed,total:q.rows.length};
 }
+
+/** Evaluate a frozen model on a second characterized measurement, without
+ * optimization, extrapolation or treating repeatability as traceable accuracy. */
+export function verifyKitMeasurement(fitted:ReturnType<typeof fitThruKit>,fitSource:string,reference:NetworkView,tolerance:number,evidence:string){
+ if(!fitSource||!reference.sourceId||fitSource===reference.sourceId)throw Error('Distinct measurement source required');
+ if(typeof evidence!=='string'||!evidence.trim()||evidence.length>500||/[\x00-\x1f]/.test(evidence))throw Error('Matching standard and reference plane evidence required');
+ if(reference.z0.some(v=>v.re!==fitted.referenceZ0||v.im!==0))throw Error('Reference impedance mismatch');
+ const evaluated=evaluateKitModel(reference,fitted.kind,fitted.offset,fitted.parametersSI,fitted.minHz,fitted.maxHz,tolerance),coverage=evaluated.minHz===fitted.minHz&&evaluated.maxHz===fitted.maxHz;
+ const diagnostics=kitFailureBands(evaluated);if(!Number.isFinite(evaluated.rmsError)||!Number.isFinite(evaluated.maxError))throw Error('Nonfinite model comparison');
+ return {evaluated,diagnostics,coverage,accepted:coverage&&evaluated.accepted,sourceId:reference.sourceId,evidence:evidence.trim(),qualification:'NOT_ESTABLISHED' as const};
+}
