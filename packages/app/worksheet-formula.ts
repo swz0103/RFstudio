@@ -23,3 +23,14 @@ export function worksheetCsv(t:ReturnType<typeof deriveWorksheet>){
  const quote=(s:string)=>'"'+s.replaceAll('"','""')+'"';
  return [t.columns.map(quote).join(','),...t.rows.map(row=>row.map(v=>v==null||!Number.isFinite(v)?'':String(v)).join(','))].join('\r\n')+'\r\n';
 }
+
+export interface CurveFormula {ax:number;ay:number;bx:number;by:number;op:WorksheetOp;grid:'exact'|'linear'}
+/** Evaluate B on the original A frequency/sample grid. Never extrapolate or
+ * bridge missing B values. Linear alignment requires an explicit selection. */
+export function combineWorksheetCurves(t:DatasetView,q:CurveFormula){
+ if(![q.ax,q.ay,q.bx,q.by].every(i=>Number.isSafeInteger(i)&&i>=0&&i<t.columns.length)||q.ax===q.ay||q.bx===q.by||!Object.prototype.hasOwnProperty.call(symbols,q.op)||!['exact','linear'].includes(q.grid))throw Error('無效曲線運算設定');
+ if(!t.rows.length||t.rows.length>200000)throw Error('曲線運算資料量超限');
+ const curve=(x:number,y:number)=>{const a:{x:number;y:number|null}[]=[];for(const row of t.rows){const u=row[x],v=row[y];if(u==null){if(v!=null)throw Error('缺少 X 但存在 Y');continue;}if(!Number.isFinite(u)||a.length&&u<=a[a.length-1].x)throw Error('X 必須嚴格遞增');a.push({x:u,y:v!=null&&Number.isFinite(v)?v:null});}if(!a.length)throw Error('無有效 X');return a;};
+ const a=curve(q.ax,q.ay),b=curve(q.bx,q.by);let j=0,missing=0,exact=0,interpolated=0;const rows=a.map(p=>{while(j+1<b.length&&b[j+1].x<=p.x)j++;const lo=b[j],hi=b[j+1];let value:number|null=null;if(lo.x===p.x){value=lo.y;if(value!==null)exact++;}else if(q.grid==='linear'&&hi&&lo.x<p.x&&p.x<hi.x&&lo.y!==null&&hi.y!==null){const f=(p.x-lo.x)/(hi.x-lo.x);const v=(1-f)*lo.y+f*hi.y;if(Number.isFinite(v)){value=v;interpolated++;}}let z:number|null=null;if(p.y!==null&&value!==null&&!(q.op==='div'&&value===0)){const v=q.op==='add'?p.y+value:q.op==='sub'?p.y-value:q.op==='mul'?p.y*value:p.y/value;if(Number.isFinite(v))z=v;}if(z===null)missing++;return [p.x,p.y,value,z];});
+ return {columns:[t.columns[q.ax],t.columns[q.ay]+' (A)',t.columns[q.by]+' (B aligned)', 'A '+symbols[q.op]+' B'],rows,missing,exact,interpolated};
+}
