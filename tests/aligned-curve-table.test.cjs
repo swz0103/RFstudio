@@ -173,6 +173,19 @@ test('frequency weighted power average of public measured W-band line matches in
  const gap=bandPowerAverage([{x:1,y:0},{x:2,y:0},{x:3,y:NaN},{x:4,y:-10},{x:5,y:-10}],1,5);assert.equal(gap.complete,false);assert.equal(gap.coverage,.5);assert.ok(Math.abs(gap.linearPowerRatio-.55)<1e-12);
 });
 
+test('complex match compares measured W-band line S21 against independently computed complex, amplitude and phase differences',()=>{
+ const fs=require('node:fs'),path=require('node:path'),{parseTouchstone}=require('../build/packages/parsers/touchstone'),{sampleScattering}=require('../build/packages/rf-core/network-matrix'),{complexMatchComparison}=require('../build/packages/analysis/complex-comparison');
+ const read=name=>({...parseTouchstone(name,fs.readFileSync(path.join(__dirname,'fixtures/public-skrf-trl',name),'utf8')),sourceId:name});
+ const a=read('line.s2p'),b=read('mismatched line.s2p'),q=complexMatchComparison(a,b,1,0,80e9,100e9,{complex:.2,amplitudeDb:1,phaseDeg:30});let max=0,mean=0,amp=0,phase=0,count=0;
+ for(let i=0;i<a.freqHz.length;i++){const f=a.freqHz[i];if(f<80e9||f>100e9)continue;const x=sampleScattering(a,i).value[1][0],y=sampleScattering(b,i).value[1][0],d=Math.hypot(x.re-y.re,x.im-y.im),ap=10*Math.log10((x.re*x.re+x.im*x.im)/(y.re*y.re+y.im*y.im)),ph=Math.atan2(x.im*y.re-x.re*y.im,x.re*y.re+x.im*y.im)*180/Math.PI;
+  const r=q.rows[count++];assert.equal(r.frequencyHz,f);assert.ok(Math.abs(r.complexDelta-d)<1e-12&&Math.abs(r.amplitudeDeltaDb-ap)<1e-10&&Math.abs(r.phaseDeltaDeg-ph)<1e-10);max=Math.max(max,d);amp=Math.max(amp,Math.abs(ap));phase=Math.max(phase,Math.abs(ph));mean+=d*d;
+ }
+ assert.equal(q.complete,true);assert.equal(q.valid,count);assert.equal(q.verdict,'FAIL');assert.ok(Math.abs(q.maxComplex-max)<1e-12&&Math.abs(q.maxAmplitudeDb-amp)<1e-10&&Math.abs(q.maxPhaseDeg-phase)<1e-10&&Math.abs(q.rmsComplex-Math.sqrt(mean/count))<1e-12);
+ const sparse={...b,freqHz:b.freqHz.slice(1),data:b.data.slice(8),mask:b.mask.slice(4)};
+ const missing=complexMatchComparison(a,sparse,1,0,a.freqHz[0],a.freqHz.at(-1),{complex:10,amplitudeDb:100,phaseDeg:180});assert.equal(missing.verdict,'INCOMPLETE');assert.equal(missing.rows[0].status,'missing');
+ console.log('Measured complex match',JSON.stringify({points:q.valid,max:q.maxComplex,rms:q.rmsComplex,amplitudeDb:q.maxAmplitudeDb,phaseDeg:q.maxPhaseDeg,passed:q.passed}));
+});
+
  test('band power segment dB remains finite across extreme dynamic range',()=>{
  const {bandPowerAverage}=require('../build/packages/analysis/curve-operations.js');
  const q=bandPowerAverage([{x:0,y:0},{x:1,y:0},{x:2,y:NaN},{x:3,y:-4000},{x:4,y:-4000}],0,4);
