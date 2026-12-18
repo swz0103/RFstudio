@@ -219,3 +219,12 @@ export function restoreMatureKitFit(n:NetworkView,raw:unknown){
  const accepted=!automatic&&q.accepted&&numerical;
  return {report:{...result,accepted},evidence:{engine:q.engine,fitObjective:objective,minimax:q.minimax??null,scipy:q.scipy,skrf:q.skrf,sourceSha256:q.source_sha256,characterizationEvidence:q.characterization_evidence,referencePlaneEvidence:q.reference_plane_evidence,fixedOffsetEvidence:q.fixed_offset_evidence??null,reflectionOffsetFitEvidence:q.reflection_offset_fit_evidence??null,offsetFitMode:q.offset_fit_mode??'fixed',rank,count,rcond,rejectionReasons,trainMax,holdoutMax,selectionMax:three?selectionMax:null,partitionPolicy:partition,automaticCandidate:automatic,candidateFitAccepted:automatic?q.candidate_fit_accepted===true:null,maxModelDelta,scope:'Local solver report metadata is user supplied; original data and model revalidated; not physical qualification'}};
 }
+
+/** Contiguous runs of failing measured samples; never imply interpolated band edges. */
+export function kitFailureBands(q:Pick<ReturnType<typeof fitThruKit>,'rows'|'maxAllowedError'>){
+ if(!Number.isFinite(q.maxAllowedError)||q.maxAllowedError<=0||!q.rows.length)throw Error('Invalid fit diagnostics');
+ const count=q.rows[0].observed.length;if(![1,4].includes(count))throw Error('Invalid fit matrix');const names=count===1?['S11']:['S11','S12','S21','S22'];
+ const bands:{firstHz:number;lastHz:number;points:number;peakError:number;peakHz:number;element:string}[]=[];let current:typeof bands[number]|undefined,failed=0,previous=-Infinity;
+ for(const row of q.rows){if(!Number.isFinite(row.frequencyHz)||row.frequencyHz<=previous||row.observed.length!==count||row.modeled.length!==count)throw Error('Invalid fit diagnostic grid');previous=row.frequencyHz;let peak=0,j=0;for(let i=0;i<count;i++){const e=magnitude(sub(row.observed[i],row.modeled[i]));if(!Number.isFinite(e))throw Error('Invalid model residual');if(e>peak){peak=e;j=i;}}if(peak<=q.maxAllowedError){current=undefined;continue;}failed++;if(!current){current={firstHz:row.frequencyHz,lastHz:row.frequencyHz,points:0,peakError:peak,peakHz:row.frequencyHz,element:names[j]};bands.push(current);}current.lastHz=row.frequencyHz;current.points++;if(peak>current.peakError){current.peakError=peak;current.peakHz=row.frequencyHz;current.element=names[j];}}
+ return {bands,failed,passed:q.rows.length-failed,total:q.rows.length};
+}
