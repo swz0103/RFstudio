@@ -22,6 +22,17 @@ with sync_playwright() as pw:
  ops=chart.locator('details').filter(has=page.locator('summary',has_text='數據操作與匯出'))
  ops.locator('summary').click()
  ops.get_by_label('曲線 A').select_option(index=0)
+ # UI and CSV schema only; actual measured extrema are checked separately in unit tests.
+ filt=ops.locator('fieldset').filter(has=page.locator('legend',has_text='濾波器通帶／阻帶規格'))
+ for label,value in [('通帶起始 X','2'),('通帶結束 X','4'),('第一阻帶起始 X','1'),('第一阻帶結束 X','1.5'),('第二阻帶起始 X（選填）','4.5'),('第二阻帶結束 X（選填）','5'),('通帶最低 dB','-0.1'),('通帶最大漣波 dB','2.1'),('阻帶最高 dB','-0.9')]:
+  filt.get_by_label(label,exact=True).fill(value)
+ filt.get_by_role('button',name='分析濾波器規格').click()
+ assert 'PASS' in filt.locator('output p').inner_text(),filt.locator('output').inner_text()
+ with page.expect_download() as e:filt.get_by_role('button',name='匯出濾波器規格 CSV').click()
+ bands=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))[1:]
+ assert len(bands)==3 and all(row[-1]=='1' for row in bands)
+ filt.get_by_label('第一阻帶起始 X',exact=True).fill('0.5');filt.get_by_role('button',name='分析濾波器規格').click()
+ assert 'INCOMPLETE' in filt.locator('output p').inner_text(),filt.locator('output').inner_text()
  ops.get_by_label('規格下限曲線').select_option(index=1);ops.get_by_label('規格上限曲線').select_option(index=2)
  ops.get_by_placeholder('遮罩起點 X').fill('1');ops.get_by_placeholder('遮罩終點 X').fill('5')
  ops.get_by_role('button',name='三曲線規格遮罩分析').click()

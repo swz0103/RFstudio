@@ -99,3 +99,24 @@ test('continuous ensemble bandwidth on public measured TRL traces follows indepe
  const q=ensembleRepeatabilityBandwidth(pts,a[0].x,a.at(-1).x,tolerance);
  assert.ok(Math.abs(q.passWidth-pass)<1e-9);assert.equal(q.unobservedWidth,0);assert.ok(Math.abs(q.passWidth+q.failWidth-(a.at(-1).x-a[0].x))<1e-9);
 });
+
+test('filter band compliance distinguishes failure, incomplete and equality at limits (logic only)',()=>{
+ const {filterBandCompliance}=require('../build/packages/analysis/curve-operations.js'),p=(x,y)=>({x,y});
+ const pts=[p(0,-30),p(1,-20),p(2,-2),p(3,-1),p(4,-2),p(5,-20),p(6,-30)],lim={minimumPassDb:-2,maximumRippleDb:1,maximumStopDb:-20},pass={start:2,end:4},stops=[{start:0,end:1},{start:5,end:6}];
+ const q=filterBandCompliance(pts,pass,stops,lim);assert.equal(q.verdict,'PASS');assert.equal(q.bands[0].rippleDb,1);assert.equal(q.bands[1].violatedWidth,0);
+ assert.equal(filterBandCompliance(pts,pass,stops,{...lim,maximumRippleDb:.5}).verdict,'FAIL');
+ assert.equal(filterBandCompliance(pts,pass,[{start:-1,end:1}],lim).verdict,'INCOMPLETE');
+ assert.equal(filterBandCompliance(pts,pass,[{start:10,end:12}],lim).bands[1].minDb,null);
+ const gap=pts.map(v=>v.x===3?p(3,NaN):v);assert.equal(filterBandCompliance(gap,pass,stops,lim).verdict,'INCOMPLETE');
+ assert.throws(()=>filterBandCompliance(pts,pass,[{start:3,end:5}],lim),/overlap/);
+ const clipped=filterBandCompliance(pts,pass,[{start:0,end:1.5}],lim);assert.equal(clipped.verdict,'FAIL');assert.ok(Math.abs(clipped.bands[1].violatedWidth-.5)<1e-12);
+});
+test('multi-band extrema and limit crossings agree with independent calculation on public measured mismatched line S21 (not a filter qualification)',()=>{
+ const fs=require('node:fs'),path=require('node:path'),{parseTouchstone}=require('../build/packages/parsers/touchstone'),{sampleScattering}=require('../build/packages/rf-core/network-matrix'),{filterBandCompliance}=require('../build/packages/analysis/curve-operations.js');
+ const n=parseTouchstone('mismatched line.s2p',fs.readFileSync(path.join(__dirname,'fixtures/public-skrf-trl/mismatched line.s2p'),'utf8'));
+ const points=Array.from(n.freqHz,(x,i)=>{const s=sampleScattering(n,i).value[1][0];return {x:x/1e9,y:20*Math.log10(Math.hypot(s.re,s.im))}}),N=points.length,idx=[0,Math.floor(N/4),Math.floor(N/3),Math.floor(2*N/3),Math.floor(3*N/4),N-1],ranges=[[idx[2],idx[3]],[idx[0],idx[1]],[idx[4],idx[5]]],band=([i,j])=>({start:points[i].x,end:points[j].x}),lims={minimumPassDb:-1,maximumRippleDb:1,maximumStopDb:-2};
+ const q=filterBandCompliance(points,band(ranges[0]),ranges.slice(1).map(band),lims);
+ for(const [k,[i,j]] of ranges.entries()){const arr=points.slice(i,j+1),y=arr.map(p=>p.y),b=q.bands[k],level=k===0?lims.minimumPassDb:lims.maximumStopDb;assert.equal(b.minDb,Math.min(...y));assert.equal(b.maxDb,Math.max(...y));assert.equal(b.coverage,1);let expected=0;
+  for(let m=1;m<arr.length;m++){const a=arr[m-1],z=arr[m],v=k===0?level-a.y:a.y-level,w=k===0?level-z.y:z.y-level,dx=z.x-a.x;if(v>0&&w>0)expected+=dx;else if((v>0)!==(w>0))expected+=dx*Math.max(v,w)/Math.abs(v-w);}
+  assert.ok(Math.abs(expected-b.violatedWidth)<1e-9);assert.ok(b.violatedWidth>0&&b.violatedWidth<b.end-b.start);}
+});

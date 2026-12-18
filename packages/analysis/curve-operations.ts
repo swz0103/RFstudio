@@ -245,3 +245,33 @@ export function ensembleRepeatabilityBandwidth(curves:readonly (readonly Point[]
  const widths:Record<State,number>={pass:0,fail:0,unobserved:0};for(const s of spans)widths[s.state]+=s.width;
  return {spans,passWidth:widths.pass,failWidth:widths.fail,unobservedWidth:widths.unobserved,coverage:Math.min(1,(widths.pass+widths.fail)/(hi-lo)),worst:worst as {x:number;spread:number}|null,accepted:spans.length===1&&spans[0].state==='pass',scope:'all selected piecewise-linear displayed curves, no extrapolation or missing-gap bridge'};
 }
+
+
+/** Multi-band filter compliance on a dB transmission curve.
+ * Report observed extrema and violating widths, not extrapolated performance.
+ * An incompletely observed band can never pass. A visible failure remains
+ * a failure even when part of the band is unobserved. */
+export interface FilterBand{start:number;end:number}
+export function filterBandCompliance(points:readonly Point[],passband:FilterBand,stopbands:readonly FilterBand[],limits:{minimumPassDb:number;maximumRippleDb:number;maximumStopDb:number}){
+ validateX(points);
+ const bands=[passband,...stopbands],{minimumPassDb,maximumRippleDb,maximumStopDb}=limits;
+ if(points.length>400000||stopbands.length<1||stopbands.length>2||bands.some(b=>![b.start,b.end,b.end-b.start].every(Number.isFinite)||b.start>=b.end)||![minimumPassDb,maximumRippleDb,maximumStopDb].every(Number.isFinite)||maximumRippleDb<0||maximumStopDb>=minimumPassDb)throw Error('Invalid filter band or limit');
+ const sorted=[...bands].sort((a,b)=>a.start-b.start);
+ if(sorted.some((b,i)=>i>0&&b.start<sorted[i-1].end))throw Error('Filter bands overlap');
+ const evaluate=(band:FilterBand,role:'pass'|'stop')=>{
+  const width=band.end-band.start,threshold=role==='pass'?minimumPassDb:maximumStopDb,runs:FilterBand[]=[];
+  let min=Infinity,max=-Infinity,covered=0;
+  for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],x=Math.max(a.x,band.start),y=Math.min(b.x,band.end);if(y<=x||!Number.isFinite(a.y)||!Number.isFinite(b.y))continue;
+   const l=linear(a.y,b.y,fraction(x,a.x,b.x)),h=linear(a.y,b.y,fraction(y,a.x,b.x));
+   min=Math.min(min,l,h);max=Math.max(max,l,h);covered+=y-x;const last=runs.at(-1);if(last&&last.end===x)last.end=y;else runs.push({start:x,end:y});
+  }
+  const complete=runs.length===1&&runs[0].start===band.start&&runs[0].end===band.end;
+  const observed=covered>0,ripple=observed?max-min:null;
+  if(ripple!==null&&!Number.isFinite(ripple))throw Error('Filter extrema overflow');
+  const violations=observed?thresholdIntervals(points,band.start,band.end,threshold,role==='pass'?'below':'above',true):null;
+  const failed=observed&&(role==='pass'?(min<minimumPassDb||ripple!>maximumRippleDb):max>maximumStopDb);
+  return {...band,role,minDb:observed?min:null,maxDb:observed?max:null,rippleDb:role==='pass'?ripple:null,thresholdDb:threshold,coverage:Math.min(1,covered/width),unobservedWidth:complete?0:Math.max(0,width-covered),violatedWidth:violations?.matched??0,violationIntervals:violations?.intervals??[],complete,verdict:failed?'FAIL' as const:complete?'PASS' as const:'INCOMPLETE' as const};
+ };
+ const rows=[evaluate(passband,'pass'),...stopbands.map(b=>evaluate(b,'stop'))];
+ return {bands:rows,limits:{...limits},verdict:rows.some(b=>b.verdict==='FAIL')?'FAIL' as const:rows.every(b=>b.verdict==='PASS')?'PASS' as const:'INCOMPLETE' as const};
+}
