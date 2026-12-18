@@ -1264,3 +1264,21 @@ test('directed connectivity traverses RF branches and cycles, respects hidden cu
  assert.deepEqual(connectedSelection(d,['split'],'both'),['input','split','top','bottom','loop','groupmate']);
  assert.deepEqual(connectedSelection(d,['after'],'both'),['after']);assert.throws(()=>connectedSelection(d,['hidden'],'both'),/visible/);
 });
+
+
+test('transparent connector does not intercept visible connector and survives undo and reopen',()=>{
+ const {hitWire}=require('../build/packages/rf-visio/interaction.js');
+ const {styleWire}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();
+ for(const [id,x] of [['a',10],['b',100],['c',10],['e',100]])d=addShape(d,{id,kind:'filter',x,y:20,width:20,height:20,label:id});
+ d=connect(d,{id:'lower',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
+ d=connect(d,{id:'upper',from:{shapeId:'c',portId:'out'},to:{shapeId:'e',portId:'in'}});
+ const p={x:65,y:30};
+ assert.equal(hitWire(d,p,2),'upper');
+ const n=styleWire(d,'upper',{opacity:0});
+ assert.equal(hitWire(n,p,2),'lower');
+ assert.equal(hitWire(parseDrawing(JSON.stringify(n)),p,2),'lower');
+ assert.equal(hitWire(undo(apply(history(d),n)).present,p,2),'upper');
+ assert.equal(hitWire(styleWire(n,'lower',{opacity:0}),p,2),null);
+ assert.equal(hitWire(styleWire(n,'upper',{opacity:.1}),p,2),'upper');
+});
