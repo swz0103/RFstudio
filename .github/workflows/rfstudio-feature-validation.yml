@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - 'feature/rfstudio-*'
+      - refactor/scientific-plotting
   workflow_dispatch:
 permissions:
   contents: read
