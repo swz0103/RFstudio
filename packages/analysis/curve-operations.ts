@@ -127,3 +127,17 @@ export function peakRelativeBandwidth(points:readonly Point[],lo:number,hi:numbe
  const runs:{start:number;end:number}[]=[];let peak:Point|undefined,covered=0;for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],x=Math.max(lo,a.x),y=Math.min(hi,b.x);if(y<=x||!Number.isFinite(a.y)||!Number.isFinite(b.y))continue;const l=linear(a.y,b.y,fraction(x,a.x,b.x)),h=linear(a.y,b.y,fraction(y,a.x,b.x));if(!peak||l>peak.y)peak={x,y:l};if(h>peak.y)peak={x:y,y:h};const last=runs[runs.length-1];if(last&&last.end===x)last.end=y;else runs.push({start:x,end:y});covered+=y-x;}
  if(!peak||!covered)throw Error('No finite bandwidth intervals');const level=peak.y-dropDb;if(!Number.isFinite(level)||level===peak.y)throw Error('Unrepresentable relative threshold');const threshold=thresholdIntervals(points,lo,hi,level,'above');let run=0;const bands=threshold.intervals.map(b=>{while(run+1<runs.length&&runs[run].end<=b.start)run++;const valid=runs[run],leftBounded=b.start>valid.start,rightBounded=b.end<valid.end,center=trapezoidMean(b.start,b.end),complete=leftBounded&&rightBounded;return {...b,center,leftBounded,rightBounded,complete,containsPeak:b.start<=peak!.x&&peak!.x<=b.end,q:complete&&b.start>0?center/b.width:null};});return {peak,level,dropDb,bands,totalWidth:threshold.matched,coverage:Math.min(1,covered/(hi-lo)),completeCoverage:runs.length===1&&runs[0].start===lo&&runs[0].end===hi};
 }
+
+/** Piecewise-linear upper/lower masks on unequal increasing grids. A result
+ * can pass only when the entire requested interval is observed and in bounds.
+ * A gap in any of the three curves is not counted as a passing interval. */
+export function curveLimitMask(signal:readonly Point[],lower:readonly Point[],upper:readonly Point[],lo:number,hi:number){
+ if(signal.length+lower.length+upper.length>400000)throw Error('Mask exceeds capacity');
+ const envelope=curveMath(upper,lower,'sub'),bounds=intervalCurveStats(envelope,lo,hi);
+ if(bounds.min<0)throw Error('Upper mask crosses below lower mask');
+ const above=curveMath(signal,lower,'sub'),below=curveMath(upper,signal,'sub');
+ const q=simultaneousThresholdIntervals(above,below,lo,hi,{level:0,direction:'above'},{level:0,direction:'above'});
+ // Topological coverage, rather than a rounded percentage, controls the gate.
+ const complete=q.intervals.length===1&&q.intervals[0].start===lo&&q.intervals[0].end===hi;
+ return {...q,accepted:complete,unobservedWidth:Math.max(0,hi-lo-q.covered),violatedWidth:Math.max(0,q.covered-q.matched)};
+}
