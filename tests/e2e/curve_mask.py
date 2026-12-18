@@ -41,7 +41,7 @@ with sync_playwright() as pw:
  chart=page.locator('.plot-card');outer=chart.get_by_text('數據操作與匯出',exact=True)
  if outer.locator('..').get_attribute('open') is None:outer.click()
  ensemble=chart.get_by_text('多曲線統計包絡',exact=True).locator('..')
- ensemble.locator('summary').click();ensemble.get_by_label('統計曲線（多選）').select_option(index=[0,1,2])
+ ensemble.get_by_label('統計曲線（多選）').select_option(index=[0,1,2])
  ensemble.get_by_placeholder('統計起點 X').fill('1');ensemble.get_by_placeholder('統計終點 X').fill('5')
  def ensemble_csv():
   ensemble.get_by_role('button',name='計算統計包絡').click()

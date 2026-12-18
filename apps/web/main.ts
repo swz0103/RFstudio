@@ -314,7 +314,7 @@ function operationPanel(p:Plot,curves:Curve[]){
    }),result,btn('匯出遮罩結果 CSV',()=>{if(!maskCsv)throw Error('請先執行規格遮罩分析');download(new Blob(['\ufeff',maskCsv],{type:'text/csv;charset=utf-8'}),'curve-limit-mask.csv');}),btn('建立遮罩裕量工作表',()=>{if(!maskDataCsv)throw Error('請先執行規格遮罩分析');if(maskDataCsv.length>40_000_000)throw Error('結果過大');if(transaction.busy)return;const csv=maskDataCsv;void workspaceTask(async()=>{await load('mask-margin-'+uid()+'.csv',new TextEncoder().encode(csv).buffer);});}));
   }
   if(p.kind==='xy'&&curves.length>=2){
-   const ensemble=document.createElement('details'),heading=document.createElement('summary');heading.textContent='多曲線統計包絡';ensemble.append(heading);
+   const ensemble=document.createElement('fieldset'),heading=document.createElement('legend');heading.textContent='多曲線統計包絡';ensemble.append(heading);
    const controls=document.createElement('div');controls.className='plot-controls';ensemble.append(controls);
    const runs=document.createElement('select');runs.multiple=true;runs.size=Math.min(6,curves.length);runs.setAttribute('aria-label','統計曲線（多選）');for(const c of curves)option(runs,c.id,c.name);
    const policy=document.createElement('select');policy.setAttribute('aria-label','統計頻率網格');option(policy,'exact','精確共點（不插值）');option(policy,'linear','線性插值（不跨缺值、不外推）');
