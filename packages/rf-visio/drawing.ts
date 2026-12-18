@@ -389,14 +389,26 @@ export function placeSelection(d:Drawing,ids:readonly string[],anchor:SelectionA
  }),connectors:d.connectors.map(w=>set.has(w.from.shapeId)&&set.has(w.to.shapeId)&&w.bends!==undefined?{...w,bends:validateBends(w.bends.map(p=>({x:p.x+dx,y:p.y+dy})))}:w)};
  assertLockedUnchanged(d,next);return next;
 }
+/** Uniform resize about a fixed document pivot. Scale internal manual wire
+ * routes with port geometry, but retain external routes and visual styles. */
 export function scaleSelection(d:Drawing,ids:readonly string[],scale:number,anchor:{x:number;y:number}=selectionBounds(d,ids)):Drawing{
- if(!Number.isFinite(scale)||scale<=0||![anchor.x,anchor.y].every(Number.isFinite))throw Error("Invalid scale");
- const set=new Set(expandGroups(d,ids));if(!set.size)throw Error("Empty selection");
- return {...d,shapes:d.shapes.map(s=>{if(!set.has(s.id))return s;const x=anchor.x+(s.x-anchor.x)*scale,y=anchor.y+(s.y-anchor.y)*scale,width=s.width*scale,height=s.height*scale;if(![x,y,width,height,x+width,y+height].every(Number.isFinite)||width<.01||height<.01)throw Error("Invalid scaled geometry");return {...s,x,y,width,height};})};
+ if(!ids.length||ids.some(id=>!d.shapes.some(s=>s.id===id))||!Number.isFinite(scale)||scale<=0||![anchor.x,anchor.y].every(Number.isFinite))throw Error("Invalid scale");
+ if(scale===1)return d;
+ const set=new Set(expandGroups(d,ids)),point=(p:{x:number;y:number})=>({x:anchor.x+(p.x-anchor.x)*scale,y:anchor.y+(p.y-anchor.y)*scale});
+ const next={...d,shapes:d.shapes.map(s=>{if(!set.has(s.id))return s;const {x,y}=point(s),width=s.width*scale,height=s.height*scale;if(![x,y,width,height,x+width,y+height].every(Number.isFinite)||width<.01||height<.01)throw Error("Invalid scaled geometry");return {...s,x,y,width,height};}),
+ connectors:d.connectors.map(w=>set.has(w.from.shapeId)&&set.has(w.to.shapeId)&&w.bends!==undefined?{...w,bends:validateBends(w.bends.map(point))}:w)};
+ assertLockedUnchanged(d,next);return next;
 }
-export function mirrorSelection(d:Drawing,ids:readonly string[],axis:"x"|"y"):Drawing{
- const set=new Set(expandGroups(d,ids)),b=selectionBounds(d,ids);
- return {...d,shapes:d.shapes.map(s=>!set.has(s.id)?s:axis==="x"?{...s,x:2*b.x+b.width-s.x-s.width,rotation:-(s.rotation??0),flipX:!s.flipX}:{...s,y:2*b.y+b.height-s.y-s.height,rotation:-(s.rotation??0),flipY:!s.flipY})};
+/** Mirror around an explicit vertical (x) or horizontal (y) document axis.
+ * A reflected port and its internal bends use the same global transformation. */
+export function mirrorSelection(d:Drawing,ids:readonly string[],axis:"x"|"y",coordinate?:number):Drawing{
+ if(!['x','y'].includes(axis)||!ids.length||ids.some(id=>!d.shapes.some(s=>s.id===id)))throw Error("Invalid mirror selection");
+ const set=new Set(expandGroups(d,ids)),b=selectionBounds(d,ids),v=coordinate??(axis==='x'?b.x+b.width/2:b.y+b.height/2);
+ if(!Number.isFinite(v))throw Error("Invalid mirror axis");
+ const point=(p:{x:number;y:number})=>axis==='x'?{x:2*v-p.x,y:p.y}:{x:p.x,y:2*v-p.y};
+ const next={...d,shapes:d.shapes.map(s=>{if(!set.has(s.id))return s;const p=point({x:s.x+s.width/2,y:s.y+s.height/2}),x=p.x-s.width/2,y=p.y-s.height/2;if(![x,y,x+s.width,y+s.height].every(Number.isFinite))throw Error("Invalid mirrored geometry");return {...s,x,y,rotation:-(s.rotation??0),...(axis==='x'?{flipX:!s.flipX}:{flipY:!s.flipY})};}),
+ connectors:d.connectors.map(w=>set.has(w.from.shapeId)&&set.has(w.to.shapeId)&&w.bends!==undefined?{...w,bends:validateBends(w.bends.map(point))}:w)};
+ assertLockedUnchanged(d,next);return next;
 }
 
 export function reorderShapes(d:Drawing,ids:readonly string[],mode:"front"|"back"|"forward"|"backward"):Drawing{
