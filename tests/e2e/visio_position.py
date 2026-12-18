@@ -74,7 +74,7 @@ with sync_playwright() as pw:
  # The last selected shape is the interior, locked distribution anchor.
  fixture={'version':1,'shapes':[dict(id='l',kind='amplifier',x=0,y=20,width=20,height=20,label='L'),dict(id='r',kind='amplifier',x=260,y=20,width=20,height=20,label='R'),dict(id='key',kind='amplifier',x=150,y=20,width=30,height=20,label='Key',locked=True)],'connectors':[]}
  panel.locator('input[type="file"][accept=".rfdiagram"]:not([data-pageimportfile])').set_input_files(dict(name='anchored-distribution.rfdiagram',mimeType='application/json',buffer=json.dumps(fixture).encode()))
- page.wait_for_function("document.querySelector('#rfVisioPanel [data-objects]').textContent.includes('Key')")
+ page.wait_for_function("Array.from(document.querySelectorAll('#rfVisioPanel [data-objects] input')).some(el=>el.value==='Key')")
  anchor_before=save();panel.locator('[data-all]').click()
  panel.locator('[data-alignreference]').check();panel.locator('[data-exactspacing]').fill('20')
  panel.locator('[data-horizontal]').click()
