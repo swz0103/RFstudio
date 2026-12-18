@@ -1,0 +1,41 @@
+name: Public measured SOLT batch browser
+on:
+  push:
+    branches: ['feature/rfstudio-a-*','refactor/scientific-plotting']
+    paths:
+      - 'apps/web/solt-calibration.ts'
+      - 'packages/calibration/**'
+      - 'tests/public-coax-batch-reference.py'
+      - '.github/workflows/public-solt-batch-browser.yml'
+  pull_request:
+    branches: ['refactor/scientific-plotting']
+    paths:
+      - 'apps/web/solt-calibration.ts'
+      - 'packages/calibration/**'
+      - 'tests/public-coax-batch-reference.py'
+      - '.github/workflows/public-solt-batch-browser.yml'
+permissions:
+  contents: read
+jobs:
+  measured-batch-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm ci
+      - run: npm run build
+      - run: python -m pip install scikit-rf==2.0.0 playwright==1.57.0
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/public-coax-batch-reference.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: measured-solt-batch-browser
+          path: public-coax-batch-report.json
+          if-no-files-found: error
