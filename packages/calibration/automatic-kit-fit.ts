@@ -41,3 +41,33 @@ export function fitAutomaticKit(n:NetworkView,kind:KitKind,order:number,min:numb
  }catch(e){alternativeDiagnostic=String(e);}
  return {best,baseline,hintDelayPs:hint,selected,alternativeError,alternativeDiagnostic};
 }
+
+export type AutomaticKitInput={kind:KitKind;network:NetworkView};
+/** One OSL or OSLT extraction transaction. Every fit uses its actual source
+ * points within the common requested band. The exact common frequency count
+ * is reported separately; it is never manufactured by interpolation. */
+export function fitAutomaticKitBatch(inputs:readonly AutomaticKitInput[],requested?:{minHz:number;maxHz:number}){
+ const roles=new Set(inputs.map(v=>v.kind)),ids=new Set(inputs.map(v=>v.network.sourceId));
+ if(inputs.length<3||inputs.length>4||roles.size!==inputs.length||ids.size!==inputs.length||!['open','short','load'].every(k=>roles.has(k as KitKind))||inputs.some(v=>!['open','short','load','thru'].includes(v.kind)))throw Error('需要不同的 Open、Short、Load 標準件；Thru 可選');
+ let minHz=0,maxHz=Infinity,reference:number|undefined,common:Set<number>|undefined;
+ for(const {kind,network:n} of inputs){
+  const p=kind==='thru'?2:1,z=n.z0[0]?.re;
+  if(n.ports!==p||!Number.isFinite(z)||z<=0||n.z0.length!==p||n.z0.some(v=>v.im!==0||v.re!==z)||(reference!==undefined&&z!==reference))throw Error('標準件埠數或參考阻抗不一致');
+  reference=z;
+  const a=n.freqHz.at(0),b=n.freqHz.at(-1);if(a===undefined||b===undefined||!Number.isFinite(a)||!Number.isFinite(b))throw Error('無原始頻帶');
+  minHz=Math.max(minHz,a);maxHz=Math.min(maxHz,b);
+ }
+ if(requested){if(!Number.isFinite(requested.minHz)||!Number.isFinite(requested.maxHz)||requested.minHz<minHz||requested.maxHz>maxHz)throw Error('指定頻帶超過標準件共同範圍');minHz=requested.minHz;maxHz=requested.maxHz;}
+ if(!(maxHz>minHz))throw Error('沒有共同頻帶');
+ for(const {network:n} of inputs){
+  const points=new Set(Array.from(n.freqHz).filter(f=>f>0&&f>=minHz&&f<=maxHz));
+  if(points.size<12)throw Error('每件至少需要 12 個正頻率原始點');
+  common=common===undefined?points:new Set([...common].filter(f=>points.has(f)));
+ }
+ if(!common||common.size<12)throw Error('至少需要 12 個完全相同的原始頻點，不允許插值');
+ const results=inputs.map(({kind,network:n})=>{
+  try{const fit=fitAutomaticKit(n,kind,3,minHz,maxHz,.01);return {kind,sourceId:n.sourceId,fit,diagnostic:null};}
+  catch(e){return {kind,sourceId:n.sourceId,fit:null,diagnostic:String(e)};}
+ });
+ return {minHz,maxHz,commonPoints:common.size,referenceZ0:reference!,tolerance:.01,accepted:results.every(r=>r.fit?.best.accepted===true),results};
+}
