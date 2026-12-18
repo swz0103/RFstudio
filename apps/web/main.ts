@@ -9,7 +9,7 @@ import {renderPlotCards,type PlotRenderActions} from './plot-workspace-renderer'
 import {preparePlotLoad} from '../../packages/app/prepare-plot-load';
 import {stageSourceReplacement} from '../../packages/app/replace-source';
 import {SourceManager} from './source-manager';
-import {sourceLabel,sourceByteLength} from '../../packages/model/source';
+import {sourceLabel,sourceByteLength,sha256} from '../../packages/model/source';
 import {sourceUsage} from '../../packages/app/source-management';
 import {applyOverview,overviewControl} from './overview-layout';
 import {type PlotView} from '../../packages/model/plot-view';
@@ -348,7 +348,11 @@ const plotActions:PlotRenderActions={
  duplicatePlot(plotId){const id=uid();dispatchPlotCommand({type:'duplicate',id:plotId,newId:id},workspace.presentation.plotView===undefined?undefined:id)},
  exportPng(p,curves){void workspaceTask(async()=>{await exportPng(p,curves);status.textContent='已匯出 PNG'})}
 };
-refreshNetworkAnalysis=initNetworkAnalysis({sources:()=>workspace.sources,active:()=>workspace.presentation.view?.sourceId??'',lookup:lookupParsedSource,run:workspaceTask,plotMetrics(id,kind){
+refreshNetworkAnalysis=initNetworkAnalysis({sources:()=>workspace.sources,active:()=>workspace.presentation.view?.sourceId??'',lookup:lookupParsedSource,run:workspaceTask,async importKitModels(files){
+ const items=files.map(f=>{const bytes=new TextEncoder().encode(f.text).buffer;return {name:f.name,size:bytes.byteLength,arrayBuffer:async()=>bytes,bytes};});
+ const ids=await Promise.all(items.map(f=>sha256(f.bytes)));await loadBatch(items);
+ if(ids.some(id=>!workspace.sources.some(s=>s.id===id)||!lookupParsedSource(id)?.net))throw Error('候選模型匯入未完整提交');return ids;
+},plotMetrics(id,kind){
  const s=workspace.sources.find(s=>s.id===id);if(!s||lookupParsedSource(id)?.net?.ports!==2)return false;
  const p:Plot={id:uid(),title:(kind==='gain'?'Gain':'Stability')+' · '+sourceLabel(s),kind:'xy',grid:'z',traces:(kind==='gain'?gainModes:stabilityModes).map((mode,i)=>({id:uid(),sourceId:id,param:'0,0',mode,projectionVersion:2,name:rfModeLabels[mode],color:palette[i%palette.length]})),markers:[]};
  if(!dispatchPlotCommand({type:'add',plot:p},p.id))return false;navigateWorkspace('#plotWorkspace');return true;

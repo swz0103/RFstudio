@@ -8,6 +8,7 @@ import hashlib,io,json,subprocess,tempfile,urllib.request,urllib.parse,zipfile
 from pathlib import Path
 import numpy as np
 import skrf as rf
+from kit_abcd_reference import model
 from calibration_wave_reference import mobius_solve,mobius_correct,wave_fit_thru,wave_correct
 ROOT=Path(__file__).resolve().parents[1]
 REV='0141813e80e4376f3129e9cd9efb169f536cc944'
@@ -67,6 +68,19 @@ with tempfile.TemporaryDirectory() as tmp:
   write_source('Known'+role,known[:,j,None,None])
   for port in range(2):write_source('Measured'+role+'P'+str(port+1),meas[:,j,port,None,None])
  write_source('KnownThru',kt);write_source('MeasuredThru',train);write_source('Dut',duts[0]);write_source('Dut2',duts[1]);assert len(set(ids.values()))==len(ids)
+ # The measured low-band subsets remain original acquisitions on exact
+ # frequencies, independently extracted from the pinned corpus.
+ low=(common>=1e8)&(common<=6e9);freq=common[low];low_paths=[];low_ids={}
+ assert len(freq)>=12
+ def low_source(role,values):
+  values=np.asarray(values)[low];p=values.shape[1];path=Path(tmp)/('low-'+role+'.s'+str(p)+'p')
+  with path.open('w') as stream:
+   stream.write('! Exact low-band subset of pinned external raw data\n# Hz S RI R 50\n')
+   for f,m in zip(freq,values):stream.write(' '.join([format(f,'.17g'),*[format(x,'.17g') for z in m.T.flat for x in [z.real,z.imag]]])+'\n')
+  low_paths.append(str(path));low_ids[role]=hashlib.sha256(path.read_bytes()).hexdigest()
+ for j,role in enumerate(['Short','Load','Open']):
+  for port in range(2):low_source('Measured'+role+'P'+str(port+1),meas[:,j,port,None,None])
+ low_source('MeasuredThru',train);low_source('Dut',duts[0])
  with sync_playwright() as pw:
   browser=pw.chromium.launch(args=['--no-sandbox']);page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
   page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri());page.locator('#file').set_input_files(paths);page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
@@ -81,6 +95,44 @@ with tempfile.TemporaryDirectory() as tmp:
    with page.expect_download() as dl:page.locator('#soltBatchS2p'+str(j)).click()
    f=Path(tmp)/('calibrated-'+str(j)+'.s2p');dl.value.save_as(f);actual=rf.Network(str(f));np.testing.assert_array_equal(actual.f,common);expected=np.array([wave_correct(raw[i],terms[i]) for i in range(len(common))]);np.testing.assert_allclose(actual.s,expected,rtol=1e-8,atol=1e-10);comparison.append(dict(dut_source=ids['Dut' if j==0 else 'Dut2'],points=len(common),max_delta=float(np.max(abs(actual.s-expected))),same_thru_deviation=float(np.max(abs(actual.s-kt)))))
   page.locator('#soltBatchPlot1').click();assert page.locator('#soltPreview').is_visible();page.locator('#soltBatchDuts').select_option([]);assert page.locator('#soltBatchResults tbody').count()==0
+  # One-click transfer of both the original data-based set and the fitted
+  # coefficient set. Explicit shared standards confirmation is required.
+  page.locator('#file').set_input_files(low_paths)
+  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+  for kind,role in [('open','Open'),('short','Short'),('load','Load'),('thru','Thru')]:
+   page.locator('#kitBatch'+kind).select_option(ids['Known'+role])
+  page.locator('#kitBatchKnown').check()
+  page.locator('#kitReuseBothPorts').check();page.locator('#kitTransferPlane').fill('Shared characterized coax standard reference plane; raw acquisitions distinct')
+  page.locator('#kitTransferRaw').click()
+  assert page.locator('#soltKnownOpenP1').input_value()==ids['KnownOpen']
+  assert page.locator('#soltKnownOpenP2').input_value()==ids['KnownOpen']
+  assert page.locator('#soltDut').input_value()==ids['Dut']
+  for role in ['Short','Load','Open']:
+   for port in [1,2]:
+    name='Measured'+role+'P'+str(port);page.locator('#solt'+name).select_option(low_ids[name])
+  for role in ['MeasuredThru','Dut']:page.locator('#solt'+role).select_option(low_ids[role])
+  page.locator('#kitBatchSelectedBand').check();page.locator('#kitBatchMin').fill('0.1');page.locator('#kitBatchMax').fill('6')
+  page.locator('#kitBatchDirect').click();page.wait_for_function("!document.querySelector('#kitBatchExport').disabled",timeout=120000)
+  with page.expect_download() as dl:page.locator('#kitBatchExport').click()
+  fit=json.loads(Path(dl.value.path()).read_text());assert fit['accepted'],fit
+  by_kind={v['kind']:v['summary'] for v in fit['results']}
+  fitted=np.stack([model(by_kind[k],freq)[:,0,0] for k in ['short','load','open']],axis=1)
+  fitted_thru=model(by_kind['thru'],freq)
+  assert not page.locator('#kitTransferModel').is_disabled()
+  page.locator('#kitTransferModel').click()
+  page.wait_for_function("document.querySelector('#soltKitPlane').value.startsWith('候選係數模型') && !document.querySelector('main > .bar').inert",timeout=120000)
+  assert page.locator('#soltKnownOpenP1').input_value()!=ids['KnownOpen']
+  assert page.locator('#soltKnownOpenP1').input_value()==page.locator('#soltKnownOpenP2').input_value()
+  assert page.locator('#soltDut').input_value()==low_ids['Dut'] and page.locator('#soltIsolationMode').input_value()=='explicit-zero'
+  assert page.locator('#soltKitSave').is_disabled()
+  with page.expect_download() as dl:page.locator('#soltS2p').click()
+  dest=Path(tmp)/'model-assisted.s2p';dl.value.save_as(dest);actual=rf.Network(str(dest));np.testing.assert_array_equal(actual.f,freq)
+  measured=meas[low];training=train[low];raw=duts[0][low]
+  fit_terms=[wave_fit_thru(fitted_thru[i],training[i],dict(forward=mobius_solve(fitted[i],measured[i,:,0]),reverse=mobius_solve(fitted[i],measured[i,:,1])),dict(forward=0j,reverse=0j)) for i in range(len(freq))]
+  expected=np.array([wave_correct(raw[i],fit_terms[i]) for i in range(len(freq))]);np.testing.assert_allclose(actual.s,expected,rtol=1e-8,atol=1e-10)
+  model_comparison=dict(points=len(freq),max_delta=float(np.max(abs(actual.s-expected))),same_thru_deviation=float(np.max(abs(actual.s-kt[low]))),raw_characterized_same_thru_deviation=float(np.max(abs(np.array([wave_correct(raw[i],terms[k]) for i,k in enumerate(np.flatnonzero(low))])-kt[low]))),scope='candidate models derived from characterized standard; separate raw repeat holdout; not independent hardware')
+  assert model_comparison['max_delta']<=1e-8
+  print('MODEL_ASSISTED_SOLT '+json.dumps(model_comparison),flush=True)
   assert not errors,errors;browser.close()
- report=dict(revision=REV,files=meta,scope='Two distinct raw Thru acquisitions held out from fit on third acquisition; same physical Thru, zero isolation assumed; independent wave numerical reference, no physical qualification',duts=comparison,points=sum(x['points'] for x in comparison),max_delta=max(x['max_delta'] for x in comparison));assert report['max_delta']<=1e-8
+ report=dict(revision=REV,files=meta,scope='Two distinct raw Thru acquisitions held out from fit on third acquisition; same physical Thru, zero isolation assumed; independent wave numerical reference, no physical qualification',duts=comparison,model_assisted=model_comparison,points=sum(x['points'] for x in comparison),max_delta=max(x['max_delta'] for x in comparison));assert report['max_delta']<=1e-8
  (ROOT/'public-coax-batch-report.json').write_text(json.dumps(report,indent=2,allow_nan=False));print(json.dumps({k:v for k,v in report.items() if k!='files'}),flush=True)

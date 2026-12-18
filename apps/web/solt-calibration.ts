@@ -14,7 +14,7 @@ interface Access {sources:()=>readonly Source[];lookup:(id:string)=>ParsedView|u
 const measuredIds=['soltMeasuredShort','soltMeasuredLoad','soltMeasuredOpen','soltMeasuredThru','soltDut'];
 const separateIds=(kind:'Measured'|'Known')=>['Short','Load','Open'].map(k=>[1,2].map(p=>'solt'+kind+k+'P'+p) as [string,string]);
 const knownIds=['soltKnownShort','soltKnownLoad','soltKnownOpen','soltKnownThru'];
-export function initSoltCalibration(access:Access):()=>void{
+export function initSoltCalibration(access:Access):(()=>void)&{assignKit:(ids:readonly string[],plane:string,model:boolean)=>void}{
  const get=<T extends HTMLElement>(id:string)=>{const e=document.getElementById(id);if(!e)throw Error('SOLT 介面不完整');return e as T;};
  const select=(id:string)=>get<HTMLSelectElement>(id);
  const reflect=select('soltReflectMode'),knownGrid=select('soltKnownGrid'),standard=select('soltStandardMode'),iso=select('soltIsolationMode'),status=get('soltStatus');
@@ -176,7 +176,7 @@ export function initSoltCalibration(access:Access):()=>void{
   for(const id of knownPairs.flat())get(id+'Field').hidden=!sep||standard.value!=='known';
   get('soltKnownGridField').hidden=standard.value!=='known';
   kitPanel.hidden=!sep;
-  kitSave.disabled=!sep||standard.value!=='known'||!['exact','exact-subset'].includes(knownGrid.value)||!kitPlane.value.trim()||kitIds.some(id=>!select(id).value);
+  kitSave.disabled=kitIds.some(id=>access.sources().some(s=>s.id===select(id).value&&s.name.startsWith('CalKit-model-')))||!sep||standard.value!=='known'||!['exact','exact-subset'].includes(knownGrid.value)||!kitPlane.value.trim()||kitIds.some(id=>!select(id).value);
   get('soltIsolationField').hidden=iso.value!=='measured';
   for(const b of buttons)b.disabled=!validMode||(standard.value==='known'&&!['exact','exact-subset'].includes(knownGrid.value))||(sep?standard.value!=='known':!['ideal','known'].includes(standard.value))||!['measured','explicit-zero'].includes(iso.value)||required.some(id=>!select(id).value);
   calculate.disabled=buttons.some(b=>b.disabled);batchRun.disabled=calculate.disabled||!batchSources.selectedOptions.length||batchSources.selectedOptions.length>15;
@@ -197,6 +197,21 @@ export function initSoltCalibration(access:Access):()=>void{
    kitStatus.textContent='已儲存 7 個標準件角色；共通精確頻點 '+q.commonExactPoints+'；非校正資格認證';
   }catch(e){kitStatus.textContent=(e as Error).message;}
  });
+ // Transfer a single characterized OSLT set to BOTH ports only after the
+ // caller has obtained explicit confirmation. Measured inputs and isolation
+ // are never populated or altered here.
+ const assignKit=(ids:readonly string[],plane:string,model:boolean)=>{
+  if(ids.length!==4||new Set(ids).size!==4||!plane.trim())throw Error('需要完整 OSLT 與參考平面');
+  const [o,s,l,t]=ids,ordered=[s,s,l,l,o,o,t],networks=ordered.map(id=>{const n=access.lookup(id)?.net;if(!n)throw Error('標準件已不存在');return n;});
+  const note=(model?'候選係數模型（非原始量測）｜':'原始表徵 SnP｜')+plane.trim();
+  const manifest=createDataBasedKit(networks,'exact-subset',note);
+  if(networks.some((n,i)=>!Array.from(select(kitIds[i]).options).some(option=>option.value===n.sourceId)))throw Error('未載入全部標準件');
+  reflect.value='separate';standard.value='known';knownGrid.value='exact-subset';kitPlane.value=note;
+  for(let i=0;i<kitIds.length;i++)select(kitIds[i]).value=networks[i].sourceId;
+  revision++;cache.clear();invalidatePreview();resetEntries();ready();
+  status.textContent='已套用'+(model?'候選模型':'原始表徵')+'；請自行選擇兩埠原始量測、DUT 與 Isolation 後執行校正。';
+  kitStatus.textContent='已指派 7 角色；共通精確頻點 '+manifest.commonExactPoints+'；物理資格未建立。';
+ };
  kitRestore.onchange=()=>{
   const file=kitRestore.files?.[0];kitRestore.value='';if(!file)return;
   void access.run(async()=>{try{
@@ -261,9 +276,9 @@ export function initSoltCalibration(access:Access):()=>void{
  verifyButton.onclick=()=>void access.run(()=>run('verify'));
  buttons[0].onclick=()=>void access.run(()=>run('csv'));buttons[1].onclick=()=>void access.run(()=>run('s2p'));buttons[2].onclick=()=>void access.run(()=>run('compare'));
  ready();
- return ()=>{
+ return Object.assign(()=>{
   cache.retain(new Set(access.sources().map(s=>s.id)));
   const available=access.sources().filter(s=>[1,2].includes(access.lookup(s.id)?.net?.ports??0)),next=JSON.stringify(available.map(s=>[s.id,sourceLabel(s),access.lookup(s.id)?.net?.ports]));
   if(signature!==next){revision++;invalidatePreview();resetEntries();indirect.refresh();const batchPrior=new Set(Array.from(batchSources.selectedOptions,o=>o.value));batchSources.replaceChildren();for(const n of available.filter(s=>access.lookup(s.id)?.net?.ports===2)){const o=new Option(sourceLabel(n),n.id);o.selected=batchPrior.has(n.id);batchSources.append(o);}for(const [q,p] of [[phase,2],[forward,1],[reverse,1]] as const){const prior=q.value;q.replaceChildren(new Option('請選擇',''));for(const n of available.filter(s=>access.lookup(s.id)?.net?.ports===p))q.append(new Option(sourceLabel(n),n.id));q.value=Array.from(q.options).some(o=>o.value===prior)?prior:'';}const priorRef=verifySource.value;verifySource.replaceChildren(new Option('請選擇',''));for(const n of available.filter(s=>access.lookup(s.id)?.net?.ports===2))verifySource.append(new Option(sourceLabel(n),n.id));verifySource.value=Array.from(verifySource.options).some(o=>o.value===priorRef)?priorRef:'';for(const s of sources){const prior=s.value;s.replaceChildren(new Option('請選擇',''));const compatible=available.filter(n=>access.lookup(n.id)?.net?.ports===(oneIds.includes(s.id)?1:2));for(const n of compatible)s.append(new Option(sourceLabel(n),n.id));s.value=compatible.some(n=>n.id===prior)?prior:'';}signature=next;ready();}
- };
+ },{assignKit});
 }

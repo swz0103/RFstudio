@@ -28,6 +28,7 @@ interface AnalysisAccess {
  sources:()=>readonly Source[];active:()=>string;
  lookup:(id:string)=>ParsedView|undefined;
  run:(task:()=>Promise<void>)=>Promise<void>;
+ importKitModels:(files:readonly {name:string;text:string}[])=>Promise<string[]>;
  plotMetrics:(id:string,kind:'gain'|'stability')=>boolean;
 }
 const fmt=(n:number|null)=>n===null?'—':Number(n.toPrecision(8)).toString();
@@ -214,7 +215,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
  const runModal=(kind:'mixed'|'single')=>void access.run(async()=>{try{await exportModal(kind);}catch(e){mixedStatus.textContent=e instanceof Error?e.message:String(e);}});
  mixedCsv.onclick=()=>runModal('mixed');reorderedSnp.onclick=()=>runModal('single');
 
- const refreshSol=initSolCalibration(access),refreshSolt=initSoltCalibration(access),refreshPcb=initPcbStandards(access),refreshKit=initKitFit(access),refreshConnection=initTwoPortWorkspace(access);
+ const refreshSol=initSolCalibration(access),refreshSolt=initSoltCalibration(access),refreshPcb=initPcbStandards(access),refreshKit=initKitFit({...access,async applyKit(ids,files,plane){const picked=files?await access.importKitModels(files):ids;refreshSolt();refreshSolt.assignKit(picked,plane,!!files);}}),refreshConnection=initTwoPortWorkspace(access);
  const refreshLine=initLineCharacterization(access);initTrlDesigner();const refreshTrl=initTrlResearch(access);
  const refreshNative=initNativeReport(get('analysisDiagnostics'),access);
  const refreshMultiport=initMultiportCalibration(get('nativeCalibrationReport'),access);
