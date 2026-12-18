@@ -71,7 +71,8 @@ export function* calibrateTrlBatch(input:Omit<TrlSweepInput,'dut'>&{readonly dut
    for(let k=0;k<n.freqHz.length;k++)if(n.freqHz.at(k)!==dut.freqHz.at(k))throw Error('TRL frequency grid mismatch');
   }
  }
- if(two.some(n=>!n.sourceId)||new Set(two.map(n=>n.sourceId)).size!==two.length)throw Error('Thru, line and independent DUT require distinct sources');
+ const independent=[...two,...one,...(leakage?[leakage]:[])];
+ if(independent.some(n=>!n.sourceId)||new Set(independent.map(n=>n.sourceId)).size!==independent.length)throw Error('TRL standards, switch terms and independent DUT require distinct sources');
  for(let index=first;index<end;index++){
   const frequencyHz=dut.freqHz.at(index)!;
   try{
