@@ -1,5 +1,6 @@
 import type {NetworkView} from '../model/network';
 import {evaluateKitModel,fitThruKit,type KitKind} from './kit-fit';
+import {createDataBasedKit,dataKitSlots} from './data-based-kit';
 import {searchReflectionOffset} from './offset-search';
 
 /** Only a trial seed, not a physical offset-delay measurement. Reject weak
@@ -95,4 +96,44 @@ export function fitAutomaticKitBatch(inputs:readonly AutomaticKitInput[],request
   }catch(e){return {kind,sourceId:n.sourceId,fit:null,holdout:null,holdoutDiagnostic:null,diagnostic:String(e)};}
  });
  return {minHz,maxHz,commonPoints:common.size,referenceZ0:reference!,tolerance:.01,accepted:results.every(r=>r.fit?.best.accepted===true),frequencyValidationAccepted:results.every(r=>r.holdout?.accepted===true),results};
+}
+
+/** Seven explicit characterized assignments in SOLT role order. A source may
+ * be reused on the other port only for the same standard kind. No raw VNA
+ * readings are generated or assigned by this path. */
+export function prepareDualPortKit(networks:readonly NetworkView[],requested?:{minHz:number;maxHz:number}){
+ const manifest=createDataBasedKit(networks,'exact-subset','Two-port explicit characterized assignments');
+ const kindBySource=new Map<string,KitKind>();
+ const kinds:readonly KitKind[]=['short','short','load','load','open','open','thru'];
+ const inputs=networks.map((network,i)=>{
+  const kind=kinds[i],prior=kindBySource.get(network.sourceId);
+  if(prior&&prior!==kind)throw Error('同一來源不得指派不同標準件類型');
+  kindBySource.set(network.sourceId,kind);return {kind,network,slot:dataKitSlots[i]};
+ });
+ const minHz=requested?.minHz??manifest.minHz,maxHz=requested?.maxHz??manifest.maxHz;
+ if(![minHz,maxHz].every(Number.isFinite)||minHz<manifest.minHz||maxHz>manifest.maxHz||maxHz<=minHz)throw Error('指定頻帶超出七件共同精確頻率範圍');
+ let common:Set<number>|undefined;
+ for(const {network:n} of inputs){
+  const frequencies=new Set(Array.from(n.freqHz).filter(f=>f>0&&f>=minHz&&f<=maxHz));
+  common=common===undefined?frequencies:new Set([...common].filter(f=>frequencies.has(f)));
+ }
+ if(!common||common.size<12)throw Error('七個角色至少需要 12 個完全相同的正頻率原始點');
+ return {inputs,minHz,maxHz,commonPoints:common.size,referenceZ0:manifest.referenceZ0};
+}
+/** Fit each distinct physical standard once, and retain the port-specific
+ * assignment and both numerical gates. Same-role reuse is explicit. */
+export function fitAutomaticDualPortKit(networks:readonly NetworkView[],requested?:{minHz:number;maxHz:number}){
+ const {inputs,minHz,maxHz,commonPoints,referenceZ0}=prepareDualPortKit(networks,requested),tolerance=.01;
+ const cache=new Map<string,{fit:ReturnType<typeof fitAutomaticKit>|null;holdout:ReturnType<typeof validateAutomaticKitHoldout>|null;diagnostic:string|null}>();
+ const results=inputs.map(({kind,network,slot})=>{
+  let candidate=cache.get(network.sourceId);
+  if(!candidate){
+   candidate={fit:null,holdout:null,diagnostic:null};
+   try{candidate.fit=fitAutomaticKit(network,kind,3,minHz,maxHz,tolerance);candidate.holdout=validateAutomaticKitHoldout(network,kind,minHz,maxHz,tolerance);}
+   catch(e){candidate.diagnostic=String(e);}
+   cache.set(network.sourceId,candidate);
+  }
+  return {kind,slot,sourceId:network.sourceId,...candidate};
+ });
+ return {minHz,maxHz,commonPoints,referenceZ0,tolerance,distinctSources:cache.size,accepted:results.every(r=>r.fit?.best.accepted===true),frequencyValidationAccepted:results.every(r=>r.holdout?.accepted===true),results};
 }

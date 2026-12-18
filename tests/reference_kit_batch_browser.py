@@ -20,10 +20,15 @@ with tempfile.TemporaryDirectory() as tmp:
   with urllib.request.urlopen(url,timeout=60) as response: data=response.read(2*1024*1024+1)
   assert len(data)<=2*1024*1024 and hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==sha
   path=Path(tmp)/name;path.write_bytes(data);files[kind]=path;nets[kind]=rf.Network(str(path))
+ offset_name='OFFSET_SHORT_FEMALE_ZVZ429_1319.1347.00_101183.s1p'
+ offset_url='https://raw.githubusercontent.com/ZiadHatab/srm-calibration/'+REV+'/Coaxial_40ghz_measurements/'+offset_name
+ with urllib.request.urlopen(offset_url,timeout=60) as response: offset_data=response.read(2*1024*1024+1)
+ assert hashlib.sha1(b'blob '+str(len(offset_data)).encode()+b'\0'+offset_data).hexdigest()=='0620702ec0781114fd76e33ac77473a90b9b5970'
+ offset_path=Path(tmp)/offset_name;offset_path.write_bytes(offset_data);offset=rf.Network(str(offset_path))
  with sync_playwright() as pw:
   browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM') or None)
   page=browser.new_page(accept_downloads=True);page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri())
-  page.locator('#file').set_input_files([str(p) for p in files.values()])
+  page.locator('#file').set_input_files([str(p) for p in files.values()]+[str(offset_path)])
   page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert",timeout=60000)
   page.get_by_role('link',name='RF 分析',exact=True).click()
   for kind,path in files.items():
@@ -76,8 +81,43 @@ with tempfile.TemporaryDirectory() as tmp:
   assert not page.locator('#kitBatchExport').is_disabled()
   page.locator('#kitBatchMax').fill('5')
   assert page.locator('#kitBatchExport').is_disabled()
+  # Explicit port-specific OSL roles; P2 independently characterized offset short.
+  page.locator('#kitBatchMax').fill('6')
+  for kind in ('open','short','load'):
+   field=page.locator('#kitBatchP2'+kind)
+   name=offset_name if kind=='short' else files[kind].name
+   ids=field.locator('option').evaluate_all('(items)=>items.map(o=>[o.value,o.textContent])')
+   field.select_option(next(v for v,label in ids if name in label))
+  page.locator('#kitDualFit').click(timeout=60000)
+  page.wait_for_function("!document.querySelector('#kitDualExport').disabled",timeout=120000)
+  assert page.locator('#kitDualResults tbody tr').count()==7
+  with page.expect_download() as d: page.locator('#kitDualExport').click()
+  dual=json.loads(Path(d.value.path()).read_text(encoding='utf-8'))
+  assert dual['distinctSources']==5 and dual['physicalQualification']=='NOT_ESTABLISHED'
+  assert dual['commonPoints']==len(common.intersection(offset.f))>=12
+  dual_cases=[]
+  for r in dual['results']:
+   n=offset if r['slot']=='p2-short' else nets[r['kind']]
+   withheld=np.asarray(r['holdout']['validationFrequenciesHz'])
+   h=r['holdout'];observed=n.s[np.searchsorted(n.f,withheld)]
+   actual=float(np.max(abs(model(h['trainingModel'],withheld)-observed)))
+   assert abs(actual-h['validationMaxError'])<1e-8
+   dual_cases.append(dict(slot=r['slot'],holdout_max_error=actual))
+  assert dual['accepted'] and dual['frequencyValidationAccepted']
+  assert page.locator('#kitDualRaw').is_disabled()
+  page.locator('#kitDualKnown').check();page.locator('#kitDualPlane').fill('P1 and P2 characterized coax planes')
+  expected=[page.locator('#kitBatchshort').input_value(),page.locator('#kitBatchP2short').input_value()]
+  page.locator('#kitDualRaw').click()
+  assert page.locator('#soltKnownShortP1').input_value()==expected[0]
+  assert page.locator('#soltKnownShortP2').input_value()==expected[1] and expected[0]!=expected[1]
+  assert page.locator('#soltMeasuredShortP1').input_value()==page.locator('#soltMeasuredShortP2').input_value()==''
+  page.locator('#kitDualModel').click()
+  page.wait_for_function("document.querySelector('#soltKnownShortP1').selectedOptions[0]?.textContent.includes('CalKit-model-p1-short')",timeout=120000)
+  page.wait_for_function("document.querySelector('#kitDualStatus').textContent.startsWith('已套用七個獨立角色')",timeout=120000)
+  assert 'CalKit-model-p1-short' in page.locator('#soltKnownShortP1 option:checked').inner_text()
+  assert 'CalKit-model-p2-short' in page.locator('#soltKnownShortP2 option:checked').inner_text()
   browser.close()
  out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True)
- evidence=dict(dataset='pinned characterized coax standards OSLT direct browser',common_points=len(common),cases=cases,physical_qualification='NOT_ESTABLISHED')
+ evidence=dict(dataset='pinned characterized coax standards OSLT direct browser',common_points=len(common),cases=cases,dual_cases=dual_cases,dual_common_points=dual['commonPoints'],physical_qualification='NOT_ESTABLISHED')
  (out/'kit-batch-browser.json').write_text(json.dumps(evidence,indent=2))
  print(json.dumps(evidence),flush=True)

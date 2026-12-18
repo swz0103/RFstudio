@@ -1,4 +1,4 @@
-import {fitAutomaticKit,fitAutomaticKitBatch} from '../../packages/calibration/automatic-kit-fit';
+import {fitAutomaticKit,fitAutomaticKitBatch,fitAutomaticDualPortKit,prepareDualPortKit} from '../../packages/calibration/automatic-kit-fit';
 import {restoreKitAssignments} from '../../packages/calibration/kit-restore';
 import {kitSourceBand,validateKitBand} from '../../packages/calibration/kit-band';
 import {searchReflectionOffset,refineReflectionOffset} from '../../packages/calibration/offset-search';
@@ -97,9 +97,45 @@ export function initKitFit(access:Access):()=>void{
   }batchTable.append(table);batchSave.disabled=false;syncTransfer();batchStatus.textContent=(q.accepted&&q.frequencyValidationAccepted?'所有模型通過數值及留出門檻':'部分模型超標、留出未通過或無解')+'；共同原始頻點 '+q.commonPoints+'；'+q.minHz/1e9+'–'+q.maxHz/1e9+' GHz。留出為同一標準件的原始頻點，候選結果不代表正式物理資格。';
  }catch(e){batchStatus.textContent=String(e);}});
  batchSave.onclick=()=>{const q=batchResult;if(!q)return;const rows=q.results.map(r=>{if(!r.fit)return {kind:r.kind,sourceId:r.sourceId,diagnostic:r.diagnostic};const {rows,...summary}=r.fit.best;return {kind:r.kind,sourceId:r.sourceId,summary,selected:r.fit.selected,baselineMaxError:r.fit.baseline.maxError,holdout:r.holdout,holdoutDiagnostic:r.holdoutDiagnostic};});download(new Blob([JSON.stringify({modelType:'coaxial coefficient model batch',...q,results:rows,characterizedStandardConfirmed:batchKnown.checked,independentPhysicalValidation:'NOT_ESTABLISHED',extrapolationAllowed:false},null,2)],{type:'application/json'}),'cal-kit-batch-parameters.json');};
+
+ // Port-specific OSL fits share the existing P1 selections and Thru, but
+ // retain distinct P2 standard source identities all the way to SOLT.
+ const dualPanel=document.createElement('fieldset');dualPanel.className='analysis-fields';const dualTitle=document.createElement('legend');dualTitle.textContent='雙埠不同 OSL 校正套件（共用 Thru）';dualPanel.append(dualTitle);transferPanel.after(dualPanel);
+ const p2Fields=batchKinds.slice(0,3).map(k=>{const label=document.createElement('label');label.textContent='Port 2 '+k.toUpperCase();const f=document.createElement('select');f.id='kitBatchP2'+k;label.append(f);dualPanel.append(label);return f;});
+ const dualKnown=document.createElement('input');dualKnown.type='checkbox';dualKnown.id='kitDualKnown';const dualLabel=document.createElement('label');dualLabel.textContent='確認兩埠各標準件的獨立表徵及實際參考平面（相同來源僅限同一種類）';dualLabel.append(dualKnown);dualPanel.append(dualLabel);
+ const dualPlane=document.createElement('input');dualPlane.maxLength=180;dualPlane.id='kitDualPlane';const dualPlaneLabel=document.createElement('label');dualPlaneLabel.textContent='Port 1 / Port 2 參考平面';dualPlaneLabel.append(dualPlane);dualPanel.append(dualPlaneLabel);
+ const dualFit=document.createElement('button'),dualSave=document.createElement('button'),dualRaw=document.createElement('button'),dualModel=document.createElement('button');for(const [b,id,label] of [[dualFit,'kitDualFit','萃取七角色候選模型'],[dualSave,'kitDualExport','匯出雙埠萃取結果'],[dualRaw,'kitDualRaw','以雙埠原始表徵 SnP 接續 SOLT'],[dualModel,'kitDualModel','以雙埠通過模型接續 SOLT']] as const){b.type='button';b.id=id;b.textContent=label;dualPanel.append(b);}
+ const dualStatus=document.createElement('p'),dualTable=document.createElement('div');dualStatus.id='kitDualStatus';dualTable.id='kitDualResults';dualPanel.append(dualStatus,dualTable);
+ let dualResult:ReturnType<typeof fitAutomaticDualPortKit>|undefined;
+ const dualIds=()=>[batchFields[1].value,p2Fields[1].value,batchFields[2].value,p2Fields[2].value,batchFields[0].value,p2Fields[0].value,batchFields[3].value];
+ const dualBand=()=>{if(!batchBand.checked)return undefined;if(!batchMin.value.trim()||!batchMax.value.trim())throw Error('請輸入整組頻帶');return {minHz:batchMin.valueAsNumber*1e9,maxHz:batchMax.valueAsNumber*1e9};};
+ const dualNetworks=()=>dualIds().map(id=>{const n=access.lookup(id)?.net;if(!n)throw Error('需選妥兩埠 OSL 及 Thru');return n;});
+ const syncDual=()=>{const complete=dualIds().every(Boolean),confirmed=complete&&dualKnown.checked&&!!dualPlane.value.trim();dualFit.disabled=!complete;dualSave.disabled=!dualResult;dualRaw.disabled=!confirmed;dualModel.disabled=!confirmed||!dualResult?.accepted||!dualResult.frequencyValidationAccepted;};
+ const resetDual=(clearProof=false)=>{dualResult=undefined;dualTable.replaceChildren();dualStatus.textContent='';if(clearProof){dualKnown.checked=false;dualPlane.value='';}syncDual();};
+ dualKnown.onchange=dualPlane.oninput=syncDual;for(const f of p2Fields)f.onchange=()=>resetDual(true);
+ for(const f of batchFields)f.addEventListener('change',()=>resetDual(true));
+ for(const f of [batchBand,batchMin,batchMax])f.addEventListener('input',()=>resetDual());
+ dualFit.onclick=()=>void access.run(async()=>{resetDual();try{
+  const q=fitAutomaticDualPortKit(dualNetworks(),dualBand());dualResult=q;
+  const table=document.createElement('table'),head=table.createTHead().insertRow();
+  for(const label of ['角色','最大 |ΔS|','留出最大 |ΔS|','結果']){const th=document.createElement('th');th.textContent=label;head.append(th);}
+  const body=table.createTBody();for(const r of q.results){const row=body.insertRow();for(const v of [r.slot,r.fit?.best.maxError,r.holdout?.validationMaxError,r.fit?.best.accepted&&r.holdout?.accepted?'通過':r.diagnostic??'未通過'])row.insertCell().textContent=typeof v==='number'?v.toPrecision(7):String(v??'—');}
+  dualTable.append(table);dualStatus.textContent='七角色／'+q.distinctSources+' 個來源；共同精確頻點 '+q.commonPoints+'；'+(q.accepted&&q.frequencyValidationAccepted?'數值及留出皆通過':'未通過')+'，非獨立物理資格。';syncDual();
+ }catch(e){dualStatus.textContent=String(e);}});
+ dualSave.onclick=()=>{if(!dualResult)return;const q=dualResult;download(new Blob([JSON.stringify({...q,results:q.results.map(({fit,...r})=>({...r,fit:fit?{...fit.best,rows:undefined}:null})),physicalQualification:'NOT_ESTABLISHED'},null,2)],{type:'application/json'}),'dual-port-cal-kit.json');};
+ const transferDual=async(model:boolean)=>{try{
+  syncDual();if(model?dualModel.disabled:dualRaw.disabled)throw Error('請確認兩埠標準件及參考平面；候選模型須全部通過');
+  const ids=dualIds();prepareDualPortKit(dualNetworks(),dualBand());let files:null|{name:string;text:string}[]=null;
+  if(model){const q=dualResult;if(!q?.accepted||!q.frequencyValidationAccepted)throw Error('雙埠候選模型尚未通過');
+   files=q.results.map((r,i)=>{const f=r.fit?.best;if(!f||r.sourceId!==ids[i])throw Error('候選來源不一致');const n=kitModelNetwork(f);return {name:'CalKit-model-'+r.slot+'-'+r.sourceId.slice(0,12)+'.s'+n.ports+'p',text:'! RF Studio candidate model; NOT measurement: '+JSON.stringify({slot:r.slot,sourceSha256:r.sourceId,physicalQualification:'NOT_ESTABLISHED'})+'\n'+writeTouchstone(n)};});
+  }
+  await access.applyKit(ids,files,dualPlane.value.trim());dualStatus.textContent='已套用七個獨立角色；請另外選擇兩埠原始量測、DUT 與 Isolation。';document.getElementById('soltStatus')?.scrollIntoView({block:'nearest'});
+ }catch(e){dualStatus.textContent=String(e);}};
+ dualRaw.onclick=()=>void access.run(()=>transferDual(false));dualModel.onclick=()=>void access.run(()=>transferDual(true));syncDual();
  syncTransfer();let batchSignature='';
  const refreshBatch=()=>{const items=access.sources().filter(s=>{const p=access.lookup(s.id)?.net?.ports;return p===1||p===2;});const key=JSON.stringify(items.map(s=>[s.id,sourceLabel(s),access.lookup(s.id)?.net?.ports]));if(key===batchSignature)return;batchSignature=key;const previousIds=batchFields.map(f=>f.value);
-  for(let i=0;i<batchKinds.length;i++){const field=batchFields[i],prior=field.value,available=items.filter(s=>access.lookup(s.id)?.net?.ports===(i===3?2:1));field.replaceChildren(new Option(i===3?'不包含 Thru':'請選擇',''));for(const s of available)field.append(new Option(sourceLabel(s),s.id));field.value=available.some(s=>s.id===prior)?prior:'';}if(batchFields.some((f,i)=>f.value!==previousIds[i])){batchKnown.checked=false;reuse.checked=false;plane.value='';clearBatch();}else syncTransfer();};
+  for(let i=0;i<batchKinds.length;i++){const field=batchFields[i],prior=field.value,available=items.filter(s=>access.lookup(s.id)?.net?.ports===(i===3?2:1));field.replaceChildren(new Option(i===3?'不包含 Thru':'請選擇',''));for(const s of available)field.append(new Option(sourceLabel(s),s.id));field.value=available.some(s=>s.id===prior)?prior:'';}const previousP2=p2Fields.map(f=>f.value);for(const f of p2Fields){const prior=f.value,available=items.filter(s=>access.lookup(s.id)?.net?.ports===1);f.replaceChildren(new Option('請選擇',''));for(const s of available)f.append(new Option(sourceLabel(s),s.id));f.value=available.some(s=>s.id===prior)?prior:'';}
+  if(batchFields.some((f,i)=>f.value!==previousIds[i])){batchKnown.checked=false;reuse.checked=false;plane.value='';clearBatch();resetDual(true);}else{syncTransfer();if(p2Fields.some((f,i)=>f.value!==previousP2[i]))resetDual(true);else syncDual();}};
  for(const f of batchFields)f.onchange=()=>{batchKnown.checked=false;reuse.checked=false;plane.value='';clearBatch();};
  batchButton.onclick=()=>{try{
   if(!batchKnown.checked)throw Error('請確認全部標準件的獨立表徵及參考平面');

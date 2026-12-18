@@ -201,8 +201,8 @@ export function initSoltCalibration(access:Access):(()=>void)&{assignKit:(ids:re
  // caller has obtained explicit confirmation. Measured inputs and isolation
  // are never populated or altered here.
  const assignKit=(ids:readonly string[],plane:string,model:boolean)=>{
-  if(ids.length!==4||new Set(ids).size!==4||!plane.trim())throw Error('需要完整 OSLT 與參考平面');
-  const [o,s,l,t]=ids,ordered=[s,s,l,l,o,o,t],networks=ordered.map(id=>{const n=access.lookup(id)?.net;if(!n)throw Error('標準件已不存在');return n;});
+  if(![4,7].includes(ids.length)||ids.length===4&&new Set(ids).size!==4||!plane.trim())throw Error('需要完整 OSLT 與參考平面');
+  const [o,s,l,t]=ids,ordered=ids.length===7?[...ids]:[s,s,l,l,o,o,t],networks=ordered.map(id=>{const n=access.lookup(id)?.net;if(!n)throw Error('標準件已不存在');return n;});
   const note=(model?'候選係數模型（非原始量測）｜':'原始表徵 SnP｜')+plane.trim();
   const manifest=createDataBasedKit(networks,'exact-subset',note);
   if(networks.some((n,i)=>!Array.from(select(kitIds[i]).options).some(option=>option.value===n.sourceId)))throw Error('未載入全部標準件');
