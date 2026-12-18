@@ -210,3 +210,38 @@ export function ensembleRepeatability(curves:readonly (readonly Point[])[],lo:nu
  const worst=rows.reduce<typeof rows[number]|null>((a,b)=>b.state!=='unobserved'&&(!a||b.spread!>a.spread!)?b:a,null);
  return {rows,pass,fail,unobserved,worst,accepted:pass>0&&fail===0&&unobserved===0,tolerance,scope:'pointwise peak-to-peak spread only; no continuous coverage or uncertainty claim'};
 }
+
+/** Exact compliance intervals of the piecewise-linear curves (not an
+ * uncertainty claim). On each union-grid segment, max-min<=tolerance iff
+ * every directed pairwise linear difference is <= tolerance. Intersect
+ * inequalities analytically without oversampling or bridging missing data. */
+export function ensembleRepeatabilityBandwidth(curves:readonly (readonly Point[])[],lo:number,hi:number,tolerance:number){
+ if(curves.length<2||curves.length>32||![lo,hi,hi-lo,tolerance].every(Number.isFinite)||hi<=lo||tolerance<0)throw Error('Invalid repeatability range or tolerance');
+ if(curves.reduce((n,p)=>n+p.length,0)>400000)throw Error('Repeatability input exceeds capacity');
+ curves.forEach(validateX);
+ const grid=[...new Set([lo,hi,...curves.flatMap(p=>p.filter(v=>v.x>lo&&v.x<hi).map(v=>v.x))])].sort((a,b)=>a-b);
+ if(grid.length*curves.length*(curves.length-1)>20_000_000)throw Error('Repeatability bandwidth exceeds comparison capacity');
+ const next=curves.map(()=>0);type State='pass'|'fail'|'unobserved';const spans:{start:number;end:number;width:number;state:State}[]=[];
+ const add=(start:number,end:number,state:State)=>{if(end<=start)return;const last=spans.at(-1);if(last&&last.end===start&&last.state===state){last.end=end;last.width=end-last.start;}else spans.push({start,end,width:end-start,state});};
+ const at=(x:number)=>curves.map((p,i)=>{while(next[i]<p.length&&p[next[i]].x<=x)next[i]++;return valueAt(p,x,next[i],linear);});
+ let previous=at(grid[0]),worst:{x:number;spread:number}|null=null;
+ const observe=(x:number,y:number[])=>{if(y.every(Number.isFinite)){const spread=Math.max(...y)-Math.min(...y);if(!Number.isFinite(spread))throw Error('Repeatability spread exceeds numerical range');if(!worst||spread>worst.spread)worst={x,spread};}};
+ observe(grid[0],previous);
+ for(let i=1;i<grid.length;i++){
+  const x=grid[i-1],y=grid[i],current=at(y);observe(y,current);
+  if(!previous.every(Number.isFinite)||!current.every(Number.isFinite)){add(x,y,'unobserved');previous=current;continue;}
+  let start=0,end=1;
+  const constrain=(a:number,b:number)=>{if(a>tolerance&&b>tolerance){start=1;end=0;}
+   else if(a>tolerance)start=Math.max(start,Math.max(0,Math.min(1,fraction(tolerance,a,b))));
+   else if(b>tolerance)end=Math.min(end,Math.max(0,Math.min(1,fraction(tolerance,a,b))));};
+  for(let j=0;j<curves.length&&start<=end;j++)for(let k=j+1;k<curves.length&&start<=end;k++){
+   const a=previous[j]-previous[k],b=current[j]-current[k];if(!Number.isFinite(a)||!Number.isFinite(b))throw Error('Repeatability difference exceeds numerical range');
+   constrain(a,b);constrain(-a,-b);
+  }
+  if(start>=end)add(x,y,'fail');
+  else{const l=start===0?x:coordinate(x,y,start),h=end===1?y:coordinate(x,y,end);add(x,l,'fail');add(l,h,'pass');add(h,y,'fail');}
+  previous=current;
+ }
+ const widths:Record<State,number>={pass:0,fail:0,unobserved:0};for(const s of spans)widths[s.state]+=s.width;
+ return {spans,passWidth:widths.pass,failWidth:widths.fail,unobservedWidth:widths.unobserved,coverage:Math.min(1,(widths.pass+widths.fail)/(hi-lo)),worst:worst as {x:number;spread:number}|null,accepted:spans.length===1&&spans[0].state==='pass',scope:'all selected piecewise-linear displayed curves, no extrapolation or missing-gap bridge'};
+}

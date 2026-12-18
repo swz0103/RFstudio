@@ -62,6 +62,11 @@ with sync_playwright() as pw:
  rows=repeatability_csv();assert all(int(r[-1])==0 and abs(float(r[6])-3)<1e-8 for r in rows),rows
  ensemble.get_by_label('多曲線峰峰值容差').fill('2.9')
  rows=repeatability_csv();assert all(int(r[-1])==1 for r in rows),rows
+ ensemble.get_by_role('button',name='連續重複性頻寬').click()
+ with page.expect_download() as e:ensemble.get_by_role('button',name='匯出統計包絡 CSV').click()
+ spans=[[float(v) for v in r] for r in list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))[1:]]
+ assert [int(r[3]) for r in spans]==[1,0,1,0,1],spans
+ assert abs(sum(r[2] for r in spans if r[3]==1)-.2)<1e-8,spans
  ensemble.get_by_role('button',name='計算統計包絡').click()
  ensemble.get_by_role('button',name='建立統計包絡工作表').click()
  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")

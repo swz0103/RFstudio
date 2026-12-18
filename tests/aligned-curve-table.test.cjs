@@ -79,3 +79,23 @@ test('repeatability on two actual publicly measured TRL line networks matches di
  assert.ok(Math.abs(q.worst.spread-Math.max(...expected))<1e-10);
  assert.equal(q.fail,expected.filter(x=>x>1).length);
 });
+
+test('continuous ensemble tolerance solves both crossings without assuming endpoint failures imply failure throughout',()=>{
+ const {ensembleRepeatabilityBandwidth}=require('../build/packages/analysis/curve-operations.js'),p=(x,y)=>({x,y});
+ const q=ensembleRepeatabilityBandwidth([[p(0,-2),p(4,2)],[p(0,2),p(4,-2)],[p(0,0),p(4,0)]],0,4,1);
+ assert.deepEqual(q.spans,[{start:0,end:1.5,width:1.5,state:'fail'},{start:1.5,end:2.5,width:1,state:'pass'},{start:2.5,end:4,width:1.5,state:'fail'}]);
+ assert.equal(q.worst.spread,4);assert.equal(q.passWidth,1);assert.equal(q.coverage,1);assert.equal(q.accepted,false);
+ const gap=ensembleRepeatabilityBandwidth([[p(0,0),p(1,0),p(2,NaN),p(3,0),p(4,0)],[p(0,0),p(4,0)]],0,4,0);
+ assert.equal(gap.unobservedWidth,2);assert.equal(gap.passWidth,2);assert.equal(gap.accepted,false);
+ assert.equal(ensembleRepeatabilityBandwidth([[p(0,1),p(4,1)],[p(0,0),p(4,0)]],0,4,1).accepted,true);
+});
+test('continuous ensemble bandwidth on public measured TRL traces follows independent segment intersections',()=>{
+ const fs=require('node:fs'),path=require('node:path'),{parseTouchstone}=require('../build/packages/parsers/touchstone'),{sampleScattering}=require('../build/packages/rf-core/network-matrix');
+ const {ensembleRepeatabilityBandwidth}=require('../build/packages/analysis/curve-operations.js');
+ const pts=['line.s2p','mismatched line.s2p'].map(name=>{const n=parseTouchstone(name,fs.readFileSync(path.join(__dirname,'fixtures/public-skrf-trl',name),'utf8'));return Array.from(n.freqHz,(x,i)=>{const v=sampleScattering(n,i).value[1][0];return {x:x/1e9,y:20*Math.log10(Math.hypot(v.re,v.im))}});});
+ assert.deepEqual(pts[0].map(p=>p.x),pts[1].map(p=>p.x));const tolerance=.5,a=pts[0],b=pts[1];let pass=0;
+ for(let i=1;i<a.length;i++){const d0=a[i-1].y-b[i-1].y,d1=a[i].y-b[i].y,dx=a[i].x-a[i-1].x;if(d0===d1){if(Math.abs(d0)<=tolerance)pass+=dx;continue;}
+  const t=[(-tolerance-d0)/(d1-d0),(tolerance-d0)/(d1-d0)].sort((x,y)=>x-y);pass+=Math.max(0,Math.min(1,t[1])-Math.max(0,t[0]))*dx;}
+ const q=ensembleRepeatabilityBandwidth(pts,a[0].x,a.at(-1).x,tolerance);
+ assert.ok(Math.abs(q.passWidth-pass)<1e-9);assert.equal(q.unobservedWidth,0);assert.ok(Math.abs(q.passWidth+q.failWidth-(a.at(-1).x-a[0].x))<1e-9);
+});
