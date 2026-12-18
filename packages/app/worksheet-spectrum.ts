@@ -111,6 +111,6 @@ export function worksheetSmooth(t:DatasetView,x:number,y:number,window:number){
  const dot=(a:Float64Array,b:Float64Array)=>a.reduce((s,v,j)=>s+v*b[j],0),R=Array.from({length:3},()=>[0,0,0]),Q:Float64Array[]=[];
  for(let k=0;k<3;k++){const a=cols[k];for(let pass=0;pass<2;pass++)for(let j=0;j<k;j++){const v=dot(Q[j],a);R[j][k]+=v;for(let m=0;m<window;m++)a[m]-=v*Q[j][m];}const norm=Math.sqrt(dot(a,a));if(!(norm>1e-10))throw Error('局部多項式秩不足');R[k][k]=norm;Q.push(a.map(v=>v/norm));}
  const base=ys[i]!,v=Float64Array.from({length:window},(_,j)=>ys[start+j]!-base),beta=[0,0,0];for(let k=2;k>=0;k--){let b=dot(Q[k],v);for(let j=k+1;j<3;j++)b-=R[k][j]*beta[j];beta[k]=b/R[k][k];}
- const fitted=base+beta[0];if(!Number.isFinite(fitted))throw Error('平滑結果超出數值範圍');rows.push([center,base,fitted,base-fitted]);}
- return {columns:[t.columns[x],t.columns[y],t.columns[y]+' 平滑 (二次, '+window+')','殘差'],rows,missing:0};
+ const fitted=base+beta[0],first=beta[1]/scale,second=(2*beta[2]/scale)/scale;if(![fitted,first,second,base-fitted].every(Number.isFinite))throw Error('平滑或微分結果超出數值範圍');rows.push([center,base,fitted,base-fitted,first,second]);}
+ return {columns:[t.columns[x],t.columns[y],t.columns[y]+' 平滑 (二次, '+window+')','殘差',t.columns[y]+' 一階微分 / '+t.columns[x],t.columns[y]+' 二階微分 / '+t.columns[x]+'²'],rows,missing:0};
 }
