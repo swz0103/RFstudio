@@ -757,16 +757,23 @@ export function intersectSimpleVectors(d:Drawing,ids:readonly string[],newId:str
  let work=0,changed=true;const near=(a:P,b:P)=>dist(a,b)<=eps;
  const splitAt=(poly:P[],other:P[])=>{const out:P[]=[];for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;out.push(a);if(len<=eps*eps)continue;const hits=other.map(v=>({v,t:((v.x-a.x)*dx+(v.y-a.y)*dy)/len})).filter(({v,t})=>t>eps&&t<1-eps&&dist(v,{x:a.x+t*dx,y:a.y+t*dy})<=eps).sort((a,b)=>a.t-b.t);for(const h of hits)if(!near(out[out.length-1],h.v)&&!near(b,h.v))out.push(h.v);}return out;};
  while(changed&&work<200000){changed=false;outer:for(let i=0;i<pieces.length;i++)for(let j=i+1;j<pieces.length;j++){if(++work>200000)break outer;const originalA=pieces[i],originalB=pieces[j];if((work+=originalA.length*originalB.length)>200000)break outer;const a=splitAt(originalA,originalB),b=splitAt(originalB,originalA);
- for(let k=0;k<a.length;k++)for(let l=0;l<b.length;l++){
- if(++work>200000)break outer;
- if(!near(a[k],b[(l+1)%b.length])||!near(a[(k+1)%a.length],b[l]))continue;
- const p=[...Array.from({length:a.length},(_,m)=>a[(k+1+m)%a.length]),...Array.from({length:b.length-2},(_,m)=>b[(l+2+m)%b.length])];
- // Remove redundant collinear points, but never alter a turning vertex.
+ // Cancel all reversed shared subedges, not just one. Multiple adjacent
+ // subedges are common when triangles or T-junctions partition a boundary.
+ const vertices:P[]=[],key=(p:P)=>{const i=vertices.findIndex(v=>near(v,p));if(i>=0)return i;vertices.push(p);return vertices.length-1;};
+ const edges=new Map<string,[number,number]>();let shared=0,ambiguous=false;
+ for(const poly of [a,b])for(let k=0;k<poly.length;k++){const u=key(poly[k]),v=key(poly[(k+1)%poly.length]);if(u===v)continue;const forward=u+':'+v,reverse=v+':'+u;if(edges.has(reverse)){edges.delete(reverse);shared++;}else if(edges.has(forward)){ambiguous=true;}else edges.set(forward,[u,v]);}
+ if(!shared||ambiguous||edges.size<3)continue;
+ const outgoing=new Map<number,number>(),incoming=new Set<number>();for(const [u,v] of edges.values()){if(outgoing.has(u)||incoming.has(v)){ambiguous=true;break;}outgoing.set(u,v);incoming.add(v);}
+ if(ambiguous)continue;
+ const first=edges.values().next().value![0],p:P[]=[];let current=first;const seen=new Set<number>();
+ while(!seen.has(current)&&outgoing.has(current)){seen.add(current);p.push(vertices[current]);current=outgoing.get(current)!;}
+ // Require one closed simple ring; preserve partitions for holes or touching components.
+ if(current!==first||seen.size!==edges.size)continue;
  let removed=true;while(removed&&p.length>3){removed=false;for(let m=0;m<p.length;m++){const u=p[(m+p.length-1)%p.length],v=p[m],w=p[(m+1)%p.length];if(Math.abs(cross(u,v,w))<=eps&&(v.x-u.x)*(v.x-w.x)+(v.y-u.y)*(v.y-w.y)<=0){p.splice(m,1);removed=true;break;}}}
  if(p.length>128||Math.abs(area(p)-area(originalA)-area(originalB))>eps*10)continue;
  try{triangulateSimplePolygon(p.map(v=>({x:o.x+v.x*scale,y:o.y+v.y*scale})));}catch{continue;}
  pieces[i]=p;pieces.splice(j,1);changed=true;break outer;
- }}}
+ }}
  let next=d;const style=validateStyle(a.style??defaultStyle);
  for(const [i,piece] of pieces.entries()){const id=i===0?newId:newId+'-'+i;if(next.shapes.some(s=>s.id===id))throw Error('Result ID collision');next=addPolyline(next,id,piece.map(p=>({x:o.x+p.x*scale,y:o.y+p.y*scale})),true);next={...next,shapes:next.shapes.map(s=>s.id===id?{...s,style,...(a.layer===undefined?{}:{layer:a.layer})}:s)};}return next;
 }
