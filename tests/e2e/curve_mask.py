@@ -37,5 +37,23 @@ with sync_playwright() as pw:
  with page.expect_download() as d:page.locator('#saveProject').click()
  project=json.loads(Path(d.value.path()).read_text(encoding='utf-8'))
  assert 'mask-margin-' in json.dumps(project)
+ # Three independent curves; exact-grid middle point lacks two contributors.
+ chart=page.locator('.plot-card');outer=chart.get_by_text('數據操作與匯出',exact=True)
+ if outer.locator('..').get_attribute('open') is None:outer.click()
+ ensemble=chart.get_by_text('多曲線統計包絡',exact=True).locator('..')
+ ensemble.locator('summary').click();ensemble.get_by_label('統計曲線（多選）').select_option(index=[0,1,2])
+ ensemble.get_by_placeholder('統計起點 X').fill('1');ensemble.get_by_placeholder('統計終點 X').fill('5')
+ def ensemble_csv():
+  ensemble.get_by_role('button',name='計算統計包絡').click()
+  with page.expect_download() as e:ensemble.get_by_role('button',name='匯出統計包絡 CSV').click()
+  return list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))[1:]
+ rows=ensemble_csv();assert len(rows)==3 and rows[1][1]=='1' and rows[1][2:]==['','','',''],rows
+ ensemble.get_by_label('統計頻率網格').select_option('linear')
+ rows=ensemble_csv();assert len(rows)==3 and rows[1][1]=='3' and abs(float(rows[1][4])-2/3)<1e-8,rows
+ ensemble.get_by_role('button',name='建立統計包絡工作表').click()
+ page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+ with page.expect_download() as d:page.locator('#saveProject').click()
+ project=json.loads(Path(d.value.path()).read_text(encoding='utf-8'));assert 'curve-ensemble-' in json.dumps(project)
+ print('Multi-curve ensemble exact/interpolated grids and worksheet PASS')
  browser.close()
  print('Curve mask browser: exact classified spans and margin worksheet PASS')
