@@ -52,3 +52,30 @@ test('ensemble computes pointwise sample statistics with exact grid or bounded i
  const noExtrapolate=ensembleCurveStats(runs,0,6,'linear',2);assert.equal(noExtrapolate.rows.at(-1).count,0);assert.equal(noExtrapolate.rows.at(-1).max,null);
  assert.throws(()=>ensembleCurveStats(runs,0,4,'exact',1),/Invalid/);
 });
+
+test('repeatability gives peak-to-peak and refuses incomplete rows without extrapolation',()=>{
+ const {ensembleRepeatability}=require('../build/packages/analysis/curve-operations.js');
+ const p=(x,y)=>({x,y}),a=[p(0,1),p(1,3),p(2,4)],b=[p(0,2),p(1,1),p(2,4)],c=[p(0,1.5),p(2,4)];
+ const q=ensembleRepeatability([a,b,c],0,2,'exact',1);
+ assert.deepEqual(q.rows.map(r=>[r.spread,r.state]),[[1,'pass'],[2,'unobserved'],[0,'pass']]);
+ assert.equal(q.accepted,false);assert.equal(q.worst.x,0);
+ const linear=ensembleRepeatability([a,b,c],0,2,'linear',1);
+ assert.equal(linear.fail,1);assert.equal(linear.worst.x,1);assert.equal(linear.worst.spread,2);
+ assert.equal(ensembleRepeatability([a,b],0,2,'exact',2).accepted,true);
+});
+test('repeatability on two actual publicly measured TRL line networks matches direct exact-grid spread',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const {parseTouchstone}=require('../build/packages/parsers/touchstone');
+ const {sampleScattering}=require('../build/packages/rf-core/network-matrix');
+ const {ensembleRepeatability}=require('../build/packages/analysis/curve-operations.js');
+ const pts=['line.s2p','mismatched line.s2p'].map(name=>{
+  const n=parseTouchstone(name,fs.readFileSync(path.join(__dirname,'fixtures/public-skrf-trl',name),'utf8'));
+  return Array.from(n.freqHz,(x,i)=>{const s=sampleScattering(n,i).value[1][0];return {x,y:20*Math.log10(Math.hypot(s.re,s.im))}});
+ });
+ const a=new Map(pts[0].map(p=>[p.x,p.y])),b=new Map(pts[1].map(p=>[p.x,p.y]));
+ const lo=Math.max(pts[0][0].x,pts[1][0].x),hi=Math.min(pts[0].at(-1).x,pts[1].at(-1).x),q=ensembleRepeatability(pts,lo,hi,'exact',1);
+ const expected=[...a].filter(([x])=>x>=lo&&x<=hi&&b.has(x)).map(([x,y])=>Math.abs(y-b.get(x)));
+ assert.ok(expected.length>10);assert.equal(q.pass+q.fail,expected.length);
+ assert.ok(Math.abs(q.worst.spread-Math.max(...expected))<1e-10);
+ assert.equal(q.fail,expected.filter(x=>x>1).length);
+});
