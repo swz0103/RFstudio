@@ -924,9 +924,9 @@ export function intersectSimpleVectors(d:Drawing,ids:readonly string[],newId:str
  const a=d.shapes.find(s=>s.id===ids[0]),b=d.shapes.find(s=>s.id===ids[1]);
  if(!a||!b||[a,b].some(s=>s.hidden||s.locked||s.groupId||s.label)||shapeLayer(a)!==shapeLayer(b))throw Error('Choose unlocked standalone polygons on the same layer');
  type P={x:number;y:number};
- const world=(s:Shape)=>{if(s.rings)throw Error('Boolean operands with holes are not yet supported');const p=polylineNodes(s);if(!p?.closed)throw Error('Only closed straight-sided polygons');return p.points.map(v=>transformPoint(s,v.x*s.width/100,v.y*s.height/100));};
- const aa=world(a),bb=world(b),o=aa[0],scale=Math.max(1,...[...aa,...bb].map(p=>Math.max(Math.abs(p.x-o.x),Math.abs(p.y-o.y))));
- const norm=(p:P)=>({x:(p.x-o.x)/scale,y:(p.y-o.y)/scale}),ta=triangulateSimplePolygon(aa).map(t=>t.map(norm)),tb=triangulateSimplePolygon(bb).map(t=>t.map(norm)),eps=1e-12;
+ const world=(s:Shape):P[][]=>{const rings=s.rings?validateRings(s.rings):undefined,p=rings?undefined:polylineNodes(s);if(!rings&&!p?.closed)throw Error('Only closed straight-sided polygons');return (rings??[p!.points]).map(r=>r.map(v=>transformPoint(s,v.x*s.width/100,v.y*s.height/100)));};
+ const aa=world(a),bb=world(b),o=aa[0][0],scale=Math.max(1,...[...aa.flat(),...bb.flat()].map(p=>Math.max(Math.abs(p.x-o.x),Math.abs(p.y-o.y))));
+ const norm=(p:P)=>({x:(p.x-o.x)/scale,y:(p.y-o.y)/scale}),eps=1e-12;
  const cross=(a:P,b:P,c:P)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
  const area=(p:P[])=>p.reduce((s,v,i)=>s+v.x*p[(i+1)%p.length].y-v.y*p[(i+1)%p.length].x,0)/2;
  const dist=(a:P,b:P)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -934,8 +934,14 @@ export function intersectSimpleVectors(d:Drawing,ids:readonly string[],newId:str
  const limit=2000-d.shapes.length,valid=(p:P[])=>p.length>=3&&area(p)>eps;
  const half=(p:P[],u:P,v:P,inside:boolean)=>{const q:P[]=[];for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length],da=cross(u,v,a),db=cross(u,v,b),ain=inside?da>=0:da<=0,bin=inside?db>=0:db<=0;if(ain!==bin){const t=da/(da-db);q.push({x:a.x+t*(b.x-a.x),y:a.y+t*(b.y-a.y)});}if(bin)q.push(b);}const clean=q.filter((v,i)=>!i||dist(v,q[i-1])>eps);if(clean.length>1&&dist(clean[0],clean[clean.length-1])<=eps)clean.pop();return clean;};
  const put=(p:P[])=>{if(valid(p)){pieces.push(p);if(pieces.length>limit)throw Error('Result exceeds drawing capacity');}};
- if(mode==='intersection'){for(const x of ta)for(const y of tb){let p=x.slice();for(let j=0;j<3&&p.length;j++)p=half(p,y[j],y[(j+1)%3],true);put(p);}}
- else {let work=0;const subtract=(from:P[][],clips:P[][])=>{let remaining=from;for(const y of clips){const next:P[][]=[];for(const x of remaining){if(++work>200000)throw Error('Boolean operation exceeds computation capacity');let p=x;for(let j=0;j<3&&valid(p);j++){const u=y[j],v=y[(j+1)%3],outside=half(p,u,v,false);if(valid(outside))next.push(outside);p=half(p,u,v,true);if(next.length>limit)throw Error('Result exceeds drawing capacity');}}remaining=next;if(!remaining.length)break;}for(const p of remaining)put(p);};if(mode==='union')for(const y of tb)put(y);subtract(ta,tb);if(mode==='xor')subtract(tb,ta);}
+ // A compound region is the exterior's disjoint convex pieces minus all
+ // hole triangles. Clip against every edge (pieces may have >3 vertices).
+ let operations=0;
+ const subtract=(from:P[][],clips:P[][]):P[][]=>{let remaining=from;for(const y of clips){const next:P[][]=[];for(const x of remaining){if(++operations>200000)throw Error('Boolean operation exceeds computation capacity');let p=x;for(let j=0;j<y.length&&valid(p);j++){const u=y[j],v=y[(j+1)%y.length],outside=half(p,u,v,false);if(valid(outside))next.push(outside);p=half(p,u,v,true);if(next.length>2000)throw Error('Result exceeds drawing capacity');}}remaining=next;if(!remaining.length)break;}return remaining;};
+ const partition=(rings:P[][])=>{let out=triangulateSimplePolygon(rings[0]).map(t=>t.map(norm));for(const hole of rings.slice(1))out=subtract(out,triangulateSimplePolygon(hole).map(t=>t.map(norm)));return out;};
+ const ta=partition(aa),tb=partition(bb);
+ if(mode==='intersection'){for(const x of ta)for(const y of tb){if(++operations>200000)throw Error('Boolean operation exceeds computation capacity');let p=x.slice();for(let j=0;j<y.length&&p.length;j++)p=half(p,y[j],y[(j+1)%y.length],true);put(p);}}
+ else {if(mode==='union')for(const y of tb)put(y);for(const p of subtract(ta,tb))put(p);if(mode==='xor')for(const p of subtract(tb,ta))put(p);}
  if(!pieces.length)throw Error('No positive-area polygon result');
  const style=validateStyle(a.style??defaultStyle);
  const worldPoint=(p:P)=>({x:o.x+p.x*scale,y:o.y+p.y*scale});

@@ -1132,7 +1132,7 @@ test('Boolean cutout is one editable compound polygon with an actual hole and no
  assert.deepEqual(deletePolylineVertex(split,'cut',8),q);
  assert.throws(()=>editVectorNode(q,'cut',idx,{x:0,y:25}),/inside|touch/);
  assert.throws(()=>editVectorNode(setLocked(q,['cut'],true),'cut',idx,{x:30,y:30}));
- assert.throws(()=>booleanVectors(addPolyline(q,'c',rect(10,10,20,20),true),['cut','c'],'out','intersection'),/with holes/);
+ const inside=booleanVectors(addPolyline(q,'c',rect(10,10,20,20),true),['cut','c'],'out','intersection',true);assert.equal(inside.shapes.reduce((n,s)=>n+measureVectorArea(inside,s.id).area,0),375);
  const log=apply(history(d),q);
  assert.deepEqual(undo(log).present,d);
  assert.deepEqual(redo(undo(log)).present,q);
@@ -1160,4 +1160,26 @@ test('Boolean boundaries keep disjoint and point-touching islands separate',()=>
  const q=booleanVectors(d,['a','bar'],'parts','difference',true);
  assert.equal(q.shapes.length,2);
  assert.deepEqual(q.shapes.map(s=>measureVectorArea(q,s.id).area.toFixed(7)),['4000.0000000','4000.0000000']);
+});
+
+test('compound Boolean operands preserve empty holes across repeated editing, including two compounds',()=>{
+ const {addPolyline,booleanVectors,measureVectorArea}=require('../build/packages/rf-visio/drawing.js');
+ const rect=(x,y,w,h)=>[{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}];
+ let d=addPolyline(emptyDrawing(),'a',rect(0,0,100,100),true);
+ d=addPolyline(d,'hole',rect(25,25,50,50),true);
+ d=booleanVectors(d,['a','hole'],'ring','difference',true);
+ const sum=q=>q.shapes.reduce((n,s)=>n+measureVectorArea(q,s.id).area,0);
+ const insert=addPolyline(d,'insert',rect(30,30,40,40),true);
+ assert.throws(()=>booleanVectors(insert,['ring','insert'],'empty','intersection',true),/No positive-area/);
+ assert.equal(sum(booleanVectors(insert,['ring','insert'],'union','union',true)),9100);
+ assert.equal(sum(booleanVectors(insert,['ring','insert'],'xor','xor',true)),9100);
+ assert.equal(sum(booleanVectors(insert,['ring','insert'],'same','difference',true)),7500);
+ let pair=addPolyline(d,'b',rect(50,0,100,100),true);
+ pair=addPolyline(pair,'hole2',rect(75,25,50,50),true);
+ pair=booleanVectors(pair,['b','hole2'],'ring2','difference',true);
+ const overlap=booleanVectors(pair,['ring','ring2'],'overlap','intersection',true);
+ assert.ok(Math.abs(sum(overlap)-2500)<1e-8);
+ assert.ok(Math.abs(sum(booleanVectors(pair,['ring','ring2'],'u','union',true))-12500)<1e-8);
+ assert.ok(Math.abs(sum(booleanVectors(pair,['ring','ring2'],'x','xor',true))-10000)<1e-8);
+ assert.deepEqual(parseDrawing(JSON.stringify(overlap)),overlap);
 });
