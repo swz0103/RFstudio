@@ -1,7 +1,7 @@
 import type {NetworkView} from '../model/network';
 import {evaluateKitModel,fitThruKit,type KitKind} from './kit-fit';
 import {createDataBasedKit,dataKitSlots} from './data-based-kit';
-import {searchReflectionOffset} from './offset-search';
+import {searchReflectionOffset,refineReflectionCandidate,type OffsetSearchResult} from './offset-search';
 
 /** Only a trial seed, not a physical offset-delay measurement. Reject weak
  * reflections and near-Nyquist increments rather than guessing a branch. */
@@ -25,22 +25,25 @@ export function phaseDelaySeed(n:NetworkView,kind:KitKind,min:number,max:number)
 }
 /** Same established coefficient model and residual gate as the direct path.
  * Rank candidates using training maximum only; never select on held-out data. */
-export function fitAutomaticKit(n:NetworkView,kind:KitKind,order:number,min:number,max:number,limit:number){
+export function fitAutomaticKit(n:NetworkView,kind:KitKind,order:number,min:number,max:number,limit:number,minimax=false){
  const z=n.z0[0]?.re;
  if(!Number.isFinite(z)||z<=0||n.z0.some(v=>v.im!==0||v.re!==z))throw Error('需要一致的正實數參考阻抗');
  const seed={delayPs:0,lossGohmPerS:0,offsetZ0:z};
  const bounds={minDelayPs:0,maxDelayPs:500,minLoss:0,maxLoss:20,offsetZ0:z};
- const baseline=kind==='thru'?fitThruKit(n,seed,min,max,limit):searchReflectionOffset(n,kind,seed,bounds,order,min,max,limit).best;
+ const baseSearch=kind==='thru'?null:searchReflectionOffset(n,kind,seed,bounds,order,min,max,limit);
+ const baseline=baseSearch?.best??fitThruKit(n,seed,min,max,limit);let chosenSearch:OffsetSearchResult|null=baseSearch;
  const hint=phaseDelaySeed(n,kind,min,max);
  let best=baseline,selected='baseline',alternativeError:number|null=null,alternativeDiagnostic:string|null=null;
  try{
   const center=hint??Math.min(500,baseline.offset.delayPs);
   const trial={delayPs:center,lossGohmPerS:baseline.offset.lossGohmPerS||.5,offsetZ0:z};
-  const q=kind==='thru'?fitThruKit(n,trial,min,max,limit):searchReflectionOffset(n,kind,trial,{...bounds,minDelayPs:Math.max(0,center-40),maxDelayPs:Math.min(500,center+40),minZ0:.7*z,maxZ0:1.5*z},order,min,max,limit).best;
+  const trialSearch=kind==='thru'?null:searchReflectionOffset(n,kind,trial,{...bounds,minDelayPs:Math.max(0,center-40),maxDelayPs:Math.min(500,center+40),minZ0:.7*z,maxZ0:1.5*z},order,min,max,limit);const q=trialSearch?.best??fitThruKit(n,trial,min,max,limit);
   alternativeError=q.maxError;
-  if(q.maxError<best.maxError){best=q;selected='additional-seed';}
+  if(q.maxError<best.maxError){best=q;selected='additional-seed';chosenSearch=trialSearch;}
  }catch(e){alternativeDiagnostic=String(e);}
- return {best,baseline,hintDelayPs:hint,selected,alternativeError,alternativeDiagnostic};
+ let refinement:ReturnType<typeof refineReflectionCandidate>['refinement']|null=null;
+ if(minimax&&kind!=='thru'&&chosenSearch){const r=refineReflectionCandidate(n,kind,chosenSearch,order,min,max,limit);refinement=r.refinement;if(r.best.maxError<best.maxError||r.best.maxError===best.maxError&&r.best.rmsError<best.rmsError){best=r.best;selected='minimax-refined';}}
+ return {best,baseline,hintDelayPs:hint,selected,alternativeError,alternativeDiagnostic,refinement};
 }
 
 /** Retain band endpoints in training and reserve every third interior original
@@ -68,16 +71,16 @@ function evaluateHoldout(n:NetworkView,kind:KitKind,min:number,max:number,limit:
   accepted:trainingFit.accepted&&evaluation.accepted,scope:'disjoint original frequency samples of the same characterized standard; not independent hardware'};
 }
 
-export function validateAutomaticKitHoldout(n:NetworkView,kind:KitKind,min:number,max:number,limit:number){
+export function validateAutomaticKitHoldout(n:NetworkView,kind:KitKind,min:number,max:number,limit:number,minimax=false){
  const split=splitHoldout(n,min,max);
- return evaluateHoldout(n,kind,min,max,limit,split,fitAutomaticKit(split.trainingNet,kind,3,min,max,limit).best);
+ return evaluateHoldout(n,kind,min,max,limit,split,fitAutomaticKit(split.trainingNet,kind,3,min,max,limit,minimax).best);
 }
 
 export type AutomaticKitInput={kind:KitKind;network:NetworkView};
 /** One OSL or OSLT extraction transaction. Every fit uses its actual source
  * points within the common requested band. The exact common frequency count
  * is reported separately; it is never manufactured by interpolation. */
-export function fitAutomaticKitBatch(inputs:readonly AutomaticKitInput[],requested?:{minHz:number;maxHz:number}){
+export function fitAutomaticKitBatch(inputs:readonly AutomaticKitInput[],requested?:{minHz:number;maxHz:number},minimax=false){
  const roles=new Set(inputs.map(v=>v.kind)),ids=new Set(inputs.map(v=>v.network.sourceId));
  if(inputs.length<3||inputs.length>4||roles.size!==inputs.length||ids.size!==inputs.length||!['open','short','load'].every(k=>roles.has(k as KitKind))||inputs.some(v=>!['open','short','load','thru'].includes(v.kind)))throw Error('需要不同的 Open、Short、Load 標準件；Thru 可選');
  let minHz=0,maxHz=Infinity,reference:number|undefined,common:Set<number>|undefined;
@@ -98,12 +101,12 @@ export function fitAutomaticKitBatch(inputs:readonly AutomaticKitInput[],request
  if(!common||common.size<12)throw Error('至少需要 12 個完全相同的原始頻點，不允許插值');
  const results=inputs.map(({kind,network:n})=>{
   try{
-   const fit=fitAutomaticKit(n,kind,3,minHz,maxHz,.01);
-   try{return {kind,sourceId:n.sourceId,fit,holdout:validateAutomaticKitHoldout(n,kind,minHz,maxHz,.01),holdoutDiagnostic:null,diagnostic:null};}
+   const fit=fitAutomaticKit(n,kind,3,minHz,maxHz,.01,minimax);
+   try{return {kind,sourceId:n.sourceId,fit,holdout:validateAutomaticKitHoldout(n,kind,minHz,maxHz,.01,minimax),holdoutDiagnostic:null,diagnostic:null};}
    catch(e){return {kind,sourceId:n.sourceId,fit,holdout:null,holdoutDiagnostic:String(e),diagnostic:null};}
   }catch(e){return {kind,sourceId:n.sourceId,fit:null,holdout:null,holdoutDiagnostic:null,diagnostic:String(e)};}
  });
- return {minHz,maxHz,commonPoints:common.size,referenceZ0:reference!,tolerance:.01,accepted:results.every(r=>r.fit?.best.accepted===true),frequencyValidationAccepted:results.every(r=>r.holdout?.accepted===true),results};
+ return {minHz,maxHz,commonPoints:common.size,referenceZ0:reference!,tolerance:.01,minimax,accepted:results.every(r=>r.fit?.best.accepted===true),frequencyValidationAccepted:results.every(r=>r.holdout?.accepted===true),results};
 }
 
 /** Seven explicit characterized assignments in SOLT role order. A source may
@@ -130,14 +133,14 @@ export function prepareDualPortKit(networks:readonly NetworkView[],requested?:{m
 }
 /** Fit each distinct physical standard once, and retain the port-specific
  * assignment and both numerical gates. Same-role reuse is explicit. */
-export function fitAutomaticDualPortKit(networks:readonly NetworkView[],requested?:{minHz:number;maxHz:number}){
+export function fitAutomaticDualPortKit(networks:readonly NetworkView[],requested?:{minHz:number;maxHz:number},minimax=false){
  const {inputs,minHz,maxHz,commonPoints,referenceZ0}=prepareDualPortKit(networks,requested),tolerance=.01;
  const cache=new Map<string,{fit:{best:ReturnType<typeof evaluateKitModel>}|null;holdout:ReturnType<typeof validateAutomaticKitHoldout>|null;diagnostic:string|null}>();
  const results=inputs.map(({kind,network,slot})=>{
   let candidate=cache.get(network.sourceId);
   if(!candidate){
    candidate={fit:null,holdout:null,diagnostic:null};
-   try{candidate.fit=fitAutomaticKit(network,kind,3,minHz,maxHz,tolerance);candidate.holdout=validateAutomaticKitHoldout(network,kind,minHz,maxHz,tolerance);}
+   try{candidate.fit=fitAutomaticKit(network,kind,3,minHz,maxHz,tolerance,minimax);candidate.holdout=validateAutomaticKitHoldout(network,kind,minHz,maxHz,tolerance,minimax);}
    catch(e){candidate.diagnostic=String(e);}
    cache.set(network.sourceId,candidate);
   }

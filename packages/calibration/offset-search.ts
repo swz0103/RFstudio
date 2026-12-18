@@ -60,7 +60,11 @@ export function searchReflectionOffset(n:NetworkView,kind:Kind,seed:KitOffset,b:
  * No independent holdout is used to select candidates. No claim of uniqueness,
  * global optimality or physical parameter identification. */
 export function refineReflectionOffset(n:NetworkView,kind:Kind,seed:KitOffset,b:OffsetBounds,order:number,min:number,max:number,limit:number):OffsetSearchResult&{refinement:{baseline:CandidateSummary;attempted:number;acceptedSteps:number;maxEvaluations:number}}{
- const initial=searchReflectionOffset(n,kind,seed,b,order,min,max,limit);
+ return refineReflectionCandidate(n,kind,searchReflectionOffset(n,kind,seed,b,order,min,max,limit),order,min,max,limit);
+}
+/** Refine a previously searched candidate without repeating the bounded search. */
+export function refineReflectionCandidate(n:NetworkView,kind:Kind,initial:OffsetSearchResult,order:number,min:number,max:number,limit:number):OffsetSearchResult&{refinement:{baseline:CandidateSummary;attempted:number;acceptedSteps:number;maxEvaluations:number}}{
+ const b=initial.bounds;
  const fit=prepareReflectionKit(n,kind,order,min,max,limit);
  let best=initial.best;const baseline={offset:{...best.offset},maxError:best.maxError,rmsError:best.rmsError,accepted:best.accepted};
  const axes=['delayPs','lossGohmPerS','offsetZ0'] as const;

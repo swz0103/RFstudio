@@ -126,6 +126,21 @@ with tempfile.TemporaryDirectory() as tmp:
   page.wait_for_function("document.querySelector('#kitDualStatus').textContent.startsWith('已套用七個獨立角色')",timeout=120000)
   assert 'CalKit-model-p1-short' in page.locator('#soltKnownShortP1 option:checked').inner_text()
   assert 'CalKit-model-p2-short' in page.locator('#soltKnownShortP2 option:checked').inner_text()
+  # Optional full-grid minimax on the original characterized R&S offset-short.
+  page.locator('#kitKind').select_option('short')
+  page.locator('#kitSource').select_option(expected[1])
+  page.locator('#kitMin').fill('0.1');page.locator('#kitMax').fill('6');page.locator('#kitLimit').fill('0.01')
+  page.locator('#kitAutomaticMinimax').uncheck();page.locator('#kitDirectFit').click()
+  with page.expect_download() as d:page.locator('#kitExport').click()
+  original=json.loads(Path(d.value.path()).read_text(encoding='utf-8'))
+  page.locator('#kitAutomaticMinimax').check();page.locator('#kitDirectFit').click()
+  with page.expect_download() as d:page.locator('#kitExport').click()
+  refined=json.loads(Path(d.value.path()).read_text(encoding='utf-8'))
+  active=(offset.f>=1e8)&(offset.f<=6e9)
+  numerical=float(np.max(abs(model(refined,offset.f[active])-offset.s[active])))
+  assert abs(numerical-refined['maxError'])<1e-8
+  assert refined['maxError']<=original['maxError'] and refined['searchEvidence']['refinement']['attempted']>0
+  print(json.dumps(dict(offset_short_minimax_before=original['maxError'],offset_short_minimax_after=refined['maxError'],independent_abcd_residual=numerical)),flush=True)
   browser.close()
  out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True)
  evidence=dict(dataset='pinned characterized coax standards OSLT direct browser',common_points=len(common),cases=cases,dual_cases=dual_cases,dual_common_points=dual['commonPoints'],physical_qualification='NOT_ESTABLISHED')
