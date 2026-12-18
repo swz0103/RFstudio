@@ -11,6 +11,8 @@ test('batch matches individual sweeps and isolates invalid DUT rows',()=>{
  assert.deepEqual(rows.map(q=>q.rows[0]),[...calibrateTrlSweep({...input,dut:a})]);assert.deepEqual(rows.map(q=>q.rows[1]),[...calibrateTrlSweep({...input,dut:b})]);
  assert.deepEqual(rows.map(q=>q.rows.map(r=>r.status)),[['ok','invalid'],['invalid','invalid'],['ok','ok']]);
  assert.throws(()=>[...calibrateTrlBatch({...input,duts:[a,a]})],/distinct/);
+ assert.throws(()=>[...calibrateTrlBatch({...input,reflect2:reflect1,duts:[a,b]})],/distinct/);
+ assert.throws(()=>[...calibrateTrlBatch({...input,switchTerms:{kind:'measured',forward:reflect1,reverse:reflect2},duts:[a,b]})],/distinct/);
 });
 
 test('raw TRL grid policy refuses missing calibration and preserves selected DUT indices (logic only)',()=>{
