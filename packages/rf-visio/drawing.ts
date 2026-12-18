@@ -714,3 +714,66 @@ export function intersectConvexVectors(d:Drawing,ids:readonly string[],newId:str
 /** Union of two convex regions, represented by B and disjoint interiors
  * partitioning A minus B. Internal seams remain editable; not a merged outline. */
 export function unionConvexVectors(d:Drawing,ids:readonly string[],newId:string):Drawing{return intersectConvexVectors(d,ids,newId,true,true);}
+
+/** Ear clipping of a simple polygon in world coordinates. Rejects
+ * self intersections and degenerate input before producing triangles.
+ * Foundation for concave polygon boolean partitioning. */
+export function triangulateSimplePolygon(points:readonly {x:number;y:number}[]){
+ type P={x:number;y:number};const n=points.length;if(n<3||n>128||points.some(p=>![p.x,p.y].every(v=>Number.isFinite(v)&&Math.abs(v)<=1e6)))throw Error('Invalid polygon');
+ const o=points[0],scale=Math.max(1,...points.map(p=>Math.max(Math.abs(p.x-o.x),Math.abs(p.y-o.y)))),p=points.map(v=>({x:(v.x-o.x)/scale,y:(v.y-o.y)/scale})),eps=1e-12;
+ const cross=(a:P,b:P,c:P)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+ const on=(a:P,b:P,c:P)=>Math.abs(cross(a,b,c))<=eps&&c.x>=Math.min(a.x,b.x)-eps&&c.x<=Math.max(a.x,b.x)+eps&&c.y>=Math.min(a.y,b.y)-eps&&c.y<=Math.max(a.y,b.y)+eps;
+ for(let i=0;i<n;i++){const a=p[i],b=p[(i+1)%n];if(Math.hypot(a.x-b.x,a.y-b.y)<=eps)throw Error('Repeated vertex');for(let j=i+1;j<n;j++){if(j===i+1||i===0&&j===n-1)continue;const c=p[j],d=p[(j+1)%n];if(on(a,b,c)||on(a,b,d)||on(c,d,a)||on(c,d,b)||cross(a,b,c)*cross(a,b,d)<0&&cross(c,d,a)*cross(c,d,b)<0)throw Error('Self-intersecting polygon');}}
+ const area=p.reduce((s,v,i)=>s+v.x*p[(i+1)%n].y-v.y*p[(i+1)%n].x,0);if(Math.abs(area)<=eps)throw Error('Degenerate polygon');
+ const ids=Array.from({length:n},(_,i)=>area>0?i:n-1-i),out:P[][]=[];
+ while(ids.length>3){let found=false;for(let i=0;i<ids.length;i++){const a=ids[(i+ids.length-1)%ids.length],b=ids[i],c=ids[(i+1)%ids.length];if(cross(p[a],p[b],p[c])<=eps)continue;if(ids.some(k=>k!==a&&k!==b&&k!==c&&cross(p[a],p[b],p[k])>=-eps&&cross(p[b],p[c],p[k])>=-eps&&cross(p[c],p[a],p[k])>=-eps))continue;out.push([points[a],points[b],points[c]].map(v=>({...v})));ids.splice(i,1);found=true;break;}if(!found)throw Error('Polygon cannot be triangulated');}
+ if(cross(p[ids[0]],p[ids[1]],p[ids[2]])<=eps)throw Error('Degenerate final triangle');out.push(ids.map(i=>({...points[i]})));return out;
+}
+
+/** Intersection of arbitrary simple straight-sided polygons via disjoint
+ * triangle pairs. Result is a partition, not a merged compound outline. */
+export function intersectSimpleVectors(d:Drawing,ids:readonly string[],newId:string,mode:'intersection'|'difference'|'union'='intersection'):Drawing{
+ if(ids.length!==2||ids[0]===ids[1]||!newId||d.shapes.some(s=>s.id===newId))throw Error('Select exactly two polygons');
+ const a=d.shapes.find(s=>s.id===ids[0]),b=d.shapes.find(s=>s.id===ids[1]);
+ if(!a||!b||[a,b].some(s=>s.hidden||s.locked||s.groupId||s.label)||shapeLayer(a)!==shapeLayer(b))throw Error('Choose unlocked standalone polygons on the same layer');
+ type P={x:number;y:number};
+ const world=(s:Shape)=>{const p=polylineNodes(s);if(!p?.closed)throw Error('Only closed straight-sided polygons');return p.points.map(v=>transformPoint(s,v.x*s.width/100,v.y*s.height/100));};
+ const aa=world(a),bb=world(b),o=aa[0],scale=Math.max(1,...[...aa,...bb].map(p=>Math.max(Math.abs(p.x-o.x),Math.abs(p.y-o.y))));
+ const norm=(p:P)=>({x:(p.x-o.x)/scale,y:(p.y-o.y)/scale}),ta=triangulateSimplePolygon(aa).map(t=>t.map(norm)),tb=triangulateSimplePolygon(bb).map(t=>t.map(norm)),eps=1e-12;
+ const cross=(a:P,b:P,c:P)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+ const area=(p:P[])=>p.reduce((s,v,i)=>s+v.x*p[(i+1)%p.length].y-v.y*p[(i+1)%p.length].x,0)/2;
+ const dist=(a:P,b:P)=>Math.hypot(a.x-b.x,a.y-b.y);
+ const pieces:P[][]=[];
+ const limit=2000-d.shapes.length,valid=(p:P[])=>p.length>=3&&area(p)>eps;
+ const half=(p:P[],u:P,v:P,inside:boolean)=>{const q:P[]=[];for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length],da=cross(u,v,a),db=cross(u,v,b),ain=inside?da>=0:da<=0,bin=inside?db>=0:db<=0;if(ain!==bin){const t=da/(da-db);q.push({x:a.x+t*(b.x-a.x),y:a.y+t*(b.y-a.y)});}if(bin)q.push(b);}const clean=q.filter((v,i)=>!i||dist(v,q[i-1])>eps);if(clean.length>1&&dist(clean[0],clean[clean.length-1])<=eps)clean.pop();return clean;};
+ const put=(p:P[])=>{if(valid(p)){pieces.push(p);if(pieces.length>limit)throw Error('Result exceeds drawing capacity');}};
+ if(mode==='intersection'){for(const x of ta)for(const y of tb){let p=x.slice();for(let j=0;j<3&&p.length;j++)p=half(p,y[j],y[(j+1)%3],true);put(p);}}
+ else {if(mode==='union')for(const y of tb)put(y);let remaining=ta;let work=0;
+ for(const y of tb){const next:P[][]=[];for(const x of remaining){if(++work>200000)throw Error('Boolean operation exceeds computation capacity');let p=x;for(let j=0;j<3&&valid(p);j++){const u=y[j],v=y[(j+1)%3],outside=half(p,u,v,false);if(valid(outside))next.push(outside);p=half(p,u,v,true);if(next.length>limit)throw Error('Result exceeds drawing capacity');}}remaining=next;if(!remaining.length)break;}for(const p of remaining)put(p);}
+ if(!pieces.length)throw Error('No positive-area polygon result');
+ // Merge pieces sharing a complete opposite edge. Validate the candidate
+ // as a simple polygon and retain partitions where a hole or T-junction
+ // cannot be represented by this native shape model.
+ let work=0,changed=true;const near=(a:P,b:P)=>dist(a,b)<=eps;
+ const splitAt=(poly:P[],other:P[])=>{const out:P[]=[];for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;out.push(a);if(len<=eps*eps)continue;const hits=other.map(v=>({v,t:((v.x-a.x)*dx+(v.y-a.y)*dy)/len})).filter(({v,t})=>t>eps&&t<1-eps&&dist(v,{x:a.x+t*dx,y:a.y+t*dy})<=eps).sort((a,b)=>a.t-b.t);for(const h of hits)if(!near(out[out.length-1],h.v)&&!near(b,h.v))out.push(h.v);}return out;};
+ while(changed&&work<200000){changed=false;outer:for(let i=0;i<pieces.length;i++)for(let j=i+1;j<pieces.length;j++){if(++work>200000)break outer;const originalA=pieces[i],originalB=pieces[j];if((work+=originalA.length*originalB.length)>200000)break outer;const a=splitAt(originalA,originalB),b=splitAt(originalB,originalA);
+ // Cancel all reversed shared subedges, not just one. Multiple adjacent
+ // subedges are common when triangles or T-junctions partition a boundary.
+ const vertices:P[]=[],key=(p:P)=>{const i=vertices.findIndex(v=>near(v,p));if(i>=0)return i;vertices.push(p);return vertices.length-1;};
+ const edges=new Map<string,[number,number]>();let shared=0,ambiguous=false;
+ for(const poly of [a,b])for(let k=0;k<poly.length;k++){const u=key(poly[k]),v=key(poly[(k+1)%poly.length]);if(u===v)continue;const forward=u+':'+v,reverse=v+':'+u;if(edges.has(reverse)){edges.delete(reverse);shared++;}else if(edges.has(forward)){ambiguous=true;}else edges.set(forward,[u,v]);}
+ if(!shared||ambiguous||edges.size<3)continue;
+ const outgoing=new Map<number,number>(),incoming=new Set<number>();for(const [u,v] of edges.values()){if(outgoing.has(u)||incoming.has(v)){ambiguous=true;break;}outgoing.set(u,v);incoming.add(v);}
+ if(ambiguous)continue;
+ const first=edges.values().next().value![0],p:P[]=[];let current=first;const seen=new Set<number>();
+ while(!seen.has(current)&&outgoing.has(current)){seen.add(current);p.push(vertices[current]);current=outgoing.get(current)!;}
+ // Require one closed simple ring; preserve partitions for holes or touching components.
+ if(current!==first||seen.size!==edges.size)continue;
+ let removed=true;while(removed&&p.length>3){removed=false;for(let m=0;m<p.length;m++){const u=p[(m+p.length-1)%p.length],v=p[m],w=p[(m+1)%p.length];if(Math.abs(cross(u,v,w))<=eps&&(v.x-u.x)*(v.x-w.x)+(v.y-u.y)*(v.y-w.y)<=0){p.splice(m,1);removed=true;break;}}}
+ if(p.length>128||Math.abs(area(p)-area(originalA)-area(originalB))>eps*10)continue;
+ try{triangulateSimplePolygon(p.map(v=>({x:o.x+v.x*scale,y:o.y+v.y*scale})));}catch{continue;}
+ pieces[i]=p;pieces.splice(j,1);changed=true;break outer;
+ }}
+ let next=d;const style=validateStyle(a.style??defaultStyle);
+ for(const [i,piece] of pieces.entries()){const id=i===0?newId:newId+'-'+i;if(next.shapes.some(s=>s.id===id))throw Error('Result ID collision');next=addPolyline(next,id,piece.map(p=>({x:o.x+p.x*scale,y:o.y+p.y*scale})),true);next={...next,shapes:next.shapes.map(s=>s.id===id?{...s,style,...(a.layer===undefined?{}:{layer:a.layer})}:s)};}return next;
+}
