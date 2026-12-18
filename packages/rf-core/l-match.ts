@@ -135,3 +135,10 @@ export function finiteQMatchPower(sections:readonly LMatch[],load:Complex,f:numb
  if(![accepted,delivered,dissipated,reflection,balance].every(Number.isFinite)||Math.abs(balance)>1e-8*available)throw Error('功率守恆數值檢查失敗');
  return {input,reflection,transducerGain:delivered/available,acceptedFraction:accepted/available,dissipatedFraction:dissipated/available,sectionLossFractions:losses.map(v=>v/available),balance};
 }
+
+/** Power fractions at original frequency samples; invalid load points stay gaps. */
+export function finiteQPowerSweep(sections:readonly LMatch[],samples:readonly {hz:number;z?:Complex}[],z0:number,inductorQ:number,capacitorQ:number){
+ if(!Number.isFinite(z0)||z0<=0||![inductorQ,capacitorQ].every(v=>v>0&&(Number.isFinite(v)||v===Infinity)))throw Error('無效參考阻抗或 Q');
+ if(!sections.length||sections.length>16||samples.length*sections.length>2_000_000)throw Error('功率分析容量超限');
+ return samples.map(({hz,z})=>{try{if(!z)throw Error('缺少負載');const p=finiteQMatchPower(sections,z,hz,z0,inductorQ,capacitorQ);return {hz,reflected:p.reflection**2,delivered:p.transducerGain,dissipated:p.dissipatedFraction};}catch{return {hz,reflected:NaN,delivered:NaN,dissipated:NaN};}});
+}
