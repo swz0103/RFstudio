@@ -349,12 +349,18 @@ export function ungroupShapes(d:Drawing,ids:readonly string[]):Drawing{
  const set=new Set(expandGroups(d,ids));
  return {...d,shapes:d.shapes.map(s=>{if(!set.has(s.id)||s.groupId===undefined)return s;const n={...s};delete n.groupId;return n;})};
 }
-export function rotateSelection(d:Drawing,ids:readonly string[],angle:number):Drawing{
- const set=new Set(expandGroups(d,ids)),shapes=d.shapes.filter(s=>set.has(s.id));
- if(!shapes.length||!Number.isFinite(angle))throw Error("Invalid rotation");
- const bounds=shapes.map(shapeBounds),cx=(Math.min(...bounds.map(b=>b.x))+Math.max(...bounds.map(b=>b.x+b.width)))/2,cy=(Math.min(...bounds.map(b=>b.y))+Math.max(...bounds.map(b=>b.y+b.height)))/2;
- const a=angle%360*Math.PI/180,c=Math.cos(a),q=Math.sin(a);
- return {...d,shapes:d.shapes.map(s=>{if(!set.has(s.id))return s;const x=s.x+s.width/2-cx,y=s.y+s.height/2-cy;return {...s,x:cx+c*x-q*y-s.width/2,y:cy+q*x+c*y-s.height/2,rotation:((s.rotation??0)+angle%360)%360};})};
+/** Rotate a rigid assembly about its current center or an explicit document
+ * pivot. Internal manually routed bends follow; external bends stay fixed. */
+export function rotateSelection(d:Drawing,ids:readonly string[],angle:number,pivot?:{x:number;y:number}):Drawing{
+ if(!ids.length||ids.some(id=>!d.shapes.some(s=>s.id===id))||!Number.isFinite(angle))throw Error("Invalid rotation");
+ const b=selectionBounds(d,ids),center=pivot??{x:b.x+b.width/2,y:b.y+b.height/2};
+ if(![center.x,center.y].every(Number.isFinite))throw Error("Invalid rotation pivot");
+ if(angle%360===0)return d;
+ const set=new Set(expandGroups(d,ids)),a=angle%360*Math.PI/180,c=Math.cos(a),q=Math.sin(a);
+ const turn=(p:{x:number;y:number})=>{const dx=p.x-center.x,dy=p.y-center.y,x=center.x+c*dx-q*dy,y=center.y+q*dx+c*dy;if(![x,y].every(Number.isFinite))throw Error("Invalid rotated geometry");return {x,y};};
+ const next={...d,shapes:d.shapes.map(s=>{if(!set.has(s.id))return s;const p=turn({x:s.x+s.width/2,y:s.y+s.height/2}),x=p.x-s.width/2,y=p.y-s.height/2;if(![x,y,x+s.width,y+s.height].every(Number.isFinite))throw Error("Invalid rotated geometry");return {...s,x,y,rotation:((s.rotation??0)+angle%360)%360};}),
+ connectors:d.connectors.map(w=>set.has(w.from.shapeId)&&set.has(w.to.shapeId)&&w.bends!==undefined?{...w,bends:validateBends(w.bends.map(turn))}:w)};
+ assertLockedUnchanged(d,next);return next;
 }
 
 export function selectionBounds(d:Drawing,ids:readonly string[]){

@@ -1206,3 +1206,19 @@ test('compound contour edit preserves area, hole extraction and frame transforms
  for(const key of Object.keys(before))assert.ok(Math.abs(before[key]-after[key])<1e-8,key);
  assert.ok(Math.abs(measureVectorArea(padded,'ring').area-measureVectorArea(tight,'ring').area)<1e-8);
 });
+
+test('precise assembly rotation about an external pivot preserves ports, internal bends and external route anchors',()=>{
+ const {rotateSelection,groupShapes,portPosition,setLocked,setWireBends}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();for(const [id,x] of [['a',10],['b',100],['c',240]])d=addShape(d,{id,kind:'amplifier',x,y:20,width:60,height:40,label:id});
+ d=connect(d,{id:'internal',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
+ d=connect(d,{id:'external',from:{shapeId:'b',portId:'out'},to:{shapeId:'c',portId:'in'}});
+ d=setWireBends(d,'internal',[{x:80,y:40}]);d=setWireBends(d,'external',[{x:200,y:40}]);d=groupShapes(d,['a','b'],'assembly');
+ const pivot={x:10,y:20},r=rotateSelection(d,['a'],90,pivot);
+ const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9);const turn=p=>({x:30-p.y,y:10+p.x});
+ for(const id of ['a','b']){const before=d.shapes.find(s=>s.id===id),after=r.shapes.find(s=>s.id===id);const p=turn(portPosition(d,{shapeId:id,portId:'out'})),q=portPosition(r,{shapeId:id,portId:'out'});near(p.x,q.x);near(p.y,q.y);}
+ const pp=r.connectors[0].bends[0];near(pp.x,-10);near(pp.y,90);
+ assert.deepEqual(r.connectors[1],d.connectors[1]);assert.deepEqual(r.shapes[2],d.shapes[2]);
+ const back=rotateSelection(r,['a'],-90,pivot);for(let i=0;i<2;i++){near(back.shapes[i].x,d.shapes[i].x);near(back.shapes[i].y,d.shapes[i].y)}
+ assert.throws(()=>rotateSelection(setLocked(d,['a'],true),['a'],90,pivot),/Locked/);assert.throws(()=>rotateSelection(d,['a'],1,{x:Infinity,y:0}),/pivot/);
+ assert.equal(rotateSelection(d,['a'],360,pivot),d);
+});

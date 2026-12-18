@@ -24,6 +24,17 @@ with sync_playwright() as pw:
  panel.locator('[data-undo]').click();assert save()==before
  panel.locator('[data-redo]').click();assert save()==moved
  panel.locator('[data-all]').click()
+ panel.get_by_label('目標 X').fill('0');panel.get_by_label('目標 Y').fill('0')
+ panel.get_by_label('旋轉角度（度）').fill('90')
+ panel.get_by_label('使用目標 X/Y 作為旋轉中心').check()
+ panel.get_by_role('button',name='繞基準點旋轉').click()
+ turned=save()
+ for a,b in zip(moved['shapes'],turned['shapes']):
+  assert abs(b['x']+b['width']/2+(a['y']+a['height']/2))<1e-8
+  assert abs(b['y']+b['height']/2-(a['x']+a['width']/2))<1e-8
+  assert b['rotation']==90
+ panel.locator('[data-undo]').click();assert save()==moved
+ panel.locator('[data-all]').click()
  panel.get_by_text('陣列複製',exact=True).click()
  panel.get_by_label('列數（含原件）').fill('2');panel.get_by_label('欄數（含原件）').fill('3')
  panel.get_by_role('button',name='建立陣列').click();array=save();assert len(array['shapes'])==12
