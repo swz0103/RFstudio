@@ -261,8 +261,24 @@ export function prepareApproximateTrl(input:{thru:ComplexMatrix;line:ComplexMatr
  const root=exp({re:Math.log(magnitude(disc))/2,im:Math.atan2(disc.im,disc.re)/2}),lambdas=[add(half,root),sub(half,root)];
  const separation=magnitude(sub(lambdas[0],lambdas[1]))/Math.max(1,...lambdas.map(magnitude));if(!Number.isFinite(separation)||separation<1e-6)throw Error('TRL eigenvalues near degenerate');
  const distances=lambdas.map(v=>magnitude(sub(v,guess))),margin=Math.abs(distances[0]-distances[1]);if(margin<=1e-10*Math.max(1,...distances))throw Error('Approximate line branch ambiguous');
- const i=distances[0]<distances[1]?0:1,t=lambdas[i],other=lambdas[1-i],u=eigenvector(ratio,other),v=eigenvector(ratio,t),basis=[[u[0],v[0]],[u[1],v[1]]];
- const m=reflect[0][0],n=reflect[1][1],left=solveComplexMatrix(basis,[[add(one,m)],[sub(one,m)]]).value,right=solveComplexMatrix(basis,product(mt,[[add(one,n),zero],[scale(sub(one,n),-1),zero]])).value;
- const g2=mul(div(left[1][0],left[0][0]),div(right[0][0],right[1][0])),gRoot=exp({re:Math.log(magnitude(g2))/2,im:Math.atan2(g2.im,g2.re)/2}),opposite=scale(gRoot,-1),d1=magnitude(sub(gRoot,reflectGuess)),d2=magnitude(sub(opposite,reflectGuess));if(Math.abs(d1-d2)<=1e-10*Math.max(1,d1,d2))throw Error('Reflect sign ambiguous');const g=d1<d2?gRoot:opposite;
+ const i=distances[0]<distances[1]?0:1,t=lambdas[i],m=reflect[0][0],n=reflect[1][1];
+ // Engen & Hoer (1979), eqs. 24, 30–32, 40–47. Use the wave-chain
+ // normalization and the measured thru determinant, not an ideal reciprocal
+ // determinant constraint. Compare the two possible normalization charts.
+ // Reference implementation: scikit-rf determine_reflect (BSD-3-Clause);
+ // retained upstream attribution in tests/fixtures/public-skrf-tier1/LICENSE.txt.
+ const wave=(s:ComplexMatrix)=>{const [[a,b],[c,d]]=s;return [[div(sub(mul(b,c),mul(a,d)),c),div(a,c)],[div(scale(d,-1),c),div(one,c)]];};
+ const wt=wave(thru),wl=wave(line),w=transpose(solveComplexMatrix(transpose(wt),transpose(wl)).value);
+ const vectors=lambdas.map(lambda=>eigenvector(w,lambda));
+ const ratios=vectors.map(v=>{if(magnitude(v[1])<1e-14)throw Error('Reflect normalization chart singular');return div(v[0],v[1]);});
+ const chart=(x:Complex,y:Complex)=>div(add(mul(w[1][0],x),w[1][1]),add(div(w[0][1],y),w[0][0]));
+ const target=mul(t,t),c0=magnitude(sub(chart(ratios[0],ratios[1]),target)),c1=magnitude(sub(chart(ratios[1],ratios[0]),target));
+ if(Math.abs(c0-c1)<1e-12*Math.max(1,c0,c1))throw Error('Reflect normalization ambiguous');
+ const x=ratios[c0<c1?0:1],y=ratios[c0<c1?1:0],E=thru[0][0],D=sub(mul(thru[0][1],thru[1][0]),mul(thru[0][0],thru[1][1])),F=scale(thru[1][1],-1);
+ const gamma=div(sub(F,div(D,x)),sub(one,div(E,x))),beta=div(sub(E,y),sub(D,mul(y,F)));
+ const numerator=mul(mul(sub(m,y),add(one,mul(n,beta))),sub(D,mul(y,F)));
+ const denominator=mul(mul(add(n,gamma),sub(one,div(m,x))),sub(one,div(E,x)));
+ const a2=div(numerator,denominator),aRoot=exp({re:Math.log(magnitude(a2))/2,im:Math.atan2(a2.im,a2.re)/2});
+ const gRoot=div(sub(m,y),mul(aRoot,sub(one,div(m,x)))),opposite=scale(gRoot,-1),d1=magnitude(sub(gRoot,reflectGuess)),d2=magnitude(sub(opposite,reflectGuess));if(Math.abs(d1-d2)<=1e-10*Math.max(1,d1,d2))throw Error('Reflect sign ambiguous');const g=d1<d2?gRoot:opposite;
  const fit=fitTrlEightTerm({...input,lineTransmission:t,reflect:g,measuredPort1Reflect:m,measuredPort2Reflect:n});return Object.freeze({lineTransmission:t,solvedReflect:g,branchMargin:margin,eigenSeparation:separation,standardFitResidual:fit.standardFitResidual,apply:fit.apply});
 }
