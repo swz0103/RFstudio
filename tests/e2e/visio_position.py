@@ -26,7 +26,7 @@ with sync_playwright() as pw:
  panel.locator('[data-all]').click()
  panel.get_by_label('目標 X').fill('0');panel.get_by_label('目標 Y').fill('0')
  panel.get_by_label('旋轉角度（度）').fill('90')
- panel.get_by_label('使用目標 X/Y 作為旋轉中心').check()
+ panel.get_by_label('自訂旋轉中心（使用上方座標）').check()
  panel.get_by_role('button',name='繞基準點旋轉').click()
  turned=save()
  for a,b in zip(moved['shapes'],turned['shapes']):
