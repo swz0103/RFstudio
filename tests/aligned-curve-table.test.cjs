@@ -160,3 +160,15 @@ test('public measured W-band line S21 phase match agrees with independent quadra
  let width=0,sum=0;for(let i=1;i<a.f.length;i++){const step=(a.f[i]-a.f[i-1])/300;for(let k=0;k<300;k++){const t=(k+.5)/300,rad=((pa[i-1]-pb[i-1])*(1-t)+(pa[i]-pb[i])*t)*Math.PI/180,e=Math.abs(Math.atan2(Math.sin(rad),Math.cos(rad))*180/Math.PI);if(e>limit)width+=step;sum+=step*e*e;}}
  assert.ok(Math.abs(q.violatedWidth-width)<.01);assert.ok(Math.abs(q.rmsErrorDeg-Math.sqrt(sum/(hi-lo)))<.001);assert.equal(q.complete,true);
 });
+
+test('frequency weighted power average of public measured W-band line matches independent numerical integration',()=>{
+ const fs=require('node:fs'),path=require('node:path'),{parseTouchstone}=require('../build/packages/parsers/touchstone'),{sampleScattering}=require('../build/packages/rf-core/network-matrix'),{bandPowerAverage}=require('../build/packages/analysis/curve-operations.js');
+ const name='line.s2p',n=parseTouchstone(name,fs.readFileSync(path.join(__dirname,'fixtures/public-skrf-trl',name),'utf8'));
+ const p=Array.from(n.freqHz,(x,i)=>{const z=sampleScattering(n,i).value[1][0];return {x:x/1e9,y:20*Math.log10(Math.hypot(z.re,z.im))};});
+ const lo=80,hi=100,q=bandPowerAverage(p,lo,hi);let power=0;
+ for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i],x=Math.max(lo,a.x),y=Math.min(hi,b.x);if(y<=x)continue;const step=(y-x)/500;for(let j=0;j<500;j++){const t=(x+(j+.5)*step-a.x)/(b.x-a.x);power+=step*10**(((1-t)*a.y+t*b.y)/10);}}
+ assert.equal(q.complete,true);assert.equal(q.coverage,1);assert.ok(Math.abs(q.linearPowerRatio-power/(hi-lo))<1e-8);
+ assert.ok(Math.abs(q.averageDb-10*Math.log10(power/(hi-lo)))<1e-7);
+ console.log('Measured S21 band power ratio',q.linearPowerRatio,'dB',q.averageDb);
+ const gap=bandPowerAverage([{x:1,y:0},{x:2,y:0},{x:3,y:NaN},{x:4,y:-10},{x:5,y:-10}],1,5);assert.equal(gap.complete,false);assert.equal(gap.coverage,.5);assert.ok(Math.abs(gap.linearPowerRatio-.55)<1e-12);
+});

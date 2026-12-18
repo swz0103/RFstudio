@@ -34,7 +34,7 @@ import {WorkspaceController} from '../../packages/app/workspace-controller';
 import {WorkspaceSaveState} from '../../packages/app/workspace-save-state';
 import {readWorkspace,readPreviousWorkspace,saveWorkspace,WorkspaceReadbackError} from '../../packages/platform/workspace-storage';
 import type {PlotCommand} from '../../packages/app/plot-commands';
-import {phaseMatchCompliance,fitLinearPhaseDelay,filterBandCompliance,ensembleRepeatabilityBandwidth,ensembleRepeatability,ensembleCurveStats,curveLimitMask,peakRelativeBandwidth,curveResidualAnalysis,simultaneousThresholdIntervals,thresholdIntervals,intervalCurveStats,cumulativeIntegralTable,integrateCurve,alignedCurveTable,intersections,curveCsv,MathOp} from '../../packages/chart/operations';
+import {bandPowerAverage,phaseMatchCompliance,fitLinearPhaseDelay,filterBandCompliance,ensembleRepeatabilityBandwidth,ensembleRepeatability,ensembleCurveStats,curveLimitMask,peakRelativeBandwidth,curveResidualAnalysis,simultaneousThresholdIntervals,thresholdIntervals,intervalCurveStats,cumulativeIntegralTable,integrateCurve,alignedCurveTable,intersections,curveCsv,MathOp} from '../../packages/chart/operations';
 import {clearViewportTools} from './viewport-controls';
 import {Plot,Curve,renderPlot} from '../../packages/chart/multi';import {packJsonProject} from '../../packages/project/workspace';
 import type {TraceInput} from '../../packages/model/plot';
@@ -319,6 +319,17 @@ function operationPanel(p:Plot,curves:Curve[]){
     const host=document.createElement('div'),rp:Plot={id:'delay-fit-residual',title:'移除線性相位後的殘差',kind:'xy',grid:'z',traces:[],markers:[]};host.innerHTML=renderPlot(rp,[{id:'delay-residual',name:'相位殘差',xLabel:'頻率 (GHz)',yLabel:'殘差 (°)',color:'#315d89',points:q.rows.map(r=>({x:r.x,y:r.residualDeg}))}]);output.append(host);
     data=worksheetCsv({columns:['Frequency (GHz)','Observed phase (deg)','Fitted phase (deg)','Phase residual (deg)','Fitted delay (ps)'],rows:q.rows.map(r=>[r.x,r.observedDeg,r.fittedDeg,r.residualDeg,q.delayPs]),missing:0});
    }),output,btn('匯出相位擬合 CSV',()=>{if(!data)throw Error('請先執行電氣延遲擬合');download(new Blob(['\ufeff',data],{type:'text/csv;charset=utf-8'}),'electrical-delay-fit.csv');}),btn('建立相位殘差工作表',()=>{if(!data)throw Error('請先執行電氣延遲擬合');const csv=data;if(transaction.busy)return;void workspaceTask(async()=>{await load('electrical-delay-fit-'+uid()+'.csv',new TextEncoder().encode(csv).buffer);});}));r.append(panel);
+  }
+  if(p.kind==='xy'&&p.traces.some(t=>t.mode==='db')){
+   const panel=document.createElement('fieldset');panel.className='analysis-fields';const legend=document.createElement('legend');legend.textContent='頻帶平均傳輸功率';panel.append(legend);
+   const field=(label:string)=>{const l=document.createElement('label'),f=document.createElement('input');f.type='number';f.step='any';f.setAttribute('aria-label',label);l.append(label,f);panel.append(l);return f;};
+   const lo=field('功率平均起點 GHz'),hi=field('功率平均終點 GHz'),out=document.createElement('output');out.setAttribute('aria-live','polite');let saved:string|undefined;
+   const clear=()=>{saved=undefined;out.replaceChildren();};for(const f of [a,lo,hi])f.addEventListener('input',clear);
+   panel.append(btn('計算頻帶平均功率',()=>{clear();const c=curves.find(c=>c.id===a.value),t=p.traces.find(t=>t.id===a.value);
+    if(!c||t?.mode!=='db'||!c.xLabel?.includes('GHz')||!lo.value.trim()||!hi.value.trim())throw Error('請選擇 RF S 參數 dB 曲線與 GHz 頻帶');
+    const q=bandPowerAverage(c.points,lo.valueAsNumber,hi.valueAsNumber);out.textContent=(q.complete?'全頻帶':'覆蓋不足（僅有效區間）')+'；頻率加權平均 '+q.averageDb.toPrecision(8)+' dB；線性功率比 '+(q.linearPowerRatio?.toPrecision(8)??'超出數值範圍')+'；覆蓋 '+(q.coverage*100).toFixed(2)+'%。以 dB 線性插值後積分 10^(dB/10)，不是量測絕對功率。';
+    saved=worksheetCsv({columns:['Start (GHz)','End (GHz)','Segment mean power ratio (dB)','Band mean power ratio (dB)','Coverage fraction'],rows:q.rows.map(r=>[r.start,r.end,Number.isFinite(r.meanDb)?r.meanDb:null,q.averageDb,q.coverage]),missing:q.rows.filter(r=>!Number.isFinite(r.meanDb)).length});
+   }),out,btn('匯出頻帶平均功率 CSV',()=>{if(!saved)throw Error('請先計算頻帶平均功率');download(new Blob(['\ufeff',saved],{type:'text/csv;charset=utf-8'}),'band-power-average.csv');}));r.append(panel);
   }
   if(p.kind==='xy'&&p.traces.filter(t=>t.mode==='phase-unwrapped').length>=2){
    const panel=document.createElement('fieldset');panel.className='analysis-fields';const legend=document.createElement('legend');legend.textContent='雙曲線相位匹配規格';panel.append(legend);
