@@ -141,3 +141,22 @@ test('electrical delay on public measured TRL mismatched line matches independen
  const q=fitLinearPhaseDelay(f.map((x,i)=>({x,y:phase[i]})),lo,hi);assert.ok(Math.abs(q.delayPs+slope*1000/360)<1e-8);assert.ok(Math.abs(q.rmsResidualDeg-rms)<1e-8);
  assert.ok(q.maxResidualDeg>0&&q.rmsResidualDeg>0);
 });
+
+test('phase matching solves circular turning points rather than joining wrapped endpoints (logic only)',()=>{
+ const {phaseMatchCompliance}=require('../build/packages/analysis/curve-operations.js'),p=(x,y)=>({x,y});
+ const a=[p(1,170),p(3,190)],b=[p(1,0),p(3,0)],q=phaseMatchCompliance(a,b,1,3,175);assert.equal(q.maxErrorDeg,180);assert.equal(q.verdict,'FAIL');assert.deepEqual(q.violations,[{start:1.5,end:2.5,width:1}]);assert.deepEqual(q.error,[p(1,170),p(2,180),p(3,170)]);
+ const turn=phaseMatchCompliance([p(1,350),p(3,370)],b,1,3,5);assert.deepEqual(turn.violations,[{start:1,end:1.5,width:.5},{start:2.5,end:3,width:.5}]);assert.equal(turn.maxErrorDeg,10);
+ const gap=phaseMatchCompliance([p(1,0),p(2,0),p(3,NaN),p(4,0),p(5,0)],[p(1,0),p(5,0)],1,5,2);assert.equal(gap.verdict,'INCOMPLETE');assert.equal(gap.coverage,.5);
+ assert.equal(phaseMatchCompliance([p(1,360),p(3,360)],b,1,3,0).verdict,'PASS');
+});
+test('public measured W-band line S21 phase match agrees with independent quadrature and wrapped complex difference at original knots',()=>{
+ const fs=require('node:fs'),path=require('node:path'),{parseTouchstone}=require('../build/packages/parsers/touchstone'),{sampleScattering}=require('../build/packages/rf-core/network-matrix'),{unwrapDegrees}=require('../build/packages/rf-core/phase'),{phaseMatchCompliance}=require('../build/packages/analysis/curve-operations.js');
+ const read=name=>{const n=parseTouchstone(name,fs.readFileSync(path.join(__dirname,'fixtures/public-skrf-trl',name),'utf8'));return {f:Array.from(n.freqHz,x=>x/1e9),z:Array.from(n.freqHz,(_,i)=>sampleScattering(n,i).value[1][0])};};
+ const a=read('line.s2p'),b=read('mismatched line.s2p');assert.deepEqual(a.f,b.f);const phase=n=>unwrapDegrees(n.z.map(z=>Math.atan2(z.im,z.re)*180/Math.PI)),pa=phase(a),pb=phase(b),points=(n,y)=>n.f.map((x,i)=>({x,y:y[i]}));
+ const lo=a.f[0],hi=a.f.at(-1),limit=30,q=phaseMatchCompliance(points(a,pa),points(b,pb),lo,hi,limit),byX=new Map(q.error.map(p=>[p.x,p.y]));
+ for(let i=0;i<a.f.length;i++){const x=a.z[i],y=b.z[i],expected=Math.abs(Math.atan2(x.im*y.re-x.re*y.im,x.re*y.re+x.im*y.im)*180/Math.PI);assert.ok(Math.abs(byX.get(a.f[i])-expected)<1e-8);}
+ // Independent midpoint numerical integration with dense substeps verifies
+ // violating bandwidth and RMS, not an assertion of physical filter specs.
+ let width=0,sum=0;for(let i=1;i<a.f.length;i++){const step=(a.f[i]-a.f[i-1])/300;for(let k=0;k<300;k++){const t=(k+.5)/300,rad=((pa[i-1]-pb[i-1])*(1-t)+(pa[i]-pb[i])*t)*Math.PI/180,e=Math.abs(Math.atan2(Math.sin(rad),Math.cos(rad))*180/Math.PI);if(e>limit)width+=step;sum+=step*e*e;}}
+ assert.ok(Math.abs(q.violatedWidth-width)<.01);assert.ok(Math.abs(q.rmsErrorDeg-Math.sqrt(sum/(hi-lo)))<.001);assert.equal(q.complete,true);
+});
