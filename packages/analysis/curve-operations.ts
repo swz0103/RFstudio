@@ -358,7 +358,7 @@ export function bandPowerAverage(points:readonly Point[],lo:number,hi:number){
  }
  if(!runs.length||!(covered>0))throw Error('No finite power intervals');
  const scale=Math.LN10/10;let weighted=0;
- const rows=runs.map(r=>{const d=Math.abs(r.bDb-r.aDb)*scale,meanRelative=Math.exp((Math.max(r.aDb,r.bDb)-peak)*scale)*(d===0?1:-Math.expm1(-d)/d);weighted+=meanRelative*((r.end-r.start)/covered);return {start:r.start,end:r.end,meanDb:meanRelative>0?peak+10*Math.log10(meanRelative):-Infinity};});
+ const rows=runs.map(r=>{const d=Math.abs(r.bDb-r.aDb)*scale,meanRelative=Math.exp((Math.max(r.aDb,r.bDb)-peak)*scale)*(d===0?1:-Math.expm1(-d)/d);weighted+=meanRelative*((r.end-r.start)/covered);return {start:r.start,end:r.end,meanDb:Math.max(r.aDb,r.bDb)+10*Math.log10(d===0?1:-Math.expm1(-d)/d)};});
  if(!(weighted>0)||!Number.isFinite(weighted))throw Error('Power average outside numeric range');
  const averageDb=peak+10*Math.log10(weighted),ratio=10**(averageDb/10);
  if(!Number.isFinite(averageDb))throw Error('Power average outside numeric range');
