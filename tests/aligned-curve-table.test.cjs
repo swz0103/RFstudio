@@ -42,3 +42,13 @@ test('mask classifies all disjoint violations and gaps, with worst signed margin
  assert.equal(q.belowWidth,.5);assert.equal(q.aboveWidth,2.5);assert.equal(q.unobservedWidth,2);assert.equal(q.worst.margin,-1);assert.equal(q.worst.x,0);assert.equal(q.accepted,false);
  const none=curveLimitMask([p(10,0),p(11,0)],[p(0,-1),p(8,-1)],[p(0,1),p(8,1)],0,8);assert.equal(none.coverage,0);assert.equal(none.worst,null);assert.equal(none.accepted,false);
 });
+
+test('ensemble computes pointwise sample statistics with exact grid or bounded interpolation and explicit contributor counts',()=>{
+ const {ensembleCurveStats}=require('../build/packages/analysis/curve-operations.js'),p=(x,y)=>({x,y});
+ const runs=[[p(0,1),p(1,2),p(2,3),p(3,NaN),p(4,4)],[p(0,2),p(2,4),p(4,6)],[p(0,3),p(2,5),p(4,7)]];
+ const exact=ensembleCurveStats(runs,0,4,'exact');assert.equal(exact.rows[1].count,1);assert.equal(exact.rows[1].mean,null);assert.equal(exact.completeRows,3);
+ const q=ensembleCurveStats(runs,0,4,'linear');assert.deepEqual(q.rows[1],{x:1,count:3,min:2,max:4,mean:3,std:1});assert.equal(q.rows[3].count,2);assert.equal(q.rows[3].mean,null);
+ const partial=ensembleCurveStats(runs,0,4,'linear',2);assert.equal(partial.rows[3].count,2);assert.equal(partial.rows[3].mean,5.5);assert.ok(Math.abs(partial.rows[3].std-Math.sqrt(.5))<1e-12);
+ const noExtrapolate=ensembleCurveStats(runs,0,6,'linear',2);assert.equal(noExtrapolate.rows.at(-1).count,0);assert.equal(noExtrapolate.rows.at(-1).max,null);
+ assert.throws(()=>ensembleCurveStats(runs,0,4,'exact',1),/Invalid/);
+});

@@ -163,3 +163,33 @@ export function curveLimitMask(signal:readonly Point[],lower:readonly Point[],up
  const accepted=spans.length===1&&spans[0].state==='pass'&&rows.every(r=>r.margin>=0);
  return {intervals,spans,rows,covered,matched,coverage:Math.min(1,covered/(hi-lo)),fraction:covered?Math.min(1,matched/covered):0,accepted,unobservedWidth:widths.unobserved,violatedWidth:widths.below+widths.above,belowWidth:widths.below,aboveWidth:widths.above,worst};
 }
+
+export type EnsembleGrid='exact'|'linear';
+/** Pointwise statistics of independent runs in the displayed engineering
+ * ordinate, never on wrapped phase or extrapolated samples. The union grid
+ * keeps incomplete observations visible; minCount controls which rows can
+ * produce statistics, and contributor count always remains explicit. */
+export function ensembleCurveStats(curves:readonly (readonly Point[])[],lo:number,hi:number,policy:EnsembleGrid,minCount=curves.length){
+ if(curves.length<2||curves.length>32||!Number.isInteger(minCount)||minCount<2||minCount>curves.length||!['exact','linear'].includes(policy)||![lo,hi,hi-lo].every(Number.isFinite)||hi<=lo)throw Error('Invalid ensemble range, grid or contributor count');
+ if(curves.reduce((n,p)=>n+p.length,0)>400000)throw Error('Ensemble exceeds input capacity');
+ curves.forEach(validateX);
+ const set=new Set<number>();for(const p of curves)for(const v of p)if(v.x>=lo&&v.x<=hi)set.add(v.x);
+ if(policy==='linear'){set.add(lo);set.add(hi);}
+ if(set.size*curves.length>4_000_000)throw Error('Ensemble grid exceeds comparison capacity');
+ const grid=[...set].sort((a,b)=>a-b),next=curves.map(()=>0);
+ if(!grid.length)throw Error('No frequency knots within requested range');
+ const rows=grid.map(x=>{
+  const values:number[]=[];
+  for(let i=0;i<curves.length;i++){const p=curves[i];while(next[i]<p.length&&p[next[i]].x<=x)next[i]++;
+   const y=policy==='exact'?(p[next[i]-1]?.x===x?p[next[i]-1].y:NaN):valueAt(p,x,next[i],linear);
+   if(Number.isFinite(y))values.push(y);
+  }
+  const count=values.length;if(count<minCount)return {x,count,min:null,max:null,mean:null,std:null};
+  const min=Math.min(...values),max=Math.max(...values),scale=Math.max(Math.abs(min),Math.abs(max));
+  let avg=0,m2=0,k=0;for(const y of values){const v=scale?y/scale:0;k++;const delta=v-avg;avg+=delta/k;m2+=delta*(v-avg);}
+  const mean=avg*scale,std=Math.sqrt(Math.max(0,m2/(count-1)))*scale;
+  if(!Number.isFinite(mean)||!Number.isFinite(std))throw Error('Ensemble statistics exceed numerical range');
+  return {x,count,min,max,mean,std};
+ });
+ return {rows,curves:curves.length,minCount,policy,completeRows:rows.filter(v=>v.count===curves.length).length,computedRows:rows.filter(v=>v.mean!==null).length,scope:'Pointwise sample standard deviation (n-1) in displayed units; no extrapolation or continuous bandwidth guarantee'};
+}
