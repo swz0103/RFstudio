@@ -9,6 +9,7 @@ on:
       - 'packages/parsers/**'
       - 'tests/public-skrf-*'
       - 'tests/fixtures/public-skrf-tier1/**'
+      - 'tests/fixtures/public-skrf-trl/**'
       - '.github/workflows/public-calibration-validation.yml'
 permissions:
   contents: read
@@ -30,9 +31,13 @@ jobs:
       - run: python -m pip install scikit-rf==1.6.2
       - run: python tests/public-skrf-reference.py
       - run: node tests/public-skrf-compare.cjs
+      - run: python tests/public-skrf-trl-reference.py
+      - run: node tests/public-skrf-trl-compare.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: public-measured-sol-comparison
           path: |
             public-skrf-reference.json
             public-skrf-comparison.csv
+            public-skrf-trl-reference.json
+            public-skrf-trl-comparison.csv
