@@ -50,9 +50,16 @@ export function alignShapes(d:Drawing,ids:readonly string[],mode:Alignment,refer
   }
  });
 }
-export function distributeShapes(d:Drawing,ids:readonly string[],axis:"horizontal"|"vertical",spacing?:number,geometry=false):Drawing{
+export function distributeShapes(d:Drawing,ids:readonly string[],axis:"horizontal"|"vertical",spacing?:number,geometry=false,mode:'edge'|'center'='edge'):Drawing{
  if(axis!=="horizontal"&&axis!=="vertical")throw Error("Invalid distribution axis");
  const units=selection(d,ids,3,geometry),pos=axis==="horizontal"?"x":"y",size=axis==="horizontal"?"width":"height";
+ if(mode!=='edge'&&mode!=='center')throw Error("Invalid distribution mode");
+ if(mode==='center'){
+  const center=(u:Unit)=>u[pos]+u[size]/2;units.sort((a,b)=>center(a)-center(b));
+  const first=center(units[0]),last=center(units[units.length-1]),pitch=spacing??(last-first)/(units.length-1);
+  if(!Number.isFinite(pitch)||pitch<0)throw Error("Invalid center spacing");
+  const positions=new Map(units.map((u,i)=>[u,first+i*pitch]));return translate(d,units,u=>{const offset=positions.get(u)!-center(u);return {x:axis==='horizontal'?offset:0,y:axis==='vertical'?offset:0};});
+ }
  units.sort((a,b)=>a[pos]-b[pos]);
  const start=units[0][pos],end=Math.max(...units.map(x=>x[pos]+x[size]));
  if(spacing!==undefined&&(!Number.isFinite(spacing)||spacing<0))throw Error("Invalid spacing");
