@@ -11,7 +11,7 @@ import {fitReflectionKit,fitThruKit,calibrationPlan,pnaEntryFields,kitModelNetwo
 import {csvCell} from '../../packages/format/csv';
 import {localJobSources,localJobEvidence} from '../../packages/project/local-calibration-job';
 import {download} from './browser-export';
-interface Access{sources:()=>readonly Source[];lookup:(id:string)=>ParsedView|undefined;run:(task:()=>Promise<void>)=>Promise<void>}
+interface Access{sources:()=>readonly Source[];lookup:(id:string)=>ParsedView|undefined;run:(task:()=>Promise<void>)=>Promise<void>;applyKit:(ids:readonly string[],files:readonly {name:string;text:string}[]|null,plane:string)=>Promise<void>}
 export function initKitFit(access:Access):()=>void{
  const get=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
  const source=get<HTMLSelectElement>('kitSource'),kind=get<HTMLSelectElement>('kitKind'),status=get('kitStatus'),result=get('kitResult'),button=get<HTMLButtonElement>('kitFit'),save=get<HTMLButtonElement>('kitExport'),comparison=get<HTMLButtonElement>('kitComparison'),model=get<HTMLButtonElement>('kitModelExport');
@@ -63,8 +63,21 @@ export function initKitFit(access:Access):()=>void{
  const batchDirect=document.createElement('button');batchDirect.type='button';batchDirect.id='kitBatchDirect';batchDirect.textContent='直接萃取整組（瀏覽器）';batchButton.before(batchDirect);
  const batchTable=document.createElement('div');batchTable.id='kitBatchResults';batchStatus.after(batchTable);
  const batchSave=document.createElement('button');batchSave.type='button';batchSave.id='kitBatchExport';batchSave.textContent='匯出整組候選 JSON';batchSave.disabled=true;batchTable.after(batchSave);
+ const transferPanel=document.createElement('fieldset');transferPanel.className='analysis-fields';const transferTitle=document.createElement('legend');transferTitle.textContent='直接接續 SOLT（兩埠共用同一已表徵套件）';transferPanel.append(transferTitle);
+ const reuse=document.createElement('input');reuse.type='checkbox';reuse.id='kitReuseBothPorts';const reuseLabel=document.createElement('label');reuseLabel.textContent='確認兩埠使用同一組標準件特性（不代表兩埠原始量測相同）';reuseLabel.append(reuse);transferPanel.append(reuseLabel);
+ const plane=document.createElement('input');plane.id='kitTransferPlane';plane.maxLength=180;const planeLabel=document.createElement('label');planeLabel.textContent='已知標準件參考平面';planeLabel.append(plane);transferPanel.append(planeLabel);
+ const rawTransfer=document.createElement('button'),modelTransfer=document.createElement('button');rawTransfer.type=modelTransfer.type='button';rawTransfer.id='kitTransferRaw';modelTransfer.id='kitTransferModel';rawTransfer.textContent='以原始表徵 SnP 接續 SOLT';modelTransfer.textContent='以通過門檻的候選模型接續 SOLT';transferPanel.append(rawTransfer,modelTransfer);batchSave.after(transferPanel);
+ const syncTransfer=()=>{const ok=batchKnown.checked&&reuse.checked&&!!plane.value.trim()&&batchFields.every(f=>!!f.value)&&new Set(batchFields.map(f=>f.value)).size===4;rawTransfer.disabled=!ok;modelTransfer.disabled=!ok||!batchResult?.accepted||batchResult.results.length!==4;};
+ reuse.onchange=plane.oninput=syncTransfer;
+ const transfer=async(model:boolean)=>{try{
+  syncTransfer();if(model?modelTransfer.disabled:rawTransfer.disabled)throw Error('請確認標準件、兩埠共用及參考平面，模型須全部通過數值門檻');
+  const ids=batchFields.map(f=>f.value),q=batchResult,reference=plane.value.trim();let files:{name:string;text:string}[]|null=null;
+  if(model){if(!q||!q.accepted)throw Error('整組模型存在超標或無解');files=batchKinds.map((kind,i)=>{const entry=q.results.find(r=>r.kind===kind&&r.sourceId===ids[i]),f=entry?.fit?.best;if(!f?.accepted)throw Error('模型與目前來源不一致');const n=kitModelNetwork(f),meta={kind,sourceSha256:entry!.sourceId,offset:f.offset,parametersSI:f.parametersSI,minHz:f.minHz,maxHz:f.maxHz,maxError:f.maxError,tolerance:f.maxAllowedError,physicalQualification:'NOT_ESTABLISHED'};return {name:'CalKit-model-'+kind+'-'+ids[i].slice(0,12)+'.s'+n.ports+'p',text:'! RF Studio candidate coefficient model; NOT measured data: '+JSON.stringify(meta)+'\n'+writeTouchstone(n)};});}
+  await access.applyKit(ids,files,reference);batchStatus.textContent=model?'已匯入 4 個候選模型網路並指派 SOLT 7 個角色（同一套件，非原始量測）。':'已指派原始表徵 SnP 至 SOLT 7 個角色。';document.getElementById('soltStatus')?.scrollIntoView({block:'nearest'});
+ }catch(e){batchStatus.textContent=String(e);}};
+ rawTransfer.onclick=()=>void access.run(()=>transfer(false));modelTransfer.onclick=()=>void access.run(()=>transfer(true));
  let batchResult:ReturnType<typeof fitAutomaticKitBatch>|undefined;
- const clearBatch=()=>{batchResult=undefined;batchSave.disabled=true;batchTable.replaceChildren();batchStatus.textContent='';};
+ const clearBatch=()=>{batchResult=undefined;batchSave.disabled=true;batchTable.replaceChildren();batchStatus.textContent='';syncTransfer();};
  for(const f of [batchBand,batchMin,batchMax])f.addEventListener('input',clearBatch);
  batchKnown.addEventListener('change',clearBatch);
  batchDirect.onclick=()=>void access.run(async()=>{clearBatch();try{
@@ -81,10 +94,10 @@ export function initKitFit(access:Access):()=>void{
     get<HTMLInputElement>('kitDelay').value=String(f.offset.delayPs);get<HTMLInputElement>('kitLoss').value=String(f.offset.lossGohmPerS);get<HTMLInputElement>('kitZ0').value=String(f.offset.offsetZ0);
     get<HTMLInputElement>('kitKnown').checked=batchKnown.checked;rememberBand();report=f;provenance=entry.sourceId;renderReport();status.textContent='整組萃取候選；參數不保證物理唯一性，仍可手動調整。';result.scrollIntoView({block:'nearest'});
    };row.insertCell().append(view);
-  }batchTable.append(table);batchSave.disabled=false;batchStatus.textContent=(q.accepted?'所有模型通過數值門檻':'部分模型超標或無解')+'；共同原始頻點 '+q.commonPoints+'；'+q.minHz/1e9+'–'+q.maxHz/1e9+' GHz。候選結果不代表正式物理資格。';
+  }batchTable.append(table);batchSave.disabled=false;syncTransfer();batchStatus.textContent=(q.accepted?'所有模型通過數值門檻':'部分模型超標或無解')+'；共同原始頻點 '+q.commonPoints+'；'+q.minHz/1e9+'–'+q.maxHz/1e9+' GHz。候選結果不代表正式物理資格。';
  }catch(e){batchStatus.textContent=String(e);}});
  batchSave.onclick=()=>{const q=batchResult;if(!q)return;const rows=q.results.map(r=>{if(!r.fit)return {kind:r.kind,sourceId:r.sourceId,diagnostic:r.diagnostic};const {rows,...summary}=r.fit.best;return {kind:r.kind,sourceId:r.sourceId,summary,selected:r.fit.selected,baselineMaxError:r.fit.baseline.maxError};});download(new Blob([JSON.stringify({modelType:'coaxial coefficient model batch',...q,results:rows,characterizedStandardConfirmed:batchKnown.checked,independentPhysicalValidation:'NOT_ESTABLISHED',extrapolationAllowed:false},null,2)],{type:'application/json'}),'cal-kit-batch-parameters.json');};
- let batchSignature='';
+ syncTransfer();let batchSignature='';
  const refreshBatch=()=>{const items=access.sources().filter(s=>{const p=access.lookup(s.id)?.net?.ports;return p===1||p===2;});const key=JSON.stringify(items.map(s=>[s.id,sourceLabel(s),access.lookup(s.id)?.net?.ports]));if(key===batchSignature)return;batchSignature=key;
   for(let i=0;i<batchKinds.length;i++){const field=batchFields[i],prior=field.value,available=items.filter(s=>access.lookup(s.id)?.net?.ports===(i===3?2:1));field.replaceChildren(new Option(i===3?'不包含 Thru':'請選擇',''));for(const s of available)field.append(new Option(sourceLabel(s),s.id));field.value=available.some(s=>s.id===prior)?prior:'';}batchKnown.checked=false;clearBatch();};
  for(const f of batchFields)f.onchange=()=>{batchKnown.checked=false;clearBatch();};
