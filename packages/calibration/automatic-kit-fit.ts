@@ -46,7 +46,7 @@ export function fitAutomaticKit(n:NetworkView,kind:KitKind,order:number,min:numb
 /** Retain band endpoints in training and reserve every third interior original
  * frequency for a fixed, disjoint validation set. Never select the model using
  * these observations. This checks frequency generalization, not hardware truth. */
-export function validateAutomaticKitHoldout(n:NetworkView,kind:KitKind,min:number,max:number,limit:number){
+function splitHoldout(n:NetworkView,min:number,max:number){
  const selected=Array.from(n.freqHz).map((f,i)=>({f,i})).filter(({f})=>f>0&&f>=min&&f<=max);
  if(selected.length<12)throw Error('留出驗證至少需要 12 個原始正頻點');
  const training:number[]=[],held:number[]=[];
@@ -57,12 +57,20 @@ export function validateAutomaticKitHoldout(n:NetworkView,kind:KitKind,min:numbe
    data:Float64Array.from(indices.flatMap(i=>Array.from({length:2*size},(_,j)=>n.data.at(2*size*i+j)!))),
    mask:Uint8Array.from(indices.flatMap(i=>Array.from({length:size},(_,j)=>n.mask.at(size*i+j)!)))};
  };
- const trainingFit=fitAutomaticKit(subset(training),kind,3,min,max,limit).best;
- const evaluation=evaluateKitModel(subset(held),kind,trainingFit.offset,trainingFit.parametersSI,min,max,limit);
+ return {training,held,trainingNet:subset(training),heldNet:subset(held)};
+}
+function evaluateHoldout(n:NetworkView,kind:KitKind,min:number,max:number,limit:number,split:ReturnType<typeof splitHoldout>,trainingFit:ReturnType<typeof evaluateKitModel>){
+ const {training,held,heldNet}=split;
+ const evaluation=evaluateKitModel(heldNet,kind,trainingFit.offset,trainingFit.parametersSI,min,max,limit);
  const {rows:unusedRows,...model}=trainingFit;void unusedRows;
  return {trainingPoints:training.length,validationPoints:held.length,validationFrequenciesHz:held.map(i=>n.freqHz.at(i)!),
   trainingModel:model,validationMaxError:evaluation.maxError,validationRmsError:evaluation.rmsError,
   accepted:trainingFit.accepted&&evaluation.accepted,scope:'disjoint original frequency samples of the same characterized standard; not independent hardware'};
+}
+
+export function validateAutomaticKitHoldout(n:NetworkView,kind:KitKind,min:number,max:number,limit:number){
+ const split=splitHoldout(n,min,max);
+ return evaluateHoldout(n,kind,min,max,limit,split,fitAutomaticKit(split.trainingNet,kind,3,min,max,limit).best);
 }
 
 export type AutomaticKitInput={kind:KitKind;network:NetworkView};
@@ -124,7 +132,7 @@ export function prepareDualPortKit(networks:readonly NetworkView[],requested?:{m
  * assignment and both numerical gates. Same-role reuse is explicit. */
 export function fitAutomaticDualPortKit(networks:readonly NetworkView[],requested?:{minHz:number;maxHz:number}){
  const {inputs,minHz,maxHz,commonPoints,referenceZ0}=prepareDualPortKit(networks,requested),tolerance=.01;
- const cache=new Map<string,{fit:ReturnType<typeof fitAutomaticKit>|null;holdout:ReturnType<typeof validateAutomaticKitHoldout>|null;diagnostic:string|null}>();
+ const cache=new Map<string,{fit:{best:ReturnType<typeof evaluateKitModel>}|null;holdout:ReturnType<typeof validateAutomaticKitHoldout>|null;diagnostic:string|null}>();
  const results=inputs.map(({kind,network,slot})=>{
   let candidate=cache.get(network.sourceId);
   if(!candidate){
@@ -136,4 +144,43 @@ export function fitAutomaticDualPortKit(networks:readonly NetworkView[],requeste
   return {kind,slot,sourceId:network.sourceId,...candidate};
  });
  return {minHz,maxHz,commonPoints,referenceZ0,tolerance,distinctSources:cache.size,accepted:results.every(r=>r.fit?.best.accepted===true),frequencyValidationAccepted:results.every(r=>r.holdout?.accepted===true),results};
+}
+
+
+/** Versioned, source-bound candidate archive. It cannot preserve or assert
+ * independent characterization evidence; all residuals are recomputed. */
+export function exportDualPortKit(q:ReturnType<typeof fitAutomaticDualPortKit>){
+ return {...q,format:'rfstudio-dual-port-kit',version:1,results:q.results.map(({fit,...r})=>({...r,fit:fit?{...fit.best,rows:undefined}:null})),physicalQualification:'NOT_ESTABLISHED'};
+}
+export function restoreDualPortKit(raw:unknown,lookup:(id:string)=>NetworkView|undefined):ReturnType<typeof fitAutomaticDualPortKit>{
+ const object=(v:unknown):Record<string,unknown>=>{if(!v||typeof v!=='object'||Array.isArray(v))throw Error('雙埠候選模型格式無效');return v as Record<string,unknown>;};
+ const number=(v:unknown):number=>{if(typeof v!=='number'||!Number.isFinite(v))throw Error('雙埠候選模型數值無效');return v;};
+ const q=object(raw);
+ if(q.format!=='rfstudio-dual-port-kit'||q.version!==1||q.physicalQualification!=='NOT_ESTABLISHED'||q.tolerance!==.01||!Array.isArray(q.results)||q.results.length!==7)throw Error('不支援的雙埠候選模型版本');
+ const rows=q.results.map(object),networks=rows.map(r=>{
+  if(typeof r.sourceId!=='string'||!(/^[a-f0-9]{64}$/).test(r.sourceId))throw Error('原始 SnP SHA-256 無效');
+  const n=lookup(r.sourceId);if(!n||n.sourceId!==r.sourceId)throw Error('請先匯入相同 SHA-256 的原始 SnP');return n;
+ });
+ const {inputs,minHz,maxHz,commonPoints,referenceZ0}=prepareDualPortKit(networks,{minHz:number(q.minHz),maxHz:number(q.maxHz)}),tolerance=.01;
+ const distinctSources=new Set(networks.map(n=>n.sourceId)).size;
+ if(q.commonPoints!==commonPoints||q.referenceZ0!==referenceZ0||q.distinctSources!==distinctSources)throw Error('原始頻率或參考阻抗不一致');
+ const verify=(actual:number,stored:unknown)=>{if(!Number.isFinite(actual)||Math.abs(actual-number(stored))>1e-12)throw Error('保存的誤差與原始 SnP 重新計算不一致');};
+ const restoreFit=(n:NetworkView,kind:KitKind,v:unknown)=>{
+  const m=object(v),o=object(m.offset),offset={delayPs:number(o.delayPs),lossGohmPerS:number(o.lossGohmPerS),offsetZ0:number(o.offsetZ0)},p=Object.fromEntries(Object.entries(object(m.parametersSI)).map(([k,v])=>[k,number(v)]));
+  const fit=evaluateKitModel(n,kind,offset,p,minHz,maxHz,tolerance);
+  if(m.kind!==kind||m.referenceZ0!==fit.referenceZ0||m.minHz!==fit.minHz||m.maxHz!==fit.maxHz||m.points!==fit.points||m.accepted!==fit.accepted||m.maxAllowedError!==tolerance)throw Error('保存模型的資料範圍或通過狀態不一致');
+  verify(fit.maxError,m.maxError);verify(fit.rmsError,m.rmsError);return fit;
+ };
+ const seen=new Map<string,string>();
+ const results=inputs.map(({kind,slot,network},i)=>{
+  const r=rows[i];if(r.kind!==kind||r.slot!==slot||r.sourceId!==network.sourceId||r.diagnostic!==null)throw Error('七角色不一致或保存的模型未完整求解');
+  const best=restoreFit(network,kind,r.fit),h=object(r.holdout),split=splitHoldout(network,minHz,maxHz),training=restoreFit(split.trainingNet,kind,h.trainingModel),holdout=evaluateHoldout(network,kind,minHz,maxHz,tolerance,split,training);
+  if(h.trainingPoints!==holdout.trainingPoints||h.validationPoints!==holdout.validationPoints||JSON.stringify(h.validationFrequenciesHz)!==JSON.stringify(holdout.validationFrequenciesHz)||h.accepted!==holdout.accepted)throw Error('保存的留出分割不一致');
+  verify(holdout.validationMaxError,h.validationMaxError);verify(holdout.validationRmsError,h.validationRmsError);
+  const fingerprint=JSON.stringify([best.offset,best.parametersSI,training.offset,training.parametersSI]),prior=seen.get(network.sourceId);if(prior!==undefined&&prior!==fingerprint)throw Error('相同原始標準件保存了不同模型');seen.set(network.sourceId,fingerprint);
+  return {kind,slot,sourceId:network.sourceId,fit:{best},holdout,diagnostic:null};
+ });
+ const accepted=results.every(r=>r.fit.best.accepted),frequencyValidationAccepted=results.every(r=>r.holdout.accepted);
+ if(q.accepted!==accepted||q.frequencyValidationAccepted!==frequencyValidationAccepted)throw Error('保存的整組通過結果不一致');
+ return {minHz,maxHz,commonPoints,referenceZ0,tolerance,distinctSources,accepted,frequencyValidationAccepted,results};
 }

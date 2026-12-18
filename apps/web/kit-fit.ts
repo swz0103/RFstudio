@@ -1,4 +1,4 @@
-import {fitAutomaticKit,fitAutomaticKitBatch,fitAutomaticDualPortKit,prepareDualPortKit} from '../../packages/calibration/automatic-kit-fit';
+import {fitAutomaticKit,fitAutomaticKitBatch,fitAutomaticDualPortKit,prepareDualPortKit,exportDualPortKit,restoreDualPortKit} from '../../packages/calibration/automatic-kit-fit';
 import {restoreKitAssignments} from '../../packages/calibration/kit-restore';
 import {kitSourceBand,validateKitBand} from '../../packages/calibration/kit-band';
 import {searchReflectionOffset,refineReflectionOffset} from '../../packages/calibration/offset-search';
@@ -105,6 +105,7 @@ export function initKitFit(access:Access):()=>void{
  const dualKnown=document.createElement('input');dualKnown.type='checkbox';dualKnown.id='kitDualKnown';const dualLabel=document.createElement('label');dualLabel.textContent='確認兩埠各標準件的獨立表徵及實際參考平面（相同來源僅限同一種類）';dualLabel.append(dualKnown);dualPanel.append(dualLabel);
  const dualPlane=document.createElement('input');dualPlane.maxLength=180;dualPlane.id='kitDualPlane';const dualPlaneLabel=document.createElement('label');dualPlaneLabel.textContent='Port 1 / Port 2 參考平面';dualPlaneLabel.append(dualPlane);dualPanel.append(dualPlaneLabel);
  const dualFit=document.createElement('button'),dualSave=document.createElement('button'),dualRaw=document.createElement('button'),dualModel=document.createElement('button');for(const [b,id,label] of [[dualFit,'kitDualFit','萃取七角色候選模型'],[dualSave,'kitDualExport','匯出雙埠萃取結果'],[dualRaw,'kitDualRaw','以雙埠原始表徵 SnP 接續 SOLT'],[dualModel,'kitDualModel','以雙埠通過模型接續 SOLT']] as const){b.type='button';b.id=id;b.textContent=label;dualPanel.append(b);}
+ const dualRestore=document.createElement('input');dualRestore.type='file';dualRestore.accept='.json,application/json';dualRestore.id='kitDualRestore';const dualRestoreLabel=document.createElement('label');dualRestoreLabel.textContent='重新開啟雙埠候選模型（先匯入原始 SnP）';dualRestoreLabel.append(dualRestore);dualPanel.append(dualRestoreLabel);
  const dualStatus=document.createElement('p'),dualTable=document.createElement('div');dualStatus.id='kitDualStatus';dualTable.id='kitDualResults';dualPanel.append(dualStatus,dualTable);
  let dualResult:ReturnType<typeof fitAutomaticDualPortKit>|undefined;
  const dualIds=()=>[batchFields[1].value,p2Fields[1].value,batchFields[2].value,p2Fields[2].value,batchFields[0].value,p2Fields[0].value,batchFields[3].value];
@@ -115,14 +116,24 @@ export function initKitFit(access:Access):()=>void{
  dualKnown.onchange=dualPlane.oninput=syncDual;for(const f of p2Fields)f.onchange=()=>resetDual(true);
  for(const f of batchFields)f.addEventListener('change',()=>resetDual(true));
  for(const f of [batchBand,batchMin,batchMax])f.addEventListener('input',()=>resetDual());
- dualFit.onclick=()=>void access.run(async()=>{resetDual();try{
-  const q=fitAutomaticDualPortKit(dualNetworks(),dualBand());dualResult=q;
+ const renderDual=(q:ReturnType<typeof fitAutomaticDualPortKit>)=>{dualResult=q;dualTable.replaceChildren();
   const table=document.createElement('table'),head=table.createTHead().insertRow();
   for(const label of ['角色','最大 |ΔS|','留出最大 |ΔS|','結果']){const th=document.createElement('th');th.textContent=label;head.append(th);}
   const body=table.createTBody();for(const r of q.results){const row=body.insertRow();for(const v of [r.slot,r.fit?.best.maxError,r.holdout?.validationMaxError,r.fit?.best.accepted&&r.holdout?.accepted?'通過':r.diagnostic??'未通過'])row.insertCell().textContent=typeof v==='number'?v.toPrecision(7):String(v??'—');}
   dualTable.append(table);dualStatus.textContent='七角色／'+q.distinctSources+' 個來源；共同精確頻點 '+q.commonPoints+'；'+(q.accepted&&q.frequencyValidationAccepted?'數值及留出皆通過':'未通過')+'，非獨立物理資格。';syncDual();
- }catch(e){dualStatus.textContent=String(e);}});
- dualSave.onclick=()=>{if(!dualResult)return;const q=dualResult;download(new Blob([JSON.stringify({...q,results:q.results.map(({fit,...r})=>({...r,fit:fit?{...fit.best,rows:undefined}:null})),physicalQualification:'NOT_ESTABLISHED'},null,2)],{type:'application/json'}),'dual-port-cal-kit.json');};
+ };
+ dualFit.onclick=()=>void access.run(async()=>{resetDual();try{renderDual(fitAutomaticDualPortKit(dualNetworks(),dualBand()));}catch(e){dualStatus.textContent=String(e);}});
+ dualSave.onclick=()=>{if(!dualResult)return;download(new Blob([JSON.stringify(exportDualPortKit(dualResult),null,2)],{type:'application/json'}),'dual-port-cal-kit.json');};
+ dualRestore.onchange=()=>{const file=dualRestore.files?.[0];dualRestore.value='';if(!file)return;void access.run(async()=>{resetDual(true);try{
+  if(file.size>2_000_000)throw Error('雙埠候選模型檔案過大');
+  const q=restoreDualPortKit(JSON.parse(await file.text()),id=>access.lookup(id)?.net);
+  const fields=[batchFields[1],p2Fields[1],batchFields[2],p2Fields[2],batchFields[0],p2Fields[0],batchFields[3]];
+  if(fields.some((f,i)=>!Array.from(f.options).some(o=>o.value===q.results[i].sourceId)))throw Error('候選模型原始來源尚未載入選單');
+  clearBatch();batchKnown.checked=false;reuse.checked=false;plane.value='';fields.forEach((f,i)=>f.value=q.results[i].sourceId);
+  batchBand.checked=true;batchMin.disabled=batchMax.disabled=false;batchMin.value=String(q.minHz/1e9);batchMax.value=String(q.maxHz/1e9);
+  syncTransfer();renderDual(q);dualStatus.textContent='已重新計算原始 SnP 與留出誤差。請重新確認參考平面。 '+dualStatus.textContent;
+ }catch(e){dualStatus.textContent=String(e);}});};
+
  const transferDual=async(model:boolean)=>{try{
   syncDual();if(model?dualModel.disabled:dualRaw.disabled)throw Error('請確認兩埠標準件及參考平面；候選模型須全部通過');
   const ids=dualIds();prepareDualPortKit(dualNetworks(),dualBand());let files:null|{name:string;text:string}[]=null;
