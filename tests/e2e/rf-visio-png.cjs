@@ -335,6 +335,47 @@ function metadata(png){
   assert.deepEqual(await saveCurve(),splitDoc);
   await reopenDrawing(splitDoc);
   assert.equal(await nodes.locator('option').count(),7);
+  const {addPolyline,styleShapes,defaultStyle}=require('../../build/packages/rf-visio/drawing.js');
+  const rect=(x,y,w,h)=>[{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}];
+  let source=addPolyline(emptyDrawing(),'outside',rect(100,100,100,100),true);
+  source=addPolyline(source,'inside',rect(125,125,50,50),true);
+  source=styleShapes(source,['outside'],{...defaultStyle,fill:'#00aa00'});
+  const openDoc=async doc=>open.setInputFiles({name:'polygon.rfdiagram',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))});
+  await openDoc(source);
+  const objects=panel.locator('[data-objects]');
+  await objects.getByRole('button',{name:'block · Default',exact:true}).nth(1).waitFor();
+  await objects.getByRole('button',{name:'block · Default',exact:true}).last().click();
+  await objects.getByRole('button',{name:'block · Default',exact:true}).click({modifiers:['Shift']});
+  await panel.getByRole('checkbox',{name:/取代/}).check();
+  await panel.getByRole('button',{name:/差集/}).click();
+  const hole=canvas.locator('path[data-compound-polygon]');
+  await hole.waitFor({state:'attached'});
+  assert.equal(await hole.count(),1);
+  assert.deepEqual(await hole.evaluate(el=>[
+   el.isPointInFill(new DOMPoint(10,10)),
+   el.isPointInFill(new DOMPoint(50,50)),
+   el.isPointInStroke(new DOMPoint(25,85)),
+   el.isPointInStroke(new DOMPoint(25,50))
+  ]),[true,false,false,true]);
+  const cut=await saveCurve();
+  assert.equal(cut.shapes.length,1);
+  await panel.getByRole('button',{name:'量測封閉路徑面積',exact:true}).click();
+  assert.match(await panel.innerText(),/面積 7500/);
+  await panel.getByRole('button',{name:'量測路徑長度',exact:true}).click();
+  assert.match(await panel.innerText(),/路徑長度 600/);
+  assert.equal(await nodes.locator('option').count(),8);
+  const before=await hole.getAttribute('d');
+  await nodes.selectOption('4');
+  await split.click();
+  assert.equal(await nodes.locator('option').count(),9);
+  await panel.locator('[data-undo]').click();
+  assert.equal(await hole.getAttribute('d'),before);
+  await panel.locator('[data-redo]').click();
+  assert.equal((await saveCurve()).shapes[0].rings[1].length,5);
+  await openDoc(cut);
+  await canvas.locator('path[data-compound-polygon][d="'+before+'"]').waitFor({state:'attached'});
+  assert.deepEqual(await saveCurve(),cut);
+  await exportPng();
   assert.deepEqual(errors,[]);
   console.log('PASS: Visio PNG resolution/DPI, white/transparent background, clean-document export, invalid size refusal');
  }finally{await browser.close();}

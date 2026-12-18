@@ -1105,3 +1105,59 @@ test('replace a connected RF component with explicit distinct port mapping, pres
  assert.throws(()=>replaceRfSymbol(d,'split','coupler',{out1:'out',out2:'out'}),/distinct/);
  assert.throws(()=>replaceRfSymbol(setLocked(d,['split'],true),'split','coupler',{out1:'out',out2:'coupled'}),/unlocked/);
 });
+
+test('Boolean cutout is one editable compound polygon with an actual hole and no partition seams',()=>{
+ const {addPolyline,booleanVectors,measureVector,measureVectorArea,measureVectorBounds,editVectorNode,insertPolylineVertex,deletePolylineVertex,styleShapes,defaultStyle,setLocked,mirrorSelection,copySelection,pasteSelection}=require('../build/packages/rf-visio/drawing.js');
+ const rect=(x,y,w,h)=>[{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}];
+ let d=addPolyline(emptyDrawing(),'outer',rect(0,0,100,100),true);
+ d=addPolyline(d,'inner',rect(25,25,50,50).reverse(),true);
+ d=styleShapes(d,['outer'],{...defaultStyle,fill:'#00aa00'});
+ const q=booleanVectors(d,['outer','inner'],'cut','difference',true),[cut]=q.shapes;
+ assert.equal(q.shapes.length,1);
+ assert.deepEqual(cut.rings.map(r=>r.length),[4,4]);
+ assert.deepEqual(measureVectorArea(q,'cut'),{area:7500,signedArea:7500,kind:'compound-polygon'});
+ assert.deepEqual(measureVector(q,'cut'),{length:600,lower:600,upper:600,errorBound:0,closed:true,segments:8});
+ assert.equal(measureVectorBounds(q,'cut').width,100);
+ const svg=renderSvg(q);
+ assert.match(svg,/<path [^>]*data-compound-polygon="" fill-rule="evenodd" d="M[^"]+ Z M[^"]+ Z"/);
+ assert.equal((svg.match(/<path /g)||[]).length,1);
+ assert.equal(parseDrawing(JSON.stringify(q)).shapes[0].style.fill,'#00aa00');
+ assert.deepEqual(parseDrawing(JSON.stringify(q)),q);
+ const idx=cut.rings[1].findIndex(p=>p.x===25&&p.y===25)+4,edit=editVectorNode(q,'cut',idx,{x:35,y:25});
+ assert.deepEqual(edit.shapes[0].rings[0],cut.rings[0]);
+ assert.equal(measureVectorArea(edit,'cut').area,7750);
+ const split=insertPolylineVertex(q,'cut',7);
+ assert.deepEqual(split.shapes[0].rings.map(r=>r.length),[4,5]);
+ assert.equal(measureVectorArea(split,'cut').area,7500);
+ assert.deepEqual(deletePolylineVertex(split,'cut',8),q);
+ assert.throws(()=>editVectorNode(q,'cut',idx,{x:0,y:25}),/inside|touch/);
+ assert.throws(()=>editVectorNode(setLocked(q,['cut'],true),'cut',idx,{x:30,y:30}));
+ assert.throws(()=>booleanVectors(addPolyline(q,'c',rect(10,10,20,20),true),['cut','c'],'out','intersection'),/with holes/);
+ const log=apply(history(d),q);
+ assert.deepEqual(undo(log).present,d);
+ assert.deepEqual(redo(undo(log)).present,q);
+ const pasted=pasteSelection(q,copySelection(q,['cut']),()=> 'copy').drawing;
+ assert.equal(measureVectorArea(pasted,'copy').area,7500);
+ const reflected=mirrorSelection(q,['cut'],'x');
+ assert.equal(measureVectorArea(reflected,'cut').signedArea,-7500);
+ const invalid=(rings)=>parseDrawing(JSON.stringify({...q,shapes:[{...cut,rings}]}));
+ assert.throws(()=>invalid([cut.rings[0],rect(10,10,50,50),rect(20,20,10,10)]),/overlap|nest/);
+ assert.throws(()=>invalid([cut.rings[0],rect(90,90,15,15)]),/coordinate/);
+});
+
+test('Boolean boundaries keep disjoint and point-touching islands separate',()=>{
+ const {addPolyline,booleanVectors,measureVectorArea}=require('../build/packages/rf-visio/drawing.js');
+ const rect=(x,y,w,h)=>[{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}];
+ for(const x of [20,30]){
+  let d=addPolyline(emptyDrawing(),'a',rect(0,0,20,20),true);
+  d=addPolyline(d,'b',rect(x,20,20,20),true);
+  const q=booleanVectors(d,['a','b'],'u','union',true);
+  assert.equal(q.shapes.length,2);
+  assert.deepEqual(q.shapes.map(s=>measureVectorArea(q,s.id).area),[400,400]);
+ }
+ let d=addPolyline(emptyDrawing(),'a',rect(0,0,100,100),true);
+ d=addPolyline(d,'bar',rect(40,-10,20,120),true);
+ const q=booleanVectors(d,['a','bar'],'parts','difference',true);
+ assert.equal(q.shapes.length,2);
+ assert.deepEqual(q.shapes.map(s=>measureVectorArea(q,s.id).area.toFixed(7)),['4000.0000000','4000.0000000']);
+});
