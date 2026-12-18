@@ -1,9 +1,9 @@
-import {Drawing,Shape,shapeBounds,expandGroups,assertLockedUnchanged} from "./drawing";
+import {Drawing,Shape,shapeBounds,vectorNodes,measureVectorBounds,expandGroups,assertLockedUnchanged} from "./drawing";
 export type Alignment="left"|"center"|"right"|"top"|"middle"|"bottom";
 type Unit={members:Shape[];x:number;y:number;width:number;height:number};
 
 /** Treat each selected group as one rigid object, including transformed bounds. */
-function selection(d:Drawing,ids:readonly string[],min:number):Unit[]{
+function selection(d:Drawing,ids:readonly string[],min:number,geometry=false):Unit[]{
  const requested=new Set(ids);
  if(d.shapes.filter(s=>requested.has(s.id)).length!==requested.size)throw Error("Invalid selection");
  const set=new Set(expandGroups(d,ids)),groups=new Map<string,Shape[]>();
@@ -15,7 +15,7 @@ function selection(d:Drawing,ids:readonly string[],min:number):Unit[]{
  }
  if(groups.size<min)throw Error("Select at least "+min+" independent objects or groups");
  return [...groups.values()].map(members=>{
-  const bounds=members.map(shapeBounds);
+  const bounds=members.map(s=>{if(geometry&&vectorNodes(s)){const b=measureVectorBounds(d,s.id);return {x:b.left,y:b.top,width:b.width,height:b.height};}return shapeBounds(s);});
   const x=Math.min(...bounds.map(b=>b.x)),y=Math.min(...bounds.map(b=>b.y));
   return {members,x,y,width:Math.max(...bounds.map(b=>b.x+b.width))-x,height:Math.max(...bounds.map(b=>b.y+b.height))-y};
  });
@@ -32,8 +32,8 @@ function translate(d:Drawing,units:Unit[],delta:(u:Unit)=>{x:number;y:number}):D
  assertLockedUnchanged(d,next);
  return next;
 }
-export function alignShapes(d:Drawing,ids:readonly string[],mode:Alignment,referenceId?:string):Drawing{
- const units=selection(d,ids,2);
+export function alignShapes(d:Drawing,ids:readonly string[],mode:Alignment,referenceId?:string,geometry=false):Drawing{
+ const units=selection(d,ids,2,geometry);
  const reference=referenceId===undefined?undefined:units.find(u=>u.members.some(s=>s.id===referenceId));
  if(referenceId!==undefined&&!reference)throw Error("Reference object must be selected");
  const targets=reference?[reference]:units;
@@ -50,9 +50,9 @@ export function alignShapes(d:Drawing,ids:readonly string[],mode:Alignment,refer
   }
  });
 }
-export function distributeShapes(d:Drawing,ids:readonly string[],axis:"horizontal"|"vertical",spacing?:number):Drawing{
+export function distributeShapes(d:Drawing,ids:readonly string[],axis:"horizontal"|"vertical",spacing?:number,geometry=false):Drawing{
  if(axis!=="horizontal"&&axis!=="vertical")throw Error("Invalid distribution axis");
- const units=selection(d,ids,3),pos=axis==="horizontal"?"x":"y",size=axis==="horizontal"?"width":"height";
+ const units=selection(d,ids,3,geometry),pos=axis==="horizontal"?"x":"y",size=axis==="horizontal"?"width":"height";
  units.sort((a,b)=>a[pos]-b[pos]);
  const start=units[0][pos],end=Math.max(...units.map(x=>x[pos]+x[size]));
  if(spacing!==undefined&&(!Number.isFinite(spacing)||spacing<0))throw Error("Invalid spacing");
