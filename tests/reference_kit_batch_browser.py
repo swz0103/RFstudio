@@ -53,6 +53,18 @@ with tempfile.TemporaryDirectory() as tmp:
   assert page.locator('#kitKind').input_value()=='open'
   assert not page.locator('#kitKnown').is_checked()
   assert page.locator('[data-kit-tune="Offset Delay"]').count()==1
+  page.locator('#kitBatchKnown').check()
+  assert not page.locator('#kitBatchExport').is_disabled()
+  assert page.locator('#kitBatchResults tbody tr').count()==4
+  assert page.locator('#kitTransferRaw').is_disabled()
+  page.locator('#kitReuseBothPorts').check()
+  page.locator('#kitTransferPlane').fill('characterized coax reference plane')
+  assert not page.locator('#kitTransferRaw').is_disabled()
+  assert page.locator('#kitTransferModel').is_enabled()==result['accepted']
+  page.locator('#kitBatchKnown').uncheck()
+  assert page.locator('#kitTransferRaw').is_disabled()
+  assert page.locator('#kitTransferModel').is_disabled()
+  assert not page.locator('#kitBatchExport').is_disabled()
   page.locator('#kitBatchMax').fill('5')
   assert page.locator('#kitBatchExport').is_disabled()
   browser.close()
