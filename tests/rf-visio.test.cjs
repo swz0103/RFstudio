@@ -1237,3 +1237,18 @@ test('anchored scaling and mirroring preserve RF ports, internal route geometry,
  assert.throws(()=>mirrorSelection(setLocked(d,['a'],true),['a'],'y',0),/Locked/);
  assert.throws(()=>mirrorSelection(d,['a'],'x',Infinity),/axis/);
 });
+
+test('key-object distribution holds interior reference fixed and moves only internal rigid group wire routes',()=>{
+ const {alignShapes,distributeShapes,matchShapeSize}=require('../build/packages/rf-visio/arrange.js');
+ const {groupShapes,setWireBends,setLocked}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();for(const [id,x,y,width] of [['a',0,10,20],['b',40,10,20],['key',150,30,30],['r',260,50,20]])d=addShape(d,{id,kind:'amplifier',x,y,width,height:20,label:id});
+ d=groupShapes(d,['a','b'],'g');d=connect(d,{id:'inside',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});d=connect(d,{id:'outside',from:{shapeId:'b',portId:'out'},to:{shapeId:'key',portId:'in'}});
+ d=setWireBends(d,'inside',[{x:30,y:25}]);d=setWireBends(d,'outside',[{x:100,y:25}]);
+ const locked=setLocked(d,['key'],true),q=distributeShapes(locked,['a','key','r'],'horizontal',20,false,'edge','key');
+ assert.equal(q.shapes.find(s=>s.id==='key').x,150);assert.equal(q.shapes.find(s=>s.id==='a').x,70);assert.equal(q.shapes.find(s=>s.id==='b').x,110);assert.equal(q.shapes.find(s=>s.id==='r').x,200);
+ assert.deepEqual(q.connectors[0].bends,[{x:100,y:25}]);assert.deepEqual(q.connectors[1],d.connectors[1]);
+ const center=distributeShapes(locked,['a','key','r'],'horizontal',80,false,'center','key');assert.equal(center.shapes.find(s=>s.id==='key').x,150);assert.equal(center.shapes.find(s=>s.id==='a').x,55);assert.equal(center.shapes.find(s=>s.id==='r').x,235);
+ const aligned=alignShapes(locked,['a','key'],'top','key');assert.deepEqual(aligned.connectors[0].bends,[{x:30,y:45}]);assert.deepEqual(aligned.connectors[1],d.connectors[1]);
+ const matched=matchShapeSize(locked,['a','key'],'key','width');assert.deepEqual(matched.connectors[0].bends,[{x:30,y:22.5}]);assert.deepEqual(matched.connectors[1],d.connectors[1]);
+ assert.throws(()=>distributeShapes(locked,['a','key','r'],'horizontal',20,false,'edge','missing'),/Reference/);
+});
