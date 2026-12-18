@@ -1,3 +1,4 @@
+import {fitAutomaticKit} from '../../packages/calibration/automatic-kit-fit';
 import {restoreKitAssignments} from '../../packages/calibration/kit-restore';
 import {kitSourceBand,validateKitBand} from '../../packages/calibration/kit-band';
 import {searchReflectionOffset,refineReflectionOffset} from '../../packages/calibration/offset-search';
@@ -191,15 +192,13 @@ export function initKitFit(access:Access):()=>void{
  direct.onclick=()=>void access.run(async()=>{try{
   clear();const n=access.lookup(source.value)?.net;if(!n)throw Error('請先選擇校正件 SnP');
   const k=kind.value as KitKind,coverage=validateKitBand(n,num('kitMin')*1e9,num('kitMax')*1e9);
-  const z=n.z0[0]?.re;if(!Number.isFinite(z)||z<=0||n.z0.some(v=>v.im!==0||v.re!==z))throw Error('需要一致的正實數參考阻抗');
-  const seed={delayPs:0,lossGohmPerS:0,offsetZ0:z};
-  get<HTMLInputElement>('kitDelay').value='0';get<HTMLInputElement>('kitLoss').value='0';get<HTMLInputElement>('kitZ0').value=String(z);
+  if(k!=='open'&&k!=='short'&&k!=='load'&&k!=='thru')throw Error('無效校正件類型');
   rememberBand();const limit=num('kitLimit');
-  if(k==='thru')report=fitThruKit(n,seed,coverage.minHz,coverage.maxHz,limit);
-  else if(k==='open'||k==='short'||k==='load')report=searchReflectionOffset(n,k,seed,{minDelayPs:0,maxDelayPs:500,minLoss:0,maxLoss:20,offsetZ0:z},Math.min(3,Math.max(0,coverage.points-1)),coverage.minHz,coverage.maxHz,limit).best;
-  else throw Error('無效校正件類型');
+  const fit=fitAutomaticKit(n,k,Math.min(3,Math.max(0,coverage.points-1)),coverage.minHz,coverage.maxHz,limit);
+  report=fit.best;
+  get<HTMLInputElement>('kitDelay').value=String(report.offset.delayPs);get<HTMLInputElement>('kitLoss').value=String(report.offset.lossGohmPerS);get<HTMLInputElement>('kitZ0').value=String(report.offset.offsetZ0);
   provenance=n.sourceId;renderReport();
-  status.textContent=(get<HTMLInputElement>('kitKnown').checked?'已確認標準件；':'未確認獨立表徵，僅供計算比較，不可指派至校正套件；')+'瀏覽器候選模型；使用指定頻帶，不外推。反射件搜尋 0–500 ps、0–20 GΩ/s，Offset Z0 固定參考阻抗；Thru 使用局部求解，可能有相位分支。可手動調整，非獨立實測驗收。';
+  status.textContent=(get<HTMLInputElement>('kitKnown').checked?'已確認標準件；':'未確認獨立表徵，僅供計算比較，不可指派至校正套件；')+'瀏覽器候選模型；'+(fit.selected==='baseline'?'保留原始搜尋解':'採用額外初值搜尋解')+'，以指定頻帶原始點最大複數誤差比較，不外推。參數不保證唯一；可手動調整。';
  }catch(e){status.textContent=(e as Error).message;}});
  source.addEventListener('change',syncDirect);kind.addEventListener('change',syncDirect);syncDirect();
 
