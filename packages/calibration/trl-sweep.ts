@@ -63,7 +63,7 @@ export function* calibrateTrlBatch(input:Omit<TrlSweepInput,'dut'>&{readonly dut
  const {first,end}=trlBandIndices(dut,input.band),target=Float64Array.from({length:end-first},(_,i)=>dut.freqHz.at(first+i)!);
  const sourceIndices=new Map<NetworkView,Int32Array>();
  for(const n of [...two,...one,...(leakage?[leakage]:[])]){
-  if(n.z0[0].re!==thru.z0[0].re||n.data.length!==2*n.ports*n.ports*n.freqHz.length||n.mask.length!==n.ports*n.ports*n.freqHz.length)throw Error('TRL grid/reference mismatch');
+  if(n.z0.some(z=>z.re!==thru.z0[0].re||z.im!==0)||n.data.length!==2*n.ports*n.ports*n.freqHz.length||n.mask.length!==n.ports*n.ports*n.freqHz.length)throw Error('TRL grid/reference mismatch');
   if(policy==='exact-subset'&&!duts.includes(n)){
    if(!sourceIndices.has(n)){try{sourceIndices.set(n,exactKnownGrid(n.freqHz,target));}catch(e){throw Error('TRL measured source missing exact selected DUT grid: '+(e as Error).message);}}
   }else{
