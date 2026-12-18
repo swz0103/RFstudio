@@ -751,6 +751,21 @@ export function intersectSimpleVectors(d:Drawing,ids:readonly string[],newId:str
  else {if(mode==='union')for(const y of tb)put(y);let remaining=ta;let work=0;
  for(const y of tb){const next:P[][]=[];for(const x of remaining){if(++work>200000)throw Error('Boolean operation exceeds computation capacity');let p=x;for(let j=0;j<3&&valid(p);j++){const u=y[j],v=y[(j+1)%3],outside=half(p,u,v,false);if(valid(outside))next.push(outside);p=half(p,u,v,true);if(next.length>limit)throw Error('Result exceeds drawing capacity');}}remaining=next;if(!remaining.length)break;}for(const p of remaining)put(p);}
  if(!pieces.length)throw Error('No positive-area polygon result');
+ // Merge pieces sharing a complete opposite edge. Validate the candidate
+ // as a simple polygon and retain partitions where a hole or T-junction
+ // cannot be represented by this native shape model.
+ let work=0,changed=true;const near=(a:P,b:P)=>dist(a,b)<=eps;
+ while(changed&&work<200000){changed=false;outer:for(let i=0;i<pieces.length;i++)for(let j=i+1;j<pieces.length;j++){if(++work>200000)break outer;const a=pieces[i],b=pieces[j];
+ for(let k=0;k<a.length;k++)for(let l=0;l<b.length;l++){
+ if(++work>200000)break outer;
+ if(!near(a[k],b[(l+1)%b.length])||!near(a[(k+1)%a.length],b[l]))continue;
+ const p=[...Array.from({length:a.length},(_,m)=>a[(k+1+m)%a.length]),...Array.from({length:b.length-2},(_,m)=>b[(l+2+m)%b.length])];
+ // Remove redundant collinear points, but never alter a turning vertex.
+ let removed=true;while(removed&&p.length>3){removed=false;for(let m=0;m<p.length;m++){const u=p[(m+p.length-1)%p.length],v=p[m],w=p[(m+1)%p.length];if(Math.abs(cross(u,v,w))<=eps&&(v.x-u.x)*(v.x-w.x)+(v.y-u.y)*(v.y-w.y)<=0){p.splice(m,1);removed=true;break;}}}
+ if(p.length>128||Math.abs(area(p)-area(a)-area(b))>eps*10)continue;
+ try{triangulateSimplePolygon(p.map(v=>({x:o.x+v.x*scale,y:o.y+v.y*scale})));}catch{continue;}
+ pieces[i]=p;pieces.splice(j,1);changed=true;break outer;
+ }}}
  let next=d;const style=validateStyle(a.style??defaultStyle);
  for(const [i,piece] of pieces.entries()){const id=i===0?newId:newId+'-'+i;if(next.shapes.some(s=>s.id===id))throw Error('Result ID collision');next=addPolyline(next,id,piece.map(p=>({x:o.x+p.x*scale,y:o.y+p.y*scale})),true);next={...next,shapes:next.shapes.map(s=>s.id===id?{...s,style,...(a.layer===undefined?{}:{layer:a.layer})}:s)};}return next;
 }
