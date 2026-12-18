@@ -1,5 +1,5 @@
-import { Drawing, setGeometry, transformPoint, shapeBounds, wirePoints, routePoints, shapePorts, portPosition, Endpoint } from "./drawing";
-import { History, apply } from "./editor";
+import { type Drawing, setGeometry, transformPoint, shapeBounds, wirePoints, routePoints, shapePorts, portPosition, type Endpoint } from "./drawing";
+import { type History, apply } from "./editor";
 export type Point={x:number;y:number};
 export type Viewport={x:number;y:number;zoom:number};
 export function worldPoint(p:Point,v:Viewport):Point {
@@ -222,4 +222,24 @@ export function previewWireEndpoint(d:Drawing,id:string,side:"from"|"to",p:Point
  const moving=target?portPosition(d,target):p,anchor=portPosition(d,fixed);
  const a=side==="from"?moving:anchor,b=side==="from"?anchor:moving;
  return {points:routePoints(a,b,w.bends),target};
+}
+
+/** Directed connectivity selection. Hidden shapes are explicit graph cuts;
+ * a visible group is treated as a single selection unit. Cycle-safe traversal. */
+export function connectedSelection(d:Drawing,seeds:readonly string[],direction:'both'|'upstream'|'downstream'):string[]{
+ if(!['both','upstream','downstream'].includes(direction))throw Error('Invalid connectivity direction');
+ const visible=new Map(d.shapes.filter(s=>!s.hidden).map(s=>[s.id,s]));
+ if(!seeds.length||seeds.some(id=>!visible.has(id)))throw Error('Select a visible component');
+ const groups=new Map<string,string[]>(),edges=new Map<string,string[]>();
+ for(const s of visible.values()){edges.set(s.id,[]);if(s.groupId!==undefined){const g=groups.get(s.groupId)??[];g.push(s.id);groups.set(s.groupId,g);}}
+ for(const w of d.connectors){
+  const a=w.from.shapeId,b=w.to.shapeId;if(!visible.has(a)||!visible.has(b))continue;
+  if(direction!=='upstream')edges.get(a)!.push(b);
+  if(direction!=='downstream')edges.get(b)!.push(a);
+ }
+ const found=new Set<string>(),queue:string[]=[],expandedGroups=new Set<string>();
+ const add=(id:string)=>{if(!found.has(id)){found.add(id);queue.push(id);}};
+ for(const id of seeds)add(id);
+ for(let i=0;i<queue.length;i++){const id=queue[i],g=visible.get(id)!.groupId;if(g!==undefined&&!expandedGroups.has(g)){expandedGroups.add(g);for(const member of groups.get(g)!)add(member);}for(const adjacent of edges.get(id)!)add(adjacent);}
+ return d.shapes.filter(s=>found.has(s.id)).map(s=>s.id);
 }
