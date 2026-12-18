@@ -40,3 +40,5 @@ test('Welch agrees with scipy.signal.welch on NIST Misra1a observed records',()=
 });
 
 test('peak prominence and interpolated widths match documented SciPy peak_widths example',()=>{const {worksheetPeaks}=require('../build/packages/app/worksheet-spectrum.js');const t={columns:['x','y'],rows:[0,1,0,3,1,0,2,0].map((v,i)=>[i,v])};const q=worksheetPeaks(t,0,1,1.5);assert.equal(q.rows.length,2);assert.deepEqual(q.rows.map(r=>r.slice(0,3)),[[3,3,3],[6,2,2]]);near(q.rows[0][3],1.25);near(q.rows[1][3],1);assert.throws(()=>worksheetPeaks({...t,rows:[[0,1],[1,null],[2,1]]},0,1),/完整/);});
+
+test('local quadratic smoothing reproduces quadratics including unequal X and boundaries',()=>{const {worksheetSmooth}=require('../build/packages/app/worksheet-spectrum.js');const t={columns:['x','y'],rows:[0,1,1.5,3,7,9,10].map(x=>[x,2+3*x-0.1*x*x])},q=worksheetSmooth(t,0,1,5);for(const r of q.rows){assert.ok(Math.abs(r[1]-r[2])<1e-10);}assert.equal(q.rows.length,t.rows.length);assert.throws(()=>worksheetSmooth(t,0,1,4));});

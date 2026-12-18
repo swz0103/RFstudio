@@ -1,4 +1,4 @@
-import {worksheetSpectrum,worksheetWelch,worksheetPeaks,type SpectrumWindow} from '../../packages/app/worksheet-spectrum';
+import {worksheetSpectrum,worksheetWelch,worksheetPeaks,worksheetSmooth,type SpectrumWindow} from '../../packages/app/worksheet-spectrum';
 import {fitSaturationWorksheet} from '../../packages/app/worksheet-saturation-fit';
 import {fitQuadraticWorksheet} from '../../packages/app/worksheet-quadratic-fit';
 import {fitLinearWorksheet} from '../../packages/app/worksheet-linear-fit';
@@ -10,7 +10,7 @@ import type {Plot} from '../../packages/model/plot';
 import type {ParsedView} from '../../packages/model/dataset';
 import {searchSources,sourcePreview,sourceReferences} from '../../packages/app/source-management';
 
-interface Actions {peaks(id:string,sheet:number,x:number,y:number,prominence:number):void;welch(id:string,sheet:number,x:number,y:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number):void;spectrum(id:string,sheet:number,x:number,y:number,window:SpectrumWindow,demean:boolean):void;fitSaturation(id:string,sheet:number,x:number,y:number,min:number,max:number):void;fitWorksheet(id:string,sheet:number,x:number,y:number,degree:1|2):void;deriveWorksheet(id:string,sheet:number,formula:WorksheetFormula):void;plotWorksheet(id:string,sheet:number,x:number,ys:readonly number[]):void;select(id:string):void;rename(id:string,value:string):void;remove(id:string):void;removeBatch(ids:readonly string[]):void;clearHistory():void;undo():void;redo():void;download(id:string):void;replace(from:string,to:string):void}
+interface Actions {smooth(id:string,sheet:number,x:number,y:number,window:number):void;peaks(id:string,sheet:number,x:number,y:number,prominence:number):void;welch(id:string,sheet:number,x:number,y:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number):void;spectrum(id:string,sheet:number,x:number,y:number,window:SpectrumWindow,demean:boolean):void;fitSaturation(id:string,sheet:number,x:number,y:number,min:number,max:number):void;fitWorksheet(id:string,sheet:number,x:number,y:number,degree:1|2):void;deriveWorksheet(id:string,sheet:number,formula:WorksheetFormula):void;plotWorksheet(id:string,sheet:number,x:number,ys:readonly number[]):void;select(id:string):void;rename(id:string,value:string):void;remove(id:string):void;removeBatch(ids:readonly string[]):void;clearHistory():void;undo():void;redo():void;download(id:string):void;replace(from:string,to:string):void}
 interface State {sources:readonly Source[];plots:readonly Plot[];active:string;usage:ReadonlyMap<string,number>;reason?:string;data?:ParsedView;sheet:number;canClearHistory:boolean;canUndo:boolean;canRedo:boolean;retainedCount:number;retainedBytes:number}
 function sizeLabel(bytes:number){return bytes<1024?`${bytes} B`:bytes<1048576?`${(bytes/1024).toFixed(1)} KiB`:`${(bytes/1048576).toFixed(2)} MiB`;}
 function el<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
@@ -143,6 +143,11 @@ export class SourceManager {
    const peakResult=el('div'),clearPeaks=()=>peakResult.replaceChildren();
    const runPeaks=button('分析峰值',()=>{clearPeaks();try{const q=worksheetPeaks(t,Number(px.value),Number(py.value),prominence.valueAsNumber),table=el('table'),head=table.createTHead().insertRow();for(const name of q.columns)head.append(el('th',name));const body=table.createTBody();for(const r of q.rows.slice(0,200)){const row=body.insertRow();for(const v of r)row.insertCell().textContent=v.toPrecision(9);}peakResult.append(el('p','找到 '+q.rows.length+' 個峰值；最多顯示 200 筆。峰寬使用半突出度，不一定等於半高全寬。'),table);}catch(e){peakResult.append(el('p',String(e)));}});
    px.onchange=py.onchange=prominence.oninput=clearPeaks;peaks.append(px,py,el('label','最小突出度'),prominence,runPeaks,button('建立峰值結果工作表',()=>this.actions.peaks(f.id,s.sheet,Number(px.value),Number(py.value),prominence.valueAsNumber)),peakResult);section.append(peaks);
+   const smoothing=el('details');smoothing.append(el('summary','局部二次多項式平滑'));
+   const sx=col('平滑 X 欄'),sy=col('平滑 Y 欄');sy.selectedIndex=Math.min(1,t.columns.length-1);
+   const sw=el('input');sw.type='number';sw.min='5';sw.max='101';sw.step='2';sw.value='5';sw.setAttribute('aria-label','平滑視窗點數');
+   const ss=el('div');const previewSmooth=button('預覽平滑',()=>{ss.replaceChildren();try{const q=worksheetSmooth(t,Number(sx.value),Number(sy.value),sw.valueAsNumber),table=el('table');const h=table.createTHead().insertRow();for(const name of q.columns)h.append(el('th',name));const body=table.createTBody();for(const r of q.rows.slice(0,20)){const row=body.insertRow();for(const v of r)row.insertCell().textContent=v.toPrecision(8);}ss.append(el('p','完整 '+q.rows.length+' 筆；預覽前 20 筆。'),table);}catch(e){ss.append(el('p',String(e)));}});sx.onchange=sy.onchange=sw.oninput=()=>ss.replaceChildren();smoothing.append(el('p','二次局部最小平方；邊界移動視窗，不補值。可使用不等距 X。'),sx,sy,sw,previewSmooth,button('建立平滑結果工作表',()=>this.actions.smooth(f.id,s.sheet,Number(sx.value),Number(sy.value),sw.valueAsNumber)),ss);section.append(smoothing);
+
 
    const count=50,total=Math.max(1,Math.ceil(t.rows.length/count));this.worksheetPage=Math.min(this.worksheetPage,total-1);
    const pager=el('div');pager.className='tool-row';const info=el('span');const wrap=el('div');wrap.className='source-table';wrap.tabIndex=0;
