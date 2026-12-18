@@ -172,3 +172,9 @@ test('frequency weighted power average of public measured W-band line matches in
  console.log('Measured S21 band power ratio',q.linearPowerRatio,'dB',q.averageDb);
  const gap=bandPowerAverage([{x:1,y:0},{x:2,y:0},{x:3,y:NaN},{x:4,y:-10},{x:5,y:-10}],1,5);assert.equal(gap.complete,false);assert.equal(gap.coverage,.5);assert.ok(Math.abs(gap.linearPowerRatio-.55)<1e-12);
 });
+
+ test('band power segment dB remains finite across extreme dynamic range',()=>{
+ const {bandPowerAverage}=require('../build/packages/analysis/curve-operations.js');
+ const q=bandPowerAverage([{x:0,y:0},{x:1,y:0},{x:2,y:NaN},{x:3,y:-4000},{x:4,y:-4000}],0,4);
+ assert.equal(q.rows[1].meanDb,-4000);assert.equal(q.coverage,.5);assert.ok(Math.abs(q.averageDb-10*Math.log10(.5))<1e-12);
+ });
