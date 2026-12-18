@@ -384,6 +384,24 @@ export function pasteSelection(d:Drawing,clip:Drawing,newId:()=>string,dx=20,dy=
  return {drawing:next,ids:[...ids.values()]};
 }
 
+/** Rectangular reproduction of a selected assembly. Rows/columns include the
+ * original. The gap refers to rotated selection bounds, not individual shapes.
+ * Internal wires, bends, groups and styles are remapped by the clipboard path.
+ * Build a candidate document; never mutate the source on capacity/geometry failure. */
+export function duplicateSelectionArray(d:Drawing,ids:readonly string[],newId:()=>string,rows:number,columns:number,gapX:number,gapY:number):{drawing:Drawing;ids:string[]}{
+ if(!Number.isInteger(rows)||!Number.isInteger(columns)||rows<1||columns<1||rows*columns<2||rows*columns>100||![gapX,gapY].every(v=>Number.isFinite(v)&&v>=0&&v<=1e6))throw Error("Invalid array dimensions or gap");
+ if(!ids.length||ids.some(id=>!d.shapes.some(s=>s.id===id)))throw Error("Invalid selection");
+ const clip=copySelection(d,ids),b=selectionBounds(d,ids),copies=rows*columns-1;
+ if(d.shapes.length+copies*clip.shapes.length>2000||d.connectors.length+copies*clip.connectors.length>4000)throw Error("Array exceeds document limits");
+ let next=d;const created:string[]=[];
+ for(let row=0;row<rows;row++)for(let col=0;col<columns;col++){
+  if(!row&&!col)continue;
+  const q=pasteSelection(next,clip,newId,col*(b.width+gapX),row*(b.height+gapY));
+  next=q.drawing;created.push(...q.ids);
+ }
+ return {drawing:next,ids:created};
+}
+
 export function renameShape(d:Drawing,id:string,label:string):Drawing{
  if(typeof label!=="string"||label.length>2000||!d.shapes.some(s=>s.id===id))throw Error("Invalid label");
  return {...d,shapes:d.shapes.map(s=>s.id===id?{...s,label}:s)};

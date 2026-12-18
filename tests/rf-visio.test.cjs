@@ -1063,3 +1063,18 @@ test('true geometry alignment uses cubic extrema instead of control envelope',()
 test('center distribution preserves outer centers with unequal shape widths',()=>{const {distributeShapes}=require('../build/packages/rf-visio/arrange.js');let d=emptyDrawing();for(const [id,x,w] of [['a',0,20],['b',30,60],['c',180,40]])d=addShape(d,{id,kind:'rectangle',x,y:0,width:w,height:20,label:id});const q=distributeShapes(d,['a','b','c'],'horizontal',undefined,false,'center');assert.deepEqual(q.shapes.map(s=>s.x+s.width/2),[10,105,200]);assert.equal(d.shapes[1].x,30);const exact=distributeShapes(d,['a','b','c'],'horizontal',50,false,'center');assert.deepEqual(exact.shapes.map(s=>s.x+s.width/2),[10,60,110]);});
 
 test('match object size proportionally about fixed centers, including groups and lock refusal',()=>{const {matchShapeSize}=require('../build/packages/rf-visio/arrange.js');const {groupShapes,shapeBounds,setLocked,selectionBounds}=require('../build/packages/rf-visio/drawing.js');let d=emptyDrawing();for(const [id,x,w,h] of [['a',0,40,20],['b',60,20,10],['c',90,20,10],['r',200,100,50]])d=addShape(d,{id,kind:'rectangle',x,y:0,width:w,height:h,label:id});d=groupShapes(d,['b','c'],'g');const before=selectionBounds(d,['b','c']),q=matchShapeSize(d,['a','b','r'],'r','width');assert.equal(shapeBounds(q.shapes[0]).width,100);assert.equal(q.shapes[0].height,50);assert.equal(q.shapes[0].x+q.shapes[0].width/2,20);const after=selectionBounds(q,['b','c']);assert.equal(after.width,100);assert.equal(after.x+after.width/2,before.x+before.width/2);assert.deepEqual(q.shapes.find(s=>s.id==='r'),d.shapes.find(s=>s.id==='r'));assert.throws(()=>matchShapeSize(setLocked(d,['a'],true),['a','r'],'r','width'),/Locked/);});
+
+test('rectangular assembly array preserves groups, internal wires, styled bends and single undo',()=>{
+ const {duplicateSelectionArray,groupShapes,selectionBounds}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();for(const [id,x] of [['a',10],['b',100],['outside',400]])d=addShape(d,{id,kind:'amplifier',x,y:10,width:60,height:40,label:id});
+ d=groupShapes(d,['a','b'],'g');
+ d=connect(d,{id:'w',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'},bends:[{x:75,y:30},{x:75,y:40}]});
+ d=connect(d,{id:'external',from:{shapeId:'b',portId:'out'},to:{shapeId:'outside',portId:'in'}});
+ let n=0;const q=duplicateSelectionArray(d,['a'],()=> 'copy-'+(++n),2,3,20,15);
+ assert.equal(q.ids.length,10);assert.equal(q.drawing.shapes.length,13);assert.equal(q.drawing.connectors.length,7);
+ const b=selectionBounds(d,['a']),first=q.drawing.shapes.find(s=>s.id===q.ids[0]);assert.equal(first.x,10+b.width+20);
+ assert.notEqual(first.groupId,'g');assert.equal(q.drawing.shapes.find(s=>s.id===q.ids[1]).groupId,first.groupId);
+ const wire=q.drawing.connectors[2];assert.equal(wire.from.shapeId,q.ids[0]);assert.equal(wire.to.shapeId,q.ids[1]);assert.equal(wire.bends[0].x,75+b.width+20);
+ assert.deepEqual(parseDrawing(JSON.stringify(q.drawing)),q.drawing);assert.deepEqual(undo(apply(history(d),q.drawing)).present,d);
+ assert.equal(d.shapes.length,3);assert.throws(()=>duplicateSelectionArray(d,['a'],()=> 'a',2,2,20,20),/Duplicate/);assert.throws(()=>duplicateSelectionArray(d,['a'],()=> 'a',100,100,0,0),/Invalid/);
+});
