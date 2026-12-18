@@ -783,3 +783,9 @@ export function booleanVectors(d:Drawing,ids:readonly string[],newId:string,mode
  if(replaceOperands&&d.connectors.some(c=>ids.includes(c.from.shapeId)||ids.includes(c.to.shapeId)))throw Error('Connected operands cannot be replaced');
  const next=intersectSimpleVectors(d,ids,newId,mode);if(!replaceOperands)return next;const source=new Set(ids);return {...next,shapes:next.shapes.filter(s=>!source.has(s.id))};
 }
+
+/** Reverse a standalone vector while preserving every segment's world geometry and style. */
+export function reverseVector(d:Drawing,id:string):Drawing{
+ const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);if(!s||!v||s.locked||s.hidden||s.groupId||s.label||d.connectors.some(w=>w.from.shapeId===id||w.to.shapeId===id))throw Error('Select an unlocked standalone vector');
+ const glyph=s.glyph!.slice().reverse().map(g=>{if(g.kind==='line')return {...g,x1:g.x2,y1:g.y2,x2:g.x1,y2:g.y1};if(g.kind==='cubic')return {...g,x1:g.x2,y1:g.y2,cx1:g.cx2,cy1:g.cy2,cx2:g.cx1,cy2:g.cy1,x2:g.x1,y2:g.y1};throw Error('Unsupported path segment');});return {...d,shapes:d.shapes.map(q=>q.id===id?{...s,glyph:validateGlyph(glyph)}:q)};
+}
