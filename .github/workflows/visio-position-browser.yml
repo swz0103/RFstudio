@@ -1,0 +1,24 @@
+name: RF Visio geometry browser
+on:
+  push:
+    branches: ['feature/rfstudio-b-*']
+    paths: ['packages/rf-visio/**','apps/web/rf-visio.ts','tests/e2e/visio_position.py','.github/workflows/visio-position-browser.yml']
+  pull_request:
+    paths: ['packages/rf-visio/**','apps/web/rf-visio.ts','tests/e2e/visio_position.py','.github/workflows/visio-position-browser.yml']
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm ci
+      - run: npm run build
+      - run: python -m pip install playwright==1.57.0
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/e2e/visio_position.py
