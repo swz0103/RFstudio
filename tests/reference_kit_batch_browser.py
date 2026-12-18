@@ -47,8 +47,17 @@ with tempfile.TemporaryDirectory() as tmp:
    q=row['summary'];n=nets[row['kind']];ix=(n.f>=1e8)&(n.f<=6e9);f=n.f[ix]
    actual=float(np.max(np.abs(model(q,f)-n.s[ix])))
    assert q['points']==len(f) and abs(actual-q['maxError'])<1e-8 and q['accepted']==(actual<=.01)
-   cases.append(dict(kind=row['kind'],points=len(f),independent_max_error=actual,reported=q['maxError'],accepted=q['accepted']))
+   h=row['holdout'];assert h is not None,row
+   reserved=np.asarray(h['validationFrequenciesHz'])
+   expected=f[np.arange(len(f))%3==1];expected=expected[expected!=f[-1]]
+   np.testing.assert_array_equal(reserved,expected)
+   training=h['trainingModel'];assert h['trainingPoints']+h['validationPoints']==len(f)
+   validation=float(np.max(np.abs(model(training,reserved)-n.s[ix][np.isin(f,reserved)])))
+   assert abs(validation-h['validationMaxError'])<1e-8
+   assert h['accepted']==(training['accepted'] and validation<=.01)
+   cases.append(dict(kind=row['kind'],points=len(f),independent_max_error=actual,reported=q['maxError'],accepted=q['accepted'],holdout_max_error=validation,holdout_accepted=h['accepted']))
   assert result['accepted']==all(c['accepted'] for c in cases)
+  assert result['frequencyValidationAccepted']==all(c['holdout_accepted'] for c in cases)
   page.locator('#kitBatchResults tbody tr').first.get_by_role('button',name='檢視／調整').click()
   assert page.locator('#kitKind').input_value()=='open'
   assert not page.locator('#kitKnown').is_checked()
@@ -60,7 +69,7 @@ with tempfile.TemporaryDirectory() as tmp:
   page.locator('#kitReuseBothPorts').check()
   page.locator('#kitTransferPlane').fill('characterized coax reference plane')
   assert not page.locator('#kitTransferRaw').is_disabled()
-  assert page.locator('#kitTransferModel').is_enabled()==result['accepted']
+  assert page.locator('#kitTransferModel').is_enabled()==(result['accepted'] and result['frequencyValidationAccepted'])
   page.locator('#kitBatchKnown').uncheck()
   assert page.locator('#kitTransferRaw').is_disabled()
   assert page.locator('#kitTransferModel').is_disabled()

@@ -1,5 +1,5 @@
 import type {NetworkView} from '../model/network';
-import {fitThruKit,type KitKind} from './kit-fit';
+import {evaluateKitModel,fitThruKit,type KitKind} from './kit-fit';
 import {searchReflectionOffset} from './offset-search';
 
 /** Only a trial seed, not a physical offset-delay measurement. Reject weak
@@ -42,6 +42,28 @@ export function fitAutomaticKit(n:NetworkView,kind:KitKind,order:number,min:numb
  return {best,baseline,hintDelayPs:hint,selected,alternativeError,alternativeDiagnostic};
 }
 
+/** Retain band endpoints in training and reserve every third interior original
+ * frequency for a fixed, disjoint validation set. Never select the model using
+ * these observations. This checks frequency generalization, not hardware truth. */
+export function validateAutomaticKitHoldout(n:NetworkView,kind:KitKind,min:number,max:number,limit:number){
+ const selected=Array.from(n.freqHz).map((f,i)=>({f,i})).filter(({f})=>f>0&&f>=min&&f<=max);
+ if(selected.length<12)throw Error('留出驗證至少需要 12 個原始正頻點');
+ const training:number[]=[],held:number[]=[];
+ selected.forEach(({i},k)=>(k>0&&k<selected.length-1&&k%3===1?held:training).push(i));
+ const subset=(indices:number[]):NetworkView=>{
+  const size=n.ports*n.ports;
+  return {...n,freqHz:Float64Array.from(indices,i=>n.freqHz.at(i)!),
+   data:Float64Array.from(indices.flatMap(i=>Array.from({length:2*size},(_,j)=>n.data.at(2*size*i+j)!))),
+   mask:Uint8Array.from(indices.flatMap(i=>Array.from({length:size},(_,j)=>n.mask.at(size*i+j)!)))};
+ };
+ const trainingFit=fitAutomaticKit(subset(training),kind,3,min,max,limit).best;
+ const evaluation=evaluateKitModel(subset(held),kind,trainingFit.offset,trainingFit.parametersSI,min,max,limit);
+ const {rows:unusedRows,...model}=trainingFit;void unusedRows;
+ return {trainingPoints:training.length,validationPoints:held.length,validationFrequenciesHz:held.map(i=>n.freqHz.at(i)!),
+  trainingModel:model,validationMaxError:evaluation.maxError,validationRmsError:evaluation.rmsError,
+  accepted:trainingFit.accepted&&evaluation.accepted,scope:'disjoint original frequency samples of the same characterized standard; not independent hardware'};
+}
+
 export type AutomaticKitInput={kind:KitKind;network:NetworkView};
 /** One OSL or OSLT extraction transaction. Every fit uses its actual source
  * points within the common requested band. The exact common frequency count
@@ -66,8 +88,11 @@ export function fitAutomaticKitBatch(inputs:readonly AutomaticKitInput[],request
  }
  if(!common||common.size<12)throw Error('至少需要 12 個完全相同的原始頻點，不允許插值');
  const results=inputs.map(({kind,network:n})=>{
-  try{const fit=fitAutomaticKit(n,kind,3,minHz,maxHz,.01);return {kind,sourceId:n.sourceId,fit,diagnostic:null};}
-  catch(e){return {kind,sourceId:n.sourceId,fit:null,diagnostic:String(e)};}
+  try{
+   const fit=fitAutomaticKit(n,kind,3,minHz,maxHz,.01);
+   try{return {kind,sourceId:n.sourceId,fit,holdout:validateAutomaticKitHoldout(n,kind,minHz,maxHz,.01),holdoutDiagnostic:null,diagnostic:null};}
+   catch(e){return {kind,sourceId:n.sourceId,fit,holdout:null,holdoutDiagnostic:String(e),diagnostic:null};}
+  }catch(e){return {kind,sourceId:n.sourceId,fit:null,holdout:null,holdoutDiagnostic:null,diagnostic:String(e)};}
  });
- return {minHz,maxHz,commonPoints:common.size,referenceZ0:reference!,tolerance:.01,accepted:results.every(r=>r.fit?.best.accepted===true),results};
+ return {minHz,maxHz,commonPoints:common.size,referenceZ0:reference!,tolerance:.01,accepted:results.every(r=>r.fit?.best.accepted===true),frequencyValidationAccepted:results.every(r=>r.holdout?.accepted===true),results};
 }
