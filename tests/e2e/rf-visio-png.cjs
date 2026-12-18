@@ -372,6 +372,18 @@ function metadata(png){
   assert.equal(await hole.getAttribute('d'),before);
   await panel.locator('[data-redo]').click();
   assert.equal((await saveCurve()).shapes[0].rings[1].length,5);
+  await panel.locator('[data-undo]').click();
+  await nodes.selectOption('4');
+  await panel.getByRole('button',{name:'填補選取孔洞',exact:true}).click();
+  assert.equal((await saveCurve()).shapes[0].rings,undefined);
+  await panel.getByRole('button',{name:'量測封閉路徑面積',exact:true}).click();
+  assert.match(await panel.innerText(),/面積 10000/);
+  await panel.locator('[data-undo]').click();
+  await nodes.selectOption('4');
+  await panel.getByRole('button',{name:'將孔洞轉為獨立物件',exact:true}).click();
+  const extracted=await saveCurve();assert.equal(extracted.shapes.length,2);
+  assert.ok(extracted.shapes.every(s=>!s.rings));
+  await panel.locator('[data-undo]').click();
   await openDoc(cut);
   await canvas.locator('path[data-compound-polygon][d="'+before+'"]').waitFor({state:'attached'});
   assert.deepEqual(await saveCurve(),cut);

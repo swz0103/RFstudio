@@ -782,7 +782,6 @@ export function splitOpenVector(d:Drawing,id:string,index:number,newId:string):D
  * This is a control envelope, not the analytical extrema of a cubic. */
 export function fitVectorFrame(d:Drawing,id:string):Drawing{
  const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);
- if(s?.rings)throw Error('This operation requires a single contour');
  if(!s||!v||s.locked||s.hidden||s.groupId||s.label||d.connectors.some(w=>w.from.shapeId===id||w.to.shapeId===id))throw Error('Select a standalone unlocked vector path');
  const p=v.points.map(q=>({x:q.x*s.width/100,y:q.y*s.height/100}));
  const xmin=Math.min(...p.map(q=>q.x)),xmax=Math.max(...p.map(q=>q.x)),ymin=Math.min(...p.map(q=>q.y)),ymax=Math.max(...p.map(q=>q.y));
@@ -790,6 +789,7 @@ export function fitVectorFrame(d:Drawing,id:string):Drawing{
  const center=transformPoint(s,left+width/2,top+height/2);
  const clamp=(v:number)=>Math.max(0,Math.min(100,v));
  const x=(q:number)=>clamp((q*s.width/100-left)/width*100),y=(q:number)=>clamp((q*s.height/100-top)/height*100);
+ if(s.rings){const rings=validateRings(s.rings.map(r=>r.map(p=>({x:x(p.x),y:y(p.y)}))));const next={...s,x:center.x-width/2,y:center.y-height/2,width,height,rings};return {...d,shapes:d.shapes.map(q=>q.id===id?next:q)};}
  const glyph=s.glyph!.map(g=>{if(g.kind==='line')return {...g,x1:x(g.x1),y1:y(g.y1),x2:x(g.x2),y2:y(g.y2)};
  if(g.kind==='cubic')return {...g,x1:x(g.x1),y1:y(g.y1),cx1:x(g.cx1),cy1:y(g.cy1),cx2:x(g.cx2),cy2:y(g.cy2),x2:x(g.x2),y2:y(g.y2)};throw Error('Unsupported path segment');});
  const next={...s,x:center.x-width/2,y:center.y-height/2,width,height,glyph:validateGlyph(glyph)};
@@ -1004,7 +1004,8 @@ export function booleanVectors(d:Drawing,ids:readonly string[],newId:string,mode
 
 /** Reverse a standalone vector while preserving every segment's world geometry and style. */
 export function reverseVector(d:Drawing,id:string):Drawing{
- const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);if(s?.rings)throw Error('This operation requires a single contour');if(!s||!v||s.locked||s.hidden||s.groupId||s.label||d.connectors.some(w=>w.from.shapeId===id||w.to.shapeId===id))throw Error('Select an unlocked standalone vector');
+ const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);if(!s||!v||s.locked||s.hidden||s.groupId||s.label||d.connectors.some(w=>w.from.shapeId===id||w.to.shapeId===id))throw Error('Select an unlocked standalone vector');
+ if(s.rings){const rings=validateRings(s.rings.map(r=>r.slice().reverse()));return {...d,shapes:d.shapes.map(q=>q.id===id?{...s,rings}:q)};}
  const glyph=s.glyph!.slice().reverse().map(g=>{if(g.kind==='line')return {...g,x1:g.x2,y1:g.y2,x2:g.x1,y2:g.y1};if(g.kind==='cubic')return {...g,x1:g.x2,y1:g.y2,cx1:g.cx2,cy1:g.cy2,cx2:g.cx1,cy2:g.cy1,x2:g.x1,y2:g.y1};throw Error('Unsupported path segment');});return {...d,shapes:d.shapes.map(q=>q.id===id?{...s,glyph:validateGlyph(glyph)}:q)};
 }
 
@@ -1048,3 +1049,24 @@ export function measureVectorArea(d:Drawing,id:string){const s=d.shapes.find(q=>
 /** Tight world-space geometry bounds; cubic extrema are evaluated analytically.
  * Does not include stroke width, labels or connector decorations. */
 export function measureVectorBounds(d:Drawing,id:string){const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);if(!s||!v)throw Error('Select a vector');const p=v.points.map(q=>transformPoint(s,q.x*s.width/100,q.y*s.height/100));let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;const put=(q:{x:number;y:number})=>{left=Math.min(left,q.x);right=Math.max(right,q.x);top=Math.min(top,q.y);bottom=Math.max(bottom,q.y);};if(!v.cubic)p.forEach(put);else for(let i=0;i+3<p.length;i+=3){const [a,b,c,e]=p.slice(i,i+4);put(a);put(e);const roots=(k:'x'|'y')=>{const u=b[k]-a[k],w=c[k]-b[k],z=e[k]-c[k],A=u-2*w+z,B=2*(w-u),C=u,scale=Math.max(Math.abs(A),Math.abs(B),Math.abs(C));if(!scale)return [];const aa=A/scale,bb=B/scale,cc=C/scale;if(Math.abs(aa)<1e-14)return Math.abs(bb)<1e-14?[]:[-cc/bb];const disc=bb*bb-4*aa*cc;if(disc<0)return [];const q=-.5*(bb+(bb>=0?1:-1)*Math.sqrt(disc));return q===0?[-bb/(2*aa)]:[q/aa,cc/q];};for(const t of [...roots('x'),...roots('y')])if(t>0&&t<1){const u=1-t;put({x:u**3*a.x+3*u*u*t*b.x+3*u*t*t*c.x+t**3*e.x,y:u**3*a.y+3*u*u*t*b.y+3*u*t*t*c.y+t**3*e.y});}}if(![left,right,top,bottom].every(Number.isFinite))throw Error('Invalid vector bounds');return {left,right,top,bottom,width:right-left,height:bottom-top};}
+
+/** Remove one selected hole, optionally leaving its original world outline
+ * as a new independent closed vector. Other contours and object identity
+ * are unchanged; a final hole turns the exterior into a simple polygon. */
+export function editCompoundHole(d:Drawing,id:string,ringIndex:number,extractId?:string):Drawing{
+ const s=d.shapes.find(q=>q.id===id);
+ if(!s?.rings||s.hidden||s.locked||s.groupId||s.label||d.connectors.some(w=>w.from.shapeId===id||w.to.shapeId===id))throw Error('Select an unlocked standalone compound polygon');
+ if(!Number.isInteger(ringIndex)||ringIndex<1||ringIndex>=s.rings.length)throw Error('Select a hole contour');
+ if(extractId!==undefined&&(!extractId||d.shapes.some(q=>q.id===extractId)||d.shapes.length>=2000))throw Error('Invalid extracted contour ID or capacity');
+ const source=validateRings(s.rings),hole=source[ringIndex],remaining=source.filter((_,i)=>i!==ringIndex);
+ let updated:Shape;
+ if(remaining.length>1)updated={...s,rings:validateRings(remaining)};
+ else{
+  const {rings:unused,...frame}=s;void unused;
+  const glyph:GlyphPrimitive[]=remaining[0].map((a,i)=>{const b=remaining[0][(i+1)%remaining[0].length];return {kind:'line',x1:a.x,y1:a.y,x2:b.x,y2:b.y};});
+  updated={...frame,glyph:validateGlyph(glyph)};
+ }
+ let next={...d,shapes:d.shapes.map(q=>q.id===id?updated:q)};
+ if(extractId){const world=hole.map(p=>transformPoint(s,p.x*s.width/100,p.y*s.height/100));next=addPolyline(next,extractId,world,true);next={...next,shapes:next.shapes.map(q=>q.id===extractId?{...q,...(s.style?{style:s.style}:{}),...(s.layer?{layer:s.layer}:{})}:q)};}
+ return next;
+}
