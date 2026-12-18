@@ -26,13 +26,24 @@ with sync_playwright() as pw:
  panel.locator('[data-all]').click()
  panel.get_by_label('目標 X').fill('0');panel.get_by_label('目標 Y').fill('0')
  panel.get_by_label('旋轉角度（度）').fill('90')
- panel.get_by_label('自訂旋轉中心（使用上方座標）').check()
+ panel.get_by_label('自訂變換中心（使用上方座標）').check()
  panel.get_by_role('button',name='繞基準點旋轉').click()
  turned=save()
  for a,b in zip(moved['shapes'],turned['shapes']):
   assert abs(b['x']+b['width']/2+(a['y']+a['height']/2))<1e-8
   assert abs(b['y']+b['height']/2-(a['x']+a['width']/2))<1e-8
   assert b['rotation']==90
+ panel.locator('[data-undo]').click();assert save()==moved
+ panel.locator('[data-all]').click()
+ panel.get_by_label('目標 X',exact=True).fill('0');panel.get_by_label('目標 Y',exact=True).fill('0')
+ panel.get_by_label('基準點縮放（%）').fill('200')
+ panel.get_by_role('button',name='繞基準點等比例縮放').click()
+ scaled=save()
+ for a,b in zip(moved['shapes'],scaled['shapes']):
+  assert all(abs(b[k]-2*a[k])<1e-8 for k in ['x','y','width','height'])
+ panel.get_by_role('button',name='基準點左右鏡射').click();mirrored=save()
+ for a,b in zip(scaled['shapes'],mirrored['shapes']):assert abs(b['x']+a['x']+a['width'])<1e-8 and b['flipX']
+ panel.locator('[data-undo]').click();assert save()==scaled
  panel.locator('[data-undo]').click();assert save()==moved
  panel.locator('[data-all]').click()
  panel.get_by_text('陣列複製',exact=True).click()

@@ -1222,3 +1222,18 @@ test('precise assembly rotation about an external pivot preserves ports, interna
  assert.throws(()=>rotateSelection(setLocked(d,['a'],true),['a'],90,pivot),/Locked/);assert.throws(()=>rotateSelection(d,['a'],1,{x:Infinity,y:0}),/pivot/);
  assert.equal(rotateSelection(d,['a'],360,pivot),d);
 });
+
+test('anchored scaling and mirroring preserve RF ports, internal route geometry, external bends, and locked objects',()=>{
+ const {scaleSelection,mirrorSelection,groupShapes,portPosition,setLocked,setWireBends,rotateSelection}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();for(const [id,x] of [['a',10],['b',100],['c',240]])d=addShape(d,{id,kind:'amplifier',x,y:20,width:60,height:40,label:id});
+ d=rotateSelection(d,['a'],30);d=connect(d,{id:'internal',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});d=connect(d,{id:'external',from:{shapeId:'b',portId:'out'},to:{shapeId:'c',portId:'in'}});
+ d=setWireBends(d,'internal',[{x:80,y:40}]);d=setWireBends(d,'external',[{x:200,y:40}]);d=groupShapes(d,['a','b'],'assembly');
+ const pivot={x:10,y:20},scaled=scaleSelection(d,['a'],2,pivot),reflected=mirrorSelection(scaled,['a'],'x',100);
+ const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9);
+ for(const id of ['a','b']){const p=portPosition(d,{shapeId:id,portId:'out'}),q=portPosition(reflected,{shapeId:id,portId:'out'});near(q.x,200-(10+2*(p.x-10)));near(q.y,20+2*(p.y-20));}
+ assert.deepEqual(reflected.connectors[0].bends,[{x:50,y:60}]);assert.deepEqual(reflected.connectors[1],d.connectors[1]);assert.deepEqual(reflected.shapes[2],d.shapes[2]);
+ const twice=mirrorSelection(reflected,['a'],'x',100);for(const id of ['a','b']){const p=portPosition(twice,{shapeId:id,portId:'in'}),q=portPosition(scaled,{shapeId:id,portId:'in'});near(p.x,q.x);near(p.y,q.y);}
+ assert.throws(()=>scaleSelection(setLocked(d,['a'],true),['a'],2,pivot),/Locked/);
+ assert.throws(()=>mirrorSelection(setLocked(d,['a'],true),['a'],'y',0),/Locked/);
+ assert.throws(()=>mirrorSelection(d,['a'],'x',Infinity),/axis/);
+});
