@@ -119,6 +119,18 @@ with sync_playwright() as pw:
  matched=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))[1:]
  assert len(matched)>100 and float(matched[0][0])==80 and float(matched[-1][0])==100
  assert all(0<=float(row[1])<=180 for row in matched)
+ # Actual measured S21 dB, frequency-weighted mean linear power.
+ page.locator('#mode').select_option('db');page.locator('#addPlot').click()
+ power_chart=page.locator('.plot-card').last;power_chart.get_by_role('button',name='加入曲線').click()
+ power_ops=power_chart.locator('details').filter(has=page.locator('summary',has_text='數據操作與匯出'));power_ops.locator('summary').click()
+ power=power_ops.locator('fieldset').filter(has=page.locator('legend',has_text='頻帶平均傳輸功率'))
+ power.get_by_label('功率平均起點 GHz').fill('80');power.get_by_label('功率平均終點 GHz').fill('100')
+ power.get_by_role('button',name='計算頻帶平均功率').click()
+ assert '覆蓋 100.00%' in power.locator('output').inner_text()
+ with page.expect_download() as e:power.get_by_role('button',name='匯出頻帶平均功率 CSV').click()
+ rows=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))[1:]
+ assert len(rows)>100 and float(rows[0][0])==80 and float(rows[-1][1])==100
+ assert all(math.isfinite(float(v)) for row in rows for v in row)
  browser.close()
  print('Curve mask browser: exact classified spans and margin worksheet PASS')
 

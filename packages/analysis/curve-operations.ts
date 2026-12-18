@@ -345,3 +345,23 @@ export function phaseMatchCompliance(a:readonly Point[],b:readonly Point[],lo:nu
  const complete=runs.length===1&&runs[0].start===lo&&runs[0].end===hi;
  return {error,violations,toleranceDeg,maxErrorDeg:max,rmsErrorDeg:Math.sqrt(sum/covered),covered,coverage:Math.min(1,covered/(hi-lo)),violatedWidth:violated,complete,verdict:max>toleranceDeg?'FAIL' as const:complete?'PASS' as const:'INCOMPLETE' as const};
 }
+
+/** Frequency-weighted mean of linear power ratio, not arithmetic dB.
+ * Assumes piecewise-linear dB interpolation only over valid observed segments.
+ * Integration is analytic, with endpoint scaling to avoid exponential overflow. */
+export function bandPowerAverage(points:readonly Point[],lo:number,hi:number){
+ validateX(points);if(!Number.isFinite(lo)||!Number.isFinite(hi)||!(hi>lo)||!Number.isFinite(hi-lo))throw Error('Invalid power-average range');
+ const runs:{start:number;end:number;aDb:number;bDb:number}[]=[];let peak=-Infinity,covered=0,min=Infinity;
+ for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],start=Math.max(lo,a.x),end=Math.min(hi,b.x);if(end<=start||!Number.isFinite(a.y)||!Number.isFinite(b.y))continue;
+  const aDb=linear(a.y,b.y,fraction(start,a.x,b.x)),bDb=linear(a.y,b.y,fraction(end,a.x,b.x));
+  if(!Number.isFinite(aDb)||!Number.isFinite(bDb))throw Error('Invalid dB segment');peak=Math.max(peak,aDb,bDb);min=Math.min(min,aDb,bDb);covered+=end-start;runs.push({start,end,aDb,bDb});
+ }
+ if(!runs.length||!(covered>0))throw Error('No finite power intervals');
+ const scale=Math.LN10/10;let weighted=0;
+ const rows=runs.map(r=>{const d=Math.abs(r.bDb-r.aDb)*scale,meanRelative=Math.exp((Math.max(r.aDb,r.bDb)-peak)*scale)*(d===0?1:-Math.expm1(-d)/d);weighted+=meanRelative*((r.end-r.start)/covered);return {start:r.start,end:r.end,meanDb:meanRelative>0?peak+10*Math.log10(meanRelative):-Infinity};});
+ if(!(weighted>0)||!Number.isFinite(weighted))throw Error('Power average outside numeric range');
+ const averageDb=peak+10*Math.log10(weighted),ratio=10**(averageDb/10);
+ if(!Number.isFinite(averageDb))throw Error('Power average outside numeric range');
+ const coverage=Math.min(1,covered/(hi-lo)),complete=runs[0].start===lo&&runs.at(-1)!.end===hi&&runs.every((r,i)=>i===0||r.start===runs[i-1].end);
+ return {averageDb,linearPowerRatio:Number.isFinite(ratio)&&ratio>0?ratio:null,minDb:min,maxDb:peak,covered,coverage,complete,rows};
+}
