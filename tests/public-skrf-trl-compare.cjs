@@ -9,3 +9,22 @@ const auto=[...calibrateTrlSweep({...input,solver:{kind:'approximate-flush',line
 // A 2.7 ps branch hint is near 90 degrees around the W-band midpoint;
 // it is not a measured physical line delay and only resolves eigenvalue choice.
 const delay=[...calibrateTrlSweep({...input,solver:{kind:'approximate-flush',lineDelayPs:2.7,standardTolerance:.1}})];let delayMax=0;for(const q of delay){assert.equal(q.status,'ok',q.diagnostic);delayMax=Math.max(delayMax,diff(q.value.calibrated,ref.corrected[q.index]));}assert.equal(delay.length,ref.frequency_Hz.length);assert.ok(delayMax<=1e-8,'Delay-hint DUT discrepancy '+delayMax);console.log(JSON.stringify({delay_hint_points:delay.length,delay_hint_max_error:delayMax}));
+
+// Actual measured DUT knots selected from the pinned W-band file. Independent
+// scikit-rf full-grid correction is the oracle, not a synthetic response.
+const sparseIndices=Array.from({length:Math.ceil(input.dut.freqHz.length/3)},(_,i)=>i*3);
+const sampleSubset=(n,id,indices)=>({...n,sourceId:id,freqHz:Float64Array.from(indices,i=>n.freqHz.at(i)),data:Float64Array.from(indices.flatMap(i=>Array.from({length:n.ports*n.ports*2},(_,j)=>n.data.at(i*n.ports*n.ports*2+j)))),mask:Uint8Array.from(indices.flatMap(i=>Array.from({length:n.ports*n.ports},(_,j)=>n.mask.at(i*n.ports*n.ports+j))))});
+const sparse=sampleSubset(input.dut,'sparse-original-dut',sparseIndices);
+assert.throws(()=>Array.from(calibrateTrlSweep({...input,dut:sparse})),/grid/);
+const partial=[...calibrateTrlSweep({...input,dut:sparse,measuredGrid:'exact-subset'})];let subsetMax=0;
+assert.equal(partial.length,sparseIndices.length);
+for(const q of partial){assert.equal(q.status,'ok',q.diagnostic);assert.equal(q.frequencyHz,ref.frequency_Hz[sparseIndices[q.index]]);subsetMax=Math.max(subsetMax,diff(q.value.calibrated,ref.corrected[sparseIndices[q.index]]));}
+assert.ok(subsetMax<=1e-8,'Raw exact-subset TRL discrepancy '+subsetMax);
+// Missing original switch term at a DUT knot is refused; no interpolation.
+const missingSwitch=sampleSubset(input.switchTerms.forward,'missing-switch',[...sparseIndices.slice(1)]);
+assert.throws(()=>Array.from(calibrateTrlSweep({...input,dut:sparse,measuredGrid:'exact-subset',switchTerms:{...input.switchTerms,forward:missingSwitch}})),/missing exact selected DUT grid/);
+// The same incomplete switch trace is valid only with a band that excludes
+// the missing first knot; original DUT indices must remain unchanged.
+const selected=[...calibrateTrlSweep({...input,dut:sparse,measuredGrid:'exact-subset',switchTerms:{...input.switchTerms,forward:missingSwitch},band:{startHz:sparse.freqHz.at(1),stopHz:sparse.freqHz.at(-1)}})];
+assert.equal(selected.length,partial.length-1);assert.deepEqual(selected,partial.slice(1));
+console.log(JSON.stringify({exact_subset_original_DUT_points:partial.length,max_scikit_rf_difference:subsetMax,missing_switch_rejected:true,selected_band_original_indices:true}));

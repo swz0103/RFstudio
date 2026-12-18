@@ -3,6 +3,7 @@ import {sampleScattering} from '../rf-core/network-matrix';
 import {checkSweep} from '../analysis/network-sweep';
 import {prepareFiniteThruTrl,prepareMeasuredTrl,prepareApproximateTrl,type UnknownReflectTrlResult,type MeasuredTrlResult} from './trl-known-reflect';
 import {div,mul,sub} from '../rf-core/complex';
+import {exactKnownGrid} from './known-standard-grid';
 import {unterminateSwitchTerms} from './switch-terms';
 export interface TrlSweepInput{
  readonly thru:NetworkView;readonly line:NetworkView;readonly reflect1:NetworkView;readonly reflect2:NetworkView;readonly dut:NetworkView;
@@ -15,6 +16,8 @@ export interface TrlSweepInput{
  readonly isolation:'resolved'|'explicit-zero-assumption'|'measured';
  readonly isolationNetwork?:NetworkView;
  readonly reflectInput?:'separate-s1p'|'paired-s2p';
+ /** Exact-subset maps each measured standard/switch/isolation independently to selected original DUT knots. */
+ readonly measuredGrid?:'exact'|'exact-subset';
  readonly band?:{readonly startHz:number;readonly stopHz:number};
  readonly solver?:{readonly kind:'strict'}|{readonly kind:'measured-qr';readonly standardTolerance:number}|{readonly kind:'approximate-flush';readonly standardTolerance:number;readonly linePhaseDeg?:number;readonly lineEstimate?:'measured-ratio';readonly lineDelayPs?:number};
  readonly switchTerms:{readonly kind:'resolved'}|{readonly kind:'measured';readonly forward:NetworkView;readonly reverse:NetworkView};
@@ -56,18 +59,26 @@ export function* calibrateTrlBatch(input:Omit<TrlSweepInput,'dut'>&{readonly dut
  for(const n of two)checkSweep(n,'abcd');
  for(const n of one){checkSweep(n,'s');if(n.ports!==1)throw Error('Reflect and switch terms require S1P');}
  if(leakage){checkSweep(leakage,'abcd');if([...two,...one].some(n=>n.sourceId===leakage.sourceId)||!leakage.sourceId)throw Error('Isolation requires independent matched-port source');}
+ const dut=duts[0],policy=input.measuredGrid??'exact';if(!['exact','exact-subset'].includes(policy))throw Error('Invalid TRL measured grid policy');
+ const {first,end}=trlBandIndices(dut,input.band),target=Float64Array.from({length:end-first},(_,i)=>dut.freqHz.at(first+i)!);
+ const sourceIndices=new Map<NetworkView,Int32Array>();
  for(const n of [...two,...one,...(leakage?[leakage]:[])]){
-  if(n.freqHz.length!==thru.freqHz.length||n.z0[0].re!==thru.z0[0].re)throw Error('TRL grid/reference mismatch');
-  for(let k=0;k<n.freqHz.length;k++)if(n.freqHz.at(k)!==thru.freqHz.at(k))throw Error('TRL frequency grid mismatch');
+  if(n.z0[0].re!==thru.z0[0].re||n.data.length!==2*n.ports*n.ports*n.freqHz.length||n.mask.length!==n.ports*n.ports*n.freqHz.length)throw Error('TRL grid/reference mismatch');
+  if(policy==='exact-subset'&&!duts.includes(n)){
+   if(!sourceIndices.has(n)){try{sourceIndices.set(n,exactKnownGrid(n.freqHz,target));}catch(e){throw Error('TRL measured source missing exact selected DUT grid: '+(e as Error).message);}}
+  }else{
+   if(n.freqHz.length!==dut.freqHz.length)throw Error('TRL grid/reference mismatch');
+   for(let k=0;k<n.freqHz.length;k++)if(n.freqHz.at(k)!==dut.freqHz.at(k))throw Error('TRL frequency grid mismatch');
+  }
  }
  if(two.some(n=>!n.sourceId)||new Set(two.map(n=>n.sourceId)).size!==two.length)throw Error('Thru, line and independent DUT require distinct sources');
- const {first,end}=trlBandIndices(thru,input.band);
  for(let index=first;index<end;index++){
-  const frequencyHz=thru.freqHz.at(index)!;
+  const frequencyHz=dut.freqHz.at(index)!;
   try{
-   const sample=(n:NetworkView)=>sampleScattering(n,index).value;
+   const sourceIndex=(n:NetworkView)=>sourceIndices.get(n)?.[index-first]??index;
+   const sample=(n:NetworkView)=>sampleScattering(n,sourceIndex(n)).value;
    const terms=switchTerms.kind==='measured'?{forward:sample(switchTerms.forward)[0][0],reverse:sample(switchTerms.reverse)[0][0]}:undefined;
-   const isolation=(k:number)=>{const j=index*8+2*k,re=leakage!.data.at(j)!,im=leakage!.data.at(j+1)!;if(!leakage!.mask.at(j/2)||!Number.isFinite(re)||!Number.isFinite(im))throw Error('Invalid TRL isolation transmission');return {re,im};};
+   const isolation=(k:number)=>{const j=sourceIndex(leakage!)*8+2*k,re=leakage!.data.at(j)!,im=leakage!.data.at(j+1)!;if(!leakage!.mask.at(j/2)||!Number.isFinite(re)||!Number.isFinite(im))throw Error('Invalid TRL isolation transmission');return {re,im};};
    const iso=leakage?{forward:isolation(2),reverse:isolation(1)}:undefined;
    const corrected=(n:NetworkView)=>{const m=sample(n),raw=iso?[[m[0][0],sub(m[0][1],iso.reverse)],[sub(m[1][0],iso.forward),m[1][1]]]:m;return terms?unterminateSwitchTerms(raw,terms):raw;};
    const reflects=paired?corrected(reflect1):undefined;
