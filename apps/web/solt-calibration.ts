@@ -28,7 +28,7 @@ export function initSoltCalibration(access:Access):()=>void{
  const plotMode=document.createElement('select');plotMode.setAttribute('aria-label','SOLT 比較圖表');for(const [v,name] of [['db','Magnitude (dB)'],['phase','Phase (°)'],['smith','Smith Chart']])plotMode.append(new Option(name,v));
  const summary=document.createElement('p'),chart=document.createElement('div');controls.append(sij,plotMode);preview.append(controls,summary,chart);status.after(preview);
  let shown:{dut:NonNullable<ParsedView['net']>;rows:readonly SoltRow[]}|undefined;
- const invalidatePreview=()=>{shown=undefined;preview.hidden=true;chart.replaceChildren();};
+ const invalidatePreview=()=>{shown=undefined;preview.hidden=true;chart.replaceChildren();verificationView.replaceChildren();};
  const drawPreview=()=>{if(!shown)return;const {dut,rows}=shown,j=Number(sij.value),mode=plotMode.value;
   const point=(frequencyHz:number,re:number,im:number)=>{const valid=Number.isFinite(re)&&Number.isFinite(im);return mode==='smith'?{x:valid?re:NaN,y:valid?im:NaN}:{x:frequencyHz/1e9,y:!valid?NaN:mode==='phase'?Math.atan2(im,re)*180/Math.PI:20*Math.log10(Math.hypot(re,im))};};
   const label=sij.selectedOptions[0].textContent??'S21';
@@ -46,7 +46,7 @@ export function initSoltCalibration(access:Access):()=>void{
  const verifyLimit=document.createElement('input');verifyLimit.type='number';verifyLimit.step='any';verifyLimit.id='soltVerifyTolerance';
  const verifyButton=document.createElement('button');verifyButton.type='button';verifyButton.id='soltVerifyRun';verifyButton.textContent='Verify corrected DUT against independent reference';
  for(const [name,el] of [['Characterized DUT reference S2P',verifySource],['Reference grid policy',verifyGrid],['Max |ΔS| tolerance (explicit)',verifyLimit]] as const){const l=document.createElement('label');l.textContent=name;l.append(el);verifyFields.append(l);}
- verifyFields.append(verifyButton);status.after(verifyFields);
+ const verificationView=document.createElement('section');verifyFields.append(verifyButton,verificationView);status.after(verifyFields);
  const local=document.createElement('div');local.className='analysis-fields';
  const localField=(id:string,label:string)=>{const a=document.createElement('label'),q=document.createElement('input');q.id=id;q.maxLength=500;a.textContent=label;a.append(q);local.append(a);return q;};
  const knownProof=localField('soltLocalKnownEvidence','已知標準件特性來源'),planeProof=localField('soltLocalPlaneEvidence','校正參考平面'),rawProof=localField('soltLocalRawEvidence','VNA 原始方向量測證據');
@@ -184,7 +184,7 @@ export function initSoltCalibration(access:Access):()=>void{
   verifyButton.disabled=buttons.some(b=>b.disabled)||!verifySource.value||!verifyLimit.value.trim()||!Number.isFinite(Number(verifyLimit.value))||Number(verifyLimit.value)<=0;
  }
  for(const s of [...sources,standard,iso,reflect,knownGrid])s.onchange=()=>{revision++;cache.clear();invalidatePreview();if(kitIds.includes(s.id)||s===reflect||s===standard)resetEntries();status.textContent='設定已變更；匯出時重新校正';kitStatus.textContent='設定已變更；儲存前重新驗證標準件';ready();};
- verifySource.onchange=verifyGrid.onchange=verifyLimit.oninput=()=>{revision++;ready();};
+ verifySource.onchange=verifyGrid.onchange=verifyLimit.oninput=()=>{revision++;verificationView.replaceChildren();ready();};
  kitPlane.oninput=()=>{revision++;cache.clear();invalidatePreview();kitStatus.textContent='參考平面註記已變更';ready();};
  const net=(id:string)=>{const n=access.lookup(select(id).value)?.net;if(!n||n.ports!==(oneIds.includes(id)?1:2))throw Error('請選擇有效來源：'+id);return n;};
  kitSave.onclick=()=>void access.run(async()=>{
@@ -214,7 +214,7 @@ export function initSoltCalibration(access:Access):()=>void{
    if(format==='verify'&&verifyButton.disabled)throw Error('Explicit independent reference and tolerance required');
    if(buttons.some(b=>b.disabled))throw Error('請完成 SOLT 設定');
    if(!['paired','separate'].includes(reflect.value)||standard.value!=='ideal'&&standard.value!=='known'||iso.value!=='measured'&&iso.value!=='explicit-zero')throw Error('SOLT 模式須明示');
-   const verify=(dut:NonNullable<ParsedView['net']>,rows:readonly SoltRow[],provenance:string,calibrationIds:readonly string[])=>{const ref=access.lookup(verifySource.value)?.net;if(!ref||calibrationIds.includes(ref.sourceId))throw Error('Verification reference must be distinct from all calibration measurements and standards');const q=soltVerificationCsv(dut,rows,ref,Number(verifyLimit.value),provenance,verifyGrid.value as 'exact'|'exact-overlap');download(new Blob(['\ufeff',q.csv],{type:'text/csv;charset=utf-8'}),'solt-independent-verification.csv');status.textContent=(q.accepted?'PASS':q.overlapAccepted?'PARTIAL PASS — exact overlap only':'FAIL')+' | independent reference comparison | '+q.valid+'/'+q.compared+' valid compared / '+rows.length+' total points | max |ΔS| '+(q.maxError??'—')+' | not uncertainty certification';};
+   const verify=(dut:NonNullable<ParsedView['net']>,rows:readonly SoltRow[],provenance:string,calibrationIds:readonly string[])=>{const ref=access.lookup(verifySource.value)?.net;if(!ref||calibrationIds.includes(ref.sourceId))throw Error('Verification reference must be distinct from all calibration measurements and standards');const q=soltVerificationCsv(dut,rows,ref,Number(verifyLimit.value),provenance,verifyGrid.value as 'exact'|'exact-overlap');verificationView.replaceChildren();const table=document.createElement('table'),h=table.createTHead().insertRow();for(const name of ['S 參數','有效點數','最大 |ΔS|','RMS |ΔS|']){const th=document.createElement('th');th.textContent=name;h.append(th);}const body=table.createTBody();for(const a of q.elementStats){const row=body.insertRow();for(const v of [a.label,String(a.count),a.max?.toPrecision(8)??'—',a.rms?.toPrecision(8)??'—'])row.insertCell().textContent=v;}const errorPlot:Plot={id:'solt-independent-error',title:'SOLT 獨立參考誤差 |ΔS|',kind:'xy',grid:'z',traces:[],markers:[]};const curves:Curve[]=q.elementStats.map((a,j)=>({id:a.label,name:a.label,color:['#315d89','#b45309','#16835d','#8967b6'][j],xLabel:'Frequency (GHz)',yLabel:'|ΔS|',points:q.errorRows.map(p=>({x:p.hz/1e9,y:p.errors?.[j]??NaN}))}));curves.push({id:'limit',name:'容許誤差',color:'#777777',xLabel:'Frequency (GHz)',yLabel:'|ΔS|',points:q.errorRows.map(p=>({x:p.hz/1e9,y:Number(verifyLimit.value)}))});const host=document.createElement('div');host.innerHTML=renderPlot(errorPlot,curves);verificationView.append(table,host);download(new Blob(['\ufeff',q.csv],{type:'text/csv;charset=utf-8'}),'solt-independent-verification.csv');status.textContent=(q.accepted?'PASS':q.overlapAccepted?'PARTIAL PASS — exact overlap only':'FAIL')+' | independent reference comparison | '+q.valid+'/'+q.compared+' valid compared / '+rows.length+' total points | max |ΔS| '+(q.maxError??'—')+' | not uncertainty certification';};
    if(reflect.value==='separate'){
     if(knownGrid.value!=='exact'&&knownGrid.value!=='exact-subset')throw Error('請選擇有效已知標準頻率網格策略');
     if(standard.value!=='known')throw Error('Separate S1P requires characterized known standards');

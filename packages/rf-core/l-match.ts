@@ -119,3 +119,26 @@ export function finiteQLMatchInput(q:LMatch,load:Complex,f:number,inductorQ:numb
 export function finiteQTwoSectionReflection(q:{first:LMatch;second:LMatch},load:Complex,f:number,z0:number,inductorQ:number,capacitorQ:number):number{
  try{if(!Number.isFinite(z0)||z0<=0)return NaN;const z=finiteQLMatchInput(q.first,finiteQLMatchInput(q.second,load,f,inductorQ,capacitorQ),f,inductorQ,capacitorQ);return magnitude(div({re:z.re-z0,im:z.im},{re:z.re+z0,im:z.im}));}catch{return NaN;}
 }
+
+/** Power budget of a finite-Q matching cascade, using RMS phasors and
+ * the actual load. Source is a 1 V Thevenin generator with real Z0.
+ * Distinguishes reflection loss from dissipated component power. */
+export function finiteQMatchPower(sections:readonly LMatch[],load:Complex,f:number,z0:number,inductorQ:number,capacitorQ:number){
+ if(!sections.length||sections.length>16||!Number.isFinite(z0)||z0<=0)throw Error('無效匹配網路');
+ const w=2*Math.PI*f;const mul=(a:Complex,b:Complex)=>({re:a.re*b.re-a.im*b.im,im:a.re*b.im+a.im*b.re});
+ const z=(e:Element):Complex=>{if(e.kind==='none')return {re:0,im:0};const x=e.kind==='L'?w*e.value:-1/(w*e.value);return {re:Math.abs(x)/(e.kind==='L'?inductorQ:capacitorQ),im:x};};
+ let input=load;for(let i=sections.length-1;i>=0;i--)input=finiteQLMatchInput(sections[i],input,f,inductorQ,capacitorQ);
+ let current=div(one,add(input,{re:z0,im:0})),voltage=mul(input,current);const accepted= magnitude(current)**2*input.re,available=1/(4*z0);
+ const losses:number[]=[];
+ for(const q of sections){let loss=0;const series=()=>{const p=z(q.series),drop=mul(current,p);loss+=magnitude(current)**2*p.re;voltage=add(voltage,{re:-drop.re,im:-drop.im});};const shunt=()=>{if(q.shunt.kind==='none')return;const p=z(q.shunt),i=div(voltage,p);loss+=magnitude(i)**2*p.re;current=add(current,{re:-i.re,im:-i.im});};if(q.order==='series-shunt'){series();shunt();}else{shunt();series();}losses.push(loss);}
+ const delivered=magnitude(current)**2*load.re,dissipated=losses.reduce((a,b)=>a+b,0),reflection=magnitude(div({re:input.re-z0,im:input.im},{re:input.re+z0,im:input.im}));const balance=accepted-delivered-dissipated;
+ if(![accepted,delivered,dissipated,reflection,balance].every(Number.isFinite)||Math.abs(balance)>1e-8*available)throw Error('功率守恆數值檢查失敗');
+ return {input,reflection,transducerGain:delivered/available,acceptedFraction:accepted/available,dissipatedFraction:dissipated/available,sectionLossFractions:losses.map(v=>v/available),balance};
+}
+
+/** Power fractions at original frequency samples; invalid load points stay gaps. */
+export function finiteQPowerSweep(sections:readonly LMatch[],samples:readonly {hz:number;z?:Complex}[],z0:number,inductorQ:number,capacitorQ:number){
+ if(!Number.isFinite(z0)||z0<=0||![inductorQ,capacitorQ].every(v=>v>0&&(Number.isFinite(v)||v===Infinity)))throw Error('無效參考阻抗或 Q');
+ if(!sections.length||sections.length>16||samples.length*sections.length>2_000_000)throw Error('功率分析容量超限');
+ return samples.map(({hz,z})=>{try{if(!z)throw Error('缺少負載');const p=finiteQMatchPower(sections,z,hz,z0,inductorQ,capacitorQ);return {hz,reflected:p.reflection**2,delivered:p.transducerGain,dissipated:p.dissipatedFraction};}catch{return {hz,reflected:NaN,delivered:NaN,dissipated:NaN};}});
+}
