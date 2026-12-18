@@ -345,6 +345,26 @@ export function selectionBounds(d:Drawing,ids:readonly string[]){
  const x=Math.min(...bs.map(b=>b.x)),y=Math.min(...bs.map(b=>b.y));
  return {x,y,width:Math.max(...bs.map(b=>b.x+b.width))-x,height:Math.max(...bs.map(b=>b.y+b.height))-y};
 }
+export type SelectionAnchor='top-left'|'top-center'|'top-right'|'middle-left'|'center'|'middle-right'|'bottom-left'|'bottom-center'|'bottom-right';
+const anchors:Record<SelectionAnchor,readonly [number,number]>={'top-left':[0,0],'top-center':[.5,0],'top-right':[1,0],'middle-left':[0,.5],center:[.5,.5],'middle-right':[1,.5],'bottom-left':[0,1],'bottom-center':[.5,1],'bottom-right':[1,1]};
+export function selectionAnchor(d:Drawing,ids:readonly string[],anchor:SelectionAnchor){
+ if(!Object.prototype.hasOwnProperty.call(anchors,anchor)||!ids.length||ids.some(id=>!d.shapes.some(s=>s.id===id)))throw Error('Invalid selection anchor');
+ const b=selectionBounds(d,ids),a=anchors[anchor];return {x:b.x+a[0]*b.width,y:b.y+a[1]*b.height};
+}
+/** Absolute positioning of a rigid selection uses the transformed bounding
+ * rectangle. Internal manual wire bends move with the assembly; bends on
+ * external wires remain fixed in document coordinates. */
+export function placeSelection(d:Drawing,ids:readonly string[],anchor:SelectionAnchor,target:{x:number;y:number}):Drawing{
+ if(![target.x,target.y].every(Number.isFinite))throw Error('Invalid target position');
+ const from=selectionAnchor(d,ids,anchor),dx=target.x-from.x,dy=target.y-from.y;
+ if(![dx,dy].every(Number.isFinite))throw Error('Invalid translation');
+ if(dx===0&&dy===0)return d;
+ const set=new Set(expandGroups(d,ids)),next={...d,shapes:d.shapes.map(s=>{
+  if(!set.has(s.id))return s;const x=s.x+dx,y=s.y+dy;
+  if(![x,y,x+s.width,y+s.height].every(Number.isFinite))throw Error('Invalid positioned geometry');return {...s,x,y};
+ }),connectors:d.connectors.map(w=>set.has(w.from.shapeId)&&set.has(w.to.shapeId)&&w.bends!==undefined?{...w,bends:validateBends(w.bends.map(p=>({x:p.x+dx,y:p.y+dy})))}:w)};
+ assertLockedUnchanged(d,next);return next;
+}
 export function scaleSelection(d:Drawing,ids:readonly string[],scale:number,anchor:{x:number;y:number}=selectionBounds(d,ids)):Drawing{
  if(!Number.isFinite(scale)||scale<=0||![anchor.x,anchor.y].every(Number.isFinite))throw Error("Invalid scale");
  const set=new Set(expandGroups(d,ids));if(!set.size)throw Error("Empty selection");

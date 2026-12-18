@@ -1078,3 +1078,16 @@ test('rectangular assembly array preserves groups, internal wires, styled bends 
  assert.deepEqual(parseDrawing(JSON.stringify(q.drawing)),q.drawing);assert.deepEqual(undo(apply(history(d),q.drawing)).present,d);
  assert.equal(d.shapes.length,3);assert.throws(()=>duplicateSelectionArray(d,['a'],()=> 'a',2,2,20,20),/Duplicate/);assert.throws(()=>duplicateSelectionArray(d,['a'],()=> 'a',100,100,0,0),/Invalid/);
 });
+
+test('precise group position honors transformed anchor, translates only internal bends and refuses locked moves',()=>{
+ const {placeSelection,selectionAnchor,groupShapes,setLocked}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();for(const [id,x,rotation] of [['a',10,90],['b',100,0],['c',400,0]])d=addShape(d,{id,kind:'amplifier',x,y:20,width:60,height:40,rotation,label:id});
+ d=groupShapes(d,['a','b'],'g');d=connect(d,{id:'inside',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'},bends:[{x:75,y:30}]});d=connect(d,{id:'outside',from:{shapeId:'b',portId:'out'},to:{shapeId:'c',portId:'in'},bends:[{x:200,y:40}]});
+ const a=selectionAnchor(d,['a'],'center'),q=placeSelection(d,['a'],'center',{x:a.x+25,y:a.y-15});
+ assert.deepEqual(selectionAnchor(q,['a'],'center'),{x:a.x+25,y:a.y-15});
+ assert.equal(q.shapes[0].x,35);assert.equal(q.shapes[1].x,125);assert.deepEqual(q.shapes[2],d.shapes[2]);
+ assert.deepEqual(q.connectors[0].bends,[{x:100,y:15}]);assert.deepEqual(q.connectors[1],d.connectors[1]);
+ assert.deepEqual(parseDrawing(JSON.stringify(q)),q);assert.deepEqual(undo(apply(history(d),q)).present,d);
+ assert.throws(()=>placeSelection(setLocked(d,['a'],true),['a'],'center',{x:20,y:20}),/Locked/);
+ assert.throws(()=>placeSelection(d,['unknown'],'center',{x:20,y:20}),/Invalid/);
+});
