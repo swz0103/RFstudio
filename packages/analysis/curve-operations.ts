@@ -76,6 +76,6 @@ export function phaseCurveMath(a:readonly Point[],b:readonly Point[],op:MathOp):
 export function delta(a:Point,b:Point):Point{if(![a.x,a.y,b.x,b.y].every(Number.isFinite))throw Error('標記座標無效');return {x:b.x-a.x,y:b.y-a.y};}
 
 /** Immutable, explicit numeric table of common-domain aligned curves. */
-export function alignedCurveTable(a:readonly Point[],b:readonly Point[],xLabel:string,yLabel:string){
- if(!xLabel.trim()||!yLabel.trim())throw Error('Missing curve labels');if(a.length+b.length>400000)throw Error('Curve table exceeds capacity');const rows=Array.from(aligned(a,b),q=>[q.x,Number.isFinite(q.a)?q.a:null,Number.isFinite(q.b)?q.b:null]);if(!rows.length)throw Error('No common domain');return {columns:[xLabel,'A ['+yLabel+']','B ['+yLabel+']'],rows,missing:rows.filter(r=>r[1]===null||r[2]===null).length};
+export function alignedCurveTable(a:readonly Point[],b:readonly Point[],xLabel:string,yLabel:string,policy:'linear'|'exact'='linear'){
+ if(!xLabel.trim()||!yLabel.trim())throw Error('Missing curve labels');if(a.length+b.length>400000)throw Error('Curve table exceeds capacity');if(!['linear','exact'].includes(policy))throw Error('Invalid alignment policy');validateX(a);validateX(b);const exact=function*(){let i=0,j=0;while(i<a.length&&j<b.length){if(a[i].x<b[j].x)i++;else if(a[i].x>b[j].x)j++;else{yield {x:a[i].x,a:a[i++].y,b:b[j++].y};}}};const rows=Array.from(policy==='exact'?exact():aligned(a,b),q=>[q.x,Number.isFinite(q.a)?q.a:null,Number.isFinite(q.b)?q.b:null]);if(!rows.length)throw Error('No common domain');return {columns:[xLabel,'A ['+yLabel+']','B ['+yLabel+']'],rows,missing:rows.filter(r=>r[1]===null||r[2]===null).length};
 }
