@@ -114,9 +114,9 @@ test('filter band compliance distinguishes failure, incomplete and equality at l
 test('multi-band extrema and limit crossings agree with independent calculation on public measured mismatched line S21 (not a filter qualification)',()=>{
  const fs=require('node:fs'),path=require('node:path'),{parseTouchstone}=require('../build/packages/parsers/touchstone'),{sampleScattering}=require('../build/packages/rf-core/network-matrix'),{filterBandCompliance}=require('../build/packages/analysis/curve-operations.js');
  const n=parseTouchstone('mismatched line.s2p',fs.readFileSync(path.join(__dirname,'fixtures/public-skrf-trl/mismatched line.s2p'),'utf8'));
- const points=Array.from(n.freqHz,(x,i)=>{const s=sampleScattering(n,i).value[1][0];return {x:x/1e9,y:20*Math.log10(Math.hypot(s.re,s.im))}}),N=points.length,idx=[0,Math.floor(N/4),Math.floor(N/3),Math.floor(2*N/3),Math.floor(3*N/4),N-1],ranges=[[idx[2],idx[3]],[idx[0],idx[1]],[idx[4],idx[5]]],band=([i,j])=>({start:points[i].x,end:points[j].x}),lims={minimumPassDb:-2,maximumRippleDb:1,maximumStopDb:-4};
+ const points=Array.from(n.freqHz,(x,i)=>{const s=sampleScattering(n,i).value[1][0];return {x:x/1e9,y:20*Math.log10(Math.hypot(s.re,s.im))}}),N=points.length,idx=[0,Math.floor(N/4),Math.floor(N/3),Math.floor(2*N/3),Math.floor(3*N/4),N-1],ranges=[[idx[2],idx[3]],[idx[0],idx[1]],[idx[4],idx[5]]],band=([i,j])=>({start:points[i].x,end:points[j].x}),lims={minimumPassDb:-1,maximumRippleDb:1,maximumStopDb:-2};
  const q=filterBandCompliance(points,band(ranges[0]),ranges.slice(1).map(band),lims);
  for(const [k,[i,j]] of ranges.entries()){const arr=points.slice(i,j+1),y=arr.map(p=>p.y),b=q.bands[k],level=k===0?lims.minimumPassDb:lims.maximumStopDb;assert.equal(b.minDb,Math.min(...y));assert.equal(b.maxDb,Math.max(...y));assert.equal(b.coverage,1);let expected=0;
   for(let m=1;m<arr.length;m++){const a=arr[m-1],z=arr[m],v=k===0?level-a.y:a.y-level,w=k===0?level-z.y:z.y-level,dx=z.x-a.x;if(v>0&&w>0)expected+=dx;else if((v>0)!==(w>0))expected+=dx*Math.max(v,w)/Math.abs(v-w);}
-  assert.ok(Math.abs(expected-b.violatedWidth)<1e-9);}
+  assert.ok(Math.abs(expected-b.violatedWidth)<1e-9);assert.ok(b.violatedWidth>0&&b.violatedWidth<b.end-b.start);}
 });
