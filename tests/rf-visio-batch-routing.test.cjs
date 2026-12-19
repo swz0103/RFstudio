@@ -112,3 +112,25 @@ test('joint dynamic routing ignores pending stale paths, honors larger pair clea
  assert.deepEqual(refreshDynamicRoutes(q),q);
  const impossible={...d,connectors:d.connectors.map(w=>({...w,autoRouteClearance:1000}))},snapshot=JSON.stringify(impossible);assert.throws(()=>refreshDynamicRoutes(impossible));assert.equal(JSON.stringify(impossible),snapshot);
 });
+
+test('pending high-clearance terminals reserve space before the first dynamic route',()=>{
+ const {refreshDynamicRoutes}=require('../build/packages/rf-visio/routing.js');
+ const {wirePoints,portPosition}=require('../build/packages/rf-visio/drawing.js');
+ const {parseDrawing}=require('../build/packages/rf-visio/editor.js');
+ let d=emptyDrawing();
+ for(const [id,x,y] of [['a',0,100],['b',240,100],['c',90,75],['e',180,20]])d=addShape(d,{id,kind:'filter',x,y,width:20,height:20,label:id});
+ d=connect(d,{id:'h',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'},autoRouteClearance:1,autoRouteAvoidWires:true,bends:[]});
+ d=connect(d,{id:'v',from:{shapeId:'c',portId:'out'},to:{shapeId:'e',portId:'in'},autoRouteClearance:20,autoRouteAvoidWires:true,bends:[]});
+ const before=JSON.stringify(d),q=refreshDynamicRoutes(d),p=wirePoints(q,q.connectors[0]);
+ assert.ok(p.length>2);
+ for(const endpoint of [q.connectors[1].from,q.connectors[1].to]){
+  const t=portPosition(q,endpoint);
+  for(let i=1;i<p.length;i++){
+   const a=p[i-1],b=p[i],dx=Math.max(0,Math.min(a.x,b.x)-t.x,t.x-Math.max(a.x,b.x)),dy=Math.max(0,Math.min(a.y,b.y)-t.y,t.y-Math.max(a.y,b.y));
+   assert.ok(Math.max(dx,dy)>=22-1e-8);
+  }
+ }
+ assert.equal(JSON.stringify(d),before);
+ assert.deepEqual(parseDrawing(JSON.stringify(q)),q);
+ assert.deepEqual(undo(apply(history(d),q)).present,d);
+});
