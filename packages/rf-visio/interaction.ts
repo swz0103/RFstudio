@@ -183,7 +183,7 @@ export function hitWire(d:Drawing,p:Point,tolerance:number):string|null{
  if(![p.x,p.y,tolerance].every(Number.isFinite)||tolerance<0)throw Error("Invalid wire hit");
  const visible=new Set(d.shapes.filter(s=>!s.hidden).map(s=>s.id));
  for(let i=d.connectors.length-1;i>=0;i--){
-  const w=d.connectors[i];if(!visible.has(w.from.shapeId)||!visible.has(w.to.shapeId))continue;
+  const w=d.connectors[i];if(!visible.has(w.from.shapeId)||!visible.has(w.to.shapeId)||(w.style?.opacity??1)===0)continue;
   const points=wirePoints(d,w);
   for(let j=1;j<points.length;j++){const u=points[j-1],v=points[j],dx=v.x-u.x,dy=v.y-u.y,len=dx*dx+dy*dy;
    const t=len?Math.max(0,Math.min(1,((p.x-u.x)*dx+(p.y-u.y)*dy)/len)):0;
