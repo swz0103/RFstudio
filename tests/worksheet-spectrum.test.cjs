@@ -108,3 +108,17 @@ test('H1/H2 spectral estimates match independent SciPy Welch/CSD of measured W-b
  const noB={...t,rows:rows.map(r=>[r[0],r[1],0])},qb=worksheetTransferEstimate(noB,0,1,2,'hann',true,32,16);
  assert.ok(qb.rows.every(r=>r[1]===null&&r[2]===0&&r[3]===0&&r.slice(4).every(v=>v===null)));
 });
+
+test('linear signed-lag correlation matches independent SciPy direct correlation of measured W-band pairs',()=>{
+ const {worksheetCrossCorrelation}=require('../build/packages/app/worksheet-spectrum.js'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+ const ref=require('./fixtures/worksheet-cross-spectrum-reference.json'),raw=fs.readFileSync(path.join(__dirname,'fixtures',ref.source));
+ assert.equal(crypto.createHash('sha256').update(raw).digest('hex'),ref.sha256);
+ const rows=raw.toString().split(/\r?\n/).filter(l=>/^\s*\d/.test(l)).slice(0,ref.recordCount).map((l,i)=>{const v=l.trim().split(/\s+/).map(Number);return [i,v[1],v[3]];});
+ const t={columns:['record','Re S11','Re S21'],rows},before=JSON.stringify(t);
+ for(const c of ref.correlationCases){const q=worksheetCrossCorrelation(t,0,1,2,c.demean,c.maxLag);assert.equal(q.rows.length,c.rows.length);q.rows.forEach((r,i)=>c.rows[i].forEach((v,k)=>near(r[k],v,Math.max(1e-10,Math.abs(v)*1e-9))));assert.equal(q.missing,0);}
+ assert.equal(JSON.stringify(t),before);
+ const q=worksheetCrossCorrelation({...t,rows:rows.map(r=>[r[0],1,r[2]])},0,1,2,true,32);
+ assert.ok(q.rows.every(r=>r[3]===0&&r[4]===null));assert.equal(q.missing,65);
+ assert.throws(()=>worksheetCrossCorrelation(t,0,1,2,true,128),/最大延遲/);
+ assert.throws(()=>worksheetCrossCorrelation(t,0,1,1,true,32),/不同/);
+});
