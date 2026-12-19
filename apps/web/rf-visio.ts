@@ -1,6 +1,6 @@
 import {editCompoundHole,addShape,addPolyline,addCubicPath,joinOpenVectors,splitOpenVector,reverseVector,measureVector,measureVectorArea,measureVectorBounds,changeVectorClosure,fitVectorFrame,booleanVectors,vectorNodes,editVectorNode,insertCubicAnchor,mergeCubicAnchor,insertPolylineVertex,deletePolylineVertex,connect,replaceRfSymbol,removeShape,symbols,SymbolKind,Endpoint,styleShapes,styleSelectedWires,reverseSelectedWires,defaultStyle,ShapeStyle,setGeometry,orientShapes,portPosition,transformPoint,expandGroups,groupShapes,ungroupShapes,rotateSelection,selectionBounds,selectionAnchor,placeSelection,type SelectionAnchor,scaleSelection,mirrorSelection,reorderShapes,resizeSelectionCorner,copySelection,pasteSelection,duplicateSelectionArray,renameShape,setVisibility,setLocked,assertLockedUnchanged,styleWire,defaultWireStyle,WireStyle,wirePath,connectorPath,removeWire,reconnectWire,setWireBends,moveWireBend,insertWireNode,removeWireNode,DEFAULT_LAYER,shapeLayer,layerShapeIds,assignLayer,setLayerVisibility,layerSummary,setLayerLocked,renameLayer,createLayer,removeEmptyLayer,shapePorts,setCustomPorts,moveCustomPort,setCustomGlyph,appendGlyphFromDrag,moveGlyphPrimitive,resizeGlyphPrimitive,styleGlyphPrimitive,removeGlyphPrimitive,reorderGlyphPrimitive} from "../../packages/rf-visio/drawing";
 import {history,apply,undo,redo,parseDrawing} from "../../packages/rf-visio/editor";
-import {parseDrawingBook,serializeDrawingBook,validatePageName,MAX_PAGES,MAX_BOOK_BYTES,movePage,removePage,pageExportName} from "../../packages/rf-visio/book";
+import {parseDrawingBook,serializeDrawingBook,validatePageName,MAX_PAGES,MAX_BOOK_BYTES,movePage,removePage,pageExportName,copyNetworkToPage} from "../../packages/rf-visio/book";
 import {connectedSelection,beginDrag,guidedDrag,Guide,Drag,Point,marqueeSelection,resizeShape,ResizeHandle,hitWire,previewWireEndpoint,nearestEditablePort,hitGlyphPrimitive} from "../../packages/rf-visio/interaction";
 import {alignShapes,distributeShapes,matchShapeSize,arrangeGrid,Alignment} from "../../packages/rf-visio/arrange";
 import {renderSvg} from "../../packages/rf-visio/svg";
@@ -138,11 +138,28 @@ export function initRfVisio():void {
  finishPath.onclick=()=>finish(false);closePath.onclick=()=>finish(true);cancelPath.onclick=()=>{pathDraft=null;updatePathTools();render();};updatePathTools();
  const busy=()=>!!(vertexDrag||drag||marquee||resize||groupResize||endpointDrag||bendDrag||pan||portDrag||glyphDrag);
  const persistPage=()=>{const p=pages.find(p=>p.id===activePage)!;p.state=h;};
+ const crossPage=document.createElement('fieldset');crossPage.className='analysis-fields';const crossLegend=document.createElement('legend');crossLegend.textContent='跨頁複製選取子電路';crossPage.append(crossLegend);
+ const crossTarget=document.createElement('select');crossTarget.id='visioCrossPageTarget';const crossAnchor=document.createElement('select');crossAnchor.id='visioCrossPageAnchor';crossAnchor.append(new Option('左上界','top-left'),new Option('中心','center'));
+ const crossX=document.createElement('input'),crossY=document.createElement('input');for(const [field,key] of [[crossX,'X'],[crossY,'Y']] as const){field.id='visioCrossPage'+key;field.type='number';field.step='any';field.value='50';}
+ const crossSwitch=document.createElement('input');crossSwitch.id='visioCrossPageSwitch';crossSwitch.type='checkbox';crossSwitch.checked=true;
+ for(const [label,field] of [['目的頁面',crossTarget],['定位基準',crossAnchor],['目的 X',crossX],['目的 Y',crossY],['複製後切換至目的頁',crossSwitch]] as const){const l=document.createElement('label');l.append(label,field);crossPage.append(l);}
+ const crossRun=document.createElement('button');crossRun.type='button';crossRun.id='visioCrossPageRun';crossRun.textContent='複製子電路到目的頁';crossPage.append(crossRun);pagePanel.after(crossPage);
  const refreshPages=()=>{pagePick.replaceChildren(...pages.map(p=>new Option(p.name,p.id)));pagePick.value=activePage;pageName.value=pages.find(p=>p.id===activePage)!.name;const i=pages.findIndex(p=>p.id===activePage);
  pagePanel.querySelector<HTMLButtonElement>('[data-pageup]')!.disabled=i===0;pagePanel.querySelector<HTMLButtonElement>('[data-pagedown]')!.disabled=i===pages.length-1;pagePanel.querySelector<HTMLButtonElement>('[data-pagedelete]')!.disabled=pages.length===1;
+ const old=crossTarget.value;crossTarget.replaceChildren(...pages.filter(p=>p.id!==activePage).map(p=>new Option(p.name,p.id)));if(Array.from(crossTarget.options).some(o=>o.value===old))crossTarget.value=old;crossRun.disabled=pages.length<2;
  };
  const switchPage=(target:string)=>{if(busy())throw Error('請先完成拖曳操作');pathDraft=null;updatePathTools();persistPage();const p=pages.find(p=>p.id===target);if(!p)throw Error('Unknown page');activePage=p.id;pageEpoch++;h=p.state;selected.clear();selectedWire=null;from=null;connecting=false;setGlyphEdit(false);setPortEdit(false);refreshPages();render();};
  pagePick.onchange=()=>{try{switchPage(pagePick.value);}catch(e){status.textContent=String(e);refreshPages();}};
+ crossRun.onclick=()=>{try{
+  if(busy()||pathDraft||!crossX.value.trim()||!crossY.value.trim())throw Error('請完成編輯並輸入目的座標');
+  const target=pages.find(p=>p.id===crossTarget.value&&p.id!==activePage);if(!target)throw Error('請選擇另一頁');
+  persistPage();const q=copyNetworkToPage(h.present,target.state.present,[...selected],crossAnchor.value as SelectionAnchor,{x:crossX.valueAsNumber,y:crossY.valueAsNumber},id);
+  // Validate overall document capacity before changing the target's history.
+  serializeDrawingBook({version:2,activePageId:activePage,pages:pages.map(p=>({id:p.id,name:p.name,drawing:p===target?q.drawing:p.state.present}))});
+  target.state=apply(target.state,q.drawing);
+  if(crossSwitch.checked){switchPage(target.id);selected=new Set(q.ids);render();}
+  status.textContent='已跨頁複製 '+q.ids.length+' 個物件、'+q.copiedWires+' 條內部連線；排除 '+q.omittedExternalWires+' 條外部連線。目的頁可獨立復原。';
+ }catch(e){status.textContent=String(e);}};
  refreshPages();
  const batchRoute=document.createElement('fieldset');batchRoute.className='analysis-fields';const batchRouteTitle=document.createElement('legend');batchRouteTitle.textContent='選取網路批次布線';batchRoute.append(batchRouteTitle);
  const batchRouteScope=document.createElement('select');batchRouteScope.id='visioBatchRouteScope';batchRouteScope.append(new Option('選取元件內部連接線','internal'),new Option('含對外連接線','incident'));
@@ -404,4 +421,5 @@ export function initRfVisio():void {
  panel.addEventListener('keydown',e=>{if(panel.hidden||busy()||!(e.ctrlKey||e.metaKey)||e.altKey||e.isComposing)return;const t=e.target as HTMLElement;if(t.closest('input,textarea,select,[contenteditable=true]'))return;const key=e.key.toLowerCase(),commands:Record<string,string>={c:'copy',x:'cut',v:'paste',d:'duplicate',a:'all',z:e.shiftKey?'redo':'undo',y:'redo'};if(!commands[key])return;e.preventDefault();panel.querySelector<HTMLButtonElement>('[data-'+commands[key]+']')?.click();});
  render();
 }
+
 
