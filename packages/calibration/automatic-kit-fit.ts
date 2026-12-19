@@ -76,6 +76,28 @@ export function validateAutomaticKitHoldout(n:NetworkView,kind:KitKind,min:numbe
  return evaluateHoldout(n,kind,min,max,limit,split,fitAutomaticKit(split.trainingNet,kind,3,min,max,limit,minimax).best);
 }
 
+/** Nested model-order evaluation for the established polynomial reflection
+ * model. The outer reserved original knots never enter the inner order
+ * selection; the final all-point candidate remains a candidate only. */
+export function fitAutomaticReflectionOrder(n:NetworkView,kind:'open'|'short',min:number,max:number,limit:number,minimax=false){
+ if(kind!=='open'&&kind!=='short')throw Error('階數選擇僅適用 Open / Short');
+ const outer=splitHoldout(n,min,max),inner=splitHoldout(outer.trainingNet,min,max);
+ const candidates=Array.from({length:4},(_,order)=>{
+  try{
+   const training=fitAutomaticKit(inner.trainingNet,kind,order,min,max,limit,minimax).best;
+   const validation=evaluateHoldout(outer.trainingNet,kind,min,max,limit,inner,training);
+   if(!Number.isFinite(validation.validationMaxError))throw Error('無效選模誤差');
+   return {order,validation,diagnostic:null};
+  }catch(e){return {order,validation:null,diagnostic:String(e)};}
+ });
+ const ranked=candidates.filter(c=>c.validation!==null).sort((a,b)=>a.validation!.validationMaxError-b.validation!.validationMaxError||a.order-b.order);
+ if(!ranked.length)throw Error('所有模型階數均無法求解');
+ const selectedOrder=ranked[0].order;
+ const holdout=evaluateHoldout(n,kind,min,max,limit,outer,fitAutomaticKit(outer.trainingNet,kind,selectedOrder,min,max,limit,minimax).best);
+ const fit=fitAutomaticKit(n,kind,selectedOrder,min,max,limit,minimax);
+ return {fit,holdout,selection:{selectedOrder,candidates,trainingFrequenciesHz:Array.from(inner.trainingNet.freqHz),selectionFrequenciesHz:Array.from(inner.heldNet.freqHz),outerHoldoutFrequenciesHz:Array.from(outer.heldNet.freqHz),scope:'nested empirical original-frequency model-order selection; not independent hardware or physical accuracy'}};
+}
+
 export type AutomaticKitInput={kind:KitKind;network:NetworkView};
 /** One OSL or OSLT extraction transaction. Every fit uses its actual source
  * points within the common requested band. The exact common frequency count

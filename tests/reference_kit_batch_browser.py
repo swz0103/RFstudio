@@ -152,6 +152,24 @@ with tempfile.TemporaryDirectory() as tmp:
   assert '留出頻點驗證' in page.locator('#kitAutomaticStatus').text_content()
   assert refined['bandValidation']['independentPhysicalValidation']=='NOT_ESTABLISHED'
 
+  page.locator('#kitAutomaticMinimax').uncheck();page.locator('#kitAutomaticOrder').check();page.locator('#kitDirectFit').click()
+  with page.expect_download() as d:page.locator('#kitExport').click()
+  order_result=json.loads(Path(d.value.path()).read_text(encoding='utf-8'))
+  o=order_result['orderSelection'];h=order_result['frequencyHoldout']['evidence']
+  sets=[set(o[k]) for k in ('trainingFrequenciesHz','selectionFrequenciesHz','outerHoldoutFrequenciesHz')]
+  assert len(set.union(*sets))==len(f) and sum(map(len,sets))==len(f)
+  assert set(h['validationFrequenciesHz'])==sets[2]
+  scores=[]
+  for c in o['candidates']:
+   if c['validation'] is None:continue
+   v=c['validation'];freq=np.array(v['validationFrequenciesHz'])
+   assert set(freq)==sets[1]
+   independent=float(np.max(abs(model(v['trainingModel'],freq)-offset.s[np.searchsorted(offset.f,freq)])))
+   assert abs(independent-v['validationMaxError'])<1e-8
+   scores.append((v['validationMaxError'],c['order']))
+  assert len(scores)>=1 and min(scores)[1]==o['selectedOrder']
+  withheld=np.array(h['validationFrequenciesHz']);outer=float(np.max(abs(model(h['trainingModel'],withheld)-offset.s[np.searchsorted(offset.f,withheld)])))
+  assert abs(outer-h['validationMaxError'])<1e-8 and page.locator('#kitOrderEvidence tbody tr').count()==4
   print(json.dumps(dict(offset_short_minimax_before=original['maxError'],offset_short_minimax_after=refined['maxError'],independent_abcd_residual=numerical)),flush=True)
   browser.close()
  out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True)
