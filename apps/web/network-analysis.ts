@@ -216,9 +216,16 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
  mixedCsv.onclick=()=>runModal('mixed');reorderedSnp.onclick=()=>runModal('single');
 
  const refreshSol=initSolCalibration(access),refreshSolt=initSoltCalibration(access),refreshPcb=initPcbStandards(access),refreshKit=initKitFit({...access,async applyKit(ids,files,plane,mode){
-  if(mode==='mixed'&&(ids.length!==4||files?.length!==3))throw Error('Invalid mixed SOLT sources');
-  const imported=files?await access.importKitModels(files):ids;
-  refreshSolt();refreshSolt.assignKit(mode==='mixed'?[...imported,ids[3]]:imported,plane,mode??(files?'model':'original'),mode==='mixed'?ids:undefined);
+  if(mode==='mixed'&&(ids.length!==4||files?.length!==3||files.some(f=>f===null)))throw Error('Invalid mixed SOLT sources');
+  let picked=ids;
+  if(files){
+   if(!mode&&files.length!==ids.length)throw Error('候選套件角色數不一致');
+   const defined=files.filter((f):f is {name:string;text:string}=>f!==null),imported=await access.importKitModels(defined);
+   if(imported.length!==defined.length)throw Error('候選模型匯入不完整');
+   let cursor=0;picked=mode==='mixed'?[...imported,ids[3]]:files.map((f,i)=>f===null?ids[i]:imported[cursor++]);
+  }
+  const actual=mode??(files?(files.some(f=>f===null)?'hybrid':'model'):'original');
+  refreshSolt();refreshSolt.assignKit(picked,plane,actual,actual==='mixed'||actual==='hybrid'?ids:undefined);
  }}),refreshConnection=initTwoPortWorkspace(access);
  const refreshLine=initLineCharacterization(access);initTrlDesigner();const refreshTrl=initTrlResearch(access);
  const refreshNative=initNativeReport(get('analysisDiagnostics'),access);

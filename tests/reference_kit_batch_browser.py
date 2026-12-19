@@ -136,6 +136,31 @@ with tempfile.TemporaryDirectory() as tmp:
   page.wait_for_function("document.querySelector('#kitDualStatus').textContent.startsWith('已套用七個獨立角色')",timeout=120000)
   assert 'CalKit-model-p1-short' in page.locator('#soltKnownShortP1 option:checked').inner_text()
   assert 'CalKit-model-p2-short' in page.locator('#soltKnownShortP2 option:checked').inner_text()
+  # Public measured high-band Thru is not representable by the uniform
+  # reciprocal model. Preserve its exact source and other rejected roles,
+  # while independently accepted coefficient candidates remain in their roles.
+  assert page.locator('#kitDualHybrid').is_disabled()
+  page.locator('#kitBatchMin').fill('18');page.locator('#kitBatchMax').fill('40')
+  page.locator('#kitDualFit').click(timeout=60000)
+  page.wait_for_function("!document.querySelector('#kitDualExport').disabled",timeout=120000)
+  page.locator('#kitDualKnown').check();page.locator('#kitDualPlane').fill('P1 and P2 characterized coax planes high band')
+  assert page.locator('#kitDualModel').is_disabled() and page.locator('#kitDualHybrid').is_enabled()
+  with page.expect_download() as d:page.locator('#kitDualExport').click()
+  high=json.loads(Path(d.value.path()).read_text(encoding='utf-8'))
+  modes=[bool(r['fit'] and r['fit']['accepted'] and r['holdout'] and r['holdout']['accepted'] and not r['diagnostic']) for r in high['results']]
+  assert modes==[True,False,False,False,True,True,False],modes
+  page.locator('#kitDualHybrid').click()
+  page.wait_for_function("document.querySelector('#kitDualStatus').textContent.includes('3 個候選、4 個原始表徵')",timeout=120000)
+  slots=['soltKnownShortP1','soltKnownShortP2','soltKnownLoadP1','soltKnownLoadP2','soltKnownOpenP1','soltKnownOpenP2','soltKnownThru']
+  for field,r,is_model in zip(slots,high['results'],modes):
+   f=page.locator('#'+field)
+   if is_model:assert 'CalKit-model-'+r['slot'] in f.locator('option:checked').inner_text()
+   else:assert f.input_value()==r['sourceId'],(field,r)
+  assert page.locator('#soltKnownThru').input_value()==high['results'][6]['sourceId']
+  assert page.locator('#soltMeasuredShortP1').input_value()==page.locator('#soltMeasuredShortP2').input_value()==''
+  assert page.locator('#soltKitSave').is_disabled()
+  assert '混合' in page.locator('#soltKitPlane').input_value()
+  print('High-band hybrid original measured Thru and rejected roles retained; 3 candidate roles, 4 raw roles',flush=True)
   # Optional full-grid minimax on the original characterized R&S offset-short.
   page.locator('#kitKind').select_option('short')
   page.locator('#kitSource').select_option(expected[1])

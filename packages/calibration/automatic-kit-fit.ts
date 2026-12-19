@@ -238,6 +238,30 @@ export function fitAutomaticDualPortKit(networks:readonly NetworkView[],requeste
 }
 
 
+/** Choose each SOLT role explicitly: a coefficient candidate must pass
+ * both gates on its original source; otherwise keep the characterized
+ * source itself, never replace its observations with a rejected model.
+ * At least one derived model bounds the exact common grid to the fitted
+ * band. This plan is not independent physical qualification. */
+export function planDualPortKitHybrid(q:ReturnType<typeof fitAutomaticDualPortKit>,networks:readonly NetworkView[]){
+ const {inputs,minHz,maxHz,commonPoints,referenceZ0}=prepareDualPortKit(networks,{minHz:q.minHz,maxHz:q.maxHz});
+ if(q.tolerance!==.01||q.commonPoints!==commonPoints||q.referenceZ0!==referenceZ0||q.results.length!==7)throw Error('混合套件來源頻帶不一致');
+ const entries=inputs.map(({kind,slot,network},i)=>{
+  const r=q.results[i];if(r.sourceId!==network.sourceId||r.kind!==kind||r.slot!==slot)throw Error('混合套件角色或原始來源不一致');
+  if(!r.fit?.best.accepted||!r.holdout?.accepted||r.diagnostic)return {kind,slot,sourceId:network.sourceId,mode:'characterized' as const,fit:null,reason:r.diagnostic?'solver-refused':!r.fit?.best.accepted?'fit-rejected':'holdout-rejected'};
+  // Recompute both claimed passing models on the exact original source.
+  const f=r.fit.best,h=r.holdout,split=splitHoldout(network,minHz,maxHz);
+  const fit=evaluateKitModel(network,kind,f.offset,f.parametersSI,minHz,maxHz,.01);
+  const training=evaluateKitModel(split.trainingNet,kind,h.trainingModel.offset,h.trainingModel.parametersSI,minHz,maxHz,.01);
+  const held=evaluateHoldout(network,kind,minHz,maxHz,.01,split,training);
+  if(!fit.accepted||!held.accepted||Math.abs(fit.maxError-f.maxError)>1e-12||Math.abs(held.validationMaxError-h.validationMaxError)>1e-12||JSON.stringify(held.validationFrequenciesHz)!==JSON.stringify(h.validationFrequenciesHz))throw Error('通過候選與原始 SnP 重新驗證不一致');
+  return {kind,slot,sourceId:network.sourceId,mode:'candidate' as const,fit,reason:'both-numerical-gates'};
+ });
+ const candidates=entries.filter(e=>e.mode==='candidate').length;
+ if(candidates===0||candidates===entries.length)throw Error('混合模式需要至少一個通過候選及一個原始表徵角色；請選擇全原始或全模型模式');
+ return {entries,candidates,characterized:entries.length-candidates,minHz,maxHz,commonPoints,physicalQualification:'NOT_ESTABLISHED' as const};
+}
+
 /** Versioned, source-bound candidate archive. It cannot preserve or assert
  * independent characterization evidence; all residuals are recomputed. */
 export function exportDualPortKit(q:ReturnType<typeof fitAutomaticDualPortKit>){
