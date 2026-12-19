@@ -63,7 +63,7 @@ export function refineReflectionOffset(n:NetworkView,kind:Kind,seed:KitOffset,b:
  return refineReflectionCandidate(n,kind,searchReflectionOffset(n,kind,seed,b,order,min,max,limit),order,min,max,limit);
 }
 /** Refine a previously searched candidate without repeating the bounded search. */
-export function refineReflectionCandidate(n:NetworkView,kind:Kind,initial:OffsetSearchResult,order:number,min:number,max:number,limit:number):OffsetSearchResult&{refinement:{baseline:CandidateSummary;attempted:number;acceptedSteps:number;maxEvaluations:number}}{
+export function refineReflectionCandidate(n:NetworkView,kind:Kind,initial:OffsetSearchResult,order:number,min:number,max:number,limit:number,maxTrials=36):OffsetSearchResult&{refinement:{baseline:CandidateSummary;attempted:number;acceptedSteps:number;maxEvaluations:number}}{
  const b=initial.bounds;
  const fit=prepareReflectionKit(n,kind,order,min,max,limit);
  let best=initial.best;const baseline={offset:{...best.offset},maxError:best.maxError,rmsError:best.rmsError,accepted:best.accepted};
@@ -72,9 +72,10 @@ export function refineReflectionCandidate(n:NetworkView,kind:Kind,initial:Offset
  const steps=bounds.map(([lo,hi],i)=>(hi-lo)/(i===0?32:16));
  const seen=new Set(initial.finalists.map(v=>JSON.stringify(v.offset)));
  const finalists=[...initial.finalists];let attempted=0,acceptedSteps=0;
- // Limit extra work to one million frequency-candidate evaluations, and 36 trials.
- const maxEvaluations=Math.min(36,Math.floor(1000000/best.points));
- for(let pass=0;pass<6&&attempted<maxEvaluations;pass++){
+ // Bounded extra work; adaptive automatic fallback may request more trials.
+ if(!Number.isSafeInteger(maxTrials)||maxTrials<1||maxTrials>192)throw Error('Invalid minimax evaluation budget');
+ const maxEvaluations=Math.min(maxTrials,Math.floor(1000000/best.points));
+ for(let pass=0;pass<Math.ceil(maxTrials/6)&&attempted<maxEvaluations;pass++){
   let improved=false;
   for(let i=0;i<3&&attempted<maxEvaluations;i++){
    if(steps[i]===0)continue;
@@ -95,3 +96,4 @@ export function refineReflectionCandidate(n:NetworkView,kind:Kind,initial:Offset
  const accepted=finalists.filter(q=>q.accepted),acceptedZ0Range=accepted.length?{min:Math.min(...accepted.map(q=>q.offset.offsetZ0)),max:Math.max(...accepted.map(q=>q.offset.offsetZ0))}:null;
  return {...initial,best,finalists,acceptedZ0Range,evaluated:initial.evaluated+attempted,scope:initial.scope+'; optional full-grid local minimax refinement, training error only',refinement:{baseline,attempted,acceptedSteps,maxEvaluations}};
 }
+

@@ -23,6 +23,33 @@ export function phaseDelaySeed(n:NetworkView,kind:KitKind,min:number,max:number)
  const delay=-(cov/varX)*1000/(kind==='thru'?2*Math.PI:4*Math.PI);
  return count>=4&&Number.isFinite(delay)&&delay>=0&&delay<=500?delay:null;
 }
+/** Direct complex-S maximum minimization for the same Thru line model.
+ * Bounded training-only search, retaining the prior candidate on failure. */
+function refineThruCandidate(n:NetworkView,initial:ReturnType<typeof fitThruKit>,z:number,min:number,max:number,limit:number){
+ let best=initial,attempted=0,acceptedSteps=0;
+ const baseline={offset:{...best.offset},maxError:best.maxError,rmsError:best.rmsError,accepted:best.accepted};
+ const bounds=[[0,500],[0,20],[.7*z,1.5*z]],axes=['delayPs','lossGohmPerS','offsetZ0'] as const;
+ const steps=[Math.max(.1,best.offset.delayPs*.005),Math.max(.01,best.offset.lossGohmPerS*.1),best.offset.offsetZ0*.01];
+ const maxEvaluations=Math.min(180,Math.floor(1000000/best.points));
+ if(axes.every((key,i)=>best.offset[key]>=bounds[i][0]&&best.offset[key]<=bounds[i][1])){
+  for(let pass=0;pass<30&&attempted<maxEvaluations;pass++){
+   let improved=false;
+   for(let i=0;i<3&&attempted<maxEvaluations;i++){
+    const key=axes[i],origin=best.offset[key];
+    for(const direction of [-1,1]){
+     if(attempted>=maxEvaluations)break;
+     const offset={...best.offset,[key]:Math.max(bounds[i][0],Math.min(bounds[i][1],origin+direction*steps[i]))};
+     attempted++;
+     try{const q=evaluateKitModel(n,'thru',offset,{},min,max,limit);
+      if(q.maxError<best.maxError){best=q;improved=true;acceptedSteps++;}
+     }catch{/* invalid candidate cannot win */}
+    }
+   }
+   if(!improved)for(let i=0;i<3;i++)steps[i]/=2;
+  }
+ }
+ return {best,refinement:{baseline,attempted,acceptedSteps,maxEvaluations}};
+}
 /** Same established coefficient model and residual gate as the direct path.
  * Rank candidates using training maximum only; never select on held-out data. */
 export function fitAutomaticKit(n:NetworkView,kind:KitKind,order:number,min:number,max:number,limit:number,minimax=false){
@@ -42,7 +69,8 @@ export function fitAutomaticKit(n:NetworkView,kind:KitKind,order:number,min:numb
   if(q.maxError<best.maxError){best=q;selected='additional-seed';chosenSearch=trialSearch;}
  }catch(e){alternativeDiagnostic=String(e);}
  let refinement:ReturnType<typeof refineReflectionCandidate>['refinement']|null=null;
- if(minimax&&kind!=='thru'&&chosenSearch){const r=refineReflectionCandidate(n,kind,chosenSearch,order,min,max,limit);refinement=r.refinement;if(r.best.maxError<best.maxError||r.best.maxError===best.maxError&&r.best.rmsError<best.rmsError){best=r.best;selected='minimax-refined';}}
+ if((minimax||!best.accepted)&&kind!=='thru'&&chosenSearch){const r=refineReflectionCandidate(n,kind,chosenSearch,order,min,max,limit,best.accepted?36:192);refinement=r.refinement;if(r.best.maxError<best.maxError||r.best.maxError===best.maxError&&r.best.rmsError<best.rmsError){best=r.best;selected='minimax-refined';}}
+ if(kind==='thru'&&!best.accepted){const r=refineThruCandidate(n,best,z,min,max,limit);refinement=r.refinement;if(r.best.maxError<best.maxError){best=r.best;selected='minimax-refined';}}
  return {best,baseline,hintDelayPs:hint,selected,alternativeError,alternativeDiagnostic,refinement};
 }
 
@@ -209,3 +237,4 @@ export function restoreDualPortKit(raw:unknown,lookup:(id:string)=>NetworkView|u
  if(q.accepted!==accepted||q.frequencyValidationAccepted!==frequencyValidationAccepted)throw Error('保存的整組通過結果不一致');
  return {minHz,maxHz,commonPoints,referenceZ0,tolerance,distinctSources,accepted,frequencyValidationAccepted,results};
 }
+
