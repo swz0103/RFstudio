@@ -160,6 +160,37 @@ export function worksheetTransferEstimate(t:DatasetView,x:number,a:number,b:numb
  return {...q,columns:[q.columns[0],q.columns[5],'H1 real ['+ratio+']','H1 imag ['+ratio+']','H1 magnitude (dB re 1 '+ratio+')','H1 phase (deg)','H2 real ['+ratio+']','H2 imag ['+ratio+']','H2 magnitude (dB re 1 '+ratio+')','H2 phase (deg)'],rows,missing};
 }
 
+/** Linear (not circular) cross-correlation R_AB[k]=sum A[i] B[i+k].
+ * Computational FFT padding prevents wraparound; it adds no observations.
+ * Normalized value uses full-record energy, not per-lag Pearson correlation.
+ * Positive lag means B is later than A only for an actual time sequence. */
+export function worksheetCrossCorrelation(t:DatasetView,x:number,a:number,b:number,demean:boolean,maxLag:number){
+ const n=t.rows.length,spacing=checkedSpectrumGrid(t,x,[a,b],'rectangular',demean);
+ if(!Number.isSafeInteger(maxLag)||maxLag<0||maxLag>=n)throw Error('最大延遲須為 0 至樣本數減 1 的整數');
+ let m=1;while(m<2*n-1)m*=2;
+ const build=(col:number)=>{
+  const scale=t.rows.reduce((q,r)=>Math.max(q,Math.abs(r[col]!)),0)||1;
+  const mean=demean?t.rows.reduce((q,r)=>q+(r[col]!/scale)/n,0):0;
+  const re=new Float64Array(m),im=new Float64Array(m);let energy=0;
+  for(let i=0;i<n;i++){const v=t.rows[i][col]!/scale-mean;re[i]=v;energy+=v*v;}
+  // Constant series: avoid turning mean summation roundoff into a ratio.
+  if(demean&&t.rows.every(r=>r[col]===t.rows[0][col])){re.fill(0);energy=0;}
+  radix2(re,im);return {re,im,energy,scale};
+ };
+ const A=build(a),B=build(b),den=Math.sqrt(A.energy)*Math.sqrt(B.energy);
+ for(let i=0;i<m;i++){const re=A.re[i]*B.re[i]+A.im[i]*B.im[i],im=A.re[i]*B.im[i]-A.im[i]*B.re[i];A.re[i]=re;A.im[i]=im;}
+ radix2(A.re,A.im,true);
+ const rows:(number|null)[][]=[];let missing=0;
+ for(let k=-maxLag;k<=maxLag;k++){
+  const sample=A.re[k<0?m+k:k],raw=(sample*Math.min(A.scale,B.scale))*Math.max(A.scale,B.scale),lag=k*spacing;
+  if(!Number.isFinite(raw)||!Number.isFinite(lag))throw Error('互相關超出可表示範圍');
+  let normalized:number|null=null;if(den>0){const v=sample/den;if(!Number.isFinite(v)||Math.abs(v)>1+1e-10)throw Error('互相關超出數值範圍');normalized=Math.max(-1,Math.min(1,v));}
+  if(normalized===null)missing++;
+  rows.push([k,lag,n-Math.abs(k),raw,normalized]);
+ }
+ return {columns:['Lag (samples)','Lag ['+t.columns[x]+']','Overlap samples','Cross-correlation sum ['+t.columns[a]+' × '+t.columns[b]+']','Energy-normalized cross-correlation'],rows,missing,count:n,spacing,maxLag,demean};
+}
+
 /** Local maxima with SciPy-compatible flat-top midpoint and prominence.
  * Width is measured at half prominence by linear interpolation in X.
  * Missing values are rejected, never silently bridged. */

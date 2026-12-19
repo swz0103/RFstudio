@@ -214,6 +214,18 @@ with sync_playwright() as pw:
    if k in (5,9):delta=(delta+180)%360-180
    assert abs(delta)<max(1e-8,abs(v)*1e-8),(k,g,v)
  print('H1/H2 preview and CSV measured-record SciPy parity PASS')
+ page.locator('#sourceManager .source-item').filter(has_text='wband-cross-spectrum.csv').click()
+ corr=page.locator('#sourceManager details').filter(has=page.locator('summary',has_text='互相關／延遲分析'));corr.locator('summary').click()
+ corr.get_by_label('最大延遲樣本數').fill('32');corr.get_by_role('button',name='預覽互相關').click()
+ assert '65 個延遲點' in corr.inner_text() and corr.locator('svg').count()==1
+ corr.get_by_role('button',name='建立互相關工作表').click()
+ page.wait_for_function("document.querySelector('#status').textContent.includes('已建立互相關工作表') && !document.querySelector('main > .bar').inert")
+ with page.expect_download() as e:page.locator('#sourceManager').get_by_role('button',name='下載原始檔').click()
+ rows=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))
+ expected=ref['correlationCases'][0]['rows'];assert len(rows)==len(expected)+1 and len(rows[0])==5
+ for got,want in zip(rows[1:],expected):
+  assert all(abs(float(g)-v)<max(1e-10,abs(v)*1e-8) for g,v in zip(got,want)),(got,want)
+ print('Signed-lag correlation preview/CSV SciPy direct parity PASS')
  browser.close()
  print('Curve mask browser: exact classified spans and margin worksheet PASS')
 
