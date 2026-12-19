@@ -77,3 +77,16 @@ test('multi-column Welch returns one aligned grid and distinct PSD channels atom
  assert.throws(()=>worksheetWelchMany(t,0,[1,1],'hann',true,6,3),/不同/);
  assert.throws(()=>worksheetWelchMany({...t,rows:t.rows.map((r,i)=>i===2?[r[0],r[1],null]:r)},0,[1,2],'hann',true,6,3),/缺漏/);
 });
+
+test('cross spectral density and coherence match independent SciPy on measured W-band SnP record pairs',()=>{
+ const {worksheetCrossSpectrum}=require('../build/packages/app/worksheet-spectrum.js'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+ const ref=require('./fixtures/worksheet-cross-spectrum-reference.json'),raw=fs.readFileSync(path.join(__dirname,'fixtures',ref.source));
+ assert.equal(crypto.createHash('sha256').update(raw).digest('hex'),ref.sha256);
+ const rows=raw.toString().split(/\r?\n/).filter(l=>/^\s*\d/.test(l)).slice(0,ref.recordCount).map((l,i)=>{const v=l.trim().split(/\s+/).map(Number);return [i,v[1],v[3]];});
+ const t={columns:['record','Re S11','Re S21'],rows};for(const c of ref.cases){const q=worksheetCrossSpectrum(t,0,1,2,c.window,true,c.length,c.overlap);assert.equal(q.rows.length,c.rows.length);q.rows.forEach((r,i)=>{if(i===0&&c.window==='rectangular'){assert.deepEqual(r,[0,0,0,0,0,null,null]);return;}c.rows[i].forEach((v,k)=>near(r[k],v,Math.max(1e-11,Math.abs(v)*1e-9)));});assert.equal(q.missing,c.window==='rectangular'?1:0);}
+ // Zero power is undefined coherence, never 0 or 1; software contract only.
+ const zero={...t,rows:rows.map(r=>[r[0],0,r[2]])},q=worksheetCrossSpectrum(zero,0,1,2,'hann',true,32,16);
+ assert.equal(q.missing,q.rows.length);assert.ok(q.rows.every(r=>r[5]===null&&r[6]===null));
+ assert.throws(()=>worksheetCrossSpectrum(t,0,1,2,'hann',true,128,0),/兩個/);
+ assert.throws(()=>worksheetCrossSpectrum(t,0,1,1,'hann',true,32,16),/不同/);
+});

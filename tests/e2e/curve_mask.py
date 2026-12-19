@@ -172,6 +172,27 @@ with sync_playwright() as pw:
  for i,row in enumerate(rows[1:]):
   assert abs(float(row[0])-i/6)<1e-10 and all(abs(float(v)-expected[i])<1e-8 for v in row[1:]),row
  print('Welch multi-column median preview and CSV independent numerical parity PASS')
+ # Cross spectral density/coherence UI and CSV on genuine W-band measured
+ # pairs from the existing reference fixture, indexed by record (not seconds).
+ ref=json.loads((root/'tests/fixtures/worksheet-cross-spectrum-reference.json').read_text())
+ source=(root/'tests/fixtures'/ref['source']).read_text().splitlines()
+ measured=[l.split() for l in source if l.strip() and l.lstrip()[0].isdigit()][:ref['recordCount']]
+ data='record,reS11,reS21\n'+'\n'.join(f'{i},{r[1]},{r[3]}' for i,r in enumerate(measured))+'\n'
+ page.locator('#file').set_input_files(dict(name='wband-cross-spectrum.csv',mimeType='text/csv',buffer=data.encode()))
+ page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+ page.get_by_role('link',name='資料與專案',exact=True).click()
+ cross=page.locator('#sourceManager details').filter(has=page.locator('summary',has_text='互功率頻譜／相干性'));cross.locator('summary').click()
+ cross.get_by_label('互頻譜區段樣本數').fill('31');cross.get_by_label('互頻譜重疊樣本數').fill('15')
+ cross.get_by_role('button',name='預覽互頻譜').click()
+ assert '7 完整區段' in cross.inner_text() and cross.locator('svg').count()==1
+ cross.get_by_role('button',name='建立互頻譜工作表').click()
+ page.wait_for_function("document.querySelector('#status').textContent.includes('已建立互頻譜工作表') && !document.querySelector('main > .bar').inert")
+ with page.expect_download() as e:page.locator('#sourceManager').get_by_role('button',name='下載原始檔').click()
+ rows=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))
+ expected=ref['cases'][0]['rows'];assert len(rows)==len(expected)+1 and len(rows[0])==7
+ for got,want in zip(rows[1:],expected):
+  assert all(abs(float(g)-v)<max(1e-10,abs(v)*1e-8) for g,v in zip(got[:6],want)),(got,want)
+ print('Cross spectrum and coherence preview/CSV measured-record parity PASS')
  browser.close()
  print('Curve mask browser: exact classified spans and margin worksheet PASS')
 
