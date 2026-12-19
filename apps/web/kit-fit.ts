@@ -49,6 +49,17 @@ export function initKitFit(access:Access):()=>void{
   download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'automatic-kit-job.json');
   autoStatus.textContent='已匯出。將原始 SnP 與 JSON 放在同一資料夾，執行 python tools/run_rf_job.py automatic-kit-job.json；候選結果 automatic-kit.json 不可當作正式校正值。';
  }catch(e){autoStatus.textContent=(e as Error).message;}};
+ const loadCompare=document.createElement('button');loadCompare.type='button';loadCompare.id='kitLoadModelComparison';loadCompare.textContent='匯出 Load 三模型比較（研究）';autoPanel.append(loadCompare);
+ const loadCompareNote=document.createElement('p');loadCompareNote.textContent='原始已表徵 Load S1P：本機 SciPy 比較常數阻抗、串聯 R–L、並聯 R–C，以訓練 minimax 排序、原始留出驗證。不輸出 VNA 參數或校正 SnP。';autoPanel.append(loadCompareNote);
+ loadCompare.onclick=()=>{try{
+  const n=access.lookup(source.value)?.net;if(kind.value!=='load'||!n||n.ports!==1||!get<HTMLInputElement>('kitKnown').checked||access.sources().some(s=>s.id===source.value&&s.name.startsWith('CalKit-model-')))throw Error('請選擇已獨立表徵的原始 Load S1P');
+  const lo=autoBand.checked?num('kitMin')*1e9:undefined,hi=autoBand.checked?num('kitMax')*1e9:undefined;
+  if(lo!==undefined&&hi!==undefined){validateKitBand(n,lo,hi);if(lo>=hi)throw Error('頻帶起訖值無效');}
+  const count=Array.from(n.freqHz).filter(f=>f>0&&(lo===undefined||f>=lo)&&(hi===undefined||f<=hi)).length;if(count<12||count>4096)throw Error('需要 12–4096 個原始正頻率點；不抽樣');
+  const job={load_model_comparison:true,kind:'load',source:localJobSources(access.sources())(source.value,1),...(lo===undefined?{}:{band_hz:[lo,hi]})};
+  download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'load-model-comparison-job.json');
+  autoStatus.textContent='已匯出 Load 研究比較；原始 S1P 與工作檔放同一資料夾，執行 python tools/run_rf_job.py load-model-comparison-job.json。只產生診斷 JSON。';
+ }catch(e){autoStatus.textContent=(e as Error).message;}};
  const batchPanel=document.createElement('fieldset');batchPanel.className='analysis-fields';autoPanel.after(batchPanel);
  const batchLegend=document.createElement('legend');batchLegend.textContent='整組 OSL／OSLT 自動萃取';batchPanel.append(batchLegend);
  const batchKinds=['open','short','load','thru'] as const;

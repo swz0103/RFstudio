@@ -177,6 +177,11 @@ def validate_sources(config,folder):
         if "readback_verification" in config:
             descriptor(config["readback_verification"]["source"],2 if config["kind"]=="thru" else 1)
         script="export_data_based_response.py"
+    elif "load_model_comparison" in config:
+        require(config["load_model_comparison"] is True and config.get("kind")=="load"
+                and {"load_model_comparison","kind","source"}<=set(config)<={"load_model_comparison","kind","source","band_hz"},
+                "Invalid exploratory Load comparison job")
+        standard(config);script="characterize_load_network.py"
     elif "automatic_kit_batch" in config:
         require(config["automatic_kit_batch"] is True and {"automatic_kit_batch","standards"}<=set(config)<={"automatic_kit_batch","standards","band_hz","reflection_minimax"},"Invalid automatic kit batch job")
         require(type(config.get("reflection_minimax",False)) is bool,"Explicit boolean reflection minimax option required")

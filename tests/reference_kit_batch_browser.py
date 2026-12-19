@@ -1,7 +1,7 @@
 """OSLT browser operation on pinned externally characterized coax standards.
 The residual is independently reconstructed against the actual SnP, never a
 synthetic response or a claim of instrument uncertainty."""
-import hashlib,json,os,tempfile,urllib.request,urllib.parse
+import hashlib,json,os,tempfile,urllib.request,urllib.parse,subprocess,sys
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -161,6 +161,26 @@ with tempfile.TemporaryDirectory() as tmp:
   assert page.locator('#soltKitSave').is_disabled()
   assert '混合' in page.locator('#soltKitPlane').input_value()
   print('High-band hybrid original measured Thru and rejected roles retained; 3 candidate roles, 4 raw roles',flush=True)
+  # Real independently characterized high-band Load. Browser writes a
+  # source-hashed research job; native comparison ranks training only.
+  page.locator('#kitKind').select_option('load');page.locator('#kitSource').select_option(hashlib.sha256(files['load'].read_bytes()).hexdigest())
+  page.locator('#kitKnown').check();page.locator('#kitAutomaticSelectedBand').check();page.locator('#kitMin').fill('18');page.locator('#kitMax').fill('40')
+  with page.expect_download() as d:page.locator('#kitLoadModelComparison').click()
+  job_path=Path(tmp)/'load-model-comparison-job.json';d.value.save_as(job_path)
+  job=json.loads(job_path.read_text());assert job['load_model_comparison'] and job['source']['sha256']==hashlib.sha256(files['load'].read_bytes()).hexdigest()
+  output=Path(tmp)/'load-model-research';subprocess.run([sys.executable,str(ROOT/'tools/run_rf_job.py'),str(job_path),str(output)],check=True,timeout=180)
+  study=json.loads((output/'load-model-comparison.json').read_text());assert list(output.iterdir())==[output/'load-model-comparison.json']
+  assert study['numerical_status']=='MODEL_REJECTED_RETAIN_ORIGINAL' and study['physical_qualification']=='NOT_ESTABLISHED'
+  candidates={r['model']:r for r in study['candidates']};assert set(candidates)=={'constant','series-rl','parallel-rc'}
+  assert study['selected_model']==min(candidates,key=lambda k:candidates[k]['training_max'])
+  assert candidates['series-rl']['maxError']<candidates['constant']['maxError']-.0005 and candidates['series-rl']['maxError']<.0135
+  indices=np.asarray(study['original_indices']);train=np.isin(indices,study['training_indices']);assert not np.any(np.isin(study['training_indices'],study['holdout_indices'])) and train[0] and train[-1]
+  original=nets['load'].s[indices,0,0];np.testing.assert_array_equal(study['frequency_Hz'],nets['load'].f[indices]);assert len(indices)==221
+  for r in candidates.values():
+   response=np.asarray(r['modeled_ri']);delta=np.abs(response[:,0]+1j*response[:,1]-original)
+   assert abs(delta[train].max()-r['training_max'])<1e-12 and abs(delta[~train].max()-r['holdout_max'])<1e-12
+   assert r['independent_solver_max_delta']<=1e-10 and not r['numerical_gate']
+  print('LOAD_MODEL_COMPARISON '+json.dumps({k:{v:r[v] for v in ['training_max','holdout_max','maxError','independent_solver_max_delta']} for k,r in candidates.items()}),flush=True)
   # Optional full-grid minimax on the original characterized R&S offset-short.
   page.locator('#kitKind').select_option('short')
   page.locator('#kitSource').select_option(expected[1])
