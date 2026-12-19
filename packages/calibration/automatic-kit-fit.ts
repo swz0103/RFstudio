@@ -1,5 +1,5 @@
 import type {NetworkView} from '../model/network';
-import {evaluateKitModel,fitThruKit,type KitKind} from './kit-fit';
+import {evaluateKitModel,fitThruKit,kitModelNetwork,type KitKind} from './kit-fit';
 import {createDataBasedKit,dataKitSlots} from './data-based-kit';
 import {searchReflectionOffset,refineReflectionCandidate,type OffsetSearchResult} from './offset-search';
 
@@ -300,3 +300,26 @@ export function restoreDualPortKit(raw:unknown,lookup:(id:string)=>NetworkView|u
  return {minHz,maxHz,commonPoints,referenceZ0,tolerance,distinctSources,accepted,frequencyValidationAccepted,results};
 }
 
+
+/** Explicit hybrid browser SOLT: only qualified numerical O/S/L candidates
+ * are emitted as derived S1P files. The characterized Thru is reused by
+ * identity with all four original terms, its original grid and its own hash.
+ * This is not independent physical qualification. */
+export function prepareMixedSoltKit(networks:readonly NetworkView[],q:Pick<ReturnType<typeof fitAutomaticKitBatch>,'minHz'|'maxHz'|'referenceZ0'|'tolerance'> & {
+ results:readonly {kind:KitKind;sourceId:string;fit:{best:ReturnType<typeof evaluateKitModel>}|null;holdout:Pick<ReturnType<typeof validateAutomaticKitHoldout>,'accepted'|'validationMaxError'>|null}[]
+}){
+ if(networks.length!==4||new Set(networks.map(n=>n.sourceId)).size!==4||q.results.length!==4||q.tolerance!==.01)throw Error('需要完整 OSL 模型及原始 Thru');
+ const [open,short,load,thru]=networks,ordered=[short,short,load,load,open,open,thru];
+ const band={minHz:q.minHz,maxHz:q.maxHz},plan=prepareDualPortKit(ordered,band);
+ if(q.referenceZ0!==plan.referenceZ0||q.results[3].kind!=='thru'||q.results[3].sourceId!==thru.sourceId)throw Error('原始 Thru 或參考阻抗已變更');
+ const reflections=(['open','short','load'] as const).map((kind,i)=>{
+  const sourceId=networks[i].sourceId,r=q.results[i],fit=r.fit?.best,h=r.holdout;
+  if(r.kind!==kind||r.sourceId!==sourceId||fit?.kind!==kind||!fit.accepted||fit.maxAllowedError!==.01||!(fit.maxError>=0&&fit.maxError<=.01)||
+   !h?.accepted||!(h.validationMaxError>=0&&h.validationMaxError<=.01)||fit.referenceZ0!==plan.referenceZ0)
+   throw Error(kind+' 候選未通過數值與留出門檻，或來源已變更');
+  const model=kitModelNetwork(fit),knots=Array.from(networks[i].freqHz).filter(f=>f>0&&f>=band.minHz&&f<=band.maxHz);
+  if(knots.length!==model.freqHz.length||knots.some((f,j)=>f!==model.freqHz[j]))throw Error(kind+' model grid does not match the original exact knots');
+  return {kind,sourceId,fit,model};
+ });
+ return {reflections,thru,commonPoints:plan.commonPoints,physicalQualification:'NOT_ESTABLISHED' as const};
+}

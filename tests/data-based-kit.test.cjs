@@ -25,3 +25,28 @@ test('dual port kit role planner preserves distinct short source, rejects cross-
  assert.throws(()=>prepareDualPortKit([a,b,c,a,d,d,t]),/不同標準件類型/);
  assert.throws(()=>prepareDualPortKit([a,b,c,c,d,d,t],{minHz:1,maxHz:10}),/12/);
 });
+
+test('mixed SOLT requires all three source-bound reflection gates and retains the original full Thru',()=>{
+ const {prepareMixedSoltKit}=require('../build/packages/calibration/automatic-kit-fit');
+ const {evaluateKitModel}=require('../build/packages/calibration/kit-fit');
+ const grid=Array.from({length:15},(_,i)=>(i+1)*1e9);
+ const ids=['a','b','c','d'],nets=ids.map((id,i)=>net(id,i===3?2:1,grid));
+ nets[0].data.forEach((_,i,a)=>{if(i%2===0)a[i]=1;});
+ nets[1].data.forEach((_,i,a)=>{if(i%2===0)a[i]=-1;});
+ nets[3].data.set([.025,.004,.92,-.1,.92,-.1,-.013,.002]);
+ const kinds=['open','short','load','thru'],offset={delayPs:0,lossGohmPerS:0,offsetZ0:50};
+ const params=[{C0:0,C1:0,C2:0,C3:0},{L0:0,L1:0,L2:0,L3:0},{loadRealOhm:50,loadImagOhm:0}];
+ const results=kinds.slice(0,3).map((kind,i)=>({kind,sourceId:nets[i].sourceId,fit:{best:evaluateKitModel(nets[i],kind,offset,params[i],grid[0],grid.at(-1),.01)},holdout:{accepted:true,validationMaxError:0}}));
+ const q={minHz:grid[0],maxHz:grid.at(-1),referenceZ0:50,tolerance:.01,results:[...results,{kind:'thru',sourceId:nets[3].sourceId,fit:null,holdout:null}]};
+ const mixed=prepareMixedSoltKit(nets,q);
+ assert.equal(mixed.thru,nets[3]);
+ assert.deepEqual([...mixed.thru.data.slice(0,8)],[.025,.004,.92,-.1,.92,-.1,-.013,.002]);
+ assert.equal(mixed.commonPoints,15);
+ assert.deepEqual(mixed.reflections.map(r=>r.sourceId),nets.slice(0,3).map(n=>n.sourceId));
+ assert.throws(()=>prepareMixedSoltKit(nets,{...q,results:q.results.map((r,i)=>i===1?{...r,holdout:{accepted:false,validationMaxError:.02}}:r)}),/short/);
+ assert.throws(()=>prepareMixedSoltKit(nets,{...q,results:q.results.map((r,i)=>i===1?{...r,sourceId:'f'.repeat(64)}:r)}),/short/);
+ const mismatch={...nets[3],freqHz:Float64Array.from(grid,v=>v+1)};
+ assert.throws(()=>prepareMixedSoltKit([...nets.slice(0,3),mismatch],q),/frequency|頻/);
+ const shifted={...results[0].fit.best,rows:results[0].fit.best.rows.map((r,i)=>i? r:{...r,frequencyHz:r.frequencyHz+1})};
+ assert.throws(()=>prepareMixedSoltKit(nets,{...q,results:[{...results[0],fit:{best:shifted}},...q.results.slice(1)]}),/grid/);
+});

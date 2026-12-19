@@ -75,6 +75,16 @@ with tempfile.TemporaryDirectory() as tmp:
   page.locator('#kitTransferPlane').fill('characterized coax reference plane')
   assert not page.locator('#kitTransferRaw').is_disabled()
   assert page.locator('#kitTransferModel').is_enabled()==(result['accepted'] and result['frequencyValidationAccepted'])
+  mixed=page.locator('#kitTransferMixed')
+  assert mixed.is_enabled()==all(c['accepted'] and c['holdout_accepted'] for c in cases if c['kind']!='thru')
+  if mixed.is_enabled():
+   mixed.click()
+   page.wait_for_function("document.querySelector('#kitBatchStatus').textContent.startsWith('已指派 OSL 候選模型')")
+   assert page.locator('#soltKnownThru').input_value()==hashlib.sha256(files['thru'].read_bytes()).hexdigest()
+   for role in ('Short','Load','Open'):
+    for port in (1,2):
+     assert 'CalKit-model-'+role.lower() in page.locator('#soltKnown'+role+'P'+str(port)+' option:checked').inner_text()
+   assert page.locator('#soltMeasuredThru').input_value()==''
   page.locator('#kitBatchKnown').uncheck()
   assert page.locator('#kitTransferRaw').is_disabled()
   assert page.locator('#kitTransferModel').is_disabled()

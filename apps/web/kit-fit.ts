@@ -1,4 +1,4 @@
-import {fitAutomaticKit,fitAutomaticReflectionOrder,validateAutomaticKitHoldout,fitAutomaticKitBatch,fitAutomaticDualPortKit,prepareDualPortKit,planDualPortKitHybrid,exportDualPortKit,restoreDualPortKit} from '../../packages/calibration/automatic-kit-fit';
+import {fitAutomaticKit,fitAutomaticReflectionOrder,validateAutomaticKitHoldout,fitAutomaticKitBatch,fitAutomaticDualPortKit,prepareDualPortKit,planDualPortKitHybrid,prepareMixedSoltKit,exportDualPortKit,restoreDualPortKit} from '../../packages/calibration/automatic-kit-fit';
 import {restoreKitAssignments} from '../../packages/calibration/kit-restore';
 import {kitSourceBand,validateKitBand} from '../../packages/calibration/kit-band';
 import {searchReflectionOffset,refineReflectionOffset} from '../../packages/calibration/offset-search';
@@ -11,7 +11,7 @@ import {fitReflectionKit,fitThruKit,calibrationPlan,pnaEntryFields,kitModelNetwo
 import {csvCell} from '../../packages/format/csv';
 import {localJobSources,localJobEvidence} from '../../packages/project/local-calibration-job';
 import {download} from './browser-export';
-interface Access{sources:()=>readonly Source[];lookup:(id:string)=>ParsedView|undefined;run:(task:()=>Promise<void>)=>Promise<void>;applyKit:(ids:readonly string[],files:readonly ({name:string;text:string}|null)[]|null,plane:string)=>Promise<void>}
+interface Access{sources:()=>readonly Source[];lookup:(id:string)=>ParsedView|undefined;run:(task:()=>Promise<void>)=>Promise<void>;applyKit:(ids:readonly string[],files:readonly ({name:string;text:string}|null)[]|null,plane:string,mode?:"mixed")=>Promise<void>}
 export function initKitFit(access:Access):()=>void{
  const get=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
  const source=get<HTMLSelectElement>('kitSource'),kind=get<HTMLSelectElement>('kitKind'),status=get('kitStatus'),result=get('kitResult'),button=get<HTMLButtonElement>('kitFit'),save=get<HTMLButtonElement>('kitExport'),comparison=get<HTMLButtonElement>('kitComparison'),model=get<HTMLButtonElement>('kitModelExport');
@@ -67,8 +67,11 @@ export function initKitFit(access:Access):()=>void{
  const transferPanel=document.createElement('fieldset');transferPanel.className='analysis-fields';const transferTitle=document.createElement('legend');transferTitle.textContent='直接接續 SOLT（兩埠共用同一已表徵套件）';transferPanel.append(transferTitle);
  const reuse=document.createElement('input');reuse.type='checkbox';reuse.id='kitReuseBothPorts';const reuseLabel=document.createElement('label');reuseLabel.textContent='確認兩埠使用同一組標準件特性（不代表兩埠原始量測相同）';reuseLabel.append(reuse);transferPanel.append(reuseLabel);
  const plane=document.createElement('input');plane.id='kitTransferPlane';plane.maxLength=180;const planeLabel=document.createElement('label');planeLabel.textContent='已知標準件參考平面';planeLabel.append(plane);transferPanel.append(planeLabel);
- const rawTransfer=document.createElement('button'),modelTransfer=document.createElement('button');rawTransfer.type=modelTransfer.type='button';rawTransfer.id='kitTransferRaw';modelTransfer.id='kitTransferModel';rawTransfer.textContent='以原始表徵 SnP 接續 SOLT';modelTransfer.textContent='以通過門檻的候選模型接續 SOLT';transferPanel.append(rawTransfer,modelTransfer);batchSave.after(transferPanel);
- const syncTransfer=()=>{const ok=batchKnown.checked&&reuse.checked&&!!plane.value.trim()&&batchFields.every(f=>!!f.value)&&new Set(batchFields.map(f=>f.value)).size===4;rawTransfer.disabled=!ok;modelTransfer.disabled=!ok||!batchResult?.accepted||!batchResult.frequencyValidationAccepted||batchResult.results.length!==4;};
+ const rawTransfer=document.createElement('button'),modelTransfer=document.createElement('button'),mixedTransfer=document.createElement('button');rawTransfer.type=modelTransfer.type=mixedTransfer.type='button';rawTransfer.id='kitTransferRaw';modelTransfer.id='kitTransferModel';rawTransfer.textContent='以原始表徵 SnP 接續 SOLT';modelTransfer.textContent='以通過門檻的候選模型接續 SOLT';mixedTransfer.id='kitTransferMixed';mixedTransfer.textContent='以 OSL 候選模型＋原始 Thru 接續 SOLT';transferPanel.append(rawTransfer,modelTransfer,mixedTransfer);batchSave.after(transferPanel);
+ const syncTransfer=()=>{const ok=batchKnown.checked&&reuse.checked&&!!plane.value.trim()&&batchFields.every(f=>!!f.value)&&new Set(batchFields.map(f=>f.value)).size===4;rawTransfer.disabled=!ok;modelTransfer.disabled=!ok||!batchResult?.accepted||!batchResult.frequencyValidationAccepted||batchResult.results.length!==4;
+  const selected=batchFields.map(f=>f.value),rows=batchResult?.results;
+  mixedTransfer.disabled=!ok||rows?.length!==4||rows.some((r,i)=>r.sourceId!==selected[i]||r.kind!==batchKinds[i]||(i<3&&(!r.fit?.best.accepted||!r.holdout?.accepted)));
+ };
  reuse.onchange=plane.oninput=syncTransfer;
  const transfer=async(model:boolean)=>{try{
   syncTransfer();if(model?modelTransfer.disabled:rawTransfer.disabled)throw Error('請確認標準件、兩埠共用及參考平面，模型須全部通過數值及留出驗證門檻');
@@ -77,6 +80,17 @@ export function initKitFit(access:Access):()=>void{
   await access.applyKit(ids,files,reference);batchStatus.textContent=model?'已匯入 4 個候選模型網路並指派 SOLT 7 個角色（同一套件，非原始量測）。':'已指派原始表徵 SnP 至 SOLT 7 個角色。';document.getElementById('soltStatus')?.scrollIntoView({block:'nearest'});
  }catch(e){batchStatus.textContent=String(e);}};
  rawTransfer.onclick=()=>void access.run(()=>transfer(false));modelTransfer.onclick=()=>void access.run(()=>transfer(true));
+ mixedTransfer.onclick=()=>void access.run(async()=>{try{
+  syncTransfer();if(mixedTransfer.disabled||!batchResult)throw Error('請確認參考平面及兩埠共用；OSL 須全部通過數值及留出驗證');
+  const ids=batchFields.map(f=>f.value),networks=ids.map(id=>{const n=access.lookup(id)?.net;if(!n)throw Error('原始標準件不存在');return n;});
+  const plan=prepareMixedSoltKit(networks,batchResult),files=plan.reflections.map(({kind,sourceId,fit,model})=>({
+   name:'CalKit-model-'+kind+'-'+sourceId.slice(0,12)+'.s1p',
+   text:'! RF Studio candidate coefficient model; NOT measured data: '+JSON.stringify({kind,sourceSha256:sourceId,offset:fit.offset,parametersSI:fit.parametersSI,minHz:fit.minHz,maxHz:fit.maxHz,maxError:fit.maxError,tolerance:fit.maxAllowedError,physicalQualification:plan.physicalQualification})+'\n'+writeTouchstone(model)
+  }));
+  await access.applyKit(ids,files,plane.value.trim(),'mixed');
+  batchStatus.textContent='已指派 OSL 候選模型與完整原始 Thru；共通原始頻點 '+plan.commonPoints+'；非正式物理校正資格。';
+  document.getElementById('soltStatus')?.scrollIntoView({block:'nearest'});
+ }catch(e){batchStatus.textContent=String(e);}});
  let batchResult:ReturnType<typeof fitAutomaticKitBatch>|undefined;
  const clearBatch=()=>{batchResult=undefined;batchSave.disabled=true;batchTable.replaceChildren();batchStatus.textContent='';syncTransfer();};
  for(const f of [batchBand,batchMin,batchMax,batchMinimax])f.addEventListener('input',clearBatch);
