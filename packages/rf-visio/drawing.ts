@@ -59,6 +59,24 @@ export function styleSelectedWires(d:Drawing,ids:readonly string[],scope:'intern
  const connectors=d.connectors.map(w=>{const style=styles.get(w.id);return style?{...w,style}:w;});
  return {drawing:{...d,connectors},count:targets.length};
 }
+/** Reverse directed connectivity, not the attached physical ports.
+ * Manual waypoints are reversed in-place order; dynamic routing intent is
+ * preserved for the caller's atomic refresh. Optional physical arrow preservation. */
+export function reverseSelectedWires(d:Drawing,ids:readonly string[],scope:'internal'|'incident',preserveArrows=false){
+ const visible=new Map(d.shapes.filter(s=>!s.hidden).map(s=>[s.id,s]));
+ if(!ids.length||ids.some(id=>!visible.has(id))||!['internal','incident'].includes(scope)||typeof preserveArrows!=='boolean')throw Error('Select visible objects and valid reversal scope');
+ const selected=new Set(expandGroups(d,ids).filter(id=>visible.has(id)));
+ const targets=d.connectors.filter(w=>visible.has(w.from.shapeId)&&visible.has(w.to.shapeId)&&(scope==='internal'?selected.has(w.from.shapeId)&&selected.has(w.to.shapeId):selected.has(w.from.shapeId)||selected.has(w.to.shapeId)));
+ if(!targets.length||targets.length>512)throw Error('Select 1–512 visible connected wires');
+ if(targets.some(w=>visible.get(w.from.shapeId)!.locked||visible.get(w.to.shapeId)!.locked))throw Error('Locked port: unlock endpoints before reversing');
+ const idsToReverse=new Set(targets.map(w=>w.id));
+ const connectors=d.connectors.map(w=>{
+  if(!idsToReverse.has(w.id))return w;
+  const style=preserveArrows&&w.style?validateWireStyle({...w.style,startArrow:w.style.endArrow,endArrow:w.style.startArrow}):w.style;
+  return {...w,from:{...w.to},to:{...w.from},...(w.bends===undefined?{}:{bends:[...w.bends].reverse()}),...(style===undefined?{}:{style})};
+ });
+ return {drawing:{...d,connectors},count:targets.length};
+}
 export type Drawing = {version:1; shapes:Shape[]; connectors:Connector[]; declaredLayers?:string[]};
 export function emptyDrawing(): Drawing {return {version:1,shapes:[],connectors:[]};}
 export function validateGlyph(value:unknown):GlyphPrimitive[]{
@@ -1120,4 +1138,5 @@ export function editCompoundHole(d:Drawing,id:string,ringIndex:number,extractId?
  if(extractId){const world=hole.map(p=>transformPoint(s,p.x*s.width/100,p.y*s.height/100));next=addPolyline(next,extractId,world,true);next={...next,shapes:next.shapes.map(q=>q.id===extractId?{...q,...(s.style?{style:s.style}:{}),...(s.layer?{layer:s.layer}:{})}:q)};}
  return next;
 }
+
 
