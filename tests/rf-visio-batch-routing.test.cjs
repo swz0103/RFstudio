@@ -196,3 +196,17 @@ test('three-route ordering fallback recovers a feasible orthogonal layout while 
  assert.deepEqual(reopened.connectors.map(w=>connectorPath(reopened,w)),q.connectors.map(w=>connectorPath(q,w)));
  assert.deepEqual(undo(apply(history(d),q)).present,d);
 });
+
+test('explicit batch clearance override protects a previously routed manual wire without changing its rounded geometry',()=>{
+ const {obstacleAvoidingBends}=require('../build/packages/rf-visio/routing.js');
+ const {wirePoints,styleWire,connectorPath}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();
+ for(const [id,x,y] of [['a',0,100],['b',240,100],['c',80,80],['e',160,80]])d=addShape(d,{id,kind:'filter',x,y,width:20,height:20,label:id});
+ d=connect(d,{id:'manual',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'},bends:[]});
+ d=connect(d,{id:'target',from:{shapeId:'c',portId:'out'},to:{shapeId:'e',portId:'in'},bends:[]});
+ const before=JSON.stringify(d),w=d.connectors[1];
+ assert.deepEqual(obstacleAvoidingBends(d,w,1,true,true),[]);
+ assert.throws(()=>obstacleAvoidingBends(d,w,1,true,true,[],new Map([['manual',20]])),/obstacle/);
+ assert.equal(JSON.stringify(d),before);
+ assert.equal(d.connectors[0].autoRouteClearance,undefined);
+});
