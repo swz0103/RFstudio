@@ -136,6 +136,30 @@ export function worksheetCrossSpectrum(t:DatasetView,x:number,a:number,b:number,
  return {columns:['Frequency ('+freq+')','PSD A ['+aLabel+'² / ('+freq+')]','PSD B ['+bLabel+'² / ('+freq+')]','CSD real ['+cross+']','CSD imag ['+cross+']','Magnitude-squared coherence','CSD phase (deg)'],rows,missing,count:n,segments,length,overlap,resolution,unusedTail:n-((segments-1)*step+length)};
 }
 
+/** Welch H1 = Pab/Paa, H2 = Pbb/conj(Pab), A input/B output.
+ * Preserve the coherence and original grid; never replace undefined ratios
+ * or logarithms with an invented finite value. These are spectral estimates. */
+export function worksheetTransferEstimate(t:DatasetView,x:number,a:number,b:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number){
+ const q=worksheetCrossSpectrum(t,x,a,b,window,demean,length,overlap);
+ const fields=(re:number,im:number): (number|null)[]=>{
+  if(!Number.isFinite(re)||!Number.isFinite(im))return [null,null,null,null];
+  const m=Math.max(Math.abs(re),Math.abs(im));
+  if(!m)return [re,im,null,null];
+  return [re,im,20*(Math.log10(m)+Math.log10(Math.hypot(re/m,im/m))),Math.atan2(im,re)*180/Math.PI];
+ };
+ let missing=0;
+ const rows=q.rows.map(([f,pa,pb,re,im,coherence])=>{
+  const h1=pa!>0?fields(re!/pa!,im!/pa!):fields(NaN,NaN);
+  const m=Math.max(Math.abs(re!),Math.abs(im!));
+  let h2=fields(NaN,NaN);
+  if(m>0&&pb!>0){const u=re!/m,v=im!/m,d=u*u+v*v,scale=(pb!/m)/d;h2=fields(scale*u,scale*v);}
+  if(h1[2]===null||h2[2]===null)missing++;
+  return [f,coherence,...h1,...h2];
+ });
+ const ratio=t.columns[b]+' / '+t.columns[a];
+ return {...q,columns:[q.columns[0],q.columns[5],'H1 real ['+ratio+']','H1 imag ['+ratio+']','H1 magnitude (dB re 1 '+ratio+')','H1 phase (deg)','H2 real ['+ratio+']','H2 imag ['+ratio+']','H2 magnitude (dB re 1 '+ratio+')','H2 phase (deg)'],rows,missing};
+}
+
 /** Local maxima with SciPy-compatible flat-top midpoint and prominence.
  * Width is measured at half prominence by linear interpolation in X.
  * Missing values are rejected, never silently bridged. */
