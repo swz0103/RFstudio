@@ -64,7 +64,7 @@ export function obstacleAvoidingBends(d:Drawing,w:Connector,clearance=12,avoidWi
   const q=shapeBounds(s);
   return {left:q.x-clearance,right:q.x+q.width+clearance,top:q.y-clearance,bottom:q.y+q.height+clearance};
  });
- // Optional one-time wire clearance. Shared terminal wires are exempt
+ // Optional wire clearance. Shared terminal wires are exempt
  // (intentional junctions); diagonal/manual segments use conservative
  // bounding rectangles. Transparent and hidden connectors are excluded.
  if(avoidWires){
@@ -72,7 +72,7 @@ export function obstacleAvoidingBends(d:Drawing,w:Connector,clearance=12,avoidWi
   const endpoint=(e:Connector['from'])=>JSON.stringify([e.shapeId,e.portId]),terminals=new Set([endpoint(w.from),endpoint(w.to)]);
   for(const other of d.connectors){
    if(other.id===w.id||(other.style?.opacity??1)===0||!visible.has(other.from.shapeId)||!visible.has(other.to.shapeId)||[other.from,other.to].some(e=>terminals.has(endpoint(e))))continue;
-   const points=wirePoints(d,other),gap=Math.max(1,clearance)+(other.style?.strokeWidth??2)/2+(w.style?.strokeWidth??2)/2;
+   const points=wirePoints(d,other),gap=Math.max(1,clearance,other.autoRouteAvoidWires?other.autoRouteClearance??0:0)+(other.style?.strokeWidth??2)/2+(w.style?.strokeWidth??2)/2;
    for(let i=1;i<points.length;i++){
     const p=points[i-1],q=points[i];if(p.x===q.x&&p.y===q.y)continue;
     rects.push({left:Math.min(p.x,q.x)-gap,right:Math.max(p.x,q.x)+gap,top:Math.min(p.y,q.y)-gap,bottom:Math.max(p.y,q.y)+gap});
@@ -127,23 +127,26 @@ export function enableDynamicRoute(d:Drawing,id:string,clearance=12):Drawing{
  return {...routed,connectors:routed.connectors.map(w=>w.id===id?{...w,autoRouteClearance:clearance}:w)};
 }
 export function refreshDynamicRoutes(d:Drawing):Drawing{
- let changed=false;
  const visible=new Set(d.shapes.filter(s=>!s.hidden).map(s=>s.id));
- const connectors=d.connectors.map(w=>{
-  if(w.autoRouteClearance===undefined||!visible.has(w.from.shapeId)||!visible.has(w.to.shapeId))return w;
-  const bends=obstacleAvoidingBends(d,w,w.autoRouteClearance);
-  if(JSON.stringify(bends)===JSON.stringify(w.bends))return w;
-  changed=true;return {...w,bends};
- });
- return changed?{...d,connectors}:d;
+ // First refresh component-only routes, then routes that avoid other wires.
+ // Earlier routes see later old paths, later routes see all previously staged
+ // paths. The larger clearance of two dynamic wires governs both directions.
+ // On failure no staged document escapes.
+ const active=d.connectors.filter(w=>w.autoRouteClearance!==undefined&&visible.has(w.from.shapeId)&&visible.has(w.to.shapeId));
+ let staged=d;
+ for(const target of [...active.filter(w=>!w.autoRouteAvoidWires),...active.filter(w=>w.autoRouteAvoidWires)]){
+  const w=staged.connectors.find(c=>c.id===target.id)!;
+  const bends=validateBends(obstacleAvoidingBends(staged,w,w.autoRouteClearance!,w.autoRouteAvoidWires===true));
+  if(JSON.stringify(bends)!==JSON.stringify(w.bends))staged={...staged,connectors:staged.connectors.map(c=>c.id===w.id?{...c,bends}:c)};
+ }
+ return staged;
 }
 
 /** Reroute a selected visible network atomically, preserving endpoint IDs and
  * line styles. Wires incident to hidden components are never modified.
- * By default avoids components; optional one-time wire clearance treats visible, non-shared-terminal segments as obstacles. */
+ * By default avoids components; optional wire clearance treats visible, non-shared-terminal segments as obstacles. */
 export function routeSelectedWires(d:Drawing,ids:readonly string[],scope:'internal'|'incident',clearance:number,dynamic=false,avoidWires=false){
  if(!['internal','incident'].includes(scope)||!Number.isFinite(clearance)||clearance<0||clearance>1000||!ids.length)throw Error('Invalid batch routing selection');
- if(dynamic&&avoidWires)throw Error('Wire clearance is currently a one-time routing operation');
  const visible=new Set(d.shapes.filter(s=>!s.hidden).map(s=>s.id)),selected=new Set(ids);
  if(ids.some(id=>!visible.has(id)))throw Error('Select visible objects only');
  const targets=d.connectors.filter(w=>visible.has(w.from.shapeId)&&visible.has(w.to.shapeId)&&(scope==='internal'?selected.has(w.from.shapeId)&&selected.has(w.to.shapeId):selected.has(w.from.shapeId)||selected.has(w.to.shapeId)));
@@ -157,6 +160,6 @@ export function routeSelectedWires(d:Drawing,ids:readonly string[],scope:'intern
   // later wire sees the earlier accepted routes. No partial result is returned.
   if(avoidWires)staged=setWireBends(staged,w.id,bends);
  }
- const connectors=d.connectors.map(w=>{const bends=changes.get(w.id);if(!bends)return w;const next={...w,bends};delete next.autoRouteClearance;if(dynamic)next.autoRouteClearance=clearance;return next;});
+ const connectors=d.connectors.map(w=>{const bends=changes.get(w.id);if(!bends)return w;const next={...w,bends};delete next.autoRouteClearance;delete next.autoRouteAvoidWires;if(dynamic){next.autoRouteClearance=clearance;if(avoidWires)next.autoRouteAvoidWires=true;}return next;});
  return {drawing:{...d,connectors},count:targets.length};
 }
