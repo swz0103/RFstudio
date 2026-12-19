@@ -181,6 +181,28 @@ with tempfile.TemporaryDirectory() as tmp:
    assert abs(delta[train].max()-r['training_max'])<1e-12 and abs(delta[~train].max()-r['holdout_max'])<1e-12
    assert r['independent_solver_max_delta']<=1e-10 and not r['numerical_gate']
   print('LOAD_MODEL_COMPARISON '+json.dumps({k:{v:r[v] for v in ['training_max','holdout_max','maxError','independent_solver_max_delta']} for k,r in candidates.items()}),flush=True)
+  # Thru alternative model and symmetry floor using the same public raw grid.
+  page.locator('#kitKind').select_option('thru');page.locator('#kitSource').select_option(hashlib.sha256(files['thru'].read_bytes()).hexdigest())
+  page.locator('#kitKnown').check();page.locator('#kitAutomaticSelectedBand').check();page.locator('#kitMin').fill('18');page.locator('#kitMax').fill('40')
+  with page.expect_download() as d:page.locator('#kitThruModelComparison').click()
+  thru_job=Path(tmp)/'thru-model-comparison-job.json';d.value.save_as(thru_job)
+  job=json.loads(thru_job.read_text());assert job['thru_model_comparison'] and job['source']['sha256']==hashlib.sha256(files['thru'].read_bytes()).hexdigest()
+  thru_out=Path(tmp)/'thru-model-research';subprocess.run([sys.executable,str(ROOT/'tools/run_rf_job.py'),str(thru_job),str(thru_out)],check=True,timeout=180)
+  report=json.loads((thru_out/'thru-model-comparison.json').read_text());assert list(thru_out.iterdir())==[thru_out/'thru-model-comparison.json']
+  indices=np.asarray(report['original_indices']);train=np.isin(indices,report['training_indices']);obs=nets['thru'].s[indices]
+  assert len(indices)==221 and train[0] and train[-1] and not np.any(np.isin(report['training_indices'],report['holdout_indices']))
+  np.testing.assert_array_equal(report['frequency_Hz'],nets['thru'].f[indices])
+  np.testing.assert_allclose(report['symmetry_floor_by_frequency'],abs(obs[:,0,0]-obs[:,1,1])/2,atol=1e-14)
+  np.testing.assert_allclose(report['reciprocity_floor_by_frequency'],abs(obs[:,1,0]-obs[:,0,1])/2,atol=1e-14)
+  c={r['model']:r for r in report['candidates']};assert set(c)=={'matched-lossless','uniform-lossy','two-section'}
+  assert report['selected_model']==min(c,key=lambda k:c[k]['training_max']) and report['physical_qualification']=='NOT_ESTABLISHED'
+  for k,r in c.items():
+   model=np.asarray(r['modeled_ri']);err=abs(model[...,0]+1j*model[...,1]-obs)
+   assert abs(err[train].max()-r['training_max'])<1e-12 and abs(err[~train].max()-r['holdout_max'])<1e-12
+   assert r['independent_solver_max_delta']<=1e-10 and r['numerical_gate']==(r['maxError']<=.01)
+   assert r['maxError']+1e-12>=max(r['unavoidable_training_floor'],r['unavoidable_holdout_floor'])
+  assert c['uniform-lossy']['training_max']<c['matched-lossless']['training_max']
+  print('THRU_MODEL_COMPARISON '+json.dumps({k:{v:r[v] for v in ['training_max','holdout_max','maxError','unavoidable_holdout_floor','independent_solver_max_delta']} for k,r in c.items()}),flush=True)
   # Optional full-grid minimax on the original characterized R&S offset-short.
   page.locator('#kitKind').select_option('short')
   page.locator('#kitSource').select_option(expected[1])
@@ -231,3 +253,4 @@ with tempfile.TemporaryDirectory() as tmp:
  evidence=dict(dataset='pinned characterized coax standards OSLT direct browser',common_points=len(common),cases=cases,dual_cases=dual_cases,dual_common_points=dual['commonPoints'],physical_qualification='NOT_ESTABLISHED')
  (out/'kit-batch-browser.json').write_text(json.dumps(evidence,indent=2))
  print(json.dumps(evidence),flush=True)
+
