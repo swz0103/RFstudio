@@ -50,6 +50,42 @@ function refineThruCandidate(n:NetworkView,initial:ReturnType<typeof fitThruKit>
  }
  return {best,refinement:{baseline,attempted,acceptedSteps,maxEvaluations}};
 }
+/** Minimax refinement of terminal coefficients in normalized coordinates
+ * at a fixed candidate offset. Polynomial order and physical model are
+ * unchanged. Select solely by complex-S error on the training grid.
+ * Centering/scaling avoids ill-conditioned Hz-sized coefficient steps. */
+function refineReflectionCoefficients(n:NetworkView,kind:'open'|'short'|'load',order:number,initial:ReturnType<typeof evaluateKitModel>,min:number,max:number,limit:number){
+ let best=initial,attempted=0,acceptedSteps=0;
+ const baseline={offset:{...best.offset},parametersSI:{...best.parametersSI},maxError:best.maxError,rmsError:best.rmsError,accepted:best.accepted};
+ const center=(best.minHz+best.maxHz)/2,span=(best.maxHz-best.minHz)/2,z=best.referenceZ0,prefix=kind==='open'?'C':'L';
+ const unit=kind==='open'?1/(2*Math.PI*best.maxHz*z):z/(2*Math.PI*best.maxHz),choose=[[1],[1,1],[1,2,1],[1,3,3,1]];
+ const initialValues=kind==='load'?[best.parametersSI.loadRealOhm/z,best.parametersSI.loadImagOhm/z]:Array.from({length:order+1},(_,k)=>
+  Array.from({length:order-k+1},(_,i)=>best.parametersSI[prefix+(i+k)]*choose[i+k][k]*center**i*span**k/unit).reduce((s,v)=>s+v,0));
+ const convert=(a:number[]):Record<string,number>=>{
+  if(kind==='load')return {loadRealOhm:a[0]*z,loadImagOhm:a[1]*z};
+  const result=[0,0,0,0];for(let j=0;j<=order;j++)for(let k=0;k<=j;k++)result[k]+=a[j]*unit*choose[j][k]*(-center/span)**(j-k)/span**k;
+  return Object.fromEntries(result.map((v,i)=>[prefix+i,v]));
+ };
+ const maxEvaluations=Math.min(280,Math.floor(1000000/best.points));
+ let values=initialValues,step=Math.max(.0005,Math.min(.05,best.maxError/2));
+ if(values.every(Number.isFinite)&&span>0&&unit>0&&Number.isFinite(unit)){
+  for(let pass=0;pass<35&&attempted<maxEvaluations;pass++){
+   let improved=false;
+   for(let i=0;i<values.length&&attempted<maxEvaluations;i++){
+    const origin=values[i];for(const dir of [-1,1]){
+     if(attempted>=maxEvaluations)break;
+     const next=[...values];next[i]=origin+dir*step;if(kind==='load'&&next[0]<0)continue;
+     attempted++;
+     try{const q=evaluateKitModel(n,kind,initial.offset,convert(next),min,max,limit);
+      if(q.maxError<best.maxError){best=q;values=next;improved=true;acceptedSteps++;}
+     }catch{/* nonfinite or inadmissible candidate cannot win */}
+    }
+   }
+   if(!improved)step/=2;
+  }
+ }
+ return {best,refinement:{baseline,attempted,acceptedSteps,maxEvaluations}};
+}
 /** Same established coefficient model and residual gate as the direct path.
  * Rank candidates using training maximum only; never select on held-out data. */
 export function fitAutomaticKit(n:NetworkView,kind:KitKind,order:number,min:number,max:number,limit:number,minimax=false){
@@ -71,7 +107,9 @@ export function fitAutomaticKit(n:NetworkView,kind:KitKind,order:number,min:numb
  let refinement:ReturnType<typeof refineReflectionCandidate>['refinement']|null=null;
  if((minimax||!best.accepted)&&kind!=='thru'&&chosenSearch){const r=refineReflectionCandidate(n,kind,chosenSearch,order,min,max,limit,best.accepted?36:192);refinement=r.refinement;if(r.best.maxError<best.maxError||r.best.maxError===best.maxError&&r.best.rmsError<best.rmsError){best=r.best;selected='minimax-refined';}}
  if(kind==='thru'&&!best.accepted){const r=refineThruCandidate(n,best,z,min,max,limit);refinement=r.refinement;if(r.best.maxError<best.maxError){best=r.best;selected='minimax-refined';}}
- return {best,baseline,hintDelayPs:hint,selected,alternativeError,alternativeDiagnostic,refinement};
+ let coefficientRefinement:ReturnType<typeof refineReflectionCoefficients>['refinement']|null=null;
+ if(kind!=='thru'&&!best.accepted){const r=refineReflectionCoefficients(n,kind,order,best,min,max,limit);coefficientRefinement=r.refinement;if(r.best.maxError<best.maxError){best=r.best;selected='minimax-refined';}}
+ return {best,baseline,hintDelayPs:hint,selected,alternativeError,alternativeDiagnostic,refinement,coefficientRefinement};
 }
 
 /** Retain band endpoints in training and reserve every third interior original
