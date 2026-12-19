@@ -68,6 +68,19 @@ function checkedSpectrumGrid(t:DatasetView,x:number,ys:readonly number[],window:
  return spacing;
 }
 
+/** Full-record spectra of 1–8 independent channels on one exact X
+ * grid. Keep selected column order, all complex DFT, amplitude, phase and
+ * density fields, and use distinct labels even for duplicated headers. */
+export function worksheetSpectrumMany(t:DatasetView,x:number,ys:readonly number[],window:SpectrumWindow,demean=false){
+ if(ys.length<1||ys.length>8||new Set(ys).size!==ys.length||ys.includes(x))throw Error('請選擇 1–8 個不同 Y 欄位，且不得包含 X 欄');
+ checkedSpectrumGrid(t,x,ys,window,demean);
+ if(t.rows.length*ys.length>524288)throw Error('多欄 FFT 運算容量超限');
+ const channels=ys.map(y=>worksheetSpectrum(t,x,y,window,demean)),first=channels[0];
+ const columns=[first.columns[0],...channels.flatMap((ch,i)=>ch.columns.slice(1).map((label,k)=>{const named=k===3&&ys.length>1?'Phase ['+t.columns[ys[i]]+'] (deg)':label;return ys.some((y,j)=>j!==i&&t.columns[y]===t.columns[ys[i]])?named+' [欄 '+(ys[i]+1)+']':named;}))];
+ const rows=first.rows.map((r,i)=>[r[0],...channels.flatMap(ch=>ch.rows[i].slice(1))]);
+ return {...first,columns,rows,channelColumns:[...ys],channelCount:ys.length};
+}
+
 /** Welch mean or bias-corrected median of one-sided periodograms; complete segments only, no padding.
  * Detrend each segment independently; same FFT and window-energy convention
  * as worksheetSpectrum. Reference scipy.signal.welch, average='mean' or 'median'. */
