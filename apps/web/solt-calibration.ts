@@ -3,14 +3,15 @@ import {createDataBasedKit,restoreDataBasedKit} from '../../packages/calibration
 import {SoltResultCache} from '../../packages/calibration/solt-result-cache';
 import {type Source,sourceLabel} from '../../packages/model/source';
 import type {ParsedView} from '../../packages/model/dataset';
-import {prepareSolt,type SoltInputs} from '../../packages/calibration/solt-session';
+import {prepareSolt,planSoltExactCoverage,copySoltCoverageDut,type SoltInputs} from '../../packages/calibration/solt-session';
 import {calibrateSolt,calibrateSoltBatch,calibrateSeparateSoltBatch,type SoltRow,type SeparateSoltSelection} from '../../packages/calibration/solt-sweep';
 import {verifySoltBatch,soltComparisonCsv,soltDiagnosticCsv,soltTouchstone,soltVerificationCsv} from '../../packages/calibration/solt-export';
 import {localJobSources,localJobEvidence} from '../../packages/project/local-calibration-job';
 import {download} from './browser-export';
+import {writeTouchstone} from '../../packages/project/touchstone-writer';
 import {createStandardImpactFields} from './standard-impact-fields';
 import {initIndirectSwitchFields} from './indirect-switch-fields';
-interface Access {sources:()=>readonly Source[];lookup:(id:string)=>ParsedView|undefined;run:(task:()=>Promise<void>)=>Promise<void>}
+interface Access {sources:()=>readonly Source[];lookup:(id:string)=>ParsedView|undefined;run:(task:()=>Promise<void>)=>Promise<void>;importKitModels:(files:readonly {name:string;text:string}[])=>Promise<string[]>}
 const measuredIds=['soltMeasuredShort','soltMeasuredLoad','soltMeasuredOpen','soltMeasuredThru','soltDut'];
 const separateIds=(kind:'Measured'|'Known')=>['Short','Load','Open'].map(k=>[1,2].map(p=>'solt'+kind+k+'P'+p) as [string,string]);
 const knownIds=['soltKnownShort','soltKnownLoad','soltKnownOpen','soltKnownThru'];
@@ -43,6 +44,10 @@ export function initSoltCalibration(access:Access):(()=>void)&{assignKit:(ids:re
  sij.onchange=plotMode.onchange=()=>{try{drawPreview();}catch(e){chart.replaceChildren();summary.textContent=String(e);}};
  const showResult=(dut:NonNullable<ParsedView['net']>,rows:readonly SoltRow[])=>{shown={dut,rows};preview.hidden=false;summary.textContent='有效 '+rows.filter(r=>r.status==='ok').length+' / '+rows.length+' 頻點；無效頻點留空，不跨點補值。';drawPreview();};
  const kitIds=[...knownPairs.flat(),knownIds[3]],kitPanel=get('soltDataKitPanel'),kitPlane=get<HTMLInputElement>('soltKitPlane'),kitSave=get<HTMLButtonElement>('soltKitSave'),kitRestore=get<HTMLInputElement>('soltKitRestore'),kitStatus=get('soltKitStatus');
+ const coveragePanel=document.createElement('fieldset');coveragePanel.className='analysis-fields';const coverageLegend=document.createElement('legend');coverageLegend.textContent='DUT 原始精確頻點涵蓋';coveragePanel.append(coverageLegend);
+ const coverageCheck=document.createElement('button'),coverageCreate=document.createElement('button');coverageCheck.type=coverageCreate.type='button';coverageCheck.id='soltCoverageCheck';coverageCreate.id='soltCoverageCreate';coverageCheck.textContent='檢查共同精確頻點';coverageCreate.textContent='建立共同頻點 DUT 並選取';coverageCreate.disabled=true;
+ const coverageNote=document.createElement('p');coverageNote.textContent='只選取所有已知及實測標準（含實測 Isolation）共有的 DUT 原始頻率。部分擷取須主動確認，不插值、不補值；原始 DUT 保留。涵蓋不代表校正精度通過。';
+ const coverageStatus=document.createElement('p');coverageStatus.id='soltCoverageStatus';coveragePanel.append(coverageNote,coverageCheck,coverageCreate,coverageStatus);kitPanel.after(coveragePanel);
  const verifyFields=document.createElement('div');verifyFields.className='analysis-fields';
  const verifySource=document.createElement('select');verifySource.id='soltVerifyReference';
  const verifyGrid=document.createElement('select');verifyGrid.id='soltVerifyGrid';verifyGrid.append(new Option('Exact full grid','exact'),new Option('Exact overlap only (partial coverage)','exact-overlap'));
@@ -181,16 +186,32 @@ export function initSoltCalibration(access:Access):(()=>void)&{assignKit:(ids:re
   kitSave.disabled=kitIds.some(id=>access.sources().some(s=>s.id===select(id).value&&s.name.startsWith('CalKit-model-')))||!sep||standard.value!=='known'||!['exact','exact-subset'].includes(knownGrid.value)||!kitPlane.value.trim()||kitIds.some(id=>!select(id).value);
   get('soltIsolationField').hidden=iso.value!=='measured';
   for(const b of buttons)b.disabled=!validMode||(standard.value==='known'&&!['exact','exact-subset'].includes(knownGrid.value))||(sep?standard.value!=='known':!['ideal','known'].includes(standard.value))||!['measured','explicit-zero'].includes(iso.value)||required.some(id=>!select(id).value);
-  calculate.disabled=buttons.some(b=>b.disabled);batchRun.disabled=calculate.disabled||!batchSources.selectedOptions.length||batchSources.selectedOptions.length>15;
+  calculate.disabled=buttons.some(b=>b.disabled);coverageCheck.disabled=calculate.disabled;batchRun.disabled=calculate.disabled||!batchSources.selectedOptions.length||batchSources.selectedOptions.length>15;
   localExport.disabled=measuredPolicy()!=='exact'||standard.value!=='known'||buttons.some(b=>b.disabled);
   solrReady();comparePanel.hidden=!sep||standard.value!=='known';comparisonExport.disabled=autoSolt.disabled=impactLimit.disabled=hybrid.disabled=minimax.disabled=localExport.disabled||!sep;
   verifyButton.disabled=buttons.some(b=>b.disabled)||!verifySource.value||!verifyLimit.value.trim()||!Number.isFinite(Number(verifyLimit.value))||Number(verifyLimit.value)<=0;
  }
- for(const s of [...sources,standard,iso,reflect,knownGrid,measuredGrid])s.onchange=()=>{revision++;cache.clear();invalidatePreview();if(kitIds.includes(s.id)||s===reflect||s===standard)resetEntries();status.textContent='設定已變更；匯出時重新校正';kitStatus.textContent='設定已變更；儲存前重新驗證標準件';ready();};
+ for(const s of [...sources,standard,iso,reflect,knownGrid,measuredGrid])s.onchange=()=>{revision++;cache.clear();invalidatePreview();coverageCreate.disabled=true;coverageStatus.textContent='設定已變更；請重新檢查涵蓋';if(kitIds.includes(s.id)||s===reflect||s===standard)resetEntries();status.textContent='設定已變更；匯出時重新校正';kitStatus.textContent='設定已變更；儲存前重新驗證標準件';ready();};
  batchSources.onchange=()=>{revision++;invalidatePreview();ready();};
  verifySource.onchange=verifyGrid.onchange=verifyLimit.oninput=()=>{revision++;verificationView.replaceChildren();ready();};
  kitPlane.oninput=()=>{revision++;cache.clear();invalidatePreview();kitStatus.textContent='參考平面註記已變更';ready();};
  const net=(id:string)=>{const n=access.lookup(select(id).value)?.net;if(!n||n.ports!==(oneIds.includes(id)?1:2))throw Error('請選擇有效來源：'+id);return n;};
+ const coverageInputs=()=>{
+  if(coverageCheck.disabled)throw Error('請完成 SOLT 設定');
+  const sep=reflect.value==='separate';
+  const fields=[...(sep?pairs.flat():measuredIds.slice(0,3)),measuredIds[3],...(standard.value==='known'?[...(sep?knownPairs.flat():knownIds.slice(0,3)),knownIds[3]]:[]),...(iso.value==='measured'?['soltIsolation']:[])];
+  return {dut:net('soltDut'),standards:fields.map(role=>({role,network:net(role)}))};
+ };
+ let coverageKey='';
+ const key=(q:ReturnType<typeof coverageInputs>)=>JSON.stringify([q.dut.sourceId,...q.standards.map(s=>[s.role,s.network.sourceId])]);
+ coverageCheck.onclick=()=>{coverageCreate.disabled=true;try{const input=coverageInputs(),q=planSoltExactCoverage(input.dut,input.standards);coverageKey=key(input);coverageStatus.textContent='共同 '+q.covered+' / '+q.total+' 個精確頻點，未涵蓋 '+q.omitted+'。'+(q.covered?'範圍 '+(q.minHz!/1e9).toPrecision(8)+' – '+(q.maxHz!/1e9).toPrecision(8)+' GHz；':'')+q.roles.filter(r=>r.missing).map(r=>r.role+': '+r.missing+' 點').join('；');coverageCreate.disabled=!q.covered||!q.omitted||q.covered>50000;}catch(e){coverageStatus.textContent=String(e);}};
+ coverageCreate.onclick=()=>void access.run(async()=>{try{
+  if(coverageCreate.disabled)throw Error('請先檢查及確認部分涵蓋');
+  const input=coverageInputs();if(key(input)!==coverageKey)throw Error('來源已變更；請重新檢查');const {network,coverage}=copySoltCoverageDut(input.dut,input.standards);coverageCreate.disabled=true;
+  const text='! RF Studio original exact-frequency DUT subset; no interpolation: '+JSON.stringify({originalSourceSha256:input.dut.sourceId,originalPoints:coverage.total,retainedPoints:coverage.covered,omittedPoints:coverage.omitted,calibrationSources:coverage.roles.map(r=>({role:r.role,sha256:r.sourceId}))})+'\n'+writeTouchstone(network);
+  const ids=await access.importKitModels([{name:'SOLT-exact-subset-'+input.dut.sourceId.slice(0,12)+'.s2p',text}]);if(ids.length!==1||!Array.from(select('soltDut').options).some(o=>o.value===ids[0]))throw Error('新 DUT 匯入未完整提交');
+  select('soltDut').value=ids[0];measuredGrid.value='exact-subset';if(standard.value==='known')knownGrid.value='exact-subset';revision++;cache.clear();invalidatePreview();ready();coverageStatus.textContent='已選取 '+coverage.covered+' / '+coverage.total+' 個原始精確頻點的新 DUT；原始檔保留。請執行校正。';
+ }catch(e){coverageStatus.textContent=String(e);}});
  kitSave.onclick=()=>void access.run(async()=>{
   try{
    if(kitSave.disabled||knownGrid.value!=='exact'&&knownGrid.value!=='exact-subset')throw Error('請完成 Data-based Cal Kit 設定');
@@ -218,7 +239,7 @@ export function initSoltCalibration(access:Access):(()=>void)&{assignKit:(ids:re
   mixedThru=mixedSources?ordered[6]:undefined;
   reflect.value='separate';standard.value='known';knownGrid.value='exact-subset';kitPlane.value=note;
   for(let i=0;i<kitIds.length;i++)select(kitIds[i]).value=networks[i].sourceId;
-  revision++;cache.clear();invalidatePreview();resetEntries();ready();
+  revision++;cache.clear();invalidatePreview();coverageCreate.disabled=true;coverageStatus.textContent='標準件已變更；請重新檢查涵蓋';resetEntries();ready();
   status.textContent='已套用'+(mode==='hybrid'?'混合標準件':mode==='mixed'?'OSL 候選模型＋原始 Thru':mode==='model'?'候選模型':'原始表徵')+'；請自行選擇兩埠原始量測、DUT 與 Isolation 後執行校正。';
   kitStatus.textContent='已指派 7 角色；共通精確頻點 '+manifest.commonExactPoints+'；物理資格未建立。';
  };
@@ -231,7 +252,7 @@ export function initSoltCalibration(access:Access):(()=>void)&{assignKit:(ids:re
    if(networks.some((n,i)=>!Array.from(select(kitIds[i]).options).some(o=>o.value===n.sourceId)))throw Error('請先匯入全部原始已知標準件');
    mixedSources=undefined;mixedThru=undefined;reflect.value='separate';standard.value='known';knownGrid.value=q.knownGrid;kitPlane.value=q.referencePlane;
    for(let i=0;i<kitIds.length;i++)select(kitIds[i]).value=networks[i].sourceId;
-   revision++;cache.clear();invalidatePreview();resetEntries();ready();status.textContent='已還原已知特性；量測與 Isolation 未變更，請確認後重新校正';
+   revision++;cache.clear();invalidatePreview();coverageCreate.disabled=true;coverageStatus.textContent='標準件已變更；請重新檢查涵蓋';resetEntries();ready();status.textContent='已還原已知特性；量測與 Isolation 未變更，請確認後重新校正';
    kitStatus.textContent='已還原 7 個標準件角色；共通精確頻點 '+q.commonExactPoints+'；已重新核對來源及網格';
   }catch(e){kitStatus.textContent=(e as Error).message;}});
  };
