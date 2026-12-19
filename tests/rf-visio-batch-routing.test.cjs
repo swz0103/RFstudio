@@ -171,3 +171,28 @@ test('three dynamic routes retain distinct clearance, styles and atomic history'
  assert.deepEqual(undo(apply(history(d),q)).present,d);
  assert.equal(JSON.stringify(d),before);
 });
+
+test('three-route ordering fallback recovers a feasible orthogonal layout while preserving document order',()=>{
+ const {refreshDynamicRoutes}=require('../build/packages/rf-visio/routing.js'),{wirePoints,connectorPath}=require('../build/packages/rf-visio/drawing.js'),{parseDrawing}=require('../build/packages/rf-visio/editor.js');
+ let d=emptyDrawing();
+ const points=[[192,224,270],[48,96,0],[176,112,90],[16,224,180],[224,208,270],[32,128,0]],gaps=[20,15,8];
+ points.forEach(([x,y,rotation],i)=>{d=addShape(d,{id:'p'+i,kind:'filter',x,y,width:20,height:20,label:'p'+i,rotation});});
+ gaps.forEach((gap,i)=>{d=connect(d,{id:'w'+i,from:{shapeId:'p'+2*i,portId:'out'},to:{shapeId:'p'+(2*i+1),portId:'in'},autoRouteClearance:gap,autoRouteAvoidWires:true,bends:[]});});
+ const before=JSON.stringify(d),q=refreshDynamicRoutes(d);
+ assert.deepEqual(q.connectors.map(w=>w.id),['w0','w1','w2']);
+ assert.deepEqual(q.connectors.map(w=>w.autoRouteClearance),gaps);
+ for(let i=0;i<3;i++)for(let j=i+1;j<3;j++){
+  const a=wirePoints(q,q.connectors[i]),b=wirePoints(q,q.connectors[j]),gap=Math.max(gaps[i],gaps[j])+2;
+  for(let k=1;k<a.length;k++)for(let l=1;l<b.length;l++){
+   const p=a[k-1],v=a[k],r=b[l-1],s=b[l];
+   assert.ok(p.x===v.x||p.y===v.y);assert.ok(r.x===s.x||r.y===s.y);
+   const dx=Math.max(0,Math.min(p.x,v.x)-Math.max(r.x,s.x),Math.min(r.x,s.x)-Math.max(p.x,v.x));
+   const dy=Math.max(0,Math.min(p.y,v.y)-Math.max(r.y,s.y),Math.min(r.y,s.y)-Math.max(p.y,v.y));
+   assert.ok(Math.max(dx,dy)>=gap-1e-8,'pair clearance');
+  }
+ }
+ assert.equal(JSON.stringify(d),before);assert.deepEqual(refreshDynamicRoutes(q),q);
+ const reopened=parseDrawing(JSON.stringify(q));assert.deepEqual(reopened,q);
+ assert.deepEqual(reopened.connectors.map(w=>connectorPath(reopened,w)),q.connectors.map(w=>connectorPath(q,w)));
+ assert.deepEqual(undo(apply(history(d),q)).present,d);
+});

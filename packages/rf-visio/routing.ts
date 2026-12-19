@@ -144,7 +144,7 @@ function applyRouteIntent(d:Drawing,w:Connector,bends:Point[],intent:RouteIntent
 /** Pending routes are deliberately not obstacles: stale geometry after
  * simultaneous edits may cross a port even when new joint routes exist.
  * Every later route sees accepted earlier geometry and the larger dynamic
- * clearance. Try a deterministic reverse ordering on failure; never emit
+ * clearance. Try deterministic bounded alternative orderings on failure; never emit
  * a partially planned document or claim a globally optimal solution. */
 function stageWireAvoidance(d:Drawing,intents:readonly RouteIntent[]):Drawing{
  if(!intents.length)return d;
@@ -171,15 +171,31 @@ function stageWireAvoidance(d:Drawing,intents:readonly RouteIntent[]):Drawing{
    staged=applyRouteIntent(staged,w,bends,intent);
   }return staged;
  };
- try{return attempt(intents);}catch(first){
-  if(intents.length===1)throw first;
-  try{return attempt([...intents].reverse());}catch{
-   // Prioritize the most constrained clearance when both document orders fail.
-   const priority=[...intents].sort((a,b)=>b.clearance-a.clearance);
-   if(priority.every((v,i)=>v.id===intents[i].id)||priority.every((v,i)=>v.id===intents[intents.length-1-i].id))throw first;
-   return attempt(priority);
-  }
+ // Preserve document, reverse and clearance-priority order semantics.
+ // Only if these fail, explore other orderings. Never reorder the document
+ // itself and never commit a partially built route set. For <=4 wires the
+ // permutation cap covers every ordering; larger groups have a fixed budget.
+ const seen=new Set<string>();let first:unknown,attempts=0;
+ const tryOrder=(order:readonly RouteIntent[]):Drawing|undefined=>{
+  const key=JSON.stringify(order.map(v=>v.id));if(seen.has(key)||attempts>=24)return;
+  seen.add(key);attempts++;
+  try{return attempt(order);}catch(e){if(first===undefined)first=e;return;}
+ };
+ const priority=[...intents].sort((a,b)=>b.clearance-a.clearance);
+ for(const order of [intents,[...intents].reverse(),priority]){const q=tryOrder(order);if(q)return q;}
+ if(intents.length<=4){
+  const visit=(prefix:RouteIntent[],remaining:RouteIntent[]):Drawing|undefined=>{
+   if(!remaining.length)return tryOrder(prefix);
+   for(let i=0;i<remaining.length;i++){const q=visit([...prefix,remaining[i]],remaining.filter((_,j)=>j!==i));if(q)return q;}
+  };
+  const q=visit([],priority);if(q)return q;
+ }else{
+  // Bounded deterministic pivot candidates: highest-clearance order
+  // with a different wire routed first, then document order rotations.
+  for(let i=1;i<priority.length&&attempts<24;i++){const q=tryOrder([priority[i],...priority.filter((_,j)=>j!==i)]);if(q)return q;}
+  for(let i=1;i<intents.length&&attempts<24;i++){const q=tryOrder([...intents.slice(i),...intents.slice(0,i)]);if(q)return q;}
  }
+ throw first??Error('No joint route within ordering budget');
 }
 export function refreshDynamicRoutes(d:Drawing):Drawing{
  const visible=new Set(d.shapes.filter(s=>!s.hidden).map(s=>s.id));
