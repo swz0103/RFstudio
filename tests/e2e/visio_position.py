@@ -137,5 +137,16 @@ with sync_playwright() as pw:
  panel.locator('[data-redo]').click();assert save()==matrix
  print('RF Visio existing-object matrix arrangement and history PASS')
 
+ styled={'version':1,'shapes':[dict(id='a',kind='filter',x=10,y=20,width=40,height=20,label='SA'),dict(id='b',kind='filter',x=110,y=20,width=40,height=20,label='SB'),dict(id='c',kind='filter',x=210,y=20,width=40,height=20,label='SC')],'connectors':[dict(id='ab',from_={'shapeId':'a','portId':'out'},to={'shapeId':'b','portId':'in'},bends=[]),dict(id='bc',from_={'shapeId':'b','portId':'out'},to={'shapeId':'c','portId':'in'},bends=[])]}
+ for w in styled['connectors']:w['from']=w.pop('from_')
+ panel.locator('input[type="file"][accept=".rfdiagram"]:not([data-pageimportfile])').set_input_files(dict(name='batch-style.rfdiagram',mimeType='application/json',buffer=json.dumps(styled).encode()))
+ page.wait_for_function("Array.from(document.querySelectorAll('#rfVisioPanel [data-objects] input')).some(el=>el.value==='SA')")
+ style_before=save();panel.locator('[data-all]').click()
+ panel.locator('#visioBatchStyleWidth').fill('4.5');panel.locator('#visioBatchStyleType').select_option('dash');panel.locator('#visioBatchStyleEndArrow').select_option('yes');panel.locator('#visioBatchStyleRun').click()
+ styled_after=save();assert styled_after['shapes']==style_before['shapes'];assert all(w['style']['strokeWidth']==4.5 and w['style']['lineType']=='dash' and w['style']['endArrow'] for w in styled_after['connectors'])
+ panel.locator('[data-undo]').click();assert save()==style_before
+ panel.locator('[data-redo]').click();assert save()==styled_after
+ print('RF Visio atomic batch connection style and Undo/Redo PASS')
+
  browser.close()
  print('RF Visio precise group placement + rectangular array + undo, redo and file roundtrip PASS')
