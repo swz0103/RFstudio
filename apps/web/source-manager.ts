@@ -210,6 +210,7 @@ export class SourceManager {
     }
    }catch(e){result.append(el('p',String(e)));}}),button('建立多欄累積積分工作表',()=>this.actions.integrate(f.id,s.sheet,Number(ix.value),channels(),ilo.valueAsNumber,ihi.valueAsNumber)),result);section.append(integration);
 
+   {
    const baseline=el('details');baseline.append(el('summary','多欄基線校正／去趨勢'));
    const bx=col('基線 X 欄'),by=col('基線 Y 欄');by.multiple=true;by.size=Math.min(5,t.columns.length);by.selectedIndex=Math.min(1,t.columns.length-1);
    const degree=el('select');degree.setAttribute('aria-label','基線模型');degree.append(new Option('常數','0'),new Option('線性','1'));
@@ -228,6 +229,7 @@ export class SourceManager {
     });
    }catch(e){br.append(el('p',String(e)));}});
    baseline.append(el('p','選取 1–8 欄 Y 與最多 8 段互不重疊參考 X，每行起點,終點。僅參考區內原始有效值參與最小平方擬合，缺值保留，外推標記。'),bx,by,degree,bands,runBaseline,button('建立多欄基線校正工作表',()=>{try{this.actions.baseline(f.id,s.sheet,Number(bx.value),bchannels(),parseBands(),bdegree());}catch(e){br.replaceChildren(el('p',String(e)));}}),br);section.append(baseline);
+   }
 
    const count=50,total=Math.max(1,Math.ceil(t.rows.length/count));this.worksheetPage=Math.min(this.worksheetPage,total-1);
    const pager=el('div');pager.className='tool-row';const info=el('span');const wrap=el('div');wrap.className='source-table';wrap.tabIndex=0;
