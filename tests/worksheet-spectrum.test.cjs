@@ -90,3 +90,21 @@ test('cross spectral density and coherence match independent SciPy on measured W
  assert.throws(()=>worksheetCrossSpectrum(t,0,1,2,'hann',true,128,0),/兩個/);
  assert.throws(()=>worksheetCrossSpectrum(t,0,1,1,'hann',true,32,16),/不同/);
 });
+
+test('H1/H2 spectral estimates match independent SciPy Welch/CSD of measured W-band record pairs',()=>{
+ const {worksheetTransferEstimate}=require('../build/packages/app/worksheet-spectrum.js'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+ const ref=require('./fixtures/worksheet-cross-spectrum-reference.json'),raw=fs.readFileSync(path.join(__dirname,'fixtures',ref.source));
+ assert.equal(crypto.createHash('sha256').update(raw).digest('hex'),ref.sha256);
+ const rows=raw.toString().split(/\r?\n/).filter(l=>/^\s*\d/.test(l)).slice(0,ref.recordCount).map((l,i)=>{const v=l.trim().split(/\s+/).map(Number);return [i,v[1],v[3]];});
+ const t={columns:['record','Re S11','Re S21'],rows};
+ for(const c of ref.cases){const q=worksheetTransferEstimate(t,0,1,2,c.window,true,c.length,c.overlap);
+  assert.equal(q.columns.length,10);assert.equal(q.rows.length,c.transferRows.length);
+  q.rows.forEach((r,i)=>c.transferRows[i].forEach((v,k)=>{if(v===null)assert.equal(r[k],null);else if(k===5||k===9){const d=(r[k]-v)*Math.PI/180;near(Math.atan2(Math.sin(d),Math.cos(d)),0,1e-8);}else near(r[k],v,Math.max(1e-10,Math.abs(v)*1e-8));}));
+  assert.equal(q.missing,c.window==='rectangular'?1:0);
+ }
+ // Undefined and zero estimates remain distinguishable (software contract).
+ const noA={...t,rows:rows.map(r=>[r[0],0,r[2]])},qa=worksheetTransferEstimate(noA,0,1,2,'hann',true,32,16);
+ assert.ok(qa.rows.every(r=>r.slice(1).every(v=>v===null)));
+ const noB={...t,rows:rows.map(r=>[r[0],r[1],0])},qb=worksheetTransferEstimate(noB,0,1,2,'hann',true,32,16);
+ assert.ok(qb.rows.every(r=>r[1]===null&&r[2]===0&&r[3]===0&&r.slice(4).every(v=>v===null)));
+});

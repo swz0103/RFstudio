@@ -193,6 +193,27 @@ with sync_playwright() as pw:
  for got,want in zip(rows[1:],expected):
   assert all(abs(float(g)-v)<max(1e-10,abs(v)*1e-8) for g,v in zip(got[:6],want)),(got,want)
  print('Cross spectrum and coherence preview/CSV measured-record parity PASS')
+ # Restore the original measured worksheet; exercise both H1/H2 output modes.
+ page.locator('#sourceManager .source-item').filter(has_text='wband-cross-spectrum.csv').click()
+ cross=page.locator('#sourceManager details').filter(has=page.locator('summary',has_text='互功率頻譜／相干性'));cross.locator('summary').click()
+ cross.get_by_label('互頻譜區段樣本數').fill('31');cross.get_by_label('互頻譜重疊樣本數').fill('15')
+ cross.get_by_role('button',name='預覽 H1/H2').click()
+ assert 'H1/H2 至少一項無定義 0/' in cross.inner_text() and cross.locator('svg').count()==1
+ cross.get_by_label('傳遞函數預覽指標').select_option('5')
+ cross.get_by_role('button',name='預覽 H1/H2').click()
+ assert cross.locator('svg').count()==1
+ cross.get_by_role('button',name='建立 H1/H2 工作表').click()
+ page.wait_for_function("document.querySelector('#status').textContent.includes('已建立傳遞函數估計工作表') && !document.querySelector('main > .bar').inert")
+ with page.expect_download() as e:page.locator('#sourceManager').get_by_role('button',name='下載原始檔').click()
+ rows=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))
+ expected=ref['cases'][0]['transferRows'];assert len(rows)==len(expected)+1 and len(rows[0])==10
+ for got,want in zip(rows[1:],expected):
+  for k,(g,v) in enumerate(zip(got,want)):
+   assert v is not None
+   delta=float(g)-v
+   if k in (5,9):delta=(delta+180)%360-180
+   assert abs(delta)<max(1e-8,abs(v)*1e-8),(k,g,v)
+ print('H1/H2 preview and CSV measured-record SciPy parity PASS')
  browser.close()
  print('Curve mask browser: exact classified spans and margin worksheet PASS')
 
