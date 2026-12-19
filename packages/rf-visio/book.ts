@@ -1,5 +1,6 @@
-import {Drawing} from "./drawing";
+import {Drawing,copySelection,pasteSelection,selectionAnchor,expandGroups,assertLockedUnchanged,type SelectionAnchor} from "./drawing";
 import {parseDrawing} from "./editor";
+import {refreshDynamicRoutes} from "./routing";
 export type DrawingPage={id:string;name:string;drawing:Drawing};
 export type DrawingBook={version:2;activePageId:string;pages:DrawingPage[]};
 export const MAX_PAGES=32,MAX_BOOK_BYTES=20_000_000;
@@ -51,4 +52,24 @@ export function pageExportName(index:number,name:string,extension:"svg"|"png"):s
  // Limit by Unicode code points; 48 four-byte characters fit ZIP's name limit.
  const stem=Array.from(clean).slice(0,48).join("").replace(/[. ]+$/g,"")||"page";
  return String(index+1).padStart(2,"0")+"-"+stem+"."+extension;
+}
+
+
+/** Transfer an entire selected subnetwork to another page as an independent
+ * candidate. All physical endpoint IDs within the copy are remapped; edges
+ * outside the source selection are deliberately omitted. Source immutable. */
+export function copyNetworkToPage(source:Drawing,destination:Drawing,ids:readonly string[],anchor:SelectionAnchor,target:{x:number;y:number},newId:()=>string){
+ if(source===destination||!ids.length||ids.some(id=>!source.shapes.some(s=>s.id===id&&!s.hidden))||![target.x,target.y].every(v=>Number.isFinite(v)&&Math.abs(v)<=1e6))throw Error('Select visible source objects, another page and valid coordinates');
+ const expanded=expandGroups(source,ids),set=new Set(expanded);
+ if(source.shapes.some(s=>set.has(s.id)&&s.hidden))throw Error('Show all selected group members before copying');
+ const clip=copySelection(source,expanded),from=selectionAnchor(source,expanded,anchor);
+ const originIds=new Set([...source.shapes.map(s=>s.id),...source.connectors.map(w=>w.id),...source.shapes.flatMap(s=>s.groupId?[s.groupId]:[])]);
+ const fresh=()=>{const id=newId();if(originIds.has(id))throw Error('Generated ID collides with source network');return id;};
+ const q=pasteSelection(destination,clip,fresh,target.x-from.x,target.y-from.y);
+ // Existing manual wires remain unchanged. Dynamic intents reroute in
+ // destination geometry, atomically refusing an impossible routing solution.
+ const drawing=refreshDynamicRoutes(q.drawing);assertLockedUnchanged(destination,drawing);
+ parseDrawing(JSON.stringify(drawing));
+ const externalCount=source.connectors.filter(w=>set.has(w.from.shapeId)!==set.has(w.to.shapeId)).length;
+ return {drawing,ids:q.ids,copiedWires:clip.connectors.length,omittedExternalWires:externalCount};
 }

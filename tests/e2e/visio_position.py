@@ -171,8 +171,28 @@ with sync_playwright() as pw:
  page.wait_for_function("Array.from(document.querySelectorAll('#rfVisioPanel [data-objects] input')).some(el=>el.value==='SA')")
  assert save()==reversed_doc
  print('RF Visio batch directed connectivity reversal, arrows, undo/redo and roundtrip PASS')
+ # Copy only a selected source network into an already existing destination.
+ source_page=panel.locator('[data-pagepick]').input_value()
+ panel.locator('[data-pageadd]').click();dest_page=panel.locator('[data-pagepick]').input_value()
+ panel.locator('[data-add]').click();dest_before=save()
+ panel.locator('[data-pagepick]').select_option(source_page);assert save()==reversed_doc
+ panel.locator('[data-all]').click();panel.locator('#visioCrossPageTarget').select_option(dest_page)
+ panel.locator('#visioCrossPageAnchor').select_option('top-left');panel.locator('#visioCrossPageX').fill('400');panel.locator('#visioCrossPageY').fill('180')
+ panel.locator('#visioCrossPageRun').click();assert panel.locator('[data-pagepick]').input_value()==dest_page
+ cross=save();assert len(cross['shapes'])==len(dest_before['shapes'])+len(reversed_doc['shapes'])
+ assert cross['shapes'][:len(dest_before['shapes'])]==dest_before['shapes']
+ copied=cross['shapes'][len(dest_before['shapes']):];assert min(s['x'] for s in copied)==400 and min(s['y'] for s in copied)==180
+ assert len(cross['connectors'])==len(reversed_doc['connectors']);source_ids={s['id'] for s in reversed_doc['shapes']};new_ids={s['id'] for s in copied}
+ assert not (source_ids&new_ids) and all(w['from']['shapeId'] in new_ids and w['to']['shapeId'] in new_ids for w in cross['connectors'])
+ panel.locator('[data-undo]').click();assert save()==dest_before
+ panel.locator('[data-redo]').click();assert save()==cross
+ panel.locator('[data-pagepick]').select_option(source_page);assert save()==reversed_doc
+ panel.locator('[data-pagepick]').select_option(dest_page);assert save()==cross
+ print('RF Visio precise cross-page subnetwork copy, destination undo/redo and unchanged source PASS')
+
 
 
  browser.close()
  print('RF Visio precise group placement + rectangular array + undo, redo and file roundtrip PASS')
+
 

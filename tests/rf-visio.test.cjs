@@ -1282,3 +1282,21 @@ test('transparent connector does not intercept visible connector and survives un
  assert.equal(hitWire(styleWire(n,'lower',{opacity:0}),p,2),null);
  assert.equal(hitWire(styleWire(n,'upper',{opacity:.1}),p,2),'upper');
 });
+
+
+test('cross-page subnetwork copy anchors rotated bounds, preserves internal geometry and independent destination history',()=>{
+ const {copyNetworkToPage,serializeDrawingBook,parseDrawingBook}=require('../build/packages/rf-visio/book.js'),{groupShapes,styleWire,selectionAnchor,setVisibility}=require('../build/packages/rf-visio/drawing.js'),{history,apply,undo,redo}=require('../build/packages/rf-visio/editor.js');
+ let source=emptyDrawing();for(const [id,x] of [['a',10],['b',100],['c',200]])source=addShape(source,{id,kind:'filter',x,y:20,width:40,height:20,label:id,...(id==='a'?{rotation:30,layer:'RF'}:{})});
+ source=connect(source,{id:'ab',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'},bends:[{x:70,y:30},{x:70,y:60}]});source=connect(source,{id:'bc',from:{shapeId:'b',portId:'out'},to:{shapeId:'c',portId:'in'}});source=styleWire(source,'ab',{stroke:'#123456',strokeWidth:4,endArrow:true});source=groupShapes(source,['a','b'],'g');
+ const dest=addShape(emptyDrawing(),{id:'a',kind:'filter',x:-300,y:-200,width:20,height:20,label:'target',locked:true}),before=JSON.stringify(source),targetBefore=JSON.stringify(dest);let n=0;
+ const anchor={x:320,y:140},from=selectionAnchor(source,['a'],'center'),q=copyNetworkToPage(source,dest,['a'],'center',anchor,()=> 'copy-'+(++n));
+ assert.equal(q.ids.length,2);assert.equal(q.copiedWires,1);assert.equal(q.omittedExternalWires,1);assert.equal(JSON.stringify(source),before);assert.equal(JSON.stringify(dest),targetBefore);
+ const actual=selectionAnchor(q.drawing,q.ids,'center');assert.ok(Math.abs(actual.x-anchor.x)<1e-10&&Math.abs(actual.y-anchor.y)<1e-10);
+ assert.deepEqual(q.drawing.shapes[0],dest.shapes[0]);const copied=q.drawing.shapes.slice(1);assert.equal(copied[0].groupId,copied[1].groupId);assert.notEqual(copied[0].groupId,'g');assert.equal(copied[0].layer,'RF');assert.equal(copied[0].rotation,30);
+ const w=q.drawing.connectors[0];assert.deepEqual(w.from,{shapeId:q.ids[0],portId:'out'});assert.deepEqual(w.to,{shapeId:q.ids[1],portId:'in'});assert.deepEqual(w.style,source.connectors[0].style);w.bends.forEach((p,i)=>{assert.ok(Math.abs(p.x-source.connectors[0].bends[i].x-(anchor.x-from.x))<1e-10);assert.ok(Math.abs(p.y-source.connectors[0].bends[i].y-(anchor.y-from.y))<1e-10);});
+ const h=history(dest),after=apply(h,q.drawing);assert.deepEqual(undo(after).present,dest);assert.deepEqual(redo(undo(after)).present,q.drawing);
+ const book={version:2,activePageId:'dest',pages:[{id:'source',name:'Source',drawing:source},{id:'dest',name:'Target',drawing:q.drawing}]},roundtrip=parseDrawingBook(serializeDrawingBook(book));assert.deepEqual(roundtrip,book);assert.equal(renderSvg(roundtrip.pages[1].drawing),renderSvg(q.drawing));
+ assert.throws(()=>copyNetworkToPage(source,dest,['a'],'center',anchor,()=> 'ab'),/collides/);
+ assert.throws(()=>copyNetworkToPage(setVisibility(source,['a'],false),dest,['a'],'center',anchor,()=> 'new'),/visible/);
+ assert.throws(()=>copyNetworkToPage(source,source,['a'],'center',anchor,()=> 'new'),/another page/);
+});
