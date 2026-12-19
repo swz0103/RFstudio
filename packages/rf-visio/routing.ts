@@ -57,7 +57,7 @@ function gridRoute(a:Point,b:Point,rects:Rect[],xs:Set<number>,ys:Set<number>,pe
 /** Explicit bounded orthogonal routing: fast two-bend path, then grid fallback. Non-endpoint
  * visible shapes use expanded bounds. Cardinally oriented endpoint bodies
  * also block traversal through their interior, but allow port boundary contact. No path is silently accepted on failure. */
-export function obstacleAvoidingBends(d:Drawing,w:Connector,clearance=12,avoidWires=false,sharpOutput=w.autoRouteClearance!==undefined,terminalGuards:readonly {point:Point;gap:number}[]=[]):Point[]{
+export function obstacleAvoidingBends(d:Drawing,w:Connector,clearance=12,avoidWires=false,sharpOutput=w.autoRouteClearance!==undefined,terminalGuards:readonly {point:Point;gap:number}[]=[],batchClearances:ReadonlyMap<string,number>=new Map()):Point[]{
  if(!Number.isFinite(clearance)||clearance<0||clearance>1000)throw Error("Invalid routing clearance");
  const a=portPosition(d,w.from),b=portPosition(d,w.to);
  const rects=d.shapes.filter(s=>!s.hidden&&s.id!==w.from.shapeId&&s.id!==w.to.shapeId).map(s=>{
@@ -73,7 +73,7 @@ export function obstacleAvoidingBends(d:Drawing,w:Connector,clearance=12,avoidWi
   const endpoint=(e:Connector['from'])=>JSON.stringify([e.shapeId,e.portId]),terminals=new Set([endpoint(w.from),endpoint(w.to)]);
   for(const other of d.connectors){
    if(other.id===w.id||(other.style?.opacity??1)===0||!visible.has(other.from.shapeId)||!visible.has(other.to.shapeId)||[other.from,other.to].some(e=>terminals.has(endpoint(e))))continue;
-   const points=wirePoints(d,other),gap=Math.max(1,clearance,other.autoRouteAvoidWires?other.autoRouteClearance??0:0)+(other.style?.strokeWidth??2)/2+(w.style?.strokeWidth??2)/2+(sharpOutput?0:w.style?.cornerRadius??0);
+   const points=wirePoints(d,other),gap=Math.max(1,clearance,other.autoRouteAvoidWires?other.autoRouteClearance??0:0,batchClearances.get(other.id)??0)+(other.style?.strokeWidth??2)/2+(w.style?.strokeWidth??2)/2+(sharpOutput?0:w.style?.cornerRadius??0);
    for(let i=1;i<points.length;i++){
     const p=points[i-1],q=points[i];if(p.x===q.x&&p.y===q.y)continue;
     rects.push({left:Math.min(p.x,q.x)-gap,right:Math.max(p.x,q.x)+gap,top:Math.min(p.y,q.y)-gap,bottom:Math.max(p.y,q.y)+gap});
@@ -149,7 +149,7 @@ function applyRouteIntent(d:Drawing,w:Connector,bends:Point[],intent:RouteIntent
 function stageWireAvoidance(d:Drawing,intents:readonly RouteIntent[]):Drawing{
  if(!intents.length)return d;
  const attempt=(order:readonly RouteIntent[])=>{
-  let staged=d;const pending=new Set(order.map(v=>v.id));
+  let staged=d;const pending=new Set(order.map(v=>v.id)),batchClearances=new Map<string,number>();
   for(const intent of order){
    const w=staged.connectors.find(c=>c.id===intent.id)!;
    pending.delete(w.id);
@@ -164,11 +164,12 @@ function stageWireAvoidance(d:Drawing,intents:readonly RouteIntent[]):Drawing{
     if((other.style?.opacity??1)===0||!visible.has(other.from.shapeId)||!visible.has(other.to.shapeId))return [];
     const key=(e:Connector['from'])=>JSON.stringify([e.shapeId,e.portId]);
     if([other.from,other.to].some(e=>[w.from,w.to].some(t=>key(t)===key(e))))return [];
-    const gap=Math.max(1,intent.clearance,v.clearance)+(other.style?.strokeWidth??2)/2+(w.style?.strokeWidth??2)/2+(intent.dynamic?0:w.style?.cornerRadius??0);
+    const gap=Math.max(1,intent.clearance,v.clearance)+(other.style?.strokeWidth??2)/2+(w.style?.strokeWidth??2)/2+(intent.dynamic?0:w.style?.cornerRadius??0)+(v.dynamic?0:other.style?.cornerRadius??0);
     return [other.from,other.to].map(e=>({point:portPosition(staged,e),gap}));
    });
-   const bends=validateBends(obstacleAvoidingBends(obstacles,w,intent.clearance,true,intent.dynamic,terminalGuards));
+   const bends=validateBends(obstacleAvoidingBends(obstacles,w,intent.clearance,true,intent.dynamic,terminalGuards,batchClearances));
    staged=applyRouteIntent(staged,w,bends,intent);
+   batchClearances.set(w.id,intent.clearance);
   }return staged;
  };
  // Preserve document, reverse and clearance-priority order semantics.
