@@ -138,3 +138,17 @@ test('multi-column full-record FFT matches independent SciPy complex rfft and pe
   assert.throws(()=>worksheetSpectrumMany({...t,rows:t.rows.map((r,i)=>i===2?[r[0],r[1],null]:r)},0,[1,2],c.window,c.demean),/缺漏/);
  }
 });
+
+test('multi-channel peaks and physical GHz half-prominence widths agree with SciPy on original measured W-band knots',()=>{
+ const {worksheetPeaksMany}=require('../build/packages/app/worksheet-spectrum.js'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+ const ref=require('./fixtures/worksheet-cross-spectrum-reference.json'),raw=fs.readFileSync(path.join(__dirname,'fixtures',ref.source));
+ assert.equal(crypto.createHash('sha256').update(raw).digest('hex'),ref.sha256);
+ const rows=raw.toString().split(/\r?\n/).filter(l=>/^\s*\d/.test(l)).slice(0,ref.recordCount).map(l=>{const r=l.trim().split(/\s+/).map(Number);return [r[0],r[1],r[3]];});
+ const t={columns:['GHz','ReS11','ReS21'],rows},before=JSON.stringify(t),c=ref.peakCase,q=worksheetPeaksMany(t,0,[1,2],c.prominence);
+ assert.equal(q.columns.length,12);assert.equal(new Set(q.columns).size,12);assert.equal(q.totalPeaks,c.channels.reduce((a,b)=>a+b.length,0));
+ for(let i=0;i<2;i++){assert.equal(q.channels[i].result.rows.length,c.channels[i].length);c.channels[i].forEach((r,k)=>r.forEach((v,j)=>near(q.rows[k][6*i+j],v,1e-10)));for(let k=c.channels[i].length;k<q.rows.length;k++)assert.deepEqual(q.rows[k].slice(6*i,6*i+6),Array(6).fill(null));}
+ assert.equal(JSON.stringify(t),before);const reverse=worksheetPeaksMany({...t,columns:['GHz','dup','dup']},0,[2,1],.1);assert.equal(new Set(reverse.columns).size,12);assert.deepEqual(reverse.rows[0].slice(0,6),q.rows[0].slice(6));
+ assert.throws(()=>worksheetPeaksMany({...t,rows:t.rows.map((r,i)=>i===5?[r[0],r[1],null]:r)},0,[1,2],.1),/完整/);
+ assert.throws(()=>worksheetPeaksMany(t,0,[1,1],.1),/不同/);
+ const empty=worksheetPeaksMany({...t,rows:t.rows.map(r=>[r[0],r[1],0])},0,[1,2],.1);assert.ok(empty.rows.length>0);assert.ok(empty.rows.every(r=>r.slice(6).every(v=>v===null)));
+});
