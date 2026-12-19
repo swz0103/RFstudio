@@ -1,7 +1,7 @@
 """UI roundtrip for RF drawing exact coordinates and array duplication."""
 import json,os
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
 root=Path(__file__).resolve().parents[2]
 with sync_playwright() as pw:
  browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM') or None)
@@ -12,8 +12,21 @@ with sync_playwright() as pw:
  panel.get_by_label('RF 元件',exact=True).select_option('amplifier')
  panel.locator('[data-add]').click();panel.locator('[data-add]').click();panel.locator('[data-all]').click();panel.locator('[data-group]').click()
  def save():
-  with page.expect_download() as event:panel.locator('[data-save]').click()
-  return json.loads(Path(event.value.path()).read_text())
+  fallback=page.locator('#downloadFallbackLink')
+  old=fallback.get_attribute('href')
+  try:
+   with page.expect_download(timeout=5000) as event:panel.locator('[data-save]').click()
+   downloaded=event.value
+  except PlaywrightTimeoutError:
+   # Chromium may throttle repeated programmatic downloads. Exercise the
+   # existing visible, user-activated fallback, never read a stale file.
+   assert fallback.is_visible() and fallback.get_attribute('href')!=old
+   assert fallback.get_attribute('download')=='drawing.rfdiagram'
+   with page.expect_download(timeout=30000) as event:fallback.click()
+   downloaded=event.value
+  data=json.loads(Path(downloaded.path()).read_text())
+  page.locator('#downloadFallbackClose').click()
+  return data
  before=save();assert len(before['shapes'])==2
  panel.get_by_label('位置基準點').select_option('center')
  panel.get_by_role('button',name='讀取目前位置').click()
