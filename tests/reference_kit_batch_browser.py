@@ -197,7 +197,7 @@ with tempfile.TemporaryDirectory() as tmp:
   c={r['model']:r for r in report['candidates']};assert set(c)=={'matched-lossless','uniform-lossy','two-section'}
   assert report['selected_model']==min(c,key=lambda k:c[k]['training_max']) and report['physical_qualification']=='NOT_ESTABLISHED'
   for k,r in c.items():
-   model=np.asarray(r['modeled_ri']);err=abs(model[...,0]+1j*model[...,1]-obs)
+   response=np.asarray(r['modeled_ri']);err=abs(response[...,0]+1j*response[...,1]-obs)
    assert abs(err[train].max()-r['training_max'])<1e-12 and abs(err[~train].max()-r['holdout_max'])<1e-12
    assert r['independent_solver_max_delta']<=1e-10 and r['numerical_gate']==(r['maxError']<=.01)
    assert r['maxError']+1e-12>=max(r['unavoidable_training_floor'],r['unavoidable_holdout_floor'])
