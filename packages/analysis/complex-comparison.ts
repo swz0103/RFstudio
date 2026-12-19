@@ -31,3 +31,34 @@ export function complexMatchComparison(a:NetworkView,b:NetworkView,row:number,co
  const complete=valid===rows.length&&a.freqHz.at(0)!<=loHz&&b.freqHz.at(0)!<=loHz&&a.freqHz.at(-1)!>=hiHz&&b.freqHz.at(-1)!>=hiHz;
  return {rows,valid,passed,complete,coverage:valid/rows.length,verdict:!complete?'INCOMPLETE':passed===valid?'PASS':'FAIL',maxComplex:valid?maxComplex:null,maxAmplitudeDb:valid?maxAmplitudeDb:null,maxPhaseDeg:valid?maxPhaseDeg:null,rmsComplex:valid?rmsComplex:null,referenceOhms:z};
 }
+
+/** All ij elements of the same two original measured networks. Each element
+ * retains its own pointwise verdict and CSV evidence. The aggregate plot
+ * refuses an incomplete knot instead of disguising missing elements as a
+ * lower matrix error. A confirmed exceedance is tracked even when coverage
+ * is insufficient to assert a complete verdict. */
+export function complexMatrixMatchComparison(a:NetworkView,b:NetworkView,loHz:number,hiHz:number,limits:Limits){
+ const z=validate(a);
+ if(validate(b)!==z||a.ports!==b.ports||!a.sourceId||!b.sourceId||a.sourceId===b.sourceId)throw Error('Require distinct sources with same port count and reference impedance');
+ const elements=a.ports*a.ports;
+ if(elements>256||elements*(a.freqHz.length+b.freqHz.length)>1000000)throw Error('Full matrix comparison exceeds 256 elements or 1,000,000 input element-samples; use single-element comparison');
+ const comparisons=Array.from({length:elements},(_,i)=>{
+  const row=Math.floor(i/a.ports),col=i%a.ports;
+  return {row,col,...complexMatchComparison(a,b,row,col,loHz,hiHz,limits)};
+ });
+ const knots=comparisons[0].rows.map((point,i)=>{
+  let valid=0,passed=0,maxComplex=0,maxAmplitudeDb=0,maxPhaseDeg=0;
+  for(const q of comparisons){
+   const r=q.rows[i];
+   if(r.frequencyHz!==point.frequencyHz)throw Error('Inconsistent original frequency union');
+   if(r.status==='fail'||r.status==='pass'){
+    valid++;if(r.status==='pass')passed++;
+    maxComplex=Math.max(maxComplex,r.complexDelta!);maxAmplitudeDb=Math.max(maxAmplitudeDb,Math.abs(r.amplitudeDeltaDb!));maxPhaseDeg=Math.max(maxPhaseDeg,Math.abs(r.phaseDeltaDeg!));
+   }
+  }
+  const complete=valid===elements;
+  return {frequencyHz:point.frequencyHz,valid,passed,failed:valid-passed,complete,maxComplex:complete?maxComplex:null,maxAmplitudeDb:complete?maxAmplitudeDb:null,maxPhaseDeg:complete?maxPhaseDeg:null};
+ });
+ const valid=comparisons.reduce((sum,q)=>sum+q.valid,0),passed=comparisons.reduce((sum,q)=>sum+q.passed,0),complete=comparisons.every(q=>q.complete);
+ return {comparisons,knots,ports:a.ports,elements,referenceOhms:z,complete,valid,passed,failed:valid-passed,total:elements*knots.length,coverage:valid/(elements*knots.length),verdict:!complete?'INCOMPLETE':valid===passed?'PASS':'FAIL'};
+}
