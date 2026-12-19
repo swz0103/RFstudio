@@ -309,7 +309,8 @@
         "SciPy CSD convention conjugate(A) times B and magnitude-squared coherence from paired mean Welch periodograms",
         "H1=Pab/Paa and H2=Pbb/conj(Pab), direct complex spectral ratios; undefined ratios and logarithms masked",
         "Linear signed-lag correlation conj(FFT(A)) times FFT(B); SciPy direct correlation of measured records; full-record energy normalization",
-        "Independent SciPy find_peaks and peak_widths on measured W-band traces, interpolated back onto exact original GHz knots; each Y has independent peak ranks"
+        "Independent SciPy find_peaks and peak_widths on measured W-band traces, interpolated back onto exact original GHz knots; each Y has independent peak ranks",
+        "Multi-channel shared reorthogonalized local QR checked against independent SciPy LAPACK GELSD on measured W-band physical GHz knots"
       ],
       "evidence": [
         "tests/worksheet-spectrum.test.cjs",

@@ -250,20 +250,36 @@ export function worksheetPeaksMany(t:DatasetView,x:number,ys:readonly number[],m
  * Shift the full odd window at boundaries (no invented padding).
  * Uneven increasing X is supported. Preserve source, reject missing values.
  */
-export function worksheetSmooth(t:DatasetView,x:number,y:number,window:number){
- const n=t.rows.length;if(!Number.isInteger(window)||window<5||window%2===0||window>101||window>n||n*window>10_000_000)throw Error('視窗須為 5–101 的奇數，且不超過資料長度或運算容量');
- if(x===y||![x,y].every(i=>Number.isInteger(i)&&i>=0&&i<t.columns.length))throw Error('無效欄位');
- const xs=t.rows.map(r=>r[x]),ys=t.rows.map(r=>r[y]);
- if(xs.some((v,i)=>v===null||!Number.isFinite(v)||i>0&&!(v!>xs[i-1]!))||ys.some(v=>v===null||!Number.isFinite(v)))throw Error('平滑需要完整有限資料及嚴格遞增 X');
+export function worksheetSmoothMany(t:DatasetView,x:number,ys:readonly number[],window:number){
+ const n=t.rows.length;
+ if(!Number.isInteger(window)||window<5||window%2===0||window>101||window>n||n*window>10_000_000)throw Error('視窗須為 5–101 的奇數，且不超過資料長度或運算容量');
+ if(ys.length<1||ys.length>8||new Set(ys).size!==ys.length||ys.includes(x)||![x,...ys].every(i=>Number.isSafeInteger(i)&&i>=0&&i<t.columns.length))throw Error('請選擇 1–8 個不同 Y 欄且不得包含 X 欄');
+ if(n*window*ys.length>20_000_000||n*ys.length>524288)throw Error('多欄平滑運算容量超限');
+ const xs=t.rows.map(r=>r[x]),channels=ys.map(y=>t.rows.map(r=>r[y]));
+ if(xs.some((v,i)=>v==null||!Number.isFinite(v)||i>0&&!(v!>xs[i-1]!))||channels.some(a=>a.some(v=>v==null||!Number.isFinite(v))))throw Error('平滑需要完整有限資料及嚴格遞增 X');
  const rows:number[][]=[];
- for(let i=0;i<n;i++){const start=Math.max(0,Math.min(n-window,i-Math.floor(window/2))),center=xs[i]!,scale=Math.max(Math.abs(xs[start]!-center),Math.abs(xs[start+window-1]!-center));if(!(scale>0)||!Number.isFinite(scale))throw Error('無效 X 尺度');
- // Modified Gram-Schmidt on the scaled columns 1,u,u², with reorthogonalization.
- const cols=[new Float64Array(window).fill(1),Float64Array.from({length:window},(_,j)=>(xs[start+j]!-center)/scale),new Float64Array(window)];for(let j=0;j<window;j++)cols[2][j]=cols[1][j]**2;
- const dot=(a:Float64Array,b:Float64Array)=>a.reduce((s,v,j)=>s+v*b[j],0),R=Array.from({length:3},()=>[0,0,0]),Q:Float64Array[]=[];
- for(let k=0;k<3;k++){const a=cols[k];for(let pass=0;pass<2;pass++)for(let j=0;j<k;j++){const v=dot(Q[j],a);R[j][k]+=v;for(let m=0;m<window;m++)a[m]-=v*Q[j][m];}const norm=Math.sqrt(dot(a,a));if(!(norm>1e-10))throw Error('局部多項式秩不足');R[k][k]=norm;Q.push(a.map(v=>v/norm));}
- const base=ys[i]!,v=Float64Array.from({length:window},(_,j)=>ys[start+j]!-base),beta=[0,0,0];for(let k=2;k>=0;k--){let b=dot(Q[k],v);for(let j=k+1;j<3;j++)b-=R[k][j]*beta[j];beta[k]=b/R[k][k];}
- const fitted=base+beta[0],first=beta[1]/scale,second=(2*beta[2]/scale)/scale;if(![fitted,first,second,base-fitted].every(Number.isFinite))throw Error('平滑或微分結果超出數值範圍');rows.push([center,base,fitted,base-fitted,first,second]);}
- return {columns:[t.columns[x],t.columns[y],t.columns[y]+' 平滑 (二次, '+window+')','殘差',t.columns[y]+' 一階微分 / '+t.columns[x],t.columns[y]+' 二階微分 / '+t.columns[x]+'²'],rows,missing:0};
+ for(let i=0;i<n;i++){
+  const start=Math.max(0,Math.min(n-window,i-Math.floor(window/2))),center=xs[i]!,scale=Math.max(Math.abs(xs[start]!-center),Math.abs(xs[start+window-1]!-center));if(!(scale>0)||!Number.isFinite(scale))throw Error('無效 X 尺度');
+  // Shared QR factorization of the original X window, reused by all channels.
+  const cols=[new Float64Array(window).fill(1),Float64Array.from({length:window},(_,j)=>(xs[start+j]!-center)/scale),new Float64Array(window)];for(let j=0;j<window;j++)cols[2][j]=cols[1][j]**2;
+  const dot=(a:Float64Array,b:Float64Array)=>a.reduce((s,v,j)=>s+v*b[j],0),R=Array.from({length:3},()=>[0,0,0]),Q:Float64Array[]=[];
+  for(let k=0;k<3;k++){const a=cols[k];for(let pass=0;pass<2;pass++)for(let j=0;j<k;j++){const v=dot(Q[j],a);R[j][k]+=v;for(let m=0;m<window;m++)a[m]-=v*Q[j][m];}const norm=Math.sqrt(dot(a,a));if(!(norm>1e-10))throw Error('局部多項式秩不足');R[k][k]=norm;Q.push(a.map(v=>v/norm));}
+  const r=[center];
+  for(const values of channels){
+   const base=values[i]!,v=Float64Array.from({length:window},(_,j)=>values[start+j]!-base),beta=[0,0,0];for(let k=2;k>=0;k--){let b=dot(Q[k],v);for(let j=k+1;j<3;j++)b-=R[k][j]*beta[j];beta[k]=b/R[k][k];}
+   const fitted=base+beta[0],first=beta[1]/scale,second=(2*beta[2]/scale)/scale;if(![fitted,first,second,base-fitted].every(Number.isFinite))throw Error('平滑或微分結果超出數值範圍');r.push(base,fitted,base-fitted,first,second);
+  }
+  rows.push(r);
+ }
+ const columns=[t.columns[x],...ys.flatMap(y=>{
+  const name=t.columns[y],tag=ys.length>1?name+' [欄 '+(y+1)+']':name;
+  return [tag,tag+' 平滑 (二次, '+window+')',ys.length===1?'殘差':tag+' 殘差',tag+' 一階微分 / '+t.columns[x],tag+' 二階微分 / '+t.columns[x]+'²'];
+ })];
+ // For multi-channel outputs avoid ambiguity even with duplicate user labels.
+ if(new Set(columns).size!==columns.length&&ys.length>1)throw Error('輸出欄名衝突；請重新命名 X 欄');
+ return {columns,rows,missing:0,channelColumns:[...ys]};
 }
-
-
+/** Backward-compatible single-channel result. */
+export function worksheetSmooth(t:DatasetView,x:number,y:number,window:number){
+ const {channelColumns,...result}=worksheetSmoothMany(t,x,[y],window);return result;
+}

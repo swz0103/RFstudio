@@ -152,3 +152,15 @@ test('multi-channel peaks and physical GHz half-prominence widths agree with Sci
  assert.throws(()=>worksheetPeaksMany(t,0,[1,1],.1),/不同/);
  const empty=worksheetPeaksMany({...t,rows:t.rows.map(r=>[r[0],r[1],0])},0,[1,2],.1);assert.ok(empty.rows.length>0);assert.ok(empty.rows.every(r=>r.slice(6).every(v=>v===null)));
 });
+
+test('multi-column shared local QR agrees with SciPy LAPACK on original W-band GHz knots',()=>{
+ const {worksheetSmoothMany,worksheetSmooth}=require('../build/packages/app/worksheet-spectrum.js'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+ const ref=require('./fixtures/worksheet-cross-spectrum-reference.json'),raw=fs.readFileSync(path.join(__dirname,'fixtures',ref.source));assert.equal(crypto.createHash('sha256').update(raw).digest('hex'),ref.sha256);
+ const rows=raw.toString().split(/\r?\n/).filter(l=>/^\s*\d/.test(l)).slice(0,ref.recordCount).map(l=>{const a=l.trim().split(/\s+/).map(Number);return [a[0],a[1],a[3]];});
+ const t={columns:['GHz','ReS11','ReS21'],rows},before=JSON.stringify(t),c=ref.smoothCase,q=worksheetSmoothMany(t,0,[1,2],c.window);
+ assert.equal(q.columns.length,11);assert.equal(new Set(q.columns).size,11);assert.equal(q.rows.length,c.rows.length);assert.deepEqual(q.channelColumns,[1,2]);q.rows.forEach((r,i)=>r.forEach((v,k)=>near(v,c.rows[i][k],Math.max(1e-9,Math.abs(c.rows[i][k])*1e-10))));
+ assert.equal(JSON.stringify(t),before);for(let j=0;j<2;j++){const single=worksheetSmooth(t,0,j+1,c.window);assert.deepEqual(single.rows,q.rows.map(r=>[r[0],...r.slice(1+j*5,6+j*5)]));}
+ const reverse=worksheetSmoothMany({...t,columns:['GHz','dup','dup']},0,[2,1],c.window);assert.equal(new Set(reverse.columns).size,11);assert.deepEqual(reverse.rows[0].slice(1,6),q.rows[0].slice(6));
+ assert.throws(()=>worksheetSmoothMany({...t,rows:t.rows.map((r,i)=>i===4?[r[0],r[1],null]:r)},0,[1,2],c.window),/完整/);
+ assert.throws(()=>worksheetSmoothMany(t,0,[1,1],c.window),/不同/);
+});
