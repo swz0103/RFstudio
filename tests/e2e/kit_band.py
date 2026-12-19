@@ -90,6 +90,17 @@ with sync_playwright() as pw:
     assert [r['model'] for r in rows]==['初始模型','手動模型','模型 1','模型 2']
     assert all(r['physical_qualification']=='NOT_ESTABLISHED' for r in rows)
     assert rows[2]['Offset Delay']=='25' and rows[3]['Offset Delay']=='35'
+    # Fixed saved candidates use the same repeat set. Sparse coverage prevents ranking.
+    page.locator('#kitRepeatSources').select_option([ids[1],ids[2]])
+    page.locator('#kitRepeatCompareModels').click()
+    assert '暫不排名' in page.locator('#kitRepeatOutput').inner_text()
+    with page.expect_download() as compared:page.get_by_role('button',name='匯出候選重測比較 CSV').click()
+    repeat_rows=list(csv.DictReader(Path(compared.value.path()).read_text(encoding='utf-8').splitlines()))
+    assert len(repeat_rows)==8 and all(r['qualification']=='NOT_ESTABLISHED' for r in repeat_rows)
+    assert {r['model'] for r in repeat_rows}=={'初始模型','目前手動模型','保留模型 1','保留模型 2'}
+    page.locator('#kitRepeatSources').select_option([ids[1]])
+    page.locator('#kitRepeatCompareModels').click()
+    assert '同批重測數值排名' in page.locator('#kitRepeatOutput').inner_text()
     page.get_by_role('button',name='清除疊圖',exact=True).click()
     assert '模型 1' not in page.locator('#kitPlot').inner_html()
     assert candidates.locator('tbody tr').count()==2

@@ -14,3 +14,13 @@ test('batch repeat verification preserves failed and refused references without 
  assert.throws(()=>verifyKitMeasurements(model,'fit',[fit],.01,'evidence'),/Distinct/);
  assert.throws(()=>verifyKitMeasurements(model,'fit',[a],NaN,'evidence'),/tolerance/);
 });
+
+test('candidate repeat ranking uses shared grid and withholds rank on incomplete evidence (software contract)',()=>{
+ const {compareKitRepeatModels}=require('../build/packages/calibration/kit-fit.js');
+ const net=(sourceId,grid)=>({sourceId,ports:1,waveDef:'power',z0:[{re:50,im:0}],freqHz:Float64Array.from(grid),data:new Float64Array(grid.length*2),mask:new Uint8Array(grid.length).fill(1)});
+ const grid=[1,2,3,4,5,6],raw=net('fit',grid),make=r=>evaluateKitModel(raw,'load',{delayPs:0,lossGohmPerS:0,offsetZ0:50},{loadRealOhm:r,loadImagOhm:0},1,6,.01),a=make(50),b=make(60),models=[{id:'b',fit:b},{id:'a',fit:a}];
+ const reference=net('ref',grid),sparse=net('sparse',[1,2,4,6]),q=compareKitRepeatModels(models,'fit',[reference],.01,'contract');
+ assert.deepEqual(q.ranking,['a','b']);assert.equal(q.results[0].batch.accepted,false);assert.equal(q.results[1].batch.accepted,true);
+ assert.equal(q.qualification,'NOT_ESTABLISHED');assert.deepEqual(compareKitRepeatModels(models,'fit',[reference,sparse],.01,'contract').ranking,[]);
+ assert.throws(()=>compareKitRepeatModels([models[0],{id:'wrong',fit:{...a,referenceZ0:75}}],'fit',[reference],.01,'contract'),/share original/);
+});
