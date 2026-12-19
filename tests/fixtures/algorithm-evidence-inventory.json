@@ -305,13 +305,13 @@
       "basis": [
         "Cooley-Tukey radix-2 FFT and Bluestein chirp convolution",
         "SciPy FFT and periodogram conventions; periodic Hann coherent gain and window energy normalization",
-        "Welch averaged modified periodograms, independent segment mean removal and explicit overlap"
+        "Welch averaged modified periodograms, independent segment mean removal, explicit overlap and SciPy median bias correction"
       ],
       "evidence": [
         "tests/worksheet-spectrum.test.cjs"
       ],
       "status": "independent SciPy numerical comparison using NIST Misra1a observed records; not RF physical qualification",
-      "gap": "Welch mean and single periodogram supported; physical time series needs known sample units. No confidence interval or median averaging."
+      "gap": "Welch mean, bias-corrected median and single periodogram supported; physical time series needs known sample units. No confidence intervals."
     },
     {
       "family": "complex-sample-comparison",
@@ -330,3 +330,4 @@
     }
   ]
 }
+
