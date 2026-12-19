@@ -1,5 +1,6 @@
 import type {DatasetView} from '../model/dataset';
 export type SpectrumWindow='rectangular'|'hann';
+export type WelchAverage='mean'|'median';
 /** In-place radix-2 DFT, inverse normalized by N. */
 function radix2(re:Float64Array,im:Float64Array,inverse=false){
  const n=re.length;
@@ -54,17 +55,22 @@ export function worksheetSpectrum(t:DatasetView,x:number,y:number,window:Spectru
  return {columns:['Frequency (1 / '+t.columns[x]+')','DFT real ['+t.columns[y]+']','DFT imag ['+t.columns[y]+']','Peak amplitude ['+t.columns[y]+']','Phase (deg)','PSD ['+t.columns[y]+'² / (1 / '+t.columns[x]+')]'],rows,missing:0,count:n,spacing:dt,resolution,coherentGain:weight/n,enbw:energy/(weight*weight*dt)};
 }
 
-/** Welch mean of one-sided periodograms; complete segments only, no padding.
+/** Welch mean or bias-corrected median of one-sided periodograms; complete segments only, no padding.
  * Detrend each segment independently; same FFT and window-energy convention
- * as worksheetSpectrum. Reference scipy.signal.welch, average='mean'. */
-export function worksheetWelch(t:DatasetView,x:number,y:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number){
+ * as worksheetSpectrum. Reference scipy.signal.welch, average='mean' or 'median'. */
+export function worksheetWelch(t:DatasetView,x:number,y:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number,average:WelchAverage='mean'){
+ if(average!=='mean'&&average!=='median')throw Error('無效 Welch 平均方式');
  const n=t.rows.length;if(!Number.isSafeInteger(length)||!Number.isSafeInteger(overlap)||length<2||length>n||overlap<0||overlap>=length)throw Error('無效區段長度或重疊點數');
  const checked=worksheetSpectrum(t,x,y,window,false),step=length-overlap,segments=1+Math.floor((n-length)/step);
  if(segments*length>2_000_000)throw Error('Welch 分段運算容量超限');
- const bins=Math.floor(length/2)+1,mean=new Float64Array(bins);let enbw=0,resolution=0;
- for(let i=0;i<segments;i++){const start=i*step,q=worksheetSpectrum({...t,rows:t.rows.slice(start,start+length)},x,y,window,demean);enbw=q.enbw;resolution=1/(length*checked.spacing);for(let k=0;k<bins;k++){const p=q.rows[k][5]!;mean[k]+=(p-mean[k])/(i+1);}}
+ const bins=Math.floor(length/2)+1,mean=new Float64Array(bins),samples=average==='median'?Array.from({length:bins},()=>new Float64Array(segments)):undefined;let enbw=0,resolution=0;
+ for(let i=0;i<segments;i++){const start=i*step,q=worksheetSpectrum({...t,rows:t.rows.slice(start,start+length)},x,y,window,demean);enbw=q.enbw;resolution=1/(length*checked.spacing);for(let k=0;k<bins;k++){const p=q.rows[k][5]!;if(samples)samples[k][i]=p;else mean[k]+=(p-mean[k])/(i+1);}}
+ let medianBias=1;
+ if(samples){for(let i=1;i<=Math.floor((segments-1)/2);i++)medianBias+=1/(2*i+1)-1/(2*i);
+  for(let k=0;k<bins;k++){const values=samples[k].sort(),mid=Math.floor(segments/2);mean[k]=(segments%2?values[mid]:values[mid-1]/2+values[mid]/2)/medianBias;}
+ }
  const rows=Array.from(mean,(v,k)=>[k*resolution,v]);if(rows.some(r=>r.some(v=>!Number.isFinite(v))))throw Error('Welch 結果超出可表示範圍');
- return {columns:[checked.columns[0],checked.columns[5]],rows,missing:0,count:n,segments,length,overlap,unusedTail:n-((segments-1)*step+length),resolution,enbw};
+ return {columns:[checked.columns[0],checked.columns[5]],rows,missing:0,count:n,segments,length,overlap,average,medianBias,unusedTail:n-((segments-1)*step+length),resolution,enbw};
 }
 
 /** Local maxima with SciPy-compatible flat-top midpoint and prominence.
@@ -114,3 +120,4 @@ export function worksheetSmooth(t:DatasetView,x:number,y:number,window:number){
  const fitted=base+beta[0],first=beta[1]/scale,second=(2*beta[2]/scale)/scale;if(![fitted,first,second,base-fitted].every(Number.isFinite))throw Error('平滑或微分結果超出數值範圍');rows.push([center,base,fitted,base-fitted,first,second]);}
  return {columns:[t.columns[x],t.columns[y],t.columns[y]+' 平滑 (二次, '+window+')','殘差',t.columns[y]+' 一階微分 / '+t.columns[x],t.columns[y]+' 二階微分 / '+t.columns[x]+'²'],rows,missing:0};
 }
+
