@@ -244,6 +244,23 @@ with sync_playwright() as pw:
    if k in (4,9):delta=(delta+180)%360-180
    assert abs(delta)<max(1e-8,abs(v)*1e-8),(k,g,v)
  print('Multi-column FFT preview/CSV independent SciPy measured-record parity PASS')
+ # Measured physical X knots, not record-index or synthetic time data.
+ data='GHz,reS11,reS21\n'+'\n'.join(f'{r[0]},{r[1]},{r[3]}' for r in measured)+'\n'
+ page.locator('#file').set_input_files(dict(name='wband-peaks-ghz.csv',mimeType='text/csv',buffer=data.encode()))
+ page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+ p=page.locator('#sourceManager details').filter(has=page.locator('summary',has_text='峰值分析'));p.locator('summary').click()
+ p.get_by_label('峰值 Y 欄').select_option(['1','2']);p.get_by_label('最小突出度').fill('0.1')
+ p.get_by_role('button',name='分析峰值',exact=True).click();assert '2 欄' in p.inner_text() and p.locator('table').count()==2
+ p.get_by_role('button',name='建立峰值結果工作表').click()
+ page.wait_for_function("(document.querySelector('#status').textContent.includes('已建立峰值結果工作表') || document.querySelector('#status').textContent.includes('匯入失敗')) && !document.querySelector('main > .bar').inert")
+ assert '已建立峰值結果工作表' in page.locator('#status').inner_text(),page.locator('#status').inner_text()
+ with page.expect_download() as e:page.locator('#sourceManager').get_by_role('button',name='下載原始檔').click()
+ rows=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))));expected=ref['peakCase']['channels']
+ assert len(rows)==1+max(map(len,expected)) and len(rows[0])==12
+ for i,ch in enumerate(expected):
+  for k,row in enumerate(ch):assert all(abs(float(g)-v)<1e-10 for g,v in zip(rows[k+1][6*i:6*i+6],row))
+  for k in range(len(ch),len(rows)-1):assert rows[k+1][6*i:6*i+6]==['']*6
+ print('Multi-channel measured GHz peak widths and CSV SciPy parity PASS')
  browser.close()
  print('Curve mask browser: exact classified spans and margin worksheet PASS')
 

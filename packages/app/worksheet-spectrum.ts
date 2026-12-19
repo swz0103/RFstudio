@@ -232,6 +232,20 @@ export function worksheetPeaks(t:DatasetView,x:number,y:number,minProminence=0){
  return {columns:[t.columns[x],t.columns[y],'Prominence','Half-prominence width','Left X','Right X'],rows,missing:0};
 }
 
+/** Each selected trace has its own extrema and peak count. Results are
+ * aligned by peak ordinal, NOT by X; missing ranks are blank, never zero.
+ * Widths are interpolated in the original X unit (including uneven X). */
+export function worksheetPeaksMany(t:DatasetView,x:number,ys:readonly number[],minProminence=0){
+ if(ys.length<1||ys.length>8||new Set(ys).size!==ys.length||ys.includes(x))throw Error('請選擇 1–8 個不同 Y 欄且不得包含 X 欄');
+ if(t.rows.length*ys.length>524288)throw Error('多欄峰值分析容量超限');
+ const channels=ys.map(y=>({column:y,name:t.columns[y],result:worksheetPeaks(t,x,y,minProminence)}));
+ const count=Math.max(...channels.map(c=>c.result.rows.length));
+ if(channels.length===1)return {...channels[0].result,channels,channelColumns:[...ys],totalPeaks:count};
+ const columns=channels.flatMap(c=>{const name=c.name+' [欄 '+(c.column+1)+']';return ['Peak '+t.columns[x]+' - '+name,'Peak value - '+name,'Prominence - '+name,'Half-prominence width ('+t.columns[x]+') - '+name,'Left '+t.columns[x]+' - '+name,'Right '+t.columns[x]+' - '+name];});
+ const rows=Array.from({length:count},(_,i)=>channels.flatMap(c=>c.result.rows[i]??[null,null,null,null,null,null]));
+ return {columns,rows,missing:0,channels,channelColumns:[...ys],totalPeaks:channels.reduce((n,c)=>n+c.result.rows.length,0)};
+}
+
 /** Local polynomial least squares, degree 2, evaluated at the current X.
  * Shift the full odd window at boundaries (no invented padding).
  * Uneven increasing X is supported. Preserve source, reject missing values.

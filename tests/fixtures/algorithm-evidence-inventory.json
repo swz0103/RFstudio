@@ -308,14 +308,15 @@
         "Welch averaged modified periodograms, independent segment mean removal, explicit overlap and SciPy median bias correction",
         "SciPy CSD convention conjugate(A) times B and magnitude-squared coherence from paired mean Welch periodograms",
         "H1=Pab/Paa and H2=Pbb/conj(Pab), direct complex spectral ratios; undefined ratios and logarithms masked",
-        "Linear signed-lag correlation conj(FFT(A)) times FFT(B); SciPy direct correlation of measured records; full-record energy normalization"
+        "Linear signed-lag correlation conj(FFT(A)) times FFT(B); SciPy direct correlation of measured records; full-record energy normalization",
+        "Independent SciPy find_peaks and peak_widths on measured W-band traces, interpolated back onto exact original GHz knots; each Y has independent peak ranks"
       ],
       "evidence": [
         "tests/worksheet-spectrum.test.cjs",
         "tests/fixtures/worksheet-cross-spectrum-reference.json"
       ],
       "status": "Independent SciPy numerical comparison using published NIST Misra1a and measured W-band SnP record pairs; not physical time-domain coherence or RF calibration qualification",
-      "gap": "Welch mean, median, single periodogram, CSD, magnitude-squared coherence, H1/H2 and signed-lag cross-correlation supported; no physical time inference, confidence intervals or causal claims."
+      "gap": "Welch mean, median, single periodogram, CSD, magnitude-squared coherence, H1/H2 signed-lag cross-correlation and multi-column measured peak prominence/width supported; no physical time inference, confidence intervals or causal claims."
     },
     {
       "family": "complex-sample-comparison",
