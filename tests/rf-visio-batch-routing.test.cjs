@@ -13,3 +13,28 @@ test('selected network batch routing is atomic, preserves styles, endpoints, and
  assert.equal(routeSelectedWires(setVisibility(d,['c'],false),['b'],'incident',8).count,1);
  assert.deepEqual(undo(apply(history(d),q.drawing)).present,d);
 });
+
+test('reverse-facing connector avoids the interior of both endpoint bodies',()=>{
+ const {routeAroundObstacles}=require('../build/packages/rf-visio/routing.js');
+ const {parseDrawing}=require('../build/packages/rf-visio/editor.js');
+ const {wirePoints,shapeBounds,orientShapes}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();
+ d=addShape(d,{id:'right',kind:'filter',x:180,y:40,width:40,height:20,label:'R'});
+ d=addShape(d,{id:'left',kind:'filter',x:0,y:40,width:40,height:20,label:'L'});
+ d=connect(d,{id:'reverse',from:{shapeId:'right',portId:'out'},to:{shapeId:'left',portId:'in'}});
+ const check=(d,minPoints)=>{
+  const r=routeAroundObstacles(d,'reverse',10),points=wirePoints(r,r.connectors[0]);
+  assert.ok(points.length>=minPoints);
+  const eps=1e-7;
+  for(let i=1;i<points.length;i++){
+   const a=points[i-1],b=points[i];assert.ok(a.x===b.x||a.y===b.y);
+   for(const box of d.shapes.map(shapeBounds)){
+    const crosses=a.x===b.x?a.x>box.x+eps&&a.x<box.x+box.width-eps&&Math.max(a.y,b.y)>box.y+eps&&Math.min(a.y,b.y)<box.y+box.height-eps:a.y>box.y+eps&&a.y<box.y+box.height-eps&&Math.max(a.x,b.x)>box.x+eps&&Math.min(a.x,b.x)<box.x+box.width-eps;
+    assert.equal(crosses,false);
+   }
+  }
+  assert.deepEqual(parseDrawing(JSON.stringify(r)),r);
+  assert.deepEqual(undo(apply(history(d),r)).present,d);
+ };
+ check(d,4);check(orientShapes(d,["right"],"rotate",90),3);
+});

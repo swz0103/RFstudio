@@ -54,9 +54,9 @@ function gridRoute(a:Point,b:Point,rects:Rect[],xs:Set<number>,ys:Set<number>,pe
  return result;
 }
 
-/** Explicit bounded orthogonal routing: fast two-bend path, then grid fallback. The endpoint
- * shapes and text labels are excluded; only visible non-endpoint shape
- * bounding boxes are obstacles. No path is silently accepted on failure. */
+/** Explicit bounded orthogonal routing: fast two-bend path, then grid fallback. Non-endpoint
+ * visible shapes use expanded bounds. Cardinally oriented endpoint bodies
+ * also block traversal through their interior, but allow port boundary contact. No path is silently accepted on failure. */
 export function obstacleAvoidingBends(d:Drawing,w:Connector,clearance=12):Point[]{
  if(!Number.isFinite(clearance)||clearance<0||clearance>1000)throw Error("Invalid routing clearance");
  const a=portPosition(d,w.from),b=portPosition(d,w.to);
@@ -66,6 +66,24 @@ export function obstacleAvoidingBends(d:Drawing,w:Connector,clearance=12):Point[
  });
  // A route may be tangent to the expanded obstacle, never cross its interior.
  if(rects.some(r=>[a,b].some(p=>p.x>r.left&&p.x<r.right&&p.y>r.top&&p.y<r.bottom)))throw Error("Port is inside an obstacle clearance area");
+ // Protect the bodies of orthogonally rotated endpoint symbols as well.
+ // Snap tiny trigonometric round-off at their transformed perimeter ports.
+ // Arbitrary-angle bounding boxes are conservative and would incorrectly
+ // trap a real port, so their previous behavior is preserved.
+ for(const shape of d.shapes.filter(s=>!s.hidden&&(s.id===w.from.shapeId||s.id===w.to.shapeId))){
+  if(Math.abs((shape.rotation??0)/90-Math.round((shape.rotation??0)/90))>1e-10)continue;
+  const q=shapeBounds(shape),r={left:q.x,right:q.x+q.width,top:q.y,bottom:q.y+q.height};
+  for(const p of [w.from.shapeId===shape.id?a:null,w.to.shapeId===shape.id?b:null]){
+   if(!p)continue;
+   const eps=1e-8*Math.max(1,q.width,q.height);
+   if(Math.abs(p.x-r.left)<=eps)r.left=p.x;
+   if(Math.abs(p.x-r.right)<=eps)r.right=p.x;
+   if(Math.abs(p.y-r.top)<=eps)r.top=p.y;
+   if(Math.abs(p.y-r.bottom)<=eps)r.bottom=p.y;
+  }
+  rects.push(r);
+ }
+ if(rects.some(r=>[a,b].some(p=>p.x>r.left&&p.x<r.right&&p.y>r.top&&p.y<r.bottom)))throw Error("Port is inside an endpoint body");
  const xs=new Set([a.x,b.x,(a.x+b.x)/2]),ys=new Set([a.y,b.y,(a.y+b.y)/2]);
  for(const r of rects){xs.add(r.left);xs.add(r.right);ys.add(r.top);ys.add(r.bottom);}
  let best:Point[]|undefined,cost=Infinity;
