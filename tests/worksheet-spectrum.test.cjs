@@ -164,3 +164,17 @@ test('multi-column shared local QR agrees with SciPy LAPACK on original W-band G
  assert.throws(()=>worksheetSmoothMany({...t,rows:t.rows.map((r,i)=>i===4?[r[0],r[1],null]:r)},0,[1,2],c.window),/完整/);
  assert.throws(()=>worksheetSmoothMany(t,0,[1,1],c.window),/不同/);
 });
+
+
+test('multi-column integral matches independent SciPy cumulative_trapezoid on public measured W-band original GHz knots',()=>{
+ const {worksheetIntegralMany}=require('../build/packages/app/worksheet-spectrum.js'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+ const ref=require('./fixtures/worksheet-integral-reference.json'),raw=fs.readFileSync(path.join(__dirname,'fixtures',ref.source));assert.equal(crypto.createHash('sha256').update(raw).digest('hex'),ref.sha256);
+ const rows=raw.toString().split(/\r?\n/).filter(l=>/^\s*\d/.test(l)).slice(0,ref.recordCount).map(l=>{const a=l.trim().split(/\s+/).map(Number);return [a[0],a[1],a[3]];});
+ const t={columns:['GHz','ReS11','ReS21'],rows},before=JSON.stringify(t),lo=rows[0][0],hi=rows.at(-1)[0],q=worksheetIntegralMany(t,0,[1,2],lo,hi);
+ assert.deepEqual(q.coverage,[1,1]);assert.deepEqual(q.segments,[1,1]);assert.equal(JSON.stringify(t),before);
+ q.rows.forEach((r,i)=>{const a=ref.rows[i];[r[0],r[1],r[2],r[4],r[5]].forEach((v,j)=>near(v,a[j],1e-12));assert.equal(r[3],1);assert.equal(r[6],1);});
+ const masked={...t,rows:rows.map((r,i)=>i===30?[r[0],null,r[2]]:r)},m=worksheetIntegralMany(masked,0,[1,2],lo,hi);
+ assert.deepEqual(m.rows[30].slice(1,4),[null,null,null]);assert.equal(m.rows[31][2],0);assert.equal(m.rows[31][3],2);m.rows.forEach((r,i)=>near(r[5],ref.rows[i][4],1e-12));assert.ok(m.coverage[0]<1);assert.equal(m.coverage[1],1);
+ assert.throws(()=>worksheetIntegralMany({...t,columns:['GHz','dB','volts']},0,[1],lo,hi),/線性/);assert.throws(()=>worksheetIntegralMany(t,0,[1,1],lo,hi),/不同/);
+ const sub=worksheetIntegralMany(t,0,[1],lo+.01,hi-.01);assert.equal(sub.rows[0][2],0);assert.ok(sub.actualRange[0]>lo);
+});

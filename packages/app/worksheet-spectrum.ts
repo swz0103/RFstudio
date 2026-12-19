@@ -283,3 +283,41 @@ export function worksheetSmoothMany(t:DatasetView,x:number,ys:readonly number[],
 export function worksheetSmooth(t:DatasetView,x:number,y:number,window:number){
  const {channelColumns,...result}=worksheetSmoothMany(t,x,[y],window);return result;
 }
+
+
+/** Cumulative trapezoidal integration on original increasing knots.
+ * Missing Y terminates only that channel's segment. Never bridge a gap.
+ * Bounds select real samples (no invented endpoints); each segment starts at 0.
+ */
+export function worksheetIntegralMany(t:DatasetView,x:number,ys:readonly number[],lo:number,hi:number){
+ if(ys.length<1||ys.length>8||new Set(ys).size!==ys.length||ys.includes(x)||![x,...ys].every(i=>Number.isSafeInteger(i)&&i>=0&&i<t.columns.length))throw Error('請選擇 1–8 個不同 Y 欄且不得包含 X 欄');
+ if(ys.some(i=>/dB|相位|phase|°/i.test(t.columns[i])))throw Error('請先轉換為線性工程量再積分');
+ const xs=t.rows.map(r=>r[x]);
+ if(xs.length<2||xs.length*ys.length>524288||xs.some((v,i)=>v==null||!Number.isFinite(v)||i>0&&!(v!>xs[i-1]!)))throw Error('積分需要有限且嚴格遞增 X，並符合運算容量');
+ if(!Number.isFinite(lo)||!Number.isFinite(hi)||!(lo<hi)||lo<xs[0]!||hi>xs[xs.length-1]!)throw Error('積分範圍須在原始 X 內');
+ const selected=t.rows.filter(r=>r[x]!>=lo&&r[x]!<=hi);if(selected.length<2)throw Error('範圍內至少需要兩個原始頻點');
+ const state=ys.map(()=>({prev:null as number|null,sum:0,comp:0,segment:0,coverage:0}));
+ const rows:(number|null)[][]=[];let previousX=selected[0][x]!;
+ for(const r of selected){
+  const currentX=r[x]!,row:(number|null)[]=[currentX];
+  for(let j=0;j<ys.length;j++){
+   const value=r[ys[j]],s=state[j];
+   if(value==null){s.prev=null;row.push(null,null,null);continue;}
+   if(!Number.isFinite(value))throw Error('Y 欄含非有限數值');
+   if(s.prev===null){s.sum=0;s.comp=0;s.segment++;}
+   else{
+    const dx=currentX-previousX,area=(s.prev/2+value/2)*dx;
+    // Compensated summation for long sweeps and signed cancellation.
+    const term=area-s.comp,next=s.sum+term;s.comp=(next-s.sum)-term;s.sum=next;s.coverage+=dx;
+    if(![dx,area,s.sum,s.coverage].every(Number.isFinite))throw Error('積分結果超出數值範圍');
+   }
+   s.prev=value;row.push(value,s.sum,s.segment);
+  }
+  rows.push(row);previousX=currentX;
+ }
+ const columns=[t.columns[x],...ys.flatMap(y=>{const name=t.columns[y]+' [欄 '+(y+1)+']';return [name,name+' 分段積分 × '+t.columns[x],name+' 區段'];})];
+ if(new Set(columns).size!==columns.length)throw Error('輸出欄名衝突');
+ return {columns,rows,missing:rows.reduce((n,r)=>n+r.filter(v=>v===null).length,0),channelColumns:[...ys],
+  coverage:state.map(s=>s.coverage/(selected[selected.length-1][x]!-selected[0][x]!)),segments:state.map(s=>s.segment),
+  actualRange:[selected[0][x]!,selected[selected.length-1][x]!]};
+}
