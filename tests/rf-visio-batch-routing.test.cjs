@@ -57,6 +57,15 @@ test('one-time selected routing can avoid unrelated visible wire segments atomic
  for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i];assert.ok(a.x===b.x||a.y===b.y);assert.equal(a.x===b.x?a.x>left&&a.x<right&&Math.max(a.y,b.y)>top&&Math.min(a.y,b.y)<bottom:a.y>top&&a.y<bottom&&Math.max(a.x,b.x)>left&&Math.min(a.x,b.x)<right,false);}
  assert.equal(JSON.stringify(d),before);assert.deepEqual(undo(apply(history(d),q.drawing)).present,d);
  const transparent=routeSelectedWires(styleWire(d,'vertical',{opacity:0}),['a','b'],'internal',4,false,true);assert.deepEqual(transparent.drawing.connectors[0].bends,[]);
- assert.throws(()=>routeSelectedWires(d,['a','b'],'internal',4,true,true),/one-time/);
+ const {refreshDynamicRoutes}=require('../build/packages/rf-visio/routing.js'),{parseDrawing}=require('../build/packages/rf-visio/editor.js'),{moveShape,setWireBends}=require('../build/packages/rf-visio/drawing.js');
+ const dynamic=routeSelectedWires(d,['a','b'],'internal',4,true,true).drawing;
+ assert.equal(dynamic.connectors[0].autoRouteAvoidWires,true);assert.deepEqual(parseDrawing(JSON.stringify(dynamic)),dynamic);
+ const moved=moveShape(moveShape(dynamic,'top',70,30),'bottom',70,150),refreshed=refreshDynamicRoutes(moved);
+ assert.notDeepEqual(refreshed.connectors[0].bends,dynamic.connectors[0].bends);assert.equal(refreshed.connectors[0].autoRouteAvoidWires,true);
+ const pts=wirePoints(refreshed,refreshed.connectors[0]),v=wirePoints(refreshed,refreshed.connectors[1]),l=Math.min(...v.map(p=>p.x))-6,r=Math.max(...v.map(p=>p.x))+6,t=Math.min(...v.map(p=>p.y))-6,b=Math.max(...v.map(p=>p.y))+6;
+ for(let i=1;i<pts.length;i++){const a=pts[i-1],z=pts[i];assert.ok(!(Math.max(a.x,z.x)>l&&Math.min(a.x,z.x)<r&&Math.max(a.y,z.y)>t&&Math.min(a.y,z.y)<b));}
+ assert.deepEqual(undo(apply(history(dynamic),refreshed)).present,dynamic);
+ const manual=setWireBends(dynamic,'horizontal',[]);assert.equal(manual.connectors[0].autoRouteAvoidWires,undefined);assert.equal(manual.connectors[0].autoRouteClearance,undefined);
+ assert.throws(()=>parseDrawing(JSON.stringify({...dynamic,connectors:dynamic.connectors.map(w=>w.id==='horizontal'?{...w,autoRouteClearance:undefined}:w)})),/intent/);
  assert.throws(()=>routeSelectedWires(d,['a','b'],'internal',100,false,true),/obstacle/);assert.equal(JSON.stringify(d),before);
 });

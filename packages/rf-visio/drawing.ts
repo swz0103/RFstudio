@@ -40,7 +40,7 @@ export function validateWireStyle(s:WireStyle):WireStyle{
  if(s.cornerRadius!==undefined&&(!Number.isFinite(s.cornerRadius)||s.cornerRadius<0||s.cornerRadius>1000))throw Error('Invalid wire corner radius');
  return {stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,opacity:s.opacity,startArrow:s.startArrow,endArrow:s.endArrow,...(s.cornerRadius?{cornerRadius:s.cornerRadius}:{})};
 }
-export type Connector = {id:string; from:Endpoint; to:Endpoint;style?:WireStyle; autoRouteClearance?:number; bends?:{x:number;y:number}[]};
+export type Connector = {id:string; from:Endpoint; to:Endpoint;style?:WireStyle; autoRouteClearance?:number; autoRouteAvoidWires?:true; bends?:{x:number;y:number}[]};
 export function styleWire(d:Drawing,id:string,patch:Partial<WireStyle>):Drawing{
  if(!d.connectors.some(c=>c.id===id))throw Error("Unknown wire");
  return {...d,connectors:d.connectors.map(c=>c.id===id?{...c,style:validateWireStyle({...defaultWireStyle,...c.style,...patch})}:c)};
@@ -278,6 +278,7 @@ export function addShape(d:Drawing,s:Shape):Drawing {
 }
 export function connect(d:Drawing,c:Connector):Drawing {
  if(!c.id||d.connectors.some(x=>x.id===c.id)|| (c.from.shapeId===c.to.shapeId&&c.from.portId===c.to.portId)) throw new Error("Invalid connector");
+ if(c.autoRouteAvoidWires!==undefined&&(c.autoRouteAvoidWires!==true||c.autoRouteClearance===undefined))throw Error('Invalid dynamic wire clearance intent');
  if(c.autoRouteClearance!==undefined&&(!Number.isFinite(c.autoRouteClearance)||c.autoRouteClearance<0||c.autoRouteClearance>1000))throw Error('Invalid dynamic route clearance');
  portPosition(d,c.from);portPosition(d,c.to);
  return {...d,connectors:[...d.connectors,{...c,from:{...c.from},to:{...c.to},...(c.style===undefined?{}:{style:validateWireStyle(c.style)}),...(c.bends===undefined?{}:{bends:validateBends(c.bends)})}]};
@@ -512,7 +513,7 @@ export function routePoints(a:{x:number;y:number},b:{x:number;y:number},bends?:C
 }
 export function setWireBends(d:Drawing,id:string,bends:Connector["bends"]):Drawing{
  if(!d.connectors.some(w=>w.id===id))throw Error("Unknown wire");
- return {...d,connectors:d.connectors.map(w=>{if(w.id!==id)return w;const next={...w};delete next.autoRouteClearance;if(bends===undefined)delete next.bends;else next.bends=validateBends(bends);return next;})};
+ return {...d,connectors:d.connectors.map(w=>{if(w.id!==id)return w;const next={...w};delete next.autoRouteClearance;delete next.autoRouteAvoidWires;if(bends===undefined)delete next.bends;else next.bends=validateBends(bends);return next;})};
 }
 
 /** Move a persisted waypoint; explicit manual edits may be nonorthogonal. */

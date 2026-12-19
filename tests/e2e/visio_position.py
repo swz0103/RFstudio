@@ -102,7 +102,11 @@ with sync_playwright() as pw:
  assert wire_after['shapes']==wire_before['shapes'] and wire_after['connectors'][1]==wire_before['connectors'][1]
  assert len(wire_after['connectors'][0]['bends'])>=2 and 'autoRouteClearance' not in wire_after['connectors'][0]
  panel.locator('[data-undo]').click();assert save()==wire_before
- panel.locator('#visioBatchRouteAvoidWires').uncheck()
+ panel.locator('#visioBatchRouteDynamic').check()
+ panel.locator('#visioBatchRouteRun').click();dynamic_wire=save()
+ assert dynamic_wire['connectors'][0]['autoRouteAvoidWires'] is True and dynamic_wire['connectors'][0]['autoRouteClearance']==4
+ panel.locator('[data-undo]').click();assert save()==wire_before
+ panel.locator('#visioBatchRouteDynamic').uncheck();panel.locator('#visioBatchRouteAvoidWires').uncheck()
  # The last selected shape is the interior, locked distribution anchor.
  fixture={'version':1,'shapes':[dict(id='l',kind='amplifier',x=0,y=20,width=20,height=20,label='L'),dict(id='r',kind='amplifier',x=260,y=20,width=20,height=20,label='R'),dict(id='key',kind='amplifier',x=150,y=20,width=30,height=20,label='Key',locked=True)],'connectors':[]}
  panel.locator('input[type="file"][accept=".rfdiagram"]:not([data-pageimportfile])').set_input_files(dict(name='anchored-distribution.rfdiagram',mimeType='application/json',buffer=json.dumps(fixture).encode()))
