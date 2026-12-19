@@ -14,7 +14,7 @@ interface Access {sources:()=>readonly Source[];lookup:(id:string)=>ParsedView|u
 const measuredIds=['soltMeasuredShort','soltMeasuredLoad','soltMeasuredOpen','soltMeasuredThru','soltDut'];
 const separateIds=(kind:'Measured'|'Known')=>['Short','Load','Open'].map(k=>[1,2].map(p=>'solt'+kind+k+'P'+p) as [string,string]);
 const knownIds=['soltKnownShort','soltKnownLoad','soltKnownOpen','soltKnownThru'];
-export function initSoltCalibration(access:Access):(()=>void)&{assignKit:(ids:readonly string[],plane:string,model:boolean)=>void}{
+export function initSoltCalibration(access:Access):(()=>void)&{assignKit:(ids:readonly string[],plane:string,model:boolean|'hybrid')=>void}{
  const get=<T extends HTMLElement>(id:string)=>{const e=document.getElementById(id);if(!e)throw Error('SOLT 介面不完整');return e as T;};
  const select=(id:string)=>get<HTMLSelectElement>(id);
  const reflect=select('soltReflectMode'),knownGrid=select('soltKnownGrid'),standard=select('soltStandardMode'),iso=select('soltIsolationMode'),status=get('soltStatus');
@@ -202,16 +202,16 @@ export function initSoltCalibration(access:Access):(()=>void)&{assignKit:(ids:re
  // Transfer a single characterized OSLT set to BOTH ports only after the
  // caller has obtained explicit confirmation. Measured inputs and isolation
  // are never populated or altered here.
- const assignKit=(ids:readonly string[],plane:string,model:boolean)=>{
+ const assignKit=(ids:readonly string[],plane:string,model:boolean|'hybrid')=>{
   if(![4,7].includes(ids.length)||ids.length===4&&new Set(ids).size!==4||!plane.trim())throw Error('需要完整 OSLT 與參考平面');
   const [o,s,l,t]=ids,ordered=ids.length===7?[...ids]:[s,s,l,l,o,o,t],networks=ordered.map(id=>{const n=access.lookup(id)?.net;if(!n)throw Error('標準件已不存在');return n;});
-  const note=(model?'候選係數模型（非原始量測）｜':'原始表徵 SnP｜')+plane.trim();
+  const note=(model==='hybrid'?'混合：候選係數模型及原始表徵 SnP（非物理資格）｜':model?'候選係數模型（非原始量測）｜':'原始表徵 SnP｜')+plane.trim();
   const manifest=createDataBasedKit(networks,'exact-subset',note);
   if(networks.some((n,i)=>!Array.from(select(kitIds[i]).options).some(option=>option.value===n.sourceId)))throw Error('未載入全部標準件');
   reflect.value='separate';standard.value='known';knownGrid.value='exact-subset';kitPlane.value=note;
   for(let i=0;i<kitIds.length;i++)select(kitIds[i]).value=networks[i].sourceId;
   revision++;cache.clear();invalidatePreview();resetEntries();ready();
-  status.textContent='已套用'+(model?'候選模型':'原始表徵')+'；請自行選擇兩埠原始量測、DUT 與 Isolation 後執行校正。';
+  status.textContent='已套用'+(model==='hybrid'?'混合標準件':model?'候選模型':'原始表徵')+'；請自行選擇兩埠原始量測、DUT 與 Isolation 後執行校正。';
   kitStatus.textContent='已指派 7 角色；共通精確頻點 '+manifest.commonExactPoints+'；物理資格未建立。';
  };
  kitRestore.onchange=()=>{

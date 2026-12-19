@@ -215,7 +215,7 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
  const runModal=(kind:'mixed'|'single')=>void access.run(async()=>{try{await exportModal(kind);}catch(e){mixedStatus.textContent=e instanceof Error?e.message:String(e);}});
  mixedCsv.onclick=()=>runModal('mixed');reorderedSnp.onclick=()=>runModal('single');
 
- const refreshSol=initSolCalibration(access),refreshSolt=initSoltCalibration(access),refreshPcb=initPcbStandards(access),refreshKit=initKitFit({...access,async applyKit(ids,files,plane){const picked=files?await access.importKitModels(files):ids;refreshSolt();refreshSolt.assignKit(picked,plane,!!files);}}),refreshConnection=initTwoPortWorkspace(access);
+ const refreshSol=initSolCalibration(access),refreshSolt=initSoltCalibration(access),refreshPcb=initPcbStandards(access),refreshKit=initKitFit({...access,async applyKit(ids,files,plane){let picked=ids;if(files){if(files.length!==ids.length)throw Error('候選套件角色數不一致');const defined=files.filter((f):f is {name:string;text:string}=>f!==null),imported=await access.importKitModels(defined);if(imported.length!==defined.length)throw Error('候選模型匯入不完整');let cursor=0;picked=files.map((f,i)=>f===null?ids[i]:imported[cursor++]);}refreshSolt();refreshSolt.assignKit(picked,plane,files?(files.some(f=>f===null)?'hybrid':true):false);}}),refreshConnection=initTwoPortWorkspace(access);
  const refreshLine=initLineCharacterization(access);initTrlDesigner();const refreshTrl=initTrlResearch(access);
  const refreshNative=initNativeReport(get('analysisDiagnostics'),access);
  const refreshMultiport=initMultiportCalibration(get('nativeCalibrationReport'),access);
