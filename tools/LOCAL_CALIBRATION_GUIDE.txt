@@ -50,3 +50,12 @@ Load 模型研究比較：
   使用固定的數值搜尋界限、SciPy differential_evolution、訓練 minimax，
   比較常數阻抗、串聯 R–L、並聯 R–C，留出原始頻點獨立檢查。
   只輸出 load-model-comparison.json；不得填入 VNA，未通過仍保留原始 S1P。
+
+
+Thru 模型研究比較：
+  選擇原始已表徵 Thru S2P，匯出 thru-model-comparison-job.json。
+  python tools/run_rf_job.py thru-model-comparison-job.json
+  比較匹配無損、均勻有損與非對稱兩段等延遲線路。全部四個 S 參數
+  使用原始訓練頻點 minimax 評估，獨立留出點不可參與選模。
+  報告含反射非對稱及傳輸非互易的數學誤差下限；僅輸出診斷 JSON。
+  兩段線模型不是單一 VNA offset 參數，不得作為正式校正係數。
