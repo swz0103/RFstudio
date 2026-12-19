@@ -14,7 +14,7 @@ interface Access {sources:()=>readonly Source[];lookup:(id:string)=>ParsedView|u
 const measuredIds=['soltMeasuredShort','soltMeasuredLoad','soltMeasuredOpen','soltMeasuredThru','soltDut'];
 const separateIds=(kind:'Measured'|'Known')=>['Short','Load','Open'].map(k=>[1,2].map(p=>'solt'+kind+k+'P'+p) as [string,string]);
 const knownIds=['soltKnownShort','soltKnownLoad','soltKnownOpen','soltKnownThru'];
-export function initSoltCalibration(access:Access):(()=>void)&{assignKit:(ids:readonly string[],plane:string,model:boolean)=>void}{
+export function initSoltCalibration(access:Access):(()=>void)&{assignKit:(ids:readonly string[],plane:string,mode:"original"|"model"|"mixed",originalIds?:readonly string[])=>void}{
  const get=<T extends HTMLElement>(id:string)=>{const e=document.getElementById(id);if(!e)throw Error('SOLT 介面不完整');return e as T;};
  const select=(id:string)=>get<HTMLSelectElement>(id);
  const reflect=select('soltReflectMode'),knownGrid=select('soltKnownGrid'),standard=select('soltStandardMode'),iso=select('soltIsolationMode'),status=get('soltStatus');
@@ -202,16 +202,22 @@ export function initSoltCalibration(access:Access):(()=>void)&{assignKit:(ids:re
  // Transfer a single characterized OSLT set to BOTH ports only after the
  // caller has obtained explicit confirmation. Measured inputs and isolation
  // are never populated or altered here.
- const assignKit=(ids:readonly string[],plane:string,model:boolean)=>{
+ const modelSource=(id:string)=>access.sources().some(s=>s.id===id&&s.name.startsWith('CalKit-model-'));
+ let mixedSources:ReadonlyMap<string,string>|undefined;
+ const sourceKind=(id:string)=>modelSource(id)?'candidate-model':mixedSources?.get(id)===id?'original-characterized-thru':'unclassified-data';
+ const sourceOrigin=(id:string)=>mixedSources?.get(id)??null;
+ const assignKit=(ids:readonly string[],plane:string,mode:"original"|"model"|"mixed",originalIds?:readonly string[])=>{
   if(![4,7].includes(ids.length)||ids.length===4&&new Set(ids).size!==4||!plane.trim())throw Error('需要完整 OSLT 與參考平面');
   const [o,s,l,t]=ids,ordered=ids.length===7?[...ids]:[s,s,l,l,o,o,t],networks=ordered.map(id=>{const n=access.lookup(id)?.net;if(!n)throw Error('標準件已不存在');return n;});
-  const note=(model?'候選係數模型（非原始量測）｜':'原始表徵 SnP｜')+plane.trim();
+  const note=(mode==='mixed'?'OSL 候選模型＋原始 Thru｜':mode==='model'?'候選係數模型（非原始量測）｜':'原始表徵 SnP｜')+plane.trim();
   const manifest=createDataBasedKit(networks,'exact-subset',note);
+  if(mode==='mixed'&&(!ordered.slice(0,6).every(modelSource)||modelSource(ordered[6])||originalIds?.length!==4||originalIds[3]!==ordered[6]))throw Error('混合 SOLT 須保留原始 Thru');
   if(networks.some((n,i)=>!Array.from(select(kitIds[i]).options).some(option=>option.value===n.sourceId)))throw Error('未載入全部標準件');
+  mixedSources=mode==='mixed'?new Map(ids.map((id,i)=>[id,originalIds![i]])):undefined;
   reflect.value='separate';standard.value='known';knownGrid.value='exact-subset';kitPlane.value=note;
   for(let i=0;i<kitIds.length;i++)select(kitIds[i]).value=networks[i].sourceId;
   revision++;cache.clear();invalidatePreview();resetEntries();ready();
-  status.textContent='已套用'+(model?'候選模型':'原始表徵')+'；請自行選擇兩埠原始量測、DUT 與 Isolation 後執行校正。';
+  status.textContent='已套用'+(mode==='mixed'?'OSL 候選模型＋原始 Thru':mode==='model'?'候選模型':'原始表徵')+'；請自行選擇兩埠原始量測、DUT 與 Isolation 後執行校正。';
   kitStatus.textContent='已指派 7 角色；共通精確頻點 '+manifest.commonExactPoints+'；物理資格未建立。';
  };
  kitRestore.onchange=()=>{
@@ -221,7 +227,7 @@ export function initSoltCalibration(access:Access):(()=>void)&{assignKit:(ids:re
    const {manifest:q,networks}=restoreDataBasedKit(JSON.parse(await file.text()),id=>access.lookup(id)?.net);
    // Validate every dropdown before changing any selection.
    if(networks.some((n,i)=>!Array.from(select(kitIds[i]).options).some(o=>o.value===n.sourceId)))throw Error('請先匯入全部原始已知標準件');
-   reflect.value='separate';standard.value='known';knownGrid.value=q.knownGrid;kitPlane.value=q.referencePlane;
+   mixedSources=undefined;reflect.value='separate';standard.value='known';knownGrid.value=q.knownGrid;kitPlane.value=q.referencePlane;
    for(let i=0;i<kitIds.length;i++)select(kitIds[i]).value=networks[i].sourceId;
    revision++;cache.clear();invalidatePreview();resetEntries();ready();status.textContent='已還原已知特性；量測與 Isolation 未變更，請確認後重新校正';
    kitStatus.textContent='已還原 7 個標準件角色；共通精確頻點 '+q.commonExactPoints+'；已重新核對來源及網格';
@@ -238,7 +244,7 @@ export function initSoltCalibration(access:Access):(()=>void)&{assignKit:(ids:re
     if(knownGrid.value!=='exact'&&knownGrid.value!=='exact-subset')throw Error('請選擇有效已知標準頻率網格策略');
     if(standard.value!=='known')throw Error('Separate S1P requires characterized known standards');
     const dut=net('soltDut'),input:SeparateSoltSelection={measuredGrid:measuredPolicy(),knownGrid:knownGrid.value,known:knownPairs.map(p=>[net(p[0]),net(p[1])]),measured:pairs.map(p=>[net(p[0]),net(p[1])]),knownThru:net('soltKnownThru'),measuredThru:net('soltMeasuredThru'),duts:[dut],isolation:iso.value==='measured'?{kind:'measured',network:net('soltIsolation')}:{kind:'explicit-zero'}};
-    const provenance=JSON.stringify({mode:'separate-s1p',standardMode:'known',knownGrid:input.knownGrid,measuredGrid:input.measuredGrid,measuredSourcePoints:input.measured.map(n=>n.map(q=>q.freqHz.length)),knownSourcePoints:input.known.map(p=>p.map(n=>n.freqHz.length)),knownThruSourcePoints:input.knownThru.freqHz.length,targetPoints:dut.freqHz.length,referencePlaneNote:kitPlane.value.trim()||null,order:['short','load','open'],portOrder:[1,2],known:input.known.map(p=>p.map(n=>n.sourceId)),measured:input.measured.map(p=>p.map(n=>n.sourceId)),knownThru:input.knownThru.sourceId,measuredThru:input.measuredThru.sourceId,dut:dut.sourceId,isolation:input.isolation.kind,isolationSource:input.isolation.kind==='measured'?input.isolation.network.sourceId:null,qualification:'engineering research; not physical accuracy certification'});
+    const provenance=JSON.stringify({mode:'separate-s1p',standardMode:'known',knownGrid:input.knownGrid,measuredGrid:input.measuredGrid,measuredSourcePoints:input.measured.map(n=>n.map(q=>q.freqHz.length)),knownSourcePoints:input.known.map(p=>p.map(n=>n.freqHz.length)),knownThruSourcePoints:input.knownThru.freqHz.length,targetPoints:dut.freqHz.length,referencePlaneNote:kitPlane.value.trim()||null,order:['short','load','open'],portOrder:[1,2],known:input.known.map(p=>p.map(n=>n.sourceId)),measured:input.measured.map(p=>p.map(n=>n.sourceId)),knownThru:input.knownThru.sourceId,knownSourceKind:input.known.map(pair=>pair.map(n=>sourceKind(n.sourceId))),knownSourceOrigin:input.known.map(pair=>pair.map(n=>sourceOrigin(n.sourceId))),knownThruSourceKind:sourceKind(input.knownThru.sourceId),measuredThru:input.measuredThru.sourceId,dut:dut.sourceId,isolation:input.isolation.kind,isolationSource:input.isolation.kind==='measured'?input.isolation.network.sourceId:null,qualification:'engineering research; not physical accuracy certification'});
     let rows=cache.lookupSeparate(input);const reused=rows!==undefined;
     if(!rows){const fresh:SoltRow[]=[];let last=performance.now();for(const q of calibrateSeparateSoltBatch(input)){fresh.push(q.rows[0]);if(performance.now()-last>=16){status.textContent='SOLT '+fresh.length+' / '+dut.freqHz.length;await new Promise<void>(resolve=>setTimeout(resolve,0));if(token!==revision)return;last=performance.now();}}rows=cache.rememberSeparate(input,fresh);}
     if(token!==revision)return;if(format==='verify'){verify(dut,rows,provenance,[...input.known.flat(),...input.measured.flat(),input.knownThru,input.measuredThru,...(input.isolation.kind==='measured'?[input.isolation.network]:[])].map(n=>n.sourceId));return;}
@@ -269,7 +275,7 @@ export function initSoltCalibration(access:Access):(()=>void)&{assignKit:(ids:re
   const paired=separate?undefined:prepareSolt({measuredGrid:measuredPolicy(),standardMode:standard.value as 'known'|'ideal',knownGrid:standard.value==='known'?grid:'exact',measured:measuredIds.slice(0,3).map(net),measuredThru:net('soltMeasuredThru'),dut:primary,known:standard.value==='known'?knownIds.slice(0,3).map(net):undefined,knownThru:standard.value==='known'?net('soltKnownThru'):undefined,isolation});
   const knownSources=selection?[...selection.known.flat(),selection.knownThru]:[...paired!.known,paired!.knownThru];if(duts.some(n=>knownSources.some(k=>k.sourceId===n.sourceId)))throw Error('已知校正標準不能當作批次 DUT');const rows=duts.map(()=>[] as SoltRow[]),iterator=selection?calibrateSeparateSoltBatch(selection):calibrateSoltBatch({...paired!,duts});let last=performance.now(),count=0;
   for(const q of iterator){q.rows.forEach((v,i)=>rows[i].push(v));count++;if(performance.now()-last>=16){status.textContent='批次 SOLT '+count+' / '+primary.freqHz.length;await new Promise<void>(r=>setTimeout(r,0));if(token!==revision)return;last=performance.now();}}
-  if(token!==revision)return;const standards=selection??paired!;const provenanceBase={mode:separate?'separate-s1p':'paired',standardMode:standard.value,knownGrid:standards.knownGrid,measuredGrid:standards.measuredGrid,known:selection?selection.known.map(p=>p.map(n=>n.sourceId)):paired!.known.map(n=>n.sourceId),measured:selection?selection.measured.map(p=>p.map(n=>n.sourceId)):paired!.measured.map(n=>n.sourceId),knownThru:standards.knownThru.sourceId,measuredThru:standards.measuredThru.sourceId,isolation:isolation.kind,isolationSource:isolation.kind==='measured'?isolation.network.sourceId:null,referencePlaneNote:kitPlane.value.trim()||null,scope:'same calibration, distinct DUT sources; numerical correction, not physical qualification'};
+  if(token!==revision)return;const standards=selection??paired!;const provenanceBase={mode:separate?'separate-s1p':'paired',standardMode:standard.value,knownGrid:standards.knownGrid,measuredGrid:standards.measuredGrid,known:selection?selection.known.map(p=>p.map(n=>n.sourceId)):paired!.known.map(n=>n.sourceId),measured:selection?selection.measured.map(p=>p.map(n=>n.sourceId)):paired!.measured.map(n=>n.sourceId),knownThru:standards.knownThru.sourceId,knownSourceKind:selection?.known.map(pair=>pair.map(n=>sourceKind(n.sourceId))),knownSourceOrigin:selection?.known.map(pair=>pair.map(n=>sourceOrigin(n.sourceId))),knownThruSourceKind:sourceKind(standards.knownThru.sourceId),measuredThru:standards.measuredThru.sourceId,isolation:isolation.kind,isolationSource:isolation.kind==='measured'?isolation.network.sourceId:null,referencePlaneNote:kitPlane.value.trim()||null,scope:'same calibration, distinct DUT sources; numerical correction, not physical qualification'};
   const excluded=new Set([...duts.map(n=>n.sourceId),...knownSources.map(n=>n.sourceId),...standards.measured.flat().map(n=>n.sourceId),standards.measuredThru.sourceId,...(isolation.kind==='measured'?[isolation.network.sourceId]:[])]);
   const references:HTMLSelectElement[]=[],verdictCells:HTMLTableCellElement[]=[],details:HTMLButtonElement[]=[];
   const table=document.createElement('table'),head=table.createTHead().insertRow();for(const label of ['DUT','有效頻點','操作','獨立參考 S2P','驗證結果']){const th=document.createElement('th');th.textContent=label;head.append(th);}const body=table.createTBody();

@@ -215,7 +215,11 @@ export function initNetworkAnalysis(access:AnalysisAccess):()=>void{
  const runModal=(kind:'mixed'|'single')=>void access.run(async()=>{try{await exportModal(kind);}catch(e){mixedStatus.textContent=e instanceof Error?e.message:String(e);}});
  mixedCsv.onclick=()=>runModal('mixed');reorderedSnp.onclick=()=>runModal('single');
 
- const refreshSol=initSolCalibration(access),refreshSolt=initSoltCalibration(access),refreshPcb=initPcbStandards(access),refreshKit=initKitFit({...access,async applyKit(ids,files,plane){const picked=files?await access.importKitModels(files):ids;refreshSolt();refreshSolt.assignKit(picked,plane,!!files);}}),refreshConnection=initTwoPortWorkspace(access);
+ const refreshSol=initSolCalibration(access),refreshSolt=initSoltCalibration(access),refreshPcb=initPcbStandards(access),refreshKit=initKitFit({...access,async applyKit(ids,files,plane,mode){
+  if(mode==='mixed'&&(ids.length!==4||files?.length!==3))throw Error('Invalid mixed SOLT sources');
+  const imported=files?await access.importKitModels(files):ids;
+  refreshSolt();refreshSolt.assignKit(mode==='mixed'?[...imported,ids[3]]:imported,plane,mode??(files?'model':'original'),mode==='mixed'?ids:undefined);
+ }}),refreshConnection=initTwoPortWorkspace(access);
  const refreshLine=initLineCharacterization(access);initTrlDesigner();const refreshTrl=initTrlResearch(access);
  const refreshNative=initNativeReport(get('analysisDiagnostics'),access);
  const refreshMultiport=initMultiportCalibration(get('nativeCalibrationReport'),access);

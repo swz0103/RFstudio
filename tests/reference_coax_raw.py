@@ -1160,6 +1160,66 @@ with tempfile.TemporaryDirectory() as tmp:
   assert prov['knownGrid']=='exact-subset' and prov['knownThru']==original_ids['Thru'] and prov['known']==[[original_ids[r]]*2 for r in ['Short','Load','Open']]
   page.locator('#soltKnownGrid').select_option('exact');page.locator('#soltS2p').click();page.wait_for_function("document.querySelector('#soltStatus').textContent.includes('尺寸') || document.querySelector('#soltStatus').textContent.includes('頻率網格不一致')")
   page.locator('#soltKnownGrid').select_option('exact-subset');again,_=download('soltS2p');assert again==original_snp and 'Calculated' in page.locator('#soltStatus').text_content()
+  # Browser mixed-source transfer keeps the full original characterized Thru.
+  # This DUT is a withheld acquisition of the same physical Thru, so this
+  # compares numerical implementations, not independent device accuracy.
+  for kind,role in zip(('short','load','open','thru'),('Short','Load','Open','Thru')):
+   page.locator('#kitBatch'+kind).select_option(original_ids[role])
+  page.locator('#kitBatchSelectedBand').check()
+  page.locator('#kitBatchMin').fill('0.1');page.locator('#kitBatchMax').fill('6')
+  page.locator('#kitBatchDirect').click(timeout=60000)
+  page.wait_for_function("!document.querySelector('#kitBatchExport').disabled",timeout=120000)
+  fit_bytes,_=download('kitBatchExport');fit_rows=json.loads(fit_bytes)['results']
+  for row in fit_rows[:3]:assert row['summary']['accepted'] and row['holdout']['accepted'],row['kind']
+  page.locator('#kitBatchKnown').check();page.locator('#kitReuseBothPorts').check()
+  page.locator('#kitTransferPlane').fill('Published characterized coax planes')
+  page.locator('#kitTransferMixed').click()
+  page.wait_for_function("document.querySelector('#kitBatchStatus').textContent.startsWith('已指派 OSL 候選模型')")
+  assert page.locator('#soltKnownThru').input_value()==original_ids['Thru']
+  assert page.locator('#soltMeasuredThru').input_value()==ids['MeasuredThru']
+  assert page.locator('#soltKitSave').is_disabled()
+  page.locator('#soltDut').select_option(ids['Dut'])
+  page.locator('#soltS2p').click()
+  page.wait_for_function("document.querySelector('#soltStatus').textContent.includes('涵蓋') || document.querySelector('#soltStatus').textContent.includes('頻率網格') || document.querySelector('#soltStatus').textContent.includes('精確頻點') || document.querySelector('#soltStatus').textContent.includes('missing exact frequency')")
+  band_ix=np.flatnonzero((common>=1e8)&(common<=6e9))
+  assert len(band_ix)>=12
+  bfreq=rf.Frequency.from_f(common[band_ix],unit='Hz')
+  bp=Path(tmp)/'mixed-source-repeat.s2p'
+  with bp.open('w') as stream:
+   stream.write('! Same-thru withheld acquisition; original knots only\n# Hz S RI R 50\n')
+   for i in band_ix:stream.write(' '.join([format(common[i],'.17g'),*[format(x,'.17g') for z in hold[i].T.flat for x in [z.real,z.imag]]])+'\n')
+  band_id=hashlib.sha256(bp.read_bytes()).hexdigest()
+  page.locator('#file').set_input_files(str(bp))
+  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+  page.locator('#soltDut').select_option(band_id)
+  page.locator('#soltMeasuredGrid').select_option('exact-subset')
+  mix_bytes,_=download('soltS2p');mix_path=Path(tmp)/'browser-mixed.s2p';mix_path.write_bytes(mix_bytes)
+  mix=rf.Network(str(mix_path));np.testing.assert_array_equal(mix.f,bfreq.f)
+  from kit_abcd_reference import model as kit_abcd_model
+  wide=nets['Thru(ff)_101504.s2p']; ix=np.flatnonzero(wide.f==39.6e9); assert len(ix)==1
+  point=wide.s[ix[0]]; assert point[0,1]==point[1,0] and abs(point[0,0]-point[1,1])/2>0.0149
+  by_kind={r['kind']:r['summary'] for r in fit_rows[:3]}
+  kfit=np.stack([kit_abcd_model(by_kind[k],bfreq.f)[:,0,0] for k in ('short','load','open')],axis=1)
+  mixed_wave=np.array([wave_correct(hold[i],wave_fit_thru(kt[i],mt[i],dict(forward=mobius_solve(kfit[j],meas[i,:,0]),reverse=mobius_solve(kfit[j],meas[i,:,1])),dict(forward=0j,reverse=0j))) for j,i in enumerate(band_ix)])
+  np.testing.assert_allclose(mix.s,mixed_wave,rtol=1e-8,atol=1e-10)
+  n1=lambda z:rf.Network(frequency=bfreq,s=z[:,None,None],z0=50)
+  n2=lambda z:rf.Network(frequency=bfreq,s=z,z0=50)
+  mixed_skrf=rf.SOLT(measured=[rf.network.two_port_reflect(n1(meas[band_ix,j,0]),n1(meas[band_ix,j,1])) for j in range(3)]+[n2(mt[band_ix])],
+   ideals=[rf.network.two_port_reflect(n1(kfit[:,j])) for j in range(3)]+[n2(kt[band_ix])],n_thrus=1)
+  mixed_skrf.run();np.testing.assert_allclose(mix.s,mixed_skrf.apply_cal(n2(hold[band_ix])).s,rtol=1e-8,atol=1e-10)
+  diagnostic,_=download('soltCsv')
+  mixed_prov=json.loads(next(csv.DictReader(io.StringIO(diagnostic.decode('utf-8-sig'))))['provenance'])
+  assert mixed_prov['knownThru']==original_ids['Thru'] and mixed_prov['knownSourceKind']==[['candidate-model']*2]*3
+  assert mixed_prov['knownThruSourceKind']=='original-characterized-thru' and mixed_prov['knownSourceOrigin']==[[original_ids[r]]*2 for r in ('Short','Load','Open')]
+  report['browser_mixed_source_solt']=dict(points=len(band_ix),original_thru_sha256=original_ids['Thru'],
+    max_independent_wave_delta=float(np.max(abs(mix.s-mixed_wave))),
+    max_all_original_delta=float(np.max(abs(mix.s-original_net.s[band_ix]))),
+    physical_qualification='NOT_ESTABLISHED',scope='same-device withheld Thru repeat; no interpolation')
+  for role in ['Short','Load','Open']:
+   for port in [1,2]:page.locator('#soltKnown'+role+'P'+str(port)).select_option(original_ids[role])
+  page.locator('#soltKitPlane').fill('')
+  page.locator('#soltDut').select_option(ids['Dut'])
+  page.locator('#soltMeasuredGrid').select_option('exact')
   # Direct use of the wider raw calibration acquisitions for a sparse DUT:
   # derive ONLY the selection of original observed rows; no interpolation.
   subset_ix=np.arange(0,len(common),3)
