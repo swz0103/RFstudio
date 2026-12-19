@@ -260,3 +260,19 @@ test('batch wire style applies only explicit properties, expands groups, skips h
  assert.throws(()=>styleSelectedWires(d,['b'],'incident',{strokeWidth:0}),/Invalid wire style/);assert.throws(()=>styleSelectedWires(d,['h'],'incident',{strokeWidth:2}),/visible/);assert.throws(()=>styleSelectedWires(d,['a'],'internal',{}),/Specify/);assert.equal(JSON.stringify(d),before);
  const refreshed=refreshDynamicRoutes(r.drawing),reopened=parseDrawing(JSON.stringify(refreshed));assert.deepEqual(reopened,refreshed);assert.deepEqual(reopened.connectors.map(w=>connectorPath(reopened,w)),refreshed.connectors.map(w=>connectorPath(refreshed,w)));assert.deepEqual(undo(apply(history(d),refreshed)).present,d);
 });
+
+
+test('selected network direction reversal preserves manual geometry, group scope, ports, arrows and undo',()=>{
+ const {reverseSelectedWires,styleWire,groupShapes,setVisibility,setLocked,wirePoints}=require('../build/packages/rf-visio/drawing.js'),{connectedSelection}=require('../build/packages/rf-visio/interaction.js'),{parseDrawing}=require('../build/packages/rf-visio/editor.js');
+ let d=emptyDrawing();for(const [id,x] of [['a',0],['b',80],['c',160],['h',240]])d=addShape(d,{id,kind:'filter',x,y:0,width:20,height:20,label:id});
+ for(const [id,a,b] of [['ab','a','b'],['bc','b','c'],['ch','c','h']])d=connect(d,{id,from:{shapeId:a,portId:'out'},to:{shapeId:b,portId:'in'},bends:[{x:d.shapes.find(s=>s.id===a).x+35,y:10},{x:d.shapes.find(s=>s.id===a).x+35,y:40}]});
+ d=styleWire(d,'ab',{endArrow:true,stroke:'#112233',cornerRadius:2});d=setVisibility(d,['h'],false);const rest=JSON.stringify(d);
+ assert.deepEqual(connectedSelection(d,['a'],'downstream'),['a','b','c']);
+ const q=reverseSelectedWires(d,['a','b','c'],'internal');assert.equal(q.count,2);assert.deepEqual(q.drawing.connectors[2],d.connectors[2]);
+ assert.deepEqual(q.drawing.connectors[0].from,d.connectors[0].to);assert.deepEqual(q.drawing.connectors[0].to,d.connectors[0].from);assert.deepEqual(wirePoints(q.drawing,q.drawing.connectors[0]),wirePoints(d,d.connectors[0]).reverse());assert.deepEqual(q.drawing.connectors[0].style,d.connectors[0].style);
+ assert.deepEqual(connectedSelection(q.drawing,['c'],'downstream'),['a','b','c']);assert.deepEqual(connectedSelection(q.drawing,['a'],'downstream'),['a']);
+ const r=reverseSelectedWires(d,['a','b'],'internal',true);assert.equal(r.drawing.connectors[0].style.startArrow,true);assert.equal(r.drawing.connectors[0].style.endArrow,false);
+ assert.deepEqual(reverseSelectedWires(r.drawing,['a','b'],'internal',true).drawing,d);assert.deepEqual(parseDrawing(JSON.stringify(q.drawing)),q.drawing);assert.deepEqual(undo(apply(history(d),q.drawing)).present,d);
+ assert.equal(reverseSelectedWires(groupShapes(d,['a','b'],'g'),['a'],'internal').count,1);
+ assert.throws(()=>reverseSelectedWires(setLocked(d,['b'],true),['a'],'incident'),/Locked port/);assert.throws(()=>reverseSelectedWires(d,['h'],'incident'),/visible/);assert.equal(JSON.stringify(d),rest);
+});

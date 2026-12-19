@@ -147,6 +147,19 @@ with sync_playwright() as pw:
  panel.locator('[data-undo]').click();assert save()==style_before
  panel.locator('[data-redo]').click();assert save()==styled_after
  print('RF Visio atomic batch connection style and Undo/Redo PASS')
+ panel.locator('[data-all]').click();panel.locator('#visioReverseKeepArrows').check();panel.locator('#visioReverseRun').click()
+ reversed_doc=save();assert reversed_doc['shapes']==styled_after['shapes']
+ for old,new in zip(styled_after['connectors'],reversed_doc['connectors']):
+  assert old['from']==new['to'] and old['to']==new['from'] and old['bends']==list(reversed(new['bends']))
+  assert new['style']['startArrow'] and not new['style']['endArrow'] and new['style']['strokeWidth']==4.5
+ panel.locator('[data-undo]').click();assert save()==styled_after
+ panel.locator('[data-redo]').click();assert save()==reversed_doc
+ panel.locator('input[type="file"][accept=".rfdiagram"]:not([data-pageimportfile])').set_input_files(dict(name='reversed.rfdiagram',mimeType='application/json',buffer=json.dumps(reversed_doc).encode()))
+ page.wait_for_function("Array.from(document.querySelectorAll('#rfVisioPanel [data-objects] input')).some(el=>el.value==='SA')")
+ assert save()==reversed_doc
+ print('RF Visio batch directed connectivity reversal, arrows, undo/redo and roundtrip PASS')
+
 
  browser.close()
  print('RF Visio precise group placement + rectangular array + undo, redo and file roundtrip PASS')
+
