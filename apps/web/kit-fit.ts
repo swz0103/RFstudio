@@ -32,7 +32,7 @@ export function initKitFit(access:Access):()=>void{
  const charProof=localField('kitLocalCharacterization','已獨立校正／特性量測證據'),planeProof=localField('kitLocalPlane','標準件參考平面'),offsetProof=localField('kitLocalOffsetEvidence','固定 Offset 的獨立依據（反射件）');
  const autoPanel=document.createElement('fieldset');autoPanel.className='analysis-fields';
  const autoLegend=document.createElement('legend');autoLegend.textContent='自動 Cal Kit（免數值設定）';autoPanel.append(autoLegend);
- const autoNote=document.createElement('p');autoNote.textContent='選擇已獨立校正的原始標準件與類型即可，預設使用全部正頻率點，可明示選定上方元件頻帶；固定 0.01 複數誤差門檻，不會自動縮窄頻帶。瀏覽器候選超標時自動執行有界 minimax 精修。結果僅為候選模型；不是正式儀器校正參數。';autoPanel.append(autoNote);
+ const autoNote=document.createElement('p');autoNote.textContent='選擇已獨立校正的原始標準件與類型即可，預設使用全部正頻率點，可明示選定上方元件頻帶；固定 0.01 複數誤差門檻，不會自動縮窄頻帶。瀏覽器候選超標時自動執行有界 minimax Offset 及終端係數精修。結果僅為候選模型；不是正式儀器校正參數。';autoPanel.append(autoNote);
  const autoBand=document.createElement('input');autoBand.type='checkbox';autoBand.id='kitAutomaticSelectedBand';const autoBandLabel=document.createElement('label');autoBandLabel.textContent='使用選定元件頻帶（GHz）';autoBandLabel.append(autoBand);autoPanel.append(autoBandLabel);
  const autoMinimax=document.createElement('input');autoMinimax.type='checkbox';autoMinimax.id='kitAutomaticMinimax';const autoMinimaxLabel=document.createElement('label');autoMinimaxLabel.textContent='反射標準件全頻 minimax 精修（瀏覽器／本機，較慢）';autoMinimaxLabel.append(autoMinimax);autoPanel.append(autoMinimaxLabel);
  const autoOrder=document.createElement('input');autoOrder.type='checkbox';autoOrder.id='kitAutomaticOrder';const autoOrderLabel=document.createElement('label');autoOrderLabel.textContent='Open／Short 自動階數選擇（額外留出驗證）';autoOrderLabel.append(autoOrder);autoPanel.append(autoOrderLabel);
@@ -183,7 +183,7 @@ export function initKitFit(access:Access):()=>void{
   download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'cal-kit-local-job.json');externalStatus.textContent='本機工作檔已匯出；Thru 與聯合擬合使用明示物理界限；未勾選聯合擬合的反射件固定 Offset。';
  }catch(e){externalStatus.textContent=e instanceof Error?e.message:String(e);}};
  let revision=0,externalEvidence:ReturnType<typeof restoreMatureKitFit>['evidence']|undefined;
- let directOrder:ReturnType<typeof fitAutomaticReflectionOrder>['selection']|undefined;let directHoldout:{evidence:ReturnType<typeof validateAutomaticKitHoldout>|null;diagnostic:string|null}|undefined;let requestedBand:{minHz:number;maxHz:number}|undefined;let report:ReturnType<typeof fitThruKit>|undefined,searchEvidence:(Omit<ReturnType<typeof searchReflectionOffset>,'best'>&{refinement?:ReturnType<typeof refineReflectionOffset>['refinement']})|{refinement:ReturnType<typeof refineReflectionOffset>['refinement']}|undefined,provenance='',signature='';
+ let directOrder:ReturnType<typeof fitAutomaticReflectionOrder>['selection']|undefined;let directHoldout:{evidence:ReturnType<typeof validateAutomaticKitHoldout>|null;diagnostic:string|null}|undefined;let requestedBand:{minHz:number;maxHz:number}|undefined;let report:ReturnType<typeof fitThruKit>|undefined,searchEvidence:(Omit<ReturnType<typeof searchReflectionOffset>,'best'>&{refinement?:ReturnType<typeof refineReflectionOffset>['refinement']})|{refinement?:ReturnType<typeof refineReflectionOffset>['refinement'];coefficientRefinement?:NonNullable<ReturnType<typeof fitAutomaticKit>['coefficientRefinement']>}|undefined,provenance='',signature='';
  let tuned:ReturnType<typeof evaluateKitModel>|undefined,tuneInvalid=false;
  const activeReport=()=>tuneInvalid?undefined:(tuned??report);
  const assignableReport=()=>report?.accepted&&get<HTMLInputElement>('kitKnown').checked?activeReport():undefined;
@@ -320,14 +320,14 @@ export function initKitFit(access:Access):()=>void{
   rememberBand();const limit=num('kitLimit');
   const chosen=autoOrder.checked&&(k==='open'||k==='short')?fitAutomaticReflectionOrder(n,k,coverage.minHz,coverage.maxHz,limit,autoMinimax.checked):undefined;
   const fit=chosen?.fit??fitAutomaticKit(n,k,Math.min(3,Math.max(0,coverage.points-1)),coverage.minHz,coverage.maxHz,limit,autoMinimax.checked);
-  report=fit.best;searchEvidence=fit.refinement?{refinement:fit.refinement}:undefined;directOrder=chosen?.selection;if(chosen)get<HTMLInputElement>('kitOrder').value=String(chosen.selection.selectedOrder);
+  report=fit.best;searchEvidence=fit.refinement||fit.coefficientRefinement?{...(fit.refinement?{refinement:fit.refinement}:{}),...(fit.coefficientRefinement?{coefficientRefinement:fit.coefficientRefinement}:{})}:undefined;directOrder=chosen?.selection;if(chosen)get<HTMLInputElement>('kitOrder').value=String(chosen.selection.selectedOrder);
   // Preserve a genuinely reserved frequency validation set after selection.
   if(chosen)directHoldout={evidence:chosen.holdout,diagnostic:null};
   else try{directHoldout={evidence:validateAutomaticKitHoldout(n,k,coverage.minHz,coverage.maxHz,limit,autoMinimax.checked),diagnostic:null};}
   catch(e){directHoldout={evidence:null,diagnostic:String(e)};}
   get<HTMLInputElement>('kitDelay').value=String(report.offset.delayPs);get<HTMLInputElement>('kitLoss').value=String(report.offset.lossGohmPerS);get<HTMLInputElement>('kitZ0').value=String(report.offset.offsetZ0);
   provenance=n.sourceId;renderReport();
-  status.textContent=(get<HTMLInputElement>('kitKnown').checked?'已確認標準件；':'未確認獨立表徵，僅供計算比較，不可指派至校正套件；')+'瀏覽器候選模型；'+(fit.selected==='minimax-refined'?'採用全頻 minimax 精修解':fit.selected==='baseline'?'保留原始搜尋解':'採用額外初值搜尋解')+'，以指定頻帶原始點最大複數誤差比較，不外推。參數不保證唯一；可手動調整。';
+  status.textContent=(get<HTMLInputElement>('kitKnown').checked?'已確認標準件；':'未確認獨立表徵，僅供計算比較，不可指派至校正套件；')+'瀏覽器候選模型；'+(fit.selected==='minimax-refined'?'採用全頻 minimax 精修解':fit.selected==='baseline'?'保留原始搜尋解':'採用額外初值搜尋解')+(fit.coefficientRefinement?.acceptedSteps?'（含終端係數精修）':'')+'，以指定頻帶原始點最大複數誤差比較，不外推。參數不保證唯一；可手動調整。';
   const h=directHoldout.evidence;
   autoStatus.textContent=h?'留出頻點驗證：'+h.trainingPoints+' 訓練 / '+h.validationPoints+' 留出；最大複數誤差 '+h.validationMaxError.toPrecision(6)+'（'+(h.accepted?'通過':'未通過')+'）。另行訓練的模型，並非獨立實體校正驗收。':'無法執行留出驗證：'+directHoldout.diagnostic;
   if(directOrder){const details=document.createElement('table');details.id='kitOrderEvidence';const head=details.createTHead().insertRow();for(const label of ['階數','選模最大 |ΔS|','結果']){const th=document.createElement('th');th.textContent=label;head.append(th);}const body=details.createTBody();for(const c of directOrder.candidates){const row=body.insertRow();for(const v of [String(c.order),c.validation?.validationMaxError.toPrecision(7)??'—',c.order===directOrder.selectedOrder?'採用':c.diagnostic??'候選'])row.insertCell().textContent=v;}result.append(details);}
