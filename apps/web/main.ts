@@ -1,5 +1,5 @@
 import {complexMatchComparison,complexMatrixMatchComparison} from '../../packages/analysis/complex-comparison';
-import {worksheetSpectrumMany,worksheetWelchMany,worksheetCrossSpectrum,worksheetTransferEstimate,worksheetCrossCorrelation,worksheetPeaksMany,worksheetSmoothMany} from '../../packages/app/worksheet-spectrum';
+import {worksheetSpectrumMany,worksheetWelchMany,worksheetCrossSpectrum,worksheetTransferEstimate,worksheetCrossCorrelation,worksheetPeaksMany,worksheetSmoothMany,worksheetIntegralMany} from '../../packages/app/worksheet-spectrum';
 import {fitSaturationWorksheet} from '../../packages/app/worksheet-saturation-fit';
 import {fitQuadraticWorksheet} from '../../packages/app/worksheet-quadratic-fit';
 import {fitLinearWorksheet} from '../../packages/app/worksheet-linear-fit';
@@ -125,6 +125,7 @@ function reconcileActive(){if(!workspace.presentation.view&&workspace.sources.le
 function refreshAfterSourceChange(){reconcileActive();pruneCache();syncHistory();refresh();}
 function removeSources(ids:readonly string[]){if(transaction.busy||!ids.length)return;try{workspace.validateRemoval(ids);if(!confirm(`移除 ${ids.length} 個工作區來源？可復原；原始檔與本機備份不會刪除。`))return;workspace.remove(ids);refreshAfterSourceChange();status.textContent='已移除工作區來源；歷史仍保留原檔與解析快取，可復原'}catch(e){status.textContent=String(e)}}
 const sourceManager=new SourceManager($('sourceManager'),{
+ integrate(id,sheet,x,ys,lo,hi){if(transaction.busy)return;void workspaceTask(async()=>{const data=lookupParsedSource(id);if(!data||data.net)throw Error('請選擇工作表');const t=data.sheets?.[sheet]??(sheet===0?data.table:undefined);if(!t)throw Error('無效工作表');const q=worksheetIntegralMany(t,x,ys,lo,hi),csv=worksheetCsv(q);if(csv.length>40_000_000)throw Error('結果過大');await load('multi-integral-'+ys.join('-')+'-'+id+'-sheet'+(sheet+1)+'.csv',new TextEncoder().encode(csv).buffer);if(status.textContent?.startsWith('已解析'))status.textContent='已建立多欄累積積分工作表；'+q.channelColumns.length+' 欄，'+q.rows.length+' 筆。';});},
  smooth(id,sheet,x,ys,window){if(transaction.busy)return;void workspaceTask(async()=>{const data=lookupParsedSource(id);if(!data||data.net)throw Error('請選擇工作表');const t=data.sheets?.[sheet]??(sheet===0?data.table:undefined);if(!t)throw Error('無效工作表');const q=worksheetSmoothMany(t,x,ys,window),csv=worksheetCsv(q);if(csv.length>40_000_000)throw Error('結果過大');await load('smooth-'+window+'-'+ys.join('-')+'-'+id+'-sheet'+(sheet+1)+'.csv',new TextEncoder().encode(csv).buffer);if(status.textContent?.startsWith('已解析'))status.textContent='已建立平滑及微分工作表；'+q.channelColumns.length+' 欄，'+q.rows.length+' 筆。';});},
  peaks(id,sheet,x,ys,prominence){if(transaction.busy)return;void workspaceTask(async()=>{const data=lookupParsedSource(id);if(!data||data.net)throw Error('請選擇工作表');const t=data.sheets?.[sheet]??(sheet===0?data.table:undefined);if(!t)throw Error('無效工作表');const q=worksheetPeaksMany(t,x,ys,prominence);if(!q.rows.length)throw Error('沒有符合條件的峰值');const csv=worksheetCsv(q);if(csv.length>40_000_000)throw Error('結果過大');await load('peaks-'+ys.join('-')+'-'+id+'-sheet'+(sheet+1)+'.csv',new TextEncoder().encode(csv).buffer);if(status.textContent?.startsWith('已解析'))status.textContent='已建立峰值結果工作表；'+q.channels.length+' 欄，'+q.totalPeaks+' 個峰值。';});},
  crossSpectrum(id,sheet,x,a,b,window,demean,length,overlap){if(transaction.busy)return;void workspaceTask(async()=>{const data=lookupParsedSource(id);if(!data||data.net)throw Error('請選擇工作表');const t=data.sheets?.[sheet]??(sheet===0?data.table:undefined);if(!t)throw Error('無效工作表');const q=worksheetCrossSpectrum(t,x,a,b,window,demean,length,overlap),csv=worksheetCsv(q);if(csv.length>40_000_000)throw Error('互頻譜資料過大');const bytes=new TextEncoder().encode(csv);await load('cross-spectrum-'+window+'-'+length+'-'+overlap+'-'+a+'-'+b+'-'+id+'-sheet'+(sheet+1)+'.csv',bytes.buffer);if(status.textContent?.startsWith('已解析'))status.textContent='已建立互頻譜工作表；'+q.segments+' 區段；'+q.missing+' 頻點相干性無定義。';});},
@@ -474,5 +475,6 @@ refreshNetworkAnalysis=initNetworkAnalysis({sources:()=>workspace.sources,active
 }});
 initRfVisio();initWorkspaceShell();
 renderPlots();
+
 
 
