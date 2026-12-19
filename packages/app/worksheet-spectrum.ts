@@ -55,21 +55,26 @@ export function worksheetSpectrum(t:DatasetView,x:number,y:number,window:Spectru
  return {columns:['Frequency (1 / '+t.columns[x]+')','DFT real ['+t.columns[y]+']','DFT imag ['+t.columns[y]+']','Peak amplitude ['+t.columns[y]+']','Phase (deg)','PSD ['+t.columns[y]+'² / (1 / '+t.columns[x]+')]'],rows,missing:0,count:n,spacing:dt,resolution,coherentGain:weight/n,enbw:energy/(weight*weight*dt)};
 }
 
+/** Validate the complete original input without a discarded whole-grid FFT. */
+function checkedSpectrumGrid(t:DatasetView,x:number,ys:readonly number[],window:SpectrumWindow,demean:boolean){
+ const n=t.rows.length,indices=[x,...ys];
+ if(!indices.every(i=>Number.isSafeInteger(i)&&i>=0&&i<t.columns.length)||new Set(indices).size!==indices.length)throw Error('請選擇不同 X/Y 欄位');
+ if(!['rectangular','hann'].includes(window)||typeof demean!=='boolean')throw Error('無效 FFT 設定');
+ if(n<2||n>131072)throw Error('FFT 支援 2–131072 個完整樣本');
+ for(const row of t.rows)if(indices.some(i=>row[i]==null||!Number.isFinite(row[i])))throw Error('FFT 不接受缺漏或非有限值');
+ const spacing=(t.rows[n-1][x]!-t.rows[0][x]!)/(n-1);
+ if(!Number.isFinite(spacing)||spacing<=0)throw Error('X 必須嚴格遞增且等間距');
+ for(let i=1;i<n;i++){const d=t.rows[i][x]!-t.rows[i-1][x]!;if(d<=0||Math.abs(d-spacing)>1e-6*spacing)throw Error('X 非等間距；不自動插值');}
+ return spacing;
+}
+
 /** Welch mean or bias-corrected median of one-sided periodograms; complete segments only, no padding.
  * Detrend each segment independently; same FFT and window-energy convention
  * as worksheetSpectrum. Reference scipy.signal.welch, average='mean' or 'median'. */
 export function worksheetWelch(t:DatasetView,x:number,y:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number,average:WelchAverage='mean'){
  if(average!=='mean'&&average!=='median')throw Error('無效 Welch 平均方式');
  const n=t.rows.length;if(!Number.isSafeInteger(length)||!Number.isSafeInteger(overlap)||length<2||length>n||overlap<0||overlap>=length)throw Error('無效區段長度或重疊點數');
- // Validate the full input without computing an unused full-record FFT.
- if(![x,y].every(i=>Number.isSafeInteger(i)&&i>=0&&i<t.columns.length)||x===y)throw Error('請選擇不同 X/Y 欄位');
- if(!['rectangular','hann'].includes(window)||typeof demean!=='boolean')throw Error('無效 FFT 設定');
- if(n<2||n>131072)throw Error('FFT 支援 2–131072 個完整樣本');
- const xs=t.rows.map(r=>r[x]),ys=t.rows.map(r=>r[y]);
- if(xs.some(v=>v==null||!Number.isFinite(v))||ys.some(v=>v==null||!Number.isFinite(v)))throw Error('FFT 不接受缺漏或非有限值');
- const spacing=(xs[n-1]!-xs[0]!)/(n-1);
- if(!Number.isFinite(spacing)||spacing<=0)throw Error('X 必須嚴格遞增且等間距');
- for(let i=1;i<n;i++){const d=xs[i]!-xs[i-1]!;if(d<=0||Math.abs(d-spacing)>1e-6*spacing)throw Error('X 非等間距；不自動插值');}
+ const spacing=checkedSpectrumGrid(t,x,[y],window,demean);
  const checked={spacing,columns:['Frequency (1 / '+t.columns[x]+')','','','','','PSD ['+t.columns[y]+'² / (1 / '+t.columns[x]+')]']};
  const step=length-overlap,segments=1+Math.floor((n-length)/step);
  if(segments*length>2_000_000)throw Error('Welch 分段運算容量超限');
@@ -94,6 +99,41 @@ export function worksheetWelchMany(t:DatasetView,x:number,ys:readonly number[],w
  const columns=[first.columns[0],...labels.map((label,i)=>labels.filter(v=>v===label).length>1?label+' [欄 '+(ys[i]+1)+']':label)];
  const rows=first.rows.map((r,i)=>[r[0],...channels.map(q=>q.rows[i][1])]);
  return {...first,columns,rows,channelColumns:[...ys]};
+}
+
+/** Welch cross spectral density and magnitude-squared coherence.
+ * CSD convention: conjugate(A) * B, arithmetic mean of paired one-sided
+ * modified periodograms. Undefined coherence/phase remains null. */
+export function worksheetCrossSpectrum(t:DatasetView,x:number,a:number,b:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number){
+ const n=t.rows.length;if(!Number.isSafeInteger(length)||!Number.isSafeInteger(overlap)||length<2||length>n||overlap<0||overlap>=length)throw Error('無效區段長度或重疊點數');
+ const spacing=checkedSpectrumGrid(t,x,[a,b],window,demean),step=length-overlap,segments=1+Math.floor((n-length)/step);
+ if(segments<2)throw Error('相干性估計至少需要兩個完整區段');
+ if(segments*length>2_000_000)throw Error('互頻譜分段運算容量超限');
+ const bins=Math.floor(length/2)+1,pa=new Float64Array(bins),pb=new Float64Array(bins),cr=new Float64Array(bins),ci=new Float64Array(bins);
+ const unit=(r:number,i:number)=>{const s=Math.max(Math.abs(r),Math.abs(i));if(!s)return [0,0];const z=Math.hypot(r/s,i/s);return [(r/s)/z,(i/s)/z];};
+ for(let s=0;s<segments;s++){
+  const start=s*step,segment={...t,rows:t.rows.slice(start,start+length)},p=worksheetSpectrum(segment,x,a,window,demean),q=worksheetSpectrum(segment,x,b,window,demean),old=s/(s+1),weight=1/(s+1);
+  for(let k=0;k<bins;k++){
+   const A=p.rows[k],B=q.rows[k],u=unit(A[1]!,A[2]!),v=unit(B[1]!,B[2]!),amp=Math.sqrt(A[5]!)*Math.sqrt(B[5]!);
+   pa[k]+= (A[5]!-pa[k])/(s+1);pb[k]+=(B[5]!-pb[k])/(s+1);
+   cr[k]=cr[k]*old+amp*(u[0]*v[0]+u[1]*v[1])*weight;ci[k]=ci[k]*old+amp*(u[0]*v[1]-u[1]*v[0])*weight;
+  }
+ }
+ const resolution=1/(length*spacing);if(!Number.isFinite(resolution)||resolution<=0)throw Error('無效頻率間距');
+ const rows:(number|null)[][]=[];let missing=0;
+ for(let k=0;k<bins;k++){
+  // Constant detrending with a rectangular window removes DC exactly.
+  // Numerical cancellation noise must not create a spurious coherence ratio.
+  if(k===0&&demean&&window==='rectangular'){rows.push([0,0,0,0,0,null,null]);missing++;continue;}
+  const scale=Math.sqrt(pa[k])*Math.sqrt(pb[k]),re=cr[k],im=ci[k],f=k*resolution;
+  if(![scale,re,im,f,pa[k],pb[k]].every(Number.isFinite))throw Error('互頻譜結果超出可表示範圍');
+  let coherence:number|null=null;if(scale>0){const v=(re/scale)**2+(im/scale)**2;if(!Number.isFinite(v)||v>1+1e-10)throw Error('相干性超出數值範圍');coherence=Math.min(1,v);}
+  const phase=re!==0||im!==0?Math.atan2(im,re)*180/Math.PI:null;
+  if(coherence===null)missing++;
+  rows.push([f,pa[k],pb[k],re,im,coherence,phase]);
+ }
+ const freq='1 / '+t.columns[x],aLabel=t.columns[a],bLabel=t.columns[b],cross=aLabel+' × '+bLabel+' / ('+freq+')';
+ return {columns:['Frequency ('+freq+')','PSD A ['+aLabel+'² / ('+freq+')]','PSD B ['+bLabel+'² / ('+freq+')]','CSD real ['+cross+']','CSD imag ['+cross+']','Magnitude-squared coherence','CSD phase (deg)'],rows,missing,count:n,segments,length,overlap,resolution,unusedTail:n-((segments-1)*step+length)};
 }
 
 /** Local maxima with SciPy-compatible flat-top midpoint and prominence.
