@@ -114,13 +114,16 @@ test('joint dynamic routing ignores pending stale paths, honors larger pair clea
 });
 
 test('pending high-clearance terminals reserve space before the first dynamic route',()=>{
- const {refreshDynamicRoutes}=require('../build/packages/rf-visio/routing.js');
+ const {refreshDynamicRoutes,obstacleAvoidingBends}=require('../build/packages/rf-visio/routing.js');
  const {wirePoints,portPosition}=require('../build/packages/rf-visio/drawing.js');
  const {parseDrawing}=require('../build/packages/rf-visio/editor.js');
  let d=emptyDrawing();
- for(const [id,x,y] of [['a',0,100],['b',240,100],['c',90,75],['e',180,20]])d=addShape(d,{id,kind:'filter',x,y,width:20,height:20,label:id});
+ for(const [id,x,y] of [['a',0,100],['b',240,100],['c',90,80],['e',180,20]])d=addShape(d,{id,kind:'filter',x,y,width:20,height:20,label:id});
  d=connect(d,{id:'h',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'},autoRouteClearance:1,autoRouteAvoidWires:true,bends:[]});
  d=connect(d,{id:'v',from:{shapeId:'c',portId:'out'},to:{shapeId:'e',portId:'in'},autoRouteClearance:20,autoRouteAvoidWires:true,bends:[]});
+ // Without the pending wire and terminal guards the first path is straight:
+ // the component body alone is clear, while its port needs a larger gap.
+ assert.deepEqual(obstacleAvoidingBends({...d,connectors:[d.connectors[0]]},d.connectors[0],1,true,true),[]);
  const before=JSON.stringify(d),q=refreshDynamicRoutes(d),p=wirePoints(q,q.connectors[0]);
  assert.ok(p.length>2);
  for(const endpoint of [q.connectors[1].from,q.connectors[1].to]){
@@ -130,7 +133,12 @@ test('pending high-clearance terminals reserve space before the first dynamic ro
    assert.ok(Math.max(dx,dy)>=22-1e-8);
   }
  }
+ const v=wirePoints(q,q.connectors[1]);for(let i=1;i<p.length;i++)for(let j=1;j<v.length;j++){
+  const a=p[i-1],b=p[i],c=v[j-1],e=v[j],dx=Math.max(0,Math.min(a.x,b.x)-Math.max(c.x,e.x),Math.min(c.x,e.x)-Math.max(a.x,b.x)),dy=Math.max(0,Math.min(a.y,b.y)-Math.max(c.y,e.y),Math.min(c.y,e.y)-Math.max(a.y,b.y));
+  assert.ok(Math.max(dx,dy)>=22-1e-8,'actual pair clearance');
+ }
  assert.equal(JSON.stringify(d),before);
  assert.deepEqual(parseDrawing(JSON.stringify(q)),q);
  assert.deepEqual(undo(apply(history(d),q)).present,d);
 });
+
