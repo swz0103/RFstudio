@@ -32,7 +32,7 @@ export function initKitFit(access:Access):()=>void{
  const charProof=localField('kitLocalCharacterization','已獨立校正／特性量測證據'),planeProof=localField('kitLocalPlane','標準件參考平面'),offsetProof=localField('kitLocalOffsetEvidence','固定 Offset 的獨立依據（反射件）');
  const autoPanel=document.createElement('fieldset');autoPanel.className='analysis-fields';
  const autoLegend=document.createElement('legend');autoLegend.textContent='自動 Cal Kit（免數值設定）';autoPanel.append(autoLegend);
- const autoNote=document.createElement('p');autoNote.textContent='選擇已獨立校正的原始標準件與類型即可，預設使用全部正頻率點，可明示選定上方元件頻帶；固定 0.01 複數誤差門檻，不會自動縮窄頻帶。結果僅為候選模型；不是正式儀器校正參數。';autoPanel.append(autoNote);
+ const autoNote=document.createElement('p');autoNote.textContent='選擇已獨立校正的原始標準件與類型即可，預設使用全部正頻率點，可明示選定上方元件頻帶；固定 0.01 複數誤差門檻，不會自動縮窄頻帶。瀏覽器候選超標時自動執行有界 minimax 精修。結果僅為候選模型；不是正式儀器校正參數。';autoPanel.append(autoNote);
  const autoBand=document.createElement('input');autoBand.type='checkbox';autoBand.id='kitAutomaticSelectedBand';const autoBandLabel=document.createElement('label');autoBandLabel.textContent='使用選定元件頻帶（GHz）';autoBandLabel.append(autoBand);autoPanel.append(autoBandLabel);
  const autoMinimax=document.createElement('input');autoMinimax.type='checkbox';autoMinimax.id='kitAutomaticMinimax';const autoMinimaxLabel=document.createElement('label');autoMinimaxLabel.textContent='反射標準件全頻 minimax 精修（瀏覽器／本機，較慢）';autoMinimaxLabel.append(autoMinimax);autoPanel.append(autoMinimaxLabel);
  const autoOrder=document.createElement('input');autoOrder.type='checkbox';autoOrder.id='kitAutomaticOrder';const autoOrderLabel=document.createElement('label');autoOrderLabel.textContent='Open／Short 自動階數選擇（額外留出驗證）';autoOrderLabel.append(autoOrder);autoPanel.append(autoOrderLabel);

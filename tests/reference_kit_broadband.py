@@ -67,7 +67,7 @@ def reconstruct_abcd(q,freq):
  halfwave=(kind=='load')&(o['lossGohmPerS']==0)&(k>=1)&(np.abs(phase-k*np.pi)<=8*np.finfo(float).eps*np.maximum(1,np.abs(phase)))
  return reflection,halfwave,g
 
-js="""const fs=require('node:fs'),{parseTouchstone}=require('./build/packages/parsers/touchstone'),{fitReflectionKit,fitThruKit,evaluateKitModel}=require('./build/packages/calibration/kit-fit');const {searchReflectionOffset,refineReflectionOffset}=require('./build/packages/calibration/offset-search');const {fitAutomaticKit}=require('./build/packages/calibration/automatic-kit-fit');const p=JSON.parse(fs.readFileSync(0,'utf8'));const read=x=>parseTouchstone(x,fs.readFileSync(x,'utf8'));try{const n=read(p.train),full=read(p.full);const auto=p.auto?fitAutomaticKit(n,p.kind,p.order,p.min,p.max,.01):null;const fixed=auto?auto.baseline:p.kind==='thru'?fitThruKit(n,p.seed,p.min,p.max,.01):fitReflectionKit(n,p.kind,p.seed,p.order,p.min,p.max,.01);let q=auto?auto.best:fixed,search=null;if(auto&&q.maxError>fixed.maxError)throw Error('Automatic training regression'); if(p.refine&&p.kind!=='thru'){const bounds={minDelayPs:Math.max(0,p.seed.delayPs-40),maxDelayPs:p.seed.delayPs+40,minLoss:0,maxLoss:5,offsetZ0:50,minZ0:35,maxZ0:75};search=refineReflectionOffset(n,p.kind,p.seed,bounds,p.order,p.min,p.max,.01);if(search.best.maxError<q.maxError)q=search.best; if(search.best.maxError>search.refinement.baseline.maxError)throw Error('Refinement regressed training maximum');}const all=evaluateKitModel(full,p.kind,q.offset,q.parametersSI,p.min,p.max,.01);process.stdout.write(JSON.stringify({train:{points:q.points,maxError:q.maxError,accepted:q.accepted},full:all,fixed: evaluateKitModel(full,p.kind,fixed.offset,fixed.parametersSI,p.min,p.max,.01),refinement:search?.refinement??null,automatic:auto?{selected:auto.selected,hintDelayPs:auto.hintDelayPs,alternativeError:auto.alternativeError,alternativeDiagnostic:auto.alternativeDiagnostic,baselineTrainMax:fixed.maxError}:null}));}catch(e){process.stdout.write(JSON.stringify({diagnostic:e.message}));}"""
+js="""const fs=require('node:fs'),{parseTouchstone}=require('./build/packages/parsers/touchstone'),{fitReflectionKit,fitThruKit,evaluateKitModel}=require('./build/packages/calibration/kit-fit');const {searchReflectionOffset,refineReflectionOffset}=require('./build/packages/calibration/offset-search');const {fitAutomaticKit}=require('./build/packages/calibration/automatic-kit-fit');const p=JSON.parse(fs.readFileSync(0,'utf8'));const read=x=>parseTouchstone(x,fs.readFileSync(x,'utf8'));try{const n=read(p.train),full=read(p.full);const auto=p.auto?fitAutomaticKit(n,p.kind,p.order,p.min,p.max,.01):null;const fixed=auto?auto.baseline:p.kind==='thru'?fitThruKit(n,p.seed,p.min,p.max,.01):fitReflectionKit(n,p.kind,p.seed,p.order,p.min,p.max,.01);let q=auto?auto.best:fixed,search=null;if(auto&&q.maxError>fixed.maxError)throw Error('Automatic training regression'); if(p.refine&&p.kind!=='thru'){const bounds={minDelayPs:Math.max(0,p.seed.delayPs-40),maxDelayPs:p.seed.delayPs+40,minLoss:0,maxLoss:5,offsetZ0:50,minZ0:35,maxZ0:75};search=refineReflectionOffset(n,p.kind,p.seed,bounds,p.order,p.min,p.max,.01);if(search.best.maxError<q.maxError)q=search.best; if(search.best.maxError>search.refinement.baseline.maxError)throw Error('Refinement regressed training maximum');}const all=evaluateKitModel(full,p.kind,q.offset,q.parametersSI,p.min,p.max,.01);process.stdout.write(JSON.stringify({train:{points:q.points,maxError:q.maxError,accepted:q.accepted},full:all,fixed: evaluateKitModel(full,p.kind,fixed.offset,fixed.parametersSI,p.min,p.max,.01),refinement:search?.refinement??null,automatic:auto?{selected:auto.selected,hintDelayPs:auto.hintDelayPs,alternativeError:auto.alternativeError,alternativeDiagnostic:auto.alternativeDiagnostic,baselineTrainMax:fixed.maxError,adaptiveRefinement:auto.refinement}:null}));}catch(e){process.stdout.write(JSON.stringify({diagnostic:e.message}));}"""
 with tempfile.TemporaryDirectory() as tmp:
  tmp=Path(tmp);report={}
  for name,(kind,sha,delay) in FILES.items():
@@ -120,3 +120,19 @@ with tempfile.TemporaryDirectory() as tmp:
 
 # Persist every case before rejecting any independent reference disagreement.
 assert not any(r['status']=='reference-mismatch' for r in rows),'Independent reconstruction disagreement; see per-frequency diagnostics'
+
+
+# Regression on fixed characterized records, not synthetic standards. Each
+# candidate is selected on even-indexed training points only; the odd
+# original frequency points remain untouched until independent evaluation.
+if AUTO:
+ for name,band,order in [
+  ('open(f)_101165.s1p',[18e9,40e9],0),
+  ('open(f)_101165.s1p',[1e8,40e9],1),
+  ('short(f)_101180.s1p',[18e9,40e9],0),
+  ('Thru(ff)_101504.s2p',[6e9,18e9],0),
+ ]:
+  row=next(r for r in report[name]['results'] if r['band_Hz']==band and r['order']==order)
+  assert row['status']=='pass' and row['holdout_max_error']<=.01 and row['full_max_error']<=.01, (name,row)
+  ref=row['automatic']['adaptiveRefinement']
+  assert ref and 0<ref['attempted']<=ref['maxEvaluations']<=192 and ref['acceptedSteps']>0,(name,row)
