@@ -123,5 +123,19 @@ with sync_playwright() as pw:
  arr=save();xs={s['id']:s['x'] for s in arr['shapes']};assert xs=={'l':110,'r':200,'key':150},xs
  panel.locator('[data-undo]').click();assert save()==anchor_before
 
+ # Existing selection, not array duplication: document row-major order.
+ grid={'version':1,'shapes':[dict(id='a',kind='amplifier',x=10,y=20,width=40,height=20,label='GA'),dict(id='b',kind='amplifier',x=200,y=160,width=20,height=40,label='GB'),dict(id='c',kind='amplifier',x=90,y=80,width=20,height=20,label='GC'),dict(id='d',kind='amplifier',x=280,y=50,width=30,height=10,label='GD')],'connectors':[]}
+ panel.locator('input[type="file"][accept=".rfdiagram"]:not([data-pageimportfile])').set_input_files(dict(name='matrix.rfdiagram',mimeType='application/json',buffer=json.dumps(grid).encode()))
+ page.wait_for_function("Array.from(document.querySelectorAll('#rfVisioPanel [data-objects] input')).some(el=>el.value==='GA')")
+ grid_before=save();panel.locator('[data-all]').click()
+ panel.get_by_text('既有物件矩陣排列',exact=True).click()
+ panel.get_by_label('排列欄數').fill('2');panel.get_by_label('排列水平間隙').fill('10');panel.get_by_label('排列垂直間隙').fill('15')
+ panel.get_by_role('button',name='矩陣排列選取物件').click()
+ matrix=save();assert len(matrix['shapes'])==4
+ assert {s['id']:(s['x'],s['y']) for s in matrix['shapes']}=={'a':(10,30),'b':(65,20),'c':(20,75),'d':(60,80)}
+ panel.locator('[data-undo]').click();assert save()==grid_before
+ panel.locator('[data-redo]').click();assert save()==matrix
+ print('RF Visio existing-object matrix arrangement and history PASS')
+
  browser.close()
  print('RF Visio precise group placement + rectangular array + undo, redo and file roundtrip PASS')
