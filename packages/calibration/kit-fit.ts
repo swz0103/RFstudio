@@ -239,3 +239,18 @@ export function verifyKitMeasurement(fitted:ReturnType<typeof fitThruKit>,fitSou
  const diagnostics=kitFailureBands(evaluated);if(!Number.isFinite(evaluated.rmsError)||!Number.isFinite(evaluated.maxError))throw Error('Nonfinite model comparison');
  return {evaluated,diagnostics,coverage,exactCoverage,matched,required:fitted.rows.length,accepted:exactCoverage&&evaluated.accepted,sourceId:reference.sourceId,evidence:evidence.trim(),qualification:'NOT_ESTABLISHED' as const};
 }
+
+
+/** Batch comparison of one frozen kit model against independently supplied
+ * repeat measurements. Duplicate identities are a batch input error. A
+ * rejected reference is retained in the output and prevents full acceptance.
+ * This is numerical repeat comparison, never traceable physical qualification. */
+export function verifyKitMeasurements(fitted:ReturnType<typeof fitThruKit>,fitSource:string,references:readonly NetworkView[],tolerance:number,evidence:string){
+ if(!fitSource||references.length<1||references.length>16)throw Error('Select 1–16 independent repeat measurements');
+ const ids=references.map(r=>r.sourceId);
+ if(ids.some(id=>!id||id===fitSource)||new Set(ids).size!==ids.length)throw Error('Distinct measurement sources required');
+ if(!Number.isFinite(tolerance)||tolerance<=0||!evidence.trim()||evidence.length>500||/[\x00-\x1f]/.test(evidence))throw Error('Valid tolerance and matching standard/reference plane evidence required');
+ if(references.reduce((sum,r)=>sum+r.freqHz.length*r.ports*r.ports,0)>250000)throw Error('Repeat comparison exceeds 250000 complex sample budget');
+ const results=references.map(reference=>{try{return {sourceId:reference.sourceId,comparison:verifyKitMeasurement(fitted,fitSource,reference,tolerance,evidence),diagnostic:null};}catch(e){return {sourceId:reference.sourceId,comparison:null,diagnostic:e instanceof Error?e.message:String(e)};}});
+ return {results,passed:results.filter(r=>r.comparison?.accepted).length,accepted:results.every(r=>r.comparison?.accepted===true),qualification:'NOT_ESTABLISHED' as const};
+}

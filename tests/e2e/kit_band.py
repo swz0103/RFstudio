@@ -9,7 +9,8 @@ with sync_playwright() as pw:
     page.goto((root/'release/RF_Studio_R2_M1_preview.html').as_uri())
     files=[dict(name=name,mimeType='text/plain',buffer=text.encode()) for name,text in [
         ('open-a.s1p','# GHz S RI R 50\n1 1 0\n2 1 0\n3 1 0\n4 1 0\n5 1 0\n6 1 0\n'),
-        ('open-b.s1p','# GHz S RI R 50\n2 1 0\n3 1 0\n4 1 0\n5 1 0\n6 1 0\n7 1 0\n')]]
+        ('open-b.s1p','# GHz S RI R 50\n2 1 0\n3 1 0\n4 1 0\n5 1 0\n6 1 0\n7 1 0\n'),
+        ('open-c.s1p','# GHz S RI R 50\n2 1 0\n3 1 0\n5 1 0\n6 1 0\n')]]
     page.locator('#file').set_input_files(files)
     page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
     page.get_by_role('link',name='RF 分析',exact=True).click()
@@ -47,6 +48,15 @@ with sync_playwright() as pw:
     assert band['sourceCoverage']==dict(minHz=1e9,maxHz=6e9,points=6)
     assert band['modelValidBandHz']==dict(minHz=2e9,maxHz=6e9)
     assert band['fitAccepted'] and not band['extrapolationAllowed']
+    # Batch repeat UI: complete and sparse independent knots are distinguished.
+    page.locator('#kitRepeatSources').select_option([ids[1],ids[2]])
+    page.locator('#kitRepeatEvidence').fill('UI test repeat contract')
+    page.locator('#kitRepeatRun').click()
+    page.wait_for_function("document.querySelector('#kitRepeatOutput').textContent.includes('1/2 份通過')")
+    with page.expect_download() as repeat:page.get_by_role('button',name='匯出獨立驗證 CSV').click()
+    import csv
+    rows=list(csv.DictReader(Path(repeat.value.path()).read_text(encoding='utf-8').splitlines()))
+    assert {r['status'] for r in rows}=={'pass','incomplete'} and {r['reference_source'] for r in rows}=={ids[1],ids[2]}
     # Synthetic fixture verifies interaction only, never physical accuracy.
     assert page.locator('#kitEntryJob').count()==0
     assert page.locator('[data-kit-tune]').count()==7
@@ -141,3 +151,4 @@ with sync_playwright() as pw:
     assert '不同' in page.locator('#kitBatchStatus').inner_text()
     browser.close()
 print('PASS: SnP coverage, per-component bands, coefficient validation metadata, and out-of-range refusal')
+
