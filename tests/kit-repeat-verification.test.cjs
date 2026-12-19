@@ -24,3 +24,12 @@ test('candidate repeat ranking uses shared grid and withholds rank on incomplete
  assert.equal(q.qualification,'NOT_ESTABLISHED');assert.deepEqual(compareKitRepeatModels(models,'fit',[reference,sparse],.01,'contract').ranking,[]);
  assert.throws(()=>compareKitRepeatModels([models[0],{id:'wrong',fit:{...a,referenceZ0:75}}],'fit',[reference],.01,'contract'),/share original/);
 });
+
+test('repeat comparison separates original-grid failures from additional repeat frequencies (software contract)',()=>{
+ const net=(sourceId,grid)=>({sourceId,ports:1,waveDef:'power',z0:[{re:50,im:0}],freqHz:Float64Array.from(grid),data:new Float64Array(grid.length*2),mask:new Uint8Array(grid.length).fill(1)});
+ const fit=evaluateKitModel(net('fit',[1,2,3,4]),'load',{delayPs:0,lossGohmPerS:0,offsetZ0:50},{loadRealOhm:50,loadImagOhm:0},1,4,.01);
+ const repeat=net('repeat',[1,1.5,2,3,4]);repeat.data[2]=.1;
+ const q=verifyKitMeasurement(fit,'fit',repeat,.01,'contract');
+ assert.equal(q.exactCoverage,true);assert.equal(q.accepted,false);assert.equal(q.diagnostics.failed,1);assert.equal(q.originalDiagnostics.failed,0);assert.equal(q.originalDiagnostics.total,4);
+ repeat.data[4]=.2;const r=verifyKitMeasurement(fit,'fit',repeat,.01,'contract');assert.equal(r.originalDiagnostics.failed,1);assert.equal(r.originalDiagnostics.bands[0].peakHz,2);
+});

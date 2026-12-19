@@ -236,8 +236,11 @@ export function verifyKitMeasurement(fitted:ReturnType<typeof fitThruKit>,fitSou
  if(typeof evidence!=='string'||!evidence.trim()||evidence.length>500||/[\x00-\x1f]/.test(evidence))throw Error('Matching standard and reference plane evidence required');
  if(reference.z0.some(v=>v.re!==fitted.referenceZ0||v.im!==0))throw Error('Reference impedance mismatch');
  const evaluated=evaluateKitModel(reference,fitted.kind,fitted.offset,fitted.parametersSI,fitted.minHz,fitted.maxHz,tolerance),coverage=evaluated.minHz===fitted.minHz&&evaluated.maxHz===fitted.maxHz;const grid=new Set(evaluated.rows.map(r=>r.frequencyHz)),matched=fitted.rows.filter(r=>grid.has(r.frequencyHz)).length,exactCoverage=coverage&&matched===fitted.rows.length;
+ const originalGrid=new Set(fitted.rows.map(r=>r.frequencyHz));
+ const originalRows=evaluated.rows.filter(r=>originalGrid.has(r.frequencyHz));
+ const originalDiagnostics=originalRows.length?kitFailureBands({rows:originalRows,maxAllowedError:tolerance}):null;
  const diagnostics=kitFailureBands(evaluated);if(!Number.isFinite(evaluated.rmsError)||!Number.isFinite(evaluated.maxError))throw Error('Nonfinite model comparison');
- return {evaluated,diagnostics,coverage,exactCoverage,matched,required:fitted.rows.length,accepted:exactCoverage&&evaluated.accepted,sourceId:reference.sourceId,evidence:evidence.trim(),qualification:'NOT_ESTABLISHED' as const};
+ return {evaluated,diagnostics,originalDiagnostics,coverage,exactCoverage,matched,required:fitted.rows.length,accepted:exactCoverage&&evaluated.accepted,sourceId:reference.sourceId,evidence:evidence.trim(),qualification:'NOT_ESTABLISHED' as const};
 }
 
 
