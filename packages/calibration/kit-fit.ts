@@ -220,6 +220,25 @@ export function restoreMatureKitFit(n:NetworkView,raw:unknown){
  return {report:{...result,accepted},evidence:{engine:q.engine,fitObjective:objective,minimax:q.minimax??null,scipy:q.scipy,skrf:q.skrf,sourceSha256:q.source_sha256,characterizationEvidence:q.characterization_evidence,referencePlaneEvidence:q.reference_plane_evidence,fixedOffsetEvidence:q.fixed_offset_evidence??null,reflectionOffsetFitEvidence:q.reflection_offset_fit_evidence??null,offsetFitMode:q.offset_fit_mode??'fixed',rank,count,rcond,rejectionReasons,trainMax,holdoutMax,selectionMax:three?selectionMax:null,partitionPolicy:partition,automaticCandidate:automatic,candidateFitAccepted:automatic?q.candidate_fit_accepted===true:null,maxModelDelta,scope:'Local solver report metadata is user supplied; original data and model revalidated; not physical qualification'}};
 }
 
+/** Any uniform reciprocal Thru line imposes S11=S22 and S12=S21.
+ * Triangle inequality gives a rigorous lower bound on the maximum complex
+ * residual, independent of the optimizer and line parameters. Use only
+ * original measured points; never infer that a low bound proves fitability. */
+export function uniformThruResidualBound(q:Pick<ReturnType<typeof fitThruKit>,'kind'|'rows'|'maxAllowedError'>){
+ if(q.kind!=='thru'||!q.rows.length||!Number.isFinite(q.maxAllowedError)||q.maxAllowedError<=0)throw Error('Invalid uniform Thru diagnostic');
+ let reflection={bound:0,frequencyHz:q.rows[0].frequencyHz},transmission={bound:0,frequencyHz:q.rows[0].frequencyHz},previous=-Infinity,impossiblePoints=0;
+ for(const row of q.rows){
+  if(!Number.isFinite(row.frequencyHz)||row.frequencyHz<=previous||row.observed.length!==4||row.observed.some(v=>!Number.isFinite(v.re)||!Number.isFinite(v.im)))throw Error('Invalid Thru diagnostic grid');
+  previous=row.frequencyHz;const [s11,s12,s21,s22]=row.observed,r=magnitude(sub(s11,s22))/2,t=magnitude(sub(s12,s21))/2;
+  if(!Number.isFinite(r)||!Number.isFinite(t))throw Error('Nonfinite Thru structural bound');
+  if(r>reflection.bound)reflection={bound:r,frequencyHz:row.frequencyHz};
+  if(t>transmission.bound)transmission={bound:t,frequencyHz:row.frequencyHz};
+  if(Math.max(r,t)>q.maxAllowedError)impossiblePoints++;
+ }
+ const maximum=Math.max(reflection.bound,transmission.bound);
+ return {reflection,transmission,maximum,impossiblePoints,totalPoints:q.rows.length,tolerance:q.maxAllowedError,modelIncompatible:maximum>q.maxAllowedError,scope:'uniform reciprocal line model only; lower bound is necessary, not sufficient for fit or calibration qualification'};
+}
+
 /** Contiguous runs of failing measured samples; never imply interpolated band edges. */
 export function kitFailureBands(q:Pick<ReturnType<typeof fitThruKit>,'rows'|'maxAllowedError'>){
  if(!Number.isFinite(q.maxAllowedError)||q.maxAllowedError<=0||!q.rows.length)throw Error('Invalid fit diagnostics');
