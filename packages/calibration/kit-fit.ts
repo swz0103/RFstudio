@@ -254,3 +254,24 @@ export function verifyKitMeasurements(fitted:ReturnType<typeof fitThruKit>,fitSo
  const results=references.map(reference=>{try{return {sourceId:reference.sourceId,comparison:verifyKitMeasurement(fitted,fitSource,reference,tolerance,evidence),diagnostic:null};}catch(e){return {sourceId:reference.sourceId,comparison:null,diagnostic:e instanceof Error?e.message:String(e)};}});
  return {results,passed:results.filter(r=>r.comparison?.accepted).length,accepted:results.every(r=>r.comparison?.accepted===true),qualification:'NOT_ESTABLISHED' as const};
 }
+
+/** Compare fixed candidates on precisely the same repeat files and original
+ * fit grid. Ranking is numerical only, and withheld if any reference lacks
+ * full coverage or could not be evaluated. No refitting or auto-assignment. */
+export function compareKitRepeatModels(models:readonly {id:string;fit:ReturnType<typeof fitThruKit>}[],fitSource:string,references:readonly NetworkView[],tolerance:number,evidence:string){
+ if(models.length<2||models.length>14||new Set(models.map(m=>m.id)).size!==models.length||models.some(m=>!m.id.trim()))throw Error('Select 2–14 distinct fixed models');
+ const seed=models[0].fit;
+ if(models.some(({fit})=>fit.kind!==seed.kind||fit.referenceZ0!==seed.referenceZ0||fit.minHz!==seed.minHz||fit.maxHz!==seed.maxHz||fit.rows.length!==seed.rows.length||fit.rows.some((r,i)=>r.frequencyHz!==seed.rows[i].frequencyHz)))throw Error('Models must share original frequency grid, kind and impedance');
+ if(models.length*references.reduce((sum,r)=>sum+r.freqHz.length*r.ports*r.ports,0)>500000)throw Error('Candidate comparison exceeds 500000 complex sample budget');
+ const results=models.map(({id,fit})=>{
+  const batch=verifyKitMeasurements(fit,fitSource,references,tolerance,evidence),valid=batch.results.flatMap(r=>r.comparison?[r.comparison]:[]),complete=valid.length===references.length&&valid.every(c=>c.exactCoverage);
+  const maxError=valid.length?Math.max(...valid.map(c=>c.evaluated.maxError)):null;
+  let samples=0,squares=0;
+  for(const c of valid){const n=c.evaluated.rows.reduce((sum,r)=>sum+r.observed.length,0);samples+=n;if(maxError)squares+=(c.evaluated.rmsError/maxError)**2*n;}
+  const rmsError=maxError===null?null:maxError*Math.sqrt(samples?squares/samples:0);
+  return {id,fitMaxError:fit.maxError,complete,maxError,rmsError,samples,batch};
+ });
+ const ranked=results.filter(r=>r.complete&&r.maxError!==null&&r.rmsError!==null).sort((a,b)=>a.maxError!-b.maxError!||a.rmsError!-b.rmsError!||a.id.localeCompare(b.id));
+ // Avoid making a "best" claim when all candidates weren't fairly evaluated.
+ return {results,ranking:ranked.length===results.length?ranked.map(r=>r.id):[],qualification:'NOT_ESTABLISHED' as const};
+}
