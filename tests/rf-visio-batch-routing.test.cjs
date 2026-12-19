@@ -87,3 +87,28 @@ test('wire clearance protects rendered rounded-corner hull, not only original ce
  assert.deepEqual(routeSelectedWires(styleWire(d,'rounded',{cornerRadius:0}),['a','b'],'internal',2,false,true).drawing.connectors[1].bends,[]);
  assert.deepEqual(wireCornerEnvelopes(d,{...w,autoRouteClearance:2}),[]);assert.equal(JSON.stringify(d),before);
 });
+
+test('joint dynamic routing ignores pending stale paths, honors larger pair clearance and remains atomic',()=>{
+ const {refreshDynamicRoutes}=require('../build/packages/rf-visio/routing.js');
+ const {wirePoints}=require('../build/packages/rf-visio/drawing.js');
+ const {parseDrawing}=require('../build/packages/rf-visio/editor.js');
+ let d=emptyDrawing();
+ for(const [id,x,y,rotation] of [['a',0,90,0],['b',220,90,0],['top',110,0,90],['bottom',110,200,90]])d=addShape(d,{id,kind:'filter',x,y,width:20,height:20,label:id,rotation});
+ d=connect(d,{id:'h',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'},autoRouteClearance:4,autoRouteAvoidWires:true,bends:[]});
+ // A stale path passes directly through h's port. It is not a permanent
+ // obstacle because this connector will also be replanned in the same edit.
+ d=connect(d,{id:'v',from:{shapeId:'top',portId:'out'},to:{shapeId:'bottom',portId:'in'},autoRouteClearance:12,autoRouteAvoidWires:true,bends:[{x:20,y:100},{x:20,y:150}]});
+ const before=JSON.stringify(d),q=refreshDynamicRoutes(d);
+ assert.notDeepEqual(q.connectors[1].bends,d.connectors[1].bends);
+ assert.deepEqual(q.connectors.map(w=>w.autoRouteClearance),[4,12]);
+ const a=wirePoints(q,q.connectors[0]),b=wirePoints(q,q.connectors[1]),gap=14;
+ for(let i=1;i<a.length;i++)for(let j=1;j<b.length;j++){
+  const p=a[i-1],v=a[i],r=b[j-1],s=b[j];
+  const dx=Math.max(0,Math.min(p.x,v.x)-Math.max(r.x,s.x),Math.min(r.x,s.x)-Math.max(p.x,v.x));
+  const dy=Math.max(0,Math.min(p.y,v.y)-Math.max(r.y,s.y),Math.min(r.y,s.y)-Math.max(p.y,v.y));
+  assert.ok(Math.max(dx,dy)>=gap-1e-8,'pair clearance');
+ }
+ assert.equal(JSON.stringify(d),before);assert.deepEqual(parseDrawing(JSON.stringify(q)),q);assert.deepEqual(undo(apply(history(d),q)).present,d);
+ assert.deepEqual(refreshDynamicRoutes(q),q);
+ const impossible={...d,connectors:d.connectors.map(w=>({...w,autoRouteClearance:1000}))},snapshot=JSON.stringify(impossible);assert.throws(()=>refreshDynamicRoutes(impossible));assert.equal(JSON.stringify(impossible),snapshot);
+});

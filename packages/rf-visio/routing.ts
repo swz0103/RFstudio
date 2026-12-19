@@ -132,20 +132,43 @@ export function enableDynamicRoute(d:Drawing,id:string,clearance=12):Drawing{
  const routed=routeAroundObstacles(d,id,clearance);
  return {...routed,connectors:routed.connectors.map(w=>w.id===id?{...w,autoRouteClearance:clearance}:w)};
 }
+type RouteIntent={id:string;clearance:number;dynamic:boolean;avoidWires:boolean};
+function applyRouteIntent(d:Drawing,w:Connector,bends:Point[],intent:RouteIntent):Drawing{
+ const next:Connector={...w,bends};
+ delete next.autoRouteClearance;delete next.autoRouteAvoidWires;
+ if(intent.dynamic){next.autoRouteClearance=intent.clearance;if(intent.avoidWires)next.autoRouteAvoidWires=true;}
+ if(JSON.stringify(next)===JSON.stringify(w))return d;
+ return {...d,connectors:d.connectors.map(c=>c.id===w.id?next:c)};
+}
+/** Pending routes are deliberately not obstacles: stale geometry after
+ * simultaneous edits may cross a port even when new joint routes exist.
+ * Every later route sees accepted earlier geometry and the larger dynamic
+ * clearance. Try a deterministic reverse ordering on failure; never emit
+ * a partially planned document or claim a globally optimal solution. */
+function stageWireAvoidance(d:Drawing,intents:readonly RouteIntent[]):Drawing{
+ if(!intents.length)return d;
+ const attempt=(order:readonly RouteIntent[])=>{
+  let staged=d;const pending=new Set(order.map(v=>v.id));
+  for(const intent of order){
+   const w=staged.connectors.find(c=>c.id===intent.id)!;
+   pending.delete(w.id);
+   const obstacles={...staged,connectors:staged.connectors.filter(c=>!pending.has(c.id))};
+   const bends=validateBends(obstacleAvoidingBends(obstacles,w,intent.clearance,true,intent.dynamic));
+   staged=applyRouteIntent(staged,w,bends,intent);
+  }return staged;
+ };
+ try{return attempt(intents);}catch(first){if(intents.length===1)throw first;return attempt([...intents].reverse());}
+}
 export function refreshDynamicRoutes(d:Drawing):Drawing{
  const visible=new Set(d.shapes.filter(s=>!s.hidden).map(s=>s.id));
- // First refresh component-only routes, then routes that avoid other wires.
- // Earlier routes see later old paths, later routes see all previously staged
- // paths. The larger clearance of two dynamic wires governs both directions.
- // On failure no staged document escapes.
  const active=d.connectors.filter(w=>w.autoRouteClearance!==undefined&&visible.has(w.from.shapeId)&&visible.has(w.to.shapeId));
  let staged=d;
- for(const target of [...active.filter(w=>!w.autoRouteAvoidWires),...active.filter(w=>w.autoRouteAvoidWires)]){
+ for(const target of active.filter(w=>!w.autoRouteAvoidWires)){
   const w=staged.connectors.find(c=>c.id===target.id)!;
-  const bends=validateBends(obstacleAvoidingBends(staged,w,w.autoRouteClearance!,w.autoRouteAvoidWires===true,true));
-  if(JSON.stringify(bends)!==JSON.stringify(w.bends))staged={...staged,connectors:staged.connectors.map(c=>c.id===w.id?{...c,bends}:c)};
+  const intent={id:w.id,clearance:w.autoRouteClearance!,dynamic:true,avoidWires:false};
+  const bends=validateBends(obstacleAvoidingBends(staged,w,intent.clearance,false,true));staged=applyRouteIntent(staged,w,bends,intent);
  }
- return staged;
+ return stageWireAvoidance(staged,active.filter(w=>w.autoRouteAvoidWires).map(w=>({id:w.id,clearance:w.autoRouteClearance!,dynamic:true,avoidWires:true})));
 }
 
 /** Reroute a selected visible network atomically, preserving endpoint IDs and
@@ -157,16 +180,10 @@ export function routeSelectedWires(d:Drawing,ids:readonly string[],scope:'intern
  if(ids.some(id=>!visible.has(id)))throw Error('Select visible objects only');
  const targets=d.connectors.filter(w=>visible.has(w.from.shapeId)&&visible.has(w.to.shapeId)&&(scope==='internal'?selected.has(w.from.shapeId)&&selected.has(w.to.shapeId):selected.has(w.from.shapeId)||selected.has(w.to.shapeId)));
  if(!targets.length||targets.length>128)throw Error('Select 1–128 connected wires');
- // All route calculations/validation precede document creation.
- const changes=new Map<string,Point[]>();let staged=d;
- for(const target of targets){
-  const w=staged.connectors.find(c=>c.id===target.id)!;
-  const bends=validateBends(obstacleAvoidingBends(staged,w,clearance,avoidWires,dynamic));changes.set(w.id,bends);
-  // Preserve atomicity: only internal staged copies are changed while each
-  // later wire sees the earlier accepted routes. No partial result is returned.
-  if(avoidWires)staged=setWireBends(staged,w.id,bends);
- }
- const connectors=d.connectors.map(w=>{const bends=changes.get(w.id);if(!bends)return w;const next={...w,bends};delete next.autoRouteClearance;delete next.autoRouteAvoidWires;if(dynamic){next.autoRouteClearance=clearance;if(avoidWires)next.autoRouteAvoidWires=true;}return next;});
- return {drawing:{...d,connectors},count:targets.length};
+ const intents=targets.map(w=>({id:w.id,clearance,dynamic,avoidWires}));
+ if(avoidWires)return {drawing:stageWireAvoidance(d,intents),count:targets.length};
+ let staged=d;
+ for(const intent of intents){const w=staged.connectors.find(c=>c.id===intent.id)!;const bends=validateBends(obstacleAvoidingBends(staged,w,clearance,false,dynamic));staged=applyRouteIntent(staged,w,bends,intent);}
+ return {drawing:staged,count:targets.length};
 }
 

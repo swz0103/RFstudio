@@ -106,6 +106,12 @@ with sync_playwright() as pw:
  panel.locator('#visioBatchRouteRun').click();dynamic_wire=save()
  assert dynamic_wire['connectors'][0]['autoRouteAvoidWires'] is True and dynamic_wire['connectors'][0]['autoRouteClearance']==4
  panel.locator('[data-undo]').click();assert save()==wire_before
+ # Joint route: both old crossing paths are replaced in a single transaction.
+ panel.locator('[data-all]').click()
+ panel.locator('#visioBatchRouteRun').click();joint=save()
+ assert all(w['autoRouteAvoidWires'] is True and w['autoRouteClearance']==4 for w in joint['connectors'])
+ assert joint['shapes']==wire_before['shapes'] and any(len(w['bends'])>=2 for w in joint['connectors'])
+ panel.locator('[data-undo]').click();assert save()==wire_before
  panel.locator('#visioBatchRouteDynamic').uncheck();panel.locator('#visioBatchRouteAvoidWires').uncheck()
  # The last selected shape is the interior, locked distribution anchor.
  fixture={'version':1,'shapes':[dict(id='l',kind='amplifier',x=0,y=20,width=20,height=20,label='L'),dict(id='r',kind='amplifier',x=260,y=20,width=20,height=20,label='R'),dict(id='key',kind='amplifier',x=150,y=20,width=30,height=20,label='Key',locked=True)],'connectors':[]}
