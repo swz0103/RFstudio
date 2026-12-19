@@ -69,3 +69,21 @@ test('one-time selected routing can avoid unrelated visible wire segments atomic
  assert.throws(()=>parseDrawing(JSON.stringify({...dynamic,connectors:dynamic.connectors.map(w=>w.id==='horizontal'?{...w,autoRouteClearance:undefined}:w)})),/intent/);
  assert.throws(()=>routeSelectedWires(d,['a','b'],'internal',100,false,true),/obstacle/);assert.equal(JSON.stringify(d),before);
 });
+
+
+test('wire clearance protects rendered rounded-corner hull, not only original centerlines',()=>{
+ const {wireCornerEnvelopes,connectorPath,styleWire,setWireBends}=require('../build/packages/rf-visio/drawing.js');
+ const {routeSelectedWires}=require('../build/packages/rf-visio/routing.js');
+ let d=emptyDrawing();
+ for(const [id,x,y,w,h] of [['left',0,0,20,20],['end',100,100,20,20],['a',40,28,10,10],['b',85,28,10,10]])d=addShape(d,{id,kind:'filter',x,y,width:w,height:h,label:id});
+ d=connect(d,{id:'rounded',from:{shapeId:'left',portId:'out'},to:{shapeId:'end',portId:'in'}});
+ d=setWireBends(d,'rounded',[{x:100,y:10}]);
+ d=styleWire(d,'rounded',{cornerRadius:40,strokeWidth:2});
+ d=connect(d,{id:'target',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
+ const w=d.connectors[0];assert.match(connectorPath(d,w),/Q100 10/);
+ assert.deepEqual(wireCornerEnvelopes(d,w),[{left:60,right:100,top:10,bottom:50}]);
+ const before=JSON.stringify(d);
+ assert.throws(()=>routeSelectedWires(d,['a','b'],'internal',2,false,true),/obstacle/);
+ assert.deepEqual(routeSelectedWires(styleWire(d,'rounded',{cornerRadius:0}),['a','b'],'internal',2,false,true).drawing.connectors[1].bends,[]);
+ assert.deepEqual(wireCornerEnvelopes(d,{...w,autoRouteClearance:2}),[]);assert.equal(JSON.stringify(d),before);
+});

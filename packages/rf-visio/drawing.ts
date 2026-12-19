@@ -544,20 +544,37 @@ export function removeWireNode(d:Drawing,id:string,index:number):Drawing{
  return setWireBends(d,id,w.bends.filter((_,i)=>i!==index));
 }
 
+type WirePoint={x:number;y:number};
+function roundedCorner(a:WirePoint,b:WirePoint,c:WirePoint,r:number){
+ const u=Math.hypot(a.x-b.x,a.y-b.y),v=Math.hypot(c.x-b.x,c.y-b.y),cross=(b.x-a.x)*(c.y-b.y)-(b.y-a.y)*(c.x-b.x);
+ if(!r||!u||!v||Math.abs(cross)<=1e-10*u*v)return null;
+ const t=Math.min(r,u/2,v/2);
+ return {from:{x:b.x+(a.x-b.x)*t/u,y:b.y+(a.y-b.y)*t/u},control:b,to:{x:b.x+(c.x-b.x)*t/v,y:b.y+(c.y-b.y)*t/v}};
+}
+function roundedWirePoints(d:Drawing,w:Connector){
+ const points=wirePoints(d,w);return points.filter((q,i)=>!i||q.x!==points[i-1].x||q.y!==points[i-1].y);
+}
+/** Bounding boxes of the actual quadratic control hulls. The curve is
+ * contained within each hull, so routing may conservatively refuse a path
+ * rather than promise an unverified gap. Dynamic wires render sharp. */
+export function wireCornerEnvelopes(d:Drawing,w:Connector){
+ const r=w.autoRouteClearance===undefined?(w.style?.cornerRadius??0):0;if(!r)return [];
+ const p=roundedWirePoints(d,w),boxes:{left:number;right:number;top:number;bottom:number}[]=[];
+ for(let i=1;i<p.length-1;i++){const corner=roundedCorner(p[i-1],p[i],p[i+1],r);if(!corner)continue;const q=[corner.from,corner.control,corner.to];boxes.push({left:Math.min(...q.map(v=>v.x)),right:Math.max(...q.map(v=>v.x)),top:Math.min(...q.map(v=>v.y)),bottom:Math.max(...q.map(v=>v.y))});}
+ return boxes;
+}
 /** Rounded manual corners use quadratic Bézier segments and never overshoot
  * half of either neighbouring segment. Dynamic obstacle routes stay sharp. */
 export function connectorPath(d:Drawing,w:Connector):string{
  const points=wirePoints(d,w),r=w.autoRouteClearance===undefined?(w.style?.cornerRadius??0):0;
  if(!r)return wirePath(points);
- const p=points.filter((q,i)=>!i||q.x!==points[i-1].x||q.y!==points[i-1].y);
+ const p=roundedWirePoints(d,w);
  if(p.length<3)return wirePath(p);
  let path='M'+p[0].x+' '+p[0].y;
  for(let i=1;i<p.length-1;i++){
-  const a=p[i-1],b=p[i],c=p[i+1],u=Math.hypot(a.x-b.x,a.y-b.y),v=Math.hypot(c.x-b.x,c.y-b.y);
-  const cross=(b.x-a.x)*(c.y-b.y)-(b.y-a.y)*(c.x-b.x);
-  if(!u||!v||Math.abs(cross)<=1e-10*u*v){path+=' L'+b.x+' '+b.y;continue;}
-  const t=Math.min(r,u/2,v/2),x=b.x+(a.x-b.x)*t/u,y=b.y+(a.y-b.y)*t/u,X=b.x+(c.x-b.x)*t/v,Y=b.y+(c.y-b.y)*t/v;
-  path+=' L'+x+' '+y+' Q'+b.x+' '+b.y+' '+X+' '+Y;
+  const b=p[i],corner=roundedCorner(p[i-1],b,p[i+1],r);
+  if(!corner){path+=' L'+b.x+' '+b.y;continue;}
+  path+=' L'+corner.from.x+' '+corner.from.y+' Q'+b.x+' '+b.y+' '+corner.to.x+' '+corner.to.y;
  }
  const last=p[p.length-1];return path+' L'+last.x+' '+last.y;
 }
@@ -1089,3 +1106,4 @@ export function editCompoundHole(d:Drawing,id:string,ringIndex:number,extractId?
  if(extractId){const world=hole.map(p=>transformPoint(s,p.x*s.width/100,p.y*s.height/100));next=addPolyline(next,extractId,world,true);next={...next,shapes:next.shapes.map(q=>q.id===extractId?{...q,...(s.style?{style:s.style}:{}),...(s.layer?{layer:s.layer}:{})}:q)};}
  return next;
 }
+
