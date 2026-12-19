@@ -61,7 +61,17 @@ export function worksheetSpectrum(t:DatasetView,x:number,y:number,window:Spectru
 export function worksheetWelch(t:DatasetView,x:number,y:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number,average:WelchAverage='mean'){
  if(average!=='mean'&&average!=='median')throw Error('無效 Welch 平均方式');
  const n=t.rows.length;if(!Number.isSafeInteger(length)||!Number.isSafeInteger(overlap)||length<2||length>n||overlap<0||overlap>=length)throw Error('無效區段長度或重疊點數');
- const checked=worksheetSpectrum(t,x,y,window,false),step=length-overlap,segments=1+Math.floor((n-length)/step);
+ // Validate the full input without computing an unused full-record FFT.
+ if(![x,y].every(i=>Number.isSafeInteger(i)&&i>=0&&i<t.columns.length)||x===y)throw Error('請選擇不同 X/Y 欄位');
+ if(!['rectangular','hann'].includes(window)||typeof demean!=='boolean')throw Error('無效 FFT 設定');
+ if(n<2||n>131072)throw Error('FFT 支援 2–131072 個完整樣本');
+ const xs=t.rows.map(r=>r[x]),ys=t.rows.map(r=>r[y]);
+ if(xs.some(v=>v==null||!Number.isFinite(v))||ys.some(v=>v==null||!Number.isFinite(v)))throw Error('FFT 不接受缺漏或非有限值');
+ const spacing=(xs[n-1]!-xs[0]!)/(n-1);
+ if(!Number.isFinite(spacing)||spacing<=0)throw Error('X 必須嚴格遞增且等間距');
+ for(let i=1;i<n;i++){const d=xs[i]!-xs[i-1]!;if(d<=0||Math.abs(d-spacing)>1e-6*spacing)throw Error('X 非等間距；不自動插值');}
+ const checked={spacing,columns:['Frequency (1 / '+t.columns[x]+')','','','','','PSD ['+t.columns[y]+'² / (1 / '+t.columns[x]+')]']};
+ const step=length-overlap,segments=1+Math.floor((n-length)/step);
  if(segments*length>2_000_000)throw Error('Welch 分段運算容量超限');
  const bins=Math.floor(length/2)+1,mean=new Float64Array(bins),samples=average==='median'?Array.from({length:bins},()=>new Float64Array(segments)):undefined;let enbw=0,resolution=0;
  for(let i=0;i<segments;i++){const start=i*step,q=worksheetSpectrum({...t,rows:t.rows.slice(start,start+length)},x,y,window,demean);enbw=q.enbw;resolution=1/(length*checked.spacing);for(let k=0;k<bins;k++){const p=q.rows[k][5]!;if(samples)samples[k][i]=p;else mean[k]+=(p-mean[k])/(i+1);}}
@@ -71,6 +81,19 @@ export function worksheetWelch(t:DatasetView,x:number,y:number,window:SpectrumWi
  }
  const rows=Array.from(mean,(v,k)=>[k*resolution,v]);if(rows.some(r=>r.some(v=>!Number.isFinite(v))))throw Error('Welch 結果超出可表示範圍');
  return {columns:[checked.columns[0],checked.columns[5]],rows,missing:0,count:n,segments,length,overlap,average,medianBias,unusedTail:n-((segments-1)*step+length),resolution,enbw};
+}
+
+/** Independent PSD of each selected worksheet channel on the same original X
+ * grid, window and segment settings. No cross-power/coherence is implied. */
+export function worksheetWelchMany(t:DatasetView,x:number,ys:readonly number[],window:SpectrumWindow,demean:boolean,length:number,overlap:number,average:WelchAverage='mean'){
+ if(ys.length<1||ys.length>8||new Set(ys).size!==ys.length||ys.includes(x))throw Error('請選擇 1–8 個不同 Y 欄位，且不得包含 X 欄');
+ if(!Number.isSafeInteger(length)||!Number.isSafeInteger(overlap)||length<2||length>t.rows.length||overlap<0||overlap>=length)throw Error('無效區段長度或重疊點數');
+ const segments=1+Math.floor((t.rows.length-length)/(length-overlap));
+ if(segments*length*ys.length>4_000_000)throw Error('多欄 Welch 分段運算容量超限');
+ const channels=ys.map(y=>worksheetWelch(t,x,y,window,demean,length,overlap,average)),first=channels[0],labels=channels.map(q=>q.columns[1]);
+ const columns=[first.columns[0],...labels.map((label,i)=>labels.filter(v=>v===label).length>1?label+' [欄 '+(ys[i]+1)+']':label)];
+ const rows=first.rows.map((r,i)=>[r[0],...channels.map(q=>q.rows[i][1])]);
+ return {...first,columns,rows,channelColumns:[...ys]};
 }
 
 /** Local maxima with SciPy-compatible flat-top midpoint and prominence.
@@ -120,4 +143,5 @@ export function worksheetSmooth(t:DatasetView,x:number,y:number,window:number){
  const fitted=base+beta[0],first=beta[1]/scale,second=(2*beta[2]/scale)/scale;if(![fitted,first,second,base-fitted].every(Number.isFinite))throw Error('平滑或微分結果超出數值範圍');rows.push([center,base,fitted,base-fitted,first,second]);}
  return {columns:[t.columns[x],t.columns[y],t.columns[y]+' 平滑 (二次, '+window+')','殘差',t.columns[y]+' 一階微分 / '+t.columns[x],t.columns[y]+' 二階微分 / '+t.columns[x]+'²'],rows,missing:0};
 }
+
 

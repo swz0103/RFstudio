@@ -148,6 +148,31 @@ with sync_playwright() as pw:
  rows=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))[1:]
  assert len(rows)>100 and float(rows[0][0])==80 and float(rows[-1][1])==100
  assert all(math.isfinite(float(v)) for row in rows for v in row)
+ # Welch median multi-column worksheet; published NIST Misra1a observations
+ # (record index, not physical time) and independent SciPy numerical reference.
+ volumes=[10.07,14.73,17.94,23.93,29.61,35.18,40.02,44.82,50.76,55.05,61.01,66.40,75.47,81.78]
+ raw='record,volumeA,volumeB\n'+'\n'.join(f'{i},{v},{v}' for i,v in enumerate(volumes))+'\n'
+ page.locator('#file').set_input_files(dict(name='nist-misra1a-repeat.csv',mimeType='text/csv',buffer=raw.encode()))
+ page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+ page.get_by_role('link',name='資料與專案',exact=True).click()
+ welch=page.locator('#sourceManager details').filter(has=page.locator('summary',has_text='Welch 平均功率頻譜'))
+ welch.locator('summary').click()
+ welch.get_by_label('Welch Y 欄').select_option(['1','2'])
+ welch.get_by_label('Welch 平均方式').select_option('median')
+ welch.get_by_label('Welch 區段樣本數').fill('6')
+ welch.get_by_label('Welch 重疊樣本數').fill('3')
+ welch.get_by_role('button',name='預覽 Welch PSD').click()
+ assert '2 欄' in welch.inner_text() and welch.locator('svg').count()==1
+ welch.get_by_role('button',name='建立 Welch PSD 工作表').click()
+ page.wait_for_function("document.querySelector('#status').textContent.includes('已建立 Welch PSD 工作表') && !document.querySelector('main > .bar').inert")
+ with page.expect_download() as e:page.locator('#sourceManager').get_by_role('button',name='下載原始檔').click()
+ rows=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))
+ assert len(rows)==5 and len(rows[0])==3 and 'volumeA' in rows[0][1] and 'volumeB' in rows[0][2],rows
+ expected=[31.23240333333356,150.3357266666668,4.830726666666662,0.29601333333333646]
+ for i,row in enumerate(rows[1:]):
+  assert abs(float(row[0])-i/6)<1e-10 and all(abs(float(v)-expected[i])<1e-8 for v in row[1:]),row
+ print('Welch multi-column median preview and CSV independent numerical parity PASS')
  browser.close()
  print('Curve mask browser: exact classified spans and margin worksheet PASS')
+
 
