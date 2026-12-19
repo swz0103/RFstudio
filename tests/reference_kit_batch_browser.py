@@ -140,6 +140,18 @@ with tempfile.TemporaryDirectory() as tmp:
   numerical=float(np.max(abs(model(refined,offset.f[active])-offset.s[active])))
   assert abs(numerical-refined['maxError'])<1e-8
   assert refined['maxError']<=original['maxError'] and refined['searchEvidence']['refinement']['attempted']>0
+  # Single-standard direct extraction independently checks reserved original
+  # frequencies with the separately fitted training model, not the all-point fit.
+  holdout=refined['frequencyHoldout']['evidence']
+  assert refined['frequencyHoldout']['diagnostic'] is None and holdout
+  f=offset.f[active]; withheld=f[np.arange(len(f))%3==1];withheld=withheld[withheld!=f[-1]]
+  np.testing.assert_array_equal(holdout['validationFrequenciesHz'],withheld)
+  prediction=float(np.max(abs(model(holdout['trainingModel'],withheld)-offset.s[np.searchsorted(offset.f,withheld)])))
+  assert abs(prediction-holdout['validationMaxError'])<1e-8
+  assert holdout['accepted']==(holdout['trainingModel']['accepted'] and prediction<=.01)
+  assert '留出頻點驗證' in page.locator('#kitAutomaticStatus').text_content()
+  assert refined['bandValidation']['independentPhysicalValidation']=='NOT_ESTABLISHED'
+
   print(json.dumps(dict(offset_short_minimax_before=original['maxError'],offset_short_minimax_after=refined['maxError'],independent_abcd_residual=numerical)),flush=True)
   browser.close()
  out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True)
