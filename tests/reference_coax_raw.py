@@ -1184,15 +1184,25 @@ with tempfile.TemporaryDirectory() as tmp:
   band_ix=np.flatnonzero((common>=1e8)&(common<=6e9))
   assert len(band_ix)>=12
   bfreq=rf.Frequency.from_f(common[band_ix],unit='Hz')
-  bp=Path(tmp)/'mixed-source-repeat.s2p'
-  with bp.open('w') as stream:
-   stream.write('! Same-thru withheld acquisition; original knots only\n# Hz S RI R 50\n')
-   for i in band_ix:stream.write(' '.join([format(common[i],'.17g'),*[format(x,'.17g') for z in hold[i].T.flat for x in [z.real,z.imag]]])+'\n')
-  band_id=hashlib.sha256(bp.read_bytes()).hexdigest()
-  page.locator('#file').set_input_files(str(bp))
-  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
-  page.locator('#soltDut').select_option(band_id)
-  page.locator('#soltMeasuredGrid').select_option('exact-subset')
+  # The browser now creates a new immutable exact-subset DUT from the
+  # original published raw repeat, rather than requiring an offline CSV/SnP edit.
+  page.locator('#soltCoverageCheck').click()
+  assert f'共同 {len(band_ix)} / {len(common)} 個精確頻點' in page.locator('#soltCoverageStatus').inner_text()
+  assert page.locator('#soltDut').input_value()==ids['Dut']
+  page.locator('#soltCoverageCreate').click()
+  page.wait_for_function("document.querySelector('#soltCoverageStatus').textContent.startsWith('已選取') && !document.querySelector('main > .bar').inert")
+  band_id=page.locator('#soltDut').input_value();assert band_id!=ids['Dut']
+  assert page.locator('#soltMeasuredGrid').input_value()=='exact-subset'
+  assert page.locator('#soltKnownGrid').input_value()=='exact-subset'
+  assert page.locator('#soltDut option[value="'+ids['Dut']+'"]').count()==1
+  # Download the uncorrected derived source and prove every copied raw RI.
+  page.get_by_role('link',name='資料與專案',exact=True).click()
+  with page.expect_download() as e:page.locator('#sourceManager').get_by_role('button',name='下載原始檔').click()
+  raw_subset_path=Path(tmp)/'browser-original-exact-subset.s2p';raw_subset_path.write_bytes(Path(e.value.path()).read_bytes())
+  raw_subset=rf.Network(str(raw_subset_path));np.testing.assert_array_equal(raw_subset.f,bfreq.f);np.testing.assert_array_equal(raw_subset.s,hold[band_ix])
+  assert hashlib.sha256(raw_subset_path.read_bytes()).hexdigest()==band_id and ids['Dut'] in raw_subset_path.read_text()
+  page.get_by_role('link',name='RF 分析',exact=True).click()
+  print('SOLT original DUT exact-grid subset browser import and raw RI identity PASS')
   mix_bytes,_=download('soltS2p');mix_path=Path(tmp)/'browser-mixed.s2p';mix_path.write_bytes(mix_bytes)
   mix=rf.Network(str(mix_path));np.testing.assert_array_equal(mix.f,bfreq.f)
   from kit_abcd_reference import model as kit_abcd_model

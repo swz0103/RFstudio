@@ -82,3 +82,14 @@ test('paired characterized SOLT supports exact known-grid subsets only by explic
  assert.deepEqual(rows.map(q=>q.corrected.flat().flatMap(v=>[v.re,v.im])).flat(),[...dut.data]);
  input.known[0].freqHz[2]=2.1e9;assert.throws(()=>[...calibrateSolt(prepareSolt({...input,knownGrid:'exact-subset'}))],/missing exact frequency/);
 });
+
+test('explicit SOLT coverage intersects exact frequency knots without dropping invalid or altering original RI data',()=>{
+ const {planSoltExactCoverage,copySoltCoverageDut}=require('../build/packages/calibration/solt-session');
+ const make=(id,freq,ports=2)=>({ports,sourceId:id,waveDef:'power',z0:Array.from({length:ports},()=>({re:50,im:0})),freqHz:Float64Array.from(freq),data:Float64Array.from({length:freq.length*ports*ports*2},(_,i)=>i/100),mask:new Uint8Array(freq.length*ports*ports).fill(1)});
+ const dut=make('original',[1,2,3,4,5,6]),stds=[{role:'short',network:make('s',[1,2,4,6],1)},{role:'open',network:make('o',[1,2,4,5,6],1)},{role:'load',network:make('l',[1,2,4,6],1)},{role:'thru',network:make('t',[1,2,4+1e-9,6])}];
+ const before=[...dut.data],q=planSoltExactCoverage(dut,stds);assert.deepEqual(q.indices,[0,1,5]);assert.equal(q.omitted,3);assert.deepEqual(q.roles.map(r=>r.missing),[2,1,2,3]);
+ const c=copySoltCoverageDut(dut,stds);assert.deepEqual([...c.network.freqHz],[1,2,6]);assert.deepEqual([...c.network.data],[...before.slice(0,16),...before.slice(40)]);assert.deepEqual([...dut.data],before);
+ dut.mask[4]=0;assert.deepEqual(planSoltExactCoverage(dut,stds).indices,[0,1,5]);assert.throws(()=>copySoltCoverageDut(dut,stds),/無效原始樣本/);dut.mask[4]=1;
+ assert.throws(()=>copySoltCoverageDut(dut,stds.map(s=>({...s,network:make(s.network.sourceId,[1,2,3,4,5,6])}))),/部分涵蓋/);
+ assert.throws(()=>planSoltExactCoverage(dut,[...stds.slice(0,3),{role:'thru',network:dut}]),/獨立/);
+});
