@@ -57,3 +57,23 @@ test('bias-corrected median Welch matches independent SciPy on NIST Misra1a reco
  {const q=worksheetWelch(t,0,1,'hann',true,4,2,'median');assert.equal(q.segments,6);assert.equal(q.average,'median');const expected=[23.799542553191557, 64.06840957446813, 0.32419148936170067];q.rows.forEach((r,i)=>{near(r[0],i/4,1e-12);near(r[1],expected[i],1e-10);});}
  assert.throws(()=>worksheetWelch(t,0,1,'hann',true,6,3,'invalid'),/平均方式/);
 });
+
+test('Welch validates unused tail without transforming it (software boundary)',()=>{
+ const {worksheetWelch}=require('../build/packages/app/worksheet-spectrum.js');
+ const t={columns:['s','V'],rows:[[0,1],[1,2],[2,1],[3,2],[4,1e200]]};
+ const q=worksheetWelch(t,0,1,'rectangular',false,2,0,'median');
+ assert.equal(q.unusedTail,1);assert.equal(q.segments,2);near(q.rows[0][1],4.5);near(q.rows[1][1],.5);
+ assert.throws(()=>worksheetWelch({...t,rows:[...t.rows.slice(0,4),[4,null]]},0,1,'rectangular',false,2,0),/缺漏/);
+});
+
+
+test('multi-column Welch returns one aligned grid and distinct PSD channels atomically',()=>{
+ const {worksheetWelch,worksheetWelchMany}=require('../build/packages/app/worksheet-spectrum.js');
+ const observed=[10.07,14.73,17.94,23.93,29.61,35.18,40.02,44.82,50.76,55.05,61.01,66.40,75.47,81.78];
+ // Reuse the public measured series to test column orchestration, not a new physical accuracy claim.
+ const t={columns:['record','volume','volume'],rows:observed.map((v,i)=>[i,v,v])},q=worksheetWelchMany(t,0,[2,1],'hann',true,6,3,'median'),single=worksheetWelch(t,0,1,'hann',true,6,3,'median');
+ assert.deepEqual(q.channelColumns,[2,1]);assert.notEqual(q.columns[1],q.columns[2]);
+ q.rows.forEach((r,i)=>assert.deepEqual(r,[single.rows[i][0],single.rows[i][1],single.rows[i][1]]));
+ assert.throws(()=>worksheetWelchMany(t,0,[1,1],'hann',true,6,3),/不同/);
+ assert.throws(()=>worksheetWelchMany({...t,rows:t.rows.map((r,i)=>i===2?[r[0],r[1],null]:r)},0,[1,2],'hann',true,6,3),/缺漏/);
+});
