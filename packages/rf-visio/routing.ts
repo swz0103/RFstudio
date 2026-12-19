@@ -57,13 +57,14 @@ function gridRoute(a:Point,b:Point,rects:Rect[],xs:Set<number>,ys:Set<number>,pe
 /** Explicit bounded orthogonal routing: fast two-bend path, then grid fallback. Non-endpoint
  * visible shapes use expanded bounds. Cardinally oriented endpoint bodies
  * also block traversal through their interior, but allow port boundary contact. No path is silently accepted on failure. */
-export function obstacleAvoidingBends(d:Drawing,w:Connector,clearance=12,avoidWires=false,sharpOutput=w.autoRouteClearance!==undefined):Point[]{
+export function obstacleAvoidingBends(d:Drawing,w:Connector,clearance=12,avoidWires=false,sharpOutput=w.autoRouteClearance!==undefined,terminalGuards:readonly {point:Point;gap:number}[]=[]):Point[]{
  if(!Number.isFinite(clearance)||clearance<0||clearance>1000)throw Error("Invalid routing clearance");
  const a=portPosition(d,w.from),b=portPosition(d,w.to);
  const rects=d.shapes.filter(s=>!s.hidden&&s.id!==w.from.shapeId&&s.id!==w.to.shapeId).map(s=>{
   const q=shapeBounds(s);
   return {left:q.x-clearance,right:q.x+q.width+clearance,top:q.y-clearance,bottom:q.y+q.height+clearance};
  });
+ for(const {point:p,gap} of terminalGuards)rects.push({left:p.x-gap,right:p.x+gap,top:p.y-gap,bottom:p.y+gap});
  // Optional wire clearance. Shared terminal wires are exempt
  // (intentional junctions); diagonal/manual segments use conservative
  // bounding rectangles. Transparent and hidden connectors are excluded.
@@ -153,7 +154,20 @@ function stageWireAvoidance(d:Drawing,intents:readonly RouteIntent[]):Drawing{
    const w=staged.connectors.find(c=>c.id===intent.id)!;
    pending.delete(w.id);
    const obstacles={...staged,connectors:staged.connectors.filter(c=>!pending.has(c.id))};
-   const bends=validateBends(obstacleAvoidingBends(obstacles,w,intent.clearance,true,intent.dynamic));
+   // A pending wire may request a larger clearance than the current wire.
+   // Reserve its terminal neighborhoods before committing an earlier path.
+   // This avoids trapping a later terminal even when the earlier path
+   // clears the terminal's component body.
+   const terminalGuards=order.filter(v=>pending.has(v.id)).flatMap(v=>{
+    const other=staged.connectors.find(c=>c.id===v.id)!;
+    const visible=new Set(staged.shapes.filter(s=>!s.hidden).map(s=>s.id));
+    if((other.style?.opacity??1)===0||!visible.has(other.from.shapeId)||!visible.has(other.to.shapeId))return [];
+    const key=(e:Connector['from'])=>JSON.stringify([e.shapeId,e.portId]);
+    if([other.from,other.to].some(e=>[w.from,w.to].some(t=>key(t)===key(e))))return [];
+    const gap=Math.max(1,intent.clearance,v.clearance)+(other.style?.strokeWidth??2)/2+(w.style?.strokeWidth??2)/2+(intent.dynamic?0:w.style?.cornerRadius??0);
+    return [other.from,other.to].map(e=>({point:portPosition(staged,e),gap}));
+   });
+   const bends=validateBends(obstacleAvoidingBends(obstacles,w,intent.clearance,true,intent.dynamic,terminalGuards));
    staged=applyRouteIntent(staged,w,bends,intent);
   }return staged;
  };
