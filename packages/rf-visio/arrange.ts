@@ -81,3 +81,21 @@ export function matchShapeSize(d:Drawing,ids:readonly string[],referenceId:strin
  const transforms=new Map<string,{factor:number;x:number;y:number}>(),owners=new Map<string,Unit>();for(const unit of units){if(unit===ref)continue;if(unit[axis]<=1e-9)throw Error('Cannot scale zero geometry extent');const factor=ref[axis]/unit[axis];if(!Number.isFinite(factor)||factor<=0)throw Error('Invalid matching scale');for(const s of unit.members){transforms.set(s.id,{factor,x:unit.x+unit.width/2,y:unit.y+unit.height/2});owners.set(s.id,unit);}}
  const next={...d,shapes:d.shapes.map(s=>{const v=transforms.get(s.id);if(!v||v.factor===1)return s;const x=v.x+(s.x-v.x)*v.factor,y=v.y+(s.y-v.y)*v.factor,width=s.width*v.factor,height=s.height*v.factor;if(![x,y,width,height,x+width,y+height].every(Number.isFinite)||width<.01||height<.01)throw Error('Invalid matched geometry');return {...s,x,y,width,height};}),connectors:d.connectors.map(w=>{const a=owners.get(w.from.shapeId),b=owners.get(w.to.shapeId),v=transforms.get(w.from.shapeId);return !a||a!==b||!v||v.factor===1||w.bends===undefined?w:{...w,bends:validateBends(w.bends.map(p=>({x:v.x+(p.x-v.x)*v.factor,y:v.y+(p.y-v.y)*v.factor})))};})};assertLockedUnchanged(d,next);return next;
 }
+
+/** Place existing independent units in row-major selection order. A cell's
+ * maximum column width and row height guarantee the requested clear gap;
+ * smaller objects are centered without scaling. Groups move rigidly. */
+export function arrangeGrid(d:Drawing,ids:readonly string[],columns:number,gapX:number,gapY:number,geometry=false):Drawing{
+ const units=selection(d,ids,2,geometry);
+ if(!Number.isSafeInteger(columns)||columns<1||columns>units.length||units.length>256||![gapX,gapY].every(g=>Number.isFinite(g)&&g>=0&&g<=100000))throw Error('Invalid grid columns or spacing (2–256 objects)');
+ const rank=new Map(ids.map((id,i)=>[id,i]));
+ const order=(u:Unit)=>Math.min(...u.members.map(s=>rank.get(s.id)??Infinity));
+ units.sort((a,b)=>order(a)-order(b));
+ const rows=Math.ceil(units.length/columns),widths=Array(columns).fill(0),heights=Array(rows).fill(0);
+ units.forEach((u,i)=>{const c=i%columns,r=Math.floor(i/columns);widths[c]=Math.max(widths[c],u.width);heights[r]=Math.max(heights[r],u.height);});
+ const left=Math.min(...units.map(u=>u.x)),top=Math.min(...units.map(u=>u.y));
+ const prefix=(sizes:number[],start:number,gap:number)=>{let position=start;return sizes.map(size=>{const prior=position;position+=size+gap;return prior;});};
+ const xs=prefix(widths,left,gapX),ys=prefix(heights,top,gapY),targets=new Map<Unit,{x:number;y:number}>();
+ units.forEach((u,i)=>{const c=i%columns,r=Math.floor(i/columns);targets.set(u,{x:xs[c]+(widths[c]-u.width)/2-u.x,y:ys[r]+(heights[r]-u.height)/2-u.y});});
+ return translate(d,units,u=>targets.get(u)!);
+}
