@@ -171,7 +171,15 @@ function stageWireAvoidance(d:Drawing,intents:readonly RouteIntent[]):Drawing{
    staged=applyRouteIntent(staged,w,bends,intent);
   }return staged;
  };
- try{return attempt(intents);}catch(first){if(intents.length===1)throw first;return attempt([...intents].reverse());}
+ try{return attempt(intents);}catch(first){
+  if(intents.length===1)throw first;
+  try{return attempt([...intents].reverse());}catch{
+   // Prioritize the most constrained clearance when both document orders fail.
+   const priority=[...intents].sort((a,b)=>b.clearance-a.clearance);
+   if(priority.every((v,i)=>v.id===intents[i].id)||priority.every((v,i)=>v.id===intents[intents.length-1-i].id))throw first;
+   return attempt(priority);
+  }
+ }
 }
 export function refreshDynamicRoutes(d:Drawing):Drawing{
  const visible=new Set(d.shapes.filter(s=>!s.hidden).map(s=>s.id));
