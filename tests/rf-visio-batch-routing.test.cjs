@@ -210,3 +210,23 @@ test('explicit batch clearance override protects a previously routed manual wire
  assert.equal(JSON.stringify(d),before);
  assert.equal(d.connectors[0].autoRouteClearance,undefined);
 });
+
+test('A* fallback routes complex drawings with more than 32 visible obstacles deterministically',()=>{
+ const {routeAroundObstacles}=require('../build/packages/rf-visio/routing.js');
+ const {wirePoints,shapeBounds,connectorPath}=require('../build/packages/rf-visio/drawing.js');
+ const {parseDrawing}=require('../build/packages/rf-visio/editor.js');
+ let d=emptyDrawing();
+ for(const [id,x,y,w,h] of [['a',0,40,20,20],['b',180,40,20,20],['middle',85,30,30,40],['at',10,0,20,30],['ab',10,70,20,30],['bt',170,0,20,30],['bb',170,70,20,30]])d=addShape(d,{id,kind:'filter',x,y,width:w,height:h,label:id});
+ for(let i=0;i<96;i++)d=addShape(d,{id:'rack'+i,kind:'filter',x:300+(i%12)*31,y:120+Math.floor(i/12)*33+i/10,width:20,height:20,label:'rack'});
+ d=connect(d,{id:'w',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
+ const before=JSON.stringify(d),q=routeAroundObstacles(d,'w',5),points=wirePoints(q,q.connectors[0]),rects=d.shapes.slice(2).map(shapeBounds);
+ assert.ok(points.length>4&&points.length<=66);
+ for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i];assert.ok(a.x===b.x||a.y===b.y);
+  for(const r of rects){if(a.x===b.x)assert.ok(a.x<=r.x-5||a.x>=r.x+r.width+5||Math.max(a.y,b.y)<=r.y-5||Math.min(a.y,b.y)>=r.y+r.height+5);
+   else assert.ok(a.y<=r.y-5||a.y>=r.y+r.height+5||Math.max(a.x,b.x)<=r.x-5||Math.min(a.x,b.x)>=r.x+r.width+5);}
+ }
+ assert.equal(JSON.stringify(d),before);assert.deepEqual(routeAroundObstacles(d,'w',5),q);
+ const reopened=parseDrawing(JSON.stringify(q));assert.deepEqual(reopened,q);assert.equal(connectorPath(reopened,reopened.connectors[0]),connectorPath(q,q.connectors[0]));assert.deepEqual(undo(apply(history(d),q)).present,d);
+ for(let i=0;i<32;i++)d=addShape(d,{id:'extra'+i,kind:'filter',x:800+i*25,y:160+i,width:20,height:20,label:'extra'});
+ const overBudget=JSON.stringify(d);assert.throws(()=>routeAroundObstacles(d,'w',5),/128-obstacle search budget/);assert.equal(JSON.stringify(d),overBudget);
+});
