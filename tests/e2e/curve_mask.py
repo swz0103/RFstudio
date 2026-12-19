@@ -285,9 +285,25 @@ with sync_playwright() as pw:
  assert len(rows)==1+len(expected) and len(rows[0])==7
  for actual,want in zip(rows[1:],expected):assert all(abs(float(actual[k])-v)<1e-11 for k,v in zip([0,1,2,4,5],want))
  print('Multi-channel measured cumulative integral SciPy parity PASS')
+ page.locator('#sourceManager .source-item').filter(has_text='wband-peaks-ghz.csv').click()
+ baseline=page.locator('#sourceManager details').filter(has=page.locator('summary',has_text='多欄基線校正／去趨勢'));baseline.locator('summary').click()
+ br=json.loads((root/'tests/fixtures/worksheet-baseline-reference.json').read_text())
+ baseline.get_by_label('基線 Y 欄').select_option(['1','2']);baseline.get_by_label('基線模型').select_option('1')
+ baseline.get_by_label('參考頻段（每行起點,終點）').fill('\n'.join(','.join(map(str,b)) for b in br['bands']))
+ baseline.get_by_role('button',name='預覽基線校正').click();assert '2 欄；128 筆' in baseline.inner_text() and baseline.locator('svg').count()==2,baseline.inner_text()
+ baseline.get_by_role('button',name='建立多欄基線校正工作表').click()
+ page.wait_for_function("(document.querySelector('#status').textContent.includes('已建立多欄基線校正工作表') || document.querySelector('#status').textContent.includes('匯入失敗')) && !document.querySelector('main > .bar').inert")
+ assert '已建立多欄基線校正工作表' in page.locator('#status').inner_text()
+ with page.expect_download() as e:page.locator('#sourceManager').get_by_role('button',name='下載原始檔').click()
+ rows=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))));expected=br['cases']['1']['rows']
+ assert len(rows)==len(expected)+1 and len(rows[0])==9
+ for actual,want in zip(rows[1:],expected):assert all(abs(float(g)-v)<1e-10 for g,v in zip(actual,want))
+ print('Multi-channel measured disjoint-reference baseline correction SciPy parity PASS')
+
 
  browser.close()
  print('Curve mask browser: exact classified spans and margin worksheet PASS')
+
 
 
 

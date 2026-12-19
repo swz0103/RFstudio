@@ -321,3 +321,43 @@ export function worksheetIntegralMany(t:DatasetView,x:number,ys:readonly number[
   coverage:state.map(s=>s.coverage/(selected[selected.length-1][x]!-selected[0][x]!)),segments:state.map(s=>s.segment),
   actualRange:[selected[0][x]!,selected[selected.length-1][x]!]};
 }
+
+
+export type BaselineBand=readonly [number,number];
+/** Fit each channel only on its finite original reference knots.
+ * Constant or centered/scaled linear least squares; never change or interpolate
+ * the observed X/Y data. Outside-reference model values are explicitly marked.
+ */
+export function worksheetBaselineMany(t:DatasetView,x:number,ys:readonly number[],bands:readonly BaselineBand[],degree:0|1){
+ if(ys.length<1||ys.length>8||new Set(ys).size!==ys.length||ys.includes(x)||![x,...ys].every(i=>Number.isSafeInteger(i)&&i>=0&&i<t.columns.length))throw Error('請選擇 1–8 個不同 Y 欄且不得包含 X 欄');
+ if(degree!==0&&degree!==1)throw Error('無效基線模型');
+ const xs=t.rows.map(r=>r[x]);if(xs.length<3||xs.length*ys.length>524288||xs.some((v,i)=>v==null||!Number.isFinite(v)||i>0&&!(v!>xs[i-1]!)))throw Error('需要有限且嚴格遞增 X，並符合運算容量');
+ if(!bands.length||bands.length>8||bands.some(b=>b.length!==2||!b.every(Number.isFinite)||b[0]>=b[1]||b[0]<xs[0]!||b[1]>xs[xs.length-1]!))throw Error('需要 1–8 個原始 X 範圍內的參考頻段');
+ const sorted=[...bands].sort((a,b)=>a[0]-b[0]);if(sorted.some((b,i)=>i>0&&b[0]<=sorted[i-1][1]))throw Error('參考頻段不可相交或重疊');
+ const train=xs.map(v=>sorted.some(([lo,hi])=>v!>=lo&&v!<=hi));
+ const metrics=ys.map(y=>{
+  const selected=t.rows.flatMap((r,i)=>train[i]&&r[y]!=null?[i]:[]);
+  if(t.rows.some(r=>r[y]!=null&&!Number.isFinite(r[y])))throw Error('Y 欄含非有限值');
+  if(selected.length<(degree===1?3:2))throw Error('各欄參考有效點不足');
+  const lo=xs[selected[0]]!,hi=xs[selected[selected.length-1]]!,origin=lo+(hi-lo)/2,scale=(hi-lo)/2;
+  if(!(scale>0)||!Number.isFinite(scale))throw Error('參考 X 尺度無效');
+  const coord=(i:number)=>(xs[i]!-origin)/scale;
+  const first=t.rows[selected[0]][y]!,meanV=first+selected.reduce((sum,i)=>sum+(t.rows[i][y]!-first)/selected.length,0);
+  const meanU=selected.reduce((sum,i)=>sum+coord(i)/selected.length,0);
+  let suu=0,suv=0;for(const i of selected){const u=coord(i)-meanU;suu+=u*u;suv+=u*(t.rows[i][y]!-meanV);}
+  if(degree===1&&(!(suu>1e-12)||!Number.isFinite(suu)))throw Error('線性基線參考矩陣秩不足');
+  const slope=degree===1?suv/suu:0,offset=meanV-slope*meanU;
+  const predict=(i:number)=>offset+slope*coord(i);
+  const rms=Math.sqrt(selected.reduce((sum,i)=>sum+(t.rows[i][y]!-predict(i))**2/selected.length,0));
+  if(![meanV,slope,offset,rms,slope/scale].every(Number.isFinite))throw Error('基線結果超出數值範圍');
+  return {y,fitPoints:selected.length,lo,hi,origin,scale,offset,slope:slope/scale,rms,predict};
+ });
+ const rows=t.rows.map((r,i)=>{const row:(number|null)[]=[r[x]!];for(const m of metrics){
+  const raw=r[m.y];if(raw==null){row.push(null,null,null,null);continue;}
+  const model=m.predict(i),corrected=raw-model,region=train[i]?1:xs[i]!<m.lo||xs[i]!>m.hi?2:0;
+  if(!Number.isFinite(model)||!Number.isFinite(corrected))throw Error('基線預測超出數值範圍');row.push(raw,model,corrected,region);
+ }return row;});
+ const columns=[t.columns[x],...ys.flatMap(y=>{const name=t.columns[y]+' [欄 '+(y+1)+']';return [name,name+' 模型基線',name+' 扣除基線',name+' 區域 (1=參考,0=內插,2=外推)'];})];
+ if(new Set(columns).size!==columns.length)throw Error('輸出欄名衝突');
+ return {columns,rows,missing:rows.reduce((n,r)=>n+r.filter(v=>v===null).length,0),channelColumns:[...ys],metrics:metrics.map(({predict,...m})=>m),bands:sorted,degree};
+}

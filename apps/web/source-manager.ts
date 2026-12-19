@@ -1,4 +1,4 @@
-import {worksheetSpectrumMany,worksheetWelchMany,worksheetCrossSpectrum,worksheetTransferEstimate,worksheetCrossCorrelation,worksheetPeaksMany,worksheetSmoothMany,worksheetIntegralMany,type SpectrumWindow,type WelchAverage} from '../../packages/app/worksheet-spectrum';
+import {worksheetSpectrumMany,worksheetWelchMany,worksheetCrossSpectrum,worksheetTransferEstimate,worksheetCrossCorrelation,worksheetPeaksMany,worksheetSmoothMany,worksheetIntegralMany,worksheetBaselineMany,type BaselineBand,type SpectrumWindow,type WelchAverage} from '../../packages/app/worksheet-spectrum';
 import {fitSaturationWorksheet} from '../../packages/app/worksheet-saturation-fit';
 import {fitQuadraticWorksheet} from '../../packages/app/worksheet-quadratic-fit';
 import {fitLinearWorksheet} from '../../packages/app/worksheet-linear-fit';
@@ -10,7 +10,7 @@ import type {Plot} from '../../packages/model/plot';
 import type {ParsedView} from '../../packages/model/dataset';
 import {searchSources,sourcePreview,sourceReferences} from '../../packages/app/source-management';
 
-interface Actions {integrate(id:string,sheet:number,x:number,ys:number[],lo:number,hi:number):void;correlation(id:string,sheet:number,x:number,a:number,b:number,demean:boolean,maxLag:number):void;transferSpectrum(id:string,sheet:number,x:number,a:number,b:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number):void;crossSpectrum(id:string,sheet:number,x:number,a:number,b:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number):void;combineCurves(id:string,sheet:number,formula:CurveFormula):void;smooth(id:string,sheet:number,x:number,ys:number[],window:number):void;peaks(id:string,sheet:number,x:number,ys:number[],prominence:number):void;welch(id:string,sheet:number,x:number,ys:readonly number[],window:SpectrumWindow,demean:boolean,length:number,overlap:number,average:WelchAverage):void;spectrum(id:string,sheet:number,x:number,ys:number[],window:SpectrumWindow,demean:boolean):void;fitSaturation(id:string,sheet:number,x:number,y:number,min:number,max:number):void;fitWorksheet(id:string,sheet:number,x:number,y:number,degree:1|2):void;deriveWorksheet(id:string,sheet:number,formula:WorksheetFormula):void;plotWorksheet(id:string,sheet:number,x:number,ys:readonly number[]):void;select(id:string):void;rename(id:string,value:string):void;remove(id:string):void;removeBatch(ids:readonly string[]):void;clearHistory():void;undo():void;redo():void;download(id:string):void;replace(from:string,to:string):void}
+interface Actions {baseline(id:string,sheet:number,x:number,ys:number[],bands:BaselineBand[],degree:0|1):void;integrate(id:string,sheet:number,x:number,ys:number[],lo:number,hi:number):void;correlation(id:string,sheet:number,x:number,a:number,b:number,demean:boolean,maxLag:number):void;transferSpectrum(id:string,sheet:number,x:number,a:number,b:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number):void;crossSpectrum(id:string,sheet:number,x:number,a:number,b:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number):void;combineCurves(id:string,sheet:number,formula:CurveFormula):void;smooth(id:string,sheet:number,x:number,ys:number[],window:number):void;peaks(id:string,sheet:number,x:number,ys:number[],prominence:number):void;welch(id:string,sheet:number,x:number,ys:readonly number[],window:SpectrumWindow,demean:boolean,length:number,overlap:number,average:WelchAverage):void;spectrum(id:string,sheet:number,x:number,ys:number[],window:SpectrumWindow,demean:boolean):void;fitSaturation(id:string,sheet:number,x:number,y:number,min:number,max:number):void;fitWorksheet(id:string,sheet:number,x:number,y:number,degree:1|2):void;deriveWorksheet(id:string,sheet:number,formula:WorksheetFormula):void;plotWorksheet(id:string,sheet:number,x:number,ys:readonly number[]):void;select(id:string):void;rename(id:string,value:string):void;remove(id:string):void;removeBatch(ids:readonly string[]):void;clearHistory():void;undo():void;redo():void;download(id:string):void;replace(from:string,to:string):void}
 interface State {sources:readonly Source[];plots:readonly Plot[];active:string;usage:ReadonlyMap<string,number>;reason?:string;data?:ParsedView;sheet:number;canClearHistory:boolean;canUndo:boolean;canRedo:boolean;retainedCount:number;retainedBytes:number}
 function sizeLabel(bytes:number){return bytes<1024?`${bytes} B`:bytes<1048576?`${(bytes/1024).toFixed(1)} KiB`:`${(bytes/1048576).toFixed(2)} MiB`;}
 function el<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
@@ -210,6 +210,25 @@ export class SourceManager {
     }
    }catch(e){result.append(el('p',String(e)));}}),button('建立多欄累積積分工作表',()=>this.actions.integrate(f.id,s.sheet,Number(ix.value),channels(),ilo.valueAsNumber,ihi.valueAsNumber)),result);section.append(integration);
 
+   const baseline=el('details');baseline.append(el('summary','多欄基線校正／去趨勢'));
+   const bx=col('基線 X 欄'),by=col('基線 Y 欄');by.multiple=true;by.size=Math.min(5,t.columns.length);by.selectedIndex=Math.min(1,t.columns.length-1);
+   const degree=el('select');degree.setAttribute('aria-label','基線模型');degree.append(new Option('常數','0'),new Option('線性','1'));
+   const bands=el('textarea');bands.setAttribute('aria-label','參考頻段（每行起點,終點）');bands.rows=3;
+   const br=el('div'),bchannels=()=>Array.from(by.selectedOptions,o=>Number(o.value)),bdegree=()=>Number(degree.value) as 0|1;
+   const parseBands=():BaselineBand[]=>bands.value.trim().split(/\n/).map(line=>{const p=line.split(',');if(p.length!==2||p.some(v=>!v.trim()||!Number.isFinite(Number(v))))throw Error('每行輸入起點,終點');return [Number(p[0]),Number(p[1])] as const;});
+   const defaults=()=>{bands.value=String(t.rows[0]?.[Number(bx.value)]??'')+','+String(t.rows[t.rows.length-1]?.[Number(bx.value)]??'');br.replaceChildren();};defaults();
+   bx.onchange=defaults;by.onchange=degree.onchange=bands.oninput=()=>br.replaceChildren();
+   const runBaseline=button('預覽基線校正',()=>{br.replaceChildren();try{
+    const q=worksheetBaselineMany(t,Number(bx.value),bchannels(),parseBands(),bdegree());
+    br.append(el('p',q.channelColumns.length+' 欄；'+q.rows.length+' 筆原始頻點。區域 1=擬合參考、0=參考間內插、2=參考外推；模型非量測值。'));
+    q.metrics.forEach((m,j)=>{const k=1+4*j; br.append(el('p',q.columns[k]+'：'+m.fitPoints+' 個參考點；RMS '+m.rms.toPrecision(6)+'；斜率 '+m.slope.toPrecision(6)+' / '+q.columns[0]));
+     const plot={id:'baseline-'+j,title:q.columns[k],kind:'xy' as const,grid:'z' as const,traces:[],markers:[]};
+     const curves:Curve[]=[0,1,2].map((offset):Curve=>({id:'baseline-'+j+'-'+offset,name:q.columns[k+offset],color:['#315d89','#b4493c','#27866a'][offset],xLabel:q.columns[0],yLabel:q.columns[k],points:q.rows.map(r=>({x:r[0]!,y:r[k+offset]??NaN}))}));
+     const g=el('div');g.innerHTML=renderPlot(plot,curves);br.append(g);
+    });
+   }catch(e){br.append(el('p',String(e)));}});
+   baseline.append(el('p','選取 1–8 欄 Y 與最多 8 段互不重疊參考 X，每行起點,終點。僅參考區內原始有效值參與最小平方擬合，缺值保留，外推標記。'),bx,by,degree,bands,runBaseline,button('建立多欄基線校正工作表',()=>{try{this.actions.baseline(f.id,s.sheet,Number(bx.value),bchannels(),parseBands(),bdegree());}catch(e){br.replaceChildren(el('p',String(e)));}}),br);section.append(baseline);
+
    const count=50,total=Math.max(1,Math.ceil(t.rows.length/count));this.worksheetPage=Math.min(this.worksheetPage,total-1);
    const pager=el('div');pager.className='tool-row';const info=el('span');const wrap=el('div');wrap.className='source-table';wrap.tabIndex=0;
    const table=el('table'),head=el('thead'),hr=el('tr');hr.append(el('th','列'));for(const name of t.columns)hr.append(el('th',name));head.append(hr);const body=el('tbody');table.append(head,body);wrap.append(table);
@@ -220,6 +239,7 @@ export class SourceManager {
   const preview=sourcePreview(s.data,s.sheet,...this.previewPorts);this.detail.append(el('p',`${preview.description} · 顯示前 ${preview.rows.length}/${preview.rowCount} 列、${preview.columns.length}/${preview.columnCount} 欄`));const wrap=el('div');wrap.className='source-table';wrap.tabIndex=0;wrap.setAttribute('aria-label','數據預覽，可水平捲動');const table=el('table'),head=el('thead'),hr=el('tr');for(const c of preview.columns){const th=el('th',c);th.scope='col';hr.append(th)}head.append(hr);const body=el('tbody');for(const r of preview.rows){const tr=el('tr');for(const v of r)tr.append(el('td',v===null||!Number.isFinite(v)?'—':String(v)));body.append(tr)}table.append(head,body);wrap.append(table);this.detail.append(wrap);
  }
 }
+
 
 
 
