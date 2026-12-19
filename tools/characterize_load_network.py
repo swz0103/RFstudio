@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 import numpy as np
 import skrf as rf
-from scipy.optimize import least_squares
+from scipy.optimize import least_squares, differential_evolution
 from calibration_engine import require, evidence, positive, read_network, complex_json, write_verified_touchstone
 from characterize_cal_kit import line
 
@@ -105,6 +105,97 @@ def fit_load(config,base_dir=None):
     return rf.Network(frequency=freq,s=modeled,z0=z),report
 
 
+# Same published terminated transmission-line model, benchmarked below against
+# independent mature scikit-rf DistributedCircuit and network.connect.
+# Numerically bounded search is research, not known physical dimensions.
+def _termination(f, model, resistance, reactive):
+    omega=2*np.pi*f
+    if model=="constant":return resistance+1j*reactive
+    if model=="series-rl":return resistance+1j*omega*reactive*1e-12
+    return 1/(1/resistance+1j*omega*reactive*1e-15)
+
+def _fast_response(f,z,model,x):
+    delay,loss,zoff,resistance,reactive=x
+    t=delay*1e-12
+    if t==0:
+        reflection=0.;transmission=1.
+    else:
+        omega=2*np.pi*f
+        resistance_line=loss*1e9*t*np.sqrt(f/1e9)
+        series=resistance_line+1j*(omega*t*zoff+resistance_line)
+        shunt=1j*omega*t/zoff
+        gamma=np.sqrt(series*shunt);zc=np.sqrt(series/shunt)
+        # Stable travelling-wave representation of a uniform line.
+        propagation=np.exp(-gamma);rho=(zc-z)/(zc+z)
+        den=1-rho*rho*propagation*propagation
+        reflection=rho*(1-propagation*propagation)/den
+        transmission=(1-rho*rho)*propagation/den
+    impedance=_termination(f,model,resistance,reactive);term=(impedance-z)/(impedance+z)
+    return reflection+transmission*transmission*term/(1-reflection*term)
+
+def compare_load_models(config,base_dir=None):
+    require(isinstance(config,dict) and config.get("load_model_comparison") is True and config.get("kind")=="load"
+            and {"load_model_comparison","kind","source"}<=set(config)<={"load_model_comparison","kind","source","band_hz"},
+            "Expected automatic Load comparison job")
+    n,digest=read_network(config["source"],1,base_dir)
+    indices=np.flatnonzero(n.f>0)
+    if "band_hz" in config:
+        band=config["band_hz"]
+        require(isinstance(band,list) and len(band)==2 and all(type(v) in (int,float) and np.isfinite(v) for v in band)
+                and n.f[0]<=band[0]<band[1]<=n.f[-1],"Invalid explicit band")
+        indices=indices[(n.f[indices]>=band[0])&(n.f[indices]<=band[1])]
+    require(12<=len(indices)<=4096,"Comparison requires 12–4096 original positive frequency knots, no decimation")
+    f=n.f[indices];observed=n.s[indices,0,0];z=float(n.z0[0,0].real)
+    # Freeze the existing browser every-third interior holdout; endpoints train.
+    training=np.arange(len(f))%3!=1;training[-1]=True
+    tf=f[training];tg=observed[training]
+    models=("constant","series-rl","parallel-rc")
+    # The search envelope is a numerical research assumption only. It is
+    # defined by Zref, training frequency range and a fixed published model.
+    common=[(0.,500.),(0.,20.),(.7*z,1.5*z),(.4*z,1.6*z)]
+    # Match the documented units: ohms / pH / fF, nonnegative passive R,L,C.
+    # Keep an equal broad numeric reactive bound for the two lumped variants.
+    reactive_bounds={"constant":(-.4*z,.4*z),"series-rl":(0.,300.*z/50.),"parallel-rc":(0.,300.*50./z)}
+    candidates=[]
+    for model in models:
+        bounds=common+[reactive_bounds[model]]
+        def objective(x):
+            with np.errstate(all="ignore"):
+                trial=_fast_response(tf,z,model,x)
+                return float(np.max(np.abs(trial-tg))) if np.isfinite(trial).all() else 1e6
+        opt=differential_evolution(objective,bounds,popsize=12,maxiter=200,seed=12,tol=1e-8,polish=False,workers=1,updating="immediate")
+        delay,loss,zoff,resistance,reactive=map(float,opt.x)
+        # Rebuild from the chosen parameters with an independent network solver.
+        freq=rf.Frequency.from_f(f,unit="hz")
+        impedance=_termination(f,model,resistance,reactive)
+        termination=rf.Network(frequency=freq,s=np.broadcast_to((impedance-z)/(impedance+z),(len(f),))[:,None,None],z0=z)
+        modeled=rf.network.connect(line(freq,[delay,loss,zoff],z),1,termination,0).s[:,0,0]
+        quick=_fast_response(f,z,model,opt.x)
+        discrepancy=float(np.max(np.abs(quick-modeled)))
+        require(np.isfinite(modeled).all() and discrepancy<=1e-10,"Independent scikit-rf response mismatch")
+        error=np.abs(modeled-observed)
+        train_score=float(np.max(error[training]));holdout_score=float(np.max(error[~training]))
+        parameters={"R_ohm":resistance}
+        if model=="constant":parameters["X_ohm"]=reactive
+        elif model=="series-rl":parameters["L_H"]=reactive*1e-12
+        else:parameters["C_F"]=reactive*1e-15
+        candidates.append(dict(model=model,reference=REFERENCES.get(model,"https://helpfiles.keysight.com/csg/m9485a/s3_cals/calibration_standards.htm"),
+            offset_ps_loss_gohm_s_z0=[delay,loss,zoff],parametersSI=parameters,bounds=bounds,
+            search_converged=bool(opt.success),nfev=int(opt.nfev),training_max=train_score,holdout_max=holdout_score,
+            maxError=float(error.max()),rmsError=float(np.sqrt(np.mean(error**2))),numerical_gate=bool(train_score<=.01 and holdout_score<=.01),
+            independent_solver_max_delta=discrepancy,modeled_ri=complex_json(modeled),physical_qualification="NOT_ESTABLISHED",
+            instrument_entry_status="RESEARCH_ONLY_NO_NATIVE_MAPPING" if model!="constant" else "RESEARCH_CANDIDATE_NOT_QUALIFIED"))
+    # Rank by training score ONLY; do not filter using holdout or full error.
+    best=min(candidates,key=lambda c:c["training_max"])
+    return dict(format="RF Studio Load Research Comparison",version=1,kind="load",source_sha256=digest,referenceZ0=z,
+        original_indices=indices.tolist(),frequency_Hz=f.tolist(),observed_ri=complex_json(observed),
+        training_indices=indices[training].tolist(),holdout_indices=indices[~training].tolist(),maxAllowedError=.01,
+        candidates=candidates,selected_model=best["model"],selection_basis="training minimax only; held-out frequencies never fitted or used to select",
+        numerical_status="NUMERICAL_CANDIDATE_ONLY" if best["numerical_gate"] else "MODEL_REJECTED_RETAIN_ORIGINAL",
+        physical_qualification="NOT_ESTABLISHED",export_policy="DIAGNOSTIC_JSON_ONLY_NO_SNP_OR_INSTRUMENT_PARAMETERS",
+        bounds_scope="exploratory numeric bounds, not independent geometry evidence; no global optimum or unique physical extraction claimed")
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest",type=Path)
@@ -112,6 +203,12 @@ def main():
     args=parser.parse_args()
     require(args.manifest.stat().st_size<=128*1024,"Manifest too large")
     config=json.loads(args.manifest.read_text(encoding="utf-8"))
+    if config.get("load_model_comparison") is True:
+        report=compare_load_models(config,args.manifest.resolve().parent)
+        args.output_directory.mkdir(parents=True,exist_ok=False)
+        (args.output_directory/"load-model-comparison.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")
+        print(report["numerical_status"]+"; research report only, retain original characterized S1P")
+        return
     model,report=fit_load(config,args.manifest.resolve().parent)
     args.output_directory.mkdir(parents=True,exist_ok=False)
     (args.output_directory/"load-model.json").write_text(json.dumps(report,indent=2,allow_nan=False),encoding="utf-8")

@@ -42,3 +42,11 @@ RF Studio — 本機成熟校正引擎（Engineering preview）
    頻率與波定義一致；不能將一般已校正的 S2P 當成 A/B。
    輸出 wave-ratio-mean.s2p、wave-matrix.json、wave-matrix.csv。
    此結果僅為波比轉換與重複量測散布，非絕對校正或完整不確定度。
+
+Load 模型研究比較：
+  網頁選擇原始已表徵 Load S1P，確認原始來源，選定頻帶或全正頻率。
+  匯出 load-model-comparison-job.json，與雜湊所對應的 S1P 放同一資料夾。
+  python tools/run_rf_job.py load-model-comparison-job.json
+  使用固定的數值搜尋界限、SciPy differential_evolution、訓練 minimax，
+  比較常數阻抗、串聯 R–L、並聯 R–C，留出原始頻點獨立檢查。
+  只輸出 load-model-comparison.json；不得填入 VNA，未通過仍保留原始 S1P。
