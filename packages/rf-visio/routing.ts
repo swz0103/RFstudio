@@ -1,4 +1,4 @@
-import {type Drawing,type Connector,portPosition,shapeBounds,setWireBends,validateBends,wirePoints} from "./drawing";
+import {type Drawing,type Connector,portPosition,shapeBounds,setWireBends,validateBends,wirePoints,wireCornerEnvelopes} from "./drawing";
 type Point={x:number;y:number};
 type Rect={left:number;right:number;top:number;bottom:number};
 function clear(a:Point,b:Point,rects:Rect[]):boolean{
@@ -57,7 +57,7 @@ function gridRoute(a:Point,b:Point,rects:Rect[],xs:Set<number>,ys:Set<number>,pe
 /** Explicit bounded orthogonal routing: fast two-bend path, then grid fallback. Non-endpoint
  * visible shapes use expanded bounds. Cardinally oriented endpoint bodies
  * also block traversal through their interior, but allow port boundary contact. No path is silently accepted on failure. */
-export function obstacleAvoidingBends(d:Drawing,w:Connector,clearance=12,avoidWires=false):Point[]{
+export function obstacleAvoidingBends(d:Drawing,w:Connector,clearance=12,avoidWires=false,sharpOutput=w.autoRouteClearance!==undefined):Point[]{
  if(!Number.isFinite(clearance)||clearance<0||clearance>1000)throw Error("Invalid routing clearance");
  const a=portPosition(d,w.from),b=portPosition(d,w.to);
  const rects=d.shapes.filter(s=>!s.hidden&&s.id!==w.from.shapeId&&s.id!==w.to.shapeId).map(s=>{
@@ -72,10 +72,16 @@ export function obstacleAvoidingBends(d:Drawing,w:Connector,clearance=12,avoidWi
   const endpoint=(e:Connector['from'])=>JSON.stringify([e.shapeId,e.portId]),terminals=new Set([endpoint(w.from),endpoint(w.to)]);
   for(const other of d.connectors){
    if(other.id===w.id||(other.style?.opacity??1)===0||!visible.has(other.from.shapeId)||!visible.has(other.to.shapeId)||[other.from,other.to].some(e=>terminals.has(endpoint(e))))continue;
-   const points=wirePoints(d,other),gap=Math.max(1,clearance,other.autoRouteAvoidWires?other.autoRouteClearance??0:0)+(other.style?.strokeWidth??2)/2+(w.style?.strokeWidth??2)/2;
+   const points=wirePoints(d,other),gap=Math.max(1,clearance,other.autoRouteAvoidWires?other.autoRouteClearance??0:0)+(other.style?.strokeWidth??2)/2+(w.style?.strokeWidth??2)/2+(sharpOutput?0:w.style?.cornerRadius??0);
    for(let i=1;i<points.length;i++){
     const p=points[i-1],q=points[i];if(p.x===q.x&&p.y===q.y)continue;
     rects.push({left:Math.min(p.x,q.x)-gap,right:Math.max(p.x,q.x)+gap,top:Math.min(p.y,q.y)-gap,bottom:Math.max(p.y,q.y)+gap});
+    if(rects.length>128)throw Error('Wire clearance exceeds 128 obstacle segment budget');
+   }
+   // A quadratic corner can leave the two segment rectangles. Protect
+   // its convex control hull as well as the original centerline.
+   for(const box of wireCornerEnvelopes(d,other)){
+    rects.push({left:box.left-gap,right:box.right+gap,top:box.top-gap,bottom:box.bottom+gap});
     if(rects.length>128)throw Error('Wire clearance exceeds 128 obstacle segment budget');
    }
   }
@@ -136,7 +142,7 @@ export function refreshDynamicRoutes(d:Drawing):Drawing{
  let staged=d;
  for(const target of [...active.filter(w=>!w.autoRouteAvoidWires),...active.filter(w=>w.autoRouteAvoidWires)]){
   const w=staged.connectors.find(c=>c.id===target.id)!;
-  const bends=validateBends(obstacleAvoidingBends(staged,w,w.autoRouteClearance!,w.autoRouteAvoidWires===true));
+  const bends=validateBends(obstacleAvoidingBends(staged,w,w.autoRouteClearance!,w.autoRouteAvoidWires===true,true));
   if(JSON.stringify(bends)!==JSON.stringify(w.bends))staged={...staged,connectors:staged.connectors.map(c=>c.id===w.id?{...c,bends}:c)};
  }
  return staged;
@@ -155,7 +161,7 @@ export function routeSelectedWires(d:Drawing,ids:readonly string[],scope:'intern
  const changes=new Map<string,Point[]>();let staged=d;
  for(const target of targets){
   const w=staged.connectors.find(c=>c.id===target.id)!;
-  const bends=validateBends(obstacleAvoidingBends(staged,w,clearance,avoidWires));changes.set(w.id,bends);
+  const bends=validateBends(obstacleAvoidingBends(staged,w,clearance,avoidWires,dynamic));changes.set(w.id,bends);
   // Preserve atomicity: only internal staged copies are changed while each
   // later wire sees the earlier accepted routes. No partial result is returned.
   if(avoidWires)staged=setWireBends(staged,w.id,bends);
@@ -163,3 +169,4 @@ export function routeSelectedWires(d:Drawing,ids:readonly string[],scope:'intern
  const connectors=d.connectors.map(w=>{const bends=changes.get(w.id);if(!bends)return w;const next={...w,bends};delete next.autoRouteClearance;delete next.autoRouteAvoidWires;if(dynamic){next.autoRouteClearance=clearance;if(avoidWires)next.autoRouteAvoidWires=true;}return next;});
  return {drawing:{...d,connectors},count:targets.length};
 }
+
