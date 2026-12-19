@@ -142,3 +142,32 @@ test('pending high-clearance terminals reserve space before the first dynamic ro
  assert.deepEqual(undo(apply(history(d),q)).present,d);
 });
 
+
+test('three dynamic routes retain distinct clearance, styles and atomic history',()=>{
+ const {refreshDynamicRoutes}=require('../build/packages/rf-visio/routing.js');
+ const {wirePoints,styleWire,connectorPath}=require('../build/packages/rf-visio/drawing.js');
+ const {parseDrawing}=require('../build/packages/rf-visio/editor.js');
+ let d=emptyDrawing();
+ for(const [id,x,y] of [['a',0,0],['b',240,0],['c',0,100],['e',240,100],['f',0,200],['g',240,200]])
+  d=addShape(d,{id,kind:'filter',x,y,width:20,height:20,label:id});
+ for(const [id,a,b,gap] of [['low','a','b',2],['high','c','e',20],['mid','f','g',10]]){
+  d=connect(d,{id,from:{shapeId:a,portId:'out'},to:{shapeId:b,portId:'in'},autoRouteClearance:gap,autoRouteAvoidWires:true,bends:[]});
+  d=styleWire(d,id,{strokeWidth:4});
+ }
+ const before=JSON.stringify(d),q=refreshDynamicRoutes(d);
+ assert.deepEqual(q.connectors.map(w=>w.autoRouteClearance),[2,20,10]);
+ for(let i=0;i<3;i++)for(let j=i+1;j<3;j++){
+  const a=wirePoints(q,q.connectors[i]),b=wirePoints(q,q.connectors[j]),gap=Math.max(q.connectors[i].autoRouteClearance,q.connectors[j].autoRouteClearance)+4;
+  for(let k=1;k<a.length;k++)for(let l=1;l<b.length;l++){
+   const p=a[k-1],v=a[k],r=b[l-1],s=b[l];
+   const dx=Math.max(0,Math.min(p.x,v.x)-Math.max(r.x,s.x),Math.min(r.x,s.x)-Math.max(p.x,v.x));
+   const dy=Math.max(0,Math.min(p.y,v.y)-Math.max(r.y,s.y),Math.min(r.y,s.y)-Math.max(p.y,v.y));
+   assert.ok(Math.max(dx,dy)>=gap-1e-8);
+  }
+ }
+ const reopened=parseDrawing(JSON.stringify(q));
+ assert.deepEqual(reopened,q);
+ assert.deepEqual(reopened.connectors.map(w=>connectorPath(reopened,w)),q.connectors.map(w=>connectorPath(q,w)));
+ assert.deepEqual(undo(apply(history(d),q)).present,d);
+ assert.equal(JSON.stringify(d),before);
+});
