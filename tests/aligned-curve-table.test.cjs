@@ -191,3 +191,20 @@ test('complex match compares measured W-band line S21 against independently comp
  const q=bandPowerAverage([{x:0,y:0},{x:1,y:0},{x:2,y:NaN},{x:3,y:-4000},{x:4,y:-4000}],0,4);
  assert.equal(q.rows[1].meanDb,-4000);assert.equal(q.coverage,.5);assert.ok(Math.abs(q.averageDb-10*Math.log10(.5))<1e-12);
  });
+
+test('full measured two-port complex matrix comparison retains every channel and exposes incomplete knots',()=>{
+ const fs=require('node:fs'),path=require('node:path'),{parseTouchstone}=require('../build/packages/parsers/touchstone'),{complexMatrixMatchComparison}=require('../build/packages/analysis/complex-comparison'),{sampleScattering}=require('../build/packages/rf-core/network-matrix');
+ const read=name=>({...parseTouchstone(name,fs.readFileSync(path.join(__dirname,'fixtures/public-skrf-trl',name),'utf8')),sourceId:name});
+ const a=read('line.s2p'),b=read('mismatched line.s2p'),limits={complex:.2,amplitudeDb:1,phaseDeg:30},q=complexMatrixMatchComparison(a,b,80e9,100e9,limits);
+ assert.equal(q.elements,4);assert.equal(q.complete,true);assert.equal(q.verdict,'FAIL');assert.equal(q.total,4*q.knots.length);assert.equal(q.coverage,1);
+ let j=0,fail=0,max=0;
+ for(let i=0;i<a.freqHz.length;i++){const f=a.freqHz[i];if(f<80e9||f>100e9)continue;const x=sampleScattering(a,i).value,y=sampleScattering(b,i).value;let worst=0;
+  for(let r=0;r<2;r++)for(let c=0;c<2;c++){const u=x[r][c],v=y[r][c],delta=Math.hypot(u.re-v.re,u.im-v.im),amp=10*Math.log10((u.re*u.re+u.im*u.im)/(v.re*v.re+v.im*v.im)),phase=Math.atan2(u.im*v.re-u.re*v.im,u.re*v.re+u.im*v.im)*180/Math.PI;
+   const actual=q.comparisons[r*2+c].rows[j];assert.equal(actual.frequencyHz,f);assert.ok(Math.abs(actual.complexDelta-delta)<1e-12);assert.ok(Math.abs(actual.amplitudeDeltaDb-amp)<1e-10);assert.ok(Math.abs(actual.phaseDeltaDeg-phase)<1e-10);
+   if(delta>limits.complex||Math.abs(amp)>limits.amplitudeDb||Math.abs(phase)>limits.phaseDeg)fail++;worst=Math.max(worst,delta);
+  }assert.ok(Math.abs(q.knots[j++].maxComplex-worst)<1e-12);max=Math.max(max,worst);
+ }assert.equal(q.failed,fail);assert.equal(q.knots.length,j);
+ const k=a.freqHz.findIndex(f=>f>=80e9),mask=b.mask.slice();mask[k*4]=0;
+ const partial=complexMatrixMatchComparison(a,{...b,mask},80e9,100e9,limits);assert.equal(partial.verdict,'INCOMPLETE');assert.equal(partial.knots[0].maxComplex,null);assert.equal(partial.knots[0].valid,3);assert.equal(partial.total-partial.valid,1);assert.ok(partial.failed>0);
+ console.log('Measured full matrix',JSON.stringify({points:j,elements:q.elements,observations:q.total,failed:fail,maxComplex:max}));
+});

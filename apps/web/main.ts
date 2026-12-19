@@ -1,4 +1,4 @@
-import {complexMatchComparison} from '../../packages/analysis/complex-comparison';
+import {complexMatchComparison,complexMatrixMatchComparison} from '../../packages/analysis/complex-comparison';
 import {worksheetSpectrum,worksheetWelch,worksheetPeaks,worksheetSmooth} from '../../packages/app/worksheet-spectrum';
 import {fitSaturationWorksheet} from '../../packages/app/worksheet-saturation-fit';
 import {fitQuadraticWorksheet} from '../../packages/app/worksheet-quadratic-fit';
@@ -333,6 +333,17 @@ function operationPanel(p:Plot,curves:Curve[]){
     summary.textContent=q.verdict+'；有效 '+q.valid+'/'+q.rows.length+' 原始頻點；通過 '+q.passed+'；最大複數差 '+(q.maxComplex?.toPrecision(7)??'—')+'；最大幅度差 '+(q.maxAmplitudeDb?.toPrecision(7)??'—')+' dB；最大相位差 '+(q.maxPhaseDeg?.toPrecision(7)??'—')+'°；樣點 RMS '+(q.rmsComplex?.toPrecision(7)??'—')+'。不插值，不代表連續頻帶認證。';out.append(summary);
     const host=document.createElement('div'),rp:Plot={id:'complex-match',title:'原始複數 S 參數差',kind:'xy',grid:'z',traces:[],markers:[]};host.innerHTML=renderPlot(rp,[{id:'delta',name:'複數差',xLabel:'頻率 (GHz)',yLabel:'|ΔS|',color:'#315d89',points:q.rows.map(r=>({x:r.frequencyHz/1e9,y:r.complexDelta??NaN}))},{id:'limit',name:'容許值',xLabel:'頻率 (GHz)',yLabel:'|ΔS|',color:'#b45309',points:[{x:lo.valueAsNumber,y:complex.valueAsNumber},{x:hi.valueAsNumber,y:complex.valueAsNumber}]}]);out.append(host);
     saved=worksheetCsv({columns:['Frequency (Hz)','A real','A imag','B real','B imag','Complex delta','Amplitude delta (dB)','Circular phase delta (deg)','Status (1 pass / 0 fail / -1 missing / -2 invalid)'],rows:q.rows.map(r=>[r.frequencyHz,r.aRe??null,r.aIm??null,r.bRe??null,r.bIm??null,r.complexDelta??null,r.amplitudeDeltaDb??null,r.phaseDeltaDeg??null,r.status==='pass'?1:r.status==='fail'?0:r.status==='missing'?-1:-2]),missing:q.rows.length-q.valid});
+   }),btn('分析完整 S 矩陣',()=>{clear();
+    const ta=p.traces.find(t=>t.id===a.value),tb=p.traces.find(t=>t.id===b.value);
+    if(!ta||!tb||ta.sourceId===tb.sourceId||ta.projectionVersion!==2||tb.projectionVersion!==2||![lo,hi,complex,amp,phase].every(f=>f.value.trim()))throw Error('選擇兩個不同原始 RF V2 網路與明示規格');
+    const na=lookupParsedSource(ta.sourceId)?.net,nb=lookupParsedSource(tb.sourceId)?.net;if(!na||!nb)throw Error('需要原始量測 SnP');
+    const q=complexMatrixMatchComparison(na,nb,lo.valueAsNumber*1e9,hi.valueAsNumber*1e9,{complex:complex.valueAsNumber,amplitudeDb:amp.valueAsNumber,phaseDeg:phase.valueAsNumber});
+    const summary=document.createElement('p');summary.textContent='完整 '+q.ports+' 埠矩陣：'+q.verdict+'；'+q.elements+' 個 S 參數；有效 '+q.valid+'/'+q.total+'；已確認超限 '+q.failed+'；覆蓋 '+(q.coverage*100).toFixed(2)+'%。缺值不插值；未完整覆蓋不代表通過。';out.append(summary);
+    const t=document.createElement('table'),h=t.createTHead().insertRow();for(const k of ['S 參數','有效點','超限點','最大 |ΔS|','最大幅度差 dB','最大相位差 °','結果']){const th=document.createElement('th');th.textContent=k;h.append(th);}
+    const body=t.createTBody(),fmt=(v:number|null)=>v===null?'—':v.toPrecision(7);
+    for(const m of q.comparisons){const row=body.insertRow();for(const v of ['S'+(m.row+1)+','+(m.col+1),m.valid+'/'+m.rows.length,String(m.valid-m.passed),fmt(m.maxComplex),fmt(m.maxAmplitudeDb),fmt(m.maxPhaseDeg),m.verdict])row.insertCell().textContent=v;}out.append(t);
+    const host=document.createElement('div'),rp:Plot={id:'complex-matrix-match',title:'所有 S 參數逐點最大複數差',kind:'xy',grid:'z',traces:[],markers:[]};host.innerHTML=renderPlot(rp,[{id:'max-delta',name:'矩陣最大差',xLabel:'頻率 (GHz)',yLabel:'|ΔS|',color:'#315d89',points:q.knots.map(k=>({x:k.frequencyHz/1e9,y:k.maxComplex??NaN}))},{id:'limit',name:'容許值',xLabel:'頻率 (GHz)',yLabel:'|ΔS|',color:'#b45309',points:[{x:lo.valueAsNumber,y:complex.valueAsNumber},{x:hi.valueAsNumber,y:complex.valueAsNumber}]}]);out.append(host);
+    saved=worksheetCsv({columns:['S row (1-based)','S column (1-based)','Frequency (Hz)','A real','A imag','B real','B imag','Complex delta','Amplitude delta (dB)','Circular phase delta (deg)','Status (1 pass / 0 fail / -1 missing / -2 invalid)'],rows:q.comparisons.flatMap(m=>m.rows.map(r=>[m.row+1,m.col+1,r.frequencyHz,r.aRe??null,r.aIm??null,r.bRe??null,r.bIm??null,r.complexDelta??null,r.amplitudeDeltaDb??null,r.phaseDeltaDeg??null,r.status==='pass'?1:r.status==='fail'?0:r.status==='missing'?-1:-2])),missing:q.total-q.valid});
    }),out,btn('匯出複數匹配 CSV',()=>{if(!saved)throw Error('請先分析');download(new Blob(['\ufeff',saved],{type:'text/csv;charset=utf-8'}),'complex-s-match.csv');}));r.append(panel);
   }
   if(p.kind==='xy'&&p.traces.some(t=>t.mode==='db')){

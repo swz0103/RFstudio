@@ -128,6 +128,14 @@ with sync_playwright() as pw:
  with page.expect_download() as e: cm.get_by_role('button',name='匯出複數匹配 CSV').click()
  cmrows=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))[1:]
  assert len(cmrows)>100 and all(0<=float(row[5]) and abs(float(row[7]))<=180 for row in cmrows)
+ cm.get_by_role('button',name='分析完整 S 矩陣').click()
+ assert '4 個 S 參數' in cm.locator('output p').inner_text() and 'FAIL' in cm.locator('output p').inner_text()
+ assert cm.locator('output tbody tr').count()==4 and cm.locator('output svg').count()>=1
+ with page.expect_download() as e:cm.get_by_role('button',name='匯出複數匹配 CSV').click()
+ matrixrows=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))[1:]
+ assert len(matrixrows)==4*len(cmrows)
+ assert set((r[0],r[1]) for r in matrixrows)=={('1','1'),('1','2'),('2','1'),('2','2')}
+
  # Actual measured S21 dB, frequency-weighted mean linear power.
  page.locator('#mode').select_option('db');page.locator('#addPlot').click()
  power_chart=page.locator('.plot-card').last;power_chart.get_by_role('button',name='加入曲線').click()
