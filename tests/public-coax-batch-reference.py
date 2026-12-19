@@ -127,7 +127,28 @@ with tempfile.TemporaryDirectory() as tmp:
   for role in ['Short','Load','Open']:
    for port in [1,2]:
     name='Measured'+role+'P'+str(port);page.locator('#solt'+name).select_option(low_ids[name])
-  for role in ['MeasuredThru','Dut']:page.locator('#solt'+role).select_option(low_ids[role])
+  page.locator('#soltMeasuredThru').select_option(low_ids['MeasuredThru'])
+  # Wider original raw DUT with partial coverage by all driven standards.
+  page.locator('#soltCoverageCheck').click()
+  assert f'共同 {len(freq)} / {len(common)} 個精確頻點' in page.locator('#soltCoverageStatus').inner_text()
+  assert page.locator('#soltDut').input_value()==ids['Dut']
+  page.locator('#soltCoverageCreate').click()
+  page.wait_for_function("document.querySelector('#soltCoverageStatus').textContent.startsWith('已選取') && !document.querySelector('main > .bar').inert")
+  derived_id=page.locator('#soltDut').input_value();assert derived_id!=ids['Dut']
+  assert page.locator('#soltDut option[value="'+ids['Dut']+'"]').count()==1
+  assert page.locator('#soltMeasuredGrid').input_value()=='exact-subset' and page.locator('#soltKnownGrid').input_value()=='exact-subset'
+  page.get_by_role('link',name='資料與專案',exact=True).click()
+  with page.expect_download() as dl:page.locator('#sourceManager').get_by_role('button',name='下載原始檔').click()
+  derived_path=Path(tmp)/'exact-original-subset.s2p';dl.value.save_as(derived_path)
+  derived=rf.Network(str(derived_path));np.testing.assert_array_equal(derived.f,freq);np.testing.assert_array_equal(derived.s,duts[0][low])
+  assert hashlib.sha256(derived_path.read_bytes()).hexdigest()==derived_id and ids['Dut'] in derived_path.read_text()
+  page.get_by_role('link',name='RF 分析',exact=True).click()
+  with page.expect_download() as dl:page.locator('#soltS2p').click()
+  subset_path=Path(tmp)/'exact-subset-corrected.s2p';dl.value.save_as(subset_path);subset=rf.Network(str(subset_path))
+  subset_ref=np.array([wave_correct(duts[0][i],terms[i]) for i in np.flatnonzero(low)])
+  np.testing.assert_array_equal(subset.f,freq);np.testing.assert_allclose(subset.s,subset_ref,rtol=1e-8,atol=1e-10)
+  print('EXACT_DUT_COVERAGE '+json.dumps(dict(original=len(common),retained=len(freq),omitted=len(common)-len(freq),raw_RI_identical=True,max_delta=float(np.max(abs(subset.s-subset_ref))))),flush=True)
+  page.locator('#soltDut').select_option(low_ids['Dut'])
   page.locator('#kitBatchSelectedBand').check();page.locator('#kitBatchMin').fill('0.1');page.locator('#kitBatchMax').fill('6')
   page.locator('#kitBatchDirect').click();page.wait_for_function("!document.querySelector('#kitBatchExport').disabled",timeout=120000)
   with page.expect_download() as dl:page.locator('#kitBatchExport').click()
