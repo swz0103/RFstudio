@@ -232,7 +232,8 @@ with sync_playwright() as pw:
  fft.get_by_role('button',name='預覽 FFT 頻譜').click()
  assert '2 欄' in fft.inner_text() and fft.locator('svg').count()==1
  fft.get_by_role('button',name='建立 FFT 頻譜工作表').click()
- page.wait_for_function("document.querySelector('#status').textContent.includes('已建立獨立 FFT 工作表') && !document.querySelector('main > .bar').inert")
+ page.wait_for_function("(document.querySelector('#status').textContent.includes('已建立獨立 FFT 工作表') || document.querySelector('#status').textContent.includes('匯入失敗')) && !document.querySelector('main > .bar').inert")
+ assert '已建立獨立 FFT 工作表' in page.locator('#status').inner_text(),page.locator('#status').inner_text()
  with page.expect_download() as e:page.locator('#sourceManager').get_by_role('button',name='下載原始檔').click()
  rows=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))
  expected=ref['fftCases'][1]['rows'];assert len(rows)==len(expected)+1 and len(rows[0])==11

@@ -129,7 +129,7 @@ test('multi-column full-record FFT matches independent SciPy complex rfft and pe
  assert.equal(crypto.createHash('sha256').update(raw).digest('hex'),ref.sha256);
  const rows=raw.toString().split(/\r?\n/).filter(l=>/^\s*\d/.test(l)).slice(0,ref.recordCount).map((l,i)=>{const v=l.trim().split(/\s+/).map(Number);return [i,v[1],v[3]];});
  for(const c of ref.fftCases){const t={columns:['record','Re S11','Re S21'],rows:rows.slice(0,c.count)},before=JSON.stringify(t),q=worksheetSpectrumMany(t,0,[1,2],c.window,c.demean);
-  assert.equal(q.channelCount,2);assert.equal(q.columns.length,11);assert.equal(q.rows.length,c.rows.length);
+  assert.equal(q.channelCount,2);assert.equal(q.columns.length,11);assert.equal(new Set(q.columns).size,11);assert.equal(q.rows.length,c.rows.length);
   q.rows.forEach((r,i)=>c.rows[i].forEach((v,k)=>{if(v===null)return;if(k===4||k===9){const d=(r[k]-v)*Math.PI/180;near(Math.atan2(Math.sin(d),Math.cos(d)),0,1e-8);}else near(r[k],v,Math.max(1e-10,Math.abs(v)*1e-9));}));
   assert.equal(JSON.stringify(t),before);
   const reverse=worksheetSpectrumMany({...t,columns:['record','same','same']},0,[2,1],c.window,c.demean);
