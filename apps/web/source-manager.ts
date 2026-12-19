@@ -1,4 +1,4 @@
-import {worksheetSpectrum,worksheetWelchMany,worksheetCrossSpectrum,worksheetTransferEstimate,worksheetCrossCorrelation,worksheetPeaks,worksheetSmooth,type SpectrumWindow,type WelchAverage} from '../../packages/app/worksheet-spectrum';
+import {worksheetSpectrumMany,worksheetWelchMany,worksheetCrossSpectrum,worksheetTransferEstimate,worksheetCrossCorrelation,worksheetPeaks,worksheetSmooth,type SpectrumWindow,type WelchAverage} from '../../packages/app/worksheet-spectrum';
 import {fitSaturationWorksheet} from '../../packages/app/worksheet-saturation-fit';
 import {fitQuadraticWorksheet} from '../../packages/app/worksheet-quadratic-fit';
 import {fitLinearWorksheet} from '../../packages/app/worksheet-linear-fit';
@@ -10,7 +10,7 @@ import type {Plot} from '../../packages/model/plot';
 import type {ParsedView} from '../../packages/model/dataset';
 import {searchSources,sourcePreview,sourceReferences} from '../../packages/app/source-management';
 
-interface Actions {correlation(id:string,sheet:number,x:number,a:number,b:number,demean:boolean,maxLag:number):void;transferSpectrum(id:string,sheet:number,x:number,a:number,b:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number):void;crossSpectrum(id:string,sheet:number,x:number,a:number,b:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number):void;combineCurves(id:string,sheet:number,formula:CurveFormula):void;smooth(id:string,sheet:number,x:number,y:number,window:number):void;peaks(id:string,sheet:number,x:number,y:number,prominence:number):void;welch(id:string,sheet:number,x:number,ys:readonly number[],window:SpectrumWindow,demean:boolean,length:number,overlap:number,average:WelchAverage):void;spectrum(id:string,sheet:number,x:number,y:number,window:SpectrumWindow,demean:boolean):void;fitSaturation(id:string,sheet:number,x:number,y:number,min:number,max:number):void;fitWorksheet(id:string,sheet:number,x:number,y:number,degree:1|2):void;deriveWorksheet(id:string,sheet:number,formula:WorksheetFormula):void;plotWorksheet(id:string,sheet:number,x:number,ys:readonly number[]):void;select(id:string):void;rename(id:string,value:string):void;remove(id:string):void;removeBatch(ids:readonly string[]):void;clearHistory():void;undo():void;redo():void;download(id:string):void;replace(from:string,to:string):void}
+interface Actions {correlation(id:string,sheet:number,x:number,a:number,b:number,demean:boolean,maxLag:number):void;transferSpectrum(id:string,sheet:number,x:number,a:number,b:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number):void;crossSpectrum(id:string,sheet:number,x:number,a:number,b:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number):void;combineCurves(id:string,sheet:number,formula:CurveFormula):void;smooth(id:string,sheet:number,x:number,y:number,window:number):void;peaks(id:string,sheet:number,x:number,y:number,prominence:number):void;welch(id:string,sheet:number,x:number,ys:readonly number[],window:SpectrumWindow,demean:boolean,length:number,overlap:number,average:WelchAverage):void;spectrum(id:string,sheet:number,x:number,ys:number[],window:SpectrumWindow,demean:boolean):void;fitSaturation(id:string,sheet:number,x:number,y:number,min:number,max:number):void;fitWorksheet(id:string,sheet:number,x:number,y:number,degree:1|2):void;deriveWorksheet(id:string,sheet:number,formula:WorksheetFormula):void;plotWorksheet(id:string,sheet:number,x:number,ys:readonly number[]):void;select(id:string):void;rename(id:string,value:string):void;remove(id:string):void;removeBatch(ids:readonly string[]):void;clearHistory():void;undo():void;redo():void;download(id:string):void;replace(from:string,to:string):void}
 interface State {sources:readonly Source[];plots:readonly Plot[];active:string;usage:ReadonlyMap<string,number>;reason?:string;data?:ParsedView;sheet:number;canClearHistory:boolean;canUndo:boolean;canRedo:boolean;retainedCount:number;retainedBytes:number}
 function sizeLabel(bytes:number){return bytes<1024?`${bytes} B`:bytes<1048576?`${(bytes/1024).toFixed(1)} KiB`:`${(bytes/1048576).toFixed(2)} MiB`;}
 function el<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
@@ -117,20 +117,21 @@ export class SourceManager {
    nx.onchange=ny.onchange=low.oninput=high.oninput=clear;
    nonlinear.append(el('p','模型 y = A(1 − exp(−kx))；X ≥ 0、k > 0。最小化原始 Y 空間殘差平方和，不以對數轉換改變權重。請依 X 的單位設定速率搜尋界限。'),nx,ny,el('label','k 下限'),low,el('label','k 上限'),high,preview,create,ns,nStats,nc,nr);section.append(nonlinear);
    const fft=el('details');fft.append(el('summary','FFT 頻譜分析'));
-   const sx=col('FFT X 欄'),sy=col('FFT Y 欄');sy.selectedIndex=Math.min(1,t.columns.length-1);
+   const sx=col('FFT X 欄'),sy=col('FFT Y 欄');sy.multiple=true;sy.size=Math.min(5,t.columns.length);sy.selectedIndex=Math.min(1,t.columns.length-1);
    const window=el('select');window.setAttribute('aria-label','FFT 視窗函數');for(const [v,label] of [['rectangular','矩形窗'],['hann','Hann 窗']]){const opt=el('option',label);opt.value=v;window.append(opt);}
    const demean=el('input');demean.type='checkbox';const dLabel=el('label');dLabel.append(demean,'扣除平均值');
-   const metric=el('select');metric.setAttribute('aria-label','FFT 頻譜顯示');for(const [v,label] of [['3','單邊峰值振幅'],['5','功率頻譜密度 PSD']]){const opt=el('option',label);opt.value=v;metric.append(opt);}
+   const metric=el('select');metric.setAttribute('aria-label','FFT 頻譜顯示');for(const [v,label] of [['3','單邊峰值振幅'],['5','功率頻譜密度 PSD'],['1','DFT 實部'],['2','DFT 虛部'],['4','相位']]){const opt=el('option',label);opt.value=v;metric.append(opt);}
    const fftStatus=el('p'),fftChart=el('div'),fftClear=()=>{fftStatus.textContent='';fftChart.replaceChildren();};
-   const args=()=>({x:Number(sx.value),y:Number(sy.value),window:window.value as SpectrumWindow,demean:demean.checked});
-   const fftPreview=button('預覽 FFT 頻譜',()=>{fftClear();try{const a=args(),q=worksheetSpectrum(t,a.x,a.y,a.window,a.demean);
-    const k=Number(metric.value),p:Plot={id:'worksheet-fft',title:k===5?'單邊功率頻譜密度':'單邊振幅頻譜',kind:'xy',grid:'z',traces:[],markers:[]};
-    const c:Curve={id:'fft-amplitude',name:k===5?'PSD':'振幅',color:'#315d89',xLabel:q.columns[0],yLabel:q.columns[k],points:q.rows.map(r=>({x:r[0]!,y:r[k]!}))};
-    fftChart.innerHTML=renderPlot(p,[c]);fftStatus.textContent=q.count+' 點；取樣間距 '+q.spacing.toPrecision(8)+'；頻率間距 '+q.resolution.toPrecision(8)+'（每 X 單位）；相干增益 '+q.coherentGain.toPrecision(6)+'；等效雜訊頻寬 '+q.enbw.toPrecision(6)+'（每 X 單位）。';
+   const args=()=>({x:Number(sx.value),ys:Array.from(sy.selectedOptions,o=>Number(o.value)),window:window.value as SpectrumWindow,demean:demean.checked});
+   const fftPreview=button('預覽 FFT 頻譜',()=>{fftClear();try{const a=args(),q=worksheetSpectrumMany(t,a.x,a.ys,a.window,a.demean);
+    const k=Number(metric.value),label=metric.selectedOptions[0].textContent??'FFT',p:Plot={id:'worksheet-fft',title:label,kind:'xy',grid:'z',traces:[],markers:[]};
+    const colors=['#315d89','#b4493c','#27866a','#8055a6','#ad7b24','#36889d','#914d6d','#52606d'];
+    const curves:Curve[]=q.channelColumns.map((_,i)=>({id:'fft-'+i,name:q.columns[5*i+k],color:colors[i],xLabel:q.columns[0],yLabel:q.channelColumns.length===1?q.columns[k]:label+'（各欄原始單位）',points:q.rows.map(r=>({x:r[0]!,y:r[5*i+k]!}))}));
+    fftChart.innerHTML=renderPlot(p,curves);fftStatus.textContent=q.channelColumns.length+' 欄；'+q.count+' 點；取樣間距 '+q.spacing.toPrecision(8)+'；頻率間距 '+q.resolution.toPrecision(8)+'（每 X 單位）；相干增益 '+q.coherentGain.toPrecision(6)+'；等效雜訊頻寬 '+q.enbw.toPrecision(6)+'（每 X 單位）。';
    }catch(e){fftStatus.textContent=String(e);}});
-   const fftCreate=button('建立 FFT 頻譜工作表',()=>{const a=args();this.actions.spectrum(f.id,s.sheet,a.x,a.y,a.window,a.demean);});
+   const fftCreate=button('建立 FFT 頻譜工作表',()=>{const a=args();this.actions.spectrum(f.id,s.sheet,a.x,a.ys,a.window,a.demean);});
    sx.onchange=sy.onchange=window.onchange=demean.onchange=metric.onchange=fftClear;
-   fft.append(el('p','X 必須等間距、嚴格遞增；所有 X/Y 必須有效。不插值、不補零、不移除資料列。頻率單位為 X 單位的倒數（X 為秒時才是 Hz）。輸出未正規化複數 DFT、單邊峰值振幅、相位與 periodogram PSD；相位以首筆樣本為基準。PSD 使用視窗平方和正規化，非振幅平方。'),sx,sy,window,metric,dLabel,fftPreview,fftCreate,fftStatus,fftChart);section.append(fft);
+   fft.append(el('p','選取 1–8 個 Y 欄共用 X；X 必須等間距、嚴格遞增；所有 X/Y 必須有效。不插值、不補零、不移除資料列。頻率單位為 X 單位的倒數（X 為秒時才是 Hz）。輸出未正規化複數 DFT、單邊峰值振幅、相位與 periodogram PSD；相位以首筆樣本為基準。PSD 使用視窗平方和正規化，非振幅平方。'),sx,sy,window,metric,dLabel,fftPreview,fftCreate,fftStatus,fftChart);section.append(fft);
    const welch=el('details');welch.append(el('summary','Welch 平均功率頻譜'));
    const wx=col('Welch X 欄'),wy=col('Welch Y 欄');wy.multiple=true;wy.size=Math.min(5,t.columns.length);wy.selectedIndex=Math.min(1,t.columns.length-1);
    const ww=el('select');ww.setAttribute('aria-label','Welch 視窗');for(const [v,label] of [['hann','Hann 窗'],['rectangular','矩形窗']]){const opt=el('option',label);opt.value=v;ww.append(opt);}

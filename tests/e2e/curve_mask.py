@@ -226,6 +226,23 @@ with sync_playwright() as pw:
  for got,want in zip(rows[1:],expected):
   assert all(abs(float(g)-v)<max(1e-10,abs(v)*1e-8) for g,v in zip(got,want)),(got,want)
  print('Signed-lag correlation preview/CSV SciPy direct parity PASS')
+ page.locator('#sourceManager .source-item').filter(has_text='wband-cross-spectrum.csv').click()
+ fft=page.locator('#sourceManager details').filter(has=page.locator('summary',has_text='FFT 頻譜分析'));fft.locator('summary').click()
+ fft.get_by_label('FFT Y 欄').select_option(['1','2'])
+ fft.get_by_role('button',name='預覽 FFT 頻譜').click()
+ assert '2 欄' in fft.inner_text() and fft.locator('svg').count()==1
+ fft.get_by_role('button',name='建立 FFT 頻譜工作表').click()
+ page.wait_for_function("document.querySelector('#status').textContent.includes('已建立獨立 FFT 工作表') && !document.querySelector('main > .bar').inert")
+ with page.expect_download() as e:page.locator('#sourceManager').get_by_role('button',name='下載原始檔').click()
+ rows=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))
+ expected=ref['fftCases'][1]['rows'];assert len(rows)==len(expected)+1 and len(rows[0])==11
+ for got,want in zip(rows[1:],expected):
+  for k,(g,v) in enumerate(zip(got,want)):
+   if v is None:continue
+   delta=float(g)-v
+   if k in (4,9):delta=(delta+180)%360-180
+   assert abs(delta)<max(1e-8,abs(v)*1e-8),(k,g,v)
+ print('Multi-column FFT preview/CSV independent SciPy measured-record parity PASS')
  browser.close()
  print('Curve mask browser: exact classified spans and margin worksheet PASS')
 
