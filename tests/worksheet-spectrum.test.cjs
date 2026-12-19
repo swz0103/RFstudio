@@ -178,3 +178,15 @@ test('multi-column integral matches independent SciPy cumulative_trapezoid on pu
  assert.throws(()=>worksheetIntegralMany({...t,columns:['GHz','dB','volts']},0,[1],lo,hi),/線性/);assert.throws(()=>worksheetIntegralMany(t,0,[1,1],lo,hi),/不同/);
  const sub=worksheetIntegralMany(t,0,[1],lo+.01,hi-.01);assert.equal(sub.rows[0][2],0);assert.ok(sub.actualRange[0]>lo);
 });
+
+
+test('multi-channel baseline correction matches public W-band measured data and independent SciPy LAPACK on disjoint original reference bands',()=>{
+ const {worksheetBaselineMany}=require('../build/packages/app/worksheet-spectrum.js'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+ const ref=require('./fixtures/worksheet-baseline-reference.json'),raw=fs.readFileSync(path.join(__dirname,'fixtures',ref.source));assert.equal(crypto.createHash('sha256').update(raw).digest('hex'),ref.sha256);
+ const rows=raw.toString().split(/\r?\n/).filter(l=>/^\s*\d/.test(l)).slice(0,ref.recordCount).map(l=>{const a=l.trim().split(/\s+/).map(Number);return [a[0],a[1],a[3]];});
+ const t={columns:['GHz','ReS11','ReS21'],rows},before=JSON.stringify(t);
+ for(const degree of [0,1]){const q=worksheetBaselineMany(t,0,[1,2],ref.bands,degree),c=ref.cases[degree];assert.equal(q.columns.length,9);q.rows.forEach((r,i)=>r.forEach((v,j)=>near(v,c.rows[i][j],1e-11)));q.metrics.forEach((m,j)=>{assert.equal(m.fitPoints,c.metrics[j].fitPoints);near(m.rms,c.metrics[j].rms,1e-12);near(m.slope,c.metrics[j].slope,1e-12);});}
+ assert.equal(JSON.stringify(t),before);
+ const missing=worksheetBaselineMany({...t,rows:t.rows.map((r,i)=>i===10?[r[0],null,r[2]]:r)},0,[1,2],ref.bands,1);assert.deepEqual(missing.rows[10].slice(1,5),[null,null,null,null]);assert.equal(missing.metrics[0].fitPoints,ref.cases[1].metrics[0].fitPoints-1);near(missing.metrics[1].slope,ref.cases[1].metrics[1].slope,1e-12);
+ assert.throws(()=>worksheetBaselineMany(t,0,[1],[[rows[0][0],rows[1][0]]],1),/有效點不足/);assert.throws(()=>worksheetBaselineMany(t,0,[1],[ref.bands[0],ref.bands[0]],0),/重疊/);
+});
