@@ -246,3 +246,17 @@ test('matrix arrangement centers unequal cells, respects selection order, rigid 
  const locked=setLocked(d,['a'],true);assert.throws(()=>arrangeGrid(locked,['c','a','e','d'],2,10,15),/Locked/);
  assert.throws(()=>arrangeGrid(d,['a','b'],2,10,15),/independent/);assert.throws(()=>arrangeGrid(d,['a','c'],3,10,15),/Invalid grid/);
 });
+
+test('batch wire style applies only explicit properties, expands groups, skips hidden endpoints and is atomic',()=>{
+ const {styleSelectedWires,styleWire,groupShapes,setVisibility,wirePoints,connectorPath}=require('../build/packages/rf-visio/drawing.js'),{parseDrawing}=require('../build/packages/rf-visio/editor.js'),{refreshDynamicRoutes}=require('../build/packages/rf-visio/routing.js');
+ let d=emptyDrawing();for(const [id,x,y] of [['a',0,0],['b',70,0],['c',160,0],['h',230,0]])d=addShape(d,{id,kind:'filter',x,y,width:20,height:20,label:id});
+ d=groupShapes(d,['a','b'],'g');
+ for(const [id,a,b] of [['internal','a','b'],['external','b','c'],['hidden','c','h']])d=connect(d,{id,from:{shapeId:a,portId:'out'},to:{shapeId:b,portId:'in'},bends:[]});
+ d=styleWire(d,'internal',{stroke:'#112233',endArrow:true,cornerRadius:3});d=styleWire(d,'external',{stroke:'#446688',startArrow:true});d=setVisibility(d,['h'],false);
+ const before=JSON.stringify(d),q=styleSelectedWires(d,['a'],'internal',{strokeWidth:4,lineType:'dash'});
+ assert.equal(q.count,1);assert.equal(q.drawing.connectors[0].style.strokeWidth,4);assert.equal(q.drawing.connectors[0].style.lineType,'dash');assert.equal(q.drawing.connectors[0].style.stroke,'#112233');assert.equal(q.drawing.connectors[0].style.endArrow,true);assert.equal(q.drawing.connectors[0].style.cornerRadius,3);assert.deepEqual(q.drawing.connectors.slice(1),d.connectors.slice(1));
+ const r=styleSelectedWires(d,['b','c'],'incident',{strokeWidth:5,startArrow:false,endArrow:false,cornerRadius:0});assert.equal(r.count,2);assert.deepEqual(r.drawing.connectors[2],d.connectors[2]);assert.ok(r.drawing.connectors.slice(0,2).every(w=>w.style.strokeWidth===5&&!w.style.startArrow&&!w.style.endArrow&&!w.style.cornerRadius));
+ assert.deepEqual(r.drawing.shapes,d.shapes);assert.deepEqual(r.drawing.connectors.map(w=>[w.from,w.to,w.bends]),d.connectors.map(w=>[w.from,w.to,w.bends]));assert.equal(JSON.stringify(d),before);
+ assert.throws(()=>styleSelectedWires(d,['b'],'incident',{strokeWidth:0}),/Invalid wire style/);assert.throws(()=>styleSelectedWires(d,['h'],'incident',{strokeWidth:2}),/visible/);assert.throws(()=>styleSelectedWires(d,['a'],'internal',{}),/Specify/);assert.equal(JSON.stringify(d),before);
+ const refreshed=refreshDynamicRoutes(r.drawing),reopened=parseDrawing(JSON.stringify(refreshed));assert.deepEqual(reopened,refreshed);assert.deepEqual(reopened.connectors.map(w=>connectorPath(reopened,w)),refreshed.connectors.map(w=>connectorPath(refreshed,w)));assert.deepEqual(undo(apply(history(d),refreshed)).present,d);
+});

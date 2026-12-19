@@ -45,6 +45,20 @@ export function styleWire(d:Drawing,id:string,patch:Partial<WireStyle>):Drawing{
  if(!d.connectors.some(c=>c.id===id))throw Error("Unknown wire");
  return {...d,connectors:d.connectors.map(c=>c.id===id?{...c,style:validateWireStyle({...defaultWireStyle,...c.style,...patch})}:c)};
 }
+/** Apply only explicitly supplied fields to visible wires selected by their
+ * endpoint objects (expanded groups). No mutation, no geometry edits here;
+ * caller commits once with dynamic-route refresh for updated clearances. */
+export function styleSelectedWires(d:Drawing,ids:readonly string[],scope:'internal'|'incident',patch:Partial<WireStyle>){
+ const visible=new Set(d.shapes.filter(s=>!s.hidden).map(s=>s.id));
+ if(!ids.length||ids.some(id=>!visible.has(id))||!['internal','incident'].includes(scope))throw Error('Select visible objects and valid wire scope');
+ const fields=Object.keys(patch);if(!fields.length||fields.some(k=>!['stroke','strokeWidth','lineType','opacity','startArrow','endArrow','cornerRadius'].includes(k)))throw Error('Specify valid wire style fields');
+ const selection=new Set(expandGroups(d,ids).filter(id=>visible.has(id)));
+ const targets=d.connectors.filter(w=>visible.has(w.from.shapeId)&&visible.has(w.to.shapeId)&&(scope==='internal'?selection.has(w.from.shapeId)&&selection.has(w.to.shapeId):selection.has(w.from.shapeId)||selection.has(w.to.shapeId)));
+ if(!targets.length||targets.length>512)throw Error('Select 1–512 visible connected wires');
+ const styles=new Map(targets.map(w=>[w.id,validateWireStyle({...defaultWireStyle,...w.style,...patch})]));
+ const connectors=d.connectors.map(w=>{const style=styles.get(w.id);return style?{...w,style}:w;});
+ return {drawing:{...d,connectors},count:targets.length};
+}
 export type Drawing = {version:1; shapes:Shape[]; connectors:Connector[]; declaredLayers?:string[]};
 export function emptyDrawing(): Drawing {return {version:1,shapes:[],connectors:[]};}
 export function validateGlyph(value:unknown):GlyphPrimitive[]{
