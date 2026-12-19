@@ -90,6 +90,19 @@ with sync_playwright() as pw:
  assert all(w['autoRouteClearance']==8 for w in routed['connectors'])
  assert [(w['id'],w['from'],w['to']) for w in routed['connectors']]==[(w['id'],w['from'],w['to']) for w in before['connectors']]
  panel.locator('[data-undo]').click();assert save()==before
+ # One-time wire clearance detours around an unrelated visible connection.
+ fixture={'version':1,'shapes':[dict(id='left',kind='source',x=0,y=90,width=20,height=20,label='Left'),dict(id='right',kind='load',x=200,y=90,width=20,height=20,label='Right'),dict(id='top',kind='filter',x=100,y=0,width=20,height=20,label='Top',rotation=90),dict(id='bottom',kind='filter',x=100,y=180,width=20,height=20,label='Bottom',rotation=90)],'connectors':[{'id':'horizontal','from':{'shapeId':'left','portId':'out'},'to':{'shapeId':'right','portId':'in'}},{'id':'vertical','from':{'shapeId':'top','portId':'out'},'to':{'shapeId':'bottom','portId':'in'}}]}
+ panel.locator('input[type="file"][accept=".rfdiagram"]:not([data-pageimportfile])').set_input_files(dict(name='wire-clearance.rfdiagram',mimeType='application/json',buffer=json.dumps(fixture).encode()))
+ page.wait_for_function("Array.from(document.querySelectorAll('#rfVisioPanel [data-objects] input')).some(el=>el.value==='Bottom')")
+ wire_before=save()
+ panel.locator('[data-objects]').get_by_role('button',name='source ·',exact=False).click()
+ panel.locator('[data-objects]').get_by_role('button',name='load ·',exact=False).click(modifiers=['Control'])
+ panel.locator('#visioBatchRouteDynamic').uncheck();panel.locator('#visioBatchRouteAvoidWires').check();panel.locator('#visioBatchRouteClearance').fill('4')
+ panel.locator('#visioBatchRouteRun').click();wire_after=save()
+ assert wire_after['shapes']==wire_before['shapes'] and wire_after['connectors'][1]==wire_before['connectors'][1]
+ assert len(wire_after['connectors'][0]['bends'])>=2 and 'autoRouteClearance' not in wire_after['connectors'][0]
+ panel.locator('[data-undo]').click();assert save()==wire_before
+ panel.locator('#visioBatchRouteAvoidWires').uncheck()
  # The last selected shape is the interior, locked distribution anchor.
  fixture={'version':1,'shapes':[dict(id='l',kind='amplifier',x=0,y=20,width=20,height=20,label='L'),dict(id='r',kind='amplifier',x=260,y=20,width=20,height=20,label='R'),dict(id='key',kind='amplifier',x=150,y=20,width=30,height=20,label='Key',locked=True)],'connectors':[]}
  panel.locator('input[type="file"][accept=".rfdiagram"]:not([data-pageimportfile])').set_input_files(dict(name='anchored-distribution.rfdiagram',mimeType='application/json',buffer=json.dumps(fixture).encode()))
