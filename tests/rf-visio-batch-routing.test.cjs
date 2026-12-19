@@ -38,3 +38,25 @@ test('reverse-facing connector avoids the interior of both endpoint bodies',()=>
  };
  check(d,4);check(orientShapes(d,["right"],"rotate",90),3);
 });
+
+test('one-time selected routing can avoid unrelated visible wire segments atomically',()=>{
+ const {routeSelectedWires}=require('../build/packages/rf-visio/routing.js');
+ const {wirePoints,styleWire}=require('../build/packages/rf-visio/drawing.js');
+ let d=emptyDrawing();
+ for(const [id,x,y,rotation] of [['a',0,90,0],['b',200,90,0],['top',100,0,90],['bottom',100,180,90]])
+  d=addShape(d,{id,kind:'filter',x,y,width:20,height:20,label:id,rotation});
+ d=connect(d,{id:'horizontal',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
+ d=connect(d,{id:'vertical',from:{shapeId:'top',portId:'out'},to:{shapeId:'bottom',portId:'in'}});
+ const before=JSON.stringify(d);
+ const normal=routeSelectedWires(d,['a','b'],'internal',4,false,false);
+ assert.deepEqual(normal.drawing.connectors[0].bends,[]);
+ const q=routeSelectedWires(d,['a','b'],'internal',4,false,true);
+ assert.equal(q.count,1);assert.deepEqual(q.drawing.connectors[1],d.connectors[1]);
+ const points=wirePoints(q.drawing,q.drawing.connectors[0]);assert.ok(points.length>2);
+ const other=wirePoints(d,d.connectors[1]),left=Math.min(...other.map(p=>p.x))-6,right=Math.max(...other.map(p=>p.x))+6,top=Math.min(...other.map(p=>p.y))-6,bottom=Math.max(...other.map(p=>p.y))+6;
+ for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i];assert.ok(a.x===b.x||a.y===b.y);assert.equal(a.x===b.x?a.x>left&&a.x<right&&Math.max(a.y,b.y)>top&&Math.min(a.y,b.y)<bottom:a.y>top&&a.y<bottom&&Math.max(a.x,b.x)>left&&Math.min(a.x,b.x)<right,false);}
+ assert.equal(JSON.stringify(d),before);assert.deepEqual(undo(apply(history(d),q.drawing)).present,d);
+ const transparent=routeSelectedWires(styleWire(d,'vertical',{opacity:0}),['a','b'],'internal',4,false,true);assert.deepEqual(transparent.drawing.connectors[0].bends,[]);
+ assert.throws(()=>routeSelectedWires(d,['a','b'],'internal',4,true,true),/one-time/);
+ assert.throws(()=>routeSelectedWires(d,['a','b'],'internal',100,false,true),/obstacle/);assert.equal(JSON.stringify(d),before);
+});
