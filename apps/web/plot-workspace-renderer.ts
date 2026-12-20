@@ -1,3 +1,4 @@
+import {traceSelection} from "./selection-tools";
 import {renderFigure} from '../../packages/chart/figure';
 import {viewport} from '../../packages/chart/viewport';
 import { styleLibraryPanel } from './style-library-controls';
@@ -186,6 +187,8 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
             layout.section('跨圖表曲線配置',tools);
         }
         selectTrace(selectedCurves.get(p.id)??'');
+        traceSelection(card,chart,p,visible.map(c=>c.id),selectTrace,(traceId,patch)=>
+            actions.dispatch({type:'trace-edit',plotId:p.id,traceId,patch}));
         chart.addEventListener('dblclick',e=>{
             const editTarget=e.target instanceof Element?e.target.closest<SVGGElement>('[data-plot-edit]'):null;
             if(editTarget){const key=editTarget.dataset.plotEdit;let control:HTMLElement|null=null;

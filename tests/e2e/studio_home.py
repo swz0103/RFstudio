@@ -37,6 +37,17 @@ with sync_playwright() as pw:
   page.locator('[data-symbol="filter"]').click()
   page.locator('[data-symbol="load"]').click()
   assert page.locator('[data-canvas] svg svg').count()==3
+  quick=page.locator('.drawing-selection')
+  assert quick.is_visible()
+  width=quick.locator('input')
+  previous=width.input_value()
+  width.fill('3.5');width.press('Tab')
+  assert page.locator('[data-prop="strokeWidth"]').input_value()=='3.5'
+  page.locator('[data-undo]').click()
+  assert page.locator('[data-prop="strokeWidth"]').input_value()==previous
+  page.locator('[data-redo]').click()
+  quick.locator('[data-ink="#008477"]').click()
+  assert page.locator('[data-prop="stroke"]').input_value()=='#008477'
   capture('drawing')
   page.locator('.drawing-tools').click()
   assert page.locator('[data-png]').is_visible()
@@ -64,6 +75,23 @@ with sync_playwright() as pw:
   assert page.locator('#soltMeasuredShortField').evaluate('e=>e.hidden')
   page.locator('.analysis-launch [data-tool="0"]').click()
   assert page.locator('#analysisRenormZ').is_visible() and page.locator('#analysisKind').is_visible()
+  page.locator('.work-nav a[href="#plotWorkspace"]').click()
+  page.locator('#addPlot').click()
+  card=page.locator('.plot-card').first
+  card.get_by_role('button',name='加入曲線',exact=True).click()
+  card.locator('[data-plot-curve]').first.dispatch_event('click')
+  edit=card.locator('.trace-selection')
+  assert edit.is_visible() and not card.locator('.plot-inspector').is_visible()
+  edit.locator('[data-ink="#008477"]').click()
+  assert card.get_by_label('曲線顏色',exact=True).first.input_value()=='#008477'
+  edit.locator('[data-pattern="1"]').click()
+  edit.locator('input').fill('3.5');edit.locator('input').press('Tab')
+  assert card.get_by_label('曲線線寬',exact=True).first.input_value()=='3.5'
+  edit.get_by_role('button',name='資料點',exact=True).click()
+  card.evaluate("c=>c.scrollIntoView({block:'start'})")
+  capture('trace')
+  edit.get_by_role('button',name='完成',exact=True).click()
+  assert card.locator('.plot-inspector').is_visible()
   page.close()
  browser.close()
  assert not issues,issues
