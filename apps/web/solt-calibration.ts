@@ -312,17 +312,37 @@ export function initSoltCalibration(access:Access):(()=>void)&{assignKit:(ids:re
   const tolerance=document.createElement('input');tolerance.id='soltBatchVerifyTolerance';tolerance.type='number';tolerance.step='any';const evidence=document.createElement('input');evidence.id='soltBatchVerifyEvidence';evidence.maxLength=500;
   for(const [label,el] of [['頻率比對策略',gridPolicy],['複數 S 參數最大容許差',tolerance],['獨立參考與相同參考面證據',evidence]] as const){const l=document.createElement('label');l.textContent=label;l.append(el);verification.append(l);}
   const verify=document.createElement('button'),exportSummary=document.createElement('button'),message=document.createElement('output');verify.type=exportSummary.type='button';verify.id='soltBatchVerifyRun';verify.textContent='驗證全部 DUT';exportSummary.id='soltBatchVerifySummary';exportSummary.textContent='匯出批次驗證摘要 CSV';exportSummary.disabled=true;message.id='soltBatchVerifyStatus';
-  const clearVerification=()=>{batchVerification=undefined;exportSummary.disabled=true;message.textContent='';verdictCells.forEach(c=>c.textContent='—');details.forEach(d=>d.disabled=true);};
+  const matrix=document.createElement('table'),saveMatrix=document.createElement('button');
+  matrix.id='soltResidualMatrix';saveMatrix.type='button';saveMatrix.textContent='逐項誤差 CSV';saveMatrix.disabled=true;
+  const clearVerification=()=>{matrix.replaceChildren();saveMatrix.disabled=true;batchVerification=undefined;exportSummary.disabled=true;message.textContent='';verdictCells.forEach(c=>c.textContent='—');details.forEach(d=>d.disabled=true);};
   for(const f of [...references,gridPolicy,tolerance,evidence])f.addEventListener('input',clearVerification);
   verify.onclick=()=>{clearVerification();if(token!==revision){message.textContent='校正已變更，請重新執行批次';return;}try{
    if(references.some(r=>!r.value)||!tolerance.value.trim())throw Error('請為所有 DUT 選擇參考及明示容許值');
    const entries=duts.map((dut,i)=>{const reference=access.lookup(references[i].value)?.net;if(!reference)throw Error('參考已不存在');return {dut,rows:rows[i],reference,provenance:JSON.stringify({...provenanceBase,dut:dut.sourceId,batchDuts:duts.map(n=>n.sourceId)})};});
    batchVerification=verifySoltBatch(entries,[...excluded],tolerance.valueAsNumber,gridPolicy.value as 'exact'|'exact-overlap',evidence.value);
    batchVerification.results.forEach((r,i)=>{verdictCells[i].textContent=r.verdict+'｜'+(r.comparison?r.comparison.valid+'/'+r.total+'；Max '+(r.comparison.maxError?.toPrecision(7)??'—'):r.diagnostic);details[i].disabled=!r.comparison;});
+   const header=['DUT','S 參數','有效點','總點數','最大 |ΔS|','最大誤差 Hz','RMS |ΔS|','超限點','容許值','整組判定'];
+   const head=matrix.createTHead().insertRow(),lines=[header.join(',')],tbody=matrix.createTBody();
+   for(const label of header){const th=document.createElement('th');th.textContent=label;head.append(th);}
+   batchVerification.results.forEach((r,i)=>{
+    const q=r.comparison;if(!q)return;
+    q.elementStats.forEach((a,j)=>{
+     let worst:number|null=null,failed=0;
+     for(const sample of q.errorRows){if(!sample.errors)continue;
+      if(worst===null&&sample.errors[j]===a.max)worst=sample.hz;
+      if(sample.errors[j]>tolerance.valueAsNumber)failed++;
+     }
+     const values=[i+1,a.label,a.count,r.total,a.max,worst,a.rms,a.count?failed:null,tolerance.valueAsNumber,r.verdict];
+     lines.push(values.join(','));const row=tbody.insertRow();
+     for(const v of values)row.insertCell().textContent=v===null?'—':String(v);
+    });
+   });
+   saveMatrix.disabled=lines.length===1;
+   saveMatrix.onclick=()=>{if(token===revision&&batchVerification)download(new Blob(['\ufeff',lines.join('\r\n')],{type:'text/csv;charset=utf-8'}),'solt-residuals.csv');};
    message.textContent=(batchVerification.accepted?'PASS':'未全數通過')+'｜'+batchVerification.passed+'/'+duts.length+' 個完整通過；非物理資格認證';exportSummary.disabled=false;
   }catch(e){message.textContent=String(e);}};
   exportSummary.onclick=()=>{if(token!==revision||!batchVerification)return;download(new Blob(['\ufeff',batchVerification.csv],{type:'text/csv;charset=utf-8'}),'solt-batch-verification-summary.csv');};
-  verification.append(verify,exportSummary,message);batchResults.append(table,verification);status.textContent='批次 SOLT 完成：'+duts.length+' 組 DUT，'+count+' 共同頻點；無效資料禁止 S2P 匯出';
+  verification.append(verify,exportSummary,message,saveMatrix,matrix);batchResults.append(table,verification);status.textContent='批次 SOLT 完成：'+duts.length+' 組 DUT，'+count+' 共同頻點；無效資料禁止 S2P 匯出';
  }catch(e){if(token===revision)status.textContent=(e as Error).message;}});
  calculate.onclick=()=>void access.run(()=>run('preview'));
  verifyButton.onclick=()=>void access.run(()=>run('verify'));
@@ -334,3 +354,4 @@ export function initSoltCalibration(access:Access):(()=>void)&{assignKit:(ids:re
   if(signature!==next){revision++;invalidatePreview();resetEntries();indirect.refresh();const batchPrior=new Set(Array.from(batchSources.selectedOptions,o=>o.value));batchSources.replaceChildren();for(const n of available.filter(s=>access.lookup(s.id)?.net?.ports===2)){const o=new Option(sourceLabel(n),n.id);o.selected=batchPrior.has(n.id);batchSources.append(o);}for(const [q,p] of [[phase,2],[forward,1],[reverse,1]] as const){const prior=q.value;q.replaceChildren(new Option('請選擇',''));for(const n of available.filter(s=>access.lookup(s.id)?.net?.ports===p))q.append(new Option(sourceLabel(n),n.id));q.value=Array.from(q.options).some(o=>o.value===prior)?prior:'';}const priorRef=verifySource.value;verifySource.replaceChildren(new Option('請選擇',''));for(const n of available.filter(s=>access.lookup(s.id)?.net?.ports===2))verifySource.append(new Option(sourceLabel(n),n.id));verifySource.value=Array.from(verifySource.options).some(o=>o.value===priorRef)?priorRef:'';for(const s of sources){const prior=s.value;s.replaceChildren(new Option('請選擇',''));const compatible=available.filter(n=>access.lookup(n.id)?.net?.ports===(oneIds.includes(s.id)?1:2));for(const n of compatible)s.append(new Option(sourceLabel(n),n.id));s.value=compatible.some(n=>n.id===prior)?prior:'';}signature=next;ready();}
  },{assignKit});
 }
+
