@@ -198,6 +198,10 @@ function metadata(png){
   await panel.locator('[data-fitpage]').click();
   await panel.locator('[data-portedit]').click();
   const handle=canvas.locator('[data-edit-port="RF_IN"]');
+  // The UI itself must reveal the direct manipulation surface on mode
+  // entry, before Playwright hover scrolls a single handle into view.
+  const revealed=await canvas.boundingBox();assert.ok(revealed);
+  assert.ok(revealed.y>=0&&revealed.y+revealed.height<=1201,'Edit mode must reveal the drawing viewport');
   await handle.hover();
   const handleBox=await handle.boundingBox();assert.ok(handleBox);
   const svgBox=await canvas.locator('svg').first().boundingBox();assert.ok(svgBox);
@@ -392,3 +396,4 @@ function metadata(png){
   console.log('PASS: Visio PNG resolution/DPI, white/transparent background, clean-document export, invalid size refusal');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
+

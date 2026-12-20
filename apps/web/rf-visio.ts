@@ -143,7 +143,7 @@ export function initRfVisio():void {
  const crossX=document.createElement('input'),crossY=document.createElement('input');for(const [field,key] of [[crossX,'X'],[crossY,'Y']] as const){field.id='visioCrossPage'+key;field.type='number';field.step='any';field.value='50';}
  const crossSwitch=document.createElement('input');crossSwitch.id='visioCrossPageSwitch';crossSwitch.type='checkbox';crossSwitch.checked=true;
  for(const [label,field] of [['目的頁面',crossTarget],['定位基準',crossAnchor],['目的 X',crossX],['目的 Y',crossY],['複製後切換至目的頁',crossSwitch]] as const){const l=document.createElement('label');l.append(label,field);crossPage.append(l);}
- const crossRun=document.createElement('button');crossRun.type='button';crossRun.id='visioCrossPageRun';crossRun.textContent='複製子電路到目的頁';crossPage.append(crossRun);pagePanel.after(crossPage);
+ const crossRun=document.createElement('button');crossRun.type='button';crossRun.id='visioCrossPageRun';crossRun.textContent='複製子電路到目的頁';crossPage.append(crossRun);canvas.after(crossPage);
  const refreshPages=()=>{pagePick.replaceChildren(...pages.map(p=>new Option(p.name,p.id)));pagePick.value=activePage;pageName.value=pages.find(p=>p.id===activePage)!.name;const i=pages.findIndex(p=>p.id===activePage);
  pagePanel.querySelector<HTMLButtonElement>('[data-pageup]')!.disabled=i===0;pagePanel.querySelector<HTMLButtonElement>('[data-pagedown]')!.disabled=i===pages.length-1;pagePanel.querySelector<HTMLButtonElement>('[data-pagedelete]')!.disabled=pages.length===1;
  const old=crossTarget.value;crossTarget.replaceChildren(...pages.filter(p=>p.id!==activePage).map(p=>new Option(p.name,p.id)));if(Array.from(crossTarget.options).some(o=>o.value===old))crossTarget.value=old;crossRun.disabled=pages.length<2;
@@ -320,15 +320,26 @@ export function initRfVisio():void {
  button("resetglyph",()=>{if(busy()||selected.size!==1)throw Error("請選取單一 RF 方塊");commit(setCustomGlyph(h.present,[...selected][0],undefined));});
  button("applyports",()=>{if(busy()||selected.size!==1)throw Error("請選取單一 RF 方塊");const rows=portField.value.split(/\r?\n/).filter(s=>s.trim()).map(line=>{const values=line.split(",").map(s=>s.trim());if(values.length!==3||values.some(s=>!s))throw Error("Port 格式為 ID,x,y");return {id:values[0],x:Number(values[1]),y:Number(values[2])};});const next=setCustomPorts(h.present,[...selected][0],rows);from=null;connecting=false;commit(next);});
  const setGlyphEdit=(enabled:boolean)=>{glyphEdit=enabled;glyphMove=false;glyphPoint=false;panel.querySelector("[data-glyphpoint]")!.setAttribute("aria-pressed","false");panel.querySelector("[data-glyphdraw]")!.setAttribute("aria-pressed",String(enabled));panel.querySelector("[data-glyphmove]")!.setAttribute("aria-pressed","false");};
+ // Entering a direct manipulation mode brings the actual drawing into
+ // the viewport, not merely the clicked toolbar. Preserve zoom and document.
+ // At high zoom, reveal the selected component within the scrollable canvas.
+ const revealEditCanvas=()=>{
+  canvas.scrollIntoView({block:'center',inline:'nearest',behavior:'auto'});
+  const svg=canvas.querySelector('svg'),m=svg?.getScreenCTM();if(!m||selected.size!==1)return;
+  const b=selectionBounds(h.present,[...selected]),p=new DOMPoint(b.x,b.y).matrixTransform(m),q=new DOMPoint(b.x+b.width,b.y+b.height).matrixTransform(m),r=canvas.getBoundingClientRect();
+  const left=r.left+canvas.clientLeft,top=r.top+canvas.clientTop,padding=12;
+  if(p.x<left+padding||q.x>left+canvas.clientWidth-padding)canvas.scrollLeft+=(p.x+q.x)/2-(left+canvas.clientWidth/2);
+  if(p.y<top+padding||q.y>top+canvas.clientHeight-padding)canvas.scrollTop+=(p.y+q.y)/2-(top+canvas.clientHeight/2);
+ };
  const setPortEdit=(enabled:boolean)=>{portEdit=enabled;panel.querySelector("[data-portedit]")!.setAttribute("aria-pressed",String(enabled));};
  glyphPick.onchange=()=>{if(!busy())render();};
- button("portedit",()=>{if(busy()||selected.size!==1)throw Error("請選取單一 RF 方塊");setGlyphEdit(false);setPortEdit(!portEdit);if(portEdit){panMode=false;updatePanCursor();}connecting=false;from=null;render();status.textContent=portEdit?"拖曳橙色 Port 至方塊邊界":"已離開 Port 編輯模式";});
- button("glyphdraw",()=>{if(busy()||selected.size!==1)throw Error("請選取單一 RF 方塊");const s=h.present.shapes.find(s=>selected.has(s.id));if(!s||s.kind!=="block"||s.locked||s.hidden)throw Error("請選取未鎖定 RF 方塊");setPortEdit(false);setGlyphEdit(!glyphEdit);if(glyphEdit){panMode=false;updatePanCursor();}connecting=false;from=null;render();status.textContent=glyphEdit?"在方塊內拖曳繪製；第一筆取代內建圖形":"已離開符號繪製模式";});
+ button("portedit",()=>{if(busy()||selected.size!==1)throw Error("請選取單一 RF 方塊");setGlyphEdit(false);setPortEdit(!portEdit);if(portEdit){panMode=false;updatePanCursor();}connecting=false;from=null;render();if(portEdit)revealEditCanvas();status.textContent=portEdit?"拖曳橙色 Port 至方塊邊界":"已離開 Port 編輯模式";});
+ button("glyphdraw",()=>{if(busy()||selected.size!==1)throw Error("請選取單一 RF 方塊");const s=h.present.shapes.find(s=>selected.has(s.id));if(!s||s.kind!=="block"||s.locked||s.hidden)throw Error("請選取未鎖定 RF 方塊");setPortEdit(false);setGlyphEdit(!glyphEdit);if(glyphEdit){panMode=false;updatePanCursor();}connecting=false;from=null;render();if(glyphEdit)revealEditCanvas();status.textContent=glyphEdit?"在方塊內拖曳繪製；第一筆取代內建圖形":"已離開符號繪製模式";});
  const glyphTarget=()=>{if(busy()||selected.size!==1||glyphPick.value==="")throw Error("請選取符號內單一圖形");return {id:[...selected][0],index:Number(glyphPick.value)};};
  button("glyphapplystyle",()=>{const {id,index}=glyphTarget();const style=Object.fromEntries(glyphStyleFields.map(f=>[f.dataset.gs!,f.type==="number"?(f.value.trim()===""?NaN:Number(f.value)):f.value.trim()]));const next=styleGlyphPrimitive(h.present,id,index,style);if(next!==h.present)commit(next);});
  button("glyphinherit",()=>{const {id,index}=glyphTarget();const next=styleGlyphPrimitive(h.present,id,index,undefined);if(next!==h.present)commit(next);});
- button("glyphpoint",()=>{glyphTarget();const enable=!glyphPoint;setGlyphEdit(false);setPortEdit(false);glyphPoint=enable;panel.querySelector("[data-glyphpoint]")!.setAttribute("aria-pressed",String(enable));connecting=false;from=null;if(enable){panMode=false;updatePanCursor();}render();status.textContent=enable?"點選圖形線條或填色區域":"已離開畫布圖形選取";});
- button("glyphmove",()=>{glyphTarget();const enable=!glyphMove;setGlyphEdit(false);setPortEdit(false);glyphMove=enable;panel.querySelector("[data-glyphmove]")!.setAttribute("aria-pressed",String(enable));connecting=false;from=null;if(enable){panMode=false;updatePanCursor();}render();status.textContent=enable?"拖曳圖形移動；拖曳橙色端點調整尺寸":"已離開圖形移動模式";});
+ button("glyphpoint",()=>{glyphTarget();const enable=!glyphPoint;setGlyphEdit(false);setPortEdit(false);glyphPoint=enable;panel.querySelector("[data-glyphpoint]")!.setAttribute("aria-pressed",String(enable));connecting=false;from=null;if(enable){panMode=false;updatePanCursor();}render();if(enable)revealEditCanvas();status.textContent=enable?"點選圖形線條或填色區域":"已離開畫布圖形選取";});
+ button("glyphmove",()=>{glyphTarget();const enable=!glyphMove;setGlyphEdit(false);setPortEdit(false);glyphMove=enable;panel.querySelector("[data-glyphmove]")!.setAttribute("aria-pressed",String(enable));connecting=false;from=null;if(enable){panMode=false;updatePanCursor();}render();if(enable)revealEditCanvas();status.textContent=enable?"拖曳圖形移動；拖曳橙色端點調整尺寸":"已離開圖形移動模式";});
  button("glyphdelete",()=>{const {id,index}=glyphTarget();commit(removeGlyphPrimitive(h.present,id,index));if(!h.present.shapes.find(s=>s.id===id)?.glyph){setGlyphEdit(false);status.textContent="最後一個圖形已刪除，還原內建符號";}});
  const reorderGlyph=(dir:-1|1)=>{const {id,index}=glyphTarget();const next=reorderGlyphPrimitive(h.present,id,index,dir);if(next!==h.present){commit(next);glyphPick.value=String(index+dir);render();}};
  button("glyphback",()=>reorderGlyph(-1));button("glyphfront",()=>reorderGlyph(1));
@@ -421,5 +432,6 @@ export function initRfVisio():void {
  panel.addEventListener('keydown',e=>{if(panel.hidden||busy()||!(e.ctrlKey||e.metaKey)||e.altKey||e.isComposing)return;const t=e.target as HTMLElement;if(t.closest('input,textarea,select,[contenteditable=true]'))return;const key=e.key.toLowerCase(),commands:Record<string,string>={c:'copy',x:'cut',v:'paste',d:'duplicate',a:'all',z:e.shiftKey?'redo':'undo',y:'redo'};if(!commands[key])return;e.preventDefault();panel.querySelector<HTMLButtonElement>('[data-'+commands[key]+']')?.click();});
  render();
 }
+
 
 
