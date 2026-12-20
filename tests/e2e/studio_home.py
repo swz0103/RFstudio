@@ -48,7 +48,14 @@ with sync_playwright() as pw:
   page.locator('[data-redo]').click()
   quick.locator('[data-ink="#008477"]').click()
   assert page.locator('[data-prop="stroke"]').input_value()=='#008477'
+  quick.get_by_role('button',name='右轉90°',exact=True).click()
+  assert page.locator('[data-angle]').input_value()=='90'
+  page.locator('[data-undo]').click()
+  assert page.locator('[data-angle]').input_value()=='0'
   capture('drawing')
+  quick.get_by_role('button',name='取消選取',exact=True).click()
+  assert not quick.is_visible()
+  capture('drawing-cleared')
   page.locator('.drawing-tools').click()
   assert page.locator('[data-png]').is_visible()
   page.locator('.drawing-tools').click()
