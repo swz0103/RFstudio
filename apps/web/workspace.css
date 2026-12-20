@@ -435,7 +435,7 @@ svg[tabindex="0"]:focus-visible{outline:2px solid var(--blue);outline-offset:2px
  .cal-copy,.cal-tip,.cal-ack{font-size:13px}.cal-choices button{font-size:12px;padding:6px 9px}
 }
 /* Keep frequently used controls within reach of the working surface. */
-.selection-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px;border:1px solid #cee6e2;background:#f1faf8;border-radius:10px;padding:9px 12px;margin:0 0 10px;min-width:0}
+.selection-tools{--ink-dot:#203954;display:flex;flex-wrap:wrap;align-items:center;gap:6px;border:1px solid #cee6e2;background:#f1faf8;border-radius:10px;padding:9px 12px;margin:0 0 10px;min-width:0}
 .selection-tools strong{font-size:13px;color:#115d55;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:18em;margin-right:8px}
 .selection-tools label{font-size:13px;display:inline-flex;align-items:center;gap:6px}
 .selection-tools input[type=number]{border:1px solid #b9ced7;min-width:0;width:68px;padding:6px 5px;border-radius:6px}
