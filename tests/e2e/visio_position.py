@@ -206,7 +206,16 @@ with sync_playwright() as pw:
   page.wait_for_function("Array.from(document.querySelectorAll('#rfVisioPanel [data-objects] input')).some(el=>el.value==='Flowa')")
  open_flow(branched);prior=save();panel.locator('[data-all]').click()
  panel.locator('#visioUntangle').evaluate("b=>{for(let p=b.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true}")
+ panel.locator('#visioInspectWires').click()
+ assert '交叉' in panel.locator('#visioConflictList').inner_text()
+ hit=panel.locator('[data-wire-inspection="cross"]')
+ assert hit.locator('path').count()==2 and save()==prior
+ assert abs(float(hit.locator('circle').get_attribute('cx'))-152.5641025641)<1e-6
+ with page.expect_download() as dl:panel.locator('[data-svg]').click()
+ assert b'data-wire-inspection' not in Path(dl.value.path()).read_bytes()
+ page.locator('#downloadFallbackClose').click()
  panel.locator('#visioUntangle').click();clean=save()
+ assert panel.locator('[data-wire-inspection]').count()==0
  assert clean['connectors']==prior['connectors'] and [s['y'] for s in clean['shapes']]==[10,140,140,10]
  panel.locator('[data-all]').click();panel.locator('#visioUntangle').click();assert save()==clean
  panel.locator('[data-undo]').click();assert save()==prior
@@ -218,6 +227,14 @@ with sync_playwright() as pw:
   content=Path(dl.value.path()).read_bytes()
   assert (b'Flowa' in content and b'Flowd' in content) if fmt=='svg' else content.startswith(b'\x89PNG')
   page.locator('#downloadFallbackClose').click()
+ flat=json.loads(json.dumps(branched))
+ for k,shape in enumerate(flat['shapes']):shape.update(y=20,x=[10,80,200,300][k])
+ open_flow(flat)
+ page.wait_for_function("document.querySelector('#rfVisioPanel [data-canvas] svg')!==null")
+ assert save()['shapes'][1]['x']==80
+ panel.locator('#visioInspectWires').click()
+ assert '重疊' in panel.locator('#visioConflictList').inner_text()
+ assert float(panel.locator('[data-wire-inspection="overlap"] circle').get_attribute('cx'))==160
  browser.close()
  print('RF Visio precise group placement + rectangular array + undo, redo and file roundtrip PASS')
 
