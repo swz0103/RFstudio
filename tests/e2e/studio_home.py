@@ -30,6 +30,10 @@ with sync_playwright() as pw:
   page.locator('a[href="#dataTools"]').first.click()
   page.locator('.start-tasks button').last.click()
   capture('visio')
+  assert page.locator('[data-canvas]').bounding_box()['y'] < h/2
+  page.locator('[data-add]').click()
+  assert page.locator('[data-canvas] svg svg').count()==1
+  capture('drawing')
   page.locator('a[href="#dataTools"]').first.click()
   page.locator('.start-tasks button').first.click()
   page.wait_for_function("document.querySelector('#chart svg') && !document.querySelector('#dataTools').inert")
@@ -37,7 +41,17 @@ with sync_playwright() as pw:
   page.locator('.work-nav a[href="#rfAnalysisPanel"]').click()
   page.locator('.analysis-launch [data-tool="1"]').click()
   capture('solt')
-  assert page.locator('#soltDut').is_visible() and not page.locator('#trlDut').is_visible()
+  assert not page.locator('#trlDut').is_visible()
+  assert not page.locator('.solt-setup select:visible').count()
+  page.locator('.setup-mode button[data-value="ideal"]').click()
+  assert page.locator('#soltStandardMode').input_value()=='ideal'
+  page.locator('.setup-file[aria-label="獨立 DUT"] button').click()
+  page.locator('.source-choices button').first.click()
+  assert page.locator('#soltDut').input_value()
+  page.locator('.setup-mode button[data-value="separate"]').click()
+  assert page.locator('#soltMeasuredShortField').evaluate('e=>e.hidden')
+  page.locator('.analysis-launch [data-tool="0"]').click()
+  assert page.locator('#analysisRenormZ').is_visible() and page.locator('#analysisKind').is_visible()
   page.close()
  browser.close()
  assert not issues,issues

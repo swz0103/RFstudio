@@ -13,6 +13,7 @@ async function main(){
    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('已解析')&&!document.querySelector('main > .bar').inert);
   }
   await page.locator('.work-nav a[href="#rfAnalysisPanel"]').click();
+  await page.locator('.analysis-launch [data-tool="2"]').click();
   async function select(id,name){const options=await page.locator(id+' option').evaluateAll(a=>a.map(x=>({value:x.value,text:x.textContent})));const o=options.find(x=>x.text.includes(name));assert.ok(o,name);await page.locator(id).selectOption(o.value);}
   for(const [id,name] of [['#trlThru','thru.s2p'],['#trlLine','line.s2p'],['#trlR1','reflect1.s1p'],['#trlR2','reflect1.s1p'],['#trlDut','dut.s2p']])await select(id,name);
   await page.locator('#trlLineM').fill('20');await page.locator('#trlMin').fill('199800000');await page.locator('#trlMax').fill('200200000');

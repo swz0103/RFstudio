@@ -54,14 +54,109 @@ export function initStudioHome(root:HTMLElement){
  const panels=Array.from(analysis.children).filter(el=>!el.classList.contains('panel-head'));
  const target=(id:string)=>panels.find(el=>el.getAttribute('aria-label')===id||el.contains(document.getElementById(id)));
  const current=get('current') as HTMLSelectElement,net=get('analysisSource') as HTMLSelectElement;
- let selected=-1;
+ // Reuse the live editor nodes so undo, keyboard shortcuts and file I/O
+ // continue to use the same history and the same focused document.
+ const editor=get('rfVisioPanel'),canvas=editor.querySelector<HTMLElement>('[data-canvas]')!;
+ const ribbon=document.createElement('div');ribbon.className='studio-ribbon';
+ const editorTitle=editor.querySelector('h2')!;
+ editorTitle.nextElementSibling?.remove();
+ ribbon.append(editorTitle,editor.querySelector('select[aria-label="RF 元件"]')!);
+ for(const name of ['add','connect','undo','redo','zoomout','resetzoom','zoomin','fitpage','save']){
+  ribbon.append(editor.querySelector('[data-'+name+']')!);
+ }
+ const feedback=editor.querySelector<HTMLElement>('[role=status]')!;
+ feedback.classList.add('drawing-feedback');
+ editor.prepend(ribbon,feedback,canvas);
+ get('status').before(editor);
+ // Put the preview before the source inspector on both phone and desktop.
+ get('sourceManager').before(get('previewPanel'));
+ const caption=intro.querySelector('h2')!;
+ function updateEntry(){
+  const hash=location.hash;
+  caption.textContent=hash==='#plotWorkspace'?'匯入資料建立圖表':hash==='#previewPanel'?'選取檔案預覽曲線':'匯入量測資料';
+ }
+ window.addEventListener('hashchange',updateEntry);updateEntry();
+ // A display layer over the existing SOLT controls. Preserve explicit
+ // choices and invalidation on change. Never assign file roles implicitly.
+ const setup=get('soltReflectMode').closest<HTMLElement>('.analysis-fields')!;
+ const modes:Record<string,string[]>={
+  soltReflectMode:['反射量測','雙埠 S2P','分埠 S1P'],
+  soltStandardMode:['標準件','理想標準','已知特性'],
+  soltIsolationMode:['隔離度','明示為零','實測值'],
+  soltMeasuredGrid:['頻點','完全相同','涵蓋 DUT'],
+  soltKnownGrid:['已知頻點','完全相同','精確子集']
+ };
+ const dialog=document.createElement('dialog');dialog.className='source-picker';
+ const pickerTitle=document.createElement('h3');pickerTitle.id='sourcePickerTitle';
+ dialog.setAttribute('aria-labelledby',pickerTitle.id);
+ const filter=document.createElement('input');filter.type='search';filter.placeholder='搜尋檔名';filter.setAttribute('aria-label','搜尋檔名');
+ const results=document.createElement('div');results.className='source-choices';
+ dialog.append(pickerTitle,filter,results,button('取消',()=>dialog.close()));root.append(dialog);
+ function assign(s:HTMLSelectElement,v:string){
+  if(s.disabled||!Array.from(s.options).some(o=>o.value===v&&!o.disabled))return;
+  s.value=v;s.dispatchEvent(new Event('change',{bubbles:true}));
+ }
+ function pick(s:HTMLSelectElement,title:string){
+  pickerTitle.textContent='指定檔案 · '+title;filter.value='';
+  const render=()=>{
+   results.replaceChildren();
+   for(const o of Array.from(s.options)){
+    if(!o.value||o.disabled||!o.text.toLowerCase().includes(filter.value.toLowerCase()))continue;
+    const b=button(o.text,()=>{assign(s,o.value);dialog.close();});
+    b.setAttribute('aria-pressed',String(s.value===o.value));results.append(b);
+   }
+   if(!results.childElementCount)results.textContent='沒有符合的檔案';
+   if(s.value)results.append(button('清除指定',()=>{assign(s,'');dialog.close();}));
+   results.append(button('匯入其他檔案',()=>{dialog.close();file.click();}));
+  };
+  filter.oninput=render;render();dialog.showModal();filter.focus();
+ }
+ const refreshFields:(()=>void)[]=[];
+ setup.classList.add('solt-setup');
+ for(const s of Array.from(setup.querySelectorAll('select'))){
+  const label=s.parentElement!;
+  if(label.tagName!=='LABEL')continue;
+  const def=modes[s.id],name=def?.[0]??label.firstChild?.textContent?.trim()??s.id;
+  const field=document.createElement('div');field.className=def?'setup-mode':'setup-file';
+  field.setAttribute('role','group');field.setAttribute('aria-label',name);
+  const title=document.createElement('span');title.textContent=name;field.append(title);
+  label.classList.add('native-setup');label.after(field);
+  const items:HTMLButtonElement[]=[];
+  if(def){
+   const options=Array.from(s.options).filter(o=>o.value);
+   options.forEach((o,i)=>{
+    const b=button(def[i+1]??o.text,()=>assign(s,o.value));b.title=o.text;b.dataset.value=o.value;
+    field.append(b);items.push(b);
+   });
+  }else{
+   const b=button('',()=>pick(s,name));field.append(b);items.push(b);
+  }
+  const refresh=()=>{
+   field.hidden=label.hidden||s.hidden;
+   for(const b of items){
+    b.disabled=s.disabled;
+    if(def)b.setAttribute('aria-pressed',String(b.dataset.value===s.value));
+    else{
+     b.textContent=s.value?s.selectedOptions[0].text:'＋ 指定檔案';
+     b.title=b.textContent;b.classList.toggle('assigned',!!s.value);
+    }
+   }
+  };
+  refreshFields.push(refresh);
+  const observe=new MutationObserver(refresh);
+  observe.observe(label,{attributes:true,childList:true,subtree:true,attributeFilter:['hidden','disabled','selected']});refresh();
+ }
+ const redraw=()=>refreshFields.forEach(refresh=>refresh());
+ setup.addEventListener('change',redraw);
+ let selected=0;
  const choose=(index:number)=>{
-  selected=index;
+  selected=index;redraw();
   const def=tools[index],empty=!net.options.length,focus=def&&target(def[1]);
+  analysis.classList.toggle('focused-solt',index===1);
   const hint=empty&&(!def||!!def[2]);
   notice.hidden=!hint;toolName.textContent=def?.[0]??'選擇分析工具';explain.textContent=def?.[2]??'匯入量測檔開始分析，或直接設計 TRL 與 PCB 校正件。';
   panels.forEach(el=>{
-   const network=index===0&&(el===focus||el.matches('.analysis-fields,#analysisMeta,.analysis-card:first-of-type'));
+   const network=index===0&&(el===focus||el.matches('.analysis-fields,#analysisMeta')||el.contains(get('analysisRenormZ'))||el.contains(get('analysisStability')));
    el.classList.toggle('studio-off',hint||!!def&&!network&&el!==focus);
   });
   for(const el of Array.from(launch.querySelectorAll('button')))el.setAttribute('aria-pressed',String(Number(el.dataset.tool)===index));
@@ -70,7 +165,7 @@ export function initStudioHome(root:HTMLElement){
   if(!target(t[1]))continue;
   const b=button(t[0],()=>choose(i));b.dataset.tool=String(i);launch.append(b);
  }
- const all=button('全部工具',()=>choose(-1));all.dataset.tool='-1';launch.append(all);
+ const all=button('展開全部',()=>choose(-1));all.dataset.tool='-1';launch.append(all);
  analysis.querySelector('.panel-head')!.after(launch,notice);
  function task(key:keyof typeof paths,name:string,sub:string,fn:()=>void){
   const b=button('',fn),label=document.createElement('strong'),caption=document.createElement('span');

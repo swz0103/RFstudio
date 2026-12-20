@@ -309,3 +309,39 @@ svg[tabindex="0"]:focus-visible{outline:2px solid var(--blue);outline-offset:2px
  .rf-analysis>section:not(.studio-off){padding:10px}
  .rf-analysis .analysis-fields>*{min-width:0;max-width:100%}
 }
+#workspace .studio-off,#workspace.visio-mode>#status,#workspace.visio-mode>.workspace-heading{display:none}
+#workspace #previewPanel{margin-bottom:14px}
+#workspace .studio-ribbon{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding-bottom:14px}
+.studio-ribbon h2{font-size:19px;margin:0 auto 0 0}
+.studio-ribbon :is([data-add],[data-save]),.solt-setup #soltCalculate:enabled{background:#096858;color:white;border-color:transparent}
+.drawing-feedback{margin:0 0 9px;font-size:13px;color:var(--muted)}
+.drawing-feedback:empty{display:none}
+#rfVisioPanel [data-canvas]{max-height:72vh;margin-bottom:18px;box-shadow:0 4px 16px #173d5809}
+#rfVisioPanel :is(.tool-row,fieldset){min-width:0;max-width:100%;border:0;border-bottom:1px solid var(--line);padding-block:14px;gap:8px}
+#rfVisioPanel legend{font-weight:600;color:var(--ink)}
+#workspace.analysis-mode #dataTools .source-row,#workspace.analysis-mode #dataTools .project-tools{display:none}
+#workspace.analysis-mode #dataTools{display:flex;padding:0;background:transparent;box-shadow:none;border:none}
+#workspace.analysis-mode.studio-start #dataTools{display:none}
+#workspace.analysis-mode.studio-start #dataTools:has(#demo:focus){display:flex}
+#workspace .focused-solt .native-setup,#workspace .rf-analysis:not(.focused-solt) :is(.setup-mode,.setup-file){display:none}
+#workspace .focused-solt .solt-setup{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.setup-mode,.setup-file{display:flex;gap:5px;flex-wrap:wrap;min-width:0;max-width:100%}
+.setup-file{flex:1 1 145px}
+.setup-mode span,.setup-file span{width:100%;font-size:13px;color:#486179}
+.setup-mode button,.setup-file button{border-radius:8px;background:#f2f6fb;border-color:transparent;font-size:13px;color:#23455c}
+.setup-mode button[aria-pressed=true],.source-choices button[aria-pressed=true]{background:#135974;color:white}
+.setup-file button{flex:1 1 100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;border:1px dashed #8aa8bc;background:white}
+.setup-file button.assigned{background:#e1f7f1;color:#0d6052;border:1px solid #bfe8df}
+.source-picker{width:min(460px,92vw);padding:22px;box-shadow:0 24px 90px #12263933;color:var(--ink);border:0;border-radius:18px}
+.source-picker::backdrop{background:#0d263e66}
+.source-picker h3{margin:0 0 14px}
+.source-picker input{width:100%}
+.source-choices{display:grid;gap:6px;max-height:45vh;overflow:auto;margin:14px 0}
+.source-choices button{text-align:left;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:600px){
+ #rfVisioPanel .studio-ribbon{gap:5px}
+ .studio-ribbon h2{width:100%;font-size:16px}
+ #rfVisioPanel .studio-ribbon :is(button,select){font-size:12px;padding-inline:8px}
+ .setup-mode{flex:1 1 145px}
+ .setup-mode button{font-size:12px;padding:6px}
+}
