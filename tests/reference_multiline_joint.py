@@ -86,6 +86,8 @@ def browser_measured_sweep(lines,reflect,dut,lengths,offset,velocity,wave):
         page.locator('#file').set_input_files(files)
         page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
         page.locator('.work-nav a[href="#rfAnalysisPanel"]').click()
+        if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
+        page.locator('.analysis-launch [data-tool="-1"]').click()
         page.locator('#mtrlCount').fill(str(len(lines)))
         for i,l in enumerate(lengths):
             page.locator('#mtrlSource'+str(i)).select_option(ids['line'+str(i)])

@@ -89,6 +89,8 @@ with tempfile.TemporaryDirectory() as tmp:
             page.locator('#file').set_input_files([str(x) for x in paths])
             page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
             page.get_by_role('link',name='RF 分析',exact=True).click()
+            if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
+            page.locator('.analysis-launch [data-tool="-1"]').click()
             return page
         for kind,(name,_) in names.items():
             # Independent page per standard; preserve same-page repeat downloads.

@@ -26,6 +26,8 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     page.locator('#file').set_input_files([str(v) for v in files.values()])
     page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
     page.get_by_role('link',name='RF 分析',exact=True).click()
+    if not page.locator('.analysis-launch [data-tool="9"]').is_visible():page.locator('.more-analysis').click()
+    page.locator('.analysis-launch [data-tool="9"]').click()
     def download(button):
         with page.expect_download(timeout=60000) as info:page.locator('#'+button).click()
         return Path(info.value.path()).read_bytes()
@@ -61,6 +63,8 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     page.locator('#file').set_input_files([str(files[k]) for k in reflect])
     page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
     page.get_by_role('link',name='RF 分析',exact=True).click()
+    if not page.locator('.analysis-launch [data-tool="9"]').is_visible():page.locator('.more-analysis').click()
+    page.locator('.analysis-launch [data-tool="9"]').click()
     run('verify',list(reflect));q=json.loads(download('connSummary'));a,b=reflect.values();diff=a.s-b.s
     assert abs(q['maxError']-np.max(np.abs(diff)))<1e-12 and abs(q['rmsError']-np.sqrt(np.mean(np.abs(diff)**2)))<1e-12
     report['s1p_verification']=q;assert not errors,errors;browser.close()

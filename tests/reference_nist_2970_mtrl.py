@@ -433,6 +433,8 @@ def main():
             page.locator("#file").set_input_files([str(folder/v["path"]) for v in descriptors.values()])
             page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
             page.get_by_role("link",name="RF 分析",exact=True).click()
+            if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
+            page.locator('.analysis-launch [data-tool="-1"]').click()
             page.locator("#mtrlCount").fill(str(len(line_sources)))
             for i,(v,length) in enumerate(zip(line_sources,LINES.values(),strict=True)):
                 page.locator("#mtrlSource"+str(i)).select_option(v["sha256"])

@@ -271,6 +271,8 @@ with tempfile.TemporaryDirectory() as tmp:
   page.locator('#file').set_input_files([str(p) for p in paths])
   page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
   page.locator('.work-nav a[href="#rfAnalysisPanel"]').click()
+  if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
+  page.locator('.analysis-launch [data-tool="-1"]').click()
   page.locator('#trlReflectInput').select_option('paired-s2p');assert page.locator('#trlR2').is_disabled()
   page.locator('#trlSwitchMode').select_option('measured');page.locator('#trlIsolationMode').select_option('explicit-zero-assumption')
   for key,source in zip(['trlThru','trlLine','trlR1','trlDut','trlForward','trlReverse'],ids):page.locator('#'+key).select_option(source)

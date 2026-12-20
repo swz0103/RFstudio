@@ -1075,6 +1075,8 @@ with tempfile.TemporaryDirectory() as tmp:
   page.locator('#file').set_input_files(paths)
   page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
   page.get_by_role('link',name='RF 分析',exact=True).click()
+  if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
+  page.locator('.analysis-launch [data-tool="-1"]').click()
   page.locator('#soltReflectMode').select_option('separate')
   # Chromium's native option.disabled is authoritative; Playwright's
   # is_disabled() can return false for an actual disabled option.
@@ -1202,6 +1204,8 @@ with tempfile.TemporaryDirectory() as tmp:
   raw_subset=rf.Network(str(raw_subset_path));np.testing.assert_array_equal(raw_subset.f,bfreq.f);np.testing.assert_array_equal(raw_subset.s,hold[band_ix])
   assert hashlib.sha256(raw_subset_path.read_bytes()).hexdigest()==band_id and ids['Dut'] in raw_subset_path.read_text()
   page.get_by_role('link',name='RF 分析',exact=True).click()
+  if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
+  page.locator('.analysis-launch [data-tool="-1"]').click()
   print('SOLT original DUT exact-grid subset browser import and raw RI identity PASS')
   mix_bytes,_=download('soltS2p');mix_path=Path(tmp)/'browser-mixed.s2p';mix_path.write_bytes(mix_bytes)
   mix=rf.Network(str(mix_path));np.testing.assert_array_equal(mix.f,bfreq.f)

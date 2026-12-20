@@ -228,6 +228,8 @@ def run(folder):
         page.locator("#file").set_input_files([str(folder/k) for k in FILES])
         page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
         page.get_by_role("link",name="RF 分析",exact=True).click()
+        if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
+        page.locator('.analysis-launch [data-tool="-1"]').click()
         page.locator("#mtrlCount").fill("5")
         for i,k in enumerate(names):
             page.locator("#mtrlSource"+str(i)).select_option(sources[k]["sha256"])

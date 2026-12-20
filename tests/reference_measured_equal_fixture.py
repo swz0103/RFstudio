@@ -58,6 +58,8 @@ with tempfile.TemporaryDirectory() as tmp:
         page.locator('#file').set_input_files(str(original))
         page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
         page.locator('.work-nav a[href="#rfAnalysisPanel"]').click()
+        if not page.locator('.analysis-launch [data-tool="10"]').is_visible():page.locator('.more-analysis').click()
+        page.locator('.analysis-launch [data-tool="10"]').click()
         page.locator('#eqThru').select_option(metadata[list(FILES)[1]]['sha256'])
         page.locator('#eqDelay').fill('3000')
         assert page.locator('#eqRun').is_disabled()
