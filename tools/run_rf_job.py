@@ -177,6 +177,11 @@ def validate_sources(config,folder):
         if "readback_verification" in config:
             descriptor(config["readback_verification"]["source"],2 if config["kind"]=="thru" else 1)
         script="export_data_based_response.py"
+    elif "short_model_comparison" in config:
+        require(config["short_model_comparison"] is True and config.get("kind")=="short"
+                and {"short_model_comparison","kind","source"}<=set(config)<={"short_model_comparison","kind","source","band_hz"},
+                "Invalid exploratory Offset Short comparison job")
+        standard(config);script="characterize_short_models.py"
     elif "thru_model_comparison" in config:
         require(config["thru_model_comparison"] is True and config.get("kind")=="thru"
                 and {"thru_model_comparison","kind","source"}<=set(config)<={"thru_model_comparison","kind","source","band_hz"},
@@ -291,4 +296,5 @@ if __name__=="__main__":
         raise SystemExit(main())
     except (ValueError,KeyError,TypeError,OSError) as exc:
         raise SystemExit(str(exc))
+
 

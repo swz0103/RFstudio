@@ -71,6 +71,17 @@ export function initKitFit(access:Access):()=>void{
   download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'thru-model-comparison-job.json');
   autoStatus.textContent='已匯出 Thru 研究比較；原始 S2P 與工作檔放同一資料夾，執行 python tools/run_rf_job.py thru-model-comparison-job.json。只產生診斷 JSON。';
  }catch(e){autoStatus.textContent=(e as Error).message;}};
+ const shortCompare=document.createElement('button');shortCompare.type='button';shortCompare.id='kitShortModelComparison';shortCompare.textContent='匯出 Offset Short 五模型比較（研究）';autoPanel.append(shortCompare);
+ const shortCompareNote=document.createElement('p');shortCompareNote.textContent='原始已表徵 Offset Short S1P：本機 SciPy 比較理想短路、常數電感、串聯 R–L、線性電感、兩段線串聯 R–L，以訓練 minimax 排序、原始留出驗證。不輸出 VNA 參數或校正 SnP。';autoPanel.append(shortCompareNote);
+ shortCompare.onclick=()=>{try{
+  const n=access.lookup(source.value)?.net;if(kind.value!=='short'||!n||n.ports!==1||!get<HTMLInputElement>('kitKnown').checked||access.sources().some(s=>s.id===source.value&&s.name.startsWith('CalKit-model-')))throw Error('請選擇已獨立表徵的原始 Offset Short S1P');
+  const lo=autoBand.checked?num('kitMin')*1e9:undefined,hi=autoBand.checked?num('kitMax')*1e9:undefined;
+  if(lo!==undefined&&hi!==undefined){validateKitBand(n,lo,hi);if(lo>=hi)throw Error('頻帶起訖值無效');}
+  const count=Array.from(n.freqHz).filter(f=>f>0&&(lo===undefined||f>=lo)&&(hi===undefined||f<=hi)).length;if(count<12||count>4096)throw Error('需要 12–4096 個原始正頻率點；不抽樣');
+  const job={short_model_comparison:true,kind:'short',source:localJobSources(access.sources())(source.value,1),...(lo===undefined?{}:{band_hz:[lo,hi]})};
+  download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'short-model-comparison-job.json');
+  autoStatus.textContent='已匯出 Offset Short 研究比較；原始 S1P 與工作檔放同一資料夾，執行 python tools/run_rf_job.py short-model-comparison-job.json。只產生診斷 JSON。';
+ }catch(e){autoStatus.textContent=(e as Error).message;}};
  const batchPanel=document.createElement('fieldset');batchPanel.className='analysis-fields';autoPanel.after(batchPanel);
  const batchLegend=document.createElement('legend');batchLegend.textContent='整組 OSL／OSLT 自動萃取';batchPanel.append(batchLegend);
  const batchKinds=['open','short','load','thru'] as const;
@@ -376,5 +387,6 @@ export function initKitFit(access:Access):()=>void{
  model.onclick=()=>{const active=tuned??report;if(!active||tuneInvalid)return;try{const n=kitModelNetwork(active),meta=JSON.stringify({sourceSha256:provenance,kind:active.kind,offset:active.offset,parametersSI:active.parametersSI,maxError:active.maxError,withinTolerance:active.accepted,manual:!!tuned});download(new Blob(['! Candidate Cal Kit model; not measured data: '+meta+'\n',writeTouchstone(n)],{type:'text/plain'}),'model-'+active.kind+'.s'+n.ports+'p');}catch(e){status.textContent=(e as Error).message;}};
  const ports=get<HTMLSelectElement>('kitPorts'),plan=get('kitPlan');const showPlan=()=>{const p=calibrationPlan(ports.value==='4'?4:2);plan.textContent=p.reflections.map(q=>'Port '+q.port+': O/S/L').join(' · ')+' | Thru pairs: '+p.pairs.map(q=>q.join('–')).join(', ')+' (measurement plan only)';};ports.onchange=()=>{showPlan();renderWorkspace();};showPlan();clear();return ()=>{refresh();syncDirect();};
 }
+
 
 

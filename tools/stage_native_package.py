@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 SCRIPTS = (
     "run_rf_job.py", "calibration_engine.py", "characterize_cal_kit.py",
-    "compare_kit_calibration.py", "characterize_load_network.py", "characterize_thru_models.py",
+    "compare_kit_calibration.py", "characterize_load_network.py", "characterize_thru_models.py", "characterize_short_models.py",
     "estimate_switch_terms.py", "characterize_line_impedance.py",
     "multiport_line.py", "multiport_solt.py", "export_data_based_response.py",
     "verify_instrument_entries.py", "convert_wave_matrices.py",
@@ -43,4 +43,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
     print(stage(parser.parse_args().destination))
+
 

@@ -59,3 +59,12 @@ Thru 模型研究比較：
   使用原始訓練頻點 minimax 評估，獨立留出點不可參與選模。
   報告含反射非對稱及傳輸非互易的數學誤差下限；僅輸出診斷 JSON。
   兩段線模型不是單一 VNA offset 參數，不得作為正式校正係數。
+
+
+Offset Short 五模型研究比較：
+  選擇原始已表徵 Short S1P（可為 offset short），匯出 short-model-comparison-job.json。
+  python tools/run_rf_job.py short-model-comparison-job.json
+  比較理想短路、固定電感、串聯 R–L、線性電感、兩段 offset 串聯 R–L。
+  原始訓練點 minimax 選模、原始留出點驗證，scikit-rf 獨立重建。
+  數值搜尋範圍並非實體證據；500 ps delay 上限，長 offset 需另行取得獨立界限。
+  只輸出 short-model-comparison.json，通過數值門檻仍不代表正式 VNA 係數資格。
