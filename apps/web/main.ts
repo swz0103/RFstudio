@@ -34,7 +34,8 @@ import {defaults,validateSettings,extremum,targetCrossings} from '../../packages
 import {Plot,Curve,nearest,renderPlot} from '../../packages/chart/multi';import {packJsonProject} from '../../packages/project/workspace';
 import type {Network} from '../../packages/model/network';
 import type {Dataset,ParsedSource} from '../../packages/model/dataset';
-import {trace,svg} from '../../packages/chart/xy';import {storeSources,listSources,readSource,Source} from '../../packages/platform/storage';
+import {trace,svg} from '../../packages/chart/xy';import {storeSources,listSources,readSource,Source,saveWorkspaceSnapshot,readWorkspaceSnapshot,clearWorkspaceSnapshot} from '../../packages/platform/storage';
+import {snapshotManifest,restoreSnapshot,type RestoredWorkspace} from '../../packages/project/snapshot';
 type Parsed=ParsedSource;let workerFallback=false;
 const parser=new BrowserParser(()=> (window as Window & {rfParserWorker?:string}).rfParserWorker);
 const parsedCache=new ParsedCache(async s=>{const result=await parser.parse(s);workerFallback ||= result.fallback;return result.value});
@@ -43,6 +44,9 @@ function parsed(s:Source):Parsed{return parsedCache.get(s)}
 function tableMode(){return 'table:'+($<HTMLSelectElement>('sheet').value||'0')+':'+$<HTMLSelectElement>('xcol').value}
 const $=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;let net:Network|undefined,table:Dataset|undefined;let name='',active='';const workspace=new WorkspaceController();const styleLibrary=new StyleLibrary();let plotView:PlotView;let overviewColumns:OverviewColumns=1;let serial=0;const uid=()=>Date.now().toString(36)+'-'+(++serial).toString(36);const status=$('status'),select=$<HTMLSelectElement>('param'),mode=$<HTMLSelectElement>('mode');
 const transaction=new WorkspaceTransaction();
+// Workspace autosave state; declared before any render can call syncHistory().
+let autosaveReady=false,autosaveTimer:ReturnType<typeof setTimeout>|undefined,autosaveRun:Promise<void>=Promise.resolve();
+const autosaveLabel=$('autosave');
 function pruneCache(){parsedCache.retain(workspace.retainedSources)}
 async function workspaceTask(task:()=>Promise<void>){
  if(transaction.busy)return;
@@ -85,7 +89,9 @@ $<HTMLInputElement>('file').onchange=e=>{const input=e.target as HTMLInputElemen
 $('saved').onclick=()=>workspaceTask(async()=>{try{const sel=$<HTMLSelectElement>('savedList');sel.replaceChildren();for(const s of await listSources())option(sel,s.id,s.name);status.textContent='已讀取清單'}catch(e){status.textContent=String(e)}});$('restore').onclick=()=>workspaceTask(async()=>{try{const s=await readSource($<HTMLSelectElement>('savedList').value);if(!s)throw Error('來源不存在或完整性錯誤');await load(s.name,s.bytes)}catch(e){status.textContent=String(e)}});
 $('saveProject').onclick=()=>workspaceTask(async()=>{try{const view=active?{sourceId:active,param:select.value,mode:table?tableMode():mode.value}:null;for(const p of workspace.plots)validateMarkers(p,resolvePlot(p));const archive=await packJsonProject([...workspace.sources],workspace.plots,view,plotView,overviewColumns);download(archive,'RF_Studio.rfproject');status.textContent='已匯出 JSON 專案'}catch(e){status.textContent='專案匯出失敗：'+String(e)}});
 $('saveBinary').onclick=()=>workspaceTask(async()=>{const b=$<HTMLButtonElement>('saveBinary');if(b.disabled)return;b.disabled=true;try{const view=active?{sourceId:active,param:select.value,mode:table?tableMode():mode.value}:null;for(const p of workspace.plots)validateMarkers(p,resolvePlot(p));const archive=await packBinary([...workspace.sources],workspace.plots,view,plotView,overviewColumns);download(archive,'RF_Studio.rfproject');status.textContent='已匯出二進位專案'}catch(e){status.textContent='專案匯出失敗：'+String(e)}finally{b.disabled=false}});
-$<HTMLInputElement>('project').onchange=e=>{const input=e.target as HTMLInputElement,f=input.files?.[0];input.value='';if(!f)return;return workspaceTask(async()=>{try{const a=await unpackProject(f);for(const s of a.sources)await parseAsync(s);if(a.view){const s=a.sources.find(s=>s.id===a.view!.sourceId)!;validateSelection(a.view,parsed(s),'xy')}for(const p of a.plots){const curves=resolvePlot(p,a.sources);validateMarkers(p,curves);renderPlot(p,curves)}workspace.reset(a.sources,a.plots);sourceManager.resetSelection();plotView=a.plotView;overviewColumns=a.overviewColumns??1;clearViewportTools();clearActiveSource();renderPlots(false);if(a.view){activate(workspace.sources.find(s=>s.id===a.view!.sourceId)!);select.value=a.view.param;if(table){const {sheet,x}=tableChoice(a.view.mode);$<HTMLSelectElement>('sheet').value=String(sheet);selectSheet(sheet);$<HTMLSelectElement>('xcol').value=String(x);select.value=a.view.param}else mode.value=a.view.mode;draw()}refresh();status.textContent='專案完整性驗證通過，已載入'}catch(e){status.textContent='專案載入失敗：'+String(e)}});};
+/** Validate everything against the incoming sources first; only then replace the workspace. */
+async function applyProject(a:RestoredWorkspace){for(const s of a.sources)await parseAsync(s);if(a.view){const s=a.sources.find(s=>s.id===a.view!.sourceId)!;validateSelection(a.view,parsed(s),'xy')}for(const p of a.plots){const curves=resolvePlot(p,a.sources);validateMarkers(p,curves);renderPlot(p,curves)}workspace.reset(a.sources,a.plots);sourceManager.resetSelection();plotView=a.plotView;overviewColumns=a.overviewColumns??1;clearViewportTools();clearActiveSource();renderPlots(false);if(a.view){activate(workspace.sources.find(s=>s.id===a.view!.sourceId)!);select.value=a.view.param;if(table){const {sheet,x}=tableChoice(a.view.mode);$<HTMLSelectElement>('sheet').value=String(sheet);selectSheet(sheet);$<HTMLSelectElement>('xcol').value=String(x);select.value=a.view.param}else mode.value=a.view.mode;draw()}refresh();}
+$<HTMLInputElement>('project').onchange=e=>{const input=e.target as HTMLInputElement,f=input.files?.[0];input.value='';if(!f)return;return workspaceTask(async()=>{try{await applyProject(await unpackProject(f));status.textContent='專案完整性驗證通過，已載入'}catch(e){status.textContent='專案載入失敗：'+String(e)}});};
 $<HTMLInputElement>('legacy').onchange=e=>{
  const input=e.target as HTMLInputElement,f=input.files?.[0];input.value='';if(!f)return;
  return workspaceTask(async()=>{try{
@@ -122,7 +128,7 @@ $('addPlot').onclick=()=>{const p:Plot={id:uid(),title:'圖表 '+(workspace.plot
 
 function attachLegend(chart:HTMLElement,p:Plot){const svg=chart.querySelector('svg'),g=chart.querySelector<SVGGElement>('[data-legend]');if(!svg||!g)return;g.style.cursor='move';g.style.touchAction='none';g.onpointerdown=e=>{e.preventDefault();const matrix=svg.getScreenCTM()?.inverse();if(!matrix)return;const start=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix);const tr=g.transform.baseVal.getItem(0).matrix;const x0=tr.e,y0=tr.f;const W=svg.viewBox.baseVal.width-Number(g.dataset.lw),H=svg.viewBox.baseVal.height-Number(g.dataset.lh);g.setPointerCapture(e.pointerId);g.onpointermove=v=>{const q=new DOMPoint(v.clientX,v.clientY).matrixTransform(matrix);const x=Math.max(0,Math.min(W,x0+q.x-start.x)),y=Math.max(0,Math.min(H,y0+q.y-start.y));g.setAttribute('transform',`translate(${x} ${y})`);p.settings??=defaults();p.settings.legendPosition={x:W?x/W:0,y:H?y/H:0}};g.onpointerup=g.onpointercancel=()=>{g.onpointermove=null;workspace.commit();pruneCache();syncHistory();refreshSourceManager()}};g.ondblclick=()=>{if(p.settings)delete p.settings.legendPosition;renderPlots()}}
 
-function syncHistory(){($<HTMLButtonElement>('undoPlot')).disabled=!workspace.canUndo;($<HTMLButtonElement>('redoPlot')).disabled=!workspace.canRedo}
+function syncHistory(){scheduleAutosave();($<HTMLButtonElement>('undoPlot')).disabled=!workspace.canUndo;($<HTMLButtonElement>('redoPlot')).disabled=!workspace.canRedo}
 function moveHistory(direction:'undo'|'redo'){if(transaction.busy||!(direction==='undo'?workspace.canUndo:workspace.canRedo))return;workspace[direction]();try{reconcileActive();renderPlots(false);refreshAfterSourceChange();status.textContent=direction==='undo'?'已復原工作區操作':'已重做工作區操作'}catch(e){workspace[direction==='undo'?'redo':'undo']();reconcileActive();renderPlots(false);refreshAfterSourceChange();status.textContent=String(e)}}
 $('undoPlot').onclick=()=>moveHistory('undo');
 $('redoPlot').onclick=()=>moveHistory('redo');
@@ -142,5 +148,54 @@ function operationPanel(p:Plot,curves:Curve[]){
 async function exportPng(p:Plot,curves:Curve[]){download(new Blob([await pngBytes(p,curves)],{type:'image/png'}),'rf-chart.png')}
 $('batchExport').onclick=()=>workspaceTask(async()=>{const button=$<HTMLButtonElement>('batchExport');button.disabled=true;try{const format=$<HTMLSelectElement>('batchFormat').value;const width=Number($<HTMLInputElement>('exportWidth').value),dpi=Number($<HTMLInputElement>('exportDpi').value);if(!workspace.plots.length||workspace.plots.length>100)throw Error('請建立 1–100 張圖表');const snapshot=structuredClone(workspace.plots),available=workspace.sources.slice(),files:{name:string;bytes:Uint8Array}[]=[];let total=0;for(const [i,p] of snapshot.entries()){const curves=resolvePlot(p,available);const bytes=format==='png'?await pngBytes(p,curves,width,dpi):new TextEncoder().encode(svgExport(p,curves));total+=bytes.length;if(total>120*1024*1024)throw Error('批次輸出超過容量限制');files.push({name:`chart-${String(i+1).padStart(3,'0')}.${format}`,bytes})}download(new Blob([zipFiles(files)],{type:'application/zip'}),'RF_Studio_Charts.zip');status.textContent=`已匯出 ${files.length} 張圖表`}catch(e){status.textContent='批次匯出失敗：'+String(e)}finally{button.disabled=false}});
 
+// Workspace autosave: manifest + referenced raw sources commit in one IndexedDB transaction.
+function scheduleAutosave(delay=600){if(!autosaveReady)return;clearTimeout(autosaveTimer);autosaveTimer=setTimeout(()=>void autosaveNow(),delay)}
+function autosaveNow():Promise<void>{
+ clearTimeout(autosaveTimer);autosaveTimer=undefined;
+ if(!autosaveReady)return autosaveRun;
+ if(transaction.busy){scheduleAutosave(300);return autosaveRun}
+ let manifest:ReturnType<typeof snapshotManifest>,sources:Source[];
+ try{
+  sources=[...workspace.sources];
+  let view=active&&sources.some(s=>s.id===active)?{sourceId:active,param:select.value,mode:table?tableMode():mode.value}:null;
+  try{manifest=snapshotManifest(sources,workspace.plots,view,plotView,overviewColumns)}catch(e){view=null;manifest=snapshotManifest(sources,workspace.plots,view,plotView,overviewColumns)}
+ }catch(e){autosaveLabel.textContent='工作區自動保存失敗：'+(e as Error).message+'；請匯出專案備份';return autosaveRun}
+ const savedAt=new Date();
+ autosaveRun=autosaveRun.then(()=>saveWorkspaceSnapshot(sources,manifest,savedAt.toISOString())).then(
+  ()=>{autosaveLabel.textContent=`工作區已自動保存 ${savedAt.toLocaleTimeString()}`},
+  e=>{autosaveLabel.textContent='工作區自動保存失敗：'+(e instanceof Error?e.message:String(e))+'；請匯出專案備份'});
+ return autosaveRun;
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&autosaveTimer!==undefined)void autosaveNow()});
+addEventListener('pagehide',()=>{if(autosaveTimer!==undefined)void autosaveNow()});
+$('clearAutosave').onclick=()=>workspaceTask(async()=>{clearTimeout(autosaveTimer);autosaveTimer=undefined;try{await autosaveRun;await clearWorkspaceSnapshot();autosaveReady=false;autosaveLabel.textContent='已清除自動保存的工作區；下次變更時重新開始保存';status.textContent='已清除自動保存的工作區（原始檔清單保留）'}catch(e){status.textContent='清除自動保存失敗：'+String(e)}finally{setTimeout(()=>{autosaveReady=true},0)}});
+/**
+ * Startup restore. The snapshot is read without holding the workspace lock, so a slow or
+ * unavailable IndexedDB never blocks the UI; it is applied only while the workspace is still
+ * the untouched startup state, never over work the user has already started.
+ */
+async function restoreLastWorkspace(){
+ const pristine=()=>!workspace.sources.length&&!workspace.plots.length&&!workspace.canUndo&&!workspace.canRedo;
+ let stored:Awaited<ReturnType<typeof readWorkspaceSnapshot>>;
+ try{stored=await readWorkspaceSnapshot()}catch(e){autosaveLabel.textContent='此環境無法使用瀏覽器儲存，請匯出專案備份';return}
+ if(!stored){autosaveLabel.textContent='工作區會自動保存在此瀏覽器';return}
+ const saved=stored;
+ if(!pristine()||transaction.busy){autosaveLabel.textContent='已有新的工作，未恢復上次工作區；下一次變更會覆蓋自動保存';return}
+ await workspaceTask(async()=>{
+  if(!pristine()){autosaveLabel.textContent='已有新的工作，未恢復上次工作區；下一次變更會覆蓋自動保存';return}
+  try{
+   const a=await restoreSnapshot(saved.manifest,id=>saved.bytes.get(id));
+   await applyProject(a);
+   const when=new Date(saved.savedAt);
+   status.textContent=`已恢復上次工作區（${a.sources.length} 個來源、${a.plots.length} 張圖表；保存於 ${isNaN(when.getTime())?saved.savedAt:when.toLocaleString()}）`;
+   autosaveLabel.textContent='工作區會自動保存在此瀏覽器';
+  }catch(e){
+   status.textContent='上次工作區無法恢復：'+(e instanceof Error?e.message:String(e))+'。原始檔仍可從「列出已存原始檔」讀取；下一次變更會覆蓋自動保存。';
+   autosaveLabel.textContent='自動保存的工作區無法恢復';
+  }
+ });
+}
+
 initWorkspaceShell();
 renderPlots(false);
+void restoreLastWorkspace().finally(()=>{autosaveReady=true;if(!workspace.sources.length&&!workspace.plots.length)return;scheduleAutosave()});

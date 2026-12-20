@@ -1,4 +1,8 @@
-# RF Studio R2 — Alpha 0.30
+# RF Studio R2 — Alpha 0.31
+
+直接開啟 `release/RF_Studio_R2_M1_preview.html`。本版新增工作區自動保存：圖表、曲線、衍生曲線、標記、版面與來源會保存在此瀏覽器，重新開啟時自動恢復。原始檔與工作區快照在同一個 IndexedDB 交易提交，恢復時逐檔驗證 SHA-256。Undo/Redo 歷史不保存；要搬到其他電腦或長期備份，仍請匯出專案。說明與限制見 `docs/quality-alpha31.md`。
+
+# RF Studio R2 — Alpha 0.30（歷史紀錄）
 
 直接開啟 `release/RF_Studio_R2_M1_preview.html`。本版修正 RF 相位衍生曲線跨 ±180° 的加減，以及 JSON 專案下載後超限無法開啟的問題。大型工作區請以二進位專案備份。原始資料與既有專案格式保留。
 

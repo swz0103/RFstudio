@@ -91,7 +91,7 @@ async function main() {
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       await page.goto(url);
-      assert.match(await page.locator('.version').textContent(), /Alpha 0\.30/);
+      assert.equal(await page.locator('.version').textContent(), 'R2 · Alpha 0.' + require('../../package.json').version.split('.').at(-1));
       await verify(page);
       assert.deepEqual(errors, []);
       await page.close();
