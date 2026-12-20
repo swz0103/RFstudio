@@ -394,6 +394,26 @@ with sync_playwright() as pw:
    expected=lo[k] if i%2==0 else lo[k]+(hi[k]-lo[k])*(x-lo[0])/(hi[0]-lo[0])
    assert a==measured[i+4][k] and abs(b-expected)<1e-12 and abs(delta-(a-expected))<1e-12
    assert failed==int(abs(a-expected)>0.02) and flag==1+i%2
+ spec=dif.get_by_label('分頻段容差規則')
+ spec.fill('1,75,78,-0.01,0.03\n1,78,79,-0.02,0.02')
+ dif.get_by_role('button',name='預覽跨表差值').click()
+ assert '不可重疊' in dif.inner_text()
+ spec.fill('1,75,78,-0.01,0.03\n2,78,82,-0.025,0.012')
+ dif.get_by_role('button',name='預覽跨表差值').click()
+ assert dif.locator('svg').count()==2
+ with page.expect_download() as e:dif.get_by_role('button',name='下載跨表差值 CSV').click()
+ custom=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))[1:]
+ assert len(custom)==121
+ expected_runs=[]
+ for pair,offset in [(1,1),(2,8)]:
+  for r in custom:
+   x=float(r[0]);v=float(r[offset+2])
+   lo,hi=(-.01,.03) if pair==1 and x<=78 else (-.025,.012) if pair==2 and x>=78 else (-.02,.02)
+   assert list(map(float,r[offset+4:offset+7]))==[int(v<lo or v>hi),lo,hi]
+   if v<lo or v>hi:expected_runs.append([pair,x,x,1,lo,hi,1 if v>hi else -1,x,v])
+ with page.expect_download() as e:dif.get_by_role('button',name='下載超限區段 CSV').click()
+ runs=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))[1:]
+ assert [[float(r[0]),*map(float,r[3:11])] for r in runs]==expected_runs
  browser.close()
  print('Curve mask browser: exact classified spans and margin worksheet PASS')
 

@@ -76,26 +76,51 @@ export function worksheetDifference(a:DatasetView,b:DatasetView,ax:number,ay:num
 
 /** Pair Y columns in worksheet order. Retain every shared-range A sample,
  * including gaps. Only consecutive comparable points can form a run. */
-export function differenceBands(a:DatasetView,b:DatasetView,ax:number,ys:number[],bx:number,zs:number[],grid:'linear'|'exact',limit:number){
+export function differenceBands(a:DatasetView,b:DatasetView,ax:number,ys:number[],bx:number,zs:number[],grid:'linear'|'exact',limit:number,spec=''){
  if(ys.length!==zs.length||!ys.length||ys.length>8||new Set(ys).size!==ys.length||new Set(zs).size!==zs.length)throw Error('兩表請各選相同數量的 Y 欄（1 至 8 欄）');
  if(!Number.isFinite(limit)||limit<0)throw Error('請輸入非負的絕對容差');
- if(a.rows.length*(1+ys.length*5)>2000000)throw Error('請減少配對欄數或取樣點');
+ type Rule={pair:number;start:number;end:number;low:number;high:number};
+ const rules:Rule[]=spec.trim()?spec.trim().split(/\r?\n/).map(line=>{
+  const parts=line.split(',').map(t=>t.trim()),[pair,start,end,low,high]=parts.map(Number);
+  if(parts.length!==5||parts.includes('')||!parts.every(s=>Number.isFinite(Number(s)))||!Number.isInteger(pair)||pair<1||pair>ys.length||start>end||low>high)throw Error('請依序輸入配對編號、起點、終點、下限、上限');
+  return {pair,start,end,low,high};
+ }):[];
+ if(rules.length>128)throw Error('最多 128 條頻段規則');
+ if(a.rows.length*(1+ys.length*(rules.length?7:5))>2000000)throw Error('請減少配對欄數或取樣點');
  const pairs=ys.map((y,i)=>{
   const q=worksheetDifference(a,b,ax,y,bx,zs[i],grid);
-  const runs:{start:number;end:number;peakX:number;peak:number;count:number}[]=[];
+  const list=rules.filter(r=>r.pair===i+1).sort((l,r)=>l.start-r.start);
+  if(list.some((v,j)=>j>0&&v.start<=list[j-1].end))throw Error('同一配對的頻段不可重疊（含端點）');
+  const fallback={pair:i+1,start:-Infinity,end:Infinity,low:-limit,high:limit};
+  const used=new Set<Rule>();
+  let cursor=0;
+  const bounds=q.rows.map(row=>{
+   const x=row[0]!;
+   while(cursor<list.length&&x>list[cursor].end)cursor++;
+   const rule=cursor<list.length&&x>=list[cursor].start?list[cursor]:fallback;
+   used.add(rule);return rule;
+  });
+  if(list.some(r=>!used.has(r)))throw Error('有頻段未涵蓋任何可用 X 頻點');
+  const runs:{start:number;end:number;peakX:number;peak:number;count:number;low:number;high:number;side:number;excess:number}[]=[];
   let active:typeof runs[number]|undefined,failed=0;
-  for(const row of q.rows){
-   const x=row[0]!,delta=row[3];
-   if(delta===null||Math.abs(delta)<=limit){active=undefined;continue;}
-   if(!active){active={start:x,end:x,peakX:x,peak:delta,count:0};runs.push(active);}
+  for(let k=0;k<q.rows.length;k++){
+   const {low,high}=bounds[k],x=q.rows[k][0]!,delta=q.rows[k][3];
+   if(delta===null||delta>=low&&delta<=high){active=undefined;continue;}
+   const side=delta>high?1:-1,excess=side===1?delta-high:low-delta;
+   if(!active||bounds[k]!==bounds[k-1]||active.side!==side){
+    active={start:x,end:x,peakX:x,peak:delta,count:0,low,high,side,excess};runs.push(active);
+   }
    active.end=x;active.count++;failed++;
-   if(Math.abs(delta)>Math.abs(active.peak)){active.peakX=x;active.peak=delta;}
+   if(excess>active.excess){active.peakX=x;active.peak=delta;active.excess=excess;}
   }
-  return {...q,runs,failed,name:a.columns[y]+' / '+b.columns[zs[i]],verdict:failed?'FAIL':q.missing?'PARTIAL':'PASS'};
+  return {...q,runs,bounds,failed,name:a.columns[y]+' / '+b.columns[zs[i]],verdict:failed?'FAIL':q.missing?'PARTIAL':'PASS'};
  });
- const columns=[a.columns[ax],...pairs.flatMap((q,j)=>[...q.columns.slice(1),'超限 (容差 '+limit+')'].map(c=>'配對 '+(j+1)+' '+c))];
+ const columns=[a.columns[ax],...pairs.flatMap((q,j)=>[...q.columns.slice(1),...rules.length?['超限','下限','上限']:['超限 (容差 '+limit+')']].map(c=>'配對 '+(j+1)+' '+c))];
  const rows=pairs[0].rows.map((r,k)=>[r[0],...pairs.flatMap(q=>{
-  const row=q.rows[k],v=row[3];return [...row.slice(1),v===null?null:Number(Math.abs(v)>limit)];
+  const row=q.rows[k],v=row[3],{low,high}=q.bounds[k];
+  return [...row.slice(1),v===null?null:Number(v<low||v>high),...rules.length?[low,high]:[]];
  })]);
- return {columns,rows,pairs,missing:rows.reduce((n,r)=>n+r.filter(x=>x===null).length,0)};
+ const intervals={columns:['配對編號','A 欄號','B 欄號','起點','終點','超限點數','下限','上限','方向 (-1低 1高)','最大超限 X','差值','超出量'],missing:0,
+  rows:pairs.flatMap((p,i)=>p.runs.map(v=>[i+1,ys[i]+1,zs[i]+1,v.start,v.end,v.count,v.low,v.high,v.side,v.peakX,v.peak,v.excess]))};
+ return {columns,rows,pairs,intervals,missing:rows.reduce((n,r)=>n+r.filter(x=>x===null).length,0)};
 }
