@@ -96,7 +96,7 @@ export function initCalibrationSteps(pick:PickSource){
     bar.append(node('strong','校正線數量（含直通）'),minus,node('b',count.value),plus);
     const lines=grid('cal-lines');
     for(let i=0;i<16;i++)if(!byId('mtrlSourceField'+i).hidden){
-     slot(lines,'mtrlSource'+i,i?'傳輸線 '+i:'直通','S2P');field(lines,'mtrlLength'+i,'長度 (mm)');
+     slot(lines,'mtrlSource'+i,i?'傳輸線 '+i:'直通','S2P');
     }
     const rest=grid();slot(rest,'mtrlR1','反射 · 埠 1','S1P');slot(rest,'mtrlR2','反射 · 埠 2','S1P');slot(rest,'mtrlDut','待測件','S2P');
    }else{
@@ -118,7 +118,13 @@ export function initCalibrationSteps(pick:PickSource){
    }
    if(!multi)choices(view,'trlSolver','求解方式');
    const dimensions=grid();
-   if(multi)field(dimensions,'mtrlOffset','反射偏移 (mm)');
+   if(multi){
+    view.insertBefore(node('p','依實際量測標準件輸入各線長度，不從檔名推定。','cal-copy'),dimensions);
+    for(let i=0;i<16;i++)if(!byId('mtrlSourceField'+i).hidden){
+     field(dimensions,'mtrlLength'+i,(i?'傳輸線 '+i:'直通')+' 長度 (mm)');
+    }
+    field(dimensions,'mtrlOffset','反射偏移 (mm)');
+   }
    else{
     field(dimensions,'trlThruM','直通長度 (mm)');field(dimensions,'trlLineM','傳輸線長度 (mm)');
     field(dimensions,'trlFitTolerance','標準件最大 |ΔS|');
