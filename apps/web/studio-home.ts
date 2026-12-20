@@ -1,3 +1,4 @@
+import {initCalibrationSteps} from "./calibration-steps";
 /** Workspace chrome only. The existing data, project and solver handlers
  * remain the single owners of their respective actions. */
 export function initStudioHome(root:HTMLElement){
@@ -188,9 +189,10 @@ export function initStudioHome(root:HTMLElement){
  }
  const redraw=()=>refreshFields.forEach(refresh=>refresh());
  setup.addEventListener('change',redraw);
+ const showSteps=initCalibrationSteps(pick);
  let selected=0;
  const choose=(index:number)=>{
-  selected=index;redraw();
+  selected=index;redraw();showSteps(index);
   const def=tools[index],empty=!net.options.length,focus=def&&target(def[1]);
   analysis.classList.toggle('focused-solt',index===1);
   const hint=empty&&(!def||!!def[2]);

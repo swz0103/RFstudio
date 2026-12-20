@@ -15,6 +15,7 @@ with sync_playwright() as pw:
     page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
     page.get_by_role('link',name='RF 分析',exact=True).click()
     page.locator('.analysis-launch [data-tool="5"]').click()
+    page.locator('.guided .cal-switch').click()
     source=page.locator('#kitSource')
     ids=source.locator('option').evaluate_all('(items)=>items.map(o=>o.value).filter(Boolean)')
     source.select_option(ids[0]);assert page.locator('#kitMin').input_value()=='1'

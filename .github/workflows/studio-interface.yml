@@ -2,7 +2,7 @@ name: RF Studio interface
 on:
   pull_request:
     branches: [refactor/scientific-plotting]
-    paths: ['tests/reference_indirect_switch_terms.py','apps/web/calibration-steps.ts','apps/web/calibration-steps.css','apps/web/studio-home.ts','apps/web/workspace-shell.ts','apps/web/index.html','apps/web/workspace.css','tests/e2e/studio_home.py','.github/workflows/studio-interface.yml']
+    paths: ['tests/e2e/calibration_steps.py','tests/reference_indirect_switch_terms.py','apps/web/calibration-steps.ts','apps/web/calibration-steps.css','apps/web/studio-home.ts','apps/web/workspace-shell.ts','apps/web/index.html','apps/web/workspace.css','tests/e2e/studio_home.py','.github/workflows/studio-interface.yml']
 permissions:
   contents: read
 jobs:
@@ -22,6 +22,12 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - run: sudo apt-get install -y fonts-noto-cjk
       - run: python tests/e2e/studio_home.py
+      - name: Exercise measured multi-line calibration after navigation changes
+        run: |
+          python -m pip install -r tools/requirements-calibration.txt
+          export RF_CHROMIUM="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          python tests/reference_indirect_switch_terms.py
+      - run: python tests/e2e/calibration_steps.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -29,8 +35,3 @@ jobs:
           path: |
             release/studio-interface/
             release/RF_Studio_R2_M1_preview.html
-      - name: Exercise measured multi-line calibration after navigation changes
-        run: |
-          python -m pip install -r tools/requirements-calibration.txt
-          export RF_CHROMIUM="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
-          python tests/reference_indirect_switch_terms.py
