@@ -324,6 +324,7 @@ with sync_playwright() as pw:
  out=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))[1:]
  assert len(out)==201
  import bisect
+ measured=[list(map(float,r[:4])) for r in measured]
  knots=[r[0] for r in measured]
  for i,row in enumerate(out):
   x,y,z=map(float,row);assert abs(x-(knots[0]+(knots[-1]-knots[0])*i/200))<1e-11
