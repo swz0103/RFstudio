@@ -5,8 +5,10 @@ export function plotInspector(card:HTMLElement, single:boolean){
   const inspector=document.createElement('aside');inspector.className='plot-inspector';inspector.setAttribute('aria-label','圖表屬性設定');
   const title=document.createElement('h4');title.textContent='圖表屬性';inspector.append(title);
   const section=(label:string,...children:HTMLElement[])=>{
-    const group=document.createElement('section');group.className='inspector-section';
-    const heading=document.createElement('h4');heading.textContent=label;group.append(heading,...children);inspector.append(group);
+    const group=document.createElement('details');group.className='inspector-section';
+    const heading=document.createElement('summary');heading.textContent=label;group.append(heading,...children);inspector.append(group);
+    group.addEventListener('focusin',()=>{group.open=true;});
+    return group;
   };
   card.append(chart,inspector);
   return {chart,inspector,section};
