@@ -49,5 +49,22 @@ console.log(JSON.stringify({exact_subset_original_DUT_points:partial.length,max_
  const partialReview=trlBandReview(clipped.errorRows,'',1e-8)[0];
  assert.equal(partialReview.verdict,'PARTIAL');assert.equal(partialReview.invalid[0].count,2);assert.equal(partialReview.invalid.length,1);
  assert.throws(()=>trlBandReview(full.errorRows,'1,0',1e-8));
+ const {verifyTrlBatch}=require('../build/packages/project/trl-export');
+ const entry={input:captured,rows:auto,reference:external,plane:'Same thru midpoint for numerical comparison'};
+ const batch=verifyTrlBatch([entry],line,1e-8,'exact','');
+ assert.ok(batch.accepted&&!batch.physicalQualification);
+ assert.equal(batch.devices[0].valid,x.length);
+ assert.equal(batch.devices[0].bands[0].peak.error,full.maxError);
+ const sliced={...external,freqHz:external.freqHz.slice(2),mask:external.mask.slice(8),data:external.data.slice(16)};
+ const overlap=verifyTrlBatch([{...entry,reference:sliced}],line,1e-8,'exact-overlap','');
+ assert.equal(overlap.devices[0].verdict,'PARTIAL');assert.equal(overlap.devices[0].valid,x.length-2);
+ assert.equal(verifyTrlBatch([{...entry,reference:sliced}],line,1e-8,'exact','').devices[0].verdict,'REJECTED');
+ // Negative controls only: a measured standard cannot be a DUT reference.
+ const invalid={...entry,input:{...captured,dut:input.line},reference:input.dut};
+ const mixed=verifyTrlBatch([entry,invalid],line,1e-8,'exact','');
+ assert.deepEqual(mixed.devices.map(d=>d.verdict),['PASS','REJECTED']);
+ assert.throws(()=>verifyTrlBatch([entry,entry],line,1e-8,'exact',''));
+ assert.throws(()=>verifyTrlBatch([entry],line,.011,'exact',''));
+ console.log('TRL_BATCH_GRID '+JSON.stringify({total:x.length,exact:batch.devices[0].valid,overlap:overlap.devices[0].valid,peak:full.maxError}));
  console.log('TRL_BAND_REVIEW '+JSON.stringify(reviewed));
 }

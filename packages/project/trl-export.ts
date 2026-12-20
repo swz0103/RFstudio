@@ -1,3 +1,4 @@
+import {trlBandReview} from "./residual-bands";
 import type {Network,NetworkView} from '../model/network';
 import {trlBandIndices,type TrlSweepInput,type TrlSweepRow} from '../calibration/trl-sweep';
 import type {MultilineDutSweepInput,MultilineDutRow} from '../calibration/trl-multiline-sweep';
@@ -105,4 +106,26 @@ export function multilineVerificationCsv(input:MultilineDutSweepInput,rows:reado
  const compared:CalibrationComparisonRow[]=rows.map(q=>{if(q.status==='invalid')return q;try{return {index:q.index,frequencyHz:q.frequencyHz,status:'ok',corrected:renormalizeRealScattering(q.calibrated,ref.naturalOhms,ref.targetOhms).value};}catch(e){return {index:q.index,frequencyHz:q.frequencyHz,status:'invalid',diagnostic:e instanceof Error?e.message:String(e)};}});
  const provenance=JSON.stringify({algorithm:'research-shortest-anchor-wave-v1',qualification:'UNQUALIFIED',calibrationSources:standards.map(n=>n.sourceId),lengthsM:input.lines.map(l=>l.lengthM),dut:input.dut.sourceId,reference:reference.sourceId,outputPlane:input.outputPlane,reflectOffsetM:input.reflectOffsetM,expectedReflectPhaseRad:input.expectedReflectPhaseRad,phaseVelocityMin:input.phaseVelocityMin,phaseVelocityMax:input.phaseVelocityMax,isolation:input.isolation,switchState:t.kind,naturalOhms:ref.naturalOhms,targetOhms:ref.targetOhms,referenceEvidence:ref.evidence,planeEvidence:planeEvidence.trim()});
  return calibrationVerificationCsv(input.dut.sourceId,compared,reference,ref.targetOhms,tolerance,provenance,gridPolicy);
+}
+
+/** References are consumed only after all DUT corrections have finished.
+ * Preserve rejected rows alongside successful numerical comparisons. */
+export function verifyTrlBatch(entries:readonly {input:TrlSweepInput;rows:readonly TrlSweepRow[];reference?:NetworkView|undefined;plane:string}[],line:MultilineRealReference,tolerance:number,grid:'exact'|'exact-overlap',ranges:string){
+ if(!entries.length||entries.length>16||entries.reduce((n,e)=>n+e.rows.length,0)>200000)throw Error('批次超出容量');
+ if(!Number.isFinite(tolerance)||tolerance<=0||tolerance>0.01)throw Error('請輸入大於 0 且不超過 0.01 的容差');
+ const ids=new Set(entries.map(e=>e.input.dut.sourceId));
+ if(ids.size!==entries.length)throw Error('批次 DUT 不可重複');
+ const devices=entries.map(({input,rows,reference,plane})=>{
+  const info={dut:input.dut.sourceId,reference:reference?.sourceId??null,plane:plane.trim(),points:rows.length,
+   outputPlane:input.outputPlane,thru:input.thru.sourceId,line:input.line.sourceId,reflects:[input.reflect1.sourceId,input.reflect2.sourceId]};
+  try{
+   if(!reference)throw Error('缺少參考 S2P');
+   if(ids.has(reference.sourceId))throw Error('不可把批次 DUT 當成參考');
+   if(entries.some(e=>e.input!==input&&e.reference?.sourceId===reference.sourceId))throw Error('不同 DUT 不可重複使用參考檔');
+   const q=trlVerificationCsv(input,rows,reference,line,tolerance,plane,grid);
+   return {...info,verdict:q.accepted?'PASS':q.overlapAccepted?'PARTIAL':'FAIL',compared:q.compared,valid:q.valid,failed:q.valid-q.passed,maxError:q.maxError,
+    bands:trlBandReview(q.errorRows,ranges,tolerance),reason:null};
+  }catch(e){return {...info,verdict:'REJECTED',compared:null,valid:null,failed:null,maxError:null,bands:[],reason:e instanceof Error?e.message:String(e)};}
+ });
+ return {version:1,physicalQualification:false,line,tolerance,grid,ranges,devices,accepted:devices.every(d=>d.verdict==='PASS')};
 }
