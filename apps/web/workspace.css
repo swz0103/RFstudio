@@ -345,3 +345,41 @@ svg[tabindex="0"]:focus-visible{outline:2px solid var(--blue);outline-offset:2px
  .setup-mode{flex:1 1 145px}
  .setup-mode button{font-size:12px;padding:6px}
 }
+#rfVisioPanel:not(.show-all)>:not(.studio-ribbon,.drawing-feedback,.drawing-palette,[data-canvas]),
+#rfVisioPanel:not(.show-all) .studio-ribbon :is(select,[data-add]),#rfVisioPanel.show-all .drawing-palette{display:none}
+.drawing-palette{display:flex;flex-wrap:wrap;gap:6px;padding:10px 0 14px;border-top:1px solid var(--line)}
+.drawing-palette button{border:none;background:#f2f6fa;display:inline-flex;align-items:center;gap:7px;font-size:13px;color:#183b54}
+.drawing-palette button:hover{background:#d8f3ee;color:#0a6054}
+#workspace .drawing-palette svg{color:#157e72;stroke-width:1.5}
+.extra-symbols{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:18px}
+#rfVisioPanel [data-canvas]{border:1px solid #d4dee8!important}
+#workspace .analysis-launch:not(.expanded) [data-tool]:is([data-tool="4"],[data-tool="7"],[data-tool="8"],[data-tool="9"],[data-tool="10"],[data-tool="-1"]):not([aria-pressed=true]){display:none}
+#workspace .focused-solt:not(.show-verification) .solt-extra,#workspace .rf-analysis:not(.focused-solt) .show-advanced,
+#workspace .focused-solt .solt-setup button:disabled:not(#soltCalculate):not(.setup-file button,.setup-mode button){display:none}
+#workspace .focused-solt .solt-setup{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));padding:18px 0;gap:16px 10px}
+#workspace .focused-solt .setup-mode{background:#f2f6fa;border-radius:10px;padding:10px}
+#workspace .focused-solt .setup-mode button{flex:1;font-size:12px;padding:7px 4px}
+#workspace .focused-solt .setup-mode button:not([aria-pressed=true]){background:white;border:1px solid #cfdeeb}
+.show-advanced{margin:10px 0;color:#1c5877}
+.project-jump{display:none}
+#workspace:not(.studio-start,.analysis-mode,.visio-mode,.workstation-mode){display:flex;flex-direction:column}
+#workspace:not(.studio-start,.analysis-mode,.visio-mode,.workstation-mode) #dataTools{display:contents}
+#workspace:not(.studio-start,.analysis-mode,.visio-mode,.workstation-mode) #dataTools>.tool-group{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:13px 15px;background:#fff;border:1px solid var(--line);border-radius:14px;margin-bottom:14px}
+#workspace:not(.studio-start,.analysis-mode,.visio-mode,.workstation-mode) #dataTools .project-jump{display:inline-flex;align-items:center}
+#workspace:not(.studio-start,.analysis-mode,.visio-mode,.workstation-mode) #dataTools .project-tools{order:1}
+#workspace:not(.studio-start,.analysis-mode,.visio-mode,.workstation-mode) #sourceManager{order:2}
+#workspace:not(.studio-start,.analysis-mode,.visio-mode,.workstation-mode) #plotWorkspace{order:3}
+#workspace:not(.studio-start,.analysis-mode,.visio-mode,.workstation-mode) #status{order:4}
+#workspace:not(.studio-start) .source-row:has(#current option:only-child) :is(#current,[for=current]){display:none}
+#workspace .tool-group .source-row{min-width:0}
+#workspace .tool-group .source-row select{min-width:0}
+#rfVisioPanel,#rfAnalysisPanel{scroll-margin-top:calc(var(--head-height) + 22px)}
+@media(max-width:600px){
+ #rfVisioPanel,#rfAnalysisPanel,#dataTools,#previewPanel,#plotWorkspace{scroll-margin-top:calc(var(--head-height) + 95px)}
+ .drawing-palette{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+ .drawing-palette button{font-size:12px;justify-content:center;padding:5px 2px;gap:4px}
+ #workspace .focused-solt .solt-setup{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ #workspace .focused-solt .setup-mode{padding:5px}
+ #workspace .focused-solt .setup-mode button{font-size:11px;white-space:normal;padding-inline:2px}
+ #workspace #dataTools .tool-row{flex-wrap:wrap}
+}

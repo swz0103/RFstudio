@@ -21,6 +21,7 @@ function metadata(png){
   await page.goto(pathToFileURL(process.env.RF_HTML||path.resolve(__dirname,'../../release/RF_Studio_R2_M1_preview.html')).href);
   await page.locator('a[href="#rfVisioPanel"]').click();
   const panel=page.locator('#rfVisioPanel');
+  await panel.locator('.drawing-tools').click();
   await panel.locator('[data-add]').click();
   await panel.locator('[data-pngwidth]').fill('1200');
   await panel.locator('[data-pngdpi]').fill('300');

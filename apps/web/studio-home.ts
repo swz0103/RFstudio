@@ -68,6 +68,35 @@ export function initStudioHome(root:HTMLElement){
  feedback.classList.add('drawing-feedback');
  editor.prepend(ribbon,feedback,canvas);
  get('status').before(editor);
+ const component=editor.querySelector<HTMLSelectElement>('select[aria-label="RF 元件"]')!;
+ const insert=editor.querySelector<HTMLButtonElement>('[data-add]')!;
+ const toggleTools=button('進階工具',()=>{
+  const on=editor.classList.toggle('show-all');
+  toggleTools.setAttribute('aria-expanded',String(on));toggleTools.textContent=on?'精簡模式':'進階工具';
+ });
+ toggleTools.className='drawing-tools';toggleTools.setAttribute('aria-expanded','false');ribbon.append(toggleTools);
+ const palette=document.createElement('div');palette.className='drawing-palette';
+ const names:Record<string,string>={amplifier:'放大器',attenuator:'衰減器',filter:'濾波器',coupler:'耦合器',splitter:'功分器',mixer:'混頻器',switch:'開關',vna:'網路分析儀',source:'訊號源',load:'負載'};
+ const glyphs:Record<string,string>={
+  amplifier:'M1 12H5M5 4V20L20 12Z M20 12H23',
+  filter:'M1 12H4M4 5H20V19H4Z M20 12H23M7 12C9 4 15 20 17 12',
+  splitter:'M1 12H7M7 5H17V19H7Z M7 12H11L17 7H23M11 12L17 17H23',
+  mixer:'M1 12H4M20 12H23M12 20V23M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M7 7L17 17M7 17L17 7',
+  source:'M20 12H23M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M7 12C9 4 15 20 17 12',
+  load:'M1 12H5M5 6H19V18H5Z M19 12H23'
+ };
+ for(const o of Array.from(component.options))if(names[o.value])o.text=names[o.value];
+ const more=document.createElement('dialog');more.className='source-picker';more.setAttribute('aria-label','插入元件');
+ const other=document.createElement('div');other.className='extra-symbols';
+ more.append(other,button('取消',()=>more.close()));root.append(more);
+ for(const o of Array.from(component.options)){
+  const b=button(o.text,()=>{if(more.open)more.close();component.value=o.value;insert.click();});
+  b.title='插入'+o.text;b.dataset.symbol=o.value;
+  if(glyphs[o.value]){
+   const symbol=icon('draw');symbol.firstElementChild!.setAttribute('d',glyphs[o.value]);b.prepend(symbol);palette.append(b);
+  }else other.append(b);
+ }
+ palette.append(button('其他元件',()=>more.showModal()));ribbon.after(palette);
  // Put the preview before the source inspector on both phone and desktop.
  get('sourceManager').before(get('previewPanel'));
  const caption=intro.querySelector('h2')!;
@@ -111,6 +140,17 @@ export function initStudioHome(root:HTMLElement){
   };
   filter.oninput=render;render();dialog.showModal();filter.focus();
  }
+ const advanced=button('驗證與批次處理',()=>{
+  const on=analysis.classList.toggle('show-verification');
+  advanced.setAttribute('aria-expanded',String(on));advanced.textContent=on?'收合進階功能':'驗證與批次處理';
+ });
+ advanced.className='show-advanced';advanced.setAttribute('aria-expanded','false');
+ const soltSection=setup.parentElement!;
+ for(const el of Array.from(soltSection.children)){
+  if(el===setup||el.matches('h3,#soltStatus,#soltPreview,#soltDataKitPanel')||el===setup.previousElementSibling)continue;
+  el.classList.add('solt-extra');
+ }
+ get('soltStatus').after(advanced);
  const refreshFields:(()=>void)[]=[];
  setup.classList.add('solt-setup');
  for(const s of Array.from(setup.querySelectorAll('select'))){
@@ -159,12 +199,17 @@ export function initStudioHome(root:HTMLElement){
    const network=index===0&&(el===focus||el.matches('.analysis-fields,#analysisMeta')||el.contains(get('analysisRenormZ'))||el.contains(get('analysisStability')));
    el.classList.toggle('studio-off',hint||!!def&&!network&&el!==focus);
   });
-  for(const el of Array.from(launch.querySelectorAll('button')))el.setAttribute('aria-pressed',String(Number(el.dataset.tool)===index));
+  for(const el of Array.from(launch.querySelectorAll('button[data-tool]')))el.setAttribute('aria-pressed',String(Number(el.dataset.tool)===index));
  };
  for(const [i,t] of tools.entries()){
   if(!target(t[1]))continue;
   const b=button(t[0],()=>choose(i));b.dataset.tool=String(i);launch.append(b);
  }
+ const moreTools=button('更多分析',()=>{
+  const on=launch.classList.toggle('expanded');
+  moreTools.textContent=on?'收合工具':'更多分析';moreTools.setAttribute('aria-expanded',String(on));
+ });
+ moreTools.setAttribute('aria-expanded','false');launch.append(moreTools);
  const all=button('展開全部',()=>choose(-1));all.dataset.tool='-1';launch.append(all);
  analysis.querySelector('.panel-head')!.after(launch,notice);
  function task(key:keyof typeof paths,name:string,sub:string,fn:()=>void){
@@ -180,6 +225,9 @@ export function initStudioHome(root:HTMLElement){
  get('saved').textContent='已存原始檔';get('saveBinary').textContent='儲存專案';get('saveProject').textContent='匯出 JSON';
  open.classList.add('project-open');
  const sync=()=>{root.classList.toggle('studio-start',!current.options.length&&!get('plots').querySelector('.plot-card'));choose(selected);};
+ const projectJump=button('專案管理',()=>{
+  const el=get('saveBinary');el.focus({preventScroll:true});el.scrollIntoView({block:'center'});
+ });projectJump.className='project-jump';get('demo').after(projectJump);
  const watch=new MutationObserver(sync);
  for(const node of [current,net,get('plots')])watch.observe(node,{childList:true});
  sync();
