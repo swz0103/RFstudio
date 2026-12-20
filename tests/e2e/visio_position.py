@@ -270,6 +270,9 @@ with sync_playwright() as pw:
  limit=panel.get_by_label('最大路徑增長百分比')
  limit.fill('-1');panel.locator('#visioPairPreview').click()
  assert panel.locator('#visioPairApply').is_disabled() and save()==start_multi
+ limit.fill('0');panel.locator('#visioPairPreview').click()
+ assert panel.locator('[data-batch-preview]').count()==0
+ assert panel.locator('#visioPairApply').is_disabled() and save()==start_multi
  limit.fill('100000')
  checks.nth(1).uncheck();panel.locator('#visioPairPreview').click()
  assert panel.locator('[data-batch-preview]').count()==1 and save()==start_multi
