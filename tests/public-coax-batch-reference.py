@@ -86,7 +86,10 @@ with tempfile.TemporaryDirectory() as tmp:
  with sync_playwright() as pw:
   browser=pw.chromium.launch(args=['--no-sandbox']);page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
   page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri());page.locator('#file').set_input_files(paths);page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
-  page.get_by_role('link',name='RF 分析',exact=True).click();page.locator('#soltReflectMode').select_option('separate');page.locator('#soltStandardMode').select_option('known');page.locator('#soltIsolationMode').select_option('explicit-zero')
+  page.get_by_role('link',name='RF 分析',exact=True).click()
+  if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
+  page.locator('.analysis-launch [data-tool="-1"]').click()
+  page.locator('#soltReflectMode').select_option('separate');page.locator('#soltStandardMode').select_option('known');page.locator('#soltIsolationMode').select_option('explicit-zero')
   for role in ['Short','Load','Open']:
    for port in [1,2]:
     page.locator('#soltKnown'+role+'P'+str(port)).select_option(ids['Known'+role]);name='Measured'+role+'P'+str(port);page.locator('#solt'+name).select_option(ids[name])
@@ -184,6 +187,8 @@ with tempfile.TemporaryDirectory() as tmp:
   derived=rf.Network(str(derived_path));np.testing.assert_array_equal(derived.f,freq);np.testing.assert_array_equal(derived.s,duts[0][low])
   assert hashlib.sha256(derived_path.read_bytes()).hexdigest()==derived_id and ids['Dut'] in derived_path.read_text()
   page.get_by_role('link',name='RF 分析',exact=True).click()
+  if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
+  page.locator('.analysis-launch [data-tool="-1"]').click()
   with page.expect_download() as dl:page.locator('#soltS2p').click()
   subset_path=Path(tmp)/'exact-subset-corrected.s2p';dl.value.save_as(subset_path);subset=rf.Network(str(subset_path))
   subset_ref=np.array([wave_correct(duts[0][i],terms[i]) for i in np.flatnonzero(low)])

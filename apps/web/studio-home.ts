@@ -199,7 +199,7 @@ export function initStudioHome(root:HTMLElement){
    const network=index===0&&(el===focus||el.matches('.analysis-fields,#analysisMeta')||el.contains(get('analysisRenormZ'))||el.contains(get('analysisStability')));
    el.classList.toggle('studio-off',hint||!!def&&!network&&el!==focus);
   });
-  for(const el of Array.from(launch.querySelectorAll('button[data-tool]')))el.setAttribute('aria-pressed',String(Number(el.dataset.tool)===index));
+  for(const el of Array.from(launch.querySelectorAll<HTMLButtonElement>('button[data-tool]')))el.setAttribute('aria-pressed',String(Number(el.dataset.tool)===index));
  };
  for(const [i,t] of tools.entries()){
   if(!target(t[1]))continue;
@@ -209,7 +209,7 @@ export function initStudioHome(root:HTMLElement){
   const on=launch.classList.toggle('expanded');
   moreTools.textContent=on?'收合工具':'更多分析';moreTools.setAttribute('aria-expanded',String(on));
  });
- moreTools.setAttribute('aria-expanded','false');launch.append(moreTools);
+ moreTools.className='more-analysis';moreTools.setAttribute('aria-expanded','false');launch.append(moreTools);
  const all=button('展開全部',()=>choose(-1));all.dataset.tool='-1';launch.append(all);
  analysis.querySelector('.panel-head')!.after(launch,notice);
  function task(key:keyof typeof paths,name:string,sub:string,fn:()=>void){

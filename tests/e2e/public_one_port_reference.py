@@ -66,6 +66,8 @@ with tempfile.TemporaryDirectory() as tmp:
         page.locator("#file").set_input_files(paths[:7])
         page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
         page.get_by_role("link",name="RF 分析",exact=True).click()
+        if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
+        page.locator('.analysis-launch [data-tool="-1"]').click()
         selectors=["solKnownShort","solKnownLoad","solKnownOpen","solMeasuredShort","solMeasuredLoad","solMeasuredOpen","solDut"]
         for key,(name,_) in zip(selectors,FILES):
             page.locator("#"+key).select_option(hashes[name])
@@ -124,6 +126,8 @@ with tempfile.TemporaryDirectory() as tmp:
         page.locator("#file").set_input_files(paths[7])
         page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
         page.get_by_role("link",name="RF 分析",exact=True).click()
+        if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
+        page.locator('.analysis-launch [data-tool="-1"]').click()
         page.locator("#solDut").select_option(hashes[FILES[6][0]])
         assert download("solCsv")==csv_bytes
         assert "重用校正係數" in page.locator("#solStatus").text_content()
@@ -139,6 +143,8 @@ with tempfile.TemporaryDirectory() as tmp:
         page.locator('#file').set_input_files(paths[:2])
         page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
         page.get_by_role('link',name='RF 分析',exact=True).click()
+        if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
+        page.locator('.analysis-launch [data-tool="-1"]').click()
         # Actual public known S1P standards -> paired reflect S2P -> read back.
         page.locator('#pcbPort1').select_option(hashes[FILES[0][0]])
         page.locator('#pcbPort2').select_option(hashes[FILES[1][0]])
