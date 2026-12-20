@@ -16,6 +16,8 @@ async function main(){
    await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('已解析')&&!document.querySelector('main > .bar').inert);
   }
   await page.locator('.work-nav a[href="#rfAnalysisPanel"]').click();
+  await page.locator('.more-analysis').click();
+  await page.locator('.analysis-launch [data-tool="8"]').click();
   const options=await page.locator('#lineLong option').evaluateAll(a=>a.map(x=>({value:x.value,text:x.textContent})));
   const long=options.find(x=>x.text.includes('long.s2p')),short=options.find(x=>x.text.includes('short.s2p'));assert.ok(long&&short);
   await page.locator('#lineLong').selectOption(long.value);

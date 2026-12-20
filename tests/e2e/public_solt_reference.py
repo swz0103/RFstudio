@@ -76,6 +76,8 @@ with tempfile.TemporaryDirectory() as tmp:
         page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
         import_ms=(time.perf_counter()-start)*1000
         page.get_by_role('link',name='RF 分析',exact=True).click()
+        if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
+        page.locator('.analysis-launch [data-tool="-1"]').click()
         for key,val in [('soltStandardMode','ideal'),('soltIsolationMode','explicit-zero')]:page.locator('#'+key).select_option(val)
         assert page.locator('#soltMode,#soltReverseDut').count()==0
         for key,sha in zip(['soltMeasuredShort','soltMeasuredLoad','soltMeasuredOpen','soltMeasuredThru','soltDut'],fixture_hashes):page.locator('#'+key).select_option(sha)

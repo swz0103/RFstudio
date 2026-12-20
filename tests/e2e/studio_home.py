@@ -1,0 +1,69 @@
+"""Real desktop and mobile UI, including the empty -> imported state."""
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+root=Path(__file__).resolve().parents[2]
+out=root/'release/studio-interface'
+out.mkdir(exist_ok=True)
+with sync_playwright() as pw:
+ browser=pw.chromium.launch()
+ issues=[]
+ for name,w,h in [('desktop',1440,900),('mobile',390,844)]:
+  page=browser.new_page(viewport=dict(width=w,height=h))
+  page.set_default_timeout(5500)
+  page.on('pageerror',lambda e:issues.append(str(e)))
+  page.goto((root/'release/RF_Studio_R2_M1_preview.html').as_uri())
+  def capture(phase):
+   page.evaluate('document.fonts.ready')
+   page.screenshot(path=out/(name+'-'+phase+'.png'))
+   overflow=page.evaluate('document.documentElement.scrollWidth-innerWidth')
+   print(name,phase,'overflow',overflow,'selects',page.locator('select:visible').count(),issues,flush=True)
+   if overflow>1:issues.append((name,phase,overflow))
+  capture('start')
+  assert not page.locator('select:visible').count(),issues
+  page.locator('.start-tasks button').nth(1).click()
+  capture('analysis')
+  assert page.locator('.analysis-hint').is_visible()
+  page.locator('.analysis-launch [data-tool="2"]').click()
+  assert 'TRL' in page.locator('.analysis-hint').inner_text()
+  page.locator('.analysis-launch [data-tool="6"]').click()
+  capture('designer')
+  page.locator('a[href="#dataTools"]').first.click()
+  page.locator('.start-tasks button').last.click()
+  capture('visio')
+  assert page.locator('[data-canvas]').bounding_box()['y'] < h/2
+  assert not page.locator('#rfVisioPanel select:visible').count()
+  page.locator('[data-symbol="amplifier"]').click()
+  assert page.locator('[data-canvas] svg svg').count()==1
+  page.locator('[data-symbol="filter"]').click()
+  page.locator('[data-symbol="load"]').click()
+  assert page.locator('[data-canvas] svg svg').count()==3
+  capture('drawing')
+  page.locator('.drawing-tools').click()
+  assert page.locator('[data-png]').is_visible()
+  page.locator('.drawing-tools').click()
+  page.locator('a[href="#dataTools"]').first.click()
+  page.locator('.start-tasks button').first.click()
+  page.wait_for_function("document.querySelector('#chart svg') && !document.querySelector('#dataTools').inert")
+  capture('loaded')
+  assert page.locator('#chart').bounding_box()['y'] < h*0.75
+  page.locator('.work-nav a[href="#rfAnalysisPanel"]').click()
+  page.locator('.analysis-launch [data-tool="1"]').click()
+  capture('solt')
+  assert not page.locator('#soltVerifyGrid').is_visible()
+  page.locator('.show-advanced').click()
+  assert page.locator('#soltVerifyGrid').is_visible()
+  page.locator('.show-advanced').click()
+  assert not page.locator('#trlDut').is_visible()
+  assert not page.locator('.solt-setup select:visible').count()
+  page.locator('.setup-mode button[data-value="ideal"]').click()
+  assert page.locator('#soltStandardMode').input_value()=='ideal'
+  page.locator('.setup-file[aria-label="獨立 DUT"] button').click()
+  page.locator('.source-choices button').first.click()
+  assert page.locator('#soltDut').input_value()
+  page.locator('.setup-mode button[data-value="separate"]').click()
+  assert page.locator('#soltMeasuredShortField').evaluate('e=>e.hidden')
+  page.locator('.analysis-launch [data-tool="0"]').click()
+  assert page.locator('#analysisRenormZ').is_visible() and page.locator('#analysisKind').is_visible()
+  page.close()
+ browser.close()
+ assert not issues,issues
