@@ -8,7 +8,7 @@ with sync_playwright() as pw:
  browser=pw.chromium.launch()
  issues=[]
  for name,w,h in [('desktop',1440,900),('mobile',390,844)]:
-  page=browser.new_page(viewport=dict(width=w,height=h))
+  page=browser.new_page(viewport=dict(width=w,height=h),has_touch=name=='mobile')
   page.set_default_timeout(5500)
   page.on('pageerror',lambda e:issues.append(str(e)))
   page.goto((root/'release/RF_Studio_R2_M1_preview.html').as_uri())
@@ -79,7 +79,18 @@ with sync_playwright() as pw:
   page.locator('#addPlot').click()
   card=page.locator('.plot-card').first
   card.get_by_role('button',name='加入曲線',exact=True).click()
-  card.locator('[data-plot-curve]').first.dispatch_event('click')
+  stroke=card.locator('[data-plot-curve] path[stroke]').first
+  stroke.scroll_into_view_if_needed()
+  hit=stroke.evaluate("""path=>{
+   const matrix=path.getScreenCTM(),len=path.getTotalLength();
+   for(let i=1;i<40;i++){
+    const point=path.getPointAtLength(len*i/40).matrixTransform(matrix);
+    const target=document.elementFromPoint(point.x,point.y);
+    if(target?.closest('[data-plot-curve]')===path.closest('[data-plot-curve]'))return {x:point.x,y:point.y};
+   }
+   throw Error('No visible plotted stroke can receive pointer input');
+  }""")
+  (page.touchscreen.tap if name=='mobile' else page.mouse.click)(hit['x'],hit['y'])
   edit=card.locator('.trace-selection')
   assert edit.is_visible() and not card.locator('.plot-inspector').is_visible()
   edit.locator('[data-ink="#008477"]').click()
