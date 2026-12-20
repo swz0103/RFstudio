@@ -267,10 +267,18 @@ with sync_playwright() as pw:
  open_flow(multi);start_multi=save()
  panel.locator('#visioPairScan').click();checks=panel.locator('[data-conflict-pair]')
  assert checks.count()==2
+ limit=panel.get_by_label('最大路徑增長百分比')
+ limit.fill('-1');panel.locator('#visioPairPreview').click()
+ assert panel.locator('#visioPairApply').is_disabled() and save()==start_multi
+ limit.fill('100000')
  checks.nth(1).uncheck();panel.locator('#visioPairPreview').click()
  assert panel.locator('[data-batch-preview]').count()==1 and save()==start_multi
  checks.nth(1).check();assert panel.locator('#visioPairApply').is_disabled()
  panel.locator('#visioPairPreview').click();assert panel.locator('[data-batch-preview]').count()==2
+ assert panel.locator('[data-route-metric]').count()==2
+ assert '中心線長度' in panel.locator('[data-route-metric]').first.inner_text()
+ limit.fill('0');assert panel.locator('#visioPairApply').is_disabled() and save()==start_multi
+ limit.fill('100000');panel.locator('#visioPairPreview').click()
  panel.locator('#visioPairApply').click();final_multi=save()
  assert final_multi['shapes']==start_multi['shapes']
  assert final_multi['connectors'][1::2]==start_multi['connectors'][1::2]
