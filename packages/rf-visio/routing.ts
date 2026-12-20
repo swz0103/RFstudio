@@ -1,3 +1,4 @@
+import {wireConflicts,locateWireConflicts} from "./arrange";
 import {type Drawing,type Connector,portPosition,shapeBounds,setWireBends,validateBends,wirePoints,wireCornerEnvelopes} from "./drawing";
 type Point={x:number;y:number};
 type Rect={left:number;right:number;top:number;bottom:number};
@@ -235,3 +236,25 @@ export function routeSelectedWires(d:Drawing,ids:readonly string[],scope:'intern
  return {drawing:staged,count:targets.length};
 }
 
+
+/** A local, immutable proposal. Do not replace manual waypoints, edit
+ * locked terminals, or reroute neighbouring dynamic connections. */
+export function previewLocalRoute(d:Drawing,first:string,second:string,clearance:number){
+ if(!Number.isFinite(clearance)||clearance<1||clearance>1000)throw Error('間距須為 1 至 1000');
+ const pair=(h:{a:string;b:string})=>h.a===first&&h.b===second||h.b===first&&h.a===second;
+ if(!locateWireConflicts(d).some(pair))throw Error('請重新選擇交叉位置');
+ const before=wireConflicts(d);
+ let best:{drawing:Drawing;wireId:string;before:number;after:number}|undefined;
+ for(const id of [first,second]){
+  const w=d.connectors.find(c=>c.id===id)!;
+  if((w.bends?.length&&w.autoRouteClearance===undefined)||d.shapes.some(s=>(s.id===w.from.shapeId||s.id===w.to.shapeId)&&s.locked))continue;
+  try{
+   const drawing=stageWireAvoidance(d,[{id,clearance:Math.max(clearance,w.autoRouteClearance??0),dynamic:w.autoRouteClearance!==undefined,avoidWires:true}]);
+   const after=wireConflicts(drawing);
+   if(after>=(best?.after??before)||locateWireConflicts(drawing).some(pair))continue;
+   best={drawing,wireId:id,before,after};
+  }catch{continue;}
+ }
+ if(!best)throw Error('在目前間距、鎖定和手動折點限制下沒有更好的單線路徑');
+ return best;
+}

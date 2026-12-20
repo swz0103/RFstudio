@@ -235,6 +235,26 @@ with sync_playwright() as pw:
  panel.locator('#visioInspectWires').click()
  assert '重疊' in panel.locator('#visioConflictList').inner_text()
  assert float(panel.locator('[data-wire-inspection="overlap"] circle').get_attribute('cx'))==160
+ local=json.loads(json.dumps(branched))
+ for k,shape in enumerate(local['shapes']):shape.update(x=[20,160,290,440][k],y=[160,60,260,160][k])
+ local['connectors'][1]['bends']=[dict(x=245,y=70),dict(x=245,y=270)]
+ open_flow(local);original=save()
+ panel.locator('#visioInspectWires').click();panel.locator('#visioLocalPreview').click()
+ assert panel.locator('[data-local-route="ad"]').count()==1 and save()==original
+ panel.get_by_label('局部改線間距').fill('16')
+ assert panel.locator('#visioLocalApply').is_disabled()
+ panel.get_by_label('局部改線間距').fill('12');panel.locator('#visioLocalPreview').click()
+ panel.locator('#visioLocalApply').click();routed=save()
+ assert routed['shapes']==original['shapes'] and routed['connectors'][1]==original['connectors'][1]
+ assert routed['connectors'][0]['bends']==[dict(x=60,y=48),dict(x=440,y=48)]
+ panel.locator('[data-undo]').click();assert save()==original
+ open_flow(routed);assert save()==routed
+ panel.locator('#visioInspectWires').click();assert panel.locator('#visioConflictList').is_disabled()
+ for fmt in ['svg','png']:
+  with page.expect_download() as dl:panel.locator('[data-'+fmt+']').click()
+  content=Path(dl.value.path()).read_bytes()
+  assert (b'data-local-route' not in content and b'Flowa' in content) if fmt=='svg' else content.startswith(b'\x89PNG')
+  page.locator('#downloadFallbackClose').click()
  browser.close()
  print('RF Visio precise group placement + rectangular array + undo, redo and file roundtrip PASS')
 
