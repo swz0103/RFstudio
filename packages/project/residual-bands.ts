@@ -35,3 +35,28 @@ export function residualBands(rows:readonly Sample[],bands:number[][],tolerance:
    verdict:failed?'FAIL':!valid?'NO_DATA':gaps.length?'PARTIAL':'PASS'};
  });
 }
+
+/** Filter only after solving. A gap interrupts both failure runs and
+ * coverage; the original full-grid decision is retained separately. */
+export function trlBandReview(rows:readonly Sample[],input:string,tolerance:number){
+ if(!rows.length||!Number.isFinite(tolerance)||tolerance<=0)throw Error('請確認頻點及容差');
+ const limits=parseResidualBands(input,rows[0].hz,rows[rows.length-1].hz);
+ let index=0;
+ return residualBands(rows,limits,tolerance).map(b=>{
+  const invalid:{fromHz:number;toHz:number;reason:string;count:number}[]=[];
+  let lastGap=false,peak:{hz:number;error:number;parameter:string}|null=null;
+  while(index<rows.length&&rows[index].hz<b.startHz)index++;
+  for(;index<rows.length&&rows[index].hz<=b.endHz;index++){
+   const {hz,errors,reason='invalid'}=rows[index];
+   if(!errors){
+    const prev=invalid[invalid.length-1];
+    if(lastGap&&prev.reason===reason){prev.toHz=hz;prev.count++;}
+    else invalid.push({fromHz:hz,toHz:hz,reason,count:1});
+    lastGap=true;continue;
+   }
+   lastGap=false;
+   errors.forEach((error,j)=>{if(!peak||error>peak.error)peak={hz,error,parameter:['S11','S12','S21','S22'][j]};});
+  }
+  return {...b,invalid,peak:peak as {hz:number;error:number;parameter:string}|null};
+ });
+}

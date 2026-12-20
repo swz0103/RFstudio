@@ -28,3 +28,26 @@ assert.throws(()=>Array.from(calibrateTrlSweep({...input,dut:sparse,measuredGrid
 const selected=[...calibrateTrlSweep({...input,dut:sparse,measuredGrid:'exact-subset',switchTerms:{...input.switchTerms,forward:missingSwitch},band:{startHz:sparse.freqHz.at(1),stopHz:sparse.freqHz.at(-1)}})];
 assert.equal(selected.length,partial.length-1);assert.deepEqual(selected,partial.slice(1));
 console.log(JSON.stringify({exact_subset_original_DUT_points:partial.length,max_scikit_rf_difference:subsetMax,missing_switch_rejected:true,selected_band_original_indices:true}));
+
+// Post-solve comparison only. Neither bands nor reference select the branch.
+{
+ const {trlBandReview}=require('../build/packages/project/residual-bands');
+ const {trlVerificationCsv}=require('../build/packages/project/trl-export');
+ const captured={...input,solver:{kind:'approximate-flush',lineEstimate:'measured-ratio',standardTolerance:.1}};
+ const external={...input.dut,sourceId:'scikit-rf-comparison',data:Float64Array.from(ref.corrected.flat(3))};
+ const line={kind:'user-attested-independent-constant-real-line-reference',naturalOhms:50,targetOhms:50,evidence:'50 ohm numerical comparison convention; not a physical qualification'};
+ const compare=(network,policy)=>trlVerificationCsv(captured,auto,network,line,1e-8,'Same thru midpoint for numerical comparison',policy);
+ const full=compare(external,'exact'),mid=Math.floor(auto.length/2),x=ref.frequency_Hz;
+ const reviewed=trlBandReview(full.errorRows,x[0]+','+x[mid-1]+'\n'+x[mid]+','+x.at(-1),1e-8);
+ assert.ok(full.accepted);assert.deepEqual(reviewed.map(b=>b.valid),[mid,x.length-mid]);
+ for(const b of reviewed){
+  const points=auto.filter(r=>r.frequencyHz>=b.startHz&&r.frequencyHz<=b.endHz);
+  const peak=Math.max(...points.map(r=>diff(r.value.calibrated,ref.corrected[r.index])));
+  assert.ok(Math.abs(b.peak.error-peak)<1e-12&&b.verdict==='PASS');
+ }
+ const clipped=compare({...external,freqHz:external.freqHz.slice(2),mask:external.mask.slice(8),data:external.data.slice(16)},'exact-overlap');
+ const partialReview=trlBandReview(clipped.errorRows,'',1e-8)[0];
+ assert.equal(partialReview.verdict,'PARTIAL');assert.equal(partialReview.invalid[0].count,2);assert.equal(partialReview.invalid.length,1);
+ assert.throws(()=>trlBandReview(full.errorRows,'1,0',1e-8));
+ console.log('TRL_BAND_REVIEW '+JSON.stringify(reviewed));
+}
