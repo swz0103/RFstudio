@@ -2,7 +2,7 @@ import {editCompoundHole,addShape,addPolyline,addCubicPath,joinOpenVectors,split
 import {history,apply,undo,redo,parseDrawing} from "../../packages/rf-visio/editor";
 import {parseDrawingBook,serializeDrawingBook,validatePageName,MAX_PAGES,MAX_BOOK_BYTES,movePage,removePage,pageExportName,copyNetworkToPage} from "../../packages/rf-visio/book";
 import {connectedSelection,beginDrag,guidedDrag,Guide,Drag,Point,marqueeSelection,resizeShape,ResizeHandle,hitWire,previewWireEndpoint,nearestEditablePort,hitGlyphPrimitive} from "../../packages/rf-visio/interaction";
-import {alignShapes,distributeShapes,matchShapeSize,arrangeGrid,arrangeSignalFlow,Alignment} from "../../packages/rf-visio/arrange";
+import {alignShapes,distributeShapes,matchShapeSize,arrangeGrid,arrangeSignalFlow,reduceWireConflicts,Alignment} from "../../packages/rf-visio/arrange";
 import {renderSvg} from "../../packages/rf-visio/svg";
 import {routeSelectedWires,routeAroundObstacles,enableDynamicRoute,refreshDynamicRoutes} from "../../packages/rf-visio/routing";
 import {download,rasterizeSvg} from "./browser-export";
@@ -276,7 +276,14 @@ export function initRfVisio():void {
  const gridButton=document.createElement('button');gridButton.type='button';gridButton.textContent='矩陣排列選取物件';gridButton.onclick=()=>{try{commit(arrangeGrid(h.present,[...selected],gridColumns.valueAsNumber,gridX.valueAsNumber,gridY.valueAsNumber,alignGeometry.checked));status.textContent='已按選取順序排列既有物件／群組';}catch(e){status.textContent=String(e);}};
  const gridNote=document.createElement('p');gridNote.textContent='依選取順序，由左至右、由上至下；各格置中，群組不拆散，不新增物件。';const flow=document.createElement('button');flow.type='button';flow.id='visioFlowLayout';flow.textContent='依連線方向分層排列';
  flow.onclick=()=>{try{commit(arrangeSignalFlow(h.present,[...selected],gridX.valueAsNumber,gridY.valueAsNumber,alignGeometry.checked));status.textContent='已由左至右排列，跨群組的手動折點保留原座標';}catch(e){status.textContent=String(e);}};
- gridPanel.append(gridNote,gridButton,flow);sizeButtons.after(gridPanel);
+ const untangle=document.createElement('button');untangle.type='button';untangle.id='visioUntangle';untangle.textContent='同欄換位減少交叉';
+ untangle.onclick=()=>{try{
+  if(busy())throw Error('請先結束編輯');
+  const q=reduceWireConflicts(h.present,[...selected],refreshDynamicRoutes);
+  if(q.after<q.before){assertLockedUnchanged(h.present,q.drawing);h=apply(h,q.drawing);render();}
+  status.textContent='可見折線交叉或重疊對數 '+q.before+' → '+q.after+(q.after===q.before?'，未找到更好的同欄換位，保留原圖':'，已換位');
+ }catch(e){status.textContent=String(e);}};
+ gridPanel.append(gridNote,gridButton,flow,untangle);sizeButtons.after(gridPanel);
  const arrayPanel=document.createElement('details'),arrayTitle=document.createElement('summary');arrayTitle.textContent='陣列複製';arrayPanel.append(arrayTitle);
  const arrayField=(label:string,value:string,step:string,min:string)=>{const l=document.createElement('label'),input=document.createElement('input');input.type='number';input.value=value;input.step=step;input.min=min;input.setAttribute('aria-label',label);l.append(label,input);arrayPanel.append(l);return input;};
  const arrayRows=arrayField('列數（含原件）','2','1','1'),arrayColumns=arrayField('欄數（含原件）','2','1','1'),arrayGapX=arrayField('水平間隙','20','any','0'),arrayGapY=arrayField('垂直間隙','20','any','0');
