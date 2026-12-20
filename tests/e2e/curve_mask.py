@@ -299,10 +299,25 @@ with sync_playwright() as pw:
  assert len(rows)==len(expected)+1 and len(rows[0])==9
  for actual,want in zip(rows[1:],expected):assert all(abs(float(g)-v)<1e-10 for g,v in zip(actual,want))
  print('Multi-channel measured disjoint-reference baseline correction SciPy parity PASS')
+ page.locator('#sourceManager .source-item').filter(has_text='wband-peaks-ghz.csv').click()
+ st=page.locator('#sourceManager details').filter(has=page.locator('summary',has_text='多欄頻段加權統計'));st.locator('summary').click()
+ refStats=json.loads((root/'tests/fixtures/worksheet-band-stats-reference.json').read_text())
+ st.get_by_label('頻段統計 Y 欄').select_option(['1','2']);st.get_by_label('統計頻段（每行起點,終點）').fill('\n'.join(','.join(map(str,b)) for b in refStats['bands']))
+ st.get_by_role('button',name='預覽頻段統計').click();assert '2 欄；3 頻段' in st.inner_text() and st.locator('tbody tr').count()==6,st.inner_text()
+ st.get_by_role('button',name='建立多欄頻段統計工作表').click()
+ page.wait_for_function("(document.querySelector('#status').textContent.includes('已建立多欄頻段統計工作表') || document.querySelector('#status').textContent.includes('匯入失敗')) && !document.querySelector('main > .bar').inert")
+ assert '已建立多欄頻段統計工作表' in page.locator('#status').inner_text()
+ with page.expect_download() as e:page.locator('#sourceManager').get_by_role('button',name='下載原始檔').click()
+ rows=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))));expected=refStats['regular']
+ assert len(rows)==len(expected)+1 and len(rows[0])==18
+ for actual,want in zip(rows[1:],expected):assert all(abs(float(g)-v)<1e-10 for g,v in zip(actual,want))
+ print('Measured multichannel clipped-band weighted statistics SciPy quadrature parity PASS')
+
 
 
  browser.close()
  print('Curve mask browser: exact classified spans and margin worksheet PASS')
+
 
 
 
