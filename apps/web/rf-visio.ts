@@ -4,7 +4,7 @@ import {parseDrawingBook,serializeDrawingBook,validatePageName,MAX_PAGES,MAX_BOO
 import {connectedSelection,beginDrag,guidedDrag,Guide,Drag,Point,marqueeSelection,resizeShape,ResizeHandle,hitWire,previewWireEndpoint,nearestEditablePort,hitGlyphPrimitive} from "../../packages/rf-visio/interaction";
 import {alignShapes,distributeShapes,matchShapeSize,arrangeGrid,arrangeSignalFlow,reduceWireConflicts,locateWireConflicts,Alignment} from "../../packages/rf-visio/arrange";
 import {renderSvg} from "../../packages/rf-visio/svg";
-import {previewLocalRoute,routeSelectedWires,routeAroundObstacles,enableDynamicRoute,refreshDynamicRoutes} from "../../packages/rf-visio/routing";
+import {previewConflictBatch,previewLocalRoute,routeSelectedWires,routeAroundObstacles,enableDynamicRoute,refreshDynamicRoutes} from "../../packages/rf-visio/routing";
 import {download,rasterizeSvg} from "./browser-export";
 import {zipFiles,exportSize} from "../../packages/chart/export";
 import {openVisioPrint} from "./rf-visio-print";
@@ -293,8 +293,41 @@ export function initRfVisio():void {
  proposal.textContent='預覽局部改線';accept.textContent='套用改線';proposal.disabled=accept.disabled=true;
  spacing.type='number';spacing.min='1';spacing.max='1000';spacing.value='12';spacing.setAttribute('aria-label','局部改線間距');
  const clearLocal=()=>{canvas.querySelector('[data-local-route]')?.remove();accept.disabled=true;accept.onclick=null;};
- spacing.oninput=clearLocal;
- resetInspection=()=>{clearLocal();proposal.disabled=true;proposal.onclick=null;canvas.querySelectorAll('[data-wire-inspection]').forEach(n=>n.remove());locations.replaceChildren();locations.disabled=true;locations.onchange=null;};
+ const choose=document.createElement('button'),previewRoutes=document.createElement('button'),applyRoutes=document.createElement('button'),pairsPanel=document.createElement('div'),routeReview=document.createElement('div');
+ choose.type=previewRoutes.type=applyRoutes.type='button';choose.textContent='列出衝突配對';choose.id='visioPairScan';
+ previewRoutes.textContent='預覽勾選改線';previewRoutes.id='visioPairPreview';applyRoutes.textContent='套用預覽改線';applyRoutes.id='visioPairApply';
+ const clearRoutes=()=>{canvas.querySelectorAll('[data-batch-preview]').forEach(p=>p.remove());routeReview.replaceChildren();applyRoutes.disabled=true;applyRoutes.onclick=null;};
+ const resetRoutes=()=>{clearRoutes();pairsPanel.replaceChildren();previewRoutes.disabled=true;previewRoutes.onclick=null;};
+ resetRoutes();pairsPanel.oninput=clearRoutes;
+ choose.onclick=()=>{resetInspection();try{
+  const base=h.present,seen=new Set<string>();
+  const pairs=locateWireConflicts(base).filter(v=>{const key=JSON.stringify([v.a,v.b]);if(seen.has(key))return false;seen.add(key);return true;});
+  if(!pairs.length){status.textContent='目前無可見交叉或重疊';return;}
+  const checks=pairs.map(({a,b},i)=>{
+   const l=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.checked=i<24;box.dataset.conflictPair=String(i);
+   l.append(box,document.createTextNode(a+' / '+b));pairsPanel.append(l);return box;
+  });
+  previewRoutes.disabled=false;
+  previewRoutes.onclick=()=>{clearRoutes();try{
+   const svg=canvas.querySelector('svg');if(!svg||busy()||base!==h.present)throw Error('請結束編輯並重新掃描');
+   const plan=previewConflictBatch(base,pairs.filter((_,i)=>checks[i].checked),spacing.valueAsNumber);
+   for(const id of plan.wires){
+    const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('data-batch-preview',id);path.setAttribute('pointer-events','none');
+    path.setAttribute('d',wirePath(wirePoints(plan.drawing,plan.drawing.connectors.find(w=>w.id===id)!)));
+    path.setAttribute('stroke','#059669');path.setAttribute('stroke-width',String(4/zoom));path.setAttribute('fill','none');path.setAttribute('stroke-dasharray','8 4');svg.append(path);
+   }
+   routeReview.textContent='衝突對數 '+plan.before+' → '+plan.after+'，預覽 '+plan.wires.length+' 條改線';
+   for(const step of plan.steps){const p=document.createElement('p');p.textContent=step.a+' / '+step.b+'：'+step.reason;routeReview.append(p);}
+   applyRoutes.disabled=plan.after>=plan.before;
+   applyRoutes.onclick=()=>{try{
+    if(busy()||base!==h.present||plan.after>=plan.before)throw Error('請重新掃描');
+    assertLockedUnchanged(base,plan.drawing);h=apply(h,plan.drawing);render();status.textContent='已改線 '+plan.wires.length+' 條，可一次復原';
+   }catch(e){clearRoutes();status.textContent=String(e);}};
+  }catch(e){routeReview.textContent=String(e);}};
+ }catch(e){status.textContent=String(e);}};
+ spacing.oninput=()=>{clearLocal();clearRoutes();};
+ resetInspection=()=>{resetRoutes();clearLocal();proposal.disabled=true;proposal.onclick=null;canvas.querySelectorAll('[data-wire-inspection]').forEach(n=>n.remove());locations.replaceChildren();locations.disabled=true;locations.onchange=null;};
  clearMark.onclick=resetInspection;
  inspect.onclick=()=>{resetInspection();try{
   const hits=locateWireConflicts(h.present);
@@ -343,7 +376,7 @@ export function initRfVisio():void {
   };
   locations.onchange=mark;mark();
  }catch(e){status.textContent=String(e);}};
- gridPanel.append(gridNote,gridButton,flow,untangle,inspect,locations,clearMark,spacing,proposal,accept);sizeButtons.after(gridPanel);
+ gridPanel.append(gridNote,gridButton,flow,untangle,inspect,locations,clearMark,spacing,proposal,accept,choose,pairsPanel,previewRoutes,applyRoutes,routeReview);sizeButtons.after(gridPanel);
  const arrayPanel=document.createElement('details'),arrayTitle=document.createElement('summary');arrayTitle.textContent='陣列複製';arrayPanel.append(arrayTitle);
  const arrayField=(label:string,value:string,step:string,min:string)=>{const l=document.createElement('label'),input=document.createElement('input');input.type='number';input.value=value;input.step=step;input.min=min;input.setAttribute('aria-label',label);l.append(label,input);arrayPanel.append(l);return input;};
  const arrayRows=arrayField('列數（含原件）','2','1','1'),arrayColumns=arrayField('欄數（含原件）','2','1','1'),arrayGapX=arrayField('水平間隙','20','any','0'),arrayGapY=arrayField('垂直間隙','20','any','0');
