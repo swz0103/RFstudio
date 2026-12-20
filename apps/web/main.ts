@@ -36,6 +36,7 @@ import type {Network} from '../../packages/model/network';
 import type {Dataset,ParsedSource} from '../../packages/model/dataset';
 import {trace,svg} from '../../packages/chart/xy';import {storeSources,listSources,readSource,Source,saveWorkspaceSnapshot,readWorkspaceSnapshot,clearWorkspaceSnapshot} from '../../packages/platform/storage';
 import {snapshotManifest,restoreSnapshot,type RestoredWorkspace} from '../../packages/project/snapshot';
+import * as localFile from './local-file';
 type Parsed=ParsedSource;let workerFallback=false;
 const parser=new BrowserParser(()=> (window as Window & {rfParserWorker?:string}).rfParserWorker);
 const parsedCache=new ParsedCache(async s=>{const result=await parser.parse(s);workerFallback ||= result.fallback;return result.value});
@@ -47,6 +48,9 @@ const transaction=new WorkspaceTransaction();
 // Workspace autosave state; declared before any render can call syncHistory().
 let autosaveReady=false,autosaveTimer:ReturnType<typeof setTimeout>|undefined,autosaveRun:Promise<void>=Promise.resolve();
 const autosaveLabel=$('autosave');
+// Linked local project file; savedSignature undefined = no file yet, UNKNOWN = linked but content unknown.
+const UNKNOWN='\u0000unknown';
+let fileHandle:localFile.ProjectHandle|undefined,fileName:string|undefined,savedSignature:string|undefined,dirty=false,persistAsked=false;
 function pruneCache(){parsedCache.retain(workspace.retainedSources)}
 async function workspaceTask(task:()=>Promise<void>){
  if(transaction.busy)return;
@@ -68,7 +72,7 @@ function refreshAfterSourceChange(){reconcileActive();pruneCache();syncHistory()
 function removeSources(ids:readonly string[]){if(transaction.busy||!ids.length)return;try{workspace.validateRemoval(ids);if(!confirm(`移除 ${ids.length} 個工作區來源？可復原；原始檔與本機備份不會刪除。`))return;workspace.remove(ids);refreshAfterSourceChange();status.textContent='已移除工作區來源；歷史仍保留原檔與解析快取，可復原'}catch(e){status.textContent=String(e)}}
 const sourceManager=new SourceManager($('sourceManager'),{
  select(id){if(transaction.busy||active===id)return;const s=workspace.sources.find(v=>v.id===id);if(s){activate(s);refresh()}},
- rename(id,value){if(transaction.busy)return;try{workspace.rename(id,value);refreshAfterSourceChange();status.textContent='顯示名稱已更新，可復原；請儲存專案'}catch(e){status.textContent=String(e)}},
+ rename(id,value){if(transaction.busy)return;try{workspace.rename(id,value);refreshAfterSourceChange();status.textContent='顯示名稱已更新，可復原'}catch(e){status.textContent=String(e)}},
  remove(id){removeSources([id])},
  removeBatch(ids){removeSources(ids)},
  undo(){moveHistory('undo')},redo(){moveHistory('redo')},
@@ -91,7 +95,7 @@ $('saveProject').onclick=()=>workspaceTask(async()=>{try{const view=active?{sour
 $('saveBinary').onclick=()=>workspaceTask(async()=>{const b=$<HTMLButtonElement>('saveBinary');if(b.disabled)return;b.disabled=true;try{const view=active?{sourceId:active,param:select.value,mode:table?tableMode():mode.value}:null;for(const p of workspace.plots)validateMarkers(p,resolvePlot(p));const archive=await packBinary([...workspace.sources],workspace.plots,view,plotView,overviewColumns);download(archive,'RF_Studio.rfproject');status.textContent='已匯出二進位專案'}catch(e){status.textContent='專案匯出失敗：'+String(e)}finally{b.disabled=false}});
 /** Validate everything against the incoming sources first; only then replace the workspace. */
 async function applyProject(a:RestoredWorkspace){for(const s of a.sources)await parseAsync(s);if(a.view){const s=a.sources.find(s=>s.id===a.view!.sourceId)!;validateSelection(a.view,parsed(s),'xy')}for(const p of a.plots){const curves=resolvePlot(p,a.sources);validateMarkers(p,curves);renderPlot(p,curves)}workspace.reset(a.sources,a.plots);sourceManager.resetSelection();plotView=a.plotView;overviewColumns=a.overviewColumns??1;clearViewportTools();clearActiveSource();renderPlots(false);if(a.view){activate(workspace.sources.find(s=>s.id===a.view!.sourceId)!);select.value=a.view.param;if(table){const {sheet,x}=tableChoice(a.view.mode);$<HTMLSelectElement>('sheet').value=String(sheet);selectSheet(sheet);$<HTMLSelectElement>('xcol').value=String(x);select.value=a.view.param}else mode.value=a.view.mode;draw()}refresh();}
-$<HTMLInputElement>('project').onchange=e=>{const input=e.target as HTMLInputElement,f=input.files?.[0];input.value='';if(!f)return;return workspaceTask(async()=>{try{await applyProject(await unpackProject(f));status.textContent='專案完整性驗證通過，已載入'}catch(e){status.textContent='專案載入失敗：'+String(e)}});};
+$<HTMLInputElement>('project').onchange=e=>{const input=e.target as HTMLInputElement,f=input.files?.[0];input.value='';if(!f)return;return workspaceTask(async()=>{try{await applyProject(await unpackProject(f));linkFile(undefined,f.name);status.textContent='專案完整性驗證通過，已載入'}catch(e){status.textContent='專案載入失敗：'+String(e)}});};
 $<HTMLInputElement>('legacy').onchange=e=>{
  const input=e.target as HTMLInputElement,f=input.files?.[0];input.value='';if(!f)return;
  return workspaceTask(async()=>{try{
@@ -128,7 +132,7 @@ $('addPlot').onclick=()=>{const p:Plot={id:uid(),title:'圖表 '+(workspace.plot
 
 function attachLegend(chart:HTMLElement,p:Plot){const svg=chart.querySelector('svg'),g=chart.querySelector<SVGGElement>('[data-legend]');if(!svg||!g)return;g.style.cursor='move';g.style.touchAction='none';g.onpointerdown=e=>{e.preventDefault();const matrix=svg.getScreenCTM()?.inverse();if(!matrix)return;const start=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix);const tr=g.transform.baseVal.getItem(0).matrix;const x0=tr.e,y0=tr.f;const W=svg.viewBox.baseVal.width-Number(g.dataset.lw),H=svg.viewBox.baseVal.height-Number(g.dataset.lh);g.setPointerCapture(e.pointerId);g.onpointermove=v=>{const q=new DOMPoint(v.clientX,v.clientY).matrixTransform(matrix);const x=Math.max(0,Math.min(W,x0+q.x-start.x)),y=Math.max(0,Math.min(H,y0+q.y-start.y));g.setAttribute('transform',`translate(${x} ${y})`);p.settings??=defaults();p.settings.legendPosition={x:W?x/W:0,y:H?y/H:0}};g.onpointerup=g.onpointercancel=()=>{g.onpointermove=null;workspace.commit();pruneCache();syncHistory();refreshSourceManager()}};g.ondblclick=()=>{if(p.settings)delete p.settings.legendPosition;renderPlots()}}
 
-function syncHistory(){scheduleAutosave();($<HTMLButtonElement>('undoPlot')).disabled=!workspace.canUndo;($<HTMLButtonElement>('redoPlot')).disabled=!workspace.canRedo}
+function syncHistory(){try{refreshDirty()}catch{}scheduleAutosave();($<HTMLButtonElement>('undoPlot')).disabled=!workspace.canUndo;($<HTMLButtonElement>('redoPlot')).disabled=!workspace.canRedo}
 function moveHistory(direction:'undo'|'redo'){if(transaction.busy||!(direction==='undo'?workspace.canUndo:workspace.canRedo))return;workspace[direction]();try{reconcileActive();renderPlots(false);refreshAfterSourceChange();status.textContent=direction==='undo'?'已復原工作區操作':'已重做工作區操作'}catch(e){workspace[direction==='undo'?'redo':'undo']();reconcileActive();renderPlots(false);refreshAfterSourceChange();status.textContent=String(e)}}
 $('undoPlot').onclick=()=>moveHistory('undo');
 $('redoPlot').onclick=()=>moveHistory('redo');
@@ -148,27 +152,82 @@ function operationPanel(p:Plot,curves:Curve[]){
 async function exportPng(p:Plot,curves:Curve[]){download(new Blob([await pngBytes(p,curves)],{type:'image/png'}),'rf-chart.png')}
 $('batchExport').onclick=()=>workspaceTask(async()=>{const button=$<HTMLButtonElement>('batchExport');button.disabled=true;try{const format=$<HTMLSelectElement>('batchFormat').value;const width=Number($<HTMLInputElement>('exportWidth').value),dpi=Number($<HTMLInputElement>('exportDpi').value);if(!workspace.plots.length||workspace.plots.length>100)throw Error('請建立 1–100 張圖表');const snapshot=structuredClone(workspace.plots),available=workspace.sources.slice(),files:{name:string;bytes:Uint8Array}[]=[];let total=0;for(const [i,p] of snapshot.entries()){const curves=resolvePlot(p,available);const bytes=format==='png'?await pngBytes(p,curves,width,dpi):new TextEncoder().encode(svgExport(p,curves));total+=bytes.length;if(total>120*1024*1024)throw Error('批次輸出超過容量限制');files.push({name:`chart-${String(i+1).padStart(3,'0')}.${format}`,bytes})}download(new Blob([zipFiles(files)],{type:'application/zip'}),'RF_Studio_Charts.zip');status.textContent=`已匯出 ${files.length} 張圖表`}catch(e){status.textContent='批次匯出失敗：'+String(e)}finally{button.disabled=false}});
 
-// Workspace autosave: manifest + referenced raw sources commit in one IndexedDB transaction.
+// Local project file state. `savedSignature` is the manifest the linked file holds:
+// undefined = no file yet; UNKNOWN = file linked but its exact content is not known here.
+function currentView(sources:readonly Source[]){return active&&sources.some(s=>s.id===active)?{sourceId:active,param:select.value,mode:table?tableMode():mode.value}:null}
+function currentManifest(sources:readonly Source[]){try{return snapshotManifest(sources,workspace.plots,currentView(sources),plotView,overviewColumns)}catch{return snapshotManifest(sources,workspace.plots,null,plotView,overviewColumns)}}
+function updateFileState(){
+ const name=fileName??'未命名專案';
+ $('fileState').textContent=`${fileHandle||fileName?'檔案：':''}${name}${dirty?' ● 尚未儲存':''}`;
+ document.title=`${dirty?'● ':''}${name} — RF Studio R2`;
+}
+/** Recompute whether the workspace differs from the linked file; returns the manifest it compared. */
+function refreshDirty(){
+ const manifest=currentManifest([...workspace.sources]),empty=!workspace.sources.length&&!workspace.plots.length;
+ dirty=savedSignature===undefined?!empty:JSON.stringify(manifest)!==savedSignature;
+ updateFileState();return manifest;
+}
+function linkFile(handle:localFile.ProjectHandle|undefined,name:string){fileHandle=handle;fileName=name;savedSignature=JSON.stringify(currentManifest([...workspace.sources]));dirty=false;updateFileState();scheduleAutosave(0)}
+function askPersistence(){if(persistAsked)return;persistAsked=true;void navigator.storage?.persist?.().catch(()=>false)}
+
+// Workspace autosave: manifest + referenced raw sources + linked-file state commit in one IndexedDB transaction.
 function scheduleAutosave(delay=600){if(!autosaveReady)return;clearTimeout(autosaveTimer);autosaveTimer=setTimeout(()=>void autosaveNow(),delay)}
 function autosaveNow():Promise<void>{
  clearTimeout(autosaveTimer);autosaveTimer=undefined;
  if(!autosaveReady)return autosaveRun;
  if(transaction.busy){scheduleAutosave(300);return autosaveRun}
  let manifest:ReturnType<typeof snapshotManifest>,sources:Source[];
- try{
-  sources=[...workspace.sources];
-  let view=active&&sources.some(s=>s.id===active)?{sourceId:active,param:select.value,mode:table?tableMode():mode.value}:null;
-  try{manifest=snapshotManifest(sources,workspace.plots,view,plotView,overviewColumns)}catch(e){view=null;manifest=snapshotManifest(sources,workspace.plots,view,plotView,overviewColumns)}
- }catch(e){autosaveLabel.textContent='工作區自動保存失敗：'+(e as Error).message+'；請匯出專案備份';return autosaveRun}
- const savedAt=new Date();
- autosaveRun=autosaveRun.then(()=>saveWorkspaceSnapshot(sources,manifest,savedAt.toISOString())).then(
-  ()=>{autosaveLabel.textContent=`工作區已自動保存 ${savedAt.toLocaleTimeString()}`},
-  e=>{autosaveLabel.textContent='工作區自動保存失敗：'+(e instanceof Error?e.message:String(e))+'；請匯出專案備份'});
+ try{sources=[...workspace.sources];manifest=refreshDirty()}
+ catch(e){autosaveLabel.textContent='工作區自動保存失敗：'+(e as Error).message+'；請儲存專案檔';return autosaveRun}
+ const savedAt=new Date(),file={dirty,...(fileName===undefined?{}:{name:fileName}),...(fileHandle===undefined?{}:{handle:fileHandle})};
+ autosaveRun=autosaveRun.then(()=>saveWorkspaceSnapshot(sources,manifest,savedAt.toISOString(),file)).then(
+  ()=>{autosaveLabel.textContent=`工作區已自動保存 ${savedAt.toLocaleTimeString()}`;askPersistence()},
+  e=>{autosaveLabel.textContent='工作區自動保存失敗：'+(e instanceof Error?e.message:String(e))+'；請儲存專案檔'});
  return autosaveRun;
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&autosaveTimer!==undefined)void autosaveNow()});
 addEventListener('pagehide',()=>{if(autosaveTimer!==undefined)void autosaveNow()});
-$('clearAutosave').onclick=()=>workspaceTask(async()=>{clearTimeout(autosaveTimer);autosaveTimer=undefined;try{await autosaveRun;await clearWorkspaceSnapshot();autosaveReady=false;autosaveLabel.textContent='已清除自動保存的工作區；下次變更時重新開始保存';status.textContent='已清除自動保存的工作區（原始檔清單保留）'}catch(e){status.textContent='清除自動保存失敗：'+String(e)}finally{setTimeout(()=>{autosaveReady=true},0)}});
+addEventListener('beforeunload',e=>{try{refreshDirty()}catch{}if(dirty){e.preventDefault();e.returnValue=''}});
+$('clearAutosave').onclick=()=>workspaceTask(async()=>{clearTimeout(autosaveTimer);autosaveTimer=undefined;try{await autosaveRun;await clearWorkspaceSnapshot();autosaveReady=false;autosaveLabel.textContent='已清除自動保存的工作區；下次變更時重新開始保存';status.textContent='已清除自動保存的工作區（原始檔清單與硬碟上的專案檔不受影響）'}catch(e){status.textContent='清除自動保存失敗：'+String(e)}finally{setTimeout(()=>{autosaveReady=true},0)}});
+
+// Open / Save / Save As on local files. Pickers run first, directly in the user gesture.
+async function projectBlob(){for(const p of workspace.plots)validateMarkers(p,resolvePlot(p));return packBinary([...workspace.sources],workspace.plots,currentView(workspace.sources),plotView,overviewColumns)}
+const suggestedName=()=>fileName&&/\.rfproject$/i.test(fileName)?fileName:'RF_Studio.rfproject';
+async function saveToFile(saveAs:boolean){
+ if(transaction.busy)return;
+ if(!localFile.supported()){
+  // Fallback (Firefox/Safari): the browser's download folder is the save location.
+  await workspaceTask(async()=>{try{const name=suggestedName();download(await projectBlob(),name);linkFile(undefined,name);status.textContent=`已下載專案檔 ${name}（此瀏覽器不支援直接存檔，請到下載資料夾取用）`}catch(e){status.textContent='專案儲存失敗：'+String(e)}});
+  return;
+ }
+ let handle=saveAs?undefined:fileHandle;
+ try{
+  if(!handle){handle=await localFile.pickSave(suggestedName());if(!handle)return}
+  else if(!await localFile.ensurePermission(handle,'readwrite')){status.textContent=`沒有寫入 ${handle.name} 的權限；請改用「另存新檔…」`;return}
+ }catch(e){status.textContent='無法選擇檔案：'+String(e);return}
+ const target=handle;
+ await workspaceTask(async()=>{try{await localFile.writeProject(target,await projectBlob());linkFile(target,target.name);status.textContent=`已儲存到 ${target.name}（${new Date().toLocaleTimeString()}）`}catch(e){status.textContent=`儲存到 ${target.name} 失敗，原檔未變更：`+String(e)}});
+ askPersistence();
+}
+async function openFromFile(){
+ if(transaction.busy)return;
+ try{refreshDirty()}catch{}
+ if(dirty&&!confirm('目前的變更尚未儲存到專案檔，仍要開啟其他專案？\n（變更仍保留在瀏覽器自動保存，直到下一次變更）'))return;
+ if(!localFile.supported()){$<HTMLInputElement>('project').click();return}
+ let handle:localFile.ProjectHandle|undefined;
+ try{handle=await localFile.pickOpen();if(!handle)return}catch(e){status.textContent='無法開啟檔案：'+String(e);return}
+ const target=handle;
+ await workspaceTask(async()=>{try{await applyProject(await unpackProject(await target.getFile()));linkFile(target,target.name);status.textContent=`已開啟 ${target.name}，專案完整性驗證通過`}catch(e){status.textContent=`開啟 ${target.name} 失敗：`+String(e)}});
+}
+$('saveFile').onclick=()=>void saveToFile(false);
+$('saveFileAs').onclick=()=>void saveToFile(true);
+$('openFile').onclick=()=>void openFromFile();
+addEventListener('keydown',e=>{
+ if(!(e.ctrlKey||e.metaKey)||e.altKey)return;
+ const k=e.key.toLowerCase();
+ if(k==='s'){e.preventDefault();void saveToFile(e.shiftKey)}
+ else if(k==='o'&&!e.shiftKey){e.preventDefault();void openFromFile()}
+});
 /**
  * Startup restore. The snapshot is read without holding the workspace lock, so a slow or
  * unavailable IndexedDB never blocks the UI; it is applied only while the workspace is still
@@ -186,8 +245,9 @@ async function restoreLastWorkspace(){
   try{
    const a=await restoreSnapshot(saved.manifest,id=>saved.bytes.get(id));
    await applyProject(a);
+   fileHandle=saved.file.handle;fileName=saved.file.name;savedSignature=saved.file.dirty?(fileName===undefined?undefined:UNKNOWN):JSON.stringify(currentManifest([...workspace.sources]));refreshDirty();
    const when=new Date(saved.savedAt);
-   status.textContent=`已恢復上次工作區（${a.sources.length} 個來源、${a.plots.length} 張圖表；保存於 ${isNaN(when.getTime())?saved.savedAt:when.toLocaleString()}）`;
+   status.textContent=`已恢復上次工作區${fileName?`「${fileName}」${dirty?'（含尚未儲存的變更）':''}`:''}（${a.sources.length} 個來源、${a.plots.length} 張圖表；保存於 ${isNaN(when.getTime())?saved.savedAt:when.toLocaleString()}）`;
    autosaveLabel.textContent='工作區會自動保存在此瀏覽器';
   }catch(e){
    status.textContent='上次工作區無法恢復：'+(e instanceof Error?e.message:String(e))+'。原始檔仍可從「列出已存原始檔」讀取；下一次變更會覆蓋自動保存。';
@@ -198,4 +258,4 @@ async function restoreLastWorkspace(){
 
 initWorkspaceShell();
 renderPlots(false);
-void restoreLastWorkspace().finally(()=>{autosaveReady=true;if(!workspace.sources.length&&!workspace.plots.length)return;scheduleAutosave()});
+void restoreLastWorkspace().finally(()=>{autosaveReady=true;updateFileState();if(!workspace.sources.length&&!workspace.plots.length)return;scheduleAutosave()});

@@ -1,4 +1,8 @@
-# RF Studio R2 — Alpha 0.31
+# RF Studio R2 — Alpha 0.32
+
+免安裝：直接用 Chrome 或 Edge 開啟 `release/RF_Studio_R2_M1_preview.html`。專案以 `.rfproject` 檔存在你的硬碟：使用「開啟…」（Ctrl+O）、「儲存」（Ctrl+S）、「另存新檔…」（Ctrl+Shift+S）。標題列「●」表示有尚未儲存的變更。瀏覽器另外會自動保存工作區作為保險。Firefox／Safari 的「儲存」改為下載檔案。說明見 `docs/quality-alpha32.md`。
+
+# RF Studio R2 — Alpha 0.31（歷史紀錄）
 
 直接開啟 `release/RF_Studio_R2_M1_preview.html`。本版新增工作區自動保存：圖表、曲線、衍生曲線、標記、版面與來源會保存在此瀏覽器，重新開啟時自動恢復。原始檔與工作區快照在同一個 IndexedDB 交易提交，恢復時逐檔驗證 SHA-256。Undo/Redo 歷史不保存；要搬到其他電腦或長期備份，仍請匯出專案。說明與限制見 `docs/quality-alpha31.md`。
 

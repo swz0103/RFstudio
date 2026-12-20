@@ -16,13 +16,15 @@ export async function readSource(id:string):Promise<Source|undefined>{if(!/^[0-9
 
 /** Close the connection when another tab upgrades the schema, instead of blocking it. */
 function done<T>(tx:IDBTransaction,value:()=>T,label:string){return new Promise<T>((ok,fail)=>{tx.oncomplete=()=>ok(value());tx.onabort=()=>fail(tx.error??Error(label));tx.onerror=()=>fail(tx.error)})}
-export interface StoredWorkspace {manifest:unknown;savedAt:string;bytes:Map<string,ArrayBuffer>}
+/** Local project file linked to the snapshot (File System Access handle, structured-cloneable) and whether the workspace differs from it. */
+export interface LinkedFile {handle?:FileSystemFileHandle;name?:string;dirty:boolean}
+export interface StoredWorkspace {manifest:unknown;savedAt:string;bytes:Map<string,ArrayBuffer>;file:LinkedFile}
 /**
  * Persist the workspace manifest together with any raw source it references that is not
  * yet stored, in one readwrite transaction over both stores: either the new snapshot and its
  * sources commit, or the previous snapshot stays intact.
  */
-export async function saveWorkspaceSnapshot(sources:readonly Source[],manifest:unknown,savedAt=new Date().toISOString()):Promise<void>{
+export async function saveWorkspaceSnapshot(sources:readonly Source[],manifest:unknown,savedAt=new Date().toISOString(),file:LinkedFile={dirty:false}):Promise<void>{
  checkSourceSizes(sources.map(s=>s.bytes.byteLength));for(const s of sources)validateSourceInfo(s);
  const db=await open();try{
   const keyTx=db.transaction('rawSources'),keys=keyTx.objectStore('rawSources').getAllKeys();
@@ -32,7 +34,7 @@ export async function saveWorkspaceSnapshot(sources:readonly Source[],manifest:u
   for(const s of missing)if(await sha256(s.bytes)!==s.id)throw Error('來源雜湊不符');
   const tx=db.transaction(['rawSources','workspace'],'readwrite'),raw=tx.objectStore('rawSources');
   for(const s of missing){const req=raw.get(s.id);req.onsuccess=()=>{if(!req.result)raw.add(s)}}
-  tx.objectStore('workspace').put({id:'current',savedAt,manifest:structuredClone(manifest)});
+  tx.objectStore('workspace').put({id:'current',savedAt,manifest:structuredClone(manifest),dirty:file.dirty,...(file.name===undefined?{}:{fileName:file.name}),...(file.handle===undefined?{}:{fileHandle:file.handle})});
   await done(tx,()=>undefined,'工作區儲存交易取消');
  }finally{db.close()}
 }
@@ -45,7 +47,8 @@ export async function readWorkspaceSnapshot():Promise<StoredWorkspace|undefined>
   await done(tx,()=>undefined,'讀取交易取消');
   if(!rec)return undefined;
   if(typeof rec.savedAt!=='string')throw Error('工作區快照格式錯誤');
-  return {manifest:rec.manifest,savedAt:rec.savedAt,bytes};
+  const handle=typeof FileSystemFileHandle!=='undefined'&&rec.fileHandle instanceof FileSystemFileHandle?rec.fileHandle:undefined;
+  return {manifest:rec.manifest,savedAt:rec.savedAt,bytes,file:{dirty:rec.dirty===true,...(typeof rec.fileName==='string'?{name:rec.fileName}:{}),...(handle?{handle}:{})}};
  }finally{db.close()}
 }
 export async function clearWorkspaceSnapshot():Promise<void>{const db=await open();try{const tx=db.transaction('workspace','readwrite');tx.objectStore('workspace').delete('current');await done(tx,()=>undefined,'刪除交易取消')}finally{db.close()}}

@@ -1,6 +1,6 @@
 {
   "name": "rf-studio-r2",
-  "version": "0.50.0-alpha.31",
+  "version": "0.50.0-alpha.32",
   "private": true,
   "scripts": {
     "build": "node -e \"require('node:fs').rmSync('build',{recursive:true,force:true})\" && tsc && node build-preview.cjs",

@@ -66,7 +66,7 @@ async function verifyOversize(page) {
   await page.click('#saveProject');
   await status(page, '超過 64 MiB');
   await idle(page);
-  assert.match(await page.locator('#status').textContent(), /儲存專案（二進位）/);
+  assert.match(await page.locator('#status').textContent(), /下載二進位專案/);
   assert.deepEqual(downloads, []);
   const binary = await download(page, page.locator('#saveBinary'));
   assert.equal(binary.subarray(0, 8).toString(), 'RFSBIN01');

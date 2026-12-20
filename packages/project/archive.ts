@@ -14,7 +14,7 @@ export function validateMetadata(raw:unknown,ids:Set<string>):Metadata {
 export async function pack(sources:Source[],view:Archive['view']):Promise<Archive>{
  checkSourceSizes(sources.map(s=>s.bytes.byteLength));
  // Legacy JSON has a much higher peak allocation than binary; keep the bound conservative.
- if(sources.reduce((a,s)=>a+s.bytes.byteLength,0)>LIMITS.legacyBytes/4)throw new JsonProjectSizeError('JSON 專案超過 16 MiB 原始資料，請使用「儲存專案（二進位）」');
+ if(sources.reduce((a,s)=>a+s.bytes.byteLength,0)>LIMITS.legacyBytes/4)throw new JsonProjectSizeError('JSON 專案超過 16 MiB 原始資料，請使用「儲存」或「下載二進位專案」');
  const items=[];const ids=new Set<string>();for(const s of sources){validateSourceInfo(s);if(ids.has(s.id))throw Error('重複來源');const bytes=s.bytes.slice(0);if(await sha256(bytes)!==s.id)throw Error('來源完整性錯誤');ids.add(s.id);items.push({id:s.id,name:s.name,...(s.alias===undefined?{}:{alias:s.alias}),bytes:Array.from(new Uint8Array(bytes))});}
  const metadata=validateMetadata({view,operations:view?[{sourceId:view.sourceId,algorithm:'plot-view',version:1,parameters:{param:view.param,mode:view.mode}}]:[]},ids);
  return {format:'RF Studio Project',version:1,sources:items,...metadata};
