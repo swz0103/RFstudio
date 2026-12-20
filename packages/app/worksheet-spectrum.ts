@@ -398,13 +398,24 @@ export function worksheetBandStatsMany(t:DatasetView,x:number,ys:readonly number
 }
 
 /** Uniform grid in physical X. Preserve exact knots, never bridge a gap. */
-export function worksheetResampleMany(t:DatasetView,x:number,ys:readonly number[],count:number){
+export type ResampleOptions={start?:number;end?:number;step?:number;flags?:boolean};
+export function worksheetResampleMany(t:DatasetView,x:number,ys:readonly number[],count:number,options:ResampleOptions={}){
  if(!ys.length||ys.length>8||new Set([x,...ys]).size!==ys.length+1||![x,...ys].every(i=>Number.isSafeInteger(i)&&i>=0&&i<t.columns.length))throw Error('請選擇 1–8 個不同 Y 欄且不得包含 X 欄');
  if(ys.some(y=>/相位|phase|°/i.test(t.columns[y])))throw Error('相位須先轉為連續工程量');
  const xs=t.rows.map(r=>r[x]),n=xs.length;
  if(n<2||xs.some((v,i)=>v==null||!Number.isFinite(v)||i>0&&v<=xs[i-1]!))throw Error('需要有限且嚴格遞增 X');
+ const lo=options.start??xs[0]!,hi=options.end??xs[n-1]!;
+ if(!(lo>=xs[0]!&&hi<=xs[n-1]!&&lo<hi&&Number.isFinite(hi-lo)))throw Error('起訖 X 須遞增並位於原始資料範圍內');
+ if(options.step!==undefined){
+  const intervals=(hi-lo)/options.step,rounded=Math.round(intervals);
+  if(!Number.isFinite(intervals)||rounded<1||Math.abs(intervals-rounded)>1e-10*Math.max(1,rounded))throw Error('正步進須能整除所選 X 範圍，或改用點數');
+  count=rounded+1;
+ }
  if(!Number.isSafeInteger(count)||count<2||count>65536)throw Error('點數須為 2–65536 的整數');
- const lo=xs[0]!,hi=xs[n-1]!,step=(hi-lo)/(count-1);
+ const step=(hi-lo)/(count-1);
+ const columns=[x,...ys].map(k=>t.columns[k]),stats=ys.map(()=>({original:0,interpolated:0,missing:0}));
+ if(options.flags)columns.push(...ys.map(y=>t.columns[y]+' 狀態 [0缺值 1原值 2內插]'));
+ if(new Set(columns).size!==columns.length)throw Error('輸出欄名重複');
  const rows:(number|null)[][]=[];let j=0,missing=0,last=-Infinity;
  for(let i=0;i<count;i++){
   const v=i===count-1?hi:lo+i*step;
@@ -412,15 +423,22 @@ export function worksheetResampleMany(t:DatasetView,x:number,ys:readonly number[
   last=v;
   while(xs[j]!<v)j++;
   const row:(number|null)[]=[v];
+  const flags:number[]=[];
   for(const y of ys){
    const b=t.rows[j][y];let value=b;
    if(xs[j]!==v){
     const a=t.rows[j-1][y],w=(v-xs[j-1]!)/(xs[j]!-xs[j-1]!);
     value=a==null||b==null?null:(1-w)*a+w*b;
    }
-   if(value==null||!Number.isFinite(value)){missing++;row.push(null);}else row.push(value);
+   const s=stats[flags.length];
+   if(value==null||!Number.isFinite(value)){missing++;s.missing++;row.push(null);flags.push(0);}
+   else{
+    row.push(value);
+    if(xs[j]===v){s.original++;flags.push(1);}else{s.interpolated++;flags.push(2);}
+   }
   }
+  if(options.flags)row.push(...flags);
   rows.push(row);
  }
- return {columns:[x,...ys].map(k=>t.columns[k]),rows,missing,channelColumns:[...ys]};
+ return {columns,stats,step,rows,missing,channelColumns:[...ys]};
 }

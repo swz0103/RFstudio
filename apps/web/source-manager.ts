@@ -1,4 +1,4 @@
-import {worksheetSpectrumMany,worksheetWelchMany,worksheetCrossSpectrum,worksheetTransferEstimate,worksheetCrossCorrelation,worksheetPeaksMany,worksheetSmoothMany,worksheetIntegralMany,worksheetBaselineMany,worksheetBandStatsMany,type BaselineBand,type SpectrumWindow,type WelchAverage} from '../../packages/app/worksheet-spectrum';
+import {worksheetSpectrumMany,worksheetWelchMany,worksheetCrossSpectrum,worksheetTransferEstimate,worksheetCrossCorrelation,worksheetPeaksMany,worksheetSmoothMany,worksheetIntegralMany,worksheetBaselineMany,worksheetBandStatsMany,worksheetResampleMany,type ResampleOptions,type BaselineBand,type SpectrumWindow,type WelchAverage} from '../../packages/app/worksheet-spectrum';
 import {fitSaturationWorksheet} from '../../packages/app/worksheet-saturation-fit';
 import {fitQuadraticWorksheet} from '../../packages/app/worksheet-quadratic-fit';
 import {fitLinearWorksheet} from '../../packages/app/worksheet-linear-fit';
@@ -10,7 +10,7 @@ import type {Plot} from '../../packages/model/plot';
 import type {ParsedView} from '../../packages/model/dataset';
 import {searchSources,sourcePreview,sourceReferences} from '../../packages/app/source-management';
 
-interface Actions {resample(id:string,sheet:number,x:number,ys:number[],count:number):void;bandStats(id:string,sheet:number,x:number,ys:number[],bands:BaselineBand[]):void;baseline(id:string,sheet:number,x:number,ys:number[],bands:BaselineBand[],degree:0|1):void;integrate(id:string,sheet:number,x:number,ys:number[],lo:number,hi:number):void;correlation(id:string,sheet:number,x:number,a:number,b:number,demean:boolean,maxLag:number):void;transferSpectrum(id:string,sheet:number,x:number,a:number,b:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number):void;crossSpectrum(id:string,sheet:number,x:number,a:number,b:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number):void;combineCurves(id:string,sheet:number,formula:CurveFormula):void;smooth(id:string,sheet:number,x:number,ys:number[],window:number):void;peaks(id:string,sheet:number,x:number,ys:number[],prominence:number):void;welch(id:string,sheet:number,x:number,ys:readonly number[],window:SpectrumWindow,demean:boolean,length:number,overlap:number,average:WelchAverage):void;spectrum(id:string,sheet:number,x:number,ys:number[],window:SpectrumWindow,demean:boolean):void;fitSaturation(id:string,sheet:number,x:number,y:number,min:number,max:number):void;fitWorksheet(id:string,sheet:number,x:number,y:number,degree:1|2):void;deriveWorksheet(id:string,sheet:number,formula:WorksheetFormula):void;plotWorksheet(id:string,sheet:number,x:number,ys:readonly number[]):void;select(id:string):void;rename(id:string,value:string):void;remove(id:string):void;removeBatch(ids:readonly string[]):void;clearHistory():void;undo():void;redo():void;download(id:string):void;replace(from:string,to:string):void}
+interface Actions {resample(id:string,sheet:number,x:number,ys:number[],count:number,options:ResampleOptions):void;bandStats(id:string,sheet:number,x:number,ys:number[],bands:BaselineBand[]):void;baseline(id:string,sheet:number,x:number,ys:number[],bands:BaselineBand[],degree:0|1):void;integrate(id:string,sheet:number,x:number,ys:number[],lo:number,hi:number):void;correlation(id:string,sheet:number,x:number,a:number,b:number,demean:boolean,maxLag:number):void;transferSpectrum(id:string,sheet:number,x:number,a:number,b:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number):void;crossSpectrum(id:string,sheet:number,x:number,a:number,b:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number):void;combineCurves(id:string,sheet:number,formula:CurveFormula):void;smooth(id:string,sheet:number,x:number,ys:number[],window:number):void;peaks(id:string,sheet:number,x:number,ys:number[],prominence:number):void;welch(id:string,sheet:number,x:number,ys:readonly number[],window:SpectrumWindow,demean:boolean,length:number,overlap:number,average:WelchAverage):void;spectrum(id:string,sheet:number,x:number,ys:number[],window:SpectrumWindow,demean:boolean):void;fitSaturation(id:string,sheet:number,x:number,y:number,min:number,max:number):void;fitWorksheet(id:string,sheet:number,x:number,y:number,degree:1|2):void;deriveWorksheet(id:string,sheet:number,formula:WorksheetFormula):void;plotWorksheet(id:string,sheet:number,x:number,ys:readonly number[]):void;select(id:string):void;rename(id:string,value:string):void;remove(id:string):void;removeBatch(ids:readonly string[]):void;clearHistory():void;undo():void;redo():void;download(id:string):void;replace(from:string,to:string):void}
 interface State {sources:readonly Source[];plots:readonly Plot[];active:string;usage:ReadonlyMap<string,number>;reason?:string;data?:ParsedView;sheet:number;canClearHistory:boolean;canUndo:boolean;canRedo:boolean;retainedCount:number;retainedBytes:number}
 function sizeLabel(bytes:number){return bytes<1024?`${bytes} B`:bytes<1048576?`${(bytes/1024).toFixed(1)} KiB`:`${(bytes/1048576).toFixed(2)} MiB`;}
 function el<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
@@ -251,8 +251,33 @@ export class SourceManager {
     const panel=el('details'),sx=col('重採樣 X 欄'),sy=col('重採樣 Y 欄'),points=el('input');
     sy.multiple=true;sy.size=Math.min(5,t.columns.length);sy.selectedIndex=1;
     points.type='number';points.min='2';points.max='65536';points.value='201';points.setAttribute('aria-label','重採樣點數');
-    panel.append(el('summary','多欄等距重採樣'),el('p','依原始 X 範圍線性內插，含首尾兩點。缺值處留空，無抗混疊濾波。依序選 X、Y 與總點數。'),sx,sy,points,
-     button('建立等距重採樣工作表',()=>this.actions.resample(f.id,s.sheet,Number(sx.value),Array.from(sy.selectedOptions,o=>Number(o.value)),points.valueAsNumber)));
+    const start=el('input'),end=el('input'),step=el('input'),flags=el('input'),preview=el('div');
+    for(const v of [start,end,step]){v.type='number';v.step='any';}
+    flags.type='checkbox';
+    const label=(name:string,v:HTMLElement)=>{const l=el('label',name);l.append(v);return l;};
+    const reset=()=>{start.value=String(t.rows[0]?.[Number(sx.value)]??'');end.value=String(t.rows[t.rows.length-1]?.[Number(sx.value)]??'');step.value='';points.disabled=false;preview.replaceChildren();};
+    sx.onchange=reset;reset();
+    panel.oninput=()=>{points.disabled=!!step.value;preview.replaceChildren();};
+    const run=(create:boolean)=>{preview.replaceChildren();try{
+     const x=Number(sx.value),ys=Array.from(sy.selectedOptions,o=>Number(o.value)),count=points.valueAsNumber;
+     if(step.validity.badInput)throw Error('步進無效');
+     const options:ResampleOptions={start:start.valueAsNumber,end:end.valueAsNumber,flags:flags.checked};
+     if(step.value)options.step=step.valueAsNumber;
+     if(create){this.actions.resample(f.id,s.sheet,x,ys,count,options);return;}
+     const q=worksheetResampleMany(t,x,ys,count,options);
+     preview.append(el('p',q.rows.length+' 點，實際步進 '+q.step.toPrecision(8)));
+     q.stats.forEach((m,j)=>{
+      const title=q.columns[j+1],id='resampled-'+j;
+      preview.append(el('p',title+' 原值 '+m.original+'、內插 '+m.interpolated+'、缺值 '+m.missing));
+      if(m.missing===q.rows.length)return;
+      const plot={id,title,kind:'xy' as const,grid:'z' as const,traces:[],markers:[]};
+      const curve:Curve={id,name:title,color:'#315d89',xLabel:q.columns[0],yLabel:title,points:q.rows.map(r=>({x:r[0]!,y:r[j+1]??NaN}))};
+      const graph=el('div');graph.innerHTML=renderPlot(plot,[curve]);preview.append(graph);
+     });
+    }catch(e){preview.replaceChildren(el('p',String(e)));}};
+    panel.append(el('summary','多欄等距重採樣'),el('p','依 X 線性內插，包含兩端。步進留白時依點數取樣，指定步進須整除範圍。缺值留空，無抗混疊濾波。'),
+     label('X 欄',sx),label('Y 欄',sy),label('重採樣起點',start),label('重採樣終點',end),label('重採樣點數',points),label('重採樣步進',step),
+     label('附加狀態欄（0 缺值、1 原值、2 內插）',flags),button('預覽重採樣',()=>run(false)),button('建立等距重採樣工作表',()=>run(true)),preview);
     section.append(panel);
    }
    const count=50,total=Math.max(1,Math.ceil(t.rows.length/count));this.worksheetPage=Math.min(this.worksheetPage,total-1);

@@ -332,6 +332,28 @@ with sync_playwright() as pw:
   for k,val in [(1,y),(3,z)]:
    a,b=measured[j-1],measured[j]
    assert abs(val-(a[k]+(b[k]-a[k])*(x-a[0])/(b[0]-a[0])))<1e-10
+ page.locator('#sourceManager .source-item').filter(has_text='wband-peaks-ghz.csv').click()
+ rs.locator('summary').click()
+ rs.get_by_label('重採樣 Y 欄').select_option(['1','2'])
+ rs.get_by_label('重採樣起點').fill(str(knots[5]));rs.get_by_label('重採樣終點').fill(str(knots[90]))
+ rs.get_by_label('重採樣步進').fill('0.33')
+ rs.get_by_role('button',name='預覽重採樣').click();assert '整除所選' in rs.inner_text()
+ rs.get_by_label('重採樣步進').fill(str((knots[90]-knots[5])/160))
+ rs.get_by_label('附加狀態欄').check()
+ rs.get_by_role('button',name='預覽重採樣').click()
+ assert '161 點' in rs.inner_text() and rs.locator('svg').count()==2,rs.inner_text()
+ rs.get_by_role('button',name='建立等距重採樣工作表').click()
+ page.wait_for_function("document.querySelector('#status').textContent.includes('161 點') && !document.querySelector('main > .bar').inert")
+ with page.expect_download() as e:page.locator('#sourceManager').get_by_role('button',name='下載原始檔').click()
+ out=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))[1:]
+ assert len(out)==161
+ for i,row in enumerate(out):
+  x,y,z,fy,fz=map(float,row)
+  assert abs(x-(knots[5]+(knots[90]-knots[5])*i/160))<1e-11 and fy==fz==(1 if x in knots else 2)
+  j=bisect.bisect_left(knots,x)
+  for k,val in [(1,y),(3,z)]:
+   a,b=measured[j-1],measured[j]
+   assert abs(val-(a[k]+(b[k]-a[k])*(x-a[0])/(b[0]-a[0])))<1e-10
  browser.close()
  print('Curve mask browser: exact classified spans and margin worksheet PASS')
 
