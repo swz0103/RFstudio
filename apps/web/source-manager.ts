@@ -1,16 +1,17 @@
+import {download} from './browser-export';
 import {worksheetSpectrumMany,worksheetWelchMany,worksheetCrossSpectrum,worksheetTransferEstimate,worksheetCrossCorrelation,worksheetPeaksMany,worksheetSmoothMany,worksheetIntegralMany,worksheetBaselineMany,worksheetBandStatsMany,worksheetResampleMany,type ResampleOptions,type BaselineBand,type SpectrumWindow,type WelchAverage} from '../../packages/app/worksheet-spectrum';
 import {fitSaturationWorksheet} from '../../packages/app/worksheet-saturation-fit';
 import {fitQuadraticWorksheet} from '../../packages/app/worksheet-quadratic-fit';
 import {fitLinearWorksheet} from '../../packages/app/worksheet-linear-fit';
 import {renderPlot,type Curve} from '../../packages/chart/multi';
-import {combineWorksheetCurves,type CurveFormula,type WorksheetFormula,type WorksheetOp} from '../../packages/app/worksheet-formula';
+import {worksheetCsv,worksheetDifference,combineWorksheetCurves,type CurveFormula,type WorksheetFormula,type WorksheetOp} from '../../packages/app/worksheet-formula';
 import type {Source} from '../../packages/model/source';
 import {sourceLabel,sourceByteLength} from '../../packages/model/source';
 import type {Plot} from '../../packages/model/plot';
 import type {ParsedView} from '../../packages/model/dataset';
 import {searchSources,sourcePreview,sourceReferences} from '../../packages/app/source-management';
 
-interface Actions {resample(id:string,sheet:number,x:number,ys:number[],count:number,options:ResampleOptions):void;bandStats(id:string,sheet:number,x:number,ys:number[],bands:BaselineBand[]):void;baseline(id:string,sheet:number,x:number,ys:number[],bands:BaselineBand[],degree:0|1):void;integrate(id:string,sheet:number,x:number,ys:number[],lo:number,hi:number):void;correlation(id:string,sheet:number,x:number,a:number,b:number,demean:boolean,maxLag:number):void;transferSpectrum(id:string,sheet:number,x:number,a:number,b:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number):void;crossSpectrum(id:string,sheet:number,x:number,a:number,b:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number):void;combineCurves(id:string,sheet:number,formula:CurveFormula):void;smooth(id:string,sheet:number,x:number,ys:number[],window:number):void;peaks(id:string,sheet:number,x:number,ys:number[],prominence:number):void;welch(id:string,sheet:number,x:number,ys:readonly number[],window:SpectrumWindow,demean:boolean,length:number,overlap:number,average:WelchAverage):void;spectrum(id:string,sheet:number,x:number,ys:number[],window:SpectrumWindow,demean:boolean):void;fitSaturation(id:string,sheet:number,x:number,y:number,min:number,max:number):void;fitWorksheet(id:string,sheet:number,x:number,y:number,degree:1|2):void;deriveWorksheet(id:string,sheet:number,formula:WorksheetFormula):void;plotWorksheet(id:string,sheet:number,x:number,ys:readonly number[]):void;select(id:string):void;rename(id:string,value:string):void;remove(id:string):void;removeBatch(ids:readonly string[]):void;clearHistory():void;undo():void;redo():void;download(id:string):void;replace(from:string,to:string):void}
+interface Actions {lookup(id:string):ParsedView|undefined;resample(id:string,sheet:number,x:number,ys:number[],count:number,options:ResampleOptions):void;bandStats(id:string,sheet:number,x:number,ys:number[],bands:BaselineBand[]):void;baseline(id:string,sheet:number,x:number,ys:number[],bands:BaselineBand[],degree:0|1):void;integrate(id:string,sheet:number,x:number,ys:number[],lo:number,hi:number):void;correlation(id:string,sheet:number,x:number,a:number,b:number,demean:boolean,maxLag:number):void;transferSpectrum(id:string,sheet:number,x:number,a:number,b:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number):void;crossSpectrum(id:string,sheet:number,x:number,a:number,b:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number):void;combineCurves(id:string,sheet:number,formula:CurveFormula):void;smooth(id:string,sheet:number,x:number,ys:number[],window:number):void;peaks(id:string,sheet:number,x:number,ys:number[],prominence:number):void;welch(id:string,sheet:number,x:number,ys:readonly number[],window:SpectrumWindow,demean:boolean,length:number,overlap:number,average:WelchAverage):void;spectrum(id:string,sheet:number,x:number,ys:number[],window:SpectrumWindow,demean:boolean):void;fitSaturation(id:string,sheet:number,x:number,y:number,min:number,max:number):void;fitWorksheet(id:string,sheet:number,x:number,y:number,degree:1|2):void;deriveWorksheet(id:string,sheet:number,formula:WorksheetFormula):void;plotWorksheet(id:string,sheet:number,x:number,ys:readonly number[]):void;select(id:string):void;rename(id:string,value:string):void;remove(id:string):void;removeBatch(ids:readonly string[]):void;clearHistory():void;undo():void;redo():void;download(id:string):void;replace(from:string,to:string):void}
 interface State {sources:readonly Source[];plots:readonly Plot[];active:string;usage:ReadonlyMap<string,number>;reason?:string;data?:ParsedView;sheet:number;canClearHistory:boolean;canUndo:boolean;canRedo:boolean;retainedCount:number;retainedBytes:number}
 function sizeLabel(bytes:number){return bytes<1024?`${bytes} B`:bytes<1048576?`${(bytes/1024).toFixed(1)} KiB`:`${(bytes/1048576).toFixed(2)} MiB`;}
 function el<K extends keyof HTMLElementTagNameMap>(tag:K,text?:string){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
@@ -73,6 +74,49 @@ export class SourceManager {
    const scale=numeric('公式倍率','1'),offset=numeric('公式偏移','0'),name=el('input');name.value='衍生欄';name.maxLength=80;name.setAttribute('aria-label','衍生欄名稱');
    controls.append('倍率',scale,'× (',a,op,b,') +',offset,'名稱',name,button('計算並建立新工作表',()=>this.actions.deriveWorksheet(f.id,s.sheet,{a:Number(a.value),b:Number(b.value),op:op.value as WorksheetOp,scale:scale.valueAsNumber,offset:offset.valueAsNumber,name:name.value})));
    formula.append(controls,el('p','結果建立獨立資料來源；缺值、除零與非有限值留空，不改原始資料。'));section.append(formula);
+   {
+    const panel=el('details'),source=el('select'),sheet=el('select'),ax=col('差值 A X'),ay=col('差值 A Y'),bx=el('select'),by=el('select'),mode=el('select'),result=el('div');
+    ay.selectedIndex=1;source.append(new Option('選擇 B 來源',''));
+    for(const item of s.sources)source.append(new Option(sourceLabel(item),item.id));
+    mode.append(new Option('只比對相同 X','exact'),new Option('將 B 線性內插到 A','linear'));
+    const named=(label:string,input:HTMLSelectElement)=>{const l=el('label',label);input.setAttribute('aria-label',label);l.append(input);return l;};
+    const sheets=()=>{
+     const data=this.actions.lookup(source.value);
+     if(!data||data.net)throw Error('B 來源須為數值工作表');
+     return data.sheets??[data.table];
+    };
+    const updateColumns=()=>{
+     bx.replaceChildren();by.replaceChildren();
+     try{
+      const t2=sheets()[sheet.selectedIndex];if(!t2)throw Error('請選擇 B 工作表');
+      t2.columns.forEach((v,i)=>{bx.append(new Option(v,String(i)));by.append(new Option(v,String(i)));});by.selectedIndex=1;
+     }catch(e){result.replaceChildren(el('p',String(e)));}
+    };
+    source.onchange=()=>{
+     sheet.replaceChildren();bx.replaceChildren();by.replaceChildren();
+     try{sheets().forEach((v,i)=>sheet.append(new Option(v.name||'工作表 '+(i+1),String(i))));updateColumns();}
+     catch(e){result.replaceChildren(el('p',String(e)));}
+    };
+    sheet.onchange=updateColumns;panel.oninput=()=>result.replaceChildren();
+    const run=(exportCsv:boolean)=>{result.replaceChildren();try{
+     const b=sheets()[sheet.selectedIndex];
+     if(!b||source.value===f.id&&sheet.selectedIndex===s.sheet)throw Error('請選另一檔案或工作表');
+     const q=worksheetDifference(t,b,Number(ax.value),Number(ay.value),Number(bx.value),Number(by.value),mode.value==='linear'?'linear':'exact');
+     result.append(el('p','原值 '+q.exact+'、內插 '+q.interpolated+'、缺值 '+q.missing+'，最大絕對差 '+q.maxAbs.toPrecision(8)+' @ '+q.peakX));
+     if(exportCsv){
+      download(new Blob(['\ufeff',worksheetCsv(q)],{type:'text/csv;charset=utf-8'}),'difference-'+f.id.slice(0,8)+'-'+(s.sheet+1)+'-'+source.value.slice(0,8)+'-'+(sheet.selectedIndex+1)+'.csv');return;
+     }
+     const curve=(j:number):Curve=>({id:'compare-'+j,name:q.columns[j],color:['','#315d89','#b4493c','#27866a'][j],xLabel:q.columns[0],yLabel:q.columns[j],points:q.rows.map(r=>({x:r[0]!,y:r[j]??NaN}))});
+     for(const j of [1,3]){
+      const graph=el('div'),plot={id:'comparison-'+j,title:j===1?'共同範圍':'差值 A−B',kind:'xy' as const,grid:'z' as const,traces:[],markers:[]};
+      graph.innerHTML=renderPlot(plot,j===1?[curve(1),curve(2)]:[curve(3)]);result.append(graph);
+     }
+    }catch(e){result.append(el('p',String(e)));}};
+    panel.append(el('summary','跨工作表差值比對'),el('p','以目前工作表為 A，只保留共同範圍內的 A 頻點。請確認 X、Y 單位分別一致，缺值不跨接。'),
+     named('差值 A X',ax),named('差值 A Y',ay),named('差值 B 來源',source),named('差值 B 工作表',sheet),named('差值 B X',bx),named('差值 B Y',by),named('差值對齊方式',mode),
+     button('預覽跨表差值',()=>run(false)),button('下載跨表差值 CSV',()=>run(true)),result);
+    section.append(panel);
+   }
    const arithmetic=el('details');arithmetic.append(el('summary','不同 X 網格的曲線運算'));
    const ax=col('曲線 A X'),ay=col('曲線 A Y'),bx=col('曲線 B X'),by=col('曲線 B Y');ay.selectedIndex=Math.min(1,t.columns.length-1);bx.selectedIndex=Math.min(2,t.columns.length-1);by.selectedIndex=Math.min(3,t.columns.length-1);
    const arOp=el('select'),arGrid=el('select');for(const [v,label] of [['add','A + B'],['sub','A − B'],['mul','A × B'],['div','A ÷ B']]){const o=el('option',label);o.value=v;arOp.append(o);}for(const [v,label] of [['exact','精確 X 比對'],['linear','區間內線性插值']]){const o=el('option',label);o.value=v;arGrid.append(o);}const arStatus=el('p'),arPlot=el('div'),arArgs=():CurveFormula=>({ax:Number(ax.value),ay:Number(ay.value),bx:Number(bx.value),by:Number(by.value),op:arOp.value as WorksheetOp,grid:arGrid.value as CurveFormula['grid']});const clearAr=()=>{arStatus.textContent='';arPlot.replaceChildren();};for(const c of [ax,ay,bx,by,arOp,arGrid])c.onchange=clearAr;

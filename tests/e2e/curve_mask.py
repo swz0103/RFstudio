@@ -354,6 +354,30 @@ with sync_playwright() as pw:
   for k,val in [(1,y),(3,z)]:
    a,b=measured[j-1],measured[j]
    assert abs(val-(a[k]+(b[k]-a[k])*(x-a[0])/(b[0]-a[0])))<1e-10
+ # Same public acquisition on two different grids. The difference is
+ # interpolation loss, not a calibration or independent measurement error.
+ sparse=measured[4:125:2]
+ text='GHz,reS11\n'+'\n'.join(f'{r[0]},{r[1]}' for r in sparse)+'\n'
+ page.locator('#file').set_input_files(dict(name='wband-grid-b.csv',mimeType='text/csv',buffer=text.encode()))
+ page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+ page.locator('#sourceManager .source-item').filter(has_text='wband-peaks-ghz.csv').click()
+ dif=page.locator('#sourceManager details').filter(has=page.locator('summary',has_text='跨工作表差值比對'));dif.locator('summary').click()
+ sel=dif.get_by_label('差值 B 來源')
+ sel.select_option(sel.locator('option').filter(has_text='wband-grid-b.csv').get_attribute('value'))
+ dif.get_by_role('button',name='預覽跨表差值').click()
+ assert '原值 61、內插 0、缺值 60' in dif.inner_text(),dif.inner_text()
+ dif.get_by_label('差值對齊方式').select_option('linear')
+ dif.get_by_role('button',name='預覽跨表差值').click()
+ assert '原值 61、內插 60、缺值 0' in dif.inner_text() and dif.locator('svg').count()==2,dif.inner_text()
+ with page.expect_download() as e:dif.get_by_role('button',name='下載跨表差值 CSV').click()
+ out=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))[1:]
+ assert len(out)==121
+ for i,r in enumerate(out):
+  x,a,b,delta,flag=map(float,r)
+  assert x==knots[i+4] and a==measured[i+4][1] and flag==1+i%2
+  lo,hi=measured[i+4-i%2],measured[i+4+i%2]
+  expected=lo[1] if i%2==0 else lo[1]+(hi[1]-lo[1])*(x-lo[0])/(hi[0]-lo[0])
+  assert abs(b-expected)<1e-12 and abs(delta-(a-expected))<1e-12
  browser.close()
  print('Curve mask browser: exact classified spans and margin worksheet PASS')
 
