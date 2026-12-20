@@ -396,3 +396,31 @@ export function worksheetBandStatsMany(t:DatasetView,x:number,ys:readonly number
  if(new Set(columns).size!==columns.length)throw Error('輸出欄名衝突');
  return {columns,rows,missing:rows.reduce((sum,r)=>sum+r.filter(v=>v===null).length,0),channelColumns:[...ys],bands:[...bands]};
 }
+
+/** Uniform grid in physical X. Preserve exact knots, never bridge a gap. */
+export function worksheetResampleMany(t:DatasetView,x:number,ys:readonly number[],count:number){
+ if(!ys.length||ys.length>8||new Set([x,...ys]).size!==ys.length+1||![x,...ys].every(i=>Number.isSafeInteger(i)&&i>=0&&i<t.columns.length))throw Error('請選擇 1–8 個不同 Y 欄且不得包含 X 欄');
+ if(ys.some(y=>/相位|phase|°/i.test(t.columns[y])))throw Error('相位須先轉為連續工程量');
+ const xs=t.rows.map(r=>r[x]),n=xs.length;
+ if(n<2||xs.some((v,i)=>v==null||!Number.isFinite(v)||i>0&&v<=xs[i-1]!))throw Error('需要有限且嚴格遞增 X');
+ if(!Number.isSafeInteger(count)||count<2||count>65536)throw Error('點數須為 2–65536 的整數');
+ const lo=xs[0]!,hi=xs[n-1]!,step=(hi-lo)/(count-1);
+ const rows:(number|null)[][]=[];let j=0,missing=0,last=-Infinity;
+ for(let i=0;i<count;i++){
+  const v=i===count-1?hi:lo+i*step;
+  if(!(v>last&&v<=hi))throw Error('X 間距超出數值精度');
+  last=v;
+  while(xs[j]!<v)j++;
+  const row:(number|null)[]=[v];
+  for(const y of ys){
+   const b=t.rows[j][y];let value=b;
+   if(xs[j]!==v){
+    const a=t.rows[j-1][y],w=(v-xs[j-1]!)/(xs[j]!-xs[j-1]!);
+    value=a==null||b==null?null:(1-w)*a+w*b;
+   }
+   if(value==null||!Number.isFinite(value)){missing++;row.push(null);}else row.push(value);
+  }
+  rows.push(row);
+ }
+ return {columns:[x,...ys].map(k=>t.columns[k]),rows,missing,channelColumns:[...ys]};
+}

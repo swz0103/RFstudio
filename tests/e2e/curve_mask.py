@@ -315,6 +315,23 @@ with sync_playwright() as pw:
 
 
 
+ page.locator('#sourceManager .source-item').filter(has_text='wband-peaks-ghz.csv').click()
+ rs=page.locator('#sourceManager details').filter(has=page.locator('summary',has_text='多欄等距重採樣'));rs.locator('summary').click()
+ rs.get_by_label('重採樣 Y 欄').select_option(['1','2']);rs.get_by_label('重採樣點數').fill('201')
+ rs.get_by_role('button',name='建立等距重採樣工作表').click()
+ page.wait_for_function("document.querySelector('#status').textContent.includes('已建立等距重採樣工作表') && !document.querySelector('main > .bar').inert")
+ with page.expect_download() as e:page.locator('#sourceManager').get_by_role('button',name='下載原始檔').click()
+ out=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))[1:]
+ assert len(out)==201
+ import bisect
+ measured=[list(map(float,r[:4])) for r in measured]
+ knots=[r[0] for r in measured]
+ for i,row in enumerate(out):
+  x,y,z=map(float,row);assert abs(x-(knots[0]+(knots[-1]-knots[0])*i/200))<1e-11
+  j=max(1,bisect.bisect_left(knots,x))
+  for k,val in [(1,y),(3,z)]:
+   a,b=measured[j-1],measured[j]
+   assert abs(val-(a[k]+(b[k]-a[k])*(x-a[0])/(b[0]-a[0])))<1e-10
  browser.close()
  print('Curve mask browser: exact classified spans and margin worksheet PASS')
 
