@@ -258,3 +258,21 @@ export function previewLocalRoute(d:Drawing,first:string,second:string,clearance
  if(!best)throw Error('在目前間距、鎖定和手動折點限制下沒有更好的單線路徑');
  return best;
 }
+
+/** Resolve the chosen pairs in order. Recompute each proposal against
+ * the last accepted geometry. Failed attempts do not alter that geometry. */
+export function previewConflictBatch(base:Drawing,pairs:readonly {a:string;b:string}[],gap:number){
+ if(!pairs.length||pairs.length>24||!Number.isFinite(gap)||gap<1||gap>1000)throw Error('請選 1 至 24 組連線，間距 1 至 1000');
+ const before=wireConflicts(base),updates=new Set<string>();
+ let drawing=base;
+ const steps=pairs.map(({a,b})=>{
+  if(!locateWireConflicts(drawing).some(h=>h.a===a&&h.b===b||h.a===b&&h.b===a))return {a,b,reason:'已無衝突'};
+  try{
+   const plan=previewLocalRoute(drawing,a,b,gap);
+   if(updates.has(plan.wireId))return {a,b,reason:'本次已改道'};
+   drawing=plan.drawing;updates.add(plan.wireId);
+   return {a,b,reason:'改道 '+plan.wireId};
+  }catch(e){return {a,b,reason:e instanceof Error?e.message:String(e)};}
+ });
+ return {drawing,steps,wires:[...updates],before,after:wireConflicts(drawing)};
+}

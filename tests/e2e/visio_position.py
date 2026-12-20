@@ -255,6 +255,32 @@ with sync_playwright() as pw:
   content=Path(dl.value.path()).read_bytes()
   assert (b'data-local-route' not in content and b'Flowa' in content) if fmt=='svg' else content.startswith(b'\x89PNG')
   page.locator('#downloadFallbackClose').click()
+ multi=json.loads(json.dumps(local))
+ duplicate=json.loads(json.dumps(local))
+ for v in duplicate['shapes']:
+  v['y']+=320;v['id']+='2';v['label']+='2'
+ for w in duplicate['connectors']:
+  w['id']+='2';w['from']['shapeId']+='2';w['to']['shapeId']+='2'
+  for pt in w['bends']:pt['y']+=320
+ multi['shapes']+=duplicate['shapes'];multi['connectors']+=duplicate['connectors']
+ open_flow(multi);start_multi=save()
+ panel.locator('#visioPairScan').click();checks=panel.locator('[data-conflict-pair]')
+ assert checks.count()==2
+ checks.nth(1).uncheck();panel.locator('#visioPairPreview').click()
+ assert panel.locator('[data-batch-preview]').count()==1 and save()==start_multi
+ checks.nth(1).check();assert panel.locator('#visioPairApply').is_disabled()
+ panel.locator('#visioPairPreview').click();assert panel.locator('[data-batch-preview]').count()==2
+ panel.locator('#visioPairApply').click();final_multi=save()
+ assert final_multi['shapes']==start_multi['shapes']
+ assert final_multi['connectors'][1::2]==start_multi['connectors'][1::2]
+ panel.locator('#visioInspectWires').click();assert panel.locator('#visioConflictList').is_disabled()
+ panel.locator('[data-undo]').click();assert save()==start_multi
+ open_flow(final_multi);assert save()==final_multi
+ for fmt in ['svg','png']:
+  with page.expect_download() as dl:panel.locator('[data-'+fmt+']').click()
+  content=Path(dl.value.path()).read_bytes()
+  assert (b'data-batch-preview' not in content and b'Flowa2' in content) if fmt=='svg' else content.startswith(b'\x89PNG')
+  page.locator('#downloadFallbackClose').click()
  browser.close()
  print('RF Visio precise group placement + rectangular array + undo, redo and file roundtrip PASS')
 
