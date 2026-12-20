@@ -198,6 +198,26 @@ with sync_playwright() as pw:
 
 
 
+ # Crossed straight paths; only the two destinations are aligned vertically.
+ branched=dict(version=1,shapes=[dict(id=name,kind='filter',label='Flow'+name,x=x,y=y,width=40,height=20) for name,x,y in [('a',10,10),('b',20,140),('c',250,10),('d',250,140)]],
+  connectors=[{'id':a+b,'from':{'shapeId':a,'portId':'out'},'to':{'shapeId':b,'portId':'in'},'bends':[]} for a,b in [('a','d'),('b','c')]])
+ def open_flow(doc):
+  panel.locator('input[type="file"][accept=".rfdiagram"]:not([data-pageimportfile])').set_input_files(dict(name='flow.rfdiagram',mimeType='application/json',buffer=json.dumps(doc).encode()))
+  page.wait_for_function("Array.from(document.querySelectorAll('#rfVisioPanel [data-objects] input')).some(el=>el.value==='Flowa')")
+ open_flow(branched);prior=save();panel.locator('[data-all]').click()
+ panel.locator('#visioUntangle').evaluate("b=>{for(let p=b.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true}")
+ panel.locator('#visioUntangle').click();clean=save()
+ assert clean['connectors']==prior['connectors'] and [s['y'] for s in clean['shapes']]==[10,140,140,10]
+ panel.locator('[data-all]').click();panel.locator('#visioUntangle').click();assert save()==clean
+ panel.locator('[data-undo]').click();assert save()==prior
+ open_flow(clean)
+ page.wait_for_function("document.querySelector('#rfVisioPanel [data-canvas] svg')!==null")
+ assert save()==clean
+ for fmt in ['svg','png']:
+  with page.expect_download() as dl:panel.locator('[data-'+fmt+']').click()
+  content=Path(dl.value.path()).read_bytes()
+  assert (b'Flowa' in content and b'Flowd' in content) if fmt=='svg' else content.startswith(b'\x89PNG')
+  page.locator('#downloadFallbackClose').click()
  browser.close()
  print('RF Visio precise group placement + rectangular array + undo, redo and file roundtrip PASS')
 
