@@ -15,7 +15,7 @@ const translations:Record<string,string>={
  'thru-ends':'直通兩端','thru-midpoint':'直通中點',resolved:'已處理',measured:'實測',
  'explicit-zero-assumption':'明示為零','indirect-reciprocal':'間接估算（本機）',strict:'嚴格一致',
  'measured-qr':'實測 QR（實驗）','approximate-flush':'零長直通',phase:'固定相位',
- 'measured-ratio':'實測傳輸比',delay:'已知延遲',exact:'完全相同','exact-subset':'涵蓋原始頻點'
+ 'measured-ratio':'實測傳輸比',delay:'已知延遲',exact:'完全相同','exact-subset':'涵蓋原始頻點','exact-overlap':'僅精確交集'
 };
 export function initCalibrationSteps(pick:PickSource){
  const modes=[makeGuide('trl','單線 TRL',2),makeGuide('mtrl','多線 TRL',3),makeGuide('kit','校正件萃取',5)];
@@ -34,7 +34,7 @@ export function initCalibrationSteps(pick:PickSource){
   for(const output of outputs)if(output.parentElement===section)output.classList.add('cal-output');
   const tip=node('p','','cal-tip');tip.setAttribute('role','status');
   let slots:HTMLSelectElement[]=[];
-  const originalInputs=new Map<HTMLInputElement,Comment>();
+  const originalInputs=new Map<HTMLElement,Comment>();
   function restore(){
    for(const [input,placeholder] of originalInputs)placeholder.replaceWith(input);
    originalInputs.clear();
@@ -50,6 +50,10 @@ export function initCalibrationSteps(pick:PickSource){
    if(input.type==='checkbox'){wrap.className='cal-ack';wrap.append(input,node('span',title));}
    else wrap.append(node('span',title),input);
    host.append(wrap);
+  }
+  function moveOutput(host:HTMLElement,id:string){
+   const output=byId(id);const placeholder=document.createComment(id);
+   output.before(placeholder);originalInputs.set(output,placeholder);host.append(output);
   }
   function choices(host:HTMLElement,id:string,title:string){
    const control=select(id);if(control.disabled)return;
@@ -146,7 +150,7 @@ export function initCalibrationSteps(pick:PickSource){
     view.append(node('p','間接估算請切換至完整設定，指定互易元件並匯出本機工作檔。','cal-tip'));
   }
   function results(){
-   view.append(node('p',kit?'候選模型需另以獨立量測驗證，才能評估實體準確度。':'僅供研究。參考阻抗與獨立驗證須在完整設定中另行確認。','cal-copy'));
+   view.append(node('p',kit?'候選模型需另以獨立量測驗證，才能評估實體準確度。':'僅供研究。請以獨立證據確認參考阻抗與參考面。','cal-copy'));
    const review=grid('cal-review');
    for(const [id,label] of slotsForReview()){
     const s=select(id);review.append(node('span',label),node('strong',s.value?s.selectedOptions[0]?.text:'未指定'));
@@ -157,6 +161,24 @@ export function initCalibrationSteps(pick:PickSource){
    execute.disabled=run.disabled;ops.append(execute);
    for(const [id,title] of (kit?[['kitExport','匯出模型'],['kitComparison','比對 CSV']]:[[prefix+'Csv','診斷 CSV']])){
     const source=byId(id) as HTMLButtonElement;if(!source.disabled)ops.append(action(title,()=>source.click()));
+   }
+   if(!kit&&!multi){
+    view.append(node('h3','獨立參考與驗證'));
+    const impedance=grid();
+    field(impedance,'trlNaturalZ','獨立線路特徵阻抗 (Ω)');
+    field(impedance,'trlTargetZ','目標阻抗 (Ω)');
+    field(view,'trlReferenceEvidence','線路阻抗證據');
+    field(view,'trlReferenceAttest','確認獨立表徵的常數實數線路阻抗');
+    slot(grid(),'trlVerifyReference','獨立 DUT 參考','S2P');
+    choices(view,'trlVerifyGrid','頻率比對政策');
+    field(view,'trlVerifyTolerance','最大複數 |ΔS| 容差');
+    field(view,'trlVerifyPlaneEvidence','相同參考面證據');
+    const reviewActions=grid('cal-actions');
+    for(const [id,title] of [['trlS2p','匯出校正 S2P'],['trlVerifyRun','獨立驗證與匯出']]){
+     const source=byId(id) as HTMLButtonElement;
+     const button=action(title,()=>source.click());button.disabled=source.disabled;reviewActions.append(button);
+    }
+    moveOutput(view,'trlVerificationView');
    }
    if(kit&&byId('kitAutomaticStatus').textContent)view.append(node('p',byId('kitAutomaticStatus').textContent!,'cal-copy'));
    if(run.disabled)view.append(node('p',kit?'請先指定相容的標準件檔案。':'確認檔案、量測條件和上方聲明後即可執行。','cal-tip'));
@@ -198,7 +220,7 @@ export function initCalibrationSteps(pick:PickSource){
   byId('mtrlCount').addEventListener('input',()=>{if(active&&!full&&multi&&step===0)display();});
   const watch=new MutationObserver(()=>{if(active&&!full&&step===2)display();});
   watch.observe(status,{childList:true,subtree:true,characterData:true});
-  for(const b of [run,byId(kit?'kitExport':prefix+'Csv'),...(kit?[byId('kitComparison'),byId('kitAutomaticStatus')]:[])])
+  for(const b of [run,byId(kit?'kitExport':prefix+'Csv'),...(kit?[byId('kitComparison'),byId('kitAutomaticStatus')]:[]),...(!kit&&!multi?[byId('trlS2p'),byId('trlVerifyRun')]:[])])
    watch.observe(b,{attributes:true,attributeFilter:['disabled'],childList:true});
   return (tool:number)=>{active=index===tool;display();};
  }
