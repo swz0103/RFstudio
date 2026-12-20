@@ -16,7 +16,8 @@ with sync_playwright() as pw:
         with p.expect_download() as dl:p.locator(selector).click()
         raw=Path(dl.value.path()).read_bytes();idle();return raw
     def select(i):lib.locator(f'.source-batch-item:has([data-source-id="{ids[i]}"]) input').check()
-    upload([0,1,2]);assert items.count()==3;undo.click();assert items.count()==0;redo.click();assert items.count()==3
+    upload([0,1,2]);assert items.count()==3;undo.click();assert items.count()==0 and not lib.get_by_label('搜尋來源').is_visible()
+    assert redo.is_visible() and redo.is_enabled();redo.click();assert items.count()==3
     pick(0);detail.get_by_label('資料顯示名稱').fill('Sample A');detail.get_by_role('button',name='套用名稱').click();assert detail.locator('h3').inner_text()=='Sample A';undo.click();assert detail.locator('h3').inner_text()=='A.csv';redo.click();assert detail.locator('h3').inner_text()=='Sample A'
     p.click('#addPlot');p.locator('.plot-card').get_by_role('button',name='加入曲線').click();svg=p.locator('.plot-canvas svg').evaluate('(n)=>n.outerHTML')
     select(0);select(1);batch.click();assert items.count()==3 and '圖表仍使用' in p.locator('#status').inner_text();assert p.locator('.plot-canvas svg').evaluate('(n)=>n.outerHTML')==svg

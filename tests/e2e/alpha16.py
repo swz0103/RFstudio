@@ -17,6 +17,7 @@ with sync_playwright() as pw:
     toggle=p.locator('#navToggle');w=p.locator('.work-nav').bounding_box()['width'];toggle.focus();p.keyboard.press('Enter');assert toggle.get_attribute('aria-expanded')=='false';assert p.locator('.work-nav').bounding_box()['width']<w
     p.keyboard.press('Enter');assert toggle.get_attribute('aria-expanded')=='true';assert p.locator('.work-nav').bounding_box()['width']==w
     p.get_by_role('link',name='圖表工作區').click();assert p.evaluate("document.activeElement.id==='plotWorkspace'")
+    assert not p.locator('#batchFormat').is_visible() and not p.locator('#sourceSearch').is_visible()
     p.get_by_role('link',name='資料與專案').click();assert p.evaluate("document.activeElement.id==='dataTools'")
     p.locator('#file').focus();assert p.evaluate("document.activeElement.id==='file'")
     print('PASS: standalone version, unique IDs, keyboard collapse, real navigation and file input focus')

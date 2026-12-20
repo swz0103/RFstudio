@@ -434,3 +434,12 @@ svg[tabindex="0"]:focus-visible{outline:2px solid var(--blue);outline-offset:2px
  .cal-file strong{font-size:14px}.cal-file span,.cal-file small{font-size:12px}
  .cal-copy,.cal-tip,.cal-ack{font-size:13px}.cal-choices button{font-size:12px;padding:6px 9px}
 }
+
+/* Empty data is independent of explicit navigation or retained history. */
+#workspace.studio-start.plot-location #plotWorkspace{display:block;min-width:0}
+#workspace.studio-start.plot-location #dataTools{display:none}
+#workspace.studio-start.plot-location #plotWorkspace>:is(details,#overviewOptions,#plotNavigation),
+#workspace.studio-start.plot-location #plotWorkspace>.plot-controls>:is(span,button:disabled){display:none}
+#workspace.studio-start:not(.analysis-mode,.visio-mode,.workstation-mode) #sourceManager:has(.source-history-action:not(:disabled)){display:block;order:2;min-width:0}
+.studio-start #sourceManager:has(.source-history-action:not(:disabled)) :is(.panel-head,#sourceSearch,#sourceDetail,.source-batch>:not(.source-history-action),.source-history-action:disabled){display:none}
+.studio-start #sourceManager:has(.source-history-action:not(:disabled)) .source-manager-grid{display:block}

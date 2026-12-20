@@ -27,6 +27,7 @@ export function initWorkspaceShell():void {
   const selectLocation=(hash:string)=>{
     const analysis=hash==='#rfAnalysisPanel';
     const visio=hash==='#rfVisioPanel';
+    root.classList.toggle('plot-location',hash==='#plotWorkspace');
     root.classList.toggle('visio-mode',visio);
     const drawing=document.getElementById('rfVisioPanel');
     if(drawing)drawing.hidden=!visio;
@@ -41,12 +42,16 @@ export function initWorkspaceShell():void {
     if(hash==='#dataTools'||hash==='#previewPanel')setWorkstation(false);
     mark(hash);
   };
-  selectLocation(location.hash||'#dataTools');window.addEventListener('hashchange',()=>selectLocation(location.hash));
+  const focusLocation=(hash:string)=>document.getElementById(hash.slice(1))?.focus({preventScroll:true});
+  const followHash=()=>{const hash=location.hash||'#dataTools';selectLocation(hash);if(location.hash){
+    focusLocation(hash);
+    document.getElementById(hash.slice(1))?.scrollIntoView({block:'start'});
+  }};
+  followHash();window.addEventListener('hashchange',followHash);
   for(const link of links){
     link.addEventListener('click',()=>{
       selectLocation(link.hash);
-      const target=document.getElementById(link.hash.slice(1));
-      target?.focus({preventScroll:true});mark(link.hash);
+      focusLocation(link.hash);
     });
   }
 }
