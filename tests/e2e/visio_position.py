@@ -187,6 +187,12 @@ with sync_playwright() as pw:
  panel.locator('[data-undo]').click();assert save()==dest_before
  panel.locator('[data-redo]').click();assert save()==cross
  panel.locator('[data-pagepick]').select_option(source_page);assert save()==reversed_doc
+ panel.locator('[data-all]').click()
+ panel.locator('#visioFlowLayout').evaluate("b=>{for(let p=b.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true}")
+ panel.locator('#visioFlowLayout').click()
+ flow=save();xs={v['id']:v['x'] for v in flow['shapes']}
+ assert xs['c']<xs['b']<xs['a'] and flow['connectors']==reversed_doc['connectors']
+ panel.locator('[data-undo]').click();assert save()==reversed_doc
  panel.locator('[data-pagepick]').select_option(dest_page);assert save()==cross
  print('RF Visio precise cross-page subnetwork copy, destination undo/redo and unchanged source PASS')
 
@@ -194,5 +200,6 @@ with sync_playwright() as pw:
 
  browser.close()
  print('RF Visio precise group placement + rectangular array + undo, redo and file roundtrip PASS')
+
 
 

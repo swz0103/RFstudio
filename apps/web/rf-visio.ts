@@ -2,7 +2,7 @@ import {editCompoundHole,addShape,addPolyline,addCubicPath,joinOpenVectors,split
 import {history,apply,undo,redo,parseDrawing} from "../../packages/rf-visio/editor";
 import {parseDrawingBook,serializeDrawingBook,validatePageName,MAX_PAGES,MAX_BOOK_BYTES,movePage,removePage,pageExportName,copyNetworkToPage} from "../../packages/rf-visio/book";
 import {connectedSelection,beginDrag,guidedDrag,Guide,Drag,Point,marqueeSelection,resizeShape,ResizeHandle,hitWire,previewWireEndpoint,nearestEditablePort,hitGlyphPrimitive} from "../../packages/rf-visio/interaction";
-import {alignShapes,distributeShapes,matchShapeSize,arrangeGrid,Alignment} from "../../packages/rf-visio/arrange";
+import {alignShapes,distributeShapes,matchShapeSize,arrangeGrid,arrangeSignalFlow,Alignment} from "../../packages/rf-visio/arrange";
 import {renderSvg} from "../../packages/rf-visio/svg";
 import {routeSelectedWires,routeAroundObstacles,enableDynamicRoute,refreshDynamicRoutes} from "../../packages/rf-visio/routing";
 import {download,rasterizeSvg} from "./browser-export";
@@ -274,7 +274,9 @@ export function initRfVisio():void {
  const gridField=(label:string,value:string,step:string,min:string)=>{const l=document.createElement('label'),q=document.createElement('input');q.type='number';q.value=value;q.step=step;q.min=min;q.setAttribute('aria-label',label);l.append(label,q);gridPanel.append(l);return q;};
  const gridColumns=gridField('排列欄數','2','1','1'),gridX=gridField('排列水平間隙','20','any','0'),gridY=gridField('排列垂直間隙','20','any','0');
  const gridButton=document.createElement('button');gridButton.type='button';gridButton.textContent='矩陣排列選取物件';gridButton.onclick=()=>{try{commit(arrangeGrid(h.present,[...selected],gridColumns.valueAsNumber,gridX.valueAsNumber,gridY.valueAsNumber,alignGeometry.checked));status.textContent='已按選取順序排列既有物件／群組';}catch(e){status.textContent=String(e);}};
- const gridNote=document.createElement('p');gridNote.textContent='依選取順序，由左至右、由上至下；各格置中，群組不拆散，不新增物件。';gridPanel.append(gridNote,gridButton);sizeButtons.after(gridPanel);
+ const gridNote=document.createElement('p');gridNote.textContent='依選取順序，由左至右、由上至下；各格置中，群組不拆散，不新增物件。';const flow=document.createElement('button');flow.type='button';flow.id='visioFlowLayout';flow.textContent='依連線方向分層排列';
+ flow.onclick=()=>{try{commit(arrangeSignalFlow(h.present,[...selected],gridX.valueAsNumber,gridY.valueAsNumber,alignGeometry.checked));status.textContent='已由左至右排列，跨群組的手動折點保留原座標';}catch(e){status.textContent=String(e);}};
+ gridPanel.append(gridNote,gridButton,flow);sizeButtons.after(gridPanel);
  const arrayPanel=document.createElement('details'),arrayTitle=document.createElement('summary');arrayTitle.textContent='陣列複製';arrayPanel.append(arrayTitle);
  const arrayField=(label:string,value:string,step:string,min:string)=>{const l=document.createElement('label'),input=document.createElement('input');input.type='number';input.value=value;input.step=step;input.min=min;input.setAttribute('aria-label',label);l.append(label,input);arrayPanel.append(l);return input;};
  const arrayRows=arrayField('列數（含原件）','2','1','1'),arrayColumns=arrayField('欄數（含原件）','2','1','1'),arrayGapX=arrayField('水平間隙','20','any','0'),arrayGapY=arrayField('垂直間隙','20','any','0');
