@@ -4,7 +4,7 @@ import {parseDrawingBook,serializeDrawingBook,validatePageName,MAX_PAGES,MAX_BOO
 import {connectedSelection,beginDrag,guidedDrag,Guide,Drag,Point,marqueeSelection,resizeShape,ResizeHandle,hitWire,previewWireEndpoint,nearestEditablePort,hitGlyphPrimitive} from "../../packages/rf-visio/interaction";
 import {alignShapes,distributeShapes,matchShapeSize,arrangeGrid,arrangeSignalFlow,reduceWireConflicts,locateWireConflicts,Alignment} from "../../packages/rf-visio/arrange";
 import {renderSvg} from "../../packages/rf-visio/svg";
-import {routeSelectedWires,routeAroundObstacles,enableDynamicRoute,refreshDynamicRoutes} from "../../packages/rf-visio/routing";
+import {previewLocalRoute,routeSelectedWires,routeAroundObstacles,enableDynamicRoute,refreshDynamicRoutes} from "../../packages/rf-visio/routing";
 import {download,rasterizeSvg} from "./browser-export";
 import {zipFiles,exportSize} from "../../packages/chart/export";
 import {openVisioPrint} from "./rf-visio-print";
@@ -288,7 +288,13 @@ export function initRfVisio():void {
  inspect.type=clearMark.type='button';inspect.id='visioInspectWires';inspect.textContent='定位折線交叉與重疊';
  locations.id='visioConflictList';locations.setAttribute('aria-label','線段交叉與重疊位置');locations.disabled=true;
  clearMark.textContent='清除定位';
- resetInspection=()=>{canvas.querySelectorAll('[data-wire-inspection]').forEach(n=>n.remove());locations.replaceChildren();locations.disabled=true;locations.onchange=null;};
+ const proposal=document.createElement('button'),accept=document.createElement('button'),spacing=document.createElement('input');
+ proposal.id='visioLocalPreview';accept.id='visioLocalApply';proposal.type=accept.type='button';
+ proposal.textContent='預覽局部改線';accept.textContent='套用改線';proposal.disabled=accept.disabled=true;
+ spacing.type='number';spacing.min='1';spacing.max='1000';spacing.value='12';spacing.setAttribute('aria-label','局部改線間距');
+ const clearLocal=()=>{canvas.querySelector('[data-local-route]')?.remove();accept.disabled=true;accept.onclick=null;};
+ spacing.oninput=clearLocal;
+ resetInspection=()=>{clearLocal();proposal.disabled=true;proposal.onclick=null;canvas.querySelectorAll('[data-wire-inspection]').forEach(n=>n.remove());locations.replaceChildren();locations.disabled=true;locations.onchange=null;};
  clearMark.onclick=resetInspection;
  inspect.onclick=()=>{resetInspection();try{
   const hits=locateWireConflicts(h.present);
@@ -297,6 +303,28 @@ export function initRfVisio():void {
   hits.forEach((v,i)=>locations.append(new Option((v.kind==='cross'?'交叉':'重疊')+' '+v.a+' × '+v.b+' ('+v.x.toFixed(2)+', '+v.y.toFixed(2)+')',String(i))));
   const mark=()=>{
    const hit=hits[locations.selectedIndex],svg=canvas.querySelector('svg');if(!svg||!hit)return;
+   clearLocal();proposal.disabled=false;
+   proposal.onclick=()=>{
+    clearLocal();
+    try{
+     if(busy())throw Error('請先結束編輯');
+     const base=h.present,plan=previewLocalRoute(base,hit.a,hit.b,spacing.valueAsNumber);
+     const line=document.createElementNS('http://www.w3.org/2000/svg','path');
+     line.setAttribute('data-local-route',plan.wireId);line.setAttribute('pointer-events','none');
+     line.setAttribute('d',wirePath(wirePoints(plan.drawing,plan.drawing.connectors.find(w=>w.id===plan.wireId)!)));
+     line.setAttribute('stroke','#059669');line.setAttribute('stroke-width',String(4/zoom));line.setAttribute('fill','none');
+     line.setAttribute('stroke-dasharray','8 4');svg.append(line);
+     status.textContent='預覽 '+plan.wireId+'，衝突對數 '+plan.before+' → '+plan.after+'，尚未套用';
+     accept.disabled=false;
+     accept.onclick=()=>{
+      try{
+       if(busy()||base!==h.present)throw Error('圖面已變更，請重新定位');
+       assertLockedUnchanged(base,plan.drawing);h=apply(h,plan.drawing);render();
+       status.textContent='已套用單線改道，衝突對數 '+plan.before+' → '+plan.after;
+      }catch(e){clearLocal();status.textContent=String(e);}
+     };
+    }catch(e){status.textContent=String(e);}
+   };
    svg.querySelectorAll('[data-wire-inspection]').forEach(n=>n.remove());
    const ns='http://www.w3.org/2000/svg',overlay=document.createElementNS(ns,'g');
    overlay.setAttribute('data-wire-inspection',hit.kind);overlay.setAttribute('pointer-events','none');
@@ -315,7 +343,7 @@ export function initRfVisio():void {
   };
   locations.onchange=mark;mark();
  }catch(e){status.textContent=String(e);}};
- gridPanel.append(gridNote,gridButton,flow,untangle,inspect,locations,clearMark);sizeButtons.after(gridPanel);
+ gridPanel.append(gridNote,gridButton,flow,untangle,inspect,locations,clearMark,spacing,proposal,accept);sizeButtons.after(gridPanel);
  const arrayPanel=document.createElement('details'),arrayTitle=document.createElement('summary');arrayTitle.textContent='陣列複製';arrayPanel.append(arrayTitle);
  const arrayField=(label:string,value:string,step:string,min:string)=>{const l=document.createElement('label'),input=document.createElement('input');input.type='number';input.value=value;input.step=step;input.min=min;input.setAttribute('aria-label',label);l.append(label,input);arrayPanel.append(l);return input;};
  const arrayRows=arrayField('列數（含原件）','2','1','1'),arrayColumns=arrayField('欄數（含原件）','2','1','1'),arrayGapX=arrayField('水平間隙','20','any','0'),arrayGapY=arrayField('垂直間隙','20','any','0');
