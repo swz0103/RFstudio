@@ -140,9 +140,14 @@ type XY={x:number;y:number};
 const orientation=(a:XY,b:XY,c:XY)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
 /** Count pairs of visible route polylines with a proper crossing or a
  * positive-length collinear overlap. Shared endpoint touches don't count. */
-export function wireConflicts(d:Drawing){
+type WireHit=XY & {a:string;b:string;kind:'cross'|'overlap'};
+export function locateWireConflicts(d:Drawing){
+ const hits:WireHit[]=[];wireConflicts(d,hits);return hits;
+}
+export function wireConflicts(d:Drawing,hits?:WireHit[]){
  const visible=new Set(d.shapes.filter(s=>!s.hidden).map(s=>s.id));
- const paths=d.connectors.filter(w=>visible.has(w.from.shapeId)&&visible.has(w.to.shapeId)).map(w=>wirePoints(d,w));
+ const wires=d.connectors.filter(w=>visible.has(w.from.shapeId)&&visible.has(w.to.shapeId));
+ const paths=wires.map(w=>wirePoints(d,w));
  if(paths.reduce((n,p)=>n+p.length-1,0)>512)throw Error('最多分析 512 段可見線段');
  let count=0;
  for(let i=0;i<paths.length;i++)for(let j=0;j<i;j++){
@@ -155,11 +160,22 @@ export function wireConflicts(d:Drawing){
       (u===0&&v===0&&(a.x!==b.x||a.y!==b.y)&&
        Math.max(Math.min(a[axis],b[axis]),Math.min(c[axis],e[axis]))<
        Math.min(Math.max(a[axis],b[axis]),Math.max(c[axis],e[axis])))){
-    count++;break pair;
+    if(!hits){count++;break pair;}
+    if(hits.length>=2048)throw Error('超過 2048 個位置，請先隱藏部分圖層');
+    const common={a:wires[i].id,b:wires[j].id};
+    if(u*v<0){
+     const f=u/(u-v);
+     hits.push({...common,kind:'cross',x:c.x+f*(e.x-c.x),y:c.y+f*(e.y-c.y)});
+    }else{
+     const start=Math.max(Math.min(a[axis],b[axis]),Math.min(c[axis],e[axis]));
+     const end=Math.min(Math.max(a[axis],b[axis]),Math.max(c[axis],e[axis]));
+     const f=((start+end)/2-a[axis])/(b[axis]-a[axis]);
+     hits.push({...common,kind:'overlap',x:a.x+f*(b.x-a.x),y:a.y+f*(b.y-a.y)});
+    }
    }
   }
  }
- return count;
+ return hits?new Set(hits.map(h=>JSON.stringify([h.a,h.b]))).size:count;
 }
 
 /** Swap neighbouring rigid units within the same vertical lane. Evaluate
