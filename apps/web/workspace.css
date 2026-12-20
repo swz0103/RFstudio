@@ -200,4 +200,5 @@ svg[tabindex="0"]:focus-visible{outline:2px solid var(--blue);outline-offset:2px
 .visio-mode>#dataTools,.visio-mode>#sourceManager,.visio-mode>#previewPanel,.visio-mode>#plotWorkspace,.visio-mode>#rfAnalysisPanel{display:none}
 #rfVisioPanel[hidden]{display:none}
 #rfVisioPanel{min-width:0;scroll-margin-top:calc(var(--head-height) + 12px)}
-#rfVisioPanel [data-canvas]{max-height:70dvh;min-height:300px}
+#rfVisioPanel [data-canvas]{max-height:70dvh;min-height:300px;scroll-margin-top:calc(var(--head-height) + 12px);scroll-margin-bottom:12px}
+
