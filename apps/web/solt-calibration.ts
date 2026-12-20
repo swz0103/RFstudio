@@ -1,3 +1,4 @@
+import {screenSoltEvidence} from '../../packages/project/solt-evidence';
 import {parseResidualBands,residualBands} from '../../packages/project/residual-bands';
 import {renderPlot,type Curve,type Plot} from '../../packages/chart/multi';
 import {createDataBasedKit,restoreDataBasedKit} from '../../packages/calibration/data-based-kit';
@@ -319,8 +320,26 @@ export function initSoltCalibration(access:Access):(()=>void)&{assignKit:(ids:re
   ranges.id='soltVerifyBands';ranges.placeholder='留白使用全頻段';bandTable.id='soltBandResults';
   const bandLabel=document.createElement('label');bandLabel.textContent='分頻段明細（Hz，每行起點,終點，含端點，最多 16 段）。依相鄰量測點統計，不改變整組判定。';bandLabel.append(ranges);verification.append(bandLabel);
   saveBands.type='button';saveBands.id='soltBandJson';saveBands.textContent='下載完整頻段 JSON';saveBands.disabled=true;
-  const clearVerification=()=>{bandTable.replaceChildren();saveBands.disabled=true;saveBands.onclick=null;matrix.replaceChildren();saveMatrix.disabled=true;batchVerification=undefined;exportSummary.disabled=true;message.textContent='';verdictCells.forEach(c=>c.textContent='—');details.forEach(d=>d.disabled=true);};
-  for(const f of [...references,gridPolicy,tolerance,evidence,ranges])f.addEventListener('input',clearVerification);
+  const audit=document.createElement('details'),legend=document.createElement('summary'),findings=document.createElement('div');
+  legend.textContent='獨立實體 DUT 證據檢查';audit.append(legend);findings.id='soltAuditFindings';
+  const field=(parent:HTMLElement,id:string,title:string)=>{
+   const label=document.createElement('label'),el=document.createElement('input');el.maxLength=200;el.id=id;
+   label.textContent=title;label.append(el);parent.append(label);return el;
+  };
+  const plane=field(audit,'soltAuditPlane','校正參考面識別碼');
+  plane.value=provenanceBase.referencePlaneNote??'';
+  const records=duts.map((_,i)=>{
+   const row=document.createElement('fieldset'),caption=document.createElement('legend'),kind=document.createElement('select');
+   caption.textContent='DUT '+(i+1);kind.id='soltAuditKind'+i;kind.setAttribute('aria-label',caption.textContent+' 參考來源');
+   kind.append(new Option('未分類','unknown'),new Option('數值解或同件重測','repeat'),new Option('獨立量測表徵','independent'));
+   row.append(caption,kind);audit.append(row);
+   const input=(key:string,name:string)=>field(row,'soltAudit'+key+i,name);
+   const serial=input('Serial','DUT 實體編號'),referenceSerial=input('Reference','參考檔對應實體編號'),a=input('Plane','DUT 參考面'),b=input('RefPlane','獨立參考面'),record=input('Record','獨立量測紀錄編號');
+   return ()=>({serial:serial.value.trim(),referenceSerial:referenceSerial.value.trim(),plane:a.value.trim(),referencePlane:b.value.trim(),record:record.value.trim(),kind:kind.value});
+  });
+  verification.append(audit,findings);
+  const clearVerification=()=>{findings.replaceChildren();bandTable.replaceChildren();saveBands.disabled=true;saveBands.onclick=null;matrix.replaceChildren();saveMatrix.disabled=true;batchVerification=undefined;exportSummary.disabled=true;message.textContent='';verdictCells.forEach(c=>c.textContent='—');details.forEach(d=>d.disabled=true);};
+  for(const f of [...references,gridPolicy,tolerance,evidence,ranges,audit])f.addEventListener('input',clearVerification);
   verify.onclick=()=>{clearVerification();if(token!==revision){message.textContent='校正已變更，請重新執行批次';return;}try{
    if(references.some(r=>!r.value)||!tolerance.value.trim())throw Error('請為所有 DUT 選擇參考及明示容許值');
    const entries=duts.map((dut,i)=>{const reference=access.lookup(references[i].value)?.net;if(!reference)throw Error('參考已不存在');return {dut,rows:rows[i],reference,provenance:JSON.stringify({...provenanceBase,dut:dut.sourceId,batchDuts:duts.map(n=>n.sourceId)})};});
@@ -356,14 +375,17 @@ export function initSoltCalibration(access:Access):(()=>void)&{assignKit:(ids:re
     }
     return {dut:r.dut,reference:r.reference,verdict:r.verdict,diagnostic:r.diagnostic,total:r.total,bands};
    });
-   const report={version:1,scope:'Numerical comparison only. Coverage counts sampled DUT points.',calibration:provenanceBase,
+   const physicalEvidence=screenSoltEvidence(entries,[...knownSources,...standards.measured.flat(),standards.measuredThru,...(isolation.kind==='measured'?[isolation.network]:[])],records.map(f=>f()),plane.value.trim(),gridPolicy.value,tolerance.valueAsNumber,devices.map(d=>d.verdict==='PASS'));
+   findings.textContent=physicalEvidence.classification==='REVIEW_REQUIRED'?'證據欄位齊備，仍須人工查核來源及不確定度':'獨立實體證據不足';
+   physicalEvidence.devices.forEach((d,i)=>{if(d.issues.length){const p=document.createElement('p');p.textContent='DUT '+(i+1)+'：'+d.issues.join('、');findings.append(p);}});
+   const report={version:2,physicalEvidence,scope:'Numerical comparison only. Coverage counts sampled DUT points.',calibration:provenanceBase,
     evidence:evidence.value.trim(),gridPolicy:gridPolicy.value,tolerance:tolerance.valueAsNumber,requested,devices};
    saveBands.disabled=false;saveBands.onclick=()=>{
     if(token===revision&&batchVerification)download(new Blob([JSON.stringify(report)],{type:'application/json'}),'solt-verification-bands.json');
    };
    saveMatrix.disabled=lines.length===1;
    saveMatrix.onclick=()=>{if(token===revision&&batchVerification)download(new Blob(['\ufeff',lines.join('\r\n')],{type:'text/csv;charset=utf-8'}),'solt-residuals.csv');};
-   message.textContent=(batchVerification.accepted?'PASS':'未全數通過')+'｜'+batchVerification.passed+'/'+duts.length+' 個完整通過；非物理資格認證';exportSummary.disabled=false;
+   message.textContent=(batchVerification.accepted?'數值 PASS':'數值未全數通過')+'｜'+batchVerification.passed+'/'+duts.length+' 個完整通過；非物理資格認證';exportSummary.disabled=false;
   }catch(e){message.textContent=String(e);}};
   exportSummary.onclick=()=>{if(token!==revision||!batchVerification)return;download(new Blob(['\ufeff',batchVerification.csv],{type:'text/csv;charset=utf-8'}),'solt-batch-verification-summary.csv');};
   verification.append(verify,exportSummary,message,saveMatrix,matrix,saveBands,bandTable);batchResults.append(table,verification);status.textContent='批次 SOLT 完成：'+duts.length+' 組 DUT，'+count+' 共同頻點；無效資料禁止 S2P 匯出';

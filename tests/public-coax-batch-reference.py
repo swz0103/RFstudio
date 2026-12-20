@@ -123,7 +123,18 @@ with tempfile.TemporaryDirectory() as tmp:
    page.locator('#soltBatchVerifyRun').click()
    with page.expect_download() as dl:page.locator('#soltBandJson').click()
    return json.loads(Path(dl.value.path()).read_text())
+  page.get_by_text('獨立實體 DUT 證據檢查',exact=True).click()
+  for i in ['0','1']:
+   page.locator('#soltAuditKind'+i).select_option('repeat')
+   for key in ['Serial','Reference']:page.locator('#soltAudit'+key+i).fill('same-coax-thru')
   report_bands=band_report()
+  audit=report_bands['physicalEvidence']
+  assert audit['classification']=='INSUFFICIENT_EVIDENCE' and not audit['physicalQualification']
+  assert all('相同實體重測' in v['issues'] and '缺少獨立實測參考' in v['issues'] for v in audit['devices'])
+  assert '相同實體重測' in page.locator('#soltAuditFindings').inner_text()
+  page.locator('#soltAuditReference1').fill('mismatch')
+  assert page.locator('#soltBandJson').is_disabled()
+  assert 'DUT 與參考件識別碼缺漏或不符' in band_report()['physicalEvidence']['devices'][1]['issues']
   assert len(report_bands['devices'])==2 and page.locator('#soltBandResults tbody tr').count()==4
   for device in report_bands['devices']:
    assert [b['valid'] for b in device['bands']]==[split,len(common)-split]
