@@ -49,11 +49,12 @@ export function drawingSelection(panel:HTMLElement){
   styles(bar,control('lineType').value,v=>edit('lineType',v),['solid','dash','dot']);
   if(!wire.value){
    if(panel.querySelector<HTMLFieldSetElement>('[data-geometry]')!.disabled){
-    for(const [key,name] of [['left','靠左'],['center','水平置中'],['top','靠上'],['middle','垂直置中']])
+    for(const [key,name] of [['left','靠左'],['center','水平置中'],['right','靠右'],['top','靠上'],['middle','垂直置中'],['bottom','靠下']])
      bar.append(button(name,()=>click(key)));
-   }else bar.append(button('複製',()=>click('duplicate')));
+   }else bar.append(button('複製',()=>click('duplicate')),button('左轉90°',()=>click('rotateleft')),button('右轉90°',()=>click('rotateright')));
   }
   bar.append(button('取消選取',()=>click('clear')));
+  bar.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();click('clear');}};
  };
  new MutationObserver(refresh).observe(info,{childList:true});
  refresh();
