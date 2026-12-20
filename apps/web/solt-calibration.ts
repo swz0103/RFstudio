@@ -1,3 +1,4 @@
+import {parseResidualBands,residualBands} from '../../packages/project/residual-bands';
 import {renderPlot,type Curve,type Plot} from '../../packages/chart/multi';
 import {createDataBasedKit,restoreDataBasedKit} from '../../packages/calibration/data-based-kit';
 import {SoltResultCache} from '../../packages/calibration/solt-result-cache';
@@ -314,11 +315,16 @@ export function initSoltCalibration(access:Access):(()=>void)&{assignKit:(ids:re
   const verify=document.createElement('button'),exportSummary=document.createElement('button'),message=document.createElement('output');verify.type=exportSummary.type='button';verify.id='soltBatchVerifyRun';verify.textContent='驗證全部 DUT';exportSummary.id='soltBatchVerifySummary';exportSummary.textContent='匯出批次驗證摘要 CSV';exportSummary.disabled=true;message.id='soltBatchVerifyStatus';
   const matrix=document.createElement('table'),saveMatrix=document.createElement('button');
   matrix.id='soltResidualMatrix';saveMatrix.type='button';saveMatrix.textContent='逐項誤差 CSV';saveMatrix.disabled=true;
-  const clearVerification=()=>{matrix.replaceChildren();saveMatrix.disabled=true;batchVerification=undefined;exportSummary.disabled=true;message.textContent='';verdictCells.forEach(c=>c.textContent='—');details.forEach(d=>d.disabled=true);};
-  for(const f of [...references,gridPolicy,tolerance,evidence])f.addEventListener('input',clearVerification);
+  const ranges=document.createElement('textarea'),bandTable=document.createElement('table'),saveBands=document.createElement('button');
+  ranges.id='soltVerifyBands';ranges.placeholder='留白使用全頻段';bandTable.id='soltBandResults';
+  const bandLabel=document.createElement('label');bandLabel.textContent='分頻段明細（Hz，每行起點,終點，含端點，最多 16 段）。依相鄰量測點統計，不改變整組判定。';bandLabel.append(ranges);verification.append(bandLabel);
+  saveBands.type='button';saveBands.id='soltBandJson';saveBands.textContent='下載完整頻段 JSON';saveBands.disabled=true;
+  const clearVerification=()=>{bandTable.replaceChildren();saveBands.disabled=true;saveBands.onclick=null;matrix.replaceChildren();saveMatrix.disabled=true;batchVerification=undefined;exportSummary.disabled=true;message.textContent='';verdictCells.forEach(c=>c.textContent='—');details.forEach(d=>d.disabled=true);};
+  for(const f of [...references,gridPolicy,tolerance,evidence,ranges])f.addEventListener('input',clearVerification);
   verify.onclick=()=>{clearVerification();if(token!==revision){message.textContent='校正已變更，請重新執行批次';return;}try{
    if(references.some(r=>!r.value)||!tolerance.value.trim())throw Error('請為所有 DUT 選擇參考及明示容許值');
    const entries=duts.map((dut,i)=>{const reference=access.lookup(references[i].value)?.net;if(!reference)throw Error('參考已不存在');return {dut,rows:rows[i],reference,provenance:JSON.stringify({...provenanceBase,dut:dut.sourceId,batchDuts:duts.map(n=>n.sourceId)})};});
+   const requested=parseResidualBands(ranges.value,rows[0][0].frequencyHz,rows[0][rows[0].length-1].frequencyHz);
    batchVerification=verifySoltBatch(entries,[...excluded],tolerance.valueAsNumber,gridPolicy.value as 'exact'|'exact-overlap',evidence.value);
    batchVerification.results.forEach((r,i)=>{verdictCells[i].textContent=r.verdict+'｜'+(r.comparison?r.comparison.valid+'/'+r.total+'；Max '+(r.comparison.maxError?.toPrecision(7)??'—'):r.diagnostic);details[i].disabled=!r.comparison;});
    const header=['DUT','S 參數','有效點','總點數','最大 |ΔS|','最大誤差 Hz','RMS |ΔS|','超限點','容許值','整組判定'];
@@ -337,12 +343,30 @@ export function initSoltCalibration(access:Access):(()=>void)&{assignKit:(ids:re
      for(const v of values)row.insertCell().textContent=v===null?'—':String(v);
     });
    });
+   const bandBody=bandTable.createTBody(),bandHead=bandTable.createTHead().insertRow();
+   for(const name of ['DUT','頻段 Hz','有效／總點','超限點','連續超限區段 Hz（前 5 段）','頻段判定']){
+    const cell=document.createElement('th');cell.textContent=name;bandHead.append(cell);
+   }
+   const devices=batchVerification.results.map((r,i)=>{
+    const bands=r.comparison?residualBands(r.comparison.errorRows,requested,tolerance.valueAsNumber):[];
+    for(const b of bands){
+     const tr=bandBody.insertRow();
+     const runs=b.runs.slice(0,5).map(v=>v.startHz+'–'+v.endHz+' ('+v.parameter+' @ '+v.peakHz+')').join('、');
+     for(const v of [i+1,b.startHz+'–'+b.endHz,b.valid+'/'+b.total,b.failed,runs||'—',b.verdict])tr.insertCell().textContent=String(v);
+    }
+    return {dut:r.dut,reference:r.reference,verdict:r.verdict,diagnostic:r.diagnostic,total:r.total,bands};
+   });
+   const report={version:1,scope:'Numerical comparison only. Coverage counts sampled DUT points.',calibration:provenanceBase,
+    evidence:evidence.value.trim(),gridPolicy:gridPolicy.value,tolerance:tolerance.valueAsNumber,requested,devices};
+   saveBands.disabled=false;saveBands.onclick=()=>{
+    if(token===revision&&batchVerification)download(new Blob([JSON.stringify(report)],{type:'application/json'}),'solt-verification-bands.json');
+   };
    saveMatrix.disabled=lines.length===1;
    saveMatrix.onclick=()=>{if(token===revision&&batchVerification)download(new Blob(['\ufeff',lines.join('\r\n')],{type:'text/csv;charset=utf-8'}),'solt-residuals.csv');};
    message.textContent=(batchVerification.accepted?'PASS':'未全數通過')+'｜'+batchVerification.passed+'/'+duts.length+' 個完整通過；非物理資格認證';exportSummary.disabled=false;
   }catch(e){message.textContent=String(e);}};
   exportSummary.onclick=()=>{if(token!==revision||!batchVerification)return;download(new Blob(['\ufeff',batchVerification.csv],{type:'text/csv;charset=utf-8'}),'solt-batch-verification-summary.csv');};
-  verification.append(verify,exportSummary,message,saveMatrix,matrix);batchResults.append(table,verification);status.textContent='批次 SOLT 完成：'+duts.length+' 組 DUT，'+count+' 共同頻點；無效資料禁止 S2P 匯出';
+  verification.append(verify,exportSummary,message,saveMatrix,matrix,saveBands,bandTable);batchResults.append(table,verification);status.textContent='批次 SOLT 完成：'+duts.length+' 組 DUT，'+count+' 共同頻點；無效資料禁止 S2P 匯出';
  }catch(e){if(token===revision)status.textContent=(e as Error).message;}});
  calculate.onclick=()=>void access.run(()=>run('preview'));
  verifyButton.onclick=()=>void access.run(()=>run('verify'));

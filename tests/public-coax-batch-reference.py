@@ -92,10 +92,10 @@ with tempfile.TemporaryDirectory() as tmp:
     page.locator('#soltKnown'+role+'P'+str(port)).select_option(ids['Known'+role]);name='Measured'+role+'P'+str(port);page.locator('#solt'+name).select_option(ids[name])
   for role in ['KnownThru','MeasuredThru','Dut']:page.locator('#solt'+role).select_option(ids[role])
   page.locator('#soltBatchDuts').select_option(ids['Dut2']);page.locator('#soltBatchRun').click();page.wait_for_function("document.querySelector('#soltBatchResults tbody')?.rows.length===2")
-  comparison=[];residuals=[]
+  comparison=[];residuals=[];corrected_runs=[]
   for j,raw in enumerate(duts):
    with page.expect_download() as dl:page.locator('#soltBatchS2p'+str(j)).click()
-   f=Path(tmp)/('calibrated-'+str(j)+'.s2p');dl.value.save_as(f);actual=rf.Network(str(f));np.testing.assert_array_equal(actual.f,common);expected=np.array([wave_correct(raw[i],terms[i]) for i in range(len(common))]);np.testing.assert_allclose(actual.s,expected,rtol=1e-8,atol=1e-10);residuals.append(abs(actual.s-expected));comparison.append(dict(dut_source=ids['Dut' if j==0 else 'Dut2'],points=len(common),max_delta=float(np.max(abs(actual.s-expected))),same_thru_deviation=float(np.max(abs(actual.s-kt)))))
+   f=Path(tmp)/('calibrated-'+str(j)+'.s2p');dl.value.save_as(f);actual=rf.Network(str(f));np.testing.assert_array_equal(actual.f,common);expected=np.array([wave_correct(raw[i],terms[i]) for i in range(len(common))]);np.testing.assert_allclose(actual.s,expected,rtol=1e-8,atol=1e-10);corrected_runs.append(expected);residuals.append(abs(actual.s-expected));comparison.append(dict(dut_source=ids['Dut' if j==0 else 'Dut2'],points=len(common),max_delta=float(np.max(abs(actual.s-expected))),same_thru_deviation=float(np.max(abs(actual.s-kt)))))
   # Validate batch comparison against independent solver outputs from actual raw
   # observations. These oracle files are not independent hardware evidence.
   for j in range(2):
@@ -116,6 +116,29 @@ with tempfile.TemporaryDirectory() as tmp:
    d=residuals[int(dut)-1][:,int(label[1])-1,int(label[2])-1]
    assert int(n)==int(total)==len(common) and int(failed)==0 and verdict=='PASS'
    np.testing.assert_allclose([float(peak),float(rms),d[list(common).index(float(hz))]],[max(d),np.sqrt(np.mean(d*d)),max(d)],rtol=0,atol=1e-12)
+  split=len(common)//2
+  page.locator('#soltVerifyBands').fill(f'{common[0]},{common[split-1]}\n{common[split]},{common[-1]}')
+  assert page.locator('#soltBandJson').is_disabled()
+  def band_report():
+   page.locator('#soltBatchVerifyRun').click()
+   with page.expect_download() as dl:page.locator('#soltBandJson').click()
+   return json.loads(Path(dl.value.path()).read_text())
+  report_bands=band_report()
+  assert len(report_bands['devices'])==2 and page.locator('#soltBandResults tbody tr').count()==4
+  for device in report_bands['devices']:
+   assert [b['valid'] for b in device['bands']]==[split,len(common)-split]
+   assert all(b['coverage']==1 and not b['runs'] and b['verdict']=='PASS' for b in device['bands'])
+  # Negative control: compare the first acquisition with the other repeat.
+  page.locator('#soltBatchReference0').select_option(ids['Oracle1'])
+  rejected=band_report()['devices'][0]
+  peaks=np.max(abs(corrected_runs[0]-corrected_runs[1]),axis=(1,2))
+  assert rejected['verdict']=='FAIL' and max(peaks)>1e-8
+  for b,idx in zip(rejected['bands'],[np.arange(split),np.arange(split,len(common))]):
+   bad=idx[peaks[idx]>1e-8]
+   blocks=[g for g in np.split(bad,np.flatnonzero(np.diff(bad)>1)+1) if len(g)]
+   assert b['failed']==len(bad)
+   assert [(r['startHz'],r['endHz'],r['points']) for r in b['runs']]==[(common[g[0]],common[g[-1]],len(g)) for g in blocks]
+  page.locator('#soltBatchReference0').select_option(ids['Oracle0'])
   print('BATCH_VERIFICATION '+json.dumps(verification),flush=True)
   page.locator('#soltBatchVerifyTolerance').fill('1e-7');assert page.locator('#soltBatchVerifySummary').is_disabled() and not page.locator('#soltResidualMatrix tr').count()
   page.locator('#soltBatchPlot1').click();assert page.locator('#soltPreview').is_visible();page.locator('#soltBatchDuts').select_option([]);assert page.locator('#soltBatchResults tbody').count()==0
