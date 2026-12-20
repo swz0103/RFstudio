@@ -357,7 +357,7 @@ with sync_playwright() as pw:
  # Same public acquisition on two different grids. The difference is
  # interpolation loss, not a calibration or independent measurement error.
  sparse=measured[4:125:2]
- text='GHz,reS11\n'+'\n'.join(f'{r[0]},{r[1]}' for r in sparse)+'\n'
+ text='GHz,reS11,reS21\n'+'\n'.join(f'{r[0]},{r[1]},{r[3]}' for r in sparse)+'\n'
  page.locator('#file').set_input_files(dict(name='wband-grid-b.csv',mimeType='text/csv',buffer=text.encode()))
  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
  page.locator('#sourceManager .source-item').filter(has_text='wband-peaks-ghz.csv').click()
@@ -378,6 +378,22 @@ with sync_playwright() as pw:
   lo,hi=measured[i+4-i%2],measured[i+4+i%2]
   expected=lo[1] if i%2==0 else lo[1]+(hi[1]-lo[1])*(x-lo[0])/(hi[0]-lo[0])
   assert abs(b-expected)<1e-12 and abs(delta-(a-expected))<1e-12
+ dif.get_by_label('差值 A Y').select_option(['1','2'])
+ dif.get_by_label('差值 B Y').select_option(['1','2'])
+ dif.get_by_label('配對絕對容差').fill('0.02')
+ dif.get_by_role('button',name='預覽跨表差值').click()
+ assert dif.locator('svg').count()==2 and dif.locator('table').count()==2,dif.inner_text()
+ with page.expect_download() as e:dif.get_by_role('button',name='下載跨表差值 CSV').click()
+ paired=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))[1:]
+ assert len(paired)==121
+ for i,r in enumerate(paired):
+  assert len(r)==11
+  for j,k in [(1,1),(6,3)]:
+   x=float(r[0]);a,b,delta,flag,failed=map(float,r[j:j+5])
+   lo,hi=measured[i+4-i%2],measured[i+4+i%2]
+   expected=lo[k] if i%2==0 else lo[k]+(hi[k]-lo[k])*(x-lo[0])/(hi[0]-lo[0])
+   assert a==measured[i+4][k] and abs(b-expected)<1e-12 and abs(delta-(a-expected))<1e-12
+   assert failed==int(abs(a-expected)>0.02) and flag==1+i%2
  browser.close()
  print('Curve mask browser: exact classified spans and margin worksheet PASS')
 

@@ -4,7 +4,7 @@ import {fitSaturationWorksheet} from '../../packages/app/worksheet-saturation-fi
 import {fitQuadraticWorksheet} from '../../packages/app/worksheet-quadratic-fit';
 import {fitLinearWorksheet} from '../../packages/app/worksheet-linear-fit';
 import {renderPlot,type Curve} from '../../packages/chart/multi';
-import {worksheetCsv,worksheetDifference,combineWorksheetCurves,type CurveFormula,type WorksheetFormula,type WorksheetOp} from '../../packages/app/worksheet-formula';
+import {differenceBands,worksheetCsv,worksheetDifference,combineWorksheetCurves,type CurveFormula,type WorksheetFormula,type WorksheetOp} from '../../packages/app/worksheet-formula';
 import type {Source} from '../../packages/model/source';
 import {sourceLabel,sourceByteLength} from '../../packages/model/source';
 import type {Plot} from '../../packages/model/plot';
@@ -98,9 +98,33 @@ export class SourceManager {
      catch(e){result.replaceChildren(el('p',String(e)));}
     };
     sheet.onchange=updateColumns;panel.oninput=()=>result.replaceChildren();
+    const tol=el('input');tol.type='number';tol.min='0';tol.step='any';tol.setAttribute('aria-label','配對絕對容差');
+    ay.multiple=by.multiple=true;ay.size=by.size=4;ay.selectedIndex=1;
+    const values=(el:HTMLSelectElement)=>Array.from(el.selectedOptions,v=>Number(v.value));
     const run=(exportCsv:boolean)=>{result.replaceChildren();try{
      const b=sheets()[sheet.selectedIndex];
      if(!b||source.value===f.id&&sheet.selectedIndex===s.sheet)throw Error('請選另一檔案或工作表');
+     if(tol.value||tol.validity.badInput||values(ay).length!==1||values(by).length!==1){
+      const limit=tol.valueAsNumber;
+      const batch=differenceBands(t,b,Number(ax.value),values(ay),Number(bx.value),values(by),mode.value==='linear'?'linear':'exact',limit);
+      if(exportCsv){download(new Blob(['\ufeff',worksheetCsv(batch)],{type:'text/csv;charset=utf-8'}),'paired-differences.csv');return;}
+      batch.pairs.forEach((pair,i)=>{
+       const name=(i+1)+' '+pair.name,id='paired-difference-'+i;
+       result.append(el('p',name+' '+pair.verdict+'，超限 '+pair.failed+' 點，'+pair.runs.length+' 段，缺值 '+pair.missing+' 點'));
+       const plot={id,title:name,kind:'xy' as const,grid:'z' as const,traces:[],markers:[]};
+       const curves:Curve[]=[0,1,-1].map(sign=>({id:id+'-'+sign,name:sign===0?'差值':sign>0?'容差上限':'容差下限',color:sign===0?'#315d89':'#b4493c',xLabel:pair.columns[0],yLabel:'差值',points:pair.rows.map(r=>({x:r[0]!,y:sign===0?r[3]??NaN:sign*limit}))}));
+       const graph=el('div');graph.innerHTML=renderPlot(plot,curves);result.append(graph);
+       if(pair.runs.length){
+        const table=el('table'),head=table.createTHead().insertRow(),body=table.createTBody();
+        for(const label of ['起點','終點','點數','最大偏差 X','偏差'])head.append(el('th',label));
+        for(const v of pair.runs.slice(0,50)){
+         const row=body.insertRow();for(const cell of [v.start,v.end,v.count,v.peakX,v.peak])row.insertCell().textContent=String(cell);
+        }
+        result.append(table);
+        if(pair.runs.length>50)result.append(el('p','顯示前 50 段，CSV 含完整逐點超限標記。'));
+       }
+      });return;
+     }
      const q=worksheetDifference(t,b,Number(ax.value),Number(ay.value),Number(bx.value),Number(by.value),mode.value==='linear'?'linear':'exact');
      result.append(el('p','原值 '+q.exact+'、內插 '+q.interpolated+'、缺值 '+q.missing+'，最大絕對差 '+q.maxAbs.toPrecision(8)+' @ '+q.peakX));
      if(exportCsv){
@@ -114,7 +138,7 @@ export class SourceManager {
     }catch(e){result.append(el('p',String(e)));}};
     panel.append(el('summary','跨工作表差值比對'),el('p','以目前工作表為 A，只保留共同範圍內的 A 頻點。請確認 X、Y 單位分別一致，缺值不跨接。'),
      named('差值 A X',ax),named('差值 A Y',ay),named('差值 B 來源',source),named('差值 B 工作表',sheet),named('差值 B X',bx),named('差值 B Y',by),named('差值對齊方式',mode),
-     button('預覽跨表差值',()=>run(false)),button('下載跨表差值 CSV',()=>run(true)),result);
+     el('p','多選 Y 欄時依欄位順序配對，最多 8 組。請輸入共用絕對容差；單組留白可看原始疊圖。'),tol,button('預覽跨表差值',()=>run(false)),button('下載跨表差值 CSV',()=>run(true)),result);
     section.append(panel);
    }
    const arithmetic=el('details');arithmetic.append(el('summary','不同 X 網格的曲線運算'));
