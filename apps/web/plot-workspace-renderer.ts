@@ -165,16 +165,18 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
         const traceList=curveSettings(p, byId, plotActions);
         const selector=document.createElement('select');
         selector.setAttribute('aria-label','選取曲線屬性');
-        option(selector,'','全部曲線');
+        option(selector,'','選取曲線');
         for(const t of p.traces)option(selector,t.id,t.name);
         const visible=curves.filter(c=>!c.hidden);
+        const curveSection=layout.section('曲線設定',selector,traceList);
         const selectTrace=(id:string)=>{const index=p.traces.findIndex(t=>t.id===id);selector.value=index<0?'':id;
             if(index<0)selectedCurves.delete(p.id);else {selectedCurves.delete(p.id);selectedCurves.set(p.id,id);if(selectedCurves.size>128)selectedCurves.delete(selectedCurves.keys().next().value!);}
-            Array.from(traceList.children).forEach((el,i)=>(el as HTMLElement).hidden=index>=0&&i!==index);
+            traceList.hidden=index<0;
+            Array.from(traceList.children).forEach((el,i)=>(el as HTMLElement).hidden=index<0||i!==index);
+            curveSection.open=index>=0;
             for(const g of Array.from(chart.querySelectorAll<SVGGElement>('[data-plot-curve]'))){const active=index>=0&&visible[Number(g.dataset.plotCurve)]?.id===id;g.setAttribute('data-selected',String(active));g.style.opacity=index>=0&&!active?'0.45':'1';}
         };
         selector.onchange=()=>selectTrace(selector.value);
-        layout.section('曲線設定',selector,traceList);
         const candidates=plots.filter(q=>q.id!==p.id&&q.kind===p.kind);
         if(candidates.length&&p.traces.length){
             const tools=document.createElement('div');tools.className='plot-controls';
