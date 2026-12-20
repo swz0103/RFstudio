@@ -73,3 +73,29 @@ export function worksheetDifference(a:DatasetView,b:DatasetView,ax:number,ay:num
  if(!rows.length||maxAbs<0)throw Error('共同範圍內沒有可比對的有效點');
  return {columns:[a.columns[ax],'A '+a.columns[ay],'B '+b.columns[by],'差值 A−B','比對狀態 [0缺值 1原值 2內插]'],rows,missing,exact,interpolated,maxAbs,peakX};
 }
+
+/** Pair Y columns in worksheet order. Retain every shared-range A sample,
+ * including gaps. Only consecutive comparable points can form a run. */
+export function differenceBands(a:DatasetView,b:DatasetView,ax:number,ys:number[],bx:number,zs:number[],grid:'linear'|'exact',limit:number){
+ if(ys.length!==zs.length||!ys.length||ys.length>8||new Set(ys).size!==ys.length||new Set(zs).size!==zs.length)throw Error('兩表請各選相同數量的 Y 欄（1 至 8 欄）');
+ if(!Number.isFinite(limit)||limit<0)throw Error('請輸入非負的絕對容差');
+ if(a.rows.length*(1+ys.length*5)>2000000)throw Error('請減少配對欄數或取樣點');
+ const pairs=ys.map((y,i)=>{
+  const q=worksheetDifference(a,b,ax,y,bx,zs[i],grid);
+  const runs:{start:number;end:number;peakX:number;peak:number;count:number}[]=[];
+  let active:typeof runs[number]|undefined,failed=0;
+  for(const row of q.rows){
+   const x=row[0]!,delta=row[3];
+   if(delta===null||Math.abs(delta)<=limit){active=undefined;continue;}
+   if(!active){active={start:x,end:x,peakX:x,peak:delta,count:0};runs.push(active);}
+   active.end=x;active.count++;failed++;
+   if(Math.abs(delta)>Math.abs(active.peak)){active.peakX=x;active.peak=delta;}
+  }
+  return {...q,runs,failed,name:a.columns[y]+' / '+b.columns[zs[i]],verdict:failed?'FAIL':q.missing?'PARTIAL':'PASS'};
+ });
+ const columns=[a.columns[ax],...pairs.flatMap((q,j)=>[...q.columns.slice(1),'超限 (容差 '+limit+')'].map(c=>'配對 '+(j+1)+' '+c))];
+ const rows=pairs[0].rows.map((r,k)=>[r[0],...pairs.flatMap(q=>{
+  const row=q.rows[k],v=row[3];return [...row.slice(1),v===null?null:Number(Math.abs(v)>limit)];
+ })]);
+ return {columns,rows,pairs,missing:rows.reduce((n,r)=>n+r.filter(x=>x===null).length,0)};
+}
