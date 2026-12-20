@@ -1,8 +1,10 @@
+import {initStudioHome} from "./studio-home";
 /** Presentation-only workspace navigation; never owns engineering state. */
 export function initWorkspaceShell():void {
   const root=document.getElementById('workspace');
   const toggle=document.getElementById('navToggle');
   if(!root||!(toggle instanceof HTMLButtonElement))throw Error('工作區導覽結構不完整');
+  initStudioHome(root);
   toggle.addEventListener('click',()=>{
     const compact=root.classList.toggle('nav-compact');
     const label=compact?'展開導覽':'收合導覽';
