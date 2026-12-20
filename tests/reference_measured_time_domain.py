@@ -76,6 +76,8 @@ with tempfile.TemporaryDirectory() as tmp:
                 page.locator('#file').set_input_files(str(path))
                 page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
                 page.locator('.work-nav a[href="#rfAnalysisPanel"]').click()
+                if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
+                page.locator('.analysis-launch [data-tool="-1"]').click()
                 page.locator('#analysisSource').select_option(report['sha256'])
                 page.locator('#tdTrace').select_option('1:0')
                 page.locator('#tdWindow').select_option('rectangular')

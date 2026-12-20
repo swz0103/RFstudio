@@ -175,6 +175,8 @@ with tempfile.TemporaryDirectory() as td:
             page.locator("#file").set_input_files(str(path))
             page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
             page.get_by_role("link",name="RF 分析",exact=True).click()
+            if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
+            page.locator('.analysis-launch [data-tool="-1"]').click()
             page.locator("#kitKind").select_option(q["kind"]);page.locator("#kitSource").select_option(q["source_sha256"])
             page.locator("#kitKnown").check();page.locator("#kitMatureImport").set_input_files(str(fitfile))
             page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('已重新核對') && !document.querySelector('main > .bar').inert")
@@ -376,6 +378,8 @@ with tempfile.TemporaryDirectory() as td:
             page.locator("#file").set_input_files(native_paths)
             page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
             page.get_by_role("link",name="RF 分析",exact=True).click()
+            if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
+            page.locator('.analysis-launch [data-tool="-1"]').click()
             page.locator("#mtrlCount").fill("5")
             for i,(l,h) in enumerate(zip(lengths,source_ids[:5])):
                 page.locator("#mtrlSource"+str(i)).select_option(h);page.locator("#mtrlLength"+str(i)).fill(str(l*1000))

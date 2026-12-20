@@ -42,6 +42,8 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         page.locator('#file').set_input_files(str(files[kind]))
         page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
         page.get_by_role('link',name='RF 分析',exact=True).click()
+        if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
+        page.locator('.analysis-launch [data-tool="-1"]').click()
         page.locator('#kitKind').select_option(kind);page.locator('#kitSource').select_option(report[kind]['sha256'])
         for key,val in [('kitDelay',0),('kitLoss',0),('kitZ0',50),('kitDelayMin',0),('kitDelayMax',80),('kitLossMin',0),('kitLossMax',5),('kitZ0Min',35),('kitZ0Max',75),('kitOrder',0),('kitMin',.045),('kitMax',6),('kitLimit',.01)]:page.locator('#'+key).fill(str(val))
         page.locator('#kitZ0Auto').check();page.locator('#kitKnown').check();page.locator('#kitSearchOffset').click()
