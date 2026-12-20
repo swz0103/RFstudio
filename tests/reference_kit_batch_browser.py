@@ -203,6 +203,28 @@ with tempfile.TemporaryDirectory() as tmp:
    assert r['maxError']+1e-12>=max(r['unavoidable_training_floor'],r['unavoidable_holdout_floor'])
   assert c['uniform-lossy']['training_max']<c['matched-lossless']['training_max']
   print('THRU_MODEL_COMPARISON '+json.dumps({k:{v:r[v] for v in ['training_max','holdout_max','maxError','unavoidable_holdout_floor','independent_solver_max_delta']} for k,r in c.items()}),flush=True)
+  # Same original Rohde & Schwarz offset-short at two predeclared bands.
+  page.locator('#kitKind').select_option('short');page.locator('#kitSource').select_option(hashlib.sha256(offset_data).hexdigest())
+  page.locator('#kitKnown').check();page.locator('#kitAutomaticSelectedBand').check()
+  for lo,hi,expected_count,accepted in [('0.1','6',25,True),('18','40',89,False)]:
+   page.locator('#kitMin').fill(lo);page.locator('#kitMax').fill(hi)
+   with page.expect_download() as d:page.locator('#kitShortModelComparison').click()
+   job_path=Path(tmp)/('short-model-'+lo+'.json');d.value.save_as(job_path)
+   job=json.loads(job_path.read_text());assert job['short_model_comparison'] and job['source']['sha256']==hashlib.sha256(offset_data).hexdigest()
+   out=Path(tmp)/('offset-model-'+lo);subprocess.run([sys.executable,str(ROOT/'tools/run_rf_job.py'),str(job_path),str(out)],check=True,timeout=180)
+   study=json.loads((out/'short-model-comparison.json').read_text());assert list(out.iterdir())==[out/'short-model-comparison.json']
+   indices=np.asarray(study['original_indices']);train=np.isin(indices,study['training_indices']);obs=offset.s[indices,0,0]
+   assert len(indices)==expected_count and train[0] and train[-1] and not np.any(np.isin(study['training_indices'],study['holdout_indices']))
+   np.testing.assert_array_equal(study['frequency_Hz'],offset.f[indices])
+   candidates={r['model']:r for r in study['candidates']};assert set(candidates)=={'ideal-short','inductive','series-rl','linear-inductance','two-section-rl'}
+   assert study['selected_model']==min(candidates,key=lambda k:candidates[k]['training_max']) and study['physical_qualification']=='NOT_ESTABLISHED'
+   assert (study['numerical_status']=='NUMERICAL_CANDIDATE_ONLY')==accepted
+   for r in candidates.values():
+    response=np.asarray(r['modeled_ri']);err=abs(response[:,0]+1j*response[:,1]-obs)
+    assert abs(err[train].max()-r['training_max'])<1e-12 and abs(err[~train].max()-r['holdout_max'])<1e-12
+    assert r['independent_solver_max_delta']<=1e-10 and r['numerical_gate']==(r['maxError']<=.01)
+   assert candidates['two-section-rl']['holdout_max']<candidates['ideal-short']['holdout_max']-(.0002 if accepted else .001)
+   print('OFFSET_SHORT_COMPARISON '+lo+'–'+hi+' GHz '+json.dumps({k:{v:r[v] for v in ['training_max','holdout_max','maxError','independent_solver_max_delta']} for k,r in candidates.items()}),flush=True)
   # Optional full-grid minimax on the original characterized R&S offset-short.
   page.locator('#kitKind').select_option('short')
   page.locator('#kitSource').select_option(expected[1])
@@ -253,4 +275,5 @@ with tempfile.TemporaryDirectory() as tmp:
  evidence=dict(dataset='pinned characterized coax standards OSLT direct browser',common_points=len(common),cases=cases,dual_cases=dual_cases,dual_common_points=dual['commonPoints'],physical_qualification='NOT_ESTABLISHED')
  (out/'kit-batch-browser.json').write_text(json.dumps(evidence,indent=2))
  print(json.dumps(evidence),flush=True)
+
 
