@@ -55,6 +55,18 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         step(2)
         assert not page.locator('#trlAttest').is_checked()
         assert page.locator('.guided .cal-actions button').first.is_disabled()
+        assert page.locator('#trlNaturalZ').is_visible()
+        assert not page.locator('#trlReferenceAttest').is_checked()
+        assert page.get_by_role('button',name='匯出校正 S2P',exact=True).is_disabled()
+        assert page.get_by_role('button',name='獨立驗證與匯出',exact=True).is_disabled()
+        page.locator('#trlNaturalZ').fill('50')
+        page.locator('#trlReferenceEvidence').fill('UI test only')
+        snap('trl-reference-review')
+        step(1)
+        step(2)
+        assert page.locator('#trlNaturalZ').input_value()=='50'
+        assert page.locator('#trlReferenceEvidence').input_value()=='UI test only'
+        assert not page.locator('#trlReferenceAttest').is_checked()
         step(0)
         page.locator('.guided .cal-switch').click()
         assert page.locator('#trlLineM').input_value()=='2.5' and page.locator('#trlDut').is_visible()
