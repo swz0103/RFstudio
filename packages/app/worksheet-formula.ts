@@ -34,3 +34,42 @@ export function combineWorksheetCurves(t:DatasetView,q:CurveFormula){
  const a=curve(q.ax,q.ay),b=curve(q.bx,q.by);let j=0,missing=0,exact=0,interpolated=0;const rows=a.map(p=>{while(j+1<b.length&&b[j+1].x<=p.x)j++;const lo=b[j],hi=b[j+1];let value:number|null=null;if(lo.x===p.x){value=lo.y;if(value!==null)exact++;}else if(q.grid==='linear'&&hi&&lo.x<p.x&&p.x<hi.x&&lo.y!==null&&hi.y!==null){const f=(p.x-lo.x)/(hi.x-lo.x);const v=(1-f)*lo.y+f*hi.y;if(Number.isFinite(v)){value=v;interpolated++;}}let z:number|null=null;if(p.y!==null&&value!==null&&!(q.op==='div'&&value===0)){const v=q.op==='add'?p.y+value:q.op==='sub'?p.y-value:q.op==='mul'?p.y*value:p.y/value;if(Number.isFinite(v))z=v;}if(z===null)missing++;return [p.x,p.y,value,z];});
  return {columns:[t.columns[q.ax],t.columns[q.ay]+' (A)',t.columns[q.by]+' (B aligned)', 'A '+symbols[q.op]+' B'],rows,missing,exact,interpolated};
 }
+
+/** Use the A knots in the closed intersection. Missing ordinates split the
+ * interpolation support. The caller explicitly selects comparable units. */
+export function worksheetDifference(a:DatasetView,b:DatasetView,ax:number,ay:number,bx:number,by:number,grid:'exact'|'linear'){
+ function validate(t:DatasetView,x:number,y:number){
+  if(t.rows.length<2||t.rows.length>200000||x===y||![x,y].every(i=>Number.isInteger(i)&&i>=0&&i<t.columns.length))throw Error('請各選兩個不同欄位，資料筆數須為 2–200000');
+  if(/相位|phase|°/i.test(t.columns[y]))throw Error('相位須先轉為連續工程量');
+  let last=-Infinity;
+  for(const row of t.rows){
+   const v=row[x];if(v==null||!Number.isFinite(v)||v<=last)throw Error('兩份工作表的 X 皆須有限且嚴格遞增');last=v;
+  }
+ }
+ validate(a,ax,ay);validate(b,bx,by);
+ if(grid!=='exact'&&grid!=='linear')throw Error('請選擇對齊方式');
+ const first=b.rows[0][bx]!,last=b.rows[b.rows.length-1][bx]!;
+ let j=0,exact=0,interpolated=0,missing=0,maxAbs=-1,peakX=0;
+ const rows:(number|null)[][]=[];
+ for(const row of a.rows){
+  const x=row[ax]!,v=row[ay];if(x<first||x>last)continue;
+  while(b.rows[j][bx]!<x)j++;
+  const hi=b.rows[j];let y:number|null=null,flag=0;
+  if(hi[bx]===x){y=hi[by];flag=1;}
+  else if(grid==='linear'){
+   const lo=b.rows[j-1],u=lo[by],w=hi[by],span=hi[bx]!-lo[bx]!;
+   if(u!=null&&w!=null&&Number.isFinite(span)){
+    const f=(x-lo[bx]!)/span;y=(1-f)*u+f*w;flag=2;
+   }
+  }
+  if(!Number.isFinite(y))y=null;
+  let delta:number|null=null;
+  if(v!=null&&y!=null&&Number.isFinite(v-y)){
+   delta=v-y;if(flag===1)exact++;else interpolated++;
+   if(Math.abs(delta)>maxAbs){maxAbs=Math.abs(delta);peakX=x;}
+  }else{missing++;flag=0;}
+  rows.push([x,Number.isFinite(v)?v:null,y,delta,flag]);
+ }
+ if(!rows.length||maxAbs<0)throw Error('共同範圍內沒有可比對的有效點');
+ return {columns:[a.columns[ax],'A '+a.columns[ay],'B '+b.columns[by],'差值 A−B','比對狀態 [0缺值 1原值 2內插]'],rows,missing,exact,interpolated,maxAbs,peakX};
+}
