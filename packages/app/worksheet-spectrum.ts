@@ -1,4 +1,5 @@
 import type {DatasetView} from '../model/dataset';
+import {intervalCurveStats} from '../analysis/curve-operations';
 export type SpectrumWindow='rectangular'|'hann';
 export type WelchAverage='mean'|'median';
 /** In-place radix-2 DFT, inverse normalized by N. */
@@ -360,4 +361,38 @@ export function worksheetBaselineMany(t:DatasetView,x:number,ys:readonly number[
  const columns=[t.columns[x],...ys.flatMap(y=>{const name=t.columns[y]+' [欄 '+(y+1)+']';return [name,name+' 模型基線',name+' 扣除基線',name+' 區域 (1=參考,0=內插,2=外推)'];})];
  if(new Set(columns).size!==columns.length)throw Error('輸出欄名衝突');
  return {columns,rows,missing:rows.reduce((n,r)=>n+r.filter(v=>v===null).length,0),channelColumns:[...ys],metrics:metrics.map(({predict,...m})=>m),bands:sorted,degree};
+}
+
+
+/** Compare explicit bands on multiple measured worksheet channels. Exact
+ * piecewise-linear X-weighted statistics, clipped at requested boundaries,
+ * no extrapolation or bridging invalid adjacent samples. Reuses the same
+ * mature interval statistic kernel as individual Data Plot curves.
+ */
+export function worksheetBandStatsMany(t:DatasetView,x:number,ys:readonly number[],bands:readonly BaselineBand[]){
+ if(ys.length<1||ys.length>8||new Set(ys).size!==ys.length||ys.includes(x)||![x,...ys].every(i=>Number.isSafeInteger(i)&&i>=0&&i<t.columns.length))throw Error('請選擇 1–8 個不同 Y 欄且不得包含 X 欄');
+ if(ys.some(y=>/相位|phase|°/i.test(t.columns[y])))throw Error('相位須先轉為適當連續工程量');
+ const n=t.rows.length,xs=t.rows.map(r=>r[x]);
+ if(n<2||n*ys.length>524288||xs.some((v,i)=>v==null||!Number.isFinite(v)||i>0&&!(v!>xs[i-1]!)))throw Error('需要有限且嚴格遞增 X，並符合運算容量');
+ if(!bands.length||bands.length>16||bands.some(b=>b.length!==2||!b.every(Number.isFinite)||b[0]>=b[1]||b[0]<xs[0]!||b[1]>xs[n-1]!||!Number.isFinite(b[1]-b[0])))throw Error('需要 1–16 個原始 X 範圍內的有效頻段');
+ if(new Set(bands.map(b=>b.join(','))).size!==bands.length)throw Error('不可重複頻段');
+ const lower=(value:number)=>{let a=0,b=n;while(a<b){const m=(a+b)>>>1;if(xs[m]!<value)a=m+1;else b=m;}return a;};
+ const spans=bands.map(([lo,hi])=>{const i=lower(lo),j=lower(hi);return {lo,hi,start:xs[i]===lo?i:i-1,end:j+1};});
+ if(spans.reduce((sum,s)=>sum+s.end-s.start,0)*ys.length>4_000_000)throw Error('頻段分析超過運算容量');
+ const channels=ys.map(y=>t.rows.map((r,i)=>{const v=r[y];if(v!=null&&!Number.isFinite(v))throw Error('Y 欄含非有限值');return {x:xs[i]!,y:v??NaN};}));
+ const rows=spans.map(s=>{
+  const r:(number|null)[]=[s.lo,s.hi];
+  for(const ch of channels){
+   const p=ch.slice(s.start,s.end);
+   // Empty coverage is a valid missing result, not zero-valued statistics.
+   const available=p.some((q,i)=>i>0&&Number.isFinite(q.y)&&Number.isFinite(p[i-1].y)&&Math.min(q.x,s.hi)>Math.max(p[i-1].x,s.lo));
+   if(!available){r.push(null,null,null,null,null,0,0,0);continue;}
+   const m=intervalCurveStats(p,s.lo,s.hi);
+   r.push(m.min,m.max,m.mean,m.rms,m.std,m.covered,m.coverage,m.segments);
+  }
+  return r;
+ });
+ const columns=[t.columns[x]+' 起點',t.columns[x]+' 終點',...ys.flatMap(y=>{const name=t.columns[y]+' [欄 '+(y+1)+']';return ['最小值','最大值','X 加權平均','RMS','標準差','有效寬度 '+t.columns[x],'有效覆蓋比例','有效原始線段'].map(metric=>name+' '+metric);})];
+ if(new Set(columns).size!==columns.length)throw Error('輸出欄名衝突');
+ return {columns,rows,missing:rows.reduce((sum,r)=>sum+r.filter(v=>v===null).length,0),channelColumns:[...ys],bands:[...bands]};
 }
