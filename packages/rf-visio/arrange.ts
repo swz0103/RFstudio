@@ -99,3 +99,39 @@ export function arrangeGrid(d:Drawing,ids:readonly string[],columns:number,gapX:
  units.forEach((u,i)=>{const c=i%columns,r=Math.floor(i/columns);targets.set(u,{x:xs[c]+(widths[c]-u.width)/2-u.x,y:ys[r]+(heights[r]-u.height)/2-u.y});});
  return translate(d,units,u=>targets.get(u)!);
 }
+
+
+/** Longest path layering of selected groups. Keep vertical order within a stage. */
+export function arrangeSignalFlow(d:Drawing,ids:readonly string[],gapX:number,gapY:number,geometry=false):Drawing{
+ const units=selection(d,ids,2,geometry),owner=new Map<string,number>();
+ if(units.length>256||![gapX,gapY].every(g=>Number.isFinite(g)&&g>=0&&g<=100000))throw Error('最多 256 個物件，間距須為 0–100000');
+ units.forEach((u,i)=>u.members.forEach(s=>{
+  if(s.hidden||s.locked)throw Error('選取範圍包含鎖定或隱藏物件');
+  owner.set(s.id,i);
+ }));
+ const edges=units.map(()=>new Set<number>()),degree=units.map(()=>0),depth=units.map(()=>0);
+ for(const w of d.connectors){
+  const a=owner.get(w.from.shapeId),b=owner.get(w.to.shapeId);
+  if(a===undefined||b===undefined||a===b||edges[a].has(b))continue;
+  edges[a].add(b);degree[b]++;
+ }
+ if(!degree.some(Boolean))throw Error('請選取有方向連線的物件');
+ const queue=units.map((_,i)=>i).filter(i=>!degree[i]);
+ for(let k=0;k<queue.length;k++){
+  const a=queue[k];
+  for(const b of edges[a]){
+   depth[b]=Math.max(depth[b],depth[a]+1);
+   if(--degree[b]===0)queue.push(b);
+  }
+ }
+ if(queue.length!==units.length)throw Error('連線形成迴路，請改選無迴路的區段');
+ const targets=new Map<Unit,{x:number;y:number}>(),top=Math.min(...units.map(u=>u.y));
+ let x=Math.min(...units.map(u=>u.x));
+ for(let stage=0;stage<=Math.max(...depth);stage++){
+  const column=units.filter((_,i)=>depth[i]===stage).sort((a,b)=>a.y-b.y||a.x-b.x);
+  let y=top;
+  for(const u of column){targets.set(u,{x:x-u.x,y:y-u.y});y+=u.height+gapY;}
+  x+=Math.max(...column.map(u=>u.width))+gapX;
+ }
+ return translate(d,units,u=>targets.get(u)!);
+}
