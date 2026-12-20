@@ -110,6 +110,21 @@ export function initCalibrationSteps(pick:PickSource){
     slot(files,'trlR1',paired?'雙埠反射':'反射 · 埠 1',paired?'S2P':'S1P');
     if(!paired)slot(files,'trlR2','反射 · 埠 2','S1P');
     slot(files,'trlDut','待測件','S2P');
+    const batch=select('trlBatchSources');
+    const extra=grid();
+    const selected=Array.from(batch.selectedOptions);
+    if(selected.length)extra.append(node('strong','額外待測件（'+selected.length+' / 15）'));
+    for(const o of selected){
+     const remove=action('移除 '+o.text,()=>{o.selected=false;batch.dispatchEvent(new Event('change',{bubbles:true}));});
+     extra.append(remove);
+    }
+    const proxy=node('select');proxy.hidden=true;proxy.append(new Option('',''));
+    const used=new Set([...slots.map(q=>q.value),...selected.map(o=>o.value)]);
+    for(const o of Array.from(batch.options))if(o.value&&!used.has(o.value))proxy.append(new Option(o.text,o.value));
+    proxy.onchange=()=>{const chosen=Array.from(batch.options).find(o=>o.value===proxy.value);if(chosen&&selected.length<15){chosen.selected=true;batch.dispatchEvent(new Event('change',{bubbles:true}));}};
+    extra.append(proxy);
+    const add=action('新增批次 DUT',()=>pick(proxy,'額外待測件'),'cal-file');
+    add.disabled=selected.length>=15||proxy.options.length<=1;extra.append(add);
    }
    view.append(tip);
   }
@@ -163,6 +178,13 @@ export function initCalibrationSteps(pick:PickSource){
     const source=byId(id) as HTMLButtonElement;if(!source.disabled)ops.append(action(title,()=>source.click()));
    }
    if(!kit&&!multi){
+    const batch=select('trlBatchSources');
+    if(batch.selectedOptions.length){
+     const source=byId('trlBatchRun') as HTMLButtonElement;
+     const button=action('執行批次校正（'+(batch.selectedOptions.length+1)+' 件）',()=>source.click(),'cal-primary');
+     button.disabled=source.disabled;ops.append(button);
+     if(byId('trlBatchResults').childElementCount)moveOutput(view,'trlBatchResults');
+    }
     view.append(node('h3','獨立參考與驗證'));
     const impedance=grid();
     field(impedance,'trlNaturalZ','獨立線路特徵阻抗 (Ω)');
@@ -220,7 +242,7 @@ export function initCalibrationSteps(pick:PickSource){
   byId('mtrlCount').addEventListener('input',()=>{if(active&&!full&&multi&&step===0)display();});
   const watch=new MutationObserver(()=>{if(active&&!full&&step===2)display();});
   watch.observe(status,{childList:true,subtree:true,characterData:true});
-  for(const b of [run,byId(kit?'kitExport':prefix+'Csv'),...(kit?[byId('kitComparison'),byId('kitAutomaticStatus')]:[]),...(!kit&&!multi?[byId('trlS2p'),byId('trlVerifyRun')]:[])])
+  for(const b of [run,byId(kit?'kitExport':prefix+'Csv'),...(kit?[byId('kitComparison'),byId('kitAutomaticStatus')]:[]),...(!kit&&!multi?[byId('trlS2p'),byId('trlVerifyRun'),byId('trlBatchRun')]:[])])
    watch.observe(b,{attributes:true,attributeFilter:['disabled'],childList:true});
   return (tool:number)=>{active=index===tool;display();};
  }

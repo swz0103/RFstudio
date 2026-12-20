@@ -46,6 +46,16 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         assert not page.locator('[data-role="trlR2"]').count()
         for key,name in [('trlThru',thru),('trlLine',line),('trlR1',reflect),('trlDut',dut)]:assign(key,name)
         assert page.locator('.guided .cal-progress').inner_text()=='已指定 4 / 4'
+        page.get_by_role('button',name='新增批次 DUT').click()
+        page.locator('.source-picker[open] input').fill(long)
+        page.locator('.source-choices button').filter(has_text=long).click()
+        assert page.locator('#trlBatchSources').evaluate('(s)=>s.selectedOptions.length')==1
+        snap('trl-batch-selection')
+        step(2)
+        assert page.get_by_role('button',name='執行批次校正（2 件）').is_disabled()
+        step(0)
+        page.get_by_role('button',name='移除 '+long,exact=False).click()
+        assert page.locator('#trlBatchSources').evaluate('(s)=>s.selectedOptions.length')==0
         snap('trl-files')
         step(1)
         page.locator('#trlLineM').fill('2.5')
