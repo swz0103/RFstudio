@@ -217,3 +217,135 @@ main:has(#current:empty) #plots:empty::after{content:'① 按工具列的「匯�
 #chart:empty{height:150px}
 @media(max-width:1099px){#dataPaneToggle{display:none}}
 #dataTools #dataPaneToggle{flex-shrink:0}
+
+/* ===== Theme v3 (Alpha 0.34): desktop-application chrome =====
+   Title bar with menu bar, flat icon toolbar, dark activity bar, flat side pane, gray document canvas,
+   editor-style plot tabs and a status bar. Engineering SVG output is untouched. */
+:root{--head-height:38px;--status-h:26px;--chrome:#f3f4f6;--chrome-2:#e9ebee;--edge:#d4d8de;--canvas:#e6e9ed;--ink:#1f2d3b;--muted:#5f6d7b;
+ --accent:#2f6aa3;--accent-ink:#14395e;--rail:#1c2733;--rail-hi:#2c3b4b;--hover:#e1e6ec;--press:#d3dbe4;--radius:3px;--shadow:none}
+body{font-size:13px;color:var(--ink);background:var(--canvas)}
+button,label.button,select,input{font-size:13px}
+/* Title bar */
+.titlebar{height:var(--head-height);padding:0 10px 0 6px;gap:6px;justify-content:flex-start;background:#fbfbfc;border-bottom:1px solid var(--edge);box-shadow:none}
+.wavebg{display:none}
+.brand{gap:7px;flex-shrink:0}.brand img{width:36px;height:26px}.brand strong{font-size:14px;font-weight:650;letter-spacing:0;color:var(--accent-ink)}
+.brand .version{display:none}
+/* Menu bar */
+.menubar{display:flex;align-items:stretch;height:100%;margin-left:6px;min-width:0}
+.menu{position:relative;display:flex}
+.menu-top{min-height:0;height:100%;padding:0 10px;border:0;border-radius:0;background:transparent;color:var(--ink);font-size:13px}
+.menu-top:hover,.menu-top[aria-expanded=true]{background:var(--hover);border:0}
+.menu-top:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.menu-popup{position:absolute;top:100%;left:0;z-index:50;min-width:230px;padding:4px 0;background:#fff;border:1px solid #c3cad3;box-shadow:0 6px 18px #0f1e2e33;border-radius:4px}
+.menu-popup button{display:flex;justify-content:space-between;align-items:center;gap:24px;width:100%;min-height:28px;padding:3px 14px 3px 26px;border:0;border-radius:0;background:transparent;color:var(--ink);text-align:left;white-space:nowrap}
+.menu-popup button:hover:not([aria-disabled=true]),.menu-popup button:focus{background:var(--accent);color:#fff;outline:none}
+.menu-popup button[aria-disabled=true]{color:#a3adb8;cursor:default}
+.menu-popup kbd{font:12px system-ui,sans-serif;color:inherit;opacity:.7}
+.menu-sep{height:1px;margin:4px 0;background:#e3e6ea}
+.header-context{display:block;margin-left:auto;font-size:12px;font-weight:500;color:var(--muted);max-width:30vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Dialogs opened from the Help menu */
+.app-dialog{min-width:min(420px,92vw);max-width:92vw;padding:16px 18px;border:1px solid #c3cad3;border-radius:6px;color:var(--ink);box-shadow:0 12px 40px #0f1e2e40}
+.app-dialog::backdrop{background:#0f1e2e66}.app-dialog h2{font-size:15px;margin:0 0 12px}
+.dialog-actions{display:flex;justify-content:flex-end;margin-top:14px}
+.shortcut-table{border-collapse:collapse;width:100%}.shortcut-table td{padding:5px 8px;border-bottom:1px solid #edf0f3}
+kbd{font:12px ui-monospace,monospace;padding:1px 5px;border:1px solid #c9d0d8;border-bottom-width:2px;border-radius:3px;background:#f7f8fa}
+.about p{margin:6px 0;line-height:1.6}
+/* Controls: compact and flat */
+button,label.button,select{min-height:28px;padding:3px 9px;border-radius:var(--radius);border-color:#c5ccd5;background:#fff;color:var(--ink)}
+button:hover:not(:disabled),select:hover,label.button:hover{background:#f0f3f6;border-color:#9eabb9}
+button.primary,label.button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover:not(:disabled){background:#265a8c}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,label.button:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+.ui-icon{width:16px;height:16px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.with-icon{display:inline-flex;align-items:center;gap:5px}
+/* Toolbar */
+.bar#dataTools{border:0;border-bottom:1px solid var(--edge);border-radius:0;box-shadow:none;background:var(--chrome);padding:4px 8px;gap:4px 6px}
+#dataTools .tool-group{gap:2px 4px}
+#dataTools .tool-row{gap:2px}
+#dataTools button,#dataTools label.button,#dataTools label.button:first-of-type{background:transparent;border-color:transparent;color:var(--ink);min-height:28px;padding:3px 7px}
+#dataTools button:hover:not(:disabled),#dataTools label.button:hover,#dataTools label.button:first-of-type:hover{background:var(--hover);border-color:transparent}
+#dataTools button:active:not(:disabled){background:var(--press)}
+#dataTools button.primary{color:var(--accent-ink);font-weight:600}
+#dataTools .ui-icon{color:var(--accent)}
+#dataTools button:disabled .ui-icon{color:inherit}
+#dataTools select{min-height:26px;padding:2px 6px;background:#fff}
+#dataTools .icon-button{width:30px}
+#dataTools .field-label{color:var(--muted);margin-left:4px}
+.tool-sep{height:20px;background:#c9cfd6;margin:0 4px}
+#fileState{font-size:12px;color:var(--muted)}
+/* Activity bar */
+.work-nav,.nav-compact .work-nav{background:var(--rail);border-right:0;padding:6px 0;gap:0}
+.work-nav a,.work-nav button,.nav-compact .work-nav a,.nav-compact .work-nav button{color:#b8c4d0;border:0;border-radius:0;min-height:44px;padding:8px 14px}
+.nav-compact .work-nav a,.nav-compact .work-nav button{padding:8px 0}
+.work-nav a:hover,.work-nav button:hover,.nav-compact .work-nav a:hover,.nav-compact .work-nav button:hover{background:var(--rail-hi);color:#fff;border:0}
+.work-nav a[aria-current="location"],.nav-compact .work-nav a[aria-current="location"]{background:transparent;color:#fff;font-weight:600;box-shadow:inset 2px 0 #7fb3e6}
+.work-nav button{margin-bottom:4px}
+.nav-foot{color:#6c7b8a}
+.nav-compact{--nav-width:48px}
+/* Panels: flat sections with header bars */
+.bar,.panel{border-radius:0;box-shadow:none}
+.panel{border-color:var(--edge)}
+.panel-head{border-bottom:1px solid var(--edge)}
+.panel-head h2{font-size:13px;font-weight:650;color:var(--accent-ink)}
+.data-pane .panel{border:0;border-bottom:1px solid var(--edge);padding:0 10px 10px}
+.data-pane .panel-head{margin:0 -10px 8px;padding:5px 10px;background:var(--chrome-2);border-bottom:1px solid var(--edge);min-height:30px;flex-wrap:nowrap}
+.data-pane .panel-head h2{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:#3a4a5a}
+.data-pane .panel-head p.notice{display:none}
+#sourceCount{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.data-pane .layout{gap:0}
+.side h2{font-size:11.5px;letter-spacing:.04em;color:#3a4a5a;border-bottom:1px solid var(--edge)}
+.data-pane button,.data-pane select,.data-pane label.button{min-height:26px;padding:2px 8px;font-size:12.5px}
+.source-list .source-item{border-radius:2px}
+/* Work area: gray canvas, charts as white documents */
+.plot-workspace{background:transparent;border:0}
+.plot-workspace>.panel-head{margin:0 0 0;padding:4px 10px;min-height:34px;background:var(--chrome);border-bottom:1px solid var(--edge)}
+.plot-workspace>.panel-head .notice{display:none}
+.plot-workspace>.panel-head h2{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#3a4a5a}
+.plot-workspace>details{margin:0;padding:4px 10px;background:#f7f8fa;border-top:0;border-bottom:1px solid var(--edge)}
+#overviewOptions{padding:0 10px}
+.plot-navigation{margin:0 0 10px;padding:0 6px;background:var(--chrome-2);border-bottom:1px solid var(--edge);align-items:center}
+.plot-tabs{gap:0;padding:0}
+.plot-tabs button{min-height:32px;border:0;border-right:1px solid var(--edge);border-radius:0;background:transparent;color:var(--muted);padding:4px 14px}
+.plot-tabs button:hover:not(:disabled){background:#f1f3f5;border-color:var(--edge)}
+.plot-tabs button[aria-pressed=true]{background:#fff;color:var(--ink);font-weight:600;box-shadow:inset 0 2px var(--accent);border-color:var(--edge)}
+.plot-page-actions button{min-height:26px}
+#plots{padding:0 12px 12px}
+.plot-card{border:1px solid #cfd5dc;border-radius:2px;background:#fff;box-shadow:0 1px 3px #0f1e2e14;padding:10px 12px}
+.plot-card>h3{font-size:13.5px;color:var(--accent-ink)}
+.plot-inspector{background:#f7f8fa;border-color:var(--edge);border-radius:2px}
+.plot-inspector>details{border-radius:2px}
+.plot-inspector li{border-radius:2px}
+#plots:empty{border:1px dashed #b9c2cc;border-radius:2px;background:#f6f7f9;margin:12px}
+/* Status bar */
+#status{background:var(--accent);color:#fff;border:0;box-shadow:none;font-size:12px;min-height:var(--status-h);padding:4px 12px}
+.status-meta{display:none}
+@media(min-width:1100px){
+ main#workspace{padding:0 0 0 var(--nav-width);gap:0;grid-template-rows:auto minmax(0,1fr) var(--status-h)}
+ .work-nav{bottom:var(--status-h)}
+ .data-pane{background:#fafbfc;border-right:1px solid var(--edge);gap:0;padding-bottom:0}
+ #plotWorkspace{padding:0}
+ #status{margin:0 0 0 calc(-1 * var(--nav-width));padding:4px 12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-right:min(48vw,560px)}
+ .status-meta{grid-area:status;display:flex;justify-content:flex-end;align-items:center;gap:0;min-width:0;max-width:min(48vw,560px);justify-self:end;color:#e6f0fa;font-size:12px;z-index:4}
+ .status-meta span{padding:0 12px;border-left:1px solid #ffffff40;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+ .status-meta span:empty{display:none}
+ #statusVersion{flex-shrink:0}
+ .plot-card:not(.overview-tile)>.plot-inspector{max-height:calc(100dvh - 190px)}
+}
+@media(max-width:1099px){
+ main#workspace{padding-top:0}
+ .bar#dataTools{margin:0 -18px 0;position:sticky;top:var(--head-height);z-index:3}
+}
+@media(max-width:760px){.menubar{display:none}}
+@media(max-width:600px){
+ .bar#dataTools{margin:0 -8px;top:calc(var(--head-height) + 48px)}
+ .work-nav,.nav-compact .work-nav{background:var(--rail)}
+ .work-nav a,.nav-compact .work-nav a{color:#c9d4df}
+ .work-nav a[aria-current="location"]{box-shadow:inset 0 -2px #7fb3e6}
+}
+@media(min-width:1100px){
+ .status-meta{position:relative}
+ #dataTools #fileState{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
+}
+.titlebar{overflow:visible}
+.shortcut-table td:first-child{width:1%;white-space:nowrap;padding-right:24px}
+@media(max-width:600px){.work-nav,.nav-compact .work-nav{margin-bottom:0}.bar#dataTools{position:static}}

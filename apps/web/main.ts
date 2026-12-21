@@ -37,6 +37,8 @@ import type {Dataset,ParsedSource} from '../../packages/model/dataset';
 import {trace,svg} from '../../packages/chart/xy';import {storeSources,listSources,readSource,Source,saveWorkspaceSnapshot,readWorkspaceSnapshot,clearWorkspaceSnapshot} from '../../packages/platform/storage';
 import {snapshotManifest,restoreSnapshot,type RestoredWorkspace} from '../../packages/project/snapshot';
 import * as localFile from './local-file';
+import {initMenubar} from './menubar';
+import {decorate} from './icons';
 type Parsed=ParsedSource;let workerFallback=false;
 const parser=new BrowserParser(()=> (window as Window & {rfParserWorker?:string}).rfParserWorker);
 const parsedCache=new ParsedCache(async s=>{const result=await parser.parse(s);workerFallback ||= result.fallback;return result.value});
@@ -163,6 +165,7 @@ function updateFileState(){
  $('fileState').textContent=`${fileHandle||fileName?'檔案：':''}${name}${dirty?' ● 尚未儲存':''}`;
  document.title=`${dirty?'● ':''}${name} — RF Studio R2`;
  $('headerFile').textContent=`${name}${dirty?' ●':''}`;
+ $('statusFile').textContent=`${name}${dirty?' ● 未儲存':''}`;
 }
 /** Recompute whether the workspace differs from the linked file; returns the manifest it compared. */
 function refreshDirty(){
@@ -260,5 +263,8 @@ async function restoreLastWorkspace(){
 }
 
 initWorkspaceShell();
+initMenubar($('menubar'),document.querySelector('.brand .version')?.textContent??'');
+decorate({file:'import',demo:'demo',openFile:'open',saveFile:'save',saveFileAs:'saveAs',undoPlot:'undo',redoPlot:'redo',addPlot:'plus',export:'export',batchExport:'export'});
+{const src=$('autosave'),dst=$('statusSave');const mirror=()=>{dst.textContent=src.textContent??''};new MutationObserver(mirror).observe(src,{childList:true,characterData:true,subtree:true});mirror()}
 renderPlots(false);
 void restoreLastWorkspace().finally(()=>{autosaveReady=true;updateFileState();if(!workspace.sources.length&&!workspace.plots.length)return;scheduleAutosave()});
