@@ -296,9 +296,13 @@ export function initRfVisio():void {
  const choose=document.createElement('button'),previewRoutes=document.createElement('button'),applyRoutes=document.createElement('button'),pairsPanel=document.createElement('div'),routeReview=document.createElement('div');
  choose.type=previewRoutes.type=applyRoutes.type='button';choose.textContent='列出衝突配對';choose.id='visioPairScan';
  previewRoutes.textContent='預覽勾選改線';previewRoutes.id='visioPairPreview';applyRoutes.textContent='套用預覽改線';applyRoutes.id='visioPairApply';
+ const growthLabel=document.createElement('label'),growthLimit=document.createElement('input');
+ growthLimit.type='number';growthLimit.min='0';growthLimit.step='any';growthLimit.value='100';
+ growthLimit.setAttribute('aria-label','最大路徑增長百分比');growthLabel.append('最大路徑增長 (%)',growthLimit);
+ growthLabel.hidden=true;
  const clearRoutes=()=>{canvas.querySelectorAll('[data-batch-preview]').forEach(p=>p.remove());routeReview.replaceChildren();applyRoutes.disabled=true;applyRoutes.onclick=null;};
- const resetRoutes=()=>{clearRoutes();pairsPanel.replaceChildren();previewRoutes.disabled=true;previewRoutes.onclick=null;};
- resetRoutes();pairsPanel.oninput=clearRoutes;
+ const resetRoutes=()=>{growthLabel.hidden=true;clearRoutes();pairsPanel.replaceChildren();previewRoutes.disabled=true;previewRoutes.onclick=null;};
+ resetRoutes();pairsPanel.oninput=clearRoutes;growthLimit.oninput=clearRoutes;
  choose.onclick=()=>{resetInspection();try{
   const base=h.present,seen=new Set<string>();
   const pairs=locateWireConflicts(base).filter(v=>{const key=JSON.stringify([v.a,v.b]);if(seen.has(key))return false;seen.add(key);return true;});
@@ -307,10 +311,11 @@ export function initRfVisio():void {
    const l=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.checked=i<24;box.dataset.conflictPair=String(i);
    l.append(box,document.createTextNode(a+' / '+b));pairsPanel.append(l);return box;
   });
-  previewRoutes.disabled=false;
+  growthLabel.hidden=false;previewRoutes.disabled=false;
   previewRoutes.onclick=()=>{clearRoutes();try{
    const svg=canvas.querySelector('svg');if(!svg||busy()||base!==h.present)throw Error('請結束編輯並重新掃描');
-   const plan=previewConflictBatch(base,pairs.filter((_,i)=>checks[i].checked),spacing.valueAsNumber);
+   if(!Number.isFinite(growthLimit.valueAsNumber)||growthLimit.valueAsNumber<0)throw Error('請輸入非負的最大路徑增長百分比');
+   const plan=previewConflictBatch(base,pairs.filter((_,i)=>checks[i].checked),spacing.valueAsNumber,growthLimit.valueAsNumber);
    for(const id of plan.wires){
     const path=document.createElementNS('http://www.w3.org/2000/svg','path');
     path.setAttribute('data-batch-preview',id);path.setAttribute('pointer-events','none');
@@ -318,6 +323,7 @@ export function initRfVisio():void {
     path.setAttribute('stroke','#059669');path.setAttribute('stroke-width',String(4/zoom));path.setAttribute('fill','none');path.setAttribute('stroke-dasharray','8 4');svg.append(path);
    }
    routeReview.textContent='衝突對數 '+plan.before+' → '+plan.after+'，預覽 '+plan.wires.length+' 條改線';
+   for(const m of plan.metrics){const p=document.createElement('p');p.dataset.routeMetric=m.id;p.textContent=m.id+'：中心線長度 '+m.before.length.toFixed(2)+' → '+m.after.length.toFixed(2)+'（'+m.growth.toFixed(1)+'%），折點 '+m.before.bends+' → '+m.after.bends;routeReview.append(p);}
    for(const step of plan.steps){const p=document.createElement('p');p.textContent=step.a+' / '+step.b+'：'+step.reason;routeReview.append(p);}
    applyRoutes.disabled=plan.after>=plan.before;
    applyRoutes.onclick=()=>{try{
@@ -376,7 +382,7 @@ export function initRfVisio():void {
   };
   locations.onchange=mark;mark();
  }catch(e){status.textContent=String(e);}};
- gridPanel.append(gridNote,gridButton,flow,untangle,inspect,locations,clearMark,spacing,proposal,accept,choose,pairsPanel,previewRoutes,applyRoutes,routeReview);sizeButtons.after(gridPanel);
+ gridPanel.append(gridNote,gridButton,flow,untangle,inspect,locations,clearMark,spacing,proposal,accept,choose,pairsPanel,growthLabel,previewRoutes,applyRoutes,routeReview);sizeButtons.after(gridPanel);
  const arrayPanel=document.createElement('details'),arrayTitle=document.createElement('summary');arrayTitle.textContent='陣列複製';arrayPanel.append(arrayTitle);
  const arrayField=(label:string,value:string,step:string,min:string)=>{const l=document.createElement('label'),input=document.createElement('input');input.type='number';input.value=value;input.step=step;input.min=min;input.setAttribute('aria-label',label);l.append(label,input);arrayPanel.append(l);return input;};
  const arrayRows=arrayField('列數（含原件）','2','1','1'),arrayColumns=arrayField('欄數（含原件）','2','1','1'),arrayGapX=arrayField('水平間隙','20','any','0'),arrayGapY=arrayField('垂直間隙','20','any','0');

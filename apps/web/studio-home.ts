@@ -1,3 +1,4 @@
+import {drawingSelection} from "./selection-tools";
 import {initCalibrationSteps} from "./calibration-steps";
 /** Workspace chrome only. The existing data, project and solver handlers
  * remain the single owners of their respective actions. */
@@ -68,7 +69,7 @@ export function initStudioHome(root:HTMLElement){
  const feedback=editor.querySelector<HTMLElement>('[role=status]')!;
  feedback.classList.add('drawing-feedback');
  editor.prepend(ribbon,feedback,canvas);
- get('status').before(editor);
+ get('status').before(editor);drawingSelection(editor);
  const component=editor.querySelector<HTMLSelectElement>('select[aria-label="RF 元件"]')!;
  const insert=editor.querySelector<HTMLButtonElement>('[data-add]')!;
  const toggleTools=button('進階工具',()=>{

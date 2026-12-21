@@ -11,11 +11,12 @@ function action(title:string,fn:()=>void,style=''){
  const elem=node('button',title,style);elem.type='button';elem.onclick=fn;return elem;
 }
 const translations:Record<string,string>={
+ db:'幅度 (dB)',smith:'Smith 圖',residual:'複數殘差',
  'separate-s1p':'分埠 S1P','paired-s2p':'雙埠 S2P',open:'開路',short:'短路',load:'負載',thru:'直通',
  'thru-ends':'直通兩端','thru-midpoint':'直通中點',resolved:'已處理',measured:'實測',
  'explicit-zero-assumption':'明示為零','indirect-reciprocal':'間接估算（本機）',strict:'嚴格一致',
  'measured-qr':'實測 QR（實驗）','approximate-flush':'零長直通',phase:'固定相位',
- 'measured-ratio':'實測傳輸比',delay:'已知延遲',exact:'完全相同','exact-subset':'涵蓋原始頻點'
+ 'measured-ratio':'實測傳輸比',delay:'已知延遲',exact:'完全相同','exact-subset':'涵蓋原始頻點','exact-overlap':'僅精確交集'
 };
 export function initCalibrationSteps(pick:PickSource){
  const modes=[makeGuide('trl','單線 TRL',2),makeGuide('mtrl','多線 TRL',3),makeGuide('kit','校正件萃取',5)];
@@ -34,7 +35,7 @@ export function initCalibrationSteps(pick:PickSource){
   for(const output of outputs)if(output.parentElement===section)output.classList.add('cal-output');
   const tip=node('p','','cal-tip');tip.setAttribute('role','status');
   let slots:HTMLSelectElement[]=[];
-  const originalInputs=new Map<HTMLInputElement,Comment>();
+  const originalInputs=new Map<HTMLElement,Comment>();
   function restore(){
    for(const [input,placeholder] of originalInputs)placeholder.replaceWith(input);
    originalInputs.clear();
@@ -51,13 +52,17 @@ export function initCalibrationSteps(pick:PickSource){
    else wrap.append(node('span',title),input);
    host.append(wrap);
   }
+  function moveOutput(host:HTMLElement,id:string){
+   const output=byId(id);const placeholder=document.createComment(id);
+   output.before(placeholder);originalInputs.set(output,placeholder);host.append(output);
+  }
   function choices(host:HTMLElement,id:string,title:string){
    const control=select(id);if(control.disabled)return;
    const group=node('div','','cal-choices');group.setAttribute('role','group');group.setAttribute('aria-label',title);
    group.append(node('span',title));
    for(const o of Array.from(control.options)){
     if(!o.value||o.disabled)continue;
-    const b=action(translations[o.value]??o.text,()=>{
+    const b=action((id==='kitPlotMode'&&o.value==='phase'?'相位 (°)':translations[o.value]??o.text),()=>{
      if(control.value===o.value)return;
      control.value=o.value;control.dispatchEvent(new Event('change',{bubbles:true}));
      view.querySelector<HTMLButtonElement>('button[data-choice="'+id+'"][aria-pressed="true"]')?.focus({preventScroll:true});
@@ -96,7 +101,7 @@ export function initCalibrationSteps(pick:PickSource){
     bar.append(node('strong','校正線數量（含直通）'),minus,node('b',count.value),plus);
     const lines=grid('cal-lines');
     for(let i=0;i<16;i++)if(!byId('mtrlSourceField'+i).hidden){
-     slot(lines,'mtrlSource'+i,i?'傳輸線 '+i:'直通','S2P');field(lines,'mtrlLength'+i,'長度 (mm)');
+     slot(lines,'mtrlSource'+i,i?'傳輸線 '+i:'直通','S2P');
     }
     const rest=grid();slot(rest,'mtrlR1','反射 · 埠 1','S1P');slot(rest,'mtrlR2','反射 · 埠 2','S1P');slot(rest,'mtrlDut','待測件','S2P');
    }else{
@@ -106,6 +111,21 @@ export function initCalibrationSteps(pick:PickSource){
     slot(files,'trlR1',paired?'雙埠反射':'反射 · 埠 1',paired?'S2P':'S1P');
     if(!paired)slot(files,'trlR2','反射 · 埠 2','S1P');
     slot(files,'trlDut','待測件','S2P');
+    const batch=select('trlBatchSources');
+    const extra=grid();
+    const selected=Array.from(batch.selectedOptions);
+    if(selected.length)extra.append(node('strong','額外待測件（'+selected.length+' / 15）'));
+    for(const o of selected){
+     const remove=action('移除 '+o.text,()=>{o.selected=false;batch.dispatchEvent(new Event('change',{bubbles:true}));});
+     extra.append(remove);
+    }
+    const proxy=node('select');proxy.hidden=true;proxy.append(new Option('',''));
+    const used=new Set([...slots.map(q=>q.value),...selected.map(o=>o.value)]);
+    for(const o of Array.from(batch.options))if(o.value&&!used.has(o.value))proxy.append(new Option(o.text,o.value));
+    proxy.onchange=()=>{const chosen=Array.from(batch.options).find(o=>o.value===proxy.value);if(chosen&&selected.length<15){chosen.selected=true;batch.dispatchEvent(new Event('change',{bubbles:true}));}};
+    extra.append(proxy);
+    const add=action('新增批次 DUT',()=>pick(proxy,'額外待測件'),'cal-file');
+    add.disabled=selected.length>=15||proxy.options.length<=1;extra.append(add);
    }
    view.append(tip);
   }
@@ -114,11 +134,23 @@ export function initCalibrationSteps(pick:PickSource){
     view.append(node('p','以指定頻段直接萃取候選參數。容差用於模型比對，不代表儀器精度。','cal-copy'));
     const g=grid();field(g,'kitMin','起始頻率 (GHz)');field(g,'kitMax','截止頻率 (GHz)');field(g,'kitLimit','最大 |ΔS| 容差');
     field(view,'kitKnown','我已確認此檔案是明確參考面上的獨立標準件特性。未確認時只能比較候選模型。');
+    const options=node('details');options.append(node('summary','進階候選模型搜尋'));
+    if(select('kitKind').value!=='thru'){
+     if(['open','short'].includes(select('kitKind').value))field(options,'kitAutomaticOrder','自動比較多項式階數（Open／Short）');
+     field(options,'kitAutomaticMinimax','全頻最大誤差精修');
+    }
+    if(options.childElementCount>1){options.open=true;view.append(options);}
     return;
    }
    if(!multi)choices(view,'trlSolver','求解方式');
    const dimensions=grid();
-   if(multi)field(dimensions,'mtrlOffset','反射偏移 (mm)');
+   if(multi){
+    view.insertBefore(node('p','依實際量測標準件輸入各線長度，不從檔名推定。','cal-copy'),dimensions);
+    for(let i=0;i<16;i++)if(!byId('mtrlSourceField'+i).hidden){
+     field(dimensions,'mtrlLength'+i,(i?'傳輸線 '+i:'直通')+' 長度 (mm)');
+    }
+    field(dimensions,'mtrlOffset','反射偏移 (mm)');
+   }
    else{
     field(dimensions,'trlThruM','直通長度 (mm)');field(dimensions,'trlLineM','傳輸線長度 (mm)');
     field(dimensions,'trlFitTolerance','標準件最大 |ΔS|');
@@ -140,7 +172,7 @@ export function initCalibrationSteps(pick:PickSource){
     view.append(node('p','間接估算請切換至完整設定，指定互易元件並匯出本機工作檔。','cal-tip'));
   }
   function results(){
-   view.append(node('p',kit?'候選模型需另以獨立量測驗證，才能評估實體準確度。':'僅供研究。參考阻抗與獨立驗證須在完整設定中另行確認。','cal-copy'));
+   view.append(node('p',kit?'候選模型需另以獨立量測驗證，才能評估實體準確度。':'僅供研究。請以獨立證據確認參考阻抗與參考面。','cal-copy'));
    const review=grid('cal-review');
    for(const [id,label] of slotsForReview()){
     const s=select(id);review.append(node('span',label),node('strong',s.value?s.selectedOptions[0]?.text:'未指定'));
@@ -152,7 +184,42 @@ export function initCalibrationSteps(pick:PickSource){
    for(const [id,title] of (kit?[['kitExport','匯出模型'],['kitComparison','比對 CSV']]:[[prefix+'Csv','診斷 CSV']])){
     const source=byId(id) as HTMLButtonElement;if(!source.disabled)ops.append(action(title,()=>source.click()));
    }
-   if(kit&&byId('kitAutomaticStatus').textContent)view.append(node('p',byId('kitAutomaticStatus').textContent!,'cal-copy'));
+   if(!kit&&!multi){
+    const batch=select('trlBatchSources');
+    if(batch.selectedOptions.length){
+     const source=byId('trlBatchRun') as HTMLButtonElement;
+     const button=action('執行批次校正（'+(batch.selectedOptions.length+1)+' 件）',()=>source.click(),'cal-primary');
+     button.disabled=source.disabled;ops.append(button);
+     if(byId('trlBatchResults').childElementCount)moveOutput(view,'trlBatchResults');
+    }
+    view.append(node('h3','獨立參考與驗證'));
+    const impedance=grid();
+    field(impedance,'trlNaturalZ','獨立線路特徵阻抗 (Ω)');
+    field(impedance,'trlTargetZ','目標阻抗 (Ω)');
+    field(view,'trlReferenceEvidence','線路阻抗證據');
+    field(view,'trlReferenceAttest','確認獨立表徵的常數實數線路阻抗');
+    slot(grid(),'trlVerifyReference','獨立 DUT 參考','S2P');
+    choices(view,'trlVerifyGrid','頻率比對政策');
+    field(view,'trlVerifyTolerance','最大複數 |ΔS| 容差');
+    field(view,'trlVerifyPlaneEvidence','相同參考面證據');
+    const reviewActions=grid('cal-actions');
+    for(const [id,title] of [['trlS2p','匯出校正 S2P'],['trlVerifyRun','獨立驗證與匯出']]){
+     const source=byId(id) as HTMLButtonElement;
+     const button=action(title,()=>source.click());button.disabled=source.disabled;reviewActions.append(button);
+    }
+    moveOutput(view,'trlVerificationView');
+   }
+   if(kit){
+    const summary=byId('kitAutomaticStatus').textContent;
+    if(summary)view.append(node('p',summary,'cal-copy'));
+    if(byId('kitResult').childElementCount){
+     view.append(node('h3','模型曲線與誤差'));
+     choices(view,'kitPlotElement','S 參數');
+     choices(view,'kitPlotMode','曲線形式');
+     const model=byId('kitModelExport') as HTMLButtonElement;
+     if(!model.disabled)ops.append(action('匯出候選模型 SnP',()=>model.click()));
+    }
+   }
    if(run.disabled)view.append(node('p',kit?'請先指定相容的標準件檔案。':'確認檔案、量測條件和上方聲明後即可執行。','cal-tip'));
   }
   function slotsForReview(){
@@ -192,7 +259,7 @@ export function initCalibrationSteps(pick:PickSource){
   byId('mtrlCount').addEventListener('input',()=>{if(active&&!full&&multi&&step===0)display();});
   const watch=new MutationObserver(()=>{if(active&&!full&&step===2)display();});
   watch.observe(status,{childList:true,subtree:true,characterData:true});
-  for(const b of [run,byId(kit?'kitExport':prefix+'Csv'),...(kit?[byId('kitComparison'),byId('kitAutomaticStatus')]:[])])
+  for(const b of [run,byId(kit?'kitExport':prefix+'Csv'),...(kit?[byId('kitComparison'),byId('kitModelExport'),byId('kitAutomaticStatus')]:[]),...(!kit&&!multi?[byId('trlS2p'),byId('trlVerifyRun'),byId('trlBatchRun')]:[])])
    watch.observe(b,{attributes:true,attributeFilter:['disabled'],childList:true});
   return (tool:number)=>{active=index===tool;display();};
  }

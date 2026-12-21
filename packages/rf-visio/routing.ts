@@ -239,40 +239,54 @@ export function routeSelectedWires(d:Drawing,ids:readonly string[],scope:'intern
 
 /** A local, immutable proposal. Do not replace manual waypoints, edit
  * locked terminals, or reroute neighbouring dynamic connections. */
-export function previewLocalRoute(d:Drawing,first:string,second:string,clearance:number){
+function routeMetrics(d:Drawing,id:string){
+ const points=wirePoints(d,d.connectors.find(w=>w.id===id)!);
+ const length=points.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p.x-points[i].x,p.y-points[i].y),0);
+ return {length,bends:simplify(points).length>2?simplify(points).length-2:0};
+}
+export function previewLocalRoute(d:Drawing,first:string,second:string,clearance:number,maxGrowth=Infinity,excluded:ReadonlySet<string>=new Set()){
+ if(maxGrowth<0||Number.isNaN(maxGrowth))throw Error('最大增長比例須為非負數');
  if(!Number.isFinite(clearance)||clearance<1||clearance>1000)throw Error('間距須為 1 至 1000');
  const pair=(h:{a:string;b:string})=>h.a===first&&h.b===second||h.b===first&&h.a===second;
  if(!locateWireConflicts(d).some(pair))throw Error('請重新選擇交叉位置');
  const before=wireConflicts(d);
  let best:{drawing:Drawing;wireId:string;before:number;after:number}|undefined;
  for(const id of [first,second]){
+  if(excluded.has(id))continue;
   const w=d.connectors.find(c=>c.id===id)!;
   if((w.bends?.length&&w.autoRouteClearance===undefined)||d.shapes.some(s=>(s.id===w.from.shapeId||s.id===w.to.shapeId)&&s.locked))continue;
   try{
    const drawing=stageWireAvoidance(d,[{id,clearance:Math.max(clearance,w.autoRouteClearance??0),dynamic:w.autoRouteClearance!==undefined,avoidWires:true}]);
+   const oldLength=routeMetrics(d,id).length,newLength=routeMetrics(drawing,id).length;
+   if(Number.isFinite(maxGrowth)&&newLength>oldLength*(1+maxGrowth/100)+1e-8)continue;
    const after=wireConflicts(drawing);
    if(after>=(best?.after??before)||locateWireConflicts(drawing).some(pair))continue;
    best={drawing,wireId:id,before,after};
   }catch{continue;}
  }
- if(!best)throw Error('在目前間距、鎖定和手動折點限制下沒有更好的單線路徑');
+ if(!best)throw Error('在目前間距、鎖定、手動折點和長度增長限制下沒有更好的單線路徑');
  return best;
 }
 
 /** Resolve the chosen pairs in order. Recompute each proposal against
  * the last accepted geometry. Failed attempts do not alter that geometry. */
-export function previewConflictBatch(base:Drawing,pairs:readonly {a:string;b:string}[],gap:number){
+export function previewConflictBatch(base:Drawing,pairs:readonly {a:string;b:string}[],gap:number,maxGrowth=Infinity){
  if(!pairs.length||pairs.length>24||!Number.isFinite(gap)||gap<1||gap>1000)throw Error('請選 1 至 24 組連線，間距 1 至 1000');
+ if(maxGrowth<0||Number.isNaN(maxGrowth))throw Error('最大增長比例須為非負數');
  const before=wireConflicts(base),updates=new Set<string>();
  let drawing=base;
  const steps=pairs.map(({a,b})=>{
   if(!locateWireConflicts(drawing).some(h=>h.a===a&&h.b===b||h.a===b&&h.b===a))return {a,b,reason:'已無衝突'};
   try{
-   const plan=previewLocalRoute(drawing,a,b,gap);
+   const plan=previewLocalRoute(drawing,a,b,gap,maxGrowth,updates);
    if(updates.has(plan.wireId))return {a,b,reason:'本次已改道'};
    drawing=plan.drawing;updates.add(plan.wireId);
    return {a,b,reason:'改道 '+plan.wireId};
   }catch(e){return {a,b,reason:e instanceof Error?e.message:String(e)};}
  });
- return {drawing,steps,wires:[...updates],before,after:wireConflicts(drawing)};
+ const metrics=[...updates].map(id=>{
+  const before=routeMetrics(base,id),after=routeMetrics(drawing,id);
+  return {id,before,after,growth:before.length===0?(after.length===0?0:Infinity):100*(after.length-before.length)/before.length};
+ });
+ return {drawing,steps,wires:[...updates],metrics,before,after:wireConflicts(drawing)};
 }
