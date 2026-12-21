@@ -200,13 +200,21 @@ export function initTrlResearch(access:Access):()=>void{
    report.devices.forEach((d,i)=>{
     const panel=document.createElement('details'),heading=document.createElement('summary');heading.textContent='DUT '+(i+1)+'：'+({PASS:'完整通過',PARTIAL:'部分覆蓋',FAIL:'不通過',REJECTED:'拒絕驗證'}[d.verdict]??d.verdict);panel.append(heading);details.append(panel);panel.open=i===0;panel.addEventListener('toggle',()=>{if(panel.open)for(const other of Array.from(details.querySelectorAll('details')))if(other!==panel)other.open=false;});
     if(d.reason){const p=document.createElement('p');p.textContent=d.reason;panel.append(p);return;}
-    for(const [j,label] of ['S11','S12','S21','S22'].entries()){
+    const tabs=document.createElement('div'),view=document.createElement('div');
+    tabs.setAttribute('role','group');tabs.setAttribute('aria-label','選擇 S 參數');panel.append(tabs,view);
+    const buttons:HTMLButtonElement[]=[];
+    const showParameter=(j:number,label:string)=>{
+     view.replaceChildren();buttons.forEach((button,k)=>button.setAttribute('aria-pressed',String(k===j)));
      const peak=d.samples.reduce<{hz:number;error:number}|null>((a,v)=>v.errors&&(!a||v.errors[j]>a.error)?{hz:v.hz,error:v.errors[j]}:a,null);
-     const p=document.createElement('p');p.textContent=label+' 峰值 '+(peak?peak.error.toPrecision(8)+' @ '+peak.hz/1e9+' GHz':'無有效點');panel.append(p);
+     const p=document.createElement('p');p.textContent=label+' 峰值 '+(peak?peak.error.toPrecision(8)+' @ '+peak.hz/1e9+' GHz':'無有效點');view.append(p);
      const plot:Plot={id:'trl-batch-'+i+'-'+label,title:label+' 複數疊圖',kind:'xy',grid:'z',traces:[],markers:[]};
      const curves:Curve[]=[0,1,2,3].map(k=>({id:plot.id+'-'+k,name:['參考實部','參考虛部','校正實部','校正虛部'][k],color:['#315d89','#16835d','#b45309','#8967b6'][k],xLabel:'頻率 (GHz)',yLabel:'S 參數',points:d.samples.map(v=>({x:v.hz/1e9,y:v.values?.[j*5+k]??NaN}))}));
-     const chart=document.createElement('div');chart.innerHTML=renderPlot(plot,curves);panel.append(chart);
+     const chart=document.createElement('div');chart.innerHTML=renderPlot(plot,curves);view.append(chart);
+    };
+    for(const [j,label] of ['S11','S12','S21','S22'].entries()){
+     const button=document.createElement('button');button.type='button';button.textContent=label;button.onclick=()=>showParameter(j,label);buttons.push(button);tabs.append(button);
     }
+    showParameter(0,'S11');
     for(const b of d.bands)for(const g of b.invalid){const p=document.createElement('p');p.textContent='缺測 '+g.fromHz/1e9+'–'+g.toHz/1e9+' GHz，'+g.count+' 點：'+g.reason;panel.append(p);}
    });
    save.disabled=false;save.onclick=()=>{if(token===revision)download(new Blob([JSON.stringify(report)],{type:'application/json'}),'trl-batch-review.json');};
