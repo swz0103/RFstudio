@@ -1,4 +1,4 @@
-// App shell layout acceptance (Alpha 0.33; macOS-style toolbar since 0.34). Run after `npm run build`: node tests/e2e/ui-shell.cjs
+// App shell layout acceptance (Alpha 0.33; ribbon and status bar since 0.34). Run after `npm run build`: node tests/e2e/ui-shell.cjs
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -69,42 +69,46 @@ const pass = n => console.log('PASS', n);
   assert.equal(await p.locator('#sourceManager').getByRole('button', { name: '復原工作區操作' }).count(), 0, 'single undo control');
   pass('one undo/redo in the toolbar; Ctrl+Z / Ctrl+Shift+Z; text fields unaffected');
 
-  // macOS-style toolbar: icons only (names kept for assistive tech and tooltips), ⋯ menu, toast, window title.
-  for (const id of ['openFile', 'saveFile', 'saveFileAs', 'undoPlot', 'addPlot', 'demo']) {
-    const b = p.locator('#' + id);
-    assert.equal(await b.evaluate(e => getComputedStyle(e).fontSize), '0px', `${id} shows an icon only`);
-    assert.ok((await b.getAttribute('title'))?.length, `${id} has a tooltip`);
-    assert.ok((await b.boundingBox()).width <= 40, `${id} is a compact icon button`);
-  }
-  assert.equal(await p.getByRole('button', { name: '儲存', exact: true }).count(), 1, 'accessible name unchanged');
-  assert.equal(await p.locator('#ribbonTabs').count(), 0, 'no ribbon tabs');
-  await p.getByRole('button', { name: '更多' }).click();
-  const more = p.getByRole('menu', { name: '更多' });
-  { const r = await box(p, '#moreMenuHost [role=menuitem]'); assert.ok(await p.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.menu-popup'), [r.x + r.width / 2, r.y + r.height / 2]), 'menu is painted, not clipped'); }
-  assert.ok(await more.getByRole('menuitem', { name: '批次匯出…' }).isVisible());
-  await more.getByRole('menuitem', { name: '批次匯出…' }).click();
-  assert.notEqual(await p.locator('#plotWorkspace > details').getAttribute('open'), null, 'More > Batch export opens the export options');
-  await p.locator('#plotWorkspace > details > summary').click();
-  await p.getByRole('button', { name: '更多' }).press('ArrowDown');
-  assert.equal(await p.evaluate(() => document.activeElement.closest('[role=menu]')?.getAttribute('aria-label')), '更多', 'keyboard opens the menu');
+  // Ribbon: File menu plus tabs. Home holds the real controls; other tabs proxy them.
+  const tab = name => p.getByRole('tablist', { name: '功能區' }).getByRole('tab', { name, exact: true });
+  assert.equal(await tab('常用').getAttribute('aria-selected'), 'true');
+  for (const [n, text] of ['專案', '編輯', '資料', '來源與曲線', '圖表'].entries()) assert.equal(await p.locator('#ribbonHome .rgroup-label').nth(n).innerText(), text);
+  await tab('圖表').click();
+  assert.equal(await p.locator('#ribbonHome').isVisible(), false);
+  assert.equal(await p.locator('#addPlot').isVisible(), false);
+  await p.getByRole('tabpanel').getByRole('button', { name: '批次匯出' }).click();
+  assert.notEqual(await p.locator('#plotWorkspace > details').getAttribute('open'), null, 'Chart > Batch export opens the export options');
+  await tab('圖表').press('ArrowLeft');
+  assert.equal(await tab('資料').getAttribute('aria-selected'), 'true', 'arrow keys move between tabs');
+  await tab('資料').press('Home');
+  assert.equal(await p.locator('#addPlot').isVisible(), true);
+  await p.getByRole('button', { name: '檔案', exact: true }).click();
+  const fileMenu = p.getByRole('menu', { name: '檔案' });
+  { const r = await box(p, '.menu-popup [role=menuitem]'); assert.ok(await p.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.menu-popup'), [r.x + r.width / 2, r.y + r.height / 2]), 'File menu is painted, not clipped'); }
+  assert.equal(await fileMenu.getByRole('menuitem', { name: /重做/ }).count(), 0);
+  await fileMenu.getByRole('menuitem', { name: /另存新檔/ }).hover();
   await p.keyboard.press('Escape');
-  assert.equal(await more.isVisible(), false);
-  await p.getByRole('button', { name: '更多' }).click();
-  await more.getByRole('menuitem', { name: '鍵盤快捷鍵' }).click();
+  assert.equal(await fileMenu.isVisible(), false);
+  await tab('檢視').click();
+  await p.getByRole('tabpanel').getByRole('button', { name: '資料窗格' }).click();
+  assert.equal(await p.locator('#dataPane').isVisible(), false, 'View > Data pane proxies the pane toggle');
+  await p.getByRole('tabpanel').getByRole('button', { name: '資料窗格' }).click();
+  assert.equal(await p.locator('#dataPane').isVisible(), true);
+  await tab('說明').click();
+  await p.getByRole('tabpanel').getByRole('button', { name: '鍵盤快捷鍵' }).click();
   assert.match(await p.locator('dialog.app-dialog').innerText(), /Ctrl\+S/);
   await p.keyboard.press('Escape');
   await p.waitForFunction(() => !document.querySelector('dialog.app-dialog'));
-  // Window title shows the document and its edited state; status messages are transient toasts.
-  assert.match(await p.locator('#headerFile').innerText(), /未命名專案 — 已編輯/);
-  await p.evaluate(() => { document.getElementById('status').textContent = '測試訊息'; });
-  await p.waitForFunction(() => document.getElementById('status').classList.contains('toast-show'));
-  const toast = await box(p, '#status');
-  assert.ok(toast.y > 800 && toast.width < 600, 'toast floats at the bottom');
-  assert.equal(await p.locator('#statusMeta').isVisible(), false, 'no permanent status bar');
-  // Page tabs sit at the bottom of the canvas.
+  await tab('常用').click();
+  // Page tabs sit at the bottom of the canvas; the left rail starts below the ribbon.
   const ws = await box(p, '#plotWorkspace'), nav2 = await box(p, '#plotNavigation');
   assert.ok(nav2.y + nav2.height >= ws.y + ws.height - 2, 'page tabs at the bottom');
-  pass('toolbar: icon-only buttons with tooltips, ⋯ menu (mouse/keyboard), window title, toast');
+  assert.ok((await box(p, '.work-nav')).y >= (await box(p, '#dataTools')).y + (await box(p, '#dataTools')).height - 1, 'rail below ribbon');
+  // Status bar shows file state and autosave state from the existing (authoritative) elements.
+  assert.match(await p.locator('#statusFile').innerText(), /未命名專案/);
+  assert.equal(await p.locator('#statusSave').innerText(), await p.locator('#autosave').innerText());
+  assert.ok(await p.locator('#statusMeta').isVisible());
+  pass('ribbon: File menu, tabs, keyboard, proxies, dialogs; page tabs at bottom; status bar mirrors state');
 
   // Pane splitter: drag, keyboard, double-click reset, remembered across reloads.
   const paneW = async () => (await box(p, '#dataPane')).width;
@@ -126,16 +130,34 @@ const pass = n => console.log('PASS', n);
   // Each chart page: the format pane never makes the page taller than its chart.
   await p.waitForFunction(() => document.querySelectorAll('.plot-card').length > 0);
   const canvas = await box(p, '.plot-card .plot-canvas'), insp = await box(p, '.plot-card .plot-inspector');
-  const card = await box(p, '.plot-card');
-  assert.ok(Math.abs((insp.y + insp.height) - (canvas.y + canvas.height)) <= 2 && Math.abs(insp.y - card.y) <= 2, 'format pane spans the card and never makes it taller than the chart');
-  pass('pane splitter (drag/keys/reset/persist), equal-height format pane');
+  assert.ok(Math.abs(insp.height - canvas.height) <= 2 && insp.y >= canvas.y - 1, 'format pane matches chart height');
+  // Ribbon collapse: Ctrl+F1 / pin; a tab click shows the panel as an overlay; remembered.
+  await p.click('#ribbonCollapse');
+  assert.equal(await p.locator('#addPlot').isVisible(), false);
+  const work0 = (await box(p, '#plotWorkspace')).y;
+  await p.getByRole('tab', { name: '常用', exact: true }).click();
+  assert.equal(await p.locator('#addPlot').isVisible(), true, 'peek shows the panel');
+  assert.equal((await box(p, '#plotWorkspace')).y, work0, 'peek overlays, layout does not jump');
+  await p.click('#addPlot'); await idle(p);
+  assert.equal(await p.locator('#addPlot').isVisible(), false, 'peek closes after a command');
+  await p.reload(); await idle(p);
+  assert.equal(await p.locator('#addPlot').isVisible(), false, 'collapsed state remembered');
+  await p.keyboard.press('Control+F1');
+  assert.equal(await p.locator('#addPlot').isVisible(), true);
+  pass('pane splitter (drag/keys/reset/persist), equal-height format pane, collapsible ribbon');
 
   // Data pane: explorer list, property grid, foldable sections remembered across reloads.
   await p.locator('#sourceList .source-item').first().click();
-  const grid = p.locator('#sourceDetail .prop-grid');
-  assert.match(await grid.innerText(), /原始檔[\s\S]*大小[\s\S]*SHA-256/);
+  // Rarely needed facts start collapsed: file info (incl. SHA-256), dependencies, data preview.
+  for (const sel of ['details.source-facts', 'details.source-preview']) assert.equal(await p.locator('#sourceDetail ' + sel).getAttribute('open'), null, sel + ' starts collapsed');
+  assert.equal(await p.locator('#sourceDetail .hash-value').isVisible(), false, 'hash hidden until asked for');
+  await p.locator('#sourceDetail details.source-facts > summary').click();
+  assert.match(await p.locator('#sourceDetail details.source-facts .prop-grid').innerText(), /原始檔[\s\S]*大小[\s\S]*SHA-256/);
   const hashBox = await box(p, '#sourceDetail .hash-value');
   assert.ok(hashBox.height < 20, 'hash stays on one line');
+  await p.locator('#sourceDetail details.source-preview > summary').click();
+  await p.locator('#sourceDetail .source-preview select').first().selectOption({ index: 0 }).catch(() => {});
+  assert.notEqual(await p.locator('#sourceDetail details.source-preview').getAttribute('open'), null, 'stays open across re-render');
   const fold = p.getByRole('button', { name: '收合「資料來源」' });
   await fold.click();
   assert.equal(await p.locator('#sourceList').isVisible(), false);
@@ -144,6 +166,31 @@ const pass = n => console.log('PASS', n);
   await p.getByRole('button', { name: '展開「資料來源」' }).click();
   assert.equal(await p.locator('#sourceList').isVisible(), true);
   pass('data pane: explorer list, property grid, foldable sections');
+
+  // Chart cards: icon commands (no extra SVG in the card), one emphasised primary action.
+  const card = p.locator('.plot-card').first();
+  assert.equal(await card.getByRole('button', { name: '加入曲線' }).getAttribute('data-glyph'), 'plus');
+  assert.ok((await card.getByRole('button', { name: '加入曲線' }).getAttribute('class')).includes('card-primary'));
+  assert.equal(await card.locator('svg').count(), 1, 'only the chart itself is an SVG');
+  // Format-pane divider: drag, keys, double-click reset, remembered.
+  const iw = async () => (await box(p, '.plot-card .plot-inspector')).width;
+  const i0 = await iw(), hb = await box(p, '.plot-card .insp-handle');
+  await p.mouse.move(hb.x + 3, hb.y + 100); await p.mouse.down(); await p.mouse.move(hb.x + 3 + 60, hb.y + 100, { steps: 4 }); await p.mouse.up();
+  assert.ok(Math.abs(await iw() - (i0 - 60)) <= 3, 'drag right narrows the format pane');
+  await p.locator('.plot-card .insp-handle').first().press('ArrowLeft');
+  assert.ok(Math.abs(await iw() - (i0 - 44)) <= 3, 'arrow left widens by 16 px');
+  await p.reload(); await idle(p); await p.waitForFunction(() => document.querySelector('.plot-card .insp-handle'));
+  assert.ok(Math.abs(await iw() - (i0 - 44)) <= 3, 'width remembered');
+  await p.locator('.plot-card .insp-handle').first().dblclick();
+  assert.ok(Math.abs(await iw() - i0) <= 3, 'double-click resets');
+  // Single chart page grows with the window.
+  await p.locator('#plotNavigation .plot-tabs button').nth(1).click();
+  const svgH = (await box(p, '.plot-card.plot-single .plot-canvas svg')).height;
+  await p.setViewportSize({ width: 1440, height: 1100 });
+  assert.ok((await box(p, '.plot-card.plot-single .plot-canvas svg')).height > svgH + 150, 'single chart fills taller windows');
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await p.locator('#plotNavigation [data-nav-key=all]').click();
+  pass('chart cards: icon commands and primary action; format-pane divider; single chart fills the canvas');
 
   // No horizontal overflow from phone to wide desktop; narrow screens stack the inspector below the chart.
   for (const w of [320, 390, 768, 1024, 1100, 1280, 1440, 1920]) {
@@ -158,5 +205,5 @@ const pass = n => console.log('PASS', n);
 
   assert.deepEqual(errors, []);
   await b.close();
-  console.log('\n9 UI shell checks passed');
+  console.log('\n10 UI shell checks passed');
 })().catch(e => { console.error(e); process.exit(1); });

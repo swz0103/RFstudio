@@ -25,7 +25,9 @@ const paths:Record<string,string>={
  wave:'M5 3h10l4 4v14H5zM14 3v5h5M8 15c1.5-4 2.5-4 4 0s2.5 4 4 0',
  table:'M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h8M11 10v8',
  chevronDown:'M6 9l6 6 6-6',
- more:'M5 12h.01M12 12h.01M19 12h.01',
+ focus:'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+ copy:'M8 8h12v12H8zM4 16V4h12',
+ edit:'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
  grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
 };
 export function icon(name:keyof typeof paths|string):SVGSVGElement{
