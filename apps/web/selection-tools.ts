@@ -32,7 +32,8 @@ export function drawingSelection(panel:HTMLElement){
  const summary=document.createElement('summary');summary.textContent='選取物件詳細屬性';inspector.append(summary);
  bar.after(inspector);
  inspector.style.cssText='max-width:100%;padding:6px 10px;border:1px solid #aab7c6;border-radius:8px;margin:4px 0';
- inspector.addEventListener('toggle',()=>{for(const label of Array.from(inspector.querySelectorAll('label')))label.style.cssText='display:inline-flex;align-items:center;gap:6px;margin:6px;max-width:100%';});
+ const syncDisclosure=()=>{for(const label of Array.from(inspector.querySelectorAll('label'))){label.hidden=!inspector.open;label.style.cssText=inspector.open?'display:inline-flex;align-items:center;gap:6px;margin:6px;max-width:100%':'display:none';}};
+ inspector.addEventListener('toggle',syncDisclosure);
  const info=panel.querySelector<HTMLElement>('[data-styleinfo]')!;
  const wire=panel.querySelector<HTMLSelectElement>('[data-wirepick]')!;
  const control=(key:string)=>panel.querySelector<HTMLInputElement>('[data-'+(wire.value?'wireprop':'prop')+'="'+key+'"]')!;
@@ -47,13 +48,14 @@ export function drawingSelection(panel:HTMLElement){
   const none=!wire.value&&panel.querySelector<HTMLFieldSetElement>('[data-style]')!.disabled;
   bar.hidden=none;inspector.hidden=none;
   if(none){inspector.open=false;inspector.replaceChildren(summary);return;}
-  const keys=wire.value?['strokeWidth','stroke','lineType','opacity','cornerRadius']:['strokeWidth','stroke','lineType','opacity'];
+  const keys=wire.value?['opacity','cornerRadius']:['opacity'];
   const mode=wire.value?'wire':'shape';
   if(inspector.dataset.mode!==mode||inspector.children.length===1){
    inspector.dataset.mode=mode;inspector.open=false;inspector.replaceChildren(summary);
    for(const key of keys){const original=control(key);const label=document.createElement('label');label.textContent=({strokeWidth:'線寬',stroke:'線色',lineType:'線型',opacity:'不透明度',cornerRadius:'轉角半徑'} as Record<string,string>)[key];const field=original.cloneNode(true) as HTMLInputElement;field.removeAttribute('data-prop');field.removeAttribute('data-wireprop');field.dataset.contextProp=key;field.onchange=()=>{if(field.checkValidity())edit(key,field.value);};label.append(field);inspector.append(label);}
   }
   for(const field of Array.from(inspector.querySelectorAll<HTMLInputElement>('[data-context-prop]'))){const original=control(field.dataset.contextProp!);field.value=original.value;field.disabled=original.matches(':disabled');}
+  syncDisclosure();
   const title=document.createElement('strong');title.textContent=wire.value?'連接線':info.textContent;
   bar.append(title);
   thickness(bar,control('strokeWidth').value,v=>edit('strokeWidth',v),.25,20);
