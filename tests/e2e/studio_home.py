@@ -62,6 +62,11 @@ with sync_playwright() as pw:
   assert page.locator('[data-prop="opacity"]').input_value()=='0.5'
   page.locator('[data-undo]').click()
   assert opacity.input_value()=='1'
+  if name=='mobile':
+   stage=page.locator('.drawing-stage-tools')
+   assert stage.evaluate("e=>getComputedStyle(e).position")=='sticky'
+   assert page.locator('[data-canvas]').bounding_box()['height'] <= h*0.35
+   stage.scroll_into_view_if_needed()
   capture('drawing-context')
   inspector.locator('summary').click()
   assert not opacity.is_visible()
