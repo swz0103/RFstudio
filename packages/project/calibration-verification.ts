@@ -18,10 +18,10 @@ export function calibrationVerificationCsv(dutSource:string,rows:readonly Calibr
  exactKnownGrid(reference.freqHz,Float64Array.of(reference.freqHz.at(0)!));
  const header=['provenance','reference_source','grid_policy','index','frequency_Hz','tolerance','status','diagnostic','max_abs_delta',...labels.flatMap(k=>[k+'_reference_real',k+'_reference_imag',k+'_corrected_real',k+'_corrected_imag',k+'_abs_delta'])],lines=[header.map(csvCell).join(',')];
  let valid=0,passed=0,compared=0,refIndex=0,maxError:number|null=null;
- const errorRows:{hz:number;errors:number[]|null;reason?:string}[]=[],stats=labels.map(label=>({label,count:0,max:0,rms:0}));
+ const errorRows:{hz:number;errors:number[]|null;reason?:string;values?:number[]}[]=[],stats=labels.map(label=>({label,count:0,max:0,rms:0}));
 
  for(let i=0;i<n;i++){
-  const q=rows[i],hz=q.frequencyHz;const errorRow:{hz:number;errors:number[]|null;reason?:string}={hz,errors:null};errorRows.push(errorRow);
+  const q=rows[i],hz=q.frequencyHz;const errorRow:{hz:number;errors:number[]|null;reason?:string;values?:number[]}={hz,errors:null};errorRows.push(errorRow);
   while(refIndex<count&&reference.freqHz.at(refIndex)!<hz)refIndex++;
   const prefix=[provenance,reference.sourceId,gridPolicy,q.index,hz,tolerance];
   if(refIndex===count||reference.freqHz.at(refIndex)!==hz){if(gridPolicy==='exact')throw Error('Verification frequency grid mismatch');errorRow.reason='No exact independent reference frequency';lines.push([...prefix,'uncompared','No exact independent reference frequency','',...Array(20).fill('')].map(csvCell).join(','));continue;}
@@ -31,7 +31,7 @@ export function calibrationVerificationCsv(dutSource:string,rows:readonly Calibr
   for(let j=0;j<4;j++){const re=reference.data.at(refIndex*8+2*j)!,im=reference.data.at(refIndex*8+2*j+1)!,v=q.corrected[Math.floor(j/2)][j%2],delta=Math.hypot(v.re-re,v.im-im);
    if(!reference.mask.at(refIndex*4+j)||![re,im,v.re,v.im,delta].every(Number.isFinite)){ok=false;break;}values.push(re,im,v.re,v.im,delta);peak=Math.max(peak,delta);}
   if(!ok){errorRow.reason='Invalid reference or corrected sample';lines.push([...prefix,'invalid','Invalid reference or corrected sample','',...Array(20).fill('')].map(csvCell).join(','));continue;}
-  errorRow.errors=labels.map((_,j)=>values[j*5+4]);errorRow.errors.forEach((v,j)=>{const a=stats[j];a.count++;a.max=Math.max(a.max,v);a.rms=Math.hypot(a.rms*Math.sqrt((a.count-1)/a.count),v/Math.sqrt(a.count));});
+  errorRow.values=values;errorRow.errors=labels.map((_,j)=>values[j*5+4]);errorRow.errors.forEach((v,j)=>{const a=stats[j];a.count++;a.max=Math.max(a.max,v);a.rms=Math.hypot(a.rms*Math.sqrt((a.count-1)/a.count),v/Math.sqrt(a.count));});
   valid++;if(peak<=tolerance)passed++;maxError=maxError===null?peak:Math.max(maxError,peak);
   lines.push([...prefix,peak<=tolerance?'pass':'fail','',peak,...values].map(csvCell).join(','));
  }
