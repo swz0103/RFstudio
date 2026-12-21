@@ -102,7 +102,50 @@ with sync_playwright() as pw:
   assert page.locator('#analysisRenormZ').is_visible() and page.locator('#analysisKind').is_visible()
   page.locator('.work-nav a[href="#plotWorkspace"]').click()
   page.locator('#addPlot').click()
+  tabs=page.locator('.plot-tabs button[data-nav-key^="plot:"]')
+  while tabs.count()>1:
+   before=tabs.count()
+   tabs.last.click()
+   chart=page.locator('.plot-card').first
+   chart.locator('.plot-chart-tools summary').click()
+   chart.get_by_role('button',name='刪除',exact=True).click()
+   assert tabs.count()==before-1, name
+  assert tabs.count()==1, name
+  assert page.locator('.plot-tabs button[data-nav-key="all"]').count()==0, name
+  assert page.locator('.plot-page-actions').count()==0, name
+  page.locator('#addPlot').click()
+  assert tabs.count()==2, name
+  page.locator('.plot-tabs button[data-nav-key="all"]').click()
+  assert page.locator('.plot-card').count()==2, name
+  assert page.locator('.plot-page-actions').count()==0, name
+  tabs.first.click()
+  assert page.locator('.plot-page-actions').count()==1, name
+  assert page.locator('[data-nav-key="previous"]').is_disabled(), name
+  assert page.locator('[data-nav-key="next"]').is_enabled(), name
+  tabs.last.click()
+  assert page.locator('[data-nav-key="previous"]').is_enabled(), name
+  assert page.locator('[data-nav-key="next"]').is_disabled(), name
+  chart=page.locator('.plot-card').first
+  chart.locator('.plot-chart-tools summary').click()
+  chart.get_by_role('button',name='刪除',exact=True).click()
+  assert tabs.count()==1, name
+  assert page.locator('.plot-tabs button[data-nav-key="all"]').count()==0, name
+  assert page.locator('.plot-page-actions').count()==0, name
+  page.locator('.plot-tabs button[data-nav-key^="plot:"]').first.click()
   card=page.locator('.plot-card').first
+  assert page.locator('.plot-card').count()==1
+  assert 'plot-single' in (card.get_attribute('class') or '').split(), name
+  tools=card.locator('.plot-chart-tools')
+  summary=tools.locator('summary')
+  assert not tools.evaluate('e=>e.open'), name
+  assert not card.get_by_role('button',name='加入曲線',exact=True).is_visible()
+  summary.focus()
+  summary.press('Enter')
+  assert tools.evaluate('e=>e.open'), name
+  assert card.get_by_label('圖表類型').is_visible()
+  summary.click()
+  assert not tools.evaluate('e=>e.open'), name
+  summary.click()
   card.get_by_role('button',name='加入曲線',exact=True).click()
   stroke=card.locator('[data-plot-curve] path[stroke]').first
   stroke.scroll_into_view_if_needed()
@@ -118,6 +161,11 @@ with sync_playwright() as pw:
   (page.touchscreen.tap if name=='mobile' else page.mouse.click)(hit['x'],hit['y'])
   edit=card.locator('.trace-selection')
   assert edit.is_visible() and not card.locator('.plot-inspector').is_visible()
+  if name=='mobile':
+   assert edit.evaluate("e=>getComputedStyle(e).flexWrap==='nowrap' && getComputedStyle(e).overflowX==='auto'")
+   assert edit.locator('button').first.bounding_box()['height'] >= 44
+   assert card.locator('.plot-canvas > div > svg').first.evaluate("e=>getComputedStyle(e).maxHeight==='none'")
+
   edit.locator('[data-ink="#008477"]').click()
   assert card.get_by_label('曲線顏色',exact=True).first.input_value()=='#008477'
   edit.locator('[data-pattern="1"]').click()
@@ -128,6 +176,14 @@ with sync_playwright() as pw:
   capture('trace')
   edit.get_by_role('button',name='完成',exact=True).click()
   assert card.locator('.plot-inspector').is_visible()
+  assert not card.locator('select[aria-label="選取曲線屬性"]').count()
+  canvas=card.locator('.plot-canvas')
+  inspector=card.locator('.plot-inspector')
+  assert 'plot-single' in (card.get_attribute('class') or '').split(), name
+  cb,ib=canvas.bounding_box(),inspector.bounding_box()
+  assert cb and ib and ib['y'] >= cb['y']+cb['height']-1, (name,cb,ib)
+  assert abs(cb['width']-ib['width']) <= 2, (name,cb,ib)
+  capture('plot-context-complete')
   page.close()
  browser.close()
  assert not issues,issues
