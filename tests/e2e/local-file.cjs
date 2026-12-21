@@ -114,10 +114,58 @@ const pass = n => console.log('PASS', n);
     assert.equal(await fileState(p), '檔案：RF_Studio.rfproject');
     pass('write failure: file on disk unchanged, still marked unsaved; undo back to saved state clears the mark');
 
+    // Exercise the real writable stream, but inject failures around close and read-back.
+    await edit(p);
+    await p.evaluate(() => {
+      const proto = FileSystemWritableFileStream.prototype;
+      const close = proto.close;
+      proto.close = async function () {
+        proto.close = close;
+        await close.call(this);
+        throw new DOMException('close result lost', 'UnknownError');
+      };
+    });
+    await p.click('#saveFile');
+    await status(p, '無法確認寫入結果'); await idle(p);
+    const afterClose = await readFile(p, 'RF_Studio.rfproject');
+    assert.ok(afterClose.length > saved.length);
+    assert.match(await fileState(p), /● 尚未儲存/);
+    assert.doesNotMatch(await p.locator('#status').textContent(), /原檔未變更/);
+    pass('ambiguous close reports uncertainty even if disk bytes changed');
+
+    for (const failure of ['reject', 'wrong-size']) {
+      await edit(p);
+      const oldBytes = await readFile(p, 'RF_Studio.rfproject');
+      await p.evaluate(mode => {
+        const proto = FileSystemFileHandle.prototype;
+        const getFile = proto.getFile;
+        proto.getFile = async function () {
+          proto.getFile = getFile;
+          if (mode === 'reject') throw new DOMException('readback failed', 'NotReadableError');
+          return new File([], this.name);
+        };
+      }, failure);
+      await p.click('#saveFile');
+      await status(p, '已寫入但無法驗證'); await idle(p);
+      assert.ok((await readFile(p, 'RF_Studio.rfproject')).length > oldBytes.length);
+      assert.match(await fileState(p), /● 尚未儲存/);
+      assert.doesNotMatch(await p.locator('#status').textContent(), /原檔未變更/);
+      pass(`post-close readback failure (${failure}) reports changed but unverified file`);
+    }
+    await p.click('#undoPlot'); await idle(p);
+    await p.click('#undoPlot'); await idle(p);
+    await p.click('#undoPlot'); await idle(p);
+    assert.match(await fileState(p), /● 尚未儲存/, 'undo cannot mark an unverified on-disk file clean');
+    await p.click('#saveFile');
+    await status(p, '已儲存到 RF_Studio.rfproject'); await idle(p);
+    assert.deepEqual(await readFile(p, 'RF_Studio.rfproject'), saved);
+
     // 5. Browser restart: linked file and clean state come back; Ctrl+S still targets it.
     await stop(s);
     s = await launch(dir); p = s.page;
     await status(p, '已恢復上次工作區「RF_Studio.rfproject」');
+    // Let the restore-triggered clean autosave settle before observing the next edit's save.
+    await autosaved(p);
     assert.equal(await fileState(p), '檔案：RF_Studio.rfproject');
     await edit(p);
     await stop(s);
@@ -178,7 +226,7 @@ const pass = n => console.log('PASS', n);
     pass('fallback: Save downloads RF_Studio.rfproject when direct file access is unavailable');
     await stop(s);
 
-    console.log('\n11 local project file checks passed');
+    console.log('\n14 local project file checks passed');
   } finally {
     server.close();
     await rm(dir, { recursive: true, force: true });

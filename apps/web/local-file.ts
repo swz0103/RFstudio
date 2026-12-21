@@ -23,14 +23,25 @@ export async function ensurePermission(h:ProjectHandle,mode:'read'|'readwrite'):
  if(await p.queryPermission({mode})==='granted')return true;
  return !!p.requestPermission&&await p.requestPermission({mode})==='granted';
 }
-/**
- * The browser writes to a temporary swap file and replaces the target only on close(),
- * so a failure mid-write leaves the previous file intact. The result is read back and
- * its size checked before reporting success.
- */
+export class ProjectWriteError extends Error {
+ constructor(readonly stage:'before-close'|'close'|'readback', cause:unknown){
+  super(cause instanceof Error?cause.message:String(cause),{cause});
+ }
+}
+/** Report success only after close() and a size check. Never promise rollback after closing. */
 export async function writeProject(h:ProjectHandle,data:Blob):Promise<void>{
- const out=await h.createWritable();
- try{await out.write(data);await out.close()}catch(e){await out.abort().catch(()=>undefined);throw e}
- const written=await h.getFile();
- if(written.size!==data.size)throw Error(`寫入後檔案大小不符（${written.size} ≠ ${data.size}）`);
+ let out:FileSystemWritableFileStream;
+ try{out=await h.createWritable()}catch(e){throw new ProjectWriteError('before-close',e)}
+ try{await out.write(data)}catch(e){
+  await out.abort().catch(()=>undefined);
+  throw new ProjectWriteError('before-close',e);
+ }
+ try{await out.close()}catch(e){
+  await out.abort().catch(()=>undefined);
+  throw new ProjectWriteError('close',e);
+ }
+ try{
+  const written=await h.getFile();
+  if(written.size!==data.size)throw Error(`檔案大小不符（${written.size} ≠ ${data.size}）`);
+ }catch(e){throw new ProjectWriteError('readback',e)}
 }

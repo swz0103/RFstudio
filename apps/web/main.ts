@@ -212,7 +212,14 @@ async function saveToFile(saveAs:boolean){
   else if(!await localFile.ensurePermission(handle,'readwrite')){status.textContent=`沒有寫入 ${handle.name} 的權限；請改用「另存新檔…」`;return}
  }catch(e){status.textContent='無法選擇檔案：'+String(e);return}
  const target=handle;
- await workspaceTask(async()=>{try{await localFile.writeProject(target,await projectBlob());linkFile(target,target.name);status.textContent=`已儲存到 ${target.name}（${new Date().toLocaleTimeString()}）`}catch(e){status.textContent=`儲存到 ${target.name} 失敗，原檔未變更：`+String(e)}});
+ await workspaceTask(async()=>{try{await localFile.writeProject(target,await projectBlob());linkFile(target,target.name);status.textContent=`已儲存到 ${target.name}（${new Date().toLocaleTimeString()}）`}catch(e){
+  const stage=e instanceof localFile.ProjectWriteError?e.stage:'before-close';
+  // The previously linked file may no longer match its last verified snapshot.
+  // This also covers Save As when the picker selected the same existing file.
+  if(stage!=='before-close'&&fileHandle){savedSignature=UNKNOWN;refreshDirty();scheduleAutosave(0)}
+  const outcome=stage==='readback'?'已寫入但無法驗證，請先確認磁碟上的檔案':stage==='close'?'無法確認寫入結果，請先確認磁碟上的檔案':'儲存失敗，原檔未變更';
+  status.textContent=`${target.name}：${outcome}：`+(e instanceof Error?e.message:String(e));
+ }});
  askPersistence();
 }
 async function openFromFile(){
