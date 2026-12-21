@@ -120,3 +120,100 @@ svg[tabindex="0"]:focus-visible{outline:2px solid #315d89;outline-offset:2px}
 .project-tools .tool-row.file-more{margin-top:6px;align-items:center}
 .project-tools .file-more button,.project-tools .file-more label.button{background:#fff;color:#315d89;border:1px solid #c7d4e1;font-size:12px;min-height:32px;padding:5px 10px}
 .project-tools .file-more .notice{font-size:12px;margin:0}
+
+/* ===== App shell v2 (Alpha 0.33): toolbar + data pane + chart workspace, desktop-app layout ===== */
+:root{--head-height:48px;--pane-width:clamp(290px,24vw,360px);--line-soft:#e1e8f0;--muted:#5d7287;--accent:#315d89;--accent-ink:#173b5b}
+body{background:#f2f5f9}
+.titlebar{height:var(--head-height);padding:0 16px}
+.brand img{width:46px;height:34px}
+.brand strong{font-size:18px}
+.header-context{font-size:13px;color:var(--accent-ink);font-weight:600;max-width:40vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.workspace-heading{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+/* Button hierarchy: one dark primary per area; file-input labels look like normal buttons unless .primary-like */
+label.button{background:#fff;color:var(--accent);border-color:#b9c9d9}
+label.button:hover{background:#eef4fa}
+#dataTools label.button:first-of-type{background:var(--accent);color:#fff;border-color:var(--accent)}
+#dataTools label.button:first-of-type:hover{background:#234a73}
+.icon-button{display:inline-grid;place-items:center;width:36px;padding:0}
+.icon-button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7}
+.hint{font-size:12px;color:var(--muted)}
+/* Toolbar: a single strip; groups separated by hairlines */
+.bar#dataTools{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 12px;border-radius:8px}
+#dataTools .tool-group{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+#dataTools .tool-group h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#dataTools .source-row{margin:0}
+#dataTools .project-tools{margin-left:auto;border:0;padding:0}
+#fileState{margin:0 4px 0 0;font-size:12px;color:var(--muted);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.project-tools .tool-row.file-more{margin:0;flex-basis:100%;justify-content:flex-end}
+/* Data pane */
+.data-pane{display:flex;flex-direction:column;gap:12px;min-width:0}
+.data-pane .source-manager{margin:0}
+.data-pane .panel-head h2{font-size:15px}
+.side h2{font-size:13px;margin:0 0 8px;padding-bottom:6px}
+.side .side-sub{margin-top:14px}
+.side-row{display:flex;gap:6px;flex-wrap:wrap}
+.side-row select{flex:1;min-width:0}
+.side p{margin:6px 0}
+.side .hash{font-size:11px;color:var(--muted);overflow-wrap:anywhere;font-family:ui-monospace,monospace}
+/* Plot workspace */
+.plot-workspace .panel-head{align-items:flex-start}
+.plot-workspace>.plot-controls{margin:4px 0 6px}
+.plot-card{border-color:var(--line-soft)}
+.plot-card>h3{font-size:15px}
+
+@media(min-width:1100px){
+ html,body{height:100%;overflow:hidden}
+ .titlebar{position:relative}
+ main#workspace{display:grid;height:calc(100dvh - var(--head-height));min-height:0;padding:10px 12px 0 calc(var(--nav-width) + 12px);gap:10px 12px;
+  grid-template-columns:var(--pane-width) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"bar bar" "pane work" "status status"}
+ .work-nav{top:var(--head-height)}
+ #dataTools{grid-area:bar;margin:0}
+ .data-pane{grid-area:pane;overflow:auto;min-height:0;padding-bottom:12px;scrollbar-gutter:stable}
+ #plotWorkspace{grid-area:work;overflow:auto;min-height:0;margin:0;scrollbar-gutter:stable}
+ #status{grid-area:status;position:static;margin:0 -12px 0 calc(-1 * (var(--nav-width) + 12px));padding:6px 14px 6px calc(var(--nav-width) + 14px)}
+ main#workspace.data-collapsed{grid-template-columns:0 minmax(0,1fr);column-gap:0}
+ main#workspace.data-collapsed .data-pane{display:none}
+ /* Stacked layout inside the narrow pane */
+ .data-pane .source-manager-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+ .data-pane .source-list{max-height:200px}
+ .data-pane .layout{grid-template-columns:minmax(0,1fr)}
+ .data-pane .source-table{max-height:180px}
+ .data-pane #chart svg{max-height:260px}
+ #dataTools,#previewPanel,#plotWorkspace,.source-manager{scroll-margin-top:0}
+}
+/* Chart beside its inspector whenever the workspace is wide enough, not only in single-plot mode */
+.plot-workspace{container-type:inline-size;container-name:work}
+@container work (min-width:800px){
+ .plot-card:not(.overview-tile){display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,340px);gap:12px;align-items:start}
+ .plot-card:not(.overview-tile)>h3,.plot-card:not(.overview-tile)>.plot-controls{grid-column:1/-1;margin:0}
+ .plot-card:not(.overview-tile)>.plot-inspector{margin-top:0;position:sticky;top:0;max-height:calc(100dvh - 210px);overflow:auto}
+}
+@media(max-width:1099px){
+ .project-tools .tool-row.file-more{justify-content:flex-start}
+ #dataTools .project-tools{margin-left:0;flex-basis:100%}
+}
+/* Workspace header: title left, actions right; secondary rows compact */
+.plot-workspace>.panel-head{flex-wrap:nowrap;align-items:center;margin-bottom:6px}
+.plot-workspace>.panel-head .plot-controls{margin:0;flex-shrink:0}
+.plot-workspace>details{padding:6px 0;margin-top:0;font-size:13px}
+.plot-workspace>details>summary{font-size:13px}
+#overviewOptions .overview-control{margin-top:4px}
+.plot-navigation{margin:8px 0 10px}
+/* Compact controls in the data pane */
+.data-pane button,.data-pane select,.data-pane label.button{min-height:30px;padding:4px 9px;font-size:12.5px}
+.data-pane .source-batch{gap:5px}
+.data-pane .source-library input,.data-pane .source-detail input{padding:6px 8px}
+.data-pane .panel{padding:12px}
+.file-more{margin-bottom:4px}
+@media(max-width:700px){.plot-workspace>.panel-head{flex-wrap:wrap}}
+.tool-sep{width:1px;height:24px;background:var(--line);margin:0 2px}
+.header-context{display:none}
+
+/* Empty states: hide controls that have nothing to act on, and guide the first steps */
+#dataTools .source-row:has(#current:empty){display:none}
+#plotWorkspace:has(#plots:empty)>details,#plotWorkspace:has(#plots:empty) #overviewOptions,#plotWorkspace:has(#plots:empty) #plotNavigation{display:none}
+#plots:empty{min-height:180px;background:#f8fbfe}
+main:has(#current:empty) #plots:empty::after{content:'① 按工具列的「匯入資料」或「示範資料」\A② 按「新增圖表」\A③ 在圖表上按「加入曲線」';white-space:pre-line;line-height:2;font-size:14px;color:#3f5a75}
+#chart:empty{height:150px}
+@media(max-width:1099px){#dataPaneToggle{display:none}}
+#dataTools #dataPaneToggle{flex-shrink:0}

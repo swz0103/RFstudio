@@ -6,7 +6,7 @@ root=Path(__file__).resolve().parents[2];html=(root/'release/RF_Studio_R2_M1_pre
 data=[f'X,Y\n1,{i}\n2,{i+1}\n3,{i+2}\n'.encode() for i in [1,10,20]];ids=[hashlib.sha256(v).hexdigest() for v in data]
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox']);p=browser.new_page(viewport={'width':1366,'height':1000},accept_downloads=True);errors=[];p.on('pageerror',lambda e:errors.append(str(e)));p.on('dialog',lambda d:d.accept());p.expose_function('testHash',lambda v:list(hashlib.sha256(bytes(v)).digest()));p.evaluate("if(!crypto.subtle) Object.defineProperty(crypto,'subtle',{value:{digest:async(_,b)=>new Uint8Array(await window.testHash(Array.from(new Uint8Array(b)))).buffer}})");p.set_content(html)
-    lib=p.locator('#sourceManager');detail=lib.locator('#sourceDetail');items=lib.locator('.source-item');batch=lib.get_by_role('button',name='批次移除');undo=lib.get_by_role('button',name='復原工作區操作');redo=lib.get_by_role('button',name='重做工作區操作');clear=lib.get_by_role('button',name='清除工作區歷史')
+    lib=p.locator('#sourceManager');detail=lib.locator('#sourceDetail');items=lib.locator('.source-item');batch=lib.get_by_role('button',name='批次移除');undo=p.locator('#undoPlot');redo=p.locator('#redoPlot');clear=lib.get_by_role('button',name='清除工作區歷史')
     def idle():p.wait_for_function("!document.querySelector('main > .bar').inert")
     def upload(values):
         p.locator('#file').set_input_files([{'name':f'{chr(65+i)}.csv','mimeType':'text/csv','buffer':data[i]} for i in values]);p.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析')");idle()

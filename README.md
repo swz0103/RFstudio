@@ -1,4 +1,13 @@
-# RF Studio R2 — Alpha 0.32
+# RF Studio R2 — Alpha 0.33
+
+介面整合為桌面軟體式的固定版面：
+- 上方工具列放匯入、復原／重做、來源選擇與開啟／儲存。
+- 左側資料面板可收合；右側圖表工作區的圖表與屬性並排。
+- 支援 Ctrl+Z／Ctrl+Shift+Z 復原與重做。
+
+說明見 `docs/quality-alpha33.md`；改版前後對照見 `reports/ui-before-after.png`。
+
+# RF Studio R2 — Alpha 0.32（歷史紀錄）
 
 免安裝：直接用 Chrome 或 Edge 開啟 `release/RF_Studio_R2_M1_preview.html`。專案以 `.rfproject` 檔存在你的硬碟：使用「開啟…」（Ctrl+O）、「儲存」（Ctrl+S）、「另存新檔…」（Ctrl+Shift+S）。標題列「●」表示有尚未儲存的變更。瀏覽器另外會自動保存工作區作為保險。Firefox／Safari 的「儲存」改為下載檔案。說明見 `docs/quality-alpha32.md`。
 

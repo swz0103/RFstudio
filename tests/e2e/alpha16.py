@@ -14,8 +14,9 @@ with sync_playwright() as pw:
     p.set_content(html)
     assert p.locator('.version').inner_text()=='R2 · Alpha 0.'+json.loads((root/'package.json').read_text())['version'].split('.')[-1]
     assert p.evaluate("new Set([...document.querySelectorAll('[id]')].map(e=>e.id)).size===document.querySelectorAll('[id]').length")
-    toggle=p.locator('#navToggle');w=p.locator('.work-nav').bounding_box()['width'];toggle.focus();p.keyboard.press('Enter');assert toggle.get_attribute('aria-expanded')=='false';assert p.locator('.work-nav').bounding_box()['width']<w
-    p.keyboard.press('Enter');assert toggle.get_attribute('aria-expanded')=='true';assert p.locator('.work-nav').bounding_box()['width']==w
+    # Wide screens start with the icon rail; the toggle expands it and collapses it back.
+    toggle=p.locator('#navToggle');assert toggle.get_attribute('aria-expanded')=='false';w=p.locator('.work-nav').bounding_box()['width'];toggle.focus();p.keyboard.press('Enter');assert toggle.get_attribute('aria-expanded')=='true';assert p.locator('.work-nav').bounding_box()['width']>w
+    p.keyboard.press('Enter');assert toggle.get_attribute('aria-expanded')=='false';assert p.locator('.work-nav').bounding_box()['width']==w
     p.get_by_role('link',name='圖表工作區').click();assert p.evaluate("document.activeElement.id==='plotWorkspace'")
     p.get_by_role('link',name='資料與專案').click();assert p.evaluate("document.activeElement.id==='dataTools'")
     p.locator('#file').focus();assert p.evaluate("document.activeElement.id==='file'")

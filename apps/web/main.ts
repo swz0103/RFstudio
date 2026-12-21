@@ -136,6 +136,8 @@ function syncHistory(){try{refreshDirty()}catch{}scheduleAutosave();($<HTMLButto
 function moveHistory(direction:'undo'|'redo'){if(transaction.busy||!(direction==='undo'?workspace.canUndo:workspace.canRedo))return;workspace[direction]();try{reconcileActive();renderPlots(false);refreshAfterSourceChange();status.textContent=direction==='undo'?'已復原工作區操作':'已重做工作區操作'}catch(e){workspace[direction==='undo'?'redo':'undo']();reconcileActive();renderPlots(false);refreshAfterSourceChange();status.textContent=String(e)}}
 $('undoPlot').onclick=()=>moveHistory('undo');
 $('redoPlot').onclick=()=>moveHistory('redo');
+// Workspace-wide undo/redo; text fields keep the browser's own undo.
+addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey)return;const t=e.target as HTMLElement|null;if(t&&(t.isContentEditable||(t instanceof HTMLInputElement&&!['checkbox','radio','color','file','button'].includes(t.type))||t instanceof HTMLTextAreaElement))return;const k=e.key.toLowerCase();if(k==='z'&&!e.shiftKey){e.preventDefault();moveHistory('undo')}else if((k==='z'&&e.shiftKey)||k==='y'){e.preventDefault();moveHistory('redo')}});
 syncHistory();
 function operationPanel(p:Plot,curves:Curve[]){
   const d=document.createElement('details');const sum=document.createElement('summary');sum.textContent='數據操作與匯出';d.append(sum);
@@ -160,6 +162,7 @@ function updateFileState(){
  const name=fileName??'未命名專案';
  $('fileState').textContent=`${fileHandle||fileName?'檔案：':''}${name}${dirty?' ● 尚未儲存':''}`;
  document.title=`${dirty?'● ':''}${name} — RF Studio R2`;
+ $('headerFile').textContent=`${name}${dirty?' ●':''}`;
 }
 /** Recompute whether the workspace differs from the linked file; returns the manifest it compared. */
 function refreshDirty(){
