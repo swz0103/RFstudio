@@ -88,6 +88,17 @@ with sync_playwright() as pw:
   card=page.locator('.plot-card').first
   assert page.locator('.plot-card').count()==1
   assert 'plot-single' in (card.get_attribute('class') or '').split(), name
+  tools=card.locator('.plot-chart-tools')
+  summary=tools.locator('summary')
+  assert not tools.evaluate('e=>e.open'), name
+  assert not card.get_by_role('button',name='加入曲線',exact=True).is_visible()
+  summary.focus()
+  summary.press('Enter')
+  assert tools.evaluate('e=>e.open'), name
+  assert card.get_by_label('圖表類型').is_visible()
+  summary.click()
+  assert not tools.evaluate('e=>e.open'), name
+  summary.click()
   card.get_by_role('button',name='加入曲線',exact=True).click()
   stroke=card.locator('[data-plot-curve] path[stroke]').first
   stroke.scroll_into_view_if_needed()
