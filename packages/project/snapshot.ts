@@ -1,6 +1,7 @@
 import {validatePlotView,validateOverviewColumns,type OverviewColumns,type PlotView} from '../model/plot-view';
 import {sha256,type Source} from '../model/source';
 import type {Plot} from '../model/plot';
+import {readDiagramsField,type Diagram} from '../diagram/model';
 import {checkSourceSizes,LIMITS,validateMetadata,validateSourceInfo,type Archive} from './archive';
 import {workspaceMetadata,validateWorkspacePlots} from './workspace';
 
@@ -11,12 +12,12 @@ import {workspaceMetadata,validateWorkspacePlots} from './workspace';
  */
 export interface SnapshotEntry {id:string;name:string;alias?:string;length:number}
 export type SnapshotManifest = Omit<ReturnType<typeof workspaceMetadata>,'operations'>&ReturnType<typeof validateMetadata>&{sources:SnapshotEntry[]};
-export interface RestoredWorkspace {sources:Source[];view:Archive['view'];plots:Plot[];plotView?:PlotView;overviewColumns?:OverviewColumns}
+export interface RestoredWorkspace {sources:Source[];view:Archive['view'];plots:Plot[];plotView?:PlotView;overviewColumns?:OverviewColumns;diagrams?:Diagram[]}
 const encoder=new TextEncoder();
 
-export function snapshotManifest(sources:readonly Source[],plots:Plot[],view:Archive['view'],plotView?:PlotView,overviewColumns?:OverviewColumns):SnapshotManifest{
+export function snapshotManifest(sources:readonly Source[],plots:Plot[],view:Archive['view'],plotView?:PlotView,overviewColumns?:OverviewColumns,diagrams?:readonly Diagram[]):SnapshotManifest{
  checkSourceSizes(sources.map(s=>s.bytes.byteLength));
- const list=[...sources],metadata=workspaceMetadata(list,plots,plotView,overviewColumns),ids=new Set<string>(),entries:SnapshotEntry[]=[];
+ const list=[...sources],metadata=workspaceMetadata(list,plots,plotView,overviewColumns,diagrams),ids=new Set<string>(),entries:SnapshotEntry[]=[];
  for(const s of list){validateSourceInfo(s);if(ids.has(s.id))throw Error('重複來源');ids.add(s.id);entries.push({id:s.id,name:s.name,...(s.alias===undefined?{}:{alias:s.alias}),length:s.bytes.byteLength});}
  const checked=validateMetadata({view,operations:metadata.operations},ids);
  const manifest={...metadata,...checked,sources:entries};
@@ -39,5 +40,5 @@ export async function restoreSnapshot(raw:unknown,lookup:(id:string)=>ArrayBuffe
   sources.push({id:s.id,name:s.name,...(s.alias===undefined?{}:{alias:s.alias}),bytes});
  }
  const plots=validateWorkspacePlots(a.plots,a.version,sources),plotView=validatePlotView(a.plotView,plots),overviewColumns=validateOverviewColumns(a.overviewColumns);
- return {sources,view,plots,...(overviewColumns===1?{}:{overviewColumns}),...(plotView===undefined?{}:{plotView})};
+ return {sources,view,plots,...readDiagramsField(a),...(overviewColumns===1?{}:{overviewColumns}),...(plotView===undefined?{}:{plotView})};
 }
