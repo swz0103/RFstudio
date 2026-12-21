@@ -83,7 +83,12 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
         grid.onchange = () => { if (!edit({ grid: grid.value as Plot['grid'] }))
             grid.value = p.grid; };
         toolbar.append(kind, grid, btn('專注檢視', () => showChartFocus(p, resolvePlot(p), plots.map(q => q.id))), btn('加入曲線', () => actions.addTrace(p)), btn('複製', () => actions.duplicatePlot(p.id)), btn('刪除', () => { actions.dispatch({ type: 'remove', id: p.id }); }));
-        card.append(toolbar);
+        const chartTools = document.createElement('details');
+        chartTools.className = 'plot-chart-tools';
+        const chartToolsTitle = document.createElement('summary');
+        chartToolsTitle.textContent = '圖表操作';
+        chartTools.append(chartToolsTitle, toolbar);
+        card.append(chartTools);
         const layout = plotInspector(card, plotView !== undefined);
         const curves = resolvePlot(p);
         const chart = document.createElement('div');
@@ -163,18 +168,23 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
             layout.section('Inset 局部放大圖',fields,hint);
         }
         const traceList=curveSettings(p, byId, plotActions);
-        const selector=document.createElement('select');
+        const selector=document.createElement('div');
         selector.setAttribute('aria-label','選取曲線屬性');
-        option(selector,'','全部曲線');
-        for(const t of p.traces)option(selector,t.id,t.name);
+        selector.tabIndex=-1;
+        const picker=document.createElement('details');
+        const pickerTitle=document.createElement('summary');pickerTitle.textContent='管理曲線（含隱藏曲線）';picker.append(pickerTitle);
+        const choices=p.traces.map(t=>{const b=btn(t.name,()=>selectTrace(t.id));picker.append(b);return b;});
+        selector.append(picker);
         const visible=curves.filter(c=>!c.hidden);
-        const selectTrace=(id:string)=>{const index=p.traces.findIndex(t=>t.id===id);selector.value=index<0?'':id;
+        const curveSection=layout.section('曲線設定',selector,traceList);
+        const selectTrace=(id:string)=>{const index=p.traces.findIndex(t=>t.id===id);choices.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)));
             if(index<0)selectedCurves.delete(p.id);else {selectedCurves.delete(p.id);selectedCurves.set(p.id,id);if(selectedCurves.size>128)selectedCurves.delete(selectedCurves.keys().next().value!);}
-            Array.from(traceList.children).forEach((el,i)=>(el as HTMLElement).hidden=index>=0&&i!==index);
+            traceList.hidden=index<0;
+            Array.from(traceList.children).forEach((el,i)=>(el as HTMLElement).hidden=index<0||i!==index);
+            curveSection.open=index>=0;picker.open=false;
             for(const g of Array.from(chart.querySelectorAll<SVGGElement>('[data-plot-curve]'))){const active=index>=0&&visible[Number(g.dataset.plotCurve)]?.id===id;g.setAttribute('data-selected',String(active));g.style.opacity=index>=0&&!active?'0.45':'1';}
         };
-        selector.onchange=()=>selectTrace(selector.value);
-        layout.section('曲線設定',selector,traceList);
+        
         const candidates=plots.filter(q=>q.id!==p.id&&q.kind===p.kind);
         if(candidates.length&&p.traces.length){
             const tools=document.createElement('div');tools.className='plot-controls';
