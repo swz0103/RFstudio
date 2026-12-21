@@ -110,6 +110,14 @@ with sync_playwright() as pw:
   capture('trace')
   edit.get_by_role('button',name='完成',exact=True).click()
   assert card.locator('.plot-inspector').is_visible()
+  assert not card.locator('select[aria-label="選取曲線屬性"]').count()
+  canvas=card.locator('.plot-canvas')
+  inspector=card.locator('.plot-inspector')
+  if 'plot-single' in (card.get_attribute('class') or '').split():
+   cb,ib=canvas.bounding_box(),inspector.bounding_box()
+   assert cb and ib and ib['y'] >= cb['y']+cb['height']-1, (name,cb,ib)
+   assert abs(cb['width']-ib['width']) <= 2, (name,cb,ib)
+  capture('plot-context-complete')
   page.close()
  browser.close()
  assert not issues,issues
