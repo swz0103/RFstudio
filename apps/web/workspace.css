@@ -737,3 +737,202 @@ main:has(#current:empty) #plots:empty::after{content:'匯入資料，然後新�
 .plot-inspector .inspector-section>ul{grid-template-columns:minmax(0,1fr)}
 .plot-inspector li{min-width:0}
 .plot-inspector .trace-head input[aria-label="曲線名稱"]{width:0}
+
+/* ===== Desktop chrome (Alpha 0.36) =====
+   Native-application feel: flat controls of one height, no web-card shadows, thin separators,
+   no text selection or hand cursor on chrome, thin scrollbars, right-click menus, dark theme.
+   Chart SVG and exported files are untouched; on screen a chart stays a white "paper" page. */
+:root{--ctl-h:24px;--ctl-bg:#fff;--ctl-edge:#c8ccd2;--ctl-edge-hover:#9aa3ae;--focus-ring:0 0 0 1px var(--accent);
+ --paper:#fff;--panel-head:#f3f4f6;--sel:var(--accent-soft);--scroll-thumb:#c3c8cf;--scroll-thumb-hover:#a2a9b2;
+ --chevron:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2012%2012%27%3E%3Cpath%20d%3D%27M3%204.5l3%203%203-3%27%20fill%3D%27none%27%20stroke%3D%27%23555b63%27%20stroke-width%3D%271.3%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E");
+ --check:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2012%2012%27%3E%3Cpath%20d%3D%27M2.5%206.2l2.3%202.3L9.5%203.6%27%20fill%3D%27none%27%20stroke%3D%27white%27%20stroke-width%3D%271.6%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E")}
+/* Chrome is not a document: no text selection, arrow cursor */
+.titlebar,#dataTools,.work-nav,.plot-navigation,#overviewOptions,#status,.status-meta,.panel-head,.section-head,summary,button,label,.rgroup-label,.plot-tabs,.menu-popup,.context-menu,.plot-card>h3,.plot-inspector h4,.inspector-divider,.source-batch,.source-item{-webkit-user-select:none;user-select:none;cursor:default}
+input,textarea,select,table,.source-table,.prop-grid dd,code,.hash-value,.about,.app-dialog p,.trace-origin,.marker-list p{-webkit-user-select:text;user-select:text}
+input[type=checkbox],input[type=radio],input[type=color],select{-webkit-user-select:none;user-select:none}
+a,button,label.button,select,summary,input[type=checkbox],input[type=radio],input[type=color]{cursor:default}
+img,svg.ui-icon{-webkit-user-drag:none}
+/* Thin desktop scrollbars */
+::-webkit-scrollbar{width:11px;height:11px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--scroll-thumb);border:3px solid transparent;border-radius:6px;background-clip:padding-box;min-height:28px}
+::-webkit-scrollbar-thumb:hover{background:var(--scroll-thumb-hover);background-clip:padding-box;border:2px solid transparent}
+::-webkit-scrollbar-corner{background:transparent}
+@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:var(--scroll-thumb) transparent}}
+/* Buttons: flat toolbar buttons, one height */
+button,label.button{min-height:var(--ctl-h);border-radius:3px;line-height:1.2}
+.data-pane button,.data-pane label.button,.plot-inspector button,.plot-card>.plot-controls button,.plot-canvas button{min-height:var(--ctl-h)}
+.plot-card>.plot-controls button:not(.card-primary),.plot-canvas .plot-controls button,.plot-inspector .plot-controls button,.data-pane .source-actions button,.data-pane form button,.side button,.side label.button{background:var(--ctl-bg);border:1px solid var(--ctl-edge);color:var(--ink);box-shadow:none}
+.plot-card>.plot-controls button.card-command:not(.card-primary){border-color:transparent;background:transparent}
+.plot-canvas .plot-controls button:hover:not(:disabled),.plot-inspector .plot-controls button:hover:not(:disabled),.data-pane .source-actions button:hover:not(:disabled),.data-pane form button:hover:not(:disabled),.side button:hover:not(:disabled),.side label.button:hover{background:var(--hover);border-color:var(--hover-edge);color:var(--ink)}
+button:disabled{opacity:1;color:#a0a5ad!important}
+button:disabled .ui-icon{opacity:.55}
+/* No link-like blue text buttons: quiet toolbar buttons instead */
+.data-pane .source-batch button{color:var(--ink-2)!important;border-radius:3px!important}
+.data-pane .source-batch button:hover:not(:disabled){text-decoration:none;background:var(--hover)!important;color:var(--ink)!important}
+.data-pane .source-batch button:disabled{color:#a0a5ad!important}
+/* Select: no native look; chevron on the right */
+select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;min-height:var(--ctl-h);padding:1px 22px 1px 7px!important;background:var(--ctl-bg) var(--chevron) no-repeat right 5px center/12px 12px!important;border:1px solid var(--ctl-edge)!important;border-radius:3px;color:var(--ink);line-height:1.2;text-overflow:ellipsis}
+select:not([multiple]):not([size]):hover:not(:disabled){border-color:var(--ctl-edge-hover)!important}
+select:disabled{opacity:.55}
+select option{background:var(--ctl-bg);color:var(--ink)}
+/* Text and number fields: flat border, accent ring on focus */
+input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file]):not([type=range]),.plot-card input:not([type=color]):not([type=checkbox]):not([type=radio]),textarea{min-height:var(--ctl-h);padding:1px 6px;border:1px solid var(--ctl-edge);border-radius:3px;background-color:var(--ctl-bg);color:var(--ink);box-shadow:none}
+input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file]):hover:not(:focus):not(:disabled),textarea:hover:not(:focus){border-color:var(--ctl-edge-hover)}
+input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file]):focus,textarea:focus,select:focus{border-color:var(--accent)!important;box-shadow:var(--focus-ring);outline:none}
+input:not([type=checkbox]):not([type=radio]):not([type=color]):focus-visible,textarea:focus-visible,select:focus-visible{outline:none}
+input::placeholder,textarea::placeholder{color:#9aa1ab}
+input[type=number]::-webkit-inner-spin-button{opacity:0;height:18px}
+input[type=number]:hover::-webkit-inner-spin-button,input[type=number]:focus::-webkit-inner-spin-button{opacity:.8}
+input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none;width:12px;height:12px;background:var(--muted);-webkit-mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2012%2012%27%3E%3Cpath%20d%3D%27M3%203l6%206M9%203l-6%206%27%20stroke%3D%27black%27%20stroke-width%3D%271.5%27/%3E%3C/svg%3E") center/contain no-repeat}
+.data-pane #sourceSearch{border-color:var(--ctl-edge)}
+.data-pane #sourceSearch:focus{border-color:var(--accent)}
+.plot-inspector .trace-head input[aria-label="曲線名稱"]:not(:focus){box-shadow:none}
+.plot-inspector .trace-head input[aria-label="曲線名稱"]:focus{background:var(--ctl-bg)}
+/* Checkboxes and radios */
+input[type=checkbox],input[type=radio]{-webkit-appearance:none;appearance:none;width:14px;height:14px;min-width:14px;min-height:0;margin:0 4px 0 0;padding:0;border:1px solid #8a929e;background:var(--ctl-bg) center/11px 11px no-repeat;vertical-align:-2px;flex-shrink:0}
+input[type=checkbox]{border-radius:3px}
+input[type=radio]{border-radius:50%}
+input[type=checkbox]:hover:not(:disabled),input[type=radio]:hover:not(:disabled){border-color:var(--accent)}
+input[type=checkbox]:checked{background-color:var(--accent);border-color:var(--accent);background-image:var(--check)}
+input[type=checkbox]:indeterminate{background:var(--accent) linear-gradient(#fff,#fff) center/7px 1.6px no-repeat;border-color:var(--accent)}
+input[type=radio]:checked{border-color:var(--accent);background-image:radial-gradient(circle,var(--accent) 0 3.2px,transparent 3.7px)}
+input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+input[type=checkbox]:disabled,input[type=radio]:disabled{opacity:.45}
+.data-pane .source-batch-item input[type=checkbox]{opacity:.55}
+.data-pane .source-batch-item:hover input[type=checkbox],.data-pane .source-batch-item input[type=checkbox]:checked{opacity:1}
+/* Colour inputs: a swatch, not a browser button */
+input[type=color]{-webkit-appearance:none;appearance:none;width:26px;height:var(--ctl-h);min-height:0;padding:2px;border:1px solid var(--ctl-edge);border-radius:3px;background:var(--ctl-bg)}
+input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+input[type=color]::-webkit-color-swatch{border:1px solid rgba(0,0,0,.18);border-radius:2px}
+input[type=color]:hover{border-color:var(--ctl-edge-hover)}
+.plot-inspector .trace-head input[type=color]{width:16px;height:16px;padding:0;border-radius:50%;border-color:rgba(0,0,0,.2)}
+/* Panels: flat, thin separators; no rounded web cards */
+.ribbon-panel{border-radius:0;box-shadow:none;margin:0;border-top:0;border-bottom:1px solid var(--edge)}
+.bar.ribbon#dataTools{border-bottom:0}
+.ribbon-collapsed.ribbon-peek .ribbon-panel:not([hidden]){left:0;right:0;border-radius:0;box-shadow:0 4px 10px rgba(0,0,0,.12);border:1px solid var(--edge)}
+.ribbon-tab[aria-selected=true]::after{left:8px;right:8px;height:2px;border-radius:0}
+.work-nav a[aria-current="location"],.nav-compact .work-nav a[aria-current="location"]{box-shadow:inset 2px 0 var(--accent);border-radius:0}
+.work-nav a,.work-nav button,.nav-compact .work-nav a,.nav-compact .work-nav button{border-radius:0}
+.data-pane .panel-head,.side>h2.section-head{background:var(--panel-head);border-bottom:1px solid var(--edge-soft);padding:4px 12px;min-height:26px;margin-bottom:8px}
+.prop-grid,.data-pane .source-table,.data-pane .preview-panel #chart{border-radius:0;box-shadow:none;border:1px solid var(--edge-soft)}
+.data-pane .source-batch-item{border-radius:0}
+.data-pane .source-batch-item:has([aria-pressed=true])::before{top:0;bottom:0;width:2px;border-radius:0}
+.plot-card{border-radius:0;box-shadow:0 0 0 1px var(--edge),0 1px 3px rgba(16,24,40,.07)}
+.plot-card>.plot-canvas{background:var(--paper)}
+.plot-inspector li,.plot-inspector .marker-list p{border-radius:0;box-shadow:none;border:1px solid var(--edge-soft)}
+.camera-controls{border-radius:0}
+.menu-popup{border-radius:4px;border:1px solid var(--edge);padding:4px 0;box-shadow:0 6px 18px rgba(0,0,0,.16)}
+.menu-popup button{border-radius:0;min-height:26px}
+.app-dialog{border-radius:6px;border:1px solid var(--edge);box-shadow:0 12px 32px rgba(0,0,0,.22)}
+.chart-focus{border-radius:4px;border-color:var(--edge)}
+#plots:empty{border-radius:0}
+/* Context menu */
+.context-menu{position:fixed;z-index:1000;min-width:200px;max-width:320px;padding:4px 0;background:var(--ribbon);color:var(--ink);border:1px solid var(--edge);border-radius:4px;box-shadow:0 6px 18px rgba(0,0,0,.18);font-size:12.5px;outline:none}
+.context-menu button{display:flex;align-items:center;justify-content:space-between;gap:24px;width:100%;min-height:26px;padding:2px 14px 2px 8px;border:0;border-radius:0;background:transparent;color:var(--ink);text-align:left;white-space:nowrap;font-size:12.5px}
+.context-menu button:hover:not([aria-disabled=true]),.context-menu button:focus{background:var(--hover);outline:none;color:var(--ink)}
+.context-menu button[aria-disabled=true]{color:#a0a5ad}
+.context-menu button[aria-disabled=true] .ui-icon{opacity:.45}
+.context-menu .menu-label{display:inline-flex;align-items:center;gap:9px}
+.context-menu .ui-icon,.context-menu .menu-gutter{width:15px;height:15px;color:var(--accent);flex-shrink:0}
+.context-menu [role=menuitemradio][aria-checked=true] .menu-gutter{background:var(--accent);-webkit-mask:var(--check) center/12px no-repeat;mask:var(--check) center/12px no-repeat}
+.context-menu [role=menuitemradio][aria-checked=true] .menu-gutter{-webkit-mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2012%2012%27%3E%3Cpath%20d%3D%27M2.5%206.2l2.3%202.3L9.5%203.6%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.6%27/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2012%2012%27%3E%3Cpath%20d%3D%27M2.5%206.2l2.3%202.3L9.5%203.6%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.6%27/%3E%3C/svg%3E")}
+.context-menu kbd{border:0;background:none;padding:0;font-family:inherit;font-size:11.5px;color:var(--muted)}
+.context-menu .menu-sep{height:1px;margin:4px 0;background:var(--edge-soft)}
+/* Transient status-bar message */
+.status-toast{display:inline-flex!important;align-items:center;gap:6px;padding:0 10px!important;color:#1e7a46;font-weight:600;border-left:1px solid var(--edge);opacity:0;transition:opacity .2s}
+.status-toast.show{opacity:1}
+.status-toast[hidden]{display:none!important}
+.status-toast::before{content:'';width:12px;height:12px;background:currentColor;-webkit-mask:var(--check) center/12px no-repeat;mask:var(--check) center/12px no-repeat;-webkit-mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2012%2012%27%3E%3Cpath%20d%3D%27M2.5%206.2l2.3%202.3L9.5%203.6%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2012%2012%27%3E%3Cpath%20d%3D%27M2.5%206.2l2.3%202.3L9.5%203.6%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27/%3E%3C/svg%3E")}
+@media(prefers-reduced-motion:reduce){.status-toast{transition:none}}
+
+/* ---- Dark theme (Alpha 0.36): chrome only; chart pages stay paper-white ---- */
+html[data-theme=dark]{color-scheme:dark;
+ --chrome:#202226;--ribbon:#2a2c31;--pane:#25272b;--canvas:#17181b;--edge:#3b3e45;--edge-soft:#32353b;--line:#3b3e45;--line-soft:#32353b;
+ --ink:#e4e6ea;--ink-2:#c3c7ce;--muted:#969ca6;--accent:#4b8fdc;--accent-ink:#2f6fb8;--accent-soft:#263a52;--accent-line:#3c5f87;
+ --hover:#33373e;--hover-edge:#4a505a;--press:#3b4350;--ctl-bg:#1d1f23;--ctl-edge:#474b53;--ctl-edge-hover:#646a75;--panel-head:#292b30;
+ --scroll-thumb:#4a4e56;--scroll-thumb-hover:#5f646d;
+ --chevron:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2012%2012%27%3E%3Cpath%20d%3D%27M3%204.5l3%203%203-3%27%20fill%3D%27none%27%20stroke%3D%27%23b8bdc5%27%20stroke-width%3D%271.3%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E")}
+html[data-theme=dark] body{background:var(--canvas);color:var(--ink)}
+html[data-theme=dark] .titlebar,html[data-theme=dark] .ribbon-strip,html[data-theme=dark] .bar.ribbon#dataTools{background:var(--chrome)}
+html[data-theme=dark] .brand strong,html[data-theme=dark] .header-context{color:var(--ink-2)}
+html[data-theme=dark] .ribbon-panel{background:var(--ribbon);border-color:var(--edge)}
+html[data-theme=dark] .ribbon-tab{color:var(--ink-2)}
+html[data-theme=dark] .ribbon-tab:hover:not(:disabled){background:var(--hover);color:var(--ink)}
+html[data-theme=dark] .ribbon-tab[aria-selected=true]{color:#8dbcf0}
+html[data-theme=dark] #dataTools .ribbon-panel button,html[data-theme=dark] #dataTools .ribbon-panel label.button{color:var(--ink-2)}
+html[data-theme=dark] #dataTools .ribbon-panel button:hover:not(:disabled),html[data-theme=dark] #dataTools .ribbon-panel label.button:hover{background:var(--hover);color:var(--ink)}
+html[data-theme=dark] #dataTools .ribbon-panel .ui-icon,html[data-theme=dark] .menu-popup .ui-icon,html[data-theme=dark] .context-menu .ui-icon{color:#7db0ea}
+html[data-theme=dark] #dataTools .ribbon-panel button[aria-pressed=true]{background:var(--press);color:var(--ink)}
+html[data-theme=dark] .rgroup{border-color:var(--edge-soft)}
+html[data-theme=dark] button,html[data-theme=dark] label.button{background:var(--ctl-bg);border-color:var(--ctl-edge);color:var(--ink)}
+html[data-theme=dark] button:hover:not(:disabled),html[data-theme=dark] label.button:hover{background:var(--hover);border-color:var(--hover-edge);color:var(--ink)}
+html[data-theme=dark] button:disabled{color:#686d76!important}
+html[data-theme=dark] button.primary,html[data-theme=dark] .plot-card>.plot-controls .card-primary,html[data-theme=dark] .ribbon-file{background:var(--accent-ink);border-color:var(--accent-ink);color:#fff}
+html[data-theme=dark] .ribbon-file:hover:not(:disabled),html[data-theme=dark] .ribbon-file[aria-expanded=true],html[data-theme=dark] .plot-card>.plot-controls .card-primary:hover:not(:disabled){background:var(--accent);color:#fff}
+html[data-theme=dark] .work-nav,html[data-theme=dark] .nav-compact .work-nav{background:var(--chrome);border-color:var(--edge)}
+html[data-theme=dark] .work-nav a,html[data-theme=dark] .work-nav button{color:#a7adb6;background:transparent;border-color:transparent}
+html[data-theme=dark] .work-nav a:hover,html[data-theme=dark] .work-nav button:hover{background:var(--hover);color:var(--ink)}
+html[data-theme=dark] .work-nav a[aria-current="location"]{background:var(--ribbon);color:#8dbcf0}
+html[data-theme=dark] .data-pane,html[data-theme=dark] .data-pane .panel,html[data-theme=dark] .data-pane .side{background:var(--pane);border-color:var(--edge)}
+html[data-theme=dark] .panel{background:var(--pane);border-color:var(--edge)}
+html[data-theme=dark] .data-pane .panel-head,html[data-theme=dark] .side>h2.section-head{background:var(--panel-head);border-color:var(--edge-soft)}
+html[data-theme=dark] .data-pane .panel-head h2,html[data-theme=dark] .side h2,html[data-theme=dark] h2,html[data-theme=dark] h3,html[data-theme=dark] h4,html[data-theme=dark] summary{color:var(--ink)}
+html[data-theme=dark] .side h2{border-color:var(--edge-soft)}
+html[data-theme=dark] .source-batch span,html[data-theme=dark] .notice,html[data-theme=dark] .hint,html[data-theme=dark] #sourceCount,html[data-theme=dark] .rgroup-label,html[data-theme=dark] #dataTools .rgroup-label{color:var(--muted)}
+html[data-theme=dark] .data-pane .source-batch-item:hover,html[data-theme=dark] .data-pane .source-fold>summary:hover,html[data-theme=dark] .data-pane .source-dependencies>summary:hover,html[data-theme=dark] .plot-inspector>details>summary:hover,html[data-theme=dark] .plot-inspector .inspector-fold>.fold-toggle:hover,html[data-theme=dark] .section-toggle:hover{background:var(--hover)!important}
+html[data-theme=dark] .data-pane .source-batch-item:has([aria-pressed=true]){background:var(--accent-soft)}
+html[data-theme=dark] .source-list .source-item,html[data-theme=dark] .data-pane .source-item{background:transparent;border-color:transparent;color:var(--ink)}
+html[data-theme=dark] .source-item-text strong{color:var(--ink)}
+html[data-theme=dark] .source-item-text small{color:var(--muted)}
+html[data-theme=dark] .prop-grid,html[data-theme=dark] .data-pane .source-table{background:var(--ctl-bg);border-color:var(--edge-soft)}
+html[data-theme=dark] .prop-grid dt{color:var(--muted)}
+html[data-theme=dark] .prop-grid dt,html[data-theme=dark] .prop-grid dd{border-color:var(--edge-soft)}
+html[data-theme=dark] .data-pane .source-table th{background:var(--panel-head);color:var(--ink-2)}
+html[data-theme=dark] .data-pane .source-table td,html[data-theme=dark] .data-pane .source-table th{border-color:var(--edge-soft)}
+html[data-theme=dark] .data-pane .preview-panel #chart{background:var(--paper)}
+html[data-theme=dark] #plotWorkspace.plot-workspace{background-color:var(--canvas);background-image:radial-gradient(rgba(255,255,255,.07) 1px,transparent 1.2px)}
+html[data-theme=dark] .plot-workspace>details{background:var(--chrome);border-color:var(--edge)}
+html[data-theme=dark] .plot-card{background:var(--ribbon);color:var(--ink);box-shadow:0 0 0 1px var(--edge),0 2px 6px rgba(0,0,0,.35)}
+html[data-theme=dark] .plot-card>h3{color:var(--ink)}
+html[data-theme=dark] .plot-card>.plot-controls{border-color:var(--edge-soft)}
+html[data-theme=dark] .plot-card>.plot-controls button{color:var(--ink-2)}
+html[data-theme=dark] .plot-card>.plot-canvas{background:var(--paper);color:#1f2328}
+html[data-theme=dark] .plot-card>.plot-canvas .plot-controls,html[data-theme=dark] .plot-card>.plot-canvas label{color:#1f2328}
+html[data-theme=dark] .plot-card>.plot-canvas button,html[data-theme=dark] .plot-card>.plot-canvas select:not([multiple]):not([size]),html[data-theme=dark] .plot-card>.plot-canvas input:not([type=checkbox]):not([type=color]){--ctl-bg:#fff;--ctl-edge:#c8ccd2;--ink:#1f2328;--hover:#eef3fa;--hover-edge:#c9d9ee;color:#1f2328;color-scheme:light;--chevron:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2012%2012%27%3E%3Cpath%20d%3D%27M3%204.5l3%203%203-3%27%20fill%3D%27none%27%20stroke%3D%27%23555b63%27%20stroke-width%3D%271.3%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E")}
+html[data-theme=dark] .plot-card>.plot-canvas button{background:#fff;border-color:#c8ccd2}
+html[data-theme=dark] .plot-card>.plot-canvas button:hover:not(:disabled){background:#eef3fa}
+html[data-theme=dark] .camera-controls{background:#f4f5f7;color:#1f2328}
+html[data-theme=dark] .plot-card>.plot-inspector,html[data-theme=dark] .plot-inspector,html[data-theme=dark] .plot-inspector>h4{background:var(--pane);border-color:var(--edge-soft);color:var(--ink)}
+html[data-theme=dark] .plot-inspector li,html[data-theme=dark] .plot-inspector .marker-list p{background:var(--ctl-bg);border-color:var(--edge-soft)}
+html[data-theme=dark] .plot-inspector>details>summary,html[data-theme=dark] .plot-inspector .inspector-fold>.fold-toggle{color:var(--ink-2);background:transparent}
+html[data-theme=dark] .plot-inspector .inspector-section,html[data-theme=dark] .plot-inspector>details,html[data-theme=dark] .plot-inspector .inspector-fold{border-color:var(--edge-soft)}
+html[data-theme=dark] .plot-inspector .trace-head .fold-toggle,html[data-theme=dark] .plot-inspector .trace-head .trace-remove,html[data-theme=dark] .plot-inspector .marker-list p button{background:transparent;color:var(--muted)}
+html[data-theme=dark] .plot-inspector .trace-head input[aria-label="曲線名稱"]{background:transparent;border-color:transparent}
+html[data-theme=dark] .plot-inspector .trace-head input[aria-label="曲線名稱"]:focus{background:var(--ctl-bg);border-color:var(--accent)}
+html[data-theme=dark] .plot-inspector .trace-head .trace-remove:hover:not(:disabled),html[data-theme=dark] .plot-inspector .marker-list p button:hover:not(:disabled),html[data-theme=dark] .plot-card>.plot-controls .card-danger:hover:not(:disabled){background:#4a2326;color:#ff9a92}
+html[data-theme=dark] .plot-navigation,html[data-theme=dark] #overviewOptions{background:var(--chrome);border-color:var(--edge)}
+html[data-theme=dark] .plot-tabs button{background:transparent;color:var(--muted);border-color:var(--edge)}
+html[data-theme=dark] .plot-tabs button:hover:not(:disabled){background:var(--hover);color:var(--ink)}
+html[data-theme=dark] .plot-tabs button[aria-pressed=true]{background:var(--ribbon);color:var(--ink)}
+html[data-theme=dark] .plot-page-actions button{background:transparent;border-color:transparent}
+html[data-theme=dark] #status,html[data-theme=dark] .status-meta{background:var(--chrome);color:var(--ink-2);border-color:var(--edge)}
+html[data-theme=dark] .status-toast{color:#5fd08f}
+html[data-theme=dark] .menu-popup,html[data-theme=dark] .app-dialog,html[data-theme=dark] .context-menu{background:var(--ribbon);color:var(--ink);border-color:var(--edge);box-shadow:0 8px 24px rgba(0,0,0,.5)}
+html[data-theme=dark] .menu-popup button{background:transparent;color:var(--ink)}
+html[data-theme=dark] .menu-popup button:hover:not([aria-disabled=true]),html[data-theme=dark] .menu-popup button:focus{background:var(--hover)}
+html[data-theme=dark] .menu-popup button[aria-disabled=true],html[data-theme=dark] .context-menu button[aria-disabled=true]{color:#686d76}
+html[data-theme=dark] kbd{background:var(--ctl-bg);border-color:var(--edge);color:var(--ink-2)}
+html[data-theme=dark] .chart-focus{background:var(--ribbon);color:var(--ink);border-color:var(--edge)}
+html[data-theme=dark] .chart-focus header{background:var(--ribbon);color:var(--ink);border-color:var(--edge)}
+html[data-theme=dark] .chart-focus svg{background:var(--paper)}
+html[data-theme=dark] #plots:empty{background:rgba(255,255,255,.03);border-color:#4a4e56}
+html[data-theme=dark] main:has(#current:empty) #plots:empty::after{color:var(--muted)}
+html[data-theme=dark] input[type=checkbox],html[data-theme=dark] input[type=radio]{border-color:#7b828d}
+html[data-theme=dark] input::placeholder{color:#767c86}
+html[data-theme=dark] .brand img{filter:none;background:#e9edf2;border-radius:3px;padding:1px 3px}
+html[data-theme=dark] .data-pane #sourceSearch{background-color:var(--ctl-bg);border-color:var(--ctl-edge)}
+html[data-theme=dark] details{border-color:var(--edge-soft)}
+html[data-theme=dark] .context-menu button,html[data-theme=dark] .section-toggle{background:transparent;border-color:transparent;color:var(--ink)}
+html[data-theme=dark] .context-menu button:hover:not([aria-disabled=true]),html[data-theme=dark] .context-menu button:focus{background:var(--hover)}
+html[data-theme=dark] .context-menu button[aria-disabled=true]{color:#686d76}

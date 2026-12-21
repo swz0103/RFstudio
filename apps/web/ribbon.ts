@@ -4,6 +4,7 @@
  * state lives here and the two can never disagree.
  */
 import {icon} from './icons';
+import {toggleTheme} from './theme';
 
 type Command={label:string;icon:string;target?:string;run?:()=>void;shortcut?:string;big?:boolean};
 type Group={label:string;items:Command[]};
@@ -29,7 +30,7 @@ function showDialog(title:string,body:HTMLElement){
 }
 function shortcutsDialog(){
  const t=document.createElement('table');t.className='shortcut-table';
- for(const [k,v] of [['Ctrl+O','開啟專案檔'],['Ctrl+S','儲存'],['Ctrl+Shift+S','另存新檔'],['Ctrl+Z','復原'],['Ctrl+Shift+Z／Ctrl+Y','重做'],['Alt','移到功能區'],['Ctrl+F1','收合／展開功能區']]){
+ for(const [k,v] of [['Ctrl+O','開啟專案檔'],['Ctrl+S','儲存'],['Ctrl+Shift+S','另存新檔'],['Ctrl+Z','復原'],['Ctrl+Shift+Z／Ctrl+Y','重做'],['Alt','移到功能區'],['Ctrl+F1','收合／展開功能區'],['Ctrl+Shift+L','深色／淺色主題']]){
   const r=t.insertRow();const kbd=document.createElement('kbd');kbd.textContent=k;r.insertCell().append(kbd);r.insertCell().textContent=v;
  }
  showDialog('鍵盤快捷鍵',t);
@@ -67,6 +68,7 @@ function tabs(version:string):Record<string,Group[]>{return {
  ],
  '檢視':[
   {label:'窗格',items:[{label:'資料窗格',icon:'panel',target:'dataPaneToggle',big:true},{label:'導覽列',icon:'nav',target:'navToggle'}]},
+  {label:'主題',items:[{label:'深色主題',icon:'moon',run:toggleTheme,shortcut:'Ctrl+Shift+L',big:true}]},
  ],
  '說明':[
   {label:'說明',items:[{label:'鍵盤快捷鍵',icon:'keyboard',run:shortcutsDialog,big:true},{label:'關於',icon:'info',run:()=>aboutDialog(version)}]},

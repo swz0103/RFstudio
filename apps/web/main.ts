@@ -39,7 +39,7 @@ import {snapshotManifest,restoreSnapshot,type RestoredWorkspace} from '../../pac
 import * as localFile from './local-file';
 import {initRibbon} from './ribbon';
 import {initInspectorResize} from './inspector-resize';
-import {decorate} from './icons';
+import {decorate} from './icons';import {initContextMenu} from './context-menu';import {initTheme} from './theme';import {statusToast} from './status-toast';
 type Parsed=ParsedSource;let workerFallback=false;
 const parser=new BrowserParser(()=> (window as Window & {rfParserWorker?:string}).rfParserWorker);
 const parsedCache=new ParsedCache(async s=>{const result=await parser.parse(s);workerFallback ||= result.fallback;return result.value});
@@ -204,7 +204,7 @@ async function saveToFile(saveAs:boolean){
  if(transaction.busy)return;
  if(!localFile.supported()){
   // Fallback (Firefox/Safari): the browser's download folder is the save location.
-  await workspaceTask(async()=>{try{const name=suggestedName();download(await projectBlob(),name);linkFile(undefined,name);status.textContent=`已下載專案檔 ${name}（此瀏覽器不支援直接存檔，請到下載資料夾取用）`}catch(e){status.textContent='專案儲存失敗：'+String(e)}});
+  await workspaceTask(async()=>{try{const name=suggestedName();download(await projectBlob(),name);linkFile(undefined,name);status.textContent=`已下載專案檔 ${name}（此瀏覽器不支援直接存檔，請到下載資料夾取用）`;statusToast('已下載專案檔')}catch(e){status.textContent='專案儲存失敗：'+String(e)}});
   return;
  }
  let handle=saveAs?undefined:fileHandle;
@@ -213,7 +213,7 @@ async function saveToFile(saveAs:boolean){
   else if(!await localFile.ensurePermission(handle,'readwrite')){status.textContent=`沒有寫入 ${handle.name} 的權限；請改用「另存新檔…」`;return}
  }catch(e){status.textContent='無法選擇檔案：'+String(e);return}
  const target=handle;
- await workspaceTask(async()=>{try{await localFile.writeProject(target,await projectBlob());linkFile(target,target.name);status.textContent=`已儲存到 ${target.name}（${new Date().toLocaleTimeString()}）`}catch(e){
+ await workspaceTask(async()=>{try{await localFile.writeProject(target,await projectBlob());linkFile(target,target.name);status.textContent=`已儲存到 ${target.name}（${new Date().toLocaleTimeString()}）`;statusToast('已儲存')}catch(e){
   const stage=e instanceof localFile.ProjectWriteError?e.stage:'before-close';
   // The previously linked file may no longer match its last verified snapshot.
   // This also covers Save As when the picker selected the same existing file.
@@ -227,7 +227,7 @@ async function openFromFile(){
  if(transaction.busy)return;
  try{refreshDirty()}catch{}
  if(dirty&&!confirm('目前的變更尚未儲存到專案檔，仍要開啟其他專案？\n（變更仍保留在瀏覽器自動保存，直到下一次變更）'))return;
- if(!localFile.supported()){$<HTMLInputElement>('project').click();return}
+ if(!localFile.supported()){projectGuardPassed=true;$<HTMLInputElement>('project').click();return}
  let handle:localFile.ProjectHandle|undefined;
  try{handle=await localFile.pickOpen();if(!handle)return}catch(e){status.textContent='無法開啟檔案：'+String(e);return}
  const target=handle;
@@ -235,7 +235,7 @@ async function openFromFile(){
 }
 $('saveFile').onclick=()=>void saveToFile(false);
 $('saveFileAs').onclick=()=>void saveToFile(true);
-$('openFile').onclick=()=>void openFromFile();
+$('openFile').onclick=()=>void openFromFile();let projectGuardPassed=false;$('project').addEventListener('click',e=>{if(projectGuardPassed){projectGuardPassed=false;return}try{refreshDirty()}catch{}if(dirty&&!confirm('目前的變更尚未儲存到專案檔，仍要開啟其他專案？\n（變更仍保留在瀏覽器自動保存，直到下一次變更）'))e.preventDefault()});
 addEventListener('keydown',e=>{
  if(!(e.ctrlKey||e.metaKey)||e.altKey)return;
  const k=e.key.toLowerCase();
@@ -271,7 +271,7 @@ async function restoreLastWorkspace(){
 }
 
 initWorkspaceShell();
-initRibbon(document.querySelector('.brand .version')?.textContent??'');
+initTheme();initRibbon(document.querySelector('.brand .version')?.textContent??'');initContextMenu();
 decorate({file:'import',demo:'demo',openFile:'open',saveFile:'save',saveFileAs:'saveAs',undoPlot:'undo',redoPlot:'redo',addPlot:'chart',export:'export',batchExport:'zip'});
 {const src=$('autosave'),dst=$('statusSave');const mirror=()=>{dst.textContent=src.textContent??''};new MutationObserver(mirror).observe(src,{childList:true,characterData:true,subtree:true});mirror()}
 // Chart-card commands get recognisable icons (CSS masks: the card's own SVG count stays the chart's); the primary one is emphasised. Names stay unchanged.

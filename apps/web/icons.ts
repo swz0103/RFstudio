@@ -29,6 +29,7 @@ const paths:Record<string,string>={
  copy:'M8 8h12v12H8zM4 16V4h12',
  edit:'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
  grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+ moon:'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
 };
 export function icon(name:keyof typeof paths|string):SVGSVGElement{
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
