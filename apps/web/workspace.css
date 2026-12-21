@@ -480,3 +480,9 @@ svg[tabindex="0"]:focus-visible{outline:2px solid var(--blue);outline-offset:2px
 #rfVisioPanel .drawing-context-inspector:not([open])>label{display:none}
 #rfVisioPanel .drawing-context-inspector input{width:76px;min-width:0}
 @media(max-width:760px){#rfVisioPanel .drawing-stage{grid-template-columns:minmax(0,1fr);gap:8px}#rfVisioPanel .drawing-stage-tools{position:static;width:auto}#rfVisioPanel .drawing-selection strong{flex-basis:auto}}
+
+/* Keep contextual controls within reach on narrow touch screens. */
+@media(max-width:760px){
+ #rfVisioPanel .drawing-stage>[data-canvas]{min-height:180px;max-height:34dvh}
+ #rfVisioPanel .drawing-stage-tools:not([hidden]){position:sticky;bottom:0;z-index:2;background:#fff;padding:6px 0;max-height:32dvh;overflow-y:auto;overscroll-behavior:contain}
+}
