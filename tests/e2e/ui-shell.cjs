@@ -192,6 +192,23 @@ const pass = n => console.log('PASS', n);
   await p.locator('#plotNavigation [data-nav-key=all]').click();
   pass('chart cards: icon commands and primary action; format-pane divider; single chart fills the canvas');
 
+  // Format pane: everyday sections first; advanced ones folded; trace style behind a remembered toggle.
+  const fp = p.locator('.plot-card .plot-inspector').first();
+  const order = await fp.evaluate(e => [...e.children].map(c => (c.querySelector(':scope > h4, :scope > summary, :scope > .fold-toggle') || c).textContent.trim()));
+  assert.deepEqual(order.slice(1, 4), ['曲線', '標記', '名稱與匯出'], 'curves, markers, name come first');
+  assert.ok(order.indexOf('版面配置') > order.indexOf('名稱與匯出'));
+  assert.equal(await fp.locator('details[open]').count(), 0, 'advanced groups start folded');
+  const styleToggle = fp.getByRole('button', { name: '曲線樣式' }).first();
+  assert.equal(await styleToggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(await fp.getByLabel('曲線線寬').first().isVisible(), false, 'trace style hidden by default');
+  const nameBox = await fp.getByLabel('曲線名稱').first().boundingBox(), inspBox = await fp.boundingBox();
+  assert.ok(nameBox.x + nameBox.width <= inspBox.x + inspBox.width, 'trace row fits the pane');
+  await styleToggle.click();
+  await fp.getByLabel('曲線線寬').first().fill('2.5'); await fp.getByRole('button', { name: '套用曲線樣式' }).first().click();
+  assert.equal(await fp.getByRole('button', { name: '曲線樣式' }).first().getAttribute('aria-expanded'), 'true', 'stays open after the chart redraws');
+  await fp.getByRole('button', { name: '曲線樣式' }).first().click();
+  pass('format pane: everyday first, advanced folded, trace style remembered');
+
   // No horizontal overflow from phone to wide desktop; narrow screens stack the inspector below the chart.
   for (const w of [320, 390, 768, 1024, 1100, 1280, 1440, 1920]) {
     await p.setViewportSize({ width: w, height: 800 });
@@ -205,5 +222,5 @@ const pass = n => console.log('PASS', n);
 
   assert.deepEqual(errors, []);
   await b.close();
-  console.log('\n10 UI shell checks passed');
+  console.log('\n11 UI shell checks passed');
 })().catch(e => { console.error(e); process.exit(1); });

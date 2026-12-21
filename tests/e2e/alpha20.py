@@ -19,7 +19,7 @@ with sync_playwright() as pw:
  assert abs(cards.nth(0).bounding_box()['y']-cards.nth(1).bounding_box()['y'])<1
  p.evaluate("document.getElementById('plotWorkspace').scrollIntoView({block:'start'})");p.screenshot(path=str(root/'release/alpha20-three-columns.png'))
  cards.first.get_by_role('button',name='編輯圖表').click();assert cards.count()==1 and cards.locator('.plot-inspector').count()==1
- cards.get_by_label('圖表欄位跨度').select_option('2');cards.get_by_label('圖表最小高度 (px)').fill('400');cards.get_by_role('button',name='套用配置').click()
+ cards.get_by_role('button',name='版面配置').click();cards.get_by_label('圖表欄位跨度').select_option('2');cards.get_by_label('圖表最小高度 (px)').fill('400');cards.get_by_role('button',name='套用配置').click()
  assert cards.get_by_label('圖表欄位跨度').input_value()=='2'
  p.click('#undoPlot');assert cards.get_by_label('圖表欄位跨度').input_value()=='1';p.click('#redoPlot');assert cards.get_by_label('圖表欄位跨度').input_value()=='2'
  cards.get_by_label('圖表最小高度 (px)').fill('2001');cards.get_by_role('button',name='套用配置').click();assert '錯誤' in p.locator('#status').inner_text();allbtn.click()

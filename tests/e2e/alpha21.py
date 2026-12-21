@@ -12,6 +12,8 @@ with sync_playwright() as pw:
  p.click('#addPlot');c=p.locator('.plot-card');c.get_by_role('button',name='加入曲線').click();p.locator('#plotNavigation [data-nav-key^="plot:"]').click()
  svg=c.locator('.plot-canvas svg');original=svg.get_attribute('viewBox');assert original=='0 0 900 520'
  def ratio(v):
+  fold=c.get_by_role('button',name='版面配置')
+  if fold.get_attribute('aria-expanded')!='true':fold.click()
   c.get_by_label('圖表長寬比',exact=True).fill(str(v));c.get_by_role('button',name='套用長寬比').click()
  ratio(1.5);assert svg.get_attribute('viewBox')=='0 0 900 600';p.click('#undoPlot');assert svg.get_attribute('viewBox')==original;p.click('#redoPlot');assert svg.get_attribute('viewBox')=='0 0 900 600'
  ratio(4);assert '介於' in p.locator('#status').inner_text();assert svg.get_attribute('viewBox')=='0 0 900 600'

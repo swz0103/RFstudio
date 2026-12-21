@@ -686,3 +686,54 @@ main:has(#current:empty) #plots:empty::after{content:'匯入資料，然後新�
 .card-command[data-glyph=copy]{--glyph:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M8%208h12v12H8zM4%2016V4h12%27/%3E%3C/svg%3E")}
 .card-command[data-glyph=trash]{--glyph:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4%207h16M10%2011v6M14%2011v6M6%207l1%2013h10l1-13M9%207V4h6v3%27/%3E%3C/svg%3E")}
 .card-command[data-glyph=edit]{--glyph:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4%2020h4L19%209l-4-4L4%2016zM13%207l4%204%27/%3E%3C/svg%3E")}
+/* Format pane (Alpha 0.35): everyday items first, the rest folded with one look */
+.plot-inspector{padding:0 14px 14px}
+.plot-inspector>h4{margin:0 -14px;padding:11px 14px 9px}
+.plot-inspector .inspector-section{padding:10px 0 12px;border-bottom:1px solid var(--edge-soft)}
+.plot-inspector .inspector-section>h4{font-size:11px;font-weight:600;letter-spacing:.04em;color:#8a919c;margin:0 0 8px}
+.plot-inspector .inspector-divider{margin:14px 0 2px;font-size:11px;font-weight:600;letter-spacing:.04em;color:#8a919c}
+.plot-inspector>details>summary,.plot-inspector .inspector-fold>.fold-toggle{display:flex;align-items:center;gap:7px;width:100%;padding:8px 2px;margin:0;border:0;background:none;font:inherit;font-size:12.5px;font-weight:600;color:var(--ink-2);text-align:left;list-style:none;cursor:pointer;border-radius:var(--radius);min-height:0}
+.plot-inspector>details>summary::-webkit-details-marker{display:none}
+.plot-inspector>details>summary::before,.plot-inspector .fold-toggle::before{content:'';flex-shrink:0;width:6px;height:6px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(-45deg);transition:transform .12s;margin:0 3px 0 2px;opacity:.55}
+.plot-inspector>details[open]>summary::before,.plot-inspector .fold-toggle[aria-expanded=true]::before{transform:rotate(45deg)}
+.plot-inspector>details>summary:hover,.plot-inspector .inspector-fold>.fold-toggle:hover{background:#eff2f6}
+.plot-inspector>details[open]>summary{padding-bottom:6px;border:0}
+.plot-inspector>details,.plot-inspector .inspector-fold{border:0;border-bottom:1px solid var(--edge-soft);margin:0;padding:0}
+.plot-inspector>details[open],.plot-inspector .inspector-fold:has(>.fold-toggle[aria-expanded=true]){padding-bottom:10px}
+.plot-inspector .inspector-fold>.fold-body>.plot-controls{margin:4px 0 8px}
+/* Curves: one line each, details behind 「樣式」 */
+.plot-inspector .inspector-section>ul{display:grid;gap:6px}
+.plot-inspector li{display:block;padding:6px 8px}
+.plot-inspector .trace-head{display:flex;align-items:center;gap:6px;min-width:0}
+.plot-inspector .trace-head input[type=checkbox]{margin:0;flex-shrink:0}
+.plot-inspector .trace-head input[type=color]{width:22px;height:22px;min-height:0;padding:0;border:1px solid var(--edge);border-radius:50%;overflow:hidden;flex-shrink:0;cursor:pointer;background:none}
+.plot-inspector .trace-head input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+.plot-inspector .trace-head input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
+.plot-inspector .trace-head input[aria-label="曲線名稱"]{flex:1 1 auto;min-width:0;max-width:none;border-color:transparent;background:transparent;padding:2px 4px}
+.plot-inspector .trace-head input[aria-label="曲線名稱"]:hover{border-color:var(--edge)}
+.plot-inspector .trace-head input[aria-label="曲線名稱"]:focus{border-color:var(--accent);background:#fff}
+.plot-inspector .trace-head select{flex-shrink:0;width:auto}
+.plot-inspector .trace-head .fold-toggle{flex-shrink:0;display:inline-flex;align-items:center;gap:4px;padding:2px 6px;border:0;background:none;color:var(--muted);font-size:11.5px;border-radius:var(--radius)}
+.plot-inspector .trace-head .fold-toggle:hover{background:var(--hover);color:var(--ink)}
+.plot-inspector .trace-head .fold-toggle[aria-expanded=true]{color:var(--accent-ink)}
+.plot-inspector .trace-head .trace-remove{flex-shrink:0;padding:2px 6px;border:0;background:none;color:var(--muted);font-size:11.5px}
+.plot-inspector .trace-head .trace-remove:hover:not(:disabled){background:#fdecec;color:#b42318}
+.plot-inspector li>.fold-body{margin:6px 0 2px;padding:8px 0 0;border-top:1px dashed var(--edge-soft);display:grid;gap:6px;font-size:12px;color:var(--ink-2)}
+.plot-inspector li>.fold-body[hidden]{display:none}
+.plot-inspector .trace-dash{display:flex;align-items:center;gap:6px}
+.plot-inspector li>.fold-body>.plot-controls{margin:0;align-items:center}
+.plot-inspector .trace-origin{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+/* Markers: pick a curve, type a value, add */
+.plot-inspector .marker-controls{display:flex;flex-wrap:wrap;gap:6px}
+.plot-inspector .marker-controls>select{flex:1 1 100%;min-width:0}
+.plot-inspector .marker-controls>input{flex:1 1 90px;min-width:0}
+.plot-inspector .marker-controls>button{flex:0 0 auto}
+.plot-inspector .marker-list p{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:4px 0;padding:4px 8px;background:#fff;border-radius:6px;box-shadow:var(--elev-1);font-size:12px;font-variant-numeric:tabular-nums}
+.plot-inspector .marker-list p button{border:0;background:none;color:var(--muted);padding:2px 6px;font-size:11.5px}
+.plot-inspector .marker-list p button:hover:not(:disabled){background:#fdecec;color:#b42318}
+.plot-inspector .marker-list:empty{display:none}
+/* Name & export */
+.plot-inspector input[aria-label="圖表名稱"]{flex:1 1 100%;min-width:0}
+.plot-inspector .inspector-section>ul{grid-template-columns:minmax(0,1fr)}
+.plot-inspector li{min-width:0}
+.plot-inspector .trace-head input[aria-label="曲線名稱"]{width:0}
