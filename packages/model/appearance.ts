@@ -1,25 +1,37 @@
-/** Visual settings are separate from data domains and curve transforms. */
+/** Visual settings are separate from data domains and curve transforms.
+ * The optional scientific-axis fields (frame/tickDirection/minorTicks/titleBold) switch an XY plot to
+ * publication axes (nice 1-2-5 ticks, minor ticks, tick marks). Absent fields keep the classic renderer,
+ * so appearances saved before these fields existed render exactly as before. */
 export interface Appearance {
  background:string;textColor:string;gridColor:string;axisColor:string;
  font:'sans'|'serif'|'mono';fontSize:number;grid:boolean;title:boolean;
+ frame?:boolean;tickDirection?:TickDirection;minorTicks?:number;titleBold?:boolean;
 }
-export const presetNames=['standard','paper','presentation'] as const;
+export type TickDirection='in'|'out'|'both';
+export const tickDirections=['in','out','both'] as const;
+export const presetNames=['standard','paper','presentation','origin'] as const;
 export type AppearancePreset=typeof presetNames[number];
 const presets:Record<AppearancePreset,Appearance>={
  standard:{background:'#ffffff',textColor:'#43586e',gridColor:'#d4dde5',axisColor:'#72879b',font:'sans',fontSize:12,grid:true,title:true},
  paper:{background:'#ffffff',textColor:'#222222',gridColor:'#dddddd',axisColor:'#444444',font:'serif',fontSize:12,grid:true,title:true},
  presentation:{background:'#f7fafc',textColor:'#24384c',gridColor:'#c7d5e0',axisColor:'#315d89',font:'sans',fontSize:15,grid:true,title:true},
+ origin:{background:'#ffffff',textColor:'#000000',gridColor:'#d9d9d9',axisColor:'#000000',font:'sans',fontSize:14,grid:false,title:true,frame:true,tickDirection:'in',minorTicks:1,titleBold:true},
 };
+/** True when the appearance asks for publication (scientific) axes rather than the classic renderer. */
+export function scientificAxes(a:Appearance|undefined):boolean{return !!a&&(a.frame!==undefined||a.tickDirection!==undefined||a.minorTicks!==undefined||a.titleBold!==undefined)}
+/** Resolved scientific-axis options; unset fields fall back to the Origin-style defaults. */
+export function axisDecoration(a:Appearance){return {frame:a.frame??true,tickDirection:a.tickDirection??'in',minorTicks:a.minorTicks??1,titleBold:a.titleBold??true}}
 export function appearancePreset(name:AppearancePreset):Appearance{if(!presetNames.includes(name))throw Error('圖表模板錯誤');return {...presets[name]};}
 export function validateAppearance(raw:unknown):asserts raw is Appearance{
  const a=raw as Partial<Appearance>|null;
  if(!a||![a.background,a.textColor,a.gridColor,a.axisColor].every(v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v))||!['sans','serif','mono'].includes(a.font??'')||!Number.isInteger(a.fontSize)||a.fontSize!<10||a.fontSize!>16||typeof a.grid!=='boolean'||typeof a.title!=='boolean')throw Error('圖表外觀設定錯誤');
+ if(a.frame!==undefined&&typeof a.frame!=='boolean'||a.titleBold!==undefined&&typeof a.titleBold!=='boolean'||a.tickDirection!==undefined&&!tickDirections.includes(a.tickDirection)||a.minorTicks!==undefined&&(!Number.isInteger(a.minorTicks)||a.minorTicks<0||a.minorTicks>9))throw Error('座標軸刻度設定錯誤');
 }
 /** Portable user template: explicitly pick supported fields, never preserve unknown properties. */
 export function appearanceTemplate(raw:unknown):Appearance {
  validateAppearance(raw);
- const {background,textColor,gridColor,axisColor,font,fontSize,grid,title}=raw;
- return {background,textColor,gridColor,axisColor,font,fontSize,grid,title};
+ const {background,textColor,gridColor,axisColor,font,fontSize,grid,title,frame,tickDirection,minorTicks,titleBold}=raw;
+ return {background,textColor,gridColor,axisColor,font,fontSize,grid,title,...(frame===undefined?{}:{frame}),...(tickDirection===undefined?{}:{tickDirection}),...(minorTicks===undefined?{}:{minorTicks}),...(titleBold===undefined?{}:{titleBold})};
 }
 export function encodeAppearanceTemplate(raw:Appearance):string {
  return JSON.stringify({format:'RF Studio Appearance',version:1,appearance:appearanceTemplate(raw)},null,2);
