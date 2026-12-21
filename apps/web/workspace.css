@@ -345,7 +345,7 @@ svg[tabindex="0"]:focus-visible{outline:2px solid var(--blue);outline-offset:2px
  .setup-mode{flex:1 1 145px}
  .setup-mode button{font-size:12px;padding:6px}
 }
-#rfVisioPanel:not(.show-all)>:not(.studio-ribbon,.drawing-feedback,.drawing-palette,.drawing-selection,[data-canvas]),
+#rfVisioPanel:not(.show-all)>:not(.studio-ribbon,.drawing-feedback,.drawing-palette,.drawing-selection,.drawing-context-inspector,[data-canvas]),
 #rfVisioPanel:not(.show-all) .studio-ribbon :is(select,[data-add]),#rfVisioPanel.show-all .drawing-palette{display:none}
 .drawing-palette{display:flex;flex-wrap:wrap;gap:6px;padding:10px 0 14px;border-top:1px solid var(--line)}
 .drawing-palette button{border:none;background:#f2f6fa;display:inline-flex;align-items:center;gap:7px;font-size:13px;color:#183b54}
@@ -463,3 +463,7 @@ svg[tabindex="0"]:focus-visible{outline:2px solid var(--blue);outline-offset:2px
  #workspace .cal-file{padding:8px}
  #workspace .cal-tabs{margin:6px 0 9px}
 }
+
+/* Keep the contextual disclosure available only in the simplified editor. */
+#rfVisioPanel .drawing-context-inspector[hidden],#rfVisioPanel.show-all .drawing-context-inspector{display:none!important}
+#rfVisioPanel .drawing-context-inspector summary{cursor:pointer;color:var(--heading);font-size:13px;font-weight:600}
