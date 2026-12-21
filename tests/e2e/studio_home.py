@@ -84,7 +84,10 @@ with sync_playwright() as pw:
   assert page.locator('#analysisRenormZ').is_visible() and page.locator('#analysisKind').is_visible()
   page.locator('.work-nav a[href="#plotWorkspace"]').click()
   page.locator('#addPlot').click()
+  page.locator('.plot-tabs button[data-nav-key^="plot:"]').first.click()
   card=page.locator('.plot-card').first
+  assert page.locator('.plot-card').count()==1
+  assert 'plot-single' in (card.get_attribute('class') or '').split(), name
   card.get_by_role('button',name='加入曲線',exact=True).click()
   stroke=card.locator('[data-plot-curve] path[stroke]').first
   stroke.scroll_into_view_if_needed()
@@ -118,10 +121,10 @@ with sync_playwright() as pw:
   assert not card.locator('select[aria-label="選取曲線屬性"]').count()
   canvas=card.locator('.plot-canvas')
   inspector=card.locator('.plot-inspector')
-  if 'plot-single' in (card.get_attribute('class') or '').split():
-   cb,ib=canvas.bounding_box(),inspector.bounding_box()
-   assert cb and ib and ib['y'] >= cb['y']+cb['height']-1, (name,cb,ib)
-   assert abs(cb['width']-ib['width']) <= 2, (name,cb,ib)
+  assert 'plot-single' in (card.get_attribute('class') or '').split(), name
+  cb,ib=canvas.bounding_box(),inspector.bounding_box()
+  assert cb and ib and ib['y'] >= cb['y']+cb['height']-1, (name,cb,ib)
+  assert abs(cb['width']-ib['width']) <= 2, (name,cb,ib)
   capture('plot-context-complete')
   page.close()
  browser.close()
