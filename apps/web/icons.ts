@@ -30,6 +30,7 @@ const paths:Record<string,string>={
  edit:'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
  grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
  moon:'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
+ calibrate:'M12 3v3M12 18v3M3 12h3M18 12h3M12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM12 11v2',
 };
 export function icon(name:keyof typeof paths|string):SVGSVGElement{
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');

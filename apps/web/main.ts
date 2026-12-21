@@ -40,6 +40,7 @@ import * as localFile from './local-file';
 import {initRibbon} from './ribbon';
 import {attachOriginInteraction,openFormatTarget} from './origin-interaction';
 import {originPlotSettings,nextTraceColor} from '../../packages/model/origin-style';
+import {initCalibrationPage} from './calibration-page';
 import {initInspectorResize} from './inspector-resize';
 import {decorate} from './icons';import {initContextMenu} from './context-menu';import {initTheme} from './theme';import {statusToast} from './status-toast';
 type Parsed=ParsedSource;let workerFallback=false;
@@ -273,6 +274,7 @@ async function restoreLastWorkspace(){
 
 initWorkspaceShell();
 initTheme();initRibbon(document.querySelector('.brand .version')?.textContent??'');initContextMenu();
+initCalibrationPage();
 decorate({file:'import',demo:'demo',openFile:'open',saveFile:'save',saveFileAs:'saveAs',undoPlot:'undo',redoPlot:'redo',addPlot:'chart',export:'export',batchExport:'zip'});
 {const src=$('autosave'),dst=$('statusSave');const mirror=()=>{dst.textContent=src.textContent??''};new MutationObserver(mirror).observe(src,{childList:true,characterData:true,subtree:true});mirror()}
 // Chart-card commands get recognisable icons (CSS masks: the card's own SVG count stays the chart's); the primary one is emphasised. Names stay unchanged.

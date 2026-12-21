@@ -46,6 +46,9 @@ const openBatchExport=()=>{
  if(!d)return;d.open=true;d.scrollIntoView({block:'nearest'});d.querySelector<HTMLElement>('select,input,button')?.focus();
 };
 
+/** The calibration page opens through its left-rail link so navigation state stays in one place. */
+const openCalibration=()=>document.querySelector<HTMLElement>('.work-nav a[href="#calibrationPage"]')?.click();
+
 const fileMenu:(Command|'-')[]=[
  {label:'開啟…',icon:'open',target:'openFile',shortcut:'Ctrl+O'},
  {label:'儲存',icon:'save',target:'saveFile',shortcut:'Ctrl+S'},
@@ -61,6 +64,7 @@ function tabs(version:string):Record<string,Group[]>{return {
   {label:'瀏覽器儲存',items:[{label:'已存原始檔',icon:'list',target:'saved',big:true},{label:'清除自動保存',icon:'trash',target:'clearAutosave'}]},
   {label:'轉換',items:[{label:'遷移舊工作區…',icon:'migrate',target:'legacy'},{label:'載入專案檔…',icon:'folderIn',target:'project'}]},
   {label:'預覽',items:[{label:'預覽圖 SVG',icon:'export',target:'export'}]},
+  {label:'校正',items:[{label:'RF 校正',icon:'calibrate',run:openCalibration,big:true}]},
  ],
  '圖表':[
   {label:'匯出',items:[{label:'批次匯出',icon:'zip',run:openBatchExport,big:true}]},
