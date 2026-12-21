@@ -33,7 +33,13 @@ async function main(){
   assert.equal(await page.locator('#trlBatchResults > section > div:nth-child(2) > section').count(),2);
   for(let i=0;i<2;i++){await page.getByRole('group',{name:'選擇待測件'}).getByRole('button',{name:'DUT '+(i+1),exact:true}).click();assert.equal(await page.locator('#trlBatchResults > section > div:nth-child(2) > section:visible').count(),1);assert.match(await page.locator('#trlBatchResults > section > div:nth-child(2) > section').nth(i).textContent(),/2 \/ 3/);const [d]=await Promise.all([page.waitForEvent('download'),page.locator('#trlBatchCsv'+i).click()]);const content=(await readFile(await d.path())).toString('utf8');assert.equal(content.trim().split(/\r?\n/).length,4);assert.match(content,/natural-line-reference-uncharacterized/);}
   await page.locator('#trlBatchVerify').click();assert.equal(await page.locator('#trlBatchDetails svg').count(),0);
-  await page.locator('#trlBatchPlot1').click();assert.equal(await page.locator('#trlPlot svg').count(),1);assert.equal(await page.locator('#trlS2p').isDisabled(),true);
+  // UI state regression only: an explicit failed review must survive inspection.
+  const reviewBefore=await page.locator('#trlBatchResults').innerText();
+  await page.locator('#trlBatchPlot1').click();
+  assert.equal(await page.locator('#trlBatchResults').innerText(),reviewBefore);
+  await page.locator('#trlVerifyTolerance').fill('0.01');
+  assert.notEqual(await page.locator('#trlBatchResults').innerText(),reviewBefore);
+  assert.equal(await page.locator('#trlPlot svg').count(),1);assert.equal(await page.locator('#trlS2p').isDisabled(),true);
   await page.locator('#trlLineM').fill('21');assert.equal(await page.locator('#trlCsv').isDisabled(),true);assert.equal(await page.locator('#trlPlot svg').count(),0);assert.equal(await page.locator('#trlBatchResults > section > div:nth-child(2) > section').count(),0);
   assert.deepEqual(errors,[]);console.log('PASS TRL research browser import, switch terms, singular row, CSV, stale invalidation');
  }finally{await browser.close();}
