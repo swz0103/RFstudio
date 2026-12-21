@@ -84,9 +84,35 @@ with sync_playwright() as pw:
   assert page.locator('#analysisRenormZ').is_visible() and page.locator('#analysisKind').is_visible()
   page.locator('.work-nav a[href="#plotWorkspace"]').click()
   page.locator('#addPlot').click()
-  if page.locator('.plot-tabs button[data-nav-key^="plot:"]').count()==1:
-   assert page.locator('.plot-tabs button[data-nav-key="all"]').count()==0, name
-   assert page.locator('.plot-page-actions').count()==0, name
+  tabs=page.locator('.plot-tabs button[data-nav-key^="plot:"]')
+  while tabs.count()>1:
+   before=tabs.count()
+   tabs.last.click()
+   chart=page.locator('.plot-card').first
+   chart.locator('.plot-chart-tools summary').click()
+   chart.get_by_role('button',name='刪除',exact=True).click()
+   assert tabs.count()==before-1, name
+  assert tabs.count()==1, name
+  assert page.locator('.plot-tabs button[data-nav-key="all"]').count()==0, name
+  assert page.locator('.plot-page-actions').count()==0, name
+  page.locator('#addPlot').click()
+  assert tabs.count()==2, name
+  page.locator('.plot-tabs button[data-nav-key="all"]').click()
+  assert page.locator('.plot-card').count()==2, name
+  assert page.locator('.plot-page-actions').count()==0, name
+  tabs.first.click()
+  assert page.locator('.plot-page-actions').count()==1, name
+  assert page.locator('[data-nav-key="previous"]').is_disabled(), name
+  assert page.locator('[data-nav-key="next"]').is_enabled(), name
+  tabs.last.click()
+  assert page.locator('[data-nav-key="previous"]').is_enabled(), name
+  assert page.locator('[data-nav-key="next"]').is_disabled(), name
+  chart=page.locator('.plot-card').first
+  chart.locator('.plot-chart-tools summary').click()
+  chart.get_by_role('button',name='刪除',exact=True).click()
+  assert tabs.count()==1, name
+  assert page.locator('.plot-tabs button[data-nav-key="all"]').count()==0, name
+  assert page.locator('.plot-page-actions').count()==0, name
   page.locator('.plot-tabs button[data-nav-key^="plot:"]').first.click()
   card=page.locator('.plot-card').first
   assert page.locator('.plot-card').count()==1
