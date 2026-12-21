@@ -463,3 +463,10 @@ svg[tabindex="0"]:focus-visible{outline:2px solid var(--blue);outline-offset:2px
  #workspace .cal-file{padding:8px}
  #workspace .cal-tabs{margin:6px 0 9px}
 }
+
+/* Keep the plot full width; advanced controls remain below it on every viewport. */
+#workspace .plot-card.plot-single{grid-template-columns:minmax(0,1fr)}
+#workspace .plot-single>.plot-canvas{grid-column:1/-1;min-width:0}
+#workspace .plot-single>.plot-inspector{grid-column:1/-1;position:static;max-height:none;overflow:visible;margin-top:0}
+#workspace .plot-single>.plot-inspector>details:not([open]){padding-block:4px}
+#workspace .plot-single>.plot-inspector>details>summary{cursor:pointer}
