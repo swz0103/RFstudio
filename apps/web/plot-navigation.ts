@@ -14,7 +14,10 @@ export function renderPlotNavigation(root:HTMLElement,plots:readonly Plot[],acti
   const index=plots.findIndex(p=>p.id===active);
   const previous=button('往前移','previous',()=>move(-1)),next=button('往後移','next',()=>move(1));
   previous.disabled=index<=0;next.disabled=index<0||index>=plots.length-1;tools.append(previous,next);
-  root.replaceChildren(group,tools);
+  // Keep the single-chart tab reachable; overview and ordering only apply to multiple charts.
+  if(plots.length<=1){group.querySelector('[data-nav-key="all"]')?.remove();root.replaceChildren(group);}
+  else if(active===undefined){root.replaceChildren(group);}
+  else{root.replaceChildren(group,tools);}
   const selected=group.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
   if(selected){const item=selected.getBoundingClientRect(),bounds=group.getBoundingClientRect();if(item.right>bounds.right)group.scrollLeft+=item.right-bounds.right+3;else if(item.left<bounds.left)group.scrollLeft-=bounds.left-item.left+3;}
   if(focused){const replacement=Array.from(root.querySelectorAll('button')).find(b=>b.dataset.navKey===focused&&!b.disabled);(replacement??group.querySelector<HTMLButtonElement>('[aria-pressed="true"]'))?.focus({preventScroll:true});}
