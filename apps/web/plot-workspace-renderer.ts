@@ -163,20 +163,23 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
             layout.section('Inset 局部放大圖',fields,hint);
         }
         const traceList=curveSettings(p, byId, plotActions);
-        const selector=document.createElement('select');
+        const selector=document.createElement('div');
         selector.setAttribute('aria-label','選取曲線屬性');
-        option(selector,'','選取曲線');
-        for(const t of p.traces)option(selector,t.id,t.name);
+        selector.tabIndex=-1;
+        const picker=document.createElement('details');
+        const pickerTitle=document.createElement('summary');pickerTitle.textContent='管理曲線（含隱藏曲線）';picker.append(pickerTitle);
+        const choices=p.traces.map(t=>{const b=btn(t.name,()=>selectTrace(t.id));picker.append(b);return b;});
+        selector.append(picker);
         const visible=curves.filter(c=>!c.hidden);
         const curveSection=layout.section('曲線設定',selector,traceList);
-        const selectTrace=(id:string)=>{const index=p.traces.findIndex(t=>t.id===id);selector.value=index<0?'':id;
+        const selectTrace=(id:string)=>{const index=p.traces.findIndex(t=>t.id===id);choices.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)));
             if(index<0)selectedCurves.delete(p.id);else {selectedCurves.delete(p.id);selectedCurves.set(p.id,id);if(selectedCurves.size>128)selectedCurves.delete(selectedCurves.keys().next().value!);}
             traceList.hidden=index<0;
             Array.from(traceList.children).forEach((el,i)=>(el as HTMLElement).hidden=index<0||i!==index);
-            curveSection.open=index>=0;
+            curveSection.open=index>=0;picker.open=false;
             for(const g of Array.from(chart.querySelectorAll<SVGGElement>('[data-plot-curve]'))){const active=index>=0&&visible[Number(g.dataset.plotCurve)]?.id===id;g.setAttribute('data-selected',String(active));g.style.opacity=index>=0&&!active?'0.45':'1';}
         };
-        selector.onchange=()=>selectTrace(selector.value);
+        
         const candidates=plots.filter(q=>q.id!==p.id&&q.kind===p.kind);
         if(candidates.length&&p.traces.length){
             const tools=document.createElement('div');tools.className='plot-controls';
