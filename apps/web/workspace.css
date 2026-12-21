@@ -464,6 +464,23 @@ svg[tabindex="0"]:focus-visible{outline:2px solid var(--blue);outline-offset:2px
  #workspace .cal-tabs{margin:6px 0 9px}
 }
 
+/* Keep the plot full width; advanced controls remain below it on every viewport. */
+#workspace .plot-card.plot-single{grid-template-columns:minmax(0,1fr)}
+#workspace .plot-single>.plot-canvas{grid-column:1/-1;min-width:0}
+#workspace .plot-single>.plot-inspector{grid-column:1/-1;position:static;max-height:none;overflow:visible;margin-top:0}
+#workspace .plot-single>.plot-inspector>details:not([open]){padding-block:4px}
+#workspace .plot-single>.plot-inspector>details>summary{cursor:pointer}
+
+/* Mobile plot editing: retain every action in one horizontally scrollable row. */
+@media(max-width:600px){
+ #workspace .plot-card .trace-selection{flex-wrap:nowrap;overflow-x:auto;max-width:100%;scrollbar-width:thin;padding:6px;gap:6px;margin-bottom:6px}
+ #workspace .plot-card .trace-selection>*{flex-shrink:0}
+ #workspace .plot-card .trace-selection strong{max-width:9em;margin-right:0}
+ #workspace .plot-card .trace-selection button{min-height:44px}
+ #workspace .plot-card .trace-selection button[data-ink]{width:44px;min-height:44px}
+ #workspace .plot-card.quick-style>.plot-canvas>div>svg{max-height:none}
+}
+
 /* Keep the contextual disclosure available only in the simplified editor. */
 #rfVisioPanel .drawing-context-inspector[hidden],#rfVisioPanel.show-all .drawing-context-inspector{display:none!important}
 #rfVisioPanel .drawing-context-inspector summary{cursor:pointer;color:var(--heading);font-size:13px;font-weight:600}
