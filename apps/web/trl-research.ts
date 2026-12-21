@@ -170,7 +170,18 @@ export function initTrlResearch(access:Access):()=>void{
    const ref=document.createElement('select'),plane=document.createElement('input');
    ref.id='trlBatchRef'+i;plane.id='trlBatchPlane'+i;plane.maxLength=240;ref.append(new Option('選擇參考',''));
    for(const o of Array.from(verifyRef.options))if(o.value&&!batchVerificationExcluded.has(o.value))ref.append(new Option(o.text,o.value));
-   row.insertCell().append(ref);row.insertCell().append(plane);choices.push({ref,plane,cell:row.insertCell()});
+   const refCell=row.insertCell(),planeCell=row.insertCell();
+   const picker=document.createElement('details'),caption=document.createElement('summary'),search=document.createElement('input'),matches=document.createElement('div');
+   caption.textContent='指定參考 S2P';search.type='search';search.placeholder='搜尋已匯入的參考檔';search.setAttribute('aria-label','DUT '+(i+1)+' 參考檔搜尋');
+   ref.hidden=true;picker.append(caption,search,matches);refCell.append(ref,picker);
+   const refreshMatches=()=>{matches.replaceChildren();const query=search.value.trim().toLocaleLowerCase();const options=Array.from(ref.options).filter(o=>o.value&&o.text.toLocaleLowerCase().includes(query));
+    for(const o of options.slice(0,8)){const b=document.createElement('button');b.type='button';b.textContent=o.text;b.onclick=()=>{ref.value=o.value;caption.textContent=o.text;picker.open=false;ref.dispatchEvent(new Event('input',{bubbles:true}));};matches.append(b);}
+    if(!options.length)matches.textContent='沒有符合的獨立參考檔';
+    else if(options.length>8){const p=document.createElement('p');p.textContent='請縮小搜尋範圍';matches.append(p);}
+   };
+   search.addEventListener('input',e=>{e.stopPropagation();refreshMatches();});picker.addEventListener('toggle',()=>{if(picker.open)refreshMatches();});
+   const clear=document.createElement('button');clear.type='button';clear.textContent='清除參考';clear.onclick=()=>{ref.value='';caption.textContent='指定參考 S2P';ref.dispatchEvent(new Event('input',{bubbles:true}));};refCell.append(clear);
+   plane.setAttribute('aria-label','DUT '+(i+1)+' 參考面證據');planeCell.append(plane);choices.push({ref,plane,cell:row.insertCell()});
   });
   const ranges=document.createElement('textarea'),checkBatch=document.createElement('button'),save=document.createElement('button'),summary=document.createElement('p');
   ranges.placeholder='每行起點,終點（Hz），空白使用全頻';ranges.setAttribute('aria-label','批次驗證頻段');
