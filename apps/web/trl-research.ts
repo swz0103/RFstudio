@@ -161,16 +161,15 @@ export function initTrlResearch(access:Access):()=>void{
   const rows=duts.map(()=>[] as TrlSweepRow[]);let count=0,last=performance.now();
   for(const q of calibrateTrlBatch({...input,duts})){q.rows.forEach((v,i)=>rows[i].push(v));count++;if(performance.now()-last>=16){status.textContent='批次 TRL '+count+' / '+(end-first);await new Promise<void>(r=>setTimeout(r,0));if(token!==revision)return;last=performance.now();}}
   if(token!==revision)return;
-  batchVerificationExcluded=new Set(duts.map(n=>n.sourceId));const table=document.createElement('table'),head=table.createTHead().insertRow();for(const label of ['DUT','有效頻點','無效頻點','操作','參考 S2P','參考面證據','比對結果']){const th=document.createElement('th');th.textContent=label;head.append(th);}
-  const body=table.createTBody();
-  const choices:{ref:HTMLSelectElement;plane:HTMLInputElement;cell:HTMLTableCellElement}[]=[];
-  duts.forEach((dut,i)=>{const perInput={...input,dut},data=rows[i],valid=data.filter(q=>q.status==='ok').length,source=access.sources().find(s=>s.id===dut.sourceId),row=body.insertRow();row.insertCell().textContent=source?sourceLabel(source):dut.sourceId;row.insertCell().textContent=valid+' / '+data.length;row.insertCell().textContent=String(data.length-valid);const actions=row.insertCell();
+  batchVerificationExcluded=new Set(duts.map(n=>n.sourceId));const table=document.createElement('section'),body=document.createElement('div'),navigation=document.createElement('div');navigation.setAttribute('role','group');navigation.setAttribute('aria-label','選擇待測件');table.append(navigation,body);const panels:HTMLElement[]=[],dutButtons:HTMLButtonElement[]=[];
+  const choices:{ref:HTMLSelectElement;plane:HTMLInputElement;cell:HTMLElement}[]=[];
+  duts.forEach((dut,i)=>{const perInput={...input,dut},data=rows[i],valid=data.filter(q=>q.status==='ok').length,source=access.sources().find(s=>s.id===dut.sourceId),row=document.createElement('section');body.append(row);panels.push(row);row.hidden=i!==0;const name=source?sourceLabel(source):dut.sourceId;const tab=document.createElement('button');tab.type='button';tab.textContent='DUT '+(i+1);tab.setAttribute('aria-pressed',String(i===0));dutButtons.push(tab);navigation.append(tab);tab.onclick=()=>{panels.forEach((p,k)=>p.hidden=k!==i);dutButtons.forEach((b,k)=>b.setAttribute('aria-pressed',String(k===i)));};const heading=document.createElement('h3');heading.textContent=name;const counts=document.createElement('p');counts.textContent='有效頻點 '+valid+' / '+data.length+'；無效 '+(data.length-valid);const actions=document.createElement('div');row.append(heading,counts,actions);
    const plotButton=document.createElement('button');plotButton.type='button';plotButton.id='trlBatchPlot'+i;plotButton.textContent='校正前後／參考驗證';plotButton.onclick=()=>{if(token!==revision)return;result={input:perInput,rows:data};refAttest.checked=false;referenceReady();out.disabled=false;comparison.show(dut,data.map(q=>({index:q.index,frequencyHz:q.frequencyHz,matrix:q.status==='ok'?q.value.calibrated:undefined})),'TRL');status.textContent='批次 DUT '+(i+1)+'；獨立 Z0 與參考面必須重新確認，無效頻點禁止 S2P 匯出。';};
    const csvButton=document.createElement('button');csvButton.type='button';csvButton.id='trlBatchCsv'+i;csvButton.textContent='診斷 CSV';csvButton.onclick=()=>{if(token!==revision)return;try{download(new Blob(['\ufeff',trlDiagnosticCsv(perInput,data)],{type:'text/csv;charset=utf-8'}),'trl-batch-'+(i+1)+'.csv');}catch(e){status.textContent=String(e);}};actions.append(plotButton,csvButton);
    const ref=document.createElement('select'),plane=document.createElement('input');
    ref.id='trlBatchRef'+i;plane.id='trlBatchPlane'+i;plane.maxLength=240;ref.append(new Option('選擇參考',''));
    for(const o of Array.from(verifyRef.options))if(o.value&&!batchVerificationExcluded.has(o.value))ref.append(new Option(o.text,o.value));
-   const refCell=row.insertCell(),planeCell=row.insertCell();
+   const refCell=document.createElement('div'),planeCell=document.createElement('div');row.append(refCell,planeCell);
    const picker=document.createElement('details'),caption=document.createElement('summary'),search=document.createElement('input'),matches=document.createElement('div');
    caption.textContent='指定參考 S2P';search.type='search';search.placeholder='搜尋已匯入的參考檔';search.setAttribute('aria-label','DUT '+(i+1)+' 參考檔搜尋');
    ref.hidden=true;picker.append(caption,search,matches);refCell.append(ref,picker);
@@ -181,7 +180,7 @@ export function initTrlResearch(access:Access):()=>void{
    };
    search.addEventListener('input',e=>{e.stopPropagation();refreshMatches();});picker.addEventListener('toggle',()=>{if(picker.open)refreshMatches();});
    const clear=document.createElement('button');clear.type='button';clear.textContent='清除參考';clear.onclick=()=>{ref.value='';caption.textContent='指定參考 S2P';ref.dispatchEvent(new Event('input',{bubbles:true}));};refCell.append(clear);
-   plane.setAttribute('aria-label','DUT '+(i+1)+' 參考面證據');planeCell.append(plane);choices.push({ref,plane,cell:row.insertCell()});
+   plane.setAttribute('aria-label','DUT '+(i+1)+' 參考面證據');const planeLabel=document.createElement('label');planeLabel.htmlFor=plane.id;planeLabel.textContent='參考面證據';planeCell.append(planeLabel,plane);const cell=document.createElement('p');cell.setAttribute('role','status');row.append(cell);choices.push({ref,plane,cell});
   });
   const ranges=document.createElement('textarea'),checkBatch=document.createElement('button'),save=document.createElement('button'),summary=document.createElement('p');
   ranges.placeholder='每行起點,終點（Hz），空白使用全頻';ranges.setAttribute('aria-label','批次驗證頻段');
