@@ -145,6 +145,8 @@ const pass = n => console.log('PASS', n);
           return new File([], this.name);
         };
       }, failure);
+      // The previous iteration left the same message; clear it so we wait for this save, not the last one.
+      await p.evaluate(() => { document.querySelector('#status').textContent = ''; });
       await p.click('#saveFile');
       await status(p, '已寫入但無法驗證'); await idle(p);
       assert.ok((await readFile(p, 'RF_Studio.rfproject')).length > oldBytes.length);
