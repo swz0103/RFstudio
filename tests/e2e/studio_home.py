@@ -84,6 +84,9 @@ with sync_playwright() as pw:
   assert page.locator('#analysisRenormZ').is_visible() and page.locator('#analysisKind').is_visible()
   page.locator('.work-nav a[href="#plotWorkspace"]').click()
   page.locator('#addPlot').click()
+  if page.locator('.plot-tabs button[data-nav-key^="plot:"]').count()==1:
+   assert page.locator('.plot-tabs button[data-nav-key="all"]').count()==0, name
+   assert page.locator('.plot-page-actions').count()==0, name
   page.locator('.plot-tabs button[data-nav-key^="plot:"]').first.click()
   card=page.locator('.plot-card').first
   assert page.locator('.plot-card').count()==1
