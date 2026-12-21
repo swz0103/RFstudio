@@ -100,6 +100,11 @@ with sync_playwright() as pw:
   (page.touchscreen.tap if name=='mobile' else page.mouse.click)(hit['x'],hit['y'])
   edit=card.locator('.trace-selection')
   assert edit.is_visible() and not card.locator('.plot-inspector').is_visible()
+  if name=='mobile':
+   assert edit.evaluate("e=>getComputedStyle(e).flexWrap==='nowrap' && getComputedStyle(e).overflowX==='auto'")
+   assert edit.locator('button').first.bounding_box()['height'] >= 44
+   assert card.locator('.plot-canvas > div > svg').first.evaluate("e=>getComputedStyle(e).maxHeight==='none'")
+
   edit.locator('[data-ink="#008477"]').click()
   assert card.get_by_label('曲線顏色',exact=True).first.input_value()=='#008477'
   edit.locator('[data-pattern="1"]').click()
