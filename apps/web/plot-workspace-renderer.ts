@@ -83,7 +83,12 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
         grid.onchange = () => { if (!edit({ grid: grid.value as Plot['grid'] }))
             grid.value = p.grid; };
         toolbar.append(kind, grid, btn('專注檢視', () => showChartFocus(p, resolvePlot(p), plots.map(q => q.id))), btn('加入曲線', () => actions.addTrace(p)), btn('複製', () => actions.duplicatePlot(p.id)), btn('刪除', () => { actions.dispatch({ type: 'remove', id: p.id }); }));
-        card.append(toolbar);
+        const chartTools = document.createElement('details');
+        chartTools.className = 'plot-chart-tools';
+        const chartToolsTitle = document.createElement('summary');
+        chartToolsTitle.textContent = '圖表操作';
+        chartTools.append(chartToolsTitle, toolbar);
+        card.append(chartTools);
         const layout = plotInspector(card, plotView !== undefined);
         const curves = resolvePlot(p);
         const chart = document.createElement('div');
