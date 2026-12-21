@@ -374,3 +374,70 @@ main:has(#current:empty) #plots:empty::after{color:#444}
 #dataTools .tool-group{display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:0}
 #dataTools .source-row{margin:0}
 @media(min-width:1100px){.work-nav{top:calc(var(--head-height) + var(--ribbon-h,120px))}}
+
+/* ---- Workspace refinement (Alpha 0.34) ---- */
+/* Ribbon collapse */
+.ribbon-pin{order:3;align-self:center;width:28px;min-height:24px!important;padding:0!important;border-color:transparent!important;background:transparent!important;display:inline-grid;place-items:center}
+.ribbon-pin:hover{background:var(--hover)!important}
+.ribbon-collapsed .ribbon-pin .ui-icon{transform:rotate(180deg)}
+.bar.ribbon.ribbon-collapsed{position:relative;border-bottom:1px solid var(--edge)}
+.ribbon-collapsed .ribbon-panel{display:none}
+.ribbon-collapsed.ribbon-peek .ribbon-panel:not([hidden]){display:flex;position:absolute;left:0;right:0;top:100%;z-index:30;box-shadow:0 6px 14px #0002}
+.ribbon-collapsed .ribbon-tab[aria-selected=true]{background:transparent;border-color:transparent;font-weight:400;color:var(--ink);top:0}
+.ribbon-collapsed.ribbon-peek .ribbon-tab[aria-selected=true]{background:var(--ribbon);border-color:var(--edge);font-weight:600;color:var(--accent-ink);top:1px}
+/* Pane splitter */
+.pane-splitter{display:none}
+@media(min-width:1100px){
+ .pane-splitter{display:block;grid-area:pane;justify-self:end;width:6px;margin-right:-3px;z-index:6;cursor:col-resize;background:transparent;position:relative}
+ .pane-splitter:hover,.pane-splitter:focus-visible,.resizing .pane-splitter{background:var(--accent);opacity:.55;outline:none}
+ main#workspace.data-collapsed .pane-splitter{display:none}
+ main#workspace.resizing{cursor:col-resize;user-select:none}
+ main#workspace.resizing #plotWorkspace{pointer-events:none}
+}
+/* Canvas grid: export strip on top, pages, bottom bar = page tabs + layout */
+#plotWorkspace.plot-workspace{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto minmax(max-content,1fr) auto;
+ grid-template-areas:"head head" "export export" "plots plots" "nav opts";align-content:stretch}
+.plot-workspace>.panel-head{grid-area:head}
+.plot-workspace>details{grid-area:export}
+#plots{grid-area:plots;order:0;padding:16px 18px;gap:16px;align-content:start}
+.plot-navigation{grid-area:nav;order:0;min-width:0}
+#overviewOptions{grid-area:opts;order:0;position:sticky;bottom:0;z-index:2;display:flex;align-items:center;padding:0 10px;background:var(--chrome);border-top:1px solid var(--edge)}
+#overviewOptions:empty{display:none}
+#overviewOptions .overview-control{margin:0;font-size:12px;gap:6px}
+#overviewOptions select{min-height:22px;padding:0 4px;font-size:12px}
+.plot-page-actions{border-left:1px solid var(--edge);padding-left:4px}
+.plot-workspace>details{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+.plot-workspace>details>summary{list-style-position:inside}
+.plot-workspace>details>.plot-controls{margin:2px 0}
+.plot-workspace>details>p.notice{margin:0 0 4px;flex-basis:100%}
+/* Chart page: one header strip, chart | format pane of equal height */
+.plot-card{padding:0;overflow:hidden}
+.plot-card>h3{margin:0;padding:9px 14px 8px;font-size:13.5px}
+.plot-card>.plot-controls{margin:0;padding:6px 10px;gap:2px;border-bottom:1px solid var(--edge-soft);background:#fbfbfb}
+.plot-card>.plot-controls button{border-color:transparent;background:transparent}
+.plot-card>.plot-controls button:hover:not(:disabled){background:var(--hover);border-color:var(--hover-edge)}
+.plot-card>.plot-canvas{padding:10px 14px 12px}
+.plot-canvas>.plot-controls{margin:6px 0 0;font-size:12px;color:var(--muted)}
+.plot-canvas>.plot-controls select,.plot-canvas>.plot-controls button{min-height:22px;font-size:12px;padding:0 6px}
+.plot-card>.plot-inspector{margin:0;border:0;border-top:1px solid var(--edge-soft);background:#fff;padding:0 12px 10px}
+@container work (min-width:800px){
+ .plot-card:not(.overview-tile){grid-template-columns:minmax(0,1fr) minmax(290px,330px);grid-template-rows:auto auto 1fr;gap:0;align-items:stretch}
+ .plot-card:not(.overview-tile)>h3{grid-column:1;grid-row:1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-bottom:0}
+ .plot-card:not(.overview-tile)>.plot-controls{grid-column:1/-1;grid-row:2}
+ .plot-card:not(.overview-tile)>h3{grid-column:1/-1}
+ .plot-card:not(.overview-tile)>.plot-canvas{grid-column:1;grid-row:3}
+ /* The format pane never makes the page taller than its chart; it scrolls inside. */
+ .plot-card:not(.overview-tile)>.plot-inspector{grid-column:2;grid-row:3;position:static;height:0;min-height:100%;max-height:none;overflow:auto;border-top:0;border-left:1px solid var(--edge-soft);scrollbar-width:thin}
+}
+/* Format pane: flat sections, no nested boxes */
+.plot-inspector>h4{position:sticky;top:0;z-index:1;margin:0 -12px 0;padding:8px 12px;background:#fff;font-size:12.5px;border-bottom:1px solid var(--edge-soft)}
+.plot-inspector>details,.plot-inspector>details.style-library{margin:0;padding:0;border:0;border-bottom:1px solid var(--edge-soft);background:transparent;border-radius:0}
+.plot-inspector>details>summary{padding:7px 0;font-weight:600;font-size:12.5px}
+.plot-inspector>details[open]>summary{border-bottom:0;margin:0;padding-bottom:4px}
+.plot-inspector>details[open]{padding-bottom:8px}
+.inspector-section{margin:0;padding:8px 0;border-top:0;border-bottom:1px solid var(--edge-soft)}
+.inspector-section h4,.plot-inspector .inspector-section>h4{font-size:11.5px;font-weight:600;color:var(--muted);margin:0 0 6px;letter-spacing:.02em}
+.plot-inspector li{background:#fafafa;border-color:var(--edge-soft)}
+.plot-inspector .plot-controls{margin:4px 0}
+.plot-inspector button,.plot-inspector select,.plot-inspector input:not([type=checkbox]):not([type=color]){min-height:24px;font-size:12px}
+@media(max-width:600px){#plotWorkspace.plot-workspace{grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "export" "plots" "nav" "opts"}#plots{padding:10px 6px}}

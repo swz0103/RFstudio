@@ -33,4 +33,39 @@ export function initWorkspaceShell():void {
       target?.focus({preventScroll:true});mark(link.hash);
     });
   }
+  initSplitter(root,setPane);
+}
+
+const PANE_KEY='rf-studio-pane-width',PANE_MIN=240,PANE_MAX=640,PANE_DEFAULT=330;
+/** Drag (or arrow keys) to resize the data pane; double-click restores the default. View-only preference. */
+function initSplitter(root:HTMLElement,setPane:(open:boolean)=>void){
+  const bar=document.getElementById('paneSplitter'),pane=document.getElementById('dataPane');
+  if(!bar||!pane)return;
+  const max=()=>Math.max(PANE_MIN,Math.min(PANE_MAX,innerWidth-560));
+  const apply=(w:number,save=true)=>{
+    const v=Math.round(Math.max(PANE_MIN,Math.min(max(),w)));
+    root.style.setProperty('--pane-width',v+'px');
+    bar.setAttribute('aria-valuenow',String(v));bar.setAttribute('aria-valuemin',String(PANE_MIN));bar.setAttribute('aria-valuemax',String(max()));
+    if(save)try{localStorage.setItem(PANE_KEY,String(v))}catch{/* preference only */}
+  };
+  let stored=NaN;try{stored=Number(localStorage.getItem(PANE_KEY))}catch{/* ignore */}
+  apply(Number.isFinite(stored)&&stored>0?stored:PANE_DEFAULT,false);
+  bar.addEventListener('pointerdown',e=>{
+    if(e.button!==0)return;e.preventDefault();
+    if(root.classList.contains('data-collapsed'))setPane(true);
+    const start=e.clientX,from=pane.getBoundingClientRect().width;
+    bar.setPointerCapture(e.pointerId);root.classList.add('resizing');
+    const move=(ev:PointerEvent)=>apply(from+ev.clientX-start);
+    const up=()=>{bar.removeEventListener('pointermove',move);root.classList.remove('resizing')};
+    bar.addEventListener('pointermove',move);bar.addEventListener('pointerup',up,{once:true});bar.addEventListener('pointercancel',up,{once:true});
+  });
+  bar.addEventListener('dblclick',()=>apply(PANE_DEFAULT));
+  bar.addEventListener('keydown',e=>{
+    const w=pane.getBoundingClientRect().width,step=e.shiftKey?64:16;
+    if(e.key==='ArrowLeft'){e.preventDefault();apply(w-step)}
+    else if(e.key==='ArrowRight'){e.preventDefault();apply(w+step)}
+    else if(e.key==='Home'){e.preventDefault();apply(PANE_MIN)}
+    else if(e.key==='End'){e.preventDefault();apply(max())}
+  });
+  addEventListener('resize',()=>apply(pane.getBoundingClientRect().width||PANE_DEFAULT,false));
 }

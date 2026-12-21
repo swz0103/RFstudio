@@ -110,6 +110,42 @@ const pass = n => console.log('PASS', n);
   assert.ok(await p.locator('#statusMeta').isVisible());
   pass('ribbon: File menu, tabs, keyboard, proxies, dialogs; page tabs at bottom; status bar mirrors state');
 
+  // Pane splitter: drag, keyboard, double-click reset, remembered across reloads.
+  const paneW = async () => (await box(p, '#dataPane')).width;
+  const sp = await box(p, '#paneSplitter');
+  const w0 = await paneW();
+  await p.mouse.move(sp.x + sp.width / 2, sp.y + 200); await p.mouse.down();
+  await p.mouse.move(sp.x + sp.width / 2 + 120, sp.y + 200, { steps: 5 }); await p.mouse.up();
+  assert.ok(Math.abs(await paneW() - (w0 + 120)) <= 3, 'drag widens the pane');
+  await p.locator('#paneSplitter').focus(); await p.keyboard.press('ArrowLeft');
+  assert.ok(Math.abs(await paneW() - (w0 + 104)) <= 3, 'arrow key narrows by 16 px');
+  await p.locator('#paneSplitter').press('Home');
+  assert.ok(Math.abs(await paneW() - 240) <= 2, 'Home = minimum width');
+  await p.locator('#paneSplitter').dblclick();
+  const wDefault = await paneW();
+  await p.locator('#paneSplitter').press('ArrowRight');
+  await p.reload(); await idle(p);
+  assert.ok(Math.abs(await paneW() - (wDefault + 16)) <= 2, 'width remembered after reload');
+  await p.locator('#paneSplitter').dblclick();
+  // Each chart page: the format pane never makes the page taller than its chart.
+  await p.waitForFunction(() => document.querySelectorAll('.plot-card').length > 0);
+  const canvas = await box(p, '.plot-card .plot-canvas'), insp = await box(p, '.plot-card .plot-inspector');
+  assert.ok(Math.abs(insp.height - canvas.height) <= 2 && insp.y >= canvas.y - 1, 'format pane matches chart height');
+  // Ribbon collapse: Ctrl+F1 / pin; a tab click shows the panel as an overlay; remembered.
+  await p.click('#ribbonCollapse');
+  assert.equal(await p.locator('#addPlot').isVisible(), false);
+  const work0 = (await box(p, '#plotWorkspace')).y;
+  await p.getByRole('tab', { name: '常用', exact: true }).click();
+  assert.equal(await p.locator('#addPlot').isVisible(), true, 'peek shows the panel');
+  assert.equal((await box(p, '#plotWorkspace')).y, work0, 'peek overlays, layout does not jump');
+  await p.click('#addPlot'); await idle(p);
+  assert.equal(await p.locator('#addPlot').isVisible(), false, 'peek closes after a command');
+  await p.reload(); await idle(p);
+  assert.equal(await p.locator('#addPlot').isVisible(), false, 'collapsed state remembered');
+  await p.keyboard.press('Control+F1');
+  assert.equal(await p.locator('#addPlot').isVisible(), true);
+  pass('pane splitter (drag/keys/reset/persist), equal-height format pane, collapsible ribbon');
+
   // No horizontal overflow from phone to wide desktop; narrow screens stack the inspector below the chart.
   for (const w of [320, 390, 768, 1024, 1100, 1280, 1440, 1920]) {
     await p.setViewportSize({ width: w, height: 800 });
@@ -123,5 +159,5 @@ const pass = n => console.log('PASS', n);
 
   assert.deepEqual(errors, []);
   await b.close();
-  console.log('\n7 UI shell checks passed');
+  console.log('\n8 UI shell checks passed');
 })().catch(e => { console.error(e); process.exit(1); });

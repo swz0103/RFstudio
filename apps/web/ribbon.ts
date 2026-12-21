@@ -29,7 +29,7 @@ function showDialog(title:string,body:HTMLElement){
 }
 function shortcutsDialog(){
  const t=document.createElement('table');t.className='shortcut-table';
- for(const [k,v] of [['Ctrl+O','開啟專案檔'],['Ctrl+S','儲存'],['Ctrl+Shift+S','另存新檔'],['Ctrl+Z','復原'],['Ctrl+Shift+Z／Ctrl+Y','重做'],['Alt','移到功能區']]){
+ for(const [k,v] of [['Ctrl+O','開啟專案檔'],['Ctrl+S','儲存'],['Ctrl+Shift+S','另存新檔'],['Ctrl+Z','復原'],['Ctrl+Shift+Z／Ctrl+Y','重做'],['Alt','移到功能區'],['Ctrl+F1','收合／展開功能區']]){
   const r=t.insertRow();const kbd=document.createElement('kbd');kbd.textContent=k;r.insertCell().append(kbd);r.insertCell().textContent=v;
  }
  showDialog('鍵盤快捷鍵',t);
@@ -155,6 +155,24 @@ export function initRibbon(version:string){
   tabButtons.push(t);strip.append(t);
  });
  select(0);
+ // Collapse: only the tab strip stays; a tab click shows its panel as a temporary overlay.
+ const RIBBON_KEY='rf-studio-ribbon-collapsed';
+ const pin=document.createElement('button');pin.type='button';pin.id='ribbonCollapse';pin.className='ribbon-pin';
+ pin.append(icon('chevronUp'));
+ const setCollapsed=(c:boolean,save=true)=>{
+  bar.classList.toggle('ribbon-collapsed',c);bar.classList.remove('ribbon-peek');
+  const label=c?'展開功能區 (Ctrl+F1)':'收合功能區 (Ctrl+F1)';pin.setAttribute('aria-label',label);pin.title=label;pin.setAttribute('aria-expanded',String(!c));
+  if(save)try{localStorage.setItem(RIBBON_KEY,c?'1':'0')}catch{/* preference only */}
+ };
+ pin.onclick=()=>setCollapsed(!bar.classList.contains('ribbon-collapsed'));
+ strip.parentElement!.append(pin);
+ let storedCollapsed=false;try{storedCollapsed=localStorage.getItem(RIBBON_KEY)==='1'}catch{/* ignore */}
+ setCollapsed(storedCollapsed,false);
+ strip.addEventListener('dblclick',e=>{if((e.target as HTMLElement).closest('[role=tab]'))setCollapsed(!bar.classList.contains('ribbon-collapsed'))});
+ strip.addEventListener('click',e=>{if(bar.classList.contains('ribbon-collapsed')&&(e.target as HTMLElement).closest('[role=tab]'))bar.classList.add('ribbon-peek')});
+ document.addEventListener('pointerdown',e=>{if(bar.classList.contains('ribbon-peek')&&!bar.contains(e.target as Node))bar.classList.remove('ribbon-peek')});
+ bar.addEventListener('click',e=>{if(bar.classList.contains('ribbon-peek')&&(e.target as HTMLElement).closest('.ribbon-panel button,.ribbon-panel label'))setTimeout(()=>bar.classList.remove('ribbon-peek'))});
+ addEventListener('keydown',e=>{if(e.key==='F1'&&e.ctrlKey){e.preventDefault();setCollapsed(!bar.classList.contains('ribbon-collapsed'))}});
  // The left rail starts below the ribbon, whose height depends on the window width.
  new ResizeObserver(()=>document.documentElement.style.setProperty('--ribbon-h',bar.offsetHeight+'px')).observe(bar);
  // Alt alone moves focus to the active tab, as in desktop applications.

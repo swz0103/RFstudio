@@ -21,6 +21,7 @@ const paths:Record<string,string>={
  nav:'M4 4h5v16H4zM13 6h7M13 12h7M13 18h7',
  keyboard:'M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10',
  info:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5h.01',
+ chevronUp:'M6 15l6-6 6 6',
  grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
 };
 export function icon(name:keyof typeof paths|string):SVGSVGElement{
