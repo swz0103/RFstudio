@@ -32,6 +32,7 @@ async function main(){
   await page.waitForFunction(()=>document.querySelector('#trlStatus').textContent.includes('批次 TRL 完成')&&!document.querySelector('main > .bar').inert);
   assert.equal(await page.locator('#trlBatchResults tbody tr').count(),2);
   for(let i=0;i<2;i++){assert.match(await page.locator('#trlBatchResults tbody tr').nth(i).textContent(),/2 \/ 3/);const [d]=await Promise.all([page.waitForEvent('download'),page.locator('#trlBatchCsv'+i).click()]);const content=(await readFile(await d.path())).toString('utf8');assert.equal(content.trim().split(/\r?\n/).length,4);assert.match(content,/natural-line-reference-uncharacterized/);}
+  await page.locator('#trlBatchVerify').click();assert.equal(await page.locator('#trlBatchDetails svg').count(),0);
   await page.locator('#trlBatchPlot1').click();assert.equal(await page.locator('#trlPlot svg').count(),1);assert.equal(await page.locator('#trlS2p').isDisabled(),true);
   await page.locator('#trlLineM').fill('21');assert.equal(await page.locator('#trlCsv').isDisabled(),true);assert.equal(await page.locator('#trlPlot svg').count(),0);assert.equal(await page.locator('#trlBatchResults tbody tr').count(),0);
   assert.deepEqual(errors,[]);console.log('PASS TRL research browser import, switch terms, singular row, CSV, stale invalidation');
