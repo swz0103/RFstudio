@@ -1,4 +1,4 @@
-// App shell layout acceptance (Alpha 0.33; menu bar and status bar since 0.34). Run after `npm run build`: node tests/e2e/ui-shell.cjs
+// App shell layout acceptance (Alpha 0.33; ribbon and status bar since 0.34). Run after `npm run build`: node tests/e2e/ui-shell.cjs
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -69,36 +69,46 @@ const pass = n => console.log('PASS', n);
   assert.equal(await p.locator('#sourceManager').getByRole('button', { name: '復原工作區操作' }).count(), 0, 'single undo control');
   pass('one undo/redo in the toolbar; Ctrl+Z / Ctrl+Shift+Z; text fields unaffected');
 
-  // Menu bar: mouse and keyboard, items mirror toolbar state, disabled items do nothing.
-  const menu = name => p.getByRole('menubar').getByRole('menuitem', { name, exact: true });
-  assert.equal(await p.getByRole('menubar').getByRole('menuitem').count() >= 6, true);
-  await menu('圖表').click();
-  assert.equal(await menu('圖表').getAttribute('aria-expanded'), 'true');
-  await p.getByRole('menu', { name: '圖表' }).getByRole('menuitem', { name: '新增圖表' }).click(); await idle(p);
-  assert.equal(await cards(), 3, 'Chart > New chart adds a plot');
-  assert.equal(await p.getByRole('menu', { name: '圖表' }).isVisible(), false, 'menu closes after a command');
-  await menu('編輯').focus();
-  await p.keyboard.press('ArrowDown');
-  assert.equal(await p.evaluate(() => document.activeElement.textContent), '復原Ctrl+Z');
-  await p.keyboard.press('Enter'); await idle(p);
-  assert.equal(await cards(), 2, 'Edit > Undo via keyboard');
-  await menu('編輯').click();
-  assert.equal(await p.getByRole('menu', { name: '編輯' }).getByRole('menuitem', { name: /重做/ }).getAttribute('aria-disabled'), 'false');
+  // Ribbon: File menu plus tabs. Home holds the real controls; other tabs proxy them.
+  const tab = name => p.getByRole('tablist', { name: '功能區' }).getByRole('tab', { name, exact: true });
+  assert.equal(await tab('常用').getAttribute('aria-selected'), 'true');
+  for (const [n, text] of ['專案', '編輯', '資料', '來源與曲線', '圖表'].entries()) assert.equal(await p.locator('#ribbonHome .rgroup-label').nth(n).innerText(), text);
+  await tab('圖表').click();
+  assert.equal(await p.locator('#ribbonHome').isVisible(), false);
+  assert.equal(await p.locator('#addPlot').isVisible(), false);
+  await p.getByRole('tabpanel').getByRole('button', { name: '批次匯出' }).click();
+  assert.notEqual(await p.locator('#plotWorkspace > details').getAttribute('open'), null, 'Chart > Batch export opens the export options');
+  await tab('圖表').press('ArrowLeft');
+  assert.equal(await tab('資料').getAttribute('aria-selected'), 'true', 'arrow keys move between tabs');
+  await tab('資料').press('Home');
+  assert.equal(await p.locator('#addPlot').isVisible(), true);
+  await p.getByRole('button', { name: '檔案', exact: true }).click();
+  const fileMenu = p.getByRole('menu', { name: '檔案' });
+  { const r = await box(p, '.menu-popup [role=menuitem]'); assert.ok(await p.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.menu-popup'), [r.x + r.width / 2, r.y + r.height / 2]), 'File menu is painted, not clipped'); }
+  assert.equal(await fileMenu.getByRole('menuitem', { name: /重做/ }).count(), 0);
+  await fileMenu.getByRole('menuitem', { name: /另存新檔/ }).hover();
   await p.keyboard.press('Escape');
-  assert.equal(await p.getByRole('menu', { name: '編輯' }).isVisible(), false);
-  await menu('檔案').click(); await p.keyboard.press('ArrowRight');
-  assert.equal(await p.getByRole('menu', { name: '編輯' }).isVisible(), true, 'arrow keys move between menus');
-  await p.keyboard.press('Escape');
-  await menu('說明').click();
-  await p.getByRole('menuitem', { name: '鍵盤快捷鍵' }).click();
+  assert.equal(await fileMenu.isVisible(), false);
+  await tab('檢視').click();
+  await p.getByRole('tabpanel').getByRole('button', { name: '資料窗格' }).click();
+  assert.equal(await p.locator('#dataPane').isVisible(), false, 'View > Data pane proxies the pane toggle');
+  await p.getByRole('tabpanel').getByRole('button', { name: '資料窗格' }).click();
+  assert.equal(await p.locator('#dataPane').isVisible(), true);
+  await tab('說明').click();
+  await p.getByRole('tabpanel').getByRole('button', { name: '鍵盤快捷鍵' }).click();
   assert.match(await p.locator('dialog.app-dialog').innerText(), /Ctrl\+S/);
   await p.keyboard.press('Escape');
   await p.waitForFunction(() => !document.querySelector('dialog.app-dialog'));
+  await tab('常用').click();
+  // Page tabs sit at the bottom of the canvas; the left rail starts below the ribbon.
+  const ws = await box(p, '#plotWorkspace'), nav2 = await box(p, '#plotNavigation');
+  assert.ok(nav2.y + nav2.height >= ws.y + ws.height - 2, 'page tabs at the bottom');
+  assert.ok((await box(p, '.work-nav')).y >= (await box(p, '#dataTools')).y + (await box(p, '#dataTools')).height - 1, 'rail below ribbon');
   // Status bar shows file state and autosave state from the existing (authoritative) elements.
   assert.match(await p.locator('#statusFile').innerText(), /未命名專案/);
   assert.equal(await p.locator('#statusSave').innerText(), await p.locator('#autosave').innerText());
   assert.ok(await p.locator('#statusMeta').isVisible());
-  pass('menu bar: mouse, keyboard, disabled state, dialogs; status bar mirrors file/autosave state');
+  pass('ribbon: File menu, tabs, keyboard, proxies, dialogs; page tabs at bottom; status bar mirrors state');
 
   // No horizontal overflow from phone to wide desktop; narrow screens stack the inspector below the chart.
   for (const w of [320, 390, 768, 1024, 1100, 1280, 1440, 1920]) {

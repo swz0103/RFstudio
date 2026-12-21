@@ -11,6 +11,17 @@ const paths:Record<string,string>={
  panel:'M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM9 4v16',
  chart:'M4 4v16h16M7 15l4-5 3 3 5-7',
  export:'M12 3v12M7 10l5 5 5-5M4 21h16',
+ list:'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
+ trash:'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+ migrate:'M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4',
+ binary:'M6 3h9l4 4v14H6zM14 3v5h5M9 12v5M13 12h2v5h-2z',
+ json:'M9 4H7a2 2 0 0 0-2 2v4l-2 2 2 2v4a2 2 0 0 0 2 2h2M15 4h2a2 2 0 0 1 2 2v4l2 2-2 2v4a2 2 0 0 1-2 2h-2',
+ folderIn:'M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM12 10v6M9 13l3 3 3-3',
+ zip:'M6 3h12v18H6zM12 3v2M12 7v2M12 11v2M10.5 15h3v3h-3z',
+ nav:'M4 4h5v16H4zM13 6h7M13 12h7M13 18h7',
+ keyboard:'M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10',
+ info:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5h.01',
+ grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
 };
 export function icon(name:keyof typeof paths|string):SVGSVGElement{
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
