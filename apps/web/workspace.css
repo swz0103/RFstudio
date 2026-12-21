@@ -345,7 +345,7 @@ svg[tabindex="0"]:focus-visible{outline:2px solid var(--blue);outline-offset:2px
  .setup-mode{flex:1 1 145px}
  .setup-mode button{font-size:12px;padding:6px}
 }
-#rfVisioPanel:not(.show-all)>:not(.studio-ribbon,.drawing-feedback,.drawing-palette,.drawing-selection,[data-canvas]),
+#rfVisioPanel:not(.show-all)>:not(.studio-ribbon,.drawing-feedback,.drawing-palette,.drawing-selection,.drawing-context-inspector,.drawing-stage,[data-canvas]),
 #rfVisioPanel:not(.show-all) .studio-ribbon :is(select,[data-add]),#rfVisioPanel.show-all .drawing-palette{display:none}
 .drawing-palette{display:flex;flex-wrap:wrap;gap:6px;padding:10px 0 14px;border-top:1px solid var(--line)}
 .drawing-palette button{border:none;background:#f2f6fa;display:inline-flex;align-items:center;gap:7px;font-size:13px;color:#183b54}
@@ -462,4 +462,27 @@ svg[tabindex="0"]:focus-visible{outline:2px solid var(--blue);outline-offset:2px
  #workspace .guided:not(.studio-off){margin-bottom:0}
  #workspace .cal-file{padding:8px}
  #workspace .cal-tabs{margin:6px 0 9px}
+}
+
+/* Keep the contextual disclosure available only in the simplified editor. */
+#rfVisioPanel .drawing-context-inspector[hidden],#rfVisioPanel.show-all .drawing-context-inspector{display:none!important}
+#rfVisioPanel .drawing-context-inspector summary{cursor:pointer;color:var(--heading);font-size:13px;font-weight:600}
+
+/* Canvas-first contextual workspace */
+#rfVisioPanel .drawing-stage{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start;min-width:0}
+#rfVisioPanel .drawing-stage>[data-canvas]{width:100%;min-width:0;margin:0}
+#rfVisioPanel .drawing-stage-tools{width:220px;min-width:0;position:sticky;top:calc(var(--head-height) + 12px)}
+#rfVisioPanel .drawing-stage-tools[hidden],#rfVisioPanel.show-all .drawing-stage-tools{display:none!important}
+#rfVisioPanel .drawing-selection{background:#f7f9fc;border-color:var(--line);margin:0 0 8px;padding:10px}
+#rfVisioPanel .drawing-selection strong{flex-basis:100%;color:var(--ink)}
+#rfVisioPanel .drawing-context-inspector{border:1px solid var(--line);border-radius:8px;padding:10px;background:#fff}
+#rfVisioPanel .drawing-context-inspector[open]>label{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:8px;font-size:13px}
+#rfVisioPanel .drawing-context-inspector:not([open])>label{display:none}
+#rfVisioPanel .drawing-context-inspector input{width:76px;min-width:0}
+@media(max-width:760px){#rfVisioPanel .drawing-stage{grid-template-columns:minmax(0,1fr);gap:8px}#rfVisioPanel .drawing-stage-tools{position:static;width:auto}#rfVisioPanel .drawing-selection strong{flex-basis:auto}}
+
+/* Keep contextual controls within reach on narrow touch screens. */
+@media(max-width:760px){
+ #rfVisioPanel .drawing-stage>[data-canvas]{min-height:180px;max-height:34dvh}
+ #rfVisioPanel .drawing-stage-tools:not([hidden]){position:sticky;bottom:0;z-index:2;background:#fff;padding:6px 0;max-height:32dvh;overflow-y:auto;overscroll-behavior:contain}
 }
