@@ -70,13 +70,13 @@ export function initTrlResearch(access:Access):()=>void{
  const fitTolerance=number('trlFitTolerance');field('Measured standard fit max |ΔS| (explicit)',fitTolerance);const lineEstimate=document.createElement('select');lineEstimate.id='trlLineEstimate';lineEstimate.append(new Option('固定相位','phase'),new Option('量測 S21 Line / Thru（誤差盒須匹配良好）','measured-ratio'),new Option('已知近似傳播延遲','delay'));field('Line 特徵根選擇方式',lineEstimate);const lineHint=number('trlLineHint');lineHint.value='-90';field('近似 Line 傳輸相位 (°)',lineHint);const lineDelay=number('trlLineDelayPs');field('近似單程傳播延遲 (ps)',lineDelay);
  const measuredGrid=document.createElement('select');measuredGrid.id='trlMeasuredGrid';measuredGrid.append(new Option('完全相同頻率網格','exact'),new Option('校正量測涵蓋 DUT 選定原始頻點（不插值）','exact-subset'));field('瀏覽器 TRL 實測頻率網格',measuredGrid);
  const startGHz=number('trlBandStartGHz'),stopGHz=number('trlBandStopGHz');field('Optional band start (GHz)',startGHz);field('Optional band stop (GHz)',stopGHz);
- const natural=number('trlNaturalZ'),target=number('trlTargetZ');target.value='50';field('Independent natural line Z0 (Ω)',natural);field('Target Z0 (Ω)',target);
- const evidence=document.createElement('input');evidence.id='trlReferenceEvidence';evidence.maxLength=240;field('Reference evidence',evidence);
- const refAttest=document.createElement('input');refAttest.type='checkbox';refAttest.id='trlReferenceAttest';field('Confirm independently characterized constant real line reference',refAttest);
+ const natural=number('trlNaturalZ'),target=number('trlTargetZ');target.value='50';field('獨立量測線路參考阻抗 Z0 (Ω)',natural);field('目標參考阻抗 Z0 (Ω)',target);
+ const evidence=document.createElement('input');evidence.id='trlReferenceEvidence';evidence.maxLength=240;field('參考阻抗證據',evidence);
+ const refAttest=document.createElement('input');refAttest.type='checkbox';refAttest.id='trlReferenceAttest';field('確認獨立表徵的固定實數線路參考阻抗',refAttest);
  const s2p=document.createElement('button');s2p.id='trlS2p';s2p.type='button';s2p.textContent='Export corrected S2P';refFields.append(s2p);
  const verifyRef=document.createElement('select');verifyRef.id='trlVerifyReference';field('Independent characterized DUT S2P',verifyRef);
- const verifyGrid=document.createElement('select');verifyGrid.id='trlVerifyGrid';verifyGrid.append(new Option('Exact full selected grid','exact'),new Option('Exact overlap only','exact-overlap'));field('Verification grid',verifyGrid);
- const verifyTol=number('trlVerifyTolerance');field('Independent DUT max |ΔS| tolerance',verifyTol);
+ const verifyGrid=document.createElement('select');verifyGrid.id='trlVerifyGrid';verifyGrid.append(new Option('完整頻率網格','exact'),new Option('僅比較完全重疊頻點','exact-overlap'));field('驗證頻率網格',verifyGrid);
+ const verifyTol=number('trlVerifyTolerance');field('獨立 DUT 最大複數誤差 |ΔS| 容差',verifyTol);
  const planeEvidence=document.createElement('input');planeEvidence.id='trlVerifyPlaneEvidence';planeEvidence.maxLength=240;field('Matching DUT reference plane evidence',planeEvidence);
  const verify=document.createElement('button');verify.id='trlVerifyRun';verify.type='button';verify.textContent='Export independent DUT verification';const verificationView=document.createElement('section');verificationView.id='trlVerificationView';refFields.append(verify,verificationView);status.after(refFields);
  const batchSources=document.createElement('select');batchSources.id='trlBatchSources';batchSources.multiple=true;batchSources.size=4;field('批次 TRL 額外 DUT（相同頻率網格）',batchSources);
