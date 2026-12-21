@@ -54,9 +54,13 @@ console.log(JSON.stringify({exact_subset_original_DUT_points:partial.length,max_
  const batch=verifyTrlBatch([entry],line,1e-8,'exact','');
  assert.ok(batch.accepted&&!batch.physicalQualification);
  assert.equal(batch.devices[0].valid,x.length);
+ assert.equal(batch.devices[0].samples.length,x.length);
+ for(const [i,s] of batch.devices[0].samples.entries())for(let j=0;j<4;j++){assert.equal(s.values[j*5],ref.corrected[i][Math.floor(j/2)][j%2][0]);assert.equal(s.values[j*5+1],ref.corrected[i][Math.floor(j/2)][j%2][1]);assert.equal(s.values[j*5+4],s.errors[j]);}
+ assert.equal(batch.devices[0].elementStats.length,4);
  assert.equal(batch.devices[0].bands[0].peak.error,full.maxError);
  const sliced={...external,freqHz:external.freqHz.slice(2),mask:external.mask.slice(8),data:external.data.slice(16)};
  const overlap=verifyTrlBatch([{...entry,reference:sliced}],line,1e-8,'exact-overlap','');
+ assert.equal(overlap.devices[0].samples[0].values,undefined);assert.equal(overlap.devices[0].samples[1].errors,null);
  assert.equal(overlap.devices[0].verdict,'PARTIAL');assert.equal(overlap.devices[0].valid,x.length-2);
  assert.equal(verifyTrlBatch([{...entry,reference:sliced}],line,1e-8,'exact','').devices[0].verdict,'REJECTED');
  // Negative controls only: a measured standard cannot be a DUT reference.
