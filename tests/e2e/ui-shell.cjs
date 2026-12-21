@@ -146,6 +146,21 @@ const pass = n => console.log('PASS', n);
   assert.equal(await p.locator('#addPlot').isVisible(), true);
   pass('pane splitter (drag/keys/reset/persist), equal-height format pane, collapsible ribbon');
 
+  // Data pane: explorer list, property grid, foldable sections remembered across reloads.
+  await p.locator('#sourceList .source-item').first().click();
+  const grid = p.locator('#sourceDetail .prop-grid');
+  assert.match(await grid.innerText(), /原始檔[\s\S]*大小[\s\S]*SHA-256/);
+  const hashBox = await box(p, '#sourceDetail .hash-value');
+  assert.ok(hashBox.height < 20, 'hash stays on one line');
+  const fold = p.getByRole('button', { name: '收合「資料來源」' });
+  await fold.click();
+  assert.equal(await p.locator('#sourceList').isVisible(), false);
+  await p.reload(); await idle(p);
+  assert.equal(await p.locator('#sourceList').isVisible(), false, 'folded section remembered');
+  await p.getByRole('button', { name: '展開「資料來源」' }).click();
+  assert.equal(await p.locator('#sourceList').isVisible(), true);
+  pass('data pane: explorer list, property grid, foldable sections');
+
   // No horizontal overflow from phone to wide desktop; narrow screens stack the inspector below the chart.
   for (const w of [320, 390, 768, 1024, 1100, 1280, 1440, 1920]) {
     await p.setViewportSize({ width: w, height: 800 });
@@ -159,5 +174,5 @@ const pass = n => console.log('PASS', n);
 
   assert.deepEqual(errors, []);
   await b.close();
-  console.log('\n8 UI shell checks passed');
+  console.log('\n9 UI shell checks passed');
 })().catch(e => { console.error(e); process.exit(1); });

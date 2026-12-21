@@ -34,6 +34,7 @@ export function initWorkspaceShell():void {
     });
   }
   initSplitter(root,setPane);
+  initPaneSections();
 }
 
 const PANE_KEY='rf-studio-pane-width',PANE_MIN=240,PANE_MAX=640,PANE_DEFAULT=330;
@@ -68,4 +69,31 @@ function initSplitter(root:HTMLElement,setPane:(open:boolean)=>void){
     else if(e.key==='End'){e.preventDefault();apply(max())}
   });
   addEventListener('resize',()=>apply(pane.getBoundingClientRect().width||PANE_DEFAULT,false));
+}
+
+const SECTIONS_KEY='rf-studio-collapsed-sections';
+/** Data-pane sections fold like stencil headers; only the view changes, and the choice is remembered. */
+function initPaneSections(){
+  const sections:[string,HTMLElement|null,HTMLElement|null][]=[
+    ['sources',document.getElementById('sourceManager'),document.querySelector('#sourceManager > .panel-head')],
+    ['preview',document.querySelector('#previewPanel .preview-panel'),document.querySelector('#previewPanel .preview-panel > .panel-head')],
+    ['storage',document.querySelector('#previewPanel .side'),document.querySelector('#previewPanel .side > h2')],
+  ];
+  let collapsed=new Set<string>();
+  try{collapsed=new Set(JSON.parse(localStorage.getItem(SECTIONS_KEY)??'[]'))}catch{/* preference only */}
+  for(const [key,section,head] of sections){
+    if(!section||!head)continue;
+    const title=head.querySelector('h2')??head;
+    const b=document.createElement('button');b.type='button';b.className='section-toggle';
+    b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" class="ui-icon"><path d="M6 9l6 6 6-6"/></svg>';
+    const set=(c:boolean,save=true)=>{
+      section.classList.toggle('section-collapsed',c);b.setAttribute('aria-expanded',String(!c));
+      b.setAttribute('aria-label',`${c?'展開':'收合'}「${title.textContent??''}」`);
+      if(c)collapsed.add(key);else collapsed.delete(key);
+      if(save)try{localStorage.setItem(SECTIONS_KEY,JSON.stringify([...collapsed]))}catch{/* preference only */}
+    };
+    b.onclick=()=>set(!section.classList.contains('section-collapsed'));
+    head.prepend(b);head.classList.add('section-head');
+    set(collapsed.has(key),false);
+  }
 }
