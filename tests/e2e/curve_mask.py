@@ -13,12 +13,17 @@ with sync_playwright() as pw:
   modes=page.locator('#mode option').evaluate_all('(items)=>items.map(o=>[o.value,o.textContent])')
   db=next(value for value,label in modes if 'dB' in label and not any(x in label for x in ['損耗','增益','Loss','Gain']))
   page.locator('#mode').select_option(db)
+ def add_curve(card):
+  tools=card.locator('.plot-chart-tools')
+  if tools.get_attribute('open') is None:
+   tools.locator('summary').click()
+  card.get_by_role('button',name='加入曲線',exact=True).click()
  upload('signal.s1p','1 -2 0\n3 2 0\n5 -2 0\n')
  page.locator('#addPlot').click()
  chart=page.locator('.plot-card')
- chart.get_by_role('button',name='加入曲線').click()
- upload('lower.s1p','1 -1 0\n5 -1 0\n');chart.get_by_role('button',name='加入曲線').click()
- upload('upper.s1p','1 1 0\n5 1 0\n');chart.get_by_role('button',name='加入曲線').click()
+ add_curve(chart)
+ upload('lower.s1p','1 -1 0\n5 -1 0\n');add_curve(chart)
+ upload('upper.s1p','1 1 0\n5 1 0\n');add_curve(chart)
  ops=chart.locator('details').filter(has=page.locator('summary',has_text='數據操作與匯出'))
  ops.locator('summary').click()
  ops.get_by_label('曲線 A').select_option(index=0)
@@ -91,7 +96,7 @@ with sync_playwright() as pw:
  page.locator('#mode').select_option('phase-unwrapped')
  page.locator('#addPlot').click()
  new_chart=page.locator('.plot-card').last
- new_chart.get_by_role('button',name='加入曲線').click()
+ add_curve(new_chart)
  new_ops=new_chart.locator('details').filter(has=page.locator('summary',has_text='數據操作與匯出'))
  new_ops.locator('summary').click()
  fit=new_ops.locator('fieldset').filter(has=page.locator('legend',has_text='電氣延遲／線性相位擬合'))
@@ -107,7 +112,7 @@ with sync_playwright() as pw:
  page.locator('#file').set_input_files(str(root/'tests/fixtures/public-skrf-trl/line.s2p'))
  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
  page.locator('#projectionVersion').select_option('2');page.locator('#param').select_option('1,0');page.locator('#mode').select_option('phase-unwrapped')
- new_chart.get_by_role('button',name='加入曲線').click()
+ add_curve(new_chart)
  if new_ops.get_attribute('open') is None:new_ops.locator('summary').click()
  new_ops.get_by_label('曲線 A').select_option(index=0);new_ops.get_by_label('曲線 B').select_option(index=1)
  match=new_ops.locator('fieldset').filter(has=page.locator('legend',has_text='雙曲線相位匹配規格'))
@@ -138,7 +143,7 @@ with sync_playwright() as pw:
 
  # Actual measured S21 dB, frequency-weighted mean linear power.
  page.locator('#mode').select_option('db');page.locator('#addPlot').click()
- power_chart=page.locator('.plot-card').last;power_chart.get_by_role('button',name='加入曲線').click()
+ power_chart=page.locator('.plot-card').last;add_curve(power_chart)
  power_ops=power_chart.locator('details').filter(has=page.locator('summary',has_text='數據操作與匯出'));power_ops.locator('summary').click()
  power=power_ops.locator('fieldset').filter(has=page.locator('legend',has_text='頻帶平均傳輸功率'))
  power.get_by_label('功率平均起點 GHz').fill('80');power.get_by_label('功率平均終點 GHz').fill('100')
