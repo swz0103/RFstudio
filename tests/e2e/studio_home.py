@@ -77,6 +77,27 @@ with sync_playwright() as pw:
   page.locator('.drawing-tools').click()
   assert page.locator('[data-png]').is_visible()
   page.locator('.drawing-tools').click()
+  # Select a real imported connection, then open its routing tools from
+  # the compact inspector without changing selection.
+  import json
+  fixture={'version':1,'shapes':[dict(id='a',kind='source',x=20,y=40,width=80,height=60,label='A'),dict(id='b',kind='load',x=240,y=40,width=80,height=60,label='B')],'connectors':[{'id':'ab','from':{'shapeId':'a','portId':'out'},'to':{'shapeId':'b','portId':'in'},'bends':[]}]}
+  panel=page.locator('#rfVisioPanel')
+  panel.locator('input[type="file"][accept=".rfdiagram"]:not([data-pageimportfile])').set_input_files(dict(name='context.rfdiagram',mimeType='application/json',buffer=json.dumps(fixture).encode()))
+  page.locator('.drawing-tools').click()
+  wire=panel.locator('[data-wirepick]')
+  page.wait_for_function("document.querySelector('[data-wirepick] option[value=ab]')")
+  wire.select_option('ab')
+  page.locator('.drawing-tools').click()
+  assert quick.is_visible()
+  capture('wire-context')
+  quick.get_by_role('button',name='路徑與折點工具',exact=True).click()
+  assert wire.is_visible() and wire.input_value()=='ab'
+  assert panel.locator('[data-png]').is_visible()
+  page.locator('.drawing-tools').click()
+  assert quick.is_visible()
+  quick.get_by_role('button',name='取消選取',exact=True).click()
+  assert not quick.is_visible()
+
   page.locator('a[href="#dataTools"]').first.click()
   page.locator('.start-tasks button').first.click()
   page.wait_for_function("document.querySelector('#chart svg') && !document.querySelector('#dataTools').inert")
