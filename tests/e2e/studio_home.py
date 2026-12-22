@@ -102,6 +102,17 @@ with sync_playwright() as pw:
   page.locator('.drawing-tools').click()
   assert quick.is_visible()
   capture('wire-context')
+  quick.get_by_text('折點編輯',exact=True).click()
+  bend=quick.get_by_role('textbox',name='快速折點座標')
+  bend.fill('140,70\n180,70')
+  quick.get_by_role('button',name='套用折點',exact=True).click()
+  assert panel.locator('[data-bends]').input_value()=='140,70\n180,70'
+  assert not panel.locator('[data-png]').is_visible()
+  quick.get_by_text('折點編輯',exact=True).click()
+  capture('context-bends')
+  quick.get_by_role('button',name='自動路徑',exact=True).click()
+  assert panel.locator('[data-bends]').input_value()==''
+
   quick.get_by_role('button',name='路徑與折點工具',exact=True).click()
   assert wire.is_visible() and wire.input_value()=='ab'
   assert panel.locator('[data-png]').is_visible()
