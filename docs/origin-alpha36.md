@@ -51,7 +51,8 @@ templates gain no fields.
   - legend → opens 圖表屬性與註解 and focuses `圖例位置` (the existing "double-click resets a dragged
     legend" behaviour is kept);
   - a curve (within 10 px of a data point) → expands that curve's 「樣式」 fold (`曲線樣式`) and focuses it.
-  The opened control briefly flashes (`.format-flash`).
+  The format pane scrolls so the opened group sits under its sticky header (tabs), and the opened control
+  briefly flashes (`.format-flash`).
 
 ## Files
 
@@ -67,7 +68,7 @@ templates gain no fields.
 - `tests/origin.test.cjs` (11 tests): ticks, labels, template validation and template files, classic render
   hash, scientific render (frame/ticks/direction/grid/log labels/legend/titles), axis-title validation,
   palette, style library, binary project round-trip incl. old plots and rejection of invalid fields.
-- `tests/e2e/origin-plot.py` (registered in `run_regression.py`, now 32 suites).
+- `tests/e2e/origin-plot.py` (registered in `run_regression.py`, now 33 suites).
 
 ## Not done / limitations
 

@@ -70,17 +70,27 @@ export function attachOriginInteraction(chart:HTMLElement,plot:Plot,curves:Curve
 }
 
 /** Opens the format controls for a target inside a plot card. Returns the element that received focus. */
+/** Scrolls the format pane so `group` (and `focus`, if given) sit just below the pane's sticky header. */
+function reveal(group:HTMLElement,focus:HTMLElement=group){
+ const pane=group.closest<HTMLElement>('.plot-inspector');if(!pane){focus.scrollIntoView({block:'nearest'});return}
+ let header=0;for(const h of Array.from(pane.querySelectorAll<HTMLElement>(':scope > h4, :scope > .insp-tabs')))if(getComputedStyle(h).position==='sticky')header+=h.offsetHeight;
+ const box=pane.getBoundingClientRect(),g=group.getBoundingClientRect(),f=focus.getBoundingClientRect();
+ let top=pane.scrollTop+g.top-box.top-header-6;
+ // Keep the focused control visible when the group is taller than the pane.
+ if(f.bottom-g.top>pane.clientHeight-header-12)top=pane.scrollTop+f.top-box.top-header-24;
+ pane.scrollTop=Math.max(0,top);
+}
 export function openFormatTarget(card:HTMLElement,plotId:string,target:FormatTarget):HTMLElement|null{
  const flash=(n:HTMLElement)=>{n.classList.add('format-flash');setTimeout(()=>n.classList.remove('format-flash'),1200)};
  if(target.kind==='curve'){
   const id='fold-'+('trace:'+plotId+':'+target.traceId).replace(/[^\w-]/g,'_');
   const button=card.querySelector<HTMLButtonElement>(`button[aria-controls="${CSS.escape(id)}"]`);if(!button)return null;
   if(button.getAttribute('aria-expanded')!=='true')button.click();
-  const li=button.closest('li');if(li){li.scrollIntoView({block:'nearest'});flash(li)}button.focus({preventScroll:true});return button;
+  const li=button.closest('li');if(li){reveal(li);flash(li)}button.focus({preventScroll:true});return button;
  }
  const details=Array.from(card.querySelectorAll<HTMLDetailsElement>('details')).find(d=>d.querySelector(':scope>summary')?.textContent==='圖表屬性與註解');if(!details)return null;
  details.open=true;
  const label=target.kind==='legend'?'圖例位置':target.axis==='x'?'X 軸標題':target.axis==='left'?'左 Y 軸標題':'右 Y 軸標題';
  const control=details.querySelector<HTMLElement>(`[aria-label="${label}"]`);if(!control)return null;
- const row=(control.closest('.plot-controls') as HTMLElement|null)??control;row.scrollIntoView({block:'nearest'});flash(row);control.focus({preventScroll:true});return control;
+ const row=(control.closest('.plot-controls') as HTMLElement|null)??control;reveal(details,row);flash(row);control.focus({preventScroll:true});return control;
 }

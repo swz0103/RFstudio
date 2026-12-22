@@ -32,15 +32,16 @@ with sync_playwright() as pw:
     print('PASS: data reader shows nearest point with crosshair; SVG and export unchanged',flush=True)
     # Double-click shortcuts
     def focused():return p.evaluate("document.activeElement?.getAttribute('aria-label')")
+    def in_pane():return p.evaluate("(()=>{const a=document.activeElement,pane=a.closest('.plot-inspector');if(!pane)return false;const r=a.getBoundingClientRect(),q=pane.getBoundingClientRect();return r.top>=q.top&&r.bottom<=q.bottom})()")
     def details_open():return c.locator('details:has(> summary:text-is("圖表屬性與註解"))').evaluate('d=>d.open')
-    x,y=client(450,470);p.mouse.dblclick(x,y);p.wait_for_function("document.activeElement?.getAttribute('aria-label')==='X 軸標題'");assert details_open()
+    x,y=client(450,470);p.mouse.dblclick(x,y);p.wait_for_function("document.activeElement?.getAttribute('aria-label')==='X 軸標題'");assert details_open() and in_pane()
     c.locator('details:has(> summary:text-is("圖表屬性與註解")) > summary').click();assert not details_open()
     x,y=client(40,250);p.mouse.dblclick(x,y);p.wait_for_function("document.activeElement?.getAttribute('aria-label')==='左 Y 軸標題'");assert details_open()
-    x,y=client(900-22-lw/2-10,62);p.mouse.dblclick(x,y);p.wait_for_function("document.activeElement?.getAttribute('aria-label')==='圖例位置'")
+    x,y=client(900-22-lw/2-10,62);p.mouse.dblclick(x,y);p.wait_for_function("document.activeElement?.getAttribute('aria-label')==='圖例位置'");assert in_pane()
     folds=c.get_by_role('button',name='曲線樣式');assert folds.first.get_attribute('aria-expanded')=='false'
     x,y=client(450,250);p.mouse.move(x,y);dot=c.locator('.data-reader .reader-dot');p.wait_for_timeout(100);bb=dot.bounding_box();p.mouse.dblclick(bb['x']+bb['width']/2,bb['y']+bb['height']/2)
     p.wait_for_function("[...document.querySelectorAll('.plot-card:last-child [aria-label=\"曲線樣式\"]')].some(b=>b.getAttribute('aria-expanded')==='true')")
-    assert focused()=='曲線樣式'
+    assert focused()=='曲線樣式' and in_pane()
     print('PASS: double-click axis / legend / curve opens the matching format controls',flush=True)
     # Axis titles, tick settings, frame
     c.get_by_label('X 軸標題').fill('Frequency (GHz)');c.get_by_label('左 Y 軸標題').fill('Gain (dB)');c.get_by_role('button',name='套用設定').click()

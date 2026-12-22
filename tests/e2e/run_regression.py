@@ -7,4 +7,4 @@ for name in ('alpha04_content','alpha05','alpha06','alpha07','alpha08','alpha09'
 for name in ('alpha30','storage-persistence','workspace-persistence','local-file','ui-shell','desktop-shell'):
     print(f'=== {name} ===',flush=True)
     subprocess.run(['node',str(Path(__file__).with_name(name+'.cjs'))],check=True,timeout=180)
-print('ALL THIRTY-TWO SUITES PASSED',flush=True)
+print('ALL THIRTY-THREE SUITES PASSED',flush=True)
