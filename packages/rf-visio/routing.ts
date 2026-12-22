@@ -260,7 +260,15 @@ export function previewLocalRoute(d:Drawing,first:string,second:string,clearance
    const oldLength=routeMetrics(d,id).length,newLength=routeMetrics(drawing,id).length;
    if(Number.isFinite(maxGrowth)&&newLength>oldLength*(1+maxGrowth/100)+1e-8)continue;
    const after=wireConflicts(drawing);
-   if(after>=(best?.after??before)||locateWireConflicts(drawing).some(pair))continue;
+   if(after>=before||locateWireConflicts(drawing).some(pair))continue;
+   if(best){
+    const candidate=routeMetrics(drawing,id),previous=routeMetrics(best.drawing,best.wireId);
+    const previousDelta=previous.length-routeMetrics(d,best.wireId).length;
+    const delta=candidate.length-oldLength;
+    const bendDelta=candidate.bends-routeMetrics(d,id).bends;
+    const previousBendDelta=previous.bends-routeMetrics(d,best.wireId).bends;
+    if(after>best.after||(after===best.after&&(delta>previousDelta+1e-8||(Math.abs(delta-previousDelta)<=1e-8&&bendDelta>=previousBendDelta))))continue;
+   }
    best={drawing,wireId:id,before,after};
   }catch{continue;}
  }

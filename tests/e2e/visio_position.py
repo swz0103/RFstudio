@@ -287,6 +287,13 @@ with sync_playwright() as pw:
  assert final_multi['connectors'][1::2]==start_multi['connectors'][1::2]
  panel.locator('#visioInspectWires').click();assert panel.locator('#visioConflictList').is_disabled()
  panel.locator('[data-undo]').click();assert save()==start_multi
+ panel.locator('[data-redo]').click();assert save()==final_multi
+ panel.locator('[data-undo]').click();assert save()==start_multi
+ panel.locator('#visioPairScan').click()
+ panel.get_by_label('最大路徑增長百分比').fill('100000')
+ panel.locator('[data-conflict-pair]').evaluate_all('(els)=>els.forEach(e=>{if(!e.checked)e.click()})')
+ panel.locator('#visioPairPreview').click();assert save()==start_multi
+ panel.locator('#visioPairApply').click();assert save()==final_multi
  open_flow(final_multi);assert save()==final_multi
  for fmt in ['svg','png']:
   with page.expect_download() as dl:panel.locator('[data-'+fmt+']').click()

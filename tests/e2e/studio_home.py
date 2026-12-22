@@ -52,9 +52,27 @@ with sync_playwright() as pw:
   assert page.locator('[data-angle]').input_value()=='90'
   page.locator('[data-undo]').click()
   assert page.locator('[data-angle]').input_value()=='0'
+  inspector=page.locator('.drawing-context-inspector')
+  assert inspector.is_visible() and not inspector.locator('[data-context-prop="opacity"]').is_visible()
+  assert inspector.locator('[data-context-prop="strokeWidth"]').count()==0
+  inspector.locator('summary').click()
+  opacity=inspector.locator('[data-context-prop="opacity"]')
+  assert opacity.is_visible()
+  opacity.fill('0.5');opacity.press('Tab')
+  assert page.locator('[data-prop="opacity"]').input_value()=='0.5'
+  page.locator('[data-undo]').click()
+  assert opacity.input_value()=='1'
+  if name=='mobile':
+   stage=page.locator('.drawing-stage-tools')
+   assert stage.evaluate("e=>getComputedStyle(e).position")=='sticky'
+   assert page.locator('[data-canvas]').bounding_box()['height'] <= h*0.35
+   stage.scroll_into_view_if_needed()
+  capture('drawing-context')
+  inspector.locator('summary').click()
+  assert not opacity.is_visible()
   capture('drawing')
   quick.get_by_role('button',name='取消選取',exact=True).click()
-  assert not quick.is_visible()
+  assert not quick.is_visible() and not inspector.is_visible()
   capture('drawing-cleared')
   page.locator('.drawing-tools').click()
   assert page.locator('[data-png]').is_visible()
