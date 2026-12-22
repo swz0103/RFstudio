@@ -192,11 +192,14 @@ with sync_playwright() as pw:
   assert advanced.get_by_label('圖表名稱').is_visible()
   advanced.locator('summary').click()
   assert not advanced.get_by_label('圖表名稱').is_visible()
+  single=card.locator('.plot-canvas > div > svg').first
+  assert single.evaluate('s=>s.viewBox.baseVal.width')==(480 if name=='mobile' else 900)
   capture('plot-context-complete')
   # Two curves on independent Y ranges, using the real curve and axis controls.
   card.locator('.plot-chart-tools summary').click()
   card.get_by_role('button',name='加入曲線',exact=True).click()
   chart=card.locator('.plot-canvas > div > svg').first
+  assert chart.evaluate('s=>s.viewBox.baseVal.width')==(480 if name=='mobile' else 900)
   g=chart.locator('[data-plot-curve="1"]').first.locator('path[stroke]').first
   g.scroll_into_view_if_needed()
   # The second curve may overlap the first, so select it from the legend.

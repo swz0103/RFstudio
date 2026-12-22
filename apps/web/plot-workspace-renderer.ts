@@ -97,7 +97,7 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
         const shown=curves.filter(c=>!c.hidden);
         const compact=matchMedia('(max-width:600px)').matches && p.kind==='xy' &&
             p.aspectRatio===undefined && !p.inset && !p.insets?.length &&
-            plotView!==undefined && shown.length===2 && shown.some(c=>c.axis==='right') && shown.some(c=>c.axis!=='right') && ['bottom','none'].includes((p.settings??defaults()).legend);
+            plotView!==undefined && shown.length>0 && ['bottom','none'].includes((p.settings??defaults()).legend);
         chart.innerHTML = renderPlot(p, curves, true, compact);
         layout.chart.append(chart);
         attachLegend(chart, p, edit, () => actions.available());
