@@ -1325,3 +1325,43 @@ html[data-theme=dark] .dg-page-tab[aria-selected=true]{background:var(--pane)!im
 html[data-theme=dark] .dg-stencil-top{background:var(--pane)}
 /* Phones: five rail entries share the top strip as icons only (names stay in aria-label/title) */
 @media(max-width:600px){.work-nav a,.nav-compact .work-nav a{min-width:0;overflow:hidden;flex:1 1 0;justify-content:center}.work-nav a span,.nav-compact .work-nav a span{display:none}.work-nav a svg{width:20px;height:20px}}
+
+/* ===== Calibration schematic as a PCB (calibration lane, Alpha 0.36) =====
+   Top view of an RF cal substrate: solder mask, ENIG copper, stitching vias, edge SMA, silkscreen. */
+.cal-diagram>.cal-svg.cal-pcb{max-width:1120px;padding:6px 8px;max-height:calc(100dvh - 170px)}
+.cal-pcb{font-family:inherit;shape-rendering:geometricPrecision;text-rendering:geometricPrecision}
+.cal-pcb .pcb-gap{fill:none;stroke:#0a3a24;stroke-linecap:round;stroke-linejoin:round;opacity:.9}
+.cal-pcb .pcb-trace{fill:none;stroke:#ddb65a;stroke-linecap:round;stroke-linejoin:round}
+.cal-pcb .pcb-spec{fill:none;stroke:#fff6d6;stroke-width:1.1;stroke-linecap:round;stroke-linejoin:round;opacity:.6}
+.cal-pcb .pcb-pad-gap{fill:#0a3a24;opacity:.9}
+.cal-pcb .pcb-fringe{fill:#f6d98a;opacity:.14}
+.cal-pcb .pcb-silk{fill:#f4f6ef;font-weight:600;letter-spacing:.06em}
+.cal-pcb .pcb-silk.dim{fill-opacity:.62;font-weight:500}
+.cal-pcb .pcb-silk.pcb-label{font-weight:700;letter-spacing:.08em}
+.cal-pcb .pcb-silk.pcb-title{font-weight:700;letter-spacing:.14em;fill-opacity:.85}
+.cal-pcb .pcb-silk-line{stroke:#f4f6ef;stroke-opacity:.3;stroke-dasharray:2 4;stroke-width:1}
+.cal-pcb .pcb-silk-box{fill:none;stroke:#f4f6ef;stroke-opacity:.45;stroke-dasharray:5 4;stroke-width:1}
+.cal-pcb .pcb-mark{font-size:5.4px;font-weight:600;fill:#d3d7dc;letter-spacing:.04em}
+.cal-pcb .pcb-chiptext{font-size:8px;font-weight:700;fill:#c3c8cf;letter-spacing:.12em}.cal-pcb .pcb-chiptext.sm{font-size:5.6px;font-weight:600;fill:#9aa1ab}
+.cal-pcb .pcb-cable path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.cal-pcb .vna-key{fill:#dde1e6;stroke:#b7bdc5;stroke-width:.7}.cal-pcb .vna-key.sm{fill:#e8ebee}
+.cal-pcb .vna-label{font-size:8px;font-weight:700;fill:#4b525c;letter-spacing:.14em}
+.cal-pcb .vna-hud{font-size:7px;font-weight:600;fill:#9fb8d6;letter-spacing:.02em}.cal-pcb .vna-hud.y{fill:#ffd24d}
+.cal-pcb .vna-brand{font-size:11px;font-weight:800;fill:#1f2a37;letter-spacing:.24em}
+.cal-pcb .vna-sub{font-size:6.2px;font-weight:600;fill:#7a828d;letter-spacing:.08em}
+.cal-pcb .vna-led{filter:drop-shadow(0 0 2.5px #3ddc84)}
+.cal-pcb .cal-plane .cal-plane-glow{stroke:#5aa7ff;stroke-width:7;stroke-opacity:.16;fill:none;stroke-dasharray:none}
+.cal-pcb .cal-plane .cal-plane-line{stroke:#8cc6ff;stroke-width:1.6;stroke-dasharray:7 5;fill:none}
+.cal-pcb .cal-plane-tag rect{fill:#1f5fa8;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.25))}
+.cal-pcb .cal-plane-tag text{font-size:10.5px;font-weight:700;fill:#fff;letter-spacing:.04em}
+.cal-pcb .cal-std{cursor:pointer}
+.cal-pcb .cal-hit{fill:transparent}
+.cal-pcb .cal-hl{fill:none;stroke:none;transition:fill .15s,stroke .15s}
+.cal-pcb .cal-std:hover .cal-hl,.cal-pcb .cal-std.active .cal-hl{fill:rgba(111,176,255,.10);stroke:#6fb0ff;stroke-width:1.8;filter:url(#calGlow)}
+.cal-pcb .cal-std.faded .cal-art{opacity:.45}
+.cal-pcb .cal-std.faded:hover .cal-art,.cal-pcb .cal-std.faded.active .cal-art{opacity:.85}
+.cal-pcb .cal-badge circle{fill:#2e9d5b;stroke:#fff;stroke-width:2.2;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
+.cal-pcb .cal-badge path{fill:none;stroke:#fff;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+.cal-pcb .cal-std-name{font-size:13px;font-weight:700;fill:#1f2328}
+.cal-pcb .cal-bracket{fill:none;stroke:#8a939e;stroke-width:1.2}
+.cal-pcb .cal-eq{font-family:Cambria,"Times New Roman",serif;font-style:italic;font-size:13px;fill:#454b54}
