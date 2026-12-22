@@ -66,6 +66,13 @@ export function drawingSelection(panel:HTMLElement){
      bar.append(button(name,()=>click(key)));
    }else bar.append(button('複製',()=>click('duplicate')),button('左轉90°',()=>click('rotateleft')),button('右轉90°',()=>click('rotateright')));
   }
+  // Open the existing full editor without clearing the selected connection.
+  // Routing, bend and lock commands retain their original validation/history.
+  if(wire.value)bar.append(button('路徑與折點工具',()=>{
+   const toggle=panel.querySelector<HTMLButtonElement>('.drawing-tools');
+   if(!panel.classList.contains('show-all'))toggle?.click();
+   wire.scrollIntoView({block:'nearest'});wire.focus({preventScroll:true});
+  }));
   bar.append(button('取消選取',()=>click('clear')));
   bar.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();click('clear');}};
  };
