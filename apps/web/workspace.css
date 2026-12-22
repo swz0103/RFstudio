@@ -1324,5 +1324,5 @@ html[data-theme=dark] .dg-page-tab[aria-selected=true]{background:var(--pane)!im
 .dg-stencil-top{position:sticky;top:0;z-index:2;background:#f7f8fa;padding-bottom:1px}
 .dg-stencil-top>.dg-pane-head{border-bottom:0}
 html[data-theme=dark] .dg-stencil-top{background:var(--pane)}
-/* Phones: four rail entries share the top strip */
-@media(max-width:600px){.work-nav a,.nav-compact .work-nav a{min-width:0;overflow:hidden}.work-nav a span{min-width:0;overflow:hidden;text-overflow:ellipsis}}
+/* Phones: five rail entries share the top strip as icons only (names stay in aria-label/title) */
+@media(max-width:600px){.work-nav a,.nav-compact .work-nav a{min-width:0;overflow:hidden;flex:1 1 0;justify-content:center}.work-nav a span,.nav-compact .work-nav a span{display:none}.work-nav a svg{width:20px;height:20px}}

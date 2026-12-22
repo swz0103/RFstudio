@@ -5,8 +5,9 @@ from playwright.sync_api import sync_playwright
 import functools,http.server,re,threading
 root=Path(__file__).resolve().parents[2]
 release=root/'release'
-handler=functools.partial(http.server.SimpleHTTPRequestHandler,directory=str(release))
-handler.log_message=lambda *a:None
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self,*a):pass
+handler=functools.partial(Quiet,directory=str(release))
 server=http.server.ThreadingHTTPServer(('127.0.0.1',0),handler);threading.Thread(target=server.serve_forever,daemon=True).start()
 url=f'http://127.0.0.1:{server.server_address[1]}/RF_Studio_R2_M1_preview.html'
 def num(s):return [float(v) for v in re.findall(r'-?\d+(?:\.\d+)?',s)]
@@ -111,7 +112,13 @@ with sync_playwright() as pw:
     assert p.locator('#diagramSvg .dg-content').inner_html()==snapshot
     # Leaving the page restores the chart workspace.
     p.click('.work-nav a[href="#plotWorkspace"]');assert not sec.is_visible() and p.locator('#plotWorkspace').is_visible()
-    print('PASS: autosave restore and page switching',flush=True)
+    vis=lambda:[p.locator(x).is_visible() for x in ['#diagramWorkspace','#calibrationPage','#plotWorkspace']]
+    nav=lambda h:p.click(f'.work-nav a[href="#{h}"]')
+    nav('diagramWorkspace');assert vis()==[True,False,False];nav('calibrationPage');assert vis()==[False,True,False]
+    nav('diagramWorkspace');assert vis()==[True,False,False]
+    p.get_by_role('tab',name='常用').click();p.click('#addPlot');assert vis()==[False,False,True]
+    assert p.locator('.work-nav a[href="#plotWorkspace"]').get_attribute('aria-current')=='location'
+    print('PASS: autosave restore and page switching (charts, calibration, Home commands)',flush=True)
     assert not errors,errors
     browser.close()
 server.shutdown()
