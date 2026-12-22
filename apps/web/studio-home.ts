@@ -98,7 +98,24 @@ export function initStudioHome(root:HTMLElement){
    const symbol=icon('draw');symbol.firstElementChild!.setAttribute('d',glyphs[o.value]);b.prepend(symbol);palette.append(b);
   }else other.append(b);
  }
- palette.append(button('其他元件',()=>more.showModal()));ribbon.after(palette);
+ palette.append(button('其他元件',()=>more.showModal()));
+ const libraryToggle=button('元件庫',()=>{
+  palette.hidden=!palette.hidden;
+  libraryToggle.setAttribute('aria-expanded',String(!palette.hidden));
+ });
+ libraryToggle.className='drawing-library-toggle';
+ palette.id='drawingSymbolLibrary';
+ libraryToggle.setAttribute('aria-controls',palette.id);
+ palette.hidden=true;
+ libraryToggle.setAttribute('aria-expanded','false');
+ ribbon.append(libraryToggle);ribbon.after(palette);
+ // Keep the canvas clear after inserting a symbol on a narrow screen.
+ palette.addEventListener('click',e=>{
+  if(matchMedia('(max-width:760px)').matches&&(e.target as Element).closest('[data-symbol]')){
+   palette.hidden=true;libraryToggle.setAttribute('aria-expanded','false');
+  }
+ });
+
  // Put the preview before the source inspector on both phone and desktop.
  get('sourceManager').before(get('previewPanel'));
  const caption=intro.querySelector('h2')!;
