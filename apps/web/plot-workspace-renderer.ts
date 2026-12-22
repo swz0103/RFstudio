@@ -92,10 +92,16 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
         const layout = plotInspector(card, plotView !== undefined);
         const curves = resolvePlot(p);
         const chart = document.createElement('div');
-        chart.innerHTML = renderPlot(p, curves, true);
+        // Display-only compact geometry for a bounded Cartesian case. Publication
+        // exports, custom ratios, insets and RF circular plots keep their original geometry.
+        const shown=curves.filter(c=>!c.hidden);
+        const compact=matchMedia('(max-width:600px)').matches && p.kind==='xy' &&
+            p.aspectRatio===undefined && !p.inset && !p.insets?.length &&
+            plotView!==undefined && shown.length===2 && shown.some(c=>c.axis==='right') && shown.some(c=>c.axis!=='right') && ['bottom','none'].includes((p.settings??defaults()).legend);
+        chart.innerHTML = renderPlot(p, curves, true, compact);
         layout.chart.append(chart);
         attachLegend(chart, p, edit, () => actions.available());
-        const vp = viewportControls(chart, p, curves, cfg => { edit({ settings: cfg }); }, e => { actions.report(String(e)); });
+        const vp = viewportControls(chart, p, curves, cfg => { edit({ settings: cfg }); }, e => { actions.report(String(e)); }, compact);
         if (vp)
             layout.chart.append(vp);
         const axisPanel=settingsPanel(p, next => { if (edit({ settings: next }))

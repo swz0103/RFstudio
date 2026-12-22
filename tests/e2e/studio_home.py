@@ -181,9 +181,51 @@ with sync_playwright() as pw:
   inspector=card.locator('.plot-inspector')
   assert 'plot-single' in (card.get_attribute('class') or '').split(), name
   cb,ib=canvas.bounding_box(),inspector.bounding_box()
-  assert cb and ib and ib['y'] >= cb['y']+cb['height']-1, (name,cb,ib)
-  assert abs(cb['width']-ib['width']) <= 2, (name,cb,ib)
+  assert cb and ib, (name,cb,ib)
+  if name=='desktop':
+   assert ib['x'] >= cb['x']+cb['width']-1 and abs(ib['y']-cb['y']) < 15, (name,cb,ib)
+  else:
+   assert ib['y'] >= cb['y']+cb['height']-1 and abs(cb['width']-ib['width']) <= 2, (name,cb,ib)
+  advanced=inspector.locator('details').filter(has=page.locator('summary',has_text='名稱與匯出')).first
+  assert not advanced.evaluate('e=>e.open'), name
+  advanced.locator('summary').click()
+  assert advanced.get_by_label('圖表名稱').is_visible()
+  advanced.locator('summary').click()
+  assert not advanced.get_by_label('圖表名稱').is_visible()
   capture('plot-context-complete')
+  # Two curves on independent Y ranges, using the real curve and axis controls.
+  card.locator('.plot-chart-tools summary').click()
+  card.get_by_role('button',name='加入曲線',exact=True).click()
+  chart=card.locator('.plot-canvas > div > svg').first
+  g=chart.locator('[data-plot-curve="1"]').first.locator('path[stroke]').first
+  g.scroll_into_view_if_needed()
+  # The second curve may overlap the first, so select it from the legend.
+  curves=card.locator('.plot-inspector > details').filter(has=page.locator('summary',has_text='曲線設定')).first
+  curves.locator(':scope > summary').click()
+  manage=curves.locator('details').first
+  manage.locator('summary').click()
+  manage.locator('button').nth(1).click()
+  card.locator('select[aria-label="Y 軸位置"]:visible').select_option('right')
+  chart=card.locator('.plot-canvas > div > svg').first
+  expected=480 if name=='mobile' else 900
+  assert chart.evaluate('s=>s.viewBox.baseVal.width')==expected
+  assert chart.locator('[data-plot-edit="right"]').count()==(4 if name=='mobile' else 6)
+  if name=='mobile':
+   # Resize within the compact breakpoint and hit the second trace via the new CTM.
+   page.set_viewport_size(dict(width=360,height=844))
+  sample=chart.locator('[data-plot-curve="1"] path[stroke]').first
+  sample.scroll_into_view_if_needed()
+  hit=sample.evaluate("""path=>{
+   const matrix=path.getScreenCTM(),len=path.getTotalLength();
+   for(let i=1;i<40;i++){
+    const p=path.getPointAtLength(len*i/40).matrixTransform(matrix);
+    if(document.elementFromPoint(p.x,p.y)?.closest('[data-plot-curve]')===path.closest('[data-plot-curve]'))return {x:p.x,y:p.y};
+   }throw Error('No visible right-axis trace hit');
+  }""")
+  (page.touchscreen.tap if name=='mobile' else page.mouse.click)(hit['x'],hit['y'])
+  assert card.locator('.trace-selection').is_visible()
+  card.get_by_role('button',name='完成',exact=True).click()
+  capture('plot-dual-y')
   page.close()
  browser.close()
  assert not issues,issues

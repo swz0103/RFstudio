@@ -479,6 +479,8 @@ refreshNetworkAnalysis=initNetworkAnalysis({sources:()=>workspace.sources,active
 }});
 initRfVisio();initWorkspaceShell();
 renderPlots();
+// Rebuild the mounted display if crossing the compact chart breakpoint.
+matchMedia('(max-width:600px)').addEventListener('change',()=>{if(!transaction.busy)renderPlots()});
 
 
 

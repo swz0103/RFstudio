@@ -464,12 +464,20 @@ svg[tabindex="0"]:focus-visible{outline:2px solid var(--blue);outline-offset:2px
  #workspace .cal-tabs{margin:6px 0 9px}
 }
 
-/* Keep the plot full width; advanced controls remain below it on every viewport. */
-#workspace .plot-card.plot-single{grid-template-columns:minmax(0,1fr)}
-#workspace .plot-single>.plot-canvas{grid-column:1/-1;min-width:0}
-#workspace .plot-single>.plot-inspector{grid-column:1/-1;position:static;max-height:none;overflow:visible;margin-top:0}
-#workspace .plot-single>.plot-inspector>details:not([open]){padding-block:4px}
+/* Single-plot editor: canvas and a compact, Excel-style property rail. */
+#workspace .plot-single>.plot-chart-tools,#workspace .plot-single>.trace-selection{grid-column:1/-1}
+#workspace .plot-single>.plot-inspector{min-width:0;background:transparent;border:0;border-radius:0;padding:0 0 0 10px;border-left:1px solid var(--line)}
+#workspace .plot-single>.plot-inspector>details{background:transparent;border:0;border-bottom:1px solid var(--line-soft);border-radius:0;padding:6px 0;margin:0}
 #workspace .plot-single>.plot-inspector>details>summary{cursor:pointer}
+@media(min-width:1180px){
+ #workspace .plot-card.plot-single{grid-template-columns:minmax(0,1fr) minmax(260px,310px)}
+ #workspace .plot-single>.plot-canvas{grid-column:1;min-width:0}
+ #workspace .plot-single>.plot-inspector{grid-column:2;min-width:0;align-self:start}
+ #workspace .plot-single.quick-style>.plot-canvas{grid-column:1/-1}
+}
+@media(max-width:1179px){
+ #workspace .plot-single>.plot-inspector{position:static;max-height:none;overflow:visible;border-left:0;border-top:1px solid var(--line);padding:8px 0 0;margin-top:8px}
+}
 
 /* Mobile plot editing: retain every action in one horizontally scrollable row. */
 @media(max-width:600px){
