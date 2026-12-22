@@ -45,7 +45,7 @@ function jump(inspector:HTMLElement,key:string){
 function setActive(inspector:HTMLElement,key:string){for(const b of Array.from(inspector.querySelectorAll<HTMLButtonElement>(':scope > .insp-tabs > button')))b.setAttribute('aria-pressed',String(b.dataset.cat===key))}
 function spy(inspector:HTMLElement){
   if(inspector.dataset.jump){setActive(inspector,inspector.dataset.jump);return}
-  const top=inspector.scrollTop+headerHeight(inspector)+8;let key='series';
+  const top=inspector.scrollTop+headerHeight(inspector)+Math.min(120,inspector.clientHeight*.3);let key='series';
   for(const h of Array.from(inspector.querySelectorAll<HTMLElement>(':scope > .insp-cat')))if(h.offsetTop<=top)key=h.dataset.cat!;
   if(inspector.scrollTop+inspector.clientHeight>=inspector.scrollHeight-2){const all=inspector.querySelectorAll<HTMLElement>(':scope > .insp-cat');const last=all[all.length-1];if(last&&last.offsetTop>top-inspector.clientHeight)key=last.dataset.cat!}
   setActive(inspector,key);
@@ -67,7 +67,12 @@ export function formRows(root:HTMLElement){
 /** After a render: lay out rows and put each format pane back where the user left it. */
 export function restoreInspectors(root:HTMLElement){
   for(const inspector of Array.from(root.querySelectorAll<HTMLElement>('.plot-inspector'))){
-    formRows(inspector);const top=scrollByPlot.get(inspector.dataset.plot??'');
+    formRows(inspector);accordion(inspector);const top=scrollByPlot.get(inspector.dataset.plot??'');
     if(top!==undefined)inspector.scrollTop=top;spy(inspector);
   }
+}
+/** One advanced group open at a time keeps the pane short. */
+function accordion(inspector:HTMLElement){
+  const groups=Array.from(inspector.querySelectorAll<HTMLDetailsElement>(':scope > details'));
+  for(const d of groups)d.addEventListener('toggle',()=>{if(d.open)for(const other of groups)if(other!==d&&other.open)other.open=false});
 }

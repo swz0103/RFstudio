@@ -994,3 +994,28 @@ html[data-theme=dark] .plot-inspector input:not([type=checkbox]):not([type=color
 html[data-theme=dark] .plot-inspector input:not([type=checkbox]):not([type=color]):not([type=file]):focus,html[data-theme=dark] .plot-inspector select:focus{background-color:rgba(255,255,255,.12)!important}
 html[data-theme=dark] .plot-inspector button:not(.fold-toggle):not(.insp-tab):not(.trace-remove){background:rgba(120,160,220,.16)!important;color:#cfe0f5!important}
 html[data-theme=dark] .plot-inspector>.insp-cat,html[data-theme=dark] .plot-inspector .insp-tabs{border-color:rgba(255,255,255,.08)}
+/* Typeface (Alpha 0.36): Inter (SIL OFL, embedded, Latin + digits) with the best system CJK face */
+@font-face{font-family:"RF Inter";font-style:normal;font-weight:100 900;font-display:swap;src:url(data:font/woff2;base64,__FONT_INTER__) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root{--font-ui:"RF Inter","PingFang TC","Noto Sans TC","Noto Sans CJK TC","Microsoft JhengHei UI","Microsoft JhengHei",system-ui,sans-serif}
+body,button,input,select,textarea{font-family:var(--font-ui);font-feature-settings:"cv11","ss01","tnum";letter-spacing:.005em}
+body{font-size:13px}
+.plot-inspector .flabel,.plot-inspector .inspector-section>h4{letter-spacing:.01em}
+/* Shorter format pane: small settings pair up two per line, tighter rhythm */
+.plot-inspector .plot-controls.form-rows{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px;row-gap:4px}
+.plot-inspector .form-rows>.frow{grid-column:1/-1}
+.plot-inspector .form-rows>.frow:has(>.fvalue>input[type=color]:only-child),.plot-inspector .form-rows>.frow:has(>.fvalue>input[type=checkbox]:only-child),.plot-inspector .form-rows>.frow:has(>.fvalue>input[type=number]:only-child){grid-column:auto;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.plot-inspector .form-rows>.frow:has(>.fvalue>input[type=number]:only-child) input{width:64px;flex:0 0 64px}
+.plot-inspector .form-rows>.frow:has(>.fvalue>input[type=color]:only-child)>.fvalue,.plot-inspector .form-rows>.frow:has(>.fvalue>input[type=checkbox]:only-child)>.fvalue{justify-content:flex-end}
+.plot-inspector .form-rows>.frow-free{grid-column:1/-1}
+.plot-inspector>details>summary,.plot-inspector .inspector-fold>.fold-toggle{padding:6px 2px}
+.plot-inspector>details[open]{padding-bottom:6px}
+.plot-inspector .inspector-section{padding:4px 0 6px}
+.plot-inspector>.insp-cat{margin-top:12px;padding-top:8px}
+.plot-inspector .inspector-section>h4{margin-bottom:5px}
+.plot-inspector .plot-controls{margin:3px 0}
+.plot-inspector input:not([type=checkbox]):not([type=color]):not([type=file]),.plot-inspector select,.plot-inspector button:not(.fold-toggle):not(.insp-tab):not(.trace-remove){min-height:24px}
+.plot-inspector input[aria-label="圖表名稱"]{flex:1 1 0!important;min-width:60px}
+.plot-inspector .fvalue:has(>select+input+input){grid-template-columns:62px minmax(0,1fr) minmax(0,1fr);gap:4px}
+.plot-inspector input::placeholder{font-size:11.5px;color:#9aa3ae}
+.plot-inspector .frow{grid-template-columns:64px minmax(0,1fr)}
+.plot-inspector .frow-free,.plot-inspector details>.plot-controls:not(.form-rows),.plot-inspector details>div:not(.plot-controls){padding-left:72px}
