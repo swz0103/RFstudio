@@ -41,6 +41,7 @@ import {initRibbon} from './ribbon';
 import {attachOriginInteraction,openFormatTarget} from './origin-interaction';
 import {originPlotSettings,nextTraceColor} from '../../packages/model/origin-style';
 import {initCalibrationPage} from './calibration-page';
+import {initDiagramPage} from './diagram-page';
 import {initInspectorResize} from './inspector-resize';
 import {decorate} from './icons';import {initContextMenu} from './context-menu';import {initTheme} from './theme';import {statusToast} from './status-toast';
 type Parsed=ParsedSource;let workerFallback=false;
@@ -97,10 +98,10 @@ async function load(name:string,bytes:ArrayBuffer){await loadBatch([{name,size:b
 
 $<HTMLInputElement>('file').onchange=e=>{const input=e.target as HTMLInputElement,files=Array.from(input.files??[]);input.value='';return workspaceTask(()=>loadBatch(files))};select.onchange=draw;mode.onchange=draw;$('xcol').onchange=draw;$('current').onchange=()=>{const s=workspace.sources.find(s=>s.id===$<HTMLSelectElement>('current').value);if(s){activate(s);refreshSourceManager()}};$('demo').onclick=()=>workspaceTask(()=>load('示範.s2p',new TextEncoder().encode('# RI GHz S R 75\n1 .1 0 .8 0 .02 0 .2 0\n2 .05 0 .6 0 .02 0 .3 0\n3 .2 0 .4 0 .01 0 .1 0').buffer));$('export').onclick=()=>{const el=$('chart').querySelector('svg');if(el)download(new Blob([el.outerHTML],{type:'image/svg+xml'}),'rf-chart.svg')};
 $('saved').onclick=()=>workspaceTask(async()=>{try{const sel=$<HTMLSelectElement>('savedList');sel.replaceChildren();for(const s of await listSources())option(sel,s.id,s.name);status.textContent='已讀取清單'}catch(e){status.textContent=String(e)}});$('restore').onclick=()=>workspaceTask(async()=>{try{const s=await readSource($<HTMLSelectElement>('savedList').value);if(!s)throw Error('來源不存在或完整性錯誤');await load(s.name,s.bytes)}catch(e){status.textContent=String(e)}});
-$('saveProject').onclick=()=>workspaceTask(async()=>{try{const view=active?{sourceId:active,param:select.value,mode:table?tableMode():mode.value}:null;for(const p of workspace.plots)validateMarkers(p,resolvePlot(p));const archive=await packJsonProject([...workspace.sources],workspace.plots,view,plotView,overviewColumns);download(archive,'RF_Studio.rfproject');status.textContent='已匯出 JSON 專案'}catch(e){status.textContent='專案匯出失敗：'+String(e)}});
-$('saveBinary').onclick=()=>workspaceTask(async()=>{const b=$<HTMLButtonElement>('saveBinary');if(b.disabled)return;b.disabled=true;try{const view=active?{sourceId:active,param:select.value,mode:table?tableMode():mode.value}:null;for(const p of workspace.plots)validateMarkers(p,resolvePlot(p));const archive=await packBinary([...workspace.sources],workspace.plots,view,plotView,overviewColumns);download(archive,'RF_Studio.rfproject');status.textContent='已匯出二進位專案'}catch(e){status.textContent='專案匯出失敗：'+String(e)}finally{b.disabled=false}});
+$('saveProject').onclick=()=>workspaceTask(async()=>{try{const view=active?{sourceId:active,param:select.value,mode:table?tableMode():mode.value}:null;for(const p of workspace.plots)validateMarkers(p,resolvePlot(p));const archive=await packJsonProject([...workspace.sources],workspace.plots,view,plotView,overviewColumns,diagramPage.getDiagrams());download(archive,'RF_Studio.rfproject');status.textContent='已匯出 JSON 專案'}catch(e){status.textContent='專案匯出失敗：'+String(e)}});
+$('saveBinary').onclick=()=>workspaceTask(async()=>{const b=$<HTMLButtonElement>('saveBinary');if(b.disabled)return;b.disabled=true;try{const view=active?{sourceId:active,param:select.value,mode:table?tableMode():mode.value}:null;for(const p of workspace.plots)validateMarkers(p,resolvePlot(p));const archive=await packBinary([...workspace.sources],workspace.plots,view,plotView,overviewColumns,diagramPage.getDiagrams());download(archive,'RF_Studio.rfproject');status.textContent='已匯出二進位專案'}catch(e){status.textContent='專案匯出失敗：'+String(e)}finally{b.disabled=false}});
 /** Validate everything against the incoming sources first; only then replace the workspace. */
-async function applyProject(a:RestoredWorkspace){for(const s of a.sources)await parseAsync(s);if(a.view){const s=a.sources.find(s=>s.id===a.view!.sourceId)!;validateSelection(a.view,parsed(s),'xy')}for(const p of a.plots){const curves=resolvePlot(p,a.sources);validateMarkers(p,curves);renderPlot(p,curves)}workspace.reset(a.sources,a.plots);sourceManager.resetSelection();plotView=a.plotView;overviewColumns=a.overviewColumns??1;clearViewportTools();clearActiveSource();renderPlots(false);if(a.view){activate(workspace.sources.find(s=>s.id===a.view!.sourceId)!);select.value=a.view.param;if(table){const {sheet,x}=tableChoice(a.view.mode);$<HTMLSelectElement>('sheet').value=String(sheet);selectSheet(sheet);$<HTMLSelectElement>('xcol').value=String(x);select.value=a.view.param}else mode.value=a.view.mode;draw()}refresh();}
+async function applyProject(a:RestoredWorkspace){for(const s of a.sources)await parseAsync(s);if(a.view){const s=a.sources.find(s=>s.id===a.view!.sourceId)!;validateSelection(a.view,parsed(s),'xy')}for(const p of a.plots){const curves=resolvePlot(p,a.sources);validateMarkers(p,curves);renderPlot(p,curves)}diagramPage.load(a.diagrams);workspace.reset(a.sources,a.plots);sourceManager.resetSelection();plotView=a.plotView;overviewColumns=a.overviewColumns??1;clearViewportTools();clearActiveSource();renderPlots(false);if(a.view){activate(workspace.sources.find(s=>s.id===a.view!.sourceId)!);select.value=a.view.param;if(table){const {sheet,x}=tableChoice(a.view.mode);$<HTMLSelectElement>('sheet').value=String(sheet);selectSheet(sheet);$<HTMLSelectElement>('xcol').value=String(x);select.value=a.view.param}else mode.value=a.view.mode;draw()}refresh();}
 $<HTMLInputElement>('project').onchange=e=>{const input=e.target as HTMLInputElement,f=input.files?.[0];input.value='';if(!f)return;return workspaceTask(async()=>{try{await applyProject(await unpackProject(f));linkFile(undefined,f.name);status.textContent='專案完整性驗證通過，已載入'}catch(e){status.textContent='專案載入失敗：'+String(e)}});};
 $<HTMLInputElement>('legacy').onchange=e=>{
  const input=e.target as HTMLInputElement,f=input.files?.[0];input.value='';if(!f)return;
@@ -137,6 +138,7 @@ $('addPlot').onclick=()=>{const p:Plot={id:uid(),title:'圖表 '+(workspace.plot
 
 function attachLegend(chart:HTMLElement,p:Plot){const svg=chart.querySelector('svg'),g=chart.querySelector<SVGGElement>('[data-legend]');if(!svg||!g)return;g.style.cursor='move';g.style.touchAction='none';g.onpointerdown=e=>{e.preventDefault();const matrix=svg.getScreenCTM()?.inverse();if(!matrix)return;const start=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix);const tr=g.transform.baseVal.getItem(0).matrix;const x0=tr.e,y0=tr.f;const W=svg.viewBox.baseVal.width-Number(g.dataset.lw),H=svg.viewBox.baseVal.height-Number(g.dataset.lh);g.setPointerCapture(e.pointerId);g.onpointermove=v=>{const q=new DOMPoint(v.clientX,v.clientY).matrixTransform(matrix);const x=Math.max(0,Math.min(W,x0+q.x-start.x)),y=Math.max(0,Math.min(H,y0+q.y-start.y));g.setAttribute('transform',`translate(${x} ${y})`);p.settings??=defaults();p.settings.legendPosition={x:W?x/W:0,y:H?y/H:0}};g.onpointerup=g.onpointercancel=()=>{g.onpointermove=null;workspace.commit();pruneCache();syncHistory();refreshSourceManager()}};g.ondblclick=()=>{if(p.settings)delete p.settings.legendPosition;renderPlots()}}
 
+const diagramPage=initDiagramPage({onChange:()=>{try{refreshDirty()}catch{}scheduleAutosave()},status:m=>{status.textContent=m}});
 function syncHistory(){try{refreshDirty()}catch{}scheduleAutosave();($<HTMLButtonElement>('undoPlot')).disabled=!workspace.canUndo;($<HTMLButtonElement>('redoPlot')).disabled=!workspace.canRedo}
 function moveHistory(direction:'undo'|'redo'){if(transaction.busy||!(direction==='undo'?workspace.canUndo:workspace.canRedo))return;workspace[direction]();try{reconcileActive();renderPlots(false);refreshAfterSourceChange();status.textContent=direction==='undo'?'已復原工作區操作':'已重做工作區操作'}catch(e){workspace[direction==='undo'?'redo':'undo']();reconcileActive();renderPlots(false);refreshAfterSourceChange();status.textContent=String(e)}}
 $('undoPlot').onclick=()=>moveHistory('undo');
@@ -162,7 +164,7 @@ $('batchExport').onclick=()=>workspaceTask(async()=>{const button=$<HTMLButtonEl
 // Local project file state. `savedSignature` is the manifest the linked file holds:
 // undefined = no file yet; UNKNOWN = file linked but its exact content is not known here.
 function currentView(sources:readonly Source[]){return active&&sources.some(s=>s.id===active)?{sourceId:active,param:select.value,mode:table?tableMode():mode.value}:null}
-function currentManifest(sources:readonly Source[]){try{return snapshotManifest(sources,workspace.plots,currentView(sources),plotView,overviewColumns)}catch{return snapshotManifest(sources,workspace.plots,null,plotView,overviewColumns)}}
+function currentManifest(sources:readonly Source[]){try{return snapshotManifest(sources,workspace.plots,currentView(sources),plotView,overviewColumns,diagramPage.getDiagrams())}catch{return snapshotManifest(sources,workspace.plots,null,plotView,overviewColumns,diagramPage.getDiagrams())}}
 function updateFileState(){
  const name=fileName??'未命名專案';
  $('fileState').textContent=`${fileHandle||fileName?'檔案：':''}${name}${dirty?' ● 尚未儲存':''}`;
@@ -172,7 +174,7 @@ function updateFileState(){
 }
 /** Recompute whether the workspace differs from the linked file; returns the manifest it compared. */
 function refreshDirty(){
- const manifest=currentManifest([...workspace.sources]),empty=!workspace.sources.length&&!workspace.plots.length;
+ const manifest=currentManifest([...workspace.sources]),empty=!workspace.sources.length&&!workspace.plots.length&&diagramPage.isBlank();
  dirty=savedSignature===undefined?!empty:JSON.stringify(manifest)!==savedSignature;
  updateFileState();return manifest;
 }
@@ -200,7 +202,7 @@ addEventListener('beforeunload',e=>{try{refreshDirty()}catch{}if(dirty){e.preven
 $('clearAutosave').onclick=()=>workspaceTask(async()=>{clearTimeout(autosaveTimer);autosaveTimer=undefined;try{await autosaveRun;await clearWorkspaceSnapshot();autosaveReady=false;autosaveLabel.textContent='已清除自動保存的工作區；下次變更時重新開始保存';status.textContent='已清除自動保存的工作區（原始檔清單與硬碟上的專案檔不受影響）'}catch(e){status.textContent='清除自動保存失敗：'+String(e)}finally{setTimeout(()=>{autosaveReady=true},0)}});
 
 // Open / Save / Save As on local files. Pickers run first, directly in the user gesture.
-async function projectBlob(){for(const p of workspace.plots)validateMarkers(p,resolvePlot(p));return packBinary([...workspace.sources],workspace.plots,currentView(workspace.sources),plotView,overviewColumns)}
+async function projectBlob(){for(const p of workspace.plots)validateMarkers(p,resolvePlot(p));return packBinary([...workspace.sources],workspace.plots,currentView(workspace.sources),plotView,overviewColumns,diagramPage.getDiagrams())}
 const suggestedName=()=>fileName&&/\.rfproject$/i.test(fileName)?fileName:'RF_Studio.rfproject';
 async function saveToFile(saveAs:boolean){
  if(transaction.busy)return;
@@ -250,7 +252,7 @@ addEventListener('keydown',e=>{
  * the untouched startup state, never over work the user has already started.
  */
 async function restoreLastWorkspace(){
- const pristine=()=>!workspace.sources.length&&!workspace.plots.length&&!workspace.canUndo&&!workspace.canRedo;
+ const pristine=()=>!workspace.sources.length&&!workspace.plots.length&&!workspace.canUndo&&!workspace.canRedo&&diagramPage.isBlank();
  let stored:Awaited<ReturnType<typeof readWorkspaceSnapshot>>;
  try{stored=await readWorkspaceSnapshot()}catch(e){autosaveLabel.textContent='此環境無法使用瀏覽器儲存，請匯出專案備份';return}
  if(!stored){autosaveLabel.textContent='工作區會自動保存在此瀏覽器';return}
@@ -283,4 +285,4 @@ decorate({file:'import',demo:'demo',openFile:'open',saveFile:'save',saveFileAs:'
  new MutationObserver(mark).observe($('plots'),{childList:true,subtree:true});mark()}
 initInspectorResize();
 renderPlots(false);
-void restoreLastWorkspace().finally(()=>{autosaveReady=true;updateFileState();if(!workspace.sources.length&&!workspace.plots.length)return;scheduleAutosave()});
+void restoreLastWorkspace().finally(()=>{autosaveReady=true;updateFileState();if(!workspace.sources.length&&!workspace.plots.length&&diagramPage.isBlank())return;scheduleAutosave()});
