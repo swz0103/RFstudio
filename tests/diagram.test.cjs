@@ -172,3 +172,11 @@ test('project: binary, JSON and autosave snapshot round-trip diagrams exactly; o
  await a.rejects(restoreSnapshot({...JSON.parse(JSON.stringify(manifest)),diagrams:[{bad:1}]},()=>undefined),/向量圖格式錯誤/);
  await a.rejects(packBinary([],[],null,undefined,undefined,[{...sample(),shapes:[{}]}]),/向量圖格式錯誤/);
 });
+test('render: schematic labels move beside the symbol when a lead leaves from the bottom',()=>{
+ const d=sample(),mix=d.shapes[1];
+ const under=R.labelBox(mix,d);a.equal(under.side,false);a.ok(under.y>=G.bounds(mix).y+G.bounds(mix).h);
+ const lo=M.createShape(d,'oscillator',400,450);d.shapes.push(lo);d.connectors.push(M.createConnector(d,{shape:lo.id,point:0},{shape:mix.id,point:2}));
+ const side=R.labelBox(mix,d);a.equal(side.side,true);a.ok(side.x>=G.bounds(mix).x+G.bounds(mix).w);
+ a.match(R.diagramSvg(d),/text-anchor="start"/);
+ a.equal(R.labelBox(d.shapes[0]).below,true);a.equal(R.labelBox(M.createShape(d,'rect',0,0)).below,false);
+});

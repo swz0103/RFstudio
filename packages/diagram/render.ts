@@ -1,29 +1,35 @@
 /** SVG markup for a diagram: used both by the editor canvas and by SVG/PNG export. */
 import {SHAPES} from './shapes';
 import type {Diagram,DiagramShape,DiagramConnector} from './model';
-import {bounds,center,connectorPath,midpoint,type Point} from './geometry';
+import {anchors,bounds,center,connectorPath,midpoint,type Point} from './geometry';
 
 export const FONT='Segoe UI, Microsoft JhengHei, PingFang TC, Noto Sans CJK TC, sans-serif';
 export const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const n=(v:number)=>Number(v.toFixed(2));
 
-function textBlock(text:string,x:number,y:number,size:number,color:string,anchorTop:boolean){
+function textBlock(text:string,x:number,y:number,size:number,color:string,anchorTop:boolean,align:'middle'|'start'='middle'){
  if(!text)return '';
  const lines=text.split('\n'),lh=size*1.25,start=anchorTop?y+size*.95:y-(lines.length-1)*lh/2+size*.35;
- return `<text x="${n(x)}" y="${n(start)}" font-family="${FONT}" font-size="${size}" fill="${color}" text-anchor="middle">`+
+ return `<text x="${n(x)}" y="${n(start)}" font-family="${FONT}" font-size="${size}" fill="${color}" text-anchor="${align}">`+
   lines.map((l,i)=>`<tspan x="${n(x)}" dy="${i?n(lh):0}">${esc(l)||' '}</tspan>`).join('')+'</text>';
 }
-/** Where a shape's label is drawn (page coordinates). Labels stay upright when the shape rotates. */
-export function labelBox(s:DiagramShape):{x:number;y:number;w:number;h:number;below:boolean}{
+/** Where a shape's label is drawn (page coordinates). Labels stay upright when the shape rotates.
+ * Schematic symbols put the label under the symbol; when a connector leaves from the bottom, the
+ * label moves to the right of that lead so the two never overlap. */
+export function labelBox(s:DiagramShape,d?:Diagram):{x:number;y:number;w:number;h:number;below:boolean;side:boolean}{
  const b=bounds(s),below=SHAPES[s.type].text==='below';
- return below?{x:b.x-30,y:b.y+b.h+3,w:b.w+60,h:Math.max(s.fontSize*1.5,(s.text.split('\n').length)*s.fontSize*1.25+4),below}:{...b,below};
+ if(!below)return {...b,below,side:false};
+ const h=Math.max(s.fontSize*1.5,(s.text.split('\n').length)*s.fontSize*1.25+4);
+ const down=anchors(s).map((a,i)=>a.dir==='down'?i:-1).filter(i=>i>=0);
+ const side=!!d&&down.length>0&&d.connectors.some(c=>(c.from.shape===s.id&&down.includes(c.from.point))||(c.to.shape===s.id&&down.includes(c.to.point)));
+ return side?{x:b.x+b.w+4,y:b.y+b.h-h+2,w:Math.max(60,b.w),h,below,side}:{x:b.x-30,y:b.y+b.h+3,w:b.w+60,h,below,side};
 }
-export function shapeSvg(s:DiagramShape){
+export function shapeSvg(s:DiagramShape,d?:Diagram){
  const c=center(s),def=SHAPES[s.type];
  const body=def.draw(s.w,s.h,{fill:s.fill,stroke:s.stroke,strokeWidth:s.strokeWidth});
  const rot=s.rotation?` rotate(${s.rotation} ${n(s.w/2)} ${n(s.h/2)})`:'';
- const l=labelBox(s);
- const label=l.below?textBlock(s.text,c.x,l.y,s.fontSize,s.textColor,true):textBlock(s.text,c.x,c.y,s.fontSize,s.textColor,false);
+ const l=labelBox(s,d);
+ const label=l.side?textBlock(s.text,l.x,l.y,s.fontSize,s.textColor,true,'start'):l.below?textBlock(s.text,c.x,l.y,s.fontSize,s.textColor,true):textBlock(s.text,c.x,c.y,s.fontSize,s.textColor,false);
  return `<g data-shape="${esc(s.id)}" data-type="${s.type}"><g transform="translate(${n(s.x)} ${n(s.y)})${rot}">${body}</g>${label}</g>`;
 }
 function arrowHead(tip:Point,from:Point,size:number,color:string){
@@ -51,7 +57,7 @@ export function connectorSvg(d:Diagram,c:DiagramConnector){
 }
 /** Shapes in z-order, connectors on top (as in Visio, connectors stay visible over shapes). */
 export function contentSvg(d:Diagram){
- return d.shapes.map(shapeSvg).join('')+d.connectors.map(c=>connectorSvg(d,c)).join('');
+ return d.shapes.map(s=>shapeSvg(s,d)).join('')+d.connectors.map(c=>connectorSvg(d,c)).join('');
 }
 /** Stand-alone SVG document of the page (white background, page-sized, no grid). */
 export function diagramSvg(d:Diagram){

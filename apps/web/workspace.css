@@ -1174,3 +1174,153 @@ html[data-theme=dark] .cal-actions button:disabled{background:rgba(255,255,255,.
 /* Phones: the rail is a row of four links; let them share the width instead of overflowing */
 @media(max-width:600px){.work-nav a,.nav-compact .work-nav a{min-width:0;flex:1 1 0}.work-nav a span{min-width:0;overflow:hidden;text-overflow:ellipsis}}
 @media(max-width:420px){.work-nav a span{display:none}.work-nav a svg{width:19px;height:19px}}
+/* ===== Vector diagram page (向量圖, Alpha 0.36 diagram lane) =====
+   Visio-style: shapes stencil | gray canvas with rulers, white page and grid | format pane; page tabs + zoom at the bottom. */
+#diagramWorkspace{display:none}
+main#workspace.diagram-mode #diagramWorkspace{display:grid}
+main#workspace.diagram-mode .data-pane,main#workspace.diagram-mode .pane-splitter,main#workspace.diagram-mode #plotWorkspace{display:none!important}
+.diagram-workspace{--dg-accent:var(--accent,#1f5fa8);grid-template-rows:auto minmax(0,1fr) auto;min-height:0;height:min(78vh,760px);background:#fff;border-top:1px solid var(--edge);color:var(--ink);font-size:12.5px;overflow:hidden}
+@media(min-width:1100px){main#workspace.diagram-mode #diagramWorkspace{grid-row:2;grid-column:1/-1;height:auto}}
+.diagram-workspace:focus{outline:none}
+/* Toolbar */
+.dg-toolbar{display:flex;align-items:center;gap:2px;flex-wrap:wrap;padding:3px 8px;background:var(--chrome);border-bottom:1px solid var(--edge)}
+.dg-tgroup{display:flex;align-items:center;gap:1px;padding:0 6px;border-right:1px solid var(--edge)}
+.dg-tgroup:last-child{border-right:0}
+.dg-tool{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 5px;border:1px solid transparent!important;border-radius:4px;background:transparent!important;color:var(--ink-2)}
+.dg-tool:hover:not(:disabled){background:var(--hover,#eef3fa)!important;border-color:var(--hover-edge,#c9d9ee)!important}
+.dg-tool:disabled{opacity:.38}
+.dg-tool[aria-pressed=true]{background:var(--accent-soft,#e8f0fa)!important;border-color:var(--accent-line,#9fbde3)!important;color:var(--accent-ink,#163f6e)}
+.dg-tool-labeled{display:inline-flex;gap:5px;padding:0 9px 0 6px}
+.dg-glyph{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.dg-toolbar .dg-tool .dg-glyph{color:var(--dg-accent)}
+.dg-align{height:26px;margin-left:4px;font-size:12px;padding:0 4px}
+/* Body */
+.dg-body{display:grid;grid-template-columns:212px minmax(0,1fr) 250px;min-height:0}
+.dg-pane-head{display:flex;align-items:baseline;gap:8px;padding:9px 12px 7px;border-bottom:1px solid var(--edge-soft)}
+.dg-pane-head h2{margin:0;font-size:13px;font-weight:600;color:var(--ink)}
+.dg-pane-sub{color:var(--muted);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Stencil */
+.dg-stencil{background:#f7f8fa;border-right:1px solid var(--edge);overflow:auto;min-height:0}
+.dg-search-wrap{display:flex;align-items:center;gap:6px;margin:8px 10px;padding:0 8px;background:#fff;border:1px solid #d0d4da;border-radius:4px;color:var(--muted)}
+.dg-search-wrap:focus-within{border-color:var(--dg-accent)}
+.dg-search-wrap .dg-glyph{width:14px;height:14px}
+.dg-search-wrap input.dg-search{flex:1;min-width:0;border:0!important;background:transparent;height:26px;padding:0;outline:none;font:inherit}
+.dg-stencil-head{display:flex;align-items:center;gap:6px;width:100%;min-height:28px;padding:0 10px;border:0!important;border-top:1px solid var(--edge-soft)!important;border-radius:0!important;background:#eef0f3!important;font-weight:600;font-size:12px;color:var(--ink-2);text-align:left}
+.dg-stencil-head .dg-glyph{width:13px;height:13px;transition:transform .12s}
+.dg-stencil-head[aria-expanded=false] .dg-glyph{transform:rotate(-90deg)}
+.dg-stencil-list{display:grid;grid-template-columns:1fr 1fr;gap:2px;padding:6px}
+.dg-stencil-list[hidden]{display:none}
+.dg-stencil-item{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px 5px;border:1px solid transparent!important;border-radius:4px;background:transparent!important;font-size:11.5px;color:var(--ink-2);cursor:grab;touch-action:none;user-select:none}
+.dg-stencil-item:hover{background:#fff!important;border-color:var(--edge)!important;box-shadow:var(--elev-1)}
+.dg-stencil-item:active{cursor:grabbing}
+.dg-stencil-item[hidden]{display:none}
+.dg-stencil-item svg{display:block}
+.dg-drag-ghost{position:fixed;z-index:1000;pointer-events:none;transform:translate(-50%,-50%);opacity:.75;filter:drop-shadow(0 2px 4px rgba(0,0,0,.25))}
+.dg-dragging,.dg-dragging *{cursor:copy!important}
+/* Canvas + rulers */
+.dg-canvas-wrap{display:grid;grid-template-columns:18px minmax(0,1fr);grid-template-rows:18px minmax(0,1fr);min-height:0;min-width:0;background:#d6d9de}
+.dg-ruler{background:#f4f5f7;overflow:hidden;color:#6b7280}
+.dg-ruler-h{border-bottom:1px solid #c9cdd3}
+.dg-ruler-v{border-right:1px solid #c9cdd3}
+.dg-ruler-corner{background:#eceef1;border-right:1px solid #c9cdd3;border-bottom:1px solid #c9cdd3}
+.dg-ruler svg{display:block}
+.dg-ruler path{stroke:#9aa1ab;stroke-width:1;fill:none}
+.dg-ruler text{font:9px "Segoe UI",sans-serif;fill:#6b7280}
+.dg-ruler-mark{fill:#cfe0f5}
+.dg-scroller{position:relative;overflow:auto;min-height:0;outline:none;background:#d6d9de}
+.dg-scroller:focus-visible{box-shadow:inset 0 0 0 1px var(--accent-line,#9fbde3)}
+.dg-scroller.dg-drop-target{background:#d0d8e3}
+.dg-scroller.dg-panning,.dg-scroller.dg-panning svg{cursor:grab!important}
+.dg-svg{display:block;touch-action:none;user-select:none}
+.dg-page{fill:#fff;stroke:#b9bec6;stroke-width:1;vector-effect:non-scaling-stroke}
+.dg-page-shadow{fill:rgba(16,24,40,.16)}
+.dg-grid-minor{stroke:#eef1f5;stroke-width:1;vector-effect:non-scaling-stroke}
+.dg-grid-major{stroke:#dfe4eb;stroke-width:1;vector-effect:non-scaling-stroke}
+.dg-grid{pointer-events:none}
+.dg-grid[hidden]{display:none}
+.dg-svg.dg-grid-dense .dg-grid-minor{stroke:none}
+.dg-scroller[data-tool=text] .dg-svg{cursor:text!important}
+/* Selection & editing overlay */
+.dg-overlay *{vector-effect:non-scaling-stroke}
+.dg-sel-box{fill:none;stroke:var(--dg-accent);stroke-width:1;stroke-dasharray:4 3;pointer-events:none}
+.dg-sel-group{fill:none;stroke:var(--dg-accent);stroke-width:1;pointer-events:none}
+.dg-handle{fill:#fff;stroke:var(--dg-accent);stroke-width:1.2}
+.dg-sel-connector{fill:none;stroke:var(--dg-accent);stroke-opacity:.35;stroke-width:5;pointer-events:none}
+.dg-glue{fill:#3aa757;stroke:#fff;stroke-width:1;pointer-events:none}
+.dg-anchor{cursor:crosshair}
+.dg-anchor-hit{fill:transparent;stroke:none}
+.dg-anchor-x{stroke:#1f6fd1;stroke-width:1.6;fill:none}
+.dg-anchor:hover .dg-anchor-hit{fill:rgba(31,111,209,.15)}
+.dg-marquee{fill:rgba(31,95,168,.08);stroke:var(--dg-accent);stroke-width:1;stroke-dasharray:4 3;pointer-events:none}
+.dg-connect-preview{fill:none;stroke:#1f6fd1;stroke-width:1.5;stroke-dasharray:5 3;pointer-events:none}
+.dg-connect-target{fill:rgba(58,167,87,.25);stroke:#3aa757;stroke-width:1.5;pointer-events:none}
+.dg-text-editor{position:absolute;z-index:3;margin:0;padding:2px 4px;border:1px solid var(--dg-accent)!important;border-radius:2px;background:rgba(255,255,255,.96);box-shadow:0 2px 8px rgba(16,24,40,.18);text-align:center;resize:none;font-family:"Segoe UI","Microsoft JhengHei",sans-serif;line-height:1.25;color:var(--ink);outline:none}
+/* Format pane: frameless Excel-style task pane (label | value rows, soft-filled fields, no boxes) */
+.dg-format{background:#fbfcfd;border-left:1px solid var(--edge);overflow:auto;min-height:0;padding:0 14px 14px}
+.dg-format>.dg-pane-head{margin:0 -14px;padding:11px 14px 8px;border-bottom:0;position:sticky;top:0;background:inherit;z-index:1}
+.dg-pane-section{padding:8px 0 6px;border-top:1px solid #edf0f4}
+.dg-pane-head+.dg-pane-section{border-top:0}
+.dg-pane-section h3{margin:4px 0 6px;font-size:12.5px;font-weight:700;color:var(--ink)}
+.dg-field{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:center;gap:8px;margin:5px 0;font-size:12px;color:var(--ink-2)}
+.dg-format input:not([type=checkbox]):not([type=color]),.dg-format select,.dg-format textarea{width:100%;min-width:0;min-height:26px;padding:0 8px;font:inherit;color:var(--ink);box-sizing:border-box;border:1px solid transparent!important;background-color:#f1f4f8!important;border-radius:5px!important;box-shadow:none!important}
+.dg-format textarea{min-height:46px;padding:5px 8px;resize:vertical;line-height:1.35}
+.dg-format input:not([type=checkbox]):not([type=color]):hover,.dg-format select:hover,.dg-format textarea:hover{background-color:#e9eef4!important}
+.dg-format input:not([type=checkbox]):not([type=color]):focus,.dg-format select:focus,.dg-format textarea:focus{background-color:#fff!important;border-color:var(--accent)!important;box-shadow:0 0 0 3px rgba(43,95,146,.14)!important;outline:none}
+.dg-format input[type=color]{justify-self:start;border:0!important;width:22px;height:22px;padding:0;border-radius:50%!important;background:none!important;box-shadow:0 0 0 1px rgba(0,0,0,.14)!important;overflow:hidden}
+.dg-format input[type=color]::-webkit-color-swatch-wrapper{padding:0}.dg-format input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
+.dg-format input[type=checkbox]{justify-self:start;margin:0}
+.dg-grid2{display:grid;grid-template-columns:1fr 1fr;column-gap:10px}
+.dg-grid2 .dg-field{grid-template-columns:16px minmax(0,1fr);gap:6px}
+.dg-align-row{display:flex;flex-wrap:wrap;gap:2px}
+.dg-format button.dg-danger{border:0!important;background:#fdf0ef!important;color:#b42318!important;border-radius:5px!important;min-height:26px;padding:3px 12px}
+.dg-format button.dg-danger:hover:not(:disabled){background:#fbe0de!important}
+.dg-format button.dg-danger:disabled{opacity:.45}
+.dg-hint{margin:14px 0 0;color:var(--muted);font-size:11.5px;line-height:1.55}
+/* Footer: page tabs + zoom */
+.dg-footer{display:flex;align-items:stretch;justify-content:space-between;min-height:30px;background:var(--chrome);border-top:1px solid var(--edge)}
+.dg-page-tabs{display:flex;align-items:stretch;min-width:0;overflow-x:auto;padding-left:24px}
+.dg-page-tab{position:relative;min-height:29px;padding:0 16px;border:0!important;border-radius:0!important;background:transparent!important;color:var(--muted);white-space:nowrap}
+.dg-page-tab:hover{background:#e8eaee!important;color:var(--ink)}
+.dg-page-tab[aria-selected=true]{background:#fff!important;color:var(--ink);font-weight:600;border-left:1px solid var(--edge)!important;border-right:1px solid var(--edge)!important}
+.dg-page-tab[aria-selected=true]::before{content:'';position:absolute;left:0;right:0;top:0;height:2px;background:var(--dg-accent)}
+.dg-page-add{width:30px;border:0!important;background:transparent!important;color:var(--ink-2);display:grid;place-items:center}
+.dg-page-add:hover{background:#e8eaee!important}
+.dg-page-add .dg-glyph{width:14px;height:14px}
+.dg-tab-rename{width:110px;margin:3px 4px;height:22px;font:inherit}
+.dg-zoom{display:flex;align-items:center;gap:2px;padding:0 10px}
+.dg-zoom .dg-tool{min-width:24px;height:24px}
+.dg-zoom .dg-glyph{width:15px;height:15px}
+.dg-zoom-range{width:110px;accent-color:var(--dg-accent)}
+.dg-zoom-label{min-width:42px;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink-2)}
+@media(max-width:900px){.dg-body{grid-template-columns:150px minmax(0,1fr)}.dg-format{display:none}.dg-stencil-list{grid-template-columns:1fr}}
+/* Diagram page in the dark theme: chrome goes dark, the drawing page stays paper-white */
+html[data-theme=dark] .diagram-workspace{background:var(--pane);color:var(--ink)}
+html[data-theme=dark] .dg-toolbar,html[data-theme=dark] .dg-footer{background:var(--chrome);border-color:var(--edge)}
+html[data-theme=dark] .dg-tgroup{border-color:var(--edge)}
+html[data-theme=dark] .dg-toolbar .dg-tool .dg-glyph{color:#8dbcf0}
+html[data-theme=dark] .dg-stencil{background:var(--pane);border-color:var(--edge)}
+html[data-theme=dark] .dg-stencil-head{background:rgba(255,255,255,.05)!important;border-color:var(--edge-soft)!important;color:var(--ink-2)}
+html[data-theme=dark] .dg-stencil-item{color:var(--ink-2)}
+html[data-theme=dark] .dg-stencil-item:hover{background:var(--hover)!important;border-color:var(--hover-edge)!important}
+html[data-theme=dark] .dg-stencil-item svg{filter:invert(.9) hue-rotate(180deg)}
+html[data-theme=dark] .dg-search-wrap{background:var(--ctl-bg);border-color:var(--ctl-edge)}
+html[data-theme=dark] .dg-search-wrap input.dg-search{color:var(--ink)}
+html[data-theme=dark] .dg-canvas-wrap,html[data-theme=dark] .dg-scroller{background:#121316}
+html[data-theme=dark] .dg-scroller.dg-drop-target{background:#1a2230}
+html[data-theme=dark] .dg-ruler,html[data-theme=dark] .dg-ruler-corner{background:var(--chrome);border-color:var(--edge)}
+html[data-theme=dark] .dg-ruler path{stroke:#6a707a}
+html[data-theme=dark] .dg-ruler text{fill:var(--muted)}
+html[data-theme=dark] .dg-ruler-mark{fill:#2b4260}
+html[data-theme=dark] .dg-page-shadow{fill:rgba(0,0,0,.55)}
+html[data-theme=dark] .dg-format{background:var(--pane);border-color:var(--edge)}
+html[data-theme=dark] .dg-pane-head h2,html[data-theme=dark] .dg-pane-section h3{color:var(--ink)}
+html[data-theme=dark] .dg-pane-section{border-color:rgba(255,255,255,.08)}
+html[data-theme=dark] .dg-format input:not([type=checkbox]):not([type=color]),html[data-theme=dark] .dg-format select,html[data-theme=dark] .dg-format textarea{background-color:rgba(255,255,255,.07)!important;color:var(--ink)}
+html[data-theme=dark] .dg-format input:not([type=checkbox]):not([type=color]):focus,html[data-theme=dark] .dg-format select:focus,html[data-theme=dark] .dg-format textarea:focus{background-color:rgba(255,255,255,.12)!important}
+html[data-theme=dark] .dg-format button.dg-danger{background:rgba(220,80,70,.16)!important;color:#f3a59e!important}
+html[data-theme=dark] .dg-page-tab:hover,html[data-theme=dark] .dg-page-add:hover{background:var(--hover)!important}
+html[data-theme=dark] .dg-page-tab[aria-selected=true]{background:var(--pane)!important;border-color:var(--edge)!important}
+/* Stencil title and search stay put while the shape list scrolls */
+.dg-stencil-top{position:sticky;top:0;z-index:2;background:#f7f8fa;padding-bottom:1px}
+.dg-stencil-top>.dg-pane-head{border-bottom:0}
+html[data-theme=dark] .dg-stencil-top{background:var(--pane)}

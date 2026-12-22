@@ -69,6 +69,7 @@ function tabs(version:string):Record<string,Group[]>{return {
  '圖表':[
   {label:'匯出',items:[{label:'批次匯出',icon:'zip',run:openBatchExport,big:true}]},
   {label:'頁面',items:[{label:'全部圖表',icon:'grid',run:()=>document.querySelector<HTMLElement>('#plotNavigation [data-nav-key=all]')?.click()}]},
+  {label:'向量圖',items:[{label:'向量圖',icon:'diagram',run:()=>document.querySelector<HTMLElement>('.work-nav a[href="#diagramWorkspace"]')?.click(),big:true}]},
  ],
  '檢視':[
   {label:'窗格',items:[{label:'資料窗格',icon:'panel',target:'dataPaneToggle',big:true},{label:'導覽列',icon:'nav',target:'navToggle'}]},
