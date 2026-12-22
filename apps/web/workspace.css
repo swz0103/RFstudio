@@ -1143,3 +1143,8 @@ main#workspace.cal-open>#dataPane,main#workspace.cal-open>#paneSplitter,main#wor
 .cal-chart .tick{font-size:10px;fill:var(--muted)}.cal-chart .axis{font-size:10px;fill:var(--ink-2);font-weight:600}
 .cal-chart .curve{fill:none;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
 .cal-chart .legend{font-size:10.5px;fill:var(--ink-2)}
+/* Phones: the rail is a row of four links; let them share the width instead of overflowing */
+@media(max-width:600px){.work-nav a,.nav-compact .work-nav a{min-width:0;flex:1 1 0}.work-nav a span{min-width:0;overflow:hidden;text-overflow:ellipsis}}
+@media(max-width:420px){.work-nav a span{display:none}.work-nav a svg{width:19px;height:19px}}
+.cal-coef-item span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:1499px) and (min-width:900px){.cal-svg{max-height:calc(100dvh - 420px);min-height:260px}}

@@ -66,7 +66,7 @@ export function initCalibrationPage():void{
   for(const [label,unit,get,set,ms] of CUSTOM){if(!ms.includes(method))continue;
    const i=el('input',{type:'number',step:'any',value:String(get(defs))});i.setAttribute('aria-label',`${label} (${unit})`);
    i.onchange=()=>{const v=Number(i.value);if(i.value.trim()===''||!Number.isFinite(v)){i.setCustomValidity('需為數值');i.reportValidity();return}i.setCustomValidity('');set(defs,v);run()};
-   coef.append(el('label',{className:'cal-coef-item',title:unit},el('span',{},label),i,el('em',{},unit)));
+   coef.append(el('label',{className:'cal-coef-item',title:unit},el('span',{},label,' ',el('em',{},unit)),i));
   }
  };
 
