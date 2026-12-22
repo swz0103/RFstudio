@@ -108,6 +108,17 @@ with sync_playwright() as pw:
  phase_rows=list(csv.reader(io.StringIO(Path(e.value.path()).read_text(encoding='utf-8-sig'))))[1:]
  assert len(phase_rows)>100 and float(phase_rows[0][0])==80 and float(phase_rows[-1][0])==100
  assert all(math.isfinite(float(v)) for row in phase_rows for v in row)
+ # Capture the actual measured W-band plot at desktop and mobile widths.
+ shots=Path(os.environ.get('RF_PLOT_SCREENSHOTS',str(root/'artifacts/data-plot')))
+ shots.mkdir(parents=True,exist_ok=True)
+ fit.locator('output').wait_for(state='visible')
+ new_ops.locator('summary').click()
+ for width,height,label in [(1440,900,'desktop'),(390,844,'mobile')]:
+  page.set_viewport_size(dict(width=width,height=height))
+  page.evaluate("document.fonts.ready")
+  new_chart.scroll_into_view_if_needed()
+  new_chart.screenshot(path=str(shots/f'wband-{label}.png'),animations='disabled')
+ page.set_viewport_size(dict(width=1280,height=720))
  # Compare distinct actual line acquisitions on the same plot.
  page.locator('#file').set_input_files(str(root/'tests/fixtures/public-skrf-trl/line.s2p'))
  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
