@@ -139,7 +139,8 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
         }
         layout.section('圖表長寬比', aspectControls(p.aspectRatio, next => { if (edit({ aspectRatio: next }))
             actions.report('已套用圖表長寬比'); }, e => { actions.report(String(e)); }));
-        layout.section('總覽圖表配置', tileControls(p.tile, next => { edit({ tile: next }); }, e => { actions.report(String(e)); }));
+        if (plots.length > 1 || p.tile)
+            layout.section('總覽圖表配置', tileControls(p.tile, next => { edit({ tile: next }); }, e => { actions.report(String(e)); }));
         if(p.kind==='xy'&&curves.some(c=>!c.hidden)){
             const xSignature=(cs:Curve[])=>{const visible=cs.filter(c=>!c.hidden);const names=new Set(visible.map(c=>c.xLabel));return visible.length&&names.size===1&&visible[0].xLabel?visible[0].xLabel:undefined;};
             const unit=xSignature(curves);
