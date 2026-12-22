@@ -267,7 +267,7 @@ export function previewLocalRoute(d:Drawing,first:string,second:string,clearance
     const delta=candidate.length-oldLength;
     const bendDelta=candidate.bends-routeMetrics(d,id).bends;
     const previousBendDelta=previous.bends-routeMetrics(d,best.wireId).bends;
-    if(after>best.after||(after===best.after&&(delta>previousDelta+1e-8||(Math.abs(delta-previousDelta)<=1e-8&&bendDelta>=previousBendDelta))))continue;
+    if(after>best.after||(after===best.after&&(delta>previousDelta+1e-8||(Math.abs(delta-previousDelta)<=1e-8&&(bendDelta>previousBendDelta||(bendDelta===previousBendDelta&&id>=best.wireId))))))continue;
    }
    best={drawing,wireId:id,before,after};
   }catch{continue;}
@@ -303,6 +303,8 @@ function previewConflictOrder(base:Drawing,pairs:readonly {a:string;b:string}[],
 export function previewConflictBatch(base:Drawing,pairs:readonly {a:string;b:string}[],gap:number,maxGrowth=Infinity){
  let best=previewConflictOrder(base,pairs,gap,maxGrowth);
  const score=(plan:typeof best)=>[plan.after,plan.metrics.reduce((s,m)=>s+m.after.length-m.before.length,0),plan.metrics.reduce((s,m)=>s+m.after.bends-m.before.bends,0)];
+ const canonical=[...pairs].map(({a,b})=>a<=b?{a,b}:{a:b,b:a}).sort((x,y)=>x.a<y.a?-1:x.a>y.a?1:x.b<y.b?-1:x.b>y.b?1:0);
+ const signature=(plan:typeof best)=>JSON.stringify([...plan.wires].sort().map(id=>plan.drawing.connectors.find(w=>w.id===id)));
  const seen=new Set([JSON.stringify(pairs)]);
  const budget=Math.min(8,Math.max(2,Math.floor(48/pairs.length)));
  const consider=(order:typeof pairs)=>{
@@ -311,8 +313,10 @@ export function previewConflictBatch(base:Drawing,pairs:readonly {a:string;b:str
   seen.add(key);
   const candidate=previewConflictOrder(base,order,gap,maxGrowth);
   const a=score(candidate),b=score(best);
-  if(a[0]<b[0]||(a[0]===b[0]&&(a[1]<b[1]-1e-8||(Math.abs(a[1]-b[1])<=1e-8&&a[2]<b[2]))))best=candidate;
+  if(a[0]<b[0]||(a[0]===b[0]&&(a[1]<b[1]-1e-8||(Math.abs(a[1]-b[1])<=1e-8&&(a[2]<b[2]||(a[2]===b[2]&&signature(candidate)<signature(best)))))))best=candidate;
  };
+ consider(canonical);
+ consider([...canonical].reverse());
  consider([...pairs].reverse());
  for(let i=1;i<pairs.length&&seen.size<budget;i++)consider([...pairs.slice(i),...pairs.slice(0,i)]);
  return best;
