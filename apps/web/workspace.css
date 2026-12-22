@@ -486,3 +486,6 @@ svg[tabindex="0"]:focus-visible{outline:2px solid var(--blue);outline-offset:2px
  #rfVisioPanel .drawing-stage>[data-canvas]{min-height:180px;max-height:34dvh}
  #rfVisioPanel .drawing-stage-tools:not([hidden]){position:sticky;bottom:0;z-index:2;background:#fff;padding:6px 0;max-height:32dvh;overflow-y:auto;overscroll-behavior:contain}
 }
+
+#rfVisioPanel .drawing-palette[hidden]{display:none!important}
+#rfVisioPanel.show-all .drawing-library-toggle{display:none}

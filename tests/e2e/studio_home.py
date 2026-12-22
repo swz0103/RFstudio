@@ -32,10 +32,22 @@ with sync_playwright() as pw:
   capture('visio')
   assert page.locator('[data-canvas]').bounding_box()['y'] < h/2
   assert not page.locator('#rfVisioPanel select:visible').count()
+  library=page.locator('.drawing-library-toggle')
+  palette=page.locator('.drawing-palette')
+  assert not palette.is_visible()
+  library.click()
+  assert palette.is_visible() and library.get_attribute('aria-expanded')=='true'
   page.locator('[data-symbol="amplifier"]').click()
+  if name=='mobile':
+   assert not palette.is_visible()
+   library.click()
   assert page.locator('[data-canvas] svg svg').count()==1
   page.locator('[data-symbol="filter"]').click()
+  if name=='mobile':library.click()
   page.locator('[data-symbol="load"]').click()
+  if name=='desktop':library.click()
+  assert not palette.is_visible() and library.get_attribute('aria-expanded')=='false'
+  capture('compact-library')
   assert page.locator('[data-canvas] svg svg').count()==3
   quick=page.locator('.drawing-selection')
   assert quick.is_visible()
