@@ -35,6 +35,16 @@ async function main(){
   await page.locator('#trlBatchPlot1').click();assert.equal(await page.locator('#trlPlot svg').count(),1);assert.equal(await page.locator('#trlS2p').isDisabled(),true);
   await page.locator('#trlLineM').fill('21');assert.equal(await page.locator('#trlCsv').isDisabled(),true);assert.equal(await page.locator('#trlPlot svg').count(),0);assert.equal(await page.locator('#trlBatchResults tbody tr').count(),0);
   // UI-only checks; not measurement accuracy acceptance.
+  for(const id of ['mtrlLength0','mtrlOffset','mtrlReflect','mtrlPlane','mtrlSwitch']) assert.equal(await page.locator('#'+id).inputValue(),'');
+  const steps=page.locator('[aria-label="多線 TRL 操作步驟"] button');
+  assert.equal(await steps.count(),3);
+  assert.equal(await steps.nth(0).getAttribute('aria-pressed'),'true');
+  await steps.nth(1).evaluate(q=>q.click());
+  assert.equal(await steps.nth(1).getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('#mtrlCount').evaluate(q=>q.closest('.analysis-fields').parentElement.hidden),false);
+  await steps.nth(2).evaluate(q=>q.click());
+  assert.equal(await page.locator('#mtrlCount').evaluate(q=>q.closest('.analysis-fields').parentElement.hidden),true);
+  await steps.nth(1).evaluate(q=>q.click());
   assert.equal(await page.locator('#mtrlLocalReflectOffset').inputValue(),'');
   assert.equal(await page.locator('#mtrlLocalVerifyTolerance').getAttribute('max'),'0.01');
   assert.equal(await page.locator('#mtrlLocalVerifyTolerance').evaluate(q=>q.closest('label').hidden),true);
