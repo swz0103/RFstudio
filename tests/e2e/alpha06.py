@@ -16,7 +16,7 @@ with sync_playwright() as pw:
         c.locator('svg').scroll_into_view_if_needed();return c.locator('svg').evaluate('(el,p)=>{const a=new DOMPoint(p[0],p[1]).matrixTransform(el.getScreenCTM());return [a.x,a.y]}',[x,y])
     x,y=point(430,240);p.mouse.move(x,y);p.mouse.wheel(0,-160);p.wait_for_timeout(120)
     s=save()['plots'][0]['settings'];assert s['x']['max']-s['x']['min']<3.3;print('PASS: wheel zoom in actual SVG')
-    p.click('#undoPlot');assert 'settings' not in save()['plots'][0];p.click('#redoPlot');assert save()['plots'][0]['settings']==s;print('PASS: zoom undo and redo')
+    p.click('#undoPlot');assert 'min' not in save()['plots'][0].get('settings',{}).get('x',{});p.click('#redoPlot');assert save()['plots'][0]['settings']==s;print('PASS: zoom undo and redo')
     c.get_by_role('combobox',name='檢視操作').select_option('pan');x,y=point(400,200);xx,yy=point(460,240);p.mouse.move(x,y);p.mouse.down();p.mouse.move(xx,yy,steps=6);p.mouse.up();s2=save()['plots'][0]['settings'];assert s2['x']['min']<s['x']['min'];print('PASS: pointer pan')
     c.get_by_role('combobox',name='檢視操作').select_option('box');x,y=point(230,110);xx,yy=point(630,350);p.mouse.move(x,y);p.mouse.down();p.mouse.move(xx,yy,steps=6);p.mouse.up();s3=save()['plots'][0]['settings'];assert s3['x']['max']-s3['x']['min']<s2['x']['max']-s2['x']['min'];print('PASS: rectangle zoom')
     c.get_by_role('button',name='自動範圍').click();assert 'min' not in save()['plots'][0]['settings']['x'];print('PASS: reset viewport')

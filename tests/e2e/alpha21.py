@@ -52,7 +52,7 @@ with sync_playwright() as pw:
  print('PASS: both projects, invalid ratio rejection without state loss, PNG batch 1200x600 300 DPI')
  # Force a crowded legend while a third trace is hidden. Showing it must fail safely.
  p.set_viewport_size({'width':1366,'height':1000});ratio(0);c.get_by_role('button',name='加入曲線').click();c.get_by_role('button',name='加入曲線').click()
- hide=c.get_by_label('顯示曲線',exact=True);hide.nth(2).uncheck();c.get_by_text('圖表屬性與註解',exact=True).click();c.get_by_label('圖例欄數',exact=True).fill('1');c.get_by_role('button',name='套用設定').click();ratio(2.5)
+ hide=c.get_by_label('顯示曲線',exact=True);hide.nth(2).uncheck();c.get_by_text('圖表屬性與註解',exact=True).click();c.get_by_label('圖例位置',exact=True).select_option('bottom');c.get_by_label('圖例欄數',exact=True).fill('1');c.get_by_role('button',name='套用設定').click();ratio(2.5)
  assert svg.get_attribute('viewBox')=='0 0 900 360';before=svg.evaluate('(e)=>e.outerHTML');hide.nth(2).click();assert not hide.nth(2).is_checked();assert '無法容納' in p.locator('#status').inner_text();assert svg.evaluate('(e)=>e.outerHTML')==before
  print('PASS: visibility toggle rejects an overflowing legend without corrupting plot or checkbox')
  assert not errors,errors;b.close()
