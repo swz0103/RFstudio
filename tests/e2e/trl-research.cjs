@@ -34,6 +34,16 @@ async function main(){
   for(let i=0;i<2;i++){assert.match(await page.locator('#trlBatchResults tbody tr').nth(i).textContent(),/2 \/ 3/);const [d]=await Promise.all([page.waitForEvent('download'),page.locator('#trlBatchCsv'+i).click()]);const content=(await readFile(await d.path())).toString('utf8');assert.equal(content.trim().split(/\r?\n/).length,4);assert.match(content,/natural-line-reference-uncharacterized/);}
   await page.locator('#trlBatchPlot1').click();assert.equal(await page.locator('#trlPlot svg').count(),1);assert.equal(await page.locator('#trlS2p').isDisabled(),true);
   await page.locator('#trlLineM').fill('21');assert.equal(await page.locator('#trlCsv').isDisabled(),true);assert.equal(await page.locator('#trlPlot svg').count(),0);assert.equal(await page.locator('#trlBatchResults tbody tr').count(),0);
+  // UI-only checks; not measurement accuracy acceptance.
+  assert.equal(await page.locator('#mtrlLocalReflectOffset').inputValue(),'');
+  assert.equal(await page.locator('#mtrlLocalVerifyTolerance').getAttribute('max'),'0.01');
+  assert.equal(await page.locator('#mtrlLocalVerifyTolerance').evaluate(q=>q.closest('label').hidden),true);
+  await page.locator('#mtrlLocalVerify').evaluate(q=>{q.checked=true;q.dispatchEvent(new Event('change'));});
+  assert.equal(await page.locator('#mtrlLocalVerifyTolerance').evaluate(q=>q.closest('label').hidden),false);
+  assert.equal(await page.locator('#mtrlLocalMinimumEffectivePhase').evaluate(q=>q.closest('label').hidden),true);
+  await page.locator('#mtrlLocalMethod').evaluate(q=>{q.value='tug-mtrl';q.dispatchEvent(new Event('change'));});
+  assert.equal(await page.locator('#mtrlLocalMinimumEffectivePhase').evaluate(q=>q.closest('label').hidden),false);
+  assert.equal(await page.locator('#mtrlLocalMaximumNstd').evaluate(q=>q.closest('label').hidden),true);
   assert.deepEqual(errors,[]);console.log('PASS TRL research browser import, switch terms, singular row, CSV, stale invalidation');
  }finally{await browser.close();}
 }
