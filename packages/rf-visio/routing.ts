@@ -278,7 +278,7 @@ export function previewLocalRoute(d:Drawing,first:string,second:string,clearance
 
 /** Resolve the chosen pairs in order. Recompute each proposal against
  * the last accepted geometry. Failed attempts do not alter that geometry. */
-export function previewConflictBatch(base:Drawing,pairs:readonly {a:string;b:string}[],gap:number,maxGrowth=Infinity){
+function previewConflictOrder(base:Drawing,pairs:readonly {a:string;b:string}[],gap:number,maxGrowth=Infinity){
  if(!pairs.length||pairs.length>24||!Number.isFinite(gap)||gap<1||gap>1000)throw Error('請選 1 至 24 組連線，間距 1 至 1000');
  if(maxGrowth<0||Number.isNaN(maxGrowth))throw Error('最大增長比例須為非負數');
  const before=wireConflicts(base),updates=new Set<string>();
@@ -297,4 +297,23 @@ export function previewConflictBatch(base:Drawing,pairs:readonly {a:string;b:str
   return {id,before,after,growth:before.length===0?(after.length===0?0:Infinity):100*(after.length-before.length)/before.length};
  });
  return {drawing,steps,wires:[...updates],metrics,before,after:wireConflicts(drawing)};
+}
+
+/** Bounded deterministic search; always retain the original-order baseline. */
+export function previewConflictBatch(base:Drawing,pairs:readonly {a:string;b:string}[],gap:number,maxGrowth=Infinity){
+ let best=previewConflictOrder(base,pairs,gap,maxGrowth);
+ const score=(plan:typeof best)=>[plan.after,plan.metrics.reduce((s,m)=>s+m.after.length-m.before.length,0),plan.metrics.reduce((s,m)=>s+m.after.bends-m.before.bends,0)];
+ const seen=new Set([JSON.stringify(pairs)]);
+ const budget=Math.min(8,Math.max(2,Math.floor(48/pairs.length)));
+ const consider=(order:typeof pairs)=>{
+  const key=JSON.stringify(order);
+  if(seen.has(key)||seen.size>=budget)return;
+  seen.add(key);
+  const candidate=previewConflictOrder(base,order,gap,maxGrowth);
+  const a=score(candidate),b=score(best);
+  if(a[0]<b[0]||(a[0]===b[0]&&(a[1]<b[1]-1e-8||(Math.abs(a[1]-b[1])<=1e-8&&a[2]<b[2]))))best=candidate;
+ };
+ consider([...pairs].reverse());
+ for(let i=1;i<pairs.length&&seen.size<budget;i++)consider([...pairs.slice(i),...pairs.slice(0,i)]);
+ return best;
 }
