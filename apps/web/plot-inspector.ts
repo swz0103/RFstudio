@@ -9,11 +9,20 @@ export function disclosure(key:string,label:string,ariaLabel=label){
   set(openFolds.has(key));button.onclick=()=>set(!openFolds.has(key));
   return {button,body};
 }
-export function plotInspector(card:HTMLElement, single:boolean){
+const CATEGORIES=[['series','數列'],['axes','座標軸'],['look','外觀'],['layout','版面']] as const;
+type Category=typeof CATEGORIES[number][0];
+const scrollByPlot=new Map<string,number>();
+export function plotInspector(card:HTMLElement, single:boolean, plotId=''){
   card.classList.toggle('plot-single',single);
   const chart=document.createElement('div');chart.className='plot-canvas';
-  const inspector=document.createElement('aside');inspector.className='plot-inspector';inspector.setAttribute('aria-label','圖表屬性設定');
+  const inspector=document.createElement('aside');inspector.className='plot-inspector';inspector.setAttribute('aria-label','圖表屬性設定');inspector.dataset.plot=plotId;
   const title=document.createElement('h4');title.textContent='圖表屬性';inspector.append(title);
+  // Excel-style task-pane tabs; they jump to a category instead of hiding the others.
+  const tabs=document.createElement('nav');tabs.className='insp-tabs';tabs.setAttribute('aria-label','屬性分類');
+  for(const [key,label] of CATEGORIES){const b=document.createElement('button');b.type='button';b.className='insp-tab';b.dataset.cat=key;b.dataset.glyph='cat-'+key;b.textContent=label;b.setAttribute('aria-pressed',String(key==='series'));b.onclick=()=>jump(inspector,key);tabs.append(b)}
+  inspector.append(tabs);
+  for(const type of ['wheel','pointerdown','keydown','touchstart'])inspector.addEventListener(type,e=>{if(!(e.target as HTMLElement).closest('.insp-tabs'))delete inspector.dataset.jump},{passive:true});
+  inspector.addEventListener('scroll',()=>{scrollByPlot.set(plotId,inspector.scrollTop);spy(inspector)},{passive:true});
   const section=(label:string,...children:HTMLElement[])=>{
     const group=document.createElement('section');group.className='inspector-section';
     const heading=document.createElement('h4');heading.textContent=label;group.append(heading,...children);inspector.append(group);
@@ -23,7 +32,42 @@ export function plotInspector(card:HTMLElement, single:boolean){
     const group=document.createElement('section');group.className='inspector-fold';const d=disclosure(key,label);d.body.append(...children);group.append(d.button,d.body);inspector.append(group);
     return group;
   };
+  const category=(key:Category)=>{const h=document.createElement('h5');h.className='insp-cat';h.dataset.cat=key;h.dataset.glyph='cat-'+key;h.textContent=CATEGORIES.find(c=>c[0]===key)![1];inspector.append(h)};
   const divider=(label:string)=>{const h=document.createElement('p');h.className='inspector-divider';h.textContent=label;inspector.append(h)};
   card.append(chart,inspector);
-  return {chart,inspector,section,fold,divider};
+  return {chart,inspector,section,fold,category,divider};
+}
+function headerHeight(inspector:HTMLElement){let h=0;for(const el of Array.from(inspector.querySelectorAll<HTMLElement>(':scope > h4, :scope > .insp-tabs')))h+=el.offsetHeight;return h}
+function jump(inspector:HTMLElement,key:string){
+  const target=inspector.querySelector<HTMLElement>(`:scope > .insp-cat[data-cat="${key}"]`);if(!target)return;
+  inspector.scrollTo({top:Math.max(0,target.offsetTop-headerHeight(inspector)-2),behavior:'smooth'});inspector.dataset.jump=key;setActive(inspector,key);
+}
+function setActive(inspector:HTMLElement,key:string){for(const b of Array.from(inspector.querySelectorAll<HTMLButtonElement>(':scope > .insp-tabs > button')))b.setAttribute('aria-pressed',String(b.dataset.cat===key))}
+function spy(inspector:HTMLElement){
+  if(inspector.dataset.jump){setActive(inspector,inspector.dataset.jump);return}
+  const top=inspector.scrollTop+headerHeight(inspector)+8;let key='series';
+  for(const h of Array.from(inspector.querySelectorAll<HTMLElement>(':scope > .insp-cat')))if(h.offsetTop<=top)key=h.dataset.cat!;
+  if(inspector.scrollTop+inspector.clientHeight>=inspector.scrollHeight-2){const all=inspector.querySelectorAll<HTMLElement>(':scope > .insp-cat');const last=all[all.length-1];if(last&&last.offsetTop>top-inspector.clientHeight)key=last.dataset.cat!}
+  setActive(inspector,key);
+}
+/** Excel-style rows: a text label followed by its control(s) becomes "label | value". Layout only. */
+export function formRows(root:HTMLElement){
+  for(const row of Array.from(root.querySelectorAll<HTMLElement>('details .plot-controls, .fold-body .plot-controls'))){
+    if(row.dataset.form)continue;row.dataset.form='1';
+    const nodes:ChildNode[]=Array.from(row.childNodes);if(!nodes.some(n=>n.nodeType===3&&n.textContent!.trim()))continue;
+    row.classList.add('form-rows');const out:Node[]=[];let current:HTMLElement|undefined;
+    const loose=document.createElement('div');loose.className='frow frow-free';
+    for(const n of nodes){
+      if(n.nodeType===3){const text=n.textContent!.trim();if(!text)continue;current=document.createElement('div');current.className='frow';const lab=document.createElement('span');lab.className='flabel';lab.textContent=text;const val=document.createElement('span');val.className='fvalue';current.append(lab,val);out.push(current);continue}
+      if(current)current.querySelector('.fvalue')!.append(n);else{loose.append(n);if(!out.includes(loose))out.push(loose)}
+    }
+    row.replaceChildren(...out);
+  }
+}
+/** After a render: lay out rows and put each format pane back where the user left it. */
+export function restoreInspectors(root:HTMLElement){
+  for(const inspector of Array.from(root.querySelectorAll<HTMLElement>('.plot-inspector'))){
+    formRows(inspector);const top=scrollByPlot.get(inspector.dataset.plot??'');
+    if(top!==undefined)inspector.scrollTop=top;spy(inspector);
+  }
 }

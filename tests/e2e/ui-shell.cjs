@@ -195,7 +195,8 @@ const pass = n => console.log('PASS', n);
   // Format pane: everyday sections first; advanced ones folded; trace style behind a remembered toggle.
   const fp = p.locator('.plot-card .plot-inspector').first();
   const order = await fp.evaluate(e => [...e.children].map(c => (c.querySelector(':scope > h4, :scope > summary, :scope > .fold-toggle') || c).textContent.trim()));
-  assert.deepEqual(order.slice(1, 4), ['曲線', '標記', '名稱與匯出'], 'curves, markers, name come first');
+  assert.deepEqual(order.slice(2, 5), ['數列', '曲線', '標記'], 'series category first: curves, markers');
+  assert.deepEqual(order.filter(t => ['數列', '座標軸', '外觀', '版面'].includes(t)), ['數列', '座標軸', '外觀', '版面'], 'Excel-style categories in order');
   assert.ok(order.indexOf('版面配置') > order.indexOf('名稱與匯出'));
   assert.equal(await fp.locator('details[open]').count(), 0, 'advanced groups start folded');
   const styleToggle = fp.getByRole('button', { name: '曲線樣式' }).first();
@@ -207,6 +208,20 @@ const pass = n => console.log('PASS', n);
   await fp.getByLabel('曲線線寬').first().fill('2.5'); await fp.getByRole('button', { name: '套用曲線樣式' }).first().click();
   assert.equal(await fp.getByRole('button', { name: '曲線樣式' }).first().getAttribute('aria-expanded'), 'true', 'stays open after the chart redraws');
   await fp.getByRole('button', { name: '曲線樣式' }).first().click();
+  // Category tabs jump to their group; the pane keeps its scroll position when the chart redraws.
+  await fp.locator('.insp-tabs button[data-cat=look]').click();
+  await p.waitForFunction(() => { const i = document.querySelector('.plot-card .plot-inspector'), h = i.querySelector('.insp-cat[data-cat=look]'); return Math.abs(h.getBoundingClientRect().top - i.querySelector('.insp-tabs').getBoundingClientRect().bottom) < 8 || (i.scrollTop > 0 && i.scrollTop + i.clientHeight >= i.scrollHeight - 2); });
+  assert.equal(await fp.locator('.insp-tabs button[data-cat=look]').getAttribute('aria-pressed'), 'true');
+  await p.waitForFunction(() => document.querySelector('.plot-card .plot-inspector').scrollTop > 0);
+  await fp.getByLabel('曲線名稱').first().evaluate(e => { e.scrollIntoView({ block: 'nearest' }); });
+  const scroll0 = await p.locator('.plot-card .plot-inspector').first().evaluate(e => e.scrollTop);
+  await p.locator('.plot-card .plot-inspector').first().getByLabel('曲線名稱').first().fill('renamed'); await p.keyboard.press('Tab');
+  assert.ok(Math.abs(await p.locator('.plot-card .plot-inspector').first().evaluate(e => e.scrollTop) - scroll0) <= 2, 'scroll kept after redraw');
+  await p.click('#undoPlot');
+  // Excel-style label | value rows inside groups.
+  await p.locator('.plot-card .plot-inspector').first().getByText('圖表屬性與註解', { exact: true }).click();
+  assert.ok(await p.locator('.plot-card .plot-inspector details .frow .flabel', { hasText: 'X 軸' }).count() >= 1, 'axis row has a label column');
+  await p.locator('.plot-card .plot-inspector').first().getByText('圖表屬性與註解', { exact: true }).click();
   pass('format pane: everyday first, advanced folded, trace style remembered');
 
   // No horizontal overflow from phone to wide desktop; narrow screens stack the inspector below the chart.

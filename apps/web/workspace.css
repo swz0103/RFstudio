@@ -936,3 +936,61 @@ html[data-theme=dark] details{border-color:var(--edge-soft)}
 html[data-theme=dark] .context-menu button,html[data-theme=dark] .section-toggle{background:transparent;border-color:transparent;color:var(--ink)}
 html[data-theme=dark] .context-menu button:hover:not([aria-disabled=true]),html[data-theme=dark] .context-menu button:focus{background:var(--hover)}
 html[data-theme=dark] .context-menu button[aria-disabled=true]{color:#686d76}
+
+/* Format pane as an Excel-style task pane (Alpha 0.36): category tabs, label | value rows */
+.plot-inspector>.insp-tabs{position:sticky;top:var(--insp-title-h,38px);z-index:1;display:grid;grid-template-columns:repeat(4,1fr);gap:2px;margin:0 -14px;padding:4px 10px 0;background:inherit;border-bottom:1px solid var(--edge-soft)}
+.plot-card>.plot-inspector>.insp-tabs{background:#fbfcfd}
+.insp-tabs .insp-tab{display:flex;flex-direction:column;align-items:center;gap:3px;min-height:0;padding:6px 2px 7px;border:0;border-radius:4px 4px 0 0;background:none;color:var(--muted);font-size:11.5px;line-height:1.1;position:relative;cursor:default}
+.insp-tabs .insp-tab::before{content:'';width:20px;height:20px;background:currentColor;-webkit-mask:var(--glyph) center/contain no-repeat;mask:var(--glyph) center/contain no-repeat;opacity:.8}
+.insp-tabs .insp-tab:hover{background:var(--hover);color:var(--ink)}
+.insp-tabs .insp-tab[aria-pressed=true]{color:var(--accent-ink);font-weight:600}
+.insp-tabs .insp-tab[aria-pressed=true]::after{content:'';position:absolute;left:18%;right:18%;bottom:-1px;height:2px;border-radius:2px;background:var(--accent)}
+.plot-inspector>.insp-cat{display:flex;align-items:center;gap:7px;margin:14px -14px 0;padding:7px 14px;font-size:12px;font-weight:700;color:var(--ink);background:linear-gradient(#f2f5f9,#eef2f7);border-top:1px solid var(--edge-soft);border-bottom:1px solid var(--edge-soft)}
+.plot-inspector>.insp-tabs+.insp-cat{margin-top:0;border-top:0}
+.plot-inspector>.insp-cat::before{content:'';width:15px;height:15px;background:var(--accent);-webkit-mask:var(--glyph) center/contain no-repeat;mask:var(--glyph) center/contain no-repeat}
+.plot-inspector>.insp-cat+.inspector-section,.plot-inspector>.insp-cat+details,.plot-inspector>.insp-cat+.inspector-fold{border-top:0}
+.plot-inspector .inspector-divider{display:none}
+/* label | value rows */
+.plot-inspector .plot-controls.form-rows{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin:6px 0 10px}
+.plot-inspector .frow{display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center;gap:8px;min-width:0}
+.plot-inspector .frow-free{display:flex;flex-wrap:wrap;gap:6px;padding-left:84px}
+.plot-inspector .flabel{font-size:12px;color:var(--ink-2);line-height:1.25;overflow-wrap:anywhere}
+.plot-inspector .fvalue{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
+.plot-inspector .fvalue>input:not([type=checkbox]):not([type=color]),.plot-inspector .fvalue>select{flex:1 1 70px;min-width:0;width:auto}
+.plot-inspector .fvalue>button{flex:0 0 auto}
+.plot-inspector .frow-free>input:not([type=checkbox]):not([type=color]),.plot-inspector .frow-free>select{flex:1 1 90px;min-width:0}
+.plot-inspector details>.plot-controls:not(.form-rows),.plot-inspector details>div:not(.plot-controls){padding-left:84px}
+.plot-inspector details>.plot-controls:not(.form-rows)>input:not([type=checkbox]):not([type=color]){flex:1 1 80px;min-width:0}
+.plot-inspector li>.fold-body .frow{grid-template-columns:64px minmax(0,1fr)}
+.plot-inspector li>.fold-body .frow-free{padding-left:72px}
+html[data-theme=dark] .plot-card>.plot-inspector>.insp-tabs{background:inherit}
+html[data-theme=dark] .plot-inspector>.insp-cat{background:rgba(255,255,255,.04);color:inherit}
+[data-glyph=cat-series]{--glyph:url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2024%2024%27%20fill=%27none%27%20stroke=%27black%27%20stroke-width=%271.8%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%3E%3Cpath%20d=%27M3%2017c3%200%204-10%207-10s3%207%206%207%203-4%205-4%27/%3E%3Ccircle%20cx=%2710%27%20cy=%277%27%20r=%271.3%27%20fill=%27black%27/%3E%3Ccircle%20cx=%2716%27%20cy=%2714%27%20r=%271.3%27%20fill=%27black%27/%3E%3C/svg%3E")}
+[data-glyph=cat-axes]{--glyph:url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2024%2024%27%20fill=%27none%27%20stroke=%27black%27%20stroke-width=%271.8%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%3E%3Cpath%20d=%27M4%203v17h17%27/%3E%3Cpath%20d=%27M4%208h2M4%2013h2M9%2020v-2M14%2020v-2M19%2020v-2%27/%3E%3C/svg%3E")}
+[data-glyph=cat-look]{--glyph:url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2024%2024%27%20fill=%27none%27%20stroke=%27black%27%20stroke-width=%271.8%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%3E%3Cpath%20d=%27M12%203a9%209%200%201%200%200%2018c1.2%200%201.8-.8%201.8-1.7%200-1-.8-1.4-.8-2.3%200-1%20.8-1.7%201.8-1.7H17a4%204%200%200%200%204-4C21%206.6%2017%203%2012%203z%27/%3E%3Ccircle%20cx=%277.5%27%20cy=%2711%27%20r=%271.2%27%20fill=%27black%27/%3E%3Ccircle%20cx=%2710%27%20cy=%277%27%20r=%271.2%27%20fill=%27black%27/%3E%3Ccircle%20cx=%2715%27%20cy=%277%27%20r=%271.2%27%20fill=%27black%27/%3E%3C/svg%3E")}
+[data-glyph=cat-layout]{--glyph:url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2024%2024%27%20fill=%27none%27%20stroke=%27black%27%20stroke-width=%271.8%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%3E%3Crect%20x=%273%27%20y=%274%27%20width=%2718%27%20height=%2716%27%20rx=%271.5%27/%3E%3Cpath%20d=%27M3%2010h18M10%2010v10%27/%3E%3C/svg%3E")}
+.plot-inspector>h4{border-bottom:0!important}
+/* Frameless format pane: fields have a soft fill instead of a box; borders only on focus */
+.plot-inspector input:not([type=checkbox]):not([type=color]):not([type=file]),.plot-inspector select{border:1px solid transparent!important;background-color:#f1f4f8!important;box-shadow:none!important;border-radius:5px!important;min-height:26px}
+.plot-inspector input:not([type=checkbox]):not([type=color]):not([type=file]):hover,.plot-inspector select:hover{background-color:#e9eef4!important}
+.plot-inspector input:not([type=checkbox]):not([type=color]):not([type=file]):focus,.plot-inspector select:focus{background-color:#fff!important;border-color:var(--accent)!important;box-shadow:0 0 0 3px rgba(43,95,146,.14)!important;outline:none}
+.plot-inspector button:not(.fold-toggle):not(.insp-tab):not(.trace-remove){border:0!important;background:#eaf0f7!important;color:var(--accent-ink)!important;border-radius:5px!important;box-shadow:none!important;min-height:26px;padding:3px 10px}
+.plot-inspector button:not(.fold-toggle):not(.insp-tab):not(.trace-remove):hover:not(:disabled){background:#dce6f2!important}
+.plot-inspector button:disabled{opacity:.45}
+.plot-inspector input[type=color]{border:0!important;width:22px;height:22px;padding:0;border-radius:50%!important;background:none!important;box-shadow:0 0 0 1px rgba(0,0,0,.12)!important;overflow:hidden}
+.plot-inspector input[type=color]::-webkit-color-swatch-wrapper{padding:0}.plot-inspector input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
+.plot-inspector li,.plot-inspector .marker-list p{background:none!important;box-shadow:none!important;border:0!important;border-radius:0!important;padding:3px 0!important}
+.plot-inspector .marker-list p{padding:3px 2px!important}
+.plot-inspector li>.fold-body{border-top:0;margin:2px 0 8px 26px;padding:0}
+.plot-inspector .trace-head input[aria-label="曲線名稱"]{background-color:transparent!important}
+.plot-inspector .trace-head input[aria-label="曲線名稱"]:hover{background-color:#f1f4f8!important}
+.plot-inspector .inspector-section,.plot-inspector>details,.plot-inspector .inspector-fold,.plot-inspector>details.style-library{border:0!important;background:none!important}
+.plot-inspector>.insp-cat{background:none;border:0;margin:20px 0 2px;padding:10px 0 4px;border-top:1px solid #edf0f4;color:var(--ink);font-size:12.5px}
+.plot-inspector>.insp-tabs+.insp-cat{border-top:0;margin-top:6px}
+.plot-inspector .inspector-section{padding:6px 0 8px}
+.plot-inspector .fvalue:has(>select+input+input){display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.plot-inspector .insp-tabs{border-bottom:1px solid #edf0f4}
+html[data-theme=dark] .plot-inspector input:not([type=checkbox]):not([type=color]):not([type=file]),html[data-theme=dark] .plot-inspector select{background-color:rgba(255,255,255,.07)!important;color:inherit}
+html[data-theme=dark] .plot-inspector input:not([type=checkbox]):not([type=color]):not([type=file]):focus,html[data-theme=dark] .plot-inspector select:focus{background-color:rgba(255,255,255,.12)!important}
+html[data-theme=dark] .plot-inspector button:not(.fold-toggle):not(.insp-tab):not(.trace-remove){background:rgba(120,160,220,.16)!important;color:#cfe0f5!important}
+html[data-theme=dark] .plot-inspector>.insp-cat,html[data-theme=dark] .plot-inspector .insp-tabs{border-color:rgba(255,255,255,.08)}
