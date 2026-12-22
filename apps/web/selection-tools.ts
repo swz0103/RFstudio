@@ -66,6 +66,17 @@ export function drawingSelection(panel:HTMLElement){
      bar.append(button(name,()=>click(key)));
    }else bar.append(button('複製',()=>click('duplicate')),button('左轉90°',()=>click('rotateleft')),button('右轉90°',()=>click('rotateright')));
   }
+  if(wire.value){
+   const source=panel.querySelector<HTMLTextAreaElement>('[data-bends]')!;
+   const group=document.createElement('details');group.className='context-bends';
+   const heading=document.createElement('summary');heading.textContent='折點編輯';group.append(heading);
+   const field=document.createElement('textarea');field.rows=2;field.value=source.value;
+   field.setAttribute('aria-label','快速折點座標');field.placeholder='X,Y（每行一點）';
+   group.append(field,button('套用折點',()=>{source.value=field.value;click('applybends');refresh();}),
+    button('自動路徑',()=>{click('autobends');refresh();}));
+   const hint=document.createElement('small');hint.textContent='雙擊線段新增折點，拖曳折點調整位置。';group.append(hint);
+   bar.append(group);
+  }
   // Open the existing full editor without clearing the selected connection.
   // Routing, bend and lock commands retain their original validation/history.
   if(wire.value)bar.append(button('路徑與折點工具',()=>{
