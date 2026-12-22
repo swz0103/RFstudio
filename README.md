@@ -2,7 +2,7 @@
 
 - 桌面軟體質感：控制項不再是瀏覽器外觀、右鍵選單、深色主題（Ctrl+Shift+L）、存檔提示（見 `docs/desktop-alpha36.md`）。
 - 右側屬性窗格改為 Excel 式工作窗格：數列／座標軸／外觀／版面分類分頁、「標籤｜數值」排列、去框化；同時只展開一個進階群組，小設定兩兩並排，窗格大幅縮短（見 `docs/inspector-alpha36.md`）。
-- 字體：內嵌 Inter（SIL OFL 授權，英數字）搭配系統最佳中文字體，數字等寬對齊。
+- 字體：英數字與中文改用各平台原生成對的介面字體（Windows：Segoe UI＋微軟正黑體 UI；macOS：系統字體＋蘋方；其他：Noto Sans TC），中英文字形一致；數字等寬對齊。
 
 # RF Studio R2 — Alpha 0.35（歷史紀錄）
 
