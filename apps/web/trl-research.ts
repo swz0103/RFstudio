@@ -211,7 +211,7 @@ function initMultilineResearch(access:Access):()=>void{
  const steps=['01 匯入','02 指定角色','03 檢視結果'].map((name,i)=>{const button=document.createElement('button');button.type='button';button.textContent=name;button.onclick=()=>showStep(i);nav.append(button);return button;});
  function showStep(i:number){[importPanel,rolePanel,resultPanel].forEach((panel,j)=>{panel.hidden=i!==j;});steps.forEach((button,j)=>button.setAttribute('aria-pressed',String(i===j)));}
  const original=Array.from(workspace.children);workspace.append(nav,importPanel,rolePanel,resultPanel);
- for(const child of original.slice(2)){if(child===status||child===plot||child.tagName==='H4'||child===get('mtrlReferenceStatus')||child.contains(get('mtrlNaturalZ'))||child.classList.contains('notice'))resultPanel.append(child);else rolePanel.append(child);}
+ for(const child of original.slice(2)){if(child===status||child===plot||child.tagName==='H4'||child===get('mtrlReferenceStatus')||child.classList.contains('notice'))resultPanel.append(child);else rolePanel.append(child);}
  resultPanel.prepend(out);showStep(0);
 
  const natural=num('mtrlNaturalZ'),target=num('mtrlTargetZ'),evidence=num('mtrlReferenceEvidence'),refAttest=num('mtrlReferenceAttest'),s2p=get<HTMLButtonElement>('mtrlS2p'),refStatus=get('mtrlReferenceStatus');
@@ -267,8 +267,8 @@ function initMultilineResearch(access:Access):()=>void{
   const conditioning={...(maxStd===undefined?{}:{maximum_normalized_std:maxStd}),...(minPhase===undefined?{}:{minimum_effective_phase_deg:minPhase})};
   const shiftSettings=shift?{reference_plane_shift_m:shift,...(shift.some(v=>v!==0)?{reference_plane_shift_evidence:localJobEvidence(shiftProof.value,'independent reference plane shift evidence')}:{})}:{};
   const job={...verification,...conditioning,...shiftSettings,method:nativeMethod.value,dut:src(dut.value,2),lines:sources.slice(0,n()).map(q=>src(q.value,2)),lengths_m:ls,reflect_input:nativeReflectFormat.value,reflect:nativeReflectFormat.value==='paired-s2p'?src(nativePaired.value,2):[src(r1.value,1),src(r2.value,1)],reflect_sign:reflect.value==='short'?-1:1,reflect_offset_m:off,er_est:er,reference_plane_evidence:localJobEvidence(nativePlane.value,'reference plane evidence'),natural_reference:reference,...band,isolation:{state:iso.value==='resolved'?'resolved-before-import':'explicit-zero'},switch_terms:sw.value==='indirect-reciprocal'?indirect.build(src,dut.value):sw.value==='measured'?{state:'measured',forward:src(forward.value,1),reverse:src(reverse.value,1)}:{state:'resolved-before-import'}};
-  download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'mtrl-local-job.json');refStatus.textContent='已匯出本機 mTRL 工作檔；不依賴研究版求解器結果';
- }catch(e){refStatus.textContent=e instanceof Error?e.message:String(e);}};
+  download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'mtrl-local-job.json');refStatus.textContent='已匯出本機 mTRL 工作檔；不依賴研究版求解器結果';showStep(2);
+ }catch(e){refStatus.textContent=e instanceof Error?e.message:String(e);showStep(2);}};
  let signature='',revision=0,result:{input:MultilineDutSweepInput;rows:MultilineDutRow[]}|undefined;
  const n=()=>{const v=Number(count.value);return Number.isInteger(v)&&v>=3&&v<=16?v:0;};
  function referenceReady(){browserView.replaceChildren();const missing=!result||!refAttest.checked||!natural.value.trim()||!target.value.trim()||![Number(natural.value),Number(target.value)].every(x=>Number.isFinite(x)&&x>0)||!evidence.value.trim();s2p.disabled=missing||!!result?.rows.some(q=>q.status!=='ok');browserRun.disabled=missing||!browserRef.value||!browserTol.value.trim()||!Number.isFinite(Number(browserTol.value))||Number(browserTol.value)<=0||Number(browserTol.value)>0.01||!browserPlane.value.trim();}
