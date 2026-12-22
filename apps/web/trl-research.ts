@@ -203,6 +203,17 @@ function initMultilineResearch(access:Access):()=>void{
  const count=num('mtrlCount'),sources=Array.from({length:16},(_,i)=>sel('mtrlSource'+i)),lengths=Array.from({length:16},(_,i)=>num('mtrlLength'+i));
  const r1=sel('mtrlR1'),r2=sel('mtrlR2'),dut=sel('mtrlDut'),forward=sel('mtrlForward'),reverse=sel('mtrlReverse'),sw=sel('mtrlSwitch'),iso=sel('mtrlIso'),plane=sel('mtrlPlane'),reflect=sel('mtrlReflect'),offset=num('mtrlOffset'),min=num('mtrlMin'),max=num('mtrlMax'),attest=num('mtrlAttest'),run=get<HTMLButtonElement>('mtrlRun'),out=get<HTMLButtonElement>('mtrlCsv'),status=get('mtrlStatus'),plot=get('mtrlPlot');
  const comparison=comparisonControls(plot);
+ const workspace=count.closest('section')!;
+ const nav=document.createElement('div');nav.className='analysis-fields';nav.setAttribute('aria-label','多線 TRL 操作步驟');
+ const importPanel=document.createElement('div'),rolePanel=document.createElement('div'),resultPanel=document.createElement('div');
+ const summary=document.createElement('p');summary.setAttribute('role','status');importPanel.append(summary);
+ const hint=document.createElement('p');hint.textContent='請先使用 RF Engineering 的檔案匯入功能加入量測 SNP，再指定校正角色。';importPanel.append(hint);
+ const steps=['01 匯入','02 指定角色','03 檢視結果'].map((name,i)=>{const button=document.createElement('button');button.type='button';button.textContent=name;button.onclick=()=>showStep(i);nav.append(button);return button;});
+ function showStep(i:number){[importPanel,rolePanel,resultPanel].forEach((panel,j)=>{panel.hidden=i!==j;});steps.forEach((button,j)=>button.setAttribute('aria-pressed',String(i===j)));}
+ const original=Array.from(workspace.children);workspace.append(nav,importPanel,rolePanel,resultPanel);
+ for(const child of original.slice(2)){if(child===status||child===plot||child.tagName==='H4'||child===get('mtrlReferenceStatus')||child.classList.contains('notice'))resultPanel.append(child);else rolePanel.append(child);}
+ resultPanel.prepend(out);showStep(0);
+
  const natural=num('mtrlNaturalZ'),target=num('mtrlTargetZ'),evidence=num('mtrlReferenceEvidence'),refAttest=num('mtrlReferenceAttest'),s2p=get<HTMLButtonElement>('mtrlS2p'),refStatus=get('mtrlReferenceStatus');
  const browserVerify=document.createElement('section'),browserRef=document.createElement('select'),browserGrid=document.createElement('select'),browserTol=document.createElement('input'),browserPlane=document.createElement('input'),browserRun=document.createElement('button'),browserView=document.createElement('div');browserGrid.append(new Option('完整頻率網格','exact'),new Option('僅精確交集','exact-overlap'));browserTol.type='number';browserTol.step='any';browserTol.max='0.01';browserRun.type='button';browserRun.textContent='比較研究版 mTRL 與獨立參考';for(const [name,el] of [['獨立 DUT S2P',browserRef],['頻率比對政策',browserGrid],['最大 |ΔS|',browserTol],['相同參考平面證據',browserPlane]] as const){const label=document.createElement('label');label.textContent=name;label.append(el);browserVerify.append(label);}browserVerify.append(browserRun,browserView);refStatus.after(browserVerify);
  const local=document.createElement('div');local.className='analysis-fields';
@@ -229,10 +240,10 @@ function initMultilineResearch(access:Access):()=>void{
  nativeVerify.onchange=updateNativeVerification;updateNativeVerification();
  sw.append(new Option('互易元件間接估算（本機）','indirect-reciprocal'));
  const indirect=initIndirectSwitchFields(local,'mtrl',access,()=>invalidate());
- const nativeJob=document.createElement('button');nativeJob.type='button';nativeJob.id='mtrlLocalJob';nativeJob.textContent='匯出 scikit-rf 本機 mTRL 工作檔';local.append(nativeJob);const note=document.createElement('p');note.textContent='條件門檻只控制頻點有效性，不會調整解或選擇 DUT 最小誤差。C0 必須獨立取得，NIST 位移需明示證據；TUG 不接受此位移設定。';local.append(note);refStatus.after(local);
+ const nativeJob=document.createElement('button');nativeJob.type='button';nativeJob.id='mtrlLocalJob';nativeJob.textContent='匯出 scikit-rf 本機 mTRL 工作檔';local.append(nativeJob);const note=document.createElement('p');note.textContent='條件門檻只控制頻點有效性，不會調整解或選擇 DUT 最小誤差。C0 必須獨立取得，NIST 位移需明示證據；TUG 不接受此位移設定。';local.append(note);rolePanel.append(local);
  nativeJob.onclick=()=>{try{
   const useC0=nativeModel.value==='tem-capacitance-per-length';
-  if(!attest.checked||!n()||(useC0?!nativeC0Attest.checked:!refAttest.checked))throw Error('先確認量測條件及所選獨立參考阻抗模型');
+  if(!attest.checked||!n()||!['short','open'].includes(reflect.value)||!['thru-ends','thru-midpoint'].includes(plane.value)||(useC0?!nativeC0Attest.checked:!refAttest.checked))throw Error('先確認量測條件及所選獨立參考阻抗模型');
   if(!['nist-mtrl','tug-mtrl'].includes(nativeMethod.value))throw Error('Invalid mature multiline method');
   const read=(q:HTMLInputElement)=>{if(!q.value.trim()||!Number.isFinite(Number(q.value)))throw Error('Invalid '+q.id);return Number(q.value);};
   const src=localJobSources(access.sources()),ls=lengths.slice(0,n()).map(q=>read(q)/1000),er=read(nativeEr),off=read(nativeOffset)/1000,nZ=useC0?undefined:read(natural),tZ=read(target);
@@ -256,8 +267,8 @@ function initMultilineResearch(access:Access):()=>void{
   const conditioning={...(maxStd===undefined?{}:{maximum_normalized_std:maxStd}),...(minPhase===undefined?{}:{minimum_effective_phase_deg:minPhase})};
   const shiftSettings=shift?{reference_plane_shift_m:shift,...(shift.some(v=>v!==0)?{reference_plane_shift_evidence:localJobEvidence(shiftProof.value,'independent reference plane shift evidence')}:{})}:{};
   const job={...verification,...conditioning,...shiftSettings,method:nativeMethod.value,dut:src(dut.value,2),lines:sources.slice(0,n()).map(q=>src(q.value,2)),lengths_m:ls,reflect_input:nativeReflectFormat.value,reflect:nativeReflectFormat.value==='paired-s2p'?src(nativePaired.value,2):[src(r1.value,1),src(r2.value,1)],reflect_sign:reflect.value==='short'?-1:1,reflect_offset_m:off,er_est:er,reference_plane_evidence:localJobEvidence(nativePlane.value,'reference plane evidence'),natural_reference:reference,...band,isolation:{state:iso.value==='resolved'?'resolved-before-import':'explicit-zero'},switch_terms:sw.value==='indirect-reciprocal'?indirect.build(src,dut.value):sw.value==='measured'?{state:'measured',forward:src(forward.value,1),reverse:src(reverse.value,1)}:{state:'resolved-before-import'}};
-  download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'mtrl-local-job.json');refStatus.textContent='已匯出本機 mTRL 工作檔；不依賴研究版求解器結果';
- }catch(e){refStatus.textContent=e instanceof Error?e.message:String(e);}};
+  download(new Blob([JSON.stringify(job,null,2)],{type:'application/json'}),'mtrl-local-job.json');refStatus.textContent='已匯出本機 mTRL 工作檔；不依賴研究版求解器結果';showStep(2);
+ }catch(e){refStatus.textContent=e instanceof Error?e.message:String(e);showStep(2);}};
  let signature='',revision=0,result:{input:MultilineDutSweepInput;rows:MultilineDutRow[]}|undefined;
  const n=()=>{const v=Number(count.value);return Number.isInteger(v)&&v>=3&&v<=16?v:0;};
  function referenceReady(){browserView.replaceChildren();const missing=!result||!refAttest.checked||!natural.value.trim()||!target.value.trim()||![Number(natural.value),Number(target.value)].every(x=>Number.isFinite(x)&&x>0)||!evidence.value.trim();s2p.disabled=missing||!!result?.rows.some(q=>q.status!=='ok');browserRun.disabled=missing||!browserRef.value||!browserTol.value.trim()||!Number.isFinite(Number(browserTol.value))||Number(browserTol.value)<=0||Number(browserTol.value)>0.01||!browserPlane.value.trim();}
@@ -267,7 +278,7 @@ function initMultilineResearch(access:Access):()=>void{
  function invalidate(reset=true){if(reset)attest.checked=false;indirect.show(sw.value==='indirect-reciprocal');refAttest.checked=false;nativeC0Attest.checked=false;revision++;result=undefined;out.disabled=true;referenceReady();refStatus.textContent='請先完成校正及確認獨立參考證據';comparison.clear();
   const k=n(),measured=sw.value==='measured';forward.disabled=reverse.disabled=!measured;nativePaired.disabled=nativeReflectFormat.value!=='paired-s2p';
   for(let i=0;i<16;i++){get('mtrlSourceField'+i).hidden=get('mtrlLengthField'+i).hidden=i>=k;}
-  run.disabled=sw.value==='indirect-reciprocal'||!k||!attest.checked||!iso.value||[...sources.slice(0,k),r1,r2,dut,...(measured?[forward,reverse]:[])].some(q=>!q.value)||[...lengths.slice(0,k),offset,min,max].some(q=>!q.value.trim());
+  run.disabled=sw.value==='indirect-reciprocal'||!k||!attest.checked||!iso.value||!sw.value||!plane.value||!reflect.value||[...sources.slice(0,k),r1,r2,dut,...(measured?[forward,reverse]:[])].some(q=>!q.value)||[...lengths.slice(0,k),offset,min,max].some(q=>!q.value.trim());
   status.textContent='研究版：自然參考阻抗，尚未取得物理精度驗證。';
  }
  for(const q of [...sources,r1,r2,dut,forward,reverse,sw,iso,plane,reflect,nativeReflectFormat,nativePaired])q.onchange=()=>invalidate();
@@ -281,12 +292,12 @@ function initMultilineResearch(access:Access):()=>void{
   const input:MultilineDutSweepInput={lines:sources.slice(0,n()).map((q,i)=>({network:net(q),lengthM:Number(lengths[i].value)/1000})),reflect1:net(r1),reflect2:net(r2),dut:net(dut),reflectOffsetM:Number(offset.value)/1000,phaseVelocityMin:Number(min.value),phaseVelocityMax:Number(max.value),expectedReflectPhaseRad:reflect.value==='short'?Math.PI:0,isolation:iso.value as MultilineDutSweepInput['isolation'],outputPlane:plane.value as MultilineDutSweepInput['outputPlane'],switchTerms:sw.value==='measured'?{kind:'measured',forward:net(forward),reverse:net(reverse)}:{kind:'resolved'}};
   const rows:MultilineDutRow[]=[];let invalid=0,last=performance.now();
   for(const q of calibrateMultilineDutSweep(input)){rows.push(q);if(q.status==='invalid')invalid++;if(performance.now()-last>=16){status.textContent=rows.length+' / '+input.dut.freqHz.length;await new Promise<void>(r=>setTimeout(r,0));if(token!==revision)return;last=performance.now();}}
-  if(token!==revision)return;result={input,rows};out.disabled=false;
+  if(token!==revision)return;result={input,rows};out.disabled=false;showStep(2);
   comparison.show(input.dut,rows.map(q=>({index:q.index,frequencyHz:q.frequencyHz,matrix:q.status==='ok'?q.calibrated:undefined})),'Multiline TRL');
   status.textContent=rows.length+' points | '+invalid+' invalid | Research only';referenceReady();
  }catch(e){if(token===revision)status.textContent=e instanceof Error?e.message:String(e);}});
  out.onclick=()=>{try{if(result)download(new Blob(['\ufeff',multilineDutCsv(result.input,result.rows)],{type:'text/csv;charset=utf-8'}),'multiline-trl-research.csv');}catch(e){status.textContent=e instanceof Error?e.message:String(e);}};
  s2p.onclick=()=>{try{if(!result||s2p.disabled)throw Error('獨立參考阻抗證據不足');const text=multilineRenormalizedTouchstone(result.input,result.rows,{kind:'user-attested-independent-constant-real-line-reference',naturalOhms:Number(natural.value),targetOhms:Number(target.value),evidence:evidence.value});download(new Blob([text],{type:'text/plain'}),'multiline-trl-research-renormalized.s2p');refStatus.textContent='已輸出研究版 S2P；非物理精度認證';}catch(e){refStatus.textContent=e instanceof Error?e.message:String(e);}};
- invalidate();return ()=>{const available=access.sources().filter(s=>[1,2].includes(access.lookup(s.id)?.net?.ports??0)),next=JSON.stringify(available.map(s=>[s.id,sourceLabel(s),access.lookup(s.id)?.net?.ports]));if(next===signature)return;signature=next;indirect.refresh();
+ invalidate();return ()=>{const available=access.sources().filter(s=>[1,2].includes(access.lookup(s.id)?.net?.ports??0)),next=JSON.stringify(available.map(s=>[s.id,sourceLabel(s),access.lookup(s.id)?.net?.ports]));summary.textContent='已匯入 '+available.length+' 個可用 S1P／S2P 檔案';if(next===signature)return;signature=next;indirect.refresh();
  for(const q of [...sources,dut,r1,r2,forward,reverse,nativePaired,nativeVerifyRef,browserRef]){const previous=q.value,ports=sources.includes(q)||q===dut||q===nativePaired||q===nativeVerifyRef||q===browserRef?2:1,eligible=available.filter(s=>access.lookup(s.id)?.net?.ports===ports);q.replaceChildren(new Option('請選擇',''));for(const s of eligible)q.append(new Option(sourceLabel(s),s.id));q.value=eligible.some(s=>s.id===previous)?previous:'';}invalidate();};
 }

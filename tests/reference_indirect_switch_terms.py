@@ -230,6 +230,8 @@ def run(folder):
         page.get_by_role("link",name="RF 分析",exact=True).click()
         if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
         page.locator('.analysis-launch [data-tool="-1"]').click()
+        steps=page.locator('[aria-label="多線 TRL 操作步驟"] button')
+        steps.nth(1).click()
         page.locator("#mtrlCount").fill("5")
         for i,k in enumerate(names):
             page.locator("#mtrlSource"+str(i)).select_option(sources[k]["sha256"])
@@ -267,6 +269,7 @@ def run(folder):
         web_output,web_report=solve(web_job,folder)
         np.testing.assert_array_equal(web_output.s,output.s)
         assert web_report["indirect_switch_estimation"]==report
+        steps.nth(1).click()
         page.locator("#mtrlIndirectDevice0").select_option(sources["step_line.s2p"]["sha256"])
         assert not page.locator("#mtrlAttest").is_checked()
         page.locator("#mtrlAttest").check();page.locator("#mtrlReferenceAttest").check()
