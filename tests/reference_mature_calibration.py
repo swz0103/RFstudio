@@ -378,8 +378,11 @@ with tempfile.TemporaryDirectory() as td:
             page.locator("#file").set_input_files(native_paths)
             page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
             page.get_by_role("link",name="RF 分析",exact=True).click()
-            if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
-            page.locator('.analysis-launch [data-tool="-1"]').click()
+            # Since #127 the multiline tool opens in guided mode with step tabs; drive the full form at its role step.
+            page.locator('.analysis-launch [data-tool]',has_text='多線 TRL').click()
+            full=page.get_by_label('Multiline TRL research').locator('.cal-switch')
+            if full.is_visible() and full.get_attribute('aria-pressed')!='true':full.click()
+            page.locator('[aria-label="多線 TRL 操作步驟"] button').nth(1).click()
             page.locator("#mtrlCount").fill("5")
             for i,(l,h) in enumerate(zip(lengths,source_ids[:5])):
                 page.locator("#mtrlSource"+str(i)).select_option(h);page.locator("#mtrlLength"+str(i)).fill(str(l*1000))
@@ -399,9 +402,11 @@ with tempfile.TemporaryDirectory() as td:
                 link=page.locator("#downloadFallbackLink");before=link.get_attribute("href")
                 try:
                     with page.expect_download(timeout=10000) as ev:page.locator("#mtrlLocalJob").click()
+                    page.locator('[aria-label="多線 TRL 操作步驟"] button').nth(1).click()  # local-job export moves to the result step; reference fields are on the role step
                 except PlaywrightTimeout:
                     page.wait_for_function("(old)=>{const a=document.querySelector('#downloadFallbackLink');return a.href.startsWith('blob:')&&a.getAttribute('href')!==old&&!document.querySelector('#downloadFallback').hidden}",arg=before)
                     with page.expect_download(timeout=60000) as ev:link.click()
+                    page.locator('[aria-label="多線 TRL 操作步驟"] button').nth(1).click()  # local-job export moves to the result step; reference fields are on the role step
                 raw=Path(ev.value.path()).read_bytes();job=json.loads(raw)
                 assert job["method"]==method and job["reflect_input"]=="paired-s2p" and job["reflect"]["sha256"]==source_ids[5]
                 net,rec=run_local_job(tmp,method+"-browser-local",raw)
