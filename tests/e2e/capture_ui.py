@@ -43,7 +43,7 @@ with sync_playwright() as pw:
     p.locator("#projectionVersion").select_option("2")
     card=add_plot("Group delay / S21", "group-delay", "1,0")
     p.locator("#treePlots .tree-item").nth(1).click()
-    p.locator("#workstationToggle").click()
+    p.locator("#dataPaneToggle").click()
     p.evaluate("window.scrollTo(0,0)")
     p.screenshot(path=str(out/"01-workstation.png"),animations="disabled")
     p.locator("#treePlots .tree-item").nth(2).click()

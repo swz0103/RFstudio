@@ -1,12 +1,13 @@
 """Plot UI geometry/worksheet test, not RF calibration accuracy."""
 import csv,io,json,os,math
 from pathlib import Path
+from panes import open_storage
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[2]
 with sync_playwright() as pw:
  browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM') or None)
  page=browser.new_page(accept_downloads=True)
- page.goto((root/'release/RF_Studio_R2_M1_preview.html').as_uri())
+ page.goto((root/'release/RF_Studio_R2_M1_preview.html').as_uri());open_storage(page)
  def upload(name,rows):
   page.locator('#file').set_input_files(dict(name=name,mimeType='text/plain',buffer=('# GHz S DB R 50\n'+rows).encode()))
   page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")

@@ -1,6 +1,6 @@
 import {smithAppearanceDefaults,validateSmithAppearance,type SmithAppearance} from '../model/smith-appearance';
 import type {Appearance} from '../model/appearance';
-import {validateAppearance} from '../model/appearance';
+import {validateAppearance,chartFontStack} from '../model/appearance';
 // Port of frozen V0.49 grid; deterministic label width approximation for non-DOM rendering.
 type GridMode = "z"|"y"|"zy";
 type Pair = [number,number];
@@ -123,6 +123,6 @@ function smithGridSVG(s:GridStyle,cx:number,cy:number,R:number){
 export function smithGrid(grid:GridMode,cx:number,cy:number,R:number,appearance?:Appearance,style?:SmithAppearance){
  if(appearance!==undefined)validateAppearance(appearance);
  const a=style??smithAppearanceDefaults(appearance);validateSmithAppearance(a);
- const fonts={sans:'Arial',serif:'Georgia',mono:'monospace'};
- return `<defs><clipPath id="rfUnit"><circle cx="${cx}" cy="${cy}" r="${R}"/></clipPath></defs>`+smithGridSVG({smithDensity:a.density,smithGridWidth:a.lineWidth,smithGridColor:a.gridColor,smithLabelSize:a.labelSize,rfGrid:grid,grid:appearance?.grid??true,smithZColor:a.zColor,smithYColor:a.yColor,smithLabels:a.labels,fontFamily:appearance?fonts[appearance.font]:"Arial",smithLabelColor:a.labelColor,axisColor:appearance?.axisColor},cx,cy,R);
+ const fonts:Partial<Record<string,string>>={sans:'Arial',serif:'Georgia',mono:'monospace'};
+ return `<defs><clipPath id="rfUnit"><circle cx="${cx}" cy="${cy}" r="${R}"/></clipPath></defs>`+smithGridSVG({smithDensity:a.density,smithGridWidth:a.lineWidth,smithGridColor:a.gridColor,smithLabelSize:a.labelSize,rfGrid:grid,grid:appearance?.grid??true,smithZColor:a.zColor,smithYColor:a.yColor,smithLabels:a.labels,fontFamily:appearance?(fonts[appearance.font]??chartFontStack(appearance.font)):"Arial",smithLabelColor:a.labelColor,axisColor:appearance?.axisColor},cx,cy,R);
 }

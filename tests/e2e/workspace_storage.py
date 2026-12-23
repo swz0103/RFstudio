@@ -4,6 +4,7 @@ from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 from functools import partial
 from threading import Thread
 import hashlib,json
+from panes import open_storage
 root=Path(__file__).resolve().parents[2]
 server=ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory=str(root/'release')))
 Thread(target=server.serve_forever,daemon=True).start()
@@ -24,7 +25,7 @@ try:
  with sync_playwright() as pw:
   b=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
   context=b.new_context(viewport={'width':1366,'height':1000},accept_downloads=True)
-  page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.goto(url)
+  page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.goto(url);open_storage(page)
   # Start with a genuine version-2 raw library before any app storage access.
   page.evaluate("""async()=>{await new Promise((ok,fail)=>{const r=indexedDB.open('rf-studio-r2',2);r.onupgradeneeded=()=>r.result.createObjectStore('rawSources',{keyPath:'id'});r.onsuccess=()=>{r.result.close();ok()};r.onerror=()=>fail(r.error)})}""")
   blocker=context.new_page();blocker.goto(url)
@@ -37,32 +38,34 @@ try:
   page.select_option('#mode','phase');page.click('#addPlot')
   card=page.locator('.plot-card').first;card.get_by_role('button',name='加入曲線').click()
   card.get_by_role('button',name='最大值').click()
-  page.locator('#overviewOptions select').select_option('2')
+  # The column choice appears once there is more than one chart.
+  page.click('#addPlot');page.locator('#overviewOptions select').select_option('2')
   before=export_json(page);assert len(before['plots'][0]['markers'])==1 and before['view']['mode']=='phase'
   assert '未保存變更' in page.locator('#workspaceSaveState').inner_text();save(page)
-  page.reload();restore(page);assert export_json(page)==before
+  page.reload();open_storage(page);restore(page);assert export_json(page)==before
   assert hashlib.sha256(bytes(before['sources'][0]['bytes'])).hexdigest()==before['sources'][0]['id']
   print('PASS: IDB v2 upgrade, full checkpoint reload, exact original bytes, marker and view')
   # A second tab restores the same generation. First tab advances; stale tab cannot overwrite.
-  other=context.new_page();other.on('pageerror',lambda e:errors.append(str(e)));other.goto(url);restore(other)
+  other=context.new_page();other.on('pageerror',lambda e:errors.append(str(e)));other.goto(url);open_storage(other);restore(other)
   page.locator('#overviewOptions select').select_option('3');save(page);latest=export_json(page)
   other.locator('#overviewOptions select').select_option('1');other.click('#saveWorkspace');status(other,'其他視窗或工作階段變更')
   assert '未保存變更' in other.locator('#workspaceSaveState').inner_text()
   other.once('dialog',lambda dialog:dialog.accept());restore(other);assert export_json(other)==latest
   print('PASS: stale cross-tab write rejected, latest checkpoint preserved')
   # Abort a real IDB write after its put request is queued.
-  page.locator('#overviewOptions select').select_option('2')
+  # The column choice appears once there is more than one chart.
+  page.click('#addPlot');page.locator('#overviewOptions select').select_option('2')
   page.evaluate("""()=>{window.originalPut=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(...a){const r=window.originalPut.apply(this,a);if(this.name==='workspaceSnapshots')this.transaction.abort();return r}}""")
   page.click('#saveWorkspace');status(page,'本機工作區保存失敗')
   page.evaluate("()=>{IDBObjectStore.prototype.put=window.originalPut}")
   assert '未保存變更' in page.locator('#workspaceSaveState').inner_text()
-  other.reload();restore(other);assert export_json(other)==latest
+  other.reload();open_storage(other);restore(other);assert export_json(other)==latest
   print('PASS: real write abort leaves previous checkpoint readable')
   # Inject quota error at the write boundary, with a real transaction (not a measured quota exhaustion).
   page.evaluate("""()=>{window.originalPut=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(...a){if(this.name==='workspaceSnapshots'&&a[0].id==='current')throw new DOMException('injected quota failure','QuotaExceededError');return window.originalPut.apply(this,a)}}""")
   page.click('#saveWorkspace');status(page,'QuotaExceededError')
   page.evaluate("()=>{IDBObjectStore.prototype.put=window.originalPut}")
-  other.reload();restore(other);assert export_json(other)==latest
+  other.reload();open_storage(other);restore(other);assert export_json(other)==latest
   print('PASS: injected quota error aborts both slots; current checkpoint preserved')
   # Tamper the persisted archive; restore must reject without replacing the open project.
   other.evaluate("""async()=>{await new Promise((ok,fail)=>{const r=indexedDB.open('rf-studio-r2',3);r.onsuccess=()=>{const db=r.result,tx=db.transaction('workspaceSnapshots','readwrite'),st=tx.objectStore('workspaceSnapshots'),get=st.get('current');get.onsuccess=()=>{const v=get.result;v.archive=new Blob(['invalid archive']);st.put(v)};tx.oncomplete=()=>{db.close();ok()};tx.onabort=()=>{db.close();fail(tx.error)}};r.onerror=()=>fail(r.error)})}""")
@@ -74,7 +77,7 @@ try:
   # Previous is the first saved checkpoint (before the column count changed).
   other.once('dialog',lambda dialog:dialog.accept());other.click('#recoverWorkspace');status(other,'已復原上一版')
   assert '未保存變更' in other.locator('#workspaceSaveState').inner_text();assert export_json(other)==before
-  save(other);other.reload();restore(other);assert export_json(other)==before
+  save(other);other.reload();open_storage(other);restore(other);assert export_json(other)==before
   # Repair must not rotate the corrupted current into the previous slot.
   other.once('dialog',lambda dialog:dialog.accept());other.click('#recoverWorkspace');status(other,'已復原上一版');assert export_json(other)==before
   print('PASS: verified previous recovery, dirty state, repair, damaged current never replaces backup')

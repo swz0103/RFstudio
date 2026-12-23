@@ -27,6 +27,9 @@ def plan(group):
                       ('alpha30.cjs', 'scientific-plotting-compat.cjs', 'line-characterization.cjs', 'trl-research.cjs', 'three-track-interaction.cjs'))
     if group in ('all', 'storage'):
         suites.extend((name, 'storage') for name in ('storage.py', 'workspace_storage.py'))
+    if group in ('all', 'interface'):
+        suites.extend((name, 'interface') for name in
+                      ('ui-shell.cjs', 'desktop-shell.cjs', 'local-file.cjs', 'calibration-schematic.cjs', 'origin-plot.py'))
     return suites
 
 
@@ -58,16 +61,17 @@ def run_suite(name, group, env):
     script = HERE / name
     if not script.is_file():
         return 'FAIL', 'registered test script missing'
-    if group in ('legacy', 'storage') and not Path('/usr/bin/chromium').is_file():
+    python = script.suffix == '.py'
+    if python and not Path('/usr/bin/chromium').is_file():
         return 'BLOCKED', 'existing Python browser scripts require Linux /usr/bin/chromium'
     child_env = dict(env)
     child_env['RF_HTML'] = str(HTML)
-    if group in ('legacy', 'storage'):
+    if python:
         modules = ('playwright', 'PIL', 'openpyxl') if group == 'legacy' else ('playwright',)
         missing = [module for module in modules if importlib.util.find_spec(module) is None]
         if missing:
             return 'BLOCKED', 'missing Python dependencies: ' + ', '.join(missing)
-    if group == 'native':
+    if not python:
         if not shutil.which('node'):
             return 'BLOCKED', 'Node.js not found'
         probe = ("const {chromium}=require(process.env.RF_PLAYWRIGHT||'playwright');"
@@ -95,7 +99,7 @@ def run_suite(name, group, env):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--group', choices=('all', 'legacy', 'native', 'storage'), default='all')
+    parser.add_argument('--group', choices=('all', 'legacy', 'native', 'storage', 'interface'), default='all')
     parser.add_argument('--list', action='store_true', help='list suites without executing them')
     args = parser.parse_args(argv)
     suites = plan(args.group)

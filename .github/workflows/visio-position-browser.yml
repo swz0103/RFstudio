@@ -2,9 +2,9 @@ name: RF Visio geometry browser
 on:
   push:
     branches: ['feature/rfstudio-b-*']
-    paths: ['packages/rf-visio/**','apps/web/rf-visio.ts','apps/web/workspace.css','tests/e2e/rf-visio-png.cjs','tests/e2e/visio_position.py','.github/workflows/visio-position-browser.yml']
+    paths: ['packages/rf-visio/**','apps/web/rf-visio.ts','apps/web/workspace.css','apps/web/engineering.css','tests/e2e/rf-visio-png.cjs','tests/e2e/visio_position.py','.github/workflows/visio-position-browser.yml']
   pull_request:
-    paths: ['packages/rf-visio/**','apps/web/rf-visio.ts','apps/web/workspace.css','tests/e2e/rf-visio-png.cjs','tests/e2e/visio_position.py','.github/workflows/visio-position-browser.yml']
+    paths: ['packages/rf-visio/**','apps/web/rf-visio.ts','apps/web/workspace.css','apps/web/engineering.css','tests/e2e/rf-visio-png.cjs','tests/e2e/visio_position.py','.github/workflows/visio-position-browser.yml']
 jobs:
   browser:
     runs-on: ubuntu-24.04

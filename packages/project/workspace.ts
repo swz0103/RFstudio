@@ -21,7 +21,7 @@ export async function packJsonProject(sources:Source[],plots:Plot[],view:Archive
  const archive=await packWorkspace(sources,plots,plotView,overviewColumns,view);
  const metadata=validateMetadata({...archive,view},new Set(archive.sources.map(s=>s.id)));
  const blob=new Blob([JSON.stringify({...archive,...metadata})],{type:'application/json'});
- if(blob.size>LIMITS.legacyBytes)throw new JsonProjectSizeError('JSON 專案匯出後會超過 64 MiB，請使用「儲存專案（二進位）」');
+ if(blob.size>LIMITS.legacyBytes)throw new JsonProjectSizeError('JSON 專案匯出後會超過 64 MiB，請使用「下載二進位專案」');
  return blob;
 }
 export async function unpackWorkspace(raw:unknown){const a=raw as any;if(a?.version===1){const v=await unpack(a);return {...v,plots:[] as Plot[]}}if(![2,3,4].includes(a?.version))throw Error('不支援的工作區版本');const v=await unpack({...a,version:1,view:null});const {view}=validateMetadata(a,new Set(v.sources.map(s=>s.id)));const plots=validateWorkspacePlots(a.plots,a.version,v.sources,view),plotView=validatePlotView(a.plotView,plots),overviewColumns=validateOverviewColumns(a.overviewColumns);return {...v,view,plots,...(overviewColumns===1?{}:{overviewColumns}),...(plotView===undefined?{}:{plotView})};}

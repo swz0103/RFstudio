@@ -1,3 +1,4 @@
+import {fileButton} from './file-button';
 import {smithAppearanceDefaults,validateSmithAppearance,encodeSmithAppearanceTemplate,decodeSmithAppearanceTemplate,type SmithAppearance} from '../../packages/model/smith-appearance';
 import type {Appearance} from '../../packages/model/appearance';
 /** Smith-only grid editor, independent from data and common circular canvas. */
@@ -19,5 +20,5 @@ export function smithAppearancePanel(initial:SmithAppearance|undefined,common:Ap
  const templates=document.createElement('div');templates.className='plot-controls';const exportButton=document.createElement('button');exportButton.textContent='匯出 Smith 格線模板';exportButton.onclick=()=>{try{const url=URL.createObjectURL(new Blob([encodeSmithAppearanceTemplate(read())],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='RF_Studio_Smith.rfsmith.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){report(e)}};
  const notice=document.createElement('p');notice.className='small';notice.setAttribute('role','status');notice.textContent='模板只包含 Smith 格線與刻度，不包含量測資料、半徑或其他圖表設定。';
  const input=document.createElement('input');input.type='file';input.accept='.json';input.setAttribute('aria-label','匯入 Smith 格線模板');let request=0;input.onchange=async()=>{const file=input.files?.[0],seq=++request;input.value='';if(!file)return;try{if(file.size>16384)throw Error('Smith 格線模板超過容量限制');const next=decodeSmithAppearanceTemplate(await file.text());if(seq!==request||!panel.isConnected)return;fill(next);notice.textContent='模板已載入表單，按「套用 Smith 格線」才會修改圖表。'}catch(e){if(seq===request&&panel.isConnected)report(e)}};
- templates.append(exportButton,'匯入 Smith 格線模板',input);panel.append(templates,notice);return panel;
+ templates.append(exportButton,fileButton(input));panel.append(templates,notice);return panel;
 }

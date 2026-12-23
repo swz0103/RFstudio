@@ -1,4 +1,5 @@
 """Explicit point display count; Polar appearance, template, actual project and export."""
+from panes import open_storage
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from project_dialog import confirm_project_replacement
@@ -6,7 +7,7 @@ import hashlib,json
 root=Path(__file__).resolve().parents[2]
 html=(root/'release/RF_Studio_R2_M1_preview.html').read_text()
 with sync_playwright() as pw:
-    browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox']);p=browser.new_page(viewport={'width':1366,'height':1000},accept_downloads=True);errors=[];p.on('pageerror',lambda e:errors.append(str(e)));p.expose_function('testHash',lambda v:list(hashlib.sha256(bytes(v)).digest()));p.evaluate("if(!crypto.subtle) Object.defineProperty(crypto,'subtle',{value:{digest:async(_,b)=>new Uint8Array(await window.testHash(Array.from(new Uint8Array(b)))).buffer}})");p.set_content(html)
+    browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox']);p=browser.new_page(viewport={'width':1366,'height':1000},accept_downloads=True);errors=[];p.on('pageerror',lambda e:errors.append(str(e)));p.expose_function('testHash',lambda v:list(hashlib.sha256(bytes(v)).digest()));p.evaluate("if(!crypto.subtle) Object.defineProperty(crypto,'subtle',{value:{digest:async(_,b)=>new Uint8Array(await window.testHash(Array.from(new Uint8Array(b)))).buffer}})");p.set_content(html);open_storage(p)
     def idle():p.wait_for_function("!document.querySelector('main > .bar').inert")
     def download(selector):
         with p.expect_download() as dl:p.locator(selector).click()
@@ -17,7 +18,7 @@ with sync_playwright() as pw:
     upload('#file','test.s1p',b'# GHz S RI R 75\n'+b'\n'.join(f'{i} {i/20} {(.5-i/30):.8f}'.encode() for i in range(1,11)));p.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析')");idle();p.click('#addPlot');c=p.locator('.plot-card');c.get_by_role('button',name='加入曲線').click();p.locator('#plotNavigation [data-nav-key^="plot:"]').click();svg=c.locator('.plot-canvas svg')
     c.get_by_text('標記',exact=True).click() if not c.get_by_placeholder('X 值').is_visible() else None
     c.get_by_placeholder('X 值').fill('5');c.get_by_role('button',name='新增標記',exact=True).click();before=json.loads(download('#saveProject'))
-    c.get_by_label('曲線顯示方式').select_option('both');c.get_by_label('指定資料點數').fill('3');c.get_by_role('button',name='套用曲線樣式').click();assert svg.locator('[data-point-symbols="3"] circle').count()==3;assert svg.get_by_text('M1',exact=True).count()==1;after=json.loads(download('#saveProject'));assert after['plots'][0]['markers']==before['plots'][0]['markers'];assert after['files']==before['files'] if 'files' in before else after['sources']==before['sources']
+    c.get_by_role('button',name='曲線樣式').first.click();c.get_by_label('曲線顯示方式').select_option('both');c.get_by_label('指定資料點數').fill('3');c.get_by_role('button',name='套用曲線樣式').click();assert svg.locator('[data-point-symbols="3"] circle').count()==3;assert svg.get_by_text('M1',exact=True).count()==1;after=json.loads(download('#saveProject'));assert after['plots'][0]['markers']==before['plots'][0]['markers'];assert after['files']==before['files'] if 'files' in before else after['sources']==before['sources']
     c.get_by_label('指定資料點數').fill('10001');c.get_by_role('button',name='套用曲線樣式').click();assert '10000' in p.locator('#status').inner_text();assert svg.locator('[data-point-symbols="3"]').count()==1;p.click('#undoPlot');assert svg.locator('[data-point-symbols]').count()==0;p.click('#redoPlot');assert svg.locator('[data-point-symbols="3"]').count()==1
     c.get_by_label('指定資料點數').fill('');c.get_by_role('button',name='套用曲線樣式').click();assert svg.locator('[data-point-symbols="10"]').count()==1;p.click('#undoPlot');assert svg.locator('[data-point-symbols="3"]').count()==1
     print('PASS: sample count, marker and raw source unchanged, invalid input rejected, all points restore and undo/redo',flush=True)

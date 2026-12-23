@@ -5,7 +5,7 @@ const fs=require('node:fs/promises');
 const os=require('node:os');
 const {once}=require('node:events');
 const {startPreview}=require('../../preview-live.cjs');
-const path=require('node:path');
+const path=require('node:path');const {openStorage}=require('./panes.cjs');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.RF_PLAYWRIGHT||'playwright');
 const current=path.resolve(__dirname,'../../release/RF_Studio_R2_M1_preview.html');
@@ -56,7 +56,7 @@ async function open(browser,html,run){
  const errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  try{
-  await page.goto(pathToFileURL(path.resolve(html)).href);
+  await page.goto(pathToFileURL(path.resolve(html)).href);if(path.resolve(html)===current)await openStorage(page);
   const result=await run(page);
   assert.deepEqual(errors,[]);
   return result;
@@ -142,7 +142,7 @@ async function livePreview(browser){
   }});
   await once(server,'listening');
   page=await browser.newPage();
-  await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  await page.goto(`http://127.0.0.1:${server.address().port}/`);await openStorage(page);
   await page.waitForFunction(()=>document.querySelector('#preview-test-version')?.textContent==='one');
   await page.click('#demo');await status(page,'已解析');await idle(page);
   await page.click('#addPlot');
@@ -202,6 +202,8 @@ async function inspectProject(page,archive){
  assert.equal(await page.locator('.plot-card').count(),2);
  const interactions=await interactionRoundtrip(page);
  const xy=card(page,0),smith=card(page,1);
+ // The current build keeps line style and Y axis behind one disclosure per curve.
+ const styles=xy.getByRole('button',{name:'曲線樣式'});if(await styles.count())await styles.first().click();
  await xy.getByLabel('曲線線型').selectOption('5 3');
  await xy.getByLabel('Y 軸位置').selectOption('right');
  await xy.getByLabel('顯示曲線').uncheck();

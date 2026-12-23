@@ -7,7 +7,8 @@ import { smithAppearancePanel } from './smith-appearance-controls';
 import { curveSettings } from './curve-settings';
 import { markerControls } from './marker-controls';
 import type { PlotControlActions } from './plot-control-actions';
-import { plotInspector } from './plot-inspector';
+import { attachOriginInteraction, openFormatTarget } from './origin-interaction';
+import { plotInspector, arrangeInspector } from './plot-inspector';
 import { settingsPanel } from './settings-controls';
 import { showChartFocus } from './chart-focus';
 import { applyTile, tileControls, aspectControls } from './overview-layout';
@@ -42,6 +43,7 @@ export interface PlotRenderActions extends PlotControlActions {
 }
 /** Render detached snapshots. All engineering edits go through validated commands. */
 const selectedCurves=new Map<string,string>();
+const subhead=(text:string)=>{const h=document.createElement('p');h.className='insp-sub';h.textContent=text;return h};
 export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActions): DocumentFragment {
     const { plots, sources, plotView, overviewColumns, styleLibrary } = model;
     const { resolvePlot, lookupParsedSource, option, btn, operationPanel } = actions;
@@ -84,11 +86,14 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
             grid.value = p.grid; };
         toolbar.append(kind, grid, btn('專注檢視', () => showChartFocus(p, resolvePlot(p), plots.map(q => q.id))), btn('加入曲線', () => actions.addTrace(p)), btn('複製', () => actions.duplicatePlot(p.id)), btn('刪除', () => { actions.dispatch({ type: 'remove', id: p.id }); }));
         card.append(toolbar);
-        const layout = plotInspector(card, plotView !== undefined);
+        const layout = plotInspector(card, plotView !== undefined, p.id);
+        card.dataset.plotId = p.id;
         const curves = resolvePlot(p);
         const chart = document.createElement('div');
         chart.innerHTML = renderPlot(p, curves, true);
         layout.chart.append(chart);
+        // Data reader and double-click targets; clicks on an axis label or a curve keep the handlers below.
+        attachOriginInteraction(chart,p,curves,target=>{const live=Array.from(document.querySelectorAll<HTMLElement>('.plot-card')).find(c=>c.dataset.plotId===p.id);if(live)openFormatTarget(live,p.id,target);});
         attachLegend(chart, p, edit, () => actions.available());
         const vp = viewportControls(chart, p, curves, cfg => { edit({ settings: cfg }); }, e => { actions.report(String(e)); });
         if (vp)
@@ -132,9 +137,10 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
             const note=document.createElement('small');note.textContent='配置隨本圖表保存；組圖引用其他圖表的現有資料與樣式，不複製原始檔案。刪除圖表會同步清除引用。';
             layout.section('多圖組版',figure,note,preview);
         }
-        layout.section('圖表長寬比', aspectControls(p.aspectRatio, next => { if (edit({ aspectRatio: next }))
-            actions.report('已套用圖表長寬比'); }, e => { actions.report(String(e)); }));
-        layout.section('總覽圖表配置', tileControls(p.tile, next => { edit({ tile: next }); }, e => { actions.report(String(e)); }));
+        const aspect = aspectControls(p.aspectRatio, next => { if (edit({ aspectRatio: next }))
+            actions.report('已套用圖表長寬比'); }, e => { actions.report(String(e)); });
+        const tiles = tileControls(p.tile, next => { edit({ tile: next }); }, e => { actions.report(String(e)); });
+        layout.section('版面配置', subhead('圖表長寬比'), aspect, subhead('總覽圖表配置'), tiles);
         if(p.kind==='xy'&&curves.some(c=>!c.hidden)){
             const xSignature=(cs:Curve[])=>{const visible=cs.filter(c=>!c.hidden);const names=new Set(visible.map(c=>c.xLabel));return visible.length&&names.size===1&&visible[0].xLabel?visible[0].xLabel:undefined;};
             const unit=xSignature(curves);
@@ -188,7 +194,7 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
         }
         selectTrace(selectedCurves.get(p.id)??'');
         traceSelection(card,chart,p,visible.map(c=>c.id),selectTrace,(traceId,patch)=>
-            actions.dispatch({type:'trace-edit',plotId:p.id,traceId,patch}));
+            actions.dispatch({type:'trace-edit',plotId:p.id,traceId,patch}),traceId=>openFormatTarget(card,p.id,{kind:'curve',traceId}));
         chart.addEventListener('dblclick',e=>{
             const editTarget=e.target instanceof Element?e.target.closest<SVGGElement>('[data-plot-edit]'):null;
             if(editTarget){const key=editTarget.dataset.plotEdit;let control:HTMLElement|null=null;
@@ -204,6 +210,7 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
             layout.section('標記', ...markerControls(p, curves, lookupParsedSource, plotActions));
             layout.inspector.append(operationPanel(p, curves));
         }
+        arrangeInspector(layout.inspector, p.id);
         fragment.append(card);
     }
     return fragment;

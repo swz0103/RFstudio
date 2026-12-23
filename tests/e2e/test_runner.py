@@ -14,7 +14,8 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(len(runner.plan('legacy')), 26)
         self.assertEqual(len(runner.plan('native')), 5)
         self.assertEqual(len(runner.plan('storage')), 2)
-        self.assertEqual(len(set(runner.plan('all'))), 33)
+        self.assertEqual(len(runner.plan('interface')), 5)
+        self.assertEqual(len(set(runner.plan('all'))), 38)
 
     def test_list_does_not_execute(self):
         with patch.object(runner, 'run_suite') as run, contextlib.redirect_stdout(io.StringIO()) as out:

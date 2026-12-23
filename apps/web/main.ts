@@ -1,3 +1,8 @@
+import {originPlotSettings,originPalette,nextTraceColor} from '../../packages/model/origin-style';
+import {restoreInspectors} from './plot-inspector';
+import * as localFile from './local-file';
+import {decorate} from './icons';import {initRibbon} from './ribbon';import {initTheme} from './theme';import {statusToast} from './status-toast';
+import {initContextMenu} from './context-menu';import {initInspectorResize} from './inspector-resize';import {initStartPanel} from './start-panel';
 import {complexMatchComparison,complexMatrixMatchComparison} from '../../packages/analysis/complex-comparison';
 import {worksheetSpectrumMany,worksheetWelchMany,worksheetCrossSpectrum,worksheetTransferEstimate,worksheetCrossCorrelation,worksheetPeaksMany,worksheetSmoothMany,worksheetIntegralMany,worksheetBaselineMany,worksheetBandStatsMany,worksheetResampleMany} from '../../packages/app/worksheet-spectrum';
 import {fitSaturationWorksheet} from '../../packages/app/worksheet-saturation-fit';
@@ -33,7 +38,7 @@ import {migrateLegacy} from '../../packages/project/legacy';
 import {exportPlotBatch} from '../../packages/app/export-plot-batch';
 import {WorkspaceController} from '../../packages/app/workspace-controller';
 import {WorkspaceSaveState} from '../../packages/app/workspace-save-state';
-import {readWorkspace,readPreviousWorkspace,saveWorkspace,WorkspaceReadbackError} from '../../packages/platform/workspace-storage';
+import {hasWorkspace,readWorkspace,readPreviousWorkspace,saveWorkspace,WorkspaceReadbackError} from '../../packages/platform/workspace-storage';
 import type {PlotCommand} from '../../packages/app/plot-commands';
 import {bandPowerAverage,phaseMatchCompliance,fitLinearPhaseDelay,filterBandCompliance,ensembleRepeatabilityBandwidth,ensembleRepeatability,ensembleCurveStats,curveLimitMask,peakRelativeBandwidth,curveResidualAnalysis,simultaneousThresholdIntervals,thresholdIntervals,intervalCurveStats,cumulativeIntegralTable,integrateCurve,alignedCurveTable,intersections,curveCsv,MathOp} from '../../packages/chart/operations';
 import {clearViewportTools} from './viewport-controls';
@@ -50,13 +55,22 @@ function parsed(s:Source):Parsed{return parsedCache.get(s)}
 const $=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;const workspace=new WorkspaceController();const styleLibrary=new StyleLibrary();let serial=0;const uid=()=>Date.now().toString(36)+'-'+(++serial).toString(36);const status=$('status'),select=$<HTMLSelectElement>('param'),mode=$<HTMLSelectElement>('mode');
 const transaction=new WorkspaceTransaction();
 const saveState=new WorkspaceSaveState();
-function isDirty(){return workspace.revision!==0&&!saveState.isSaved(workspace.revision)}
+/** Revision that matches the project file. Only a file this page can write back to (a handle) counts as saved. */
+let fileRevision:number|undefined,fileHandle:localFile.ProjectHandle|undefined,fileName:string|undefined;
+function isDirty(){return workspace.revision!==0&&!saveState.isSaved(workspace.revision)&&!(fileHandle&&fileRevision===workspace.revision)}
 function beforeUnload(event:BeforeUnloadEvent){if(transaction.busy||isDirty()){event.preventDefault();event.returnValue='';}}
 function syncUnloadGuard(){window.removeEventListener('beforeunload',beforeUnload);if(transaction.busy||isDirty())window.addEventListener('beforeunload',beforeUnload);}
 // Only the localhost development preview consumes this read-only status.
 // A failed or in-flight save never authorizes an automatic page replacement.
 (window as Window & {rfPreviewReloadState?:()=> 'busy'|'dirty'|'safe'}).rfPreviewReloadState=()=>transaction.busy?'busy':isDirty()?'dirty':'safe';
-function syncSaveState(){syncUnloadGuard();const el=$('workspaceSaveState');el.textContent=saveState.isSaved(workspace.revision)?'本機工作區已保存（修訂 '+workspace.revision+'）':workspace.revision===0?'本機工作區尚未保存':'本機工作區有未保存變更（修訂 '+workspace.revision+'）';}
+function syncSaveState(){syncUnloadGuard();syncFileState();const el=$('workspaceSaveState');el.textContent=saveState.isSaved(workspace.revision)?'本機工作區已保存（修訂 '+workspace.revision+'）':workspace.revision===0?'本機工作區尚未保存':'本機工作區有未保存變更（修訂 '+workspace.revision+'）';}
+function syncFileState(){
+ const name=fileName??'未命名專案',dirty=workspace.revision!==0&&fileRevision!==workspace.revision;
+ document.title=(dirty?'● ':'')+name+' — RF Studio';
+ $('fileState').textContent=`${fileName?'檔案：':''}${name}${dirty?' ● 尚未儲存':''}`;
+ $('headerFile').textContent=name+(dirty?' ●':'');$('statusFile').textContent=name+(dirty?' ● 未儲存':'');
+}
+function linkFile(handle:localFile.ProjectHandle|undefined,name:string|undefined){fileHandle=handle;fileName=name;}
 function pruneCache(){parsedCache.retain(workspace.retainedSources)}
 async function workspaceTask(task:()=>Promise<void>){
  if(transaction.busy)return;
@@ -147,7 +161,7 @@ const sourceManager=new SourceManager($('sourceManager'),{
   const data=lookupParsedSource(id),s=workspace.sources.find(v=>v.id===id);if(!s||!data||data.net)throw Error('請選擇工作表');
   const t=data.sheets?.[sheet]??(sheet===0?data.table:undefined);
   if(!t||!Number.isInteger(x)||x<0||x>=t.columns.length||!ys.length||ys.some(y=>!Number.isInteger(y)||y<0||y>=t.columns.length||y===x)||new Set(ys).size!==ys.length)throw Error('無效 X/Y 欄位');
-  const p:Plot={id:uid(),title:sourceLabel(s)+' · '+(t.name??'Worksheet'),kind:'xy',grid:'z',traces:ys.map((y,i)=>({id:uid(),sourceId:id,param:String(y),mode:'table:'+sheet+':'+x,name:t.columns[y],color:palette[i%palette.length]})),markers:[]};
+  const p:Plot={id:uid(),title:sourceLabel(s)+' · '+(t.name??'Worksheet'),kind:'xy',grid:'z',traces:ys.map((y,i)=>({id:uid(),sourceId:id,param:String(y),mode:'table:'+sheet+':'+x,name:t.columns[y],color:originPalette[i%originPalette.length]})),markers:[],settings:originPlotSettings()};
   if(dispatchPlotCommand({type:'add',plot:p},p.id)){navigateWorkspace('#plotWorkspace');status.textContent='已由工作表建立 '+ys.length+' 條曲線，可復原；原始資料未變更';}
  }catch(e){status.textContent=String(e)}},
 
@@ -183,6 +197,7 @@ $('saveProject').onclick=()=>workspaceTask(async()=>{try{const snapshot=workspac
 $('saveBinary').onclick=()=>workspaceTask(async()=>{const b=$<HTMLButtonElement>('saveBinary');if(b.disabled)return;b.disabled=true;try{const snapshot=workspace.snapshot();for(const p of snapshot.plots)validateMarkers(p,resolvePlot(p,snapshot.sources));const archive=await packBinary([...snapshot.sources],snapshot.plots,snapshot.view,snapshot.plotView,snapshot.overviewColumns);download(archive,'RF_Studio.rfproject');status.textContent='已匯出二進位專案'}catch(e){status.textContent='專案匯出失敗：'+String(e)}finally{b.disabled=false}});
 /** A restore is staged and verified before replacing the live project. */
 function publishLoadedProject(a:Awaited<ReturnType<typeof unpackProject>>){
+ linkFile(undefined,undefined);fileRevision=undefined;
  workspace.reset(a.sources,a.plots,{view:a.view,plotView:a.plotView,overviewColumns:a.overviewColumns??1});
  saveState.invalidate();syncSaveState();sourceManager.resetSelection();clearViewportTools();renderPreview();renderPlots();refresh();
 }
@@ -243,7 +258,7 @@ $('recoverWorkspace').onclick=()=>{
   }catch(e){status.textContent='上一版復原失敗：'+String(e);}
  });
 };
-$<HTMLInputElement>('project').onchange=e=>{const input=e.target as HTMLInputElement,f=input.files?.[0];input.value='';if(!f)return;return workspaceTask(async()=>{try{const a=await unpackProject(f);await preparePlotLoad(a,parseAsync);if(!await authorizeProjectReplacement()){status.textContent='已取消開啟專案';return;}publishLoadedProject(a);saveState.invalidate();syncSaveState();status.textContent='專案完整性驗證通過，已載入'}catch(e){status.textContent='專案載入失敗：'+String(e)}});};
+$<HTMLInputElement>('project').onchange=e=>{const input=e.target as HTMLInputElement,f=input.files?.[0];input.value='';if(!f)return;return workspaceTask(async()=>{try{const a=await unpackProject(f);await preparePlotLoad(a,parseAsync);if(!await authorizeProjectReplacement()){status.textContent='已取消開啟專案';return;}publishLoadedProject(a);linkFile(undefined,f.name);fileRevision=workspace.revision;saveState.invalidate();syncSaveState();status.textContent='專案完整性驗證通過，已載入'}catch(e){status.textContent='專案載入失敗：'+String(e)}});};
 $<HTMLInputElement>('legacy').onchange=e=>{
  const input=e.target as HTMLInputElement,f=input.files?.[0];input.value='';if(!f)return;
  return workspaceTask(async()=>{try{
@@ -280,7 +295,7 @@ function dispatchPlotCommand(command:PlotCommand,selectAfter?:string):boolean{
  }catch(e){status.textContent=(committed?'圖表命令已提交，但介面更新失敗：':'圖表命令失敗：')+String(e);return false;}
 }
 function setPlotView(id:PlotView){if(transaction.busy)return;try{if(workspace.setPresentation({...workspace.presentation,plotView:id},verifyPreview))renderPlots()}catch(e){status.textContent=String(e)}}
-function renderPlots() { const root = $('plots'); const { plotView, overviewColumns } = workspace.presentation; const fragment = renderPlotCards({ plots: workspace.plots, sources: workspace.sources, plotView, overviewColumns, styleLibrary }, plotActions); applyOverview(root, overviewColumns, plotView !== undefined); root.replaceChildren(fragment); syncHistory(); refreshSourceManager(); $('overviewOptions').replaceChildren(overviewControl(overviewColumns, next => { try {
+function renderPlots() { const root = $('plots'); const { plotView, overviewColumns } = workspace.presentation; const fragment = renderPlotCards({ plots: workspace.plots, sources: workspace.sources, plotView, overviewColumns, styleLibrary }, plotActions); applyOverview(root, overviewColumns, plotView !== undefined); root.replaceChildren(fragment); restoreInspectors(root); syncHistory(); refreshSourceManager(); $('overviewOptions').replaceChildren(overviewControl(overviewColumns, next => { try {
     workspace.setPresentation({ ...workspace.presentation, overviewColumns: next, plotView: undefined }, verifyPreview);
     renderPlots();
     $('overviewOptions').querySelector('select')?.focus({ preventScroll: true });
@@ -289,7 +304,7 @@ catch (e) {
     status.textContent = String(e);
 } })); renderPlotNavigation($('plotNavigation'), workspace.plots, plotView, id => setPlotView(id), direction => { if (plotView !== undefined)
     dispatchPlotCommand({ type: 'move', id: plotView, direction }); }); }
-$('addPlot').onclick=()=>{const p:Plot={id:uid(),title:'圖表 '+(workspace.plots.length+1),kind:'xy',grid:'z',traces:[],markers:[]};dispatchPlotCommand({type:'add',plot:p},workspace.presentation.plotView===undefined?undefined:p.id)};
+$('addPlot').onclick=()=>{const p:Plot={id:uid(),title:'圖表 '+(workspace.plots.length+1),kind:'xy',grid:'z',traces:[],markers:[],settings:originPlotSettings()};dispatchPlotCommand({type:'add',plot:p},workspace.presentation.plotView===undefined?undefined:p.id)};
 
 
 
@@ -462,7 +477,7 @@ const plotActions:PlotRenderActions={
   const view=workspace.presentation.view;if(!view)throw Error('請先匯入資料');
   const source=workspace.sources.find(s=>s.id===view.sourceId)!;
   const axis=axisForNewTrace(p.traces,view.mode);
-  const trace={id:uid(),...view,...(axis==='right'?{axis}:{}),name:sourceLabel(source)+' · '+(isTwoPortMetricMode(view.mode)?rfModeLabels[view.mode]: (select.selectedOptions[0]?.textContent??'')+(isAdvancedPhaseMode(view.mode)?' · '+rfModeLabels[view.mode as RfMode]:'')),color:palette[p.traces.length%palette.length]};
+  const trace={id:uid(),...view,...(axis==='right'?{axis}:{}),name:sourceLabel(source)+' · '+(isTwoPortMetricMode(view.mode)?rfModeLabels[view.mode]: (select.selectedOptions[0]?.textContent??'')+(isAdvancedPhaseMode(view.mode)?' · '+rfModeLabels[view.mode as RfMode]:'')),color:nextTraceColor(p)};
   dispatchPlotCommand({type:'trace-add',plotId:p.id,trace});
  },
  duplicatePlot(plotId){const id=uid();dispatchPlotCommand({type:'duplicate',id:plotId,newId:id},workspace.presentation.plotView===undefined?undefined:id)},
@@ -477,7 +492,66 @@ refreshNetworkAnalysis=initNetworkAnalysis({sources:()=>workspace.sources,active
  const p:Plot={id:uid(),title:(kind==='gain'?'Gain':'Stability')+' · '+sourceLabel(s),kind:'xy',grid:'z',traces:(kind==='gain'?gainModes:stabilityModes).map((mode,i)=>({id:uid(),sourceId:id,param:'0,0',mode,projectionVersion:2,name:rfModeLabels[mode],color:palette[i%palette.length]})),markers:[]};
  if(!dispatchPlotCommand({type:'add',plot:p},p.id))return false;navigateWorkspace('#plotWorkspace');return true;
 }});
-initRfVisio();initWorkspaceShell();
+
+// ---- Project files on disk (Chrome/Edge); other browsers download and upload instead. ----
+const suggestedName=()=>fileName&&/\.rfproject$/i.test(fileName)?fileName:'RF_Studio.rfproject';
+async function saveToFile(saveAs:boolean){
+ if(transaction.busy)return;
+ const direct=localFile.supported();let handle=saveAs?undefined:fileHandle;
+ if(direct)try{
+  // Pickers run first, directly in the user gesture.
+  if(!handle){handle=await localFile.pickSave(suggestedName());if(!handle)return}
+  else if(!await localFile.ensurePermission(handle,'readwrite')){status.textContent=`沒有寫入 ${handle.name} 的權限；請改用「另存新檔…」`;return}
+ }catch(e){status.textContent='無法選擇檔案：'+String(e);return}
+ await workspaceTask(async()=>{const name=handle?.name??suggestedName();try{
+  const snapshot=workspace.snapshot(),revision=workspace.revision;for(const p of snapshot.plots)validateMarkers(p,resolvePlot(p,snapshot.sources));
+  const blob=await packBinary([...snapshot.sources],snapshot.plots,snapshot.view,snapshot.plotView,snapshot.overviewColumns);
+  if(handle)await localFile.writeProject(handle,blob);else download(blob,name);
+  // A download cannot be verified, so only a file written directly counts as saved.
+  linkFile(handle,name);if(handle)fileRevision=revision;
+  status.textContent=handle?`已儲存到 ${name}（${new Date().toLocaleTimeString()}）`:`已下載專案檔 ${name}`;statusToast(handle?'已儲存':'已下載專案檔');
+ }catch(e){
+  const stage=e instanceof localFile.ProjectWriteError?e.stage:'before-close';
+  // After closing, the file on disk may no longer match the last verified save.
+  if(stage!=='before-close')fileRevision=undefined;
+  const outcome=stage==='readback'?'已寫入但無法驗證，請先確認磁碟上的檔案':stage==='close'?'無法確認寫入結果，請先確認磁碟上的檔案':'儲存失敗，原檔未變更';
+  status.textContent=`${name}：${outcome}：`+(e instanceof Error?e.message:String(e));
+ }});
+}
+async function openFromFile(){
+ if(transaction.busy)return;
+ if(!localFile.supported()){$('project').click();return}
+ let handle:localFile.ProjectHandle|undefined;
+ try{handle=await localFile.pickOpen()}catch(e){status.textContent='無法開啟檔案：'+String(e);return}
+ if(!handle)return;const target=handle;
+ await workspaceTask(async()=>{try{
+  const a=await unpackProject(await target.getFile());await preparePlotLoad(a,parseAsync);
+  if(!await authorizeProjectReplacement()){status.textContent='已取消開啟專案';return}
+  publishLoadedProject(a);linkFile(target,target.name);fileRevision=workspace.revision;syncSaveState();
+  status.textContent=`已開啟 ${target.name}，專案完整性驗證通過`;
+ }catch(e){status.textContent=`開啟 ${target.name} 失敗：`+String(e)}});
+}
+$('saveFile').onclick=()=>void saveToFile(false);$('saveFileAs').onclick=()=>void saveToFile(true);$('openFile').onclick=()=>void openFromFile();
+addEventListener('keydown',e=>{
+ if(!(e.ctrlKey||e.metaKey)||e.altKey)return;const k=e.key.toLowerCase();
+ if(k==='s'){e.preventDefault();void saveToFile(e.shiftKey)}
+ else if(k==='o'&&!e.shiftKey){e.preventDefault();void openFromFile()}
+ else if(k==='z'||k==='y'){
+  // Text fields keep their own undo; the drawing editor and dialogs handle these keys themselves.
+  const t=e.target as Element|null;
+  if(t?.closest('input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]),textarea,select,[contenteditable=true],#rfVisioPanel,dialog')||$('workspace').classList.contains('visio-mode'))return;
+  const button=$<HTMLButtonElement>(k==='y'||e.shiftKey?'redoPlot':'undoPlot');e.preventDefault();if(!button.disabled)button.click();
+ }
+});
+
+initRfVisio();initStartPanel(hasWorkspace);initWorkspaceShell();
+initTheme();initRibbon(document.querySelector('.brand .version')?.textContent??'');initContextMenu();initInspectorResize();
+decorate({file:'import',demo:'demo',openFile:'open',saveFile:'save',saveFileAs:'saveAs',undoPlot:'undo',redoPlot:'redo',addPlot:'chart',export:'export',batchExport:'zip'});
+{const src=$('workspaceSaveState'),dst=$('statusSave');const mirror=()=>{dst.textContent=src.textContent??''};new MutationObserver(mirror).observe(src,{childList:true,characterData:true,subtree:true});mirror()}
+// Chart-card commands get an icon; the text stays the accessible name.
+{const glyph:Record<string,string>={'專注檢視':'focus','加入曲線':'plus','複製':'copy','刪除':'trash','編輯圖表':'edit'};
+ const mark=()=>{for(const b of Array.from(document.querySelectorAll<HTMLButtonElement>('#plots .plot-card > .plot-controls > button, #plots .plot-card > button'))){const t=(b.textContent??'').trim();if(!glyph[t]||b.dataset.glyph)continue;b.classList.add('with-icon','card-command');if(t==='加入曲線')b.classList.add('card-primary');if(t==='刪除')b.classList.add('card-danger');b.dataset.glyph=glyph[t]}};
+ new MutationObserver(mark).observe($('plots'),{childList:true,subtree:true});mark()}
 renderPlots();
 
 
