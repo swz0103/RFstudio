@@ -7,7 +7,7 @@ import {ChartPage} from './chart-page';
 import {DataPage} from './data-page';
 import {DeskPage} from './desk';
 import type {BenchHost,SaveKind} from './host';
-import {openOutput} from './output';
+import {FigureOutput} from './output';
 import {openSearch,panelCommands,type Command} from './search';
 import {ANALYSES,CALIBRATIONS,ToolsPage} from './tools-page';
 import {plotFile} from './files';
@@ -27,9 +27,9 @@ export interface Bench {
 /** Workbench shell: a quiet title line, one sheet, six page names. It owns no engineering state. */
 export function initBench(host:BenchHost):Bench{
  const root=el('div','bench');root.id='bench';
- let library=false,page:Page='desk',output:HTMLElement|null=null,queued=false;
+ let library=false,page:Page='desk',queued=false;
  const log:{depth:number;text:string;at:string}[]=[];
- const chart=new ChartPage(host,()=>showOutput(true)),data=new DataPage(host,()=>go('chart')),tools=new ToolsPage(),desk=new DeskPage(host,go,id=>{go('data');data.open(id)});
+ const chart=new ChartPage(host,new FigureOutput(host)),data=new DataPage(host,()=>go('chart')),tools=new ToolsPage(),desk=new DeskPage(host,go);
  const diagram=el('section','b-page b-diagram');diagram.append(byId('rfVisioPanel'));
  const sheet=el('main','b-sheet',chart.root,data.root,tools.root,diagram);
  const logo=el('img','b-logo');logo.alt='RF Studio';logo.src=document.querySelector<HTMLImageElement>('.titlebar img')?.src??'';
@@ -39,13 +39,13 @@ export function initBench(host:BenchHost):Bench{
  const toast=el('div','b-toast');toast.setAttribute('role','status');toast.hidden=true;
  const menu=el('div','b-menu');menu.hidden=true;
  const searchButton=act('搜尋',()=>search(),'b-top','搜尋 (Ctrl+K)');
- root.append(el('header','b-header',logo,name,saved,el('div','b-spacer'),searchButton,act('匯入',()=>press('file'),'b-top'),act('輸出',()=>showOutput(!output),'b-top')),desk.root,sheet,el('footer','b-footer',toast,nav),menu);
+ root.append(el('header','b-header',logo,name,saved,el('div','b-spacer'),searchButton,act('匯入',()=>press('file'),'b-top'),act('輸出',()=>write(),'b-top')),desk.root,sheet,el('footer','b-footer',toast,nav),menu);
  byId('workspace').append(root);
  // The classic title line is a page landmark too; only one may be exposed.
  document.querySelector<HTMLElement>('.titlebar')?.setAttribute('hidden','');setTheme('light',false);
 
  function go(next:Page){
-  if(output)showOutput(false);page=next;root.dataset.page=next;
+  page=next;root.dataset.page=next;
   desk.root.hidden=next!=='desk';sheet.hidden=next==='desk';chart.root.hidden=next!=='chart';data.root.hidden=next!=='data';tools.root.hidden=next!=='cal'&&next!=='analysis';diagram.hidden=next!=='diagram';
   for(const [k,b] of links)if(k===next)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
   const hash=HASH[next]??'#dataTools';document.querySelector<HTMLAnchorElement>(`.work-nav a[href="${hash}"]`)?.click();
@@ -55,11 +55,10 @@ export function initBench(host:BenchHost):Bench{
   if(next==='chart')host.redraw();
   paint();
  }
- function showOutput(on:boolean){
-  output?.remove();output=null;if(!on){sheet.classList.remove('with-output');paint();return}
+ /** Everything about the file is set where the figure is made, so this only writes it. */
+ function write(){
   if(page==='diagram'){diagram.querySelector('.b-diagram-out')?.remove();const out=el('div','b-diagram-out');const via=(text:string)=>{const b=Array.from(diagram.querySelectorAll<HTMLButtonElement>('#rfVisioPanel button')).find(b=>b.textContent?.trim()===text);return b?act(text.replace('匯出 ',''),()=>{out.remove();b.click()}):null};out.append(...['匯出 SVG','匯出 PNG','多頁列印／PDF','儲存工程圖'].map(via).filter((v):v is HTMLButtonElement=>!!v),act('取消',()=>out.remove()));diagram.append(out);return}
-  if(page==='desk'){page='chart';go('chart')}
-  const plots=host.plots();output=openOutput(host,chart.current()??plots[0],()=>showOutput(false));sheet.append(output);sheet.classList.add('with-output');
+  if(page!=='chart')go('chart');chart.export();
  }
  function commands():Command[]{
   const toPage=(p:Page)=>()=>go(p),list:Command[]=[
@@ -67,7 +66,7 @@ export function initBench(host:BenchHost):Bench{
    {name:'匯入量測檔',where:'資料',words:'import s2p csv',run:()=>press('file')},{name:'新增直角座標圖',where:'圖表',words:'新圖表 plot',run:()=>{go('chart');chart.add('xy')}},{name:'新增史密斯圖',where:'圖表',words:'smith 阻抗',run:()=>{go('chart');chart.add('smith')}},{name:'新增極座標圖',where:'圖表',words:'polar',run:()=>{go('chart');chart.add('polar')}},
    ...PAGES.map(([p,t])=>({name:t,where:'頁面',run:toPage(p)})),
    ...CALIBRATIONS.map(t=>({name:t.name,where:'校正板',words:t.words,run:()=>{go('cal');tools.open('cal',t)}})),...ANALYSES.map(t=>({name:t.name,where:'分析',words:t.words,run:()=>{go('analysis');tools.open('analysis',t)}})),
-   {name:'複製圖片',where:'圖表',words:'copy',run:()=>void chart.copy()},{name:'輸出',where:'圖表',words:'png svg pdf csv 列印 export',run:()=>showOutput(true)},
+   {name:'複製圖片',where:'圖表',words:'copy',run:()=>void chart.copy()},{name:'輸出',where:'圖表',words:'png svg pdf csv 列印 export',run:write},
    {name:'示範資料',where:'資料',words:'demo',run:()=>press('demo')},{name:'遷移舊工作區',where:'專案',run:()=>press('legacy')},{name:'從檔案載入專案',where:'專案',run:()=>press('project')}];
   const known=new Set(list.map(c=>c.name)),extra=[...panelCommands(diagram,'方塊圖',toPage('diagram')),...panelCommands(byId('sourceManager'),'資料運算',toPage('data')),...panelCommands(byId('plots'),'圖表設定',()=>{go('chart');chart.full(true)})];
   return [...list,...extra.filter(c=>!known.has(c.name))];
@@ -83,7 +82,7 @@ export function initBench(host:BenchHost):Bench{
  }
  document.addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target as Node)&&!name.contains(e.target as Node))fileMenu(false)});
  menu.onkeydown=e=>{const items=Array.from(menu.querySelectorAll<HTMLElement>('button')),i=items.indexOf(document.activeElement as HTMLElement);if(e.key==='Escape'){fileMenu(false);name.focus()}else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();items[(i+(e.key==='ArrowDown'?1:-1)+items.length)%items.length]?.focus()}};
- addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='k'){e.preventDefault();search()}else if(e.key==='Escape'&&output&&!document.querySelector('dialog[open]'))showOutput(false)});
+ addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='k'){e.preventDefault();search()}});
  // Existing tools ask for a page through its anchor.
  addEventListener('hashchange',()=>{const h=location.hash;if(h==='#plotWorkspace'&&page!=='chart')go('chart');else if(h==='#rfVisioPanel'&&page!=='diagram')go('diagram');else if(h==='#rfAnalysisPanel'&&page!=='cal'&&page!=='analysis')go('analysis')});
 

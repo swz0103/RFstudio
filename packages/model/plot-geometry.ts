@@ -7,6 +7,8 @@ import {validateAspectRatio} from './plot-view';
 export interface DisplaySize {readonly width:number;readonly height:number;
  /** Figure for a page: margins just large enough for the text, and optionally so many legend rows above the frame. */
  readonly tight?:boolean;readonly above?:number;
+ /** Place found for an automatic legend. */
+ readonly corner?:'top-left'|'top-right'|'bottom-left'|'bottom-right';
  /** Width kept free beside a round chart for its legend; negative keeps it free on the right. */
  readonly beside?:number}
 export type ChartDisplay=boolean|DisplaySize;
