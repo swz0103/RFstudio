@@ -1,0 +1,339 @@
+{
+  "schema": 1,
+  "scope": "All RF numerical, analysis, calibration and chart TypeScript modules; coverage inventory, not completed mathematical review or acceptance; includes worksheet FFT and PSD numerical implementation in packages/app/worksheet-spectrum.ts",
+  "groups": [
+    {
+      "family": "complex-lu",
+      "paths": [
+        "packages/rf-core/complex.ts",
+        "packages/rf-core/matrix.ts"
+      ],
+      "basis": [
+        "Higham 2002 DOI 10.1137/1.9780898718027"
+      ],
+      "evidence": [
+        "nist-calnet-reference.json"
+      ],
+      "status": "indirect measured numerical evidence",
+      "gap": "Conditioning limits and non-RF extreme numerical inputs require separate software tests."
+    },
+    {
+      "family": "network-matrices",
+      "paths": [
+        "packages/rf-core/network-matrix.ts",
+        "packages/rf-core/projection.ts",
+        "packages/analysis/network-sweep.ts"
+      ],
+      "basis": [
+        "Kurokawa DOI 10.1109/TMTT.1965.1125964",
+        "Marks/Williams DOI 10.6028/jres.097.024",
+        "Bockelman/Eisenstadt 1995 DOI 10.1109/22.392911"
+      ],
+      "evidence": [
+        "nist-calnet-reference.json",
+        "measured-active-analysis.json",
+        "measured-four-port.json"
+      ],
+      "status": "partial measured evidence; S4P and mixed-mode independent revalidation pending",
+      "gap": "Four-port TE measured numerical comparison pending after previous cascade chain-oracle disagreement; no independent assembled physical holdout, complex/unequal references or generalized mixed-mode impedance qualification."
+    },
+    {
+      "family": "two-port-connection",
+      "paths": [
+        "packages/rf-core/two-port.ts",
+        "packages/analysis/two-port-workspace.ts"
+      ],
+      "basis": [
+        "Marks/Williams DOI 10.6028/jres.097.024 §3.5",
+        "Higham Functions of Matrices 2008 DOI 10.1137/1.9780898717778.ch6; IEEE 370-2020 scope and limitations; Ellison et al DOI 10.1002/mop.32098 (NZC not implemented)"
+      ],
+      "evidence": [
+        "measured-active-analysis.json",
+        "measured-equal-fixture.json"
+      ],
+      "status": "partial measured evidence",
+      "gap": "Equal-oriented half research only, not mirror/asymmetric NZC/ZC; measured PCB half comparison does not represent independent assembled DUT."
+    },
+    {
+      "family": "stability-gain",
+      "paths": [
+        "packages/rf-core/stability.ts",
+        "packages/rf-core/gain.ts",
+        "packages/chart/stability-chart.ts"
+      ],
+      "basis": [
+        "Rollett DOI 10.1109/TCT.1962.1086854",
+        "Edwards/Sinsky DOI 10.1109/22.179894"
+      ],
+      "evidence": [
+        "measured-active-analysis.json"
+      ],
+      "status": "new measured comparison pending",
+      "gap": "Loaded gain computed from measured S; no independent loaded physical gain or out-of-band stability."
+    },
+    {
+      "family": "phase-delay",
+      "paths": [
+        "packages/rf-core/phase.ts",
+        "packages/analysis/network-projection.ts",
+        "packages/analysis/plot-phase-policy.ts"
+      ],
+      "basis": [
+        "Keysight https://helpfiles.keysight.com/csg/m9485a/tutorials/group_delay6_5.htm"
+      ],
+      "evidence": [
+        "measured-active-analysis.json"
+      ],
+      "status": "new measured comparison pending",
+      "gap": "Phase aliasing and instrument aperture; unwrapped phase is not absolute delay proof."
+    },
+    {
+      "family": "line-rlgc",
+      "paths": [
+        "packages/analysis/line-characterization.ts",
+        "packages/analysis/line-metrics.ts",
+        "packages/analysis/line-sweep.ts"
+      ],
+      "basis": [
+        "Marks/Williams DOI 10.6028/jres.097.024"
+      ],
+      "evidence": [],
+      "status": "unqualified",
+      "gap": "Independent measured line-end Zc/RLGC reference missing."
+    },
+    {
+      "family": "sol",
+      "paths": [
+        "packages/calibration/one-port.ts",
+        "packages/calibration/sol-coefficients.ts",
+        "packages/calibration/session.ts",
+        "packages/calibration/coefficient-cache.ts"
+      ],
+      "basis": [
+        "three-term Mobius error model; Engen/Hoer DOI 10.1109/TMTT.1979.1129778"
+      ],
+      "evidence": [
+        "coax-raw-solt-reference.json",
+        "tier2-triplet-holdouts.json"
+      ],
+      "status": "solver agreement only",
+      "gap": "Complete uncertainty absent; cache is software contract."
+    },
+    {
+      "family": "solt",
+      "paths": [
+        "packages/calibration/twelve-term.ts",
+        "packages/calibration/solt-session.ts",
+        "packages/calibration/solt-sweep.ts",
+        "packages/calibration/solt-result-cache.ts",
+        "packages/calibration/solt-export.ts",
+        "packages/calibration/comparison.ts"
+      ],
+      "basis": [
+        "Kruppa/Sodomsky DOI 10.1109/TMTT.1971.1127466 (conventional twelve-term)",
+        "Marks 1997: Formulations of the Basic Vector Network Analyzer Error Model Including Switch Terms",
+        "NIST Ginley 2017 Establishing Traceability for SOLT Calibration Kits"
+      ],
+      "evidence": [
+        "coax-raw-solt-reference.json"
+      ],
+      "status": "repeatability only",
+      "gap": "Independent full two-port physical holdout and uncertainty missing; numerical reference on repeated Thru is not physical validation."
+    },
+    {
+      "family": "switch",
+      "paths": [
+        "packages/calibration/switch-terms.ts"
+      ],
+      "basis": [
+        "Marks 1997 Formulations of the Basic VNA Error Model including Switch Terms"
+      ],
+      "evidence": [
+        "tug-heldout-reference.json"
+      ],
+      "status": "measured solver agreement",
+      "gap": "Independent measured isolation not established."
+    },
+    {
+      "family": "kit",
+      "paths": [
+        "packages/calibration/kit-fit.ts",
+        "packages/calibration/offset-search.ts",
+        "packages/calibration/pcb-standards.ts",
+        "packages/calibration/standards.ts",
+        "packages/calibration/standard-network.ts",
+        "packages/calibration/data-based-kit.ts",
+        "packages/calibration/kit-restore.ts",
+        "packages/calibration/kit-workspace.ts",
+        "packages/calibration/known-standard-grid.ts",
+        "packages/calibration/kit-band.ts",
+        "packages/calibration/automatic-kit-fit.ts"
+      ],
+      "basis": [
+        "Keysight https://helpfiles.keysight.com/csg/m9485a/s3_cals/calibration_standards.htm",
+        "Marks/Williams DOI 10.6028/jres.097.024"
+      ],
+      "evidence": [
+        "kit-broadband-holdout.json",
+        "coax-raw-solt-reference.json",
+        "kit-broadband-auto-holdout.json"
+      ],
+      "status": "model candidates, measured holdout and source assignment only",
+      "gap": "Model failures, parameter identifiability and native vendor format; portable JSON is software contract."
+    },
+    {
+      "family": "trl",
+      "paths": [
+        "packages/calibration/trl-known-reflect.ts",
+        "packages/calibration/trl-propagation.ts",
+        "packages/calibration/trl-sweep.ts",
+        "packages/calibration/trl-line-design.ts"
+      ],
+      "basis": [
+        "Engen/Hoer DOI 10.1109/TMTT.1979.1129778",
+        "Eul/Schiek DOI 10.1109/22.76439",
+        "Marks 1997 switch terms",
+        "Keysight TRL Calibration: nonzero Thru is LRL; practical 20–160 degree line separation"
+      ],
+      "evidence": [
+        "public-trl-reference.json",
+        "tug-single-trl-priority-band.json"
+      ],
+      "status": "research: paired QR 1033/1049 within fixed numerical tolerance; priority-band heldout 26/26, classical comparison pending",
+      "gap": "14 refusals, 2 mismatches; independent absolute Zc, physical uncertainty and complete Web qualification missing."
+    },
+    {
+      "family": "multiline",
+      "paths": [
+        "packages/calibration/trl-multiline-propagation.ts",
+        "packages/calibration/trl-multiline-research.ts",
+        "packages/calibration/trl-multiline-sweep.ts"
+      ],
+      "basis": [
+        "Marks DOI 10.1109/22.85388",
+        "Hatab DOI 10.1109/ARFTG52954.2022.9844064",
+        "Speciale DOI 10.1109/MWSYM.1981.1129979"
+      ],
+      "evidence": [
+        "nist-2970/rf-studio-multiline-research.json",
+        "multiline-literature-evidence.json"
+      ],
+      "status": "research unqualified",
+      "gap": "All-pair regression, uncertainty, absolute impedance; wave correction equivalence only."
+    },
+    {
+      "family": "chart-and-curve",
+      "paths": [
+        "packages/analysis/curve-operations.ts",
+        "packages/chart/axes.ts",
+        "packages/chart/camera.ts",
+        "packages/chart/coordinate.ts",
+        "packages/chart/curve-render.ts",
+        "packages/chart/export.ts",
+        "packages/chart/kit-fit-plot.ts",
+        "packages/chart/multi.ts",
+        "packages/chart/operations.ts",
+        "packages/chart/polar.ts",
+        "packages/chart/settings.ts",
+        "packages/chart/smith.ts",
+        "packages/chart/viewport.ts",
+        "packages/chart/xy.ts"
+      ],
+      "basis": [
+        "piecewise linear interpolation, exact extrema downsampling, Smith reflection bilinear mapping; Kurokawa DOI 10.1109/TMTT.1965.1125964"
+      ],
+      "evidence": [],
+      "status": "software/visual regression, real data re-audit pending",
+      "gap": "Do not treat visual regression as calibration accuracy."
+    },
+    {
+      "family": "time-domain",
+      "paths": [
+        "packages/analysis/time-domain.ts"
+      ],
+      "basis": [
+        "Cooley/Tukey DOI 10.1090/S0025-5718-1965-0178586-1",
+        "Keysight AN 5989-5723 Time Domain Analysis Using a Network Analyzer"
+      ],
+      "evidence": [
+        "measured-time-domain.json"
+      ],
+      "status": "measured input mathematical comparison pending",
+      "gap": "Bandpass complex envelope only; no independent time-domain measurement, lowpass TDR, DC extrapolation, fixture extraction or IEEE 370 qualification."
+    },
+    {
+      "family": "Entered coefficient report reconstruction",
+      "paths": [
+        "packages/calibration/entry-verification-restore.ts"
+      ],
+      "basis": "Documented Keysight coefficient display multipliers and existing published model evaluation; report metadata untrusted.",
+      "status": "model fit and source assignment only",
+      "gap": "Browser to native roundtrip and tamper rejection tests added; actual hardware readback and independent physical accuracy not established.",
+      "evidence": [
+        "tests/reference/reference_mature_calibration.py",
+        "tools/verify_instrument_entries.py"
+      ]
+    },
+    {
+      "family": "l-match",
+      "paths": [
+        "packages/rf-core/l-match.ts"
+      ],
+      "basis": "Single-frequency two-element L-network synthesis by series and shunt reactance; published QuickSmith 500 Ω to 50 Ω example.",
+      "evidence": [
+        "tests/unit/l-match.test.cjs"
+      ],
+      "status": "published analytic example and synthetic boundary regression; unqualified",
+      "gap": "Ideal lumped elements only; no measured physical matching-network accuracy or component parasitics."
+    },
+    {
+      "family": "publication-figure",
+      "paths": [
+        "packages/chart/figure.ts"
+      ],
+      "basis": "SVG nested viewports with local unique plot identities; independent panels, aspect-preserving placement.",
+      "evidence": [
+        "tests/unit/plot-figure.test.cjs"
+      ],
+      "status": "software layout regression; not an RF numerical qualification",
+      "gap": "Browser visual and publication-scale rendering verification remain separate."
+    },
+    {
+      "family": "worksheet-spectrum",
+      "paths": [
+        "packages/app/worksheet-spectrum.ts"
+      ],
+      "basis": [
+        "Cooley-Tukey radix-2 FFT and Bluestein chirp convolution; shared original X grid, independent multi-column rFFT and periodograms",
+        "SciPy FFT and periodogram conventions; periodic Hann coherent gain and window energy normalization",
+        "Welch averaged modified periodograms, independent segment mean removal, explicit overlap and SciPy median bias correction",
+        "SciPy CSD convention conjugate(A) times B and magnitude-squared coherence from paired mean Welch periodograms",
+        "H1=Pab/Paa and H2=Pbb/conj(Pab), direct complex spectral ratios; undefined ratios and logarithms masked",
+        "Linear signed-lag correlation conj(FFT(A)) times FFT(B); SciPy direct correlation of measured records; full-record energy normalization",
+        "Independent SciPy find_peaks and peak_widths on measured W-band traces, interpolated back onto exact original GHz knots; each Y has independent peak ranks",
+        "Multi-channel shared reorthogonalized local QR checked against independent SciPy LAPACK GELSD on measured W-band physical GHz knots"
+      ],
+      "evidence": [
+        "tests/unit/worksheet-spectrum.test.cjs",
+        "tests/fixtures/worksheet-cross-spectrum-reference.json"
+      ],
+      "status": "Independent SciPy numerical comparison using published NIST Misra1a and measured W-band SnP record pairs; not physical time-domain coherence or RF calibration qualification",
+      "gap": "Welch mean, median, single periodogram, CSD, magnitude-squared coherence, H1/H2 signed-lag cross-correlation and multi-column measured peak prominence/width supported; no physical time inference, confidence intervals or causal claims."
+    },
+    {
+      "family": "complex-sample-comparison",
+      "paths": [
+        "packages/analysis/complex-comparison.ts"
+      ],
+      "basis": [
+        "Pointwise complex Euclidean difference, magnitude ratio in decibels, and circular principal phase difference; exact measured frequency knots only."
+      ],
+      "evidence": [
+        "tests/unit/aligned-curve-table.test.cjs",
+        "tests/e2e/curve_mask.py"
+      ],
+      "status": "measured W-band S21 numerical comparison against independent direct complex calculations; not physical calibration qualification",
+      "gap": "No interpolation, continuous-band coverage, independent instrument uncertainty or physical conformance qualification; missing/invalid observations prevent a complete verdict."
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+name: RF Visio geometry browser
+on:
+  push:
+    branches: ['feature/rfstudio-b-*']
+    paths: ['packages/rf-visio/**','apps/web/rf-visio.ts','apps/web/workspace.css','apps/web/engineering.css','tests/e2e/rf-visio-png.cjs','tests/e2e/visio_position.py','.github/workflows/visio-position-browser.yml']
+  pull_request:
+    paths: ['packages/rf-visio/**','apps/web/rf-visio.ts','apps/web/workspace.css','apps/web/engineering.css','tests/e2e/rf-visio-png.cjs','tests/e2e/visio_position.py','.github/workflows/visio-position-browser.yml']
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm ci
+      - run: npm run build
+      - run: python -m pip install playwright==1.57.0
+      - run: python -m playwright install --with-deps chromium
+      - run: python tests/e2e/visio_position.py
+
+      # Run the actual release browser gate before the PR can be merged.
+      - run: npm install --prefix "$RUNNER_TEMP/rf-e2e-node" --save-exact --no-audit --no-fund playwright@1.57.0
+      - name: Verify complete drawing and PNG browser workflow
+        run: |
+          export RF_PLAYWRIGHT="$RUNNER_TEMP/rf-e2e-node/node_modules/playwright"
+          export RF_CHROMIUM="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          node tests/e2e/rf-visio-png.cjs

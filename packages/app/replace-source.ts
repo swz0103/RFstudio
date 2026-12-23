@@ -1,23 +1,24 @@
 import type {Plot,TraceInput} from '../model/plot';
-import type {ParsedSource} from '../model/dataset';
+import type {ParsedView} from '../model/dataset';
 import {resolveCurves,validateSelection,validateMarkers} from './resolve-plot';
 import {renderPlot} from '../chart/multi';
 
 /** Strict rebinding: no resampling, unit conversion, raw data mutation or partial commits.
  * Existing source stays available for plot history. Unchanged plots retain identity.
  */
-export function stageSourceReplacement(plots:readonly Plot[],from:string,to:string,lookup:(id:string)=>ParsedSource|undefined){
+export function stageSourceReplacement(plots:readonly Plot[],from:string,to:string,lookup:(id:string)=>ParsedView|undefined){
  if(from===to)throw Error('請選擇不同的來源');
  const old=lookup(from),next=lookup(to);if(!old||!next)throw Error('來源不存在或尚未解析');
  if(!!old.net!==!!next.net)throw Error('來源類型不相容');
  if(old.net&&next.net){const a=old.net,b=next.net;
   if(a.ports!==b.ports||a.waveDef!==b.waveDef||a.z0.length!==b.z0.length||a.z0.some((z,i)=>z.re!==b.z0[i].re||z.im!==b.z0[i].im))throw Error('埠數、波定義或參考阻抗不相容');
-  if(a.freqHz.length!==b.freqHz.length||a.freqHz.some((v,i)=>v!==b.freqHz[i]))throw Error('頻率網格不一致；本功能不進行插值');
+  if(a.freqHz.length!==b.freqHz.length)throw Error('頻率網格不一致；本功能不進行插值');
+  for(let k=0;k<a.freqHz.length;k++)if(a.freqHz.at(k)!==b.freqHz.at(k))throw Error('頻率網格不一致；本功能不進行插值');
  }
  const checked=new Set<string>();let traceCount=0,plotCount=0,markerCount=0;
  function rebind<T extends TraceInput>(t:T,kind:Plot['kind']):T{
   if(t.sourceId!==from)return t;
-  const key=JSON.stringify([kind,t.param,t.mode]);
+  const key=JSON.stringify([kind,t.param,t.mode,t.projectionVersion]);
   if(!checked.has(key)){
    const a=validateSelection(t,old!,kind),b=validateSelection({...t,sourceId:to},next!,kind);
    if(a.kind==='table'&&b.kind==='table'){

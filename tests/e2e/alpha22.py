@@ -1,6 +1,8 @@
 """Safe rebinding: project bytes, cancellation, failure, history, and responsive UI."""
+from panes import open_storage
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from project_dialog import confirm_project_replacement
 import hashlib,json
 root=Path(__file__).resolve().parents[2]
 html=(root/'release/RF_Studio_R2_M1_preview.html').read_text()
@@ -12,7 +14,7 @@ with sync_playwright() as pw:
   dialogs.append(d.message)
   if cancel[0]:d.dismiss()
   else:d.accept()
- p.on('dialog',dialog);p.expose_function('testHash',lambda v:list(hashlib.sha256(bytes(v)).digest()));p.evaluate("if(!crypto.subtle) Object.defineProperty(crypto,'subtle',{value:{digest:async(_,b)=>new Uint8Array(await window.testHash(Array.from(new Uint8Array(b)))).buffer}})");p.set_content(html)
+ p.on('dialog',dialog);p.expose_function('testHash',lambda v:list(hashlib.sha256(bytes(v)).digest()));p.evaluate("if(!crypto.subtle) Object.defineProperty(crypto,'subtle',{value:{digest:async(_,b)=>new Uint8Array(await window.testHash(Array.from(new Uint8Array(b)))).buffer}})");p.set_content(html);open_storage(p)
  p.locator('#file').set_input_files([{'name':name,'mimeType':'text/csv','buffer':data} for name,data in zip(['Original.csv','Replacement.csv','Wrong-grid.csv','Missing-marker.csv'],[a,b,bad,missing])]);p.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
  lib=p.locator('#sourceManager');detail=lib.locator('#sourceDetail');items=lib.locator('.source-item');assert items.count()==4
  def pick(id):lib.locator('[data-source-id="'+id+'"]').click()
@@ -20,7 +22,7 @@ with sync_playwright() as pw:
   with p.expect_download() as dl:p.click(id)
   data=Path(dl.value.path()).read_bytes();p.wait_for_function("!document.querySelector('main > .bar').inert");return data
  def load(data):
-  p.locator('#project').set_input_files({'name':'test.rfproject','mimeType':'application/octet-stream','buffer':data});p.wait_for_function("!document.querySelector('main > .bar').inert && document.querySelector('#status').textContent.includes('完整性驗證通過')")
+  p.locator('#project').set_input_files({'name':'test.rfproject','mimeType':'application/octet-stream','buffer':data});confirm_project_replacement(p);p.wait_for_function("!document.querySelector('main > .bar').inert && document.querySelector('#status').textContent.includes('完整性驗證通過')")
  def replace(id):
   panel=detail.locator('details').filter(has_text='替換圖表資料來源')
   if panel.get_attribute('open') is None:panel.locator('summary').click()

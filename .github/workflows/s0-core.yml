@@ -1,0 +1,327 @@
+name: RF Studio S0 core verification
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Checkout exact branch commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Setup Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.16.0'
+      - name: Toolchain and original baseline integrity
+        run: |
+          node --version
+          npm --version
+          python3 --version
+          sha256sum -c baseline/SHA256SUMS
+      - name: Clean install and unit verification
+        run: |
+          npm ci
+          npm test
+          test -s release/RF_Studio_R2_M1_preview.html
+      - name: Deliver exact standalone build
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: RF-Studio-HTML-${{ github.sha }}
+          path: release/RF_Studio_R2_M1_preview.html
+          if-no-files-found: error
+          retention-days: 30
+      - name: Stage complete local calibration engineering engine
+        run: python3 tools/stage_native_package.py release/local-calibration
+      - name: Deliver local calibration engineering engine
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: RF-Studio-Local-Calibration-${{ github.sha }}
+          path: release/local-calibration/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Independent NumPy RF matrix reference
+        run: |
+          python3 -m venv "$RUNNER_TEMP/rf-reference"
+          "$RUNNER_TEMP/rf-reference/bin/python" -m pip install numpy==2.3.5
+          "$RUNNER_TEMP/rf-reference/bin/python" tests/reference/reference_network_matrix.py
+          "$RUNNER_TEMP/rf-reference/bin/python" tests/reference/reference_two_port.py
+          "$RUNNER_TEMP/rf-reference/bin/python" tests/reference/reference_line_characterization.py
+      - name: Same-runner per-feature performance comparison against parent
+        run: |
+          BASE=$(git rev-parse HEAD^)
+          # The harness-fix commit is part of the same feature slice; compare
+          # the first rollout against its pre-feature revision.
+          if [ "$BASE" = 132aa246d0dbf3ce70051c2b0d0ac77aa172005d ] || [ "$BASE" = 1fe6d5b01bd2a30bd527d9abb636b135634d113a ]; then BASE=bd8d906d6e24bc2fc0b92f3077b218aee6fff958; fi
+          # Offset search v2 intermediate commit failed strict TS; compare the
+          # complete corrected feature slice with the last verified v1 build.
+          if [ "$BASE" = 1b3e171e298a4f5b55b30cc7d29fdd7c9a854eb0 ] || [ "$BASE" = cbaac19c48474c2f993fd99cb1a07f90f3be33f1 ]; then BASE=68d9fcba49a6ade4ecb016d622f7ef55da9074e0; fi
+          # SOLT independent verification UI briefly preceded its export implementation.
+          # Compare the complete slice against its last buildable pre-feature parent.
+          if [ "$BASE" = 5722ca355eb79446f7e6122091b483a4fa636877 ]; then BASE=4954b9393b8a5ab0fcba2b29989fb6cbfbfcb4eb; fi
+          # Compare the complete Cal Kit validation slice, including its TS fix.
+          if [ "$BASE" = c0ce6f117a3b81ffe967d210da7702c176e33add ]; then BASE=459127f6af8ea40719437283a7b0b1b53bb3d98b; fi
+          # Visio layer summary intermediate revision had an unused import; compare the fixed slice against the previous buildable commit.
+          if [ "$BASE" = 351466483f14895d8cf12170be00e0877bf4c220 ]; then BASE=60ff961cf8ac3f0b6de93bbbf7003e413201744c; fi
+          # Cal Kit CSV intermediate revision has a verified strict TS type error.
+          # Compare the entire repaired slice against its last buildable parent.
+          if [ "$BASE" = ed184c4eb08a2373f93c97a40b03075392dee816 ] || [ "$BASE" = 3ac19415f138875e2aa9ee133cde2a74b5da6867 ]; then BASE=6bb03efa96e9dfc4c488e22a7c8bfdbc30d19b5e; fi
+          # main took over from refactor/scientific-plotting in one merge; its previous commit is the
+          # Alpha 0.30 import. Compare that merge against the last revision of the former trunk.
+          if [ "$BASE" = 008b10d173a5c4f822aac70b0db510dc347c0fa2 ]; then BASE=f3c23dcc60ccb68bd413820903a2c98cfcc6bebe; fi
+          git worktree add --detach "$RUNNER_TEMP/rfstudio-perf-parent" "$BASE"
+          (cd "$RUNNER_TEMP/rfstudio-perf-parent" && npm ci && npm run build)
+          RF_PERF_BASELINE_SHA="$BASE" RF_PERF_BASELINE_BUILD="$RUNNER_TEMP/rfstudio-perf-parent/build" node tests/benchmark/benchmark-regression.cjs
+      - name: Deliver performance comparison evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: RF-Studio-Performance-${{ github.sha }}
+          path: release/performance/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Regression runner orchestration
+        run: |
+          python3 -m unittest discover -s tests/e2e -p test_runner.py -v
+          python3 tests/e2e/run_regression.py --list
+      - name: Rebuild independent Alpha 0.30 compatibility baseline
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/rfstudio-alpha30" 008b10d173a5c4f822aac70b0db510dc347c0fa2
+          cd "$RUNNER_TEMP/rfstudio-alpha30"
+          npm ci
+          npm run build
+          test -s release/RF_Studio_R2_M1_preview.html
+          sha256sum release/RF_Studio_R2_M1_preview.html
+      - name: Compare isolated parser performance and exact matrices
+        run: |
+          test "$(git -C "$RUNNER_TEMP/rfstudio-alpha30" rev-parse HEAD:packages/parsers/touchstone.ts)" = '3e5af1aff413ea27b7ff73f5b988ed49b0917591'
+          RF_BASELINE_PARSER="$RUNNER_TEMP/rfstudio-alpha30/build/packages/parsers/touchstone.js" node tests/benchmark/benchmark-parser.cjs
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact branch commit
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Setup Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.16.0'
+      - name: Build current and fixed Alpha 0.30 baseline
+        run: |
+          npm ci
+          npm run build
+          git worktree add --detach "$RUNNER_TEMP/rfstudio-alpha30" 008b10d173a5c4f822aac70b0db510dc347c0fa2
+          cd "$RUNNER_TEMP/rfstudio-alpha30"
+          npm ci
+          npm run build
+          echo "RF_BASELINE_HTML=$PWD/release/RF_Studio_R2_M1_preview.html" >> "$GITHUB_ENV"
+      - name: Isolated browser test dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/rf-e2e-python"
+          "$RUNNER_TEMP/rf-e2e-python/bin/python" -m pip install playwright==1.57.0 Pillow==12.0.0 openpyxl==3.1.5
+          npm install --prefix "$RUNNER_TEMP/rf-e2e-node" --save-exact --no-audit --no-fund playwright@1.57.0
+          "$RUNNER_TEMP/rf-e2e-python/bin/python" -m playwright install --with-deps chromium
+          CHROMIUM=$("$RUNNER_TEMP/rf-e2e-python/bin/python" -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          test -x "$CHROMIUM"
+          # The old Python suites expect this path. Only the ephemeral runner is affected.
+          sudo ln -sfn "$CHROMIUM" /usr/bin/chromium
+          echo "RF_CHROMIUM=$CHROMIUM" >> "$GITHUB_ENV"
+          echo "RF_PLAYWRIGHT=$RUNNER_TEMP/rf-e2e-node/node_modules/playwright" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/rf-e2e-python/bin" >> "$GITHUB_PATH"
+          "$CHROMIUM" --version
+      - name: Capture actual UI and portable example project
+        run: |
+          sudo apt-get install -y fonts-noto-cjk
+          python tests/e2e/capture_ui.py
+      - name: Deliver actual browser UI previews
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: RF-Studio-UI-${{ github.sha }}
+          path: release/ui-preview/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Install isolated calibration reference dependencies
+        id: calibration-deps
+        run: |
+          python -m pip install -r tools/requirements-calibration.txt
+          python -m pip install --only-binary=:all: --no-deps libvna==0.2.5
+      - name: Validate actual public RF measurements against scikit-rf
+        run: |
+          python tests/reference/reference_public_wave_matrices.py
+          python tests/reference/reference_stepped_impedance_models.py
+          python tests/reference/reference_indirect_switch_terms.py
+          python tests/reference/reference_twelve_term.py
+          python tests/reference/reference_public_trl.py
+          python tests/reference/reference_tug_heldout.py
+          python tests/reference/reference_tug_cascade.py
+          python tests/reference/reference_kit_joint_fit.py
+          python tests/reference/reference_nist_2970_mtrl.py "$RUNNER_TEMP/nist-2970" release/public-solt/nist-2970 --download
+          python tests/reference/reference_tier2_triplets.py
+          python tests/reference/reference_coax_raw.py
+          python tests/reference/reference_public_pcb.py
+          python tests/reference/reference_two_port_operations.py
+          python tests/reference/reference_offset_search.py
+          python tests/reference/reference_cpw_thru.py
+          python tests/reference/reference_mature_calibration.py
+          python tests/reference/reference_kit_fit.py
+          python tests/reference/reference_kit_broadband.py
+          python tests/reference/reference_nist_calnet.py
+          python tests/reference/reference_measured_active_analysis.py
+          python tests/reference/reference_measured_equal_fixture.py
+          python tests/reference/reference_measured_four_port.py
+          python tests/reference/reference_vendor_s4p.py
+          python tests/reference/reference_measured_time_domain.py
+          python tests/e2e/public_rf_reference.py
+          python tests/e2e/public_plot_reference.py
+          python tests/e2e/public_one_port_reference.py
+          python tests/e2e/public_solt_reference.py
+      - name: Verify algorithm evidence inventory coverage
+        if: always()
+        run: python tests/reference/validate_algorithm_inventory.py
+      - name: Verify published multiline evidence completeness and wave equivalence
+        if: always()
+        run: python tests/reference/validate_multiline_evidence.py
+      - name: Validate experimental Cal Kit refinement on measured holdouts
+        if: ${{ !cancelled() && steps.calibration-deps.outcome == 'success' }}
+        run: RF_KIT_REFINEMENT=1 python tests/reference/reference_kit_broadband.py
+      - name: Record actual measurement qualification separately from regression
+        if: always()
+        run: python tests/reference/calibration_qualification.py --commit "$GITHUB_SHA"
+      - name: Deliver public SOLT calibration evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: RF-Studio-Public-SOLT-${{ github.sha }}
+          path: release/public-solt/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Deliver public plot reference results
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: RF-Studio-Public-Plot-Reference-${{ github.sha }}
+          path: release/public-plot-reference/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Verify RF Visio PNG export in Chromium
+        run: node tests/e2e/rf-visio-png.cjs
+      - name: Run all registered browser and storage suites
+        run: npm run test:e2e -- --group all
+
+  formal-calibration-qualification:
+    # Engineering preview remains available when its normal checks pass.
+    # This independent gate cannot be passed by synthetic regressions.
+    needs: [browser]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: RF-Studio-Public-SOLT-${{ github.sha }}
+          path: qualification
+      - run: python3 tests/reference/calibration_qualification.py --directory qualification --commit "$GITHUB_SHA" --require-qualified
+
+  web-package:
+    needs: [core, browser]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Retrieve exact verified HTML
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: RF-Studio-HTML-${{ github.sha }}
+          path: verified
+      - name: Prepare minimal static site
+        run: |
+          mkdir -p site
+          cp verified/RF_Studio_R2_M1_preview.html site/index.html
+          cmp verified/RF_Studio_R2_M1_preview.html site/index.html
+          printf '{"commit":"%s","run_id":"%s"}\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > site/revision.json
+          printf '/index.html\n  Cache-Control: no-cache\n/revision.json\n  Cache-Control: no-store\n' > site/_headers
+      - name: Deliver verified deployment package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: RF-Studio-Web-${{ github.sha }}
+          path: site/
+          if-no-files-found: error
+          retention-days: 30
+  deploy-preview:
+    needs: [web-package]
+    if: ${{ vars.RF_PREVIEW_DEPLOY_ENABLED == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: rf-studio-verified-preview
+      cancel-in-progress: false
+    steps:
+      - name: Retrieve verified static site
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: RF-Studio-Web-${{ github.sha }}
+          path: site
+      - name: Setup deployment Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      - name: Verify opt-in and latest branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CF_PROJECT: ${{ vars.RF_PREVIEW_CF_PROJECT }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCESS_CONFIRMED: ${{ vars.RF_PREVIEW_ACCESS_CONFIRMED }}
+        run: |
+          set -euo pipefail
+          test "$ACCESS_CONFIRMED" = true
+          test -n "$CF_PROJECT"
+          test -n "$CF_ACCOUNT"
+          test -n "$CF_TOKEN"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          # Pages production label is independent of the Git source branch.
+          project=$(curl --silent --show-error --fail --max-time 30 \
+            -H "Authorization: Bearer $CF_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/pages/projects/$CF_PROJECT")
+          test "$(jq -er 'select(.success == true) | .result.production_branch' <<< "$project")" = main
+          # Refuse to publish if an anonymous request can reach the existing site.
+          # Do not send the deployment credential to public website hosts.
+          primary=$(jq -er '.result.subdomain' <<< "$project")
+          existing=$(jq -er '.result.canonical_deployment.url' <<< "$project")
+          test "$primary" = "$CF_PROJECT.pages.dev"
+          case "$existing" in
+            "https://"*".$primary") ;;
+            *) echo "Unexpected deployment hostname"; exit 1 ;;
+          esac
+          check_access() {
+            local headers code location
+            headers=$(mktemp)
+            code=$(curl --silent --show-error --max-time 30 -D "$headers" -o /dev/null -w '%{http_code}' "$1")
+            location=$(awk 'tolower($1)=="location:" {sub(/\r$/,""); print $2; exit}' "$headers")
+            rm -f "$headers"
+            case "$code" in 301|302|303|307|308) ;; *) echo "Anonymous Access gate not verified: $code"; return 1;; esac
+            case "$location" in https://*.cloudflareaccess.com/cdn-cgi/access/login/*) ;; *) echo "Expected Cloudflare Access login redirect"; return 1;; esac
+            echo "Anonymous request requires Cloudflare Access"
+          }
+          check_access "https://$primary/"
+          check_access "$existing"
+      - name: Deploy exact verified bytes to configured Pages project
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_PROJECT: ${{ vars.RF_PREVIEW_CF_PROJECT }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          npm exec --yes --package=wrangler@4.173.1 -- wrangler pages deploy site --project-name="$CF_PROJECT" --branch=main

@@ -1,12 +1,14 @@
 """Unified source/plot history, batch atomicity, branch and source capacity UI."""
+from panes import open_storage
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from project_dialog import confirm_project_replacement
 import hashlib,json
 root=Path(__file__).resolve().parents[2];html=(root/'release/RF_Studio_R2_M1_preview.html').read_text()
 data=[f'X,Y\n1,{i}\n2,{i+1}\n3,{i+2}\n'.encode() for i in [1,10,20]];ids=[hashlib.sha256(v).hexdigest() for v in data]
 with sync_playwright() as pw:
-    browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox']);p=browser.new_page(viewport={'width':1366,'height':1000},accept_downloads=True);errors=[];p.on('pageerror',lambda e:errors.append(str(e)));p.on('dialog',lambda d:d.accept());p.expose_function('testHash',lambda v:list(hashlib.sha256(bytes(v)).digest()));p.evaluate("if(!crypto.subtle) Object.defineProperty(crypto,'subtle',{value:{digest:async(_,b)=>new Uint8Array(await window.testHash(Array.from(new Uint8Array(b)))).buffer}})");p.set_content(html)
-    lib=p.locator('#sourceManager');detail=lib.locator('#sourceDetail');items=lib.locator('.source-item');batch=lib.get_by_role('button',name='批次移除');undo=lib.get_by_role('button',name='復原工作區操作');redo=lib.get_by_role('button',name='重做工作區操作');clear=lib.get_by_role('button',name='清除工作區歷史')
+    browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox']);p=browser.new_page(viewport={'width':1366,'height':1000},accept_downloads=True);errors=[];p.on('pageerror',lambda e:errors.append(str(e)));p.on('dialog',lambda d:d.accept());p.expose_function('testHash',lambda v:list(hashlib.sha256(bytes(v)).digest()));p.evaluate("if(!crypto.subtle) Object.defineProperty(crypto,'subtle',{value:{digest:async(_,b)=>new Uint8Array(await window.testHash(Array.from(new Uint8Array(b)))).buffer}})");p.set_content(html);open_storage(p)
+    lib=p.locator('#sourceManager');detail=lib.locator('#sourceDetail');items=lib.locator('.source-item');batch=lib.get_by_role('button',name='批次移除');undo=p.locator('#undoPlot');redo=p.locator('#redoPlot');clear=lib.get_by_role('button',name='清除工作區歷史')
     def idle():p.wait_for_function("!document.querySelector('main > .bar').inert")
     def upload(values):
         p.locator('#file').set_input_files([{'name':f'{chr(65+i)}.csv','mimeType':'text/csv','buffer':data[i]} for i in values]);p.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析')");idle()
@@ -27,7 +29,7 @@ with sync_playwright() as pw:
     with p.expect_download() as dl:detail.get_by_role('button',name='下載原始檔').click()
     assert Path(dl.value.path()).read_bytes()==data[1]
     clear.click();assert undo.is_disabled() and redo.is_disabled() and '歷史另保留' not in lib.inner_text()
-    binary=save('#saveBinary');select(1);lib.get_by_label('搜尋來源').fill('B branch');manifest=json.loads(binary[76:76+int.from_bytes(binary[8:12],'little')]);assert {s['id'] for s in manifest['sources']}==set(ids[:2]);p.locator('#project').set_input_files({'name':'test.rfproject','mimeType':'application/octet-stream','buffer':binary});p.wait_for_function("document.querySelector('#status').textContent.includes('完整性驗證通過')");idle();assert items.count()==2 and undo.is_disabled() and batch.is_disabled() and lib.get_by_label('搜尋來源').input_value()==''
+    binary=save('#saveBinary');select(1);lib.get_by_label('搜尋來源').fill('B branch');manifest=json.loads(binary[76:76+int.from_bytes(binary[8:12],'little')]);assert {s['id'] for s in manifest['sources']}==set(ids[:2]);p.locator('#project').set_input_files({'name':'test.rfproject','mimeType':'application/octet-stream','buffer':binary});confirm_project_replacement(p);p.wait_for_function("document.querySelector('#status').textContent.includes('完整性驗證通過')");idle();assert items.count()==2 and undo.is_disabled() and (batch.count()==0 or batch.is_disabled()) and lib.get_by_label('搜尋來源').input_value()==''
     print('PASS: retired reimport, original bytes, history clear releases retained membership, current-only archive, project reset',flush=True)
     p.evaluate("document.getElementById('sourceManager').scrollIntoView({block:'start'})");p.screenshot(path=str(root/'release/alpha28-preview.png'))
     for w in (320,384,600,768,1024,1366):

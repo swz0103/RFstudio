@@ -1,6 +1,7 @@
 """Exercise the V0.49 parser and serializer, then migrate and reload with the current app."""
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from project_dialog import confirm_project_replacement
 import hashlib,json
 root=Path(__file__).resolve().parents[2]
 html=(root/'release/RF_Studio_R2_M1_preview.html').read_text()
@@ -21,7 +22,7 @@ with sync_playwright() as pw:
             x=sheet['cols'].index(k+' (Real)');expected.extend(row[x:x+2])
         assert list(map(float,line.split()))==expected
     assert obj['plots'][0]['markers'][0]['index']==1 and obj['plots'][2]['markers'][0]['index']==0;assert [t['param'] for t in obj['plots'][2]['traces']]==['1,0','0,1'];print('PASS: actual V0.49 serializer fixture, all stores, independent matrix/Hz/Z0/marker check; separate migration download')
-    upload('#project','migrated.rfproject',data);p.wait_for_function("document.querySelector('#status').textContent.includes('專案完整性驗證通過')");idle();assert p.locator('.plot-card').count()==3;assert p.locator('.plot-card svg').count()>=3
+    upload('#project','migrated.rfproject',data);confirm_project_replacement(p);p.wait_for_function("document.querySelector('#status').textContent.includes('專案完整性驗證通過')");idle();assert p.locator('.plot-card').count()==3;assert p.locator('.plot-card svg').count()>=3
     p.locator('a[href="#plotWorkspace"]').click();p.get_by_label('總覽欄數').select_option('3');assert p.locator('.overview-tile').count()==3;p.screenshot(path=str(root/'release/alpha23-preview.png'))
     before=p.locator('.plot-card .plot-canvas svg').evaluate_all('(nodes)=>nodes.map(n=>n.outerHTML)');fixture['stores']['smith']['markers'][0]['f']=1500000000;upload('#legacy','wrong.rfplot.json',json.dumps(fixture).encode());p.wait_for_function("document.querySelector('#status').textContent.includes('舊工作區遷移失敗')");idle();assert p.locator('.plot-card .plot-canvas svg').evaluate_all('(nodes)=>nodes.map(n=>n.outerHTML)')==before
     print('PASS: migrated project reloads all plots; inconsistent legacy marker rejects without changing existing plots')

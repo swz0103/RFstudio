@@ -1,0 +1,33 @@
+{
+  "repository": "scikit-rf/scikit-rf",
+  "revision": "82a99a22158343eaf7e26f2a4b460dc3e46ac19f",
+  "source_directory": "doc/source/examples/metrology/trl_data",
+  "scope": "Public TRL example. Switch-term and eight-term correction comparison using scikit-rf solved standards; NOT independent eigenbranch or physical validation. No invented line length or velocity.",
+  "license": "../public-skrf-tier1/LICENSE.txt",
+  "files": [
+    {
+      "path": "tests/fixtures/public-skrf-trl/thru.s2p",
+      "upstream_blob_sha": "f2d09911549f06315f6f8e9c4e2bb905f4eecba7"
+    },
+    {
+      "path": "tests/fixtures/public-skrf-trl/line.s2p",
+      "upstream_blob_sha": "b4d5dce84a2d1cd8a7e9b0d81d24937c6b678243"
+    },
+    {
+      "path": "tests/fixtures/public-skrf-trl/reflect.s2p",
+      "upstream_blob_sha": "c1d861bebaac3549638f0cdb3be0de6278f82b71"
+    },
+    {
+      "path": "tests/fixtures/public-skrf-trl/forward switch term.s1p",
+      "upstream_blob_sha": "32d8436a8254907b14e41c051b84fbc5bc20c45e"
+    },
+    {
+      "path": "tests/fixtures/public-skrf-trl/reverse switch term.s1p",
+      "upstream_blob_sha": "fd84c3f49ab75d04af19891d1351e5ac658174e3"
+    },
+    {
+      "path": "tests/fixtures/public-skrf-trl/mismatched line.s2p",
+      "upstream_blob_sha": "84dc71e51b3e099d845f0a5fb91ae99f1e3e45ba"
+    }
+  ]
+}

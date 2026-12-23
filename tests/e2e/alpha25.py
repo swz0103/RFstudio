@@ -1,18 +1,20 @@
 """Smith-axis physical anchors + actual browser bounding boxes, marker IDs, migration and RF appearance."""
+from panes import open_storage
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from project_dialog import confirm_project_replacement
 import csv,hashlib,io,json,math
 root=Path(__file__).resolve().parents[2]
 html=(root/'release/RF_Studio_R2_M1_preview.html').read_text()
 with sync_playwright() as pw:
-    browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox']);p=browser.new_page(viewport={'width':1366,'height':1000},accept_downloads=True);errors=[];p.on('pageerror',lambda e:errors.append(str(e)));p.expose_function('testHash',lambda v:list(hashlib.sha256(bytes(v)).digest()));p.evaluate("if(!crypto.subtle) Object.defineProperty(crypto,'subtle',{value:{digest:async(_,b)=>new Uint8Array(await window.testHash(Array.from(new Uint8Array(b)))).buffer}})");p.set_content(html)
+    browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox']);p=browser.new_page(viewport={'width':1366,'height':1000},accept_downloads=True);errors=[];p.on('pageerror',lambda e:errors.append(str(e)));p.expose_function('testHash',lambda v:list(hashlib.sha256(bytes(v)).digest()));p.evaluate("if(!crypto.subtle) Object.defineProperty(crypto,'subtle',{value:{digest:async(_,b)=>new Uint8Array(await window.testHash(Array.from(new Uint8Array(b)))).buffer}})");p.set_content(html);open_storage(p)
     def idle():p.wait_for_function("!document.querySelector('main > .bar').inert")
     def upload(selector,filename,content):p.locator(selector).set_input_files({'name':filename,'mimeType':'application/octet-stream','buffer':content})
     def download(selector):
         with p.expect_download() as dl:p.click(selector)
         content=dl.value.path().read_bytes();idle();return content
     def load(content):
-        upload('#project','test.rfproject',content);p.wait_for_function("document.querySelector('#status').textContent.includes('完整性驗證通過')");idle()
+        upload('#project','test.rfproject',content);confirm_project_replacement(p);p.wait_for_function("document.querySelector('#status').textContent.includes('完整性驗證通過')");idle()
     upload('#file','axis.s1p',b'# Hz S RI R 75\n1000000000 .2 .3\n2000000000 .6 .1\n3000000000 -.3 .5');p.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析')");idle();p.click('#addPlot');c=p.locator('.plot-card');c.get_by_role('button',name='加入曲線').click();c.get_by_label('圖表類型').select_option('smith');p.locator('#plotNavigation [data-nav-key^="plot:"]').click()
     svg=c.locator('.plot-canvas svg')
     def radius(value):

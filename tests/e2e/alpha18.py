@@ -1,12 +1,14 @@
 """Data library: original bytes, metadata, history and derived reference protection."""
+from panes import open_storage
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from project_dialog import confirm_project_replacement
 import hashlib,json
 root=Path(__file__).resolve().parents[2]
 html=(root/'release/RF_Studio_R2_M1_preview.html').read_text()
 a=b'X,Y\n1,2\n2,\n3,4\n';b=b'X,Y\n1,10\n2,20\n3,30\n';aid=hashlib.sha256(a).hexdigest();bid=hashlib.sha256(b).hexdigest()
 with sync_playwright() as pw:
- browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox']);p=browser.new_page(viewport={'width':1366,'height':1000},accept_downloads=True);errors=[];p.on('pageerror',lambda e:errors.append(str(e)));p.on('dialog',lambda d:d.accept());p.expose_function('testHash',lambda v:list(hashlib.sha256(bytes(v)).digest()));p.evaluate("if(!crypto.subtle) Object.defineProperty(crypto,'subtle',{value:{digest:async(_,b)=>new Uint8Array(await window.testHash(Array.from(new Uint8Array(b)))).buffer}})");p.set_content(html)
+ browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox']);p=browser.new_page(viewport={'width':1366,'height':1000},accept_downloads=True);errors=[];p.on('pageerror',lambda e:errors.append(str(e)));p.on('dialog',lambda d:d.accept());p.expose_function('testHash',lambda v:list(hashlib.sha256(bytes(v)).digest()));p.evaluate("if(!crypto.subtle) Object.defineProperty(crypto,'subtle',{value:{digest:async(_,b)=>new Uint8Array(await window.testHash(Array.from(new Uint8Array(b)))).buffer}})");p.set_content(html);open_storage(p)
  p.locator('#file').set_input_files([{'name':'A.csv','mimeType':'text/csv','buffer':a},{'name':'B.csv','mimeType':'text/csv','buffer':b}]);p.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
  lib=p.locator('#sourceManager');detail=lib.locator('#sourceDetail');items=lib.locator('.source-item');remove=detail.get_by_role('button',name='移除工作區來源');assert items.count()==2
  def pick(id):lib.locator('[data-source-id="'+id+'"]').click()
@@ -14,7 +16,7 @@ with sync_playwright() as pw:
   with p.expect_download() as dl:p.click(id)
   data=Path(dl.value.path()).read_bytes();p.wait_for_function("!document.querySelector('main > .bar').inert");return data
  def load(data):
-  p.locator('#project').set_input_files({'name':'test.rfproject','mimeType':'application/octet-stream','buffer':data});p.wait_for_function("!document.querySelector('main > .bar').inert && document.querySelector('#status').textContent.includes('完整性驗證通過')")
+  p.locator('#project').set_input_files({'name':'test.rfproject','mimeType':'application/octet-stream','buffer':data});confirm_project_replacement(p);p.wait_for_function("!document.querySelector('main > .bar').inert && document.querySelector('#status').textContent.includes('完整性驗證通過')")
  pick(aid);assert detail.locator('tbody tr').count()==3;assert detail.locator('tbody tr').nth(1).locator('td').nth(1).inner_text()=='—';assert p.locator('#current').input_value()==aid
  original_svg=p.locator('#chart svg').evaluate('(n)=>n.outerHTML');detail.get_by_label('資料顯示名稱').fill('測試 <A>');detail.get_by_role('button',name='套用名稱').click();assert '測試 <A>' in detail.locator('h3').inner_text();assert p.locator('#chart svg').evaluate('(n)=>n.outerHTML')==original_svg
  lib.get_by_label('搜尋來源').fill('測試');assert items.count()==1;lib.get_by_label('搜尋來源').fill('A.csv');assert items.count()==1;lib.get_by_label('搜尋來源').fill('not found');assert items.count()==0;lib.get_by_label('搜尋來源').fill('');assert items.count()==2
@@ -27,7 +29,7 @@ with sync_playwright() as pw:
  load(binary);assert detail.locator('h3').inner_text()=='測試 <A>';assert remove.is_disabled();load(compat);assert remove.is_disabled();pick(bid);assert remove.is_disabled()
  print('PASS: direct/derived dependencies and binary/JSON alias roundtrip')
  # Delete graph, then verify both history directions, explicit clear, deletion, reimport.
- card.get_by_role('button',name='刪除',exact=True).click();assert remove.is_disabled();assert '復原／重做紀錄' in detail.inner_text();p.click('#undoPlot');assert remove.is_disabled();p.click('#redoPlot');assert remove.is_disabled();detail.get_by_role('button',name='清除圖表歷史').click();assert remove.is_enabled();remove.click();assert items.count()==1;assert p.locator('#current').input_value()==aid;remove.click();assert items.count()==0;assert p.locator('#chart svg').count()==0;assert p.locator('#param option').count()==0
+ card.get_by_role('button',name='刪除',exact=True).click();assert remove.is_disabled();assert '復原／重做紀錄' in detail.inner_text();p.click('#undoPlot');assert remove.is_disabled();p.click('#redoPlot');assert remove.is_disabled();detail.get_by_role('button',name='清除工作區歷史').click();assert remove.is_enabled();remove.click();assert items.count()==1;assert p.locator('#current').input_value()==aid;remove.click();assert items.count()==0;assert p.locator('#chart svg').count()==0;assert p.locator('#param option').count()==0
  p.locator('#file').set_input_files({'name':'A.csv','mimeType':'text/csv','buffer':a});p.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert");assert items.count()==1;assert p.locator('#chart svg').count()==1
  print('PASS: history protection, explicit clear, active fallback, empty preview, reimport after cache release')
  # Add network for screenshot and verify bounded exact S11 data.

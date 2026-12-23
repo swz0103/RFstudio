@@ -1,0 +1,34 @@
+/* RF Studio application chrome only. Chart appearance is independent and
+ * serialized through the engineering model, never inherited from these tokens. */
+:root {
+ --nav-width:186px;
+ --head-height:66px;
+ --ink:#24374b;
+ --heading:#183a5b;
+ --muted:#526b83;
+ --subtle:#607389;
+ --blue:#315d89;
+ --blue-hover:#234a73;
+ --focus:#507fae;
+ --surface:#fff;
+ --surface-raised:#f3f7fb;
+ --ui:#eef3f8;
+ --line:#cbd9e8;
+ --line-soft:#e0e8f0;
+ --line-control:#b9c9d9;
+ --line-inspector:#d6e0ea;
+ --selected:#e4eefb;
+ --danger:#8f402d;
+ --radius:9px;
+ --radius-control:5px;
+ --space-1:4px;
+ --space-2:8px;
+ --space-3:12px;
+ --space-4:16px;
+ --space-5:24px;
+ --control-height:36px;
+ --font-ui:system-ui,"Microsoft JhengHei",sans-serif;
+ --font-size:14px;
+ --font-small:12px;
+ --shadow:0 2px 6px #183a5b0d;
+}

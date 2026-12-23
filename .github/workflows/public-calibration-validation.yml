@@ -1,0 +1,43 @@
+name: Public measured calibration comparison
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'packages/calibration/**'
+      - 'packages/parsers/**'
+      - 'tests/public-skrf-*'
+      - 'tests/fixtures/public-skrf-tier1/**'
+      - 'tests/fixtures/public-skrf-trl/**'
+      - '.github/workflows/public-calibration-validation.yml'
+permissions:
+  contents: read
+jobs:
+  compare-public-sol:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm ci
+      - run: npm run build
+      - run: python -m pip install scikit-rf==1.6.2
+      - run: python tests/reference/public-skrf-reference.py
+      - run: node tests/reference/public-skrf-compare.cjs
+      - run: python tests/reference/public-skrf-trl-reference.py
+      - run: node tests/reference/public-skrf-trl-compare.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-measured-sol-comparison
+          path: |
+            public-skrf-reference.json
+            public-skrf-comparison.csv
+            public-skrf-trl-reference.json
+            public-skrf-trl-comparison.csv

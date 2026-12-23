@@ -1,0 +1,45 @@
+{
+  "repository": "scikit-rf/scikit-rf",
+  "revision": "82a99a22158343eaf7e26f2a4b460dc3e46ac19f",
+  "source_directory": "doc/source/examples/metrology/oneport_tiered_calibration/tier1",
+  "documentation": "https://scikit-rf-official.readthedocs.io/en/latest/examples/metrology/One%20Port%20Tiered%20Calibration.html",
+  "scope": "Measured waveguide data, not coaxial kit coefficient validation. Fit three standards; reserve delay short as verification specimen. Independent software comparison does not certify traceable accuracy.",
+  "files": [
+    {
+      "path": "tests/fixtures/public-skrf-tier1/ideals/short.s1p",
+      "upstream_blob_sha": "0b230cac38454466bbffc5ee63bc87ec1c3ce8b1"
+    },
+    {
+      "path": "tests/fixtures/public-skrf-tier1/ideals/load.s1p",
+      "upstream_blob_sha": "2eb8639360baf8c3522cdd061b3d64ec2479a26d"
+    },
+    {
+      "path": "tests/fixtures/public-skrf-tier1/ideals/ro.s1p",
+      "upstream_blob_sha": "ca65170a44e30eb0d721a1d659221a7c0fad5697"
+    },
+    {
+      "path": "tests/fixtures/public-skrf-tier1/ideals/ds.s1p",
+      "upstream_blob_sha": "935797ea0d120a2b2567efc23d891955dbde657e"
+    },
+    {
+      "path": "tests/fixtures/public-skrf-tier1/measured/short.s1p",
+      "upstream_blob_sha": "144df594e0acb15ee3e4974e9d14aa404a651eb1"
+    },
+    {
+      "path": "tests/fixtures/public-skrf-tier1/measured/load.s1p",
+      "upstream_blob_sha": "8fe24e44c60a789296647b72593e781fc815593f"
+    },
+    {
+      "path": "tests/fixtures/public-skrf-tier1/measured/ro.s1p",
+      "upstream_blob_sha": "0725c2db6d780b3966612ba94500a46f83ab7a53"
+    },
+    {
+      "path": "tests/fixtures/public-skrf-tier1/measured/ds.s1p",
+      "upstream_blob_sha": "e34017fbefa2f57def59e33068448def04fa1d9a"
+    },
+    {
+      "path": "tests/fixtures/public-skrf-tier1/LICENSE.txt",
+      "upstream_blob_sha": "ddfd40848d4b5d3e7c4e129f514e6d41c8322546"
+    }
+  ]
+}

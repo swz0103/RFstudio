@@ -1,0 +1,61 @@
+{
+  "id": "scikit-rf-msl-2018",
+  "repository": "scikit-rf/scikit-rf",
+  "revision": "bae3832d6b31a3da8bb7320656670517dcc2edc6",
+  "basePath": "doc/source/examples/networktheory/tdr_measurement_vs_simulation/measurement/",
+  "classification": "corrected measured PCB microstrip line data, not raw calibration observations",
+  "instrument": "Anritsu MS46524B",
+  "measuredOn": "2018-02-19",
+  "frequency": {
+    "startHz": 1000000,
+    "stopHz": 10000000000,
+    "stepHz": 1000000,
+    "points": 10000
+  },
+  "ifBandwidthHz": 1000,
+  "powerDbm": 0,
+  "files": [
+    {
+      "role": "open1",
+      "name": "P1-MSL_Open_50.s1p",
+      "gitBlobSha1": "d86553ec61b1a1e882026c888729963557ceddba",
+      "ports": 1
+    },
+    {
+      "role": "open2",
+      "name": "P2-MSL_Open_50.s1p",
+      "gitBlobSha1": "93c2cdb70c8c01ef5758554ad0ca2f5ff9a85fd8",
+      "ports": 1
+    },
+    {
+      "role": "short",
+      "name": "P1-MSL_Short_50.s1p",
+      "gitBlobSha1": "15ddde948214b8501ac5c04c739220f58a2b3ae7",
+      "ports": 1
+    },
+    {
+      "role": "load",
+      "name": "P1-MSL_Load_50.s1p",
+      "gitBlobSha1": "53cb8bcdfed7e350c716a44554955156361addb7",
+      "ports": 1
+    },
+    {
+      "role": "thru",
+      "name": "P1-MSL_Thru_100-P2.s2p",
+      "gitBlobSha1": "63bea38e84e1d11fe6f6318e5a7a60c490b0c299",
+      "ports": 2
+    },
+    {
+      "role": "load2",
+      "name": "P2-MSL_Load_50.s1p",
+      "gitBlobSha1": "745ed063e949a7aaba7a962940cdd54a44f92a6a",
+      "ports": 1
+    },
+    {
+      "role": "short2",
+      "name": "P2-MSL_Short_50.s1p",
+      "gitBlobSha1": "c84aafd1e201a278b677296af36a0e45e123d561",
+      "ports": 1
+    }
+  ]
+}

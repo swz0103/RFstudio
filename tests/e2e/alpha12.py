@@ -1,3 +1,4 @@
+from panes import open_storage
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import hashlib
@@ -10,7 +11,7 @@ with sync_playwright() as pw:
     p.expose_function('testHash',lambda values:list(hashlib.sha256(bytes(values)).digest()))
     # Hold the first hash deliberately to create a reproducible overlapping-operation window.
     p.evaluate('''() => {window.holdHash=true; window.hashWaiting=false; Object.defineProperty(crypto,'subtle',{configurable:true,value:{digest:async(_,b)=>{if(window.holdHash){window.hashWaiting=true;await new Promise(r=>window.releaseHash=r);}return new Uint8Array(await window.testHash(Array.from(new Uint8Array(b)))).buffer;}}});}''')
-    p.set_content(html)
+    p.set_content(html);open_storage(p)
     p.click('#demo');p.wait_for_function('window.hashWaiting===true')
     assert p.evaluate("[...document.querySelectorAll('main > :not(#status)')].every(e=>e.inert)")
     assert '處理中' in p.locator('#status').inner_text()

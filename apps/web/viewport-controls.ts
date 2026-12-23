@@ -6,7 +6,7 @@ import type {Settings} from '../../packages/chart/settings';
 import {changeView,viewport,zoomRange,panRange,selectRange,resetView} from '../../packages/chart/viewport';
 
 /** Pointer controls share exactly the same geometry and axis transforms as the SVG renderer. */
-export function viewportControls(chart:HTMLElement,plot:Plot,curves:Curve[],commit:(settings:Settings)=>void,report:(error:unknown)=>void):HTMLElement|null{
+export function viewportControls(chart:HTMLElement,plot:Plot,curves:Curve[],commit:(settings:Settings)=>void,report:(error:unknown)=>void,compact=false):HTMLElement|null{
   const svg=chart.querySelector('svg');if(!svg)return null;
   if(plot.kind!=='xy'){const panel=circularViewportControls(plot,curves,commit,report);panel.append(cameraControls(svg));return panel;}
   const panel=document.createElement('div');panel.className='plot-controls';
@@ -17,7 +17,7 @@ export function viewportControls(chart:HTMLElement,plot:Plot,curves:Curve[],comm
   function updateTool(){tools.set(plot.id,mode.value);svg!.style.touchAction=mode.value==='scroll'?'pan-y':'none';svg!.style.cursor=mode.value==='pan'?'grab':mode.value==='box'?'crosshair':'default';}
   mode.onchange=updateTool;updateTool();label.append(mode);panel.append(label);
   const reset=document.createElement('button');reset.textContent='自動範圍';reset.onclick=()=>commit(resetView(plot));panel.append(reset);
-  const l=viewport(plot,curves).layout,x0=l.left,x1=l.width-l.right,y0=l.top,y1=l.height-l.bottom;
+  const l=viewport(plot,curves,compact).layout,x0=l.left,x1=l.width-l.right,y0=l.top,y1=l.height-l.bottom;
   function normalized(e:PointerEvent|WheelEvent){const m=svg!.getScreenCTM()?.inverse();if(!m)return null;const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(m);return {x:(p.x-x0)/(x1-x0),y:1-(p.y-y0)/(y1-y0)};}
   function inside(p:{x:number;y:number}){return p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1;}
   function guarded(fn:()=>Settings){try{commit(fn());}catch(e){report(e);}}
