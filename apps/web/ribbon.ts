@@ -30,7 +30,7 @@ function showDialog(title:string,body:HTMLElement){
 }
 function shortcutsDialog(){
  const t=document.createElement('table');t.className='shortcut-table';
- for(const [k,v] of [['Ctrl+O','開啟專案檔'],['Ctrl+S','儲存'],['Ctrl+Shift+S','另存新檔'],['Ctrl+Z','復原'],['Ctrl+Shift+Z／Ctrl+Y','重做'],['Alt','移到功能區'],['Ctrl+F1','收合／展開功能區'],['Ctrl+Shift+L','深色／淺色主題']]){
+ for(const [k,v] of [['Ctrl+O','開啟專案檔'],['Ctrl+S','儲存'],['Ctrl+Shift+S','另存新檔'],['Ctrl+Z','復原'],['Ctrl+Shift+Z／Ctrl+Y','重做'],['Alt','移到功能區'],['Ctrl+F1','收合／展開功能區'],['Ctrl+F2','收合／展開格式窗格'],['Ctrl+Shift+L','深色／淺色主題']]){
   const r=t.insertRow();const kbd=document.createElement('kbd');kbd.textContent=k;r.insertCell().append(kbd);r.insertCell().textContent=v;
  }
  showDialog('鍵盤快捷鍵',t);
@@ -49,6 +49,8 @@ const openBatchExport=()=>{
 /** The calibration page opens through its left-rail link so navigation state stays in one place. */
 const openCalibration=()=>document.querySelector<HTMLElement>('.work-nav a[href="#calibrationPage"]')?.click();
 
+/** Browser storage is folded by default, so open it before listing what is stored. */
+const openStorage=()=>{const main=document.getElementById('workspace');if(main?.classList.contains('data-collapsed'))document.getElementById('dataPaneToggle')?.click();const side=document.querySelector<HTMLElement>('#previewPanel .side');side?.querySelector<HTMLElement>('.section-toggle[aria-expanded=false]')?.click();trigger('saved');side?.scrollIntoView({block:'nearest'})};
 const fileMenu:(Command|'-')[]=[
  {label:'開啟…',icon:'open',target:'openFile',shortcut:'Ctrl+O'},
  {label:'儲存',icon:'save',target:'saveFile',shortcut:'Ctrl+S'},
@@ -61,7 +63,7 @@ const fileMenu:(Command|'-')[]=[
 ];
 function tabs(version:string):Record<string,Group[]>{return {
  '資料':[
-  {label:'瀏覽器儲存',items:[{label:'已存原始檔',icon:'list',target:'saved',big:true},{label:'清除自動保存',icon:'trash',target:'clearAutosave'}]},
+  {label:'瀏覽器儲存',items:[{label:'已存原始檔',icon:'list',run:openStorage,big:true},{label:'清除自動保存',icon:'trash',target:'clearAutosave'}]},
   {label:'轉換',items:[{label:'遷移舊工作區…',icon:'migrate',target:'legacy'},{label:'載入專案檔…',icon:'folderIn',target:'project'}]},
   {label:'預覽',items:[{label:'預覽圖 SVG',icon:'export',target:'export'}]},
   {label:'校正',items:[{label:'RF 校正',icon:'calibrate',run:openCalibration,big:true}]},

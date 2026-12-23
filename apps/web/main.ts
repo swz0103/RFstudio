@@ -1,3 +1,4 @@
+import {initStartPanel} from './start-panel';
 import {StyleLibrary} from '../../packages/model/style-library';
 import {styleLibraryPanel} from './style-library-controls';
 import {polarAppearancePanel} from './polar-appearance-controls';
@@ -274,7 +275,7 @@ async function restoreLastWorkspace(){
  });
 }
 
-initWorkspaceShell();
+initWorkspaceShell();initStartPanel();
 initTheme();initRibbon(document.querySelector('.brand .version')?.textContent??'');initContextMenu();
 initCalibrationPage();
 decorate({file:'import',demo:'demo',openFile:'open',saveFile:'save',saveFileAs:'saveAs',undoPlot:'undo',redoPlot:'redo',addPlot:'chart',export:'export',batchExport:'zip'});

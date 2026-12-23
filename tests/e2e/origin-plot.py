@@ -1,5 +1,6 @@
 """Origin-style XY plots: publication template for new plots, data reader, double-click shortcuts,
 axis-title / tick / frame settings, project round-trip and unchanged rendering of classic plots."""
+from panes import open_storage
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import hashlib,json,re
@@ -7,7 +8,7 @@ root=Path(__file__).resolve().parents[2];html=(root/'release/RF_Studio_R2_M1_pre
 CSV=b'Freq,Gain\n1,10\n2,15\n3,12\n4,18\n5,16\n'
 with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox']);p=b.new_page(accept_downloads=True,viewport={'width':1440,'height':1000});errors=[];p.on('pageerror',lambda e:errors.append(str(e)))
-    p.expose_function('testHash',lambda v:list(hashlib.sha256(bytes(v)).digest()));p.evaluate("if(!crypto.subtle) Object.defineProperty(crypto,'subtle',{value:{digest:async(_,b)=>new Uint8Array(await window.testHash(Array.from(new Uint8Array(b)))).buffer}})");p.set_content(html)
+    p.expose_function('testHash',lambda v:list(hashlib.sha256(bytes(v)).digest()));p.evaluate("if(!crypto.subtle) Object.defineProperty(crypto,'subtle',{value:{digest:async(_,b)=>new Uint8Array(await window.testHash(Array.from(new Uint8Array(b)))).buffer}})");p.set_content(html);open_storage(p)
     def idle():p.wait_for_function("!document.querySelector('main > .bar').inert")
     p.locator('#file').set_input_files({'name':'gain.csv','mimeType':'text/csv','buffer':CSV});p.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析')");idle()
     p.click('#addPlot');c=p.locator('.plot-card').last;c.get_by_role('button',name='加入曲線').click();c.get_by_role('button',name='加入曲線').click()
@@ -57,7 +58,7 @@ with sync_playwright() as pw:
     print('PASS: axis titles, tick direction, minor ticks and frame apply, validate, undo and save',flush=True)
     # Reload: settings persist; a plot without the new fields renders classic, exactly like before
     j['plots'].append({**j['plots'][-1],'id':'classic1','title':'Classic'});del j['plots'][-1]['settings'];j.pop('plotView',None)
-    p.set_content(html);p.locator('#project').set_input_files({'name':'o.rfproject','mimeType':'application/json','buffer':json.dumps(j).encode()});p.wait_for_function("document.querySelector('#status').textContent.includes('完整性驗證通過')");idle()
+    p.set_content(html);open_storage(p);p.locator('#project').set_input_files({'name':'o.rfproject','mimeType':'application/json','buffer':json.dumps(j).encode()});p.wait_for_function("document.querySelector('#status').textContent.includes('完整性驗證通過')");idle()
     cards=p.locator('.plot-card');assert cards.count()>=2
     svgs=[cards.nth(i).locator('.plot-canvas svg').first.evaluate('n=>n.outerHTML') for i in range(cards.count())]
     assert '>Frequency (GHz)</text>' in svgs[-2] and 'data-axes="scientific"' in svgs[-2]

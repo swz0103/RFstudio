@@ -79,8 +79,9 @@ function initPaneSections(){
     ['preview',document.querySelector('#previewPanel .preview-panel'),document.querySelector('#previewPanel .preview-panel > .panel-head')],
     ['storage',document.querySelector('#previewPanel .side'),document.querySelector('#previewPanel .side > h2')],
   ];
-  let collapsed=new Set<string>();
-  try{collapsed=new Set(JSON.parse(localStorage.getItem(SECTIONS_KEY)??'[]'))}catch{/* preference only */}
+  // Browser storage is rarely needed and every action in it is also in the File menu or the Data tab.
+  let collapsed=new Set<string>(['storage']);
+  try{collapsed=new Set(JSON.parse(localStorage.getItem(SECTIONS_KEY)??'["storage"]'))}catch{/* preference only */}
   for(const [key,section,head] of sections){
     if(!section||!head)continue;
     const title=head.querySelector('h2')??head;

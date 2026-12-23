@@ -86,14 +86,14 @@ const prevented = (p, sel) => p.evaluate(s => {
 
   // ---- Never off-screen ----
   const ws = await p.locator('#plotWorkspace').boundingBox();
-  await p.mouse.click(ws.x + ws.width - 30, ws.y + ws.height - 50, { button: 'right' });
+  await p.mouse.click(ws.x + ws.width - 8, ws.y + ws.height - 50, { button: 'right' });
   const box = await menu(p).boundingBox();
   assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 1440 && box.y + box.height <= 900, 'menu stays on screen');
   await p.keyboard.press('Escape');
   pass('menu near the window corner stays on screen');
 
   // ---- Canvas menu: 新增圖表 ----
-  await p.mouse.click(ws.x + ws.width - 30, ws.y + ws.height - 50, { button: 'right' });
+  await p.mouse.click(ws.x + ws.width - 8, ws.y + ws.height - 50, { button: 'right' });
   await p.getByRole('menu', { name: '工作區' }).getByRole('menuitem', { name: '新增圖表' }).click(); await idle(p);
   assert.equal(await plotCount(p), 3, 'canvas menu adds a chart');
   pass('canvas menu adds a chart');

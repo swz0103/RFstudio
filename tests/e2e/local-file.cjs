@@ -4,6 +4,7 @@
 // Native pickers cannot be driven headlessly, so they are replaced by real FileSystemFileHandles from the
 // origin-private file system: every write goes through the production createWritable/close path.
 // Run after `npm run build`: node tests/e2e/local-file.cjs
+const {openStorage} = require('./panes.cjs');
 const assert = require('node:assert/strict');
 const os = require('node:os');
 const path = require('node:path');
@@ -44,7 +45,7 @@ async function launch(dir) {
   const page = ctx.pages()[0] || await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
-  await page.goto(url);
+  await page.goto(url); await openStorage(page);
   await page.waitForFunction(() => document.querySelector('#autosave').textContent !== '');
   await idle(page);
   return { ctx, page, errors };
@@ -62,7 +63,7 @@ const pass = n => console.log('PASS', n);
     // 0. Opened by double-click (file://), Chromium exposes the real save/open dialogs to the page.
     const probe = await chromium.launch({ executablePath: process.env.RF_CHROMIUM || undefined });
     const pp = await probe.newPage();
-    await pp.goto(fileUrl);
+    await pp.goto(fileUrl); await openStorage(pp);
     assert.deepEqual(await pp.evaluate(() => [isSecureContext, typeof showSaveFilePicker, typeof showOpenFilePicker, typeof FileSystemWritableFileStream]), [true, 'function', 'function', 'function']);
     await probe.close();
     pass('file:// page is a secure context with showSaveFilePicker / showOpenFilePicker available');

@@ -2,13 +2,14 @@
  * Vector diagram document model (向量圖). Pure data, JSON-compatible, saved inside the project
  * manifest as the optional `diagrams` field. Units are page pixels (96 per inch).
  */
+import {isFontFamily,type FontFamily} from '../model/fonts';
 import {SHAPES,isShapeType,type ShapeType} from './shapes';
 
 export type Rotation=0|90|180|270;
-export interface DiagramShape{id:string;type:ShapeType;x:number;y:number;w:number;h:number;rotation:Rotation;text:string;fill:string;stroke:string;strokeWidth:number;fontSize:number;textColor:string}
+export interface DiagramShape{id:string;type:ShapeType;x:number;y:number;w:number;h:number;rotation:Rotation;text:string;fill:string;stroke:string;strokeWidth:number;fontSize:number;textColor:string;fontFamily?:FontFamily}
 export interface ConnectorEnd{shape:string;point:number}
 export type ArrowMode='none'|'end'|'both';
-export interface DiagramConnector{id:string;from:ConnectorEnd;to:ConnectorEnd;stroke:string;strokeWidth:number;arrow:ArrowMode;dashed:boolean;text:string}
+export interface DiagramConnector{id:string;from:ConnectorEnd;to:ConnectorEnd;stroke:string;strokeWidth:number;arrow:ArrowMode;dashed:boolean;text:string;fontFamily?:FontFamily}
 export interface Diagram{id:string;name:string;width:number;height:number;grid:number;shapes:DiagramShape[];connectors:DiagramConnector[]}
 
 export const DIAGRAM_LIMITS={diagrams:64,shapes:5000,connectors:5000,text:2000,name:80,coordinate:1e6,size:1e5} as const;
@@ -43,10 +44,10 @@ export function createConnector(d:Diagram,from:ConnectorEnd,to:ConnectorEnd):Dia
 // ---- Strict validation (project files are untrusted input) ----
 const fail=(msg:string):never=>{throw Error('向量圖格式錯誤：'+msg)};
 const isObject=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
-function exactKeys(v:unknown,keys:readonly string[],what:string):Record<string,unknown>{
+function exactKeys(v:unknown,keys:readonly string[],what:string,optional:readonly string[]=[]):Record<string,unknown>{
  if(!isObject(v))return fail(what+'不是物件');
  const own=Object.keys(v);
- for(const k of own)if(!keys.includes(k))fail(`${what}含有未知欄位「${k}」`);
+ for(const k of own)if(!keys.includes(k)&&!optional.includes(k))fail(`${what}含有未知欄位「${k}」`);
  for(const k of keys)if(!(k in v))fail(`${what}缺少欄位「${k}」`);
  return v;
 }
@@ -56,6 +57,7 @@ const text=(v:unknown,max:number,what:string,multiline=true)=>{
  if(typeof v!=='string'||v.length>max||(multiline?/[\u0000-\u0009\u000b-\u001f\u007f]/:/[\u0000-\u001f\u007f]/).test(v))fail(`${what}文字無效`);
  return v as string;
 };
+const font=(v:Record<string,unknown>)=>{if('fontFamily' in v&&!isFontFamily(v.fontFamily))fail('字型無效')};
 const SHAPE_KEYS=['id','type','x','y','w','h','rotation','text','fill','stroke','strokeWidth','fontSize','textColor'] as const;
 const CONNECTOR_KEYS=['id','from','to','stroke','strokeWidth','arrow','dashed','text'] as const;
 const DIAGRAM_KEYS=['id','name','width','height','grid','shapes','connectors'] as const;
@@ -70,7 +72,7 @@ export function validateDiagram(raw:unknown):Diagram{
  const ids=new Set<string>(),types=new Map<string,ShapeType>();
  const claim=(id:unknown,what:string)=>{if(typeof id!=='string'||!ID.test(id))fail(what+'識別碼無效');if(ids.has(id as string))fail(`識別碼重複「${id}」`);ids.add(id as string)};
  for(const raw of d.shapes as unknown[]){
-  const s=exactKeys(raw,SHAPE_KEYS,'圖形');claim(s.id,'圖形');
+  const s=exactKeys(raw,SHAPE_KEYS,'圖形',['fontFamily']);font(s);claim(s.id,'圖形');
   if(!isShapeType(s.type))fail(`不支援的圖形類型「${String(s.type)}」`);
   const C=DIAGRAM_LIMITS.coordinate,S=DIAGRAM_LIMITS.size;
   num(s.x,-C,C,'圖形 X 座標');num(s.y,-C,C,'圖形 Y 座標');num(s.w,1,S,'圖形寬度');num(s.h,1,S,'圖形高度');
@@ -80,7 +82,7 @@ export function validateDiagram(raw:unknown):Diagram{
   types.set(s.id as string,s.type as ShapeType);
  }
  for(const raw of d.connectors as unknown[]){
-  const c=exactKeys(raw,CONNECTOR_KEYS,'連接線');claim(c.id,'連接線');
+  const c=exactKeys(raw,CONNECTOR_KEYS,'連接線',['fontFamily']);font(c);claim(c.id,'連接線');
   for(const key of ['from','to'] as const){
    const e=exactKeys(c[key],['shape','point'],'連接線端點');
    const type=typeof e.shape==='string'?types.get(e.shape):undefined;

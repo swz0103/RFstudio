@@ -4,6 +4,7 @@
  * on the right, page tabs and zoom at the bottom. It has its own undo history; its keyboard
  * shortcuts only act while focus is inside the diagram page, so the workspace undo is untouched.
  */
+import {fontOptions,isFontFamily,familyStack} from '../../packages/model/fonts';
 import {History} from '../../packages/app/history';
 import {SHAPES,SHAPE_TYPES,type ShapeType} from '../../packages/diagram/shapes';
 import {blankDiagram,createConnector,createShape,isBlank,PAGE_SIZES,validateDiagrams,type ArrowMode,type ConnectorEnd,type Diagram,type DiagramConnector,type DiagramShape,type Rotation} from '../../packages/diagram/model';
@@ -347,6 +348,10 @@ export function initDiagramPage(opts:{onChange:()=>void;status:(message:string)=
   else pagePane(head,d);
   if(focused)format.querySelector<HTMLElement>(`[data-field="${focused}"]`)?.focus({preventScroll:true});
  }
+ function fontInput(list:(DiagramShape|DiagramConnector)[]){
+  const f=el('select');f.append(el('option',{value:'',textContent:'預設'}));for(const [v,l] of fontOptions)f.append(el('option',{value:v,textContent:l}));f.value=list[0].fontFamily??'';
+  f.onchange=()=>{for(const x of list){if(isFontFamily(f.value))x.fontFamily=f.value;else delete x.fontFamily}commit()};return f;
+ }
  function styleRows(list:DiagramShape[]){
   const s=list[0];
   const noFill=el('input',{type:'checkbox',checked:s.fill==='none'});noFill.onchange=()=>{for(const x of list)x.fill=noFill.checked?'none':(SHAPES[x.type].fill==='none'?'#ffffff':SHAPES[x.type].fill);commit()};
@@ -354,7 +359,7 @@ export function initDiagramPage(opts:{onChange:()=>void;status:(message:string)=
   return [
    paneSection('填滿',field('色彩',colorInput(s.fill,v=>{for(const x of list)x.fill=v}),'fill'),field('無填滿',noFill,'noFill')),
    paneSection('線條',field('色彩',colorInput(s.stroke,v=>{for(const x of list)x.stroke=v}),'stroke'),field('寬度 (pt)',numberInput(s.strokeWidth,.25,0,50,v=>{for(const x of list)x.strokeWidth=v}),'strokeWidth'),field('無線條',noLine,'noLine')),
-   paneSection('文字格式',field('字型大小',numberInput(s.fontSize,1,4,200,v=>{for(const x of list)x.fontSize=v}),'fontSize'),field('文字色彩',colorInput(s.textColor,v=>{for(const x of list)x.textColor=v}),'textColor')),
+   paneSection('文字格式',field('字型',fontInput(list),'fontFamily'),field('字型大小',numberInput(s.fontSize,1,4,200,v=>{for(const x of list)x.fontSize=v}),'fontSize'),field('文字色彩',colorInput(s.textColor,v=>{for(const x of list)x.textColor=v}),'textColor')),
   ];
  }
  function shapePane(head:HTMLElement,s:DiagramShape){
@@ -388,7 +393,7 @@ export function initDiagramPage(opts:{onChange:()=>void;status:(message:string)=
  function connectorPane(head:HTMLElement,c:DiagramConnector){
   head.append(el('h2',{textContent:'連接線格式'}),el('span',{className:'dg-pane-sub',textContent:'直角連接線'}));
   const text=el('textarea',{value:c.text,rows:2,maxLength:2000});text.onchange=()=>{c.text=text.value.replace(/\r\n?/g,'\n');commit()};
-  format.append(paneSection('標籤',field('文字',text,'ctext')),...connectorRows([c]));
+  format.append(paneSection('標籤',field('文字',text,'ctext'),field('字型',fontInput([c]),'cfont')),...connectorRows([c]));
  }
  function pagePane(head:HTMLElement,d:Diagram){
   head.append(el('h2',{textContent:'頁面設定'}),el('span',{className:'dg-pane-sub',textContent:`${d.shapes.length} 個圖形、${d.connectors.length} 條連接線`}));
@@ -431,7 +436,7 @@ export function initDiagramPage(opts:{onChange:()=>void;status:(message:string)=
   else if(c){const p=connectorPath(d,c),m=p[Math.floor(p.length/2)];r={x:m.x-60,y:m.y-14,w:120,h:28}}
   else return;
   const st=editing.box.style;
-  st.left=offX+r.x*zoom+'px';st.top=offY+r.y*zoom+'px';st.width=Math.max(60,r.w*zoom)+'px';st.height=Math.max(24,r.h*zoom)+'px';st.fontSize=Math.max(10,size*zoom)+'px';
+  st.left=offX+r.x*zoom+'px';st.top=offY+r.y*zoom+'px';st.width=Math.max(60,r.w*zoom)+'px';st.height=Math.max(24,r.h*zoom)+'px';st.fontSize=Math.max(10,size*zoom)+'px';const family=(s??c)?.fontFamily;st.fontFamily=family?familyStack(family):'';
  }
  function finishEdit(save:boolean){
   if(!editing)return;

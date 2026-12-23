@@ -20,12 +20,16 @@ const pass = n => console.log('PASS', n);
   // Empty state: no blank source selectors, no plot-only controls, step-by-step guide.
   assert.equal(await p.locator('#current').isVisible(), false);
   for (const sel of ['#overviewOptions', '#plotNavigation', '#plotWorkspace > details']) assert.equal(await p.locator(sel).isVisible(), false, sel);
-  assert.match(await p.evaluate(() => getComputedStyle(document.querySelector('#plots'), '::after').content), /匯入資料/);
+  for (const [name, shown] of [['選擇檔案', true], ['載入示範', true], ['畫成圖表', false]]) assert.equal(await p.getByRole('button', { name }).isVisible(), shown, name);
   pass('empty state hides unusable controls and shows first steps');
 
   await p.click('#demo'); await p.waitForFunction(() => document.querySelector('#status').textContent.includes('已解析')); await idle(p);
-  await p.click('#addPlot');
-  await p.locator('.plot-card').getByRole('button', { name: '加入曲線' }).click();
+  // One click from data to a finished chart, and files can be dropped anywhere on the workspace.
+  await p.getByRole('button', { name: '畫成圖表' }).click();
+  assert.equal(await p.locator('.plot-card').count(), 1);
+  assert.equal(await p.locator('.plot-card .trace-head').count(), 1, 'the first chart already holds the curve');
+  assert.equal(await p.getByRole('button', { name: '畫成圖表' }).isVisible(), false);
+  pass('start panel draws the first chart in one click');
   assert.equal(await p.locator('#current').isVisible(), true);
 
   // Desktop shell: the page itself never scrolls; the data pane and the workspace scroll independently.
@@ -236,6 +240,23 @@ const pass = n => console.log('PASS', n);
   pass('no horizontal overflow 320–1920 px; inspector stacks on narrow screens');
 
   assert.deepEqual(errors, []);
+  const q = await b.newPage({ viewport: { width: 1440, height: 900 } });
+  await q.goto(url); await idle(q);
+  const dt = await q.evaluateHandle(() => { const d = new DataTransfer(); d.items.add(new File(['# GHz S DB R 50\n1 -20 10\n2 -26 20\n'], 'dropped.s1p')); return d; });
+  await q.dispatchEvent('#plotWorkspace', 'drop', { dataTransfer: dt });
+  await q.waitForFunction(() => document.querySelector('#sourceManager').textContent.includes('dropped.s1p'));
+  assert.equal(await q.getByRole('button', { name: '畫成圖表' }).isVisible(), true);
+  pass('files dropped on the workspace are imported');
+  // Template imports can really be reached with the mouse.
+  await q.getByRole('button', { name: '畫成圖表' }).click();
+  for (const [kind, group, name] of [['xy', '圖表外觀與模板', '匯入自訂模板'], ['smith', 'Smith 格線與刻度', '匯入 Smith 格線模板'], ['polar', 'Polar 格線與刻度', '匯入 Polar 格線模板']]) {
+    await q.locator('.plot-card').getByLabel('圖表類型').selectOption(kind);
+    const d = q.locator('.plot-card .plot-inspector > details').filter({ hasText: group });
+    if (!await d.evaluate(e => e.open)) await d.locator('summary').first().click();
+    const [chooser] = await Promise.all([q.waitForEvent('filechooser', { timeout: 5000 }), d.getByRole('button', { name }).click()]);
+    assert.ok(chooser, name);
+  }
+  pass('template imports open the file chooser');
   await b.close();
-  console.log('\n11 UI shell checks passed');
+  console.log('\n14 UI shell checks passed');
 })().catch(e => { console.error(e); process.exit(1); });

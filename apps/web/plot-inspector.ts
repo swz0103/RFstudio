@@ -50,8 +50,13 @@ export function plotInspector(card:HTMLElement, single:boolean, plotId=''){
   return {chart,inspector,section,fold,category,divider};
 }
 function headerHeight(inspector:HTMLElement){let h=0;for(const el of Array.from(inspector.querySelectorAll<HTMLElement>(':scope > h4, :scope > .insp-tabs')))h+=el.offsetHeight;return h}
+/** Category whose first group was opened from its tab: it stays open while the chart redraws. */
+const openByTab=new Map<string,string>();
+const firstGroup=(inspector:HTMLElement,key:string)=>{const g=inspector.querySelector(`:scope > .insp-cat[data-cat="${key}"]`)?.nextElementSibling;return g instanceof HTMLDetailsElement?g:null};
 function jump(inspector:HTMLElement,key:string){
   const target=inspector.querySelector<HTMLElement>(`:scope > .insp-cat[data-cat="${key}"]`);if(!target)return;
+  // A tab whose category starts with one group opens that group: one click instead of two.
+  const first=firstGroup(inspector,key),plot=inspector.dataset.plot??'';if(first){for(const d of Array.from(inspector.querySelectorAll<HTMLDetailsElement>(':scope > details')))d.open=d===first;openByTab.set(plot,key)}else openByTab.delete(plot);
   inspector.scrollTo({top:Math.max(0,target.offsetTop-headerHeight(inspector)-2),behavior:'smooth'});inspector.dataset.jump=key;setActive(inspector,key);
 }
 function setActive(inspector:HTMLElement,key:string){for(const b of Array.from(inspector.querySelectorAll<HTMLButtonElement>(':scope > .insp-tabs > button')))b.setAttribute('aria-pressed',String(b.dataset.cat===key))}
@@ -79,7 +84,8 @@ export function formRows(root:HTMLElement){
 /** After a render: lay out rows and put each format pane back where the user left it. */
 export function restoreInspectors(root:HTMLElement){
   for(const inspector of Array.from(root.querySelectorAll<HTMLElement>('.plot-inspector'))){
-    formRows(inspector);accordion(inspector);const top=scrollByPlot.get(inspector.dataset.plot??'');
+    formRows(inspector);accordion(inspector);const plot=inspector.dataset.plot??'',kept=openByTab.get(plot),group=kept?firstGroup(inspector,kept):null;if(group)group.open=true;
+    inspector.addEventListener('click',e=>{if((e.target as Element).closest('summary'))openByTab.delete(plot)});const top=scrollByPlot.get(inspector.dataset.plot??'');
     if(top!==undefined)inspector.scrollTop=top;spy(inspector);
   }
 }

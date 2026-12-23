@@ -1,4 +1,5 @@
 """Plot page end-to-end: state, history, compatibility and render isolation."""
+from panes import open_storage
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import hashlib,json,zipfile,io
@@ -10,7 +11,7 @@ with sync_playwright() as pw:
     errors=[];p.on('pageerror',lambda e:errors.append(str(e)))
     p.expose_function('testHash',lambda values:list(hashlib.sha256(bytes(values)).digest()))
     p.evaluate("if(!crypto.subtle) Object.defineProperty(crypto,'subtle',{value:{digest:async(_,b)=>new Uint8Array(await window.testHash(Array.from(new Uint8Array(b)))).buffer}})")
-    p.set_content(html)
+    p.set_content(html);open_storage(p)
     p.locator('#file').set_input_files({'name':'test.csv','mimeType':'text/csv','buffer':b'Pin,Pout\n1,10\n2,15\n3,20\n'})
     p.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
     cards=p.locator('.plot-card'); nav=p.locator('#plotNavigation'); allbtn=nav.locator('[data-nav-key=all]')

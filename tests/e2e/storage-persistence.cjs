@@ -1,6 +1,7 @@
 // P0 acceptance: IndexedDB persistence on a real http origin with a real browser restart.
 // Run after `npm run build`: node tests/e2e/storage-persistence.cjs
 // Env: RF_PLAYWRIGHT (module path), RF_CHROMIUM (browser executable), RF_RELEASE (release dir).
+const {openStorage} = require('./panes.cjs');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const crypto = require('node:crypto');
@@ -80,7 +81,7 @@ async function launch(userDataDir) {
   try {
     // 1. Save a batch on a real origin.
     let s = await launch(userDataDir);
-    await s.page.goto(url);
+    await s.page.goto(url); await openStorage(s.page);
     assert.equal(await s.page.evaluate(() => isSecureContext && typeof indexedDB === 'object'), true);
     await upload(s.page, [A, B]);
     await status(s.page, '已解析並保存原始檔');
@@ -100,7 +101,7 @@ async function launch(userDataDir) {
 
     // 3. Full browser process restart with the same profile, then list/restore/verify bytes.
     s = await launch(userDataDir);
-    await s.page.goto(url);
+    await s.page.goto(url); await openStorage(s.page);
     const list = await savedList(s.page);
     assert.deepEqual(list.map(x => x.id).sort(), [sha(A.bytes), sha(B.bytes)].sort());
     assert.deepEqual(Object.fromEntries(list.map(x => [x.id, x.name])), { [sha(A.bytes)]: A.name, [sha(B.bytes)]: B.name });
@@ -160,7 +161,7 @@ async function launch(userDataDir) {
 
     // 7. Survives a second restart; other records unaffected by the tampered one.
     s = await launch(userDataDir);
-    await s.page.goto(url);
+    await s.page.goto(url); await openStorage(s.page);
     assert.equal((await savedList(s.page)).length, 4);
     const outD = await restoreAndDownload(s.page, sha(D.bytes));
     assert.ok(outD.equals(D.bytes));

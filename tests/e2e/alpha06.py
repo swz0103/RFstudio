@@ -1,10 +1,11 @@
+from panes import open_storage
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import hashlib,json,struct
 root=Path(__file__).resolve().parents[2]
 html=(root/'release/RF_Studio_R2_M1_preview.html').read_text()
 with sync_playwright() as pw:
-    b=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox']);p=b.new_page(accept_downloads=True,viewport={'width':1366,'height':1000});errors=[];p.on('pageerror',lambda e:errors.append(str(e)));p.expose_function('testHash',lambda values:list(hashlib.sha256(bytes(values)).digest()));p.evaluate("if(!crypto.subtle) Object.defineProperty(crypto,'subtle',{value:{digest:async(_,b)=>new Uint8Array(await window.testHash(Array.from(new Uint8Array(b)))).buffer}})");p.set_content(html)
+    b=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox']);p=b.new_page(accept_downloads=True,viewport={'width':1366,'height':1000});errors=[];p.on('pageerror',lambda e:errors.append(str(e)));p.expose_function('testHash',lambda values:list(hashlib.sha256(bytes(values)).digest()));p.evaluate("if(!crypto.subtle) Object.defineProperty(crypto,'subtle',{value:{digest:async(_,b)=>new Uint8Array(await window.testHash(Array.from(new Uint8Array(b)))).buffer}})");p.set_content(html);open_storage(p)
     p.locator('#file').set_input_files({'name':'a.csv','mimeType':'text/csv','buffer':b'X,Y\n0,0\n1,1\n2,2\n3,3\n'});p.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析')")
     p.click('#addPlot');c=p.locator('.plot-card').first;c.get_by_role('button',name='加入曲線').click()
     p.locator('#file').set_input_files({'name':'b.csv','mimeType':'text/csv','buffer':b'X,Y\n0,3\n1,2\n2,1\n3,0\n'});p.wait_for_function("document.querySelector('#current').selectedOptions[0]?.textContent==='b.csv'");c.get_by_role('button',name='加入曲線').click()

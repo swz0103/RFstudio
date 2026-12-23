@@ -1,4 +1,5 @@
 /** SVG markup for a diagram: used both by the editor canvas and by SVG/PNG export. */
+import {familyStack,type FontFamily} from '../model/fonts';
 import {SHAPES} from './shapes';
 import type {Diagram,DiagramShape,DiagramConnector} from './model';
 import {anchors,bounds,center,connectorPath,midpoint,type Point} from './geometry';
@@ -7,10 +8,10 @@ export const FONT='Segoe UI, Microsoft JhengHei, PingFang TC, Noto Sans CJK TC, 
 export const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const n=(v:number)=>Number(v.toFixed(2));
 
-function textBlock(text:string,x:number,y:number,size:number,color:string,anchorTop:boolean,align:'middle'|'start'='middle'){
+function textBlock(text:string,x:number,y:number,size:number,color:string,anchorTop:boolean,align:'middle'|'start'='middle',family?:FontFamily){
  if(!text)return '';
  const lines=text.split('\n'),lh=size*1.25,start=anchorTop?y+size*.95:y-(lines.length-1)*lh/2+size*.35;
- return `<text x="${n(x)}" y="${n(start)}" font-family="${FONT}" font-size="${size}" fill="${color}" text-anchor="${align}">`+
+ return `<text x="${n(x)}" y="${n(start)}" font-family="${family?familyStack(family):FONT}" font-size="${size}" fill="${color}" text-anchor="${align}">`+
   lines.map((l,i)=>`<tspan x="${n(x)}" dy="${i?n(lh):0}">${esc(l)||' '}</tspan>`).join('')+'</text>';
 }
 /** Where a shape's label is drawn (page coordinates). Labels stay upright when the shape rotates.
@@ -29,7 +30,7 @@ export function shapeSvg(s:DiagramShape,d?:Diagram){
  const body=def.draw(s.w,s.h,{fill:s.fill,stroke:s.stroke,strokeWidth:s.strokeWidth});
  const rot=s.rotation?` rotate(${s.rotation} ${n(s.w/2)} ${n(s.h/2)})`:'';
  const l=labelBox(s,d);
- const label=l.side?textBlock(s.text,l.x,l.y,s.fontSize,s.textColor,true,'start'):l.below?textBlock(s.text,c.x,l.y,s.fontSize,s.textColor,true):textBlock(s.text,c.x,c.y,s.fontSize,s.textColor,false);
+ const label=l.side?textBlock(s.text,l.x,l.y,s.fontSize,s.textColor,true,'start',s.fontFamily):l.below?textBlock(s.text,c.x,l.y,s.fontSize,s.textColor,true,'middle',s.fontFamily):textBlock(s.text,c.x,c.y,s.fontSize,s.textColor,false,'middle',s.fontFamily);
  return `<g data-shape="${esc(s.id)}" data-type="${s.type}"><g transform="translate(${n(s.x)} ${n(s.y)})${rot}">${body}</g>${label}</g>`;
 }
 function arrowHead(tip:Point,from:Point,size:number,color:string){
@@ -51,7 +52,7 @@ export function connectorSvg(d:Diagram,c:DiagramConnector){
  if(c.arrow==='both')out+=arrowHead(p[0],p[1],head,c.stroke);
  if(c.text){
   const m=midpoint(p),size=11,lines=c.text.split('\n'),w=Math.max(...lines.map(l=>l.length))*size*.62+8,h=lines.length*size*1.25+4;
-  out+=`<rect x="${n(m.x-w/2)}" y="${n(m.y-h/2)}" width="${n(w)}" height="${n(h)}" fill="#ffffff" fill-opacity=".92" stroke="none"/>`+textBlock(c.text,m.x,m.y,size,c.stroke,false);
+  out+=`<rect x="${n(m.x-w/2)}" y="${n(m.y-h/2)}" width="${n(w)}" height="${n(h)}" fill="#ffffff" fill-opacity=".92" stroke="none"/>`+textBlock(c.text,m.x,m.y,size,c.stroke,false,'middle',c.fontFamily);
  }
  return out+'</g>';
 }

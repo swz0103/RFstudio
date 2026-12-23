@@ -974,8 +974,8 @@ html[data-theme=dark] .plot-inspector>.insp-cat{background:rgba(255,255,255,.04)
 .plot-inspector input:not([type=checkbox]):not([type=color]):not([type=file]),.plot-inspector select{border:1px solid transparent!important;background-color:#f1f4f8!important;box-shadow:none!important;border-radius:5px!important;min-height:26px}
 .plot-inspector input:not([type=checkbox]):not([type=color]):not([type=file]):hover,.plot-inspector select:hover{background-color:#e9eef4!important}
 .plot-inspector input:not([type=checkbox]):not([type=color]):not([type=file]):focus,.plot-inspector select:focus{background-color:#fff!important;border-color:var(--accent)!important;box-shadow:0 0 0 3px rgba(43,95,146,.14)!important;outline:none}
-.plot-inspector button:not(.fold-toggle):not(.insp-tab):not(.trace-remove){border:0!important;background:#eaf0f7!important;color:var(--accent-ink)!important;border-radius:5px!important;box-shadow:none!important;min-height:26px;padding:3px 10px}
-.plot-inspector button:not(.fold-toggle):not(.insp-tab):not(.trace-remove):hover:not(:disabled){background:#dce6f2!important}
+.plot-inspector button:not(.fold-toggle):not(.insp-tab):not(.trace-remove):not(.insp-collapse){border:0!important;background:#eaf0f7!important;color:var(--accent-ink)!important;border-radius:5px!important;box-shadow:none!important;min-height:26px;padding:3px 10px}
+.plot-inspector button:not(.fold-toggle):not(.insp-tab):not(.trace-remove):not(.insp-collapse):hover:not(:disabled){background:#dce6f2!important}
 .plot-inspector button:disabled{opacity:.45}
 .plot-inspector input[type=color]{border:0!important;width:22px;height:22px;padding:0;border-radius:50%!important;background:none!important;box-shadow:0 0 0 1px rgba(0,0,0,.12)!important;overflow:hidden}
 .plot-inspector input[type=color]::-webkit-color-swatch-wrapper{padding:0}.plot-inspector input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
@@ -992,7 +992,7 @@ html[data-theme=dark] .plot-inspector>.insp-cat{background:rgba(255,255,255,.04)
 .plot-inspector .insp-tabs{border-bottom:1px solid #edf0f4}
 html[data-theme=dark] .plot-inspector input:not([type=checkbox]):not([type=color]):not([type=file]),html[data-theme=dark] .plot-inspector select{background-color:rgba(255,255,255,.07)!important;color:inherit}
 html[data-theme=dark] .plot-inspector input:not([type=checkbox]):not([type=color]):not([type=file]):focus,html[data-theme=dark] .plot-inspector select:focus{background-color:rgba(255,255,255,.12)!important}
-html[data-theme=dark] .plot-inspector button:not(.fold-toggle):not(.insp-tab):not(.trace-remove){background:rgba(120,160,220,.16)!important;color:#cfe0f5!important}
+html[data-theme=dark] .plot-inspector button:not(.fold-toggle):not(.insp-tab):not(.trace-remove):not(.insp-collapse){background:rgba(120,160,220,.16)!important;color:#cfe0f5!important}
 html[data-theme=dark] .plot-inspector>.insp-cat,html[data-theme=dark] .plot-inspector .insp-tabs{border-color:rgba(255,255,255,.08)}
 /* Typeface (Alpha 0.36): each platform's matched Latin + CJK UI pair (Segoe UI + 微軟正黑體 UI, SF + 蘋方, Noto Sans + Noto Sans TC) */
 :root{--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI","PingFang TC","Microsoft JhengHei UI","Microsoft JhengHei","Noto Sans TC","Noto Sans CJK TC",sans-serif}
@@ -1012,7 +1012,7 @@ body{font-size:13px}
 .plot-inspector>.insp-cat{margin-top:12px;padding-top:8px}
 .plot-inspector .inspector-section>h4{margin-bottom:5px}
 .plot-inspector .plot-controls{margin:3px 0}
-.plot-inspector input:not([type=checkbox]):not([type=color]):not([type=file]),.plot-inspector select,.plot-inspector button:not(.fold-toggle):not(.insp-tab):not(.trace-remove){min-height:24px}
+.plot-inspector input:not([type=checkbox]):not([type=color]):not([type=file]),.plot-inspector select,.plot-inspector button:not(.fold-toggle):not(.insp-tab):not(.trace-remove):not(.insp-collapse){min-height:24px}
 .plot-inspector input[aria-label="圖表名稱"]{flex:1 1 0!important;min-width:60px}
 .plot-inspector .fvalue:has(>select+input+input){grid-template-columns:62px minmax(0,1fr) minmax(0,1fr);gap:4px}
 .plot-inspector input::placeholder{font-size:11.5px;color:#9aa3ae}
@@ -1426,3 +1426,45 @@ html[data-theme=dark][data-format-pane=collapsed] .plot-card>.plot-inspector{bac
 .data-pane .side .file-more{display:grid;grid-template-columns:1fr 1fr;gap:4px}
 .data-pane .side .file-more>*{font-size:11.5px!important;min-height:26px!important;justify-content:center;text-align:center}
 .data-pane .side #autosave{font-size:11.5px;margin:2px 0 6px}
+
+/* Simpler workspace (Alpha 0.36): labelled rail, a real first step, and controls only where they apply. */
+@media(min-width:1100px){
+ .nav-compact{--nav-width:60px}
+ .nav-compact .work-nav a{flex-direction:column;justify-content:center;gap:4px;min-height:52px;padding:7px 0 6px}
+ .nav-compact .work-nav a::after{content:attr(data-short);font-size:11px;line-height:1.1;font-weight:500}
+ #plotWorkspace,.data-pane{scrollbar-gutter:auto}
+ #statusFile{display:none!important}
+}
+/* Calibration and diagrams have their own undo, import and drawing tools. */
+main:is(.cal-open,.diagram-mode) #ribbonHome .rgroup:not(.project-tools,:has(#addPlot)){display:none}
+/* One chart: nothing to reorder, tile or batch (the ribbon still opens batch export). */
+#plotWorkspace:not(:has([data-nav-key^="plot:"]~[data-nav-key^="plot:"])) :is(#overviewOptions,.plot-page-actions),
+#plotWorkspace:not(:has([data-nav-key^="plot:"]~[data-nav-key^="plot:"]))>details:not([open]){display:none}
+.start-panel{display:none}
+#plotWorkspace:has(#plots:empty) .start-panel{grid-area:plots;display:grid;place-items:center;z-index:1;padding:24px}
+#plotWorkspace #plots:empty{border:0;background:transparent}
+main#workspace:has(#current) #plots:empty::after{content:none}
+.start-state{display:none;text-align:center;color:var(--ink)}
+main:has(#current:empty) .start-nodata,main:has(#current:not(:empty)) .start-ready{display:block}
+.start-state h2{margin:0 0 18px;font-size:20px;font-weight:600}
+.start-state p{margin:14px 0 0;font-size:12.5px;color:var(--muted)}
+.start-actions{display:flex;justify-content:center;gap:8px}
+.start-actions button{min-height:36px;padding:0 20px;border:0;border-radius:6px;font-size:14px;font-weight:500;cursor:pointer}
+.start-actions .start-primary{background:var(--accent);color:#fff}
+.start-actions .start-primary:hover{filter:brightness(1.08)}
+.start-actions .start-secondary{background:transparent;color:var(--accent)}
+.start-actions .start-secondary:hover{background:rgba(31,95,168,.09)}
+.start-actions button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main#workspace.file-over #plotWorkspace{box-shadow:inset 0 0 0 2px var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--canvas))}
+/* Source detail: the name is edited in place; no table around it. */
+.data-pane .source-detail>h3{margin:10px 0 6px}
+.data-pane .source-rename{display:flex;flex-wrap:nowrap;gap:6px;margin:0 0 8px}
+.data-pane .source-rename input{flex:1 1 0;min-width:0;border:0!important;background:#eef2f6}
+.data-pane .source-rename input:focus{background:#fff;outline:2px solid var(--accent)}
+.data-pane .source-rename button[hidden]{display:none}
+/* The tab strip already names the first category. */
+.plot-inspector>.insp-cat[data-cat=series]{display:none}
+.plot-card .plot-inspector>h4{justify-content:space-between}
+html[data-theme=dark] .data-pane .source-rename input{background:rgba(255,255,255,.07)}
+html[data-theme=dark] .data-pane .source-rename input:focus{background:var(--pane)}
+.plot-inspector>.insp-cat[data-cat=series]+section{padding-top:12px}

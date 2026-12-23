@@ -1,6 +1,7 @@
 // Workspace autosave/restore acceptance on a real http origin with real browser restarts.
 // Run after `npm run build`: node tests/e2e/workspace-persistence.cjs
 // Env: RF_PLAYWRIGHT (module path), RF_CHROMIUM (browser executable), RF_RELEASE (release dir).
+const {openStorage} = require('./panes.cjs');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const os = require('node:os');
@@ -52,7 +53,7 @@ async function launch(dir) {
   page.on('pageerror', e => errors.push(String(e)));
   return { ctx, page, errors };
 }
-async function open(s, url) { await s.page.goto(url); await s.page.waitForFunction(() => document.querySelector('#autosave').textContent !== ''); await idle(s.page); }
+async function open(s, url) { await s.page.goto(url); await openStorage(s.page); await s.page.waitForFunction(() => document.querySelector('#autosave').textContent !== ''); await idle(s.page); }
 async function stop(s) { assert.deepEqual(s.errors, []); await s.ctx.close(); }
 
 (async () => {
@@ -189,7 +190,7 @@ async function stop(s) { assert.deepEqual(s.errors, []); await s.ctx.close(); }
     await autosave(s.page, '已自動保存');
     await stop(s);
     s = await launch(dir);
-    await s.page.goto(url);
+    await s.page.goto(url); await openStorage(s.page);
     await upload(s.page, REF);
     await status(s.page, '已解析');
     await idle(s.page);

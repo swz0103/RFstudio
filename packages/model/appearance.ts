@@ -2,11 +2,18 @@
  * The optional scientific-axis fields (frame/tickDirection/minorTicks/titleBold) switch an XY plot to
  * publication axes (nice 1-2-5 ticks, minor ticks, tick marks). Absent fields keep the classic renderer,
  * so appearances saved before these fields existed render exactly as before. */
+import {isFontFamily,familyStack,type FontFamily} from './fonts';
 export interface Appearance {
  background:string;textColor:string;gridColor:string;axisColor:string;
- font:'sans'|'serif'|'mono';fontSize:number;grid:boolean;title:boolean;
+ font:ChartFont;fontSize:number;grid:boolean;title:boolean;
+ /** Font for text the user writes: title, axis titles, notes and legend names. Absent = same as `font`. */
+ textFont?:ChartFont;
  frame?:boolean;tickDirection?:TickDirection;minorTicks?:number;titleBold?:boolean;
 }
+export type ChartFont='sans'|'serif'|'mono'|FontFamily;
+const GENERIC:Record<string,string>={sans:'Arial,sans-serif',serif:'Georgia,serif',mono:'monospace'};
+export const isChartFont=(v:unknown):v is ChartFont=>typeof v==='string'&&(Object.hasOwn(GENERIC,v)||isFontFamily(v));
+export const chartFontStack=(f:ChartFont):string=>isFontFamily(f)?familyStack(f):GENERIC[f];
 export type TickDirection='in'|'out'|'both';
 export const tickDirections=['in','out','both'] as const;
 export const presetNames=['standard','paper','presentation','origin'] as const;
@@ -24,14 +31,14 @@ export function axisDecoration(a:Appearance){return {frame:a.frame??true,tickDir
 export function appearancePreset(name:AppearancePreset):Appearance{if(!presetNames.includes(name))throw Error('圖表模板錯誤');return {...presets[name]};}
 export function validateAppearance(raw:unknown):asserts raw is Appearance{
  const a=raw as Partial<Appearance>|null;
- if(!a||![a.background,a.textColor,a.gridColor,a.axisColor].every(v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v))||!['sans','serif','mono'].includes(a.font??'')||!Number.isInteger(a.fontSize)||a.fontSize!<10||a.fontSize!>16||typeof a.grid!=='boolean'||typeof a.title!=='boolean')throw Error('圖表外觀設定錯誤');
+ if(!a||![a.background,a.textColor,a.gridColor,a.axisColor].every(v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v))||!isChartFont(a.font)||a.textFont!==undefined&&!isChartFont(a.textFont)||!Number.isInteger(a.fontSize)||a.fontSize!<10||a.fontSize!>16||typeof a.grid!=='boolean'||typeof a.title!=='boolean')throw Error('圖表外觀設定錯誤');
  if(a.frame!==undefined&&typeof a.frame!=='boolean'||a.titleBold!==undefined&&typeof a.titleBold!=='boolean'||a.tickDirection!==undefined&&!tickDirections.includes(a.tickDirection)||a.minorTicks!==undefined&&(!Number.isInteger(a.minorTicks)||a.minorTicks<0||a.minorTicks>9))throw Error('座標軸刻度設定錯誤');
 }
 /** Portable user template: explicitly pick supported fields, never preserve unknown properties. */
 export function appearanceTemplate(raw:unknown):Appearance {
  validateAppearance(raw);
- const {background,textColor,gridColor,axisColor,font,fontSize,grid,title,frame,tickDirection,minorTicks,titleBold}=raw;
- return {background,textColor,gridColor,axisColor,font,fontSize,grid,title,...(frame===undefined?{}:{frame}),...(tickDirection===undefined?{}:{tickDirection}),...(minorTicks===undefined?{}:{minorTicks}),...(titleBold===undefined?{}:{titleBold})};
+ const {background,textColor,gridColor,axisColor,font,fontSize,grid,title,frame,tickDirection,minorTicks,titleBold,textFont}=raw;
+ return {background,textColor,gridColor,axisColor,font,fontSize,grid,title,...(frame===undefined?{}:{frame}),...(tickDirection===undefined?{}:{tickDirection}),...(minorTicks===undefined?{}:{minorTicks}),...(titleBold===undefined?{}:{titleBold}),...(textFont===undefined?{}:{textFont})};
 }
 export function encodeAppearanceTemplate(raw:Appearance):string {
  return JSON.stringify({format:'RF Studio Appearance',version:1,appearance:appearanceTemplate(raw)},null,2);
