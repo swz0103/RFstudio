@@ -1,5 +1,5 @@
 import {originPlotSettings,originPalette,nextTraceColor} from '../../packages/model/origin-style';
-import {restoreInspectors} from './plot-inspector';
+import {rememberInspectors,restoreInspectors} from './plot-inspector';
 import * as localFile from './local-file';
 import {decorate} from './icons';import {initRibbon} from './ribbon';import {initTheme} from './theme';import {statusToast} from './status-toast';
 import {initContextMenu} from './context-menu';import {initInspectorResize} from './inspector-resize';import {initStartPanel} from './start-panel';
@@ -295,7 +295,7 @@ function dispatchPlotCommand(command:PlotCommand,selectAfter?:string):boolean{
  }catch(e){status.textContent=(committed?'圖表命令已提交，但介面更新失敗：':'圖表命令失敗：')+String(e);return false;}
 }
 function setPlotView(id:PlotView){if(transaction.busy)return;try{if(workspace.setPresentation({...workspace.presentation,plotView:id},verifyPreview))renderPlots()}catch(e){status.textContent=String(e)}}
-function renderPlots() { const root = $('plots'); const { plotView, overviewColumns } = workspace.presentation; const fragment = renderPlotCards({ plots: workspace.plots, sources: workspace.sources, plotView, overviewColumns, styleLibrary }, plotActions); applyOverview(root, overviewColumns, plotView !== undefined); root.replaceChildren(fragment); restoreInspectors(root); syncHistory(); refreshSourceManager(); $('overviewOptions').replaceChildren(overviewControl(overviewColumns, next => { try {
+function renderPlots() { const root = $('plots'); const { plotView, overviewColumns } = workspace.presentation; const fragment = renderPlotCards({ plots: workspace.plots, sources: workspace.sources, plotView, overviewColumns, styleLibrary }, plotActions); applyOverview(root, overviewColumns, plotView !== undefined); rememberInspectors(root); root.replaceChildren(fragment); restoreInspectors(root); syncHistory(); refreshSourceManager(); $('overviewOptions').replaceChildren(overviewControl(overviewColumns, next => { try {
     workspace.setPresentation({ ...workspace.presentation, overviewColumns: next, plotView: undefined }, verifyPreview);
     renderPlots();
     $('overviewOptions').querySelector('select')?.focus({ preventScroll: true });

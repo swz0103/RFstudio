@@ -108,7 +108,10 @@ else{
  // Existing workspace stage benchmark uses identical fixture and harness in
  // both revisions; retain raw stage samples rather than average unlike cases.
  const workspaceRun=root=>{
-  const result=spawnSync(process.execPath,['--expose-gc',path.resolve(root,'../../tests/benchmark/benchmark-workspace.cjs')],{encoding:'utf8',timeout:240000});
+  // root is a build folder. Revisions from before the test folders were grouped keep this script in tests/.
+  const script=['../tests/benchmark/benchmark-workspace.cjs','../tests/benchmark-workspace.cjs'].map(p=>path.resolve(root,p)).find(p=>fs.existsSync(p));
+  assert.ok(script,'no workspace benchmark beside '+root);
+  const result=spawnSync(process.execPath,['--expose-gc',script],{encoding:'utf8',timeout:240000});
   if(result.status!==0)throw Error(result.stderr||result.stdout||String(result.error));
   return result.stdout.trim().split('\n').map(l=>JSON.parse(l)).filter(x=>x.kind==='rf-workspace-benchmark');
  };

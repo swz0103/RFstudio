@@ -225,8 +225,14 @@ const pass = n => console.log('PASS', n);
   assert.equal(await fp.locator('.insp-tabs button[data-cat=look]').getAttribute('aria-pressed'), 'true');
   await p.waitForFunction(() => document.querySelector('.plot-card .plot-inspector').scrollTop > 0);
   await fp.getByLabel('曲線名稱').first().evaluate(e => { e.scrollIntoView({ block: 'nearest' }); });
-  const scroll0 = await p.locator('.plot-card .plot-inspector').first().evaluate(e => e.scrollTop);
-  await p.locator('.plot-card .plot-inspector').first().getByLabel('曲線名稱').first().fill('renamed'); await p.keyboard.press('Tab');
+  // Typing first: focusing the field may reveal it by a few pixels. Then measure once all scrolling is at rest.
+  await p.locator('.plot-card .plot-inspector').first().getByLabel('曲線名稱').first().fill('renamed');
+  const scroll0 = await p.locator('.plot-card .plot-inspector').first().evaluate(async e => {
+    for (let still = 0, last = e.scrollTop; still < 12;) { await new Promise(requestAnimationFrame); still = e.scrollTop === last ? still + 1 : 0; last = e.scrollTop; }
+    return e.scrollTop;
+  });
+  assert.ok(scroll0 > 0, 'pane is scrolled before the redraw');
+  await p.keyboard.press('Tab');
   assert.ok(Math.abs(await p.locator('.plot-card .plot-inspector').first().evaluate(e => e.scrollTop) - scroll0) <= 2, 'scroll kept after redraw');
   await p.click('#undoPlot');
   // Excel-style label | value rows inside groups.

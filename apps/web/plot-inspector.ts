@@ -81,6 +81,10 @@ export function formRows(root:HTMLElement){
     row.replaceChildren(...out);
   }
 }
+/** Before a render: scroll events arrive a frame late, so read the current positions directly. */
+export function rememberInspectors(root:HTMLElement){
+  for(const inspector of Array.from(root.querySelectorAll<HTMLElement>('.plot-inspector')))if(inspector.dataset.plot&&inspector.clientHeight)scrollByPlot.set(inspector.dataset.plot,inspector.scrollTop);
+}
 /** After a render: lay out rows and put each format pane back where the user left it. */
 export function restoreInspectors(root:HTMLElement){
   for(const inspector of Array.from(root.querySelectorAll<HTMLElement>('.plot-inspector'))){
