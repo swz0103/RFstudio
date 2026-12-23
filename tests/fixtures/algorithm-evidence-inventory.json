@@ -225,6 +225,7 @@
       "family": "chart-and-curve",
       "paths": [
         "packages/analysis/curve-operations.ts",
+        "packages/chart/axes.ts",
         "packages/chart/camera.ts",
         "packages/chart/coordinate.ts",
         "packages/chart/curve-render.ts",
