@@ -1,3 +1,4 @@
+import {familyStack,isFontFamily,type FontFamily} from "../model/fonts";
 /** RF engineering drawing model. No dependency on calibration or DOM. */
 export type SymbolKind = "amplifier" | "attenuator" | "filter" | "coupler" | "splitter" | "mixer" | "switch" | "vna" | "source" | "load" | "block" | "rectangle" | "ellipse" | "annotation";
 export type Port = { id: string; x: number; y: number };
@@ -11,14 +12,18 @@ export const symbols: Record<SymbolKind, readonly Port[]> = {
  vna:[{id:"p1",x:.25,y:1},{id:"p2",x:.75,y:1}], source:[right],load:[left],
  block:[left,right],rectangle:[],ellipse:[],annotation:[]
 };
-export type ShapeStyle={stroke:string;strokeWidth:number;lineType:"solid"|"dash"|"dot";fill:string;opacity:number;fontSize:number;textColor:string;fontFamily?:"sans-serif"|"serif"|"monospace";textAlign?:"left"|"center"|"right"};
+/** The three generic families of earlier drawings, or a named family shared with charts. */
+export type DrawingFont="sans-serif"|"serif"|"monospace"|FontFamily;
+export const isDrawingFont=(v:unknown):v is DrawingFont=>v==='sans-serif'||v==='serif'||v==='monospace'||isFontFamily(v);
+export const drawingFontStack=(v:DrawingFont):string=>isFontFamily(v)?familyStack(v):v;
+export type ShapeStyle={stroke:string;strokeWidth:number;lineType:"solid"|"dash"|"dot";fill:string;opacity:number;fontSize:number;textColor:string;fontFamily?:DrawingFont;textAlign?:"left"|"center"|"right"};
 export const defaultStyle:Readonly<ShapeStyle>=Object.freeze({stroke:"#243247",strokeWidth:2,lineType:"solid",fill:"none",opacity:1,fontSize:12,textColor:"#243247",fontFamily:"sans-serif",textAlign:"center"});
 export function validateStyle(value:unknown):ShapeStyle{
  if(!value||typeof value!=="object")throw Error("Invalid style");
  const s=value as ShapeStyle;
  const color=(x:unknown)=>typeof x==="string"&&/^#[0-9a-f]{6}$/i.test(x);
  if(!color(s.stroke)||!color(s.textColor)||!(s.fill==="none"||color(s.fill))||!["solid","dash","dot"].includes(s.lineType)||!Number.isFinite(s.strokeWidth)||s.strokeWidth<.25||s.strokeWidth>20||!Number.isFinite(s.opacity)||s.opacity<0||s.opacity>1||!Number.isFinite(s.fontSize)||s.fontSize<6||s.fontSize>96)throw Error("Invalid style");
- if(s.fontFamily!==undefined&&!['sans-serif','serif','monospace'].includes(s.fontFamily))throw Error('Invalid font family');
+ if(s.fontFamily!==undefined&&!isDrawingFont(s.fontFamily))throw Error('Invalid font family');
  if(s.textAlign!==undefined&&!['left','center','right'].includes(s.textAlign))throw Error('Invalid text alignment');
  return {stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,fill:s.fill,opacity:s.opacity,fontSize:s.fontSize,textColor:s.textColor,...(s.fontFamily===undefined?{}:{fontFamily:s.fontFamily}),...(s.textAlign===undefined?{}:{textAlign:s.textAlign})};
 }

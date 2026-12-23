@@ -5,6 +5,7 @@ import numpy as np
 import skrf as rf
 from PIL import Image
 from playwright.sync_api import sync_playwright
+from panes import open_storage
 ROOT=Path(__file__).resolve().parents[2]
 REV="bae3832d6b31a3da8bb7320656670517dcc2edc6"
 CASES=[
@@ -45,7 +46,8 @@ def bounds(a,engineering=False,delay=False):
     pad=(hi-lo)*.05
     return lo-pad,hi+pad
 def path_coords(svg,color):
-    paths=svg.locator("path[stroke='"+color+"']").evaluate_all("(els)=>els.filter(e=>!e.closest('[data-legend]')).map(e=>e.getAttribute('d'))")
+    # XY curves can share the axis colour, so take the curve group itself there.
+    paths=svg.locator("path[stroke='"+color+"']").evaluate_all("(els)=>{const own=els.filter(e=>e.closest('[data-plot-curve]'));return (own.length?own:els).filter(e=>!e.closest('[data-legend]')).map(e=>e.getAttribute('d'))}")
     assert len(paths)==1,paths
     s=paths[0]
     matches=re.findall(r"([ML])(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)",s)
@@ -62,7 +64,7 @@ def verify_path(svg,color,x,y,mode="xy",*,independent_rf=True):
     if mode in ("xy","group-delay"):
         rect=svg.locator("clipPath[id^='plot-clip-'] rect")
         l,t,w,h=[float(rect.get_attribute(a)) for a in ("x","y","width","height")]
-        assert (l,t,w,h)==(76,45,802,410)
+        assert (l,t,w,h)==(76,45,802,410),(l,t,w,h)
         a,b=bounds(x[good]);c,d=bounds(y[good],engineering=True,delay=mode=='group-delay')
         expected=np.column_stack([l+(x[good]-a)/(b-a)*w,t+h-(y[good]-c)/(d-c)*h])
     else:
@@ -83,6 +85,7 @@ def csv_curve(page,plot):
         panel.locator("summary").click()
     return rows(download(page,panel.get_by_role("button",name="匯出曲線 CSV")))
 def archive(page):
+    open_storage(page)
     return json.loads(download(page,page.locator("#saveProject")))
 def delete_plot(page):
     get_plot(page).get_by_role("button",name="刪除",exact=True).click()

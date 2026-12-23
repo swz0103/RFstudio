@@ -94,7 +94,7 @@ export function drawingSelection(panel:HTMLElement){
 /** Quick edits use the same undoable TracePatch command as the inspector. */
 let quick:{plot:string;trace:string}|undefined;
 export function traceSelection(card:HTMLElement,chart:HTMLElement,plot:Plot,visibleIds:string[],
- select:(id:string)=>void,edit:(id:string,patch:TracePatch)=>boolean){
+ select:(id:string)=>void,edit:(id:string,patch:TracePatch)=>boolean,details:(id:string)=>void){
  const bar=document.createElement('div');bar.className='selection-tools trace-selection';bar.hidden=true;
  chart.before(bar);
  function close(clear:boolean){
@@ -121,6 +121,29 @@ export function traceSelection(card:HTMLElement,chart:HTMLElement,plot:Plot,visi
   const show=()=>{open(id);bar.scrollIntoView({block:'nearest'});};
   g.addEventListener('click',show);
  }
- chart.addEventListener('dblclick',()=>close(false),true);
+ // A thin line is hard to hit exactly, above all with a finger: accept a point within 9 screen pixels of it.
+ const curveNear=(x:number,y:number)=>{
+  for(const g of Array.from(chart.querySelectorAll<SVGGElement>('[data-plot-curve]')).reverse())for(const path of Array.from(g.querySelectorAll<SVGPathElement>('path[fill=none]'))){
+   const m=path.getScreenCTM();if(!m)continue;
+   const p=new DOMPoint(x,y).matrixTransform(m.inverse()),prior=path.getAttribute('stroke-width');
+   path.setAttribute('stroke-width',String(18/Math.hypot(m.a,m.b)));const hit=path.isPointInStroke(p);if(prior===null)path.removeAttribute('stroke-width');else path.setAttribute('stroke-width',prior);
+   if(hit)return visibleIds[Number(g.dataset.plotCurve)];
+  }
+  return undefined;
+ };
+ let opened:{id:string;at:number}|undefined,down={x:0,y:0};
+ chart.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};},true);
+ chart.addEventListener('click',e=>{
+  const target=e.target instanceof Element?e.target:null;if(!target?.closest('svg')||e.defaultPrevented||target.closest('[data-plot-edit],[data-legend]'))return;
+  const own=target.closest<SVGGElement>('[data-plot-curve]'),id=own?visibleIds[Number(own.dataset.plotCurve)]:curveNear(e.clientX,e.clientY);if(!id)return;
+  if(!own&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>4)return; // end of a pan, not a pick
+  if(!own){open(id);bar.scrollIntoView({block:'nearest'});}
+  opened={id,at:performance.now()};
+ });
+ // The quick bar moves the chart, so the second click of a double-click can land elsewhere: remember the curve.
+ card.addEventListener('dblclick',e=>{
+  if(!opened||performance.now()-opened.at>600){if(e.target instanceof Node&&chart.contains(e.target))close(false);return;}
+  const id=opened.id;opened=undefined;e.stopPropagation();close(false);select(id);details(id);
+ },true);
  bar.addEventListener('keydown',e=>{if(e.key==='Escape')close(true);});
 }

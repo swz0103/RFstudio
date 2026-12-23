@@ -1,4 +1,5 @@
 """Safe rebinding: project bytes, cancellation, failure, history, and responsive UI."""
+from panes import open_storage
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from project_dialog import confirm_project_replacement
@@ -13,7 +14,7 @@ with sync_playwright() as pw:
   dialogs.append(d.message)
   if cancel[0]:d.dismiss()
   else:d.accept()
- p.on('dialog',dialog);p.expose_function('testHash',lambda v:list(hashlib.sha256(bytes(v)).digest()));p.evaluate("if(!crypto.subtle) Object.defineProperty(crypto,'subtle',{value:{digest:async(_,b)=>new Uint8Array(await window.testHash(Array.from(new Uint8Array(b)))).buffer}})");p.set_content(html)
+ p.on('dialog',dialog);p.expose_function('testHash',lambda v:list(hashlib.sha256(bytes(v)).digest()));p.evaluate("if(!crypto.subtle) Object.defineProperty(crypto,'subtle',{value:{digest:async(_,b)=>new Uint8Array(await window.testHash(Array.from(new Uint8Array(b)))).buffer}})");p.set_content(html);open_storage(p)
  p.locator('#file').set_input_files([{'name':name,'mimeType':'text/csv','buffer':data} for name,data in zip(['Original.csv','Replacement.csv','Wrong-grid.csv','Missing-marker.csv'],[a,b,bad,missing])]);p.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
  lib=p.locator('#sourceManager');detail=lib.locator('#sourceDetail');items=lib.locator('.source-item');assert items.count()==4
  def pick(id):lib.locator('[data-source-id="'+id+'"]').click()

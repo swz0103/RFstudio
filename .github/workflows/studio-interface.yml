@@ -2,7 +2,7 @@ name: RF Studio interface
 on:
   pull_request:
     branches: [refactor/scientific-plotting]
-    paths: ['apps/web/selection-tools.ts','apps/web/plot-workspace-renderer.ts','tests/e2e/calibration_steps.py','tests/reference_indirect_switch_terms.py','apps/web/calibration-steps.ts','apps/web/calibration-steps.css','apps/web/studio-home.ts','apps/web/workspace-shell.ts','apps/web/index.html','apps/web/workspace.css','tests/e2e/studio_home.py','.github/workflows/studio-interface.yml']
+    paths: ['apps/web/selection-tools.ts','apps/web/plot-workspace-renderer.ts','tests/e2e/calibration_steps.py','tests/reference_indirect_switch_terms.py','apps/web/calibration-steps.ts','apps/web/calibration-steps.css','apps/web/studio-home.ts','apps/web/workspace-shell.ts','apps/web/index.html','apps/web/workspace.css','apps/web/engineering.css','apps/web/calibration-schematic.ts','apps/web/calibration-diagram.ts','tests/e2e/studio_home.py','.github/workflows/studio-interface.yml']
 permissions:
   contents: read
 jobs:

@@ -1,4 +1,5 @@
 """Overview layout: view-only SVG comparison, responsive columns, persistence and history."""
+from panes import open_storage
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from project_dialog import confirm_project_replacement
@@ -6,7 +7,7 @@ import json, hashlib, io, zipfile
 root=Path(__file__).resolve().parents[2]
 html=(root/'release/RF_Studio_R2_M1_preview.html').read_text()
 with sync_playwright() as pw:
- b=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox']);p=b.new_page(viewport={'width':1366,'height':1000},accept_downloads=True);errors=[];p.on('pageerror',lambda e:errors.append(str(e)));p.expose_function('testHash',lambda v:list(hashlib.sha256(bytes(v)).digest()));p.evaluate("if(!crypto.subtle) Object.defineProperty(crypto,'subtle',{value:{digest:async(_,b)=>new Uint8Array(await window.testHash(Array.from(new Uint8Array(b)))).buffer}})");p.set_content(html)
+ b=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox']);p=b.new_page(viewport={'width':1366,'height':1000},accept_downloads=True);errors=[];p.on('pageerror',lambda e:errors.append(str(e)));p.expose_function('testHash',lambda v:list(hashlib.sha256(bytes(v)).digest()));p.evaluate("if(!crypto.subtle) Object.defineProperty(crypto,'subtle',{value:{digest:async(_,b)=>new Uint8Array(await window.testHash(Array.from(new Uint8Array(b)))).buffer}})");p.set_content(html);open_storage(p)
  p.click('#demo');p.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
  cards=p.locator('.plot-card'); nav=p.locator('#plotNavigation'); allbtn=nav.locator('[data-nav-key=all]'); columns=p.get_by_label('總覽欄數',exact=True)
  for i in range(3):
@@ -21,7 +22,7 @@ with sync_playwright() as pw:
  assert abs(cards.nth(0).bounding_box()['y']-cards.nth(1).bounding_box()['y'])<1
  p.evaluate("document.getElementById('plotWorkspace').scrollIntoView({block:'start'})");p.screenshot(path=str(root/'release/alpha20-three-columns.png'))
  cards.first.get_by_role('button',name='編輯圖表').click();assert cards.count()==1 and cards.locator('.plot-inspector').count()==1
- cards.get_by_label('圖表欄位跨度').select_option('2');cards.get_by_label('圖表最小高度 (px)').fill('400');cards.get_by_role('button',name='套用配置').click()
+ cards.get_by_role('button',name='版面配置').click();cards.get_by_label('圖表欄位跨度').select_option('2');cards.get_by_label('圖表最小高度 (px)').fill('400');cards.get_by_role('button',name='套用配置').click()
  assert cards.get_by_label('圖表欄位跨度').input_value()=='2'
  p.click('#undoPlot');assert cards.get_by_label('圖表欄位跨度').input_value()=='1';p.click('#redoPlot');assert cards.get_by_label('圖表欄位跨度').input_value()=='2'
  cards.get_by_label('圖表最小高度 (px)').fill('2001');cards.get_by_role('button',name='套用配置').click();assert '錯誤' in p.locator('#status').inner_text();allbtn.click()

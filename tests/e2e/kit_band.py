@@ -117,7 +117,7 @@ with sync_playwright() as pw:
     page.wait_for_function("document.querySelector('#kitStatus').textContent.includes('original SnP')")
     assert page.locator('#kitExport').is_disabled()
     # Synthetic data exercises browser manifest wiring only, not calibration accuracy.
-    raw=('# GHz S RI R 50\\n'+'\\n'.join(f'{i} 1 0' for i in range(1,13))+'\\n').encode()
+    raw=('# GHz S RI R 50\n'+'\n'.join(f'{i} 1 0' for i in range(1,13))+'\n').encode()
     page.locator('#file').set_input_files(dict(name='auto-open.s1p',mimeType='text/plain',buffer=raw))
     page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
     sha=hashlib.sha256(raw).hexdigest()
@@ -141,8 +141,8 @@ with sync_playwright() as pw:
     assert page.locator('#kitAutomaticJob').is_disabled()
     # Synthetic standard roles test only the batch manifest UI, not calibration accuracy.
     inputs={}
-    for role,ri in [('open','1 0'),('short','-1 0'),('load','0 0')]:
-        data=('# GHz S RI R 50\\n'+'\\n'.join(f'{i} {ri}' for i in range(1,13))+'\\n').encode()
+    for role,ri in [('open','0.99 0'),('short','-1 0'),('load','0 0')]:
+        data=('# GHz S RI R 50\n'+'\n'.join(f'{i} {ri}' for i in range(1,13))+'\n').encode()
         inputs[role]=dict(name=f'batch-{role}.s1p',mimeType='text/plain',buffer=data)
     page.locator('#file').set_input_files(list(inputs.values()))
     page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")

@@ -3,7 +3,7 @@ const root=path.join(__dirname,'..');
 const html=fs.readFileSync(path.join(root,'release/RF_Studio_R2_M1_preview.html'),'utf8');
 const template=fs.readFileSync(path.join(root,'apps/web/index.html'),'utf8');
 const tokens=fs.readFileSync(path.join(root,'apps/web/design-tokens.css'),'utf8');
-const css=fs.readFileSync(path.join(root,'apps/web/workspace.css'),'utf8');
+const css=['workspace.css','engineering.css'].map(name=>fs.readFileSync(path.join(root,'apps/web',name),'utf8')).join('\n');
 test('standalone build embeds workspace stylesheet and resolves template tokens',()=>{
  a.ok(html.includes('<style>'+tokens+'\n'+css+'</style>'));
  const defined=new Set(Array.from((tokens+'\n'+css).matchAll(/(--[\w-]+)\s*:/g),m=>m[1]));
@@ -15,5 +15,5 @@ test('workspace navigation targets and control IDs are unique',()=>{
  const ids=Array.from(template.matchAll(/\bid="([^"]+)"/g),m=>m[1]);
  a.equal(new Set(ids).size,ids.length);
  for(const match of template.matchAll(/\bhref="#([^"]+)"/g))a.ok(ids.includes(match[1]),match[1]);
- for(const id of ['workspace','navToggle','dataTools','previewPanel','plotWorkspace','status','file','current','plots','addPlot','saveProject','project','treeSources','treePlots','workstationToggle'])a.ok(ids.includes(id),id);
+ for(const id of ['workspace','navToggle','dataTools','previewPanel','plotWorkspace','status','file','current','plots','addPlot','saveProject','project','treeSources','treePlots','dataPaneToggle'])a.ok(ids.includes(id),id);
 });

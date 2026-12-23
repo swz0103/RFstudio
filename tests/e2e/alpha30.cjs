@@ -1,3 +1,4 @@
+const {openStorage} = require('./panes.cjs');
 const assert = require('node:assert/strict');
 const { readFile } = require('node:fs/promises');
 const path = require('node:path');
@@ -47,7 +48,7 @@ async function verifyPhase(page) {
   assert.match(first.toString('utf8'), /\r\n2,-180,/);
   const json = await download(page, page.locator('#saveProject'));
   assert.equal(JSON.parse(json).plots[0].traces.length, 3);
-  await page.reload();
+  await page.reload(); await openStorage(page);
   await upload(page, '#project', 'phase.rfproject', json);
   await status(page, '專案完整性驗證通過');
   await idle(page);
@@ -66,12 +67,12 @@ async function verifyOversize(page) {
   await page.click('#saveProject');
   await status(page, '超過 64 MiB');
   await idle(page);
-  assert.match(await page.locator('#status').textContent(), /儲存專案（二進位）/);
+  assert.match(await page.locator('#status').textContent(), /下載二進位專案/);
   assert.deepEqual(downloads, []);
   const binary = await download(page, page.locator('#saveBinary'));
   assert.equal(binary.subarray(0, 8).toString(), 'RFSBIN01');
   assert.equal(downloads.length, 1);
-  await page.reload();
+  await page.reload(); await openStorage(page);
   await upload(page, '#project', 'large.rfproject', binary);
   await status(page, '專案完整性驗證通過');
   await idle(page);
@@ -136,8 +137,8 @@ async function main() {
       page.setDefaultTimeout(45_000);
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
-      await page.goto(url);
-      assert.match(await page.locator('.version').textContent(), /Alpha 0\.30/);
+      await page.goto(url); await openStorage(page);
+      assert.equal(await page.locator('.version').textContent(), 'R2 · Alpha 0.' + require('../../package.json').version.split('.').at(-1));
       await verify(page);
       assert.deepEqual(errors, []);
       await page.close();

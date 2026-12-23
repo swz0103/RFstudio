@@ -81,6 +81,14 @@ export async function saveWorkspace(snapshot:WorkspaceSnapshot,expectedGeneratio
  }catch(e){throw new WorkspaceReadbackError(e);}
  return {generation:next.generation,revision};
 }
+/** Whether a saved workspace exists, without creating or upgrading the database just to look. */
+export async function hasWorkspace():Promise<boolean>{
+ // Pages without an address have no storage; asking there makes Chromium report a stray page error.
+ if(location.protocol==='about:')return false;
+ const known=await indexedDB.databases();
+ if(!known.some(d=>d.name==='rf-studio-r2'&&(d.version??0)>=3))return false;
+ return (await readSlots()).current!==undefined;
+}
 export async function readWorkspace(){
  const {current}=await readSlots();if(current===undefined)return undefined;
  const {record,project}=await decode(current,CURRENT);

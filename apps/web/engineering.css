@@ -1,0 +1,339 @@
+/* Engineering workspaces: project tree, RF analysis, guided calibration, RF Visio, trace quick style.
+ * The application frame lives in workspace.css; these rules only style the panels themselves. */
+:is(#rfAnalysisPanel,#rfVisioPanel,.source-picker,#unsavedWorkspaceDialog){--blue:var(--accent);--heading:var(--ink);--line:var(--edge);--surface:var(--pane);--surface-raised:var(--hover);--line-control:var(--ctl-edge)}
+/* A page replaces the data pane and the charts, and scrolls by itself. */
+main#workspace:is(.analysis-mode,.visio-mode)>:is(#dataPane,#paneSplitter,#plotWorkspace){display:none!important}
+main#workspace>:is(#rfAnalysisPanel,#rfVisioPanel){margin:0;border:0;border-radius:0;box-shadow:none;background:var(--ribbon);outline:none}
+main#workspace>:is(#rfAnalysisPanel,#rfVisioPanel)[hidden]{display:none}
+main#workspace :is(#plotWorkspace,#dataTools,#dataPane>*):focus{outline:none}
+main.visio-mode #ribbonHome{display:none}
+@media(min-width:769px){
+ main#workspace>:is(#rfAnalysisPanel,#rfVisioPanel){grid-column:1/-1;grid-row:2;min-height:0;overflow:auto;padding:18px clamp(18px,4vw,56px) 28px}
+ main#workspace>#rfVisioPanel{padding:0 0 12px}
+}
+/* Start tasks: one quiet row under the main action. */
+.start-panel{align-content:center;gap:36px}
+.start-tasks{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}
+#workspace .start-tasks button{display:grid;justify-items:center;gap:3px;width:136px;padding:12px 8px;border:0;border-radius:8px;background:transparent;box-shadow:none;color:var(--ink);white-space:normal;height:auto}
+#workspace .start-tasks button:hover{background:color-mix(in srgb,var(--accent) 9%,transparent)}
+.start-tasks strong{font-size:13px;font-weight:600}
+.start-tasks span{font-size:11px;color:var(--muted)}
+.studio-icon{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.start-tasks .studio-icon{width:26px;height:26px;stroke-width:1.4;color:var(--accent);margin-bottom:3px}
+/* The drawing editor: tools in one bar, the page on a desk. */
+#workspace #rfVisioPanel>.studio-ribbon{position:sticky;top:0;z-index:3;padding:8px 18px;background:var(--ribbon);border-bottom:1px solid var(--edge)}
+#workspace #rfVisioPanel>.studio-ribbon button:not([data-save]){border-color:transparent;background:transparent;color:var(--ink)}
+#workspace #rfVisioPanel>.studio-ribbon button:not([data-save]):hover{background:var(--hover)}
+#rfVisioPanel>:not(.studio-ribbon){margin-inline:18px}
+/* Native modal remains outside inert workspace panels during staged replacement. */
+#unsavedWorkspaceDialog{width:min(480px,calc(100vw - 32px));border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--ink);padding:24px;box-shadow:0 12px 48px #183a5b30}
+#unsavedWorkspaceDialog::backdrop{background:#183a5b66}
+#unsavedWorkspaceDialog p{line-height:1.6;margin:0 0 20px}
+.unsaved-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.unsaved-actions [data-action=save]{background:var(--blue);color:white}
+.unsaved-actions [data-action=discard]{color:var(--danger)}
+
+/* Project explorer: native collapsible groups and the existing workspace commands.
+ * No duplicated engineering state; compact/mobile navigation remains unchanged. */
+.project-tree{border-top:1px solid var(--line);margin-top:var(--space-3);padding-top:var(--space-3);min-width:0}
+.tree-heading{font-size:10px;font-weight:700;letter-spacing:.09em;color:var(--muted);margin:0 6px var(--space-2)}
+.project-tree details{border:0;margin:0;padding:4px 0}
+.project-tree summary{font-size:12px;padding:5px 6px;overflow-wrap:anywhere}
+.project-tree summary span{float:right;color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums}
+.tree-items{display:grid;gap:2px;max-height:230px;overflow:auto;padding:2px 0 2px 7px;min-width:0}
+.work-nav .tree-item{display:block;min-height:29px;font-size:12px;margin:0;padding:5px 7px;border-radius:var(--radius-control);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.work-nav .tree-item[aria-pressed=true]{background:var(--selected);border-color:var(--edge);color:var(--heading);box-shadow:inset 3px 0 var(--blue);font-weight:650}
+.tree-empty{margin:2px 7px;color:var(--muted);font-size:11px}
+.nav-compact .project-tree{display:none}
+/* Read-only RF analysis module; no alternate engineering model. */
+.rf-analysis{scroll-margin-top:calc(var(--head-height) + 12px)}
+.analysis-badge{font-size:11px;letter-spacing:.04em;border:1px solid var(--line);border-radius:999px;background:var(--selected);color:var(--blue);padding:4px 10px}
+.analysis-fields{display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px;margin:12px 0}
+.analysis-fields label{display:grid;gap:4px;color:var(--muted);font-size:12px;min-width:0}
+.analysis-fields select{max-width:100%;min-width:0}
+.analysis-fields input{min-height:var(--control-height);border:1px solid var(--line-control);border-radius:var(--radius-control);padding:6px 10px;width:144px;font:inherit;color:var(--ink)}
+.analysis-meta{font-size:12px;color:var(--muted);margin:4px 0 12px;overflow-wrap:anywhere}
+.analysis-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(240px,1fr);gap:14px}
+.analysis-card{min-width:0;padding:0}
+.analysis-card h3{margin:0 0 12px;font-size:15px;color:var(--heading)}
+.analysis-table{overflow:auto;max-height:430px}
+.analysis-table table{border-collapse:collapse;width:100%;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:12px}
+.analysis-table th,.analysis-table td{border-bottom:1px solid var(--line-soft);padding:9px 12px;text-align:right}
+.analysis-table th{color:var(--muted);background:var(--surface-raised)}
+.analysis-verdict{background:var(--surface-raised);border-left:3px solid #6b8198;padding:8px 10px;color:var(--heading)}
+.analysis-verdict[data-verdict="criteria-met"]{border-color:#287e68;background:#eaf5f0;color:#236653}
+.analysis-verdict[data-verdict="criteria-not-met"]{border-color:var(--danger);background:#fff1ed;color:var(--danger)}
+.analysis-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.analysis-metrics>div{display:grid;gap:2px;padding:6px 0;min-width:0}
+.analysis-metrics span{font-size:12px;color:var(--muted)}
+.analysis-metrics strong{font-size:22px;font-variant-numeric:tabular-nums;color:var(--heading);overflow-wrap:anywhere}
+@media(max-width:850px){.analysis-grid{grid-template-columns:minmax(0,1fr)}}
+/* RF Visio is an independent workspace, not a plotting panel. */
+#rfVisioPanel[hidden]{display:none}
+#rfVisioPanel{min-width:0;scroll-margin-top:calc(var(--head-height) + 12px)}
+#rfVisioPanel [data-canvas]{min-height:300px;border:0!important;scroll-margin-top:calc(var(--head-height) + 12px);scroll-margin-bottom:12px}
+
+.analysis-badge{font-size:11px;color:var(--muted)}
+.analysis-launch{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0}
+.analysis-launch button{padding:7px 13px;background:var(--surface-raised);border-color:transparent}
+.analysis-launch button[aria-pressed=true]{color:white;background:var(--blue)}
+.analysis-hint{border-radius:12px;background:var(--hover);display:grid;gap:9px;padding:28px;justify-items:start;color:var(--muted)}
+.analysis-hint strong{font-size:19px;color:var(--ink)}
+.analysis-hint button{margin-top:7px;background:var(--accent);color:white}
+.rf-analysis>section:not(.studio-off){border:0;padding:18px 0;margin:0}
+.rf-analysis>section:not(.studio-off)~section:not(.studio-off){border-top:1px solid var(--edge-soft)}
+.rf-analysis>section h3{margin-top:0}
+.rf-analysis .analysis-fields{gap:14px;padding:10px 0}
+#workspace .analysis-fields select{max-width:min(340px,100%);text-overflow:ellipsis}
+#workspace :is(input,select,button){max-width:100%}
+#workspace .analysis-fields label{max-width:100%}
+#rfVisioPanel>.tool-row{gap:6px;border-bottom:1px solid var(--line-soft);padding:8px 0}
+#rfVisioPanel>.tool-row button{font-size:13px;min-height:32px}
+#workspace .studio-off{display:none}
+#workspace .studio-ribbon{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding-bottom:14px}
+.studio-ribbon h2{font-size:19px;margin:0 auto 0 0}
+.studio-ribbon :is([data-add],[data-save]),.solt-setup #soltCalculate:enabled{background:var(--accent);color:white;border-color:transparent}
+.drawing-feedback{margin:0 0 9px;font-size:13px;color:var(--muted)}
+.drawing-feedback:empty{display:none}
+#rfVisioPanel [data-canvas]{max-height:calc(100dvh - var(--head-height) - 160px);background:var(--canvas)}
+#rfVisioPanel :is(.tool-row,fieldset){min-width:0;max-width:100%;border:0;border-bottom:1px solid var(--line);padding-block:14px;gap:8px}
+#rfVisioPanel legend{font-weight:600;color:var(--ink)}
+#workspace .focused-solt .native-setup,#workspace .rf-analysis:not(.focused-solt) :is(.setup-mode,.setup-file){display:none}
+#workspace .focused-solt .solt-setup{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.setup-mode,.setup-file{display:flex;gap:5px;flex-wrap:wrap;min-width:0;max-width:100%}
+.setup-file{flex:1 1 145px}
+.setup-mode span,.setup-file span{width:100%;font-size:13px;color:var(--muted)}
+.setup-mode button,.setup-file button{border-radius:8px;background:var(--hover);border-color:transparent;font-size:13px;color:var(--muted)}
+.setup-mode button[aria-pressed=true],.source-choices button[aria-pressed=true]{background:var(--accent);color:white}
+.setup-file button{flex:1 1 100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;border:1px dashed var(--edge);background:var(--ctl-bg)}
+.setup-file button.assigned{background:var(--hover);color:var(--accent);border:1px solid var(--edge)}
+.source-picker{width:min(460px,92vw);padding:22px;box-shadow:0 24px 90px #12263933;color:var(--ink);border:0;border-radius:18px}
+.source-picker::backdrop{background:#0d263e66}
+.source-picker h3{margin:0 0 14px}
+.source-picker input{width:100%}
+.source-choices{display:grid;gap:6px;max-height:45vh;overflow:auto;margin:14px 0}
+.source-choices button{text-align:left;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:600px){
+ #rfVisioPanel .studio-ribbon{gap:5px}
+ .studio-ribbon h2{width:100%;font-size:16px}
+ #rfVisioPanel .studio-ribbon :is(button,select){font-size:12px;padding-inline:8px}
+ .setup-mode{flex:1 1 145px}
+ .setup-mode button{font-size:12px;padding:6px}
+}
+#rfVisioPanel:not(.show-all)>:not(.studio-ribbon,.drawing-feedback,.drawing-palette,.drawing-selection,.drawing-context-inspector,.drawing-stage,[data-canvas]),
+#rfVisioPanel:not(.show-all) .studio-ribbon :is(select,[data-add]),#rfVisioPanel.show-all .drawing-palette{display:none}
+.drawing-palette{display:flex;flex-wrap:wrap;gap:6px;padding:10px 0 14px;border-top:1px solid var(--line)}
+.drawing-palette button{border:none;background:var(--hover);display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--ink)}
+.drawing-palette button:hover{background:var(--hover);color:var(--accent)}
+#workspace .drawing-palette svg{color:var(--accent);stroke-width:1.5}
+.extra-symbols{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:18px}
+#workspace .analysis-launch:not(.expanded) [data-tool]:is([data-tool="4"],[data-tool="7"],[data-tool="8"],[data-tool="9"],[data-tool="10"],[data-tool="-1"]):not([aria-pressed=true]){display:none}
+#workspace .focused-solt:not(.show-verification) .solt-extra,#workspace .rf-analysis:not(.focused-solt) .show-advanced,
+#workspace .focused-solt .solt-setup button:disabled:not(#soltCalculate):not(.setup-file button,.setup-mode button){display:none}
+#workspace .focused-solt .solt-setup{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));padding:18px 0;gap:16px 10px}
+#workspace .focused-solt .setup-mode{gap:0}
+#workspace .focused-solt .setup-mode button{flex:1;font-size:12px;padding:7px 4px}
+#workspace .focused-solt .setup-mode button{border-radius:0;border:0}#workspace .focused-solt .setup-mode button:first-of-type{border-radius:8px 0 0 8px}#workspace .focused-solt .setup-mode button:last-of-type{border-radius:0 8px 8px 0}
+.show-advanced{margin:10px 0;color:var(--muted)}
+/* Only the current step occupies the workspace. A single switch restores
+   the full editor with its original controls and current values. */
+#rfAnalysisPanel .guided>:not(.cal-guide,.cal-output,.cal-diagram),#rfAnalysisPanel .guided.show-outcome>.cal-diagram,#rfAnalysisPanel .guided:not(.show-outcome)>.cal-output{display:none!important}
+#rfAnalysisPanel .guided{padding:clamp(12px,2.2vw,30px);background:var(--ctl-bg);min-width:0}
+.cal-guide{color:var(--ink);margin-inline:auto;max-width:1040px;scroll-margin-top:calc(var(--head-height) + 18px)}
+.cal-top,.cal-foot,.cal-actions,.cal-count{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+#workspace .cal-top h3{margin:0;font-size:20px;letter-spacing:.01em}
+.cal-top .cal-switch{margin-left:auto;background:var(--ctl-bg);font-size:13px}
+.cal-badge{padding:5px 10px;color:var(--muted);background:var(--hover);border-radius:20px;font-size:12px}
+.cal-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--edge);margin:16px 0 20px}
+#workspace .cal-tabs button{display:flex;gap:10px;align-items:center;justify-content:center;color:var(--muted);background:transparent;border:none;border-radius:0;padding:12px 2px}
+.cal-tabs span{display:grid;place-items:center;border-radius:50%;width:25px;height:25px;background:var(--hover);font-size:13px}
+#workspace .cal-tabs [aria-current]{box-shadow:inset 0 -3px var(--accent);color:var(--accent)}
+.cal-tabs [aria-current] span{background:var(--accent);color:white}
+.cal-copy,.cal-tip{color:#587081;margin:0 0 16px;line-height:1.6;font-size:14px}
+.cal-tip{color:#994806}.cal-tip:empty,.cal-grid:empty{display:none}
+.cal-grid,.cal-lines{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(190px,100%),1fr));margin:14px 0}
+.cal-lines:has(.cal-number){grid-template-columns:minmax(0,1fr) minmax(120px,21%);align-items:center}
+#workspace .cal-file{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 10px;align-items:center;min-width:0;background:var(--hover);border:1px solid transparent;border-radius:12px;padding:14px 16px;text-align:left;color:var(--ink)}
+.cal-file :is(strong,span){white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.cal-file strong{font-size:15px}.cal-file span{font-size:13px;color:var(--muted)}
+.cal-file small{grid-column:2;grid-row:1/3;font-size:13px;color:var(--muted)}
+#workspace .cal-file.has-source{background:var(--accent-soft)}
+#workspace .cal-file:hover{border-color:var(--accent);background:var(--hover)}
+.cal-choices,.cal-number{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0}
+.cal-choices{margin:8px 0}
+.cal-choices>span,.cal-number>span{color:var(--muted);font-size:13px;font-weight:500;flex-basis:100%}
+.cal-choices button{background:var(--hover);border:1px solid transparent;color:var(--muted)}
+#workspace .cal-choices [aria-pressed=true]{background:var(--accent);color:white}
+.cal-number input{width:100%;min-width:0}
+.cal-count{padding:10px 0}.cal-count strong{margin-right:auto;font-size:14px}
+.cal-count button{width:34px;padding:4px}
+.cal-ack{display:flex;align-items:flex-start;gap:8px;font-size:14px;line-height:1.6;margin:18px 0}
+.cal-ack input{width:17px;height:17px;flex:none}
+.cal-review{display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px 20px;background:var(--hover);border-radius:12px;padding:14px 18px;margin:14px 0;overflow-wrap:anywhere}
+.cal-actions{margin:12px 0}.cal-foot{padding-top:16px;margin-top:20px;border-top:1px solid var(--edge)}
+.cal-progress{font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
+#workspace .cal-primary{background:var(--accent);color:#fff;padding:9px 20px;border:none}
+.cal-foot .cal-primary{margin-left:auto}
+.cal-output{max-width:100%;overflow:auto;overflow-wrap:anywhere}
+@media(max-width:600px){
+ .cal-guide{scroll-margin-top:calc(var(--head-height) + 88px)}
+ #workspace .cal-top h3{font-size:17px}.cal-top{gap:6px}.cal-badge{padding:4px 6px}
+ #workspace .cal-tabs button{font-size:12px;gap:5px}
+ .cal-tabs span{height:20px;width:20px;font-size:11px}
+ .cal-tabs{margin:10px 0 12px}.cal-grid,.cal-lines{gap:8px;margin:10px 0}
+ .cal-lines:has(.cal-number){grid-template-columns:minmax(0,1fr) 87px}
+ #workspace .cal-file{padding:9px 10px;gap:4px}
+ .cal-file strong{font-size:14px}.cal-file span,.cal-file small{font-size:12px}
+ .cal-copy,.cal-tip,.cal-ack{font-size:13px}.cal-choices button{font-size:12px;padding:6px 9px}
+}
+/* Keep frequently used controls within reach of the working surface. */
+.selection-tools{--ink-dot:#203954;display:flex;flex-wrap:wrap;align-items:center;gap:6px;border:1px solid var(--edge);background:var(--hover);border-radius:10px;padding:9px 12px;margin:0 0 10px;min-width:0}
+.selection-tools strong{font-size:13px;color:var(--accent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:18em;margin-right:8px}
+.selection-tools label{font-size:13px;display:inline-flex;align-items:center;gap:6px}
+.selection-tools input[type=number]{border:1px solid var(--edge);min-width:0;width:68px;padding:6px 5px;border-radius:6px}
+#workspace .selection-tools button{padding:6px 10px;min-height:32px;font-size:13px}
+#workspace .selection-tools button[aria-pressed=true]{background:var(--accent);color:#fff;border-color:transparent}
+#workspace .selection-tools button[data-ink]{width:30px;padding:0;min-height:30px;border-radius:50%;border:2px solid transparent;background:radial-gradient(circle,var(--ink-dot) 53%,transparent 56%)}
+#workspace .selection-tools button[data-ink][aria-pressed=true],#workspace .selection-tools button[data-ink]:hover{border-color:var(--ink-dot)}
+#rfVisioPanel.show-all .drawing-selection,.plot-card.quick-style>:is(.plot-inspector,.insp-handle){display:none!important}
+#workspace .plot-card.quick-style>.plot-canvas{grid-column:1/-1}
+#workspace .plot-card.quick-style>.plot-canvas>div>svg{max-height:65vh}
+#workspace .cal-number input{font-size:14px;height:38px;padding:6px 10px;border:1px solid var(--edge);border-radius:8px;background:var(--ctl-bg);color:var(--ink)}
+#workspace .cal-number input:focus{outline:2px solid var(--accent);outline-offset:1px}
+#rfAnalysisPanel:has(.guided:not(.studio-off))>.panel-head{display:none}
+#rfAnalysisPanel:has(.guided:not(.studio-off))>.analysis-launch{margin-top:0}
+@media(max-width:600px){
+ #workspace .selection-tools{gap:4px;padding:6px}
+ #workspace .selection-tools button{padding:5px 7px;font-size:12px}
+ .selection-tools strong{max-width:100%;font-size:12px}
+ #workspace .selection-tools button[data-ink]{min-height:27px;width:27px}
+ #workspace .cal-number input{font-size:16px;padding:6px}
+ #workspace.analysis-mode:has(.guided:not(.studio-off)) .workspace-heading{display:none}
+ #workspace.analysis-mode:has(.guided:not(.studio-off)) #dataTools{margin-top:10px}
+ #workspace.analysis-mode:has(.guided:not(.studio-off)) #rfAnalysisPanel{padding:8px}
+ #workspace .guided:not(.studio-off){margin-bottom:0}
+ #workspace .cal-file{padding:8px}
+ #workspace .cal-tabs{margin:6px 0 9px}
+}
+
+/* Keep the contextual disclosure available only in the simplified editor. */
+#rfVisioPanel .drawing-context-inspector[hidden],#rfVisioPanel.show-all .drawing-context-inspector{display:none!important}
+#rfVisioPanel .drawing-context-inspector summary{cursor:pointer;color:var(--heading);font-size:13px;font-weight:600}
+
+/* Canvas-first contextual workspace */
+#rfVisioPanel .drawing-stage{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start;min-width:0}
+#rfVisioPanel .drawing-stage>[data-canvas]{width:100%;min-width:0;margin:0}
+#rfVisioPanel .drawing-stage-tools{width:220px;min-width:0;position:sticky;top:calc(var(--head-height) + 12px)}
+#rfVisioPanel .drawing-stage-tools[hidden],#rfVisioPanel.show-all .drawing-stage-tools{display:none!important}
+#rfVisioPanel .drawing-selection{background:var(--hover);border-color:var(--line);margin:0 0 8px;padding:10px}
+#rfVisioPanel .drawing-selection strong{flex-basis:100%;color:var(--ink)}
+#rfVisioPanel .drawing-context-inspector{border:0;padding:4px 10px;background:var(--ctl-bg)}
+#rfVisioPanel .drawing-context-inspector[open]>label{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:8px;font-size:13px}
+#rfVisioPanel .drawing-context-inspector:not([open])>label{display:none}
+#rfVisioPanel .drawing-context-inspector input{width:76px;min-width:0}
+@media(max-width:760px){#rfVisioPanel .drawing-stage{grid-template-columns:minmax(0,1fr);gap:8px}#rfVisioPanel .drawing-stage-tools{position:static;width:auto}#rfVisioPanel .drawing-selection strong{flex-basis:auto}}
+
+/* Keep contextual controls within reach on narrow touch screens. */
+@media(max-width:760px){
+ #rfVisioPanel .drawing-stage>[data-canvas]{min-height:180px;max-height:34dvh}
+ #rfVisioPanel .drawing-stage-tools:not([hidden]){position:sticky;bottom:0;z-index:2;background:var(--ctl-bg);padding:6px 0;max-height:32dvh;overflow-y:auto;overscroll-behavior:contain}
+}
+
+#rfVisioPanel .drawing-palette[hidden]{display:none!important}
+#rfVisioPanel.show-all .drawing-library-toggle{display:none}
+
+@media(max-width:768px){
+ .work-nav .project-tree{display:none}
+ /* The preview is what a small screen opens a file for. */
+ #dataPane{display:flex;flex-direction:column}
+ #previewPanel{order:-1}
+ .work-nav,.nav-compact .work-nav{overflow:hidden;gap:2px}
+ #workspace .work-nav a{flex:1 1 0;min-width:0;padding-inline:2px;justify-content:center}
+ .work-nav a>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ #workspace .work-nav a{position:relative}
+ #workspace .work-nav a::after{content:attr(data-short);font-size:12px}
+}
+.insp-sub{margin:10px 0 4px;font-size:12px;color:var(--muted)}
+
+/* ===== Calibration schematic: beside the form on wide screens, below it otherwise ===== */
+.cal-diagram{margin:22px 0 0}
+.cal-diagram .cal-svg{max-width:760px;max-height:none;margin:auto}
+@media(min-width:1200px){
+ #rfAnalysisPanel section.with-diagram:not(.show-outcome){position:relative;padding-right:calc(46% + 28px);min-height:calc(100dvh - 330px)}
+ #rfAnalysisPanel section.with-diagram>.cal-diagram{position:absolute;top:0;right:0;width:46%;margin:0}
+ #rfAnalysisPanel section.with-diagram>.cal-diagram .cal-svg{max-height:calc(100dvh - 330px);min-height:480px}
+}
+.cal-svg{width:100%;height:auto;max-height:calc(100dvh - 190px);display:block;font-family:inherit;user-select:none}
+.cal-svg .cal-plane-tag rect{fill:var(--accent)}.cal-svg .cal-plane-tag text{font-size:10px;font-weight:600;fill:#fff}
+.cal-svg .cal-std{cursor:pointer}
+.cal-svg .cal-std-name{font-size:13px;font-weight:600;fill:var(--ink)}.cal-svg .cal-std-name.sm{font-size:11.5px}
+.cal-svg .cal-bracket{fill:none;stroke:#a3acb8;stroke-width:1.2}
+/* ===== Calibration schematic as a PCB (calibration lane, Alpha 0.36) =====
+   Top view of an RF cal substrate: solder mask, ENIG copper, stitching vias, edge SMA, silkscreen. */
+.cal-pcb{font-family:inherit;shape-rendering:geometricPrecision;text-rendering:geometricPrecision}
+.cal-pcb .pcb-gap{fill:none;stroke:#0a3a24;stroke-linecap:round;stroke-linejoin:round;opacity:.9}
+.cal-pcb .pcb-trace{fill:none;stroke:#ddb65a;stroke-linecap:round;stroke-linejoin:round}
+.cal-pcb .pcb-spec{fill:none;stroke:#fff6d6;stroke-width:1.1;stroke-linecap:round;stroke-linejoin:round;opacity:.6}
+.cal-pcb .pcb-pad-gap{fill:#0a3a24;opacity:.9}
+.cal-pcb .pcb-fringe{fill:#f6d98a;opacity:.14}
+.cal-pcb .pcb-silk{fill:#f4f6ef;font-weight:600;letter-spacing:.06em}
+.cal-pcb .pcb-silk.dim{fill-opacity:.62;font-weight:500}
+.cal-pcb .pcb-silk.pcb-label{font-weight:700;letter-spacing:.08em}
+.cal-pcb .pcb-silk.pcb-title{font-weight:700;letter-spacing:.14em;fill-opacity:.85}
+.cal-pcb .pcb-silk-line{stroke:#f4f6ef;stroke-opacity:.3;stroke-dasharray:2 4;stroke-width:1}
+.cal-pcb .pcb-silk-box{fill:none;stroke:#f4f6ef;stroke-opacity:.45;stroke-dasharray:5 4;stroke-width:1}
+.cal-pcb .pcb-mark{font-size:5.4px;font-weight:600;fill:#d3d7dc;letter-spacing:.04em}
+.cal-pcb .pcb-chiptext{font-size:8px;font-weight:700;fill:#c3c8cf;letter-spacing:.12em}.cal-pcb .pcb-chiptext.sm{font-size:5.6px;font-weight:600;fill:#9aa1ab}
+.cal-pcb .pcb-cable path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.cal-pcb .vna-key{fill:#dde1e6;stroke:#b7bdc5;stroke-width:.7}.cal-pcb .vna-key.sm{fill:#e8ebee}
+.cal-pcb .vna-label{font-size:8px;font-weight:700;fill:#4b525c;letter-spacing:.14em}
+.cal-pcb .vna-hud{font-size:7px;font-weight:600;fill:#9fb8d6;letter-spacing:.02em}.cal-pcb .vna-hud.y{fill:#ffd24d}
+.cal-pcb .vna-brand{font-size:11px;font-weight:800;fill:#1f2a37;letter-spacing:.24em}
+.cal-pcb .vna-sub{font-size:6.2px;font-weight:600;fill:#7a828d;letter-spacing:.08em}
+.cal-pcb .vna-led{filter:drop-shadow(0 0 2.5px #3ddc84)}
+.cal-pcb .cal-plane .cal-plane-glow{stroke:#5aa7ff;stroke-width:7;stroke-opacity:.16;fill:none;stroke-dasharray:none}
+.cal-pcb .cal-plane .cal-plane-line{stroke:#8cc6ff;stroke-width:1.6;stroke-dasharray:7 5;fill:none}
+.cal-pcb .cal-plane-tag rect{fill:#1f5fa8;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.25))}
+.cal-pcb .cal-plane-tag text{font-size:10.5px;font-weight:700;fill:#fff;letter-spacing:.04em}
+.cal-pcb .cal-std{cursor:pointer}
+.cal-pcb .cal-hit{fill:transparent}
+.cal-pcb .cal-hl{fill:none;stroke:none;transition:fill .15s,stroke .15s}
+.cal-pcb .cal-std:hover .cal-hl,.cal-pcb .cal-std.active .cal-hl{fill:rgba(111,176,255,.10);stroke:#6fb0ff;stroke-width:1.8;filter:url(#calGlow)}
+.cal-pcb .cal-std.faded .cal-art{opacity:.45}
+.cal-pcb .cal-std.faded:hover .cal-art,.cal-pcb .cal-std.faded.active .cal-art{opacity:.85}
+.cal-pcb .cal-badge circle{fill:#2e9d5b;stroke:#fff;stroke-width:2.2;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
+.cal-pcb .cal-badge path{fill:none;stroke:#fff;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+.cal-pcb .cal-std-name{font-size:13px;font-weight:700;fill:#1f2328}
+.cal-pcb .cal-bracket{fill:none;stroke:#8a939e;stroke-width:1.2}
+.cal-pcb .cal-eq{font-family:Cambria,"Times New Roman",serif;font-style:italic;font-size:13px;fill:#454b54}
+/* ===== Calibration PCB revision: CPWG clearances, reference planes at the calibrated position, generic VNA ===== */
+.cal-pcb rect.pcb-gap,.cal-pcb circle.pcb-gap{fill:#0a3a24;stroke:none;opacity:.92}
+.cal-pcb .pcb-spec{fill:#fff6d6;stroke:none;opacity:.55}
+.cal-pcb .pcb-silk-box{stroke-dasharray:none;stroke-opacity:.38}
+.cal-pcb .cal-plane .cal-plane-glow{stroke:#fff;stroke-width:5.5;stroke-opacity:.95;stroke-linecap:round;filter:drop-shadow(0 0 3px rgba(47,128,255,.8))}
+.cal-pcb .cal-plane .cal-plane-line{stroke:#1f6fe5;stroke-width:2.4;stroke-dasharray:none;stroke-linecap:round}
+.cal-pcb .cal-plane-stem{stroke:#1f5fa8;stroke-width:1.4;fill:none}
+.cal-pcb .cal-plane-tag text{font-size:10.5px}
+.cal-pcb .cal-plane-guide{fill:none;stroke:#5a8fd0;stroke-width:1;stroke-dasharray:2 3;opacity:.7}
+.cal-pcb .cal-brlabel{font-family:Cambria,"Times New Roman",serif;font-style:italic;font-size:13px;fill:#454b54}
+.cal-pcb .cal-caption{font-size:11.5px;font-weight:600;fill:#4b5563;letter-spacing:.02em}
+.cal-pcb .vna-grid{fill:none;stroke:#fff;stroke-opacity:.09;stroke-width:.6}
+.cal-pcb .vna-axis{font-size:6px;font-weight:500;fill:#7f95b2}
+.cal-pcb .vna-hud{font-size:6.6px}.cal-pcb .vna-hud.ok{fill:#58d68d}
+.cal-pcb .vna-readout{fill:#0b1626;stroke:#2b4466;stroke-width:.6}
+.cal-pcb .vna-soft{fill:#1a2c45;stroke:#2c4466;stroke-width:.6}.cal-pcb .vna-soft.on{fill:#2a5aa0;stroke:#4f86d0}
+.cal-pcb .vna-softt{font-size:6.6px;font-weight:600;fill:#b8c8de}.cal-pcb .vna-softt.on{fill:#fff}
+.cal-pcb .vna-hard{stroke:#b5bcc5;stroke-width:.7}.cal-pcb .vna-hard.cal{stroke:#4f86d0;stroke-width:1}
+.cal-pcb .vna-keyt{font-size:6.4px;font-weight:600;fill:#3a414b}.cal-pcb .vna-keyt.cal{fill:#1f5fa8;font-weight:700}
+.cal-pcb .vna-knurl{stroke:#7b828c;stroke-width:.7;fill:none;opacity:.7}
+.cal-pcb .vna-model{font-size:6.8px;font-weight:700;fill:#6b7380;letter-spacing:.12em}
+.cal-pcb .vna-portbay{fill:#dfe3e8;stroke:#c3c9d1;stroke-width:.8}
+.cal-pcb .vna-label{font-size:7.5px}
+.cal-pcb .vna-led{fill:#c4cad1}.cal-pcb .vna-led.on{fill:#3ddc84;filter:drop-shadow(0 0 2.5px #3ddc84)}
+.cal-pcb .pcb-mark{font-size:4.3px;letter-spacing:0}
+.cal-pcb .cal-caption{font-size:15px;font-weight:600;fill:var(--ink-2)}
+/* One disclosure arrow everywhere, the same as in the property pane. */
+#workspace :is(.data-pane,#rfAnalysisPanel,#rfVisioPanel) details:not(.source-fold,.source-dependencies,.sidebar-section)>summary{list-style:none;display:flex;align-items:center;gap:7px;padding:4px 2px;margin:0;font-size:12.5px}
+#workspace :is(.data-pane,#rfAnalysisPanel,#rfVisioPanel) details:not(.source-fold,.source-dependencies,.sidebar-section)>summary::-webkit-details-marker{display:none}
+#workspace :is(.data-pane,#rfAnalysisPanel,#rfVisioPanel) details:not(.source-fold,.source-dependencies,.sidebar-section)>summary::before{content:'';flex:none;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);opacity:.65}
+#workspace :is(.data-pane,#rfAnalysisPanel,#rfVisioPanel) details[open]:not(.source-fold,.source-dependencies,.sidebar-section)>summary::before{transform:rotate(45deg)}
