@@ -3,6 +3,7 @@ No mock DOM, injected layout CSS or image generation. Not a real VNA measurement
 from pathlib import Path
 import math, os, json, shutil
 from playwright.sync_api import sync_playwright
+from panes import open_storage
 
 root = Path(__file__).resolve().parents[2]
 build = root / "release/RF_Studio_R2_M1_preview.html"
@@ -24,6 +25,7 @@ with sync_playwright() as pw:
     errors = []
     p.on("pageerror", lambda e: errors.append(str(e)))
     p.goto(build.as_uri())
+    open_storage(p)
     p.locator("#file").set_input_files({"name":"synthetic-amplifier.s2p","mimeType":"application/octet-stream","buffer":fixture})
     p.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
     def add_plot(name, mode, param, kind="xy"):
@@ -42,6 +44,7 @@ with sync_playwright() as pw:
     card=add_plot("Input match / S11", "db", "0,0", "smith")
     p.locator("#projectionVersion").select_option("2")
     card=add_plot("Group delay / S21", "group-delay", "1,0")
+    p.locator("#navToggle").click()  # the project tree is part of the expanded rail
     p.locator("#treePlots .tree-item").nth(1).click()
     p.locator("#dataPaneToggle").click()
     p.evaluate("window.scrollTo(0,0)")
@@ -53,6 +56,7 @@ with sync_playwright() as pw:
     p.locator("#overviewOptions select").select_option("2")
     p.evaluate("window.scrollTo(0,0)")
     p.screenshot(path=str(out/"03-overview.png"),full_page=True,animations="disabled")
+    p.locator("#dataPaneToggle").click()
     with p.expect_download() as info:
         p.locator("#saveBinary").click()
     info.value.save_as(out/"example.rfproject")
@@ -106,10 +110,10 @@ with sync_playwright() as pw:
     p.locator("#analysisPlotStability").click()
     assert p.locator(".plot-card").count()==1
     assert "Stability" in p.locator(".plot-card").inner_text()
+    p.get_by_role("link",name="圖表工作區",exact=True).click()
     with p.expect_download() as info:
         p.locator("#saveBinary").click()
     info.value.save_as(out/"example-stability.rfproject")
-    p.get_by_role("link",name="圖表工作區",exact=True).click()
     p.set_viewport_size({"width":390,"height":844})
     assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
     p.evaluate("window.scrollTo(0,0)")

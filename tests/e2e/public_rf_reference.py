@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 import skrf as rf
 from playwright.sync_api import sync_playwright
+from panes import open_storage
 ROOT=Path(__file__).resolve().parents[2]
 REV="bae3832d6b31a3da8bb7320656670517dcc2edc6"
 CASES=[
@@ -65,6 +66,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         magerr=compare([r["MAG_ratio"] for r in g if r["MAG_ratio"]],n.max_gain[stable])
         p.locator("#analysisPlotGain").click()
         assert p.locator(".plot-card svg").count()==1
+        open_storage(p)
         project=p.locator("#saveProject")
         with p.expect_download() as info:
             project.click()
