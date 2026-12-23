@@ -50,7 +50,7 @@ export function logTicks(lo:number,hi:number,minorCount=1):Ticks{
  const major=t.major.filter(keep),minor=t.minor.filter(keep);
  return {major:major.map(Math.log10),minor:minor.map(Math.log10),labels:major.map(formatTick)};
 }
-export function axisTicks(lo:number,hi:number,scale:Scale,minorCount:number):Ticks{return scale==='log'?logTicks(lo,hi,minorCount):linearTicks(lo,hi,minorCount)}
+export function axisTicks(lo:number,hi:number,scale:Scale,minorCount:number,target=6):Ticks{return scale==='log'?logTicks(lo,hi,minorCount):linearTicks(lo,hi,minorCount,target)}
 
 export interface FrameBox {left:number;right:number;top:number;bottom:number}
 export interface AxisSpec {domain:[number,number];scale:Scale}
@@ -58,11 +58,11 @@ const esc=(s:string)=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,
 /** Draws frame, major/minor tick marks, tick labels and optional major grid.
  * `wrap` lets the editor mark tick labels as clickable without changing the exported drawing.
  * `box` is in SVG pixel coordinates (left<right, top<bottom). */
-export function renderScientificAxes(box:FrameBox,x:AxisSpec,left:AxisSpec,right:AxisSpec|null,a:Appearance,wrap:(axis:'x'|'left'|'right',markup:string)=>string=(_,markup)=>markup):string{
+export function renderScientificAxes(box:FrameBox,x:AxisSpec,left:AxisSpec,right:AxisSpec|null,a:Appearance,wrap:(axis:'x'|'left'|'right',markup:string)=>string=(_,markup)=>markup,target=6):string{
  const o=axisDecoration(a),{left:l,right:r,top:t,bottom:b}=box,MAJ=6,MIN=3.5;
  const px=(v:number)=>l+(v-x.domain[0])/(x.domain[1]-x.domain[0])*(r-l);
  const py=(v:number,s:AxisSpec)=>b-(v-s.domain[0])/(s.domain[1]-s.domain[0])*(b-t);
- const tx=axisTicks(x.domain[0],x.domain[1],x.scale,o.minorTicks),ty=axisTicks(left.domain[0],left.domain[1],left.scale,o.minorTicks),tr=right?axisTicks(right.domain[0],right.domain[1],right.scale,o.minorTicks):null;
+ const tx=axisTicks(x.domain[0],x.domain[1],x.scale,o.minorTicks,target),ty=axisTicks(left.domain[0],left.domain[1],left.scale,o.minorTicks,target),tr=right?axisTicks(right.domain[0],right.domain[1],right.scale,o.minorTicks,target):null;
  // inward = into the plot area; `dir` is +1 for an outward normal pointing down/right.
  const span=(len:number)=>o.tickDirection==='in'?[-len,0]:o.tickDirection==='out'?[0,len]:[-len,len];
  const out=o.tickDirection==='in'?0:MAJ;
