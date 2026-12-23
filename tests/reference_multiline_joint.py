@@ -86,14 +86,19 @@ def browser_measured_sweep(lines,reflect,dut,lengths,offset,velocity,wave):
         page.locator('#file').set_input_files(files)
         page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
         page.locator('.work-nav a[href="#rfAnalysisPanel"]').click()
-        if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
-        page.locator('.analysis-launch [data-tool="-1"]').click()
+        # Since #127 the multiline tool opens in guided mode with step tabs; drive the full form at its role step.
+        page.locator('.analysis-launch [data-tool]',has_text='多線 TRL').click()
+        full=page.get_by_label('Multiline TRL research').locator('.cal-switch')
+        if full.is_visible() and full.get_attribute('aria-pressed')!='true':full.click()
+        page.locator('[aria-label="多線 TRL 操作步驟"] button').nth(1).click()
         page.locator('#mtrlCount').fill(str(len(lines)))
         for i,l in enumerate(lengths):
             page.locator('#mtrlSource'+str(i)).select_option(ids['line'+str(i)])
             page.locator('#mtrlLength'+str(i)).fill(str(l*1000))
         for control,role in [('mtrlR1','reflect1'),('mtrlR2','reflect2'),('mtrlDut','dut')]:page.locator('#'+control).select_option(ids[role])
         for control,v in [('mtrlOffset',offset*1000),('mtrlMin',velocity[0]),('mtrlMax',velocity[1])]:page.locator('#'+control).fill(str(v))
+        # dd159c0 made these conditions explicit; these are the values the sweep always used.
+        for control,v in [('mtrlReflect','short'),('mtrlPlane','thru-ends'),('mtrlSwitch','resolved')]:page.locator('#'+control).select_option(v)
         page.locator('#mtrlIso').select_option('explicit-zero-assumption')
         assert page.locator('#mtrlRun').is_disabled()
         page.locator('#mtrlAttest').check();page.locator('#mtrlRun').click()
@@ -116,6 +121,7 @@ def browser_measured_sweep(lines,reflect,dut,lengths,offset,velocity,wave):
         # Numerical exercise only: 50-ohm natural reference is NOT established
         # for this DUT; this checks conditional export, not physical accuracy.
         assert page.locator('#mtrlS2p').is_disabled()
+        page.locator('[aria-label="多線 TRL 操作步驟"] button').nth(1).click()  # reference conditions live on the role step
         page.locator('#mtrlNaturalZ').fill('50');page.locator('#mtrlTargetZ').fill('75')
         page.locator('#mtrlReferenceEvidence').fill('Numerical test assumption only; not physical line reference')
         assert page.locator('#mtrlS2p').is_disabled()

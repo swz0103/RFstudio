@@ -433,8 +433,11 @@ def main():
             page.locator("#file").set_input_files([str(folder/v["path"]) for v in descriptors.values()])
             page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
             page.get_by_role("link",name="RF 分析",exact=True).click()
-            if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
-            page.locator('.analysis-launch [data-tool="-1"]').click()
+            # Since #127 the multiline tool opens in guided mode with step tabs; drive the full form at its role step.
+            page.locator('.analysis-launch [data-tool]',has_text='多線 TRL').click()
+            full=page.get_by_label('Multiline TRL research').locator('.cal-switch')
+            if full.is_visible() and full.get_attribute('aria-pressed')!='true':full.click()
+            page.locator('[aria-label="多線 TRL 操作步驟"] button').nth(1).click()
             page.locator("#mtrlCount").fill(str(len(line_sources)))
             for i,(v,length) in enumerate(zip(line_sources,LINES.values(),strict=True)):
                 page.locator("#mtrlSource"+str(i)).select_option(v["sha256"])
@@ -459,11 +462,13 @@ def main():
             page.locator("#mtrlAttest").check()
             # No constant-real Zc attestation may substitute for C0 evidence.
             page.locator("#mtrlLocalJob").click()
+            page.locator('[aria-label="多線 TRL 操作步驟"] button').nth(1).click()  # local-job export moves to the result step; reference fields are on the role step
             assert "確認" in page.locator("#mtrlReferenceStatus").text_content()
             page.locator("#mtrlLocalC0Attest").check()
             page.locator("#mtrlTargetZ").fill("75")
             assert not page.locator("#mtrlLocalC0Attest").is_checked()
             page.locator("#mtrlLocalJob").click()
+            page.locator('[aria-label="多線 TRL 操作步驟"] button').nth(1).click()  # local-job export moves to the result step; reference fields are on the role step
             assert "確認" in page.locator("#mtrlReferenceStatus").text_content()
             page.locator("#mtrlTargetZ").fill("50")
             page.locator("#mtrlLocalC0Attest").check()
@@ -474,6 +479,7 @@ def main():
                 except PlaywrightTimeout:
                     page.wait_for_function("(old)=>{const a=document.querySelector('#downloadFallbackLink');return a.href.startsWith('blob:')&&a.getAttribute('href')!==old&&!document.querySelector('#downloadFallback').hidden}",arg=before)
                     with page.expect_download(timeout=60000) as ev:link.click()
+                if selector=="#mtrlLocalJob":page.locator('[aria-label="多線 TRL 操作步驟"] button').nth(1).click()  # local-job export moves to the result step; reference fields are on the role step
                 return Path(ev.value.path()).read_bytes()
             raw_job=export_job();job=json.loads(raw_job)
             assert job["method"]=="nist-mtrl" and job["dut"]["sha256"]==measured_dut["sha256"]
@@ -516,6 +522,7 @@ def main():
             page.locator("#mtrlLocalShiftP1").fill("0.1")
             page.locator("#mtrlLocalShiftP2").fill("-0.1")
             page.locator("#mtrlLocalJob").click()
+            page.locator('[aria-label="多線 TRL 操作步驟"] button').nth(1).click()  # local-job export moves to the result step; reference fields are on the role step
             assert "shift evidence" in page.locator("#mtrlReferenceStatus").text_content()
             page.locator("#mtrlLocalShiftEvidence").fill("TEST ONLY predeclared signed reference translation; not a measured fixture dimension")
             gated_shift_bytes=export_job();gated_shift_job=json.loads(gated_shift_bytes)
@@ -538,6 +545,7 @@ def main():
             page.locator("#mtrlLocalBandStartGHz").fill("")
             page.locator("#mtrlLocalBandStopGHz").fill("")
             page.locator("#mtrlLocalJob").click()
+            page.locator('[aria-label="多線 TRL 操作步驟"] button').nth(1).click()  # local-job export moves to the result step; reference fields are on the role step
             assert "確認" in page.locator("#mtrlReferenceStatus").text_content()
             page.locator("#mtrlLocalC0Attest").check()
             tug_bytes=export_job();tug_job=json.loads(tug_bytes)
@@ -552,6 +560,7 @@ def main():
             assert np.all((reference[:,2]<=tug_web_db)&(tug_web_db<=reference[:,3]))
             page.locator("#mtrlLocalMinimumEffectivePhase").fill("91")
             page.locator("#mtrlLocalJob").click()
+            page.locator('[aria-label="多線 TRL 操作步驟"] button').nth(1).click()  # local-job export moves to the result step; reference fields are on the role step
             assert "threshold" in page.locator("#mtrlReferenceStatus").text_content()
             page.locator("#mtrlLocalMinimumEffectivePhase").fill("90")
             strict_bytes=export_job();strict_job=json.loads(strict_bytes)
@@ -586,6 +595,10 @@ def main():
             phase_distance=np.abs(np.angle(np.exp(-1j*lrl_reference.gamma.imag*(physical_lengths[1]-physical_lengths[0])*1e-3),deg=True))
             phase_distance=np.minimum(phase_distance,180-phase_distance)
             assert np.all(phase_distance>=20)
+            # Since #127 each tool opens alone in guided mode; open single-line TRL and its full form.
+            page.locator('.analysis-launch [data-tool="2"]').click()
+            trl_full=page.get_by_label('TRL research calibration').locator('.cal-switch')
+            if trl_full.is_visible() and trl_full.get_attribute('aria-pressed')!='true':trl_full.click()
             page.locator("#trlReflectInput").select_option("paired-s2p")
             page.locator("#trlSwitchMode").select_option("measured")
             page.locator("#trlIsolationMode").select_option("explicit-zero-assumption")
