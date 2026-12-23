@@ -3,7 +3,7 @@ No mock DOM, injected layout CSS or image generation. Not a real VNA measurement
 from pathlib import Path
 import math, os, json, shutil
 from playwright.sync_api import sync_playwright
-from panes import open_storage
+from panes import open_storage, resize
 
 root = Path(__file__).resolve().parents[2]
 build = root / "release/RF_Studio_R2_M1_preview.html"
@@ -114,7 +114,7 @@ with sync_playwright() as pw:
     with p.expect_download() as info:
         p.locator("#saveBinary").click()
     info.value.save_as(out/"example-stability.rfproject")
-    p.set_viewport_size({"width":390,"height":844})
+    resize(p,{"width":390,"height":844})
     assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
     p.evaluate("window.scrollTo(0,0)")
     p.screenshot(path=str(out/"04-mobile.png"),full_page=True,animations="disabled")

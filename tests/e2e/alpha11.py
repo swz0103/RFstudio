@@ -1,4 +1,4 @@
-from panes import open_storage
+from panes import open_storage, resize
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import hashlib
@@ -37,6 +37,6 @@ with sync_playwright() as pw:
     p.wait_for_function("document.querySelector('#status').textContent==='已匯出 PNG' && !document.querySelector('main > .bar').inert")
     print('PASS: individual PNG export protected and unlocks')
     p.screenshot(path=str(root/'release/alpha11-preview.png'),full_page=True)
-    p.set_viewport_size({'width':384,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors
+    resize(p,{'width':384,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors
     print('PASS: 384px mobile width; no page exceptions; hash test bridge; persistent IndexedDB not tested')
     browser.close()

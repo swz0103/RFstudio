@@ -1,5 +1,5 @@
 """Exercise inspection camera with real mouse, keyboard and Chromium touch input; verify exports."""
-from panes import open_storage
+from panes import open_storage, resize
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import hashlib,json,math
@@ -24,12 +24,12 @@ with sync_playwright() as pw:
     c.get_by_role('button',name='專注檢視').click();d=p.locator('dialog.chart-focus');f=d.locator('svg');fbase=box(f);d.get_by_role('button',name='局部檢視',exact=True).click();d.get_by_role('button',name='局部放大').click();d.get_by_role('button',name='局部放大').click();assert box(f)[2]<fbase[2];p.screenshot(path=str(root/'release/alpha26-focus.png'));p.keyboard.press('Escape');d.wait_for(state='detached');assert box(svg)==base
     print('PASS: independent focus camera, Escape and unchanged main view',flush=True)
     # Actual browser touch events via CDP, including pointer capture and pinch release.
-    p.set_viewport_size({'width':384,'height':844});controls.get_by_role('button',name='局部檢視',exact=True).click();svg.evaluate("s=>s.scrollIntoView({block:'center'})");x,y=point(svg);cdp=p.context.new_cdp_session(p)
+    resize(p,{'width':384,'height':844});controls.get_by_role('button',name='局部檢視',exact=True).click();svg.evaluate("s=>s.scrollIntoView({block:'center'})");x,y=point(svg);cdp=p.context.new_cdp_session(p)
     def touch(kind,pts):cdp.send('Input.dispatchTouchEvent',{'type':kind,'touchPoints':[{'x':xx,'y':yy,'id':i} for i,xx,yy in pts]})
     touch('touchStart',[(1,x-25,y),(2,x+25,y)]);touch('touchMove',[(1,x-65,y),(2,x+65,y)]);p.wait_for_timeout(150);touch('touchEnd',[]);assert box(svg)[2]<base[2]*.8,box(svg);b=box(svg);touch('touchStart',[(1,x,y)]);touch('touchMove',[(1,x+20,y+10)]);p.wait_for_timeout(100);touch('touchEnd',[]);assert box(svg)[0]<b[0],(box(svg),b);assert svg.inner_html()==content;p.screenshot(path=str(root/'release/alpha26-mobile.png'));controls.get_by_role('button',name='局部檢視',exact=True).click();assert box(svg)==base
     print('PASS: Chromium CDP two-finger pinch and one-finger pan; reset',flush=True)
     for w in [320,384,600,768,1024,1366]:
-        p.set_viewport_size({'width':w,'height':844});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),w
+        resize(p,{'width':w,'height':844});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),w
     # Portable Smith style uses an explicit draft/apply boundary, never changes radius/data.
     panel=c.locator('details').filter(has_text='Smith 格線與刻度');panel.locator('summary').click();panel.get_by_label('Smith 格線密度').select_option('basic');panel.get_by_label('Smith Z 格線顏色').fill('#123456');panel.get_by_label('Smith 刻度字級').fill('15');
     with p.expect_download() as dl:panel.get_by_role('button',name='匯出 Smith 格線模板').click()

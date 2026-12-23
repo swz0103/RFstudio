@@ -1,4 +1,5 @@
 // PCB schematic beside the calibration forms. Run after `npm run build`: node tests/e2e/calibration-schematic.cjs
+const { resize } = require('./panes.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -56,7 +57,7 @@ const url = pathToFileURL(process.env.RF_HTML || path.resolve(__dirname, '../../
   await tool(6);
   assert.equal(await p.locator('.cal-diagram').count(), 0);
   await tool(3);
-  await p.setViewportSize({ width: 390, height: 844 });
+  await resize(p, { width: 390, height: 844 });
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.deepEqual(errors, []);
   console.log('PASS: line count, tools without a schematic, phone width');

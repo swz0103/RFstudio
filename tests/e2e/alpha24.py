@@ -1,5 +1,5 @@
 """RF radius, sampled marker metadata, portable legacy appearance and migration."""
-from panes import open_storage
+from panes import open_storage, resize
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from project_dialog import confirm_project_replacement
@@ -47,5 +47,5 @@ with sync_playwright() as pw:
     print('PASS: migrated radius/legend/scatter, actual legacy style import and apply, partial conversion notice')
     p.locator('#plotNavigation [data-nav-key="plot:legacy-1"]').click();c=p.locator('.plot-card');c.get_by_text('圖表屬性與註解',exact=True).click();p.evaluate("document.getElementById('plotWorkspace').scrollIntoView({block:'start'})");p.screenshot(path=str(root/'release/alpha24-preview.png'))
     for w in [320,384,600,768,1024,1366]:
-        p.set_viewport_size({'width':w,'height':844});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),w
+        resize(p,{'width':w,'height':844});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),w
     assert not errors,errors;print('PASS: six viewport widths; no uncaught browser errors; IndexedDB not tested');browser.close()

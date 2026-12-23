@@ -1,5 +1,5 @@
 """Data library: original bytes, metadata, history and derived reference protection."""
-from panes import open_storage
+from panes import open_storage, resize
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from project_dialog import confirm_project_replacement
@@ -36,7 +36,7 @@ with sync_playwright() as pw:
  p.click('#demo');p.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert");assert detail.locator('th').all_text_contents()==['頻率 (Hz)','S11 實部','S11 虛部'];assert detail.locator('tbody tr').first.locator('td').all_text_contents()==['1000000000','0.1','0']
  p.evaluate("document.getElementById('sourceManager').scrollIntoView({block:'start'})");p.screenshot(path=str(root/'release/alpha18-preview.png'))
  for w in (320,384,600,768,1024,1366):
-  p.set_viewport_size({'width':w,'height':844});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),w
- p.set_viewport_size({'width':384,'height':844});p.evaluate("document.getElementById('sourceManager').scrollIntoView({block:'start'})");assert p.locator('#sourceManager h2').bounding_box()['y']>=p.locator('.work-nav').bounding_box()['y']+p.locator('.work-nav').bounding_box()['height'];p.screenshot(path=str(root/'release/alpha18-mobile.png'));assert not errors,errors
+  resize(p,{'width':w,'height':844});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),w
+ resize(p,{'width':384,'height':844});p.evaluate("document.getElementById('sourceManager').scrollIntoView({block:'start'})");assert p.locator('#sourceManager h2').bounding_box()['y']>=p.locator('.work-nav').bounding_box()['y']+p.locator('.work-nav').bounding_box()['height'];p.screenshot(path=str(root/'release/alpha18-mobile.png'));assert not errors,errors
  print('PASS: S11 complex preview, six viewport sizes, no browser exceptions; IndexedDB not tested')
  browser.close()

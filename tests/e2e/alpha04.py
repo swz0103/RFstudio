@@ -1,4 +1,5 @@
 from pathlib import Path
+from panes import resize
 from playwright.sync_api import sync_playwright
 from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 from functools import partial
@@ -19,5 +20,5 @@ try:
   with p.expect_download() as d:p.click('#saveProject')
   archive=d.value.path().read_bytes();j=json.loads(archive);assert len(j['plots'])==3;assert len(j['plots'][0]['markers'])==1
   p.reload();p.locator('#project').set_input_files({'name':'test.rfproject','mimeType':'application/json','buffer':archive});p.wait_for_function("document.querySelector('#status').textContent.includes('完整性驗證通過')");assert p.locator('.plot-card').count()==3;assert 'PAE' in p.locator('#title').inner_text();assert 'M1' in p.locator('.plot-card').first.locator('.marker-list').inner_text();print('PASS: v2 project real download and restore')
-  p.screenshot(path=str(root/'release/alpha04-preview.png'),full_page=True);p.set_viewport_size({'width':384,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors;print('PASS: mobile width; no browser exceptions');b.close()
+  p.screenshot(path=str(root/'release/alpha04-preview.png'),full_page=True);resize(p,{'width':384,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors;print('PASS: mobile width; no browser exceptions');b.close()
 finally:server.shutdown()

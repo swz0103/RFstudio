@@ -1,5 +1,6 @@
 """Workspace navigation, responsive layout and keyboard access regression."""
 from pathlib import Path
+from panes import resize
 from playwright.sync_api import sync_playwright
 import hashlib,json
 root=Path(__file__).resolve().parents[2]
@@ -46,8 +47,8 @@ with sync_playwright() as pw:
     print('PASS: committed project tree, focus workspace, source navigation and overview')
     p.evaluate('window.scrollTo(0,0)');p.screenshot(path=str(root/'release/alpha16-preview.png'),full_page=False)
     for width in (320,384,600,768,1024,1366):
-        p.set_viewport_size({'width':width,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),f'overflow {width}'
-    p.set_viewport_size({'width':384,'height':844});p.evaluate('window.scrollTo(0,0)');p.screenshot(path=str(root/'release/alpha16-mobile.png'),full_page=True)
+        resize(p,{'width':width,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),f'overflow {width}'
+    resize(p,{'width':384,'height':844});p.evaluate('window.scrollTo(0,0)');p.screenshot(path=str(root/'release/alpha16-mobile.png'),full_page=True)
     p.get_by_role('link',name='圖表工作區').click();assert p.evaluate("document.activeElement.id==='plotWorkspace'");assert p.locator('.plot-card svg').count()==1
     assert not errors,errors
     print('PASS: import and plot, 320/384/600/768/1024/1366 px no horizontal overflow, mobile navigation, no page exceptions')

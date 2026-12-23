@@ -1,5 +1,5 @@
 """Plot page end-to-end: state, history, compatibility and render isolation."""
-from panes import open_storage
+from panes import open_storage, resize
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from project_dialog import confirm_project_replacement
@@ -58,8 +58,8 @@ with sync_playwright() as pw:
     if p.locator('#plotWorkspace > details').get_attribute('open') is not None:p.locator('#plotWorkspace > details > summary').click()
     p.evaluate("document.getElementById('plotWorkspace').scrollIntoView({block:'start'})");p.screenshot(path=str(root/'release/alpha17-preview.png'),full_page=False)
     for width in (320,384,600,768,1024,1366):
-        p.set_viewport_size({'width':width,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),width
-    p.set_viewport_size({'width':384,'height':844});p.evaluate("document.getElementById('plotWorkspace').scrollIntoView({block:'start'})");p.screenshot(path=str(root/'release/alpha17-mobile.png'))
+        resize(p,{'width':width,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),width
+    resize(p,{'width':384,'height':844});p.evaluate("document.getElementById('plotWorkspace').scrollIntoView({block:'start'})");p.screenshot(path=str(root/'release/alpha17-mobile.png'))
     assert not errors,errors
     print('PASS: duplicate/delete/add, undo fallback, keyboard focus, six viewport widths, no page exceptions')
     browser.close()

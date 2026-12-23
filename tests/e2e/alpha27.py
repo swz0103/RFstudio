@@ -1,5 +1,5 @@
 """Explicit point display count; Polar appearance, template, actual project and export."""
-from panes import open_storage
+from panes import open_storage, resize
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from project_dialog import confirm_project_replacement
@@ -31,6 +31,6 @@ with sync_playwright() as pw:
         assert svg.evaluate('''s=>{const a=[...s.querySelectorAll('[data-polar-label]')].map(e=>e.getBBox());return a.every((r,i)=>a.slice(i+1).every(q=>r.x+r.width<=q.x||q.x+q.width<=r.x||r.y+r.height<=q.y||q.y+q.height<=r.y))}''')
     check_labels();p.evaluate("document.getElementById('plotWorkspace').scrollIntoView({block:'start'})");p.screenshot(path=str(root/'release/alpha27-polar.png'))
     for w in [320,384,600,768,1024,1366]:
-        p.set_viewport_size({'width':w,'height':844});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),w;check_labels()
+        resize(p,{'width':w,'height':844});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),w;check_labels()
     c.get_by_label('圖表類型').select_option('smith');assert svg.locator('[data-polar-ring]').count()==0;assert svg.locator('.smith-axis-label').count()>0;c.get_by_label('圖表類型').select_option('polar');assert svg.locator('[data-polar-ring]').count()==10
     panel=c.locator('details').filter(has_text='Polar 格線與刻度');panel.locator('summary').click();panel.get_by_role('button',name='重設 Polar 格線').click();assert svg.locator('[data-polar-ring]').count()==0;assert not errors,errors;print('PASS: dense Polar label bounds, six viewport widths, Smith separation and reset',flush=True);browser.close()

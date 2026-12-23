@@ -1,5 +1,5 @@
 """Joint style library, actual browser downloads and visual shell regression."""
-from panes import open_storage
+from panes import open_storage, resize
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import hashlib,json
@@ -20,6 +20,6 @@ with sync_playwright() as pw:
     print('PASS: capture, library download, apply, undo/redo, data isolation, deletion, import and invalid import atomicity',flush=True)
     p.locator('.work-nav a[href="#plotWorkspace"]').click();assert p.locator('.work-nav a[aria-current="location"]').get_attribute('href')=='#plotWorkspace';p.evaluate("document.getElementById('plotWorkspace').scrollIntoView({block:'start'})");p.screenshot(path=str(root/'release/alpha29-preview.png'))
     for w in [320,384,600,768,1024,1366]:
-        p.set_viewport_size({'width':w,'height':844});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),w
+        resize(p,{'width':w,'height':844});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),w
         if w==384:p.evaluate("document.querySelector('.style-library').scrollIntoView({block:'center'})");p.screenshot(path=str(root/'release/alpha29-mobile.png'))
     assert svg.locator('.smith-axis-label').count()>0;assert not errors,errors;print('PASS: active navigation, six widths, Smith labels and no page exceptions',flush=True);browser.close()

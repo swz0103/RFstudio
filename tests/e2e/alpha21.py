@@ -1,5 +1,5 @@
 """Intrinsic ratio, exported dimensions, focus isolation and persistence."""
-from panes import open_storage
+from panes import open_storage, resize
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from project_dialog import confirm_project_replacement
@@ -40,7 +40,7 @@ with sync_playwright() as pw:
  c.get_by_label('圖表類型').select_option('smith');ratio(2);assert svg.get_attribute('viewBox')=='0 0 900 450';m=svg.evaluate('(e)=>{const m=e.getScreenCTM();return [Math.hypot(m.a,m.b),Math.hypot(m.c,m.d)]}');assert math.isclose(*m,rel_tol=1e-8)
  p.evaluate("document.getElementById('plotWorkspace').scrollIntoView({block:'start'})");p.screenshot(path=str(root/'release/alpha21-preview.png'))
  for w in [320,384,600,768,1024,1366]:
-  p.set_viewport_size({'width':w,'height':844});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),w
+  resize(p,{'width':w,'height':844});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),w
   focus.click();assert d.is_visible();assert d.evaluate('(e)=>e.scrollWidth<=e.clientWidth+1'),w
   if w==384:p.screenshot(path=str(root/'release/alpha21-mobile.png'))
   d.get_by_role('button',name='關閉專注檢視').click();d.wait_for(state='detached')
@@ -53,7 +53,7 @@ with sync_playwright() as pw:
  p.get_by_role('tab',name='圖表',exact=True).click();p.locator('#dataTools').get_by_role('button',name='批次匯出').click();p.select_option('#batchFormat','png');p.fill('#exportWidth','1200');p.fill('#exportDpi','300');data=save('#batchExport');z=zipfile.ZipFile(io.BytesIO(data));assert z.testzip() is None;im=Image.open(io.BytesIO(z.read('chart-001.png')));assert im.size==(1200,600) and abs(im.info['dpi'][0]-300)<.1
  print('PASS: both projects, invalid ratio rejection without state loss, PNG batch 1200x600 300 DPI')
  # Force a crowded legend while a third trace is hidden. Showing it must fail safely.
- p.set_viewport_size({'width':1366,'height':1000});ratio(0);c.get_by_role('button',name='加入曲線').click();c.get_by_role('button',name='加入曲線').click()
+ resize(p,{'width':1366,'height':1000});ratio(0);c.get_by_role('button',name='加入曲線').click();c.get_by_role('button',name='加入曲線').click()
  hide=c.get_by_label('顯示曲線',exact=True);hide.nth(2).uncheck();c.get_by_text('圖表屬性與註解',exact=True).click();c.get_by_label('圖例位置',exact=True).select_option('bottom');c.get_by_label('圖例欄數',exact=True).fill('1');c.get_by_role('button',name='套用設定').click();ratio(2.5)
  assert svg.get_attribute('viewBox')=='0 0 900 360';before=svg.evaluate('(e)=>e.outerHTML');hide.nth(2).click();assert not hide.nth(2).is_checked();assert '無法容納' in p.locator('#status').inner_text();assert svg.evaluate('(e)=>e.outerHTML')==before
  print('PASS: visibility toggle rejects an overflowing legend without corrupting plot or checkbox')

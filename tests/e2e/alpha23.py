@@ -1,5 +1,6 @@
 """Exercise the V0.49 parser and serializer, then migrate and reload with the current app."""
 from pathlib import Path
+from panes import resize
 from playwright.sync_api import sync_playwright
 from project_dialog import confirm_project_replacement
 import hashlib,json
@@ -26,4 +27,4 @@ with sync_playwright() as pw:
     p.locator('a[href="#plotWorkspace"]').click();p.get_by_label('總覽欄數').select_option('3');assert p.locator('.overview-tile').count()==3;p.screenshot(path=str(root/'release/alpha23-preview.png'))
     before=p.locator('.plot-card .plot-canvas svg').evaluate_all('(nodes)=>nodes.map(n=>n.outerHTML)');fixture['stores']['smith']['markers'][0]['f']=1500000000;upload('#legacy','wrong.rfplot.json',json.dumps(fixture).encode());p.wait_for_function("document.querySelector('#status').textContent.includes('舊工作區遷移失敗')");idle();assert p.locator('.plot-card .plot-canvas svg').evaluate_all('(nodes)=>nodes.map(n=>n.outerHTML)')==before
     print('PASS: migrated project reloads all plots; inconsistent legacy marker rejects without changing existing plots')
-    p.set_viewport_size({'width':384,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors;print('PASS: mobile width; no uncaught browser exceptions; no IndexedDB validation');browser.close()
+    resize(p,{'width':384,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors;print('PASS: mobile width; no uncaught browser exceptions; no IndexedDB validation');browser.close()

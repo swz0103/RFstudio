@@ -1,5 +1,5 @@
 """Overview layout: view-only SVG comparison, responsive columns, persistence and history."""
-from panes import open_storage
+from panes import open_storage, resize
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from project_dialog import confirm_project_replacement
@@ -43,9 +43,9 @@ with sync_playwright() as pw:
  print('PASS: both archive formats, invalid layout rejection preserves workbench, all 3 charts exported')
  p.evaluate("document.getElementById('plotWorkspace').scrollIntoView({block:'start'})");p.screenshot(path=str(root/'release/alpha20-preview.png'))
  for w,n in [(320,1),(384,1),(600,1),(768,1),(1024,2),(1366,3)]:
-  p.set_viewport_size({'width':w,'height':844});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),w
+  resize(p,{'width':w,'height':844});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),w
   assert len(p.locator('#plots').evaluate('(n)=>getComputedStyle(n).gridTemplateColumns.split(" ")'))==n,w
   assert cards.first.bounding_box()['width']<=p.locator('#plots').bounding_box()['width']+1,w
- p.set_viewport_size({'width':384,'height':844});p.evaluate("document.getElementById('plotWorkspace').scrollIntoView({block:'start'})");p.screenshot(path=str(root/'release/alpha20-mobile.png'));assert not errors,errors
+ resize(p,{'width':384,'height':844});p.evaluate("document.getElementById('plotWorkspace').scrollIntoView({block:'start'})");p.screenshot(path=str(root/'release/alpha20-mobile.png'));assert not errors,errors
  print('PASS: 6 widths, responsive span clamping, no horizontal overflow or uncaught page exceptions')
  b.close()

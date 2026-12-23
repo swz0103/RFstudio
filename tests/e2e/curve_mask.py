@@ -1,7 +1,7 @@
 """Plot UI geometry/worksheet test, not RF calibration accuracy."""
 import csv,io,json,os,math
 from pathlib import Path
-from panes import open_storage
+from panes import open_storage, resize
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[2]
 with sync_playwright() as pw:
@@ -108,9 +108,9 @@ with sync_playwright() as pw:
  if os.environ.get('RF_PLOT_SCREENSHOTS'):
   shots=Path(os.environ['RF_PLOT_SCREENSHOTS']);shots.mkdir(parents=True,exist_ok=True)
   for width,height,label in [(1440,900,'desktop'),(390,844,'phone')]:
-   page.set_viewport_size(dict(width=width,height=height));page.wait_for_timeout(300)
+   resize(page,dict(width=width,height=height));page.wait_for_timeout(300)
    page.locator('.plot-canvas').last.screenshot(path=str(shots/f'wband-{label}.png'),animations='disabled')
-  page.set_viewport_size(dict(width=1280,height=720));page.wait_for_timeout(300)
+  resize(page,dict(width=1280,height=720));page.wait_for_timeout(300)
  # Compare distinct actual line acquisitions on the same plot.
  page.locator('#file').set_input_files(str(root/'tests/fixtures/public-skrf-trl/line.s2p'))
  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")

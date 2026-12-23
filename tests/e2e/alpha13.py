@@ -1,4 +1,4 @@
-from panes import open_storage
+from panes import open_storage, resize
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import hashlib,json
@@ -12,4 +12,4 @@ with sync_playwright() as pw:
  with p.expect_download() as dl:p.click('#saveProject')
  data=dl.value.path().read_bytes();j=json.loads(data);assert j['plots'][0]['settings']['appearance']['font']=='serif';assert j['plots'][0]['settings']['appearance']['grid'] is False
  p.set_content(html);open_storage(p);p.locator('#project').set_input_files({'name':'test.rfproject','mimeType':'application/json','buffer':data});p.wait_for_function("document.querySelector('#status').textContent.includes('完整性驗證通過')");assert c.locator('svg').get_attribute('font-family')=='Georgia,serif';print('PASS: appearance project restore')
- c.get_by_text('圖表外觀與模板',exact=True).click();c.get_by_label('圖表字級').fill('99');c.get_by_role('button',name='套用外觀').click();assert '外觀設定錯誤' in p.locator('#status').inner_text();assert c.locator('svg').get_attribute('font-size')=='12';c.get_by_label('圖表字級').fill('12');p.screenshot(path=str(root/'release/alpha13-preview.png'),full_page=True);p.set_viewport_size({'width':384,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors;print('PASS: invalid appearance rejected; mobile width; no page exceptions; IndexedDB not tested');b.close()
+ c.get_by_text('圖表外觀與模板',exact=True).click();c.get_by_label('圖表字級').fill('99');c.get_by_role('button',name='套用外觀').click();assert '外觀設定錯誤' in p.locator('#status').inner_text();assert c.locator('svg').get_attribute('font-size')=='12';c.get_by_label('圖表字級').fill('12');p.screenshot(path=str(root/'release/alpha13-preview.png'),full_page=True);resize(p,{'width':384,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors;print('PASS: invalid appearance rejected; mobile width; no page exceptions; IndexedDB not tested');b.close()
