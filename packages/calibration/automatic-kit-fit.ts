@@ -54,7 +54,7 @@ function refineThruCandidate(n:NetworkView,initial:ReturnType<typeof fitThruKit>
  * at a fixed candidate offset. Polynomial order and physical model are
  * unchanged. Select solely by complex-S error on the training grid.
  * Centering/scaling avoids ill-conditioned Hz-sized coefficient steps. */
-function refineReflectionCoefficients(n:NetworkView,kind:'open'|'short'|'load',order:number,initial:ReturnType<typeof evaluateKitModel>,min:number,max:number,limit:number){
+export function refineReflectionCoefficients(n:NetworkView,kind:'open'|'short'|'load',order:number,initial:ReturnType<typeof evaluateKitModel>,min:number,max:number,limit:number){
  let best=initial,attempted=0,acceptedSteps=0;
  const baseline={offset:{...best.offset},parametersSI:{...best.parametersSI},maxError:best.maxError,rmsError:best.rmsError,accepted:best.accepted};
  const center=(best.minHz+best.maxHz)/2,span=(best.maxHz-best.minHz)/2,z=best.referenceZ0,prefix=kind==='open'?'C':'L';
