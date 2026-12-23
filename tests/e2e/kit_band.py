@@ -141,7 +141,7 @@ with sync_playwright() as pw:
     assert page.locator('#kitAutomaticJob').is_disabled()
     # Synthetic standard roles test only the batch manifest UI, not calibration accuracy.
     inputs={}
-    for role,ri in [('open','1 0'),('short','-1 0'),('load','0 0')]:
+    for role,ri in [('open','0.99 0'),('short','-1 0'),('load','0 0')]:
         data=('# GHz S RI R 50\n'+'\n'.join(f'{i} {ri}' for i in range(1,13))+'\n').encode()
         inputs[role]=dict(name=f'batch-{role}.s1p',mimeType='text/plain',buffer=data)
     page.locator('#file').set_input_files(list(inputs.values()))
