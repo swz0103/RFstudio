@@ -13,7 +13,7 @@ const baseline=process.env.RF_BASELINE_HTML;
 if(!baseline)throw Error('Set RF_BASELINE_HTML to the Alpha 0.30 standalone HTML.');
 // The shared runner verifies this is the fixed, clean Alpha 0.30 worktree build.
 // Keep exact large-grid parity in the existing CI entry point as well as local runs.
-execFileSync(process.execPath,[path.resolve(__dirname,'../benchmark-curves.cjs')],{
+execFileSync(process.execPath,[path.resolve(__dirname,'../benchmark/benchmark-curves.cjs')],{
  env:{...process.env,RF_BASELINE_CURVES:path.resolve(path.dirname(baseline),'../build/packages/chart/operations.js')},
  stdio:'inherit',timeout:240000,
 });
