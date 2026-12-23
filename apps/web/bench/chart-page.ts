@@ -1,0 +1,101 @@
+import type {Curve,Plot} from '../../../packages/chart/multi';
+import {renderPlot} from '../../../packages/chart/multi';
+import {defaults} from '../../../packages/model/plot';
+import type {DisplaySize} from '../../../packages/model/plot-geometry';
+import {openContextMenu} from '../context-menu';
+import {setFormatCollapsed} from '../plot-inspector';
+import {pngBytes} from '../browser-export';
+import {act,byId,el,entry,iconAct,press} from './dom';
+import {FileList,newPlot,parameterGrid} from './files';
+import type {BenchHost} from './host';
+import {PropsPanel} from './props';
+import {attachReadout} from './readout';
+
+const KEEP='rf-studio-bench-drawers';
+type Side='data'|'style';
+/** Chart page: the drawing fills the sheet, files on the left and style on the right slide in beside it. */
+export class ChartPage {
+ readonly root=el('section','b-page b-chart');
+ private readonly stage=el('div','b-stage');private readonly tabs=el('div','b-tabs');
+ private readonly left=el('aside','b-drawer left');private readonly right=el('aside','b-drawer right');
+ private readonly files:FileList;private readonly props:PropsPanel;private readonly bar:Record<string,HTMLButtonElement>={};
+ private open=new Set<Side>();private boxing=false;
+ constructor(private readonly host:BenchHost,private readonly output:()=>void){
+  this.files=new FileList(host,()=>{},s=>parameterGrid(host,s,()=>this.current()));
+  this.props=new PropsPanel(host,()=>this.current(),()=>this.toggle('style',false),()=>this.full(true));
+  this.left.setAttribute('aria-label','資料');this.right.setAttribute('aria-label','樣式');
+  this.left.append(el('div','b-panel-head',el('h2','','資料'),iconAct('close','收合資料',()=>this.toggle('data',false))),this.files.root);this.right.append(this.props.root);
+  const b=this.bar;b.data=act('資料',()=>this.toggle('data'),'b-tab b-side');b.style=act('樣式',()=>this.toggle('style'),'b-tab b-side');
+  b.undo=iconAct('undo','復原 (Ctrl+Z)',()=>host.undo());b.redo=iconAct('redo','重做 (Ctrl+Y)',()=>host.redo());
+  b.box=iconAct('box','框選放大',()=>this.tool(this.boxing?'scroll':'box'));b.fit=iconAct('fit','看全部',()=>this.fit());
+  this.stage.append(byId('plots'));
+  this.root.append(this.left,el('div','b-center',this.stage,el('div','b-bar',b.data,el('div','b-bar-mid',this.tabs),el('div','b-tools',b.undo,b.redo,b.box,b.fit),b.style)),this.right);
+  try{for(const s of JSON.parse(localStorage.getItem(KEEP)??'[]') as Side[])if(s==='data'||s==='style')this.open.add(s)}catch{/* preference only */}
+  this.sides();
+  let timer=0;const fit=()=>{clearTimeout(timer);timer=window.setTimeout(()=>{if(!this.stage.clientWidth)return;if(host.busy())fit();else host.redraw()},60)};new ResizeObserver(fit).observe(this.stage);
+ }
+ /** With a single chart there is nothing to overview, so it is always the open one. */
+ get view(){const plots=this.host.plots();return this.host.plotView()??(plots.length===1?plots[0].id:undefined)}
+ current():Plot|undefined{const id=this.view;return this.host.plots().find(p=>p.id===id)}
+ get display():DisplaySize|undefined{const w=this.stage.clientWidth,h=this.stage.clientHeight;return w>60&&h>60?{width:w,height:h}:undefined}
+ private sides(){for(const [s,n] of [['data',this.left],['style',this.right]] as const){n.hidden=!this.open.has(s)||s==='style'&&!this.current();this.bar[s].setAttribute('aria-pressed',String(this.open.has(s)))}}
+ toggle(side:Side,on=!this.open.has(side)){if(this.open.has(side)===on)return;if(on)this.open.add(side);else this.open.delete(side);this.sides();this.panels();try{localStorage.setItem(KEEP,JSON.stringify([...this.open]))}catch{/* preference only */}}
+ /** Every remaining chart setting lives in the full inspector, which covers the style drawer. */
+ full(on:boolean){this.root.classList.toggle('all-settings',on);if(on)setFormatCollapsed(false,false);this.host.redraw()}
+ private tool(mode:'scroll'|'box'){const s=this.stage.querySelector<HTMLSelectElement>('select[aria-label="檢視操作"]');if(!s)return;s.value=mode;s.dispatchEvent(new Event('change'));this.boxing=mode==='box';this.bar.box.setAttribute('aria-pressed',String(this.boxing))}
+ private fit(){const p=this.current();if(!p)return;const s=structuredClone(p.settings??defaults());for(const k of ['x','left','right'] as const)s[k]={scale:s[k].scale};delete s.rfRadius;this.host.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:s}})}
+ add(kind:Plot['kind']='xy'){const p=newPlot(this.host,kind);if(this.host.dispatch({type:'add',plot:p},p.id))this.toggle('data',true)}
+ private readonly events=(p:Plot)=>({
+  pick:(t:import('../origin-interaction').FormatTarget|null)=>{if(this.boxing||!t)return;this.toggle('style',true);if(t.kind==='curve')this.props.select(t.traceId);else this.props.focus(t.kind==='legend'?'圖例':t.axis==='x'?'X 軸下限':t.axis==='left'?'Y 軸下限':'右 Y 軸下限')},
+  values:(_:string,v:ReadonlyMap<string,string>)=>this.props.showValues(v),
+  menu:(e:MouseEvent,hit:{traceId:string;index:number}|null,at:{x:number;y:number}|null)=>{const h=this.host;openContextMenu([
+   ...(hit?[{label:'加標記',run:()=>{h.dispatch({type:'marker-add',plotId:p.id,traceId:hit.traceId,index:hit.index})}}]:[]),
+   ...(at?[{label:'加文字',run:()=>this.note(p,at,e)}]:[]),
+   ...(p.markers.length?[{label:'移除全部標記',run:()=>{const q=structuredClone(p);q.markers=[];h.dispatch({type:'replace',plots:h.plots().map(v=>v.id===p.id?q:v)})}}]:[]),
+   {label:'改樣式',run:()=>{this.toggle('style',true);if(hit)this.props.select(hit.traceId)}},'-',
+   {label:'框選放大',run:()=>this.tool('box')},{label:'看全部',run:()=>this.fit()},'-',
+   {label:'複製圖片',run:()=>void this.copy(p)},{label:'輸出…',run:this.output}],e.clientX,e.clientY,'圖表')},
+ });
+ private note(p:Plot,at:{x:number;y:number},e:MouseEvent){
+  const box=this.stage.getBoundingClientRect(),i=entry('圖上的文字','',v=>{i.remove();if(!v.trim())return;const s=structuredClone(p.settings??defaults());s.notes.push({...at,text:v.trim()});this.host.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:s}})});
+  i.classList.add('b-note-entry');i.placeholder='輸入文字，按 Enter';i.style.left=e.clientX-box.left+'px';i.style.top=e.clientY-box.top+'px';i.addEventListener('blur',()=>i.remove());this.stage.append(i);i.focus();
+ }
+ async copy(p=this.current()){
+  if(!p)return;try{const blob=pngBytes(p,this.host.curves(p),1800).then(v=>new Blob([v as BlobPart],{type:'image/png'}));await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);this.host.report('已複製圖片')}
+  catch{this.host.report('瀏覽器不允許複製圖片；請改用輸出')}
+ }
+ attach=(chart:HTMLElement,p:Plot,curves:Curve[],size:DisplaySize|undefined)=>{chart.classList.add('b-canvas');attachReadout(this.host,chart,p,curves,size,this.events(p))};
+ /** All charts at once: as many columns as keep every chart readable. */
+ overview():DocumentFragment{
+  const f=document.createDocumentFragment(),plots=this.host.plots(),box=this.display;if(!plots.length||!box)return f;
+  let best={n:1,score:0};for(let n=1;n<=Math.min(4,plots.length);n++){const w=box.width/n,h=box.height/Math.ceil(plots.length/n),score=Math.min(w/1.6,h);if(score>best.score)best={n,score}}
+  const rows=Math.ceil(plots.length/best.n),size={width:Math.floor(box.width/best.n),height:Math.max(230,Math.floor(box.height/rows)-30)},grid=el('div','b-overview');grid.style.setProperty('--n',String(best.n));
+  for(const p of plots){const t=act('',()=>this.host.openPlot(p.id),'b-tile','打開 '+p.title),d=el('div','b-tile-chart');d.innerHTML=renderPlot(p,this.host.curves(p),false,size);t.append(el('span','b-tile-name',p.title),d);grid.append(t)}
+  f.append(grid);return f;
+ }
+ private empty():HTMLElement|null{
+  const host=this.host,p=this.current();if(p?.traces.length||!p&&host.plots().length)return null;
+  const has=host.sources().length>0;
+  return el('div','b-empty',el('h2','',has?'選一個參數來畫':'把量測檔拖到這裡'),el('p','',has?'左邊的檔案打開後，點 S21 或任何一欄':'S1P 到 S16P、CSV、TXT、XLSX'),
+   el('div','b-actions',has?act('打開資料',()=>this.toggle('data',true),'b-primary'):act('匯入量測檔',()=>press('file'),'b-primary'),has?null:act('示範資料',()=>press('demo'))));
+ }
+ panels(){
+  if(this.open.has('data'))this.files.render();if(this.open.has('style'))this.props.render();
+ }
+ update(){
+  const host=this.host,plots=host.plots(),view=this.view,tabs:HTMLElement[]=[];
+  if(!this.current())this.root.classList.remove('all-settings');
+  if(plots.length>1)tabs.push(this.tab('全部',view===undefined,()=>host.openPlot(undefined)));
+  for(const p of plots){const b=this.tab(p.title||'未命名',p.id===view,()=>host.openPlot(p.id));
+   b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();openContextMenu([{label:'複製這張圖',run:()=>{const id=host.newId();host.dispatch({type:'duplicate',id:p.id,newId:id},id)}},{label:'往前移',run:()=>{host.dispatch({type:'move',id:p.id,direction:-1})}},{label:'往後移',run:()=>{host.dispatch({type:'move',id:p.id,direction:1})}},'-',{label:'刪除',run:()=>{host.dispatch({type:'remove',id:p.id})}}],e.clientX,e.clientY,'圖表分頁')};tabs.push(b)}
+  const add=iconAct('plus','新增圖表',e=>{const r=(e.currentTarget as HTMLElement).getBoundingClientRect();openContextMenu([{label:'直角座標圖',run:()=>this.add('xy')},{label:'史密斯圖',run:()=>this.add('smith')},{label:'極座標圖',run:()=>this.add('polar')}],r.left,r.top-110,'新增圖表')});tabs.push(add);
+  this.tabs.replaceChildren(...tabs);
+  const h=host.history();this.bar.undo.disabled=!h.past;this.bar.redo.disabled=!h.future;
+  const p=this.current();this.bar.box.hidden=p?.kind!=='xy'||!p.traces.length;this.bar.fit.hidden=!p?.traces.length;
+  this.boxing=this.stage.querySelector<HTMLSelectElement>('select[aria-label="檢視操作"]')?.value==='box';this.bar.box.setAttribute('aria-pressed',String(this.boxing));
+  this.stage.querySelector('.b-empty')?.remove();const empty=this.empty();if(empty)this.stage.append(empty);
+  if(!this.stage.querySelector('.b-done')&&p){const done=act('完成',()=>this.full(false),'b-primary b-done');this.stage.append(done)}
+  this.sides();this.panels();
+ }
+ private tab(text:string,on:boolean,run:()=>void){const b=act(text,run,'b-tab');b.setAttribute('aria-pressed',String(on));b.title=text;return b}
+}

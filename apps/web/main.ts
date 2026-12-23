@@ -23,6 +23,8 @@ import {type PlotView} from '../../packages/model/plot-view';
 import {renderPlotNavigation} from './plot-navigation';
 import {initRfVisio} from './rf-visio';
 import {initWorkspaceShell} from './workspace-shell';
+import {initBench,type Bench} from './bench/shell';
+import type {SaveKind} from './bench/host';
 import {initNetworkAnalysis} from './network-analysis';
 import {renderProjectTree} from './project-tree';
 import {download,pngBytes,svgExport} from './browser-export';
@@ -56,6 +58,10 @@ function parsed(s:Source):Parsed{return parsedCache.get(s)}
 const $=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;const workspace=new WorkspaceController();const styleLibrary=new StyleLibrary();let serial=0;const uid=()=>Date.now().toString(36)+'-'+(++serial).toString(36);const status=$('status'),select=$<HTMLSelectElement>('param'),mode=$<HTMLSelectElement>('mode');
 const transaction=new WorkspaceTransaction();
 const saveState=new WorkspaceSaveState();
+/** Present only in the workbench interface; the classic one runs without it. */
+let bench:Bench|undefined;
+let lastAction='',saveFailed=false,arrived:string[]=[];
+const ACTIONS:Partial<Record<PlotCommand['type'],string>>={add:'新增圖表',duplicate:'複製圖表',remove:'刪除圖表','trace-add':'加入曲線','trace-remove':'移除曲線','trace-view':'換資料或格式','trace-edit':'改曲線樣式','plot-edit':'改圖表設定','marker-add':'加標記'};
 /** Revision that matches the project file. Only a file this page can write back to (a handle) counts as saved. */
 let fileRevision:number|undefined,fileHandle:localFile.ProjectHandle|undefined,fileName:string|undefined;
 function isDirty(){return workspace.revision!==0&&!saveState.isSaved(workspace.revision)&&!(fileHandle&&fileRevision===workspace.revision)}
@@ -64,7 +70,7 @@ function syncUnloadGuard(){window.removeEventListener('beforeunload',beforeUnloa
 // Only the localhost development preview consumes this read-only status.
 // A failed or in-flight save never authorizes an automatic page replacement.
 (window as Window & {rfPreviewReloadState?:()=> 'busy'|'dirty'|'safe'}).rfPreviewReloadState=()=>transaction.busy?'busy':isDirty()?'dirty':'safe';
-function syncSaveState(){syncUnloadGuard();syncFileState();const el=$('workspaceSaveState');el.textContent=saveState.isSaved(workspace.revision)?'本機工作區已保存（修訂 '+workspace.revision+'）':workspace.revision===0?'本機工作區尚未保存':'本機工作區有未保存變更（修訂 '+workspace.revision+'）';}
+function syncSaveState(){bench?.changed();syncUnloadGuard();syncFileState();const el=$('workspaceSaveState');el.textContent=saveState.isSaved(workspace.revision)?'本機工作區已保存（修訂 '+workspace.revision+'）':workspace.revision===0?'本機工作區尚未保存':'本機工作區有未保存變更（修訂 '+workspace.revision+'）';}
 function syncFileState(){
  const name=fileName??'未命名專案',dirty=workspace.revision!==0&&fileRevision!==workspace.revision;
  document.title=(dirty?'● ':'')+name+' — RF Studio';
@@ -79,7 +85,7 @@ async function workspaceTask(task:()=>Promise<void>){
  const panels=Array.from(document.querySelectorAll<HTMLElement>('main > :not(#status)'));
  const prior=panels.map(p=>p.inert);
  try{await transaction.run(async()=>{for(const p of panels)p.inert=true;syncUnloadGuard();status.textContent='工作區處理中…';try{await task()}finally{pruneCache();}})}
- catch(e){status.textContent=String(e)}finally{panels.forEach((p,i)=>p.inert=prior[i]);syncSaveState();}
+ catch(e){status.textContent=String(e)}finally{panels.forEach((p,i)=>p.inert=prior[i]);syncSaveState();const ids=arrived;arrived=[];if(ids.length)bench?.imported(ids)}
 }
 function option(s:HTMLSelectElement,value:string,label:string){const o=document.createElement('option');o.value=value;o.textContent=label;s.append(o)}
 /** DOM controls propose a selection. The controller owns the accepted selection. */
@@ -189,7 +195,7 @@ function refreshProjectTree(){
  });
 }
 function refreshSourceManager(){refreshProjectTree();refreshNetworkAnalysis();const view=workspace.presentation.view,active=view?.sourceId??'';const s=workspace.sources.find(v=>v.id===active);const retained=workspace.retainedSources;sourceManager.update({sources:workspace.sources,plots:workspace.plots,active,usage:sourceUsage(workspace.plots),reason:s?workspace.removalReason(s.id):undefined,retainedCount:retained.length-workspace.sources.length,retainedBytes:retained.reduce((n,s)=>n+sourceByteLength(s),0)-workspace.sources.reduce((n,s)=>n+sourceByteLength(s),0),data:s?parsed(s):undefined,sheet:view?.mode.startsWith('table:')?tableChoice(view.mode).sheet:0,canClearHistory:workspace.canUndo||workspace.canRedo,canUndo:workspace.canUndo,canRedo:workspace.canRedo});}
-async function loadBatch(files:readonly ImportFile[]){if(!files.length)return;try{const staged=await stageSources(workspace.retainedSources,files,parseAsync);if(!staged.active)return;const view=defaultPreview(staged.active);validateSelection(view,parsed(staged.active),'xy');workspace.importSelected(staged.selected,view);renderPreview();pruneCache();syncHistory();refresh();try{await storeSources(staged.selected);const made=hasGeneratedColumns(parsed(staged.active).table?.columns??[])?'；第一列是數字，已當成資料並自動命名欄位':'';status.textContent='已解析並保存原始檔'+made+(workerFallback?'（Worker 備援模式）':'')}catch{status.textContent='已解析；永久儲存失敗，請匯出專案備份'+(workerFallback?'（Worker 備援模式）':'')}}catch(e){status.textContent='匯入失敗：'+(e as Error).message}}
+async function loadBatch(files:readonly ImportFile[]){if(!files.length)return;try{const staged=await stageSources(workspace.retainedSources,files,parseAsync);if(!staged.active)return;const view=defaultPreview(staged.active);validateSelection(view,parsed(staged.active),'xy');lastAction='匯入檔案';workspace.importSelected(staged.selected,view);arrived=staged.selected.map(s=>s.id);renderPreview();pruneCache();syncHistory();refresh();try{await storeSources(staged.selected);const made=hasGeneratedColumns(parsed(staged.active).table?.columns??[])?'；第一列是數字，已當成資料並自動命名欄位':'';status.textContent='已解析並保存原始檔'+made+(workerFallback?'（Worker 備援模式）':'')}catch{status.textContent='已解析；永久儲存失敗，請匯出專案備份'+(workerFallback?'（Worker 備援模式）':'')}}catch(e){status.textContent='匯入失敗：'+(e as Error).message}}
 async function load(name:string,bytes:ArrayBuffer){await loadBatch([{name,size:bytes.byteLength,arrayBuffer:async()=>bytes}])}
 
 $<HTMLInputElement>('file').onchange=e=>{const input=e.target as HTMLInputElement,files=Array.from(input.files??[]);input.value='';return workspaceTask(()=>loadBatch(files))};select.onchange=mode.onchange=$('xcol').onchange=$('projectionVersion').onchange=()=>updatePreview();$('current').onchange=()=>{if(transaction.busy)return;const s=workspace.sources.find(s=>s.id===$<HTMLSelectElement>('current').value);if(s){activate(s);refreshSourceManager()}};$('demo').onclick=()=>workspaceTask(()=>load('示範.s2p',new TextEncoder().encode('# RI GHz S R 75\n1 .1 0 .8 0 .02 0 .2 0\n2 .05 0 .6 0 .02 0 .3 0\n3 .2 0 .4 0 .01 0 .1 0').buffer));$('export').onclick=()=>{const el=$('chart').querySelector('svg');if(el)download(new Blob([el.outerHTML],{type:'image/svg+xml'}),'rf-chart.svg')};
@@ -206,9 +212,9 @@ async function saveCheckpoint(){
  const snapshot=workspace.snapshot();for(const p of snapshot.plots)validateMarkers(p,resolvePlot(p,snapshot.sources));
  try{
   const result=await saveWorkspace(snapshot,saveState.generation);
-  saveState.acknowledge(result.generation,result.revision);syncSaveState();
+  saveState.acknowledge(result.generation,result.revision);saveFailed=false;syncSaveState();
   status.textContent='本機工作區保存成功，已讀回驗證';
- }catch(e){if(e instanceof WorkspaceReadbackError)saveState.invalidate();throw e;}
+ }catch(e){saveFailed=true;if(e instanceof WorkspaceReadbackError)saveState.invalidate();throw e;}
 }
 $('saveWorkspace').onclick=()=>workspaceTask(async()=>{
  try{await saveCheckpoint()}catch(e){status.textContent='本機工作區保存失敗：'+String(e);}
@@ -287,7 +293,7 @@ function btn(label:string,fn:()=>void){const b=document.createElement('button');
  * a successful command just because the adapter failed. */
 function dispatchPlotCommand(command:PlotCommand,selectAfter?:string):boolean{
  if(transaction.busy)return false;
- let committed=false;
+ let committed=false;lastAction=ACTIONS[command.type]??'編輯圖表';
  try{
   committed=workspace.executePlotCommand(command,p=>{const curves=resolvePlot(p);validateMarkers(p,curves);renderPlot(p,curves)});
   if(!committed)return true;
@@ -296,7 +302,7 @@ function dispatchPlotCommand(command:PlotCommand,selectAfter?:string):boolean{
  }catch(e){status.textContent=(committed?'圖表命令已提交，但介面更新失敗：':'圖表命令失敗：')+String(e);return false;}
 }
 function setPlotView(id:PlotView){if(transaction.busy)return;try{if(workspace.setPresentation({...workspace.presentation,plotView:id},verifyPreview))renderPlots()}catch(e){status.textContent=String(e)}}
-function renderPlots() { const root = $('plots'); const { plotView, overviewColumns } = workspace.presentation; const fragment = renderPlotCards({ plots: workspace.plots, sources: workspace.sources, plotView, overviewColumns, styleLibrary }, plotActions); applyOverview(root, overviewColumns, plotView !== undefined); rememberInspectors(root); root.replaceChildren(fragment); restoreInspectors(root); syncHistory(); refreshSourceManager(); $('overviewOptions').replaceChildren(overviewControl(overviewColumns, next => { try {
+function renderPlots() { const root = $('plots'); const { overviewColumns } = workspace.presentation, plotView = bench ? bench.view() : workspace.presentation.plotView; const fragment = bench && plotView === undefined ? bench.overview() : renderPlotCards({ plots: workspace.plots, sources: workspace.sources, plotView, overviewColumns, styleLibrary, display: bench?.display() }, plotActions); applyOverview(root, overviewColumns, plotView !== undefined); rememberInspectors(root); root.replaceChildren(fragment); restoreInspectors(root); syncHistory(); refreshSourceManager(); $('overviewOptions').replaceChildren(overviewControl(overviewColumns, next => { try {
     workspace.setPresentation({ ...workspace.presentation, overviewColumns: next, plotView: undefined }, verifyPreview);
     renderPlots();
     $('overviewOptions').querySelector('select')?.focus({ preventScroll: true });
@@ -509,12 +515,12 @@ async function saveToFile(saveAs:boolean){
   const blob=await packBinary([...snapshot.sources],snapshot.plots,snapshot.view,snapshot.plotView,snapshot.overviewColumns);
   if(handle)await localFile.writeProject(handle,blob);else download(blob,name);
   // A download cannot be verified, so only a file written directly counts as saved.
-  linkFile(handle,name);if(handle)fileRevision=revision;
+  linkFile(handle,name);if(handle)fileRevision=revision;saveFailed=false;
   status.textContent=handle?`已儲存到 ${name}（${new Date().toLocaleTimeString()}）`:`已下載專案檔 ${name}`;statusToast(handle?'已儲存':'已下載專案檔');
  }catch(e){
   const stage=e instanceof localFile.ProjectWriteError?e.stage:'before-close';
   // After closing, the file on disk may no longer match the last verified save.
-  if(stage!=='before-close')fileRevision=undefined;
+  if(stage!=='before-close')fileRevision=undefined;saveFailed=true;
   const outcome=stage==='readback'?'已寫入但無法驗證，請先確認磁碟上的檔案':stage==='close'?'無法確認寫入結果，請先確認磁碟上的檔案':'儲存失敗，原檔未變更';
   status.textContent=`${name}：${outcome}：`+(e instanceof Error?e.message:String(e));
  }});
@@ -555,9 +561,20 @@ decorate({file:'import',demo:'demo',openFile:'open',saveFile:'save',saveFileAs:'
 {const glyph:Record<string,string>={'專注檢視':'focus','加入曲線':'plus','複製':'copy','刪除':'trash','編輯圖表':'edit'};
  const mark=()=>{for(const b of Array.from(document.querySelectorAll<HTMLButtonElement>('#plots .plot-card > .plot-controls > button, #plots .plot-card > button'))){const t=(b.textContent??'').trim();if(!glyph[t]||b.dataset.glyph)continue;b.classList.add('with-icon','card-command');if(t==='加入曲線')b.classList.add('card-primary');if(t==='刪除')b.classList.add('card-danger');b.dataset.glyph=glyph[t]}};
  new MutationObserver(mark).observe($('plots'),{childList:true,subtree:true});mark()}
+if(document.documentElement.dataset.shell==='bench'){
+ bench=initBench({
+  sources:()=>workspace.sources,plots:()=>workspace.plots,plotView:()=>workspace.presentation.plotView,
+  parsed(id){try{return lookupParsedSource(id)}catch{return undefined}},curves:p=>resolvePlot(p),busy:()=>transaction.busy,
+  dispatch:dispatchPlotCommand,openPlot:setPlotView,redraw:renderPlots,
+  save(){const r=workspace.revision,kind:SaveKind=saveFailed?'failed':r===0&&!fileName?'empty':fileHandle&&fileRevision===r?'saved':saveState.isSaved(r)?'local':'dirty';return {kind,name:fileName}},
+  hasStored:hasWorkspace,history:()=>({...workspace.historyDepth,last:lastAction}),undo:()=>moveHistory('undo'),redo:()=>moveHistory('redo'),
+  rename(id,value){if(transaction.busy)return;try{lastAction='改檔案名稱';workspace.rename(id,value);refreshAfterSourceChange();renderPlots()}catch(e){status.textContent=String(e)}},
+  remove:id=>{lastAction='移除檔案';removeSources([id])},downloadSource(id){const s=workspace.sources.find(v=>v.id===id);if(s)download(new Blob([s.bytes]),s.name)},
+  report:message=>{status.textContent=message},newId:uid,
+ });
+ plotActions.attach=bench.attach;
+}
 renderPlots();
-
-
 
 
 

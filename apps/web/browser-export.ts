@@ -1,5 +1,6 @@
 import {exportSize,setPngDpi} from '../../packages/chart/export';
 import {renderPlot,Plot,Curve} from '../../packages/chart/multi';
+import type {DisplaySize} from '../../packages/model/plot-geometry';
 let latestDownloadUrl:string|undefined;
 /** Automatic download plus explicit user-activated fallback when a browser
  * blocks repeated programmatic downloads. */
@@ -12,8 +13,15 @@ export function download(data:Blob,name:string){
  if(old)setTimeout(()=>URL.revokeObjectURL(old),10000);
  const a=document.createElement('a');a.href=url;a.download=name;a.style.display='none';document.body.append(a);try{a.click();}finally{setTimeout(()=>a.remove(),0);}
 }
-export function svgExport(p:Plot,curves:Curve[]){const svg=renderPlot(p,curves);return svg.replace(/viewBox="0 0 (\d+) (\d+)"/,(_,w,h)=>`viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"`)}
-export async function pngBytes(p:Plot,curves:Curve[],width?:number,dpi=96){return rasterizeSvg(svgExport(p,curves),width,dpi)}
+/** `size` redraws the chart for that box instead of the published 900-wide shape; `widthMm` sets the
+ * physical width. An embedded font travels with the file, so it looks the same on another computer. */
+export function svgExport(p:Plot,curves:Curve[],size?:DisplaySize,widthMm?:number){
+ let svg=renderPlot(p,curves,false,size??false);
+ const face=svg.includes('font-family="Inter')?document.getElementById('interFace')?.textContent:undefined;
+ if(face)svg=svg.replace(/<svg [^>]*>/,open=>`${open}<style>${face}</style>`);
+ return svg.replace(/viewBox="0 0 (\d+) (\d+)"/,(_,w,h)=>`viewBox="0 0 ${w} ${h}" `+(widthMm?`width="${widthMm}mm" height="${+(widthMm*h/w).toFixed(3)}mm"`:`width="${w}" height="${h}"`));
+}
+export async function pngBytes(p:Plot,curves:Curve[],width?:number,dpi=96,size?:DisplaySize){return rasterizeSvg(svgExport(p,curves,size),width,dpi)}
 /** Rasterize internally generated SVG only, preserving aspect ratio and DPI. */
 export async function rasterizeSvg(source:string,width?:number,dpi=96,background:"transparent"|"white"="transparent"){
  if(background!=="transparent"&&background!=="white")throw Error("Invalid PNG background");

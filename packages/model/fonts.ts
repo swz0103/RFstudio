@@ -1,6 +1,7 @@
 /** Font choices shared by charts and vector diagrams. Exports name the family and end in a generic
  * fallback, so a file opened on a computer without the font still renders. */
 export const FONT_FAMILIES={
+ inter:['Inter','Inter,Arial,PingFang TC,Microsoft JhengHei,Noto Sans CJK TC,Noto Sans TC,sans-serif'],
  arial:['Arial','Arial,Helvetica,sans-serif'],
  calibri:['Calibri','Calibri,Carlito,sans-serif'],
  segoe:['Segoe UI','Segoe UI,sans-serif'],

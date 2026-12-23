@@ -1,3 +1,4 @@
+import type {ChartDisplay} from '../../packages/model/plot-geometry';
 import {cameraControls} from './camera-controls';
 import {defaults} from '../../packages/model/plot';
 import {rfDisplayRange,zoomRfRadius} from '../../packages/model/rf-radius';
@@ -6,7 +7,7 @@ import type {Settings} from '../../packages/chart/settings';
 import {changeView,viewport,zoomRange,panRange,selectRange,resetView} from '../../packages/chart/viewport';
 
 /** Pointer controls share exactly the same geometry and axis transforms as the SVG renderer. */
-export function viewportControls(chart:HTMLElement,plot:Plot,curves:Curve[],commit:(settings:Settings)=>void,report:(error:unknown)=>void,compact=false):HTMLElement|null{
+export function viewportControls(chart:HTMLElement,plot:Plot,curves:Curve[],commit:(settings:Settings)=>void,report:(error:unknown)=>void,compact:ChartDisplay=false):HTMLElement|null{
   const svg=chart.querySelector('svg');if(!svg)return null;
   if(plot.kind!=='xy'){const panel=circularViewportControls(plot,curves,commit,report);panel.append(cameraControls(svg));return panel;}
   const panel=document.createElement('div');panel.className='plot-controls';

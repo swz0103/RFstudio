@@ -37,6 +37,7 @@ export class WorkspaceController {
  private commandRunning=false;
  private assertIdle(){if(this.commandRunning)throw Error('圖表命令正在處理');}
  constructor(limit=50){this.history=new History({sources:[],plots:[]},limit,copy,(a,b)=>signature(a)===signature(b));}
+ get historyDepth(){return this.history.depth;}
  get canUndo(){return this.history.canUndo;}
  get canRedo(){return this.history.canRedo;}
  get committedPlots(){return this.history.current.plots;}

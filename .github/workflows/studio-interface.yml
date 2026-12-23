@@ -34,4 +34,5 @@ jobs:
           name: studio-interface
           path: |
             release/studio-interface/
+            release/RF_Studio.html
             release/RF_Studio_R2_M1_preview.html

@@ -1,0 +1,29 @@
+import type {Curve,Plot} from '../../../packages/chart/multi';
+import type {PlotCommand} from '../../../packages/app/plot-commands';
+import type {ParsedView} from '../../../packages/model/dataset';
+import type {PlotView} from '../../../packages/model/plot-view';
+import type {Source} from '../../../packages/model/source';
+
+export type SaveKind='empty'|'dirty'|'saved'|'local'|'failed';
+/** Everything the workbench may ask of the application. It never sees storage, history or the
+ * parser directly, so the rules about what counts as saved or undoable stay in one place. */
+export interface BenchHost {
+ sources():readonly Source[];
+ plots():readonly Plot[];
+ plotView():PlotView;
+ parsed(id:string):ParsedView|undefined;
+ curves(plot:Plot):Curve[];
+ busy():boolean;
+ dispatch(command:PlotCommand,selectAfter?:string):boolean;
+ openPlot(id:PlotView):void;
+ redraw():void;
+ save():{kind:SaveKind;name:string|undefined};
+ hasStored():Promise<boolean>;
+ history():{past:number;future:number;last:string};
+ undo():void;redo():void;
+ rename(id:string,name:string):void;
+ remove(id:string):void;
+ downloadSource(id:string):void;
+ report(message:string):void;
+ newId():string;
+}

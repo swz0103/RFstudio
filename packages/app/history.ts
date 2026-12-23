@@ -2,6 +2,7 @@
 export class History<T>{
   private past:T[]=[];private future:T[]=[];private present:T;
   constructor(initial:T,private readonly limit=50,private readonly copy:(v:T)=>T=structuredClone,private readonly equal:(a:T,b:T)=>boolean=(a,b)=>JSON.stringify(a)===JSON.stringify(b)){if(!Number.isSafeInteger(limit)||limit<1)throw Error('歷史紀錄上限錯誤');this.present=this.copy(initial);}
+  get depth(){return {past:this.past.length,future:this.future.length};}
   get canUndo(){return this.past.length>0;}
   get canRedo(){return this.future.length>0;}
   get current(){return this.copy(this.present);}

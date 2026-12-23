@@ -1,10 +1,10 @@
-import {chartGeometry} from '../model/plot-geometry';
+import {chartGeometry,type ChartDisplay} from '../model/plot-geometry';
 import type {Plot,Curve} from './multi';
 import {Axis,Settings,defaults,domainFromExtents,transform,validateSettings,groupDelayBounds,engineeringDisplayBounds} from './settings';
 export type Range=[number,number];
 export const xyLayout=(dual:boolean)=>({width:900,height:520,left:76,right:dual?76:22,top:45,bottom:65});
 /** Viewport can also be used with a geometry/settings-only descriptor. */
-export function viewport(plot:Pick<Plot,'settings'|'aspectRatio'>&Partial<Pick<Plot,'traces'>>,curves:Curve[],compact=false){
+export function viewport(plot:Pick<Plot,'settings'|'aspectRatio'>&Partial<Pick<Plot,'traces'>>,curves:Curve[],display:ChartDisplay=false){
   const cfg=plot.settings??defaults(), visible=curves.filter(c=>!c.hidden);
   const dual=visible.some(c=>c.axis==='right');
   // A point must be drawable on BOTH axes; scan each curve only once.
@@ -20,7 +20,7 @@ export function viewport(plot:Pick<Plot,'settings'|'aspectRatio'>&Partial<Pick<P
    const [lo,hi]=autoY&&onAxis.every(c=>modes.get(c.id)==='group-delay')?groupDelayBounds(raw[0],raw[1]):autoY&&cfg[key].min===undefined&&cfg[key].max===undefined&&onAxis.every(c=>strict.has(c.id))?engineeringDisplayBounds(raw[0],raw[1]):raw;
    return domainFromExtents(lo,hi,cfg[key]);
   };
-  return {layout:chartGeometry(plot,visible.length,dual,compact).layout,dual,x:range('x'),left:range('left'),right:range('right')};
+  return {layout:chartGeometry(plot,visible.length,dual,display).layout,dual,x:range('x'),left:range('left'),right:range('right')};
 }
 function fromRange(axis:Axis,range:Range):Axis{
   const [a,b]=range.map(v=>axis.scale==='log'?10**v:v);
