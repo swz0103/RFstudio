@@ -26,6 +26,8 @@ const pickers = () => {
   window.showOpenFilePicker = async () => { window.__picks.open++; return [await (await root()).getFileHandle(window.__openName)]; };
 };
 const status = (page, text) => page.waitForFunction(t => document.querySelector('#status').textContent.includes(t), text);
+// The message of an earlier save stays on screen, so a new save is done only when the unsaved mark is gone too.
+const savedTo = async (page, name) => { await page.waitForFunction(() => !document.querySelector('#fileState').textContent.includes('●')); await status(page, '已儲存到 ' + name); await idle(page); };
 const fileState = page => page.locator('#fileState').textContent();
 const idle = page => page.waitForFunction(() => !document.querySelector('main > .bar').inert);
 const readFile = (page, name) => page.evaluate(async n => {
@@ -79,7 +81,7 @@ const pass = n => console.log('PASS', n);
 
     // 2. Ctrl+S on an unnamed project asks for a location, writes a binary project, clears the mark.
     await key(p, 'Control+s');
-    await status(p, '已儲存到 RF_Studio.rfproject'); await idle(p);
+    await savedTo(p, 'RF_Studio.rfproject');
     assert.equal(await fileState(p), '檔案：RF_Studio.rfproject');
     assert.equal((await picks(p)).save, 1);
     let bytes = await readFile(p, 'RF_Studio.rfproject');
@@ -90,7 +92,7 @@ const pass = n => console.log('PASS', n);
     await edit(p);
     assert.match(await fileState(p), /● 尚未儲存/);
     await key(p, 'Control+s');
-    await status(p, '已儲存到 RF_Studio.rfproject'); await idle(p);
+    await savedTo(p, 'RF_Studio.rfproject');
     assert.equal((await picks(p)).save, 1);
     const saved = await readFile(p, 'RF_Studio.rfproject');
     assert.ok(saved.length > bytes.length, 'second save should contain the added chart');
@@ -156,7 +158,7 @@ const pass = n => console.log('PASS', n);
     await p.click('#undoPlot'); await idle(p);
     assert.match(await fileState(p), /● 尚未儲存/, 'undo cannot mark an unverified on-disk file clean');
     await p.click('#saveFile');
-    await status(p, '已儲存到 RF_Studio.rfproject'); await idle(p);
+    await savedTo(p, 'RF_Studio.rfproject');
     assert.deepEqual(await readFile(p, 'RF_Studio.rfproject'), saved);
 
     // 5. A browser checkpoint and a project file are separate: saving one never marks the other as saved.
@@ -165,14 +167,14 @@ const pass = n => console.log('PASS', n);
     await status(p, '本機工作區保存成功'); await idle(p);
     assert.match(await fileState(p), /● 尚未儲存/);
     await key(p, 'Control+s');
-    await status(p, '已儲存到 RF_Studio.rfproject'); await idle(p);
+    await savedTo(p, 'RF_Studio.rfproject');
     assert.equal((await plots(p)).length, 3);
     pass('browser checkpoint does not mark the project file as saved');
 
     // 6. Save As switches the linked file.
     await p.evaluate(() => { window.__saveAs = '天線比較.rfproject'; });
     await key(p, 'Control+Shift+s');
-    await status(p, '已儲存到 天線比較.rfproject'); await idle(p);
+    await savedTo(p, '天線比較.rfproject');
     assert.equal(await fileState(p), '檔案：天線比較.rfproject');
     pass('Ctrl+Shift+S → Save As to a new name; it becomes the linked file');
 
