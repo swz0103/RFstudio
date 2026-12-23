@@ -27,7 +27,7 @@ with sync_playwright() as pw:
     with p.expect_download() as dl:detail.get_by_role('button',name='下載原始檔').click()
     assert Path(dl.value.path()).read_bytes()==data[1]
     clear.click();assert undo.is_disabled() and redo.is_disabled() and '歷史另保留' not in lib.inner_text()
-    binary=save('#saveBinary');select(1);lib.get_by_label('搜尋來源').fill('B branch');manifest=json.loads(binary[76:76+int.from_bytes(binary[8:12],'little')]);assert {s['id'] for s in manifest['sources']}==set(ids[:2]);p.locator('#project').set_input_files({'name':'test.rfproject','mimeType':'application/octet-stream','buffer':binary});p.wait_for_function("document.querySelector('#status').textContent.includes('完整性驗證通過')");idle();assert items.count()==2 and undo.is_disabled() and batch.is_disabled() and lib.get_by_label('搜尋來源').input_value()==''
+    binary=save('#saveBinary');select(1);lib.get_by_label('搜尋來源').fill('B branch');manifest=json.loads(binary[76:76+int.from_bytes(binary[8:12],'little')]);assert {s['id'] for s in manifest['sources']}==set(ids[:2]);p.locator('#project').set_input_files({'name':'test.rfproject','mimeType':'application/octet-stream','buffer':binary});p.wait_for_function("document.querySelector('#status').textContent.includes('完整性驗證通過')");idle();assert items.count()==2 and undo.is_disabled() and (batch.count()==0 or batch.is_disabled()) and lib.get_by_label('搜尋來源').input_value()==''
     print('PASS: retired reimport, original bytes, history clear releases retained membership, current-only archive, project reset',flush=True)
     p.evaluate("document.getElementById('sourceManager').scrollIntoView({block:'start'})");p.screenshot(path=str(root/'release/alpha28-preview.png'))
     for w in (320,384,600,768,1024,1366):

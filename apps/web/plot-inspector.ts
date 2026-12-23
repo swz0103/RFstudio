@@ -9,6 +9,18 @@ export function disclosure(key:string,label:string,ariaLabel=label){
   set(openFolds.has(key));button.onclick=()=>set(!openFolds.has(key));
   return {button,body};
 }
+/** Format pane collapse: a view preference shared by every chart, remembered across sessions. */
+const PANE_KEY='rf-studio-format-collapsed';
+function formatCollapsed(){return document.documentElement.dataset.formatPane==='collapsed'}
+export function setFormatCollapsed(c:boolean,save=true){
+  if(c)document.documentElement.dataset.formatPane='collapsed';else delete document.documentElement.dataset.formatPane;
+  for(const b of Array.from(document.querySelectorAll<HTMLButtonElement>('.insp-collapse')))syncCollapse(b);
+  if(save)try{localStorage.setItem(PANE_KEY,c?'1':'0')}catch{/* preference only */}
+}
+function syncCollapse(b:HTMLButtonElement){const c=formatCollapsed(),label=c?'展開格式窗格 (Ctrl+F2)':'收合格式窗格 (Ctrl+F2)';b.setAttribute('aria-label',label);b.title=label;b.setAttribute('aria-expanded',String(!c))}
+function collapseButton(){const b=document.createElement('button');b.type='button';b.className='insp-collapse';b.dataset.glyph='pane-right';b.onclick=()=>setFormatCollapsed(!formatCollapsed());syncCollapse(b);return b}
+try{if(localStorage.getItem(PANE_KEY)==='1')setFormatCollapsed(true,false)}catch{/* preference only */}
+addEventListener('keydown',e=>{if(e.key==='F2'&&e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();setFormatCollapsed(!formatCollapsed())}});
 const CATEGORIES=[['series','數列'],['axes','座標軸'],['look','外觀'],['layout','版面']] as const;
 type Category=typeof CATEGORIES[number][0];
 const scrollByPlot=new Map<string,number>();
@@ -16,7 +28,7 @@ export function plotInspector(card:HTMLElement, single:boolean, plotId=''){
   card.classList.toggle('plot-single',single);
   const chart=document.createElement('div');chart.className='plot-canvas';
   const inspector=document.createElement('aside');inspector.className='plot-inspector';inspector.setAttribute('aria-label','圖表屬性設定');inspector.dataset.plot=plotId;
-  const title=document.createElement('h4');title.textContent='圖表屬性';inspector.append(title);
+  const title=document.createElement('h4'),titleText=document.createElement('span');titleText.className='insp-title';titleText.textContent='圖表屬性';title.append(titleText);title.append(collapseButton());title.addEventListener('click',e=>{if(formatCollapsed()&&!(e.target as HTMLElement).closest('.insp-collapse'))setFormatCollapsed(false)});inspector.append(title);
   // Excel-style task-pane tabs; they jump to a category instead of hiding the others.
   const tabs=document.createElement('nav');tabs.className='insp-tabs';tabs.setAttribute('aria-label','屬性分類');
   for(const [key,label] of CATEGORIES){const b=document.createElement('button');b.type='button';b.className='insp-tab';b.dataset.cat=key;b.dataset.glyph='cat-'+key;b.textContent=label;b.setAttribute('aria-pressed',String(key==='series'));b.onclick=()=>jump(inspector,key);tabs.append(b)}
