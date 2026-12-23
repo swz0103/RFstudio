@@ -1,4 +1,5 @@
 // App shell layout acceptance (Alpha 0.33; ribbon and status bar since 0.34). Run after `npm run build`: node tests/e2e/ui-shell.cjs
+const { resize } = require('./panes.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -41,14 +42,14 @@ const pass = n => console.log('PASS', n);
 
   // Chart and inspector side by side at common laptop and desktop widths.
   for (const w of [1280, 1440, 1920]) {
-    await p.setViewportSize({ width: w, height: 900 });
+    await resize(p, { width: w, height: 900 });
     const c = await box(p, '.plot-card .plot-canvas'), i = await box(p, '.plot-card .plot-inspector');
     assert.ok(i.x >= c.x + c.width - 1 && i.y < c.y + c.height, `inspector beside chart at ${w}`);
   }
   pass('inspector sits beside the chart at 1280 / 1440 / 1920');
 
   // Data pane collapses to give the chart the full width, and the nav brings it back.
-  await p.setViewportSize({ width: 1440, height: 900 });
+  await resize(p, { width: 1440, height: 900 });
   const before = (await box(p, '#plotWorkspace')).width;
   await p.click('#dataPaneToggle');
   assert.equal(await p.locator('#dataPane').isVisible(), false);
@@ -197,9 +198,9 @@ const pass = n => console.log('PASS', n);
   // Single chart page grows with the window.
   await p.locator('#plotNavigation .plot-tabs button').nth(1).click();
   const svgH = (await box(p, '.plot-card.plot-single .plot-canvas svg')).height;
-  await p.setViewportSize({ width: 1440, height: 1100 });
+  await resize(p, { width: 1440, height: 1100 });
   assert.ok((await box(p, '.plot-card.plot-single .plot-canvas svg')).height > svgH + 150, 'single chart fills taller windows');
-  await p.setViewportSize({ width: 1440, height: 900 });
+  await resize(p, { width: 1440, height: 900 });
   await p.locator('#plotNavigation [data-nav-key=all]').click();
   pass('chart cards: icon commands and primary action; format-pane divider; single chart fills the canvas');
 
@@ -247,7 +248,7 @@ const pass = n => console.log('PASS', n);
 
   // No horizontal overflow from phone to wide desktop; narrow screens stack the inspector below the chart.
   for (const w of [320, 390, 768, 1024, 1100, 1280, 1440, 1920]) {
-    await p.setViewportSize({ width: w, height: 800 });
+    await resize(p, { width: w, height: 800 });
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `overflow at ${w}`);
     if (w <= 768) {
       const c = await box(p, '.plot-card .plot-canvas'), i = await box(p, '.plot-card .plot-inspector');

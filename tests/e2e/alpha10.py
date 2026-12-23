@@ -1,4 +1,4 @@
-from panes import open_storage
+from panes import open_storage, resize
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from project_dialog import confirm_project_replacement
@@ -19,4 +19,4 @@ with sync_playwright() as pw:
         bad=bytearray(b);bad[pos]^=1;upload(bytes(bad));p.wait_for_function("document.querySelector('#status').textContent.includes('專案載入失敗')");assert '雜湊' in p.locator('#status').inner_text();assert p.locator('.plot-card').count()==1;assert '3.00000, 4.00000' in p.locator('.marker-list').first.inner_text()
     print('PASS: damaged metadata or data rejected without replacing active plot')
     p.locator('#file').set_input_files({'name':'test.s1p','mimeType':'application/octet-stream','buffer':raw});p.wait_for_function("document.querySelector('#status').textContent.includes('不同副檔名')");assert p.locator('#current option').count()==1;print('PASS: conflicting file-extension identity rejected')
-    p.screenshot(path=str(root/'release/alpha10-preview.png'),full_page=True);p.set_viewport_size({'width':384,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors;print('PASS: mobile width; no page exceptions; IndexedDB not tested');browser.close()
+    p.screenshot(path=str(root/'release/alpha10-preview.png'),full_page=True);resize(p,{'width':384,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors;print('PASS: mobile width; no page exceptions; IndexedDB not tested');browser.close()

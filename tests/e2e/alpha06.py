@@ -1,4 +1,4 @@
-from panes import open_storage
+from panes import open_storage, resize
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import hashlib,json,struct
@@ -30,4 +30,4 @@ with sync_playwright() as pw:
     assert 'M1' in dl.value.path().read_text(encoding='utf-8-sig');print('PASS: actual curve and marker CSV')
     with p.expect_download() as dl:c.get_by_role('button',name='匯出 PNG').click()
     data=dl.value.path().read_bytes();assert data.startswith(b'\x89PNG\r\n\x1a\n');w,h=struct.unpack('>II',data[16:24]);assert w==1800 and h>1000;print('PASS: actual PNG signature and dimensions',w,h)
-    p.screenshot(path=str(root/'release/alpha06-preview.png'),full_page=True);p.set_viewport_size({'width':384,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors;print('PASS: mobile width; no page exceptions. Native crypto substituted only if unavailable; IndexedDB not tested.');b.close()
+    p.screenshot(path=str(root/'release/alpha06-preview.png'),full_page=True);resize(p,{'width':384,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors;print('PASS: mobile width; no page exceptions. Native crypto substituted only if unavailable; IndexedDB not tested.');b.close()

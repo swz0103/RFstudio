@@ -1,5 +1,6 @@
 """Inspector layout and independently selectable raw Sij data."""
 from pathlib import Path
+from panes import resize
 from playwright.sync_api import sync_playwright
 import hashlib,json
 root=Path(__file__).resolve().parents[2]
@@ -20,11 +21,11 @@ with sync_playwright() as pw:
  print('PASS: inspector rejects invalid bounds, valid edit and undo/redo')
  p.evaluate("document.getElementById('plotWorkspace').scrollIntoView({block:'start'})");p.screenshot(path=str(root/'release/alpha19-preview.png'))
  for w in (320,384,600,768,1024,1366):
-  p.set_viewport_size({'width':w,'height':844});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),w
+  resize(p,{'width':w,'height':844});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),w
   canvas=c.locator('.plot-canvas').bounding_box();box=aside.bounding_box()
   # Inspector stacks under the chart on narrow screens and sits beside it on desktop widths.
   if w<=768:assert box['y']>=canvas['y']+canvas['height']-1,w
   if w==1366:assert box['x']>=canvas['x']+canvas['width']-1 and box['y']<canvas['y']+canvas['height'],w
- p.set_viewport_size({'width':384,'height':844});p.evaluate("document.getElementById('plotWorkspace').scrollIntoView({block:'start'})");p.screenshot(path=str(root/'release/alpha19-mobile.png'));aside.scroll_into_view_if_needed();p.screenshot(path=str(root/'release/alpha19-mobile-inspector.png'));assert not errors,errors
+ resize(p,{'width':384,'height':844});p.evaluate("document.getElementById('plotWorkspace').scrollIntoView({block:'start'})");p.screenshot(path=str(root/'release/alpha19-mobile.png'));aside.scroll_into_view_if_needed();p.screenshot(path=str(root/'release/alpha19-mobile-inspector.png'));assert not errors,errors
  print('PASS: six responsive widths, stacked mobile inspector, no uncaught page exceptions')
  b.close()

@@ -1,4 +1,4 @@
-from panes import open_storage
+from panes import open_storage, resize
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import hashlib,json
@@ -31,4 +31,4 @@ with sync_playwright() as pw:
  print('PASS: legend drag commits exactly one undoable step')
  with p.expect_download() as dl:p.click('#saveProject')
  data=dl.value.path().read_bytes();j=json.loads(data);assert j['plots'][0]['settings']['x']['scale']=='log';assert j['plots'][0]['settings']['legendPosition'];assert j['plots'][0]['traces'][1]['axis']=='right';p.set_content(html);open_storage(p);p.locator('#project').set_input_files({'name':'test.rfproject','mimeType':'application/json','buffer':data});p.wait_for_function("document.querySelector('#status').textContent.includes('完整性驗證通過')");assert 'Test point' in p.locator('.plot-card svg').inner_html();assert 'M1' in p.locator('.marker-list').inner_text();print('PASS: project download and restore advanced settings')
- p.screenshot(path=str(root/'release/alpha05-preview.png'),full_page=True);p.set_viewport_size({'width':384,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors;print('PASS: mobile width; no page exceptions. Native crypto substituted only if unavailable; IndexedDB not tested.');b.close()
+ p.screenshot(path=str(root/'release/alpha05-preview.png'),full_page=True);resize(p,{'width':384,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors;print('PASS: mobile width; no page exceptions. Native crypto substituted only if unavailable; IndexedDB not tested.');b.close()

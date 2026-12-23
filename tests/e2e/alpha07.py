@@ -1,4 +1,4 @@
-from panes import open_storage
+from panes import open_storage, resize
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from project_dialog import confirm_project_replacement
@@ -22,4 +22,4 @@ with sync_playwright() as pw:
     with p.expect_download() as dl:c.get_by_role('button',name='匯出曲線 CSV').click()
     text=dl.value.path().read_text(encoding='utf-8-sig');assert '0,4,' in text and '1,6,' in text and '2,8,' in text;print('PASS: reopened derived curve recomputes correct values; actual CSV')
     bad=json.loads(data);bad['plots'][0]['traces'][2]['derivation']['b']['sourceId']='missing';p.locator('#project').set_input_files({'name':'bad.rfproject','mimeType':'application/json','buffer':json.dumps(bad).encode()});p.wait_for_function("document.querySelector('#status').textContent.includes('專案載入失敗')");assert c.get_by_label('曲線名稱',exact=True).count()==3;print('PASS: invalid derived dependency rejected without replacing current project')
-    p.screenshot(path=str(root/'release/alpha07-preview.png'),full_page=True);p.set_viewport_size({'width':384,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors;print('PASS: mobile width; no page exceptions. Native crypto substituted only if unavailable; IndexedDB not tested.');browser.close()
+    p.screenshot(path=str(root/'release/alpha07-preview.png'),full_page=True);resize(p,{'width':384,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors;print('PASS: mobile width; no page exceptions. Native crypto substituted only if unavailable; IndexedDB not tested.');browser.close()

@@ -1,5 +1,5 @@
 """Unified source/plot history, batch atomicity, branch and source capacity UI."""
-from panes import open_storage
+from panes import open_storage, resize
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from project_dialog import confirm_project_replacement
@@ -33,5 +33,5 @@ with sync_playwright() as pw:
     print('PASS: retired reimport, original bytes, history clear releases retained membership, current-only archive, project reset',flush=True)
     p.evaluate("document.getElementById('sourceManager').scrollIntoView({block:'start'})");p.screenshot(path=str(root/'release/alpha28-preview.png'))
     for w in (320,384,600,768,1024,1366):
-        p.set_viewport_size({'width':w,'height':844});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),w
+        resize(p,{'width':w,'height':844});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),w
     assert not errors,errors;print('PASS: six viewport widths and no page exceptions',flush=True);browser.close()

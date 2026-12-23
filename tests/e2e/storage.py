@@ -1,4 +1,4 @@
-from panes import open_storage
+from panes import open_storage, resize
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
@@ -17,5 +17,5 @@ try:
   page.reload();open_storage(page);page.click('#saved');page.wait_for_function("document.querySelector('#savedList').options.length===1");assert page.locator('#savedList').input_value()==hashlib.sha256(raw).hexdigest();page.click('#restore');page.wait_for_function("document.querySelector('#status').textContent.includes('已解析並保存原始檔')");assert '2 點' in page.locator('#info').inner_text();assert page.locator('#chart svg').count()==1
   with page.expect_download() as dl:page.locator('#sourceDetail').get_by_role('button',name='下載原始檔').click()
   assert Path(dl.value.path()).read_bytes()==raw
-  page.screenshot(path=str(root/'release/storage-preview.png'));page.set_viewport_size({'width':384,'height':800});assert page.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors;print('Original-byte SHA256, IndexedDB save, reload, restore, mobile width: PASS; page errors:',errors);b.close()
+  page.screenshot(path=str(root/'release/storage-preview.png'));resize(page,{'width':384,'height':800});assert page.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors;print('Original-byte SHA256, IndexedDB save, reload, restore, mobile width: PASS; page errors:',errors);b.close()
 finally:server.shutdown()

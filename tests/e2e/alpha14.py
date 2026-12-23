@@ -1,4 +1,4 @@
-from panes import open_storage
+from panes import open_storage, resize
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import hashlib,json
@@ -18,4 +18,4 @@ with sync_playwright() as pw:
  template=dl.value.path().read_bytes();assert json.loads(template)['appearance']['fontSize']==15
  c.get_by_label('外觀模板').select_option('standard');c.get_by_role('button',name='載入模板設定').click();assert c.get_by_label('圖表字級').input_value()=='12'
  c.get_by_label('匯入自訂模板').set_input_files({'name':'test.rfstyle.json','mimeType':'application/json','buffer':template});p.wait_for_function("document.querySelector('[aria-label=\"圖表字級\"]').value==='15'");c.get_by_role('button',name='套用外觀').click();assert c.locator('svg').get_attribute('font-size')=='15';print('PASS: exported and imported custom appearance file')
- p.screenshot(path=str(root/'release/alpha14-preview.png'),full_page=True);p.set_viewport_size({'width':384,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors;print('PASS: rejected invalid style, mobile width and no page exceptions');b.close()
+ p.screenshot(path=str(root/'release/alpha14-preview.png'),full_page=True);resize(p,{'width':384,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors;print('PASS: rejected invalid style, mobile width and no page exceptions');b.close()

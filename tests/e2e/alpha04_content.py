@@ -1,4 +1,4 @@
-from panes import open_storage
+from panes import open_storage, resize
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
@@ -37,5 +37,5 @@ try:
   assert p.locator('#overviewOptions select').input_value()=='2' and p.locator('.plot-card').count()==1
   assert p.locator('[data-nav-key="plot:'+k['plotView']+'"]').get_attribute('aria-pressed')=='true'
   print('PASS: committed preview and navigation snapshot roundtrip, uncommitted DOM ignored')
-  p.screenshot(path=str(root/'release/alpha04-preview.png'),full_page=True);p.set_viewport_size({'width':384,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors;print('PASS: mobile width; no browser exceptions; SHA256 bridge used if WebCrypto unavailable; IndexedDB not verified');b.close()
+  p.screenshot(path=str(root/'release/alpha04-preview.png'),full_page=True);resize(p,{'width':384,'height':800});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors;print('PASS: mobile width; no browser exceptions; SHA256 bridge used if WebCrypto unavailable; IndexedDB not verified');b.close()
 finally:server.shutdown()

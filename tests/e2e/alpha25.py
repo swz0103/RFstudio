@@ -1,5 +1,5 @@
 """Smith-axis physical anchors + actual browser bounding boxes, marker IDs, migration and RF appearance."""
-from panes import open_storage
+from panes import open_storage, resize
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from project_dialog import confirm_project_replacement
@@ -54,5 +54,5 @@ with sync_playwright() as pw:
     rows=list(csv.DictReader(io.StringIO(dl.value.path().read_text(encoding='utf-8-sig'))));assert [x['標記'] for x in rows]==['M7','M8'];js=download('#saveProject');bi=download('#saveBinary');load(js);load(bi);assert 'M7' in c.locator('.marker-list').inner_text() and 'M8' in c.locator('.marker-list').inner_text()
     print('PASS: legacy active page, retained marker numbers, add/delete/undo, SVG/list/select/CSV, JSON and binary round trips',flush=True)
     for w in [320,384,600,768,1024,1366]:
-        p.set_viewport_size({'width':w,'height':844});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),w
+        resize(p,{'width':w,'height':844});assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),w
     assert not errors,errors;print('PASS: six viewport widths, no uncaught browser errors; IndexedDB not tested',flush=True);browser.close()
