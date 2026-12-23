@@ -23,8 +23,8 @@ const pass = n => console.log('PASS', n);
   await p.goto(url); await p.locator('#bench').waitFor();
   assert.equal(await p.locator('.b-saved').textContent(), '', 'nothing to save yet');
   assert.ok(await button('匯入量測檔').isVisible());
-  assert.match(await p.locator('.b-screen').textContent(), /沒有資料/);
-  pass('empty desk offers import and an empty instrument screen');
+  assert.deepEqual(await p.locator('.b-card-name').allTextContents(), ['校正板', '分析', '資料表', '方塊圖']);
+  pass('empty desk offers import and a door to every part');
 
   await p.locator('#file').setInputFiles(files);
   await p.locator('#plots .b-canvas > svg').waitFor();
@@ -77,8 +77,17 @@ const pass = n => console.log('PASS', n);
   for (let i = 0; i < 12 && !await button('重做 (Ctrl+Y)').isDisabled(); i++) await button('重做 (Ctrl+Y)').click();
   assert.equal(await lines(), 3); pass('history goes back to a named step and forward again');
 
-  await go('桌面'); assert.ok(await p.locator('.b-screen path').count() >= 3, 'the instrument shows the curves');
-  await button('史密斯圖').click(); await p.locator('.b-tab[aria-pressed=true]').getByText('史密斯圖').waitFor();
+  await go('桌面');
+  for (const [w, h] of [[1920, 1080], [1366, 768], [1280, 720], [1440, 900]]) {
+    await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(250);
+    const [tray, cards] = await p.evaluate(() => ['.b-tray', '.b-cards'].map(q => { const r = document.querySelector(q).getBoundingClientRect(), l = document.querySelector(q).lastElementChild.getBoundingClientRect(); return { left: r.left, right: r.right, bottom: r.bottom, last: l.bottom }; }));
+    assert.ok(tray.right < cards.left && h - tray.bottom < 70 && h - cards.last < 70 && cards.last <= cards.bottom + 1, `desk is filled at ${w}x${h}: ${JSON.stringify({ tray, cards })}`);
+  }
+  assert.ok(await p.locator('.b-desk-face [data-axes] path').count() >= 2 && await p.locator('.b-desk-face [clip-path] path').count() >= 3, 'the current chart is on the desk');
+  assert.match(await p.locator('.b-card', { hasText: '資料表' }).locator('.b-mini').textContent(), /GHz.*dB.*-?\d/);
+  await button('史密斯圖', p.locator('.b-desk')).click(); await p.locator('.b-desk-tabs .b-tab[aria-pressed=true]').getByText('史密斯圖').waitFor();
+  for (const page of ['校正板', '分析', '資料表', '方塊圖']) { await p.locator('.b-card', { hasText: page }).first().click(); assert.equal(await p.locator('.b-nav [aria-current]').textContent(), page); await go('桌面'); }
+  await button('打開圖表').click(); await p.locator('.b-chart .b-tab[aria-pressed=true]').getByText('史密斯圖').waitFor();
   await button('全部').click(); assert.equal(await p.locator('.b-tile').count(), 2);
   await p.locator('.b-tile').first().click(); assert.equal(await p.locator('.b-tile').count(), 0);
   pass('desk opens a Smith chart; overview opens one chart');
@@ -89,12 +98,25 @@ const pass = n => console.log('PASS', n);
   assert.equal(png.subarray(1, 4).toString(), 'PNG'); assert.equal(png.readUInt32BE(16), 2008, '85 mm at 600 dpi');
   const phys = png.indexOf('pHYs'); assert.equal(png.readUInt32BE(phys + 4), Math.round(600 / .0254));
   await p.locator('.b-output select[aria-label="格式"]').selectOption('svg');
+  await p.locator('.b-output select[aria-label="字體"]').selectOption('inter');
   const svg = (await down(() => p.locator('.b-output .b-primary').click())).toString();
   assert.match(svg, /width="85mm"/); assert.match(svg, /@font-face/);
   // 8 pt text on an 85 mm wide figure.
   const size = Number(svg.match(/viewBox="0 0 (\d+)/)[1]), font = Number(svg.match(/font-size="([\d.]+)"/)[1]);
-  assert.ok(Math.abs(font / size * 85 / 25.4 * 72 - 8) < .8, 'text size on paper ' + font / size * 85 / 25.4 * 72);
+  assert.ok(Math.abs(font / size * 85 / 25.4 * 72 - 8) < .1, 'text size on paper ' + font / size * 85 / 25.4 * 72);
+  // Two drawings of one chart must not share a clip area: the browser would use the first, possibly hidden, one.
+  assert.equal(await p.evaluate(() => { const ids = [...document.querySelectorAll('clipPath')].map(c => c.id); return ids.length - new Set(ids).size; }), 0, 'every drawing has its own clip area');
+  // Every setting shows in the preview, and none of them touches the chart itself.
+  const out = p.locator('.b-output'), paper = () => out.locator('.b-paper').innerHTML(), pick = (name, value) => out.locator(`select[aria-label="${name}"]`).selectOption(value);
+  const fill = async (name, value) => { await out.locator(`input[aria-label="${name}"]`).fill(value); await p.keyboard.press('Enter'); };
+  for (const change of [() => button('加格線', out).click(), () => pick('字體', 'times'), () => pick('曲線顏色', 'mono'), () => pick('圖例位置', 'bottom-left'), () => fill('線寬', '1.5'), () => fill('字級', '10'), () => fill('X 軸標題', 'Frequency / GHz'), () => fill('X 軸最大', '12'), () => button('圖名', out).click(), () => button('透明底', out).click()]) {
+    const before = await paper(); await change(); assert.notEqual(await paper(), before, String(change));
+  }
+  assert.match(await paper(), /Frequency \/ GHz/); assert.match(await paper(), /<rect width="\d+" height="\d+" fill="none">/);
+  await fill('X 軸最小', '15'); assert.match(await p.locator('.b-toast').textContent(), /左邊比右邊小/);
   await p.keyboard.press('Escape'); assert.equal(await p.locator('.b-output').count(), 0);
+  assert.ok(!/Frequency \/ GHz|Times New Roman/.test(await p.locator('#plots .b-canvas > svg').evaluate(e => e.outerHTML)), 'the chart keeps its own look');
+  await button('輸出').click(); assert.equal(await out.locator('select[aria-label="字體"]').inputValue(), 'times', 'the look is remembered'); await p.keyboard.press('Escape');
   pass('figures come out at the chosen width, resolution and text size');
 
   await p.keyboard.press('Control+k'); await p.keyboard.type('穩定'); await p.keyboard.press('Enter');

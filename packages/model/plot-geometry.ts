@@ -4,7 +4,11 @@ import {validateAspectRatio} from './plot-view';
  * custom ratio describes the entire SVG, including the bottom legend.
  * `compact` is display-only and exports never use it: `true` is the narrow phone layout, a size fills
  * that many CSS pixels exactly (a plot with a custom ratio keeps its published shape). */
-export interface DisplaySize {readonly width:number;readonly height:number}
+export interface DisplaySize {readonly width:number;readonly height:number;
+ /** Figure for a page: margins just large enough for the text, and optionally so many legend rows above the frame. */
+ readonly tight?:boolean;readonly above?:number;
+ /** Width kept free beside a round chart for its legend; negative keeps it free on the right. */
+ readonly beside?:number}
 export type ChartDisplay=boolean|DisplaySize;
 export function chartGeometry(p:Pick<Plot,'settings'|'aspectRatio'>,visibleCount:number,dual:boolean,display:ChartDisplay=false){
   validateAspectRatio(p.aspectRatio);
@@ -36,6 +40,10 @@ function filledGeometry(p:Pick<Plot,'settings'>,visibleCount:number,dual:boolean
   const style=cfg.legendStyle??{background:'#ffffff',opacity:.94,border:true,columns:0},most=Math.max(1,Math.floor((w-20)/175));
   const cols=Math.min(most,style.columns||(cfg.legend==='bottom'?most:Math.max(1,Math.ceil(visibleCount*20/Math.max(60,H-140)))),Math.max(1,visibleCount));
   const lw=Math.min(w,cols*175+10),lh=Math.ceil(visibleCount/cols)*20+10,h=cfg.legend==='bottom'&&visibleCount?H-lh:H;
+  if(size.tight&&!open){
+    const above=size.above??0,title=cfg.appearance?.title?30:0,rf=cfg.rfAppearance?.title?24:0,beside=Math.abs(size.beside??0),radius=Math.max(60,Math.min((w-beside)/2-12,h/2-12-rf/2));
+    return {legendY:h-6,head:0,layout:{width:w,height:h,left:62,right:dual?62:18,top:12+title+(above?above*20+10:0),bottom:48},H,cols,lw,lh,style,cx:Math.min(w-12-radius,Math.max(12+radius,w/2+(size.beside??0)/2)),cy:h/2+rf/2,radius};
+  }
   const small=w<560,side=small?52:70,head=open?legendHead(cfg,visibleCount,w-side-(dual?side:34),dual):0;
   return {legendY:h-6,head,layout:{width:w,height:h,left:side,right:dual?side:open?34:24,top:(open&&cfg.appearance?.title?76:small?42:52)+head*20,bottom:58},H,cols,lw,lh,style,cx:w/2,cy:h/2,radius:Math.max(60,Math.min(w/2-(small?16:56),h/2-(small?16:34)))};
 }

@@ -9,7 +9,7 @@ export interface Appearance {
  /** Font for text the user writes: title, axis titles, notes and legend names. Absent = same as `font`. */
  textFont?:ChartFont;
  frame?:boolean;tickDirection?:TickDirection;minorTicks?:number;titleBold?:boolean;
- /** Open layout: baseline and horizontal grid only, axis titles at the corners, legend in a row above the plot. */
+ /** Open layout: left and bottom axes with a horizontal grid, axis titles at the corners, legend in a row above the plot. */
  open?:boolean;
 }
 export type ChartFont='sans'|'serif'|'mono'|FontFamily;
@@ -25,7 +25,7 @@ const presets:Record<AppearancePreset,Appearance>={
  paper:{background:'#ffffff',textColor:'#222222',gridColor:'#dddddd',axisColor:'#444444',font:'serif',fontSize:12,grid:true,title:true},
  presentation:{background:'#f7fafc',textColor:'#24384c',gridColor:'#c7d5e0',axisColor:'#315d89',font:'sans',fontSize:15,grid:true,title:true},
  origin:{background:'#ffffff',textColor:'#000000',gridColor:'#d9d9d9',axisColor:'#000000',font:'sans',fontSize:14,grid:false,title:true,frame:true,tickDirection:'in',minorTicks:1,titleBold:true},
- bench:{background:'#ffffff',textColor:'#4d5862',gridColor:'#e6eaed',axisColor:'#9aa3ac',font:'inter',fontSize:13,grid:true,title:false,open:true},
+ bench:{background:'#ffffff',textColor:'#4d5862',gridColor:'#e6eaed',axisColor:'#59636d',font:'inter',fontSize:13,grid:true,title:false,open:true},
 };
 /** True when the appearance asks for publication (scientific) axes rather than the classic renderer. */
 export function scientificAxes(a:Appearance|undefined):boolean{return !!a&&(a.frame!==undefined||a.tickDirection!==undefined||a.minorTicks!==undefined||a.titleBold!==undefined||a.open!==undefined)}

@@ -70,7 +70,7 @@ export class ChartPage {
   const f=document.createDocumentFragment(),plots=this.host.plots(),box=this.display;if(!plots.length||!box)return f;
   let best={n:1,score:0};for(let n=1;n<=Math.min(4,plots.length);n++){const w=box.width/n,h=box.height/Math.ceil(plots.length/n),score=Math.min(w/1.6,h);if(score>best.score)best={n,score}}
   const rows=Math.ceil(plots.length/best.n),size={width:Math.floor(box.width/best.n),height:Math.max(230,Math.floor(box.height/rows)-30)},grid=el('div','b-overview');grid.style.setProperty('--n',String(best.n));
-  for(const p of plots){const t=act('',()=>this.host.openPlot(p.id),'b-tile','打開 '+p.title),d=el('div','b-tile-chart');d.innerHTML=renderPlot(p,this.host.curves(p),false,size);t.append(el('span','b-tile-name',p.title),d);grid.append(t)}
+  for(const p of plots){const t=act('',()=>this.host.openPlot(p.id),'b-tile','打開 '+p.title),d=el('div','b-tile-chart');d.innerHTML=renderPlot({...p,id:p.id+'-tile'},this.host.curves(p),false,size);t.append(el('span','b-tile-name',p.title),d);grid.append(t)}
   f.append(grid);return f;
  }
  private empty():HTMLElement|null{

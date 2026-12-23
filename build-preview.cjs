@@ -2,7 +2,7 @@ const fs=require('node:fs'),path=require('node:path');const root=__dirname;const
 // The product: same program, workbench interface. The classic file above stays for the regression suites.
 const asset=(name,type)=>'data:'+type+';base64,'+fs.readFileSync(path.join(root,'apps/web/bench/assets',name)).toString('base64');
 const face="@font-face{font-family:Inter;font-weight:100 900;src:url("+asset('inter-latin.woff2','font/woff2')+") format('woff2')}";
-const benchCss=fs.readFileSync(path.join(root,'apps/web/bench/bench.css'),'utf8').replace('__DESK__',()=>asset('desk.webp','image/webp'));
+const benchCss=fs.readFileSync(path.join(root,'apps/web/bench/bench.css'),'utf8').replace('__BOARDS__',()=>asset('boards.webp','image/webp'));
 const product=html.replace('<html ','<html data-shell="bench" ').replace('</style>',()=>'</style><style id="interFace">'+face+'</style><style>'+benchCss+'</style>');
 if(!product.includes('data-shell="bench"')||!product.includes('id="interFace"'))throw Error('Workbench template markers missing');
 fs.writeFileSync(path.join(path.dirname(classic),'RF_Studio.html'),product);
