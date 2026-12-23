@@ -30,10 +30,17 @@ async function main(){
   const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#trlCsv').click()]);const csv=(await readFile(await download.path())).toString('utf8');const rows=csv.trim().split(/\r?\n/);assert.equal(rows.length,4);assert.match(rows[1],/"ok"/);assert.match(rows[2],/"invalid"/);assert.match(rows[3],/"ok"/);assert.match(csv,/natural-line-reference-uncharacterized/);
   await select('#trlBatchSources','dut2.s2p');await page.locator('#trlAttest').check();await page.locator('#trlBatchRun').click();
   await page.waitForFunction(()=>document.querySelector('#trlStatus').textContent.includes('批次 TRL 完成')&&!document.querySelector('main > .bar').inert);
-  assert.equal(await page.locator('#trlBatchResults tbody tr').count(),2);
-  for(let i=0;i<2;i++){assert.match(await page.locator('#trlBatchResults tbody tr').nth(i).textContent(),/2 \/ 3/);const [d]=await Promise.all([page.waitForEvent('download'),page.locator('#trlBatchCsv'+i).click()]);const content=(await readFile(await d.path())).toString('utf8');assert.equal(content.trim().split(/\r?\n/).length,4);assert.match(content,/natural-line-reference-uncharacterized/);}
-  await page.locator('#trlBatchPlot1').click();assert.equal(await page.locator('#trlPlot svg').count(),1);assert.equal(await page.locator('#trlS2p').isDisabled(),true);
-  await page.locator('#trlLineM').fill('21');assert.equal(await page.locator('#trlCsv').isDisabled(),true);assert.equal(await page.locator('#trlPlot svg').count(),0);assert.equal(await page.locator('#trlBatchResults tbody tr').count(),0);
+  assert.equal(await page.locator('#trlBatchResults > section > div:nth-child(2) > section').count(),2);
+  for(let i=0;i<2;i++){await page.getByRole('group',{name:'選擇待測件'}).getByRole('button',{name:'DUT '+(i+1),exact:true}).click();assert.equal(await page.locator('#trlBatchResults > section > div:nth-child(2) > section:visible').count(),1);assert.match(await page.locator('#trlBatchResults > section > div:nth-child(2) > section').nth(i).textContent(),/2 \/ 3/);const [d]=await Promise.all([page.waitForEvent('download'),page.locator('#trlBatchCsv'+i).click()]);const content=(await readFile(await d.path())).toString('utf8');assert.equal(content.trim().split(/\r?\n/).length,4);assert.match(content,/natural-line-reference-uncharacterized/);}
+  await page.locator('#trlBatchVerify').click();assert.equal(await page.locator('#trlBatchDetails svg').count(),0);
+  // UI state regression only: an explicit failed review must survive inspection.
+  const reviewBefore=await page.locator('#trlBatchResults').innerText();
+  await page.locator('#trlBatchPlot1').click();
+  assert.equal(await page.locator('#trlBatchResults').innerText(),reviewBefore);
+  await page.locator('#trlVerifyTolerance').fill('0.01');
+  assert.notEqual(await page.locator('#trlBatchResults').innerText(),reviewBefore);
+  assert.equal(await page.locator('#trlPlot svg').count(),1);assert.equal(await page.locator('#trlS2p').isDisabled(),true);
+  await page.locator('#trlLineM').fill('21');assert.equal(await page.locator('#trlCsv').isDisabled(),true);assert.equal(await page.locator('#trlPlot svg').count(),0);assert.equal(await page.locator('#trlBatchResults > section > div:nth-child(2) > section').count(),0);
   // UI-only checks; not measurement accuracy acceptance.
   for(const id of ['mtrlLength0','mtrlOffset','mtrlReflect','mtrlPlane','mtrlSwitch']) assert.equal(await page.locator('#'+id).inputValue(),'');
   const steps=page.locator('[aria-label="多線 TRL 操作步驟"] button');

@@ -81,14 +81,39 @@ export function formRows(root:HTMLElement){
     row.replaceChildren(...out);
   }
 }
+/** Committing a field with Tab or Enter redraws the pane and would drop the keyboard focus.
+ * The browser has already let go of the field when its change arrives, so note the place at key press. */
+let place:{plot?:string;at:number}|null=null;
+const stops=(inspector:HTMLElement)=>Array.from(inspector.querySelectorAll<HTMLElement>('input,select,button,textarea,summary,a[href]')).filter(e=>e.offsetParent&&!e.matches(':disabled')&&e.tabIndex>=0);
+addEventListener('keydown',e=>{
+  place=null;const field=e.target,pane=field instanceof HTMLElement&&field.matches('input,select')?field.closest<HTMLElement>('.plot-inspector'):null;
+  if(!pane||(e.key!=='Tab'&&e.key!=='Enter'))return;
+  place={plot:pane.dataset.plot,at:stops(pane).indexOf(field as HTMLElement)+(e.key==='Enter'?0:e.shiftKey?-1:1)};
+  // Only a redraw caused by this very key press may use it.
+  setTimeout(()=>{place=null});
+},true);
+function keepFocus(root:HTMLElement){
+  if(!place)return;const {plot,at}=place;
+  setTimeout(()=>{
+    if(document.activeElement&&document.activeElement!==document.body)return;
+    const now=Array.from(root.querySelectorAll<HTMLElement>('.plot-inspector')).find(i=>i.dataset.plot===plot),next=now&&stops(now)[at];if(!now||!next)return;
+    next.focus({preventScroll:true});
+    const r=next.getBoundingClientRect(),pane=now.getBoundingClientRect();
+    if(r.top<pane.top+headerHeight(now)||r.bottom>pane.bottom)next.scrollIntoView({block:'nearest'});
+  });
+}
 /** Before a render: scroll events arrive a frame late, so read the current positions directly. */
 export function rememberInspectors(root:HTMLElement){
+  keepFocus(root);
   for(const inspector of Array.from(root.querySelectorAll<HTMLElement>('.plot-inspector')))if(inspector.dataset.plot&&inspector.clientHeight)scrollByPlot.set(inspector.dataset.plot,inspector.scrollTop);
 }
 /** After a render: lay out rows and put each format pane back where the user left it. */
 export function restoreInspectors(root:HTMLElement){
   for(const inspector of Array.from(root.querySelectorAll<HTMLElement>('.plot-inspector'))){
-    formRows(inspector);accordion(inspector);const plot=inspector.dataset.plot??'',kept=openByTab.get(plot),group=kept?firstGroup(inspector,kept):null;if(group)group.open=true;
+    formRows(inspector);accordion(inspector);
+    // Fields that receive the focus must not end up underneath the pane's fixed title and tabs.
+    inspector.style.scrollPaddingTop=headerHeight(inspector)+8+'px';
+    const plot=inspector.dataset.plot??'',kept=openByTab.get(plot),group=kept?firstGroup(inspector,kept):null;if(group)group.open=true;
     inspector.addEventListener('click',e=>{if((e.target as Element).closest('summary'))openByTab.delete(plot)});const top=scrollByPlot.get(inspector.dataset.plot??'');
     if(top!==undefined)inspector.scrollTop=top;spy(inspector);
   }

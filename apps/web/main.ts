@@ -11,7 +11,7 @@ import {fitLinearWorksheet} from '../../packages/app/worksheet-linear-fit';
 import {combineWorksheetCurves,deriveWorksheet,worksheetCsv} from '../../packages/app/worksheet-formula';
 import {StyleLibrary} from '../../packages/model/style-library';
 import {markerOperations} from './marker-controls';
-import {renderPlotCards,type PlotRenderActions} from './plot-workspace-renderer';
+import {COMPACT_CHART,renderPlotCards,type PlotRenderActions} from './plot-workspace-renderer';
 import {preparePlotLoad} from '../../packages/app/prepare-plot-load';
 import {stageSourceReplacement} from '../../packages/app/replace-source';
 import {SourceManager} from './source-manager';
@@ -545,6 +545,8 @@ addEventListener('keydown',e=>{
 });
 
 initRfVisio();initStartPanel(hasWorkspace);initWorkspaceShell();
+// Rotating a phone switches the chart layout; leave a field that is being typed in alone.
+matchMedia(COMPACT_CHART).addEventListener('change',()=>{if(!transaction.busy&&!document.activeElement?.matches('#plots input,#plots textarea'))renderPlots()});
 initTheme();initRibbon(document.querySelector('.brand .version')?.textContent??'');initContextMenu();initInspectorResize();
 decorate({file:'import',demo:'demo',openFile:'open',saveFile:'save',saveFileAs:'saveAs',undoPlot:'undo',redoPlot:'redo',addPlot:'chart',export:'export',batchExport:'zip'});
 {const src=$('workspaceSaveState'),dst=$('statusSave');const mirror=()=>{dst.textContent=src.textContent??''};new MutationObserver(mirror).observe(src,{childList:true,characterData:true,subtree:true});mirror()}

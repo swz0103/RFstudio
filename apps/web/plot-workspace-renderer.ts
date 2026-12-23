@@ -44,6 +44,7 @@ export interface PlotRenderActions extends PlotControlActions {
 /** Render detached snapshots. All engineering edits go through validated commands. */
 const selectedCurves=new Map<string,string>();
 const subhead=(text:string)=>{const h=document.createElement('p');h.className='insp-sub';h.textContent=text;return h};
+export const COMPACT_CHART='(max-width:600px)';
 export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActions): DocumentFragment {
     const { plots, sources, plotView, overviewColumns, styleLibrary } = model;
     const { resolvePlot, lookupParsedSource, option, btn, operationPanel } = actions;
@@ -90,12 +91,17 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
         card.dataset.plotId = p.id;
         const curves = resolvePlot(p);
         const chart = document.createElement('div');
-        chart.innerHTML = renderPlot(p, curves, true);
+        // Phones get a narrower drawing so its text stays readable. Display only: exports, custom
+        // ratios, insets and round RF charts keep the published geometry.
+        const shown = curves.filter(c => !c.hidden).length, legendAt = (p.settings ?? defaults()).legend;
+        const compact = matchMedia(COMPACT_CHART).matches && p.kind === 'xy' && p.aspectRatio === undefined && !p.inset && !p.insets?.length
+            && shown > 0 && (legendAt === 'bottom' || legendAt === 'none' || shown <= 4);
+        chart.innerHTML = renderPlot(p, curves, true, compact);
         layout.chart.append(chart);
         // Data reader and double-click targets; clicks on an axis label or a curve keep the handlers below.
-        attachOriginInteraction(chart,p,curves,target=>{const live=Array.from(document.querySelectorAll<HTMLElement>('.plot-card')).find(c=>c.dataset.plotId===p.id);if(live)openFormatTarget(live,p.id,target);});
+        attachOriginInteraction(chart,p,curves,target=>{const live=Array.from(document.querySelectorAll<HTMLElement>('.plot-card')).find(c=>c.dataset.plotId===p.id);if(live)openFormatTarget(live,p.id,target);},compact);
         attachLegend(chart, p, edit, () => actions.available());
-        const vp = viewportControls(chart, p, curves, cfg => { edit({ settings: cfg }); }, e => { actions.report(String(e)); });
+        const vp = viewportControls(chart, p, curves, cfg => { edit({ settings: cfg }); }, e => { actions.report(String(e)); }, compact);
         if (vp)
             layout.chart.append(vp);
         const axisPanel=settingsPanel(p, next => { if (edit({ settings: next }))
@@ -140,7 +146,7 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
         const aspect = aspectControls(p.aspectRatio, next => { if (edit({ aspectRatio: next }))
             actions.report('已套用圖表長寬比'); }, e => { actions.report(String(e)); });
         const tiles = tileControls(p.tile, next => { edit({ tile: next }); }, e => { actions.report(String(e)); });
-        layout.section('版面配置', subhead('圖表長寬比'), aspect, subhead('總覽圖表配置'), tiles);
+        layout.section('版面配置', subhead('圖表長寬比'), aspect, ...(plots.length > 1 || p.tile ? [subhead('總覽圖表配置'), tiles] : []));
         if(p.kind==='xy'&&curves.some(c=>!c.hidden)){
             const xSignature=(cs:Curve[])=>{const visible=cs.filter(c=>!c.hidden);const names=new Set(visible.map(c=>c.xLabel));return visible.length&&names.size===1&&visible[0].xLabel?visible[0].xLabel:undefined;};
             const unit=xSignature(curves);
@@ -180,7 +186,7 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
             for(const g of Array.from(chart.querySelectorAll<SVGGElement>('[data-plot-curve]'))){const active=index>=0&&visible[Number(g.dataset.plotCurve)]?.id===id;g.setAttribute('data-selected',String(active));g.style.opacity=index>=0&&!active?'0.45':'1';}
         };
         selector.onchange=()=>selectTrace(selector.value);
-        layout.section('曲線設定',selector,traceList);
+        if(p.traces.length)layout.section('曲線設定',selector,traceList);
         const candidates=plots.filter(q=>q.id!==p.id&&q.kind===p.kind);
         if(candidates.length&&p.traces.length){
             const tools=document.createElement('div');tools.className='plot-controls';
