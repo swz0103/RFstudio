@@ -1,11 +1,11 @@
 name: RF Studio feature validation
 on:
   pull_request:
-    branches: [refactor/scientific-plotting]
+    branches: [main]
   push:
     branches:
       - 'feature/rfstudio-*'
-      - refactor/scientific-plotting
+      - main
   workflow_dispatch:
 permissions:
   contents: read

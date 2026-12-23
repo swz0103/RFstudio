@@ -1,14 +1,14 @@
 name: Public measured SOLT batch browser
 on:
   push:
-    branches: ['feature/rfstudio-a-*','refactor/scientific-plotting']
+    branches: ['feature/rfstudio-a-*','main']
     paths:
       - 'apps/web/solt-calibration.ts'
       - 'packages/calibration/**'
       - 'tests/reference/public-coax-batch-reference.py'
       - '.github/workflows/public-solt-batch-browser.yml'
   pull_request:
-    branches: ['refactor/scientific-plotting']
+    branches: ['main']
     paths:
       - 'apps/web/solt-calibration.ts'
       - 'packages/calibration/**'

@@ -1,7 +1,7 @@
 # RF Studio R2 — 統一產品與工程規格
 
 **文件狀態：現行工程規格 1.92（工程交付與正式計量資格分離）**  
-**基準：** `swz0103/RFstudio` / `refactor/scientific-plotting`  
+**基準：** `swz0103/RFstudio` / `main`  
 **本次現況審查基準：** `db03ee68991a94fd32b28672fea617729b39b732`  
 **基準版本：** `0.50.0-alpha.30`  
 **審查日期：** 2026-12-13

@@ -1,9 +1,9 @@
 name: Public measured calibration comparison
 on:
   push:
-    branches: [feature/rfstudio-a-calibration, refactor/scientific-plotting]
+    branches: [main]
   pull_request:
-    branches: [refactor/scientific-plotting]
+    branches: [main]
     paths:
       - 'packages/calibration/**'
       - 'packages/parsers/**'

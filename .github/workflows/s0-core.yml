@@ -2,7 +2,7 @@ name: RF Studio S0 core verification
 on:
   push:
     branches:
-      - refactor/scientific-plotting
+      - main
     paths-ignore:
       - 'README.md'
       - 'docs/**'
@@ -75,6 +75,9 @@ jobs:
           # Cal Kit CSV intermediate revision has a verified strict TS type error.
           # Compare the entire repaired slice against its last buildable parent.
           if [ "$BASE" = ed184c4eb08a2373f93c97a40b03075392dee816 ] || [ "$BASE" = 3ac19415f138875e2aa9ee133cde2a74b5da6867 ]; then BASE=6bb03efa96e9dfc4c488e22a7c8bfdbc30d19b5e; fi
+          # main took over from refactor/scientific-plotting in one merge; its previous commit is the
+          # Alpha 0.30 import. Compare that merge against the last revision of the former trunk.
+          if [ "$BASE" = 008b10d173a5c4f822aac70b0db510dc347c0fa2 ]; then BASE=f3c23dcc60ccb68bd413820903a2c98cfcc6bebe; fi
           git worktree add --detach "$RUNNER_TEMP/rfstudio-perf-parent" "$BASE"
           (cd "$RUNNER_TEMP/rfstudio-perf-parent" && npm ci && npm run build)
           RF_PERF_BASELINE_SHA="$BASE" RF_PERF_BASELINE_BUILD="$RUNNER_TEMP/rfstudio-perf-parent/build" node tests/benchmark/benchmark-regression.cjs
@@ -287,7 +290,7 @@ jobs:
           test -n "$CF_PROJECT"
           test -n "$CF_ACCOUNT"
           test -n "$CF_TOKEN"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/refactor/scientific-plotting" --jq .commit.sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
           # Pages production label is independent of the Git source branch.
           project=$(curl --silent --show-error --fail --max-time 30 \
             -H "Authorization: Bearer $CF_TOKEN" \
