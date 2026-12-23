@@ -4,7 +4,7 @@ import hashlib,sys,urllib.request,tempfile
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(root/'tests'))
+sys.path.insert(0,str(root/'tests/reference'))
 from reference_indirect_switch_terms import BASE,FILES
 out=root/'release/studio-interface'
 out.mkdir(exist_ok=True)

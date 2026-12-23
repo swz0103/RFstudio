@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory() as tmp:
     n=[rf.Network(p) for p in paths]
     cal=rf.OnePort(ideals=n[:3],measured=n[3:6]);cal.run()
     expected=cal.apply_cal(n[6]).s[:,0,0]
-    rows=json.loads(subprocess.check_output(["node",str(ROOT/"tests/reference_one_port_cli.cjs"),*paths[:7]],cwd=ROOT))
+    rows=json.loads(subprocess.check_output(["node",str(ROOT/"tests/reference/reference_one_port_cli.cjs"),*paths[:7]],cwd=ROOT))
     assert len(rows)==len(expected) and all(r["status"]=="ok" for r in rows),[r for r in rows if r["status"]!="ok"][:3]
     assert np.array_equal([r["frequencyHz"] for r in rows],n[6].f)
     actual=np.array([c(r["corrected"]) for r in rows])
@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory() as tmp:
         values=np.array([c(r["solution"]["terms"][key]) for r in rows]);target=cal.coefs[ref]
         np.testing.assert_allclose(values,target,rtol=1e-8,atol=1e-10)
         terms[key]=float(np.max(np.abs(values-target)))
-    sys.path.insert(0,str(ROOT/'tests'))
+    sys.path.insert(0,str(ROOT/'tests/reference'))
     from calibration_wave_reference import mobius_solve,mobius_correct
     from calibration_libvna_reference import solve_one
     wave_terms=[mobius_solve(np.array([v.s[i,0,0] for v in n[:3]]),np.array([v.s[i,0,0] for v in n[3:6]])) for i in range(len(rows))]

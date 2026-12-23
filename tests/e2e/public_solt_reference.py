@@ -41,14 +41,14 @@ with tempfile.TemporaryDirectory() as tmp:
     for i,net in enumerate(fixtures):
         path=Path(tmp)/('test-composite-'+str(i)+'.s2p')
         net.write_touchstone(str(path));fixture_paths.append(str(path));fixture_hashes.append(hashlib.sha256(path.read_bytes()).hexdigest())
-    rows=json.loads(subprocess.check_output(['node',str(ROOT/'tests/public_solt_cli.cjs'),*fixture_paths],cwd=ROOT))
+    rows=json.loads(subprocess.check_output(['node',str(ROOT/'tests/reference/public_solt_cli.cjs'),*fixture_paths],cwd=ROOT))
     assert len(rows)==len(expected.f) and all(q['status']=='ok' for q in rows),[q for q in rows if q['status']!='ok'][:3]
     assert np.array_equal([q['frequencyHz'] for q in rows],expected.f)
     actual=np.array([[[complex(v['re'],v['im']) for v in row] for row in q['corrected']] for q in rows])
     np.testing.assert_allclose(actual,expected.s,rtol=1e-8,atol=1e-10)
     # Independent incident/reflected wave and SVD solver on the raw forward path.
     import sys
-    sys.path.insert(0,str(ROOT/'tests'))
+    sys.path.insert(0,str(ROOT/'tests/reference'))
     from calibration_wave_reference import mobius_solve,wave_fit_thru,wave_correct
     mirror=lambda m:np.array([[m[0,0],m[1,0]],[m[1,0],m[0,0]]])
     thru=np.array([[0,1],[1,0]],complex)

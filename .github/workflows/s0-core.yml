@@ -53,9 +53,9 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/rf-reference"
           "$RUNNER_TEMP/rf-reference/bin/python" -m pip install numpy==2.3.5
-          "$RUNNER_TEMP/rf-reference/bin/python" tests/reference_network_matrix.py
-          "$RUNNER_TEMP/rf-reference/bin/python" tests/reference_two_port.py
-          "$RUNNER_TEMP/rf-reference/bin/python" tests/reference_line_characterization.py
+          "$RUNNER_TEMP/rf-reference/bin/python" tests/reference/reference_network_matrix.py
+          "$RUNNER_TEMP/rf-reference/bin/python" tests/reference/reference_two_port.py
+          "$RUNNER_TEMP/rf-reference/bin/python" tests/reference/reference_line_characterization.py
       - name: Same-runner per-feature performance comparison against parent
         run: |
           BASE=$(git rev-parse HEAD^)
@@ -77,7 +77,7 @@ jobs:
           if [ "$BASE" = ed184c4eb08a2373f93c97a40b03075392dee816 ] || [ "$BASE" = 3ac19415f138875e2aa9ee133cde2a74b5da6867 ]; then BASE=6bb03efa96e9dfc4c488e22a7c8bfdbc30d19b5e; fi
           git worktree add --detach "$RUNNER_TEMP/rfstudio-perf-parent" "$BASE"
           (cd "$RUNNER_TEMP/rfstudio-perf-parent" && npm ci && npm run build)
-          RF_PERF_BASELINE_SHA="$BASE" RF_PERF_BASELINE_BUILD="$RUNNER_TEMP/rfstudio-perf-parent/build" node tests/benchmark-regression.cjs
+          RF_PERF_BASELINE_SHA="$BASE" RF_PERF_BASELINE_BUILD="$RUNNER_TEMP/rfstudio-perf-parent/build" node tests/benchmark/benchmark-regression.cjs
       - name: Deliver performance comparison evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -101,7 +101,7 @@ jobs:
       - name: Compare isolated parser performance and exact matrices
         run: |
           test "$(git -C "$RUNNER_TEMP/rfstudio-alpha30" rev-parse HEAD:packages/parsers/touchstone.ts)" = '3e5af1aff413ea27b7ff73f5b988ed49b0917591'
-          RF_BASELINE_PARSER="$RUNNER_TEMP/rfstudio-alpha30/build/packages/parsers/touchstone.js" node tests/benchmark-parser.cjs
+          RF_BASELINE_PARSER="$RUNNER_TEMP/rfstudio-alpha30/build/packages/parsers/touchstone.js" node tests/benchmark/benchmark-parser.cjs
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -156,46 +156,46 @@ jobs:
           python -m pip install --only-binary=:all: --no-deps libvna==0.2.5
       - name: Validate actual public RF measurements against scikit-rf
         run: |
-          python tests/reference_public_wave_matrices.py
-          python tests/reference_stepped_impedance_models.py
-          python tests/reference_indirect_switch_terms.py
-          python tests/reference_twelve_term.py
-          python tests/reference_public_trl.py
-          python tests/reference_tug_heldout.py
-          python tests/reference_tug_cascade.py
-          python tests/reference_kit_joint_fit.py
-          python tests/reference_nist_2970_mtrl.py "$RUNNER_TEMP/nist-2970" release/public-solt/nist-2970 --download
-          python tests/reference_tier2_triplets.py
-          python tests/reference_coax_raw.py
-          python tests/reference_public_pcb.py
-          python tests/reference_two_port_operations.py
-          python tests/reference_offset_search.py
-          python tests/reference_cpw_thru.py
-          python tests/reference_mature_calibration.py
-          python tests/reference_kit_fit.py
-          python tests/reference_kit_broadband.py
-          python tests/reference_nist_calnet.py
-          python tests/reference_measured_active_analysis.py
-          python tests/reference_measured_equal_fixture.py
-          python tests/reference_measured_four_port.py
-          python tests/reference_vendor_s4p.py
-          python tests/reference_measured_time_domain.py
+          python tests/reference/reference_public_wave_matrices.py
+          python tests/reference/reference_stepped_impedance_models.py
+          python tests/reference/reference_indirect_switch_terms.py
+          python tests/reference/reference_twelve_term.py
+          python tests/reference/reference_public_trl.py
+          python tests/reference/reference_tug_heldout.py
+          python tests/reference/reference_tug_cascade.py
+          python tests/reference/reference_kit_joint_fit.py
+          python tests/reference/reference_nist_2970_mtrl.py "$RUNNER_TEMP/nist-2970" release/public-solt/nist-2970 --download
+          python tests/reference/reference_tier2_triplets.py
+          python tests/reference/reference_coax_raw.py
+          python tests/reference/reference_public_pcb.py
+          python tests/reference/reference_two_port_operations.py
+          python tests/reference/reference_offset_search.py
+          python tests/reference/reference_cpw_thru.py
+          python tests/reference/reference_mature_calibration.py
+          python tests/reference/reference_kit_fit.py
+          python tests/reference/reference_kit_broadband.py
+          python tests/reference/reference_nist_calnet.py
+          python tests/reference/reference_measured_active_analysis.py
+          python tests/reference/reference_measured_equal_fixture.py
+          python tests/reference/reference_measured_four_port.py
+          python tests/reference/reference_vendor_s4p.py
+          python tests/reference/reference_measured_time_domain.py
           python tests/e2e/public_rf_reference.py
           python tests/e2e/public_plot_reference.py
           python tests/e2e/public_one_port_reference.py
           python tests/e2e/public_solt_reference.py
       - name: Verify algorithm evidence inventory coverage
         if: always()
-        run: python tests/validate_algorithm_inventory.py
+        run: python tests/reference/validate_algorithm_inventory.py
       - name: Verify published multiline evidence completeness and wave equivalence
         if: always()
-        run: python tests/validate_multiline_evidence.py
+        run: python tests/reference/validate_multiline_evidence.py
       - name: Validate experimental Cal Kit refinement on measured holdouts
         if: ${{ !cancelled() && steps.calibration-deps.outcome == 'success' }}
-        run: RF_KIT_REFINEMENT=1 python tests/reference_kit_broadband.py
+        run: RF_KIT_REFINEMENT=1 python tests/reference/reference_kit_broadband.py
       - name: Record actual measurement qualification separately from regression
         if: always()
-        run: python tests/calibration_qualification.py --commit "$GITHUB_SHA"
+        run: python tests/reference/calibration_qualification.py --commit "$GITHUB_SHA"
       - name: Deliver public SOLT calibration evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -230,7 +230,7 @@ jobs:
         with:
           name: RF-Studio-Public-SOLT-${{ github.sha }}
           path: qualification
-      - run: python3 tests/calibration_qualification.py --directory qualification --commit "$GITHUB_SHA" --require-qualified
+      - run: python3 tests/reference/calibration_qualification.py --directory qualification --commit "$GITHUB_SHA" --require-qualified
 
   web-package:
     needs: [core, browser]
