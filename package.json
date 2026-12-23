@@ -5,10 +5,10 @@
   "scripts": {
     "preview:live": "node preview-live.cjs",
     "build": "node -e \"require('node:fs').rmSync('build',{recursive:true,force:true})\" && tsc && node build-preview.cjs",
-    "test": "npm run build && node --test tests/*.test.cjs",
+    "test": "npm run build && node --test tests/unit/*.test.cjs",
     "test:e2e": "python tests/e2e/run_regression.py",
-    "benchmark": "node --expose-gc tests/benchmark.cjs",
-    "benchmark:workspace": "node --expose-gc tests/benchmark-workspace.cjs"
+    "benchmark": "node --expose-gc tests/benchmark/benchmark.cjs",
+    "benchmark:workspace": "node --expose-gc tests/benchmark/benchmark-workspace.cjs"
   },
   "devDependencies": {
     "typescript": "5.8.3"

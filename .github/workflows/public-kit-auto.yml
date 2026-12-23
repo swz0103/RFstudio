@@ -2,9 +2,9 @@ name: Public Cal Kit automatic holdout
 on:
   push:
     branches: ['feature/rfstudio-a-*']
-    paths: ['packages/calibration/**','tests/reference_kit_broadband.py','tests/reference_kit_batch_browser.py','.github/workflows/public-kit-auto.yml']
+    paths: ['packages/calibration/**','tests/reference/reference_kit_broadband.py','tests/reference/reference_kit_batch_browser.py','.github/workflows/public-kit-auto.yml']
   pull_request:
-    paths: ['packages/calibration/**','tests/reference_kit_broadband.py','tests/reference_kit_batch_browser.py','.github/workflows/public-kit-auto.yml']
+    paths: ['packages/calibration/**','tests/reference/reference_kit_broadband.py','tests/reference/reference_kit_batch_browser.py','.github/workflows/public-kit-auto.yml']
 jobs:
   public-kit-auto:
     runs-on: ubuntu-24.04
@@ -21,10 +21,10 @@ jobs:
       - run: npm run build
       - run: python -m pip install scikit-rf==2.0.0 playwright==1.57.0
       - run: python -m playwright install --with-deps chromium
-      - run: python tests/reference_kit_broadband.py
+      - run: python tests/reference/reference_kit_broadband.py
         env:
           RF_KIT_DIRECT_AUTO: '1'
-      - run: python tests/reference_kit_batch_browser.py
+      - run: python tests/reference/reference_kit_batch_browser.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

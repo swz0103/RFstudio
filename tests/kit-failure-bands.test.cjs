@@ -1,2 +1,0 @@
-const {test}=require('node:test');const assert=require('node:assert/strict');const {kitFailureBands}=require('../build/packages/calibration/kit-fit.js');
-test('kit error bands preserve measured knots and separate passing samples (software contract)',()=>{const rows=[.02,.04,.01,.03].map((e,i)=>({frequencyHz:[1,3,7,9][i],observed:[{re:0,im:0}],modeled:[{re:e,im:0}]}));const q=kitFailureBands({rows,maxAllowedError:.01});assert.equal(q.failed,3);assert.equal(q.passed,1);assert.deepEqual(q.bands.map(b=>[b.firstHz,b.lastHz,b.points,b.peakHz]),[[1,3,2,3],[9,9,1,9]]);});

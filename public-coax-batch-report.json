@@ -1,0 +1,98 @@
+{
+  "revision": "0141813e80e4376f3129e9cd9efb169f536cc944",
+  "files": {
+    "open_p1.zip": {
+      "url": "https://raw.githubusercontent.com/ZiadHatab/srm-calibration/0141813e80e4376f3129e9cd9efb169f536cc944/Coaxial_40ghz_measurements/open_p1.zip",
+      "git_blob": "dfc5aea9e9052a22549d46c41cd3d92c38826e2f",
+      "sha256": "fbc3e1cd2685f2a30f08b3efe4b4ea118d2ee7ace0e1c28184e8135b9e4b9df7",
+      "measurement_repeats": 100,
+      "points_per_repeat": 435
+    },
+    "open_p2.zip": {
+      "url": "https://raw.githubusercontent.com/ZiadHatab/srm-calibration/0141813e80e4376f3129e9cd9efb169f536cc944/Coaxial_40ghz_measurements/open_p2.zip",
+      "git_blob": "1d5a2a8b27306bcc80af300ef08f8c37f7892645",
+      "sha256": "0a96187f4c330c65c1538b0b8243a62ee7548ce2112eeff5764b32b3117992ba",
+      "measurement_repeats": 100,
+      "points_per_repeat": 435
+    },
+    "short_p1.zip": {
+      "url": "https://raw.githubusercontent.com/ZiadHatab/srm-calibration/0141813e80e4376f3129e9cd9efb169f536cc944/Coaxial_40ghz_measurements/short_p1.zip",
+      "git_blob": "981755b9d8fe1541c2645bb0658e4d4aef9f6b90",
+      "sha256": "f906a49b9c14c58d8bccc47841fdcedede31c302ccfcbe603834fbd148c9f88a",
+      "measurement_repeats": 100,
+      "points_per_repeat": 435
+    },
+    "short_p2.zip": {
+      "url": "https://raw.githubusercontent.com/ZiadHatab/srm-calibration/0141813e80e4376f3129e9cd9efb169f536cc944/Coaxial_40ghz_measurements/short_p2.zip",
+      "git_blob": "11ccc1a2c14177d87531a70713a2b064658d1a1d",
+      "sha256": "4cd84a13ecfb594333658d899f0dfd4b79f0104e5ee6c3cab0b2d774163a575d",
+      "measurement_repeats": 100,
+      "points_per_repeat": 435
+    },
+    "match_p1.zip": {
+      "url": "https://raw.githubusercontent.com/ZiadHatab/srm-calibration/0141813e80e4376f3129e9cd9efb169f536cc944/Coaxial_40ghz_measurements/match_p1.zip",
+      "git_blob": "e618063eb83745025613df23e21b1eddb0ec2b2d",
+      "sha256": "ae91633ba70f2fc289183e5c48eb22a1c6ed1de671352074044269b7af62e425",
+      "measurement_repeats": 100,
+      "points_per_repeat": 435
+    },
+    "match_p2.zip": {
+      "url": "https://raw.githubusercontent.com/ZiadHatab/srm-calibration/0141813e80e4376f3129e9cd9efb169f536cc944/Coaxial_40ghz_measurements/match_p2.zip",
+      "git_blob": "ae05b1d7a93664b841f178bcde009b37ee94b074",
+      "sha256": "03a1cb2e2c91ade541a1133e41a9fceb46eb099da6167c353a8a86b90851a3b4",
+      "measurement_repeats": 100,
+      "points_per_repeat": 435
+    },
+    "thru.zip": {
+      "url": "https://raw.githubusercontent.com/ZiadHatab/srm-calibration/0141813e80e4376f3129e9cd9efb169f536cc944/Coaxial_40ghz_measurements/thru.zip",
+      "git_blob": "b7691347f1df68fd1fc3f5237aadba4b9c2e1e78",
+      "sha256": "eada93980cc714ca6705d72b6deeea22ddbe2baa0da143ba0acfbf739f133597",
+      "measurement_repeats": 100,
+      "points_per_repeat": 435
+    },
+    "open(f)_101165.s1p": {
+      "url": "https://raw.githubusercontent.com/ZiadHatab/srm-calibration/0141813e80e4376f3129e9cd9efb169f536cc944/Coaxial_40ghz_measurements/open%28f%29_101165.s1p",
+      "git_blob": "df0b62dd407c24cf167f39791b75c488bcdc56dd",
+      "sha256": "56f5424d16a96fc9021cf7e6429647072b334cf9226df8884a651e6817123ea5"
+    },
+    "short(f)_101180.s1p": {
+      "url": "https://raw.githubusercontent.com/ZiadHatab/srm-calibration/0141813e80e4376f3129e9cd9efb169f536cc944/Coaxial_40ghz_measurements/short%28f%29_101180.s1p",
+      "git_blob": "a94ed915f2fe98e5546f951f63b71252b28ee3de",
+      "sha256": "9d75cd180e4631fb697d29b5deef63c9e2bd596348132c74747a3330838d20b8"
+    },
+    "match(f)_101170.s1p": {
+      "url": "https://raw.githubusercontent.com/ZiadHatab/srm-calibration/0141813e80e4376f3129e9cd9efb169f536cc944/Coaxial_40ghz_measurements/match%28f%29_101170.s1p",
+      "git_blob": "27dd4b4bec611629c2fcf46490fef436565ec41b",
+      "sha256": "0efe780dcaf8fd083f5ddef9885ba46e3b05a9546a80067f817be21939c33cf1"
+    },
+    "Thru(ff)_101504.s2p": {
+      "url": "https://raw.githubusercontent.com/ZiadHatab/srm-calibration/0141813e80e4376f3129e9cd9efb169f536cc944/Coaxial_40ghz_measurements/Thru%28ff%29_101504.s2p",
+      "git_blob": "643eeea65e8b2ba4d8a51e85402ece7d0ef5fff6",
+      "sha256": "c8c6b5c1d5ef9e3f7fbde9fffc36df7403d39eccfa9549db57553fbfd6129aad"
+    }
+  },
+  "scope": "Two distinct raw Thru acquisitions held out from fit on third acquisition; same physical Thru, zero isolation assumed; independent wave numerical reference, no physical qualification",
+  "duts": [
+    {
+      "dut_source": "b272e37b88dc49219f77c046c4219f0308e944e90abee5d1ee727a8bedcdd084",
+      "points": 382,
+      "max_delta": 1.1379786002407855e-15,
+      "same_thru_deviation": 0.002504807167167126
+    },
+    {
+      "dut_source": "e006a00954e69f5b9825f42fba5220dfefacc008bc651ca9c86d0d400fcbb058",
+      "points": 382,
+      "max_delta": 9.930136612989092e-16,
+      "same_thru_deviation": 0.004798498611806932
+    }
+  ],
+  "model_assisted": {
+    "points": 59,
+    "max_delta": 1.3877787807814457e-15,
+    "same_thru_deviation": 0.004525195746835646,
+    "raw_characterized_same_thru_deviation": 0.0010589519112662992,
+    "scope": "candidate models derived from characterized standard; separate raw repeat holdout; not independent hardware"
+  },
+  "points": 764,
+  "max_delta": 1.1379786002407855e-15
+}
