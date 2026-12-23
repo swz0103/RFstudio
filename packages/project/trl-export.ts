@@ -124,8 +124,8 @@ export function verifyTrlBatch(entries:readonly {input:TrlSweepInput;rows:readon
    if(entries.some(e=>e.input!==input&&e.reference?.sourceId===reference.sourceId))throw Error('不同 DUT 不可重複使用參考檔');
    const q=trlVerificationCsv(input,rows,reference,line,tolerance,plane,grid);
    return {...info,verdict:q.accepted?'PASS':q.overlapAccepted?'PARTIAL':'FAIL',compared:q.compared,valid:q.valid,failed:q.valid-q.passed,maxError:q.maxError,
-    bands:trlBandReview(q.errorRows,ranges,tolerance),reason:null};
-  }catch(e){return {...info,verdict:'REJECTED',compared:null,valid:null,failed:null,maxError:null,bands:[],reason:e instanceof Error?e.message:String(e)};}
+    bands:trlBandReview(q.errorRows,ranges,tolerance),samples:q.errorRows,elementStats:q.elementStats,reason:null};
+  }catch(e){return {...info,verdict:'REJECTED',compared:null,valid:null,failed:null,maxError:null,bands:[],samples:[],elementStats:[],reason:e instanceof Error?e.message:String(e)};}
  });
- return {version:1,physicalQualification:false,line,tolerance,grid,ranges,devices,accepted:devices.every(d=>d.verdict==='PASS')};
+ return {version:2,physicalQualification:false,line,tolerance,grid,ranges,devices,accepted:devices.every(d=>d.verdict==='PASS')};
 }

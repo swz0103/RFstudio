@@ -70,13 +70,13 @@ export function initTrlResearch(access:Access):()=>void{
  const fitTolerance=number('trlFitTolerance');field('Measured standard fit max |ΔS| (explicit)',fitTolerance);const lineEstimate=document.createElement('select');lineEstimate.id='trlLineEstimate';lineEstimate.append(new Option('固定相位','phase'),new Option('量測 S21 Line / Thru（誤差盒須匹配良好）','measured-ratio'),new Option('已知近似傳播延遲','delay'));field('Line 特徵根選擇方式',lineEstimate);const lineHint=number('trlLineHint');lineHint.value='-90';field('近似 Line 傳輸相位 (°)',lineHint);const lineDelay=number('trlLineDelayPs');field('近似單程傳播延遲 (ps)',lineDelay);
  const measuredGrid=document.createElement('select');measuredGrid.id='trlMeasuredGrid';measuredGrid.append(new Option('完全相同頻率網格','exact'),new Option('校正量測涵蓋 DUT 選定原始頻點（不插值）','exact-subset'));field('瀏覽器 TRL 實測頻率網格',measuredGrid);
  const startGHz=number('trlBandStartGHz'),stopGHz=number('trlBandStopGHz');field('Optional band start (GHz)',startGHz);field('Optional band stop (GHz)',stopGHz);
- const natural=number('trlNaturalZ'),target=number('trlTargetZ');target.value='50';field('Independent natural line Z0 (Ω)',natural);field('Target Z0 (Ω)',target);
- const evidence=document.createElement('input');evidence.id='trlReferenceEvidence';evidence.maxLength=240;field('Reference evidence',evidence);
- const refAttest=document.createElement('input');refAttest.type='checkbox';refAttest.id='trlReferenceAttest';field('Confirm independently characterized constant real line reference',refAttest);
+ const natural=number('trlNaturalZ'),target=number('trlTargetZ');target.value='50';field('獨立量測線路參考阻抗 Z0 (Ω)',natural);field('目標參考阻抗 Z0 (Ω)',target);
+ const evidence=document.createElement('input');evidence.id='trlReferenceEvidence';evidence.maxLength=240;field('參考阻抗證據',evidence);
+ const refAttest=document.createElement('input');refAttest.type='checkbox';refAttest.id='trlReferenceAttest';field('確認獨立表徵的固定實數線路參考阻抗',refAttest);
  const s2p=document.createElement('button');s2p.id='trlS2p';s2p.type='button';s2p.textContent='Export corrected S2P';refFields.append(s2p);
  const verifyRef=document.createElement('select');verifyRef.id='trlVerifyReference';field('Independent characterized DUT S2P',verifyRef);
- const verifyGrid=document.createElement('select');verifyGrid.id='trlVerifyGrid';verifyGrid.append(new Option('Exact full selected grid','exact'),new Option('Exact overlap only','exact-overlap'));field('Verification grid',verifyGrid);
- const verifyTol=number('trlVerifyTolerance');field('Independent DUT max |ΔS| tolerance',verifyTol);
+ const verifyGrid=document.createElement('select');verifyGrid.id='trlVerifyGrid';verifyGrid.append(new Option('完整頻率網格','exact'),new Option('僅比較完全重疊頻點','exact-overlap'));field('驗證頻率網格',verifyGrid);
+ const verifyTol=number('trlVerifyTolerance');field('獨立 DUT 最大複數誤差 |ΔS| 容差',verifyTol);
  const planeEvidence=document.createElement('input');planeEvidence.id='trlVerifyPlaneEvidence';planeEvidence.maxLength=240;field('Matching DUT reference plane evidence',planeEvidence);
  const verify=document.createElement('button');verify.id='trlVerifyRun';verify.type='button';verify.textContent='Export independent DUT verification';const verificationView=document.createElement('section');verificationView.id='trlVerificationView';refFields.append(verify,verificationView);status.after(refFields);
  const batchSources=document.createElement('select');batchSources.id='trlBatchSources';batchSources.multiple=true;batchSources.size=4;field('批次 TRL 額外 DUT（相同頻率網格）',batchSources);
@@ -127,8 +127,8 @@ export function initTrlResearch(access:Access):()=>void{
  const refreshMulti=initMultilineResearch(access);
  let signature='',revision=0,result:{input:TrlSweepInput;rows:TrlSweepRow[]}|undefined;let batchVerificationExcluded=new Set<string>();
  let resetBatchReview=()=>{};
- function referenceReady(){resetBatchReview();verificationView.replaceChildren();const missing=!result||!refAttest.checked||!natural.value.trim()||!target.value.trim()||![Number(natural.value),Number(target.value)].every(x=>Number.isFinite(x)&&x>0)||!evidence.value.trim();s2p.disabled=missing||!!result?.rows.some(q=>q.status!=='ok');verify.disabled=missing||!verifyRef.value||!verifyTol.value.trim()||!Number.isFinite(Number(verifyTol.value))||Number(verifyTol.value)<=0||!planeEvidence.value.trim();}
- for(const q of [natural,target,evidence])q.oninput=()=>{refAttest.checked=false;nativeC0Attest.checked=false;referenceReady();};refAttest.onchange=referenceReady;verifyRef.onchange=verifyGrid.onchange=verifyTol.oninput=planeEvidence.oninput=referenceReady;
+ function referenceReady(resetBatch=true){if(resetBatch)resetBatchReview();verificationView.replaceChildren();const missing=!result||!refAttest.checked||!natural.value.trim()||!target.value.trim()||![Number(natural.value),Number(target.value)].every(x=>Number.isFinite(x)&&x>0)||!evidence.value.trim();s2p.disabled=missing||!!result?.rows.some(q=>q.status!=='ok');verify.disabled=missing||!verifyRef.value||!verifyTol.value.trim()||!Number.isFinite(Number(verifyTol.value))||Number(verifyTol.value)<=0||!planeEvidence.value.trim();}
+ for(const q of [natural,target,evidence])q.oninput=()=>{refAttest.checked=false;nativeC0Attest.checked=false;referenceReady();};refAttest.onchange=()=>referenceReady();verifyRef.onchange=planeEvidence.oninput=()=>referenceReady(false);verifyGrid.onchange=verifyTol.oninput=()=>referenceReady();
  function invalidate(){resetBatchReview=()=>{};nativeJob.disabled=measuredGrid.value!=='exact';revision++;result=undefined;batchVerificationExcluded.clear();batchResults.replaceChildren();refAttest.checked=false;nativeC0Attest.checked=false;referenceReady();out.disabled=true;comparison.clear();const measured=mode.value==='measured';indirect.show(mode.value==='indirect-reciprocal');const approximate=solver.value==='approximate-flush';lineEstimate.disabled=!approximate;lineHint.disabled=!approximate||lineEstimate.value!=='phase';lineDelay.disabled=!approximate||lineEstimate.value!=='delay';fitTolerance.disabled=solver.value==='strict';nums.forEach((n,i)=>n.disabled=approximate&&i>0);forward.disabled=reverse.disabled=!measured;selectors[3].disabled=reflectInput.value==='paired-s2p';isoSource.disabled=isoMode.value!=='measured';run.disabled=mode.value==='indirect-reciprocal'||!attest.checked||!!startGHz.value.trim()!==!!stopGHz.value.trim()||isoMode.value==='measured'&&(!measured||!isoSource.value)||(solver.value!=='strict')&&(!fitTolerance.value.trim()||!Number.isFinite(Number(fitTolerance.value))||Number(fitTolerance.value)<=0||Number(fitTolerance.value)>=1)||approximate&&(reflectInput.value!=='paired-s2p'||!nums[0].value.trim()||Number(nums[0].value)!==0||(!lineHint.disabled&&(!lineHint.value.trim()||!Number.isFinite(lineHint.valueAsNumber)))||(!lineDelay.disabled&&(!lineDelay.value.trim()||!Number.isFinite(lineDelay.valueAsNumber)||lineDelay.valueAsNumber<=0)))||selectors.some((s,i)=>i!==3||reflectInput.value!=='paired-s2p'?!s.value:false)||measured&&(!forward.value||!reverse.value)||hasDuplicates(selectedIds());const extras=Array.from(batchSources.selectedOptions,o=>o.value);batchRun.disabled=run.disabled||!extras.length||extras.length>15||hasDuplicates([...selectedIds(),...extras]);status.textContent=hasDuplicates(selectedIds())?'TRL 原始校正量測、Switch 與 DUT 來源不可重複。':approximate?(lineEstimate.value==='measured-ratio'?'量測比值模式：僅適用於誤差盒傳輸遠大於反射；需驗證根選擇。':'零長 Thru TRL：固定相位公開案例數值驗證通過，需確認實際標準件與參考平面。'):'Research only: physical qualification pending.';}
  for(const q of [...selectors,reflect,plane,mode,forward,reverse,solver,isoMode,isoSource,lineEstimate,measuredGrid])q.onchange=()=>{attest.checked=false;invalidate();};
  for(const q of [nativeEr,nativeOffset,nativePlane])q.oninput=()=>{attest.checked=false;invalidate();};
@@ -161,30 +161,61 @@ export function initTrlResearch(access:Access):()=>void{
   const rows=duts.map(()=>[] as TrlSweepRow[]);let count=0,last=performance.now();
   for(const q of calibrateTrlBatch({...input,duts})){q.rows.forEach((v,i)=>rows[i].push(v));count++;if(performance.now()-last>=16){status.textContent='批次 TRL '+count+' / '+(end-first);await new Promise<void>(r=>setTimeout(r,0));if(token!==revision)return;last=performance.now();}}
   if(token!==revision)return;
-  batchVerificationExcluded=new Set(duts.map(n=>n.sourceId));const table=document.createElement('table'),head=table.createTHead().insertRow();for(const label of ['DUT','有效頻點','無效頻點','操作','參考 S2P','參考面證據','比對結果']){const th=document.createElement('th');th.textContent=label;head.append(th);}
-  const body=table.createTBody();
-  const choices:{ref:HTMLSelectElement;plane:HTMLInputElement;cell:HTMLTableCellElement}[]=[];
-  duts.forEach((dut,i)=>{const perInput={...input,dut},data=rows[i],valid=data.filter(q=>q.status==='ok').length,source=access.sources().find(s=>s.id===dut.sourceId),row=body.insertRow();row.insertCell().textContent=source?sourceLabel(source):dut.sourceId;row.insertCell().textContent=valid+' / '+data.length;row.insertCell().textContent=String(data.length-valid);const actions=row.insertCell();
-   const plotButton=document.createElement('button');plotButton.type='button';plotButton.id='trlBatchPlot'+i;plotButton.textContent='校正前後／參考驗證';plotButton.onclick=()=>{if(token!==revision)return;result={input:perInput,rows:data};refAttest.checked=false;referenceReady();out.disabled=false;comparison.show(dut,data.map(q=>({index:q.index,frequencyHz:q.frequencyHz,matrix:q.status==='ok'?q.value.calibrated:undefined})),'TRL');status.textContent='批次 DUT '+(i+1)+'；獨立 Z0 與參考面必須重新確認，無效頻點禁止 S2P 匯出。';};
+  batchVerificationExcluded=new Set(duts.map(n=>n.sourceId));const table=document.createElement('section'),body=document.createElement('div'),navigation=document.createElement('div');navigation.setAttribute('role','group');navigation.setAttribute('aria-label','選擇待測件');table.append(navigation,body);const panels:HTMLElement[]=[],dutButtons:HTMLButtonElement[]=[];
+  const choices:{ref:HTMLSelectElement;plane:HTMLInputElement;cell:HTMLElement}[]=[];
+  duts.forEach((dut,i)=>{const perInput={...input,dut},data=rows[i],valid=data.filter(q=>q.status==='ok').length,source=access.sources().find(s=>s.id===dut.sourceId),row=document.createElement('section');body.append(row);panels.push(row);row.hidden=i!==0;const name=source?sourceLabel(source):dut.sourceId;const tab=document.createElement('button');tab.type='button';tab.textContent='DUT '+(i+1);tab.setAttribute('aria-pressed',String(i===0));dutButtons.push(tab);navigation.append(tab);tab.onclick=()=>{panels.forEach((p,k)=>p.hidden=k!==i);dutButtons.forEach((b,k)=>b.setAttribute('aria-pressed',String(k===i)));};const heading=document.createElement('h3');heading.textContent=name;const counts=document.createElement('p');counts.textContent='有效頻點 '+valid+' / '+data.length+'；無效 '+(data.length-valid);const actions=document.createElement('div');row.append(heading,counts,actions);
+   const plotButton=document.createElement('button');plotButton.type='button';plotButton.id='trlBatchPlot'+i;plotButton.textContent='校正前後／參考驗證';plotButton.onclick=()=>{if(token!==revision)return;result={input:perInput,rows:data};verifyRef.value='';planeEvidence.value='';referenceReady(false);out.disabled=false;comparison.show(dut,data.map(q=>({index:q.index,frequencyHz:q.frequencyHz,matrix:q.status==='ok'?q.value.calibrated:undefined})),'TRL');status.textContent='批次 DUT '+(i+1)+'；單件參考面須獨立確認，無效頻點禁止 S2P 匯出。';};
    const csvButton=document.createElement('button');csvButton.type='button';csvButton.id='trlBatchCsv'+i;csvButton.textContent='診斷 CSV';csvButton.onclick=()=>{if(token!==revision)return;try{download(new Blob(['\ufeff',trlDiagnosticCsv(perInput,data)],{type:'text/csv;charset=utf-8'}),'trl-batch-'+(i+1)+'.csv');}catch(e){status.textContent=String(e);}};actions.append(plotButton,csvButton);
    const ref=document.createElement('select'),plane=document.createElement('input');
    ref.id='trlBatchRef'+i;plane.id='trlBatchPlane'+i;plane.maxLength=240;ref.append(new Option('選擇參考',''));
    for(const o of Array.from(verifyRef.options))if(o.value&&!batchVerificationExcluded.has(o.value))ref.append(new Option(o.text,o.value));
-   row.insertCell().append(ref);row.insertCell().append(plane);choices.push({ref,plane,cell:row.insertCell()});
+   const refCell=document.createElement('div'),planeCell=document.createElement('div');row.append(refCell,planeCell);
+   const picker=document.createElement('details'),caption=document.createElement('summary'),search=document.createElement('input'),matches=document.createElement('div');
+   caption.textContent='指定參考 S2P';search.type='search';search.placeholder='搜尋已匯入的參考檔';search.setAttribute('aria-label','DUT '+(i+1)+' 參考檔搜尋');
+   ref.hidden=true;picker.append(caption,search,matches);refCell.append(ref,picker);
+   const refreshMatches=()=>{matches.replaceChildren();const query=search.value.trim().toLocaleLowerCase();const options=Array.from(ref.options).filter(o=>o.value&&o.text.toLocaleLowerCase().includes(query));
+    for(const o of options.slice(0,8)){const b=document.createElement('button');b.type='button';b.textContent=o.text;b.onclick=()=>{ref.value=o.value;caption.textContent=o.text;picker.open=false;ref.dispatchEvent(new Event('input',{bubbles:true}));};matches.append(b);}
+    if(!options.length)matches.textContent='沒有符合的獨立參考檔';
+    else if(options.length>8){const p=document.createElement('p');p.textContent='請縮小搜尋範圍';matches.append(p);}
+   };
+   search.addEventListener('input',e=>{e.stopPropagation();refreshMatches();});picker.addEventListener('toggle',()=>{if(picker.open)refreshMatches();});
+   const clear=document.createElement('button');clear.type='button';clear.textContent='清除參考';clear.onclick=()=>{ref.value='';caption.textContent='指定參考 S2P';ref.dispatchEvent(new Event('input',{bubbles:true}));};refCell.append(clear);
+   plane.setAttribute('aria-label','DUT '+(i+1)+' 參考面證據');const planeLabel=document.createElement('label');planeLabel.htmlFor=plane.id;planeLabel.textContent='參考面證據';planeCell.append(planeLabel,plane);const cell=document.createElement('p');cell.setAttribute('role','status');row.append(cell);choices.push({ref,plane,cell});
   });
   const ranges=document.createElement('textarea'),checkBatch=document.createElement('button'),save=document.createElement('button'),summary=document.createElement('p');
   ranges.placeholder='每行起點,終點（Hz），空白使用全頻';ranges.setAttribute('aria-label','批次驗證頻段');
   checkBatch.type=save.type='button';checkBatch.textContent='驗證所有 TRL DUT';checkBatch.id='trlBatchVerify';save.textContent='下載批次頻段 JSON';save.disabled=true;
-  const reset=()=>{summary.textContent='';save.disabled=true;save.onclick=null;for(const v of choices)v.cell.textContent='—';};
+  const details=document.createElement('div');details.id='trlBatchDetails';
+  const reset=()=>{details.replaceChildren();summary.textContent='';save.disabled=true;save.onclick=null;for(const v of choices)v.cell.textContent='—';};
   const note=document.createElement('p');note.textContent='沿用上方獨立線路阻抗、目標阻抗、驗證網格與容差。各 DUT 須指定不同參考 S2P 及相同參考面的證據。';
-  batchResults.append(table,note,ranges,checkBatch,save,summary);
+  batchResults.append(table,note,ranges,checkBatch,save,summary,details);
   batchResults.oninput=reset;resetBatchReview=reset;
   checkBatch.onclick=()=>{reset();try{
    if(token!==revision||!refAttest.checked||!evidence.value.trim())throw Error('請確認獨立線路參考阻抗與證據');
    const report=verifyTrlBatch(duts.map((dut,i)=>({input:{...input,dut},rows:rows[i],reference:choices[i].ref.value?access.lookup(choices[i].ref.value)?.net:undefined,plane:choices[i].plane.value})),
     {kind:'user-attested-independent-constant-real-line-reference',naturalOhms:Number(natural.value),targetOhms:Number(target.value),evidence:evidence.value},Number(verifyTol.value),verifyGrid.value as 'exact'|'exact-overlap',ranges.value);
    report.devices.forEach((d,i)=>{choices[i].cell.textContent=d.reason??(d.verdict+'，有效 '+d.valid+'/'+d.points+'，超限 '+d.failed+'，分段超限區間 '+d.bands.reduce((n,b)=>n+b.runs.length,0));});
-   summary.textContent='數值通過 '+report.devices.filter(d=>d.verdict==='PASS').length+' / '+duts.length+'，尚未確認獨立硬體精度';
+   summary.textContent='完整數值通過 '+report.devices.filter(d=>d.verdict==='PASS').length+' / '+duts.length+'，部分覆蓋 '+report.devices.filter(d=>d.verdict==='PARTIAL').length+'，尚未確認獨立硬體精度';
+   report.devices.forEach((d,i)=>{
+    const panel=document.createElement('details'),heading=document.createElement('summary');heading.textContent='DUT '+(i+1)+'：'+({PASS:'完整通過',PARTIAL:'部分覆蓋',FAIL:'不通過',REJECTED:'拒絕驗證'}[d.verdict]??d.verdict);panel.append(heading);details.append(panel);panel.open=i===0;panel.addEventListener('toggle',()=>{if(panel.open)for(const other of Array.from(details.querySelectorAll('details')))if(other!==panel)other.open=false;});
+    if(d.reason){const p=document.createElement('p');p.textContent=d.reason;panel.append(p);return;}
+    const tabs=document.createElement('div'),view=document.createElement('div');
+    tabs.setAttribute('role','group');tabs.setAttribute('aria-label','選擇 S 參數');panel.append(tabs,view);
+    const buttons:HTMLButtonElement[]=[];
+    const showParameter=(j:number,label:string)=>{
+     view.replaceChildren();buttons.forEach((button,k)=>button.setAttribute('aria-pressed',String(k===j)));
+     const peak=d.samples.reduce<{hz:number;error:number}|null>((a,v)=>v.errors&&(!a||v.errors[j]>a.error)?{hz:v.hz,error:v.errors[j]}:a,null);
+     const p=document.createElement('p');p.textContent=label+' 峰值 '+(peak?peak.error.toPrecision(8)+' @ '+peak.hz/1e9+' GHz':'無有效點');view.append(p);
+     const plot:Plot={id:'trl-batch-'+i+'-'+label,title:label+' 複數疊圖',kind:'xy',grid:'z',traces:[],markers:[]};
+     const curves:Curve[]=[0,1,2,3].map(k=>({id:plot.id+'-'+k,name:['參考實部','參考虛部','校正實部','校正虛部'][k],color:['#315d89','#16835d','#b45309','#8967b6'][k],xLabel:'頻率 (GHz)',yLabel:'S 參數',points:d.samples.map(v=>({x:v.hz/1e9,y:v.values?.[j*5+k]??NaN}))}));
+     const chart=document.createElement('div');chart.innerHTML=renderPlot(plot,curves);view.append(chart);
+    };
+    for(const [j,label] of ['S11','S12','S21','S22'].entries()){
+     const button=document.createElement('button');button.type='button';button.textContent=label;button.onclick=()=>showParameter(j,label);buttons.push(button);tabs.append(button);
+    }
+    showParameter(0,'S11');
+    for(const b of d.bands)for(const g of b.invalid){const p=document.createElement('p');p.textContent='缺測 '+g.fromHz/1e9+'–'+g.toHz/1e9+' GHz，'+g.count+' 點：'+g.reason;panel.append(p);}
+   });
    save.disabled=false;save.onclick=()=>{if(token===revision)download(new Blob([JSON.stringify(report)],{type:'application/json'}),'trl-batch-review.json');};
   }catch(e){summary.textContent=String(e);}};
   status.textContent='批次 TRL 完成：'+duts.length+' 組 DUT，'+count+' 共同原始頻點；未補值，非物理校正認證。';
