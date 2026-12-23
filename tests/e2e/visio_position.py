@@ -294,6 +294,39 @@ with sync_playwright() as pw:
  panel.locator('[data-conflict-pair]').evaluate_all('(els)=>els.forEach(e=>{if(!e.checked)e.click()})')
  panel.locator('#visioPairPreview').click();assert save()==start_multi
  panel.locator('#visioPairApply').click();assert save()==final_multi
+ # Reverse document connector order: independent conflict groups must
+ # produce identical geometry by wire ID, with no mutation during preview.
+ reversed_multi=json.loads(json.dumps(start_multi))
+ reversed_multi['connectors'].reverse()
+ open_flow(reversed_multi);reversed_start=save()
+ panel.locator('#visioPairScan').click()
+ panel.get_by_label('最大路徑增長百分比').fill('100000')
+ panel.locator('[data-conflict-pair]').evaluate_all('(els)=>els.forEach(e=>{if(!e.checked)e.click()})')
+ panel.locator('#visioPairPreview').click();assert save()==reversed_start
+ panel.locator('#visioPairApply').click();reversed_final=save()
+ assert {w['id']:w for w in reversed_final['connectors']}=={w['id']:w for w in final_multi['connectors']}
+ panel.locator('[data-undo]').click();assert save()==reversed_start
+ panel.locator('[data-redo]').click();assert save()==reversed_final
+ # Interacting conflict pairs: add a second manually routed obstacle
+ # crossing the same automatic wire. Preview must remain transactional.
+ interacting=json.loads(json.dumps(local))
+ extra=json.loads(json.dumps(local['connectors'][1]))
+ extra['id']='shared-obstacle'
+ extra['bends']=[dict(x=265,y=70),dict(x=265,y=270)]
+ interacting['connectors'].append(extra)
+ open_flow(interacting);shared_start=save()
+ panel.locator('#visioPairScan').click()
+ assert panel.locator('[data-conflict-pair]').count()>=2
+ panel.get_by_label('最大路徑增長百分比').fill('100000')
+ panel.locator('[data-conflict-pair]').evaluate_all('(els)=>els.forEach(e=>{if(!e.checked)e.click()})')
+ panel.locator('#visioPairPreview').click()
+ assert save()==shared_start
+ if not panel.locator('#visioPairApply').is_disabled():
+  panel.locator('#visioPairApply').click();shared_final=save()
+  assert shared_final['shapes']==shared_start['shapes']
+  assert shared_final['connectors'][1:]==shared_start['connectors'][1:]
+  panel.locator('[data-undo]').click();assert save()==shared_start
+  panel.locator('[data-redo]').click();assert save()==shared_final
  open_flow(final_multi);assert save()==final_multi
  for fmt in ['svg','png']:
   with page.expect_download() as dl:panel.locator('[data-'+fmt+']').click()
