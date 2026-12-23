@@ -59,6 +59,7 @@
       "paths": [
         "packages/rf-core/stability.ts",
         "packages/rf-core/gain.ts",
+        "packages/chart/axes.ts",
         "packages/chart/stability-chart.ts"
       ],
       "basis": [
