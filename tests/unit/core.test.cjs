@@ -8,9 +8,16 @@ test('reject malformed, duplicate options, invalid order and unsupported formats
 test('downsample preserves extrema and gaps',()=>{const v=Array.from({length:1000},(_,x)=>({x,y:x===500?100:x===501?NaN:0}));const out=downsample(v,20);a.ok(out.some(x=>x.y===100));a.ok(out.some(x=>Number.isNaN(x.y)))});
 test('pure chart deterministic and breaks on invalid points',()=>{const v=[{x:1,y:2},{x:2,y:NaN},{x:3,y:4}];a.equal(svg(v,'db'),svg(v,'db'));a.match(svg(v,'db'),/d="M[\d.]+ [\d.]+M/)});
 test('2.0 full matrix, alternate two-port order and count',()=>{const t='[Version] 2.0\n# GHz S RI R 50\n[Number of Ports] 2\n[Two-Port Data Order] 12_21\n[Number of Frequencies] 1\n[Reference] 75 75\n[Network Data]\n1 .1 0 .02 0 .8 0 .2 0\n[End]';const n=p('x.ts',t);a.equal(n.z0[0].re,75);a.equal(trace(n,1,0,'re')[0].y,.8);a.equal(trace(n,0,1,'re')[0].y,.02);a.throws(()=>p('x.ts',t.replace('75 75','50 75')));a.throws(()=>p('x.ts',t.replace('Frequencies] 1','Frequencies] 2')));a.throws(()=>p('x.ts',t.replace('[Network Data]','[Matrix Format] Lower\n[Network Data]')))});
-const {parseTable}=require('../../build/packages/parsers/table');const {pack,unpack,inspectLegacy}=require('../../build/packages/project/archive');const {sha256}=require('../../build/packages/platform/storage');
+const {parseTable,hasGeneratedColumns}=require('../../build/packages/parsers/table');const {pack,unpack,inspectLegacy}=require('../../build/packages/project/archive');const {sha256}=require('../../build/packages/platform/storage');
 test('CSV quotes BOM CRLF and missing data',()=>{const t=parseTable('\ufeff"Pin, dBm",Pout\r\n1,2\r\n3,\r\n');a.deepEqual(t.columns,['Pin, dBm','Pout']);a.deepEqual(t.rows,[[1,2],[3,null]])});
 test('TSV and semicolon numeric tables',()=>{a.deepEqual(parseTable('x\ty\n1\t2').rows,[[1,2]]);a.deepEqual(parseTable('x;y\n1;2').rows,[[1,2]])});
+test('a table without a header keeps its first row and names the columns',()=>{
+ for(const text of ['1,2\n3,4\n5,6','1\t2\n3\t4\n5\t6','\ufeff1;2\r\n3;4\r\n5;6\r\n']){const t=parseTable(text);a.deepEqual(t.columns,['欄 1','欄 2']);a.deepEqual(t.rows,[[1,2],[3,4],[5,6]]);a.equal(hasGeneratedColumns(t.columns),true)}
+ a.deepEqual(parseTable('7,7').rows,[[7,7]]);
+ // Quoted numbers and mixed first rows are headers; reconstructed projects rely on it.
+ a.deepEqual(parseTable('"1","2"\n3,4').columns,['1','2']);a.deepEqual(parseTable('f,1\n3,4').columns,['f','1']);a.equal(hasGeneratedColumns(['1','2']),false);
+ a.throws(()=>parseTable('1,2\n3,x'),/第 2 列/);a.throws(()=>parseTable('a,b\n3,x'),/第 2 列/);a.throws(()=>parseTable('1,2\n3'),/第 2 列/);
+});
 test('reject malformed tables',()=>{for(const t of ['x,x\n1,2','x,y\n1','x,y\n1,abc','x,y\n1,"2','x,y\n1,"2"oops'])a.throws(()=>parseTable(t))});
 test('archive exact byte roundtrip and tampering rejection',async()=>{const bytes=Uint8Array.from([0,255,1,13,10]).buffer;const id=await sha256(bytes);const view={sourceId:id,param:'0,0',mode:'db'};const packed=await pack([{id,name:'a.s1p',bytes}],view);const restored=await unpack(JSON.parse(JSON.stringify(packed)));a.deepEqual(new Uint8Array(restored.sources[0].bytes),new Uint8Array(bytes));a.deepEqual(restored.view,view);packed.sources[0].bytes[0]=1;await a.rejects(()=>unpack(packed))});
 test('legacy workspace inspection retains missing values',()=>{const raw={format:'RF Studio Plot',version:1,data:[{name:'a.csv',sheets:[{cols:['X','Y'],rows:[[1,null],[2,3]]}]}]};a.deepEqual(inspectLegacy(raw)[0].rows,[[1,null],[2,3]]);raw.data[0].sheets[0].rows.push([1]);a.throws(()=>inspectLegacy(raw))});

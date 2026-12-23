@@ -1,4 +1,5 @@
-import {fitAutomaticKit,fitAutomaticReflectionOrder,validateAutomaticKitHoldout,fitAutomaticKitBatch,fitAutomaticDualPortKit,prepareDualPortKit,planDualPortKitHybrid,prepareMixedSoltKit,exportDualPortKit,restoreDualPortKit} from '../../packages/calibration/automatic-kit-fit';
+import {refineReflectionLeastSquares,kitIdentifiability} from '../../packages/calibration/kit-identifiability';
+import {phaseDelaySeed,fitAutomaticKit,fitAutomaticReflectionOrder,validateAutomaticKitHoldout,fitAutomaticKitBatch,fitAutomaticDualPortKit,prepareDualPortKit,planDualPortKitHybrid,prepareMixedSoltKit,exportDualPortKit,restoreDualPortKit} from '../../packages/calibration/automatic-kit-fit';
 import {restoreKitAssignments} from '../../packages/calibration/kit-restore';
 import {kitSourceBand,validateKitBand} from '../../packages/calibration/kit-band';
 import {searchReflectionOffset,refineReflectionOffset} from '../../packages/calibration/offset-search';
@@ -368,14 +369,19 @@ export function initKitFit(access:Access):()=>void{
   rememberBand();const limit=num('kitLimit');
   const chosen=autoOrder.checked&&(k==='open'||k==='short')?fitAutomaticReflectionOrder(n,k,coverage.minHz,coverage.maxHz,limit,autoMinimax.checked):undefined;
   const fit=chosen?.fit??fitAutomaticKit(n,k,Math.min(3,Math.max(0,coverage.points-1)),coverage.minHz,coverage.maxHz,limit,autoMinimax.checked);
-  report=fit.best;searchEvidence=fit.refinement||fit.coefficientRefinement?{...(fit.refinement?{refinement:fit.refinement}:{}),...(fit.coefficientRefinement?{coefficientRefinement:fit.coefficientRefinement}:{})}:undefined;directOrder=chosen?.selection;if(chosen)get<HTMLInputElement>('kitOrder').value=String(chosen.selection.selectedOrder);
+  report=fit.best;const order=chosen?.selection.selectedOrder??Math.min(3,Math.max(0,coverage.points-1)),hint=k==='open'||k==='short'?phaseDelaySeed(n,k,coverage.minHz,coverage.maxHz):null;
+  const squares=(k==='open'||k==='short')&&hint!==null&&!autoMinimax.checked?refineReflectionLeastSquares(n,k,order,hint,coverage.minHz,coverage.maxHz,limit):null,useSquares=!!squares?.accepted&&squares.rmsError<=report.rmsError;
+  if(useSquares)report=squares!;
+  const apart=kitIdentifiability(n,report,order);
+  searchEvidence=useSquares?undefined:fit.refinement||fit.coefficientRefinement?{...(fit.refinement?{refinement:fit.refinement}:{}),...(fit.coefficientRefinement?{coefficientRefinement:fit.coefficientRefinement}:{})}:undefined;directOrder=chosen?.selection;if(chosen)get<HTMLInputElement>('kitOrder').value=String(chosen.selection.selectedOrder);
   // Preserve a genuinely reserved frequency validation set after selection.
   if(chosen)directHoldout={evidence:chosen.holdout,diagnostic:null};
   else try{directHoldout={evidence:validateAutomaticKitHoldout(n,k,coverage.minHz,coverage.maxHz,limit,autoMinimax.checked),diagnostic:null};}
   catch(e){directHoldout={evidence:null,diagnostic:String(e)};}
   get<HTMLInputElement>('kitDelay').value=String(report.offset.delayPs);get<HTMLInputElement>('kitLoss').value=String(report.offset.lossGohmPerS);get<HTMLInputElement>('kitZ0').value=String(report.offset.offsetZ0);
   provenance=n.sourceId;renderReport();
-  status.textContent=(get<HTMLInputElement>('kitKnown').checked?'已確認標準件；':'未確認獨立表徵，僅供計算比較，不可指派至校正套件；')+'瀏覽器候選模型；'+(fit.selected==='minimax-refined'?'採用全頻 minimax 精修解':fit.selected==='baseline'?'保留原始搜尋解':'採用額外初值搜尋解')+(fit.coefficientRefinement?.acceptedSteps?'（含終端係數精修）':'')+'，以指定頻帶原始點最大複數誤差比較，不外推。參數不保證唯一；可手動調整。';
+  status.textContent=(get<HTMLInputElement>('kitKnown').checked?'已確認標準件；':'未確認獨立表徵，僅供計算比較，不可指派至校正套件；')+'瀏覽器候選模型；'+(useSquares?'採用複數最小平方解':fit.selected==='minimax-refined'?'採用全頻 minimax 精修解':fit.selected==='baseline'?'保留原始搜尋解':'採用額外初值搜尋解')+(!useSquares&&fit.coefficientRefinement?.acceptedSteps?'（含終端係數精修）':'')+'，以指定頻帶原始點最大複數誤差比較，不外推。參數不保證唯一；可手動調整。';
+  if(apart&&!apart.separable)status.textContent='這段頻率分不開延遲與 '+apart.leading.name+'：兩者一起改變，曲線幾乎不變，所以個別數值不可信。請固定其中一個（例如填入廠商提供的延遲，再按「'+button.textContent+'」），或量到更高的頻率。　'+status.textContent;
   const h=directHoldout.evidence;
   autoStatus.textContent=h?'留出頻點驗證：'+h.trainingPoints+' 訓練 / '+h.validationPoints+' 留出；最大複數誤差 '+h.validationMaxError.toPrecision(6)+'（'+(h.accepted?'通過':'未通過')+'）。另行訓練的模型，並非獨立實體校正驗收。':'無法執行留出驗證：'+directHoldout.diagnostic;
   if(directOrder){const details=document.createElement('table');details.id='kitOrderEvidence';const head=details.createTHead().insertRow();for(const label of ['階數','選模最大 |ΔS|','結果']){const th=document.createElement('th');th.textContent=label;head.append(th);}const body=details.createTBody();for(const c of directOrder.candidates){const row=body.insertRow();for(const v of [String(c.order),c.validation?.validationMaxError.toPrecision(7)??'—',c.order===directOrder.selectedOrder?'採用':c.diagnostic??'候選'])row.insertCell().textContent=v;}result.append(details);}
