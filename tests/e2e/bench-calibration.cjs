@@ -57,7 +57,7 @@ const pass = n => console.log('PASS', n);
     const again = (name, off) => ({ name, mimeType: 'text/plain', buffer: Buffer.from('# Hz S RI R 50\n' + Array.from({ length: 60 }, (_, i) => (i + 1) * 3e8).map(f => { const [re, im] = openRow(f); return [f, re + off, im].join(' '); }).join('\n')) });
     await p.locator('#file').setInputFiles([again('open_again.s1p', .01), again('open_moved.s1p', .2)]); await p.waitForFunction(() => !document.querySelector('#bench').inert);
     const say = async (n, words) => { await p.locator('.b-cal-design .b-field').nth(1).click(); await p.locator('.b-pick').filter({ hasText: n }).click(); await p.locator('.b-cal-design .b-note').getByText(words).or(p.locator('.b-cal-design p.b-note', { hasText: words })).first().waitFor(); };
-    await say('open_again', '符合：最多差 0.010'); await say('open_moved', '不符合：最多差 0.20'); assert.equal(await p.locator('.b-note.b-bad').count(), 1);
+    await say('open_again', '符合：最多差 0.010'); await say('open_moved', '不符合：最多差 0.20'); assert.equal(await p.locator('.b-note.b-bad').evaluate(n => getComputedStyle(n).color), 'rgb(189, 36, 36)');
   }
   { // The form is redrawn when the fit ends; what is being typed at that moment stays, and still counts.
     const field = name => p.locator('.b-cal').getByRole('textbox', { name, exact: true }), low = field('最低頻率'), high = field('最高頻率');
