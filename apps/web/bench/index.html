@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-Hant" data-shell="bench">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>RF Studio</title>
+<style>__STYLES__</style><style id="interFace">__FONT__</style><style>__BENCH_STYLES__</style>
+<main id="workspace">
+<div hidden>
+<img id="logo" src="__LOGO__" alt="">
+<input id="file" type="file" multiple accept=".s1p,.s2p,.s3p,.s4p,.s5p,.s6p,.s7p,.s8p,.s9p,.s10p,.s11p,.s12p,.s13p,.s14p,.s15p,.s16p,.ts,.csv,.txt,.tsv,.xlsx">
+<input id="project" type="file" accept=".rfproject"><input id="legacy" type="file" accept=".json">
+<div id="status"></div>
+</div>
+__PANELS__
+</main>
+<div id="downloadFallback" hidden><span>沒有開始下載？</span><a id="downloadFallbackLink" download>再下載一次</a> <button id="downloadFallbackClose" type="button" aria-label="關閉下載連結">×</button></div>
+<script>window.rfParserWorker=__WORKER__;</script><script>__BUNDLE__</script>
+</html>

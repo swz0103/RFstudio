@@ -4,7 +4,7 @@ import {EDIT_LIMITS,type SheetEdit,type TableEdits} from '../../../packages/mode
 import {changeSheet,columnLetter,parseClipboard,setCells,setMasked} from '../../../packages/app/table-edits';
 import {suggestedBins} from '../../../packages/chart/extras';
 import {csvCell} from '../../../packages/format/csv';
-import {openContextMenu,type MenuItem} from '../context-menu';
+import {openContextMenu,type MenuItem} from './menu';
 import {Grid,show,type GridModel,type Range} from './data/grid';
 import {summary,visibleRows,type RowView} from './data/view';
 import {act,choice,el,entry,press} from './dom';
@@ -144,7 +144,7 @@ export class DataPage {
  update(){this.files.render();const key=this.files.selected+fingerprint(this.host);if(key!==this.shown){const same=this.shown.startsWith(this.files.selected);this.shown=key;this.table(same)}}
  private table(keep=false,reorder=false){
   const host=this.host,s=this.source,d=s&&host.parsed(s.id);
-  if(!s||!d){this.table0Cache=undefined;this.body.replaceChildren(el('div','b-empty',el('h2','','把量測檔拖到這裡'),el('p','','S1P 到 S16P、CSV、TXT、XLSX，或直接貼上試算表的數據'),el('div','b-actions',act('匯入量測檔',()=>press('file'),'b-primary'),act('空白表格',()=>void this.fresh()),act('示範資料',()=>press('demo')))));return}
+  if(!s||!d){this.table0Cache=undefined;this.body.replaceChildren(el('div','b-empty',el('h2','','把量測檔拖到這裡'),el('p','','S1P 到 S16P、CSV、TXT、XLSX，或直接貼上試算表的數據'),el('div','b-actions',act('匯入量測檔',()=>press('file'),'b-primary'),act('空白表格',()=>void this.fresh()),act('示範資料',()=>void this.host.project.demo()))));return}
   const t=this.table0Cache=this.table0();this.maskedSet=new Set(t?.edit?.masked.map(([r,c])=>r+','+c));this.editedSet=new Set(t?.edit?.cells.map(([r,c])=>r+','+c));
   if(d.net)this.list=networkColumns(d,this.format).list;else this.list=t!.now.columns.map((name,i)=>({name,value:r=>t!.now.rows[r]?.[i]}));
   const width=this.list.length;this.chosen=this.chosen.filter(c=>c<width);if(this.x>=width)this.x=0;this.view.filters=this.view.filters.filter(f=>f.column<width);if(this.view.sort&&this.view.sort.column>=width)delete this.view.sort;

@@ -4,7 +4,7 @@ import {axisForNewTrace} from '../../../packages/model/rf-axis-policy';
 import {hasGeneratedColumns} from '../../../packages/parsers/table';
 import type {Plot} from '../../../packages/model/plot';
 import {stageSourceReplacement} from '../../../packages/app/replace-source';
-import {openContextMenu} from '../context-menu';
+import {openContextMenu} from './menu';
 import {act,el,entry,glyph,iconAct,press} from './dom';
 import type {BenchHost} from './host';
 /** "0.1 – 20 GHz" in the unit that keeps the numbers short. */

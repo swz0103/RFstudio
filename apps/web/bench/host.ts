@@ -6,6 +6,7 @@ import type {RecentProject} from '../../../packages/platform/recent-projects';
 import type {TableEdits} from '../../../packages/model/table-edit';
 import type {DrawingBook} from '../../../packages/rf-visio/book';
 import type {Source} from '../../../packages/model/source';
+import type {Project} from './project';
 
 export type SaveKind='empty'|'dirty'|'saved'|'local'|'failed';
 /** Everything the workbench may ask of the application. It never sees storage, history or the
@@ -24,6 +25,8 @@ export interface BenchHost {
  hasStored():Promise<boolean>;
  /** Projects used lately, kept in this browser. */
  recent:{list():Promise<RecentProject[]>;open(p:RecentProject):Promise<boolean>;forget(id:string):Promise<void>;current():string};
+ /** Saving, opening and copies in this browser. */
+ project:Pick<Project,'write'|'open'|'keep'|'restore'|'recover'|'demo'>;
  history():{past:number;future:number;last:string};
  undo():void;redo():void;
  rename(id:string,name:string):void;

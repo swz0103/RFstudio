@@ -5,7 +5,7 @@ import {benchPalette,LOOKS,lookAppearance,lookOf,originPalette} from '../../../p
 import {renderPlot,TIDY_LINE} from '../../../packages/chart/multi';
 import {rfModeLabels,isTwoPortMetricMode,isAdvancedPhaseMode,type RfMode} from '../../../packages/model/projection-version';
 import {fontOptions} from '../../../packages/model/fonts';
-import {openContextMenu} from '../context-menu';
+import {openContextMenu} from './menu';
 import type {TracePatch} from '../../../packages/app/plot-commands';
 import {act,choice,el,entry,iconAct} from './dom';
 import {flag,insetRows,linkRow,roundRows,row,setScale,tickRow} from './chart/axes';
