@@ -21,11 +21,11 @@ export function nameHints(name:string):NameHints{
  return {kind,lengthM,port,...(pair&&pair[1]!==pair[2]?{pair:[Number(pair[1])-1,Number(pair[2])-1] as const}:{})};
 }
 /** The slots of a method. Pairs of a four-port job share port 1. */
-export function slotsOf(method:Method,ports:2|4,lines=1):Slot[]{
+export function slotsOf(method:Method,ports:2|4,lines=1,unknownThru=false):Slot[]{
  const each=Array.from({length:ports},(_,p)=>p),pairs=ports===2?[[0,1]]:[[0,1],[0,2],[0,3]],one=(kind:SlotKind,optional=false)=>each.map(p=>({key:kind+p,kind,ports:[p],...(optional?{optional}:{})})),two=(kind:SlotKind,key:string)=>pairs.map(q=>({key:key+q.map(v=>v+1).join(''),kind,ports:q})),dut:Slot={key:'dut',kind:'dut',ports:method==='sol'?[0]:each};
  switch(method){
   case 'sol':return [...(['short','open','load'] as const).map(kind=>({key:kind+0,kind,ports:[0]})),dut];
-  case 'solt':return [...one('short'),...one('open'),...one('load'),...two('thru','thru'),dut,...(ports===2?[{key:'isolation',kind:'isolation' as const,ports:[0,1],optional:true}]:[])];
+  case 'solt':return [...one('short'),...one('open'),...one('load'),...two('thru','thru'),dut,...(unknownThru?one('switch',true):ports===2?[{key:'isolation',kind:'isolation' as const,ports:[0,1],optional:true}]:[])];
   case 'deembed':return [{key:'left',kind:'left',ports:each},{key:'right',kind:'right',ports:each},dut];
   case 'split':return [{key:'thru12',kind:'thru',ports:[0,1]},dut];
   default:return [...two('thru','thru'),...Array.from({length:lines},(_,k)=>two('line',`line${k+1}:`)).flat(),...one('reflect'),dut,...one('switch',true)];

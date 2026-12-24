@@ -141,6 +141,20 @@
       "gap": "Independent full two-port physical holdout and uncertainty missing; numerical reference on repeated Thru is not physical validation."
     },
     {
+      "family": "solr",
+      "paths": [
+        "packages/calibration/unknown-thru.ts"
+      ],
+      "basis": [
+        "Ferrero/Pisani 1992 DOI 10.1109/75.173410 (two-port calibration with an unknown thru)"
+      ],
+      "evidence": [
+        "unknown-thru.json"
+      ],
+      "status": "numerical agreement on measured boards",
+      "gap": "Compared with scikit-rf using ideal definitions and zero switch terms; no independent physical holdout."
+    },
+    {
       "family": "switch",
       "paths": [
         "packages/calibration/switch-terms.ts"

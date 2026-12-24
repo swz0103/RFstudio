@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const B='../../build/packages/',{parseTouchstone}=require(B+'parsers/touchstone');
 const {runCalibration,outcomeNetwork,commonGrid,bands}=require(B+'calibration/workflow'),{estimatePermittivity}=require(B+'calibration/line-delay');
 const {calibrateSeparateSoltBatch}=require(B+'calibration/solt-sweep');
-const {starTerms,embedMultiport,correctMultiport,unterminateMultiport}=require(B+'calibration/multiport');
+const {starTerms,embedMultiport,correctMultiport,unterminateMultiport}=require(B+'calibration/multiport'),{signs}=require(B+'calibration/unknown-thru');
 const root=path.join(__dirname,'../fixtures');let id=0;
 const read=f=>parseTouchstone(path.basename(f),fs.readFileSync(path.join(root,'measured',f),'utf8'),f+'#'+(++id));
 const pcb=n=>read('pcb-sma-multiline/'+n),board=n=>read('pcb-15mm-trl/'+n);
@@ -38,6 +38,30 @@ test('four-port line calibrations recover the device, with and without a finite 
  // The same four-port device seen from the ends of a 4 mm thru: S21 turns by that length.
  const [mid,ends]=await Promise.all(['thru-midpoint','thru-ends'].map(plane=>runCalibration({method:'trl',dut:dut(),lines:lines([4,11]),reflect:single,reflectKind:'short',plane,permittivity:eps,switches:sw})));
  for(let k=0;k<fx.hz.length;k++)for(let i=0;i<4;i++)for(let j=0;j<4;j++){const a=mid.rows[k].s[i][j],b=ends.rows[k].s[i][j];const turn=Math.atan2(b.im*a.re-b.re*a.im,b.re*a.re+b.im*a.im),want=-2*Math.PI*fx.hz[k]*4e-3/1.55e8;assert.ok(Math.abs(Math.sin((turn-want)/2))<1e-6);}
+});
+test('SOLR: a reciprocal thru of unknown length gives the device back, in two and four ports',async()=>{
+ const sw=fx.switch.map(r=>all(net(r,1))),reflect=n=>Object.fromEntries(['short','open','load'].map(k=>[k,fx.reflect[k].slice(0,n).map(r=>all(net(r,1)))])),job=(n,mm,dut,more={})=>({method:'solt',dut:all(dut),measured:reflect(n),thru:fx.line[mm].slice(0,n-1).map(r=>all(net(r,2))),definitions:{...ideal,thru:{kind:'unknown',...more}},switches:sw.slice(0,n)});
+ for(const mm of ['0','4','11'])for(const delay of [undefined,Number(mm)*1e-3/1.55e8*1e12+5]){
+  const o=await runCalibration(job(4,mm,net(fx.measured,4),{delayPs:delay}));assert.equal(good(o).length,fx.hz.length,mm+' '+delay);assert.ok(worst(o,fx.dut)<1e-9,mm+' '+delay+' '+worst(o,fx.dut));
+ }
+ // A line as the device: nothing reflected, and the phase of its length with the right sign.
+ const o=await runCalibration(job(2,'4',net(fx.line['11'][0],2)));
+ o.rows.forEach((r,k)=>{assert.ok(abs(r.s[0][0])<1e-9);const want=-2*Math.PI*fx.hz[k]*11e-3/1.55e8,got=Math.atan2(r.s[1][0].im,r.s[1][0].re);assert.ok(Math.abs(Math.sin((got-want)/2))<1e-6,k+' '+got+' '+want)});
+ // Without switch terms the two directions disagree on this analyser, so the answer must differ.
+ assert.ok(worst(await runCalibration({...job(4,'4',net(fx.measured,4)),switches:undefined}),fx.dut)>1e-4);
+});
+test('the sign of an unknown thru: followed over frequency, given as a delay, or refused',()=>{
+ const hz=Array.from({length:40},(_,k)=>(k+1)*2.5e8),ps=90,wave=(k,f=1)=>({re:f*Math.cos(2*Math.PI*hz[k]*ps*1e-12),im:-f*Math.sin(2*Math.PI*hz[k]*ps*1e-12)}),flip=hz.map((_,k)=>k%3===1),s=hz.map((_,k)=>wave(k,flip[k]?-1:1));
+ assert.deepEqual(signs(hz,s),flip);assert.deepEqual(signs(hz,s,100),flip);
+ assert.deepEqual(signs(hz,s.map((z,k)=>k===5?undefined:z)),flip.map((v,k)=>k===5?false:v));
+ // Far from 0 Hz with a constant extra phase, or in steps too wide to follow, no sign can be read off.
+ assert.throws(()=>signs(hz,s.map(z=>({re:-z.im,im:z.re}))),/延遲/);assert.throws(()=>signs([1e9,5e9,9e9,13e9],[0,1,2,3].map(k=>{const p=-2*Math.PI*(1+4*k)*.09;return {re:Math.cos(p),im:Math.sin(p)}})),/延遲/);
+});
+test('lines that are not 50 ohm: the result is brought back to the impedance of the files',async()=>{
+ const reflect=net(fx.reflectPair[0],2),lines=[0,11].map(mm=>({lengthM:mm*1e-3,picks:[all(net(fx.line[mm][0],2))]})),job={method:'trl',dut:all(net(fx.line['4'][0],2)),lines,reflect:[[port(reflect,0),port(reflect,1)]],reflectKind:'short',plane:'thru-midpoint',permittivity:(299792458/1.55e8)**2,switches:fx.switch.slice(0,2).map(r=>all(net(r,1)))};
+ const plain=await runCalibration(job),o=await runCalibration({...job,lineOhms:75}),g=(75-50)/(75+50);let seen=0;
+ o.rows.forEach((r,k)=>{if(!r.s||!plain.rows[k].s)return;seen++;const t=plain.rows[k].s[1][0],t2={re:t.re*t.re-t.im*t.im,im:2*t.re*t.im},d={re:1-g*g*t2.re,im:-g*g*t2.im},a={re:g*(1-t2.re),im:-g*t2.im},m=d.re**2+d.im**2,want={re:(a.re*d.re+a.im*d.im)/m,im:(a.im*d.re-a.re*d.im)/m};assert.ok(Math.hypot(r.s[0][0].re-want.re,r.s[0][0].im-want.im)<1e-7,String(k))});
+ assert.ok(seen>=8,String(seen));await assert.rejects(runCalibration({...job,lineOhms:-1}));
 });
 test('star terms describe every path of a random analyser',()=>{
  let seed=7;const u=()=>(seed=(seed*16807)%2147483647)/2147483647-.5,c=(re,im,a)=>({re:re+a*u(),im:im+a*u()});

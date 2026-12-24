@@ -8,7 +8,7 @@ import type {ComplexMatrix} from '../../../../packages/rf-core/matrix';
 import {download} from '../../browser-export';
 import {act,choice,el} from '../dom';
 import {fileField,openPicker} from '../cal/picker';
-import type {Band} from '../cal/figure-view';
+import {dbFloor,type Band} from '../cal/figure-view';
 import {frequencyRange,newPlot,shortName} from '../files';
 import type {BenchHost} from '../host';
 import {number,show,ToolFrame,type NetFile} from './frame';
@@ -26,10 +26,8 @@ export function trace(id:string,name:string,color:string,quantity:Quantity,value
  const point=(hz:number,v:Complex|undefined)=>!v?quantity==='smith'?GAP:{x:hz/1e9,y:NaN}:quantity==='smith'?{x:v.re,y:v.im}:{x:hz/1e9,y:quantity==='phase'?Math.atan2(v.im,v.re)*180/Math.PI:20*Math.log10(Math.max(Math.hypot(v.re,v.im),1e-15))};
  return {id,name,color,axis:'left',...(quantity==='smith'?{}:{xLabel:'頻率 (GHz)',yLabel:quantity==='phase'?'相位 (°)':'幅度 (dB)'}),points:values.map(q=>point(q.hz,q.v))};
 }
-/** Lower end of a dB axis: a port that is isolated to the last digit must not flatten everything else. */
-export function floor(curves:readonly Curve[],quantity:Quantity='db'):readonly [number|undefined,undefined]{
- if(quantity!=='db')return [undefined,undefined];const y=curves.flatMap(c=>c.points.map(p=>p.y).filter(Number.isFinite)),real=y.filter(v=>v>-150);return [y.length>real.length?Math.floor(Math.min(-20,real.reduce((a,b)=>Math.min(a,b),0))/10)*10:undefined,undefined];
-}
+/** Lower end of the axis, as for the calibration results; other quantities show all they have. */
+export const floor=(curves:readonly Curve[],quantity:Quantity='db'):readonly [number|undefined,undefined]=>quantity==='db'?dbFloor(curves):[undefined,undefined];
 /** An axis for a value that hardly changes: at least a tenth of the value high, so that noise in the last digit stays noise. */
 export function calm(values:readonly number[]):readonly [number|undefined,number|undefined]{
  const y=values.filter(Number.isFinite);if(!y.length)return [undefined,undefined];const lo=y.reduce((a,b)=>Math.min(a,b)),hi=y.reduce((a,b)=>Math.max(a,b)),mid=(lo+hi)/2,least=Math.abs(mid)*.1;return hi-lo<least?[mid-least/2,mid+least/2]:[undefined,undefined];

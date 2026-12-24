@@ -62,6 +62,17 @@ const pass = n => console.log('PASS', n);
   await button('進階工具').click(); for (const t of await p.locator('.b-tool-head .b-tab').allTextContents()) { await button(t, p.locator('.b-tool-head')).click(); await settle(); assert.ok((await p.locator('#rfAnalysisPanel').innerText()).trim().length > 10, t + ' is empty'); }
   pass('line design, extraction into a calibration, every method, and the detailed panels');
 
+  // SOLR: a 4 mm line whose length nobody tells the program, and the definitions kept in a file.
+  const two = [...['short', 'open', 'load'].flatMap(k => [0, 1].map(i => snp(`${k}_p${i + 1}.s1p`, fx.reflect[k][i]))), snp('thru.s2p', fx.line['4'][0]), snp('board.s2p', fx.line['11'][0]), snp('switch_1.s1p', fx.switch[0]), snp('switch_2.s1p', fx.switch[1])];
+  await open(two); await button('標準件與選項').click(); await p.getByLabel('直通的定義').selectOption('unknown'); await p.getByLabel('開路的定義').selectOption('model'); await p.getByLabel('開路 C0').fill('0'); await p.keyboard.press('Enter');
+  const kitFile = p.waitForEvent('download'); await button('儲存校正件').click(); const kept = fs.readFileSync(await (await kitFile).path());
+  await button('校正').click(); await p.locator('.b-cal-result h1').waitFor(); assert.match(await p.locator('.b-cal-result .b-result-head').innerText(), /9 \/ 9 點可用[\s\S]*SOLR/);
+  const solr = p.waitForEvent('download'); await button('輸出 S2P').click(); const lineRows = fs.readFileSync(await (await solr).path(), 'utf8').split('\n').filter(l => /^\s*\d/.test(l)).map(l => l.trim().split(/\s+/).map(Number));
+  lineRows.forEach(r => { const want = -2 * Math.PI * r[0] * 11e-3 / 1.55e8; assert.ok(Math.hypot(r[1], r[2]) < 1e-8 && Math.abs(Math.sin((Math.atan2(r[4], r[3]) - want) / 2)) < 1e-6, 'an 11 mm line comes back with the right sign'); }); assert.equal(lineRows.length, 9);
+  await open(two); await button('標準件與選項').click(); await p.getByLabel('校正件檔').setInputFiles({ name: 'a.rfkit', mimeType: 'application/json', buffer: kept }); await p.waitForFunction(() => document.querySelector('[aria-label="直通的定義"]')?.value === 'unknown'); assert.equal(await p.getByLabel('開路的定義').inputValue(), 'model');
+  await p.getByLabel('校正件檔').setInputFiles({ name: 'b.rfkit', mimeType: 'application/json', buffer: Buffer.from('{"format":"rf-studio-kit","version":1,"standards":{}}') }); await p.waitForFunction(() => document.querySelector('#status').textContent === '這不是校正件檔'); assert.equal(await p.getByLabel('開路的定義').inputValue(), 'model', 'a bad file changes nothing');
+  pass('an unknown thru (SOLR), and a kit that is saved and opened again');
+
   // Small screens: every method keeps the primary button and the boards reachable.
   await go('校正板');
   for (const [w, h] of [[1920, 1080], [1366, 768], [1280, 720], [390, 844]]) {
