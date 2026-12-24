@@ -1,8 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {scatteringToAbcd,abcdToScattering,cascadeScattering,deembedScattering,cascadeSamples,deembedSamples}=require('../../build/packages/rf-core/two-port');
-const {parseTouchstone}=require('../../build/packages/parsers/touchstone');
+const {scatteringToAbcd,abcdToScattering,cascadeScattering,deembedScattering}=require('../../build/packages/rf-core/two-port');
 const z=(re,im=0)=>({re,im}),I=[[z(1),z(0)],[z(0),z(1)]],thru=[[z(0),z(1)],[z(1),z(0)]];
 function near(a,b){assert.equal(a.length,b.length);a.forEach((r,i)=>r.forEach((v,j)=>{const w=b[i][j];assert.ok(Math.hypot(v.re-w.re,v.im-w.im)<=1e-11+1e-9*Math.hypot(w.re,w.im),JSON.stringify({v,w}));}));}
 test('ABCD convention and dimensions for thru, series impedance and shunt admittance',()=>{
@@ -33,14 +32,6 @@ test('direct cascade handles isolation and explicitly rejects feedback singulari
  assert.throws(()=>deembedScattering(thru,isolated,thru),/S21/);
  assert.throws(()=>deembedScattering(thru,[[z(0),z(0)],[z(.5),z(0)]],thru));
  assert.throws(()=>abcdToScattering([[z(1),z(0)],[z(0),z(-1)]],50),/分母/);
-});
-test('sample operations require exact matching Hz, Z0 and valid masks',()=>{
- const n=(f,r)=>parseTouchstone('thru.s2p','# Hz S RI R '+r+'\n'+f+' 0 0 1 0 1 0 0 0');
- const a=n(1,75),b=n(1,75);
- near(cascadeSamples(a,b,0).value,thru);near(deembedSamples(a,b,b,0).value,thru);
- assert.throws(()=>cascadeSamples(a,n(2,75),0),/相同/);
- assert.throws(()=>deembedSamples(a,b,n(1,50),0),/相同/);
- b.mask[1]=0;assert.throws(()=>cascadeSamples(a,b,0),/無效/);
 });
 
 test('small reverse transmission cannot silently disappear under a global ABCD residual',()=>{

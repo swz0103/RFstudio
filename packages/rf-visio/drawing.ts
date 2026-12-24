@@ -81,38 +81,6 @@ export function styleWire(d:Drawing,id:string,patch:Partial<WireStyle>):Drawing{
  if(!d.connectors.some(c=>c.id===id))throw Error("Unknown wire");
  return {...d,connectors:d.connectors.map(c=>c.id===id?{...c,style:validateWireStyle({...defaultWireStyle,...c.style,...patch})}:c)};
 }
-/** Apply only explicitly supplied fields to visible wires selected by their
- * endpoint objects (expanded groups). No mutation, no geometry edits here;
- * caller commits once with dynamic-route refresh for updated clearances. */
-export function styleSelectedWires(d:Drawing,ids:readonly string[],scope:'internal'|'incident',patch:Partial<WireStyle>){
- const visible=new Set(d.shapes.filter(s=>!s.hidden).map(s=>s.id));
- if(!ids.length||ids.some(id=>!visible.has(id))||!['internal','incident'].includes(scope))throw Error('Select visible objects and valid wire scope');
- const fields=Object.keys(patch);if(!fields.length||fields.some(k=>!['stroke','strokeWidth','lineType','opacity','startArrow','endArrow','cornerRadius'].includes(k)))throw Error('Specify valid wire style fields');
- const selection=new Set(expandGroups(d,ids).filter(id=>visible.has(id)));
- const targets=d.connectors.filter(w=>visible.has(w.from.shapeId)&&visible.has(w.to.shapeId)&&(scope==='internal'?selection.has(w.from.shapeId)&&selection.has(w.to.shapeId):selection.has(w.from.shapeId)||selection.has(w.to.shapeId)));
- if(!targets.length||targets.length>512)throw Error('Select 1–512 visible connected wires');
- const styles=new Map(targets.map(w=>[w.id,validateWireStyle({...defaultWireStyle,...w.style,...patch})]));
- const connectors=d.connectors.map(w=>{const style=styles.get(w.id);return style?{...w,style}:w;});
- return {drawing:{...d,connectors},count:targets.length};
-}
-/** Reverse directed connectivity, not the attached physical ports.
- * Manual waypoints are reversed in-place order; dynamic routing intent is
- * preserved for the caller's atomic refresh. Optional physical arrow preservation. */
-export function reverseSelectedWires(d:Drawing,ids:readonly string[],scope:'internal'|'incident',preserveArrows=false){
- const visible=new Map(d.shapes.filter(s=>!s.hidden).map(s=>[s.id,s]));
- if(!ids.length||ids.some(id=>!visible.has(id))||!['internal','incident'].includes(scope)||typeof preserveArrows!=='boolean')throw Error('Select visible objects and valid reversal scope');
- const selected=new Set(expandGroups(d,ids).filter(id=>visible.has(id)));
- const targets=d.connectors.filter(w=>visible.has(w.from.shapeId)&&visible.has(w.to.shapeId)&&(scope==='internal'?selected.has(w.from.shapeId)&&selected.has(w.to.shapeId):selected.has(w.from.shapeId)||selected.has(w.to.shapeId)));
- if(!targets.length||targets.length>512)throw Error('Select 1–512 visible connected wires');
- if(targets.some(w=>visible.get(w.from.shapeId)!.locked||visible.get(w.to.shapeId)!.locked))throw Error('Locked port: unlock endpoints before reversing');
- const idsToReverse=new Set(targets.map(w=>w.id));
- const connectors=d.connectors.map(w=>{
-  if(!idsToReverse.has(w.id))return w;
-  const style=preserveArrows&&w.style?validateWireStyle({...w.style,startArrow:w.style.endArrow,endArrow:w.style.startArrow}):w.style;
-  return {...w,from:{...w.to},to:{...w.from},...(w.bends===undefined?{}:{bends:[...w.bends].reverse()}),...(style===undefined?{}:{style})};
- });
- return {drawing:{...d,connectors},count:targets.length};
-}
 export type Drawing = {version:1; shapes:Shape[]; connectors:Connector[]; declaredLayers?:string[]};
 export function emptyDrawing(): Drawing {return {version:1,shapes:[],connectors:[]};}
 export function validateGlyph(value:unknown):GlyphPrimitive[]{
@@ -133,95 +101,6 @@ export function setCustomGlyph(d:Drawing,id:string,glyph:unknown):Drawing{
  const next=glyph===undefined?undefined:validateGlyph(glyph);
  return {...d,shapes:d.shapes.map(s=>{if(s.id!==id)return s;const copy={...s};if(next===undefined)delete copy.glyph;else copy.glyph=next;return copy;})};
 }
-/** Draw in world coordinates, then convert to the rotated/flipped block's
- * bounded local symbol coordinates. The first primitive replaces the default
- * glyph; subsequent primitives append without touching ports or wiring. */
-export function appendGlyphFromDrag(d:Drawing,id:string,kind:GlyphPrimitive["kind"],start:{x:number;y:number},end:{x:number;y:number}):Drawing{
- const s=d.shapes.find(s=>s.id===id);
- if(!s||s.kind!=="block"||s.locked||s.hidden||![start.x,start.y,end.x,end.y].every(Number.isFinite))throw Error("Unavailable RF block");
- const normalize=(p:{x:number;y:number})=>{const q=transformPoint(s,p.x,p.y,true);return {x:Math.round(Math.max(0,Math.min(100,q.x/s.width*100))*1000)/1000,y:Math.round(Math.max(0,Math.min(100,q.y/s.height*100))*1000)/1000};};
- const a=normalize(start),b=normalize(end);
- let primitive:GlyphPrimitive;
- if(kind==="line")primitive={kind,x1:a.x,y1:a.y,x2:b.x,y2:b.y};
- else if(kind==="rect"||kind==="ellipse"){const x=Math.min(a.x,b.x),y=Math.min(a.y,b.y);primitive={kind,x,y,width:Math.max(a.x,b.x)-x,height:Math.max(a.y,b.y)-y};}
- else throw Error("Unknown glyph tool");
- return setCustomGlyph(d,id,[...(s.glyph??[]),primitive]);
-}
-function editableGlyph(d:Drawing,id:string,index:number):{shape:Shape;glyph:GlyphPrimitive[];primitive:GlyphPrimitive}{
- const shape=d.shapes.find(s=>s.id===id);
- if(!shape||shape.kind!=="block"||shape.locked||shape.hidden||!shape.glyph||!Number.isInteger(index)||index<0||index>=shape.glyph.length)throw Error("Select an editable glyph primitive");
- return {shape,glyph:shape.glyph,primitive:shape.glyph[index]};
-}
-/** Translate a single primitive in the block's local coordinates, clamping
- * the complete primitive to the symbol bounds rather than deforming it. */
-export function moveGlyphPrimitive(d:Drawing,id:string,index:number,start:{x:number;y:number},end:{x:number;y:number}):Drawing{
- const {shape:s,glyph,primitive:p}=editableGlyph(d,id,index);
- if(![start.x,start.y,end.x,end.y].every(Number.isFinite))throw Error("Invalid glyph movement");
- const a=transformPoint(s,start.x,start.y,true),b=transformPoint(s,end.x,end.y,true);
- const dx=Math.round((b.x-a.x)/s.width*100000)/1000,dy=Math.round((b.y-a.y)/s.height*100000)/1000;
- const clamp=(n:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,n));
- let next:GlyphPrimitive;
- if(p.kind==="line"){
-  const tx=clamp(dx,-Math.min(p.x1,p.x2),100-Math.max(p.x1,p.x2)),ty=clamp(dy,-Math.min(p.y1,p.y2),100-Math.max(p.y1,p.y2));
-  if(!tx&&!ty)return d;
-  next={...p,x1:p.x1+tx,y1:p.y1+ty,x2:p.x2+tx,y2:p.y2+ty};
- }else if(p.kind==="cubic"){
-  const tx=clamp(dx,-Math.min(p.x1,p.cx1,p.cx2,p.x2),100-Math.max(p.x1,p.cx1,p.cx2,p.x2)),ty=clamp(dy,-Math.min(p.y1,p.cy1,p.cy2,p.y2),100-Math.max(p.y1,p.cy1,p.cy2,p.y2));if(!tx&&!ty)return d;
-  next={...p,x1:p.x1+tx,y1:p.y1+ty,cx1:p.cx1+tx,cy1:p.cy1+ty,cx2:p.cx2+tx,cy2:p.cy2+ty,x2:p.x2+tx,y2:p.y2+ty};
- }else{
-  const x=clamp(p.x+dx,0,100-p.width),y=clamp(p.y+dy,0,100-p.height);
-  if(x===p.x&&y===p.y)return d;
-  next={...p,x,y};
- }
- return setCustomGlyph(d,id,glyph.map((q,i)=>i===index?next:q));
-}
-/** Resize the selected primitive from its local endpoint/corner; keep
- * the opposite endpoint fixed and never alter the parent or RF ports. */
-export function resizeGlyphPrimitive(d:Drawing,id:string,index:number,side:"start"|"end",start:{x:number;y:number},end:{x:number;y:number}):Drawing{
- const {shape:s,glyph,primitive:p}=editableGlyph(d,id,index);
- if((side!=="start"&&side!=="end")||![start.x,start.y,end.x,end.y].every(Number.isFinite))throw Error("Invalid glyph resize");
- const a=transformPoint(s,start.x,start.y,true),b=transformPoint(s,end.x,end.y,true);
- const dx=(b.x-a.x)/s.width*100,dy=(b.y-a.y)/s.height*100;
- const clamp=(n:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,n));
- const round=(n:number)=>Math.round(n*1000)/1000;
- let next:GlyphPrimitive;
- if(p.kind==="line"){
-  const x=round(clamp((side==="start"?p.x1:p.x2)+dx,0,100)),y=round(clamp((side==="start"?p.y1:p.y2)+dy,0,100));
-  next=side==="start"?{...p,x1:x,y1:y}:{...p,x2:x,y2:y};
-  if(next.x1===next.x2&&next.y1===next.y2)return d;
- }else if(p.kind==="cubic"){
-  const x=round(clamp((side==="start"?p.x1:p.x2)+dx,0,100)),y=round(clamp((side==="start"?p.y1:p.y2)+dy,0,100));
-  next=side==="start"?{...p,x1:x,y1:y}:{...p,x2:x,y2:y};
- }else{
-  const right=p.x+p.width,bottom=p.y+p.height;
-  const x=side==="start"?round(clamp(p.x+dx,0,Math.max(0,right-.001))):p.x;
-  const y=side==="start"?round(clamp(p.y+dy,0,Math.max(0,bottom-.001))):p.y;
-  const x2=side==="end"?round(clamp(right+dx,Math.min(100,p.x+.001),100)):right;
-  const y2=side==="end"?round(clamp(bottom+dy,Math.min(100,p.y+.001),100)):bottom;
-  if(x2<=x||y2<=y)return d;
-  next={...p,x,y,width:x2-x,height:y2-y};
- }
- if(JSON.stringify(next)===JSON.stringify(p))return d;
- return setCustomGlyph(d,id,glyph.map((q,i)=>i===index?next:q));
-}
-export function styleGlyphPrimitive(d:Drawing,id:string,index:number,style:unknown):Drawing{
- const {glyph,primitive}=editableGlyph(d,id,index);
- const next={...primitive};if(style===undefined)delete next.style;else next.style=validateGlyphStyle(style);
- if(JSON.stringify(next)===JSON.stringify(primitive))return d;
- return setCustomGlyph(d,id,glyph.map((p,i)=>i===index?next:p));
-}
-export function removeGlyphPrimitive(d:Drawing,id:string,index:number):Drawing{
- const {glyph}=editableGlyph(d,id,index);
- const next=glyph.filter((_,i)=>i!==index);
- return setCustomGlyph(d,id,next.length?next:undefined);
-}
-export function reorderGlyphPrimitive(d:Drawing,id:string,index:number,direction:-1|1):Drawing{
- const {glyph}=editableGlyph(d,id,index);
- if(direction!==-1&&direction!==1)throw Error("Invalid glyph order");
- const to=index+direction;if(to<0||to>=glyph.length)return d;
- const next=glyph.slice();[next[index],next[to]]=[next[to],next[index]];
- return setCustomGlyph(d,id,next);
-}
 export function validateCustomPorts(value:unknown):Port[]{
  if(!Array.isArray(value)||value.length>32)throw Error("Invalid custom ports");
  const ids=new Set<string>();return value.map(p=>{if(!p||typeof p.id!=="string"||! /^[A-Za-z0-9_-]{1,32}$/.test(p.id)||ids.has(p.id)||![p.x,p.y].every(n=>typeof n==="number"&&Number.isFinite(n)&&n>=0&&n<=1)||!(p.x===0||p.x===1||p.y===0||p.y===1))throw Error("Custom ports must have unique IDs and lie on the object perimeter");ids.add(p.id);return {id:p.id,x:p.x,y:p.y};});
@@ -232,22 +111,6 @@ export function setCustomPorts(d:Drawing,id:string,ports:unknown):Drawing{
  const next=validateCustomPorts(ports),ids=new Set(next.map(p=>p.id));
  if(d.connectors.some(c=>[c.from,c.to].some(e=>e.shapeId===id&&!ids.has(e.portId))))throw Error("Cannot remove a connected port");
  return {...d,shapes:d.shapes.map(s=>s.id===id?{...s,ports:next}:s)};
-}
-/** Project a world-space pointer onto the closest point of the transformed
- * block perimeter, preserving the existing port identity and connections. */
-export function moveCustomPort(d:Drawing,id:string,portId:string,point:{x:number;y:number}):Drawing{
- const s=d.shapes.find(s=>s.id===id);
- if(!s||s.kind!=="block"||s.locked||s.hidden||![point.x,point.y].every(Number.isFinite))throw Error("Unavailable RF block");
- const ports=shapePorts(s);if(!ports.some(p=>p.id===portId))throw Error("Unknown port");
- const local=transformPoint(s,point.x,point.y,true);
- const clamp=(n:number,max:number)=>Math.max(0,Math.min(max,n));
- const x=clamp(local.x,s.width),y=clamp(local.y,s.height);
- const candidates=[{x:0,y},{x:s.width,y},{x,y:0},{x,y:s.height}];
- const nearest=candidates.reduce((a,b)=>Math.hypot(b.x-local.x,b.y-local.y)<Math.hypot(a.x-local.x,a.y-local.y)?b:a);
- const normalized={x:Math.round(nearest.x/s.width*10000)/10000,y:Math.round(nearest.y/s.height*10000)/10000};
- const old=ports.find(p=>p.id===portId)!;
- if(old.x===normalized.x&&old.y===normalized.y)return d;
- return setCustomPorts(d,id,ports.map(p=>p.id===portId?{id:p.id,...normalized}:p));
 }
 export function portPosition(d:Drawing,e:Endpoint): {x:number;y:number} {
  const s=d.shapes.find(s=>s.id===e.shapeId);
@@ -368,13 +231,6 @@ export function replaceRfSymbol(d:Drawing,id:string,kind:SymbolKind,portMap:Read
  const next={...d,shapes:d.shapes.map(s=>s.id===id?{...s,kind,label:s.label===s.kind?kind:s.label===spec(s.kind).name?spec(kind).name:s.label}:s),connectors:d.connectors.map(w=>w.from.shapeId===id||w.to.shapeId===id?{...w,from:endpoint(w.from),to:endpoint(w.to)}:w)};
  for(const w of next.connectors)if(w.from.shapeId===id||w.to.shapeId===id){portPosition(next,w.from);portPosition(next,w.to);if(w.from.shapeId===w.to.shapeId&&w.from.portId===w.to.portId)throw Error('Replacement creates a self-short');}
  assertLockedUnchanged(d,next);return next;
-}
-export function moveShape(d:Drawing,id:string,x:number,y:number):Drawing {
- if(!Number.isFinite(x)||!Number.isFinite(y)||!d.shapes.some(s=>s.id===id)) throw new Error("Invalid move");
- return {...d,shapes:d.shapes.map(s=>s.id===id?{...s,x,y}:s)};
-}
-export function removeShape(d:Drawing,id:string):Drawing {
- return {...d,shapes:d.shapes.filter(s=>s.id!==id),connectors:d.connectors.filter(c=>c.from.shapeId!==id&&c.to.shapeId!==id)};
 }
 
 export function styleShapes(d:Drawing,ids:readonly string[],patch:Partial<ShapeStyle>):Drawing{
@@ -554,9 +410,6 @@ export function assertLockedUnchanged(before:Drawing,after:Drawing):void{
 export function wirePoints(d:Drawing,w:Connector):{x:number;y:number}[]{
  return routePoints(portPosition(d,w.from),portPosition(d,w.to),w.bends);
 }
-export function wirePath(points:ReturnType<typeof wirePoints>):string{
- return points.map((p,i)=>{if(!i)return `M${p.x} ${p.y}`;const q=points[i-1];return p.y===q.y?`H${p.x}`:p.x===q.x?`V${p.y}`:`L${p.x} ${p.y}`;}).join(' ');
-}
 export function removeWire(d:Drawing,id:string):Drawing{
  if(!d.connectors.some(w=>w.id===id))throw Error("Unknown wire");
  return {...d,connectors:d.connectors.filter(w=>w.id!==id)};
@@ -582,73 +435,9 @@ export function validateBends(value:unknown):{x:number;y:number}[]{
 export function routePoints(a:{x:number;y:number},b:{x:number;y:number},bends?:Connector["bends"]):{x:number;y:number}[]{
  const mid=(a.x+b.x)/2;return bends===undefined?[a,{x:mid,y:a.y},{x:mid,y:b.y},b]:[a,...bends,b];
 }
-export function setWireBends(d:Drawing,id:string,bends:Connector["bends"]):Drawing{
- if(!d.connectors.some(w=>w.id===id))throw Error("Unknown wire");
- return {...d,connectors:d.connectors.map(w=>{if(w.id!==id)return w;const next={...w};delete next.autoRouteClearance;delete next.autoRouteAvoidWires;if(bends===undefined)delete next.bends;else next.bends=validateBends(bends);return next;})};
-}
 
-/** Move a persisted waypoint; explicit manual edits may be nonorthogonal. */
-export function moveWireBend(d:Drawing,id:string,index:number,p:{x:number;y:number}):Drawing{
- const w=d.connectors.find(c=>c.id===id);
- if(!w?.bends||!Number.isInteger(index)||index<0||index>=w.bends.length)throw Error("Unknown wire waypoint");
- const bends=w.bends.map((q,i)=>i===index?{x:p.x,y:p.y}:q);
- return setWireBends(d,id,bends);
-}
 
-/** Insert a waypoint at the nearest projected point on the visible route.
- * Materialize the current route first, so editing does not discard other bends. */
-export function insertWireNode(d:Drawing,id:string,point:{x:number;y:number},tolerance:number):Drawing{
- const w=d.connectors.find(q=>q.id===id);
- if(!w||![point.x,point.y,tolerance].every(Number.isFinite)||tolerance<0)throw Error('Invalid wire node');
- const points=wirePoints(d,w);let best=tolerance,segment=-1,position:{x:number;y:number}|undefined;
- for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;if(!len)continue;
-  const t=Math.max(0,Math.min(1,((point.x-a.x)*dx+(point.y-a.y)*dy)/len));if(t<=1e-8||t>=1-1e-8)continue;
-  const q={x:a.x+t*dx,y:a.y+t*dy},distance=Math.hypot(point.x-q.x,point.y-q.y);
-  if(distance<=best){best=distance;segment=i;position=q;}
- }
- if(segment<0||!position)throw Error('Select the interior of a wire segment');
- const bends=points.slice(1,-1);bends.splice(segment-1,0,position);return setWireBends(d,id,bends);
-}
-export function removeWireNode(d:Drawing,id:string,index:number):Drawing{
- const w=d.connectors.find(q=>q.id===id);
- if(!w?.bends||!Number.isInteger(index)||index<0||index>=w.bends.length)throw Error('Invalid wire node index');
- return setWireBends(d,id,w.bends.filter((_,i)=>i!==index));
-}
 
-type WirePoint={x:number;y:number};
-function roundedCorner(a:WirePoint,b:WirePoint,c:WirePoint,r:number){
- const u=Math.hypot(a.x-b.x,a.y-b.y),v=Math.hypot(c.x-b.x,c.y-b.y),cross=(b.x-a.x)*(c.y-b.y)-(b.y-a.y)*(c.x-b.x);
- if(!r||!u||!v||Math.abs(cross)<=1e-10*u*v)return null;
- const t=Math.min(r,u/2,v/2);
- return {from:{x:b.x+(a.x-b.x)*t/u,y:b.y+(a.y-b.y)*t/u},control:b,to:{x:b.x+(c.x-b.x)*t/v,y:b.y+(c.y-b.y)*t/v}};
-}
-function roundedWirePoints(d:Drawing,w:Connector){
- const points=wirePoints(d,w);return points.filter((q,i)=>!i||q.x!==points[i-1].x||q.y!==points[i-1].y);
-}
-/** Bounding boxes of the actual quadratic control hulls. The curve is
- * contained within each hull, so routing may conservatively refuse a path
- * rather than promise an unverified gap. Dynamic wires render sharp. */
-export function wireCornerEnvelopes(d:Drawing,w:Connector){
- const r=w.autoRouteClearance===undefined?(w.style?.cornerRadius??0):0;if(!r)return [];
- const p=roundedWirePoints(d,w),boxes:{left:number;right:number;top:number;bottom:number}[]=[];
- for(let i=1;i<p.length-1;i++){const corner=roundedCorner(p[i-1],p[i],p[i+1],r);if(!corner)continue;const q=[corner.from,corner.control,corner.to];boxes.push({left:Math.min(...q.map(v=>v.x)),right:Math.max(...q.map(v=>v.x)),top:Math.min(...q.map(v=>v.y)),bottom:Math.max(...q.map(v=>v.y))});}
- return boxes;
-}
-/** Rounded manual corners use quadratic Bézier segments and never overshoot
- * half of either neighbouring segment. Dynamic obstacle routes stay sharp. */
-export function connectorPath(d:Drawing,w:Connector):string{
- const points=wirePoints(d,w),r=w.autoRouteClearance===undefined?(w.style?.cornerRadius??0):0;
- if(!r)return wirePath(points);
- const p=roundedWirePoints(d,w);
- if(p.length<3)return wirePath(p);
- let path='M'+p[0].x+' '+p[0].y;
- for(let i=1;i<p.length-1;i++){
-  const b=p[i],corner=roundedCorner(p[i-1],b,p[i+1],r);
-  if(!corner){path+=' L'+b.x+' '+b.y;continue;}
-  path+=' L'+corner.from.x+' '+corner.from.y+' Q'+b.x+' '+b.y+' '+corner.to.x+' '+corner.to.y;
- }
- const last=p[p.length-1];return path+' L'+last.x+' '+last.y;
-}
 
 /** A standalone editable vector object, using existing normalized glyph geometry. */
 export function addPolyline(d:Drawing,id:string,points:readonly {x:number;y:number}[],closed=false):Drawing{
@@ -882,74 +671,9 @@ export function joinOpenVectors(d:Drawing,ids:readonly string[],newId:string):Dr
  return {...d,shapes:remaining};
 }
 
-/** Split at an existing interior anchor, without changing either segment's
- * local coordinates, transform, appearance or world-space geometry.
- * Both new objects retain the original coordinate frame. */
-export function splitOpenVector(d:Drawing,id:string,index:number,newId:string):Drawing{
- const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);
- if(!s||!v||v.closed||s.locked||s.hidden||s.groupId||s.label||d.connectors.some(w=>w.from.shapeId===id||w.to.shapeId===id)||!newId||d.shapes.some(q=>q.id===newId))throw Error('Select an unlocked standalone open path');
- if(!Number.isInteger(index)||index<=0||index>=v.points.length-1||v.cubic&&index%3!==0)throw Error('Select an interior anchor');
- const segment=v.cubic?index/3:index;
- const a={...s,glyph:validateGlyph(s.glyph!.slice(0,segment))},b={...s,id:newId,glyph:validateGlyph(s.glyph!.slice(segment))};
- const shapes=d.shapes.flatMap(q=>q.id===id?[a,b]:[q]);
- return {...d,shapes};
-}
 
-/** Tighten a standalone path's local control-point envelope while preserving
- * world coordinates under rotation/mirror, stroke styles and path topology.
- * This is a control envelope, not the analytical extrema of a cubic. */
-export function fitVectorFrame(d:Drawing,id:string):Drawing{
- const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);
- if(!s||!v||s.locked||s.hidden||s.groupId||s.label||d.connectors.some(w=>w.from.shapeId===id||w.to.shapeId===id))throw Error('Select a standalone unlocked vector path');
- const p=v.points.map(q=>({x:q.x*s.width/100,y:q.y*s.height/100}));
- const xmin=Math.min(...p.map(q=>q.x)),xmax=Math.max(...p.map(q=>q.x)),ymin=Math.min(...p.map(q=>q.y)),ymax=Math.max(...p.map(q=>q.y));
- const width=Math.max(1,xmax-xmin),height=Math.max(1,ymax-ymin),left=(xmin+xmax-width)/2,top=(ymin+ymax-height)/2;
- const center=transformPoint(s,left+width/2,top+height/2);
- const clamp=(v:number)=>Math.max(0,Math.min(100,v));
- const x=(q:number)=>clamp((q*s.width/100-left)/width*100),y=(q:number)=>clamp((q*s.height/100-top)/height*100);
- if(s.rings){const rings=validateRings(s.rings.map(r=>r.map(p=>({x:x(p.x),y:y(p.y)}))));const next={...s,x:center.x-width/2,y:center.y-height/2,width,height,rings};return {...d,shapes:d.shapes.map(q=>q.id===id?next:q)};}
- const glyph=s.glyph!.map(g=>{if(g.kind==='line')return {...g,x1:x(g.x1),y1:y(g.y1),x2:x(g.x2),y2:y(g.y2)};
- if(g.kind==='cubic')return {...g,x1:x(g.x1),y1:y(g.y1),cx1:x(g.cx1),cy1:y(g.cy1),cx2:x(g.cx2),cy2:y(g.cy2),x2:x(g.x2),y2:y(g.y2)};throw Error('Unsupported path segment');});
- const next={...s,x:center.x-width/2,y:center.y-height/2,width,height,glyph:validateGlyph(glyph)};
- return {...d,shapes:d.shapes.map(q=>q.id===id?next:q)};
-}
 
-/** Convex polygon intersection (Sutherland–Hodgman clipping).
- * Reject curved, concave, self-intersecting or degenerate inputs rather than
- * approximate them. Keep original objects, add the overlap as a new shape. */
-export function intersectConvexVectors(d:Drawing,ids:readonly string[],newId:string,difference=false,union=false):Drawing{
- if(ids.length!==2||ids[0]===ids[1]||d.shapes.length>=2000||!newId||d.shapes.some(s=>s.id===newId))throw Error('Select exactly two different closed polygons');
- const a=d.shapes.find(s=>s.id===ids[0]),b=d.shapes.find(s=>s.id===ids[1]);
- if(!a||!b||[a,b].some(s=>s.hidden||s.locked||s.groupId||s.label)||shapeLayer(a)!==shapeLayer(b))throw Error('Choose unlocked standalone polygons on the same layer');
- type P={x:number;y:number};
- const world=(s:Shape):P[]=>{const p=polylineNodes(s);if(!p?.closed)throw Error('Only closed straight-sided convex polygons are supported');return p.points.map(v=>transformPoint(s,v.x*s.width/100,v.y*s.height/100));};
- const aa=world(a),bb=world(b),all=[...aa,...bb];
- if(all.some(p=>![p.x,p.y].every(v=>Number.isFinite(v)&&Math.abs(v)<=1e6)))throw Error('Coordinates exceed drawing limits');
- const origin=all[0],scale=Math.max(1,...all.map(p=>Math.max(Math.abs(p.x-origin.x),Math.abs(p.y-origin.y))));
- const normalized=(ps:P[])=>ps.map(p=>({x:(p.x-origin.x)/scale,y:(p.y-origin.y)/scale}));
- const cross=(a:P,b:P,c:P)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
- const eps=1e-12,dist=(a:P,b:P)=>Math.hypot(a.x-b.x,a.y-b.y);
- const area=(ps:P[])=>ps.reduce((s,p,i)=>{const q=ps[(i+1)%ps.length];return s+p.x*q.y-p.y*q.x;},0)/2;
- const convex=(ps:P[])=>{const ar=area(ps);if(Math.abs(ar)<=eps)throw Error('Degenerate polygon');const oriented=ar>0?ps:ps.slice().reverse();
- for(let i=0;i<oriented.length;i++){const u=oriented[i],v=oriented[(i+1)%oriented.length];if(dist(u,v)<=eps||oriented.some((p,j)=>j!==i&&j!==(i+1)%oriented.length&&cross(u,v,p)<=eps))throw Error('Polygon must be strictly convex with no repeated or collinear vertices');}return oriented;};
- let out=convex(normalized(aa));const clip=convex(normalized(bb)),pieces:P[][]=union?[clip]:[];
- const clean=(ps:P[])=>{const q=ps.filter((p,i)=>!i||dist(p,ps[i-1])>eps);if(q.length>1&&dist(q[0],q[q.length-1])<=eps)q.pop();let changed=true;while(changed&&q.length>3){changed=false;for(let i=0;i<q.length;i++){const a=q[(i+q.length-1)%q.length],b=q[i],c=q[(i+1)%q.length];if(Math.abs(cross(a,b,c))<=eps&&(b.x-a.x)*(b.x-c.x)+(b.y-a.y)*(b.y-c.y)<=0){q.splice(i,1);changed=true;break;}}}return q;};
- // The outside portion for each successive clip edge is disjoint in
- // interior from earlier pieces. Their union is A minus B, including
- // a contained B (represented as separate convex pieces, not a hole path).
- const half=(input:P[],u:P,v:P,inside:boolean)=>{const part:P[]=[];for(let j=0;j<input.length;j++){const p=input[j],q=input[(j+1)%input.length],dp=cross(u,v,p),dq=cross(u,v,q),pin=inside?dp>=0:dp<=0,qin=inside?dq>=0:dq<=0;if(pin!==qin){const t=dp/(dp-dq);part.push({x:p.x+t*(q.x-p.x),y:p.y+t*(q.y-p.y)});}if(qin)part.push(q);}return clean(part);};
- for(let i=0;i<clip.length&&out.length;i++){const u=clip[i],v=clip[(i+1)%clip.length];if(difference||union){const part=half(out,u,v,false);if(part.length>=3&&Math.abs(area(part))>eps)pieces.push(part);}out=half(out,u,v,true);}
- if(!difference&&!union&&out.length>=3&&Math.abs(area(out))>eps)pieces.push(out);
- if(!pieces.length)throw Error(difference?'No positive-area polygon difference':'No positive-area polygon intersection');
- if(d.shapes.length+pieces.length>2000||pieces.some(p=>p.length>128))throw Error('Result exceeds vector limits');
- let next=d;const style=validateStyle(a.style??defaultStyle);
- for(const [i,piece] of pieces.entries()){const id=i===0?newId:newId+'-'+i;if(next.shapes.some(s=>s.id===id))throw Error('Result ID collision');const points=piece.map(p=>({x:origin.x+p.x*scale,y:origin.y+p.y*scale}));next=addPolyline(next,id,points,true);next={...next,shapes:next.shapes.map(s=>s.id===id?{...s,style,...(a.layer===undefined?{}:{layer:a.layer})}:s)};}
- return next;
-}
 
-/** Union of two convex regions, represented by B and disjoint interiors
- * partitioning A minus B. Internal seams remain editable; not a merged outline. */
-export function unionConvexVectors(d:Drawing,ids:readonly string[],newId:string):Drawing{return intersectConvexVectors(d,ids,newId,true,true);}
 
 /** Ear clipping of a simple polygon in world coordinates. Rejects
  * self intersections and degenerate input before producing triangles.
@@ -1120,73 +844,13 @@ export function booleanVectors(d:Drawing,ids:readonly string[],newId:string,mode
  const next=intersectSimpleVectors(d,ids,newId,mode);if(!replaceOperands)return next;const source=new Set(ids);return {...next,shapes:next.shapes.filter(s=>!source.has(s.id))};
 }
 
-/** Reverse a standalone vector while preserving every segment's world geometry and style. */
-export function reverseVector(d:Drawing,id:string):Drawing{
- const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);if(!s||!v||s.locked||s.hidden||s.groupId||s.label||d.connectors.some(w=>w.from.shapeId===id||w.to.shapeId===id))throw Error('Select an unlocked standalone vector');
- if(s.rings){const rings=validateRings(s.rings.map(r=>r.slice().reverse()));return {...d,shapes:d.shapes.map(q=>q.id===id?{...s,rings}:q)};}
- const glyph=s.glyph!.slice().reverse().map(g=>{if(g.kind==='line')return {...g,x1:g.x2,y1:g.y2,x2:g.x1,y2:g.y1};if(g.kind==='cubic')return {...g,x1:g.x2,y1:g.y2,cx1:g.cx2,cy1:g.cy2,cx2:g.cx1,cy2:g.cy1,x2:g.x1,y2:g.y1};throw Error('Unsupported path segment');});return {...d,shapes:d.shapes.map(q=>q.id===id?{...s,glyph:validateGlyph(glyph)}:q)};
-}
 
-/** Close an existing open path with an explicit straight closing segment,
- * or open a closed path by removing the selected outgoing segment. */
-export function changeVectorClosure(d:Drawing,id:string,close:boolean,edgeIndex=0):Drawing{
- const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);if(s?.rings)throw Error('This operation requires a single contour');if(!s||!v||s.locked||s.hidden||s.groupId||s.label||d.connectors.some(w=>w.from.shapeId===id||w.to.shapeId===id))throw Error('Select an unlocked standalone vector');if(v.closed===close)return d;
- const edges=s.glyph!,first=v.points[0],last=v.points[v.points.length-1];let glyph:GlyphPrimitive[];
- if(close){if(edges.length>=128||!v.cubic&&v.points.length<3||first.x===last.x&&first.y===last.y)throw Error('Cannot close this path');const base={x1:last.x,y1:last.y,x2:first.x,y2:first.y};glyph=[...edges,v.cubic?{kind:'cubic',...base,cx1:last.x+(first.x-last.x)/3,cy1:last.y+(first.y-last.y)/3,cx2:last.x+2*(first.x-last.x)/3,cy2:last.y+2*(first.y-last.y)/3}:{kind:'line',...base}];}
- else {if(!Number.isInteger(edgeIndex)||edgeIndex<0||edgeIndex>=edges.length||edges.length<2)throw Error('Select an outgoing edge to remove');glyph=[...edges.slice(edgeIndex+1),...edges.slice(0,edgeIndex)];}
- return {...d,shapes:d.shapes.map(q=>q.id===id?{...s,glyph:validateGlyph(glyph)}:q)};
-}
 
-/** Measure path in drawing coordinates; cubic length is bounded by the
- * chord and control polygon, refined by midpoint subdivision. */
-export function measureVector(d:Drawing,id:string,tolerance=.01){
- const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);if(!s||!v||!Number.isFinite(tolerance)||tolerance<=0)throw Error('Select a vector and positive tolerance');
- if(s.rings){
-  let length=0,segments=0;
-  for(const r of s.rings)for(let i=0;i<r.length;i++){
-   const a=r[i],b=r[(i+1)%r.length];
-   length+=Math.hypot((b.x-a.x)*s.width/100,(b.y-a.y)*s.height/100);segments++;
-  }
-  if(!Number.isFinite(length))throw Error('Length overflow');
-  return {length,lower:length,upper:length,errorBound:0,closed:true,segments};
- }
- const p=v.points.map(q=>transformPoint(s,q.x*s.width/100,q.y*s.height/100));type P=typeof p[number];const dist=(a:P,b:P)=>Math.hypot(a.x-b.x,a.y-b.y),mid=(a:P,b:P)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});let lower=0,upper=0,work=0;const segment=(a:P,b:P,c:P,e:P,tol:number,depth:number)=>{const lo=dist(a,e),hi=dist(a,b)+dist(b,c)+dist(c,e);if(++work>100000)throw Error('Path measurement capacity exceeded');if(hi-lo<=tol||depth>=20){lower+=lo;upper+=hi;return;}const x=mid(a,b),y=mid(b,c),z=mid(c,e),u=mid(x,y),w=mid(y,z),m=mid(u,w);segment(a,x,u,m,tol/2,depth+1);segment(m,w,z,e,tol/2,depth+1);};if(v.cubic){for(let i=0;i+3<p.length;i+=3)segment(p[i],p[i+1],p[i+2],p[i+3],tolerance/((p.length-1)/3),0);}else{for(let i=1;i<p.length;i++)lower+=dist(p[i-1],p[i]);if(v.closed)lower+=dist(p[p.length-1],p[0]);upper=lower;}return {length:(lower+upper)/2,lower,upper,errorBound:(upper-lower)/2,closed:v.closed,segments:s.glyph!.length};
-}
 
-/** Exact enclosed area of a simple polygon, or signed algebraic area of a
- * closed cubic path (Green's theorem). Cubic self-intersection is not certified. */
-export function measureVectorArea(d:Drawing,id:string){const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);if(!s||!v?.closed)throw Error('Select a closed vector');
- if(s.rings){
-  const [outer,...holes]=s.rings.map(ringArea);
-  const area=(Math.abs(outer)-holes.reduce((sum,h)=>sum+Math.abs(h),0))*(s.width/100)*(s.height/100);
-  if(!Number.isFinite(area))throw Error('Area overflow');
-  return {area,signedArea:area*Math.sign(outer)*(!!s.flipX===!!s.flipY?1:-1),kind:'compound-polygon'};
- }
- const p=v.points.map(q=>transformPoint(s,q.x*s.width/100,q.y*s.height/100)),origin=p[0],local=p.map(q=>({x:q.x-origin.x,y:q.y-origin.y}));let signed=0;if(!v.cubic){triangulateSimplePolygon(p);for(let i=0;i<local.length;i++){const a=local[i],b=local[(i+1)%local.length];signed+=(a.x*b.y-a.y*b.x)/2;}}else{for(let i=0;i+3<local.length;i+=3){const a=local.slice(i,i+4),coef=(k:'x'|'y')=>[a[0][k],3*(a[1][k]-a[0][k]),3*(a[2][k]-2*a[1][k]+a[0][k]),a[3][k]-3*a[2][k]+3*a[1][k]-a[0][k]],x=coef('x'),y=coef('y');for(let j=0;j<4;j++)for(let k=1;k<4;k++)signed+=(x[j]*k*y[k]-y[j]*k*x[k])/(2*(j+k));}}if(!Number.isFinite(signed))throw Error('Area overflow');return {area:Math.abs(signed),signedArea:signed,kind:v.cubic?'algebraic':'simple-polygon'};}
 
 /** Tight world-space geometry bounds; cubic extrema are evaluated analytically.
  * Does not include stroke width, labels or connector decorations. */
 export function measureVectorBounds(d:Drawing,id:string){const s=d.shapes.find(q=>q.id===id),v=s&&vectorNodes(s);if(!s||!v)throw Error('Select a vector');const p=v.points.map(q=>transformPoint(s,q.x*s.width/100,q.y*s.height/100));let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;const put=(q:{x:number;y:number})=>{left=Math.min(left,q.x);right=Math.max(right,q.x);top=Math.min(top,q.y);bottom=Math.max(bottom,q.y);};if(!v.cubic)p.forEach(put);else for(let i=0;i+3<p.length;i+=3){const [a,b,c,e]=p.slice(i,i+4);put(a);put(e);const roots=(k:'x'|'y')=>{const u=b[k]-a[k],w=c[k]-b[k],z=e[k]-c[k],A=u-2*w+z,B=2*(w-u),C=u,scale=Math.max(Math.abs(A),Math.abs(B),Math.abs(C));if(!scale)return [];const aa=A/scale,bb=B/scale,cc=C/scale;if(Math.abs(aa)<1e-14)return Math.abs(bb)<1e-14?[]:[-cc/bb];const disc=bb*bb-4*aa*cc;if(disc<0)return [];const q=-.5*(bb+(bb>=0?1:-1)*Math.sqrt(disc));return q===0?[-bb/(2*aa)]:[q/aa,cc/q];};for(const t of [...roots('x'),...roots('y')])if(t>0&&t<1){const u=1-t;put({x:u**3*a.x+3*u*u*t*b.x+3*u*t*t*c.x+t**3*e.x,y:u**3*a.y+3*u*u*t*b.y+3*u*t*t*c.y+t**3*e.y});}}if(![left,right,top,bottom].every(Number.isFinite))throw Error('Invalid vector bounds');return {left,right,top,bottom,width:right-left,height:bottom-top};}
 
-/** Remove one selected hole, optionally leaving its original world outline
- * as a new independent closed vector. Other contours and object identity
- * are unchanged; a final hole turns the exterior into a simple polygon. */
-export function editCompoundHole(d:Drawing,id:string,ringIndex:number,extractId?:string):Drawing{
- const s=d.shapes.find(q=>q.id===id);
- if(!s?.rings||s.hidden||s.locked||s.groupId||s.label||d.connectors.some(w=>w.from.shapeId===id||w.to.shapeId===id))throw Error('Select an unlocked standalone compound polygon');
- if(!Number.isInteger(ringIndex)||ringIndex<1||ringIndex>=s.rings.length)throw Error('Select a hole contour');
- if(extractId!==undefined&&(!extractId||d.shapes.some(q=>q.id===extractId)||d.shapes.length>=2000))throw Error('Invalid extracted contour ID or capacity');
- const source=validateRings(s.rings),hole=source[ringIndex],remaining=source.filter((_,i)=>i!==ringIndex);
- let updated:Shape;
- if(remaining.length>1)updated={...s,rings:validateRings(remaining)};
- else{
-  const {rings:unused,...frame}=s;void unused;
-  const glyph:GlyphPrimitive[]=remaining[0].map((a,i)=>{const b=remaining[0][(i+1)%remaining[0].length];return {kind:'line',x1:a.x,y1:a.y,x2:b.x,y2:b.y};});
-  updated={...frame,glyph:validateGlyph(glyph)};
- }
- let next={...d,shapes:d.shapes.map(q=>q.id===id?updated:q)};
- if(extractId){const world=hole.map(p=>transformPoint(s,p.x*s.width/100,p.y*s.height/100));next=addPolyline(next,extractId,world,true);next={...next,shapes:next.shapes.map(q=>q.id===extractId?{...q,...(s.style?{style:s.style}:{}),...(s.layer?{layer:s.layer}:{})}:q)};}
- return next;
-}
 
 

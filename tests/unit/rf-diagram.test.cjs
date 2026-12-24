@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { moveShape } = require('../support/drawing-tools.cjs');
 const D = require('../../build/packages/rf-visio/drawing.js');
 const { catalog, findSymbols, GROUPS, spec } = require('../../build/packages/rf-visio/symbols.js');
 const { smartBends, refreshSmart, moveWirePiece } = require('../../build/packages/rf-visio/smart-route.js');
@@ -7,7 +8,7 @@ const J = require('../../build/packages/rf-visio/join.js');
 const { findChain } = require('../../build/packages/rf-visio/chain.js');
 const { findText, replaceText, pickLook, paintLook, paramText } = require('../../build/packages/rf-visio/text.js');
 const { drawingBox, exportSvg, wireHops, caption, stretchGlyph } = require('../../build/packages/rf-visio/svg.js');
-const { bookOf, parseDrawingBook, serializeDrawingBook } = require('../../build/packages/rf-visio/book.js');
+const {bookOf,parseDrawingBook}=require('../../build/packages/rf-visio/book.js');
 const { parseDrawing } = require('../../build/packages/rf-visio/editor.js');
 const { packBinary, unpackProject } = require('../../build/packages/project/binary.js');
 const { chainResult, writeLevels, chainRows } = require('../../build/apps/web/diagram/chain.js');
@@ -48,7 +49,7 @@ test('automatic wires never slant, double back or run through their own parts', 
 test('only wires of moved parts, or wires now blocked, are laid again; a hand-laid piece stays by hand', () => {
   let d = draw(['a', 'amplifier', 0, 0], ['b', 'filter', 200, 0], ['c', 'amplifier', 0, 300], ['f', 'filter', 200, 340]);
   d = J.autoWire(d, 'w1', e('a', 'out'), e('b', 'in')); d = J.autoWire(d, 'w2', e('c', 'out'), e('f', 'in'));
-  const moved = refreshSmart(d, D.moveShape(d, 'b', 220, 80)); assert.notDeepEqual(moved.connectors[0].bends, d.connectors[0].bends); assert.equal(moved.connectors[1], d.connectors[1]);
+  const moved = refreshSmart(d, moveShape(d, 'b', 220, 80)); assert.notDeepEqual(moved.connectors[0].bends, d.connectors[0].bends); assert.equal(moved.connectors[1], d.connectors[1]);
   const hand = moveWirePiece(d, 'w2', 2, { x: 20, y: 0 }); assert.equal(hand.connectors[1].autoRouteClearance, undefined); assert.equal(hand.connectors[1].bends[0].x, d.connectors[1].bends[0].x + 20);
 });
 
@@ -112,7 +113,7 @@ test('numbers, links and pictures survive a file and are checked when read', () 
 });
 
 test('books are written in the lowest version that says everything', () => {
-  const plain = draw(['a', 'amplifier', 0, 0]), rich = draw(['a', 'phemt', 0, 0]); assert.equal(bookOf([{ id: 'p', name: 'P', drawing: plain }], 'p').version, 2); const book = bookOf([{ id: 'p', name: 'P', drawing: rich }], 'p'); assert.equal(book.version, 3); assert.deepEqual(parseDrawingBook(serializeDrawingBook(book)), book);
+  const plain = draw(['a', 'amplifier', 0, 0]), rich = draw(['a', 'phemt', 0, 0]); assert.equal(bookOf([{ id: 'p', name: 'P', drawing: plain }], 'p').version, 2); const book = bookOf([{ id: 'p', name: 'P', drawing: rich }], 'p'); assert.equal(book.version, 3); assert.deepEqual(parseDrawingBook(JSON.stringify(book)), book);
 });
 
 test('a project keeps its diagrams in format 6; without diagrams its format does not change', async () => {

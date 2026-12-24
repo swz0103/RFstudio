@@ -1,5 +1,4 @@
-import { type Drawing, setGeometry, transformPoint, shapeBounds, wirePoints, routePoints, shapePorts, portPosition, type Endpoint } from "./drawing";
-import { type History, apply } from "./editor";
+import { type Drawing, setGeometry, transformPoint, shapeBounds, wirePoints, shapePorts, portPosition, type Endpoint } from "./drawing";
 export type Point={x:number;y:number};
 export type Viewport={x:number;y:number;zoom:number};
 export function worldPoint(p:Point,v:Viewport):Point {
@@ -11,76 +10,7 @@ export function zoomAt(v:Viewport,p:Point,zoom:number):Viewport {
  if(!Number.isFinite(zoom)||zoom<.1||zoom>8) throw new Error("Invalid zoom");
  return {x:p.x-w.x*zoom,y:p.y-w.y*zoom,zoom};
 }
-/** Select only a visible primitive of the selected editable RF block.
- * Reverse draw order is intentional; a filled glyph covers lower glyphs.
- * Tolerance is in world units, independent of symbol rotation and scale. */
-export function hitGlyphPrimitive(d:Drawing,id:string,p:Point,tolerance:number):number|null{
- if(![p.x,p.y,tolerance].every(Number.isFinite)||tolerance<0)throw Error("Invalid glyph hit point");
- const s=d.shapes.find(s=>s.id===id);
- if(!s||s.kind!=="block"||s.hidden||s.locked||!s.glyph)return null;
- const q=transformPoint(s,p.x,p.y,true);
- const distance=(ax:number,ay:number,bx:number,by:number)=>{
-  const dx=bx-ax,dy=by-ay,den=dx*dx+dy*dy;
-  const u=den?Math.max(0,Math.min(1,((q.x-ax)*dx+(q.y-ay)*dy)/den)):0;
-  return Math.hypot(q.x-ax-u*dx,q.y-ay-u*dy);
- };
- for(let i=s.glyph.length-1;i>=0;i--){
-  const g=s.glyph[i],style=g.style??s.style;
-  // SVG applies parent opacity to every primitive, including overrides.
-  if((s.style?.opacity??1)===0||(style?.opacity??1)===0)continue;
-  const radius=tolerance+(style?.strokeWidth??2)/2;
-  const x=(n:number)=>n*s.width/100,y=(n:number)=>n*s.height/100;
-  if(g.kind==="line"){
-   if(distance(x(g.x1),y(g.y1),x(g.x2),y(g.y2))<=radius)return i;
-  }else if(g.kind==="cubic"){
-   // Adaptive de Casteljau subdivision in world-scale local coordinates;
-   // flatness relative to the hit tolerance, bounded recursion.
-   const a={x:x(g.x1),y:y(g.y1)},b={x:x(g.cx1),y:y(g.cy1)},c={x:x(g.cx2),y:y(g.cy2)},e={x:x(g.x2),y:y(g.y2)};
-   const mid=(p:Point,q:Point)=>({x:(p.x+q.x)/2,y:(p.y+q.y)/2});
-   const hit=(a:Point,b:Point,c:Point,e:Point,depth:number):boolean=>{
-    if(q.x<Math.min(a.x,b.x,c.x,e.x)-radius||q.x>Math.max(a.x,b.x,c.x,e.x)+radius||q.y<Math.min(a.y,b.y,c.y,e.y)-radius||q.y>Math.max(a.y,b.y,c.y,e.y)+radius)return false;
-    const flat=Math.hypot(a.x-2*b.x+c.x,a.y-2*b.y+c.y)+Math.hypot(b.x-2*c.x+e.x,b.y-2*c.y+e.y);
-    if(depth>=14||flat<=Math.max(.001,radius/4))return distance(a.x,a.y,e.x,e.y)<=radius;
-    const ab=mid(a,b),bc=mid(b,c),ce=mid(c,e),abc=mid(ab,bc),bce=mid(bc,ce),m=mid(abc,bce);
-    return hit(a,ab,abc,m,depth+1)||hit(m,bce,ce,e,depth+1);
-   };if(hit(a,b,c,e,0))return i;
-  }else{
-   const left=x(g.x),top=y(g.y),w=x(g.width),h=y(g.height);
-   const filled=(style?.fill??"none")!=="none";
-   if(g.kind==="rect"){
-    const inside=q.x>=left&&q.x<=left+w&&q.y>=top&&q.y<=top+h;
-    if(filled&&inside)return i;
-    if(Math.min(distance(left,top,left+w,top),distance(left+w,top,left+w,top+h),distance(left+w,top+h,left,top+h),distance(left,top+h,left,top))<=radius)return i;
-   }else{
-    const rx=w/2,ry=h/2,dx=q.x-left-rx,dy=q.y-top-ry;
-    const radial=Math.hypot(dx/rx,dy/ry);
-    if(filled&&radial<=1)return i;
-    // Conservative outline hit near a scaled ellipse: compare to the
-    // intersection along the local radial ray; no bounding-box false hits.
-    if(radial>0&&Math.hypot(dx-dx/radial,dy-dy/radial)<=radius)return i;
-    if(radial===0&&Math.min(rx,ry)<=radius)return i;
-   }
-  }
- }
- return null;
-}
-export function hitShape(d:Drawing,p:Point):string|null {
- for(let i=d.shapes.length-1;i>=0;i--){
-  const s=d.shapes[i];if(s.hidden)continue;
-  const local=transformPoint(s,p.x,p.y,true);
-  if(local.x>=0&&local.x<=s.width&&local.y>=0&&local.y<=s.height)return s.id;
- }
- return null;
-}
 export type Drag={id:string;start:Point;origin:Point;base:Drawing;ids:readonly string[]};
-export function beginDrag(d:Drawing,p:Point,selected:readonly string[]=[]):Drag|null {
- const id=hitShape(d,p);
- if(id===null)return null;
- const s=d.shapes.find(s=>s.id===id)!;
- const ids=selected.includes(id)?[...new Set(selected)]:[id];
- if(ids.some(id=>!d.shapes.some(s=>s.id===id)))throw Error('Invalid selection');
- return {id,ids,start:{...p},origin:{x:s.x,y:s.y},base:d};
-}
 export function previewDrag(d:Drag,p:Point,grid:number):Drawing {
  if(![p.x,p.y,grid].every(Number.isFinite)||grid<0)throw Error("Invalid drag");
  if(p.x===d.start.x&&p.y===d.start.y)return d.base;
@@ -88,11 +18,6 @@ export function previewDrag(d:Drag,p:Point,grid:number):Drawing {
  const dx=snap(d.origin.x+p.x-d.start.x)-d.origin.x,dy=snap(d.origin.y+p.y-d.start.y)-d.origin.y;
  const ids=new Set(d.ids);
  return {...d.base,shapes:d.base.shapes.map(s=>{if(!ids.has(s.id))return s;const x=s.x+dx,y=s.y+dy;if(!Number.isFinite(x)||!Number.isFinite(y))throw Error("Invalid move");return {...s,x,y};})};
-}
-export function finishDrag(h:History,d:Drag,p:Point,grid:number):History {
- if(h.present!==d.base)throw new Error("Drawing changed during drag");
- if(p.x===d.start.x&&p.y===d.start.y)return h;
- return apply(h,previewDrag(d,p,grid));
 }
 
 export function marqueeSelection(d:Drawing,start:Point,end:Point):string[]{
@@ -205,41 +130,5 @@ export function nearestPort(d:Drawing,p:Point,tolerance:number,exclude?:Endpoint
  return result;
 }
 
-/** Editing must not pick a nearby port on a different object, even
- * when drawings overlap. Hit-test only the selected, editable RF block. */
-export function nearestEditablePort(d:Drawing,id:string,p:Point,tolerance:number):Endpoint|null{
- const s=d.shapes.find(s=>s.id===id);
- if(!s||s.kind!=="block"||s.hidden||s.locked)return null;
- return nearestPort({...d,shapes:[s]},p,tolerance);
-}
 
-/** Transient endpoint preview: never mutates the document or history. */
-export function previewWireEndpoint(d:Drawing,id:string,side:"from"|"to",p:Point,tolerance:number):{points:Point[];target:Endpoint|null}{
- const w=d.connectors.find(w=>w.id===id);
- if(!w||(side!=="from"&&side!=="to"))throw Error("Invalid wire endpoint");
- const fixed=w[side==="from"?"to":"from"];
- const target=nearestPort(d,p,tolerance,fixed);
- const moving=target?portPosition(d,target):p,anchor=portPosition(d,fixed);
- const a=side==="from"?moving:anchor,b=side==="from"?anchor:moving;
- return {points:routePoints(a,b,w.bends),target};
-}
 
-/** Directed connectivity selection. Hidden shapes are explicit graph cuts;
- * a visible group is treated as a single selection unit. Cycle-safe traversal. */
-export function connectedSelection(d:Drawing,seeds:readonly string[],direction:'both'|'upstream'|'downstream'):string[]{
- if(!['both','upstream','downstream'].includes(direction))throw Error('Invalid connectivity direction');
- const visible=new Map(d.shapes.filter(s=>!s.hidden).map(s=>[s.id,s]));
- if(!seeds.length||seeds.some(id=>!visible.has(id)))throw Error('Select a visible component');
- const groups=new Map<string,string[]>(),edges=new Map<string,string[]>();
- for(const s of visible.values()){edges.set(s.id,[]);if(s.groupId!==undefined){const g=groups.get(s.groupId)??[];g.push(s.id);groups.set(s.groupId,g);}}
- for(const w of d.connectors){
-  const a=w.from.shapeId,b=w.to.shapeId;if(!visible.has(a)||!visible.has(b))continue;
-  if(direction!=='upstream')edges.get(a)!.push(b);
-  if(direction!=='downstream')edges.get(b)!.push(a);
- }
- const found=new Set<string>(),queue:string[]=[],expandedGroups=new Set<string>();
- const add=(id:string)=>{if(!found.has(id)){found.add(id);queue.push(id);}};
- for(const id of seeds)add(id);
- for(let i=0;i<queue.length;i++){const id=queue[i],g=visible.get(id)!.groupId;if(g!==undefined&&!expandedGroups.has(g)){expandedGroups.add(g);for(const member of groups.get(g)!)add(member);}for(const adjacent of edges.get(id)!)add(adjacent);}
- return d.shapes.filter(s=>found.has(s.id)).map(s=>s.id);
-}

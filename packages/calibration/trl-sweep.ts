@@ -40,11 +40,6 @@ export type TrlSweepRow={index:number;frequencyHz:number;status:'ok';value:Unkno
 export function* calibrateTrlSweep(input:TrlSweepInput):Generator<TrlSweepRow>{
  for(const row of calibrateTrlBatch({...input,duts:[input.dut]}))yield row.rows[0];
 }
-/** Points whose standards disagree with the fitted error model by more than the
- * chosen level. They stay in the result; the caller tells the user. */
-export function trlResidualExcess(rows:readonly TrlSweepRow[],tolerance:number):TrlSweepRow[]{
- return rows.filter(q=>q.status==='ok'&&'standardFitResidual' in q.value&&q.value.standardFitResidual>tolerance);
-}
 /** Frequency-major batch: standard solution is shared only within each frequency.
  * No persistent coefficient cache or unbounded array of frequency solutions. */
 export function* calibrateTrlBatch(input:Omit<TrlSweepInput,'dut'>&{readonly duts:readonly NetworkView[]}):Generator<{index:number;frequencyHz:number;rows:TrlSweepRow[]}>{

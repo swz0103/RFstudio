@@ -141,11 +141,6 @@ export function deembedFourPort(measured:ComplexMatrix,left:ComplexMatrix,right:
  return {value:s.value,leftRcond:first.reciprocalCondition,rightRcond:second.reciprocalCondition,
  transmissionRcond:Math.min(m.rcond,l.rcond,r.rcond,s.rcond),reembedResidual};
 }
-export function deembedFourPortSamples(measured:NetworkView,left:NetworkView,right:NetworkView,k:number,p:SolvePolicy={}){
- const a=sampleScattering(measured,k),b=sampleScattering(left,k),c=sampleScattering(right,k);
- if(a.frequencyHz!==b.frequencyHz||a.frequencyHz!==c.frequencyHz||a.z0!==b.z0||a.z0!==c.z0)throw Error('Four-port de-embedding requires identical sample frequency and reference impedance');
- return {frequencyHz:a.frequencyHz,z0:a.z0,...deembedFourPort(a.value,b.value,c.value,p)};
-}
 
 /** Explicit new-index -> old-index permutation; same permutation on both
  * wave axes. Zero-based indices; no implicit side/polarity inference. */

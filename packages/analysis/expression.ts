@@ -10,7 +10,6 @@ const FUNCTIONS:Record<string,readonly [number,(...v:number[])=>number]>={
  sin:[1,Math.sin],cos:[1,Math.cos],tan:[1,Math.tan],asin:[1,Math.asin],acos:[1,Math.acos],atan:[1,Math.atan],atan2:[2,Math.atan2],
  sinh:[1,Math.sinh],cosh:[1,Math.cosh],tanh:[1,Math.tanh],exp:[1,Math.exp],ln:[1,Math.log],log:[1,Math.log10],log10:[1,Math.log10],log2:[1,Math.log2],
  sqrt:[1,Math.sqrt],abs:[1,Math.abs],sign:[1,Math.sign],round:[1,Math.round],floor:[1,Math.floor],ceil:[1,Math.ceil],pow:[2,Math.pow],min:[2,Math.min],max:[2,Math.max]};
-export const functionNames=Object.keys(FUNCTIONS);
 const isFunction=(name:string)=>Object.prototype.hasOwnProperty.call(FUNCTIONS,name);
 export const MAX_FORMULA=400;
 /** `^` binds tighter than a leading minus and groups to the right, as in written mathematics. */

@@ -29,17 +29,6 @@ export function correctMultiport(m:ComplexMatrix,t:MultiportTerms):Complex[][]{
  }}
  return transpose(solveComplexMatrix(transpose(a),transpose(b)).value);
 }
-/** The inverse, used by the checks: what the analyser would read for a device S. */
-export function embedMultiport(s:ComplexMatrix,t:MultiportTerms):Complex[][]{
- const n=t.ports.length,out=Array.from({length:n},()=>Array.from({length:n},()=>zero));
- for(let j=0;j<n;j++){
-  // b = S a, a = G b + e_j  ->  (I - S G) b = S e_j
-  const g=(i:number)=>i===j?t.ports[i].sourceMatch:t.ports[i].loadMatch;
-  const b=solveComplexMatrix(s.map((r,i)=>r.map((v,k)=>sub(i===k?one:zero,mul(v,g(k))))),s.map(r=>[r[j]])).value;
-  for(let i=0;i<n;i++)out[i][j]=i===j?add(t.ports[i].directivity,mul(t.ports[i].reflectionTracking,b[i][0])):mul(t.tracking[i][j],b[i][0]);
- }
- return out;
-}
 /** Remove the receiver terminations. `gamma[i]` is a_i/b_i at port i while another port drives. */
 export function unterminateMultiport(m:ComplexMatrix,gamma:readonly Complex[]):Complex[][]{
  if(gamma.length!==m.length)throw Error('每個埠都要有切換項');

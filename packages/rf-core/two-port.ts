@@ -1,7 +1,5 @@
 import {type Complex,assertComplex,add,sub,mul,div,scale,magnitude} from './complex';
 import {type ComplexMatrix,solveComplexMatrix,type SolvePolicy} from './matrix';
-import {sampleScattering} from './network-matrix';
-import type {NetworkView} from '../model/network';
 
 const one:Complex={re:1,im:0},two:Complex={re:2,im:0};
 function check2(a:ComplexMatrix){if(a.length!==2||a.some(r=>r.length!==2))throw Error('僅支援二埠矩陣');for(const r of a)for(const z of r)assertComplex(z);}
@@ -98,20 +96,6 @@ export function deembedScattering(measured:ComplexMatrix,left:ComplexMatrix,righ
  // Additional independent chain residual check guards solve ordering errors.
  checkRoundtrip(m,product(product(l,dut),r),p,'鏈矩陣重新嵌入');
  return {value,leftRcond:first.reciprocalCondition,rightRcond:second.reciprocalCondition,reembedResidual};
-}
-/** Exact sample provenance; no reference impedance or frequency interpolation. */
-export function sampleAbcd(n:NetworkView,k:number,p:ChainPolicy={}){
- const s=sampleScattering(n,k);return {...s,value:scatteringToAbcd(s.value,s.z0,p)};
-}
-export function cascadeSamples(left:NetworkView,right:NetworkView,k:number,p:ChainPolicy={}){
- const a=sampleScattering(left,k),b=sampleScattering(right,k);
- if(a.frequencyHz!==b.frequencyHz||a.z0!==b.z0)throw Error('級聯需要相同頻率及參考阻抗');
- return {frequencyHz:a.frequencyHz,z0:a.z0,value:cascadeScattering(a.value,b.value,p)};
-}
-export function deembedSamples(measured:NetworkView,left:NetworkView,right:NetworkView,k:number,p:ChainPolicy={}){
- const a=sampleScattering(measured,k),b=sampleScattering(left,k),c=sampleScattering(right,k);
- if(a.frequencyHz!==b.frequencyHz||a.frequencyHz!==c.frequencyHz||a.z0!==b.z0||a.z0!==c.z0)throw Error('去嵌入需要相同頻率及參考阻抗');
- return {frequencyHz:a.frequencyHz,z0:a.z0,...deembedScattering(a.value,b.value,c.value,p)};
 }
 
 /** Restricted identical-oriented-half model T2=H H (NOT IEEE 370 NZC/ZC).

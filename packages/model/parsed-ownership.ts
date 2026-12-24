@@ -13,7 +13,6 @@ function vector(input:Float64Array|Uint8Array):NumericVector {
 }
 const admittedViews=new WeakSet<ParsedView>();
 const admittedNetworks=new WeakSet<NetworkView>();
-export function isOwnedNetwork(n:NetworkView):boolean{return admittedNetworks.has(n);}
 export function isOwnedParsed(v:ParsedView):boolean{return admittedViews.has(v);}
 function admit(v:ParsedView):ParsedView{admittedViews.add(v);return v;}
 function network(input:Network):NetworkView {

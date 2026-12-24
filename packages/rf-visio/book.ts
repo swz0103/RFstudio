@@ -1,6 +1,6 @@
 import {Drawing,copySelection,pasteSelection,selectionAnchor,expandGroups,assertLockedUnchanged,type SelectionAnchor} from "./drawing";
 import {parseDrawing} from "./editor";
-import {refreshDynamicRoutes} from "./routing";
+import {refreshSmart} from "./smart-route";
 export type DrawingPage={id:string;name:string;drawing:Drawing};
 /** Version 3 holds parts, numbers, links, pictures or wire text that a program made before them would lose. */
 export type DrawingBook={version:2|3;activePageId:string;pages:DrawingPage[]};
@@ -30,34 +30,8 @@ const FIRST_PARTS=new Set(["amplifier","attenuator","filter","coupler","splitter
 const usesNewParts=(d:Drawing)=>d.shapes.some(s=>!FIRST_PARTS.has(s.kind)||s.params!==undefined||s.plotId!==undefined||s.image!==undefined)||d.connectors.some(w=>w.label!==undefined);
 /** The lowest version that says everything in these pages. */
 export const bookOf=(pages:readonly DrawingPage[],activePageId:string):DrawingBook=>({version:pages.some(p=>usesNewParts(p.drawing))?3:2,activePageId,pages:pages.map(({id,name,drawing})=>({id,name,drawing}))});
-export function serializeDrawingBook(book:DrawingBook):string{
- const json=JSON.stringify(book);parseDrawingBook(json);
- return json;
-}
 
-/** Reorder page records without changing their drawing or undo history. */
-export function movePage<T extends {id:string}>(pages:readonly T[],id:string,delta:-1|1):T[]{
- const i=pages.findIndex(p=>p.id===id);
- if(i<0||delta!==-1&&delta!==1)throw Error("Invalid page reorder");
- const j=i+delta;
- if(j<0||j>=pages.length)return [...pages];
- const result=[...pages];[result[i],result[j]]=[result[j],result[i]];return result;
-}
-export function removePage<T extends {id:string}>(pages:readonly T[],id:string):{pages:T[];activePageId:string}{
- const i=pages.findIndex(p=>p.id===id);
- if(i<0||pages.length<=1)throw Error("Cannot remove the last or unknown page");
- const remaining=pages.filter(p=>p.id!==id);
- return {pages:remaining,activePageId:remaining[Math.min(i,remaining.length-1)].id};
-}
 
-/** Stable, unique, portable names regardless of page names or IDs. */
-export function pageExportName(index:number,name:string,extension:"svg"|"png"):string{
- if(!Number.isInteger(index)||index<0||index>=MAX_PAGES||!["svg","png"].includes(extension))throw Error("Invalid page export");
- const clean=validatePageName(name).replace(/[<>:"/\\|?*\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,"_").replace(/[. ]+$/g,"").trim();
- // Limit by Unicode code points; 48 four-byte characters fit ZIP's name limit.
- const stem=Array.from(clean).slice(0,48).join("").replace(/[. ]+$/g,"")||"page";
- return String(index+1).padStart(2,"0")+"-"+stem+"."+extension;
-}
 
 
 /** Transfer an entire selected subnetwork to another page as an independent
@@ -73,7 +47,7 @@ export function copyNetworkToPage(source:Drawing,destination:Drawing,ids:readonl
  const q=pasteSelection(destination,clip,fresh,target.x-from.x,target.y-from.y);
  // Existing manual wires remain unchanged. Dynamic intents reroute in
  // destination geometry, atomically refusing an impossible routing solution.
- const drawing=refreshDynamicRoutes(q.drawing);assertLockedUnchanged(destination,drawing);
+ const drawing=refreshSmart(undefined,q.drawing);assertLockedUnchanged(destination,drawing);
  parseDrawing(JSON.stringify(drawing));
  const externalCount=source.connectors.filter(w=>set.has(w.from.shapeId)!==set.has(w.to.shapeId)).length;
  return {drawing,ids:q.ids,copiedWires:clip.connectors.length,omittedExternalWires:externalCount};

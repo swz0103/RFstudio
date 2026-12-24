@@ -22,13 +22,6 @@ export interface TrlPropagationResult{
  readonly determinantResidual:number;readonly solveRcond:number;
  readonly effectiveLengthM:number;
 }
-/** TRL propagation invariant only, NOT calibrated S or absolute line Zc.
- * Mline Mthru^-1 = L (Tline Tthru^-1) L^-1. Eigenvalues are exp(±gamma*d).
- * Require a unique passive forward branch within independently supplied bounds.
- * The determinant gate is a strict ideal-model consistency test, not a noise or uncertainty model. */
-export function trlPropagation(input:TrlPropagationInput):TrlPropagationResult{
- return estimate(input,false).result;
-}
 /** Diagnostic-only reciprocal projection. Uniform determinant normalization
  * preserves eigenvectors, but is not a validated noise model or DUT solver. */
 export function estimateProjectedTrlPropagation(input:TrlPropagationInput){

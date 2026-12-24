@@ -17,7 +17,6 @@ export function ownSource(source:Source):Source {
  if(!(bytes instanceof ArrayBuffer))throw Error('來源資料格式錯誤');
  return record(source.id,source.name,source.alias,source.edits,bytes.slice(0));
 }
-export function isOwnedSource(source:Source):boolean{return owned.has(source)}
 export function sourceByteLength(source:Source):number{
  const raw=owned.get(source)??source.bytes;
  if(!(raw instanceof ArrayBuffer))throw Error('來源資料格式錯誤');

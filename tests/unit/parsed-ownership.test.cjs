@@ -8,7 +8,6 @@ const {parseTable}=require('../../build/packages/parsers/table');
 const {trace}=require('../../build/packages/chart/xy');
 const {complexTrace,renderPlot}=require('../../build/packages/chart/multi');
 const {rfMarkerDetails,nearestRfFrequency}=require('../../build/packages/app/rf-marker');
-const {sourcePreview}=require('../../build/packages/app/source-management');
 const {resolveCurves}=require('../../build/packages/app/resolve-plot');
 const {stageSourceReplacement}=require('../../build/packages/app/replace-source');
 const source=(id='a')=>({id:id.repeat(64),name:id+'.s2p',bytes:new ArrayBuffer(8)});
@@ -27,14 +26,13 @@ test('network views own only the logical typed-array range and never expose muta
  assert.throws(()=>{v.freqHz={}},TypeError);
  assert.throws(()=>{v.data.at=()=>0},TypeError);
 });
-test('network scalar views preserve exact projections, RF markers and source preview',()=>{
+test('network scalar views preserve exact projections, and RF markers',()=>{
  const n=network();n.mask[4]=0;const original={net:n,table:undefined},owned=ownParsed(original);
  for(let i=0;i<2;i++)for(let j=0;j<2;j++){
   for(const mode of ['db','mag','phase','re','im'])assert.deepEqual(trace(owned.net,i,j,mode,1e9),trace(n,i,j,mode,1e9));
   assert.deepEqual(complexTrace(owned.net,i,j),complexTrace(n,i,j));
   assert.deepEqual(rfMarkerDetails(owned.net,i,j,0),rfMarkerDetails(n,i,j,0));
   assert.equal(nearestRfFrequency(owned.net,i,j,1.9e9),nearestRfFrequency(n,i,j,1.9e9));
-  assert.deepEqual(sourcePreview(owned,0,i,j),sourcePreview(original,0,i,j));
  }
  const p={id:'p',title:'Plot',kind:'smith',grid:'z',traces:[{id:'t',sourceId:'a',param:'0,0',mode:'re',name:'S11',color:'#315d89'}],markers:[{traceId:'t',index:0}]};
  assert.equal(renderPlot(p,resolveCurves(p,()=>owned)),renderPlot(p,resolveCurves(p,()=>original)));

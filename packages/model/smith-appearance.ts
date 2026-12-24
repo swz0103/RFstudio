@@ -14,9 +14,3 @@ export function validateSmithAppearance(raw:unknown):asserts raw is SmithAppeara
 export function smithAppearanceTemplate(raw:unknown):SmithAppearance{
  validateSmithAppearance(raw);const {density,labels,labelSize,labelColor,gridColor,zColor,yColor,lineWidth}=raw;return {density,labels,labelSize,labelColor,gridColor,zColor,yColor,lineWidth};
 }
-export function encodeSmithAppearanceTemplate(raw:SmithAppearance):string{
- return JSON.stringify({format:'RF Studio Smith Appearance',version:1,appearance:smithAppearanceTemplate(raw)},null,2);
-}
-export function decodeSmithAppearanceTemplate(text:string):SmithAppearance{
- if(text.length>16384)throw Error('Smith 格線模板超過容量限制');const v=JSON.parse(text);if(v?.format!=='RF Studio Smith Appearance'||v.version!==1)throw Error('Smith 格線模板格式錯誤');return smithAppearanceTemplate(v.appearance);
-}

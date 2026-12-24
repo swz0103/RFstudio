@@ -9,10 +9,6 @@ export function validatePlotView(value:unknown,plots:readonly Identified[]):Plot
 export function reconcilePlotView(value:PlotView,plots:readonly Identified[]):PlotView {
   return plots.some(p=>p.id===value)?value:undefined;
 }
-export function visiblePlots<T extends Identified>(plots:readonly T[],value:PlotView):readonly T[]{
-  const active=reconcilePlotView(value,plots);
-  return active===undefined?plots:plots.filter(p=>p.id===active);
-}
 export function movePlot<T extends Identified>(plots:readonly T[],id:string,direction:-1|1):T[]{
   const index=plots.findIndex(p=>p.id===id),target=index+direction;
   if(index<0||target<0||target>=plots.length)return plots.slice();

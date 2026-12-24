@@ -1,4 +1,4 @@
-import { type Drawing, type Shape, type Connector, emptyDrawing, addShape, connect, moveShape, validateDeclaredLayers } from "./drawing";
+import { type Drawing, type Shape, type Connector, emptyDrawing, addShape, connect, validateDeclaredLayers } from "./drawing";
 export function parseDrawing(json:string):Drawing {
  if(json.length>5_000_000) throw new Error("Drawing too large");
  const v=JSON.parse(json);
@@ -16,10 +16,6 @@ export function parseDrawing(json:string):Drawing {
   d=connect(d,wire);
  }
  return d;
-}
-export function snapMove(d:Drawing,id:string,x:number,y:number,grid:number):Drawing {
- if(!Number.isFinite(grid)||grid<0) throw new Error("Invalid grid");
- return moveShape(d,id,grid?Math.round(x/grid)*grid:x,grid?Math.round(y/grid)*grid:y);
 }
 export type History={past:Drawing[]; present:Drawing; future:Drawing[]};
 export function history(d:Drawing=emptyDrawing()):History{return {past:[],present:d,future:[]};}

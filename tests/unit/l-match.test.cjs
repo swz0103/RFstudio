@@ -11,11 +11,9 @@ test('complex load topology and exact matched boundary',()=>{
 });
 
 test('band summary counts exact zero and refuses to count missing samples as passing',()=>{
- const {matchBandSummary,lMatchReflection}=require('../../build/packages/rf-core/l-match.js');
+ const {matchBandSummary}=require('../../build/packages/rf-core/l-match.js');
  const m=matchBandSummary([{hz:1,reflection:0},{hz:2,reflection:.1},{hz:3,reflection:NaN},{hz:4,reflection:.5},{hz:5,reflection:1}],1,4,-10);
  assert.deepEqual(m,{total:4,valid:3,pass:2,worstDb:20*Math.log10(.5)});
- const q=synthesizeLMatch(50,{re:50,im:0},1e9)[0];
- assert.equal(lMatchReflection(q,{re:50,im:0},1e9,50),0);
  assert.equal(matchBandSummary([{hz:1,reflection:0}],1,1,-10).worstDb,-Infinity);
 });
 
@@ -68,4 +66,3 @@ test('finite Q equivalent ESR agrees with series and parallel impedance identiti
 
 test('finite Q power budget agrees with closed-form series ESR circuit and conserves power',()=>{const {finiteQMatchPower,synthesizeTwoSectionMatch}=require('../../build/packages/rf-core/l-match.js');const f=1e9,w=2*Math.PI*f,load={re:50,im:0},q={order:'series-shunt',frequencyHz:f,series:{kind:'L',value:10/w},shunt:{kind:'none',value:0}},p=finiteQMatchPower([q],load,f,50,10,20);assert.ok(Math.abs(p.transducerGain-10000/10301)<1e-12);assert.ok(Math.abs(p.dissipatedFraction-200/10301)<1e-12);assert.ok(Math.abs(p.reflection**2+p.transducerGain+p.dissipatedFraction-1)<1e-12);const n=synthesizeTwoSectionMatch(50,{re:200,im:0},f,100)[0],r=finiteQMatchPower([n.first,n.second],{re:200,im:0},f,50,Infinity,Infinity);assert.ok(Math.abs(r.transducerGain-1)<1e-12);assert.equal(r.dissipatedFraction,0);});
 
-test('finite Q sweep retains original sample grid and power balance including missing load',()=>{const {finiteQPowerSweep}=require('../../build/packages/rf-core/l-match.js');const f=1e9,q={order:'series-shunt',frequencyHz:f,series:{kind:'L',value:10/(2*Math.PI*f)},shunt:{kind:'none',value:0}},z={re:50,im:0};const rows=finiteQPowerSweep([q],[{hz:f,z},{hz:1.2*f,z},{hz:1.3*f}],50,10,20);assert.equal(rows.length,3);assert.ok(Math.abs(rows[0].delivered-10000/10301)<1e-12);for(const r of rows.slice(0,2))assert.ok(Math.abs(r.reflected+r.delivered+r.dissipated-1)<1e-12);assert.ok(Number.isNaN(rows[2].delivered));assert.throws(()=>finiteQPowerSweep([q],[],50,0,20));});

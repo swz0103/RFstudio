@@ -1,4 +1,4 @@
-import { type Drawing, type Connector, wirePoints, shapeBounds, shapePorts, transformPoint, defaultWireStyle, connectorPath, defaultStyle, drawingFontStack, validateStyle, validateWireStyle, validateGlyph, vectorNodes, type Shape } from "./drawing";
+import { type Drawing, type Connector, wirePoints, shapeBounds, shapePorts, transformPoint, defaultWireStyle, defaultStyle, drawingFontStack, validateStyle, validateWireStyle, validateGlyph, vectorNodes, type Shape } from "./drawing";
 import { spec } from "./symbols";
 import { paramText } from "./text";
 function customGlyph(value:unknown):string{
@@ -19,20 +19,6 @@ function closedVectorFill(s:Shape,fill:string):string{
  return `<path data-vector-fill="" d="${d} Z" fill="${fill}" fill-rule="evenodd" stroke="none"/>`;
 }
 function escapeXml(s:string):string {return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c] ?? c));}
-export function renderSvg(d:Drawing,width=1000,height=700):string {
- if(!Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0) throw new Error("Invalid canvas");
- const visible=new Set(d.shapes.filter(s=>!s.hidden).map(s=>s.id));
- const wires=d.connectors.filter(c=>visible.has(c.from.shapeId)&&visible.has(c.to.shapeId)).map(c=>{
-  const route=wirePoints(d,c),path=connectorPath(d,c);
-  if(!c.style)return `<path d="${path}"/>`;
-  const s=validateWireStyle(c.style),dash=s.lineType==="dash"?"8 5":s.lineType==="dot"?"2 4":"none";
-  const points=route.filter((p,i,all)=>i===0||p.x!==all[i-1].x||p.y!==all[i-1].y);
-  const arrow=(p:typeof route[number],q:typeof route[number])=>{const angle=Math.atan2(p.y-q.y,p.x-q.x)*180/Math.PI;return `<path transform="translate(${p.x} ${p.y}) rotate(${angle})" d="M0 0 L-8 -4 L-8 4 Z" fill="${s.stroke}" stroke="none"/>`;};
-  return `<g opacity="${s.opacity}" stroke="${s.stroke}" stroke-width="${s.strokeWidth}"><path stroke-dasharray="${dash}" d="${path}"/>${points.length>1&&s.startArrow?arrow(points[0],points[1]):""}${points.length>1&&s.endArrow?arrow(points[points.length-1],points[points.length-2]):""}</g>`;
- }).join("");
- const shapes=d.shapes.filter(s=>!s.hidden).map(s=>{const a=validateStyle(s.style??defaultStyle);const dash=a.lineType==="dash"?"8 5":a.lineType==="dot"?"2 4":"none";return `<g transform="translate(${s.x} ${s.y})" opacity="${a.opacity}"><g transform="translate(${s.width/2} ${s.height/2}) rotate(${s.rotation??0}) scale(${s.flipX?-1:1} ${s.flipY?-1:1}) translate(${-s.width/2} ${-s.height/2})"><svg stroke="${a.stroke}" stroke-width="${a.strokeWidth}" stroke-dasharray="${dash}" fill="${a.fill}" width="${s.width}" height="${s.height}" viewBox="0 0 100 100" preserveAspectRatio="none" overflow="visible">${(s.rings?'<path data-compound-polygon="" fill-rule="evenodd" d="'+s.rings.map(r=>'M'+r.map(p=>p.x+' '+p.y).join(' L')+' Z').join(' ')+'"/>':s.glyph===undefined?spec(s.kind).glyph:closedVectorFill(s,a.fill)+customGlyph(s.glyph)).replace(/<(path|rect|circle|ellipse) /g,'<$1 vector-effect="non-scaling-stroke" ')}</svg></g><text x="${a.textAlign==="left"?0:a.textAlign==="right"?s.width:s.width/2}" y="${s.kind==="annotation"||s.kind==="block"||s.kind==="rectangle"||s.kind==="ellipse"?s.height/2:s.height+16}"${["annotation","block","rectangle","ellipse"].includes(s.kind)?' dominant-baseline="central"':""} text-anchor="${a.textAlign==="left"?"start":a.textAlign==="right"?"end":"middle"}" font-family="${drawingFontStack(a.fontFamily??"sans-serif")}" fill="${a.textColor}" font-size="${a.fontSize}" stroke="none">${escapeXml(s.label)}</text></g>`;}).join("");
- return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><g fill="none" stroke="#243247" stroke-width="2" font-family="sans-serif" font-size="12">${wires}${shapes}</g></svg>`;
-}
 
 type Point={x:number;y:number};
 export interface Box{x:number;y:number;width:number;height:number}

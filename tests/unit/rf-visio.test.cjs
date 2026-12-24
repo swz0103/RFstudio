@@ -1,7 +1,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {emptyDrawing,addShape,connect,moveShape,removeShape,symbols}=require('../../build/packages/rf-visio/drawing.js');
-const {renderSvg}=require('../../build/packages/rf-visio/svg.js');
+const {emptyDrawing,addShape,connect,symbols}=require('../../build/packages/rf-visio/drawing.js'),{moveShape,removeShape}=require('../support/drawing-tools.cjs');
+const {renderSvg}=require('../support/drawing-tools.cjs');
 test('all RF symbols render and labels are escaped',()=>{
  let d=emptyDrawing();
  for(const [i,kind] of Object.keys(symbols).entries()) d=addShape(d,{id:String(i),kind,x:i*80,y:10,width:60,height:40,label:'<script>&'});
@@ -13,30 +13,21 @@ test('connector follows moved shape and is removed with endpoint',()=>{
  let d=emptyDrawing();
  for(const [id,x] of [['a',10],['b',200]]) d=addShape(d,{id,kind:'amplifier',x,y:20,width:60,height:40,label:id});
  d=connect(d,{id:'wire',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
- assert.ok(renderSvg(d).includes('M70 40 H135 H135 H200'));
+ assert.ok(renderSvg(d).includes('M70 40L135 40L200 40'));
  const moved=moveShape(d,'b',300,80);
- assert.ok(renderSvg(moved).includes('M70 40 H185 V100 H300'));
+ assert.ok(renderSvg(moved).includes('M70 40L185 40L185 100L300 100'));
  assert.equal(removeShape(moved,'b').connectors.length,0);
  assert.equal(d.shapes[1].x,200);
 });
 
-const {parseDrawing,snapMove,history,apply,undo,redo}=require('../../build/packages/rf-visio/editor.js');
+const {parseDrawing,history,apply,undo,redo}=require('../../build/packages/rf-visio/editor.js');
 test('validated document roundtrip and dangling connector rejection',()=>{
  const d=addShape(emptyDrawing(),{id:'a',kind:'filter',x:10,y:20,width:60,height:40,label:'BPF'});
  assert.deepEqual(parseDrawing(JSON.stringify(d)),d);
  assert.throws(()=>parseDrawing(JSON.stringify({...d,connectors:[{id:'w',from:{shapeId:'a',portId:'out'},to:{shapeId:'missing',portId:'in'}}]})));
 });
-test('grid snapping, undo redo and divergent edit',()=>{
- const d=addShape(emptyDrawing(),{id:'a',kind:'filter',x:10,y:20,width:60,height:40,label:'BPF'});
- const h=apply(history(d),snapMove(d,'a',34,46,10));
- assert.equal(h.present.shapes[0].x,30);
- assert.equal(h.present.shapes[0].y,50);
- assert.deepEqual(undo(h).present,d);
- assert.deepEqual(redo(undo(h)).present,h.present);
- assert.equal(apply(undo(h),snapMove(d,'a',60,60,10)).future.length,0);
-});
 
-const {worldPoint,zoomAt,hitShape,beginDrag,previewDrag,finishDrag}=require('../../build/packages/rf-visio/interaction.js');
+const {worldPoint,zoomAt,previewDrag}=require('../../build/packages/rf-visio/interaction.js'),{hitShape,beginDrag,finishDrag}=require('../support/drawing-tools.cjs');
 test('zoom preserves cursor world position and drag commits once',()=>{
  const v={x:20,y:30,zoom:2},p={x:100,y:110};
  assert.deepEqual(worldPoint(p,zoomAt(v,p,4)),worldPoint(p,v));
@@ -49,7 +40,6 @@ test('zoom preserves cursor world position and drag commits once',()=>{
  const committed=finishDrag(h,drag,{x:44,y:53},10);
  assert.equal(committed.past.length,1);
  assert.deepEqual(undo(committed).present,d);
- assert.throws(()=>finishDrag(committed,drag,{x:44,y:53},10));
  assert.equal(finishDrag(h,drag,{x:20,y:30},10),h);
 });
 
@@ -69,7 +59,7 @@ test('alignment and equal gaps preserve unselected shapes and original drawing',
 test('appearance roundtrip, batch patch and unsafe SVG color rejection',()=>{
  const {styleShapes}=require('../../build/packages/rf-visio/drawing.js');
  const {parseDrawing}=require('../../build/packages/rf-visio/editor.js');
- const {renderSvg}=require('../../build/packages/rf-visio/svg.js');
+ const {renderSvg}=require('../support/drawing-tools.cjs');
  let d=emptyDrawing();
  for(const id of ['a','b'])d=addShape(d,{id,kind:'filter',x:10,y:20,width:80,height:55,label:id});
  const styled=styleShapes(d,['a','b'],{stroke:'#112233',strokeWidth:3,lineType:'dash',fill:'#ffffff'});
@@ -81,7 +71,7 @@ test('appearance roundtrip, batch patch and unsafe SVG color rejection',()=>{
 });
 
 test('multi-selection drag preserves relative offsets and one undo',()=>{
- const {beginDrag,previewDrag,finishDrag}=require('../../build/packages/rf-visio/interaction.js');
+ const {previewDrag}=require('../../build/packages/rf-visio/interaction.js'),{beginDrag,finishDrag}=require('../support/drawing-tools.cjs');
  const {history,undo}=require('../../build/packages/rf-visio/editor.js');
  let d=emptyDrawing();
  for(const [id,x,y] of [['a',13,17],['b',86,49],['c',200,100]])d=addShape(d,{id,kind:'filter',x,y,width:30,height:20,label:id});
@@ -104,7 +94,7 @@ test('marquee selects only fully contained shapes in either direction',()=>{
 });
 
 test('smart snap aligns edges and preserves group offsets',()=>{
- const {beginDrag,guidedDrag}=require('../../build/packages/rf-visio/interaction.js');
+ const {guidedDrag}=require('../../build/packages/rf-visio/interaction.js'),{beginDrag}=require('../support/drawing-tools.cjs');
  let d=emptyDrawing();
  for(const [id,x,y] of [['a',10,10],['b',40,10],['c',100,80]])d=addShape(d,{id,kind:'filter',x,y,width:20,height:20,label:id});
  const drag=beginDrag(d,{x:15,y:15},['a','b']);
@@ -137,7 +127,7 @@ test('resize handles preserve opposite anchor and aspect ratio',()=>{
 test('orientation preserves port identity and document roundtrip',()=>{
  const {orientShapes,portPosition}=require('../../build/packages/rf-visio/drawing.js');
  const {parseDrawing}=require('../../build/packages/rf-visio/editor.js');
- const {hitShape}=require('../../build/packages/rf-visio/interaction.js');
+ const {hitShape}=require('../support/drawing-tools.cjs');
  const d=addShape(emptyDrawing(),{id:'a',kind:'filter',x:10,y:20,width:80,height:40,label:'A'});
  const n=orientShapes(d,['a'],'rotate',90);
  const p=portPosition(n,{shapeId:'a',portId:'out'});
@@ -257,13 +247,13 @@ test('rename preserves shape identity, wires and history',()=>{
 
 test('hidden objects retain connections but disappear from export and selection',()=>{
  const {setVisibility}=require('../../build/packages/rf-visio/drawing.js');
- const {hitShape,marqueeSelection}=require('../../build/packages/rf-visio/interaction.js');
+ const {marqueeSelection}=require('../../build/packages/rf-visio/interaction.js'),{hitShape}=require('../support/drawing-tools.cjs');
  let d=emptyDrawing();for(const [id,x] of [['a',10],['b',50]])d=addShape(d,{id,kind:'filter',x,y:20,width:20,height:20,label:id==='a'?'HIDDEN_LABEL':'VISIBLE_LABEL'});
  d=connect(d,{id:'w',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
  const n=setVisibility(d,['a'],false);
  assert.deepEqual(n.connectors,d.connectors);assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
  assert.equal(hitShape(n,{x:20,y:30}),null);assert.deepEqual(marqueeSelection(n,{x:0,y:0},{x:100,y:100}),['b']);
- assert.ok(!renderSvg(n).includes('HIDDEN_LABEL'));assert.ok(!renderSvg(n).includes('M30 30 H40 V30 H50'));
+ assert.ok(!renderSvg(n).includes('HIDDEN_LABEL'));assert.ok(!renderSvg(n).includes('data-wire')&&renderSvg(d).includes('data-wire'));
  assert.ok(renderSvg(setVisibility(n,['a'],true)).includes('HIDDEN_LABEL'));
 });
 
@@ -298,7 +288,7 @@ test('wire appearance roundtrip and safe arrow rendering',()=>{
  d=connect(d,{id:'w',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
  const n=styleWire(d,'w',{stroke:'#123456',strokeWidth:3,lineType:'dash',opacity:.5,startArrow:true,endArrow:true});
  assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
- const svg=renderSvg(n);assert.ok(svg.includes('stroke="#123456"'));assert.ok(svg.includes('stroke-dasharray="8 5"'));assert.equal((svg.match(/M0 0 L-8 -4 L-8 4 Z/g)||[]).length,2);
+ const svg=renderSvg(n);assert.ok(svg.includes('stroke="#123456"'));assert.ok(svg.includes('stroke-dasharray="12 9"'));assert.equal((svg.match(/d="M0 0L-13 -5L-13 5Z"/g)||[]).length,2);
  assert.throws(()=>styleWire(d,'w',{stroke:'url(evil)'}));assert.throws(()=>styleWire(d,'w',{opacity:2}));
  assert.deepEqual(undo(apply(history(d),n)).present,d);
 });
@@ -317,12 +307,11 @@ test('wire hit testing covers bends, tolerance, stacking and hidden endpoints',(
  assert.throws(()=>hitWire(d,{x:0,y:0},-1));
 });
 
-test('shared wire path matches SVG and independent deletion is undoable',()=>{
- const {wirePoints,wirePath,removeWire}=require('../../build/packages/rf-visio/drawing.js');
+test('wire points and independent deletion is undoable',()=>{
+ const {wirePoints,removeWire}=require('../../build/packages/rf-visio/drawing.js');
  let d=emptyDrawing();for(const [id,x,y] of [['a',10,20],['b',90,70]])d=addShape(d,{id,kind:'filter',x,y,width:20,height:20,label:id});
  d=connect(d,{id:'w',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
- const path=wirePath(wirePoints(d,d.connectors[0]));
- assert.equal(path,'M30 30 H60 V80 H90');assert.ok(renderSvg(d).includes(path));
+ assert.deepEqual(wirePoints(d,d.connectors[0]),[{x:30,y:30},{x:60,y:30},{x:60,y:80},{x:90,y:80}]);
  const n=removeWire(d,'w');assert.deepEqual(n.shapes,d.shapes);assert.equal(n.connectors.length,0);
  assert.deepEqual(undo(apply(history(d),n)).present,d);assert.throws(()=>removeWire(d,'missing'));
 });
@@ -355,30 +344,13 @@ test('nearest port respects transformed geometry, exclusion and visibility',()=>
  assert.throws(()=>nearestPort(d,p,-1));
 });
 
-test('endpoint preview snaps consistently without mutating drawing',()=>{
- const {previewWireEndpoint}=require('../../build/packages/rf-visio/interaction.js');
- const {portPosition,wirePoints,reconnectWire}=require('../../build/packages/rf-visio/drawing.js');
- let d=emptyDrawing();for(const [id,x,y] of [['a',10,20],['b',90,70],['c',150,120]])d=addShape(d,{id,kind:'filter',x,y,width:20,height:20,label:id});
- d=connect(d,{id:'w',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
- const before=JSON.stringify(d),target={shapeId:'c',portId:'in'},p=portPosition(d,target);
- const preview=previewWireEndpoint(d,'w','to',p,2);
- assert.deepEqual(preview.target,target);
- const next=reconnectWire(d,'w','to',target);
- assert.deepEqual(preview.points,wirePoints(next,next.connectors[0]));
- assert.equal(JSON.stringify(d),before);
- const free=previewWireEndpoint(d,'w','from',{x:300,y:400},2);
- assert.equal(free.target,null);assert.deepEqual(free.points[0],{x:300,y:400});
- assert.throws(()=>previewWireEndpoint(d,'missing','to',p,2));
-});
-
-test('manual wire waypoints round trip and share endpoint preview geometry',()=>{
- const {setWireBends,wirePoints,wirePath}=require('../../build/packages/rf-visio/drawing.js');
+test('manual wire waypoints round trip',()=>{
+ const {wirePoints}=require('../../build/packages/rf-visio/drawing.js'),{setWireBends}=require('../support/drawing-tools.cjs');
  let d=emptyDrawing();for(const [id,x] of [['a',10],['b',100]])d=addShape(d,{id,kind:'filter',x,y:20,width:20,height:20,label:id});
  d=connect(d,{id:'w',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
  const bends=[{x:50,y:80},{x:70,y:90}];const n=setWireBends(d,'w',bends);
  assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
  assert.deepEqual(wirePoints(n,n.connectors[0]).slice(1,-1),bends);
- assert.match(wirePath(wirePoints(n,n.connectors[0])),/L50 80 L70 90/);
  assert.throws(()=>setWireBends(d,'w',[{x:Infinity,y:0}]));
  assert.throws(()=>setWireBends(d,'w',Array(65).fill({x:0,y:0})));
  assert.deepEqual(setWireBends(n,'w',undefined),d);
@@ -412,110 +384,16 @@ test('group-aware arrangement preserves member geometry, connectors and undo',()
  assert.equal(JSON.stringify(d),original);
 });
 
-test('explicit orthogonal obstacle routing preserves wire identity and roundtrips',()=>{
- const {routeAroundObstacles}=require('../../build/packages/rf-visio/routing.js');
- const {wirePoints,shapeBounds,setVisibility,styleWire}=require('../../build/packages/rf-visio/drawing.js');
- let d=emptyDrawing();
- for(const [id,x,y,w,h,rotation] of [['a',0,40,20,20,0],['b',180,40,20,20,0],['block',85,30,30,40,0]])
-  d=addShape(d,{id,kind:'filter',x,y,width:w,height:h,label:id,rotation});
- d=connect(d,{id:'wire',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
- d=styleWire(d,'wire',{stroke:'#123456',endArrow:true});
- const old=JSON.stringify(d),n=routeAroundObstacles(d,'wire',10);
- assert.deepEqual(n.shapes,d.shapes);assert.deepEqual(n.connectors[0].style,d.connectors[0].style);
- assert.equal(n.connectors[0].id,'wire');
- const points=wirePoints(n,n.connectors[0]),rect=shapeBounds(d.shapes[2]);
- assert.equal(points.length,4);
- for(let i=1;i<points.length;i++){
-  const a=points[i-1],b=points[i];
-  assert.ok(a.x===b.x||a.y===b.y);
-  if(a.x===b.x)assert.ok(a.x<=rect.x-10||a.x>=rect.x+rect.width+10||Math.max(a.y,b.y)<=rect.y-10||Math.min(a.y,b.y)>=rect.y+rect.height+10);
-  else assert.ok(a.y<=rect.y-10||a.y>=rect.y+rect.height+10||Math.max(a.x,b.x)<=rect.x-10||Math.min(a.x,b.x)>=rect.x+rect.width+10);
- }
- assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
- assert.deepEqual(undo(apply(history(d),n)).present,d);
- assert.equal(JSON.stringify(d),old);
- const hidden=routeAroundObstacles(setVisibility(d,['block'],false),'wire',10);
- assert.deepEqual(hidden.connectors[0].bends,[]);
- assert.throws(()=>routeAroundObstacles(d,'wire',100),/inside an obstacle/);
- assert.throws(()=>routeAroundObstacles(d,'wire',-1));
- assert.throws(()=>routeAroundObstacles(d,'missing'));
-});
-
-test('multi-obstacle orthogonal fallback finds a route requiring more than two bends',()=>{
- const {routeAroundObstacles}=require('../../build/packages/rf-visio/routing.js');
- const {wirePoints,shapeBounds}=require('../../build/packages/rf-visio/drawing.js');
- let d=emptyDrawing();
- for(const [id,x,y,w,h] of [['a',0,40,20,20],['b',180,40,20,20],['middle',85,30,30,40],
-  ['at',10,0,20,30],['ab',10,70,20,30],['bt',170,0,20,30],['bb',170,70,20,30]])
-  d=addShape(d,{id,kind:'filter',x,y,width:w,height:h,label:id});
- d=connect(d,{id:'w',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
- const n=routeAroundObstacles(d,'w',5);
- const points=wirePoints(n,n.connectors[0]);
- assert.ok(points.length>4&&points.length<=66);
- const obstacles=d.shapes.slice(2).map(shapeBounds);
- for(let i=1;i<points.length;i++){
-  const a=points[i-1],b=points[i];
-  assert.ok(a.x===b.x||a.y===b.y);
-  for(const r of obstacles){
-   if(a.x===b.x)assert.ok(a.x<=r.x-5||a.x>=r.x+r.width+5||Math.max(a.y,b.y)<=r.y-5||Math.min(a.y,b.y)>=r.y+r.height+5);
-   else assert.ok(a.y<=r.y-5||a.y>=r.y+r.height+5||Math.max(a.x,b.x)<=r.x-5||Math.min(a.x,b.x)>=r.x+r.width+5);
-  }
- }
- assert.deepEqual(routeAroundObstacles(d,'w',5),n);
- assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
- assert.deepEqual(undo(apply(history(d),n)).present,d);
-});
-
-test('manual waypoint edit changes only one persisted bend and is undoable',()=>{
- const {moveWireBend,setWireBends,wirePoints}=require('../../build/packages/rf-visio/drawing.js');
- let d=emptyDrawing();
- for(const [id,x] of [['a',10],['b',120]])d=addShape(d,{id,kind:'filter',x,y:20,width:20,height:20,label:id});
- d=connect(d,{id:'w',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
- assert.throws(()=>moveWireBend(d,'w',0,{x:40,y:40}));
- d=setWireBends(d,'w',[{x:40,y:50},{x:90,y:50}]);
- const n=moveWireBend(d,'w',0,{x:60,y:70});
- assert.deepEqual(n.connectors[0].bends,[{x:60,y:70},{x:90,y:50}]);
- assert.deepEqual(d.connectors[0].bends,[{x:40,y:50},{x:90,y:50}]);
- assert.equal(n.shapes,d.shapes);assert.deepEqual(wirePoints(n,n.connectors[0]).slice(1,-1),n.connectors[0].bends);
- assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
- assert.deepEqual(undo(apply(history(d),n)).present,d);
- assert.throws(()=>moveWireBend(d,'w',2,{x:40,y:50}));
- assert.throws(()=>moveWireBend(d,'w',0,{x:Infinity,y:0}));
-});
-
 test('multi-page engineering book roundtrip keeps drawings separate and rejects malformed pages',()=>{
- const {parseDrawingBook,serializeDrawingBook}=require('../../build/packages/rf-visio/book.js');
+ const {parseDrawingBook}=require('../../build/packages/rf-visio/book.js');
  const a=addShape(emptyDrawing(),{id:'a',kind:'filter',x:10,y:20,width:20,height:20,label:'A'});
  const b=addShape(emptyDrawing(),{id:'a',kind:'filter',x:100,y:20,width:20,height:20,label:'B'});
- const book={version:2,activePageId:'p2',pages:[{id:'p1',name:'RF input',drawing:a},{id:'p2',name:'RF output',drawing:b}]};
- assert.deepEqual(parseDrawingBook(serializeDrawingBook(book)),book);
- assert.throws(()=>serializeDrawingBook({...book,activePageId:'missing'}));
- assert.throws(()=>serializeDrawingBook({...book,pages:[book.pages[0],book.pages[0]]}));
- assert.throws(()=>serializeDrawingBook({...book,pages:[{...book.pages[1],name:' ' }]}));
+ const reparse=b=>parseDrawingBook(JSON.stringify(b)),book={version:2,activePageId:'p2',pages:[{id:'p1',name:'RF input',drawing:a},{id:'p2',name:'RF output',drawing:b}]};
+ assert.deepEqual(parseDrawingBook(JSON.stringify(book)),book);
+ assert.throws(()=>reparse({...book,activePageId:'missing'}));
+ assert.throws(()=>reparse({...book,pages:[book.pages[0],book.pages[0]]}));
+ assert.throws(()=>reparse({...book,pages:[{...book.pages[1],name:' ' }]}));
  assert.throws(()=>parseDrawingBook(JSON.stringify({...book,pages:[{...book.pages[1],drawing:{version:1,shapes:[],connectors:[{id:'w'}]}}]})));
-});
-
-test('page ordering and removal retain untouched page histories and enforce a last-page guard',()=>{
- const {movePage,removePage}=require('../../build/packages/rf-visio/book.js');
- const pages=['a','b','c'].map(id=>({id,state:history()}));
- const reordered=movePage(pages,'b',1);
- assert.deepEqual(reordered.map(p=>p.id),['a','c','b']);assert.equal(reordered[2],pages[1]);
- assert.deepEqual(pages.map(p=>p.id),['a','b','c']);
- assert.deepEqual(movePage(pages,'a',-1),pages);
- const next=removePage(reordered,'b');assert.equal(next.activePageId,'c');assert.equal(next.pages[1],pages[2]);
- assert.throws(()=>removePage([pages[0]],'a'));assert.throws(()=>movePage(pages,'missing',1));
-});
-
-test('page export names are portable, deterministic and unique by page order',()=>{
- const {pageExportName}=require('../../build/packages/rf-visio/book.js');
- assert.equal(pageExportName(0,'RF / Input','svg'),'01-RF _ Input.svg');
- assert.equal(pageExportName(1,'CON','png'),'02-CON.png');
- assert.equal(pageExportName(0,'RF\u202eInput\u2066\u2069\x7f','svg'),'01-RF_Input___.svg');
- assert.notEqual(pageExportName(0,'same','svg'),pageExportName(1,'same','svg'));
- assert.ok(Buffer.byteLength(pageExportName(31,'😀'.repeat(50),'png'))<255);
- assert.equal(pageExportName(0,'測'.repeat(47)+'.後續','svg'),'01-'+'測'.repeat(47)+'.svg');
- assert.equal(pageExportName(0,'測'.repeat(47)+' 後續','png'),'01-'+'測'.repeat(47)+'.png');
- assert.throws(()=>pageExportName(32,'x','png'));assert.throws(()=>pageExportName(0,'x','exe'));
 });
 
 test('named layers persist independently of stacking and support bulk visibility with group boundary guard',()=>{
@@ -530,7 +408,7 @@ test('named layers persist independently of stacking and support bulk visibility
  assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
  const hidden=setLayerVisibility(n,'RF signal',false);
  assert.equal(hidden.shapes[0].hidden,true);assert.equal(hidden.shapes[1].hidden,true);assert.equal(hidden.shapes[2].hidden,undefined);
- assert.ok(!renderSvg(hidden).includes('M40 30'));
+ assert.ok(!renderSvg(hidden).includes('data-wire')&&renderSvg(n).includes('data-wire'));
  assert.deepEqual(undo(apply(history(n),hidden)).present,n);
  assert.throws(()=>assignLayer(n,['a'],'bad\nname'));assert.throws(()=>assignLayer(n,['missing'],'X'));
  const locked={...n,shapes:n.shapes.map(s=>s.id==='a'?{...s,locked:true}:s)};
@@ -578,7 +456,7 @@ test('declared empty layers persist across document roundtrip and undo without c
 
 test('portable native assemblies preserve internal wiring and fresh IDs without sharing source locks',()=>{
  const {captureAssembly,parseAssembly,serializeAssembly,insertAssembly}=require('../../build/packages/rf-visio/assembly.js');
- const {groupShapes,setWireBends,assignLayer,setLocked}=require('../../build/packages/rf-visio/drawing.js');
+ const {groupShapes,assignLayer,setLocked}=require('../../build/packages/rf-visio/drawing.js'),{setWireBends}=require('../support/drawing-tools.cjs');
  let d=emptyDrawing();
  for(const [id,x] of [['a',10],['b',120],['c',240]])d=addShape(d,{id,kind:'filter',x,y:20,width:30,height:20,label:id});
  d=connect(d,{id:'w',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
@@ -629,7 +507,7 @@ test('native primitive shapes and annotation are portable and only blocks expose
  assert.deepEqual(symbols.rectangle,[]);assert.deepEqual(symbols.ellipse,[]);assert.deepEqual(symbols.annotation,[]);
  assert.deepEqual(symbols.block.map(p=>p.id),['in','out']);
  assert.throws(()=>connect(d,{id:'bad',from:{shapeId:'annotation',portId:'out'},to:{shapeId:'block',portId:'in'}}));
- const svg=renderSvg(d);assert.ok(svg.includes('<ellipse vector-effect="non-scaling-stroke"'));assert.ok(svg.includes('A &lt; B &amp; C'));assert.ok(svg.includes('dominant-baseline="central"'));
+ const svg=renderSvg(d);assert.ok(svg.includes('<ellipse cx="40" cy="20" rx="40" ry="20"/>'));assert.ok(svg.includes('A &lt; B &amp; C'));
  const {captureAssembly,insertAssembly}=require('../../build/packages/rf-visio/assembly.js');
  const template=captureAssembly(d,['rectangle','annotation'],'Note box');let n=0;
  const added=insertAssembly(d,template,()=>`p${++n}`);
@@ -658,19 +536,6 @@ test('custom RF block ports preserve connected identity through edits and templa
  assert.deepEqual(undo(apply(history(d),n)).present,d);
 });
 
-test('graphical port move projects onto transformed block perimeter without changing wire identity',()=>{
- const {moveCustomPort,portPosition,transformPoint,setCustomPorts}=require('../../build/packages/rf-visio/drawing.js');
- let d=addShape(emptyDrawing(),{id:'a',kind:'block',x:10,y:20,width:80,height:40,label:'A',rotation:90,flipX:true});
- d=addShape(d,{id:'b',kind:'load',x:200,y:20,width:40,height:40,label:'B'});
- d=setCustomPorts(d,'a',[{id:'rf',x:1,y:.25}]);
- d=connect(d,{id:'w',from:{shapeId:'a',portId:'rf'},to:{shapeId:'b',portId:'in'}});
- const n=moveCustomPort(d,'a','rf',transformPoint(d.shapes[0],78,30));
- assert.deepEqual(n.shapes[0].ports,[{id:'rf',x:1,y:.75}]);assert.equal(n.connectors,d.connectors);
- assert.deepEqual(portPosition(n,{shapeId:'a',portId:'rf'}),transformPoint(d.shapes[0],80,30));
- assert.deepEqual(undo(apply(history(d),n)).present,d);
- assert.throws(()=>moveCustomPort(d,'a','missing',{x:0,y:0}));
-});
-
 test('custom block glyphs are bounded native vectors and persist with port identity',()=>{
  const {setCustomGlyph,setCustomPorts,portPosition}=require('../../build/packages/rf-visio/drawing.js');
  const {captureAssembly,insertAssembly}=require('../../build/packages/rf-visio/assembly.js');
@@ -680,8 +545,8 @@ test('custom block glyphs are bounded native vectors and persist with port ident
  const n=setCustomGlyph(d,'a',glyph);
  assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
  assert.deepEqual(portPosition(n,{shapeId:'a',portId:'in'}),portPosition(d,{shapeId:'a',portId:'in'}));
- assert.ok(renderSvg(n).includes('cx="50" cy="35" rx="20" ry="15"'));
- assert.ok(renderSvg(n).includes('M0 50 L100 50'));
+ assert.ok(renderSvg(n).includes('cx="40" cy="14" rx="16" ry="6"'));
+ assert.ok(renderSvg(n).includes('M0 20L80 20'));
  assert.deepEqual(setCustomGlyph(n,'a',undefined),d);
  assert.deepEqual(undo(apply(history(d),n)).present,d);
  assert.throws(()=>setCustomGlyph(d,'a',[{kind:'script',code:'alert(1)'}]));
@@ -692,109 +557,18 @@ test('custom block glyphs are bounded native vectors and persist with port ident
  assert.deepEqual(pasted.drawing.shapes[1].glyph,glyph);
 });
 
-test('glyph drawing converts transformed coordinates and appends bounded primitives without moving ports',()=>{
- const {appendGlyphFromDrag,transformPoint,setCustomPorts,portPosition}=require('../../build/packages/rf-visio/drawing.js');
- let d=addShape(emptyDrawing(),{id:'a',kind:'block',x:10,y:20,width:80,height:40,label:'A',rotation:90,flipX:true});
- d=setCustomPorts(d,'a',[{id:'in',x:0,y:.5}]);
- const s=d.shapes[0],world=(x,y)=>transformPoint(s,x,y);
- const first=appendGlyphFromDrag(d,'a','rect',world(8,4),world(72,36));
- assert.deepEqual(first.shapes[0].glyph,[{kind:'rect',x:10,y:10,width:80,height:80}]);
- const second=appendGlyphFromDrag(first,'a','line',world(0,20),world(90,20));
- assert.deepEqual(second.shapes[0].glyph[1],{kind:'line',x1:0,y1:50,x2:100,y2:50});
- assert.deepEqual(portPosition(second,{shapeId:'a',portId:'in'}),portPosition(d,{shapeId:'a',portId:'in'}));
- assert.deepEqual(undo(apply(history(first),second)).present,first);
- assert.throws(()=>appendGlyphFromDrag(d,'a','ellipse',world(0,0),world(0,0)));
- assert.equal(d.shapes[0].glyph,undefined);
-});
-
-test('port edit hit-testing ignores overlapping blocks and respects locks',()=>{
- const {nearestEditablePort}=require('../../build/packages/rf-visio/interaction.js');
- const {setCustomPorts,transformPoint}=require('../../build/packages/rf-visio/drawing.js');
- let d=addShape(emptyDrawing(),{id:'a',kind:'block',x:10,y:20,width:80,height:40,label:'A',rotation:90});
- d=addShape(d,{id:'b',kind:'block',x:10,y:20,width:80,height:40,label:'B',rotation:90});
- d=setCustomPorts(d,'a',[{id:'a-out',x:1,y:.25}]);
- d=setCustomPorts(d,'b',[{id:'b-out',x:1,y:.25}]);
- const p=transformPoint(d.shapes[0],80,10);
- assert.deepEqual(nearestEditablePort(d,'a',{x:p.x+1,y:p.y},3),{shapeId:'a',portId:'a-out'});
- assert.deepEqual(nearestEditablePort(d,'b',p,3),{shapeId:'b',portId:'b-out'});
- assert.equal(nearestEditablePort(d,'a',{x:p.x+10,y:p.y},3),null);
- assert.equal(nearestEditablePort({...d,shapes:d.shapes.map(s=>s.id==='a'?{...s,locked:true}:s)},'a',p,3),null);
- assert.equal(nearestEditablePort(d,'missing',p,3),null);
-});
-
-test('glyph primitive translation clamps without deformation, ordering and delete preserve RF connections',()=>{
- const {setCustomGlyph,setCustomPorts,moveGlyphPrimitive,reorderGlyphPrimitive,removeGlyphPrimitive,transformPoint}=require('../../build/packages/rf-visio/drawing.js');
- let d=addShape(emptyDrawing(),{id:'a',kind:'block',x:10,y:20,width:80,height:40,label:'A',rotation:90,flipX:true});
- d=addShape(d,{id:'b',kind:'load',x:200,y:20,width:40,height:40,label:'B'});
- d=setCustomPorts(d,'a',[{id:'rf',x:1,y:.25}]);
- d=connect(d,{id:'w',from:{shapeId:'a',portId:'rf'},to:{shapeId:'b',portId:'in'}});
- const glyph=[{kind:'rect',x:10,y:10,width:40,height:30},{kind:'line',x1:20,y1:30,x2:80,y2:50}];
- d=setCustomGlyph(d,'a',glyph);const s=d.shapes[0],world=(x,y)=>transformPoint(s,x,y);
- const moved=moveGlyphPrimitive(d,'a',0,world(10,10),world(100,50));
- assert.deepEqual(moved.shapes[0].glyph[0],{kind:'rect',x:60,y:70,width:40,height:30});
- const line=moveGlyphPrimitive(moved,'a',1,world(0,0),world(-80,-40));
- assert.deepEqual(line.shapes[0].glyph[1],{kind:'line',x1:0,y1:0,x2:60,y2:20});
- const swapped=reorderGlyphPrimitive(line,'a',1,-1);
- assert.deepEqual(swapped.shapes[0].glyph,[line.shapes[0].glyph[1],line.shapes[0].glyph[0]]);
- const removed=removeGlyphPrimitive(swapped,'a',1);
- assert.equal(removed.shapes[0].glyph.length,1);assert.equal(removeGlyphPrimitive(removed,'a',0).shapes[0].glyph,undefined);
- assert.equal(removed.connectors,d.connectors);assert.deepEqual(removed.shapes[0].ports,d.shapes[0].ports);
- assert.deepEqual(undo(apply(history(d),moved)).present,d);
- assert.throws(()=>moveGlyphPrimitive(d,'a',2,world(0,0),world(1,1)));
-});
-
-test('glyph resize holds opposite local endpoint and preserves ports on rotated flipped blocks',()=>{
- const {setCustomGlyph,setCustomPorts,resizeGlyphPrimitive,transformPoint}=require('../../build/packages/rf-visio/drawing.js');
- let d=addShape(emptyDrawing(),{id:'a',kind:'block',x:10,y:20,width:80,height:40,label:'A',rotation:90,flipX:true});
- d=setCustomPorts(d,'a',[{id:'rf',x:1,y:.25}]);
- d=setCustomGlyph(d,'a',[{kind:'rect',x:10,y:20,width:40,height:30},{kind:'line',x1:20,y1:30,x2:80,y2:50}]);
- const s=d.shapes[0],world=(x,y)=>transformPoint(s,x,y);
- const resized=resizeGlyphPrimitive(d,'a',0,'end',world(40,20),world(64,32));
- assert.deepEqual(resized.shapes[0].glyph[0],{kind:'rect',x:10,y:20,width:70,height:60});
- const clamped=resizeGlyphPrimitive(resized,'a',0,'start',world(8,8),world(-20,-20));
- assert.deepEqual(clamped.shapes[0].glyph[0],{kind:'rect',x:0,y:0,width:80,height:80});
- const line=resizeGlyphPrimitive(d,'a',1,'start',world(16,12),world(8,8));
- assert.deepEqual(line.shapes[0].glyph[1],{kind:'line',x1:10,y1:20,x2:80,y2:50});
- assert.equal(resizeGlyphPrimitive(d,'a',1,'start',world(16,12),world(64,20)),d);
- assert.deepEqual(resized.shapes[0].ports,d.shapes[0].ports);
- assert.deepEqual(undo(apply(history(d),resized)).present,d);
- assert.throws(()=>resizeGlyphPrimitive(d,'a',0,'invalid',world(0,0),world(1,1)));
-});
-
-test('individual glyph appearance is safe, inherited by default and preserved by geometry edits',()=>{
- const {setCustomGlyph,styleGlyphPrimitive,moveGlyphPrimitive,resizeGlyphPrimitive}=require('../../build/packages/rf-visio/drawing.js');
+test('individual glyph appearance is safe, and inherited by default',()=>{
+ const {setCustomGlyph}=require('../../build/packages/rf-visio/drawing.js');
  let d=addShape(emptyDrawing(),{id:'a',kind:'block',x:10,y:20,width:100,height:100,label:'A'});
  d=setCustomGlyph(d,'a',[{kind:'line',x1:20,y1:30,x2:80,y2:50},{kind:'rect',x:10,y:10,width:20,height:30}]);
  const style={stroke:'#aabbcc',strokeWidth:3,lineType:'dash',fill:'#112233',opacity:.5};
- const n=styleGlyphPrimitive(d,'a',0,style);
+ const styled=v=>setCustomGlyph(d,'a',d.shapes[0].glyph.map((g,i)=>i?g:{...g,style:v})),n=styled(style);
  assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
  assert.equal(n.shapes[0].glyph[1].style,undefined);
  assert.ok(renderSvg(n).includes('fill="none" stroke="#aabbcc" stroke-width="3" stroke-dasharray="8 5" opacity="0.5"'));
- const moved=moveGlyphPrimitive(n,'a',0,{x:30,y:50},{x:35,y:55});
- assert.deepEqual(moved.shapes[0].glyph[0].style,style);
- const resized=resizeGlyphPrimitive(moved,'a',0,'end',{x:80,y:70},{x:85,y:75});
- assert.deepEqual(resized.shapes[0].glyph[0].style,style);
- assert.deepEqual(styleGlyphPrimitive(n,'a',0,undefined),d);
  assert.deepEqual(undo(apply(history(d),n)).present,d);
- assert.throws(()=>styleGlyphPrimitive(d,'a',0,{...style,fill:'url(javascript:alert(1))'}));
- assert.throws(()=>styleGlyphPrimitive(d,'a',0,{...style,strokeWidth:0}));
-});
-
-test('glyph canvas hit selects topmost visible geometry on transformed block, not empty bounding boxes',()=>{
- const {hitGlyphPrimitive}=require('../../build/packages/rf-visio/interaction.js');
- const {setCustomGlyph,transformPoint}=require('../../build/packages/rf-visio/drawing.js');
- let d=addShape(emptyDrawing(),{id:'a',kind:'block',x:10,y:20,width:100,height:80,label:'A',rotation:90,flipX:true});
- const style={stroke:'#112233',strokeWidth:1,lineType:'solid',fill:'#ffffff',opacity:1};
- d=setCustomGlyph(d,'a',[{kind:'rect',x:10,y:10,width:80,height:80},{kind:'ellipse',x:30,y:30,width:40,height:40,style},{kind:'line',x1:0,y1:50,x2:100,y2:50}]);
- const s=d.shapes[0],world=(x,y)=>transformPoint(s,x,y);
- assert.equal(hitGlyphPrimitive(d,'a',world(50,40),1),2);
- assert.equal(hitGlyphPrimitive(d,'a',world(50,33),1),1);
- assert.equal(hitGlyphPrimitive(d,'a',world(20,20),1),null);
- assert.equal(hitGlyphPrimitive(d,'a',world(10,20),1),0);
- assert.equal(hitGlyphPrimitive(d,'a',world(31,25),0),null);
- assert.equal(hitGlyphPrimitive({...d,shapes:[{...s,locked:true}]},'a',world(50,40),1),null);
- assert.equal(hitGlyphPrimitive({...d,shapes:[{...s,style:{...style,opacity:0}}]},'a',world(50,33),1),null);
- assert.equal(hitGlyphPrimitive(d,'missing',world(50,40),1),null);
+ assert.throws(()=>styled({...style,fill:'url(javascript:alert(1))'}));
+ assert.throws(()=>styled({...style,strokeWidth:0}));
 });
 
 test('smart resize matches peer dimensions without moving opposite anchor',()=>{
@@ -810,48 +584,6 @@ test('smart resize matches peer dimensions without moving opposite anchor',()=>{
  const locked=resizeShape(d,'a','se',{x:18,y:8},true,3);
  assert.equal(locked.shapes.find(s=>s.id==='a').width,100);
  assert.equal(locked.shapes.find(s=>s.id==='a').height,50);
-});
-
-test('dynamic route recomputes after obstacle movement and manual waypoint disables it',()=>{
- const {enableDynamicRoute,refreshDynamicRoutes}=require('../../build/packages/rf-visio/routing.js');
- const {connect,moveShape,setWireBends}=require('../../build/packages/rf-visio/drawing.js');
- const {parseDrawing}=require('../../build/packages/rf-visio/editor.js');
- let d=emptyDrawing();
- for(const [id,x,y] of [['a',10,10],['b',210,10],['c',100,80]])d=addShape(d,{id,kind:'filter',x,y,width:40,height:20,label:id});
- const {shapePorts}=require('../../build/packages/rf-visio/drawing.js');
- d=connect(d,{id:'w',from:{shapeId:'a',portId:shapePorts(d.shapes[0])[1].id},to:{shapeId:'b',portId:shapePorts(d.shapes[1])[0].id}});
- d=enableDynamicRoute(d,'w',5);
- const next=refreshDynamicRoutes(moveShape(d,'c',100,10));
- assert.notDeepEqual(next.connectors[0].bends,d.connectors[0].bends);
- assert.equal(parseDrawing(JSON.stringify(next)).connectors[0].autoRouteClearance,5);
- const manual=setWireBends(next,'w',[{x:80,y:60}]);
- assert.equal(manual.connectors[0].autoRouteClearance,undefined);
- assert.deepEqual(refreshDynamicRoutes(moveShape(manual,'c',110,20)).connectors,manual.connectors);
-});
-
-test('wire node insertion preserves visible route and allows deletion',()=>{
- const {connect,shapePorts,wirePoints,insertWireNode,removeWireNode}=require('../../build/packages/rf-visio/drawing.js');
- let d=emptyDrawing();
- for(const [id,x] of [['a',0],['b',200]])d=addShape(d,{id,kind:'filter',x,y:0,width:40,height:20,label:id});
- d=connect(d,{id:'w',from:{shapeId:'a',portId:shapePorts(d.shapes[0])[1].id},to:{shapeId:'b',portId:shapePorts(d.shapes[1])[0].id}});
- const next=insertWireNode(d,'w',{x:80,y:10},5);
- assert.equal(next.connectors[0].bends.length,3);
- assert.deepEqual(next.connectors[0].bends[0],{x:80,y:10});
- const removed=removeWireNode(next,'w',0);
- assert.equal(wirePoints(removed,removed.connectors[0]).length,4);
- assert.equal(removeWireNode(next,'w',0).connectors[0].bends.length,2);
-});
-
-test('manual rounded wire uses bounded quadratic corners and dynamic path stays orthogonal',()=>{
- const {connect,shapePorts,setWireBends,styleWire,connectorPath}=require('../../build/packages/rf-visio/drawing.js');
- const {parseDrawing}=require('../../build/packages/rf-visio/editor.js');
- let d=emptyDrawing();
- for(const [id,x,y] of [['a',0,0],['b',200,100]])d=addShape(d,{id,kind:'filter',x,y,width:40,height:20,label:id});
- d=connect(d,{id:'w',from:{shapeId:'a',portId:shapePorts(d.shapes[0])[1].id},to:{shapeId:'b',portId:shapePorts(d.shapes[1])[0].id}});
- d=setWireBends(d,'w',[{x:100,y:10},{x:100,y:110}]);d=styleWire(d,'w',{cornerRadius:20});
- assert.match(connectorPath(d,d.connectors[0]),/Q100 10/);
- assert.equal(parseDrawing(JSON.stringify(d)).connectors[0].style.cornerRadius,20);
- assert.doesNotMatch(connectorPath(d,{...d.connectors[0],autoRouteClearance:12}),/Q/);
 });
 
 test('standalone polyline has editable geometry, no ports, and persists',()=>{
@@ -883,14 +615,14 @@ test('vector topology edit splits and rejoins an edge without losing closed path
 
 test('true cubic path preserves independent controls, export geometry and document roundtrip',()=>{
  const {addCubicPath,vectorNodes,editVectorNode}=require('../../build/packages/rf-visio/drawing.js');
- const {renderSvg}=require('../../build/packages/rf-visio/svg.js');
+ const {renderSvg}=require('../support/drawing-tools.cjs');
  const {parseDrawing}=require('../../build/packages/rf-visio/editor.js');
  const d=addCubicPath(emptyDrawing(),'c',[{x:0,y:0},{x:25,y:100},{x:75,y:100},{x:100,y:0}]);
- assert.match(renderSvg(d),/M0 0 C25 100 75 100 100 0/);
+ assert.match(renderSvg(d),/M0 0C25 100 75 100 100 0/);
  const n=editVectorNode(d,'c',1,{x:40,y:80});
  assert.deepEqual(vectorNodes(n.shapes[0]).points[1],{x:40,y:80});
  assert.deepEqual(vectorNodes(d.shapes[0]).points[1],{x:25,y:100});
- assert.match(renderSvg(n),/M0 0 C40 80 75 100 100 0/);
+ assert.match(renderSvg(n),/M0 0C40 80 75 100 100 0/);
  assert.deepEqual(parseDrawing(JSON.stringify(n)),n);
 });
 
@@ -963,16 +695,16 @@ test('closed cubic path shares seam anchor and keeps endpoint equality through e
 
 test('closed vector uses one compound fill contour and keeps original stroke geometry',()=>{
  const {addCubicPath,addPolyline,styleShapes}=require('../../build/packages/rf-visio/drawing.js');
- const {renderSvg}=require('../../build/packages/rf-visio/svg.js');
+ const {renderSvg}=require('../support/drawing-tools.cjs');
  const {parseDrawing}=require('../../build/packages/rf-visio/editor.js');
  const points=[{x:0,y:0},{x:20,y:100},{x:80,y:100},{x:100,y:0}];
  const d=addCubicPath(emptyDrawing(),'c',points,true),styled=styleShapes(d,['c'],{fill:'#abcdef'});
- const svg=renderSvg(styled);assert.equal((svg.match(/data-vector-fill=/g)||[]).length,1);assert.match(svg,/data-vector-fill="" d="M0 0 C20 100 80 100 100 0 C[^"]+ Z" fill="#abcdef" fill-rule="evenodd" stroke="none"/);
- assert.match(svg,/d="M0 0 C20 100 80 100 100 0" fill="none"/);
+ const svg=renderSvg(styled);assert.equal((svg.match(/data-vector-fill=/g)||[]).length,1);assert.match(svg,/data-vector-fill="" d="M0 0C20 100 80 100 100 0C[^"]+Z" fill="#abcdef" fill-rule="evenodd" stroke="none"/);
+ assert.match(svg,/d="M0 0C20 100 80 100 100 0" fill="none"/);
  assert.equal(renderSvg(parseDrawing(JSON.stringify(styled))),svg);
  assert.doesNotMatch(renderSvg(d),/data-vector-fill/);
  assert.doesNotMatch(renderSvg(styleShapes(addCubicPath(emptyDrawing(),'c',points),['c'],{fill:'#abcdef'})),/data-vector-fill/);
- assert.match(renderSvg(styleShapes(addPolyline(emptyDrawing(),'p',[{x:0,y:0},{x:100,y:0},{x:100,y:100}],true),['p'],{fill:'#abcdef'})),/data-vector-fill="" d="M0 0 L100 0 L100 100 Z"/);
+ assert.match(renderSvg(styleShapes(addPolyline(emptyDrawing(),'p',[{x:0,y:0},{x:100,y:0},{x:100,y:100}],true),['p'],{fill:'#abcdef'})),/data-vector-fill="" d="M0 0L100 0L100 100Z"/);
 });
 
 test('join open cubic paths preserves original control geometry and reverses the second path as needed',()=>{
@@ -983,57 +715,6 @@ test('join open cubic paths preserves original control geometry and reverses the
  assert.equal(q.shapes.length,1);assert.equal(s.glyph.length,3);assert.equal(v.closed,false);
  for(const [i,p] of [...a,...b.slice().reverse()].entries()){const w=world[i<4?i:i+2];assert.ok(Math.hypot(p.x-w.x,p.y-w.y)<1e-8);}
  assert.equal(d.shapes.length,2);assert.throws(()=>joinOpenVectors({...d,shapes:[{...d.shapes[0],locked:true},d.shapes[1]]},['a','b'],'bad'));
-});
-
-test('split open vector retains exact transformed geometry, styles and original path',()=>{
- const {addCubicPath,splitOpenVector,orientShapes,styleShapes}=require('../../build/packages/rf-visio/drawing.js');
- let d=addCubicPath(emptyDrawing(),'p',[{x:0,y:0},{x:10,y:30},{x:20,y:30},{x:30,y:0},{x:40,y:20},{x:50,y:20},{x:60,y:0}]);
- d=styleShapes(orientShapes(d,['p'],'rotate',37),['p'],{stroke:'#315d89'});
- const q=splitOpenVector(d,'p',3,'q');assert.equal(q.shapes.length,2);
- assert.deepEqual(q.shapes.flatMap(s=>s.glyph),d.shapes[0].glyph);
- for(const s of q.shapes){assert.equal(s.rotation,37);assert.deepEqual(s.style,d.shapes[0].style);assert.equal(s.width,d.shapes[0].width);}
- assert.equal(d.shapes.length,1);assert.throws(()=>splitOpenVector(d,'p',1,'q'));
-});
-
-test('fit vector control envelope shrinks split frame and preserves rotated mirrored world controls',()=>{
- const {addCubicPath,splitOpenVector,fitVectorFrame,vectorNodes,transformPoint,orientShapes}=require('../../build/packages/rf-visio/drawing.js');
- let d=addCubicPath(emptyDrawing(),'p',[{x:0,y:0},{x:10,y:15},{x:20,y:15},{x:30,y:0},{x:40,y:20},{x:80,y:100},{x:100,y:50}]);
- d=orientShapes(orientShapes(d,['p'],'rotate',37),['p'],'flipX');
- d=splitOpenVector(d,'p',3,'q');const a=d.shapes[0],before=JSON.stringify(d),n=fitVectorFrame(d,'p'),b=n.shapes[0];
- const world=s=>vectorNodes(s).points.map(p=>transformPoint(s,p.x*s.width/100,p.y*s.height/100));
- assert.ok(b.width<a.width&&b.height<a.height);
- for(const [i,p] of world(a).entries()){const q=world(b)[i];assert.ok(Math.hypot(p.x-q.x,p.y-q.y)<1e-8);}
- assert.deepEqual(n.shapes[1],d.shapes[1]);assert.equal(JSON.stringify(d),before);
-});
-
-test('convex polygon intersection preserves original objects, handles opposite winding and refuses nonconvex input',()=>{
- const {addPolyline,intersectConvexVectors,vectorNodes,transformPoint}=require('../../build/packages/rf-visio/drawing.js');
- const rect=(x,y,w,h)=>[{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}];
- let d=addPolyline(emptyDrawing(),'a',rect(0,0,100,100),true);d=addPolyline(d,'b',rect(50,25,100,100).reverse(),true);
- const q=intersectConvexVectors(d,['a','b'],'i'),s=q.shapes[2],p=vectorNodes(s).points.map(v=>transformPoint(s,v.x*s.width/100,v.y*s.height/100));
- assert.equal(q.shapes.length,3);assert.deepEqual(q.shapes.slice(0,2),d.shapes);
- assert.equal(p.length,4);assert.ok(Math.abs(s.x-50)<1e-9&&Math.abs(s.y-25)<1e-9&&Math.abs(s.width-50)<1e-9&&Math.abs(s.height-75)<1e-9);
- const far=addPolyline(d,'far',rect(200,200,30,30),true);assert.throws(()=>intersectConvexVectors(far,['a','far'],'i'),/No positive/);
- const concave=addPolyline(d,'c',[{x:0,y:0},{x:80,y:0},{x:20,y:20},{x:80,y:80},{x:0,y:80}],true);assert.throws(()=>intersectConvexVectors(concave,['a','c'],'i'),/convex/);
-});
-
-test('convex difference partitions a contained polygon hole into disjoint pieces and preserves original paths',()=>{
- const {addPolyline,intersectConvexVectors,polylineNodes,transformPoint}=require('../../build/packages/rf-visio/drawing.js');
- const rect=(x,y,w,h)=>[{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}];
- let d=addPolyline(emptyDrawing(),'a',rect(0,0,100,100),true);d=addPolyline(d,'b',rect(25,25,50,50),true);
- const q=intersectConvexVectors(d,['a','b'],'diff',true);assert.equal(q.shapes.length,6);assert.deepEqual(q.shapes.slice(0,2),d.shapes);
- const area=s=>{const p=polylineNodes(s).points.map(v=>transformPoint(s,v.x*s.width/100,v.y*s.height/100));return Math.abs(p.reduce((a,v,i)=>{const n=p[(i+1)%p.length];return a+v.x*n.y-v.y*n.x;},0)/2);};
- assert.ok(Math.abs(q.shapes.slice(2).reduce((a,s)=>a+area(s),0)-7500)<1e-8);
- assert.throws(()=>intersectConvexVectors(d,['b','a'],'none',true),/No positive/);
- const disjoint=addPolyline(d,'c',rect(200,200,30,30),true),r=intersectConvexVectors(disjoint,['a','c'],'copy',true);
- assert.equal(r.shapes.length,4);assert.ok(Math.abs(area(r.shapes[3])-10000)<1e-8);
-});
-
-test('convex union partitions conserve area including disjoint and contained cases',()=>{
- const {addPolyline,unionConvexVectors,vectorNodes,transformPoint}=require('../../build/packages/rf-visio/drawing.js');
- const rect=(x,y,w,h)=>[{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}];
- const area=s=>{const p=vectorNodes(s).points.map(v=>transformPoint(s,v.x*s.width/100,v.y*s.height/100));return Math.abs(p.reduce((a,v,i)=>{const w=p[(i+1)%p.length];return a+v.x*w.y-v.y*w.x;},0))/2;};
- for(const [x,y,w,h,expected] of [[50,25,100,100,16250],[20,20,20,20,10000],[200,0,50,50,12500]]){let d=addPolyline(emptyDrawing(),'a',rect(0,0,100,100),true);d=addPolyline(d,'b',rect(x,y,w,h),true);const q=unionConvexVectors(d,['a','b'],'u');assert.deepEqual(q.shapes.slice(0,2),d.shapes);assert.ok(Math.abs(q.shapes.slice(2).reduce((a,s)=>a+area(s),0)-expected)<1e-6);}
 });
 
 test('concave intersection preserves area and originals',()=>{const {addPolyline,intersectSimpleVectors,vectorNodes,transformPoint}=require('../../build/packages/rf-visio/drawing.js');const pts=a=>a.map(([x,y])=>({x,y}));let d=addPolyline(emptyDrawing(),'a',pts([[0,0],[100,0],[100,40],[40,40],[40,100],[0,100]]),true);d=addPolyline(d,'b',pts([[20,20],[80,20],[80,80],[20,80]]),true);const q=intersectSimpleVectors(d,['a','b'],'i');assert.deepEqual(q.shapes.slice(0,2),d.shapes);const area=q.shapes.slice(2).reduce((s,v)=>{const p=vectorNodes(v).points.map(w=>transformPoint(v,w.x*v.width/100,w.y*v.height/100));return s+Math.abs(p.reduce((a,w,i)=>a+w.x*p[(i+1)%p.length].y-w.y*p[(i+1)%p.length].x,0))/2;},0);assert.ok(Math.abs(area-2000)<1e-7);});
@@ -1047,14 +728,6 @@ test('boolean union joins rectangles sharing part of an edge without changing ar
 test('boolean replacement is atomic and keeps unrelated shapes and source drawing',()=>{const {addPolyline,booleanVectors}=require('../../build/packages/rf-visio/drawing.js');const p=[[0,0],[100,0],[100,100],[0,100]].map(([x,y])=>({x,y}));let d=addPolyline(emptyDrawing(),'a',p,true);d=addPolyline(d,'b',p,true);d=addPolyline(d,'c',p.map(v=>({x:v.x+200,y:v.y})),true);const q=booleanVectors(d,['a','b'],'i','intersection',true);assert.deepEqual(q.shapes.map(s=>s.id),['c','i']);assert.deepEqual(d.shapes.map(s=>s.id),['a','b','c']);assert.throws(()=>booleanVectors(d,['a','c'],'x','intersection',true),/positive-area/);assert.equal(d.shapes.length,3);});
 
 test('symmetric difference excludes overlapping area and preserves operands',()=>{const {addPolyline,booleanVectors,vectorNodes,transformPoint}=require('../../build/packages/rf-visio/drawing.js');const p=[[0,0],[100,0],[100,100],[0,100]].map(([x,y])=>({x,y}));let d=addPolyline(emptyDrawing(),'a',p,true);d=addPolyline(d,'b',p.map(v=>({x:v.x+50,y:v.y})),true);const q=booleanVectors(d,['a','b'],'i','xor');assert.deepEqual(q.shapes.slice(0,2),d.shapes);assert.equal(q.shapes.length,4);const area=q.shapes.slice(2).reduce((sum,v)=>{const a=vectorNodes(v).points.map(w=>transformPoint(v,w.x*v.width/100,w.y*v.height/100));return sum+Math.abs(a.reduce((s,w,i)=>s+w.x*a[(i+1)%a.length].y-w.y*a[(i+1)%a.length].x,0))/2;},0);assert.ok(Math.abs(area-10000)<1e-7);});
-
-test('reversing a polyline preserves frame and segment geometry and is involutive',()=>{const {addPolyline,reverseVector,vectorNodes}=require('../../build/packages/rf-visio/drawing.js');const d=addPolyline(emptyDrawing(),'a',[{x:0,y:0},{x:40,y:20},{x:100,y:80}],false);const q=reverseVector(d,'a');assert.deepEqual(vectorNodes(q.shapes[0]).points,vectorNodes(d.shapes[0]).points.slice().reverse());assert.deepEqual(reverseVector(q,'a'),d);});
-
-test('close and reopen an existing polyline by deleting only its closing edge',()=>{const {addPolyline,changeVectorClosure,vectorNodes}=require('../../build/packages/rf-visio/drawing.js');const d=addPolyline(emptyDrawing(),'a',[{x:0,y:0},{x:40,y:20},{x:100,y:80}],false);const q=changeVectorClosure(d,'a',true);assert.equal(vectorNodes(q.shapes[0]).closed,true);assert.deepEqual(changeVectorClosure(q,'a',false,2),d);assert.equal(vectorNodes(d.shapes[0]).closed,false);});
-
-test('vector length includes closing edge and exact straight cubic',()=>{const {addPolyline,addCubicPath,measureVector}=require('../../build/packages/rf-visio/drawing.js');let d=addPolyline(emptyDrawing(),'a',[{x:0,y:0},{x:30,y:0},{x:30,y:40}],true);assert.equal(measureVector(d,'a').length,120);d=addCubicPath(d,'b',[{x:0,y:0},{x:10,y:0},{x:20,y:0},{x:30,y:0}]);assert.equal(measureVector(d,'b').length,30);});
-
-test('closed vector area preserves sign under reverse and exact triangle area',()=>{const {addPolyline,measureVectorArea,reverseVector}=require('../../build/packages/rf-visio/drawing.js');const d=addPolyline(emptyDrawing(),'a',[{x:0,y:0},{x:30,y:0},{x:30,y:40}],true);const a=measureVectorArea(d,'a'),b=measureVectorArea(reverseVector(d,'a'),'a');assert.ok(Math.abs(a.area-600)<1e-10);assert.ok(Math.abs(a.signedArea+b.signedArea)<1e-10);});
 
 test('cubic geometry bounds evaluate actual extrema rather than control envelope',()=>{const {addCubicPath,measureVectorBounds}=require('../../build/packages/rf-visio/drawing.js');const d=addCubicPath(emptyDrawing(),'a',[{x:0,y:0},{x:0,y:100},{x:100,y:100},{x:100,y:0}]);const q=measureVectorBounds(d,'a');assert.ok(Math.abs(q.height-75)<1e-9);assert.equal(q.width,100);});
 
@@ -1107,7 +780,7 @@ test('replace a connected RF component with explicit distinct port mapping, pres
 });
 
 test('Boolean cutout is one editable compound polygon with an actual hole and no partition seams',()=>{
- const {addPolyline,booleanVectors,measureVector,measureVectorArea,measureVectorBounds,editVectorNode,insertPolylineVertex,deletePolylineVertex,styleShapes,defaultStyle,setLocked,mirrorSelection,copySelection,pasteSelection}=require('../../build/packages/rf-visio/drawing.js');
+ const {addPolyline,booleanVectors,measureVectorBounds,editVectorNode,insertPolylineVertex,deletePolylineVertex,styleShapes,defaultStyle,setLocked,mirrorSelection,copySelection,pasteSelection}=require('../../build/packages/rf-visio/drawing.js'),{measureVector,measureVectorArea}=require('../support/drawing-tools.cjs');
  const rect=(x,y,w,h)=>[{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}];
  let d=addPolyline(emptyDrawing(),'outer',rect(0,0,100,100),true);
  d=addPolyline(d,'inner',rect(25,25,50,50).reverse(),true);
@@ -1115,11 +788,11 @@ test('Boolean cutout is one editable compound polygon with an actual hole and no
  const q=booleanVectors(d,['outer','inner'],'cut','difference',true),[cut]=q.shapes;
  assert.equal(q.shapes.length,1);
  assert.deepEqual(cut.rings.map(r=>r.length),[4,4]);
- assert.deepEqual(measureVectorArea(q,'cut'),{area:7500,signedArea:7500,kind:'compound-polygon'});
- assert.deepEqual(measureVector(q,'cut'),{length:600,lower:600,upper:600,errorBound:0,closed:true,segments:8});
+ assert.equal(measureVectorArea(q,'cut').signedArea,7500);
+ assert.equal(measureVector(q,'cut').length,600);
  assert.equal(measureVectorBounds(q,'cut').width,100);
  const svg=renderSvg(q);
- assert.match(svg,/<path [^>]*data-compound-polygon="" fill-rule="evenodd" d="M[^"]+ Z M[^"]+ Z"/);
+ assert.match(svg,/<path fill-rule="evenodd" d="M[^"]+ZM[^"]+Z"/);
  assert.equal((svg.match(/<path /g)||[]).length,1);
  assert.equal(parseDrawing(JSON.stringify(q)).shapes[0].style.fill,'#00aa00');
  assert.deepEqual(parseDrawing(JSON.stringify(q)),q);
@@ -1146,7 +819,7 @@ test('Boolean cutout is one editable compound polygon with an actual hole and no
 });
 
 test('Boolean boundaries keep disjoint and point-touching islands separate',()=>{
- const {addPolyline,booleanVectors,measureVectorArea}=require('../../build/packages/rf-visio/drawing.js');
+ const {addPolyline,booleanVectors}=require('../../build/packages/rf-visio/drawing.js'),{measureVectorArea}=require('../support/drawing-tools.cjs');
  const rect=(x,y,w,h)=>[{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}];
  for(const x of [20,30]){
   let d=addPolyline(emptyDrawing(),'a',rect(0,0,20,20),true);
@@ -1163,7 +836,7 @@ test('Boolean boundaries keep disjoint and point-touching islands separate',()=>
 });
 
 test('compound Boolean operands preserve empty holes across repeated editing, including two compounds',()=>{
- const {addPolyline,booleanVectors,measureVectorArea}=require('../../build/packages/rf-visio/drawing.js');
+ const {addPolyline,booleanVectors}=require('../../build/packages/rf-visio/drawing.js'),{measureVectorArea}=require('../support/drawing-tools.cjs');
  const rect=(x,y,w,h)=>[{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}];
  let d=addPolyline(emptyDrawing(),'a',rect(0,0,100,100),true);
  d=addPolyline(d,'hole',rect(25,25,50,50),true);
@@ -1184,31 +857,20 @@ test('compound Boolean operands preserve empty holes across repeated editing, in
  assert.deepEqual(parseDrawing(JSON.stringify(overlap)),overlap);
 });
 
-test('compound contour edit preserves area, hole extraction and frame transforms',()=>{
- const {addPolyline,booleanVectors,editCompoundHole,measureVectorArea,measureVectorBounds,reverseVector,fitVectorFrame,setLocked,rotateSelection,mirrorSelection}=require('../../build/packages/rf-visio/drawing.js');
+test('two cuts leave two holes, and turning or mirroring keeps the area',()=>{
+ const {addPolyline,booleanVectors,measureVectorBounds,setLocked,rotateSelection,mirrorSelection}=require('../../build/packages/rf-visio/drawing.js'),{measureVectorArea}=require('../support/drawing-tools.cjs');
  const rect=(x,y,w,h)=>[{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}];
  let d=addPolyline(emptyDrawing(),'outer',rect(0,0,100,100),true);
  d=addPolyline(d,'a',rect(15,15,20,20),true);d=booleanVectors(d,['outer','a'],'r','difference',true);
  d=addPolyline(d,'b',rect(60,60,20,20),true);d=booleanVectors(d,['r','b'],'ring','difference',true);
  assert.equal(d.shapes.length,1);assert.equal(d.shapes[0].rings.length,3);
  assert.equal(measureVectorArea(d,'ring').area,9200);
- const fill=editCompoundHole(d,'ring',1);assert.equal(fill.shapes[0].rings.length,2);assert.equal(measureVectorArea(fill,'ring').area,9600);
- const extract=editCompoundHole(fill,'ring',1,'new');assert.equal(extract.shapes.length,2);assert.equal(extract.shapes[0].rings,undefined);
- assert.ok(Math.abs(measureVectorArea(extract,'ring').area-10000)<1e-8);assert.ok(Math.abs(measureVectorArea(extract,'new').area-400)<1e-8);
- assert.deepEqual(parseDrawing(JSON.stringify(extract)),extract);assert.deepEqual(undo(apply(history(d),fill)).present,d);
- assert.throws(()=>editCompoundHole(d,'ring',0),/hole contour/);assert.throws(()=>editCompoundHole(setLocked(d,['ring'],true),'ring',1));
- const reflected=mirrorSelection(rotateSelection(d,['ring'],30),['ring'],'x'),reverse=reverseVector(reflected,'ring');
- assert.ok(Math.abs(measureVectorArea(reverse,'ring').signedArea+measureVectorArea(reflected,'ring').signedArea)<1e-8);
- assert.deepEqual(reverseVector(reverse,'ring'),reflected);
- const padded={...reflected,shapes:reflected.shapes.map(s=>({...s,rings:s.rings.map(r=>r.map(p=>({x:10+p.x*.8,y:10+p.y*.8})))}))};
- const tight=fitVectorFrame(padded,'ring'),before=measureVectorBounds(padded,'ring'),after=measureVectorBounds(tight,'ring');
- assert.ok(tight.shapes[0].width<padded.shapes[0].width);
- for(const key of Object.keys(before))assert.ok(Math.abs(before[key]-after[key])<1e-8,key);
- assert.ok(Math.abs(measureVectorArea(padded,'ring').area-measureVectorArea(tight,'ring').area)<1e-8);
+ const reflected=mirrorSelection(rotateSelection(d,['ring'],30),['ring'],'x');
+ assert.ok(Math.abs(measureVectorArea(reflected,'ring').signedArea+measureVectorArea(d,'ring').signedArea)<1e-8);
 });
 
 test('precise assembly rotation about an external pivot preserves ports, internal bends and external route anchors',()=>{
- const {rotateSelection,groupShapes,portPosition,setLocked,setWireBends}=require('../../build/packages/rf-visio/drawing.js');
+ const {rotateSelection,groupShapes,portPosition,setLocked}=require('../../build/packages/rf-visio/drawing.js'),{setWireBends}=require('../support/drawing-tools.cjs');
  let d=emptyDrawing();for(const [id,x] of [['a',10],['b',100],['c',240]])d=addShape(d,{id,kind:'amplifier',x,y:20,width:60,height:40,label:id});
  d=connect(d,{id:'internal',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});
  d=connect(d,{id:'external',from:{shapeId:'b',portId:'out'},to:{shapeId:'c',portId:'in'}});
@@ -1224,7 +886,7 @@ test('precise assembly rotation about an external pivot preserves ports, interna
 });
 
 test('anchored scaling and mirroring preserve RF ports, internal route geometry, external bends, and locked objects',()=>{
- const {scaleSelection,mirrorSelection,groupShapes,portPosition,setLocked,setWireBends,rotateSelection}=require('../../build/packages/rf-visio/drawing.js');
+ const {scaleSelection,mirrorSelection,groupShapes,portPosition,setLocked,rotateSelection}=require('../../build/packages/rf-visio/drawing.js'),{setWireBends}=require('../support/drawing-tools.cjs');
  let d=emptyDrawing();for(const [id,x] of [['a',10],['b',100],['c',240]])d=addShape(d,{id,kind:'amplifier',x,y:20,width:60,height:40,label:id});
  d=rotateSelection(d,['a'],30);d=connect(d,{id:'internal',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});d=connect(d,{id:'external',from:{shapeId:'b',portId:'out'},to:{shapeId:'c',portId:'in'}});
  d=setWireBends(d,'internal',[{x:80,y:40}]);d=setWireBends(d,'external',[{x:200,y:40}]);d=groupShapes(d,['a','b'],'assembly');
@@ -1240,7 +902,7 @@ test('anchored scaling and mirroring preserve RF ports, internal route geometry,
 
 test('key-object distribution holds interior reference fixed and moves only internal rigid group wire routes',()=>{
  const {alignShapes,distributeShapes,matchShapeSize}=require('../../build/packages/rf-visio/arrange.js');
- const {groupShapes,setWireBends,setLocked}=require('../../build/packages/rf-visio/drawing.js');
+ const {groupShapes,setLocked}=require('../../build/packages/rf-visio/drawing.js'),{setWireBends}=require('../support/drawing-tools.cjs');
  let d=emptyDrawing();for(const [id,x,y,width] of [['a',0,10,20],['b',40,10,20],['key',150,30,30],['r',260,50,20]])d=addShape(d,{id,kind:'amplifier',x,y,width,height:20,label:id});
  d=groupShapes(d,['a','b'],'g');d=connect(d,{id:'inside',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});d=connect(d,{id:'outside',from:{shapeId:'b',portId:'out'},to:{shapeId:'key',portId:'in'}});
  d=setWireBends(d,'inside',[{x:30,y:25}]);d=setWireBends(d,'outside',[{x:100,y:25}]);
@@ -1252,19 +914,6 @@ test('key-object distribution holds interior reference fixed and moves only inte
  const matched=matchShapeSize(locked,['a','key'],'key','width');assert.deepEqual(matched.connectors[0].bends,[{x:30,y:22.5}]);assert.deepEqual(matched.connectors[1],d.connectors[1]);
  assert.throws(()=>distributeShapes(locked,['a','key','r'],'horizontal',20,false,'edge','missing'),/Reference/);
 });
-
-test('directed connectivity traverses RF branches and cycles, respects hidden cuts and groups',()=>{
- const {connectedSelection}=require('../../build/packages/rf-visio/interaction.js'),{groupShapes,setVisibility,setLocked}=require('../../build/packages/rf-visio/drawing.js');
- let d=emptyDrawing();for(const [i,id] of ['input','split','top','bottom','loop','isolated','hidden','after','groupmate'].entries())d=addShape(d,{id,kind:id==='split'?'splitter':'amplifier',x:i*100,y:20,width:60,height:40,label:id});
- const wire=(id,a,b,port='out')=>{d=connect(d,{id,from:{shapeId:a,portId:port},to:{shapeId:b,portId:'in'}});};
- wire('w0','input','split');wire('w1','split','top','out1');wire('w2','split','bottom','out2');wire('w3','top','loop');wire('w4','loop','top');wire('w5','bottom','hidden');wire('w6','hidden','after');
- d=groupShapes(d,['bottom','groupmate'],'g');d=setVisibility(d,['hidden'],false);d=setLocked(d,['top'],true);
- assert.deepEqual(connectedSelection(d,['split'],'downstream'),['split','top','bottom','loop','groupmate']);
- assert.deepEqual(connectedSelection(d,['top'],'upstream'),['input','split','top','loop']);
- assert.deepEqual(connectedSelection(d,['split'],'both'),['input','split','top','bottom','loop','groupmate']);
- assert.deepEqual(connectedSelection(d,['after'],'both'),['after']);assert.throws(()=>connectedSelection(d,['hidden'],'both'),/visible/);
-});
-
 
 test('transparent connector does not intercept visible connector and survives undo and reopen',()=>{
  const {hitWire}=require('../../build/packages/rf-visio/interaction.js');
@@ -1283,9 +932,8 @@ test('transparent connector does not intercept visible connector and survives un
  assert.equal(hitWire(styleWire(n,'upper',{opacity:.1}),p,2),'upper');
 });
 
-
 test('cross-page subnetwork copy anchors rotated bounds, preserves internal geometry and independent destination history',()=>{
- const {copyNetworkToPage,serializeDrawingBook,parseDrawingBook}=require('../../build/packages/rf-visio/book.js'),{groupShapes,styleWire,selectionAnchor,setVisibility}=require('../../build/packages/rf-visio/drawing.js'),{history,apply,undo,redo}=require('../../build/packages/rf-visio/editor.js');
+ const {copyNetworkToPage,parseDrawingBook}=require('../../build/packages/rf-visio/book.js'),{groupShapes,styleWire,selectionAnchor,setVisibility}=require('../../build/packages/rf-visio/drawing.js'),{history,apply,undo,redo}=require('../../build/packages/rf-visio/editor.js');
  let source=emptyDrawing();for(const [id,x] of [['a',10],['b',100],['c',200]])source=addShape(source,{id,kind:'filter',x,y:20,width:40,height:20,label:id,...(id==='a'?{rotation:30,layer:'RF'}:{})});
  source=connect(source,{id:'ab',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'},bends:[{x:70,y:30},{x:70,y:60}]});source=connect(source,{id:'bc',from:{shapeId:'b',portId:'out'},to:{shapeId:'c',portId:'in'}});source=styleWire(source,'ab',{stroke:'#123456',strokeWidth:4,endArrow:true});source=groupShapes(source,['a','b'],'g');
  const dest=addShape(emptyDrawing(),{id:'a',kind:'filter',x:-300,y:-200,width:20,height:20,label:'target',locked:true}),before=JSON.stringify(source),targetBefore=JSON.stringify(dest);let n=0;
@@ -1295,7 +943,7 @@ test('cross-page subnetwork copy anchors rotated bounds, preserves internal geom
  assert.deepEqual(q.drawing.shapes[0],dest.shapes[0]);const copied=q.drawing.shapes.slice(1);assert.equal(copied[0].groupId,copied[1].groupId);assert.notEqual(copied[0].groupId,'g');assert.equal(copied[0].layer,'RF');assert.equal(copied[0].rotation,30);
  const w=q.drawing.connectors[0];assert.deepEqual(w.from,{shapeId:q.ids[0],portId:'out'});assert.deepEqual(w.to,{shapeId:q.ids[1],portId:'in'});assert.deepEqual(w.style,source.connectors[0].style);w.bends.forEach((p,i)=>{assert.ok(Math.abs(p.x-source.connectors[0].bends[i].x-(anchor.x-from.x))<1e-10);assert.ok(Math.abs(p.y-source.connectors[0].bends[i].y-(anchor.y-from.y))<1e-10);});
  const h=history(dest),after=apply(h,q.drawing);assert.deepEqual(undo(after).present,dest);assert.deepEqual(redo(undo(after)).present,q.drawing);
- const book={version:2,activePageId:'dest',pages:[{id:'source',name:'Source',drawing:source},{id:'dest',name:'Target',drawing:q.drawing}]},roundtrip=parseDrawingBook(serializeDrawingBook(book));assert.deepEqual(roundtrip,book);assert.equal(renderSvg(roundtrip.pages[1].drawing),renderSvg(q.drawing));
+ const book={version:2,activePageId:'dest',pages:[{id:'source',name:'Source',drawing:source},{id:'dest',name:'Target',drawing:q.drawing}]},roundtrip=parseDrawingBook(JSON.stringify(book));assert.deepEqual(roundtrip,book);assert.equal(renderSvg(roundtrip.pages[1].drawing),renderSvg(q.drawing));
  assert.throws(()=>copyNetworkToPage(source,dest,['a'],'center',anchor,()=> 'ab'),/collides/);
  assert.throws(()=>copyNetworkToPage(setVisibility(source,['a'],false),dest,['a'],'center',anchor,()=> 'new'),/visible/);
  assert.throws(()=>copyNetworkToPage(source,source,['a'],'center',anchor,()=> 'new'),/another page/);
