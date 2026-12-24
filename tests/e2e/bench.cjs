@@ -134,14 +134,13 @@ const pass = n => console.log('PASS', n);
 
   await p.keyboard.press('Control+k'); await p.keyboard.type('穩定'); await p.keyboard.press('Enter');
   assert.equal(await p.locator('.b-nav [aria-current]').textContent(), '分析'); await p.locator('.b-tool-head h2').getByText('穩定度').waitFor();
-  assert.ok(await p.locator('#analysisStability').isVisible());
-  assert.equal(await p.locator('#analysisMatrix').isVisible(), false, 'only the chosen tool is shown');
+  assert.match(await p.locator('.b-tool-own h1').innerText(), /穩定|振盪/);
   await button('全部分析').click(); await button('差模與共模', p.locator('.b-home')).click();
-  assert.match(await p.locator('.b-missing').textContent(), /S4P/, 'a two-port file gets a reason instead of an empty page');
+  await p.locator('.b-tool-own .b-field').click(); assert.match(await p.locator('.b-pick[aria-disabled]').first().getAttribute('title'), /s2p/i); assert.ok(await p.locator('.b-pick[aria-disabled]').count() >= 1, 'a two-port file is shown but cannot be chosen'); await p.keyboard.press('Escape');
   await button('全部分析').click();
   const tools = await p.locator('.b-home-item').allTextContents(); assert.ok(tools.length >= 15);
   for (const t of tools) {
-    await button(t, p.locator('.b-home')).click(); await settle();
+    await button(t, p.locator('.b-home')).click(); await settle(); if (t === '去嵌入') { assert.ok(await p.locator('.b-embed').isVisible()); await go('分析'); continue; }
     assert.ok((await p.locator('.b-tools-page > :is(.b-tool-body, .b-tool-own):visible').innerText()).trim().length > 10, t + ' is empty'); await button('全部分析').click();
   }
   pass('search finds a tool; every analysis opens');

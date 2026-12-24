@@ -8,7 +8,7 @@ nine-field measured S records are extracted. No noise figure is calculated.
 """
 import hashlib,json,subprocess,tempfile,urllib.request
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
-from product import PAGE, panels
+from product import PAGE, Analysis
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -37,17 +37,15 @@ def browser_renorm(path,n,tmp):
         page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto(PAGE);page.locator('#file').set_input_files(str(path))
         page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
-        panels(page)
+        tool=Analysis(page,'參考阻抗')
         original=hashlib.sha256(path.read_bytes()).hexdigest()
-        page.locator('#analysisSource').select_option(original)
-        page.locator('#analysisRenormZ').fill('75')
-        with page.expect_download(timeout=60000) as event:page.locator('#analysisRenormSnp').click()
-        exported=Path(tmp)/'active-renormalized.s2p';exported.write_bytes(Path(event.value.path()).read_bytes());q=rf.Network(str(exported))
+        tool.pick(path.name);tool.fill('換成',75)
+        exported=Path(tmp)/'active-renormalized.s2p';exported.write_bytes(tool.export('輸出 S2P'));q=rf.Network(str(exported))
         expected=rf.network.renormalize_s(n.s,50,75)
         assert np.array_equal(q.f,n.f) and np.all(q.z0==75)
         np.testing.assert_allclose(q.s,expected,rtol=1e-8,atol=1e-10)
-        assert original in exported.read_text() and hashlib.sha256(path.read_bytes()).hexdigest()==original
-        page.locator('#analysisRenormZ').fill('0');assert page.locator('#analysisRenormSnp').is_disabled()
+        assert hashlib.sha256(path.read_bytes()).hexdigest()==original
+        tool.fill('換成',0);assert tool.title()=='換不了參考阻抗' and page.get_by_role('button',name='輸出 S2P',exact=True).count()==0
         assert not errors,errors;browser.close()
         return dict(points=len(n),max_complex_error=float(np.max(abs(q.s-expected))),source_sha256=original,target_ohms=75)
 

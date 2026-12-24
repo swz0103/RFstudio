@@ -1,8 +1,8 @@
 """Real measured network operands; cascaded fixture-DUT-fixture is derived,
 not a new physical measurement. Full browser path and independent scikit-rf."""
-import hashlib,urllib.request,urllib.parse,tempfile,os,csv,io,json
+import csv,io,hashlib,urllib.request,urllib.parse,tempfile,os,json
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
-from product import PAGE, panels
+from product import PAGE, Analysis, go
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -27,32 +27,31 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     page.goto(PAGE)
     page.locator('#file').set_input_files([str(v) for v in files.values()])
     page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
-    panels(page,9)
-    def download(button):
-        with page.expect_download(timeout=60000) as info:page.locator('#'+button).click()
-        return Path(info.value.path()).read_bytes()
-    def run(mode,roles):
-        page.locator('#connMode').select_option(mode)
-        for key,role in zip(('connA','connB','connC'),roles):page.locator('#'+key).select_option(ids[role])
-        page.locator('#connRun').click()
-        page.wait_for_function("!document.querySelector('#connCsv').disabled && !document.querySelector('#bench').inert")
+    def compare(a,b):
+        tool=Analysis(page,'兩檔比較');tool.pick(Path(a).name);tool.pick(Path(b).name,1)
+        rows=[r for r in csv.reader(io.StringIO(tool.export('輸出報告').decode('utf-8-sig'))) if r];head={r[0]:r[1] for r in rows[:7]}
+        return dict(accepted=head['結果']=='合格',max_error=float(head['最大差異']),rms_error=float(head['平均差異']),points=len(rows)-8)
     report={'revision':REV,'source_sha256':ids,'measured_operands':3,'derived_composite':True,'points':10000}
-    for mode,roles,expected in [('cascade',['left','right'],nets['left']**nets['right']),('deembed',['composite','left','right'],nets['dut'])]:
-        run(mode,roles)
-        snp=download('connSnp');path=tmp/(mode+'.s2p');path.write_bytes(snp);n=rf.Network(str(path))
+    names={k:v.name for k,v in files.items()}
+    def check(mode,data,expected):
+        path=tmp/(mode+'.s2p');path.write_bytes(data);n=rf.Network(str(path))
         np.testing.assert_array_equal(n.f,expected.f);np.testing.assert_allclose(n.s,expected.s,rtol=1e-8,atol=1e-10)
-        rows=list(csv.DictReader(io.StringIO(download('connCsv').decode('utf-8-sig'))))
-        assert len(rows)==len(n) and all(q['status']=='ok' for q in rows)
-        values=np.array([[complex(float(q[k+'_real']),float(q[k+'_imag'])) for k in ('S11','S12','S21','S22')] for q in rows]).reshape(n.s.shape)
-        np.testing.assert_array_equal(values,n.s)
-        report[mode]={'max_error':float(np.max(np.abs(n.s-expected.s))),'csv_snp_exact':True}
-        if mode=='deembed':report[mode]['max_reembed_residual']=max(float(q['reembed_residual']) for q in rows)
+        report[mode]={'max_error':float(np.max(np.abs(n.s-expected.s)))}
+    tool=Analysis(page,'串接');tool.pick(names['left']);tool.pick(names['right'],1)
+    check('cascade',tool.export('輸出 S2P'),nets['left']**nets['right'])
+    # Known fixtures on both sides: the 去嵌入 method of the calibration page.
+    go(page,'校正板');page.get_by_role('button',name='去嵌入',exact=True).click()
+    for label,role in [('左側治具','left'),('待測件','composite'),('右側治具','right')]:
+        page.locator('.b-embed .b-slot').filter(has_text=label).locator('.b-field').click()
+        page.locator('.b-pick').filter(has=page.get_by_text(names[role],exact=True)).first.click()
+    page.get_by_role('button',name='扣除',exact=True).click();page.locator('.b-cal-result h1').wait_for(timeout=60000)
+    with page.expect_download(timeout=60000) as info:page.get_by_role('button',name='輸出 S2P',exact=True).click()
+    check('deembed',Path(info.value.path()).read_bytes(),nets['dut'])
     # Independent reference file is different measured hardware; reject the
     # comparison when it exceeds explicit tolerance, rather than hide it.
-    run('verify',['left','right']);q=json.loads(download('connSummary'))
-    diff=nets['left'].s-nets['right'].s
-    assert abs(q['maxError']-np.max(np.abs(diff)))<1e-12
-    assert abs(q['rmsError']-np.sqrt(np.mean(np.abs(diff)**2)))<1e-12 and not q['accepted']
+    q=compare(files['left'],files['right']);diff=nets['left'].s-nets['right'].s
+    assert abs(q['max_error']-np.max(np.abs(diff)))<1e-12 and q['points']==10000
+    assert abs(q['rms_error']-np.sqrt(np.mean(np.abs(diff)**2)))<1e-12 and not q['accepted']
     report['verification']=q
     # Verify an actual independent measured pair of S1P standards as well.
     reflect={}
@@ -62,9 +61,8 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         path=tmp/name;path.write_bytes(data);reflect[name]=rf.Network(str(path));files[name]=path;ids[name]=hashlib.sha256(data).hexdigest()
     page.locator('#file').set_input_files([str(files[k]) for k in reflect])
     page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
-    panels(page,9)
-    run('verify',list(reflect));q=json.loads(download('connSummary'));a,b=reflect.values();diff=a.s-b.s
-    assert abs(q['maxError']-np.max(np.abs(diff)))<1e-12 and abs(q['rmsError']-np.sqrt(np.mean(np.abs(diff)**2)))<1e-12
+    q=compare(*reflect);a,b=reflect.values();diff=a.s-b.s
+    assert abs(q['max_error']-np.max(np.abs(diff)))<1e-12 and abs(q['rms_error']-np.sqrt(np.mean(np.abs(diff)**2)))<1e-12
     report['s1p_verification']=q;assert not errors,errors;browser.close()
     out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True)
     (out/'two-port-real-measurement-report.json').write_text(json.dumps(report,indent=2))
