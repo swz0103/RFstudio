@@ -2,19 +2,19 @@
 import hashlib,json,os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from product import PAGE, panels
 root=Path(__file__).resolve().parents[2]
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'))
     page=browser.new_page(accept_downloads=True)
-    page.goto((root/'release/RF_Studio_R2_M1_preview.html').as_uri())
+    page.goto(PAGE)
     files=[dict(name=name,mimeType='text/plain',buffer=text.encode()) for name,text in [
         ('open-a.s1p','# GHz S RI R 50\n1 1 0\n2 1 0\n3 1 0\n4 1 0\n5 1 0\n6 1 0\n'),
         ('open-b.s1p','# GHz S RI R 50\n2 1 0\n3 1 0\n4 1 0\n5 1 0\n6 1 0\n7 1 0\n'),
         ('open-c.s1p','# GHz S RI R 50\n2 1 0\n3 1 0\n5 1 0\n6 1 0\n')]]
     page.locator('#file').set_input_files(files)
-    page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
-    page.get_by_role('link',name='RF 分析',exact=True).click()
-    page.locator('.analysis-launch [data-tool="5"]').click()
+    page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+    panels(page,5)
     page.locator('.guided .cal-switch').click()
     source=page.locator('#kitSource')
     ids=source.locator('option').evaluate_all('(items)=>items.map(o=>o.value).filter(Boolean)')
@@ -119,7 +119,7 @@ with sync_playwright() as pw:
     # Synthetic data exercises browser manifest wiring only, not calibration accuracy.
     raw=('# GHz S RI R 50\n'+'\n'.join(f'{i} 1 0' for i in range(1,13))+'\n').encode()
     page.locator('#file').set_input_files(dict(name='auto-open.s1p',mimeType='text/plain',buffer=raw))
-    page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+    page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
     sha=hashlib.sha256(raw).hexdigest()
     source.select_option(sha)
     page.locator('#kitKnown').check()
@@ -145,7 +145,7 @@ with sync_playwright() as pw:
         data=('# GHz S RI R 50\n'+'\n'.join(f'{i} {ri}' for i in range(1,13))+'\n').encode()
         inputs[role]=dict(name=f'batch-{role}.s1p',mimeType='text/plain',buffer=data)
     page.locator('#file').set_input_files(list(inputs.values()))
-    page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+    page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
     expected={}
     for role,entry in inputs.items():
         sha=hashlib.sha256(entry['buffer']).hexdigest()

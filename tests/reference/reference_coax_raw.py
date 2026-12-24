@@ -5,6 +5,8 @@ Thru repeat holdout is repeatability, not independent hardware.
 All known standards use exact common frequencies, never implicit interpolation.
 """
 import hashlib,io,json,subprocess,tempfile,urllib.request,urllib.parse,zipfile
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
+from product import PAGE, original as original_file, panels
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -1071,12 +1073,10 @@ with tempfile.TemporaryDirectory() as tmp:
  with sync_playwright() as pw:
   browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
   page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-  page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri())
+  page.goto(PAGE)
   page.locator('#file').set_input_files(paths)
-  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
-  page.get_by_role('link',name='RF 分析',exact=True).click()
-  if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
-  page.locator('.analysis-launch [data-tool="-1"]').click()
+  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+  panels(page)
   page.locator('#soltReflectMode').select_option('separate')
   # Chromium's native option.disabled is authoritative; Playwright's
   # is_disabled() can return false for an actual disabled option.
@@ -1108,7 +1108,7 @@ with tempfile.TemporaryDirectory() as tmp:
     page.wait_for_function("(old)=>{const a=document.querySelector('#downloadFallbackLink');return a.href.startsWith('blob:')&&a.getAttribute('href')!==old&&!document.querySelector('#downloadFallback').hidden}",arg=before)
     with page.expect_download(timeout=60000) as info:link.click()
    data=Path(info.value.path()).read_bytes()
-   page.wait_for_function("!document.querySelector('main > .bar').inert")
+   page.wait_for_function("!document.querySelector('#bench').inert")
    return data,(time.perf_counter()-start)*1000
   snp,first=download('soltS2p');assert 'Calculated' in page.locator('#soltStatus').text_content()
   repeated,repeat=download('soltS2p');assert repeated==snp and 'Result Cache hit' in page.locator('#soltStatus').text_content()
@@ -1146,7 +1146,7 @@ with tempfile.TemporaryDirectory() as tmp:
   original_ids={role:meta[name]['sha256'] for role,name in zip(['Short','Load','Open','Thru'],[*keys,'Thru(ff)_101504.s2p'])}
   original_paths=[str(Path(tmp)/name) for name in [*keys,'Thru(ff)_101504.s2p']]
   page.locator('#file').set_input_files(original_paths)
-  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
   for role in ['Short','Load','Open']:
    for port in [1,2]:page.locator('#soltKnown'+role+'P'+str(port)).select_option(original_ids[role])
   page.locator('#soltKnownThru').select_option(original_ids['Thru'])
@@ -1192,20 +1192,16 @@ with tempfile.TemporaryDirectory() as tmp:
   assert f'共同 {len(band_ix)} / {len(common)} 個精確頻點' in page.locator('#soltCoverageStatus').inner_text()
   assert page.locator('#soltDut').input_value()==ids['Dut']
   page.locator('#soltCoverageCreate').click()
-  page.wait_for_function("document.querySelector('#soltCoverageStatus').textContent.startsWith('已選取') && !document.querySelector('main > .bar').inert")
+  page.wait_for_function("document.querySelector('#soltCoverageStatus').textContent.startsWith('已選取') && !document.querySelector('#bench').inert")
   band_id=page.locator('#soltDut').input_value();assert band_id!=ids['Dut']
   assert page.locator('#soltMeasuredGrid').input_value()=='exact-subset'
   assert page.locator('#soltKnownGrid').input_value()=='exact-subset'
   assert page.locator('#soltDut option[value="'+ids['Dut']+'"]').count()==1
   # Download the uncorrected derived source and prove every copied raw RI.
-  page.get_by_role('link',name='資料與專案',exact=True).click()
-  with page.expect_download() as e:page.locator('#sourceManager').get_by_role('button',name='下載原始檔').click()
-  raw_subset_path=Path(tmp)/'browser-original-exact-subset.s2p';raw_subset_path.write_bytes(Path(e.value.path()).read_bytes())
+  raw_subset_path=Path(tmp)/'browser-original-exact-subset.s2p';raw_subset_path.write_bytes(original_file(page))
   raw_subset=rf.Network(str(raw_subset_path));np.testing.assert_array_equal(raw_subset.f,bfreq.f);np.testing.assert_array_equal(raw_subset.s,hold[band_ix])
   assert hashlib.sha256(raw_subset_path.read_bytes()).hexdigest()==band_id and ids['Dut'] in raw_subset_path.read_text()
-  page.get_by_role('link',name='RF 分析',exact=True).click()
-  if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
-  page.locator('.analysis-launch [data-tool="-1"]').click()
+  panels(page)
   print('SOLT original DUT exact-grid subset browser import and raw RI identity PASS')
   mix_bytes,_=download('soltS2p');mix_path=Path(tmp)/'browser-mixed.s2p';mix_path.write_bytes(mix_bytes)
   mix=rf.Network(str(mix_path));np.testing.assert_array_equal(mix.f,bfreq.f)
@@ -1243,7 +1239,7 @@ with tempfile.TemporaryDirectory() as tmp:
    for i in subset_ix:stream.write(' '.join([format(common[i],'.17g'),*[format(x,'.17g') for z in hold[i].T.flat for x in [z.real,z.imag]]])+'\n')
   sparse_hash=hashlib.sha256(short_path.read_bytes()).hexdigest()
   page.locator('#file').set_input_files(str(short_path))
-  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
   page.locator('#soltDut').select_option(sparse_hash)
   page.locator('#soltS2p').click();page.wait_for_function("document.querySelector('#soltStatus').textContent.includes('尺寸')")
   page.locator('#soltMeasuredGrid').select_option('exact-subset')
@@ -1312,7 +1308,7 @@ with tempfile.TemporaryDirectory() as tmp:
   short_entry_path=Path(tmp)/'solt-web-entry-short.json'
   short_entry_path.write_text(json.dumps(short_entry_job),encoding='utf-8')
   page.locator('#soltEntryJob_known_reflect_pairs_0_p1').set_input_files(str(short_entry_path))
-  page.wait_for_function("document.querySelector('#soltEntryJob_known_reflect_pairs_0_p1').closest('label').nextElementSibling.textContent.includes('已載入') && !document.querySelector('main > .bar').inert")
+  page.wait_for_function("document.querySelector('#soltEntryJob_known_reflect_pairs_0_p1').closest('label').nextElementSibling.textContent.includes('已載入') && !document.querySelector('#bench').inert")
   page.locator('#soltEntryComparisonLimit').fill('0.01')
   page.locator('#soltImpact_known_reflect_pairs_0_p1').fill('0.01')
   entered_bytes,_=download('soltEntryComparisonJob')
@@ -1338,7 +1334,7 @@ with tempfile.TemporaryDirectory() as tmp:
   wrong_short=Path(tmp)/'solt-entry-wrong-hash.json'
   wrong_short.write_text(json.dumps(dict(short_entry_job,source=dict(short_entry_job['source'],sha256='0'*64))),encoding='utf-8')
   page.locator('#soltEntryJob_known_reflect_pairs_0_p1').set_input_files(str(wrong_short))
-  page.wait_for_function("document.querySelector('#soltEntryJob_known_reflect_pairs_0_p1').closest('label').nextElementSibling.textContent.includes('mismatch') && !document.querySelector('main > .bar').inert")
+  page.wait_for_function("document.querySelector('#soltEntryJob_known_reflect_pairs_0_p1').closest('label').nextElementSibling.textContent.includes('mismatch') && !document.querySelector('#bench').inert")
   assert page.locator('#soltImpact_known_reflect_pairs_0_p1').is_disabled()
   assert not page.locator('#soltImpact_known_reflect_pairs_0_p1').input_value()
   page.locator('#soltEntryComparisonJob').click()
@@ -1403,7 +1399,7 @@ with tempfile.TemporaryDirectory() as tmp:
   # only, with unmeasured reference points explicitly refused for output.
   physical_name='MISMATCH_FEMALE_ZVZ429_1319.1360.00_101170.s1p'
   page.locator('#file').set_input_files(str(Path(tmp)/physical_name))
-  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
   page.locator('#solLocalVerify').check()
   page.locator('#solLocalVerifyReference').select_option(meta[physical_name]['sha256'])
   page.locator('#solLocalVerifyGrid').select_option('exact-overlap')
@@ -1437,7 +1433,7 @@ with tempfile.TemporaryDirectory() as tmp:
   load_entry_path=Path(tmp)/'sol-web-entry-load.json'
   load_entry_path.write_text(json.dumps(load_entry_job),encoding='utf-8')
   page.locator('#solEntryJobload').set_input_files(str(load_entry_path))
-  page.wait_for_function("document.querySelector('#solEntryJobload').closest('label').nextElementSibling.textContent.includes('已載入') && !document.querySelector('main > .bar').inert")
+  page.wait_for_function("document.querySelector('#solEntryJobload').closest('label').nextElementSibling.textContent.includes('已載入') && !document.querySelector('#bench').inert")
   page.locator('#solEntryComparisonLimit').fill('0.01')
   page.locator('#solImpact_known_1').fill('0.01')
   comparison_bytes,_=download('solEntryComparisonJob')
@@ -1463,7 +1459,7 @@ with tempfile.TemporaryDirectory() as tmp:
   wrong=Path(tmp)/'sol-entry-wrong-hash.json'
   wrong.write_text(json.dumps(dict(load_entry_job,source=dict(load_entry_job['source'],sha256='0'*64))),encoding='utf-8')
   page.locator('#solEntryJobload').set_input_files(str(wrong))
-  page.wait_for_function("document.querySelector('#solEntryJobload').closest('label').nextElementSibling.textContent.includes('SHA mismatch') && !document.querySelector('main > .bar').inert")
+  page.wait_for_function("document.querySelector('#solEntryJobload').closest('label').nextElementSibling.textContent.includes('SHA mismatch') && !document.querySelector('#bench').inert")
   assert page.locator('#solImpact_known_1').is_disabled()
   assert not page.locator('#solImpact_known_1').input_value()
   page.locator('#solEntryComparisonJob').click()

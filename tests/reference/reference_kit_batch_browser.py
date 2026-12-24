@@ -2,6 +2,8 @@
 The residual is independently reconstructed against the actual SnP, never a
 synthetic response or a claim of instrument uncertainty."""
 import hashlib,json,os,tempfile,urllib.request,urllib.parse,subprocess,sys
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
+from product import PAGE, panels
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -27,12 +29,10 @@ with tempfile.TemporaryDirectory() as tmp:
  offset_path=Path(tmp)/offset_name;offset_path.write_bytes(offset_data);offset=rf.Network(str(offset_path))
  with sync_playwright() as pw:
   browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM') or None)
-  page=browser.new_page(accept_downloads=True);page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri())
+  page=browser.new_page(accept_downloads=True);page.goto(PAGE)
   page.locator('#file').set_input_files([str(p) for p in files.values()]+[str(offset_path)])
-  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert",timeout=60000)
-  page.get_by_role('link',name='RF 分析',exact=True).click()
-  if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
-  page.locator('.analysis-launch [data-tool="-1"]').click()
+  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert",timeout=60000)
+  panels(page)
   for kind,path in files.items():
    field=page.locator('#kitBatch'+kind)
    ids=field.locator('option').evaluate_all('(items)=>items.map(o=>[o.value,o.textContent])')

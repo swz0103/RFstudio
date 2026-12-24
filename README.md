@@ -1,64 +1,64 @@
-# RF Studio R2
+# RF Studio
 
-本機優先 RF 工程工作站，開發版本 `0.50.0-alpha.30`。目前提供 RF/數值表格匯入、多圖 XY/Smith/Polar、工作區保存與匯出、RF 掃頻分析、SOL / Full Two-port SOLT、PCB Cal Kit Parameter Extraction、Cal Kit JSON Restore、Cascade / Known-fixture De-embedding 與獨立 Verification。Full Four-port Calibration、TRL / Multiline TRL、2xThru、自動專案整合與 Windows 桌面版仍未完成；實作及驗收狀態見規格第 10 節。原始量測檔與二進位專案應另行備份。
+在自己電腦上整理、校正與繪製 RF 量測資料的工具。一個 HTML 檔，不用安裝，檔案留在本機。
 
-唯一現行規格：[RF Studio R2 統一產品與工程規格](docs/RF_STUDIO_SPEC.md)。需求、架構、驗收條件及未結案項以此文件為準；歷史由 Git 保存。
+## 使用
 
-## 建置與單元測試
+下載或建置 `RF_Studio.html`，用 Chrome 或 Edge 開啟。線上版：https://rfstudio.pages.dev （需登入）。
 
-使用 Node.js 22+、npm 與鎖定的 TypeScript 5.8.3。
+| 頁面 | 做什麼 |
+|---|---|
+| 校正板 | 2 埠與 4 埠校正（SOLT、TRL、多線 TRL、SOL）、去嵌入、線長設計、校正件參數萃取 |
+| 圖表 | 直角座標、史密斯圖、極座標；標記、局部放大、多圖合成；輸出 PNG、SVG、PDF |
+| 資料表 | 檢視與編輯數值、遮罩、公式欄、色圖與分布圖 |
+| 分析 | 曲線運算、擬合、規格判定、濾波器、元件、雜訊、串接、穩定度、時域等 |
+| 方塊圖 | RF 系統與 MMIC 電路圖 |
+
+可匯入 Touchstone（S1P–S16P、TS）、CSV、TXT、TSV、XLSX。
+
+**存檔**：`Ctrl+S` 把專案寫成 `.rfproject`，內含原始量測檔。也可以在瀏覽器裡留一份，但清除瀏覽器資料就會消失，重要資料請存成檔案。不同網址的瀏覽器資料互不相通，換網址前先存成檔案。
+
+校正結果的準確度取決於量測與校正件；軟體的計算以公開量測資料和獨立程式比對，不等於正式計量資格。
+
+## 開發
+
+需要 Node.js 22 以上。
 
 ```sh
 npm ci
 npm test
+npm run preview:live
 ```
 
-建置會產生兩個檔案（未納入 Git，需先建置再開啟）：`release/RF_Studio.html` 是交付的軟體，使用「工作台」介面；`release/RF_Studio_R2_M1_preview.html` 是同一份程式的舊介面，只供既有回歸測試使用。`npm test` 包含 clean build 與 Node 單元測試。
+- `npm test`：編譯、產生 `release/RF_Studio.html`、執行單元測試。
+- `npm run preview:live`：開啟 http://127.0.0.1:4173/ ，改程式後自動更新；有未存的工作時會先等你確認。
 
-## 本機即時預覽
+### 目錄
 
-執行 `npm run preview:live`，開啟 http://127.0.0.1:4173/ 。修改 `apps/`、`packages/` 或建置設定後，成功建置才自動刷新網頁；編譯失敗保留最後成功畫面，錯誤顯示於終端。使用獨立的 `release/.live-preview/` 產物，不影響正式預覽建置；只監聽本機位址，不會發布至網際網路。可用 `RF_PREVIEW_PORT` 指定其他固定連接埠。
+| 位置 | 內容 |
+|---|---|
+| `apps/web/bench/` | 介面。`main.ts` 是起點，`project.ts` 管資料與存檔 |
+| `apps/web/` | 介面共用部分，以及完整校正與分析面板 |
+| `packages/` | 計算與資料：`rf-core`、`calibration`、`analysis`、`chart`、`parsers`、`model`、`project`、`platform`、`app` |
+| `tools/` | Python 校正工具 |
+| `tests/unit/` | 單元測試 |
+| `tests/e2e/` | 在瀏覽器裡操作正式產品的測試 |
+| `tests/reference/` | 用公開量測資料與 scikit-rf 等獨立程式比對 |
+| `tests/benchmark/` | 效能比較 |
+| `baseline/` | 第 49 版，用來確認舊檔案仍能開啟 |
 
-這是整頁刷新。工作區有未保存的已提交變更或 I/O 進行中時，開發預覽會延後刷新；保存成功後才自動刷新，亦可明示確認捨棄後重新載入。刷新後按「還原本機工作區」。暫態表單草稿、相機、模板及手動關閉／刷新不在此開發預覽保護範圍內，重要資料請匯出專案。請固定使用同一個瀏覽器與網址／連接埠，因為本機儲存依 origin 隔離。之後 UI／UX 改版可沿用此預覽入口；目前保留原操作介面。
-
-## 瀏覽器驗證
+### 瀏覽器測試
 
 ```sh
-python -m unittest discover -s tests/e2e -p test_runner.py
-npm run test:e2e -- --list
-npm run test:e2e -- --group all
+npm run test:e2e
 ```
 
-`all` 包含 26 組既有 Chromium 腳本、2 組原生 Chrome/Chromium 回歸（含 Alpha 0.30 相容比對）及 2 組 localhost 儲存測試。可用 `--group legacy`、`--group native` 或 `--group storage` 單獨執行；任何選定測試失敗或受阻均回傳非零。Windows 優先執行 `native`；目前 Python legacy/storage 腳本需要 Linux `/usr/bin/chromium`、Python Playwright（legacy 另需 Pillow、openpyxl）。原生測試需 Node Playwright；`RF_PLAYWRIGHT` 可指定現有模組的絕對路徑，`RF_CHROMIUM` 可指定瀏覽器執行檔。CI 固定主要工具版本；完整 transitive lock 與跨平台驗收仍待補齊。
+只跑一組：`npm run test:e2e -- --group pages`（或 `files`、`panels`）。需要 Playwright；`RF_CHROMIUM` 可指定瀏覽器，`RF_SHOTS` 可指定截圖資料夾。缺少必要工具時會回報 BLOCKED，不算通過。
 
-相容比對必須從固定 Alpha 0.30 提交重新建置，不得使用現行分支產物：
+`tests/reference/` 的比對需要 `tools/requirements-calibration.txt` 裡的套件，多數會下載公開資料。
 
-```sh
-git worktree add --detach ../RFstudio-alpha30 008b10d173a5c4f822aac70b0db510dc347c0fa2
-cd ../RFstudio-alpha30
-npm ci
-npm run build
-cd -
-```
+### 自動檢查與部署
 
-Bash 設定 `export RF_BASELINE_HTML="$(cd ../RFstudio-alpha30 && pwd)/release/RF_Studio_R2_M1_preview.html"`；PowerShell 設定 `$env:RF_BASELINE_HTML=(Resolve-Path ../RFstudio-alpha30/release/RF_Studio_R2_M1_preview.html).Path`。請從現行分支目錄執行。runner 檢查基準位置、提交與 tracked 檔案無修改，但不能單獨證明被忽略的 HTML 是新建置產物，因此仍須執行上述乾淨建置。測試的 set_content/hash bridge 不代表正式 origin 永久儲存驗收。
+每個 PR 都會執行單元測試、瀏覽器測試、公開資料比對與效能比較。合併到 `main` 且全部通過後自動部署。`formal-calibration-qualification` 是正式計量資格的關卡，需要獨立的實測證據，目前不會通過，也不影響部署。
 
-第二分支的 GitHub Actions [S0 驗證](https://github.com/swz0103/RFstudio/actions) 分開執行 core 與 browser 工作，僅文件修改不觸發。實際結果與限制見統一規格第 10 節。
-
-曲線運算診斷：將 `RF_BASELINE_CURVES` 設為上述獨立 Alpha 0.30 建置的 `build/packages/chart/operations.js`，執行 `node tests/benchmark/benchmark-curves.cjs`。比較 10k/100k 點六類運算的精確結果雜湊、五次耗時與程序記憶體峰值；數字是診斷資料，不是產品效能保證。
-
-本機工作區：`保存本機工作區` 使用 IndexedDB v3 的單一原子 checkpoint（相容 binary codec）；`還原本機工作區` 完整驗證並取代目前工作區。不是自動儲存；同 origin 保存目前 checkpoint 與上一個已驗證版本（首次保存沒有上一版）；其他分頁保存後須先還原，避免無聲覆寫。`復原上一版` 先驗證後載入為未保存工作區，使用者確認後才保存；不自動覆蓋損毀資料。原始檔資料庫保留；另請使用二進位專案匯出備份。清除瀏覽器資料或配額回收可能移除本機資料。
-
-### 可操作預覽與實際 UI 截圖
-
-第二分支的每次工程 CI 會提供 `RF-Studio-HTML-<commit>` 及 `RF-Studio-UI-<commit>` Artifacts（30 天）。在 GitHub Actions 對應 run 的 Artifacts 下載 ZIP，解壓後以 Chrome/Edge 開啟 HTML；UI 套件內含實際 Chromium 截圖與可載入的 synthetic RF project。這是開發預覽，不是正式產品發布。亦可在 checkout 後執行 `npm ci && npm run build` 產生 standalone HTML，或 `npm run preview:live` 使用 localhost 開發預覽。
-
-### 固定私人線上預覽
-
-每次 core + browser 都通過後，CI 的 web-package job 才會提供 RF-Studio-Web-<commit>（index.html、revision.json、_headers）；可先手動上傳至 Cloudflare Pages Direct Upload。不包含使用者量測、示範專案或 repository 原始檔，但 HTML 包含可讀取的客戶端程式。從 file:// 或 localhost 遷移須先匯出專案再匯入；不同 origin 不共享 IndexedDB。
-
-私人測試站：https://rfstudio.pages.dev/ 。已有歷史成功部署，最新版本是否部署請查對應 GitHub Actions 的 deploy-preview job。CI 僅發布完整通過且仍為分支 HEAD 的產物；Cloudflare Access 必須保持啟用。原始量測資料預設本機處理，請勿在 repo 或聊天中存放部署憑證。不同 origin 不共享 IndexedDB，切換網址前先匯出專案備份。
-
-## 效能驗證
-
-CI 使用 `tests/benchmark/benchmark-regression.cjs` 同 runner 比較獨立建置的前後版本，產出 `RF-Studio-Performance-<commit>` JSON artifact；涵蓋已登錄數值、繪圖、校正與工作區測試。門檻、未測功能與資料容量見規格第 9、10 節。Core 計時不代表真實瀏覽器渲染或桌面效能。
+完整規格：[docs/RF_STUDIO_SPEC.md](docs/RF_STUDIO_SPEC.md)

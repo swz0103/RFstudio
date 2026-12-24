@@ -15,6 +15,8 @@ Observed baseline: 520/520 within the published bounds, maximum residual
 277/520 within bounds. This does not establish product calibration accuracy.
 """
 import argparse
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
+from product import PAGE, panels
 import csv
 import hashlib
 import json
@@ -429,12 +431,12 @@ def main():
             browser=pw.chromium.launch(executable_path=os.environ.get("RF_CHROMIUM","/usr/bin/chromium"),args=["--no-sandbox"])
             page=browser.new_page(accept_downloads=True);errors=[]
             page.on("pageerror",lambda e:errors.append(str(e)))
-            page.goto((root/"release/RF_Studio_R2_M1_preview.html").as_uri())
+            page.goto(PAGE)
             page.locator("#file").set_input_files([str(folder/v["path"]) for v in descriptors.values()])
-            page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
-            page.get_by_role("link",name="RF 分析",exact=True).click()
+            page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+            panels(page)
             # Since #127 the multiline tool opens in guided mode with step tabs; drive the full form at its role step.
-            page.locator('.analysis-launch [data-tool]',has_text='多線 TRL').click()
+            panels(page,3)
             full=page.get_by_label('Multiline TRL research').locator('.cal-switch')
             if full.is_visible() and full.get_attribute('aria-pressed')!='true':full.click()
             page.locator('[aria-label="多線 TRL 操作步驟"] button').nth(1).click()
@@ -596,7 +598,7 @@ def main():
             phase_distance=np.minimum(phase_distance,180-phase_distance)
             assert np.all(phase_distance>=20)
             # Since #127 each tool opens alone in guided mode; open single-line TRL and its full form.
-            page.locator('.analysis-launch [data-tool="2"]').click()
+            panels(page,2)
             trl_full=page.get_by_label('TRL research calibration').locator('.cal-switch')
             if trl_full.is_visible() and trl_full.get_attribute('aria-pressed')!='true':trl_full.click()
             page.locator("#trlReflectInput").select_option("paired-s2p")

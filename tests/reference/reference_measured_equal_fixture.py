@@ -4,6 +4,8 @@ counts relative to an actual cascade, so measured half mismatch is diagnostic,
 not an IEEE 370 verification or independent assembled FIX-DUT-FIX qualification.
 Higham Functions of Matrices (2008), DOI 10.1137/1.9780898717778.ch6."""
 import hashlib,json,subprocess,tempfile,urllib.request
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
+from product import PAGE, panels
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -53,18 +55,16 @@ with tempfile.TemporaryDirectory() as tmp:
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
         page=browser.new_page(accept_downloads=True);page_errors=[];page.on('pageerror',lambda e:page_errors.append(str(e)))
-        page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri())
+        page.goto(PAGE)
         original=Path(tmp)/list(FILES)[1]
         page.locator('#file').set_input_files(str(original))
-        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
-        page.locator('.work-nav a[href="#rfAnalysisPanel"]').click()
-        if not page.locator('.analysis-launch [data-tool="10"]').is_visible():page.locator('.more-analysis').click()
-        page.locator('.analysis-launch [data-tool="10"]').click()
+        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+        panels(page,10)
         page.locator('#eqThru').select_option(metadata[list(FILES)[1]]['sha256'])
         page.locator('#eqDelay').fill('3000')
         assert page.locator('#eqRun').is_disabled()
         page.locator('#eqAttest').check();page.locator('#eqRun').click()
-        page.wait_for_function("(n)=>document.querySelector('#eqStatus').textContent.startsWith(n+' points |') && !document.querySelector('main > .bar').inert",arg=len(full),timeout=120000)
+        page.wait_for_function("(n)=>document.querySelector('#eqStatus').textContent.startsWith(n+' points |') && !document.querySelector('#bench').inert",arg=len(full),timeout=120000)
         with page.expect_download(timeout=60000) as event:page.locator('#eqCsv').click()
         records=list(csv.DictReader(io.StringIO(Path(event.value.path()).read_bytes().decode('utf-8-sig'))))
         assert len(records)==len(rows)

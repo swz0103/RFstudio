@@ -1,13 +1,49 @@
-const fs=require('node:fs'),path=require('node:path');const root=__dirname;const buildDir=path.resolve(root,process.argv[2]??'build');const files=[];function walk(dir){for(const x of fs.readdirSync(dir,{withFileTypes:true})){const p=path.join(dir,x.name);if(x.isDirectory())walk(p);else if(p.endsWith('.js'))files.push(p)}}walk(buildDir);const modules=new Map(files.map(p=>[path.relative(buildDir,p).replaceAll('\\','/'),fs.readFileSync(p,'utf8')]));const ts=require('typescript');function reachable(entry){const seen=new Set();function visit(id){if(seen.has(id))return;const source=modules.get(id);if(source===undefined)throw Error('Missing bundled module: '+id);seen.add(id);const info=ts.preProcessFile(source,true,true);for(const dep of info.importedFiles){if(!dep.fileName.startsWith('.'))throw Error('Unsupported bundle dependency: '+dep.fileName);visit(path.posix.normalize(path.posix.join(path.posix.dirname(id),dep.fileName))+'.js');}}visit(entry);return [...seen].sort();}const makeBundle=entry=>{const ids=reachable(entry);const entries=ids.map(id=>JSON.stringify(id)+':function(require,module,exports){\n'+modules.get(id)+'\n}');console.log('Bundle '+entry+': '+ids.length+'/'+modules.size+' modules, '+entries.reduce((n,s)=>n+Buffer.byteLength(s),0)+' module bytes');return `(()=>{const modules={${entries.join(',')}};const cache={};function load(id){if(cache[id])return cache[id].exports;const m={exports:{}};cache[id]=m;modules[id](p=>{const parts=id.split('/');parts.pop();for(const t of p.split('/')){if(t==='..')parts.pop();else if(t!=='.')parts.push(t)}return load(parts.join('/')+'.js')},m,m.exports);return m.exports}load(${JSON.stringify(entry)})})();`;};const bundle=makeBundle('apps/web/main.js');const worker=makeBundle('apps/web/parser-worker.js');const legacy=fs.readFileSync(path.join(root,'baseline/RF_Studio_DataPlot_v49.html'),'utf8');const logo=legacy.match(/data:image\/png;base64,[A-Za-z0-9+/=]+/)?.[0]||'';const version=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version;const match=/^0\.50\.0-alpha\.(\d+)$/.exec(version);if(!match)throw Error('Unsupported R2 alpha version');const html=fs.readFileSync(path.join(root,'apps/web/index.html'),'utf8').replace('__STYLES__',()=>['design-tokens.css','workspace.css','engineering.css'].map(name=>fs.readFileSync(path.join(root,'apps/web',name),'utf8')).join('\n')).replaceAll('__VERSION_LABEL__','Alpha 0.'+match[1]).replace('__LOGO__',logo).replace('__WORKER__',()=>JSON.stringify(worker).replace(/</g,'\\u003c')).replace('__BUNDLE__',()=>bundle);const classic=path.resolve(root,process.argv[3]??'release/RF_Studio_R2_M1_preview.html');fs.writeFileSync(classic,html);
-// The product. The classic file above stays for the regression suites until their checks have moved.
-const asset=(name,type)=>'data:'+type+';base64,'+fs.readFileSync(path.join(root,'apps/web/bench/assets',name)).toString('base64');
-const face="@font-face{font-family:Inter;font-weight:100 900;src:url("+asset('inter-latin.woff2','font/woff2')+") format('woff2')}";
-const boards=fs.readdirSync(path.join(root,'apps/web/bench/assets/boards')).sort().map(f=>'.b-img-'+f.replace('.webp','')+'{background-image:url('+asset('boards/'+f,'image/webp')+')}').join('\n');
-const benchCss=['bench.css','cal/cal.css','diagram/diagram.css'].map(f=>fs.readFileSync(path.join(root,'apps/web/bench',f),'utf8')).join('\n')+boards;
-// The calibration and analysis panels are still shared with the classic file.
-const classicHtml=fs.readFileSync(path.join(root,'apps/web/index.html'),'utf8'),from=classicHtml.indexOf('<section id="rfAnalysisPanel"');let depth=0,to=-1;
-for(const m of classicHtml.slice(from).matchAll(/<(\/?)section\b[^>]*>/g)){depth+=m[1]?-1:1;if(!depth){to=from+m.index+m[0].length;break}}
-if(from<0||to<0)throw Error('Shared panels not found');
-const parts={__STYLES__:['design-tokens.css','workspace.css','engineering.css'].map(name=>fs.readFileSync(path.join(root,'apps/web',name),'utf8')).join('\n'),__FONT__:face,__BENCH_STYLES__:benchCss,__LOGO__:logo,__PANELS__:classicHtml.slice(from,to).replace(' hidden aria-label="RF 網路分析"',' aria-label="RF 網路分析"'),__WORKER__:JSON.stringify(worker).replace(/</g,'\\u003c'),__BUNDLE__:makeBundle('apps/web/bench/main.js')};
-const product=fs.readFileSync(path.join(root,'apps/web/bench/index.html'),'utf8').replace(/__[A-Z_]+__/g,key=>{if(!(key in parts))throw Error('Unknown template part: '+key);return parts[key]});
-fs.writeFileSync(path.join(path.dirname(classic),'RF_Studio.html'),product);
+// Puts the compiled modules, styles, fonts and pictures into one file that opens without a server.
+// node build-preview.cjs [compiled folder] [output file]
+const fs=require('node:fs'),path=require('node:path'),ts=require('typescript');
+const root=__dirname,web=path.join(root,'apps/web'),bench=path.join(web,'bench');
+const buildDir=path.resolve(root,process.argv[2]??'build'),output=path.resolve(root,process.argv[3]??'release/RF_Studio.html');
+const read=file=>fs.readFileSync(file,'utf8');
+
+const modules=new Map();
+(function walk(dir){
+ for(const entry of fs.readdirSync(dir,{withFileTypes:true})){
+  const file=path.join(dir,entry.name);
+  if(entry.isDirectory())walk(file);
+  else if(file.endsWith('.js'))modules.set(path.relative(buildDir,file).replaceAll('\\','/'),read(file));
+ }
+})(buildDir);
+
+/** Only what the entry really imports is delivered. */
+function reachable(entry){
+ const seen=new Set();
+ (function visit(id){
+  if(seen.has(id))return;
+  const source=modules.get(id);if(source===undefined)throw Error('Missing bundled module: '+id);
+  seen.add(id);
+  for(const dep of ts.preProcessFile(source,true,true).importedFiles){
+   if(!dep.fileName.startsWith('.'))throw Error('Unsupported bundle dependency: '+dep.fileName);
+   visit(path.posix.normalize(path.posix.join(path.posix.dirname(id),dep.fileName))+'.js');
+  }
+ })(entry);
+ return [...seen].sort();
+}
+function bundle(entry){
+ const ids=reachable(entry),entries=ids.map(id=>JSON.stringify(id)+':function(require,module,exports){\n'+modules.get(id)+'\n}');
+ console.log('Bundle '+entry+': '+ids.length+'/'+modules.size+' modules, '+entries.reduce((n,s)=>n+Buffer.byteLength(s),0)+' module bytes');
+ return `(()=>{const modules={${entries.join(',')}};const cache={};function load(id){if(cache[id])return cache[id].exports;const m={exports:{}};cache[id]=m;modules[id](p=>{const parts=id.split('/');parts.pop();for(const t of p.split('/')){if(t==='..')parts.pop();else if(t!=='.')parts.push(t)}return load(parts.join('/')+'.js')},m,m.exports);return m.exports}load(${JSON.stringify(entry)})})();`;
+}
+
+const asset=(name,type)=>'data:'+type+';base64,'+fs.readFileSync(path.join(bench,'assets',name)).toString('base64');
+const boards=fs.readdirSync(path.join(bench,'assets/boards')).sort().map(f=>'.b-img-'+f.replace('.webp','')+'{background-image:url('+asset('boards/'+f,'image/webp')+')}');
+const parts={
+ __STYLES__:['design-tokens.css','workspace.css','engineering.css'].map(name=>read(path.join(web,name))).join('\n'),
+ __FONT__:"@font-face{font-family:Inter;font-weight:100 900;src:url("+asset('inter-latin.woff2','font/woff2')+") format('woff2')}",
+ __BENCH_STYLES__:['bench.css','cal/cal.css','diagram/diagram.css'].map(f=>read(path.join(bench,f))).join('\n')+boards.join('\n'),
+ __LOGO__:read(path.join(root,'baseline/RF_Studio_DataPlot_v49.html')).match(/data:image\/png;base64,[A-Za-z0-9+/=]+/)?.[0]??'',
+ // The full calibration and analysis panels.
+ __PANELS__:read(path.join(bench,'panels.html')).trim(),
+ __WORKER__:JSON.stringify(bundle('apps/web/parser-worker.js')).replace(/</g,'\\u003c'),
+ __BUNDLE__:bundle('apps/web/bench/main.js'),
+};
+fs.writeFileSync(output,read(path.join(bench,'index.html')).replace(/__[A-Z_]+__/g,key=>{if(!(key in parts))throw Error('Unknown template part: '+key);return parts[key]}));

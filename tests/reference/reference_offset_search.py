@@ -1,6 +1,8 @@
 """Independent reference for two newly acquired manufacturer-characterized
 verification standards. No claim these are raw measured calibration data."""
 import json,hashlib,urllib.request,urllib.parse,subprocess,tempfile,os
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
+from product import PAGE, panels
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -38,16 +40,14 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
     for kind,n in nets.items():
         page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-        page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri())
+        page.goto(PAGE)
         page.locator('#file').set_input_files(str(files[kind]))
-        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
-        page.get_by_role('link',name='RF 分析',exact=True).click()
-        if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
-        page.locator('.analysis-launch [data-tool="-1"]').click()
+        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+        panels(page)
         page.locator('#kitKind').select_option(kind);page.locator('#kitSource').select_option(report[kind]['sha256'])
         for key,val in [('kitDelay',0),('kitLoss',0),('kitZ0',50),('kitDelayMin',0),('kitDelayMax',80),('kitLossMin',0),('kitLossMax',5),('kitZ0Min',35),('kitZ0Max',75),('kitOrder',0),('kitMin',.045),('kitMax',6),('kitLimit',.01)]:page.locator('#'+key).fill(str(val))
         page.locator('#kitZ0Auto').check();page.locator('#kitKnown').check();page.locator('#kitSearchOffset').click()
-        page.wait_for_function("!document.querySelector('#kitComparison').disabled && !document.querySelector('main > .bar').inert")
+        page.wait_for_function("!document.querySelector('#kitComparison').disabled && !document.querySelector('#bench').inert")
         assert 'uniqueness not established' in page.locator('#kitSearchStatus').text_content()
         assert page.locator('#kitModelExport').is_enabled()==report[kind]['fit']['accepted']
         assert page.locator('#kitSearchExport').count()==0

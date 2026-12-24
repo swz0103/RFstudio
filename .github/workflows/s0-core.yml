@@ -6,8 +6,17 @@ on:
     paths-ignore:
       - 'README.md'
       - 'docs/**'
+  # The same comparisons run before a merge; packaging and deployment only on main.
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
 permissions:
   contents: read
+concurrency:
+  group: s0-${{ github.event_name }}-${{ github.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   core:
     runs-on: ubuntu-24.04
@@ -32,15 +41,12 @@ jobs:
         run: |
           npm ci
           npm test
-          test -s release/RF_Studio_R2_M1_preview.html
           test -s release/RF_Studio.html
       - name: Deliver exact standalone build
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: RF-Studio-HTML-${{ github.sha }}
-          path: |
-            release/RF_Studio.html
-            release/RF_Studio_R2_M1_preview.html
+          path: release/RF_Studio.html
           if-no-files-found: error
           retention-days: 30
       - name: Stage complete local calibration engineering engine
@@ -62,25 +68,6 @@ jobs:
       - name: Same-runner per-feature performance comparison against parent
         run: |
           BASE=$(git rev-parse HEAD^)
-          # The harness-fix commit is part of the same feature slice; compare
-          # the first rollout against its pre-feature revision.
-          if [ "$BASE" = 132aa246d0dbf3ce70051c2b0d0ac77aa172005d ] || [ "$BASE" = 1fe6d5b01bd2a30bd527d9abb636b135634d113a ]; then BASE=bd8d906d6e24bc2fc0b92f3077b218aee6fff958; fi
-          # Offset search v2 intermediate commit failed strict TS; compare the
-          # complete corrected feature slice with the last verified v1 build.
-          if [ "$BASE" = 1b3e171e298a4f5b55b30cc7d29fdd7c9a854eb0 ] || [ "$BASE" = cbaac19c48474c2f993fd99cb1a07f90f3be33f1 ]; then BASE=68d9fcba49a6ade4ecb016d622f7ef55da9074e0; fi
-          # SOLT independent verification UI briefly preceded its export implementation.
-          # Compare the complete slice against its last buildable pre-feature parent.
-          if [ "$BASE" = 5722ca355eb79446f7e6122091b483a4fa636877 ]; then BASE=4954b9393b8a5ab0fcba2b29989fb6cbfbfcb4eb; fi
-          # Compare the complete Cal Kit validation slice, including its TS fix.
-          if [ "$BASE" = c0ce6f117a3b81ffe967d210da7702c176e33add ]; then BASE=459127f6af8ea40719437283a7b0b1b53bb3d98b; fi
-          # Visio layer summary intermediate revision had an unused import; compare the fixed slice against the previous buildable commit.
-          if [ "$BASE" = 351466483f14895d8cf12170be00e0877bf4c220 ]; then BASE=60ff961cf8ac3f0b6de93bbbf7003e413201744c; fi
-          # Cal Kit CSV intermediate revision has a verified strict TS type error.
-          # Compare the entire repaired slice against its last buildable parent.
-          if [ "$BASE" = ed184c4eb08a2373f93c97a40b03075392dee816 ] || [ "$BASE" = 3ac19415f138875e2aa9ee133cde2a74b5da6867 ]; then BASE=6bb03efa96e9dfc4c488e22a7c8bfdbc30d19b5e; fi
-          # main took over from refactor/scientific-plotting in one merge; its previous commit is the
-          # Alpha 0.30 import. Compare that merge against the last revision of the former trunk.
-          if [ "$BASE" = 008b10d173a5c4f822aac70b0db510dc347c0fa2 ]; then BASE=f3c23dcc60ccb68bd413820903a2c98cfcc6bebe; fi
           git worktree add --detach "$RUNNER_TEMP/rfstudio-perf-parent" "$BASE"
           (cd "$RUNNER_TEMP/rfstudio-perf-parent" && npm ci && npm run build)
           RF_PERF_BASELINE_SHA="$BASE" RF_PERF_BASELINE_BUILD="$RUNNER_TEMP/rfstudio-perf-parent/build" node tests/benchmark/benchmark-regression.cjs
@@ -108,6 +95,7 @@ jobs:
         run: |
           test "$(git -C "$RUNNER_TEMP/rfstudio-alpha30" rev-parse HEAD:packages/parsers/touchstone.ts)" = '3e5af1aff413ea27b7ff73f5b988ed49b0917591'
           RF_BASELINE_PARSER="$RUNNER_TEMP/rfstudio-alpha30/build/packages/parsers/touchstone.js" node tests/benchmark/benchmark-parser.cjs
+          RF_BASELINE_CURVES="$RUNNER_TEMP/rfstudio-alpha30/build/packages/chart/operations.js" node tests/benchmark/benchmark-curves.cjs
   browser:
     runs-on: ubuntu-24.04
     # The measured comparisons take 11 to 22 minutes depending on the runner, the suites follow them.
@@ -122,40 +110,26 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22.16.0'
-      - name: Build current and fixed Alpha 0.30 baseline
+      - name: Build the product
         run: |
           npm ci
           npm run build
-          git worktree add --detach "$RUNNER_TEMP/rfstudio-alpha30" 008b10d173a5c4f822aac70b0db510dc347c0fa2
-          cd "$RUNNER_TEMP/rfstudio-alpha30"
-          npm ci
-          npm run build
-          echo "RF_BASELINE_HTML=$PWD/release/RF_Studio_R2_M1_preview.html" >> "$GITHUB_ENV"
       - name: Isolated browser test dependencies
         run: |
           python3 -m venv "$RUNNER_TEMP/rf-e2e-python"
-          "$RUNNER_TEMP/rf-e2e-python/bin/python" -m pip install playwright==1.57.0 Pillow==12.0.0 openpyxl==3.1.5
+          "$RUNNER_TEMP/rf-e2e-python/bin/python" -m pip install playwright==1.57.0 Pillow==12.0.0
           npm install --prefix "$RUNNER_TEMP/rf-e2e-node" --save-exact --no-audit --no-fund playwright@1.57.0
           "$RUNNER_TEMP/rf-e2e-python/bin/python" -m playwright install --with-deps chromium
           CHROMIUM=$("$RUNNER_TEMP/rf-e2e-python/bin/python" -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           test -x "$CHROMIUM"
-          # The old Python suites expect this path. Only the ephemeral runner is affected.
+          # The Python comparisons expect this path. Only the ephemeral runner is affected.
           sudo ln -sfn "$CHROMIUM" /usr/bin/chromium
           echo "RF_CHROMIUM=$CHROMIUM" >> "$GITHUB_ENV"
           echo "RF_PLAYWRIGHT=$RUNNER_TEMP/rf-e2e-node/node_modules/playwright" >> "$GITHUB_ENV"
           echo "$RUNNER_TEMP/rf-e2e-python/bin" >> "$GITHUB_PATH"
           "$CHROMIUM" --version
-      - name: Capture actual UI and portable example project
-        run: |
-          sudo apt-get install -y fonts-noto-cjk
-          python tests/e2e/capture_ui.py
-      - name: Deliver actual browser UI previews
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: RF-Studio-UI-${{ github.sha }}
-          path: release/ui-preview/
-          if-no-files-found: error
-          retention-days: 30
+      - name: Fonts for Chinese labels
+        run: sudo apt-get install -y fonts-noto-cjk
       - name: Install isolated calibration reference dependencies
         id: calibration-deps
         run: |
@@ -218,12 +192,22 @@ jobs:
           path: release/public-plot-reference/
           if-no-files-found: error
           retention-days: 30
-      - name: Run all registered browser and storage suites
+      - name: Run all browser suites
         run: npm run test:e2e -- --group all
+        env:
+          RF_SHOTS: release/ui-preview
+      - name: Deliver pictures of the interface
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: RF-Studio-UI-${{ github.sha }}
+          path: release/ui-preview/
+          if-no-files-found: error
+          retention-days: 30
 
   formal-calibration-qualification:
     # Engineering preview remains available when its normal checks pass.
     # This independent gate cannot be passed by synthetic regressions.
+    if: ${{ github.event_name == 'push' }}
     needs: [browser]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -238,6 +222,7 @@ jobs:
       - run: python3 tests/reference/calibration_qualification.py --directory qualification --commit "$GITHUB_SHA" --require-qualified
 
   web-package:
+    if: ${{ github.event_name == 'push' }}
     needs: [core, browser]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -263,7 +248,7 @@ jobs:
           retention-days: 30
   deploy-preview:
     needs: [web-package]
-    if: ${{ vars.RF_PREVIEW_DEPLOY_ENABLED == 'true' }}
+    if: ${{ github.event_name == 'push' && vars.RF_PREVIEW_DEPLOY_ENABLED == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency:

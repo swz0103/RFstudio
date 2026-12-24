@@ -7,6 +7,8 @@ The BFU520 original includes unsupported noise records; only its unchanged
 nine-field measured S records are extracted. No noise figure is calculated.
 """
 import hashlib,json,subprocess,tempfile,urllib.request
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
+from product import PAGE, panels
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -33,9 +35,9 @@ def browser_renorm(path,n,tmp):
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
         page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-        page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri());page.locator('#file').set_input_files(str(path))
-        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
-        page.locator('.work-nav a[href=\"#rfAnalysisPanel\"]').click()
+        page.goto(PAGE);page.locator('#file').set_input_files(str(path))
+        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+        panels(page)
         original=hashlib.sha256(path.read_bytes()).hexdigest()
         page.locator('#analysisSource').select_option(original)
         page.locator('#analysisRenormZ').fill('75')

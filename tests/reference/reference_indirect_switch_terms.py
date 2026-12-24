@@ -4,6 +4,8 @@ Direct switch measurements are the independent comparison; calibrated DUT
 comparison shares the same line standards and is not absolute S-parameter truth.
 """
 import hashlib,json,tempfile,urllib.request,sys
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
+from product import PAGE, panels
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -224,12 +226,10 @@ def run(folder):
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.environ.get("RF_CHROMIUM","/usr/bin/chromium"),args=["--no-sandbox"])
         page=browser.new_page(accept_downloads=True)
-        page.goto((ROOT/"release/RF_Studio_R2_M1_preview.html").as_uri())
+        page.goto(PAGE)
         page.locator("#file").set_input_files([str(folder/k) for k in FILES])
-        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
-        page.get_by_role("link",name="RF 分析",exact=True).click()
-        if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
-        page.locator('.analysis-launch [data-tool="-1"]').click()
+        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+        panels(page)
         steps=page.locator('[aria-label="多線 TRL 操作步驟"] button')
         steps.nth(1).click()
         page.locator("#mtrlCount").fill("5")

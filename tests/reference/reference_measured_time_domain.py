@@ -2,6 +2,8 @@
 Time gating is a mathematical transformation, not measured TDR or fixture qualification.
 All raw bytes are pinned by Git blob and report SHA256."""
 import hashlib,json,subprocess,tempfile,urllib.request
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
+from product import PAGE, panels
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -72,18 +74,16 @@ with tempfile.TemporaryDirectory() as tmp:
             with sync_playwright() as pw:
                 browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
                 page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-                page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri())
+                page.goto(PAGE)
                 page.locator('#file').set_input_files(str(path))
-                page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
-                page.locator('.work-nav a[href="#rfAnalysisPanel"]').click()
-                if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
-                page.locator('.analysis-launch [data-tool="-1"]').click()
+                page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+                panels(page)
                 page.locator('#analysisSource').select_option(report['sha256'])
                 page.locator('#tdTrace').select_option('1:0')
                 page.locator('#tdWindow').select_option('rectangular')
                 assert page.locator('#tdCsv').is_disabled()
                 page.locator('#tdRun').click()
-                page.wait_for_function("document.querySelector('#tdStatus').textContent.includes('FFT points') && !document.querySelector('main > .bar').inert")
+                page.wait_for_function("document.querySelector('#tdStatus').textContent.includes('FFT points') && !document.querySelector('#bench').inert")
                 assert page.locator('#tdPlot svg').count()==1
                 def exported(selector):
                     with page.expect_download(timeout=60000) as ev:page.locator(selector).click()
@@ -102,7 +102,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 page.locator('#tdTrace').select_option('0:0');page.locator('#tdLowWindow').select_option('rectangular')
                 assert page.locator('#tdLowCsv').is_disabled()
                 page.locator('#tdLowRun').click()
-                page.wait_for_function("document.querySelector('#tdStatus').textContent.includes('lowpass FFT points') && !document.querySelector('main > .bar').inert")
+                page.wait_for_function("document.querySelector('#tdStatus').textContent.includes('lowpass FFT points') && !document.querySelector('#bench').inert")
                 low=exported('#tdLowCsv');qlo=next(r for r in payload['low'] if r['row']==0 and r['col']==0 and r['window']=='rectangular')
                 assert len(low)==qlo['fftPoints'] and all(r['dc_source']=='file' and r['source_sha256']==report['sha256'] for r in low)
                 for key,field in [('time_s','timeSeconds'),('impulse_discrete','impulse'),('step','step')]:

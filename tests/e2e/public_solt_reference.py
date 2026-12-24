@@ -5,6 +5,7 @@ placeholder values as measured or manufacturer values as exact truth.
 """
 import hashlib,json,subprocess,tempfile,urllib.request,os,time,csv,io
 from playwright.sync_api import sync_playwright
+from product import PAGE, panels
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -71,13 +72,11 @@ with tempfile.TemporaryDirectory() as tmp:
         browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
         page=browser.new_page(accept_downloads=True);errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
-        page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri())
+        page.goto(PAGE)
         start=time.perf_counter();page.locator('#file').set_input_files(fixture_paths)
-        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
         import_ms=(time.perf_counter()-start)*1000
-        page.get_by_role('link',name='RF 分析',exact=True).click()
-        if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
-        page.locator('.analysis-launch [data-tool="-1"]').click()
+        panels(page)
         for key,val in [('soltStandardMode','ideal'),('soltIsolationMode','explicit-zero')]:page.locator('#'+key).select_option(val)
         assert page.locator('#soltMode,#soltReverseDut').count()==0
         for key,sha in zip(['soltMeasuredShort','soltMeasuredLoad','soltMeasuredOpen','soltMeasuredThru','soltDut'],fixture_hashes):page.locator('#'+key).select_option(sha)
@@ -85,7 +84,7 @@ with tempfile.TemporaryDirectory() as tmp:
             start=time.perf_counter()
             with page.expect_download(timeout=60000) as info:page.locator('#'+button).click()
             data=Path(info.value.path()).read_bytes()
-            page.wait_for_function("!document.querySelector('main > .bar').inert")
+            page.wait_for_function("!document.querySelector('#bench').inert")
             return data,(time.perf_counter()-start)*1000
         snp,ms=download('soltS2p');assert 'Calculated' in page.locator('#soltStatus').text_content()
         snp2,ms2=download('soltS2p');assert snp==snp2
