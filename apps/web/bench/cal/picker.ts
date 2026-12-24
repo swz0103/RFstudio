@@ -1,30 +1,41 @@
 import type {Option} from '../../../../packages/calibration/file-match';
+import {index,type NetworkView} from '../../../../packages/model/network';
 import {act,el,glyph,press} from '../dom';
-export interface PickerRow extends Option{readonly info:string;readonly note?:string|undefined}
-let open:{box:HTMLElement;from:HTMLElement}|null=null;
-export function closePicker(focus=false){if(!open)return;const {box,from}=open;open=null;box.remove();from.setAttribute('aria-expanded','false');if(focus)from.focus()}
-document.addEventListener('pointerdown',e=>{if(open&&!open.box.contains(e.target as Node)&&!open.from.contains(e.target as Node))closePicker()});
-/** File menu of one standard: name, ports, range and points of every file, the likely one first. */
+import {closePopover,openPopover} from '../popover';
+export interface PickerRow extends Option{readonly info:readonly string[];readonly part?:string|undefined;readonly used?:string|undefined;readonly net?:NetworkView|undefined}
+export {closePopover as closePicker};
+/** Magnitude of the file as a small picture: transmission in blue, reflection in orange. */
+function curves(r:PickerRow,w:number,h:number):SVGSVGElement{
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox',`0 0 ${w} ${h}`);svg.setAttribute('aria-hidden','true');svg.classList.add('b-pick-curve');
+ const n=r.net,p=r.ports??(n?Array.from({length:Math.min(2,n.ports)},(_,i)=>i):[]);if(!n||!p.length)return svg;
+ const N=n.freqHz.length,step=Math.max(1,Math.floor(N/(w/1.5))),lines=(p.length>1?[[p[0],p[0],'#e2622a'],[p[1],p[0],'#1c6fe0']] as const:[[p[0],p[0],'#1c6fe0']] as const).map(([i,j,color])=>({color,y:Array.from({length:Math.ceil(N/step)},(_,k)=>{const a=index(n,k*step,i,j);return 20*Math.log10(Math.max(Math.hypot(n.data.at(a)!,n.data.at(a+1)!),1e-3))})}));
+ // At least 10 dB tall, so that the ripple of a flat file does not look like a filter.
+ const all=lines.flatMap(l=>l.y).filter(Number.isFinite),hi=Math.max(0,...all),lo=Math.min(hi-10,...all);
+ for(const l of lines){const q=document.createElementNS('http://www.w3.org/2000/svg','path');q.setAttribute('d',l.y.map((v,k)=>`${k?'L':'M'}${(k/Math.max(1,l.y.length-1)*(w-4)+2).toFixed(1)} ${((hi-v)/(hi-lo)*(h-6)+3).toFixed(1)}`).join(''));q.setAttribute('stroke',l.color);svg.append(q)}
+ return svg;
+}
+/** File menu of one standard: free files first with the likely one on top, then files in use, then unusable ones with the reason. */
 export function openPicker(from:HTMLElement,title:string,rows:()=>readonly PickerRow[],current:string,pick:(id:string)=>void){
- if(open?.from===from){closePicker();return}closePicker();
- const box=el('div','b-picker');box.setAttribute('role','listbox');box.setAttribute('aria-label',title);
- const list=rows(),many=list.length>8;
- const draw=(query='')=>{
-  const items=list.filter(r=>r.name.toLowerCase().includes(query)).map(r=>{
-   const b=act('',()=>{closePicker(true);pick(r.id)},'b-pick'+(r.id===current?' on':''));b.setAttribute('role','option');b.setAttribute('aria-selected',String(r.id===current));b.disabled=!!r.reason;b.title=r.name;
-   b.append(el('span','b-pick-name',r.name),r.best?el('span','b-pick-tag','建議'):'',el('span','b-pick-info',r.reason??r.info+(r.note?'　'+r.note:'')));return b;
-  });
-  box.querySelector('.b-pick-list')?.remove();const l=el('div','b-pick-list',...(items.length?items:[el('p','b-note',list.length?'找不到這個名字':'還沒有檔案')]));box.insertBefore(l,foot);
+ const box=el('div','b-picker b-files-menu');box.setAttribute('role','listbox');box.setAttribute('aria-label',title);
+ const list=rows(),many=list.length>8,body=el('div','b-pick-body'),side=el('div','b-pick-side');
+ const detail=(r:PickerRow|undefined)=>{side.replaceChildren(...(r?[curves(r,230,120),el('b','',r.name),...(r.reason?[el('p','b-pick-why',r.reason)]:r.info.map((t,i)=>el('p','',el('span','',['埠數','頻率','點數'][i]),el('span','',t)))),...(r.part?[el('p','',el('span','','取用'),el('span','',r.part.replace('用 ','')))]:[]),...(r.used?[el('p','',el('span','','已用在'),el('span','',r.used))]:[])]:[]))};
+ const row=(r:PickerRow)=>{
+  const b=act('',()=>{closePopover(true);pick(r.id)},'b-pick'+(r.id===current?' on':''));b.setAttribute('role','option');b.setAttribute('aria-selected',String(r.id===current));if(r.reason)b.setAttribute('aria-disabled','true');b.title=r.name;if(r.reason)b.onclick=null;
+  const tick=el('span','b-pick-tick');if(r.id===current)tick.append(glyph('tick'));
+  const name=el('span','b-pick-name',r.name),tag=r.best?el('span','b-pick-tag','建議'):null;
+  b.append(tick,name,tag??'',el('span','b-pick-end',r.reason?r.info[0]??'':r.used??''));
+  b.onmouseenter=b.onfocus=()=>detail(r);return b;
  };
- const foot=el('div','b-pick-foot',act('匯入檔案',()=>{closePicker();press('file')},'b-link b-blue'),current?act('不選',()=>{closePicker(true);pick('')},'b-link'):'');
+ const draw=(query='')=>{
+  const seen=list.filter(r=>r.name.toLowerCase().includes(query)),group=(name:string,part:readonly PickerRow[])=>part.length?[el('div','b-pick-group',name),...part.map(row)]:[];
+  const free=seen.filter(r=>!r.reason&&(!r.used||r.id===current)),used=seen.filter(r=>!r.reason&&r.used&&r.id!==current),bad=seen.filter(r=>r.reason);
+  body.replaceChildren(...(seen.length?[...free.map(row),...group('已用在其他位置',used),...group('不能用在這裡',bad)]:[el('p','b-note',list.length?'找不到這個名字':'還沒有檔案')]));
+  detail(seen.find(r=>r.id===current)??free[0]);
+ };
+ const add=act('匯入檔案',()=>{closePopover();press('file')},'b-link b-blue'),none=current?act('清除',()=>{closePopover(true);pick('')},'b-link'):null;
  const find=el('input','b-input');find.type='search';find.placeholder='找檔案';find.setAttribute('aria-label','找檔案');find.oninput=()=>draw(find.value.trim().toLowerCase());
- box.append(el('div','b-pick-title',title),many?find:'',foot);draw();
- box.onkeydown=e=>{const all=Array.from(box.querySelectorAll<HTMLButtonElement>('.b-pick:not(:disabled)')),i=all.indexOf(document.activeElement as HTMLButtonElement);
-  if(e.key==='Escape'){e.stopPropagation();closePicker(true)}else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();all[(i+(e.key==='ArrowDown'?1:-1)+all.length)%all.length]?.focus()}else if(e.key==='Tab')closePicker()};
- (from.closest('#bench')??document.body).append(box);open={box,from};from.setAttribute('aria-expanded','true');
- const r=from.getBoundingClientRect(),w=box.offsetWidth,h=box.offsetHeight;
- box.style.left=Math.max(8,Math.min(innerWidth-w-8,r.left))+'px';box.style.top=(r.bottom+6+h<innerHeight-8?r.bottom+6:Math.max(8,r.top-h-6>8?r.top-h-6:innerHeight-h-8))+'px';
- (many?find:box.querySelector<HTMLElement>('.b-pick.on:not(:disabled)')??box.querySelector<HTMLElement>('.b-pick:not(:disabled)')??foot.querySelector('button'))?.focus();
+ box.append(el('div','b-pick-head',el('b','',title),none,add),many?find:'',el('div','b-pick-list',body,side));draw();
+ openPopover(from,box,'.b-pick:not([aria-disabled])',()=>many?find:box.querySelector<HTMLElement>('.b-pick.on')??box.querySelector<HTMLElement>('.b-pick:not([aria-disabled])')??add);
 }
 /** The clickable field: a soft surface with the file name, or an invitation in blue. */
 export function fileField(label:string,name:string|undefined,run:(b:HTMLButtonElement)=>void,optional=false):HTMLElement{

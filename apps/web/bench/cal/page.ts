@@ -67,14 +67,14 @@ export class CalPage {
  }
  private field(s:Slot,label=this.label(s),choices=this.choices):HTMLElement{
   const id=choices[s.key]??'',file=this.host.sources().find(f=>f.id===id);
-  return fileField(label,file&&shortName(file),b=>openPicker(b,this.label(s),()=>this.rows(s,choices),id,v=>{this.chosen[this.width][s.key]=v;if(s.kind==='line'||s.kind==='thru')delete this.lengths[s.key];this.render()}),s.optional);
+  return fileField(label,file&&shortName(file),b=>openPicker(b,this.label(s).replace('　',' '),()=>this.rows(s,choices),id,v=>{this.chosen[this.width][s.key]=v;if(s.kind==='line'||s.kind==='thru')delete this.lengths[s.key];this.render()}),s.optional);
  }
  private rows(s:Slot,choices:Record<string,string>){
   const files=this.files(),slots=this.slots;
   return rank(s,files).map(o=>{
    const n=files.find(f=>f.id===o.id)?.net,count=n?.freqHz.length??0,other=slots.find(q=>q.key!==s.key&&choices[q.key]===o.id&&n&&(p=>'ports' in p&&p.ports.join()===o.ports?.join())(filePorts(q,n)));
    const part=o.ports&&n&&o.ports.length<n.ports?'用 S'+o.ports.map(p=>p+1).join('')+(o.ports.length===1?o.ports[0]+1:''):'';
-   return {...o,info:n?`${n.ports} 埠　${frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(count-1)??0)}　${count} 點`:'',note:[part,other?'已用在 '+this.label(other):''].filter(Boolean).join('　')};
+   return {...o,net:n,info:n?[`${n.ports} 埠`,frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(count-1)??0),`${count} 點`]:[],part,used:other&&this.label(other).replace('　',' ')};
   });
  }
  private lengthOf(key:string):string{

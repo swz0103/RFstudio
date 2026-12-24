@@ -34,9 +34,8 @@ const pass = n => console.log('PASS', n);
 
   await open([snp('short_p1.s1p', fx.reflect.short[0]), snp('short_p2.s1p', fx.reflect.short[1]), snp('open_p1.s1p', fx.reflect.open[0]), snp('open_p2.s1p', fx.reflect.open[1]), snp('load_p1.s1p', fx.reflect.load[0]), snp('thru_12.s2p', fx.line['0'][0], k => k % 2 === 0), snp('board.s2p', fx.line['4'][0])]);
   assert.equal(await heading(), '還差 1 個檔案'); assert.ok(await button('校正').isDisabled());
-  await field('埠 2：選檔案').click(); const rows = await p.locator('.b-pick').allInnerTexts();
-  assert.match(rows[0], /load_p1[\s\S]*1 埠　1 – 9 GHz　9 點/); assert.ok(rows.every(t => /埠|不是/.test(t))); await p.keyboard.press('Escape'); assert.equal(await p.locator('.b-picker').count(), 0);
-  await field('直通：thru_12').click(); const list = await p.locator('.b-pick').allInnerTexts(); assert.match(list[0], /thru_12.*[\s\S]*建議/); assert.match(list.at(-1), /一埠檔，這裡要二埠/); assert.ok(await p.locator('.b-pick').last().isDisabled()); await p.keyboard.press('Escape');
+  await field('埠 2：選檔案').click(); await p.locator('.b-pick').filter({ hasText: 'load_p1' }).hover(); assert.match(await p.locator('.b-pick-side').innerText(), /load_p1[\s\S]*1 埠[\s\S]*1 – 9 GHz[\s\S]*9 點[\s\S]*匹配 埠 1/); await p.keyboard.press('Escape'); assert.equal(await p.locator('.b-picker').count(), 0);
+  await field('直通：thru_12').click(); assert.match(await p.locator('.b-pick').first().innerText(), /thru_12[\s\S]*建議/); const bad = p.locator('.b-pick').last(); assert.equal(await bad.getAttribute('aria-disabled'), 'true'); await bad.hover(); assert.match(await p.locator('.b-pick-side').innerText(), /一埠檔，這裡要二埠/); await bad.click({ force: true }); assert.equal(await p.locator('.b-picker').count(), 1, 'an unusable file cannot be picked'); await p.keyboard.press('Escape');
   await p.locator('#file').setInputFiles([snp('load_p2.s1p', fx.reflect.load[1])]); await p.getByRole('heading', { name: '8 個檔案都對上了' }).waitFor();
   await button('校正').click(); assert.match(await heading(), /頻率點不一樣/); assert.match(await p.locator('.b-fail-table .odd').innerText(), /5 點/);
   await button('只用共同的 5 點').click(); await p.locator('.b-cal-result h1').waitFor(); assert.equal(await heading(), '校正完成，5 / 5 點可用');
@@ -56,6 +55,9 @@ const pass = n => console.log('PASS', n);
   assert.ok(Math.abs(kit.C0 - 50) < 1 && Math.abs(kit['延遲'] - 30) < .1, JSON.stringify(kit));
   await button('用在校正').click(); assert.equal(await p.getByLabel('開路的定義').inputValue(), 'model'); assert.ok(Math.abs(Number(await p.getByLabel('開路 C0').inputValue()) - 50) < 1);
   for (const m of ['SOLT', '單線 TRL', '多線 TRL', 'SOL', '去嵌入']) { await button(m).click(); assert.ok(await p.locator('.b-boards').isVisible()); }
+  await button('多線 TRL').click(); const plane = p.getByLabel('參考面', { exact: true }), menu = p.locator('.b-choice-menu');
+  await plane.click(); assert.deepEqual(await menu.locator('.b-pick').allInnerTexts(), ['直通的正中央', '直通的兩端']); await menu.getByText('直通的兩端').click(); assert.equal(await plane.inputValue(), 'thru-ends'); assert.equal(await menu.count(), 0);
+  await plane.focus(); await p.keyboard.press('Enter'); await p.keyboard.press('ArrowUp'); await p.keyboard.press('Enter'); assert.equal(await plane.inputValue(), 'thru-midpoint'); await plane.click(); await p.keyboard.press('Escape'); assert.equal(await menu.count(), 0); await button('去嵌入').click();
   await button('只有直通板也可以').click(); assert.match(await p.locator('.b-embed').innerText(), /直通板/);
   await button('進階工具').click(); for (const t of await p.locator('.b-tool-head .b-tab').allTextContents()) { await button(t, p.locator('.b-tool-head')).click(); await settle(); assert.ok((await p.locator('#rfAnalysisPanel').innerText()).trim().length > 10, t + ' is empty'); }
   pass('line design, extraction into a calibration, every method, and the detailed panels');
