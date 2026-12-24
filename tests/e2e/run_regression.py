@@ -29,7 +29,7 @@ def plan(group):
         suites.extend((name, 'storage') for name in ('storage.py', 'workspace_storage.py'))
     if group in ('all', 'interface'):
         suites.extend((name, 'interface') for name in
-                      ('ui-shell.cjs', 'desktop-shell.cjs', 'local-file.cjs', 'calibration-schematic.cjs', 'origin-plot.py', 'bench.cjs', 'bench-calibration.cjs'))
+                      ('ui-shell.cjs', 'desktop-shell.cjs', 'local-file.cjs', 'calibration-schematic.cjs', 'origin-plot.py', 'bench.cjs', 'bench-calibration.cjs', 'bench-rf-tools.cjs'))
     return suites
 
 

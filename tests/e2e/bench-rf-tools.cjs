@@ -1,0 +1,56 @@
+// RF tools acceptance, on the delivered product file. Run after `npm run build`: node tests/e2e/bench-rf-tools.cjs
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require(process.env.RF_PLAYWRIGHT || 'playwright');
+
+const root = path.resolve(__dirname, '../..'), url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href;
+const ref = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/rf-tools/reference.json'))), pass = n => console.log('PASS', n);
+
+(async () => {
+  const b = await chromium.launch({ executablePath: process.env.RF_CHROMIUM || undefined });
+  const p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })).newPage(); p.setDefaultTimeout(10000);
+  const errors = []; p.on('pageerror', e => errors.push(String(e)));
+  const button = (name, scope = p) => scope.getByRole('button', { name, exact: true }), own = p.locator('.b-tool-own'), title = () => own.locator('h1').innerText(), note = () => own.locator('.b-result-head .b-note').innerText();
+  const analysis = () => p.locator('.b-nav').getByText('分析', { exact: true }).click(), tool = async n => { if (await button('全部分析').isVisible()) await button('全部分析').click(); await button(n, p.locator('.b-home')).click(); };
+  const value = async n => (await own.locator('.b-value').filter({ has: p.getByText(n, { exact: true }) }).locator('b').innerText()).replace('−', '-');
+  const type = async (label, v) => { await own.getByLabel(label, { exact: true }).fill(v); await p.keyboard.press('Enter'); };
+  const pick = async n => { await own.locator('.b-field').click(); await p.locator('.b-pick').filter({ hasText: n }).click(); };
+  const s2p = (name, rows, extra = '') => ({ name, mimeType: 'text/plain', buffer: Buffer.from('# Hz S RI R 50\n' + rows.map(([f, a, b, c, d, e, g, h, i]) => [f, a, b, e, g, c, d, h, i].join(' ')).join('\n') + extra) });
+  await p.goto(url); await p.locator('#bench').waitFor(); await analysis();
+
+  // Without a file, a tool that needs one says so; the two calculators work at once.
+  await tool('規格判定'); assert.match(await title(), /先匯入/); await tool('雜訊圓'); assert.match(await title(), /雜訊資料/);
+  await tool('線路尺寸'); assert.match(await title(), /^50 Ω 要畫 0\.52\d mm 寬$/);
+  const m = ref.micro[1]; for (const [k, v] of [['介電常數', m.er], ['板厚', m.h], ['銅厚', m.t], ['線寬', m.w]]) await type(k, String(v));
+  assert.ok(Math.abs(Number(await own.getByLabel('阻抗').inputValue()) - m.z0) < .01, 'width gives the impedance of scikit-rf'); assert.ok(Math.abs(Number(await value('等效介電常數')) - m.eeff) < .001);
+  await type('阻抗', '900'); assert.equal(await title(), '這組數值算不出來'); assert.match(await note(), /做不出這個阻抗/); await type('阻抗', '50');
+  for (const [i, k] of ['微帶線', '帶線', '共面波導（有底層地）'].entries()) { if (i) { await own.getByLabel('種類').click(); await p.locator('.b-choice-menu').getByText(k, { exact: true }).click(); } assert.match(await title(), /^50 Ω 要畫 [\d.]+ mm 寬$/); assert.ok(await own.locator('.b-section svg').isVisible()); }
+  await tool('串接預算'); assert.equal(await title(), '總增益 24.5 dB，雜訊 3.16 dB'); await type('第 2 級增益', '10'); assert.match(await title(), /^總增益 14\.5 dB/); await type('第 2 級雜訊', '-1'); assert.equal(await title(), '這組數值算不出來'); assert.ok(await button('輸出數值').isDisabled()); await type('第 2 級雜訊', '1.2');
+  await button('刪除第 1 級').click(); assert.equal(await own.getByLabel('第 1 級', { exact: true }).inputValue(), '低雜訊放大器'); assert.match(await title(), /^總增益 16\.0 dB/);
+  pass('line sizes equal scikit-rf; the budget follows every edit and refuses impossible numbers');
+
+  // Files made from parts whose values are known.
+  const coil = Array.from({ length: 150 }, (_, i) => { const f = (i + 1) * 4e7, w = 2 * Math.PI * f, a = 1 - w * w * 8.2e-9 * 9e-14, c = w * 9e-14 * 1.2, q = a * a + c * c, r = 1.2 / q, x = (w * 8.2e-9 * a - 1.2 * c) / q, d = (r + 100) ** 2 + x * x, t = [100 * (r + 100) / d, -100 * x / d]; return [f, 1 - t[0], -t[1], ...t, ...t, 1 - t[0], -t[1]]; });
+  const amp = ref.amps[0], flat = f => [f, ...amp.s.flat(2)], polar = [Math.hypot(...amp.gopt), Math.atan2(amp.gopt[1], amp.gopt[0]) * 180 / Math.PI];
+  await p.locator('#file').setInputFiles([s2p('filter.s2p', ref.filter.rows), s2p('coil.s2p', coil), s2p('amp.s2p', [1e9, 2e9].map(flat), '\n! noise\n' + [1e9, 2e9].map(f => [f, amp.fmin, ...polar, amp.rn].join(' ')).join('\n'))]);
+  await p.waitForFunction(() => /已解析/.test(document.getElementById('status')?.textContent ?? ''));
+  await tool('濾波器指標'); await pick('filter'); assert.match(await title(), /^帶通 2\.00\d GHz，帶寬 23\d(\.\d)? MHz$/); assert.ok(Math.abs(Number(await value('−3 dB 下緣')) - ref.filter.low / 1e9) < .002); assert.ok(Math.abs(Number(await value('通帶漣波')) - .5) < .02);
+  await tool('元件模型'); await pick('coil'); assert.equal(await title(), '電感 8.2 nH'); assert.match(await note(), /自振 5\.8\d* GHz，/); assert.equal(await value('並聯電容'), '90'); assert.equal(await value('串聯電阻'), '1.2'); await button('Q 值').click(); assert.equal(await title(), '電感 8.2 nH');
+  await tool('雜訊圓'); assert.match(await title(), /^最低雜訊 0\.90 dB/); assert.ok(Math.abs(Number(await value('最大穩定增益')) - amp.msg) < .051); assert.ok(Math.abs(Number(await value('穩定度 K')) - amp.k) < .001);
+  await own.locator('.b-field').click(); await p.locator('.b-pick').filter({ hasText: 'coil' }).hover(); assert.match(await p.locator('.b-pick-side').innerText(), /沒有雜訊資料/); await p.keyboard.press('Escape');
+  pass('filter, component and noise numbers equal the known answers; a file without noise data says why');
+
+  await tool('規格判定'); await pick('filter'); await type('第 1 條開始', '1.95'); await type('第 1 條結束', '2.05'); await type('第 1 條數值', '-9'); assert.match(await title(), /^合格，最少餘 0\.\d dB$/);
+  await button('加一條').click(); await own.getByLabel('第 2 條參數').selectOption('1,0'); await own.getByLabel('第 2 條方向').selectOption('min'); await type('第 2 條數值', '-0.2'); assert.equal(await title(), '1 條不合格，1 條合格');
+  await button('加一條').click(); await type('第 3 條結束', '9'); await type('第 3 條數值', '-90'); assert.match(await note(), /1 條不能判定/, 'a range outside the sweep is not called a pass');
+  const wait = p.waitForEvent('download'); await button('輸出報告').click(); const csv = fs.readFileSync(await (await wait).path(), 'utf8'); assert.match(csv, /S11,低於,-9,1\.95,2\.05,合格/); assert.match(csv, /S21,高於,-0\.2,1\.95,2\.05,不合格/); assert.match(csv, /資料不足/);
+  await type('第 3 條結束', '1'); assert.ok(await button('輸出報告').isDisabled()); assert.match(await own.locator('.b-limit').nth(2).innerText(), /結束頻率要大於/); await button('刪除第 3 條').click();
+  await p.reload(); await p.locator('#bench').waitFor(); await p.locator('#file').setInputFiles(s2p('filter.s2p', ref.filter.rows)); await analysis(); await button('規格判定', p.locator('.b-home')).click(); await p.waitForFunction(() => /不合格/.test(document.querySelector('.b-tool-own h1')?.textContent ?? '')); assert.equal(await own.locator('.b-limit').count(), 2, 'the specification is still there');
+  pass('a specification is judged, reported and remembered');
+
+  for (const [w, h] of [[1920, 1080], [1366, 768], [1280, 720], [390, 844]]) { await p.setViewportSize({ width: w, height: h }); for (const t of ['規格判定', '濾波器指標', '元件模型', '串接預算', '線路尺寸']) { await tool(t); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${t} ${w}x${h} overflows`); assert.ok(await own.locator('svg').first().isVisible(), `${t} ${w}x${h}`); } }
+  pass('the tools fit four screen sizes');
+  assert.deepEqual(errors, []); await b.close(); console.log('PASS bench RF tools');
+})().catch(e => { console.error(e); process.exit(1); });
