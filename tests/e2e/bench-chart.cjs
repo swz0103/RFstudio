@@ -1,0 +1,74 @@
+// Chart settings, markers and curve operations, on the delivered product file. Run after `npm run build`: node tests/e2e/bench-chart.cjs
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require(process.env.RF_PLAYWRIGHT || 'playwright');
+
+const root = path.resolve(__dirname, '../..'), url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href, pass = n => console.log('PASS', n);
+// A band-pass around `centre` GHz: S21 falls 3 dB at ±0.8 GHz, S11 has its dip in the middle.
+const filter = (name, centre) => { const out = ['# GHz S DB R 50']; for (let i = 0; i <= 400; i++) { const f = 1 + i * .02, d = (f - centre) / .8, t = -10 * Math.log10(1 + d ** 6) - 1, r = -1 - 20 / (1 + d * d), a = ((-216 * f) % 360 + 540) % 360 - 180; out.push([f, r, a / 2, t, a, t, a, r, a / 2].map(v => v.toFixed(9)).join(' ')); } return { name, mimeType: 'text/plain', buffer: Buffer.from(out.join('\n') + '\n') }; };
+
+(async () => {
+  const b = await chromium.launch({ executablePath: process.env.RF_CHROMIUM || undefined });
+  const p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })).newPage(); p.setDefaultTimeout(10000);
+  const errors = []; p.on('pageerror', e => errors.push(String(e)));
+  const props = p.locator('.b-chart .b-props'), button = (name, scope = p) => scope.getByRole('button', { name, exact: true }), nav = n => p.locator('.b-nav').getByText(n, { exact: true }).click(), item = name => p.getByRole('menuitem', { name }).click();
+  const tab = n => props.locator('.b-props-head').getByText(n, { exact: true }).click(), field = (n, scope = props) => scope.getByLabel(n, { exact: true }), set = async (n, v, scope = props) => { await field(n, scope).fill(v); await p.keyboard.press('Enter'); }, stage = p.locator('.b-stage .b-canvas > svg'), shot = async n => { if (process.env.RF_SHOTS) await p.screenshot({ path: path.join(process.env.RF_SHOTS, n + '.png') }); };
+  const save = async click => { const [d] = await Promise.all([p.waitForEvent('download'), click()]); return { name: d.suggestedFilename(), text: fs.readFileSync(await d.path(), 'utf8') }; };
+  const chart = n => p.locator('.b-chart .b-tabs').getByText(n, { exact: true }).click(), row = n => props.locator('.b-row').filter({ has: p.getByText(n, { exact: true }) }), near = (a, b, e) => assert.ok(Math.abs(a - b) <= e, `${a} is not ${b}`);
+  await p.goto(url); await p.locator('#bench').waitFor(); await p.locator('#file').setInputFiles([filter('low.s2p', 4), filter('high.s2p', 6)]); await p.locator('.b-stage svg').first().waitFor();
+  const drawn = async () => p.locator('.b-chart .b-tabs').innerText(); const missing = /low/.test(await drawn()) ? 'high' : 'low';
+  await nav('資料表'); await p.locator('.b-data .b-file').filter({ hasText: missing }).click({ button: 'right' }); await item('畫成新圖表'); await nav('圖表'); await chart('low'); if (!await button('外觀').isVisible()) await button('樣式').click();
+
+  // Axes: log scale, ticks, one X range for both charts.
+  const labels = () => stage.locator('text').allTextContents(); await button('對數', props).first().click(); assert.equal(await button('對數', props).first().getAttribute('aria-pressed'), 'true'); await p.keyboard.press('Control+z'); await p.waitForFunction(() => document.querySelector('.b-chart .b-flag[aria-pressed]') && ![...document.querySelectorAll('.b-chart .b-props .b-flag')].some(n => n.textContent === '對數' && n.getAttribute('aria-pressed') === 'true'));
+  await field('Y 軸下限').fill('-30'); await p.keyboard.press('Enter'); await button('對數', props).nth(1).click(); assert.equal(await field('Y 軸下限').inputValue(), '', 'a log axis cannot start below zero'); await button('對數', props).nth(1).click();
+  await field('刻度方向').selectOption('out'); assert.equal(await field('刻度方向').inputValue(), 'out');
+  await button('和其他 1 張圖用同一段 X', props).click(); await set('X 軸下限', '2'); await chart('high'); assert.equal(await field('X 軸下限').inputValue(), '2', 'the other chart follows'); await button('和其他 1 張圖用同一段 X', props).click(); await set('X 軸下限', '1'); await chart('low'); assert.equal(await field('X 軸下限').inputValue(), '2', 'and no longer does'); await set('X 軸下限', '1');
+  pass('log axes, ticks and a shared X range');
+
+  // Magnified part: placed where it hides least, moved, removed.
+  await button('加一個放大框', props).click(); assert.equal(await stage.locator('[data-inset]').count(), 1); await set('放大 1 起點', '3'); assert.equal(await field('放大 1 起點').inputValue(), '3'); await set('放大 1 終點', '2'); assert.notEqual(await field('放大 1 終點').inputValue(), '2', 'the end stays above the start');
+  await button('再加一個', props).click(); assert.equal(await stage.locator('[data-inset]').count(), 2); await button('移除放大 2').click(); assert.equal(await stage.locator('[data-inset]').count(), 1); await shot('chart-look'); await button('移除放大 1').click();
+  pass('parts of a chart are magnified in its corners');
+
+  // Markers: extremes, a level, moving one, differences, file.
+  await tab('標記'); await field('標記的曲線').selectOption({ label: 'S21 low' }); await button('標最高點').click(); near(Number(await field('M1 的位置').inputValue()), 4, .021); await set('目標值', '-4.0103'); const marks = props.locator('.b-mark'); assert.equal(await marks.count(), 3); near(Number(await field('M2 的位置').inputValue()), 3.2, .021); near(Number(await field('M3 的位置').inputValue()), 4.8, .021);
+  await field('比較對象').selectOption('2'); assert.match(await marks.nth(2).innerText(), /差 \+1\.6 GHz/); await set('M3 的位置', '6'); near(Number(await field('M3 的位置').inputValue()), 6, 1e-9); await shot('chart-marks');
+  const list = await save(() => button('CSV 數據', props).click()); assert.match(list.text, /"M1","S21 low",4,/); assert.equal(await stage.locator('text').filter({ hasText: /^M[123]$/ }).count(), 3);
+  await button('移除 M1').click(); assert.equal(await marks.count(), 2); await button('全部移除').click(); assert.equal(await marks.count(), 0);
+  pass('markers find extremes and levels, compare, move and export');
+
+  // A curve goes to the other chart; a look is kept and given to it.
+  await tab('曲線'); await button('放到別張圖').click(); await item('複製到「high」'); await chart('high'); assert.equal(await props.locator('.b-curve').count(), 3); await p.keyboard.press('Control+z'); await p.waitForFunction(() => document.querySelectorAll('.b-chart .b-props .b-curve').length === 2);
+  await chart('low'); await tab('外觀'); await button('加格線', props).click(); await button('我的樣式').click(); await p.locator('.b-styles input').fill('報告'); await button('存目前的樣式').click(); await button('其他 1 張直角座標圖也用這個樣式').click(); await chart('high'); assert.equal(await button('加格線', props).getAttribute('aria-pressed'), 'true');
+  await button('論文', props).click(); await button('我的樣式').click(); await button('報告').click(); assert.equal(await button('加格線', props).getAttribute('aria-pressed'), 'true'); await button('我的樣式').click(); await button('刪除樣式 報告').click(); assert.match(await p.locator('.b-styles').innerText(), /還沒有存過/); await p.keyboard.press('Escape');
+  pass('curves move between charts and looks are kept and shared');
+
+  // Two charts on one sheet, as vector.
+  await tab('檔案'); for (const n of ['low', 'high']) await props.locator('.b-curve').filter({ hasText: n }).click(); assert.equal(await p.locator('.b-combine svg svg').count(), 2); await shot('chart-combine'); await field('格式').selectOption('svg'); const sheet = await save(() => button('輸出組圖').click());
+  assert.match(sheet.name, /組圖\.svg$/); assert.match(sheet.text, /\(a\)/); assert.match(sheet.text, /\(b\)/); assert.match(sheet.text, /^<svg [^>]*width="85mm"/); const ids = [...sheet.text.matchAll(/ id="([^"]+)"/g)].map(m => m[1]); assert.equal(new Set(ids).size, ids.length, 'the panels do not share clip shapes');
+  await field('排成').selectOption('1'); await p.evaluate(() => { window.print = () => { window.printed = true; }; }); await field('格式').selectOption('pdf'); await button('輸出組圖').click(); assert.ok(await p.evaluate(() => window.printed)); const pdf = (await p.pdf({ preferCSSPageSize: true })).toString('latin1'); assert.equal(pdf.match(/\/Type\s*\/Page\b/g).length, 1); await p.evaluate(() => dispatchEvent(new Event('afterprint'))); await button('清除', props).click();
+  pass('several charts become one lettered sheet, as SVG and PDF');
+
+  // Round charts.
+  await tab('外觀'); await field('圖表類型').selectOption('smith'); const lines = () => stage.locator('path').count(); await field('格線疏密').selectOption('basic'); const few = await lines(); await field('格線疏密').selectOption('dense'); assert.ok(await lines() > few); await tab('標記'); await set('加標記的位置', '6'); assert.match(await props.locator('.b-mark').innerText(), /dB/); await shot('chart-smith');
+  await field('標記的曲線').selectOption({ label: 'S11 high' }); await set('加標記的位置', '6'); assert.match(await props.locator('.b-mark').nth(1).innerText(), /Z = .* j.* Ω/); await tab('外觀'); await field('圖表類型').selectOption('polar'); await field('圈數').selectOption('4'); await field('圖表類型').selectOption('xy');
+  pass('Smith and polar charts have their own grid and marker values');
+
+  // Charts of one file shown with another one.
+  await nav('資料表'); await p.locator('.b-data .b-file').filter({ hasText: 'high' }).click({ button: 'right' }); await item('圖表改用別的檔案'); await item('low'); await nav('圖表'); await chart('high'); await tab('標記'); await field('標記的曲線').selectOption({ index: 0 }); await button('全部移除').click(); await button('標最高點').click(); near(Number(await field('M1 的位置').inputValue()), 4, .021); await p.keyboard.press('Control+z');
+  pass('a chart is pointed at another file');
+
+  // Curve operations, reached from the data page and by name.
+  await nav('資料表'); await p.locator('.b-data .b-file').filter({ hasText: 'low' }).click(); await button('曲線運算').click(); const own = p.locator('.b-tool-own'), pick = (n, v) => field(n, own).selectOption(v), value = async n => Number((await own.locator('.b-value').filter({ has: p.getByText(n, { exact: true }) }).locator('b').innerText()).replace('−', '-')), title = () => own.locator('h1').innerText();
+  await pick('檔案', { label: 'low' }); await pick('要做什麼', 'width'); near(await value('帶寬'), 1.6, .01); near(await value('中心'), 4, .001); await set('數值', '-5', own); assert.equal(await field('數值', own).inputValue(), '3', 'a drop is positive'); await shot('curve-width');
+  await pick('要做什麼', 'delay'); near(await value('延遲'), 600, .01); await pick('要做什麼', 'peaks'); await pick('參數', '0,0'); await pick('要找', '1'); assert.equal(await title(), '1 個谷'); near(await value('最低處'), 4, .001); assert.match((await save(() => button('輸出表格', own).click())).text, /深度/);
+  await pick('參數', '1,0'); await pick('要做什麼', 'math'); await pick('檔案 B', { label: 'low' }); await pick('參數 B', '1,0'); assert.equal(await value('最大'), 0); await pick('檔案 B', { label: 'high' }); await pick('要做什麼', 'error'); near(await value('交點'), 5, .001); assert.match(await title(), /超出/); await shot('curve-error');
+  for (const op of ['smooth', 'slope', 'stats', 'integral', 'baseline', 'resample', 'spectrum']) { await pick('要做什麼', op); assert.doesNotMatch(await title(), /還不能/, op); }
+  await pick('要做什麼', 'smooth'); await button('加到圖表').click(); await p.locator('.b-chart .b-tabs').getByText('low 平滑').waitFor(); assert.equal(await props.locator('.b-curve').count() || await stage.locator('path').count() > 2, true);
+  await p.keyboard.press('Control+k'); await p.locator('.b-search input').fill('頻譜'); await p.keyboard.press('Enter'); assert.equal(await title(), '頻譜');
+  pass('curve operations give the numbers they were made from');
+  assert.deepEqual(errors, []); await b.close();
+})().catch(e => { console.error(e); process.exit(1); });

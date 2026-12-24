@@ -3,7 +3,6 @@ import {renderPlot} from '../../../packages/chart/multi';
 import {defaults} from '../../../packages/model/plot';
 import type {DisplaySize} from '../../../packages/model/plot-geometry';
 import {openContextMenu} from '../context-menu';
-import {setFormatCollapsed} from '../plot-inspector';
 import {act,byId,el,entry,iconAct,press} from './dom';
 import {FileList,newPlot,parameterGrid} from './files';
 import type {BenchHost} from './host';
@@ -24,7 +23,7 @@ export class ChartPage {
  private open=new Set<Side>();private boxing=false;
  constructor(private readonly host:BenchHost,private readonly out:FigureOutput){
   this.files=new FileList(host,()=>{},s=>parameterGrid(host,s,()=>this.current()));
-  this.props=new PropsPanel(host,()=>this.current(),()=>this.toggle('style',false),()=>this.full(true),out);
+  this.props=new PropsPanel(host,()=>this.current(),()=>this.toggle('style',false),out);
   this.left.setAttribute('aria-label','資料');this.right.setAttribute('aria-label','樣式');
   this.left.append(el('div','b-panel-head',el('h2','','資料'),iconAct('close','收合資料',()=>this.toggle('data',false))),this.files.root);this.right.append(this.props.root);
   const b=this.bar;b.data=act('資料',()=>this.toggle('data'),'b-tab b-side');b.style=act('樣式',()=>this.toggle('style'),'b-tab b-side');
@@ -43,12 +42,12 @@ export class ChartPage {
  current():Plot|undefined{const id=this.view;return this.host.plots().find(p=>p.id===id)}
  private get area():DisplaySize|undefined{const w=this.stage.clientWidth,h=this.stage.clientHeight;return w>60&&h>60?{width:w,height:h}:undefined}
  /** The style drawer is where a figure is made, so the stage then shows the sheet that will be written. */
- private get paper(){const p=this.current();return !!p&&p.traces.length>0&&p.aspectRatio===undefined&&this.open.has('style')&&!this.root.classList.contains('all-settings')}
+ private get paper(){const p=this.current();return !!p&&p.traces.length>0&&p.aspectRatio===undefined&&this.open.has('style')}
  get display():DisplaySize|undefined{const p=this.current(),box=this.area;if(!p||!box)return box;return arrange(p,this.host.curves(p),this.paper?pageSize(p,this.out.page):box)}
  private sides(){for(const [s,n] of [['data',this.left],['style',this.right]] as const){n.hidden=!this.open.has(s)||s==='style'&&!this.current();this.bar[s].setAttribute('aria-pressed',String(this.open.has(s)))}}
  toggle(side:Side,on=!this.open.has(side)){if(this.open.has(side)===on)return;if(on)this.open.add(side);else this.open.delete(side);this.sides();this.panels();if(side==='style')this.host.redraw();try{localStorage.setItem(KEEP,JSON.stringify([...this.open]))}catch{/* preference only */}}
- /** Every remaining chart setting lives in the full inspector, which covers the style drawer. */
- full(on:boolean){this.root.classList.toggle('all-settings',on);if(on)setFormatCollapsed(false,false);this.host.redraw()}
+ /** Open the style drawer at one of its tabs. False when there is no chart to style. */
+ style(tab:'look'|'marks'|'file'):boolean{if(!this.current())return false;this.toggle('style',true);this.props.open(tab);return true}
  private tool(mode:'scroll'|'box'){const s=this.stage.querySelector<HTMLSelectElement>('select[aria-label="檢視操作"]');if(!s)return;s.value=mode;s.dispatchEvent(new Event('change'));this.boxing=mode==='box';this.bar.box.setAttribute('aria-pressed',String(this.boxing))}
  private fit(){const p=this.current();if(!p)return;const s=structuredClone(p.settings??defaults());for(const k of ['x','left','right'] as const)s[k]={scale:s[k].scale};delete s.rfRadius;this.host.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:s}})}
  add(kind:Plot['kind']='xy'){const p=newPlot(this.host,kind);if(this.host.dispatch({type:'add',plot:p},p.id))this.toggle('data',true)}
@@ -90,7 +89,6 @@ export class ChartPage {
  }
  update(){
   const host=this.host,plots=host.plots(),view=this.view,tabs:HTMLElement[]=[];
-  if(!this.current())this.root.classList.remove('all-settings');
   if(plots.length>1)tabs.push(this.tab('全部',view===undefined,()=>host.openPlot(undefined)));
   for(const p of plots){const b=this.tab(p.title||'未命名',p.id===view,()=>host.openPlot(p.id));
    b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();openContextMenu([{label:'複製這張圖',run:()=>{const id=host.newId();host.dispatch({type:'duplicate',id:p.id,newId:id},id)}},{label:'往前移',run:()=>{host.dispatch({type:'move',id:p.id,direction:-1})}},{label:'往後移',run:()=>{host.dispatch({type:'move',id:p.id,direction:1})}},'-',{label:'刪除',run:()=>{host.dispatch({type:'remove',id:p.id})}}],e.clientX,e.clientY,'圖表分頁')};tabs.push(b)}
@@ -100,7 +98,6 @@ export class ChartPage {
   const p=this.current();this.bar.box.hidden=p?.kind!=='xy'||!p.traces.length;this.bar.fit.hidden=!p?.traces.length;
   this.boxing=this.stage.querySelector<HTMLSelectElement>('select[aria-label="檢視操作"]')?.value==='box';this.bar.box.setAttribute('aria-pressed',String(this.boxing));
   this.stage.querySelector('.b-empty')?.remove();const empty=this.empty();if(empty)this.stage.append(empty);
-  if(!this.stage.querySelector('.b-done')&&p){const done=act('完成',()=>this.full(false),'b-primary b-done');this.stage.append(done)}
   this.sides();this.panels();
  }
  private tab(text:string,on:boolean,run:()=>void){const b=act(text,run,'b-tab');b.setAttribute('aria-pressed',String(on));b.title=text;return b}

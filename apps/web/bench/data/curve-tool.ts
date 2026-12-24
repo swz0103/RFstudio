@@ -8,10 +8,14 @@ import type {BenchHost} from '../host';
 import {BLUE,GREEN,number,ORANGE,plain,remembered,show,ToolFrame} from '../rf/frame';
 import {CurvePick,opt,type PickedCurve} from './curve-pick';
 const LINEAR=['mag','re','im'] as const,ANY=['db','mag','phase-unwrapped','group-delay','re','im'] as const;
+let asked:{op?:CurveOp;file?:string}={};
+/** What the tool shows when it is opened next. */
+export const startCurve=(op?:CurveOp,file?:string)=>{asked={op,file}};
 /** Smoothing, slope, area, spectrum, peaks, bandwidth and two-curve arithmetic, one at a time on one picture. */
 export class CurveTool extends ToolFrame{
  private readonly keep=remembered('curve',{op:'smooth' as CurveOp,...curveDefaults});private readonly a:CurvePick;private readonly b:CurvePick;private second=false;private from=NaN;private to=NaN;private readonly table=el('div','b-fit-files');
  constructor(host:BenchHost,private readonly chart:()=>void){super(host);this.a=new CurvePick(host);this.b=new CurvePick(host,' B');this.main.append(this.table)}
+ open(){const {op,file}=asked;asked={};if(op)this.keep.value.op=op;if(file)this.a.file=file;super.open()}
  private set(change:Partial<CurveSettings>&{op?:CurveOp}){Object.assign(this.keep.value,change);this.keep.save();this.render()}
  private field(name:string,k:'window'|'count'|'prominence'|'level'|'tolerance',unit:string,ok:(v:number)=>boolean,why:string){
   return this.input(name,String(this.keep.value[k]),unit,t=>{const v=number(t);if(!ok(v)){this.host.report(why);return}this.keep.value[k]=v;this.keep.save()});
@@ -43,9 +47,9 @@ export class CurveTool extends ToolFrame{
   const base:Curve[]=input?[{id:'a',name:two?'A':'原始',color:ORANGE,axis:'left',xLabel:input.x,yLabel:input.y,points:input.points}]:[];if(two&&b&&typeof b!=='string')base.push({id:'b',name:'B',color:GREEN,axis:'left',xLabel:b.x,yLabel:b.y,points:b.points});
   if(!r||!input){this.title('還不能計算',why);this.table.replaceChildren();this.draw(base);return}
   const ink=[BLUE,GREEN],made:Curve[]=r.curves.map((c,i)=>({id:'r'+i,name:c.name,color:two&&!r!.apart?BLUE:ink[i],axis:'left',xLabel:c.x??input.x,yLabel:c.y??input.y,points:c.points,width:2,...(c.dots?{display:'points' as const,pointSize:4}:{})}));
-  const file=r.table.rows.length>0&&!['peaks','width'].includes(op),name=shortName(s)+' '+CURVE_OPS.find(q=>q[0]===op)![1];
+  const file=r.table.rows.length>0&&!['peaks','width','stats'].includes(op),name=shortName(s)+' '+CURVE_OPS.find(q=>q[0]===op)![1];
   this.title(r.head,two&&t?`${shortName(s)}　與　${shortName(t)}`:shortName(s),file?act('加到圖表',()=>void this.add(name,r!),'b-primary'):r.table.rows.length?act('輸出表格',()=>this.csv(name+'.csv',[r!.table.columns,...r!.table.rows.map(q=>q.map(v=>v??''))]),'b-primary'):null);
-  this.list(file?undefined:r.table);
+  this.list(file||op==='stats'?undefined:r.table);
   // The colour of a limit band says whether it is wanted: a passband is blue, an excess is red.
   this.draw(r.apart?made:[...base,...made],r.bands.map(q=>({...q,color:op==='error'?'#d9805f':'#5b97ea',text:op==='baseline'?'參考':''})),[undefined,undefined],r.lines);
  }

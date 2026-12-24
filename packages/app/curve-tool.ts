@@ -1,9 +1,9 @@
 import type {Point} from '../model/point';
 import type {DatasetView} from '../model/dataset';
-import {curveMath,curveResidualAnalysis,fitLinearPhaseDelay,integrateCurve,peakRelativeBandwidth,thresholdIntervals,type MathOp} from '../analysis/curve-operations';
+import {curveMath,curveResidualAnalysis,intersections,intervalCurveStats,fitLinearPhaseDelay,integrateCurve,peakRelativeBandwidth,thresholdIntervals,type MathOp} from '../analysis/curve-operations';
 import {worksheetBaselineMany,worksheetIntegralMany,worksheetPeaks,worksheetResampleMany,worksheetSmooth,worksheetSpectrum,type SpectrumWindow} from './worksheet-spectrum';
 /** The everyday operations on one or two curves. Each answers with curves, the numbers worth reading, and a table. */
-export const CURVE_OPS=[['smooth','平滑'],['slope','微分'],['integral','積分'],['baseline','扣基線'],['resample','重新取樣'],['spectrum','頻譜'],['peaks','找峰值'],['width','帶寬'],['delay','延遲'],['math','兩條相加減'],['error','兩條比較']] as const;
+export const CURVE_OPS=[['smooth','平滑'],['slope','微分'],['stats','統計'],['integral','積分'],['baseline','扣基線'],['resample','重新取樣'],['spectrum','頻譜'],['peaks','找峰值'],['width','帶寬'],['delay','延遲'],['math','兩條相加減'],['error','兩條比較']] as const;
 export type CurveOp=typeof CURVE_OPS[number][0];
 export const needsTwo=(op:CurveOp)=>op==='math'||op==='error';
 export interface CurveSettings{window:number;bands:string;degree:0|1;count:number;taper:SpectrumWindow;demean:boolean;prominence:number;dips:boolean;edge:'peak'|'below'|'above';level:number;math:MathOp;tolerance:number}
@@ -32,11 +32,13 @@ export function parseBands(text:string):[number,number][]{
 const sheet=(p:readonly Point[]):DatasetView=>({columns:['x','y'],rows:p.map(q=>[q.x,Number.isFinite(q.y)?q.y:null]),sourceId:''});
 const pick=(rows:readonly (readonly (number|null)[])[],x:number,y:number):Point[]=>rows.map(r=>({x:r[x]!,y:r[y]??NaN}));
 const whole=(p:readonly Point[])=>{if(p.some(q=>!Number.isFinite(q.y)))throw Error('範圍內有缺值；請縮小範圍，或先補上')};
+/** A mean that is only rounding noise beside the curve's own size is zero. */
+const tidy=(v:number,size:number)=>Math.abs(v)<=1e-12*size?0:v;
 const nul=(v:number)=>Number.isFinite(v)?v:null;
 export function runCurve(op:CurveOp,a:NamedCurve,b:NamedCurve|undefined,s:CurveSettings,from=NaN,to=NaN):CurveAnswer{
  const cut=(c:NamedCurve)=>rising(c.points).filter(p=>!(p.x<from)&&!(p.x>to)),p=cut(a);
  // A quantity such as group delay has no value at the ends of a sweep; those points are left out, a hole in the middle is not.
- if(!needsTwo(op)&&op!=='integral'){while(p.length&&!Number.isFinite(p[0].y))p.shift();while(p.length&&!Number.isFinite(p[p.length-1].y))p.pop()}
+ if(!needsTwo(op)&&op!=='integral'&&op!=='stats'){while(p.length&&!Number.isFinite(p[0].y))p.shift();while(p.length&&!Number.isFinite(p[p.length-1].y))p.pop()}
  if(p.length<2)throw Error('範圍內的點不夠');
  const lo=p[0].x,hi=p[p.length-1].x,ux=unitOf(a.x),uy=unitOf(a.y),answer=(head:string,o:Partial<CurveAnswer>):CurveAnswer=>({curves:[],apart:false,head,values:[],table:{columns:[],rows:[]},bands:[],lines:[],...o});
  const both=(name:string,out:Point[],unit=a.y)=>({columns:[a.x,a.y,name===a.y?name+' 2':name+(unit!==a.y&&unitOf(unit)&&!unitOf(name)?` (${unitOf(unit)})`:'')],rows:out.map((q,i)=>[q.x,nul(p[i].y),nul(q.y)])});
@@ -45,6 +47,10 @@ export function runCurve(op:CurveOp,a:NamedCurve,b:NamedCurve|undefined,s:CurveS
   if(op==='smooth'){const out=pick(r.rows,0,2),rest=Math.sqrt(r.rows.reduce((t,q)=>t+q[3]!**2/r.rows.length,0));return answer(`平滑，視窗 ${window} 點`,{curves:[{name:'平滑',points:out}],values:[['拿掉的雜訊 (RMS)',rest,uy]],table:both('平滑',out)})}
   const out=pick(r.rows,0,4),unit=ratio(a.y,a.x),top=out.reduce((m,q)=>Math.abs(q.y)>Math.abs(m.y)?q:m),y=`斜率${unit?` (${unit})`:''}`;
   return answer('斜率',{apart:true,curves:[{name:'斜率',points:out,y}],values:[['最陡處',top.x,ux],['最陡斜率',top.y,unit]],table:both(y,out,y)});
+ }
+ if(op==='stats'){
+  const r=intervalCurveStats(p,lo,hi),good=p.filter(q=>Number.isFinite(q.y)),low=good.reduce((m,q)=>q.y<m.y?q:m),high=good.reduce((m,q)=>q.y>m.y?q:m);
+  return answer('統計',{values:[['平均',r.mean,uy],['標準差',r.std,uy],['最大',high.y,uy],['最大處',high.x,ux],['最小',low.y,uy],['最小處',low.x,ux],['有效點數',good.length,'']],lines:[r.mean],table:{columns:['平均','標準差','最大','最大處','最小','最小處','有效點數'],rows:[[r.mean,r.std,high.y,high.x,low.y,low.x,good.length]]}});
  }
  if(op==='integral'){
   if(/dB|°/.test(uy))throw Error('dB 和相位不能直接積分；請改選線性的數值');
@@ -81,8 +87,8 @@ export function runCurve(op:CurveOp,a:NamedCurve,b:NamedCurve|undefined,s:CurveS
  if(op==='math'){
   const out=curveMath(p,q,s.math),sign={add:'A + B',sub:'A − B',mul:'A × B',div:'A ÷ B'}[s.math],same=s.math==='add'||s.math==='sub',u=same?uy:s.math==='div'&&uy===unitOf(b.y)?'':s.math==='div'?`${uy||'1'}/${unitOf(b.y)||'1'}`:[uy,unitOf(b.y)].filter(Boolean).join('·'),good=out.filter(v=>Number.isFinite(v.y));if(!good.length)throw Error('沒有可以計算的點');
   if((s.math==='mul'||s.math==='div')&&/dB|°/.test(uy+unitOf(b.y)))throw Error('dB 和相位不能乘除；相減就是比值');
-  const y=sign+(u?` (${u})`:''),mean=good.reduce((t,v)=>t+v.y/good.length,0);return answer(sign,{apart:true,curves:[{name:sign,points:out,y}],values:[['平均',mean,u],['最小',good.reduce((m,v)=>Math.min(m,v.y),Infinity),u],['最大',good.reduce((m,v)=>Math.max(m,v.y),-Infinity),u]],table:{columns:[a.x,y],rows:out.map(v=>[v.x,nul(v.y)])}});
+  const y=sign+(u?` (${u})`:''),mean=tidy(good.reduce((t,v)=>t+v.y/good.length,0),good.reduce((m,v)=>Math.max(m,Math.abs(v.y)),0));return answer(sign,{apart:true,curves:[{name:sign,points:out,y}],values:[['平均',mean,u],['最小',good.reduce((m,v)=>Math.min(m,v.y),Infinity),u],['最大',good.reduce((m,v)=>Math.max(m,v.y),-Infinity),u]],table:{columns:[a.x,y],rows:out.map(v=>[v.x,nul(v.y)])}});
  }
- const l=Math.max(lo,q[0].x),h=Math.min(hi,q[q.length-1].x),r=curveResidualAnalysis(p,q,l,h,s.tolerance),y='差距 A − B'+(uy?` (${uy})`:'');
- return answer(r.accepted?'在容許範圍內':'超出容許範圍',{apart:true,curves:[{name:'A − B',points:r.residual,y}],lines:[s.tolerance,-s.tolerance],bands:[...r.positiveLimitIntervals,...r.negativeLimitIntervals].map(v=>({from:v.start,to:v.end})),values:[['最大差距',r.maxError,uy],['差最多處',r.worst.x,ux],['平均差',r.stats.mean,uy],['差距 (RMS)',r.stats.rms,uy],['合格的範圍',r.compliantFraction*100,'%']],table:{columns:[a.x,y],rows:r.residual.map(v=>[v.x,nul(v.y)])}});
+ const l=Math.max(lo,q[0].x),h=Math.min(hi,q[q.length-1].x),r=curveResidualAnalysis(p,q,l,h,s.tolerance),meet=intersections(p,q).points,y='差距 A − B'+(uy?` (${uy})`:'');
+ return answer(r.accepted?'在容許範圍內':'超出容許範圍',{apart:true,curves:[{name:'A − B',points:r.residual,y}],lines:[s.tolerance,-s.tolerance],bands:[...r.positiveLimitIntervals,...r.negativeLimitIntervals].map(v=>({from:v.start,to:v.end})),values:[['最大差距',r.maxError,uy],['差最多處',r.worst.x,ux],['平均差',tidy(r.stats.mean,r.maxError),uy],['差距 (RMS)',r.stats.rms,uy],['合格的範圍',r.compliantFraction*100,'%'],...(meet.length&&meet.length<=6?meet.map((v,i)=>[meet.length>1?`交點 ${i+1}`:'交點',v.x,ux] as [string,number,string]):meet.length?[['交點數',meet.length,''] as [string,number,string]]:[])],table:{columns:[a.x,y],rows:r.residual.map(v=>[v.x,nul(v.y)])}});
 }

@@ -12,7 +12,9 @@ import {chainRows} from './diagram/chain';
 import {DiagramPage} from './diagram/page';
 import {FigureOutput} from './output';
 import {loadBudget} from './rf/budget';
-import {openSearch,panelCommands,type Command} from './search';
+import {CURVE_OPS,type CurveOp} from '../../../packages/app/curve-tool';
+import {startCurve} from './data/curve-tool';
+import {openSearch,type Command} from './search';
 import {ANALYSES,ADVANCED,ToolsPage,type Tool} from './tools-page';
 import {plotFile} from './files';
 
@@ -33,7 +35,7 @@ export function initBench(host:BenchHost):Bench{
  const root=el('div','bench');root.id='bench';
  let old=false,page:Page='desk',queued=false;
  const log:{depth:number;text:string;at:string}[]=[];
- const chart=new ChartPage(host,new FigureOutput(host)),data=new DataPage(host,()=>go('chart')),tools=new ToolsPage(host,()=>go('chart')),cal=new CalPage(host,()=>advanced(),()=>go('chart')),desk=new DeskPage(host,go);
+ const chart=new ChartPage(host,new FigureOutput(host)),data=new DataPage(host,()=>go('chart'),id=>curve(undefined,id)),tools=new ToolsPage(host,()=>go('chart')),cal=new CalPage(host,()=>advanced(),()=>go('chart')),desk=new DeskPage(host,go);
  const diagram=new DiagramPage(host,{chart(id){host.openPlot(id);go('chart')},budget(r){loadBudget(chainRows(r.chain));go('analysis');tools.open('analysis',ANALYSES.find(t=>t.name==='串接預算')!)}});
  const sheet=el('main','b-sheet',chart.root,data.root,cal.root,tools.root,diagram.root);
  const logo=el('img','b-logo');logo.alt='RF Studio';logo.src=document.querySelector<HTMLImageElement>('.titlebar img')?.src??'';
@@ -48,6 +50,7 @@ export function initBench(host:BenchHost):Bench{
  // The classic title line is a page landmark too; only one may be exposed.
  document.querySelector<HTMLElement>('.titlebar')?.setAttribute('hidden','');setTheme('light',false);
 
+ function curve(op?:CurveOp,file?:string){startCurve(op,file);go('analysis');tools.open('analysis',ANALYSES.find(t=>t.name==='曲線運算')!)}
  /** Older calibration panels that have no place on the new page yet. */
  function advanced(tool?:Tool){go('cal');old=true;cal.root.hidden=true;tools.root.hidden=false;tools.open('cal',tool)}
  function go(next:Page){
@@ -74,8 +77,8 @@ export function initBench(host:BenchHost):Bench{
    ...ADVANCED.map(t=>({name:t.name,where:'進階校正',words:t.words,run:()=>advanced(t)})),...ANALYSES.map(t=>({name:t.name,where:'分析',words:t.words,run:()=>{go('analysis');tools.open('analysis',t)}})),
    {name:'複製圖片',where:page==='diagram'?'方塊圖':'圖表',words:'copy',run:()=>void(page==='diagram'?diagram.copyPicture():chart.copy())},{name:'輸出',where:'圖表',words:'png svg pdf csv 列印 export',run:write},
    {name:'示範資料',where:'資料',words:'demo',run:()=>press('demo')},{name:'還原瀏覽器裡的存檔',where:'專案',words:'繼續上次 restore',run:()=>press('restoreWorkspace')},{name:'遷移舊工作區',where:'專案',run:()=>press('legacy')},{name:'從檔案載入專案',where:'專案',run:()=>press('project')}];
-  const known=new Set(list.map(c=>c.name)),extra=[...panelCommands(byId('sourceManager'),'資料運算',toPage('data')),...panelCommands(byId('plots'),'圖表設定',()=>{go('chart');chart.full(true)})];
-  return [...list,...extra.filter(c=>!known.has(c.name))];
+  const setting=(name:string,tab:'look'|'marks'|'file',words:string):Command=>({name,where:'圖表設定',words,run:()=>{go('chart');if(!chart.style(tab))host.report('請先打開一張圖')}});
+  return [...list,...CURVE_OPS.map(([op,name])=>({name,where:'曲線運算',words:'資料運算 curve',run:()=>curve(op)})),setting('標記','marks','marker 最高 最低 目標值 差值'),setting('局部放大','look','inset zoom'),setting('對數座標','look','log 刻度 軸'),setting('我的樣式','look','style 樣式庫'),setting('多圖合成一張','file','組圖 figure panel 排版')];
  }
  function search(){if(!document.querySelector('dialog[open]'))openSearch(host,commands(),id=>{go('data');data.open(id)})}
  function fileMenu(on:boolean){

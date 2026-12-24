@@ -3,6 +3,7 @@ import {benchPalette,benchPlotSettings,nextTraceColor} from '../../../packages/m
 import {axisForNewTrace} from '../../../packages/model/rf-axis-policy';
 import {hasGeneratedColumns} from '../../../packages/parsers/table';
 import type {Plot} from '../../../packages/model/plot';
+import {stageSourceReplacement} from '../../../packages/app/replace-source';
 import {openContextMenu} from '../context-menu';
 import {act,el,entry,glyph,iconAct,press} from './dom';
 import type {BenchHost} from './host';
@@ -49,8 +50,14 @@ function likeThis(host:BenchHost,s:Source):{label:string;run:()=>void}[]{
   if(same.length)out.push({label:`公式欄加到其他 ${same.length} 個檔案`,run:()=>{const why=host.editTables(new Map(same.map(q=>[q.id,columns.map(e=>({sheet:e.sheet,cells:[],masked:[],rows:0,columns:e.columns,names:e.names}))])),'套用公式欄');host.report(why??`公式欄已加到 ${same.length} 個檔案`)}})}
  return out;
 }
+/** Point every chart of one file at another file with the same X, for a second measurement of the same part. */
+function swap(host:BenchHost,s:Source,x:number,y:number):{label:string;run:()=>void}[]{
+ if(!host.plots().some(p=>p.traces.some(t=>t.sourceId===s.id)))return [];
+ const fits=host.sources().flatMap(q=>{if(q.id===s.id)return [];try{return [{q,staged:stageSourceReplacement(host.plots(),s.id,q.id,id=>host.parsed(id))}]}catch{return []}});if(!fits.length)return [];
+ return [{label:'圖表改用別的檔案',run:()=>openContextMenu(fits.slice(0,20).map(({q,staged})=>({label:shortName(q),run:()=>{if(host.dispatch({type:'replace',plots:staged.plots}))host.report(`${staged.plotCount} 張圖改用「${shortName(q)}」`)}})),x,y,'改用哪個檔案')}];
+}
 export function fileMenu(host:BenchHost,s:Source,x:number,y:number,rename:()=>void){
- openContextMenu([{label:'畫成新圖表',run:()=>plotFile(host,s)},...likeThis(host,s),{label:'改名',run:rename},{label:'下載原始檔',run:()=>host.downloadSource(s.id)},'-',{label:'移除',run:()=>host.remove(s.id)}],x,y,'檔案');
+ openContextMenu([{label:'畫成新圖表',run:()=>plotFile(host,s)},...likeThis(host,s),...swap(host,s,x,y),{label:'改名',run:rename},{label:'下載原始檔',run:()=>host.downloadSource(s.id)},'-',{label:'移除',run:()=>host.remove(s.id)}],x,y,'檔案');
 }
 /** File list used by the chart drawer and the data page. `below` fills the open row. */
 export class FileList {
