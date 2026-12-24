@@ -77,12 +77,31 @@ const pass = n => console.log('PASS', n);
   for (let i = 0; i < 12 && !await button('重做 (Ctrl+Y)').isDisabled(); i++) await button('重做 (Ctrl+Y)').click();
   assert.equal(await lines(), 3); pass('history goes back to a named step and forward again');
 
-  await go('桌面'); assert.equal(await p.locator('.b-desk').innerText().then(t => t.trim().split(/\s+/).join()), '校正板,圖表,資料表,分析,方塊圖', 'icons and names only');
+  await go('桌面'); assert.equal(await p.locator('.b-hero').innerText().then(t => t.trim().split(/\s+/).join()), '校正板,圖表,資料表,分析,方塊圖', 'icons and names only');
   for (const page of ['校正板', '圖表', '資料表', '分析', '方塊圖']) { await button(page, p.locator('.b-desk')).click(); assert.equal(await p.locator('.b-nav [aria-current]').textContent(), page); await go('桌面'); }
   await go('圖表'); await button('新增圖表').click(); await p.getByText('史密斯圖', { exact: true }).last().click(); await button('S11', p.locator('.b-params')).click(); await settle();
   await button('全部').click(); assert.equal(await p.locator('.b-tile').count(), 2);
   await p.locator('.b-tile').first().click(); assert.equal(await p.locator('.b-tile').count(), 0);
   pass('desk opens every part; overview opens one chart');
+  // Projects used lately come back after a restart, open with the same content, and can be removed.
+  {
+    const q = await p.context().newPage(), card = q.locator('.b-recent'), home = () => q.locator('.b-nav').getByText('桌面').click(), saved = () => q.locator('.b-saved').textContent();
+    await go('桌面'); await p.locator('.b-recent').first().waitFor(); await q.goto(p.url().split('#')[0]); await q.locator('.b-recent').first().waitFor(); const before = await card.count();
+    await q.locator('#file').setInputFiles(files[0]); await q.locator('#plots .b-canvas > svg').waitFor(); await home();
+    await q.waitForFunction(n => document.querySelectorAll('.b-recent').length === n, before + 1); assert.match(await card.first().innerText(), /使用中/); assert.match(await saved(), /未存檔/, 'the list never claims that work is saved');
+    const curves = () => q.locator('#plots .b-canvas path[stroke-dasharray]').evaluateAll(a => a.map(e => e.getAttribute('d')).sort());
+    await q.locator('.b-nav').getByText('圖表').click(); await q.waitForTimeout(150); const drawn = await curves(); assert.ok(drawn.length >= 1);
+    q.on('dialog', d => d.accept()); await q.reload(); await card.first().waitFor(); assert.doesNotMatch(await card.first().innerText(), /使用中/);
+    assert.ok(await card.first().locator('img').evaluate(e => e.decode().then(() => e.naturalWidth > 0)), 'the picture can be drawn');
+    await card.first().click(); await q.locator('#plots .b-canvas > svg').waitFor(); await q.waitForTimeout(150);
+    assert.deepEqual(await curves(), drawn); await home();
+    await q.locator('.b-recent-box').first().hover(); await q.locator('.b-recent-box .b-icon').first().click(); await q.waitForFunction(n => document.querySelectorAll('.b-recent').length === n, before);
+    // A damaged entry is reported and leaves the current work alone.
+    await q.evaluate(() => new Promise((ok, fail) => { const r = indexedDB.open('rf-studio-recent', 1); r.onsuccess = () => { const tx = r.result.transaction('projects', 'readwrite'); tx.objectStore('projects').put({ id: 'bad', name: '壞掉', at: Date.now() + 1e6, picture: '', archive: new Blob(['x']) }); tx.oncomplete = () => { r.result.close(); ok(); }; tx.onabort = fail; }; }));
+    await q.locator('.b-nav').getByText('圖表').click(); await home(); await q.locator('.b-recent', { hasText: '壞掉' }).click(); await q.locator('.b-toast', { hasText: '打開 壞掉 失敗' }).waitFor(); await q.locator('.b-nav').getByText('圖表').click(); await q.waitForTimeout(150); assert.deepEqual(await curves(), drawn);
+    await q.close();
+  }
+  pass('recent projects survive a restart, open unchanged and can be removed');
 
   // One press on 輸出 writes the file. Everything about it is set beside the chart.
   const down = async run => { const [d] = await Promise.all([p.waitForEvent('download'), run()]); return { name: d.suggestedFilename(), data: fs.readFileSync(await d.path()) }; };

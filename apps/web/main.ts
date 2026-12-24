@@ -41,6 +41,8 @@ import {migrateLegacy} from '../../packages/project/legacy';
 import {exportPlotBatch} from '../../packages/app/export-plot-batch';
 import {WorkspaceController} from '../../packages/app/workspace-controller';
 import {WorkspaceSaveState} from '../../packages/app/workspace-save-state';
+import {forgetProject,listRecent,RECENT_BYTES,rememberProject,type RecentProject} from '../../packages/platform/recent-projects';
+import {projectPicture} from './bench/recent';
 import {hasWorkspace,readWorkspace,readPreviousWorkspace,saveWorkspace,WorkspaceReadbackError} from '../../packages/platform/workspace-storage';
 import type {PlotCommand} from '../../packages/app/plot-commands';
 import {bandPowerAverage,phaseMatchCompliance,fitLinearPhaseDelay,filterBandCompliance,ensembleRepeatabilityBandwidth,ensembleRepeatability,ensembleCurveStats,curveLimitMask,peakRelativeBandwidth,curveResidualAnalysis,simultaneousThresholdIntervals,thresholdIntervals,intervalCurveStats,cumulativeIntegralTable,integrateCurve,alignedCurveTable,intersections,curveCsv,MathOp} from '../../packages/chart/operations';
@@ -70,7 +72,7 @@ function syncUnloadGuard(){window.removeEventListener('beforeunload',beforeUnloa
 // Only the localhost development preview consumes this read-only status.
 // A failed or in-flight save never authorizes an automatic page replacement.
 (window as Window & {rfPreviewReloadState?:()=> 'busy'|'dirty'|'safe'}).rfPreviewReloadState=()=>transaction.busy?'busy':isDirty()?'dirty':'safe';
-function syncSaveState(){bench?.changed();syncUnloadGuard();syncFileState();const el=$('workspaceSaveState');el.textContent=saveState.isSaved(workspace.revision)?'本機工作區已保存（修訂 '+workspace.revision+'）':workspace.revision===0?'本機工作區尚未保存':'本機工作區有未保存變更（修訂 '+workspace.revision+'）';}
+function syncSaveState(){bench?.changed();rememberSoon();syncUnloadGuard();syncFileState();const el=$('workspaceSaveState');el.textContent=saveState.isSaved(workspace.revision)?'本機工作區已保存（修訂 '+workspace.revision+'）':workspace.revision===0?'本機工作區尚未保存':'本機工作區有未保存變更（修訂 '+workspace.revision+'）';}
 function syncFileState(){
  const name=fileName??'未命名專案',dirty=workspace.revision!==0&&fileRevision!==workspace.revision;
  document.title=(dirty?'● ':'')+name+' — RF Studio';
@@ -204,7 +206,7 @@ $('saveProject').onclick=()=>workspaceTask(async()=>{try{const snapshot=workspac
 $('saveBinary').onclick=()=>workspaceTask(async()=>{const b=$<HTMLButtonElement>('saveBinary');if(b.disabled)return;b.disabled=true;try{const snapshot=workspace.snapshot();for(const p of snapshot.plots)validateMarkers(p,resolvePlot(p,snapshot.sources));const archive=await packBinary([...snapshot.sources],snapshot.plots,snapshot.view,snapshot.plotView,snapshot.overviewColumns);download(archive,'RF_Studio.rfproject');status.textContent='已匯出二進位專案'}catch(e){status.textContent='專案匯出失敗：'+String(e)}finally{b.disabled=false}});
 /** A restore is staged and verified before replacing the live project. */
 function publishLoadedProject(a:Awaited<ReturnType<typeof unpackProject>>){
- linkFile(undefined,undefined);fileRevision=undefined;
+ linkFile(undefined,undefined);fileRevision=undefined;recentId=uid();recentRevision=-1;
  workspace.reset(a.sources,a.plots,{view:a.view,plotView:a.plotView,overviewColumns:a.overviewColumns??1});
  saveState.invalidate();syncSaveState();sourceManager.resetSelection();clearViewportTools();renderPreview();renderPlots();refresh();
 }
@@ -515,7 +517,7 @@ async function saveToFile(saveAs:boolean){
   const blob=await packBinary([...snapshot.sources],snapshot.plots,snapshot.view,snapshot.plotView,snapshot.overviewColumns);
   if(handle)await localFile.writeProject(handle,blob);else download(blob,name);
   // A download cannot be verified, so only a file written directly counts as saved.
-  linkFile(handle,name);if(handle)fileRevision=revision;saveFailed=false;
+  linkFile(handle,name);recentRevision=-1;if(handle)fileRevision=revision;saveFailed=false;
   status.textContent=handle?`已儲存到 ${name}（${new Date().toLocaleTimeString()}）`:`已下載專案檔 ${name}`;statusToast(handle?'已儲存':'已下載專案檔');
  }catch(e){
   const stage=e instanceof localFile.ProjectWriteError?e.stage:'before-close';
@@ -561,13 +563,38 @@ decorate({file:'import',demo:'demo',openFile:'open',saveFile:'save',saveFileAs:'
 {const glyph:Record<string,string>={'專注檢視':'focus','加入曲線':'plus','複製':'copy','刪除':'trash','編輯圖表':'edit'};
  const mark=()=>{for(const b of Array.from(document.querySelectorAll<HTMLButtonElement>('#plots .plot-card > .plot-controls > button, #plots .plot-card > button'))){const t=(b.textContent??'').trim();if(!glyph[t]||b.dataset.glyph)continue;b.classList.add('with-icon','card-command');if(t==='加入曲線')b.classList.add('card-primary');if(t==='刪除')b.classList.add('card-danger');b.dataset.glyph=glyph[t]}};
  new MutationObserver(mark).observe($('plots'),{childList:true,subtree:true});mark()}
+// ---- Projects used lately: noted by themselves shortly after a change, in this browser only. ----
+let recentId=uid(),recentRevision=0,recentTimer=0;
+const recentName=()=>(fileName??workspace.sources[0]?.name??workspace.plots[0]?.title??'').replace(/\.[^.]+$/,'')||'未命名';
+async function rememberNow(){
+ clearTimeout(recentTimer);const revision=workspace.revision;if(revision===recentRevision||!workspace.sources.length&&!workspace.plots.length)return;
+ // Large projects are left to the explicit save: packing them on every pause would be felt.
+ if(workspace.sources.reduce((n,s)=>n+sourceByteLength(s),0)>RECENT_BYTES)return;
+ try{
+  const id=recentId,name=recentName(),snapshot=workspace.snapshot(),plot=snapshot.plots.find(p=>p.id===snapshot.plotView&&p.traces.length)??snapshot.plots.find(p=>p.traces.length),picture=projectPicture(plot,plot?resolvePlot(plot,snapshot.sources):[]);
+  await rememberProject({id,name,at:Date.now(),picture,archive:await packBinary([...snapshot.sources],snapshot.plots,snapshot.view,snapshot.plotView,snapshot.overviewColumns)});
+  if(id===recentId)recentRevision=revision;bench?.remembered();
+ }catch{/* A convenience list; the saved state shown to the user does not depend on it. */}
+}
+function rememberSoon(){if(!bench||workspace.revision===recentRevision)return;clearTimeout(recentTimer);recentTimer=window.setTimeout(()=>void rememberNow(),1500)}
+document.addEventListener('visibilitychange',()=>{if(bench&&document.visibilityState==='hidden')void rememberNow()});
+async function openRecent(r:RecentProject):Promise<boolean>{
+ let opened=false;
+ await workspaceTask(async()=>{try{
+  const a=await unpackProject(r.archive);await preparePlotLoad(a,parseAsync);
+  if(!await authorizeProjectReplacement())return;
+  publishLoadedProject(a);recentId=r.id;recentRevision=workspace.revision;linkFile(undefined,r.name+'.rfproject');syncSaveState();opened=true;
+  status.textContent=`已打開 ${r.name}；要存成檔案請按儲存`;
+ }catch(e){status.textContent=`打開 ${r.name} 失敗：`+String(e)}});
+ return opened;
+}
 if(document.documentElement.dataset.shell==='bench'){
  bench=initBench({
   sources:()=>workspace.sources,plots:()=>workspace.plots,plotView:()=>workspace.presentation.plotView,
   parsed(id){try{return lookupParsedSource(id)}catch{return undefined}},curves:p=>resolvePlot(p),busy:()=>transaction.busy,
   dispatch:dispatchPlotCommand,openPlot:setPlotView,redraw:renderPlots,
   save(){const r=workspace.revision,kind:SaveKind=saveFailed?'failed':r===0&&!fileName?'empty':fileHandle&&fileRevision===r?'saved':saveState.isSaved(r)?'local':'dirty';return {kind,name:fileName}},
-  hasStored:hasWorkspace,history:()=>({...workspace.historyDepth,last:lastAction}),undo:()=>moveHistory('undo'),redo:()=>moveHistory('redo'),
+  hasStored:hasWorkspace,recent:{list:listRecent,open:openRecent,current:()=>recentId,async forget(id){await forgetProject(id);if(id===recentId)recentRevision=workspace.revision}},history:()=>({...workspace.historyDepth,last:lastAction}),undo:()=>moveHistory('undo'),redo:()=>moveHistory('redo'),
   rename(id,value){if(transaction.busy)return;try{lastAction='改檔案名稱';workspace.rename(id,value);refreshAfterSourceChange();renderPlots()}catch(e){status.textContent=String(e)}},
   remove:id=>{lastAction='移除檔案';removeSources([id])},downloadSource(id){const s=workspace.sources.find(v=>v.id===id);if(s)download(new Blob([s.bytes]),s.name)},
   report:message=>{status.textContent=message},newId:uid,

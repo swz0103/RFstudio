@@ -18,7 +18,7 @@ const SAVED:Record<SaveKind,string>={empty:'',dirty:'未存檔',saved:'已存檔
 const HASH:Partial<Record<Page,string>>={chart:'#plotWorkspace',cal:'#rfAnalysisPanel',analysis:'#rfAnalysisPanel',diagram:'#rfVisioPanel'};
 export interface Bench {
  /** The application changed: sources, charts, history or saved state. */
- changed():void;
+ changed():void;remembered():void;
  /** Called after new files were accepted. */
  imported(ids:readonly string[]):void;
  view():PlotView;display():DisplaySize|undefined;overview():DocumentFragment;
@@ -52,7 +52,7 @@ export function initBench(host:BenchHost):Bench{
   if(next==='cal'||next==='analysis')tools.open(next);
   // The component palette is built after this shell, so it is opened on the first visit.
   if(next==='diagram'&&!library){library=true;if(document.getElementById('drawingSymbolLibrary')?.hidden)diagram.querySelector<HTMLButtonElement>('.drawing-library-toggle')?.click()}
-  if(next==='chart')host.redraw();
+  if(next==='chart')host.redraw();if(next==='desk')void desk.refresh();
   paint();
  }
  /** Everything about the file is set where the figure is made, so this only writes it. */
@@ -67,7 +67,7 @@ export function initBench(host:BenchHost):Bench{
    ...PAGES.map(([p,t])=>({name:t,where:'頁面',run:toPage(p)})),
    ...CALIBRATIONS.map(t=>({name:t.name,where:'校正板',words:t.words,run:()=>{go('cal');tools.open('cal',t)}})),...ANALYSES.map(t=>({name:t.name,where:'分析',words:t.words,run:()=>{go('analysis');tools.open('analysis',t)}})),
    {name:'複製圖片',where:'圖表',words:'copy',run:()=>void chart.copy()},{name:'輸出',where:'圖表',words:'png svg pdf csv 列印 export',run:write},
-   {name:'示範資料',where:'資料',words:'demo',run:()=>press('demo')},{name:'遷移舊工作區',where:'專案',run:()=>press('legacy')},{name:'從檔案載入專案',where:'專案',run:()=>press('project')}];
+   {name:'示範資料',where:'資料',words:'demo',run:()=>press('demo')},{name:'還原瀏覽器裡的存檔',where:'專案',words:'繼續上次 restore',run:()=>press('restoreWorkspace')},{name:'遷移舊工作區',where:'專案',run:()=>press('legacy')},{name:'從檔案載入專案',where:'專案',run:()=>press('project')}];
   const known=new Set(list.map(c=>c.name)),extra=[...panelCommands(diagram,'方塊圖',toPage('diagram')),...panelCommands(byId('sourceManager'),'資料運算',toPage('data')),...panelCommands(byId('plots'),'圖表設定',()=>{go('chart');chart.full(true)})];
   return [...list,...extra.filter(c=>!known.has(c.name))];
  }
@@ -107,6 +107,6 @@ export function initBench(host:BenchHost):Bench{
    if(!host.plots().length)plotFile(host,files.at(-1)!);
    if(page!=='data')go('chart');if(innerWidth>900&&(files.length>1||host.plots().length>1))chart.toggle('data',true);
   },
-  view:()=>chart.view,display:()=>chart.display,overview:()=>chart.overview(),attach:chart.attach,
+  remembered:()=>void desk.refresh(),view:()=>chart.view,display:()=>chart.display,overview:()=>chart.overview(),attach:chart.attach,
  };
 }

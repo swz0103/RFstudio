@@ -2,6 +2,7 @@ import type {Curve,Plot} from '../../../packages/chart/multi';
 import type {PlotCommand} from '../../../packages/app/plot-commands';
 import type {ParsedView} from '../../../packages/model/dataset';
 import type {PlotView} from '../../../packages/model/plot-view';
+import type {RecentProject} from '../../../packages/platform/recent-projects';
 import type {Source} from '../../../packages/model/source';
 
 export type SaveKind='empty'|'dirty'|'saved'|'local'|'failed';
@@ -19,6 +20,8 @@ export interface BenchHost {
  redraw():void;
  save():{kind:SaveKind;name:string|undefined};
  hasStored():Promise<boolean>;
+ /** Projects used lately, kept in this browser. */
+ recent:{list():Promise<RecentProject[]>;open(p:RecentProject):Promise<boolean>;forget(id:string):Promise<void>;current():string};
  history():{past:number;future:number;last:string};
  undo():void;redo():void;
  rename(id:string,name:string):void;

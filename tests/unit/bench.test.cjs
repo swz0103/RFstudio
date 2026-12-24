@@ -58,3 +58,11 @@ test('the product file is the same program in the workbench interface',()=>{
  assert.match(product,/<html data-shell="bench"/);assert.ok(!classic.includes('data-shell="bench"'));
  assert.ok(!/(src|href)="https?:/.test(product.slice(0,product.indexOf('<script'))),'nothing is loaded from the network');
 });
+
+test('recent projects: newest five, plain dates, a picture without words',()=>{
+ const {rankRecent}=require('../../build/packages/platform/recent-projects.js'),{when,projectPicture}=require('../../build/apps/web/bench/recent.js');
+ const r=rankRecent([3,9,1,7,5,8,2].map(at=>({at})));assert.deepEqual(r.keep.map(x=>x.at),[9,8,7,5,3]);assert.deepEqual(r.drop.map(x=>x.at),[2,1]);
+ const now=new Date(2026,0,2,15,5).getTime();assert.match(when(new Date(2026,0,2,9,30).getTime(),now),/^今天 09:30$/);assert.equal(when(new Date(2026,0,1,23,59).getTime(),now),'昨天');assert.equal(when(new Date(2025,11,30).getTime(),now),'2025/12/30');
+ const p=plot(benchPlotSettings()),before=structuredClone(p);for(const kind of ['xy','smith']){const svg=projectPicture({...p,kind},[curve('a','A')]);assert.match(svg,/^<svg/);assert.ok(!/<text/.test(svg))}
+ assert.deepEqual(p,before);assert.equal(projectPicture(undefined,[]),'');
+});

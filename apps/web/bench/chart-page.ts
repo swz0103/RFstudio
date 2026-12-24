@@ -33,8 +33,10 @@ export class ChartPage {
   this.root.append(this.left,el('div','b-center',this.stage,el('div','b-bar',b.data,el('div','b-bar-mid',this.tabs),el('div','b-tools',b.undo,b.redo,b.box,b.fit),b.style)),this.right);
   try{for(const s of JSON.parse(localStorage.getItem(KEEP)??'[]') as Side[])if(s==='data'||s==='style')this.open.add(s)}catch{/* preference only */}
   this.sides();
-  let timer=0;const fit=()=>{clearTimeout(timer);timer=window.setTimeout(()=>{if(!this.stage.clientWidth)return;if(host.busy())fit();else host.redraw()},60)};new ResizeObserver(fit).observe(this.stage);
+  let timer=0;const fit=()=>{clearTimeout(timer);timer=window.setTimeout(()=>{if(!this.stage.clientWidth||this.drawn===this.stageSize())return;if(host.busy())fit();else host.redraw()},60)};new ResizeObserver(fit).observe(this.stage);
  }
+ /** Stage size the chart was last drawn for; drawing again for the same size would only wipe the cursor. */
+ private drawn='';private stageSize(){return this.stage.clientWidth+'x'+this.stage.clientHeight}
  /** With a single chart there is nothing to overview, so it is always the open one. */
  get view(){const plots=this.host.plots();return this.host.plotView()??(plots.length===1?plots[0].id:undefined)}
  current():Plot|undefined{const id=this.view;return this.host.plots().find(p=>p.id===id)}
@@ -67,10 +69,10 @@ export class ChartPage {
  async copy(p=this.current()){if(p)await this.out.copy(p)}
  /** One press writes the file: this chart, or all of them from the overview. */
  export(){const p=this.current();if(p)return void this.out.image(p);if(this.host.plots().length)return void this.out.all();this.host.report('還沒有圖表可以輸出；請先匯入量測檔')}
- attach=(chart:HTMLElement,p:Plot,curves:Curve[],size:DisplaySize|undefined)=>{chart.classList.add('b-canvas');this.stage.classList.toggle('b-paper-view',this.paper);const area=this.area;if(this.paper&&size&&area){const k=Math.min((area.width-72)/size.width,(area.height-72)/size.height);chart.classList.add('paper');chart.classList.toggle('clear',this.out.page.clear);chart.style.width=size.width*k+'px';chart.style.height=size.height*k+'px'}attachReadout(this.host,chart,p,curves,size,this.events(p))};
+ attach=(chart:HTMLElement,p:Plot,curves:Curve[],size:DisplaySize|undefined)=>{this.drawn=this.stageSize();chart.classList.add('b-canvas');this.stage.classList.toggle('b-paper-view',this.paper);const area=this.area;if(this.paper&&size&&area){const k=Math.min((area.width-72)/size.width,(area.height-72)/size.height);chart.classList.add('paper');chart.classList.toggle('clear',this.out.page.clear);chart.style.width=size.width*k+'px';chart.style.height=size.height*k+'px'}attachReadout(this.host,chart,p,curves,size,this.events(p))};
  /** All charts at once: as many columns as keep every chart readable. */
  overview():DocumentFragment{
-  this.stage.classList.remove('b-paper-view');const f=document.createDocumentFragment(),plots=this.host.plots(),box=this.area;if(!plots.length||!box)return f;
+  this.drawn=this.stageSize();this.stage.classList.remove('b-paper-view');const f=document.createDocumentFragment(),plots=this.host.plots(),box=this.area;if(!plots.length||!box)return f;
   let best={n:1,score:0};for(let n=1;n<=Math.min(4,plots.length);n++){const w=box.width/n,h=box.height/Math.ceil(plots.length/n),score=Math.min(w/1.6,h);if(score>best.score)best={n,score}}
   const rows=Math.ceil(plots.length/best.n),size={width:Math.floor(box.width/best.n),height:Math.max(230,Math.floor(box.height/rows)-30)},grid=el('div','b-overview');grid.style.setProperty('--n',String(best.n));
   for(const p of plots){const t=act('',()=>this.host.openPlot(p.id),'b-tile','打開 '+p.title),d=el('div','b-tile-chart'),curves=this.host.curves(p);d.innerHTML=renderPlot({...p,id:p.id+'-tile'},curves,false,arrange(p,curves,size));t.append(el('span','b-tile-name',p.title),d);grid.append(t)}
