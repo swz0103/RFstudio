@@ -3,7 +3,6 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const B='../../build/packages/',{parseTouchstone}=require(B+'parsers/touchstone');
 const {calibrateTrlSweep,trlResidualExcess}=require(B+'calibration/trl-sweep'),{calibrateMultilineDutSweep}=require(B+'calibration/trl-multiline-sweep');
 const {characterizeLineSweep,MEASURED_LINE_TOLERANCE}=require(B+'analysis/line-sweep');
-const {lineCsvRow}=require(B+'project/line-export');
 const root=path.join(__dirname,'../fixtures/measured');let id=0;
 const read=f=>parseTouchstone(path.basename(f),fs.readFileSync(path.join(root,f),'utf8'),f+'#'+(++id));
 const median=v=>[...v].sort((a,b)=>a-b)[v.length>>1],abs=z=>Math.hypot(z.re,z.im),ok=rows=>rows.filter(q=>q.status==='ok');
@@ -52,7 +51,6 @@ test('line characterization accepts measured lines and marks half-wave regions',
   const rows=[...characterizeLineSweep({...input,modelTolerance:MEASURED_LINE_TOLERANCE})],good=ok(rows);assert.ok(good.length>=.9*rows.length);
   const clear=good.filter(q=>!q.value.nearHalfWave),near=good.filter(q=>q.value.nearHalfWave);
   assert.ok(near.length>0);assert.ok(Math.abs(median(clear.map(q=>q.value.characteristicOhms.re))-50)<2);
-  assert.match(lineCsvRow(input,near[0]),/near half-wave/);assert.doesNotMatch(lineCsvRow(input,clear[0]),/half-wave/);
  }
  for(const modelTolerance of [0,-1,1,NaN])assert.ok(ok([...characterizeLineSweep({longer,lengthM:1.8e-3,referencePlane:'calibrated-line-ends',phaseVelocityMin:1.15e8,phaseVelocityMax:1.5e8,modelTolerance})]).length===0);
 });

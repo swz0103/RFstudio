@@ -126,5 +126,5 @@ with tempfile.TemporaryDirectory() as tmp:
   print('MODEL_ASSISTED_SOLT '+json.dumps(model_comparison),flush=True)
   assert not errors,errors;browser.close()
  report=dict(revision=REV,files=meta,scope='Two distinct raw Thru acquisitions held out from fit on third acquisition; same physical Thru, zero isolation assumed; independent wave numerical reference, no physical qualification',duts=comparison,model_assisted=model_comparison,points=sum(x['points'] for x in comparison),max_delta=max(x['max_delta'] for x in comparison));assert report['max_delta']<=1e-8
- (ROOT/'public-coax-batch-report.json').write_text(json.dumps(report,indent=2,allow_nan=False));print(json.dumps({k:v for k,v in report.items() if k!='files'}),flush=True)
+ out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True);(out/'public-coax-batch-report.json').write_text(json.dumps(report,indent=2,allow_nan=False));print(json.dumps({k:v for k,v in report.items() if k!='files'}),flush=True)
 

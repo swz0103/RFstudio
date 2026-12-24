@@ -145,7 +145,9 @@ jobs:
         run: python tests/reference/validate_multiline_evidence.py
       - name: Validate experimental Cal Kit refinement on measured holdouts
         if: ${{ !cancelled() && steps.calibration-deps.outcome == 'success' }}
-        run: RF_KIT_REFINEMENT=1 python tests/reference/reference_kit_broadband.py
+        run: |
+          RF_KIT_REFINEMENT=1 python tests/reference/reference_kit_broadband.py
+          RF_KIT_DIRECT_AUTO=1 python tests/reference/reference_kit_broadband.py
       - name: Record actual measurement qualification separately from regression
         if: always()
         run: python tests/reference/calibration_qualification.py --commit "$GITHUB_SHA"

@@ -30,10 +30,10 @@ export function choice<T extends string>(label:string,options:readonly (readonly
 export function entry(label:string,value:string,commit:(v:string)=>void,numeric=false):HTMLInputElement{
  const i=el('input','b-input');i.setAttribute('aria-label',label);i.defaultValue=i.value=value;i.spellcheck=false;if(numeric)i.inputMode='decimal';
  const done=()=>{if(i.value===i.defaultValue)return;i.defaultValue=i.value;commit(i.value)};
- i.onblur=done;i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();done()}else if(e.key==='Escape'){i.value=i.defaultValue;i.blur()}};
+ i.onblur=done;i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(i.value!==i.defaultValue)i.blur()}else if(e.key==='Escape'){i.value=i.defaultValue;i.blur()}};
  return i;
 }
-/** Redraw a part of the page. Text still being typed there moves to the new field of the same name, caret included;
+/** Redraw a part of the page. The field in use there stays in use: its text, caret and focus move to the new field of the same name;
  *  some browsers would otherwise commit it in the middle of the redraw, others would drop it. */
 export function refill(box:Element,...children:(Node|string)[]):void{
  const now=document.activeElement,field=now instanceof HTMLInputElement&&now.classList.contains('b-input')&&box.contains(now)?now:null;
@@ -42,8 +42,8 @@ export function refill(box:Element,...children:(Node|string)[]):void{
  const EVENTS=['change','blur','focusout'],hush=(e:Event)=>{if(e.target===field)e.stopImmediatePropagation()};
  for(const e of EVENTS)addEventListener(e,hush,true);
  try{box.replaceChildren(...children)}finally{for(const e of EVENTS)removeEventListener(e,hush,true)}
- const next=typing?Array.from(box.querySelectorAll<HTMLInputElement>('input.b-input')).find(i=>i.getAttribute('aria-label')===name):undefined;
- if(next){next.value=text;next.focus({preventScroll:true});next.setSelectionRange(from,to)}
+ const next=Array.from(box.querySelectorAll<HTMLInputElement>('input.b-input')).find(i=>i.getAttribute('aria-label')===name);
+ if(next){if(typing)next.value=text;next.focus({preventScroll:true});next.setSelectionRange(from,to)}
 }
 const GLYPH:Record<string,string>={
  undo:'M9 7H4V2M4 7a9 9 0 1 1-1 7',redo:'M15 7h5V2M20 7a9 9 0 1 0 1 7',

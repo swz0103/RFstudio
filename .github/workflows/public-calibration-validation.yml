@@ -7,7 +7,7 @@ on:
     paths:
       - 'packages/calibration/**'
       - 'packages/parsers/**'
-      - 'tests/public-skrf-*'
+      - 'tests/reference/public-skrf-*'
       - 'tests/fixtures/public-skrf-tier1/**'
       - 'tests/fixtures/public-skrf-trl/**'
       - '.github/workflows/public-calibration-validation.yml'
@@ -37,7 +37,7 @@ jobs:
         with:
           name: public-measured-sol-comparison
           path: |
-            public-skrf-reference.json
-            public-skrf-comparison.csv
-            public-skrf-trl-reference.json
-            public-skrf-trl-comparison.csv
+            release/public-skrf-reference.json
+            release/public-skrf-comparison.csv
+            release/public-skrf-trl-reference.json
+            release/public-skrf-trl-comparison.csv

@@ -35,6 +35,8 @@ SCRIPTS = (  # The long ones first, so that no single one is left running at the
     'reference/reference_offset_search.py',
     'reference/reference_kit_fit.py',
     'reference/reference_kit_broadband.py',
+    'reference/reference_kit_batch_browser.py',
+    'reference/public-coax-batch-reference.py',
     'reference/reference_nist_calnet.py',
     'reference/reference_measured_active_analysis.py',
     'reference/reference_measured_equal_fixture.py',
