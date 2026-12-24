@@ -78,7 +78,6 @@ function tabs(version:string):Record<string,Group[]>{return {
  'RF 工具':[
   {label:'校正',items:[{label:'SOLT 校正',icon:'calibrate',run:openTool(1),big:true},{label:'TRL',icon:'calibrate',run:openTool(2)},{label:'多線 TRL',icon:'calibrate',run:openTool(3)},{label:'SOL 單埠',icon:'calibrate',run:openTool(4)}]},
   {label:'分析',items:[{label:'網路參數',icon:'chart',run:openTool(0),big:true},{label:'去嵌入',icon:'chart',run:openTool(10)}]},
-  {label:'繪圖',items:[{label:'工程繪圖',icon:'diagram',run:openPage('#rfVisioPanel'),big:true}]},
  ],
  '檢視':[
   {label:'窗格',items:[{label:'資料窗格',icon:'panel',target:'dataPaneToggle',big:true},{label:'導覽列',icon:'nav',target:'navToggle'}]},

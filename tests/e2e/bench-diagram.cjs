@@ -112,6 +112,12 @@ const pass = n => console.log('PASS', n);
   // Output is written at once, without grid or handles.
   await empty(); const read = async run => { const d = p.waitForEvent('download'); await run(); return fs.readFileSync(await (await d).path()); };
   const image = await read(() => button('輸出 PNG').click()); assert.equal(image.subarray(1, 4).toString(), 'PNG'); const mm = Number((await p.locator('.b-diagram .b-props-out .b-note').innerText()).match(/^\d+/)[0]); assert.equal(image.readUInt32BE(16), Math.round(mm / 25.4 * 300));
+  // Paper white or clear, the resolution written into the file, and a refused width that changes nothing.
+  const corner = data => p.evaluate(async b64 => { const i = new Image(); i.src = 'data:image/png;base64,' + b64; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return [...g.getImageData(1, 1, 1, 1).data]; }, data.toString('base64')), perMetre = data => data.readUInt32BE(data.indexOf('pHYs') + 4);
+  assert.deepEqual(await corner(image), [255, 255, 255, 255]); assert.equal(perMetre(image), 11811);
+  await button('透明背景').click(); await field('解析度').selectOption('600'); await field('圖寬').fill('100'); await field('圖寬').press('Enter'); await settle();
+  const clear = await read(() => button('輸出 PNG').click()); assert.equal((await corner(clear))[3], 0); assert.equal(clear.readUInt32BE(16), Math.round(100 / 25.4 * 600)); assert.equal(perMetre(clear), 23622);
+  await field('圖寬').fill('5'); await field('圖寬').press('Enter'); await settle(); assert.equal(await field('圖寬').inputValue(), '100', 'too small is refused'); await button('透明背景').click(); await field('圖寬').fill(''); await field('圖寬').press('Enter'); await settle();
   await field('格式').selectOption('svg'); const svg = (await read(() => button('輸出 SVG').click())).toString(); assert.ok(svg.includes('低雜訊AMP') && !svg.includes('bdMajor') && !/class="bd-/.test(svg), 'only the drawing is written');
   await p.evaluate(() => { window.print = () => { window.printed = document.querySelectorAll('.b-print > div').length; dispatchEvent(new Event('afterprint')); }; }); await field('格式').selectOption('pdf'); await field('範圍').selectOption('all'); await button('輸出 PDF').click(); await p.waitForFunction(() => window.printed === 2);
   pass('PNG at the chosen resolution, SVG and PDF of all pages');

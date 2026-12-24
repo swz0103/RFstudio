@@ -22,14 +22,12 @@ export function initStartPanel(hasSaved:()=>Promise<boolean>){
 function initDrop(){
  const main=byId('workspace');if(!main)return;
  const hasFiles=(e:DragEvent)=>!!e.dataTransfer&&Array.from(e.dataTransfer.types).includes('Files');
- // Files dropped on the analysis page still become sources; the drawing editor takes none.
- const active=()=>!main.classList.contains('visio-mode');
  const clear=()=>main.classList.remove('file-over');
- addEventListener('dragover',e=>{if(!hasFiles(e))return;e.preventDefault();if(active())main.classList.add('file-over')});
+ addEventListener('dragover',e=>{if(!hasFiles(e))return;e.preventDefault();main.classList.add('file-over')});
  addEventListener('dragleave',e=>{if(!e.relatedTarget)clear()});
  addEventListener('drop',e=>{
   clear();if(!hasFiles(e))return;const handled=e.defaultPrevented;e.preventDefault();
-  if(handled||!active()||byId('dataTools')?.inert)return;
+  if(handled||byId('dataTools')?.inert)return;
   const files=Array.from(e.dataTransfer!.files);if(!files.length)return;
   const project=files.length===1&&/\.rfproject$/i.test(files[0].name),input=byId(project?'project':'file');
   if(!(input instanceof HTMLInputElement))return;

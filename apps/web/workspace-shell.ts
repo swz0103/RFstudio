@@ -27,12 +27,11 @@ export function initWorkspaceShell():void {
   // without changing application state or intercepting browser history.
   const links=Array.from(root.querySelectorAll<HTMLAnchorElement>('.work-nav a[href^="#"]'));
   const mark=(hash:string)=>{for(const link of links){if(link.hash===hash)link.setAttribute('aria-current','location');else link.removeAttribute('aria-current')}};
-  // One page at a time: charts, RF analysis or the drawing editor.
+  // One page at a time: charts or RF analysis.
   const selectLocation=(hash:string)=>{
-    const analysis=hash==='#rfAnalysisPanel',visio=hash==='#rfVisioPanel';
-    root.classList.toggle('analysis-mode',analysis);root.classList.toggle('visio-mode',visio);
-    const drawing=document.getElementById('rfVisioPanel'),panel=document.getElementById('rfAnalysisPanel');
-    if(drawing)drawing.hidden=!visio;
+    const analysis=hash==='#rfAnalysisPanel';
+    root.classList.toggle('analysis-mode',analysis);
+    const panel=document.getElementById('rfAnalysisPanel');
     if(panel)panel.hidden=!analysis;
     mark(hash);
   };

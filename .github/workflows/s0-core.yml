@@ -218,8 +218,6 @@ jobs:
           path: release/public-plot-reference/
           if-no-files-found: error
           retention-days: 30
-      - name: Verify RF Visio PNG export in Chromium
-        run: node tests/e2e/rf-visio-png.cjs
       - name: Run all registered browser and storage suites
         run: npm run test:e2e -- --group all
 

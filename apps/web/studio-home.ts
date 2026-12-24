@@ -1,4 +1,3 @@
-import {drawingSelection} from "./selection-tools";
 import {initCalibrationSchematic} from "./calibration-schematic";
 import {initCalibrationSteps} from "./calibration-steps";
 /** Workspace chrome only. The existing data, project and solver handlers
@@ -11,17 +10,13 @@ export function initStudioHome(root:HTMLElement){
  const paths={
   plot:'M3 3v18h18M4 15c4 0 5-9 8-9s3 10 6 10q2 0 3-4',
   kit:'M4 4h16v16H4zM8 1v6m8-6v6M8 17v6m8-6v6M1 9h6m10 0h6M1 15h6m10 0h6',
-  cal:'M2 7h7m6 0h7M2 17h12m6 0h2M15 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0M20 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
-  draw:'M2 4h7v6H2zM15 14h7v6h-7zM9 7h6v10M3 17h6m-3-3v6'
+  cal:'M2 7h7m6 0h7M2 17h12m6 0h2M15 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0M20 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0'
  };
  function icon(key:keyof typeof paths){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
   svg.innerHTML='<path d="'+paths[key]+'"/>';svg.classList.add('studio-icon');return svg;
  }
- const nav=root.querySelector('.work-nav')!,drawing=nav.querySelector<HTMLAnchorElement>('a[href="#rfVisioPanel"]')!;
- drawing.setAttribute('aria-label','RF Visio');drawing.title='RF Visio';drawing.dataset.short='繪圖';
- const title=document.createElement('span');title.textContent='RF Visio';drawing.replaceChildren(icon('draw'),title);
- nav.querySelector('.project-tree')!.before(drawing);
+ const nav=root.querySelector('.work-nav')!;
  nav.querySelector('.tree-heading')!.textContent='目前專案';
  const file=get('file') as HTMLInputElement;
  const tasks=document.createElement('div');tasks.className='start-tasks';tasks.setAttribute('aria-label','常用工作');get('startPanel').append(tasks);
@@ -45,66 +40,6 @@ export function initStudioHome(root:HTMLElement){
  const panels=Array.from(analysis.children).filter(el=>!el.classList.contains('panel-head'));
  const target=(id:string)=>panels.find(el=>el.getAttribute('aria-label')===id||el.contains(document.getElementById(id)));
  const current=get('current') as HTMLSelectElement,net=get('analysisSource') as HTMLSelectElement;
- // Reuse the live editor nodes so undo, keyboard shortcuts and file I/O
- // continue to use the same history and the same focused document.
- const editor=get('rfVisioPanel'),canvas=editor.querySelector<HTMLElement>('[data-canvas]')!;
- const ribbon=document.createElement('div');ribbon.className='studio-ribbon';
- const editorTitle=editor.querySelector('h2')!;
- editorTitle.nextElementSibling?.remove();
- ribbon.append(editorTitle,editor.querySelector('select[aria-label="RF 元件"]')!);
- for(const name of ['add','connect','undo','redo','zoomout','resetzoom','zoomin','fitpage','save']){
-  ribbon.append(editor.querySelector('[data-'+name+']')!);
- }
- const feedback=editor.querySelector<HTMLElement>('[role=status]')!;
- feedback.classList.add('drawing-feedback');
- editor.prepend(ribbon,feedback,canvas);
- get('status').before(editor);drawingSelection(editor);
- const component=editor.querySelector<HTMLSelectElement>('select[aria-label="RF 元件"]')!;
- const insert=editor.querySelector<HTMLButtonElement>('[data-add]')!;
- const toggleTools=button('進階工具',()=>{
-  const on=editor.classList.toggle('show-all');
-  toggleTools.setAttribute('aria-expanded',String(on));toggleTools.textContent=on?'精簡模式':'進階工具';
- });
- toggleTools.className='drawing-tools';toggleTools.setAttribute('aria-expanded','false');ribbon.append(toggleTools);
- const palette=document.createElement('div');palette.className='drawing-palette';
- const names:Record<string,string>={amplifier:'放大器',attenuator:'衰減器',filter:'濾波器',coupler:'耦合器',splitter:'功分器',mixer:'混頻器',switch:'開關',vna:'網路分析儀',source:'訊號源',load:'負載'};
- const glyphs:Record<string,string>={
-  amplifier:'M1 12H5M5 4V20L20 12Z M20 12H23',
-  filter:'M1 12H4M4 5H20V19H4Z M20 12H23M7 12C9 4 15 20 17 12',
-  splitter:'M1 12H7M7 5H17V19H7Z M7 12H11L17 7H23M11 12L17 17H23',
-  mixer:'M1 12H4M20 12H23M12 20V23M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M7 7L17 17M7 17L17 7',
-  source:'M20 12H23M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M7 12C9 4 15 20 17 12',
-  load:'M1 12H5M5 6H19V18H5Z M19 12H23'
- };
- for(const o of Array.from(component.options))if(names[o.value])o.text=names[o.value];
- const more=document.createElement('dialog');more.className='source-picker';more.setAttribute('aria-label','插入元件');
- const other=document.createElement('div');other.className='extra-symbols';
- more.append(other,button('取消',()=>more.close()));root.append(more);
- for(const o of Array.from(component.options)){
-  const b=button(o.text,()=>{if(more.open)more.close();component.value=o.value;insert.click();});
-  b.title='插入'+o.text;b.dataset.symbol=o.value;
-  if(glyphs[o.value]){
-   const symbol=icon('draw');symbol.firstElementChild!.setAttribute('d',glyphs[o.value]);b.prepend(symbol);palette.append(b);
-  }else other.append(b);
- }
- palette.append(button('其他元件',()=>more.showModal()));
- const libraryToggle=button('元件庫',()=>{
-  palette.hidden=!palette.hidden;
-  libraryToggle.setAttribute('aria-expanded',String(!palette.hidden));
- });
- libraryToggle.className='drawing-library-toggle';
- palette.id='drawingSymbolLibrary';
- libraryToggle.setAttribute('aria-controls',palette.id);
- palette.hidden=true;
- libraryToggle.setAttribute('aria-expanded','false');
- ribbon.append(libraryToggle);ribbon.after(palette);
- // Keep the canvas clear after inserting a symbol on a narrow screen.
- palette.addEventListener('click',e=>{
-  if(matchMedia('(max-width:760px)').matches&&(e.target as Element).closest('[data-symbol]')){
-   palette.hidden=true;libraryToggle.setAttribute('aria-expanded','false');
-  }
- });
-
  // A display layer over the existing SOLT controls. Preserve explicit
  // choices and invalidation on change. Never assign file roles implicitly.
  const setup=get('soltReflectMode').closest<HTMLElement>('.analysis-fields')!;
@@ -220,7 +155,6 @@ export function initStudioHome(root:HTMLElement){
  task('plot','快速看圖','載入示範資料',()=>get('demo').click());
  task('cal','網路校正','SOLT、TRL、多線 TRL',()=>{choose(1);go('rfAnalysisPanel');});
  task('kit','校正件設計','規劃傳輸線長度',()=>{choose(6);go('rfAnalysisPanel');});
- task('draw','工程繪圖','開啟 RF Visio 畫布',()=>go('rfVisioPanel'));
  const sync=()=>{root.classList.toggle('studio-start',!current.options.length&&!get('plots').querySelector('.plot-card'));choose(selected);};
  const watch=new MutationObserver(sync);
  for(const node of [current,net,get('plots')])watch.observe(node,{childList:true});
