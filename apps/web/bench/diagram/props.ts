@@ -4,7 +4,7 @@ import {isPassive,isStage} from '../../../../packages/rf-visio/chain';
 import {smartBends} from '../../../../packages/rf-visio/smart-route';
 import {spec} from '../../../../packages/rf-visio/symbols';
 import {fontOptions} from '../../../../packages/model/fonts';
-import {act,choice,el,entry,iconAct} from '../dom';
+import {act,choice,el,entry,iconAct,refill} from '../dom';
 import type {BenchHost} from '../host';
 import {fixed,show} from '../rf/frame';
 import {chainResult,writeLevels,type ChainResult} from './chain';
@@ -26,7 +26,7 @@ export class DiagramProps{
   const active=document.activeElement instanceof HTMLElement&&this.root.contains(document.activeElement)?document.activeElement.getAttribute('aria-label'):null,scroll=this.root.querySelector('.b-props-body')?.scrollTop??0,s=this.store,shapes=s.drawing.shapes.filter(q=>s.chosen.has(q.id)),wire=s.connector;
   const title=wire?'連線':shapes.length===1?spec(shapes[0].kind).name:shapes.length?`${shapes.length} 個元件`:'這一頁',body=el('div','b-props-body',...(wire?this.wire():shapes.length?this.parts(shapes):this.page()));
   const size=this.out.size(s.page),f=this.out.sheet.format.toUpperCase();
-  this.root.replaceChildren(el('div','b-props-head',el('b','bd-title',title),iconAct('close','收合樣式',this.on.close)),body,el('div','b-props-out',act('輸出 '+f,()=>void this.out.write(),'b-primary'),el('span','b-note',size?`${size.widthMm} × ${Math.round(size.heightMm)} mm`:'')));
+  refill(this.root,el('div','b-props-head',el('b','bd-title',title),iconAct('close','收合樣式',this.on.close)),body,el('div','b-props-out',act('輸出 '+f,()=>void this.out.write(),'b-primary'),el('span','b-note',size?`${size.widthMm} × ${Math.round(size.heightMm)} mm`:'')));
   body.scrollTop=scroll;if(active)this.root.querySelector<HTMLElement>(`[aria-label="${CSS.escape(active)}"]`)?.focus();
  }
  private color(label:string,value:string,set:(v:string)=>void){const c=el('input','b-color');c.type='color';c.value=/^#[0-9a-f]{6}$/i.test(value)?value:'#ffffff';c.setAttribute('aria-label',label);c.onchange=()=>set(c.value);return c}

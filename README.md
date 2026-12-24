@@ -53,7 +53,7 @@ npm run preview:live
 npm run test:e2e
 ```
 
-只跑一組：`npm run test:e2e -- --group pages`（或 `files`、`panels`）。需要 Playwright；`RF_CHROMIUM` 可指定瀏覽器，`RF_SHOTS` 可指定截圖資料夾。缺少必要工具時會回報 BLOCKED，不算通過。
+只跑一組：`npm run test:e2e -- --group pages`（或 `files`）。需要 Playwright；`RF_CHROMIUM` 可指定瀏覽器，`RF_SHOTS` 可指定截圖資料夾。缺少必要工具時會回報 BLOCKED，不算通過。
 
 `tests/reference/` 的比對需要 `tools/requirements-calibration.txt` 裡的套件，多數會下載公開資料。
 

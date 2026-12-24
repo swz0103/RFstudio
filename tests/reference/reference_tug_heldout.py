@@ -5,7 +5,7 @@ import hashlib,json,subprocess,tempfile
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
 from public_data import urlopen
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
-from product import PAGE, panels
+from product import PAGE, Calibration, bring
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -250,8 +250,8 @@ with tempfile.TemporaryDirectory() as tmp:
  # Real browser workflow with the original measured paired Reflect and
  # original full-length Thru/Line/DUT files. Only switch S1P are lossless
  # extracted representations of the pinned measured switch-term channels.
- import csv,io,os
- from playwright.sync_api import sync_playwright,TimeoutError as PlaywrightTimeout
+ import os
+ from playwright.sync_api import sync_playwright
  sw_paths=[]
  for name,network in zip(['forward','reverse'],st):
   path=Path(tmp)/(name+'.s1p')
@@ -259,121 +259,56 @@ with tempfile.TemporaryDirectory() as tmp:
    stream.write('! Exact measured switch term extracted from '+meta['VNA_switch_term.s2p']['sha256']+'\n# Hz S RI R 50\n')
    for hz,z in zip(network.f,network.s[:,0,0]):stream.write(' '.join(format(float(v),'.17g') for v in [hz,z.real,z.imag])+'\n')
   np.testing.assert_array_equal(rf.Network(str(path)).s,network.s);sw_paths.append(path)
- # Independent scikit-rf correction of measured holdout; assumed natural
- # 50 ohm ONLY for numerical comparison, not characterized physical Zc.
- oracle_path=Path(tmp)/'independent-trl-numerical-oracle.s2p'
- with oracle_path.open('w') as stream:
-  stream.write('! Independent scikit-rf numerical reference; not physical characterization\n# Hz S RI R 50\n')
-  for hz,m in zip(th.f,expected):stream.write(' '.join([format(hz,'.17g'),*[format(x,'.17g') for z in m.T.flat for x in [z.real,z.imag]]])+'\n')
- np.testing.assert_array_equal(rf.Network(str(oracle_path)).s,expected)
- paths=[Path(tmp)/name for name in ['MPI_line_0200u.s2p','MPI_line_3500u.s2p','MPI_short.s2p','MPI_line_5250u.s2p']]+sw_paths+[oracle_path]
- ids=[hashlib.sha256(p.read_bytes()).hexdigest() for p in paths]
+ paths=[Path(tmp)/name for name in ['MPI_line_0200u.s2p','MPI_line_3500u.s2p','MPI_short.s2p','MPI_line_5250u.s2p']]+sw_paths
  with sync_playwright() as pw:
   browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
   page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
   page.goto(PAGE)
-  page.locator('#file').set_input_files([str(p) for p in paths])
-  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
-  panels(page)
-  page.locator('#trlReflectInput').select_option('paired-s2p');assert page.locator('#trlR2').is_disabled()
-  page.locator('#trlSwitchMode').select_option('measured');page.locator('#trlIsolationMode').select_option('explicit-zero-assumption')
-  for key,source in zip(['trlThru','trlLine','trlR1','trlDut','trlForward','trlReverse'],ids):page.locator('#'+key).select_option(source)
-  page.locator('#trlSolver').select_option('measured-qr');page.locator('#trlReflect').select_option('short');page.locator('#trlPlane').select_option('thru-midpoint')
-  for key,value in dict(trlThruM=.2,trlLineM=3.5,trlMin=vmin,trlMax=vmax,trlFitTolerance=.01,trlBandStartGHz=th.f[0]/1e9,trlBandStopGHz=th.f[-1]/1e9).items():page.locator('#'+key).fill(str(value))
-  page.locator('#trlAttest').check();page.locator('#trlRun').click()
-  page.wait_for_function("document.querySelector('#trlStatus').textContent.includes('selected /') && !document.querySelector('#bench').inert")
-  def download_button(selector):
-   link=page.locator('#downloadFallbackLink');before=link.get_attribute('href')
-   try:
-    with page.expect_download(timeout=10000) as ev:page.locator(selector).click()
-   except PlaywrightTimeout:
-    page.wait_for_function("(old)=>{const a=document.querySelector('#downloadFallbackLink');return a.href.startsWith('blob:')&&a.getAttribute('href')!==old&&!document.querySelector('#downloadFallback').hidden}",arg=before)
-    with page.expect_download(timeout=60000) as ev:link.click()
-   return Path(ev.value.path()).read_bytes()
-  diagnostics=download_button('#trlCsv');records=list(csv.DictReader(io.StringIO(diagnostics.decode('utf-8-sig'))));assert len(records)==len(th)
-  np.testing.assert_array_equal([float(r['frequency_Hz']) for r in records],th.f)
-  np.testing.assert_array_equal([int(r['index']) for r in records],np.flatnonzero(band))
-  browser_delta=[];browser_status_mismatch=0
-  for i,(r,q) in enumerate(zip(records,actual,strict=True)):
-   assert r['reflect_input']=='paired-s2p' and r['isolation']=='explicit-zero-assumption' and r['reflect1_source']==r['reflect2_source']==ids[2]
-   if r['status']!='ok' or q['status']!='ok':
-    browser_status_mismatch+=int((r['status']=='ok')!=(q['status']=='ok'));continue
-   matrix=np.array([complex(float(r[k+'_real']),float(r[k+'_imag'])) for k in ['S11','S12','S21','S22']]).reshape(2,2)
-   core=np.array([[complex(v['re'],v['im']) for v in row] for row in q['value']['calibrated']])
-   np.testing.assert_allclose(matrix,core,rtol=1e-8,atol=1e-10);browser_delta.append(float(np.max(abs(matrix-core))))
-  assert browser_status_mismatch==0
-  assert page.locator('#trlS2p').is_disabled()
-  page.locator('#trlNaturalZ').fill('50');page.locator('#trlTargetZ').fill('50')
-  page.locator('#trlReferenceEvidence').fill('TEST ONLY numerical natural reference label; not characterized Zc')
-  page.locator('#trlReferenceAttest').check()
-  page.locator('#trlVerifyReference').select_option(ids[6]);page.locator('#trlVerifyTolerance').fill('0.000001')
-  page.locator('#trlVerifyPlaneEvidence').fill('Numerical comparison at identical thru midpoint convention only')
-  verify_records=list(csv.DictReader(io.StringIO(download_button('#trlVerifyRun').decode('utf-8-sig'))))
-  assert len(verify_records)==len(th)
-  for i,(r,a) in enumerate(zip(verify_records,actual,strict=True)):
-   assert r['reference_source']==ids[6] and int(r['index'])==np.flatnonzero(band)[i]
-   if a['status']!='ok':assert r['status']=='invalid';continue
-   core=np.array([[complex(v['re'],v['im']) for v in row] for row in a['value']['calibrated']])
-   err=float(np.max(abs(core-expected[i])));np.testing.assert_allclose(float(r['max_abs_delta']),err,rtol=1e-8,atol=1e-10)
-   assert r['status']==('pass' if err<=1e-6 else 'fail')
-  single['browser_verification_numerical_only']=dict(points=len(verify_records),passed=sum(r['status']=='pass' for r in verify_records),failed=sum(r['status']=='fail' for r in verify_records),invalid=sum(r['status']=='invalid' for r in verify_records),scope='scikit-rf on physical held-out line; reference is numerical, not separately characterized physical DUT')
-  if all(r['status']=='ok' for r in records):
-   # Numerical renormalization-only assertion: assumed natural Z0 is
-   # explicitly NOT independent characterization of these measured lines.
-   page.locator('#trlNaturalZ').fill('50');page.locator('#trlTargetZ').fill('75')
-   page.locator('#trlReferenceEvidence').fill('TEST ONLY numerical transform; not physical line reference evidence')
-   page.locator('#trlReferenceAttest').check()
-   snp=download_button('#trlS2p');path=Path(tmp)/'selected-trl-research.s2p';path.write_bytes(snp)
-   converted=rf.Network(str(path));np.testing.assert_array_equal(converted.f,th.f)
-   core_s=np.array([[[complex(v['re'],v['im']) for v in row] for row in q['value']['calibrated']] for q in actual])
-   target=rf.Network(frequency=th.frequency,s=core_s,z0=50);target.renormalize(75)
-   np.testing.assert_allclose(converted.s,target.s,rtol=1e-8,atol=1e-10)
-  # Execute both mature Web-exported single-line jobs against the exact
-  # original raw measured files and switch terms. First the virtual midpoint
-  # TRL, then finite-line LRL at the line ends with explicit 50->75 transform.
-  from local_job_reference import run_local_job
-  page.locator('#trlThruM').fill('0');page.locator('#trlLineM').fill('3.3')
-  page.locator('#trlLocalEr').fill(str((299792458/1.5e8)**2));page.locator('#trlLocalReflectOffset').fill('0')
-  page.locator('#trlLocalPlane').fill('Equivalent virtual short-line midpoint; test-only impedance label')
-  page.locator('#trlNaturalZ').fill('50');page.locator('#trlTargetZ').fill('50')
-  page.locator('#trlReferenceEvidence').fill('TEST ONLY numerical natural reference label; not characterized Zc')
-  page.locator('#trlAttest').check();page.locator('#trlReferenceAttest').check()
-  trl_bytes=download_button('#trlLocalJob');job=json.loads(trl_bytes)
-  assert job['method']=='trl' and job['dut']['sha256']==ids[3]
-  trl,trl_report=run_local_job(tmp,'trl-browser-local',trl_bytes)
-  np.testing.assert_array_equal(trl_report['original_indices'],np.flatnonzero(band));np.testing.assert_allclose(trl.s,expected,rtol=1e-8,atol=1e-10)
-  # Explicit native TRL conditioning gate must survive Web manifest export.
-  margin=page.locator('#trlLocalPhaseMargin');assert margin.is_enabled()
-  assert 'minimum_line_phase_margin_deg' not in job
-  margin.fill('90');page.locator('#trlLocalJob').click()
-  assert '小於 90°' in page.locator('#trlStatus').text_content()
-  margin.fill('20')
-  gated_job=json.loads(download_button('#trlLocalJob'))
-  assert gated_job['minimum_line_phase_margin_deg']==20 and gated_job['method']=='trl'
-  manifest=Path(tmp)/'trl-web-phase-gate.json';manifest.write_text(json.dumps(gated_job),encoding='utf-8')
-  dest=Path(tmp)/'trl-web-phase-gate-out'
-  call=subprocess.run([sys.executable,str(ROOT/'tools/calibration_engine.py'),str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
-  report=json.loads((dest/'calibration.json').read_text(encoding='utf-8'))
-  expected_valid=np.asarray(trl_report['valid'])&np.asarray(trl_report['line_condition']['recommended_20deg_margin'])
-  np.testing.assert_array_equal(report['valid'],expected_valid)
-  assert bool(call.returncode==0)==bool(expected_valid.all())
-  assert (dest/'corrected.s2p').exists()==bool(expected_valid.all())
-  page.locator('#trlThruM').fill('.2');page.locator('#trlLineM').fill('3.5');page.locator('#trlPlane').select_option('thru-ends')
-  assert margin.is_disabled()
-
-  page.locator('#trlLocalEr').fill('5');page.locator('#trlLocalPlane').fill('Short-line ends; test-only impedance label')
-  page.locator('#trlTargetZ').fill('75')
-  page.locator('#trlAttest').check();page.locator('#trlReferenceAttest').check()
-  lrl_bytes=download_button('#trlLocalJob');assert json.loads(lrl_bytes)['method']=='lrl'
-  assert 'minimum_line_phase_margin_deg' not in json.loads(lrl_bytes)
-  lrl,lrl_report=run_local_job(tmp,'lrl-browser-local',lrl_bytes)
-  idx=np.flatnonzero(band)
-  lrl_oracle=NISTMultilineTRL(measured=[lines[0][idx],short[idx],lines[4][idx]],Grefls=[-1],l=[200e-6,3500e-6],er_est=5.,refl_offset=[0.],ref_plane=0,z0_line=50,z0_ref=75,switch_terms=(st[0][idx],st[1][idx]))
-  lrl_oracle.run();lrl_ref=lrl_oracle.apply_cal(lines[-1][idx]);np.testing.assert_allclose(lrl.s,lrl_ref.s,rtol=1e-8,atol=1e-10)
-  single['browser_local_jobs']=dict(trl_points=len(trl),trl_max_library_delta=float(np.max(abs(trl.s-expected))),lrl_points=len(lrl),lrl_max_library_delta=float(np.max(abs(lrl.s-lrl_ref.s))),lrl_target_ohms=75,scope='Measured held-out line, library numerical parity; no characterized absolute line Zc')
-  print(json.dumps(dict(dataset='browser to native TRL and LRL',**single['browser_local_jobs'])),flush=True)
-  page.locator('#trlBandStopGHz').fill(str(th.f[-1]/1e9-.001));assert page.locator('#trlCsv').is_disabled() and page.locator('#trlS2p').is_disabled()
+  bring(page,paths)
+  trl=Calibration(page,'單線 TRL')
+  trl.lines([('MPI_line_3500u.s2p',3.5)],('MPI_line_0200u.s2p',.2))
+  # The reflect was read at both ports into one file; its two readings go to the two ports.
+  trl.files(reflect=('MPI_short.s2p',)*2,dut='MPI_line_5250u.s2p')
+  trl.select('反射板種類','short');trl.switches('forward.s1p','reverse.s1p')
+  core=np.array([[[complex(v['re'],v['im']) for v in row] for row in q['value']['calibrated']] if q['status']=='ok' else np.full((2,2),np.nan) for q in actual])
+  def compare_page(expected):
+   """The page solves the whole file; the reference is on the selected band."""
+   path=Path(tmp)/'page-trl.s2p';path.write_bytes(trl.export());net=rf.Network(str(path))
+   solved=np.isin(th.f,net.f);np.testing.assert_array_equal(solved,[q['status']=='ok' for q in actual])
+   got=net.s[np.searchsorted(net.f,th.f[solved])]
+   np.testing.assert_allclose(got,expected[solved],rtol=1e-8,atol=1e-10);return float(np.max(abs(got-expected[solved]))),int(solved.sum())
+  trl.run();browser_delta,accepted=compare_page(core)
+  # Numerical renormalization only: the assumed 75 ohm is explicitly NOT a characterization of these lines.
+  trl=Calibration(page,'單線 TRL');trl.fill('線的阻抗',75);trl.run()
+  target=rf.Network(frequency=th.frequency,s=core,z0=75);target.renormalize(50);compare_page(target.s)
   assert not errors,errors;browser.close()
- single['browser']=dict(selected_points=len(records),accepted=len(browser_delta),max_core_difference=max(browser_delta,default=None),status_mismatches=browser_status_mismatch,raw_paired_reflect=True,original_source_sha256=ids[:4],derived_switch_sha256=ids[4:6],stale_result_invalidated=True,conditional_s2p_exercised=all(r['status']=='ok' for r in records))
+ # Both mature single-line jobs against the exact original raw measured files and switch terms: first the
+ # virtual midpoint TRL, then finite-line LRL at the line ends with an explicit 50->75 transform.
+ from local_job_reference import run_local_job,source
+ label='TEST ONLY numerical natural reference label; not characterized Zc'
+ trl_job=dict(method='trl',dut=source(paths[3]),lines=[source(paths[0]),source(paths[1])],lengths_m=[0,.0033],reflect_input='paired-s2p',reflect=source(paths[2]),
+  reflect_sign=-1,reflect_offset_m=0,er_est=(299792458/1.5e8)**2,reference_plane_evidence='Equivalent virtual short-line midpoint; test-only impedance label',
+  natural_reference=dict(ohms=50,target_ohms=50,evidence=label),isolation=dict(state='explicit-zero'),
+  switch_terms=dict(state='measured',forward=source(sw_paths[0]),reverse=source(sw_paths[1])),band_hz=[float(th.f[0]),float(th.f[-1])])
+ trl,trl_report=run_local_job(tmp,'trl-local',json.dumps(trl_job).encode())
+ np.testing.assert_array_equal(trl_report['original_indices'],np.flatnonzero(band));np.testing.assert_allclose(trl.s,expected,rtol=1e-8,atol=1e-10)
+ # Explicit native TRL conditioning gate.
+ manifest=Path(tmp)/'trl-phase-gate.json';manifest.write_text(json.dumps(dict(trl_job,minimum_line_phase_margin_deg=20)),encoding='utf-8')
+ dest=Path(tmp)/'trl-phase-gate-out'
+ call=subprocess.run([sys.executable,str(ROOT/'tools/calibration_engine.py'),str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
+ report=json.loads((dest/'calibration.json').read_text(encoding='utf-8'))
+ expected_valid=np.asarray(trl_report['valid'])&np.asarray(trl_report['line_condition']['recommended_20deg_margin'])
+ np.testing.assert_array_equal(report['valid'],expected_valid)
+ assert bool(call.returncode==0)==bool(expected_valid.all())
+ assert (dest/'corrected.s2p').exists()==bool(expected_valid.all())
+ lrl_job=dict(trl_job,method='lrl',lengths_m=[.0002,.0035],er_est=5,reference_plane_evidence='Short-line ends; test-only impedance label',
+  natural_reference=dict(ohms=50,target_ohms=75,evidence=label))
+ lrl,lrl_report=run_local_job(tmp,'lrl-local',json.dumps(lrl_job).encode())
+ idx=np.flatnonzero(band)
+ lrl_oracle=NISTMultilineTRL(measured=[lines[0][idx],short[idx],lines[4][idx]],Grefls=[-1],l=[200e-6,3500e-6],er_est=5.,refl_offset=[0.],ref_plane=0,z0_line=50,z0_ref=75,switch_terms=(st[0][idx],st[1][idx]))
+ lrl_oracle.run();lrl_ref=lrl_oracle.apply_cal(lines[-1][idx]);np.testing.assert_allclose(lrl.s,lrl_ref.s,rtol=1e-8,atol=1e-10)
+ single['local_jobs']=dict(trl_points=len(trl),trl_max_library_delta=float(np.max(abs(trl.s-expected))),lrl_points=len(lrl),lrl_max_library_delta=float(np.max(abs(lrl.s-lrl_ref.s))),lrl_target_ohms=75,scope='Measured held-out line, library numerical parity; no characterized absolute line Zc')
+ print(json.dumps(dict(dataset='native TRL and LRL jobs',**single['local_jobs'])),flush=True)
+ single['browser']=dict(selected_points=len(th),accepted=accepted,max_core_difference=browser_delta,source_sha256=[hashlib.sha256(p.read_bytes()).hexdigest() for p in paths],scope='Original paired raw reflect and lines in the calibration page; numerical parity on the selected band')
  (out/'tug-single-trl-priority-band.json').write_text(json.dumps(single,indent=2,allow_nan=False))
  print(json.dumps(dict(dataset='TU Graz MPI measured single-line TRL browser',**single['browser'])),flush=True)

@@ -2,7 +2,6 @@
 const fs=require('node:fs'),path=require('node:path');
 const {parseTouchstone}=require('../../build/packages/parsers/touchstone');
 const {writeTouchstone}=require('../../build/packages/project/touchstone-writer');
-const {pairReflectStandards,terminatedReflection}=require('../../build/packages/calibration/pcb-standards');
 const {fitReflectionKit,fitThruKit}=require('../../build/packages/calibration/kit-fit');
 const {ownParsed}=require('../../build/packages/model/parsed-ownership');
 const {resolveCurves}=require('../../build/packages/app/resolve-plot');
@@ -18,9 +17,6 @@ for(const [role,file] of Object.entries(files)){
  fs.writeFileSync(path.join(out,role+'-curve.json'),JSON.stringify(a[0].points));
  results[role]={points:n.freqHz.length,parseMs,projectionRepeatReused:true};
 }
-fs.writeFileSync(path.join(out,'pair.s2p'),writeTouchstone(pairReflectStandards(nets.open1,nets.open2)));
-for(const role of ['short','load'])fs.writeFileSync(path.join(out,'pair-'+role+'.s2p'),writeTouchstone(pairReflectStandards(nets[role],nets[role+'2'])));
-for(const p of [1,2])fs.writeFileSync(path.join(out,'terminated-p'+p+'.s1p'),writeTouchstone(terminatedReflection(nets.thru,p,{re:.3,im:-.2})));
 for(const [role,kind] of [['open1','open'],['short','short'],['load','load'],['thru','thru']]){
  const n=nets[role],offset=offsets[role],min=1e8,max=6e9,tolerance=.01,t=performance.now();
  const q=kind==='thru'?fitThruKit(n,offset,min,max,tolerance):fitReflectionKit(n,kind,offset,3,min,max,tolerance);

@@ -1,5 +1,5 @@
 import {componentModel,type ComponentModel,type Mount} from '../../../../packages/rf-tools/component-model';
-import {act,choice,el} from '../dom';
+import {act,choice,el,refill} from '../dom';
 import {frac,steps,v} from '../cal/formulas';
 import {shortName} from '../files';
 import {BLUE,ghz,ORANGE,plain,show,ToolFrame,type NetFile} from './frame';
@@ -9,17 +9,17 @@ export class ComponentTool extends ToolFrame{
  private mount:Mount='series';private view:'x'|'q'='x';
  private readonly why=(f:NetFile)=>f.net.ports<=2?undefined:'需要一埠或二埠檔';
  protected render(){
-  const f=this.file(this.why);if(!f){this.form.replaceChildren();this.empty('先匯入電感或電容的量測檔','S1P 或 S2P 都可以');return}
+  const f=this.file(this.why);if(!f){refill(this.form);this.empty('先匯入電感或電容的量測檔','S1P 或 S2P 都可以');return}
   const mount:Mount=f.net.ports===1?'one':this.mount==='one'?'series':this.mount;
   const options=f.net.ports===1?el('div','b-opt',el('span','','接法'),el('span','',MOUNT.one)):el('div','b-opt',el('span','','接法'),choice('接法',[['series',MOUNT.series],['shunt',MOUNT.shunt],['one','只用 S11，另一端接地']] as const,this.mount,m=>{this.mount=m;this.render()}));
   const use=f.net.ports===2&&this.mount==='one'?'one':mount;
-  let m:ComponentModel;try{m=componentModel(f.net,use)}catch(e){this.form.replaceChildren(this.fileRow(this.why,f),options);this.title('解不出元件數值',plain(e,'請換一個檔案或接法'));this.draw([]);return}
+  let m:ComponentModel;try{m=componentModel(f.net,use)}catch(e){refill(this.form,this.fileRow(this.why,f),options);this.title('解不出元件數值',plain(e,'請換一個檔案或接法'));this.draw([]);return}
   const coil=m.kind==='inductor',main=coil?show(m.value*1e9)+' nH':show(m.value*1e12)+' pF',best=m.rows.reduce((a,b)=>b.q>a.q&&b.f<(m.resonanceHz??Infinity)*.9?b:a,{...m.rows[0],q:0}),poor=m.error>.1;
   const res=m.resonanceHz?`自振 ${ghz(m.resonanceHz)}${m.measured?'':'（推算）'}`:'看不到自振';
   this.title(`${coil?'電感':'電容'} ${main}`,poor?`模型和量測差 ${show(m.error*100,2)}%，請確認接法，或這個元件不只是一個${coil?'電感':'電容'}`:`${res}，模型和量測差 ${show(m.error*100,2)}%`,act('輸出數值',()=>this.csv(shortName(f.source)+'_元件模型.csv',[['頻率 (GHz)','量測 R','量測 X','模型 R','模型 X','Q'],...m.rows.map(r=>[r.f/1e9,r.z.re,r.z.im,r.model.re,r.model.im,r.q])]),'b-primary'));
   const kinds=el('div','b-seg',...([['x','電抗'],['q','Q 值']] as const).map(([k,t])=>{const b=act(t,()=>{this.view=k;this.render()},'b-seg-item');b.setAttribute('aria-pressed',String(k===this.view));return b}));
   const w=v('ω'),explain=coil?steps([['共振點以下，畫成直線',frac([w],[v('X')]),' = ',frac(['1'],[v('L')]),' − ',v('ω','','2'),v('C')],['截距得到 L，斜率得到 C',v('f','自振'),' = ',frac(['1'],['2π√',v('LC')])]]):steps([['共振點以下，畫成直線',v('ωX'),' = ',v('ω','','2'),v('L'),' − ',frac(['1'],[v('C')])],['截距得到 C，斜率得到 L',v('f','自振'),' = ',frac(['1'],['2π√',v('LC')])]]);
-  this.form.replaceChildren(this.fileRow(this.why,f),options,el('p','b-opt-head','等效電路'),this.row(coil?'電感 L':'電容 C',coil?show(m.value*1e9):show(m.value*1e12),coil?'nH':'pF'),this.row(coil?'並聯電容':'串聯電感',coil?show(m.parasitic*1e15,3):show(m.parasitic*1e12,3),coil?'fF':'pH'),this.row('串聯電阻',show(m.ohms,3),'Ω'),this.row('自振頻率',m.resonanceHz?show(m.resonanceHz/1e9):'',m.resonanceHz?'GHz'+(m.measured?'':' 推算'):''),this.row('最高 Q',show(best.q,3),best.q?'在 '+ghz(best.f):''),explain,kinds);
+  refill(this.form,this.fileRow(this.why,f),options,el('p','b-opt-head','等效電路'),this.row(coil?'電感 L':'電容 C',coil?show(m.value*1e9):show(m.value*1e12),coil?'nH':'pF'),this.row(coil?'並聯電容':'串聯電感',coil?show(m.parasitic*1e15,3):show(m.parasitic*1e12,3),coil?'fF':'pH'),this.row('串聯電阻',show(m.ohms,3),'Ω'),this.row('自振頻率',m.resonanceHz?show(m.resonanceHz/1e9):'',m.resonanceHz?'GHz'+(m.measured?'':' 推算'):''),this.row('最高 Q',show(best.q,3),best.q?'在 '+ghz(best.f):''),explain,kinds);
   const axis={axis:'left' as const,xLabel:'頻率 (GHz)'};
   // Near resonance the reactance runs off to infinity; the scale follows the useful part.
   const top=Math.max(...m.rows.filter(r=>r.f<=m.fitTo).map(r=>Math.abs(r.z.im)))*1.5,clip=(y:number)=>Math.abs(y)>top*4?NaN:y;

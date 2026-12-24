@@ -4,7 +4,7 @@ No DUT used in RF Studio or reference solve. Diagnostic only: no uncertainty
 qualification, no implicit 50-ohm renormalization or measured isolation claim."""
 import json,subprocess
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
-from product import PAGE, panels
+from product import PAGE, Calibration, bring
 from pathlib import Path
 import numpy as np
 from skrf.calibration import NISTMultilineTRL,unterminate
@@ -56,7 +56,12 @@ def compare_joint(lines,reflect,dut,absolute_lengths,reflect_offset,switch_terms
             if abs(s[1,0])>0 and abs(expected[i,1,0])>0:
                 e=float(20*np.log10(abs(s[1,0])/abs(expected[i,1,0])));db.append(abs(e));row['s21_delta_db']=e
         rows.append(row)
-    browser=browser_measured_sweep(lc,rc,dc,absolute_lengths,reflect_offset,velocity,wave) if browser_check else None
+    browser=None
+    if browser_check:
+        # What the page assumes: the reflect at the middle of the thru, and a speed within 12 % of the one entered.
+        er=float(np.real(er_est));v=299792458/np.sqrt(er)
+        page_wave=run([dict(q,dutCorrection='wave',reflectOffsetM=absolute_lengths[0]/2,phaseVelocityMin=v*(1-.12),phaseVelocityMax=v*(1+.12)) for q in cases])
+        browser=browser_measured_sweep(lc,rc,dc,absolute_lengths,er,page_wave)
     if browser:print(json.dumps(dict(dataset='measured MPI multiline Web sweep',**browser)),flush=True)
     return dict(browser_sweep=browser,method=method,published_tug=tug_meta,published_tug_error=oracle_error,wave_chain_failure_hz=wave_failures,tug_max_complex_s_error=max(tug_errors,default=None),tug_median_complex_s_error=float(np.median(tug_errors)) if tug_errors else None,tug_max_gamma_error_per_m=max(tug_gamma_errors,default=None),tug_vs_nist_max_complex_s_error=max(tug_nist_errors,default=None),wave_chain_compared=len(wave_errors),wave_chain_max_error=max(wave_errors,default=None),scope='research common eigenspace; external physical holdout; natural line impedance; zero isolation assumption; not formal qualification',
                 absolute_lengths_m=list(absolute_lengths),reflect_offset_m=reflect_offset,
@@ -65,11 +70,12 @@ def compare_joint(lines,reflect,dut,absolute_lengths,reflect_offset,switch_terms
                 max_gamma_error_per_m=max(gamma,default=None),median_gamma_error_per_m=float(np.median(gamma)) if gamma else None,
                 max_s21_delta_db=max(db,default=None),median_s21_delta_db=float(np.median(db)) if db else None,rows=rows)
 
-def browser_measured_sweep(lines,reflect,dut,lengths,offset,velocity,wave):
+def browser_measured_sweep(lines,reflect,dut,lengths,er,wave):
     """Browser input uses actual switch-resolved observations, not synthetic S.
     Reflect files are the actual driven diagonal entries after switch correction.
     SHA identifies derived representations of pinned external observations."""
-    import csv,hashlib,io,os,tempfile
+    import hashlib,os,tempfile
+    import skrf as rf
     from playwright.sync_api import sync_playwright
     with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         files=[];ids={}
@@ -85,61 +91,25 @@ def browser_measured_sweep(lines,reflect,dut,lengths,offset,velocity,wave):
         browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
         page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto(PAGE)
-        page.locator('#file').set_input_files(files)
-        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
-        panels(page)
-        # Since #127 the multiline tool opens in guided mode with step tabs; drive the full form at its role step.
-        panels(page,3)
-        full=page.get_by_label('Multiline TRL research').locator('.cal-switch')
-        if full.is_visible() and full.get_attribute('aria-pressed')!='true':full.click()
-        page.locator('[aria-label="多線 TRL 操作步驟"] button').nth(1).click()
-        page.locator('#mtrlCount').fill(str(len(lines)))
-        for i,l in enumerate(lengths):
-            page.locator('#mtrlSource'+str(i)).select_option(ids['line'+str(i)])
-            page.locator('#mtrlLength'+str(i)).fill(str(l*1000))
-        for control,role in [('mtrlR1','reflect1'),('mtrlR2','reflect2'),('mtrlDut','dut')]:page.locator('#'+control).select_option(ids[role])
-        for control,v in [('mtrlOffset',offset*1000),('mtrlMin',velocity[0]),('mtrlMax',velocity[1])]:page.locator('#'+control).fill(str(v))
-        # dd159c0 made these conditions explicit; these are the values the sweep always used.
-        for control,v in [('mtrlReflect','short'),('mtrlPlane','thru-ends'),('mtrlSwitch','resolved')]:page.locator('#'+control).select_option(v)
-        page.locator('#mtrlIso').select_option('explicit-zero-assumption')
-        assert page.locator('#mtrlRun').is_disabled()
-        page.locator('#mtrlAttest').check();page.locator('#mtrlRun').click()
-        page.wait_for_function("(n)=>document.querySelector('#mtrlStatus').textContent.startsWith(n+' points |') && !document.querySelector('#bench').inert",arg=len(dut),timeout=120000)
-        with page.expect_download(timeout=60000) as event:page.locator('#mtrlCsv').click()
-        records=list(csv.DictReader(io.StringIO(Path(event.value.path()).read_bytes().decode('utf-8-sig'))))
-        assert len(records)==len(wave)==len(dut)
-        compared=0;refused=0;maximum=0.
-        for i,(r,q) in enumerate(zip(records,wave)):
-            assert int(r['index'])==i and float(r['frequency_Hz'])==dut.f[i]
-            p=json.loads(r['provenance']);assert p['reference']=='natural-line-reference-uncharacterized' and p['qualification']=='UNQUALIFIED' and p['dut']==ids['dut']
-            if q['status']!='estimated':
-                assert r['status']=='invalid';refused+=1;continue
-            assert r['status']=='ok'
-            actual=np.array([complex(float(r[k+'_real']),float(r[k+'_imag'])) for k in ('S11','S12','S21','S22')]).reshape(2,2)
-            expected=np.array([[complex(v['re'],v['im']) for v in row] for row in q['calibrated']])
-            np.testing.assert_allclose(actual,expected,rtol=1e-8,atol=1e-10)
-            maximum=max(maximum,float(np.max(abs(actual-expected))));compared+=1
-        assert compared>0 and page.locator('#mtrlPlot svg').count()==1
-        # Numerical exercise only: 50-ohm natural reference is NOT established
-        # for this DUT; this checks conditional export, not physical accuracy.
-        assert page.locator('#mtrlS2p').is_disabled()
-        page.locator('[aria-label="多線 TRL 操作步驟"] button').nth(1).click()  # reference conditions live on the role step
-        page.locator('#mtrlNaturalZ').fill('50');page.locator('#mtrlTargetZ').fill('75')
-        page.locator('#mtrlReferenceEvidence').fill('Numerical test assumption only; not physical line reference')
-        assert page.locator('#mtrlS2p').is_disabled()
-        page.locator('#mtrlReferenceAttest').check()
-        assert not page.locator('#mtrlS2p').is_disabled()
-        with page.expect_download(timeout=60000) as event:page.locator('#mtrlS2p').click()
-        exported=Path(tmp)/'renormalized.s2p';exported.write_bytes(Path(event.value.path()).read_bytes())
-        import skrf as rf
-        net=rf.Network(str(exported));assert np.all(net.z0==75) and np.array_equal(net.f,dut.f)
-        natural=np.array([[[complex(v['re'],v['im']) for v in row] for row in q['calibrated']] for q in wave])
-        expected_75=rf.network.renormalize_s(natural,50,75)
-        np.testing.assert_allclose(net.s,expected_75,rtol=1e-8,atol=1e-10)
-        renorm_error=float(np.max(abs(net.s-expected_75)))
-        assert 'UNQUALIFIED' in exported.read_text() and 'Numerical test assumption only' in exported.read_text()
-        page.locator('#mtrlTargetZ').fill('100');assert page.locator('#mtrlS2p').is_disabled()
-        page.locator('#mtrlOffset').fill(str(offset*1000+0.01))
-        assert not page.locator('#mtrlAttest').is_checked() and page.locator('#mtrlRun').is_disabled() and page.locator('#mtrlCsv').is_disabled() and page.locator('#mtrlPlot svg').count()==0
+        bring(page,files)
+        cal=Calibration(page,'多線 TRL')
+        cal.lines([(f'line{i}.s2p',l*1000) for i,l in enumerate(lengths) if i],('line0.s2p',lengths[0]*1000))
+        cal.files(reflect=('reflect1.s1p','reflect2.s1p'),dut='dut.s2p')
+        cal.select('反射板種類','short');cal.select('參考面','thru-ends');cal.fill('等效介電常數',er)
+        def result(name):
+            """Corrected file of the page and the frequencies the reference solved as well."""
+            path=Path(tmp)/name;path.write_bytes(cal.export());net=rf.Network(str(path));assert np.all(net.z0==50)
+            at=np.searchsorted(dut.f,net.f);np.testing.assert_array_equal(dut.f[at],net.f)
+            both=[k for k,i in enumerate(at) if wave[i]['status']=='estimated']
+            return net.s[both],np.array([[[complex(v['re'],v['im']) for v in row] for row in wave[at[k]]['calibrated']] for k in both]),len(net)
+        cal.run();actual,expected,solved=result('natural.s2p');compared=len(actual);assert compared>0
+        assert solved>=sum(q['status']=='estimated' for q in wave)
+        np.testing.assert_allclose(actual,expected,rtol=1e-8,atol=1e-10)
+        maximum=float(np.max(abs(actual-expected)))
+        # A line impedance other than that of the files: a numerical exercise, the lines were not characterized.
+        cal=Calibration(page,'多線 TRL');cal.fill('線的阻抗',75);cal.run()
+        actual,natural,_=result('line-75.s2p');expected_50=rf.network.renormalize_s(natural,75,50)
+        np.testing.assert_allclose(actual,expected_50,rtol=1e-8,atol=1e-10)
+        renorm_error=float(np.max(abs(actual-expected_50)))
         assert not errors,errors;browser.close()
-    return dict(points=len(dut),compared=compared,refused=refused,max_core_difference=maximum,conditional_renormalization_max_error=renorm_error,conditional_reference_not_physically_established=True,stale_attestation_invalidated=True,derived_input_sha256=ids)
+    return dict(points=len(dut),compared=compared,refused=len(dut)-solved,max_core_difference=maximum,conditional_renormalization_max_error=renorm_error,conditional_reference_not_physically_established=True,derived_input_sha256=ids)

@@ -3,7 +3,7 @@ import {parseDrawing} from '../../../../packages/rf-visio/editor';
 import {newShape} from '../../../../packages/rf-visio/join';
 import {addShape} from '../../../../packages/rf-visio/drawing';
 import {closeContextMenu,openContextMenu,type MenuItem} from '../menu';
-import {act,el,entry,iconAct} from '../dom';
+import {act,el,entry,iconAct,refill} from '../dom';
 import type {BenchHost} from '../host';
 import {closePopover} from '../popover';
 import {DiagramCanvas,type Mode} from './canvas';
@@ -64,7 +64,7 @@ export class DiagramPage{
    const b=act(p.name,()=>s.open(p.id),'b-tab');b.setAttribute('aria-pressed',String(p.id===s.active));b.ondblclick=()=>this.rename(p.id);
    b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();openContextMenu([{label:'重新命名',run:()=>this.rename(p.id)},{label:'複製這一頁',run:()=>s.addPage(p.drawing,(p.name+' 複本').slice(0,100))},{label:'往左移',disabled:!i,run:()=>s.movePage(p.id,-1)},{label:'往右移',disabled:i===s.pages.length-1,run:()=>s.movePage(p.id,1)},'-',{label:'刪除這一頁',disabled:s.pages.length<2,run:()=>s.removePage(p.id)}],e.clientX,e.clientY,p.name)};return b;
   });
-  this.tabs.replaceChildren(...list,iconAct('plus','新增頁面',()=>s.addPage()));
+  refill(this.tabs,...list,iconAct('plus','新增頁面',()=>s.addPage()));
  }
  private rename(id:string){this.naming=id;this.renderTabs()}
  // ---- right-click

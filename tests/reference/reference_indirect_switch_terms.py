@@ -6,8 +6,6 @@ comparison shares the same line standards and is not absolute S-parameter truth.
 import hashlib,json,tempfile,sys
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
 from public_data import urlopen
-import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
-from product import PAGE, panels
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -221,63 +219,6 @@ def run(folder):
         try:solve(dict(job,switch_terms={"state":"indirect-reciprocal","estimation":bad}),folder)
         except ValueError:pass
         else:raise AssertionError("Invalid indirect switch acquisition accepted")
-    # Browser uses the same pinned physical observations and explicit
-    # native-only switch state, without importing a manufactured switch S1P.
-    from playwright.sync_api import sync_playwright,TimeoutError as PlaywrightTimeout
-    import os
-    with sync_playwright() as pw:
-        browser=pw.chromium.launch(executable_path=os.environ.get("RF_CHROMIUM","/usr/bin/chromium"),args=["--no-sandbox"])
-        page=browser.new_page(accept_downloads=True)
-        page.goto(PAGE)
-        page.locator("#file").set_input_files([str(folder/k) for k in FILES])
-        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
-        panels(page)
-        steps=page.locator('[aria-label="多線 TRL 操作步驟"] button')
-        steps.nth(1).click()
-        page.locator("#mtrlCount").fill("5")
-        for i,k in enumerate(names):
-            page.locator("#mtrlSource"+str(i)).select_option(sources[k]["sha256"])
-            page.locator("#mtrlLength"+str(i)).fill(str(job["lengths_m"][i]*1000))
-        page.locator("#mtrlLocalReflectFormat").select_option("paired-s2p")
-        page.locator("#mtrlLocalPairedReflect").select_option(sources["short_0_0mm.s2p"]["sha256"])
-        page.locator("#mtrlDut").select_option(sources["step_line.s2p"]["sha256"])
-        page.locator("#mtrlSwitch").select_option("indirect-reciprocal")
-        page.locator("#mtrlIso").select_option("explicit-zero-assumption")
-        page.locator("#mtrlPlane").select_option("thru-ends")
-        page.locator("#mtrlReflect").select_option("short")
-        page.locator("#mtrlLocalMethod").select_option("tug-mtrl")
-        for i,k in enumerate(devices):page.locator("#mtrlIndirectDevice"+str(i)).select_option(sources[k]["sha256"])
-        for key,value in {
-            "mtrlIndirectReciprocity":cfg["reciprocity_evidence"],
-            "mtrlIndirectAcquisition":cfg["acquisition_evidence"],
-            "mtrlIndirectMinTransmission":str(cfg["minimum_transmission"]),
-            "mtrlIndirectMinRcond":str(cfg["minimum_rank3_rcond"]),
-            "mtrlLocalEr":"3.5","mtrlLocalReflectOffset":"0",
-            "mtrlLocalPlane":job["reference_plane_evidence"],
-            "mtrlNaturalZ":"1","mtrlTargetZ":"1",
-            "mtrlReferenceEvidence":job["natural_reference"]["evidence"]}.items():
-            page.locator("#"+key).fill(value)
-        page.locator("#mtrlAttest").check()
-        page.locator("#mtrlReferenceAttest").check()
-        assert page.locator("#mtrlRun").is_disabled()
-        link=page.locator("#downloadFallbackLink");before=link.get_attribute("href")
-        try:
-            with page.expect_download(timeout=10000) as ev:page.locator("#mtrlLocalJob").click()
-        except PlaywrightTimeout:
-            page.wait_for_function("(old)=>{const a=document.querySelector('#downloadFallbackLink');return a.href.startsWith('blob:')&&a.getAttribute('href')!==old&&!document.querySelector('#downloadFallback').hidden}",arg=before)
-            with page.expect_download(timeout=60000) as ev:link.click()
-        web_job=json.loads(Path(ev.value.path()).read_bytes())
-        assert web_job==job
-        web_output,web_report=solve(web_job,folder)
-        np.testing.assert_array_equal(web_output.s,output.s)
-        assert web_report["indirect_switch_estimation"]==report
-        steps.nth(1).click()
-        page.locator("#mtrlIndirectDevice0").select_option(sources["step_line.s2p"]["sha256"])
-        assert not page.locator("#mtrlAttest").is_checked()
-        page.locator("#mtrlAttest").check();page.locator("#mtrlReferenceAttest").check()
-        page.locator("#mtrlLocalJob").click()
-        assert "DUT must be excluded" in page.locator("#mtrlReferenceStatus").text_content()
-        browser.close()
     integrated_delta=float(np.max(abs(output.s-indirect)))
     def matrix_stats(delta):
         return dict(element_max=abs(delta).max(axis=0).tolist(),
@@ -287,7 +228,7 @@ def run(folder):
         reciprocal_designs=design_results,overdetermined_nullspace_stress_passed=over_gated["valid_points"],
         direct_verification_loose=check["passed_points"],direct_verification_strict=strict["passed_points"],
         minimum_rank3_rcond=float(min(r["rank3_rcond"] for r in report["rows"])),
-        integrated_mtrl_max_delta=integrated_delta,launcher_roundtrip_exact=True,web_manifest_exact=True,web_solver_exact=True,web_dut_reuse_refused=True,
+        integrated_mtrl_max_delta=integrated_delta,launcher_roundtrip_exact=True,
         gated_valid_points=gate["valid_points"],indirect_mtrl_vs_direct_switch=matrix_stats(indirect-truth),
         zero_mtrl_vs_direct_switch=matrix_stats(zero-truth),physical_qualification=False,
         scope="Direct receiver switch-term comparison; natural-line mTRL cross-method DUT only; no independent absolute DUT truth",

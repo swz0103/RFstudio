@@ -11,8 +11,8 @@ import run_regression as runner
 
 class RunnerTests(unittest.TestCase):
     def test_inventory(self):
-        self.assertEqual([len(runner.plan(g)) for g in ('pages', 'files', 'panels')], [7, 3, 4])
-        self.assertEqual(len(set(runner.plan('all'))), 14)
+        self.assertEqual([len(runner.plan(g)) for g in ('pages', 'files')], [8, 3])
+        self.assertEqual(len(set(runner.plan('all'))), 11)
         # Every suite in the folder is registered, and every registered suite exists.
         helpers = {'product.cjs'}
         self.assertEqual({p.name for p in runner.HERE.glob('*.cjs')} - helpers, {name for name, _ in runner.plan('all')})
@@ -32,7 +32,7 @@ class RunnerTests(unittest.TestCase):
 
     def test_pass_requires_all_selected_to_pass(self):
         with patch.object(runner, 'run_suite', return_value=('PASS', '', '')), contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(runner.main(['--group', 'panels']), 0)
+            self.assertEqual(runner.main(['--group', 'pages']), 0)
 
     def test_missing_node_blocks_suite(self):
         with tempfile.TemporaryDirectory() as tmp:

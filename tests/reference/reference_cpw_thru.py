@@ -5,7 +5,8 @@ import json,hashlib,urllib.parse,subprocess,tempfile,os,csv,io,time
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
 from public_data import urlopen
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
-from product import PAGE, panels
+from kit_page import check
+from product import PAGE, bring
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -33,31 +34,9 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         np.testing.assert_allclose(actual,independent.s,rtol=1e-8,atol=1e-10)
         residual=float(np.max(np.abs(independent.s-n.s[mask])));assert abs(residual-q['maxError'])<1e-8 and q['accepted']==(q['maxError']<=.01)
         page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-        page.goto(PAGE);page.locator('#file').set_input_files(str(path))
-        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
-        panels(page);page.locator('#kitKind').select_option('thru');page.locator('#kitSource').select_option(hashlib.sha256(data).hexdigest())
-        for key,val in [('kitDelay',delay),('kitLoss',.5),('kitZ0',50),('kitMin',.1),('kitMax',6),('kitLimit',.01)]:page.locator('#'+key).fill(str(val))
-        page.locator('#kitKnown').check();start=time.perf_counter();page.locator('#kitFit').click()
-        page.wait_for_function("!document.querySelector('#kitComparison').disabled && !document.querySelector('#bench').inert")
-        elapsed=(time.perf_counter()-start)*1000
-        with page.expect_download(timeout=60000) as info:page.locator('#kitComparison').click()
-        rows=list(csv.DictReader(io.StringIO(Path(info.value.path()).read_text(encoding='utf-8-sig'))));assert len(rows)==len(f)*4
-        observed=np.array([complex(float(x['observed_real']),float(x['observed_imag'])) for x in rows]).reshape(-1,2,2)
-        modeled=np.array([complex(float(x['modeled_real']),float(x['modeled_imag'])) for x in rows]).reshape(-1,2,2)
-        np.testing.assert_array_equal(observed,n.s[mask]);berr=float(np.max(np.abs(observed-modeled)))
-        assert abs(berr-residual)<1e-6
-        # The candidate is available for engineering judgment even above the tolerance.
-        # Acceptance and independent reference checks above are unchanged.
-        assert page.locator('#kitModelExport').is_enabled()
-        with page.expect_download(timeout=60000) as info:page.locator('#kitModelExport').click()
-        candidate=Path(info.value.path()).read_text()
-        assert candidate.startswith('! Candidate Cal Kit model; not measured data: ')
-        meta=json.loads(candidate.splitlines()[0].split('data: ',1)[1])
-        assert meta['withinTolerance']==q['accepted'] and not meta['manual']
-        assert abs(meta['maxError']-residual)<1e-6
-        exported=tmp/('candidate-'+name);exported.write_text(candidate)
-        np.testing.assert_allclose(rf.Network(str(exported)).s,independent.s,rtol=1e-8,atol=1e-10)
-        report[name]={'sha256':hashlib.sha256(data).hexdigest(),'git_blob':sha,'original_points':len(n),'fit_points':len(f),'initial_delay_ps':delay,'reference_z0':50,'offset':o,'max_error':residual,'rms_error':q['rmsError'],'accepted':q['accepted'],'independent_model_max_error':float(np.max(np.abs(actual-independent.s))),'browser_max_error':berr,'browser_fit_ms':elapsed}
+        page.goto(PAGE);bring(page,path)
+        start=time.perf_counter();own=check(page,path,'thru',.1,6);elapsed=(time.perf_counter()-start)*1000
+        report[name]={'sha256':hashlib.sha256(data).hexdigest(),'git_blob':sha,'original_points':len(n),'fit_points':len(f),'initial_delay_ps':delay,'reference_z0':50,'offset':o,'max_error':residual,'rms_error':q['rmsError'],'accepted':q['accepted'],'independent_model_max_error':float(np.max(np.abs(actual-independent.s))),'browser_max_error':own['maxError'],'browser_accepted':own['accepted'],'browser_fit_ms':elapsed}
         assert not errors,errors;page.close()
     browser.close()
     out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True)

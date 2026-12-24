@@ -4,11 +4,12 @@ Raw directional measurements, no switch untermination before conventional
 Thru repeat holdout is repeatability, not independent hardware.
 All known standards use exact common frequencies, never implicit interpolation.
 """
-import csv,hashlib,io,json,subprocess,tempfile,urllib.parse,zipfile
+import hashlib,io,json,subprocess,tempfile,urllib.parse,zipfile
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
 from public_data import urlopen
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
-from product import PAGE, original as original_file, panels
+from product import PAGE, Calibration, bring
+from kit_page import use
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -61,154 +62,62 @@ with tempfile.TemporaryDirectory() as tmp:
  terms=[wave_fit_thru(kt[i],train[i],dict(forward=mobius_solve(known[i],meas[i,:,0]),reverse=mobius_solve(known[i],meas[i,:,1])),dict(forward=0j,reverse=0j)) for i in range(len(common))]
  from playwright.sync_api import sync_playwright
  paths=[];ids={}
- def write_source(role,values,oracle=False):
+ def write_source(role,values):
   values=np.asarray(values);p=values.shape[1];assert values.shape==(len(common),p,p)
   path=Path(tmp)/(role+'.s'+str(p)+'p')
   with path.open('w') as stream:
-   stream.write(('! Independent wave numerical oracle derived from external raw acquisitions; NOT measured data\n' if oracle else '! Exact-grid subset of pinned external measured/characterized observations\n')+'# Hz S RI R 50\n')
+   stream.write('! Exact-grid subset of pinned external measured/characterized observations\n'+'# Hz S RI R 50\n')
    for f,m in zip(common,values):stream.write(' '.join([format(f,'.17g'),*[format(x,'.17g') for z in m.T.flat for x in [z.real,z.imag]]])+'\n')
   paths.append(str(path));ids[role]=hashlib.sha256(path.read_bytes()).hexdigest();np.testing.assert_array_equal(rf.Network(str(path)).s,values)
  for j,role in enumerate(['Short','Load','Open']):
   write_source('Known'+role,known[:,j,None,None])
   for port in range(2):write_source('Measured'+role+'P'+str(port+1),meas[:,j,port,None,None])
  write_source('KnownThru',kt);write_source('MeasuredThru',train);write_source('Dut',duts[0]);write_source('Dut2',duts[1]);assert len(set(ids.values()))==len(ids)
- # Numerical oracle from independent wave formulation, NOT a physical reference.
- for j,raw in enumerate(duts):write_source('Oracle'+str(j),np.array([wave_correct(raw[i],terms[i]) for i in range(len(common))]),oracle=True)
  # The measured low-band subsets remain original acquisitions on exact
  # frequencies, independently extracted from the pinned corpus.
- low=(common>=1e8)&(common<=6e9);freq=common[low];low_paths=[];low_ids={}
+ low=(common>=1e8)&(common<=6e9);freq=common[low];low_paths=[]
  assert len(freq)>=12
  def low_source(role,values):
   values=np.asarray(values)[low];p=values.shape[1];path=Path(tmp)/('low-'+role+'.s'+str(p)+'p')
   with path.open('w') as stream:
    stream.write('! Exact low-band subset of pinned external raw data\n# Hz S RI R 50\n')
    for f,m in zip(freq,values):stream.write(' '.join([format(f,'.17g'),*[format(x,'.17g') for z in m.T.flat for x in [z.real,z.imag]]])+'\n')
-  low_paths.append(str(path));low_ids[role]=hashlib.sha256(path.read_bytes()).hexdigest()
+  low_paths.append(str(path))
  for j,role in enumerate(['Short','Load','Open']):
   for port in range(2):low_source('Measured'+role+'P'+str(port+1),meas[:,j,port,None,None])
  low_source('MeasuredThru',train);low_source('Dut',duts[0])
  with sync_playwright() as pw:
   browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM') or None,args=['--no-sandbox']);page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-  page.goto(PAGE);page.locator('#file').set_input_files(paths);page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
-  panels(page)
-  page.locator('#soltReflectMode').select_option('separate');page.locator('#soltStandardMode').select_option('known');page.locator('#soltIsolationMode').select_option('explicit-zero')
-  for role in ['Short','Load','Open']:
-   for port in [1,2]:
-    page.locator('#soltKnown'+role+'P'+str(port)).select_option(ids['Known'+role]);name='Measured'+role+'P'+str(port);page.locator('#solt'+name).select_option(ids[name])
-  for role in ['KnownThru','MeasuredThru','Dut']:page.locator('#solt'+role).select_option(ids[role])
-  page.locator('#soltBatchDuts').select_option(ids['Dut2']);page.locator('#soltBatchRun').click();page.wait_for_function("document.querySelector('#soltBatchResults tbody')?.rows.length===2")
-  comparison=[];residuals=[];corrected_runs=[]
+  page.goto(PAGE);bring(page,paths+low_paths)
+  # Both devices with one set of standards: only the device file changes between the runs.
+  comparison=[];corrected_runs=[]
+  roles3=(('short','Short'),('load','Load'),('open','Open'))
+  cal=Calibration(page,'SOLT')
+  for kind,role in roles3:
+   cal.known(kind,f'Known{role}.s1p');cal.files(**{kind:[f'Measured{role}P{port}.s1p' for port in (1,2)]})
+  cal.known('thru','KnownThru.s2p');cal.files(thru='MeasuredThru.s2p')
+  def corrected(name,common_points=0):
+   cal.run(common_points);path=Path(tmp)/name;path.write_bytes(cal.export());return rf.Network(str(path))
   for j,raw in enumerate(duts):
-   with page.expect_download() as dl:page.locator('#soltBatchS2p'+str(j)).click()
-   f=Path(tmp)/('calibrated-'+str(j)+'.s2p');dl.value.save_as(f);actual=rf.Network(str(f));np.testing.assert_array_equal(actual.f,common);expected=np.array([wave_correct(raw[i],terms[i]) for i in range(len(common))]);np.testing.assert_allclose(actual.s,expected,rtol=1e-8,atol=1e-10);corrected_runs.append(expected);residuals.append(abs(actual.s-expected));comparison.append(dict(dut_source=ids['Dut' if j==0 else 'Dut2'],points=len(common),max_delta=float(np.max(abs(actual.s-expected))),same_thru_deviation=float(np.max(abs(actual.s-kt)))))
-  # Validate batch comparison against independent solver outputs from actual raw
-  # observations. These oracle files are not independent hardware evidence.
-  for j in range(2):
-   field=page.locator('#soltBatchReference'+str(j))
-   assert ids['KnownThru'] not in field.locator('option').evaluate_all('(items)=>items.map(o=>o.value)')
-   field.select_option(ids['Oracle'+str(j)])
-  page.locator('#soltBatchVerifyTolerance').fill('1e-8');page.locator('#soltBatchVerifyEvidence').fill('Independent wave numerical oracle on the published raw acquisitions; not physical qualification')
-  page.locator('#soltBatchVerifyRun').click()
-  assert 'PASS' in page.locator('#soltBatchVerifyStatus').inner_text(),page.locator('#soltBatchVerifyStatus').inner_text()
-  with page.expect_download() as dl:page.locator('#soltBatchVerifySummary').click()
-  verification=list(csv.DictReader(io.StringIO(Path(dl.value.path()).read_text(encoding='utf-8-sig'))))
-  assert len(verification)==2 and all(r['verdict']=='PASS' and int(r['valid'])==len(common) and float(r['max_abs_delta'])<=1e-8 for r in verification)
-  for j in range(2):assert abs(float(verification[j]['max_abs_delta'])-comparison[j]['max_delta'])<1e-12
-  with page.expect_download() as dl:page.get_by_text('逐項誤差 CSV',exact=True).click()
-  matrix=list(csv.reader(io.StringIO(Path(dl.value.path()).read_text(encoding='utf-8-sig'))))[1:]
-  assert len(matrix)==8
-  for dut,label,n,total,peak,hz,rms,failed,tol,verdict in matrix:
-   d=residuals[int(dut)-1][:,int(label[1])-1,int(label[2])-1]
-   assert int(n)==int(total)==len(common) and int(failed)==0 and verdict=='PASS'
-   np.testing.assert_allclose([float(peak),float(rms),d[list(common).index(float(hz))]],[max(d),np.sqrt(np.mean(d*d)),max(d)],rtol=0,atol=1e-12)
-  split=len(common)//2
-  page.locator('#soltVerifyBands').fill(f'{common[0]},{common[split-1]}\n{common[split]},{common[-1]}')
-  assert page.locator('#soltBandJson').is_disabled()
-  def band_report():
-   page.locator('#soltBatchVerifyRun').click()
-   with page.expect_download() as dl:page.locator('#soltBandJson').click()
-   return json.loads(Path(dl.value.path()).read_text())
-  page.get_by_text('獨立實體 DUT 證據檢查',exact=True).click()
-  for i in ['0','1']:
-   page.locator('#soltAuditKind'+i).select_option('repeat')
-   for key in ['Serial','Reference']:page.locator('#soltAudit'+key+i).fill('same-coax-thru')
-  report_bands=band_report()
-  audit=report_bands['physicalEvidence']
-  assert audit['classification']=='INSUFFICIENT_EVIDENCE' and not audit['physicalQualification']
-  assert all('相同實體重測' in v['issues'] and '缺少獨立實測參考' in v['issues'] for v in audit['devices'])
-  assert '相同實體重測' in page.locator('#soltAuditFindings').inner_text()
-  page.locator('#soltAuditReference1').fill('mismatch')
-  assert page.locator('#soltBandJson').is_disabled()
-  assert 'DUT 與參考件識別碼缺漏或不符' in band_report()['physicalEvidence']['devices'][1]['issues']
-  assert len(report_bands['devices'])==2 and page.locator('#soltBandResults tbody tr').count()==4
-  for device in report_bands['devices']:
-   assert [b['valid'] for b in device['bands']]==[split,len(common)-split]
-   assert all(b['coverage']==1 and not b['runs'] and b['verdict']=='PASS' for b in device['bands'])
-  # Negative control: compare the first acquisition with the other repeat.
-  page.locator('#soltBatchReference0').select_option(ids['Oracle1'])
-  rejected=band_report()['devices'][0]
-  peaks=np.max(abs(corrected_runs[0]-corrected_runs[1]),axis=(1,2))
-  assert rejected['verdict']=='FAIL' and max(peaks)>1e-8
-  for b,idx in zip(rejected['bands'],[np.arange(split),np.arange(split,len(common))]):
-   bad=idx[peaks[idx]>1e-8]
-   blocks=[g for g in np.split(bad,np.flatnonzero(np.diff(bad)>1)+1) if len(g)]
-   assert b['failed']==len(bad)
-   assert [(r['startHz'],r['endHz'],r['points']) for r in b['runs']]==[(common[g[0]],common[g[-1]],len(g)) for g in blocks]
-  page.locator('#soltBatchReference0').select_option(ids['Oracle0'])
-  print('BATCH_VERIFICATION '+json.dumps(verification),flush=True)
-  page.locator('#soltBatchVerifyTolerance').fill('1e-7');assert page.locator('#soltBatchVerifySummary').is_disabled() and not page.locator('#soltResidualMatrix tr').count()
-  page.locator('#soltBatchPlot1').click();assert page.locator('#soltPreview').is_visible();page.locator('#soltBatchDuts').select_option([]);assert page.locator('#soltBatchResults tbody').count()==0
-  # One-click transfer of both the original data-based set and the fitted
-  # coefficient set. Explicit shared standards confirmation is required.
-  page.locator('#file').set_input_files(low_paths)
-  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
-  for kind,role in [('open','Open'),('short','Short'),('load','Load'),('thru','Thru')]:
-   page.locator('#kitBatch'+kind).select_option(ids['Known'+role])
-  page.locator('#kitBatchKnown').check()
-  page.locator('#kitReuseBothPorts').check();page.locator('#kitTransferPlane').fill('Shared characterized coax standard reference plane; raw acquisitions distinct')
-  page.locator('#kitTransferRaw').click()
-  assert page.locator('#soltKnownOpenP1').input_value()==ids['KnownOpen']
-  assert page.locator('#soltKnownOpenP2').input_value()==ids['KnownOpen']
-  assert page.locator('#soltDut').input_value()==ids['Dut']
-  for role in ['Short','Load','Open']:
-   for port in [1,2]:
-    name='Measured'+role+'P'+str(port);page.locator('#solt'+name).select_option(low_ids[name])
-  page.locator('#soltMeasuredThru').select_option(low_ids['MeasuredThru'])
-  # Wider original raw DUT with partial coverage by all driven standards.
-  page.locator('#soltCoverageCheck').click()
-  assert f'共同 {len(freq)} / {len(common)} 個精確頻點' in page.locator('#soltCoverageStatus').inner_text()
-  assert page.locator('#soltDut').input_value()==ids['Dut']
-  page.locator('#soltCoverageCreate').click()
-  page.wait_for_function("document.querySelector('#soltCoverageStatus').textContent.startsWith('已選取') && !document.querySelector('#bench').inert")
-  derived_id=page.locator('#soltDut').input_value();assert derived_id!=ids['Dut']
-  assert page.locator('#soltDut option[value="'+ids['Dut']+'"]').count()==1
-  assert page.locator('#soltMeasuredGrid').input_value()=='exact-subset' and page.locator('#soltKnownGrid').input_value()=='exact-subset'
-  derived_path=Path(tmp)/'exact-original-subset.s2p';derived_path.write_bytes(original_file(page))
-  derived=rf.Network(str(derived_path));np.testing.assert_array_equal(derived.f,freq);np.testing.assert_array_equal(derived.s,duts[0][low])
-  assert hashlib.sha256(derived_path.read_bytes()).hexdigest()==derived_id and ids['Dut'] in derived_path.read_text()
-  panels(page)
-  with page.expect_download() as dl:page.locator('#soltS2p').click()
-  subset_path=Path(tmp)/'exact-subset-corrected.s2p';dl.value.save_as(subset_path);subset=rf.Network(str(subset_path))
+   cal=Calibration(page,'SOLT');cal.files(dut=['Dut.s2p','Dut2.s2p'][j])
+   actual=corrected('calibrated-'+str(j)+'.s2p');np.testing.assert_array_equal(actual.f,common)
+   expected=np.array([wave_correct(raw[i],terms[i]) for i in range(len(common))]);np.testing.assert_allclose(actual.s,expected,rtol=1e-8,atol=1e-10)
+   corrected_runs.append(expected);comparison.append(dict(dut_source=ids['Dut' if j==0 else 'Dut2'],points=len(common),max_delta=float(np.max(abs(actual.s-expected))),same_thru_deviation=float(np.max(abs(actual.s-kt)))))
+  # Negative control: the two acquisitions must stay apart after correction.
+  assert np.max(abs(corrected_runs[0]-corrected_runs[1]))>1e-8
+  # Standards read on fewer frequencies than the device: only the shared points, no interpolation.
+  cal=Calibration(page,'SOLT')
+  for kind,role in roles3:cal.files(**{kind:[f'low-Measured{role}P{port}.s1p' for port in (1,2)]})
+  cal.files(thru='low-MeasuredThru.s2p',dut='Dut.s2p')
+  subset=corrected('exact-subset-corrected.s2p',len(freq))
   subset_ref=np.array([wave_correct(duts[0][i],terms[i]) for i in np.flatnonzero(low)])
   np.testing.assert_array_equal(subset.f,freq);np.testing.assert_allclose(subset.s,subset_ref,rtol=1e-8,atol=1e-10)
-  print('EXACT_DUT_COVERAGE '+json.dumps(dict(original=len(common),retained=len(freq),omitted=len(common)-len(freq),raw_RI_identical=True,max_delta=float(np.max(abs(subset.s-subset_ref))))),flush=True)
-  page.locator('#soltDut').select_option(low_ids['Dut'])
-  page.locator('#kitBatchSelectedBand').check();page.locator('#kitBatchMin').fill('0.1');page.locator('#kitBatchMax').fill('6')
-  page.locator('#kitBatchDirect').click();page.wait_for_function("!document.querySelector('#kitBatchExport').disabled",timeout=120000)
-  with page.expect_download() as dl:page.locator('#kitBatchExport').click()
-  fit=json.loads(Path(dl.value.path()).read_text());assert fit['accepted'],fit
-  by_kind={v['kind']:v['summary'] for v in fit['results']}
-  fitted=np.stack([model(by_kind[k],freq)[:,0,0] for k in ['short','load','open']],axis=1)
-  fitted_thru=model(by_kind['thru'],freq)
-  assert not page.locator('#kitTransferModel').is_disabled()
-  page.locator('#kitTransferModel').click()
-  page.wait_for_function("document.querySelector('#soltKitPlane').value.startsWith('候選係數模型') && !document.querySelector('#bench').inert",timeout=120000)
-  assert page.locator('#soltKnownOpenP1').input_value()!=ids['KnownOpen']
-  assert page.locator('#soltKnownOpenP1').input_value()==page.locator('#soltKnownOpenP2').input_value()
-  assert page.locator('#soltDut').input_value()==low_ids['Dut'] and page.locator('#soltIsolationMode').input_value()=='explicit-zero'
-  assert page.locator('#soltKitSave').is_disabled()
-  with page.expect_download() as dl:page.locator('#soltS2p').click()
-  dest=Path(tmp)/'model-assisted.s2p';dl.value.save_as(dest);actual=rf.Network(str(dest));np.testing.assert_array_equal(actual.f,freq)
+  print('EXACT_DUT_COVERAGE '+json.dumps(dict(original=len(common),retained=len(freq),omitted=len(common)-len(freq),max_delta=float(np.max(abs(subset.s-subset_ref))))),flush=True)
+  # Coefficients extracted from the characterized standards replace their files.
+  fitted=np.stack([model(use(page,Path(tmp)/f'Known{role}.s1p',kind,.1,6),freq)[:,0,0] for kind,role in roles3],axis=1)
+  fitted_thru=model(use(page,Path(tmp)/'KnownThru.s2p','thru',.1,6),freq)
+  cal=Calibration(page,'SOLT');cal.files(dut='low-Dut.s2p')
+  actual=corrected('model-assisted.s2p');np.testing.assert_array_equal(actual.f,freq)
   measured=meas[low];training=train[low];raw=duts[0][low]
   fit_terms=[wave_fit_thru(fitted_thru[i],training[i],dict(forward=mobius_solve(fitted[i],measured[i,:,0]),reverse=mobius_solve(fitted[i],measured[i,:,1])),dict(forward=0j,reverse=0j)) for i in range(len(freq))]
   expected=np.array([wave_correct(raw[i],fit_terms[i]) for i in range(len(freq))]);np.testing.assert_allclose(actual.s,expected,rtol=1e-8,atol=1e-10)

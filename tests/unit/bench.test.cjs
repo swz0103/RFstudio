@@ -54,7 +54,7 @@ test('remembered paper settings are checked before use',()=>{
 });
 test('the product is one complete file and loads nothing from the network',()=>{
  const product=fs.readFileSync(path.join(__dirname,'../../release/RF_Studio.html'),'utf8');
- assert.equal(product.match(/id="rfAnalysisPanel"/g).length,1);assert.ok(!/__[A-Z_]+__/.test(product.slice(0,product.indexOf('<script'))));
+ assert.equal(product.match(/id="workspace"/g).length,1);assert.ok(!/__[A-Z_]+__/.test(product.slice(0,product.indexOf('<script'))));
  assert.match(product,/<html [^>]*data-shell="bench"/);
  assert.ok(!/(src|href)="https?:/.test(product.slice(0,product.indexOf('<script'))),'nothing is loaded from the network');
 });

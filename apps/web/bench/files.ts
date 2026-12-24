@@ -5,7 +5,7 @@ import {hasGeneratedColumns} from '../../../packages/parsers/table';
 import type {Plot} from '../../../packages/model/plot';
 import {stageSourceReplacement} from '../../../packages/app/replace-source';
 import {openContextMenu} from './menu';
-import {act,el,entry,glyph,iconAct,press} from './dom';
+import {act,el,entry,glyph,iconAct,press,refill} from './dom';
 import type {BenchHost} from './host';
 /** "0.1 – 20 GHz" in the unit that keeps the numbers short. */
 export function frequencyRange(lo:number,hi:number):string{
@@ -86,7 +86,7 @@ export class FileList {
   const search=el('input','b-input b-find');search.type='search';search.placeholder='找檔案';search.setAttribute('aria-label','找檔案');search.value=this.query;
   search.oninput=()=>{this.query=search.value.toLowerCase();this.render();const next=this.root.querySelector<HTMLInputElement>('.b-find');next?.focus();next?.setSelectionRange(next.value.length,next.value.length)};
   const old=this.root.querySelector('.b-file-rows')?.scrollTop??0;
-  this.root.replaceChildren(...(all.length>8?[search]:[]),list,act(all.length?'匯入更多檔案':'匯入量測檔',()=>press('file'),'b-link b-blue'));
+  refill(this.root,...(all.length>8?[search]:[]),list,act(all.length?'匯入更多檔案':'匯入量測檔',()=>press('file'),'b-link b-blue'));
   list.scrollTop=old;
  }
 }

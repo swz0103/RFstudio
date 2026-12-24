@@ -58,8 +58,7 @@
       "family": "stability-gain",
       "paths": [
         "packages/rf-core/stability.ts",
-        "packages/rf-core/gain.ts",
-        "packages/chart/stability-chart.ts"
+        "packages/rf-core/gain.ts"
       ],
       "basis": [
         "Rollett DOI 10.1109/TCT.1962.1086854",
@@ -105,9 +104,7 @@
       "family": "sol",
       "paths": [
         "packages/calibration/one-port.ts",
-        "packages/calibration/sol-coefficients.ts",
-        "packages/calibration/session.ts",
-        "packages/calibration/coefficient-cache.ts"
+        "packages/calibration/session.ts"
       ],
       "basis": [
         "three-term Mobius error model; Engen/Hoer DOI 10.1109/TMTT.1979.1129778"
@@ -123,11 +120,7 @@
       "family": "solt",
       "paths": [
         "packages/calibration/twelve-term.ts",
-        "packages/calibration/solt-session.ts",
-        "packages/calibration/solt-sweep.ts",
-        "packages/calibration/solt-result-cache.ts",
-        "packages/calibration/solt-export.ts",
-        "packages/calibration/comparison.ts"
+        "packages/calibration/solt-sweep.ts"
       ],
       "basis": [
         "Kruppa/Sodomsky DOI 10.1109/TMTT.1971.1127466 (conventional twelve-term)",
@@ -173,14 +166,8 @@
       "paths": [
         "packages/calibration/kit-fit.ts",
         "packages/calibration/offset-search.ts",
-        "packages/calibration/pcb-standards.ts",
-        "packages/calibration/standards.ts",
-        "packages/calibration/standard-network.ts",
         "packages/calibration/data-based-kit.ts",
-        "packages/calibration/kit-restore.ts",
-        "packages/calibration/kit-workspace.ts",
         "packages/calibration/known-standard-grid.ts",
-        "packages/calibration/kit-band.ts",
         "packages/calibration/automatic-kit-fit.ts"
       ],
       "basis": [
@@ -240,11 +227,9 @@
       "paths": [
         "packages/analysis/curve-operations.ts",
         "packages/chart/axes.ts",
-        "packages/chart/camera.ts",
         "packages/chart/coordinate.ts",
         "packages/chart/curve-render.ts",
         "packages/chart/export.ts",
-        "packages/chart/kit-fit-plot.ts",
         "packages/chart/multi.ts",
         "packages/chart/operations.ts",
         "packages/chart/polar.ts",
@@ -322,20 +307,6 @@
       ],
       "status": "Independent SciPy numerical comparison using published NIST Misra1a and measured W-band SnP record pairs; not physical time-domain coherence or RF calibration qualification",
       "gap": "Welch mean, median, single periodogram, CSD, magnitude-squared coherence, H1/H2 signed-lag cross-correlation and multi-column measured peak prominence/width supported; no physical time inference, confidence intervals or causal claims."
-    },
-    {
-      "family": "complex-sample-comparison",
-      "paths": [
-        "packages/analysis/complex-comparison.ts"
-      ],
-      "basis": [
-        "Pointwise complex Euclidean difference, magnitude ratio in decibels, and circular principal phase difference; exact measured frequency knots only."
-      ],
-      "evidence": [
-        "tests/unit/aligned-curve-table.test.cjs"
-      ],
-      "status": "measured W-band S21 numerical comparison against independent direct complex calculations; not physical calibration qualification",
-      "gap": "No interpolation, continuous-band coverage, independent instrument uncertainty or physical conformance qualification; missing/invalid observations prevent a complete verdict."
     },
     {
       "family": "calibration-workflow",

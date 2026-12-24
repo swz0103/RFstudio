@@ -1,7 +1,7 @@
 import {characterizeLineSweep,MEASURED_LINE_TOLERANCE,type LineSweepRow} from '../../../../packages/analysis/line-sweep';
 import {reasonOf} from '../../../../packages/calibration/workflow';
 import {index,type NetworkView} from '../../../../packages/model/network';
-import {act} from '../dom';
+import {act,refill} from '../dom';
 import {exp,frac,steps,v} from '../cal/formulas';
 import {shortName} from '../files';
 import {BLUE,number,plain,show,type NetFile} from './frame';
@@ -20,7 +20,7 @@ export class LineExtractTool extends NetworkTool{
  private long='';private short='';private low='';private high='';private view:View='z';
  private readonly why=(f:NetFile)=>f.net.ports===2?undefined:'需要二埠檔';
  protected render(){
-  const f=this.file(this.why);if(!f){this.form.replaceChildren(...(this.files().length?[this.fileRow(this.why,f)]:[]));this.empty('先匯入傳輸線的 S2P 檔','知道長度，就能算出特性阻抗、損耗和介電常數');return}
+  const f=this.file(this.why);if(!f){refill(this.form,...(this.files().length?[this.fileRow(this.why,f)]:[]));this.empty('先匯入傳輸線的 S2P 檔','知道長度，就能算出特性阻抗、損耗和介電常數');return}
   const n=f.net,fits=(g:NetFile)=>this.why(g)??(g.source.id===f.source.id?'就是較長的那條':g.net.freqHz.length!==n.freqHz.length||Array.from(n.freqHz).some((x,k)=>x!==g.net.freqHz.at(k))?'頻率點不同':g.net.z0[0].re!==n.z0[0].re?'參考阻抗不同':undefined),b=this.other('short',fits),first=this.fileRow(this.why,f,()=>{this.low=this.high=''});
   first.querySelector('.b-slot-label')!.textContent=b?'較長的線':'傳輸線';
   const L=number(this.long)/1e3,S=b?number(this.short)/1e3:0,delta=L-S,form:HTMLElement[]=[first,this.input('長度',this.long,'mm',t=>{this.long=t.trim();this.low=this.high=''}),this.otherRow('short','較短的線（可不選）',fits,true),...(b?[this.input('較短的長度',this.short,'mm',t=>{this.short=t.trim();this.low=this.high=''})]:[])];
@@ -37,7 +37,7 @@ export class LineExtractTool extends NetworkTool{
   const marks=rows.map(r=>({hz:r.frequencyHz,r})),lost=stretches(marks,q=>q.r.status!=='ok'),weak=stretches(marks,q=>q.r.status==='ok'&&q.r.value.nearHalfWave),[name,unit,get]=SHOWN[this.view],at=n.freqHz.at(this.at(n))!,near=good.reduce((x,y)=>Math.abs(y.frequencyHz-at)<Math.abs(x.frequencyHz-at)?y:x),file=shortName(f.source);
   this.title(`特性阻抗 ${show(middle(SHOWN.z[2]),3)} Ω，等效介電常數 ${show(middle(SHOWN.eps[2]),3)}`,[lost.length?`${listed(lost)} 沒有結果`:'',weak.length?`${listed(weak)} 接近半波長，誤差較大`:''].filter(Boolean).join('；')||file,
    act('輸出數值',()=>this.csv(file+'_傳輸線.csv',[['頻率 (Hz)','特性阻抗 實部 (Ω)','特性阻抗 虛部 (Ω)','衰減 (Np/m)','相位常數 (rad/m)','等效介電常數','R (Ω/m)','L (H/m)','G (S/m)','C (F/m)','和均勻線的差異','備註'],...rows.map(r=>r.status==='ok'?[r.frequencyHz,r.value.characteristicOhms.re,r.value.characteristicOhms.im,r.value.gammaPerM.re,r.value.gammaPerM.im,r.effectivePermittivity,r.value.resistanceOhmsPerM,r.value.inductanceHPerM,r.value.conductanceSPerM,r.value.capacitanceFPerM,r.value.modelResidual,r.value.nearHalfWave?'接近半波長':'']:[r.frequencyHz,'','','','','','','','','','','沒有結果'])]),'b-primary'));
-  this.form.replaceChildren(...form,this.option('畫出',(Object.keys(SHOWN) as View[]).map(k=>[k,SHOWN[k][0]] as const),this.view,k=>{this.view=k}),this.frequency(n),...(['z','eps','loss','r','l','g','c'] as const).map(k=>this.row(SHOWN[k][0],show(SHOWN[k][2](near)),SHOWN[k][1])),
+  refill(this.form,...form,this.option('畫出',(Object.keys(SHOWN) as View[]).map(k=>[k,SHOWN[k][0]] as const),this.view,k=>{this.view=k}),this.frequency(n),...(['z','eps','loss','r','l','g','c'] as const).map(k=>this.row(SHOWN[k][0],show(SHOWN[k][2](near)),SHOWN[k][1])),
    steps(b?[['兩條線相除，只留下長度差',v('T','長'),v('T','短','−1'),' = ',v('A'),v('L'),v('A','','−1'),' ,  ',v('λ'),' = ',exp('±γΔℓ')],['相位給介電常數，幅度給損耗',v('γ'),' = ',v('α'),' + j',v('β'),' ,  ',v('ε','eff'),' = (',v('c'),v('β'),' / ',v('ω'),')²']]:[['由 ABCD 得到傳播常數與阻抗',v('A'),' = cosh ',v('γℓ'),' ,  ',v('Z','c'),' = √',frac([v('B')],[v('C')])],['相位給介電常數，幅度給損耗',v('γ'),' = ',v('α'),' + j',v('β'),' ,  ',v('ε','eff'),' = (',v('c'),v('β'),' / ',v('ω'),')²']]));
   this.draw([{id:'l',name,color:BLUE,axis:'left',xLabel:'頻率 (GHz)',yLabel:name+(unit?` (${unit})`:''),points:rows.map(r=>({x:r.frequencyHz/1e9,y:r.status==='ok'?get(r):NaN}))}],[...lost.map(q=>({...q,color:'#c2352b',text:'沒有結果'})),...weak.map(q=>({...q,color:'#e8a317',text:'誤差較大'}))],calm(pool.map(get)));
  }

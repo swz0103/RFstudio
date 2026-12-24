@@ -37,12 +37,10 @@ function bundle(entry){
 const asset=(name,type)=>'data:'+type+';base64,'+fs.readFileSync(path.join(bench,'assets',name)).toString('base64');
 const boards=fs.readdirSync(path.join(bench,'assets/boards')).sort().map(f=>'.b-img-'+f.replace('.webp','')+'{background-image:url('+asset('boards/'+f,'image/webp')+')}');
 const parts={
- __STYLES__:['design-tokens.css','workspace.css','engineering.css'].map(name=>read(path.join(web,name))).join('\n'),
+ __STYLES__:['design-tokens.css','workspace.css'].map(name=>read(path.join(web,name))).join('\n'),
  __FONT__:"@font-face{font-family:Inter;font-weight:100 900;src:url("+asset('inter-latin.woff2','font/woff2')+") format('woff2')}",
  __BENCH_STYLES__:['bench.css','cal/cal.css','diagram/diagram.css'].map(f=>read(path.join(bench,f))).join('\n')+boards.join('\n'),
  __LOGO__:read(path.join(root,'baseline/RF_Studio_DataPlot_v49.html')).match(/data:image\/png;base64,[A-Za-z0-9+/=]+/)?.[0]??'',
- // The full calibration and analysis panels.
- __PANELS__:read(path.join(bench,'panels.html')).trim(),
  __WORKER__:JSON.stringify(bundle('apps/web/parser-worker.js')).replace(/</g,'\\u003c'),
  __BUNDLE__:bundle('apps/web/bench/main.js'),
 };

@@ -2,7 +2,7 @@ import {CURVE_OPS,curveDefaults,needsTwo,runCurve,unitOf,type CurveAnswer,type C
 import {csvCell} from '../../../../packages/format/csv';
 import {benchPlotSettings} from '../../../../packages/model/origin-style';
 import type {Curve} from '../../../../packages/chart/multi';
-import {act,choice,el,entry} from '../dom';
+import {act,choice,el,entry,refill} from '../dom';
 import {columnTrace,newPlot,shortName} from '../files';
 import type {BenchHost} from '../host';
 import {BLUE,GREEN,number,ORANGE,plain,remembered,show,ToolFrame} from '../rf/frame';
@@ -35,17 +35,17 @@ export class CurveTool extends ToolFrame{
   }
  }
  protected render(){
-  const s=this.a.settle(),op=this.keep.value.op,two=needsTwo(op);if(!s){this.form.replaceChildren();this.table.replaceChildren();this.empty('先匯入一條曲線','CSV、TXT、XLSX 或 S 參數檔都可以');return}
+  const s=this.a.settle(),op=this.keep.value.op,two=needsTwo(op);if(!s){refill(this.form);refill(this.table);this.empty('先匯入一條曲線','CSV、TXT、XLSX 或 S 參數檔都可以');return}
   const all=this.host.sources(),t=two?this.b.settle(all.filter(q=>q.id!==s.id).at(-1)?.id):undefined;if(two&&!this.second){this.second=true;if(this.b.file===s.id)this.b.step()}
   const again=()=>this.render(),net=!!this.host.parsed(s.id)?.net,modes=op==='delay'?['phase-unwrapped'] as const:op==='integral'?LINEAR:ANY;
   const limit=(label:string,k:'from'|'to')=>{const i=entry(label,Number.isFinite(this[k])?String(this[k]):'',v=>{this[k]=number(v);this.render()},true);i.placeholder='全部';return i};
   const first=this.a.rows(again,modes),other=two?this.b.rows(again,net?[this.a.mode]:ANY):[],a=this.a.read(s),b=t?this.b.read(t):undefined;
   let r:CurveAnswer|undefined,why=typeof a==='string'?a:typeof b==='string'?b:'';if(!why)try{r=runCurve(op,a as PickedCurve,b as PickedCurve|undefined,this.keep.value,this.from,this.to)}catch(e){why=plain(e,'這條曲線算不出來')}
   const input=typeof a==='string'?undefined:a,unit=input?unitOf(input.y):'';
-  this.form.replaceChildren(opt('運算',choice('要做什麼',CURVE_OPS.filter(([k])=>k!=='delay'||net||op==='delay'),op,v=>this.set({op:v}))),...this.settings(op,unit),el('p','b-opt-head',two?'曲線 A':'曲線'),...first,...(two?[el('p','b-opt-head','曲線 B'),...other]:[]),
+  refill(this.form,opt('運算',choice('要做什麼',CURVE_OPS.filter(([k])=>k!=='delay'||net||op==='delay'),op,v=>this.set({op:v}))),...this.settings(op,unit),el('p','b-opt-head',two?'曲線 A':'曲線'),...first,...(two?[el('p','b-opt-head','曲線 B'),...other]:[]),
    opt('X 範圍',el('div','b-cell',limit('範圍起點','from'),el('span','b-dash','–'),limit('範圍終點','to'))),...(r?.values.length?[el('p','b-opt-head','結果'),...r.values.map(([n,v,u])=>this.row(n,show(v,5),u))]:[]));
   const base:Curve[]=input?[{id:'a',name:two?'A':'原始',color:ORANGE,axis:'left',xLabel:input.x,yLabel:input.y,points:input.points}]:[];if(two&&b&&typeof b!=='string')base.push({id:'b',name:'B',color:GREEN,axis:'left',xLabel:b.x,yLabel:b.y,points:b.points});
-  if(!r||!input){this.title('還不能計算',why);this.table.replaceChildren();this.draw(base);return}
+  if(!r||!input){this.title('還不能計算',why);refill(this.table);this.draw(base);return}
   const ink=[BLUE,GREEN],made:Curve[]=r.curves.map((c,i)=>({id:'r'+i,name:c.name,color:two&&!r!.apart?BLUE:ink[i],axis:'left',xLabel:c.x??input.x,yLabel:c.y??input.y,points:c.points,width:2,...(c.dots?{display:'points' as const,pointSize:4}:{})}));
   const file=r.table.rows.length>0&&!['peaks','width','stats'].includes(op),name=shortName(s)+' '+CURVE_OPS.find(q=>q[0]===op)![1];
   this.title(r.head,two&&t?`${shortName(s)}　與　${shortName(t)}`:shortName(s),file?act('加到圖表',()=>void this.add(name,r!),'b-primary'):r.table.rows.length?act('輸出表格',()=>this.csv(name+'.csv',[r!.table.columns,...r!.table.rows.map(q=>q.map(v=>v??''))]),'b-primary'):null);
@@ -54,8 +54,8 @@ export class CurveTool extends ToolFrame{
   this.draw(r.apart?made:[...base,...made],r.bands.map(q=>({...q,color:op==='error'?'#d9805f':'#5b97ea',text:op==='baseline'?'參考':''})),[undefined,undefined],r.lines);
  }
  private list(t?:CurveAnswer['table']){
-  if(!t||!t.rows.length){this.table.replaceChildren();return}const body=el('tbody'),max=200;for(const r of t.rows.slice(0,max))body.append(el('tr','',...r.map(v=>el('td','',v===null?'':show(v,6)))));
-  this.table.replaceChildren(el('div','b-fit-scroll',el('table','',el('thead','',el('tr','',...t.columns.map(c=>el('th','',c)))),body)),t.rows.length>max?el('p','b-note',`只列前 ${max} 筆，輸出的表格是完整的`):'');
+  if(!t||!t.rows.length){refill(this.table);return}const body=el('tbody'),max=200;for(const r of t.rows.slice(0,max))body.append(el('tr','',...r.map(v=>el('td','',v===null?'':show(v,6)))));
+  refill(this.table,el('div','b-fit-scroll',el('table','',el('thead','',el('tr','',...t.columns.map(c=>el('th','',c)))),body)),t.rows.length>max?el('p','b-note',`只列前 ${max} 筆，輸出的表格是完整的`):'');
  }
  /** The result becomes a file of the project, so it can be drawn, edited and saved like any other. */
  private async add(name:string,r:CurveAnswer){

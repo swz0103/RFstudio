@@ -11,7 +11,7 @@ import numpy as np
 import skrf as rf
 from scipy.optimize import differential_evolution
 from calibration_engine import read_network, require, complex_json
-from characterize_cal_kit import line
+from characterize_cal_kit import library_line
 
 REFERENCE="https://www.keysight.com/tw/zh/assets/7018-01375/application-notes/5989-4840.pdf"
 
@@ -76,7 +76,7 @@ def compare(config,base=None):
         impedance=resistance+1j*2*np.pi*f*inductance*1e-12
         termination=rf.Network(frequency=freq,s=np.broadcast_to((impedance-z)/(impedance+z),(len(f),))[:,None,None],z0=z)
         network=termination
-        for section in reversed(sections):network=rf.network.connect(line(freq,section,z),1,network,0)
+        for section in reversed(sections):network=rf.network.connect(library_line(freq,section,z),1,network,0)
         response=network.s[:,0,0]
         delta=float(np.max(abs(response-_fast(f,z,lo,hi,model,parameters))))
         require(np.isfinite(response).all() and delta<=1e-10,"Independent scikit-rf terminated cascade mismatch")

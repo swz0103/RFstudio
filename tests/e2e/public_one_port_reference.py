@@ -1,9 +1,9 @@
 """Independent scikit-rf one-port holdout validation, public tiered calibration."""
-import csv,hashlib,io,json,os,subprocess,tempfile,sys
+import hashlib,json,os,subprocess,tempfile,sys
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
 from public_data import urlopen
 from playwright.sync_api import sync_playwright
-from product import PAGE, panels
+from product import PAGE, Calibration, bring
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -66,96 +66,24 @@ with tempfile.TemporaryDirectory() as tmp:
         page=browser.new_page(accept_downloads=True);errors=[]
         page.on("pageerror",lambda e:errors.append(str(e)))
         page.goto(PAGE)
-        page.locator("#file").set_input_files(paths[:7])
-        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
-        panels(page)
-        selectors=["solKnownShort","solKnownLoad","solKnownOpen","solMeasuredShort","solMeasuredLoad","solMeasuredOpen","solDut"]
-        for key,(name,_) in zip(selectors,FILES):
-            page.locator("#"+key).select_option(hashes[name])
-        def download(button):
-            try:
-                with page.expect_download() as info:
-                    page.locator("#"+button).click()
-            except Exception as error:
-                raise AssertionError((button,page.locator("#solStatus").text_content(),page.locator("#status").text_content())) from error
-            data=Path(info.value.path()).read_bytes()
-            page.wait_for_function("!document.querySelector('#bench').inert")
-            return data
-        csv_bytes=download("solCsv")
-        assert "重新求解校正係數" in page.locator("#solStatus").text_content()
-        report=list(csv.DictReader(io.StringIO(csv_bytes.decode("utf-8-sig"))))
-        assert len(report)==len(expected) and all(q["status"]=="ok" for q in report)
-        assert np.array_equal([float(q["frequency_Hz"]) for q in report],n[6].f)
-        assert all(q["dut_sha256"]==hashes[FILES[6][0]] for q in report)
-        observed=np.array([complex(float(q["corrected_real"]),float(q["corrected_imag"])) for q in report])
-        np.testing.assert_array_equal(observed,actual)
-        assert download("solCsv")==csv_bytes
-        assert "重用校正係數" in page.locator("#solStatus").text_content()
-        comparison=download("solCompare");assert download("solCompare")==comparison
-        compared=list(csv.DictReader(io.StringIO(comparison.decode("utf-8-sig"))))
-        np.testing.assert_array_equal([float(q["frequency_Hz"]) for q in compared],n[6].f)
-        np.testing.assert_allclose([complex(float(q["measured_real"]),float(q["measured_imag"])) for q in compared],n[6].s[:,0,0],rtol=1e-10,atol=1e-12)
-        np.testing.assert_array_equal([complex(float(q["corrected_real"]),float(q["corrected_imag"])) for q in compared],actual)
-        np.testing.assert_allclose([float(q["corrected_magnitude"]) for q in compared],np.abs(actual),rtol=1e-12,atol=1e-14)
-        snp=download("solTouchstone");assert download("solTouchstone")==snp
-        assert "重用校正係數" in page.locator("#solStatus").text_content()
-        # Changing a standard role must invalidate the cache; switching back
-        # before the next export must still force a fresh solve.
-        page.locator("#solKnownShort").select_option(hashes[FILES[1][0]])
-        page.locator("#solKnownShort").select_option(hashes[FILES[0][0]])
-        assert download("solCsv")==csv_bytes
-        assert "重新求解校正係數" in page.locator("#solStatus").text_content()
-        out=Path(tmp)/"corrected.s1p";out.write_bytes(snp)
+        bring(page,paths[:7])
+        sol=Calibration(page,"SOL")
+        # Short, match and offset short in the place of the open, each with its own known file.
+        roles=["short","load","open"]
+        for i,role in enumerate(roles):sol.pick(role,f"{i+3}.s1p")
+        sol.pick("dut","6.s1p")
+        for i,role in enumerate(roles):sol.known(role,f"{i}.s1p")
+        assert sol.run()==f"校正完成，{len(rows)} / {len(rows)} 點可用"
+        data=sol.export();assert sol.export()==data
+        out=Path(tmp)/"corrected.s1p";out.write_bytes(data)
         corrected=rf.Network(str(out))
         np.testing.assert_array_equal(corrected.f,n[6].f)
         np.testing.assert_array_equal(corrected.s[:,0,0],actual)
-        page.get_by_text("非理想標準模型 S1P 產生器",exact=True).click()
-        page.locator("#solModelKind").select_option("open")
-        page.locator("#solModelC").fill("0.15")
-        page.locator("#solModelDelay").fill("25")
-        page.locator("#solModelLoss").fill("0.2")
-        model_bytes=download("solModelExport")
-        model_path=Path(tmp)/"model.s1p";model_path.write_bytes(model_bytes)
-        model=rf.Network(str(model_path))
-        y=1j*2*np.pi*n[6].f*0.15e-12*n[6].z0[:,0].real
-        theory=(1-y)/(1+y)*np.exp(-1j*4*np.pi*n[6].f*25e-12)*10**(-0.2/10)
-        np.testing.assert_array_equal(model.f,n[6].f)
-        np.testing.assert_allclose(model.s[:,0,0],theory,rtol=1e-10,atol=1e-12)
-        assert download("solModelExport")==model_bytes
-        # Importing an unrelated additional one-port source must not discard
-        # the coefficients tied to the six committed standard snapshots.
-        page.locator("#file").set_input_files(paths[7])
-        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
-        panels(page)
-        page.locator("#solDut").select_option(hashes[FILES[6][0]])
-        assert download("solCsv")==csv_bytes
-        assert "重用校正係數" in page.locator("#solStatus").text_content()
-        # Reusing a solve input as holdout must be rejected before export.
-        page.locator('#solDut').select_option(hashes[FILES[3][0]])
-        page.locator('#solCsv').click()
-        page.wait_for_function("document.querySelector('#solStatus').textContent.includes('不同來源')")
-        assert not errors,errors
-        page.close()
-        # Separate browser context to isolate download policy and SOL state.
-        page=browser.new_page(accept_downloads=True);page.on('pageerror',lambda e:errors.append(str(e)))
-        page.goto(PAGE)
-        page.locator('#file').set_input_files(paths[:2])
-        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
-        panels(page)
-        # Actual public known S1P standards -> paired reflect S2P -> read back.
-        page.locator('#pcbPort1').select_option(hashes[FILES[0][0]])
-        page.locator('#pcbPort2').select_option(hashes[FILES[1][0]])
-        try:
-            with page.expect_download() as info:page.locator('#pcbPairExport').click()
-        except Exception as error:
-            raise AssertionError(('PCB pair',page.locator('#pcbStatus').text_content(),page.locator('#status').text_content(),page.locator('#pcbPort1').input_value(),page.locator('#pcbPort2').input_value())) from error
-        pair_file=Path(tmp)/'paired-reflect.s2p';pair_file.write_bytes(Path(info.value.path()).read_bytes())
-        page.wait_for_function("!document.querySelector('#bench').inert")
-        pair=rf.Network(str(pair_file));np.testing.assert_array_equal(pair.f,n[0].f)
-        np.testing.assert_array_equal(pair.s[:,0,0],n[0].s[:,0,0]);np.testing.assert_array_equal(pair.s[:,1,1],n[1].s[:,0,0])
-        np.testing.assert_array_equal(pair.s[:,0,1],0);np.testing.assert_array_equal(pair.s[:,1,0],0)
+        # Another choice of the standards gives another answer; the first choice gives the first one back.
+        sol=Calibration(page,"SOL");sol.known("short","1.s1p");sol.known("load","0.s1p");sol.run();assert sol.export()!=data
+        sol=Calibration(page,"SOL");sol.known("short","0.s1p");sol.known("load","1.s1p");sol.run();assert sol.export()==data
         assert not errors,errors
         browser.close()
-        result["browser_corrected_reference_error"]=float(np.max(np.abs(observed-expected)))
-        result["browser_csv_s1p_byte_exact"]=True
+        result["browser_corrected_reference_error"]=float(np.max(np.abs(corrected.s[:,0,0]-expected)))
+        result["browser_repeat_byte_exact"]=True
     print(json.dumps(result),flush=True)

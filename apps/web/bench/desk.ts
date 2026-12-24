@@ -1,5 +1,5 @@
 import type {RecentProject} from '../../../packages/platform/recent-projects';
-import {act,el,glyph,iconAct,press} from './dom';
+import {act,el,glyph,iconAct,press,refill} from './dom';
 import type {BenchHost} from './host';
 import {when} from './recent';
 
@@ -24,8 +24,8 @@ export class DeskPage {
  async refresh(){try{this.recent=await this.host.recent.list();this.update()}catch{/* the list is a convenience */}}
  update(){
   const empty=!this.host.sources().length&&!this.host.plots().length,links=el('div','b-desk-start',act('匯入量測檔',()=>press('file'),'b-primary'),act('開啟專案',()=>void this.host.project.open()),...(this.stored&&!this.recent.length?[act('繼續上次的工作',()=>void this.host.project.restore())]:[]),...(this.recent.length?[]:[act('示範資料',()=>void this.host.project.demo())]));
-  if(!this.recent.length){this.low.className='b-desk-low bare';this.low.replaceChildren(...(empty?[links]:[]));return}
-  this.low.className='b-desk-low';this.low.replaceChildren(el('div','b-desk-head',el('h2','','最近的專案'),links),el('div','b-recents',...this.recent.map(r=>this.card(r))));
+  if(!this.recent.length){this.low.className='b-desk-low bare';refill(this.low,...(empty?[links]:[]));return}
+  this.low.className='b-desk-low';refill(this.low,el('div','b-desk-head',el('h2','','最近的專案'),links),el('div','b-recents',...this.recent.map(r=>this.card(r))));
  }
  private card(r:RecentProject){
   const open=act('',()=>{if(r.id===this.host.recent.current())this.go('chart');else void this.host.recent.open(r).then(ok=>{if(ok)this.go('chart')})},'b-recent','打開 '+r.name),face=el('span','b-recent-face');

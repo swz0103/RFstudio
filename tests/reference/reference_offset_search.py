@@ -4,7 +4,8 @@ import json,hashlib,urllib.parse,subprocess,tempfile,os
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
 from public_data import urlopen
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
-from product import PAGE, panels
+from kit_page import check
+from product import PAGE, bring
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -43,27 +44,8 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     for kind,n in nets.items():
         page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto(PAGE)
-        page.locator('#file').set_input_files(str(files[kind]))
-        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
-        panels(page)
-        page.locator('#kitKind').select_option(kind);page.locator('#kitSource').select_option(report[kind]['sha256'])
-        for key,val in [('kitDelay',0),('kitLoss',0),('kitZ0',50),('kitDelayMin',0),('kitDelayMax',80),('kitLossMin',0),('kitLossMax',5),('kitZ0Min',35),('kitZ0Max',75),('kitOrder',0),('kitMin',.045),('kitMax',6),('kitLimit',.01)]:page.locator('#'+key).fill(str(val))
-        page.locator('#kitZ0Auto').check();page.locator('#kitKnown').check();page.locator('#kitSearchOffset').click()
-        page.wait_for_function("!document.querySelector('#kitComparison').disabled && !document.querySelector('#bench').inert")
-        assert 'uniqueness not established' in page.locator('#kitSearchStatus').text_content()
-        assert page.locator('#kitModelExport').is_enabled()==report[kind]['fit']['accepted']
-        assert page.locator('#kitSearchExport').count()==0
-        with page.expect_download(timeout=60000) as info:page.locator('#kitExport').click()
-        diagnostic=json.loads(Path(info.value.path()).read_text())
-        assert diagnostic['sourceSha256']==report[kind]['sha256'] and diagnostic['maxError']<=diagnostic['searchEvidence']['fixedBaseline']['maxError']+1e-12
-        assert abs(diagnostic['maxError']-report[kind]['fit']['maxError'])<1e-9
-        with page.expect_download(timeout=60000) as info:page.locator('#kitComparison').click()
-        import csv,io
-        rows=list(csv.DictReader(io.StringIO(Path(info.value.path()).read_text(encoding='utf-8-sig'))));assert len(rows)==26
-        observed=np.array([complex(float(x['observed_real']),float(x['observed_imag'])) for x in rows]);modeled=np.array([complex(float(x['modeled_real']),float(x['modeled_imag'])) for x in rows])
-        sel=(n.f>=45e6)&(n.f<=6e9)
-        np.testing.assert_allclose(observed,n.s[sel,0,0],rtol=1e-12,atol=1e-14)
-        err=float(np.max(np.abs(observed-modeled)));assert abs(err-report[kind]['fit']['maxError'])<1e-9
+        bring(page,files[kind])
+        err=check(page,files[kind],kind,.045,6,limit=.01 if report[kind]['fit']['accepted'] else None)['maxError']
         report[kind]['browserMaxError']=err;assert not errors,errors;page.close()
     browser.close()
     out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True)

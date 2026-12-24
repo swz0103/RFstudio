@@ -1,5 +1,5 @@
 import {cascade,type Budget,type Stage} from '../../../../packages/rf-tools/budget';
-import {act,el,entry,iconAct} from '../dom';
+import {act,el,entry,iconAct,refill} from '../dom';
 import {frac,steps,v} from '../cal/formulas';
 import {BLUE,fixed,number,ORANGE,plain,remembered,show,ToolFrame} from './frame';
 export interface Row{name:string;gain:string;nf:string;oip3:string}
@@ -12,7 +12,7 @@ const COL=132,LEFT=54,NS='http://www.w3.org/2000/svg';
 /** Gain, noise and linearity of a receiver chain, stage by stage. Every column is one part. */
 export class BudgetTool extends ToolFrame{
  private readonly store=kept;private readonly chain=el('div','b-chain');
- constructor(host:ConstructorParameters<typeof ToolFrame>[0]){super(host);this.main.replaceChildren(this.chain)}
+ constructor(host:ConstructorParameters<typeof ToolFrame>[0]){super(host);refill(this.main,this.chain)}
  protected render(){
   const s=this.store.value,save=()=>{this.store.save();this.render()},set=(k:'bandwidth'|'temperature')=>(t:string)=>{s[k]=t;this.store.save()};
   let r:Budget|undefined,problem='';
@@ -22,9 +22,9 @@ export class BudgetTool extends ToolFrame{
   const x=this.chain.scrollLeft,row=(name:string,key:keyof Row)=>[el('span','b-chain-label',name),...s.stages.map((q,i)=>{const e=entry(`第 ${i+1} 級${name}`,key==='name'?q.name:q[key].replace('-','−'),t=>{q[key]=key==='name'?t:t.replace('−','-');save()},key!=='name');if(key==='oip3')e.placeholder='—';return e})];
   const table=el('div','b-chain-grid',...row('','name'),...row('增益','gain'),...row('雜訊','nf'),...row('OIP3','oip3'),el('span'),...s.stages.map((_,i)=>el('span','b-chain-tools',iconAct('plus',`在第 ${i+1} 級後面加一級`,()=>{s.stages.splice(i+1,0,{name:'新元件',gain:'0',nf:'0',oip3:''});save()}),...(s.stages.length>1?[iconAct('close',`刪除第 ${i+1} 級`,()=>{s.stages.splice(i,1);save()})]:[]))));
   table.style.gridTemplateColumns=`${LEFT}px repeat(${s.stages.length},${COL}px)`;
-  this.chain.replaceChildren(table,...(r?[this.stems('累積增益 (dB)',r.rows.map(q=>q.gainDb),BLUE,1),this.stems('累積雜訊指數 (dB)',r.rows.map(q=>q.nfDb),ORANGE,2)]:[]));this.chain.scrollLeft=x;
+  refill(this.chain,table,...(r?[this.stems('累積增益 (dB)',r.rows.map(q=>q.gainDb),BLUE,1),this.stems('累積雜訊指數 (dB)',r.rows.map(q=>q.nfDb),ORANGE,2)]:[]));this.chain.scrollLeft=x;
   const linear=last&&Number.isFinite(last.iip3Dbm);
-  this.form.replaceChildren(this.input('頻寬',s.bandwidth,'MHz',set('bandwidth')),this.input('輸入溫度',s.temperature,'K',set('temperature')),el('p','b-opt-head','整條鏈'),this.row('輸入端雜訊',fixed(r?.floorDbm),'dBm'),this.row('IIP3',linear?fixed(last.iip3Dbm):'',linear?'dBm':''),this.row('OIP3',linear?fixed(last.iip3Dbm+last.gainDb):'',linear?'dBm':''),this.row('無雜散範圍',linear?fixed(r?.sfdrDb):'',linear?'dB':''),
+  refill(this.form,this.input('頻寬',s.bandwidth,'MHz',set('bandwidth')),this.input('輸入溫度',s.temperature,'K',set('temperature')),el('p','b-opt-head','整條鏈'),this.row('輸入端雜訊',fixed(r?.floorDbm),'dBm'),this.row('IIP3',linear?fixed(last.iip3Dbm):'',linear?'dBm':''),this.row('OIP3',linear?fixed(last.iip3Dbm+last.gainDb):'',linear?'dBm':''),this.row('無雜散範圍',linear?fixed(r?.sfdrDb):'',linear?'dB':''),
    steps([['雜訊：前面的增益越大，後面影響越小',v('F'),' = ',v('F','1'),' + ',frac([v('F','2'),' − 1'],[v('G','1')]),' + ',frac([v('F','3'),' − 1'],[v('G','1'),v('G','2')]),' + …'],['線性度：後面的級先飽和',frac(['1'],[v('IIP','總')]),' = ',frac(['1'],[v('IIP','1')]),' + ',frac([v('G','1')],[v('IIP','2')]),' + …']],'OIP3 留空表示不影響線性度'));
  }
  /** One value per stage, on the same columns as the table above, with its own vertical axis. */

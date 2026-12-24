@@ -1,7 +1,7 @@
 import type {Complex} from '../../../../packages/rf-core/complex';
 import {finiteQMatchPower,finiteQTwoSectionReflection,matchBandSummary,scanTwoSectionMatch,synthesizeLMatch,synthesizeTwoSectionMatch,tuneTwoSection,twoSectionReflection,twoSectionTolerance,type Element,type LMatch} from '../../../../packages/rf-core/l-match';
 import {sampleNetworkMatrix} from '../../../../packages/rf-core/network-matrix';
-import {act,el} from '../dom';
+import {act,el,refill} from '../dom';
 import {steps,v} from '../cal/formulas';
 import type {BenchHost} from '../host';
 import {BLUE,fixed,ghz,number,ORANGE,plain,remembered,show,type NetFile} from './frame';
@@ -35,7 +35,7 @@ export class MatchTool extends NetworkTool{
   const s=box.value,set=(k:keyof typeof START)=>(t:string)=>{(s as Record<string,string>)[k]=t.trim();box.save();this.hz=0},file=s.from==='file',f=file?this.file(this.why):undefined;
   const source=this.option('負載',[['typed','輸入阻抗'],['file','用量測檔']] as const,s.from,k=>{s.from=k;box.save()}),head:HTMLElement[]=[source,...(file?[this.fileRow(this.why,f),...(f?[this.frequency(f.net)]:[])]:[this.input('負載 R',s.r,'Ω',set('r')),this.input('負載 X',s.x,'Ω',set('x')),this.input('頻率',s.f,'GHz',set('f'))]),this.input('要匹配到',s.z0,'Ω',set('z0')),
    this.option('電路',[['1','一段'],['2','兩段，頻帶較寬']] as const,s.sections,k=>{s.sections=k;box.save()})];
-  if(file&&!f){this.form.replaceChildren(...head);this.title('先選一個 S1P 檔','或改成直接輸入負載阻抗');this.draw([]);return}
+  if(file&&!f){refill(this.form,...head);this.title('先選一個 S1P 檔','或改成直接輸入負載阻抗');this.draw([]);return}
   let work:ReturnType<MatchTool['solve']>;
   try{const key=JSON.stringify([s,f?.source.id,f&&this.at(f.net)]);if(key!==this.key){this.key=key;this.pick=0;this.edited=undefined}work=this.once(key,()=>this.solve(f))}
   catch(e){this.refuse('這組數值配不出來',plain(e,'請檢查阻抗和頻率'),...head);return}
@@ -49,7 +49,7 @@ export class MatchTool extends NetworkTool{
   const choose=el('div','b-answers');answers.forEach((a,i)=>{const b=act('',()=>{this.pick=i;this.edited=undefined;this.render()},'b-answer'+(i===this.pick?' on':''));b.setAttribute('aria-pressed',String(i===this.pick));b.append(el('span','',chain(a.q).map(p=>(p.shunt?'並 ':'串 ')+label(p.e)).join(' → ')||'不需要元件'),el('b','',a.worst===null?'':a.worst===-Infinity?'完全匹配':fixed(a.worst)+' dB'));choose.append(b)});
   const now=parts(q),values=list.map(p=>this.input((s.sections==='1'?PLACES[p.at].slice(3):PLACES[p.at])+(p.e.kind==='L'?'電感':'電容'),show(p.e.value*scale(p.e),5),unit(p.e),t=>{const x=number(t);if(x>0){this.edited=now.map(e=>e.value);this.edited[p.at]=x/scale(p.e)}}));
   const back=this.edited?act('還原算出的數值',()=>{this.edited=undefined;this.render()},'b-link b-blue'):null;
-  this.form.replaceChildren(circuit(q),...head,el('p','b-opt-head','解答'),choose,el('p','b-opt-head','元件數值'),...values,...(back?[back]:[]),this.input('電感 Q',s.ql,'',set('ql')),this.input('電容 Q',s.qc,'',set('qc')),this.input('元件容差',s.tol,'%',set('tol')),el('p','b-opt-head','評估頻帶'),this.input('開始',s.lo||show(lo/1e9,5),'GHz',set('lo')),this.input('結束',s.hi||show(hi/1e9,5),'GHz',set('hi')),this.input('S11 要低於',s.limit,'dB',set('limit')),...(s.sections==='2'?[this.input('中間阻抗',s.mid||show(work.mid,4),'Ω',set('mid'))]:[]),
+  refill(this.form,circuit(q),...head,el('p','b-opt-head','解答'),choose,el('p','b-opt-head','元件數值'),...values,...(back?[back]:[]),this.input('電感 Q',s.ql,'',set('ql')),this.input('電容 Q',s.qc,'',set('qc')),this.input('元件容差',s.tol,'%',set('tol')),el('p','b-opt-head','評估頻帶'),this.input('開始',s.lo||show(lo/1e9,5),'GHz',set('lo')),this.input('結束',s.hi||show(hi/1e9,5),'GHz',set('hi')),this.input('S11 要低於',s.limit,'dB',set('limit')),...(s.sections==='2'?[this.input('中間阻抗',s.mid||show(work.mid,4),'Ω',set('mid'))]:[]),
    steps([['先用一個元件把實部調對',v('Q'),' = √',v('R','大'),' / ',v('R','小'),' − 1'],['再用另一個元件抵銷虛部',v('X'),' = ',v('Q'),v('R','小')]],'元件視為理想，填 Q 之後會算進損耗'));
   const line=(id:string,name:string,color:string,rows:readonly {hz:number;y:number}[],dash?:string)=>({id,name,color,axis:'left' as const,xLabel:'頻率 (GHz)',yLabel:'S11 (dB)',points:rows.map(r=>({x:r.hz/1e9,y:db(r.y)})),...(dash?{dash}:{})});
   const curves=[line('r',this.edited?'改過的數值':real?'含損耗':'S11',BLUE,response.map(r=>({hz:r.hz,y:r.reflection})))];

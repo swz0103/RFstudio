@@ -1,10 +1,10 @@
 """Pinned real PCB measurements. Test product CLI, independent scikit-rf and
 NumPy, then actual Chromium import/analysis/export. No fabricated acceptance."""
-import hashlib,json,tempfile,urllib.parse,subprocess,os,csv,io,time
+import hashlib,json,tempfile,urllib.parse,subprocess,os,time
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
 from public_data import urlopen
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
-from product import PAGE, panels
+from product import PAGE, bring, sheet
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -64,26 +64,6 @@ with tempfile.TemporaryDirectory() as tmp:
         with np.errstate(divide='ignore'):expected=20*np.log10(np.abs(v))
         np.testing.assert_allclose(y,np.where(np.isfinite(expected),expected,np.nan),rtol=1e-10,atol=1e-12,equal_nan=True)
         results[role].update(roundtripExact=True,maxMagnitude=float(np.max(np.abs(v))),aboveUnity=int(np.sum(np.abs(v)>1)),maxCurveErrorDb=float(np.nanmax(np.abs(y-expected))))
-    pair=rf.Network(str(tmp/'pair.s2p'))
-    np.testing.assert_array_equal(pair.s[:,0,0],nets['open1'].s[:,0,0]);np.testing.assert_array_equal(pair.s[:,1,1],nets['open2'].s[:,0,0])
-    assert np.all(pair.s[:,0,1]==0) and np.all(pair.s[:,1,0]==0)
-    np.testing.assert_array_equal(pair.f,nets['open1'].f)
-    report['pairExact']=True;report['pairAdditional']={}
-    for role in ('short','load'):
-        paired=rf.Network(str(tmp/('pair-'+role+'.s2p')))
-        np.testing.assert_array_equal(paired.f,nets[role].f)
-        np.testing.assert_array_equal(paired.s[:,0,0],nets[role].s[:,0,0]);np.testing.assert_array_equal(paired.s[:,1,1],nets[role+'2'].s[:,0,0])
-        assert np.all(paired.s[:,0,1]==0) and np.all(paired.s[:,1,0]==0)
-        report['pairAdditional'][role]=True
-    report['termination']={}
-    n=nets['thru'];g=.3-.2j
-    load=rf.Network(frequency=n.frequency,s=np.full((len(n),1,1),g),z0=50)
-    for p in (1,2):
-        actual=rf.Network(str(tmp/('terminated-p'+str(p)+'.s1p')))
-        expected=rf.connect(n,2-p,load,0)
-        np.testing.assert_array_equal(actual.f,n.f)
-        np.testing.assert_allclose(actual.s,expected.s,rtol=1e-10,atol=1e-12)
-        report['termination'][str(p)]=float(np.max(np.abs(actual.s-expected.s)))
     for role in ('open1','short','load','thru'):
         q=json.loads((tmp/(role+'-fit.json')).read_text());n=nets[role]
         sel=(n.f>=q['minHz'])&(n.f<=q['maxHz']);freq=rf.Frequency.from_f(n.f[sel],unit='hz')
@@ -102,19 +82,12 @@ with tempfile.TemporaryDirectory() as tmp:
         for role,n in nets.items():
             page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
             page.goto(PAGE)
-            start=time.perf_counter();page.locator('#file').set_input_files(files[role])
-            page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+            start=time.perf_counter();bring(page,files[role])
             results[role]['browserImportMs']=(time.perf_counter()-start)*1000
-            panels(page)
-            page.locator('#analysisKind').select_option('s')
-            start=time.perf_counter()
-            with page.expect_download(timeout=60000) as info:page.locator('#analysisSweep').click()
-            rows=list(csv.DictReader(io.StringIO(Path(info.value.path()).read_text(encoding='utf-8-sig'))))
-            results[role]['browserSweepExportMs']=(time.perf_counter()-start)*1000
-            assert len(rows)==len(n)*n.nports**2 and all(r['status']=='ok' and r['source_sha256']==hashes[role] for r in rows)
-            np.testing.assert_array_equal([float(r['frequency_Hz']) for r in rows],np.repeat(n.f,n.nports**2))
-            assert all(int(r['row'])==i//n.nports%n.nports+1 and int(r['column'])==i%n.nports+1 for i,r in enumerate(rows))
-            actual=np.array([complex(float(r['real']),float(r['imag'])) for r in rows]).reshape(n.s.shape)
+            start=time.perf_counter();_,rows=sheet(page);rows=np.array(rows,dtype=float)
+            results[role]['browserTableMs']=(time.perf_counter()-start)*1000
+            np.testing.assert_allclose(rows[:,0]*1e9,n.f,rtol=1e-15,atol=1e-5)
+            actual=(rows[:,1::2]+1j*rows[:,2::2]).reshape(n.s.shape)
             np.testing.assert_array_equal(actual,n.s)
             results[role]['browserComplexExact']=True;assert not errors,errors;page.close();write_report(report)
         browser.close()

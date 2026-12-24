@@ -2,11 +2,12 @@
 The public reference data are NOT raw uncalibrated measurements. Fit quality
 is not an uncertainty certificate and unknown offset assumptions are explicit.
 """
-import json,subprocess,tempfile,hashlib,urllib.parse,os,time,csv,io
+import json,subprocess,tempfile,hashlib,urllib.parse,os,time
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
 from public_data import urlopen
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
-from product import PAGE, panels
+from kit_page import check
+from product import PAGE, bring
 from playwright.sync_api import sync_playwright
 from pathlib import Path
 import numpy as np
@@ -85,103 +86,25 @@ with tempfile.TemporaryDirectory() as tmp:
     # Fresh browser session: independently exercise all four known standards.
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
-        errors=[];partials=[]
+        errors=[]
         def setup(paths):
             page=browser.new_page(accept_downloads=True)
             page.on('pageerror',lambda e:errors.append(str(e)))
             page.goto(PAGE)
-            page.locator('#file').set_input_files([str(x) for x in paths])
-            page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
-            panels(page)
+            bring(page,paths)
             return page
         for kind,(name,_) in names.items():
-            # Independent page per standard; preserve same-page repeat downloads.
             page=setup([tmp/name])
-            page.locator('#kitKind').select_option(kind)
-            page.locator('#kitSource').select_option(public[kind]['sha256'])
-            for key,val in [('kitDelay',78 if kind=='thru' else 19),('kitLoss',.5),('kitZ0',50),('kitMin',.05),('kitMax',6),('kitLimit',.01),('kitOrder',3)]:page.locator('#'+key).fill(str(val))
-            page.locator('#kitKnown').check()
-            start=time.perf_counter();page.locator('#kitFit').click()
-            page.wait_for_function("!document.querySelector('#kitModelExport').disabled && !document.querySelector('#bench').inert")
+            start=time.perf_counter();own=check(page,tmp/name,kind,.05,6,limit=.01,rtol=1e-12,atol=1e-12)
             public[kind]['browser_fit_ms']=(time.perf_counter()-start)*1000
-            for mode in ('db','smith','residual'):
-                page.locator('#kitPlotMode').select_option(mode)
-                assert page.locator('#kitPlot svg').count()==1
-                assert 'NaN' not in page.locator('#kitPlot').inner_html()
-            # Each explicit click must yield an actual file; not just status text.
-            def download(button):
-                try:
-                    with page.expect_download(timeout=60000) as info:page.locator('#'+button).click()
-                    return Path(info.value.path()).read_bytes()
-                except Exception as e:
-                    raise AssertionError((kind,button,page.locator('#kitStatus').text_content(),page.locator('#'+button).is_enabled(),errors)) from e
-            params=json.loads(download('kitExport'))
-            assert params['sourceSha256']==public[kind]['sha256']
-            assert abs(params['maxError']-public[kind]['maxError'])<1e-12
-            snp=download('kitModelExport');path=tmp/('browser-model-'+kind+('.s2p' if kind=='thru' else '.s1p'));path.write_bytes(snp)
-            fitted=rf.Network(str(path))
-            cli=fit(tmp/name,kind,dict(delayPs=78 if kind=='thru' else 19,lossGohmPerS=.5,offsetZ0=50),.01,.05e9,6e9)
-            np.testing.assert_array_equal(fitted.f,[row['frequencyHz'] for row in cli['rows']])
-            # Compare the exported browser parameters against an independently
-            # reconstructed model, NOT the CLI's slightly different optimizer
-            # solution. Thru finite-difference Jacobians amplify ULP differences.
-            # Both optimizers must separately meet their original residual gates.
-            target=mat(cli).reshape(fitted.s.shape)
-            fq=rf.Frequency.from_f(fitted.f,unit='hz')
-            off=params['offset'];ln=offset_line(fq,off['delayPs'],off['lossGohmPerS'],off['offsetZ0'],params['referenceZ0'])
-            zref=params['referenceZ0'];pp=params['parametersSI']
-            if kind=='thru':bm=ln
-            else:
-                if kind=='load':
-                    zz=complex(pp['loadRealOhm'],pp['loadImagOhm']);gg=np.full(len(fitted),(zz-zref)/(zz+zref))
-                else:
-                    prefix='C' if kind=='open' else 'L'
-                    v=np.polynomial.polynomial.polyval(fitted.f,[pp[prefix+str(i)] for i in range(4)])
-                    u=1j*2*np.pi*fitted.f*v*(zref if kind=='open' else 1/zref)
-                    gg=(1-u)/(1+u) if kind=='open' else (u-1)/(u+1)
-                bm=ln**rf.Network(frequency=fq,s=gg[:,None,None],z0=zref)
-            np.testing.assert_allclose(fitted.s,bm.s,rtol=1e-12,atol=1e-12) # absolute S scale; near-match cancellation in independent cascade
-            orig=rf.Network(str(tmp/name));sel=(orig.f>=fitted.f[0])&(orig.f<=fitted.f[-1])
-            err=float(np.max(np.abs(bm.s-orig.s[sel])))
-            assert abs(err-params['maxError'])<1e-12 and err<=params['maxAllowedError']
-            public[kind]['browser_independent_model_error']=float(np.max(np.abs(fitted.s-bm.s)))
-            assert download('kitModelExport')==snp
-            comparison=list(csv.DictReader(io.StringIO(download('kitComparison').decode('utf-8-sig'))))
-            assert len(comparison)==fitted.s.size
-            reconstructed=np.array([complex(float(row['modeled_real']),float(row['modeled_imag'])) for row in comparison]).reshape(fitted.s.shape)
-            np.testing.assert_array_equal(fitted.s,reconstructed)
-            public[kind]['browser_cli_max_error']=float(np.max(np.abs(fitted.s-target)))
+            public[kind]['browser_max_error']=own['independentMaxError']
             public[kind]['browser_model_repeat_byte_exact']=True
-            public[kind]['browser_csv_snp_exact_values']=True
-            # Reuse accepted physical standard at each explicit port/pair.
-            for slot in (['p1-p2-thru'] if kind=='thru' else ['p1-'+kind,'p2-'+kind]):
-                page.locator('#kitSlot').select_option(slot)
-                page.locator('#kitAssign').click()
-            partial=json.loads(download('kitWorkspaceExport'))
-            assert partial['assignedSlots']==(1 if kind=='thru' else 2)
-            partials.extend(partial['assignments'])
+            # The coefficients go into the calibration as they stand, in the units of its fields.
+            entered=own['view'].use();off=own['offset'];given={**own['parametersSI'],**off}
+            units=dict(延遲=('delayPs',1),損耗=('lossGohmPerS',1),線阻抗=('offsetZ0',1),電阻=('loadRealOhm',1),電抗=('loadImagOhm',1),
+                **{'C'+str(i):('C'+str(i),v) for i,v in enumerate((1e-15,1e-27,1e-36,1e-45))},**{'L'+str(i):('L'+str(i),v) for i,v in enumerate((1e-12,1e-24,1e-33,1e-42))})
+            assert entered and all(abs(v*units[k][1]-given[units[k][0]])<=1e-6*abs(given[units[k][0]]) for k,v in entered.items()),(entered,given)
             page.close()
-        # Restore test-combined actual exported assignments in a fresh context.
-        page=setup([tmp/name for name,_ in names.values()])
-        path=tmp/'restore-assignments.json'
-        path.write_text(json.dumps({'format':'RF Studio Cal Kit Assignment','version':1,'ports':2,'assignments':partials}))
-        page.locator('#kitWorkspaceRestoreFile').set_input_files(str(path))
-        page.wait_for_function("document.querySelector('#kitWorkspaceStatus').textContent.includes('Restored and revalidated')")
-        assignment=json.loads(download('kitWorkspaceExport'))
-        assert assignment['assignedSlots']==7 and assignment['completeAssignment']
-        assert assignment['commonBand']=={'minHz':50000000,'maxHz':6000000000}
-        assert all(q['sourceSha256'] in {v['sha256'] for v in public.values()} for q in assignment['assignments'])
-        # The dedicated instrument entry CSV was retired. Verify the same
-        # complete field coverage and finite SI values in the retained JSON.
-        assert page.locator('#kitWorkspaceCsv').count()==0
-        fields=[(a['slot']['id'],v['field'],v['si']) for a in assignment['assignments'] for v in a['fields']]
-        assert fields and len({(slot,field) for slot,field,_ in fields})==len(fields)
-        assert all(np.isfinite(si) for _,_,si in fields)
-        assert len({a['slot']['id'] for a in assignment['assignments']})==7
-        page.locator('#kitPorts').select_option('4')
-        assert page.locator('#kitWorkspaceTable tr').count()==18
-        page.locator('#kitPorts').select_option('2')
-        assert json.loads(download('kitWorkspaceExport'))==assignment
         assert not errors,errors
         browser.close()
     print(json.dumps({'public_metas_calkit_fit':public}),flush=True)

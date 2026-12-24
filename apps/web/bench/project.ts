@@ -147,7 +147,8 @@ export class Project {
  keep(){return this.task(async()=>{try{await this.checkpoint()}catch(e){this.on.report('瀏覽器儲存失敗：'+say(e))}})}
  /** Write the project file (Chrome, Edge); other browsers download it. */
  async write(as=false){
-  if(this.busy)return;let handle=as?undefined:this.handle;const wanted=this.name&&/\.rfproject$/i.test(this.name)?this.name:'RF_Studio.rfproject';
+  if(this.busy){this.on.report('還在處理上一個動作，完成後再存檔');return}
+  let handle=as?undefined:this.handle;const wanted=this.name&&/\.rfproject$/i.test(this.name)?this.name:'RF_Studio.rfproject';
   if(localFile.supported())try{
    // Pickers run first, directly in the user gesture.
    if(!handle){handle=await localFile.pickSave(wanted);if(!handle)return}

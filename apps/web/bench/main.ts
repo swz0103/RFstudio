@@ -1,34 +1,15 @@
-import {gainModes,rfModeLabels,stabilityModes} from '../../../packages/model/projection-version';
 import {sha256} from '../../../packages/model/source';
-import {benchPalette,benchPlotSettings} from '../../../packages/model/origin-style';
-import {initAnalysisTools} from '../analysis-tools';
-import {initNetworkAnalysis} from '../network-analysis';
 import {byId} from './dom';
-import {shortName} from './files';
 import type {BenchHost} from './host';
 import {initMenus} from './menu';
 import {newId,Project} from './project';
 import {initBench,type Bench} from './shell';
 
 /** Entry point of the product: one project, one shell, and the inputs of the page wired to them. */
-let bench:Bench|undefined,refreshPanels=()=>{};
+let bench:Bench|undefined;
 const status=byId('status'),report=(message:string)=>{status.textContent=message};
-const project=new Project({changed(){refreshPanels();bench?.changed()},draw(){bench?.draw()},report,imported(ids){bench?.imported(ids)},remembered(){bench?.remembered()}});
+const project=new Project({changed(){bench?.changed()},draw(){bench?.draw()},report,imported(ids){bench?.imported(ids)},remembered(){bench?.remembered()}});
 const {workspace}=project;
-
-refreshPanels=initNetworkAnalysis({
- sources:()=>workspace.sources,active:()=>project.active(),lookup:id=>project.lookup(id),run:work=>project.task(work),
- async importKitModels(files){
-  const items=files.map(f=>{const bytes=new TextEncoder().encode(f.text).buffer as ArrayBuffer;return {name:f.name,size:bytes.byteLength,arrayBuffer:async()=>bytes,bytes}}),ids=await Promise.all(items.map(f=>sha256(f.bytes)));
-  await project.load(items);if(ids.some(id=>!project.lookup(id)?.net))throw Error('候選模型匯入未完整提交');return ids;
- },
- plotMetrics(id,kind){
-  const s=workspace.sources.find(v=>v.id===id);if(!s||project.lookup(id)?.net?.ports!==2)return false;const plot=newId();
-  const done=project.dispatch({type:'add',plot:{id:plot,title:shortName(s)+(kind==='gain'?' 增益':' 穩定度'),kind:'xy',grid:'z',traces:(kind==='gain'?gainModes:stabilityModes).map((mode,i)=>({id:newId(),sourceId:id,param:'0,0',mode,projectionVersion:2,name:rfModeLabels[mode],color:benchPalette[i%benchPalette.length]})),markers:[],settings:benchPlotSettings()}},plot);
-  if(done)bench?.go('chart');return done;
- },
-});
-initAnalysisTools(byId('workspace'));
 
 const host:BenchHost={
  sources:()=>workspace.sources,plots:()=>workspace.plots,plotView:()=>workspace.presentation.plotView,
