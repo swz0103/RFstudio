@@ -7,6 +7,7 @@ import {setFormatCollapsed} from '../plot-inspector';
 import {act,byId,el,entry,iconAct,press} from './dom';
 import {FileList,newPlot,parameterGrid} from './files';
 import type {BenchHost} from './host';
+import {attachNotes,signs} from './notes';
 import {PropsPanel} from './props';
 import {attachReadout} from './readout';
 import {arrange,pageSize} from './figure';
@@ -63,13 +64,13 @@ export class ChartPage {
    {label:'複製圖片',run:()=>void this.copy(p)},{label:'輸出',run:()=>void this.out.image(p)}],e.clientX,e.clientY,'圖表')},
  });
  private note(p:Plot,at:{x:number;y:number},e:MouseEvent){
-  const box=this.stage.getBoundingClientRect(),i=entry('圖上的文字','',v=>{i.remove();if(!v.trim())return;const s=structuredClone(p.settings??defaults());s.notes.push({...at,text:v.trim()});this.host.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:s}})});
-  i.classList.add('b-note-entry');i.placeholder='輸入文字，按 Enter';i.style.left=e.clientX-box.left+'px';i.style.top=e.clientY-box.top+'px';i.addEventListener('blur',()=>i.remove());this.stage.append(i);i.focus();
+  const box=this.stage.getBoundingClientRect(),i=entry('圖上的文字','',v=>{close();if(!v.trim())return;const s=structuredClone(p.settings??defaults());s.notes.push({...at,text:v.trim()});this.host.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:s}})});
+  i.classList.add('b-note-entry');i.placeholder='輸入文字，按 Enter';i.style.width='240px';i.style.left=e.clientX-box.left+'px';i.style.top=e.clientY-box.top+'px';const bar=signs(i);bar.classList.add('b-note-signs');bar.style.left=i.style.left;bar.style.top=e.clientY-box.top+40+'px';let gone=false;const close=()=>{if(gone)return;gone=true;i.remove();bar.remove()};i.addEventListener('blur',close);this.stage.append(i,bar);i.focus({preventScroll:true});
  }
  async copy(p=this.current()){if(p)await this.out.copy(p)}
  /** One press writes the file: this chart, or all of them from the overview. */
  export(){const p=this.current();if(p)return void this.out.image(p);if(this.host.plots().length)return void this.out.all();this.host.report('還沒有圖表可以輸出；請先匯入量測檔')}
- attach=(chart:HTMLElement,p:Plot,curves:Curve[],size:DisplaySize|undefined)=>{this.drawn=this.stageSize();chart.classList.add('b-canvas');this.stage.classList.toggle('b-paper-view',this.paper);const area=this.area;if(this.paper&&size&&area){const k=Math.min((area.width-72)/size.width,(area.height-72)/size.height);chart.classList.add('paper');chart.classList.toggle('clear',this.out.page.clear);chart.style.width=size.width*k+'px';chart.style.height=size.height*k+'px'}attachReadout(this.host,chart,p,curves,size,this.events(p))};
+ attach=(chart:HTMLElement,p:Plot,curves:Curve[],size:DisplaySize|undefined)=>{this.drawn=this.stageSize();chart.classList.add('b-canvas');this.stage.classList.toggle('b-paper-view',this.paper);const area=this.area;if(this.paper&&size&&area){const k=Math.min((area.width-72)/size.width,(area.height-72)/size.height);chart.classList.add('paper');chart.classList.toggle('clear',this.out.page.clear);chart.style.width=size.width*k+'px';chart.style.height=size.height*k+'px'}const at=attachReadout(this.host,chart,p,curves,size,this.events(p));if(at&&!this.boxing)attachNotes(this.host,chart,p,curves,size,at)};
  /** All charts at once: as many columns as keep every chart readable. */
  overview():DocumentFragment{
   this.drawn=this.stageSize();this.stage.classList.remove('b-paper-view');const f=document.createDocumentFragment(),plots=this.host.plots(),box=this.area;if(!plots.length||!box)return f;

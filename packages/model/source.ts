@@ -1,11 +1,13 @@
-export interface Source {id:string;name:string;alias?:string;bytes:ArrayBuffer}
+import type {TableEdits} from './table-edit';
+/** `edits` are the user's changes to a table; `bytes` stay exactly as imported. */
+export interface Source {id:string;name:string;alias?:string;edits?:TableEdits;bytes:ArrayBuffer}
 
 /** Owned raw storage. The backing buffer is never exposed. Public reads return
  * a detached copy; history and metadata variants share the private backing.
  * Plain Source remains the transport/codec input shape. */
 const owned=new WeakMap<Source,ArrayBuffer>();
-function record(id:string,name:string,alias:string|undefined,buffer:ArrayBuffer):Source {
- const source:Source={id,name,...(alias===undefined?{}:{alias}),get bytes(){return buffer.slice(0)}};
+function record(id:string,name:string,alias:string|undefined,edits:TableEdits|undefined,buffer:ArrayBuffer):Source {
+ const source:Source={id,name,...(alias===undefined?{}:{alias}),...(edits===undefined?{}:{edits}),get bytes(){return buffer.slice(0)}};
  owned.set(source,buffer);
  return Object.freeze(source);
 }
@@ -13,7 +15,7 @@ export function ownSource(source:Source):Source {
  if(owned.has(source))return source;
  const bytes=source.bytes;
  if(!(bytes instanceof ArrayBuffer))throw Error('來源資料格式錯誤');
- return record(source.id,source.name,source.alias,bytes.slice(0));
+ return record(source.id,source.name,source.alias,source.edits,bytes.slice(0));
 }
 export function isOwnedSource(source:Source):boolean{return owned.has(source)}
 export function sourceByteLength(source:Source):number{
@@ -31,7 +33,11 @@ export function sameSourceBytes(a:Source,b:Source):boolean {
 }
 export function withSourceAlias(source:Source,alias:string|undefined):Source {
  const s=ownSource(source);
- return record(s.id,s.name,alias,owned.get(s)!);
+ return record(s.id,s.name,alias,s.edits,owned.get(s)!);
+}
+export function withSourceEdits(source:Source,edits:TableEdits|undefined):Source {
+ const s=ownSource(source);
+ return record(s.id,s.name,s.alias,edits,owned.get(s)!);
 }
 export async function sha256(bytes:ArrayBuffer):Promise<string>{const h=await crypto.subtle.digest('SHA-256',bytes);return Array.from(new Uint8Array(h),x=>x.toString(16).padStart(2,'0')).join('')}
 

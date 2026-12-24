@@ -13,12 +13,12 @@ export async function packBinary(sources:Source[],plots:Plot[],view:Archive['vie
  // Snapshot plain source metadata and bytes before any await. Owned sources
  // already share immutable storage, so this adds no copy on workspace export.
  sources=sources.map(ownSource);
- const metadata=workspaceMetadata(sources,plots,plotView,overviewColumns,view),ids=new Set<string>(),entries:{id:string;name:string;alias?:string;length:number}[]=[],parts:Blob[]=[];
+ const metadata=workspaceMetadata(sources,plots,plotView,overviewColumns,view),ids=new Set<string>(),entries:{id:string;name:string;alias?:string;edits?:Source['edits'];length:number}[]=[],parts:Blob[]=[];
  for(const s of sources){
   validateSourceInfo(s);if(ids.has(s.id))throw Error('重複來源');
   // Hash and Blob construction use the same private immutable snapshot.
   const part=await verifiedSourceBlob(s);
-  ids.add(s.id);entries.push({id:s.id,name:s.name,...(s.alias===undefined?{}:{alias:s.alias}),length:part.size});parts.push(part);
+  ids.add(s.id);entries.push({id:s.id,name:s.name,...(s.alias===undefined?{}:{alias:s.alias}),...(s.edits===undefined?{}:{edits:s.edits}),length:part.size});parts.push(part);
  }
  const checked=validateMetadata({view,operations:metadata.operations},ids);
  const manifest=encoder.encode(JSON.stringify({...metadata,...checked,sources:entries}));
@@ -38,12 +38,12 @@ export async function unpackProject(blob:Blob):Promise<{sources:Source[];view:Ar
  if(length===0||length>LIMITS.metadataBytes||HEADER+length>blob.size||! /^[0-9a-f]{64}$/.test(hash))throw Error('專案中繼資料長度錯誤');
  const bytes=await blob.slice(HEADER,HEADER+length).arrayBuffer();if(await sha256(bytes)!==hash)throw Error('專案中繼資料雜湊不符');
  const a=JSON.parse(decoder.decode(bytes));
- if(a?.format!=='RF Studio Project'||![2,3,4].includes(a.version)||!Array.isArray(a.sources)||a.sources.length>LIMITS.sources)throw Error('不支援的二進位專案格式');
- const ids=new Set<string>(),entries:{id:string;name:string;alias?:string;length:number}[]=a.sources;
+ if(a?.format!=='RF Studio Project'||![2,3,4,5].includes(a.version)||!Array.isArray(a.sources)||a.sources.length>LIMITS.sources)throw Error('不支援的二進位專案格式');
+ const ids=new Set<string>(),entries:{id:string;name:string;alias?:string;edits?:Source['edits'];length:number}[]=a.sources;
  for(const s of entries){validateSourceInfo(s);if(ids.has(s.id))throw Error('重複來源');ids.add(s.id);}
  checkSourceSizes(entries.map(s=>s.length));
  if(HEADER+length+entries.reduce((n,s)=>n+s.length,0)!==blob.size)throw Error('專案來源長度不符');
  const {view}=validateMetadata(a,ids),sources:Source[]=[];let offset=HEADER+length;
- for(const s of entries){const raw=await blob.slice(offset,offset+s.length).arrayBuffer();if(await sha256(raw)!==s.id)throw Error('原始檔雜湊不符');sources.push({id:s.id,name:s.name,...(s.alias===undefined?{}:{alias:s.alias}),bytes:raw});offset+=s.length;}
+ for(const s of entries){const raw=await blob.slice(offset,offset+s.length).arrayBuffer();if(await sha256(raw)!==s.id)throw Error('原始檔雜湊不符');sources.push({id:s.id,name:s.name,...(s.alias===undefined?{}:{alias:s.alias}),...(s.edits===undefined?{}:{edits:s.edits}),bytes:raw});offset+=s.length;}
  const plots=validateWorkspacePlots(a.plots,a.version,sources,view),plotView=validatePlotView(a.plotView,plots),overviewColumns=validateOverviewColumns(a.overviewColumns);return {sources,view,plots,...(overviewColumns===1?{}:{overviewColumns}),...(plotView===undefined?{}:{plotView})};
 }

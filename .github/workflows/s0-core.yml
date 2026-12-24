@@ -110,7 +110,8 @@ jobs:
           RF_BASELINE_PARSER="$RUNNER_TEMP/rfstudio-alpha30/build/packages/parsers/touchstone.js" node tests/benchmark/benchmark-parser.cjs
   browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # The measured comparisons take 11 to 22 minutes depending on the runner, the suites follow them.
+    timeout-minutes: 45
     steps:
       - name: Checkout exact branch commit
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2

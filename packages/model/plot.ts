@@ -4,8 +4,9 @@ import type {Marker} from './marker';
 import {validateRfRadius} from './rf-radius';
 import type {TileLayout} from './plot-view';
 import type {TraceStyle} from './trace-style';
-import {validateAppearance} from './appearance';
-import type {Appearance} from './appearance';
+import type {TraceExtra} from './trace-extra';
+import {isChartFont,validateAppearance} from './appearance';
+import type {Appearance,ChartFont} from './appearance';
 import type {ProjectionVersion} from './projection-version';
 export type Scale='linear'|'log';
 export interface Axis {scale:Scale;min?:number;max?:number}
@@ -14,7 +15,9 @@ export interface Settings {rfRadius?:number;rfAppearance?:Appearance;smithAppear
  tidy?:boolean;
  /** The legend looks for a place without curves; `legend` is ignored meanwhile. */
  legendAuto?:boolean;
- references:{axis:'x'|'left'|'right';value:number}[];notes:{x:number;y:number;text:string}[]}
+ references:{axis:'x'|'left'|'right';value:number}[];notes:Note[]}
+/** Text on the chart, in data coordinates; `to` is where its arrow points. */
+export interface Note{x:number;y:number;text:string;font?:ChartFont;size?:number;color?:string;to?:{x:number;y:number}}
 
 /** Optional per-plot axis title overrides; empty/absent keys keep the automatic title. */
 export interface AxisTitles {x?:string;left?:string;right?:string}
@@ -24,7 +27,7 @@ export interface TraceInput {sourceId:string;param:string;mode:string;projection
 export interface Derivation {version:1;op:'add'|'sub'|'mul'|'div';a:TraceInput;b:TraceInput}
 export interface PlotInset {traceIds?:string[];left?:{min:number;max:number};right?:{min:number;max:number};min:number;max:number;position:'top-left'|'top-right'|'bottom-left'|'bottom-right'}
 export interface FigureLayout {plotIds:string[];columns:1|2|3;gap:number}
-export interface Plot {figure?:FigureLayout;inset?:PlotInset;insets?:PlotInset[];xLink?:string;id:string;title:string;kind:Kind;grid:'z'|'y'|'zy';traces:(TraceStyle & TraceInput & {id:string;derivation?:Derivation;name:string;color:string;axis?:'left'|'right';hidden?:boolean})[];settings?:Settings;tile?:TileLayout;aspectRatio?:number;markers:Marker[]}
+export interface Plot {figure?:FigureLayout;inset?:PlotInset;insets?:PlotInset[];xLink?:string;id:string;title:string;kind:Kind;grid:'z'|'y'|'zy';traces:(TraceStyle & TraceExtra & TraceInput & {id:string;derivation?:Derivation;name:string;color:string;axis?:'left'|'right';hidden?:boolean})[];settings?:Settings;tile?:TileLayout;aspectRatio?:number;markers:Marker[]}
 
 export function defaults():Settings{return {x:{scale:'linear'},left:{scale:'linear'},right:{scale:'linear'},legend:'bottom',references:[],notes:[]}}
-export function validateSettings(s:Settings){if([s.tidy,s.legendAuto].some(v=>v!==undefined&&typeof v!=='boolean'))throw Error('圖表設定錯誤');validateAxisTitles(s.axisTitles);validateRfRadius(s.rfRadius);if(s.polarAppearance!==undefined)validatePolarAppearance(s.polarAppearance);if(s.appearance!==undefined)validateAppearance(s.appearance);if(s.rfAppearance!==undefined)validateAppearance(s.rfAppearance);if(s.smithAppearance!==undefined)validateSmithAppearance(s.smithAppearance);for(const a of [s.x,s.left,s.right]){if(!a||!['linear','log'].includes(a.scale))throw Error('座標設定錯誤');for(const v of [a.min,a.max])if(v!==undefined&&(!Number.isFinite(v)||(a.scale==='log'&&v<=0)))throw Error('座標範圍錯誤');if(a.min!==undefined&&a.max!==undefined&&a.min>=a.max)throw Error('座標上下限錯誤')}if(!['bottom','top-left','top-right','bottom-left','bottom-right','none'].includes(s.legend)||!Array.isArray(s.references)||!Array.isArray(s.notes))throw Error('圖表設定錯誤');if(s.legendPosition&&(![s.legendPosition.x,s.legendPosition.y].every(v=>Number.isFinite(v)&&v>=0&&v<=1)))throw Error('圖例位置錯誤');if(s.legendStyle!==undefined){const l=s.legendStyle;if(!l||!/^#[0-9a-f]{6}$/i.test(l.background)||!Number.isFinite(l.opacity)||l.opacity<0||l.opacity>1||typeof l.border!=='boolean'||!Number.isSafeInteger(l.columns)||l.columns<0||l.columns>5)throw Error('圖例樣式錯誤')}for(const r of s.references)if(!['x','left','right'].includes(r.axis)||!Number.isFinite(r.value))throw Error('參考線設定錯誤');for(const n of s.notes)if(!Number.isFinite(n.x)||!Number.isFinite(n.y)||typeof n.text!=='string')throw Error('註解設定錯誤')}
+export function validateSettings(s:Settings){if([s.tidy,s.legendAuto].some(v=>v!==undefined&&typeof v!=='boolean'))throw Error('圖表設定錯誤');validateAxisTitles(s.axisTitles);validateRfRadius(s.rfRadius);if(s.polarAppearance!==undefined)validatePolarAppearance(s.polarAppearance);if(s.appearance!==undefined)validateAppearance(s.appearance);if(s.rfAppearance!==undefined)validateAppearance(s.rfAppearance);if(s.smithAppearance!==undefined)validateSmithAppearance(s.smithAppearance);for(const a of [s.x,s.left,s.right]){if(!a||!['linear','log'].includes(a.scale))throw Error('座標設定錯誤');for(const v of [a.min,a.max])if(v!==undefined&&(!Number.isFinite(v)||(a.scale==='log'&&v<=0)))throw Error('座標範圍錯誤');if(a.min!==undefined&&a.max!==undefined&&a.min>=a.max)throw Error('座標上下限錯誤')}if(!['bottom','top-left','top-right','bottom-left','bottom-right','none'].includes(s.legend)||!Array.isArray(s.references)||!Array.isArray(s.notes))throw Error('圖表設定錯誤');if(s.legendPosition&&(![s.legendPosition.x,s.legendPosition.y].every(v=>Number.isFinite(v)&&v>=0&&v<=1)))throw Error('圖例位置錯誤');if(s.legendStyle!==undefined){const l=s.legendStyle;if(!l||!/^#[0-9a-f]{6}$/i.test(l.background)||!Number.isFinite(l.opacity)||l.opacity<0||l.opacity>1||typeof l.border!=='boolean'||!Number.isSafeInteger(l.columns)||l.columns<0||l.columns>5)throw Error('圖例樣式錯誤')}for(const r of s.references)if(!['x','left','right'].includes(r.axis)||!Number.isFinite(r.value))throw Error('參考線設定錯誤');for(const n of s.notes)if(!Number.isFinite(n.x)||!Number.isFinite(n.y)||typeof n.text!=='string'||n.font!==undefined&&!isChartFont(n.font)||n.size!==undefined&&(!Number.isFinite(n.size)||n.size<6||n.size>72)||n.color!==undefined&&!/^#[0-9a-f]{6}$/i.test(n.color)||n.to!==undefined&&(!n.to||!Number.isFinite(n.to.x)||!Number.isFinite(n.to.y)))throw Error('註解設定錯誤')}

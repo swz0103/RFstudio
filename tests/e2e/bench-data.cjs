@@ -1,0 +1,74 @@
+// Tables, fits and figure elements, on the delivered product file. Run after `npm run build`: node tests/e2e/bench-data.cjs
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require(process.env.RF_PLAYWRIGHT || 'playwright');
+
+const root = path.resolve(__dirname, '../..'), url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href, pass = n => console.log('PASS', n);
+const csv = (name, rows) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(rows.map(r => r.join()).join('\n') + '\n') });
+const f = Array.from({ length: 40 }, (_, i) => 1 + i / 4), loss = (a, b) => [['f', 'loss', 'sd'], ...f.map((x, i) => [x, a * Math.sqrt(x) + b * x + (i % 2 ? .001 : -.001), .01 * (i % 3 + 1)])];
+
+(async () => {
+  const b = await chromium.launch({ executablePath: process.env.RF_CHROMIUM || undefined });
+  const p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })).newPage(); p.setDefaultTimeout(10000);
+  const errors = []; p.on('pageerror', e => errors.push(String(e)));
+  const button = (name, scope = p) => scope.getByRole('button', { name, exact: true }), nav = n => p.locator('.b-nav').getByText(n, { exact: true }).click(), item = name => p.getByRole('menuitem', { name }).click();
+  const cell = (r, c) => p.locator(`.b-table td[data-r="${r}"][data-c="${c}"]`), text = async (r, c) => (await cell(r, c).innerText()).replace('−', '-'), file = n => p.locator('.b-file').filter({ hasText: n }), head = () => p.locator('.b-table-head').innerText();
+  const paste = t => p.evaluate(v => { const d = new DataTransfer(); d.setData('text/plain', v); (document.activeElement ?? document.body).dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }, t);
+  await p.goto(url); await p.locator('#bench').waitFor();
+  // Without a file: a blank table, or one from the clipboard.
+  await nav('資料表'); await button('空白表格').click(); await cell(0, 0).click(); await paste('1\t2\n3\t4'); assert.equal(await text(1, 1), '4'); await p.reload(); await p.locator('#bench').waitFor();
+  await p.locator('#file').setInputFiles([csv('board_1.csv', loss(-.3, -.05)), csv('board_2.csv', loss(-.5, -.02)), csv('map.csv', [['x', 'y', 'z'], ...Array.from({ length: 30 }, (_, i) => [i % 6, Math.floor(i / 6), i])])]);
+  await p.waitForFunction(() => /已解析/.test(document.getElementById('status')?.textContent ?? '')); await nav('資料表'); await file('board_1').click();
+
+  // Typing, refusing, undoing.
+  const first = await text(2, 1); await cell(2, 1).click(); await p.keyboard.type('-7.5'); await p.keyboard.press('Enter'); assert.equal(await text(2, 1), '-7.5'); assert.match(await head(), /改了 1 格/); assert.match(await cell(2, 1).getAttribute('class'), /edited/);
+  await p.keyboard.press('Control+z'); await p.waitForFunction(() => !/改了/.test(document.querySelector('.b-table-head').textContent)); assert.equal(await text(2, 1), first);
+  await p.keyboard.press('Control+y'); await p.waitForFunction(() => /改了 1 格/.test(document.querySelector('.b-table-head').textContent));
+  // A masked point stays readable but leaves the statistics.
+  await cell(2, 1).click({ button: 'right' }); await item('遮蔽壞點'); assert.match(await cell(2, 1).getAttribute('class'), /masked/); assert.equal(await text(2, 1), '-7.5');
+  await cell(0, 1).click(); await cell(4, 1).click({ modifiers: ['Shift'] }); assert.match(await p.locator('.b-fx-sum').innerText(), /個數\s*4/);
+  // A computed column follows its inputs; its formula can be corrected.
+  const add = async (n, t) => { await button('新增一欄').click(); await p.locator('.b-ask').getByLabel('欄名').fill(n); await p.locator('.b-ask').getByLabel('公式').fill(t); await button('確定').click(); };
+  await add('twice', '2*A'); assert.equal(await text(4, 3), '4'); await cell(4, 0).click(); await p.keyboard.type('10'); await p.keyboard.press('Enter'); assert.equal(await text(4, 3), '20');
+  await cell(4, 3).click(); await p.locator('.b-fx .b-input').fill('=A+1'); await p.keyboard.press('Enter'); assert.equal(await text(4, 3), '11');
+  await button('新增一欄').click(); await p.locator('.b-ask').getByLabel('公式').fill('2*Q'); await button('確定').click(); assert.ok(await p.locator('.b-ask').isVisible(), 'a wrong formula keeps the box open'); await p.keyboard.press('Escape');
+  await file('board_1').click({ button: 'right' }); await item(/公式欄加到其他 1 個檔案/); await file('board_2').click(); assert.equal(await text(0, 3), '2');
+  pass('cells, masks and formula columns are edited, undone and carried to files alike');
+
+  // Pasting a block, a blank table, order and filter.
+  await file('map').click(); await cell(28, 1).click(); await paste('7\t8\n9\t10\n11\t12'); assert.match(await head(), /31 列|改了 6 格/); assert.equal(await text(30, 2), '12');
+  await p.locator('.b-table th').filter({ hasText: 'z' }).hover(); const menu = async n => { await p.locator('.b-table th').filter({ hasText: n }).locator('.b-col-more').click(); };
+  await menu('z'); await p.getByRole('menuitemradio', { name: '由大到小' }).click(); assert.equal(await text(0, 2), '27');
+  await menu('z'); await item('篩選'); await p.locator('.b-ask input').fill('> 24'); await button('確定').click(); assert.match(await p.locator('.b-fx-sum').innerText(), /列出 3 \/ 31 列/); await button('全部列出').click(); assert.equal(await text(0, 2), '0');
+  await button('回到原始檔').click(); assert.doesNotMatch(await head(), /改了/);
+  pass('blocks are pasted, rows ordered and filtered, and the file as imported comes back');
+
+  // The other charts.
+  const other = async (n, columns) => { await nav('資料表'); await file('map').click(); for (const c of columns) await button(c, p.locator('.b-table')).click(); await button('其他圖').click(); await item(n); };
+  await other('色圖', ['y', 'z']); assert.ok(await p.locator('.b-stage [data-map], .b-stage svg image, .b-stage svg rect').count() > 20);
+  await other('分布圖', ['z']); assert.ok(await p.locator('.b-stage [data-bars]').count()); await other('長條圖', ['y']); assert.ok(await p.locator('.b-stage [data-bars]').count());
+  await nav('資料表'); await file('board_2').click(); await button('loss', p.locator('.b-table')).click(); await button('sd', p.locator('.b-table')).click(); await button('其他圖').click(); await item('誤差圖'); assert.ok(await p.locator('.b-stage [data-error-bars]').count());
+  // Text on the chart: signs, arrow, moving, removal.
+  await p.locator('.b-stage svg').first().click({ button: 'right', position: { x: 760, y: 260 } }); await item('加文字'); await p.locator('.b-note-entry').fill('S_{21} \\Omega'); await p.keyboard.press('Enter');
+  const note = p.locator('.b-chart-note'); assert.equal(await note.locator('text').textContent(), 'S21 Ω'); await note.click(); await button('箭頭').click(); await note.locator('path').first().waitFor({ state: 'attached' });
+  const at = await note.locator('text').boundingBox(); await p.mouse.move(at.x + 5, at.y + 5); await p.mouse.down(); await p.mouse.move(at.x + 95, at.y + 35, { steps: 4 }); await p.mouse.up(); const now = await note.locator('text').boundingBox(); assert.ok(Math.abs(now.x - at.x - 90) < 3 && Math.abs(now.y - at.y - 30) < 3, 'the text lands where it was dropped');
+  pass('colour map, distribution, bars, error bars and text with an arrow');
+
+  // The same figure for the other file, and a PDF as large as the figure.
+  await nav('資料表'); await file('board_2').click({ button: 'right' }); await item(/其他 1 個檔案也畫成這樣/); 
+  await nav('圖表'); await button('board_1').click(); assert.ok(await p.locator('.b-stage [data-error-bars]').count(), 'the other file got the same chart'); await button('樣式').click(); await p.locator('.b-props').getByText('檔案', { exact: true }).click(); await p.locator('.b-props').getByLabel('格式').click().catch(() => {}); await p.locator('.b-props').getByLabel('格式').selectOption('pdf').catch(() => p.locator('.b-choice-menu').getByText('PDF 向量圖').click());
+  await p.evaluate(() => { window.print = () => { window.printed = true; }; }); await button('輸出 PDF').click(); assert.ok(await p.evaluate(() => window.printed)); const doc = (await p.pdf({ preferCSSPageSize: true })).toString('latin1');
+  assert.equal(doc.match(/\/Type\s*\/Page\b/g).length, 1); assert.match(doc, /MediaBox\s*\[0 0 24[01][\d.]* 18[01][\d.]*\]/); assert.doesNotMatch(doc, /\/Subtype\s*\/Image/);
+  pass('one figure becomes a one-page vector PDF of its own size');
+
+  // Fit: known parameters come back, for both files.
+  await nav('分析'); if (await button('全部分析').isVisible()) await button('全部分析').click(); await button('曲線擬合', p.locator('.b-home')).click(); const own = p.locator('.b-tool-own'), value = async n => Number((await own.locator('.b-value').filter({ has: p.getByText(n, { exact: true }) }).locator('b').innerText()).replace('−', '-'));
+  await own.getByLabel('檔案', { exact: true }).selectOption({ label: 'board_2' }).catch(async () => { await own.getByLabel('檔案', { exact: true }).click(); await p.locator('.b-choice-menu').getByText('board_2', { exact: true }).click(); });
+  await own.getByLabel('公式', { exact: true }).fill('p*sqrt(x) + q*x'); await p.keyboard.press('Enter'); assert.ok(Math.abs(await value('p') + .5) < .002); assert.ok(Math.abs(await value('q') + .02) < .001); assert.equal(await own.locator('h1').innerText(), '自訂公式擬合');
+  await own.getByRole('button', { name: /也照樣擬合/ }).click(); assert.equal(await own.locator('.b-fit-files tbody tr').count(), 3); const [d] = await Promise.all([p.waitForEvent('download'), button('輸出表格').click()]); assert.match(fs.readFileSync(await d.path(), 'utf8'), /board_1/);
+  await own.getByLabel('公式', { exact: true }).fill('p*sqrt('); await p.keyboard.press('Enter'); assert.equal(await own.locator('h1').innerText(), '還不能擬合');
+  pass('a typed formula is fitted with its errors, for every file alike');
+  assert.deepEqual(errors, []); await b.close();
+})().catch(e => { console.error(e); process.exit(1); });

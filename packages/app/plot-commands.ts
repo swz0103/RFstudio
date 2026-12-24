@@ -1,4 +1,5 @@
 import {defaults,validateSettings,type Plot,type Axis} from '../model/plot';
+import {EXTRA_KEYS,FILL_ZERO} from '../model/trace-extra';
 import {movePlot} from '../model/plot-view';
 import {appendMarker,markerNumbers,type Marker} from '../model/marker';
 import {validateProjectionVersion,type ProjectionVersion} from '../model/projection-version';
@@ -6,8 +7,8 @@ import {validateProjectionVersion,type ProjectionVersion} from '../model/project
 type Trace=Plot['traces'][number];
 export type PlotPatch=Partial<Pick<Plot,'title'|'kind'|'grid'|'settings'|'tile'|'aspectRatio'|'inset'|'insets'|'figure'>>;
 const plotPatchKeys=new Set(['title','kind','grid','settings','tile','aspectRatio','inset','insets','figure']);
-export type TracePatch=Partial<Pick<Trace,'name'|'color'|'axis'|'hidden'|'width'|'dash'|'display'|'symbol'|'pointSize'|'pointCount'>>;
-const tracePatchKeys=new Set(['name','color','axis','hidden','width','dash','display','symbol','pointSize','pointCount']);
+export type TracePatch=Partial<Pick<Trace,'name'|'color'|'axis'|'hidden'|'width'|'dash'|'display'|'symbol'|'pointSize'|'pointCount'|'error'|'fill'|'bins'|'map'>>;
+const tracePatchKeys=new Set(['name','color','axis','hidden','width','dash','display','symbol','pointSize','pointCount',...EXTRA_KEYS]);
 
 /** Explicit synchronous plot lifecycle commands. No DOM, cache or history effects. */
 export type PlotCommand =
@@ -38,6 +39,7 @@ export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Pl
  const ensureNew=(id:string)=>{if(plots.some(p=>p.id===id))throw Error('圖表識別重複');};
  const findTrace=(p:Plot,id:string)=>{const index=p.traces.findIndex(t=>t.id===id);if(index<0)throw Error('曲線不存在');return index;};
  const pruneInsetTrace=(p:Plot,id:string)=>{
+  for(const t of p.traces)if(t.fill?.to===id)delete t.fill;
   const keep=(i:NonNullable<Plot['inset']>)=>{if(i.traceIds===undefined)return true;i.traceIds=i.traceIds.filter(v=>v!==id);return i.traceIds.length>0;};
   if(p.inset&&!keep(p.inset))delete p.inset;
   if(p.insets){p.insets=p.insets.filter(keep);if(!p.insets.length)delete p.insets;}
@@ -90,7 +92,7 @@ export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Pl
   case 'trace-edit':{
    const p=plots[locate(command.plotId)],t=p.traces[findTrace(p,command.traceId)];
    if(Object.keys(command.patch).some(key=>!tracePatchKeys.has(key)))throw Error('不允許修改曲線來源或識別');
-   Object.assign(t,structuredClone(command.patch));return plots;
+   Object.assign(t,structuredClone(command.patch));for(const k of EXTRA_KEYS)if(t[k]===undefined)delete t[k];return plots;
   }
   case 'trace-projection':{
    const p=plots[locate(command.plotId)],t=p.traces[findTrace(p,command.traceId)];
@@ -111,7 +113,7 @@ export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Pl
    if(from===to||from.kind!==to.kind||typeof command.move!=='boolean')throw Error('請選擇另一張相同類型圖表');
    const i=findTrace(from,command.traceId),trace=structuredClone(from.traces[i]),oldId=trace.id;
    let id=oldId,n=1;while(to.traces.some(t=>t.id===id))id=oldId+'-copy-'+n++;
-   trace.id=id;to.traces.push(trace);delete to.xLink;
+   trace.id=id;if(trace.fill&&trace.fill.to!==FILL_ZERO)delete trace.fill;to.traces.push(trace);delete to.xLink;
    for(const m of from.markers.filter(m=>m.traceId===oldId))appendMarker(to.markers,id,m.index);
    if(command.move){const labels=markerNumbers(from.markers);from.markers.forEach((m,k)=>{if(m.number===undefined)m.number=labels[k]});from.traces.splice(i,1);pruneInsetTrace(from,oldId);from.markers=from.markers.filter(m=>m.traceId!==oldId);delete from.xLink;}
    return plots;

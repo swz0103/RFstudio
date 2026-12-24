@@ -33,6 +33,7 @@ import {ParsedCache} from '../../packages/app/parsed-cache';
 import {stageSources,ImportFile} from '../../packages/app/import-sources';
 import {WorkspaceTransaction} from '../../packages/app/transaction';
 import {ProjectionCache} from '../../packages/app/projection-cache';
+import {applyTableEdits} from '../../packages/app/table-edits';
 import {resolveCurves,validateMarkers,tableChoice,validateSelection} from '../../packages/app/resolve-plot';
 import {packBinary,unpackProject} from '../../packages/project/binary';
 import {JsonProjectSizeError,LIMITS} from '../../packages/project/archive';
@@ -55,8 +56,8 @@ import {trace,svg} from '../../packages/chart/xy';import {storeSources,listSourc
 type Parsed=ParsedView;let workerFallback=false;
 const parser=new BrowserParser(()=> (window as Window & {rfParserWorker?:string}).rfParserWorker);
 const parsedCache=new ParsedCache(async s=>{const result=await parser.parse(s);workerFallback ||= result.fallback;return result.value});
-async function parseAsync(s:Source):Promise<Parsed>{return parsedCache.load(s)}
-function parsed(s:Source):Parsed{return parsedCache.get(s)}
+async function parseAsync(s:Source):Promise<Parsed>{return applyTableEdits(await parsedCache.load(s),s.edits)}
+function parsed(s:Source):Parsed{return applyTableEdits(parsedCache.get(s),s.edits)}
 const $=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;const workspace=new WorkspaceController();const styleLibrary=new StyleLibrary();let serial=0;const uid=()=>Date.now().toString(36)+'-'+(++serial).toString(36);const status=$('status'),select=$<HTMLSelectElement>('param'),mode=$<HTMLSelectElement>('mode');
 const transaction=new WorkspaceTransaction();
 const saveState=new WorkspaceSaveState();
@@ -596,6 +597,10 @@ if(document.documentElement.dataset.shell==='bench'){
   save(){const r=workspace.revision,kind:SaveKind=saveFailed?'failed':r===0&&!fileName?'empty':fileHandle&&fileRevision===r?'saved':saveState.isSaved(r)?'local':'dirty';return {kind,name:fileName}},
   hasStored:hasWorkspace,recent:{list:listRecent,open:openRecent,current:()=>recentId,async forget(id){await forgetProject(id);if(id===recentId)recentRevision=workspace.revision}},history:()=>({...workspace.historyDepth,last:lastAction}),undo:()=>moveHistory('undo'),redo:()=>moveHistory('redo'),
   rename(id,value){if(transaction.busy)return;try{lastAction='改檔案名稱';workspace.rename(id,value);refreshAfterSourceChange();renderPlots()}catch(e){status.textContent=String(e)}},
+  original(id){const s=workspace.sources.find(v=>v.id===id);try{return s&&parsedCache.get(s)}catch{return undefined}},
+  editTables(changes,action){if(transaction.busy)return '還在處理上一個動作';
+   try{lastAction=action;workspace.editTables(changes,(sources,plots)=>{for(const s of sources)if(changes.has(s.id))parsed(s);for(const p of plots){const curves=resolvePlot(p,sources);validateMarkers(p,curves);renderPlot(p,curves)}});syncHistory();refreshAfterSourceChange();renderPlots();return undefined}
+   catch(e){return e instanceof Error?e.message:String(e)}},
   remove:id=>{lastAction='移除檔案';removeSources([id])},downloadSource(id){const s=workspace.sources.find(v=>v.id===id);if(s)download(new Blob([s.bytes]),s.name)},
   async addFile(name,text){
    const bytes=new TextEncoder().encode(text).buffer as ArrayBuffer,id=await sha256(bytes);await workspaceTask(()=>load(name,bytes));return workspace.sources.some(s=>s.id===id)?id:undefined;

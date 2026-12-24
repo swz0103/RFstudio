@@ -30,7 +30,7 @@ export function initBench(host:BenchHost):Bench{
  const root=el('div','bench');root.id='bench';
  let library=false,old=false,page:Page='desk',queued=false;
  const log:{depth:number;text:string;at:string}[]=[];
- const chart=new ChartPage(host,new FigureOutput(host)),data=new DataPage(host,()=>go('chart')),tools=new ToolsPage(host),cal=new CalPage(host,()=>advanced(),()=>go('chart')),desk=new DeskPage(host,go);
+ const chart=new ChartPage(host,new FigureOutput(host)),data=new DataPage(host,()=>go('chart')),tools=new ToolsPage(host,()=>go('chart')),cal=new CalPage(host,()=>advanced(),()=>go('chart')),desk=new DeskPage(host,go);
  const diagram=el('section','b-page b-diagram');diagram.append(byId('rfVisioPanel'));
  const sheet=el('main','b-sheet',chart.root,data.root,cal.root,tools.root,diagram);
  const logo=el('img','b-logo');logo.alt='RF Studio';logo.src=document.querySelector<HTMLImageElement>('.titlebar img')?.src??'';

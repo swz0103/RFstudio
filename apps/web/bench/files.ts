@@ -39,8 +39,18 @@ export function plotFile(host:BenchHost,s:Source):boolean{
  else for(let y=1;y<Math.min(4,d.table.columns.length);y++)p.traces.push(columnTrace(host,p,s,0,0,y,d.table.columns[y]));
  return p.traces.length>0&&host.dispatch({type:'add',plot:p},p.id);
 }
+/** Carry work done on one file over to others of the same kind: its chart, and the changes to its table. */
+function likeThis(host:BenchHost,s:Source):{label:string;run:()=>void}[]{
+ const out:{label:string;run:()=>void}[]=[],d=host.parsed(s.id),view=host.plotView()??(host.plots().length===1?host.plots()[0].id:undefined),plot=host.plots().find(p=>p.id===view&&p.traces.some(t=>t.sourceId===s.id)&&p.traces.every(t=>t.sourceId===s.id&&!t.derivation));if(!d)return out;
+ const fits=(q:Source)=>{const o=host.parsed(q.id);return q.id!==s.id&&!!o&&(d.net?o.net?.ports===d.net.ports:!!o.table&&o.table.columns.join('\n')===d.table.columns.join('\n'))},mates=host.sources().filter(fits);
+ if(plot&&mates.length)out.push({label:`其他 ${mates.length} 個檔案也畫成這樣`,run:()=>{let n=0;for(const q of mates){const p=structuredClone(plot);p.id=host.newId();p.title=shortName(q);p.markers=[];delete p.xLink;delete p.figure;const ids=new Map(p.traces.map(t=>[t.id,host.newId()]));for(const t of p.traces){t.id=ids.get(t.id)!;t.sourceId=q.id;t.name=t.name.replace(shortName(s),shortName(q));if(t.fill&&ids.has(t.fill.to))t.fill={to:ids.get(t.fill.to)!}}for(const i of [...(p.insets??[]),...(p.inset?[p.inset]:[])])if(i.traceIds)i.traceIds=i.traceIds.map(k=>ids.get(k)??k);if(host.dispatch({type:'add',plot:p}))n++}host.report(`多畫了 ${n} 張圖`)}});
+ const base=host.original(s.id),columns=s.edits?.filter(e=>e.columns.some(c=>c.formula)&&e.columns.every(c=>c.formula));
+ if(base?.table&&columns?.length){const same=host.sources().filter(q=>q.id!==s.id&&!q.edits?.length&&host.original(q.id)?.table?.columns.join('\n')===base.table.columns.join('\n'));
+  if(same.length)out.push({label:`公式欄加到其他 ${same.length} 個檔案`,run:()=>{const why=host.editTables(new Map(same.map(q=>[q.id,columns.map(e=>({sheet:e.sheet,cells:[],masked:[],rows:0,columns:e.columns,names:e.names}))])),'套用公式欄');host.report(why??`公式欄已加到 ${same.length} 個檔案`)}})}
+ return out;
+}
 export function fileMenu(host:BenchHost,s:Source,x:number,y:number,rename:()=>void){
- openContextMenu([{label:'畫成新圖表',run:()=>plotFile(host,s)},{label:'改名',run:rename},{label:'下載原始檔',run:()=>host.downloadSource(s.id)},'-',{label:'移除',run:()=>host.remove(s.id)}],x,y,'檔案');
+ openContextMenu([{label:'畫成新圖表',run:()=>plotFile(host,s)},...likeThis(host,s),{label:'改名',run:rename},{label:'下載原始檔',run:()=>host.downloadSource(s.id)},'-',{label:'移除',run:()=>host.remove(s.id)}],x,y,'檔案');
 }
 /** File list used by the chart drawer and the data page. `below` fills the open row. */
 export class FileList {

@@ -16,7 +16,7 @@ export interface ReadoutEvents {
 }
 /** Cursor for one chart: on XY every curve is read at the same X, on round charts the nearest point
  * is read as reflection and impedance. Drawn over the SVG, so exports never contain it. */
-export function attachReadout(host:BenchHost,chart:HTMLElement,plot:Plot,curves:Curve[],size:DisplaySize|undefined,events:ReadoutEvents){
+export function attachReadout(host:BenchHost,chart:HTMLElement,plot:Plot,curves:Curve[],size:DisplaySize|undefined,events:ReadoutEvents):((e:MouseEvent)=>{x:number;y:number}|null)|undefined{
  const svg=chart.querySelector('svg');if(!svg)return;
  const visible=curves.filter(c=>!c.hidden);
  const toSvg=(e:MouseEvent)=>{const m=svg.getScreenCTM()?.inverse();return m?new DOMPoint(e.clientX,e.clientY).matrixTransform(m):null};
@@ -45,6 +45,8 @@ export function attachReadout(host:BenchHost,chart:HTMLElement,plot:Plot,curves:
    return {x:invert(X,p.x,rx[0],rx[1]),y:invert(Y,p.y,ry[0],ry[1])}};
   read=p=>{
    if(p.x<b.left||p.x>b.right||p.y<b.top||p.y>b.bottom)return false;
+   const map=visible.find(c=>c.map)?.map;
+   if(map){const {xs,ys,z,label}=map.grid,at=data(p);if(!at)return false;const near1=(v:readonly number[],t:number)=>v.reduce((m,q,i)=>Math.abs(q-t)<Math.abs(v[m]-t)?i:m,0),i=near1(xs,at.x),j=near1(ys,at.y),v=z[j][i],one=visible.find(c=>c.map)!;line.hidden=true;near=null;show([[one.yLabel??'Y',num(ys[j]),''],[label,v===null?'沒有數值':num(v),'']],`${num(xs[i],6)} ${unitOf(one.xLabel)}`,place(p.x,p.y));return true}
    let lead:{c:Curve;i:number;d:number}|null=null;
    for(const c of visible){// Screen distance along X decides the shared position; ties go to the first curve.
     let lo=-1,d=Infinity;for(let i=0;i<c.points.length;i++){const q=c.points[i];if(!Number.isFinite(q.y))continue;const e=Math.abs(X(q.x)-p.x);if(e<d){d=e;lo=i}}
@@ -53,7 +55,7 @@ export function attachReadout(host:BenchHost,chart:HTMLElement,plot:Plot,curves:
    if(!lead)return false;
    const x=lead.c.points[lead.i].x,rows:[string,string,string][]=[],values=new Map<string,string>();near=null;let best=Infinity;
    for(const c of visible){
-    const i=nearest(c.points,x),q=c.points[i];if(i<0||Math.abs(X(q.x)-X(x))>12){dot(c,null);continue}
+    if(c.map)continue;const i=nearest(c.points,x),q=c.points[i];if(i<0||Math.abs(X(q.x)-X(x))>12){dot(c,null);continue}
     const py=Y(q.y,c.axis),u=unitOf(c.yLabel);values.set(c.id,num(q.y));rows.push([c.name,num(q.y)+(u?' '+u:''),c.color]);dot(c,py>=b.top-1&&py<=b.bottom+1?place(X(q.x),py):null);
     if(Math.abs(py-p.y)<best){best=Math.abs(py-p.y);near={traceId:c.id,index:i}}
    }
@@ -84,4 +86,5 @@ export function attachReadout(host:BenchHost,chart:HTMLElement,plot:Plot,curves:
  svg.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};hide()});
  svg.addEventListener('click',e=>{if(!down||Math.hypot(e.clientX-down.x,e.clientY-down.y)>4)return;const p=toSvg(e);if(p)events.pick(target(p,onLegend(e)))});
  svg.addEventListener('contextmenu',e=>{const p=toSvg(e);e.preventDefault();e.stopPropagation();if(p)read(p);events.menu(e,near,p&&data(p))});
+ return e=>{const p=toSvg(e);return p&&data(p)};
 }

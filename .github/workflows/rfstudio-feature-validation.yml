@@ -24,3 +24,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      # The same checks block the deployment on main, so a pull request must see them first.
+      - run: python3 -m unittest discover -s tests/e2e -p test_runner.py -v
+      - run: python3 tests/reference/validate_algorithm_inventory.py

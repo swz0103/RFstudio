@@ -14,8 +14,10 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(len(runner.plan('legacy')), 26)
         self.assertEqual(len(runner.plan('native')), 5)
         self.assertEqual(len(runner.plan('storage')), 2)
-        self.assertEqual(len(runner.plan('interface')), 5)
-        self.assertEqual(len(set(runner.plan('all'))), 38)
+        self.assertEqual(len(runner.plan('interface')), 9)
+        self.assertEqual(len(set(runner.plan('all'))), 42)
+        for name, _ in runner.plan('all'):
+            self.assertTrue((Path(runner.__file__).parent / name).is_file(), name)
 
     def test_list_does_not_execute(self):
         with patch.object(runner, 'run_suite') as run, contextlib.redirect_stdout(io.StringIO()) as out:
