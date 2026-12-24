@@ -1,5 +1,6 @@
 import {act,byId,el,glyph} from './dom';
 import type {BenchHost} from './host';
+import {CurveTool} from './data/curve-tool';
 import {FitTool} from './data/fit-tool';
 import {BudgetTool} from './rf/budget';
 import {ComponentTool} from './rf/component';
@@ -17,6 +18,7 @@ export const ADVANCED:readonly Tool[]=[
  {name:'SOL 詳細',words:'單埠 一埠',tool:4,icon:''},{name:'四埠與 SOLR',words:'四埠 SOLT SOLR',tool:0,sections:/^(成熟校正結果|四埠 (SOLT|TRL))/,icon:''},{name:'校正件萃取詳細',words:'cal kit C0 L0 延遲',tool:5,icon:''},{name:'TRL 設計詳細',words:'線長 設計',tool:6,icon:''},{name:'PCB 標準',words:'標準件 模型 S1P',tool:7,icon:''},
 ];
 export const ANALYSES:readonly Tool[]=[
+ {name:'曲線運算',words:'平滑 微分 積分 基線 重採樣 頻譜 FFT 峰值 帶寬 延遲 相減 誤差 比較 smooth peak bandwidth',tool:-1,make:(h,chart)=>new CurveTool(h,chart),icon:'M3 3v18h18M6 15c3-11 5-11 7-5s4 4 7-5M7 19h4M16 17v4M14 19h4'},
  {name:'曲線擬合',words:'fit 回歸 公式 高斯 指數 直線 斜率 regression',tool:-1,make:(h,chart)=>new FitTool(h,chart),icon:'M3 3v18h18M6 17l1 0M9 12.500l1 0M12.500 11l1 0M16 6.500l1 0M5 18.500C10 15 14 11 20 4'},
  {name:'規格判定',words:'limit spec 合格 不合格 限制線 報告',tool:-1,make:h=>new LimitsTool(h),icon:'M3 4h18M3 4v16h18M3 13c4 0 5 5 8 5s4-9 10-9M14 5l2 2 4-4'},
  {name:'濾波器指標',words:'filter 帶寬 漣波 插入損耗 帶外抑制 bandwidth',tool:-1,make:h=>new FilterTool(h),icon:'M3 3v18h18M4 19c4 0 3-12 6-12h4c3 0 2 12 6 12'},
