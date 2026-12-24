@@ -6,6 +6,8 @@ import json
 import struct
 from pathlib import Path
 
+from playwright.sync_api import TimeoutError
+
 PAGE = (Path(__file__).resolve().parents[2] / 'release/RF_Studio.html').as_uri()
 
 
@@ -69,9 +71,16 @@ def original(page):
 
 def saved(page):
     """Save the project; returns the file and its description, read here without the product."""
-    page.evaluate('()=>{delete window.showSaveFilePicker;delete window.showOpenFilePicker}')
-    with page.expect_download() as info:
-        page.keyboard.press('Control+s')
+    page.evaluate('''()=>{delete window.showSaveFilePicker;delete window.showOpenFilePicker;
+        window.saveKeys=0;addEventListener('keydown',e=>{if(e.key==='s')window.saveKeys++},{capture:true,once:true})}''')
+    try:
+        with page.expect_download() as info:
+            page.keyboard.press('Control+s')
+    except TimeoutError as error:
+        # Tells a key that never arrived from a refused save and from a file the browser did not hand over.
+        state = page.evaluate('''()=>({keys:window.saveKeys,status:document.querySelector('#status').textContent,
+            closed:document.querySelector('#bench').inert,offered:document.querySelector('#downloadFallbackLink')?.download})''')
+        raise AssertionError(f'no project file after Ctrl+S: {state}') from error
     data = Path(info.value.path()).read_bytes()
     assert data[:8] == b'RFSBIN01'
     manifest = data[76:76 + struct.unpack_from('<I', data, 8)[0]]
