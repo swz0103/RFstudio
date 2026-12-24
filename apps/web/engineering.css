@@ -1,15 +1,13 @@
-/* Engineering workspaces: project tree, RF analysis, guided calibration, RF Visio, trace quick style.
+/* Engineering workspaces: project tree, RF analysis, guided calibration, trace quick style.
  * The application frame lives in workspace.css; these rules only style the panels themselves. */
-:is(#rfAnalysisPanel,#rfVisioPanel,.source-picker,#unsavedWorkspaceDialog){--blue:var(--accent);--heading:var(--ink);--line:var(--edge);--surface:var(--pane);--surface-raised:var(--hover);--line-control:var(--ctl-edge)}
+:is(#rfAnalysisPanel,.source-picker,#unsavedWorkspaceDialog){--blue:var(--accent);--heading:var(--ink);--line:var(--edge);--surface:var(--pane);--surface-raised:var(--hover);--line-control:var(--ctl-edge)}
 /* A page replaces the data pane and the charts, and scrolls by itself. */
-main#workspace:is(.analysis-mode,.visio-mode)>:is(#dataPane,#paneSplitter,#plotWorkspace){display:none!important}
-main#workspace>:is(#rfAnalysisPanel,#rfVisioPanel){margin:0;border:0;border-radius:0;box-shadow:none;background:var(--ribbon);outline:none}
-main#workspace>:is(#rfAnalysisPanel,#rfVisioPanel)[hidden]{display:none}
+main#workspace.analysis-mode>:is(#dataPane,#paneSplitter,#plotWorkspace){display:none!important}
+main#workspace>#rfAnalysisPanel{margin:0;border:0;border-radius:0;box-shadow:none;background:var(--ribbon);outline:none}
+main#workspace>#rfAnalysisPanel[hidden]{display:none}
 main#workspace :is(#plotWorkspace,#dataTools,#dataPane>*):focus{outline:none}
-main.visio-mode #ribbonHome{display:none}
 @media(min-width:769px){
- main#workspace>:is(#rfAnalysisPanel,#rfVisioPanel){grid-column:1/-1;grid-row:2;min-height:0;overflow:auto;padding:18px clamp(18px,4vw,56px) 28px}
- main#workspace>#rfVisioPanel{padding:0 0 12px}
+ main#workspace>#rfAnalysisPanel{grid-column:1/-1;grid-row:2;min-height:0;overflow:auto;padding:18px clamp(18px,4vw,56px) 28px}
 }
 /* Start tasks: one quiet row under the main action. */
 .start-panel{align-content:center;gap:36px}
@@ -21,10 +19,6 @@ main.visio-mode #ribbonHome{display:none}
 .studio-icon{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .start-tasks .studio-icon{width:26px;height:26px;stroke-width:1.4;color:var(--accent);margin-bottom:3px}
 /* The drawing editor: tools in one bar, the page on a desk. */
-#workspace #rfVisioPanel>.studio-ribbon{position:sticky;top:0;z-index:3;padding:8px 18px;background:var(--ribbon);border-bottom:1px solid var(--edge)}
-#workspace #rfVisioPanel>.studio-ribbon button:not([data-save]){border-color:transparent;background:transparent;color:var(--ink)}
-#workspace #rfVisioPanel>.studio-ribbon button:not([data-save]):hover{background:var(--hover)}
-#rfVisioPanel>:not(.studio-ribbon){margin-inline:18px}
 /* Native modal remains outside inert workspace panels during staged replacement. */
 #unsavedWorkspaceDialog{width:min(480px,calc(100vw - 32px));border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--ink);padding:24px;box-shadow:0 12px 48px #183a5b30}
 #unsavedWorkspaceDialog::backdrop{background:#183a5b66}
@@ -68,10 +62,7 @@ main.visio-mode #ribbonHome{display:none}
 .analysis-metrics span{font-size:12px;color:var(--muted)}
 .analysis-metrics strong{font-size:22px;font-variant-numeric:tabular-nums;color:var(--heading);overflow-wrap:anywhere}
 @media(max-width:850px){.analysis-grid{grid-template-columns:minmax(0,1fr)}}
-/* RF Visio is an independent workspace, not a plotting panel. */
-#rfVisioPanel[hidden]{display:none}
-#rfVisioPanel{min-width:0;scroll-margin-top:calc(var(--head-height) + 12px)}
-#rfVisioPanel [data-canvas]{min-height:300px;border:0!important;scroll-margin-top:calc(var(--head-height) + 12px);scroll-margin-bottom:12px}
+
 
 .analysis-badge{font-size:11px;color:var(--muted)}
 .analysis-launch{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0}
@@ -87,17 +78,8 @@ main.visio-mode #ribbonHome{display:none}
 #workspace .analysis-fields select{max-width:min(340px,100%);text-overflow:ellipsis}
 #workspace :is(input,select,button){max-width:100%}
 #workspace .analysis-fields label{max-width:100%}
-#rfVisioPanel>.tool-row{gap:6px;border-bottom:1px solid var(--line-soft);padding:8px 0}
-#rfVisioPanel>.tool-row button{font-size:13px;min-height:32px}
 #workspace .studio-off{display:none}
-#workspace .studio-ribbon{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding-bottom:14px}
-.studio-ribbon h2{font-size:19px;margin:0 auto 0 0}
-.studio-ribbon :is([data-add],[data-save]),.solt-setup #soltCalculate:enabled{background:var(--accent);color:white;border-color:transparent}
-.drawing-feedback{margin:0 0 9px;font-size:13px;color:var(--muted)}
-.drawing-feedback:empty{display:none}
-#rfVisioPanel [data-canvas]{max-height:calc(100dvh - var(--head-height) - 160px);background:var(--canvas)}
-#rfVisioPanel :is(.tool-row,fieldset){min-width:0;max-width:100%;border:0;border-bottom:1px solid var(--line);padding-block:14px;gap:8px}
-#rfVisioPanel legend{font-weight:600;color:var(--ink)}
+.solt-setup #soltCalculate:enabled{background:var(--accent);color:white;border-color:transparent}
 #workspace .focused-solt .native-setup,#workspace .rf-analysis:not(.focused-solt) :is(.setup-mode,.setup-file){display:none}
 #workspace .focused-solt .solt-setup{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
 .setup-mode,.setup-file{display:flex;gap:5px;flex-wrap:wrap;min-width:0;max-width:100%}
@@ -114,19 +96,9 @@ main.visio-mode #ribbonHome{display:none}
 .source-choices{display:grid;gap:6px;max-height:45vh;overflow:auto;margin:14px 0}
 .source-choices button{text-align:left;white-space:normal;overflow-wrap:anywhere}
 @media(max-width:600px){
- #rfVisioPanel .studio-ribbon{gap:5px}
- .studio-ribbon h2{width:100%;font-size:16px}
- #rfVisioPanel .studio-ribbon :is(button,select){font-size:12px;padding-inline:8px}
  .setup-mode{flex:1 1 145px}
  .setup-mode button{font-size:12px;padding:6px}
 }
-#rfVisioPanel:not(.show-all)>:not(.studio-ribbon,.drawing-feedback,.drawing-palette,.drawing-selection,.drawing-context-inspector,.drawing-stage,[data-canvas]),
-#rfVisioPanel:not(.show-all) .studio-ribbon :is(select,[data-add]),#rfVisioPanel.show-all .drawing-palette{display:none}
-.drawing-palette{display:flex;flex-wrap:wrap;gap:6px;padding:10px 0 14px;border-top:1px solid var(--line)}
-.drawing-palette button{border:none;background:var(--hover);display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--ink)}
-.drawing-palette button:hover{background:var(--hover);color:var(--accent)}
-#workspace .drawing-palette svg{color:var(--accent);stroke-width:1.5}
-.extra-symbols{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:18px}
 #workspace .analysis-launch:not(.expanded) [data-tool]:is([data-tool="4"],[data-tool="7"],[data-tool="8"],[data-tool="9"],[data-tool="10"],[data-tool="-1"]):not([aria-pressed=true]){display:none}
 #workspace .focused-solt:not(.show-verification) .solt-extra,#workspace .rf-analysis:not(.focused-solt) .show-advanced,
 #workspace .focused-solt .solt-setup button:disabled:not(#soltCalculate):not(.setup-file button,.setup-mode button){display:none}
@@ -195,7 +167,7 @@ main.visio-mode #ribbonHome{display:none}
 #workspace .selection-tools button[aria-pressed=true]{background:var(--accent);color:#fff;border-color:transparent}
 #workspace .selection-tools button[data-ink]{width:30px;padding:0;min-height:30px;border-radius:50%;border:2px solid transparent;background:radial-gradient(circle,var(--ink-dot) 53%,transparent 56%)}
 #workspace .selection-tools button[data-ink][aria-pressed=true],#workspace .selection-tools button[data-ink]:hover{border-color:var(--ink-dot)}
-#rfVisioPanel.show-all .drawing-selection,.plot-card.quick-style>:is(.plot-inspector,.insp-handle){display:none!important}
+.plot-card.quick-style>:is(.plot-inspector,.insp-handle){display:none!important}
 #workspace .plot-card.quick-style>.plot-canvas{grid-column:1/-1}
 #workspace .plot-card.quick-style>.plot-canvas>div>svg{max-height:65vh}
 #workspace .cal-number input{font-size:14px;height:38px;padding:6px 10px;border:1px solid var(--edge);border-radius:8px;background:var(--ctl-bg);color:var(--ink)}
@@ -217,30 +189,10 @@ main.visio-mode #ribbonHome{display:none}
 }
 
 /* Keep the contextual disclosure available only in the simplified editor. */
-#rfVisioPanel .drawing-context-inspector[hidden],#rfVisioPanel.show-all .drawing-context-inspector{display:none!important}
-#rfVisioPanel .drawing-context-inspector summary{cursor:pointer;color:var(--heading);font-size:13px;font-weight:600}
 
 /* Canvas-first contextual workspace */
-#rfVisioPanel .drawing-stage{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start;min-width:0}
-#rfVisioPanel .drawing-stage>[data-canvas]{width:100%;min-width:0;margin:0}
-#rfVisioPanel .drawing-stage-tools{width:220px;min-width:0;position:sticky;top:calc(var(--head-height) + 12px)}
-#rfVisioPanel .drawing-stage-tools[hidden],#rfVisioPanel.show-all .drawing-stage-tools{display:none!important}
-#rfVisioPanel .drawing-selection{background:var(--hover);border-color:var(--line);margin:0 0 8px;padding:10px}
-#rfVisioPanel .drawing-selection strong{flex-basis:100%;color:var(--ink)}
-#rfVisioPanel .drawing-context-inspector{border:0;padding:4px 10px;background:var(--ctl-bg)}
-#rfVisioPanel .drawing-context-inspector[open]>label{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:8px;font-size:13px}
-#rfVisioPanel .drawing-context-inspector:not([open])>label{display:none}
-#rfVisioPanel .drawing-context-inspector input{width:76px;min-width:0}
-@media(max-width:760px){#rfVisioPanel .drawing-stage{grid-template-columns:minmax(0,1fr);gap:8px}#rfVisioPanel .drawing-stage-tools{position:static;width:auto}#rfVisioPanel .drawing-selection strong{flex-basis:auto}}
 
 /* Keep contextual controls within reach on narrow touch screens. */
-@media(max-width:760px){
- #rfVisioPanel .drawing-stage>[data-canvas]{min-height:180px;max-height:34dvh}
- #rfVisioPanel .drawing-stage-tools:not([hidden]){position:sticky;bottom:0;z-index:2;background:var(--ctl-bg);padding:6px 0;max-height:32dvh;overflow-y:auto;overscroll-behavior:contain}
-}
-
-#rfVisioPanel .drawing-palette[hidden]{display:none!important}
-#rfVisioPanel.show-all .drawing-library-toggle{display:none}
 
 @media(max-width:768px){
  .work-nav .project-tree{display:none}
@@ -333,7 +285,7 @@ main.visio-mode #ribbonHome{display:none}
 .cal-pcb .pcb-mark{font-size:4.3px;letter-spacing:0}
 .cal-pcb .cal-caption{font-size:15px;font-weight:600;fill:var(--ink-2)}
 /* One disclosure arrow everywhere, the same as in the property pane. */
-#workspace :is(.data-pane,#rfAnalysisPanel,#rfVisioPanel) details:not(.source-fold,.source-dependencies,.sidebar-section)>summary{list-style:none;display:flex;align-items:center;gap:7px;padding:4px 2px;margin:0;font-size:12.5px}
-#workspace :is(.data-pane,#rfAnalysisPanel,#rfVisioPanel) details:not(.source-fold,.source-dependencies,.sidebar-section)>summary::-webkit-details-marker{display:none}
-#workspace :is(.data-pane,#rfAnalysisPanel,#rfVisioPanel) details:not(.source-fold,.source-dependencies,.sidebar-section)>summary::before{content:'';flex:none;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);opacity:.65}
-#workspace :is(.data-pane,#rfAnalysisPanel,#rfVisioPanel) details[open]:not(.source-fold,.source-dependencies,.sidebar-section)>summary::before{transform:rotate(45deg)}
+#workspace :is(.data-pane,#rfAnalysisPanel) details:not(.source-fold,.source-dependencies,.sidebar-section)>summary{list-style:none;display:flex;align-items:center;gap:7px;padding:4px 2px;margin:0;font-size:12.5px}
+#workspace :is(.data-pane,#rfAnalysisPanel) details:not(.source-fold,.source-dependencies,.sidebar-section)>summary::-webkit-details-marker{display:none}
+#workspace :is(.data-pane,#rfAnalysisPanel) details:not(.source-fold,.source-dependencies,.sidebar-section)>summary::before{content:'';flex:none;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);opacity:.65}
+#workspace :is(.data-pane,#rfAnalysisPanel) details[open]:not(.source-fold,.source-dependencies,.sidebar-section)>summary::before{transform:rotate(45deg)}

@@ -19,7 +19,7 @@ import {plotFile} from './files';
 export type Page='desk'|'cal'|'chart'|'data'|'analysis'|'diagram';
 const PAGES:readonly (readonly [Page,string])[]=[['desk','桌面'],['cal','校正板'],['chart','圖表'],['data','資料表'],['analysis','分析'],['diagram','方塊圖']];
 const SAVED:Record<SaveKind,string>={empty:'',dirty:'未存檔',saved:'已存檔',local:'已存在這台電腦的瀏覽器',failed:'存檔失敗'};
-const HASH:Partial<Record<Page,string>>={chart:'#plotWorkspace',cal:'#rfAnalysisPanel',analysis:'#rfAnalysisPanel',diagram:'#rfVisioPanel'};
+const HASH:Partial<Record<Page,string>>={chart:'#plotWorkspace',cal:'#rfAnalysisPanel',analysis:'#rfAnalysisPanel'};
 export interface Bench {
  /** The application changed: sources, charts, history or saved state. */
  changed():void;remembered():void;
@@ -90,7 +90,7 @@ export function initBench(host:BenchHost):Bench{
  menu.onkeydown=e=>{const items=Array.from(menu.querySelectorAll<HTMLElement>('button')),i=items.indexOf(document.activeElement as HTMLElement);if(e.key==='Escape'){fileMenu(false);name.focus()}else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();items[(i+(e.key==='ArrowDown'?1:-1)+items.length)%items.length]?.focus()}};
  addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='k'){e.preventDefault();search()}});
  // Existing tools ask for a page through its anchor.
- addEventListener('hashchange',()=>{const h=location.hash;if(h==='#plotWorkspace'&&page!=='chart')go('chart');else if(h==='#rfVisioPanel'&&page!=='diagram')go('diagram');else if(h==='#rfAnalysisPanel'&&page!=='cal'&&page!=='analysis')go('analysis')});
+ addEventListener('hashchange',()=>{const h=location.hash;if(h==='#plotWorkspace'&&page!=='chart')go('chart');else if(h==='#rfAnalysisPanel'&&page!=='cal'&&page!=='analysis')go('analysis')});
 
  // Messages: quiet ones fade, problems stay until the next message.
  let fade=0;const status=byId('status');

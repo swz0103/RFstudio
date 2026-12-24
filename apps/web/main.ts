@@ -21,7 +21,6 @@ import {sourceUsage} from '../../packages/app/source-management';
 import {applyOverview,overviewControl} from './overview-layout';
 import {type PlotView} from '../../packages/model/plot-view';
 import {renderPlotNavigation} from './plot-navigation';
-import {initRfVisio} from './rf-visio';
 import {initWorkspaceShell} from './workspace-shell';
 import {initBench,type Bench} from './bench/shell';
 import type {SaveKind} from './bench/host';
@@ -549,12 +548,12 @@ addEventListener('keydown',e=>{
  else if(k==='z'||k==='y'){
   // Text fields keep their own undo; the drawing editor and dialogs handle these keys themselves.
   const t=e.target as Element|null;
-  if(t?.closest('input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]),textarea,select,[contenteditable=true],#rfVisioPanel,.b-diagram,dialog')||$('workspace').classList.contains('visio-mode'))return;
+  if(t?.closest('input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]),textarea,select,[contenteditable=true],.b-diagram,dialog'))return;
   const button=$<HTMLButtonElement>(k==='y'||e.shiftKey?'redoPlot':'undoPlot');e.preventDefault();if(!button.disabled)button.click();
  }
 });
 
-initRfVisio();initStartPanel(hasWorkspace);initWorkspaceShell();
+initStartPanel(hasWorkspace);initWorkspaceShell();
 // Rotating a phone switches the chart layout; leave a field that is being typed in alone.
 matchMedia(COMPACT_CHART).addEventListener('change',()=>{if(!transaction.busy&&!document.activeElement?.matches('#plots input,#plots textarea'))renderPlots()});
 initTheme();initRibbon(document.querySelector('.brand .version')?.textContent??'');initContextMenu();initInspectorResize();
