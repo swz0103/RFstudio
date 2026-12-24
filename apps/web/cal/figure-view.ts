@@ -19,7 +19,7 @@ export class FigureView {
  show(curves:Curve[],bands:readonly Band[]=[],range:readonly [number|undefined,number|undefined]=[undefined,undefined],lines:readonly number[]=[],kind:Plot['kind']='xy'){this.lines=lines;this.kind=kind;this.curves=curves;this.bands=bands;this.range=range;this.strip.hidden=!bands.length;this.draw()}
  private draw(){
   const w=this.canvas.clientWidth,h=this.canvas.clientHeight;this.drawn=this.size;if(w<80||h<80||!this.curves.length){refill(this.canvas);return}
-  const set=benchPlotSettings(),p:Plot={id:'cal-figure',title:'',kind:this.kind,grid:'z',traces:this.curves.map(c=>({id:c.id,sourceId:'',param:'0,0',mode:'db',name:c.name,color:c.color})),markers:[],settings:{...set,references:this.lines.map(value=>({axis:'left' as const,value})),left:{...set.left,...(this.range[0]!==undefined?{min:this.range[0]}:{}),...(this.range[1]!==undefined?{max:this.range[1]}:{})}}};
+  const set=benchPlotSettings(),p:Plot={id:'cal-figure',title:'',kind:this.kind,grid:'z',traces:this.curves.map(c=>({id:c.id,sourceId:'',param:'0,0',mode:'db',...(/\((dB|°)\)$/.test(c.yLabel??'')?{projectionVersion:2 as const}:{}),name:c.name,color:c.color})),markers:[],settings:{...set,references:this.lines.map(value=>({axis:'left' as const,value})),left:{...set.left,...(this.range[0]!==undefined?{min:this.range[0]}:{}),...(this.range[1]!==undefined?{max:this.range[1]}:{})}}};
   const size=arrange(p,this.curves,{width:w,height:h});this.canvas.innerHTML=renderPlot(p,this.curves,false,size);
   attachReadout(this.host,this.canvas,p,this.curves,size,{pick:()=>{},values:()=>{},menu:()=>{}});
   if(!this.bands.length)return;const v=viewport(p,this.curves,size),[x0,x1]=v.x,{left,right,width}=v.layout;this.strip.style.margin=`0 ${right/width*w}px 0 ${left/width*w}px`;

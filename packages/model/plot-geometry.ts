@@ -7,12 +7,14 @@ import {validateAspectRatio} from './plot-view';
 export interface DisplaySize {readonly width:number;readonly height:number;
  /** Figure for a page: margins just large enough for the text, and optionally so many legend rows above the frame. */
  readonly tight?:boolean;readonly above?:number;
+ /** Room the numbers of the left and right axis need, when that is more than usual. */
+ readonly sides?:{readonly left:number;readonly right:number};
  /** Place found for an automatic legend. */
  readonly corner?:'top-left'|'top-right'|'bottom-left'|'bottom-right';
  /** Width kept free beside a round chart for its legend; negative keeps it free on the right. */
  readonly beside?:number}
 export type ChartDisplay=boolean|DisplaySize;
-export function chartGeometry(p:Pick<Plot,'settings'|'aspectRatio'>&Partial<Pick<Plot,'traces'>>,visibleCount:number,dual:boolean,display:ChartDisplay=false){
+export function chartGeometry(p:Pick<Plot,'settings'|'aspectRatio'>&Partial<Pick<Plot,'traces'|'kind'>>,visibleCount:number,dual:boolean,display:ChartDisplay=false){
   // The colour key takes the room of a right axis.
   const key=p.traces?.some(t=>t.map&&!t.hidden)?16:0;if(key)dual=true;
   validateAspectRatio(p.aspectRatio);
@@ -39,15 +41,16 @@ function legendHead(cfg:Pick<Settings,'legend'|'legendPosition'|'legendStyle'>,c
   return Math.min(4,Math.ceil(count/Math.max(1,Math.floor(room/175))));
 }
 /** The plot takes the whole box; the legend sits inside it, or below when it was asked to. */
-function filledGeometry(p:Pick<Plot,'settings'>,visibleCount:number,dual:boolean,size:DisplaySize,open:boolean,key:number){
+function filledGeometry(p:Pick<Plot,'settings'>&Partial<Pick<Plot,'kind'>>,visibleCount:number,dual:boolean,size:DisplaySize,open:boolean,key:number){
   const w=Math.max(320,Math.round(size.width)),H=Math.max(220,Math.round(size.height)),cfg=p.settings??defaults();
   const style=cfg.legendStyle??{background:'#ffffff',opacity:.94,border:true,columns:0},most=Math.max(1,Math.floor((w-20)/175));
   const cols=Math.min(most,style.columns||(cfg.legend==='bottom'?most:Math.max(1,Math.ceil(visibleCount*20/Math.max(60,H-140)))),Math.max(1,visibleCount));
   const lw=Math.min(w,cols*175+10),lh=Math.ceil(visibleCount/cols)*20+10,h=cfg.legend==='bottom'&&visibleCount?H-lh:H;
+  const limit=w*.3,left=(usual:number)=>Math.max(usual,Math.min(limit,Math.ceil(size.sides?.left??0))),right=(usual:number)=>Math.max(usual,dual?Math.min(limit,Math.ceil(size.sides?.right??0)):0);
   if(size.tight&&!open){
-    const out=(cfg.appearance?.tickDirection??'in')==='in'?0:7,above=size.above??0,title=cfg.appearance?.title?30:0,rf=cfg.rfAppearance?.title?24:0,beside=Math.abs(size.beside??0),radius=Math.max(60,Math.min((w-beside)/2-12,h/2-12-rf/2));
-    return {legendY:h-6,head:0,layout:{width:w,height:h,left:62+out,right:dual?62+out+key:18,top:12+title+(above?above*20+10:0),bottom:48+out},H,cols,lw,lh,style,cx:Math.min(w-12-radius,Math.max(12+radius,w/2+(size.beside??0)/2)),cy:h/2+rf/2,radius};
+    const out=(cfg.appearance?.tickDirection??'in')==='in'?0:7,above=size.above??0,title=cfg.appearance?.title?30:0,rf=cfg.rfAppearance?.title?24:0,beside=Math.abs(size.beside??0),round=p.kind==='polar'?[46,32]:[12,12],radius=Math.max(60,Math.min((w-beside)/2-round[0],h/2-round[1]-rf/2));
+    return {legendY:h-6,head:0,layout:{width:w,height:h,left:left(62+out),right:right(dual?62+out+key:18),top:12+title+(above?above*20+10:0),bottom:48+out},H,cols,lw,lh,style,cx:Math.min(w-round[0]-radius,Math.max(round[0]+radius,w/2+(size.beside??0)/2)),cy:h/2+rf/2,radius};
   }
   const small=w<560,side=small?52:70,head=open?legendHead(cfg,visibleCount,w-side-(dual?side:34),dual):0;
-  return {legendY:h-6,head,layout:{width:w,height:h,left:side,right:dual?side+key:open?34:24,top:(open&&cfg.appearance?.title?76:small?42:52)+head*20,bottom:58},H,cols,lw,lh,style,cx:w/2,cy:h/2,radius:Math.max(60,Math.min(w/2-(small?16:56),h/2-(small?16:34)))};
+  return {legendY:h-6,head,layout:{width:w,height:h,left:left(side),right:right(dual?side+key:open?34:24),top:(open&&cfg.appearance?.title?76:small?42:52)+head*20,bottom:58},H,cols,lw,lh,style,cx:w/2,cy:h/2,radius:Math.max(60,Math.min(w/2-(small?16:56),h/2-(small?16:34)))};
 }

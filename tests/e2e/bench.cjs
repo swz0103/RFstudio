@@ -140,7 +140,7 @@ const pass = n => console.log('PASS', n);
   await button('全部分析').click();
   const tools = await p.locator('.b-home-item').allTextContents(); assert.ok(tools.length >= 15);
   for (const t of tools) {
-    await button(t, p.locator('.b-home')).click(); await settle(); if (t === '去嵌入') { assert.ok(await p.locator('.b-embed').isVisible()); await go('分析'); continue; }
+    await button(t, p.locator('.b-home')).click(); await settle();
     assert.ok((await p.locator('.b-tools-page > :is(.b-tool-body, .b-tool-own):visible').innerText()).trim().length > 10, t + ' is empty'); await button('全部分析').click();
   }
   pass('search finds a tool; every analysis opens');

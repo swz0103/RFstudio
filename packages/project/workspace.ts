@@ -3,6 +3,7 @@ import type {Plot} from '../model/plot';
 import type {Source} from '../model/source';
 import {hasExtra} from '../model/trace-extra';
 import {validatePlots} from '../model/plot-validation';
+import {delayInNanoseconds} from '../model/delay-unit';
 export {validatePlots} from '../model/plot-validation';
 import {bookOf,parseDrawingBook,type DrawingBook} from '../rf-visio/book';
 import {JsonProjectSizeError,LIMITS,pack,unpack,validateMetadata,type Archive} from './archive';
@@ -18,7 +19,7 @@ const usesFigureExtras=(plots:readonly Plot[])=>plots.some(p=>p.traces.some(hasE
 export function hasEngineeringProjection(plots:readonly Plot[],view:Archive['view']){return view?.projectionVersion===2||plots.some(p=>p.traces.some(t=>t.projectionVersion===2||t.derivation?.a.projectionVersion===2||t.derivation?.b.projectionVersion===2));}
 export function validateWorkspacePlots(raw:unknown,version:number,sources:Source[],view:Archive['view']=null){
  if(![2,3,4,5,6].includes(version))throw Error('不支援的工作區版本');
- const plots=validatePlots(raw,sources);if(version<5&&(sources.some(s=>s.edits)||usesFigureExtras(plots)))throw Error('表格修改與圖表新元素需要專案格式 V5');if(version<4&&hasEngineeringProjection(plots,view))throw Error('RF 數值投影需要專案格式 V4');if(version===2&&plots.some(p=>p.traces.some(t=>t.derivation)))throw Error('衍生曲線需要專案格式 V3');return plots;
+ const plots=validatePlots(raw,sources);if(version<5&&(sources.some(s=>s.edits)||usesFigureExtras(plots)))throw Error('表格修改與圖表新元素需要專案格式 V5');if(version<4&&hasEngineeringProjection(plots,view))throw Error('RF 數值投影需要專案格式 V4');if(version===2&&plots.some(p=>p.traces.some(t=>t.derivation)))throw Error('衍生曲線需要專案格式 V3');return delayInNanoseconds(plots);
 }
 /** Block diagrams stored with format 6; an older program must refuse them rather than drop them. */
 export function projectDiagram(a:{version:number;diagram?:unknown}):DrawingBook|undefined{

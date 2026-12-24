@@ -42,7 +42,7 @@ const ref = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/rf-tools/
   await own.locator('.b-field').click(); await p.locator('.b-pick').filter({ hasText: 'coil' }).hover(); assert.match(await p.locator('.b-pick-side').innerText(), /沒有雜訊資料/); await p.keyboard.press('Escape');
   pass('filter, component and noise numbers equal the known answers; a file without noise data says why');
 
-  await tool('規格判定'); await pick('filter'); await type('第 1 條開始', '1.95'); await type('第 1 條結束', '2.05'); await type('第 1 條數值', '-9'); assert.match(await title(), /^合格，最少餘 0\.\d dB$/);
+  await tool('規格判定'); await pick('filter'); assert.match(await title(), /^加一條規格/); assert.doesNotMatch(await own.innerText(), /不合格/, 'nothing is judged before there is a specification'); await button('加一條規格').click(); assert.match(await own.locator('.b-limit').innerText(), /請填數字/); await type('第 1 條開始', '1.95'); await type('第 1 條結束', '2.05'); await type('第 1 條數值', '-9'); assert.match(await title(), /^合格，最少餘 0\.\d dB$/);
   await button('加一條').click(); await own.getByLabel('第 2 條參數').selectOption('1,0'); await own.getByLabel('第 2 條方向').selectOption('min'); await type('第 2 條數值', '-0.2'); assert.equal(await title(), '1 條不合格，1 條合格');
   await button('加一條').click(); await type('第 3 條結束', '9'); await type('第 3 條數值', '-90'); assert.match(await note(), /1 條不能判定/, 'a range outside the sweep is not called a pass');
   const wait = p.waitForEvent('download'); await button('輸出報告').click(); const csv = fs.readFileSync(await (await wait).path(), 'utf8'); assert.match(csv, /S11,低於,-9,1\.95,2\.05,合格/); assert.match(csv, /S21,高於,-0\.2,1\.95,2\.05,不合格/); assert.match(csv, /資料不足/);

@@ -8,7 +8,7 @@ import {fontOptions} from '../../packages/model/fonts';
 import {openContextMenu} from './menu';
 import type {TracePatch} from '../../packages/app/plot-commands';
 import {act,choice,el,entry,iconAct,refill} from './dom';
-import {flag,insetRows,linkRow,roundRows,row,setScale,tickRow} from './chart/axes';
+import {flag,insetRows,lineRows,linkRow,roundRows,row,setScale,tickRow} from './chart/axes';
 import {combineRows} from './chart/combine';
 import {MarkerPanel} from './chart/markers';
 import {openStyles} from './chart/styles';
@@ -24,12 +24,14 @@ const DASHES=['','5 3','1 3','8 3 1 3'],INKS=[['bench','彩色'],['origin','Orig
 type Ink=typeof INKS[number][0];
 const inkOf=(ink:Ink,i:number)=>ink==='mono'?{color:i<4?'#000000':'#808080',dash:DASHES[i%4]}:{color:ink==='origin'?originPalette[i%originPalette.length]:benchPalette[i%benchPalette.length],dash:''};
 const TABS=[['look','外觀'],['curves','曲線'],['marks','標記'],['file','檔案']] as const;
+export type Tab=typeof TABS[number][0];
 /** Everything about the figure in one place: how it looks, its curves, and the file it becomes. */
 export class PropsPanel {
- readonly root=el('div','b-props');private tab:typeof TABS[number][0]='look';private trace='';private readonly marks:MarkerPanel;private values:ReadonlyMap<string,string>=new Map();
+ readonly root=el('div','b-props');private tab:Tab='look';private trace='';private readonly marks:MarkerPanel;private values:ReadonlyMap<string,string>=new Map();
  constructor(private readonly host:BenchHost,private readonly current:()=>Plot|undefined,private readonly close:()=>void,private readonly out:FigureOutput){this.marks=new MarkerPanel(host,()=>this.render())}
  select(traceId:string){this.trace=traceId;this.tab='curves';this.render()}
- open(tab:typeof TABS[number][0]){this.tab=tab;this.render()}
+ /** One of the tabs, with the wanted setting ready for typing when the chart has it. */
+ open(tab:Tab,label?:string){this.tab=tab;this.render();if(label)this.focus(label)}
  show(label:string){this.tab='look';this.render();this.focus(label)}
  private focus(label:string){this.root.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.focus()}
  /** Live cursor values; updates text only so an open field keeps its focus. */
@@ -100,8 +102,15 @@ export class PropsPanel {
   const ink=INKS.find(([k])=>p.traces.every((t,i)=>{const c=inkOf(k,i);return t.color.toLowerCase()===c.color&&(t.dash??'')===c.dash}))?.[0]??'';
   if(p.traces.length)list.append(row('配色',choice('配色',[...(ink?[]:[['','自訂']]),...INKS] as [Ink|'',string][],ink,v=>{if(!v)return;const q=structuredClone(p);q.traces.forEach((t,i)=>Object.assign(t,inkOf(v,i)));host.dispatch({type:'replace',plots:host.plots().map(o=>o.id===p.id?q:o)})})));
   list.append(row('圖例',choice('圖例',[...LEGEND,...(cfg.legend==='bottom'&&!cfg.legendAuto?[['bottom','下方']]:[])] as [string,string][],cfg.legendAuto?'auto':cfg.legend,v=>settings(s=>{s.legendAuto=v==='auto';if(v!=='auto')s.legend=v as Settings['legend'];else if(s.legend==='none'||s.legend==='bottom')s.legend='top-right';delete s.legendPosition}))));
+  if(p.traces.length&&(cfg.legendAuto||cfg.legend!=='none')){
+   const now=cfg.legendStyle??{background:'#ffffff',opacity:.94,border:true,columns:0},set=(change:Partial<typeof now>)=>settings(s=>{s.legendStyle={...now,...change}}),paint=el('input','b-color');paint.type='color';paint.value=now.background;paint.setAttribute('aria-label','圖例底色');paint.onchange=()=>set({background:paint.value,opacity:1});
+   list.append(row('圖例樣式',flag('外框',now.border,()=>set({border:!now.border})),flag('底色',now.opacity>0,()=>set({opacity:now.opacity>0?0:1})),now.opacity>0?paint:null));
+   if(p.traces.length>1)list.append(row('圖例欄數',choice('圖例欄數',[['0','自動'],...[1,2,3,4,5].map(n=>[String(n),n+' 欄'] as const)] as [string,string][],String(now.columns),v=>set({columns:Number(v)}))));
+  }
   if(p.kind==='smith')list.append(row('格線',choice('格線',[['z','阻抗 Z'],['y','導納 Y'],['zy','Z 與 Y']],p.grid,v=>{host.dispatch({type:'plot-edit',plotId:p.id,patch:{grid:v}})})));
   if(p.kind!=='xy')list.append(...roundRows(p,settings,number));
+  const fonts=[...fontOptions,...(a.textFont&&!fontOptions.some(([k])=>k===a.textFont)?[[a.textFont,'預設'] as const]:[])] as [ChartFont,string][];
+  list.append(row('名稱字體',choice('名稱字體',[['','和文字相同'],...fonts] as [ChartFont|'',string][],a.textFont??'',v=>settings(s=>{const q={...a};if(v)q.textFont=v;else delete q.textFont;s[key]=q}))));list.lastElementChild!.setAttribute('title','圖名、軸名稱、圖例和圖上的文字');
   list.append(row('圖名',entry('圖名',p.title,v=>{host.dispatch({type:'plot-edit',plotId:p.id,patch:{title:v}})}),flag('顯示',a.title,()=>style({title:!a.title}))));out.push(list);
   if(p.kind==='xy'){
    const axes=el('div','b-group'),auto:Record<string,string>={};
@@ -116,7 +125,7 @@ export class PropsPanel {
    const ticks=tickRow(a,style),link=linkRow(host,p,curves);if(ticks)axes.append(ticks);if(link)axes.append(link);
    const keys=(['x','left','right'] as const).filter(k=>auto[k]&&english(auto[k])!==auto[k]),on=keys.length>0&&keys.every(k=>cfg.axisTitles?.[k]===english(auto[k]));
    if(keys.length)axes.append(row('語言',flag('中文',!on,()=>settings(s=>{const t={...s.axisTitles};for(const k of keys)delete t[k];s.axisTitles=t})),flag('English',on,()=>settings(s=>{const t={...s.axisTitles};for(const k of keys)t[k]=english(auto[k]);s.axisTitles=t}))));
-   out.push(axes);const zoom=insetRows(host,p,curves,number);if(zoom.length)out.push(el('div','b-group',...zoom));
+   out.push(axes);const zoom=[...lineRows(p,curves,settings,number),...insetRows(host,p,curves,number)];if(zoom.length)out.push(el('div','b-group',...zoom));
   }
   out.push(el('div','b-actions',act('我的樣式',e=>openStyles(host,p,e.currentTarget as HTMLElement))));return out;
  }

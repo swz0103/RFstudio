@@ -18,6 +18,7 @@ export function boundaryCurve(id:string,name:string,color:string,b:StabilityBoun
 export class StabilityTool extends NetworkTool{
  private view:'sweep'|'circles'='sweep';
  private readonly why=(f:NetFile)=>f.net.ports===2?undefined:'需要二埠檔';
+ protected get draws(){return true}
  protected render(){
   const f=this.file(this.why);if(!f){refill(this.form,...(this.files().length?[this.fileRow(this.why,f)]:[]));this.empty('先匯入放大器的 S2P 檔','會看出哪些頻率可能振盪');return}
   let rows:ReturnType<StabilityTool['sweep']>;try{rows=this.once(f.source.id,()=>this.sweep(f))}catch(e){this.refuse('算不出穩定度',plain(e,'請換一個檔案'),this.fileRow(this.why,f));return}

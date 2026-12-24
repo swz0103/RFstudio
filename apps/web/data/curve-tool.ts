@@ -14,7 +14,7 @@ export const startCurve=(op?:CurveOp,file?:string)=>{asked={op,file}};
 /** Smoothing, slope, area, spectrum, peaks, bandwidth and two-curve arithmetic, one at a time on one picture. */
 export class CurveTool extends ToolFrame{
  private readonly keep=remembered('curve',{op:'smooth' as CurveOp,...curveDefaults});private readonly a:CurvePick;private readonly b:CurvePick;private second=false;private from=NaN;private to=NaN;private readonly table=el('div','b-fit-files');
- constructor(host:BenchHost,private readonly chart:()=>void){super(host);this.a=new CurvePick(host);this.b=new CurvePick(host,' B');this.main.append(this.table)}
+ constructor(host:BenchHost,protected readonly chart:()=>void){super(host,chart);this.a=new CurvePick(host);this.b=new CurvePick(host,' B');this.main.append(this.table)}
  open(){const {op,file}=asked;asked={};if(op)this.keep.value.op=op;if(file)this.a.file=file;super.open()}
  private set(change:Partial<CurveSettings>&{op?:CurveOp}){Object.assign(this.keep.value,change);this.keep.save();this.render()}
  private field(name:string,k:'window'|'count'|'prominence'|'level'|'tolerance',unit:string,ok:(v:number)=>boolean,why:string){
@@ -34,6 +34,7 @@ export class CurveTool extends ToolFrame{
    default:return [];
   }
  }
+ protected get draws(){return true}
  protected render(){
   const s=this.a.settle(),op=this.keep.value.op,two=needsTwo(op);if(!s){refill(this.form);refill(this.table);this.empty('先匯入一條曲線','CSV、TXT、XLSX 或 S 參數檔都可以');return}
   const all=this.host.sources(),t=two?this.b.settle(all.filter(q=>q.id!==s.id).at(-1)?.id):undefined;if(two&&!this.second){this.second=true;if(this.b.file===s.id)this.b.step()}

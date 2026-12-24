@@ -15,13 +15,15 @@ export function viewport(plot:Pick<Plot,'settings'|'aspectRatio'>&Partial<Pick<P
   const add=(key:'x'|'left'|'right',v:number)=>{const a=bounds[key];if(v<a[0])a[0]=v;if(v>a[1])a[1]=v;};
   for(const c of visible){const axis=c.axis??'left';for(const q of c.points){const x=transform(q.x,cfg.x),y=transform(q.y,cfg[axis]);if(Number.isFinite(x)&&Number.isFinite(y)){add('x',x);add(axis,y);}}
    for(const e of extents(c)){for(const v of e.x??[]){const x=transform(v,cfg.x);if(Number.isFinite(x))add('x',x)}for(const v of e.y??[]){const y=transform(v,cfg[axis]);if(Number.isFinite(y))add(axis,y)}}}
+  // A line drawn at a value is part of the picture, as long as its axis has curves.
+  for(const r of cfg.references)if(Number.isFinite(bounds[r.axis][0])){const v=transform(r.value,cfg[r.axis]);if(Number.isFinite(v))add(r.axis,v)}
   const modes=new Map((plot.traces??[]).map(t=>[t.id,t.mode]));
   const strict=new Set((plot.traces??[]).filter(t=>t.projectionVersion===2).map(t=>t.id));
   const range=(key:'x'|'left'|'right')=>{
    const onAxis=visible.filter(c=>(c.axis??'left')===key);
    const raw=bounds[key];
    const autoY=key!=='x'&&cfg[key].scale==='linear'&&onAxis.length>0;
-   const [lo,hi]=autoY&&onAxis.every(c=>modes.get(c.id)==='group-delay')?groupDelayBounds(raw[0],raw[1]):autoY&&cfg[key].min===undefined&&cfg[key].max===undefined&&onAxis.every(c=>strict.has(c.id))?engineeringDisplayBounds(raw[0],raw[1]):raw;
+   const [lo,hi]=autoY&&onAxis.every(c=>modes.get(c.id)==='group-delay')?groupDelayBounds(raw[0],raw[1]):autoY&&cfg[key].min===undefined&&cfg[key].max===undefined&&onAxis.every(c=>strict.has(c.id))?engineeringDisplayBounds(raw[0],raw[1],onAxis.every(c=>/\((dB|°)\)$/.test(c.yLabel??''))):raw;
    const a=cfg[key];
    // A colour map fills its frame, and bars stand on the axis.
    if(a.min===undefined&&a.max===undefined&&hi>lo){if(key!=='right'&&visible.some(c=>c.map))return [lo,hi] as Range;

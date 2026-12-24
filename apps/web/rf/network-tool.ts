@@ -50,7 +50,7 @@ export const listed=(b:readonly {from:number;to:number}[])=>b.slice(0,2).map(s=>
 /** A tool that works on measured networks. */
 export abstract class NetworkTool extends ToolFrame{
  protected hz=0;private readonly slots:Record<string,string>={};private memoKey='';private memo:unknown;
- constructor(host:BenchHost,protected readonly chart:()=>void){super(host)}
+ constructor(host:BenchHost,protected readonly chart:()=>void){super(host,chart)}
  /** Work that depends only on `key` is done once, however often the page is drawn. */
  protected once<T>(key:string,make:()=>T):T{if(this.memoKey!==key){this.memo=make();this.memoKey=key}return this.memo as T}
  protected option<T extends string>(name:string,options:readonly (readonly [T,string])[],value:T,set:(v:T)=>void){return el('div','b-opt',el('span','',name),choice(name,options,value,v=>{set(v);this.render()}))}

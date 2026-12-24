@@ -1,5 +1,5 @@
 import {networkTrace} from '../../../packages/analysis/network-projection';
-import {rfModeLabels} from '../../../packages/model/projection-version';
+import {rfModeLabels,rfModeScale} from '../../../packages/model/projection-version';
 import type {Point} from '../../../packages/model/point';
 import type {Source} from '../../../packages/model/source';
 import {choice,el} from '../dom';
@@ -28,7 +28,7 @@ export class CurvePick{
  read(s:Source):PickedCurve|string{
   const d=this.host.parsed(s.id);if(!d)return '讀不到';
   if(d.net){const [i,j]=(this.param||(d.net.ports>1?'1,0':'0,0')).split(',').map(Number);if(i>=d.net.ports||j>=d.net.ports)return '沒有這個參數';
-   return {points:networkTrace(d.net,i,j,this.mode,1e9,'engineering-v2').filter(p=>Number.isFinite(p.x)),x:'頻率 (GHz)',y:`S${i+1}${j+1} `+(this.mode==='db'?'(dB)':rfModeLabels[this.mode])}}
+   return {points:networkTrace(d.net,i,j,this.mode,1e9,'engineering-v2').filter(p=>Number.isFinite(p.x)).map(p=>({x:p.x,y:p.y*rfModeScale(this.mode)})),x:'頻率 (GHz)',y:`S${i+1}${j+1} `+(this.mode==='db'?'(dB)':rfModeLabels[this.mode])}}
   const t=d.table;if(this.x>=t.columns.length||this.y>=t.columns.length)return '欄位不同';
   return {points:t.rows.flatMap(r=>r[this.x]!==null?[{x:r[this.x]!,y:r[this.y]??NaN}]:[]),x:t.columns[this.x],y:t.columns[this.y]};
  }

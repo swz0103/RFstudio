@@ -229,6 +229,8 @@
         "packages/chart/coordinate.ts",
         "packages/chart/curve-render.ts",
         "packages/chart/export.ts",
+        "packages/chart/figure-table.ts",
+        "packages/chart/gutter.ts",
         "packages/chart/multi.ts",
         "packages/chart/operations.ts",
         "packages/chart/polar.ts",

@@ -72,7 +72,13 @@ def verify_path(svg,color,x,y,mode="xy",*,independent_rf=True):
         # Every point must sit on one straight scale per axis, that scale must agree with the
         # printed numbers, and the whole curve must be inside the frame.
         l,t,w,h,xs,ys=scale(svg)
-        kx,cx,ex=straight(x[good],points[:,0]);ky,cy,ey=straight(y[good],points[:,1])
+        kx,cx,ex=straight(x[good],points[:,0])
+        if np.ptp(y[good])>0 and np.ptp(points[:,1])<=1e-4:
+            # Drawn as a level line: the printed numbers must say that the change is below the last digit of a coordinate.
+            assert len(ys)>=2 and np.ptp(ys[:,0])>0
+            step=abs(np.polyfit(ys[:,0]-np.mean(ys[:,0]),ys[:,1],1)[0]);assert step*np.ptp(y[good])<=2e-4,(step,np.ptp(y[good]))
+            ky,cy,ey=0.,float(np.mean(points[:,1])),float(np.ptp(points[:,1]))
+        else: ky,cy,ey=straight(y[good],points[:,1])
         assert kx>0 and ky<=0,(kx,ky)
         assert len(xs)>=2 and np.max(np.abs(kx*xs[:,0]+cx-xs[:,1]))<.02,(kx,cx,xs)
         assert points[:,0].min()>=l-1e-3 and points[:,0].max()<=l+w+1e-3 and points[:,1].min()>=t-1e-3 and points[:,1].max()<=t+h+1e-3
@@ -147,7 +153,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
             db=20*np.log10(np.abs(v))
         db[~np.isfinite(db)]=np.nan
         phase=np.where(np.abs(v)>0,np.angle(v,deg=True),np.nan)
-        modes=[("db",db),("mag",np.abs(v)),("re",v.real),("im",v.imag),("phase",phase),("phase-unwrapped",unwrapped),("group-delay",delay)]
+        modes=[("db",db),("mag",np.abs(v)),("re",v.real),("im",v.imag),("phase",phase),("phase-unwrapped",unwrapped),("group-delay",delay*1e9)]
         count=0;worst=0.;worst_geometry=0.
         for mode,expected in modes:
             panel=style(p,'曲線')
@@ -162,7 +168,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
                 # Both signed principal endpoints represent the same phase.
                 expected=np.where(np.abs(expected)==180,y,expected)
             else:
-                numeric(y,expected,atol=1e-15 if mode=="group-delay" else 1e-10)
+                numeric(y,expected,atol=1e-6 if mode=="group-delay" else 1e-10)
             # Delay-specific padded domains have a separate tested contract; verify
             # every CSV point here, rather than reuse production geometry.
             if mode!="group-delay":

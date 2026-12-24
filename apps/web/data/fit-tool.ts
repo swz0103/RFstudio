@@ -16,12 +16,13 @@ type ModelId=PresetId|'custom';
 export class FitTool extends ToolFrame{
  private readonly keep=remembered('fit',{model:'line' as ModelId,formula:'a + b*x'});private readonly pick=new CurvePick(this.host);
  private from=NaN;private to=NaN;private start:Record<string,string>={};private view:'fit'|'rest'='fit';private many=false;private readonly table=el('div','b-fit-files');
- constructor(host:BenchHost,private readonly chart:()=>void){super(host);this.main.append(this.table)}
+ constructor(host:BenchHost,protected readonly chart:()=>void){super(host,chart);this.main.append(this.table)}
  private curve(s:Source):Curve|string{const c=this.pick.read(s);return typeof c==='string'?c:{...c,points:c.points.filter(p=>Number.isFinite(p.y))}}
  private solve(c:Curve):{fit:FitResult;used:Point[]}{
   const used=c.points.filter(p=>!(p.x<this.from)&&!(p.x>this.to)),model=fitModel(this.keep.value.formula);if(used.length<2)throw Error('範圍內的點不夠');
   const guess=firstGuess(this.keep.value.model,model,used).map((g,i)=>{const own=number(this.start[model.names[i]]??'');return Number.isFinite(own)?own:g});return {fit:fitCurve(model,used,guess),used};
  }
+ protected get draws(){return true}
  protected render(){
   const all=this.host.sources();if(!all.length){refill(this.form);refill(this.table);this.empty('先匯入要擬合的數據','CSV、TXT、XLSX 或 S 參數檔都可以');return}
   const s=this.pick.settle();if(!s)return;const reset=()=>{this.start={};this.render()},state=this.keep.value,data=this.pick.rows(reset);

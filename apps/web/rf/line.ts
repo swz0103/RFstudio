@@ -6,7 +6,7 @@ type Values={kind:LineKind;ohms:string;width:string;er:string;height:string;thic
 /** Trace width from impedance, or impedance from width. The last one typed decides. */
 export class LineTool extends ToolFrame{
  private readonly store=remembered<Values>('line',{kind:'microstrip',ohms:'50',width:'',er:'3.66',height:'0.254',thickness:'0.035',gap:'0.2',freq:'10',from:'ohms'});private readonly board=el('div','b-section');
- constructor(host:ConstructorParameters<typeof ToolFrame>[0]){super(host);this.main.prepend(this.board)}
+ constructor(...a:ConstructorParameters<typeof ToolFrame>){super(...a);this.main.prepend(this.board)}
  protected render(){
   const s=this.store.value,set=(k:Exclude<keyof Values,'kind'|'from'>)=>(t:string)=>{s[k]=t;if(k==='ohms'||k==='width')s.from=k;this.store.save()},stack:Stack={kind:s.kind,height:number(s.height),er:number(s.er),thickness:s.kind==='cpwg'?0:number(s.thickness),gap:number(s.gap)};
   let w=number(s.width),z=number(s.ohms),e=NaN,problem='';

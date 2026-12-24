@@ -7,7 +7,7 @@ import type {ProjectionCache} from './projection-cache';
 import {networkTrace} from '../analysis/network-projection';
 import {histogram,mapGrid} from '../chart/extras';
 import {curveMath,phaseCurveMath} from '../analysis/curve-operations';
-import {validateProjectionVersion,projectionPolicy,rfModes,rfModeLabels,isRestrictedRfMode,isTwoPortMetricMode,type RfMode} from '../model/projection-version';
+import {validateProjectionVersion,projectionPolicy,rfModes,rfModeLabels,rfModeScale,isRestrictedRfMode,isTwoPortMetricMode,type RfMode} from '../model/projection-version';
 function numericIndex(s:string):number{if(!/^(0|[1-9]\d*)$/.test(s)||!Number.isSafeInteger(Number(s)))throw Error('資料索引格式錯誤');return Number(s)}
 export function tableChoice(mode:string):{sheet:number;x:number}{const a=mode.split(':');if(a[0]!=='table'||!(a.length===2||a.length===3))throw Error('表格設定錯誤');return a.length===2?{sheet:0,x:numericIndex(a[1])}:{sheet:numericIndex(a[1]),x:numericIndex(a[2])}}
 export function validateSelection(input:TraceInput,data:ParsedView,kind:Plot['kind']){
@@ -34,7 +34,8 @@ export function resolveCurves(plot:Plot,lookup:(sourceId:string)=>ParsedView|und
    if(sel.kind==='network'){
     const {net,i,j,mode}=sel;
     if(plot.kind!=='xy')return {points:complexTrace(net,i,j),xLabel:'實部',yLabel:'虛部'};
-    return {points:networkTrace(net,i,j,mode,1e9,sel.policy),xLabel:'頻率 (GHz)',yLabel:rfModeLabels[mode],...(mode==='phase'?{phase:true as const}:{})};
+    const k=rfModeScale(mode),points=networkTrace(net,i,j,mode,1e9,sel.policy);
+    return {points:k===1?points:points.map(q=>({x:q.x,y:q.y*k})),xLabel:'頻率 (GHz)',yLabel:rfModeLabels[mode],...(mode==='phase'?{phase:true as const}:{})};
    }
    return {points:sel.table.rows.map(r=>({x:r[sel.x]??NaN,y:r[sel.y]??NaN})),xLabel:sel.table.columns[sel.x],yLabel:sel.table.columns[sel.y]};
    };

@@ -58,7 +58,8 @@ const know = ([[a, b], [c, d]]) => { const D = a * d - b * c, K = (1 - a * a - d
   await t.pick('other.s4p'); assert.notEqual(Math.round(await has()), Math.round(before), 'the wiring decides');
   pass('differential transmission follows the wiring');
 
-  await (await analysis(p, '去嵌入')); assert.match(await p.locator('.b-embed').innerText(), /直通板/); assert.equal(await p.locator('.b-nav [aria-current]').innerText(), '校正板');
+  assert.equal(await p.locator('.b-home-item').filter({ hasText: '去嵌入' }).count(), 0, 'de-embedding has one home');
+  await p.keyboard.press('Control+k'); await p.locator('.b-search input').fill('2xthru'); await p.keyboard.press('Enter'); assert.match(await p.locator('.b-embed').innerText(), /直通板/); assert.equal(await p.locator('.b-nav [aria-current]').innerText(), '校正板');
   for (const [w, h] of [[1920, 1080], [1366, 768], [390, 844]]) {
     await p.setViewportSize({ width: w, height: h });
     for (const n of ['增益與匹配', '匹配電路', '時域', '差模與共模', '矩陣數值']) { t = await analysis(p, n); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${n} ${w}x${h} overflows`); assert.ok(await t.own.locator('.b-canvas svg').isVisible(), `${n} ${w}x${h}: no drawing`); }
