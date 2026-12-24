@@ -7,8 +7,8 @@ import {validateProjectionVersion,type ProjectionVersion} from '../model/project
 type Trace=Plot['traces'][number];
 export type PlotPatch=Partial<Pick<Plot,'title'|'kind'|'grid'|'settings'|'tile'|'aspectRatio'|'inset'|'insets'|'figure'>>;
 const plotPatchKeys=new Set(['title','kind','grid','settings','tile','aspectRatio','inset','insets','figure']);
-export type TracePatch=Partial<Pick<Trace,'name'|'color'|'axis'|'hidden'|'width'|'dash'|'display'|'symbol'|'pointSize'|'pointCount'|'error'|'fill'|'bins'|'map'>>;
-const tracePatchKeys=new Set(['name','color','axis','hidden','width','dash','display','symbol','pointSize','pointCount',...EXTRA_KEYS]);
+export type TracePatch=Partial<Pick<Trace,'name'|'color'|'axis'|'hidden'|'width'|'dash'|'display'|'symbol'|'hollow'|'pointSize'|'pointCount'|'error'|'fill'|'bins'|'map'>>;
+const tracePatchKeys=new Set(['name','color','axis','hidden','width','dash','display','symbol','hollow','pointSize','pointCount',...EXTRA_KEYS]);
 
 /** Explicit synchronous plot lifecycle commands. No DOM, cache or history effects. */
 export type PlotCommand =
