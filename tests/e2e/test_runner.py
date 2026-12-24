@@ -14,8 +14,8 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(len(runner.plan('legacy')), 26)
         self.assertEqual(len(runner.plan('native')), 5)
         self.assertEqual(len(runner.plan('storage')), 2)
-        self.assertEqual(len(runner.plan('interface')), 8)
-        self.assertEqual(len(set(runner.plan('all'))), 41)
+        self.assertEqual(len(runner.plan('interface')), 9)
+        self.assertEqual(len(set(runner.plan('all'))), 42)
         for name, _ in runner.plan('all'):
             self.assertTrue((Path(runner.__file__).parent / name).is_file(), name)
 
