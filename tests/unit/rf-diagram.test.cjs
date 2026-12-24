@@ -10,7 +10,7 @@ const { drawingBox, exportSvg, wireHops, caption, stretchGlyph } = require('../.
 const { bookOf, parseDrawingBook, serializeDrawingBook } = require('../../build/packages/rf-visio/book.js');
 const { parseDrawing } = require('../../build/packages/rf-visio/editor.js');
 const { packBinary, unpackProject } = require('../../build/packages/project/binary.js');
-const { chainResult, writeLevels, chainRows } = require('../../build/apps/web/bench/diagram/chain.js');
+const { chainResult, writeLevels, chainRows } = require('../../build/apps/web/diagram/chain.js');
 
 const draw = (...parts) => parts.reduce((d, [id, kind, x, y, more = {}]) => D.addShape(d, { id, kind, x, y, width: spec(kind).width, height: spec(kind).height, label: spec(kind).name, ...more }), D.emptyDrawing());
 const e = (shapeId, portId) => ({ shapeId, portId });

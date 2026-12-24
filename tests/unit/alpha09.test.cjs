@@ -2,7 +2,7 @@ const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('no
 const {parseTable}=require('../../build/packages/parsers/table');
 const {downsample}=require('../../build/packages/chart/xy');
 const {smithGrid}=require('../../build/packages/chart/smith');
-const {BrowserParser}=require('../../build/apps/web/browser-parser');
+const {BrowserParser}=require('../../build/apps/web/browser/parser');
 test('CSV interior blank records preserve gaps; terminal newline does not create record',()=>{a.deepEqual(parseTable('x,y\n1,2\n\n3,4\n').rows,[[1,2],[null,null],[3,4]]);a.deepEqual(parseTable('x,y\n1,2\n,\n3,4').rows,[[1,2],[null,null],[3,4]]);});
 test('decimal parser rejects JS numeric literal syntax and overflow',()=>{for(const x of ['0x12','0b11','Infinity','1e999'])a.throws(()=>parseTable('x,y\n1,'+x));a.deepEqual(parseTable('x,y\n+.5,-1.2e-2').rows,[[.5,-.012]])});
 test('long invalid run collapsed without losing extrema or segment breaks',()=>{const p=Array.from({length:10000},(_,x)=>({x,y:x>100&&x<9000?NaN:x===9500?100:0}));const out=downsample(p,100);a.equal(out.filter(q=>!Number.isFinite(q.y)).length,1);a.ok(out.some(q=>q.y===100));a.equal(out.at(-1),p.at(-1));});

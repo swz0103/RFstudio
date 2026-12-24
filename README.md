@@ -37,8 +37,7 @@ npm run preview:live
 
 | 位置 | 內容 |
 |---|---|
-| `apps/web/bench/` | 介面。`main.ts` 是起點，`project.ts` 管資料與存檔 |
-| `apps/web/` | 介面共用部分，以及完整校正與分析面板 |
+| `apps/web/` | 介面。`main.ts` 是起點，`project.ts` 管資料與存檔；`cal`、`chart`、`data`、`rf`、`diagram` 是各頁面，`browser` 是下載、讀檔等瀏覽器功能 |
 | `packages/` | 計算與資料：`rf-core`、`calibration`、`analysis`、`chart`、`parsers`、`model`、`project`、`platform`、`app` |
 | `tools/` | Python 校正工具 |
 | `tests/unit/` | 單元測試 |

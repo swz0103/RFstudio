@@ -24,7 +24,7 @@ test('trace-view changes parameter and format of one curve and can be undone by 
  const t=after[0].traces[0];assert.equal(t.param,'S21');assert.equal(t.mode,'phase');assert.deepEqual([p],before);
 });
 const {viewport}=require('../../build/packages/chart/viewport.js');
-const {arrange,defaultPage,freeCorner,pageSize,restorePage,english}=require('../../build/apps/web/bench/figure.js');
+const {arrange,defaultPage,freeCorner,pageSize,restorePage,english}=require('../../build/apps/web/figure.js');
 const {lookAppearance,lookOf,LOOKS}=require('../../build/packages/model/origin-style.js');
 test('a new chart is a finished figure: round X ends, short legend names, data untouched',()=>{
  const p=plot(benchPlotSettings()),c=[{...curve('a','S21 file'),points:[{x:.1,y:-1},{x:20,y:-2}]},{...curve('b','S11 file'),points:[{x:.1,y:-30},{x:20,y:-31}]}],before=structuredClone({p,c});
@@ -60,7 +60,7 @@ test('the product is one complete file and loads nothing from the network',()=>{
 });
 
 test('recent projects: newest five, plain dates, a picture without words',()=>{
- const {rankRecent}=require('../../build/packages/platform/recent-projects.js'),{when,projectPicture}=require('../../build/apps/web/bench/recent.js');
+ const {rankRecent}=require('../../build/packages/platform/recent-projects.js'),{when,projectPicture}=require('../../build/apps/web/recent.js');
  const r=rankRecent([3,9,1,7,5,8,2].map(at=>({at})));assert.deepEqual(r.keep.map(x=>x.at),[9,8,7,5,3]);assert.deepEqual(r.drop.map(x=>x.at),[2,1]);
  const now=new Date(2026,0,2,15,5).getTime();assert.match(when(new Date(2026,0,2,9,30).getTime(),now),/^今天 09:30$/);assert.equal(when(new Date(2026,0,1,23,59).getTime(),now),'昨天');assert.equal(when(new Date(2025,11,30).getTime(),now),'2025/12/30');
  const p=plot(benchPlotSettings()),before=structuredClone(p);for(const kind of ['xy','smith']){const svg=projectPicture({...p,kind},[curve('a','A')]);assert.match(svg,/^<svg/);assert.ok(!/<text/.test(svg))}

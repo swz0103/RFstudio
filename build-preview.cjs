@@ -1,7 +1,7 @@
 // Puts the compiled modules, styles, fonts and pictures into one file that opens without a server.
 // node build-preview.cjs [compiled folder] [output file]
 const fs=require('node:fs'),path=require('node:path'),ts=require('typescript');
-const root=__dirname,web=path.join(root,'apps/web'),bench=path.join(web,'bench');
+const root=__dirname,web=path.join(root,'apps/web');
 const buildDir=path.resolve(root,process.argv[2]??'build'),output=path.resolve(root,process.argv[3]??'release/RF_Studio.html');
 const read=file=>fs.readFileSync(file,'utf8');
 
@@ -34,14 +34,14 @@ function bundle(entry){
  return `(()=>{const modules={${entries.join(',')}};const cache={};function load(id){if(cache[id])return cache[id].exports;const m={exports:{}};cache[id]=m;modules[id](p=>{const parts=id.split('/');parts.pop();for(const t of p.split('/')){if(t==='..')parts.pop();else if(t!=='.')parts.push(t)}return load(parts.join('/')+'.js')},m,m.exports);return m.exports}load(${JSON.stringify(entry)})})();`;
 }
 
-const asset=(name,type)=>'data:'+type+';base64,'+fs.readFileSync(path.join(bench,'assets',name)).toString('base64');
-const boards=fs.readdirSync(path.join(bench,'assets/boards')).sort().map(f=>'.b-img-'+f.replace('.webp','')+'{background-image:url('+asset('boards/'+f,'image/webp')+')}');
+const asset=(name,type)=>'data:'+type+';base64,'+fs.readFileSync(path.join(web,'assets',name)).toString('base64');
+const boards=fs.readdirSync(path.join(web,'assets/boards')).sort().map(f=>'.b-img-'+f.replace('.webp','')+'{background-image:url('+asset('boards/'+f,'image/webp')+')}');
 const parts={
- __STYLES__:['design-tokens.css','workspace.css'].map(name=>read(path.join(web,name))).join('\n'),
+ __STYLES__:read(path.join(web,'base.css')),
  __FONT__:"@font-face{font-family:Inter;font-weight:100 900;src:url("+asset('inter-latin.woff2','font/woff2')+") format('woff2')}",
- __BENCH_STYLES__:['bench.css','cal/cal.css','diagram/diagram.css'].map(f=>read(path.join(bench,f))).join('\n')+boards.join('\n'),
+ __BENCH_STYLES__:['app.css','cal/cal.css','diagram/diagram.css'].map(f=>read(path.join(web,f))).join('\n')+boards.join('\n'),
  __LOGO__:read(path.join(root,'baseline/RF_Studio_DataPlot_v49.html')).match(/data:image\/png;base64,[A-Za-z0-9+/=]+/)?.[0]??'',
- __WORKER__:JSON.stringify(bundle('apps/web/parser-worker.js')).replace(/</g,'\\u003c'),
- __BUNDLE__:bundle('apps/web/bench/main.js'),
+ __WORKER__:JSON.stringify(bundle('apps/web/browser/parser-worker.js')).replace(/</g,'\\u003c'),
+ __BUNDLE__:bundle('apps/web/main.js'),
 };
-fs.writeFileSync(output,read(path.join(bench,'index.html')).replace(/__[A-Z_]+__/g,key=>{if(!(key in parts))throw Error('Unknown template part: '+key);return parts[key]}));
+fs.writeFileSync(output,read(path.join(web,'index.html')).replace(/__[A-Z_]+__/g,key=>{if(!(key in parts))throw Error('Unknown template part: '+key);return parts[key]}));
