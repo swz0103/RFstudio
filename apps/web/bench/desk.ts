@@ -4,22 +4,19 @@ import type {BenchHost} from './host';
 import {when} from './recent';
 
 type Door='cal'|'chart'|'data'|'analysis'|'diagram';
-/** One family: every icon fills the same 72-unit square, with fine ink outlines, a pale blue body and one strong blue accent. */
+/** One family: a navy glyph with one line weight and one solid part, on a white tile. */
 const ICONS:readonly (readonly [Door,string,string])[]=[
- ['cal','校正板','<path d="M19 40h-8v16h8M77 40h8v16h-8"/><rect class="tint" x="19" y="23" width="58" height="50" rx="8"/><path class="soft" d="M20 39h56M20 57h56"/><path class="hue" d="M20 48h20M56 48h20"/><rect class="solid" x="39" y="41" width="18" height="14" rx="3"/><g class="hole"><circle cx="28" cy="31" r="2.300"/><circle cx="68" cy="31" r="2.300"/><circle cx="28" cy="65" r="2.300"/><circle cx="68" cy="65" r="2.300"/></g>'],
- ['chart','圖表','<path class="tint none" d="M14 47C20 30 28 27 34 34 41 42 42 62 47 62S54 40 61 31C67 24 76 23 84 27V82H22a8 8 0 0 1-8-8Z"/><path class="soft" d="M14 36h70M14 59h70"/><path d="M14 14v60a8 8 0 0 0 8 8h62"/><path class="hue" d="M14 47C20 30 28 27 34 34 41 42 42 62 47 62S54 40 61 31C67 24 76 23 84 27"/><circle class="solid ring" cx="47" cy="62" r="4.500"/>'],
- ['data','資料表','<rect class="paper" x="13" y="16" width="70" height="64" rx="9"/><path class="tint none" d="M13.750 34V25a8.250 8.250 0 0 1 8.250-8.250h52a8.250 8.250 0 0 1 8.250 8.250v9Z"/><path class="soft" d="M14 49.300h68M14 64.600h68M36.300 34v45M59.600 34v45"/><path d="M13 34h70"/><rect class="solid" x="39.500" y="52.500" width="17" height="9" rx="2"/><path class="hue" d="M22 25h11M43 25h10M66 25h9"/>'],
- ['analysis','分析','<circle class="tint" cx="48" cy="48" r="36"/><path class="soft" d="M12 48h72M84 48a18 18 0 1 0-36 0 18 18 0 1 0 36 0M84 48a26 26 0 1 0-52 0 26 26 0 1 0 52 0M84 48A36 36 0 0 1 48 12M84 48A36 36 0 0 0 48 84"/><circle cx="48" cy="48" r="36"/><path class="hue" d="M31 70C17 55 20 33 38 27c13-4 24 5 22 16"/><circle class="solid ring" cx="60" cy="43" r="4.500"/>'],
- ['diagram','方塊圖','<path d="M40 30h13M26 44v16a8 8 0 0 0 8 8h19"/><rect class="tint" x="12" y="16" width="28" height="28" rx="7"/><path class="hue" d="M19 30c2.300-6 4.700-6 7 0s4.700 6 7 0"/><path class="solid tri" d="M55 17v26l27-13z"/><circle class="paper" cx="68" cy="68" r="15"/><path d="M62.700 62.700l10.600 10.600M73.300 62.700 62.700 73.300"/>'],
+ ['cal','校正板','<path d="M20 40h-7v16h7M76 40h7v16h-7"/><rect x="20" y="26" width="56" height="44" rx="7"/><path d="M20 48h17M59 48h17"/><rect class="solid" x="37" y="39" width="22" height="18" rx="4"/>'],
+ ['chart','圖表','<path d="M18 18v53a7 7 0 0 0 7 7h53"/><path class="bold" d="M29 38c6-12 12-12 16 5 2 9 3 18 6 18s4-9 6-18c4-17 11-21 21-18"/>'],
+ ['data','資料表','<rect x="17" y="20" width="62" height="56" rx="8"/><path class="solid" d="M17 28a8 8 0 0 1 8-8h46a8 8 0 0 1 8 8v9H17Z"/><path d="M17 56.500h62M38 37v39M58 37v39"/>'],
+ ['analysis','分析','<circle cx="48" cy="48" r="32"/><path d="M16 48h64M80 48a16 16 0 1 0-32 0 16 16 0 1 0 32 0M80 48A32 32 0 0 1 48 16M80 48A32 32 0 0 0 48 80"/>'],
+ ['diagram','方塊圖','<rect x="11" y="36" width="24" height="24" rx="5"/><path class="solid" d="M45 30v36l29-18z"/><path d="M35 48h10M74 48h11"/>'],
 ];
-/** Waves going out from the upper right, as in the logo. */
-const WAVES=`<svg class="b-waves" viewBox="0 0 1440 560" preserveAspectRatio="xMaxYMin slice" aria-hidden="true"><defs><radialGradient id="desk-glow" gradientUnits="userSpaceOnUse" cx="1330" cy="-40" r="1250"><stop offset="0" stop-color="#6fb0ff" stop-opacity=".62"/><stop offset=".45" stop-color="#4a8fee" stop-opacity=".32"/><stop offset="1" stop-color="#4a8fee" stop-opacity="0"/></radialGradient></defs>${Array.from({length:17},(_,i)=>`<circle cx="1330" cy="-40" r="${150+i*(46+i*1.6)}"/>`).join('')}</svg>`;
 /** Desk: an icon and a name for each part of the workbench, and the projects used lately. */
 export class DeskPage {
  readonly root=el('section','b-page b-desk');private readonly low=el('div','b-desk-low');private stored=false;private recent:RecentProject[]=[];private readonly pictures=new Map<string,string>();
  constructor(private readonly host:BenchHost,private readonly go:(page:Door)=>void){
-  const hero=el('div','b-hero');hero.innerHTML=WAVES;
-  hero.append(el('div','b-doors',...ICONS.map(([page,name,body])=>{const b=act('',()=>go(page),'b-door',name),art=el('span');art.innerHTML=`<svg viewBox="0 0 96 96" aria-hidden="true">${body}</svg>`;b.append(art.firstElementChild!,el('span','',name));return b})));
+  const hero=el('div','b-hero',el('div','b-doors',...ICONS.map(([page,name,body])=>{const b=act('',()=>go(page),'b-door',name),art=el('span','b-door-tile');art.innerHTML=`<svg viewBox="0 0 96 96" aria-hidden="true">${body}</svg>`;b.append(art,el('span','',name));return b})));
   this.root.append(hero,this.low);
   host.hasStored().then(v=>{this.stored=v;this.update()},()=>{});void this.refresh();
  }
