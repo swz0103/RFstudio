@@ -1,3 +1,4 @@
+import {arrangeSignalFlow} from '../../../packages/rf-visio/arrange';
 import {booleanVectors,copySelection,groupShapes,joinOpenVectors,mirrorSelection,orientShapes,pasteSelection,reorderShapes,rotateSelection,selectionBounds,setLocked,shapePorts,ungroupShapes,vectorNodes,type Drawing} from '../../../packages/rf-visio/drawing';
 import {parseDrawing} from '../../../packages/rf-visio/editor';
 import {newShape} from '../../../packages/rf-visio/join';
@@ -72,7 +73,7 @@ export class DiagramPage{
   const s=this.store,c=this.canvas,d=s.drawing,ids=s.ids,shapes=d.shapes.filter(q=>s.chosen.has(q.id)),one=s.shape,paste:MenuItem={label:'貼上',shortcut:'Ctrl V',disabled:!this.clip,run:()=>this.put(at)};
   if(hit.node!==undefined){const i=hit.node;return [{label:'加節點',run:()=>c.addNode(i)},{label:'刪除節點',run:()=>c.removeNode(i)},'-',{label:'完成編輯',run:()=>c.escape()}]}
   if(hit.wire)return [{label:'寫文字',run:()=>c.write({wire:hit.wire!})},{label:'複製樣式',run:()=>c.paintFrom(false)},{label:'改樣式',run:()=>this.toggle('style',true)},'-',{label:'刪除',shortcut:'Del',run:()=>c.remove()}];
-  if(!hit.shape)return [paste,{label:'全選',shortcut:'Ctrl A',disabled:!d.shapes.length,run:()=>this.all()},{label:'加文字',run:()=>c.add('annotation',at)},'-',{label:'顯示格線',checked:c.grid,run:()=>{c.grid=!c.grid;this.render()}},{label:'看全部',run:()=>c.fit()},'-',{label:'複製圖片',run:()=>void this.out.copy()},{label:'輸出',run:()=>void this.out.write()}];
+  if(!hit.shape)return [paste,{label:'全選',shortcut:'Ctrl A',disabled:!d.shapes.length,run:()=>this.all()},{label:'依訊號流向排整齊',disabled:!d.connectors.length,run:()=>{const free=d.shapes.filter(q=>!q.hidden&&!q.locked).map(q=>q.id);if(s.edit(q=>arrangeSignalFlow(q,free)))c.fit()}},{label:'加文字',run:()=>c.add('annotation',at)},'-',{label:'顯示格線',checked:c.grid,run:()=>{c.grid=!c.grid;this.render()}},{label:'看全部',run:()=>c.fit()},'-',{label:'複製圖片',run:()=>void this.out.copy()},{label:'輸出',run:()=>void this.out.write()}];
   const lock=shapes.every(q=>q.locked),grouped=shapes.some(q=>q.groupId),vectors=shapes.length===2&&shapes.every(q=>vectorNodes(q)?.closed),lines=shapes.length===2&&shapes.every(q=>{const v=vectorNodes(q);return v&&!v.closed}),merge=(name:string,mode:'union'|'difference'|'intersection'|'xor'):MenuItem=>({label:name,run:()=>{const id=s.id();s.edit(q=>booleanVectors(q,ids,id,mode,true),[id])}});
   const plot=one?.plotId&&this.host.plots().find(p=>p.id===one.plotId);
   return [...(plot?[{label:'打開量測圖',run:()=>this.go.chart(plot.id)}] as MenuItem[]:[]),

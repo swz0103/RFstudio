@@ -130,10 +130,23 @@ const pass = n => console.log('PASS', n);
   pass('the drawing is saved with the project and comes back');
 
   // Files of the earlier editor.
-  const old = { version: 1, shapes: [{ id: 'a', kind: 'amplifier', x: 100, y: 100, width: 60, height: 60, label: '舊圖' }, { id: 'b', kind: 'filter', x: 300, y: 100, width: 60, height: 60, label: 'F' }], connectors: [{ id: 'w', from: { shapeId: 'a', portId: 'out' }, to: { shapeId: 'b', portId: 'in' } }] };
+  const old = { version: 1, shapes: [{ id: 'a', kind: 'amplifier', x: 100, y: 100, width: 60, height: 60, label: '舊圖' }, { id: 'b', kind: 'filter', x: 300, y: 260, width: 60, height: 60, label: 'F' }], connectors: [{ id: 'w', from: { shapeId: 'a', portId: 'out' }, to: { shapeId: 'b', portId: 'in' } }] };
   await empty(); const legacy = p.waitForEvent('filechooser'); await button('匯入舊工程圖').click(); await (await legacy).setFiles({ name: '舊圖.rfdiagram', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(old)) }); await p.waitForFunction(() => document.querySelector('.bd-art').textContent.includes('舊圖')); assert.deepEqual([await shapes(), await wires()], [2, 1]);
   pass('drawings of the earlier editor open as a new page');
+  const level = async () => Math.abs((await body('舊圖')).y - (await body('F')).y), order = '依訊號流向排整齊'; assert.ok(await level() > 50);
+  await p.keyboard.press('Control+a'); await settle(); await button(order).click(); await settle(); assert.ok(await level() < 1); assert.deepEqual([await shapes(), await wires()], [2, 1]);
+  await p.keyboard.press('Control+z'); await settle(); assert.ok(await level() > 50, 'one step to undo'); const st = await stage(); await p.mouse.click(st.x + 6, st.y + 6, { button: 'right' }); await p.getByRole('menuitem', { name: order }).click(); await settle(); assert.ok(await level() < 1);
+  pass('connected parts are put in the order of the signal');
 
+  { // Scattered parts, put in order by the signal: from an empty place for the whole page, and for a selection.
+    await button('新增頁面').click(); await settle(); const box = await p.locator('.bd-stage').boundingBox(), at = (x, y) => [box.x + box.width * x, box.y + box.height * y];
+    await bring('amplifier', ...at(.35, .3)); await bring('filter', ...at(.6, .7)); assert.equal(await wires(), 0);
+    const ports = async n => p.locator('.bd-art [data-shape]').nth(n).locator('> g').first().boundingBox();
+    await p.mouse.click(...at(.05, .95), { button: 'right' }); assert.ok(await p.getByRole('menuitem', { name: '依訊號流向排整齊' }).isDisabled()); await p.keyboard.press('Escape');
+    assert.equal(await button('依訊號流向排整齊').count(), 0, 'nothing to order without a wire');
+    await p.keyboard.press('Control+a'); await settle(); assert.ok(await button('同寬').isVisible() && await button('同高').isVisible());
+  }
+  pass('parts are only put in order when wires say which');
   await empty(); await shot('d_old'); await button('顯示格線').click(); assert.equal(await p.locator('.bd-stage rect[fill="url(#bdMajor)"]').count(), 0); pass('the grid can be switched off');
   assert.deepEqual(errors, []); await b.close(); console.log('PASS bench diagram');
 })().catch(e => { console.error(e); process.exit(1); });

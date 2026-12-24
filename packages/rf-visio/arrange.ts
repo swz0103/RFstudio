@@ -1,4 +1,5 @@
-import {type Drawing,type Shape,shapeBounds,vectorNodes,measureVectorBounds,expandGroups,assertLockedUnchanged,validateBends} from "./drawing";
+import {type Drawing,type Endpoint,type Shape,portPosition,shapeBounds,vectorNodes,measureVectorBounds,expandGroups,assertLockedUnchanged,validateBends} from "./drawing";
+import {WIRE_GAP,portDirection} from "./smart-route";
 export type Alignment="left"|"center"|"right"|"top"|"middle"|"bottom";
 type Unit={members:Shape[];x:number;y:number;width:number;height:number};
 
@@ -101,39 +102,43 @@ export function arrangeGrid(d:Drawing,ids:readonly string[],columns:number,gapX:
 }
 
 
-/** Longest path layering of selected groups. Keep vertical order within a stage. */
-export function arrangeSignalFlow(d:Drawing,ids:readonly string[],gapX:number,gapY:number,geometry=false):Drawing{
- const units=selection(d,ids,2,geometry),owner=new Map<string,number>();
- if(units.length>256||![gapX,gapY].every(g=>Number.isFinite(g)&&g>=0&&g<=100000))throw Error('最多 256 個物件，間距須為 0–100000');
- units.forEach((u,i)=>u.members.forEach(s=>{
-  if(s.hidden||s.locked)throw Error('選取範圍包含鎖定或隱藏物件');
-  owner.set(s.id,i);
- }));
- const edges=units.map(()=>new Set<number>()),degree=units.map(()=>0),depth=units.map(()=>0);
- for(const w of d.connectors){
-  const a=owner.get(w.from.shapeId),b=owner.get(w.to.shapeId);
-  if(a===undefined||b===undefined||a===b||edges[a].has(b))continue;
-  edges[a].add(b);degree[b]++;
+const STEP=24;
+/** Lay out connected parts from left to right in the order of the signal. Each stage is one column, set so that its
+ * wires run as straight as they can; parts without a wire to the others stay. The wires between the parts are routed again. */
+export function arrangeSignalFlow(d:Drawing,ids:readonly string[],gapX=60,gapY=40):Drawing{
+ if(![gapX,gapY].every(g=>Number.isFinite(g)&&g>=0&&g<=100000))throw Error('間距須為 0–100000');
+ const all=selection(d,ids,1),home=new Map(all.flatMap((u,i)=>u.members.map(s=>[s.id,i] as const)));
+ // A wire drawn from an input back to an output still carries the signal forwards.
+ const flow=d.connectors.flatMap(w=>{const back=/^in/.test(w.from.portId)&&/^out/.test(w.to.portId),[from,to]=back?[w.to,w.from]:[w.from,w.to],a=home.get(from.shapeId),b=home.get(to.shapeId);return a===undefined||b===undefined||a===b?[]:[{w,from,to,a,b}]});
+ if(!flow.length)throw Error('先用線把元件接起來，再排整齊');
+ const used=[...new Set(flow.flatMap(e=>[e.a,e.b]))].sort((a,b)=>a-b),units=used.map(i=>all[i]);
+ if(units.length>256)throw Error('一次最多排 256 個元件');
+ if(units.some(u=>u.members.some(s=>s.locked)))throw Error('有元件鎖定了；先解除鎖定');
+ const depth=new Map(used.map(i=>[i,0])),waiting=new Map(used.map(i=>[i,new Set(flow.filter(e=>e.b===i).map(e=>e.a))])),queue=used.filter(i=>!waiting.get(i)!.size);let done=0;
+ for(;done<queue.length;done++){const a=queue[done];for(const b of new Set(flow.filter(e=>e.a===a).map(e=>e.b))){depth.set(b,Math.max(depth.get(b)!,depth.get(a)!+1));waiting.get(b)!.delete(a);if(!waiting.get(b)!.size)queue.push(b)}}
+ if(done!==used.length)throw Error('訊號繞成一圈，排不出先後；請改選沒有迴路的部分');
+ const down=(e:Endpoint)=>portDirection(d,e).y,ins=(i:number)=>flow.filter(e=>e.b===i),outs=(i:number)=>flow.filter(e=>e.a===i);
+ // What only feeds a port at the bottom or top of another part, such as an oscillator, sits there and not in a column.
+ const side=used.flatMap(i=>{const o=outs(i);return !ins(i).length&&o.length===1&&down(o[0].to)&&!down(o[0].from)&&ins(o[0].b).length>1?[{i,e:o[0]}]:[]}),aside=new Set(side.map(q=>q.i)),line=used.filter(i=>!aside.has(i));
+ // Other beginnings stand right before the part they feed.
+ for(const i of line)if(!ins(i).length)depth.set(i,Math.min(...outs(i).map(e=>depth.get(e.b)!))-1);
+ const first=Math.min(...line.map(i=>depth.get(i)!)),last=Math.max(...line.map(i=>depth.get(i)!));
+ const placed=new Map<number,{x:number;y:number}>(),height=(e:Endpoint)=>portPosition(d,e).y;let x=Math.min(...units.map(u=>u.x));
+ for(let stage=first;stage<=last;stage++){
+  const column=line.filter(i=>depth.get(i)===stage).sort((a,b)=>all[a].y-all[b].y||all[a].x-all[b].x),width=Math.max(...column.map(i=>all[i].width));if(!column.length)continue;
+  let y=all[column[0]].y;for(const i of column){placed.set(i,{x:x+(width-all[i].width)/2-all[i].x,y:y-all[i].y});y+=all[i].height+gapY}
+  const off=flow.filter(e=>depth.get(e.b)===stage&&!aside.has(e.a)).map(e=>height(e.from)+placed.get(e.a)!.y-height(e.to)-placed.get(e.b)!.y-down(e.to)*STEP);
+  if(off.length){const shift=off.reduce((n,v)=>n+v,0)/off.length;for(const i of column)placed.get(i)!.y+=shift}
+  x+=width+gapX;
  }
- if(!degree.some(Boolean))throw Error('請選取有方向連線的物件');
- const queue=units.map((_,i)=>i).filter(i=>!degree[i]);
- for(let k=0;k<queue.length;k++){
-  const a=queue[k];
-  for(const b of edges[a]){
-   depth[b]=Math.max(depth[b],depth[a]+1);
-   if(--degree[b]===0)queue.push(b);
-  }
+ for(const {i,e} of side){
+  const u=all[i],to=placed.get(e.b)!,p=portPosition(d,e.to),q=portPosition(d,e.from),way=down(e.to),right=portDirection(d,e.from).x;
+  const at={x:p.x+to.x-right*STEP-q.x,y:p.y+to.y+way*(STEP+u.height/2+gapY/2)-q.y},box=(k:number,v:{x:number;y:number})=>({l:all[k].x+v.x,r:all[k].x+v.x+all[k].width,t:all[k].y+v.y,b:all[k].y+v.y+all[k].height});
+  for(let n=0;n<=placed.size;n++){const a=box(i,at),hit=[...placed].map(([k,v])=>box(k,v)).find(b=>a.l<b.r+10&&b.l<a.r+10&&a.t<b.b+STEP&&b.t<a.b+STEP);if(!hit)break;at.y+=way>0?hit.b+STEP-a.t:hit.t-STEP-a.b}
+  placed.set(i,at);
  }
- if(queue.length!==units.length)throw Error('連線形成迴路，請改選無迴路的區段');
- const targets=new Map<Unit,{x:number;y:number}>(),top=Math.min(...units.map(u=>u.y));
- let x=Math.min(...units.map(u=>u.x));
- for(let stage=0;stage<=Math.max(...depth);stage++){
-  const column=units.filter((_,i)=>depth[i]===stage).sort((a,b)=>a.y-b.y||a.x-b.x);
-  let y=top;
-  for(const u of column){targets.set(u,{x:x-u.x,y:y-u.y});y+=u.height+gapY;}
-  x+=Math.max(...column.map(u=>u.width))+gapX;
- }
- return translate(d,units,u=>targets.get(u)!);
+ const between=new Set(flow.map(e=>e.w.id)),moved=translate(d,units,u=>placed.get(all.indexOf(u))!);
+ return {...moved,connectors:moved.connectors.map(w=>{if(!between.has(w.id))return w;const {bends,...rest}=w;return {...rest,autoRouteClearance:WIRE_GAP}})};
 }
 
 
