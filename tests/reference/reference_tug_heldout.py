@@ -2,6 +2,8 @@
 Independent NIST mTRL reference and RF Studio switch-term validation;
 not RF Studio mTRL qualification."""
 import hashlib,json,subprocess,tempfile,urllib.request
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
+from product import PAGE, panels
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -267,19 +269,17 @@ with tempfile.TemporaryDirectory() as tmp:
  with sync_playwright() as pw:
   browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
   page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-  page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri())
+  page.goto(PAGE)
   page.locator('#file').set_input_files([str(p) for p in paths])
-  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
-  page.locator('.work-nav a[href="#rfAnalysisPanel"]').click()
-  if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
-  page.locator('.analysis-launch [data-tool="-1"]').click()
+  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+  panels(page)
   page.locator('#trlReflectInput').select_option('paired-s2p');assert page.locator('#trlR2').is_disabled()
   page.locator('#trlSwitchMode').select_option('measured');page.locator('#trlIsolationMode').select_option('explicit-zero-assumption')
   for key,source in zip(['trlThru','trlLine','trlR1','trlDut','trlForward','trlReverse'],ids):page.locator('#'+key).select_option(source)
   page.locator('#trlSolver').select_option('measured-qr');page.locator('#trlReflect').select_option('short');page.locator('#trlPlane').select_option('thru-midpoint')
   for key,value in dict(trlThruM=.2,trlLineM=3.5,trlMin=vmin,trlMax=vmax,trlFitTolerance=.01,trlBandStartGHz=th.f[0]/1e9,trlBandStopGHz=th.f[-1]/1e9).items():page.locator('#'+key).fill(str(value))
   page.locator('#trlAttest').check();page.locator('#trlRun').click()
-  page.wait_for_function("document.querySelector('#trlStatus').textContent.includes('selected /') && !document.querySelector('main > .bar').inert")
+  page.wait_for_function("document.querySelector('#trlStatus').textContent.includes('selected /') && !document.querySelector('#bench').inert")
   def download_button(selector):
    link=page.locator('#downloadFallbackLink');before=link.get_attribute('href')
    try:

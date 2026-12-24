@@ -1,6 +1,8 @@
 """Pinned real PCB measurements. Test product CLI, independent scikit-rf and
 NumPy, then actual Chromium import/analysis/export. No fabricated acceptance."""
 import hashlib,json,tempfile,urllib.request,urllib.parse,subprocess,os,csv,io,time
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
+from product import PAGE, panels
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -97,11 +99,11 @@ with tempfile.TemporaryDirectory() as tmp:
         browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
         for role,n in nets.items():
             page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-            page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri())
+            page.goto(PAGE)
             start=time.perf_counter();page.locator('#file').set_input_files(files[role])
-            page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+            page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
             results[role]['browserImportMs']=(time.perf_counter()-start)*1000
-            page.get_by_role('link',name='RF 分析',exact=True).click()
+            panels(page)
             page.locator('#analysisKind').select_option('s')
             start=time.perf_counter()
             with page.expect_download(timeout=60000) as info:page.locator('#analysisSweep').click()

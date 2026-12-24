@@ -3,6 +3,8 @@ The public reference data are NOT raw uncalibrated measurements. Fit quality
 is not an uncertainty certificate and unknown offset assumptions are explicit.
 """
 import json,subprocess,tempfile,hashlib,urllib.request,urllib.parse,os,time,csv,io
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
+from product import PAGE, panels
 from playwright.sync_api import sync_playwright
 from pathlib import Path
 import numpy as np
@@ -85,12 +87,10 @@ with tempfile.TemporaryDirectory() as tmp:
         def setup(paths):
             page=browser.new_page(accept_downloads=True)
             page.on('pageerror',lambda e:errors.append(str(e)))
-            page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri())
+            page.goto(PAGE)
             page.locator('#file').set_input_files([str(x) for x in paths])
-            page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
-            page.get_by_role('link',name='RF 分析',exact=True).click()
-            if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
-            page.locator('.analysis-launch [data-tool="-1"]').click()
+            page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+            panels(page)
             return page
         for kind,(name,_) in names.items():
             # Independent page per standard; preserve same-page repeat downloads.
@@ -100,7 +100,7 @@ with tempfile.TemporaryDirectory() as tmp:
             for key,val in [('kitDelay',78 if kind=='thru' else 19),('kitLoss',.5),('kitZ0',50),('kitMin',.05),('kitMax',6),('kitLimit',.01),('kitOrder',3)]:page.locator('#'+key).fill(str(val))
             page.locator('#kitKnown').check()
             start=time.perf_counter();page.locator('#kitFit').click()
-            page.wait_for_function("!document.querySelector('#kitModelExport').disabled && !document.querySelector('main > .bar').inert")
+            page.wait_for_function("!document.querySelector('#kitModelExport').disabled && !document.querySelector('#bench').inert")
             public[kind]['browser_fit_ms']=(time.perf_counter()-start)*1000
             for mode in ('db','smith','residual'):
                 page.locator('#kitPlotMode').select_option(mode)

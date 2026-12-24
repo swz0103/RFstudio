@@ -9,7 +9,7 @@ const textField=(t:EventTarget|null)=>{
  return true;
 };
 
-let menu:HTMLDivElement|undefined,restoreFocus:HTMLElement|null=null;
+let settled=false,menu:HTMLDivElement|undefined,restoreFocus:HTMLElement|null=null;
 
 export function closeContextMenu(){
  if(!menu)return;
@@ -59,6 +59,8 @@ export function openContextMenu(items:MenuItem[],x:number,y:number,label='內容
  left=Math.min(left,innerWidth-r.width-pad);top=Math.min(top,innerHeight-r.height-pad);
  m.style.left=Math.max(pad,left)+'px';m.style.top=Math.max(pad,top)+'px';
  m.focus({preventScroll:true});
+ // A list that was scrolled just before the click reports it only now; that must not close the menu.
+ settled=false;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(menu===m)settled=true}));
 }
 
 /** Install once at startup. `other` may offer a menu where no page has handled the event. */
@@ -79,5 +81,5 @@ export function initMenus(other?:(t:Element,x:number,y:number)=>boolean){
  document.addEventListener('pointerdown',e=>{if(menu&&!menu.contains(e.target as Node))closeContextMenu()},true);
  addEventListener('resize',()=>closeContextMenu());
  addEventListener('blur',()=>closeContextMenu());
- document.addEventListener('scroll',e=>{if(menu&&!menu.contains(e.target as Node))closeContextMenu()},true);
+ document.addEventListener('scroll',e=>{if(menu&&settled&&!menu.contains(e.target as Node))closeContextMenu()},true);
 }

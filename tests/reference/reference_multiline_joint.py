@@ -3,6 +3,8 @@ Physical line lengths and reflect offsets come from the upstream examples.
 No DUT used in RF Studio or reference solve. Diagnostic only: no uncertainty
 qualification, no implicit 50-ohm renormalization or measured isolation claim."""
 import json,subprocess
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
+from product import PAGE, panels
 from pathlib import Path
 import numpy as np
 from skrf.calibration import NISTMultilineTRL,unterminate
@@ -82,12 +84,12 @@ def browser_measured_sweep(lines,reflect,dut,lengths,offset,velocity,wave):
         write('reflect1',reflect.s[:,0:1,0:1]);write('reflect2',reflect.s[:,1:2,1:2]);write('dut',dut.s)
         browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
         page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-        page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri())
+        page.goto(PAGE)
         page.locator('#file').set_input_files(files)
-        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
-        page.locator('.work-nav a[href="#rfAnalysisPanel"]').click()
+        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+        panels(page)
         # Since #127 the multiline tool opens in guided mode with step tabs; drive the full form at its role step.
-        page.locator('.analysis-launch [data-tool]',has_text='多線 TRL').click()
+        panels(page,3)
         full=page.get_by_label('Multiline TRL research').locator('.cal-switch')
         if full.is_visible() and full.get_attribute('aria-pressed')!='true':full.click()
         page.locator('[aria-label="多線 TRL 操作步驟"] button').nth(1).click()
@@ -102,7 +104,7 @@ def browser_measured_sweep(lines,reflect,dut,lengths,offset,velocity,wave):
         page.locator('#mtrlIso').select_option('explicit-zero-assumption')
         assert page.locator('#mtrlRun').is_disabled()
         page.locator('#mtrlAttest').check();page.locator('#mtrlRun').click()
-        page.wait_for_function("(n)=>document.querySelector('#mtrlStatus').textContent.startsWith(n+' points |') && !document.querySelector('main > .bar').inert",arg=len(dut),timeout=120000)
+        page.wait_for_function("(n)=>document.querySelector('#mtrlStatus').textContent.startsWith(n+' points |') && !document.querySelector('#bench').inert",arg=len(dut),timeout=120000)
         with page.expect_download(timeout=60000) as event:page.locator('#mtrlCsv').click()
         records=list(csv.DictReader(io.StringIO(Path(event.value.path()).read_bytes().decode('utf-8-sig'))))
         assert len(records)==len(wave)==len(dut)

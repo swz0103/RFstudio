@@ -1,21 +1,17 @@
 // PCB schematic beside the calibration forms. Run after `npm run build`: node tests/e2e/calibration-schematic.cjs
-const { resize } = require('./panes.cjs');
 const assert = require('node:assert/strict');
-const path = require('node:path');
-const { pathToFileURL } = require('node:url');
+const { PAGE, panels, resize } = require('./product.cjs');
 const { chromium } = require(process.env.RF_PLAYWRIGHT || 'playwright');
-const url = pathToFileURL(process.env.RF_HTML || path.resolve(__dirname, '../../release/RF_Studio_R2_M1_preview.html')).href;
 
 (async () => {
   const browser = await chromium.launch(process.env.RF_CHROMIUM ? { executablePath: process.env.RF_CHROMIUM, args: ['--no-sandbox'] } : {});
   const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   p.setDefaultTimeout(10000);
   const errors = []; p.on('pageerror', e => errors.push(e.message)); p.on('console', m => m.type() === 'error' && errors.push(m.text()));
-  await p.goto(url);
-  await p.click('#demo');
+  await p.goto(PAGE);
+  await p.getByRole('button', { name: '示範資料', exact: true }).first().click();
   await p.waitForFunction(() => document.querySelectorAll('#soltDut option').length > 1);
-  await p.evaluate(() => document.querySelector('.work-nav a[href="#rfAnalysisPanel"]').click());
-  const tool = n => p.locator(`.analysis-launch [data-tool="${n}"]`).click();
+  const tool = n => panels(p, n);
   const slots = () => p.locator('.cal-diagram [data-slot]').evaluateAll(a => a.map(g => g.dataset.slot));
   const planes = slot => p.evaluate(slot => {
     const marks = [...document.querySelectorAll('.cal-diagram .cal-plane-line')].map(x => x.getBoundingClientRect());

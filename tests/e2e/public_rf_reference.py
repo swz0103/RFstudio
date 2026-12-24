@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import skrf as rf
 from playwright.sync_api import sync_playwright
-from panes import open_storage
+from product import PAGE, panels, saved
 ROOT=Path(__file__).resolve().parents[2]
 REV="bae3832d6b31a3da8bb7320656670517dcc2edc6"
 CASES=[
@@ -21,7 +21,7 @@ def read_csv(page,selector):
     with page.expect_download() as info:
         page.locator(selector).click()
     rows=list(csv.DictReader(io.StringIO(Path(info.value.path()).read_text(encoding="utf-8-sig"))))
-    page.wait_for_function("!document.querySelector('main > .bar').inert")
+    page.wait_for_function("!document.querySelector('#bench').inert")
     return rows
 with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.environ.get("RF_CHROMIUM","/usr/bin/chromium"),args=["--no-sandbox"])
@@ -35,10 +35,10 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         n=rf.Network(str(file))
         p=browser.new_page(accept_downloads=True)
         errors=[];p.on("pageerror",lambda e:errors.append(str(e)))
-        p.goto((ROOT/"release/RF_Studio_R2_M1_preview.html").as_uri())
+        p.goto(PAGE)
         p.locator("#file").set_input_files(str(file))
-        p.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
-        p.get_by_role("link",name="RF 分析",exact=True).click()
+        p.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+        panels(p)
         p.locator("#analysisKind").select_option("s")
         s=read_csv(p,"#analysisSweep")
         assert len(s)==len(n)*4 and all(r["status"]=="ok" for r in s)
@@ -65,12 +65,9 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         assert np.array_equal([bool(r["MAG_ratio"]) for r in g],stable)
         magerr=compare([r["MAG_ratio"] for r in g if r["MAG_ratio"]],n.max_gain[stable])
         p.locator("#analysisPlotGain").click()
-        assert p.locator(".plot-card svg").count()==1
-        open_storage(p)
-        project=p.locator("#saveProject")
-        with p.expect_download() as info:
-            project.click()
-        archive=json.loads(Path(info.value.path()).read_text(encoding="utf-8-sig"))
+        assert p.locator("#plots .b-canvas > svg").count()==1
+        archive=saved(p)[1]
+        archive["plots"]=archive["plots"][-1:]
         assert [t["mode"] for t in archive["plots"][0]["traces"]]==["gain-matched","gain-mag","gain-msg"]
         assert all(t["sourceId"]==hashlib.sha256(data).hexdigest() for t in archive["plots"][0]["traces"])
         assert not errors,errors

@@ -1,6 +1,8 @@
 """Real measured network operands; cascaded fixture-DUT-fixture is derived,
 not a new physical measurement. Full browser path and independent scikit-rf."""
 import hashlib,urllib.request,urllib.parse,tempfile,os,csv,io,json
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
+from product import PAGE, panels
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -22,12 +24,10 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     files['composite']=tmp/'derived-composite.s2p';ids['composite']=hashlib.sha256(files['composite'].read_bytes()).hexdigest()
     browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
     page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-    page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri())
+    page.goto(PAGE)
     page.locator('#file').set_input_files([str(v) for v in files.values()])
-    page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
-    page.get_by_role('link',name='RF 分析',exact=True).click()
-    if not page.locator('.analysis-launch [data-tool="9"]').is_visible():page.locator('.more-analysis').click()
-    page.locator('.analysis-launch [data-tool="9"]').click()
+    page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+    panels(page,9)
     def download(button):
         with page.expect_download(timeout=60000) as info:page.locator('#'+button).click()
         return Path(info.value.path()).read_bytes()
@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         page.locator('#connMode').select_option(mode)
         for key,role in zip(('connA','connB','connC'),roles):page.locator('#'+key).select_option(ids[role])
         page.locator('#connRun').click()
-        page.wait_for_function("!document.querySelector('#connCsv').disabled && !document.querySelector('main > .bar').inert")
+        page.wait_for_function("!document.querySelector('#connCsv').disabled && !document.querySelector('#bench').inert")
     report={'revision':REV,'source_sha256':ids,'measured_operands':3,'derived_composite':True,'points':10000}
     for mode,roles,expected in [('cascade',['left','right'],nets['left']**nets['right']),('deembed',['composite','left','right'],nets['dut'])]:
         run(mode,roles)
@@ -61,10 +61,8 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         assert hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==sha
         path=tmp/name;path.write_bytes(data);reflect[name]=rf.Network(str(path));files[name]=path;ids[name]=hashlib.sha256(data).hexdigest()
     page.locator('#file').set_input_files([str(files[k]) for k in reflect])
-    page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
-    page.get_by_role('link',name='RF 分析',exact=True).click()
-    if not page.locator('.analysis-launch [data-tool="9"]').is_visible():page.locator('.more-analysis').click()
-    page.locator('.analysis-launch [data-tool="9"]').click()
+    page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+    panels(page,9)
     run('verify',list(reflect));q=json.loads(download('connSummary'));a,b=reflect.values();diff=a.s-b.s
     assert abs(q['maxError']-np.max(np.abs(diff)))<1e-12 and abs(q['rmsError']-np.sqrt(np.mean(np.abs(diff)**2)))<1e-12
     report['s1p_verification']=q;assert not errors,errors;browser.close()

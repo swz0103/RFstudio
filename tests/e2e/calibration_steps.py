@@ -1,8 +1,9 @@
 """Guided navigation using the pinned published ZVA67 acquisitions.
 No RF accuracy assertion is made by this UI test."""
-import hashlib,sys,urllib.request,tempfile
+import hashlib,os,sys,urllib.request,tempfile
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from product import PAGE, panels
 root=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(root/'tests/reference'))
 from reference_indirect_switch_terms import BASE,FILES
@@ -15,17 +16,16 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         raw=urllib.request.urlopen(BASE+name,timeout=45).read(1024*1024+1)
         assert hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()==FILES[name]
         p=Path(tmp)/name;p.write_bytes(raw);paths.append(str(p))
-    browser=pw.chromium.launch()
+    browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM') or None)
     for device,w,h in [('desktop',1440,900),('mobile',390,844)]:
         page=browser.new_page(viewport=dict(width=w,height=h))
         errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
         page.set_default_timeout(7000)
-        page.goto((root/'release/RF_Studio_R2_M1_preview.html').as_uri())
+        page.goto(PAGE)
         page.locator('#file').set_input_files(paths)
-        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析')&&!document.querySelector('#dataTools').inert")
-        page.locator('.work-nav a[href="#rfAnalysisPanel"]').click()
-        def tool(n):page.locator(f'.analysis-launch [data-tool="{n}"]').click()
+        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析')&&!document.querySelector('#bench').inert")
+        def tool(n):panels(page,n)
         def assign(role,file):
             page.locator(f'[data-role="{role}"]').click()
             page.locator('.source-picker[open] input').fill(file)

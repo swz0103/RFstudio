@@ -1,7 +1,6 @@
 const assert=require('node:assert/strict');
 const {readFile}=require('node:fs/promises');
-const {pathToFileURL}=require('node:url');
-const path=require('node:path');
+const {PAGE,panels}=require('./product.cjs');
 const {chromium}=require(process.env.RF_PLAYWRIGHT||'playwright');
 const freq=[1e9,2.5e9,3e9,6e9,9e9],velocity=2e8;
 function snp(length){return Buffer.from('# Hz S RI R 50\n'+freq.map(f=>{const p=-2*Math.PI*f*length/velocity,r=Math.cos(p),i=Math.sin(p);return [f,0,0,r,i,r,i,0,0].join(' ');}).join('\n'));}
@@ -10,14 +9,12 @@ async function main(){
  try{
   const page=await browser.newPage();page.setDefaultTimeout(45000);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(pathToFileURL(process.env.RF_HTML||path.resolve(__dirname,'../../release/RF_Studio_R2_M1_preview.html')).href);
+  await page.goto(PAGE);
   for(const [name,length] of [['long.s2p',.04],['short.s2p',.01]]){
    await page.locator('#file').setInputFiles({name,mimeType:'application/octet-stream',buffer:snp(length)});
-   await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('已解析')&&!document.querySelector('main > .bar').inert);
+   await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('已解析')&&!document.querySelector('#bench').inert);
   }
-  await page.locator('.work-nav a[href="#rfAnalysisPanel"]').click();
-  await page.locator('.more-analysis').click();
-  await page.locator('.analysis-launch [data-tool="8"]').click();
+  await panels(page,8);
   const options=await page.locator('#lineLong option').evaluateAll(a=>a.map(x=>({value:x.value,text:x.textContent})));
   const long=options.find(x=>x.text.includes('long.s2p')),short=options.find(x=>x.text.includes('short.s2p'));assert.ok(long&&short);
   await page.locator('#lineLong').selectOption(long.value);
@@ -26,7 +23,7 @@ async function main(){
   await page.locator('#linePlane').check();
   async function run(){
    const [d]=await Promise.all([page.waitForEvent('download'),page.locator('#lineRun').click()]);
-   const bytes=await readFile(await d.path());await page.waitForFunction(()=>!document.querySelector('main > .bar').inert);return bytes;
+   const bytes=await readFile(await d.path());await page.waitForFunction(()=>!document.querySelector('#bench').inert);return bytes;
   }
   const first=await run(),rows=first.toString('utf8').trim().split(/\r?\n/).slice(1).map(s=>s.split(','));
   assert.equal(rows.length,freq.length);assert.equal(rows[1][11],'"invalid"');

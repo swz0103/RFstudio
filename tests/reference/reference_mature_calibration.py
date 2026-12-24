@@ -5,6 +5,8 @@ file provenance, independent held-out measured operands, kit model fit.
 Do not promote library agreement or held-out frequencies to physical accuracy.
 """
 import hashlib,json,tempfile,urllib.request,urllib.parse,sys,subprocess
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
+from product import PAGE, panels
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -171,15 +173,13 @@ with tempfile.TemporaryDirectory() as td:
         with sync_playwright() as pw:
             browser=pw.chromium.launch(executable_path=os.environ.get("RF_CHROMIUM","/usr/bin/chromium"),args=["--no-sandbox"])
             page=browser.new_page(accept_downloads=True);errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
-            page.goto((ROOT/"release/RF_Studio_R2_M1_preview.html").as_uri())
+            page.goto(PAGE)
             page.locator("#file").set_input_files(str(path))
-            page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
-            page.get_by_role("link",name="RF 分析",exact=True).click()
-            if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
-            page.locator('.analysis-launch [data-tool="-1"]').click()
+            page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+            panels(page)
             page.locator("#kitKind").select_option(q["kind"]);page.locator("#kitSource").select_option(q["source_sha256"])
             page.locator("#kitKnown").check();page.locator("#kitMatureImport").set_input_files(str(fitfile))
-            page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('已重新核對') && !document.querySelector('main > .bar').inert")
+            page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('已重新核對') && !document.querySelector('#bench').inert")
             assert page.locator("#kitModelExport").is_enabled() and page.locator("#kitExport").is_enabled()
             with page.expect_download(timeout=60000) as ev:page.locator("#kitExport").click()
             data=json.loads(Path(ev.value.path()).read_bytes());assert data["matureSolverEvidence"]["engine"]=="scipy.optimize.least_squares:trf"
@@ -319,7 +319,7 @@ with tempfile.TemporaryDirectory() as td:
             assert bool(list(dest.glob("fitted-model.s?p")))==minimax_report["accepted"]
             fitfile.write_text(json.dumps(minimax_report,allow_nan=False),encoding="utf-8")
             page.locator("#kitMatureImport").set_input_files(str(fitfile))
-            page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('已重新核對') && !document.querySelector('main > .bar').inert")
+            page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('已重新核對') && !document.querySelector('#bench').inert")
             assert page.locator("#kitModelExport").is_enabled()
             assert page.locator("#kitExport").is_enabled()
             if minimax_report["accepted"]:
@@ -329,12 +329,12 @@ with tempfile.TemporaryDirectory() as td:
             invalid=dict(minimax_report,fit_objective="least-squares")
             fitfile.write_text(json.dumps(invalid,allow_nan=False),encoding="utf-8")
             page.locator("#kitMatureImport").set_input_files(str(fitfile))
-            page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('objective mismatch') && !document.querySelector('main > .bar').inert")
+            page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('objective mismatch') && !document.querySelector('#bench').inert")
             assert page.locator("#kitModelExport").is_disabled()
             report["kit_minimax_browser"]=dict(accepted=minimax_report["accepted"],points=minimax_report["points"],max_error=minimax_report["maxError"],baseline_max_error=native_report["maxError"],objective_mismatch_refused=True,scope="Characterized measured standard; no physical parameter truth")
             refused=dict(q,accepted=False);fitfile.write_text(json.dumps(refused,allow_nan=False),encoding="utf-8")
             page.locator("#kitMatureImport").set_input_files(str(fitfile))
-            page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('已重新核對') && !document.querySelector('main > .bar').inert")
+            page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('已重新核對') && !document.querySelector('#bench').inert")
             assert page.locator("#kitModelExport").is_enabled() and page.locator("#kitExport").is_enabled()
             assert page.locator("#kitAssign").is_disabled()
             with page.expect_download(timeout=60000) as ev:page.locator("#kitExport").click()
@@ -358,28 +358,28 @@ with tempfile.TemporaryDirectory() as td:
                 message="Fixed offset parameter changed"
             fitfile.write_text(json.dumps(altered,allow_nan=False),encoding="utf-8")
             page.locator("#kitMatureImport").set_input_files(str(fitfile))
-            page.wait_for_function("(message)=>document.querySelector('#kitMatureStatus').textContent.includes(message) && !document.querySelector('main > .bar').inert",arg=message)
+            page.wait_for_function("(message)=>document.querySelector('#kitMatureStatus').textContent.includes(message) && !document.querySelector('#bench').inert",arg=message)
             assert page.locator("#kitModelExport").is_disabled()
             altered=dict(q,jacobian_rcond=float(q["jacobian_rcond"])/2)
             fitfile.write_text(json.dumps(altered,allow_nan=False),encoding="utf-8")
             page.locator("#kitMatureImport").set_input_files(str(fitfile))
-            page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('Jacobian diagnostic mismatch') && !document.querySelector('main > .bar').inert")
+            page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('Jacobian diagnostic mismatch') && !document.querySelector('#bench').inert")
             assert page.locator("#kitModelExport").is_disabled()
             tampered=dict(q,source_sha256="0"*64);fitfile.write_text(json.dumps(tampered,allow_nan=False),encoding="utf-8")
             page.locator("#kitMatureImport").set_input_files(str(fitfile))
-            page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('hash') && !document.querySelector('main > .bar').inert")
+            page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('hash') && !document.querySelector('#bench').inert")
             assert page.locator("#kitModelExport").is_disabled() and not errors
             # Both mature multiline methods: original full raw S2P reflect,
             # original line files, measured switch terms, real browser manifest.
             page.close();page=browser.new_page(accept_downloads=True);page.on("pageerror",lambda e:errors.append(str(e)))
-            page.goto((ROOT/"release/RF_Studio_R2_M1_preview.html").as_uri())
+            page.goto(PAGE)
             native_paths=selected+[paths["MPI_short.s2p"],paths["MPI_line_5250u.s2p"]]+derived
             source_ids=[hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in native_paths]
             page.locator("#file").set_input_files(native_paths)
-            page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
-            page.get_by_role("link",name="RF 分析",exact=True).click()
+            page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+            panels(page)
             # Since #127 the multiline tool opens in guided mode with step tabs; drive the full form at its role step.
-            page.locator('.analysis-launch [data-tool]',has_text='多線 TRL').click()
+            panels(page,3)
             full=page.get_by_label('Multiline TRL research').locator('.cal-switch')
             if full.is_visible() and full.get_attribute('aria-pressed')!='true':full.click()
             page.locator('[aria-label="多線 TRL 操作步驟"] button').nth(1).click()

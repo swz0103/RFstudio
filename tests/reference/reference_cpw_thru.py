@@ -2,6 +2,8 @@
 Thru model identification is independently reconstructed, not a calibration
 accuracy certificate. Model mismatch remains a valid FAIL."""
 import json,hashlib,urllib.request,urllib.parse,subprocess,tempfile,os,csv,io,time
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
+from product import PAGE, panels
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -29,14 +31,12 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         np.testing.assert_allclose(actual,independent.s,rtol=1e-8,atol=1e-10)
         residual=float(np.max(np.abs(independent.s-n.s[mask])));assert abs(residual-q['maxError'])<1e-8 and q['accepted']==(q['maxError']<=.01)
         page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-        page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri());page.locator('#file').set_input_files(str(path))
-        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
-        page.get_by_role('link',name='RF 分析',exact=True).click()
-        if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
-        page.locator('.analysis-launch [data-tool="-1"]').click();page.locator('#kitKind').select_option('thru');page.locator('#kitSource').select_option(hashlib.sha256(data).hexdigest())
+        page.goto(PAGE);page.locator('#file').set_input_files(str(path))
+        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+        panels(page);page.locator('#kitKind').select_option('thru');page.locator('#kitSource').select_option(hashlib.sha256(data).hexdigest())
         for key,val in [('kitDelay',delay),('kitLoss',.5),('kitZ0',50),('kitMin',.1),('kitMax',6),('kitLimit',.01)]:page.locator('#'+key).fill(str(val))
         page.locator('#kitKnown').check();start=time.perf_counter();page.locator('#kitFit').click()
-        page.wait_for_function("!document.querySelector('#kitComparison').disabled && !document.querySelector('main > .bar').inert")
+        page.wait_for_function("!document.querySelector('#kitComparison').disabled && !document.querySelector('#bench').inert")
         elapsed=(time.perf_counter()-start)*1000
         with page.expect_download(timeout=60000) as info:page.locator('#kitComparison').click()
         rows=list(csv.DictReader(io.StringIO(Path(info.value.path()).read_text(encoding='utf-8-sig'))));assert len(rows)==len(f)*4

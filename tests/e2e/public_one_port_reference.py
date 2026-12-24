@@ -1,6 +1,7 @@
 """Independent scikit-rf one-port holdout validation, public tiered calibration."""
 import csv,hashlib,io,json,os,subprocess,tempfile,urllib.request,sys
 from playwright.sync_api import sync_playwright
+from product import PAGE, panels
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -62,12 +63,10 @@ with tempfile.TemporaryDirectory() as tmp:
         browser=pw.chromium.launch(executable_path=os.environ.get("RF_CHROMIUM","/usr/bin/chromium"),args=["--no-sandbox"])
         page=browser.new_page(accept_downloads=True);errors=[]
         page.on("pageerror",lambda e:errors.append(str(e)))
-        page.goto((ROOT/"release/RF_Studio_R2_M1_preview.html").as_uri())
+        page.goto(PAGE)
         page.locator("#file").set_input_files(paths[:7])
-        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
-        page.get_by_role("link",name="RF 分析",exact=True).click()
-        if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
-        page.locator('.analysis-launch [data-tool="-1"]').click()
+        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+        panels(page)
         selectors=["solKnownShort","solKnownLoad","solKnownOpen","solMeasuredShort","solMeasuredLoad","solMeasuredOpen","solDut"]
         for key,(name,_) in zip(selectors,FILES):
             page.locator("#"+key).select_option(hashes[name])
@@ -78,7 +77,7 @@ with tempfile.TemporaryDirectory() as tmp:
             except Exception as error:
                 raise AssertionError((button,page.locator("#solStatus").text_content(),page.locator("#status").text_content())) from error
             data=Path(info.value.path()).read_bytes()
-            page.wait_for_function("!document.querySelector('main > .bar').inert")
+            page.wait_for_function("!document.querySelector('#bench').inert")
             return data
         csv_bytes=download("solCsv")
         assert "重新求解校正係數" in page.locator("#solStatus").text_content()
@@ -124,10 +123,8 @@ with tempfile.TemporaryDirectory() as tmp:
         # Importing an unrelated additional one-port source must not discard
         # the coefficients tied to the six committed standard snapshots.
         page.locator("#file").set_input_files(paths[7])
-        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
-        page.get_by_role("link",name="RF 分析",exact=True).click()
-        if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
-        page.locator('.analysis-launch [data-tool="-1"]').click()
+        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+        panels(page)
         page.locator("#solDut").select_option(hashes[FILES[6][0]])
         assert download("solCsv")==csv_bytes
         assert "重用校正係數" in page.locator("#solStatus").text_content()
@@ -139,12 +136,10 @@ with tempfile.TemporaryDirectory() as tmp:
         page.close()
         # Separate browser context to isolate download policy and SOL state.
         page=browser.new_page(accept_downloads=True);page.on('pageerror',lambda e:errors.append(str(e)))
-        page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri())
+        page.goto(PAGE)
         page.locator('#file').set_input_files(paths[:2])
-        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
-        page.get_by_role('link',name='RF 分析',exact=True).click()
-        if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
-        page.locator('.analysis-launch [data-tool="-1"]').click()
+        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+        panels(page)
         # Actual public known S1P standards -> paired reflect S2P -> read back.
         page.locator('#pcbPort1').select_option(hashes[FILES[0][0]])
         page.locator('#pcbPort2').select_option(hashes[FILES[1][0]])
@@ -153,7 +148,7 @@ with tempfile.TemporaryDirectory() as tmp:
         except Exception as error:
             raise AssertionError(('PCB pair',page.locator('#pcbStatus').text_content(),page.locator('#status').text_content(),page.locator('#pcbPort1').input_value(),page.locator('#pcbPort2').input_value())) from error
         pair_file=Path(tmp)/'paired-reflect.s2p';pair_file.write_bytes(Path(info.value.path()).read_bytes())
-        page.wait_for_function("!document.querySelector('main > .bar').inert")
+        page.wait_for_function("!document.querySelector('#bench').inert")
         pair=rf.Network(str(pair_file));np.testing.assert_array_equal(pair.f,n[0].f)
         np.testing.assert_array_equal(pair.s[:,0,0],n[0].s[:,0,0]);np.testing.assert_array_equal(pair.s[:,1,1],n[1].s[:,0,0])
         np.testing.assert_array_equal(pair.s[:,0,1],0);np.testing.assert_array_equal(pair.s[:,1,0],0)

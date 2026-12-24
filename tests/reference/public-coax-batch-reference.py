@@ -5,6 +5,8 @@ Thru repeat holdout is repeatability, not independent hardware.
 All known standards use exact common frequencies, never implicit interpolation.
 """
 import csv,hashlib,io,json,subprocess,tempfile,urllib.request,urllib.parse,zipfile
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
+from product import PAGE, original as original_file, panels
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -84,11 +86,9 @@ with tempfile.TemporaryDirectory() as tmp:
   for port in range(2):low_source('Measured'+role+'P'+str(port+1),meas[:,j,port,None,None])
  low_source('MeasuredThru',train);low_source('Dut',duts[0])
  with sync_playwright() as pw:
-  browser=pw.chromium.launch(args=['--no-sandbox']);page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-  page.goto((ROOT/'release/RF_Studio_R2_M1_preview.html').as_uri());page.locator('#file').set_input_files(paths);page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
-  page.get_by_role('link',name='RF 分析',exact=True).click()
-  if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
-  page.locator('.analysis-launch [data-tool="-1"]').click()
+  browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM') or None,args=['--no-sandbox']);page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+  page.goto(PAGE);page.locator('#file').set_input_files(paths);page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+  panels(page)
   page.locator('#soltReflectMode').select_option('separate');page.locator('#soltStandardMode').select_option('known');page.locator('#soltIsolationMode').select_option('explicit-zero')
   for role in ['Short','Load','Open']:
    for port in [1,2]:
@@ -159,7 +159,7 @@ with tempfile.TemporaryDirectory() as tmp:
   # One-click transfer of both the original data-based set and the fitted
   # coefficient set. Explicit shared standards confirmation is required.
   page.locator('#file').set_input_files(low_paths)
-  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('main > .bar').inert")
+  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
   for kind,role in [('open','Open'),('short','Short'),('load','Load'),('thru','Thru')]:
    page.locator('#kitBatch'+kind).select_option(ids['Known'+role])
   page.locator('#kitBatchKnown').check()
@@ -177,18 +177,14 @@ with tempfile.TemporaryDirectory() as tmp:
   assert f'共同 {len(freq)} / {len(common)} 個精確頻點' in page.locator('#soltCoverageStatus').inner_text()
   assert page.locator('#soltDut').input_value()==ids['Dut']
   page.locator('#soltCoverageCreate').click()
-  page.wait_for_function("document.querySelector('#soltCoverageStatus').textContent.startsWith('已選取') && !document.querySelector('main > .bar').inert")
+  page.wait_for_function("document.querySelector('#soltCoverageStatus').textContent.startsWith('已選取') && !document.querySelector('#bench').inert")
   derived_id=page.locator('#soltDut').input_value();assert derived_id!=ids['Dut']
   assert page.locator('#soltDut option[value="'+ids['Dut']+'"]').count()==1
   assert page.locator('#soltMeasuredGrid').input_value()=='exact-subset' and page.locator('#soltKnownGrid').input_value()=='exact-subset'
-  page.get_by_role('link',name='資料與專案',exact=True).click()
-  with page.expect_download() as dl:page.locator('#sourceManager').get_by_role('button',name='下載原始檔').click()
-  derived_path=Path(tmp)/'exact-original-subset.s2p';dl.value.save_as(derived_path)
+  derived_path=Path(tmp)/'exact-original-subset.s2p';derived_path.write_bytes(original_file(page))
   derived=rf.Network(str(derived_path));np.testing.assert_array_equal(derived.f,freq);np.testing.assert_array_equal(derived.s,duts[0][low])
   assert hashlib.sha256(derived_path.read_bytes()).hexdigest()==derived_id and ids['Dut'] in derived_path.read_text()
-  page.get_by_role('link',name='RF 分析',exact=True).click()
-  if not page.locator('.analysis-launch [data-tool="-1"]').is_visible():page.locator('.more-analysis').click()
-  page.locator('.analysis-launch [data-tool="-1"]').click()
+  panels(page)
   with page.expect_download() as dl:page.locator('#soltS2p').click()
   subset_path=Path(tmp)/'exact-subset-corrected.s2p';dl.value.save_as(subset_path);subset=rf.Network(str(subset_path))
   subset_ref=np.array([wave_correct(duts[0][i],terms[i]) for i in np.flatnonzero(low)])
@@ -204,7 +200,7 @@ with tempfile.TemporaryDirectory() as tmp:
   fitted_thru=model(by_kind['thru'],freq)
   assert not page.locator('#kitTransferModel').is_disabled()
   page.locator('#kitTransferModel').click()
-  page.wait_for_function("document.querySelector('#soltKitPlane').value.startsWith('候選係數模型') && !document.querySelector('main > .bar').inert",timeout=120000)
+  page.wait_for_function("document.querySelector('#soltKitPlane').value.startsWith('候選係數模型') && !document.querySelector('#bench').inert",timeout=120000)
   assert page.locator('#soltKnownOpenP1').input_value()!=ids['KnownOpen']
   assert page.locator('#soltKnownOpenP1').input_value()==page.locator('#soltKnownOpenP2').input_value()
   assert page.locator('#soltDut').input_value()==low_ids['Dut'] and page.locator('#soltIsolationMode').input_value()=='explicit-zero'
