@@ -22,6 +22,9 @@ export function viewport(plot:Pick<Plot,'settings'|'aspectRatio'>&Partial<Pick<P
    const autoY=key!=='x'&&cfg[key].scale==='linear'&&onAxis.length>0;
    const [lo,hi]=autoY&&onAxis.every(c=>modes.get(c.id)==='group-delay')?groupDelayBounds(raw[0],raw[1]):autoY&&cfg[key].min===undefined&&cfg[key].max===undefined&&onAxis.every(c=>strict.has(c.id))?engineeringDisplayBounds(raw[0],raw[1]):raw;
    const a=cfg[key];
+   // A colour map fills its frame, and bars stand on the axis.
+   if(a.min===undefined&&a.max===undefined&&hi>lo){if(key!=='right'&&visible.some(c=>c.map))return [lo,hi] as Range;
+    if(key!=='x'&&a.scale==='linear'&&onAxis.some(c=>c.display==='bars'||c.binWidth!==undefined)&&(lo===0||hi===0)){const pad=(hi-lo)*.05;return [lo===0?0:lo-pad,hi===0?0:hi+pad] as Range}}
    if(key==='x'&&cfg.tidy&&a.scale==='linear'&&a.min===undefined&&a.max===undefined&&hi>lo&&Number.isFinite(hi-lo)){
     const step=niceStep(hi-lo,5),near=(v:number,round:number)=>Math.abs(v-round)<=(hi-lo)*.04?round:v;
     return [Number(near(lo,Math.floor(lo/step+1e-9)*step).toPrecision(12)),Number(near(hi,Math.ceil(hi/step-1e-9)*step).toPrecision(12))] as Range;

@@ -7,14 +7,14 @@ import type {DisplaySize} from '../../../packages/model/plot-geometry';
 export const USES={single:['論文單欄',85,64,8],double:['論文雙欄',170,100,9],slide:['簡報',254,143,16]} as const;
 export const DPI=[150,300,600,1200] as const;
 /** The paper a figure is made for. Remembered in this browser and used for every chart. */
-export interface Page {widthMm:number;heightMm:number;pt:number;format:'png'|'svg';dpi:number;clear:boolean}
+export interface Page {widthMm:number;heightMm:number;pt:number;format:'png'|'svg'|'pdf';dpi:number;clear:boolean}
 export const LIMITS={widthMm:[30,400],heightMm:[30,400],pt:[5,28]} as const;
 export const defaultPage=():Page=>({widthMm:85,heightMm:64,pt:8,format:'png',dpi:600,clear:false});
 /** Settings read back from this browser; anything unknown falls back to the default. */
 export function restorePage(raw:unknown):Page{
  const d=defaultPage();if(!raw||typeof raw!=='object')return d;const r=raw as Record<string,unknown>;
  const n=(k:keyof typeof LIMITS)=>{const v=r[k],[lo,hi]=LIMITS[k];return typeof v==='number'&&v>=lo&&v<=hi?v:d[k]};
- return {widthMm:n('widthMm'),heightMm:n('heightMm'),pt:n('pt'),format:r.format==='svg'?'svg':'png',dpi:DPI.find(v=>v===r.dpi)??d.dpi,clear:r.clear===true};
+ return {widthMm:n('widthMm'),heightMm:n('heightMm'),pt:n('pt'),format:r.format==='svg'||r.format==='pdf'?r.format:'png',dpi:DPI.find(v=>v===r.dpi)??d.dpi,clear:r.clear===true};
 }
 const appearanceOf=(p:Plot)=>p.kind==='xy'?p.settings?.appearance:p.settings?.rfAppearance;
 /** Drawing size that makes the chart's own font come out at `pt` on a page `widthMm` wide. */

@@ -7,6 +7,7 @@ import {rfModeLabels,isTwoPortMetricMode,isAdvancedPhaseMode,type RfMode} from '
 import {fontOptions} from '../../../packages/model/fonts';
 import type {TracePatch} from '../../../packages/app/plot-commands';
 import {act,choice,el,entry,iconAct} from './dom';
+import {curveExtras} from './data/curve-extras';
 import {arrange,DPI,english,LIMITS,USES} from './figure';
 import type {BenchHost} from './host';
 import type {FigureOutput} from './output';
@@ -37,7 +38,7 @@ export class PropsPanel {
   const number=(text:string)=>{const v=Number(text.replace('−','-').trim());if(!text.trim()||!Number.isFinite(v)){host.report('請輸入數字');this.render();return undefined}return v};
   const tabs=TABS.map(([k,n])=>{const b=act(n,()=>{this.tab=k;this.render()},'b-tab');b.setAttribute('aria-pressed',String(this.tab===k));return b}),body=el('div','b-props-body',...(this.tab==='curves'?this.curves(p,t,trace,number):this.tab==='file'?this.file(p):this.look(p,settings,number)));
   const {page}=this.out;
-  this.root.replaceChildren(el('div','b-props-head',...tabs,iconAct('close','收合樣式',this.close)),body,el('div','b-props-out',act('輸出',()=>void this.out.image(p),'b-primary'),el('span','b-note',`${page.format.toUpperCase()}　${page.widthMm} × ${page.heightMm} mm`)));
+  this.root.replaceChildren(el('div','b-props-head',...tabs,iconAct('close','收合樣式',this.close)),body,el('div','b-props-out',act(page.format==='pdf'?'輸出 PDF':'輸出',()=>void this.out.image(p),'b-primary'),el('span','b-note',`${page.format.toUpperCase()}　${page.widthMm} × ${page.heightMm} mm`)));
   body.scrollTop=scroll;if(active)this.focus(active);
  }
  private curves(p:Plot,t:Plot['traces'][number]|undefined,trace:(patch:TracePatch)=>void,number:(text:string)=>number|undefined):HTMLElement[]{
@@ -62,8 +63,9 @@ export class PropsPanel {
    }
    const color=el('input','b-color');color.type='color';color.value=t.color;color.setAttribute('aria-label','顏色');color.onchange=()=>trace({color:color.value});
    group.append(row('顏色',color),row('線寬',entry('線寬',String(t.width??(p.settings?.tidy?TIDY_LINE:1.8)),v=>{const n=number(v);if(n!==undefined)trace({width:n})},true)),row('線型',choice('線型',DASH,t.dash??'',v=>trace({dash:v}))),
-    row('資料點',choice('資料點',[['line','只畫線'],['both','線與點'],['points','只畫點']],t.display??'line',v=>trace({display:v}))));
-   if(p.kind==='xy')group.append(row('Y 軸',choice('Y 軸',[['left','左'],['right','右']],t.axis??'left',v=>trace({axis:v}))));
+    row('資料點',choice('資料點',[['line','只畫線'],['both','線與點'],['points','只畫點'],...(p.kind==='xy'?[['bars','長條'] as const]:[])],t.display??'line',v=>trace({display:v}))));
+   group.append(...curveExtras(host,p,t,trace,number));
+   if(p.kind==='xy'&&!t.map)group.append(row('Y 軸',choice('Y 軸',[['left','左'],['right','右']],t.axis??'left',v=>trace({axis:v}))));
    group.append(el('div','b-actions',act(t.hidden?'顯示':'隱藏',()=>trace({hidden:!t.hidden})),act('移除這條',()=>host.dispatch({type:'trace-remove',plotId:p.id,traceId:t.id}))));
    out.push(group);
   }
@@ -95,7 +97,7 @@ export class PropsPanel {
    for(const [k,name] of [['x','X 軸'],['left','Y 軸'],['right','右 Y 軸']] as const){
     if(k==='right'&&!p.traces.some(q=>q.axis==='right'))continue;const now=cfg[k];
     const limit=(side:'min'|'max')=>{const i=entry(name+(side==='min'?'下限':'上限'),now[side]===undefined?'':String(Number(now[side]!.toPrecision(7))),v=>{if(!v.trim()){settings(s=>{delete s[k][side]});return}const n=number(v);if(n!==undefined)settings(s=>{s[k][side]=n})},true);i.placeholder='自動';return i};
-    const title=entry(name+'名稱',cfg.axisTitles?.[k]??'',v=>settings(s=>{const t={...s.axisTitles};if(v.trim())t[k]=v.trim();else delete t[k];s.axisTitles=t}));title.placeholder=auto[k]||'自動';
+    const title=entry(name+'名稱',cfg.axisTitles?.[k]??'',v=>settings(s=>{const t={...s.axisTitles};if(v.trim())t[k]=v.trim();else delete t[k];s.axisTitles=t}));title.placeholder=auto[k]||'自動';title.title='上標寫 ^{2}，下標寫 _{21}，希臘字母寫 \\mu、\\Omega';
     axes.append(row(name,title),row('範圍',limit('min'),el('span','b-dash','–'),limit('max')));
    }
    const keys=(['x','left','right'] as const).filter(k=>auto[k]&&english(auto[k])!==auto[k]),on=keys.length>0&&keys.every(k=>cfg.axisTitles?.[k]===english(auto[k]));
@@ -109,8 +111,8 @@ export class PropsPanel {
   const size=(k:'widthMm'|'heightMm',label:string)=>entry(label,String(page[k]),v=>{const n=Number(v),[lo,hi]=LIMITS[k];if(!(n>=lo&&n<=hi)){host.report(`${label}要在 ${lo} 到 ${hi} 之間`);this.render();return}set({[k]:n})},true);
   const clear=act('透明',()=>set({clear:!page.clear}),'b-flag');clear.setAttribute('aria-pressed',String(page.clear));
   const list=el('div','',row('用途',choice('用途',[...(Object.keys(USES) as (keyof typeof USES)[]).map(k=>[k,USES[k][0]] as const),['own','自訂'] as const],use,v=>{if(v==='own')return;const [,widthMm,heightMm,pt]=USES[v];set({widthMm,heightMm,pt})})),
-   row('大小',size('widthMm','寬'),el('span','b-dash','×'),size('heightMm','高'),el('span','b-dash','mm')),row('格式',choice('格式',[['png','PNG 圖片'],['svg','SVG 向量圖']] as const,page.format,v=>set({format:v}))),
+   row('大小',size('widthMm','寬'),el('span','b-dash','×'),size('heightMm','高'),el('span','b-dash','mm')),row('格式',choice('格式',[['png','PNG 圖片'],['svg','SVG 向量圖'],['pdf','PDF 向量圖']] as const,page.format,v=>set({format:v}))),
    page.format==='png'?row('解析度',choice('解析度',DPI.map(v=>[String(v),v+' dpi'] as const),String(page.dpi),v=>set({dpi:Number(v)}))):null,row('底色',clear));
-  return [list,el('div','b-group'),el('div','b-actions',act('複製圖片',()=>void out.copy(p)),act('CSV 數據',()=>void out.csv(p)),act('列印或 PDF',()=>out.print(p)),host.plots().length>1?act(`全部 ${host.plots().length} 張`,()=>void out.all()):null)];
+  return [list,el('div','b-group'),el('div','b-actions',act('複製圖片',()=>void out.copy(p)),act('CSV 數據',()=>void out.csv(p)),act('列印',()=>out.print([p])),host.plots().length>1?act(`全部 ${host.plots().length} 張`,()=>void out.all()):null)];
  }
 }

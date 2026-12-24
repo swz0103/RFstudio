@@ -1,5 +1,6 @@
 import {act,byId,el,glyph} from './dom';
 import type {BenchHost} from './host';
+import {FitTool} from './data/fit-tool';
 import {BudgetTool} from './rf/budget';
 import {ComponentTool} from './rf/component';
 import {FilterTool} from './rf/filter';
@@ -9,13 +10,14 @@ import {LineTool} from './rf/line';
 import {NoiseTool} from './rf/noise';
 /** One entry per tool. On the shared network page `sections` names the headings that belong to it,
  * `fields` how many of the source/sample/format fields it uses and `buttons` its own commands. */
-export interface Tool {name:string;words:string;tool:number;sections?:RegExp;fields?:number;buttons?:readonly string[];icon:string;/** A tool with its own page instead of a part of the shared panel. */make?:(host:BenchHost)=>RfTool}
+export interface Tool {name:string;words:string;tool:number;sections?:RegExp;fields?:number;buttons?:readonly string[];icon:string;/** A tool with its own page instead of a part of the shared panel. */make?:(host:BenchHost,chart:()=>void)=>RfTool}
 /** The full calibration panels, for what the calibration page does not offer (SOLR, stored kits, reports). */
 export const ADVANCED:readonly Tool[]=[
  {name:'SOLT 詳細',words:'短路 開路 匹配 直通',tool:1,icon:''},{name:'單線 TRL 詳細',words:'直通 反射 傳輸線',tool:2,icon:''},{name:'多線 TRL 詳細',words:'multiline 傳輸線',tool:3,icon:''},
  {name:'SOL 詳細',words:'單埠 一埠',tool:4,icon:''},{name:'四埠與 SOLR',words:'四埠 SOLT SOLR',tool:0,sections:/^(成熟校正結果|四埠 (SOLT|TRL))/,icon:''},{name:'校正件萃取詳細',words:'cal kit C0 L0 延遲',tool:5,icon:''},{name:'TRL 設計詳細',words:'線長 設計',tool:6,icon:''},{name:'PCB 標準',words:'標準件 模型 S1P',tool:7,icon:''},
 ];
 export const ANALYSES:readonly Tool[]=[
+ {name:'曲線擬合',words:'fit 回歸 公式 高斯 指數 直線 斜率 regression',tool:-1,make:(h,chart)=>new FitTool(h,chart),icon:'M3 3v18h18M6 17l1 0M9 12.500l1 0M12.500 11l1 0M16 6.500l1 0M5 18.500C10 15 14 11 20 4'},
  {name:'規格判定',words:'limit spec 合格 不合格 限制線 報告',tool:-1,make:h=>new LimitsTool(h),icon:'M3 4h18M3 4v16h18M3 13c4 0 5 5 8 5s4-9 10-9M14 5l2 2 4-4'},
  {name:'濾波器指標',words:'filter 帶寬 漣波 插入損耗 帶外抑制 bandwidth',tool:-1,make:h=>new FilterTool(h),icon:'M3 3v18h18M4 19c4 0 3-12 6-12h4c3 0 2 12 6 12'},
  {name:'元件模型',words:'電感 電容 Q 自振 SRF inductor capacitor',tool:-1,make:h=>new ComponentTool(h),icon:'M1 12h3a2.500 2.500 0 0 1 5 0a2.500 2.500 0 0 1 5 0a2.500 2.500 0 0 1 5 0h4M4 12v7h5M14 19h5v-7M10 16.500v5M13 16.500v5'},
@@ -36,7 +38,7 @@ export const ANALYSES:readonly Tool[]=[
 export class ToolsPage {
  readonly root=el('section','b-page b-tools-page');private readonly home=el('div','b-home');private readonly head=el('div','b-tool-head');private readonly body=el('div','b-tool-body');
  private readonly panel=byId('rfAnalysisPanel');private shown?:Tool;private readonly own=el('div','b-tool-own');private readonly made=new Map<Tool,RfTool>();private readonly missing=el('p','b-note b-missing');private readonly current:Record<'cal'|'analysis',Tool|undefined>={cal:ADVANCED[0],analysis:undefined};
- constructor(private readonly host:BenchHost){
+ constructor(private readonly host:BenchHost,private readonly chart:()=>void){
   this.body.append(this.panel,this.missing);this.root.append(this.head,this.home,this.body,this.own);
   const grid=el('div','b-home-grid');for(const t of ANALYSES){const b=act('',()=>this.open('analysis',t),'b-home-item');b.append(glyph(t.icon),el('span','',t.name));grid.append(b)}
   // Results are written anew for every sample, so the selection is applied again.
@@ -49,7 +51,7 @@ export class ToolsPage {
   if(!t)return;
   const tabs=mode==='cal'?ADVANCED.map(c=>{const b=act(c.name,()=>this.open('cal',c),'b-tab');b.setAttribute('aria-pressed',String(c===t));return b}):[act('全部分析',()=>this.open('analysis',null),'b-tab'),el('h2','',t.name)];
   this.head.replaceChildren(...tabs);
-  if(t.make){this.shown=undefined;let v=this.made.get(t);if(!v)this.made.set(t,v=t.make(this.host));this.own.replaceChildren(v.root);v.open();return}
+  if(t.make){this.shown=undefined;let v=this.made.get(t);if(!v)this.made.set(t,v=t.make(this.host,this.chart));this.own.replaceChildren(v.root);v.open();return}
   const launch=this.panel.querySelector<HTMLButtonElement>(`.analysis-launch [data-tool="${t.tool}"]`);if(launch&&launch.getAttribute('aria-pressed')!=='true')launch.click();
   this.missing.textContent='';this.shown=t;this.narrow(t);this.body.scrollTop=0;
  }
