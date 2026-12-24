@@ -13,6 +13,7 @@ import {combineRows} from './chart/combine';
 import {MarkerPanel} from './chart/markers';
 import {openStyles} from './chart/styles';
 import {curveExtras} from './data/curve-extras';
+import {symbolRows,withPoints} from './chart/symbols';
 import {arrange,DPI,english,LIMITS,USES} from './figure';
 import type {BenchHost} from './host';
 import type {FigureOutput} from './output';
@@ -68,7 +69,7 @@ export class PropsPanel {
    }
    const color=el('input','b-color');color.type='color';color.value=t.color;color.setAttribute('aria-label','顏色');color.onchange=()=>trace({color:color.value});
    group.append(row('顏色',color),row('線寬',entry('線寬',String(t.width??(p.settings?.tidy?TIDY_LINE:1.8)),v=>{const n=number(v);if(n!==undefined)trace({width:n})},true)),row('線型',choice('線型',DASH,t.dash??'',v=>trace({dash:v}))),
-    row('資料點',choice('資料點',[['line','只畫線'],['both','線與點'],['points','只畫點'],...(p.kind==='xy'?[['bars','長條'] as const]:[])],t.display??'line',v=>trace({display:v}))));
+    row('資料點',choice('資料點',[['line','只畫線'],['both','線與點'],['points','只畫點'],...(p.kind==='xy'?[['bars','長條'] as const]:[])],t.display??'line',v=>trace({display:v,...withPoints(t,v,host.curves(p).find(c=>c.id===t.id)?.points.length??0)}))),...symbolRows(t,trace,number));
    group.append(...curveExtras(host,p,t,trace,number));
    if(p.kind==='xy'&&!t.map)group.append(row('Y 軸',choice('Y 軸',[['left','左'],['right','右']],t.axis??'left',v=>trace({axis:v}))));
    group.append(el('div','b-actions',act(t.hidden?'顯示':'隱藏',()=>trace({hidden:!t.hidden})),act('移除這條',()=>host.dispatch({type:'trace-remove',plotId:p.id,traceId:t.id})),...this.transfer(p,t)));

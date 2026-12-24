@@ -10,14 +10,21 @@ function pointGlyph(px:number,py:number,r:number,symbol:TraceStyle['symbol']):st
  const x=svgCoordinate(px),y=svgCoordinate(py);
  if(symbol==='square')return `<rect x="${svgCoordinate(px-r)}" y="${svgCoordinate(py-r)}" width="${2*r}" height="${2*r}"/>`;
  if(symbol==='diamond')return `<path d="M${x} ${svgCoordinate(py-r)}l${r} ${r}l${-r} ${r}l${-r} ${-r}z"/>`;
+ const line=(...at:number[][])=>at.map(([dx,dy],i)=>(i?'L':'M')+svgCoordinate(px+dx*r)+' '+svgCoordinate(py+dy*r)).join('');
+ if(symbol==='triangle')return `<path d="${line([0,-1.15],[1,.65],[-1,.65])}Z"/>`;
+ if(symbol==='down')return `<path d="${line([0,1.15],[1,-.65],[-1,-.65])}Z"/>`;
+ if(symbol==='cross')return `<path d="${line([-.85,-.85],[.85,.85])}${line([-.85,.85],[.85,-.85])}"/>`;
+ if(symbol==='plus')return `<path d="${line([-1.1,0],[1.1,0])}${line([0,-1.1],[0,1.1])}"/>`;
  return `<circle cx="${x}" cy="${y}" r="${r}"/>`;
 }
+/** Paint of a group of symbols: crosses are strokes, and a hollow symbol hides the line behind it. */
+const symbolPaint=(style:TraceStyle,color:string)=>style.symbol==='cross'||style.symbol==='plus'?`fill="none" stroke="${color}" stroke-width="1.4"`:style.hollow?`fill="#ffffff" stroke="${color}" stroke-width="1.4"`:`fill="${color}"`;
 export function renderLegendSample(x:number,y:number,style:TraceStyle,color:string):string {
  validateTraceStyle(style);const c=/^#[0-9a-f]{6}$/i.test(color)?color:'#315d89';
  const mode=style.display??'line';let out='';
  if(mode==='bars')return `<rect x="${x+2}" y="${y-5}" width="18" height="10" fill="${c}" fill-opacity=".85"/>`;
  if(mode!=='points')out+=`<path d="M${x} ${y}h22" stroke="${c}" stroke-width="${style.width??2}" stroke-dasharray="${style.dash??''}" fill="none"/>`;
- if(mode!=='line')out+=`<g fill="${c}">${pointGlyph(x+11,y,Math.min(style.pointSize??3,6),style.symbol)}</g>`;
+ if(mode!=='line')out+=`<g ${symbolPaint(style,c)}>${pointGlyph(x+11,y,Math.min(style.pointSize??3,6),style.symbol)}</g>`;
  return out;
 }
 /** Explicit sample count uses V0.49's evenly spaced valid-sample indices.
@@ -47,7 +54,7 @@ export function renderCurve(points:Point[],style:TraceStyle,color:string,project
   let count=0;const r=style.pointSize??3;let glyphs='';
   for(const p of selectedSymbols(points,style.pointCount,style.pointCount===undefined?valid:p=>valid(p)&&drawable(p))){const px=projectX(p.x),py=projectY(p.y);if(!Number.isFinite(px)||!Number.isFinite(py))continue;count++;glyphs+=pointGlyph(px,py,r,style.symbol);
   }
-  result+=`<g data-point-symbols="${count}" fill="${safeColor}">${glyphs}</g>`;
+  result+=`<g data-point-symbols="${count}" ${symbolPaint(style,safeColor)}>${glyphs}</g>`;
  }
  return result;
 }
