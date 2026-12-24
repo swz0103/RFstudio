@@ -55,9 +55,15 @@ function parseOption(line?:string):Option{
 }
 function scan1(text:string,ports:number):Section{
  if(!Number.isInteger(ports)||ports<1||ports>16)throw Error('此切片僅支援 .s1p–.s16p（Touchstone 1.x）');
- let option:string|undefined,start=text.length,tokens=0;
+ let option:string|undefined,start=text.length,tokens=0,last=-1;
  for(const row of lines(text)){
   const {line}=row;
+  // A two-port file may end with noise rows (f, Fmin, |Γopt|, angle, Rn): five columns, and the frequency starts again.
+  if(ports===2&&tokens&&tokens%9===0&&line.length<=FAST_LINE_LIMIT){
+   const t=line.split(/\s+/),f=Number(t[0]);
+   if(t.length===5&&f<=last)return {ports,order:'21_12',option:parseOption(option),start,end:row.start,tokens};
+   last=f;
+  }
   if(line.startsWith('['))throw Error('Touchstone 2.0 尚未移植');
   if(line.startsWith('#')){
    if(tokens||option!==undefined)throw Error('重複或位置錯誤的選項列');
@@ -116,6 +122,19 @@ export function checkedNetworkCount(ports:number,tokens:number):number{
  if(count*(8+17*ports*ports)+48*ports+256>LIMITS.parsedBytes)throw Error('解析資料超過工作區快取容量；請使用較小的專案');
  return count;
 }
+export interface NoiseRow{readonly freqHz:number;readonly fminDb:number;readonly gopt:{readonly re:number;readonly im:number};readonly rn:number}
+/** Noise parameters at the end of a two-port file; `rn` is normalized to the reference impedance. Empty when there are none. */
+export function readNoise(name:string,text:string):NoiseRow[]{
+ if(!/\.s2p$/i.test(name)||/^[^\S\r\n]*\[Version\]/im.test(text))return [];
+ const {end,option}=scan1(text,2),out:NoiseRow[]=[];
+ for(const {line} of lines(text,end)){
+  const t=line.split(/\s+/).map(num);if(t.length!==5)throw Error('雜訊資料每列要有 5 個數字');
+  const [f,fminDb,m,a,rn]=t,freqHz=f*factors[option.unit],p=a*Math.PI/180;
+  if(freqHz<0||out.length&&freqHz<=out[out.length-1].freqHz)throw Error('雜訊資料的頻率須遞增');if(fminDb<0||m<0||m>=1||rn<0)throw Error('雜訊資料超出合理範圍');
+  out.push({freqHz,fminDb,gopt:{re:m*Math.cos(p),im:m*Math.sin(p)},rn});
+ }
+ return out;
+}
 /** Two passes: count/validate headers, then decode directly into the final
  * typed arrays. A physical line need not coincide with a frequency record. */
 export function parseTouchstone(name:string,text:string,sourceId=''):Network{
@@ -154,6 +173,7 @@ export function parseTouchstone(name:string,text:string,sourceId=''):Network{
    consume(line.slice(begin,i));
   }
  }
+ if(end<text.length&&!/^[^\S\r\n]*\[Version\]/im.test(text))readNoise(name,text);
  if(k!==count||field!==0)throw Error('資料列不完整或含不支援的雜訊資料');
  return {ports:n,freqHz,data,z0:Array.from({length:n},()=>({re:r,im:0})),waveDef:'power',mask,sourceId};
 }

@@ -139,10 +139,10 @@ const pass = n => console.log('PASS', n);
   await button('全部分析').click(); await button('差模與共模', p.locator('.b-home')).click();
   assert.match(await p.locator('.b-missing').textContent(), /S4P/, 'a two-port file gets a reason instead of an empty page');
   await button('全部分析').click();
-  const tools = await p.locator('.b-home-item').allTextContents(); assert.ok(tools.length >= 9);
+  const tools = await p.locator('.b-home-item').allTextContents(); assert.ok(tools.length >= 15);
   for (const t of tools) {
     await button(t, p.locator('.b-home')).click(); await settle();
-    assert.ok((await p.locator('#rfAnalysisPanel').innerText()).trim().length > 10, t + ' is empty'); await button('全部分析').click();
+    assert.ok((await p.locator('.b-tools-page > :is(.b-tool-body, .b-tool-own):visible').innerText()).trim().length > 10, t + ' is empty'); await button('全部分析').click();
   }
   pass('search finds a tool; every analysis opens');
 

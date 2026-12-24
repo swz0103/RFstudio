@@ -1,0 +1,42 @@
+import type {Curve,Plot} from '../../../../packages/chart/multi';
+import type {NetworkView} from '../../../../packages/model/network';
+import type {Source} from '../../../../packages/model/source';
+import {download} from '../../browser-export';
+import {FigureView,type Band} from '../cal/figure-view';
+import {fileField,openPicker} from '../cal/picker';
+import {act,el,entry} from '../dom';
+import {frequencyRange,shortName} from '../files';
+import type {BenchHost} from '../host';
+/** One RF tool: the answer as the headline, one picture, and what it depends on beside it. */
+export interface RfTool{readonly root:HTMLElement;open():void}
+export interface NetFile{readonly source:Source;readonly net:NetworkView}
+export const RED='#cf3b2e',GREEN='#1b8a4b',BLUE='#1c6fe0',ORANGE='#e2622a';
+/** A number for reading: `digits` significant, a real minus sign, no exponent for ordinary sizes. */
+export const show=(v:number|undefined,digits=4)=>v===undefined||Number.isNaN(v)?'':Number.isFinite(v)?String(Number(v.toPrecision(digits))).replace('-','−'):v>0?'∞':'−∞';
+export const fixed=(v:number|undefined,places=1)=>v===undefined||!Number.isFinite(v)?'':(Math.abs(v)<.5*10**-places?0:v).toFixed(places).replace('-','−');
+export const ghz=(hz:number|undefined)=>hz===undefined?'':show(hz/1e9)+' GHz';
+export const plain=(e:unknown,fallback:string)=>{const t=(e as Error).message;return /[\u4e00-\u9fff]/.test(t)?t:fallback};
+export const number=(t:string)=>{const v=t.trim().replace('−','-');return v===''?NaN:Number(v)};
+/** Inputs of a tool, kept in this browser. */
+export function remembered<T extends object>(key:string,start:T):{value:T;save():void}{
+ const name='rf-tool-'+key;let value=start;try{const raw=JSON.parse(localStorage.getItem(name)??'null') as unknown;if(raw&&typeof raw==='object'&&Array.isArray(raw)===Array.isArray(start))value=(Array.isArray(start)?raw:{...start,...raw}) as T}catch{/* A damaged entry is the same as none. */}
+ const box={value,save(){try{localStorage.setItem(name,JSON.stringify(box.value))}catch{/* Private windows may refuse; the inputs then last for this visit. */}}};return box;
+}
+export abstract class ToolFrame implements RfTool{
+ readonly root=el('div','b-cal-design b-rf');protected readonly head=el('div','b-result-head');protected readonly main=el('div','b-design-main');protected readonly form=el('div','b-form');protected readonly figure:FigureView;protected chosen='';
+ constructor(protected readonly host:BenchHost){this.figure=new FigureView(host);this.main.append(this.figure.root);this.root.append(this.head,el('div','b-design-body',this.main,this.form))}
+ open(){this.render()}
+ protected abstract render():void;
+ protected title(text:string,note:string,...actions:(HTMLElement|null)[]){this.head.replaceChildren(el('div','',el('h1','',text),el('p','b-note',note)),el('div','b-actions',...actions))}
+ protected row(name:string,value:string,unit=''){return el('div','b-opt b-value',el('span','',name),el('b','',value),el('span','b-opt-unit',unit))}
+ protected input(name:string,value:string,unit:string,set:(v:string)=>void){return el('label','b-opt',el('span','',name),el('span','b-unit',entry(name,value,t=>{set(t);this.render()},true),el('span','',unit)))}
+ protected csv(file:string,rows:readonly (readonly (string|number)[])[]){const cell=(v:string|number)=>{const t=String(v);return /[",\n]/.test(t)?`"${t.replace(/"/g,'""')}"`:t};download(new Blob(['\ufeff'+rows.map(r=>r.map(cell).join()).join('\r\n')],{type:'text/csv'}),file);this.host.report('已輸出 '+file)}
+ protected files():NetFile[]{return this.host.sources().flatMap(source=>{const net=this.host.parsed(source.id)?.net;return net?[{source,net}]:[]})}
+ /** The chosen file, or the first one that fits. `why` explains why a file cannot be used. */
+ protected file(why:(f:NetFile)=>string|undefined):NetFile|undefined{const all=this.files(),f=all.find(f=>f.source.id===this.chosen&&!why(f))??all.find(f=>!why(f));this.chosen=f?.source.id??'';return f}
+ protected fileRow(why:(f:NetFile)=>string|undefined,f:NetFile|undefined,change:()=>void=()=>{}){
+  return fileField('量測檔',f&&shortName(f.source),b=>openPicker(b,'量測檔',()=>{const rows=this.files().map(({source,net},i)=>({id:source.id,name:source.alias??source.name,net,best:false,reason:why({source,net}),info:[`${net.ports} 埠`,frequencyRange(net.freqHz.at(0)??0,net.freqHz.at(net.freqHz.length-1)??0),`${net.freqHz.length} 點`],i}));return rows.sort((a,b)=>Number(!!a.reason)-Number(!!b.reason)||a.i-b.i)},this.chosen,id=>{this.chosen=id;change();this.render()}));
+ }
+ protected draw(curves:Curve[],bands:readonly Band[]=[],range:readonly [number|undefined,number|undefined]=[undefined,undefined],lines:readonly number[]=[],kind:Plot['kind']='xy'){this.figure.show(curves,bands,range,lines,kind)}
+ protected empty(text:string,note:string){this.title(text,note,act('匯入量測檔',()=>document.getElementById('file')!.click(),'b-primary'));this.draw([])}
+}

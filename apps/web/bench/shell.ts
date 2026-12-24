@@ -30,7 +30,7 @@ export function initBench(host:BenchHost):Bench{
  const root=el('div','bench');root.id='bench';
  let library=false,old=false,page:Page='desk',queued=false;
  const log:{depth:number;text:string;at:string}[]=[];
- const chart=new ChartPage(host,new FigureOutput(host)),data=new DataPage(host,()=>go('chart')),tools=new ToolsPage(),cal=new CalPage(host,()=>advanced(),()=>go('chart')),desk=new DeskPage(host,go);
+ const chart=new ChartPage(host,new FigureOutput(host)),data=new DataPage(host,()=>go('chart')),tools=new ToolsPage(host),cal=new CalPage(host,()=>advanced(),()=>go('chart')),desk=new DeskPage(host,go);
  const diagram=el('section','b-page b-diagram');diagram.append(byId('rfVisioPanel'));
  const sheet=el('main','b-sheet',chart.root,data.root,cal.root,tools.root,diagram);
  const logo=el('img','b-logo');logo.alt='RF Studio';logo.src=document.querySelector<HTMLImageElement>('.titlebar img')?.src??'';
@@ -100,7 +100,7 @@ export function initBench(host:BenchHost):Bench{
   const s=host.save();name.textContent=(s.name??'新專案').replace(/\.rfproject$/i,'');saved.textContent=SAVED[s.kind];saved.dataset.kind=s.kind;
   const h=host.history();while(log.length&&log.at(-1)!.depth>h.past)log.pop();
   if(h.past>(log.at(-1)?.depth??0))log.push({depth:h.past,text:h.last,at:new Date().toLocaleTimeString('zh-Hant',{hour:'2-digit',minute:'2-digit',hour12:false})});
-  if(page==='desk')desk.update();else if(page==='chart')chart.update();else if(page==='data')data.update();else if(page==='cal'&&!old)cal.update();
+  if(page==='desk')desk.update();else if(page==='chart')chart.update();else if(page==='data')data.update();else if(page==='cal'&&!old)cal.update();else if(page==='analysis')tools.update();
  }
  go('desk');
  return {

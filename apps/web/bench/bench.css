@@ -177,3 +177,13 @@ html[data-shell=bench] #downloadFallback :is(a,button){min-height:0;padding:0;bo
 .b-files-menu .b-pick-side{padding:4px 10px 8px 16px}.b-files-menu .b-pick-side .b-pick-curve{width:100%;height:120px;background:#f6f8fb;border-radius:8px;margin-bottom:8px}.b-files-menu .b-pick-side b{display:block;font-weight:640;overflow:hidden;text-overflow:ellipsis}.b-files-menu .b-pick-side p{display:flex;justify-content:space-between;margin:3px 0 0;font-size:13px}.b-files-menu .b-pick-side p span:first-child{color:var(--b-mute)}
 .b-choice-menu{max-height:min(380px,60vh);overflow:auto}#bench .b-choice-menu .b-pick{height:32px;padding:0 14px 0 8px}.b-choice-menu .b-pick-name{overflow:visible}
 @media(max-width:600px){.b-files-menu .b-pick-side{display:none}.b-files-menu .b-pick-list{grid-template-columns:minmax(0,1fr)}}
+
+/* RF tools */
+.b-tool-own{flex:1;min-height:0;position:relative}.b-rf .b-actions:empty{display:none}
+.b-limit{padding:9px 0;border-bottom:1px solid var(--b-line)}.b-limit>div{display:flex;align-items:center;gap:6px;min-height:34px;color:var(--b-mute)}.b-limit b{margin-left:auto;font-weight:600;font-size:13px;white-space:nowrap;color:var(--b-mute)}.b-limit b.pass{color:#1b8a4b}.b-limit b.fail{color:#cf3b2e}.b-limit .b-icon{margin-left:auto}
+#bench#bench .b-limit .b-input{width:62px;text-align:right;height:30px}#bench#bench .b-limit .b-select{width:auto;font-weight:600}.b-limit+.b-link{margin-top:12px}
+.b-section{flex:none;padding:2px 0 10px;text-align:center}.b-section svg{width:min(100%,720px);height:auto;max-height:210px}
+.b-chain{overflow:auto;flex:1;min-height:0}.b-chain svg{display:block;margin-top:20px;font-family:var(--b-font)}
+.b-chain-grid{display:grid;row-gap:6px;align-items:center}.b-chain-label{color:var(--b-mute);font-size:13px}.b-chain-tools{display:flex;justify-content:center;opacity:.55}.b-chain-tools:is(:hover,:focus-within){opacity:1}
+#bench#bench .b-chain-grid .b-input{width:auto;margin:0 7px;text-align:center;background:#eef3fa;height:32px}
+.b-rf .b-unit>span:last-child{min-width:30px;text-align:left}
