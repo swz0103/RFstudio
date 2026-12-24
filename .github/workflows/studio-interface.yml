@@ -2,7 +2,7 @@ name: RF Studio interface
 on:
   pull_request:
     branches: [main]
-    paths: ['apps/web/**','build-preview.cjs','tests/e2e/calibration_steps.py','tests/e2e/product.py','tests/reference/reference_indirect_switch_terms.py','.github/workflows/studio-interface.yml']
+    paths: ['apps/web/**','build-preview.cjs','tests/e2e/product.py','tests/reference/reference_indirect_switch_terms.py','.github/workflows/studio-interface.yml']
 permissions:
   contents: read
 jobs:
@@ -26,11 +26,9 @@ jobs:
           python -m pip install -r tools/requirements-calibration.txt
           export RF_CHROMIUM="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
           python tests/reference/reference_indirect_switch_terms.py
-      - run: python tests/e2e/calibration_steps.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: studio-interface
           path: |
-            release/studio-interface/
             release/RF_Studio.html

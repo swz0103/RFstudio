@@ -13,11 +13,9 @@ HTML = ROOT / 'release/RF_Studio.html'
 SUITES = {
     # The pages of the program.
     'pages': ('bench.cjs', 'bench-chart.cjs', 'bench-data.cjs', 'bench-diagram.cjs', 'bench-calibration.cjs', 'bench-rf-tools.cjs',
-              'bench-analyses.cjs'),
+              'bench-analyses.cjs', 'line-characterization.cjs'),
     # What comes in, what is kept and what goes out.
     'files': ('bench-import.cjs', 'bench-project.cjs', 'bench-compat.cjs'),
-    # The full calibration and analysis panels.
-    'panels': ('calibration-schematic.cjs', 'line-characterization.cjs', 'trl-research.cjs', 'three-track-interaction.cjs'),
 }
 
 

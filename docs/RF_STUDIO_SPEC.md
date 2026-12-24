@@ -296,7 +296,7 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 
 ### 9.3 測試入口
 
-`npm test` 為乾淨 TS 編譯、建置與 `node --test tests/unit/*.test.cjs`。`npm run test:e2e` 在瀏覽器裡操作 `release/RF_Studio.html`，分為 `pages`（各頁面）、`files`（匯入、存檔、舊專案相容）、`panels`（完整校正與分析面板）三組；支援 `--list`、`--group`、`--jobs`，FAIL 或 BLOCKED 皆回傳非零。
+`npm test` 為乾淨 TS 編譯、建置與 `node --test tests/unit/*.test.cjs`。`npm run test:e2e` 在瀏覽器裡操作 `release/RF_Studio.html`，分為 `pages`（各頁面）與 `files`（匯入、存檔、舊專案相容）兩組；支援 `--list`、`--group`、`--jobs`，FAIL 或 BLOCKED 皆回傳非零。
 
 舊專案相容以 `tests/fixtures/projects/`（由 Alpha 0.30 實際產生）與 V0.49 工作區檔驗證，要求圖表、標記與數值不變。存檔測試使用真實 origin 與瀏覽器的寫入介面，涵蓋寫入失敗、無法確認的寫入、兩個視窗互相覆蓋、損壞副本與資料庫升級。
 

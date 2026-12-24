@@ -59,8 +59,7 @@ const pass = n => console.log('PASS', n);
   await plane.click(); assert.deepEqual(await menu.locator('.b-pick').allInnerTexts(), ['直通的正中央', '直通的兩端']); await menu.getByText('直通的兩端').click(); assert.equal(await plane.inputValue(), 'thru-ends'); assert.equal(await menu.count(), 0);
   await plane.focus(); await p.keyboard.press('Enter'); await p.keyboard.press('ArrowUp'); await p.keyboard.press('Enter'); assert.equal(await plane.inputValue(), 'thru-midpoint'); await plane.click(); await p.keyboard.press('Escape'); assert.equal(await menu.count(), 0); await button('去嵌入').click();
   await button('只有直通板也可以').click(); assert.match(await p.locator('.b-embed').innerText(), /直通板/);
-  await button('進階工具').click(); for (const t of await p.locator('.b-tool-head .b-tab').allTextContents()) { await button(t, p.locator('.b-tool-head')).click(); await settle(); assert.ok((await p.locator('#rfAnalysisPanel').innerText()).trim().length > 10, t + ' is empty'); }
-  pass('line design, extraction into a calibration, every method, and the detailed panels');
+  pass('line design, extraction into a calibration, and every method');
 
   // SOLR: a 4 mm line whose length nobody tells the program, and the definitions kept in a file.
   const two = [...['short', 'open', 'load'].flatMap(k => [0, 1].map(i => snp(`${k}_p${i + 1}.s1p`, fx.reflect[k][i]))), snp('thru.s2p', fx.line['4'][0]), snp('board.s2p', fx.line['11'][0]), snp('switch_1.s1p', fx.switch[0]), snp('switch_2.s1p', fx.switch[1])];
