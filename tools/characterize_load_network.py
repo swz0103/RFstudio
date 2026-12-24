@@ -12,7 +12,7 @@ import numpy as np
 import skrf as rf
 from scipy.optimize import least_squares, differential_evolution
 from calibration_engine import require, evidence, positive, read_network, complex_json, write_verified_touchstone
-from characterize_cal_kit import line
+from characterize_cal_kit import line, library_line
 
 REFERENCES={
     "series-rl":"https://doi.org/10.3389/fphy.2020.595732",
@@ -169,7 +169,7 @@ def compare_load_models(config,base_dir=None):
         freq=rf.Frequency.from_f(f,unit="hz")
         impedance=_termination(f,model,resistance,reactive)
         termination=rf.Network(frequency=freq,s=np.broadcast_to((impedance-z)/(impedance+z),(len(f),))[:,None,None],z0=z)
-        modeled=rf.network.connect(line(freq,[delay,loss,zoff],z),1,termination,0).s[:,0,0]
+        modeled=rf.network.connect(library_line(freq,[delay,loss,zoff],z),1,termination,0).s[:,0,0]
         quick=_fast_response(f,z,model,opt.x)
         discrepancy=float(np.max(np.abs(quick-modeled)))
         require(np.isfinite(modeled).all() and discrepancy<=1e-10,"Independent scikit-rf response mismatch")

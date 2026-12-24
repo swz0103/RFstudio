@@ -20,13 +20,37 @@ from calibration_engine import require, evidence, read_network, positive, comple
 
 
 def line(freq, offset, z):
+    """Offset line from its ABCD matrix, normalized to z.
+
+    The library's line loses digits when the line is short or close to z: one step in the last digit of the
+    delay moved its result by more than the instrument entry check allows, so that check passed or failed by
+    chance. library_line is kept for independent comparison.
+    """
     delay, loss, zoff = map(float,offset)
     require(np.isfinite([delay,loss,zoff]).all() and delay>=0 and loss>=0 and zoff>0,
             "Invalid offset")
+    s=np.zeros((len(freq),2,2),complex)
     if delay == 0:
-        s=np.zeros((len(freq),2,2),complex)
         s[:,0,1]=s[:,1,0]=1
         return rf.Network(frequency=freq,s=s,z0=z)
+    f=freq.f
+    t=delay*1e-12
+    R=loss*1e9*t*np.sqrt(f/1e9)
+    series=R+1j*(2*np.pi*f*t*zoff+R)
+    shunt=1j*2*np.pi*f*t/zoff
+    gamma=np.sqrt(series*shunt);ratio=np.sqrt(series/shunt)/z
+    b=ratio*np.sinh(gamma);c=np.sinh(gamma)/ratio
+    total=2*np.cosh(gamma)+b+c
+    s[:,0,0]=s[:,1,1]=(b-c)/total
+    s[:,0,1]=s[:,1,0]=2/total
+    return rf.Network(frequency=freq,s=s,z0=z)
+
+
+def library_line(freq, offset, z):
+    """The same line by scikit-rf."""
+    delay, loss, zoff = map(float,offset)
+    if delay == 0:
+        return line(freq,offset,z)
     f=freq.f
     t=delay*1e-12
     R=loss*1e9*t*np.sqrt(f/1e9)

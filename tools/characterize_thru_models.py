@@ -10,7 +10,7 @@ import numpy as np
 from scipy.optimize import differential_evolution
 import skrf as rf
 from calibration_engine import read_network, require, complex_json
-from characterize_cal_kit import line
+from characterize_cal_kit import library_line
 
 REFERENCE="https://www.keysight.com/tw/zh/assets/7018-01375/application-notes/5989-4840.pdf"
 
@@ -66,8 +66,8 @@ def compare(config,base=None):
                 return float(np.max(abs(trial-obs[training]))) if np.isfinite(trial).all() else 1e6
         opt=differential_evolution(objective,limits,popsize=15,maxiter=240,seed=23,tol=1e-9,polish=False,workers=1)
         sections=_sections(model,[float(v) for v in opt.x],z)
-        freq=rf.Frequency.from_f(f,unit="hz");independent=line(freq,sections[0],z)
-        for sec in sections[1:]:independent=independent**line(freq,sec,z)
+        freq=rf.Frequency.from_f(f,unit="hz");independent=library_line(freq,sections[0],z)
+        for sec in sections[1:]:independent=independent**library_line(freq,sec,z)
         modeled=independent.s
         discrepancy=float(np.max(abs(_fast(f,z,sections)-modeled)))
         require(np.isfinite(modeled).all() and discrepancy<=1e-10,"Independent scikit-rf cascade mismatch")
