@@ -6,7 +6,9 @@ https://helpfiles.keysight.com/csg/m9485a/tutorials/group_delay6_5.htm
 The BFU520 original includes unsupported noise records; only its unchanged
 nine-field measured S records are extracted. No noise figure is calculated.
 """
-import hashlib,json,subprocess,tempfile,urllib.request
+import hashlib,json,subprocess,tempfile
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
 from product import PAGE, Analysis
 from pathlib import Path
@@ -52,7 +54,7 @@ def browser_renorm(path,n,tmp):
 with tempfile.TemporaryDirectory() as tmp:
     for name,(blob,classification) in FILES.items():
         url=f'https://raw.githubusercontent.com/scikit-rf/scikit-rf/{REV}/{name}'
-        with urllib.request.urlopen(url,timeout=60) as response:data=response.read(2*1024*1024+1)
+        with urlopen(url,timeout=60) as response:data=response.read(2*1024*1024+1)
         assert len(data)<=2*1024*1024 and hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==blob
         original=Path(tmp)/Path(name).name;original.write_bytes(data);n=rf.Network(str(original));assert n.nports==2 and np.all(n.z0==50)
         path=original

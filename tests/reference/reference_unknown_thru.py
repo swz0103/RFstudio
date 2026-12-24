@@ -7,7 +7,8 @@ import hashlib
 import json
 import subprocess
 import tempfile
-import urllib.request
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 from pathlib import Path
 
 import numpy as np
@@ -26,7 +27,7 @@ const dir=process.argv[1],f=JSON.parse(process.argv[2]),read=k=>parseTouchstone(
 with tempfile.TemporaryDirectory() as tmp:
     nets = {}
     for role, (name, blob) in FILES.items():
-        with urllib.request.urlopen(BASE + name, timeout=60) as response:
+        with urlopen(BASE + name, timeout=60) as response:
             data = response.read(8 * 1024 * 1024 + 1)
         assert hashlib.sha1(b'blob ' + str(len(data)).encode() + b'\0' + data).hexdigest() == blob, name
         (Path(tmp) / name).write_bytes(data)

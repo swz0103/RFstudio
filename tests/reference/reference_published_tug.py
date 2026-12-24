@@ -4,7 +4,9 @@ DOI 10.1109/TIM.2023.3296123. No code vendored in the product.
 The pinned source and license are hash-checked before import; the temporary
 directory is isolated from the product and contains no private measurements.
 All lengths and offsets passed to the reference are recorded."""
-import contextlib,hashlib,importlib,io,sys,tempfile,urllib.request
+import contextlib,hashlib,importlib,io,sys,tempfile
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 from pathlib import Path
 import numpy as np
 REV='fb73c1c563bec2c82749ad005df73cfd7c5ff29e'
@@ -20,7 +22,7 @@ def published_tug(lines,reflect,dut,lengths,offset_from_ends,switch_terms,er_est
     with tempfile.TemporaryDirectory() as tmp:
         for name,blob in BLOBS.items():
             url=f'https://raw.githubusercontent.com/ZiadHatab/multiline-trl-calibration/{REV}/{name}'
-            with urllib.request.urlopen(url,timeout=60) as response:data=response.read(2*1024*1024+1)
+            with urlopen(url,timeout=60) as response:data=response.read(2*1024*1024+1)
             assert len(data)<=2*1024*1024 and hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==blob,name
             (Path(tmp)/name).write_bytes(data);metadata[name]=dict(url=url,git_blob=blob,sha256=hashlib.sha256(data).hexdigest())
         modules=['mTRL','MultiCal','TUGmTRL']

@@ -24,7 +24,8 @@ import subprocess
 import tempfile
 import sys
 from pathlib import Path
-from urllib.request import urlopen
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 
 import numpy as np
 from scipy.constants import epsilon_0

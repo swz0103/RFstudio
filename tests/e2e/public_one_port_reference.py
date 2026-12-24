@@ -1,5 +1,7 @@
 """Independent scikit-rf one-port holdout validation, public tiered calibration."""
-import csv,hashlib,io,json,os,subprocess,tempfile,urllib.request,sys
+import csv,hashlib,io,json,os,subprocess,tempfile,sys
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 from playwright.sync_api import sync_playwright
 from product import PAGE, panels
 from pathlib import Path
@@ -22,7 +24,7 @@ def c(v):return complex(v["re"],v["im"])
 with tempfile.TemporaryDirectory() as tmp:
     paths=[];hashes={}
     for i,(name,sha) in enumerate(FILES):
-        with urllib.request.urlopen("https://raw.githubusercontent.com/scikit-rf/scikit-rf/"+REV+"/"+BASE+name,timeout=40) as response:
+        with urlopen("https://raw.githubusercontent.com/scikit-rf/scikit-rf/"+REV+"/"+BASE+name,timeout=40) as response:
             data=response.read(2*1024*1024)
         assert hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest()==sha
         path=Path(tmp)/f"{i}.s1p";path.write_bytes(data);paths.append(str(path));hashes[name]=hashlib.sha256(data).hexdigest()

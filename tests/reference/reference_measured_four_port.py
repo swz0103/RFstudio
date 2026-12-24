@@ -2,7 +2,9 @@
 Numerical agreement on measured operands only; NOT independent assembled FIX-DUT-FIX.
 The original file identifies 1,3 as side A and 2,4 as side B.
 Both implementations use the explicit permutation [1,3,2,4]."""
-import hashlib,json,subprocess,tempfile,urllib.request
+import hashlib,json,subprocess,tempfile
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -25,7 +27,7 @@ def connected(a,b):
 def matrix(a):
     return np.array([[complex(v['re'],v['im']) for v in row] for row in a])
 with tempfile.TemporaryDirectory() as tmp:
-    with urllib.request.urlopen(URL,timeout=60) as response:data=response.read(4*1024*1024+1)
+    with urlopen(URL,timeout=60) as response:data=response.read(4*1024*1024+1)
     assert len(data)==2712475 and hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==BLOB
     assert b'MODEL STATUS: Measured' in data and b'Port   1  ----->  Side A' in data and b'Port   3  ----->  Side A' in data
     path=Path(tmp)/NAME;path.write_bytes(data);n=rf.Network(str(path))

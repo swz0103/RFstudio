@@ -1,7 +1,9 @@
 """OSLT browser operation on pinned externally characterized coax standards.
 The residual is independently reconstructed against the actual SnP, never a
 synthetic response or a claim of instrument uncertainty."""
-import hashlib,json,os,tempfile,urllib.request,urllib.parse,subprocess,sys
+import hashlib,json,os,tempfile,urllib.parse,subprocess,sys
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
 from product import PAGE, panels
 from pathlib import Path
@@ -19,12 +21,12 @@ with tempfile.TemporaryDirectory() as tmp:
  files={};nets={}
  for kind,(name,sha) in FILES.items():
   url='https://raw.githubusercontent.com/ZiadHatab/srm-calibration/'+REV+'/Coaxial_40ghz_measurements/'+urllib.parse.quote(name)
-  with urllib.request.urlopen(url,timeout=60) as response: data=response.read(2*1024*1024+1)
+  with urlopen(url,timeout=60) as response: data=response.read(2*1024*1024+1)
   assert len(data)<=2*1024*1024 and hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==sha
   path=Path(tmp)/name;path.write_bytes(data);files[kind]=path;nets[kind]=rf.Network(str(path))
  offset_name='OFFSET_SHORT_FEMALE_ZVZ429_1319.1347.00_101183.s1p'
  offset_url='https://raw.githubusercontent.com/ZiadHatab/srm-calibration/'+REV+'/Coaxial_40ghz_measurements/'+offset_name
- with urllib.request.urlopen(offset_url,timeout=60) as response: offset_data=response.read(2*1024*1024+1)
+ with urlopen(offset_url,timeout=60) as response: offset_data=response.read(2*1024*1024+1)
  assert hashlib.sha1(b'blob '+str(len(offset_data)).encode()+b'\0'+offset_data).hexdigest()=='0620702ec0781114fd76e33ac77473a90b9b5970'
  offset_path=Path(tmp)/offset_name;offset_path.write_bytes(offset_data);offset=rf.Network(str(offset_path))
  with sync_playwright() as pw:

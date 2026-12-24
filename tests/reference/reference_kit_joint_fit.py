@@ -3,7 +3,9 @@ Trial bounds are a diagnostic experiment, NOT independently known geometry.
 Do not tune on held-out points, pick the better fit, or relax the 0.01 gate.
 All original measurements, same frequency partitions and numerical model.
 """
-import csv,hashlib,json,subprocess,sys,tempfile,urllib.request,urllib.parse
+import csv,hashlib,json,subprocess,sys,tempfile,urllib.parse
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -25,7 +27,7 @@ auto_cases=[]
 with tempfile.TemporaryDirectory() as td:
  for name,(kind,blob,delay) in FILES.items():
   url=f"https://raw.githubusercontent.com/ZiadHatab/srm-calibration/{REV}/Coaxial_40ghz_measurements/"+urllib.parse.quote(name)
-  with urllib.request.urlopen(url,timeout=60) as response:raw=response.read(2*1024*1024+1)
+  with urlopen(url,timeout=60) as response:raw=response.read(2*1024*1024+1)
   assert len(raw)<=2*1024*1024 and hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()==blob
   path=Path(td)/name;path.write_bytes(raw)
   auto_cases.append(dict(kind=kind,source=name))
@@ -113,7 +115,7 @@ with tempfile.TemporaryDirectory() as td:
       seeded={k:row["seeded_joint"].get(k) for k in ("accepted","maxError","rejection_reasons","diagnostic","offset","parametersSI")})),flush=True)
  name="Thru(ff)_101504.s2p"
  url=f"https://raw.githubusercontent.com/ZiadHatab/srm-calibration/{REV}/Coaxial_40ghz_measurements/"+urllib.parse.quote(name)
- with urllib.request.urlopen(url,timeout=60) as response:raw=response.read(2*1024*1024+1)
+ with urlopen(url,timeout=60) as response:raw=response.read(2*1024*1024+1)
  assert len(raw)<=2*1024*1024 and hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()=="643eeea65e8b2ba4d8a51e85402ece7d0ef5fff6"
  (Path(td)/name).write_bytes(raw)
  auto_cases.append(dict(kind="thru",source=name))

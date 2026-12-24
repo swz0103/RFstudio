@@ -2,6 +2,8 @@
 Download exact upstream bytes; compare independently with pinned scikit-rf.
 Do not redistribute public fixture bytes in the application or deployment."""
 import csv, hashlib, io, json, os, tempfile, urllib.request, urllib.parse
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -27,7 +29,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.environ.get("RF_CHROMIUM","/usr/bin/chromium"),args=["--no-sandbox"])
     for upstream,blob in CASES:
         url="https://raw.githubusercontent.com/scikit-rf/scikit-rf/"+REV+"/"+urllib.parse.quote(upstream)
-        with urllib.request.urlopen(url,timeout=40) as response:
+        with urlopen(url,timeout=40) as response:
             data=response.read(2*1024*1024)
         assert hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest()==blob
         file=Path(tmp)/Path(upstream).name.lower()

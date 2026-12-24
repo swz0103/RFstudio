@@ -1,7 +1,9 @@
 """Pinned TU Graz first-tier measured corpus; held-out longest line.
 Independent NIST mTRL reference and RF Studio switch-term validation;
 not RF Studio mTRL qualification."""
-import hashlib,json,subprocess,tempfile,urllib.request
+import hashlib,json,subprocess,tempfile
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
 from product import PAGE, panels
 from pathlib import Path
@@ -16,7 +18,7 @@ base='https://raw.githubusercontent.com/ZiadHatab/multiline-trl-calibration/'+RE
 with tempfile.TemporaryDirectory() as tmp:
  nets={};meta={}
  for name,blob in FILES.items():
-  with urllib.request.urlopen(base+name,timeout=60) as response:data=response.read(2*1024*1024+1)
+  with urlopen(base+name,timeout=60) as response:data=response.read(2*1024*1024+1)
   assert len(data)<=2*1024*1024 and hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==blob
   path=Path(tmp)/name;path.write_bytes(data);n=rf.Network(str(path));nets[name]=n;meta[name]=dict(url=base+name,git_blob=blob,sha256=hashlib.sha256(data).hexdigest(),points=len(n),start_Hz=float(n.f[0]),stop_Hz=float(n.f[-1]))
  lines=[nets[n] for n in FILES if n.startswith('MPI_line')];short=nets['MPI_short.s2p'];sw=nets['VNA_switch_term.s2p'];st=(sw.s21,sw.s12)

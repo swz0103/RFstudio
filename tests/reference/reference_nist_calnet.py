@@ -2,7 +2,9 @@
 Read only original published bytes; no simulated S matrices or derived DUTs.
 Archive SHA pinned to first successful publisher acquisition in CI49070158760.
 Reference characteristics only; not a raw calibration or accuracy qualification."""
-import hashlib,io,json,subprocess,tempfile,urllib.request,zipfile
+import hashlib,io,json,subprocess,tempfile,zipfile
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -10,7 +12,7 @@ ROOT=Path(__file__).resolve().parents[2]
 URL='https://data.nist.gov/od/ds/mds2-3404/V2.zip'
 NAMES=['Ref_'+s+'_g25_HF_0.s2p' for s in ['Cs','Rs','L1','S1','Rg','Og',*[f'L{i}' for i in range(2,10)]]]
 JS=r"""const fs=require('node:fs'),{parseTouchstone}=require('./build/packages/parsers/touchstone'),{networkSweep}=require('./build/packages/analysis/network-sweep');const path=process.argv[1];const n=parseTouchstone(path,fs.readFileSync(path,'utf8'));process.stdout.write(JSON.stringify({freq:Array.from(n.freqHz),z0:n.z0,s:Array.from(n.data),z:[...networkSweep(n,'z')],y:[...networkSweep(n,'y')]}));"""
-with urllib.request.urlopen(URL,timeout=90) as r:
+with urlopen(URL,timeout=90) as r:
  data=r.read(64*1024*1024+1)
  assert len(data)<=64*1024*1024
 assert hashlib.sha256(data).hexdigest()=='7bd942ca23ff2910a17414dd291c6a3288473661f35f62e91a753140d4ac11b7','NIST archive changed; review publisher version before updating pin'

@@ -4,7 +4,9 @@ Raw directional measurements, no switch untermination before conventional
 Thru repeat holdout is repeatability, not independent hardware.
 All known standards use exact common frequencies, never implicit interpolation.
 """
-import csv,hashlib,io,json,subprocess,tempfile,urllib.request,urllib.parse,zipfile
+import csv,hashlib,io,json,subprocess,tempfile,urllib.parse,zipfile
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
 from product import PAGE, original as original_file, panels
 from pathlib import Path
@@ -24,7 +26,7 @@ with tempfile.TemporaryDirectory() as tmp:
  nets={};repeats={};meta={}
  for name,sha in FILES.items():
   url=base+urllib.parse.quote(name)
-  with urllib.request.urlopen(url,timeout=60) as response:data=response.read(8*1024*1024+1)
+  with urlopen(url,timeout=60) as response:data=response.read(8*1024*1024+1)
   assert len(data)<=8*1024*1024 and hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==sha,name
   meta[name]=dict(url=url,git_blob=sha,sha256=hashlib.sha256(data).hexdigest())
   if name.endswith('.zip'):

@@ -3,7 +3,9 @@ Reference B @ inv(A) follows the published main.py. This proves conversion
 and repeat diagnostics, not calibration accuracy or traceable impedance.
 DOI: 10.1109/OJIM.2023.3315349
 """
-import csv,hashlib,io,json,subprocess,sys,tempfile,urllib.request,zipfile
+import csv,hashlib,io,json,subprocess,sys,tempfile,zipfile
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -25,7 +27,7 @@ def refused(config,folder):
     raise AssertionError("Invalid acquisition accepted")
 
 def run(name,pin,folder):
-    with urllib.request.urlopen(BASE+name+".zip",timeout=60) as response:
+    with urlopen(BASE+name+".zip",timeout=60) as response:
         raw=response.read(4*1024*1024+1)
     assert len(raw)<=4*1024*1024
     assert hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()==pin

@@ -1,6 +1,8 @@
 """Real measured network operands; cascaded fixture-DUT-fixture is derived,
 not a new physical measurement. Full browser path and independent scikit-rf."""
-import csv,io,hashlib,urllib.request,urllib.parse,tempfile,os,json
+import csv,io,hashlib,urllib.parse,tempfile,os,json
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
 from product import PAGE, Analysis, go
 from pathlib import Path
@@ -15,7 +17,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     tmp=Path(tmp);nets={};files={};ids={}
     for role,(name,sha) in FILES.items():
         url='https://raw.githubusercontent.com/scikit-rf/scikit-rf/'+REV+'/'+urllib.parse.quote(BASE+name)
-        with urllib.request.urlopen(url,timeout=60) as response:data=response.read(2*1024*1024+1)
+        with urlopen(url,timeout=60) as response:data=response.read(2*1024*1024+1)
         assert len(data)<=2*1024*1024 and b'CORRECTED.DATA' in data
         assert hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==sha
         files[role]=tmp/name;files[role].write_bytes(data);ids[role]=hashlib.sha256(data).hexdigest();nets[role]=rf.Network(str(files[role]))
@@ -56,7 +58,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     # Verify an actual independent measured pair of S1P standards as well.
     reflect={}
     for name,sha in [('P1-MSL_Open_50.s1p','d86553ec61b1a1e882026c888729963557ceddba'),('P2-MSL_Open_50.s1p','93c2cdb70c8c01ef5758554ad0ca2f5ff9a85fd8')]:
-        with urllib.request.urlopen('https://raw.githubusercontent.com/scikit-rf/scikit-rf/'+REV+'/'+urllib.parse.quote(BASE+name),timeout=60) as response:data=response.read(2*1024*1024+1)
+        with urlopen('https://raw.githubusercontent.com/scikit-rf/scikit-rf/'+REV+'/'+urllib.parse.quote(BASE+name),timeout=60) as response:data=response.read(2*1024*1024+1)
         assert hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==sha
         path=tmp/name;path.write_bytes(data);reflect[name]=rf.Network(str(path));files[name]=path;ids[name]=hashlib.sha256(data).hexdigest()
     page.locator('#file').set_input_files([str(files[k]) for k in reflect])

@@ -4,7 +4,9 @@ Numerical regression only: native library wrapper, reference labeling,
 file provenance, independent held-out measured operands, kit model fit.
 Do not promote library agreement or held-out frequencies to physical accuracy.
 """
-import hashlib,json,tempfile,urllib.request,urllib.parse,sys,subprocess
+import hashlib,json,tempfile,urllib.parse,sys,subprocess
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
 from product import PAGE, panels
 from pathlib import Path
@@ -23,7 +25,7 @@ with tempfile.TemporaryDirectory() as td:
     tmp=Path(td)
     def get(repo,rev,folder,name,blob):
         url=f"https://raw.githubusercontent.com/{repo}/{rev}/{folder}/"+urllib.parse.quote(name)
-        with urllib.request.urlopen(url,timeout=60) as response:
+        with urlopen(url,timeout=60) as response:
             raw=response.read(2*1024*1024+1)
         assert len(raw)<=2*1024*1024 and hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()==blob
         path=tmp/(name.replace("/","_"));path.write_bytes(raw)

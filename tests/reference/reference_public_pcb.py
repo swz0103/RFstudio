@@ -1,6 +1,8 @@
 """Pinned real PCB measurements. Test product CLI, independent scikit-rf and
 NumPy, then actual Chromium import/analysis/export. No fabricated acceptance."""
-import hashlib,json,tempfile,urllib.request,urllib.parse,subprocess,os,csv,io,time
+import hashlib,json,tempfile,urllib.parse,subprocess,os,csv,io,time
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
 from product import PAGE, panels
 from pathlib import Path
@@ -34,7 +36,7 @@ with tempfile.TemporaryDirectory() as tmp:
     tmp=Path(tmp);files={};nets={};hashes={};offsets={}
     for entry in manifest['files']:
         role=entry['role'];url='https://raw.githubusercontent.com/'+manifest['repository']+'/'+manifest['revision']+'/'+urllib.parse.quote(manifest['basePath']+entry['name'])
-        with urllib.request.urlopen(url,timeout=60) as response:data=response.read(2*1024*1024+1)
+        with urlopen(url,timeout=60) as response:data=response.read(2*1024*1024+1)
         assert len(data)<=2*1024*1024
         assert hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==entry['gitBlobSha1']
         assert b'CORRECTED.DATA' in data

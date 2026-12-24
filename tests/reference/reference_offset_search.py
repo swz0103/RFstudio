@@ -1,6 +1,8 @@
 """Independent reference for two newly acquired manufacturer-characterized
 verification standards. No claim these are raw measured calibration data."""
-import json,hashlib,urllib.request,urllib.parse,subprocess,tempfile,os
+import json,hashlib,urllib.parse,subprocess,tempfile,os
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
 from product import PAGE, panels
 from pathlib import Path
@@ -26,7 +28,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     tmp=Path(tmp);report={};files={};nets={}
     for kind,(name,sha) in FILES.items():
         url='https://raw.githubusercontent.com/ZiadHatab/srm-calibration/'+REV+'/Coaxial_40ghz_measurements/'+urllib.parse.quote(name)
-        with urllib.request.urlopen(url,timeout=60) as response:data=response.read(1024*1024)
+        with urlopen(url,timeout=60) as response:data=response.read(1024*1024)
         assert hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==sha
         path=tmp/name;path.write_bytes(data);files[kind]=path;n=rf.Network(str(path));nets[kind]=n;assert len(n)==163
         q=json.loads(subprocess.check_output(['node',str(ROOT/'tests/reference/reference_offset_search_cli.cjs')],cwd=ROOT,input=json.dumps({'path':str(path),'kind':kind}).encode()))

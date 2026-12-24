@@ -1,7 +1,9 @@
 """Original measured networks, independent FFT and gate comparison.
 Time gating is a mathematical transformation, not measured TDR or fixture qualification.
 All raw bytes are pinned by Git blob and report SHA256."""
-import hashlib,json,subprocess,tempfile,urllib.request
+import hashlib,json,subprocess,tempfile
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
 from product import PAGE, Analysis
 from pathlib import Path
@@ -23,7 +25,7 @@ def cx(rows):return np.array([complex(q['re'],q['im']) for q in rows])
 reports=[];issues=[]
 with tempfile.TemporaryDirectory() as tmp:
     for url,blob,classification in FILES:
-        with urllib.request.urlopen(url,timeout=60) as response:data=response.read(5*1024*1024+1)
+        with urlopen(url,timeout=60) as response:data=response.read(5*1024*1024+1)
         assert len(data)<=5*1024*1024 and hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==blob
         path=Path(tmp)/url.rsplit('/',1)[1];path.write_bytes(data);n=rf.Network(str(path))
         payload=json.loads(subprocess.check_output(['node','-e',JS,str(path)],cwd=ROOT));rows=payload['results'];assert len(rows)==4

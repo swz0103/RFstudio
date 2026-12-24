@@ -3,7 +3,9 @@ Half model validation is restricted: 100mm and 200mm have different connector
 counts relative to an actual cascade, so measured half mismatch is diagnostic,
 not an IEEE 370 verification or independent assembled FIX-DUT-FIX qualification.
 Higham Functions of Matrices (2008), DOI 10.1137/1.9780898717778.ch6."""
-import hashlib,json,subprocess,tempfile,urllib.request
+import hashlib,json,subprocess,tempfile
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
 from product import PAGE, go
 from pathlib import Path
@@ -19,7 +21,7 @@ with tempfile.TemporaryDirectory() as tmp:
     nets={};metadata={}
     for name,blob in FILES.items():
         url=f'https://raw.githubusercontent.com/scikit-rf/scikit-rf/{REV}/{BASE}{name}'
-        with urllib.request.urlopen(url,timeout=60) as response:data=response.read(3*1024*1024+1)
+        with urlopen(url,timeout=60) as response:data=response.read(3*1024*1024+1)
         assert len(data)<=3*1024*1024 and hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==blob
         path=Path(tmp)/name;path.write_bytes(data);nets[name]=rf.Network(str(path))
         metadata[name]=dict(url=url,git_blob=blob,sha256=hashlib.sha256(data).hexdigest(),classification='corrected VNA measurement 2018-02-19')

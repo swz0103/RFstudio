@@ -1,6 +1,8 @@
 """Guided navigation using the pinned published ZVA67 acquisitions.
 No RF accuracy assertion is made by this UI test."""
-import hashlib,os,sys,urllib.request,tempfile
+import hashlib,os,sys,tempfile
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 from product import PAGE, panels
@@ -13,7 +15,7 @@ thru,line,long,reflect,dut='line_0_0mm.s2p','line_2_5mm.s2p','line_10_0mm.s2p','
 with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     paths=[]
     for name in (thru,line,long,reflect,dut):
-        raw=urllib.request.urlopen(BASE+name,timeout=45).read(1024*1024+1)
+        raw=urlopen(BASE+name,timeout=45).read(1024*1024+1)
         assert hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()==FILES[name]
         p=Path(tmp)/name;p.write_bytes(raw);paths.append(str(p))
     browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM') or None)
