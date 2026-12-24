@@ -38,6 +38,18 @@ export function insetRows(host:BenchHost,p:Plot,curves:Curve[],number:Num):HTMLE
  },'b-link b-blue')));
  return out;
 }
+/** Lines at a fixed value of an axis. */
+export function lineRows(p:Plot,curves:Curve[],settings:Change,number:Num):HTMLElement[]{
+ const cfg=p.settings??defaults(),axes=[['left','Y'],['x','X'],...(curves.some(c=>c.axis==='right'&&!c.hidden)||cfg.references.some(r=>r.axis==='right')?[['right','右 Y'] as const]:[])] as const,many=cfg.references.length>1;
+ const out=cfg.references.map((r,n)=>row(many?`參考線 ${n+1}`:'參考線',choice(`參考線 ${n+1} 的軸`,axes,r.axis,axis=>settings(s=>{s.references[n]={axis,value:middle(p,curves,axis)}})),entry(`參考線 ${n+1} 的位置`,String(Number(r.value.toPrecision(7))),t=>{const v=number(t);if(v!==undefined)settings(s=>{s.references[n].value=v})},true),iconAct('close',`移除參考線 ${n+1}`,()=>settings(s=>{s.references.splice(n,1)}))));
+ if(curves.some(c=>!c.hidden))out.push(row(out.length?'':'參考線',act(out.length?'再加一條':'加一條參考線',()=>settings(s=>{const axis=curves.some(c=>!c.hidden&&c.axis!=='right')?'left':'right';s.references.push({axis,value:middle(p,curves,axis)})}),'b-link b-blue')));
+ return out;
+}
+/** A round value in the middle of an axis: a new line is always in sight. */
+function middle(p:Plot,curves:Curve[],axis:'x'|'left'|'right'):number{
+ const [a,b]=viewport(p,curves)[axis],log=(p.settings??defaults())[axis].scale==='log',v=(a+b)/2;if(log)return Number((10**v).toPrecision(2));
+ const step=10**Math.floor(Math.log10((b-a)/4));return Number((Math.round(v/step)*step).toPrecision(12));
+}
 /** Grid of a round chart. */
 export function roundRows(p:Plot,settings:Change,number:Num):HTMLElement[]{
  const cfg=p.settings??defaults(),radius=entry('半徑',cfg.rfRadius===undefined?'':String(cfg.rfRadius),t=>{if(!t.trim()){settings(s=>{delete s.rfRadius});return}const v=number(t);if(v!==undefined)settings(s=>{s.rfRadius=v})},true);radius.placeholder='自動';radius.title='圖的外圈代表多大的 |S|';

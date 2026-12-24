@@ -31,7 +31,7 @@ test('advanced modes roundtrip via V4 codecs and refuse inappropriate operations
  for(const pack of [packJsonProject,packBinary]){
   const a=await unpackProject(await pack([s],[p],view));
   assert.deepEqual(a.view,view);assert.deepEqual(a.plots,[p]);
-  const c=resolveCurves(a.plots[0],lookup);assert.equal(c[0].yLabel,'群延遲 (s)');near(c[0].points[0].y,1e-9);validateMarkers(p,c);
+  const c=resolveCurves(a.plots[0],lookup);assert.equal(c[0].yLabel,'群延遲 (ns)');near(c[0].points[0].y,1);validateMarkers(p,c);
   assert.throws(()=>validateMarkers({...p,markers:[{traceId:'t',index:2}]},c));
  }
  const old={...t};delete old.projectionVersion;

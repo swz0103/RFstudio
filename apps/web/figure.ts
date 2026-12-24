@@ -1,6 +1,8 @@
 import {legendColumn,shortNames,type Curve,type Plot} from '../../packages/chart/multi';
+import {axisGutter} from '../../packages/chart/gutter';
 import {viewport} from '../../packages/chart/viewport';
 import {transform} from '../../packages/chart/settings';
+import {appearancePreset} from '../../packages/model/appearance';
 import {defaults} from '../../packages/model/plot';
 import type {DisplaySize} from '../../packages/model/plot-geometry';
 
@@ -33,11 +35,13 @@ function crowding(p:Plot,curves:readonly Curve[],size:DisplaySize,box:(w:number,
    for(let i=1;i<=steps;i++){const a=from[0]+(x-from[0])*i/steps,d=from[1]+(y-from[1])*i/steps,row=d<lh?'top':d>h-t-b-lh?'bottom':null,side=a<lw?'left':a>w-l-r-lw?'right':null;if(row&&side)hit[`${row}-${side}`]++}
    last=[x,y];
   }}
+ // A line at a value is as much in the way as a curve.
+ const wide=w-l-r;for(const r of cfg.references){const at=transform(r.value,cfg[r.axis]),[lo,hi]=v[r.axis];if(r.axis==='x'){const x=(at-lo)/(hi-lo)*wide;const side=x>=0&&x<lw?'left':x>wide-lw&&x<=wide?'right':null;if(side){hit[`top-${side}`]++;hit[`bottom-${side}`]++}}else{const y=(hi-at)/(hi-lo)*(h-t-b),row=y>=0&&y<lh?'top':y>h-t-b-lh&&y<=h-t-b?'bottom':null;if(row){hit[`${row}-left`]++;hit[`${row}-right`]++}}}
  return hit;
 }
 /** The first corner whose legend box no curve passes through, or null when every corner is busy. */
 export function freeCorner(p:Plot,curves:Curve[],size:DisplaySize):Corner|null{
- const lw=legendColumn(curves,appearanceOf(p)?.fontSize??12)+22,lh=curves.length*20+22;let fits=true;
+ const cols=Math.max(1,Math.min(p.settings?.legendStyle?.columns||1,curves.length)),lw=cols*legendColumn(curves,appearanceOf(p)?.fontSize??12)+22,lh=Math.ceil(curves.length/cols)*20+22;let fits=true;
  const hit=crowding(p,curves,size,(w,h)=>{fits=lw<=w*.6&&lh<=h*.5;return [lw,lh]}),taken=new Set((p.insets??(p.inset?[p.inset]:[])).map(i=>i.position));
  return fits?(Object.keys(hit) as Corner[]).find(k=>!hit[k]&&!taken.has(k))??null:null;
 }
@@ -49,12 +53,13 @@ export function roomyCorner(p:Plot,curves:readonly Curve[],free:readonly Corner[
  * and the exported file both go through here, so they cannot differ. */
 export function arrange(p:Plot,drawn:readonly Curve[],box:DisplaySize):DisplaySize{
  const cfg=p.settings;if(!cfg?.tidy||p.aspectRatio!==undefined)return box;
- const size:DisplaySize={width:box.width,height:box.height,tight:true},curves=shortNames(drawn.filter(c=>!c.hidden)),font=appearanceOf(p)?.fontSize??12;
+ let size:DisplaySize={width:box.width,height:box.height,tight:true};const curves=shortNames(drawn.filter(c=>!c.hidden)),font=appearanceOf(p)?.fontSize??12;
+ if(curves.length&&p.kind==='xy')size={...size,sides:axisGutter(p,curves,size,cfg.appearance??appearancePreset('standard'))};
  if(!curves.length||cfg.legendPosition||cfg.legend==='none'&&!cfg.legendAuto)return size;
  if(p.kind!=='xy'){const own=Math.min(175,legendColumn(curves,font));return cfg.legend==='bottom'&&!cfg.legendAuto?size:{...size,beside:!cfg.legendAuto&&cfg.legend.endsWith('right')?-own:own,...(cfg.legendAuto?{corner:'top-left' as const}:{})}}
  if(!cfg.legendAuto||cfg.appearance?.open)return size;
  const corner=freeCorner(p,curves,size);
- return corner?{...size,corner}:{...size,above:Math.ceil(curves.length/Math.max(1,Math.floor((size.width-90)/legendColumn(curves,font))))};
+ return corner?{...size,corner}:{...size,above:Math.ceil(curves.length/Math.max(1,Math.min(cfg.legendStyle?.columns||Infinity,Math.floor((size.width-90)/legendColumn(curves,font)))))};
 }
 const ENGLISH:readonly (readonly [RegExp,string])[]=[[/^頻率/,'Frequency'],[/^(幅度|振幅)/,'Magnitude'],[/^相位/,'Phase'],[/^展開相位/,'Unwrapped phase'],[/^群延遲/,'Group delay'],[/^實部/,'Real part'],[/^虛部/,'Imaginary part'],[/^時間/,'Time'],[/^阻抗/,'Impedance'],[/^距離/,'Distance']];
 export const english=(t:string)=>{for(const [r,e] of ENGLISH)if(r.test(t))return t.replace(r,e);return t};

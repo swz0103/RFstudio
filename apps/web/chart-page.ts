@@ -9,7 +9,7 @@ import {act,el,entry,iconAct,press,refill} from './dom';
 import {FileList,newPlot,parameterGrid} from './files';
 import type {BenchHost} from './host';
 import {attachNotes,signs} from './notes';
-import {PropsPanel} from './props';
+import {PropsPanel,type Tab} from './props';
 import {attachReadout} from './readout';
 import {arrange,pageSize} from './figure';
 import type {FigureOutput} from './output';
@@ -47,9 +47,9 @@ export class ChartPage {
  private get paper(){const p=this.current();return !!p&&p.traces.length>0&&p.aspectRatio===undefined&&this.open.has('style')}
  get display():DisplaySize|undefined{const p=this.current(),box=this.area;if(!p||!box)return box;return arrange(p,this.host.curves(p),this.paper?pageSize(p,this.out.page):box)}
  private sides(){for(const [s,n] of [['data',this.left],['style',this.right]] as const){n.hidden=!this.open.has(s)||s==='style'&&!this.current();this.bar[s].setAttribute('aria-pressed',String(this.open.has(s)))}}
- toggle(side:Side,on=!this.open.has(side)){if(this.open.has(side)===on)return;if(on)this.open.add(side);else this.open.delete(side);this.sides();this.panels();if(side==='style')this.draw();try{localStorage.setItem(KEEP,JSON.stringify([...this.open]))}catch{/* preference only */}}
+ toggle(side:Side,on=!this.open.has(side)){if(this.open.has(side)===on)return;if(on)this.open.add(side);else this.open.delete(side);this.sides();this.panels();if(side==='style')this.draw();this.blank();try{localStorage.setItem(KEEP,JSON.stringify([...this.open]))}catch{/* preference only */}}
  /** Open the style drawer at one of its tabs. False when there is no chart to style. */
- style(tab:'look'|'marks'|'file'):boolean{if(!this.current())return false;this.toggle('style',true);this.props.open(tab);return true}
+ style(tab:Tab,label?:string):boolean{if(!this.current())return false;this.toggle('style',true);this.props.open(tab,label);return true}
  private tool(mode:'scroll'|'box'){this.boxing=mode==='box';this.draw();this.update()}
  private fit(){const p=this.current();if(!p)return;const s=structuredClone(p.settings??defaults());for(const k of ['x','left','right'] as const)s[k]={scale:s[k].scale};delete s.rfRadius;this.host.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:s}})}
  add(kind:Plot['kind']='xy'){const p=newPlot(this.host,kind);if(this.host.dispatch({type:'add',plot:p},p.id))this.toggle('data',true)}
@@ -86,11 +86,12 @@ export class ChartPage {
   for(const p of plots){const t=act('',()=>this.host.openPlot(p.id),'b-tile','打開 '+p.title),d=el('div','b-tile-chart'),curves=this.host.curves(p);d.innerHTML=renderPlot({...p,id:p.id+'-tile'},curves,false,arrange(p,curves,size));t.append(el('span','b-tile-name',p.title),d);grid.append(t)}
   f.append(grid);return f;
  }
+ private blank(){this.stage.querySelector('.b-empty')?.remove();const empty=this.empty();if(empty)this.stage.append(empty)}
  private empty():HTMLElement|null{
   const host=this.host,p=this.current();if(p?.traces.length||!p&&host.plots().length)return null;
   const has=host.sources().length>0;
-  return el('div','b-empty',el('h2','',has?'選一個參數來畫':'把量測檔拖到這裡'),el('p','',has?'左邊的檔案打開後，點 S21 或任何一欄':'S1P 到 S16P、CSV、TXT、XLSX'),
-   el('div','b-actions',has?act('打開資料',()=>this.toggle('data',true),'b-primary'):act('匯入量測檔',()=>press('file'),'b-primary'),has?null:act('示範資料',()=>void this.host.project.demo())));
+  return el('div','b-empty',el('h2','',has?'選一個參數來畫':'把量測檔拖到這裡'),el('p','',has?this.open.has('data')?'點左邊檔案下面的 S21 或任何一欄':'打開資料，再點 S21 或任何一欄':'S1P 到 S16P、CSV、TXT、XLSX'),
+   el('div','b-actions',has?this.open.has('data')?null:act('打開資料',()=>this.toggle('data',true),'b-primary'):act('匯入量測檔',()=>press('file'),'b-primary'),has?null:act('示範資料',()=>void this.host.project.demo())));
  }
  panels(){
   if(this.open.has('data'))this.files.render();if(this.open.has('style'))this.props.render();
@@ -105,7 +106,7 @@ export class ChartPage {
   const h=host.history();this.bar.undo.disabled=!h.past;this.bar.redo.disabled=!h.future;
   const p=this.current();this.bar.box.hidden=p?.kind!=='xy'||!p.traces.length;this.bar.fit.hidden=!p?.traces.length;
   this.bar.box.setAttribute('aria-pressed',String(this.boxing));
-  this.stage.querySelector('.b-empty')?.remove();const empty=this.empty();if(empty)this.stage.append(empty);
+  this.blank();
   this.sides();this.panels();
  }
  private tab(text:string,on:boolean,run:()=>void){const b=act(text,run,'b-tab');b.setAttribute('aria-pressed',String(on));b.title=text;return b}

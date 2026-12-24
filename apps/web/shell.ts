@@ -11,6 +11,7 @@ import {loadBudget} from './rf/budget';
 import {CURVE_OPS,type CurveOp} from '../../packages/app/curve-tool';
 import {startCurve} from './data/curve-tool';
 import {openSearch,type Command} from './search';
+import type {Tab} from './props';
 import {ANALYSES,ToolsPage} from './tools-page';
 import {plotFile} from './files';
 
@@ -30,7 +31,7 @@ export function initBench(host:BenchHost):Bench{
  const root=el('div','bench');root.id='bench';
  let page:Page='desk',queued=false;
  const log:{depth:number;text:string;at:string}[]=[];
- const chart=new ChartPage(host,new FigureOutput(host)),data=new DataPage(host,()=>go('chart'),id=>curve(undefined,id)),tools=new ToolsPage(host,{chart:()=>go('chart'),calibrate(family){go('cal');cal.open('setup',family)}}),cal=new CalPage(host,()=>go('chart')),desk=new DeskPage(host,go);
+ const chart=new ChartPage(host,new FigureOutput(host)),data=new DataPage(host,()=>go('chart'),id=>curve(undefined,id)),tools=new ToolsPage(host,{chart:()=>go('chart')}),cal=new CalPage(host,()=>go('chart')),desk=new DeskPage(host,go);
  const diagram=new DiagramPage(host,{chart(id){host.openPlot(id);go('chart')},budget(r){loadBudget(chainRows(r.chain));go('analysis');tools.open('串接預算')}});
  const sheet=el('main','b-sheet',chart.root,data.root,cal.root,tools.root,diagram.root);
  const logo=el('img','b-logo');logo.alt='RF Studio';logo.src=byId<HTMLImageElement>('logo').src;
@@ -62,13 +63,14 @@ export function initBench(host:BenchHost):Bench{
    {name:'儲存',where:'專案',words:'save ctrl s',run:()=>void host.project.write()},{name:'另存新檔',where:'專案',run:()=>void host.project.write(true)},{name:'開啟專案',where:'專案',words:'open',run:()=>void host.project.open()},
    {name:'匯入量測檔',where:'資料',words:'import s2p csv',run:()=>press('file')},{name:'新增直角座標圖',where:'圖表',words:'新圖表 plot',run:()=>{go('chart');chart.add('xy')}},{name:'新增史密斯圖',where:'圖表',words:'smith 阻抗',run:()=>{go('chart');chart.add('smith')}},{name:'新增極座標圖',where:'圖表',words:'polar',run:()=>{go('chart');chart.add('polar')}},
    ...PAGES.map(([p,t])=>({name:t,where:'頁面',run:toPage(p)})),
-   ...([['SOLT','solt','短路 開路 匹配 直通 二埠'],['四埠 SOLT','sol4','四埠 S4P'],['單線 TRL','trl','直通 反射 傳輸線'],['多線 TRL','mtrl','multiline 傳輸線'],['SOL','sol','單埠 一埠'],['扣除治具','deembed','去嵌入 fixture deembed 夾具'],['2×Thru 對半分','split','2xthru 直通板 去嵌入']] as const).map(([name,key,words])=>({name,where:'校正板',words,run:()=>{go('cal');cal.open('setup',key)}})),
+   ...([['SOLT','solt','短路 開路 匹配 直通 二埠'],['四埠 SOLT','sol4','四埠 S4P'],['單線 TRL','trl','直通 反射 傳輸線'],['多線 TRL','mtrl','multiline 傳輸線'],['SOL','sol','單埠 一埠'],['去嵌入','deembed','扣除治具 fixture deembed 夾具 左右治具'],['去嵌入：用直通板','split','2xthru 2×thru 對半分 扣除治具 夾具']] as const).map(([name,key,words])=>({name,where:'校正板',words,run:()=>{go('cal');cal.open('setup',key)}})),
    {name:'TRL 線長設計',where:'校正板',words:'線長 design',run:()=>{go('cal');cal.open('design')}},{name:'校正件參數萃取',where:'校正板',words:'cal kit C0 L0 延遲',run:()=>{go('cal');cal.open('extract')}},
    ...ANALYSES.map(t=>({name:t.name,where:'分析',words:t.words,run:()=>{go('analysis');tools.open(t)}})),
    {name:'複製圖片',where:page==='diagram'?'方塊圖':'圖表',words:'copy',run:()=>void(page==='diagram'?diagram.copyPicture():chart.copy())},{name:'輸出',where:'圖表',words:'png svg pdf csv 列印 export',run:write},
-   {name:'示範資料',where:'資料',words:'demo',run:()=>void host.project.demo()},{name:'還原瀏覽器裡的存檔',where:'專案',words:'繼續上次 restore',run:()=>void host.project.restore()},{name:'遷移舊工作區',where:'專案',run:()=>press('legacy')},{name:'從檔案載入專案',where:'專案',run:()=>press('project')}];
-  const setting=(name:string,tab:'look'|'marks'|'file',words:string):Command=>({name,where:'圖表設定',words,run:()=>{go('chart');if(!chart.style(tab))host.report('請先打開一張圖')}});
-  return [...list,...CURVE_OPS.map(([op,name])=>({name,where:'曲線運算',words:'資料運算 curve',run:()=>curve(op)})),setting('標記','marks','marker 最高 最低 目標值 差值'),setting('局部放大','look','inset zoom'),setting('對數座標','look','log 刻度 軸'),setting('我的樣式','look','style 樣式庫'),setting('多圖合成一張','file','組圖 figure panel 排版')];
+   {name:'示範資料',where:'資料',words:'demo',run:()=>void host.project.demo()},{name:'存一份在瀏覽器',where:'專案',words:'備份 keep',run:()=>void host.project.keep()},{name:'還原瀏覽器裡的那份',where:'專案',words:'存檔 繼續上次 restore',run:()=>void host.project.restore()},{name:'還原更早的一份',where:'專案',words:'備份 復原 recover',run:()=>void host.project.recover()},{name:'遷移舊工作區',where:'專案',run:()=>press('legacy')},{name:'從檔案載入專案',where:'專案',run:()=>press('project')}];
+  const setting=(name:string,tab:Tab,words:string,label?:string):Command=>({name,where:'圖表設定',words,run:()=>{go('chart');if(!chart.style(tab,label))host.report('請先打開一張圖')}});
+  return [...list,...CURVE_OPS.map(([op,name])=>({name,where:'曲線運算',words:'資料運算 curve',run:()=>curve(op)})),setting('標記','marks','marker 最高 最低 目標值 差值'),setting('局部放大','look','inset zoom'),setting('對數座標','look','log 刻度 軸','X 軸下限'),setting('軸名稱與範圍','look','座標軸 標題 單位 上限 下限 刻度','X 軸名稱'),setting('參考線','look','水平線 垂直線 限制線 reference line','參考線 1 的位置'),setting('圖例','look','legend 外框 底色 欄數 位置','圖例'),setting('字體與字級','look','font 文字 大小 名稱','字體'),setting('配色','look','顏色 黑白 color','配色'),
+   setting('群延遲','curves','格式 group delay ns','格式'),setting('相位','curves','格式 展開相位 phase unwrap','格式'),setting('幅度、實部與虛部','curves','格式 dB magnitude real imaginary','格式'),setting('資料點符號','curves','symbol marker 圓 方 三角 空心','資料點'),setting('誤差棒','curves','error bar 誤差帶','誤差'),setting('線型與線寬','curves','虛線 點線 顏色 粗細','線型'),setting('左右 Y 軸','curves','雙 Y 軸 右軸 第二軸','Y 軸'),setting('我的樣式','look','style 樣式庫'),setting('多圖合成一張','file','組圖 figure panel 排版')];
  }
  function search(){if(!document.querySelector('dialog[open]'))openSearch(host,commands(),id=>{go('data');data.open(id)})}
  function fileMenu(on:boolean){
@@ -99,9 +101,11 @@ export function initBench(host:BenchHost):Bench{
   changed(){if(queued)return;queued=true;queueMicrotask(()=>{queued=false;paint()})},
   imported(ids){
    const files=host.sources().filter(s=>ids.includes(s.id));if(!files.length||page==='cal'||page==='analysis'||page==='diagram')return;
-   if(files.some(s=>!host.parsed(s.id)?.net)){go('data');data.open(files.find(s=>!host.parsed(s.id)?.net)!.id);return}
+   const measured=files.filter(s=>host.parsed(s.id)?.net),table=files.find(s=>!measured.includes(s));
+   // Columns have to be looked at first; next to a measurement they wait in the list.
+   if(table&&(!measured.length||host.plots().length)){go('data');data.open(table.id);return}
    // The first files are drawn at once; later ones wait for the user to choose.
-   if(!host.plots().length)plotFile(host,files.at(-1)!);
+   if(!host.plots().length)plotFile(host,measured.at(-1)!);
    if(page!=='data')go('chart');if(innerWidth>900&&(files.length>1||host.plots().length>1))chart.toggle('data',true);
   },
   remembered:()=>void desk.refresh(),draw(){chart.draw();paint()},go,

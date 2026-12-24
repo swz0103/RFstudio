@@ -2,6 +2,7 @@ import {defaults,validateSettings,type Plot,type Axis} from '../model/plot';
 import {EXTRA_KEYS,FILL_ZERO} from '../model/trace-extra';
 import {movePlot} from '../model/plot-view';
 import {appendMarker,markerNumbers,type Marker} from '../model/marker';
+import {axisForNewTrace,changeQuantity} from '../model/rf-axis-policy';
 import {validateProjectionVersion,type ProjectionVersion} from '../model/projection-version';
 
 type Trace=Plot['traces'][number];
@@ -106,14 +107,16 @@ export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Pl
    if(t.derivation)throw Error('運算得到的曲線不能改資料');
    if(t.mode.startsWith('table:')!==command.mode.startsWith('table:'))throw Error('資料格式與檔案不符');
    if(!command.mode.startsWith('table:'))t.projectionVersion=validateProjectionVersion(2,command.mode);
-   t.param=command.param;t.mode=command.mode;delete p.xLink;return plots;
+   t.param=command.param;if(p.kind==='xy'&&command.mode!==t.mode)changeQuantity(p,t,command.mode);else t.mode=command.mode;delete p.xLink;return plots;
   }
   case 'trace-transfer':{
    const from=plots[locate(command.plotId)],to=plots[locate(command.targetId)];
    if(from===to||from.kind!==to.kind||typeof command.move!=='boolean')throw Error('請選擇另一張相同類型圖表');
    const i=findTrace(from,command.traceId),trace=structuredClone(from.traces[i]),oldId=trace.id;
    let id=oldId,n=1;while(to.traces.some(t=>t.id===id))id=oldId+'-copy-'+n++;
-   trace.id=id;if(trace.fill&&trace.fill.to!==FILL_ZERO)delete trace.fill;to.traces.push(trace);delete to.xLink;
+   trace.id=id;if(trace.fill&&trace.fill.to!==FILL_ZERO)delete trace.fill;
+   if(to.kind==='xy'){if(axisForNewTrace(to.traces,trace.mode,trace.axis)==='right')trace.axis='right';else delete trace.axis}
+   to.traces.push(trace);delete to.xLink;
    for(const m of from.markers.filter(m=>m.traceId===oldId))appendMarker(to.markers,id,m.index);
    if(command.move){const labels=markerNumbers(from.markers);from.markers.forEach((m,k)=>{if(m.number===undefined)m.number=labels[k]});from.traces.splice(i,1);pruneInsetTrace(from,oldId);from.markers=from.markers.filter(m=>m.traceId!==oldId);delete from.xLink;}
    return plots;

@@ -16,6 +16,7 @@ export class GainTool extends NetworkTool{
  private ends:Ends='both';private own={source:{re:'50',im:'0'},load:{re:'50',im:'0'}};
  constructor(host:BenchHost,chart:()=>void,private readonly design:(load:MatchLoad)=>void){super(host,chart)}
  private readonly why=(f:NetFile)=>f.net.ports===2?undefined:'需要二埠檔';
+ protected get draws(){return true}
  protected render(){
   const f=this.file(this.why);if(!f){refill(this.form,...(this.files().length?[this.fileRow(this.why,f)]:[]));this.empty('先匯入放大器的 S2P 檔','最大增益和需要的匹配阻抗會自動算出來');return}
   let rows:{hz:number;g:{matched:number;mag:number|null;msg:number|null}|undefined}[];try{rows=this.once(f.source.id,()=>Array.from(networkSweep(f.net,'gain'),r=>({hz:r.frequencyHz,g:r.status==='ok'?r.gain:undefined})))}catch(e){this.refuse('算不出增益',plain(e,'請換一個檔案'),this.fileRow(this.why,f));return}

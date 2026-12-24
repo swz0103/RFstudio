@@ -39,7 +39,7 @@ const book = (rows, lie) => zip([['[Content_Types].xml', `<Types xmlns="${S}/pac
 
   const head = line(1, 'x', 'y') + line(2, 1, 2);
   for (const [name, data] of [['gap.xlsx', book(head + line(3, 2, 3) + line(5, 4, 4) + line(6, 5, 3))], ['gap.csv', 'x,y\n1,2\n2,3\n\n4,4\n5,3\n']]) {
-    await fresh(); await send('#file', file(name, data), '已解析'); await nav('圖表'); await button('打開資料').click(); await button('y', p.locator('.b-chart .b-params')).click(); await p.locator('#plots .b-canvas > svg').waitFor(); assert.deepEqual(await pieces(), [2], name + ': the empty row stays a gap');
+    await fresh(); await send('#file', file(name, data), '已解析'); await nav('圖表'); if (await button('打開資料').isVisible()) await button('打開資料').click(); await button('y', p.locator('.b-chart .b-params')).click(); await p.locator('#plots .b-canvas > svg').waitFor(); assert.deepEqual(await pieces(), [2], name + ': the empty row stays a gap');
   }
   const kept = await names(); assert.equal(kept.length, 1);
   await send('#file', file('crc.xlsx', book(head, true)), 'CRC'); await send('#file', file('twice.xlsx', book(head.replace('</row><row r="2">', '</row><row r="2"><c r="A2"><v>9</v></c>'))), '重複儲存格'); await send('#file', file('bad.csv', 'x,y\n1,0x2'), '非數字'); assert.deepEqual(await names(), kept, 'nothing of a refused file remains');

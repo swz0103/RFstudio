@@ -11,8 +11,8 @@ import run_regression as runner
 
 class RunnerTests(unittest.TestCase):
     def test_inventory(self):
-        self.assertEqual([len(runner.plan(g)) for g in ('pages', 'files')], [8, 3])
-        self.assertEqual(len(set(runner.plan('all'))), 11)
+        self.assertEqual([len(runner.plan(g)) for g in ('pages', 'files')], [9, 3])
+        self.assertEqual(len(set(runner.plan('all'))), 12)
         # Every suite in the folder is registered, and every registered suite exists.
         helpers = {'product.cjs'}
         self.assertEqual({p.name for p in runner.HERE.glob('*.cjs')} - helpers, {name for name, _ in runner.plan('all')})

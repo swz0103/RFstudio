@@ -18,24 +18,23 @@ import {TimeTool} from './rf/time';
 import {LimitsTool} from './rf/limits';
 import {LineTool} from './rf/line';
 import {NoiseTool} from './rf/noise';
-/** Where a tool can lead: its result as a chart, another tool, or a method of the calibration page. */
-export interface Ways{chart():void;tool(name:string):void;calibrate(family:string):void}
-export interface Analysis{readonly name:string;readonly words:string;readonly icon:string;readonly make?:(host:BenchHost,go:Ways)=>RfTool;/** Lives on the calibration page. */readonly link?:string}
+/** Where a tool can lead: its result as a chart or another tool. */
+export interface Ways{chart():void;tool(name:string):void}
+export interface Analysis{readonly name:string;readonly words:string;readonly icon:string;readonly make:(host:BenchHost,go:Ways)=>RfTool}
 export const ANALYSES:readonly Analysis[]=[
  {name:'曲線運算',words:'平滑 微分 積分 基線 重採樣 頻譜 FFT 峰值 帶寬 延遲 相減 誤差 比較 smooth peak bandwidth',make:(h,go)=>new CurveTool(h,go.chart),icon:'M3 3v18h18M6 15c3-11 5-11 7-5s4 4 7-5M7 19h4M16 17v4M14 19h4'},
  {name:'曲線擬合',words:'fit 回歸 公式 高斯 指數 直線 斜率 regression',make:(h,go)=>new FitTool(h,go.chart),icon:'M3 3v18h18M6 17l1 0M9 12.500l1 0M12.500 11l1 0M16 6.500l1 0M5 18.500C10 15 14 11 20 4'},
- {name:'規格判定',words:'limit spec 合格 不合格 限制線 報告',make:h=>new LimitsTool(h),icon:'M3 4h18M3 4v16h18M3 13c4 0 5 5 8 5s4-9 10-9M14 5l2 2 4-4'},
- {name:'濾波器指標',words:'filter 帶寬 漣波 插入損耗 帶外抑制 bandwidth',make:h=>new FilterTool(h),icon:'M3 3v18h18M4 19c4 0 3-12 6-12h4c3 0 2 12 6 12'},
- {name:'元件模型',words:'電感 電容 Q 自振 SRF inductor capacitor',make:h=>new ComponentTool(h),icon:'M1 12h3a2.500 2.500 0 0 1 5 0a2.500 2.500 0 0 1 5 0a2.500 2.500 0 0 1 5 0h4M4 12v7h5M14 19h5v-7M10 16.500v5M13 16.500v5'},
+ {name:'規格判定',words:'limit spec 合格 不合格 限制線 報告',make:(h,go)=>new LimitsTool(h,go.chart),icon:'M3 4h18M3 4v16h18M3 13c4 0 5 5 8 5s4-9 10-9M14 5l2 2 4-4'},
+ {name:'濾波器指標',words:'filter 帶寬 漣波 插入損耗 帶外抑制 bandwidth',make:(h,go)=>new FilterTool(h,go.chart),icon:'M3 3v18h18M4 19c4 0 3-12 6-12h4c3 0 2 12 6 12'},
+ {name:'元件模型',words:'電感 電容 Q 自振 SRF inductor capacitor',make:(h,go)=>new ComponentTool(h,go.chart),icon:'M1 12h3a2.500 2.500 0 0 1 5 0a2.500 2.500 0 0 1 5 0a2.500 2.500 0 0 1 5 0h4M4 12v7h5M14 19h5v-7M10 16.500v5M13 16.500v5'},
  {name:'雜訊圓',words:'noise figure NF 低雜訊放大器 LNA 增益圓',make:h=>new NoiseTool(h),icon:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M6 12a4.500 4.500 0 1 0 9 0a4.500 4.500 0 1 0-9 0M9 12a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0'},
  {name:'串接預算',words:'budget cascade 接收機 IIP3 OIP3 雜訊指數 friis',make:h=>new BudgetTool(h),icon:'M1 8h4M5 4v8l6-4zM11 8h3M14 5h6v6h-6zM20 8h3M4 20v-3M10 20v-5M16 20v-2M22 20v-4'},
- {name:'線路尺寸',words:'microstrip 微帶線 帶線 CPW 共面波導 50 歐姆 線寬 calculator',make:h=>new LineTool(h),icon:'M2 11h20v7H2zM8 8h8v3H8zM2 20.500h20M8 5h8M8 3.500v3M16 3.500v3'},
+ {name:'線路尺寸',words:'microstrip 微帶線 帶線 CPW 共面波導 50 歐姆 線寬 calculator',make:(h,go)=>new LineTool(h,go.chart),icon:'M2 11h20v7H2zM8 8h8v3H8zM2 20.500h20M8 5h8M8 3.500v3M16 3.500v3'},
  {name:'穩定度',words:'K μ stability 二埠 振盪 穩定圓',make:(h,go)=>new StabilityTool(h,go.chart),icon:'M4 14a8 8 0 1 0 16 0a8 8 0 1 0-16 0M15 5a4 4 0 1 0 6 3'},
  {name:'增益與匹配',words:'gain GT MAG MSG 共軛匹配 match',make:(h,go)=>new GainTool(h,go.chart,q=>{matchLoad(q);go.tool('匹配電路')}),icon:'M3 3v18h18M4 9c6 0 11 3 15 8'},
  {name:'匹配電路',words:'阻抗匹配 L 型 電感 電容 matching network',make:(h,go)=>new MatchTool(h,go.chart),icon:'M2 7h5M7 7a2 2 0 0 1 4 0a2 2 0 0 1 4 0M15 7h7M18 7v4M14.500 11h7M14.500 14h7M18 14v4M15.500 18h5'},
  {name:'時域',words:'TDR gating 時間 閘 沿線阻抗 步階',make:(h,go)=>new TimeTool(h,go.chart),icon:'M2 13h6l2-6 3 12 2-6h7'},
  {name:'串接',words:'cascade 級聯 相接',make:(h,go)=>new CascadeTool(h,go.chart),icon:'M2 9h5v6H2zM9.500 9h5v6h-5zM17 9h5v6h-5zM7 12h2.500M14.500 12H17'},
- {name:'去嵌入',words:'2xThru fixture deembed 夾具 扣除治具',link:'split',icon:'M3 7h5v10H3zM16 7h5v10h-5zM10 12h4M8 12h1M15 12h1'},
  {name:'兩檔比較',words:'verify 驗證 差異 誤差 對照',make:(h,go)=>new CompareTool(h,go.chart),icon:'M3 6h8M3 12h8M3 18h8M14 6l3 3 4-5M14 15l6 5M20 15l-6 5'},
  {name:'傳輸線',words:'特性阻抗 損耗 介電 RLGC line',make:(h,go)=>new LineExtractTool(h,go.chart),icon:'M2 14h20v5H2zM8 11h8v3H8z'},
  {name:'參考阻抗',words:'renormalize 阻抗 更換 Z0',make:(h,go)=>new RenormalizeTool(h,go.chart),icon:'M4 8h15l-4-4M20 16H5l4 4'},
@@ -54,10 +53,9 @@ export class ToolsPage {
  /** An analysis by name, the list of all of them (null), or the one shown last. */
  open(which?:Analysis|string|null){
   if(which!==undefined)this.analysis=which===null?undefined:typeof which==='string'?ANALYSES.find(t=>t.name===which):which;
-  const t=this.analysis;if(t?.link){this.analysis=undefined;this.show('home');this.go.calibrate(t.link);return}
-  this.show(t?'own':'home');if(!t?.make)return;
+  const t=this.analysis;this.show(t?'own':'home');if(!t)return;
   refill(this.head,act('全部分析',()=>this.open(null),'b-tab'),el('h2','',t.name));
-  let v=this.made.get(t);if(!v)this.made.set(t,v=t.make(this.host,{...this.go,tool:n=>this.open(n)}));refill(this.own,v.root);v.open();
+  let v=this.made.get(t);if(!v){this.made.set(t,v=t.make(this.host,{...this.go,tool:n=>this.open(n)}));v.label=t.name}refill(this.own,v.root);v.open();
  }
  private show(area:'home'|'own'){this.home.hidden=area!=='home';this.own.hidden=area!=='own';this.head.hidden=area==='home'}
  /** Files came or went while a tool is on screen. */

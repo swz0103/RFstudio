@@ -3,7 +3,9 @@
 export type ProjectionVersion=2;
 export const rfModes=['db','mag','phase','re','im','phase-unwrapped','group-delay','stability-k','stability-delta','stability-mu','stability-mu-prime','gain-matched','gain-mag','gain-msg'] as const;
 export type RfMode=typeof rfModes[number];
-export const rfModeLabels:Record<RfMode,string>={db:'幅度 (dB)',mag:'幅度',phase:'相位 (°)',re:'實部',im:'虛部','phase-unwrapped':'展開相位 (°)','group-delay':'群延遲 (s)','stability-k':'K','stability-delta':'|Δ|','stability-mu':'μ','stability-mu-prime':'μ′','gain-matched':'Matched GT (dB)','gain-mag':'MAG (dB)','gain-msg':'MSG ratio (dB)'};
+export const rfModeLabels:Record<RfMode,string>={db:'幅度 (dB)',mag:'幅度',phase:'相位 (°)',re:'實部',im:'虛部','phase-unwrapped':'展開相位 (°)','group-delay':'群延遲 (ns)','stability-k':'K','stability-delta':'|Δ|','stability-mu':'μ','stability-mu-prime':'μ′','gain-matched':'Matched GT (dB)','gain-mag':'MAG (dB)','gain-msg':'MSG ratio (dB)'};
+/** The calculation gives seconds; charts and their files are in nanoseconds. */
+export const rfModeScale=(mode:string)=>mode==='group-delay'?1e9:1;
 export function isAdvancedPhaseMode(mode:string){return mode==='phase-unwrapped'||mode==='group-delay';}
 export const stabilityModes=['stability-k','stability-delta','stability-mu','stability-mu-prime'] as const;
 export type StabilityMode=typeof stabilityModes[number];
