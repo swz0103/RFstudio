@@ -6,8 +6,17 @@ on:
     paths-ignore:
       - 'README.md'
       - 'docs/**'
+  # The same comparisons run before a merge; packaging and deployment only on main.
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
 permissions:
   contents: read
+concurrency:
+  group: s0-${{ github.event_name }}-${{ github.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   core:
     runs-on: ubuntu-24.04
@@ -59,25 +68,6 @@ jobs:
       - name: Same-runner per-feature performance comparison against parent
         run: |
           BASE=$(git rev-parse HEAD^)
-          # The harness-fix commit is part of the same feature slice; compare
-          # the first rollout against its pre-feature revision.
-          if [ "$BASE" = 132aa246d0dbf3ce70051c2b0d0ac77aa172005d ] || [ "$BASE" = 1fe6d5b01bd2a30bd527d9abb636b135634d113a ]; then BASE=bd8d906d6e24bc2fc0b92f3077b218aee6fff958; fi
-          # Offset search v2 intermediate commit failed strict TS; compare the
-          # complete corrected feature slice with the last verified v1 build.
-          if [ "$BASE" = 1b3e171e298a4f5b55b30cc7d29fdd7c9a854eb0 ] || [ "$BASE" = cbaac19c48474c2f993fd99cb1a07f90f3be33f1 ]; then BASE=68d9fcba49a6ade4ecb016d622f7ef55da9074e0; fi
-          # SOLT independent verification UI briefly preceded its export implementation.
-          # Compare the complete slice against its last buildable pre-feature parent.
-          if [ "$BASE" = 5722ca355eb79446f7e6122091b483a4fa636877 ]; then BASE=4954b9393b8a5ab0fcba2b29989fb6cbfbfcb4eb; fi
-          # Compare the complete Cal Kit validation slice, including its TS fix.
-          if [ "$BASE" = c0ce6f117a3b81ffe967d210da7702c176e33add ]; then BASE=459127f6af8ea40719437283a7b0b1b53bb3d98b; fi
-          # Visio layer summary intermediate revision had an unused import; compare the fixed slice against the previous buildable commit.
-          if [ "$BASE" = 351466483f14895d8cf12170be00e0877bf4c220 ]; then BASE=60ff961cf8ac3f0b6de93bbbf7003e413201744c; fi
-          # Cal Kit CSV intermediate revision has a verified strict TS type error.
-          # Compare the entire repaired slice against its last buildable parent.
-          if [ "$BASE" = ed184c4eb08a2373f93c97a40b03075392dee816 ] || [ "$BASE" = 3ac19415f138875e2aa9ee133cde2a74b5da6867 ]; then BASE=6bb03efa96e9dfc4c488e22a7c8bfdbc30d19b5e; fi
-          # main took over from refactor/scientific-plotting in one merge; its previous commit is the
-          # Alpha 0.30 import. Compare that merge against the last revision of the former trunk.
-          if [ "$BASE" = 008b10d173a5c4f822aac70b0db510dc347c0fa2 ]; then BASE=f3c23dcc60ccb68bd413820903a2c98cfcc6bebe; fi
           git worktree add --detach "$RUNNER_TEMP/rfstudio-perf-parent" "$BASE"
           (cd "$RUNNER_TEMP/rfstudio-perf-parent" && npm ci && npm run build)
           RF_PERF_BASELINE_SHA="$BASE" RF_PERF_BASELINE_BUILD="$RUNNER_TEMP/rfstudio-perf-parent/build" node tests/benchmark/benchmark-regression.cjs
@@ -217,6 +207,7 @@ jobs:
   formal-calibration-qualification:
     # Engineering preview remains available when its normal checks pass.
     # This independent gate cannot be passed by synthetic regressions.
+    if: ${{ github.event_name == 'push' }}
     needs: [browser]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -231,6 +222,7 @@ jobs:
       - run: python3 tests/reference/calibration_qualification.py --directory qualification --commit "$GITHUB_SHA" --require-qualified
 
   web-package:
+    if: ${{ github.event_name == 'push' }}
     needs: [core, browser]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -256,7 +248,7 @@ jobs:
           retention-days: 30
   deploy-preview:
     needs: [web-package]
-    if: ${{ vars.RF_PREVIEW_DEPLOY_ENABLED == 'true' }}
+    if: ${{ github.event_name == 'push' && vars.RF_PREVIEW_DEPLOY_ENABLED == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency:
