@@ -34,12 +34,11 @@ export class CalPage {
  private readonly chosen:Record<2|4,Record<string,string>>={2:{},4:{}};private readonly lengths:Record<string,string>={};
  private readonly standards:Record<Known,Standard>={short:{kind:'ideal',values:{}},open:{kind:'ideal',values:{}},load:{kind:'ideal',values:{}},thru:{kind:'ideal',values:{}}};
  private plane:Plane='thru-midpoint';private reflectKind:''|'short'|'open'='';private permittivity='';private lineOhms='';private thruDelay='';private seen='';
- constructor(private readonly host:BenchHost,advanced:()=>void,toChart:()=>void){
+ constructor(private readonly host:BenchHost,toChart:()=>void){
   this.result=new ResultView(host,()=>this.go('setup'),toChart);this.design=new DesignView(host,()=>this.go('setup'));
-  this.extract=new ExtractView(host,()=>this.go('setup'),d=>this.useKit(d));this.advanced=advanced;
+  this.extract=new ExtractView(host,()=>this.go('setup'),d=>this.useKit(d));
   this.setup.append(this.boards,this.side);this.root.append(this.setup,this.fail,this.result.root,this.design.root,this.extract.root);
  }
- private readonly advanced:()=>void;
  private get method():Method{return this.family==='deembed'&&this.split?'split':this.family}
  private get width():2|4{return this.family==='sol'||this.method==='split'?2:this.ports}
  private get lineTotal(){return this.family==='trl'?1:Math.min(8,Math.max(2,this.lines||lineCount(this.files())))}
@@ -133,7 +132,7 @@ export class CalPage {
   const show=act(this.options?'看公式':'標準件與選項',()=>{this.options=!this.options;this.render()},'b-link b-blue');
   const old=this.side.scrollTop;
   this.side.replaceChildren(this.picture('vna'+this.width,this.width+' 埠網路分析儀'),ports,tabs,el('div','b-cal-state',el('div','',el('h1','',title),el('p','b-note',sub)),run),this.options&&this.method!=='deembed'?this.drawOptions(c):methodSteps(this.method,this.width,this.unknownThru),
-   el('div','b-cal-links',...(this.method==='deembed'?[]:[show]),act('線長設計',()=>this.go('design'),'b-link'),act('參數萃取',()=>this.go('extract'),'b-link'),act('進階工具',()=>this.advanced(),'b-link')));
+   el('div','b-cal-links',...(this.method==='deembed'?[]:[show]),act('線長設計',()=>this.go('design'),'b-link'),act('參數萃取',()=>this.go('extract'),'b-link')));
   this.side.querySelector('.b-board')!.classList.add('b-vna');this.side.scrollTop=old;
  }
  private drawOptions(c:Record<string,string>):HTMLElement{

@@ -1,4 +1,4 @@
-import {act,byId,el,glyph} from './dom';
+import {act,el,glyph} from './dom';
 import type {BenchHost} from './host';
 import {CurveTool} from './data/curve-tool';
 import {FitTool} from './data/fit-tool';
@@ -21,13 +21,6 @@ import {NoiseTool} from './rf/noise';
 /** Where a tool can lead: its result as a chart, another tool, or a method of the calibration page. */
 export interface Ways{chart():void;tool(name:string):void;calibrate(family:string):void}
 export interface Analysis{readonly name:string;readonly words:string;readonly icon:string;readonly make?:(host:BenchHost,go:Ways)=>RfTool;/** Lives on the calibration page. */readonly link?:string}
-/** A part of the shared calibration panel. `sections` names the headings that belong to it. */
-export interface Panel{readonly name:string;readonly words:string;readonly tool:number;readonly sections?:RegExp}
-/** The full calibration panels, for what the calibration page does not offer (SOLR, stored kits, reports). */
-export const ADVANCED:readonly Panel[]=[
- {name:'SOLT 詳細',words:'短路 開路 匹配 直通',tool:1},{name:'單線 TRL 詳細',words:'直通 反射 傳輸線',tool:2},{name:'多線 TRL 詳細',words:'multiline 傳輸線',tool:3},
- {name:'SOL 詳細',words:'單埠 一埠',tool:4},{name:'四埠與 SOLR',words:'四埠 SOLT SOLR',tool:0,sections:/^(成熟校正結果|四埠 (SOLT|TRL))/},{name:'校正件萃取詳細',words:'cal kit C0 L0 延遲',tool:5},{name:'TRL 設計詳細',words:'線長 設計',tool:6},{name:'PCB 標準',words:'標準件 模型 S1P',tool:7},
-];
 export const ANALYSES:readonly Analysis[]=[
  {name:'曲線運算',words:'平滑 微分 積分 基線 重採樣 頻譜 FFT 峰值 帶寬 延遲 相減 誤差 比較 smooth peak bandwidth',make:(h,go)=>new CurveTool(h,go.chart),icon:'M3 3v18h18M6 15c3-11 5-11 7-5s4 4 7-5M7 19h4M16 17v4M14 19h4'},
  {name:'曲線擬合',words:'fit 回歸 公式 高斯 指數 直線 斜率 regression',make:(h,go)=>new FitTool(h,go.chart),icon:'M3 3v18h18M6 17l1 0M9 12.500l1 0M12.500 11l1 0M16 6.500l1 0M5 18.500C10 15 14 11 20 4'},
@@ -49,16 +42,14 @@ export const ANALYSES:readonly Analysis[]=[
  {name:'差模與共模',words:'mixed mode 差動 埠序 S4P',make:(h,go)=>new MixedModeTool(h,go.chart),icon:'M2 9c4-5 6-5 10 0s6 5 10 0M2 16c4 5 6 5 10 0s6-5 10 0'},
  {name:'矩陣數值',words:'S 參數 Z Y ABCD 轉換 touchstone',make:(h,go)=>new MatrixTool(h,go.chart),icon:'M7 4H4v16h3M17 4h3v16h-3M8 9h2M14 9h2M8 15h2M14 15h2'},
 ];
-/** The analyses, each on its own page, and the full calibration panels, one at a time. */
+/** The analyses, each on its own page. */
 export class ToolsPage {
- readonly root=el('section','b-page b-tools-page');private readonly home=el('div','b-home');private readonly head=el('div','b-tool-head');private readonly body=el('div','b-tool-body');private readonly own=el('div','b-tool-own');
- private readonly panel=byId('rfAnalysisPanel');private readonly made=new Map<Analysis,RfTool>();private analysis?:Analysis|undefined;private part:Panel=ADVANCED[0];
+ readonly root=el('section','b-page b-tools-page');private readonly home=el('div','b-home');private readonly head=el('div','b-tool-head');private readonly own=el('div','b-tool-own');
+ private readonly made=new Map<Analysis,RfTool>();private analysis?:Analysis|undefined;
  constructor(private readonly host:BenchHost,private readonly go:Omit<Ways,'tool'>){
-  this.body.append(this.panel);this.root.append(this.head,this.home,this.body,this.own);
+  this.root.append(this.head,this.home,this.own);
   const grid=el('div','b-home-grid');for(const t of ANALYSES){const b=act('',()=>this.open(t),'b-home-item');b.append(glyph(t.icon),el('span','',t.name));grid.append(b)}
   this.home.append(el('h1','','要算什麼？'),grid);
-  // The panels write their results anew, so the selection is applied again.
-  new MutationObserver(()=>{if(!this.body.hidden)this.narrow()}).observe(this.panel,{childList:true,subtree:true});
  }
  /** An analysis by name, the list of all of them (null), or the one shown last. */
  open(which?:Analysis|string|null){
@@ -68,24 +59,7 @@ export class ToolsPage {
   this.head.replaceChildren(act('全部分析',()=>this.open(null),'b-tab'),el('h2','',t.name));
   let v=this.made.get(t);if(!v)this.made.set(t,v=t.make(this.host,{...this.go,tool:n=>this.open(n)}));this.own.replaceChildren(v.root);v.open();
  }
- /** One of the full calibration panels. */
- calibration(part:Panel=this.part){
-  this.part=part;this.show('body');this.head.replaceChildren(...ADVANCED.map(c=>{const b=act(c.name,()=>this.calibration(c),'b-tab');b.setAttribute('aria-pressed',String(c===part));return b}));
-  const launch=this.panel.querySelector<HTMLButtonElement>(`.analysis-launch [data-tool="${part.tool}"]`);if(launch&&launch.getAttribute('aria-pressed')!=='true')launch.click();
-  this.narrow();this.body.scrollTop=0;
- }
- private show(area:'home'|'own'|'body'){this.home.hidden=area!=='home';this.own.hidden=area!=='own';this.body.hidden=area!=='body';this.head.hidden=area==='home'}
+ private show(area:'home'|'own'){this.home.hidden=area!=='home';this.own.hidden=area!=='own';this.head.hidden=area==='home'}
  /** Files came or went while a tool is on screen. */
  update(){const t=this.analysis;if(t&&!this.root.hidden&&!this.own.hidden&&!this.own.contains(document.activeElement?.closest('input')??null))this.made.get(t)?.open()}
- /** Leaves only the sections of the chosen part: whatever follows a heading belongs to it, down to the next heading in the same block. */
- private narrow(){
-  for(const n of Array.from(this.panel.querySelectorAll('.b-aside')))n.classList.remove('b-aside');
-  const want=this.part.sections;if(!want)return;
-  const heading=(n:Element)=>n.matches('details')?n.querySelector(':scope > summary'):n.matches('h3')?n:null,hasHeading=(n:Element)=>!!n.querySelector('h3,details > summary');
-  const visit=(block:Element,own:boolean):boolean=>{let on=own,any=false;for(const c of Array.from(block.children)){
-   const h=heading(c);let keep:boolean;if(h){keep=want.test((h.textContent??'').trim());if(c===h)on=keep}else keep=hasHeading(c)?visit(c,on):on;
-   c.classList.toggle('b-aside',!keep);any||=keep}return any};
-  for(const block of Array.from(this.panel.querySelectorAll(':scope > .analysis-card, :scope > .analysis-grid')))block.classList.toggle('b-aside',!visit(block,false));
-  byId('analysisExport').parentElement!.classList.add('b-aside');byId('analysisMeta').classList.add('b-aside');
- }
 }

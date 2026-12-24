@@ -21,75 +21,33 @@ test('SOLT full sweep uses known nonideal thru and independently measured isolat
  s.dut.mask[4]=0;assert.equal([...calibrateSolt(s)][1].status,'invalid');
 });
 
-test('SOLT reflect standards ignore unused transmission masks; exports reject invalid correction and preserve ordering',()=>{
- const {prepareSolt}=require('../../build/packages/calibration/solt-session');
- const {soltTouchstone,soltComparisonCsv,soltDiagnosticCsv}=require('../../build/packages/calibration/solt-export');
- const {parseTouchstone}=require('../../build/packages/parsers/touchstone');
+test('SOLT reflect standards ignore unused transmission masks; an invalid sample of the device stays invalid',()=>{
+ const {idealStandards}=require('../ideal-solt.cjs');
  const standards=[net('short',[[c(-1),z],[z,c(-1)]]),net('load',[[z,z],[z,z]]),net('open',[[o,z],[z,o]])];
  for(const n of standards){n.mask[1]=0;n.mask[2]=0;}
  const thru=net('thru',[[z,o],[o,z]]),dut=net('dut',[[c(.1,.2),c(.03,.04)],[c(.7,.1),c(.2,.3)]]);
- const s=prepareSolt({standardMode:'ideal',measured:standards,measuredThru:thru,dut,isolation:{kind:'explicit-zero'}});
+ const s={...idealStandards(dut),measured:standards,measuredThru:thru,dut,isolation:{kind:'explicit-zero'}};
  const rows=[...calibrateSolt(s)];assert.ok(rows.every(q=>q.status==='ok'));
- const text=soltTouchstone(dut,rows,'{"test":true}'),parsed=parseTouchstone('corrected.s2p',text);
- assert.deepEqual([...parsed.data],[...dut.data]);assert.deepEqual([...parsed.freqHz],[...dut.freqHz]);
- assert.equal(soltTouchstone(dut,rows,'{"test":true}'),text);
- assert.match(soltComparisonCsv(dut,rows),/S21_cal_real/);assert.match(soltDiagnosticCsv(dut,rows,'test'),/reverse_isolation_imag/);
- dut.mask[0]=0;const bad=[...calibrateSolt(s)];assert.equal(bad[0].status,'invalid');assert.throws(()=>soltTouchstone(dut,bad,'test'),/無效/);
- assert.equal(soltComparisonCsv(dut,bad).split('\r\n')[1].split(',')[1],'0');
- assert.throws(()=>prepareSolt({standardMode:'ideal',measured:standards,measuredThru:thru,dut:thru,isolation:{kind:'explicit-zero'}}),/不同來源/);
+ assert.deepEqual(rows.flatMap(q=>q.corrected.flat().flatMap(v=>[v.re,v.im])),[...dut.data]);
+ dut.mask[0]=0;assert.equal([...calibrateSolt(s)][0].status,'invalid');
+ assert.throws(()=>[...calibrateSolt({...s,dut:thru})],/不同來源/);
 });
 
 test('full two-port accepts asymmetric known standards',()=>{
- const {prepareSolt}=require('../../build/packages/calibration/solt-session');
  const known=[net('ks',[[c(-.9),z],[z,c(-1)]]),net('kl',[[z,z],[z,c(.03)]]),net('ko',[[o,z],[z,c(.8)]])];
  const thru=net('kt',[[c(.1),c(.8)],[c(.7),c(.2)]]);
  const measured=known.map((n,i)=>({...n,sourceId:'m'+i}));
  const dut=net('dut',[[c(.1),c(.3)],[c(.7),c(.2)]]);
- const rows=[...calibrateSolt(prepareSolt({standardMode:'known',known,knownThru:thru,measured,measuredThru:{...thru,sourceId:'mt'},dut,isolation:{kind:'explicit-zero'}}))];
+ const rows=[...calibrateSolt({known,knownThru:thru,measured,measuredThru:{...thru,sourceId:'mt'},dut,isolation:{kind:'explicit-zero'}})];
  assert.ok(rows.every(q=>q.status==='ok'));
 });
 
-test('SOLT independent reference report rejects reused DUT, retains invalid and mismatch rows',()=>{
- const {prepareSolt}=require('../../build/packages/calibration/solt-session');
- const {soltVerificationCsv}=require('../../build/packages/calibration/solt-export');
- const standards=[net('short',[[c(-1),z],[z,c(-1)]]),net('load',[[z,z],[z,z]]),net('open',[[o,z],[z,o]])],thru=net('thru',[[z,o],[o,z]]),dut=net('dut',[[c(.1),c(.3)],[c(.7),c(.2)]]);
- const rows=[...calibrateSolt(prepareSolt({standardMode:'ideal',measured:standards,measuredThru:thru,dut,isolation:{kind:'explicit-zero'}}))];
- const ref=net('independent-reference',[[c(.1),c(.3)],[c(.7),c(.2)]]);
- assert.throws(()=>soltVerificationCsv(dut,rows,dut,1e-8,'test'),/Distinct/);
- assert.equal(soltVerificationCsv(dut,rows,ref,1e-8,'test').accepted,true);
- ref.data[0]+=.1;assert.equal(soltVerificationCsv(dut,rows,ref,1e-8,'test').passed,1);
- ref.mask[4]=0;const bad=soltVerificationCsv(dut,rows,ref,1e-8,'test');assert.equal(bad.valid,1);assert.equal(bad.accepted,false);
- assert.equal(bad.csv.split('\r\n').filter(Boolean).length,3);
-});
-
-test('SOLT verification exact overlap never promotes incomplete coverage to full acceptance',()=>{
- const {soltVerificationCsv}=require('../../build/packages/calibration/solt-export');
- const dut=net('dut',[[z,c(.2)],[c(.3),z]]),reference={...net('reference',[[z,c(.2)],[c(.3),z]]),freqHz:Float64Array.of(2e9),data:dut.data.slice(8),mask:dut.mask.slice(4)};
- const rows=[0,1].map(i=>({index:i,frequencyHz:dut.freqHz[i],status:'ok',corrected:[[z,c(.2)],[c(.3),z]]}));
- assert.throws(()=>soltVerificationCsv(dut,rows,reference,.01,'test'),/grid/);
- const out=soltVerificationCsv(dut,rows,reference,.01,'test','exact-overlap');assert.equal(out.compared,1);assert.equal(out.overlapAccepted,true);assert.equal(out.accepted,false);assert.match(out.csv,/uncompared/);
- assert.throws(()=>soltVerificationCsv(dut,rows,{...reference,freqHz:Float64Array.of(3e9)},.01,'test','exact-overlap'),/No exact/);
-});
-
-// Boundary and policy test, not physical accuracy evidence.
 test('paired characterized SOLT supports exact known-grid subsets only by explicit policy',()=>{
- const {prepareSolt}=require('../../build/packages/calibration/solt-session');
  const standards=[net('short',[[c(-1),z],[z,c(-1)]]),net('load',[[z,z],[z,z]]),net('open',[[o,z],[z,o]])],thru=net('thru',[[z,o],[o,z]]),dut=net('dut',[[c(.1),c(.3)],[c(.7),c(.2)]]);
  const dense=n=>({...n,sourceId:'known-'+n.sourceId,freqHz:Float64Array.of(1e9,1.5e9,2e9),data:Float64Array.from([...n.data.slice(0,8),...n.data]),mask:new Uint8Array(12).fill(1)});
- const input={standardMode:'known',known:standards.map(dense),knownThru:dense(thru),measured:standards,measuredThru:thru,dut,isolation:{kind:'explicit-zero'}};
- assert.throws(()=>[...calibrateSolt(prepareSolt(input))],/尺寸/);
- const rows=[...calibrateSolt(prepareSolt({...input,knownGrid:'exact-subset'}))];assert.ok(rows.every(q=>q.status==='ok'));
+ const input={known:standards.map(dense),knownThru:dense(thru),measured:standards,measuredThru:thru,dut,isolation:{kind:'explicit-zero'}};
+ assert.throws(()=>[...calibrateSolt(input)],/尺寸/);
+ const rows=[...calibrateSolt({...input,knownGrid:'exact-subset'})];assert.ok(rows.every(q=>q.status==='ok'));
  assert.deepEqual(rows.map(q=>q.corrected.flat().flatMap(v=>[v.re,v.im])).flat(),[...dut.data]);
- input.known[0].freqHz[2]=2.1e9;assert.throws(()=>[...calibrateSolt(prepareSolt({...input,knownGrid:'exact-subset'}))],/missing exact frequency/);
-});
-
-test('explicit SOLT coverage intersects exact frequency knots without dropping invalid or altering original RI data',()=>{
- const {planSoltExactCoverage,copySoltCoverageDut}=require('../../build/packages/calibration/solt-session');
- const make=(id,freq,ports=2)=>({ports,sourceId:id,waveDef:'power',z0:Array.from({length:ports},()=>({re:50,im:0})),freqHz:Float64Array.from(freq),data:Float64Array.from({length:freq.length*ports*ports*2},(_,i)=>i/100),mask:new Uint8Array(freq.length*ports*ports).fill(1)});
- const dut=make('original',[1,2,3,4,5,6]),stds=[{role:'short',network:make('s',[1,2,4,6],1)},{role:'open',network:make('o',[1,2,4,5,6],1)},{role:'load',network:make('l',[1,2,4,6],1)},{role:'thru',network:make('t',[1,2,4+1e-9,6])}];
- const before=[...dut.data],q=planSoltExactCoverage(dut,stds);assert.deepEqual(q.indices,[0,1,5]);assert.equal(q.omitted,3);assert.deepEqual(q.roles.map(r=>r.missing),[2,1,2,3]);
- const c=copySoltCoverageDut(dut,stds);assert.deepEqual([...c.network.freqHz],[1,2,6]);assert.deepEqual([...c.network.data],[...before.slice(0,16),...before.slice(40)]);assert.deepEqual([...dut.data],before);
- dut.mask[4]=0;assert.deepEqual(planSoltExactCoverage(dut,stds).indices,[0,1,5]);assert.throws(()=>copySoltCoverageDut(dut,stds),/無效原始樣本/);dut.mask[4]=1;
- assert.throws(()=>copySoltCoverageDut(dut,stds.map(s=>({...s,network:make(s.network.sourceId,[1,2,3,4,5,6])}))),/部分涵蓋/);
- assert.throws(()=>planSoltExactCoverage(dut,[...stds.slice(0,3),{role:'thru',network:dut}]),/獨立/);
+ input.known[0].freqHz[2]=2.1e9;assert.throws(()=>[...calibrateSolt({...input,knownGrid:'exact-subset'})],/missing exact frequency/);
 });
