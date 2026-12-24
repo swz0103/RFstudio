@@ -237,7 +237,9 @@
         "packages/chart/settings.ts",
         "packages/chart/smith.ts",
         "packages/chart/viewport.ts",
-        "packages/chart/xy.ts"
+        "packages/chart/xy.ts",
+        "packages/chart/extras.ts",
+        "packages/chart/rich-text.ts"
       ],
       "basis": [
         "piecewise linear interpolation, exact extrema downsampling, Smith reflection bilinear mapping; Kurokawa DOI 10.1109/TMTT.1965.1125964"
@@ -334,6 +336,60 @@
       ],
       "status": "measured W-band S21 numerical comparison against independent direct complex calculations; not physical calibration qualification",
       "gap": "No interpolation, continuous-band coverage, independent instrument uncertainty or physical conformance qualification; missing/invalid observations prevent a complete verdict."
+    },
+    {
+      "family": "calibration-workflow",
+      "paths": [
+        "packages/calibration/workflow.ts",
+        "packages/calibration/multiport.ts",
+        "packages/calibration/line-delay.ts",
+        "packages/calibration/file-match.ts"
+      ],
+      "basis": [
+        "Marks 1997 Formulations of the Basic Vector Network Analyzer Error Model including Switch Terms",
+        "Kruppa/Sodomsky DOI 10.1109/TMTT.1971.1127466",
+        "Marks DOI 10.1109/22.85388"
+      ],
+      "evidence": [
+        "tests/unit/calibration-workflow.test.cjs",
+        "tests/unit/measured-calibration.test.cjs",
+        "tests/fixtures/multiport-skrf/four-port.json"
+      ],
+      "status": "partial: four-port agreement with scikit-rf on simulated data; one held-out measured PCB line",
+      "gap": "No measured four-port calibration, independent physical holdout or uncertainty; permittivity from line phase assumes low dispersion; file assignment by name is a suggestion."
+    },
+    {
+      "family": "kit-extraction",
+      "paths": [
+        "packages/calibration/kit-extract.ts",
+        "packages/calibration/kit-identifiability.ts"
+      ],
+      "basis": [
+        "Keysight https://helpfiles.keysight.com/csg/m9485a/s3_cals/calibration_standards.htm",
+        "linearized least-squares parameter covariance"
+      ],
+      "evidence": [
+        "tests/unit/kit-extract.test.cjs",
+        "tests/unit/kit-identifiability.test.cjs"
+      ],
+      "status": "recovery of known synthetic coefficients only; unqualified",
+      "gap": "The assumed -60 dB repeatability is a chosen value, not measured; no independently characterized physical standard."
+    },
+    {
+      "family": "formula-fit",
+      "paths": [
+        "packages/analysis/expression.ts",
+        "packages/analysis/fit.ts"
+      ],
+      "basis": [
+        "Levenberg-Marquardt nonlinear least squares; parameter covariance from residual variance and Jacobian"
+      ],
+      "evidence": [
+        "tests/unit/table-and-figure.test.cjs",
+        "tests/fixtures/curve-fit/reference.json"
+      ],
+      "status": "numerical agreement with SciPy on generated data",
+      "gap": "Unweighted fits only; standard errors assume independent residuals of equal variance; a local minimum depends on the starting values."
     }
   ]
 }
