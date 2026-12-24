@@ -72,14 +72,17 @@ def original(page):
 def saved(page):
     """Save the project; returns the file and its description, read here without the product."""
     page.evaluate('''()=>{delete window.showSaveFilePicker;delete window.showOpenFilePicker;
-        window.saveKeys=0;addEventListener('keydown',e=>{if(e.key==='s')window.saveKeys++},{capture:true,once:true})}''')
+        if(!window.saveLog){const note=(...a)=>window.saveLog.push([Math.round(performance.now()),...a]);
+            addEventListener('keydown',e=>note('key',e.key,e.ctrlKey,document.activeElement?.tagName),true);
+            addEventListener('click',e=>{if(e.target.download!==undefined)note('download',e.target.download)},true)}
+        window.saveLog=[[Math.round(performance.now()),'start',document.querySelector('#status').textContent,document.hasFocus()]]}''')
     try:
         with page.expect_download() as info:
             page.keyboard.press('Control+s')
     except TimeoutError as error:
         # Tells a key that never arrived from a refused save and from a file the browser did not hand over.
-        state = page.evaluate('''()=>({keys:window.saveKeys,status:document.querySelector('#status').textContent,
-            closed:document.querySelector('#bench').inert,offered:document.querySelector('#downloadFallbackLink')?.download})''')
+        state = page.evaluate('''()=>({log:window.saveLog,now:performance.now(),status:document.querySelector('#status').textContent,
+            closed:document.querySelector('#bench').inert,project:window.rfPreviewReloadState?.()})''')
         raise AssertionError(f'no project file after Ctrl+S: {state}') from error
     data = Path(info.value.path()).read_bytes()
     assert data[:8] == b'RFSBIN01'
