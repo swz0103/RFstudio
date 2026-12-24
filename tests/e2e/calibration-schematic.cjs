@@ -21,6 +21,15 @@ const { chromium } = require(process.env.RF_PLAYWRIGHT || 'playwright');
 
   await tool(1);
   assert.deepEqual(await slots(), ['short', 'open', 'load', 'thru', 'dut', 'isolation']);
+  // SOLT without the guide: choices are buttons, files are picked by name, rarely used parts stay folded.
+  assert.equal(await p.locator('#soltVerifyGrid').isVisible(), false);
+  await p.locator('.setup-mode button[data-value="ideal"]').evaluate(b => b.click());
+  assert.equal(await p.locator('#soltStandardMode').inputValue(), 'ideal');
+  await p.locator('.setup-file[aria-label="獨立 DUT"] button').evaluate(b => b.click());
+  await p.locator('.source-choices button').first().click();
+  assert.ok(await p.locator('#soltDut').inputValue());
+  await p.locator('.setup-mode button[data-value="separate"]').evaluate(b => b.click());
+  assert.equal(await p.locator('#soltMeasuredShortField').evaluate(e => e.hidden), true);
   await tool(2);
   assert.deepEqual(await slots(), ['line0', 'line1', 'r1', 'dut']);
   assert.equal(await p.locator('.cal-diagram').count(), 1);

@@ -294,11 +294,13 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 
 數值測試不採全域通用容差。初始建議：非病態的合成複數基本算術可先採 `abs(error) ≤ 1e-12 + 1e-9*abs(expected)`，矩陣、校正、相位、實測資料另依條件數、解析精度與量測不確定度定義。無效點、單位/方向、位元組、schema、雜湊與 ID 屬離散性質，須精確比對。效能目標先固定基準機器、1k/100k/1M 點代表資料、1/2/16 埠及單/多圖；不得將某個百萬點 SVG 測試擴大聲稱所有 16 埠百萬點可支援，超限應可預期拒絕。每輪執行所有已登錄效能案例；同 runner 獨立建置前版與現版，保留相同 fixture、版本、設定、原始樣本、median、p95、峰值 RSS、輸出 bytes、digest 與差值。初始診斷警戒 median > max(2ms,20%)、p95 > max(5ms,35%)、RSS > max(16MiB,20%)；需重測排除 runner 噪音，再訂各功能預算及可信重大退化的發布閘門。7 個樣本的 nearest-rank p95 為最大值，非可靠尾端分布估計；不得宣稱產品 SLO 已達成。
 
-### 9.3 現有測試入口的必要修正
+### 9.3 測試入口
 
-`npm test` 為乾淨 TS 編譯及 `node --test tests/unit/*.test.cjs`。S0 已將 `npm run test:e2e` 統一為 30 組已選定回歸腳本（26 legacy + 2 native + 2 storage），支援分組及 `--list`，不因單一失敗忽略後續結果；選定範圍內 FAIL 或 BLOCKED 皆回傳非零。固定 `RF_BASELINE_HTML` 指向 `008b10d173a5c4f822aac70b0db510dc347c0fa2` 的乾淨 worktree 建置；runner 驗證 checkout commit、tracked 修改與檔案位置，不等同證明被忽略的 HTML 是最新建置，仍須重建。README 說明 `RF_PLAYWRIGHT`、`RF_CHROMIUM`、分組與平台限制。release HTML 在 Git 只見 `.gitkeep`，須先建置。CI 已固定 Node 22.16.0、Playwright 1.57.0、Pillow 12.0.0、openpyxl 3.1.5、NumPy 2.3.5、scikit-rf 2.0.0 並重建基準；完整 transitive lock、Firefox/WebKit 及跨平台 Python 腳本仍待驗收。
+`npm test` 為乾淨 TS 編譯、建置與 `node --test tests/unit/*.test.cjs`。`npm run test:e2e` 在瀏覽器裡操作 `release/RF_Studio.html`，分為 `pages`（各頁面）、`files`（匯入、存檔、舊專案相容）、`panels`（完整校正與分析面板）三組；支援 `--list`、`--group`、`--jobs`，FAIL 或 BLOCKED 皆回傳非零。
 
-使用 `set_content` 或測試 hash bridge 的結果只算對應互動測試，不算真實 origin 或原生 SHA-256/持久化驗收。現有 `storage.py` 覆蓋 localhost 原檔保存、reload、讀回及下載相等，不等於完整快照交易、配額與崩潰復原。
+舊專案相容以 `tests/fixtures/projects/`（由 Alpha 0.30 實際產生）與 V0.49 工作區檔驗證，要求圖表、標記與數值不變。存檔測試使用真實 origin 與瀏覽器的寫入介面，涵蓋寫入失敗、無法確認的寫入、兩個視窗互相覆蓋、損壞副本與資料庫升級。
+
+公開量測資料與獨立程式的比對在 `tests/reference/` 與 `tests/e2e/public_*.py`，同樣操作正式產品。Firefox、WebKit 與跨平台執行仍待驗收。
 
 ## 10. 現行實作、驗收證據與缺口
 

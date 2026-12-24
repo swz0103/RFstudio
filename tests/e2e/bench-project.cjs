@@ -19,7 +19,7 @@ const pickers = () => {
 
 (async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'rf-project-')), body = await readFile(html), errors = [];
-  const server = http.createServer((req, res) => res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(body)); await new Promise(ok => server.listen(0, '127.0.0.1', ok));
+  const server = http.createServer((req, res) => res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(req.url === '/blank' ? '<p>' : body)); await new Promise(ok => server.listen(0, '127.0.0.1', ok));
   const url = `http://127.0.0.1:${server.address().port}/RF_Studio.html`;
   const launch = async () => { const ctx = await chromium.launchPersistentContext(dir, { executablePath, acceptDownloads: true, viewport: { width: 1366, height: 900 } }); await ctx.addInitScript(pickers); return ctx; };
   /** One window of the product, with the steps a user takes. */
@@ -38,6 +38,14 @@ const pickers = () => {
     };
   };
   try {
+    // Files kept by an early version (database 2) while another window of that version is still open.
+    const early = await chromium.launch({ executablePath }), both = await early.newContext(), holder = await both.newPage(); await holder.goto(url.replace('RF_Studio.html', 'blank'));
+    await holder.evaluate(() => new Promise((ok, fail) => { const r = indexedDB.open('rf-studio-r2', 2); r.onupgradeneeded = () => r.result.createObjectStore('rawSources', { keyPath: 'id' }); r.onsuccess = () => { window.held = r.result; ok(); }; r.onerror = () => fail(r.error); }));
+    const late = await open(both); await late.p.locator('#file').setInputFiles(DATA); await late.said('永久儲存失敗'); assert.equal((await late.charts()).length, 1, 'the work itself goes on');
+    await holder.evaluate(() => window.held.close()); await late.p.locator('#file').setInputFiles({ ...DATA, name: 'second.s1p', buffer: Buffer.concat([DATA.buffer, Buffer.from('4 .2 0\n')]) }); await late.said('已解析並保存原始檔');
+    assert.deepEqual(await late.p.evaluate(() => new Promise(ok => { const r = indexedDB.open('rf-studio-r2'); r.onsuccess = () => { const db = r.result, out = [db.version, [...db.objectStoreNames].includes('rawSources')]; db.close(); ok(out); }; })), [3, true]);
+    await early.close(); pass('a database of an early version is brought up to date once the other window lets go');
+
     const probe = await chromium.launch({ executablePath }), q = await probe.newPage(); await q.goto(pathToFileURL(html).href);
     assert.deepEqual(await q.evaluate(() => [isSecureContext, typeof showSaveFilePicker, typeof showOpenFilePicker, typeof FileSystemWritableFileStream]), [true, 'function', 'function', 'function']); await probe.close(); pass('the real file dialogs are available when the file is opened by double-click');
 

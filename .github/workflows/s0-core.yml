@@ -32,15 +32,12 @@ jobs:
         run: |
           npm ci
           npm test
-          test -s release/RF_Studio_R2_M1_preview.html
           test -s release/RF_Studio.html
       - name: Deliver exact standalone build
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: RF-Studio-HTML-${{ github.sha }}
-          path: |
-            release/RF_Studio.html
-            release/RF_Studio_R2_M1_preview.html
+          path: release/RF_Studio.html
           if-no-files-found: error
           retention-days: 30
       - name: Stage complete local calibration engineering engine
@@ -108,6 +105,7 @@ jobs:
         run: |
           test "$(git -C "$RUNNER_TEMP/rfstudio-alpha30" rev-parse HEAD:packages/parsers/touchstone.ts)" = '3e5af1aff413ea27b7ff73f5b988ed49b0917591'
           RF_BASELINE_PARSER="$RUNNER_TEMP/rfstudio-alpha30/build/packages/parsers/touchstone.js" node tests/benchmark/benchmark-parser.cjs
+          RF_BASELINE_CURVES="$RUNNER_TEMP/rfstudio-alpha30/build/packages/chart/operations.js" node tests/benchmark/benchmark-curves.cjs
   browser:
     runs-on: ubuntu-24.04
     # The measured comparisons take 11 to 22 minutes depending on the runner, the suites follow them.
@@ -122,40 +120,26 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22.16.0'
-      - name: Build current and fixed Alpha 0.30 baseline
+      - name: Build the product
         run: |
           npm ci
           npm run build
-          git worktree add --detach "$RUNNER_TEMP/rfstudio-alpha30" 008b10d173a5c4f822aac70b0db510dc347c0fa2
-          cd "$RUNNER_TEMP/rfstudio-alpha30"
-          npm ci
-          npm run build
-          echo "RF_BASELINE_HTML=$PWD/release/RF_Studio_R2_M1_preview.html" >> "$GITHUB_ENV"
       - name: Isolated browser test dependencies
         run: |
           python3 -m venv "$RUNNER_TEMP/rf-e2e-python"
-          "$RUNNER_TEMP/rf-e2e-python/bin/python" -m pip install playwright==1.57.0 Pillow==12.0.0 openpyxl==3.1.5
+          "$RUNNER_TEMP/rf-e2e-python/bin/python" -m pip install playwright==1.57.0 Pillow==12.0.0
           npm install --prefix "$RUNNER_TEMP/rf-e2e-node" --save-exact --no-audit --no-fund playwright@1.57.0
           "$RUNNER_TEMP/rf-e2e-python/bin/python" -m playwright install --with-deps chromium
           CHROMIUM=$("$RUNNER_TEMP/rf-e2e-python/bin/python" -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           test -x "$CHROMIUM"
-          # The old Python suites expect this path. Only the ephemeral runner is affected.
+          # The Python comparisons expect this path. Only the ephemeral runner is affected.
           sudo ln -sfn "$CHROMIUM" /usr/bin/chromium
           echo "RF_CHROMIUM=$CHROMIUM" >> "$GITHUB_ENV"
           echo "RF_PLAYWRIGHT=$RUNNER_TEMP/rf-e2e-node/node_modules/playwright" >> "$GITHUB_ENV"
           echo "$RUNNER_TEMP/rf-e2e-python/bin" >> "$GITHUB_PATH"
           "$CHROMIUM" --version
-      - name: Capture actual UI and portable example project
-        run: |
-          sudo apt-get install -y fonts-noto-cjk
-          python tests/e2e/capture_ui.py
-      - name: Deliver actual browser UI previews
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: RF-Studio-UI-${{ github.sha }}
-          path: release/ui-preview/
-          if-no-files-found: error
-          retention-days: 30
+      - name: Fonts for Chinese labels
+        run: sudo apt-get install -y fonts-noto-cjk
       - name: Install isolated calibration reference dependencies
         id: calibration-deps
         run: |
@@ -218,8 +202,17 @@ jobs:
           path: release/public-plot-reference/
           if-no-files-found: error
           retention-days: 30
-      - name: Run all registered browser and storage suites
+      - name: Run all browser suites
         run: npm run test:e2e -- --group all
+        env:
+          RF_SHOTS: release/ui-preview
+      - name: Deliver pictures of the interface
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: RF-Studio-UI-${{ github.sha }}
+          path: release/ui-preview/
+          if-no-files-found: error
+          retention-days: 30
 
   formal-calibration-qualification:
     # Engineering preview remains available when its normal checks pass.
