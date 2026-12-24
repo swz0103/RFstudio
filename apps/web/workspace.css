@@ -18,206 +18,94 @@ h2{font-size:16px;margin:0 0 12px}
 #status{color:#526b83}
 .side p{color:#526b83;line-height:1.6}
 .notice{font-size:12px;color:#607389}
-.plot-grid{display:grid;gap:12px}
-.plot-card{border:1px solid #cbd7e3;min-width:0}
-.plot-card svg{display:block;width:100%;height:auto}
 .plot-controls{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
 .plot-controls input{max-width:145px}
-.plot-card select{max-width:100%}
-.plot-card ul{margin:8px 0;padding-left:20px}
-.plot-card li{margin:5px 0;overflow-wrap:anywhere}
-.plot-card h3{margin:0 0 8px}
-.plot-card .marker-list{font-size:12px;color:#526b83}
 details{border-top:1px solid #d6e0e9;padding:10px 0;margin-top:8px}
 summary{cursor:pointer;color:#315d89;font-weight:600}
-.plot-card input:not([type=color]):not([type=checkbox]){max-width:145px;border:1px solid #b9c9d9;padding:6px;border-radius:4px}
-.plot-card details select,.plot-card details input{max-width:100%}
 [data-legend]{touch-action:none}
 /* Workspace shell: no changes to engineering SVG styles or data models. */
 :root{--nav-width:186px;--head-height:66px;--line:#cbd9e8;--ink:#24374b;--blue:#315d89;--surface:#fff;--ui:#eef3f8;--radius:9px;--shadow:0 2px 6px #183a5b0d}
 body{background:var(--ui);font-family:system-ui,"Microsoft JhengHei",sans-serif;line-height:1.45}
-.titlebar{position:sticky;top:0;z-index:5;height:var(--head-height);padding:0 23px;justify-content:space-between;background:linear-gradient(105deg,#fff 8%,#edf4ff 75%,#dce9fa);border-bottom:1px solid #c8d8ec;overflow:hidden}
-.brand{display:flex;align-items:center;gap:12px;min-width:0;z-index:1}.brand img{width:63px;height:48px;object-fit:contain}.brand strong{white-space:nowrap;letter-spacing:-.4px;color:#183a5b}.brand .version{padding:3px 8px;border:1px solid #cfdeee;border-radius:4px;white-space:nowrap}.header-context{position:relative;z-index:1;color:#526b83;font-size:12px}.wavebg{position:absolute;right:0;top:0;width:min(55%,640px);height:100%;pointer-events:none;opacity:.65}
-main{max-width:none;margin:0;padding:16px 18px 0 calc(var(--nav-width) + 18px);min-height:calc(100vh - var(--head-height));min-width:0}
-.work-nav{position:fixed;top:var(--head-height);bottom:0;left:0;width:var(--nav-width);padding:12px 9px;display:flex;flex-direction:column;gap:5px;background:linear-gradient(155deg,#f9fbfe,#e4edf7);border-right:1px solid var(--line);z-index:4;overflow:auto}
-.work-nav a,.work-nav button{display:flex;align-items:center;gap:10px;min-height:42px;width:100%;padding:9px 10px;border:1px solid transparent;border-radius:5px;background:transparent;text-decoration:none;color:#315d89;text-align:left;font:inherit;white-space:nowrap}.work-nav button{font-weight:650;margin-bottom:8px}.work-nav svg{width:21px;height:21px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}.work-nav a:hover,.work-nav button:hover{background:#dce9f7;border-color:#c4d6e8}.nav-foot{font-size:10px;letter-spacing:.08em;color:#6b8198;margin:auto 9px 0;padding-top:18px;white-space:nowrap}.nav-compact{--nav-width:60px}.nav-compact .work-nav{background:linear-gradient(160deg,#102f52,#0a2341);padding:12px 6px}.nav-compact .work-nav a,.nav-compact .work-nav button{color:#e8f2ff;justify-content:center;padding:9px 5px}.nav-compact .work-nav a:hover,.nav-compact .work-nav button:hover{background:#234666;border-color:#52799b}.nav-compact .work-nav span{display:none}
-.workspace-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:0 0 13px}.workspace-heading h1{font-size:22px;line-height:1.2;letter-spacing:-.3px;margin:4px 0 0;color:#173b5b}.eyebrow{font-size:11px;color:#617d99;margin:0}.workspace-heading .notice{margin:0;text-align:right}.bar,.panel{border-color:var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}.bar{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;padding:13px 15px}.tool-group{min-width:0}.tool-group h2{font-size:12px;font-weight:650;letter-spacing:.02em;margin:0 0 8px;color:#526b83}.tool-row{display:flex;align-items:center;flex-wrap:wrap;gap:7px;min-width:0}.source-row{margin-top:9px}.field-label{font-size:12px;color:#526b83;white-space:nowrap}.tool-row select{max-width:100%;min-width:0}.source-row #current{max-width:min(100%,240px);min-width:110px}.project-tools{border-left:1px solid var(--line);padding-left:14px}button,label.button,select{min-height:36px;padding:7px 10px;border-radius:5px}button:hover:not(:disabled),select:hover{border-color:#7297ba}button.primary,label.button{background:#315d89;color:white;border-color:#315d89}button.primary:hover:not(:disabled),label.button:hover{background:#234a73}button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,label.button:focus-within{outline:2px solid #507fae;outline-offset:3px}label.button{position:relative;display:inline-flex;align-items:center;cursor:pointer}label.button input[type=file]{display:block;position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip-path:inset(50%)}
-.layout{grid-template-columns:minmax(0,1fr) minmax(205px,245px);align-items:start;gap:12px}.panel{padding:15px;min-width:0}.panel-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid #e0e8f0;padding-bottom:9px;margin-bottom:10px}.panel-head h2{margin:0;font-size:16px;letter-spacing:-.02em;color:#183a5b}.panel-head p{margin:3px 0 0}.side h2{font-size:14px;border-bottom:1px solid #e0e8f0;padding-bottom:10px}.side button,.side select{margin-bottom:6px;max-width:100%}.side p{font-size:12px}.plot-workspace{margin-top:12px}.plot-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,490px),1fr))}.plot-card{padding:12px;border-radius:var(--radius);background:#fff;box-shadow:0 1px 4px #183a5b0b}.plot-card h3{color:#24496b;font-size:15px}.plot-controls input,.plot-controls select{min-width:0;max-width:100%}.plot-controls>span{font-size:12px;color:#607389}.plot-card button{margin-left:0}.plot-card details{border-top:1px solid #e0e8f0}.plot-card summary{padding:4px 0}.plot-card svg{overflow:hidden}#plots:empty{border:1px dashed #c3d2e2;border-radius:6px;min-height:110px;display:grid;place-items:center;color:#607389;margin-top:12px}#plots:empty::after{content:'尚未建立圖表 · 點選「新增圖表」開始';font-size:13px;text-align:center;padding:12px}
-#status{position:sticky;bottom:0;z-index:3;min-height:34px;background:#edf3fa;border-top:1px solid #cbd9e8;padding:8px 10px;margin:12px -18px 0;font-size:12px;overflow-wrap:anywhere;box-shadow:0 -1px 3px #1c3e600a}#dataTools,#previewPanel,#plotWorkspace{scroll-margin-top:calc(var(--head-height) + 12px)}
-@media(max-width:1100px){.bar{grid-template-columns:1fr}.project-tools{padding-left:0;border-left:0;border-top:1px solid var(--line);padding-top:10px}}
-@media(max-width:850px){.layout{grid-template-columns:minmax(0,1fr)}.side p{margin:8px 0}.work-nav{padding:10px 6px}:root{--nav-width:152px}.nav-compact{--nav-width:56px}.work-nav a,.work-nav button{font-size:12px;gap:6px;padding:8px 6px}}
-@media(max-width:600px){:root{--head-height:56px}.titlebar{padding:0 10px}.brand{gap:7px}.brand img{width:44px;height:36px}.brand strong{font-size:17px}.brand .version{font-size:10px;padding:3px 5px}.header-context{display:none}.wavebg{width:46%}main{padding:0 8px;min-height:calc(100vh - var(--head-height))}.work-nav,.nav-compact .work-nav{position:sticky;top:var(--head-height);width:auto;flex-direction:row;align-items:center;justify-content:space-between;gap:4px;overflow:visible;margin:0 -8px 12px;padding:5px 8px;background:#edf4fc;border-right:0;border-bottom:1px solid var(--line)}.work-nav a,.nav-compact .work-nav a{width:auto;flex:1;justify-content:center;padding:6px 3px;gap:4px;min-height:38px;font-size:11px;color:#315d89}.work-nav svg{width:17px;height:17px}.nav-compact .work-nav a span{display:inline}.work-nav #navToggle,.work-nav .nav-foot{display:none}.workspace-heading{align-items:flex-start;gap:5px}.workspace-heading h1{font-size:19px}.workspace-heading .notice{max-width:125px;font-size:10px}.bar,.panel{padding:10px}.tool-row{gap:6px}.tool-row button,.tool-row label.button,.tool-row select{font-size:12px;min-height:36px}.source-row #current{max-width:100%;width:100%}.field-label{width:100%}.plot-card{padding:7px}.plot-card .plot-controls{gap:5px}.plot-card .plot-controls button{font-size:12px}.plot-card input:not([type=color]):not([type=checkbox]){max-width:100%}#status{margin:12px -8px 0}#dataTools,#previewPanel,#plotWorkspace{scroll-margin-top:calc(var(--head-height) + 60px)}}
+main{max-width:none;margin:0;padding:16px 18px 0 calc(var(--nav-width) + 18px);min-height:calc(100vh - var(--head-height));min-width:0}.bar,.panel{border-color:var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}.bar{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;padding:13px 15px}button,label.button,select{min-height:36px;padding:7px 10px;border-radius:5px}button:hover:not(:disabled),select:hover{border-color:#7297ba}button.primary,label.button{background:#315d89;color:white;border-color:#315d89}button.primary:hover:not(:disabled),label.button:hover{background:#234a73}button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,label.button:focus-within{outline:2px solid #507fae;outline-offset:3px}label.button{position:relative;display:inline-flex;align-items:center;cursor:pointer}label.button input[type=file]{display:block;position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip-path:inset(50%)}
+.layout{grid-template-columns:minmax(0,1fr) minmax(205px,245px);align-items:start;gap:12px}.panel{padding:15px;min-width:0}.panel-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid #e0e8f0;padding-bottom:9px;margin-bottom:10px}.panel-head h2{margin:0;font-size:16px;letter-spacing:-.02em;color:#183a5b}.panel-head p{margin:3px 0 0}.side h2{font-size:14px;border-bottom:1px solid #e0e8f0;padding-bottom:10px}.side button,.side select{margin-bottom:6px;max-width:100%}.side p{font-size:12px}.plot-controls input,.plot-controls select{min-width:0;max-width:100%}.plot-controls>span{font-size:12px;color:#607389}#plots:empty{border:1px dashed #c3d2e2;border-radius:6px;min-height:110px;display:grid;place-items:center;color:#607389;margin-top:12px}#plots:empty::after{content:'尚未建立圖表 · 點選「新增圖表」開始';font-size:13px;text-align:center;padding:12px}
+#status{position:sticky;bottom:0;z-index:3;min-height:34px;background:#edf3fa;border-top:1px solid #cbd9e8;padding:8px 10px;margin:12px -18px 0;font-size:12px;overflow-wrap:anywhere;box-shadow:0 -1px 3px #1c3e600a}
+@media(max-width:1100px){.bar{grid-template-columns:1fr}}
+@media(max-width:850px){.layout{grid-template-columns:minmax(0,1fr)}.side p{margin:8px 0}:root{--nav-width:152px}}
+@media(max-width:600px){:root{--head-height:56px}main{padding:0 8px;min-height:calc(100vh - var(--head-height))}.bar,.panel{padding:10px}#status{margin:12px -8px 0}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 /* Plot navigation: overview and one-plot pages share one authoritative plot list. */
-.plot-navigation{display:flex;align-items:flex-start;gap:8px;margin:12px 0;min-width:0;border-bottom:1px solid var(--line);padding-bottom:8px}
-.plot-tabs{display:flex;flex:1;min-width:0;gap:5px;overflow-x:auto;padding:3px;scrollbar-width:thin}
-.plot-tabs button{flex:0 0 auto;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
-.plot-tabs button[aria-pressed=true]{background:#e5eff9;border-color:#7899ba;color:#173b5b;font-weight:650;box-shadow:inset 0 -2px #315d89}
-.plot-page-actions{display:flex;gap:5px;flex-shrink:0;padding:3px}.plot-page-actions button{font-size:12px}
-@media(max-width:600px){.plot-navigation{flex-direction:column;align-items:stretch}.plot-tabs{max-width:100%}.plot-page-actions{justify-content:flex-end}.plot-tabs button{max-width:160px}}
 
 /* Source library: bounded preview, independently scrollable list. */
-.source-manager{margin-bottom:12px;scroll-margin-top:calc(var(--head-height) + 12px)}
-.source-manager-grid{display:grid;grid-template-columns:minmax(0,245px) minmax(0,1fr);gap:16px;align-items:start}
-.source-library,.source-detail{min-width:0}.source-library input,.source-detail input{width:100%;min-width:0;border:1px solid var(--line);border-radius:5px;padding:8px;font:inherit;color:var(--ink)}
-.source-list{display:grid;gap:5px;max-height:270px;overflow:auto;margin-top:8px;padding:3px}.source-list p,.source-detail p{font-size:12px;color:#526b83;margin:6px 0}.source-list .source-item{display:flex;flex-direction:column;text-align:left;gap:3px;min-width:0;overflow-wrap:anywhere;white-space:normal}.source-item[aria-pressed=true]{background:#e4eefb;border-color:#7297ba;box-shadow:inset 3px 0 #315d89}.source-item small{font-size:11px;color:#607389}.source-detail h3{font-size:15px;margin:0;color:#24496b;overflow-wrap:anywhere}.source-meta{overflow-wrap:anywhere}.source-detail form input{flex:1;min-width:120px}.source-actions{margin-top:8px}.source-table{overflow:auto;max-height:220px;border:1px solid var(--line);border-radius:5px}.source-table table{border-collapse:collapse;width:100%;font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}.source-table th,.source-table td{padding:5px 9px;border-bottom:1px solid #e0e8f0;text-align:right}.source-table th{position:sticky;top:0;background:#edf3fa;color:#315d89}.source-table tbody tr:nth-child(even){background:#f8fafc}
-@media(max-width:850px){.source-manager-grid{grid-template-columns:minmax(0,1fr)}.source-list{max-height:180px}}
-@media(max-width:600px){.source-manager{scroll-margin-top:calc(var(--head-height) + 60px)}}
+.source-list{display:grid;gap:5px;max-height:270px;overflow:auto;margin-top:8px;padding:3px}.source-list p{font-size:12px;color:#526b83;margin:6px 0}
+@media(max-width:850px){.source-list{max-height:180px}}
 
 /* The inspector is a view of the same controls in both overview and single plot modes. */
-.plot-canvas,.plot-inspector,.inspector-section{min-width:0}
+.plot-canvas,.plot-inspector{min-width:0}
 .plot-inspector{background:#f3f7fb;border:1px solid #d6e0ea;border-radius:var(--radius);padding:10px;margin-top:8px;overflow-wrap:anywhere}
 .plot-inspector h4{font-size:12px;color:#315d89;margin:0 0 7px;font-weight:650}
 .plot-inspector>h4{font-size:14px;color:#24496b;border-bottom:1px solid #d6e0ea;padding-bottom:8px}
-.inspector-section{border-top:1px solid #d6e0ea;margin-top:8px;padding-top:9px}
 .plot-inspector .plot-controls{gap:5px;margin:6px 0}
 .plot-inspector .plot-controls button,.plot-inspector select{font-size:12px}
 .plot-inspector ul{list-style:none;padding-left:0;margin:0}
 .plot-inspector li{padding:7px;background:white;border:1px solid #d6e0ea;border-radius:4px;display:flex;flex-wrap:wrap;gap:5px;align-items:center}
 .plot-inspector li input[aria-label="曲線名稱"]{flex:1;min-width:95px;max-width:100%}
-.plot-inspector .marker-list p{overflow-wrap:anywhere}
-@media(min-width:1180px){.plot-card.plot-single{display:grid;grid-template-columns:minmax(0,1fr) minmax(310px,350px);gap:10px;align-items:start}.plot-single>h3,.plot-single>.plot-controls{grid-column:1/-1;margin:0}.plot-single>.plot-inspector{margin-top:0;max-height:calc(100vh - 120px);overflow:auto;position:sticky;top:calc(var(--head-height) + 10px)}.plot-single>.plot-canvas{align-self:start}}
-.source-dependencies ul{max-height:160px;overflow:auto;padding-left:22px;font-size:12px;overflow-wrap:anywhere;color:#526b83}
 
 /* Overview layout only; exports retain the renderer's original dimensions. */
-.overview-control{display:flex;align-items:center;gap:8px;font-size:12px;color:#315d89;margin-top:8px}
 #plots[data-columns]{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start}
-#plots[data-columns]>.plot-card{min-width:0;margin:0;grid-column:span 1}
-#plots[data-columns]>.plot-card .plot-inspector input[type=number]{max-width:100%;min-width:0}
 @media(min-width:900px){
  #plots[data-columns="2"],#plots[data-columns="3"]{grid-template-columns:repeat(2,minmax(0,1fr))}
- #plots:is([data-columns="2"],[data-columns="3"])>.plot-card:is([data-span="2"],[data-span="3"]){grid-column:span 2}
 }
 @media(min-width:1250px){
  #plots[data-columns="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
- #plots[data-columns="3"]>.plot-card[data-span="3"]{grid-column:span 3}
 }
 
-.overview-tile{display:flex;flex-direction:column;gap:8px}.overview-tile h3{overflow-wrap:anywhere;margin:0}.overview-tile>button{align-self:flex-end}.overview-tile .plot-canvas{width:100%;min-width:0}.overview-tile .plot-canvas svg{width:100%;height:auto;display:block}
-
 /* Full-window read-only chart inspection; native dialog traps keyboard focus. */
-.chart-focus{width:min(96vw,1600px);max-width:96vw;max-height:94dvh;padding:14px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:#fff;box-sizing:border-box;overflow:auto}
-.chart-focus::backdrop{background:#102f52aa}.chart-focus header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 0 10px;border-bottom:1px solid var(--line);background:#fff;color:var(--ink)}.chart-focus h2{font-size:16px;margin:0;min-width:0;overflow-wrap:anywhere}.chart-focus header button{flex-shrink:0}.focus-chart{display:grid;place-items:center;min-width:0;padding:8px 0}.focus-chart svg{width:100%;height:auto;max-height:calc(94dvh - 100px);display:block}
 
 /* Curve name is a display label; actual immutable source identity is separate. */
-.trace-origin{display:block;flex:0 0 100%;min-width:0;font-size:11px;color:#526b83;overflow-wrap:anywhere;line-height:1.45}
-.source-dependencies select{min-width:0;max-width:100%}
 /* Inspection controls are transient view tools; visually distinct from engineering settings. */
-.camera-controls{flex-basis:100%;margin:4px 0;padding:7px 8px;border:1px solid var(--line);border-radius:5px;background:#f4f8fc;min-width:0;box-sizing:border-box}
-.camera-controls button[aria-pressed=true]{background:#315d89;color:white;border-color:#315d89}.camera-controls .small{flex:1 1 190px;overflow-wrap:anywhere}.chart-focus .camera-controls{margin-top:8px}.chart-focus .focus-chart svg{max-height:calc(94dvh - 166px)}
 svg[tabindex="0"]:focus-visible{outline:2px solid #315d89;outline-offset:2px}
-.source-batch{margin-top:8px;align-items:center;gap:5px}.source-batch span{font-size:12px;color:#526b83}.source-batch-item{display:grid;grid-template-columns:20px minmax(0,1fr);align-items:center;gap:6px}.source-batch-item input[type=checkbox]{width:16px;height:16px;margin:0 auto;min-width:0}
 
 /* Workspace chrome only; do not restyle engineering SVG. */
-.work-nav a[aria-current="location"]{background:#dae8f7;border-color:#bdd0e4;color:#183a5b;font-weight:700;box-shadow:inset 3px 0 #315d89}
-.nav-compact .work-nav a[aria-current="location"]{background:#284e75;border-color:#52799b;color:#fff;box-shadow:inset 3px 0 #a6c5e7}
 .plot-inspector>details{background:#fff;border:1px solid #d6e0ea;border-radius:6px;padding:8px 9px;margin:6px 0}
 .plot-inspector>details[open]>summary{color:#183a5b;border-bottom:1px solid #e0e8f0;margin-bottom:8px;padding-bottom:7px}
 .style-library input[type=text],.style-library select{flex:1 1 125px;min-width:0!important;max-width:100%!important}.style-library label.button{font-size:12px;min-height:36px}.style-library .notice{line-height:1.55;margin:6px 0}.style-library button{font-size:12px}
-@media(max-width:600px){.work-nav a[aria-current="location"]{box-shadow:inset 0 -3px #315d89}.plot-inspector>details{padding:7px}.style-library .library-row>*{min-width:0}}
+@media(max-width:600px){.plot-inspector>details{padding:7px}}
 /* Local project file: primary Open/Save row, secondary formats row */
-#fileState{margin:0 0 6px;font-size:12px;overflow-wrap:anywhere}
-.project-tools .tool-row.file-more{margin-top:6px;align-items:center}
-.project-tools .file-more button,.project-tools .file-more label.button{background:#fff;color:#315d89;border:1px solid #c7d4e1;font-size:12px;min-height:32px;padding:5px 10px}
-.project-tools .file-more .notice{font-size:12px;margin:0}
 
 /* ===== App shell v2 (Alpha 0.33): toolbar + data pane + chart workspace, desktop-app layout ===== */
 :root{--head-height:48px;--pane-width:clamp(290px,24vw,360px);--line-soft:#e1e8f0;--muted:#5d7287;--accent:#315d89;--accent-ink:#173b5b}
 body{background:#f2f5f9}
-.titlebar{height:var(--head-height);padding:0 16px}
-.brand img{width:46px;height:34px}
-.brand strong{font-size:18px}
-.header-context{font-size:13px;color:var(--accent-ink);font-weight:600;max-width:40vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.workspace-heading{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 /* Button hierarchy: one dark primary per area; file-input labels look like normal buttons unless .primary-like */
 label.button{background:#fff;color:var(--accent);border-color:#b9c9d9}
 label.button:hover{background:#eef4fa}
-#dataTools label.button:first-of-type{background:var(--accent);color:#fff;border-color:var(--accent)}
-#dataTools label.button:first-of-type:hover{background:#234a73}
-.icon-button{display:inline-grid;place-items:center;width:36px;padding:0}
-.icon-button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7}
 .hint{font-size:12px;color:var(--muted)}
 /* Toolbar: a single strip; groups separated by hairlines */
-.bar#dataTools{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 12px;border-radius:8px}
-#dataTools .tool-group{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
-#dataTools .tool-group h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-#dataTools .source-row{margin:0}
-#dataTools .project-tools{margin-left:auto;border:0;padding:0}
-#fileState{margin:0 4px 0 0;font-size:12px;color:var(--muted);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.project-tools .tool-row.file-more{margin:0;flex-basis:100%;justify-content:flex-end}
 /* Data pane */
-.data-pane{display:flex;flex-direction:column;gap:12px;min-width:0}
-.data-pane .source-manager{margin:0}
-.data-pane .panel-head h2{font-size:15px}
 .side h2{font-size:13px;margin:0 0 8px;padding-bottom:6px}
-.side .side-sub{margin-top:14px}
-.side-row{display:flex;gap:6px;flex-wrap:wrap}
-.side-row select{flex:1;min-width:0}
 .side p{margin:6px 0}
 .side .hash{font-size:11px;color:var(--muted);overflow-wrap:anywhere;font-family:ui-monospace,monospace}
 /* Plot workspace */
-.plot-workspace .panel-head{align-items:flex-start}
-.plot-workspace>.plot-controls{margin:4px 0 6px}
-.plot-card{border-color:var(--line-soft)}
-.plot-card>h3{font-size:15px}
 
 @media(min-width:1100px){
  html,body{height:100%;overflow:hidden}
- .titlebar{position:relative}
  main#workspace{display:grid;height:calc(100dvh - var(--head-height));min-height:0;padding:10px 12px 0 calc(var(--nav-width) + 12px);gap:10px 12px;
   grid-template-columns:var(--pane-width) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"bar bar" "pane work" "status status"}
- .work-nav{top:var(--head-height)}
- #dataTools{grid-area:bar;margin:0}
- .data-pane{grid-area:pane;overflow:auto;min-height:0;padding-bottom:12px;scrollbar-gutter:stable}
- #plotWorkspace{grid-area:work;overflow:auto;min-height:0;margin:0;scrollbar-gutter:stable}
  #status{grid-area:status;position:static;margin:0 -12px 0 calc(-1 * (var(--nav-width) + 12px));padding:6px 14px 6px calc(var(--nav-width) + 14px)}
- main#workspace.data-collapsed{grid-template-columns:0 minmax(0,1fr);column-gap:0}
- main#workspace.data-collapsed .data-pane{display:none}
  /* Stacked layout inside the narrow pane */
- .data-pane .source-manager-grid{grid-template-columns:minmax(0,1fr);gap:10px}
- .data-pane .source-list{max-height:200px}
- .data-pane .layout{grid-template-columns:minmax(0,1fr)}
- .data-pane .source-table{max-height:180px}
- .data-pane #chart svg{max-height:260px}
- #dataTools,#previewPanel,#plotWorkspace,.source-manager{scroll-margin-top:0}
 }
 /* Chart beside its inspector whenever the workspace is wide enough, not only in single-plot mode */
-.plot-workspace{container-type:inline-size;container-name:work}
 @container work (min-width:800px){
  .plot-card:not(.overview-tile){display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,340px);gap:12px;align-items:start}
  .plot-card:not(.overview-tile)>h3,.plot-card:not(.overview-tile)>.plot-controls{grid-column:1/-1;margin:0}
  .plot-card:not(.overview-tile)>.plot-inspector{margin-top:0;position:sticky;top:0;max-height:calc(100dvh - 210px);overflow:auto}
 }
-@media(max-width:1099px){
- .project-tools .tool-row.file-more{justify-content:flex-start}
- #dataTools .project-tools{margin-left:0;flex-basis:100%}
-}
 /* Workspace header: title left, actions right; secondary rows compact */
-.plot-workspace>.panel-head{flex-wrap:nowrap;align-items:center;margin-bottom:6px}
-.plot-workspace>.panel-head .plot-controls{margin:0;flex-shrink:0}
-.plot-workspace>details{padding:6px 0;margin-top:0;font-size:13px}
-.plot-workspace>details>summary{font-size:13px}
-#overviewOptions .overview-control{margin-top:4px}
-.plot-navigation{margin:8px 0 10px}
 /* Compact controls in the data pane */
-.data-pane button,.data-pane select,.data-pane label.button{min-height:30px;padding:4px 9px;font-size:12.5px}
-.data-pane .source-batch{gap:5px}
-.data-pane .source-library input,.data-pane .source-detail input{padding:6px 8px}
-.data-pane .panel{padding:12px}
-.file-more{margin-bottom:4px}
-@media(max-width:700px){.plot-workspace>.panel-head{flex-wrap:wrap}}
-.tool-sep{width:1px;height:24px;background:var(--line);margin:0 2px}
-.header-context{display:none}
 
 /* Empty states: hide controls that have nothing to act on, and guide the first steps */
-#dataTools .source-row:has(#current:empty){display:none}
-#plotWorkspace:has(#plots:empty)>details,#plotWorkspace:has(#plots:empty) #overviewOptions,#plotWorkspace:has(#plots:empty) #plotNavigation{display:none}
 #plots:empty{min-height:180px;background:#f8fbfe}
 main:has(#current:empty) #plots:empty::after{content:'① 按工具列的「匯入資料」或「示範資料」\A② 按「新增圖表」\A③ 在圖表上按「加入曲線」';white-space:pre-line;line-height:2;font-size:14px;color:#3f5a75}
 #chart:empty{height:150px}
-@media(max-width:1099px){#dataPaneToggle{display:none}}
-#dataTools #dataPaneToggle{flex-shrink:0}
-
 
 /* ===== Theme: diagram-editor look (Alpha 0.34) =====
    Ribbon (File + tabs, labelled groups), left data pane, gray canvas with white chart pages,
@@ -228,198 +116,57 @@ main:has(#current:empty) #plots:empty::after{content:'① 按工具列的「匯�
 body{font:13px "Segoe UI","Microsoft JhengHei UI","Microsoft JhengHei",system-ui,sans-serif;color:var(--ink);background:var(--canvas)}
 /* One control style */
 button,label.button,select,input{font:inherit;font-size:13px}
-button,label.button,select,button.primary,label.button.primary,#dataTools label.button:first-of-type{min-height:26px;padding:2px 9px;border:1px solid #c6c6c6;border-radius:var(--radius);background:#fff;color:var(--ink);box-shadow:none;font-weight:400}
-button:hover:not(:disabled),label.button:hover,select:hover,button.primary:hover:not(:disabled),#dataTools label.button:first-of-type:hover{background:var(--hover);border-color:var(--hover-edge);color:var(--ink)}
+button,label.button,select,button.primary,label.button.primary{min-height:26px;padding:2px 9px;border:1px solid #c6c6c6;border-radius:var(--radius);background:#fff;color:var(--ink);box-shadow:none;font-weight:400}
+button:hover:not(:disabled),label.button:hover,select:hover,button.primary:hover:not(:disabled){background:var(--hover);border-color:var(--hover-edge);color:var(--ink)}
 button:active:not(:disabled){background:var(--press)}
 button[aria-pressed=true]{background:var(--press);border-color:var(--hover-edge)}
-input:not([type=checkbox]):not([type=color]):not([type=file]),.plot-card input:not([type=color]):not([type=checkbox]){min-height:26px;padding:2px 6px;border:1px solid #c6c6c6;border-radius:var(--radius);background:#fff;color:var(--ink)}
+input:not([type=checkbox]):not([type=color]):not([type=file]){min-height:26px;padding:2px 6px;border:1px solid #c6c6c6;border-radius:var(--radius);background:#fff;color:var(--ink)}
 button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,label.button:focus-within{outline:2px solid var(--accent);outline-offset:1px}
 details{border-top:1px solid var(--edge-soft)}summary{color:var(--ink);font-weight:600}
 .notice,.hint{color:var(--muted)}
-.ui-icon{width:16px;height:16px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-.with-icon{display:inline-flex;align-items:center;gap:5px}
 /* Title bar */
-.titlebar{height:var(--head-height);padding:0 8px;gap:8px;justify-content:flex-start;background:var(--chrome);border-bottom:0;box-shadow:none;overflow:visible}
-.wavebg{display:none}
-.brand{gap:6px}.brand img{width:34px;height:24px}.brand strong{font-size:13px;font-weight:600;color:var(--ink);letter-spacing:0}
-.brand .version{display:none}
-.header-context{display:block;position:absolute;left:50%;transform:translateX(-50%);max-width:46vw;font-size:12.5px;color:#3b3b3b;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* Ribbon */
-.bar.ribbon#dataTools{display:block;padding:0;border:0;border-radius:0;box-shadow:none;background:var(--chrome)}
-.ribbon-strip{display:flex;align-items:flex-end;gap:2px;height:30px;padding:0 8px;background:var(--chrome)}
-#dataTools #dataPaneToggle{order:2;margin-left:auto;align-self:center;width:28px;min-height:24px;padding:0;border-color:transparent;background:transparent}
-#dataTools #dataPaneToggle svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6}
-.ribbon-tabs{display:flex;align-items:flex-end;gap:1px;min-width:0;overflow-x:auto;scrollbar-width:none}
-.ribbon-tab,.ribbon-file{min-height:0;height:28px;padding:0 13px;border:1px solid transparent;border-bottom:0;border-radius:0;background:transparent;color:var(--ink);white-space:nowrap}
-.ribbon-tab:hover:not(:disabled){background:#e9e9e9;border-color:transparent}
-.ribbon-tab[aria-selected=true]{background:var(--ribbon);border-color:var(--edge);color:var(--accent-ink);font-weight:600;position:relative;top:1px}
-.ribbon-file{background:var(--accent);color:#fff;border-color:var(--accent);margin-right:4px}
-.ribbon-file:hover:not(:disabled),.ribbon-file[aria-expanded=true]{background:var(--accent-ink);border-color:var(--accent-ink);color:#fff}
-.ribbon-panel{display:flex;align-items:stretch;gap:0;min-height:88px;padding:3px 4px 0;background:var(--ribbon);border-top:1px solid var(--edge);border-bottom:1px solid var(--edge);overflow-x:auto}
-.rgroup{display:flex;flex-direction:column;align-items:stretch;padding:0 6px;border-right:1px solid var(--edge-soft);min-width:0}
-.rgroup-body{display:flex;align-items:flex-start;gap:2px;flex:1}
-#dataTools .rgroup-label,.rgroup-label{position:static;width:auto;height:auto;clip-path:none;overflow:visible;margin:0;padding:2px 0 3px;font-size:11px;font-weight:400;color:var(--muted);text-align:center;letter-spacing:0;border:0}
-.rstack{display:flex;flex-direction:column;gap:1px}
-#dataTools .ribbon-panel button,#dataTools .ribbon-panel label.button{min-height:22px;padding:1px 6px;border-color:transparent;background:transparent;justify-content:flex-start;white-space:nowrap}
-#dataTools .ribbon-panel button:hover:not(:disabled),#dataTools .ribbon-panel label.button:hover{background:var(--hover);border-color:var(--hover-edge)}
-#dataTools .ribbon-panel .rbig{display:inline-flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;min-width:54px;height:64px;padding:5px 6px 3px;text-align:center;line-height:1.2}
-#dataTools .rbig .ui-icon{width:28px;height:28px;stroke-width:1.4}
-#dataTools .ribbon-panel .ui-icon{color:var(--accent)}
-#dataTools .ribbon-panel button:disabled .ui-icon{color:inherit}
-.source-grid{display:grid;grid-template-columns:auto 96px 112px;gap:3px 4px;align-items:center;padding-top:3px}
-#dataTools .source-grid .field-label{margin:0;color:var(--muted);font-size:12px}
-#dataTools .source-grid select{min-height:22px;padding:0 4px;font-size:12.5px;background:#fff;border-color:#c6c6c6}
-.source-grid #current{grid-column:2/4;max-width:none;min-width:0;width:100%}
-.source-grid #sheet,.source-grid #xcol{grid-column:span 1;min-width:0}
-.source-grid #param{grid-column:2}.source-grid #mode{grid-column:3}
-#dataTools #fileState{font-size:11.5px;color:var(--muted);margin:2px 6px 0;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tool-sep{display:none}
 /* File menu and dialogs */
 .menu{position:relative;display:flex}
-.menu-popup{position:absolute;top:100%;left:0;z-index:50;min-width:240px;padding:4px 0;background:#fff;border:1px solid #c6c6c6;box-shadow:0 6px 16px #0003}
-.menu-popup button{display:flex;justify-content:space-between;align-items:center;gap:24px;width:100%;min-height:28px;padding:3px 14px 3px 10px;border:0;border-radius:0;background:transparent;color:var(--ink);text-align:left;white-space:nowrap}
-.menu-popup button:hover:not([aria-disabled=true]),.menu-popup button:focus{background:var(--hover);outline:none}
-.menu-popup button[aria-disabled=true]{color:#a6a6a6;cursor:default}
-.menu-label{display:inline-flex;align-items:center;gap:10px}.menu-popup .ui-icon{color:var(--accent)}
-.menu-popup kbd{border:0;background:none;padding:0;font-family:inherit;font-size:12px;color:var(--muted)}
+.menu-label{display:inline-flex;align-items:center;gap:10px}
 .menu-sep{height:1px;margin:4px 0;background:var(--edge-soft)}
-.app-dialog{min-width:min(420px,92vw);padding:16px 18px;border:1px solid #c6c6c6;border-radius:0;color:var(--ink);box-shadow:0 10px 30px #0004}
-.app-dialog::backdrop{background:#0004}.app-dialog h2{font-size:15px;font-weight:600;margin:0 0 12px}
-.dialog-actions{display:flex;justify-content:flex-end;margin-top:14px}.dialog-actions button{min-width:76px}
-.shortcut-table{border-collapse:collapse;width:100%}.shortcut-table td{padding:5px 8px;border-bottom:1px solid var(--edge-soft)}.shortcut-table td:first-child{width:1%;white-space:nowrap;padding-right:24px}
 kbd{font:12px ui-monospace,monospace;padding:1px 5px;border:1px solid #c6c6c6;border-radius:2px;background:#f7f7f7}
 .about p{margin:6px 0;line-height:1.6}
 /* Left rail: quiet, same chrome as the title bar */
-.work-nav,.nav-compact .work-nav{background:var(--chrome);border-right:1px solid var(--edge);padding:4px 0;gap:0}
-.work-nav a,.work-nav button,.nav-compact .work-nav a,.nav-compact .work-nav button{color:#555;border:0;border-radius:0;min-height:40px;padding:8px 12px;margin:0}
-.nav-compact .work-nav a,.nav-compact .work-nav button{padding:8px 0}
-.work-nav a:hover,.work-nav button:hover,.nav-compact .work-nav a:hover,.nav-compact .work-nav button:hover{background:#e5e5e5;color:var(--ink);border:0}
-.work-nav a[aria-current="location"],.nav-compact .work-nav a[aria-current="location"]{background:#fff;color:var(--accent-ink);font-weight:600;box-shadow:inset 3px 0 var(--accent)}
-.work-nav svg{width:19px;height:19px}
-.nav-foot{display:none}
-.nav-compact{--nav-width:42px}
 /* Panels: flat, header bars, one style */
 .bar,.panel{border-radius:0;box-shadow:none}
 .panel{border-color:var(--edge)}
 .panel-head{border-bottom:1px solid var(--edge)}
 .panel-head h2{font-size:13px;font-weight:600;color:var(--ink);letter-spacing:0}
-.data-pane .panel{background:#fff;border:0;border-bottom:1px solid var(--edge);padding:0 10px 10px}
-.data-pane .panel-head{margin:0 -10px 8px;padding:4px 10px;min-height:28px;background:var(--chrome);border-bottom:1px solid var(--edge);flex-wrap:nowrap}
-.data-pane .panel-head h2{font-size:12px;font-weight:600}
-.data-pane .panel-head p.notice{display:none}
-#sourceCount{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.data-pane .layout{gap:0}
 .side h2{font-size:12px;font-weight:600;color:var(--ink);border-bottom:1px solid var(--edge-soft)}
-.data-pane button,.data-pane select,.data-pane label.button{min-height:24px;padding:1px 8px;font-size:12.5px}
-.source-list .source-item{border-radius:0}
-h3,.plot-card>h3,.plot-card h3{color:var(--ink);font-weight:600}
+h3{color:var(--ink);font-weight:600}
 /* Canvas: gray, charts as white pages, page tabs at the bottom */
-#plotWorkspace.plot-workspace{display:flex;flex-direction:column;background:var(--canvas);border:0;padding:0}
-.plot-workspace>.panel-head{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0;padding:0;border:0}
-.plot-workspace>details{margin:0;padding:3px 12px;background:#fff;border:0;border-bottom:1px solid var(--edge);font-size:12.5px}
-.plot-workspace>details>summary{font-size:12.5px;font-weight:400;color:var(--muted)}
-.plot-workspace>details[open]>summary{color:var(--ink);font-weight:600}
-#overviewOptions{padding:0 14px;order:1}
-#overviewOptions .overview-control{color:var(--muted)}
 #plots{order:2;flex:1 0 auto;padding:14px}
-.plot-navigation{order:3;position:sticky;bottom:0;z-index:2;margin:0;padding:0 6px;background:var(--chrome);border-top:1px solid var(--edge);border-bottom:0;align-items:stretch}
-.plot-tabs{gap:0;padding:0}
-.plot-tabs button{min-height:26px;border:0;border-right:1px solid var(--edge);border-radius:0;background:transparent;color:var(--muted);padding:2px 14px}
-.plot-tabs button:hover:not(:disabled){background:#e5e5e5;border-color:var(--edge)}
-.plot-tabs button[aria-pressed=true]{background:#fff;color:var(--ink);font-weight:600;box-shadow:inset 0 -2px var(--accent);border-color:var(--edge)}
-.plot-page-actions{padding:1px}.plot-page-actions button{min-height:22px;font-size:12px;border-color:transparent;background:transparent}
-.plot-card{border:0;border-radius:0;background:#fff;box-shadow:0 1px 4px #0002,0 0 0 1px #0000000d;padding:12px 14px}
-.plot-card>h3{font-size:13.5px}
 .plot-inspector{background:#fafafa;border:1px solid var(--edge-soft);border-radius:0}
 .plot-inspector>h4{font-size:13px;color:var(--ink);font-weight:600;border-bottom:1px solid var(--edge-soft)}
 .plot-inspector h4{color:var(--ink)}
 .plot-inspector>details,.plot-inspector li{border-radius:0;border-color:var(--edge-soft)}
 .plot-inspector>details[open]>summary{color:var(--ink)}
-.camera-controls{border-radius:0;background:#fafafa}
-.camera-controls button[aria-pressed=true]{background:var(--press);color:var(--ink);border-color:var(--hover-edge)}
 #plots:empty{border:1px dashed #b5b5b5;border-radius:0;background:#fff;margin:14px;min-height:200px}
 main:has(#current:empty) #plots:empty::after{color:#444}
 /* Status bar */
 #status{background:var(--chrome);color:#444;border:0;border-top:1px solid var(--edge);box-shadow:none;font-size:12px;min-height:var(--status-h);padding:3px 12px}
-.status-meta{display:none}
 @media(min-width:1100px){
  main#workspace{padding:0 0 0 var(--nav-width);gap:0;grid-template-rows:auto minmax(0,1fr) var(--status-h)}
- .work-nav{top:calc(var(--head-height) + 31px);bottom:var(--status-h)}
- #dataTools.ribbon{margin:0 0 0 calc(-1 * var(--nav-width))}
- .data-pane{background:#fff;border-right:1px solid var(--edge);gap:0;padding-bottom:0}
  #status{margin:0 0 0 calc(-1 * var(--nav-width));padding:3px 12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-right:min(48vw,560px)}
- .status-meta{position:relative;grid-area:status;display:flex;justify-content:flex-end;align-items:center;max-width:min(48vw,560px);justify-self:end;color:#444;font-size:12px;z-index:4;border-top:1px solid var(--edge)}
- .status-meta span{padding:0 12px;border-left:1px solid var(--edge);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
- .status-meta span:empty{display:none}
- #statusVersion{flex-shrink:0}
- #dataTools #fileState{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
- .plot-card:not(.overview-tile)>.plot-inspector{max-height:calc(100dvh - 230px)}
 }
 @media(max-width:1099px){
  main#workspace{padding-top:0}
- #dataTools.ribbon{margin:0 -18px;position:sticky;top:var(--head-height);z-index:3}
- .header-context{display:none}
 }
-@media(max-width:600px){
- #dataTools.ribbon{margin:0 -8px;position:static}
- .work-nav,.nav-compact .work-nav{margin-bottom:0;background:var(--chrome);border-bottom:1px solid var(--edge)}
- .work-nav a[aria-current="location"],.nav-compact .work-nav a[aria-current="location"]{box-shadow:inset 0 -2px var(--accent)}
- .ribbon-panel{flex-wrap:wrap;min-height:0;row-gap:4px;padding-bottom:3px}
- .rgroup{border-right:0}
- .source-grid{grid-template-columns:auto minmax(0,1fr) minmax(0,1fr)}
- .plot-navigation{position:static}
-}
-#dataTools .project-tools{margin-left:0;flex-basis:auto;border:0;padding:0 6px;border-right:1px solid var(--edge-soft)}
-#dataTools .tool-group .rgroup-label{position:static;width:auto;height:auto;clip-path:none;overflow:visible;margin:0;padding:2px 0 3px;font-size:11px;font-weight:400;color:var(--muted)}
-#dataTools .tool-group{display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:0}
-#dataTools .source-row{margin:0}
-@media(min-width:1100px){.work-nav{top:calc(var(--head-height) + var(--ribbon-h,120px))}}
 
 /* ---- Workspace refinement (Alpha 0.34) ---- */
 /* Ribbon collapse */
-.ribbon-pin{order:3;align-self:center;width:28px;min-height:24px!important;padding:0!important;border-color:transparent!important;background:transparent!important;display:inline-grid;place-items:center}
-.ribbon-pin:hover{background:var(--hover)!important}
-.ribbon-collapsed .ribbon-pin .ui-icon{transform:rotate(180deg)}
-.bar.ribbon.ribbon-collapsed{position:relative;border-bottom:1px solid var(--edge)}
-.ribbon-collapsed .ribbon-panel{display:none}
-.ribbon-collapsed.ribbon-peek .ribbon-panel:not([hidden]){display:flex;position:absolute;left:0;right:0;top:100%;z-index:30;box-shadow:0 6px 14px #0002}
-.ribbon-collapsed .ribbon-tab[aria-selected=true]{background:transparent;border-color:transparent;font-weight:400;color:var(--ink);top:0}
-.ribbon-collapsed.ribbon-peek .ribbon-tab[aria-selected=true]{background:var(--ribbon);border-color:var(--edge);font-weight:600;color:var(--accent-ink);top:1px}
 /* Pane splitter */
-.pane-splitter{display:none}
-@media(min-width:1100px){
- .pane-splitter{display:block;grid-area:pane;justify-self:end;width:6px;margin-right:-3px;z-index:6;cursor:col-resize;background:transparent;position:relative}
- .pane-splitter:hover,.pane-splitter:focus-visible,.resizing .pane-splitter{background:var(--accent);opacity:.55;outline:none}
- main#workspace.data-collapsed .pane-splitter{display:none}
- main#workspace.resizing{cursor:col-resize;user-select:none}
- main#workspace.resizing #plotWorkspace{pointer-events:none}
-}
 /* Canvas grid: export strip on top, pages, bottom bar = page tabs + layout */
-#plotWorkspace.plot-workspace{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto minmax(max-content,1fr) auto;
- grid-template-areas:"head head" "export export" "plots plots" "nav opts";align-content:stretch}
-.plot-workspace>.panel-head{grid-area:head}
-.plot-workspace>details{grid-area:export}
 #plots{grid-area:plots;order:0;padding:16px 18px;gap:16px;align-content:start}
-.plot-navigation{grid-area:nav;order:0;min-width:0}
-#overviewOptions{grid-area:opts;order:0;position:sticky;bottom:0;z-index:2;display:flex;align-items:center;padding:0 10px;background:var(--chrome);border-top:1px solid var(--edge)}
-#overviewOptions:empty{display:none}
-#overviewOptions .overview-control{margin:0;font-size:12px;gap:6px}
-#overviewOptions select{min-height:22px;padding:0 4px;font-size:12px}
-.plot-page-actions{border-left:1px solid var(--edge);padding-left:4px}
-.plot-workspace>details{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
-.plot-workspace>details>summary{list-style-position:inside}
-.plot-workspace>details>.plot-controls{margin:2px 0}
-.plot-workspace>details>p.notice{margin:0 0 4px;flex-basis:100%}
 /* Chart page: one header strip, chart | format pane of equal height */
-.plot-card{padding:0;overflow:hidden}
-.plot-card>h3{margin:0;padding:9px 14px 8px;font-size:13.5px}
-.plot-card>.plot-controls{margin:0;padding:6px 10px;gap:2px;border-bottom:1px solid var(--edge-soft);background:#fbfbfb}
-.plot-card>.plot-controls button{border-color:transparent;background:transparent}
-.plot-card>.plot-controls button:hover:not(:disabled){background:var(--hover);border-color:var(--hover-edge)}
-.plot-card>.plot-canvas{padding:10px 14px 12px}
 .plot-canvas>.plot-controls{margin:6px 0 0;font-size:12px;color:var(--muted)}
 .plot-canvas>.plot-controls select,.plot-canvas>.plot-controls button{min-height:22px;font-size:12px;padding:0 6px}
-.plot-card>.plot-inspector{margin:0;border:0;border-top:1px solid var(--edge-soft);background:#fff;padding:0 12px 10px}
 @container work (min-width:800px){
  .plot-card:not(.overview-tile){grid-template-columns:minmax(0,1fr) minmax(290px,330px);grid-template-rows:auto auto 1fr;gap:0;align-items:stretch}
  .plot-card:not(.overview-tile)>h3{grid-column:1;grid-row:1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-bottom:0}
@@ -435,79 +182,15 @@ main:has(#current:empty) #plots:empty::after{color:#444}
 .plot-inspector>details>summary{padding:7px 0;font-weight:600;font-size:12.5px}
 .plot-inspector>details[open]>summary{border-bottom:0;margin:0;padding-bottom:4px}
 .plot-inspector>details[open]{padding-bottom:8px}
-.inspector-section{margin:0;padding:8px 0;border-top:0;border-bottom:1px solid var(--edge-soft)}
-.inspector-section h4,.plot-inspector .inspector-section>h4{font-size:11.5px;font-weight:600;color:var(--muted);margin:0 0 6px;letter-spacing:.02em}
 .plot-inspector li{background:#fafafa;border-color:var(--edge-soft)}
 .plot-inspector .plot-controls{margin:4px 0}
 .plot-inspector button,.plot-inspector select,.plot-inspector input:not([type=checkbox]):not([type=color]){min-height:24px;font-size:12px}
-@media(max-width:600px){#plotWorkspace.plot-workspace{grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "export" "plots" "nav" "opts"}#plots{padding:10px 6px}}
+@media(max-width:600px){#plots{padding:10px 6px}}
 
 /* ---- Data pane as an explorer (Alpha 0.34) ---- */
-.data-pane{font-size:12.5px}
-.section-head{display:flex;align-items:center;gap:4px;cursor:default}
-.section-head>div{min-width:0;flex:1}
-.section-toggle{flex-shrink:0;width:20px;min-height:20px!important;height:20px;padding:0!important;border:0!important;background:transparent!important;display:inline-grid;place-items:center;color:var(--muted)}
-.section-toggle:hover{color:var(--ink);background:#e2e2e2!important}
-.section-toggle .ui-icon{width:14px;height:14px;transition:transform .12s}
-.section-collapsed .section-toggle .ui-icon{transform:rotate(-90deg)}
-.section-collapsed>:not(.section-head){display:none!important}
-.data-pane .panel.section-collapsed,.data-pane .side.section-collapsed{padding-bottom:0}
-.data-pane .panel.section-collapsed>.section-head{margin-bottom:0;border-bottom:0}
-.side>h2.section-head{margin:0 -10px 8px;padding:4px 10px;min-height:28px;background:var(--chrome);border-bottom:1px solid var(--edge);font-size:12px}
-.side.section-collapsed>h2.section-head{margin-bottom:0;border-bottom:0}
-.data-pane .side{padding-top:0}
 /* Search + batch line */
-.data-pane .source-manager-grid{gap:6px}
-.data-pane #sourceSearch{min-height:26px;padding:2px 8px 2px 26px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23777' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='6'/%3E%3Cpath d='m20 20-4.5-4.5'/%3E%3C/svg%3E") no-repeat 7px 50%/14px;border-color:#c6c6c6;border-radius:var(--radius)}
-.data-pane .source-batch{display:flex;flex-wrap:wrap;align-items:center;gap:0 2px;margin:4px 0 2px;font-size:11.5px;color:var(--muted)}
-.data-pane .source-batch span{margin-right:4px;font-size:11.5px}
-.data-pane .source-batch button{min-height:20px!important;padding:0 5px!important;font-size:11.5px!important;border:0!important;background:transparent!important;color:var(--accent)}
-.data-pane .source-batch button:hover:not(:disabled){text-decoration:underline}
-.data-pane .source-batch button:disabled{color:#a6a6a6;opacity:1}
 /* Explorer list */
-.data-pane .source-list{gap:0;margin:0 -10px;padding:0;max-height:240px;border-top:1px solid var(--edge-soft);border-bottom:1px solid var(--edge-soft)}
-.data-pane .source-list>p{padding:8px 12px;margin:0;color:var(--muted)}
-.data-pane .source-batch-item{grid-template-columns:22px minmax(0,1fr);gap:0;padding:0 4px 0 8px;border-bottom:1px solid #f0f0f0}
-.data-pane .source-batch-item:hover{background:#f3f6fa}
-.data-pane .source-batch-item input[type=checkbox]{width:13px;height:13px;margin:0;opacity:.55}
-.data-pane .source-batch-item:hover input,.data-pane .source-batch-item input:checked{opacity:1}
-.data-pane .source-list .source-item{flex-direction:row;align-items:center;gap:8px;min-height:38px;padding:4px 6px;border:0;border-radius:0;background:transparent;box-shadow:none;text-align:left}
-.data-pane .source-list .source-item:hover{background:transparent;border:0}
-.data-pane .source-list .source-item[aria-pressed=true]{background:transparent;box-shadow:none;border:0}
-.data-pane .source-batch-item:has([aria-pressed=true]){background:#dde9f6}
-.data-pane .source-item .ui-icon{width:20px;height:20px;color:var(--accent);stroke-width:1.4}
-.source-item-text{display:flex;flex-direction:column;min-width:0}
-.source-item-text strong{font-weight:600;font-size:12.5px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.source-item-text small{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* Properties */
-.data-pane .source-detail{padding-top:4px}
-.data-pane .source-detail h3{font-size:12.5px;font-weight:600;color:var(--ink);margin:4px 0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.prop-grid{display:grid;grid-template-columns:64px minmax(0,1fr);margin:0 0 6px;border:1px solid var(--edge-soft);font-size:12px}
-.prop-grid dt,.prop-grid dd{margin:0;padding:3px 6px;border-bottom:1px solid var(--edge-soft);min-width:0}
-.prop-grid dt{color:var(--muted);background:#fafafa;border-right:1px solid var(--edge-soft)}
-.prop-grid dt:nth-last-of-type(1),.prop-grid dd:last-child{border-bottom:0}
-.prop-grid dd{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
-.prop-grid dd form{display:flex;gap:3px;flex-wrap:nowrap}
-.prop-grid dd form input{flex:1;min-width:0;min-height:22px!important;padding:0 5px!important;font-size:12px}
-.prop-grid dd form button{min-height:22px!important;padding:0 6px!important;font-size:11.5px!important;white-space:nowrap}
-.hash-value{font:11px ui-monospace,Consolas,monospace;color:var(--muted)}
-.data-pane .source-actions{gap:2px;margin:0 0 4px}
-.data-pane .source-actions button{min-height:22px!important;padding:0 6px!important;font-size:12px!important;border-color:transparent!important;background:transparent!important}
-.data-pane .source-actions button:hover:not(:disabled){background:var(--hover)!important;border-color:var(--hover-edge)!important}
-.data-pane .source-actions .ui-icon{width:14px;height:14px;color:var(--accent)}
-.data-pane .source-actions button:disabled .ui-icon{color:inherit}
-.source-note{font-size:11px!important;line-height:1.5;margin:0 0 6px!important}
-.data-pane .source-dependencies{border-top:1px solid var(--edge-soft);padding:5px 0;margin:0}
-.data-pane .source-dependencies>summary{font-size:12px;font-weight:600;padding:2px 0}
-.prop-head{font-size:12px;font-weight:600;color:var(--ink);margin:8px 0 4px;padding-top:6px;border-top:1px solid var(--edge-soft)}
-.data-pane .source-detail>p{font-size:11px;color:var(--muted);margin:3px 0}
-.data-pane .source-detail>.tool-row{gap:4px;font-size:12px;color:var(--muted)}
-.data-pane .source-detail>.tool-row select{min-height:22px!important;padding:0 4px!important}
-.data-pane .source-table{border:1px solid var(--edge-soft);border-radius:0;font-size:11.5px}
-.data-pane .source-table th{background:#f5f5f5;color:var(--ink);font-weight:600}
-.data-pane .source-table td,.data-pane .source-table th{padding:3px 8px}
-.prop-grid{grid-template-columns:auto minmax(0,1fr)}.prop-grid dt{white-space:nowrap}
-.section-head>h2{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* ===== Polish (Alpha 0.34): refined diagram-editor look =====
    Same layout as the ribbon design; one set of tokens, softer depth, clearer hierarchy, less visible text. */
@@ -517,226 +200,65 @@ main:has(#current:empty) #plots:empty::after{color:#444}
  --elev-1:0 1px 2px rgba(16,24,40,.06),0 0 0 1px rgba(16,24,40,.05);--elev-2:0 2px 6px rgba(16,24,40,.08),0 0 0 1px rgba(16,24,40,.06);--elev-3:0 8px 24px rgba(16,24,40,.14),0 0 0 1px rgba(16,24,40,.06)}
 body{font:13px "Segoe UI Variable Text","Segoe UI","Microsoft JhengHei UI","Microsoft JhengHei","PingFang TC",system-ui,sans-serif;color:var(--ink);background:var(--canvas);-webkit-font-smoothing:antialiased}
 /* Less visible text: helper paragraphs stay in the DOM for tooltips and screen readers */
-.panel-head p.notice,.plot-workspace>details>p.notice,.source-note,.side>p.notice:not(#autosave):last-child,.data-pane .source-detail>p,.plot-inspector p.notice,.plot-inspector .notice:not([id]){position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)!important;margin:0!important;padding:0!important}
-.data-pane,#plotWorkspace,.plot-card,.plot-inspector{position:relative}
-#previewPanel .preview-panel:has(#chart:empty){display:none}
-.source-manager:has(#sourceList > p:only-child) .source-batch{display:none}
-.side:has(#source:empty) #info,.side:has(#source:empty) #source,.side:has(#source:empty) .side-sub:nth-last-of-type(1){display:none}
+.panel-head p.notice,.side>p.notice:not(#autosave):last-child,.plot-inspector p.notice,.plot-inspector .notice:not([id]){position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)!important;margin:0!important;padding:0!important}
+.plot-inspector{position:relative}
+.side:has(#source:empty) #info,.side:has(#source:empty) #source{display:none}
 /* Controls */
-button,label.button,select,button.primary,label.button.primary,#dataTools label.button:first-of-type{border-radius:var(--radius);border-color:#d0d4da;color:var(--ink);background:#fff}
-button:hover:not(:disabled),label.button:hover,select:hover,#dataTools label.button:first-of-type:hover{background:#f6f8fb;border-color:#b9c2ce}
+button,label.button,select,button.primary,label.button.primary{border-radius:var(--radius);border-color:#d0d4da;color:var(--ink);background:#fff}
+button:hover:not(:disabled),label.button:hover,select:hover{background:#f6f8fb;border-color:#b9c2ce}
 button:active:not(:disabled){background:#edf1f6}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 button.primary:hover:not(:disabled){background:var(--accent-ink);border-color:var(--accent-ink);color:#fff}
-input:not([type=checkbox]):not([type=color]):not([type=file]):not([type=range]),.plot-card input:not([type=color]):not([type=checkbox]){border:1px solid #d0d4da;border-bottom-color:#8a929e;border-radius:var(--radius)}
+input:not([type=checkbox]):not([type=color]):not([type=file]):not([type=range]){border:1px solid #d0d4da;border-bottom-color:#8a929e;border-radius:var(--radius)}
 input:not([type=checkbox]):not([type=color]):focus,select:focus{border-bottom-color:var(--accent)}
 input[type=checkbox]{accent-color:var(--accent)}
 button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,label.button:focus-within{outline:2px solid var(--accent);outline-offset:1px}
 summary{color:var(--ink-2)}
 /* Title bar */
-.titlebar{background:var(--chrome);height:34px}
-.brand img{width:34px;height:24px}.brand strong{font-size:13px;font-weight:600;color:var(--ink-2)}
-.header-context{font-size:12.5px;font-weight:600;color:var(--ink-2)}
 /* Ribbon */
-.ribbon-strip{height:32px;padding:0 10px;background:var(--chrome)}
-.ribbon-file{height:26px;margin:0 8px 3px 0;padding:0 14px;border-radius:var(--radius);background:var(--accent);border:0;color:#fff;font-weight:600;align-self:flex-end}
-.ribbon-file:hover:not(:disabled),.ribbon-file[aria-expanded=true]{background:var(--accent-ink);color:#fff}
-.ribbon-tab{height:30px;padding:0 12px;border:0;border-radius:var(--radius) var(--radius) 0 0;color:var(--ink-2);background:transparent;position:relative}
-.ribbon-tab:hover:not(:disabled){background:#e8eaee;color:var(--ink)}
-.ribbon-tab[aria-selected=true]{background:transparent;border:0;color:var(--accent);font-weight:600;top:0}
-.ribbon-tab[aria-selected=true]::after{content:'';position:absolute;left:10px;right:10px;bottom:0;height:3px;border-radius:2px;background:var(--accent)}
-.ribbon-panel{min-height:84px;padding:4px 6px 0;margin:0 8px 6px;background:var(--ribbon);border:0;border-radius:8px;box-shadow:var(--elev-1)}
-.rgroup{padding:0 8px;border-right:1px solid var(--edge-soft)}
-.rgroup:last-child{border-right:0}
-#dataTools .tool-group .rgroup-label,#dataTools .rgroup-label,.rgroup-label{font-size:11px;color:#8a919c;padding:2px 0 4px}
-#dataTools .ribbon-panel button,#dataTools .ribbon-panel label.button{border-radius:var(--radius);color:var(--ink-2)}
-#dataTools .ribbon-panel button:hover:not(:disabled),#dataTools .ribbon-panel label.button:hover{background:var(--hover);border-color:transparent;color:var(--ink)}
-#dataTools .ribbon-panel button:active:not(:disabled){background:var(--press)}
-#dataTools .ribbon-panel .rbig{min-width:58px;height:62px;gap:4px;padding:6px 6px 3px}
-#dataTools .rbig .ui-icon{width:26px;height:26px;stroke-width:1.45}
-#dataTools .ribbon-panel .ui-icon{color:var(--accent)}
-#dataTools .source-grid select{border-radius:var(--radius);border-color:#d0d4da;min-height:24px}
-.bar.ribbon.ribbon-collapsed{border-bottom:1px solid var(--edge)}
-.ribbon-collapsed.ribbon-peek .ribbon-panel:not([hidden]){left:8px;right:8px;top:calc(100% + 2px);border-radius:8px;box-shadow:var(--elev-3)}
-.ribbon-collapsed .ribbon-tab[aria-selected=true]::after{display:none}
-.ribbon-collapsed.ribbon-peek .ribbon-tab[aria-selected=true]::after{display:block}
-.ribbon-collapsed.ribbon-peek .ribbon-tab[aria-selected=true]{background:transparent;border:0;top:0}
 /* Menus and dialogs */
-.menu-popup{border:0;border-radius:8px;padding:6px;box-shadow:var(--elev-3)}
-.menu-popup button{border-radius:var(--radius);min-height:30px}
-.menu-popup button:hover:not([aria-disabled=true]),.menu-popup button:focus{background:var(--hover);color:var(--ink)}
 .menu-sep{margin:5px 8px;background:var(--edge-soft)}
-.app-dialog{border:0;border-radius:10px;box-shadow:var(--elev-3);padding:20px 22px 16px}
-.app-dialog h2{font-size:16px}
 /* Left rail */
-.work-nav,.nav-compact .work-nav{background:var(--chrome);border-right:1px solid var(--edge);padding:6px 4px;gap:2px}
-.work-nav a,.work-nav button,.nav-compact .work-nav a,.nav-compact .work-nav button{border-radius:6px;color:#5b6370;min-height:38px}
-.work-nav a:hover,.work-nav button:hover,.nav-compact .work-nav a:hover,.nav-compact .work-nav button:hover{background:#e5e8ed;color:var(--ink)}
-.work-nav a[aria-current="location"],.nav-compact .work-nav a[aria-current="location"]{background:#fff;color:var(--accent);box-shadow:var(--elev-1);font-weight:600}
-.nav-compact{--nav-width:46px}
 /* Data pane */
-.data-pane{background:var(--pane)}
-.data-pane .panel{background:transparent;padding:0 12px 12px;border-bottom:1px solid var(--edge-soft)}
-.data-pane .panel-head,.side>h2.section-head{margin:0 -12px 8px;padding:9px 12px 5px;min-height:0;background:transparent;border:0}
-.data-pane .panel-head h2,.side>h2.section-head{font-size:12px!important;font-weight:600;color:var(--ink-2);letter-spacing:.01em}
-.side>h2.section-head{margin:0 -12px 6px}
-.data-pane .side{padding:0 12px 12px}
-.section-toggle{color:#8a919c}
-.section-toggle:hover{background:#e8eaee!important;color:var(--ink)}
-#sourceCount{color:#8a919c}
-.data-pane #sourceSearch{border:1px solid #d0d4da;border-bottom-color:#8a929e;background-color:#fff}
-.data-pane .source-batch{color:#8a919c}
-.data-pane .source-list{margin:2px -6px 0;padding:0;border:0;gap:1px}
-.data-pane .source-batch-item{border:0;border-radius:6px;padding:0 4px 0 8px;position:relative}
-.data-pane .source-batch-item:hover{background:#eff2f6}
-.data-pane .source-batch-item:has([aria-pressed=true]){background:var(--accent-soft)}
-.data-pane .source-batch-item:has([aria-pressed=true])::before{content:'';position:absolute;left:0;top:7px;bottom:7px;width:3px;border-radius:2px;background:var(--accent)}
-.data-pane .source-batch-item input[type=checkbox]{opacity:.45}
-.source-item-text strong{color:var(--ink)}
-.data-pane .source-detail h3{font-size:13px;color:var(--ink);margin:8px 0 6px}
-.prop-grid{border:0;border-radius:6px;background:#fff;box-shadow:var(--elev-1);overflow:hidden}
-.prop-grid dt{background:transparent;color:var(--muted);border-right:0}
-.prop-grid dt,.prop-grid dd{padding:5px 10px;border-bottom:1px solid var(--edge-soft)}
-.prop-grid dt:last-of-type,.prop-grid dd:last-child{border-bottom:0}
-.data-pane .source-actions button{color:var(--ink-2)}
-.prop-head{border:0;color:var(--ink-2);margin:12px 0 5px;padding:0}
-.data-pane .source-dependencies{border:0;padding:4px 0}
-.data-pane .source-table{border:0;border-radius:6px;background:#fff;box-shadow:var(--elev-1)}
-.data-pane .source-table th{background:#f6f7f9;color:var(--ink-2)}
-.data-pane .preview-panel #chart{background:#fff;border-radius:6px;box-shadow:var(--elev-1);padding:4px}
-.data-pane .preview-panel .panel-head h2{font-weight:600}
 /* Canvas with a faint dot grid, charts as pages */
-#plotWorkspace.plot-workspace{background-color:var(--canvas);background-image:radial-gradient(rgba(16,24,40,.09) 1px,transparent 1.2px);background-size:16px 16px}
 #plots{padding:18px 22px 22px;gap:18px}
-.plot-workspace>details{margin:0;padding:5px 14px;background:rgba(255,255,255,.85);border-bottom:1px solid var(--edge)}
-.plot-card{border-radius:6px;box-shadow:var(--elev-2)}
-.plot-card>h3{padding:12px 16px 6px;font-size:14px;color:var(--ink)}
-.plot-card>.plot-controls{padding:4px 12px 8px;background:transparent;border-bottom:1px solid var(--edge-soft)}
-.plot-card>.plot-controls button{color:var(--ink-2);border-radius:var(--radius)}
-.plot-card>.plot-controls button:hover:not(:disabled){background:var(--hover);border-color:transparent}
-.plot-card>.plot-canvas{padding:12px 16px 14px}
-.plot-card>.plot-inspector{background:#fbfcfd}
 @container work (min-width:800px){.plot-card:not(.overview-tile)>.plot-inspector{border-left:1px solid var(--edge-soft)}}
 .plot-inspector>h4{background:#fbfcfd;font-size:13px;color:var(--ink);padding:11px 12px 8px}
 .plot-inspector>details,.plot-inspector>details.style-library{border-bottom:1px solid var(--edge-soft)}
 .plot-inspector>details>summary{color:var(--ink-2);font-weight:600}
-.inspector-section h4,.plot-inspector .inspector-section>h4{color:#8a919c;font-size:11.5px}
 .plot-inspector li{background:#fff;border:0;border-radius:6px;box-shadow:var(--elev-1)}
 #plots:empty{border:1.5px dashed #c3c8d0;border-radius:8px;background:rgba(255,255,255,.6)}
 main:has(#current:empty) #plots:empty::after{content:'匯入資料，然後新增圖表';font-size:14px;color:var(--muted);line-height:1.6}
 /* Bottom bar: page tabs */
-.plot-navigation,#overviewOptions{background:var(--chrome);border-top:1px solid var(--edge)}
-.plot-tabs button{min-height:28px;border:0;border-radius:0;color:var(--muted);padding:2px 14px;position:relative}
-.plot-tabs button:hover:not(:disabled){background:#e8eaee;color:var(--ink)}
-.plot-tabs button[aria-pressed=true]{background:#fff;color:var(--ink);font-weight:600;box-shadow:none;border-left:1px solid var(--edge);border-right:1px solid var(--edge)}
-.plot-tabs button[aria-pressed=true]::before{content:'';position:absolute;left:0;right:0;top:0;height:2px;background:var(--accent)}
-.plot-page-actions button{color:var(--ink-2)}
 /* Status bar */
 #status{background:var(--chrome);color:var(--ink-2);border-top:1px solid var(--edge)}
-.status-meta{color:var(--ink-2)}
-.status-meta span{border-left-color:var(--edge)}
-#statusSave::before{content:'';display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:#2e9d5b;vertical-align:1px}
-#dataTools .ribbon-panel label.button,#dataTools .ribbon-panel label.button:first-of-type{border-color:transparent;background:transparent;box-shadow:none}
-#dataTools .ribbon-panel label.button:hover,#dataTools .ribbon-panel label.button:first-of-type:hover{background:var(--hover)}
 /* Collapsed-by-default detail blocks in the data pane */
-.data-pane .source-fold{margin:6px 0 0;padding:0;border:0}
-.data-pane .source-fold>summary{display:flex;align-items:center;gap:6px;padding:5px 2px;font-size:12px;font-weight:600;color:var(--ink-2);list-style:none;cursor:pointer;border-radius:var(--radius)}
-.data-pane .source-fold>summary::-webkit-details-marker{display:none}
-.data-pane .source-fold>summary::before{content:'';width:7px;height:7px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(-45deg);transition:transform .12s;margin:0 3px 0 2px;opacity:.6}
-.data-pane .source-fold[open]>summary::before{transform:rotate(45deg)}
-.data-pane .source-fold>summary:hover{background:#eff2f6}
-.data-pane .source-fold[open]{padding-bottom:4px}
-.data-pane .source-fold>.prop-grid{margin-top:4px}
-.data-pane .source-fold>p{font-size:11px;color:var(--muted);margin:4px 2px}
-.data-pane .source-fold>.tool-row{gap:4px;font-size:12px;color:var(--muted);margin:4px 2px}
-.data-pane .source-dependencies>summary{font-size:12px;font-weight:600;color:var(--ink-2)}
 /* Chart-card commands: icon + short label; primary action stands out */
-.plot-card .card-command{gap:5px}
-.plot-card .card-command .ui-icon{width:15px;height:15px;color:var(--muted)}
-.plot-card>.plot-controls .card-primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600;padding:2px 12px 2px 9px}
-.plot-card>.plot-controls .card-primary .ui-icon{color:#fff}
-.plot-card>.plot-controls .card-primary:hover:not(:disabled){background:var(--accent-ink);color:#fff}
-.plot-card>.plot-controls .card-danger{margin-left:auto}
-.plot-card>.plot-controls .card-danger:hover:not(:disabled){background:#fdecec;color:#b42318}
-.plot-card>.plot-controls .card-danger:hover .ui-icon{color:#b42318}
-.data-pane .source-dependencies>summary{display:flex;align-items:center;gap:6px;padding:5px 2px;list-style:none;cursor:pointer;border-radius:var(--radius)}
-.data-pane .source-dependencies>summary::-webkit-details-marker{display:none}
-.data-pane .source-dependencies>summary::before{content:'';width:7px;height:7px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(-45deg);transition:transform .12s;margin:0 3px 0 2px;opacity:.6}
-.data-pane .source-dependencies[open]>summary::before{transform:rotate(45deg)}
-.data-pane .source-dependencies>summary:hover{background:#eff2f6}
 /* Format-pane divider and its width */
-.insp-handle{display:none}
 @container work (min-width:800px){
  .plot-card:not(.overview-tile){grid-template-columns:minmax(0,1fr) var(--insp-width,320px)}
  .plot-card:not(.overview-tile)>.insp-handle{display:block;position:absolute;top:0;bottom:0;right:calc(var(--insp-width,320px) - 3px);width:6px;z-index:3;cursor:col-resize}
  .plot-card:not(.overview-tile)>.insp-handle:hover,.plot-card:not(.overview-tile)>.insp-handle:focus-visible,.resizing-insp .insp-handle{background:var(--accent);opacity:.45;outline:none}
 }
-.resizing-insp{cursor:col-resize;user-select:none}
-.resizing-insp .plot-canvas{pointer-events:none}
 /* Single chart: the page grows with the window instead of leaving the canvas empty */
-@media(min-width:1100px){
- #plots:has(> .plot-single){padding:14px 16px 16px}
- .plot-card.plot-single>.plot-canvas svg{max-height:none;height:max(340px,calc(100dvh - var(--head-height) - var(--ribbon-h,118px) - 250px))}
-}
 /* Card command glyphs drawn with CSS masks */
-.plot-card .card-command::before{content:"";width:15px;height:15px;flex-shrink:0;background:currentColor;opacity:.75;-webkit-mask:var(--glyph) center/contain no-repeat;mask:var(--glyph) center/contain no-repeat}
-.plot-card .card-primary::before{opacity:1}
-.card-command[data-glyph=focus]{--glyph:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4%209V4h5M15%204h5v5M20%2015v5h-5M9%2020H4v-5%27/%3E%3C/svg%3E")}
-.card-command[data-glyph=plus]{--glyph:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M12%205v14M5%2012h14%27/%3E%3C/svg%3E")}
-.card-command[data-glyph=copy]{--glyph:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M8%208h12v12H8zM4%2016V4h12%27/%3E%3C/svg%3E")}
-.card-command[data-glyph=trash]{--glyph:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4%207h16M10%2011v6M14%2011v6M6%207l1%2013h10l1-13M9%207V4h6v3%27/%3E%3C/svg%3E")}
-.card-command[data-glyph=edit]{--glyph:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4%2020h4L19%209l-4-4L4%2016zM13%207l4%204%27/%3E%3C/svg%3E")}
 /* Format pane (Alpha 0.35): everyday items first, the rest folded with one look */
 .plot-inspector{padding:0 14px 14px}
 .plot-inspector>h4{margin:0 -14px;padding:11px 14px 9px}
-.plot-inspector .inspector-section{padding:10px 0 12px;border-bottom:1px solid var(--edge-soft)}
-.plot-inspector .inspector-section>h4{font-size:11px;font-weight:600;letter-spacing:.04em;color:#8a919c;margin:0 0 8px}
-.plot-inspector .inspector-divider{margin:14px 0 2px;font-size:11px;font-weight:600;letter-spacing:.04em;color:#8a919c}
-.plot-inspector>details>summary,.plot-inspector .inspector-fold>.fold-toggle{display:flex;align-items:center;gap:7px;width:100%;padding:8px 2px;margin:0;border:0;background:none;font:inherit;font-size:12.5px;font-weight:600;color:var(--ink-2);text-align:left;list-style:none;cursor:pointer;border-radius:var(--radius);min-height:0}
+.plot-inspector>details>summary{display:flex;align-items:center;gap:7px;width:100%;padding:8px 2px;margin:0;border:0;background:none;font:inherit;font-size:12.5px;font-weight:600;color:var(--ink-2);text-align:left;list-style:none;cursor:pointer;border-radius:var(--radius);min-height:0}
 .plot-inspector>details>summary::-webkit-details-marker{display:none}
-.plot-inspector>details>summary::before,.plot-inspector .fold-toggle::before{content:'';flex-shrink:0;width:6px;height:6px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(-45deg);transition:transform .12s;margin:0 3px 0 2px;opacity:.55}
-.plot-inspector>details[open]>summary::before,.plot-inspector .fold-toggle[aria-expanded=true]::before{transform:rotate(45deg)}
-.plot-inspector>details>summary:hover,.plot-inspector .inspector-fold>.fold-toggle:hover{background:#eff2f6}
+.plot-inspector>details>summary::before{content:'';flex-shrink:0;width:6px;height:6px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(-45deg);transition:transform .12s;margin:0 3px 0 2px;opacity:.55}
+.plot-inspector>details[open]>summary::before{transform:rotate(45deg)}
+.plot-inspector>details>summary:hover{background:#eff2f6}
 .plot-inspector>details[open]>summary{padding-bottom:6px;border:0}
-.plot-inspector>details,.plot-inspector .inspector-fold{border:0;border-bottom:1px solid var(--edge-soft);margin:0;padding:0}
-.plot-inspector>details[open],.plot-inspector .inspector-fold:has(>.fold-toggle[aria-expanded=true]){padding-bottom:10px}
-.plot-inspector .inspector-fold>.fold-body>.plot-controls{margin:4px 0 8px}
+.plot-inspector>details{border:0;border-bottom:1px solid var(--edge-soft);margin:0;padding:0}
+.plot-inspector>details[open]{padding-bottom:10px}
 /* Curves: one line each, details behind 「樣式」 */
-.plot-inspector .inspector-section>ul{display:grid;gap:6px}
 .plot-inspector li{display:block;padding:6px 8px}
-.plot-inspector .trace-head{display:flex;align-items:center;gap:6px;min-width:0}
-.plot-inspector .trace-head input[type=checkbox]{margin:0;flex-shrink:0}
-.plot-inspector .trace-head input[type=color]{width:22px;height:22px;min-height:0;padding:0;border:1px solid var(--edge);border-radius:50%;overflow:hidden;flex-shrink:0;cursor:pointer;background:none}
-.plot-inspector .trace-head input[type=color]::-webkit-color-swatch-wrapper{padding:0}
-.plot-inspector .trace-head input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
-.plot-inspector .trace-head input[aria-label="曲線名稱"]{flex:1 1 auto;min-width:0;max-width:none;border-color:transparent;background:transparent;padding:2px 4px}
-.plot-inspector .trace-head input[aria-label="曲線名稱"]:hover{border-color:var(--edge)}
-.plot-inspector .trace-head input[aria-label="曲線名稱"]:focus{border-color:var(--accent);background:#fff}
-.plot-inspector .trace-head select{flex-shrink:0;width:auto}
-.plot-inspector .trace-head .fold-toggle{flex-shrink:0;display:inline-flex;align-items:center;gap:4px;padding:2px 6px;border:0;background:none;color:var(--muted);font-size:11.5px;border-radius:var(--radius)}
-.plot-inspector .trace-head .fold-toggle:hover{background:var(--hover);color:var(--ink)}
-.plot-inspector .trace-head .fold-toggle[aria-expanded=true]{color:var(--accent-ink)}
-.plot-inspector .trace-head .trace-remove{flex-shrink:0;padding:2px 6px;border:0;background:none;color:var(--muted);font-size:11.5px}
-.plot-inspector .trace-head .trace-remove:hover:not(:disabled){background:#fdecec;color:#b42318}
-.plot-inspector li>.fold-body{margin:6px 0 2px;padding:8px 0 0;border-top:1px dashed var(--edge-soft);display:grid;gap:6px;font-size:12px;color:var(--ink-2)}
-.plot-inspector li>.fold-body[hidden]{display:none}
-.plot-inspector .trace-dash{display:flex;align-items:center;gap:6px}
-.plot-inspector li>.fold-body>.plot-controls{margin:0;align-items:center}
-.plot-inspector .trace-origin{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
 /* Markers: pick a curve, type a value, add */
-.plot-inspector .marker-controls{display:flex;flex-wrap:wrap;gap:6px}
-.plot-inspector .marker-controls>select{flex:1 1 100%;min-width:0}
-.plot-inspector .marker-controls>input{flex:1 1 90px;min-width:0}
-.plot-inspector .marker-controls>button{flex:0 0 auto}
-.plot-inspector .marker-list p{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:4px 0;padding:4px 8px;background:#fff;border-radius:6px;box-shadow:var(--elev-1);font-size:12px;font-variant-numeric:tabular-nums}
-.plot-inspector .marker-list p button{border:0;background:none;color:var(--muted);padding:2px 6px;font-size:11.5px}
-.plot-inspector .marker-list p button:hover:not(:disabled){background:#fdecec;color:#b42318}
-.plot-inspector .marker-list:empty{display:none}
 /* Name & export */
 .plot-inspector input[aria-label="圖表名稱"]{flex:1 1 100%;min-width:0}
-.plot-inspector .inspector-section>ul{grid-template-columns:minmax(0,1fr)}
 .plot-inspector li{min-width:0}
-.plot-inspector .trace-head input[aria-label="曲線名稱"]{width:0}
 
 /* ===== Desktop chrome (Alpha 0.36) =====
    Native-application feel: flat controls of one height, no web-card shadows, thin separators,
@@ -747,11 +269,11 @@ main:has(#current:empty) #plots:empty::after{content:'匯入資料，然後新�
  --chevron:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2012%2012%27%3E%3Cpath%20d%3D%27M3%204.5l3%203%203-3%27%20fill%3D%27none%27%20stroke%3D%27%23555b63%27%20stroke-width%3D%271.3%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E");
  --check:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2012%2012%27%3E%3Cpath%20d%3D%27M2.5%206.2l2.3%202.3L9.5%203.6%27%20fill%3D%27none%27%20stroke%3D%27white%27%20stroke-width%3D%271.6%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E")}
 /* Chrome is not a document: no text selection, arrow cursor */
-.titlebar,#dataTools,.work-nav,.plot-navigation,#overviewOptions,#status,.status-meta,.panel-head,.section-head,summary,button,label,.rgroup-label,.plot-tabs,.menu-popup,.context-menu,.plot-card>h3,.plot-inspector h4,.inspector-divider,.source-batch,.source-item{-webkit-user-select:none;user-select:none;cursor:default}
-input,textarea,select,table,.source-table,.prop-grid dd,code,.hash-value,.about,.app-dialog p,.trace-origin,.marker-list p{-webkit-user-select:text;user-select:text}
+#status,.panel-head,summary,button,label,.context-menu,.plot-inspector h4{-webkit-user-select:none;user-select:none;cursor:default}
+input,textarea,select,table,code,.about{-webkit-user-select:text;user-select:text}
 input[type=checkbox],input[type=radio],input[type=color],select{-webkit-user-select:none;user-select:none}
 a,button,label.button,select,summary,input[type=checkbox],input[type=radio],input[type=color]{cursor:default}
-img,svg.ui-icon{-webkit-user-drag:none}
+img{-webkit-user-drag:none}
 /* Thin desktop scrollbars */
 ::-webkit-scrollbar{width:11px;height:11px}
 ::-webkit-scrollbar-track{background:transparent}
@@ -761,23 +283,18 @@ img,svg.ui-icon{-webkit-user-drag:none}
 @supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:var(--scroll-thumb) transparent}}
 /* Buttons: flat toolbar buttons, one height */
 button,label.button{min-height:var(--ctl-h);border-radius:3px;line-height:1.2}
-.data-pane button,.data-pane label.button,.plot-inspector button,.plot-card>.plot-controls button,.plot-canvas button{min-height:var(--ctl-h)}
-.plot-card>.plot-controls button:not(.card-primary),.plot-canvas .plot-controls button,.plot-inspector .plot-controls button,.data-pane .source-actions button,.data-pane form button,.side button,.side label.button{background:var(--ctl-bg);border:1px solid var(--ctl-edge);color:var(--ink);box-shadow:none}
-.plot-card>.plot-controls button.card-command:not(.card-primary){border-color:transparent;background:transparent}
-.plot-canvas .plot-controls button:hover:not(:disabled),.plot-inspector .plot-controls button:hover:not(:disabled),.data-pane .source-actions button:hover:not(:disabled),.data-pane form button:hover:not(:disabled),.side button:hover:not(:disabled),.side label.button:hover{background:var(--hover);border-color:var(--hover-edge);color:var(--ink)}
+.plot-inspector button,.plot-canvas button{min-height:var(--ctl-h)}
+.plot-canvas .plot-controls button,.plot-inspector .plot-controls button,.side button,.side label.button{background:var(--ctl-bg);border:1px solid var(--ctl-edge);color:var(--ink);box-shadow:none}
+.plot-canvas .plot-controls button:hover:not(:disabled),.plot-inspector .plot-controls button:hover:not(:disabled),.side button:hover:not(:disabled),.side label.button:hover{background:var(--hover);border-color:var(--hover-edge);color:var(--ink)}
 button:disabled{opacity:1;color:#a0a5ad!important}
-button:disabled .ui-icon{opacity:.55}
 /* No link-like blue text buttons: quiet toolbar buttons instead */
-.data-pane .source-batch button{color:var(--ink-2)!important;border-radius:3px!important}
-.data-pane .source-batch button:hover:not(:disabled){text-decoration:none;background:var(--hover)!important;color:var(--ink)!important}
-.data-pane .source-batch button:disabled{color:#a0a5ad!important}
 /* Select: no native look; chevron on the right */
 select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;min-height:var(--ctl-h);padding:1px 22px 1px 7px!important;background:var(--ctl-bg) var(--chevron) no-repeat right 5px center/12px 12px!important;border:1px solid var(--ctl-edge)!important;border-radius:3px;color:var(--ink);line-height:1.2;text-overflow:ellipsis}
 select:not([multiple]):not([size]):hover:not(:disabled){border-color:var(--ctl-edge-hover)!important}
 select:disabled{opacity:.55}
 select option{background:var(--ctl-bg);color:var(--ink)}
 /* Text and number fields: flat border, accent ring on focus */
-input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file]):not([type=range]),.plot-card input:not([type=color]):not([type=checkbox]):not([type=radio]),textarea{min-height:var(--ctl-h);padding:1px 6px;border:1px solid var(--ctl-edge);border-radius:3px;background-color:var(--ctl-bg);color:var(--ink);box-shadow:none}
+input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file]):not([type=range]),textarea{min-height:var(--ctl-h);padding:1px 6px;border:1px solid var(--ctl-edge);border-radius:3px;background-color:var(--ctl-bg);color:var(--ink);box-shadow:none}
 input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file]):hover:not(:focus):not(:disabled),textarea:hover:not(:focus){border-color:var(--ctl-edge-hover)}
 input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file]):focus,textarea:focus,select:focus{border-color:var(--accent)!important;box-shadow:var(--focus-ring);outline:none}
 input:not([type=checkbox]):not([type=radio]):not([type=color]):focus-visible,textarea:focus-visible,select:focus-visible{outline:none}
@@ -785,10 +302,6 @@ input::placeholder,textarea::placeholder{color:#9aa1ab}
 input[type=number]::-webkit-inner-spin-button{opacity:0;height:18px}
 input[type=number]:hover::-webkit-inner-spin-button,input[type=number]:focus::-webkit-inner-spin-button{opacity:.8}
 input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none;width:12px;height:12px;background:var(--muted);-webkit-mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2012%2012%27%3E%3Cpath%20d%3D%27M3%203l6%206M9%203l-6%206%27%20stroke%3D%27black%27%20stroke-width%3D%271.5%27/%3E%3C/svg%3E") center/contain no-repeat}
-.data-pane #sourceSearch{border-color:var(--ctl-edge)}
-.data-pane #sourceSearch:focus{border-color:var(--accent)}
-.plot-inspector .trace-head input[aria-label="曲線名稱"]:not(:focus){box-shadow:none}
-.plot-inspector .trace-head input[aria-label="曲線名稱"]:focus{background:var(--ctl-bg)}
 /* Checkboxes and radios */
 input[type=checkbox],input[type=radio]{-webkit-appearance:none;appearance:none;width:14px;height:14px;min-width:14px;min-height:0;margin:0 4px 0 0;padding:0;border:1px solid #8a929e;background:var(--ctl-bg) center/11px 11px no-repeat;vertical-align:-2px;flex-shrink:0}
 input[type=checkbox]{border-radius:3px}
@@ -799,52 +312,26 @@ input[type=checkbox]:indeterminate{background:var(--accent) linear-gradient(#fff
 input[type=radio]:checked{border-color:var(--accent);background-image:radial-gradient(circle,var(--accent) 0 3.2px,transparent 3.7px)}
 input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 input[type=checkbox]:disabled,input[type=radio]:disabled{opacity:.45}
-.data-pane .source-batch-item input[type=checkbox]{opacity:.55}
-.data-pane .source-batch-item:hover input[type=checkbox],.data-pane .source-batch-item input[type=checkbox]:checked{opacity:1}
 /* Colour inputs: a swatch, not a browser button */
 input[type=color]{-webkit-appearance:none;appearance:none;width:26px;height:var(--ctl-h);min-height:0;padding:2px;border:1px solid var(--ctl-edge);border-radius:3px;background:var(--ctl-bg)}
 input[type=color]::-webkit-color-swatch-wrapper{padding:0}
 input[type=color]::-webkit-color-swatch{border:1px solid rgba(0,0,0,.18);border-radius:2px}
 input[type=color]:hover{border-color:var(--ctl-edge-hover)}
-.plot-inspector .trace-head input[type=color]{width:16px;height:16px;padding:0;border-radius:50%;border-color:rgba(0,0,0,.2)}
 /* Panels: flat, thin separators; no rounded web cards */
-.ribbon-panel{border-radius:0;box-shadow:none;margin:0;border-top:0;border-bottom:1px solid var(--edge)}
-.bar.ribbon#dataTools{border-bottom:0}
-.ribbon-collapsed.ribbon-peek .ribbon-panel:not([hidden]){left:0;right:0;border-radius:0;box-shadow:0 4px 10px rgba(0,0,0,.12);border:1px solid var(--edge)}
-.ribbon-tab[aria-selected=true]::after{left:8px;right:8px;height:2px;border-radius:0}
-.work-nav a[aria-current="location"],.nav-compact .work-nav a[aria-current="location"]{box-shadow:inset 2px 0 var(--accent);border-radius:0}
-.work-nav a,.work-nav button,.nav-compact .work-nav a,.nav-compact .work-nav button{border-radius:0}
-.data-pane .panel-head,.side>h2.section-head{background:var(--panel-head);border-bottom:1px solid var(--edge-soft);padding:4px 12px;min-height:26px;margin-bottom:8px}
-.prop-grid,.data-pane .source-table,.data-pane .preview-panel #chart{border-radius:0;box-shadow:none;border:1px solid var(--edge-soft)}
-.data-pane .source-batch-item{border-radius:0}
-.data-pane .source-batch-item:has([aria-pressed=true])::before{top:0;bottom:0;width:2px;border-radius:0}
-.plot-card{border-radius:0;box-shadow:0 0 0 1px var(--edge),0 1px 3px rgba(16,24,40,.07)}
-.plot-card>.plot-canvas{background:var(--paper)}
-.plot-inspector li,.plot-inspector .marker-list p{border-radius:0;box-shadow:none;border:1px solid var(--edge-soft)}
-.camera-controls{border-radius:0}
-.menu-popup{border-radius:4px;border:1px solid var(--edge);padding:4px 0;box-shadow:0 6px 18px rgba(0,0,0,.16)}
-.menu-popup button{border-radius:0;min-height:26px}
-.app-dialog{border-radius:6px;border:1px solid var(--edge);box-shadow:0 12px 32px rgba(0,0,0,.22)}
-.chart-focus{border-radius:4px;border-color:var(--edge)}
+.plot-inspector li{border-radius:0;box-shadow:none;border:1px solid var(--edge-soft)}
 #plots:empty{border-radius:0}
 /* Context menu */
 .context-menu{position:fixed;z-index:1000;min-width:200px;max-width:320px;padding:4px 0;background:var(--ribbon);color:var(--ink);border:1px solid var(--edge);border-radius:4px;box-shadow:0 6px 18px rgba(0,0,0,.18);font-size:12.5px;outline:none}
 .context-menu button{display:flex;align-items:center;justify-content:space-between;gap:24px;width:100%;min-height:26px;padding:2px 14px 2px 8px;border:0;border-radius:0;background:transparent;color:var(--ink);text-align:left;white-space:nowrap;font-size:12.5px}
 .context-menu button:hover:not([aria-disabled=true]),.context-menu button:focus{background:var(--hover);outline:none;color:var(--ink)}
 .context-menu button[aria-disabled=true]{color:#a0a5ad}
-.context-menu button[aria-disabled=true] .ui-icon{opacity:.45}
 .context-menu .menu-label{display:inline-flex;align-items:center;gap:9px}
-.context-menu .ui-icon,.context-menu .menu-gutter{width:15px;height:15px;color:var(--accent);flex-shrink:0}
+.context-menu .menu-gutter{width:15px;height:15px;color:var(--accent);flex-shrink:0}
 .context-menu [role=menuitemradio][aria-checked=true] .menu-gutter{background:var(--accent);-webkit-mask:var(--check) center/12px no-repeat;mask:var(--check) center/12px no-repeat}
 .context-menu [role=menuitemradio][aria-checked=true] .menu-gutter{-webkit-mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2012%2012%27%3E%3Cpath%20d%3D%27M2.5%206.2l2.3%202.3L9.5%203.6%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.6%27/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2012%2012%27%3E%3Cpath%20d%3D%27M2.5%206.2l2.3%202.3L9.5%203.6%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.6%27/%3E%3C/svg%3E")}
 .context-menu kbd{border:0;background:none;padding:0;font-family:inherit;font-size:11.5px;color:var(--muted)}
 .context-menu .menu-sep{height:1px;margin:4px 0;background:var(--edge-soft)}
 /* Transient status-bar message */
-.status-toast{display:inline-flex!important;align-items:center;gap:6px;padding:0 10px!important;color:#1e7a46;font-weight:600;border-left:1px solid var(--edge);opacity:0;transition:opacity .2s}
-.status-toast.show{opacity:1}
-.status-toast[hidden]{display:none!important}
-.status-toast::before{content:'';width:12px;height:12px;background:currentColor;-webkit-mask:var(--check) center/12px no-repeat;mask:var(--check) center/12px no-repeat;-webkit-mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2012%2012%27%3E%3Cpath%20d%3D%27M2.5%206.2l2.3%202.3L9.5%203.6%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2012%2012%27%3E%3Cpath%20d%3D%27M2.5%206.2l2.3%202.3L9.5%203.6%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27/%3E%3C/svg%3E")}
-@media(prefers-reduced-motion:reduce){.status-toast{transition:none}}
 
 /* ---- Dark theme (Alpha 0.36): chrome only; chart pages stay paper-white ---- */
 html[data-theme=dark]{color-scheme:dark;
@@ -854,117 +341,37 @@ html[data-theme=dark]{color-scheme:dark;
  --scroll-thumb:#4a4e56;--scroll-thumb-hover:#5f646d;
  --chevron:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2012%2012%27%3E%3Cpath%20d%3D%27M3%204.5l3%203%203-3%27%20fill%3D%27none%27%20stroke%3D%27%23b8bdc5%27%20stroke-width%3D%271.3%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E")}
 html[data-theme=dark] body{background:var(--canvas);color:var(--ink)}
-html[data-theme=dark] .titlebar,html[data-theme=dark] .ribbon-strip,html[data-theme=dark] .bar.ribbon#dataTools{background:var(--chrome)}
-html[data-theme=dark] .brand strong,html[data-theme=dark] .header-context{color:var(--ink-2)}
-html[data-theme=dark] .ribbon-panel{background:var(--ribbon);border-color:var(--edge)}
-html[data-theme=dark] .ribbon-tab{color:var(--ink-2)}
-html[data-theme=dark] .ribbon-tab:hover:not(:disabled){background:var(--hover);color:var(--ink)}
-html[data-theme=dark] .ribbon-tab[aria-selected=true]{color:#8dbcf0}
-html[data-theme=dark] #dataTools .ribbon-panel button,html[data-theme=dark] #dataTools .ribbon-panel label.button{color:var(--ink-2)}
-html[data-theme=dark] #dataTools .ribbon-panel button:hover:not(:disabled),html[data-theme=dark] #dataTools .ribbon-panel label.button:hover{background:var(--hover);color:var(--ink)}
-html[data-theme=dark] #dataTools .ribbon-panel .ui-icon,html[data-theme=dark] .menu-popup .ui-icon,html[data-theme=dark] .context-menu .ui-icon{color:#7db0ea}
-html[data-theme=dark] #dataTools .ribbon-panel button[aria-pressed=true]{background:var(--press);color:var(--ink)}
-html[data-theme=dark] .rgroup{border-color:var(--edge-soft)}
 html[data-theme=dark] button,html[data-theme=dark] label.button{background:var(--ctl-bg);border-color:var(--ctl-edge);color:var(--ink)}
 html[data-theme=dark] button:hover:not(:disabled),html[data-theme=dark] label.button:hover{background:var(--hover);border-color:var(--hover-edge);color:var(--ink)}
 html[data-theme=dark] button:disabled{color:#686d76!important}
-html[data-theme=dark] button.primary,html[data-theme=dark] .plot-card>.plot-controls .card-primary,html[data-theme=dark] .ribbon-file{background:var(--accent-ink);border-color:var(--accent-ink);color:#fff}
-html[data-theme=dark] .ribbon-file:hover:not(:disabled),html[data-theme=dark] .ribbon-file[aria-expanded=true],html[data-theme=dark] .plot-card>.plot-controls .card-primary:hover:not(:disabled){background:var(--accent);color:#fff}
-html[data-theme=dark] .work-nav,html[data-theme=dark] .nav-compact .work-nav{background:var(--chrome);border-color:var(--edge)}
-html[data-theme=dark] .work-nav a,html[data-theme=dark] .work-nav button{color:#a7adb6;background:transparent;border-color:transparent}
-html[data-theme=dark] .work-nav a:hover,html[data-theme=dark] .work-nav button:hover{background:var(--hover);color:var(--ink)}
-html[data-theme=dark] .work-nav a[aria-current="location"]{background:var(--ribbon);color:#8dbcf0}
-html[data-theme=dark] .data-pane,html[data-theme=dark] .data-pane .panel,html[data-theme=dark] .data-pane .side{background:var(--pane);border-color:var(--edge)}
+html[data-theme=dark] button.primary{background:var(--accent-ink);border-color:var(--accent-ink);color:#fff}
 html[data-theme=dark] .panel{background:var(--pane);border-color:var(--edge)}
-html[data-theme=dark] .data-pane .panel-head,html[data-theme=dark] .side>h2.section-head{background:var(--panel-head);border-color:var(--edge-soft)}
-html[data-theme=dark] .data-pane .panel-head h2,html[data-theme=dark] .side h2,html[data-theme=dark] h2,html[data-theme=dark] h3,html[data-theme=dark] h4,html[data-theme=dark] summary{color:var(--ink)}
+html[data-theme=dark] .side h2,html[data-theme=dark] h2,html[data-theme=dark] h3,html[data-theme=dark] h4,html[data-theme=dark] summary{color:var(--ink)}
 html[data-theme=dark] .side h2{border-color:var(--edge-soft)}
-html[data-theme=dark] .source-batch span,html[data-theme=dark] .notice,html[data-theme=dark] .hint,html[data-theme=dark] #sourceCount,html[data-theme=dark] .rgroup-label,html[data-theme=dark] #dataTools .rgroup-label{color:var(--muted)}
-html[data-theme=dark] .data-pane .source-batch-item:hover,html[data-theme=dark] .data-pane .source-fold>summary:hover,html[data-theme=dark] .data-pane .source-dependencies>summary:hover,html[data-theme=dark] .plot-inspector>details>summary:hover,html[data-theme=dark] .plot-inspector .inspector-fold>.fold-toggle:hover,html[data-theme=dark] .section-toggle:hover{background:var(--hover)!important}
-html[data-theme=dark] .data-pane .source-batch-item:has([aria-pressed=true]){background:var(--accent-soft)}
-html[data-theme=dark] .source-list .source-item,html[data-theme=dark] .data-pane .source-item{background:transparent;border-color:transparent;color:var(--ink)}
-html[data-theme=dark] .source-item-text strong{color:var(--ink)}
-html[data-theme=dark] .source-item-text small{color:var(--muted)}
-html[data-theme=dark] .prop-grid,html[data-theme=dark] .data-pane .source-table{background:var(--ctl-bg);border-color:var(--edge-soft)}
-html[data-theme=dark] .prop-grid dt{color:var(--muted)}
-html[data-theme=dark] .prop-grid dt,html[data-theme=dark] .prop-grid dd{border-color:var(--edge-soft)}
-html[data-theme=dark] .data-pane .source-table th{background:var(--panel-head);color:var(--ink-2)}
-html[data-theme=dark] .data-pane .source-table td,html[data-theme=dark] .data-pane .source-table th{border-color:var(--edge-soft)}
-html[data-theme=dark] .data-pane .preview-panel #chart{background:var(--paper)}
-html[data-theme=dark] #plotWorkspace.plot-workspace{background-color:var(--canvas);background-image:radial-gradient(rgba(255,255,255,.07) 1px,transparent 1.2px)}
-html[data-theme=dark] .plot-workspace>details{background:var(--chrome);border-color:var(--edge)}
-html[data-theme=dark] .plot-card{background:var(--ribbon);color:var(--ink);box-shadow:0 0 0 1px var(--edge),0 2px 6px rgba(0,0,0,.35)}
-html[data-theme=dark] .plot-card>h3{color:var(--ink)}
-html[data-theme=dark] .plot-card>.plot-controls{border-color:var(--edge-soft)}
-html[data-theme=dark] .plot-card>.plot-controls button{color:var(--ink-2)}
-html[data-theme=dark] .plot-card>.plot-canvas{background:var(--paper);color:#1f2328}
-html[data-theme=dark] .plot-card>.plot-canvas .plot-controls,html[data-theme=dark] .plot-card>.plot-canvas label{color:#1f2328}
-html[data-theme=dark] .plot-card>.plot-canvas button,html[data-theme=dark] .plot-card>.plot-canvas select:not([multiple]):not([size]),html[data-theme=dark] .plot-card>.plot-canvas input:not([type=checkbox]):not([type=color]){--ctl-bg:#fff;--ctl-edge:#c8ccd2;--ink:#1f2328;--hover:#eef3fa;--hover-edge:#c9d9ee;color:#1f2328;color-scheme:light;--chevron:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2012%2012%27%3E%3Cpath%20d%3D%27M3%204.5l3%203%203-3%27%20fill%3D%27none%27%20stroke%3D%27%23555b63%27%20stroke-width%3D%271.3%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27/%3E%3C/svg%3E")}
-html[data-theme=dark] .plot-card>.plot-canvas button{background:#fff;border-color:#c8ccd2}
-html[data-theme=dark] .plot-card>.plot-canvas button:hover:not(:disabled){background:#eef3fa}
-html[data-theme=dark] .camera-controls{background:#f4f5f7;color:#1f2328}
-html[data-theme=dark] .plot-card>.plot-inspector,html[data-theme=dark] .plot-inspector,html[data-theme=dark] .plot-inspector>h4{background:var(--pane);border-color:var(--edge-soft);color:var(--ink)}
-html[data-theme=dark] .plot-inspector li,html[data-theme=dark] .plot-inspector .marker-list p{background:var(--ctl-bg);border-color:var(--edge-soft)}
-html[data-theme=dark] .plot-inspector>details>summary,html[data-theme=dark] .plot-inspector .inspector-fold>.fold-toggle{color:var(--ink-2);background:transparent}
-html[data-theme=dark] .plot-inspector .inspector-section,html[data-theme=dark] .plot-inspector>details,html[data-theme=dark] .plot-inspector .inspector-fold{border-color:var(--edge-soft)}
-html[data-theme=dark] .plot-inspector .trace-head .fold-toggle,html[data-theme=dark] .plot-inspector .trace-head .trace-remove,html[data-theme=dark] .plot-inspector .marker-list p button{background:transparent;color:var(--muted)}
-html[data-theme=dark] .plot-inspector .trace-head input[aria-label="曲線名稱"]{background:transparent;border-color:transparent}
-html[data-theme=dark] .plot-inspector .trace-head input[aria-label="曲線名稱"]:focus{background:var(--ctl-bg);border-color:var(--accent)}
-html[data-theme=dark] .plot-inspector .trace-head .trace-remove:hover:not(:disabled),html[data-theme=dark] .plot-inspector .marker-list p button:hover:not(:disabled),html[data-theme=dark] .plot-card>.plot-controls .card-danger:hover:not(:disabled){background:#4a2326;color:#ff9a92}
-html[data-theme=dark] .plot-navigation,html[data-theme=dark] #overviewOptions{background:var(--chrome);border-color:var(--edge)}
-html[data-theme=dark] .plot-tabs button{background:transparent;color:var(--muted);border-color:var(--edge)}
-html[data-theme=dark] .plot-tabs button:hover:not(:disabled){background:var(--hover);color:var(--ink)}
-html[data-theme=dark] .plot-tabs button[aria-pressed=true]{background:var(--ribbon);color:var(--ink)}
-html[data-theme=dark] .plot-page-actions button{background:transparent;border-color:transparent}
-html[data-theme=dark] #status,html[data-theme=dark] .status-meta{background:var(--chrome);color:var(--ink-2);border-color:var(--edge)}
-html[data-theme=dark] .status-toast{color:#5fd08f}
-html[data-theme=dark] .menu-popup,html[data-theme=dark] .app-dialog,html[data-theme=dark] .context-menu{background:var(--ribbon);color:var(--ink);border-color:var(--edge);box-shadow:0 8px 24px rgba(0,0,0,.5)}
-html[data-theme=dark] .menu-popup button{background:transparent;color:var(--ink)}
-html[data-theme=dark] .menu-popup button:hover:not([aria-disabled=true]),html[data-theme=dark] .menu-popup button:focus{background:var(--hover)}
-html[data-theme=dark] .menu-popup button[aria-disabled=true],html[data-theme=dark] .context-menu button[aria-disabled=true]{color:#686d76}
+html[data-theme=dark] .notice,html[data-theme=dark] .hint{color:var(--muted)}
+html[data-theme=dark] .plot-inspector>details>summary:hover{background:var(--hover)!important}
+html[data-theme=dark] .plot-inspector,html[data-theme=dark] .plot-inspector>h4{background:var(--pane);border-color:var(--edge-soft);color:var(--ink)}
+html[data-theme=dark] .plot-inspector li{background:var(--ctl-bg);border-color:var(--edge-soft)}
+html[data-theme=dark] .plot-inspector>details>summary{color:var(--ink-2);background:transparent}
+html[data-theme=dark] .plot-inspector>details{border-color:var(--edge-soft)}
+html[data-theme=dark] #status{background:var(--chrome);color:var(--ink-2);border-color:var(--edge)}
+html[data-theme=dark] .context-menu{background:var(--ribbon);color:var(--ink);border-color:var(--edge);box-shadow:0 8px 24px rgba(0,0,0,.5)}
+html[data-theme=dark] .context-menu button[aria-disabled=true]{color:#686d76}
 html[data-theme=dark] kbd{background:var(--ctl-bg);border-color:var(--edge);color:var(--ink-2)}
-html[data-theme=dark] .chart-focus{background:var(--ribbon);color:var(--ink);border-color:var(--edge)}
-html[data-theme=dark] .chart-focus header{background:var(--ribbon);color:var(--ink);border-color:var(--edge)}
-html[data-theme=dark] .chart-focus svg{background:var(--paper)}
 html[data-theme=dark] #plots:empty{background:rgba(255,255,255,.03);border-color:#4a4e56}
 html[data-theme=dark] main:has(#current:empty) #plots:empty::after{color:var(--muted)}
 html[data-theme=dark] input[type=checkbox],html[data-theme=dark] input[type=radio]{border-color:#7b828d}
 html[data-theme=dark] input::placeholder{color:#767c86}
-html[data-theme=dark] .brand img{filter:none;background:#e9edf2;border-radius:3px;padding:1px 3px}
-html[data-theme=dark] .data-pane #sourceSearch{background-color:var(--ctl-bg);border-color:var(--ctl-edge)}
 html[data-theme=dark] details{border-color:var(--edge-soft)}
-html[data-theme=dark] .context-menu button,html[data-theme=dark] .section-toggle{background:transparent;border-color:transparent;color:var(--ink)}
+html[data-theme=dark] .context-menu button{background:transparent;border-color:transparent;color:var(--ink)}
 html[data-theme=dark] .context-menu button:hover:not([aria-disabled=true]),html[data-theme=dark] .context-menu button:focus{background:var(--hover)}
 html[data-theme=dark] .context-menu button[aria-disabled=true]{color:#686d76}
 
 /* Format pane as an Excel-style task pane (Alpha 0.36): category tabs, label | value rows */
 .plot-inspector>.insp-tabs{position:sticky;top:var(--insp-title-h,38px);z-index:1;display:grid;grid-template-columns:repeat(4,1fr);gap:2px;margin:0 -14px;padding:4px 10px 0;background:inherit;border-bottom:1px solid var(--edge-soft)}
-.plot-card>.plot-inspector>.insp-tabs{background:#fbfcfd}
-.insp-tabs .insp-tab{display:flex;flex-direction:column;align-items:center;gap:3px;min-height:0;padding:6px 2px 7px;border:0;border-radius:4px 4px 0 0;background:none;color:var(--muted);font-size:11.5px;line-height:1.1;position:relative;cursor:default}
-.insp-tabs .insp-tab::before{content:'';width:20px;height:20px;background:currentColor;-webkit-mask:var(--glyph) center/contain no-repeat;mask:var(--glyph) center/contain no-repeat;opacity:.8}
-.insp-tabs .insp-tab:hover{background:var(--hover);color:var(--ink)}
-.insp-tabs .insp-tab[aria-pressed=true]{color:var(--accent-ink);font-weight:600}
-.insp-tabs .insp-tab[aria-pressed=true]::after{content:'';position:absolute;left:18%;right:18%;bottom:-1px;height:2px;border-radius:2px;background:var(--accent)}
-.plot-inspector>.insp-cat{display:flex;align-items:center;gap:7px;margin:14px -14px 0;padding:7px 14px;font-size:12px;font-weight:700;color:var(--ink);background:linear-gradient(#f2f5f9,#eef2f7);border-top:1px solid var(--edge-soft);border-bottom:1px solid var(--edge-soft)}
-.plot-inspector>.insp-tabs+.insp-cat{margin-top:0;border-top:0}
-.plot-inspector>.insp-cat::before{content:'';width:15px;height:15px;background:var(--accent);-webkit-mask:var(--glyph) center/contain no-repeat;mask:var(--glyph) center/contain no-repeat}
-.plot-inspector>.insp-cat+.inspector-section,.plot-inspector>.insp-cat+details,.plot-inspector>.insp-cat+.inspector-fold{border-top:0}
-.plot-inspector .inspector-divider{display:none}
 /* label | value rows */
-.plot-inspector .plot-controls.form-rows{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin:6px 0 10px}
-.plot-inspector .frow{display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center;gap:8px;min-width:0}
-.plot-inspector .frow-free{display:flex;flex-wrap:wrap;gap:6px;padding-left:84px}
-.plot-inspector .flabel{font-size:12px;color:var(--ink-2);line-height:1.25;overflow-wrap:anywhere}
-.plot-inspector .fvalue{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
-.plot-inspector .fvalue>input:not([type=checkbox]):not([type=color]),.plot-inspector .fvalue>select{flex:1 1 70px;min-width:0;width:auto}
-.plot-inspector .fvalue>button{flex:0 0 auto}
-.plot-inspector .frow-free>input:not([type=checkbox]):not([type=color]),.plot-inspector .frow-free>select{flex:1 1 90px;min-width:0}
 .plot-inspector details>.plot-controls:not(.form-rows),.plot-inspector details>div:not(.plot-controls){padding-left:84px}
 .plot-inspector details>.plot-controls:not(.form-rows)>input:not([type=checkbox]):not([type=color]){flex:1 1 80px;min-width:0}
-.plot-inspector li>.fold-body .frow{grid-template-columns:64px minmax(0,1fr)}
-.plot-inspector li>.fold-body .frow-free{padding-left:72px}
-html[data-theme=dark] .plot-card>.plot-inspector>.insp-tabs{background:inherit}
-html[data-theme=dark] .plot-inspector>.insp-cat{background:rgba(255,255,255,.04);color:inherit}
 [data-glyph=cat-series]{--glyph:url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2024%2024%27%20fill=%27none%27%20stroke=%27black%27%20stroke-width=%271.8%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%3E%3Cpath%20d=%27M3%2017c3%200%204-10%207-10s3%207%206%207%203-4%205-4%27/%3E%3Ccircle%20cx=%2710%27%20cy=%277%27%20r=%271.3%27%20fill=%27black%27/%3E%3Ccircle%20cx=%2716%27%20cy=%2714%27%20r=%271.3%27%20fill=%27black%27/%3E%3C/svg%3E")}
 [data-glyph=cat-axes]{--glyph:url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2024%2024%27%20fill=%27none%27%20stroke=%27black%27%20stroke-width=%271.8%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%3E%3Cpath%20d=%27M4%203v17h17%27/%3E%3Cpath%20d=%27M4%208h2M4%2013h2M9%2020v-2M14%2020v-2M19%2020v-2%27/%3E%3C/svg%3E")}
 [data-glyph=cat-look]{--glyph:url("data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2024%2024%27%20fill=%27none%27%20stroke=%27black%27%20stroke-width=%271.8%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%3E%3Cpath%20d=%27M12%203a9%209%200%201%200%200%2018c1.2%200%201.8-.8%201.8-1.7%200-1-.8-1.4-.8-2.3%200-1%20.8-1.7%201.8-1.7H17a4%204%200%200%200%204-4C21%206.6%2017%203%2012%203z%27/%3E%3Ccircle%20cx=%277.5%27%20cy=%2711%27%20r=%271.2%27%20fill=%27black%27/%3E%3Ccircle%20cx=%2710%27%20cy=%277%27%20r=%271.2%27%20fill=%27black%27/%3E%3Ccircle%20cx=%2715%27%20cy=%277%27%20r=%271.2%27%20fill=%27black%27/%3E%3C/svg%3E")}
@@ -979,50 +386,27 @@ html[data-theme=dark] .plot-inspector>.insp-cat{background:rgba(255,255,255,.04)
 .plot-inspector button:disabled{opacity:.45}
 .plot-inspector input[type=color]{border:0!important;width:22px;height:22px;padding:0;border-radius:50%!important;background:none!important;box-shadow:0 0 0 1px rgba(0,0,0,.12)!important;overflow:hidden}
 .plot-inspector input[type=color]::-webkit-color-swatch-wrapper{padding:0}.plot-inspector input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}
-.plot-inspector li,.plot-inspector .marker-list p{background:none!important;box-shadow:none!important;border:0!important;border-radius:0!important;padding:3px 0!important}
-.plot-inspector .marker-list p{padding:3px 2px!important}
-.plot-inspector li>.fold-body{border-top:0;margin:2px 0 8px 26px;padding:0}
-.plot-inspector .trace-head input[aria-label="曲線名稱"]{background-color:transparent!important}
-.plot-inspector .trace-head input[aria-label="曲線名稱"]:hover{background-color:#f1f4f8!important}
-.plot-inspector .inspector-section,.plot-inspector>details,.plot-inspector .inspector-fold,.plot-inspector>details.style-library{border:0!important;background:none!important}
-.plot-inspector>.insp-cat{background:none;border:0;margin:20px 0 2px;padding:10px 0 4px;border-top:1px solid #edf0f4;color:var(--ink);font-size:12.5px}
-.plot-inspector>.insp-tabs+.insp-cat{border-top:0;margin-top:6px}
-.plot-inspector .inspector-section{padding:6px 0 8px}
-.plot-inspector .fvalue:has(>select+input+input){display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.plot-inspector li{background:none!important;box-shadow:none!important;border:0!important;border-radius:0!important;padding:3px 0!important}
+.plot-inspector>details,.plot-inspector>details.style-library{border:0!important;background:none!important}
 .plot-inspector .insp-tabs{border-bottom:1px solid #edf0f4}
 html[data-theme=dark] .plot-inspector input:not([type=checkbox]):not([type=color]):not([type=file]),html[data-theme=dark] .plot-inspector select{background-color:rgba(255,255,255,.07)!important;color:inherit}
 html[data-theme=dark] .plot-inspector input:not([type=checkbox]):not([type=color]):not([type=file]):focus,html[data-theme=dark] .plot-inspector select:focus{background-color:rgba(255,255,255,.12)!important}
 html[data-theme=dark] .plot-inspector button:not(.fold-toggle):not(.insp-tab):not(.trace-remove):not(.insp-collapse){background:rgba(120,160,220,.16)!important;color:#cfe0f5!important}
-html[data-theme=dark] .plot-inspector>.insp-cat,html[data-theme=dark] .plot-inspector .insp-tabs{border-color:rgba(255,255,255,.08)}
+html[data-theme=dark] .plot-inspector .insp-tabs{border-color:rgba(255,255,255,.08)}
 /* Typeface (Alpha 0.36): each platform's matched Latin + CJK UI pair (Segoe UI + 微軟正黑體 UI, SF + 蘋方, Noto Sans + Noto Sans TC) */
 :root{--font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI","PingFang TC","Microsoft JhengHei UI","Microsoft JhengHei","Noto Sans TC","Noto Sans CJK TC",sans-serif}
 body,button,input,select,textarea{font-family:var(--font-ui);font-feature-settings:"tnum";letter-spacing:0}
 body{font-size:13px}
-.plot-inspector .flabel,.plot-inspector .inspector-section>h4{letter-spacing:.01em}
 /* Shorter format pane: small settings pair up two per line, tighter rhythm */
-.plot-inspector .plot-controls.form-rows{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px;row-gap:4px}
-.plot-inspector .form-rows>.frow{grid-column:1/-1}
-.plot-inspector .form-rows>.frow:has(>.fvalue>input[type=color]:only-child),.plot-inspector .form-rows>.frow:has(>.fvalue>input[type=checkbox]:only-child),.plot-inspector .form-rows>.frow:has(>.fvalue>input[type=number]:only-child){grid-column:auto;grid-template-columns:minmax(0,1fr) auto;gap:6px}
-.plot-inspector .form-rows>.frow:has(>.fvalue>input[type=number]:only-child) input{width:64px;flex:0 0 64px}
-.plot-inspector .form-rows>.frow:has(>.fvalue>input[type=color]:only-child)>.fvalue,.plot-inspector .form-rows>.frow:has(>.fvalue>input[type=checkbox]:only-child)>.fvalue{justify-content:flex-end}
-.plot-inspector .form-rows>.frow-free{grid-column:1/-1}
-.plot-inspector>details>summary,.plot-inspector .inspector-fold>.fold-toggle{padding:6px 2px}
+.plot-inspector>details>summary{padding:6px 2px}
 .plot-inspector>details[open]{padding-bottom:6px}
-.plot-inspector .inspector-section{padding:4px 0 6px}
-.plot-inspector>.insp-cat{margin-top:12px;padding-top:8px}
-.plot-inspector .inspector-section>h4{margin-bottom:5px}
 .plot-inspector .plot-controls{margin:3px 0}
 .plot-inspector input:not([type=checkbox]):not([type=color]):not([type=file]),.plot-inspector select,.plot-inspector button:not(.fold-toggle):not(.insp-tab):not(.trace-remove):not(.insp-collapse){min-height:24px}
 .plot-inspector input[aria-label="圖表名稱"]{flex:1 1 0!important;min-width:60px}
-.plot-inspector .fvalue:has(>select+input+input){grid-template-columns:62px minmax(0,1fr) minmax(0,1fr);gap:4px}
 .plot-inspector input::placeholder{font-size:11.5px;color:#9aa3ae}
-.plot-inspector .frow{grid-template-columns:64px minmax(0,1fr)}
-.plot-inspector .frow-free,.plot-inspector details>.plot-controls:not(.form-rows),.plot-inspector details>div:not(.plot-controls){padding-left:72px}
+.plot-inspector details>.plot-controls:not(.form-rows),.plot-inspector details>div:not(.plot-controls){padding-left:72px}
 /* ===== Layer: Origin-style plot interaction (alpha 36, origin lane) =====
  * Double-click shortcuts flash the control they open; axis-title fields sit in the axis rows. */
-.plot-inspector .axis-title-input{flex:1 1 100%;min-width:0}
-.plot-inspector .axis-style-controls{align-items:center}
-.plot-inspector .axis-style-controls input[type=number]{width:52px}
 .format-flash{outline:2px solid var(--accent,#2f6fd6);outline-offset:2px;border-radius:4px;transition:outline-color .6s ease}
 /* Data reader: crosshair + readout box drawn over the chart (HTML overlay, never exported) */
 .data-reader{position:absolute;inset:0;pointer-events:none;z-index:2}
@@ -1036,77 +420,12 @@ body{font-size:13px}
 
 /* Collapsible format pane (Alpha 0.36): Ctrl+F2 or the header button; remembered as a view preference. */
 .plot-inspector>h4{display:flex;align-items:center;gap:6px}
-.insp-collapse{margin-left:auto;width:26px;height:24px;min-height:0;padding:0;border:0;border-radius:5px;background:transparent;color:var(--muted,#5b6b7c);display:inline-grid;place-items:center;cursor:pointer}
-.insp-collapse::before{content:'';width:17px;height:17px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M15 4v16M8 10l2 2-2 2'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M15 4v16M8 10l2 2-2 2'/%3E%3C/svg%3E") center/contain no-repeat}
-.insp-collapse:hover{background:#e8eef5;color:var(--accent)}
-.insp-collapse:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-html[data-format-pane=collapsed] .insp-collapse::before{transform:scaleX(-1)}
-@media(min-width:1100px){
- html[data-format-pane=collapsed] .plot-card:not(.overview-tile){grid-template-columns:minmax(0,1fr) 34px}
- html[data-format-pane=collapsed] .plot-card>.plot-inspector{overflow:hidden;padding:0;background:#f6f8fb}
- html[data-format-pane=collapsed] .plot-card>.plot-inspector>:not(h4){display:none!important}
- html[data-format-pane=collapsed] .plot-card>.plot-inspector>h4{position:static;margin:0;padding:8px 4px;flex-direction:column;align-items:center;gap:10px;background:transparent;border:0;height:100%;cursor:pointer}
- html[data-format-pane=collapsed] .plot-card>.plot-inspector>h4 .insp-title{writing-mode:vertical-rl;font-size:12px;font-weight:500;letter-spacing:.25em;color:var(--muted,#5b6b7c)}
- html[data-format-pane=collapsed] .plot-card>.plot-inspector>h4:hover .insp-title{color:var(--accent)}
- html[data-format-pane=collapsed] .plot-card>.plot-inspector>h4 .insp-collapse{order:-1;margin:0;flex:none}
-}
-@media(max-width:1099px){.insp-collapse{display:none}}
-html[data-theme=dark] .insp-collapse:hover{background:#ffffff14}
-html[data-theme=dark][data-format-pane=collapsed] .plot-card>.plot-inspector{background:var(--pane)}
 /* Leaner data pane (Alpha 0.36): selection tools only while selecting or searching; one line per source. */
-.source-batch[hidden]{display:none!important}
-.data-pane .source-batch:not(.picking){justify-content:flex-end;margin:2px 0 0}
-.data-pane .source-batch .batch-history{color:var(--muted,#6b7684)!important}
-.data-pane .source-batch.picking .batch-history{margin-left:auto}
-.data-pane .source-item{display:flex;align-items:center;gap:8px}
-.data-pane .source-item .source-item-text{flex:1 1 auto;min-width:0}
-.data-pane .source-item .source-item-text strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.data-pane .source-item .source-item-count{flex:none;font-size:11px;color:var(--muted,#6b7684);font-variant-numeric:tabular-nums}
-.data-pane .source-item[aria-pressed=true] .source-item-count{color:var(--accent)}
-#sourceCount{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Browser storage: keep the actions, drop the repeated facts (shown in the source detail and status bar). */
-.data-pane .side>.side-sub:last-of-type,.data-pane .side>#info,.data-pane .side>#source,.data-pane .side>p.notice:last-child{display:none}
-.data-pane .side .file-more{display:grid;grid-template-columns:1fr 1fr;gap:4px}
-.data-pane .side .file-more>*{font-size:11.5px!important;min-height:26px!important;justify-content:center;text-align:center}
-.data-pane .side #autosave{font-size:11.5px;margin:2px 0 6px}
 
 /* Simpler workspace (Alpha 0.36): labelled rail, a real first step, and controls only where they apply. */
-@media(min-width:1100px){
- .nav-compact{--nav-width:60px}
- .nav-compact .work-nav a{flex-direction:column;justify-content:center;gap:4px;min-height:52px;padding:7px 0 6px}
- .nav-compact .work-nav a::after{content:attr(data-short);font-size:11px;line-height:1.1;font-weight:500}
- #plotWorkspace,.data-pane{scrollbar-gutter:auto}
- #statusFile{display:none!important}
-}
 /* Calibration and diagrams have their own undo, import and drawing tools. */
 /* One chart: nothing to reorder, tile or batch (the ribbon still opens batch export). */
-#plotWorkspace:not(:has([data-nav-key^="plot:"]~[data-nav-key^="plot:"])) :is(#overviewOptions,.plot-page-actions),
-#plotWorkspace:not(:has([data-nav-key^="plot:"]~[data-nav-key^="plot:"]))>details:not([open]){display:none}
-.start-panel{display:none}
-#plotWorkspace:has(#plots:empty) .start-panel{grid-area:plots;display:grid;place-items:center;z-index:1;padding:24px}
-#plotWorkspace #plots:empty{border:0;background:transparent}
 main#workspace:has(#current) #plots:empty::after{content:none}
-.start-state{display:none;text-align:center;color:var(--ink)}
-main:has(#current:empty) .start-nodata,main:has(#current:not(:empty)) .start-ready{display:block}
-.start-state h2{margin:0 0 18px;font-size:20px;font-weight:600}
-.start-state p{margin:14px 0 0;font-size:12.5px;color:var(--muted)}
-.start-actions{display:flex;justify-content:center;gap:8px}
-.start-actions button{min-height:36px;padding:0 20px;border:0;border-radius:6px;font-size:14px;font-weight:500;cursor:pointer}
-.start-actions .start-primary{background:var(--accent);color:#fff}
-.start-actions .start-primary:hover{filter:brightness(1.08)}
-.start-actions .start-secondary{background:transparent;color:var(--accent)}
-.start-actions .start-secondary:hover{background:rgba(31,95,168,.09)}
-.start-actions button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-main#workspace.file-over #plotWorkspace{box-shadow:inset 0 0 0 2px var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--canvas))}
 /* Source detail: the name is edited in place; no table around it. */
-.data-pane .source-detail>h3{margin:10px 0 6px}
-.data-pane .source-rename{display:flex;flex-wrap:nowrap;gap:6px;margin:0 0 8px}
-.data-pane .source-rename input{flex:1 1 0;min-width:0;border:0!important;background:#eef2f6}
-.data-pane .source-rename input:focus{background:#fff;outline:2px solid var(--accent)}
-.data-pane .source-rename button[hidden]{display:none}
 /* The tab strip already names the first category. */
-.plot-inspector>.insp-cat[data-cat=series]{display:none}
-.plot-card .plot-inspector>h4{justify-content:space-between}
-html[data-theme=dark] .data-pane .source-rename input{background:rgba(255,255,255,.07)}
-html[data-theme=dark] .data-pane .source-rename input:focus{background:var(--pane)}
-.plot-inspector>.insp-cat[data-cat=series]+section{padding-top:12px}

@@ -2,22 +2,12 @@
  * The application frame lives in workspace.css; these rules only style the panels themselves. */
 :is(#rfAnalysisPanel,.source-picker,#unsavedWorkspaceDialog){--blue:var(--accent);--heading:var(--ink);--line:var(--edge);--surface:var(--pane);--surface-raised:var(--hover);--line-control:var(--ctl-edge)}
 /* A page replaces the data pane and the charts, and scrolls by itself. */
-main#workspace.analysis-mode>:is(#dataPane,#paneSplitter,#plotWorkspace){display:none!important}
 main#workspace>#rfAnalysisPanel{margin:0;border:0;border-radius:0;box-shadow:none;background:var(--ribbon);outline:none}
 main#workspace>#rfAnalysisPanel[hidden]{display:none}
-main#workspace :is(#plotWorkspace,#dataTools,#dataPane>*):focus{outline:none}
 @media(min-width:769px){
  main#workspace>#rfAnalysisPanel{grid-column:1/-1;grid-row:2;min-height:0;overflow:auto;padding:18px clamp(18px,4vw,56px) 28px}
 }
 /* Start tasks: one quiet row under the main action. */
-.start-panel{align-content:center;gap:36px}
-.start-tasks{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}
-#workspace .start-tasks button{display:grid;justify-items:center;gap:3px;width:136px;padding:12px 8px;border:0;border-radius:8px;background:transparent;box-shadow:none;color:var(--ink);white-space:normal;height:auto}
-#workspace .start-tasks button:hover{background:color-mix(in srgb,var(--accent) 9%,transparent)}
-.start-tasks strong{font-size:13px;font-weight:600}
-.start-tasks span{font-size:11px;color:var(--muted)}
-.studio-icon{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
-.start-tasks .studio-icon{width:26px;height:26px;stroke-width:1.4;color:var(--accent);margin-bottom:3px}
 /* The drawing editor: tools in one bar, the page on a desk. */
 /* Native modal remains outside inert workspace panels during staged replacement. */
 #unsavedWorkspaceDialog{width:min(480px,calc(100vw - 32px));border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--ink);padding:24px;box-shadow:0 12px 48px #183a5b30}
@@ -29,16 +19,6 @@ main#workspace :is(#plotWorkspace,#dataTools,#dataPane>*):focus{outline:none}
 
 /* Project explorer: native collapsible groups and the existing workspace commands.
  * No duplicated engineering state; compact/mobile navigation remains unchanged. */
-.project-tree{border-top:1px solid var(--line);margin-top:var(--space-3);padding-top:var(--space-3);min-width:0}
-.tree-heading{font-size:10px;font-weight:700;letter-spacing:.09em;color:var(--muted);margin:0 6px var(--space-2)}
-.project-tree details{border:0;margin:0;padding:4px 0}
-.project-tree summary{font-size:12px;padding:5px 6px;overflow-wrap:anywhere}
-.project-tree summary span{float:right;color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums}
-.tree-items{display:grid;gap:2px;max-height:230px;overflow:auto;padding:2px 0 2px 7px;min-width:0}
-.work-nav .tree-item{display:block;min-height:29px;font-size:12px;margin:0;padding:5px 7px;border-radius:var(--radius-control);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
-.work-nav .tree-item[aria-pressed=true]{background:var(--selected);border-color:var(--edge);color:var(--heading);box-shadow:inset 3px 0 var(--blue);font-weight:650}
-.tree-empty{margin:2px 7px;color:var(--muted);font-size:11px}
-.nav-compact .project-tree{display:none}
 /* Read-only RF analysis module; no alternate engineering model. */
 .rf-analysis{scroll-margin-top:calc(var(--head-height) + 12px)}
 .analysis-badge{font-size:11px;letter-spacing:.04em;border:1px solid var(--line);border-radius:999px;background:var(--selected);color:var(--blue);padding:4px 10px}
@@ -62,7 +42,6 @@ main#workspace :is(#plotWorkspace,#dataTools,#dataPane>*):focus{outline:none}
 .analysis-metrics span{font-size:12px;color:var(--muted)}
 .analysis-metrics strong{font-size:22px;font-variant-numeric:tabular-nums;color:var(--heading);overflow-wrap:anywhere}
 @media(max-width:850px){.analysis-grid{grid-template-columns:minmax(0,1fr)}}
-
 
 .analysis-badge{font-size:11px;color:var(--muted)}
 .analysis-launch{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0}
@@ -159,30 +138,12 @@ main#workspace :is(#plotWorkspace,#dataTools,#dataPane>*):focus{outline:none}
  .cal-copy,.cal-tip,.cal-ack{font-size:13px}.cal-choices button{font-size:12px;padding:6px 9px}
 }
 /* Keep frequently used controls within reach of the working surface. */
-.selection-tools{--ink-dot:#203954;display:flex;flex-wrap:wrap;align-items:center;gap:6px;border:1px solid var(--edge);background:var(--hover);border-radius:10px;padding:9px 12px;margin:0 0 10px;min-width:0}
-.selection-tools strong{font-size:13px;color:var(--accent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:18em;margin-right:8px}
-.selection-tools label{font-size:13px;display:inline-flex;align-items:center;gap:6px}
-.selection-tools input[type=number]{border:1px solid var(--edge);min-width:0;width:68px;padding:6px 5px;border-radius:6px}
-#workspace .selection-tools button{padding:6px 10px;min-height:32px;font-size:13px}
-#workspace .selection-tools button[aria-pressed=true]{background:var(--accent);color:#fff;border-color:transparent}
-#workspace .selection-tools button[data-ink]{width:30px;padding:0;min-height:30px;border-radius:50%;border:2px solid transparent;background:radial-gradient(circle,var(--ink-dot) 53%,transparent 56%)}
-#workspace .selection-tools button[data-ink][aria-pressed=true],#workspace .selection-tools button[data-ink]:hover{border-color:var(--ink-dot)}
-.plot-card.quick-style>:is(.plot-inspector,.insp-handle){display:none!important}
-#workspace .plot-card.quick-style>.plot-canvas{grid-column:1/-1}
-#workspace .plot-card.quick-style>.plot-canvas>div>svg{max-height:65vh}
 #workspace .cal-number input{font-size:14px;height:38px;padding:6px 10px;border:1px solid var(--edge);border-radius:8px;background:var(--ctl-bg);color:var(--ink)}
 #workspace .cal-number input:focus{outline:2px solid var(--accent);outline-offset:1px}
 #rfAnalysisPanel:has(.guided:not(.studio-off))>.panel-head{display:none}
 #rfAnalysisPanel:has(.guided:not(.studio-off))>.analysis-launch{margin-top:0}
 @media(max-width:600px){
- #workspace .selection-tools{gap:4px;padding:6px}
- #workspace .selection-tools button{padding:5px 7px;font-size:12px}
- .selection-tools strong{max-width:100%;font-size:12px}
- #workspace .selection-tools button[data-ink]{min-height:27px;width:27px}
  #workspace .cal-number input{font-size:16px;padding:6px}
- #workspace.analysis-mode:has(.guided:not(.studio-off)) .workspace-heading{display:none}
- #workspace.analysis-mode:has(.guided:not(.studio-off)) #dataTools{margin-top:10px}
- #workspace.analysis-mode:has(.guided:not(.studio-off)) #rfAnalysisPanel{padding:8px}
  #workspace .guided:not(.studio-off){margin-bottom:0}
  #workspace .cal-file{padding:8px}
  #workspace .cal-tabs{margin:6px 0 9px}
@@ -193,19 +154,6 @@ main#workspace :is(#plotWorkspace,#dataTools,#dataPane>*):focus{outline:none}
 /* Canvas-first contextual workspace */
 
 /* Keep contextual controls within reach on narrow touch screens. */
-
-@media(max-width:768px){
- .work-nav .project-tree{display:none}
- /* The preview is what a small screen opens a file for. */
- #dataPane{display:flex;flex-direction:column}
- #previewPanel{order:-1}
- .work-nav,.nav-compact .work-nav{overflow:hidden;gap:2px}
- #workspace .work-nav a{flex:1 1 0;min-width:0;padding-inline:2px;justify-content:center}
- .work-nav a>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
- #workspace .work-nav a{position:relative}
- #workspace .work-nav a::after{content:attr(data-short);font-size:12px}
-}
-.insp-sub{margin:10px 0 4px;font-size:12px;color:var(--muted)}
 
 /* ===== Calibration schematic: beside the form on wide screens, below it otherwise ===== */
 .cal-diagram{margin:22px 0 0}
@@ -224,24 +172,18 @@ main#workspace :is(#plotWorkspace,#dataTools,#dataPane>*):focus{outline:none}
    Top view of an RF cal substrate: solder mask, ENIG copper, stitching vias, edge SMA, silkscreen. */
 .cal-pcb{font-family:inherit;shape-rendering:geometricPrecision;text-rendering:geometricPrecision}
 .cal-pcb .pcb-gap{fill:none;stroke:#0a3a24;stroke-linecap:round;stroke-linejoin:round;opacity:.9}
-.cal-pcb .pcb-trace{fill:none;stroke:#ddb65a;stroke-linecap:round;stroke-linejoin:round}
 .cal-pcb .pcb-spec{fill:none;stroke:#fff6d6;stroke-width:1.1;stroke-linecap:round;stroke-linejoin:round;opacity:.6}
 .cal-pcb .pcb-pad-gap{fill:#0a3a24;opacity:.9}
-.cal-pcb .pcb-fringe{fill:#f6d98a;opacity:.14}
 .cal-pcb .pcb-silk{fill:#f4f6ef;font-weight:600;letter-spacing:.06em}
 .cal-pcb .pcb-silk.dim{fill-opacity:.62;font-weight:500}
 .cal-pcb .pcb-silk.pcb-label{font-weight:700;letter-spacing:.08em}
 .cal-pcb .pcb-silk.pcb-title{font-weight:700;letter-spacing:.14em;fill-opacity:.85}
-.cal-pcb .pcb-silk-line{stroke:#f4f6ef;stroke-opacity:.3;stroke-dasharray:2 4;stroke-width:1}
 .cal-pcb .pcb-silk-box{fill:none;stroke:#f4f6ef;stroke-opacity:.45;stroke-dasharray:5 4;stroke-width:1}
 .cal-pcb .pcb-mark{font-size:5.4px;font-weight:600;fill:#d3d7dc;letter-spacing:.04em}
 .cal-pcb .pcb-chiptext{font-size:8px;font-weight:700;fill:#c3c8cf;letter-spacing:.12em}.cal-pcb .pcb-chiptext.sm{font-size:5.6px;font-weight:600;fill:#9aa1ab}
 .cal-pcb .pcb-cable path{fill:none;stroke-linecap:round;stroke-linejoin:round}
-.cal-pcb .vna-key{fill:#dde1e6;stroke:#b7bdc5;stroke-width:.7}.cal-pcb .vna-key.sm{fill:#e8ebee}
 .cal-pcb .vna-label{font-size:8px;font-weight:700;fill:#4b525c;letter-spacing:.14em}
 .cal-pcb .vna-hud{font-size:7px;font-weight:600;fill:#9fb8d6;letter-spacing:.02em}.cal-pcb .vna-hud.y{fill:#ffd24d}
-.cal-pcb .vna-brand{font-size:11px;font-weight:800;fill:#1f2a37;letter-spacing:.24em}
-.cal-pcb .vna-sub{font-size:6.2px;font-weight:600;fill:#7a828d;letter-spacing:.08em}
 .cal-pcb .vna-led{filter:drop-shadow(0 0 2.5px #3ddc84)}
 .cal-pcb .cal-plane .cal-plane-glow{stroke:#5aa7ff;stroke-width:7;stroke-opacity:.16;fill:none;stroke-dasharray:none}
 .cal-pcb .cal-plane .cal-plane-line{stroke:#8cc6ff;stroke-width:1.6;stroke-dasharray:7 5;fill:none}
@@ -251,8 +193,6 @@ main#workspace :is(#plotWorkspace,#dataTools,#dataPane>*):focus{outline:none}
 .cal-pcb .cal-hit{fill:transparent}
 .cal-pcb .cal-hl{fill:none;stroke:none;transition:fill .15s,stroke .15s}
 .cal-pcb .cal-std:hover .cal-hl,.cal-pcb .cal-std.active .cal-hl{fill:rgba(111,176,255,.10);stroke:#6fb0ff;stroke-width:1.8;filter:url(#calGlow)}
-.cal-pcb .cal-std.faded .cal-art{opacity:.45}
-.cal-pcb .cal-std.faded:hover .cal-art,.cal-pcb .cal-std.faded.active .cal-art{opacity:.85}
 .cal-pcb .cal-badge circle{fill:#2e9d5b;stroke:#fff;stroke-width:2.2;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
 .cal-pcb .cal-badge path{fill:none;stroke:#fff;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
 .cal-pcb .cal-std-name{font-size:13px;font-weight:700;fill:#1f2328}

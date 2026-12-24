@@ -318,8 +318,7 @@
         "Pointwise complex Euclidean difference, magnitude ratio in decibels, and circular principal phase difference; exact measured frequency knots only."
       ],
       "evidence": [
-        "tests/unit/aligned-curve-table.test.cjs",
-        "tests/e2e/curve_mask.py"
+        "tests/unit/aligned-curve-table.test.cjs"
       ],
       "status": "measured W-band S21 numerical comparison against independent direct complex calculations; not physical calibration qualification",
       "gap": "No interpolation, continuous-band coverage, independent instrument uncertainty or physical conformance qualification; missing/invalid observations prevent a complete verdict."
