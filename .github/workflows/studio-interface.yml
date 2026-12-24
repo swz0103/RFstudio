@@ -2,7 +2,7 @@ name: RF Studio interface
 on:
   pull_request:
     branches: [main]
-    paths: ['apps/web/**','build-preview.cjs','tests/e2e/product.py','tests/reference/reference_indirect_switch_terms.py','.github/workflows/studio-interface.yml']
+    paths: ['apps/web/**','scripts/**','tests/e2e/product.py','tests/reference/reference_indirect_switch_terms.py','.github/workflows/studio-interface.yml']
 permissions:
   contents: read
 jobs:

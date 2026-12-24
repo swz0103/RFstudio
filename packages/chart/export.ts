@@ -1,7 +1,7 @@
 /** Binary export helpers. No DOM dependencies. */
 const utf8=new TextEncoder();
-import {crc32} from '../binary/crc32';
-export {crc32} from '../binary/crc32';
+import {crc32} from '../format/crc32';
+export {crc32} from '../format/crc32';
 function join(parts:Uint8Array[]){const n=parts.reduce((s,p)=>s+p.length,0);if(n>128*1024*1024)throw Error('匯出檔案超過 128 MiB');const out=new Uint8Array(n);let at=0;for(const p of parts){out.set(p,at);at+=p.length}return out}
 export function exportSize(w:number,h:number,width:number,dpi:number){if(![w,h,width,dpi].every(Number.isFinite)||w<=0||h<=0||!Number.isInteger(width)||width<64||width>8192||!Number.isInteger(dpi)||dpi<72||dpi>1200)throw Error('寬度需為 64–8192 px，DPI 需為 72–1200');const height=Math.round(width*h/w);if(height<1||height>8192||width*height>16_000_000)throw Error('圖片尺寸超出 1600 萬像素上限');return {width,height,dpi}}
 function chunk(name:string,data:Uint8Array){const n=new Uint8Array(12+data.length),v=new DataView(n.buffer);v.setUint32(0,data.length);n.set(utf8.encode(name),4);n.set(data,8);v.setUint32(n.length-4,crc32(n.subarray(4,n.length-4)));return n}

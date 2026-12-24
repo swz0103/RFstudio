@@ -6,9 +6,9 @@ import type {RecentProject} from '../../packages/platform/recent-projects';
 import type {TableEdits} from '../../packages/model/table-edit';
 import type {DrawingBook} from '../../packages/rf-visio/book';
 import type {Source} from '../../packages/model/source';
-import type {Project} from './project';
+import type {Project,SaveKind} from './project';
 
-export type SaveKind='empty'|'dirty'|'saved'|'local'|'failed';
+export type {SaveKind};
 /** Everything the workbench may ask of the application. It never sees storage, history or the
  * parser directly, so the rules about what counts as saved or undoable stay in one place. */
 export interface BenchHost {

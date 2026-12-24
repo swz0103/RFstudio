@@ -1,5 +1,5 @@
 const {execFile}=require('node:child_process');
-const {mkdirSync,readFileSync,watch}=require('node:fs');
+const {existsSync,mkdirSync,readFileSync,watch}=require('node:fs');
 const {createServer}=require('node:http');
 const path=require('node:path');
 const {promisify}=require('node:util');
@@ -10,12 +10,12 @@ async function buildProject(root){
  const jsDir=path.join(outputDir,'build'),output=path.join(outputDir,'index.html');
  mkdirSync(outputDir,{recursive:true});
  await run(process.execPath,[path.join(root,'node_modules/typescript/bin/tsc'),'-p',path.join(root,'tsconfig.json'),'--outDir',jsDir],{cwd:root});
- await run(process.execPath,[path.join(root,'build-preview.cjs'),jsDir,output],{cwd:root});
+ await run(process.execPath,[path.join(root,'scripts/build.cjs'),jsDir,output],{cwd:root});
  return readFileSync(output,'utf8');
 }
 
 /** Local development only. Failed builds never replace the last successful page. */
-function startPreview({root=__dirname,port=Number(process.env.RF_PREVIEW_PORT??4173),build=buildProject,log=console.log}={}){
+function startPreview({root=path.join(__dirname,'..'),port=Number(process.env.RF_PREVIEW_PORT??4173),build=buildProject,log=console.log}={}){
  if(!Number.isInteger(port)||port<0||port>65535)throw Error('Invalid RF_PREVIEW_PORT');
  let page='',revision=0,building=false,queued=false,timer,closed=false;
  const watchers=[];
@@ -73,8 +73,8 @@ function startPreview({root=__dirname,port=Number(process.env.RF_PREVIEW_PORT??4
  server.once('close',()=>{closed=true;clearTimeout(timer);watchers.forEach(w=>w.close())});
  server.listen(port,'127.0.0.1',()=>{
   log(`RF Studio live preview http://127.0.0.1:${server.address().port}/`);
-  for(const dir of ['apps','packages'])watchers.push(watch(path.join(root,dir),{recursive:true},schedule));
-  watchers.push(watch(root,(_event,file)=>{if(['package.json','tsconfig.json','build-preview.cjs'].includes(String(file)))schedule()}));
+  for(const dir of ['apps','packages','scripts'].filter(d=>existsSync(path.join(root,d))))watchers.push(watch(path.join(root,dir),{recursive:true},schedule));
+  watchers.push(watch(root,(_event,file)=>{if(['package.json','tsconfig.json'].includes(String(file)))schedule()}));
   void rebuild();
  });
  return server;

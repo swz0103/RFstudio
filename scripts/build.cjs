@@ -1,7 +1,7 @@
 // Puts the compiled modules, styles, fonts and pictures into one file that opens without a server.
-// node build-preview.cjs [compiled folder] [output file]
+// node scripts/build.cjs [compiled folder] [output file]
 const fs=require('node:fs'),path=require('node:path'),ts=require('typescript');
-const root=__dirname,web=path.join(root,'apps/web');
+const root=path.join(__dirname,'..'),web=path.join(root,'apps/web');
 const buildDir=path.resolve(root,process.argv[2]??'build'),output=path.resolve(root,process.argv[3]??'release/RF_Studio.html');
 const read=file=>fs.readFileSync(file,'utf8');
 

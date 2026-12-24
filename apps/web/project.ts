@@ -26,7 +26,6 @@ import {download} from './browser/export';
 import {BrowserParser} from './browser/parser';
 import * as localFile from './browser/local-file';
 import {el} from './dom';
-import type {SaveKind} from './host';
 import {diagramPicture,hasDrawing,projectPicture} from './recent';
 
 const DEMO='# RI GHz S R 75\n1 .1 0 .8 0 .02 0 .2 0\n2 .05 0 .6 0 .02 0 .3 0\n3 .2 0 .4 0 .01 0 .1 0';
@@ -44,6 +43,7 @@ export interface ProjectEvents {
  imported(ids:readonly string[]):void;
  remembered():void;
 }
+export type SaveKind='empty'|'dirty'|'saved'|'local'|'failed';
 /** The open project: its data, history, files on disk and copies in this browser. It draws nothing,
  * apart from the one question that has to be answered before unsaved work is replaced. */
 export class Project {

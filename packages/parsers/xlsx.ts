@@ -1,4 +1,4 @@
-import {crc32} from '../binary/crc32';
+import {crc32} from '../format/crc32';
 import {Dataset,parseNumericCell} from './table';
 // Numeric worksheets only. Never evaluate formulas, macros or external links.
 const LIMIT=40_000_000;

@@ -9,17 +9,14 @@ import {viewport} from './viewport';
 import {chartGeometry,type ChartDisplay} from '../model/plot-geometry';
 import {smithGrid} from './smith';
 import {NetworkView,index} from '../model/network';
-import {Point} from './xy';
+import type {Curve} from '../model/curve';
+import type {Point} from '../model/point';
 import {renderCurve,renderLegendSample} from './curve-render';
-import type {TraceStyle} from '../model/trace-style';
 import type {Note,Plot} from '../model/plot';
-import type {MapColors,TraceMap} from '../model/trace-extra';
 import {plainText,richText} from './rich-text';
-import {renderBars,renderColorBar,renderErrorBars,renderMap,renderUnder,type MapGrid} from './extras';
+import {renderBars,renderColorBar,renderErrorBars,renderMap,renderUnder} from './extras';
 export type {Kind,Plot,TraceInput,Derivation} from '../model/plot';
-export interface Curve extends TraceStyle {id:string;name:string;color:string;points:Point[];axis?:'left'|'right';hidden?:boolean;xLabel?:string;yLabel?:string;
- /** Half-widths of the error at each point, how to draw them, and what else the curve carries. */
- err?:readonly number[];errorShow?:'bars'|'band';fill?:{readonly to:string};binWidth?:number;map?:{readonly grid:MapGrid;readonly show:TraceMap['show'];readonly colors:MapColors}}
+export type {Curve} from '../model/curve';
 export const esc=(s:string)=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 export function complexTrace(n:NetworkView,i:number,j:number):Point[]{if(!Number.isInteger(i)||!Number.isInteger(j)||i<0||j<0||i>=n.ports||j>=n.ports)throw Error('埠超出範圍');return Array.from(n.freqHz,(_,k)=>{const a=index(n,k,i,j);return n.mask.at(a/2)!?{x:n.data.at(a)!,y:n.data.at(a+1)!}:{x:NaN,y:NaN}})}
 export function nearest(p:Point[],x:number):number{let best=-1,d=Infinity;for(let i=0;i<p.length;i++){const q=p[i];if(Number.isFinite(q.x)&&Number.isFinite(q.y)&&Math.abs(q.x-x)<d){best=i;d=Math.abs(q.x-x)}}return best}

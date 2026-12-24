@@ -1,0 +1,9 @@
+import type {Point} from './point';
+import type {MapColors,TraceMap} from './trace-extra';
+import type {TraceStyle} from './trace-style';
+/** Values on a rectangular grid; null where the table has no number. `z[row][column]` follows ys and xs. */
+export interface MapGrid{readonly xs:readonly number[];readonly ys:readonly number[];readonly z:readonly (readonly (number|null)[])[];readonly lo:number;readonly hi:number;readonly label:string}
+/** What a chart draws: points with a style, and what else the curve carries. */
+export interface Curve extends TraceStyle {id:string;name:string;color:string;points:Point[];axis?:'left'|'right';hidden?:boolean;xLabel?:string;yLabel?:string;
+ /** Half-widths of the error at each point, how to draw them, and what else the curve carries. */
+ err?:readonly number[];errorShow?:'bars'|'band';fill?:{readonly to:string};binWidth?:number;map?:{readonly grid:MapGrid;readonly show:TraceMap['show'];readonly colors:MapColors}}
