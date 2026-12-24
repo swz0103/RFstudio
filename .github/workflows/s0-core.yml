@@ -136,35 +136,7 @@ jobs:
           python -m pip install -r tools/requirements-calibration.txt
           python -m pip install --only-binary=:all: --no-deps libvna==0.2.5
       - name: Validate actual public RF measurements against scikit-rf
-        run: |
-          python tests/reference/reference_public_wave_matrices.py
-          python tests/reference/reference_stepped_impedance_models.py
-          python tests/reference/reference_indirect_switch_terms.py
-          python tests/reference/reference_twelve_term.py
-          python tests/reference/reference_public_trl.py
-          python tests/reference/reference_tug_heldout.py
-          python tests/reference/reference_tug_cascade.py
-          python tests/reference/reference_kit_joint_fit.py
-          python tests/reference/reference_nist_2970_mtrl.py "$RUNNER_TEMP/nist-2970" release/public-solt/nist-2970 --download
-          python tests/reference/reference_tier2_triplets.py
-          python tests/reference/reference_coax_raw.py
-          python tests/reference/reference_public_pcb.py
-          python tests/reference/reference_two_port_operations.py
-          python tests/reference/reference_offset_search.py
-          python tests/reference/reference_cpw_thru.py
-          python tests/reference/reference_mature_calibration.py
-          python tests/reference/reference_kit_fit.py
-          python tests/reference/reference_kit_broadband.py
-          python tests/reference/reference_nist_calnet.py
-          python tests/reference/reference_measured_active_analysis.py
-          python tests/reference/reference_measured_equal_fixture.py
-          python tests/reference/reference_measured_four_port.py
-          python tests/reference/reference_vendor_s4p.py
-          python tests/reference/reference_measured_time_domain.py
-          python tests/e2e/public_rf_reference.py
-          python tests/e2e/public_plot_reference.py
-          python tests/e2e/public_one_port_reference.py
-          python tests/e2e/public_solt_reference.py
+        run: python tests/reference/run_public.py
       - name: Verify algorithm evidence inventory coverage
         if: always()
         run: python tests/reference/validate_algorithm_inventory.py

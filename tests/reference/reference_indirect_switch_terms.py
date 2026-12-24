@@ -3,7 +3,9 @@ No synthetic accuracy measurements. The DUT is excluded from switch estimation.
 Direct switch measurements are the independent comparison; calibrated DUT
 comparison shares the same line standards and is not absolute S-parameter truth.
 """
-import hashlib,json,tempfile,urllib.request,sys
+import hashlib,json,tempfile,sys
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
 from product import PAGE, panels
 from pathlib import Path
@@ -34,7 +36,7 @@ def stats(v):
 def run(folder):
     folder=Path(folder);nets={};sources={}
     for name,pin in FILES.items():
-        with urllib.request.urlopen(BASE+name,timeout=60) as response:
+        with urlopen(BASE+name,timeout=60) as response:
             data=response.read(1024*1024+1)
         assert len(data)<=1024*1024 and hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest()==pin
         path=folder/name;path.write_bytes(data);nets[name]=rf.Network(str(path))

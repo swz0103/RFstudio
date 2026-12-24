@@ -6,6 +6,10 @@ import {arrange} from '../figure';
 import {attachReadout} from '../readout';
 import type {BenchHost} from '../host';
 export interface Band{readonly from:number;readonly to:number;readonly color:string;readonly text:string}
+/** Lower end of a dB axis: a port that is isolated to the last digit must not flatten everything else. */
+export function dbFloor(curves:readonly Curve[]):readonly [number|undefined,undefined]{
+ const y=curves.flatMap(c=>c.points.map(p=>p.y).filter(Number.isFinite)),real=y.filter(v=>v>-150);return [y.length>real.length?Math.floor(Math.min(-20,real.reduce((a,b)=>Math.min(a,b),0))/10)*10:undefined,undefined];
+}
 /** A chart that is not part of the project: calibration results, line design and extraction. */
 export class FigureView {
  readonly root=el('div','b-figure');private readonly canvas=el('div','b-canvas');private readonly strip=el('div','b-strip');

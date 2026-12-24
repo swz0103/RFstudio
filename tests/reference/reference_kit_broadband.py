@@ -2,7 +2,9 @@
 Held-out points are not independent physical hardware. Never accept a model
 from training residual alone; all selected original frequencies are evaluated.
 Independent model reconstruction uses scikit-rf DistributedCircuit."""
-import json,hashlib,urllib.request,urllib.parse,subprocess,tempfile,os
+import json,hashlib,urllib.parse,subprocess,tempfile,os
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -72,7 +74,7 @@ with tempfile.TemporaryDirectory() as tmp:
  tmp=Path(tmp);report={}
  for name,(kind,sha,delay) in FILES.items():
   url='https://raw.githubusercontent.com/ZiadHatab/srm-calibration/'+REV+'/Coaxial_40ghz_measurements/'+urllib.parse.quote(name)
-  with urllib.request.urlopen(url,timeout=60) as response:data=response.read(2*1024*1024+1)
+  with urlopen(url,timeout=60) as response:data=response.read(2*1024*1024+1)
   assert len(data)<=2*1024*1024 and hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==sha
   path=tmp/name;path.write_bytes(data);n=rf.Network(str(path));results=[]
   for lo,hi in [(1e8,6e9),(6e9,18e9),(18e9,40e9),(1e8,40e9)]:

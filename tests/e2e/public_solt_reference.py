@@ -3,7 +3,9 @@ Upstream notebook documents 3-receiver, switched physical DUT orientation,
 ideal OSLT assumptions and matched unused ports. Do not treat reverse
 placeholder values as measured or manufacturer values as exact truth.
 """
-import hashlib,json,subprocess,tempfile,urllib.request,os,time,csv,io
+import hashlib,json,subprocess,tempfile,os,time,csv,io
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 from playwright.sync_api import sync_playwright
 from product import PAGE, panels
 from pathlib import Path
@@ -24,7 +26,7 @@ FILES={
 with tempfile.TemporaryDirectory() as tmp:
     paths=[];hashes={}
     for name,sha in FILES.items():
-        with urllib.request.urlopen('https://raw.githubusercontent.com/scikit-rf/scikit-rf/'+REV+'/'+BASE+name,timeout=60) as response:
+        with urlopen('https://raw.githubusercontent.com/scikit-rf/scikit-rf/'+REV+'/'+BASE+name,timeout=60) as response:
             data=response.read(2*1024*1024)
         assert hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==sha
         path=Path(tmp)/name;path.write_bytes(data);paths.append(str(path));hashes[name]=hashlib.sha256(data).hexdigest()

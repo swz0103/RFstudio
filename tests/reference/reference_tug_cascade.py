@@ -1,7 +1,9 @@
 """TU Graz second-tier Cascade measurements: first-tier already calibrated.
 Held-out line NIST reference and RF Studio research propagation comparison.
 Neither reference creation nor pair consensus qualifies full mTRL."""
-import hashlib,json,subprocess,tempfile,urllib.request
+import hashlib,json,subprocess,tempfile
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -15,7 +17,7 @@ def c(z):return dict(re=float(z.real),im=float(z.imag))
 with tempfile.TemporaryDirectory() as tmp:
  nets={};meta={}
  for name,blob in FILES.items():
-  with urllib.request.urlopen(base+name,timeout=60) as response:data=response.read(2*1024*1024+1)
+  with urlopen(base+name,timeout=60) as response:data=response.read(2*1024*1024+1)
   assert len(data)<=2*1024*1024 and hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==blob
   path=Path(tmp)/name;path.write_bytes(data);n=rf.Network(str(path));nets[name]=n;meta[name]=dict(url=base+name,git_blob=blob,sha256=hashlib.sha256(data).hexdigest(),points=len(n))
  lines=[nets[n] for n in FILES if n.startswith('Cascade_line')];short=nets['Cascade_short.s2p']

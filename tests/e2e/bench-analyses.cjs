@@ -1,0 +1,69 @@
+// Analyses of S-parameter files on the delivered product file, against answers worked out here. Run after `npm run build`.
+const assert = require('node:assert/strict');
+const { PAGE, analysis } = require('./product.cjs');
+const { chromium } = require(process.env.RF_PLAYWRIGHT || 'playwright');
+
+const pass = n => console.log('PASS', n), near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a}, expected ${b}`);
+const freq = Array.from({ length: 200 }, (_, k) => (k + 1) * 5e7);
+/** A file whose matrix, rows of [re, im], is given for every frequency; two-port files list S21 before S12. */
+const file = (name, matrix, f = freq) => { const p = matrix(f[0]).length; return { name, mimeType: 'text/plain', buffer: Buffer.from('# Hz S RI R 50\n' + f.map(x => { const m = matrix(x); return [x, ...(p === 2 ? [m[0][0], m[1][0], m[0][1], m[1][1]] : m.flat()).flat()].join(' '); }).join('\n')) }; };
+const re = m => () => m.map(r => r.map(v => [v, 0])), wait = (deg, a = 1) => [a * Math.cos(deg), a * Math.sin(deg)];
+/** A lossless 75 ohm section of 0.2 ns between 50 ohm lines, 0.1 ns away. */
+const step = f => { const g = .2, w = 2 * Math.PI * f, e = t => wait(-w * t), mul = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]], div = (a, b) => { const d = b[0] ** 2 + b[1] ** 2; return mul(a, [b[0] / d, -b[1] / d]); }, r = e(4e-10), den = [1 - g * g * r[0], -g * g * r[1]], s11 = mul(e(2e-10), div([g * (1 - r[0]), -g * r[1]], den)), s21 = mul(e(2e-10), div(mul([1 - g * g, 0], e(2e-10)), den)); return [[s11, s21], [s21, s11]]; };
+const pad = re([[0, .5], [.5, 0]]), hot = re([[.6, .1], [5, .5]]), calm = re([[.3, .02], [4, .2]]);
+/** Two lines that do not see each other, 0.1 ns long: port 1 to 3 and 2 to 4 or, for the other numbering, 1 to 2 and 3 to 4. */
+const pair = other => f => { const t = wait(-2 * Math.PI * f * 1e-10), to = other ? [1, 0, 3, 2] : [2, 3, 0, 1]; return to.map(j => [0, 1, 2, 3].map(k => k === j ? t : [0, 0])); };
+/** K, delta, mu and the highest gain of a real matrix. */
+const know = ([[a, b], [c, d]]) => { const D = a * d - b * c, K = (1 - a * a - d * d + D * D) / (2 * Math.abs(b * c)); return { K, D: Math.abs(D), mu: (1 - a * a) / (Math.abs(d - D * a) + Math.abs(b * c)), max: K > 1 ? 10 * Math.log10(Math.abs(c / b) * (K - Math.sqrt(K * K - 1))) : 10 * Math.log10(Math.abs(c / b)) }; };
+
+(async () => {
+  const b = await chromium.launch({ executablePath: process.env.RF_CHROMIUM || undefined });
+  const p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })).newPage(); p.setDefaultTimeout(10000);
+  const errors = []; p.on('pageerror', e => errors.push(String(e)));
+  await p.goto(PAGE); await p.locator('#bench').waitFor();
+  for (const n of ['穩定度', '增益與匹配', '時域', '串接', '兩檔比較', '傳輸線', '參考阻抗', '差模與共模', '矩陣數值']) assert.match(await (await analysis(p, n)).title(), /^先匯入/, n);
+  await p.locator('#file').setInputFiles([file('pad.s2p', pad), file('hot.s2p', hot), file('calm.s2p', calm), file('step.s2p', step), file('pair.s4p', pair(false)), file('other.s4p', pair(true)), file('few.s2p', pad, freq.slice(0, 9)), file('uneven.s2p', pad, [1e9, 2e9, 5e9])]);
+  await p.waitForFunction(() => document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert);
+  pass('without files every analysis says what it needs');
+
+  let t = await analysis(p, '穩定度'), q = know([[.6, .1], [5, .5]]);
+  await t.pick('hot.s2p'); assert.equal(await t.title(), '整段都是有條件穩定'); near(+await t.value('K'), q.K, 1e-3, 'K'); near(+await t.value('μ'), q.mu, 1e-3, 'mu'); near(+await t.value('|Δ|'), q.D, 1e-3, 'delta');
+  await t.button('穩定圓').click(); near(+await t.value('源端圓半徑'), .1 * 5 / Math.abs(.36 - q.D ** 2), 1e-2, 'source circle'); near(+await t.value('負載圓半徑'), .1 * 5 / Math.abs(.25 - q.D ** 2), 1e-2, 'load circle');
+  await t.pick('calm.s2p'); assert.match(await t.title(), /無條件穩定/); q = know([[.3, .02], [4, .2]]); near(+await t.value('K'), q.K, 1e-3 * q.K, 'K');
+  t = await analysis(p, '增益與匹配'); await t.pick('calm.s2p'); assert.ok((await t.title()).includes(q.max.toFixed(1)), await t.title());
+  await t.button('設計負載端匹配電路').click(); assert.equal(await p.locator('.b-tool-head h2').innerText(), '匹配電路'); assert.match(await t.title(), /匹配到 50 Ω/);
+  await (t = await analysis(p, '增益與匹配')).pick('hot.s2p'); assert.match(await t.title(), new RegExp(know([[.6, .1], [5, .5]]).max.toFixed(1)));
+  pass('stability, its circles and gain agree with the closed formulas; gain leads to a matching circuit');
+
+  t = await analysis(p, '匹配電路'); await t.fill('負載 R', 25); await t.fill('負載 X', 0); await t.fill('頻率', 2.4); assert.match(await t.title(), /用 2 個元件/);
+  // Q = 1: a shunt 50 ohm and a series 25 ohm reactance.
+  near(+await t.own.getByLabel('並聯電容', { exact: true }).inputValue(), 1e12 / (2 * Math.PI * 2.4e9 * 50), 1e-3, 'C'); near(+await t.own.getByLabel('串聯電感', { exact: true }).inputValue(), 1e9 * 25 / (2 * Math.PI * 2.4e9), 1e-3, 'L');
+  const depth = async () => +(await t.note()).replace('−', '-').match(/最差 (\S+) dB/)[1], one = await depth(); await t.select('電路', '2'); assert.ok(await depth() < one - 10, 'two sections are wider');
+  pass('a matching circuit has the values of the hand calculation');
+
+  t = await analysis(p, '時域'); await t.pick('step.s2p'); let z = (await t.title()).match(/([\d.]+) 到 ([\d.]+) Ω/).slice(1).map(Number); near(z[1], 75, 3, 'highest impedance'); near(z[0], 50, 3, 'lowest impedance');
+  await t.pick('uneven.s2p').catch(() => {}); await p.keyboard.press('Escape'); assert.match(await t.title(), /沿線阻抗/, 'an uneven grid cannot be chosen');
+  await t.select('看什麼', 'gate'); await t.fill('保留從', -1); await t.fill('保留到', 5); assert.match(await t.title(), /只保留 −1 到 5 ns/); await t.fill('保留到', -2); assert.equal(await t.title(), '時間閘設定不對'); await t.select('看什麼', 'ohms');
+  pass('the impedance along the line shows the 75 ohm section');
+
+  t = await analysis(p, '串接'); await t.pick('pad.s2p'); await t.pick('pad.s2p', 1); const rows = b => b.toString('utf8').split(/\r?\n/).filter(l => /^\s*[-\d.]/.test(l)).map(l => l.trim().split(/\s+/).map(Number));
+  let out = rows(await t.export('輸出 S2P')); assert.equal(out.length, freq.length); near(out[7][3], .25, 1e-9, 'two pads'); await t.button('加一段').click(); assert.match(await t.title(), /還差 1 個檔案/); await t.pick('pad.s2p', 2); near(rows(await t.export('輸出 S2P'))[7][3], .125, 1e-9, 'three pads');
+  t = await analysis(p, '兩檔比較'); await t.pick('pad.s2p'); await t.pick('calm.s2p', 1); assert.match(await t.title(), /^最多差 3\.5，超過允許範圍$/); await t.fill('允許差異', 4); assert.match(await t.title(), /在允許範圍內/);
+  t = await analysis(p, '參考阻抗'); await t.pick('pad.s2p'); await t.fill('換成', 75); out = rows(await t.export('輸出 S2P'))[0]; { const [a, c] = [1.5, .5].map(s => 50 * s / (2 - s)), g = x => (x - 75) / (x + 75); near(out[1], (g(a) + g(c)) / 2, 1e-9, 'S11 at 75 ohm'); near(out[3], (g(a) - g(c)) / 2, 1e-9, 'S21 at 75 ohm'); }
+  t = await analysis(p, '矩陣數值'); await t.pick('pad.s2p'); await t.button('Z').click(); const cells = (await t.own.locator('.b-matrix-cell b').allInnerTexts()).map(parseFloat); near(cells[0], 50 * 1.25 / .75, 1e-3, 'Z11'); near(cells[1], 50 / .75, 1e-3, 'Z12');
+  pass('cascade, comparison, reference impedance and matrix values are exact');
+
+  t = await analysis(p, '差模與共模'); await t.pick('pair.s4p'); assert.equal(await t.own.getByLabel('左 +').or(t.own.getByLabel('左 ＋')).inputValue(), '0'); const heads = async () => { const [h, ...r] = (await t.export('輸出數值')).toString('utf8').replace('\ufeff', '').trim().split(/\r?\n/).map(l => l.split(',')); return Object.fromEntries(h.map((k, i) => [k, Number(r[3][i])])); };
+  const has = async () => { const v = await heads(), k = Object.keys(v).filter(n => /^Sdd21/.test(n)); return Math.hypot(...k.map(n => v[n])); }; assert.ok(['0', '1'].includes(String(Math.round(await has())))); const before = await has();
+  await t.pick('other.s4p'); assert.notEqual(Math.round(await has()), Math.round(before), 'the wiring decides');
+  pass('differential transmission follows the wiring');
+
+  await (await analysis(p, '去嵌入')); assert.match(await p.locator('.b-embed').innerText(), /直通板/); assert.equal(await p.locator('.b-nav [aria-current]').innerText(), '校正板');
+  for (const [w, h] of [[1920, 1080], [1366, 768], [390, 844]]) {
+    await p.setViewportSize({ width: w, height: h });
+    for (const n of ['增益與匹配', '匹配電路', '時域', '差模與共模', '矩陣數值']) { t = await analysis(p, n); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${n} ${w}x${h} overflows`); assert.ok(await t.own.locator('.b-canvas svg').isVisible(), `${n} ${w}x${h}: no drawing`); }
+  }
+  pass('de-embedding opens on the calibration page; the pages fit three screen sizes');
+
+  assert.deepEqual(errors, []); await b.close(); console.log('PASS bench analyses');
+})().catch(e => { console.error(e); process.exit(1); });

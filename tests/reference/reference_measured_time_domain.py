@@ -1,9 +1,11 @@
 """Original measured networks, independent FFT and gate comparison.
 Time gating is a mathematical transformation, not measured TDR or fixture qualification.
 All raw bytes are pinned by Git blob and report SHA256."""
-import hashlib,json,subprocess,tempfile,urllib.request
+import hashlib,json,subprocess,tempfile
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
-from product import PAGE, panels
+from product import PAGE, Analysis
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -23,7 +25,7 @@ def cx(rows):return np.array([complex(q['re'],q['im']) for q in rows])
 reports=[];issues=[]
 with tempfile.TemporaryDirectory() as tmp:
     for url,blob,classification in FILES:
-        with urllib.request.urlopen(url,timeout=60) as response:data=response.read(5*1024*1024+1)
+        with urlopen(url,timeout=60) as response:data=response.read(5*1024*1024+1)
         assert len(data)<=5*1024*1024 and hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==blob
         path=Path(tmp)/url.rsplit('/',1)[1];path.write_bytes(data);n=rf.Network(str(path))
         payload=json.loads(subprocess.check_output(['node','-e',JS,str(path)],cwd=ROOT));rows=payload['results'];assert len(rows)==4
@@ -68,7 +70,7 @@ with tempfile.TemporaryDirectory() as tmp:
         if classification.startswith('TE Connectivity'):
             assert len(report['lowpass_cases'])==4
             # Actual original-file browser import and both export paths.
-            import csv,io,os
+            import os
             from playwright.sync_api import sync_playwright
             q=next(r for r in rows if r['row']==1 and r['col']==0 and r['window']=='rectangular')
             with sync_playwright() as pw:
@@ -77,43 +79,33 @@ with tempfile.TemporaryDirectory() as tmp:
                 page.goto(PAGE)
                 page.locator('#file').set_input_files(str(path))
                 page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
-                panels(page)
-                page.locator('#analysisSource').select_option(report['sha256'])
-                page.locator('#tdTrace').select_option('1:0')
-                page.locator('#tdWindow').select_option('rectangular')
-                assert page.locator('#tdCsv').is_disabled()
-                page.locator('#tdRun').click()
-                page.wait_for_function("document.querySelector('#tdStatus').textContent.includes('FFT points') && !document.querySelector('#bench').inert")
-                assert page.locator('#tdPlot svg').count()==1
-                def exported(selector):
-                    with page.expect_download(timeout=60000) as ev:page.locator(selector).click()
-                    return list(csv.DictReader(io.StringIO(Path(ev.value.path()).read_bytes().decode('utf-8-sig'))))
-                actual=exported('#tdCsv');N=q['fftPoints'];assert len(actual)==N
+                tool=Analysis(page,'時域');tool.pick(path.name)
+                num=lambda rows,k:np.array([float(r[k]) for r in rows]);cplx=lambda rows,k:num(rows,k)+1j*num(rows,k+1)
+                tool.select('參數','1,0');tool.select('看什麼','envelope');tool.select('頻率窗','no')
+                assert tool.own.locator('.b-canvas svg').count()==1
+                _,actual=tool.table();N=q['fftPoints'];assert len(actual)==N
                 ix=np.fft.fftshift(np.arange(N))
-                np.testing.assert_allclose([float(r['time_s']) for r in actual],np.array(q['time'])[ix],rtol=1e-12,atol=1e-18)
-                np.testing.assert_allclose([complex(float(r['real']),float(r['imag'])) for r in actual],cx(q['impulse'])[ix],rtol=1e-8,atol=1e-10)
-                assert all(r['source_sha256']==report['sha256'] and r['row']=='2' and r['column']=='1' for r in actual)
-                period=q['periodSeconds'];page.locator('#tdStart').fill(str(.02*period*1e9));page.locator('#tdStop').fill(str(.1*period*1e9));page.locator('#tdTaper').fill(str(.01*period*1e9))
-                gated=exported('#tdGate');assert len(gated)==len(n)
-                np.testing.assert_array_equal([float(r['frequency_Hz']) for r in gated],n.f)
-                np.testing.assert_allclose([complex(float(r['gated_real']),float(r['gated_imag'])) for r in gated],cx(q['gate']['value']),rtol=1e-8,atol=1e-10)
-                np.testing.assert_allclose([complex(float(r['original_real']),float(r['original_imag'])) for r in gated],n.s[:,1,0],rtol=1e-8,atol=1e-10)
-                page.locator('#tdWindow').select_option('hann');assert page.locator('#tdCsv').is_disabled() and page.locator('#tdGate').is_disabled()
-                page.locator('#tdTrace').select_option('0:0');page.locator('#tdLowWindow').select_option('rectangular')
-                assert page.locator('#tdLowCsv').is_disabled()
-                page.locator('#tdLowRun').click()
-                page.wait_for_function("document.querySelector('#tdStatus').textContent.includes('lowpass FFT points') && !document.querySelector('#bench').inert")
-                low=exported('#tdLowCsv');qlo=next(r for r in payload['low'] if r['row']==0 and r['col']==0 and r['window']=='rectangular')
-                assert len(low)==qlo['fftPoints'] and all(r['dc_source']=='file' and r['source_sha256']==report['sha256'] for r in low)
-                for key,field in [('time_s','timeSeconds'),('impulse_discrete','impulse'),('step','step')]:
-                    np.testing.assert_allclose([float(r[key]) for r in low],qlo[field],rtol=1e-8,atol=1e-10)
+                np.testing.assert_allclose(num(actual,0),np.array(q['time'])[ix],rtol=1e-12,atol=1e-18)
+                np.testing.assert_allclose(cplx(actual,1),cx(q['impulse'])[ix],rtol=1e-8,atol=1e-10)
+                period=q['periodSeconds'];tool.select('看什麼','gate')
+                for label,part in [('保留到',.1),('保留從',.02),('邊緣漸變',.01)]:tool.fill(label,repr(part*period*1e9))
+                _,gated=tool.table();assert len(gated)==len(n)
+                np.testing.assert_array_equal(num(gated,0),n.f)
+                np.testing.assert_allclose(cplx(gated,3),cx(q['gate']['value']),rtol=1e-8,atol=1e-10)
+                np.testing.assert_allclose(cplx(gated,1),n.s[:,1,0],rtol=1e-8,atol=1e-10)
+                tool.fill('邊緣漸變',repr(period*1e9));assert tool.title()=='時間閘設定不對'
+                tool.select('參數','0,0');tool.select('看什麼','ohms');tool.select('頻率窗','no')
+                # The file holds the value at DC, so none is asked for.
+                assert tool.own.get_by_label('直流值 S11',exact=True).count()==0
+                _,low=tool.table();qlo=next(r for r in payload['low'] if r['row']==0 and r['col']==0 and r['window']=='rectangular')
+                assert len(low)==qlo['fftPoints'] and tool.own.locator('.b-canvas svg').count()==1
+                for k,field in enumerate(['timeSeconds','impulse','step']):
+                    np.testing.assert_allclose(num(low,k),qlo[field],rtol=1e-8,atol=1e-10)
                 for r,z in zip(low,qlo['apparentOhms']):
-                    if z is None:assert r['apparent_ohm']==''
-                    else:assert np.isclose(float(r['apparent_ohm']),z,rtol=1e-8,atol=1e-10)
-                page.locator('#tdLowMetric').select_option('ohms');assert page.locator('#tdPlot svg').count()==1
-                page.locator('#tdDc').fill('0');assert page.locator('#tdLowCsv').is_disabled()
+                    if z is None:assert r[3]==''
+                    else:assert np.isclose(float(r[3]),z,rtol=1e-8,atol=1e-10)
                 assert not errors,errors;browser.close()
-                report['browser']=dict(time_points=N,gated_frequency_points=len(gated),stale_result_invalidated=True,lowpass_points=len(low))
+                report['browser']=dict(time_points=N,gated_frequency_points=len(gated),lowpass_points=len(low))
         reports.append(report)
 out=ROOT/'release/public-solt';out.mkdir(parents=True,exist_ok=True)
 report=dict(scope='measured frequency inputs, mathematical comparison only; not independent measured time response or IEEE 370 qualification',reports=reports,issues=issues)

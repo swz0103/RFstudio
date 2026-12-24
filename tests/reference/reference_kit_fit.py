@@ -2,7 +2,9 @@
 The public reference data are NOT raw uncalibrated measurements. Fit quality
 is not an uncertainty certificate and unknown offset assumptions are explicit.
 """
-import json,subprocess,tempfile,hashlib,urllib.request,urllib.parse,os,time,csv,io
+import json,subprocess,tempfile,hashlib,urllib.parse,os,time,csv,io
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
 from product import PAGE, panels
 from playwright.sync_api import sync_playwright
@@ -57,7 +59,7 @@ with tempfile.TemporaryDirectory() as tmp:
     public={}
     for kind,(name,sha) in names.items():
         url='https://raw.githubusercontent.com/ZiadHatab/srm-calibration/'+rev+'/Coaxial_40ghz_measurements/'+urllib.parse.quote(name)
-        with urllib.request.urlopen(url,timeout=60) as response:data=response.read(2*1024*1024)
+        with urlopen(url,timeout=60) as response:data=response.read(2*1024*1024)
         assert hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==sha
         path=tmp/name;path.write_bytes(data)
         # 19 ps reflection offset is an explicit approximate phase-based

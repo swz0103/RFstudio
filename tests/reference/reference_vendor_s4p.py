@@ -11,7 +11,8 @@ import math
 from pathlib import Path
 import subprocess
 import tempfile
-import urllib.request
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
 URL = ("https://raw.githubusercontent.com/scikit-rf/scikit-rf/v2.1.0/doc/source/"
@@ -47,7 +48,7 @@ def main():
         with args.fixture.open("rb") as fixture:
             data = fixture.read(SIZE + 1)
     else:
-        with urllib.request.urlopen(URL, timeout=45) as response:
+        with urlopen(URL, timeout=45) as response:
             data = response.read(SIZE + 1)
     if len(data) != SIZE or hashlib.sha256(data).hexdigest() != SHA256:
         raise ValueError("Vendor fixture does not match pinned bytes")

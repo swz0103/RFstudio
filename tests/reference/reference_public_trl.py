@@ -2,7 +2,9 @@
 reported, never treated as successful calibration. Independent scikit-rf 2.0
 solves the same measured standards; phase hints from its solved line are
 explicitly oracle-assisted (not a blind extraction test)."""
-import hashlib,json,subprocess,tempfile,urllib.request,urllib.parse
+import hashlib,json,subprocess,tempfile,urllib.parse
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -39,7 +41,7 @@ with tempfile.TemporaryDirectory() as tmp:
   nets={};meta={}
   for name,blob in files.items():
    url='https://raw.githubusercontent.com/scikit-rf/scikit-rf/'+REV+'/doc/source/examples/metrology/'+group+'/'+urllib.parse.quote(name)
-   with urllib.request.urlopen(url,timeout=60) as response:data=response.read(2*1024*1024+1)
+   with urlopen(url,timeout=60) as response:data=response.read(2*1024*1024+1)
    assert len(data)<=2*1024*1024
    assert hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==blob
    path=Path(tmp)/name;path.write_bytes(data);n=rf.Network(str(path));nets[name]=n

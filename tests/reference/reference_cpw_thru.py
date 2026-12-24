@@ -1,7 +1,9 @@
 """2017 corrected CPWG measured lines, physical Port_13 saved as two-port.
 Thru model identification is independently reconstructed, not a calibration
 accuracy certificate. Model mismatch remains a valid FAIL."""
-import json,hashlib,urllib.request,urllib.parse,subprocess,tempfile,os,csv,io,time
+import json,hashlib,urllib.parse,subprocess,tempfile,os,csv,io,time
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
 from product import PAGE, panels
 from pathlib import Path
@@ -17,7 +19,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     tmp=Path(tmp);browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
     for name,sha in FILES.items():
         url='https://raw.githubusercontent.com/scikit-rf/scikit-rf/'+REV+'/doc/source/examples/networktheory/'+urllib.parse.quote(name)
-        with urllib.request.urlopen(url,timeout=60) as response:data=response.read(2*1024*1024+1)
+        with urlopen(url,timeout=60) as response:data=response.read(2*1024*1024+1)
         assert len(data)<=2*1024*1024 and b'CORRECTED.DATA' in data and b'Port_13' in data
         assert hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==sha
         path=tmp/name;path.write_bytes(data);n=rf.Network(str(path));assert len(n)==10000 and n.nports==2 and np.all(n.z0==50)

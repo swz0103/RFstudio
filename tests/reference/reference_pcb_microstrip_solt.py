@@ -12,7 +12,8 @@ from product import PAGE, panels
 import json
 from pathlib import Path
 import tempfile
-import urllib.request
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 import sys
 import subprocess
 import numpy as np
@@ -48,7 +49,7 @@ def run(folder):
     metadata={};nets={}
     for name,blob in FILES.items():
         url=BASE+name
-        with urllib.request.urlopen(url,timeout=60) as response:
+        with urlopen(url,timeout=60) as response:
             payload=response.read(8*1024*1024+1)
         assert len(payload)<=8*1024*1024
         assert hashlib.sha1(b"blob "+str(len(payload)).encode()+b"\0"+payload).hexdigest()==blob,name

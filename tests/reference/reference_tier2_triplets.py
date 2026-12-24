@@ -1,6 +1,8 @@
 """Measured waveguide/CPW tier 2: all ten triplets, two held-out standards each.
 No interpolation or claiming nominal model deviation is solver error."""
-import hashlib,json,tempfile,urllib.request,urllib.parse,subprocess,itertools
+import hashlib,json,tempfile,urllib.parse,subprocess,itertools
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -13,7 +15,7 @@ with tempfile.TemporaryDirectory() as tmp:
  paths=[];nets=[];meta={}
  for i,(name,sha) in enumerate(FILES.items()):
   url=base+urllib.parse.quote(name)
-  with urllib.request.urlopen(url,timeout=60) as response:data=response.read(2*1024*1024+1)
+  with urlopen(url,timeout=60) as response:data=response.read(2*1024*1024+1)
   assert len(data)<=2*1024*1024 and hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==sha
   p=Path(tmp)/f'{i}.s1p';p.write_bytes(data);paths.append(str(p));nets.append(rf.Network(str(p)));meta[name]=dict(url=url,git_blob=sha,sha256=hashlib.sha256(data).hexdigest())
  assert all(np.array_equal(n.f,nets[0].f) and np.all(n.z0==nets[0].z0[0,0]) for n in nets)

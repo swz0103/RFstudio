@@ -3,7 +3,9 @@ Hatab et al. IEEE OJIM 2023 doi:10.1109/OJIM.2023.3315349.
 Compare the published normalized 4x4 transformation against the factorized
 2x2 implementation, not independently characterized absolute impedance.
 """
-import csv,hashlib,io,json,subprocess,sys,tempfile,urllib.request,zipfile
+import csv,hashlib,io,json,subprocess,sys,tempfile,zipfile
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -35,7 +37,7 @@ LENGTHS=[0,.0005,.001,.003,.005,.0065]
 LABELS=["0_0","0_5","1_0","3_0","5_0","6_5"]
 
 def load(name,folder):
-    with urllib.request.urlopen(BASE+name+".zip",timeout=60) as response:
+    with urlopen(BASE+name+".zip",timeout=60) as response:
         raw=response.read(4*1024*1024+1)
     assert len(raw)<=4*1024*1024 and hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()==PINS[name]
     expected={f"{name}_{wave}_{i:02}.s2p" for wave in ("A","B") for i in range(1,26)}
@@ -185,7 +187,7 @@ def run(folder):
               "im_Z0.csv":"44a9d90f5b48e35bec10bf93d2bb94c9ee43ceef"}
     for name,pin in sim_pins.items():
         url=f"https://raw.githubusercontent.com/ZiadHatab/verification-multiline-trl-calibration/{REV}/csv/{name}"
-        with urllib.request.urlopen(url,timeout=60) as response:raw=response.read(65537)
+        with urlopen(url,timeout=60) as response:raw=response.read(65537)
         assert len(raw)<=65536 and hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()==pin
         sim[name]=np.loadtxt(io.BytesIO(raw),delimiter=",",skiprows=1)
     re,im=sim["re_Z0.csv"],sim["im_Z0.csv"]

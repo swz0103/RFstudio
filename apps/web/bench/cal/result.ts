@@ -8,7 +8,7 @@ import {download} from '../../browser-export';
 import {act,el} from '../dom';
 import {frequencyRange,plotFile,shortName} from '../files';
 import type {BenchHost} from '../host';
-import {FigureView,type Band} from './figure-view';
+import {dbFloor,FigureView,type Band} from './figure-view';
 import {closePicker,openPicker} from './picker';
 export interface ResultInfo{readonly title:string;readonly name:string;readonly method:string;readonly notes:readonly string[]}
 const db=(re:number,im:number)=>20*Math.log10(Math.max(Math.hypot(re,im),1e-15));
@@ -36,7 +36,7 @@ export class ResultView {
   const slot:Slot={key:'compare',kind:'dut',ports:Array.from({length:o.ports},(_,p)=>p)},other=this.host.sources().find(s=>s.id===this.against);
   const compare=act(other?'對照 '+shortName(other):'和已知答案比較',()=>openPicker(compare,'對照檔案',()=>rank(slot,this.files).map(r=>{const n=this.files.find(f=>f.id===r.id)?.net;return {...r,best:false,net:n,info:n?[`${n.ports} 埠`,frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0),`${n.freqHz.length} 點`]:[]}}),this.against,id=>{this.against=id;this.render()}),'b-link b-blue');compare.setAttribute('aria-haspopup','listbox');
   this.params.className='b-result-params p'+o.ports;this.params.replaceChildren(el('div','b-params',...Array.from({length:o.ports**2},(_,k)=>cell(Math.floor(k/o.ports),k%o.ports))),compare,el('span','b-note',this.difference()));
-  this.figure.show(this.curves(),this.strip());this.foot.textContent=this.info.notes.join('　');
+  const curves=this.curves();this.figure.show(curves,this.strip(),dbFloor(curves));this.foot.textContent=this.info.notes.join('　');
  }
  private colour(k:number){return benchPalette[k%benchPalette.length]}
  private get reference(){return this.files.find(f=>f.id===this.against)?.net}

@@ -3,9 +3,11 @@ Half model validation is restricted: 100mm and 200mm have different connector
 counts relative to an actual cascade, so measured half mismatch is diagnostic,
 not an IEEE 370 verification or independent assembled FIX-DUT-FIX qualification.
 Higham Functions of Matrices (2008), DOI 10.1137/1.9780898717778.ch6."""
-import hashlib,json,subprocess,tempfile,urllib.request
+import hashlib,json,subprocess,tempfile
+import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
+from public_data import urlopen
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
-from product import PAGE, panels
+from product import PAGE, go
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -19,13 +21,13 @@ with tempfile.TemporaryDirectory() as tmp:
     nets={};metadata={}
     for name,blob in FILES.items():
         url=f'https://raw.githubusercontent.com/scikit-rf/scikit-rf/{REV}/{BASE}{name}'
-        with urllib.request.urlopen(url,timeout=60) as response:data=response.read(3*1024*1024+1)
+        with urlopen(url,timeout=60) as response:data=response.read(3*1024*1024+1)
         assert len(data)<=3*1024*1024 and hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==blob
         path=Path(tmp)/name;path.write_bytes(data);nets[name]=rf.Network(str(path))
         metadata[name]=dict(url=url,git_blob=blob,sha256=hashlib.sha256(data).hexdigest(),classification='corrected VNA measurement 2018-02-19')
     half,full=nets.values();assert np.array_equal(half.f,full.f) and np.all(full.z0==50)
     rows=json.loads(subprocess.check_output(['node','-e',JS,str(Path(tmp)/list(FILES)[1])],cwd=ROOT));assert len(rows)==len(full)
-    phase=np.unwrap(np.angle(full.s[:,1,0]))/2;errors=[];model=[];res=[];issues=[]
+    phase=np.unwrap(np.angle(full.s[:,1,0]))/2;errors=[];model=[];res=[];issues=[];halves=np.full((len(full),2,2),np.nan+0j)
     for i,q in enumerate(rows):
         assert q['index']==i and q['frequencyHz']==full.f[i]
         if q['status']!='ok':continue
@@ -45,50 +47,33 @@ with tempfile.TemporaryDirectory() as tmp:
         root[0,1]*=50;root[1,0]/=50
         independent=rf.network.a2s(root[None,:,:],50)[0]
         if np.cos(np.angle(independent[1,0])-phase[i])<0:independent=rf.network.a2s((-root)[None,:,:],50)[0]
-        e=float(np.max(abs(actual-independent)));m=float(np.max(abs(actual-half.s[i])));errors.append(e);model.append(m);res.append(q['splitResidual'])
+        halves[i]=independent;e=float(np.max(abs(actual-independent)));m=float(np.max(abs(actual-half.s[i])));errors.append(e);model.append(m);res.append(q['splitResidual'])
         q.update(independent_max_error=e,measured_100mm_max_error=m)
         if not np.allclose(actual,independent,rtol=1e-8,atol=1e-10):issues.append(dict(index=i,error=e))
-    # Actual imported original data in Chromium: every accepted and refused
-    # row must survive the UI/CSV path; no generated assembled DUT.
-    import csv,io,os
+    # The same split through the page: the measured board stands between the two halves found
+    # independently above, and has to come back. The assembled network is derived, not measured.
+    import os
     from playwright.sync_api import sync_playwright
+    ok=np.isfinite(halves[:,0,0]);left=rf.Network(f=full.f[ok],s=halves[ok],z0=50,f_unit='hz');right=left
+    dut=rf.Network(f=half.f[ok],s=half.s[ok],z0=50,f_unit='hz');(left**dut**right).write_touchstone('assembled',dir=tmp,form='ri')
+    rf.Network(f=full.f[ok],s=full.s[ok],z0=50,f_unit='hz').write_touchstone('thru',dir=tmp,form='ri')
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
         page=browser.new_page(accept_downloads=True);page_errors=[];page.on('pageerror',lambda e:page_errors.append(str(e)))
         page.goto(PAGE)
-        original=Path(tmp)/list(FILES)[1]
-        page.locator('#file').set_input_files(str(original))
+        page.locator('#file').set_input_files([str(Path(tmp)/f) for f in ('assembled.s2p','thru.s2p')])
         page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
-        panels(page,10)
-        page.locator('#eqThru').select_option(metadata[list(FILES)[1]]['sha256'])
-        page.locator('#eqDelay').fill('3000')
-        assert page.locator('#eqRun').is_disabled()
-        page.locator('#eqAttest').check();page.locator('#eqRun').click()
-        page.wait_for_function("(n)=>document.querySelector('#eqStatus').textContent.startsWith(n+' points |') && !document.querySelector('#bench').inert",arg=len(full),timeout=120000)
-        with page.expect_download(timeout=60000) as event:page.locator('#eqCsv').click()
-        records=list(csv.DictReader(io.StringIO(Path(event.value.path()).read_bytes().decode('utf-8-sig'))))
-        assert len(records)==len(rows)
-        browser_max=0.
-        for r,q in zip(records,rows):
-            assert int(r['index'])==q['index'] and float(r['frequency_Hz'])==q['frequencyHz'] and r['status']==q['status']
-            prov=json.loads(r['provenance']);assert prov['qualification']=='UNQUALIFIED' and prov['thru']==metadata[list(FILES)[1]]['sha256']
-            if q['status']!='ok':assert r['diagnostic']==q['diagnostic'];continue
-            actual=np.array([complex(float(r['fixture_'+k+'_real']),float(r['fixture_'+k+'_imag'])) for k in ('S11','S12','S21','S22')]).reshape(2,2)
-            expected=np.array([[complex(v['re'],v['im']) for v in row] for row in q['fixture']])
-            np.testing.assert_allclose(actual,expected,rtol=1e-8,atol=1e-10)
-            browser_max=max(browser_max,float(np.max(abs(actual-expected))))
-        assert page.locator('#eqDut').is_disabled()
-        assert page.locator('#eqFixture').is_disabled()==(len(errors)!=len(full))
-        if len(errors)==len(full):
-            with page.expect_download(timeout=60000) as event:page.locator('#eqFixture').click()
-            exported=Path(tmp)/'extracted.s2p';exported.write_bytes(Path(event.value.path()).read_bytes())
-            extracted=rf.Network(str(exported));assert np.array_equal(extracted.f,full.f) and np.all(extracted.z0==50)
-            expected=np.array([[[complex(v['re'],v['im']) for v in row] for row in q['fixture']] for q in rows])
-            np.testing.assert_allclose(extracted.s,expected,rtol=1e-8,atol=1e-10)
-        page.locator('#eqDelay').fill('3100')
-        assert not page.locator('#eqAttest').is_checked() and page.locator('#eqRun').is_disabled() and page.locator('#eqCsv').is_disabled() and page.locator('#eqFixture').is_disabled()
+        go(page,'分析');page.locator('.b-home').get_by_role('button',name='去嵌入',exact=True).click()
+        for label,name in [('直通板','thru.s2p'),('待測件','assembled.s2p')]:
+            page.locator('.b-embed .b-slot').filter(has_text=label).locator('.b-field').click()
+            page.locator('.b-pick').filter(has=page.get_by_text(name,exact=True)).first.click()
+        page.get_by_role('button',name='扣除',exact=True).click();page.locator('.b-cal-result h1').wait_for(timeout=120000)
+        with page.expect_download(timeout=60000) as event:page.get_by_role('button',name='輸出 S2P',exact=True).click()
+        exported=Path(tmp)/'extracted.s2p';exported.write_bytes(Path(event.value.path()).read_bytes());extracted=rf.Network(str(exported))
+        at=np.searchsorted(dut.f,extracted.f);assert np.array_equal(dut.f[at],extracted.f) and len(extracted)>.9*len(dut)
+        browser_max=float(np.max(abs(extracted.s-dut.s[at])));assert browser_max<1e-6,browser_max
         assert not page_errors,page_errors;browser.close()
-    report=dict(browser=dict(points=len(records),max_core_difference=browser_max,invalid_export_gate=True,stale_attestation_invalidated=True),scope='measured line half-model diagnostic; not identical physical fixture or IEEE 370 qualification',files=metadata,points=len(rows),estimated=len(errors),refused=len(rows)-len(errors),max_independent_error=max(errors,default=None),max_measured_half_error=max(model,default=None),median_measured_half_error=float(np.median(model)) if model else None,max_self_cascade_residual=max(res,default=None),issues=issues,rows=rows)
+    report=dict(browser=dict(points=len(extracted),max_recovered_difference=browser_max),scope='measured line half-model diagnostic; not identical physical fixture or IEEE 370 qualification',files=metadata,points=len(rows),estimated=len(errors),refused=len(rows)-len(errors),max_independent_error=max(errors,default=None),max_measured_half_error=max(model,default=None),median_measured_half_error=float(np.median(model)) if model else None,max_self_cascade_residual=max(res,default=None),issues=issues,rows=rows)
     out=ROOT/'release/public-solt';out.mkdir(parents=True,exist_ok=True)
     (out/'measured-equal-fixture.json').write_text(json.dumps(report,indent=2,allow_nan=False))
     print(json.dumps(dict(dataset='measured PCB equal fixture model',**{k:v for k,v in report.items() if k!='rows'})),flush=True)

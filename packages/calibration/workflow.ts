@@ -2,7 +2,7 @@ import type {Network,NetworkView} from '../model/network';
 import {index} from '../model/network';
 import {type Complex} from '../rf-core/complex';
 import type {ComplexMatrix} from '../rf-core/matrix';
-import {sampleScattering} from '../rf-core/network-matrix';
+import {renormalizeRealScattering,sampleScattering} from '../rf-core/network-matrix';
 import {connectionRows,equalFixtureRows} from '../analysis/two-port-workspace';
 import {standardResponse,type KitOffset} from './kit-fit';
 import {estimatePermittivity,velocityOf} from './line-delay';
@@ -10,7 +10,8 @@ import {correctMultiport,starTerms,termsOfCorrection,unterminateMultiport} from 
 import {solveOnePort} from './one-port';
 import {solRows} from './session';
 import {calibrateSeparateSoltBatch} from './solt-sweep';
-import {solveKnownThru} from './twelve-term';
+import {solveKnownThru,type TwelveTerms} from './twelve-term';
+import {negated,reciprocalTerms,signs} from './unknown-thru';
 import {prepareMeasuredTrl} from './trl-known-reflect';
 import {prepareMultilineResearchTrl} from './trl-multiline-research';
 import {calibrateMultilineDutSweep} from './trl-multiline-sweep';
@@ -19,14 +20,16 @@ import {calibrateTrlSweep} from './trl-sweep';
 export type Reflect='short'|'open'|'load';
 /** Ports of one file, in the order the standard uses them. */
 export interface Pick{readonly network:NetworkView;readonly ports:readonly number[]}
-export type Definition={readonly kind:'ideal'}|{readonly kind:'model';readonly offset:KitOffset;readonly parameters:Readonly<Record<string,number>>}|{readonly kind:'file';readonly picks:readonly Pick[]};
+export type Definition={readonly kind:'ideal'}|{readonly kind:'model';readonly offset:KitOffset;readonly parameters:Readonly<Record<string,number>>}|{readonly kind:'file';readonly picks:readonly Pick[]}
+ /** A thru that only has to be reciprocal (SOLR). */
+ |{readonly kind:'unknown';readonly delayPs?:number|undefined};
 export type Definitions=Readonly<Record<Reflect|'thru',Definition>>;
 export type Plane='thru-midpoint'|'thru-ends';
-interface Lines{readonly lines:readonly {readonly lengthM:number;readonly picks:readonly Pick[]}[];readonly reflect:readonly (readonly [Pick,Pick])[];readonly reflectKind:'short'|'open';readonly plane:Plane;readonly permittivity?:number|undefined;readonly switches?:readonly Pick[]|undefined}
+interface Lines{readonly lines:readonly {readonly lengthM:number;readonly picks:readonly Pick[]}[];readonly reflect:readonly (readonly [Pick,Pick])[];readonly reflectKind:'short'|'open';readonly plane:Plane;readonly permittivity?:number|undefined;readonly switches?:readonly Pick[]|undefined;/** Impedance of the lines, when it is not that of the files. */readonly lineOhms?:number|undefined}
 /** One calibration as chosen on screen. In four-port jobs `picks` follow the pairs 1-2, 1-3, 1-4. */
 export type Job={readonly dut:Pick}&(
  |{readonly method:'sol';readonly measured:Readonly<Record<Reflect,Pick>>;readonly definitions:Definitions}
- |{readonly method:'solt';readonly measured:Readonly<Record<Reflect,readonly Pick[]>>;readonly thru:readonly Pick[];readonly definitions:Definitions;readonly isolation?:Pick|undefined}
+ |{readonly method:'solt';readonly measured:Readonly<Record<Reflect,readonly Pick[]>>;readonly thru:readonly Pick[];readonly definitions:Definitions;readonly isolation?:Pick|undefined;/** Only used with an unknown thru. */readonly switches?:readonly Pick[]|undefined}
  |({readonly method:'trl'|'mtrl'}&Lines)
  |{readonly method:'deembed';readonly left:Pick;readonly right:Pick}
  |{readonly method:'split';readonly thru:Pick;readonly symmetryTolerance:number});
@@ -54,13 +57,14 @@ export function jobPicks(j:Job):Pick[]{
  const of=(d:Definitions)=>Object.values(d).flatMap(v=>v.kind==='file'?[...v.picks]:[]);
  switch(j.method){
   case 'sol':return [j.dut,...Object.values(j.measured),...of(j.definitions)];
-  case 'solt':return [j.dut,...Object.values(j.measured).flat(),...j.thru,...(j.isolation?[j.isolation]:[]),...of(j.definitions)];
+  case 'solt':return [j.dut,...Object.values(j.measured).flat(),...j.thru,...(j.isolation?[j.isolation]:[]),...(j.switches??[]),...of(j.definitions)];
   case 'deembed':return [j.dut,j.left,j.right];case 'split':return [j.dut,j.thru];
   default:return [j.dut,...j.lines.flatMap(l=>[...l.picks]),...j.reflect.flat(),...(j.switches??[])];
  }
 }
 const zero:Complex={re:0,im:0},one:Complex={re:1,im:0};
 function known(kind:Reflect|'thru',d:Definition,hz:Float64Array,z:number,get:(p:Pick)=>Network,port=0):Network{
+ if(d.kind==='unknown')throw Error('未知的標準件沒有已知值');
  if(d.kind==='file')return get(d.picks[Math.min(port,d.picks.length-1)]);
  const k=kind==='thru'?2:1,data=new Float64Array(2*k*k*hz.length);
  hz.forEach((f,i)=>{const v:Complex[]=d.kind==='model'?standardResponse(kind,d.offset,d.parameters,f,z):kind==='thru'?[zero,one,one,zero]:[kind==='short'?{re:-1,im:0}:kind==='open'?one:zero];v.forEach((c,q)=>{data[2*(i*k*k+q)]=c.re;data[2*(i*k*k+q)+1]=c.im})});
@@ -99,7 +103,17 @@ export async function runCalibration(j:Job,pause:()=>Promise<void>=async()=>{}):
   return done();
  }
  if(j.method==='solt'){
-  const order=['short','load','open'] as const,ideal=(k:Reflect,p:number)=>known(k,j.definitions[k],hz,z,get,p);
+  const order=['short','load','open'] as const,ideal=(k:Reflect,p:number)=>known(k,j.definitions[k],hz,z,get,p),d=j.definitions.thru;
+  if(d.kind==='unknown'){
+   const models=order.map(k=>Array.from({length:ports},(_,p)=>ideal(k,p))),gammas=j.switches?.map(get),clean=(m:ComplexMatrix,i:number,q:readonly number[])=>gammas?unterminateMultiport(m,q.map(p=>at(gammas[p],i)[0][0])):m;
+   const all=Array.from(hz,(_,i)=>{try{
+    const port=Array.from({length:ports},(_,p)=>solveOnePort(models.map(m=>at(m[p],i)[0][0]),order.map(k=>at(get(j.measured[k][p]),i)[0][0])).terms);
+    return {pairs:j.thru.map((t,k)=>reciprocalTerms(port[0],port[k+1],clean(at(get(t),i),i,[0,k+1])))};
+   }catch(e){return {error:e}}});
+   const turn=j.thru.map((_,k)=>signs(hz,all.map(a=>a.pairs?.[k].thru[1][0]),d.delayPs));
+   await each(i=>{const a=all[i];if(!a.pairs)throw a.error;const pairs=a.pairs.map((p,k):TwelveTerms=>turn[k][i]?negated(p.terms):p.terms);return {s:correctMultiport(clean(at(dut,i),i,Array.from({length:ports},(_,p)=>p)),starTerms(pairs))}});
+   return done();
+  }
   if(ports===2){
    const batch=calibrateSeparateSoltBatch({known:order.map(k=>[ideal(k,0),ideal(k,1)] as const),measured:order.map(k=>[get(j.measured[k][0]),get(j.measured[k][1])] as const),knownThru:known('thru',j.definitions.thru,hz,z,get),measuredThru:get(j.thru[0]),isolation:j.isolation?{kind:'measured',network:get(j.isolation)}:{kind:'explicit-zero'},duts:[dut]});
    for(const {rows:[q]} of batch)await push(q.status==='ok'?{hz:q.frequencyHz,s:q.corrected}:{hz:q.frequencyHz,reason:reasonOf(q.diagnostic)});
@@ -123,7 +137,9 @@ export async function runCalibration(j:Job,pause:()=>Promise<void>=async()=>{}):
  // may not, or the next half wave would fit as well. So the allowance is about 35 degrees at the top frequency.
  const top=2*Math.PI*hz[hz.length-1]*(lines[1].lengthM-lines[0].lengthM)/v,spread=j.method==='mtrl'?.12:Math.min(.2,Math.max(.05,.6/top)),phaseVelocityMin=v*(1-spread),phaseVelocityMax=v*(1+spread),base=lines[0].lengthM,expected=j.reflectKind==='short'?Math.PI:0;
  const weak=(f:number)=>{let best=0;for(let a=0;a<lines.length;a++)for(let b=a+1;b<lines.length;b++)best=Math.max(best,Math.abs(Math.sin(2*Math.PI*f*(lines[b].lengthM-lines[a].lengthM)/v)));return best<WEAK};
- const multi=j.method==='mtrl',limit=SUSPECT[j.method],checked=()=>({...done(permittivity),rows:rows.map(r=>'s' in r&&(r.residual??0)>limit?{...r,suspect:true}:r)});
+ const multi=j.method==='mtrl',limit=SUSPECT[j.method],lineZ=j.lineOhms??z;if(!(lineZ>0&&Number.isFinite(lineZ)))throw Error('線的阻抗要大於 0');
+ // The lines set the reference of the result; from there it is brought to the impedance of the files.
+ const checked=():Outcome=>({...done(permittivity),rows:rows.map(r=>{if(!('s' in r))return r;const q=(r.residual??0)>limit?{...r,suspect:true}:r;if(lineZ===z)return q;try{return {...q,s:renormalizeRealScattering(q.s,lineZ,z).value}}catch(e){return {hz:r.hz,reason:reasonOf(e)}}})});
  if(ports===2){
   const [r1,r2]=j.reflect[0],sw=j.switches,switchTerms=sw?{kind:'measured' as const,forward:get(sw[1]),reverse:get(sw[0])}:{kind:'resolved' as const};
   // A reflect kept as one two-port file can have its switch terms removed like the lines.
