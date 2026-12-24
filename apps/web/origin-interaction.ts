@@ -2,6 +2,7 @@
  * and double-click shortcuts that open the matching format controls. Everything drawn here lives in
  * the live DOM only; exports are produced from renderPlot and never see these overlays. */
 import type {Plot,Curve} from '../../packages/chart/multi';
+import type {ChartDisplay} from '../../packages/model/plot-geometry';
 import {viewport} from '../../packages/chart/viewport';
 import {transform} from '../../packages/chart/settings';
 import {formatTick} from '../../packages/chart/axes';
@@ -9,7 +10,7 @@ export type FormatTarget={kind:'axis';axis:'x'|'left'|'right'}|{kind:'legend'}|{
 export interface Hit {curve:Curve;index:number;px:number;py:number;distance:number}
 
 /** Screen projection identical to the renderer (same viewport, same transform). */
-export function projection(plot:Plot,curves:Curve[],compact=false){
+export function projection(plot:Plot,curves:Curve[],compact:ChartDisplay=false){
  const visible=curves.filter(c=>!c.hidden),v=viewport(plot,visible,compact),cfg=plot.settings;
  const {width:w,height:h,left:l,right:r,top:t,bottom:b}=v.layout;
  const X=(x:number)=>l+(transform(x,cfg?.x??{scale:'linear'})-v.x[0])/(v.x[1]-v.x[0])*(w-l-r);
@@ -17,13 +18,13 @@ export function projection(plot:Plot,curves:Curve[],compact=false){
  return {X,Y,box:{left:l,right:w-r,top:t,bottom:h-b},dual:v.dual,visible};
 }
 /** Nearest drawable point to an SVG coordinate, in screen distance; null when nothing within `limit`. */
-export function nearestPoint(plot:Plot,curves:Curve[],sx:number,sy:number,limit=Infinity,compact=false):Hit|null{
+export function nearestPoint(plot:Plot,curves:Curve[],sx:number,sy:number,limit=Infinity,compact:ChartDisplay=false):Hit|null{
  const {X,Y,visible}=projection(plot,curves,compact);let best:Hit|null=null;
  for(const c of visible){const pts=c.points;for(let i=0;i<pts.length;i++){const q=pts[i];if(!Number.isFinite(q.x)||!Number.isFinite(q.y))continue;const px=X(q.x),py=Y(q.y,c.axis);if(!Number.isFinite(px)||!Number.isFinite(py))continue;const d=Math.hypot(px-sx,py-sy);if(d<limit&&(!best||d<best.distance))best={curve:c,index:i,px,py,distance:d}}}
  return best;
 }
 /** Which part of the chart a point falls on: an axis band, the legend or a curve. */
-export function hitTarget(plot:Plot,curves:Curve[],sx:number,sy:number,legend?:DOMRect|null,compact=false):FormatTarget|null{
+export function hitTarget(plot:Plot,curves:Curve[],sx:number,sy:number,legend?:DOMRect|null,compact:ChartDisplay=false):FormatTarget|null{
  const {box,dual}=projection(plot,curves,compact);
  if(legend&&sx>=legend.x&&sx<=legend.x+legend.width&&sy>=legend.y&&sy<=legend.y+legend.height)return {kind:'legend'};
  const inX=sx>=box.left-4&&sx<=box.right+4,inY=sy>=box.top-4&&sy<=box.bottom+4;
@@ -37,7 +38,7 @@ export function hitTarget(plot:Plot,curves:Curve[],sx:number,sy:number,legend?:D
 function toSvg(svg:SVGSVGElement,e:MouseEvent){const m=svg.getScreenCTM()?.inverse();return m?new DOMPoint(e.clientX,e.clientY).matrixTransform(m):null}
 
 /** Installs the data reader and double-click shortcuts on a rendered XY chart. */
-export function attachOriginInteraction(chart:HTMLElement,plot:Plot,curves:Curve[],open:(target:FormatTarget)=>void,compact=false):void{
+export function attachOriginInteraction(chart:HTMLElement,plot:Plot,curves:Curve[],open:(target:FormatTarget)=>void,compact:ChartDisplay=false):void{
  const svg=chart.querySelector('svg');if(!svg||plot.kind!=='xy')return;
  let proj:ReturnType<typeof projection>;try{proj=projection(plot,curves,compact)}catch{return}
  const {box}=proj;

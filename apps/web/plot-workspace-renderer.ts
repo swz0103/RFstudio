@@ -22,6 +22,7 @@ import { attachLegend } from './legend-controls';
 import { renderPlot, type Plot, type Curve } from '../../packages/chart/multi';
 import type { ParsedView } from '../../packages/model/dataset';
 import type { Source } from '../../packages/model/source';
+import type { DisplaySize } from '../../packages/model/plot-geometry';
 import type { StyleLibrary } from '../../packages/model/style-library';
 export interface PlotRenderModel {
     plots: readonly Plot[];
@@ -29,6 +30,8 @@ export interface PlotRenderModel {
     plotView: PlotView;
     overviewColumns: OverviewColumns;
     styleLibrary: StyleLibrary;
+    /** Box the chart has to fill on screen; absent keeps the published shape. */
+    display?: DisplaySize;
 }
 export interface PlotRenderActions extends PlotControlActions {
     resolvePlot(plot: Plot): Curve[];
@@ -40,6 +43,8 @@ export interface PlotRenderActions extends PlotControlActions {
     refresh(): void;
     exportPng(plot: Plot, curves: Curve[]): void;
     operationPanel(plot: Plot, curves: Curve[]): HTMLElement;
+    /** Replaces the default pointer behaviour of a chart. */
+    attach?(chart: HTMLElement, plot: Plot, curves: Curve[], display: DisplaySize | undefined): void;
 }
 /** Render detached snapshots. All engineering edits go through validated commands. */
 const selectedCurves=new Map<string,string>();
@@ -94,12 +99,13 @@ export function renderPlotCards(model: PlotRenderModel, actions: PlotRenderActio
         // Phones get a narrower drawing so its text stays readable. Display only: exports, custom
         // ratios, insets and round RF charts keep the published geometry.
         const shown = curves.filter(c => !c.hidden).length, legendAt = (p.settings ?? defaults()).legend;
-        const compact = matchMedia(COMPACT_CHART).matches && p.kind === 'xy' && p.aspectRatio === undefined && !p.inset && !p.insets?.length
-            && shown > 0 && (legendAt === 'bottom' || legendAt === 'none' || shown <= 4);
+        const compact = model.display ?? (matchMedia(COMPACT_CHART).matches && p.kind === 'xy' && p.aspectRatio === undefined && !p.inset && !p.insets?.length
+            && shown > 0 && (legendAt === 'bottom' || legendAt === 'none' || shown <= 4));
         chart.innerHTML = renderPlot(p, curves, true, compact);
         layout.chart.append(chart);
         // Data reader and double-click targets; clicks on an axis label or a curve keep the handlers below.
-        attachOriginInteraction(chart,p,curves,target=>{const live=Array.from(document.querySelectorAll<HTMLElement>('.plot-card')).find(c=>c.dataset.plotId===p.id);if(live)openFormatTarget(live,p.id,target);},compact);
+        if (actions.attach) actions.attach(chart, p, curves, model.display);
+        else attachOriginInteraction(chart,p,curves,target=>{const live=Array.from(document.querySelectorAll<HTMLElement>('.plot-card')).find(c=>c.dataset.plotId===p.id);if(live)openFormatTarget(live,p.id,target);},compact);
         attachLegend(chart, p, edit, () => actions.available());
         const vp = viewportControls(chart, p, curves, cfg => { edit({ settings: cfg }); }, e => { actions.report(String(e)); }, compact);
         if (vp)

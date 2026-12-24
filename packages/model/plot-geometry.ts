@@ -1,10 +1,22 @@
-import {defaults,type Plot} from './plot';
+import {defaults,type Plot,type Settings} from './plot';
 import {validateAspectRatio} from './plot-view';
 /** Shared intrinsic geometry for render, pointer projection and export. The published width is fixed;
  * custom ratio describes the entire SVG, including the bottom legend.
- * `compact` is a narrower, display-only layout for phones; exports never use it. */
-export function chartGeometry(p:Pick<Plot,'settings'|'aspectRatio'>,visibleCount:number,dual:boolean,compact=false){
+ * `compact` is display-only and exports never use it: `true` is the narrow phone layout, a size fills
+ * that many CSS pixels exactly (a plot with a custom ratio keeps its published shape). */
+export interface DisplaySize {readonly width:number;readonly height:number;
+ /** Figure for a page: margins just large enough for the text, and optionally so many legend rows above the frame. */
+ readonly tight?:boolean;readonly above?:number;
+ /** Place found for an automatic legend. */
+ readonly corner?:'top-left'|'top-right'|'bottom-left'|'bottom-right';
+ /** Width kept free beside a round chart for its legend; negative keeps it free on the right. */
+ readonly beside?:number}
+export type ChartDisplay=boolean|DisplaySize;
+export function chartGeometry(p:Pick<Plot,'settings'|'aspectRatio'>,visibleCount:number,dual:boolean,display:ChartDisplay=false){
   validateAspectRatio(p.aspectRatio);
+  const open=p.settings?.appearance?.open===true;
+  if(typeof display==='object'&&p.aspectRatio===undefined)return filledGeometry(p,visibleCount,dual,display,open);
+  const compact=display===true;
   const cfg=p.settings??defaults(),w=compact?480:900,base=compact?370:520,side=compact?68:76;
   const style=cfg.legendStyle??{background:'#ffffff',opacity:.94,border:true,columns:0};
   const cols=style.columns?Math.min(style.columns,compact?2:5,Math.max(1,visibleCount)):cfg.legend==='bottom'?Math.min(compact?2:5,Math.max(1,visibleCount)):Math.min(5,Math.max(1,Math.ceil(visibleCount/18)));
@@ -13,5 +25,27 @@ export function chartGeometry(p:Pick<Plot,'settings'|'aspectRatio'>,visibleCount
   const H=p.aspectRatio===undefined?(cfg.legend==='bottom'?base+bottomExtra:Math.max(base,lh+60)):Math.round(w/p.aspectRatio);
   const h=p.aspectRatio===undefined?base:H-bottomExtra;
   if(p.aspectRatio!==undefined&&(h<300||(cfg.legend!=='bottom'&&cfg.legend!=='none'&&lh+60>H)))throw Error('圖表比例無法容納圖例，請增加高度或調整圖例欄數');
-  return {legendY:p.aspectRatio===undefined?h-40:h-8,layout:{width:w,height:h,left:side,right:dual?side:22,top:45,bottom:65},H,cols,lw,lh,style,cx:w/2,cy:h/2-5,radius:Math.min(350,h/2-58)};
+  const head=open?legendHead(cfg,visibleCount,w-side-(dual?side:30),dual):0;
+  return {legendY:p.aspectRatio===undefined?h-40:h-8,head,layout:{width:w,height:h,left:side,right:dual?side:open?30:22,top:open?(cfg.appearance?.title?70:45)+head*20:45,bottom:65},H,cols,lw,lh,style,cx:w/2,cy:h/2-5,radius:Math.min(350,h/2-58)};
+}
+
+/** Open charts keep their legend above the plot: beside the axis title when it fits (0), else in this many
+ * rows of its own. */
+function legendHead(cfg:Pick<Settings,'legend'|'legendPosition'|'legendStyle'>,count:number,room:number,dual:boolean):number{
+  if(cfg.legend!=='top-right'||cfg.legendPosition||cfg.legendStyle?.columns||!count)return 0;
+  if(count*175+10<=room-(dual?320:160))return 0;
+  return Math.min(4,Math.ceil(count/Math.max(1,Math.floor(room/175))));
+}
+/** The plot takes the whole box; the legend sits inside it, or below when it was asked to. */
+function filledGeometry(p:Pick<Plot,'settings'>,visibleCount:number,dual:boolean,size:DisplaySize,open:boolean){
+  const w=Math.max(320,Math.round(size.width)),H=Math.max(220,Math.round(size.height)),cfg=p.settings??defaults();
+  const style=cfg.legendStyle??{background:'#ffffff',opacity:.94,border:true,columns:0},most=Math.max(1,Math.floor((w-20)/175));
+  const cols=Math.min(most,style.columns||(cfg.legend==='bottom'?most:Math.max(1,Math.ceil(visibleCount*20/Math.max(60,H-140)))),Math.max(1,visibleCount));
+  const lw=Math.min(w,cols*175+10),lh=Math.ceil(visibleCount/cols)*20+10,h=cfg.legend==='bottom'&&visibleCount?H-lh:H;
+  if(size.tight&&!open){
+    const above=size.above??0,title=cfg.appearance?.title?30:0,rf=cfg.rfAppearance?.title?24:0,beside=Math.abs(size.beside??0),radius=Math.max(60,Math.min((w-beside)/2-12,h/2-12-rf/2));
+    return {legendY:h-6,head:0,layout:{width:w,height:h,left:62,right:dual?62:18,top:12+title+(above?above*20+10:0),bottom:48},H,cols,lw,lh,style,cx:Math.min(w-12-radius,Math.max(12+radius,w/2+(size.beside??0)/2)),cy:h/2+rf/2,radius};
+  }
+  const small=w<560,side=small?52:70,head=open?legendHead(cfg,visibleCount,w-side-(dual?side:34),dual):0;
+  return {legendY:h-6,head,layout:{width:w,height:h,left:side,right:dual?side:open?34:24,top:(open&&cfg.appearance?.title?76:small?42:52)+head*20,bottom:58},H,cols,lw,lh,style,cx:w/2,cy:h/2,radius:Math.max(60,Math.min(w/2-(small?16:56),h/2-(small?16:34)))};
 }

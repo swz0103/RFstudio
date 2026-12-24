@@ -33,11 +33,14 @@ jobs:
           npm ci
           npm test
           test -s release/RF_Studio_R2_M1_preview.html
+          test -s release/RF_Studio.html
       - name: Deliver exact standalone build
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: RF-Studio-HTML-${{ github.sha }}
-          path: release/RF_Studio_R2_M1_preview.html
+          path: |
+            release/RF_Studio.html
+            release/RF_Studio_R2_M1_preview.html
           if-no-files-found: error
           retention-days: 30
       - name: Stage complete local calibration engineering engine
@@ -248,8 +251,8 @@ jobs:
       - name: Prepare minimal static site
         run: |
           mkdir -p site
-          cp verified/RF_Studio_R2_M1_preview.html site/index.html
-          cmp verified/RF_Studio_R2_M1_preview.html site/index.html
+          cp verified/RF_Studio.html site/index.html
+          cmp verified/RF_Studio.html site/index.html
           printf '{"commit":"%s","run_id":"%s"}\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > site/revision.json
           printf '/index.html\n  Cache-Control: no-cache\n/revision.json\n  Cache-Control: no-store\n' > site/_headers
       - name: Deliver verified deployment package

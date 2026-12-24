@@ -22,6 +22,8 @@ export type PlotCommand =
  | {type:'trace-add';plotId:string;trace:Trace}
  | {type:'trace-edit';plotId:string;traceId:string;patch:TracePatch}
  | {type:'trace-projection';plotId:string;traceId:string;version:ProjectionVersion|undefined}
+ /** Show another parameter or format of the same file; style, name and markers stay with the curve. */
+ | {type:'trace-view';plotId:string;traceId:string;param:string;mode:string}
  | {type:'trace-remove';plotId:string;traceId:string}
  | {type:'trace-transfer';plotId:string;traceId:string;targetId:string;move:boolean}
  | {type:'marker-add';plotId:string;traceId:string;index:number}
@@ -96,6 +98,13 @@ export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Pl
    const v=validateProjectionVersion(command.version,t.mode);
    if(v===undefined)delete t.projectionVersion;else t.projectionVersion=v;
    return plots;
+  }
+  case 'trace-view':{
+   const p=plots[locate(command.plotId)],t=p.traces[findTrace(p,command.traceId)];
+   if(t.derivation)throw Error('運算得到的曲線不能改資料');
+   if(t.mode.startsWith('table:')!==command.mode.startsWith('table:'))throw Error('資料格式與檔案不符');
+   if(!command.mode.startsWith('table:'))t.projectionVersion=validateProjectionVersion(2,command.mode);
+   t.param=command.param;t.mode=command.mode;delete p.xLink;return plots;
   }
   case 'trace-transfer':{
    const from=plots[locate(command.plotId)],to=plots[locate(command.targetId)];

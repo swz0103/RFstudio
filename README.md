@@ -13,7 +13,7 @@ npm ci
 npm test
 ```
 
-建置會產生 `release/RF_Studio_R2_M1_preview.html`，此檔未納入 Git，需先建置再開啟。`npm test` 包含 clean build 與 Node 單元測試。
+建置會產生兩個檔案（未納入 Git，需先建置再開啟）：`release/RF_Studio.html` 是交付的軟體，使用「工作台」介面；`release/RF_Studio_R2_M1_preview.html` 是同一份程式的舊介面，只供既有回歸測試使用。`npm test` 包含 clean build 與 Node 單元測試。
 
 ## 本機即時預覽
 
