@@ -3,6 +3,7 @@ import type {PlotCommand} from '../../../packages/app/plot-commands';
 import type {ParsedView} from '../../../packages/model/dataset';
 import type {PlotView} from '../../../packages/model/plot-view';
 import type {RecentProject} from '../../../packages/platform/recent-projects';
+import type {TableEdits} from '../../../packages/model/table-edit';
 import type {Source} from '../../../packages/model/source';
 
 export type SaveKind='empty'|'dirty'|'saved'|'local'|'failed';
@@ -25,6 +26,10 @@ export interface BenchHost {
  history():{past:number;future:number;last:string};
  undo():void;redo():void;
  rename(id:string,name:string):void;
+ /** The table as imported, without the user's changes. */
+ original(id:string):ParsedView|undefined;
+ /** Replace the changes made to tables, all or none. Returns why it was refused, or nothing when it was done. */
+ editTables(changes:ReadonlyMap<string,TableEdits|undefined>,action:string):string|undefined;
  remove(id:string):void;
  downloadSource(id:string):void;
  /** Add a computed network to the project as a file. Returns its id, or nothing when it was refused. */

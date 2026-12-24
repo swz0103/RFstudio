@@ -1,5 +1,6 @@
 import {chartGeometry,type ChartDisplay} from '../model/plot-geometry';
 import type {Plot,Curve} from './multi';
+import {extents} from './extras';
 import {niceStep} from './axes';
 import {Axis,Settings,defaults,domainFromExtents,transform,validateSettings,groupDelayBounds,engineeringDisplayBounds} from './settings';
 export type Range=[number,number];
@@ -11,7 +12,8 @@ export function viewport(plot:Pick<Plot,'settings'|'aspectRatio'>&Partial<Pick<P
   // A point must be drawable on BOTH axes; scan each curve only once.
   const bounds={x:[Infinity,-Infinity],left:[Infinity,-Infinity],right:[Infinity,-Infinity]};
   const add=(key:'x'|'left'|'right',v:number)=>{const a=bounds[key];if(v<a[0])a[0]=v;if(v>a[1])a[1]=v;};
-  for(const c of visible){const axis=c.axis??'left';for(const q of c.points){const x=transform(q.x,cfg.x),y=transform(q.y,cfg[axis]);if(Number.isFinite(x)&&Number.isFinite(y)){add('x',x);add(axis,y);}}}
+  for(const c of visible){const axis=c.axis??'left';for(const q of c.points){const x=transform(q.x,cfg.x),y=transform(q.y,cfg[axis]);if(Number.isFinite(x)&&Number.isFinite(y)){add('x',x);add(axis,y);}}
+   for(const e of extents(c)){for(const v of e.x??[]){const x=transform(v,cfg.x);if(Number.isFinite(x))add('x',x)}for(const v of e.y??[]){const y=transform(v,cfg[axis]);if(Number.isFinite(y))add(axis,y)}}}
   const modes=new Map((plot.traces??[]).map(t=>[t.id,t.mode]));
   const strict=new Set((plot.traces??[]).filter(t=>t.projectionVersion===2).map(t=>t.id));
   const range=(key:'x'|'left'|'right')=>{

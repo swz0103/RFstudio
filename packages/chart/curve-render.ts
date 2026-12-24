@@ -15,6 +15,7 @@ function pointGlyph(px:number,py:number,r:number,symbol:TraceStyle['symbol']):st
 export function renderLegendSample(x:number,y:number,style:TraceStyle,color:string):string {
  validateTraceStyle(style);const c=/^#[0-9a-f]{6}$/i.test(color)?color:'#315d89';
  const mode=style.display??'line';let out='';
+ if(mode==='bars')return `<rect x="${x+2}" y="${y-5}" width="18" height="10" fill="${c}" fill-opacity=".85"/>`;
  if(mode!=='points')out+=`<path d="M${x} ${y}h22" stroke="${c}" stroke-width="${style.width??2}" stroke-dasharray="${style.dash??''}" fill="none"/>`;
  if(mode!=='line')out+=`<g fill="${c}">${pointGlyph(x+11,y,Math.min(style.pointSize??3,6),style.symbol)}</g>`;
  return out;

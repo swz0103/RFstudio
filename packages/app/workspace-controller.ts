@@ -1,6 +1,7 @@
-import {ownSource,sourceByteLength,sameSourceBytes,type Source} from '../model/source';
+import {ownSource,withSourceEdits,sourceByteLength,sameSourceBytes,type Source} from '../model/source';
 import type {Plot,TraceInput} from '../model/plot';
 import {defaultPresentation,validatePresentation,reconcilePresentation,type WorkspacePresentation,type WorkspaceSnapshot} from '../model/workspace-state';
+import {EDIT_LIMITS,editSize,type TableEdits} from '../model/table-edit';
 import {checkSourceSizes,validateSourceInfo} from '../model/source-policy';
 import {History} from './history';
 import {validatePlots} from '../model/plot-validation';
@@ -10,7 +11,7 @@ import {removalReason,renameSource,sourceUsage} from './source-management';
 interface Snapshot {sources:Source[];plots:Plot[]}
 // Immutable source records share one private raw backing across history.
 const copy=(s:Snapshot):Snapshot=>({sources:s.sources.map(ownSource),plots:structuredClone(s.plots)});
-const signature=(s:Snapshot)=>JSON.stringify([s.sources.map(({id,name,alias})=>[id,name,alias]),s.plots]);
+const signature=(s:Snapshot)=>JSON.stringify([s.sources.map(({id,name,alias,edits})=>[id,name,alias,edits]),s.plots]);
 /** One chronological history for source membership, aliases, and plot edits.
  * UI receives detached plot snapshots; only commands publish plot changes.
  * Removed sources remain available until their last retained history snapshot is released. */
@@ -49,6 +50,7 @@ export class WorkspaceController {
  private validate(sources:readonly Source[],plots:readonly Plot[]){
   checkSourceSizes(sources.map(sourceByteLength));const ids=new Set<string>();
   for(const s of sources){validateSourceInfo(s);if(ids.has(s.id))throw Error('重複來源識別');ids.add(s.id);}
+  if(sources.reduce((n,s)=>n+editSize(s.edits),0)>EDIT_LIMITS.total)throw Error('修改的儲存格太多；請改用貼上成新表格');
   for(const id of sourceUsage(plots).keys())if(!ids.has(id))throw Error('圖表來源不存在');
  }
  /** Commands validate a detached candidate before publishing any history or state.
@@ -77,11 +79,17 @@ export class WorkspaceController {
  historicalUsage(id:string){return this.history.some(s=>sourceUsage(s.plots).has(id));}
  removalReason(id:string){return removalReason(id,this.#livePlots,v=>this.historicalUsage(v));}
  rename(id:string,value:string){this.assertIdle();const s=this.sources.find(v=>v.id===id);if(!s)throw Error('來源不存在');const n=renameSource(s,value);return this.publishSources(this.sources.map(v=>v.id===id?n:v));}
+ /** Change the numbers of a table without touching its file. The verifier sees the candidate sources
+  * first, so a change that would break a chart is refused as a whole. */
+ editTables(changes:ReadonlyMap<string,TableEdits|undefined>,verify:(sources:readonly Source[],plots:readonly Plot[])=>void){this.assertIdle();for(const id of changes.keys())if(!this.liveSources.some(v=>v.id===id))throw Error('來源不存在');
+  const sources=this.liveSources.map(v=>changes.has(v.id)?withSourceEdits(v,structuredClone(changes.get(v.id))):v);this.validate(sources,this.#livePlots);
+  verify(sources,structuredClone(this.#livePlots.filter(p=>[...sourceUsage([p]).keys()].some(id=>changes.has(id)))));return this.publishSources(sources);
+ }
  /** Import was staged against the union of live and retained raw sources. Do not revive
   * unrelated removed sources. Reimport of a retained source reuses its original buffer. */
  importSelected(selected:readonly Source[],preview?:TraceInput){this.assertIdle();
   const retained=new Map(this.retainedSources.map(s=>[s.id,s]));const byId=new Map(this.sources.map(s=>[s.id,s]));
-  for(const s of selected){validateSourceInfo(s);const known=retained.get(s.id);if(known&&(known.name!==s.name||!sameSourceBytes(known,s)))throw Error('已保留來源必須沿用原始緩衝區與檔名');if(!known)retained.set(s.id,s);if(!byId.has(s.id))byId.set(s.id,known??s);}
+  for(const s of selected){validateSourceInfo(s);const known=retained.get(s.id);if(known&&(known.name!==s.name||!sameSourceBytes(known,s)))throw Error('已保留來源必須沿用原始緩衝區與檔名');if(!known)retained.set(s.id,s);if(!byId.has(s.id))byId.set(s.id,known?.edits?withSourceEdits(known,undefined):known??s);}
   const next=[...byId.values()];this.validate(next,this.#livePlots);checkSourceSizes([...retained.values()].map(sourceByteLength));return this.publishSources(next,preview);
  }
  /** Atomic preflight: scan current and retained graph references once, including hidden and derived traces. */

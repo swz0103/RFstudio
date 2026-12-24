@@ -12,7 +12,9 @@ export interface DisplaySize {readonly width:number;readonly height:number;
  /** Width kept free beside a round chart for its legend; negative keeps it free on the right. */
  readonly beside?:number}
 export type ChartDisplay=boolean|DisplaySize;
-export function chartGeometry(p:Pick<Plot,'settings'|'aspectRatio'>,visibleCount:number,dual:boolean,display:ChartDisplay=false){
+export function chartGeometry(p:Pick<Plot,'settings'|'aspectRatio'>&Partial<Pick<Plot,'traces'>>,visibleCount:number,dual:boolean,display:ChartDisplay=false){
+  // The colour key takes the room of a right axis.
+  if(p.traces?.some(t=>t.map&&!t.hidden))dual=true;
   validateAspectRatio(p.aspectRatio);
   const open=p.settings?.appearance?.open===true;
   if(typeof display==='object'&&p.aspectRatio===undefined)return filledGeometry(p,visibleCount,dual,display,open);

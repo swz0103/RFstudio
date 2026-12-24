@@ -5,6 +5,7 @@ import {validatePointCount} from '../chart/curve-render';
 import type {Point} from '../model/point';
 import type {ProjectionCache} from './projection-cache';
 import {networkTrace} from '../analysis/network-projection';
+import {histogram,mapGrid} from '../chart/extras';
 import {curveMath,phaseCurveMath} from '../analysis/curve-operations';
 import {validateProjectionVersion,projectionPolicy,rfModes,rfModeLabels,isRestrictedRfMode,isTwoPortMetricMode,type RfMode} from '../model/projection-version';
 function numericIndex(s:string):number{if(!/^(0|[1-9]\d*)$/.test(s)||!Number.isSafeInteger(Number(s)))throw Error('資料索引格式錯誤');return Number(s)}
@@ -13,6 +14,16 @@ export function validateSelection(input:TraceInput,data:ParsedView,kind:Plot['ki
  const version=validateProjectionVersion(input.projectionVersion,input.mode);
  if(data.net){const parts=input.param.split(',');if(parts.length!==2)throw Error('S 參數設定錯誤');const [i,j]=parts.map(numericIndex);if(i>=data.net.ports||j>=data.net.ports||!rfModes.includes(input.mode as RfMode))throw Error('S 參數設定錯誤');if(isTwoPortMetricMode(input.mode)&&(data.net.ports!==2||input.param!=='0,0'))throw Error('RF 分析需要完整二埠資料與固定索引');if(isRestrictedRfMode(input.mode)&&kind!=='xy')throw Error('進階 RF 分析僅支援直角座標圖');return {kind:'network' as const,net:data.net,i,j,mode:input.mode as RfMode,policy:projectionPolicy(version)};}
  if(version!==undefined)throw Error('表格不支援 RF 數值投影');if(kind!=='xy')throw Error('史密斯圖及極座標圖需使用複數 SnP 資料');const y=numericIndex(input.param),{sheet,x}=tableChoice(input.mode),table=data.sheets?.[sheet]??(sheet===0?data.table:undefined);if(!table||x>=table.columns.length||y>=table.columns.length)throw Error('資料欄位錯誤');return {kind:'table' as const,table,x,y};
+}
+/** Numbers behind error bars, histograms and colour maps, read from the same sheet as the curve. */
+function traceExtra(t:Plot['traces'][number],lookup:(sourceId:string)=>ParsedView|undefined):{points?:{points:Point[];xLabel:string;yLabel:string};curve:Pick<Curve,'err'|'errorShow'|'binWidth'|'map'>}{
+ if(!t.error&&t.bins===undefined&&!t.map)return {curve:{}};
+ const table=()=>{const data=lookup(t.sourceId);if(!data)throw Error('曲線來源不存在');const s=validateSelection(t,data,'xy');if(s.kind!=='table')throw Error('這個功能需要資料表');return s};
+ const col=(v:number|undefined,n:number)=>{if(v===undefined||v>=n)throw Error('資料欄位錯誤');return v};
+ if(t.bins!==undefined){const {table:d,y}=table(),h=histogram(d.rows.map(r=>r[y]),t.bins);return {points:{points:h.points,xLabel:d.columns[y],yLabel:'次數'},curve:{binWidth:h.width}}}
+ if(t.map){const {table:d,x,y}=table(),z=col(t.map.z,d.columns.length);return {curve:{map:{grid:mapGrid(d.rows.map(r=>[r[x],r[y],r[z]]),d.columns[z]),show:t.map.show,colors:t.map.colors}}}}
+ const e=t.error!;if(e.from!=='column')return {curve:{errorShow:e.show}};
+ const {table:d}=table(),c=col(e.column,d.columns.length);return {curve:{errorShow:e.show,err:d.rows.map(r=>r[c]===null?NaN:Math.abs(r[c]!))}};
 }
 /** Convert persisted trace descriptors to data without DOM or mutable global state. */
 export function resolveCurves(plot:Plot,lookup:(sourceId:string)=>ParsedView|undefined,cache?:ProjectionCache):Curve[]{
@@ -39,8 +50,9 @@ export function resolveCurves(plot:Plot,lookup:(sourceId:string)=>ParsedView|und
    if(!points.some(q=>Number.isFinite(q.y)))throw Error('無有效運算結果');
    value={...a,points,yLabel:d.op==='mul'?`${a.yLabel} × ${b.yLabel}`:d.op==='div'?`${a.yLabel} / ${b.yLabel}`:a.yLabel};
   }else value=base(t);
-  validatePointCount(value.points,t);
-  return {...value,id:t.id,name:t.name,color:t.color,axis:t.axis,hidden:t.hidden,width:t.width,dash:t.dash,display:t.display,symbol:t.symbol,pointSize:t.pointSize,pointCount:t.pointCount};
+  const extra=traceExtra(t,lookup);if(extra.points)value={...value,...extra.points};
+  validatePointCount(value.points,t);const e=t.error,err=e&&e.from!=='column'?value.points.map(p=>e.from==='value'?e.value!:Math.abs(p.y)*e.value!/100):undefined;
+  return {...value,id:t.id,name:t.name,color:t.color,axis:t.axis,hidden:t.hidden,width:t.width,dash:t.dash,display:t.display,symbol:t.symbol,pointSize:t.pointSize,pointCount:t.pointCount,...(t.fill?{fill:t.fill}:{}),...extra.curve,...(err?{err}:{})};
  });
 }
 export function validateMarkers(p:Plot,curves:Curve[]){const byId=new Map(curves.map(c=>[c.id,c]));for(const m of p.markers){const q=byId.get(m.traceId)?.points[m.index];if(!q||!Number.isFinite(q.x)||!Number.isFinite(q.y))throw Error('標記資料點無效；請先移除該標記')}}

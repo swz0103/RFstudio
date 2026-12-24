@@ -1,0 +1,35 @@
+/** What the user changed in one sheet. The imported file itself is never rewritten: these changes are
+ * laid over it each time it is read, so any of them can be taken back. */
+export interface SheetEdit{
+ readonly sheet:number;
+ /** [row, column, new value]; null empties the cell. */
+ readonly cells:readonly (readonly [number,number,number|null])[];
+ /** [row, column] of points kept in the table but left out of charts, fits and calculations. */
+ readonly masked:readonly (readonly [number,number])[];
+ /** Rows added below the file's own. */
+ readonly rows:number;
+ /** Columns added to the right; with a formula the numbers follow the other columns. */
+ readonly columns:readonly {readonly name:string;readonly formula?:string}[];
+ readonly names:readonly (readonly [number,string])[];
+}
+export type TableEdits=readonly SheetEdit[];
+export const EDIT_LIMITS={cells:50_000,rows:200_000,columns:64,total:60_000} as const;
+const validName=(v:unknown):v is string=>typeof v==='string'&&!!v.trim()&&v.length<=120&&!/[\u0000-\u001f\u007f]/.test(v);
+const index=(v:unknown,limit:number)=>Number.isSafeInteger(v)&&(v as number)>=0&&(v as number)<limit;
+export function validateTableEdits(raw:unknown):TableEdits{
+ const fail=():never=>{throw Error('表格修改紀錄格式錯誤')};
+ if(!Array.isArray(raw)||raw.length>256)return fail();const seen=new Set<number>();
+ for(const e of raw as Partial<SheetEdit>[]){
+  if(!e||!index(e.sheet,256)||seen.has(e.sheet!)||!Array.isArray(e.cells)||!Array.isArray(e.masked)||!Array.isArray(e.columns)||!Array.isArray(e.names)||!index(e.rows,EDIT_LIMITS.rows+1))return fail();
+  seen.add(e.sheet!);
+  if(e.cells.length+e.masked.length>EDIT_LIMITS.cells)throw Error('修改的儲存格太多；請改用貼上成新表格');
+  if(e.columns.length>EDIT_LIMITS.columns)throw Error(`最多新增 ${EDIT_LIMITS.columns} 欄`);
+  const place=(c:unknown):c is [number,number,...unknown[]]=>Array.isArray(c)&&index(c[0],2_000_000)&&index(c[1],100_000);
+  const key=new Set<string>();for(const c of e.cells){if(!place(c)||c.length!==3||c[2]!==null&&!Number.isFinite(c[2])||key.has(c[0]+','+c[1]))return fail();key.add(c[0]+','+c[1])}
+  key.clear();for(const c of e.masked){if(!place(c)||c.length!==2||key.has(c[0]+','+c[1]))return fail();key.add(c[0]+','+c[1])}
+  for(const c of e.columns)if(!c||!validName(c.name)||c.formula!==undefined&&(typeof c.formula!=='string'||!c.formula.trim()||c.formula.length>400))return fail();
+  const named=new Set<number>();for(const n of e.names){if(!Array.isArray(n)||n.length!==2||!index(n[0],100_000)||!validName(n[1])||named.has(n[0]))return fail();named.add(n[0])}
+ }
+ return raw as TableEdits;
+}
+export const editSize=(edits:TableEdits|undefined)=>edits?.reduce((n,e)=>n+e.cells.length+e.masked.length,0)??0;
