@@ -169,7 +169,7 @@ class Extraction:
         """Fit a standard over a range in GHz; returns the title."""
         self.kind = Calibration.BOARD[kind]
         self.root.locator('.b-form').get_by_role('button', name=self.kind, exact=True).click()
-        pick_file(self.page, self.root.locator('.b-form .b-field'), name)
+        pick_file(self.page, self.root.locator('.b-form .b-field').first, name)
         for label, value in (('最低頻率', low), ('最高頻率', high)):
             field = self.root.get_by_label(label, exact=True)
             field.fill(str(value))

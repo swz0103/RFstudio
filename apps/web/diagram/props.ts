@@ -1,5 +1,5 @@
 import {assignLayer,drawingFontStack,isDrawingFont,layerSummary,linkPlot,setCustomPorts,setGeometry,setLayerLocked,setLayerVisibility,setLocked,setParams,styleShapes,styleWire,labelWire,renameShape,shapePorts,defaultStyle,defaultWireStyle,type DrawingFont,type PartParams,type Shape,type ShapeStyle,type WireStyle} from '../../../packages/rf-visio/drawing';
-import {alignShapes,distributeShapes,type Alignment} from '../../../packages/rf-visio/arrange';
+import {alignShapes,arrangeSignalFlow,distributeShapes,matchShapeSize,type Alignment} from '../../../packages/rf-visio/arrange';
 import {isPassive,isStage} from '../../../packages/rf-visio/chain';
 import {smartBends} from '../../../packages/rf-visio/smart-route';
 import {spec} from '../../../packages/rf-visio/symbols';
@@ -37,7 +37,9 @@ export class DiagramProps{
   const s=this.store,one=shapes.length===1?shapes[0]:undefined,ids=shapes.map(q=>q.id),out:HTMLElement[]=[];
   if(one){const g=el('div','b-group',row('文字',this.write('文字',one.label,v=>s.edit(d=>renameShape(d,one.id,v)))));g.append(...this.numbers(one));out.push(g)}
   else{
-   const tools=ALIGN.map(([m,t,p])=>iconAct(p,t,()=>s.edit(d=>alignShapes(d,ids,m)))),even=[iconAct('M4 3v18M20 3v18M9 8h6v8H9z','左右等距',()=>s.edit(d=>distributeShapes(d,ids,'horizontal'))),iconAct('M3 4h18M3 20h18M8 9v6h8V9z','上下等距',()=>s.edit(d=>distributeShapes(d,ids,'vertical')))];for(const b of even)b.disabled=shapes.length<3;out.push(el('div','bd-aligns',...tools,...even));
+   const tools=ALIGN.map(([m,t,p])=>iconAct(p,t,()=>s.edit(d=>alignShapes(d,ids,m)))),even=[iconAct('M4 3v18M20 3v18M9 8h6v8H9z','左右等距',()=>s.edit(d=>distributeShapes(d,ids,'horizontal'))),iconAct('M3 4h18M3 20h18M8 9v6h8V9z','上下等距',()=>s.edit(d=>distributeShapes(d,ids,'vertical')))];for(const b of even)b.disabled=shapes.length<3;const same=[iconAct('M3 6h18v5H3zM3 14h18v5H3zM3 3v18M21 3v18','同寬',()=>s.edit(d=>matchShapeSize(d,ids,ids[0],'width'))),iconAct('M6 3v18h5V3zM14 3v18h5V3zM3 3h18M3 21h18','同高',()=>s.edit(d=>matchShapeSize(d,ids,ids[0],'height')))];
+   out.push(el('div','bd-aligns',...tools,...even,...same));
+   if(s.drawing.connectors.some(w=>s.chosen.has(w.from.shapeId)&&s.chosen.has(w.to.shapeId)))out.push(act('依訊號流向排整齊',()=>s.edit(d=>arrangeSignalFlow(d,ids)),'b-link b-blue'));
   }
   const chain=shapes.some(q=>shapePorts(q).length)?this.chain(ids):null;if(chain)out.push(chain);
   out.push(this.look(shapes,ids));
