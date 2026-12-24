@@ -1,0 +1,252 @@
+import {addCubicPath,addPolyline,addShape,copySelection,deletePolylineVertex,dragVectorNode,expandGroups,insertCubicAnchor,insertPolylineVertex,labelWire,mergeCubicAnchor,pasteSelection,portPosition,reconnectWire,removeWire,renameShape,rotateSelection,selectionBounds,shapeBounds,shapePorts,transformPoint,vectorNodes,resizeSelectionCorner,type Drawing,type Endpoint,type Shape} from '../../../packages/rf-visio/drawing';
+import {guidedDrag,hitWire,marqueeSelection,nearestPort,resizeShape,zoomAt,type Guide,type Point,type ResizeHandle,type Viewport} from '../../../packages/rf-visio/interaction';
+import {applyJoin,applySplice,attachNext,autoWire,findJoin,findSplice,freePort,newShape} from '../../../packages/rf-visio/join';
+import {caption,drawingBox,drawingMarkup,wireLabelPlace,wireText} from '../../../packages/rf-visio/svg';
+import {moveWirePiece,portDirection,refreshSmart,smartBends,wirePieces} from '../../../packages/rf-visio/smart-route';
+import {spec,type SymbolKind} from '../../../packages/rf-visio/symbols';
+import {paintLook,pickLook,type Look} from '../../../packages/rf-visio/text';
+import {el} from '../dom';
+import {nextParts,partButton,remember} from './parts';
+import {problem,styleFor,WIRE_STYLE,type DiagramStore} from './store';
+export const PAPER={width:1123,height:794},GRID=10,READABLE=.85,MINOR=20,MAJOR=100;
+const NS='http://www.w3.org/2000/svg',REACH=44,HANDLES:readonly ResizeHandle[]=['nw','n','ne','e','se','s','sw','w'];
+export type Mode='select'|'text'|'pen'|'paint';
+type Session={move(p:Point,e:PointerEvent):void;up(p:Point,e:PointerEvent):void;cancel?():void};
+export interface CanvasEvents{menu(e:MouseEvent,at:Point,hit:{shape?:string;wire?:string;node?:number}):void;mode(m:Mode):void;more():void;report(text:string):void;view():void}
+const n1=(v:number)=>String(+v.toFixed(2));
+/** The page itself: shows the drawing and turns pointer movements into changes. */
+export class DiagramCanvas{
+ readonly root=el('div','bd-stage');private readonly svg=document.createElementNS(NS,'svg');private readonly world=this.g();private readonly paper=this.g();private readonly art=this.g();private readonly over=this.g();
+ private view:Viewport={x:0,y:0,zoom:1};private readonly views=new Map<string,Viewport>();private page='';private session?:Session|undefined;private space=false;private hover='';private strip?:HTMLElement|undefined;private editor?:HTMLElement|undefined;private frame=0;private shown?:Drawing;private readonly urls=new Map<string,string>();
+ mode:Mode='select';grid=true;snap=true;nodes='';private look:Look|undefined;private sticky=false;private pen:{p:Point;out?:Point}[]=[];private penAt?:Point|undefined;private finger=new Map<number,Point>();private pinch?:{gap:number;view:Viewport;mid:Point}|undefined;
+ constructor(private readonly store:DiagramStore,private readonly on:CanvasEvents){
+  this.svg.append(this.world);this.world.append(this.paper,this.art,this.over);this.svg.setAttribute('tabindex','0');this.svg.setAttribute('role','application');this.svg.setAttribute('aria-label','方塊圖畫布');this.art.setAttribute('class','bd-art');this.root.append(this.svg);
+  const s=this.svg;
+  s.addEventListener('pointerdown',e=>this.down(e));
+  s.addEventListener('pointermove',e=>{if(this.finger.has(e.pointerId))this.finger.set(e.pointerId,{x:e.clientX,y:e.clientY});if(this.pinch)return this.pinching();if(this.session)this.guard(()=>this.session!.move(this.at(e),e));else this.idle(e)});
+  const end=(e:PointerEvent,ok:boolean)=>{this.finger.delete(e.pointerId);if(this.pinch){if(!this.finger.size)this.pinch=undefined;return}const x=this.session;this.session=undefined;s.classList.remove('grabbing');if(!x)return;if(ok)this.guard(()=>x.up(this.at(e),e));else x.cancel?.();this.paint();if(ok)this.tap(e)};
+  s.addEventListener('pointerup',e=>end(e,true));s.addEventListener('pointercancel',e=>end(e,false));s.addEventListener('pointerleave',()=>{if(!this.session&&this.hover){this.hover='';this.overlay()}});
+  s.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();if(this.mode==='pen'&&this.pen.length){this.finishPen(false);return}const p=this.at(e),node=this.nodeAt(e.target),id=this.part(p),wire=id?undefined:hitWire(this.store.drawing,p,7/this.view.zoom)??undefined;if(node===undefined){if(id){if(!this.store.chosen.has(id))this.store.pick([id])}else if(wire)this.store.pick([],wire)}this.closeStrip();this.on.menu(e,p,{...(id?{shape:id}:{}),...(wire?{wire}:{}),...(node===undefined?{}:{node})})});
+  s.addEventListener('wheel',e=>{e.preventDefault();this.closeStrip();const k=e.deltaMode===1?18:1;if(e.ctrlKey||e.metaKey)this.zoom(this.view.zoom*Math.exp(-e.deltaY*k*(Math.abs(e.deltaY)<40?.01:.0022)),this.screen(e));else{this.view={...this.view,x:this.view.x-(e.shiftKey?e.deltaY:e.deltaX)*k,y:this.view.y-(e.shiftKey?0:e.deltaY)*k};this.keep()}},{passive:false});
+  new ResizeObserver(()=>{if(this.root.clientWidth&&(this.fitted||!this.views.has(this.store.active)))this.settleView();else this.paper.childElementCount||this.paint()}).observe(this.root);
+  document.addEventListener('pointerdown',e=>{if(this.strip&&!this.strip.contains(e.target as Node))this.closeStrip()},true);
+ }
+ private g(){return document.createElementNS(NS,'g')}
+ /** Two presses on one place. The browser's own event is lost when the first press redraws what lies under the pointer. */
+ private last={x:0,y:0,t:-1e9};private mark:Element|null=null;
+ private tap(e:PointerEvent){if(e.button)return;const l=this.last,twice=e.timeStamp-l.t<450&&Math.hypot(e.clientX-l.x,e.clientY-l.y)<6&&Math.hypot(e.clientX-this.from.x,e.clientY-this.from.y)<6;this.last=twice?{...l,t:-1e9}:{x:e.clientX,y:e.clientY,t:e.timeStamp};if(twice)this.double(e,this.mark)}
+ private from={x:0,y:0};
+ private guard(run:()=>void){try{run()}catch(e){this.session=undefined;this.on.report(problem(e));this.paint()}}
+ // ---- view
+ get zoomNow(){return this.view.zoom}
+ private screen(e:{clientX:number;clientY:number}):Point{const r=this.svg.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}
+ at(e:{clientX:number;clientY:number}):Point{const p=this.screen(e);return {x:(p.x-this.view.x)/this.view.zoom,y:(p.y-this.view.y)/this.view.zoom}}
+ toScreen(p:Point):Point{return {x:p.x*this.view.zoom+this.view.x,y:p.y*this.view.zoom+this.view.y}}
+ get middle():Point{return this.at({clientX:this.svg.getBoundingClientRect().left+this.root.clientWidth/2,clientY:this.svg.getBoundingClientRect().top+this.root.clientHeight/2})}
+ private keep(){this.fitted=false;this.views.set(this.store.active,this.view);this.closeEditor();this.place();this.on.view()}
+ zoom(to:number,at:Point={x:this.root.clientWidth/2,y:this.root.clientHeight/2}){this.view=zoomAt(this.view,at,Math.max(.1,Math.min(6,to)));this.keep()}
+ /** Whole paper, or everything drawn when it reaches further. */
+ fit(){const w=this.root.clientWidth,h=this.root.clientHeight;if(!w||!h)return;const t=this.sheets(this.store.drawing),z=Math.max(.1,Math.min(1.6,(w-48)/t.width,(h-48)/t.height));this.view={zoom:z,x:(w-t.width*z)/2-t.x*z,y:(h-t.height*z)/2-t.y*z};this.keep();this.fitted=true}
+ private fitted=false;
+ /** First view, and after a side panel opened: the whole paper, but never so small that names cannot be read. */
+ private settleView(){this.fit();if(this.view.zoom>=READABLE)return;const w=this.root.clientWidth,h=this.root.clientHeight,z=READABLE,b=drawingBox(this.store.drawing)??{x:0,y:0,...PAPER},t=this.sheets(this.store.drawing),place=(size:number,from:number,length:number,at:number,wide:number)=>length*z+48<=size?(size-length*z)/2-from*z:Math.max(size-24-(from+length)*z,Math.min(24-from*z,size/2-(at+wide/2)*z));this.view={zoom:z,x:place(w,t.x,t.width,b.x,b.width),y:place(h,t.y,t.height,b.y,b.height)};this.keep();this.fitted=true}
+ /** Bring one place into view without changing the size. */
+ reveal(b:{x:number;y:number;width:number;height:number}){const a=this.toScreen(b),z=this.view.zoom,w=this.root.clientWidth,h=this.root.clientHeight;if(a.x>20&&a.y>20&&a.x+b.width*z<w-20&&a.y+b.height*z<h-20)return;this.view={zoom:z,x:w/2-(b.x+b.width/2)*z,y:h/2-(b.y+b.height/2)*z};this.keep()}
+ private sheets(d:Drawing){const b=drawingBox(d)??{x:1,y:1,width:1,height:1},W=PAPER.width,H=PAPER.height,x=Math.min(0,Math.floor(b.x/W)),y=Math.min(0,Math.floor(b.y/H)),cols=Math.max(1,Math.ceil((b.x+b.width)/W))-x,rows=Math.max(1,Math.ceil((b.y+b.height)/H))-y;return {x:x*W,y:y*H,width:cols*W,height:rows*H,cols,rows}}
+ private place(){const v=this.view;this.world.setAttribute('transform',`translate(${n1(v.x)} ${n1(v.y)}) scale(${v.zoom})`);this.background(this.shown??this.store.drawing);this.overlay()}
+ private background(d:Drawing){
+  const t=this.sheets(d),z=this.view.zoom,line=(1/z).toFixed(3),cell=(id:string,size:number,color:string)=>`<pattern id="${id}" width="${size}" height="${size}" patternUnits="userSpaceOnUse"><path d="M${size} 0H0V${size}" fill="none" stroke="${color}" stroke-width="${+line*2}"/></pattern>`;
+  let breaks='';for(let i=1;i<t.cols;i++)breaks+=`M${t.x+i*PAPER.width} ${t.y}v${t.height}`;for(let i=1;i<t.rows;i++)breaks+=`M${t.x} ${t.y+i*PAPER.height}h${t.width}`;
+  const area=`x="${t.x}" y="${t.y}" width="${t.width}" height="${t.height}"`;
+  this.paper.innerHTML=`<defs>${cell('bdMinor',MINOR,'#edf0f4')}${cell('bdMajor',MAJOR,'#d9dfe7')}</defs><rect class="bd-paper" ${area} fill="#fff"/>${this.grid?`${z>=.35?`<rect ${area} fill="url(#bdMinor)"/>`:''}<rect ${area} fill="url(#bdMajor)"/>`:''}${breaks?`<path d="${breaks}" stroke="#9fb0c4" stroke-width="${line}" stroke-dasharray="${6/z} ${5/z}" fill="none"/>`:''}`;
+ }
+ // ---- drawing
+ private readonly href=(data:string)=>{let u=this.urls.get(data);if(!u){const [head,body]=data.split(','),raw=atob(body),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);u=URL.createObjectURL(new Blob([bytes],{type:head.slice(5,head.indexOf(';'))}));this.urls.set(data,u)}return u};
+ paint(d:Drawing=this.store.drawing){
+  if(this.page!==this.store.active){this.page=this.store.active;this.nodes='';this.pen=[];const v=this.views.get(this.page);if(v)this.view=v;else if(this.root.clientWidth){this.shown=d;this.art.innerHTML=drawingMarkup(d,true,this.href);this.settleView();return}}
+  if(this.nodes&&!this.store.chosen.has(this.nodes))this.nodes='';
+  if(d!==this.shown){this.shown=d;this.art.innerHTML=drawingMarkup(d,true,this.href)}
+  this.place();
+ }
+ private preview(d:Drawing,extra=''){cancelAnimationFrame(this.frame);this.frame=requestAnimationFrame(()=>{if(!this.session)return;this.shown=d;this.art.innerHTML=drawingMarkup(d,true,this.href);this.background(d);this.overlay(d,extra)})}
+ private overlay(d:Drawing=this.store.drawing,extra=''){
+  const z=this.view.zoom,w=1.5/z,s=this.store,out:string[]=[],box=(b:{x:number;y:number;width:number;height:number},cls:string)=>`<rect class="${cls}" x="${n1(b.x-3/z)}" y="${n1(b.y-3/z)}" width="${n1(b.width+6/z)}" height="${n1(b.height+6/z)}" stroke-width="${w}"/>`;
+  const ids=[...s.chosen].filter(id=>d.shapes.some(q=>q.id===id)),one=ids.length===1?d.shapes.find(q=>q.id===ids[0]):undefined,busy=!!this.session,free=ids.length>0&&ids.every(id=>!d.shapes.find(q=>q.id===id)!.locked);
+  for(const id of ids)if(id!==this.nodes)out.push(box(shapeBounds(d.shapes.find(q=>q.id===id)!),ids.length>1?'bd-sel soft':'bd-sel'));
+  const wire=s.connector&&d.connectors.find(q=>q.id===s.wire);
+  if(wire){const p=wirePieces(d,wire);out.push(`<path class="bd-wire" d="M${p.map(q=>q.x+' '+q.y).join('L')}" stroke-width="${5/z}"/>`);
+   if(!busy){for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i],len=Math.hypot(b.x-a.x,b.y-a.y);if(len*z>26&&(a.x===b.x||a.y===b.y))out.push(`<rect data-piece="${i}" class="bd-piece ${a.y===b.y?'ns':'ew'}" x="${(a.x+b.x)/2-(a.y===b.y?8:3)/z}" y="${(a.y+b.y)/2-(a.y===b.y?3:8)/z}" width="${(a.y===b.y?16:6)/z}" height="${(a.y===b.y?6:16)/z}" rx="${3/z}"/>`)}
+    for(const [side,q] of [['from',p[0]],['to',p[p.length-1]]] as const)out.push(`<circle data-end="${side}" class="bd-end" cx="${q.x}" cy="${q.y}" r="${5/z}" stroke-width="${w}"/>`)}}
+  if(!busy&&free&&this.mode==='select'&&!this.nodes){
+   const b=one&&!one.groupId?undefined:selectionBounds(d,ids),corner=(h:ResizeHandle):Point=>{const u=h.includes('w')?0:h.includes('e')?1:.5,v=h.includes('n')?0:h.includes('s')?1:.5;return b?{x:b.x+u*b.width,y:b.y+v*b.height}:transformPoint(one!,u*one!.width,v*one!.height)};
+   if(b&&ids.length>1)out.push(box(b,'bd-sel'));
+   const small=!!one&&Math.min(one.width,one.height)*z<34,list=b||small?HANDLES.filter(h=>h.length===2):HANDLES.filter(h=>h.length===2||!shapePorts(one!).length);
+   for(const h of list){const q=corner(h);out.push(`<rect data-handle="${h}" class="bd-handle ${h}" x="${q.x-3.5/z}" y="${q.y-3.5/z}" width="${7/z}" height="${7/z}" stroke-width="${1.2/z}"/>`)}
+   const top=b??shapeBounds(one!),spin={x:top.x+top.width+16/z,y:top.y-16/z};out.push(`<g data-spin="1" class="bd-spin" transform="translate(${spin.x} ${spin.y}) scale(${1/z})"><circle r="9"/><path d="M4 -2.500A4.500 4.500 0 1 0 4.500 1M4.700 -5V-2H1.700"/></g>`);
+   if(one&&one.kind!=='node')for(const p of shapePorts(one)){const e={shapeId:one.id,portId:p.id};if(!freePort(d,e))continue;const q=portPosition(d,e),v=portDirection(d,e),r=20/z;out.push(`<g data-next="${p.id}" class="bd-next" transform="translate(${n1(q.x+v.x*r)} ${n1(q.y+v.y*r)}) rotate(${Math.atan2(v.y,v.x)*180/Math.PI}) scale(${1/z})"><rect x="-10" y="-10" width="20" height="20" rx="10"/><path d="M-3.500 -5L4.500 0L-3.500 5Z"/></g>`)}
+  }
+  const live=this.mode==='select'&&!busy&&this.hover&&!s.chosen.has(this.hover)?d.shapes.filter(q=>q.id===this.hover&&!q.locked):[];
+  for(const q of live)for(const p of shapePorts(q)){const c=portPosition(d,{shapeId:q.id,portId:p.id});out.push(`<circle data-port="${p.id}" data-of="${q.id}" class="bd-port" cx="${c.x}" cy="${c.y}" r="${5/z}" stroke-width="${w}"/>`)}
+  if(this.nodes){const q=d.shapes.find(q=>q.id===this.nodes),v=q&&vectorNodes(q);if(q&&v){const pts=v.points.map(p=>transformPoint(q,p.x*q.width/100,p.y*q.height/100)),bez=v.cubic;
+   if(bez)out.push(`<path class="bd-lever" stroke-width="${1/z}" d="${pts.map((p,i)=>i%3===1?`M${pts[i-1].x} ${pts[i-1].y}L${p.x} ${p.y}`:i%3===2?`M${pts[i+1].x} ${pts[i+1].y}L${p.x} ${p.y}`:'').join('')}"/>`);
+   pts.forEach((p,i)=>{if(v.closed&&bez&&i===pts.length-1)return;const lever=bez&&i%3!==0;out.push(lever?`<circle data-node="${i}" class="bd-node lever" cx="${p.x}" cy="${p.y}" r="${4/z}" stroke-width="${w}"/>`:`<rect data-node="${i}" class="bd-node" x="${p.x-4/z}" y="${p.y-4/z}" width="${8/z}" height="${8/z}" stroke-width="${w}"/>`)})}}
+  if(this.pen.length){const last=this.penAt,all=last?[...this.pen,{p:last}]:this.pen;out.push(`<path class="bd-pen" stroke-width="${w}" d="${this.penPath(all)}"/>`,...this.pen.map((q,i)=>`<circle class="bd-node${i?'':' first'}" cx="${q.p.x}" cy="${q.p.y}" r="${4/z}" stroke-width="${w}"/>`))}
+  this.over.innerHTML=out.join('')+extra;this.svg.dataset.mode=this.mode;
+ }
+ private guides(list:readonly Guide[]){const z=this.view.zoom,r=this.root,a=this.at({clientX:this.svg.getBoundingClientRect().left,clientY:this.svg.getBoundingClientRect().top}),b={x:a.x+r.clientWidth/z,y:a.y+r.clientHeight/z};return list.map(g=>`<path class="bd-guide" stroke-width="${1/z}" d="${g.axis==='x'?`M${g.position} ${a.y}V${b.y}`:`M${a.x} ${g.position}H${b.x}`}"/>`).join('')}
+ private dots(list:readonly Point[]){const z=this.view.zoom;return list.map(p=>`<circle class="bd-hit" cx="${p.x}" cy="${p.y}" r="${8/z}" stroke-width="${2/z}"/>`).join('')}
+ // ---- what is under the pointer
+ /** Topmost part. An empty frame is only taken by its edge, so that things inside it stay within reach. */
+ part(p:Point):string|undefined{
+  const d=this.store.drawing,t=4/this.view.zoom;let written:string|undefined;
+  for(let i=d.shapes.length-1;i>=0;i--){const s=d.shapes[i];if(s.hidden)continue;const q=transformPoint(s,p.x,p.y,true),hollow=['rectangle','ellipse'].includes(s.kind)&&(s.style?.fill??'none')==='none',edge=5/this.view.zoom;
+   if(q.x>=-t&&q.x<=s.width+t&&q.y>=-t&&q.y<=s.height+t){if(!hollow||this.store.chosen.has(s.id)&&!d.shapes.some(o=>o.id!==s.id&&!o.hidden&&o.x<s.x+s.width&&s.x<o.x+o.width&&o.y<s.y+s.height&&s.y<o.y+o.height))return s.id;
+    if(s.kind==='rectangle'?q.x<edge||q.x>s.width-edge||q.y<edge||q.y>s.height-edge:Math.abs(Math.hypot((q.x/s.width-.5)*2,(q.y/s.height-.5)*2)-1)*Math.min(s.width,s.height)/2<edge)return s.id}
+   if(!written){const c=caption(s),b=c.box;if(c.lines.length&&p.x>=b.x&&p.x<=b.x+b.width&&p.y>=b.y&&p.y<=b.y+b.height)written=s.id}}
+  return written;
+ }
+ private nodeAt(t:EventTarget|null){const n=(t as Element|null)?.closest?.('[data-node]')?.getAttribute('data-node');return n===null||n===undefined?undefined:Number(n)}
+ private idle(e:PointerEvent){
+  if(this.mode==='pen'&&this.pen.length){this.penAt=this.snapped(this.at(e));this.overlay();return}
+  if((e.target as Element).closest('[data-port],[data-next]'))return;const id=this.part(this.at(e))??'';this.svg.classList.toggle('over',!!id);if(id!==this.hover){this.hover=id;this.overlay()}
+ }
+ private snapped(p:Point):Point{return this.snap?{x:Math.round(p.x/GRID)*GRID,y:Math.round(p.y/GRID)*GRID}:p}
+ // ---- pointer down
+ private down(e:PointerEvent){
+  this.closeStrip();this.closeEditor();this.svg.focus({preventScroll:true});if(e.pointerType==='touch'){this.finger.set(e.pointerId,{x:e.clientX,y:e.clientY});if(this.finger.size===2){this.session?.cancel?.();this.session=undefined;const [a,b]=[...this.finger.values()];this.pinch={gap:Math.hypot(a.x-b.x,a.y-b.y),view:this.view,mid:this.screen({clientX:(a.x+b.x)/2,clientY:(a.y+b.y)/2})};this.paint();return}}
+  if(e.button===2||this.session)return;this.mark=e.target as Element;this.from={x:e.clientX,y:e.clientY};const p=this.at(e),t=e.target as Element,d=this.store.drawing,s=this.store;this.svg.setPointerCapture(e.pointerId);
+  if(e.button===1||this.space){e.preventDefault();return this.pan(e)}
+  if(this.mode==='text'){e.preventDefault();return this.newText(p)}
+  if(this.mode==='pen')return this.penDown(p,e);
+  if(this.mode==='paint')return this.dab(p);
+  const get=(name:string)=>t.closest(`[data-${name}]`)?.getAttribute(`data-${name}`)??undefined,next=get('next'),port=get('port'),handle=get('handle') as ResizeHandle|undefined,piece=get('piece'),end=get('end') as 'from'|'to'|undefined,node=this.nodeAt(t);
+  if(node!==undefined)return this.dragNode(node);
+  if(next)return this.wireFrom({shapeId:s.ids[0],portId:next},e,true);
+  if(port)return this.wireFrom({shapeId:get('of')!,portId:port},e,false);
+  if(end)return this.dragEnd(end);
+  if(piece)return this.dragPiece(Number(piece),p);
+  if(handle)return this.resize(handle,p);
+  if(get('spin'))return this.spin(p);
+  const id=this.part(p),wire=id?null:hitWire(d,p,7/this.view.zoom);
+  if(id){
+   const all=expandGroups(d,[id]),many=e.shiftKey||e.ctrlKey||e.metaKey;
+   if(many&&s.chosen.has(id)&&!(e.ctrlKey||e.metaKey)){s.pick(s.ids.filter(q=>!all.includes(q)));return}
+   if(!s.chosen.has(id))s.pick(many?[...s.chosen,...all]:all);
+   this.move(p,id,e.ctrlKey||e.metaKey);return;
+  }
+  if(wire){s.pick([],wire);this.session={move:()=>{},up:()=>{}};return}
+  if(e.pointerType==='touch'){if(s.chosen.size||s.wire)s.pick([]);return this.pan(e)}
+  this.marquee(p,e.shiftKey);
+ }
+ private pinching(){const [a,b]=[...this.finger.values()],q=this.pinch;if(!a||!b||!q)return;const mid=this.screen({clientX:(a.x+b.x)/2,clientY:(a.y+b.y)/2}),v=zoomAt(q.view,q.mid,Math.max(.1,Math.min(6,q.view.zoom*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,q.gap))));this.view={...v,x:v.x+mid.x-q.mid.x,y:v.y+mid.y-q.mid.y};this.keep()}
+ private pan(e:PointerEvent){const from={x:e.clientX,y:e.clientY},v=this.view;this.svg.classList.add('grabbing');this.session={move:(_,m)=>{this.view={...v,x:v.x+m.clientX-from.x,y:v.y+m.clientY-from.y};this.keep()},up:()=>{}}}
+ private marquee(from:Point,add:boolean){
+  const s=this.store,before=add?s.ids:[];let moved=false;
+  this.session={move:p=>{moved=true;const x=Math.min(from.x,p.x),y=Math.min(from.y,p.y);this.overlay(s.drawing,`<rect class="bd-marquee" x="${x}" y="${y}" width="${Math.abs(p.x-from.x)}" height="${Math.abs(p.y-from.y)}" stroke-width="${1/this.view.zoom}"/>`)},up:p=>{const hit=moved?marqueeSelection(s.drawing,from,p):[];if(this.nodes&&!moved)this.nodes='';s.pick([...before,...hit])}};
+ }
+ // ---- moving parts
+ private move(from:Point,id:string,copy:boolean){
+  const s=this.store;let base=s.drawing,ids=s.ids,moved=false,made=false,last=base;if(ids.some(q=>base.shapes.find(o=>o.id===q)?.locked)){this.session={move:()=>{},up:()=>{}};return}
+  this.session={move:(p,e)=>{
+   if(!moved&&Math.hypot(p.x-from.x,p.y-from.y)*this.view.zoom<4)return;moved=true;
+   if(copy&&!made){made=true;const r=pasteSelection(base,copySelection(base,ids),s.id,0,0);id=r.ids[ids.findIndex(q=>q===id)]??r.ids[0];base=r.drawing;ids=r.ids;s.chosen=new Set(ids)}
+   last=this.carry(base,ids,id,from,p,e.altKey);
+  },up:(p,e)=>{if(!moved){if(this.nodes&&!s.chosen.has(this.nodes))this.nodes='';return}last=this.carry(base,ids,id,from,p,e.altKey);s.commit(this.settle(last,ids,e.altKey),ids)},cancel:()=>{if(made)s.clear()}};
+ }
+ /** Positions while the pointer holds the parts, with guide lines and what will be wired on release. */
+ private carry(base:Drawing,ids:readonly string[],id:string,from:Point,p:Point,loose:boolean):Drawing{
+  const z=this.view.zoom,o=base.shapes.find(q=>q.id===id)!,r=guidedDrag({id,ids,start:from,origin:{x:o.x,y:o.y},base},p,this.snap&&!loose?GRID:0,this.snap&&!loose?8/z:0),d=refreshSmart(base,r.drawing);let mark=this.guides(r.guides);
+  if(!loose){const cut=ids.length===1?findSplice(d,ids[0],14/z):undefined,j=cut?undefined:findJoin(d,ids,REACH);
+   if(cut)mark+=`<path class="bd-wire" d="M${wirePieces(d,d.connectors.find(w=>w.id===cut)!).map(q=>q.x+' '+q.y).join('L')}" stroke-width="${6/z}"/>`;
+   if(j){const a=portPosition(d,j.from),b=portPosition(d,j.to);mark+=`<path class="bd-pen" stroke-width="${2/z}" stroke-dasharray="${5/z} ${4/z}" d="M${a.x} ${a.y}L${b.x} ${b.y}"/>`+this.dots([a,b])}}
+  this.preview(d,mark);return d;
+ }
+ private settle(d:Drawing,ids:readonly string[],loose:boolean):Drawing{
+  if(loose)return d;const s=this.store,cut=ids.length===1?findSplice(d,ids[0],14/this.view.zoom):undefined;if(cut)return applySplice(d,ids[0],cut,s.id());
+  const j=findJoin(d,ids,REACH);return j?applyJoin(d,ids,j,s.id(),{...WIRE_STYLE}):d;
+ }
+ /** A part pulled out of the library: it is on the page as soon as the pointer is. */
+ bring(kind:SymbolKind,e:PointerEvent){
+  const s=this.store,id=s.id(),ghost=el('div','bd-ghost',partButton(kind,()=>{},false));document.body.append(ghost);let inside=false,last:Drawing|undefined;const shape=newShape(id,kind,{x:0,y:0},styleFor(kind)),base=addShape(s.drawing,shape),from={x:0,y:0};
+  this.session={move:()=>{},up:()=>{}};const move=(m:PointerEvent)=>{const r=this.svg.getBoundingClientRect();inside=m.clientX>r.left&&m.clientX<r.right&&m.clientY>r.top&&m.clientY<r.bottom;ghost.hidden=inside;ghost.style.transform=`translate(${m.clientX-26}px,${m.clientY-22}px)`;if(inside){const p=this.at(m);last=this.carry(base,[id],id,from,p.x||p.y?p:{x:.01,y:0},m.altKey)}else{last=undefined;this.preview(s.drawing)}};
+  const done=(ok:boolean,m?:PointerEvent)=>{removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',stop);removeEventListener('keydown',key,true);ghost.remove();cancelAnimationFrame(this.frame);this.session=undefined;if(ok&&inside&&last){try{remember(kind);s.commit(this.settle(last,[id],!!m?.altKey),[id])}catch(x){this.on.report(problem(x))}this.svg.focus({preventScroll:true})}this.paint()};
+  const up=(m:PointerEvent)=>{move(m);done(true,m)},stop=()=>done(false),key=(k:KeyboardEvent)=>{if(k.key==='Escape'){k.stopImmediatePropagation();done(false)}};
+  addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',stop);addEventListener('keydown',key,true);move(e);
+ }
+ /** Add a part without dragging: behind the chosen one when it has a free way out, else on an empty spot. */
+ add(kind:SymbolKind,at?:Point){
+  const s=this.store,d=s.drawing,one=s.shape,id=s.id();remember(kind);
+  if(one&&!at&&!one.locked&&spec(kind).ports.length){const t=spec(one.kind).through??[],ports=shapePorts(one).filter(p=>freePort(d,{shapeId:one.id,portId:p.id})),port=ports.find(p=>t.some(q=>q[1]===p.id)&&p.id!=='in')??(t.length?undefined:ports[0]);if(port){this.next({shapeId:one.id,portId:port.id},kind);return}}
+  const c=at??this.middle,p=this.snapped(c);let q=newShape(id,kind,p,styleFor(kind));if(!at)for(let i=0;i<24&&d.shapes.some(o=>!o.hidden&&q.x<o.x+o.width+20&&o.x<q.x+q.width+20&&q.y<o.y+o.height+20&&o.y<q.y+q.height+20);i++)q={...q,x:q.x+(i%6===5?-500:100),y:q.y+(i%6===5?100:0)};
+  if(s.edit(v=>addShape(v,q),[id]))this.reveal(shapeBounds(q));if(kind==='annotation')this.write({shape:id});
+ }
+ next(from:Endpoint,kind:SymbolKind){const s=this.store,id=s.id();remember(kind);if(s.edit(d=>attachNext(d,from,kind,[id,s.id()],styleFor(kind),{...WIRE_STYLE}),[id])){const q=s.drawing.shapes.find(q=>q.id===id);if(q)this.reveal(shapeBounds(q))}}
+ // ---- wires
+ private wireFrom(from:Endpoint,e:PointerEvent,arrow:boolean){
+  const s=this.store,d=s.drawing,a=portPosition(d,from),start={x:e.clientX,y:e.clientY};let moved=false;
+  const target=(p:Point):Endpoint|null=>{const near=nearestPort(d,p,16/this.view.zoom,from);if(near)return near.shapeId===from.shapeId?null:near;const id=this.part(p);if(!id||id===from.shapeId)return null;const o=d.shapes.find(q=>q.id===id)!;if(o.locked)return null;return shapePorts(o).map(q=>({shapeId:id,portId:q.id})).sort((u,v)=>Number(freePort(d,v))-Number(freePort(d,u))||Math.hypot(portPosition(d,u).x-a.x,portPosition(d,u).y-a.y)-Math.hypot(portPosition(d,v).x-a.x,portPosition(d,v).y-a.y))[0]??null};
+  this.session={move:(p,m)=>{if(!moved&&Math.hypot(m.clientX-start.x,m.clientY-start.y)<4)return;moved=true;const t=target(p),b=t?portPosition(d,t):p,z=this.view.zoom;let path=`M${a.x} ${a.y}L${b.x} ${b.y}`;if(t)path='M'+[a,...smartBends(d,{id:'',from,to:t}),b].map(q=>q.x+' '+q.y).join('L');
+   const ports=d.shapes.filter(q=>!q.hidden&&!q.locked&&q.id!==from.shapeId).flatMap(q=>shapePorts(q).map(r=>portPosition(d,{shapeId:q.id,portId:r.id}))).map(q=>`<circle class="bd-port" cx="${q.x}" cy="${q.y}" r="${4/z}" stroke-width="${1.2/z}"/>`).join('');this.overlay(d,`${ports}<path class="bd-pen" stroke-width="${2/z}" d="${path}"/>${t?this.dots([b]):''}`)},
+   up:(p,m)=>{if(!moved){if(arrow)this.offer(from,this.toScreen({x:a.x+portDirection(d,from).x*34/this.view.zoom,y:a.y+portDirection(d,from).y*34/this.view.zoom}));else s.pick([from.shapeId]);return}
+    const t=target(p);if(t){const id=s.id();s.edit(q=>autoWire(q,id,from,t,{...WIRE_STYLE}),[]);s.pick([],id)}else this.offer(from,this.screen(m),p)}};
+ }
+ /** A short row of parts next to a port; the chosen one is placed there and wired. */
+ private offer(from:Endpoint,at:Point,drop?:Point){
+  const s=this.store,put=(kind:SymbolKind)=>{this.closeStrip();if(!drop){this.next(from,kind);return}const id=s.id();remember(kind);s.edit(d=>{const v=addShape(d,newShape(id,kind,this.snapped(drop),styleFor(kind))),a=portPosition(d,from),ports=shapePorts(v.shapes.find(q=>q.id===id)!).map(q=>({shapeId:id,portId:q.id})),t=spec(kind).through,ok=ports.filter(q=>!t?.length||t.some(r=>r[0]===q.portId)),b=(ok.length?ok:ports).sort((x,y)=>Math.hypot(portPosition(v,x).x-a.x,portPosition(v,x).y-a.y)-Math.hypot(portPosition(v,y).x-a.x,portPosition(v,y).y-a.y))[0];if(!b)throw Error('這個圖形不能接線');return autoWire(v,s.id(),from,b,{...WIRE_STYLE})},[id])};
+  const box=el('div','bd-strip',...nextParts(8).map(k=>partButton(k,()=>put(k))));box.setAttribute('role','menu');box.setAttribute('aria-label','接下一個元件');this.root.append(box);this.strip=box;
+  const w=box.offsetWidth,h=box.offsetHeight;box.style.left=Math.max(8,Math.min(this.root.clientWidth-w-8,at.x+6))+'px';box.style.top=Math.max(8,Math.min(this.root.clientHeight-h-8,at.y-h/2))+'px';box.onkeydown=e=>{const all=Array.from(box.querySelectorAll('button')),i=all.indexOf(document.activeElement as HTMLButtonElement),k={ArrowRight:1,ArrowLeft:-1,ArrowDown:4,ArrowUp:-4}[e.key];if(e.key==='Escape'){this.closeStrip();this.svg.focus()}else if(k)all[(i+k+all.length)%all.length].focus();else return;e.preventDefault();e.stopPropagation()};box.querySelector('button')?.focus({preventScroll:true});
+ }
+ closeStrip(){this.strip?.remove();this.strip=undefined}
+ private dragEnd(side:'from'|'to'){const s=this.store,d=s.drawing,w=s.connector;if(!w)return;const fixed=portPosition(d,w[side==='from'?'to':'from']),other=w[side==='from'?'to':'from'];let moved=false;this.session={move:p=>{moved=true;const t=nearestPort(d,p,16/this.view.zoom,other),b=t?portPosition(d,t):p;this.overlay(d,`<path class="bd-pen" stroke-width="${2/this.view.zoom}" d="M${fixed.x} ${fixed.y}L${b.x} ${b.y}"/>${t?this.dots([b]):''}`)},up:p=>{if(!moved)return;const t=nearestPort(d,p,16/this.view.zoom,other);if(!t){this.on.report('線的端點要放在接點上');return}s.edit(q=>{const n=reconnectWire(q,w.id,side,t);return {...n,connectors:n.connectors.map(c=>{if(c.id!==w.id)return c;const a={...c,autoRouteClearance:10};return {...a,bends:smartBends(n,a)}})}},[]);s.pick([],w.id)}}}
+ private dragPiece(i:number,from:Point){const s=this.store,d=s.drawing,id=s.wire,by=(p:Point)=>{const a=this.snapped(p),b=this.snapped(from);return {x:a.x-b.x,y:a.y-b.y}};let moved=false;this.session={move:p=>{moved=true;this.preview(moveWirePiece(d,id,i,by(p)))},up:p=>{if(!moved)return;s.edit(q=>moveWirePiece(q,id,i,by(p)));s.pick([],id)}}}
+ // ---- size, angle, nodes
+ private resize(h:ResizeHandle,from:Point){
+  const s=this.store,d=s.drawing,one=s.shape,ids=s.ids;let moved=false;const make=(p:Point,e:PointerEvent)=>{const by={x:p.x-from.x,y:p.y-from.y};if(!one||one.groupId)return resizeSelectionCorner(d,ids,h as 'nw',by);const free=!shapePorts(one).length||one.kind==='block';return resizeShape(d,one.id,h,by,one.kind==='image'?!e.shiftKey:free?e.shiftKey:!e.shiftKey,this.snap?5/this.view.zoom:0)};
+  this.session={move:(p,e)=>{moved=true;const n=make(p,e);if(n.shapes.some(q=>s.chosen.has(q.id)&&(q.width<4||q.height<4)))return;this.preview(refreshSmart(d,n))},up:(p,e)=>{if(!moved)return;const n=make(p,e);if(!n.shapes.some(q=>s.chosen.has(q.id)&&(q.width<4||q.height<4)))s.commit(n)}};
+ }
+ private spin(from:Point){const s=this.store,d=s.drawing,b=selectionBounds(d,s.ids),c={x:b.x+b.width/2,y:b.y+b.height/2},a0=Math.atan2(from.y-c.y,from.x-c.x);let moved=false;const angle=(p:Point,e:PointerEvent)=>{const a=(Math.atan2(p.y-c.y,p.x-c.x)-a0)*180/Math.PI,k=e.altKey?1:15;return Math.round(a/k)*k};
+  this.session={move:(p,e)=>{moved=true;const a=angle(p,e);this.preview(a?refreshSmart(d,rotateSelection(d,s.ids,a)):d)},up:(p,e)=>{const a=moved?angle(p,e):90;if(a)s.edit(q=>rotateSelection(q,s.ids,a))}}}
+ private dragNode(i:number){const s=this.store,d=s.drawing,id=this.nodes;let moved=false;this.session={move:(p,e)=>{moved=true;this.preview(dragVectorNode(d,id,i,this.snapped(p),!e.altKey))},up:(p,e)=>{if(moved)s.edit(q=>dragVectorNode(q,id,i,this.snapped(p),!e.altKey))}}}
+ editNodes(id:string){this.nodes=id;this.store.pick([id])}
+ addNode(i:number){const id=this.nodes;this.store.edit(d=>vectorNodes(d.shapes.find(s=>s.id===id)!)!.cubic?insertCubicAnchor(d,id,i-i%3):insertPolylineVertex(d,id,i))}
+ removeNode(i:number){const id=this.nodes;this.store.edit(d=>vectorNodes(d.shapes.find(s=>s.id===id)!)!.cubic?mergeCubicAnchor(d,id,i-i%3):deletePolylineVertex(d,id,i))}
+ // ---- free lines
+ private penPath(list:readonly {p:Point;out?:Point}[]){let t='';list.forEach((q,i)=>{const a=list[i-1];t+=!i?`M${q.p.x} ${q.p.y}`:a.out||q.out?`C${(a.out??a.p).x} ${(a.out??a.p).y} ${q.out?2*q.p.x-q.out.x:q.p.x} ${q.out?2*q.p.y-q.out.y:q.p.y} ${q.p.x} ${q.p.y}`:`L${q.p.x} ${q.p.y}`});return t}
+ private penDown(p:Point,e:PointerEvent){
+  const first=this.pen[0]?.p;if(first&&this.pen.length>2&&Math.hypot(first.x-p.x,first.y-p.y)*this.view.zoom<9){this.finishPen(true);return}
+  let q=this.snapped(p);const last=this.pen[this.pen.length-1]?.p;if(last&&e.shiftKey)q=Math.abs(q.x-last.x)>Math.abs(q.y-last.y)?{x:q.x,y:last.y}:{x:last.x,y:q.y};if(last&&last.x===q.x&&last.y===q.y)return;const node:{p:Point;out?:Point}={p:q};this.pen.push(node);
+  this.session={move:m=>{if(Math.hypot(m.x-q.x,m.y-q.y)*this.view.zoom>6){node.out=m;this.penAt=undefined;this.overlay()}},up:()=>{this.overlay()}};this.overlay();
+ }
+ finishPen(close:boolean){
+  const list=this.pen,s=this.store,id=s.id();this.pen=[];this.penAt=undefined;if(list.length<2){this.setMode('select');this.overlay();return}
+  const curved=list.some(q=>q.out),pts:Point[]=[];if(curved)list.forEach((q,i)=>{if(i){const a=list[i-1];pts.push(a.out??a.p,q.out?{x:2*q.p.x-q.out.x,y:2*q.p.y-q.out.y}:q.p)}pts.push(q.p)});
+  s.edit(d=>{const n=curved?addCubicPath(d,id,pts,close):addPolyline(d,id,list.map(q=>q.p),close);return {...n,shapes:n.shapes.map(q=>q.id===id?{...q,style:{...styleFor('rectangle')}}:q)}},[id]);this.setMode('select');
+ }
+ // ---- format painter
+ paintFrom(sticky:boolean){const t=this.store.hits[0];this.look=t&&pickLook(this.store.drawing,t);if(!this.look){this.on.report('請先選一個要複製樣式的物件');return}this.sticky=sticky;this.setMode('paint')}
+ private dab(p:Point){const d=this.store.drawing,id=this.part(p),wire=id?null:hitWire(d,p,7/this.view.zoom);if(!id&&!wire||!this.look){this.setMode('select');return}const look=this.look;this.store.edit(q=>paintLook(q,look,id?expandGroups(q,[id]).map(i=>({kind:'shape' as const,id:i})):[{kind:'wire',id:wire!}]));if(!this.sticky)this.setMode('select')}
+ setMode(m:Mode){if(this.mode==='pen'&&m!=='pen'&&this.pen.length>1){const keep=this.pen;this.pen=[];this.mode=m;this.pen=keep;this.finishPen(false);return}this.mode=m;this.pen=[];this.penAt=undefined;if(m!=='select')this.nodes='';this.overlay();this.on.mode(m)}
+ // ---- text on the page
+ private newText(p:Point){const s=this.store,id=s.id(),q=newShape(id,'annotation',this.snapped(p),styleFor('annotation'));this.setMode('select');if(s.edit(d=>addShape(d,{...q,label:''}),[id]))requestAnimationFrame(()=>this.write({shape:id},true))}
+ private double(e:MouseEvent,mark:Element|null){
+  if(this.mode==='pen'){this.finishPen(false);return}if(this.mode!=='select'||mark?.closest('[data-next],[data-handle],[data-spin],[data-node]'))return;const p=this.at(e),d=this.store.drawing,id=this.part(p);
+  if(id){const s=d.shapes.find(q=>q.id===id)!;if(!s.locked&&vectorNodes(s)&&!s.label)this.editNodes(id);else this.write({shape:id});return}
+  const wire=hitWire(d,p,7/this.view.zoom);if(wire){this.store.pick([],wire);this.write({wire})}else{const t=this.sheets(d);if(p.x>t.x&&p.x<t.x+t.width&&p.y>t.y&&p.y<t.y+t.height)this.newText(p)}
+ }
+ /** Type on the drawing itself, where the text will stand. */
+ write(at:{shape?:string;wire?:string},fresh=false){
+  this.closeEditor();const s=this.store,d=s.drawing,z=this.view.zoom,shape=at.shape&&d.shapes.find(q=>q.id===at.shape),wire=at.wire&&d.connectors.find(q=>q.id===at.wire);if(!shape&&!wire||shape&&shape.locked){if(shape)this.on.report('這個物件鎖定了；先解除鎖定');return}
+  let c:Point,size:number,text:string;if(shape){const b=caption(shape).box;c={x:b.x+b.width/2,y:b.y+b.height/2};size=shape.style?.fontSize??13;text=shape.label}else{const q=wireLabelPlace(wirePieces(d,wire as Exclude<typeof wire,''|undefined>));c={x:q.x,y:q.y-10};size=wireText(wire as Exclude<typeof wire,''|undefined>);text=(wire as {label?:string}).label??''}
+  const box=el('textarea','bd-type');box.value=text;box.rows=1;box.setAttribute('aria-label',shape?'元件文字':'線上的文字');box.style.fontSize=Math.max(12,size*z)+'px';const p=this.toScreen(c),grow=()=>{box.style.width='40px';box.style.height='0';box.style.width=Math.max(90,box.scrollWidth+18)+'px';box.style.height=box.scrollHeight+'px';box.style.left=p.x+'px';box.style.top=p.y+'px'};
+  let done=false;const finish=(ok:boolean)=>{if(done)return;done=true;const v=box.value.replace(/\s+$/,'');this.editor=undefined;box.remove();
+   if(shape){if(fresh&&!v){s.undo();return}if(ok&&v!==shape.label)s.edit(q=>renameShape(q,shape.id,v))}else if(ok&&v!==text)s.edit(q=>labelWire(q,at.wire!,v.replace(/\n/g,' ')))};
+  box.oninput=grow;box.onblur=()=>finish(true);box.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'){finish(false);this.svg.focus()}else if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();finish(true);this.svg.focus()}};this.editor=box;this.root.append(box);grow();box.focus();box.select();
+ }
+ private closeEditor(){const b=this.editor;if(b)b.blur()}
+ // ---- keys shared with the page
+ hold(on:boolean){this.space=on;this.svg.classList.toggle('hand',on)}
+ /** Escape leaves whatever is going on, one step at a time. Returns false when nothing was. */
+ escape():boolean{if(this.session){this.session.cancel?.();this.session=undefined;cancelAnimationFrame(this.frame);this.paint();return true}if(this.strip){this.closeStrip();return true}if(this.pen.length||this.mode!=='select'){this.pen=[];this.setMode('select');return true}if(this.nodes){this.nodes='';this.overlay();return true}if(this.store.chosen.size||this.store.wire){this.store.pick([]);return true}return false}
+ remove(){const s=this.store;if(s.wire){const id=s.wire;s.edit(d=>removeWire(d,id),[]);return}const ids=s.chosen;if(!ids.size)return;if([...ids].every(id=>s.drawing.shapes.find(q=>q.id===id)?.locked)){this.on.report('這個物件鎖定了；先解除鎖定');return}s.edit(d=>({...d,shapes:d.shapes.filter(q=>!ids.has(q.id)||q.locked),connectors:d.connectors.filter(w=>![w.from,w.to].some(e=>ids.has(e.shapeId)&&!d.shapes.find(q=>q.id===e.shapeId)?.locked))}),[])}
+ nudge(x:number,y:number){const s=this.store;if(!s.chosen.size)return;s.edit(d=>({...d,shapes:d.shapes.map((q:Shape)=>s.chosen.has(q.id)&&!q.locked?{...q,x:q.x+x,y:q.y+y}:q)}))}
+}

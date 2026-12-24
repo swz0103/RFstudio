@@ -1,0 +1,67 @@
+import {type Drawing,type Shape,type ShapeStyle,type WireStyle,assertLockedUnchanged,emptyDrawing,expandGroups} from '../../../packages/rf-visio/drawing';
+import {bookOf,MAX_PAGES,parseDrawingBook,validatePageName,type DrawingBook,type DrawingPage} from '../../../packages/rf-visio/book';
+import {parseDrawing} from '../../../packages/rf-visio/editor';
+import {refreshSmart} from '../../../packages/rf-visio/smart-route';
+import type {TextHit} from '../../../packages/rf-visio/text';
+import type {BenchHost} from '../host';
+export const PART_STYLE:Readonly<ShapeStyle>={stroke:'#171c21',strokeWidth:1.8,lineType:'solid',fill:'#ffffff',opacity:1,fontSize:13,textColor:'#171c21',fontFamily:'inter',textAlign:'center'};
+export const FRAME_STYLE:Readonly<ShapeStyle>={...PART_STYLE,fill:'none'};
+export const WIRE_STYLE:Readonly<WireStyle>={stroke:'#171c21',strokeWidth:1.8,lineType:'solid',opacity:1,startArrow:false,endArrow:false,cornerRadius:4};
+export const styleFor=(kind:Shape['kind']):ShapeStyle=>['rectangle','ellipse','annotation','image'].includes(kind)?{...FRAME_STYLE}:{...PART_STYLE};
+export const problem=(e:unknown)=>{const t=e instanceof Error?e.message:String(e);if(/[\u4e00-\u9fff]/.test(t))return t;return /Locked/.test(t)?'這個物件鎖定了；先解除鎖定':/limit|large|exceed/i.test(t)?'內容太多，超過上限':'這個動作不能用在目前的選取'};
+type State={pages:readonly DrawingPage[];active:string};
+/** Pages, selection and undo of the diagrams. Everything the editor does goes through `commit`. */
+export class DiagramStore{
+ private state:State;private past:State[]=[];private future:State[]=[];private book:DrawingBook|undefined;
+ chosen=new Set<string>();wire='';
+ constructor(private readonly host:BenchHost,private readonly changed:()=>void){this.state=this.blank();this.sync(true)}
+ private blank():State{const id=this.id();return {pages:[{id,name:'頁面 1',drawing:emptyDrawing()}],active:id}}
+ readonly id=()=>crypto.randomUUID?.()??this.host.newId();
+ get pages(){return this.state.pages}get active(){return this.state.active}
+ get page(){return this.state.pages.find(p=>p.id===this.state.active)??this.state.pages[0]}
+ get drawing():Drawing{return this.page.drawing}
+ get canUndo(){return this.past.length>0}get canRedo(){return this.future.length>0}
+ get empty(){return this.state.pages.length===1&&!this.drawing.shapes.length}
+ /** Another project was opened: start over with its diagrams. */
+ sync(first=false){const b=this.host.diagram();if(b===this.book&&!first)return false;this.book=b;this.state=b?{pages:b.pages,active:b.activePageId}:this.blank();this.past=[];this.future=[];this.clear();if(!first)this.changed();return true}
+ private publish(next:State):boolean{
+  const book=bookOf(next.pages,next.active);if(!this.host.setDiagram(book)){this.host.report('正在存檔，請再試一次');return false}
+  this.book=book;this.state=next;return true;
+ }
+ private push(next:State):boolean{const now=this.state;if(!this.publish(next))return false;this.past=[...this.past,now].slice(-100);this.future=[];this.tidy();this.changed();return true}
+ private tidy(){const d=this.drawing;this.chosen=new Set([...this.chosen].filter(id=>d.shapes.some(s=>s.id===id&&!s.hidden)));if(!d.connectors.some(w=>w.id===this.wire))this.wire=''}
+ /** Accept a changed page. Wires that find their own way follow; locked parts may not change. */
+ commit(next:Drawing,select?:readonly string[],wire=''):boolean{
+  const now=this.drawing;try{const d=refreshSmart(now,next);if(d!==now){assertLockedUnchanged(now,d);if(d.shapes.length>2000||d.connectors.length>4000)throw Error('limit')}
+   if(select){this.chosen=new Set(select);this.wire=wire}
+   if(d===now){this.changed();return true}
+   return this.push({...this.state,pages:this.state.pages.map(p=>p.id===this.page.id?{...p,drawing:d}:p)});
+  }catch(e){this.host.report(problem(e));this.changed();return false}
+ }
+ /** Run a change and report in plain words when it is not possible. */
+ edit(change:(d:Drawing)=>Drawing,select?:readonly string[]):boolean{try{return this.commit(change(this.drawing),select)}catch(e){this.host.report(problem(e));this.changed();return false}}
+ private travel(from:State[],to:State[]):void{const s=from.pop();if(!s)return;to.push(this.state);if(!this.publish(s)){to.pop();from.push(s);return}this.tidy();this.changed()}
+ undo(){this.travel(this.past,this.future)}redo(){this.travel(this.future,this.past)}
+ clear(){this.chosen=new Set();this.wire=''}
+ pick(ids:readonly string[],wire=''){this.chosen=new Set(expandGroups(this.drawing,ids));this.wire=wire;this.changed()}
+ get ids(){return [...this.chosen]}
+ get shape():Shape|undefined{return this.chosen.size===1?this.drawing.shapes.find(s=>this.chosen.has(s.id)):undefined}
+ get connector(){return this.wire?this.drawing.connectors.find(w=>w.id===this.wire):undefined}
+ get hits():TextHit[]{return this.wire?[{kind:'wire',id:this.wire}]:this.ids.map(id=>({kind:'shape' as const,id}))}
+ /** Looking at another page is not a change to undo. */
+ open(id:string){if(id===this.state.active||!this.state.pages.some(p=>p.id===id))return;if(this.publish({...this.state,active:id})){this.clear();this.changed()}}
+ addPage(drawing:Drawing=emptyDrawing(),name=''){
+  if(this.pages.length>=MAX_PAGES){this.host.report(`最多 ${MAX_PAGES} 頁`);return}const used=new Set(this.pages.map(p=>p.name));let n=this.pages.length+1;while(used.has('頁面 '+n))n++;
+  const id=this.id();this.clear();this.push({pages:[...this.pages,{id,name:name||'頁面 '+n,drawing}],active:id});
+ }
+ renamePage(id:string,name:string){try{const n=validatePageName(name.trim());this.push({...this.state,pages:this.pages.map(p=>p.id===id?{...p,name:n}:p)})}catch{this.host.report('頁面名稱要在 100 字以內');this.changed()}}
+ removePage(id:string){const i=this.pages.findIndex(p=>p.id===id);if(i<0||this.pages.length<2)return;const pages=this.pages.filter(p=>p.id!==id);this.clear();if(this.push({pages,active:this.state.active===id?pages[Math.min(i,pages.length-1)].id:this.state.active}))this.host.report('已刪除頁面，可以復原')}
+ movePage(id:string,by:number){const i=this.pages.findIndex(p=>p.id===id),j=i+by;if(i<0||j<0||j>=this.pages.length)return;const pages=[...this.pages];[pages[i],pages[j]]=[pages[j],pages[i]];this.push({...this.state,pages})}
+ replaceAll(pages:readonly DrawingPage[]){this.push({...this.state,pages})}
+ /** Files saved by the earlier diagram editor, a whole book or one page, arrive as new pages. */
+ import(text:string,name:string){
+  try{const v=JSON.parse(text) as {pages?:unknown},pages=Array.isArray(v?.pages)?parseDrawingBook(text).pages:[{id:'',name:name.replace(/\.[^.]+$/,'').slice(0,100)||'頁面',drawing:parseDrawing(text)}];
+   const base=this.empty?[]:this.pages;if(base.length+pages.length>MAX_PAGES)throw Error(`最多 ${MAX_PAGES} 頁`);const added=pages.map(p=>({...p,id:this.id()}));this.clear();if(this.push({pages:[...base,...added],active:added[0].id}))this.host.report(`已加入 ${added.length} 頁`);
+  }catch(e){this.host.report('不能讀取這個工程圖檔：'+(/[\u4e00-\u9fff]/.test((e as Error).message)?(e as Error).message:'格式不對或檔案損壞'))}
+ }
+}

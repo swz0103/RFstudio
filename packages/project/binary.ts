@@ -1,6 +1,6 @@
 import {validatePlotView,validateOverviewColumns,type OverviewColumns, type PlotView} from '../model/plot-view';
 import {sha256,Source,sourceByteLength,verifiedSourceBlob,ownSource} from '../model/source';
-import type {Plot} from '../chart/multi';
+import type {Plot} from '../model/plot';
 import {checkSourceSizes,LIMITS,validateMetadata,validateSourceInfo,Archive} from './archive';
 import type {DrawingBook} from '../rf-visio/book';
 import {projectDiagram,workspaceMetadata,validateWorkspacePlots,unpackWorkspace} from './workspace';

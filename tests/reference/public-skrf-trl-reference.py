@@ -14,4 +14,4 @@ cal=TRL(measured=[t,r,l],switch_terms=(f,b))
 cal.run()
 ri=lambda s:np.stack((s.real,s.imag),axis=-1).tolist()
 result={"frequency_Hz":t.f.tolist(),"unterminated":[ri(unterminate(n,f,b).s) for n in [t,r,l,d]],"solved_ideals":[ri(n.s) for n in cal.ideals],"corrected":ri(cal.apply_cal(d).s)}
-Path("public-skrf-trl-reference.json").write_text(json.dumps(result,allow_nan=False))
+Path("release/public-skrf-trl-reference.json").write_text(json.dumps(result,allow_nan=False))

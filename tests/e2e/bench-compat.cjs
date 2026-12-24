@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { once } = require('node:events');
 const { chromium } = require(process.env.RF_PLAYWRIGHT || 'playwright');
-const { startPreview } = require('../../preview-live.cjs');
+const { startPreview } = require('../../scripts/preview.cjs');
 
 const root = path.resolve(__dirname, '../..'), html = process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html'), old = f => fs.readFileSync(path.join(root, 'tests/fixtures/projects', f)), pass = n => console.log('PASS', n);
 const numbers = b => b.toString('utf8').replace('\ufeff', '').trim().split(/\r?\n/).slice(1).map(l => l.split(',').map(v => v.replace(/^"|"$/g, '')).filter(v => v !== '' && Number.isFinite(Number(v))).map(Number));

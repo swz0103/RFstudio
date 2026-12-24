@@ -5,7 +5,7 @@ const os=require('node:os');
 const path=require('node:path');
 const {once}=require('node:events');
 const {setTimeout:delay}=require('node:timers/promises');
-const {startPreview}=require('../../preview-live.cjs');
+const {startPreview}=require('../../scripts/preview.cjs');
 
 test('live preview watches source, retains good builds on failure, and serves only preview routes',async()=>{
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'rf-preview-'));

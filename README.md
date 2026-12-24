@@ -37,9 +37,9 @@ npm run preview:live
 
 | 位置 | 內容 |
 |---|---|
-| `apps/web/bench/` | 介面。`main.ts` 是起點，`project.ts` 管資料與存檔 |
-| `apps/web/` | 介面共用部分，以及完整校正與分析面板 |
+| `apps/web/` | 介面。`main.ts` 是起點，`project.ts` 管資料與存檔；`cal`、`chart`、`data`、`rf`、`diagram` 是各頁面，`browser` 是下載、讀檔等瀏覽器功能 |
 | `packages/` | 計算與資料：`rf-core`、`calibration`、`analysis`、`chart`、`parsers`、`model`、`project`、`platform`、`app` |
+| `scripts/` | 建置與本機預覽 |
 | `tools/` | Python 校正工具 |
 | `tests/unit/` | 單元測試 |
 | `tests/e2e/` | 在瀏覽器裡操作正式產品的測試 |
@@ -61,4 +61,4 @@ npm run test:e2e
 
 每個 PR 都會執行單元測試、瀏覽器測試、公開資料比對與效能比較。合併到 `main` 且全部通過後自動部署。`formal-calibration-qualification` 是正式計量資格的關卡，需要獨立的實測證據，目前不會通過，也不影響部署。
 
-完整規格：[docs/RF_STUDIO_SPEC.md](docs/RF_STUDIO_SPEC.md)
+規格與架構：[docs/RF_STUDIO_SPEC.md](docs/RF_STUDIO_SPEC.md)　實測與文獻紀錄：[docs/EVIDENCE.md](docs/EVIDENCE.md)

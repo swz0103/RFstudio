@@ -3,9 +3,7 @@ import {linearTicks} from './axes';
 import type {MapColors} from '../model/trace-extra';
 import {FILL_ZERO} from '../model/trace-extra';
 import type {Point} from '../model/point';
-import type {Curve} from './multi';
-/** Values on a rectangular grid; null where the table has no number. `z[row][column]` follows ys and xs. */
-export interface MapGrid{readonly xs:readonly number[];readonly ys:readonly number[];readonly z:readonly (readonly (number|null)[])[];readonly lo:number;readonly hi:number;readonly label:string}
+import type {Curve,MapGrid} from '../model/curve';
 export interface Extent{x?:readonly number[];y?:readonly number[]}
 type Project=(v:number)=>number;
 export interface Frame{readonly left:number;readonly right:number;readonly top:number;readonly bottom:number}

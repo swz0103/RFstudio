@@ -1,5 +1,6 @@
 import {chartGeometry,type ChartDisplay} from '../model/plot-geometry';
-import type {Plot,Curve} from './multi';
+import type {Curve} from '../model/curve';
+import type {Plot} from '../model/plot';
 import {extents} from './extras';
 import {niceStep} from './axes';
 import {Axis,Settings,defaults,domainFromExtents,transform,validateSettings,groupDelayBounds,engineeringDisplayBounds} from './settings';

@@ -62,8 +62,14 @@ const pass = n => console.log('PASS', n);
     });
     await p.waitForFunction(e => !e.isConnected, old);
     assert.equal(await high.inputValue(), '15'); assert.ok(await high.evaluate(e => e === document.activeElement)); await high.press('Enter');
+    // The same for a field that was entered and not yet typed in.
+    await low.fill('0.9'); const entered = await p.evaluateHandle(() => {
+      const at = name => [...document.querySelectorAll(`.b-cal input[aria-label=${name}]`)].find(e => e.offsetParent);
+      at('最低頻率').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); const f = at('最高頻率'); f.focus(); f.select(); return f;
+    });
+    await p.waitForFunction(e => !e.isConnected, entered); await p.keyboard.insertText('14'); assert.equal(await high.inputValue(), '14');
     await p.waitForFunction(() => document.activeElement?.value === undefined || ![...document.querySelectorAll('.b-cal h1')].some(h => h.textContent === '計算中'));
-    assert.equal(await high.inputValue(), '15'); await low.fill(''); await low.press('Enter'); await high.fill(''); await high.press('Enter');
+    assert.equal(await high.inputValue(), '14'); await low.fill(''); await low.press('Enter'); await high.fill(''); await high.press('Enter');
     await p.waitForTimeout(100); await p.getByRole('heading', { name: '開路的參數' }).waitFor();
   }
   await button('用在校正').click(); assert.equal(await p.getByLabel('開路的定義').inputValue(), 'model'); assert.ok(Math.abs(Number(await p.getByLabel('開路 C0').inputValue()) - 50) < 1);

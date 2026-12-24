@@ -1,7 +1,7 @@
 const {test}=require('node:test'),a=require('node:assert/strict');
 const {renderPlot,legendName}=require('../../build/packages/chart/multi');
 const {viewport}=require('../../build/packages/chart/viewport');
-const {svgExport}=require('../../build/apps/web/browser-export');
+const {svgExport}=require('../../build/apps/web/browser/export');
 const {defaults}=require('../../build/packages/chart/settings');
 const {appearancePreset}=require('../../build/packages/model/appearance');
 const base={id:'dual',title:'Data Plot',kind:'xy',grid:'z',traces:[],markers:[]};

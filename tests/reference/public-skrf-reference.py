@@ -22,5 +22,5 @@ assert np.array_equal(dut.f, reference.f)
 s = corrected.s[:,0,0]
 assert np.all(np.isfinite(s))
 result = {"engine":rf.__version__, "frequency_Hz":dut.f.tolist(), "corrected_ri":np.column_stack((s.real,s.imag)).tolist(), "heldout_max_abs_error":float(np.max(np.abs(s-reference.s[:,0,0])))}
-Path("public-skrf-reference.json").write_text(json.dumps(result, allow_nan=False))
+Path("release/public-skrf-reference.json").write_text(json.dumps(result, allow_nan=False))
 print("scikit-rf",rf.__version__,"held-out delay short max |delta S|",result["heldout_max_abs_error"])
