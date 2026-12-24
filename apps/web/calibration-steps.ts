@@ -14,8 +14,8 @@ const translations:Record<string,string>={
  db:'幅度 (dB)',smith:'Smith 圖',residual:'複數殘差',
  'separate-s1p':'分埠 S1P','paired-s2p':'雙埠 S2P',open:'開路',short:'短路',load:'負載',thru:'直通',
  'thru-ends':'直通兩端','thru-midpoint':'直通中點',resolved:'已處理',measured:'實測',
- 'explicit-zero-assumption':'明示為零','indirect-reciprocal':'間接估算（本機）',strict:'嚴格一致',
- 'measured-qr':'實測 QR（實驗）','approximate-flush':'零長直通',phase:'固定相位',
+ 'explicit-zero-assumption':'明示為零','indirect-reciprocal':'間接估算（本機）',
+ 'measured-qr':'最小平方（建議）','approximate-flush':'零長直通',phase:'固定相位',
  'measured-ratio':'實測傳輸比',delay:'已知延遲',exact:'完全相同','exact-subset':'涵蓋原始頻點','exact-overlap':'僅精確交集'
 };
 export function initCalibrationSteps(pick:PickSource){

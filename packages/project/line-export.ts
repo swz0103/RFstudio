@@ -5,6 +5,6 @@ export function lineCsvHeader(){return fields.map(csvCell).join(',');}
 export function lineCsvRow(input:LineSweepInput,row:LineSweepRow):string{
  if(row.index<0||!Number.isSafeInteger(row.index)||input.longer.freqHz.at(row.index)!==row.frequencyHz)throw Error('Line result grid mismatch');
  const common=['line-characterization-v1',input.longer.sourceId,input.shorter?.network.sourceId??'',input.referencePlane,input.longer.z0[0].re,input.lengthM,input.shorter?.lengthM??'',input.phaseVelocityMin,input.phaseVelocityMax,row.index,row.frequencyHz,row.status];
- const values=row.status==='invalid'?[row.diagnostic,...Array(10).fill('')]:['',row.value.characteristicOhms.re,row.value.characteristicOhms.im,row.value.gammaPerM.re,row.value.gammaPerM.im,row.value.resistanceOhmsPerM,row.value.inductanceHPerM,row.value.conductanceSPerM,row.value.capacitanceFPerM,row.effectivePermittivity,row.value.modelResidual];
+ const values=row.status==='invalid'?[row.diagnostic,...Array(10).fill('')]:[row.value.nearHalfWave?'near half-wave: Zc and RLGC less reliable':'',row.value.characteristicOhms.re,row.value.characteristicOhms.im,row.value.gammaPerM.re,row.value.gammaPerM.im,row.value.resistanceOhmsPerM,row.value.inductanceHPerM,row.value.conductanceSPerM,row.value.capacitanceFPerM,row.effectivePermittivity,row.value.modelResidual];
  return [...common,...values].map(csvCell).join(',');
 }

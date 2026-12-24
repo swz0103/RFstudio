@@ -25,7 +25,10 @@ export interface LinePointInput{
  readonly expectedBeta:number;
  /** Caller attestation: calibrated/deembedded physical line ends. */
  readonly referencePlane:'calibrated-line-ends';
- readonly shorter?:{readonly scattering:ComplexMatrix;readonly lengthM:number};
+ readonly shorter?:{readonly scattering:ComplexMatrix;readonly lengthM:number}|undefined;
+ /** Largest accepted departure from a reciprocal symmetric uniform line.
+  * Defaults to numerical precision; measured data needs a wider value. */
+ readonly modelTolerance?:number|undefined;
 }
 export interface LinePointResult{
  readonly characteristicOhms:Complex;
@@ -36,6 +39,8 @@ export interface LinePointResult{
  readonly capacitanceFPerM:number;
  readonly modelResidual:number;
  readonly effectiveLengthM:number;
+ /** Electrical length within 20 degrees of a multiple of 180: Zc and RLGC amplify measurement error. */
+ readonly nearHalfWave:boolean;
 }
 /** Uniform reciprocal passive line at known absolute reference planes.
  * Not a TRL solver. Never use an unknown fixture ratio to estimate Zc.
@@ -43,7 +48,8 @@ export interface LinePointResult{
  * Fixed gates are numerical/model-consistency checks, not uncertainty bounds.
  */
 export function characterizeLinePoint(input:LinePointInput):LinePointResult{
- const {referenceOhms:z0,lengthM,frequencyHz,expectedBeta,shorter}=input;
+ const {referenceOhms:z0,lengthM,frequencyHz,expectedBeta,shorter,modelTolerance:tolerance=1e-8}=input;
+ if(!Number.isFinite(tolerance)||tolerance<=0||tolerance>=1)throw Error('Invalid line model tolerance');
  if(input.referencePlane!=='calibrated-line-ends')throw Error('Requires known absolute line-end reference planes');
  if(![z0,lengthM,frequencyHz,expectedBeta].every(Number.isFinite)||z0<=0||lengthM<=0||frequencyHz<=0||expectedBeta<0)throw Error('Invalid line inputs');
  const length=lengthM-(shorter?.lengthM??0);
@@ -53,7 +59,7 @@ export function characterizeLinePoint(input:LinePointInput):LinePointResult{
  const [[a,b],[c,d]]=t,trace=scale(add(a,d),0.5);
  const size=Math.max(1,magnitude(a),magnitude(b),magnitude(c),magnitude(d));
  const residual=Math.max(magnitude(sub(a,d))/size,magnitude(sub(sub(mul(a,d),mul(b,c)),one)));
- if(!Number.isFinite(residual)||residual>1e-8)throw Error('Not a reciprocal symmetric uniform line');
+ if(!Number.isFinite(residual)||residual>tolerance)throw Error('Not a reciprocal symmetric uniform line');
  if(Math.min(magnitude(b),magnitude(c))/size<1e-9)throw Error('Line near half-wave or impedance singularity');
  const z=sqrt(div(b,c));
  if(z.re<=0)throw Error('Ambiguous characteristic impedance');
@@ -66,10 +72,10 @@ export function characterizeLinePoint(input:LinePointInput):LinePointResult{
  if(!Number.isSafeInteger(turns)||Math.abs(angle-target)>=Math.PI*(1-1e-10))throw Error('Ambiguous phase branch');
  const gamma={re:g.re/length,im:angle/length},zc=scale(z,z0);
  assertComplex(gamma);assertComplex(zc);
- if(gamma.re< -1e-9/length||gamma.im<0)throw Error('Incompatible passive forward line');
+ if(gamma.re< -(tolerance>1e-8?tolerance:1e-9)/length||gamma.im<0)throw Error('Incompatible passive forward line');
  const series=mul(gamma,zc),shunt=div(gamma,zc),omega=2*Math.PI*frequencyHz;
  if(!Number.isFinite(omega))throw Error('Frequency out of range');
  const l=series.im/omega,cap=shunt.im/omega;
  if(!Number.isFinite(l)||!Number.isFinite(cap))throw Error('RLGC out of range');
- return {characteristicOhms:zc,gammaPerM:gamma,resistanceOhmsPerM:series.re,inductanceHPerM:l,conductanceSPerM:shunt.re,capacitanceFPerM:cap,modelResidual:residual,effectiveLengthM:length};
+ return {characteristicOhms:zc,gammaPerM:gamma,resistanceOhmsPerM:series.re,inductanceHPerM:l,conductanceSPerM:shunt.re,capacitanceFPerM:cap,modelResidual:residual,effectiveLengthM:length,nearHalfWave:Math.abs(Math.sin(angle))<Math.sin(Math.PI/9)};
 }
