@@ -1,10 +1,10 @@
 // Fonts for user-written text: charts (title, axis titles, notes, legend) and vector diagrams.
 const {test}=require('node:test'),a=require('node:assert/strict');
 const {FONT_FAMILIES,isFontFamily,familyStack}=require('../../build/packages/model/fonts');
-const {appearancePreset,appearanceTemplate,validateAppearance,encodeAppearanceTemplate,decodeAppearanceTemplate}=require('../../build/packages/model/appearance');
+const {appearancePreset,appearanceTemplate,validateAppearance}=require('../../build/packages/model/appearance');
 const {defaults}=require('../../build/packages/model/plot');
 const {renderPlot}=require('../../build/packages/chart/multi');
-const D=require('../../build/packages/rf-visio/drawing'),{renderSvg}=require('../../build/packages/rf-visio/svg');
+const D=require('../../build/packages/rf-visio/drawing'),{renderSvg}=require('../support/drawing-tools.cjs');
 const curve={id:'t',name:'量測 A',color:'#315d89',points:[{x:1,y:1},{x:2,y:3}],xLabel:'頻率',yLabel:'幅度'};
 const plot=(extra={},origin=false)=>{const s=defaults();s.appearance={...appearancePreset(origin?'origin':'standard'),...extra};s.notes=[{x:1.5,y:2,text:'共振點'}];return {id:'p',title:'我的標題',kind:'xy',grid:'z',traces:[],markers:[],settings:s}};
 const texts=(svg,family)=>[...svg.matchAll(/<text([^>]*)>([^<]*)</g)].filter(m=>m[1].includes(`font-family="${family}"`)).map(m=>m[2]);
@@ -24,9 +24,9 @@ test('without a text font the SVG carries only the chart family',()=>{
  const svg=renderPlot(plot(),[curve]);a.equal((svg.match(/font-family/g)??[]).length,1);a.match(svg,/font-family="Arial,sans-serif"/);
  a.match(renderPlot(plot({font:'times'}),[curve]),/font-family="Times New Roman,Times,serif"/);
 });
-test('chart fonts validate strictly and survive a template round trip',()=>{
+test('chart fonts validate strictly and only a chosen name font is kept',()=>{
  const v={...appearancePreset('standard'),font:'calibri',textFont:'mingliu'};
- a.deepEqual(decodeAppearanceTemplate(encodeAppearanceTemplate(v)),v);
+ a.deepEqual(appearanceTemplate(v),v);
  a.equal('textFont' in appearanceTemplate(appearancePreset('standard')),false);
  a.throws(()=>validateAppearance({...v,textFont:'x" onload="1'}));a.throws(()=>validateAppearance({...v,font:'constructor'}));
 });

@@ -43,15 +43,6 @@ export function appearanceTemplate(raw:unknown):Appearance {
  const {background,textColor,gridColor,axisColor,font,fontSize,grid,title,frame,tickDirection,minorTicks,titleBold,textFont,open}=raw;
  return {background,textColor,gridColor,axisColor,font,fontSize,grid,title,...(frame===undefined?{}:{frame}),...(tickDirection===undefined?{}:{tickDirection}),...(minorTicks===undefined?{}:{minorTicks}),...(titleBold===undefined?{}:{titleBold}),...(textFont===undefined?{}:{textFont}),...(open===undefined?{}:{open})};
 }
-export function encodeAppearanceTemplate(raw:Appearance):string {
- return JSON.stringify({format:'RF Studio Appearance',version:1,appearance:appearanceTemplate(raw)},null,2);
-}
-export function decodeAppearanceTemplate(text:string):Appearance {
- if(text.length>16384)throw Error('外觀模板超過容量限制');
- const value=JSON.parse(text);
- if(value?.format!=='RF Studio Appearance'||value.version!==1)throw Error('外觀模板格式錯誤');
- return appearanceTemplate(value.appearance);
-}
 
 /** V0.49 style files expose many more visual fields than R2 currently supports.
  * Convert only recognized, validated fields; callers must label the conversion partial. */
@@ -65,9 +56,4 @@ export function legacyAppearance(raw:unknown):Appearance {
  if(s.grid!==undefined){if(typeof s.grid!=='boolean')throw Error('舊格線開關錯誤');a.grid=s.grid}
  if(s.showTitle!==undefined){if(typeof s.showTitle!=='boolean')throw Error('舊標題開關錯誤');a.title=s.showTitle}
  validateAppearance(a);return a;
-}
-export function decodeLegacyAppearanceTemplate(text:string):Appearance{
- if(text.length>16384)throw Error('外觀模板超過容量限制');const v=JSON.parse(text);
- if(v?.format!=='RF Studio Style')throw Error('舊外觀模板格式錯誤');
- const s=v.settings;if(!s||!['bg','textColor','gridColor','axisColor','fontFamily','font','grid','showTitle'].every(k=>Object.hasOwn(s,k)))throw Error('舊外觀模板缺少必要欄位');return legacyAppearance(s);
 }

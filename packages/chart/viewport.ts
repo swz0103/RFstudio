@@ -5,7 +5,6 @@ import {extents} from './extras';
 import {niceStep} from './axes';
 import {Axis,Settings,defaults,domainFromExtents,transform,validateSettings,groupDelayBounds,engineeringDisplayBounds} from './settings';
 export type Range=[number,number];
-export const xyLayout=(dual:boolean)=>({width:900,height:520,left:76,right:dual?76:22,top:45,bottom:65});
 /** Viewport can also be used with a geometry/settings-only descriptor. */
 export function viewport(plot:Pick<Plot,'settings'|'aspectRatio'>&Partial<Pick<Plot,'traces'>>,curves:Curve[],display:ChartDisplay=false){
   const cfg=plot.settings??defaults(), visible=curves.filter(c=>!c.hidden);
@@ -46,10 +45,6 @@ export function zoomRange(range:Range,anchor:number,factor:number):Range{
   if(!Number.isFinite(factor)||factor<=0||!Number.isFinite(anchor))throw Error('縮放參數錯誤');
   const [a,b]=range,t=a+(b-a)*clamp(anchor);return [t+(a-t)*factor,t+(b-t)*factor];
 }
-export function panRange(range:Range,fraction:number):Range{
-  if(!Number.isFinite(fraction))throw Error('平移參數錯誤');
-  const d=(range[1]-range[0])*fraction;return [range[0]+d,range[1]+d];
-}
 export function selectRange(range:Range,a:number,b:number):Range{
   if(!Number.isFinite(a)||!Number.isFinite(b))throw Error('框選參數錯誤');
   const lo=clamp(Math.min(a,b)),hi=clamp(Math.max(a,b));
@@ -60,7 +55,4 @@ export function changeView(plot:Plot,curves:Curve[],operation:(range:Range,key:'
   const cfg=structuredClone(plot.settings??defaults()),v=viewport(plot,curves);
   for(const key of ['x','left','right'] as const){if(key==='right'&&!v.dual)continue;cfg[key]=fromRange(cfg[key],operation(v[key],key));}
   validateSettings(cfg);return cfg;
-}
-export function resetView(plot:Plot):Settings{
-  const cfg=structuredClone(plot.settings??defaults());for(const key of ['x','left','right'] as const)cfg[key]={scale:cfg[key].scale};return cfg;
 }

@@ -11,7 +11,3 @@ export function rfDisplayRange(curves:readonly {hidden?:boolean;points:readonly 
  let max=1;for(const c of curves)if(!c.hidden)for(const q of c.points)if(Number.isFinite(q.x)&&Number.isFinite(q.y))max=Math.max(max,Math.hypot(q.x,q.y));
  return Math.max(1,Math.ceil(max*10)/10);
 }
-export function zoomRfRadius(current:number,factor:number,kind:'smith'|'polar'):number{
- if(!Number.isFinite(current)||current<=0||current>1000||!Number.isFinite(factor)||factor<=0)throw Error('目前自動半徑超出手動縮放範圍');
- const value=Math.min(1000,Math.max(kind==='smith'?1:.001,current*factor));validateRfRadius(value,kind);return value;
-}

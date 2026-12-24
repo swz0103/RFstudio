@@ -3,7 +3,8 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const B='../../build/packages/',{parseTouchstone}=require(B+'parsers/touchstone');
 const {runCalibration,outcomeNetwork,commonGrid,bands}=require(B+'calibration/workflow'),{estimatePermittivity}=require(B+'calibration/line-delay');
 const {calibrateSeparateSoltBatch}=require(B+'calibration/solt-sweep');
-const {starTerms,embedMultiport,correctMultiport,unterminateMultiport}=require(B+'calibration/multiport'),{signs}=require(B+'calibration/unknown-thru');
+const {starTerms,correctMultiport,unterminateMultiport}=require(B+'calibration/multiport'),{signs}=require(B+'calibration/unknown-thru');
+const {solveComplexMatrix}=require(B+'rf-core/matrix'),mul=(a,b)=>({re:a.re*b.re-a.im*b.im,im:a.re*b.im+a.im*b.re}),add=(a,b)=>({re:a.re+b.re,im:a.im+b.im});
 const root=path.join(__dirname,'../fixtures');let id=0;
 const read=f=>parseTouchstone(path.basename(f),fs.readFileSync(path.join(root,'measured',f),'utf8'),f+'#'+(++id));
 const pcb=n=>read('pcb-sma-multiline/'+n),board=n=>read('pcb-15mm-trl/'+n);
@@ -63,6 +64,15 @@ test('lines that are not 50 ohm: the result is brought back to the impedance of 
  o.rows.forEach((r,k)=>{if(!r.s||!plain.rows[k].s)return;seen++;const t=plain.rows[k].s[1][0],t2={re:t.re*t.re-t.im*t.im,im:2*t.re*t.im},d={re:1-g*g*t2.re,im:-g*g*t2.im},a={re:g*(1-t2.re),im:-g*t2.im},m=d.re**2+d.im**2,want={re:(a.re*d.re+a.im*d.im)/m,im:(a.im*d.re-a.re*d.im)/m};assert.ok(Math.hypot(r.s[0][0].re-want.re,r.s[0][0].im-want.im)<1e-7,String(k))});
  assert.ok(seen>=8,String(seen));await assert.rejects(runCalibration({...job,lineOhms:-1}));
 });
+/** What an analyser with these errors reads for a device S: with port j driven, b = S a and a = G b + e_j. */
+const embedMultiport=(s,t)=>{
+ const out=s.map(()=>[]),zero={re:0,im:0},sub=(p,q)=>({re:p.re-q.re,im:p.im-q.im});
+ for(let j=0;j<s.length;j++){
+  const g=i=>i===j?t.ports[i].sourceMatch:t.ports[i].loadMatch,b=solveComplexMatrix(s.map((r,i)=>r.map((v,k)=>sub(i===k?{re:1,im:0}:zero,mul(v,g(k))))),s.map(r=>[r[j]])).value;
+  for(let i=0;i<s.length;i++)out[i][j]=i===j?add(t.ports[i].directivity,mul(t.ports[i].reflectionTracking,b[i][0])):mul(t.tracking[i][j],b[i][0]);
+ }
+ return out;
+};
 test('star terms describe every path of a random analyser',()=>{
  let seed=7;const u=()=>(seed=(seed*16807)%2147483647)/2147483647-.5,c=(re,im,a)=>({re:re+a*u(),im:im+a*u()});
  const ports=Array.from({length:4},()=>({directivity:c(.05,0,.1),sourceMatch:c(.1,0,.1),reflectionTracking:c(.8,.2,.2),loadMatch:c(.1,0,.1)}));

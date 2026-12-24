@@ -154,7 +154,6 @@ export const catalog={
 } satisfies Record<string,SymbolSpec>;
 export type SymbolKind=keyof typeof catalog;
 export const spec=(kind:SymbolKind):SymbolSpec=>catalog[kind];
-export const isSymbolKind=(v:unknown):v is SymbolKind=>typeof v==='string'&&Object.hasOwn(catalog,v);
 export const symbols=Object.fromEntries(Object.entries(catalog).map(([k,v])=>[k,(v as SymbolSpec).ports])) as Record<SymbolKind,readonly Port[]>;
 export const GROUPS:readonly SymbolGroup[]=['放大','變頻','濾波','訊號源','控制','分路與合路','被動元件','GaN','MMIC','CMOS','數位','天線','儀器與接頭','圖形'];
 /** Parts a library search returns, best first: name, then other words. */

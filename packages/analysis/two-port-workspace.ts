@@ -1,4 +1,4 @@
-import type {Network,NetworkView} from '../model/network';
+import type {NetworkView} from '../model/network';
 import type {ComplexMatrix} from '../rf-core/matrix';
 import {sampleScattering,cascadeFourPort,deembedFourPort} from '../rf-core/network-matrix';
 import {cascadeScattering,deembedScattering,splitEqualFixture} from '../rf-core/two-port';
@@ -29,20 +29,6 @@ export function* connectionRows(mode:Operation,nets:readonly NetworkView[]):Gene
    else{const value=a.map((r,i)=>r.map((v,j)=>({re:v.re-b[i][j].re,im:v.im-b[i][j].im}))),errors=value.flat().map(v=>Math.hypot(v.re,v.im));if(errors.some(e=>!Number.isFinite(e)))throw Error('Nonfinite verification residual');yield {index,frequencyHz,status:'ok',value,maxError:Math.max(...errors),rmsError:Math.sqrt(errors.reduce((s,v)=>s+v*v,0)/errors.length)};}
   }catch(e){yield {index,frequencyHz,status:'invalid',diagnostic:(e as Error).message};}
  }
-}
-export function checkConnectionRows(ref:NetworkView,rows:readonly ConnectionRow[]){
- if(!rows.length||rows.length!==ref.freqHz.length||rows.some((q,i)=>q.index!==i||q.frequencyHz!==ref.freqHz.at(i)))throw Error('Result grid mismatch');
-}
-export function connectionNetwork(mode:Operation,ref:NetworkView,rows:readonly ConnectionRow[]):Network{
- if(mode==='verify')throw Error('Verification residual is not a physical network');
- checkConnectionRows(ref,rows);const count=rows.length,ports=ref.ports,width=ports*ports;if(![2,4].includes(ports)||count*width>200000)throw Error('Unsupported result dimensions');const freqHz=new Float64Array(count),data=new Float64Array(count*width*2),mask=new Uint8Array(count*width).fill(1);
- for(const q of rows){if(q.status!=='ok')throw Error('Invalid points: export diagnostic CSV instead');if(q.value.length!==ports||q.value.some(r=>r.length!==ports))throw Error('Result port count mismatch');freqHz[q.index]=q.frequencyHz;for(let i=0;i<ports;i++)for(let j=0;j<ports;j++){const v=q.value[i][j];if(!Number.isFinite(v.re)||!Number.isFinite(v.im))throw Error('Invalid result');const k=2*(q.index*width+i*ports+j);data[k]=v.re;data[k+1]=v.im;}}
- return {ports,waveDef:'power',freqHz,data,mask,z0:ref.z0.map(v=>({...v})),sourceId:''};
-}
-export function verificationSummary(rows:readonly ConnectionRow[],limit:number){
- if(!rows.length||!Number.isFinite(limit)||limit<=0)throw Error('Explicit positive verification tolerance required');
- let invalid=0,maxError=0,sum=0,valid=0;for(const q of rows){if(q.status!=='ok'){invalid++;continue;}if(q.maxError===undefined||q.rmsError===undefined||!Number.isFinite(q.maxError)||!Number.isFinite(q.rmsError))throw Error('Not verification rows');valid++;maxError=Math.max(maxError,q.maxError);sum+=q.rmsError*q.rmsError;}
- return {points:rows.length,invalid,maxError:valid?maxError:null,rmsError:valid?Math.sqrt(sum/valid):null,limit,accepted:invalid===0&&maxError<=limit};
 }
 
 export interface EqualFixtureInput{

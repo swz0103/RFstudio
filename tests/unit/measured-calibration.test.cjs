@@ -1,7 +1,7 @@
 // Acceptance on public measurements. A calibration that only works on ideal data is not usable.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const B='../../build/packages/',{parseTouchstone}=require(B+'parsers/touchstone');
-const {calibrateTrlSweep,trlResidualExcess}=require(B+'calibration/trl-sweep'),{calibrateMultilineDutSweep}=require(B+'calibration/trl-multiline-sweep');
+const {calibrateTrlSweep}=require(B+'calibration/trl-sweep'),{calibrateMultilineDutSweep}=require(B+'calibration/trl-multiline-sweep');
 const {characterizeLineSweep,MEASURED_LINE_TOLERANCE}=require(B+'analysis/line-sweep');
 const root=path.join(__dirname,'../fixtures/measured');let id=0;
 const read=f=>parseTouchstone(path.basename(f),fs.readFileSync(path.join(root,f),'utf8'),f+'#'+(++id));
@@ -32,7 +32,7 @@ test('single-line TRL on a second PCB with separate open standards',()=>{
 test('a large standard residual is reported, not refused',()=>{
  const tight={...report,standardTolerance:1e-4},rows=[...calibrateTrlSweep(pcbTrl('step_line.s2p',tight))],loose=[...calibrateTrlSweep(pcbTrl('step_line.s2p',report))];
  assert.equal(ok(rows).length,ok(loose).length);assert.deepEqual(rows.map(q=>q.value?.calibrated),loose.map(q=>q.value?.calibrated));
- const over=trlResidualExcess(rows,1e-4);assert.ok(over.length>0);for(const q of over)assert.ok(q.value.standardFitResidual>1e-4);
+ const over=ok(rows).filter(q=>q.value.standardFitResidual>1e-4);assert.ok(over.length>0);
  const refused=[...calibrateTrlSweep(pcbTrl('step_line.s2p',{kind:'measured-qr',standardTolerance:1e-4}))];
  assert.equal(ok(refused).length,ok(rows).length-over.length);
 });

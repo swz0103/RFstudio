@@ -25,7 +25,6 @@ export function svgExport(p:Plot,curves:Curve[],size?:DisplaySize,widthMm?:numbe
  if(face)svg=svg.replace(/<svg [^>]*>/,open=>`${open}<style>${face}</style>`);
  return svg.replace(/viewBox="0 0 (\d+) (\d+)"/,(_,w,h)=>`viewBox="0 0 ${w} ${h}" `+(widthMm?`width="${widthMm}mm" height="${+(widthMm*h/w).toFixed(3)}mm"`:`width="${w}" height="${h}"`));
 }
-export async function pngBytes(p:Plot,curves:Curve[],width?:number,dpi=96,size?:DisplaySize){return rasterizeSvg(svgExport(p,curves,size),width,dpi)}
 /** Rasterize internally generated SVG only, preserving aspect ratio and DPI. */
 export async function rasterizeSvg(source:string,width?:number,dpi=96,background:"transparent"|"white"="transparent"){
  if(background!=="transparent"&&background!=="white")throw Error("Invalid PNG background");

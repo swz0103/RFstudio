@@ -19,7 +19,6 @@ import {plainText,richText} from './rich-text';
 import {renderBars,renderColorBar,renderErrorBars,renderMap,renderUnder} from './extras';
 export type {Kind,Plot,TraceInput,Derivation} from '../model/plot';
 export type {Curve} from '../model/curve';
-export const esc=(s:string)=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 export function complexTrace(n:NetworkView,i:number,j:number):Point[]{if(!Number.isInteger(i)||!Number.isInteger(j)||i<0||j<0||i>=n.ports||j>=n.ports)throw Error('埠超出範圍');return Array.from(n.freqHz,(_,k)=>{const a=index(n,k,i,j);return n.mask.at(a/2)!?{x:n.data.at(a)!,y:n.data.at(a+1)!}:{x:NaN,y:NaN}})}
 export function nearest(p:Point[],x:number):number{let best=-1,d=Infinity;for(let i=0;i<p.length;i++){const q=p[i];if(Number.isFinite(q.x)&&Number.isFinite(q.y)&&Math.abs(q.x-x)<d){best=i;d=Math.abs(q.x-x)}}return best}
 /** Legend text is limited to the width of 20 Latin characters (a CJK character takes 5/3). File names share

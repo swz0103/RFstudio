@@ -27,14 +27,6 @@ export function synthesizeLMatch(z0:number,load:Complex,f:number):LMatch[]{
  if(!out.length)throw Error('沒有可表示的 L 型匹配解');return out;
 }
 
-/** S11 in dB at an actual load sample. Invalid/singular or exactly zero
- * reflection has no finite plotted ordinate; never invent a floor. */
-export function lMatchReflection(q:LMatch,load:Complex,f:number,z0:number):number{
- try{if(!Number.isFinite(z0)||z0<=0)return NaN;const z=lMatchInput(q,load,f);return magnitude(div({re:z.re-z0,im:z.im},{re:z.re+z0,im:z.im}));}catch{return NaN;}
-}
-export function lMatchReturnLoss(q:LMatch,load:Complex,f:number,z0:number):number{
- const g=lMatchReflection(q,load,f,z0);return g>0?20*Math.log10(g):NaN;
-}
 /** Count observed frequency samples, not an interpolated bandwidth.
  * Zero reflection is valid and satisfies any finite return-loss threshold. */
 export function matchBandSummary(samples:readonly {hz:number;reflection:number}[],min:number,max:number,thresholdDb:number){
@@ -136,9 +128,3 @@ export function finiteQMatchPower(sections:readonly LMatch[],load:Complex,f:numb
  return {input,reflection,transducerGain:delivered/available,acceptedFraction:accepted/available,dissipatedFraction:dissipated/available,sectionLossFractions:losses.map(v=>v/available),balance};
 }
 
-/** Power fractions at original frequency samples; invalid load points stay gaps. */
-export function finiteQPowerSweep(sections:readonly LMatch[],samples:readonly {hz:number;z?:Complex}[],z0:number,inductorQ:number,capacitorQ:number){
- if(!Number.isFinite(z0)||z0<=0||![inductorQ,capacitorQ].every(v=>v>0&&(Number.isFinite(v)||v===Infinity)))throw Error('無效參考阻抗或 Q');
- if(!sections.length||sections.length>16||samples.length*sections.length>2_000_000)throw Error('功率分析容量超限');
- return samples.map(({hz,z})=>{try{if(!z)throw Error('缺少負載');const p=finiteQMatchPower(sections,z,hz,z0,inductorQ,capacitorQ);return {hz,reflected:p.reflection**2,delivered:p.transducerGain,dissipated:p.dissipatedFraction};}catch{return {hz,reflected:NaN,delivered:NaN,dissipated:NaN};}});
-}

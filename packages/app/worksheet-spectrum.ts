@@ -1,5 +1,4 @@
 import type {DatasetView} from '../model/dataset';
-import {intervalCurveStats} from '../analysis/curve-operations';
 export type SpectrumWindow='rectangular'|'hann';
 export type WelchAverage='mean'|'median';
 /** In-place radix-2 DFT, inverse normalized by N. */
@@ -56,154 +55,12 @@ export function worksheetSpectrum(t:DatasetView,x:number,y:number,window:Spectru
  return {columns:['Frequency (1 / '+t.columns[x]+')','DFT real ['+t.columns[y]+']','DFT imag ['+t.columns[y]+']','Peak amplitude ['+t.columns[y]+']','Phase (deg)','PSD ['+t.columns[y]+'² / (1 / '+t.columns[x]+')]'],rows,missing:0,count:n,spacing:dt,resolution,coherentGain:weight/n,enbw:energy/(weight*weight*dt)};
 }
 
-/** Validate the complete original input without a discarded whole-grid FFT. */
-function checkedSpectrumGrid(t:DatasetView,x:number,ys:readonly number[],window:SpectrumWindow,demean:boolean){
- const n=t.rows.length,indices=[x,...ys];
- if(!indices.every(i=>Number.isSafeInteger(i)&&i>=0&&i<t.columns.length)||new Set(indices).size!==indices.length)throw Error('請選擇不同 X/Y 欄位');
- if(!['rectangular','hann'].includes(window)||typeof demean!=='boolean')throw Error('無效 FFT 設定');
- if(n<2||n>131072)throw Error('FFT 支援 2–131072 個完整樣本');
- for(const row of t.rows)if(indices.some(i=>row[i]==null||!Number.isFinite(row[i])))throw Error('FFT 不接受缺漏或非有限值');
- const spacing=(t.rows[n-1][x]!-t.rows[0][x]!)/(n-1);
- if(!Number.isFinite(spacing)||spacing<=0)throw Error('X 必須嚴格遞增且等間距');
- for(let i=1;i<n;i++){const d=t.rows[i][x]!-t.rows[i-1][x]!;if(d<=0||Math.abs(d-spacing)>1e-6*spacing)throw Error('X 非等間距；不自動插值');}
- return spacing;
-}
 
-/** Full-record spectra of 1–8 independent channels on one exact X
- * grid. Keep selected column order, all complex DFT, amplitude, phase and
- * density fields, and use distinct labels even for duplicated headers. */
-export function worksheetSpectrumMany(t:DatasetView,x:number,ys:readonly number[],window:SpectrumWindow,demean=false){
- if(ys.length<1||ys.length>8||new Set(ys).size!==ys.length||ys.includes(x))throw Error('請選擇 1–8 個不同 Y 欄位，且不得包含 X 欄');
- checkedSpectrumGrid(t,x,ys,window,demean);
- if(t.rows.length*ys.length>524288)throw Error('多欄 FFT 運算容量超限');
- const channels=ys.map(y=>worksheetSpectrum(t,x,y,window,demean)),first=channels[0];
- const columns=[first.columns[0],...channels.flatMap((ch,i)=>ch.columns.slice(1).map((label,k)=>{const named=k===3&&ys.length>1?'Phase ['+t.columns[ys[i]]+'] (deg)':label;return ys.some((y,j)=>j!==i&&t.columns[y]===t.columns[ys[i]])?named+' [欄 '+(ys[i]+1)+']':named;}))];
- const rows=first.rows.map((r,i)=>[r[0],...channels.flatMap(ch=>ch.rows[i].slice(1))]);
- return {...first,columns,rows,channelColumns:[...ys],channelCount:ys.length};
-}
 
-/** Welch mean or bias-corrected median of one-sided periodograms; complete segments only, no padding.
- * Detrend each segment independently; same FFT and window-energy convention
- * as worksheetSpectrum. Reference scipy.signal.welch, average='mean' or 'median'. */
-export function worksheetWelch(t:DatasetView,x:number,y:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number,average:WelchAverage='mean'){
- if(average!=='mean'&&average!=='median')throw Error('無效 Welch 平均方式');
- const n=t.rows.length;if(!Number.isSafeInteger(length)||!Number.isSafeInteger(overlap)||length<2||length>n||overlap<0||overlap>=length)throw Error('無效區段長度或重疊點數');
- const spacing=checkedSpectrumGrid(t,x,[y],window,demean);
- const checked={spacing,columns:['Frequency (1 / '+t.columns[x]+')','','','','','PSD ['+t.columns[y]+'² / (1 / '+t.columns[x]+')]']};
- const step=length-overlap,segments=1+Math.floor((n-length)/step);
- if(segments*length>2_000_000)throw Error('Welch 分段運算容量超限');
- const bins=Math.floor(length/2)+1,mean=new Float64Array(bins),samples=average==='median'?Array.from({length:bins},()=>new Float64Array(segments)):undefined;let enbw=0,resolution=0;
- for(let i=0;i<segments;i++){const start=i*step,q=worksheetSpectrum({...t,rows:t.rows.slice(start,start+length)},x,y,window,demean);enbw=q.enbw;resolution=1/(length*checked.spacing);for(let k=0;k<bins;k++){const p=q.rows[k][5]!;if(samples)samples[k][i]=p;else mean[k]+=(p-mean[k])/(i+1);}}
- let medianBias=1;
- if(samples){for(let i=1;i<=Math.floor((segments-1)/2);i++)medianBias+=1/(2*i+1)-1/(2*i);
-  for(let k=0;k<bins;k++){const values=samples[k].sort(),mid=Math.floor(segments/2);mean[k]=(segments%2?values[mid]:values[mid-1]/2+values[mid]/2)/medianBias;}
- }
- const rows=Array.from(mean,(v,k)=>[k*resolution,v]);if(rows.some(r=>r.some(v=>!Number.isFinite(v))))throw Error('Welch 結果超出可表示範圍');
- return {columns:[checked.columns[0],checked.columns[5]],rows,missing:0,count:n,segments,length,overlap,average,medianBias,unusedTail:n-((segments-1)*step+length),resolution,enbw};
-}
 
-/** Independent PSD of each selected worksheet channel on the same original X
- * grid, window and segment settings. No cross-power/coherence is implied. */
-export function worksheetWelchMany(t:DatasetView,x:number,ys:readonly number[],window:SpectrumWindow,demean:boolean,length:number,overlap:number,average:WelchAverage='mean'){
- if(ys.length<1||ys.length>8||new Set(ys).size!==ys.length||ys.includes(x))throw Error('請選擇 1–8 個不同 Y 欄位，且不得包含 X 欄');
- if(!Number.isSafeInteger(length)||!Number.isSafeInteger(overlap)||length<2||length>t.rows.length||overlap<0||overlap>=length)throw Error('無效區段長度或重疊點數');
- const segments=1+Math.floor((t.rows.length-length)/(length-overlap));
- if(segments*length*ys.length>4_000_000)throw Error('多欄 Welch 分段運算容量超限');
- const channels=ys.map(y=>worksheetWelch(t,x,y,window,demean,length,overlap,average)),first=channels[0],labels=channels.map(q=>q.columns[1]);
- const columns=[first.columns[0],...labels.map((label,i)=>labels.filter(v=>v===label).length>1?label+' [欄 '+(ys[i]+1)+']':label)];
- const rows=first.rows.map((r,i)=>[r[0],...channels.map(q=>q.rows[i][1])]);
- return {...first,columns,rows,channelColumns:[...ys]};
-}
 
-/** Welch cross spectral density and magnitude-squared coherence.
- * CSD convention: conjugate(A) * B, arithmetic mean of paired one-sided
- * modified periodograms. Undefined coherence/phase remains null. */
-export function worksheetCrossSpectrum(t:DatasetView,x:number,a:number,b:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number){
- const n=t.rows.length;if(!Number.isSafeInteger(length)||!Number.isSafeInteger(overlap)||length<2||length>n||overlap<0||overlap>=length)throw Error('無效區段長度或重疊點數');
- const spacing=checkedSpectrumGrid(t,x,[a,b],window,demean),step=length-overlap,segments=1+Math.floor((n-length)/step);
- if(segments<2)throw Error('相干性估計至少需要兩個完整區段');
- if(segments*length>2_000_000)throw Error('互頻譜分段運算容量超限');
- const bins=Math.floor(length/2)+1,pa=new Float64Array(bins),pb=new Float64Array(bins),cr=new Float64Array(bins),ci=new Float64Array(bins);
- const unit=(r:number,i:number)=>{const s=Math.max(Math.abs(r),Math.abs(i));if(!s)return [0,0];const z=Math.hypot(r/s,i/s);return [(r/s)/z,(i/s)/z];};
- for(let s=0;s<segments;s++){
-  const start=s*step,segment={...t,rows:t.rows.slice(start,start+length)},p=worksheetSpectrum(segment,x,a,window,demean),q=worksheetSpectrum(segment,x,b,window,demean),old=s/(s+1),weight=1/(s+1);
-  for(let k=0;k<bins;k++){
-   const A=p.rows[k],B=q.rows[k],u=unit(A[1]!,A[2]!),v=unit(B[1]!,B[2]!),amp=Math.sqrt(A[5]!)*Math.sqrt(B[5]!);
-   pa[k]+= (A[5]!-pa[k])/(s+1);pb[k]+=(B[5]!-pb[k])/(s+1);
-   cr[k]=cr[k]*old+amp*(u[0]*v[0]+u[1]*v[1])*weight;ci[k]=ci[k]*old+amp*(u[0]*v[1]-u[1]*v[0])*weight;
-  }
- }
- const resolution=1/(length*spacing);if(!Number.isFinite(resolution)||resolution<=0)throw Error('無效頻率間距');
- const rows:(number|null)[][]=[];let missing=0;
- for(let k=0;k<bins;k++){
-  // Constant detrending with a rectangular window removes DC exactly.
-  // Numerical cancellation noise must not create a spurious coherence ratio.
-  if(k===0&&demean&&window==='rectangular'){rows.push([0,0,0,0,0,null,null]);missing++;continue;}
-  const scale=Math.sqrt(pa[k])*Math.sqrt(pb[k]),re=cr[k],im=ci[k],f=k*resolution;
-  if(![scale,re,im,f,pa[k],pb[k]].every(Number.isFinite))throw Error('互頻譜結果超出可表示範圍');
-  let coherence:number|null=null;if(scale>0){const v=(re/scale)**2+(im/scale)**2;if(!Number.isFinite(v)||v>1+1e-10)throw Error('相干性超出數值範圍');coherence=Math.min(1,v);}
-  const phase=re!==0||im!==0?Math.atan2(im,re)*180/Math.PI:null;
-  if(coherence===null)missing++;
-  rows.push([f,pa[k],pb[k],re,im,coherence,phase]);
- }
- const freq='1 / '+t.columns[x],aLabel=t.columns[a],bLabel=t.columns[b],cross=aLabel+' × '+bLabel+' / ('+freq+')';
- return {columns:['Frequency ('+freq+')','PSD A ['+aLabel+'² / ('+freq+')]','PSD B ['+bLabel+'² / ('+freq+')]','CSD real ['+cross+']','CSD imag ['+cross+']','Magnitude-squared coherence','CSD phase (deg)'],rows,missing,count:n,segments,length,overlap,resolution,unusedTail:n-((segments-1)*step+length)};
-}
 
-/** Welch H1 = Pab/Paa, H2 = Pbb/conj(Pab), A input/B output.
- * Preserve the coherence and original grid; never replace undefined ratios
- * or logarithms with an invented finite value. These are spectral estimates. */
-export function worksheetTransferEstimate(t:DatasetView,x:number,a:number,b:number,window:SpectrumWindow,demean:boolean,length:number,overlap:number){
- const q=worksheetCrossSpectrum(t,x,a,b,window,demean,length,overlap);
- const fields=(re:number,im:number): (number|null)[]=>{
-  if(!Number.isFinite(re)||!Number.isFinite(im))return [null,null,null,null];
-  const m=Math.max(Math.abs(re),Math.abs(im));
-  if(!m)return [re,im,null,null];
-  return [re,im,20*(Math.log10(m)+Math.log10(Math.hypot(re/m,im/m))),Math.atan2(im,re)*180/Math.PI];
- };
- let missing=0;
- const rows=q.rows.map(([f,pa,pb,re,im,coherence])=>{
-  const h1=pa!>0?fields(re!/pa!,im!/pa!):fields(NaN,NaN);
-  const m=Math.max(Math.abs(re!),Math.abs(im!));
-  let h2=fields(NaN,NaN);
-  if(m>0&&pb!>0){const u=re!/m,v=im!/m,d=u*u+v*v,scale=(pb!/m)/d;h2=fields(scale*u,scale*v);}
-  if(h1[2]===null||h2[2]===null)missing++;
-  return [f,coherence,...h1,...h2];
- });
- const ratio=t.columns[b]+' / '+t.columns[a];
- return {...q,columns:[q.columns[0],q.columns[5],'H1 real ['+ratio+']','H1 imag ['+ratio+']','H1 magnitude (dB re 1 '+ratio+')','H1 phase (deg)','H2 real ['+ratio+']','H2 imag ['+ratio+']','H2 magnitude (dB re 1 '+ratio+')','H2 phase (deg)'],rows,missing};
-}
 
-/** Linear (not circular) cross-correlation R_AB[k]=sum A[i] B[i+k].
- * Computational FFT padding prevents wraparound; it adds no observations.
- * Normalized value uses full-record energy, not per-lag Pearson correlation.
- * Positive lag means B is later than A only for an actual time sequence. */
-export function worksheetCrossCorrelation(t:DatasetView,x:number,a:number,b:number,demean:boolean,maxLag:number){
- const n=t.rows.length,spacing=checkedSpectrumGrid(t,x,[a,b],'rectangular',demean);
- if(!Number.isSafeInteger(maxLag)||maxLag<0||maxLag>=n)throw Error('最大延遲須為 0 至樣本數減 1 的整數');
- let m=1;while(m<2*n-1)m*=2;
- const build=(col:number)=>{
-  const scale=t.rows.reduce((q,r)=>Math.max(q,Math.abs(r[col]!)),0)||1;
-  const mean=demean?t.rows.reduce((q,r)=>q+(r[col]!/scale)/n,0):0;
-  const re=new Float64Array(m),im=new Float64Array(m);let energy=0;
-  for(let i=0;i<n;i++){const v=t.rows[i][col]!/scale-mean;re[i]=v;energy+=v*v;}
-  // Constant series: avoid turning mean summation roundoff into a ratio.
-  if(demean&&t.rows.every(r=>r[col]===t.rows[0][col])){re.fill(0);energy=0;}
-  radix2(re,im);return {re,im,energy,scale};
- };
- const A=build(a),B=build(b),den=Math.sqrt(A.energy)*Math.sqrt(B.energy);
- for(let i=0;i<m;i++){const re=A.re[i]*B.re[i]+A.im[i]*B.im[i],im=A.re[i]*B.im[i]-A.im[i]*B.re[i];A.re[i]=re;A.im[i]=im;}
- radix2(A.re,A.im,true);
- const rows:(number|null)[][]=[];let missing=0;
- for(let k=-maxLag;k<=maxLag;k++){
-  const sample=A.re[k<0?m+k:k],raw=(sample*Math.min(A.scale,B.scale))*Math.max(A.scale,B.scale),lag=k*spacing;
-  if(!Number.isFinite(raw)||!Number.isFinite(lag))throw Error('互相關超出可表示範圍');
-  let normalized:number|null=null;if(den>0){const v=sample/den;if(!Number.isFinite(v)||Math.abs(v)>1+1e-10)throw Error('互相關超出數值範圍');normalized=Math.max(-1,Math.min(1,v));}
-  if(normalized===null)missing++;
-  rows.push([k,lag,n-Math.abs(k),raw,normalized]);
- }
- return {columns:['Lag (samples)','Lag ['+t.columns[x]+']','Overlap samples','Cross-correlation sum ['+t.columns[a]+' × '+t.columns[b]+']','Energy-normalized cross-correlation'],rows,missing,count:n,spacing,maxLag,demean};
-}
 
 /** Local maxima with SciPy-compatible flat-top midpoint and prominence.
  * Width is measured at half prominence by linear interpolation in X.
@@ -233,19 +90,6 @@ export function worksheetPeaks(t:DatasetView,x:number,y:number,minProminence=0){
  return {columns:[t.columns[x],t.columns[y],'Prominence','Half-prominence width','Left X','Right X'],rows,missing:0};
 }
 
-/** Each selected trace has its own extrema and peak count. Results are
- * aligned by peak ordinal, NOT by X; missing ranks are blank, never zero.
- * Widths are interpolated in the original X unit (including uneven X). */
-export function worksheetPeaksMany(t:DatasetView,x:number,ys:readonly number[],minProminence=0){
- if(ys.length<1||ys.length>8||new Set(ys).size!==ys.length||ys.includes(x))throw Error('請選擇 1–8 個不同 Y 欄且不得包含 X 欄');
- if(t.rows.length*ys.length>524288)throw Error('多欄峰值分析容量超限');
- const channels=ys.map(y=>({column:y,name:t.columns[y],result:worksheetPeaks(t,x,y,minProminence)}));
- const count=Math.max(...channels.map(c=>c.result.rows.length));
- if(channels.length===1)return {...channels[0].result,channels,channelColumns:[...ys],totalPeaks:count};
- const columns=channels.flatMap(c=>{const name=c.name+' [欄 '+(c.column+1)+']';return ['Peak '+t.columns[x]+' - '+name,'Peak value - '+name,'Prominence - '+name,'Half-prominence width ('+t.columns[x]+') - '+name,'Left '+t.columns[x]+' - '+name,'Right '+t.columns[x]+' - '+name];});
- const rows=Array.from({length:count},(_,i)=>channels.flatMap(c=>c.result.rows[i]??[null,null,null,null,null,null]));
- return {columns,rows,missing:0,channels,channelColumns:[...ys],totalPeaks:channels.reduce((n,c)=>n+c.result.rows.length,0)};
-}
 
 /** Local polynomial least squares, degree 2, evaluated at the current X.
  * Shift the full odd window at boundaries (no invented padding).
@@ -364,38 +208,6 @@ export function worksheetBaselineMany(t:DatasetView,x:number,ys:readonly number[
 }
 
 
-/** Compare explicit bands on multiple measured worksheet channels. Exact
- * piecewise-linear X-weighted statistics, clipped at requested boundaries,
- * no extrapolation or bridging invalid adjacent samples. Reuses the same
- * mature interval statistic kernel as individual Data Plot curves.
- */
-export function worksheetBandStatsMany(t:DatasetView,x:number,ys:readonly number[],bands:readonly BaselineBand[]){
- if(ys.length<1||ys.length>8||new Set(ys).size!==ys.length||ys.includes(x)||![x,...ys].every(i=>Number.isSafeInteger(i)&&i>=0&&i<t.columns.length))throw Error('請選擇 1–8 個不同 Y 欄且不得包含 X 欄');
- if(ys.some(y=>/相位|phase|°/i.test(t.columns[y])))throw Error('相位須先轉為適當連續工程量');
- const n=t.rows.length,xs=t.rows.map(r=>r[x]);
- if(n<2||n*ys.length>524288||xs.some((v,i)=>v==null||!Number.isFinite(v)||i>0&&!(v!>xs[i-1]!)))throw Error('需要有限且嚴格遞增 X，並符合運算容量');
- if(!bands.length||bands.length>16||bands.some(b=>b.length!==2||!b.every(Number.isFinite)||b[0]>=b[1]||b[0]<xs[0]!||b[1]>xs[n-1]!||!Number.isFinite(b[1]-b[0])))throw Error('需要 1–16 個原始 X 範圍內的有效頻段');
- if(new Set(bands.map(b=>b.join(','))).size!==bands.length)throw Error('不可重複頻段');
- const lower=(value:number)=>{let a=0,b=n;while(a<b){const m=(a+b)>>>1;if(xs[m]!<value)a=m+1;else b=m;}return a;};
- const spans=bands.map(([lo,hi])=>{const i=lower(lo),j=lower(hi);return {lo,hi,start:xs[i]===lo?i:i-1,end:j+1};});
- if(spans.reduce((sum,s)=>sum+s.end-s.start,0)*ys.length>4_000_000)throw Error('頻段分析超過運算容量');
- const channels=ys.map(y=>t.rows.map((r,i)=>{const v=r[y];if(v!=null&&!Number.isFinite(v))throw Error('Y 欄含非有限值');return {x:xs[i]!,y:v??NaN};}));
- const rows=spans.map(s=>{
-  const r:(number|null)[]=[s.lo,s.hi];
-  for(const ch of channels){
-   const p=ch.slice(s.start,s.end);
-   // Empty coverage is a valid missing result, not zero-valued statistics.
-   const available=p.some((q,i)=>i>0&&Number.isFinite(q.y)&&Number.isFinite(p[i-1].y)&&Math.min(q.x,s.hi)>Math.max(p[i-1].x,s.lo));
-   if(!available){r.push(null,null,null,null,null,0,0,0);continue;}
-   const m=intervalCurveStats(p,s.lo,s.hi);
-   r.push(m.min,m.max,m.mean,m.rms,m.std,m.covered,m.coverage,m.segments);
-  }
-  return r;
- });
- const columns=[t.columns[x]+' 起點',t.columns[x]+' 終點',...ys.flatMap(y=>{const name=t.columns[y]+' [欄 '+(y+1)+']';return ['最小值','最大值','X 加權平均','RMS','標準差','有效寬度 '+t.columns[x],'有效覆蓋比例','有效原始線段'].map(metric=>name+' '+metric);})];
- if(new Set(columns).size!==columns.length)throw Error('輸出欄名衝突');
- return {columns,rows,missing:rows.reduce((sum,r)=>sum+r.filter(v=>v===null).length,0),channelColumns:[...ys],bands:[...bands]};
-}
 
 /** Uniform grid in physical X. Preserve exact knots, never bridge a gap. */
 export type ResampleOptions={start?:number;end?:number;step?:number;flags?:boolean};

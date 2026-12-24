@@ -30,12 +30,6 @@ function prepareBasis(input:TrlPropagationInput){
  const lambda=exp(scale(p.gammaPerM,input.deltaLengthM)),inv=div(one,lambda),u=eigenvector(ratio,lambda),v=eigenvector(ratio,inv);
  return {p,mt,inv,u,v,basis:[[u[0],v[0]],[u[1],v[1]]]};
 }
-export function calibrateKnownReflectTrl(input:KnownReflectTrlInput):KnownReflectTrlResult{
- return solveKnown(input);
-}
-function solveKnown(input:KnownReflectTrlInput,prepared?:ReturnType<typeof prepareBasis>,knownCoeff?:ComplexMatrix):KnownReflectTrlResult{
- return prepareKnown(input,prepared,knownCoeff).apply(input.dut);
-}
 type KnownStandardInput=Omit<KnownReflectTrlInput,'dut'>;
 function prepareKnown(input:KnownStandardInput,prepared?:ReturnType<typeof prepareBasis>,knownCoeff?:ComplexMatrix){
  if(input.thruLengthM!==0)throw Error('Known-reflect TRL requires zero-length thru');
@@ -101,7 +95,6 @@ type FiniteThruInput=Omit<UnknownReflectTrlInput,'thruLengthM'>&{
  readonly reflectPlane:'thru-midpoint';
  readonly outputPlane:'thru-midpoint'|'thru-ends';
 };
-export function calibrateFiniteThruTrl(input:FiniteThruInput):UnknownReflectTrlResult{return prepareFiniteThruTrl(input).apply(input.dut);}
 export function prepareFiniteThruTrl(input:Omit<FiniteThruInput,'dut'>){
  if(!Number.isFinite(input.thruLengthM)||input.thruLengthM<0||input.reflectPlane!=='thru-midpoint'||!['thru-midpoint','thru-ends'].includes(input.outputPlane))throw Error('Explicit finite thru reference planes required');
  const prepared=prepareUnknownReflectTrl({...input,thruLengthM:0});

@@ -5,7 +5,7 @@ const {migrateLegacy}=require('../../build/packages/project/legacy');
 const {packWorkspace,unpackWorkspace}=require('../../build/packages/project/workspace');
 const {packBinary,unpackProject}=require('../../build/packages/project/binary');
 const {renderPlot}=require('../../build/packages/chart/multi');
-const {rfDisplayRange,zoomRfRadius}=require('../../build/packages/model/rf-radius');
+const {rfDisplayRange}=require('../../build/packages/model/rf-radius');
 const {appearancePreset}=require('../../build/packages/model/appearance');
 const {defaults}=require('../../build/packages/model/plot');
 const fixture=()=>JSON.parse(fs.readFileSync('tests/fixtures/alpha23-v49-rf.json','utf8'));
@@ -29,7 +29,7 @@ const p={id:'p',title:'RF',kind:'smith',grid:'z',traces:[],markers:[]};
 test('RF appearance separate from XY; hides grid but preserves circle; combined colours remain distinct',()=>{
  const a1={...appearancePreset('paper'),background:'#f0f3f6',axisColor:'#112233',gridColor:'#445566',textColor:'#334455',grid:false,title:false};const q={...p,settings:{...defaults(),rfAppearance:a1}};const svg=renderPlot(q,[]);a.match(svg,/fill="#f0f3f6"/);a.match(svg,/stroke="#112233"/);a.doesNotMatch(svg,/smith-tick-label|>RF<\/text>/);a.match(renderPlot({...q,kind:'polar'},[]),/stroke="#112233"/);a.doesNotMatch(renderPlot({...q,kind:'polar'},[]),/>30°<\/text>/);a.match(renderPlot({...q,kind:'xy'},[]),/>RF<\/text>/);const mixed=renderPlot({...q,grid:'zy',settings:{...q.settings,rfAppearance:{...a1,grid:true}}},[]);a.match(mixed,/#6386b1/);a.match(mixed,/#b77e72/);a.match(mixed,/#334455/);a.throws(()=>smithGrid('z',450,255,202,{...a1,gridColor:'" bad'}));
 });
-test('centered RF zoom shares auto range, respects hidden/gap samples and bounds',()=>{const curves=[{points:[{x:1.04,y:0},{x:NaN,y:4}]},{hidden:true,points:[{x:8,y:0}]}];a.equal(rfDisplayRange(curves),1.1);a.equal(rfDisplayRange(curves,2),2);a.equal(zoomRfRadius(1,.8,'smith'),1);a.equal(zoomRfRadius(1,.8,'polar'),.8);a.equal(zoomRfRadius(900,1.25,'smith'),1000);a.equal(zoomRfRadius(.001,.8,'polar'),.001);a.throws(()=>zoomRfRadius(1001,.8,'polar'));});
+test('the automatic RF range respects hidden and missing samples',()=>{const curves=[{points:[{x:1.04,y:0},{x:NaN,y:4}]},{hidden:true,points:[{x:8,y:0}]}];a.equal(rfDisplayRange(curves),1.1);a.equal(rfDisplayRange(curves,2),2);});
 const {smithAppearanceDefaults,validateSmithAppearance}=require('../../build/packages/model/smith-appearance');
 test('Smith dedicated density, palette, font and label switch with validated persistent settings',async()=>{
  const s={...smithAppearanceDefaults(),density:'basic',labelSize:15,gridColor:'#223344',labelColor:'#334455',zColor:'#112233',yColor:'#556677',lineWidth:1.2};

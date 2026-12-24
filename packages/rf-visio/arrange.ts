@@ -1,4 +1,4 @@
-import {type Drawing,type Shape,shapeBounds,vectorNodes,measureVectorBounds,expandGroups,assertLockedUnchanged,validateBends,wirePoints} from "./drawing";
+import {type Drawing,type Shape,shapeBounds,vectorNodes,measureVectorBounds,expandGroups,assertLockedUnchanged,validateBends} from "./drawing";
 export type Alignment="left"|"center"|"right"|"top"|"middle"|"bottom";
 type Unit={members:Shape[];x:number;y:number;width:number;height:number};
 
@@ -136,73 +136,4 @@ export function arrangeSignalFlow(d:Drawing,ids:readonly string[],gapX:number,ga
  return translate(d,units,u=>targets.get(u)!);
 }
 
-type XY={x:number;y:number};
-const orientation=(a:XY,b:XY,c:XY)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
-/** Count pairs of visible route polylines with a proper crossing or a
- * positive-length collinear overlap. Shared endpoint touches don't count. */
-type WireHit=XY & {a:string;b:string;kind:'cross'|'overlap'};
-export function locateWireConflicts(d:Drawing){
- const hits:WireHit[]=[];wireConflicts(d,hits);return hits;
-}
-export function wireConflicts(d:Drawing,hits?:WireHit[]){
- const visible=new Set(d.shapes.filter(s=>!s.hidden).map(s=>s.id));
- const wires=d.connectors.filter(w=>visible.has(w.from.shapeId)&&visible.has(w.to.shapeId));
- const paths=wires.map(w=>wirePoints(d,w));
- if(paths.reduce((n,p)=>n+p.length-1,0)>512)throw Error('最多分析 512 段可見線段');
- let count=0;
- for(let i=0;i<paths.length;i++)for(let j=0;j<i;j++){
-  const p=paths[i],q=paths[j];
-  pair:for(let k=1;k<p.length;k++)for(let l=1;l<q.length;l++){
-   const a=p[k-1],b=p[k],c=q[l-1],e=q[l];
-   const u=orientation(a,b,c),v=orientation(a,b,e);
-   const axis=a.x===b.x?'y':'x';
-   if((u*v<0&&orientation(c,e,a)*orientation(c,e,b)<0)||
-      (u===0&&v===0&&(a.x!==b.x||a.y!==b.y)&&
-       Math.max(Math.min(a[axis],b[axis]),Math.min(c[axis],e[axis]))<
-       Math.min(Math.max(a[axis],b[axis]),Math.max(c[axis],e[axis])))){
-    if(!hits){count++;break pair;}
-    if(hits.length>=2048)throw Error('超過 2048 個位置，請先隱藏部分圖層');
-    const common={a:wires[i].id,b:wires[j].id};
-    if(u*v<0){
-     const f=u/(u-v);
-     hits.push({...common,kind:'cross',x:c.x+f*(e.x-c.x),y:c.y+f*(e.y-c.y)});
-    }else{
-     const start=Math.max(Math.min(a[axis],b[axis]),Math.min(c[axis],e[axis]));
-     const end=Math.min(Math.max(a[axis],b[axis]),Math.max(c[axis],e[axis]));
-     const f=((start+end)/2-a[axis])/(b[axis]-a[axis]);
-     hits.push({...common,kind:'overlap',x:a.x+f*(b.x-a.x),y:a.y+f*(b.y-a.y)});
-    }
-   }
-  }
- }
- return hits?new Set(hits.map(h=>JSON.stringify([h.a,h.b]))).size:count;
-}
 
-/** Swap neighbouring rigid units within the same vertical lane. Evaluate
- * the entire visible network after routing, so external wires also count. */
-export function reduceWireConflicts(d:Drawing,ids:readonly string[],route:(v:Drawing)=>Drawing){
- const original=selection(d,ids,2);
- if(original.length>64||original.some(u=>u.members.some(s=>s.hidden||s.locked)))throw Error('請選取 2–64 個可移動的可見物件或群組');
- const before=wireConflicts(d);
- let after=before,attempts=0;
- while(after>0&&attempts<96){
-  const units=selection(d,ids,2).sort((a,b)=>a.x-b.x||a.y-b.y);
-  let improved=false;
-  for(let k=1;k<units.length&&attempts<96;k++){
-   const a=units[k-1],b=units[k];
-   if(a.x!==b.x||a.y+a.height>b.y)continue;
-   attempts++;
-   const moved=translate(d,[a,b],u=>({x:0,y:u===a?b.y+b.height-a.height-a.y:a.y-b.y}));
-   const changed=new Set([...a.members,...b.members].map(s=>s.id));
-   const fixed=d.shapes.filter(s=>!s.hidden&&!changed.has(s.id)).map(shapeBounds);
-   if(moved.shapes.filter(s=>changed.has(s.id)).map(shapeBounds).some(r=>fixed.some(s=>
-    r.x<s.x+s.width&&s.x<r.x+r.width&&r.y<s.y+s.height&&s.y<r.y+r.height)))continue;
-   let candidate:Drawing;
-   try{candidate=route(moved);}catch{continue;}
-   const score=wireConflicts(candidate);
-   if(score<after){d=candidate;after=score;improved=true;break;}
-  }
-  if(!improved)break;
- }
- return {drawing:d,before,after,attempts};
-}

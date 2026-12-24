@@ -2,7 +2,6 @@
  * `board_2` stays as typed. */
 const SYMBOLS:Record<string,string>={alpha:'α',beta:'β',gamma:'γ',delta:'δ',epsilon:'ε',zeta:'ζ',eta:'η',theta:'θ',kappa:'κ',lambda:'λ',mu:'μ',nu:'ν',xi:'ξ',pi:'π',rho:'ρ',sigma:'σ',tau:'τ',phi:'φ',chi:'χ',psi:'ψ',omega:'ω',
  Gamma:'Γ',Delta:'Δ',Theta:'Θ',Lambda:'Λ',Xi:'Ξ',Pi:'Π',Sigma:'Σ',Phi:'Φ',Psi:'Ψ',Omega:'Ω',pm:'±',times:'×',cdot:'·',deg:'°',infty:'∞',le:'≤',ge:'≥',ne:'≠',approx:'≈',sqrt:'√',angle:'∠',partial:'∂',ohm:'Ω'};
-export const symbolNames=SYMBOLS;
 interface Part{readonly text:string;readonly level:-1|0|1}
 function parts(source:string):Part[]{
  const text=source.replace(/\\([A-Za-z]+) ?/g,(whole,name:string)=>Object.prototype.hasOwnProperty.call(SYMBOLS,name)?SYMBOLS[name]:whole),out:Part[]=[];let last=0;
