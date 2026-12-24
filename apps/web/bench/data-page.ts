@@ -7,7 +7,7 @@ import {csvCell} from '../../../packages/format/csv';
 import {openContextMenu,type MenuItem} from '../context-menu';
 import {Grid,show,type GridModel,type Range} from './data/grid';
 import {summary,visibleRows,type RowView} from './data/view';
-import {act,byId,choice,el,entry,iconAct,press} from './dom';
+import {act,choice,el,entry,press} from './dom';
 import {FileList,columnTrace,describe,guessedColumns,networkTrace,newPlot,plotFile,shortName} from './files';
 import {closePopover,openPopover} from './popover';
 import type {BenchHost} from './host';
@@ -26,14 +26,13 @@ function networkColumns(d:ParsedView,format:Format):{list:Column[];rows:number}{
 }
 /** Data page: the numbers of one file, worked on like a spreadsheet. Changes are kept beside the file. */
 export class DataPage {
- readonly root=el('section','b-page b-data');private readonly files:FileList;private readonly body=el('div','b-table-area');private readonly tools=el('aside','b-worksheet');
+ readonly root=el('section','b-page b-data');private readonly files:FileList;private readonly body=el('div','b-table-area');
  private readonly head=el('div','b-table-head');private readonly strip=el('div','b-fx');private readonly hint=el('p','b-note b-hint','第一列就是數據，所以欄名是暫定的；全部列都保留。');private readonly grid:Grid;
  private format:Format='db';private sheet=0;private x=0;private chosen:number[]=[];private shown='?';private view:RowView={filters:[]};private rows:number[]|null=null;private list:Column[]=[];
- constructor(private readonly host:BenchHost,private readonly chart:()=>void){
+ constructor(private readonly host:BenchHost,private readonly chart:()=>void,private readonly curve:(file:string)=>void){
   this.files=new FileList(host,()=>this.reset());
-  this.tools.hidden=true;this.tools.append(el('div','b-panel-head',el('h2','','資料運算'),iconAct('close','收合資料運算',()=>{this.tools.hidden=true})),byId('sourceManager'));
   this.grid=new Grid({selected:()=>this.line(),write:(r,c,text)=>this.write(r,c,text),clear:q=>this.clear(q),paste:(r,c,text)=>this.paste(r,c,text),menu:(e,c)=>c===null?this.cellMenu(e):this.columnMenu(e,c),pick:c=>{this.chosen=this.chosen.includes(c)?this.chosen.filter(v=>v!==c):[...this.chosen,c];this.table(true)},addColumn:b=>this.formula(b)});
-  this.root.append(el('aside','b-drawer left',el('div','b-panel-head',el('h2','','資料')),this.files.root),this.body,this.tools);
+  this.root.append(el('aside','b-drawer left',el('div','b-panel-head',el('h2','','資料')),this.files.root),this.body);
   this.root.addEventListener('paste',e=>{if(this.table0()||(e.target as Element).closest('input'))return;const t=e.clipboardData?.getData('text/plain');if(t){e.preventDefault();void this.fresh(t)}});
  }
  open(id:string){this.files.select(id);this.reset()}
@@ -155,7 +154,7 @@ export class DataPage {
   const right=el('div','b-actions');
   if(d.net)right.append(choice('數值格式',[['db','幅度 dB'],['angle','幅度與相位'],['complex','實部與虛部']] as const,this.format,v=>{this.format=v;this.chosen=[];this.table()}),act('轉成表格',()=>void this.convert()));
   if(d.sheets&&d.sheets.length>1)right.append(choice('工作表',d.sheets.map((q,i)=>[String(i),q.name??'工作表 '+(i+1)] as const),String(this.sheet),v=>{this.sheet=Number(v);this.x=0;this.chosen=[];this.view={filters:[]};this.table()}));
-  right.append(act('資料運算',()=>{this.tools.hidden=!this.tools.hidden}));
+  right.append(act('曲線運算',()=>this.curve(s.id)));
   if(!d.net)right.append(act('其他圖',e=>{const r=(e.currentTarget as HTMLElement).getBoundingClientRect();openContextMenu([{label:'長條圖',run:()=>this.plot('bars')},{label:'分布圖',run:()=>this.plot('histogram')},{label:'誤差圖',run:()=>this.plot('error')},{label:'色圖',run:()=>this.plot('map')}],r.left,r.bottom+6,'其他圖')}));
   right.append(act(this.chosen.length?`畫 ${this.chosen.length} 欄`:'畫成圖表',()=>this.plot(),'b-primary'));
   const e=t?.edit,parts=e?[e.cells.length?`改了 ${e.cells.length} 格`:'',e.masked.length?`遮蔽 ${e.masked.length} 點`:'',e.columns.length?`加了 ${e.columns.length} 欄`:''].filter(Boolean):[];

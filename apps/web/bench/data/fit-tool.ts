@@ -1,42 +1,30 @@
 import {parseExpression} from '../../../../packages/analysis/expression';
 import {firstGuess,fitCurve,fitModel,PRESETS,type FitResult,type PresetId} from '../../../../packages/analysis/fit';
-import {networkTrace} from '../../../../packages/analysis/network-projection';
 import {csvCell} from '../../../../packages/format/csv';
 import {benchPlotSettings} from '../../../../packages/model/origin-style';
 import type {Point} from '../../../../packages/model/point';
 import type {Source} from '../../../../packages/model/source';
 import {steps,v} from '../cal/formulas';
 import {act,choice,el,entry} from '../dom';
+import {CurvePick,opt,type PickedCurve as Curve} from './curve-pick';
 import {columnTrace,newPlot,shortName} from '../files';
 import type {BenchHost} from '../host';
 import {BLUE,number,ORANGE,plain,remembered,show,ToolFrame} from '../rf/frame';
 import {mathParts} from './math';
 type ModelId=PresetId|'custom';
-interface Curve{readonly points:Point[];readonly x:string;readonly y:string}
 /** Any curve to any formula: parameters with their errors, for one file or for every file alike. */
 export class FitTool extends ToolFrame{
- private readonly keep=remembered('fit',{model:'line' as ModelId,formula:'a + b*x'});private x=0;private y=1;private param='';private mode:'db'|'phase-unwrapped'='db';
+ private readonly keep=remembered('fit',{model:'line' as ModelId,formula:'a + b*x'});private readonly pick=new CurvePick(this.host);
  private from=NaN;private to=NaN;private start:Record<string,string>={};private view:'fit'|'rest'='fit';private many=false;private readonly table=el('div','b-fit-files');
  constructor(host:BenchHost,private readonly chart:()=>void){super(host);this.main.append(this.table)}
- private curve(s:Source):Curve|string{
-  const d=this.host.parsed(s.id);if(!d)return '讀不到';
-  if(d.net){const [i,j]=(this.param||(d.net.ports>1?'1,0':'0,0')).split(',').map(Number);if(i>=d.net.ports||j>=d.net.ports)return '沒有這個參數';
-   return {points:networkTrace(d.net,i,j,this.mode,1e9,'engineering-v2').filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)),x:'頻率 (GHz)',y:`S${i+1}${j+1} `+(this.mode==='db'?'(dB)':'展開相位 (°)')}}
-  const t=d.table;if(this.x>=t.columns.length||this.y>=t.columns.length)return '欄位不同';
-  return {points:t.rows.flatMap(r=>r[this.x]!==null&&r[this.y]!==null?[{x:r[this.x]!,y:r[this.y]!}]:[]),x:t.columns[this.x],y:t.columns[this.y]};
- }
+ private curve(s:Source):Curve|string{const c=this.pick.read(s);return typeof c==='string'?c:{...c,points:c.points.filter(p=>Number.isFinite(p.y))}}
  private solve(c:Curve):{fit:FitResult;used:Point[]}{
   const used=c.points.filter(p=>!(p.x<this.from)&&!(p.x>this.to)),model=fitModel(this.keep.value.formula);if(used.length<2)throw Error('範圍內的點不夠');
   const guess=firstGuess(this.keep.value.model,model,used).map((g,i)=>{const own=number(this.start[model.names[i]]??'');return Number.isFinite(own)?own:g});return {fit:fitCurve(model,used,guess),used};
  }
  protected render(){
   const all=this.host.sources();if(!all.length){this.form.replaceChildren();this.table.replaceChildren();this.empty('先匯入要擬合的數據','CSV、TXT、XLSX 或 S 參數檔都可以');return}
-  const s=all.find(q=>q.id===this.chosen)??all.at(-1)!;this.chosen=s.id;const d=this.host.parsed(s.id);if(!d)return;
-  if(d.net){const p=(this.param||'9,9').split(',').map(Number);if(p.some(k=>k>=d.net.ports))this.param=d.net.ports>1?'1,0':'0,0'}else{const n=d.table.columns.length;if(this.x>=n)this.x=0;if(this.y>=n||this.y===this.x)this.y=d.table.columns.findIndex((_,i)=>i!==this.x)}
-  const opt=(name:string,node:HTMLElement):HTMLElement=>el('div','b-opt',el('span','',name),node),reset=()=>{this.start={};this.render()},state=this.keep.value;
-  const data:HTMLElement[]=[opt('檔案',choice('檔案',all.map(q=>[q.id,shortName(q)] as const),s.id,id=>{this.chosen=id;reset()}))];
-  if(d.net){const list:[string,string][]=[];for(let i=0;i<d.net.ports;i++)for(let j=0;j<d.net.ports;j++)list.push([`${i},${j}`,`S${i+1}${j+1}`]);data.push(opt('參數',el('div','b-cell',choice('參數',list,this.param,p=>{this.param=p;reset()}),choice('格式',[['db','dB'],['phase-unwrapped','展開相位']] as const,this.mode,m=>{this.mode=m;reset()}))))}
-  else{const list=d.table.columns.map((c,i)=>[String(i),c] as const);data.push(opt('X',choice('X',list,String(this.x),k=>{this.x=Number(k);reset()})),opt('Y',choice('Y',list,String(this.y),k=>{this.y=Number(k);reset()})))}
+  const s=this.pick.settle();if(!s)return;const reset=()=>{this.start={};this.render()},state=this.keep.value,data=this.pick.rows(reset);
   const formula=entry('公式',state.formula,t=>{state.formula=t.trim();state.model=PRESETS.find(p=>p[2]===state.formula)?.[0]??'custom';this.keep.save();reset()});formula.classList.add('b-fit-formula');formula.title='自己寫也可以：x 是橫軸，其他名字都當作要求解的參數';
   const limit=(label:string,k:'from'|'to')=>{const i=entry(label,Number.isFinite(this[k])?String(this[k]):'',t=>{this[k]=number(t);this.render()},true);i.placeholder='全部';return i};
   data.push(opt('模型',choice('模型',[...PRESETS.map(([k,n])=>[k,n] as const),['custom','自訂'] as const],state.model,m=>{state.model=m;const p=PRESETS.find(q=>q[0]===m);if(p)state.formula=p[2];this.keep.save();reset()})),el('label','b-fit-line',el('span','','y ='),formula),opt('X 範圍',el('div','b-cell',limit('範圍起點','from'),el('span','b-dash','–'),limit('範圍終點','to'))));
@@ -62,7 +50,7 @@ export class FitTool extends ToolFrame{
   if(!this.many){this.table.replaceChildren(act(`其他 ${mates.length} 個檔案也照樣擬合`,()=>{this.many=true;this.render()},'b-link b-blue'));return}
   const label=(typeof this.curve(now)==='string'?null:this.curve(now) as Curve)!,names=first.parameters.map(p=>p.name),rows=[now,...mates].map(q=>{if(q.id===now.id)return {q,fit:first,why:''};const c=this.curve(q);if(typeof c==='string')return {q,why:c};if(c.y!==label.y||c.x!==label.x)return {q,why:'欄位不同'};try{return {q,fit:this.solve(c).fit,why:''}}catch(e){return {q,why:plain(e,'算不出來')}}});
   const t=el('table','',el('thead','',el('tr','',el('th','','檔案'),...names.map(n=>el('th','',n)),el('th','','R²')))),b=el('tbody');t.append(b);
-  for(const {q,fit,why} of rows){const tr=el('tr',q.id===now.id?'on':'',el('td','',act(shortName(q),()=>{this.chosen=q.id;this.render()})));if(fit)tr.append(...fit.parameters.map(p=>el('td','',show(p.value,5),el('small','',p.error===null?'':' ± '+show(p.error,2)))),el('td','',fit.converged&&!fit.degenerate?show(fit.r2??undefined,5):'未收斂'));else{const td=el('td','',why);td.colSpan=names.length+1;tr.append(td)}b.append(tr)}
+  for(const {q,fit,why} of rows){const tr=el('tr',q.id===now.id?'on':'',el('td','',act(shortName(q),()=>{this.pick.file=q.id;this.render()})));if(fit)tr.append(...fit.parameters.map(p=>el('td','',show(p.value,5),el('small','',p.error===null?'':' ± '+show(p.error,2)))),el('td','',fit.converged&&!fit.degenerate?show(fit.r2??undefined,5):'未收斂'));else{const td=el('td','',why);td.colSpan=names.length+1;tr.append(td)}b.append(tr)}
   this.table.replaceChildren(el('div','b-fit-head',act('收起',()=>{this.many=false;this.render()}),act('輸出表格',()=>this.csv('擬合結果.csv',[['檔案',...names.flatMap(n=>[n,n+' 誤差']),'R²','點數'],...rows.map(({q,fit,why})=>fit?[shortName(q),...fit.parameters.flatMap(p=>[p.value,p.error??'']),fit.r2??'',fit.count]:[shortName(q),why])]),'b-link b-blue')),el('div','b-fit-scroll',t));
  }
  /** The fitted numbers become a file of the project, so the chart can be opened, edited and saved like any other. */

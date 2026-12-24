@@ -22,19 +22,28 @@ export function pageSize(p:Plot,page:Page):DisplaySize{
  const k=(appearanceOf(p)?.fontSize??12)/(page.pt*96/72),px=(mm:number)=>Math.round(mm/25.4*96*k);return {width:px(page.widthMm),height:px(page.heightMm)};
 }
 type Corner=NonNullable<DisplaySize['corner']>;
-/** The first corner whose legend box no curve passes through, or null when every corner is busy. */
-export function freeCorner(p:Plot,curves:Curve[],size:DisplaySize):Corner|null{
- const v=viewport(p,curves,size),{width:w,height:h,left:l,right:r,top:t,bottom:b}=v.layout,cfg=p.settings??defaults(),lw=legendColumn(curves,appearanceOf(p)?.fontSize??12)+22,lh=curves.length*20+22;
- const hit:Record<Corner,boolean>={'top-right':false,'bottom-right':false,'bottom-left':false,'top-left':false};
- if(lw>(w-l-r)*.6||lh>(h-t-b)*.5)return null;
+/** How many steps along the curves fall in a box of that size in each corner. */
+function crowding(p:Plot,curves:readonly Curve[],size:DisplaySize,box:(w:number,h:number)=>[number,number]):Record<Corner,number>{
+ const v=viewport(p,[...curves],size),{width:w,height:h,left:l,right:r,top:t,bottom:b}=v.layout,cfg=p.settings??defaults(),[lw,lh]=box(w-l-r,h-t-b);
+ const hit:Record<Corner,number>={'top-right':0,'bottom-right':0,'bottom-left':0,'top-left':0};
  for(const c of curves){const axis=c.axis??'left',[x0,x1]=v.x,[y0,y1]=v[axis];let last:[number,number]|null=null;
   for(const q of c.points){
    const x=(transform(q.x,cfg.x)-x0)/(x1-x0)*(w-l-r),y=(y1-transform(q.y,cfg[axis]))/(y1-y0)*(h-t-b);if(!Number.isFinite(x)||!Number.isFinite(y)){last=null;continue}
    const from:[number,number]=last??[x,y],steps=Math.min(60,Math.max(1,Math.ceil(Math.hypot(x-from[0],y-from[1])/6)));
-   for(let i=1;i<=steps;i++){const a=from[0]+(x-from[0])*i/steps,d=from[1]+(y-from[1])*i/steps,row=d<lh?'top':d>h-t-b-lh?'bottom':null,side=a<lw?'left':a>w-l-r-lw?'right':null;if(row&&side)hit[`${row}-${side}`]=true}
+   for(let i=1;i<=steps;i++){const a=from[0]+(x-from[0])*i/steps,d=from[1]+(y-from[1])*i/steps,row=d<lh?'top':d>h-t-b-lh?'bottom':null,side=a<lw?'left':a>w-l-r-lw?'right':null;if(row&&side)hit[`${row}-${side}`]++}
    last=[x,y];
   }}
- return (Object.keys(hit) as Corner[]).find(k=>!hit[k])??null;
+ return hit;
+}
+/** The first corner whose legend box no curve passes through, or null when every corner is busy. */
+export function freeCorner(p:Plot,curves:Curve[],size:DisplaySize):Corner|null{
+ const lw=legendColumn(curves,appearanceOf(p)?.fontSize??12)+22,lh=curves.length*20+22;let fits=true;
+ const hit=crowding(p,curves,size,(w,h)=>{fits=lw<=w*.6&&lh<=h*.5;return [lw,lh]}),taken=new Set((p.insets??(p.inset?[p.inset]:[])).map(i=>i.position));
+ return fits?(Object.keys(hit) as Corner[]).find(k=>!hit[k]&&!taken.has(k))??null:null;
+}
+/** Of the given corners, the one where a magnified part hides least of the curves. */
+export function roomyCorner(p:Plot,curves:readonly Curve[],free:readonly Corner[]):Corner{
+ const hit=crowding(p,curves.filter(c=>!c.hidden&&!c.map),{width:900,height:600,tight:true},(w,h)=>[w*.5,h*.5]);return [...free].sort((a,b)=>hit[a]-hit[b])[0];
 }
 /** How a workbench chart sits in a box: tight margins, and a legend that keeps off the curves. The screen
  * and the exported file both go through here, so they cannot differ. */

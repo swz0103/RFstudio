@@ -45,8 +45,8 @@ function filledGeometry(p:Pick<Plot,'settings'>,visibleCount:number,dual:boolean
   const cols=Math.min(most,style.columns||(cfg.legend==='bottom'?most:Math.max(1,Math.ceil(visibleCount*20/Math.max(60,H-140)))),Math.max(1,visibleCount));
   const lw=Math.min(w,cols*175+10),lh=Math.ceil(visibleCount/cols)*20+10,h=cfg.legend==='bottom'&&visibleCount?H-lh:H;
   if(size.tight&&!open){
-    const above=size.above??0,title=cfg.appearance?.title?30:0,rf=cfg.rfAppearance?.title?24:0,beside=Math.abs(size.beside??0),radius=Math.max(60,Math.min((w-beside)/2-12,h/2-12-rf/2));
-    return {legendY:h-6,head:0,layout:{width:w,height:h,left:62,right:dual?62+key:18,top:12+title+(above?above*20+10:0),bottom:48},H,cols,lw,lh,style,cx:Math.min(w-12-radius,Math.max(12+radius,w/2+(size.beside??0)/2)),cy:h/2+rf/2,radius};
+    const out=(cfg.appearance?.tickDirection??'in')==='in'?0:7,above=size.above??0,title=cfg.appearance?.title?30:0,rf=cfg.rfAppearance?.title?24:0,beside=Math.abs(size.beside??0),radius=Math.max(60,Math.min((w-beside)/2-12,h/2-12-rf/2));
+    return {legendY:h-6,head:0,layout:{width:w,height:h,left:62+out,right:dual?62+out+key:18,top:12+title+(above?above*20+10:0),bottom:48+out},H,cols,lw,lh,style,cx:Math.min(w-12-radius,Math.max(12+radius,w/2+(size.beside??0)/2)),cy:h/2+rf/2,radius};
   }
   const small=w<560,side=small?52:70,head=open?legendHead(cfg,visibleCount,w-side-(dual?side:34),dual):0;
   return {legendY:h-6,head,layout:{width:w,height:h,left:side,right:dual?side+key:open?34:24,top:(open&&cfg.appearance?.title?76:small?42:52)+head*20,bottom:58},H,cols,lw,lh,style,cx:w/2,cy:h/2,radius:Math.max(60,Math.min(w/2-(small?16:56),h/2-(small?16:34)))};

@@ -15,10 +15,20 @@ export class FigureOutput {
  constructor(private readonly host:BenchHost){try{this.page=restorePage(JSON.parse(localStorage.getItem(MEMORY)??'null'))}catch{/* defaults */}}
  set(change:Partial<Page>){this.page={...this.page,...change};try{localStorage.setItem(MEMORY,JSON.stringify(this.page))}catch{/* holds until the page closes */}}
  get pixels(){return Math.round(this.page.widthMm/25.4*this.page.dpi)}
- svg(p:Plot,copy=''):string{
-  const curves=this.host.curves(p),size=p.aspectRatio===undefined?arrange(p,curves,pageSize(p,this.page)):undefined,svg=svgExport({...p,id:p.id+copy},curves,size,this.page.widthMm).replace('<svg ','<svg stroke-linejoin="round" ');
+ svg(p:Plot,copy='',box:Pick<Page,'widthMm'|'heightMm'>=this.page):string{
+  const curves=this.host.curves(p),size=p.aspectRatio===undefined?arrange(p,curves,pageSize(p,{...this.page,...box})):undefined,svg=svgExport({...p,id:p.id+copy},curves,size,box.widthMm).replace('<svg ','<svg stroke-linejoin="round" ');
   return this.page.clear?svg.replace(/(<rect width="\d+" height="\d+" fill=")#[0-9a-f]{6}/i,'$1none'):svg;
  }
+ /** Several charts on one sheet as wide as the page; every panel keeps the page's proportions and text size. */
+ combined(plots:readonly Plot[],columns:number,copy='-set'):string{
+  const {widthMm:w,heightMm:h}=this.page,cols=Math.min(columns,plots.length),rows=Math.ceil(plots.length/cols),gap=3,pw=(w-gap*(cols-1))/cols,ph=pw*h/w,head=plots.length>1?this.page.pt*25.4/72*1.5:0,H=rows*(ph+head)+gap*(rows-1);let face='';
+  const body=plots.map((p,i)=>{const x=(i%cols)*(pw+gap),y=Math.floor(i/cols)*(ph+head+gap),inner=this.svg(p,copy+i,{widthMm:pw,heightMm:ph}).replace(/<style>[\s\S]*?<\/style>/,m=>{face=m;return ''}).replace(/ width="[\d.]+mm" height="[\d.]+mm"/,'').replace('<svg ',`<svg x="${x.toFixed(3)}" y="${(y+head).toFixed(3)}" width="${pw.toFixed(3)}" height="${ph.toFixed(3)}" `);
+   return (head?`<text x="${(x+.5).toFixed(3)}" y="${(y+head*.75).toFixed(3)}" font-family="Inter,Arial,sans-serif" font-weight="600" font-size="${(this.page.pt*25.4/72).toFixed(3)}" fill="#000">(${String.fromCharCode(97+i)})</text>`:'')+inner}).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${H.toFixed(3)}" width="${w}mm" height="${H.toFixed(3)}mm">${face}${this.page.clear?'':`<rect width="${w}" height="${H.toFixed(3)}" fill="#fff"/>`}${body}</svg>`;
+ }
+ figure(plots:readonly Plot[],columns:number,title:string){return this.run(async()=>{
+  const f=this.page.format,svg=this.combined(plots,columns),name=clean(title)+' 組圖.'+f;if(f==='pdf')return this.sheets([svg],this.page.widthMm,Number(/height="([\d.]+)mm"/.exec(svg)![1]),clean(title)+' 組圖');
+  download(new Blob([(f==='png'?await rasterizeSvg(svg,this.pixels,this.page.dpi):new TextEncoder().encode(svg)) as BlobPart],{type:f==='png'?'image/png':'image/svg+xml'}),name);return '已輸出 '+name})}
  private bytes(p:Plot,format:string){return format==='png'?rasterizeSvg(this.svg(p),this.pixels,this.page.dpi):Promise.resolve(new TextEncoder().encode(this.svg(p)))}
  private async run(work:()=>Promise<string>|string){try{this.host.report(await work())}catch(e){this.host.report('輸出失敗：'+(e instanceof Error?e.message:String(e)))}}
  image(p:Plot){const f=this.page.format;if(f==='pdf')return this.run(()=>this.print([p]));return this.run(async()=>{const name=clean(p.title)+'.'+f;download(new Blob([await this.bytes(p,f) as BlobPart],{type:f==='png'?'image/png':'image/svg+xml'}),name);return '已輸出 '+name})}
@@ -31,9 +41,10 @@ export class FigureOutput {
   return `已輸出 ${files.length} 條曲線的數據`;
  })}
  /** The browser writes the PDF: one page per chart, exactly as large as the figure, with real fonts and vector lines. */
- print(plots:readonly Plot[]):string{
-  const {widthMm:w,heightMm:h}=this.page,sheet=el('div','b-print'),rule=el('style');rule.textContent=`@page{size:${w}mm ${h}mm;margin:0}.b-print>div{width:${w}mm;height:calc(${h}mm - .4mm);overflow:hidden;break-after:page}.b-print>div:last-child{break-after:auto}.b-print svg{display:block;width:${w}mm;height:${h}mm}`;
-  const name=document.title;sheet.append(rule,...plots.map((p,i)=>{const d=el('div');d.innerHTML=this.svg(p,'-print'+i);return d}));document.body.append(sheet);document.title=plots.length===1?clean(plots[0].title):'圖表';
+ print(plots:readonly Plot[]):string{return this.sheets(plots.map((p,i)=>this.svg(p,'-print'+i)),this.page.widthMm,this.page.heightMm,plots.length===1?clean(plots[0].title):'圖表')}
+ private sheets(svgs:readonly string[],w:number,h:number,title:string):string{
+  const sheet=el('div','b-print'),rule=el('style');rule.textContent=`@page{size:${w}mm ${h}mm;margin:0}.b-print>div{width:${w}mm;height:calc(${h}mm - .4mm);overflow:hidden;break-after:page}.b-print>div:last-child{break-after:auto}.b-print svg{display:block;width:${w}mm;height:${h}mm}`;
+  const name=document.title;sheet.append(rule,...svgs.map(s=>{const d=el('div');d.innerHTML=s;return d}));document.body.append(sheet);document.title=title;
   addEventListener('afterprint',()=>{sheet.remove();document.title=name},{once:true});window.print();return '在列印視窗選「另存為 PDF」，紙張就是圖的大小';
  }
 }

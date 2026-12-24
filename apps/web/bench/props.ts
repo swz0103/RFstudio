@@ -5,8 +5,13 @@ import {benchPalette,LOOKS,lookAppearance,lookOf,originPalette} from '../../../p
 import {renderPlot,TIDY_LINE} from '../../../packages/chart/multi';
 import {rfModeLabels,isTwoPortMetricMode,isAdvancedPhaseMode,type RfMode} from '../../../packages/model/projection-version';
 import {fontOptions} from '../../../packages/model/fonts';
+import {openContextMenu} from '../context-menu';
 import type {TracePatch} from '../../../packages/app/plot-commands';
 import {act,choice,el,entry,iconAct} from './dom';
+import {flag,insetRows,linkRow,roundRows,row,setScale,tickRow} from './chart/axes';
+import {combineRows} from './chart/combine';
+import {MarkerPanel} from './chart/markers';
+import {openStyles} from './chart/styles';
 import {curveExtras} from './data/curve-extras';
 import {arrange,DPI,english,LIMITS,USES} from './figure';
 import type {BenchHost} from './host';
@@ -17,13 +22,13 @@ const LEGEND=[['auto','自動避開曲線'],['top-right','右上'],['top-left','
 const DASHES=['','5 3','1 3','8 3 1 3'],INKS=[['bench','彩色'],['origin','Origin 色'],['mono','黑白']] as const;
 type Ink=typeof INKS[number][0];
 const inkOf=(ink:Ink,i:number)=>ink==='mono'?{color:i<4?'#000000':'#808080',dash:DASHES[i%4]}:{color:ink==='origin'?originPalette[i%originPalette.length]:benchPalette[i%benchPalette.length],dash:''};
-const TABS=[['look','外觀'],['curves','曲線'],['file','檔案']] as const;
-const row=(name:string,...v:(Node|null)[])=>el('div','b-row',el('span','',name),el('div','b-cell',...v));
+const TABS=[['look','外觀'],['curves','曲線'],['marks','標記'],['file','檔案']] as const;
 /** Everything about the figure in one place: how it looks, its curves, and the file it becomes. */
 export class PropsPanel {
- readonly root=el('div','b-props');private tab:typeof TABS[number][0]='look';private trace='';private values:ReadonlyMap<string,string>=new Map();
- constructor(private readonly host:BenchHost,private readonly current:()=>Plot|undefined,private readonly close:()=>void,private readonly all:()=>void,private readonly out:FigureOutput){}
+ readonly root=el('div','b-props');private tab:typeof TABS[number][0]='look';private trace='';private readonly marks:MarkerPanel;private values:ReadonlyMap<string,string>=new Map();
+ constructor(private readonly host:BenchHost,private readonly current:()=>Plot|undefined,private readonly close:()=>void,private readonly out:FigureOutput){this.marks=new MarkerPanel(host,()=>this.render())}
  select(traceId:string){this.trace=traceId;this.tab='curves';this.render()}
+ open(tab:typeof TABS[number][0]){this.tab=tab;this.render()}
  show(label:string){this.tab='look';this.render();this.focus(label)}
  private focus(label:string){this.root.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.focus()}
  /** Live cursor values; updates text only so an open field keeps its focus. */
@@ -36,7 +41,7 @@ export class PropsPanel {
   const settings=(change:(s:Settings)=>void)=>{const next=structuredClone(cfg);change(next);if(!host.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:next}}))this.render()};
   const trace=(patch:TracePatch)=>{if(t&&!host.dispatch({type:'trace-edit',plotId:p.id,traceId:t.id,patch}))this.render()};
   const number=(text:string)=>{const v=Number(text.replace('−','-').trim());if(!text.trim()||!Number.isFinite(v)){host.report('請輸入數字');this.render();return undefined}return v};
-  const tabs=TABS.map(([k,n])=>{const b=act(n,()=>{this.tab=k;this.render()},'b-tab');b.setAttribute('aria-pressed',String(this.tab===k));return b}),body=el('div','b-props-body',...(this.tab==='curves'?this.curves(p,t,trace,number):this.tab==='file'?this.file(p):this.look(p,settings,number)));
+  const tabs=TABS.map(([k,n])=>{const b=act(n,()=>{this.tab=k;this.render()},'b-tab');b.setAttribute('aria-pressed',String(this.tab===k));return b}),body=el('div','b-props-body',...(this.tab==='curves'?this.curves(p,t,trace,number):this.tab==='marks'?this.marks.render(p):this.tab==='file'?this.file(p):this.look(p,settings,number)));
   const {page}=this.out;
   this.root.replaceChildren(el('div','b-props-head',...tabs,iconAct('close','收合樣式',this.close)),body,el('div','b-props-out',act(page.format==='pdf'?'輸出 PDF':'輸出',()=>void this.out.image(p),'b-primary'),el('span','b-note',`${page.format.toUpperCase()}　${page.widthMm} × ${page.heightMm} mm`)));
   body.scrollTop=scroll;if(active)this.focus(active);
@@ -66,10 +71,15 @@ export class PropsPanel {
     row('資料點',choice('資料點',[['line','只畫線'],['both','線與點'],['points','只畫點'],...(p.kind==='xy'?[['bars','長條'] as const]:[])],t.display??'line',v=>trace({display:v}))));
    group.append(...curveExtras(host,p,t,trace,number));
    if(p.kind==='xy'&&!t.map)group.append(row('Y 軸',choice('Y 軸',[['left','左'],['right','右']],t.axis??'left',v=>trace({axis:v}))));
-   group.append(el('div','b-actions',act(t.hidden?'顯示':'隱藏',()=>trace({hidden:!t.hidden})),act('移除這條',()=>host.dispatch({type:'trace-remove',plotId:p.id,traceId:t.id}))));
+   group.append(el('div','b-actions',act(t.hidden?'顯示':'隱藏',()=>trace({hidden:!t.hidden})),act('移除這條',()=>host.dispatch({type:'trace-remove',plotId:p.id,traceId:t.id})),...this.transfer(p,t)));
    out.push(group);
   }
   return out;
+ }
+ /** Copy or move a curve, with its markers, to another chart of the same kind. */
+ private transfer(p:Plot,t:Plot['traces'][number]):HTMLElement[]{
+  const to=this.host.plots().filter(q=>q.id!==p.id&&q.kind===p.kind);if(!to.length)return [];const go=(q:Plot,move:boolean)=>()=>{if(this.host.dispatch({type:'trace-transfer',plotId:p.id,traceId:t.id,targetId:q.id,move}))this.host.report(`已${move?'移':'複製'}到「${q.title}」`)};
+  return [act('放到別張圖',e=>{const r=(e.currentTarget as HTMLElement).getBoundingClientRect();openContextMenu([...to.map(q=>({label:`複製到「${q.title}」`,run:go(q,false)})),'-',...to.map(q=>({label:`移到「${q.title}」`,run:go(q,true)}))],r.left,r.bottom+4,'放到別張圖')})];
  }
  private look(p:Plot,settings:(change:(s:Settings)=>void)=>void,number:(text:string)=>number|undefined):HTMLElement[]{
   const host=this.host,cfg=p.settings??defaults(),curves=host.curves(p),out:HTMLElement[]=[],key=p.kind==='xy'?'appearance':'rfAppearance',a:Appearance=cfg[key]??appearancePreset('standard'),style=(change:Partial<Appearance>)=>settings(s=>{s[key]={...a,...change}});
@@ -82,13 +92,15 @@ export class PropsPanel {
    }
    out.push(looks);
   }
-  const list=el('div','b-group'),{page}=this.out,pt=entry('字級',String(page.pt),v=>{const n=number(v),[lo,hi]=LIMITS.pt;if(n===undefined)return;if(n<lo||n>hi){host.report(`字級要在 ${lo} 到 ${hi} 之間`);this.render();return}this.out.set({pt:n});host.redraw()},true);pt.dataset.narrow='';pt.title='印在紙上的大小 (pt)';
+  const list=el('div','b-group'),{page}=this.out;
+  if(p.traces.length&&p.traces.every(t=>!t.derivation&&!!host.parsed(t.sourceId)?.net&&(p.kind!=='xy'||!isTwoPortMetricMode(t.mode)&&!isAdvancedPhaseMode(t.mode))))list.append(row('圖表類型',choice('圖表類型',[['xy','直角座標'],['smith','史密斯圖'],['polar','極座標']] as const,p.kind,kind=>{if(!host.dispatch({type:'plot-edit',plotId:p.id,patch:{kind}}))this.render()})));
+  const pt=entry('字級',String(page.pt),v=>{const n=number(v),[lo,hi]=LIMITS.pt;if(n===undefined)return;if(n<lo||n>hi){host.report(`字級要在 ${lo} 到 ${hi} 之間`);this.render();return}this.out.set({pt:n});host.redraw()},true);pt.dataset.narrow='';pt.title='印在紙上的大小 (pt)';
   list.append(row('文字',choice('字體',[...fontOptions,...(fontOptions.some(([k])=>k===a.font)?[]:[[a.font,'預設']])] as [ChartFont,string][],a.font,v=>style({font:v})),pt,el('span','b-dash','pt')));
   const ink=INKS.find(([k])=>p.traces.every((t,i)=>{const c=inkOf(k,i);return t.color.toLowerCase()===c.color&&(t.dash??'')===c.dash}))?.[0]??'';
   if(p.traces.length)list.append(row('配色',choice('配色',[...(ink?[]:[['','自訂']]),...INKS] as [Ink|'',string][],ink,v=>{if(!v)return;const q=structuredClone(p);q.traces.forEach((t,i)=>Object.assign(t,inkOf(v,i)));host.dispatch({type:'replace',plots:host.plots().map(o=>o.id===p.id?q:o)})})));
   list.append(row('圖例',choice('圖例',[...LEGEND,...(cfg.legend==='bottom'&&!cfg.legendAuto?[['bottom','下方']]:[])] as [string,string][],cfg.legendAuto?'auto':cfg.legend,v=>settings(s=>{s.legendAuto=v==='auto';if(v!=='auto')s.legend=v as Settings['legend'];else if(s.legend==='none'||s.legend==='bottom')s.legend='top-right';delete s.legendPosition}))));
   if(p.kind==='smith')list.append(row('格線',choice('格線',[['z','阻抗 Z'],['y','導納 Y'],['zy','Z 與 Y']],p.grid,v=>{host.dispatch({type:'plot-edit',plotId:p.id,patch:{grid:v}})})));
-  const flag=(text:string,on:boolean,run:()=>void)=>{const b=act(text,run,'b-flag');b.setAttribute('aria-pressed',String(on));return b};
+  if(p.kind!=='xy')list.append(...roundRows(p,settings,number));
   list.append(row('圖名',entry('圖名',p.title,v=>{host.dispatch({type:'plot-edit',plotId:p.id,patch:{title:v}})}),flag('顯示',a.title,()=>style({title:!a.title}))));out.push(list);
   if(p.kind==='xy'){
    const axes=el('div','b-group'),auto:Record<string,string>={};
@@ -98,13 +110,14 @@ export class PropsPanel {
     if(k==='right'&&!p.traces.some(q=>q.axis==='right'))continue;const now=cfg[k];
     const limit=(side:'min'|'max')=>{const i=entry(name+(side==='min'?'下限':'上限'),now[side]===undefined?'':String(Number(now[side]!.toPrecision(7))),v=>{if(!v.trim()){settings(s=>{delete s[k][side]});return}const n=number(v);if(n!==undefined)settings(s=>{s[k][side]=n})},true);i.placeholder='自動';return i};
     const title=entry(name+'名稱',cfg.axisTitles?.[k]??'',v=>settings(s=>{const t={...s.axisTitles};if(v.trim())t[k]=v.trim();else delete t[k];s.axisTitles=t}));title.placeholder=auto[k]||'自動';title.title='上標寫 ^{2}，下標寫 _{21}，希臘字母寫 \\mu、\\Omega';
-    axes.append(row(name,title),row('範圍',limit('min'),el('span','b-dash','–'),limit('max')));
+    axes.append(row(name,title),row('範圍',limit('min'),el('span','b-dash','–'),limit('max'),flag('對數',now.scale==='log',()=>settings(s=>setScale(s,k,now.scale!=='log')))));
    }
+   const ticks=tickRow(a,style),link=linkRow(host,p,curves);if(ticks)axes.append(ticks);if(link)axes.append(link);
    const keys=(['x','left','right'] as const).filter(k=>auto[k]&&english(auto[k])!==auto[k]),on=keys.length>0&&keys.every(k=>cfg.axisTitles?.[k]===english(auto[k]));
    if(keys.length)axes.append(row('語言',flag('中文',!on,()=>settings(s=>{const t={...s.axisTitles};for(const k of keys)delete t[k];s.axisTitles=t})),flag('English',on,()=>settings(s=>{const t={...s.axisTitles};for(const k of keys)t[k]=english(auto[k]);s.axisTitles=t}))));
-   out.push(axes);
+   out.push(axes);const zoom=insetRows(host,p,curves,number);if(zoom.length)out.push(el('div','b-group',...zoom));
   }
-  out.push(el('div','b-actions',act('全部設定與運算',this.all)));return out;
+  out.push(el('div','b-actions',act('我的樣式',e=>openStyles(host,p,e.currentTarget as HTMLElement))));return out;
  }
  private file(p:Plot):HTMLElement[]{
   const {out,host}=this,{page}=out,set=(change:Parameters<FigureOutput['set']>[0])=>{out.set(change);host.redraw()},use=(Object.keys(USES) as (keyof typeof USES)[]).find(k=>USES[k][1]===page.widthMm&&USES[k][2]===page.heightMm)??'own';
@@ -113,6 +126,6 @@ export class PropsPanel {
   const list=el('div','',row('用途',choice('用途',[...(Object.keys(USES) as (keyof typeof USES)[]).map(k=>[k,USES[k][0]] as const),['own','自訂'] as const],use,v=>{if(v==='own')return;const [,widthMm,heightMm,pt]=USES[v];set({widthMm,heightMm,pt})})),
    row('大小',size('widthMm','寬'),el('span','b-dash','×'),size('heightMm','高'),el('span','b-dash','mm')),row('格式',choice('格式',[['png','PNG 圖片'],['svg','SVG 向量圖'],['pdf','PDF 向量圖']] as const,page.format,v=>set({format:v}))),
    page.format==='png'?row('解析度',choice('解析度',DPI.map(v=>[String(v),v+' dpi'] as const),String(page.dpi),v=>set({dpi:Number(v)}))):null,row('底色',clear));
-  return [list,el('div','b-group'),el('div','b-actions',act('複製圖片',()=>void out.copy(p)),act('CSV 數據',()=>void out.csv(p)),act('列印',()=>out.print([p])),host.plots().length>1?act(`全部 ${host.plots().length} 張`,()=>void out.all()):null)];
+  return [list,el('div','b-group'),el('div','b-actions',act('複製圖片',()=>void out.copy(p)),act('CSV 數據',()=>void out.csv(p)),act('列印',()=>out.print([p])),host.plots().length>1?act(`全部 ${host.plots().length} 張`,()=>void out.all()):null),...combineRows(host,out,p)];
  }
 }

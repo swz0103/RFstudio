@@ -8,12 +8,6 @@ export function rank(commands:readonly Command[],query:string,limit=8):Command[]
  return commands.map((c,i)=>{const n=c.name.toLowerCase(),w=(c.words??'').toLowerCase()+' '+c.where.toLowerCase();let s=0;for(const t of q){if(n===t)s+=8;else if(n.startsWith(t))s+=5;else if(n.includes(t))s+=3;else if(w.includes(t))s+=1;else return {c,s:-1,i}}return {c,s,i}})
   .filter(v=>v.s>0).sort((a,b)=>b.s-a.s||a.i-b.i).slice(0,limit).map(v=>v.c);
 }
-/** Buttons of an existing panel become searchable, so no function is hidden by the simpler screen. */
-export function panelCommands(root:ParentNode,where:string,before:()=>void):Command[]{
- const seen=new Set<string>(),out:Command[]=[];
- for(const b of Array.from(root.querySelectorAll<HTMLButtonElement>('button'))){const name=(b.textContent??'').trim();if(name.length<2||name.length>18||seen.has(name))continue;seen.add(name);out.push({name,where,run:()=>{before();if(!b.disabled)b.click()}})}
- return out;
-}
 export function openSearch(host:BenchHost,commands:readonly Command[],openFile:(id:string)=>void){
  const all=[...commands,...host.plots().map(p=>({name:p.title||'未命名圖表',where:'圖表',run:()=>host.openPlot(p.id)})),...host.sources().map(s=>({name:sourceLabel(s),where:'資料',run:()=>openFile(s.id)}))];
  const d=el('dialog','b-search'),input=el('input'),list=el('div','b-search-list');input.type='search';input.placeholder='找功能、檔案或圖表';input.setAttribute('aria-label','搜尋');d.setAttribute('aria-label','搜尋');
