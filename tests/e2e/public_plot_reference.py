@@ -7,7 +7,7 @@ import numpy as np
 import skrf as rf
 from PIL import Image
 from playwright.sync_api import sync_playwright
-from product import PAGE, go, panels, saved
+from product import PAGE, go, saved, sheet
 ROOT=Path(__file__).resolve().parents[2]
 REV="bae3832d6b31a3da8bb7320656670517dcc2edc6"
 CASES=[
@@ -133,14 +133,9 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         p.goto(PAGE)
         p.locator("#file").set_input_files(str(file))
         p.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
-        panels(p)
-        s=list(csv.DictReader(io.StringIO(download(p,p.locator("#analysisSweep")).decode("utf-8-sig"))))
-        assert len(s)==len(n)*ports**2 and all(r["status"]=="ok" for r in s)
-        assert all(r["source_sha256"]==hashlib.sha256(data).hexdigest() for r in s)
-        numeric([float(r["frequency_Hz"]) for r in s],np.repeat(n.f,ports**2),atol=1e-3,rtol=1e-15)
-        assert all(int(r["row"])==(i//ports)%ports+1 and int(r["column"])==i%ports+1 for i,r in enumerate(s))
-        numeric(np.array([complex(float(r["real"]),float(r["imag"])) for r in s]).reshape(n.s.shape),n.s,atol=1e-12,rtol=1e-10)
-        numeric([float(r["z0_ohm"]) for r in s],np.repeat(n.z0[:,0].real,ports**2))
+        _,s=sheet(p);s=np.array(s,dtype=float);assert s.shape==(len(n),1+2*ports**2)
+        numeric(s[:,0]*1e9,n.f,atol=1e-3,rtol=1e-15)
+        numeric((s[:,1::2]+1j*s[:,2::2]).reshape(n.s.shape),n.s,atol=1e-12,rtol=1e-10)
         # A new product draws the first curves by itself; one is kept and pointed at every quantity.
         go(p,'圖表');panel=style(p,'曲線')
         while p.locator("#plots .b-canvas [data-plot-curve] path:not([data-legend] *)").count()>1:panel.get_by_role('button',name='移除這條',exact=True).click()

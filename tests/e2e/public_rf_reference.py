@@ -1,14 +1,14 @@
 """Public measurement validation through the built RF Studio browser UI.
 Download exact upstream bytes; compare independently with pinned scikit-rf.
 Do not redistribute public fixture bytes in the application or deployment."""
-import csv, hashlib, io, json, os, tempfile, urllib.request, urllib.parse
+import hashlib, json, os, tempfile, urllib.request, urllib.parse
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
 from public_data import urlopen
 from pathlib import Path
 import numpy as np
 import skrf as rf
 from playwright.sync_api import sync_playwright
-from product import PAGE, panels, saved
+from product import PAGE, Analysis, bring, saved, sheet
 ROOT=Path(__file__).resolve().parents[2]
 REV="bae3832d6b31a3da8bb7320656670517dcc2edc6"
 CASES=[
@@ -19,12 +19,6 @@ def compare(actual,expected):
     a=np.asarray(actual,dtype=float); b=np.asarray(expected,dtype=float)
     np.testing.assert_allclose(a,b,rtol=1e-8,atol=1e-10)
     return float(np.max(np.abs(a-b)/np.maximum(1,np.abs(b)))) if a.size else 0.
-def read_csv(page,selector):
-    with page.expect_download() as info:
-        page.locator(selector).click()
-    rows=list(csv.DictReader(io.StringIO(Path(info.value.path()).read_text(encoding="utf-8-sig"))))
-    page.wait_for_function("!document.querySelector('#bench').inert")
-    return rows
 with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.environ.get("RF_CHROMIUM","/usr/bin/chromium"),args=["--no-sandbox"])
     for upstream,blob in CASES:
@@ -38,35 +32,31 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         p=browser.new_page(accept_downloads=True)
         errors=[];p.on("pageerror",lambda e:errors.append(str(e)))
         p.goto(PAGE)
-        p.locator("#file").set_input_files(str(file))
-        p.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
-        panels(p)
-        p.locator("#analysisKind").select_option("s")
-        s=read_csv(p,"#analysisSweep")
-        assert len(s)==len(n)*4 and all(r["status"]=="ok" for r in s)
-        assert all(r["source_sha256"]==hashlib.sha256(data).hexdigest() for r in s)
-        assert all(int(r["row"])==i//2%2+1 and int(r["column"])==i%2+1 for i,r in enumerate(s))
-        assert np.array_equal([float(r["frequency_Hz"]) for r in s],np.repeat(n.f,4))
-        np.testing.assert_allclose(np.array([complex(float(r["real"]),float(r["imag"])) for r in s]).reshape(n.s.shape),n.s,rtol=1e-10,atol=1e-12)
-        st=read_csv(p,"#analysisStabilitySweep")
-        g=read_csv(p,"#analysisGainSweep")
-        assert len(st)==len(g)==len(n) and all(r["status"]=="ok" for r in st+g)
-        assert np.array_equal([float(r["frequency_Hz"]) for r in g],n.f)
-        assert np.array_equal([float(r["frequency_Hz"]) for r in st],n.f)
+        bring(p,file)
+        names,s=sheet(p)
+        assert names==["頻率 (GHz)",*(f"S{i}{j} {part}" for i in (1,2) for j in (1,2) for part in ("實部","虛部"))],names
+        s=np.array(s,dtype=float)
+        np.testing.assert_allclose(s[:,0]*1e9,n.f,rtol=1e-14)
+        np.testing.assert_allclose((s[:,1::2]+1j*s[:,2::2]).reshape(n.s.shape),n.s,rtol=1e-10,atol=1e-12)
+        tool=Analysis(p,"穩定度");tool.pick(file.name);_,st=tool.table()
+        tool=Analysis(p,"增益與匹配");tool.pick(file.name);_,g=tool.table()
+        assert len(st)==len(g)==len(n) and all(all(v for v in r[1:5]) for r in st)
+        assert np.array_equal([float(r[0]) for r in g],n.f) and np.array_equal([float(r[0]) for r in st],n.f)
+        ratio=lambda v:10**(float(v)/10)
         delta=np.linalg.det(n.s)
-        kerr=compare([r["K"] for r in st],n.stability)
-        derr=compare([r["abs_delta"] for r in st],np.abs(delta))
+        kerr=compare([r[1] for r in st],n.stability)
+        derr=compare([r[2] for r in st],np.abs(delta))
         s11,s22=n.s[:,0,0],n.s[:,1,1]
         cross=np.abs(n.s[:,0,1]*n.s[:,1,0])
         mu=(1-np.abs(s11)**2)/(np.abs(s22-delta*np.conj(s11))+cross)
         mup=(1-np.abs(s22)**2)/(np.abs(s11-delta*np.conj(s22))+cross)
-        muerr=max(compare([r["mu"] for r in st],mu),compare([r["mu_prime"] for r in st],mup))
-        gerr=compare([r["matched_GT_ratio"] for r in g],np.abs(n.s[:,1,0])**2)
-        msgerr=compare([r["MSG_ratio"] for r in g],n.max_stable_gain)
+        muerr=max(compare([r[3] for r in st],mu),compare([r[4] for r in st],mup))
+        gerr=compare([ratio(r[1]) for r in g],np.abs(n.s[:,1,0])**2)
+        msgerr=compare([ratio(r[3]) for r in g],n.max_stable_gain)
         stable=(n.stability>1+1e-12)&(np.abs(delta)<1-1e-12)&(mu>1+1e-12)&(mup>1+1e-12)
-        assert np.array_equal([bool(r["MAG_ratio"]) for r in g],stable)
-        magerr=compare([r["MAG_ratio"] for r in g if r["MAG_ratio"]],n.max_gain[stable])
-        p.locator("#analysisPlotGain").click()
+        assert np.array_equal([bool(r[2]) for r in g],stable)
+        magerr=compare([ratio(r[2]) for r in g if r[2]],n.max_gain[stable])
+        p.get_by_role('button',name='畫成圖表',exact=True).click()
         assert p.locator("#plots .b-canvas > svg").count()==1
         archive=saved(p)[1]
         archive["plots"]=archive["plots"][-1:]

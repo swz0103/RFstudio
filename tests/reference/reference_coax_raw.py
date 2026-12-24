@@ -8,7 +8,9 @@ import hashlib,io,json,subprocess,tempfile,urllib.parse,zipfile
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
 from public_data import urlopen
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
-from product import PAGE, original as original_file, panels
+from product import PAGE, Calibration, bring
+from kit_abcd_reference import model as kit_abcd_model
+from kit_page import use
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -1076,162 +1078,8 @@ with tempfile.TemporaryDirectory() as tmp:
   browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
   page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
   page.goto(PAGE)
-  page.locator('#file').set_input_files(paths)
-  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
-  panels(page)
-  page.locator('#soltReflectMode').select_option('separate')
-  # Chromium's native option.disabled is authoritative; Playwright's
-  # is_disabled() can return false for an actual disabled option.
-  ideal=page.locator('#soltStandardMode option[value=ideal]')
-  assert ideal.evaluate('(option)=>option.disabled && option.matches(":disabled")')
-  assert page.locator('#soltMeasuredShortField').evaluate('(label)=>label.hidden')
-  assert not page.locator('#soltMeasuredShortP1Field').evaluate('(label)=>label.hidden')
-  assert page.locator('#soltS2p').is_disabled()
-  page.locator('#soltReflectMode').select_option('paired')
-  assert not ideal.evaluate('(option)=>option.disabled')
-  assert page.locator('#soltMeasuredShortP1Field').evaluate('(label)=>label.hidden')
-  page.locator('#soltReflectMode').select_option('separate')
-  assert ideal.evaluate('(option)=>option.disabled && option.matches(":disabled")')
-  page.locator('#soltStandardMode').select_option('known');page.locator('#soltIsolationMode').select_option('explicit-zero')
-  for role in ['Short','Load','Open']:
-   for port in [1,2]:
-    page.locator('#soltKnown'+role+'P'+str(port)).select_option(ids['Known'+role])
-    name='Measured'+role+'P'+str(port);page.locator('#solt'+name).select_option(ids[name])
-  for role in ['KnownThru','MeasuredThru','Dut']:page.locator('#solt'+role).select_option(ids[role])
-  def download(button):
-   start=time.perf_counter()
-   # Automatic browser downloads may be throttled; only use the current
-   # explicit fallback after verifying its new blob URL, never a stale file.
-   from playwright.sync_api import TimeoutError as PlaywrightTimeout
-   link=page.locator('#downloadFallbackLink');before=link.get_attribute('href')
-   try:
-    with page.expect_download(timeout=10000) as info:page.locator('#'+button).click()
-   except PlaywrightTimeout:
-    page.wait_for_function("(old)=>{const a=document.querySelector('#downloadFallbackLink');return a.href.startsWith('blob:')&&a.getAttribute('href')!==old&&!document.querySelector('#downloadFallback').hidden}",arg=before)
-    with page.expect_download(timeout=60000) as info:link.click()
-   data=Path(info.value.path()).read_bytes()
-   page.wait_for_function("!document.querySelector('#bench').inert")
-   return data,(time.perf_counter()-start)*1000
-  snp,first=download('soltS2p');assert 'Calculated' in page.locator('#soltStatus').text_content()
-  repeated,repeat=download('soltS2p');assert repeated==snp and 'Result Cache hit' in page.locator('#soltStatus').text_content()
-  output=Path(tmp)/'browser-separate.s2p';output.write_bytes(snp);network=rf.Network(str(output))
-  np.testing.assert_array_equal(network.f,common);np.testing.assert_allclose(network.s,expected,rtol=1e-8,atol=1e-10)
-  # Browser batch uses one raw acquisition as calibration and two other actual acquisitions as DUTs.
-  # Both DUTs are independent acquisitions of the same physical Thru; numeric agreement only.
-  page.locator('#soltMeasuredThru').select_option(ids['BatchTrain'])
-  page.locator('#soltBatchDuts').select_option(ids['BatchHold']);page.locator('#soltBatchRun').click()
-  page.wait_for_function("document.querySelector('#soltBatchResults tbody')?.rows.length===2")
-  batch_terms=[wave_fit_thru(kt[i],batch_train[i],dict(forward=mobius_solve(known[i],meas[i,:,0]),reverse=mobius_solve(known[i],meas[i,:,1])),dict(forward=0j,reverse=0j)) for i in range(len(common))]
-  batch_errors=[]
-  for j,raw in enumerate([hold,batch_hold]):
-   data,_=download('soltBatchS2p'+str(j));f=Path(tmp)/('batch-corrected-'+str(j)+'.s2p');f.write_bytes(data);actual=rf.Network(str(f));np.testing.assert_array_equal(actual.f,common)
-   ref_batch=np.array([wave_correct(raw[i],batch_terms[i]) for i in range(len(common))]);np.testing.assert_allclose(actual.s,ref_batch,rtol=1e-8,atol=1e-10);batch_errors.append(float(np.max(abs(actual.s-ref_batch))))
-  print(json.dumps(dict(dataset='browser batch SOLT measured repeat parity',duts=2,points=2*len(common),max_delta=max(batch_errors),scope='distinct acquisitions of same Thru, not independent physical devices')),flush=True)
-  page.locator('#soltBatchDuts').select_option([]);assert page.locator('#soltBatchResults tbody').count()==0
-  page.locator('#soltMeasuredThru').select_option(ids['MeasuredThru'])
-  page.locator('#soltVerifyReference').select_option(ids['IndependentNumericalOracle']);page.locator('#soltVerifyTolerance').fill('0.000001')
-  page.locator('#soltVerifyGrid').select_option('exact')
-  verification,_=download('soltVerifyRun');vr=list(csv.DictReader(io.StringIO(verification.decode('utf-8-sig'))))
-  assert len(vr)==len(common) and all(q['status']=='pass' and q['reference_source']==ids['IndependentNumericalOracle'] for q in vr)
-  np.testing.assert_allclose([float(q['max_abs_delta']) for q in vr],np.max(abs(network.s-oracle),axis=(1,2)),rtol=1e-8,atol=1e-10)
-  page.locator('#soltVerifyReference').select_option(ids['KnownThru']);page.locator('#soltVerifyRun').click()
-  page.wait_for_function("document.querySelector('#soltStatus').textContent.includes('distinct from all calibration')")
-  report['browser_verification_numerical_only']=dict(points=len(vr),max_abs_delta=max(float(q['max_abs_delta']) for q in vr),same_calibration_source_rejected=True,scope='independent wave solver on original Thru repeat, NOT physical holdout')
-  diagnostic,_=download('soltCsv');records=list(csv.DictReader(io.StringIO(diagnostic.decode('utf-8-sig'))))
-  assert len(records)==len(common) and all(q['status']=='ok' for q in records)
-  provenance=json.loads(records[0]['provenance']);assert provenance['mode']=='separate-s1p' and provenance['measured']==[[ids['Measured'+role+'P'+str(port)] for port in [1,2]] for role in ['Short','Load','Open']]
-  page.locator('#soltMeasuredShortP2').select_option(ids['MeasuredShortP1'])
-  page.locator('#soltS2p').click();page.wait_for_function("document.querySelector('#soltStatus').textContent.includes('不同來源')")
-  page.locator('#soltMeasuredShortP2').select_option(ids['MeasuredShortP2'])
-  restored,_=download('soltS2p');assert restored==snp and 'Calculated' in page.locator('#soltStatus').text_content()
-  # Use original characterized standard bytes, not derived grid subsets.
-  original_ids={role:meta[name]['sha256'] for role,name in zip(['Short','Load','Open','Thru'],[*keys,'Thru(ff)_101504.s2p'])}
   original_paths=[str(Path(tmp)/name) for name in [*keys,'Thru(ff)_101504.s2p']]
-  page.locator('#file').set_input_files(original_paths)
-  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
-  for role in ['Short','Load','Open']:
-   for port in [1,2]:page.locator('#soltKnown'+role+'P'+str(port)).select_option(original_ids[role])
-  page.locator('#soltKnownThru').select_option(original_ids['Thru'])
-  assert page.locator('#soltKnownGrid').input_value()=='exact'
-  assert any(not np.array_equal(nets[name].f,common) for name in [*keys,'Thru(ff)_101504.s2p'])
-  page.locator('#soltS2p').click();page.wait_for_function("document.querySelector('#soltStatus').textContent.includes('尺寸') || document.querySelector('#soltStatus').textContent.includes('頻率網格不一致')")
-  page.locator('#soltKnownGrid').select_option('exact-subset')
-  original_snp,original_ms=download('soltS2p');assert 'Calculated' in page.locator('#soltStatus').text_content()
-  original_repeat,original_repeat_ms=download('soltS2p');assert original_repeat==original_snp and 'Result Cache hit' in page.locator('#soltStatus').text_content()
-  original_out=Path(tmp)/'browser-original-known.s2p';original_out.write_bytes(original_snp);original_net=rf.Network(str(original_out))
-  np.testing.assert_array_equal(original_net.f,common);np.testing.assert_array_equal(original_net.s,network.s)
-  diag,_=download('soltCsv');record=next(csv.DictReader(io.StringIO(diag.decode('utf-8-sig'))));prov=json.loads(record['provenance'])
-  assert prov['knownGrid']=='exact-subset' and prov['knownThru']==original_ids['Thru'] and prov['known']==[[original_ids[r]]*2 for r in ['Short','Load','Open']]
-  page.locator('#soltKnownGrid').select_option('exact');page.locator('#soltS2p').click();page.wait_for_function("document.querySelector('#soltStatus').textContent.includes('尺寸') || document.querySelector('#soltStatus').textContent.includes('頻率網格不一致')")
-  page.locator('#soltKnownGrid').select_option('exact-subset');again,_=download('soltS2p');assert again==original_snp and 'Calculated' in page.locator('#soltStatus').text_content()
-  # Browser mixed-source transfer keeps the full original characterized Thru.
-  # This DUT is a withheld acquisition of the same physical Thru, so this
-  # compares numerical implementations, not independent device accuracy.
-  for kind,role in zip(('short','load','open','thru'),('Short','Load','Open','Thru')):
-   page.locator('#kitBatch'+kind).select_option(original_ids[role])
-  page.locator('#kitBatchSelectedBand').check()
-  page.locator('#kitBatchMin').fill('0.1');page.locator('#kitBatchMax').fill('6')
-  page.locator('#kitBatchDirect').click(timeout=60000)
-  page.wait_for_function("!document.querySelector('#kitBatchExport').disabled",timeout=120000)
-  fit_bytes,_=download('kitBatchExport');fit_rows=json.loads(fit_bytes)['results']
-  for row in fit_rows[:3]:assert row['summary']['accepted'] and row['holdout']['accepted'],row['kind']
-  page.locator('#kitBatchKnown').check();page.locator('#kitReuseBothPorts').check()
-  page.locator('#kitTransferPlane').fill('Published characterized coax planes')
-  page.locator('#kitTransferMixed').click()
-  page.wait_for_function("document.querySelector('#kitBatchStatus').textContent.startsWith('已指派 OSL 候選模型')")
-  assert page.locator('#soltKnownThru').input_value()==original_ids['Thru']
-  assert page.locator('#soltMeasuredThru').input_value()==ids['MeasuredThru']
-  assert page.locator('#soltKitSave').is_disabled()
-  page.locator('#soltDut').select_option(ids['Dut'])
-  page.locator('#soltS2p').click()
-  page.wait_for_function("document.querySelector('#soltStatus').textContent.includes('涵蓋') || document.querySelector('#soltStatus').textContent.includes('頻率網格') || document.querySelector('#soltStatus').textContent.includes('精確頻點') || document.querySelector('#soltStatus').textContent.includes('missing exact frequency')")
-  band_ix=np.flatnonzero((common>=1e8)&(common<=6e9))
-  assert len(band_ix)>=12
-  bfreq=rf.Frequency.from_f(common[band_ix],unit='Hz')
-  # The browser now creates a new immutable exact-subset DUT from the
-  # original published raw repeat, rather than requiring an offline CSV/SnP edit.
-  page.locator('#soltCoverageCheck').click()
-  assert f'共同 {len(band_ix)} / {len(common)} 個精確頻點' in page.locator('#soltCoverageStatus').inner_text()
-  assert page.locator('#soltDut').input_value()==ids['Dut']
-  page.locator('#soltCoverageCreate').click()
-  page.wait_for_function("document.querySelector('#soltCoverageStatus').textContent.startsWith('已選取') && !document.querySelector('#bench').inert")
-  band_id=page.locator('#soltDut').input_value();assert band_id!=ids['Dut']
-  assert page.locator('#soltMeasuredGrid').input_value()=='exact-subset'
-  assert page.locator('#soltKnownGrid').input_value()=='exact-subset'
-  assert page.locator('#soltDut option[value="'+ids['Dut']+'"]').count()==1
-  # Download the uncorrected derived source and prove every copied raw RI.
-  raw_subset_path=Path(tmp)/'browser-original-exact-subset.s2p';raw_subset_path.write_bytes(original_file(page))
-  raw_subset=rf.Network(str(raw_subset_path));np.testing.assert_array_equal(raw_subset.f,bfreq.f);np.testing.assert_array_equal(raw_subset.s,hold[band_ix])
-  assert hashlib.sha256(raw_subset_path.read_bytes()).hexdigest()==band_id and ids['Dut'] in raw_subset_path.read_text()
-  panels(page)
-  print('SOLT original DUT exact-grid subset browser import and raw RI identity PASS')
-  mix_bytes,_=download('soltS2p');mix_path=Path(tmp)/'browser-mixed.s2p';mix_path.write_bytes(mix_bytes)
-  mix=rf.Network(str(mix_path));np.testing.assert_array_equal(mix.f,bfreq.f)
-  from kit_abcd_reference import model as kit_abcd_model
-  wide=nets['Thru(ff)_101504.s2p']; ix=np.flatnonzero(wide.f==39.6e9); assert len(ix)==1
-  point=wide.s[ix[0]]; assert point[0,1]==point[1,0] and abs(point[0,0]-point[1,1])/2>0.0149
-  by_kind={r['kind']:r['summary'] for r in fit_rows[:3]}
-  kfit=np.stack([kit_abcd_model(by_kind[k],bfreq.f)[:,0,0] for k in ('short','load','open')],axis=1)
-  mixed_wave=np.array([wave_correct(hold[i],wave_fit_thru(kt[i],mt[i],dict(forward=mobius_solve(kfit[j],meas[i,:,0]),reverse=mobius_solve(kfit[j],meas[i,:,1])),dict(forward=0j,reverse=0j))) for j,i in enumerate(band_ix)])
-  np.testing.assert_allclose(mix.s,mixed_wave,rtol=1e-8,atol=1e-10)
-  n1=lambda z:rf.Network(frequency=bfreq,s=z[:,None,None],z0=50)
-  n2=lambda z:rf.Network(frequency=bfreq,s=z,z0=50)
-  mixed_skrf=rf.SOLT(measured=[rf.network.two_port_reflect(n1(meas[band_ix,j,0]),n1(meas[band_ix,j,1])) for j in range(3)]+[n2(mt[band_ix])],
-   ideals=[rf.network.two_port_reflect(n1(kfit[:,j])) for j in range(3)]+[n2(kt[band_ix])],n_thrus=1)
-  mixed_skrf.run();np.testing.assert_allclose(mix.s,mixed_skrf.apply_cal(n2(hold[band_ix])).s,rtol=1e-8,atol=1e-10)
-  diagnostic,_=download('soltCsv')
-  mixed_prov=json.loads(next(csv.DictReader(io.StringIO(diagnostic.decode('utf-8-sig'))))['provenance'])
-  assert mixed_prov['knownThru']==original_ids['Thru'] and mixed_prov['knownSourceKind']==[['candidate-model']*2]*3
-  assert mixed_prov['knownThruSourceKind']=='original-characterized-thru' and mixed_prov['knownSourceOrigin']==[[original_ids[r]]*2 for r in ('Short','Load','Open')]
-  report['browser_mixed_source_solt']=dict(points=len(band_ix),original_thru_sha256=original_ids['Thru'],
-    max_independent_wave_delta=float(np.max(abs(mix.s-mixed_wave))),
-    max_all_original_delta=float(np.max(abs(mix.s-original_net.s[band_ix]))),
-    physical_qualification='NOT_ESTABLISHED',scope='same-device withheld Thru repeat; no interpolation')
-  for role in ['Short','Load','Open']:
-   for port in [1,2]:page.locator('#soltKnown'+role+'P'+str(port)).select_option(original_ids[role])
-  page.locator('#soltKitPlane').fill('')
-  page.locator('#soltDut').select_option(ids['Dut'])
-  page.locator('#soltMeasuredGrid').select_option('exact')
+  original_ids={role:meta[name]['sha256'] for role,name in zip(['Short','Load','Open','Thru'],[*keys,'Thru(ff)_101504.s2p'])}
   # Direct use of the wider raw calibration acquisitions for a sparse DUT:
   # derive ONLY the selection of original observed rows; no interpolation.
   subset_ix=np.arange(0,len(common),3)
@@ -1239,292 +1087,230 @@ with tempfile.TemporaryDirectory() as tmp:
   with short_path.open('w') as stream:
    stream.write('! Original measured DUT sparse row selection; never interpolated\n# Hz S RI R 50\n')
    for i in subset_ix:stream.write(' '.join([format(common[i],'.17g'),*[format(x,'.17g') for z in hold[i].T.flat for x in [z.real,z.imag]]])+'\n')
-  sparse_hash=hashlib.sha256(short_path.read_bytes()).hexdigest()
-  page.locator('#file').set_input_files(str(short_path))
-  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
-  page.locator('#soltDut').select_option(sparse_hash)
-  page.locator('#soltS2p').click();page.wait_for_function("document.querySelector('#soltStatus').textContent.includes('尺寸')")
-  page.locator('#soltMeasuredGrid').select_option('exact-subset')
-  sub_bytes,_=download('soltS2p');sub_path=Path(tmp)/'browser-sparse-corrected.s2p';sub_path.write_bytes(sub_bytes);sparse=rf.Network(str(sub_path))
+  bring(page,[*paths,*original_paths,str(short_path)])
+  roles3=(('short','Short',keys[0]),('load','Load',keys[1]),('open','Open',keys[2]))
+  def corrected(cal,name,shared=0):
+   start=time.perf_counter();cal.run(shared);data=cal.export();spent=(time.perf_counter()-start)*1000
+   path=Path(tmp)/name;path.write_bytes(data);return rf.Network(str(path)),data,spent
+  cal=Calibration(page,'SOLT')
+  for kind,role,_ in roles3:
+   cal.known(kind,f'Known{role}.s1p');cal.files(**{kind:[f'Measured{role}P{port}.s1p' for port in (1,2)]})
+  cal.known('thru','KnownThru.s2p');cal.files(thru='MeasuredThru.s2p',dut='Dut.s2p')
+  network,snp,first=corrected(cal,'browser-separate.s2p')
+  np.testing.assert_array_equal(network.f,common);np.testing.assert_allclose(network.s,expected,rtol=1e-8,atol=1e-10)
+  _,repeated,repeat=corrected(Calibration(page,'SOLT'),'browser-repeat.s2p');assert repeated==snp
+  # One raw acquisition as calibration and two other actual acquisitions as DUTs.
+  # Both DUTs are independent acquisitions of the same physical Thru; numeric agreement only.
+  batch_terms=[wave_fit_thru(kt[i],batch_train[i],dict(forward=mobius_solve(known[i],meas[i,:,0]),reverse=mobius_solve(known[i],meas[i,:,1])),dict(forward=0j,reverse=0j)) for i in range(len(common))]
+  batch_errors=[]
+  for j,(raw,name) in enumerate([(hold,'Dut.s2p'),(batch_hold,'BatchHold.s2p')]):
+   cal=Calibration(page,'SOLT');cal.files(thru='BatchTrain.s2p',dut=name)
+   actual,_,_=corrected(cal,'batch-corrected-'+str(j)+'.s2p');np.testing.assert_array_equal(actual.f,common)
+   ref_batch=np.array([wave_correct(raw[i],batch_terms[i]) for i in range(len(common))]);np.testing.assert_allclose(actual.s,ref_batch,rtol=1e-8,atol=1e-10);batch_errors.append(float(np.max(abs(actual.s-ref_batch))))
+  print(json.dumps(dict(dataset='browser batch SOLT measured repeat parity',duts=2,points=2*len(common),max_delta=max(batch_errors),scope='distinct acquisitions of same Thru, not independent physical devices')),flush=True)
+  # Original characterized standard bytes, not derived grid subsets: other frequencies than the measurements,
+  # so the page asks before it uses only the shared points.
+  assert any(not np.array_equal(nets[name].f,common) for name in [*keys,'Thru(ff)_101504.s2p'])
+  cal=Calibration(page,'SOLT');cal.files(thru='MeasuredThru.s2p',dut='Dut.s2p')
+  for kind,_,name in roles3:cal.known(kind,name)
+  cal.known('thru','Thru(ff)_101504.s2p')
+  original_net,original_snp,original_ms=corrected(cal,'browser-original-known.s2p',len(common))
+  np.testing.assert_array_equal(original_net.f,common);np.testing.assert_array_equal(original_net.s,network.s)
+  _,original_repeat,original_repeat_ms=corrected(Calibration(page,'SOLT'),'browser-original-repeat.s2p',len(common));assert original_repeat==original_snp
+  sparse_cal=Calibration(page,'SOLT');sparse_cal.files(dut='SparseOriginalDut.s2p')
+  sparse,_,_=corrected(sparse_cal,'browser-sparse-corrected.s2p',len(subset_ix))
   np.testing.assert_array_equal(sparse.f,common[subset_ix]);np.testing.assert_allclose(sparse.s,oracle[subset_ix],rtol=1e-8,atol=1e-10)
-  sub_repeat,_=download('soltS2p');assert sub_repeat==sub_bytes and 'Result Cache hit' in page.locator('#soltStatus').text_content()
-  diag,_=download('soltCsv');sub_prov=json.loads(next(csv.DictReader(io.StringIO(diag.decode('utf-8-sig'))))['provenance']);assert sub_prov['measuredGrid']=='exact-subset'
-  page.locator('#soltMeasuredGrid').select_option('exact');page.locator('#soltS2p').click();page.wait_for_function("document.querySelector('#soltStatus').textContent.includes('尺寸')")
-  page.locator('#soltDut').select_option(ids['Dut'])
-  report['browser_measured_grid_subset']=dict(points=len(sparse),max_independent_wave_delta=float(np.max(np.abs(sparse.s-oracle[subset_ix]))),scope='actual raw same-thru repeat; sparse selection only, no interpolation',cache_policy_invalidated=True)
-  # Full Web -> hashed local manifest -> subprocess -> original-grid SnP.
-  from local_job_reference import run_local_job
-  for key,value in dict(soltLocalKnownEvidence='METAS characterized standards',soltLocalPlaneEvidence='Published connector reference plane',soltLocalRawEvidence='Published raw driven reflect and directional thru observations').items():page.locator('#'+key).fill(value)
-  job_bytes,_=download('soltLocalJob');job=json.loads(job_bytes)
-  assert job['known_grid']=='exact-subset' and job['dut']['sha256']==ids['Dut']
-  assert [x['sha256'] for pair in job['known_reflect_pairs'] for x in pair]==[original_ids[r] for r in ['Short','Short','Load','Load','Open','Open']]
-  local,local_report=run_local_job(tmp,'solt-browser-local',job_bytes)
-  np.testing.assert_allclose(local.s,ref.s,rtol=1e-8,atol=1e-10)
-  assert local_report['source_sha256']['dut']==ids['Dut'] and all(local_report['valid'])
-  bad_job=dict(job,dut=dict(job['dut'],sha256='0'*64))
-  run_local_job(tmp,'solt-bad-hash',json.dumps(bad_job).encode(),refuse_hash=True)
-  # Exercise requested numeric verification against the independent wave
-  # solver on the very same held-out Thru observation, not physical accuracy.
-  page.locator('#soltVerifyReference').select_option(ids['IndependentNumericalOracle'])
-  page.locator('#soltVerifyTolerance').fill('0.000001')
-  page.locator('#soltLocalVerify').check()
-  page.locator('#soltLocalVerifyEvidence').fill('TEST ONLY independent numerical wave solver; not physical characterization')
-  page.locator('#soltLocalVerifyPlane').fill('Same connector reference plane convention')
-  verify_job_bytes,_=download('soltLocalJob');verify_job=json.loads(verify_job_bytes)
-  assert verify_job['verification']['reference']['sha256']==ids['IndependentNumericalOracle']
-  verified,verified_report=run_local_job(tmp,'solt-browser-local-verified',verify_job_bytes)
-  assert verified_report['verification']['full_pass'];np.testing.assert_array_equal(verified.s,local.s)
-  # Exact RI values must survive both JSON and CSV serialization.
-  np.testing.assert_array_equal(np.asarray(verified_report['raw_dut_ri']),np.stack((hold.real,hold.imag),axis=-1))
-  vrows=verified_report['verification']['rows']
-  np.testing.assert_array_equal(np.asarray([r['corrected_ri'] for r in vrows]),np.stack((verified.s.real,verified.s.imag),axis=-1))
-  np.testing.assert_array_equal(np.asarray([r['reference_ri'] for r in vrows]),np.stack((oracle.real,oracle.imag),axis=-1))
-  with (Path(tmp)/'solt-browser-local-verified-output'/'verification.csv').open(newline='',encoding='utf-8') as stream:
-   exported=list(csv.DictReader(stream))
-  assert len(exported)==len(vrows)==len(common)
-  for i,(row,q) in enumerate(zip(exported,vrows)):
-   assert int(row['original_index'])==q['original_index']==i
-   assert int(row['reference_index'])==q['reference_index']==i
-   assert float(row['frequency_Hz'])==q['frequency_Hz']==common[i]
-   assert row['status']==q['status']=='pass'
-   for key in ('corrected_ri','reference_ri','element_abs_delta'):
-    assert json.loads(row[key])==q[key]
-
-  # Web SOLT mixed entered coefficients on the same measured data.
-  # The numerical oracle is explicitly TEST ONLY, not an independent
-  # physical DUT reference. Do not export a candidate kit from this test.
-  page.locator('#soltLocalBandStartGHz').fill(str(band[0]/1e9))
-  page.locator('#soltLocalBandStopGHz').fill(str(band[1]/1e9))
-  page.locator('#soltVerifyGrid').select_option('exact-overlap')
-  page.locator('#soltVerifyTolerance').fill('0.01')
-  selected_job=json.loads(download('soltLocalJob')[0])
-  entered_short=repeat_trial['fit_reports']['known_reflect_pairs_0_p1']
-  short_entry_job=dict(kind='short',source=selected_job['known_reflect_pairs'][0][0],
-      band_hz=band,max_abs_s_error=0.01,
-      characterization_evidence='Published characterized METAS Short',
-      reference_plane_evidence='Published connector reference',
-      instrument_profile=COEFFICIENT_PROFILE,
-      instrument_profile_evidence='TEST ONLY documented display units; no instrument checked',
-      entry_evidence='TEST ONLY predeclared candidate display values; not actual readback',
-      entries={r['parameter']:r['entry_value'] for r in entered_short['instrument_entry']['rows']})
-  short_entry_path=Path(tmp)/'solt-web-entry-short.json'
-  short_entry_path.write_text(json.dumps(short_entry_job),encoding='utf-8')
-  page.locator('#soltEntryJob_known_reflect_pairs_0_p1').set_input_files(str(short_entry_path))
-  page.wait_for_function("document.querySelector('#soltEntryJob_known_reflect_pairs_0_p1').closest('label').nextElementSibling.textContent.includes('已載入') && !document.querySelector('#bench').inert")
-  page.locator('#soltEntryComparisonLimit').fill('0.01')
-  page.locator('#soltImpact_known_reflect_pairs_0_p1').fill('0.01')
-  entered_bytes,_=download('soltEntryComparisonJob')
-  entered_job=json.loads(entered_bytes)
-  assert entered_job['calibration']==selected_job
-  assert entered_job['fits']=={'known_reflect_pairs_0_p1':short_entry_job}
-  assert entered_job['diagnose_standard_impact'] is True
-  assert entered_job['standard_impact_limits']=={'known_reflect_pairs_0_p1':.01}
-  assert set(entered_job['data_based_roles'])==set(trial_fits)-{'known_reflect_pairs_0_p1'}
-  manifest_entry=Path(tmp)/'solt-entry-browser-comparison.json';manifest_entry.write_bytes(entered_bytes)
-  dest_entry=Path(tmp)/'solt-entry-browser-comparison-output'
-  proc_entry=subprocess.run([sys.executable,str(ROOT/'tools'/'compare_kit_calibration.py'),str(manifest_entry),str(dest_entry)],cwd=ROOT,text=True,capture_output=True)
-  result_entry=json.loads((dest_entry/'kit-calibration-comparison.json').read_text(encoding='utf-8'))
-  assert proc_entry.returncode==0 and result_entry['status']=='pass',proc_entry.stderr
-  assert result_entry['fit_reports']['known_reflect_pairs_0_p1']['nfev']==0
-  assert not result_entry['physical_qualification']
-  assert result_entry['comparison']['points']==len(selected_grid)
-  for role in entered_job['data_based_roles']:
-   assert result_entry['coefficient_based']['source_sha256'][role]==result_entry['data_based']['source_sha256'][role]
-  assert result_entry['candidate_parameter_sources']['known_reflect_pairs_0_p1']=='explicit-entered-values'
-  assert result_entry['standard_impact_acceptance']['full_pass']
-  assert result_entry['standard_impact_acceptance']['roles']['known_reflect_pairs_0_p1']['limit']==.01
-  wrong_short=Path(tmp)/'solt-entry-wrong-hash.json'
-  wrong_short.write_text(json.dumps(dict(short_entry_job,source=dict(short_entry_job['source'],sha256='0'*64))),encoding='utf-8')
-  page.locator('#soltEntryJob_known_reflect_pairs_0_p1').set_input_files(str(wrong_short))
-  page.wait_for_function("document.querySelector('#soltEntryJob_known_reflect_pairs_0_p1').closest('label').nextElementSibling.textContent.includes('mismatch') && !document.querySelector('#bench').inert")
-  assert page.locator('#soltImpact_known_reflect_pairs_0_p1').is_disabled()
-  assert not page.locator('#soltImpact_known_reflect_pairs_0_p1').input_value()
-  page.locator('#soltEntryComparisonJob').click()
-  assert '至少選擇' in page.locator('#soltEntryComparisonStatus').text_content()
-  page.locator('#soltLocalBandStartGHz').fill('')
-  page.locator('#soltLocalBandStopGHz').fill('')
-  page.locator('#soltVerifyGrid').select_option('exact')
-  page.locator('#soltVerifyTolerance').fill('0.000001')
-  report['browser_solt_entered_comparison']=dict(points=result_entry['comparison']['points'],
-      max_delta=result_entry['comparison']['max_abs_delta'],status=result_entry['status'],
-      source_hash_refused=True,retained_roles=entered_job['data_based_roles'],
-      scope='Measured same-Thru numerical oracle only; no independent physical qualification')
-  # Reuse the same measured-data oracle but specify a deliberately tighter
-  # comparison than its nonzero floating-point difference. No corrected file.
-  comparison=verified_report['verification']['max_abs_delta']
-  assert comparison>0
-  verify_job['verification']['max_abs_s_error']=comparison/2
-  _,refused=run_local_job(tmp,'solt-browser-local-refused',json.dumps(verify_job).encode(),refuse_verification=True)
-  # Independent vector reduction of the complete complex comparison, on the
-  # same original measured Thru repeat. Matrix order is receiving, driving.
-  errors_by_element=np.abs(verified.s-oracle)
-  for verification_report,limit in ((verified_report,1e-6),(refused,comparison/2)):
-   summary=verification_report['verification']
-   np.testing.assert_array_equal(summary['element_max_abs_delta'],errors_by_element.max(axis=0))
-   np.testing.assert_array_equal(summary['element_failed_points'],(errors_by_element>limit).sum(axis=0))
-   assert summary['element_order']=="S[row=receiving port, column=driving port]"
-   assert summary['passed']==int(np.count_nonzero(np.all(errors_by_element<=limit,axis=(1,2))))
-  assert max(np.asarray(refused['verification']['element_failed_points']).flat)>0
-
-  page.locator('#soltLocalVerify').uncheck()
-  report['browser_local_solt']=dict(points=len(local),max_library_delta=float(np.max(abs(local.s-ref.s))),source_hash_refused=True,verification_points=verified_report['verification']['passed'],verification_max_error=comparison,failed_verification_withholds_snp=True,scope='same Thru physical repeat only')
-  for role in ['Short','Load','Open']:
-   page.locator('#solKnown'+role).select_option(original_ids[role])
-   page.locator('#solMeasured'+role).select_option(ids['Measured'+role+'P1'])
-  page.locator('#solDut').select_option(ids['IndependentMismatchP1'])
-  page.locator('#solLocalGrid').select_option('exact-subset')
-  page.locator('#solLocalKnownEvidence').fill('METAS characterized standards')
-  page.locator('#solLocalPlaneEvidence').fill('Published connector reference')
-  sol_bytes,_=download('solLocalJob')
-  sol,sol_report=run_local_job(tmp,'sol-browser-local',sol_bytes)
-  np.testing.assert_allclose(sol.s[:,0,0],refs[:,0,0],rtol=1e-8,atol=1e-10)
-  # Direct Web SOL must use the same explicit known-grid contract as
-  # the mature local job. Use original characterized files, not pre-cut ones.
-  page.locator('#solLocalGrid').select_option('exact')
-  page.locator('#solTouchstone').click()
-  page.wait_for_function("document.querySelector('#solStatus').textContent.includes('尺寸') || document.querySelector('#solStatus').textContent.includes('頻率網格不一致')")
-  page.locator('#solLocalGrid').select_option('exact-subset')
-  direct_bytes,_=download('solTouchstone')
-  direct_path=Path(tmp)/'sol-direct-original-known.s1p';direct_path.write_bytes(direct_bytes)
-  direct=rf.Network(str(direct_path))
-  np.testing.assert_array_equal(direct.f,common)
-  np.testing.assert_allclose(direct.s,sol.s,rtol=1e-8,atol=1e-10)
-  repeat_bytes,_=download('solTouchstone')
-  assert repeat_bytes==direct_bytes and '重用校正係數' in page.locator('#solStatus').text_content()
-  page.locator('#solLocalGrid').select_option('exact')
-  page.locator('#solTouchstone').click()
-  page.wait_for_function("document.querySelector('#solStatus').textContent.includes('尺寸') || document.querySelector('#solStatus').textContent.includes('頻率網格不一致')")
-  page.locator('#solLocalGrid').select_option('exact-subset')
-  report['browser_direct_sol_subset']=dict(points=len(direct),max_native_delta=float(np.max(abs(direct.s-sol.s))),repeat_byte_exact=True,exact_policy_refused=True,cache_policy_invalidated=True)
-
-  # Full original characterized mismatch reference: exact intersection
-  # only, with unmeasured reference points explicitly refused for output.
-  physical_name='MISMATCH_FEMALE_ZVZ429_1319.1360.00_101170.s1p'
-  page.locator('#file').set_input_files(str(Path(tmp)/physical_name))
-  page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
-  page.locator('#solLocalVerify').check()
-  page.locator('#solLocalVerifyReference').select_option(meta[physical_name]['sha256'])
-  page.locator('#solLocalVerifyGrid').select_option('exact-overlap')
-  page.locator('#solLocalVerifyTolerance').fill('0.01')
-  page.locator('#solLocalVerifyEvidence').fill('Published independently characterized METAS mismatch standard')
-  page.locator('#solLocalVerifyPlane').fill('Published connector reference')
-  physical_job,_=download('solLocalJob')
-  _,physical_report=run_local_job(tmp,'sol-physical-overlap',physical_job,refuse_verification=True)
-  pv=physical_report['verification']
-  ix=np.flatnonzero(np.isin(common,nets[physical_name].f))
-  assert 0<len(ix)<len(common) and pv['compared']==len(ix)
-  physical_ref=nets[physical_name].s[np.searchsorted(nets[physical_name].f,common[ix]),0,0]
-  err=np.abs(sol.s[ix,0,0]-physical_ref)
-  np.testing.assert_allclose(pv['max_abs_delta'],err.max(),rtol=1e-10,atol=1e-12)
-  assert pv['passed']==int((err<=.01).sum())
-  assert sum(q['status']=='uncompared' for q in pv['rows'])==len(common)-len(ix)
-  # Web SOL entered-value comparison on original measured Mismatch.
-  # Preserve incomplete reference coverage; no interpolation or false PASS.
-  page.locator('#solLocalBandStartGHz').fill(str(band[0]/1e9))
-  page.locator('#solLocalBandStopGHz').fill(str(band[1]/1e9))
-  raw_sol_job=json.loads(download('solLocalJob')[0])
-  entered_load=repeat_trial['fit_reports']['known_reflect_pairs_1_p1']
-  load_entry_job=dict(kind='load',source=raw_sol_job['known'][1],
-      band_hz=band,max_abs_s_error=0.01,
-      characterization_evidence='Published characterized METAS Load',
-      reference_plane_evidence='Published connector reference',
-      instrument_profile=PXIE_LOAD_PROFILE,
-      instrument_profile_evidence='TEST ONLY documented display units; no instrument checked',
-      entry_evidence='TEST ONLY predeclared candidate display values; not actual readback',
-      entries={r['parameter']:r['entry_value'] for r in entered_load['instrument_entry']['rows']})
-  load_entry_path=Path(tmp)/'sol-web-entry-load.json'
-  load_entry_path.write_text(json.dumps(load_entry_job),encoding='utf-8')
-  page.locator('#solEntryJobload').set_input_files(str(load_entry_path))
-  page.wait_for_function("document.querySelector('#solEntryJobload').closest('label').nextElementSibling.textContent.includes('已載入') && !document.querySelector('#bench').inert")
-  page.locator('#solEntryComparisonLimit').fill('0.01')
-  page.locator('#solImpact_known_1').fill('0.01')
-  comparison_bytes,_=download('solEntryComparisonJob')
-  comparison_job=json.loads(comparison_bytes)
-  assert comparison_job['calibration']==raw_sol_job
-  assert comparison_job['fits']=={'known_1':load_entry_job}
-  assert comparison_job['diagnose_standard_impact'] is True
-  assert comparison_job['standard_impact_limits']=={'known_1':.01}
-  assert comparison_job['data_based_roles']==['known_0','known_2']
-  manifest=Path(tmp)/'sol-entry-browser-comparison.json';manifest.write_bytes(comparison_bytes)
-  destination=Path(tmp)/'sol-entry-browser-comparison-output'
-  proc=subprocess.run([sys.executable,str(ROOT/'tools'/'compare_kit_calibration.py'),str(manifest),str(destination),
-      '--export-candidate-kit'],cwd=ROOT,text=True,capture_output=True)
-  result_entry=json.loads((destination/'kit-calibration-comparison.json').read_text(encoding='utf-8'))
-  assert proc.returncode!=0 and result_entry['status']=='comparison-failed',proc.stderr
-  assert result_entry['fit_reports']['known_1']['nfev']==0
-  assert result_entry['candidate_parameter_sources']['known_1']=='explicit-entered-values'
-  assert result_entry['standard_impact_acceptance']['full_pass']
-  assert result_entry['standard_impact_acceptance']['roles']['known_1']['limit']==.01
-  assert not result_entry['physical_qualification'] and not (destination/'candidate-kit').exists()
-  assert result_entry['verification_coverage']['data_based']['compared']<result_entry['verification_coverage']['data_based']['points']
-  # Wrong original hash must not leave the previous imported job active.
-  wrong=Path(tmp)/'sol-entry-wrong-hash.json'
-  wrong.write_text(json.dumps(dict(load_entry_job,source=dict(load_entry_job['source'],sha256='0'*64))),encoding='utf-8')
-  page.locator('#solEntryJobload').set_input_files(str(wrong))
-  page.wait_for_function("document.querySelector('#solEntryJobload').closest('label').nextElementSibling.textContent.includes('SHA mismatch') && !document.querySelector('#bench').inert")
-  assert page.locator('#solImpact_known_1').is_disabled()
-  assert not page.locator('#solImpact_known_1').input_value()
-  page.locator('#solEntryComparisonJob').click()
-  assert '至少選擇' in page.locator('#solEntryComparisonStatus').text_content()
-  page.locator('#solLocalBandStartGHz').fill('')
-  page.locator('#solLocalBandStopGHz').fill('')
-  report['browser_sol_entered_comparison']=dict(status=result_entry['status'],
-      coverage=result_entry['verification_coverage'],source_hash_refused=True,
-      parameter_source=result_entry['candidate_parameter_sources']['known_1'],
-      scope='Actual excluded reflection reference; incomplete frequency coverage refuses candidate export')
-  # Numeric verification on the full original measured grid, then an
-  # explicitly selected band with the same unchanged reference.
-  page.locator('#solLocalVerifyReference').select_option(ids['IndependentSolNumericalOracle'])
-  page.locator('#solLocalVerifyGrid').select_option('exact')
-  page.locator('#solLocalVerifyTolerance').fill('0.000001')
-  page.locator('#solLocalVerifyEvidence').fill('TEST ONLY independent Mobius numerical comparison; not physical characterization')
-  page.locator('#solLocalMaxResidual').fill('0.000001')
-  verified_bytes,_=download('solLocalJob')
-  verified_sol,verified_sol_report=run_local_job(tmp,'sol-web-verified',verified_bytes)
-  assert verified_sol_report['verification']['full_pass']
-  np.testing.assert_array_equal(verified_sol.s,sol.s)
-  page.locator('#solLocalBandStartGHz').fill(str(common[0]/1e9))
-  page.locator('#solLocalBandStopGHz').fill(str(common[19]/1e9))
-  page.locator('#solLocalVerifyGrid').select_option('exact-overlap')
-  band_bytes,_=download('solLocalJob')
-  band_sol,band_report=run_local_job(tmp,'sol-web-band',band_bytes)
-  np.testing.assert_array_equal(band_sol.f,common[:20])
-  np.testing.assert_array_equal(band_report['original_indices'],np.arange(20))
-  np.testing.assert_allclose(band_sol.s,sol.s[:20],rtol=1e-8,atol=1e-10)
-  assert band_report['verification']['full_pass']
-  page.locator('#solLocalVerify').uncheck()
-  report['browser_local_sol']=dict(points=len(sol),max_library_delta=float(np.max(abs(sol.s[:,0,0]-refs[:,0,0]))),physical_overlap_points=len(ix),physical_overlap_max_delta=float(err.max()),physical_overlap_full_export_refused=True,numerical_verification_passed=verified_sol_report['verification']['passed'],selected_band_points=len(band_sol),scope='Distinct measured mismatch with independently characterized exact overlap; full grid numerical oracle only, not uncertainty qualification')
-
-  print(json.dumps(dict(dataset='browser to native SOL/SOLT',sol=report['browser_local_sol'],solt=report['browser_local_solt'])),flush=True)
-  # Portable data-based kit using the four unmodified characterized source files.
-  page.locator('#soltKitPlane').fill('METAS characterized connector reference plane; external data')
-  manifest_bytes,_=download('soltKitSave');manifest=json.loads(manifest_bytes)
-  assert manifest['format']=='RF Studio Data-based Cal Kit' and manifest['knownGrid']=='exact-subset'
-  assert manifest['referenceZ0']==50 and manifest['commonExactPoints']>=len(common)
-  assert [a['sourceSha256'] for a in manifest['assignments']]==[original_ids[r] for r in ['Short','Short','Load','Load','Open','Open','Thru']]
-  # A tampered manifest must leave all current selections unchanged.
-  bad=dict(manifest,commonExactPoints=manifest['commonExactPoints']+1);bad_path=Path(tmp)/'bad-kit.json';bad_path.write_text(json.dumps(bad))
-  good_path=Path(tmp)/'kit.json';good_path.write_bytes(manifest_bytes)
-  page.locator('#soltKitRestore').set_input_files(str(bad_path));page.wait_for_function("document.querySelector('#soltKitStatus').textContent.includes('metadata differs')")
-  assert page.locator('#soltKnownShortP1').input_value()==original_ids['Short']
-  page.locator('#soltKnownShortP1').select_option(ids['KnownShort'])
-  page.locator('#soltKnownGrid').select_option('exact')
-  page.locator('#soltKitPlane').fill('different note')
-  page.locator('#soltKitRestore').set_input_files(str(good_path));page.wait_for_function("document.querySelector('#soltKitStatus').textContent.includes('已還原 7')")
-  assert page.locator('#soltKnownShortP1').input_value()==original_ids['Short'] and page.locator('#soltKnownGrid').input_value()=='exact-subset'
-  assert page.locator('#soltKitPlane').input_value()==manifest['referencePlane']
-  restored_bytes,_=download('soltS2p');assert 'Calculated' in page.locator('#soltStatus').text_content()
-  restored_path=Path(tmp)/'browser-restored-kit.s2p';restored_path.write_bytes(restored_bytes);restored_net=rf.Network(str(restored_path))
-  np.testing.assert_array_equal(restored_net.f,common);np.testing.assert_array_equal(restored_net.s,original_net.s)
-  restored_manifest,_=download('soltKitSave');assert restored_manifest==manifest_bytes
+  report['browser_measured_grid_subset']=dict(points=len(sparse),max_independent_wave_delta=float(np.max(np.abs(sparse.s-oracle[subset_ix]))),scope='actual raw same-thru repeat; sparse selection only, no interpolation')
+  # Coefficients extracted for the reflections, with the full original characterized Thru.
+  # This DUT is a withheld acquisition of the same physical Thru, so this
+  # compares numerical implementations, not independent device accuracy.
+  band_ix=np.flatnonzero((common>=1e8)&(common<=6e9))
+  assert len(band_ix)>=12
+  bfreq=rf.Frequency.from_f(common[band_ix],unit='Hz')
+  kfit=np.stack([kit_abcd_model(use(page,Path(tmp)/name,kind,.1,6),bfreq.f)[:,0,0] for kind,_,name in roles3],axis=1)
+  cal=Calibration(page,'SOLT');cal.files(dut='Dut.s2p')
+  mix_all,_,_=corrected(cal,'browser-mixed.s2p',len(common));np.testing.assert_array_equal(mix_all.f,common);mix=mix_all[band_ix]
+  wide=nets['Thru(ff)_101504.s2p']; ix=np.flatnonzero(wide.f==39.6e9); assert len(ix)==1
+  point=wide.s[ix[0]]; assert point[0,1]==point[1,0] and abs(point[0,0]-point[1,1])/2>0.0149
+  mixed_wave=np.array([wave_correct(hold[i],wave_fit_thru(kt[i],mt[i],dict(forward=mobius_solve(kfit[j],meas[i,:,0]),reverse=mobius_solve(kfit[j],meas[i,:,1])),dict(forward=0j,reverse=0j))) for j,i in enumerate(band_ix)])
+  np.testing.assert_allclose(mix.s,mixed_wave,rtol=1e-8,atol=1e-10)
+  n1=lambda z:rf.Network(frequency=bfreq,s=z[:,None,None],z0=50)
+  n2=lambda z:rf.Network(frequency=bfreq,s=z,z0=50)
+  mixed_skrf=rf.SOLT(measured=[rf.network.two_port_reflect(n1(meas[band_ix,j,0]),n1(meas[band_ix,j,1])) for j in range(3)]+[n2(mt[band_ix])],
+   ideals=[rf.network.two_port_reflect(n1(kfit[:,j])) for j in range(3)]+[n2(kt[band_ix])],n_thrus=1)
+  mixed_skrf.run();np.testing.assert_allclose(mix.s,mixed_skrf.apply_cal(n2(hold[band_ix])).s,rtol=1e-8,atol=1e-10)
+  report['browser_mixed_source_solt']=dict(points=len(band_ix),original_thru_sha256=original_ids['Thru'],
+    max_independent_wave_delta=float(np.max(abs(mix.s-mixed_wave))),
+    max_all_original_delta=float(np.max(abs(mix.s-original_net.s[band_ix]))),
+    physical_qualification='NOT_ESTABLISHED',scope='same-device withheld Thru repeat; no interpolation')
+  # One port: the same standards read at port 1 and an independent mismatch.
+  cal=Calibration(page,'SOL')
+  for kind,role,name in roles3:cal.known(kind,name);cal.files(**{kind:f'Measured{role}P1.s1p'})
+  cal.files(dut='IndependentMismatchP1.s1p')
+  direct,_,_=corrected(cal,'sol-direct-original-known.s1p',len(common));np.testing.assert_array_equal(direct.f,common)
   assert not errors,errors;browser.close()
- report['browser_data_based_kit']=dict(points=len(restored_net),max_restored_difference=float(np.max(np.abs(restored_net.s-original_net.s))),common_exact_points=manifest['commonExactPoints'],roles=len(manifest['assignments']),manifest_byte_exact=True,tampered_metadata_rejected=True,original_sha256=original_ids)
- report['browser_original_known_grid']=dict(points=len(original_net),max_subset_difference=float(np.max(np.abs(original_net.s-network.s))),original_sha256=original_ids,exact_mode_refused=True,cache_policy_invalidated=True,first_ms=original_ms,repeat_ms=original_repeat_ms)
- report['browser_separate_s1p']=dict(points=len(network),max_core_difference=float(np.max(np.abs(network.s-expected))),repeat_byte_exact=True,changed_source_rejected=True,cache_invalidated=True,first_ms=first,repeat_ms=repeat,derived_input_sha256=ids)
+ # The same data through hashed local jobs: manifest -> subprocess -> original-grid SnP.
+ from local_job_reference import run_local_job,source
+ run_job=lambda name,job,**options:run_local_job(tmp,name,json.dumps(job).encode(),**options)
+ folder=Path(tmp);known_files=[source(folder/name) for name in keys]
+ job=dict(method='solt',known_grid='exact-subset',reflect_input='separate-s1p',n_thrus=1,dut=source(folder/'Dut.s2p'),isolation=dict(state='explicit-zero'),
+  known_standard_evidence='METAS characterized standards',reference_plane_evidence='Published connector reference plane',directional_measurement_evidence='Published raw driven reflect and directional thru observations',
+  measured_reflect_pairs=[[source(folder/f'Measured{role}P{port}.s1p') for port in (1,2)] for role in ('Short','Load','Open')],
+  known_reflect_pairs=[[q,q] for q in known_files],measured_thrus=[source(folder/'MeasuredThru.s2p')],known_thrus=[source(folder/'Thru(ff)_101504.s2p')])
+ local,local_report=run_job('solt-local',job)
+ np.testing.assert_allclose(local.s,ref.s,rtol=1e-8,atol=1e-10)
+ assert local_report['source_sha256']['dut']==ids['Dut'] and all(local_report['valid'])
+ bad_job=dict(job,dut=dict(job['dut'],sha256='0'*64))
+ run_local_job(tmp,'solt-bad-hash',json.dumps(bad_job).encode(),refuse_hash=True)
+
+ # Exercise requested numeric verification against the independent wave
+ # solver on the very same held-out Thru observation, not physical accuracy.
+ verify_job=dict(job,verification=dict(reference=source(folder/'IndependentNumericalOracle.s2p'),grid_policy='exact',max_abs_s_error=1e-6,
+  characterization_evidence='TEST ONLY independent numerical wave solver; not physical characterization',reference_plane_evidence='Same connector reference plane convention'))
+ verified,verified_report=run_job('solt-local-verified',verify_job)
+ assert verified_report['verification']['full_pass'];np.testing.assert_array_equal(verified.s,local.s)
+ # Exact RI values must survive both JSON and CSV serialization.
+ np.testing.assert_array_equal(np.asarray(verified_report['raw_dut_ri']),np.stack((hold.real,hold.imag),axis=-1))
+ vrows=verified_report['verification']['rows']
+ np.testing.assert_array_equal(np.asarray([r['corrected_ri'] for r in vrows]),np.stack((verified.s.real,verified.s.imag),axis=-1))
+ np.testing.assert_array_equal(np.asarray([r['reference_ri'] for r in vrows]),np.stack((oracle.real,oracle.imag),axis=-1))
+ with (Path(tmp)/'solt-local-verified-output'/'verification.csv').open(newline='',encoding='utf-8') as stream:
+  exported=list(csv.DictReader(stream))
+ assert len(exported)==len(vrows)==len(common)
+ for i,(row,q) in enumerate(zip(exported,vrows)):
+  assert int(row['original_index'])==q['original_index']==i
+  assert int(row['reference_index'])==q['reference_index']==i
+  assert float(row['frequency_Hz'])==q['frequency_Hz']==common[i]
+  assert row['status']==q['status']=='pass'
+  for key in ('corrected_ri','reference_ri','element_abs_delta'):
+   assert json.loads(row[key])==q[key]
+
+ # Entered coefficients for one standard and the original characterization for the others, on the same data.
+ # The numerical oracle is explicitly TEST ONLY, not an independent physical DUT reference.
+ selected_job=dict(verify_job,band_hz=band,verification=dict(verify_job['verification'],grid_policy='exact-overlap',max_abs_s_error=.01))
+ entered_short=repeat_trial['fit_reports']['known_reflect_pairs_0_p1']
+ short_entry_job=dict(kind='short',source=selected_job['known_reflect_pairs'][0][0],
+     band_hz=band,max_abs_s_error=0.01,
+     characterization_evidence='Published characterized METAS Short',
+     reference_plane_evidence='Published connector reference',
+     instrument_profile=COEFFICIENT_PROFILE,
+     instrument_profile_evidence='TEST ONLY documented display units; no instrument checked',
+     entry_evidence='TEST ONLY predeclared candidate display values; not actual readback',
+     entries={r['parameter']:r['entry_value'] for r in entered_short['instrument_entry']['rows']})
+ entered_job=dict(calibration=selected_job,fits={'known_reflect_pairs_0_p1':short_entry_job},max_calibration_delta=.01,
+  data_based_roles=sorted(set(trial_fits)-{'known_reflect_pairs_0_p1'}),diagnose_standard_impact=True,standard_impact_limits={'known_reflect_pairs_0_p1':.01})
+ def compare_entered(name,config,*options):
+  manifest=folder/(name+'.json');manifest.write_text(json.dumps(config),encoding='utf-8');dest=folder/(name+'-output')
+  return subprocess.run([sys.executable,str(ROOT/'tools'/'compare_kit_calibration.py'),str(manifest),str(dest),*options],cwd=ROOT,text=True,capture_output=True),dest
+ proc_entry,dest_entry=compare_entered('solt-entry-comparison',entered_job)
+ result_entry=json.loads((dest_entry/'kit-calibration-comparison.json').read_text(encoding='utf-8'))
+ assert proc_entry.returncode==0 and result_entry['status']=='pass',proc_entry.stderr
+ assert result_entry['fit_reports']['known_reflect_pairs_0_p1']['nfev']==0
+ assert not result_entry['physical_qualification']
+ assert result_entry['comparison']['points']==len(selected_grid)
+ for role in entered_job['data_based_roles']:
+  assert result_entry['coefficient_based']['source_sha256'][role]==result_entry['data_based']['source_sha256'][role]
+ assert result_entry['candidate_parameter_sources']['known_reflect_pairs_0_p1']=='explicit-entered-values'
+ assert result_entry['standard_impact_acceptance']['full_pass']
+ assert result_entry['standard_impact_acceptance']['roles']['known_reflect_pairs_0_p1']['limit']==.01
+ # A wrong hash of the original must stop the comparison.
+ bad=dict(entered_job,fits={'known_reflect_pairs_0_p1':dict(short_entry_job,source=dict(short_entry_job['source'],sha256='0'*64))})
+ refused_entry,refused_dest=compare_entered('solt-entry-wrong-hash',bad)
+ assert refused_entry.returncode!=0 and 'mismatch' in refused_entry.stderr,refused_entry.stderr
+ assert not list(refused_dest.glob('corrected*')) if refused_dest.exists() else True
+ report['solt_entered_comparison']=dict(points=result_entry['comparison']['points'],
+     max_delta=result_entry['comparison']['max_abs_delta'],status=result_entry['status'],
+     source_hash_refused=True,retained_roles=entered_job['data_based_roles'],
+     scope='Measured same-Thru numerical oracle only; no independent physical qualification')
+ # Reuse the same measured-data oracle but specify a deliberately tighter
+ # comparison than its nonzero floating-point difference. No corrected file.
+ comparison=verified_report['verification']['max_abs_delta']
+ assert comparison>0
+ verify_job['verification']['max_abs_s_error']=comparison/2
+ _,refused=run_job('solt-local-refused',verify_job,refuse_verification=True)
+ # Independent vector reduction of the complete complex comparison, on the
+ # same original measured Thru repeat. Matrix order is receiving, driving.
+ errors_by_element=np.abs(verified.s-oracle)
+ for verification_report,limit in ((verified_report,1e-6),(refused,comparison/2)):
+  summary=verification_report['verification']
+  np.testing.assert_array_equal(summary['element_max_abs_delta'],errors_by_element.max(axis=0))
+  np.testing.assert_array_equal(summary['element_failed_points'],(errors_by_element>limit).sum(axis=0))
+  assert summary['element_order']=="S[row=receiving port, column=driving port]"
+  assert summary['passed']==int(np.count_nonzero(np.all(errors_by_element<=limit,axis=(1,2))))
+ assert max(np.asarray(refused['verification']['element_failed_points']).flat)>0
+
+ report['local_solt']=dict(points=len(local),max_library_delta=float(np.max(abs(local.s-ref.s))),source_hash_refused=True,verification_points=verified_report['verification']['passed'],verification_max_error=comparison,failed_verification_withholds_snp=True,scope='same Thru physical repeat only')
+ sol_job=dict(method='sol',known=known_files,measured=[source(folder/f'Measured{role}P1.s1p') for role in ('Short','Load','Open')],dut=source(folder/'IndependentMismatchP1.s1p'),
+  known_grid='exact-subset',known_standard_evidence='METAS characterized standards',reference_plane_evidence='Published connector reference')
+ sol,sol_report=run_job('sol-local',sol_job)
+ np.testing.assert_allclose(sol.s[:,0,0],refs[:,0,0],rtol=1e-8,atol=1e-10)
+ # The page used the same original characterized files.
+ np.testing.assert_allclose(direct.s,sol.s,rtol=1e-8,atol=1e-10)
+ report['browser_direct_sol_subset']=dict(points=len(direct),max_native_delta=float(np.max(abs(direct.s-sol.s))))
+ # Full original characterized mismatch reference: exact intersection
+ # only, with unmeasured reference points explicitly refused for output.
+ physical_name='MISMATCH_FEMALE_ZVZ429_1319.1360.00_101170.s1p'
+ physical_job=dict(sol_job,verification=dict(reference=source(folder/physical_name),grid_policy='exact-overlap',max_abs_s_error=.01,
+  characterization_evidence='Published independently characterized METAS mismatch standard',reference_plane_evidence='Published connector reference'))
+ _,physical_report=run_job('sol-physical-overlap',physical_job,refuse_verification=True)
+ pv=physical_report['verification']
+ ix=np.flatnonzero(np.isin(common,nets[physical_name].f))
+ assert 0<len(ix)<len(common) and pv['compared']==len(ix)
+ physical_ref=nets[physical_name].s[np.searchsorted(nets[physical_name].f,common[ix]),0,0]
+ err=np.abs(sol.s[ix,0,0]-physical_ref)
+ np.testing.assert_allclose(pv['max_abs_delta'],err.max(),rtol=1e-10,atol=1e-12)
+ assert pv['passed']==int((err<=.01).sum())
+ assert sum(q['status']=='uncompared' for q in pv['rows'])==len(common)-len(ix)
+ # Entered-value comparison on original measured Mismatch.
+ # Preserve incomplete reference coverage; no interpolation or false PASS.
+ raw_sol_job=dict(physical_job,band_hz=band)
+ entered_load=repeat_trial['fit_reports']['known_reflect_pairs_1_p1']
+ load_entry_job=dict(kind='load',source=raw_sol_job['known'][1],
+     band_hz=band,max_abs_s_error=0.01,
+     characterization_evidence='Published characterized METAS Load',
+     reference_plane_evidence='Published connector reference',
+     instrument_profile=PXIE_LOAD_PROFILE,
+     instrument_profile_evidence='TEST ONLY documented display units; no instrument checked',
+     entry_evidence='TEST ONLY predeclared candidate display values; not actual readback',
+     entries={r['parameter']:r['entry_value'] for r in entered_load['instrument_entry']['rows']})
+ comparison_job=dict(calibration=raw_sol_job,fits={'known_1':load_entry_job},max_calibration_delta=.01,data_based_roles=['known_0','known_2'],
+  diagnose_standard_impact=True,standard_impact_limits={'known_1':.01})
+ proc,destination=compare_entered('sol-entry-comparison',comparison_job,'--export-candidate-kit')
+ result_entry=json.loads((destination/'kit-calibration-comparison.json').read_text(encoding='utf-8'))
+ assert proc.returncode!=0 and result_entry['status']=='comparison-failed',proc.stderr
+ assert result_entry['fit_reports']['known_1']['nfev']==0
+ assert result_entry['candidate_parameter_sources']['known_1']=='explicit-entered-values'
+ assert result_entry['standard_impact_acceptance']['full_pass']
+ assert result_entry['standard_impact_acceptance']['roles']['known_1']['limit']==.01
+ assert not result_entry['physical_qualification'] and not (destination/'candidate-kit').exists()
+ assert result_entry['verification_coverage']['data_based']['compared']<result_entry['verification_coverage']['data_based']['points']
+ bad=dict(comparison_job,fits={'known_1':dict(load_entry_job,source=dict(load_entry_job['source'],sha256='0'*64))})
+ refused_entry,refused_dest=compare_entered('sol-entry-wrong-hash',bad)
+ assert refused_entry.returncode!=0 and 'mismatch' in refused_entry.stderr,refused_entry.stderr
+ report['sol_entered_comparison']=dict(status=result_entry['status'],
+     coverage=result_entry['verification_coverage'],source_hash_refused=True,
+     parameter_source=result_entry['candidate_parameter_sources']['known_1'],
+     scope='Actual excluded reflection reference; incomplete frequency coverage refuses candidate export')
+ # Numeric verification on the full original measured grid, then an
+ # explicitly selected band with the same unchanged reference.
+ verified_job=dict(sol_job,max_standard_residual=1e-6,verification=dict(reference=source(folder/'IndependentSolNumericalOracle.s1p'),grid_policy='exact',max_abs_s_error=1e-6,
+  characterization_evidence='TEST ONLY independent Mobius numerical comparison; not physical characterization',reference_plane_evidence='Published connector reference'))
+ verified_sol,verified_sol_report=run_job('sol-verified',verified_job)
+ assert verified_sol_report['verification']['full_pass']
+ np.testing.assert_array_equal(verified_sol.s,sol.s)
+ band_sol,band_report=run_job('sol-band',dict(verified_job,band_hz=[float(common[0]),float(common[19])],verification=dict(verified_job['verification'],grid_policy='exact-overlap')))
+ np.testing.assert_array_equal(band_sol.f,common[:20])
+ np.testing.assert_array_equal(band_report['original_indices'],np.arange(20))
+ np.testing.assert_allclose(band_sol.s,sol.s[:20],rtol=1e-8,atol=1e-10)
+ assert band_report['verification']['full_pass']
+ report['local_sol']=dict(points=len(sol),max_library_delta=float(np.max(abs(sol.s[:,0,0]-refs[:,0,0]))),physical_overlap_points=len(ix),physical_overlap_max_delta=float(err.max()),physical_overlap_full_export_refused=True,numerical_verification_passed=verified_sol_report['verification']['passed'],selected_band_points=len(band_sol),scope='Distinct measured mismatch with independently characterized exact overlap; full grid numerical oracle only, not uncertainty qualification')
+
+ print(json.dumps(dict(dataset='native SOL/SOLT jobs',sol=report['local_sol'],solt=report['local_solt'])),flush=True)
+ report['browser_original_known_grid']=dict(points=len(original_net),max_subset_difference=float(np.max(np.abs(original_net.s-network.s))),original_sha256=original_ids,first_ms=original_ms,repeat_ms=original_repeat_ms)
+ report['browser_separate_s1p']=dict(points=len(network),max_core_difference=float(np.max(np.abs(network.s-expected))),repeat_byte_exact=True,first_ms=first,repeat_ms=repeat,derived_input_sha256=ids)
  (out/'coax-raw-solt-reference.json').write_text(json.dumps(report,indent=2,allow_nan=False))
  print(json.dumps(dict(dataset='raw coax separate S1P browser',**report['browser_separate_s1p'])),flush=True)
  print(json.dumps(dict(dataset='raw coax original known grid browser',**report['browser_original_known_grid'])),flush=True)
- print(json.dumps(dict(dataset='raw coax portable data-based kit browser',**report['browser_data_based_kit'])),flush=True)
 
 
 # Run the additional pinned PCB corpus in the existing public-measurement CI.

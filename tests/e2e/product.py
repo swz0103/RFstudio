@@ -1,8 +1,9 @@
-"""How the suites drive the product page: open it, bring files in, show the full calibration and analysis panels."""
+"""How the suites drive the product page: open it, bring files in, calibrate, extract and analyse."""
 import csv
 import hashlib
 import io
 import json
+import re
 import struct
 from pathlib import Path
 
@@ -14,14 +15,6 @@ PAGE = (Path(__file__).resolve().parents[2] / 'release/RF_Studio.html').as_uri()
 def go(page, name):
     """Open a part of the program from the bar at the bottom."""
     page.locator('.b-nav').get_by_text(name, exact=True).click()
-
-
-def panels(page, tool=-1):
-    """Show one of the full panels by its number, or all of them, as 校正板 > 進階工具 does."""
-    if not page.locator('#rfAnalysisPanel').is_visible():
-        go(page, '校正板')
-        page.get_by_role('button', name='進階工具', exact=True).click()
-    page.locator(f'.analysis-launch [data-tool="{tool}"]').evaluate('b=>b.click()')
 
 
 class Analysis:
@@ -59,6 +52,144 @@ class Analysis:
         rows = list(csv.reader(io.StringIO(self.export(button).decode('utf-8-sig'))))
         return rows[0], rows[1:]
 
+def bring(page, files):
+    """Bring files into the project."""
+    page.locator('#file').set_input_files([str(f) for f in files] if isinstance(files, (list, tuple)) else str(files))
+    page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+
+
+def pick_file(page, field, name):
+    """Choose a file by its name in the menu of a field."""
+    field.click()
+    page.locator('.b-picker .b-pick').filter(has=page.locator('.b-pick-name').get_by_text(name, exact=True)).first.click()
+
+
+class Calibration:
+    """The 校正板 page: method, files on the boards, options, then the corrected file."""
+
+    BOARD = {'short': '短路', 'open': '開路', 'load': '匹配', 'thru': '直通', 'reflect': '反射（短路或開路）', 'dut': '待測件'}
+
+    def __init__(self, page, method):
+        self.page, self.root = page, page.locator('.b-cal')
+        go(page, '校正板')
+        back = page.get_by_role('button', name='改設定', exact=True)
+        if back.is_visible():
+            back.click()
+        page.get_by_role('group', name='校正方法').get_by_role('button', name=method, exact=True).click()
+
+    def _board(self, board):
+        name = self.BOARD.get(board, board) + '電路板'
+        return self.root.locator('.b-board-row').filter(has=self.page.get_by_role('img', name=name, exact=True))
+
+    def pick(self, board, name, port=0):
+        """The file of a board; port 1 or 2 for a reflection read at each port on its own."""
+        fields = self._board(board).locator('.b-field')
+        pick_file(self.page, fields.nth(port - 1) if port else fields.last, name)
+
+    def files(self, **boards):
+        """Boards and their files; two names are the readings at port 1 and port 2."""
+        for board, names in boards.items():
+            for port, name in enumerate(names if isinstance(names, (list, tuple)) else [names]):
+                self.pick(board, name, port + 1 if isinstance(names, (list, tuple)) else 0)
+
+    def lines(self, lines, thru):
+        """(file, length in mm) of every line after the thru."""
+        rows = self.root.locator('.b-line-count')
+        while rows.count() and self.root.locator('.b-length').count() - 1 != len(lines):
+            more = self.root.locator('.b-length').count() - 1 < len(lines)
+            rows.get_by_role('button', name='加一條線' if more else '少一條線', exact=True).click()
+        boards = [('thru', *thru), *(('傳輸線' + (f' {k + 1}' if len(lines) > 1 else ''), *v) for k, v in enumerate(lines))]
+        for board, name, _ in boards:
+            self.pick(board, name)
+        for board, _, length in boards:
+            field = self._board(board).locator('.b-length')
+            field.fill(repr(float(length)))
+            field.press('Enter')
+
+    def options(self):
+        """Show the definitions of the standards and the reference plane."""
+        button = self.page.get_by_role('button', name='標準件與選項', exact=True)
+        if button.is_visible():
+            button.click()
+
+    def select(self, label, value):
+        self.options()
+        self.root.get_by_label(label, exact=True).select_option(value)
+
+    def fill(self, label, value):
+        self.options()
+        field = self.root.get_by_label(label, exact=True)
+        field.fill(str(value))
+        field.press('Enter')
+
+    def known(self, kind, name):
+        """A standard described by a file."""
+        self.select(self.BOARD[kind] + '的定義', 'file')
+        row = self.root.locator('.b-opt').filter(has=self.page.get_by_label(self.BOARD[kind] + '的定義', exact=True))
+        pick_file(self.page, row.locator('xpath=following-sibling::*[1]').locator('.b-field'), name)
+
+    def switches(self, forward, reverse):
+        """Switch terms, one file for each port."""
+        self.options()
+        for start, name in (('正向', forward), ('反向', reverse)):
+            pick_file(self.page, self.root.locator('.b-opt-files .b-slot').filter(has_text=start).locator('.b-field'), name)
+
+    def run(self, common=0):
+        """Calibrate; common is the number of shared frequencies to agree to. Returns the title of the result."""
+        self.page.get_by_role('button', name='校正', exact=True).click()
+        if common:
+            self.page.get_by_role('button', name=f'只用共同的 {common} 點', exact=True).click()
+        title = self.root.locator('.b-cal-result h1')
+        try:
+            title.wait_for(timeout=120000)
+        except TimeoutError as error:
+            raise AssertionError('no result: ' + self.page.locator('#status').inner_text()) from error
+        return title.inner_text()
+
+    def export(self):
+        """The corrected file as the user gets it."""
+        with self.page.expect_download(timeout=60000) as info:
+            self.root.get_by_role('button', name=re.compile(r'^輸出 S\dP$')).click()
+        return Path(info.value.path()).read_bytes()
+
+
+class Extraction:
+    """The 參數萃取 view: the coefficients of one standard from its measured file."""
+
+    def __init__(self, page):
+        self.page, self.root = page, page.locator('.b-cal')
+        go(page, '校正板')
+        for name in ('改設定', '回到校正'):
+            back = page.get_by_role('button', name=name, exact=True)
+            if back.is_visible():
+                back.click()
+        page.get_by_role('button', name='參數萃取', exact=True).click()
+
+    def solve(self, kind, name, low, high):
+        """Fit a standard over a range in GHz; returns the title."""
+        self.kind = Calibration.BOARD[kind]
+        self.root.locator('.b-form').get_by_role('button', name=self.kind, exact=True).click()
+        pick_file(self.page, self.root.locator('.b-form .b-field'), name)
+        for label, value in (('最低頻率', low), ('最高頻率', high)):
+            field = self.root.get_by_label(label, exact=True)
+            field.fill(str(value))
+            field.press('Enter')
+        self.page.wait_for_function('''() => new Promise(done => setTimeout(() => done([...document.querySelectorAll('.b-cal h1')]
+            .some(h => h.offsetParent && !/^(計算中|選)/.test(h.textContent))), 60))''')
+        return self.root.locator('h1:visible').first.inner_text()
+
+    def export(self):
+        with self.page.expect_download(timeout=60000) as info:
+            self.page.get_by_role('button', name='輸出模型檔', exact=True).click()
+        return Path(info.value.path()).read_bytes()
+
+    def use(self):
+        """Take the coefficients into the calibration; returns them as the page shows them."""
+        self.page.get_by_role('button', name='用在校正', exact=True).click()
+        prefix = self.kind + ' '
+        return {field.get_attribute('aria-label')[len(prefix):]: float(field.input_value())
+                for field in self.root.locator(f'.b-opt-fields input[aria-label^="{prefix}"]').all()}
+
 
 def original(page):
     """Download the newest file exactly as it is kept."""
@@ -67,6 +198,17 @@ def original(page):
     with page.expect_download() as info:
         page.get_by_role('menuitem', name='下載原始檔', exact=True).click()
     return Path(info.value.path()).read_bytes()
+
+
+def sheet(page):
+    """Every value of the newest S-parameter file, through 轉成表格: names of the columns, then the rows."""
+    go(page, '資料表')
+    page.locator('.b-data').get_by_label('數值格式', exact=True).select_option('complex')
+    files = page.locator('.b-file-name').count()
+    page.locator('.b-data').get_by_role('button', name='轉成表格', exact=True).click()
+    page.wait_for_function('n => document.querySelectorAll(".b-file-name").length > n', arg=files)
+    rows = list(csv.reader(io.StringIO(original(page).decode('utf-8-sig'))))
+    return rows[0], rows[1:]
 
 
 def saved(page):

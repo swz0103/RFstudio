@@ -1,12 +1,17 @@
-"""Exercise actual Web-exported jobs in a separate process/CWD.
+"""Run calibration jobs, as plain files, in a separate process/CWD.
 All accuracy inputs come from pinned external measured corpora.
 Tampered hashes are software-boundary checks, not measurement evidence.
 """
-import csv,json,subprocess,sys
+import csv,hashlib,json,subprocess,sys
 from pathlib import Path
 import numpy as np
 import skrf as rf
 ROOT=Path(__file__).resolve().parents[2]
+
+def source(path):
+    """A measured file as a job names it: its name and the hash of its exact bytes."""
+    path=Path(path)
+    return dict(path=path.name,sha256=hashlib.sha256(path.read_bytes()).hexdigest())
 
 def verify_engineering_tables(output,report):
     """Check every exported numerical field against the actual native report."""

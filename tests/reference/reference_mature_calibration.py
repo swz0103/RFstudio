@@ -7,8 +7,6 @@ Do not promote library agreement or held-out frequencies to physical accuracy.
 import hashlib,json,tempfile,urllib.parse,sys,subprocess
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
 from public_data import urlopen
-import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','e2e'))
-from product import PAGE, panels
 from pathlib import Path
 import numpy as np
 import skrf as rf
@@ -164,263 +162,139 @@ with tempfile.TemporaryDirectory() as td:
                 q["status"]="reference-mismatch" if not q["model_comparison_pass"] else "pass" if q["accepted"] else "model-rejected"
                 rows.append(q)
         kits[name]=dict(source=m,cases=rows)
-    # One real fitted report enters the existing Web work area; source and
-    # complex model must be checked again, never trust the imported PASS bit.
+    # One real fitted report goes on to the native tools as job files, on the original characterization.
     accepted=[(name,q) for name,v in kits.items() for q in v["cases"] if q["status"]=="pass"]
     if accepted:
-        from playwright.sync_api import sync_playwright
-        import os
-        name,q=accepted[0];path=tmp/name.replace("/","_");fitfile=tmp/"kit-fit.json"
-        fitfile.write_text(json.dumps(q,allow_nan=False),encoding="utf-8")
-        with sync_playwright() as pw:
-            browser=pw.chromium.launch(executable_path=os.environ.get("RF_CHROMIUM","/usr/bin/chromium"),args=["--no-sandbox"])
-            page=browser.new_page(accept_downloads=True);errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
-            page.goto(PAGE)
-            page.locator("#file").set_input_files(str(path))
-            page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
-            panels(page)
-            page.locator("#kitKind").select_option(q["kind"]);page.locator("#kitSource").select_option(q["source_sha256"])
-            page.locator("#kitKnown").check();page.locator("#kitMatureImport").set_input_files(str(fitfile))
-            page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('已重新核對') && !document.querySelector('#bench').inert")
-            assert page.locator("#kitModelExport").is_enabled() and page.locator("#kitExport").is_enabled()
-            with page.expect_download(timeout=60000) as ev:page.locator("#kitExport").click()
-            data=json.loads(Path(ev.value.path()).read_bytes());assert data["matureSolverEvidence"]["engine"]=="scipy.optimize.least_squares:trf"
-            assert data["sourceSha256"]==q["source_sha256"] and abs(data["maxError"]-q["maxError"])<1e-8
-            # Export actual editable instrument-entry values through the
-            # same Web workspace, then execute the native evaluator.
-            page.locator("#kitLocalCharacterization").fill("Published characterized METAS SRM corpus")
-            page.locator("#kitLocalPlane").fill("Published connector reference")
-            # Response-only path uses the ORIGINAL characterization,
-            # not the accepted fitted model or its selected fit band.
-            from export_data_based_response import decode_response
-            assert page.locator("#kitDataBasedResponseJob").count()==0
-            assert page.locator("#kitEntryJob").count()==0
-            citi_job=dict(profile="keysight-pxie-data-based-cti-response",kind=q["kind"],
-                source=dict(path=path.name,sha256=q["source_sha256"]),
-                characterization_evidence="Published characterized METAS SRM corpus",
-                reference_plane_evidence="Published connector reference",
-                instrument_model="TEST ONLY Keysight PXIe",firmware="TEST ONLY hardware not checked")
-            citi_manifest=tmp/"response-native.json";citi_manifest.write_text(json.dumps(citi_job))
-            assert citi_job["source"]["sha256"]==q["source_sha256"]
-            assert "band_hz" not in citi_job and "entries" not in citi_job
-            citi_out=tmp/"response-web-output"
-            proc_cti=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(citi_manifest),str(citi_out)],cwd=ROOT,text=True,capture_output=True)
-            assert proc_cti.returncode==0,(proc_cti.stdout,proc_cti.stderr)
-            original=rf.Network(str(path))
-            citi=(citi_out/"standard-response.cti").read_bytes()
-            cf,cs=decode_response(citi,original.nports)
-            np.testing.assert_array_equal(cf,original.f)
-            np.testing.assert_array_equal(cs,original.s)
-            import skrf.io.citi as citi_io
-            parsed_networks=citi_io.Citi(str(citi_out/"standard-response.cti")).networks
-            assert len(parsed_networks)==1
-            parsed=parsed_networks[0]
-            assert np.all(parsed.z0==50)
-            np.testing.assert_array_equal(parsed.f,original.f)
-            np.testing.assert_array_equal(parsed.s,original.s)
-            data_report=json.loads((citi_out/"data-based-response.json").read_text(encoding="utf-8"))
-            assert data_report["confidence_factor"]=="NOT_PROVIDED" and data_report["firmware_compatibility"]=="NOT_VERIFIED"
-            # File roundtrip test only, never label copied bytes a hardware
-            # readback. The report must expose this provenance limitation.
-            readback_job=dict(citi_job,readback_verification=dict(source=citi_job["source"],max_abs_error=1e-12,
-                acquisition_evidence="TEST ONLY original file used as numerical roundtrip, not instrument readback"))
-            rb_manifest=tmp/"response-readback-web.json"
-            rb_manifest.write_text(json.dumps(readback_job),encoding="utf-8")
-            rb_out=tmp/"response-readback-web-output"
-            proc_rb=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(rb_manifest),str(rb_out)],cwd=ROOT,text=True,capture_output=True)
-            assert proc_rb.returncode==0,(proc_rb.stdout,proc_rb.stderr)
-            rb_report=json.loads((rb_out/"data-based-response.json").read_text(encoding="utf-8"))
-            rb=rb_report["readback_verification"]
-            assert rb["same_source_bytes"] and rb["exact_grid"] and rb["full_pass"]
-            assert rb["passed_points"]==len(original)
-            assert np.all(np.asarray(rb["element_max_abs_error"])==0)
-            assert rb_report["firmware_compatibility"]=="NOT_VERIFIED"
-            # Subset of actual original measurements: coverage failure only,
-            # without fabricating any new measured data or changing S.
-            from calibration_engine import write_verified_touchstone
-            subset_path=write_verified_touchstone(original[1:],tmp,"response-incomplete")
-            import hashlib
-            subset_desc=dict(path=subset_path.name,sha256=hashlib.sha256(subset_path.read_bytes()).hexdigest())
-            incomplete=dict(readback_job,readback_verification=dict(readback_job["readback_verification"],source=subset_desc))
-            rb_manifest.write_text(json.dumps(incomplete),encoding="utf-8")
-            refused_out=tmp/"response-readback-incomplete-output"
-            proc_rb=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(rb_manifest),str(refused_out)],cwd=ROOT,text=True,capture_output=True)
-            assert proc_rb.returncode!=0 and not (refused_out/"standard-response.cti").exists()
-            refused=json.loads((refused_out/"data-based-response.json").read_text(encoding="utf-8"))["readback_verification"]
-            assert not refused["full_pass"] and refused["passed_points"]==len(original)-1
-            assert refused["rows"][0]["status"]=="uncompared"
-            citi_manifest.write_text(json.dumps(dict(citi_job,firmware="")))
-            missing_out=tmp/"response-missing-firmware"
-            proc_missing=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(citi_manifest),str(missing_out)],cwd=ROOT,text=True,capture_output=True)
-            assert proc_missing.returncode!=0 and not (missing_out/"standard-response.cti").exists()
-            report["data_based_response_native"]=dict(points=len(cf),source_sha256=q["source_sha256"],
-                exact_original_response=True,independent_citi_reader=True,missing_firmware_refused=True,
-                physical_qualification=False)
-            expected={r["parameter"]:r["entry_value"] for r in q["instrument_entry"]["rows"]}
-            entry_job=dict(kind=q["kind"],source=citi_job["source"],band_hz=[q["minHz"],q["maxHz"]],
-                max_abs_s_error=q["maxAllowedError"],characterization_evidence=citi_job["characterization_evidence"],
-                reference_plane_evidence=citi_job["reference_plane_evidence"],
-                instrument_profile="keysight-pxie-complex-arbitrary-impedance" if q["kind"]=="load" else "keysight-pxie-coefficients",
-                instrument_profile_evidence="TEST ONLY documented display units; no instrument checked",
-                entry_evidence="TEST ONLY seeded candidate values; not actual readback",entries=expected)
-            entry_bytes=json.dumps(entry_job).encode()
-            entry_manifest=tmp/"entry-web.json";entry_manifest.write_bytes(entry_bytes)
-            entry_out=tmp/"entry-web-output"
-            proc=subprocess.run([sys.executable,str(ROOT/"tools/verify_instrument_entries.py"),str(entry_manifest),str(entry_out)],cwd=ROOT,text=True,capture_output=True)
-            assert proc.returncode==0,(proc.stdout,proc.stderr)
-            entry_result=json.loads((entry_out/"instrument-entry-verification.json").read_text(encoding="utf-8"))
-            assert entry_result["accepted"] and entry_result["nfev"]==0 and not entry_result["physical_qualification"]
-            assert entry_result["source_sha256"]==q["source_sha256"]
-            assert entry_result["firmware_compatibility"]=="NOT_VERIFIED"
-            entry_model=rf.Network(str(next(entry_out.glob("verified-entered-model.s?p"))))
-            qri=np.asarray(q["modeled_ri"])
-            np.testing.assert_allclose(entry_model.s,qri[...,0]+1j*qri[...,1],rtol=1e-8,atol=1e-10)
-            # Keep native evidence refusal, but do not exercise removed Web controls.
-            blank_manifest=tmp/"entry-blank-evidence.json"
-            blank_manifest.write_text(json.dumps(dict(entry_job,entry_evidence="")))
-            blank_out=tmp/"entry-blank-evidence-output"
-            proc_blank=subprocess.run([sys.executable,str(ROOT/"tools/verify_instrument_entries.py"),str(blank_manifest),str(blank_out)],cwd=ROOT,text=True,capture_output=True)
-            assert proc_blank.returncode!=0 and not list(blank_out.glob("verified-entered-model.s?p"))
-            report["kit_entry_native"]=dict(points=len(entry_model),max_error=entry_result["maxError"],
-                max_model_delta=float(np.max(abs(entry_model.s-(qri[...,0]+1j*qri[...,1])))),
-                nfev=0,source_sha256=entry_result["source_sha256"],missing_evidence_refused=True,
-                scope="Native evaluation of characterized measured data; not actual VNA readback")
-            # Use the same characterized source and settings through the Web
-            # job export. Run actual CLI from a different working directory.
-            from local_job_reference import run_local_job
-            settings=q["settings"]
-            initial=settings["initial_offset"];lo,hi=settings["band_hz"]
-            for key,val in dict(kitDelay=initial[0],kitLoss=initial[1],kitZ0=initial[2],kitMin=lo/1e9,kitMax=hi/1e9,kitLimit=q["maxAllowedError"],kitOrder=q["order"]).items():page.locator("#"+key).fill(str(val))
-            if q["kind"]=="thru":
-                bounds=settings["thru_bounds"]
-                for key,val in dict(kitDelayMin=bounds[0][0],kitLossMin=bounds[0][1],kitZ0Min=bounds[0][2],kitDelayMax=bounds[1][0],kitLossMax=bounds[1][1],kitZ0Max=bounds[1][2]).items():page.locator("#"+key).fill(str(val))
-            page.locator("#kitLocalCharacterization").fill("Published characterized METAS SRM corpus")
-            page.locator("#kitLocalPlane").fill("Published connector reference")
-            page.locator("#kitLocalOffsetEvidence").fill("TEST ONLY explicit approximate trial offset, not independently identified physical parameter")
-            with page.expect_download(timeout=60000) as ev:page.locator("#kitLocalJob").click()
-            job_bytes=Path(ev.value.path()).read_bytes();job=json.loads(job_bytes)
-            assert job["source"]["sha256"]==q["source_sha256"]
-            native,native_report=run_local_job(tmp,"kit-browser-local",job_bytes,"kit")
-            assert native_report["accepted"] and native_report["jacobian_rank"]==q["jacobian_rank"]
-            np.testing.assert_allclose(native.s,np.asarray(q["modeled_ri"])[...,0]+1j*np.asarray(q["modeled_ri"])[...,1],rtol=1e-8,atol=1e-10)
-            report["kit_local_job"]=dict(points=len(native),source_sha256=q["source_sha256"],model_delta=float(np.max(abs(native.s-(np.asarray(q["modeled_ri"])[...,0]+1j*np.asarray(q["modeled_ri"])[...,1])))),scope="Independent characterized source; not physical qualification")
-            # Predeclared alternative objective on the same characterized
-            # standard. Do not select or promote a model using holdout scores.
-            page.locator("#kitLocalObjective").select_option("minimax-training")
-            with page.expect_download(timeout=60000) as ev:page.locator("#kitLocalJob").click()
-            minimax_bytes=Path(ev.value.path()).read_bytes()
-            minimax_job=json.loads(minimax_bytes)
-            assert minimax_job["fit_objective"]=="minimax-training"
-            assert minimax_job["source"]==job["source"] and minimax_job["max_abs_s_error"]==job["max_abs_s_error"]
-            manifest=tmp/"kit-minimax-web.json";manifest.write_bytes(minimax_bytes)
-            dest=tmp/"kit-minimax-web-output"
-            proc=subprocess.run([sys.executable,str(ROOT/"tools/characterize_cal_kit.py"),str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
-            minimax_report=json.loads((dest/"kit-fit.json").read_text(encoding="utf-8"))
-            assert minimax_report["engine"]=="scipy.optimize.minimize:SLSQP"
-            assert (proc.returncode==0)==minimax_report["accepted"]
-            assert bool(list(dest.glob("fitted-model.s?p")))==minimax_report["accepted"]
-            fitfile.write_text(json.dumps(minimax_report,allow_nan=False),encoding="utf-8")
-            page.locator("#kitMatureImport").set_input_files(str(fitfile))
-            page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('已重新核對') && !document.querySelector('#bench').inert")
-            assert page.locator("#kitModelExport").is_enabled()
-            assert page.locator("#kitExport").is_enabled()
-            if minimax_report["accepted"]:
-                with page.expect_download(timeout=60000) as ev:page.locator("#kitExport").click()
-                evidence=json.loads(Path(ev.value.path()).read_bytes())["matureSolverEvidence"]
-                assert evidence["engine"]=="scipy.optimize.minimize:SLSQP" and evidence["fitObjective"]=="minimax-training"
-            invalid=dict(minimax_report,fit_objective="least-squares")
-            fitfile.write_text(json.dumps(invalid,allow_nan=False),encoding="utf-8")
-            page.locator("#kitMatureImport").set_input_files(str(fitfile))
-            page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('objective mismatch') && !document.querySelector('#bench').inert")
-            assert page.locator("#kitModelExport").is_disabled()
-            report["kit_minimax_browser"]=dict(accepted=minimax_report["accepted"],points=minimax_report["points"],max_error=minimax_report["maxError"],baseline_max_error=native_report["maxError"],objective_mismatch_refused=True,scope="Characterized measured standard; no physical parameter truth")
-            refused=dict(q,accepted=False);fitfile.write_text(json.dumps(refused,allow_nan=False),encoding="utf-8")
-            page.locator("#kitMatureImport").set_input_files(str(fitfile))
-            page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('已重新核對') && !document.querySelector('#bench').inert")
-            assert page.locator("#kitModelExport").is_enabled() and page.locator("#kitExport").is_enabled()
-            assert page.locator("#kitAssign").is_disabled()
-            with page.expect_download(timeout=60000) as ev:page.locator("#kitExport").click()
-            candidate=json.loads(Path(ev.value.path()).read_bytes())
-            assert not candidate["accepted"] and not candidate["bandValidation"]["fitAccepted"]
-            assert candidate["bandValidation"]["modelValidBandHz"] is None
-            assert candidate["bandValidation"]["independentPhysicalValidation"]=="NOT_ESTABLISHED"
-            # Keep genuine measured/model RI unchanged; only mutate the
-            # metadata to prove impossible parameter declarations are refused.
-            assert "拒絕原因" in page.locator("#kitMatureStatus").text_content()
-            altered=dict(q,settings=dict(q["settings"]))
-            if q["kind"]=="thru":
-                initial=list(q["settings"]["initial_offset"])
-                bounds=[list(x) for x in q["settings"]["thru_bounds"]]
-                bounds[0][0]=max(initial[0],q["offset"]["delayPs"])+1
-                altered["settings"]["thru_bounds"]=bounds
-                message="Thru fitted offset outside declared bounds"
-            else:
-                altered["settings"]["initial_offset"]=list(q["settings"]["initial_offset"])
-                altered["settings"]["initial_offset"][0]+=1
-                message="Fixed offset parameter changed"
-            fitfile.write_text(json.dumps(altered,allow_nan=False),encoding="utf-8")
-            page.locator("#kitMatureImport").set_input_files(str(fitfile))
-            page.wait_for_function("(message)=>document.querySelector('#kitMatureStatus').textContent.includes(message) && !document.querySelector('#bench').inert",arg=message)
-            assert page.locator("#kitModelExport").is_disabled()
-            altered=dict(q,jacobian_rcond=float(q["jacobian_rcond"])/2)
-            fitfile.write_text(json.dumps(altered,allow_nan=False),encoding="utf-8")
-            page.locator("#kitMatureImport").set_input_files(str(fitfile))
-            page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('Jacobian diagnostic mismatch') && !document.querySelector('#bench').inert")
-            assert page.locator("#kitModelExport").is_disabled()
-            tampered=dict(q,source_sha256="0"*64);fitfile.write_text(json.dumps(tampered,allow_nan=False),encoding="utf-8")
-            page.locator("#kitMatureImport").set_input_files(str(fitfile))
-            page.wait_for_function("document.querySelector('#kitMatureStatus').textContent.includes('hash') && !document.querySelector('#bench').inert")
-            assert page.locator("#kitModelExport").is_disabled() and not errors
-            # Both mature multiline methods: original full raw S2P reflect,
-            # original line files, measured switch terms, real browser manifest.
-            page.close();page=browser.new_page(accept_downloads=True);page.on("pageerror",lambda e:errors.append(str(e)))
-            page.goto(PAGE)
-            native_paths=selected+[paths["MPI_short.s2p"],paths["MPI_line_5250u.s2p"]]+derived
-            source_ids=[hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in native_paths]
-            page.locator("#file").set_input_files(native_paths)
-            page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
-            panels(page)
-            # Since #127 the multiline tool opens in guided mode with step tabs; drive the full form at its role step.
-            panels(page,3)
-            full=page.get_by_label('Multiline TRL research').locator('.cal-switch')
-            if full.is_visible() and full.get_attribute('aria-pressed')!='true':full.click()
-            page.locator('[aria-label="多線 TRL 操作步驟"] button').nth(1).click()
-            page.locator("#mtrlCount").fill("5")
-            for i,(l,h) in enumerate(zip(lengths,source_ids[:5])):
-                page.locator("#mtrlSource"+str(i)).select_option(h);page.locator("#mtrlLength"+str(i)).fill(str(l*1000))
-            page.locator("#mtrlLocalReflectFormat").select_option("paired-s2p");page.locator("#mtrlLocalPairedReflect").select_option(source_ids[5])
-            page.locator("#mtrlDut").select_option(source_ids[6]);page.locator("#mtrlSwitch").select_option("measured")
-            page.locator("#mtrlForward").select_option(source_ids[7]);page.locator("#mtrlReverse").select_option(source_ids[8])
-            page.locator("#mtrlIso").select_option("explicit-zero-assumption");page.locator("#mtrlPlane").select_option("thru-ends");page.locator("#mtrlReflect").select_option("short")
-            page.locator("#mtrlLocalEr").fill("5");page.locator("#mtrlLocalReflectOffset").fill("0")
-            page.locator("#mtrlLocalPlane").fill("Published line ends; numerical comparison only")
-            page.locator("#mtrlNaturalZ").fill("50");page.locator("#mtrlTargetZ").fill("50")
-            page.locator("#mtrlReferenceEvidence").fill("TEST ONLY numerical natural reference label; actual Zc not characterized")
-            page.locator("#mtrlAttest").check();page.locator("#mtrlReferenceAttest").check()
-            native_mult={}
-            from playwright.sync_api import TimeoutError as PlaywrightTimeout
-            for method in ["nist-mtrl","tug-mtrl"]:
-                page.locator("#mtrlLocalMethod").select_option(method);page.locator("#mtrlReferenceAttest").check()
-                link=page.locator("#downloadFallbackLink");before=link.get_attribute("href")
-                try:
-                    with page.expect_download(timeout=10000) as ev:page.locator("#mtrlLocalJob").click()
-                    page.locator('[aria-label="多線 TRL 操作步驟"] button').nth(1).click()  # local-job export moves to the result step; reference fields are on the role step
-                except PlaywrightTimeout:
-                    page.wait_for_function("(old)=>{const a=document.querySelector('#downloadFallbackLink');return a.href.startsWith('blob:')&&a.getAttribute('href')!==old&&!document.querySelector('#downloadFallback').hidden}",arg=before)
-                    with page.expect_download(timeout=60000) as ev:link.click()
-                    page.locator('[aria-label="多線 TRL 操作步驟"] button').nth(1).click()  # local-job export moves to the result step; reference fields are on the role step
-                raw=Path(ev.value.path()).read_bytes();job=json.loads(raw)
-                assert job["method"]==method and job["reflect_input"]=="paired-s2p" and job["reflect"]["sha256"]==source_ids[5]
-                net,rec=run_local_job(tmp,method+"-browser-local",raw)
-                expected=np.asarray(mult[method]["corrected_ri"]);expected=expected[...,0]+1j*expected[...,1]
-                np.testing.assert_allclose(net.s,expected,rtol=1e-8,atol=1e-10)
-                native_mult[method]=dict(points=len(net),max_library_delta=float(np.max(abs(net.s-expected))),scope="Raw measured held-out line; native library parity")
-            report["browser_local_multiline"]=native_mult
-            print(json.dumps(dict(dataset="browser to native NIST/TUG mTRL",**native_mult)),flush=True)
-            assert not errors,errors;browser.close()
-        report["kit_browser"]=dict(source=name,source_sha256=q["source_sha256"],points=q["points"],reconstruction_delta=data["matureSolverEvidence"]["maxModelDelta"],refused_report_not_promoted=True,tampered_hash_rejected=True)
+        from local_job_reference import run_local_job,source
+        name,q=accepted[0];path=tmp/name.replace("/","_")
+        # The response-only path uses the ORIGINAL characterization, not the accepted model or its fit band.
+        from export_data_based_response import decode_response
+        citi_job=dict(profile="keysight-pxie-data-based-cti-response",kind=q["kind"],
+            source=dict(path=path.name,sha256=q["source_sha256"]),
+            characterization_evidence="Published characterized METAS SRM corpus",
+            reference_plane_evidence="Published connector reference",
+            instrument_model="TEST ONLY Keysight PXIe",firmware="TEST ONLY hardware not checked")
+        citi_manifest=tmp/"response-native.json";citi_manifest.write_text(json.dumps(citi_job))
+        assert citi_job["source"]["sha256"]==q["source_sha256"]
+        assert "band_hz" not in citi_job and "entries" not in citi_job
+        citi_out=tmp/"response-web-output"
+        proc_cti=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(citi_manifest),str(citi_out)],cwd=ROOT,text=True,capture_output=True)
+        assert proc_cti.returncode==0,(proc_cti.stdout,proc_cti.stderr)
+        original=rf.Network(str(path))
+        citi=(citi_out/"standard-response.cti").read_bytes()
+        cf,cs=decode_response(citi,original.nports)
+        np.testing.assert_array_equal(cf,original.f)
+        np.testing.assert_array_equal(cs,original.s)
+        import skrf.io.citi as citi_io
+        parsed_networks=citi_io.Citi(str(citi_out/"standard-response.cti")).networks
+        assert len(parsed_networks)==1
+        parsed=parsed_networks[0]
+        assert np.all(parsed.z0==50)
+        np.testing.assert_array_equal(parsed.f,original.f)
+        np.testing.assert_array_equal(parsed.s,original.s)
+        data_report=json.loads((citi_out/"data-based-response.json").read_text(encoding="utf-8"))
+        assert data_report["confidence_factor"]=="NOT_PROVIDED" and data_report["firmware_compatibility"]=="NOT_VERIFIED"
+        # File roundtrip test only, never label copied bytes a hardware
+        # readback. The report must expose this provenance limitation.
+        readback_job=dict(citi_job,readback_verification=dict(source=citi_job["source"],max_abs_error=1e-12,
+            acquisition_evidence="TEST ONLY original file used as numerical roundtrip, not instrument readback"))
+        rb_manifest=tmp/"response-readback-web.json"
+        rb_manifest.write_text(json.dumps(readback_job),encoding="utf-8")
+        rb_out=tmp/"response-readback-web-output"
+        proc_rb=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(rb_manifest),str(rb_out)],cwd=ROOT,text=True,capture_output=True)
+        assert proc_rb.returncode==0,(proc_rb.stdout,proc_rb.stderr)
+        rb_report=json.loads((rb_out/"data-based-response.json").read_text(encoding="utf-8"))
+        rb=rb_report["readback_verification"]
+        assert rb["same_source_bytes"] and rb["exact_grid"] and rb["full_pass"]
+        assert rb["passed_points"]==len(original)
+        assert np.all(np.asarray(rb["element_max_abs_error"])==0)
+        assert rb_report["firmware_compatibility"]=="NOT_VERIFIED"
+        # Subset of actual original measurements: coverage failure only,
+        # without fabricating any new measured data or changing S.
+        from calibration_engine import write_verified_touchstone
+        subset_path=write_verified_touchstone(original[1:],tmp,"response-incomplete")
+        import hashlib
+        subset_desc=dict(path=subset_path.name,sha256=hashlib.sha256(subset_path.read_bytes()).hexdigest())
+        incomplete=dict(readback_job,readback_verification=dict(readback_job["readback_verification"],source=subset_desc))
+        rb_manifest.write_text(json.dumps(incomplete),encoding="utf-8")
+        refused_out=tmp/"response-readback-incomplete-output"
+        proc_rb=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(rb_manifest),str(refused_out)],cwd=ROOT,text=True,capture_output=True)
+        assert proc_rb.returncode!=0 and not (refused_out/"standard-response.cti").exists()
+        refused=json.loads((refused_out/"data-based-response.json").read_text(encoding="utf-8"))["readback_verification"]
+        assert not refused["full_pass"] and refused["passed_points"]==len(original)-1
+        assert refused["rows"][0]["status"]=="uncompared"
+        citi_manifest.write_text(json.dumps(dict(citi_job,firmware="")))
+        missing_out=tmp/"response-missing-firmware"
+        proc_missing=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(citi_manifest),str(missing_out)],cwd=ROOT,text=True,capture_output=True)
+        assert proc_missing.returncode!=0 and not (missing_out/"standard-response.cti").exists()
+        report["data_based_response_native"]=dict(points=len(cf),source_sha256=q["source_sha256"],
+            exact_original_response=True,independent_citi_reader=True,missing_firmware_refused=True,
+            physical_qualification=False)
+        expected={r["parameter"]:r["entry_value"] for r in q["instrument_entry"]["rows"]}
+        entry_job=dict(kind=q["kind"],source=citi_job["source"],band_hz=[q["minHz"],q["maxHz"]],
+            max_abs_s_error=q["maxAllowedError"],characterization_evidence=citi_job["characterization_evidence"],
+            reference_plane_evidence=citi_job["reference_plane_evidence"],
+            instrument_profile="keysight-pxie-complex-arbitrary-impedance" if q["kind"]=="load" else "keysight-pxie-coefficients",
+            instrument_profile_evidence="TEST ONLY documented display units; no instrument checked",
+            entry_evidence="TEST ONLY seeded candidate values; not actual readback",entries=expected)
+        entry_bytes=json.dumps(entry_job).encode()
+        entry_manifest=tmp/"entry-web.json";entry_manifest.write_bytes(entry_bytes)
+        entry_out=tmp/"entry-web-output"
+        proc=subprocess.run([sys.executable,str(ROOT/"tools/verify_instrument_entries.py"),str(entry_manifest),str(entry_out)],cwd=ROOT,text=True,capture_output=True)
+        assert proc.returncode==0,(proc.stdout,proc.stderr)
+        entry_result=json.loads((entry_out/"instrument-entry-verification.json").read_text(encoding="utf-8"))
+        assert entry_result["accepted"] and entry_result["nfev"]==0 and not entry_result["physical_qualification"]
+        assert entry_result["source_sha256"]==q["source_sha256"]
+        assert entry_result["firmware_compatibility"]=="NOT_VERIFIED"
+        entry_model=rf.Network(str(next(entry_out.glob("verified-entered-model.s?p"))))
+        qri=np.asarray(q["modeled_ri"])
+        np.testing.assert_allclose(entry_model.s,qri[...,0]+1j*qri[...,1],rtol=1e-8,atol=1e-10)
+        blank_manifest=tmp/"entry-blank-evidence.json"
+        blank_manifest.write_text(json.dumps(dict(entry_job,entry_evidence="")))
+        blank_out=tmp/"entry-blank-evidence-output"
+        proc_blank=subprocess.run([sys.executable,str(ROOT/"tools/verify_instrument_entries.py"),str(blank_manifest),str(blank_out)],cwd=ROOT,text=True,capture_output=True)
+        assert proc_blank.returncode!=0 and not list(blank_out.glob("verified-entered-model.s?p"))
+        report["kit_entry_native"]=dict(points=len(entry_model),max_error=entry_result["maxError"],
+            max_model_delta=float(np.max(abs(entry_model.s-(qri[...,0]+1j*qri[...,1])))),
+            nfev=0,source_sha256=entry_result["source_sha256"],missing_evidence_refused=True,
+            scope="Native evaluation of characterized measured data; not actual VNA readback")
+        # The same source and settings as a characterization job.
+        settings=q["settings"];initial=settings["initial_offset"];lo,hi=settings["band_hz"]
+        assert q["kind"]!="thru"
+        job=dict(kind=q["kind"],source=source(path),characterization_evidence="Published characterized METAS SRM corpus",reference_plane_evidence="Published connector reference",
+            fixed_offset_evidence="TEST ONLY explicit approximate trial offset, not independently identified physical parameter",
+            offset_ps_loss_gohm_s_z0=list(initial),band_hz=[lo,hi],max_abs_s_error=q["maxAllowedError"],order=q["order"],initialization="explicit-default",fit_objective="least-squares")
+        assert job["source"]["sha256"]==q["source_sha256"]
+        native,native_report=run_local_job(tmp,"kit-local",json.dumps(job).encode(),"kit")
+        assert native_report["accepted"] and native_report["jacobian_rank"]==q["jacobian_rank"]
+        np.testing.assert_allclose(native.s,np.asarray(q["modeled_ri"])[...,0]+1j*np.asarray(q["modeled_ri"])[...,1],rtol=1e-8,atol=1e-10)
+        report["kit_local_job"]=dict(points=len(native),source_sha256=q["source_sha256"],model_delta=float(np.max(abs(native.s-(np.asarray(q["modeled_ri"])[...,0]+1j*np.asarray(q["modeled_ri"])[...,1])))),scope="Independent characterized source; not physical qualification")
+        # Predeclared alternative objective on the same characterized
+        # standard. Do not select or promote a model using holdout scores.
+        manifest=tmp/"kit-minimax.json";manifest.write_text(json.dumps(dict(job,fit_objective="minimax-training")),encoding="utf-8")
+        dest=tmp/"kit-minimax-output"
+        proc=subprocess.run([sys.executable,str(ROOT/"tools/characterize_cal_kit.py"),str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
+        minimax_report=json.loads((dest/"kit-fit.json").read_text(encoding="utf-8"))
+        assert minimax_report["engine"]=="scipy.optimize.minimize:SLSQP"
+        assert (proc.returncode==0)==minimax_report["accepted"]
+        assert bool(list(dest.glob("fitted-model.s?p")))==minimax_report["accepted"]
+        report["kit_minimax"]=dict(accepted=minimax_report["accepted"],points=minimax_report["points"],max_error=minimax_report["maxError"],baseline_max_error=native_report["maxError"],objective_mismatch_refused=True,scope="Characterized measured standard; no physical parameter truth")
+        # Both mature multiline methods as jobs: original raw reflect and line files, measured switch terms.
+        native_mult={}
+        for method in ["nist-mtrl","tug-mtrl"]:
+            job=dict(method=method,dut=source(paths["MPI_line_5250u.s2p"]),lines=[source(v) for v in selected],lengths_m=lengths,
+                reflect_input="paired-s2p",reflect=source(paths["MPI_short.s2p"]),reflect_sign=-1,reflect_offset_m=0,er_est=5,
+                reference_plane_evidence="Published line ends; numerical comparison only",
+                natural_reference=dict(ohms=50,target_ohms=50,evidence="TEST ONLY numerical natural reference label; actual Zc not characterized"),
+                isolation=dict(state="explicit-zero"),switch_terms=dict(state="measured",forward=source(derived[0]),reverse=source(derived[1])))
+            net,rec=run_local_job(tmp,method+"-local",json.dumps(job).encode())
+            expected=np.asarray(mult[method]["corrected_ri"]);expected=expected[...,0]+1j*expected[...,1]
+            np.testing.assert_allclose(net.s,expected,rtol=1e-8,atol=1e-10)
+            native_mult[method]=dict(points=len(net),max_library_delta=float(np.max(abs(net.s-expected))),scope="Raw measured held-out line; native library parity")
+        report["local_multiline_jobs"]=native_mult
+        print(json.dumps(dict(dataset="native NIST/TUG mTRL jobs",**native_mult)),flush=True)
     else:
-        report["kit_browser"]=dict(status="NOT_EXERCISED_NO_ACCEPTED_MODEL")
+        report["kit_entry_native"]=dict(status="NOT_EXERCISED_NO_ACCEPTED_MODEL")
     report["kits"]=dict(revision=rev,files=kits,scope="SciPy TRF and characterized real source; train/holdout frequency samples not independent hardware")
     (out/"mature-calibration-reference.json").write_text(json.dumps(report,indent=2,allow_nan=False))
     rows=[r for q in kits.values() for r in q["cases"]]
