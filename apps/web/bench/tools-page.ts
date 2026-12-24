@@ -1,10 +1,11 @@
 import {act,byId,el,glyph} from './dom';
 /** One entry per tool. On the shared network page `sections` names the headings that belong to it,
  * `fields` how many of the source/sample/format fields it uses and `buttons` its own commands. */
-interface Tool {name:string;words:string;tool:number;sections?:RegExp;fields?:number;buttons?:readonly string[];icon:string}
-export const CALIBRATIONS:readonly Tool[]=[
- {name:'SOLT',words:'短路 開路 匹配 直通',tool:1,icon:''},{name:'單線 TRL',words:'直通 反射 傳輸線',tool:2,icon:''},{name:'多線 TRL',words:'multiline 傳輸線',tool:3,icon:''},
- {name:'SOL',words:'單埠 一埠',tool:4,icon:''},{name:'四埠',words:'四埠 SOLT SOLR',tool:0,sections:/^(成熟校正結果|四埠 (SOLT|TRL))/,icon:''},{name:'校正件萃取',words:'cal kit C0 L0 延遲',tool:5,icon:''},{name:'TRL 設計',words:'線長 設計',tool:6,icon:''},{name:'PCB 標準',words:'標準件 模型 S1P',tool:7,icon:''},
+export interface Tool {name:string;words:string;tool:number;sections?:RegExp;fields?:number;buttons?:readonly string[];icon:string}
+/** The full calibration panels, for what the calibration page does not offer (SOLR, stored kits, reports). */
+export const ADVANCED:readonly Tool[]=[
+ {name:'SOLT 詳細',words:'短路 開路 匹配 直通',tool:1,icon:''},{name:'單線 TRL 詳細',words:'直通 反射 傳輸線',tool:2,icon:''},{name:'多線 TRL 詳細',words:'multiline 傳輸線',tool:3,icon:''},
+ {name:'SOL 詳細',words:'單埠 一埠',tool:4,icon:''},{name:'四埠與 SOLR',words:'四埠 SOLT SOLR',tool:0,sections:/^(成熟校正結果|四埠 (SOLT|TRL))/,icon:''},{name:'校正件萃取詳細',words:'cal kit C0 L0 延遲',tool:5,icon:''},{name:'TRL 設計詳細',words:'線長 設計',tool:6,icon:''},{name:'PCB 標準',words:'標準件 模型 S1P',tool:7,icon:''},
 ];
 export const ANALYSES:readonly Tool[]=[
  {name:'穩定度',words:'K μ stability 二埠',tool:0,sections:/^(二埠穩定度|增益與穩定度)/,fields:2,buttons:['analysisStabilitySweep','analysisPlotStability'],icon:'M4 14a8 8 0 1 0 16 0a8 8 0 1 0-16 0M15 5a4 4 0 1 0 6 3'},
@@ -20,7 +21,7 @@ export const ANALYSES:readonly Tool[]=[
 /** Hosts the existing calibration and analysis panels, one tool at a time. */
 export class ToolsPage {
  readonly root=el('section','b-page b-tools-page');private readonly home=el('div','b-home');private readonly head=el('div','b-tool-head');private readonly body=el('div','b-tool-body');
- private readonly panel=byId('rfAnalysisPanel');private shown?:Tool;private readonly missing=el('p','b-note b-missing');private readonly current:Record<'cal'|'analysis',Tool|undefined>={cal:CALIBRATIONS[0],analysis:undefined};
+ private readonly panel=byId('rfAnalysisPanel');private shown?:Tool;private readonly missing=el('p','b-note b-missing');private readonly current:Record<'cal'|'analysis',Tool|undefined>={cal:ADVANCED[0],analysis:undefined};
  constructor(){
   this.body.append(this.panel,this.missing);this.root.append(this.head,this.home,this.body);
   const grid=el('div','b-home-grid');for(const t of ANALYSES){const b=act('',()=>this.open('analysis',t),'b-home-item');b.append(glyph(t.icon),el('span','',t.name));grid.append(b)}
@@ -32,7 +33,7 @@ export class ToolsPage {
   if(tool!==undefined)this.current[mode]=tool??undefined;
   const t=this.current[mode];this.home.hidden=mode==='cal'||!!t;this.body.hidden=!t;this.head.hidden=!t;
   if(!t)return;
-  const tabs=mode==='cal'?CALIBRATIONS.map(c=>{const b=act(c.name,()=>this.open('cal',c),'b-tab');b.setAttribute('aria-pressed',String(c===t));return b}):[act('全部分析',()=>this.open('analysis',null),'b-tab'),el('h2','',t.name)];
+  const tabs=mode==='cal'?ADVANCED.map(c=>{const b=act(c.name,()=>this.open('cal',c),'b-tab');b.setAttribute('aria-pressed',String(c===t));return b}):[act('全部分析',()=>this.open('analysis',null),'b-tab'),el('h2','',t.name)];
   this.head.replaceChildren(...tabs);
   const launch=this.panel.querySelector<HTMLButtonElement>(`.analysis-launch [data-tool="${t.tool}"]`);if(launch&&launch.getAttribute('aria-pressed')!=='true')launch.click();
   this.missing.textContent='';this.shown=t;this.narrow(t);this.body.scrollTop=0;

@@ -1,0 +1,74 @@
+// Calibration page acceptance, on the delivered product file. Run after `npm run build`: node tests/e2e/bench-calibration.cjs
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require(process.env.RF_PLAYWRIGHT || 'playwright');
+
+const root = path.resolve(__dirname, '../..');
+const url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href;
+const data = path.join(root, 'tests/fixtures/measured/pcb-sma-multiline');
+const pass = n => console.log('PASS', n);
+
+(async () => {
+  const b = await chromium.launch({ executablePath: process.env.RF_CHROMIUM || undefined });
+  const p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })).newPage(); p.setDefaultTimeout(10000);
+  const errors = []; p.on('pageerror', e => errors.push(String(e)));
+  const go = async name => { await p.locator('.b-nav').getByText(name, { exact: true }).click(); await p.locator('.b-nav [aria-current]').getByText(name, { exact: true }).waitFor(); };
+  const button = (name, scope = p) => scope.getByRole('button', { name, exact: true });
+  const settle = () => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+  // Calibration, with data whose answer is known from an independent program (scikit-rf).
+  const fx = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/multiport-skrf/four-port.json')));
+  const snp = (name, rows, keep = () => true) => ({ name, mimeType: 'text/plain', buffer: Buffer.from('# Hz S RI R 50\n' + rows.map((r, k) => keep(k) ? [fx.hz[k], ...(r.length === 8 ? [0, 1, 4, 5, 2, 3, 6, 7].map(i => r[i]) : r)].join(' ') + '\n' : '').join('')) });
+  const heading = () => p.locator('.b-cal h1:visible').first().innerText(), field = name => p.locator('.b-cal').getByRole('button', { name, exact: false }).first();
+  const open = async files => { await p.goto(url); await p.locator('#bench').waitFor(); await go('校正板'); if (files) { await p.locator('#file').setInputFiles(files); await p.waitForFunction(() => document.querySelectorAll('.b-field:not(.empty)').length > 0); } };
+  const four = [...['short', 'open', 'load'].flatMap(k => fx.reflect[k].map((r, i) => snp(`${k}_p${i + 1}.s1p`, r))), ...fx.line['0'].map((r, i) => snp(`thru_1${i + 2}.s2p`, r)), snp('board.s4p', fx.measured)];
+  await open(four); await button('4 埠').click(); assert.equal(await heading(), '16 個檔案都對上了');
+  await button('校正').click(); await p.locator('.b-cal-result h1').waitFor(); assert.equal(await heading(), '校正完成，9 / 9 點可用');
+  const wait = p.waitForEvent('download'); await button('輸出 S4P').click();
+  const saved = fs.readFileSync(await (await wait).path(), 'utf8').split('\n').filter(l => /^\d/.test(l.trim()) || /^-?\d/.test(l.trim())).join(' ').trim().split(/\s+/).map(Number), width = 33;
+  assert.equal(saved.length, 9 * width); assert.ok(Math.max(...fx.corrected.flatMap((r, k) => r.map((v, i) => Math.abs(v - saved[k * width + 1 + i])))) < 1e-9, 'exported S4P equals the scikit-rf result');
+  await button('畫成圖表').click(); await p.locator('#plots .b-canvas > svg').waitFor(); await go('資料表'); assert.ok((await p.locator('.b-file-name').allTextContents()).includes('board_校正'), 'the result is a project file');
+  pass('four-port SOLT: files find their boards and the exported result equals scikit-rf');
+
+  await open([snp('short_p1.s1p', fx.reflect.short[0]), snp('short_p2.s1p', fx.reflect.short[1]), snp('open_p1.s1p', fx.reflect.open[0]), snp('open_p2.s1p', fx.reflect.open[1]), snp('load_p1.s1p', fx.reflect.load[0]), snp('thru_12.s2p', fx.line['0'][0], k => k % 2 === 0), snp('board.s2p', fx.line['4'][0])]);
+  assert.equal(await heading(), '還差 1 個檔案'); assert.ok(await button('校正').isDisabled());
+  await field('埠 2：選檔案').click(); await p.locator('.b-pick').filter({ hasText: 'load_p1' }).hover(); assert.match(await p.locator('.b-pick-side').innerText(), /load_p1[\s\S]*1 埠[\s\S]*1 – 9 GHz[\s\S]*9 點[\s\S]*匹配 埠 1/); await p.keyboard.press('Escape'); assert.equal(await p.locator('.b-picker').count(), 0);
+  await field('直通：thru_12').click(); assert.match(await p.locator('.b-pick').first().innerText(), /thru_12[\s\S]*建議/); const bad = p.locator('.b-pick').last(); assert.equal(await bad.getAttribute('aria-disabled'), 'true'); await bad.hover(); assert.match(await p.locator('.b-pick-side').innerText(), /一埠檔，這裡要二埠/); await bad.click({ force: true }); assert.equal(await p.locator('.b-picker').count(), 1, 'an unusable file cannot be picked'); await p.keyboard.press('Escape');
+  await p.locator('#file').setInputFiles([snp('load_p2.s1p', fx.reflect.load[1])]); await p.getByRole('heading', { name: '8 個檔案都對上了' }).waitFor();
+  await button('校正').click(); assert.match(await heading(), /頻率點不一樣/); assert.match(await p.locator('.b-fail-table .odd').innerText(), /5 點/);
+  await button('只用共同的 5 點').click(); await p.locator('.b-cal-result h1').waitFor(); assert.equal(await heading(), '校正完成，5 / 5 點可用');
+  pass('file menu explains each file; different frequency points need an explicit yes');
+
+  await open(['line_0_0mm', 'line_2_5mm', 'line_10_0mm', 'line_15_0mm', 'short_0_0mm', 'step_line'].map(f => path.join(data, f + '.s2p')).concat(['Gamma_12.s1p', 'Gamma_21.s1p'].map(f => path.join(data, f))));
+  await button('多線 TRL').click(); assert.deepEqual(await p.locator('.b-length').evaluateAll(v => v.map(i => i.value)), ['0', '2.5', '10', '15']);
+  await button('校正').click(); await p.locator('.b-cal-result h1').waitFor({ timeout: 20000 }); assert.match(await heading(), /^校正完成，3\d\d \/ 399 點可用$/); assert.match(await p.locator('.b-cal-result .b-note').first().innerText(), /不可信/);
+  await button('改設定').click();
+  pass('measured PCB lines calibrate, and the band where the boards disagree is called unreliable');
+
+  await button('線長設計').click(); assert.equal(await heading(), '需要 2 條線'); await p.getByLabel('最高頻率').fill('6'); await p.keyboard.press('Enter'); assert.equal(await heading(), '需要 1 條線'); await button('回到校正').click();
+  const w = f => 2 * Math.PI * f, openRow = f => { const c = 5e-14 * w(f) * 50, a = [1 - c * c, -2 * c].map(v => v / (1 + c * c)), t = -2 * w(f) * 30e-12; return [a[0] * Math.cos(t) - a[1] * Math.sin(t), a[0] * Math.sin(t) + a[1] * Math.cos(t)]; };
+  await p.locator('#file').setInputFiles([{ name: 'open_known.s1p', mimeType: 'text/plain', buffer: Buffer.from('# Hz S RI R 50\n' + Array.from({ length: 60 }, (_, i) => (i + 1) * 3e8).map(f => f + ' ' + openRow(f).join(' ')).join('\n')) }]);
+  await button('參數萃取').click(); await p.getByRole('heading', { name: '開路的參數' }).waitFor({ timeout: 20000 });
+  const kit = Object.fromEntries((await p.locator('.b-value').allInnerTexts()).map(t => t.split(/\n+/)).map(([k, v]) => [k, Number(v.replace('−', '-'))]));
+  assert.ok(Math.abs(kit.C0 - 50) < 1 && Math.abs(kit['延遲'] - 30) < .1, JSON.stringify(kit));
+  await button('用在校正').click(); assert.equal(await p.getByLabel('開路的定義').inputValue(), 'model'); assert.ok(Math.abs(Number(await p.getByLabel('開路 C0').inputValue()) - 50) < 1);
+  for (const m of ['SOLT', '單線 TRL', '多線 TRL', 'SOL', '去嵌入']) { await button(m).click(); assert.ok(await p.locator('.b-boards').isVisible()); }
+  await button('多線 TRL').click(); const plane = p.getByLabel('參考面', { exact: true }), menu = p.locator('.b-choice-menu');
+  await plane.click(); assert.deepEqual(await menu.locator('.b-pick').allInnerTexts(), ['直通的正中央', '直通的兩端']); await menu.getByText('直通的兩端').click(); assert.equal(await plane.inputValue(), 'thru-ends'); assert.equal(await menu.count(), 0);
+  await plane.focus(); await p.keyboard.press('Enter'); await p.keyboard.press('ArrowUp'); await p.keyboard.press('Enter'); assert.equal(await plane.inputValue(), 'thru-midpoint'); await plane.click(); await p.keyboard.press('Escape'); assert.equal(await menu.count(), 0); await button('去嵌入').click();
+  await button('只有直通板也可以').click(); assert.match(await p.locator('.b-embed').innerText(), /直通板/);
+  await button('進階工具').click(); for (const t of await p.locator('.b-tool-head .b-tab').allTextContents()) { await button(t, p.locator('.b-tool-head')).click(); await settle(); assert.ok((await p.locator('#rfAnalysisPanel').innerText()).trim().length > 10, t + ' is empty'); }
+  pass('line design, extraction into a calibration, every method, and the detailed panels');
+
+  // Small screens: every method keeps the primary button and the boards reachable.
+  await go('校正板');
+  for (const [w, h] of [[1920, 1080], [1366, 768], [1280, 720], [390, 844]]) {
+    await p.setViewportSize({ width: w, height: h });
+    for (const m of ['SOLT', '多線 TRL', '去嵌入']) { await button(m).click(); await settle(); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${m} ${w}x${h} overflows`); if (w > 900) assert.ok(await p.evaluate(() => { const r = document.querySelector('.b-cal-side .b-primary').getBoundingClientRect(); return r.bottom < innerHeight && r.right < innerWidth; }), `${m} ${w}x${h}: button out of view`); }
+  }
+  pass('the page fits four screen sizes');
+
+  assert.deepEqual(errors, []); await b.close(); console.log('PASS bench calibration');
+})().catch(e => { console.error(e); process.exit(1); });

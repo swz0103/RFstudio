@@ -597,6 +597,9 @@ if(document.documentElement.dataset.shell==='bench'){
   hasStored:hasWorkspace,recent:{list:listRecent,open:openRecent,current:()=>recentId,async forget(id){await forgetProject(id);if(id===recentId)recentRevision=workspace.revision}},history:()=>({...workspace.historyDepth,last:lastAction}),undo:()=>moveHistory('undo'),redo:()=>moveHistory('redo'),
   rename(id,value){if(transaction.busy)return;try{lastAction='改檔案名稱';workspace.rename(id,value);refreshAfterSourceChange();renderPlots()}catch(e){status.textContent=String(e)}},
   remove:id=>{lastAction='移除檔案';removeSources([id])},downloadSource(id){const s=workspace.sources.find(v=>v.id===id);if(s)download(new Blob([s.bytes]),s.name)},
+  async addFile(name,text){
+   const bytes=new TextEncoder().encode(text).buffer as ArrayBuffer,id=await sha256(bytes);await workspaceTask(()=>load(name,bytes));return workspace.sources.some(s=>s.id===id)?id:undefined;
+  },
   report:message=>{status.textContent=message},newId:uid,
  });
  plotActions.attach=bench.attach;

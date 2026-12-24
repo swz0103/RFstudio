@@ -27,6 +27,8 @@ export interface BenchHost {
  rename(id:string,name:string):void;
  remove(id:string):void;
  downloadSource(id:string):void;
+ /** Add a computed network to the project as a file. Returns its id, or nothing when it was refused. */
+ addFile(name:string,text:string):Promise<string|undefined>;
  report(message:string):void;
  newId():string;
 }

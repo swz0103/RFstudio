@@ -160,3 +160,20 @@ html[data-shell=bench] #downloadFallback :is(a,button){min-height:0;padding:0;bo
 #bench .b-flag{white-space:nowrap;flex:none}
 @media(max-width:900px){#bench .b-drawer.right{inset:auto 0 46px;width:auto;height:54%;border-left:0;border-top:1px solid var(--b-line);box-shadow:0 -10px 30px #0b12181f}#bench .b-paper-view #plots .plot-canvas.plot-canvas{place-content:start center;padding-top:14px;box-sizing:border-box}}
 .b-props-body>.b-group:first-child{border-top:0;margin-top:0}
+
+/* Menus: every list of the workbench has this look. */
+#bench :where(.b-pick){appearance:none;box-sizing:border-box;margin:0;padding:0;min-width:0;min-height:0;border:0;background:none;box-shadow:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.b-picker{position:fixed;z-index:30;box-sizing:border-box;max-width:calc(100vw - 16px);padding:6px;border-radius:12px;background:#fff;box-shadow:0 0 0 1px #0b121812,0 12px 34px #0b12182e}
+.b-pick-head{display:flex;align-items:baseline;gap:16px;padding:7px 10px 9px;font-size:13px}.b-pick-head b{flex:1;font-weight:640;font-size:14px}#bench#bench .b-picker>.b-input{background:var(--b-wash);margin:0 4px 6px;width:calc(100% - 8px)}
+.b-pick-list{max-height:min(420px,60vh);overflow:auto}.b-pick-list .b-note{padding:4px 10px 10px}
+.b-pick-group{padding:12px 10px 4px;font-size:12px;color:var(--b-soft)}
+#bench .b-pick{display:flex;align-items:center;gap:8px;width:100%;border-radius:7px}#bench .b-pick:is(:hover,:focus-visible):not([aria-disabled]){background:var(--b-pick);outline:0}#bench .b-pick[aria-disabled]{cursor:default}#bench .b-pick[aria-disabled] .b-pick-name{color:var(--b-soft);font-weight:450}
+.b-pick-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:530}#bench .b-pick.on .b-pick-name{font-weight:640}
+.b-pick-main{display:flex;align-items:center;gap:8px;min-width:0}.b-pick-tag{flex:none;color:var(--b-blue);font-size:12px;font-weight:600}
+.b-pick-tick{flex:none;width:16px;height:16px;color:var(--b-blue)}#bench .b-pick-tick .b-glyph{width:16px;height:16px;display:block;stroke-width:2.2}
+.b-pick-end,.b-pick-why{color:var(--b-mute);font-size:13px;white-space:nowrap}.b-pick-curve{flex:none;fill:none;stroke-width:1.5;stroke-linejoin:round}
+/* Names on the left, the file under the pointer on the right. */
+.b-files-menu{width:530px}.b-files-menu .b-pick-list{display:grid;grid-template-columns:minmax(0,1fr) 250px;overflow:visible;max-height:none}.b-files-menu .b-pick-body{max-height:min(420px,60vh);overflow:auto}#bench .b-files-menu .b-pick{height:32px;padding:0 10px}.b-files-menu .b-pick-end{margin-left:auto}
+.b-files-menu .b-pick-side{padding:4px 10px 8px 16px}.b-files-menu .b-pick-side .b-pick-curve{width:100%;height:120px;background:#f6f8fb;border-radius:8px;margin-bottom:8px}.b-files-menu .b-pick-side b{display:block;font-weight:640;overflow:hidden;text-overflow:ellipsis}.b-files-menu .b-pick-side p{display:flex;justify-content:space-between;margin:3px 0 0;font-size:13px}.b-files-menu .b-pick-side p span:first-child{color:var(--b-mute)}
+.b-choice-menu{max-height:min(380px,60vh);overflow:auto}#bench .b-choice-menu .b-pick{height:32px;padding:0 14px 0 8px}.b-choice-menu .b-pick-name{overflow:visible}
+@media(max-width:600px){.b-files-menu .b-pick-side{display:none}.b-files-menu .b-pick-list{grid-template-columns:minmax(0,1fr)}}
