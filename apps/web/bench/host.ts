@@ -4,6 +4,7 @@ import type {ParsedView} from '../../../packages/model/dataset';
 import type {PlotView} from '../../../packages/model/plot-view';
 import type {RecentProject} from '../../../packages/platform/recent-projects';
 import type {TableEdits} from '../../../packages/model/table-edit';
+import type {DrawingBook} from '../../../packages/rf-visio/book';
 import type {Source} from '../../../packages/model/source';
 
 export type SaveKind='empty'|'dirty'|'saved'|'local'|'failed';
@@ -34,6 +35,9 @@ export interface BenchHost {
  downloadSource(id:string):void;
  /** Add a computed network to the project as a file. Returns its id, or nothing when it was refused. */
  addFile(name:string,text:string):Promise<string|undefined>;
+ /** The block diagrams of the project. A new object means another project was opened. */
+ diagram():DrawingBook|undefined;
+ setDiagram(book:DrawingBook):boolean;
  report(message:string):void;
  newId():string;
 }

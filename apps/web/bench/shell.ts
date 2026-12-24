@@ -8,7 +8,10 @@ import {ChartPage} from './chart-page';
 import {DataPage} from './data-page';
 import {DeskPage} from './desk';
 import type {BenchHost,SaveKind} from './host';
+import {chainRows} from './diagram/chain';
+import {DiagramPage} from './diagram/page';
 import {FigureOutput} from './output';
+import {loadBudget} from './rf/budget';
 import {openSearch,panelCommands,type Command} from './search';
 import {ANALYSES,ADVANCED,ToolsPage,type Tool} from './tools-page';
 import {plotFile} from './files';
@@ -28,11 +31,11 @@ export interface Bench {
 /** Workbench shell: a quiet title line, one sheet, six page names. It owns no engineering state. */
 export function initBench(host:BenchHost):Bench{
  const root=el('div','bench');root.id='bench';
- let library=false,old=false,page:Page='desk',queued=false;
+ let old=false,page:Page='desk',queued=false;
  const log:{depth:number;text:string;at:string}[]=[];
  const chart=new ChartPage(host,new FigureOutput(host)),data=new DataPage(host,()=>go('chart')),tools=new ToolsPage(host,()=>go('chart')),cal=new CalPage(host,()=>advanced(),()=>go('chart')),desk=new DeskPage(host,go);
- const diagram=el('section','b-page b-diagram');diagram.append(byId('rfVisioPanel'));
- const sheet=el('main','b-sheet',chart.root,data.root,cal.root,tools.root,diagram);
+ const diagram=new DiagramPage(host,{chart(id){host.openPlot(id);go('chart')},budget(r){loadBudget(chainRows(r.chain));go('analysis');tools.open('analysis',ANALYSES.find(t=>t.name==='串接預算')!)}});
+ const sheet=el('main','b-sheet',chart.root,data.root,cal.root,tools.root,diagram.root);
  const logo=el('img','b-logo');logo.alt='RF Studio';logo.src=document.querySelector<HTMLImageElement>('.titlebar img')?.src??'';
  const name=act('',()=>fileMenu(name.getAttribute('aria-expanded')!=='true'),'b-name','專案');name.setAttribute('aria-haspopup','true');name.setAttribute('aria-expanded','false');
  const saved=el('span','b-saved');saved.setAttribute('role','status');
@@ -49,18 +52,16 @@ export function initBench(host:BenchHost):Bench{
  function advanced(tool?:Tool){go('cal');old=true;cal.root.hidden=true;tools.root.hidden=false;tools.open('cal',tool)}
  function go(next:Page){
   page=next;old=false;root.dataset.page=next;
-  desk.root.hidden=next!=='desk';sheet.hidden=next==='desk';chart.root.hidden=next!=='chart';data.root.hidden=next!=='data';cal.root.hidden=next!=='cal';tools.root.hidden=next!=='analysis';diagram.hidden=next!=='diagram';
+  desk.root.hidden=next!=='desk';sheet.hidden=next==='desk';chart.root.hidden=next!=='chart';data.root.hidden=next!=='data';cal.root.hidden=next!=='cal';tools.root.hidden=next!=='analysis';diagram.root.hidden=next!=='diagram';
   for(const [k,b] of links)if(k===next)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
   const hash=HASH[next]??'#dataTools';document.querySelector<HTMLAnchorElement>(`.work-nav a[href="${hash}"]`)?.click();
   if(next==='cal')cal.open();if(next==='analysis')tools.open(next);
-  // The component palette is built after this shell, so it is opened on the first visit.
-  if(next==='diagram'&&!library){library=true;if(document.getElementById('drawingSymbolLibrary')?.hidden)diagram.querySelector<HTMLButtonElement>('.drawing-library-toggle')?.click()}
   if(next==='chart')host.redraw();if(next==='desk')void desk.refresh();
   paint();
  }
  /** Everything about the file is set where the figure is made, so this only writes it. */
  function write(){
-  if(page==='diagram'){diagram.querySelector('.b-diagram-out')?.remove();const out=el('div','b-diagram-out');const via=(text:string)=>{const b=Array.from(diagram.querySelectorAll<HTMLButtonElement>('#rfVisioPanel button')).find(b=>b.textContent?.trim()===text);return b?act(text.replace('匯出 ',''),()=>{out.remove();b.click()}):null};out.append(...['匯出 SVG','匯出 PNG','多頁列印／PDF','儲存工程圖'].map(via).filter((v):v is HTMLButtonElement=>!!v),act('取消',()=>out.remove()));diagram.append(out);return}
+  if(page==='diagram'){void diagram.output();return}
   if(page!=='chart')go('chart');chart.export();
  }
  function commands():Command[]{
@@ -71,9 +72,9 @@ export function initBench(host:BenchHost):Bench{
    ...([['SOLT','solt','短路 開路 匹配 直通 二埠'],['四埠 SOLT','sol4','四埠 S4P'],['單線 TRL','trl','直通 反射 傳輸線'],['多線 TRL','mtrl','multiline 傳輸線'],['SOL','sol','單埠 一埠'],['扣除治具','deembed','去嵌入 fixture deembed 夾具'],['2×Thru 對半分','split','2xthru 直通板 去嵌入']] as const).map(([name,key,words])=>({name,where:'校正板',words,run:()=>{go('cal');cal.open('setup',key)}})),
    {name:'TRL 線長設計',where:'校正板',words:'線長 design',run:()=>{go('cal');cal.open('design')}},{name:'校正件參數萃取',where:'校正板',words:'cal kit C0 L0 延遲',run:()=>{go('cal');cal.open('extract')}},
    ...ADVANCED.map(t=>({name:t.name,where:'進階校正',words:t.words,run:()=>advanced(t)})),...ANALYSES.map(t=>({name:t.name,where:'分析',words:t.words,run:()=>{go('analysis');tools.open('analysis',t)}})),
-   {name:'複製圖片',where:'圖表',words:'copy',run:()=>void chart.copy()},{name:'輸出',where:'圖表',words:'png svg pdf csv 列印 export',run:write},
+   {name:'複製圖片',where:page==='diagram'?'方塊圖':'圖表',words:'copy',run:()=>void(page==='diagram'?diagram.copyPicture():chart.copy())},{name:'輸出',where:'圖表',words:'png svg pdf csv 列印 export',run:write},
    {name:'示範資料',where:'資料',words:'demo',run:()=>press('demo')},{name:'還原瀏覽器裡的存檔',where:'專案',words:'繼續上次 restore',run:()=>press('restoreWorkspace')},{name:'遷移舊工作區',where:'專案',run:()=>press('legacy')},{name:'從檔案載入專案',where:'專案',run:()=>press('project')}];
-  const known=new Set(list.map(c=>c.name)),extra=[...panelCommands(diagram,'方塊圖',toPage('diagram')),...panelCommands(byId('sourceManager'),'資料運算',toPage('data')),...panelCommands(byId('plots'),'圖表設定',()=>{go('chart');chart.full(true)})];
+  const known=new Set(list.map(c=>c.name)),extra=[...panelCommands(byId('sourceManager'),'資料運算',toPage('data')),...panelCommands(byId('plots'),'圖表設定',()=>{go('chart');chart.full(true)})];
   return [...list,...extra.filter(c=>!known.has(c.name))];
  }
  function search(){if(!document.querySelector('dialog[open]'))openSearch(host,commands(),id=>{go('data');data.open(id)})}
@@ -100,13 +101,13 @@ export function initBench(host:BenchHost):Bench{
   const s=host.save();name.textContent=(s.name??'新專案').replace(/\.rfproject$/i,'');saved.textContent=SAVED[s.kind];saved.dataset.kind=s.kind;
   const h=host.history();while(log.length&&log.at(-1)!.depth>h.past)log.pop();
   if(h.past>(log.at(-1)?.depth??0))log.push({depth:h.past,text:h.last,at:new Date().toLocaleTimeString('zh-Hant',{hour:'2-digit',minute:'2-digit',hour12:false})});
-  if(page==='desk')desk.update();else if(page==='chart')chart.update();else if(page==='data')data.update();else if(page==='cal'&&!old)cal.update();else if(page==='analysis')tools.update();
+  if(page==='desk')desk.update();else if(page==='chart')chart.update();else if(page==='data')data.update();else if(page==='cal'&&!old)cal.update();else if(page==='analysis')tools.update();else if(page==='diagram')diagram.update();
  }
  go('desk');
  return {
   changed(){if(queued)return;queued=true;queueMicrotask(()=>{queued=false;paint()})},
   imported(ids){
-   const files=host.sources().filter(s=>ids.includes(s.id));if(!files.length||page==='cal'||page==='analysis')return;
+   const files=host.sources().filter(s=>ids.includes(s.id));if(!files.length||page==='cal'||page==='analysis'||page==='diagram')return;
    if(files.some(s=>!host.parsed(s.id)?.net)){go('data');data.open(files.find(s=>!host.parsed(s.id)?.net)!.id);return}
    // The first files are drawn at once; later ones wait for the user to choose.
    if(!host.plots().length)plotFile(host,files.at(-1)!);

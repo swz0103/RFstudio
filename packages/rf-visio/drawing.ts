@@ -1,17 +1,7 @@
 import {familyStack,isFontFamily,type FontFamily} from "../model/fonts";
 /** RF engineering drawing model. No dependency on calibration or DOM. */
-export type SymbolKind = "amplifier" | "attenuator" | "filter" | "coupler" | "splitter" | "mixer" | "switch" | "vna" | "source" | "load" | "block" | "rectangle" | "ellipse" | "annotation";
-export type Port = { id: string; x: number; y: number };
-const left = {id:"in",x:0,y:.5};
-const right = {id:"out",x:1,y:.5};
-export const symbols: Record<SymbolKind, readonly Port[]> = {
- amplifier:[left,right], attenuator:[left,right], filter:[left,right],
- coupler:[{id:"in",x:0,y:.25},{id:"out",x:1,y:.25},{id:"coupled",x:1,y:.75},{id:"isolated",x:0,y:.75}],
- splitter:[left,{id:"out1",x:1,y:.25},{id:"out2",x:1,y:.75}],
- mixer:[left,right,{id:"lo",x:.5,y:1}], switch:[left,{id:"out1",x:1,y:.25},{id:"out2",x:1,y:.75}],
- vna:[{id:"p1",x:.25,y:1},{id:"p2",x:.75,y:1}], source:[right],load:[left],
- block:[left,right],rectangle:[],ellipse:[],annotation:[]
-};
+import {symbols,spec,type Port,type SymbolKind} from "./symbols";
+export {symbols,type Port,type SymbolKind} from "./symbols";
 /** The three generic families of earlier drawings, or a named family shared with charts. */
 export type DrawingFont="sans-serif"|"serif"|"monospace"|FontFamily;
 export const isDrawingFont=(v:unknown):v is DrawingFont=>v==='sans-serif'||v==='serif'||v==='monospace'||isFontFamily(v);
@@ -36,7 +26,43 @@ export function validateGlyphStyle(value:unknown):GlyphStyle{
 }
 export type GlyphPrimitive=({kind:"line";x1:number;y1:number;x2:number;y2:number}|{kind:"cubic";x1:number;y1:number;cx1:number;cy1:number;cx2:number;cy2:number;x2:number;y2:number}|{kind:"rect"|"ellipse";x:number;y:number;width:number;height:number})&{style?:GlyphStyle};
 type VectorPoint={x:number;y:number};
-export type Shape = {id:string; kind:SymbolKind; x:number; y:number; width:number; height:number; label:string;style?:ShapeStyle;rotation?:number;flipX?:boolean;flipY?:boolean;groupId?:string;hidden?:boolean;locked?:boolean;layer?:string;ports?:Port[];glyph?:GlyphPrimitive[];rings?:VectorPoint[][]};
+export type Shape = {id:string; kind:SymbolKind; x:number; y:number; width:number; height:number; label:string;style?:ShapeStyle;rotation?:number;flipX?:boolean;flipY?:boolean;groupId?:string;hidden?:boolean;locked?:boolean;layer?:string;ports?:Port[];glyph?:GlyphPrimitive[];rings?:VectorPoint[][];
+ /** What the part does to a signal; read by the chain budget and shown under its name. */
+ params?:PartParams;
+ /** Chart that shows the measurement of this part. */
+ plotId?:string;
+ /** Picture of an `image` shape, embedded as PNG, JPEG or WebP. */
+ image?:string};
+export type PartParams={gainDb?:number;nfDb?:number;oip3Dbm?:number;freqGHz?:number;powerDbm?:number;value?:string;/** Keep the numbers but do not print them on the drawing. */hidden?:true};
+const PARAM_LIMITS:Record<Exclude<keyof PartParams,"value"|"hidden">,readonly [number,number]>={gainDb:[-200,200],nfDb:[0,200],oip3Dbm:[-200,200],freqGHz:[0,1e6],powerDbm:[-250,150]};
+export function validateParams(value:unknown):PartParams|undefined{
+ if(!value||typeof value!=="object"||Array.isArray(value))throw Error("元件參數格式錯誤");
+ const v=value as Record<string,unknown>,out:Record<string,unknown>={};
+ for(const k of Object.keys(v)){
+  if(v[k]===undefined)continue;
+  if(k==="value"){if(typeof v[k]!=="string"||(v[k] as string).length>80||/[\x00-\x1f]/.test(v[k] as string))throw Error("元件數值要在 80 字以內");if((v[k] as string).trim())out[k]=v[k];continue;}
+  if(k==="hidden"){if(v[k]!==true)throw Error("元件參數格式錯誤");out[k]=true;continue;}
+  const limit=Object.hasOwn(PARAM_LIMITS,k)?PARAM_LIMITS[k as keyof typeof PARAM_LIMITS]:undefined,n=v[k];
+  if(!limit||typeof n!=="number"||!Number.isFinite(n)||n<limit[0]||n>limit[1])throw Error("元件參數超出範圍");
+  out[k]=n;
+ }
+ return Object.keys(out).some(k=>k!=="hidden")?out as PartParams:undefined;
+}
+export const MAX_IMAGE_CHARS=3_000_000;
+export function validateImage(value:unknown):string{
+ if(typeof value!=="string"||value.length>MAX_IMAGE_CHARS||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value))throw Error("圖片格式錯誤或太大");
+ return value;
+}
+function validatePlotId(value:unknown):string{if(typeof value!=="string"||!value||value.length>200||/[\x00-\x1f]/.test(value))throw Error("圖表連結格式錯誤");return value;}
+/** Change what is recorded about parts. Clearing every number removes the record. */
+export function setParams(d:Drawing,ids:readonly string[],patch:Partial<PartParams>):Drawing{
+ const set=new Set(ids);if(!set.size||ids.some(id=>!d.shapes.some(s=>s.id===id)))throw Error("Invalid selection");
+ return {...d,shapes:d.shapes.map(s=>{if(!set.has(s.id))return s;const next=validateParams({...s.params,...patch}),n={...s};if(next)n.params=next;else delete n.params;return n;})};
+}
+export function linkPlot(d:Drawing,ids:readonly string[],plotId:string|undefined):Drawing{
+ const set=new Set(ids),to=plotId===undefined?undefined:validatePlotId(plotId);
+ return {...d,shapes:d.shapes.map(s=>{if(!set.has(s.id))return s;const n={...s};if(to===undefined)delete n.plotId;else n.plotId=to;return n;})};
+}
 export type Endpoint = {shapeId:string; portId:string};
 export type WireStyle={stroke:string;strokeWidth:number;lineType:"solid"|"dash"|"dot";opacity:number;startArrow:boolean;endArrow:boolean;cornerRadius?:number};
 export const defaultWireStyle:Readonly<WireStyle>=Object.freeze({stroke:"#243247",strokeWidth:2,lineType:"solid",opacity:1,startArrow:false,endArrow:false});
@@ -45,7 +71,12 @@ export function validateWireStyle(s:WireStyle):WireStyle{
  if(s.cornerRadius!==undefined&&(!Number.isFinite(s.cornerRadius)||s.cornerRadius<0||s.cornerRadius>1000))throw Error('Invalid wire corner radius');
  return {stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,opacity:s.opacity,startArrow:s.startArrow,endArrow:s.endArrow,...(s.cornerRadius?{cornerRadius:s.cornerRadius}:{})};
 }
-export type Connector = {id:string; from:Endpoint; to:Endpoint;style?:WireStyle; autoRouteClearance?:number; autoRouteAvoidWires?:true; bends?:{x:number;y:number}[]};
+export type Connector = {id:string; from:Endpoint; to:Endpoint;style?:WireStyle; autoRouteClearance?:number; autoRouteAvoidWires?:true; bends?:{x:number;y:number}[];/** Text written along the line, such as a frequency or a power. */label?:string};
+export function validateWireLabel(value:unknown):string{if(typeof value!=="string"||value.length>200||/[\x00-\x1f]/.test(value))throw Error("線上的文字要在 200 字以內");return value;}
+export function labelWire(d:Drawing,id:string,label:string):Drawing{
+ if(!d.connectors.some(c=>c.id===id))throw Error("Unknown wire");const text=validateWireLabel(label).trim();
+ return {...d,connectors:d.connectors.map(c=>{if(c.id!==id)return c;const n={...c};if(text)n.label=text;else delete n.label;return n;})};
+}
 export function styleWire(d:Drawing,id:string,patch:Partial<WireStyle>):Drawing{
  if(!d.connectors.some(c=>c.id===id))throw Error("Unknown wire");
  return {...d,connectors:d.connectors.map(c=>c.id===id?{...c,style:validateWireStyle({...defaultWireStyle,...c.style,...patch})}:c)};
@@ -306,19 +337,22 @@ export function addShape(d:Drawing,s:Shape):Drawing {
  const glyph=s.glyph===undefined?undefined:validateGlyph(s.glyph);
  if(s.rings!==undefined&&(s.kind!=='block'||ports?.length!==0||glyph!==undefined))throw Error('Compound polygons cannot have glyphs or ports');
  const rings=s.rings===undefined?undefined:validateRings(s.rings);
+ const params=s.params===undefined?undefined:validateParams(s.params),plotId=s.plotId===undefined?undefined:validatePlotId(s.plotId);
+ if(s.kind!=='image'&&s.image!==undefined)throw Error('只有圖片物件可以帶圖片');
+ if(s.image!==undefined)validateImage(s.image);
  if(s.locked!==undefined&&typeof s.locked!=='boolean')throw Error('Invalid lock');
  if(s.hidden!==undefined&&typeof s.hidden!=='boolean')throw Error('Invalid visibility');
  if(s.groupId!==undefined&&(typeof s.groupId!=='string'||!s.groupId||s.groupId.length>128))throw Error('Invalid group');
  if((s.rotation!==undefined&&!Number.isFinite(s.rotation))||(s.flipX!==undefined&&typeof s.flipX!=='boolean')||(s.flipY!==undefined&&typeof s.flipY!=='boolean'))throw Error('Invalid transform');
  if(!s.id || d.shapes.some(x=>x.id===s.id)||!Object.prototype.hasOwnProperty.call(symbols,s.kind)||![s.x,s.y,s.width,s.height].every(Number.isFinite)||s.width<=0||s.height<=0) throw new Error("Invalid shape");
- return {...d,shapes:[...d.shapes,{...s,...(ports===undefined?{}:{ports}),...(glyph===undefined?{}:{glyph}),...(rings===undefined?{}:{rings}),...(s.style===undefined?{}:{style:validateStyle(s.style)})}]};
+ return {...d,shapes:[...d.shapes,{...s,...(ports===undefined?{}:{ports}),...(glyph===undefined?{}:{glyph}),...(rings===undefined?{}:{rings}),...(params===undefined?{}:{params}),...(plotId===undefined?{}:{plotId}),...(s.style===undefined?{}:{style:validateStyle(s.style)})}]};
 }
 export function connect(d:Drawing,c:Connector):Drawing {
  if(!c.id||d.connectors.some(x=>x.id===c.id)|| (c.from.shapeId===c.to.shapeId&&c.from.portId===c.to.portId)) throw new Error("Invalid connector");
  if(c.autoRouteAvoidWires!==undefined&&(c.autoRouteAvoidWires!==true||c.autoRouteClearance===undefined))throw Error('Invalid dynamic wire clearance intent');
  if(c.autoRouteClearance!==undefined&&(!Number.isFinite(c.autoRouteClearance)||c.autoRouteClearance<0||c.autoRouteClearance>1000))throw Error('Invalid dynamic route clearance');
  portPosition(d,c.from);portPosition(d,c.to);
- return {...d,connectors:[...d.connectors,{...c,from:{...c.from},to:{...c.to},...(c.style===undefined?{}:{style:validateWireStyle(c.style)}),...(c.bends===undefined?{}:{bends:validateBends(c.bends)})}]};
+ return {...d,connectors:[...d.connectors,{...c,from:{...c.from},to:{...c.to},...(c.style===undefined?{}:{style:validateWireStyle(c.style)}),...(c.bends===undefined?{}:{bends:validateBends(c.bends)}),...(c.label===undefined?{}:{label:validateWireLabel(c.label)})}]};
 }
 /** Replace a standard RF symbol by identity. All connected old ports must
  * have a one-to-one destination; no wire may be silently dropped or shorted.
@@ -331,7 +365,7 @@ export function replaceRfSymbol(d:Drawing,id:string,kind:SymbolKind,portMap:Read
  if(Object.keys(portMap).some(p=>!used.has(p)||!oldPorts.has(p)))throw Error('Unknown connected port mapping');
  const resolved=new Map<string,string>();for(const port of used){const dest=Object.prototype.hasOwnProperty.call(portMap,port)?portMap[port]:port;if(!target.has(dest)||[...resolved.values()].includes(dest))throw Error('Assign a distinct valid destination for every connected port: '+port);resolved.set(port,dest);}
  const endpoint=(e:Endpoint):Endpoint=>e.shapeId===id?{...e,portId:resolved.get(e.portId)!}:e;
- const next={...d,shapes:d.shapes.map(s=>s.id===id?{...s,kind,label:s.label===s.kind?kind:s.label}:s),connectors:d.connectors.map(w=>w.from.shapeId===id||w.to.shapeId===id?{...w,from:endpoint(w.from),to:endpoint(w.to)}:w)};
+ const next={...d,shapes:d.shapes.map(s=>s.id===id?{...s,kind,label:s.label===s.kind?kind:s.label===spec(s.kind).name?spec(kind).name:s.label}:s),connectors:d.connectors.map(w=>w.from.shapeId===id||w.to.shapeId===id?{...w,from:endpoint(w.from),to:endpoint(w.to)}:w)};
  for(const w of next.connectors)if(w.from.shapeId===id||w.to.shapeId===id){portPosition(next,w.from);portPosition(next,w.to);if(w.from.shapeId===w.to.shapeId&&w.from.portId===w.to.portId)throw Error('Replacement creates a self-short');}
  assertLockedUnchanged(d,next);return next;
 }
@@ -774,6 +808,17 @@ export function editVectorNode(d:Drawing,id:string,index:number,p:{x:number;y:nu
  }
  const glyph=s.glyph!.map((old,i)=>{if(old.kind!=='cubic')throw Error('Invalid cubic path');const [a,b,c,e]=points.slice(3*i,3*i+4);return {...old,x1:a.x,y1:a.y,cx1:b.x,cy1:b.y,cx2:c.x,cy2:c.y,x2:e.x,y2:e.y};});
  return setCustomGlyph(d,id,glyph);
+}
+
+/** Move a node to a place on the page, letting the frame of the path grow when it leaves it. */
+export function dragVectorNode(d:Drawing,id:string,index:number,to:{x:number;y:number},smooth=false):Drawing{
+ const s=d.shapes.find(q=>q.id===id);if(!s||!vectorNodes(s)||s.locked)throw Error('Invalid vector node');
+ const t=transformPoint(s,to.x,to.y,true),lo={x:Math.min(0,t.x),y:Math.min(0,t.y)},w=Math.max(s.width,t.x)-lo.x,h=Math.max(s.height,t.y)-lo.y;
+ const X=(v:number)=>Math.max(0,Math.min(100,(v*s.width/100-lo.x)/w*100)),Y=(v:number)=>Math.max(0,Math.min(100,(v*s.height/100-lo.y)/h*100)),at=transformPoint(s,lo.x,lo.y),n:Shape={...s,width:w,height:h};
+ if(s.rings)n.rings=s.rings.map(r=>r.map(p=>({x:X(p.x),y:Y(p.y)})));
+ else n.glyph=s.glyph!.map(g=>g.kind==='line'?{...g,x1:X(g.x1),y1:Y(g.y1),x2:X(g.x2),y2:Y(g.y2)}:g.kind==='cubic'?{...g,x1:X(g.x1),y1:Y(g.y1),cx1:X(g.cx1),cy1:Y(g.cy1),cx2:X(g.cx2),cy2:Y(g.cy2),x2:X(g.x2),y2:Y(g.y2)}:g);
+ const now=transformPoint(n,0,0);n.x+=at.x-now.x;n.y+=at.y-now.y;
+ return editVectorNode({...d,shapes:d.shapes.map(q=>q.id===id?n:q)},id,index,{x:Math.max(0,Math.min(100,(t.x-lo.x)/w*100)),y:Math.max(0,Math.min(100,(t.y-lo.y)/h*100))},smooth);
 }
 
 /** Subdivide the outgoing cubic at t=1/2 without changing its curve. */

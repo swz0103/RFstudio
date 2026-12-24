@@ -2,7 +2,8 @@ import {Drawing,copySelection,pasteSelection,selectionAnchor,expandGroups,assert
 import {parseDrawing} from "./editor";
 import {refreshDynamicRoutes} from "./routing";
 export type DrawingPage={id:string;name:string;drawing:Drawing};
-export type DrawingBook={version:2;activePageId:string;pages:DrawingPage[]};
+/** Version 3 holds parts, numbers, links, pictures or wire text that a program made before them would lose. */
+export type DrawingBook={version:2|3;activePageId:string;pages:DrawingPage[]};
 export const MAX_PAGES=32,MAX_BOOK_BYTES=20_000_000;
 export function validatePageName(name:unknown):string{
  if(typeof name!=="string"||!name.trim()||name.length>100||/[\x00-\x1f]/.test(name))throw Error("Invalid page name");
@@ -11,7 +12,7 @@ export function validatePageName(name:unknown):string{
 export function parseDrawingBook(json:string):DrawingBook{
  if(json.length>MAX_BOOK_BYTES||new TextEncoder().encode(json).length>MAX_BOOK_BYTES)throw Error("Drawing book too large");
  const v=JSON.parse(json);
- if(!v||v.version!==2||!Array.isArray(v.pages)||!v.pages.length||v.pages.length>MAX_PAGES||typeof v.activePageId!=="string")throw Error("Invalid drawing book");
+ if(!v||v.version!==2&&v.version!==3||!Array.isArray(v.pages)||!v.pages.length||v.pages.length>MAX_PAGES||typeof v.activePageId!=="string")throw Error("Invalid drawing book");
  const ids=new Set<string>();
  const pages:DrawingPage[]=v.pages.map((p:unknown)=>{
   if(!p||typeof p!=="object")throw Error("Invalid drawing page");
@@ -23,8 +24,12 @@ export function parseDrawingBook(json:string):DrawingBook{
   return {id,name:validatePageName(q.name),drawing:parseDrawing(drawing)};
  });
  if(!ids.has(v.activePageId))throw Error("Unknown active page");
- return {version:2,activePageId:v.activePageId,pages};
+ return {version:v.version,activePageId:v.activePageId,pages};
 }
+const FIRST_PARTS=new Set(["amplifier","attenuator","filter","coupler","splitter","mixer","switch","vna","source","load","block","rectangle","ellipse","annotation"]);
+const usesNewParts=(d:Drawing)=>d.shapes.some(s=>!FIRST_PARTS.has(s.kind)||s.params!==undefined||s.plotId!==undefined||s.image!==undefined)||d.connectors.some(w=>w.label!==undefined);
+/** The lowest version that says everything in these pages. */
+export const bookOf=(pages:readonly DrawingPage[],activePageId:string):DrawingBook=>({version:pages.some(p=>usesNewParts(p.drawing))?3:2,activePageId,pages:pages.map(({id,name,drawing})=>({id,name,drawing}))});
 export function serializeDrawingBook(book:DrawingBook):string{
  const json=JSON.stringify(book);parseDrawingBook(json);
  return json;

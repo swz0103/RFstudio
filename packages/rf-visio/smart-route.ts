@@ -1,0 +1,116 @@
+import {type Connector,type Drawing,type Endpoint,portPosition,shapeBounds,shapePorts,transformPoint,wirePoints} from "./drawing";
+import {gridRoute,segmentClear,simplifyRoute} from "./routing";
+type Point={x:number;y:number};
+type Rect={left:number;right:number;top:number;bottom:number};
+/** Space kept between a wire and the parts it passes, and the straight piece leaving a port. */
+export const WIRE_GAP=10,STUB=16;
+/** Direction a wire leaves a port in: away from the part, as one of the four axis directions. */
+export function portDirection(d:Drawing,e:Endpoint):Point{
+ const s=d.shapes.find(s=>s.id===e.shapeId),p=s&&shapePorts(s).find(p=>p.id===e.portId);if(!s||!p)throw Error("Unknown port");
+ const local=p.x===0?{x:-1,y:0}:p.x===1?{x:1,y:0}:p.y===0?{x:0,y:-1}:{x:0,y:1},c=transformPoint(s,s.width/2,s.height/2),q=transformPoint(s,s.width/2+local.x,s.height/2+local.y),x=q.x-c.x,y=q.y-c.y;
+ return Math.abs(x)>=Math.abs(y)?{x:Math.sign(x),y:0}:{x:0,y:Math.sign(y)};
+}
+const inside=(p:Point,r:Rect)=>p.x>r.left&&p.x<r.right&&p.y>r.top&&p.y<r.bottom;
+const box=(d:Drawing,id:string,gap:number):Rect=>{const b=shapeBounds(d.shapes.find(s=>s.id===id)!);return {left:b.x-gap,right:b.x+b.width+gap,top:b.y-gap,bottom:b.y+b.height+gap}};
+/** Parts a wire has to go around. Text, and frames drawn around either end, do not block it. */
+function obstacles(d:Drawing,ends:readonly Point[],own:readonly string[]):Rect[]{
+ return d.shapes.filter(s=>!s.hidden&&!own.includes(s.id)&&s.kind!=="annotation").map(s=>box(d,s.id,WIRE_GAP)).filter(r=>!ends.some(p=>inside(p,r)));
+}
+/** Right-angled route that leaves each port outwards. Undefined when a straight line already does. */
+export function smartBends(d:Drawing,w:Pick<Connector,"id"|"from"|"to">):Point[]{
+ const a=portPosition(d,w.from),b=portPosition(d,w.to),u=portDirection(d,w.from),v=portDirection(d,w.to),near=1e-6;
+ // Facing each other on one line: nothing to bend.
+ if(u.x===-v.x&&u.y===-v.y&&(u.x?Math.abs(a.y-b.y)<near&&(b.x-a.x)*u.x>0:Math.abs(a.x-b.x)<near&&(b.y-a.y)*u.y>0)&&obstacles(d,[a,b],[w.from.shapeId,w.to.shapeId]).every(r=>segmentClear(a,b,[r])))return [];
+ // Two parts close together leave less room than two full stubs need.
+ const facing=u.x===-v.x&&u.y===-v.y,room=u.x?(b.x-a.x)*u.x:(b.y-a.y)*u.y,stub=facing&&room>0?Math.min(STUB,room/2):STUB;
+ const p={x:a.x+u.x*stub,y:a.y+u.y*stub},q={x:b.x+v.x*stub,y:b.y+v.y*stub};
+ const own=[w.from.shapeId,w.to.shapeId].map(id=>box(d,id,0)).map(r=>({left:r.left-Math.min(WIRE_GAP,stub/2),right:r.right+Math.min(WIRE_GAP,stub/2),top:r.top-Math.min(WIRE_GAP,stub/2),bottom:r.bottom+Math.min(WIRE_GAP,stub/2)})).filter(r=>!inside(p,r)&&!inside(q,r));
+ const around=obstacles(d,[a,b,p,q],[w.from.shapeId,w.to.shapeId]),rects=[...around,...own];
+ const xs=new Set([p.x,q.x,(p.x+q.x)/2]),ys=new Set([p.y,q.y,(p.y+q.y)/2]);
+ for(const r of rects){xs.add(r.left);xs.add(r.right);ys.add(r.top);ys.add(r.bottom)}
+ for(const s of [-24,-12,12,24]){xs.add((p.x+q.x)/2+s);ys.add((p.y+q.y)/2+s)}
+ const others=neighbours(d,w);
+ const cost=(path:readonly Point[])=>{
+  let sum=0;for(let i=1;i<path.length;i++){const s=path[i-1],t=path[i];sum+=Math.abs(s.x-t.x)+Math.abs(s.y-t.y)+(i>1?30:0)+overlap(s,t,others)*4}
+  return sum;
+ };
+ let best:Point[]|undefined,least=Infinity;
+ const consider=(raw:readonly Point[])=>{
+  // The straight pieces at the ports lie beside their own part, so only other parts can block those.
+  const full=[a,...raw,b].filter((o,i,l)=>!i||o.x!==l[i-1].x||o.y!==l[i-1].y);
+  for(let i=1;i<full.length;i++){const m=full[i-1],n=full[i],stub=i===1||i===full.length-1;if(!segmentClear(m,n,stub?around:rects))return;if(i>1){const o=full[i-2];if((m.x-o.x)*(n.x-m.x)<0||(m.y-o.y)*(n.y-m.y)<0)return}}
+  const path=simplifyRoute(full);
+  const c=cost(path);if(c<least-1e-9){least=c;best=path}
+ };
+ for(const x of xs)consider([p,{x,y:p.y},{x,y:q.y},q]);
+ for(const y of ys)consider([p,{x:p.x,y},{x:q.x,y},q]);
+ if(!best)for(const x of xs)for(const y of ys){consider([p,{x,y:p.y},{x,y},{x:q.x,y},q]);consider([p,{x:p.x,y},{x,y},{x,y:q.y},q])}
+ if(!best)try{consider(gridRoute(p,q,rects,xs,ys,30))}catch{/* No clear way: the plain elbow below still shows the connection. */}
+ if(!best)return u.x?[p,{x:p.x,y:q.y},q]:[p,{x:q.x,y:p.y},q];
+ return best.slice(1,-1);
+}
+type Segment=readonly [Point,Point];
+const same=(a:Endpoint,b:Endpoint)=>a.shapeId===b.shapeId&&a.portId===b.portId;
+/** Segments of the other visible wires, except those that belong to the same junction. */
+function neighbours(d:Drawing,w:Pick<Connector,"id"|"from"|"to">):Segment[]{
+ const out:Segment[]=[],seen=new Set(d.shapes.filter(s=>!s.hidden).map(s=>s.id));
+ for(const o of d.connectors){if(o.id===w.id||!seen.has(o.from.shapeId)||!seen.has(o.to.shapeId)||[o.from,o.to].some(e=>same(e,w.from)||same(e,w.to)))continue;const p=wirePoints(d,o);for(let i=1;i<p.length;i++)out.push([p[i-1],p[i]])}
+ return out;
+}
+function overlap(a:Point,b:Point,others:readonly Segment[]):number{
+ let sum=0;for(const [c,e] of others){
+  if(a.y===b.y&&c.y===e.y&&Math.abs(a.y-c.y)<4)sum+=Math.max(0,Math.min(Math.max(a.x,b.x),Math.max(c.x,e.x))-Math.max(Math.min(a.x,b.x),Math.min(c.x,e.x)));
+  else if(a.x===b.x&&c.x===e.x&&Math.abs(a.x-c.x)<4)sum+=Math.max(0,Math.min(Math.max(a.y,b.y),Math.max(c.y,e.y))-Math.max(Math.min(a.y,b.y),Math.min(c.y,e.y)));
+ }return sum;
+}
+const auto=(w:Connector)=>w.autoRouteClearance!==undefined;
+/** Route again the automatic wires that a change affects: their own parts moved, or something now stands in the way.
+ * Every other wire stays exactly where it was. Never fails: a wire without a clear way keeps a plain elbow. */
+export function refreshSmart(before:Drawing|undefined,d:Drawing,only?:ReadonlySet<string>):Drawing{
+ const old=new Map(before?.shapes.map(s=>[s.id,s])),oldWires=new Map(before?.connectors.map(w=>[w.id,w]));
+ const moved=new Set(d.shapes.filter(s=>{const o=old.get(s.id);return !o||o!==s&&(["x","y","width","height","rotation","flipX","flipY","ports","kind","hidden"] as const).some(k=>o[k]!==s[k])}).map(s=>s.id));
+ const seen=new Set(d.shapes.filter(s=>!s.hidden).map(s=>s.id));let next=d;
+ for(const w of d.connectors){
+  if(!seen.has(w.from.shapeId)||!seen.has(w.to.shapeId))continue;
+  if(!auto(w)){
+   const was=oldWires.get(w.id);if(!before||!was||w.bends===undefined||was.bends!==w.bends||!moved.has(w.from.shapeId)&&!moved.has(w.to.shapeId))continue;
+   const kept=followEnds(before,was,next,w);if(kept!==w)next={...next,connectors:next.connectors.map(c=>c.id===w.id?kept:c)};continue;
+  }
+  const o=oldWires.get(w.id),touched=!o||w.bends===undefined||moved.has(w.from.shapeId)||moved.has(w.to.shapeId)||!same(o.from,w.from)||!same(o.to,w.to);
+  if(!touched){
+   if(only)continue;
+   if(!moved.size)continue;
+   const path=wirePoints(d,w),rects=[...moved].filter(id=>seen.has(id)).map(id=>box(d,id,0)).filter(r=>!inside(path[0],r)&&!inside(path[path.length-1],r));
+   if(path.every((p,i)=>!i||segmentClear(path[i-1],p,rects)))continue;
+  }
+  const bends=smartBends(next,w);
+  if(JSON.stringify(bends)!==JSON.stringify(w.bends))next={...next,connectors:next.connectors.map(c=>c.id===w.id?{...c,bends}:c)};
+ }
+ return next;
+}
+
+/** A route laid by hand keeps its shape while its parts move: the pieces next to the ports stay straight. */
+function followEnds(before:Drawing,was:Connector,d:Drawing,w:Connector):Connector{
+ const old=wirePoints(before,was),a=portPosition(d,w.from),b=portPosition(d,w.to),da={x:a.x-old[0].x,y:a.y-old[0].y},end=old[old.length-1],db={x:b.x-end.x,y:b.y-end.y};
+ if(!da.x&&!da.y&&!db.x&&!db.y)return w;const bends=w.bends!.map(p=>({...p}));
+ if(da.x===db.x&&da.y===db.y)return {...w,bends:bends.map(p=>({x:p.x+da.x,y:p.y+da.y}))};
+ if(!bends.length)return a.x===b.x||a.y===b.y?w:{...w,autoRouteClearance:WIRE_GAP,bends:smartBends(d,w)};
+ const first=bends[0],last=bends[bends.length-1],start={...w.bends![0]},stop={...w.bends![bends.length-1]};
+ if(start.y===old[0].y)first.y=a.y;else if(start.x===old[0].x)first.x=a.x;
+ if(stop.y===end.y)last.y=b.y;else if(stop.x===end.x)last.x=b.x;
+ // One bend serving both ends, or a middle piece that would become slanted: find a new way instead.
+ const path=[a,...bends,b],was2=old.every((p,i)=>!i||p.x===old[i-1].x||p.y===old[i-1].y);
+ if(was2&&path.some((p,i)=>i>0&&p.x!==path[i-1].x&&p.y!==path[i-1].y))return {...w,autoRouteClearance:WIRE_GAP,bends:smartBends(d,w)};
+ return {...w,bends};
+}
+/** Move one straight piece of a wire sideways. The ends stay on their ports; the wire is laid by hand from then on. */
+export function moveWirePiece(d:Drawing,id:string,segment:number,by:Point):Drawing{
+ const w=d.connectors.find(w=>w.id===id);if(!w)throw Error("Unknown wire");const p=wirePieces(d,w).map(q=>({...q}));if(segment<1||segment>=p.length)throw Error("Unknown wire piece");
+ const level=p[segment].y===p[segment-1].y,shift=level?{x:0,y:by.y}:{x:by.x,y:0};
+ if(segment===1)p.splice(1,0,{...p[0]});const k=segment===1?2:segment;if(k===p.length-1)p.splice(p.length-1,0,{...p[p.length-1]});
+ for(const i of [k-1,k])p[i]={x:p[i].x+shift.x,y:p[i].y+shift.y};
+ const bends=simplifyRoute(p).slice(1,-1);
+ return {...d,connectors:d.connectors.map(c=>{if(c.id!==id)return c;const n={...c,bends};delete n.autoRouteClearance;delete n.autoRouteAvoidWires;return n})};
+}
+/** Corner points of a wire without the ones that lie on a straight line. */
+export const wirePieces=(d:Drawing,w:Connector):Point[]=>simplifyRoute(wirePoints(d,w));

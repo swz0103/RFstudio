@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path');const root=__dirname;const
 const asset=(name,type)=>'data:'+type+';base64,'+fs.readFileSync(path.join(root,'apps/web/bench/assets',name)).toString('base64');
 const face="@font-face{font-family:Inter;font-weight:100 900;src:url("+asset('inter-latin.woff2','font/woff2')+") format('woff2')}";
 const boards=fs.readdirSync(path.join(root,'apps/web/bench/assets/boards')).sort().map(f=>'.b-img-'+f.replace('.webp','')+'{background-image:url('+asset('boards/'+f,'image/webp')+')}').join('\n');
-const benchCss=['bench.css','cal/cal.css'].map(f=>fs.readFileSync(path.join(root,'apps/web/bench',f),'utf8')).join('\n')+boards;
+const benchCss=['bench.css','cal/cal.css','diagram/diagram.css'].map(f=>fs.readFileSync(path.join(root,'apps/web/bench',f),'utf8')).join('\n')+boards;
 const product=html.replace('<html ','<html data-shell="bench" ').replace('</style>',()=>'</style><style id="interFace">'+face+'</style><style>'+benchCss+'</style>');
 if(!product.includes('data-shell="bench"')||!product.includes('id="interFace"'))throw Error('Workbench template markers missing');
 fs.writeFileSync(path.join(path.dirname(classic),'RF_Studio.html'),product);

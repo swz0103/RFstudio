@@ -4,27 +4,34 @@ import type {Source} from '../model/source';
 import {hasExtra} from '../model/trace-extra';
 import {validatePlots} from '../model/plot-validation';
 export {validatePlots} from '../model/plot-validation';
+import {bookOf,parseDrawingBook,type DrawingBook} from '../rf-visio/book';
 import {JsonProjectSizeError,LIMITS,pack,unpack,validateMetadata,type Archive} from './archive';
-export function workspaceMetadata(sources:Source[],plots:Plot[],plotView?:PlotView,overviewColumns?:OverviewColumns,view:Archive['view']=null){
+export function workspaceMetadata(sources:Source[],plots:Plot[],plotView?:PlotView,overviewColumns?:OverviewColumns,view:Archive['view']=null,diagram?:DrawingBook){
+ const drawn=diagram?.pages.some(p=>p.drawing.shapes.length)?bookOf(diagram.pages,diagram.activePageId):undefined;
  const checked=validatePlots(plots,sources);
  const selection=validatePlotView(plotView,checked);
  const columns=validateOverviewColumns(overviewColumns);
- return {...(columns===1?{}:{overviewColumns:columns}),...(selection===undefined?{}:{plotView:selection}),format:'RF Studio Project' as const,version:sources.some(s=>s.edits)||usesFigureExtras(checked)?5:hasEngineeringProjection(checked,view)?4:checked.some(p=>p.traces.some(t=>t.derivation))?3:2,plots:checked,operations:checked.flatMap(p=>p.traces.map(t=>({sourceId:t.sourceId,algorithm:t.derivation?'curve-math':'plot-view',version:t.derivation?1:2,parameters:{plotId:p.id,traceId:t.id,param:t.param,mode:t.mode,kind:p.kind,grid:p.grid,...(t.projectionVersion===2?{projectionVersion:'2'}:{}),...(t.derivation?{derivation:JSON.stringify(t.derivation)}:{})}})))};
+ return {...(drawn?{diagram:drawn}:{}),...(columns===1?{}:{overviewColumns:columns}),...(selection===undefined?{}:{plotView:selection}),format:'RF Studio Project' as const,version:drawn?6:sources.some(s=>s.edits)||usesFigureExtras(checked)?5:hasEngineeringProjection(checked,view)?4:checked.some(p=>p.traces.some(t=>t.derivation))?3:2,plots:checked,operations:checked.flatMap(p=>p.traces.map(t=>({sourceId:t.sourceId,algorithm:t.derivation?'curve-math':'plot-view',version:t.derivation?1:2,parameters:{plotId:p.id,traceId:t.id,param:t.param,mode:t.mode,kind:p.kind,grid:p.grid,...(t.projectionVersion===2?{projectionVersion:'2'}:{}),...(t.derivation?{derivation:JSON.stringify(t.derivation)}:{})}})))};
 }
 /** Edited tables and the chart elements added with format 5; an older program must refuse them rather than drop them. */
 const usesFigureExtras=(plots:readonly Plot[])=>plots.some(p=>p.traces.some(hasExtra)||p.settings?.notes.some(n=>n.to||n.font||n.size||n.color));
 export function hasEngineeringProjection(plots:readonly Plot[],view:Archive['view']){return view?.projectionVersion===2||plots.some(p=>p.traces.some(t=>t.projectionVersion===2||t.derivation?.a.projectionVersion===2||t.derivation?.b.projectionVersion===2));}
 export function validateWorkspacePlots(raw:unknown,version:number,sources:Source[],view:Archive['view']=null){
- if(![2,3,4,5].includes(version))throw Error('不支援的工作區版本');
+ if(![2,3,4,5,6].includes(version))throw Error('不支援的工作區版本');
  const plots=validatePlots(raw,sources);if(version<5&&(sources.some(s=>s.edits)||usesFigureExtras(plots)))throw Error('表格修改與圖表新元素需要專案格式 V5');if(version<4&&hasEngineeringProjection(plots,view))throw Error('RF 數值投影需要專案格式 V4');if(version===2&&plots.some(p=>p.traces.some(t=>t.derivation)))throw Error('衍生曲線需要專案格式 V3');return plots;
 }
-export async function packWorkspace(sources:Source[],plots:Plot[],plotView?:PlotView,overviewColumns?:OverviewColumns,view:Archive['view']=null){const meta=workspaceMetadata(sources,plots,plotView,overviewColumns,view);const a=await pack(sources,null);return {...a,...meta};}
+/** Block diagrams stored with format 6; an older program must refuse them rather than drop them. */
+export function projectDiagram(a:{version:number;diagram?:unknown}):DrawingBook|undefined{
+ if(a.diagram===undefined)return undefined;if(a.version<6)throw Error('方塊圖需要專案格式 V6');
+ return parseDrawingBook(JSON.stringify(a.diagram));
+}
+export async function packWorkspace(sources:Source[],plots:Plot[],plotView?:PlotView,overviewColumns?:OverviewColumns,view:Archive['view']=null,diagram?:DrawingBook){const meta=workspaceMetadata(sources,plots,plotView,overviewColumns,view,diagram);const a=await pack(sources,null);return {...a,...meta};}
 /** Encode once, using the exact UTF-8 file size checked by the project reader. */
-export async function packJsonProject(sources:Source[],plots:Plot[],view:Archive['view'],plotView?:PlotView,overviewColumns?:OverviewColumns):Promise<Blob>{
- const archive=await packWorkspace(sources,plots,plotView,overviewColumns,view);
+export async function packJsonProject(sources:Source[],plots:Plot[],view:Archive['view'],plotView?:PlotView,overviewColumns?:OverviewColumns,diagram?:DrawingBook):Promise<Blob>{
+ const archive=await packWorkspace(sources,plots,plotView,overviewColumns,view,diagram);
  const metadata=validateMetadata({...archive,view},new Set(archive.sources.map(s=>s.id)));
  const blob=new Blob([JSON.stringify({...archive,...metadata})],{type:'application/json'});
  if(blob.size>LIMITS.legacyBytes)throw new JsonProjectSizeError('JSON 專案匯出後會超過 64 MiB，請使用「下載二進位專案」');
  return blob;
 }
-export async function unpackWorkspace(raw:unknown){const a=raw as any;if(a?.version===1){const v=await unpack(a);return {...v,plots:[] as Plot[]}}if(![2,3,4,5].includes(a?.version))throw Error('不支援的工作區版本');const v=await unpack({...a,version:1,view:null});const {view}=validateMetadata(a,new Set(v.sources.map(s=>s.id)));const plots=validateWorkspacePlots(a.plots,a.version,v.sources,view),plotView=validatePlotView(a.plotView,plots),overviewColumns=validateOverviewColumns(a.overviewColumns);return {...v,view,plots,...(overviewColumns===1?{}:{overviewColumns}),...(plotView===undefined?{}:{plotView})};}
+export async function unpackWorkspace(raw:unknown){const a=raw as any;if(a?.version===1){const v=await unpack(a);return {...v,plots:[] as Plot[]}}if(![2,3,4,5,6].includes(a?.version))throw Error('不支援的工作區版本');const v=await unpack({...a,version:1,view:null});const {view}=validateMetadata(a,new Set(v.sources.map(s=>s.id)));const plots=validateWorkspacePlots(a.plots,a.version,v.sources,view),plotView=validatePlotView(a.plotView,plots),overviewColumns=validateOverviewColumns(a.overviewColumns),diagram=projectDiagram(a);return {...v,view,plots,...(diagram?{diagram}:{}),...(overviewColumns===1?{}:{overviewColumns}),...(plotView===undefined?{}:{plotView})};}

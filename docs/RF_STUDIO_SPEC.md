@@ -38,7 +38,7 @@ A = RF Engineering 射頻工程分析與運算（不是僅 Calibration）；B = 
 
 A 子模組目標：A01 Calibration（SOL/SOLT/TRL/LRL/mTRL/mLRL/多埠）；A02 Cal Kit（標準件、自動萃取、VNA 參數）；A03 Network Analysis（S/Z/Y/ABCD/T、阻抗、相位、群延遲）；A04 De-embedding（fixture、2xThru、IEEE370、參考面）；A05 Network Operations（級聯、埠交換、重新正規化、混合模式）；A06 Stability Analysis（K/Delta/mu、穩定圓）；A07 Gain & Matching（MAG/MSG/GT、增益圓、阻抗匹配）；A08 Transmission Line（Zc、gamma、電氣長度、衰減）；A09 RF Tools（功率、dB、VSWR、失配損耗、耦合度等）；A10 RF Verification（量測比較、誤差、被動性、互易性、因果性）；A11 RF System Analysis（級聯 Gain/NF/IP3/P1dB，須明示模型假設，不含電路模擬）。上述是規劃，非既有功能驗收聲明；原 F01–F08 與既有驗收契約保留。
 
-A 負責 RF 數值與物理語意，C 負責科學繪圖、工作表與通用資料分析，B 負責工程圖幾何、圖元與連線，不把 Gain/NF/IP3 等計算屬性塞入 Visio 物件。跨主線透過共用資料契約及衍生結果傳遞；不得重複建立運算核心。A 先完成目前 SOLT/TRL/Cal Kit 的工程可用範圍，正式計量資格仍獨立，不降低驗收門檻。
+A 負責 RF 數值與物理語意，C 負責科學繪圖、工作表與通用資料分析，B 負責工程圖幾何、圖元與連線，方塊圖元件可帶增益、雜訊、OIP3 與頻率；B 只保存這些數字，串接計算由 A 的 `rf-tools/budget` 執行，缺數字時點名該元件，不猜值。跨主線透過共用資料契約及衍生結果傳遞；不得重複建立運算核心。A 先完成目前 SOLT/TRL/Cal Kit 的工程可用範圍，正式計量資格仍獨立，不降低驗收門檻。
 
 ### 三主線加速落地路線圖（2026-12-16）
 
@@ -324,7 +324,7 @@ PL01 Web/桌面共用同一數值、專案、測試 fixture 與 UI 模組；平�
 | F03 Calibration | SOL、Full Two-port SOLT（公開 4400 點 test-only composite、非一般完整雙向實測）、PCB Pairing / Termination、C0–C3/L0–L3/Load R/X、Offset Delay/Loss/Z0 bounded search、PNA Entry Table、可攜 JSON restore；CI 49018004873 通過 | Offset 可辨識性與模型失配、持久 session/RFS integration、超定求解、一般雙向非理想實測、Full Four-port Calibration、TRL、Multiline TRL、實機驗證 |
 | F04 De-embedding | 全頻 Web Cascade、Known-fixture De-embedding、S1P/S2P/S4P Verification、SnP/CSV/JSON、10k 點實測 operands 與 derived composite 獨立驗證 | 自動 2xThru/IEEE370、參考面追溯與持久化、效能 |
 | F05 RF Tools | 基礎 RF 數學函式及分析投影 | 獨立完整工程工具介面及功能驗收 |
-| F06 Circuit Drawing | 規劃 | 可編輯元件、wire/net、向量匯出、Undo/Redo；不含模擬 |
+| F06 Circuit Drawing | 已實作 | 124 種元件（含 GaN、MMIC、CMOS）、自動接線與跳線、多頁、PNG/SVG/PDF、隨專案保存（專案格式 6，較舊版本無法開啟）；不含電路模擬 |
 | F07 Workspace | 來源所有權、交易、Undo/Redo、JSON/binary 專案、IndexedDB v3 手動 checkpoint/CAS/上一版復原 | 配額/blocked/崩潰完整故障注入、跨平台、衍生來源追溯、舊 adapter 清理、整體記憶體預算 |
 | F08 Platform | 原生 TS 單檔 HTML、localhost 開發預覽、私人 Cloudflare Pages CI | Windows Desktop、Firefox/WebKit、實機、正式安裝與發布驗收 |
 
