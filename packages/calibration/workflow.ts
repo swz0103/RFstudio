@@ -1,0 +1,165 @@
+import type {Network,NetworkView} from '../model/network';
+import {index} from '../model/network';
+import {type Complex} from '../rf-core/complex';
+import type {ComplexMatrix} from '../rf-core/matrix';
+import {sampleScattering} from '../rf-core/network-matrix';
+import {connectionRows,equalFixtureRows} from '../analysis/two-port-workspace';
+import {standardResponse,type KitOffset} from './kit-fit';
+import {estimatePermittivity,velocityOf} from './line-delay';
+import {correctMultiport,starTerms,termsOfCorrection,unterminateMultiport} from './multiport';
+import {solveOnePort} from './one-port';
+import {solRows} from './session';
+import {calibrateSeparateSoltBatch} from './solt-sweep';
+import {solveKnownThru} from './twelve-term';
+import {prepareMeasuredTrl} from './trl-known-reflect';
+import {prepareMultilineResearchTrl} from './trl-multiline-research';
+import {calibrateMultilineDutSweep} from './trl-multiline-sweep';
+import {calibrateTrlSweep} from './trl-sweep';
+
+export type Reflect='short'|'open'|'load';
+/** Ports of one file, in the order the standard uses them. */
+export interface Pick{readonly network:NetworkView;readonly ports:readonly number[]}
+export type Definition={readonly kind:'ideal'}|{readonly kind:'model';readonly offset:KitOffset;readonly parameters:Readonly<Record<string,number>>}|{readonly kind:'file';readonly picks:readonly Pick[]};
+export type Definitions=Readonly<Record<Reflect|'thru',Definition>>;
+export type Plane='thru-midpoint'|'thru-ends';
+interface Lines{readonly lines:readonly {readonly lengthM:number;readonly picks:readonly Pick[]}[];readonly reflect:readonly (readonly [Pick,Pick])[];readonly reflectKind:'short'|'open';readonly plane:Plane;readonly permittivity?:number|undefined;readonly switches?:readonly Pick[]|undefined}
+/** One calibration as chosen on screen. In four-port jobs `picks` follow the pairs 1-2, 1-3, 1-4. */
+export type Job={readonly dut:Pick}&(
+ |{readonly method:'sol';readonly measured:Readonly<Record<Reflect,Pick>>;readonly definitions:Definitions}
+ |{readonly method:'solt';readonly measured:Readonly<Record<Reflect,readonly Pick[]>>;readonly thru:readonly Pick[];readonly definitions:Definitions;readonly isolation?:Pick|undefined}
+ |({readonly method:'trl'|'mtrl'}&Lines)
+ |{readonly method:'deembed';readonly left:Pick;readonly right:Pick}
+ |{readonly method:'split';readonly thru:Pick;readonly symmetryTolerance:number});
+export type Row={readonly hz:number;readonly s:ComplexMatrix;readonly residual?:number|undefined;readonly weak?:boolean|undefined;readonly suspect?:boolean|undefined}|{readonly hz:number;readonly reason:string};
+/** `weak`: no pair of lines is long enough at this frequency. `suspect`: the corrected standards miss
+ * their own definition by so much that they cannot all be right (switch terms, connectors, wrong file). */
+export interface Outcome{readonly rows:readonly Row[];readonly z0:number;readonly ports:number;readonly permittivity?:number|undefined}
+
+const same=(a:number,b:number)=>Math.abs(a-b)<=1e-9*Math.max(a,b,1);
+/** Frequencies measured in every file. Values are compared, never interpolated. */
+export function commonGrid(nets:readonly NetworkView[]):{hz:Float64Array;at:Int32Array[]}{
+ const at:number[][]=nets.map(()=>[]),hz:number[]=[],pos=nets.map(()=>0),lead=nets[0];if(!lead)throw Error('還沒有選檔案');
+ for(let i=0;i<lead.freqHz.length;i++){const f=lead.freqHz.at(i)!;let ok=true;const found=[i];
+  for(let n=1;n<nets.length&&ok;n++){const g=nets[n].freqHz;while(pos[n]<g.length&&g.at(pos[n])!<f&&!same(g.at(pos[n])!,f))pos[n]++;if(pos[n]<g.length&&same(g.at(pos[n])!,f))found.push(pos[n]);else ok=false}
+  if(ok){hz.push(f);found.forEach((v,n)=>at[n].push(v))}}
+ return {hz:Float64Array.from(hz),at:at.map(v=>Int32Array.from(v))};
+}
+/** Chosen ports of a file at chosen samples, as a network of its own. */
+function take(p:Pick,hz:Float64Array,at:Int32Array):Network{
+ const n=p.network,k=p.ports.length,data=new Float64Array(2*k*k*hz.length),mask=new Uint8Array(k*k*hz.length);
+ for(let i=0;i<hz.length;i++)for(let a=0;a<k;a++)for(let b=0;b<k;b++){const from=index(n,at[i],p.ports[a],p.ports[b]),to=2*(i*k*k+a*k+b),re=n.data.at(from)!,im=n.data.at(from+1)!;data[to]=re;data[to+1]=im;mask[to/2]=n.mask.at(from/2)&&Number.isFinite(re)&&Number.isFinite(im)?1:0}
+ return {ports:k,waveDef:'power',freqHz:hz,data,mask,z0:p.ports.map(q=>({...n.z0[q]})),sourceId:n.sourceId+'#'+p.ports.map(q=>q+1).join('')};
+}
+export function jobPicks(j:Job):Pick[]{
+ const of=(d:Definitions)=>Object.values(d).flatMap(v=>v.kind==='file'?[...v.picks]:[]);
+ switch(j.method){
+  case 'sol':return [j.dut,...Object.values(j.measured),...of(j.definitions)];
+  case 'solt':return [j.dut,...Object.values(j.measured).flat(),...j.thru,...(j.isolation?[j.isolation]:[]),...of(j.definitions)];
+  case 'deembed':return [j.dut,j.left,j.right];case 'split':return [j.dut,j.thru];
+  default:return [j.dut,...j.lines.flatMap(l=>[...l.picks]),...j.reflect.flat(),...(j.switches??[])];
+ }
+}
+const zero:Complex={re:0,im:0},one:Complex={re:1,im:0};
+function known(kind:Reflect|'thru',d:Definition,hz:Float64Array,z:number,get:(p:Pick)=>Network,port=0):Network{
+ if(d.kind==='file')return get(d.picks[Math.min(port,d.picks.length-1)]);
+ const k=kind==='thru'?2:1,data=new Float64Array(2*k*k*hz.length);
+ hz.forEach((f,i)=>{const v:Complex[]=d.kind==='model'?standardResponse(kind,d.offset,d.parameters,f,z):kind==='thru'?[zero,one,one,zero]:[kind==='short'?{re:-1,im:0}:kind==='open'?one:zero];v.forEach((c,q)=>{data[2*(i*k*k+q)]=c.re;data[2*(i*k*k+q)+1]=c.im})});
+ return {ports:k,waveDef:'power',freqHz:hz,data,mask:new Uint8Array(k*k*hz.length).fill(1),z0:Array.from({length:k},()=>({re:z,im:0})),sourceId:'known:'+kind+':'+port};
+}
+/** Plain wording for a point that could not be solved. */
+export function reasonOf(e:unknown):string{
+ const t=e instanceof Error?e.message:String(e);
+ if(/branch|degenerate|propagation pairs|eigen|usable non-thru|separation/i.test(t))return '線長差太接近半波長的倍數';
+ if(/Invalid sample|無效|masked|mask/i.test(t))return '檔案在這個頻率沒有有效資料';
+ if(/[Rr]eflect/.test(t))return '反射標準分不出正負';
+ if(/^[\x00-\x7f]*$/.test(t))return '這個頻率解不出來';
+ return t;
+}
+const SUSPECT={trl:.05,mtrl:.3} as const;
+const WEAK=Math.sin(20*Math.PI/180);
+/** Run in slices, so a long sweep never blocks the screen. */
+export async function runCalibration(j:Job,pause:()=>Promise<void>=async()=>{}):Promise<Outcome>{
+ const picks=jobPicks(j),nets=[...new Set(picks.map(p=>p.network))],grid=commonGrid(nets),{hz}=grid,z=j.dut.network.z0[0]?.re??NaN;
+ if(!hz.length)throw Error('這些檔案沒有共同的頻率點');if(!(z>0)||picks.some(p=>p.ports.some(q=>p.network.z0[q]?.re!==z||p.network.z0[q]?.im!==0)))throw Error('檔案的參考阻抗不一樣');
+ const kept=new Map<string,Network>(),key=(p:Pick)=>nets.indexOf(p.network)+':'+p.ports.join(','),get=(p:Pick)=>{let n=kept.get(key(p));if(!n)kept.set(key(p),n=take(p,hz,grid.at[nets.indexOf(p.network)]));return n};
+ const rows:Row[]=[];let last=performance.now();
+ const push=async(r:Row)=>{rows.push(r);if(performance.now()-last>24){await pause();last=performance.now()}};
+ const each=async(solve:(i:number)=>{s:ComplexMatrix;residual?:number;weak?:boolean})=>{for(let i=0;i<hz.length;i++){let r:Row;try{r={hz:hz[i],...solve(i)}}catch(e){r={hz:hz[i],reason:reasonOf(e)}}await push(r)}};
+ const at=(n:NetworkView,i:number)=>sampleScattering(n,i).value,dut=get(j.dut),ports=dut.ports,done=(permittivity?:number):Outcome=>({rows,z0:z,ports,permittivity});
+ if(j.method==='sol'){
+  const order=['short','load','open'] as const;
+  for(const q of solRows({known:order.map(k=>known(k,j.definitions[k],hz,z,get)),measured:order.map(k=>get(j.measured[k])),dut}))await push(q.status==='ok'?{hz:q.frequencyHz,s:[[q.corrected]],residual:q.solution.relativeResidual}:{hz:q.frequencyHz,reason:reasonOf(q.diagnostic)});
+  return done();
+ }
+ if(j.method==='deembed'||j.method==='split'){
+  if(j.method==='split'&&!(hz[0]>0))throw Error('直通板的資料要從大於 0 Hz 開始');
+  // The largest delay whose phase can still be followed from point to point.
+  const gap=hz.reduce((m,f,i)=>i?Math.max(m,f-hz[i-1]):f,0),source=j.method==='split'?equalFixtureRows({thru:get(j.thru),measured:dut,symmetryTolerance:j.symmetryTolerance,maxTotalDelayPs:.249/gap*1e12,model:'identical-oriented-halves'}):connectionRows('deembed',[dut,get(j.left),get(j.right)]);
+  for(const q of source)await push(q.status==='ok'?{hz:q.frequencyHz,s:q.value,residual:q.reembedResidual}:{hz:q.frequencyHz,reason:/continuity|anchor|phase step/.test(q.diagnostic)?'直通板的相位接不起來':/symmetr|reciproc/i.test(q.diagnostic)?'直通板左右不對稱，不能對半分':reasonOf(q.diagnostic)});
+  return done();
+ }
+ if(j.method==='solt'){
+  const order=['short','load','open'] as const,ideal=(k:Reflect,p:number)=>known(k,j.definitions[k],hz,z,get,p);
+  if(ports===2){
+   const batch=calibrateSeparateSoltBatch({known:order.map(k=>[ideal(k,0),ideal(k,1)] as const),measured:order.map(k=>[get(j.measured[k][0]),get(j.measured[k][1])] as const),knownThru:known('thru',j.definitions.thru,hz,z,get),measuredThru:get(j.thru[0]),isolation:j.isolation?{kind:'measured',network:get(j.isolation)}:{kind:'explicit-zero'},duts:[dut]});
+   for(const {rows:[q]} of batch)await push(q.status==='ok'?{hz:q.frequencyHz,s:q.corrected}:{hz:q.frequencyHz,reason:reasonOf(q.diagnostic)});
+   return done();
+  }
+  const models=order.map(k=>Array.from({length:ports},(_,p)=>ideal(k,p))),thru=j.thru.map((_,i)=>known('thru',j.definitions.thru,hz,z,get,i));
+  await each(i=>{
+   const port=Array.from({length:ports},(_,p)=>solveOnePort(models.map(m=>at(m[p],i)[0][0]),order.map(k=>at(get(j.measured[k][p]),i)[0][0])).terms);
+   const pairs=j.thru.map((t,k)=>solveKnownThru(port[0],port[k+1],at(thru[k],i),at(get(t),i),{forward:zero,reverse:zero}));
+   return {s:correctMultiport(at(dut,i),starTerms(pairs))};
+  });
+  return done();
+ }
+ // Line methods. Lengths are taken from the shortest line, which acts as the thru.
+ const lines=[...j.lines].sort((a,b)=>a.lengthM-b.lengthM);
+ if(lines.length<(j.method==='mtrl'?3:2)||lines.some((l,i)=>!Number.isFinite(l.lengthM)||l.lengthM<0||i>0&&l.lengthM<=lines[i-1].lengthM))throw Error('每條線的長度要不一樣');
+ const permittivity=j.permittivity??estimatePermittivity(lines.map(l=>({lengthM:l.lengthM,network:get(l.picks[0])})))?.value;
+ if(!permittivity)throw Error('從這幾條線看不出傳播速度，請填等效介電常數');
+ const v=velocityOf(permittivity);
+ // How far the real speed may be from the estimate. One short line may be far off in percent; a long one
+ // may not, or the next half wave would fit as well. So the allowance is about 35 degrees at the top frequency.
+ const top=2*Math.PI*hz[hz.length-1]*(lines[1].lengthM-lines[0].lengthM)/v,spread=j.method==='mtrl'?.12:Math.min(.2,Math.max(.05,.6/top)),phaseVelocityMin=v*(1-spread),phaseVelocityMax=v*(1+spread),base=lines[0].lengthM,expected=j.reflectKind==='short'?Math.PI:0;
+ const weak=(f:number)=>{let best=0;for(let a=0;a<lines.length;a++)for(let b=a+1;b<lines.length;b++)best=Math.max(best,Math.abs(Math.sin(2*Math.PI*f*(lines[b].lengthM-lines[a].lengthM)/v)));return best<WEAK};
+ const multi=j.method==='mtrl',limit=SUSPECT[j.method],checked=()=>({...done(permittivity),rows:rows.map(r=>'s' in r&&(r.residual??0)>limit?{...r,suspect:true}:r)});
+ if(ports===2){
+  const [r1,r2]=j.reflect[0],sw=j.switches,switchTerms=sw?{kind:'measured' as const,forward:get(sw[1]),reverse:get(sw[0])}:{kind:'resolved' as const};
+  // A reflect kept as one two-port file can have its switch terms removed like the lines.
+  const paired=r1.network===r2.network&&r1.network.ports===2&&r1.ports[0]===0&&r2.ports[0]===1,both=paired?get({network:r1.network,ports:[0,1]}):undefined;
+  const isolation='explicit-zero-assumption' as const;
+  if(multi)for(const q of calibrateMultilineDutSweep({lines:lines.map(l=>({lengthM:l.lengthM,network:get(l.picks[0])})),phaseVelocityMin,phaseVelocityMax,isolation,switchTerms,reflect1:get(r1),reflect2:get(r2),dut,reflectOffsetM:base/2,expectedReflectPhaseRad:expected,outputPlane:j.plane})){
+   await push(q.status==='ok'?{hz:q.frequencyHz,s:q.calibrated,residual:Math.max(0,...q.diagnostics.perLine.map(l=>'maxComplexSResidual' in l?l.maxComplexSResidual??0:0)),weak:weak(q.frequencyHz)}:{hz:q.frequencyHz,reason:reasonOf(q.diagnostic)});
+  }else for(const q of calibrateTrlSweep({thru:get(lines[0].picks[0]),line:get(lines[1].picks[0]),reflect1:both??get(r1),reflect2:both??get(r2),reflectInput:both?'paired-s2p':'separate-s1p',dut,thruLengthM:base,lineLengthM:lines[1].lengthM,phaseVelocityMin,phaseVelocityMax,expectedReflectPhaseRad:expected,reflectPlane:'thru-midpoint',outputPlane:j.plane,isolation,switchTerms,solver:{kind:'measured-qr',standardTolerance:.1,excess:'report'}})){
+   await push(q.status==='ok'?{hz:q.frequencyHz,s:q.value.calibrated,residual:'standardFitResidual' in q.value?q.value.standardFitResidual:undefined,weak:weak(q.frequencyHz)}:{hz:q.frequencyHz,reason:reasonOf(q.diagnostic)});
+  }
+  return checked();
+ }
+ const gammas=j.switches?.map(get);
+ await each(i=>{
+  const g=gammas?.map(n=>at(n,i)[0][0]),frequencyHz=hz[i],state='common-error-boxes-switch-terms-resolved' as const;let residual=0;
+  const pairs=j.reflect.map(([a,b],k)=>{
+   const clean=(p:Pick)=>{const m=at(get(p),i);return g?unterminateMultiport(m,[g[0],g[k+1]]):m},measured=lines.map(l=>({lengthM:l.lengthM,measured:clean(l.picks[k])}));
+   const common={referenceOhms:z,frequencyHz,phaseVelocityMin,phaseVelocityMax,expectedReflectPhaseRad:expected,measurementState:state,measuredPort1Reflect:at(get(a),i)[0][0],measuredPort2Reflect:at(get(b),i)[0][0]};
+   if(multi){const p=prepareMultilineResearchTrl({...common,lines:measured,method:'shortest-anchor',dutCorrection:'wave',reflectOffsetM:base/2,isolation:'explicit-zero-assumption',outputPlane:j.plane});residual=Math.max(residual,...p.diagnostics.perLine.map(l=>'maxComplexSResidual' in l?l.maxComplexSResidual??0:0));return termsOfCorrection(p.apply,measured[0].measured)}
+   const p=prepareMeasuredTrl({...common,thru:measured[0].measured,line:measured[1].measured,thruLengthM:0,deltaLengthM:lines[1].lengthM-base,standardTolerance:.1,excess:'report'});
+   const turn=(m:ComplexMatrix)=>{const r=p.apply(m);residual=Math.max(residual,r.standardFitResidual);if(j.plane!=='thru-ends'||!base)return r.calibrated;const t=Math.exp(-r.gammaPerM.re*base),c={re:t*Math.cos(r.gammaPerM.im*base),im:-t*Math.sin(r.gammaPerM.im*base)};return r.calibrated.map(q=>q.map(x=>({re:x.re*c.re-x.im*c.im,im:x.re*c.im+x.im*c.re})))};
+   return termsOfCorrection(turn,measured[0].measured);
+  });
+  const m=at(dut,i);return {s:correctMultiport(g?unterminateMultiport(m,g):m,starTerms(pairs)),residual,weak:weak(frequencyHz)};
+ });
+ return checked();
+}
+/** Solved points only. The caller states how many frequencies were left out. */
+export function outcomeNetwork(o:Outcome):Network{
+ const good=o.rows.filter((r):r is Extract<Row,{s:ComplexMatrix}>=>'s' in r),n=o.ports;if(!good.length)throw Error('沒有任何頻率解得出來');
+ const data=new Float64Array(2*n*n*good.length);good.forEach((r,k)=>r.s.forEach((row,a)=>row.forEach((c,b)=>{const i=2*(k*n*n+a*n+b);data[i]=c.re;data[i+1]=c.im})));
+ return {ports:n,waveDef:'power',freqHz:Float64Array.from(good,r=>r.hz),data,mask:new Uint8Array(n*n*good.length).fill(1),z0:Array.from({length:n},()=>({re:o.z0,im:0})),sourceId:''};
+}
+/** Neighbouring frequencies with the same verdict, joined into bands. */
+export function bands(rows:readonly Row[],test:(r:Row)=>boolean):{from:number;to:number;points:number}[]{
+ const out:{from:number;to:number;points:number}[]=[];let open=false;
+ for(const r of rows){if(!test(r)){open=false;continue}if(open){const b=out.at(-1)!;b.to=r.hz;b.points++}else{out.push({from:r.hz,to:r.hz,points:1});open=true}}
+ return out;
+}

@@ -144,8 +144,7 @@ const pass = n => console.log('PASS', n);
     await button(t, p.locator('.b-home')).click(); await settle();
     assert.ok((await p.locator('#rfAnalysisPanel').innerText()).trim().length > 10, t + ' is empty'); await button('全部分析').click();
   }
-  await go('校正板'); for (const t of await p.locator('.b-tool-head .b-tab').allTextContents()) { await button(t, p.locator('.b-tool-head')).click(); await settle(); assert.ok((await p.locator('#rfAnalysisPanel').innerText()).trim().length > 10, t + ' is empty'); }
-  pass('search finds a tool; every analysis and calibration opens');
+  pass('search finds a tool; every analysis opens');
 
   await go('方塊圖'); await p.locator('.drawing-palette').getByText('放大器', { exact: true }).click();
   pass('a part from the library goes on the diagram');

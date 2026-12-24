@@ -22,3 +22,11 @@ export function designTrlLines(input:TrlLineDesignInput){
  const gaps:TrlCoverageInterval[]=[];let cursor=f0;for(const q of coverage){if(q.minHz>cursor)gaps.push({minHz:cursor,maxHz:q.minHz});cursor=q.maxHz;}if(cursor<f1)gaps.push({minHz:cursor,maxHz:f1});
  return {velocity,thruDelaySeconds,bands,coverage,gaps,fullyCovered:gaps.length===0,scope:'constant-epsilon-first-band-design-only' as const};
 }
+/** Fewest lines whose first 20-160 degree bands cover the range, each centred on an equal share of it. */
+export function chooseTrlLines(effectivePermittivity:number,thruLengthM:number,startHz:number,stopHz:number):number[]{
+ if(![effectivePermittivity,thruLengthM,startHz,stopHz].every(Number.isFinite)||effectivePermittivity<1||thruLengthM<0||startHz<=0||stopHz<=startHz)throw Error('Invalid TRL design inputs');
+ const v=299792458/Math.sqrt(effectivePermittivity),count=Math.max(1,Math.ceil(Math.log(stopHz/startHz)/Math.log(8)-1e-9)),ratio=(stopHz/startHz)**(1/count);
+ if(count>8)throw Error('頻率範圍太寬，請分段設計');
+ // A line that is 90 degrees in the middle of [f, f*ratio] stays within 20-160 degrees for ratios up to 8.
+ return Array.from({length:count},(_,k)=>thruLengthM+v/(2*startHz*ratio**k*(1+ratio))).reverse();
+}

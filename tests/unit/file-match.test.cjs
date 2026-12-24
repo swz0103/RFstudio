@@ -1,0 +1,32 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const {nameHints,slotsOf,rank,autofill,filePorts,lineCount}=require('../../build/packages/calibration/file-match');
+const net=ports=>({ports,freqHz:Float64Array.of(1),z0:[]}),file=(name,ports)=>({id:name,name,net:ports?net(ports):undefined});
+test('file names say which standard, port, pair and length',()=>{
+ assert.deepEqual(['short_port2.s1p','open_A.s1p','Load-1.s1p','through_1_2.s2p','line_2_5mm.s2p','line_0_0mm.s2p','line_15mm.s2p','sw_forward.s1p','Gamma_12.s1p','amplifier_board.s2p','直通.s2p'].map(n=>{const h=nameHints(n);return [h.kind,h.port,h.pair?.join(),h.lengthM]}),
+  [['short',1,undefined,undefined],['open',0,undefined,undefined],['load',0,undefined,undefined],['thru',1,'0,1',undefined],['line',undefined,undefined,.0025],['thru',undefined,undefined,0],['line',undefined,undefined,.015],['switch',1,undefined,undefined],['switch',0,'0,1',undefined],[undefined,undefined,undefined,undefined],['thru',undefined,undefined,undefined]]);
+});
+test('a full SOLT set is filled by name and the rest becomes the device',()=>{
+ const files=['load_port2','amp','open_port1','through_1_2','short_port1','load_port1','open_port2','short_port2'].map(n=>file(n,/amp|thr/.test(n)?2:1));
+ assert.deepEqual(autofill(slotsOf('solt',2),files,{}),{short0:'short_port1',short1:'short_port2',open0:'open_port1',open1:'open_port2',load0:'load_port1',load1:'load_port2',thru12:'through_1_2',dut:'amp'});
+ // A choice made by hand stays; two unnamed files are not guessed.
+ assert.equal(autofill(slotsOf('solt',2),[...files,file('other',2)],{short0:'open_port1'}).short0,'open_port1');assert.equal(autofill(slotsOf('solt',2),[...files,file('other',2)],{}).dut,undefined);
+});
+test('lines are filled from short to long and one two-port reflect serves both ports',()=>{
+ const files=['line_10_0mm','short_0_0mm','line_0_0mm','line_2_5mm','step_line'].map(n=>file(n,2)),got=autofill(slotsOf('mtrl',2,2),files,{});
+ assert.equal(lineCount(files),2);assert.deepEqual([got.thru12,got['line1:12'],got['line2:12'],got.reflect0,got.reflect1],['line_0_0mm','line_2_5mm','line_10_0mm','short_0_0mm','short_0_0mm']);
+});
+test('four ports: 15 files find their places',()=>{
+ const files=[...['short','open','load'].flatMap(k=>[4,3,2,1].map(p=>file(`${k}_p${p}`,1))),...['14','12','13'].map(p=>file('thru_'+p,2)),file('dut',4)],got=autofill(slotsOf('solt',4),files,{});
+ assert.equal(Object.keys(got).length,16);for(const p of [1,2,3,4])assert.equal(got['open'+(p-1)],'open_p'+p);for(const p of ['12','13','14'])assert.equal(got['thru'+p],'thru_'+p);
+});
+test('unusable files come last with the reason, the best one first',()=>{
+ const slots=slotsOf('solt',2),thru=slots.find(s=>s.key==='thru12'),list=rank(thru,[file('table'),file('short_port1',1),file('amp',2),file('thru',2)]);
+ assert.deepEqual(list.map(o=>[o.name,o.best,!!o.reason]),[['thru',true,false],['amp',false,false],['table',false,true],['short_port1',false,true]]);
+ assert.match(list[3].reason,/一埠.*二埠/);assert.deepEqual(filePorts(slots[1],net(2)),{ports:[1]});assert.deepEqual(filePorts(thru,net(4)),{ports:[0,1]});
+ assert.equal(rank(thru,[file('amp',2)])[0].best,false);
+});
+test('designed lines cover the asked range with the fewest boards',()=>{
+ const {chooseTrlLines,designTrlLines}=require('../../build/packages/calibration/trl-line-design');
+ for(const [lo,hi,n] of [[1e9,8e9,1],[1e9,40e9,2],[1e8,2e10,3]]){const l=chooseTrlLines(2.9,1e-3,lo,hi),q=designTrlLines({effectivePermittivity:2.9,thruLengthM:1e-3,lineLengthsM:l,startHz:lo*1.0000001,stopHz:hi*.9999999});assert.equal(l.length,n);assert.ok(q.fullyCovered,JSON.stringify(q.gaps));assert.ok(l.every((v,i)=>v>1e-3&&(!i||v>l[i-1])))}
+ assert.throws(()=>chooseTrlLines(2.9,0,1e9,1e9));
+});

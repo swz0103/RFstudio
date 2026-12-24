@@ -1,0 +1,91 @@
+// The whole path from chosen files to a corrected device, on public measurements and against scikit-rf.
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const B='../../build/packages/',{parseTouchstone}=require(B+'parsers/touchstone');
+const {runCalibration,outcomeNetwork,commonGrid,bands}=require(B+'calibration/workflow'),{estimatePermittivity}=require(B+'calibration/line-delay');
+const {calibrateSeparateSoltBatch}=require(B+'calibration/solt-sweep');
+const {starTerms,embedMultiport,correctMultiport,unterminateMultiport}=require(B+'calibration/multiport');
+const root=path.join(__dirname,'../fixtures');let id=0;
+const read=f=>parseTouchstone(path.basename(f),fs.readFileSync(path.join(root,'measured',f),'utf8'),f+'#'+(++id));
+const pcb=n=>read('pcb-sma-multiline/'+n),board=n=>read('pcb-15mm-trl/'+n);
+const all=n=>({network:n,ports:Array.from({length:n.ports},(_,i)=>i)}),port=(n,p)=>({network:n,ports:[p]});
+const good=o=>o.rows.filter(r=>r.s),median=v=>[...v].sort((a,b)=>a-b)[v.length>>1],abs=z=>Math.hypot(z.re,z.im);
+const ideal={short:{kind:'ideal'},open:{kind:'ideal'},load:{kind:'ideal'},thru:{kind:'ideal'}};
+const fx=JSON.parse(fs.readFileSync(path.join(root,'multiport-skrf/four-port.json'),'utf8'));
+const net=(rows,ports)=>({ports,waveDef:'power',freqHz:Float64Array.from(fx.hz),data:Float64Array.from(rows.flat()),mask:new Uint8Array(ports*ports*fx.hz.length).fill(1),z0:Array.from({length:ports},()=>({re:50,im:0})),sourceId:'fx'+(++id)});
+const worst=(o,rows)=>Math.max(...o.rows.flatMap((r,k)=>r.s.flatMap((q,i)=>q.map((c,j)=>Math.hypot(c.re-rows[k][2*(i*q.length+j)],c.im-rows[k][2*(i*q.length+j)+1])))));
+
+test('four-port SOLT gives the same device as scikit-rf',async()=>{
+ const measured=Object.fromEntries(['short','open','load'].map(k=>[k,fx.reflect[k].map(r=>all(net(r,1)))]));
+ const o=await runCalibration({method:'solt',dut:all(net(fx.measured,4)),measured,thru:fx.line['0'].map(r=>all(net(r,2))),definitions:ideal});
+ assert.equal(good(o).length,fx.hz.length);assert.ok(worst(o,fx.corrected)<1e-11,String(worst(o,fx.corrected)));assert.ok(worst(o,fx.dut)<1e-11);
+});
+test('two-port SOLT through the workflow equals the established solver',async()=>{
+ const m=k=>[net(fx.reflect[k][0],1),net(fx.reflect[k][1],1)],thru=net(fx.line['0'][0],2),dut=net(fx.line['4'][0],2);
+ const o=await runCalibration({method:'solt',dut:all(dut),measured:{short:m('short').map(all),open:m('open').map(all),load:m('load').map(all)},thru:[all(thru)],definitions:ideal});
+ const g=v=>net(fx.hz.map(()=>[v,0]),1),unit=net(fx.hz.map(()=>[0,0,1,0,1,0,0,0]),2);
+ const rows=[...calibrateSeparateSoltBatch({known:[[g(-1),g(-1)],[g(0),g(0)],[g(1),g(1)]],measured:[m('short'),m('load'),m('open')],knownThru:unit,measuredThru:thru,isolation:{kind:'explicit-zero'},duts:[dut]})];
+ assert.deepEqual(o.rows.map(r=>r.s),rows.map(r=>r.rows[0].corrected));
+});
+test('four-port line calibrations recover the device, with and without a finite thru',async()=>{
+ const sw=fx.switch.map(r=>all(net(r,1))),dut=()=>all(net(fx.measured,4)),reflect=fx.reflectPair.map(r=>{const n=net(r,2);return [port(n,0),port(n,1)]});
+ // A reflect read on its own port alone has no receiver on the other side.
+ const single=[1,2,3].map(p=>[all(net(fx.reflect.short[0],1)),all(net(fx.reflect.short[p],1))]);
+ const lines=ls=>ls.map(mm=>({lengthM:mm*1e-3,picks:fx.line[mm].map(r=>all(net(r,2)))})),eps=(299792458/1.55e8)**2;
+ for(const r of [single,reflect])for(const [method,ls] of [['trl',[0,4]],['mtrl',[0,4,11]]]){
+  const o=await runCalibration({method,dut:dut(),lines:lines(ls),reflect:r,reflectKind:'short',plane:'thru-midpoint',permittivity:eps,switches:sw});
+  assert.equal(good(o).length,fx.hz.length,JSON.stringify(o.rows.find(q=>!q.s)));assert.ok(worst(o,fx.dut)<1e-8,method+' '+worst(o,fx.dut));
+ }
+ // The same four-port device seen from the ends of a 4 mm thru: S21 turns by that length.
+ const [mid,ends]=await Promise.all(['thru-midpoint','thru-ends'].map(plane=>runCalibration({method:'trl',dut:dut(),lines:lines([4,11]),reflect:single,reflectKind:'short',plane,permittivity:eps,switches:sw})));
+ for(let k=0;k<fx.hz.length;k++)for(let i=0;i<4;i++)for(let j=0;j<4;j++){const a=mid.rows[k].s[i][j],b=ends.rows[k].s[i][j];const turn=Math.atan2(b.im*a.re-b.re*a.im,b.re*a.re+b.im*a.im),want=-2*Math.PI*fx.hz[k]*4e-3/1.55e8;assert.ok(Math.abs(Math.sin((turn-want)/2))<1e-6);}
+});
+test('star terms describe every path of a random analyser',()=>{
+ let seed=7;const u=()=>(seed=(seed*16807)%2147483647)/2147483647-.5,c=(re,im,a)=>({re:re+a*u(),im:im+a*u()});
+ const ports=Array.from({length:4},()=>({directivity:c(.05,0,.1),sourceMatch:c(.1,0,.1),reflectionTracking:c(.8,.2,.2),loadMatch:c(.1,0,.1)}));
+ const s=Array.from({length:4},()=>Array.from({length:4},()=>c(0,0,.8))),t={ports,tracking:Array.from({length:4},()=>Array.from({length:4},()=>c(.7,-.3,.3)))};
+ const back=correctMultiport(embedMultiport(s,t),t);for(let i=0;i<4;i++)for(let j=0;j<4;j++)assert.ok(abs({re:back[i][j].re-s[i][j].re,im:back[i][j].im-s[i][j].im})<1e-12);
+ assert.throws(()=>starTerms([]));assert.throws(()=>unterminateMultiport(s,[]));
+});
+test('measured PCB lines: permittivity is read from the files and a held-out line is corrected',async()=>{
+ const reflect=pcb('short_0_0mm.s2p'),sw=[all(pcb('Gamma_12.s1p')),all(pcb('Gamma_21.s1p'))],line=(n,mm)=>({lengthM:mm*1e-3,picks:[all(pcb('line_'+n+'mm.s2p'))]});
+ const base={reflect:[[port(reflect,0),port(reflect,1)]],reflectKind:'short',plane:'thru-midpoint',switches:sw};
+ const lines=[line('0_0',0),line('2_5',2.5),line('10_0',10),line('15_0',15)],e=estimatePermittivity(lines.map(l=>({lengthM:l.lengthM,network:l.picks[0].network})));
+ // The multiline solver itself finds 3.59 near 2 GHz rising to 4.00 near 18 GHz on this board.
+ assert.ok(e.value>3.59&&e.value<4&&e.fit>.95,JSON.stringify(e));
+ const multi=await runCalibration({...base,method:'mtrl',lines,dut:all(pcb('line_50_0mm.s2p'))}),ok=good(multi);
+ assert.ok(ok.length>=.95*multi.rows.length,String(ok.length));assert.ok(median(ok.filter(r=>r.hz>=1e9&&r.hz<=15e9).map(r=>abs(r.s[0][0])))<.08);
+ // Above 17 GHz the connectors of this board no longer repeat, and the page must say so.
+ assert.ok(ok.every(r=>!!r.suspect===r.hz>=17e9||r.hz>16.5e9),'only the top band is doubtful');assert.ok(ok.filter(r=>r.hz>17.2e9&&r.suspect).length>.7*ok.filter(r=>r.hz>17.2e9).length);
+ const one=await runCalibration({...base,method:'trl',lines:lines.slice(0,2),dut:all(pcb('line_10_0mm.s2p'))});
+ assert.ok(good(one).length>=344,String(good(one).length));
+ // Weak points are the low end, where 2.5 mm is a small part of a wavelength.
+ const weak=bands(one.rows,r=>!!r.weak);assert.ok(weak.length>=1&&weak[0].from<5e8&&weak[0].to>2e9&&weak[0].to<4.5e9,JSON.stringify(weak));
+ assert.equal(outcomeNetwork(one).freqHz.length,good(one).length);
+ const second=await runCalibration({method:'trl',plane:'thru-midpoint',reflectKind:'open',lines:[{lengthM:0,picks:[all(board('thru.s2p'))]},{lengthM:15e-3,picks:[all(board('line_15mm.s2p'))]}],reflect:[[all(board('open_A.s1p')),all(board('open_B.s1p'))]],switches:[all(board('sw_reverse.s1p')),all(board('sw_forward.s1p'))],dut:all(board('line_15mm.s2p'))});
+ assert.ok(good(second).length>=447,String(good(second).length));
+});
+test('files with different points use only what every file measured',async()=>{
+ const n=net(fx.line['4'][0],2),pickRows=k=>({...n,freqHz:Float64Array.from(k,i=>n.freqHz[i]),data:Float64Array.from(k.flatMap(i=>[...n.data.slice(8*i,8*i+8)])),mask:new Uint8Array(4*k.length).fill(1),sourceId:'part'+k.join()});
+ const g=commonGrid([n,pickRows([1,2,4,7])]);assert.deepEqual([...g.hz],[1,2,4,7].map(i=>fx.hz[i]));assert.deepEqual([...g.at[1]],[0,1,2,3]);
+ assert.equal(commonGrid([n,{...n,freqHz:n.freqHz.map(f=>f+5e5)}]).hz.length,0);
+ // Unit conversion leaves a last-digit difference; that is still the same frequency.
+ assert.equal(commonGrid([n,{...n,freqHz:n.freqHz.map(f=>f*(1+2e-16)+1e-7)}]).hz.length,fx.hz.length);
+ const o=await runCalibration({method:'deembed',dut:all(pickRows([1,2,4,7])),left:all(net(fx.hz.map(()=>[0,0,1,0,1,0,0,0]),2)),right:all(net(fx.hz.map(()=>[0,0,1,0,1,0,0,0]),2))});
+ assert.equal(good(o).length,4);
+ await assert.rejects(runCalibration({method:'deembed',dut:all({...n,z0:[{re:75,im:0},{re:75,im:0}]}),left:all(n),right:all(n)}),/參考阻抗/);
+});
+test('fixture removal: two fixture files, one 2x-thru board, and a clear refusal',async()=>{
+ const {cascadeScattering}=require(B+'rf-core/two-port'),z=(re,im=0)=>({re,im}),N=200,hz=Array.from({length:N},(_,i)=>(i+1)*5e7);
+ const make=f=>{const rows=hz.map(f);return {ports:2,waveDef:'power',freqHz:Float64Array.from(hz),data:Float64Array.from(rows.flat(2).flatMap(c=>[c.re,c.im])),mask:new Uint8Array(4*N).fill(1),z0:[z(50),z(50)],sourceId:'m'+(++id)}};
+ // Half a fixture: a small mismatch in front of a lossy line, the same from both ends.
+ const line=(f,ps)=>{const a=Math.exp(-f/1e11),p=-2*Math.PI*f*ps*1e-12,t=z(a*Math.cos(p),a*Math.sin(p));return [[z(0),t],[t,z(0)]]},step=(r,s)=>[[z(r),z(s)],[z(s),z(-r)]],bump=r=>step(r,Math.sqrt(1-r*r));
+ const half=f=>cascadeScattering(cascadeScattering(line(f,40),bump(.05)),cascadeScattering(line(f,30),bump(-.05))),flip=m=>[[m[1][1],m[1][0]],[m[0][1],m[0][0]]];
+ const device=f=>[[z(.2,.1),z(.3,-.1)],[z(1.5,.4),z(-.1,.2)]],whole=f=>cascadeScattering(cascadeScattering(half(f),device(f)),flip(half(f))),measured=()=>make(whole);
+ const far=o=>Math.max(...good(o).flatMap(r=>{const d=device();return r.s.flatMap((q,i)=>q.map((c,j)=>Math.hypot(c.re-d[i][j].re,c.im-d[i][j].im)))}));
+ const two=await runCalibration({method:'deembed',dut:all(measured()),left:all(make(half)),right:all(make(f=>flip(half(f))))});assert.equal(good(two).length,N);assert.ok(far(two)<1e-10,String(far(two)));
+ const halfOnly=await runCalibration({method:'split',dut:all(make(f=>{const h=line(f,70);return cascadeScattering(cascadeScattering(h,device(f)),h)})),thru:all(make(f=>line(f,140).map(r=>r.map(c=>{const g=Math.exp(-f/1e11);return z(c.re*g,c.im*g)})))),symmetryTolerance:.05});
+ assert.equal(good(halfOnly).length,N,JSON.stringify(halfOnly.rows.find(r=>r.reason)));assert.ok(far(halfOnly)<1e-9,String(far(halfOnly)));
+ const crooked=await runCalibration({method:'split',dut:all(measured()),thru:all(make(f=>cascadeScattering(bump(.4),line(f,140)))),symmetryTolerance:.05});
+ // Its two reflections differ in phase, so they agree only at the odd frequency where the phase turns round.
+ assert.ok(good(crooked).length<.05*N);assert.match(crooked.rows[0].reason,/不對稱/);
+});
