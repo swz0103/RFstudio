@@ -1,4 +1,4 @@
-import {act,el,glyph} from './dom';
+import {act,el,glyph,refill} from './dom';
 import type {BenchHost} from './host';
 import {CurveTool} from './data/curve-tool';
 import {FitTool} from './data/fit-tool';
@@ -56,8 +56,8 @@ export class ToolsPage {
   if(which!==undefined)this.analysis=which===null?undefined:typeof which==='string'?ANALYSES.find(t=>t.name===which):which;
   const t=this.analysis;if(t?.link){this.analysis=undefined;this.show('home');this.go.calibrate(t.link);return}
   this.show(t?'own':'home');if(!t?.make)return;
-  this.head.replaceChildren(act('全部分析',()=>this.open(null),'b-tab'),el('h2','',t.name));
-  let v=this.made.get(t);if(!v)this.made.set(t,v=t.make(this.host,{...this.go,tool:n=>this.open(n)}));this.own.replaceChildren(v.root);v.open();
+  refill(this.head,act('全部分析',()=>this.open(null),'b-tab'),el('h2','',t.name));
+  let v=this.made.get(t);if(!v)this.made.set(t,v=t.make(this.host,{...this.go,tool:n=>this.open(n)}));refill(this.own,v.root);v.open();
  }
  private show(area:'home'|'own'){this.home.hidden=area!=='home';this.own.hidden=area!=='own';this.head.hidden=area==='home'}
  /** Files came or went while a tool is on screen. */

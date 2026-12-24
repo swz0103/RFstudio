@@ -4,7 +4,7 @@ import {nearest} from '../../../packages/chart/multi';
 import {chartGeometry} from '../../../packages/model/plot-geometry';
 import {rfDisplayRange} from '../../../packages/model/rf-radius';
 import {hitTarget,projection,type FormatTarget} from '../origin-interaction';
-import {el} from './dom';
+import {el,refill} from './dom';
 import type {BenchHost} from './host';
 
 const num=(v:number,d=4)=>String(Number(v.toPrecision(d))).replace('-','−');
@@ -25,7 +25,7 @@ export function attachReadout(host:BenchHost,chart:HTMLElement,plot:Plot,curves:
  const dots=new Map<string,HTMLElement>();
  const dot=(c:Curve,at:{x:number;y:number}|null)=>{let d=dots.get(c.id);if(!d){d=el('i','b-cursor-dot');d.style.borderColor=c.color;dots.set(c.id,d);layer.append(d)}d.hidden=!at;if(at){d.style.left=at.x+'px';d.style.top=at.y+'px'}};
  const show=(rows:[string,string,string][],title:string,anchor:{x:number;y:number})=>{
-  box.replaceChildren(el('b','',title),...rows.map(([name,value,color])=>{const r=el('div','',el('span','',name),el('span','',value));(r.firstChild as HTMLElement).style.color=color;return r}));
+  refill(box,el('b','',title),...rows.map(([name,value,color])=>{const r=el('div','',el('span','',name),el('span','',value));(r.firstChild as HTMLElement).style.color=color;return r}));
   layer.hidden=false;const w=box.offsetWidth,h=box.offsetHeight;
   box.style.left=(anchor.x+18+w>chart.clientWidth?anchor.x-w-18:anchor.x+18)+'px';box.style.top=Math.max(4,Math.min(chart.clientHeight-h-4,anchor.y-h/2))+'px';
  };

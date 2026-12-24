@@ -7,7 +7,7 @@ import {csvCell} from '../../../packages/format/csv';
 import {openContextMenu,type MenuItem} from './menu';
 import {Grid,show,type GridModel,type Range} from './data/grid';
 import {summary,visibleRows,type RowView} from './data/view';
-import {act,choice,el,entry,press} from './dom';
+import {act,choice,el,entry,press,refill} from './dom';
 import {FileList,columnTrace,describe,guessedColumns,networkTrace,newPlot,plotFile,shortName} from './files';
 import {closePopover,openPopover} from './popover';
 import type {BenchHost} from './host';
@@ -134,7 +134,7 @@ export class DataPage {
   if(many){const all=function*(this:DataPage){for(let i=q.top;i<=Math.min(q.bottom,n-1);i++)for(let j=q.left;j<=q.right;j++){const k=this.row(i);if(!this.hidden(k,j))yield this.value(k,j)}}.call(this),s=(q.bottom-q.top+1)*(q.right-q.left+1)<=1_000_000?summary(all):null;if(s)for(const [k,w] of [['個數',String(s.count)],['平均',show(s.mean)],['標準差',show(s.sd)],['最小',show(s.min)],['最大',show(s.max)]])out.append(el('span','',k),el('b','',w))}
   else if(masked)out.append(el('span','','已遮蔽，不進圖表與計算'));
   if(t&&this.rows)out.append(el('span','',`列出 ${this.rows.length} / ${t.now.rows.length} 列`),...(this.view.filters.length?[act('遮蔽沒列出的',()=>{const keep=new Set(this.rows);this.change('遮蔽沒列出的列',e=>setMasked(e,t.now.rows.flatMap((_,i)=>keep.has(i)?[]:t.now.columns.flatMap((_,j)=>j===this.x?[]:[[i,j] as const])),true))},'b-link b-blue')]:[]),act(this.view.filters.length?'全部列出':'原本順序',()=>{this.view={filters:[]};this.table(true,true)},'b-link b-blue'));
-  this.strip.replaceChildren(el('span','b-fx-at',columnLetter(c)+(y+1)),fx,out);
+  refill(this.strip,el('span','b-fx-at',columnLetter(c)+(y+1)),fx,out);
  }
  private count(){const t=this.table0(),s=this.source,d=s&&this.host.parsed(s.id);return t?t.now.rows.length:d?.net?.freqHz.length??0}
  private maskedSet=new Set<string>();private editedSet=new Set<string>();private hidden(r:number,c:number){return this.maskedSet.has(r+','+c)}
@@ -144,7 +144,7 @@ export class DataPage {
  update(){this.files.render();const key=this.files.selected+fingerprint(this.host);if(key!==this.shown){const same=this.shown.startsWith(this.files.selected);this.shown=key;this.table(same)}}
  private table(keep=false,reorder=false){
   const host=this.host,s=this.source,d=s&&host.parsed(s.id);
-  if(!s||!d){this.table0Cache=undefined;this.body.replaceChildren(el('div','b-empty',el('h2','','把量測檔拖到這裡'),el('p','','S1P 到 S16P、CSV、TXT、XLSX，或直接貼上試算表的數據'),el('div','b-actions',act('匯入量測檔',()=>press('file'),'b-primary'),act('空白表格',()=>void this.fresh()),act('示範資料',()=>void this.host.project.demo()))));return}
+  if(!s||!d){this.table0Cache=undefined;refill(this.body,el('div','b-empty',el('h2','','把量測檔拖到這裡'),el('p','','S1P 到 S16P、CSV、TXT、XLSX，或直接貼上試算表的數據'),el('div','b-actions',act('匯入量測檔',()=>press('file'),'b-primary'),act('空白表格',()=>void this.fresh()),act('示範資料',()=>void this.host.project.demo()))));return}
   const t=this.table0Cache=this.table0();this.maskedSet=new Set(t?.edit?.masked.map(([r,c])=>r+','+c));this.editedSet=new Set(t?.edit?.cells.map(([r,c])=>r+','+c));
   if(d.net)this.list=networkColumns(d,this.format).list;else this.list=t!.now.columns.map((name,i)=>({name,value:r=>t!.now.rows[r]?.[i]}));
   const width=this.list.length;this.chosen=this.chosen.filter(c=>c<width);if(this.x>=width)this.x=0;this.view.filters=this.view.filters.filter(f=>f.column<width);if(this.view.sort&&this.view.sort.column>=width)delete this.view.sort;
@@ -158,11 +158,11 @@ export class DataPage {
   if(!d.net)right.append(act('其他圖',e=>{const r=(e.currentTarget as HTMLElement).getBoundingClientRect();openContextMenu([{label:'長條圖',run:()=>this.plot('bars')},{label:'分布圖',run:()=>this.plot('histogram')},{label:'誤差圖',run:()=>this.plot('error')},{label:'色圖',run:()=>this.plot('map')}],r.left,r.bottom+6,'其他圖')}));
   right.append(act(this.chosen.length?`畫 ${this.chosen.length} 欄`:'畫成圖表',()=>this.plot(),'b-primary'));
   const e=t?.edit,parts=e?[e.cells.length?`改了 ${e.cells.length} 格`:'',e.masked.length?`遮蔽 ${e.masked.length} 點`:'',e.columns.length?`加了 ${e.columns.length} 欄`:''].filter(Boolean):[];
-  this.head.replaceChildren(el('div','',el('h1','',shortName(s)),el('p','',describe(host,s)+(parts.length?'　'+parts.join('　'):''),parts.length?act('回到原始檔',()=>{this.change('回到原始檔',v=>({...v,cells:[],masked:[],rows:0,columns:[],names:[]}))},'b-link b-blue b-back'):null)),right);
+  refill(this.head,el('div','',el('h1','',shortName(s)),el('p','',describe(host,s)+(parts.length?'　'+parts.join('　'):''),parts.length?act('回到原始檔',()=>{this.change('回到原始檔',v=>({...v,cells:[],masked:[],rows:0,columns:[],names:[]}))},'b-link b-blue b-back'):null)),right);
   const model:GridModel={editable:!!t,rows:this.rows?.length??total,columns:this.list.map((c,i)=>({name:c.name,letter:columnLetter(i),mark:t&&i===this.x?'X':this.view.filters.some(f=>f.column===i)?'篩選':this.view.sort?.column===i?(this.view.sort.down?'↓':'↑'):undefined,locked:!!t?.edit?.columns[i-t.base.columns.length]?.formula})),
    rowName:r=>String(this.row(r)+1),value:(r,c)=>this.value(this.row(r),c),state:(r,c)=>{const k=this.row(r)+','+c;return this.maskedSet.has(k)?'masked':this.editedSet.has(k)?'edited':''}};
   this.hint.hidden=!t||!guessedColumns(t.now.columns);
-  if(this.grid.root.parentElement!==this.body)this.body.replaceChildren(this.head,this.strip,this.hint,this.grid.root);
+  if(this.grid.root.parentElement!==this.body)refill(this.body,this.head,this.strip,this.hint,this.grid.root);
   this.grid.update(model,new Set(this.chosen),keep);this.line();
  }
  private known=0;

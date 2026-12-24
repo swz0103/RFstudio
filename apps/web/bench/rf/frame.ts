@@ -5,7 +5,7 @@ import type {Source} from '../../../../packages/model/source';
 import {download} from '../../browser-export';
 import {FigureView,type Band} from '../cal/figure-view';
 import {fileField,openPicker} from '../cal/picker';
-import {act,el,entry} from '../dom';
+import {act,el,entry,refill} from '../dom';
 import {frequencyRange,shortName} from '../files';
 import type {BenchHost} from '../host';
 /** One RF tool: the answer as the headline, one picture, and what it depends on beside it. */
@@ -27,7 +27,7 @@ export abstract class ToolFrame implements RfTool{
  constructor(protected readonly host:BenchHost){this.figure=new FigureView(host);this.main.append(this.figure.root);this.root.append(this.head,el('div','b-design-body',this.main,this.form))}
  open(){this.render()}
  protected abstract render():void;
- protected title(text:string,note:string,...actions:(HTMLElement|null)[]){this.head.replaceChildren(el('div','',el('h1','',text),el('p','b-note',note)),el('div','b-actions',...actions))}
+ protected title(text:string,note:string,...actions:(HTMLElement|null)[]){refill(this.head,el('div','',el('h1','',text),el('p','b-note',note)),el('div','b-actions',...actions))}
  protected row(name:string,value:string,unit=''){return el('div','b-opt b-value',el('span','',name),el('b','',value),el('span','b-opt-unit',unit))}
  protected input(name:string,value:string,unit:string,set:(v:string)=>void){return el('label','b-opt',el('span','',name),el('span','b-unit',entry(name,value,t=>{set(t);this.render()},true),el('span','',unit)))}
  protected csv(file:string,rows:readonly (readonly (string|number)[])[]){const cell=(v:string|number)=>{const t=String(v);return /[",\n]/.test(t)?`"${t.replace(/"/g,'""')}"`:t};download(new Blob(['\ufeff'+rows.map(r=>r.map(cell).join()).join('\r\n')],{type:'text/csv'}),file);this.host.report('已輸出 '+file)}

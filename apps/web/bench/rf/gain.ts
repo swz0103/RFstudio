@@ -3,7 +3,7 @@ import type {Curve} from '../../../../packages/chart/multi';
 import type {Complex} from '../../../../packages/rf-core/complex';
 import {conjugateTermination,simultaneousConjugateMatch,terminationImpedance,transducerGain} from '../../../../packages/rf-core/gain';
 import {sampleScattering} from '../../../../packages/rf-core/network-matrix';
-import {act,el} from '../dom';
+import {act,el,refill} from '../dom';
 import {frac,steps,v} from '../cal/formulas';
 import {shortName} from '../files';
 import type {BenchHost} from '../host';
@@ -17,7 +17,7 @@ export class GainTool extends NetworkTool{
  constructor(host:BenchHost,chart:()=>void,private readonly design:(load:MatchLoad)=>void){super(host,chart)}
  private readonly why=(f:NetFile)=>f.net.ports===2?undefined:'需要二埠檔';
  protected render(){
-  const f=this.file(this.why);if(!f){this.form.replaceChildren(...(this.files().length?[this.fileRow(this.why,f)]:[]));this.empty('先匯入放大器的 S2P 檔','最大增益和需要的匹配阻抗會自動算出來');return}
+  const f=this.file(this.why);if(!f){refill(this.form,...(this.files().length?[this.fileRow(this.why,f)]:[]));this.empty('先匯入放大器的 S2P 檔','最大增益和需要的匹配阻抗會自動算出來');return}
   let rows:{hz:number;g:{matched:number;mag:number|null;msg:number|null}|undefined}[];try{rows=this.once(f.source.id,()=>Array.from(networkSweep(f.net,'gain'),r=>({hz:r.frequencyHz,g:r.status==='ok'?r.gain:undefined})))}catch(e){this.refuse('算不出增益',plain(e,'請換一個檔案'),this.fileRow(this.why,f));return}
   const k=this.at(f.net),hz=f.net.freqHz.at(k)!,z0=f.net.z0[0].re,g=rows[k].g;let ends:{source:Complex;load:Complex}|undefined,trouble='',gain:number|undefined;
   try{const s=sampleScattering(f.net,k).value;ends=this.terminations(s,z0);gain=dB(transducerGain(s,ends.source,ends.load))}catch(e){trouble=plain(e,'這個頻率算不出來')}
@@ -27,7 +27,7 @@ export class GainTool extends NetworkTool{
   const z=(e:Complex|undefined)=>{try{return e?impedance(terminationImpedance(e,z0)):''}catch{return ''}},field=(side:'source'|'load',name:string)=>[this.input(name+' R',this.own[side].re,'Ω',t=>{this.own[side].re=t}),this.input(name+' X',this.own[side].im,'Ω',t=>{this.own[side].im=t})];
   // A matching network sees the conjugate of the impedance it has to present to the transistor.
   const circuit=(side:'source'|'load')=>{const e=ends?.[side];if(!e||!(Math.hypot(e.re,e.im)>1e-6))return null;const q=conj(terminationImpedance(e,z0));return act(side==='source'?'設計源端匹配電路':'設計負載端匹配電路',()=>this.design({ohms:q,hz,z0}),'b-link b-blue')};
-  this.form.replaceChildren(this.fileRow(this.why,f),this.frequency(f.net),this.option('源與負載',Object.entries(names) as [Ends,string][],this.ends,e=>{this.ends=e}),...(this.ends==='own'?[...field('source','源端'),...field('load','負載')]:[this.row('源阻抗',z(ends?.source),ends?'Ω':''),this.row('負載阻抗',z(ends?.load),ends?'Ω':'')]),
+  refill(this.form,this.fileRow(this.why,f),this.frequency(f.net),this.option('源與負載',Object.entries(names) as [Ends,string][],this.ends,e=>{this.ends=e}),...(this.ends==='own'?[...field('source','源端'),...field('load','負載')]:[this.row('源阻抗',z(ends?.source),ends?'Ω':''),this.row('負載阻抗',z(ends?.load),ends?'Ω':'')]),
    this.row(g?.mag!=null?'最大可用增益':'最大穩定增益',fixed(dB(g?.mag??g?.msg)),'dB'),this.row(`${show(z0)} Ω 增益`,fixed(dB(g?.matched)),'dB'),el('div','b-form-links',circuit('source'),circuit('load')),
    steps([['最大可用增益，兩端都匹配時',v('G','max'),' = ',frac(['|',v('S','21'),'|'],['|',v('S','12'),'|']),'(',v('K'),' − √',v('K','','2'),' − 1)'],['源端要看到輸入反射的共軛',v('Γ','S'),' = ',v('Γ','in','*'),' ,  ',v('Γ','L'),' = ',v('Γ','out','*')]],'不穩定的頻率只能用到最大穩定增益'));
   const line=(id:string,name:string,color:string,get:(r:typeof rows[number],i:number)=>number|undefined,extra:Partial<Curve>={}):Curve=>({id,name,color,axis:'left',xLabel:'頻率 (GHz)',yLabel:'增益 (dB)',points:rows.map((r,i)=>{const y=get(r,i);return {x:r.hz/1e9,y:y===undefined||!Number.isFinite(y)?NaN:y}}),...extra});

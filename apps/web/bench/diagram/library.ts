@@ -2,7 +2,7 @@ import {insertAssembly,captureAssembly,parseAssemblyLibrary,serializeAssemblyLib
 import {catalog,findSymbols,GROUPS,spec,type SymbolGroup,type SymbolKind} from '../../../../packages/rf-visio/symbols';
 import {drawingBox,exportSvg} from '../../../../packages/rf-visio/svg';
 import {openContextMenu} from '../menu';
-import {act,el,entry,glyph,iconAct} from '../dom';
+import {act,el,entry,glyph,iconAct,refill} from '../dom';
 import type {DiagramCanvas} from './canvas';
 import {partButton} from './parts';
 import {problem,type DiagramStore} from './store';
@@ -29,9 +29,9 @@ export class PartLibrary{
  }
  render(){
   const top=this.list.scrollTop;
-  if(this.query){const found=findSymbols(this.query);this.list.replaceChildren(found.length?el('div','bd-parts',...found.map(k=>this.part(k))):el('p','b-note','找不到這個元件'));return}
+  if(this.query){const found=findSymbols(this.query);refill(this.list,found.length?el('div','bd-parts',...found.map(k=>this.part(k))):el('p','b-note','找不到這個元件'));return}
   const all=Object.keys(catalog) as SymbolKind[],of=(g:SymbolGroup)=>all.filter(k=>spec(k).group===g);
-  this.list.replaceChildren(...GROUPS.map(g=>this.section(g,()=>of(g).map(k=>this.part(k)),of(g).length)),...(this.own.length?[this.section('我的元件',()=>this.own.map(a=>this.mine(a)),this.own.length)]:[]));this.list.scrollTop=top;
+  refill(this.list,...GROUPS.map(g=>this.section(g,()=>of(g).map(k=>this.part(k)),of(g).length)),...(this.own.length?[this.section('我的元件',()=>this.own.map(a=>this.mine(a)),this.own.length)]:[]));this.list.scrollTop=top;
  }
  private mine(a:Assembly){
   const b=el('button','bd-part');b.type='button';b.title=a.name;b.setAttribute('aria-label',a.name);const face=el('span','bd-icon'),box=drawingBox(a.drawing,6);if(box)face.innerHTML=exportSvg(a.drawing,box);b.append(face,el('span','',a.name));

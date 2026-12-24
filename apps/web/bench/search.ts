@@ -1,5 +1,5 @@
 import {sourceLabel} from '../../../packages/model/source';
-import {el} from './dom';
+import {el,refill} from './dom';
 import type {BenchHost} from './host';
 export interface Command {name:string;where:string;words?:string;run:()=>void}
 /** Best first: whole word at the start, then anywhere in the name, then in the extra words. */
@@ -14,7 +14,7 @@ export function openSearch(host:BenchHost,commands:readonly Command[],openFile:(
  let hits:Command[]=[],at=0;
  const choose=(c:Command|undefined)=>{if(!c)return;d.close();c.run()};
  const mark=()=>Array.from(list.children).forEach((n,i)=>n.setAttribute('aria-selected',String(i===at)));
- const draw=()=>{hits=rank(all,input.value);at=0;list.replaceChildren(...hits.map((c,i)=>{const b=el('button','',el('span','',c.name),el('span','',c.where));b.type='button';b.tabIndex=-1;b.onclick=()=>choose(c);b.onpointermove=()=>{if(at!==i){at=i;mark()}};return b}));if(!hits.length)list.append(el('p','','找不到「'+input.value+'」'));else mark()};
+ const draw=()=>{hits=rank(all,input.value);at=0;refill(list,...hits.map((c,i)=>{const b=el('button','',el('span','',c.name),el('span','',c.where));b.type='button';b.tabIndex=-1;b.onclick=()=>choose(c);b.onpointermove=()=>{if(at!==i){at=i;mark()}};return b}));if(!hits.length)list.append(el('p','','找不到「'+input.value+'」'));else mark()};
  input.oninput=draw;
  d.onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();at=(at+(e.key==='ArrowDown'?1:-1)+hits.length)%Math.max(1,hits.length);mark()}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();d.close()}else if(e.key==='Enter'){e.preventDefault();choose(hits[at])}};
  d.onclick=e=>{if(e.target===d)d.close()};d.onclose=()=>d.remove();

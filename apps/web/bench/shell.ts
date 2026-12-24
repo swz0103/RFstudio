@@ -1,4 +1,4 @@
-import {act,byId,el,press} from './dom';
+import {act,byId,el,press,refill} from './dom';
 import {CalPage} from './cal/page';
 import {ChartPage} from './chart-page';
 import {DataPage} from './data-page';
@@ -75,7 +75,7 @@ export function initBench(host:BenchHost):Bench{
   menu.hidden=!on;name.setAttribute('aria-expanded',String(on));if(!on)return;
   const item=(text:string,run:()=>void,key='')=>{const b=act('',()=>{fileMenu(false);run()},'b-menu-item');b.append(el('span','',text),el('span','b-key',key));return b},h=host.history();
   const back=log.filter(e=>e.depth<h.past).slice(-4).reverse().map(e=>{const b=item(e.at+'　'+e.text,()=>{for(let n=host.history().past;n>e.depth;n--)host.undo()},'回到這裡');return b});
-  menu.replaceChildren(item('儲存',()=>void host.project.write(),'Ctrl S'),item('另存新檔',()=>void host.project.write(true)),item('開啟專案',()=>void host.project.open(),'Ctrl O'),el('hr'),
+  refill(menu,item('儲存',()=>void host.project.write(),'Ctrl S'),item('另存新檔',()=>void host.project.write(true)),item('開啟專案',()=>void host.project.open(),'Ctrl O'),el('hr'),
    item('存一份在瀏覽器',()=>void host.project.keep()),item('還原瀏覽器裡的那份',()=>void host.project.restore()),item('還原更早的一份',()=>void host.project.recover()),...(back.length?[el('hr'),...back]:[]));
   const r=name.getBoundingClientRect();menu.style.left=r.left+'px';menu.style.top=r.bottom+6+'px';menu.querySelector<HTMLElement>('button')?.focus();
  }

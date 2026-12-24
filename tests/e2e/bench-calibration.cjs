@@ -53,6 +53,19 @@ const pass = n => console.log('PASS', n);
   await button('參數萃取').click(); await p.getByRole('heading', { name: '開路的參數' }).waitFor({ timeout: 20000 });
   const kit = Object.fromEntries((await p.locator('.b-value').allInnerTexts()).map(t => t.split(/\n+/)).map(([k, v]) => [k, Number(v.replace('−', '-'))]));
   assert.ok(Math.abs(kit.C0 - 50) < 1 && Math.abs(kit['延遲'] - 30) < .1, JSON.stringify(kit));
+  { // The form is redrawn when the fit ends; what is being typed at that moment stays, and still counts.
+    const field = name => p.locator('.b-cal').getByRole('textbox', { name, exact: true }), low = field('最低頻率'), high = field('最高頻率');
+    await low.fill('0.6'); const old = await p.evaluateHandle(() => { // Both in one step, so that the typing is always under way when the fit ends.
+      const at = name => [...document.querySelectorAll(`.b-cal input[aria-label=${name}]`)].find(e => e.offsetParent);
+      at('最低頻率').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      const f = at('最高頻率'); f.focus(); f.select(); document.execCommand('insertText', false, '15'); return f;
+    });
+    await p.waitForFunction(e => !e.isConnected, old);
+    assert.equal(await high.inputValue(), '15'); assert.ok(await high.evaluate(e => e === document.activeElement)); await high.press('Enter');
+    await p.waitForFunction(() => document.activeElement?.value === undefined || ![...document.querySelectorAll('.b-cal h1')].some(h => h.textContent === '計算中'));
+    assert.equal(await high.inputValue(), '15'); await low.fill(''); await low.press('Enter'); await high.fill(''); await high.press('Enter');
+    await p.waitForTimeout(100); await p.getByRole('heading', { name: '開路的參數' }).waitFor();
+  }
   await button('用在校正').click(); assert.equal(await p.getByLabel('開路的定義').inputValue(), 'model'); assert.ok(Math.abs(Number(await p.getByLabel('開路 C0').inputValue()) - 50) < 1);
   for (const m of ['SOLT', '單線 TRL', '多線 TRL', 'SOL', '去嵌入']) { await button(m).click(); assert.ok(await p.locator('.b-boards').isVisible()); }
   await button('多線 TRL').click(); const plane = p.getByLabel('參考面', { exact: true }), menu = p.locator('.b-choice-menu');

@@ -1,7 +1,7 @@
 import type {Curve} from '../../../../packages/chart/multi';
 import {levels} from '../../../../packages/rf-tools/curve';
 import {judge,type Limit,type Verdict} from '../../../../packages/rf-tools/limits';
-import {act,choice,el,entry,iconAct} from '../dom';
+import {act,choice,el,entry,iconAct,refill} from '../dom';
 import {shortName} from '../files';
 import {benchPalette} from '../../../../packages/model/origin-style';
 import {fixed,GREEN,number,plain,RED,remembered,show,ToolFrame,type NetFile} from './frame';
@@ -12,7 +12,7 @@ export class LimitsTool extends ToolFrame{
  private readonly store=remembered<Row[]>('limits',[]);
  private readonly why=()=>undefined;
  protected render(){
-  const f=this.file(this.why);if(!f){this.form.replaceChildren();this.empty('先匯入一個 S 參數檔','再填上規格，就會標出哪一段不合格');return}
+  const f=this.file(this.why);if(!f){refill(this.form);this.empty('先匯入一個 S 參數檔','再填上規格，就會標出哪一段不合格');return}
   const {net}=f,GHz=(k:number)=>String(Number((net.freqHz.at(k)!/1e9).toPrecision(4))),rows=this.store.value,add=(param:string,side:Row['side'],db:string)=>rows.push({param,side,db,from:GHz(0),to:GHz(net.freqHz.length-1)});
   if(!rows.length)add('0,0','max','-10');
   const limit=(r:Row):Limit=>{const [i,j]=r.param.split(',').map(Number);return {i,j,side:r.side,db:number(r.db),from:number(r.from)*1e9,to:number(r.to)*1e9}};
@@ -25,7 +25,7 @@ export class LimitsTool extends ToolFrame{
   rows.forEach((r,k)=>{const v=verdicts[k],l=limit(r);if(typeof v==='string'||v.state==='none')return;const color=v.state==='fail'?RED:v.state==='pass'?GREEN:'#8b949d';curves.push({id:'l'+k,name:`${label(r.param)} ${r.side==='max'?'≤':'≥'} ${show(l.db)} dB`,color,width:3.2,axis:'left',points:[{x:l.from/1e9,y:l.db},{x:l.to/1e9,y:l.db}]})});
   this.draw(curves);
   const all=Array.from({length:net.ports**2},(_,k)=>`${Math.floor(k/net.ports)},${k%net.ports}`),save=()=>{this.store.save();this.render()};
-  this.form.replaceChildren(this.fileRow(this.why,f),el('p','b-opt-head','規格'),...rows.map((r,k)=>{
+  refill(this.form,this.fileRow(this.why,f),el('p','b-opt-head','規格'),...rows.map((r,k)=>{
    const v=verdicts[k],num=(key:'db'|'from'|'to',name:string)=>entry(`第 ${k+1} 條${name}`,r[key].replace('-','−'),t=>{r[key]=t.replace('−','-');save()},true),bad=typeof v==='string',options=(all.includes(r.param)?all:[r.param,...all]).map(p=>[p,label(p)] as const);
    return el('div','b-limit',el('div','',choice(`第 ${k+1} 條參數`,options,r.param,p=>{r.param=p;save()}),choice(`第 ${k+1} 條方向`,[['max','低於'],['min','高於']] as const,r.side,s=>{r.side=s;save()}),num('db','數值'),el('span','','dB'),iconAct('close',`刪除第 ${k+1} 條`,()=>{rows.splice(k,1);save()})),
     el('div','',num('from','開始'),el('span','','–'),num('to','結束'),el('span','','GHz'),el('b',bad?'':v.state,bad?v:STATE[v.state]+(v.margin!==undefined?` ${v.margin<0?'差':'餘'} ${fixed(Math.abs(v.margin))} dB`:''))));

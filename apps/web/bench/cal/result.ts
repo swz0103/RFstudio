@@ -5,7 +5,7 @@ import {index,type NetworkView} from '../../../../packages/model/network';
 import {benchPalette} from '../../../../packages/model/origin-style';
 import {writeTouchstone} from '../../../../packages/project/touchstone-writer';
 import {download} from '../../browser-export';
-import {act,el} from '../dom';
+import {act,el,refill} from '../dom';
 import {frequencyRange,plotFile,shortName} from '../files';
 import type {BenchHost} from '../host';
 import {dbFloor,FigureView,type Band} from './figure-view';
@@ -31,11 +31,11 @@ export class ResultView {
   const o=this.outcome!,good=o.rows.filter(r=>'s' in r).length,lost=bands(o.rows,r=>'reason' in r),suspect=bands(o.rows,r=>'s' in r&&!!r.suspect),weak=bands(o.rows,r=>'s' in r&&!!r.weak&&!r.suspect),doubtful=o.rows.filter(r=>'s' in r&&r.suspect).length;
   const range=(b:{from:number;to:number})=>b.from===b.to?(b.from/1e9).toPrecision(4)+' GHz':frequencyRange(b.from,b.to),list=(b:readonly {from:number;to:number}[])=>b.slice(0,2).map(range).join('、')+(b.length>2?` 等 ${b.length} 段`:'');
   const reason=o.rows.find((r):r is Extract<Row,{reason:string}>=>'reason' in r)?.reason,says=[...(lost.length?[`${list(lost)} 沒有結果：${reason}`]:[]),...(suspect.length?[`${list(suspect)} 標準件互相對不上，不可信`]:[]),...(weak.length?[`${list(weak)} 線長差不合適，誤差較大`]:[])];
-  this.head.replaceChildren(el('div','',el('h1','',`${this.info.title}，${good-doubtful} / ${o.rows.length} 點可用`),el('p','b-note',says.join('；')||`${this.info.name}　${this.info.method}`)),el('div','b-actions',act('改設定',()=>{closePicker();this.back()},'b-link'),act('畫成圖表',()=>void this.chart(),'b-link'),act(`輸出 S${o.ports}P`,()=>{download(new Blob([this.text],{type:'text/plain'}),this.file);this.host.report('已輸出 '+this.file)},'b-primary')));
+  refill(this.head,el('div','',el('h1','',`${this.info.title}，${good-doubtful} / ${o.rows.length} 點可用`),el('p','b-note',says.join('；')||`${this.info.name}　${this.info.method}`)),el('div','b-actions',act('改設定',()=>{closePicker();this.back()},'b-link'),act('畫成圖表',()=>void this.chart(),'b-link'),act(`輸出 S${o.ports}P`,()=>{download(new Blob([this.text],{type:'text/plain'}),this.file);this.host.report('已輸出 '+this.file)},'b-primary')));
   const cell=(i:number,j:number)=>{const key=i+','+j,b=act(`S${i+1}${j+1}`,()=>{if(this.shown.has(key)){if(this.shown.size>1)this.shown.delete(key)}else this.shown.add(key);this.render()},'b-param');b.setAttribute('aria-pressed',String(this.shown.has(key)));const k=[...this.shown].indexOf(key);if(k>=0)b.style.setProperty('--c',this.colour(k));return b};
   const slot:Slot={key:'compare',kind:'dut',ports:Array.from({length:o.ports},(_,p)=>p)},other=this.host.sources().find(s=>s.id===this.against);
   const compare=act(other?'對照 '+shortName(other):'和已知答案比較',()=>openPicker(compare,'對照檔案',()=>rank(slot,this.files).map(r=>{const n=this.files.find(f=>f.id===r.id)?.net;return {...r,best:false,net:n,info:n?[`${n.ports} 埠`,frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0),`${n.freqHz.length} 點`]:[]}}),this.against,id=>{this.against=id;this.render()}),'b-link b-blue');compare.setAttribute('aria-haspopup','listbox');
-  this.params.className='b-result-params p'+o.ports;this.params.replaceChildren(el('div','b-params',...Array.from({length:o.ports**2},(_,k)=>cell(Math.floor(k/o.ports),k%o.ports))),compare,el('span','b-note',this.difference()));
+  this.params.className='b-result-params p'+o.ports;refill(this.params,el('div','b-params',...Array.from({length:o.ports**2},(_,k)=>cell(Math.floor(k/o.ports),k%o.ports))),compare,el('span','b-note',this.difference()));
   const curves=this.curves();this.figure.show(curves,this.strip(),dbFloor(curves));this.foot.textContent=this.info.notes.join('　');
  }
  private colour(k:number){return benchPalette[k%benchPalette.length]}

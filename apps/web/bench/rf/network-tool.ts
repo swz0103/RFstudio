@@ -6,7 +6,7 @@ import {writeTouchstone} from '../../../../packages/project/touchstone-writer';
 import type {Complex} from '../../../../packages/rf-core/complex';
 import type {ComplexMatrix} from '../../../../packages/rf-core/matrix';
 import {download} from '../../browser-export';
-import {act,choice,el} from '../dom';
+import {act,choice,el,refill} from '../dom';
 import {fileField,openPicker} from '../cal/picker';
 import {dbFloor,type Band} from '../cal/figure-view';
 import {frequencyRange,newPlot,shortName} from '../files';
@@ -91,5 +91,5 @@ export abstract class NetworkTool extends ToolFrame{
   (kind==='gain'?gainModes:stabilityModes).forEach((mode,i)=>p.traces.push({id:this.host.newId(),sourceId:f.source.id,param:'0,0',mode,projectionVersion:2,name:rfModeLabels[mode],color:benchPalette[i%benchPalette.length]}));
   if(this.host.dispatch({type:'add',plot:p},p.id))this.chart();
  }
- protected refuse(title:string,note:string,...form:HTMLElement[]){this.form.replaceChildren(...form);this.title(title,note);this.draw([])}
+ protected refuse(title:string,note:string,...form:HTMLElement[]){refill(this.form,...form);this.title(title,note);this.draw([])}
 }

@@ -1,6 +1,6 @@
 import type {Option} from '../../../../packages/calibration/file-match';
 import {index,type NetworkView} from '../../../../packages/model/network';
-import {act,el,glyph,press} from '../dom';
+import {act,el,glyph,press,refill} from '../dom';
 import {closePopover,openPopover} from '../popover';
 export interface PickerRow extends Option{readonly info:readonly string[];readonly part?:string|undefined;readonly used?:string|undefined;readonly net?:NetworkView|undefined}
 export {closePopover as closePicker};
@@ -18,7 +18,7 @@ function curves(r:PickerRow,w:number,h:number):SVGSVGElement{
 export function openPicker(from:HTMLElement,title:string,rows:()=>readonly PickerRow[],current:string,pick:(id:string)=>void){
  const box=el('div','b-picker b-files-menu');box.setAttribute('role','listbox');box.setAttribute('aria-label',title);
  const list=rows(),many=list.length>8,body=el('div','b-pick-body'),side=el('div','b-pick-side');
- const detail=(r:PickerRow|undefined)=>{side.replaceChildren(...(r?[curves(r,230,120),el('b','',r.name),...(r.reason?[el('p','b-pick-why',r.reason)]:r.info.map((t,i)=>el('p','',el('span','',['埠數','頻率','點數'][i]),el('span','',t)))),...(r.part?[el('p','',el('span','','取用'),el('span','',r.part.replace('用 ','')))]:[]),...(r.used?[el('p','',el('span','','已用在'),el('span','',r.used))]:[])]:[]))};
+ const detail=(r:PickerRow|undefined)=>{refill(side,...(r?[curves(r,230,120),el('b','',r.name),...(r.reason?[el('p','b-pick-why',r.reason)]:r.info.map((t,i)=>el('p','',el('span','',['埠數','頻率','點數'][i]),el('span','',t)))),...(r.part?[el('p','',el('span','','取用'),el('span','',r.part.replace('用 ','')))]:[]),...(r.used?[el('p','',el('span','','已用在'),el('span','',r.used))]:[])]:[]))};
  const row=(r:PickerRow)=>{
   const b=act('',()=>{closePopover(true);pick(r.id)},'b-pick'+(r.id===current?' on':''));b.setAttribute('role','option');b.setAttribute('aria-selected',String(r.id===current));if(r.reason)b.setAttribute('aria-disabled','true');b.title=r.name;if(r.reason)b.onclick=null;
   const tick=el('span','b-pick-tick');if(r.id===current)tick.append(glyph('tick'));
@@ -29,7 +29,7 @@ export function openPicker(from:HTMLElement,title:string,rows:()=>readonly Picke
  const draw=(query='')=>{
   const seen=list.filter(r=>r.name.toLowerCase().includes(query)),group=(name:string,part:readonly PickerRow[])=>part.length?[el('div','b-pick-group',name),...part.map(row)]:[];
   const free=seen.filter(r=>!r.reason&&(!r.used||r.id===current)),used=seen.filter(r=>!r.reason&&r.used&&r.id!==current),bad=seen.filter(r=>r.reason);
-  body.replaceChildren(...(seen.length?[...free.map(row),...group('已用在其他位置',used),...group('不能用在這裡',bad)]:[el('p','b-note',list.length?'找不到這個名字':'還沒有檔案')]));
+  refill(body,...(seen.length?[...free.map(row),...group('已用在其他位置',used),...group('不能用在這裡',bad)]:[el('p','b-note',list.length?'找不到這個名字':'還沒有檔案')]));
   detail(seen.find(r=>r.id===current)??free[0]);
  };
  const add=act('匯入檔案',()=>{closePopover();press('file')},'b-link b-blue'),none=current?act('清除',()=>{closePopover(true);pick('')},'b-link'):null;

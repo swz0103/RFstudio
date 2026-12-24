@@ -5,7 +5,7 @@ import type {Curve} from '../../../../packages/chart/multi';
 import {index,type Network,type NetworkView} from '../../../../packages/model/network';
 import {writeTouchstone} from '../../../../packages/project/touchstone-writer';
 import {download} from '../../browser-export';
-import {act,el,entry} from '../dom';
+import {act,el,entry,refill} from '../dom';
 import {frequencyRange,shortName} from '../files';
 import type {BenchHost} from '../host';
 import {FigureView} from './figure-view';
@@ -35,11 +35,11 @@ export class ExtractView {
   const title=this.busy?'計算中':poor?`這個檔案和${NAME[this.kind]}的模型不合`:fit?`${NAME[this.kind]}的參數`:this.message?'解不出參數':'選一個校正件的量測檔',say=poor?`最多差 ${fit!.maxError.toPrecision(2)}。請用已經校正過的量測檔，或縮小頻率範圍`:fit?`模型和量測最多差 ${fit.maxError.toPrecision(2)}，平均 ${fit.rmsError.toPrecision(2)}`+(this.apart&&!this.apart.separable?`。這段頻率分不開延遲與 ${this.apart.leading.name}，兩個要一起用`:''):this.message;
   const save=()=>{if(!fit)return;download(new Blob([writeTouchstone(kitModelNetwork(fit))],{type:'text/plain'}),`${NAME[this.kind]}_模型.s${this.kind==='thru'?2:1}p`)};
   const use=act('用在校正',()=>fit&&this.use({kind:this.kind,values:{...fit.parametersSI,...fit.offset}}),'b-primary');use.disabled=!fit||poor;const out=act('輸出模型檔',save,'b-link');out.disabled=!fit||poor;
-  this.head.replaceChildren(el('div','',el('h1','',title),el('p','b-note',say)),el('div','b-actions',act('回到校正',()=>this.back(),'b-link'),out,use));
+  refill(this.head,el('div','',el('h1','',title),el('p','b-note',say)),el('div','b-actions',act('回到校正',()=>this.back(),'b-link'),out,use));
   const f=this.host.sources().find(s=>s.id===this.file),LABEL:Record<string,string>={'Offset Delay':'延遲','Offset Loss':'損耗','Offset Z0':'線阻抗',loadRealOhm:'電阻',loadImagOhm:'電抗'},unit=(u:string)=>u.replace(/×10\^-(\d+)/,(_,d:string)=>'×10⁻'+[...d].map(c=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[+c]).join('')).replace(' @ 1 GHz','');
   const range=(name:string,v:string,at:number|undefined,set:(t:string)=>void)=>{const e=entry(name,v,t=>{set(t);this.render()},true);e.placeholder=at===undefined?'':String(Number((at/1e9).toPrecision(5)));return el('label','b-opt',el('span','',name),el('span','b-unit',e,el('span','','GHz')))};
   const kinds=el('div','b-seg',...(['open','short','load','thru'] as const).map(k=>{const b=act(NAME[k],()=>{this.kind=k;this.file='';this.render()},'b-seg-item');b.setAttribute('aria-pressed',String(k===this.kind));return b}));
-  this.form.replaceChildren(kinds,fileField('量測檔',f&&shortName(f),b=>openPicker(b,NAME[this.kind]+'的量測檔',()=>rank(this.slot,this.files).map(r=>{const m=this.files.find(v=>v.id===r.id)?.net;return {...r,net:m,info:m?[`${m.ports} 埠`,frequencyRange(m.freqHz.at(0)??0,m.freqHz.at(m.freqHz.length-1)??0),`${m.freqHz.length} 點`]:[]}}),this.file,id=>{this.file=id;this.lo=this.hi='';this.render()})),
+  refill(this.form,kinds,fileField('量測檔',f&&shortName(f),b=>openPicker(b,NAME[this.kind]+'的量測檔',()=>rank(this.slot,this.files).map(r=>{const m=this.files.find(v=>v.id===r.id)?.net;return {...r,net:m,info:m?[`${m.ports} 埠`,frequencyRange(m.freqHz.at(0)??0,m.freqHz.at(m.freqHz.length-1)??0),`${m.freqHz.length} 點`]:[]}}),this.file,id=>{this.file=id;this.lo=this.hi='';this.render()})),
    range('最低頻率',this.lo,n?.freqHz.at(0),t=>{this.lo=t}),range('最高頻率',this.hi,n?.freqHz.at((n?.freqHz.length??1)-1),t=>{this.hi=t}),
    ...(q.length&&!poor?[el('p','b-opt-head','結果'),...q.map(r=>el('div','b-opt b-value',el('span','',LABEL[r.field]??r.field),el('b','',show(r.value)),el('span','b-opt-unit',unit(r.unit))))]:[]),extractSteps(this.kind));
   this.figure.show(fit?this.curves(fit):[]);

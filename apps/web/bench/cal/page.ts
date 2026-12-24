@@ -3,7 +3,7 @@ import {commonGrid,jobPicks,runCalibration,type Definition,type Definitions,type
 import type {NetworkView} from '../../../../packages/model/network';
 import {sourceLabel} from '../../../../packages/model/source';
 import {download} from '../../browser-export';
-import {act,choice,el,entry} from '../dom';
+import {act,choice,el,entry,refill} from '../dom';
 import {frequencyRange,shortName} from '../files';
 import type {BenchHost} from '../host';
 import {DesignView} from './design';
@@ -89,7 +89,7 @@ export class CalPage {
   if(this.family==='deembed'){
    const f=this.split?[['扣掉','直通板',of('thru')[0]],['留下','待測件',of('dut')[0]]] as const:[['扣掉','左側治具',of('left')[0]],['留下','待測件',of('dut')[0]],['扣掉','右側治具',of('right')[0]]] as const;
    const plane=el('div','b-plane',el('span','','扣完後的參考面'));
-   box.replaceChildren(el('div','b-embed',el('div','b-embed-files',...f.map(([what,name,s])=>{const n=this.field(s,name,c);n.querySelector('.b-slot-label')!.prepend(el('b',what==='扣掉'?'off':'keep',what),' ');return n})),el('div','b-embed-board',this.picture('dut','待測件電路板'),plane),
+   refill(box,el('div','b-embed',el('div','b-embed-files',...f.map(([what,name,s])=>{const n=this.field(s,name,c);n.querySelector('.b-slot-label')!.prepend(el('b',what==='扣掉'?'off':'keep',what),' ');return n})),el('div','b-embed-board',this.picture('dut','待測件電路板'),plane),
     el('p','b-note',this.split?'直通板是左右治具直接相接，軟體會把它對半分開。':wide?'治具檔：埠 1、2 朝外側的左邊，埠 3、4 朝右。':'治具檔的埠 1 都朝左。',' ',...(wide?[]:[act(this.split?'改用左右治具各一個檔':'只有直通板也可以',()=>{this.split=!this.split;this.render()},'b-link b-blue')]))));
    return;
   }
@@ -107,7 +107,7 @@ export class CalPage {
   }
   const dut=of('dut')[0];if(wide)add4('dut','待測件',[this.field(dut,'待測件',c)]);else add('dut','待測件',null,[this.field(dut,'待測件',c)],'dut');
   const more=this.family==='mtrl'?el('div','b-line-count',act('加一條線',()=>{this.lines=Math.min(8,this.lineTotal+1);this.render()},'b-link b-blue'),this.lineTotal>2?act('少一條線',()=>{this.lines=this.lineTotal-1;this.render()},'b-link'):''):null;
-  box.style.setProperty('--rows',String(rows.length));box.replaceChildren(...rows,...(more?[more]:[]));
+  box.style.setProperty('--rows',String(rows.length));refill(box,...rows,...(more?[more]:[]));
  }
  /** Short unless the chosen files say open. */
  private get reflect():'short'|'open'{if(this.reflectKind)return this.reflectKind;const f=this.files().find(v=>v.id===this.choices.reflect0);return f&&nameHints(f.name).kind==='open'?'open':'short'}
@@ -131,7 +131,7 @@ export class CalPage {
   const some=need.length-miss.length,title=ready?`${need.length} 個檔案都對上了`:length??(some?`還差 ${miss.length} 個檔案`:'選檔案'),sub=ready?this.family==='trl'||this.family==='mtrl'?'長度與檔名點一下就能改':'檔名點一下就能換':length?'單位是 mm':some?miss.slice(0,3).join('、').replaceAll('　',' ')+(miss.length>3?'…':''):'把量測檔拖進來，會自動對到旁邊的板子';
   const show=act(this.options?'看公式':'標準件與選項',()=>{this.options=!this.options;this.render()},'b-link b-blue');
   const old=this.side.scrollTop;
-  this.side.replaceChildren(this.picture('vna'+this.width,this.width+' 埠網路分析儀'),ports,tabs,el('div','b-cal-state',el('div','',el('h1','',title),el('p','b-note',sub)),run),this.options&&this.method!=='deembed'?this.drawOptions(c):methodSteps(this.method,this.width,this.unknownThru),
+  refill(this.side,this.picture('vna'+this.width,this.width+' 埠網路分析儀'),ports,tabs,el('div','b-cal-state',el('div','',el('h1','',title),el('p','b-note',sub)),run),this.options&&this.method!=='deembed'?this.drawOptions(c):methodSteps(this.method,this.width,this.unknownThru),
    el('div','b-cal-links',...(this.method==='deembed'?[]:[show]),act('線長設計',()=>this.go('design'),'b-link'),act('參數萃取',()=>this.go('extract'),'b-link')));
   this.side.querySelector('.b-board')!.classList.add('b-vna');this.side.scrollTop=old;
  }
@@ -219,7 +219,7 @@ export class CalPage {
   for(const r of rows){const n=net(r.id);if(!n||used.has(r.id))continue;used.add(r.id);const f=this.host.sources().find(s=>s.id===r.id),odd=value(n)!==usual;table.append(el('div','',el('b','',r.name),el('span','',f?shortName(f):''),el('span','',frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0)),el('span',odd?'odd':'',value(n))))}
   const odd=rows.find(r=>{const n=net(r.id);return n&&value(n)!==usual});
   const say=what==='z0'?`「${odd?.name??''}」的參考阻抗和其他檔案不同。先到「分析」的「參考阻抗」換成一樣的。`:common?(odd?`「${odd.name}」是 ${value(net(odd.id)!)}，其他檔案是 ${usual}。`:'點數一樣，但頻率不同。'):'這些檔案沒有任何相同的頻率點。軟體不會用猜的補點，請用同樣的頻率設定重新量測。';
-  this.fail.replaceChildren(el('div','',el('h1','',what==='z0'?'還不能校正：參考阻抗不一樣':'還不能校正：頻率點不一樣'),el('p','b-note',say),table,el('div','b-actions',...(what==='grid'&&common?[act(`只用共同的 ${common} 點`,()=>void this.start(true),'b-primary')]:[]),act('回去換檔案',()=>this.go('setup'),'b-link'))));
+  refill(this.fail,el('div','',el('h1','',what==='z0'?'還不能校正：參考阻抗不一樣':'還不能校正：頻率點不一樣'),el('p','b-note',say),table,el('div','b-actions',...(what==='grid'&&common?[act(`只用共同的 ${common} 點`,()=>void this.start(true),'b-primary')]:[]),act('回去換檔案',()=>this.go('setup'),'b-link'))));
   this.go('fail');
  }
 }

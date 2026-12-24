@@ -7,7 +7,7 @@ import {rfModeLabels,isTwoPortMetricMode,isAdvancedPhaseMode,type RfMode} from '
 import {fontOptions} from '../../../packages/model/fonts';
 import {openContextMenu} from './menu';
 import type {TracePatch} from '../../../packages/app/plot-commands';
-import {act,choice,el,entry,iconAct} from './dom';
+import {act,choice,el,entry,iconAct,refill} from './dom';
 import {flag,insetRows,linkRow,roundRows,row,setScale,tickRow} from './chart/axes';
 import {combineRows} from './chart/combine';
 import {MarkerPanel} from './chart/markers';
@@ -34,7 +34,7 @@ export class PropsPanel {
  /** Live cursor values; updates text only so an open field keeps its focus. */
  showValues(values:ReadonlyMap<string,string>){this.values=values;for(const n of Array.from(this.root.querySelectorAll<HTMLElement>('[data-value]')))n.textContent=values.get(n.dataset.value!)??''}
  render(){
-  const p=this.current(),host=this.host;if(!p){this.root.replaceChildren();return}
+  const p=this.current(),host=this.host;if(!p){refill(this.root);return}
   const active=document.activeElement instanceof HTMLElement&&this.root.contains(document.activeElement)?document.activeElement.getAttribute('aria-label'):null,scroll=this.root.querySelector('.b-props-body')?.scrollTop??0;
   if(!p.traces.some(t=>t.id===this.trace))this.trace=p.traces[0]?.id??'';
   const cfg=p.settings??defaults(),t=p.traces.find(t=>t.id===this.trace);
@@ -43,7 +43,7 @@ export class PropsPanel {
   const number=(text:string)=>{const v=Number(text.replace('−','-').trim());if(!text.trim()||!Number.isFinite(v)){host.report('請輸入數字');this.render();return undefined}return v};
   const tabs=TABS.map(([k,n])=>{const b=act(n,()=>{this.tab=k;this.render()},'b-tab');b.setAttribute('aria-pressed',String(this.tab===k));return b}),body=el('div','b-props-body',...(this.tab==='curves'?this.curves(p,t,trace,number):this.tab==='marks'?this.marks.render(p):this.tab==='file'?this.file(p):this.look(p,settings,number)));
   const {page}=this.out;
-  this.root.replaceChildren(el('div','b-props-head',...tabs,iconAct('close','收合樣式',this.close)),body,el('div','b-props-out',act(page.format==='pdf'?'輸出 PDF':'輸出',()=>void this.out.image(p),'b-primary'),el('span','b-note',`${page.format.toUpperCase()}　${page.widthMm} × ${page.heightMm} mm`)));
+  refill(this.root,el('div','b-props-head',...tabs,iconAct('close','收合樣式',this.close)),body,el('div','b-props-out',act(page.format==='pdf'?'輸出 PDF':'輸出',()=>void this.out.image(p),'b-primary'),el('span','b-note',`${page.format.toUpperCase()}　${page.widthMm} × ${page.heightMm} mm`)));
   body.scrollTop=scroll;if(active)this.focus(active);
  }
  private curves(p:Plot,t:Plot['traces'][number]|undefined,trace:(patch:TracePatch)=>void,number:(text:string)=>number|undefined):HTMLElement[]{

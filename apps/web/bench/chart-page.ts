@@ -5,7 +5,7 @@ import type {DisplaySize} from '../../../packages/model/plot-geometry';
 import {openContextMenu} from './menu';
 import {attachLegend} from '../legend-controls';
 import {attachView} from './chart/view';
-import {act,el,entry,iconAct,press} from './dom';
+import {act,el,entry,iconAct,press,refill} from './dom';
 import {FileList,newPlot,parameterGrid} from './files';
 import type {BenchHost} from './host';
 import {attachNotes,signs} from './notes';
@@ -73,8 +73,8 @@ export class ChartPage {
  export(){const p=this.current();if(p)return void this.out.image(p);if(this.host.plots().length)return void this.out.all();this.host.report('還沒有圖表可以輸出；請先匯入量測檔')}
  /** The open chart, or all of them side by side. */
  draw(){
-  const p=this.current();if(!p){this.plots.replaceChildren(this.overview());return}
-  const curves=this.host.curves(p),size=this.display,chart=el('div');chart.innerHTML=renderPlot(p,curves,true,size??false);this.plots.replaceChildren(el('div','plot-canvas',chart));
+  const p=this.current();if(!p){refill(this.plots,this.overview());return}
+  const curves=this.host.curves(p),size=this.display,chart=el('div');chart.innerHTML=renderPlot(p,curves,true,size??false);refill(this.plots,el('div','plot-canvas',chart));
   this.attach(chart,p,curves,size);attachLegend(chart,p,patch=>this.host.dispatch({type:'plot-edit',plotId:p.id,patch}),()=>!this.host.busy());attachView(this.host,chart,p,curves,size,()=>this.boxing);
  }
  private attach(chart:HTMLElement,p:Plot,curves:Curve[],size:DisplaySize|undefined){this.drawn=this.stageSize();chart.classList.add('b-canvas');this.stage.classList.toggle('b-paper-view',this.paper);const area=this.area;if(this.paper&&size&&area){const k=Math.min((area.width-72)/size.width,(area.height-72)/size.height);chart.classList.add('paper');chart.classList.toggle('clear',this.out.page.clear);chart.style.width=size.width*k+'px';chart.style.height=size.height*k+'px'}const at=attachReadout(this.host,chart,p,curves,size,this.events(p));if(at&&!this.boxing)attachNotes(this.host,chart,p,curves,size,at)}
@@ -101,7 +101,7 @@ export class ChartPage {
   for(const p of plots){const b=this.tab(p.title||'未命名',p.id===view,()=>host.openPlot(p.id));
    b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();openContextMenu([{label:'複製這張圖',run:()=>{const id=host.newId();host.dispatch({type:'duplicate',id:p.id,newId:id},id)}},{label:'往前移',run:()=>{host.dispatch({type:'move',id:p.id,direction:-1})}},{label:'往後移',run:()=>{host.dispatch({type:'move',id:p.id,direction:1})}},'-',{label:'刪除',run:()=>{host.dispatch({type:'remove',id:p.id})}}],e.clientX,e.clientY,'圖表分頁')};tabs.push(b)}
   const add=iconAct('plus','新增圖表',e=>{const r=(e.currentTarget as HTMLElement).getBoundingClientRect();openContextMenu([{label:'直角座標圖',run:()=>this.add('xy')},{label:'史密斯圖',run:()=>this.add('smith')},{label:'極座標圖',run:()=>this.add('polar')}],r.left,r.top-110,'新增圖表')});tabs.push(add);
-  this.tabs.replaceChildren(...tabs);
+  refill(this.tabs,...tabs);
   const h=host.history();this.bar.undo.disabled=!h.past;this.bar.redo.disabled=!h.future;
   const p=this.current();this.bar.box.hidden=p?.kind!=='xy'||!p.traces.length;this.bar.fit.hidden=!p?.traces.length;
   this.bar.box.setAttribute('aria-pressed',String(this.boxing));
