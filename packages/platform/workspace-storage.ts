@@ -55,7 +55,7 @@ export async function saveWorkspace(snapshot:WorkspaceSnapshot,expectedGeneratio
   try{previous={...(await decode(observed.current,CURRENT)).record,id:PREVIOUS};}
   catch{ /* Preserve the prior backup instead of rotating a damaged current. */ }
  }
- const archive=await packBinary([...snapshot.sources],snapshot.plots,snapshot.view,snapshot.plotView,snapshot.overviewColumns);
+ const archive=await packBinary([...snapshot.sources],snapshot.plots,snapshot.view,snapshot.plotView,snapshot.overviewColumns,snapshot.diagram);
  const next:StoredWorkspace={id:CURRENT,schema:1,generation:generation(),revision,archive};
  await decode(next,CURRENT);
  const db=await openStorage();

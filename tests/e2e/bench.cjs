@@ -146,7 +146,8 @@ const pass = n => console.log('PASS', n);
   }
   pass('search finds a tool; every analysis opens');
 
-  await go('方塊圖'); await p.locator('.drawing-palette').getByText('放大器', { exact: true }).click();
+  await go('方塊圖'); await p.locator('.bd-library [data-kind="amplifier"]').click(); await settle();
+  assert.equal(await p.locator('.bd-art [data-shape]').count(), 1);
   pass('a part from the library goes on the diagram');
 
   await p.setViewportSize({ width: 390, height: 844 });

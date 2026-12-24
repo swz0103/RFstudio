@@ -1,6 +1,6 @@
 import type {Source} from './source';
 import {validateTableEdits} from './table-edit';
-export const LIMITS = {sources:256, sourceBytes:64*1024*1024, totalBytes:128*1024*1024, metadataBytes:4*1024*1024, legacyBytes:64*1024*1024, parsedBytes:256*1024*1024} as const;
+export const LIMITS = {sources:256, sourceBytes:64*1024*1024, totalBytes:128*1024*1024, metadataBytes:24*1024*1024, legacyBytes:64*1024*1024, parsedBytes:256*1024*1024} as const;
 export function validateSourceInfo(s:unknown): asserts s is Pick<Source,'id'|'name'|'alias'|'edits'> {
  const v=s as Partial<Source>|null;
  if(!v||typeof v.id!=='string'||! /^[0-9a-f]{64}$/.test(v.id)||typeof v.name!=='string'||!v.name.trim()||v.name.length>1024)throw Error('原始檔識別錯誤');

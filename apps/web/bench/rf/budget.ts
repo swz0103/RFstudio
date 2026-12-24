@@ -2,13 +2,16 @@ import {cascade,type Budget,type Stage} from '../../../../packages/rf-tools/budg
 import {act,el,entry,iconAct} from '../dom';
 import {frac,steps,v} from '../cal/formulas';
 import {BLUE,fixed,number,ORANGE,plain,remembered,show,ToolFrame} from './frame';
-interface Row{name:string;gain:string;nf:string;oip3:string}
+export interface Row{name:string;gain:string;nf:string;oip3:string}
 interface Values{stages:Row[];bandwidth:string;temperature:string}
 const START:Row[]=[{name:'濾波器',gain:'-1.5',nf:'1.5',oip3:''},{name:'低雜訊放大器',gain:'20',nf:'1.2',oip3:'30'},{name:'鏡像濾波器',gain:'-2',nf:'2',oip3:''},{name:'混頻器',gain:'-7',nf:'7',oip3:'12'},{name:'中頻放大器',gain:'15',nf:'3',oip3:'32'}];
+const kept=remembered<Values>('budget',{stages:START,bandwidth:'20',temperature:'290'});
+/** Show another chain, such as the one drawn in a block diagram. */
+export function loadBudget(stages:Row[]){kept.value.stages=stages;kept.save()}
 const COL=132,LEFT=54,NS='http://www.w3.org/2000/svg';
 /** Gain, noise and linearity of a receiver chain, stage by stage. Every column is one part. */
 export class BudgetTool extends ToolFrame{
- private readonly store=remembered<Values>('budget',{stages:START,bandwidth:'20',temperature:'290'});private readonly chain=el('div','b-chain');
+ private readonly store=kept;private readonly chain=el('div','b-chain');
  constructor(host:ConstructorParameters<typeof ToolFrame>[0]){super(host);this.main.replaceChildren(this.chain)}
  protected render(){
   const s=this.store.value,save=()=>{this.store.save();this.render()},set=(k:'bandwidth'|'temperature')=>(t:string)=>{s[k]=t;this.store.save()};

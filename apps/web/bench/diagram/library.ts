@@ -1,0 +1,47 @@
+import {insertAssembly,captureAssembly,parseAssemblyLibrary,serializeAssemblyLibrary,type Assembly} from '../../../../packages/rf-visio/assembly';
+import {catalog,findSymbols,GROUPS,spec,type SymbolGroup,type SymbolKind} from '../../../../packages/rf-visio/symbols';
+import {drawingBox,exportSvg} from '../../../../packages/rf-visio/svg';
+import {openContextMenu} from '../../context-menu';
+import {act,el,entry,glyph,iconAct} from '../dom';
+import type {DiagramCanvas} from './canvas';
+import {partButton} from './parts';
+import {problem,type DiagramStore} from './store';
+/** Same place as the earlier editor used, so parts people saved there are still here. */
+const OWN='rfstudio.visio.assembly-library.v1',OPEN='rf-diagram-groups';
+/** Parts by subject, like the stencils of a drawing program: drag one out, or press it to continue the chain. */
+export class PartLibrary{
+ readonly root=el('div','bd-library');private readonly list=el('div','bd-groups');private query='';private open:Set<string>;private own:Assembly[]=[];
+ constructor(private readonly store:DiagramStore,private readonly canvas:DiagramCanvas,close:()=>void,private readonly report:(t:string)=>void){
+  let open:string[]=['放大','變頻','濾波'];try{const v=JSON.parse(localStorage.getItem(OPEN)??'null') as unknown;if(Array.isArray(v))open=v.map(String)}catch{/* preference only */}this.open=new Set(open);
+  try{const raw=localStorage.getItem(OWN);if(raw)this.own=parseAssemblyLibrary(raw).assemblies}catch{/* A damaged list must not stop the page. */}
+  const find=entry('搜尋元件','',()=>{});find.classList.add('b-find');find.placeholder='搜尋元件，例如 LNA';find.type='search';find.oninput=()=>{this.query=find.value.trim();this.render()};
+  this.root.append(el('div','b-panel-head',el('h2','','元件庫'),iconAct('close','收合元件庫',close)),find,this.list);this.render();
+ }
+ private part(kind:SymbolKind){
+  const b=partButton(kind,()=>this.canvas.add(kind));
+  b.onpointerdown=e=>{if(e.button||e.pointerType==='touch')return;const x=e.clientX,y=e.clientY,move=(m:PointerEvent)=>{if(Math.hypot(m.clientX-x,m.clientY-y)<5)return;off();b.addEventListener('click',c=>{c.stopImmediatePropagation();c.preventDefault()},{capture:true,once:true});this.canvas.bring(kind,m)},off=()=>{removeEventListener('pointermove',move);removeEventListener('pointerup',off)};addEventListener('pointermove',move);addEventListener('pointerup',off)};
+  b.ondragstart=e=>e.preventDefault();return b;
+ }
+ private toggle(g:string){if(this.open.has(g))this.open.delete(g);else this.open.add(g);try{localStorage.setItem(OPEN,JSON.stringify([...this.open]))}catch{/* preference only */}this.render()}
+ private section(name:string,items:()=>HTMLElement[],count:number){
+  const on=this.open.has(name),head=act('',()=>{this.toggle(name);this.list.querySelector<HTMLElement>(`[data-group="${name}"]`)?.focus()},'bd-group');head.dataset.group=name;head.setAttribute('aria-expanded',String(on));head.append(glyph('M9 6l6 6-6 6'),el('span','',name),el('small','',String(count)));
+  return el('section','',head,on&&el('div','bd-parts',...items()));
+ }
+ render(){
+  const top=this.list.scrollTop;
+  if(this.query){const found=findSymbols(this.query);this.list.replaceChildren(found.length?el('div','bd-parts',...found.map(k=>this.part(k))):el('p','b-note','找不到這個元件'));return}
+  const all=Object.keys(catalog) as SymbolKind[],of=(g:SymbolGroup)=>all.filter(k=>spec(k).group===g);
+  this.list.replaceChildren(...GROUPS.map(g=>this.section(g,()=>of(g).map(k=>this.part(k)),of(g).length)),...(this.own.length?[this.section('我的元件',()=>this.own.map(a=>this.mine(a)),this.own.length)]:[]));this.list.scrollTop=top;
+ }
+ private mine(a:Assembly){
+  const b=el('button','bd-part');b.type='button';b.title=a.name;b.setAttribute('aria-label',a.name);const face=el('span','bd-icon'),box=drawingBox(a.drawing,6);if(box)face.innerHTML=exportSvg(a.drawing,box);b.append(face,el('span','',a.name));
+  b.onclick=()=>{const m=this.canvas.middle;try{const r=insertAssembly(this.store.drawing,a,this.store.id,Math.round(m.x/10)*10,Math.round(m.y/10)*10);this.store.commit(r.drawing,r.ids)}catch(e){this.report(problem(e))}};
+  b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();openContextMenu([{label:'從我的元件移除',run:()=>{if(this.keep(this.own.filter(o=>o!==a)))this.render()}}],e.clientX,e.clientY,a.name)};return b;
+ }
+ private keep(next:Assembly[]):boolean{try{localStorage.setItem(OWN,serializeAssemblyLibrary(next));this.own=next;return true}catch{this.report('不能儲存我的元件：瀏覽器空間不足或數量超過 64 個');return false}}
+ /** Keep the chosen parts and the wires between them for later drawings. */
+ save(){
+  const s=this.store.shape,base=(s?.label.replace(/\s+/g,' ').trim()||'我的元件').slice(0,60);let name=base,n=2;while(this.own.some(a=>a.name===name))name=`${base} ${n++}`;
+  try{const a=captureAssembly(this.store.drawing,this.store.ids,name);if(this.keep([...this.own,a])){this.open.add('我的元件');this.render();this.report(`已加到「我的元件」：${name}`)}}catch(e){this.report(problem(e))}
+ }
+}

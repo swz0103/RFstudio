@@ -43,7 +43,7 @@ import {exportPlotBatch} from '../../packages/app/export-plot-batch';
 import {WorkspaceController} from '../../packages/app/workspace-controller';
 import {WorkspaceSaveState} from '../../packages/app/workspace-save-state';
 import {forgetProject,listRecent,RECENT_BYTES,rememberProject,type RecentProject} from '../../packages/platform/recent-projects';
-import {projectPicture} from './bench/recent';
+import {diagramPicture,hasDrawing,projectPicture} from './bench/recent';
 import {hasWorkspace,readWorkspace,readPreviousWorkspace,saveWorkspace,WorkspaceReadbackError} from '../../packages/platform/workspace-storage';
 import type {PlotCommand} from '../../packages/app/plot-commands';
 import {bandPowerAverage,phaseMatchCompliance,fitLinearPhaseDelay,filterBandCompliance,ensembleRepeatabilityBandwidth,ensembleRepeatability,ensembleCurveStats,curveLimitMask,peakRelativeBandwidth,curveResidualAnalysis,simultaneousThresholdIntervals,thresholdIntervals,intervalCurveStats,cumulativeIntegralTable,integrateCurve,alignedCurveTable,intersections,curveCsv,MathOp} from '../../packages/chart/operations';
@@ -203,12 +203,12 @@ async function load(name:string,bytes:ArrayBuffer){await loadBatch([{name,size:b
 
 $<HTMLInputElement>('file').onchange=e=>{const input=e.target as HTMLInputElement,files=Array.from(input.files??[]);input.value='';return workspaceTask(()=>loadBatch(files))};select.onchange=mode.onchange=$('xcol').onchange=$('projectionVersion').onchange=()=>updatePreview();$('current').onchange=()=>{if(transaction.busy)return;const s=workspace.sources.find(s=>s.id===$<HTMLSelectElement>('current').value);if(s){activate(s);refreshSourceManager()}};$('demo').onclick=()=>workspaceTask(()=>load('示範.s2p',new TextEncoder().encode('# RI GHz S R 75\n1 .1 0 .8 0 .02 0 .2 0\n2 .05 0 .6 0 .02 0 .3 0\n3 .2 0 .4 0 .01 0 .1 0').buffer));$('export').onclick=()=>{const el=$('chart').querySelector('svg');if(el)download(new Blob([el.outerHTML],{type:'image/svg+xml'}),'rf-chart.svg')};
 $('saved').onclick=()=>workspaceTask(async()=>{try{const sel=$<HTMLSelectElement>('savedList');sel.replaceChildren();for(const s of await listSources())option(sel,s.id,s.name);status.textContent='已讀取清單'}catch(e){status.textContent=String(e)}});$('restore').onclick=()=>workspaceTask(async()=>{try{const s=await readSource($<HTMLSelectElement>('savedList').value);if(!s)throw Error('來源不存在或完整性錯誤');await load(s.name,s.bytes)}catch(e){status.textContent=String(e)}});
-$('saveProject').onclick=()=>workspaceTask(async()=>{try{const snapshot=workspace.snapshot();for(const p of snapshot.plots)validateMarkers(p,resolvePlot(p,snapshot.sources));const archive=await packJsonProject([...snapshot.sources],snapshot.plots,snapshot.view,snapshot.plotView,snapshot.overviewColumns);download(archive,'RF_Studio.rfproject');status.textContent='已匯出 JSON 專案'}catch(e){status.textContent='專案匯出失敗：'+String(e)}});
-$('saveBinary').onclick=()=>workspaceTask(async()=>{const b=$<HTMLButtonElement>('saveBinary');if(b.disabled)return;b.disabled=true;try{const snapshot=workspace.snapshot();for(const p of snapshot.plots)validateMarkers(p,resolvePlot(p,snapshot.sources));const archive=await packBinary([...snapshot.sources],snapshot.plots,snapshot.view,snapshot.plotView,snapshot.overviewColumns);download(archive,'RF_Studio.rfproject');status.textContent='已匯出二進位專案'}catch(e){status.textContent='專案匯出失敗：'+String(e)}finally{b.disabled=false}});
+$('saveProject').onclick=()=>workspaceTask(async()=>{try{const snapshot=workspace.snapshot();for(const p of snapshot.plots)validateMarkers(p,resolvePlot(p,snapshot.sources));const archive=await packJsonProject([...snapshot.sources],snapshot.plots,snapshot.view,snapshot.plotView,snapshot.overviewColumns,snapshot.diagram);download(archive,'RF_Studio.rfproject');status.textContent='已匯出 JSON 專案'}catch(e){status.textContent='專案匯出失敗：'+String(e)}});
+$('saveBinary').onclick=()=>workspaceTask(async()=>{const b=$<HTMLButtonElement>('saveBinary');if(b.disabled)return;b.disabled=true;try{const snapshot=workspace.snapshot();for(const p of snapshot.plots)validateMarkers(p,resolvePlot(p,snapshot.sources));const archive=await packBinary([...snapshot.sources],snapshot.plots,snapshot.view,snapshot.plotView,snapshot.overviewColumns,snapshot.diagram);download(archive,'RF_Studio.rfproject');status.textContent='已匯出二進位專案'}catch(e){status.textContent='專案匯出失敗：'+String(e)}finally{b.disabled=false}});
 /** A restore is staged and verified before replacing the live project. */
 function publishLoadedProject(a:Awaited<ReturnType<typeof unpackProject>>){
  linkFile(undefined,undefined);fileRevision=undefined;recentId=uid();recentRevision=-1;
- workspace.reset(a.sources,a.plots,{view:a.view,plotView:a.plotView,overviewColumns:a.overviewColumns??1});
+ workspace.reset(a.sources,a.plots,{view:a.view,plotView:a.plotView,overviewColumns:a.overviewColumns??1},'diagram' in a?a.diagram:undefined);
  saveState.invalidate();syncSaveState();sourceManager.resetSelection();clearViewportTools();renderPreview();renderPlots();refresh();
 }
 async function saveCheckpoint(){
@@ -515,7 +515,7 @@ async function saveToFile(saveAs:boolean){
  }catch(e){status.textContent='無法選擇檔案：'+String(e);return}
  await workspaceTask(async()=>{const name=handle?.name??suggestedName();try{
   const snapshot=workspace.snapshot(),revision=workspace.revision;for(const p of snapshot.plots)validateMarkers(p,resolvePlot(p,snapshot.sources));
-  const blob=await packBinary([...snapshot.sources],snapshot.plots,snapshot.view,snapshot.plotView,snapshot.overviewColumns);
+  const blob=await packBinary([...snapshot.sources],snapshot.plots,snapshot.view,snapshot.plotView,snapshot.overviewColumns,snapshot.diagram);
   if(handle)await localFile.writeProject(handle,blob);else download(blob,name);
   // A download cannot be verified, so only a file written directly counts as saved.
   linkFile(handle,name);recentRevision=-1;if(handle)fileRevision=revision;saveFailed=false;
@@ -549,7 +549,7 @@ addEventListener('keydown',e=>{
  else if(k==='z'||k==='y'){
   // Text fields keep their own undo; the drawing editor and dialogs handle these keys themselves.
   const t=e.target as Element|null;
-  if(t?.closest('input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]),textarea,select,[contenteditable=true],#rfVisioPanel,dialog')||$('workspace').classList.contains('visio-mode'))return;
+  if(t?.closest('input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]),textarea,select,[contenteditable=true],#rfVisioPanel,.b-diagram,dialog')||$('workspace').classList.contains('visio-mode'))return;
   const button=$<HTMLButtonElement>(k==='y'||e.shiftKey?'redoPlot':'undoPlot');e.preventDefault();if(!button.disabled)button.click();
  }
 });
@@ -566,14 +566,14 @@ decorate({file:'import',demo:'demo',openFile:'open',saveFile:'save',saveFileAs:'
  new MutationObserver(mark).observe($('plots'),{childList:true,subtree:true});mark()}
 // ---- Projects used lately: noted by themselves shortly after a change, in this browser only. ----
 let recentId=uid(),recentRevision=0,recentTimer=0;
-const recentName=()=>(fileName??workspace.sources[0]?.name??workspace.plots[0]?.title??'').replace(/\.[^.]+$/,'')||'未命名';
+const recentName=()=>(fileName??workspace.sources[0]?.name??workspace.plots[0]?.title??(hasDrawing(workspace.diagram)?workspace.diagram.pages[0].name:'')).replace(/\.[^.]+$/,'')||'未命名';
 async function rememberNow(){
- clearTimeout(recentTimer);const revision=workspace.revision;if(revision===recentRevision||!workspace.sources.length&&!workspace.plots.length)return;
+ clearTimeout(recentTimer);const revision=workspace.revision;if(revision===recentRevision||!workspace.sources.length&&!workspace.plots.length&&!hasDrawing(workspace.diagram))return;
  // Large projects are left to the explicit save: packing them on every pause would be felt.
  if(workspace.sources.reduce((n,s)=>n+sourceByteLength(s),0)>RECENT_BYTES)return;
  try{
-  const id=recentId,name=recentName(),snapshot=workspace.snapshot(),plot=snapshot.plots.find(p=>p.id===snapshot.plotView&&p.traces.length)??snapshot.plots.find(p=>p.traces.length),picture=projectPicture(plot,plot?resolvePlot(plot,snapshot.sources):[]);
-  await rememberProject({id,name,at:Date.now(),picture,archive:await packBinary([...snapshot.sources],snapshot.plots,snapshot.view,snapshot.plotView,snapshot.overviewColumns)});
+  const id=recentId,name=recentName(),snapshot=workspace.snapshot(),plot=snapshot.plots.find(p=>p.id===snapshot.plotView&&p.traces.length)??snapshot.plots.find(p=>p.traces.length),picture=plot?projectPicture(plot,resolvePlot(plot,snapshot.sources)):diagramPicture(snapshot.diagram);
+  await rememberProject({id,name,at:Date.now(),picture,archive:await packBinary([...snapshot.sources],snapshot.plots,snapshot.view,snapshot.plotView,snapshot.overviewColumns,snapshot.diagram)});
   if(id===recentId)recentRevision=revision;bench?.remembered();
  }catch{/* A convenience list; the saved state shown to the user does not depend on it. */}
 }
@@ -605,6 +605,7 @@ if(document.documentElement.dataset.shell==='bench'){
   async addFile(name,text){
    const bytes=new TextEncoder().encode(text).buffer as ArrayBuffer,id=await sha256(bytes);await workspaceTask(()=>load(name,bytes));return workspace.sources.some(s=>s.id===id)?id:undefined;
   },
+  diagram:()=>workspace.diagram,setDiagram(book){if(transaction.busy)return false;if(workspace.setDiagram(book))syncSaveState();return true},
   report:message=>{status.textContent=message},newId:uid,
  });
  plotActions.attach=bench.attach;

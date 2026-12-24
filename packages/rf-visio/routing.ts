@@ -2,13 +2,13 @@ import {wireConflicts,locateWireConflicts} from "./arrange";
 import {type Drawing,type Connector,portPosition,shapeBounds,setWireBends,validateBends,wirePoints,wireCornerEnvelopes} from "./drawing";
 type Point={x:number;y:number};
 type Rect={left:number;right:number;top:number;bottom:number};
-function clear(a:Point,b:Point,rects:Rect[]):boolean{
+export function segmentClear(a:Point,b:Point,rects:Rect[]):boolean{
  if(a.x!==b.x&&a.y!==b.y)return false;
  return !rects.some(r=>a.x===b.x?
   a.x>r.left&&a.x<r.right&&Math.max(a.y,b.y)>r.top&&Math.min(a.y,b.y)<r.bottom:
   a.y>r.top&&a.y<r.bottom&&Math.max(a.x,b.x)>r.left&&Math.min(a.x,b.x)<r.right);
 }
-function simplify(points:Point[]):Point[]{
+export function simplifyRoute(points:Point[]):Point[]{
  const out:Point[]=[];
  for(const p of points){
   const q=out[out.length-1],prev=out[out.length-2];
@@ -21,7 +21,7 @@ function simplify(points:Point[]):Point[]{
 /** Bounded visibility grid fallback. Direction is part of the state so
  * the shortest path includes a bend penalty. Adjacent grid edges suffice
  * because all obstacles are axis-aligned expanded rectangles. */
-function gridRoute(a:Point,b:Point,rects:Rect[],xs:Set<number>,ys:Set<number>,penalty:number):Point[]{
+export function gridRoute(a:Point,b:Point,rects:Rect[],xs:Set<number>,ys:Set<number>,penalty:number):Point[]{
  if(rects.length>128)throw Error("Complex route exceeds 128-obstacle search budget; add manual waypoints");
  const x=[...xs].sort((a,b)=>a-b),y=[...ys].sort((a,b)=>a-b),nx=x.length,ny=y.length;
  if(nx*ny>70000)throw Error("Complex route exceeds visibility-grid budget; add manual waypoints");
@@ -51,7 +51,7 @@ function gridRoute(a:Point,b:Point,rects:Rect[],xs:Set<number>,ys:Set<number>,pe
   if(row>0)adjacent.push([n-nx,2]);if(row+1<ny)adjacent.push([n+nx,2]);
   for(const [next,nd] of adjacent){
    const q=point(next),edge=2*Math.min(n,next)+(nd===1?0:1);
-   if(!edgeCache[edge])edgeCache[edge]=clear(p,q,rects)?1:2;
+   if(!edgeCache[edge])edgeCache[edge]=segmentClear(p,q,rects)?1:2;
    if(edgeCache[edge]===2)continue;
    const state=next*3+nd,cost=cur.cost+Math.abs(p.x-q.x)+Math.abs(p.y-q.y)+(dir&&dir!==nd?penalty:0);
    if(cost<dist[state]){dist[state]=cost;prev[state]=cur.state;push({state,cost,score:cost+heuristic(q)});}
@@ -59,8 +59,8 @@ function gridRoute(a:Point,b:Point,rects:Rect[],xs:Set<number>,ys:Set<number>,pe
  }
  if(end<0)throw Error("No clear orthogonal route; add manual waypoints");
  const path:Point[]=[];for(let s=end;s>=0;s=prev[s])path.push(point(Math.floor(s/3)));
- const result=simplify(path.reverse());
- if(result.length>66||result.some((p,i)=>i>0&&!clear(result[i-1],p,rects)))throw Error("Route exceeds waypoint limit");
+ const result=simplifyRoute(path.reverse());
+ if(result.length>66||result.some((p,i)=>i>0&&!segmentClear(result[i-1],p,rects)))throw Error("Route exceeds waypoint limit");
  return result;
 }
 
@@ -121,8 +121,8 @@ export function obstacleAvoidingBends(d:Drawing,w:Connector,clearance=12,avoidWi
  for(const r of rects){xs.add(r.left);xs.add(r.right);ys.add(r.top);ys.add(r.bottom);}
  let best:Point[]|undefined,cost=Infinity;
  function consider(raw:Point[]){
-  const p=simplify(raw);
-  if(p.length<2||p.some((q,i)=>i>0&&!clear(p[i-1],q,rects)))return;
+  const p=simplifyRoute(raw);
+  if(p.length<2||p.some((q,i)=>i>0&&!segmentClear(p[i-1],q,rects)))return;
   const length=p.slice(1).reduce((sum,q,i)=>sum+Math.abs(q.x-p[i].x)+Math.abs(q.y-p[i].y),0);
   const score=length+Math.max(1,clearance)*(p.length-2);
   if(score<cost){best=p;cost=score;}
@@ -242,7 +242,7 @@ export function routeSelectedWires(d:Drawing,ids:readonly string[],scope:'intern
 function routeMetrics(d:Drawing,id:string){
  const points=wirePoints(d,d.connectors.find(w=>w.id===id)!);
  const length=points.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p.x-points[i].x,p.y-points[i].y),0);
- return {length,bends:simplify(points).length>2?simplify(points).length-2:0};
+ return {length,bends:simplifyRoute(points).length>2?simplifyRoute(points).length-2:0};
 }
 export function previewLocalRoute(d:Drawing,first:string,second:string,clearance:number,maxGrowth=Infinity,excluded:ReadonlySet<string>=new Set()){
  if(maxGrowth<0||Number.isNaN(maxGrowth))throw Error('最大增長比例須為非負數');
