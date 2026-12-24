@@ -2,16 +2,20 @@ import {exportSize,setPngDpi} from '../../../packages/chart/export';
 import {renderPlot,Plot,Curve} from '../../../packages/chart/multi';
 import type {DisplaySize} from '../../../packages/model/plot-geometry';
 let latestDownloadUrl:string|undefined;
+// Chrome silently drops the eleventh download within a second, so a later one waits its turn. Holds when each was sent.
+const sent:number[]=[];
 /** Automatic download plus explicit user-activated fallback when a browser
  * blocks repeated programmatic downloads. */
 export function download(data:Blob,name:string){
+ const now=performance.now(),at=Math.max(now,sent.at(-1)??0,sent.length<10?0:sent[0]+1100),wait=at-now;sent.push(at);if(sent.length>10)sent.shift();
  const url=URL.createObjectURL(data),old=latestDownloadUrl;latestDownloadUrl=url;
  const panel=document.getElementById('downloadFallback'),link=document.getElementById('downloadFallbackLink') as HTMLAnchorElement|null,close=document.getElementById('downloadFallbackClose');
  if(panel&&link&&close){panel.hidden=false;link.href=url;link.download=name;link.textContent=name;
   close.onclick=()=>{panel.hidden=true;link.removeAttribute('href');if(latestDownloadUrl){URL.revokeObjectURL(latestDownloadUrl);latestDownloadUrl=undefined;}};
- }else setTimeout(()=>{if(latestDownloadUrl===url)latestDownloadUrl=undefined;URL.revokeObjectURL(url);},10000);
- if(old)setTimeout(()=>URL.revokeObjectURL(old),10000);
- const a=document.createElement('a');a.href=url;a.download=name;a.style.display='none';document.body.append(a);try{a.click();}finally{setTimeout(()=>a.remove(),0);}
+ }else setTimeout(()=>{if(latestDownloadUrl===url)latestDownloadUrl=undefined;URL.revokeObjectURL(url);},wait+10000);
+ if(old)setTimeout(()=>URL.revokeObjectURL(old),wait+10000);
+ const send=()=>{const a=document.createElement('a');a.href=url;a.download=name;a.style.display='none';document.body.append(a);try{a.click();}finally{setTimeout(()=>a.remove(),0);}};
+ if(wait>0)setTimeout(send,wait);else send();
 }
 /** `size` redraws the chart for that box instead of the published 900-wide shape; `widthMm` sets the
  * physical width. An embedded font travels with the file, so it looks the same on another computer. */

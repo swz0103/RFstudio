@@ -37,6 +37,12 @@ const filter = (name, centre) => { const out = ['# GHz S DB R 50']; for (let i =
   await tab('標記'); await field('標記的曲線').selectOption({ label: 'S21 low' }); await button('標最高點').click(); near(Number(await field('M1 的位置').inputValue()), 4, .021); await set('目標值', '-4.0103'); const marks = props.locator('.b-mark'); assert.equal(await marks.count(), 3); near(Number(await field('M2 的位置').inputValue()), 3.2, .021); near(Number(await field('M3 的位置').inputValue()), 4.8, .021);
   await field('比較對象').selectOption('2'); assert.match(await marks.nth(2).innerText(), /差 \+1\.6 GHz/); await set('M3 的位置', '6'); near(Number(await field('M3 的位置').inputValue()), 6, 1e-9); await shot('chart-marks');
   const list = await save(() => button('CSV 數據', props).click()); assert.match(list.text, /"M1","S21 low",4,/); assert.equal(await stage.locator('text').filter({ hasText: /^M[123]$/ }).count(), 3);
+  { // Chrome drops the eleventh download within a second without a word; every file still has to arrive.
+    const got = [], take = d => got.push(d.suggestedFilename()); p.on('download', take);
+    await button('CSV 數據', props).evaluate(b => { for (let i = 0; i < 24; i++) b.click(); });
+    for (let i = 0; i < 60 && got.length < 24; i++) await p.waitForTimeout(100);
+    p.off('download', take); assert.equal(got.length, 24);
+  }
   await button('移除 M1').click(); assert.equal(await marks.count(), 2); await button('全部移除').click(); assert.equal(await marks.count(), 0);
   pass('markers find extremes and levels, compare, move and export');
 
