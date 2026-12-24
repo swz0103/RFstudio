@@ -1,7 +1,7 @@
 import {insertAssembly,captureAssembly,parseAssemblyLibrary,serializeAssemblyLibrary,type Assembly} from '../../../../packages/rf-visio/assembly';
 import {catalog,findSymbols,GROUPS,spec,type SymbolGroup,type SymbolKind} from '../../../../packages/rf-visio/symbols';
 import {drawingBox,exportSvg} from '../../../../packages/rf-visio/svg';
-import {openContextMenu} from '../../context-menu';
+import {openContextMenu} from '../menu';
 import {act,el,entry,glyph,iconAct} from '../dom';
 import type {DiagramCanvas} from './canvas';
 import {partButton} from './parts';

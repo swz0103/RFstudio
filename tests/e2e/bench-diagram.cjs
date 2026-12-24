@@ -104,7 +104,7 @@ const pass = n => console.log('PASS', n);
   // Pictures and links to charts.
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==', 'base64');
   const chooser = p.waitForEvent('filechooser'); await button('插入圖片').click(); await (await chooser).setFiles({ name: 'board.png', mimeType: 'image/png', buffer: png }); await p.locator('.bd-art image').waitFor(); await p.keyboard.press('Delete'); await settle();
-  await p.locator('#file').setInputFiles(s2p); await p.waitForFunction(() => document.querySelectorAll('#sourceList .source-item').length > 0); assert.equal(await p.locator('.b-nav [aria-current]').textContent(), '方塊圖', 'importing leaves the drawing open');
+  await p.locator('#file').setInputFiles(s2p); await p.waitForFunction(() => /已解析/.test(document.getElementById('status').textContent)); assert.equal(await p.locator('.b-nav [aria-current]').textContent(), '方塊圖', 'importing leaves the drawing open');
   await go('圖表'); if (!await p.locator('#plots .b-canvas').count()) await p.keyboard.press('Control+k').then(async () => { await p.keyboard.type('新增直角座標圖'); await p.keyboard.press('Enter'); }); await p.waitForTimeout(200); await go('方塊圖');
   await choose('帶通濾波器'); const link = field('量測圖'), id = await link.locator('option').nth(1).getAttribute('value'); await link.selectOption(id); await settle(); await button('打開', p.locator('.b-diagram .b-props')).click(); await settle(); assert.equal(await p.locator('.b-nav [aria-current]').textContent(), '圖表'); await go('方塊圖');
   pass('pictures go on the page; a part opens its measured chart');

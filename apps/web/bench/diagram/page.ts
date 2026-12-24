@@ -2,7 +2,7 @@ import {booleanVectors,copySelection,groupShapes,joinOpenVectors,mirrorSelection
 import {parseDrawing} from '../../../../packages/rf-visio/editor';
 import {newShape} from '../../../../packages/rf-visio/join';
 import {addShape} from '../../../../packages/rf-visio/drawing';
-import {closeContextMenu,openContextMenu,type MenuItem} from '../../context-menu';
+import {closeContextMenu,openContextMenu,type MenuItem} from '../menu';
 import {act,el,entry,iconAct} from '../dom';
 import type {BenchHost} from '../host';
 import {closePopover} from '../popover';

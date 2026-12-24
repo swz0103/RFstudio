@@ -23,7 +23,7 @@ export class DeskPage {
  /** Read the list again; called when the desk is shown and when a project was stored. */
  async refresh(){try{this.recent=await this.host.recent.list();this.update()}catch{/* the list is a convenience */}}
  update(){
-  const empty=!this.host.sources().length&&!this.host.plots().length,links=el('div','b-desk-start',act('匯入量測檔',()=>press('file'),'b-primary'),act('開啟專案',()=>press('openFile')),...(this.stored&&!this.recent.length?[act('繼續上次的工作',()=>press('restoreWorkspace'))]:[]),...(this.recent.length?[]:[act('示範資料',()=>press('demo'))]));
+  const empty=!this.host.sources().length&&!this.host.plots().length,links=el('div','b-desk-start',act('匯入量測檔',()=>press('file'),'b-primary'),act('開啟專案',()=>void this.host.project.open()),...(this.stored&&!this.recent.length?[act('繼續上次的工作',()=>void this.host.project.restore())]:[]),...(this.recent.length?[]:[act('示範資料',()=>void this.host.project.demo())]));
   if(!this.recent.length){this.low.className='b-desk-low bare';this.low.replaceChildren(...(empty?[links]:[]));return}
   this.low.className='b-desk-low';this.low.replaceChildren(el('div','b-desk-head',el('h2','','最近的專案'),links),el('div','b-recents',...this.recent.map(r=>this.card(r))));
  }

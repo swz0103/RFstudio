@@ -52,10 +52,11 @@ test('a round chart leaves room for its legend and keeps its grid',()=>{
 test('remembered paper settings are checked before use',()=>{
  assert.deepEqual(restorePage({widthMm:-1,pt:'8',dpi:7,format:'svg'}),{...defaultPage(),format:'svg'});assert.deepEqual(restorePage(null),defaultPage());assert.equal(english('頻率 (GHz)'),'Frequency (GHz)');
 });
-test('the product file is the same program in the workbench interface',()=>{
+test('the product file holds the new interface only and loads nothing from the network',()=>{
  const dir=path.join(__dirname,'../../release'),product=fs.readFileSync(path.join(dir,'RF_Studio.html'),'utf8'),classic=fs.readFileSync(path.join(dir,'RF_Studio_R2_M1_preview.html'),'utf8');
- const script=h=>h.slice(h.indexOf('<script'));assert.equal(script(product),script(classic));
- assert.match(product,/<html data-shell="bench"/);assert.ok(!classic.includes('data-shell="bench"'));
+ for(const old of ['source-manager.js','plot-workspace-renderer.js','ribbon.js','studio-home.js','workspace-shell.js','plot-inspector.js'])assert.ok(!product.includes('"apps/web/'+old+'":')&&classic.includes('"apps/web/'+old+'":'),old);
+ for(const id of ['dataTools','sourceManager','plotWorkspace'])assert.ok(!product.includes('id="'+id+'"'),id);assert.equal(product.match(/id="rfAnalysisPanel"/g).length,1);assert.ok(!/__[A-Z_]+__/.test(product.slice(0,product.indexOf('<script'))));
+ assert.match(product,/<html [^>]*data-shell="bench"/);assert.ok(!classic.includes('data-shell="bench"'));
  assert.ok(!/(src|href)="https?:/.test(product.slice(0,product.indexOf('<script'))),'nothing is loaded from the network');
 });
 
