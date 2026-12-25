@@ -20,7 +20,7 @@ import skrf as rf
 from skrf.calibration import TUGMultilineTRL, SOLT
 
 ROOT=Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(ROOT/"tools"))
+sys.path.insert(0,str(ROOT/"tests/reference/engine"))
 from calibration_engine import solve, write_verified_touchstone, complex_json
 
 REV="0141813e80e4376f3129e9cd9efb169f536cc944"
@@ -171,7 +171,6 @@ def run(folder):
     result["twelve_term_consistency"]=dict(quality=quality,stress_limit=gate_limit,stress_accepted=int(expected_mask.sum()),coefficients_unchanged=True)
     # The packaged automatic comparison consumes the exact same measured
     # operands; the derived known standards are not independent physical truth.
-    from stage_native_package import stage
     from run_rf_job import validate_sources
     def pin(path):
         p=Path(path);return dict(path=p.name,sha256=hashlib.sha256(p.read_bytes()).hexdigest())
@@ -184,7 +183,7 @@ def run(folder):
     cfg_auto["maximum_model_delta"]=.01 # Explicit regression-only model sensitivity limit.
     job=dict(automatic_solt=True,solt=dict(cfg_auto,allow_hybrid=True,reflection_minimax=True))
     assert validate_sources(job,folder)=="automatic_solt_job.py"
-    package=stage(folder/"automatic-solt-package")
+    package=ROOT/"tests/reference/engine"
     manifest=folder/"automatic-solt.json";manifest.write_text(json.dumps(job))
     dest=folder/"automatic-solt-result"
     process=subprocess.run([sys.executable,str(package/"run_rf_job.py"),str(manifest),str(dest)],cwd=folder,capture_output=True,text=True)
@@ -485,12 +484,12 @@ def run(folder):
     manifest=folder/"solr-job.json";manifest.write_text(json.dumps(job),encoding="utf-8")
     dest=folder/"solr-job-output"
     # Run through the common job launcher from a different CWD.
-    proc=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
+    proc=subprocess.run([sys.executable,str(ROOT/"tests/reference/engine/run_rf_job.py"),str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
     assert proc.returncode==0,(proc.stdout,proc.stderr)
     # Existing destination and invalid descriptors must fail before
     # solver execution; never modify the original published report.
     original_report=(dest/"calibration.json").read_bytes()
-    duplicate=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
+    duplicate=subprocess.run([sys.executable,str(ROOT/"tests/reference/engine/run_rf_job.py"),str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
     assert duplicate.returncode!=0 and "Output directory already exists" in duplicate.stderr
     assert (dest/"calibration.json").read_bytes()==original_report
     for label,descriptor in (
@@ -498,7 +497,7 @@ def run(folder):
         ("hash",dict(job["dut"],sha256="0"*64))):
         bad=folder/("solr-launcher-"+label+".json")
         bad.write_text(json.dumps(dict(job,dut=descriptor)),encoding="utf-8")
-        refused=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(bad)],cwd=ROOT,text=True,capture_output=True)
+        refused=subprocess.run([sys.executable,str(ROOT/"tests/reference/engine/run_rf_job.py"),str(bad)],cwd=ROOT,text=True,capture_output=True)
         assert refused.returncode!=0 and not bad.with_name(bad.stem+"-output").exists()
         assert ("basename" if label=="absolute" else "SHA-256 mismatch") in refused.stderr
     result["local_job_launcher"]=dict(method="solr",overwrite_refused=True,absolute_path_refused=True,wrong_hash_refused=True)
@@ -508,7 +507,7 @@ def run(folder):
     bundle=folder/"pcb-portable.rfjob"
     bundle.write_bytes(b"RFSJOB01"+struct.pack("<I",len(meta))+hashlib.sha256(meta).hexdigest().encode()+meta+b"".join(p.read_bytes() for p in inputs))
     bundle_dest=folder/"pcb-portable-output"
-    proc_bundle=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(bundle),str(bundle_dest)],cwd=ROOT,text=True,capture_output=True)
+    proc_bundle=subprocess.run([sys.executable,str(ROOT/"tests/reference/engine/run_rf_job.py"),str(bundle),str(bundle_dest)],cwd=ROOT,text=True,capture_output=True)
     assert proc_bundle.returncode==0,(proc_bundle.stdout,proc_bundle.stderr)
     assert (bundle_dest/"calibration.json").read_bytes()==(dest/"calibration.json").read_bytes()
     np.testing.assert_array_equal(rf.Network(str(bundle_dest/"corrected.s2p")).s,rf.Network(str(dest/"corrected.s2p")).s)
@@ -518,7 +517,7 @@ def run(folder):
         assert (extracted/p.name).read_bytes()==p.read_bytes()
     bad_bundle=folder/"pcb-corrupt.rfjob"
     damaged=bytearray(bundle.read_bytes());damaged[-1]^=1;bad_bundle.write_bytes(damaged)
-    bad_run=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(bad_bundle)],cwd=ROOT,text=True,capture_output=True)
+    bad_run=subprocess.run([sys.executable,str(ROOT/"tests/reference/engine/run_rf_job.py"),str(bad_bundle)],cwd=ROOT,text=True,capture_output=True)
     assert bad_run.returncode!=0 and "Bundle source hash mismatch" in bad_run.stderr
     assert not (folder/"pcb-corrupt-sources").exists()
     result["portable_job_bundle"]=dict(source_count=len(inputs),bundle_bytes=bundle.stat().st_size,

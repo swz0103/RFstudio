@@ -14,7 +14,8 @@ const {packBinary,unpackProject}=require('../../build/packages/project/binary');
 const valid=p=>Number.isFinite(p.x)&&Number.isFinite(p.y),id=x=>x;
 const p=Array.from({length:31},(_,i)=>({x:i-10,y:i%4===0?NaN:i}));
 test('explicit symbols match actual V0.49 samplePoints for valid samples and many counts',()=>{
- const html=fs.readFileSync('baseline/RF_Studio_DataPlot_v49.html','utf8');const fn=html.match(/function samplePoints\(pts,count\)\{[^\n]+/)[0];const legacy=require('node:vm').runInNewContext('('+fn+')');
+ // The rule of version 0.49, kept word for word so that projects from then draw the same points.
+ const legacy=function samplePoints(pts,count){let n=pts.length,k=Math.min(n,Math.max(1,Math.floor(Number(count)||1)));if(k>=n)return pts;if(k===1)return [pts[Math.floor((n-1)/2)]];return Array.from({length:k},(_,i)=>pts[Math.round(i*(n-1)/(k-1))]);};
  for(const accept of [valid,q=>valid(q)&&q.x>0,()=>false])for(const count of [1,2,3,7,30,10000])a.equal(JSON.stringify([...selectedSymbols(p,count,accept)]),JSON.stringify(legacy(p.filter(accept),count)));
 });
 test('explicit scatter cap, missing/log-ineligible samples and complete line unaffected',()=>{

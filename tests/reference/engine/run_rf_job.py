@@ -1,6 +1,6 @@
 """Run a Web-exported RF Studio job locally using one explicit entry point.
 
-Usage: python tools/run_rf_job.py path/to/job.json [output_directory]
+Usage: python tests/reference/engine/run_rf_job.py path/to/job.json [output_directory]
 No network service, shell invocation, dependency installation or file overwrite.
 Only browser-style hashed original SnP basenames beside the job are allowed.
 The selected existing CLI remains responsible for all numerical acceptance gates.

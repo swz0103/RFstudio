@@ -33,22 +33,6 @@ export function correctTwelveTerm(m:ComplexMatrix,e:TwelveTerms):{value:Complex[
  if(!Number.isFinite(residual)||residual>1e-10)throw Error('十二項重新嵌入殘差超限');
  return {value,relativeResidual:residual};
 }
-/** Flush ideal thru ONLY: S11=S22=0, S21=S12=1 at the reference plane.
- * Reflective standards must already have been solved for both ports.
- * Non-ideal thru requires a different solver; no default isolation. */
-export function solveIdealThru(forward:OnePortTerms,reverse:OnePortTerms,measured:ComplexMatrix,isolation:{forward:Complex;reverse:Complex}):TwelveTerms{
- matrix(measured);assertComplex(isolation.forward);assertComplex(isolation.reverse);
- function solve(e:OnePortTerms,reflection:Complex,transmission:Complex,x:Complex):DirectionTerms{
-  const loadMatch=correctOnePort(reflection,e);
-  const transmissionTracking=mul(sub(transmission,x),sub(one,mul(e.sourceMatch,loadMatch)));
-  const out={...e,loadMatch,transmissionTracking,isolation:x};terms(out);return out;
- }
- const result={forward:solve(forward,measured[0][0],measured[1][0],isolation.forward),reverse:solve(reverse,measured[1][1],measured[0][1],isolation.reverse)};
- const back=embedTwelveTerm([[{re:0,im:0},one],[one,{re:0,im:0}]],result);
- for(let i=0;i<2;i++)for(let j=0;j<2;j++)if(magnitude(sub(back[i][j],measured[i][j]))>1e-10*Math.max(1,magnitude(measured[i][j])))throw Error('Thru 殘差超限');
- return result;
-}
-
 /** Fully known non-ideal thru at the same reference plane. Both directions
  * must transmit measurably; asymmetric reflections/transmission are allowed.
  * First undo the one-port errors to find the loaded input reflection rho;

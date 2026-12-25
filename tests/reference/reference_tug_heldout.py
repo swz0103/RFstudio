@@ -78,7 +78,7 @@ with tempfile.TemporaryDirectory() as tmp:
  # short-line length absorbed into virtual midpoint reference as above.
  # Exact RI serialization, no fabricated DUT or standards.
  import sys
- sys.path.insert(0,str(ROOT/'tools'))
+ sys.path.insert(0,str(ROOT/'tests/reference/engine'))
  from calibration_engine import solve as mature_solve
  from native_coefficient_reference import compare_coefficients
  direct_paths=[]
@@ -162,7 +162,7 @@ with tempfile.TemporaryDirectory() as tmp:
     def execute_band_job(name,settings):
      manifest=Path(tmp)/(name+'.json');manifest.write_text(json.dumps(settings),encoding='utf-8')
      dest=Path(tmp)/(name+'-out')
-     process=subprocess.run([sys.executable,str(ROOT/'tools/calibration_engine.py'),str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
+     process=subprocess.run([sys.executable,str(ROOT/'tests/reference/engine/calibration_engine.py'),str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
      payload=json.loads((dest/'calibration.json').read_text(encoding='utf-8'))
      return process,dest,payload
     gated_cfg=dict(cfg,minimum_line_phase_margin_deg=20.)
@@ -295,7 +295,7 @@ with tempfile.TemporaryDirectory() as tmp:
  # Explicit native TRL conditioning gate.
  manifest=Path(tmp)/'trl-phase-gate.json';manifest.write_text(json.dumps(dict(trl_job,minimum_line_phase_margin_deg=20)),encoding='utf-8')
  dest=Path(tmp)/'trl-phase-gate-out'
- call=subprocess.run([sys.executable,str(ROOT/'tools/calibration_engine.py'),str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
+ call=subprocess.run([sys.executable,str(ROOT/'tests/reference/engine/calibration_engine.py'),str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
  report=json.loads((dest/'calibration.json').read_text(encoding='utf-8'))
  expected_valid=np.asarray(trl_report['valid'])&np.asarray(trl_report['line_condition']['recommended_20deg_margin'])
  np.testing.assert_array_equal(report['valid'],expected_valid)

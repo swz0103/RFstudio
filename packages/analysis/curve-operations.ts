@@ -75,7 +75,6 @@ export function phaseCurveMath(a:readonly Point[],b:readonly Point[],op:MathOp):
   }
   return out;
 }
-export function delta(a:Point,b:Point):Point{if(![a.x,a.y,b.x,b.y].every(Number.isFinite))throw Error('標記座標無效');return {x:b.x-a.x,y:b.y-a.y};}
 
 
 /** Integrate piecewise linear finite segments over a requested closed interval.
@@ -106,22 +105,6 @@ export function peakRelativeBandwidth(points:readonly Point[],lo:number,hi:numbe
  const runs:{start:number;end:number}[]=[];let peak:Point|undefined,covered=0;for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],x=Math.max(lo,a.x),y=Math.min(hi,b.x);if(y<=x||!Number.isFinite(a.y)||!Number.isFinite(b.y))continue;const l=linear(a.y,b.y,fraction(x,a.x,b.x)),h=linear(a.y,b.y,fraction(y,a.x,b.x));if(!peak||l>peak.y)peak={x,y:l};if(h>peak.y)peak={x:y,y:h};const last=runs[runs.length-1];if(last&&last.end===x)last.end=y;else runs.push({start:x,end:y});covered+=y-x;}
  if(!peak||!covered)throw Error('No finite bandwidth intervals');const level=peak.y-dropDb;if(!Number.isFinite(level)||level===peak.y)throw Error('Unrepresentable relative threshold');const threshold=thresholdIntervals(points,lo,hi,level,'above');let run=0;const bands=threshold.intervals.map(b=>{while(run+1<runs.length&&runs[run].end<=b.start)run++;const valid=runs[run],leftBounded=b.start>valid.start,rightBounded=b.end<valid.end,center=trapezoidMean(b.start,b.end),complete=leftBounded&&rightBounded;return {...b,center,leftBounded,rightBounded,complete,containsPeak:b.start<=peak!.x&&peak!.x<=b.end,q:complete&&b.start>0?center/b.width:null};});return {peak,level,dropDb,bands,totalWidth:threshold.matched,coverage:Math.min(1,covered/(hi-lo)),completeCoverage:runs.length===1&&runs[0].start===lo&&runs[0].end===hi};
 }
-
-/** Piecewise-linear upper/lower masks on unequal increasing grids. A result
- * can pass only when the entire requested interval is observed and in bounds.
- * A gap in any of the three curves is not counted as a passing interval. */
-export type MaskState='pass'|'below'|'above'|'unobserved';
-
-export type EnsembleGrid='exact'|'linear';
-
-
-
-
-/** Multi-band filter compliance on a dB transmission curve.
- * Report observed extrema and violating widths, not extrapolated performance.
- * An incompletely observed band can never pass. A visible failure remains
- * a failure even when part of the band is unobserved. */
-export interface FilterBand{start:number;end:number}
 
 
 /** Best-fit electrical delay of an ALREADY unwrapped phase trace in degrees

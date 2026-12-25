@@ -12,7 +12,7 @@ import skrf as rf
 from skrf.calibration import TUGMultilineTRL
 from skrf.calibration.calibration import compute_switch_terms
 ROOT=Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(ROOT/"tools"))
+sys.path.insert(0,str(ROOT/"tests/reference/engine"))
 from estimate_switch_terms import estimate
 REV="c719d9fbf4c35873335adbd8927f7ad42188a25c"
 FILES={
@@ -208,7 +208,7 @@ def run(folder):
     manifest=folder/"integrated-switch-mtrl.json"
     manifest.write_text(json.dumps(job),encoding="utf-8")
     dest=folder/"integrated-switch-output"
-    proc=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
+    proc=subprocess.run([sys.executable,str(ROOT/"tests/reference/engine/run_rf_job.py"),str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
     assert proc.returncode==0,(proc.stdout,proc.stderr)
     saved=rf.Network(str(dest/"corrected.s2p"))
     np.testing.assert_array_equal(saved.s,output.s)

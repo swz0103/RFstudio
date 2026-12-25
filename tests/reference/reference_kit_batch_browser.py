@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory() as tmp:
  # Real independently characterized high-band Load. Browser writes a
  # source-hashed research job; native comparison ranks training only.
  job_path=Path(tmp)/'load-model-comparison-job.json';job_path.write_text(json.dumps(research_job('load',files['load'])))
- output=Path(tmp)/'load-model-research';subprocess.run([sys.executable,str(ROOT/'tools/run_rf_job.py'),str(job_path),str(output)],check=True,timeout=180)
+ output=Path(tmp)/'load-model-research';subprocess.run([sys.executable,str(ROOT/'tests/reference/engine/run_rf_job.py'),str(job_path),str(output)],check=True,timeout=180)
  study=json.loads((output/'load-model-comparison.json').read_text());assert list(output.iterdir())==[output/'load-model-comparison.json']
  assert study['numerical_status']=='MODEL_REJECTED_RETAIN_ORIGINAL' and study['physical_qualification']=='NOT_ESTABLISHED'
  candidates={r['model']:r for r in study['candidates']};assert set(candidates)=={'constant','series-rl','parallel-rc'}
@@ -64,7 +64,7 @@ with tempfile.TemporaryDirectory() as tmp:
  print('LOAD_MODEL_COMPARISON '+json.dumps({k:{v:r[v] for v in ['training_max','holdout_max','maxError','independent_solver_max_delta']} for k,r in candidates.items()}),flush=True)
  # Thru alternative model and symmetry floor using the same public raw grid.
  thru_job=Path(tmp)/'thru-model-comparison-job.json';thru_job.write_text(json.dumps(research_job('thru',files['thru'])))
- thru_out=Path(tmp)/'thru-model-research';subprocess.run([sys.executable,str(ROOT/'tools/run_rf_job.py'),str(thru_job),str(thru_out)],check=True,timeout=180)
+ thru_out=Path(tmp)/'thru-model-research';subprocess.run([sys.executable,str(ROOT/'tests/reference/engine/run_rf_job.py'),str(thru_job),str(thru_out)],check=True,timeout=180)
  report=json.loads((thru_out/'thru-model-comparison.json').read_text());assert list(thru_out.iterdir())==[thru_out/'thru-model-comparison.json']
  indices=np.asarray(report['original_indices']);train=np.isin(indices,report['training_indices']);obs=nets['thru'].s[indices]
  assert len(indices)==221 and train[0] and train[-1] and not np.any(np.isin(report['training_indices'],report['holdout_indices']))
@@ -83,7 +83,7 @@ with tempfile.TemporaryDirectory() as tmp:
  # Same original Rohde & Schwarz offset-short at two predeclared bands.
  for lo,hi,expected_count,accepted in [('0.1','6',25,True),('18','40',89,False)]:
   job_path=Path(tmp)/('short-model-'+lo+'.json');job_path.write_text(json.dumps(research_job('short',offset_path,float(lo),float(hi))))
-  out=Path(tmp)/('offset-model-'+lo);subprocess.run([sys.executable,str(ROOT/'tools/run_rf_job.py'),str(job_path),str(out)],check=True,timeout=180)
+  out=Path(tmp)/('offset-model-'+lo);subprocess.run([sys.executable,str(ROOT/'tests/reference/engine/run_rf_job.py'),str(job_path),str(out)],check=True,timeout=180)
   study=json.loads((out/'short-model-comparison.json').read_text());assert list(out.iterdir())==[out/'short-model-comparison.json']
   indices=np.asarray(study['original_indices']);train=np.isin(indices,study['training_indices']);obs=offset.s[indices,0,0]
   assert len(indices)==expected_count and train[0] and train[-1] and not np.any(np.isin(study['training_indices'],study['holdout_indices']))

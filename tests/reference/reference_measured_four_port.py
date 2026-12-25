@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory() as tmp:
     # Publication boundary test only: use a real S4P serialization operand,
     # not a solved calibration or synthetic physical accuracy reference.
     import sys
-    sys.path.insert(0,str(ROOT/"tools"))
+    sys.path.insert(0,str(ROOT/"tests/reference/engine"))
     from multiport_solt import publish_result
     for name,verification,accepted in (
         ("refused",{"full_pass":False},False),

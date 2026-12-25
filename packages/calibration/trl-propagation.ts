@@ -22,20 +22,14 @@ export interface TrlPropagationResult{
  readonly determinantResidual:number;readonly solveRcond:number;
  readonly effectiveLengthM:number;
 }
-/** Diagnostic-only reciprocal projection. Uniform determinant normalization
- * preserves eigenvectors, but is not a validated noise model or DUT solver. */
-export function estimateProjectedTrlPropagation(input:TrlPropagationInput){
- return estimate(input,true).result;
-}
 /** Internal strict prepared data, scoped to one numerical solve. */
-export function prepareTrlPropagation(input:TrlPropagationInput){return estimate(input,false);}
-function estimate(input:TrlPropagationInput,project:boolean){
+export function prepareTrlPropagation(input:TrlPropagationInput){
  const {referenceOhms:z,deltaLengthM:d,frequencyHz:f,phaseVelocityMin:vmin,phaseVelocityMax:vmax}=input;
  if(input.measurementState!=='common-error-boxes-switch-terms-resolved')throw Error('Common error boxes and resolved switch terms required');
  if(![z,d,f,vmin,vmax].every(Number.isFinite)||z<=0||d<=0||f<=0||vmin<=0||vmax<vmin)throw Error('Invalid TRL propagation inputs');
  const thruChain=chain(input.thru,z),lineChain=chain(input.line,z);
  const solve=solveComplexMatrix(transpose(thruChain),transpose(lineChain)),ratio=transpose(solve.value);
- return {result:fromRatio(input,ratio,solve.reciprocalCondition,project),thruChain,ratio};
+ return {result:fromRatio(input,ratio,solve.reciprocalCondition,false),thruChain,ratio};
 }
 function fromRatio(input:Pick<TrlPropagationInput,'deltaLengthM'|'frequencyHz'|'phaseVelocityMin'|'phaseVelocityMax'>,ratio:ComplexMatrix,rcond:number,project:boolean):TrlPropagationResult{
  const {deltaLengthM:d,frequencyHz:f,phaseVelocityMin:vmin,phaseVelocityMax:vmax}=input;

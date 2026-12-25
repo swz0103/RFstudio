@@ -79,7 +79,7 @@ def run_local_job(directory,name,job_bytes,kind="calibration",refuse_hash=False,
     path.write_bytes(job_bytes)
     output=directory/(name+"-output")
     script="calibration_engine.py" if kind=="calibration" else "characterize_cal_kit.py"
-    call=subprocess.run([sys.executable,str(ROOT/"tools"/script),str(path),str(output)],cwd=ROOT,text=True,capture_output=True)
+    call=subprocess.run([sys.executable,str(ROOT/"tests/reference/engine"/script),str(path),str(output)],cwd=ROOT,text=True,capture_output=True)
     if refuse_hash:
         assert call.returncode!=0 and "Source SHA-256 mismatch" in call.stderr and not output.exists(),call.stderr
         return None,None

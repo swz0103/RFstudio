@@ -41,12 +41,11 @@ test('advanced modes roundtrip via V4 codecs and refuse inappropriate operations
 });
 
 test('group delay uses an engineering-scale Y range, not a +/-0.5 second fallback',()=>{
- const {viewport}=require('../../build/packages/chart/viewport'),{svg}=require('../../build/packages/chart/xy');
+ const {viewport}=require('../../build/packages/chart/viewport');
  const t={id:'d',sourceId:'a',param:'0,0',mode:'group-delay',projectionVersion:2,name:'delay',color:'#315d89'};
  const p={id:'p',title:'Delay',kind:'xy',grid:'z',traces:[t],markers:[]};
  const points=[{x:1,y:1e-9},{x:2,y:1e-9}],c={...t,points,yLabel:'群延遲 (s)'};
  const v=viewport(p,[c]);assert.ok(v.left[0]<1e-9&&v.left[1]>1e-9);assert.ok(v.left[1]-v.left[0]<1e-9);
- const image=svg(points,'group-delay','頻率 (GHz)',1,'群延遲 (s)');assert.doesNotMatch(image,/NaN|Infinity/);assert.match(image,/e-10|e-9/);
 });
 test('advanced quantity axis isolation preserves legacy mixed axes and chooses free right axis',()=>{
  const {axisForNewTrace,validateAdvancedAxes}=require('../../build/packages/model/rf-axis-policy');

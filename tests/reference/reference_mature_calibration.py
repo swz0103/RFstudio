@@ -12,7 +12,7 @@ import numpy as np
 import skrf as rf
 from skrf.calibration import NISTMultilineTRL,TUGMultilineTRL
 ROOT=Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(ROOT/"tools"))
+sys.path.insert(0,str(ROOT/"tests/reference/engine"))
 from calibration_engine import solve
 from characterize_cal_kit import fit
 from native_coefficient_reference import compare_coefficients
@@ -178,7 +178,7 @@ with tempfile.TemporaryDirectory() as td:
         assert citi_job["source"]["sha256"]==q["source_sha256"]
         assert "band_hz" not in citi_job and "entries" not in citi_job
         citi_out=tmp/"response-web-output"
-        proc_cti=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(citi_manifest),str(citi_out)],cwd=ROOT,text=True,capture_output=True)
+        proc_cti=subprocess.run([sys.executable,str(ROOT/"tests/reference/engine/run_rf_job.py"),str(citi_manifest),str(citi_out)],cwd=ROOT,text=True,capture_output=True)
         assert proc_cti.returncode==0,(proc_cti.stdout,proc_cti.stderr)
         original=rf.Network(str(path))
         citi=(citi_out/"standard-response.cti").read_bytes()
@@ -201,7 +201,7 @@ with tempfile.TemporaryDirectory() as td:
         rb_manifest=tmp/"response-readback-web.json"
         rb_manifest.write_text(json.dumps(readback_job),encoding="utf-8")
         rb_out=tmp/"response-readback-web-output"
-        proc_rb=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(rb_manifest),str(rb_out)],cwd=ROOT,text=True,capture_output=True)
+        proc_rb=subprocess.run([sys.executable,str(ROOT/"tests/reference/engine/run_rf_job.py"),str(rb_manifest),str(rb_out)],cwd=ROOT,text=True,capture_output=True)
         assert proc_rb.returncode==0,(proc_rb.stdout,proc_rb.stderr)
         rb_report=json.loads((rb_out/"data-based-response.json").read_text(encoding="utf-8"))
         rb=rb_report["readback_verification"]
@@ -218,14 +218,14 @@ with tempfile.TemporaryDirectory() as td:
         incomplete=dict(readback_job,readback_verification=dict(readback_job["readback_verification"],source=subset_desc))
         rb_manifest.write_text(json.dumps(incomplete),encoding="utf-8")
         refused_out=tmp/"response-readback-incomplete-output"
-        proc_rb=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(rb_manifest),str(refused_out)],cwd=ROOT,text=True,capture_output=True)
+        proc_rb=subprocess.run([sys.executable,str(ROOT/"tests/reference/engine/run_rf_job.py"),str(rb_manifest),str(refused_out)],cwd=ROOT,text=True,capture_output=True)
         assert proc_rb.returncode!=0 and not (refused_out/"standard-response.cti").exists()
         refused=json.loads((refused_out/"data-based-response.json").read_text(encoding="utf-8"))["readback_verification"]
         assert not refused["full_pass"] and refused["passed_points"]==len(original)-1
         assert refused["rows"][0]["status"]=="uncompared"
         citi_manifest.write_text(json.dumps(dict(citi_job,firmware="")))
         missing_out=tmp/"response-missing-firmware"
-        proc_missing=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(citi_manifest),str(missing_out)],cwd=ROOT,text=True,capture_output=True)
+        proc_missing=subprocess.run([sys.executable,str(ROOT/"tests/reference/engine/run_rf_job.py"),str(citi_manifest),str(missing_out)],cwd=ROOT,text=True,capture_output=True)
         assert proc_missing.returncode!=0 and not (missing_out/"standard-response.cti").exists()
         report["data_based_response_native"]=dict(points=len(cf),source_sha256=q["source_sha256"],
             exact_original_response=True,independent_citi_reader=True,missing_firmware_refused=True,
@@ -240,7 +240,7 @@ with tempfile.TemporaryDirectory() as td:
         entry_bytes=json.dumps(entry_job).encode()
         entry_manifest=tmp/"entry-web.json";entry_manifest.write_bytes(entry_bytes)
         entry_out=tmp/"entry-web-output"
-        proc=subprocess.run([sys.executable,str(ROOT/"tools/verify_instrument_entries.py"),str(entry_manifest),str(entry_out)],cwd=ROOT,text=True,capture_output=True)
+        proc=subprocess.run([sys.executable,str(ROOT/"tests/reference/engine/verify_instrument_entries.py"),str(entry_manifest),str(entry_out)],cwd=ROOT,text=True,capture_output=True)
         assert proc.returncode==0,(proc.stdout,proc.stderr)
         entry_result=json.loads((entry_out/"instrument-entry-verification.json").read_text(encoding="utf-8"))
         assert entry_result["accepted"] and entry_result["nfev"]==0 and not entry_result["physical_qualification"]
@@ -252,7 +252,7 @@ with tempfile.TemporaryDirectory() as td:
         blank_manifest=tmp/"entry-blank-evidence.json"
         blank_manifest.write_text(json.dumps(dict(entry_job,entry_evidence="")))
         blank_out=tmp/"entry-blank-evidence-output"
-        proc_blank=subprocess.run([sys.executable,str(ROOT/"tools/verify_instrument_entries.py"),str(blank_manifest),str(blank_out)],cwd=ROOT,text=True,capture_output=True)
+        proc_blank=subprocess.run([sys.executable,str(ROOT/"tests/reference/engine/verify_instrument_entries.py"),str(blank_manifest),str(blank_out)],cwd=ROOT,text=True,capture_output=True)
         assert proc_blank.returncode!=0 and not list(blank_out.glob("verified-entered-model.s?p"))
         report["kit_entry_native"]=dict(points=len(entry_model),max_error=entry_result["maxError"],
             max_model_delta=float(np.max(abs(entry_model.s-(qri[...,0]+1j*qri[...,1])))),
@@ -273,7 +273,7 @@ with tempfile.TemporaryDirectory() as td:
         # standard. Do not select or promote a model using holdout scores.
         manifest=tmp/"kit-minimax.json";manifest.write_text(json.dumps(dict(job,fit_objective="minimax-training")),encoding="utf-8")
         dest=tmp/"kit-minimax-output"
-        proc=subprocess.run([sys.executable,str(ROOT/"tools/characterize_cal_kit.py"),str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
+        proc=subprocess.run([sys.executable,str(ROOT/"tests/reference/engine/characterize_cal_kit.py"),str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
         minimax_report=json.loads((dest/"kit-fit.json").read_text(encoding="utf-8"))
         assert minimax_report["engine"]=="scipy.optimize.minimize:SLSQP"
         assert (proc.returncode==0)==minimax_report["accepted"]

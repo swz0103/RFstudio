@@ -1,7 +1,13 @@
 'use strict';
 // Small helpers for the drawing tests: they put a drawing into a state or measure one. Not part of the product.
 const {vectorNodes,transformPoint,validateBends}=require('../../build/packages/rf-visio/drawing.js');
-const {exportSvg,drawingBox}=require('../../build/packages/rf-visio/svg.js'),{apply}=require('../../build/packages/rf-visio/editor.js'),{previewDrag}=require('../../build/packages/rf-visio/interaction.js');
+const {exportSvg,drawingBox}=require('../../build/packages/rf-visio/svg.js'),{previewDrag}=require('../../build/packages/rf-visio/interaction.js');
+
+/** Undo steps of a drawing, to show that an edit can be taken back whole. */
+const history=d=>({past:[],present:d,future:[]});
+const apply=(h,d)=>d===h.present||JSON.stringify(d)===JSON.stringify(h.present)?h:{past:[...h.past,h.present].slice(-100),present:d,future:[]};
+const undo=h=>h.past.length?{past:h.past.slice(0,-1),present:h.past.at(-1),future:[h.present,...h.future]}:h;
+const redo=h=>h.future.length?{past:[...h.past,h.present],present:h.future[0],future:h.future.slice(1)}:h;
 
 const renderSvg=d=>exportSvg(d,drawingBox(d,10));
 const moveShape=(d,id,x,y)=>({...d,shapes:d.shapes.map(s=>s.id===id?{...s,x,y}:s)});
@@ -17,4 +23,4 @@ const around=p=>p.reduce((n,a,i)=>{const b=p[(i+1)%p.length];return n+Math.hypot
 const outlines=(d,id)=>{const s=d.shapes.find(q=>q.id===id),scale=p=>p.map(q=>({x:q.x*s.width/100,y:q.y*s.height/100}));return s.rings?s.rings.map(scale):[scale(vectorNodes(s).points)]};
 const measureVectorArea=(d,id)=>{const s=d.shapes.find(q=>q.id===id),[outside,...holes]=outlines(d,id).map(shoelace),area=Math.abs(outside)-holes.reduce((n,h)=>n+Math.abs(h),0);return {area,signedArea:area*Math.sign(outside)*(!!s.flipX===!!s.flipY?1:-1)}};
 const measureVector=(d,id)=>({length:outlines(d,id).reduce((n,p)=>n+around(p),0)});
-module.exports={renderSvg,moveShape,removeShape,setWireBends,hitShape,beginDrag,finishDrag,measureVectorArea,measureVector};
+module.exports={history,apply,undo,redo,renderSvg,moveShape,removeShape,setWireBends,hitShape,beginDrag,finishDrag,measureVectorArea,measureVector};

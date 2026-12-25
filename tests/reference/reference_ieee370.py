@@ -11,10 +11,9 @@ from public_data import urlopen
 import numpy as np
 import skrf as rf
 from skrf.calibration.deembedding import IEEEP370_SE_NZC_2xThru, IEEEP370_SE_ZC_2xThru
-sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tests/reference/engine"))
 from ieee370_deembedding import solve
 from calibration_engine import write_verified_touchstone
-from stage_native_package import stage
 
 BASE="https://raw.githubusercontent.com/scikit-rf/scikit-rf/bae3832d6b31a3da8bb7320656670517dcc2edc6/skrf/calibration/tests/deembed/"
 FILES={"s2xthru.s2p":"0bade20fa080acc070a60c780e05e6ccc519978e",
@@ -31,7 +30,7 @@ def main():
             (root/name).write_bytes(raw)
         thru=rf.Network(str(root/"s2xthru.s2p"))
         fdf=rf.Network(str(root/"fdf.s2p"))
-        package=stage(root/"package")
+        package=Path(__file__).resolve().parent/"engine"
         def source(name):
             return dict(path=name,sha256=hashlib.sha256((root/name).read_bytes()).hexdigest())
         for method in ("nzc","zc"):

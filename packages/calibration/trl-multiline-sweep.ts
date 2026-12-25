@@ -2,7 +2,6 @@ import type {NetworkView} from '../model/network';
 import {checkSweep} from '../analysis/network-sweep';
 import {sampleScattering} from '../rf-core/network-matrix';
 import {unterminateSwitchTerms} from './switch-terms';
-import {estimateMultilinePropagation} from './trl-multiline-propagation';
 import {prepareMultilineResearchTrl,type MultilineResearchInput} from './trl-multiline-research';
 import type {TrlSweepInput} from './trl-sweep';
 export interface MultilineSweepInput{
@@ -10,7 +9,6 @@ export interface MultilineSweepInput{
  readonly phaseVelocityMin:number;readonly phaseVelocityMax:number;
  readonly isolation:'resolved';readonly switchTerms:TrlSweepInput['switchTerms'];
 }
-export type MultilineSweepRow={index:number;frequencyHz:number;result:ReturnType<typeof estimateMultilinePropagation>}|{index:number;frequencyHz:number;diagnostic:string};
 
 /** Research DUT sweep. Same measured grid, explicit isolation and isolated
  * reflect channels, no inferred absolute line impedance. Wave correction

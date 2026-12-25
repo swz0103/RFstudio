@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {calibrateSolt}=require('../../build/packages/calibration/solt-sweep');
+const {calibrateSolt,idealStandards}=require('../support/solt.cjs');
 const {embedTwelveTerm}=require('../../build/packages/calibration/twelve-term');
 const c=(re,im=0)=>({re,im}),z=c(0),o=c(1);
 const f={directivity:c(.03,.01),sourceMatch:c(.12,-.07),reflectionTracking:c(.88,.04),loadMatch:c(.11,.03),transmissionTracking:c(.75,-.1),isolation:c(.002,.003)};
@@ -13,7 +13,7 @@ test('SOLT full sweep uses known nonideal thru and independently measured isolat
  const s={known,measured,knownThru:net('kt',thru),measuredThru:net('mt',embedTwelveTerm(thru,e)),dut:net('dut',embedTwelveTerm(dut,e)),isolation:{kind:'measured',network:net('iso',[[z,r.isolation],[f.isolation,z]])}};
  const rows=[...calibrateSolt(s)];assert.equal(rows.length,2);
  const iso=s.isolation.network;iso.mask[0]=iso.mask[3]=0;assert.deepEqual([...calibrateSolt(s)],rows);iso.mask[1]=0;assert.equal([...calibrateSolt(s)][0].status,'invalid');iso.mask[1]=1;
- assert.throws(()=>[...calibrateSolt({...s,isolation:{kind:'measured',network:s.measured[0]}})],/獨立/);
+ assert.throws(()=>[...calibrateSolt({...s,isolation:{kind:'measured',network:s.measuredThru}})],/獨立/);
  for(const q of rows){assert.equal(q.status,'ok');for(let i=0;i<2;i++)for(let j=0;j<2;j++)assert.ok(Math.hypot(q.corrected[i][j].re-dut[i][j].re,q.corrected[i][j].im-dut[i][j].im)<1e-12);}
  const changed={...s.dut,freqHz:new Float64Array([1e9,3e9])};
  assert.throws(()=>[...calibrateSolt({...s,dut:changed})],/網格/);
@@ -22,7 +22,6 @@ test('SOLT full sweep uses known nonideal thru and independently measured isolat
 });
 
 test('SOLT reflect standards ignore unused transmission masks; an invalid sample of the device stays invalid',()=>{
- const {idealStandards}=require('../ideal-solt.cjs');
  const standards=[net('short',[[c(-1),z],[z,c(-1)]]),net('load',[[z,z],[z,z]]),net('open',[[o,z],[z,o]])];
  for(const n of standards){n.mask[1]=0;n.mask[2]=0;}
  const thru=net('thru',[[z,o],[o,z]]),dut=net('dut',[[c(.1,.2),c(.03,.04)],[c(.7,.1),c(.2,.3)]]);

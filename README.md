@@ -42,12 +42,10 @@ npm run preview:live
 | `apps/web/` | 介面。`main.ts` 是起點，`project.ts` 管資料與存檔；`cal`、`chart`、`data`、`rf`、`diagram` 是各頁面，`browser` 是下載、讀檔等瀏覽器功能 |
 | `packages/` | 計算與資料：`rf-core`、`calibration`、`analysis`、`chart`、`parsers`、`model`、`project`、`platform`、`app` |
 | `scripts/` | 建置與本機預覽 |
-| `tools/` | Python 校正工具 |
 | `tests/unit/` | 單元測試 |
 | `tests/e2e/` | 在瀏覽器裡操作正式產品的測試 |
-| `tests/reference/` | 用公開量測資料與 scikit-rf 等獨立程式比對 |
+| `tests/reference/` | 用公開量測資料與 scikit-rf 等獨立程式比對；`engine/` 是比對用的 Python 校正程式 |
 | `tests/benchmark/` | 效能比較 |
-| `baseline/` | 第 49 版，用來確認舊檔案仍能開啟 |
 
 ### 瀏覽器測試
 
@@ -57,7 +55,7 @@ npm run test:e2e
 
 只跑一組：`npm run test:e2e -- --group pages`（或 `files`）。需要 Playwright；`RF_CHROMIUM` 可指定瀏覽器，`RF_SHOTS` 可指定截圖資料夾。缺少必要工具時會回報 BLOCKED，不算通過。
 
-`tests/reference/` 的比對需要 `tools/requirements-calibration.txt` 裡的套件，多數會下載公開資料。
+`tests/reference/` 的比對需要 `requirements.txt` 裡的套件，多數會下載公開資料。
 
 ### 自動檢查與部署
 

@@ -1,6 +1,6 @@
 """Batch actual characterized SnP through the zero-setting kit entrypoint.
 
-Usage: python tools/auto_kit_batch.py cases.json report.json
+Usage: python tests/reference/engine/auto_kit_batch.py cases.json report.json
 Cases: [{"kind":"open","source":"measured.s1p"}, ...]
 Only type and file are supplied to the solver. No physical qualification
 is inferred from fit residuals. Use independently characterized inputs.

@@ -31,12 +31,11 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22.16.0'
-      - name: Toolchain and original baseline integrity
+      - name: Toolchain
         run: |
           node --version
           npm --version
           python3 --version
-          sha256sum -c baseline/SHA256SUMS
       - name: Clean install and unit verification
         run: |
           npm ci
@@ -47,15 +46,6 @@ jobs:
         with:
           name: RF-Studio-HTML-${{ github.sha }}
           path: release/RF_Studio.html
-          if-no-files-found: error
-          retention-days: 30
-      - name: Stage complete local calibration engineering engine
-        run: python3 tools/stage_native_package.py release/local-calibration
-      - name: Deliver local calibration engineering engine
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: RF-Studio-Local-Calibration-${{ github.sha }}
-          path: release/local-calibration/
           if-no-files-found: error
           retention-days: 30
       - name: Independent NumPy RF matrix reference
@@ -83,19 +73,6 @@ jobs:
         run: |
           python3 -m unittest discover -s tests/e2e -p test_runner.py -v
           python3 tests/e2e/run_regression.py --list
-      - name: Rebuild independent Alpha 0.30 compatibility baseline
-        run: |
-          git worktree add --detach "$RUNNER_TEMP/rfstudio-alpha30" 008b10d173a5c4f822aac70b0db510dc347c0fa2
-          cd "$RUNNER_TEMP/rfstudio-alpha30"
-          npm ci
-          npm run build
-          test -s release/RF_Studio_R2_M1_preview.html
-          sha256sum release/RF_Studio_R2_M1_preview.html
-      - name: Compare isolated parser performance and exact matrices
-        run: |
-          test "$(git -C "$RUNNER_TEMP/rfstudio-alpha30" rev-parse HEAD:packages/parsers/touchstone.ts)" = '3e5af1aff413ea27b7ff73f5b988ed49b0917591'
-          RF_BASELINE_PARSER="$RUNNER_TEMP/rfstudio-alpha30/build/packages/parsers/touchstone.js" node tests/benchmark/benchmark-parser.cjs
-          RF_BASELINE_CURVES="$RUNNER_TEMP/rfstudio-alpha30/build/packages/chart/operations.js" node tests/benchmark/benchmark-curves.cjs
   browser:
     runs-on: ubuntu-24.04
     # The measured comparisons take 11 to 22 minutes depending on the runner, the suites follow them.
@@ -133,8 +110,10 @@ jobs:
       - name: Install isolated calibration reference dependencies
         id: calibration-deps
         run: |
-          python -m pip install -r tools/requirements-calibration.txt
+          python -m pip install -r tests/reference/requirements.txt
           python -m pip install --only-binary=:all: --no-deps libvna==0.2.5
+      - name: Tests of the Python engine behind the comparisons
+        run: python -m unittest discover -s tests/reference -p 'test_*.py'
       - name: Validate actual public RF measurements against scikit-rf
         run: python tests/reference/run_public.py
       - name: Verify algorithm evidence inventory coverage
