@@ -146,6 +146,13 @@ jobs:
           python -m pip install --only-binary=:all: --no-deps libvna==0.2.5
       - name: Tests of the Python engine behind the comparisons
         run: python -m unittest discover -s tests/reference -p 'test_*.py'
+      # Without this a busy download host stops a deployment. Each comparison still checks the digest of its files.
+      - name: Public measurement files of earlier runs
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: /tmp/rf-studio-public-data
+          key: public-data-${{ hashFiles('tests/reference/*.py', 'tests/e2e/public_*.py') }}
+          restore-keys: public-data-
       - name: Validate actual public RF measurements against scikit-rf
         run: python tests/reference/run_public.py
       - name: Verify algorithm evidence inventory coverage
