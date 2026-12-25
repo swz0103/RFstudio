@@ -12,11 +12,10 @@ import {renderPlot,type Curve,type Plot} from '../../packages/chart/multi';
 import type {ParsedView} from '../../packages/model/dataset';
 import type {PlotView} from '../../packages/model/plot-view';
 import type {TraceInput} from '../../packages/model/plot';
-import {sourceByteLength,sourceLabel} from '../../packages/model/source';
+import {sourceByteLength,sourceLabel,type Source} from '../../packages/model/source';
 import type {TableEdits} from '../../packages/model/table-edit';
 import {hasGeneratedColumns} from '../../packages/parsers/table';
 import {forgetProject,listRecent,RECENT_BYTES,rememberProject,type RecentProject} from '../../packages/platform/recent-projects';
-import {storeSources,type Source} from '../../packages/platform/storage';
 import {hasWorkspace,readPreviousWorkspace,readWorkspace,saveWorkspace,WorkspaceReadbackError} from '../../packages/platform/workspace-storage';
 import {JsonProjectSizeError,LIMITS} from '../../packages/project/archive';
 import {packBinary,unpackProject} from '../../packages/project/binary';
@@ -31,7 +30,9 @@ import {diagramPicture,hasDrawing,projectPicture} from './recent';
 const DEMO='# RI GHz S R 75\n1 .1 0 .8 0 .02 0 .2 0\n2 .05 0 .6 0 .02 0 .3 0\n3 .2 0 .4 0 .01 0 .1 0';
 const ACTIONS:Partial<Record<PlotCommand['type'],string>>={add:'新增圖表',duplicate:'複製圖表',remove:'刪除圖表','trace-add':'加入曲線','trace-remove':'移除曲線','trace-view':'換資料或格式','trace-edit':'改曲線樣式','plot-edit':'改圖表設定','marker-add':'加標記'};
 const shortFile=(n:string)=>n.length>24?n.slice(0,23)+'…':n;
-const say=(e:unknown)=>e instanceof Error?e.message:String(e);
+/** The storage of the browser or the disk is full; each browser has its own English words for it. */
+const full=(e:unknown):boolean=>e instanceof Error&&(e.name==='QuotaExceededError'||full(e.cause));
+const say=(e:unknown)=>full(e)?'儲存空間不足':e instanceof Error?e.message:String(e);
 let serial=0;
 export const newId=()=>Date.now().toString(36)+'-'+(++serial).toString(36);
 
@@ -58,7 +59,7 @@ export class Project {
  private action='';private failed=false;private arrived:string[]=[];
  /** Revision that is the same as the project file: just opened from it, or written and read back. A download proves nothing. */
  private fileRevision:number|undefined;private handle:localFile.ProjectHandle|undefined;private name:string|undefined;
- private recentId=newId();private recentRevision=0;private timer=0;
+ private recentId=newId();private recentRevision=0;private timer=0;private warned='';
  constructor(private readonly on:ProjectEvents){
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')void this.remember()});
   // Only the localhost development preview reads this. A failed or running save never allows a reload.
@@ -99,7 +100,7 @@ export class Project {
    const first=this.first(staged.active);validateSelection(first,this.view(staged.active),'xy');
    this.action='匯入檔案';this.workspace.importSelected(staged.selected,first);this.arrived=staged.selected.map(s=>s.id);this.edited();
    const made=hasGeneratedColumns(this.view(staged.active).table?.columns??[])?'；第一列是數字，已當成資料並自動命名欄位':'',notes=staged.selected.flatMap(s=>{const n=this.view(s).note;return n?[staged.selected.length>1?`${shortFile(s.name)}：${n}`:n]:[]}),said=notes.length?`；${notes.slice(0,2).join('；')}${notes.length>2?`；另有 ${notes.length-2} 個檔案也整理過`:''}`:'',back=this.fellBack?'（Worker 備援模式）':'';
-   try{await storeSources(staged.selected);this.on.report('已解析並保存原始檔'+made+said+back)}catch{this.on.report('已解析；永久儲存失敗，請把專案存成檔案'+back)}
+   this.on.report('已解析'+made+said+back);
   }catch(e){this.on.report('匯入失敗：'+say(e))}
  }
  import(files:readonly ImportFile[]){return this.task(()=>this.load(files))}
@@ -145,7 +146,9 @@ export class Project {
   catch(e){this.failed=true;if(e instanceof WorkspaceReadbackError)this.state.invalidate();throw e}
  }
  /** Keep a copy in this browser. */
- keep(){return this.task(async()=>{try{await this.checkpoint()}catch(e){this.on.report('瀏覽器儲存失敗：'+say(e))}})}
+ keep(){return this.task(async()=>{try{
+  // Asks the browser not to clear the copy when the disk runs low; it may refuse.
+  void navigator.storage?.persist?.().catch(()=>false);await this.checkpoint()}catch(e){this.on.report('瀏覽器儲存失敗：'+say(e))}})}
  /** Write the project file (Chrome, Edge); other browsers download it. */
  async write(as=false){
   if(this.busy){this.on.report('還在處理上一個動作，完成後再存檔');return}
@@ -163,9 +166,11 @@ export class Project {
    this.on.report(handle?`已儲存到 ${name}（${new Date().toLocaleTimeString()}）`:`已下載專案檔 ${name}`);
   }catch(e){
    const stage=e instanceof localFile.ProjectWriteError?e.stage:'before-close';
+   // On a full disk Chromium sometimes names a pipe or a file it cannot read instead of the space.
+   const unclear=stage==='before-close'&&e instanceof Error&&e.cause instanceof DOMException&&!full(e);
    // After closing, the file on disk may no longer match the last verified save.
    if(stage!=='before-close')this.fileRevision=undefined;this.failed=true;
-   this.on.report(`${name}：${stage==='readback'?'已寫入但無法驗證，請先確認磁碟上的檔案':stage==='close'?'無法確認寫入結果，請先確認磁碟上的檔案':'儲存失敗，原檔未變更'}：`+say(e));
+   this.on.report(`${name}：${stage==='readback'?'已寫入但無法驗證，請先確認磁碟上的檔案':stage==='close'?'無法確認寫入結果，請先確認磁碟上的檔案':'儲存失敗，原檔未變更'}：`+(unclear?'請確認磁碟空間與檔案權限':say(e)));
   }});
  }
 
@@ -220,13 +225,15 @@ export class Project {
  private async remember(){
   clearTimeout(this.timer);const w=this.workspace,revision=w.revision;if(revision===this.recentRevision||!w.sources.length&&!w.plots.length&&!hasDrawing(w.diagram))return;
   // Large projects are left to the explicit save: packing them on every pause would be felt.
-  if(w.sources.reduce((n,s)=>n+sourceByteLength(s),0)>RECENT_BYTES)return;
+  if(w.sources.reduce((n,s)=>n+sourceByteLength(s),0)>RECENT_BYTES){this.unprotected('專案較大，不會自動備份');return}
   try{
    const id=this.recentId,name=(this.name??(w.sources[0]?sourceLabel(w.sources[0]):undefined)??w.plots[0]?.title??(hasDrawing(w.diagram)?w.diagram.pages[0].name:'')).replace(/\.[^.]+$/,'')||'未命名';
    const s=w.snapshot(),plot=s.plots.find(p=>p.id===s.plotView&&p.traces.length)??s.plots.find(p=>p.traces.length),picture=plot?projectPicture(plot,this.resolve(plot,s.sources)):diagramPicture(s.diagram);
-   await rememberProject({id,name,at:Date.now(),picture,archive:await this.pack(s)});if(id===this.recentId)this.recentRevision=revision;this.on.remembered();
-  }catch{/* A convenience list; the saved state shown to the user does not depend on it. */}
+   await rememberProject({id,name,at:Date.now(),picture,archive:await this.pack(s)});if(id===this.recentId)this.recentRevision=revision;this.warned='';this.on.remembered();
+  }catch(e){this.unprotected(full(e)?'瀏覽器空間不足，無法自動備份':'無法自動備份')}
  }
+ /** Said once for each project and reason: from here on only a saved file survives a crash. */
+ private unprotected(why:string){const key=this.recentId+why;if(!this.dirty||this.warned===key)return;this.warned=key;this.on.report(why+'；請按 Ctrl+S 存成檔案')}
  readonly recent={list:listRecent,current:()=>this.recentId,forget:async(id:string)=>{await forgetProject(id);if(id===this.recentId)this.recentRevision=this.workspace.revision},open:async(r:RecentProject)=>{
   let opened=false;
   await this.task(async()=>{try{
