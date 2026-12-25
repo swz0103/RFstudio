@@ -80,7 +80,7 @@ with tempfile.TemporaryDirectory() as tmp:
         name=[Path(v).name for v in fixture_paths]
         solt.files(short=(name[0],)*2,load=(name[1],)*2,open=(name[2],)*2,thru=name[3],dut=name[4])
         start=time.perf_counter();title=solt.run();ms=(time.perf_counter()-start)*1000
-        assert title==f'校正完成，{len(rows)} / {len(rows)} 點可用',title
+        assert title==f'校正完成，{len(rows)} 點都正常',title
         snp=solt.export();assert solt.export()==snp
         file=Path(tmp)/'browser.s2p';file.write_bytes(snp);network=rf.Network(str(file))
         np.testing.assert_array_equal(network.f,expected.f)
