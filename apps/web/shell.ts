@@ -23,6 +23,8 @@ export interface Bench {
  changed():void;remembered():void;
  /** Called after new files were accepted. */
  imported(ids:readonly string[]):void;
+ /** Drawings, such as Visio files, go to the diagram page. */
+ drawings(files:readonly File[]):Promise<void>;
  /** Draw the charts again. */
  draw():void;go(page:Page):void;
 }
@@ -108,6 +110,7 @@ export function initBench(host:BenchHost):Bench{
    if(!host.plots().length)plotFile(host,measured.at(-1)!);
    if(page!=='data')go('chart');if(innerWidth>900&&(files.length>1||host.plots().length>1))chart.toggle('data',true);
   },
+  async drawings(files){go('diagram');await diagram.receive(files)},
   remembered:()=>void desk.refresh(),draw(){chart.draw();paint()},go,
  };
 }

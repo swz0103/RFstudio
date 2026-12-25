@@ -1,6 +1,7 @@
 import {insertAssembly,captureAssembly,parseAssemblyLibrary,serializeAssemblyLibrary,type Assembly} from '../../../packages/rf-visio/assembly';
 import {catalog,findSymbols,GROUPS,spec,type SymbolGroup,type SymbolKind} from '../../../packages/rf-visio/symbols';
 import {drawingBox,exportSvg} from '../../../packages/rf-visio/svg';
+import {download} from '../browser/export';
 import {openContextMenu} from '../menu';
 import {act,el,entry,glyph,iconAct,refill} from '../dom';
 import type {DiagramCanvas} from './canvas';
@@ -31,12 +32,20 @@ export class PartLibrary{
   const top=this.list.scrollTop;
   if(this.query){const found=findSymbols(this.query);refill(this.list,found.length?el('div','bd-parts',...found.map(k=>this.part(k))):el('p','b-note','找不到這個元件'));return}
   const all=Object.keys(catalog) as SymbolKind[],of=(g:SymbolGroup)=>all.filter(k=>spec(k).group===g);
-  refill(this.list,...GROUPS.map(g=>this.section(g,()=>of(g).map(k=>this.part(k)),of(g).length)),...(this.own.length?[this.section('我的元件',()=>this.own.map(a=>this.mine(a)),this.own.length)]:[]));this.list.scrollTop=top;
+  refill(this.list,...GROUPS.map(g=>this.section(g,()=>of(g).map(k=>this.part(k)),of(g).length)),this.section('我的元件',()=>[...this.own.map(a=>this.mine(a)),this.share()],this.own.length));this.list.scrollTop=top;
  }
  private mine(a:Assembly){
   const b=el('button','bd-part');b.type='button';b.title=a.name;b.setAttribute('aria-label',a.name);const face=el('span','bd-icon'),box=drawingBox(a.drawing,6);if(box)face.innerHTML=exportSvg(a.drawing,box);b.append(face,el('span','',a.name));
   b.onclick=()=>{const m=this.canvas.middle;try{const r=insertAssembly(this.store.drawing,a,this.store.id,Math.round(m.x/10)*10,Math.round(m.y/10)*10);this.store.commit(r.drawing,r.ids)}catch(e){this.report(problem(e))}};
   b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();openContextMenu([{label:'從我的元件移除',run:()=>{if(this.keep(this.own.filter(o=>o!==a)))this.render()}}],e.clientX,e.clientY,a.name)};return b;
+ }
+ /** Own parts travel to another computer or a colleague as one file. */
+ private share(){
+  const load=()=>{const i=el('input');i.type='file';i.accept='.rfparts,.json';i.onchange=async()=>{const f=i.files?.[0];if(!f)return;
+   try{if(f.size>4_000_000)throw Error('檔案太大');const known=new Set(this.own.map(a=>JSON.stringify(a.drawing))),fresh=parseAssemblyLibrary(await f.text()).assemblies.filter(a=>!known.has(JSON.stringify(a.drawing))),names=new Set(this.own.map(a=>a.name)),added=fresh.map(a=>{let name=a.name,n=2;while(names.has(name))name=`${a.name.slice(0,56)} ${n++}`;names.add(name);return {...a,name}});
+    if(!added.length)this.report('裡面的元件這裡都有了');else if(this.keep([...this.own,...added])){this.render();this.report(`已加入 ${added.length} 個元件`)}}
+   catch(e){this.report('不能讀取這個元件檔：'+(/[\u4e00-\u9fff]/.test((e as Error).message)?(e as Error).message:'格式不對或檔案損壞'))}};i.click()};
+  return el('div','bd-share',!this.own.length&&el('p','b-note','選取畫好的元件，按右鍵「加到我的元件」。'),el('div','b-actions',act('從檔案加入',load),this.own.length>0&&act('存成檔案',()=>download(new Blob([serializeAssemblyLibrary(this.own)],{type:'application/json'}),'我的元件.rfparts'))));
  }
  private keep(next:Assembly[]):boolean{try{localStorage.setItem(OWN,serializeAssemblyLibrary(next));this.own=next;return true}catch{this.report('不能儲存我的元件：瀏覽器空間不足或數量超過 64 個');return false}}
  /** Keep the chosen parts and the wires between them for later drawings. */

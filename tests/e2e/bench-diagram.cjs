@@ -7,6 +7,7 @@ const { chromium } = require(process.env.RF_PLAYWRIGHT || 'playwright');
 
 const root = path.resolve(__dirname, '../..');
 const url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href;
+const { vsdx } = require('../fixtures/visio/sample.cjs');
 const s2p = path.join(root, 'tests/fixtures/measured/pcb-sma-multiline/line_10_0mm.s2p');
 const pass = n => console.log('PASS', n);
 
@@ -131,8 +132,18 @@ const pass = n => console.log('PASS', n);
 
   // Files of the earlier editor.
   const old = { version: 1, shapes: [{ id: 'a', kind: 'amplifier', x: 100, y: 100, width: 60, height: 60, label: '舊圖' }, { id: 'b', kind: 'filter', x: 300, y: 260, width: 60, height: 60, label: 'F' }], connectors: [{ id: 'w', from: { shapeId: 'a', portId: 'out' }, to: { shapeId: 'b', portId: 'in' } }] };
-  await empty(); const legacy = p.waitForEvent('filechooser'); await button('匯入舊工程圖').click(); await (await legacy).setFiles({ name: '舊圖.rfdiagram', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(old)) }); await p.waitForFunction(() => document.querySelector('.bd-art').textContent.includes('舊圖')); assert.deepEqual([await shapes(), await wires()], [2, 1]);
+  await empty(); const legacy = p.waitForEvent('filechooser'); await button('匯入 Visio 檔').click(); await (await legacy).setFiles({ name: '舊圖.rfdiagram', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(old)) }); await p.waitForFunction(() => document.querySelector('.bd-art').textContent.includes('舊圖')); assert.deepEqual([await shapes(), await wires()], [2, 1]);
   pass('drawings of the earlier editor open as a new page');
+  { // A Visio file, from any page; own parts leave as a file and come back.
+    const before = await p.locator('.b-diagram .b-tabs .b-tab').count(); await go('圖表'); await p.locator('#file').setInputFiles({ name: '接收機.vsdx', mimeType: 'application/octet-stream', buffer: vsdx() });
+    await p.waitForFunction(() => document.querySelector('.bd-art').textContent.includes('Mixer')); assert.equal(await p.locator('.b-nav [aria-current]').textContent(), '方塊圖'); assert.equal(await p.locator('.b-diagram .b-tabs .b-tab').count(), before + 1); assert.equal(await wires(), 1); assert.match(await p.locator('#status').innerText(), /已加入 1 頁；隱藏圖層/); await shot('d_visio');
+    const mine = p.locator('[data-group="我的元件"]'); await mine.click(); assert.ok(await p.getByText('選取畫好的元件').isVisible()); const at = await body('Mixer'); await p.mouse.click(at.x, at.y); await settle(); await p.mouse.click(at.x, at.y, { button: 'right' }); await p.getByRole('menuitem', { name: '加到我的元件' }).click(); await settle();
+    const own = p.getByRole('button', { name: 'Mixer', exact: true }), file = await read(() => button('存成檔案').click()); assert.equal(JSON.parse(file).assemblies[0].name, 'Mixer');
+    await own.click({ button: 'right' }); await p.getByRole('menuitem', { name: '從我的元件移除' }).click(); await settle(); assert.equal(await own.count(), 0);
+    for (let i = 0; i < 2; i++) { const c = p.waitForEvent('filechooser'); await button('從檔案加入').click(); await (await c).setFiles({ name: '我的元件.rfparts', mimeType: 'application/json', buffer: file }); await p.waitForFunction(t => document.getElementById('status').textContent.includes(t), i ? '都有了' : '已加入 1 個元件'); }
+    assert.equal(await own.count(), 1); await shot('d_own'); await mine.click(); await p.locator('.b-diagram .b-tabs .b-tab').filter({ hasText: '舊圖' }).click(); await settle();
+  }
+  pass('a Visio file opens as a page; own parts are kept in a file');
   const level = async () => Math.abs((await body('舊圖')).y - (await body('F')).y), order = '依訊號流向排整齊'; assert.ok(await level() > 50);
   await p.keyboard.press('Control+a'); await settle(); await button(order).click(); await settle(); assert.ok(await level() < 1); assert.deepEqual([await shapes(), await wires()], [2, 1]);
   await p.keyboard.press('Control+z'); await settle(); assert.ok(await level() > 50, 'one step to undo'); const st = await stage(); await p.mouse.click(st.x + 6, st.y + 6, { button: 'right' }); await p.getByRole('menuitem', { name: order }).click(); await settle(); assert.ok(await level() < 1);
