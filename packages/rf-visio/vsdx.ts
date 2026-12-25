@@ -1,7 +1,10 @@
 import {base64} from '../format/base64';
 import {child,children,parseXml,textOf,type XmlNode} from '../format/xml';
 import {readZip} from '../format/zip-read';
-import {type Connector,type Drawing,type Port,type Shape,type ShapeStyle,type WireStyle,addShape,connect,emptyDrawing} from './drawing';
+import {fontOptions,type FontFamily} from '../format/fonts';
+import {type ArrowHead,type HeadKind,type LineType} from './line-ends';
+import {MM,type PageSetup,validatePageSetup} from './page-setup';
+import {type Connector,type Drawing,type Port,type Shape,type ShapeStyle,type WireStyle,MAX_GLYPH,addShape,connect,emptyDrawing} from './drawing';
 import {textWidth} from './svg';
 import {type P,type Path,outlines} from './vsdx-path';
 import {type Theme,onWhite,themeOf} from './vsdx-theme';
@@ -10,7 +13,13 @@ import {cell,mainRow,num,sections,sheetOf,textCell,textNode,type Sheet,type Styl
 export interface VisioPage{readonly name:string;readonly drawing:Drawing}
 export interface VisioFile{readonly pages:readonly VisioPage[];/** What differs from the original, in words. */readonly notes:readonly string[]}
 const PALETTE='#000000 #ffffff #ff0000 #00ff00 #0000ff #ffff00 #ff00ff #00ffff #800000 #008000 #000080 #808000 #800080 #008080 #c0c0c0 #e6e6e6 #cdcdcd #b3b3b3 #9a9a9a #808080 #666666 #4d4d4d #333333 #1a1a1a'.split(' ');
-const ROOT='visio/document',INK='#171c21',MARGIN=40,NEAR=4;
+const ROOT='visio/document',INK='#171c21',NEAR=4;
+/** Arrowheads by their number in the file; the many variants of one form share it. */
+const HEAD_OF=new Map<number,HeadKind>([...[1,3,7,12].map(n=>[n,'open'] as const),...[5,6,8].map(n=>[n,'stealth'] as const),...[9,23,24].map(n=>[n,'slash'] as const),...[10,42].map(n=>[n,'dot'] as const),...[20,41].map(n=>[n,'circle'] as const),...[14,15,16,17,18].map(n=>[n,'hollow'] as const),[11,'diamond'],[22,'hollowdiamond'],[21,'square'],[25,'bar']]),HEAD_SIZE=[.75,.85,1,1.3,1.7,2.4,3.2];
+const headOf=(s:Sheet,end:'Begin'|'End'):ArrowHead|undefined=>{const n=num(s,end+'Arrow');return n>0?{kind:HEAD_OF.get(n)??'triangle',size:HEAD_SIZE[num(s,end+'ArrowSize',2)]??1}:undefined};
+const LINE_OF:Record<number,LineType>={0:'solid',1:'solid',3:'dot',10:'dot',4:'dashdot',11:'dashdot',17:'dashdot',5:'dashdotdot',12:'dashdotdot',20:'dashdotdot',7:'longdash',8:'longdash',16:'longdash'};
+/** Families by the name they have in the file. */
+const familyOf=(name:string|undefined):FontFamily|'inter'=>fontOptions.find(([,label])=>label.toLowerCase()===name?.trim().toLowerCase())?.[0]??'inter';
 const colour=(v:string|undefined,start:string)=>{const t=v?.trim().toLowerCase()??'';return /^#[0-9a-f]{6}$/.test(t)?t:/^\d+$/.test(t)?PALETTE[+t]??start:start};
 const light=(c:string)=>{const v=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return .2126*v[0]+.7152*v[1]+.0722*v[2]};
 const contrast=(a:string,b:string)=>{const [x,y]=[light(a),light(b)].sort((p,q)=>q-p);return (x+.05)/(y+.05)};
@@ -24,7 +33,13 @@ function placed(s:Sheet):Affine{
 const box=(p:readonly P[])=>{const x=p.map(q=>q.x),y=p.map(q=>q.y),l=Math.min(...x),t=Math.min(...y);return {x:l,y:t,width:Math.max(...x)-l,height:Math.max(...y)-t}};
 /** Break lines where the text box of the original did. */
 function wrap(text:string,width:number,size:number):string{
- return text.split('\n').map(line=>{if(width<size*2||textWidth(line,size)<=width*1.2)return line;const out:string[]=[];let now='';for(const w of line.match(/[\u2e80-\uffef]|[^\s\u2e80-\uffef]+\s*|\s+/g)??[]){if(now&&textWidth((now+w).trimEnd(),size)>width*1.2){out.push(now.trimEnd());now=''}now+=w}out.push(now.trimEnd());return out.join('\n')}).join('\n');
+ return text.split('\n').map(line=>{if(width<size*2||textWidth(line,size)<=width*1.12)return line;const out:string[]=[];let now='';for(const w of line.match(/[\u2e80-\uffef]|[^\s\u2e80-\uffef]+\s*|\s+/g)??[]){if(now&&textWidth((now+w).trimEnd(),size)>width*1.12){out.push(now.trimEnd());now=''}now+=w}out.push(now.trimEnd());return out.join('\n')}).join('\n');
+}
+/** The text of a shape with its raised and lowered letters written as ^{2} and _{G}. */
+function words(s:Sheet):string{
+ let row='0',out='';for(const c of textNode(s)?.nodes??[]){if(typeof c!=='string'&&c.name==='cp'){row=c.at.IX??'0';continue}const t=typeof c==='string'?c:c.name==='fld'?textOf(c):'';if(!t)continue;
+  const pos=textCell(s,'Character','Pos',row);out+=t.replace(/[^\r\n]+/g,q=>q.trim()&&(pos==='1'||pos==='2')?`${pos==='1'?'^':'_'}{${q.replace(/[{}]/g,'')}}`:q)}
+ return out;
 }
 class PageReader{
  drawing=emptyDrawing();readonly wires:Connector[]=[];private n=0;
@@ -38,20 +53,27 @@ class PageReader{
  }
  read():Drawing{
   const sheet=this.sheetOfPage,k=96*num(sheet,'PageScale',1)/(num(sheet,'DrawingScale',1)||1),top=num(sheet,'PageHeight',11);
-  const base:Affine=p=>({x:MARGIN+p.x*k,y:MARGIN+(top-p.y)*k});
+  const base:Affine=p=>({x:p.x*k,y:(top-p.y)*k});this.drawing={...this.drawing,page:this.paper(k,top)};
   for(const s of children(child(this.body,'Shapes'),'Shape'))this.shape(s,undefined,base,k,'',[]);for(const f of this.late)f();
   if(this.shapes.length>2000||this.wires.length>4000)throw Error('這份 Visio 檔的圖形太多（一頁最多 2000 個）');
-  const used=new Map<string,number>();for(const s of this.shapes)if(s.groupId)used.set(s.groupId,(used.get(s.groupId)??0)+1);
-  for(const s of this.shapes){const {groupId,...rest}=s;this.drawing=addShape(this.drawing,groupId&&used.get(groupId)!>1?s:rest)}for(const w of this.wires)this.drawing=connect(this.drawing,w);return this.drawing;
+  // A group is kept only where it holds more than one thing and something else stands beside it.
+  const used=new Map<string,number>(),paths=(g:string)=>{const v=g.split('/');return v.map((_,i)=>v.slice(0,i+1).join('/'))};for(const s of this.shapes)for(const p of paths(s.groupId!))used.set(p,(used.get(p)??0)+1);
+  for(const s of this.shapes){const {groupId,...rest}=s,all=paths(groupId!),keep=all.filter((p,i)=>used.get(p)!>1&&used.get(p)!==(i?used.get(all[i-1]):0)).map(p=>p.slice(p.lastIndexOf('/')+1)).join('/');this.drawing=addShape(this.drawing,keep?{...rest,groupId:keep}:rest)}
+  for(const w of this.wires)this.drawing=connect(this.drawing,w);return this.drawing;
+ }
+ /** Paper and grid as the file has them, so that what was drawn on the grid is on the grid here. */
+ private paper(k:number,top:number):PageSetup{
+  const s=this.sheetOfPage,metric=['MM','CM','M'].includes(s.cells.get('DrawingScale')?.at.U??s.cells.get('PageScale')?.at.U??'MM'),fixed=num(s,'XGridSpacing')>0&&num(s,'XGridDensity',8)===0?num(s,'XGridSpacing')*k:0,gap=fixed||(metric?5*MM:24),snap=fixed||(metric?MM:6),into=(v:number,by:number)=>round(((v%by)+by)%by);
+  try{return validatePageSetup({width:round(num(s,'PageWidth',8.5)*k),height:round(top*k),gap:round(gap),snap:round(snap),x:into(num(s,'XGridOrigin')*k,gap*5),y:into((top-num(s,'YGridOrigin'))*k,gap*5)})??{}}catch{return {}}
  }
  private sheet(node:XmlNode,master:XmlNode|undefined):{sheet:Sheet;master:XmlNode|undefined}{
-  if(node.at.Master!==undefined){const m=this.masters.get(node.at.Master),first=children(child(m,'Shapes'),'Shape')[0];return {sheet:sheetOf(node,this.styles,first&&sheetOf(first,this.styles)),master:first}}
+  if(node.at.Master!==undefined){const m=this.masters.get(node.at.Master),tops=children(child(m,'Shapes'),'Shape'),first=tops[0];/* A master of several loose shapes becomes a group where it is used. */if(tops.length>1&&node.at.Type==='Group')return {sheet:sheetOf(node,this.styles),master:m};return {sheet:sheetOf(node,this.styles,first&&sheetOf(first,this.styles)),master:first}}
   if(node.at.MasterShape!==undefined&&master){const find=(n:XmlNode):XmlNode|undefined=>n.at.ID===node.at.MasterShape?n:children(child(n,'Shapes'),'Shape').map(find).find(Boolean),found=find(master);return {sheet:sheetOf(node,this.styles,found&&sheetOf(found,this.styles)),master}}
   return {sheet:sheetOf(node,this.styles),master};
  }
  private put(owner:readonly string[],group:string,s:Omit<Shape,'id'|'groupId'>):Shape{const q:Shape={...s,id:'v'+(++this.n),groupId:group,x:round(s.x),y:round(s.y),width:Math.max(.5,round(s.width)),height:Math.max(.5,round(s.height))};this.shapes.push(q);for(const o of owner)this.made.set(o,[...(this.made.get(o)??[]),q.id]);return q}
  private shape(node:XmlNode,parent:XmlNode|undefined,above:Affine,k:number,group:string,owner:readonly string[]){
-  const {sheet:s,master}=this.sheet(node,parent);if(node.at.Del==='1')return;const id=node.at.ID??'',mine=[...owner,id],set=group||'g'+id,at=placed(s),to:Affine=p=>above(at(p)),w=num(s,'Width'),h=num(s,'Height');
+  const {sheet:s,master}=this.sheet(node,parent);if(node.at.Del==='1')return;const id=node.at.ID??'',mine=[...owner,id],set=(group?group+'/':'')+'g'+(id||'x'+this.n),at=placed(s),to:Affine=p=>above(at(p)),w=num(s,'Width'),h=num(s,'Height');
   const layers=(cell(s,'LayerMember')??'').split(';').filter(Boolean);if(layers.length&&layers.every(l=>this.hiddenLayers.has(l))){this.note('隱藏圖層裡的圖形沒有帶入');return}
   const kids=children(child(node,'Shapes'),'Shape'),glue=this.glued.get(id);
   if(glue?.BeginX&&glue.EndX&&!kids.length){this.late.push(()=>{if(!this.wire(s,glue as Record<'BeginX'|'EndX',string>,to,w,h,k))this.draw(s,node,to,w,h,k,set,mine)});return}
@@ -59,23 +81,24 @@ class PageReader{
  }
  private themed(s:Sheet,what:'fill'|'line'):string|undefined{const Name=what==='fill'?'Fill':'Line',page=this.sheetOfPage;return this.theme?.[what](num(s,`QuickStyle${Name}Color`,100),num(s,`QuickStyle${Name}Matrix`,100),num(page,'VariationColorIndex'),num(page,'VariationStyleIndex'))}
  private stroke(s:Sheet,k:number){
-  const pattern=num(s,'LinePattern',1),none=pattern===0||num(s,'LineColorTrans')>=1;return {none,stroke:onWhite(colour(cell(s,'LineColor')??this.themed(s,'line'),INK),num(s,'LineColorTrans')),strokeWidth:Math.min(20,Math.max(.75,num(s,'LineWeight',.01)*Math.min(96,Math.max(k,48)))),lineType:pattern<=1?'solid' as const:pattern===3||pattern===10?'dot' as const:'dash' as const};
+  const pattern=num(s,'LinePattern',1),none=pattern===0||num(s,'LineColorTrans')>=1;return {none,stroke:onWhite(colour(cell(s,'LineColor')??this.themed(s,'line'),INK),num(s,'LineColorTrans')),strokeWidth:Math.min(20,Math.max(.75,num(s,'LineWeight',.01)*Math.min(96,Math.max(k,48)))),lineType:LINE_OF[pattern]??'dash' as const};
  }
  private solid(s:Sheet):string{const c=cell(s,'FillForegnd')??this.themed(s,'fill');return c==='none'?c:onWhite(colour(c,'#ffffff'),num(s,'FillForegndTrans'))}
  private look(s:Sheet,k:number):{style:ShapeStyle;line:boolean;fill:string}{
   const {none,...line}=this.stroke(s,k),fill=num(s,'FillPattern',1)===0||num(s,'FillForegndTrans')>=1?'none':this.solid(s);if(num(s,'FillPattern',1)>1)this.note('漸層與花紋填色改成單一顏色');
-  const size=Math.min(96,Math.max(6,Number(textCell(s,'Character','Size',mainRow(s))??.1111)*96)),align=textCell(s,'Paragraph','HorzAlign');let text=colour(textCell(s,'Character','Color',mainRow(s)),INK);if(contrast(text,fill==='none'?'#ffffff':fill)<3)text=contrast(INK,fill==='none'?'#ffffff':fill)>=3?INK:'#ffffff';
-  return {style:{...line,opacity:1,fill,fontSize:round(size),textColor:text,fontFamily:'inter',textAlign:align==='0'?'left':align==='2'?'right':'center'},line:!none,fill};
+  const size=Math.min(96,Math.max(6,Number(textCell(s,'Character','Size',mainRow(s))??.1111)*96)),align=textCell(s,'Paragraph','HorzAlign'),bits=Number(textCell(s,'Character','Style',mainRow(s))??0);let text=colour(textCell(s,'Character','Color',mainRow(s)),INK);if(contrast(text,fill==='none'?'#ffffff':fill)<1.5)text=contrast(INK,fill==='none'?'#ffffff':fill)>=3?INK:'#ffffff';
+  return {style:{...line,opacity:1,fill,fontSize:round(size),textColor:text,fontFamily:familyOf(textCell(s,'Character','Font',mainRow(s))),...(bits&1?{bold:true as const}:{}),...(bits&2?{italic:true as const}:{}),textAlign:align==='0'?'left':align==='2'?'right':'center'},line:!none,fill};
  }
  private draw(s:Sheet,node:XmlNode,to:Affine,w:number,h:number,k:number,group:string,owner:readonly string[]){
-  const {style,line,fill}=this.look(s,k),text=num(s,'HideText')?'':textOf(textNode(s)).replace(/\r\n?|\u2028/g,'\n').replace(/[\x00-\x09\x0b-\x1f]/g,' ').replace(/\s+$/,'').slice(0,1900);let own:Shape|undefined,count=0;
+  const {style,line,fill}=this.look(s,k),text=num(s,'HideText')?'':words(s).replace(/\r\n?|\u2028/g,'\n').replace(/[\x00-\x09\x0b-\x1f]/g,' ').replace(/\s+$/,'').slice(0,1900);let own:Shape|undefined,count=0;
   const picture=child(node,'ForeignData')??child(s.base?.node,'ForeignData');
   if(picture){const url=this.pictures.get(child(picture,'Rel')?.at.id??'');if(url){const b=box([to({x:0,y:0}),to({x:w,y:h})]);this.put(owner,group,{kind:'image',label:'',image:url,...b})}else this.note('有圖片的格式不支援，沒有帶入')}
   for(const g of [...sections(s,'Geometry')].sort((a,b)=>Number(a[0])-Number(b[0])).map(e=>e[1])){
    const flag=(n:string)=>Number(g.cells.get(n)?.at.V??0)!==0;if(flag('NoShow'))continue;const inside=flag('NoFill')?'none':fill,edge=line&&!flag('NoLine');if(inside==='none'&&!edge)continue;
    for(const path of outlines(g,w,h,()=>this.note('少數特殊曲線以直線代替'))){const q=this.path(path,to,{...style,fill:inside,...(edge?{}:{stroke:inside==='none'?style.stroke:inside,strokeWidth:.25})},group,owner);if(q){own=q;count++}}
   }
-  this.arrows(s,to,w,h,style,group,owner);if(!text.trim())return;
+  if(own&&count===1&&own.glyph&&!(own.style!.fill!=='none')){const start=headOf(s,'Begin'),end=headOf(s,'End');if(start||end)own.style={...own.style!,...(start?{startHead:start}:{}),...(end?{endHead:end}:{})}}
+  if(!text.trim())return;
   // Text in the middle of a plain box belongs to the box; any other text is placed where it stood.
   const tw=num(s,'TxtWidth',w),th=num(s,'TxtHeight',h),pin={x:num(s,'TxtPinX',w/2),y:num(s,'TxtPinY',h/2)},lx=num(s,'TxtLocPinX',tw/2),ly=num(s,'TxtLocPinY',th/2),mid={x:pin.x-lx+tw/2,y:pin.y-ly+th/2},vertical=cell(s,'VerticalAlign')??'1',centre=Math.abs(mid.x-w/2)<.02*Math.max(w,.1)&&Math.abs(mid.y-h/2)<.02*Math.max(h,.1);
   const size=style.fontSize,wide=Math.max(tw*k,1),label=wrap(text,w&&tw?wide:0,size),lines=label.split('\n').length;
@@ -95,13 +118,9 @@ class PageReader{
   const glyph:NonNullable<Shape['glyph']>=[];let last=start;pieces.forEach((q,i)=>{const e=closed&&i===pieces.length-1?start:n(q.to),c=q.c?.map(n);
    if(curved){const [u,v]=c??[last,e];if(!(same(last,e)&&same(u,e)&&same(v,e)))glyph.push({kind:'cubic',x1:last.x,y1:last.y,cx1:u.x,cy1:u.y,cx2:v.x,cy2:v.y,x2:e.x,y2:e.y})}
    else if(!same(last,e))glyph.push({kind:'line',x1:last.x,y1:last.y,x2:e.x,y2:e.y});last=e});
-  if(!glyph.length)return undefined;let first:Shape|undefined;for(let i=0;i<glyph.length;i+=128){const q=this.put(owner,group,{kind:'block',label:'',...a,ports:[],glyph:glyph.slice(i,i+128),style:closed&&glyph.length<=128?style:{...style,fill:'none'}});first??=q}return first;
+  if(!glyph.length)return undefined;let first:Shape|undefined;for(let i=0;i<glyph.length;i+=MAX_GLYPH){const q=this.put(owner,group,{kind:'block',label:'',...a,ports:[],glyph:glyph.slice(i,i+MAX_GLYPH),style:closed&&glyph.length<=MAX_GLYPH?style:{...style,fill:'none'}});first??=q}return first;
  }
  private track(s:Sheet,to:Affine,w:number,h:number):P[]|undefined{const all=[...sections(s,'Geometry').values()].filter(g=>Number(g.cells.get('NoShow')?.at.V??0)===0).flatMap(g=>outlines(g,w,h,()=>{}));return all.length===1&&all[0].pieces.every(q=>!q.c)?[all[0].from,...all[0].pieces.map(q=>q.to)].map(to).filter((p,i,a)=>!i||Math.hypot(p.x-a[i-1].x,p.y-a[i-1].y)>.05):undefined}
- private arrows(s:Sheet,to:Affine,w:number,h:number,style:ShapeStyle,group:string,owner:readonly string[]){
-  const p=num(s,'BeginArrow')||num(s,'EndArrow')?this.track(s,to,w,h):undefined;if(!p||p.length<2)return;const head=(a:P,b:P)=>{const l=Math.hypot(a.x-b.x,a.y-b.y),r=Math.min(9,l);if(!l)return;const wing=(t:number):P=>{const c=Math.cos(t),n=Math.sin(t),x=(a.x-b.x)/l*r,y=(a.y-b.y)/l*r;return {x:b.x+x*c-y*n,y:b.y+x*n+y*c}};const u=wing(.42),v=wing(-.42);this.path({from:u,pieces:[{to:b},{to:v},{to:u}]},q=>q,{...style,fill:style.stroke,lineType:'solid',strokeWidth:.5},group,owner)};
-  if(num(s,'EndArrow'))head(p[p.length-2],p[p.length-1]);if(num(s,'BeginArrow'))head(p[1],p[0]);
- }
  /** A line that was glued at both ends stays a wire, as long as both parts have a side to hold it. */
  private wire(s:Sheet,glue:Record<'BeginX'|'EndX',string>,to:Affine,w:number,h:number,k:number):boolean{
   const p=this.track(s,to,w,h),{none,...line}=this.stroke(s,k);if(!p||p.length<2||none)return false;
@@ -111,7 +130,7 @@ class PageReader{
   const port=({q,x,y}:{q:Shape;x:number;y:number}):{shapeId:string;portId:string}=>{const ports:Port[]=[...(q.ports??[])],old=ports.find(v=>Math.hypot((v.x-x)*q.width,(v.y-y)*q.height)<.5);if(old)return {shapeId:q.id,portId:old.id};const id='p'+(ports.length+1);
    if(q.kind==='ellipse')q.glyph=[{kind:'ellipse',x:0,y:0,width:100,height:100,style:{stroke:q.style!.stroke,strokeWidth:q.style!.strokeWidth,lineType:q.style!.lineType,fill:q.style!.fill,opacity:1}}];q.kind='block';q.ports=[...ports,{id,x,y}];return {shapeId:q.id,portId:id}};
   const place=({q,x,y}:{q:Shape;x:number;y:number})=>({x:q.x+x*q.width,y:q.y+y*q.height}),start=place(a),stop=place(b),bends=p.slice(1,-1).map(v=>({...v})),follow=(from:P,was:P,v:{x:number;y:number}|undefined)=>{if(!v)return;if(Math.abs(was.x-v.x)<.05)v.x=from.x;else if(Math.abs(was.y-v.y)<.05)v.y=from.y};
-  follow(start,p[0],bends[0]);follow(stop,p[p.length-1],bends[bends.length-1]);const label=textOf(textNode(s)).replace(/\s+/g,' ').trim().slice(0,200),style:WireStyle={...line,opacity:1,startArrow:num(s,'BeginArrow')>0,endArrow:num(s,'EndArrow')>0};
+  follow(start,p[0],bends[0]);follow(stop,p[p.length-1],bends[bends.length-1]);const label=words(s).replace(/\s+/g,' ').trim().slice(0,200),from=headOf(s,'Begin'),till=headOf(s,'End'),style:WireStyle={...line,opacity:1,startArrow:!!from,endArrow:!!till,...(from?{startHead:from}:{}),...(till?{endHead:till}:{})};
   this.wires.push({id:'w'+(++this.n),from:port(a),to:port(b),style,bends,...(label?{label}:{})});return true;
  }
 }

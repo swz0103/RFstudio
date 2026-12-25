@@ -1,18 +1,39 @@
-import { type Drawing, type Connector, wirePoints, shapeBounds, shapePorts, transformPoint, defaultWireStyle, defaultStyle, drawingFontStack, validateStyle, validateWireStyle, validateGlyph, vectorNodes, type Shape } from "./drawing";
+import { type Drawing, type Connector, wirePoints, shapeBounds, shapePorts, transformPoint, defaultWireStyle, defaultStyle, drawingFontStack, validateStyle, validateWireStyle, vectorNodes, type GlyphPrimitive, type Shape, type ShapeStyle } from "./drawing";
+import {plainText,richText} from "../format/rich-text";
+import {type Seg,glyphRuns,pointAt,slopeAt,piece} from "./contours";
+import {type ArrowHead,PLAIN_HEAD,dashes,headInset,headMarkup} from "./line-ends";
 import { spec } from "./symbols";
 import { paramText } from "./text";
-function customGlyph(value:unknown):string{
- return validateGlyph(value).map(p=>{
-  const a=p.style,attrs=a?` stroke="${a.stroke}" stroke-width="${a.strokeWidth}" stroke-dasharray="${a.lineType==="dash"?"8 5":a.lineType==="dot"?"2 4":"none"}" opacity="${a.opacity}"`:"";
+type Straight=Extract<GlyphPrimitive,{kind:"line"|"cubic"}>;
+const run=(list:readonly GlyphPrimitive[])=>(list as readonly Straight[]).map((p,i)=>(i?"":`M${p.x1} ${p.y1} `)+(p.kind==="line"?`L${p.x2} ${p.y2}`:`C${p.cx1} ${p.cy1} ${p.cx2} ${p.cy2} ${p.x2} ${p.y2}`)).join(" ");
+function customGlyph(glyph:readonly GlyphPrimitive[]):string{
+ return glyphRuns(glyph).map(q=>{
+  const p=glyph[q.first],a=p.style,attrs=a?` stroke="${a.stroke}" stroke-width="${a.strokeWidth}"${a.lineType==="solid"?' stroke-dasharray="none"':a.lineType==="dash"?' stroke-dasharray="8 5"':a.lineType==="dot"?' stroke-dasharray="2 4"':dashes(a.lineType,a.strokeWidth)} opacity="${a.opacity}"`:"";
   const fill=a?` fill="${a.fill}"`:"";
-  return p.kind==="line"?`<path d="M${p.x1} ${p.y1} L${p.x2} ${p.y2}" fill="none"${attrs}/>`:p.kind==="cubic"?`<path d="M${p.x1} ${p.y1} C${p.cx1} ${p.cy1} ${p.cx2} ${p.cy2} ${p.x2} ${p.y2}" fill="none"${attrs}/>`:p.kind==="rect"?`<rect x="${p.x}" y="${p.y}" width="${p.width}" height="${p.height}"${attrs}${fill}/>`:`<ellipse cx="${p.x+p.width/2}" cy="${p.y+p.height/2}" rx="${p.width/2}" ry="${p.height/2}"${attrs}${fill}/>`;
+  return p.kind==="rect"?`<rect x="${p.x}" y="${p.y}" width="${p.width}" height="${p.height}"${attrs}${fill}/>`:p.kind==="ellipse"?`<ellipse cx="${p.x+p.width/2}" cy="${p.y+p.height/2}" rx="${p.width/2}" ry="${p.height/2}"${attrs}${fill}/>`:`<path d="${run(glyph.slice(q.first,q.first+q.count))}${q.closed?" Z":""}" fill="none"${attrs}/>`;
  }).join("");
+}
+/** A line without the bit that its arrowheads cover. */
+function trimmed(segs:readonly Seg[],start:number,end:number):Seg[]{
+ const cut=(list:Seg[],by:number):Seg[]=>{while(by>0&&list.length){const s=list[list.length-1];let t=1,left=by,p=s.b;for(;t>1e-9&&left>1e-9;){const step=s.c?1/32:1,q=pointAt(s,Math.max(0,t-step)),l=Math.hypot(q.x-p.x,q.y-p.y);if(l>=left){t-=step*left/l;left=0}else{t-=step;left-=l;p=q}}if(t>1e-6){list[list.length-1]=piece(s,0,t);return list}list.pop();by=left}return list};
+ const flip=(l:readonly Seg[])=>l.map(s=>piece(s,1,0)).reverse();return flip(cut(flip(cut([...segs],end)),start));
+}
+const pathOf=(segs:readonly Seg[])=>segs.map((s,i)=>(i?"":`M${+s.a.x.toFixed(3)} ${+s.a.y.toFixed(3)}`)+(s.c?`C${[...s.c,s.b].map(p=>+p.x.toFixed(3)+" "+ +p.y.toFixed(3)).join(" ")}`:`L${+s.b.x.toFixed(3)} ${+s.b.y.toFixed(3)}`)).join("");
+/** An open line with arrowheads, in the size it has on the page. */
+function endedLine(s:Shape,a:ShapeStyle):string|undefined{
+ if(!a.startHead&&!a.endHead||!s.glyph)return undefined;const runs=glyphRuns(s.glyph);if(runs.length!==1||runs[0].closed)return undefined;
+ const sx=s.width/100,sy=s.height/100,segs=(s.glyph as readonly Straight[]).map((p):Seg=>({a:{x:p.x1*sx,y:p.y1*sy},b:{x:p.x2*sx,y:p.y2*sy},...(p.kind==="cubic"?{c:[{x:p.cx1*sx,y:p.cy1*sy},{x:p.cx2*sx,y:p.cy2*sy}] as const}:{})}));
+ const first=segs[0],last=segs[segs.length-1],from=(q:Seg,t:number,k:number):Point=>{const v=slopeAt(q,t),p=pointAt(q,t),l=Math.hypot(v.x,v.y);if(l<1e-6){const o=pointAt(q,t+k*.1);return o}return {x:p.x+v.x/l*k,y:p.y+v.y/l*k}};
+ // The head follows the line where it really meets it, not the slope at its very tip.
+ const aim=(q:Seg,t:number,k:number,h:ArrowHead):Point=>{const reach=headInset(h,a.strokeWidth);if(!q.c||reach<1)return from(q,t,k);const tip=pointAt(q,t);for(let i=1;i<=20;i++){const p=pointAt(q,t+k*i/20);if(Math.hypot(p.x-tip.x,p.y-tip.y)>=reach)return p}return pointAt(q,1-t)};
+ const body=trimmed(segs,a.startHead?headInset(a.startHead,a.strokeWidth):0,a.endHead?headInset(a.endHead,a.strokeWidth):0);
+ return (body.length?`<path d="${pathOf(body)}" fill="none"${a.lineType==="solid"?' stroke-linecap="butt"':""}/>`:"")+(a.startHead?headMarkup(a.startHead,first.a,aim(first,0,1,a.startHead),a.stroke,a.strokeWidth):"")+(a.endHead?headMarkup(a.endHead,last.b,aim(last,1,-1,a.endHead),a.stroke,a.strokeWidth):"");
 }
 /** Fill the continuous closed contour once, then draw its original
  * individual strokes unchanged. Never fill separate open Bézier segments. */
 function closedVectorFill(s:Shape,fill:string):string{
  if(fill==='none')return '';
- const v=vectorNodes(s);if(!v?.closed||!v.points.length)return '';
+ const v=vectorNodes(s);if(!v){const g=s.ports?.length===0?s.glyph:undefined,runs=g&&glyphRuns(g);return g&&runs&&runs.length>1&&runs.every(r=>r.closed&&(g[r.first].kind==='line'||g[r.first].kind==='cubic')&&!g[r.first].style)?`<path data-vector-fill="" d="${runs.map(r=>run(g.slice(r.first,r.first+r.count))+' Z').join(' ')}" fill="${fill}" fill-rule="evenodd" stroke="none"/>`:''}if(!v.closed||!v.points.length)return '';
  const p=v.points;let d='M'+p[0].x+' '+p[0].y;
  if(v.cubic){for(let i=1;i<p.length;i+=3)d+=' C'+p.slice(i,i+3).map(q=>q.x+' '+q.y).join(' ');}
  else for(const q of p.slice(1))d+=' L'+q.x+' '+q.y;
@@ -43,18 +64,18 @@ export interface Caption{readonly lines:readonly {readonly text:string;readonly 
 /** Where the name and the numbers of a part are written: below it, above when a wire can leave downwards, beside it
  * when wires can leave both ways. */
 export function caption(s:Shape):Caption{
- const a=s.style??defaultStyle,b=shapeBounds(s),size=a.fontSize,small=Math.max(6,size-2),text=s.label?s.label.split("\n"):[],info=s.params?.hidden?[]:pairs(paramText(s.params)),step=size*1.3,inside=INSIDE.has(s.kind)&&!s.glyph&&!s.rings;
- const ends=shapePorts(s).map(p=>transformPoint(s,p.x*s.width,p.y*s.height)),middle=(v:number,from:number,size:number)=>v>from+1&&v<from+size-1,down=ends.some(c=>Math.abs(c.y-b.y-b.height)<1e-6&&middle(c.x,b.x,b.width)),up=ends.some(c=>Math.abs(c.y-b.y)<1e-6&&middle(c.x,b.x,b.width)),beside=!inside&&down&&up&&!ends.some(c=>Math.abs(c.x-b.x-b.width)<1e-6);
- const anchor=beside||a.textAlign==="left"?"start" as const:a.textAlign==="right"?"end" as const:"middle" as const;
- const x=beside?b.x+b.width+8:anchor==="start"?b.x:anchor==="end"?b.x+b.width:b.x+b.width/2,tall=text.length*step+info.length*small*1.35;
- let y=inside||beside?b.y+(b.height-tall)/2:down?b.y-6-tall:b.y+b.height+4;const top=y;
+ const a=s.style??defaultStyle,b=shapeBounds(s),size=a.fontSize,small=Math.max(6,size-2),text=s.label?s.label.split("\n"):[],side=s.caption?.side,info=s.params?.hidden?[]:pairs(paramText(s.params)),step=size*1.3,inside=side?side==="inside":INSIDE.has(s.kind)&&!s.glyph&&!s.rings&&!s.bare;
+ const ends=shapePorts(s).map(p=>transformPoint(s,p.x*s.width,p.y*s.height)),middle=(v:number,from:number,size:number)=>v>from+1&&v<from+size-1,down=side?side==="above":ends.some(c=>Math.abs(c.y-b.y-b.height)<1e-6&&middle(c.x,b.x,b.width)),up=ends.some(c=>Math.abs(c.y-b.y)<1e-6&&middle(c.x,b.x,b.width)),beside=side?side==="left"||side==="right":!inside&&down&&up&&!ends.some(c=>Math.abs(c.x-b.x-b.width)<1e-6);
+ const anchor=side==="left"?"end" as const:beside||a.textAlign==="left"?"start" as const:a.textAlign==="right"?"end" as const:"middle" as const;
+ const x=(s.caption?.dx??0)+(side==="left"?b.x-8:beside?b.x+b.width+8:anchor==="start"?b.x:anchor==="end"?b.x+b.width:b.x+b.width/2),tall=text.length*step+info.length*small*1.35;
+ let y=(s.caption?.dy??0)+(inside||beside?b.y+(b.height-tall)/2:down?b.y-6-tall:b.y+b.height+4);const top=y;
  const lines:{text:string;x:number;y:number;size:number;soft:boolean}[]=[],pad=inside&&anchor!=="middle"?anchor==="start"?8:-8:0;for(const t of text){lines.push({text:t,x:x+pad,y:y+size,size,soft:false});y+=step}
  for(const t of info){lines.push({text:t,x:x+pad,y:y+small,size:small,soft:true});y+=small*1.3}
- const wide=Math.max(24,...lines.map(l=>textWidth(l.text,l.size)));
+ const wide=Math.max(24,...lines.map(l=>textWidth(l.text,l.size)*(a.bold?1.06:1)));
  return {lines,anchor,box:{x:anchor==="start"?x+pad:anchor==="end"?x+pad-wide:x-wide/2,y:top,width:wide,height:Math.max(tall,step)}};
 }
 /** Close enough to place and pick text without a browser: full-width characters are one em, others about half. */
-export const textWidth=(t:string,size:number)=>[...t].reduce((n,c)=>n+(/[\u2e80-\uffef]/.test(c)?1:/[A-Z0-9mwMW@%]/.test(c)?.64:.52),0)*size;
+export const textWidth=(t:string,size:number)=>[...plainText(t)].reduce((n,c)=>n+(/[\u2e80-\uffef]/.test(c)?1:/[A-Z0-9mwMW@%]/.test(c)?.64:.52),0)*size;
 /** Middle of the longest straight piece of a wire, where its text goes. */
 export function wireLabelPlace(points:readonly Point[]):{x:number;y:number;level:boolean}{
  let at={x:points[0].x,y:points[0].y,level:true},most=-1;
@@ -86,7 +107,6 @@ export function wireOutline(points:readonly Point[],radius:number,hops:readonly 
   else out+=`L${b.x} ${b.y}`;
  }return out;
 }
-const dash=(t:string,w:number)=>t==="dash"?` stroke-dasharray="${w*4} ${w*3}"`:t==="dot"?` stroke-dasharray="0 ${w*3}" stroke-linecap="round"`:"";
 export const wireRadius=(w:Connector)=>w.style?.cornerRadius??0;
 /** Everything the drawing shows, with its frame. Used for text and thin lines at the edge as well. */
 export function drawingBox(d:Drawing,margin=0):Box|undefined{
@@ -98,20 +118,21 @@ export function drawingBox(d:Drawing,margin=0):Box|undefined{
 export const wireText=(w:Connector)=>Math.max(10,Math.min(18,11+(w.style?.strokeWidth??2)/2));
 /** The inside of the drawing, without its outer element: parts drawn at their true size, ready for any view. */
 export function drawingMarkup(d:Drawing,hops=true,picture:(data:string)=>string=v=>v):string{
- const seen=d.shapes.filter(s=>!s.hidden),ids=new Set(seen.map(s=>s.id)),over=hops?wireHops(d):undefined;
+ const seen=d.shapes.filter(s=>!s.hidden),ids=new Set(seen.map(s=>s.id)),over=hops&&!d.page?.flat?wireHops(d):undefined;
  const wire=(w:Connector)=>{
-  const s=validateWireStyle(w.style??defaultWireStyle),route=wirePoints(d,w),p=route.filter((q,i)=>!i||q.x!==route[i-1].x||q.y!==route[i-1].y),size=4+s.strokeWidth*2;
-  const head=(a:Point,b:Point)=>{const t=Math.atan2(a.y-b.y,a.x-b.x)*180/Math.PI;return `<path transform="translate(${a.x} ${a.y}) rotate(${+t.toFixed(3)})" d="M0 0L${-size*1.3} ${-size/2}L${-size*1.3} ${size/2}Z" fill="${s.stroke}" stroke="none"/>`};
-  return `<g data-wire="${escapeXml(w.id)}" opacity="${s.opacity}" stroke="${s.stroke}" stroke-width="${s.strokeWidth}"><path fill="none"${dash(s.lineType,s.strokeWidth)} d="${wireOutline(route,wireRadius(w),over?.get(w.id))}"/>${p.length>1&&s.startArrow?head(p[0],p[1]):""}${p.length>1&&s.endArrow?head(p[p.length-1],p[p.length-2]):""}</g>`;
+  const s=validateWireStyle(w.style??defaultWireStyle),route=wirePoints(d,w),p=route.filter((q,i)=>!i||q.x!==route[i-1].x||q.y!==route[i-1].y),start=s.startArrow?s.startHead??PLAIN_HEAD:undefined,end=s.endArrow?s.endHead??PLAIN_HEAD:undefined,body=route.map(q=>({...q}));
+  const back=(h:ArrowHead,way:readonly Point[],put:(q:Point)=>void)=>{const [a,b]=way,l=Math.hypot(a.x-b.x,a.y-b.y),by=Math.min(headInset(h,s.strokeWidth),l*.9);put({x:a.x+(b.x-a.x)*by/l,y:a.y+(b.y-a.y)*by/l})},move=(from:Point,to:Point)=>{for(const q of body)if(q.x===from.x&&q.y===from.y){q.x=to.x;q.y=to.y}};
+  if(p.length>1){if(start)back(start,p,q=>move(p[0],q));if(end)back(end,[...p].reverse(),q=>move(p[p.length-1],q))}
+  return `<g data-wire="${escapeXml(w.id)}" opacity="${s.opacity}" stroke="${s.stroke}" stroke-width="${s.strokeWidth}"${start||end?' stroke-linecap="butt"':""}><path fill="none"${dashes(s.lineType,s.strokeWidth)} d="${wireOutline(body,wireRadius(w),over?.get(w.id))}"/>${p.length>1&&start?headMarkup(start,p[0],p[1],s.stroke,s.strokeWidth):""}${p.length>1&&end?headMarkup(end,p[p.length-1],p[p.length-2],s.stroke,s.strokeWidth):""}</g>`;
  };
- const written=(w:Connector)=>{const s=validateWireStyle(w.style??defaultWireStyle),route=wirePoints(d,w);const at=wireLabelPlace(route),n=wireText(w);return `<text data-wire-text="${escapeXml(w.id)}" x="${at.level?at.x:at.x+8}" y="${at.level?at.y-7:at.y+n*.35}" text-anchor="${at.level?"middle":"start"}" font-family="${drawingFontStack("inter")}" font-size="${n}" fill="${s.stroke}" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round" opacity="${s.opacity}">${escapeXml(w.label??"")}</text>`};
+ const written=(w:Connector)=>{const s=validateWireStyle(w.style??defaultWireStyle),route=wirePoints(d,w);const at=wireLabelPlace(route),n=wireText(w);return `<text data-wire-text="${escapeXml(w.id)}" x="${at.level?at.x:at.x+8}" y="${at.level?at.y-7:at.y+n*.35}" text-anchor="${at.level?"middle":"start"}" font-family="${drawingFontStack("inter")}" font-size="${n}" fill="${s.stroke}" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round" opacity="${s.opacity}">${richText(w.label??"")}</text>`};
  const part=(s:Shape)=>{
   const a=validateStyle(s.style??defaultStyle),c=spec(s.kind),sx=s.width/100,sy=s.height/100,mid=`${s.width/2} ${s.height/2}`,font=drawingFontStack(a.fontFamily??"sans-serif");
-  const body=s.kind==="image"?(s.image?`<image width="${s.width}" height="${s.height}" preserveAspectRatio="none" href="${picture(s.image)}"/>`:`<rect width="${s.width}" height="${s.height}"/>`):stretchGlyph(s.rings?`<path fill-rule="evenodd" d="${s.rings.map(r=>"M"+r.map(p=>p.x+" "+p.y).join("L")+"Z").join("")}"/>`:s.glyph?closedVectorFill(s,a.fill)+customGlyph(s.glyph):c.glyph,sx,sy);
+  const body=s.kind==="image"?(s.image?`<image width="${s.width}" height="${s.height}" preserveAspectRatio="none" href="${picture(s.image)}"/>`:`<rect width="${s.width}" height="${s.height}"/>`):(endedLine(s,a)??stretchGlyph(s.bare?"":s.rings?`<path fill-rule="evenodd" d="${s.rings.map(r=>"M"+r.map(p=>p.x+" "+p.y).join("L")+"Z").join("")}"/>`:s.glyph?closedVectorFill(s,a.fill)+customGlyph(s.glyph):c.glyph,sx,sy));
   const turn=s.rotation||s.flipX||s.flipY?` transform="translate(${mid}) rotate(${s.rotation??0}) scale(${s.flipX?-1:1} ${s.flipY?-1:1}) translate(${-s.width/2} ${-s.height/2})"`:"";
-  const marks=s.glyph||s.rings?"":(c.marks??[]).map(m=>{const q=transformPoint(s,m.x*sx,m.y*sy),n=m.size*Math.min(sx,sy)*(m.size>28?.9:1);return `<text x="${+(q.x-s.x).toFixed(2)}" y="${+(q.y-s.y+n*.36).toFixed(2)}" text-anchor="middle" font-family="${drawingFontStack("inter")}" font-weight="600" font-size="${+n.toFixed(2)}" fill="${a.stroke}" stroke="none">${escapeXml(m.text)}</text>`}).join("");
-  const words=caption(s),text=words.lines.map(l=>`<text x="${+(l.x-s.x).toFixed(2)}" y="${+(l.y-s.y).toFixed(2)}" text-anchor="${words.anchor}" font-family="${font}" font-size="${l.size}" fill="${a.textColor}"${l.soft?' fill-opacity=".72"':""} stroke="none">${escapeXml(l.text)}</text>`).join("");
-  return `<g data-shape="${escapeXml(s.id)}" transform="translate(${s.x} ${s.y})" opacity="${a.opacity}"><g color="${a.stroke}" stroke="${a.stroke}" stroke-width="${a.strokeWidth}"${dash(a.lineType,a.strokeWidth)} fill="${a.fill}"${turn}>${body}</g>${marks}${text}</g>`;
+  const marks=s.glyph||s.rings||s.bare?"":(c.marks??[]).map(m=>{const q=transformPoint(s,m.x*sx,m.y*sy),n=m.size*Math.min(sx,sy)*(m.size>28?.9:1);return `<text x="${+(q.x-s.x).toFixed(2)}" y="${+(q.y-s.y+n*.36).toFixed(2)}" text-anchor="middle" font-family="${drawingFontStack("inter")}" font-weight="600" font-size="${+n.toFixed(2)}" fill="${a.stroke}" stroke="none">${escapeXml(m.text)}</text>`}).join("");
+  const words=caption(s),text=words.lines.map(l=>`<text x="${+(l.x-s.x).toFixed(2)}" y="${+(l.y-s.y).toFixed(2)}" text-anchor="${words.anchor}" font-family="${font}"${a.bold?' font-weight="700"':""}${a.italic?' font-style="italic"':""} font-size="${l.size}" fill="${a.textColor}"${l.soft?' fill-opacity=".72"':""} stroke="none">${l.soft?escapeXml(l.text):richText(l.text)}</text>`).join("");
+  return `<g data-shape="${escapeXml(s.id)}" transform="translate(${s.x} ${s.y})" opacity="${a.opacity}"><g color="${a.stroke}" stroke="${a.stroke}" stroke-width="${a.strokeWidth}"${dashes(a.lineType,a.strokeWidth)} fill="${a.fill}"${turn}>${body}</g>${marks}${text}</g>`;
  };
  // A filled frame or picture behind parts must not cover the wires between them.
  const behind=new Set(seen.filter((s,i)=>!shapePorts(s).length&&seen.some((o,j)=>j>i&&shapePorts(o).length&&o.x<s.x+s.width&&s.x<o.x+o.width&&o.y<s.y+s.height&&s.y<o.y+o.height)).map(s=>s.id));

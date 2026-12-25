@@ -1,4 +1,4 @@
-import {type Drawing,type Shape,type ShapeStyle,type WireStyle,assertLockedUnchanged,emptyDrawing,expandGroups,selectionBounds,shapeBounds} from '../../../packages/rf-visio/drawing';
+import {type Drawing,type Shape,type ShapeStyle,type WireStyle,assertLockedUnchanged,closeGroup,emptyDrawing,inGroup,openGroup,topGroup,expandGroups,selectionBounds,shapeBounds} from '../../../packages/rf-visio/drawing';
 import {parseVsdx} from '../../../packages/rf-visio/vsdx';
 import {bookOf,copyNetworkToPage,MAX_PAGES,parseDrawingBook,validatePageName,type DrawingBook,type DrawingPage} from '../../../packages/rf-visio/book';
 import {parseDrawing} from '../../../packages/rf-visio/editor';
@@ -9,18 +9,24 @@ export const PART_STYLE:Readonly<ShapeStyle>={stroke:'#171c21',strokeWidth:1.8,l
 export const FRAME_STYLE:Readonly<ShapeStyle>={...PART_STYLE,fill:'none'};
 export const WIRE_STYLE:Readonly<WireStyle>={stroke:'#171c21',strokeWidth:1.8,lineType:'solid',opacity:1,startArrow:false,endArrow:false,cornerRadius:4};
 export const styleFor=(kind:Shape['kind']):ShapeStyle=>['rectangle','ellipse','annotation','image'].includes(kind)?{...FRAME_STYLE}:{...PART_STYLE};
-export const problem=(e:unknown)=>{const t=e instanceof Error?e.message:String(e);if(/[\u4e00-\u9fff]/.test(t))return t;return /Locked|Unlock/.test(t)?'有元件鎖定了；先解除鎖定':/duplicate layer/i.test(t)?'已經有這個名稱的圖層':/layer name/.test(t)?'圖層名稱不能空白，最多 80 字':/Group spans/.test(t)?'群組裡的元件要在同一個圖層':/group members/.test(t)?'群組裡有隱藏的元件；先讓它顯示':/limit|large|exceed/i.test(t)?'內容太多，超過上限':'這個動作不能用在目前的選取'};
+export const problem=(e:unknown)=>{const t=e instanceof Error?e.message:String(e);if(/[\u4e00-\u9fff]/.test(t))return t;return /Locked|Unlock/.test(t)?'有元件鎖定了；先解除鎖定':/Assembly exceeds/.test(t)?'一個元件最多 1000 個圖形、400 條線':/duplicate layer/i.test(t)?'已經有這個名稱的圖層':/layer name/.test(t)?'圖層名稱不能空白，最多 80 字':/Group spans/.test(t)?'群組裡的元件要在同一個圖層':/group members/.test(t)?'群組裡有隱藏的元件；先讓它顯示':/limit|large|exceed/i.test(t)?'內容太多，超過上限':'這個動作不能用在目前的選取'};
 type State={pages:readonly DrawingPage[];active:string};
 /** Pages, selection and undo of the diagrams. Everything the editor does goes through `commit`. */
 export class DiagramStore{
  private state:State;private past:State[]=[];private future:State[]=[];private book:DrawingBook|undefined;
- chosen=new Set<string>();wire='';
+ chosen=new Set<string>();wire='';/** The group whose contents are being edited, as its path. */inside='';private view:{of:Drawing;path:string;drawing:Drawing}|undefined;
  constructor(private readonly host:BenchHost,private readonly changed:()=>void){this.state=this.blank();this.sync(true)}
  private blank():State{const id=this.id();return {pages:[{id,name:'頁面 1',drawing:emptyDrawing()}],active:id}}
  readonly id=()=>crypto.randomUUID?.()??this.host.newId();
  get pages(){return this.state.pages}get active(){return this.state.active}
  get page(){return this.state.pages.find(p=>p.id===this.state.active)??this.state.pages[0]}
- get drawing():Drawing{return this.page.drawing}
+ /** What the editor works on. Inside a group its parts stand on their own; `commit` puts them back. */
+ get drawing():Drawing{const of=this.page.drawing,path=this.inside;if(!path)return of;if(this.view?.of!==of||this.view.path!==path)this.view={of,path,drawing:openGroup(of,path)};return this.view.drawing}
+ member(id:string){return !this.inside||this.page.drawing.shapes.some(s=>s.id===id&&inGroup(s,this.inside))}
+ /** Go into the outermost group of this object. */
+ enter(id:string):boolean{const g=topGroup(this.drawing.shapes.find(s=>s.id===id)??{});if(!g)return false;this.inside=this.inside?this.inside+'/'+g:g;this.pick([id]);return true}
+ /** One level out, with the group just left as the selection. */
+ leave():boolean{if(!this.inside)return false;const path=this.inside;this.inside=path.split('/').slice(0,-1).join('/');this.pick(this.page.drawing.shapes.filter(s=>inGroup(s,path)&&!s.hidden).map(s=>s.id));return true}
  get canUndo(){return this.past.length>0}get canRedo(){return this.future.length>0}
  get empty(){return this.state.pages.length===1&&!this.drawing.shapes.length}
  /** Another project was opened: start over with its diagrams. */
@@ -30,23 +36,25 @@ export class DiagramStore{
   this.book=book;this.state=next;return true;
  }
  private push(next:State):boolean{const now=this.state;if(!this.publish(next))return false;this.past=[...this.past,now].slice(-100);this.future=[];this.tidy();this.changed();return true}
- private tidy(){const d=this.drawing;this.chosen=new Set([...this.chosen].filter(id=>d.shapes.some(s=>s.id===id&&!s.hidden)));if(!d.connectors.some(w=>w.id===this.wire))this.wire=''}
+ private tidy(){if(this.inside&&!this.page.drawing.shapes.some(s=>inGroup(s,this.inside)))this.inside='';const d=this.drawing;this.chosen=new Set([...this.chosen].filter(id=>d.shapes.some(s=>s.id===id&&!s.hidden)));if(!d.connectors.some(w=>w.id===this.wire))this.wire=''}
  /** Accept a changed page. Wires that find their own way follow; locked parts may not change. */
  commit(next:Drawing,select?:readonly string[],wire=''):boolean{
   const now=this.drawing;try{const d=refreshSmart(now,next);if(d!==now){assertLockedUnchanged(now,d);if(d.shapes.length>2000||d.connectors.length>4000)throw Error('limit')}
    if(select){this.chosen=new Set(select);this.wire=wire}
    if(d===now){this.changed();return true}
-   return this.push({...this.state,pages:this.state.pages.map(p=>p.id===this.page.id?{...p,drawing:d}:p)});
+   return this.push({...this.state,pages:this.state.pages.map(p=>p.id===this.page.id?{...p,drawing:this.inside?closeGroup(this.page.drawing,d,this.inside):d}:p)});
   }catch(e){this.host.report(problem(e));this.changed();return false}
  }
  /** Run a change and report in plain words when it is not possible. */
  edit(change:(d:Drawing)=>Drawing,select?:readonly string[]):boolean{try{return this.commit(change(this.drawing),select)}catch(e){this.host.report(problem(e));this.changed();return false}}
  private travel(from:State[],to:State[]):void{const s=from.pop();if(!s)return;to.push(this.state);if(!this.publish(s)){to.pop();from.push(s);return}this.tidy();this.changed()}
  undo(){this.travel(this.past,this.future)}redo(){this.travel(this.future,this.past)}
- clear(){this.chosen=new Set();this.wire=''}
- pick(ids:readonly string[],wire=''){this.chosen=new Set(expandGroups(this.drawing,ids));this.wire=wire;this.changed()}
+ clear(){this.chosen=new Set();this.wire='';this.inside=''}
+ pick(ids:readonly string[],wire=''){this.chosen=new Set(expandGroups(this.drawing,ids.filter(id=>this.member(id))));this.wire=wire;this.changed()}
  get ids(){return [...this.chosen]}
  get shape():Shape|undefined{return this.chosen.size===1?this.drawing.shapes.find(s=>this.chosen.has(s.id)):undefined}
+ /** The one part that is chosen, also when its lines are separate objects around it. */
+ get part():Shape|undefined{if(this.shape)return this.shape;const list=this.drawing.shapes.filter(s=>this.chosen.has(s.id)),bare=list.filter(s=>s.bare);return bare.length===1&&list.every(s=>topGroup(s)!==undefined&&topGroup(s)===topGroup(bare[0]))?bare[0]:undefined}
  get connector(){return this.wire?this.drawing.connectors.find(w=>w.id===this.wire):undefined}
  get hits():TextHit[]{return this.wire?[{kind:'wire',id:this.wire}]:this.ids.map(id=>({kind:'shape' as const,id}))}
  /** Looking at another page is not a change to undo. */
@@ -57,11 +65,11 @@ export class DiagramStore{
  }
  /** The chosen parts with the wires between them, on another page or a new one. They keep their place, or go below what is there. */
  copyTo(id:string){
-  const from=this.page,to=this.pages.find(p=>p.id===id),ids=this.ids;if(!ids.length||to===from)return;if(!to&&this.pages.length>=MAX_PAGES){this.host.report(`最多 ${MAX_PAGES} 頁`);return}
+  const from={...this.page,drawing:this.drawing},to=this.pages.find(p=>p.id===id),ids=this.ids;if(!ids.length||to?.id===from.id)return;if(!to&&this.pages.length>=MAX_PAGES){this.host.report(`最多 ${MAX_PAGES} 頁`);return}
   try{
    const target=to?.drawing??emptyDrawing(),b=selectionBounds(from.drawing,expandGroups(from.drawing,ids)),there=target.shapes.map(shapeBounds),hit=there.some(q=>b.x<q.x+q.width+20&&q.x<b.x+b.width+20&&b.y<q.y+q.height+20&&q.y<b.y+b.height+20),y=hit?Math.ceil((Math.max(...there.map(q=>q.y+q.height))+40)/10)*10:b.y;
    const r=copyNetworkToPage(from.drawing,target,ids,'top-left',{x:b.x,y},this.id),used=new Set(this.pages.map(p=>p.name));let n=this.pages.length+1;while(used.has('頁面 '+n))n++;
-   const page=to?{...to,drawing:r.drawing}:{id:this.id(),name:'頁面 '+n,drawing:r.drawing};this.chosen=new Set(r.ids);this.wire='';
+   const page=to?{...to,drawing:r.drawing}:{id:this.id(),name:'頁面 '+n,drawing:r.drawing};this.chosen=new Set(r.ids);this.wire='';this.inside='';
    if(this.push({pages:to?this.pages.map(p=>p===to?page:p):[...this.pages,page],active:page.id}))this.host.report(`已複製到「${page.name}」`+(r.omittedExternalWires?`，${r.omittedExternalWires} 條接到外面的線沒有複製`:''));
   }catch(e){this.host.report(problem(e));this.changed()}
  }

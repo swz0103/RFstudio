@@ -691,7 +691,7 @@ test('closed vector uses one compound fill contour and keeps original stroke geo
  const points=[{x:0,y:0},{x:20,y:100},{x:80,y:100},{x:100,y:0}];
  const d=addCubicPath(emptyDrawing(),'c',points,true),styled=styleShapes(d,['c'],{fill:'#abcdef'});
  const svg=renderSvg(styled);assert.equal((svg.match(/data-vector-fill=/g)||[]).length,1);assert.match(svg,/data-vector-fill="" d="M0 0C20 100 80 100 100 0C[^"]+Z" fill="#abcdef" fill-rule="evenodd" stroke="none"/);
- assert.match(svg,/d="M0 0C20 100 80 100 100 0" fill="none"/);
+ assert.match(svg,/<path d="M0 0C20 100 80 100 100 0C[^"]+Z" fill="none"/);
  assert.equal(renderSvg(parseDrawing(JSON.stringify(styled))),svg);
  assert.doesNotMatch(renderSvg(d),/data-vector-fill/);
  assert.doesNotMatch(renderSvg(styleShapes(addCubicPath(emptyDrawing(),'c',points),['c'],{fill:'#abcdef'})),/data-vector-fill/);

@@ -1,4 +1,4 @@
-import { type Drawing, setGeometry, transformPoint, shapeBounds, wirePoints, shapePorts, portPosition, type Endpoint } from "./drawing";
+import { type Drawing, topGroup, setGeometry, transformPoint, shapeBounds, wirePoints, shapePorts, portPosition, type Endpoint } from "./drawing";
 export type Point={x:number;y:number};
 export type Viewport={x:number;y:number;zoom:number};
 export function worldPoint(p:Point,v:Viewport):Point {
@@ -10,12 +10,12 @@ export function zoomAt(v:Viewport,p:Point,zoom:number):Viewport {
  if(!Number.isFinite(zoom)||zoom<.1||zoom>8) throw new Error("Invalid zoom");
  return {x:p.x-w.x*zoom,y:p.y-w.y*zoom,zoom};
 }
-export type Drag={id:string;start:Point;origin:Point;base:Drawing;ids:readonly string[]};
+export type Drag={id:string;start:Point;origin:Point;base:Drawing;ids:readonly string[];/** Where the grid starts. */zero?:Point};
 export function previewDrag(d:Drag,p:Point,grid:number):Drawing {
  if(![p.x,p.y,grid].every(Number.isFinite)||grid<0)throw Error("Invalid drag");
  if(p.x===d.start.x&&p.y===d.start.y)return d.base;
- const snap=(v:number)=>grid?Math.round(v/grid)*grid:v;
- const dx=snap(d.origin.x+p.x-d.start.x)-d.origin.x,dy=snap(d.origin.y+p.y-d.start.y)-d.origin.y;
+ const snap=(v:number,zero:number)=>grid?Math.round((v-zero)/grid)*grid+zero:v;
+ const dx=snap(d.origin.x+p.x-d.start.x,d.zero?.x??0)-d.origin.x,dy=snap(d.origin.y+p.y-d.start.y,d.zero?.y??0)-d.origin.y;
  const ids=new Set(d.ids);
  return {...d.base,shapes:d.base.shapes.map(s=>{if(!ids.has(s.id))return s;const x=s.x+dx,y=s.y+dy;if(!Number.isFinite(x)||!Number.isFinite(y))throw Error("Invalid move");return {...s,x,y};})};
 }
@@ -92,7 +92,7 @@ export function resizeShape(d:Drawing,id:string,handle:ResizeHandle,delta:Point,
  if(lock){const scale=Math.max(.01/s.width,.01/s.height,hx&&hy?(Math.abs(w/s.width-1)>=Math.abs(h/s.height-1)?w/s.width:h/s.height):hx?w/s.width:h/s.height);w=s.width*scale;h=s.height*scale;}
  if(!Number.isFinite(snapTolerance)||snapTolerance<0)throw Error("Invalid resize snap tolerance");
  if(snapTolerance>0){
-  const targets=d.shapes.filter(q=>q.id!==id&&!q.hidden&&(s.groupId===undefined||q.groupId!==s.groupId));
+  const targets=d.shapes.filter(q=>q.id!==id&&!q.hidden&&(s.groupId===undefined||topGroup(q)!==topGroup(s)));
   const nearest=(value:number,key:"width"|"height")=>{let best=value,distance=snapTolerance;for(const q of targets){const next=q[key],error=Math.abs(value-next);if(next>=.01&&error<=distance){distance=error;best=next;}}return best;};
   if(lock){const candidates=[...(hx?[nearest(w,"width")/s.width]:[]),...(hy?[nearest(h,"height")/s.height]:[])].filter(f=>Math.abs(f*s.width-w)>1e-12||Math.abs(f*s.height-h)>1e-12);if(candidates.length){const factor=candidates.reduce((a,b)=>Math.hypot(a*s.width-w,a*s.height-h)<=Math.hypot(b*s.width-w,b*s.height-h)?a:b);w=factor*s.width;h=factor*s.height;}}
   else {if(hx)w=nearest(w,"width");if(hy)h=nearest(h,"height");}

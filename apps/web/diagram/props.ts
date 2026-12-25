@@ -1,9 +1,13 @@
-import {assignLayer,createLayer,duplicateSelectionArray,portsAfterSwap,removeEmptyLayer,renameLayer,swapPart,drawingFontStack,isDrawingFont,DEFAULT_LAYER,layerSummary,linkPlot,setCustomPorts,setGeometry,setLayerLocked,setLayerVisibility,setLocked,setParams,styleShapes,styleWire,labelWire,renameShape,shapePorts,defaultStyle,defaultWireStyle,type DrawingFont,type PartParams,type Shape,type ShapeStyle,type WireStyle} from '../../../packages/rf-visio/drawing';
+import {assignLayer,createLayer,duplicateSelectionArray,portsAfterSwap,removeEmptyLayer,renameLayer,swapPart,drawingFontStack,isDrawingFont,DEFAULT_LAYER,layerSummary,linkPlot,setCustomPorts,setGeometry,setLayerLocked,setLayerVisibility,setLocked,setParams,styleShapes,styleWire,labelWire,renameShape,placeCaption,selectionBounds,setPage,vectorNodes,topGroup,CAPTION_SIDES,shapePorts,defaultStyle,defaultWireStyle,type DrawingFont,type PartParams,type Shape,type ShapeStyle,type WireStyle} from '../../../packages/rf-visio/drawing';
+import {OPERATIONS} from './shape-icons';
+import type {ShapeOperation} from '../../../packages/rf-visio/shape-ops';
+import {PLAIN_HEAD,type ArrowHead,type HeadKind} from '../../../packages/rf-visio/line-ends';
+import {MM,PAPERS,gridOf,paperOf} from '../../../packages/rf-visio/page-setup';
 import {alignShapes,arrangeSignalFlow,distributeShapes,matchShapeSize,type Alignment} from '../../../packages/rf-visio/arrange';
 import {isPassive,isStage} from '../../../packages/rf-visio/chain';
 import {smartBends} from '../../../packages/rf-visio/smart-route';
 import {catalog,findSymbols,spec,type SymbolKind} from '../../../packages/rf-visio/symbols';
-import {fontOptions} from '../../../packages/model/fonts';
+import {fontOptions} from '../../../packages/format/fonts';
 import {act,choice,el,entry,iconAct,refill} from '../dom';
 import type {BenchHost} from '../host';
 import {closePopover,openPopover} from '../popover';
@@ -13,12 +17,15 @@ import type {DiagramOutput} from './output';
 import {partButton} from './parts';
 import type {DiagramStore} from './store';
 import type {DiagramCanvas} from './canvas';
-const LINES=[['solid','實線'],['dash','虛線'],['dot','點線']] as const;
+const LINES=[['solid','實線'],['dash','虛線'],['longdash','長虛線'],['dot','點線'],['dashdot','一點鏈線'],['dashdotdot','兩點鏈線']] as const;
+const HEAD_NAMES:readonly (readonly [HeadKind,string])[]=[['triangle','實心三角'],['hollow','空心三角'],['open','開口'],['stealth','燕尾'],['diamond','菱形'],['hollowdiamond','空心菱形'],['dot','圓點'],['circle','空心圓'],['square','方塊'],['bar','短線'],['slash','斜線']];
+const SIZES=[['0.6','小'],['1','中'],['1.5','大'],['2.2','特大']] as const,round=(v:number)=>String(+v.toFixed(3));
 const ALIGN:readonly (readonly [Alignment,string,string])[]=[['left','靠左對齊','M4 3v18M8 7h12M8 16h7'],['center','左右置中','M12 3v18M5 7h14M8 16h8'],['right','靠右對齊','M20 3v18M4 7h12M9 16h7'],['top','靠上對齊','M3 4h18M7 8v12M16 8v7'],['middle','上下置中','M3 12h18M7 5v14M16 8v8'],['bottom','靠下對齊','M3 20h18M7 4v12M16 9v7']];
+const kindName=(q:Shape)=>{const v=vectorNodes(q);return v?v.closed?'圖形':'線條':spec(q.kind).name};
 const row=(name:string,...v:(Node|null)[])=>el('div','b-row',el('span','',name),el('div','b-cell',...v));
 const layerLabel=(name:string)=>name===DEFAULT_LAYER?'預設圖層':name;
 const same=<T,>(v:readonly T[]):T|undefined=>v.every(x=>x===v[0])?v[0]:undefined;
-export interface PropsEvents{close():void;chart(id:string):void;budget(r:ChainResult):void;importFile():void}
+export interface PropsEvents{close():void;chart(id:string):void;budget(r:ChainResult):void;importFile():void;edit():void;operate(what:ShapeOperation):void}
 /** Everything about what is chosen; with nothing chosen, about the page and the file it becomes. */
 export class DiagramProps{
  readonly root=el('div','b-props');private input='';private array:{columns:number;rows:number;gapX:number;gapY:number}|null=null;
@@ -27,7 +34,7 @@ export class DiagramProps{
  focusText(){this.root.querySelector<HTMLElement>('textarea')?.focus()}
  render(){
   const active=document.activeElement instanceof HTMLElement&&this.root.contains(document.activeElement)?document.activeElement.getAttribute('aria-label'):null,scroll=this.root.querySelector('.b-props-body')?.scrollTop??0,s=this.store,shapes=s.drawing.shapes.filter(q=>s.chosen.has(q.id)),wire=s.connector;
-  const title=wire?'連線':shapes.length===1?spec(shapes[0].kind).name:shapes.length?`${shapes.length} 個元件`:'這一頁',body=el('div','b-props-body',...(wire?this.wire():shapes.length?this.parts(shapes):this.page()));
+  const title=wire?'連線':s.part?kindName(s.part):shapes.length===1?kindName(shapes[0]):shapes.length?`${shapes.length} 個元件`:'這一頁',body=el('div','b-props-body',...(wire?this.wire():shapes.length?this.parts(shapes):this.page()));
   const size=this.out.size(s.page),f=this.out.sheet.format.toUpperCase();
   refill(this.root,el('div','b-props-head',el('b','bd-title',title),iconAct('close','收合樣式',this.on.close)),body,el('div','b-props-out',act('輸出 '+f,()=>void this.out.write(),'b-primary'),el('span','b-note',size?`${size.widthMm} × ${Math.round(size.heightMm)} mm`:'')));
   body.scrollTop=scroll;if(active)this.root.querySelector<HTMLElement>(`[aria-label="${CSS.escape(active)}"]`)?.focus();
@@ -37,13 +44,15 @@ export class DiagramProps{
  private write(label:string,value:string,set:(v:string)=>void){const t=el('textarea','b-input bd-text');t.setAttribute('aria-label',label);t.value=value;t.rows=Math.min(4,value.split('\n').length);let last=value;t.onblur=()=>{if(t.value===last)return;last=t.value;set(t.value)};t.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();t.blur()}else if(e.key==='Escape'){t.value=last;t.blur()}};return t}
  // ---- chosen parts
  private parts(shapes:readonly Shape[]):HTMLElement[]{
-  const s=this.store,one=shapes.length===1?shapes[0]:undefined,ids=shapes.map(q=>q.id),out:HTMLElement[]=[];
-  if(one){const g=el('div','b-group',row('文字',this.write('文字',one.label,v=>s.edit(d=>renameShape(d,one.id,v)))));g.append(...this.numbers(one));out.push(g)}
-  else{
+  const s=this.store,one=shapes.length===1?shapes[0]:undefined,part=s.part,whole=shapes.every(q=>topGroup(q)!==undefined&&topGroup(q)===topGroup(shapes[0])),ids=shapes.map(q=>q.id),out:HTMLElement[]=[];
+  if(one||part){const p=(one??part)!,g=el('div','b-group',row(p.kind==='annotation'?'文字':'名稱',this.write('文字',p.label,v=>s.edit(d=>renameShape(d,p.id,v)))),...this.place(p));g.append(...this.numbers(p));out.push(g)}
+  if(!one&&!whole){
    const tools=ALIGN.map(([m,t,p])=>iconAct(p,t,()=>s.edit(d=>alignShapes(d,ids,m)))),even=[iconAct('M4 3v18M20 3v18M9 8h6v8H9z','左右等距',()=>s.edit(d=>distributeShapes(d,ids,'horizontal'))),iconAct('M3 4h18M3 20h18M8 9v6h8V9z','上下等距',()=>s.edit(d=>distributeShapes(d,ids,'vertical')))];for(const b of even)b.disabled=shapes.length<3;const same=[iconAct('M3 6h18v5H3zM3 14h18v5H3zM3 3v18M21 3v18','同寬',()=>s.edit(d=>matchShapeSize(d,ids,ids[0],'width'))),iconAct('M6 3v18h5V3zM14 3v18h5V3zM3 3h18M3 21h18','同高',()=>s.edit(d=>matchShapeSize(d,ids,ids[0],'height')))];
    out.push(el('div','bd-aligns',...tools,...even,...same));
+   if(shapes.every(q=>!shapePorts(q).length&&q.kind!=='annotation'&&q.kind!=='image'))out.push(el('div','bd-aligns bd-cuts',...OPERATIONS.map(([w,name,p,tip])=>{const b=iconAct(p,name,()=>this.on.operate(w));b.title=name+'：'+tip;return b})));
    if(s.drawing.connectors.some(w=>s.chosen.has(w.from.shapeId)&&s.chosen.has(w.to.shapeId)))out.push(act('依訊號流向排整齊',()=>s.edit(d=>arrangeSignalFlow(d,ids)),'b-link b-blue'));
   }
+  if((whole||one&&one.kind!=='annotation'&&one.kind!=='image'&&one.kind!=='node')&&!shapes.some(q=>q.locked))out.push(el('div','b-actions',act(whole?'編輯群組內容':one&&vectorNodes(one)?'編輯節點':'編輯元件',()=>one&&vectorNodes(one)?this.canvas.editNodes(one.id):this.on.edit()),part&&(part.bare||part.kind==='block'&&!one?.glyph)?act('編輯接點',()=>this.canvas.editPins(part.id)):null));
   const chain=shapes.some(q=>shapePorts(q).length)?this.chain(ids):null;if(chain)out.push(chain);
   out.push(this.look(shapes,ids));
   if(one){const g=el('div','b-group'),size=(k:'width'|'height',t:string)=>{const i=entry(t,show(one[k],5),v=>this.number(v,n=>{if(n)s.edit(d=>setGeometry(d,one.id,{[k]:n},one.kind==='image'));else this.render()},4,20000),true);i.dataset.narrow='';return i};
@@ -99,28 +108,47 @@ export class DiagramProps{
  private look(shapes:readonly Shape[],ids:readonly string[]):HTMLElement{
   const s=this.store,of=<K extends keyof ShapeStyle>(k:K)=>same(shapes.map(q=>(q.style??defaultStyle)[k]??defaultStyle[k])) as ShapeStyle[K]|undefined,set=(v:Partial<ShapeStyle>)=>s.edit(d=>styleShapes(d,ids,v)),fill=of('fill'),g=el('div','b-group'),text=shapes.every(q=>q.kind==='annotation'),font=of('fontFamily');
   if(!text&&!shapes.every(q=>q.kind==='image')){g.append(row('線條',this.color('線條顏色',of('stroke')??'#171c21',v=>set({stroke:v})),this.width('線寬',of('strokeWidth'),v=>set({strokeWidth:v})),choice('線型',[...(of('lineType')?[]:[['','混合'] as const]),...LINES] as (readonly [string,string])[],of('lineType')??'',v=>{if(v)set({lineType:v as ShapeStyle['lineType']})})));
+   if(shapes.every(q=>{const v=vectorNodes(q);return v&&!v.closed}))g.append(this.head('起點',of('startHead'),v=>set({startHead:v} as Partial<ShapeStyle>)),this.head('終點',of('endHead'),v=>set({endHead:v} as Partial<ShapeStyle>)));
    g.append(row('填色',this.flag('無',fill==='none',()=>set({fill:fill==='none'?'#ffffff':'none'}),'不填色'),this.color('填色',fill&&fill!=='none'?fill:'#ffffff',v=>set({fill:v}))))}
   const known=fontOptions.some(([k])=>k===font),size=entry('字級',of('fontSize')===undefined?'':String(of('fontSize')),v=>this.number(v,n=>{if(n)set({fontSize:n})},4,200),true);size.dataset.narrow='';
-  g.append(row('字體',choice<DrawingFont|''>('字體',[...(known?[]:[[font??'',font?'預設':'混合'] as const]),...fontOptions],font??'',v=>{if(isDrawingFont(v)&&drawingFontStack(v))set({fontFamily:v})}),size),row('字色',this.color('字色',of('textColor')??'#171c21',v=>set({textColor:v})),choice('文字對齊',[['left','靠左'],['center','置中'],['right','靠右']],of('textAlign')??'center',v=>set({textAlign:v}))));
+  g.append(row('字體',choice<DrawingFont|''>('字體',[...(known?[]:[[font??'',font?'預設':'混合'] as const]),...fontOptions],font??'',v=>{if(isDrawingFont(v)&&drawingFontStack(v))set({fontFamily:v})}),size),row('字樣',this.flag('B',!!of('bold'),()=>set({bold:of('bold')?undefined:true} as Partial<ShapeStyle>),'粗體'),this.flag('I',!!of('italic'),()=>set({italic:of('italic')?undefined:true} as Partial<ShapeStyle>),'斜體'),...(shapes.length===1||this.store.part?[this.raise('x₂','_','下標'),this.raise('x²','^','上標')]:[])),row('字色',this.color('字色',of('textColor')??'#171c21',v=>set({textColor:v})),choice('文字對齊',[['left','靠左'],['center','置中'],['right','靠右']],of('textAlign')??'center',v=>set({textAlign:v}))));
   return g;
+ }
+ /** Smaller letters below or above: marks what is selected in the text, or the last letter. */
+ private raise(text:string,sign:'_'|'^',label:string){const b=act(text,()=>{const t=this.root.querySelector<HTMLTextAreaElement>('textarea.bd-text');if(!t)return;let a=t.selectionStart,e=t.selectionEnd;if(a===e){e=t.value.length;a=Math.max(0,e-1)}if(a===e){t.focus();return}t.setRangeText(`${sign}{${t.value.slice(a,e)}}`,a,e,'end');t.focus();t.blur()},'b-flag',label);b.onpointerdown=e=>e.preventDefault();return b}
+ private head(name:string,now:ArrowHead|undefined,set:(v:ArrowHead|undefined)=>void):HTMLElement{
+  const kind=choice(name+'箭頭',[['','無'],...HEAD_NAMES],now?.kind??'',v=>set(v?{kind:v as HeadKind,size:now?.size??1}:undefined));if(!now)return row(name,kind);const k=String(now.size);return row(name,kind,choice(name+'大小',[...SIZES,...(SIZES.some(([v])=>v===k)?[]:[[k,round(now.size)+'×'] as const])],k,v=>set({...now,size:Number(v)})));
+ }
+ /** Where the name stands. Dragged names say so. */
+ private place(one:Shape):HTMLElement[]{
+  if(one.kind==='annotation'||one.kind==='node'||!one.label&&!one.params)return [];const names={below:'下方',above:'上方',left:'左邊',right:'右邊',inside:'中間'},moved=!!(one.caption?.dx||one.caption?.dy);
+  return [row('位置',choice('名稱位置',[['','自動'],...CAPTION_SIDES.map(k=>[k,names[k]] as const),...(moved?[['moved','自己擺的'] as const]:[])],moved?'moved':one.caption?.side??'',v=>{if(v!=='moved')this.store.edit(d=>placeCaption(d,[one.id],v?{side:v as typeof CAPTION_SIDES[number]}:undefined))}))];
  }
  private width(label:string,value:number|undefined,set:(v:number)=>void){const i=entry(label,value===undefined?'':String(value),v=>this.number(v,n=>{if(n)set(n);else this.render()},.1,40),true);i.dataset.narrow='';return i}
  // ---- chosen wire
  private wire():HTMLElement[]{
   const s=this.store,w=s.connector!,q=w.style??defaultWireStyle,set=(v:Partial<WireStyle>)=>s.edit(d=>styleWire(d,w.id,v)),text=entry('線上的文字',w.label??'',v=>s.edit(d=>labelWire(d,w.id,v)));text.placeholder='例如 2.4 GHz、−10 dBm';
   const auto=act('重新走線',()=>s.edit(d=>({...d,connectors:d.connectors.map(c=>{if(c.id!==w.id)return c;const n={...c,autoRouteClearance:10};return {...n,bends:smartBends(d,n)}})})));
-  return [el('div','b-group',row('文字',text)),el('div','b-group',row('線條',this.color('線條顏色',q.stroke,v=>set({stroke:v})),this.width('線寬',q.strokeWidth,v=>set({strokeWidth:v})),choice('線型',LINES,q.lineType,v=>set({lineType:v}))),row('箭頭',this.flag('起點',q.startArrow,()=>set({startArrow:!q.startArrow})),this.flag('終點',q.endArrow,()=>set({endArrow:!q.endArrow}))),row('轉角',this.flag('圓角',(q.cornerRadius??0)>0,()=>set({cornerRadius:q.cornerRadius?0:4})))),el('div','b-actions',auto)];
+  return [el('div','b-group',row('文字',text)),el('div','b-group',row('線條',this.color('線條顏色',q.stroke,v=>set({stroke:v})),this.width('線寬',q.strokeWidth,v=>set({strokeWidth:v})),choice('線型',LINES,q.lineType,v=>set({lineType:v}))),this.head('起點',q.startArrow?q.startHead??PLAIN_HEAD:undefined,v=>set({startArrow:!!v,startHead:v} as Partial<WireStyle>)),this.head('終點',q.endArrow?q.endHead??PLAIN_HEAD:undefined,v=>set({endArrow:!!v,endHead:v} as Partial<WireStyle>)),row('轉角',this.flag('圓角',(q.cornerRadius??0)>0,()=>set({cornerRadius:q.cornerRadius?0:4})))),el('div','b-actions',auto)];
  }
  // ---- nothing chosen
  private page():HTMLElement[]{
   const s=this.store,o=this.out,q=o.sheet,out:HTMLElement[]=[],set=(v:Parameters<DiagramOutput['set']>[0])=>{o.set(v);this.render()};
   const chain=this.chain([]);
-  out.push(el('div','b-group',row('名稱',entry('頁面名稱',s.page.name,v=>s.renamePage(s.page.id,v))),row('格線',this.flag('顯示',this.canvas.grid,()=>{this.canvas.grid=!this.canvas.grid;this.canvas.paint();this.render()},'顯示格線'),this.flag('靠齊',this.canvas.snap,()=>{this.canvas.snap=!this.canvas.snap;this.render()},'靠齊格線'))));
+  out.push(el('div','b-group',row('名稱',entry('頁面名稱',s.page.name,v=>s.renamePage(s.page.id,v)))),...this.paper());
   const layers=layerSummary(s.drawing);if(layers.length>1)out.push(this.layers());
   if(chain)out.push(chain);
   const width=entry('圖寬',q.widthMm?String(q.widthMm):'',v=>this.number(v,n=>set({widthMm:n??0}),10,2000),true);width.placeholder='原大小';
   out.push(el('div','b-group',row('格式',choice('格式',[['png','PNG'],['svg','SVG'],['pdf','PDF']],q.format,v=>set({format:v}))),row('圖寬',width,el('span','b-dash','mm')),...(q.format==='png'?[row('解析度',choice('解析度',[['150','150 dpi'],['300','300 dpi'],['600','600 dpi']],String(q.dpi),v=>set({dpi:Number(v)})))]:[]),...(q.format!=='pdf'?[row('背景',this.flag('透明',q.clear,()=>set({clear:!q.clear}),'透明背景'))]:[]),...(s.pages.length>1?[row('範圍',choice('範圍',[['now','這一頁'],['all','全部頁面']],q.all?'all':'now',v=>set({all:v==='all'})))]:[])));
   out.push(el('div','b-actions',act('複製圖片',()=>void o.copy()),act('匯入 Visio 檔',this.on.importFile),layers.length>1?null:act('加圖層',()=>this.addLayer())));return out;
+ }
+ /** Paper, colour and grid belong to the page and travel with it; sizes are in millimetres. */
+ private paper():HTMLElement[]{
+  const s=this.store,p=s.drawing.page,size=paperOf(p),g=gridOf(p),c=this.canvas,set=(v:Parameters<typeof setPage>[1])=>s.edit(d=>setPage(d,v)),mm=(v:number)=>+(v/MM).toFixed(v>=100*MM?1:2),known=PAPERS.find(([,,w,h])=>Math.abs(w-size.width/MM)<.6&&Math.abs(h-size.height/MM)<.6)?.[0]??'';
+  const cell=(name:string,value:number,put:(px:number)=>void,lo:number,hi:number)=>{const i=entry(name,String(mm(value)),v=>this.number(v,n=>{if(n===undefined)this.render();else put(+(n*MM).toFixed(3))},lo,hi),true);i.dataset.narrow='';return i};
+  const picked=()=>{const b=selectionBounds(s.drawing,s.drawing.shapes.filter(q=>!q.hidden).map(q=>q.id));set({x:+(b.x%g.gap).toFixed(3),y:+(b.y%g.gap).toFixed(3)})};
+  return [el('div','b-group',row('紙張',choice('紙張',[...(known?[]:[['','自訂'] as const]),...PAPERS.map(([k,n])=>[k,n] as const)],known,v=>{const f=PAPERS.find(([k])=>k===v);if(f)set({width:+(f[2]*MM).toFixed(3),height:+(f[3]*MM).toFixed(3)})})),row('寬 × 高',cell('紙張寬',size.width,v=>set({width:v,height:size.height}),14,5000),el('span','b-dash','×'),cell('紙張高',size.height,v=>set({width:size.width,height:v}),14,5000)),row('底色',this.color('頁面底色',p?.color??'#ffffff',v=>set({color:v.toLowerCase()==='#ffffff'?undefined:v})))),
+   el('div','b-group',row('格線',choice('格線',[['none','不顯示'],['line','線'],['dots','點']],c.grid?p?.look??'line':'none',v=>{c.grid=v!=='none';if(c.grid&&(v==='dots')!==(p?.look==='dots'))set({look:v==='dots'?'dots':undefined});else{c.paint();this.render()}}),this.flag('靠齊',c.snap,()=>{c.snap=!c.snap;this.render()},'靠齊格線')),row('格距',cell('格線間距',g.gap,v=>set({gap:v}),.6,500),el('span','b-dash','mm')),row('移動',cell('每次移動',g.snap,v=>set({snap:v}),.2,500),el('span','b-dash','mm')),row('起點',cell('格線起點 X',g.x,v=>set({x:v||undefined}),-20000,20000),cell('格線起點 Y',g.y,v=>set({y:v||undefined}),-20000,20000)),row('交叉線',this.flag('跳線',!p?.flat,()=>set({flat:p?.flat?undefined:true}),'交叉線畫跳線')),s.drawing.shapes.some(q=>!q.hidden)?el('div','b-actions',act('格線對齊圖形',picked)):null)];
  }
  private addLayer(){const s=this.store,used=new Set(layerSummary(s.drawing).map(l=>l.name));let n=2;while(used.has('圖層 '+n))n++;s.edit(d=>createLayer(d,'圖層 '+n))}
  private layers():HTMLElement{

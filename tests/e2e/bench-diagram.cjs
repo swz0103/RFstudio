@@ -45,7 +45,8 @@ const pass = n => console.log('PASS', n);
   pass('paper with grid lines, parts in groups on the left');
 
   const s0 = await stage(), X = s0.x, Y = s0.y;
-  await bring('lna', X + 260, Y + 300); await bring('mixer', X + 385, Y + 308);
+  await bring('lna', X + 260, Y + 300); assert.deepEqual([await shapes(), (await words()).length], [1, 1], 'a new part brings no name of its own, only its letters'); await p.keyboard.press('Delete'); await settle();
+  await button('放元件時附上名稱').click(); await bring('lna', X + 260, Y + 300); await bring('mixer', X + 385, Y + 308);
   assert.deepEqual([await shapes(), await wires()], [2, 1], 'a part released near another one is wired');
   const [a, c] = [await body('低雜訊放大器'), await body('混頻器')]; assert.ok(Math.abs(a.y - c.y) < 1.5, 'and lined up with it');
   await bring('bandpass', (a.x + c.x) / 2, a.y); assert.deepEqual([await shapes(), await wires()], [3, 2], 'a part released on a wire goes into it');
@@ -170,6 +171,6 @@ const pass = n => console.log('PASS', n);
     await p.keyboard.press('Control+a'); await settle(); assert.ok(await button('同寬').isVisible() && await button('同高').isVisible());
   }
   pass('parts are only put in order when wires say which');
-  await empty(); await shot('d_old'); await button('顯示格線').click(); assert.equal(await p.locator('.bd-stage rect[fill="url(#bdMajor)"]').count(), 0); pass('the grid can be switched off');
+  await empty(); await shot('d_old'); await field('格線').selectOption('none'); await settle(); assert.equal(await p.locator('.bd-stage rect[fill="url(#bdMajor)"]').count(), 0); pass('the grid can be switched off');
   assert.deepEqual(errors, []); await b.close(); console.log('PASS bench diagram');
 })().catch(e => { console.error(e); process.exit(1); });

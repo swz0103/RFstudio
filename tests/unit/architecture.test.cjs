@@ -4,7 +4,7 @@ const root = path.resolve(__dirname, '../..');
 // What each part may use. Calculations never depend on charts or pages; pages depend on everything below them.
 const MAY_USE = {
   format: [], 'rf-visio': ['format'],
-  model: ['rf-visio'],
+  model: ['format', 'rf-visio'],
   'rf-core': ['model'],
   parsers: ['model', 'format', 'rf-core'],
   analysis: ['model', 'rf-core'],
@@ -19,9 +19,10 @@ const files = [];
 const walk = dir => { for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) { const f = `${dir}/${e.name}`; if (e.isDirectory()) walk(f); else if (f.endsWith('.ts')) files.push(f); } };
 walk('packages'); walk('apps');
 const source = new Map(files.map(f => [f, fs.readFileSync(path.join(root, f), 'utf8')]));
-const uses = new Map(files.map(f => [f, [...source.get(f).matchAll(/(?:from |import\()'([^']+)'/g)].map(m => {
-  assert.ok(m[1].startsWith('.'), `${f} uses the outside package ${m[1]}`);
-  return path.posix.join(path.posix.dirname(f), m[1]) + '.ts';
+const uses = new Map(files.map(f => [f, [...source.get(f).matchAll(/\b(?:import|export)\b[^;'"]*?\bfrom ?(['"])([^'"]+)\1|\bimport\((['"])([^'"]+)\3/g)].map(m => {
+  const from = m[2] ?? m[4];
+  assert.ok(from.startsWith('.'), `${f} uses the outside package ${from}`);
+  return path.posix.join(path.posix.dirname(f), from) + '.ts';
 })]));
 const part = f => f.split('/')[0] === 'packages' ? f.split('/')[1] : 'web';
 

@@ -1,6 +1,6 @@
 // Fonts for user-written text: charts (title, axis titles, notes, legend) and vector diagrams.
 const {test}=require('node:test'),a=require('node:assert/strict');
-const {FONT_FAMILIES,isFontFamily,familyStack}=require('../../build/packages/model/fonts');
+const {FONT_FAMILIES,isFontFamily,familyStack}=require('../../build/packages/format/fonts');
 const {appearancePreset,appearanceTemplate,validateAppearance}=require('../../build/packages/model/appearance');
 const {defaults}=require('../../build/packages/model/plot');
 const {renderPlot}=require('../../build/packages/chart/multi');

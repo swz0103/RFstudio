@@ -15,7 +15,7 @@ import type {Curve} from '../model/curve';
 import type {Point} from '../model/point';
 import {renderCurve,renderLegendSample} from './curve-render';
 import type {Note,Plot} from '../model/plot';
-import {plainText,richText} from './rich-text';
+import {plainText,richText} from '../format/rich-text';
 import {renderBars,renderColorBar,renderErrorBars,renderMap,renderUnder} from './extras';
 export type {Kind,Plot,TraceInput,Derivation} from '../model/plot';
 export type {Curve} from '../model/curve';
