@@ -15,24 +15,26 @@ function curves(r:PickerRow,w:number,h:number):SVGSVGElement{
  return svg;
 }
 /** File menu of one standard: free files first with the likely one on top, then files in use, then unusable ones with the reason. */
-export function openPicker(from:HTMLElement,title:string,rows:()=>readonly PickerRow[],current:string,pick:(id:string)=>void){
- const box=el('div','b-picker b-files-menu');box.setAttribute('role','listbox');box.setAttribute('aria-label',title);
+export function openPicker(from:HTMLElement,title:string,rows:()=>readonly PickerRow[],current:string,pick:(id:string)=>void,/** Several files: rows switch on and off, and the menu stays open. */several?:{readonly on:readonly string[];set(ids:readonly string[]):void}){
+ let on=[...several?.on??[]];const picked=(id:string)=>several?on.includes(id):id===current;
+ const change=(ids:string[])=>{on=ids;several!.set(on);const top=body.scrollTop,at=(document.activeElement as HTMLElement|null)?.dataset.id;draw(find.value.trim().toLowerCase());body.scrollTop=top;if(at)body.querySelector<HTMLElement>(`[data-id="${CSS.escape(at)}"]`)?.focus({preventScroll:true})};
+ const box=el('div','b-picker b-files-menu');box.setAttribute('role','listbox');box.setAttribute('aria-label',title);if(several)box.setAttribute('aria-multiselectable','true');
  const list=rows(),many=list.length>8,body=el('div','b-pick-body'),side=el('div','b-pick-side');
  const detail=(r:PickerRow|undefined)=>{refill(side,...(r?[curves(r,230,120),el('b','',r.name),...(r.reason?[el('p','b-pick-why',r.reason)]:r.info.map((t,i)=>el('p','',el('span','',['埠數','頻率','點數'][i]),el('span','',t)))),...(r.part?[el('p','',el('span','','取用'),el('span','',r.part.replace('用 ','')))]:[]),...(r.used?[el('p','',el('span','','已用在'),el('span','',r.used))]:[])]:[]))};
  const row=(r:PickerRow)=>{
-  const b=act('',()=>{closePopover(true);pick(r.id)},'b-pick'+(r.id===current?' on':''));b.setAttribute('role','option');b.setAttribute('aria-selected',String(r.id===current));if(r.reason)b.setAttribute('aria-disabled','true');b.title=r.name;if(r.reason)b.onclick=null;
-  const tick=el('span','b-pick-tick');if(r.id===current)tick.append(glyph('tick'));
+  const b=act('',()=>{if(several){change(picked(r.id)?on.filter(v=>v!==r.id):[...on,r.id]);return}closePopover(true);pick(r.id)},'b-pick'+(picked(r.id)?' on':''));b.dataset.id=r.id;b.setAttribute('role','option');b.setAttribute('aria-selected',String(picked(r.id)));if(r.reason)b.setAttribute('aria-disabled','true');b.title=r.name;if(r.reason)b.onclick=null;
+  const tick=el('span','b-pick-tick');if(picked(r.id))tick.append(glyph('tick'));
   const name=el('span','b-pick-name',r.name),tag=r.best?el('span','b-pick-tag','建議'):null;
   b.append(tick,name,tag??'',el('span','b-pick-end',r.reason?r.info[0]??'':r.used??''));
   b.onmouseenter=b.onfocus=()=>detail(r);return b;
  };
  const draw=(query='')=>{
   const seen=list.filter(r=>r.name.toLowerCase().includes(query)),group=(name:string,part:readonly PickerRow[])=>part.length?[el('div','b-pick-group',name),...part.map(row)]:[];
-  const free=seen.filter(r=>!r.reason&&(!r.used||r.id===current)),used=seen.filter(r=>!r.reason&&r.used&&r.id!==current),bad=seen.filter(r=>r.reason);
+  const free=seen.filter(r=>!r.reason&&(!r.used||picked(r.id))),used=seen.filter(r=>!r.reason&&r.used&&!picked(r.id)),bad=seen.filter(r=>r.reason);
   refill(body,...(seen.length?[...free.map(row),...group('已用在其他位置',used),...group('不能用在這裡',bad)]:[el('p','b-note',list.length?'找不到這個名字':'還沒有檔案')]));
-  detail(seen.find(r=>r.id===current)??free[0]);
+  detail(seen.find(r=>picked(r.id))??free[0]);
  };
- const add=act('匯入檔案',()=>{closePopover();press('file')},'b-link b-blue'),none=current?act('清除',()=>{closePopover(true);pick('')},'b-link'):null;
+ const add=act('匯入檔案',()=>{closePopover();press('file')},'b-link b-blue'),all=list.filter(r=>!r.reason&&!r.used).map(r=>r.id),none=several?act('全選',()=>change(all.every(id=>on.includes(id))?[]:[...new Set([...on,...all])]),'b-link'):current?act('清除',()=>{closePopover(true);pick('')},'b-link'):null;
  const find=el('input','b-input');find.type='search';find.placeholder='找檔案';find.setAttribute('aria-label','找檔案');find.oninput=()=>draw(find.value.trim().toLowerCase());
  box.append(el('div','b-pick-head',el('b','',title),none,add),many?find:'',el('div','b-pick-list',body,side));draw();
  openPopover(from,box,'.b-pick:not([aria-disabled])',()=>many?find:box.querySelector<HTMLElement>('.b-pick.on')??box.querySelector<HTMLElement>('.b-pick:not([aria-disabled])')??add);

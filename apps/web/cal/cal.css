@@ -49,6 +49,11 @@
 .b-result-head{display:flex;align-items:flex-start;justify-content:space-between;gap:21px;flex:none}.b-result-head>div:first-child{min-width:0}.b-result-head .b-actions{flex:none}
 .b-result-params{display:flex;align-items:center;gap:19px;margin:11px 0 4px;flex:none}.b-result-params .b-params{display:grid;grid-auto-flow:column;gap:4px;padding:0;margin:0}.b-result-params.p4 .b-params{grid-auto-flow:row;grid-template-columns:repeat(8,auto)}#bench .b-result-params .b-param{padding:4px 10px}
 .b-result-foot{flex:none;padding-top:7px}
+/* Several devices: their names beside the picture. */
+.b-cal-result.many{padding-left:226px}.b-result-list{position:absolute;left:14px;top:18px;bottom:16px;width:190px;overflow:auto;display:flex;flex-direction:column;gap:2px}
+#bench :is(.b-result-list,.b-judged) .b-tab{display:flex;align-items:baseline;justify-content:space-between;gap:8px;width:100%;max-width:none;flex:none;text-align:left}:is(.b-result-list,.b-judged) .b-tab>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bench .b-result-list .b-tab>.b-note{flex:none;font-size:12px;font-weight:400}#bench .b-result-list .b-note.b-bad{color:#bd2424}.b-judged{display:flex;flex-direction:column;gap:2px}.b-judged b{flex:none;font-weight:600;font-size:12.5px;color:var(--b-mute)}.b-judged b.pass{color:#1b8a4b}.b-judged b.fail{color:#cf3b2e}
+@media(max-width:900px){.b-cal-result.many{padding-left:14px}.b-result-list{position:static;width:auto;flex:none;flex-direction:row;max-width:100%}#bench .b-result-list .b-tab{width:auto}}
 .b-figure{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column}.b-figure .b-canvas{flex:1;min-height:0;position:relative}.b-figure .b-canvas>svg{position:absolute;inset:0;width:100%;height:100%;display:block}
 .b-strip{position:relative;height:15px;flex:none;border-radius:3px;overflow:hidden}.b-strip span{position:absolute;top:0;bottom:0;color:#fff;font-size:12px;line-height:17px;text-align:center;overflow:hidden;white-space:nowrap}
 .b-design-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 317px;gap:30px;margin-top:12px}.b-design-main{display:flex;flex-direction:column;min-height:0;min-width:0}.b-form{overflow:auto;min-width:0}.b-form .b-slot{margin:12px 0 7px}.b-form .b-steps{margin-top:19px}

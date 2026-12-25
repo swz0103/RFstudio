@@ -42,6 +42,8 @@ export type Row={readonly hz:number;readonly s:ComplexMatrix;readonly residual?:
 export interface Outcome{readonly rows:readonly Row[];readonly z0:number;readonly ports:number;readonly permittivity?:number|undefined;/** Line methods: what the lines say about the switch terms. */readonly switching?:SwitchFinding|undefined;/** Thru board split in time: impedance and delay at the cut, and its length in waves at the top frequency. */readonly cut?:{readonly ohms:number;readonly delaySeconds:number;readonly waves:number;readonly resampled:boolean}|undefined}
 
 const same=(a:number,b:number)=>Math.abs(a-b)<=1e-9*Math.max(a,b,1);
+/** The same standards with another device. */
+export const withDevice=(j:Job,dut:Pick):Job=>({...j,dut});
 /** Frequencies measured in every file. Values are compared, never interpolated. */
 export function commonGrid(nets:readonly NetworkView[]):{hz:Float64Array;at:Int32Array[]}{
  const at:number[][]=nets.map(()=>[]),hz:number[]=[],pos=nets.map(()=>0),lead=nets[0];if(!lead)throw Error('還沒有選檔案');
@@ -184,8 +186,8 @@ export function outcomeNetwork(o:Outcome):Network{
 }
 /** Neighbouring frequencies with the same verdict, joined into bands. */
 /** A few numbers of a result, enough to see later whether the same files and settings still give the same. */
-export function resultCheck(o:Outcome):ResultCheck{
- const good=o.rows.filter((r):r is Extract<Row,{s:unknown}>=>'s' in r),n=Math.min(24,good.length),values:number[]=[];
+export function resultCheck(o:Outcome,samples=24):ResultCheck{
+ const good=o.rows.filter((r):r is Extract<Row,{s:unknown}>=>'s' in r),n=Math.min(samples,good.length),values:number[]=[];
  for(let k=0;k<n;k++)for(const row of good[n>1?Math.round(k*(good.length-1)/(n-1)):0].s)for(const c of row)values.push(c.re,c.im);
  return {points:o.rows.length,solved:good.length,values};
 }

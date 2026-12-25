@@ -58,6 +58,7 @@ export class ToolsPage {
   let v=this.made.get(t);if(!v){this.made.set(t,v=t.make(this.host,{...this.go,tool:n=>this.open(n)}));v.label=t.name}refill(this.own,v.root);v.open();
  }
  private show(area:'home'|'own'){this.home.hidden=area!=='home';this.own.hidden=area!=='own';this.head.hidden=area==='home'}
+ judge(ids:readonly string[]){for(const [t,v] of this.made)if(t===this.analysis&&v instanceof LimitsTool)v.judge(ids)}
  /** Files came or went while a tool is on screen. */
  update(){const t=this.analysis;if(t&&!this.root.hidden&&!this.own.hidden&&!this.own.contains(document.activeElement?.closest('input')??null))this.made.get(t)?.open()}
 }
