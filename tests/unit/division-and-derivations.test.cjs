@@ -2,7 +2,7 @@ const {test}=require('node:test'),a=require('node:assert/strict');
 const {curveMath}=require('../../build/packages/chart/operations');
 const {validatePlots,packWorkspace,unpackWorkspace}=require('../../build/packages/project/workspace');
 const {inspectLegacy}=require('../../build/packages/project/archive');
-const {sha256}=require('../../build/packages/platform/storage');
+const {sha256}=require('../../build/packages/model/source');
 const {defaults,validateSettings}=require('../../build/packages/chart/settings');
 const {renderPlot}=require('../../build/packages/chart/multi');
 const points=(x,y)=>x.map((v,i)=>({x:v,y:y[i]}));

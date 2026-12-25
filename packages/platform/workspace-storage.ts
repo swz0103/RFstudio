@@ -1,11 +1,12 @@
 import {packBinary,unpackProject} from '../project/binary';
 import {LIMITS} from '../model/source-policy';
 import type {WorkspaceSnapshot} from '../model/workspace-state';
-import {openStorage} from './storage';
 
 const STORE='workspaceSnapshots',CURRENT='current',PREVIOUS='previous';
 type Slot=typeof CURRENT|typeof PREVIOUS;
 interface StoredWorkspace {id:Slot;schema:1;generation:string;revision:number;archive:ArrayBuffer}
+// Earlier versions also kept every imported file in 'rawSources', which nothing ever read; that room is given back.
+async function openStorage(){return new Promise<IDBDatabase>((ok,fail)=>{let blocked=false;const r=indexedDB.open('rf-studio-r2',3);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('workspaceSnapshots'))r.result.createObjectStore('workspaceSnapshots',{keyPath:'id'})};r.onsuccess=()=>{if(blocked)r.result.close();else{r.result.onversionchange=()=>r.result.close();if(r.result.objectStoreNames.contains('rawSources'))r.result.transaction('rawSources','readwrite').objectStore('rawSources').clear();ok(r.result)}};r.onerror=()=>fail(r.error);r.onblocked=()=>{blocked=true;fail(Error('資料庫升級被其他視窗阻擋'))}})}
 export class WorkspaceConflictError extends Error {
  constructor(){super('本機工作區已由其他視窗或工作階段變更；請先還原本機工作區。');}
 }

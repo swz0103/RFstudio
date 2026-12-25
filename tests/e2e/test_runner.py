@@ -17,8 +17,8 @@ import public_data
 
 class RunnerTests(unittest.TestCase):
     def test_inventory(self):
-        self.assertEqual([len(runner.plan(g)) for g in ('pages', 'files')], [9, 3])
-        self.assertEqual(len(set(runner.plan('all'))), 12)
+        self.assertEqual([len(runner.plan(g)) for g in ('pages', 'files')], [9, 4])
+        self.assertEqual(len(set(runner.plan('all'))), 13)
         # Every suite in the folder is registered, and every registered suite exists.
         helpers = {'product.cjs'}
         self.assertEqual({p.name for p in runner.HERE.glob('*.cjs')} - helpers, {name for name, _ in runner.plan('all')})
@@ -30,10 +30,10 @@ class RunnerTests(unittest.TestCase):
             run.assert_not_called()
 
     def test_fail_and_blocked_are_not_success(self):
-        states = [('FAIL', 'error', 'what went wrong'), ('BLOCKED', 'missing', ''), ('PASS', '', '')]
+        states = [('FAIL', 'error', 'what went wrong'), ('BLOCKED', 'missing', ''), ('PASS', '', ''), ('PASS', '', '')]
         with patch.object(runner, 'run_suite', side_effect=states), contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(runner.main(['--group', 'files', '--jobs', '1']), 1)
-            self.assertIn('1 PASS / 1 FAIL / 1 BLOCKED', out.getvalue())
+            self.assertIn('2 PASS / 1 FAIL / 1 BLOCKED', out.getvalue())
             self.assertIn('what went wrong', out.getvalue())
 
     def test_pass_requires_all_selected_to_pass(self):
