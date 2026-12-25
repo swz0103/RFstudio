@@ -1,5 +1,5 @@
-import {type Drawing,type Shape,type ShapeStyle,type WireStyle,assertLockedUnchanged,emptyDrawing,expandGroups} from '../../../packages/rf-visio/drawing';
-import {bookOf,MAX_PAGES,parseDrawingBook,validatePageName,type DrawingBook,type DrawingPage} from '../../../packages/rf-visio/book';
+import {type Drawing,type Shape,type ShapeStyle,type WireStyle,assertLockedUnchanged,emptyDrawing,expandGroups,selectionBounds,shapeBounds} from '../../../packages/rf-visio/drawing';
+import {bookOf,copyNetworkToPage,MAX_PAGES,parseDrawingBook,validatePageName,type DrawingBook,type DrawingPage} from '../../../packages/rf-visio/book';
 import {parseDrawing} from '../../../packages/rf-visio/editor';
 import {refreshSmart} from '../../../packages/rf-visio/smart-route';
 import type {TextHit} from '../../../packages/rf-visio/text';
@@ -8,7 +8,7 @@ export const PART_STYLE:Readonly<ShapeStyle>={stroke:'#171c21',strokeWidth:1.8,l
 export const FRAME_STYLE:Readonly<ShapeStyle>={...PART_STYLE,fill:'none'};
 export const WIRE_STYLE:Readonly<WireStyle>={stroke:'#171c21',strokeWidth:1.8,lineType:'solid',opacity:1,startArrow:false,endArrow:false,cornerRadius:4};
 export const styleFor=(kind:Shape['kind']):ShapeStyle=>['rectangle','ellipse','annotation','image'].includes(kind)?{...FRAME_STYLE}:{...PART_STYLE};
-export const problem=(e:unknown)=>{const t=e instanceof Error?e.message:String(e);if(/[\u4e00-\u9fff]/.test(t))return t;return /Locked/.test(t)?'這個物件鎖定了；先解除鎖定':/limit|large|exceed/i.test(t)?'內容太多，超過上限':'這個動作不能用在目前的選取'};
+export const problem=(e:unknown)=>{const t=e instanceof Error?e.message:String(e);if(/[\u4e00-\u9fff]/.test(t))return t;return /Locked|Unlock/.test(t)?'有元件鎖定了；先解除鎖定':/duplicate layer/i.test(t)?'已經有這個名稱的圖層':/layer name/.test(t)?'圖層名稱不能空白，最多 80 字':/Group spans/.test(t)?'群組裡的元件要在同一個圖層':/group members/.test(t)?'群組裡有隱藏的元件；先讓它顯示':/limit|large|exceed/i.test(t)?'內容太多，超過上限':'這個動作不能用在目前的選取'};
 type State={pages:readonly DrawingPage[];active:string};
 /** Pages, selection and undo of the diagrams. Everything the editor does goes through `commit`. */
 export class DiagramStore{
@@ -53,6 +53,16 @@ export class DiagramStore{
  addPage(drawing:Drawing=emptyDrawing(),name=''){
   if(this.pages.length>=MAX_PAGES){this.host.report(`最多 ${MAX_PAGES} 頁`);return}const used=new Set(this.pages.map(p=>p.name));let n=this.pages.length+1;while(used.has('頁面 '+n))n++;
   const id=this.id();this.clear();this.push({pages:[...this.pages,{id,name:name||'頁面 '+n,drawing}],active:id});
+ }
+ /** The chosen parts with the wires between them, on another page or a new one. They keep their place, or go below what is there. */
+ copyTo(id:string){
+  const from=this.page,to=this.pages.find(p=>p.id===id),ids=this.ids;if(!ids.length||to===from)return;if(!to&&this.pages.length>=MAX_PAGES){this.host.report(`最多 ${MAX_PAGES} 頁`);return}
+  try{
+   const target=to?.drawing??emptyDrawing(),b=selectionBounds(from.drawing,expandGroups(from.drawing,ids)),there=target.shapes.map(shapeBounds),hit=there.some(q=>b.x<q.x+q.width+20&&q.x<b.x+b.width+20&&b.y<q.y+q.height+20&&q.y<b.y+b.height+20),y=hit?Math.ceil((Math.max(...there.map(q=>q.y+q.height))+40)/10)*10:b.y;
+   const r=copyNetworkToPage(from.drawing,target,ids,'top-left',{x:b.x,y},this.id),used=new Set(this.pages.map(p=>p.name));let n=this.pages.length+1;while(used.has('頁面 '+n))n++;
+   const page=to?{...to,drawing:r.drawing}:{id:this.id(),name:'頁面 '+n,drawing:r.drawing};this.chosen=new Set(r.ids);this.wire='';
+   if(this.push({pages:to?this.pages.map(p=>p===to?page:p):[...this.pages,page],active:page.id}))this.host.report(`已複製到「${page.name}」`+(r.omittedExternalWires?`，${r.omittedExternalWires} 條接到外面的線沒有複製`:''));
+  }catch(e){this.host.report(problem(e));this.changed()}
  }
  renamePage(id:string,name:string){try{const n=validatePageName(name.trim());this.push({...this.state,pages:this.pages.map(p=>p.id===id?{...p,name:n}:p)})}catch{this.host.report('頁面名稱要在 100 字以內');this.changed()}}
  removePage(id:string){const i=this.pages.findIndex(p=>p.id===id);if(i<0||this.pages.length<2)return;const pages=this.pages.filter(p=>p.id!==id);this.clear();if(this.push({pages,active:this.state.active===id?pages[Math.min(i,pages.length-1)].id:this.state.active}))this.host.report('已刪除頁面，可以復原')}

@@ -61,5 +61,5 @@ export function arrange(p:Plot,drawn:readonly Curve[],box:DisplaySize):DisplaySi
  const corner=freeCorner(p,curves,size);
  return corner?{...size,corner}:{...size,above:Math.ceil(curves.length/Math.max(1,Math.min(cfg.legendStyle?.columns||Infinity,Math.floor((size.width-90)/legendColumn(curves,font)))))};
 }
-const ENGLISH:readonly (readonly [RegExp,string])[]=[[/^頻率/,'Frequency'],[/^(幅度|振幅)/,'Magnitude'],[/^相位/,'Phase'],[/^展開相位/,'Unwrapped phase'],[/^群延遲/,'Group delay'],[/^實部/,'Real part'],[/^虛部/,'Imaginary part'],[/^時間/,'Time'],[/^阻抗/,'Impedance'],[/^距離/,'Distance']];
+const ENGLISH:readonly (readonly [RegExp,string])[]=[[/^頻率/,'Frequency'],[/^(幅度|振幅)/,'Magnitude'],[/^相位/,'Phase'],[/^展開相位/,'Unwrapped phase'],[/^群延遲/,'Group delay'],[/^駐波比/,'VSWR'],[/^實部/,'Real part'],[/^虛部/,'Imaginary part'],[/^時間/,'Time'],[/^阻抗/,'Impedance'],[/^距離/,'Distance']];
 export const english=(t:string)=>{for(const [r,e] of ENGLISH)if(r.test(t))return t.replace(r,e);return t};

@@ -26,7 +26,7 @@ export function newPlot(host:BenchHost,kind:Plot['kind']='xy',title?:string):Plo
 export type NewTrace=Plot['traces'][number];
 export function networkTrace(host:BenchHost,p:Plot,s:Source,i:number,j:number):NewTrace{
  // A new curve follows the chart it joins, so S21 in phase next to S11 in phase needs no second step.
- const mode=p.kind==='xy'?(p.traces.find(t=>!t.mode.startsWith('table:')&&!/^(stability|gain)-/.test(t.mode))?.mode??'db'):'db';
+ const like=p.kind==='xy'?(p.traces.find(t=>!t.mode.startsWith('table:')&&!/^(stability|gain)-/.test(t.mode))?.mode??'db'):'db',mode=like==='vswr'&&i!==j?'db':like;
  const axis=axisForNewTrace(p.traces,mode),many=host.sources().length>1;
  return {id:host.newId(),sourceId:s.id,param:`${i},${j}`,mode,projectionVersion:2,...(axis==='right'?{axis}:{}),name:`S${i+1}${j+1}`+(many?' '+shortName(s):''),color:nextTraceColor(p)};
 }

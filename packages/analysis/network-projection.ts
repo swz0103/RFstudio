@@ -10,6 +10,11 @@ import {networkSweep} from './network-sweep';
 export function networkTrace(n:NetworkView,i:number,j:number,mode:RfMode,xScale=1,policy:ProjectionPolicy='legacy-v1'):Point[]{
  if(!Number.isFinite(xScale)||xScale<=0)throw Error('頻率比例錯誤');
  if(!Number.isInteger(i)||!Number.isInteger(j)||i<0||j<0||i>=n.ports||j>=n.ports||!rfModes.includes(mode))throw Error('埠超出範圍');
+ if(mode==='vswr'){
+  if(policy!=='engineering-v2'||i!==j)throw Error('駐波比只適用於反射，例如 S11');
+  // From |S| = 1 on, up to rounding, there is no finite ratio; the curve has a gap there.
+  return Array.from({length:n.freqHz.length},(_,k)=>{const a=index(n,k,i,j),m=n.mask.at(a/2)!?projectComponent(n.data.at(a)!,n.data.at(a+1)!,'mag',policy):NaN;return {x:n.freqHz.at(k)!/xScale,y:m<1-1e-12?(1+m)/(1-m):NaN}});
+ }
  if(isGainMode(mode)){
   if(policy!=='engineering-v2'||n.ports!==2||i!==0||j!==0)throw Error('增益需要工程 V2 與完整二埠資料');
   const key=mode==='gain-matched'?'matched':mode==='gain-mag'?'mag':'msg';

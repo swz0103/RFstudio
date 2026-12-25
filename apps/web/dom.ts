@@ -11,7 +11,7 @@ export function act(text:string,run:(e:MouseEvent)=>void,cls='b-link',label?:str
 }
 export function byId<T extends HTMLElement>(id:string):T{const n=document.getElementById(id);if(!n)throw Error('介面結構不完整：'+id);return n as T}
 /** Ask for a file. */
-export function press(id:'file'|'project'|'legacy'){byId(id).click()}
+export function press(id:'file'|'legacy'){byId(id).click()}
 export function choice<T extends string>(label:string,options:readonly (readonly [T,string])[],value:string,change:(v:T)=>void):HTMLSelectElement{
  const s=el('select','b-select');s.setAttribute('aria-label',label);
  for(const [v,t] of options){const o=el('option','',t);o.value=v;s.append(o)}

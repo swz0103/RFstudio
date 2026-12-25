@@ -21,7 +21,7 @@ const know = ([[a, b], [c, d]]) => { const D = a * d - b * c, K = (1 - a * a - d
   const p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })).newPage(); p.setDefaultTimeout(10000);
   const errors = []; p.on('pageerror', e => errors.push(String(e)));
   await p.goto(PAGE); await p.locator('#bench').waitFor();
-  for (const n of ['穩定度', '增益與匹配', '時域', '串接', '兩檔比較', '傳輸線', '參考阻抗', '差模與共模', '矩陣數值']) assert.match(await (await analysis(p, n)).title(), /^先匯入/, n);
+  for (const n of ['穩定度', '增益與匹配', '時域', '串接', '兩檔比較', '傳輸線特性', '參考阻抗', '差模與共模', '矩陣數值']) assert.match(await (await analysis(p, n)).title(), /^先匯入/, n);
   await p.locator('#file').setInputFiles([file('pad.s2p', pad), file('hot.s2p', hot), file('calm.s2p', calm), file('step.s2p', step), file('pair.s4p', pair(false)), file('other.s4p', pair(true)), file('few.s2p', pad, freq.slice(0, 9)), file('uneven.s2p', pad, [1e9, 2e9, 5e9])]);
   await p.waitForFunction(() => document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert);
   pass('without files every analysis says what it needs');

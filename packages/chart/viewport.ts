@@ -5,6 +5,8 @@ import {extents} from './extras';
 import {niceStep} from './axes';
 import {Axis,Settings,defaults,domainFromExtents,transform,validateSettings,groupDelayBounds,engineeringDisplayBounds} from './settings';
 export type Range=[number,number];
+/** Without limits of its own the axis stops at 10: outside a passband the ratio runs into the thousands. */
+const standingWaveBounds=(hi:number):readonly [number,number]=>Number.isFinite(hi)?[1,Math.max(1.1,Math.min(10,hi))]:[Infinity,-Infinity];
 /** Viewport can also be used with a geometry/settings-only descriptor. */
 export function viewport(plot:Pick<Plot,'settings'|'aspectRatio'>&Partial<Pick<Plot,'traces'>>,curves:Curve[],display:ChartDisplay=false){
   const cfg=plot.settings??defaults(), visible=curves.filter(c=>!c.hidden);
@@ -22,7 +24,7 @@ export function viewport(plot:Pick<Plot,'settings'|'aspectRatio'>&Partial<Pick<P
    const onAxis=visible.filter(c=>(c.axis??'left')===key);
    const raw=bounds[key];
    const autoY=key!=='x'&&cfg[key].scale==='linear'&&onAxis.length>0;
-   const [lo,hi]=autoY&&onAxis.every(c=>modes.get(c.id)==='group-delay')?groupDelayBounds(raw[0],raw[1]):autoY&&cfg[key].min===undefined&&cfg[key].max===undefined&&onAxis.every(c=>strict.has(c.id))?engineeringDisplayBounds(raw[0],raw[1],onAxis.every(c=>/\((dB|°)\)$/.test(c.yLabel??''))):raw;
+   const [lo,hi]=autoY&&onAxis.every(c=>modes.get(c.id)==='vswr')?standingWaveBounds(raw[1]):autoY&&onAxis.every(c=>modes.get(c.id)==='group-delay')?groupDelayBounds(raw[0],raw[1]):autoY&&cfg[key].min===undefined&&cfg[key].max===undefined&&onAxis.every(c=>strict.has(c.id))?engineeringDisplayBounds(raw[0],raw[1],onAxis.every(c=>/\((dB|°)\)$/.test(c.yLabel??''))):raw;
    const a=cfg[key];
    // A colour map fills its frame, and bars stand on the axis.
    if(a.min===undefined&&a.max===undefined&&hi>lo){if(key!=='right'&&visible.some(c=>c.map))return [lo,hi] as Range;

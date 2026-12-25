@@ -1,24 +1,27 @@
-import {assignLayer,drawingFontStack,isDrawingFont,layerSummary,linkPlot,setCustomPorts,setGeometry,setLayerLocked,setLayerVisibility,setLocked,setParams,styleShapes,styleWire,labelWire,renameShape,shapePorts,defaultStyle,defaultWireStyle,type DrawingFont,type PartParams,type Shape,type ShapeStyle,type WireStyle} from '../../../packages/rf-visio/drawing';
+import {assignLayer,createLayer,duplicateSelectionArray,portsAfterSwap,removeEmptyLayer,renameLayer,swapPart,drawingFontStack,isDrawingFont,DEFAULT_LAYER,layerSummary,linkPlot,setCustomPorts,setGeometry,setLayerLocked,setLayerVisibility,setLocked,setParams,styleShapes,styleWire,labelWire,renameShape,shapePorts,defaultStyle,defaultWireStyle,type DrawingFont,type PartParams,type Shape,type ShapeStyle,type WireStyle} from '../../../packages/rf-visio/drawing';
 import {alignShapes,arrangeSignalFlow,distributeShapes,matchShapeSize,type Alignment} from '../../../packages/rf-visio/arrange';
 import {isPassive,isStage} from '../../../packages/rf-visio/chain';
 import {smartBends} from '../../../packages/rf-visio/smart-route';
-import {spec} from '../../../packages/rf-visio/symbols';
+import {catalog,findSymbols,spec,type SymbolKind} from '../../../packages/rf-visio/symbols';
 import {fontOptions} from '../../../packages/model/fonts';
 import {act,choice,el,entry,iconAct,refill} from '../dom';
 import type {BenchHost} from '../host';
+import {closePopover,openPopover} from '../popover';
 import {fixed,show} from '../rf/frame';
 import {chainResult,writeLevels,type ChainResult} from './chain';
 import type {DiagramOutput} from './output';
+import {partButton} from './parts';
 import type {DiagramStore} from './store';
 import type {DiagramCanvas} from './canvas';
 const LINES=[['solid','實線'],['dash','虛線'],['dot','點線']] as const;
 const ALIGN:readonly (readonly [Alignment,string,string])[]=[['left','靠左對齊','M4 3v18M8 7h12M8 16h7'],['center','左右置中','M12 3v18M5 7h14M8 16h8'],['right','靠右對齊','M20 3v18M4 7h12M9 16h7'],['top','靠上對齊','M3 4h18M7 8v12M16 8v7'],['middle','上下置中','M3 12h18M7 5v14M16 8v8'],['bottom','靠下對齊','M3 20h18M7 4v12M16 9v7']];
 const row=(name:string,...v:(Node|null)[])=>el('div','b-row',el('span','',name),el('div','b-cell',...v));
+const layerLabel=(name:string)=>name===DEFAULT_LAYER?'預設圖層':name;
 const same=<T,>(v:readonly T[]):T|undefined=>v.every(x=>x===v[0])?v[0]:undefined;
 export interface PropsEvents{close():void;chart(id:string):void;budget(r:ChainResult):void;importFile():void}
 /** Everything about what is chosen; with nothing chosen, about the page and the file it becomes. */
 export class DiagramProps{
- readonly root=el('div','b-props');private input='';
+ readonly root=el('div','b-props');private input='';private array:{columns:number;rows:number;gapX:number;gapY:number}|null=null;
  constructor(private readonly host:BenchHost,private readonly store:DiagramStore,private readonly canvas:DiagramCanvas,private readonly out:DiagramOutput,private readonly on:PropsEvents){}
  private number(text:string,done:(v:number|undefined)=>void,lo=-Infinity,hi=Infinity){const t=text.trim().replace('−','-');if(!t){done(undefined);return}const v=Number(t);if(!Number.isFinite(v)||v<lo||v>hi){this.host.report(Number.isFinite(v)?`要在 ${lo} 到 ${hi} 之間`:'請輸入數字');this.render();return}done(v)}
  focusText(){this.root.querySelector<HTMLElement>('textarea')?.focus()}
@@ -47,8 +50,28 @@ export class DiagramProps{
    g.append(row('大小',size('width','寬'),el('span','b-dash','×'),size('height','高')),row('角度',entry('角度',show(one.rotation??0,5),v=>this.number(v,n=>s.edit(d=>({...d,shapes:d.shapes.map(q=>q.id===one.id?{...q,rotation:((n??0)%360+360)%360}:q)}))),true)));
    if(one.kind==='block'&&!one.glyph&&!one.rings)g.append(...this.ports(one));
    out.push(g)}
+  const layers=layerSummary(s.drawing);if(layers.length>1)out.push(el('div','b-group',row('圖層',choice('圖層',[...(same(shapes.map(q=>q.layer??DEFAULT_LAYER))===undefined?[['','混合'] as const]:[]),...layers.map(l=>[l.name,layerLabel(l.name)] as const)],same(shapes.map(q=>q.layer??DEFAULT_LAYER))??'',v=>{if(v)s.edit(d=>assignLayer(d,ids,v))}))));
+  out.push(...this.repeat(ids,one));
   if(shapes.some(q=>q.locked))out.push(el('div','b-actions',act('解除鎖定',()=>s.edit(d=>setLocked(d,ids,false)))));
   return out;
+ }
+ /** The selection in rows and columns, and another part in the place of this one. */
+ private repeat(ids:readonly string[],one:Shape|undefined):HTMLElement[]{
+  const s=this.store,a=this.array;
+  if(a){
+   const cell=(name:string,k:keyof typeof a,lo:number,hi:number,whole=false)=>{const i=entry(name,String(a[k]),v=>this.number(v,n=>{if(n!==undefined)a[k]=whole?Math.round(n):n;this.render()},lo,hi),true);i.dataset.narrow='';return i};
+   const make=act('建立',()=>{if(a.columns*a.rows<2||a.columns*a.rows>100){this.host.report('總共要 2 到 100 個');return}let made:string[]=[];if(s.edit(d=>{const r=duplicateSelectionArray(d,ids,s.id,a.rows,a.columns,a.gapX,a.gapY);made=r.ids;return r.drawing})){this.array=null;s.pick([...ids,...made])}},'b-primary');
+   return [el('div','b-group',el('p','b-opt-head','複製成陣列'),row('欄 × 列',cell('欄數','columns',1,100,true),el('span','b-dash','×'),cell('列數','rows',1,100,true)),row('間距',cell('左右間距','gapX',0,10000),el('span','b-dash','×'),cell('上下間距','gapY',0,10000))),el('div','b-actions',make,act('取消',()=>{this.array=null;this.render()}))];
+  }
+  const swap=one&&!one.locked&&!one.ports&&!one.glyph&&!one.rings&&shapePorts(one).length&&one.kind!=='node'?act('換成別的元件',()=>this.swap(swap!,one)):undefined;
+  return [el('div','b-actions',swap,act('複製成陣列',()=>{this.array={columns:2,rows:1,gapX:40,gapY:40};this.render()}))];
+ }
+ /** Only parts that keep every wire are offered, those of the same subject first. */
+ private swap(from:HTMLElement,one:Shape){
+  const s=this.store,own=spec(one.kind).group,fits=(Object.keys(catalog) as SymbolKind[]).filter(k=>k!==one.kind&&k!=='node'&&spec(k).ports.length&&portsAfterSwap(s.drawing,one.id,k)),box=el('div','b-picker bd-swap'),list=el('div','bd-parts');box.setAttribute('role','dialog');box.setAttribute('aria-label','換成別的元件');
+  const find=el('input','b-input');find.type='search';find.placeholder='找元件';find.setAttribute('aria-label','找元件');
+  const draw=()=>{const q=find.value.trim(),seen=q?findSymbols(q).filter(k=>fits.includes(k)):[...fits.filter(k=>spec(k).group===own),...fits.filter(k=>spec(k).group!==own)];refill(list,...seen.map(k=>partButton(k,()=>{closePopover();s.edit(d=>swapPart(d,one.id,k),[one.id])})));if(!seen.length)list.append(el('p','b-note',q?'找不到接點相容的元件':'沒有接點相容的元件'))};
+  find.oninput=draw;draw();box.append(find,list);openPopover(from,box,'.bd-part',()=>find,true);
  }
  private numbers(one:Shape):HTMLElement[]{
   const s=this.store,c=spec(one.kind),p=one.params??{},set=(v:Partial<PartParams>)=>s.edit(d=>setParams(d,[one.id],v)),out:HTMLElement[]=[];if(!c.ports.length&&one.kind!=='block'||one.kind==='node'||one.glyph||one.rings)return this.link(one);
@@ -93,11 +116,18 @@ export class DiagramProps{
   const s=this.store,o=this.out,q=o.sheet,out:HTMLElement[]=[],set=(v:Parameters<DiagramOutput['set']>[0])=>{o.set(v);this.render()};
   const chain=this.chain([]);
   out.push(el('div','b-group',row('名稱',entry('頁面名稱',s.page.name,v=>s.renamePage(s.page.id,v))),row('格線',this.flag('顯示',this.canvas.grid,()=>{this.canvas.grid=!this.canvas.grid;this.canvas.paint();this.render()},'顯示格線'),this.flag('靠齊',this.canvas.snap,()=>{this.canvas.snap=!this.canvas.snap;this.render()},'靠齊格線'))));
-  const layers=layerSummary(s.drawing);if(layers.length>1)out.push(el('div','b-group',...layers.map(l=>row(l.name==='Default'?'預設圖層':l.name,this.flag('顯示',l.visible>0,()=>s.edit(d=>setLayerVisibility(d,l.name,!l.visible)),l.name+' 顯示'),this.flag('鎖定',l.count>0&&l.locked===l.count,()=>s.edit(d=>setLayerLocked(d,l.name,l.locked!==l.count)),l.name+' 鎖定'),s.chosen.size?act('放到這層',()=>s.edit(d=>assignLayer(d,s.ids,l.name))):null))));
+  const layers=layerSummary(s.drawing);if(layers.length>1)out.push(this.layers());
   if(chain)out.push(chain);
   const width=entry('圖寬',q.widthMm?String(q.widthMm):'',v=>this.number(v,n=>set({widthMm:n??0}),10,2000),true);width.placeholder='原大小';
   out.push(el('div','b-group',row('格式',choice('格式',[['png','PNG'],['svg','SVG'],['pdf','PDF']],q.format,v=>set({format:v}))),row('圖寬',width,el('span','b-dash','mm')),...(q.format==='png'?[row('解析度',choice('解析度',[['150','150 dpi'],['300','300 dpi'],['600','600 dpi']],String(q.dpi),v=>set({dpi:Number(v)})))]:[]),...(q.format!=='pdf'?[row('背景',this.flag('透明',q.clear,()=>set({clear:!q.clear}),'透明背景'))]:[]),...(s.pages.length>1?[row('範圍',choice('範圍',[['now','這一頁'],['all','全部頁面']],q.all?'all':'now',v=>set({all:v==='all'})))]:[])));
-  out.push(el('div','b-actions',act('複製圖片',()=>void o.copy()),act('匯入舊工程圖',this.on.importFile)));return out;
+  out.push(el('div','b-actions',act('複製圖片',()=>void o.copy()),act('匯入舊工程圖',this.on.importFile),layers.length>1?null:act('加圖層',()=>this.addLayer())));return out;
+ }
+ private addLayer(){const s=this.store,used=new Set(layerSummary(s.drawing).map(l=>l.name));let n=2;while(used.has('圖層 '+n))n++;s.edit(d=>createLayer(d,'圖層 '+n))}
+ private layers():HTMLElement{
+  const s=this.store;return el('div','b-group',el('p','b-opt-head','圖層'),...layerSummary(s.drawing).map(l=>{
+   const fixed=l.name===DEFAULT_LAYER,name=fixed?el('span','','預設圖層'):entry('圖層名稱 '+l.name,l.name,v=>s.edit(d=>renameLayer(d,l.name,v.trim()))),see=this.flag('顯示',l.count===0||l.visible>0,()=>s.edit(d=>setLayerVisibility(d,l.name,!l.visible)),layerLabel(l.name)+' 顯示'),lock=this.flag('鎖定',l.count>0&&l.locked===l.count,()=>s.edit(d=>setLayerLocked(d,l.name,l.locked!==l.count)),layerLabel(l.name)+' 鎖定');see.disabled=lock.disabled=!l.count;
+   return el('div','b-row bd-layer',name,el('div','b-cell',see,lock,!fixed&&!l.count?iconAct('close','刪除'+l.name,()=>s.edit(d=>removeEmptyLayer(d,l.name))):null));
+  }),el('div','b-actions',act('加圖層',()=>this.addLayer())));
  }
  /** Total gain and noise of the drawn chain, as far as the drawing says them. */
  private chain(ids:readonly string[]):HTMLElement|null{
