@@ -173,3 +173,12 @@ export function mixedModeFourPort(s:ComplexMatrix,z0:number,order:readonly numbe
  checkFourResidual(a,mm(mm(transMatrix(u),value),u));
  return {value,modalOhms:[2*z0,2*z0,z0/2,z0/2],order:[...order],modes:['dL','dR','cL','cR'] as const};
 }
+
+/** From one real reference to a complex one, the same at every port, in power waves: Kurokawa (1965),
+ * DOI 10.1109/TMTT.1965.1125964, a=(V+ZI)/(2 sqrt Re Z), b=(V-Z*I)/(2 sqrt Re Z). With R the old reference,
+ * Snew=[(R-Z*)I+(R+Z*)S][(R+Z)I+(R-Z)S]^-1; both factors are polynomials in S, so they commute. */
+export function renormalizeToComplex(s:ComplexMatrix,oldOhms:number,to:Complex,policy:SolvePolicy={}):SolveResult{
+ assertComplex(to);if(!(oldOhms>0)||!(to.re>0)||s.some(r=>r.length!==s.length))throw Error('參考阻抗的實部要大於 0');
+ const u=Math.max(oldOhms,magnitude(to)),r=oldOhms/u,x=to.re/u,y=to.im/u,mix=(d:Complex,m:Complex)=>s.map((row,i)=>row.map((v,j)=>i===j?add(d,mul(m,v)):mul(m,v)));
+ return solveComplexMatrix(mix({re:r+x,im:y},{re:r-x,im:-y}),mix({re:r-x,im:y},{re:r+x,im:-y}),policy);
+}

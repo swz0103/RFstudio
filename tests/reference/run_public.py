@@ -26,6 +26,7 @@ SCRIPTS = (  # The long ones first, so that no single one is left running at the
     'reference/reference_stepped_impedance_models.py',
     'reference/reference_indirect_switch_terms.py',
     'reference/reference_twelve_term.py',
+    'reference/reference_ieee370.py',
     'reference/reference_unknown_thru.py',
     'reference/reference_public_trl.py',
     'reference/reference_tug_heldout.py',

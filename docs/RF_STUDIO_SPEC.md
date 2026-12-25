@@ -6,10 +6,10 @@
 
 ## 實測資格強制規則
 
-自行生成的理想、Error Box 反向嵌入、合成 NumPy/scikit-rf、EM 模擬資料僅作單元回歸、數值邊界或效能測試，不能作為演算法實測正確性或發佈精度證據。已校正參考特性、相同硬體重複量測、衍生組合、參考答案輔助相位分支均須獨立標記。正式校正資格必須依原始實測、不同物理 DUT、獨立特性與溯源及不確定度取得；頻率/參考平面/阻抗/校正模型明確，失敗及缺失不得隱藏。CI regression 與正式校正資格分離：`calibration-qualification.json` 記錄逐模組實測證據雜湊，formal-calibration-qualification job fail-closed；開發版 preview 仍由既有 core/browser gate 控制，不得標示正式校正合格。目前沒有完整物理資格，禁止以合成案例總數宣稱精度。
+自行生成的理想、Error Box 反向嵌入、合成 NumPy/scikit-rf、EM 模擬資料僅作單元回歸、數值邊界或效能測試，不能作為演算法實測正確性或發佈精度證據。已校正參考特性、相同硬體重複量測、衍生組合、參考答案輔助相位分支均須獨立標記。正式校正資格必須依原始實測、不同物理 DUT、獨立特性與溯源及不確定度取得；頻率/參考平面/阻抗/校正模型明確，失敗及缺失不得隱藏。CI regression 與正式校正資格分離：`calibration-qualification.json` 每次檢查都記錄逐模組實測證據雜湊，formal-calibration-qualification 改為手動執行的獨立流程，證據不足仍判失敗；開發版 preview 仍由既有 core/browser gate 控制，不得標示正式校正合格。目前沒有完整物理資格，禁止以合成案例總數宣稱精度。
 
 ### 工程交付契約（使用者確認 2026-12-13）
-工程可用與正式計量資格分別判定。各校正方式依序完成 SOLT（含必要 Cal Kit）、單線 TRL、NIST/TUG multiline TRL、SOL、LRL。工程交付需成熟文獻求解器、可取得的真實原始量測、獨立數值參考逐頻驗證、明確適用條件與無效點拒絕、可操作的 SnP 輸入輸出及對應版本核心與端到端測試通過；僅交付經驗證範圍。正式計量資格仍需獨立實體 DUT、溯源及不確定度，維持原 G09 / formal-calibration-qualification fail-closed；缺失不再阻塞已驗證工程範圍交付及下一功能開發。不降低精度 gate，不宣稱計量精度，禁止合成數據替代實測。
+工程可用與正式計量資格分別判定。各校正方式依序完成 SOLT（含必要 Cal Kit）、單線 TRL、NIST/TUG multiline TRL、SOL、LRL。工程交付需成熟文獻求解器、可取得的真實原始量測、獨立數值參考逐頻驗證、明確適用條件與無效點拒絕、可操作的 SnP 輸入輸出及對應版本核心與端到端測試通過；僅交付經驗證範圍。正式計量資格仍需獨立實體 DUT、溯源及不確定度，維持原 G09 / formal-calibration-qualification，證據不足即判失敗；缺失不再阻塞已驗證工程範圍交付及下一功能開發。不降低精度 gate，不宣稱計量精度，禁止合成數據替代實測。
 
 ## 1. 產品定位與範圍
 
@@ -195,6 +195,20 @@ RF-05 二埠穩定度、增益、K/Δ/μ 等以已知定義、線性 S 參數、
 - PNA offset model: extracted dispersive Zc is not automatically the scalar Offset Z0; fit the existing instrument model over a declared band and report model mismatch, independent verify standard and acceptance. No direct instrument write.
 - Tests: independent NumPy/scikit-rf ABCD/RLGC oracle, 50/75 Ω reference, non-50 Ω lossy line, multiple lengths, phase wraps, half-wave and unknown-launch similarity counterexample; public measured line pairs with pinned hashes and metadata; independent DUT, no relaxation of thresholds. References: [NIST transmission line characterization](https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=3071), [scikit-rf multiline TRL](https://scikit-rf.readthedocs.io/en/latest/examples/metrology/Multiline%20TRL.html), [2023 SOLT/TRL impedance extraction](https://doi.org/10.3390/mi14010215), [Keysight TRL/LRM](https://helpfiles.keysight.com/csg/N1930xB/VNACalAndMeas/TRL_and_LRM_Calibration.htm). These references are design evidence, not completed validation.
 
+### 直通板分成兩半
+
+- 依 IEEE 370-2020 的 2x-thru、不含阻抗修正（NZC）：S21 脈衝最高的時間是切點；切點之前的反射屬於近端治具，其餘由訊號流圖解出，平方根的正負號逐點延續。參考 Ellison 等（2020），DOI 10.1002/mop.32098。
+- 兩側在切點阻抗下求解，再換回檔案的參考阻抗。四埠時差模與共模各分一次，模態互換不處理；埠 1、2 朝左，1 接 3、2 接 4。
+- 頻率不是從一格開始等距時，直通板以三次樣條重新取樣來求治具；待測件一律不補點。
+- 切出來的一半如果會放大訊號（任一埠送出的功率超過送入的 1.1 倍），那個頻率視為無效，不輸出。這多半發生在頻率上限的最後幾點。
+- 直通板在最高頻不到 3 個波長時照算並提醒。直通板與待測板的治具差異沒有修正。
+- 數值與 scikit-rf 在合成治具與一片公開治具板上一致（1e-10 以內），不是 IEEE 370 認證。
+
+### 誤差範圍
+
+- 輸入是使用者填的量測重複性（每次讀值的均方根，dB）。每個用到的量測 S 參數各移動一點、整個校正重解，變化量以獨立誤差合成，圖上畫 95% 範圍。
+- 標準件定義、接頭與線材漂移、治具差異不在內，所以是下限，畫面與匯出檔都要寫明。
+
 ### 切換項檢查
 
 治具不變時，直通與每一條線的 S12/S21 必須相同（`packages/calibration/switch-check.ts`）。沒有放切換項、放反、或已經處理過又再處理，都會使這個比值散開，因此線類校正以資料判斷並在結果說明；放反時可以按一下對調重算。門檻取自兩組公開 PCB 原始量測：正確 0.0001–0.0034，缺少 0.006–0.025，放反 0.009–0.034。沒有提示不代表切換項一定正確。
@@ -254,9 +268,9 @@ RF-05 二埠穩定度、增益、K/Δ/μ 等以已知定義、線性 S 參數、
 | 模組 | 已完成 | 尚缺 |
 |---|---|---|
 | F01 圖表與資料表 | 1–16 埠與數值表格匯入；直角座標、史密斯圖、極座標、雙軸；標記、參考線、註記、局部放大、多圖合成；公式欄、遮罩、色圖與分布圖；PNG、SVG、PDF | 真實大檔與跨瀏覽器驗收 |
-| F02 網路分析 | S、Z、Y、ABCD，穩定度與增益全頻段、穩定圓、時域、參考阻抗、差模與共模、兩檔比較 | 任意終端掃頻、複數參考阻抗 |
-| F03 校正 | SOL、2 埠與 4 埠 SOLT、單線與多線 TRL、線長設計、校正件參數萃取（整組或單件）與重測檢查 | 獨立實體 DUT、溯源與不確定度；計量資格未通過 |
-| F04 去嵌入 | 已知治具、2xThru 等長對分、串接 | IEEE 370 只在本機 Python 工具，介面尚未提供 |
+| F02 網路分析 | S、Z、Y、ABCD，穩定度與增益全頻段、穩定圓、時域、參考阻抗（可為複數）、量測到的源與負載阻抗、差模與共模、兩檔比較 | 各埠不同的複數參考阻抗 |
+| F03 校正 | SOL、2 埠與 4 埠 SOLT、單線與多線 TRL、線長設計、校正件參數萃取（整組或單件）與重測檢查、由重複性推算的誤差範圍 | 獨立實體 DUT、溯源，以及標準件定義的不確定度；計量資格未通過 |
+| F04 去嵌入 | 已知治具；直通板分成左右兩半，左右可以不一樣（IEEE 370 NZC，2 埠與 4 埠）或完全一樣；串接 | IEEE 370 的阻抗修正（ZC）只在本機 Python 工具 |
 | F05 工具 | 曲線運算、擬合、規格判定、濾波器、元件、雜訊、匹配、傳輸線、串接預算；結果可送到圖表 | |
 | F06 方塊圖 | 124 種元件（含 GaN、MMIC、CMOS），自動接線與跳線、依訊號排整齊、換元件不斷線、陣列、圖層、多頁、Visio 匯入、我的元件（可存成檔案）、PNG、SVG、PDF，隨專案保存 | 不含電路模擬 |
 | F07 專案 | `.rfproject` 存檔、瀏覽器備份、復原、兩個視窗互相覆蓋的防護 | 瀏覽器空間用盡與當機的完整故障測試 |

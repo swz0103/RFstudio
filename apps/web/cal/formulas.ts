@@ -11,9 +11,10 @@ export function steps(list:readonly Step[],note=''):HTMLElement{
  const box=el('div','b-steps');list.forEach(([text,...math],i)=>{const m=row(...math);m.setAttribute('role','math');box.append(el('p','',el('b','',String(i+1)),text),m)});if(note)box.append(el('p','b-steps-note',note));return box;
 }
 const three=():Step=>['三個已知的反射，解出每一埠的三個誤差',v('Γ','m'),' = ',v('e','00'),' + ',frac([v('e','10'),v('e','01'),v('Γ')],['1 − ',v('e','11'),v('Γ')])];
-export function methodSteps(m:Method,ports:2|4,unknownThru=false):HTMLElement{
+export function methodSteps(m:Method,ports:2|4,unknownThru=false,inTime=false):HTMLElement{
  const many=ports===4;
  if(m==='solt'&&unknownThru)return steps([three(),['直通只要兩個方向相同，就能定出傳輸追蹤',v('S','21'),' = ',v('S','12'),' ,  ',v('e','10'),v('e','32'),' = ±(',v('t','1'),v('t','2'),v('S','21m'),' / ',v('S','12m'),')',el('sup','','1/2')],['正負號由直通的相位決定，0 Hz 時相位是 0']],many?'四個埠各做一次步驟 1，再用三個直通接起來':'轉接頭或彎曲的線都可以當直通');
+ if(m==='split'&&inTime)return steps([['直通的訊號到達的時間，就是中間',v('S','21'),'(',v('t'),') 在 ',v('t','0'),' 最大'],['在那之前的反射，屬於左邊的治具',v('S','11左'),' = ',v('S','11'),'(',v('t'),' < ',v('t','0'),')'],['其餘由兩半相接得出',v('S','22左'),' = ',frac([v('S','22'),' − ',v('S','22右')],[v('S','12')])],['兩半來回的反射也要算進去',v('S','21左','2'),' = ',v('S','21'),'(1 − ',v('S','22左'),v('S','11右'),')'],['再從量測扣掉兩半',v('T','DUT'),' = ',v('T','左','−1'),v('T','M'),v('T','右','−1')]],many?'差模和共模各分一次，再合起來':'右邊的治具用 S22 同樣處理');
  switch(m){
   case 'sol':return steps([three(),['反過來算出待測件',v('Γ'),' = ',frac([v('Γ','m'),' − ',v('e','00')],[v('e','10'),v('e','01'),' + ',v('e','11'),'(',v('Γ','m'),' − ',v('e','00'),')'])]]);
   case 'solt':return steps([three(),['直通：解出另一埠的匹配',v('e','22'),' = ',frac([v('x')],[v('e','10'),v('e','01'),' + ',v('e','11'),v('x')]),' ,  ',v('x'),' = ',v('S','11m'),' − ',v('e','00')],['傳輸追蹤',v('e','10'),v('e','32'),' = ',v('S','21m'),'(1 − ',v('e','11'),v('e','22'),')']],many?'四個埠各做一次步驟 1，再用三個直通接起來':'');

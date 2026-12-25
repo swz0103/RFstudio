@@ -1,16 +1,18 @@
 import {rank,type Candidate,type Slot} from '../../../packages/calibration/file-match';
-import {bands,commonGrid,outcomeNetwork,type Outcome,type Row} from '../../../packages/calibration/workflow';
+import {errorRange,type ErrorRange} from '../../../packages/calibration/error-range';
+import {bands,commonGrid,outcomeNetwork,type Job,type Outcome,type Row} from '../../../packages/calibration/workflow';
 import type {Curve} from '../../../packages/chart/multi';
 import {index,type NetworkView} from '../../../packages/model/network';
 import {benchPalette} from '../../../packages/model/origin-style';
 import {writeTouchstone} from '../../../packages/project/touchstone-writer';
 import {download} from '../browser/export';
-import {act,el,refill} from '../dom';
+import {act,el,entry,refill} from '../dom';
 import {frequencyRange,plotFile,shortName} from '../files';
 import type {BenchHost} from '../host';
 import {dbFloor,FigureView,type Band} from './figure-view';
 import {closePicker,openPicker} from './picker';
-export interface ResultInfo{readonly title:string;readonly name:string;readonly method:string;readonly notes:readonly string[];/** Something to correct, with the way to do it. */readonly alert?:{readonly say:string;readonly fix?:{readonly label:string;readonly run:()=>void}}}
+export interface ResultInfo{readonly title:string;readonly name:string;readonly method:string;readonly notes:readonly string[];/** What was solved, to find how far the result can move. */readonly job:Job;/** Something to correct, with the way to do it. */readonly alert?:{readonly say:string;readonly fix?:{readonly label:string;readonly run:()=>void}}}
+const number=(t:string)=>t.trim()?Number(t.trim().replace('−','-')):NaN;
 const db=(re:number,im:number)=>20*Math.log10(Math.max(Math.hypot(re,im),1e-15));
 /** Every frequency as a point; a frequency without a value breaks the line. */
 export function magnitudeCurve(n:NetworkView,i:number,j:number,id:string,name:string,color:string):Curve{
@@ -18,10 +20,12 @@ export function magnitudeCurve(n:NetworkView,i:number,j:number,id:string,name:st
 }
 export class ResultView {
  readonly root=el('div','b-cal-result');private readonly head=el('div','b-result-head');private readonly params=el('div','b-result-params');private readonly figure:FigureView;private readonly foot=el('p','b-note b-result-foot');
- private outcome?:Outcome;private info!:ResultInfo;private shown=new Set<string>();private files:readonly Candidate[]=[];private against='';private added='';
+ private outcome?:Outcome;private info!:ResultInfo;private shown=new Set<string>();private files:readonly Candidate[]=[]; private against='';private added='';
+ /** Reach of the errors for readings that repeat to −60 dB; other values follow in proportion. */
+ private range?:ErrorRange;private ranging=0;private repeat='-50';
  constructor(private readonly host:BenchHost,private readonly back:()=>void,private readonly toChart:()=>void){this.figure=new FigureView(host);this.root.append(this.head,this.params,this.figure.root,this.foot)}
- set(o:Outcome,info:ResultInfo,files:readonly Candidate[]){this.outcome=o;this.info=info;this.files=files;this.added='';this.shown=new Set(o.ports===1?['0,0']:o.ports===2?['1,0','0,0']:['1,0','2,0','3,0','0,0']);if(this.against&&!files.some(f=>f.id===this.against&&f.net?.ports===o.ports))this.against='';this.render()}
- private get text(){const o=this.outcome!,n=outcomeNetwork(o),lost=o.rows.length-n.freqHz.length,bad=o.rows.filter(r=>'s' in r&&r.suspect).length;return `! ${this.info.method}，${n.freqHz.length} / ${o.rows.length} 個頻率點有解${bad?`，其中 ${bad} 點標準件互相對不上、不可信`:''}${lost?`；${lost} 個解不出來的頻率沒有寫入`:''}\n`+writeTouchstone(n)}
+ set(o:Outcome,info:ResultInfo,files:readonly Candidate[]){this.outcome=o;this.info=info;delete this.range;this.ranging=0;this.files=files;this.added='';this.shown=new Set(o.ports===1?['0,0']:o.ports===2?['1,0','0,0']:['1,0','2,0','3,0','0,0']);if(this.against&&!files.some(f=>f.id===this.against&&f.net?.ports===o.ports))this.against='';this.render()}
+ private get text(){const o=this.outcome!,n=outcomeNetwork(o),lost=o.rows.length-n.freqHz.length,bad=o.rows.filter(r=>'s' in r&&r.suspect).length;return `! ${this.info.method}，${n.freqHz.length} / ${o.rows.length} 個頻率點有解${bad?`，其中 ${bad} 點標準件互相對不上、不可信`:''}${lost?`；${lost} 個解不出來的頻率沒有寫入`:''}\n${this.range?`! ${this.spread(true)}\n`:''}`+writeTouchstone(n)}
  private get file(){return `${this.info.name}_校正.s${this.outcome!.ports}p`}
  private async chart(){
   if(!this.added||!this.host.sources().some(s=>s.id===this.added))this.added=await this.host.addFile(this.file,this.text)??'';
@@ -35,7 +39,7 @@ export class ResultView {
   const cell=(i:number,j:number)=>{const key=i+','+j,b=act(`S${i+1}${j+1}`,()=>{if(this.shown.has(key)){if(this.shown.size>1)this.shown.delete(key)}else this.shown.add(key);this.render()},'b-param');b.setAttribute('aria-pressed',String(this.shown.has(key)));const k=[...this.shown].indexOf(key);if(k>=0)b.style.setProperty('--c',this.colour(k));return b};
   const slot:Slot={key:'compare',kind:'dut',ports:Array.from({length:o.ports},(_,p)=>p)},other=this.host.sources().find(s=>s.id===this.against);
   const compare=act(other?'對照 '+shortName(other):'和已知答案比較',()=>openPicker(compare,'對照檔案',()=>rank(slot,this.files).map(r=>{const n=this.files.find(f=>f.id===r.id)?.net;return {...r,best:false,net:n,info:n?[`${n.ports} 埠`,frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0),`${n.freqHz.length} 點`]:[]}}),this.against,id=>{this.against=id;this.render()}),'b-link b-blue');compare.setAttribute('aria-haspopup','listbox');
-  this.params.className='b-result-params p'+o.ports;refill(this.params,el('div','b-params',...Array.from({length:o.ports**2},(_,k)=>cell(Math.floor(k/o.ports),k%o.ports))),compare,el('span','b-note',this.difference()));
+  this.params.className='b-result-params p'+o.ports;refill(this.params,el('div','b-params',...Array.from({length:o.ports**2},(_,k)=>cell(Math.floor(k/o.ports),k%o.ports))),compare,...this.errors(),el('span','b-note',this.difference()));
   const curves=this.curves();this.figure.show(curves,this.strip(),dbFloor(curves));this.foot.textContent=this.info.notes.join('　');
  }
  private colour(k:number){return benchPalette[k%benchPalette.length]}
@@ -44,7 +48,23 @@ export class ResultView {
   const o=this.outcome!,n=o.ports,all:NetworkView={...outcomeNetwork(o)},full=new Float64Array(o.rows.length*n*n*2),mask=new Uint8Array(o.rows.length*n*n);
   o.rows.forEach((r,k)=>{if('s' in r)r.s.forEach((q,i)=>q.forEach((c,j)=>{const a=k*n*n+i*n+j;full[2*a]=c.re;full[2*a+1]=c.im;mask[a]=1}))});
   const net:NetworkView={...all,freqHz:Float64Array.from(o.rows,r=>r.hz),data:full,mask},ref=this.reference,out:Curve[]=[];
-  [...this.shown].forEach((key,k)=>{const [i,j]=key.split(',').map(Number),name=`S${i+1}${j+1}`;if(ref)out.push({...magnitudeCurve(ref,i,j,'r'+key,name+' 對照',this.colour(k)),dash:'5 3',width:1.2});out.push(magnitudeCurve(net,i,j,'c'+key,name,this.colour(k)))});return out;
+  [...this.shown].forEach((key,k)=>{const [i,j]=key.split(',').map(Number),name=`S${i+1}${j+1}`;if(ref)out.push({...magnitudeCurve(ref,i,j,'r'+key,name+' 對照',this.colour(k)),dash:'5 3',width:1.2});const c=magnitudeCurve(net,i,j,'c'+key,name,this.colour(k)),near=this.range?.radius;out.push(near?{...c,errorShow:'band',err:o.rows.map((r,q)=>{const e=near[q]?.[i][j];return 's' in r&&e!==undefined?20*Math.log10(1+e*this.reach/Math.max(Math.hypot(r.s[i][j].re,r.s[i][j].im),1e-9)):NaN})}:c)});return out;
+ }
+ private get reach(){return 10**(number(this.repeat)/20)/1e-3}
+ /** The usual and the largest radius of the error, over the parameters on screen or over all of them. */
+ private spread(all=false):string{
+  const d=(this.range?.radius??[]).flatMap(m=>m?m.flatMap((r,i)=>r.filter((_,j)=>all||this.shown.has(i+','+j))):[]).map(v=>v*this.reach).sort((a,b)=>a-b);
+  return d.length?`95% 誤差：一般 ±${d[d.length>>1].toPrecision(2)}，最大 ±${d[d.length-1].toPrecision(2)}`+(all?`（複數值；每次量測重複到 ${this.repeat} dB，標準件的定義當作正確）`:''):'';
+ }
+ private errors():HTMLElement[]{
+  if(!this.range)return [act(this.ranging?`計算中 ${Math.round(this.ranging*100)}%`:'顯示誤差範圍',e=>void this.measure(e.currentTarget as HTMLElement),'b-link b-blue')];
+  const v=entry('每次量測重複到',this.repeat,t=>{const q=number(t);if(q>=-120&&q<=-20){this.repeat=String(q);this.render()}else{this.host.report('重複性要在 −120 到 −20 dB 之間');this.render()}},true);
+  return [el('label','b-repeat','重複性',el('span','b-unit',v,el('span','','dB'))),el('span','b-note',this.spread()),act('隱藏誤差',()=>{delete this.range;this.render()},'b-link')];
+ }
+ private async measure(button:HTMLElement){
+  if(this.ranging)return;const o=this.outcome!,job=this.info.job;this.ranging=.001;button.textContent='計算中';
+  try{const r=await errorRange(job,o,1e-3,()=>new Promise(k=>setTimeout(k)),q=>{if(this.outcome!==o)return false;button.textContent=`計算中 ${Math.round(q*100)}%`;return true});if(r&&this.outcome===o)this.range=r}
+  catch(e){this.host.report('算不出誤差範圍：'+(e as Error).message)}finally{if(this.outcome===o){this.ranging=0;this.render()}}
  }
  /** Largest and typical distance to the known answer, over the parameters on screen. */
  private difference():string{

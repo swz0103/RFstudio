@@ -22,7 +22,8 @@
       "paths": [
         "packages/rf-core/network-matrix.ts",
         "packages/rf-core/projection.ts",
-        "packages/analysis/network-sweep.ts"
+        "packages/analysis/network-sweep.ts",
+        "packages/analysis/termination.ts"
       ],
       "basis": [
         "Kurokawa DOI 10.1109/TMTT.1965.1125964",
@@ -32,10 +33,11 @@
       "evidence": [
         "nist-calnet-reference.json",
         "measured-active-analysis.json",
-        "measured-four-port.json"
+        "measured-four-port.json",
+        "tests/unit/fixture-split.test.cjs"
       ],
       "status": "partial measured evidence; S4P and mixed-mode independent revalidation pending",
-      "gap": "Four-port TE measured numerical comparison pending after previous cascade chain-oracle disagreement; no independent assembled physical holdout, complex/unequal references or generalized mixed-mode impedance qualification."
+      "gap": "Four-port TE measured numerical comparison pending after previous cascade chain-oracle disagreement; no independent assembled physical holdout, unequal references or generalized mixed-mode impedance qualification. One complex reference for all ports, and gain with measured terminations, agree with scikit-rf on synthetic data only."
     },
     {
       "family": "two-port-connection",
@@ -253,7 +255,8 @@
     {
       "family": "time-domain",
       "paths": [
-        "packages/analysis/time-domain.ts"
+        "packages/analysis/time-domain.ts",
+        "packages/rf-core/fourier.ts"
       ],
       "basis": [
         "Cooley/Tukey DOI 10.1090/S0025-5718-1965-0178586-1",
@@ -263,7 +266,37 @@
         "measured-time-domain.json"
       ],
       "status": "measured input mathematical comparison pending",
-      "gap": "Bandpass complex envelope only; no independent time-domain measurement, lowpass TDR, DC extrapolation, fixture extraction or IEEE 370 qualification."
+      "gap": "Bandpass complex envelope only; no independent time-domain measurement, lowpass TDR or DC extrapolation. fourier.ts is shared with the worksheet spectrum and the fixture split."
+    },
+    {
+      "family": "fixture-split",
+      "paths": [
+        "packages/calibration/fixture-split.ts"
+      ],
+      "basis": [
+        "Ellison/Smith/Agili 2020 DOI 10.1002/mop.32098",
+        "IEEE 370-2020 2x-thru without impedance correction, as implemented by scikit-rf"
+      ],
+      "evidence": [
+        "tests/unit/fixture-split.test.cjs",
+        "tests/reference/reference_ieee370.py"
+      ],
+      "status": "numerical agreement with scikit-rf on synthetic fixtures and one public board",
+      "gap": "No impedance correction, no conversion between the modes, and no check with the IEEE plug-and-play kit."
+    },
+    {
+      "family": "error-range",
+      "paths": [
+        "packages/calibration/error-range.ts"
+      ],
+      "basis": [
+        "GUM (JCGM 100:2008) section 5.1, linear propagation of independent inputs, with numerical derivatives"
+      ],
+      "evidence": [
+        "tests/unit/fixture-split.test.cjs"
+      ],
+      "status": "closed form for a one-port and coverage by repeated random readings",
+      "gap": "Repeatability of the readings only, entered by the user. Definitions of the standards, drift and cable movement are not included; not a statement of calibration uncertainty."
     },
     {
       "family": "l-match",

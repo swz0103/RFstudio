@@ -22,7 +22,7 @@ const know = ([[a, b], [c, d]]) => { const D = a * d - b * c, K = (1 - a * a - d
   const errors = []; p.on('pageerror', e => errors.push(String(e)));
   await p.goto(PAGE); await p.locator('#bench').waitFor();
   for (const n of ['穩定度', '增益與匹配', '時域', '串接', '兩檔比較', '傳輸線特性', '參考阻抗', '差模與共模', '矩陣數值']) assert.match(await (await analysis(p, n)).title(), /^先匯入/, n);
-  await p.locator('#file').setInputFiles([file('pad.s2p', pad), file('hot.s2p', hot), file('calm.s2p', calm), file('step.s2p', step), file('pair.s4p', pair(false)), file('other.s4p', pair(true)), file('few.s2p', pad, freq.slice(0, 9)), file('uneven.s2p', pad, [1e9, 2e9, 5e9])]);
+  await p.locator('#file').setInputFiles([file('pad.s2p', pad), file('hot.s2p', hot), file('calm.s2p', calm), file('step.s2p', step), file('pair.s4p', pair(false)), file('other.s4p', pair(true)), file('antenna.s1p', f => [[[.4 * (f - 5e7) / (199 * 5e7), 0]]]), file('few.s2p', pad, freq.slice(0, 9)), file('uneven.s2p', pad, [1e9, 2e9, 5e9])]);
   await p.waitForFunction(() => document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert);
   pass('without files every analysis says what it needs');
 
@@ -51,6 +51,14 @@ const know = ([[a, b], [c, d]]) => { const D = a * d - b * c, K = (1 - a * a - d
   t = await analysis(p, '兩檔比較'); await t.pick('pad.s2p'); await t.pick('calm.s2p', 1); assert.match(await t.title(), /^最多差 3\.5，超過允許範圍$/); await t.fill('允許差異', 4); assert.match(await t.title(), /在允許範圍內/);
   t = await analysis(p, '參考阻抗'); await t.pick('pad.s2p'); await t.fill('換成', 75); out = rows(await t.export('輸出 S2P'))[0]; { const [a, c] = [1.5, .5].map(s => 50 * s / (2 - s)), g = x => (x - 75) / (x + 75); near(out[1], (g(a) + g(c)) / 2, 1e-9, 'S11 at 75 ohm'); near(out[3], (g(a) - g(c)) / 2, 1e-9, 'S21 at 75 ohm'); }
   t = await analysis(p, '矩陣數值'); await t.pick('pad.s2p'); await t.button('Z').click(); const cells = (await t.own.locator('.b-matrix-cell b').allInnerTexts()).map(parseFloat); near(cells[0], 50 * 1.25 / .75, 1e-3, 'Z11'); near(cells[1], 50 / .75, 1e-3, 'Z12');
+  { const z = [30, 40], C = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]], D = (a, b) => { const d = b[0] ** 2 + b[1] ** 2; return C(a, [b[0] / d, -b[1] / d]); };
+    // A pad is two reflections, even and odd: each one is an impedance seen from 30 + j40 ohm in power waves.
+    const wave = r => { const x = 50 * (1 + r) / (1 - r); return D([x - z[0], z[1]], [x + z[0], z[1]]); }, e = wave(.5), o = wave(-.5);
+    t = await analysis(p, '參考阻抗'); await t.pick('pad.s2p'); await t.fill('換成', z[0]); await t.fill('電抗', z[1]); assert.match(await t.title(), /30 \+ j40 Ω/); const csv = (await t.export('輸出數值')).toString('utf8').trim().split(/\r?\n/)[1].split(',').map(Number); near(csv[1], (e[0] + o[0]) / 2, 1e-9, 'S11 at 30 + j40 ohm'); near(csv[4], (e[1] - o[1]) / 2, 1e-9, 'S12 at 30 + j40 ohm'); await t.fill('電抗', 0);
+    t = await analysis(p, '增益與匹配'); await t.pick('hot.s2p'); await t.select('源與負載', 'files'); near(+(await t.value('輸入反射')).replace('−', '-'), 20 * Math.log10(.6), .06, 'no file is 50 ohm');
+    await t.pick('antenna.s1p', 2); const head = (await t.export('輸出數值')).toString('utf8').replace('\ufeff', '').trim().split(/\r?\n/).map(l => l.split(',')), col = n => head[0].indexOf(n); // Every frequency has its own load: 0 at the low end, 0.4 at the high end.
+    for (const k of [1, 100, 200]) { const L = .4 * (k - 1) / 199, r = head[k]; near(+r[col('所選阻抗的增益 (dB)')], 10 * Math.log10(25 * (1 - L * L) / (1 - .5 * L) ** 2), 1e-6, 'gain'); near(+r[col('所選負載的輸入反射 (dB)')], 20 * Math.log10(.6 + .5 * L / (1 - .5 * L)), 1e-6, 'input reflection'); }
+  }
   pass('cascade, comparison, reference impedance and matrix values are exact');
 
   t = await analysis(p, '差模與共模'); await t.pick('pair.s4p'); assert.equal(await t.own.getByLabel('左 +').or(t.own.getByLabel('左 ＋')).inputValue(), '0'); const heads = async () => { const [h, ...r] = (await t.export('輸出數值')).toString('utf8').replace('\ufeff', '').trim().split(/\r?\n/).map(l => l.split(',')); return Object.fromEntries(h.map((k, i) => [k, Number(r[3][i])])); };

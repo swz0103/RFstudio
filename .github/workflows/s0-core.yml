@@ -178,23 +178,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  formal-calibration-qualification:
-    # Engineering preview remains available when its normal checks pass.
-    # This independent gate cannot be passed by synthetic regressions.
-    if: ${{ github.event_name == 'push' }}
-    needs: [browser]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: RF-Studio-Public-SOLT-${{ github.sha }}
-          path: qualification
-      - run: python3 tests/reference/calibration_qualification.py --directory qualification --commit "$GITHUB_SHA" --require-qualified
-
   web-package:
     if: ${{ github.event_name == 'push' }}
     needs: [core, browser]

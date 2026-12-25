@@ -2,11 +2,13 @@ import type {Network,NetworkView} from '../model/network';
 import {index} from '../model/network';
 import {type Complex} from '../rf-core/complex';
 import type {ComplexMatrix} from '../rf-core/matrix';
-import {renormalizeRealScattering,sampleScattering} from '../rf-core/network-matrix';
+import {deembedFourPort,renormalizeRealScattering,sampleScattering} from '../rf-core/network-matrix';
+import {deembedScattering} from '../rf-core/two-port';
 import {connectionRows,equalFixtureRows} from '../analysis/two-port-workspace';
 import {standardResponse,type KitOffset} from './kit-fit';
 import {estimatePermittivity,velocityOf} from './line-delay';
 import {correctMultiport,starTerms,termsOfCorrection,unterminateMultiport} from './multiport';
+import {passiveHalf,splitFixture,splitFixturePair} from './fixture-split';
 import {solveOnePort} from './one-port';
 import {solRows} from './session';
 import {switchSpread,switchVerdict,type SwitchFinding} from './switch-check';
@@ -33,11 +35,11 @@ export type Job={readonly dut:Pick}&(
  |{readonly method:'solt';readonly measured:Readonly<Record<Reflect,readonly Pick[]>>;readonly thru:readonly Pick[];readonly definitions:Definitions;readonly isolation?:Pick|undefined;/** Only used with an unknown thru. */readonly switches?:readonly Pick[]|undefined}
  |({readonly method:'trl'|'mtrl'}&Lines)
  |{readonly method:'deembed';readonly left:Pick;readonly right:Pick}
- |{readonly method:'split';readonly thru:Pick;readonly symmetryTolerance:number});
+ |{readonly method:'split';readonly thru:Pick;readonly symmetryTolerance:number;/** The two sides may differ: they are told apart in time (IEEE 370 without impedance correction). */readonly inTime?:boolean|undefined});
 export type Row={readonly hz:number;readonly s:ComplexMatrix;readonly residual?:number|undefined;readonly weak?:boolean|undefined;readonly suspect?:boolean|undefined}|{readonly hz:number;readonly reason:string};
 /** `weak`: no pair of lines is long enough at this frequency. `suspect`: the corrected standards miss
  * their own definition by so much that they cannot all be right (switch terms, connectors, wrong file). */
-export interface Outcome{readonly rows:readonly Row[];readonly z0:number;readonly ports:number;readonly permittivity?:number|undefined;/** Line methods: what the lines say about the switch terms. */readonly switching?:SwitchFinding|undefined}
+export interface Outcome{readonly rows:readonly Row[];readonly z0:number;readonly ports:number;readonly permittivity?:number|undefined;/** Line methods: what the lines say about the switch terms. */readonly switching?:SwitchFinding|undefined;/** Thru board split in time: impedance and delay at the cut, and its length in waves at the top frequency. */readonly cut?:{readonly ohms:number;readonly delaySeconds:number;readonly waves:number;readonly resampled:boolean}|undefined}
 
 const same=(a:number,b:number)=>Math.abs(a-b)<=1e-9*Math.max(a,b,1);
 /** Frequencies measured in every file. Values are compared, never interpolated. */
@@ -95,6 +97,11 @@ export async function runCalibration(j:Job,pause:()=>Promise<void>=async()=>{}):
   const order=['short','load','open'] as const;
   for(const q of solRows({known:order.map(k=>known(k,j.definitions[k],hz,z,get)),measured:order.map(k=>get(j.measured[k])),dut}))await push(q.status==='ok'?{hz:q.frequencyHz,s:[[q.corrected]],residual:q.solution.relativeResidual}:{hz:q.frequencyHz,reason:reasonOf(q.diagnostic)});
   return done();
+ }
+ if(j.method==='split'&&j.inTime){
+  const thru=get(j.thru),matrices=Array.from(hz,(_,i)=>at(thru,i)),cut=(ports===4?splitFixturePair:splitFixture)(hz,matrices,z);await pause();
+  await each(i=>{if(!passiveHalf(cut.left[i])||!passiveHalf(cut.right[i]))throw Error('直通板在這個頻率分不開');const m=at(dut,i),q=ports===4?deembedFourPort(m,cut.left[i],cut.right[i]):deembedScattering(m,cut.left[i],cut.right[i]);return {s:q.value}});
+  return {...done(),cut:{ohms:cut.ohms,delaySeconds:cut.delaySeconds,waves:cut.delaySeconds*hz[hz.length-1],resampled:cut.resampled}};
  }
  if(j.method==='deembed'||j.method==='split'){
   if(j.method==='split'&&!(hz[0]>0))throw Error('直通板的資料要從大於 0 Hz 開始');

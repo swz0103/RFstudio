@@ -27,7 +27,7 @@ export function slotsOf(method:Method,ports:2|4,lines=1,unknownThru=false):Slot[
   case 'sol':return [...(['short','open','load'] as const).map(kind=>({key:kind+0,kind,ports:[0]})),dut];
   case 'solt':return [...one('short'),...one('open'),...one('load'),...two('thru','thru'),dut,...(unknownThru?one('switch',true):ports===2?[{key:'isolation',kind:'isolation' as const,ports:[0,1],optional:true}]:[])];
   case 'deembed':return [{key:'left',kind:'left',ports:each},{key:'right',kind:'right',ports:each},dut];
-  case 'split':return [{key:'thru12',kind:'thru',ports:[0,1]},dut];
+  case 'split':return [{key:'thru12',kind:'thru',ports:each},dut];
   default:return [...two('thru','thru'),...Array.from({length:lines},(_,k)=>two('line',`line${k+1}:`)).flat(),...one('reflect'),dut,...one('switch',true)];
  }
 }
