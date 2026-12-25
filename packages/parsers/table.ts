@@ -1,7 +1,7 @@
 import type {Dataset} from '../model/dataset';
 export type {Dataset} from '../model/dataset';
 export function parseNumericCell(v:string):number {const text=v.trim();return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)?Number(text):NaN;}
-const generatedColumn=(i:number)=>'欄 '+(i+1);
+export const generatedColumn=(i:number)=>'欄 '+(i+1);
 /** True when the file had no header row, so every column name was made up. */
 export const hasGeneratedColumns=(columns:readonly string[])=>columns.length>0&&columns.every((v,i)=>v===generatedColumn(i));
 /** A first row made only of unquoted numbers is data, not a header: keep it. */

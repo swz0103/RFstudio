@@ -46,6 +46,8 @@ const book = (rows, lie) => zip([['[Content_Types].xml', `<Types xmlns="${S}/pac
   await send('#file', [file('good.csv', 'x,y\n1,5\n2,6\n'), file('broken.s2p', '# GHz S RI R 50\n1 2 3\n')], '匯入失敗'); assert.deepEqual(await names(), kept, 'a batch is taken as a whole or not at all');
   await send('#file', file('good.csv', 'x,y\n1,5\n2,6\n'), '已解析'); await send('#file', file('good.csv', 'x,y\n1,5\n2,6\n'), '已解析'); assert.equal((await names()).length, 2, 'the same file is kept once'); await send('#file', file('good.s1p', 'x,y\n1,5\n2,6\n'), '不同副檔名'); assert.equal((await names()).length, 2);
   await send('#file', { name: 'two.xlsx', mimeType: 'application/octet-stream', buffer: fs.readFileSync(path.join(root, 'tests/fixtures/alpha04.xlsx')) }, '已解析'); assert.equal((await names()).length, 3);
+  await fresh(); await send('#file', file('網路分析儀.csv', '!CSV A.01\r\nBEGIN CH1_DATA\r\nFreq(Hz),S11(DB)\r\n1,-2\r\n3,-4\r\nEND\r\n'), '略過 1 列說明'); await send('#file', file('z.s1p', '# GHz Z RI R 50\n1 1 0\n'), 'Z 參數已換成 S 參數（50 Ω）');
+  assert.deepEqual(await names(), ['網路分析儀', 'z']); await send('#file', file('two.csv', 'f,a\nGHz,dB\n1,2\n\nf,b\n5,6\n'), '請分成不同檔案'); assert.equal((await names()).length, 2);
   pass('gaps stay gaps; damaged, contradictory and repeated files change nothing');
 
   // The project file, taken apart without the product.

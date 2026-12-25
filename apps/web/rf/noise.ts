@@ -1,3 +1,4 @@
+import {decodeText} from '../../../packages/parsers/text';
 import {readNoise,type NoiseRow} from '../../../packages/parsers/touchstone';
 import {sampleScattering} from '../../../packages/rf-core/network-matrix';
 import {availableGain,gainCircle,noiseCircle,noiseFactorAt,topGain,type C,type Circle} from '../../../packages/rf-tools/circles';
@@ -9,7 +10,7 @@ import {BLUE,fixed,ghz,plain,show,ToolFrame,type NetFile} from './frame';
 /** Which source impedance gives low noise, and what gain it costs. */
 export class NoiseTool extends ToolFrame{
  private at=-1;private point:'noise'|'match'='noise';private readonly cache=new Map<string,NoiseRow[]|string>();
- private noise(f:NetFile):NoiseRow[]|string{let r=this.cache.get(f.source.id);if(!r){try{r=readNoise(f.source.name,new TextDecoder().decode(f.source.bytes))}catch(e){r=plain(e,'雜訊資料讀不出來')}this.cache.set(f.source.id,r)}return r}
+ private noise(f:NetFile):NoiseRow[]|string{let r=this.cache.get(f.source.id);if(!r){try{r=readNoise(f.source.name,decodeText(f.source.bytes).text)}catch(e){r=plain(e,'雜訊資料讀不出來')}this.cache.set(f.source.id,r)}return r}
  private readonly why=(f:NetFile)=>{if(f.net.ports!==2)return '需要二埠檔';const n=this.noise(f);return typeof n==='string'?n:n.length?undefined:'檔案裡沒有雜訊資料'};
  protected render(){
   const f=this.file(this.why);if(!f){refill(this.form,...(this.files().length?[this.fileRow(this.why,f)]:[]));this.empty('需要含雜訊資料的 S2P 檔','電晶體原廠的檔案，雜訊資料通常接在 S 參數後面');return}
