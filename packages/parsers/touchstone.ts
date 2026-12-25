@@ -1,4 +1,4 @@
-import type {Network} from '../model/network';
+import {DOUBTFUL,WEAK,type Network} from '../model/network';
 import {LIMITS} from '../model/source-policy';
 import {matrixToScattering,renormalizeRealReferences} from '../rf-core/network-matrix';
 import type {Complex} from '../rf-core/complex';
@@ -144,6 +144,19 @@ export function readNoise(name:string,text:string):NoiseRow[]{
  }
  return out;
 }
+/** What a calibration in this program wrote about its own result, in comment lines that other programs skip. */
+function readQuality(text:string,freqHz:Float64Array,notes:string[]):Pick<Network,'quality'|'gaps'>{
+ const found=[...text.matchAll(/^! RF-Studio (weak|unreliable|unsolved) Hz: *(.*)$/gm)];if(!found.length)return {};
+ const quality=new Uint8Array(freqHz.length),gaps:[number,number][]=[];let doubtful=0,odd=false;
+ const mark=(from:number,to:number,q:number)=>{for(let k=0;k<freqHz.length;k++)if(freqHz[k]>=from*(1-1e-9)&&freqHz[k]<=to*(1+1e-9))quality[k]=Math.max(quality[k],q)};
+ for(const [,kind,list] of found)for(const t of list.trim().split(/\s+/).filter(Boolean)){
+  const [a,b,...rest]=t.split('..').map(Number);if(rest.length||!(a>=0&&b>=a&&b<Infinity)){odd=true;continue}
+  if(kind==='unsolved')gaps.push([a,b]);else mark(a,b,kind==='weak'?WEAK:DOUBTFUL);
+ }
+ for(const q of quality)if(q===DOUBTFUL)doubtful++;
+ if(doubtful)notes.push(`${doubtful} 個頻率點在校正時不可信，圖上用淡色虛線`);if(odd)notes.push('有一部分的校正品質註記讀不懂');
+ return {quality,...(gaps.length?{gaps}:{})};
+}
 /** Frequencies that go down, or the same point twice: put in order when that loses nothing. */
 function ordered(ports:number,freqHz:Float64Array,data:Float64Array,notes:string[]):Network{
  const size=2*ports*ports,count=freqHz.length;let down=true,up=true;
@@ -219,6 +232,6 @@ export function parseTouchstone(name:string,text:string,sourceId='',notes:string
  if(section.noise)notes.push('檔案裡的雜訊資料沒有使用');
  const net:Network=disordered?ordered(n,freqHz,data,notes):{ports:n,freqHz,data,z0:[],waveDef:'power',mask,sourceId};
  const references=section.references??[],common=toScattering(net,option,second,references,notes);
- return {...net,sourceId,z0:Array.from({length:n},()=>({re:common,im:0}))};
+ return {...net,...readQuality(text,net.freqHz,notes),sourceId,z0:Array.from({length:n},()=>({re:common,im:0}))};
 }
 

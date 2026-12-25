@@ -5,6 +5,10 @@ test('file names say which standard, port, pair and length',()=>{
  assert.deepEqual(['short_port2.s1p','open_A.s1p','Load-1.s1p','through_1_2.s2p','line_2_5mm.s2p','line_0_0mm.s2p','line_15mm.s2p','sw_forward.s1p','Gamma_12.s1p','amplifier_board.s2p','直通.s2p'].map(n=>{const h=nameHints(n);return [h.kind,h.port,h.pair?.join(),h.lengthM]}),
   [['short',1,undefined,undefined],['open',0,undefined,undefined],['load',0,undefined,undefined],['thru',1,'0,1',undefined],['line',undefined,undefined,.0025],['thru',undefined,undefined,0],['line',undefined,undefined,.015],['switch',1,undefined,undefined],['switch',0,'0,1',undefined],[undefined,undefined,undefined,undefined],['thru',undefined,undefined,undefined]]);
 });
+test('two digits after an underscore are a fraction to be confirmed',()=>{
+ const at=n=>{const h=nameHints(n);return [h.lengthM===undefined?undefined:Number((h.lengthM*1e3).toPrecision(9)),!!h.unsure]};
+ assert.deepEqual(['line_2_50mm.s2p','line_12_25mm.s2p','line_2_5mm.s2p','line_2.50mm.s2p','line_3_250um.s2p','line_20251225_50mm.s2p','line_50mm.s2p'].map(at),[[2.5,true],[12.25,true],[2.5,false],[2.5,false],[.25,false],[50,false],[50,false]]);
+});
 test('a full SOLT set is filled by name and the rest becomes the device',()=>{
  const files=['load_port2','amp','open_port1','through_1_2','short_port1','load_port1','open_port2','short_port2'].map(n=>file(n,/amp|thr/.test(n)?2:1));
  assert.deepEqual(autofill(slotsOf('solt',2),files,{}),{short0:'short_port1',short1:'short_port2',open0:'open_port1',open1:'open_port2',load0:'load_port1',load1:'load_port2',thru12:'through_1_2',dut:'amp'});

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "scope": "All RF numerical, analysis, calibration and chart TypeScript modules; coverage inventory, not completed mathematical review or acceptance; includes worksheet FFT and PSD numerical implementation in packages/app/worksheet-spectrum.ts",
+  "scope": "All RF numerical, analysis, calibration, chart and RF tool TypeScript modules; coverage inventory, not completed mathematical review or acceptance; includes worksheet FFT and PSD numerical implementation in packages/app/worksheet-spectrum.ts",
   "groups": [
     {
       "family": "complex-lu",
@@ -383,6 +383,73 @@
       ],
       "status": "numerical agreement with SciPy on generated data",
       "gap": "Unweighted fits only; standard errors assume independent residuals of equal variance; a local minimum depends on the starting values."
+    },
+    {
+      "family": "line-dimensions",
+      "paths": [
+        "packages/rf-tools/line-size.ts"
+      ],
+      "basis": [
+        "Hammerstad and Jensen 1980 microstrip",
+        "Wheeler 1978 stripline",
+        "Coplanar waveguide with ground, conformal mapping"
+      ],
+      "evidence": [
+        "tests/unit/rf-tools.test.cjs",
+        "tests/fixtures/rf-tools/reference.json"
+      ],
+      "status": "numerical agreement with scikit-rf and the exact zero-thickness stripline",
+      "gap": "Quasi-static formulas without loss or dispersion; no measured line of known dimensions."
+    },
+    {
+      "family": "amplifier-circles-and-budget",
+      "paths": [
+        "packages/rf-tools/circles.ts",
+        "packages/rf-tools/budget.ts"
+      ],
+      "basis": [
+        "Friis cascade at 290 K",
+        "Constant noise and available gain circles from the two-port definitions"
+      ],
+      "evidence": [
+        "tests/unit/rf-tools.test.cjs",
+        "tests/fixtures/rf-tools/reference.json"
+      ],
+      "status": "numerical agreement with scikit-rf and closed forms on published device values",
+      "gap": "No measured noise or intercept of an assembled chain."
+    },
+    {
+      "family": "component-and-filter-readings",
+      "paths": [
+        "packages/rf-tools/component-model.ts",
+        "packages/rf-tools/filter-metrics.ts"
+      ],
+      "basis": [
+        "Straight-line fit of reactance over squared frequency",
+        "Direct reading of transmission and reflection"
+      ],
+      "evidence": [
+        "tests/unit/rf-tools.test.cjs",
+        "tests/fixtures/rf-tools/reference.json"
+      ],
+      "status": "known component values and a scikit-rf ladder filter are recovered",
+      "gap": "Generated data only; no measured component or filter with an independent data sheet."
+    },
+    {
+      "family": "specification-verdict",
+      "paths": [
+        "packages/rf-tools/limits.ts",
+        "packages/rf-tools/curve.ts"
+      ],
+      "basis": [
+        "Linear interpolation in dB between neighbouring trusted samples"
+      ],
+      "evidence": [
+        "tests/unit/rf-tools.test.cjs",
+        "tests/unit/doubtful-points.test.cjs"
+      ],
+      "status": "software behaviour tested, including missing, doubtful, weak and exactly zero samples",
+      "gap": "A verdict does not include the measurement uncertainty."
     }
   ]
 }

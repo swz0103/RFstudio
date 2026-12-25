@@ -82,7 +82,7 @@ export class CalPage {
  private lengthOf(key:string):string{
   if(this.lengths[key]!==undefined)return this.lengths[key];const id=this.choices[key],f=this.files().find(v=>v.id===id),m=f&&nameHints(f.name).lengthM;return m!==undefined?String(Number((m*1e3).toPrecision(6))):key.startsWith('thru')?'0':'';
  }
- private lengthField(key:string,label:string){const e=entry(label+'長度 (mm)',this.lengthOf(key),v=>{this.lengths[key]=v;this.render()},true);e.classList.add('b-length');return el('label','b-slot',el('span','b-slot-label','長度'),el('span','b-unit',e,el('span','','mm')))}
+ private lengthField(key:string,label:string){const e=entry(label+'長度 (mm)',this.lengthOf(key),v=>{this.lengths[key]=v;this.render()},true);e.classList.add('b-length');const f=this.lengths[key]===undefined&&this.files().find(v=>v.id===this.choices[key]),guess=f&&nameHints(f.name).unsure;return el('label','b-slot',el('span','b-slot-label'+(guess?' b-guess':''),guess?'長度，請確認':'長度'),el('span','b-unit',e,el('span','','mm')))}
  private picture(name:string,label:string){const p=el('div','b-board '+'b-img-'+name);p.setAttribute('role','img');p.setAttribute('aria-label',label);return p}
  private drawBoards(){
   const slots=this.slots,c=this.choices,of=(kind:SlotKind)=>slots.filter(s=>s.kind===kind),wide=this.width===4,box=this.boards;

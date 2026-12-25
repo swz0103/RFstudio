@@ -80,6 +80,9 @@ test('chain: gain and noise follow Friis, missing numbers are named and never in
   assert.deepEqual(r.missing, []); assert.ok(Math.abs(r.gainDb - 10) < 1e-9); assert.ok(Math.abs(r.nfDb - 10 * Math.log10(f)) < 1e-9);
   const levels = writeLevels(d, r.chain, -50); assert.deepEqual(levels.connectors.map(w => w.label), ['−50.0 dBm', '−30.0 dBm', '−33.0 dBm']);
   assert.deepEqual(chainRows(r.chain)[1], { name: '帶通濾波器', gain: '-3', nf: '3', oip3: '' });
+  // What limits only the linearity is a stage too, and a part beside the chain is named.
+  const more = draw(['p', 'lna', 0, 0, { params: { gainDb: 10, nfDb: 1 } }], ['l', 'bandpass', 130, 0, { params: { gainDb: 0, nfDb: 0, oip3Dbm: 20 } }], ['x', 'pa', 130, 200, { params: { gainDb: 30, nfDb: 5 }, label: 'PA2' }]), lone = chainResult(J.autoWire(more, 'w', e('p', 'out'), e('l', 'in')), []);
+  assert.equal(chainRows(lone.chain).length, 2); assert.equal(chainRows(lone.chain)[1].oip3, '20'); assert.deepEqual(lone.chain.others, ['PA2']); assert.deepEqual(r.chain.others, []);
   const bare = D.setParams(d, ['a'], { gainDb: undefined, nfDb: undefined }), q = chainResult(bare, []); assert.deepEqual(q.missing, ['低雜訊放大器']); assert.equal(q.gainDb, undefined); assert.equal(q.nfDb, undefined); assert.throws(() => writeLevels(bare, q.chain, 0), /低雜訊放大器/);
   assert.equal(findChain(draw(['r', 'rectangle', 0, 0])), undefined);
 });

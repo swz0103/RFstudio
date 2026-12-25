@@ -12,7 +12,7 @@ export function chainResult(d:Drawing,chosen:readonly string[]):ChainResult|unde
  return {chain,missing:[],gainDb:last.gainDb,nfDb:last.nfDb,...(Number.isFinite(last.iip3Dbm)?{iip3Dbm:last.iip3Dbm}:{})};
 }
 /** The drawn chain as rows of the budget tool; unknown numbers stay empty there. */
-export const chainRows=(c:Chain):Row[]=>c.parts.filter(p=>!(p.gainDb===0&&p.nfDb===0)).map(p=>({name:p.name,gain:p.gainDb===undefined?'':String(p.gainDb),nf:p.nfDb===undefined?'':String(p.nfDb),oip3:p.oip3Dbm===undefined?'':String(p.oip3Dbm)}));
+export const chainRows=(c:Chain):Row[]=>c.parts.filter(p=>!(p.gainDb===0&&p.nfDb===0&&p.oip3Dbm===undefined)).map(p=>({name:p.name,gain:p.gainDb===undefined?'':String(p.gainDb),nf:p.nfDb===undefined?'':String(p.nfDb),oip3:p.oip3Dbm===undefined?'':String(p.oip3Dbm)}));
 /** Signal level after every part, written on the wire that leaves it. */
 export function writeLevels(d:Drawing,c:Chain,inputDbm:number):Drawing{
  let level=inputDbm,next=d;c.wires.forEach((id,i)=>{const g=c.parts[i].gainDb;if(g===undefined)throw Error(`還缺「${c.parts[i].name}」的增益`);level+=g;next=labelWire(next,id,fixed(level)+' dBm')});return next;

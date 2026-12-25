@@ -25,7 +25,7 @@ const pass = n => console.log('PASS', n);
   const open = async files => { await p.goto(url); await p.locator('#bench').waitFor(); await go('校正板'); if (files) { await p.locator('#file').setInputFiles(files); await p.waitForFunction(() => document.querySelectorAll('.b-field:not(.empty)').length > 0); } };
   const four = [...['short', 'open', 'load'].flatMap(k => fx.reflect[k].map((r, i) => snp(`${k}_p${i + 1}.s1p`, r))), ...fx.line['0'].map((r, i) => snp(`thru_1${i + 2}.s2p`, r)), snp('board.s4p', fx.measured)];
   await open(four); await button('4 埠').click(); assert.equal(await heading(), '16 個檔案都對上了');
-  await button('校正').click(); await p.locator('.b-cal-result h1').waitFor(); assert.equal(await heading(), '校正完成，9 / 9 點可用');
+  await button('校正').click(); await p.locator('.b-cal-result h1').waitFor(); assert.equal(await heading(), '校正完成，9 點都正常');
   const wait = p.waitForEvent('download'); await button('輸出 S4P').click();
   const saved = fs.readFileSync(await (await wait).path(), 'utf8').split('\n').filter(l => /^\d/.test(l.trim()) || /^-?\d/.test(l.trim())).join(' ').trim().split(/\s+/).map(Number), width = 33;
   assert.equal(saved.length, 9 * width); assert.ok(Math.max(...fx.corrected.flatMap((r, k) => r.map((v, i) => Math.abs(v - saved[k * width + 1 + i])))) < 1e-9, 'exported S4P equals the scikit-rf result');
@@ -38,20 +38,23 @@ const pass = n => console.log('PASS', n);
   await field('直通：thru_12').click(); assert.match(await p.locator('.b-pick').first().innerText(), /thru_12[\s\S]*建議/); const bad = p.locator('.b-pick').last(); assert.equal(await bad.getAttribute('aria-disabled'), 'true'); await bad.hover(); assert.match(await p.locator('.b-pick-side').innerText(), /一埠檔，這裡要二埠/); await bad.click({ force: true }); assert.equal(await p.locator('.b-picker').count(), 1, 'an unusable file cannot be picked'); await p.keyboard.press('Escape');
   await p.locator('#file').setInputFiles([snp('load_p2.s1p', fx.reflect.load[1])]); await p.getByRole('heading', { name: '8 個檔案都對上了' }).waitFor();
   await button('校正').click(); assert.match(await heading(), /頻率點不一樣/); assert.match(await p.locator('.b-fail-table .odd').innerText(), /5 點/);
-  await button('只用共同的 5 點').click(); await p.locator('.b-cal-result h1').waitFor(); assert.equal(await heading(), '校正完成，5 / 5 點可用');
+  await button('只用共同的 5 點').click(); await p.locator('.b-cal-result h1').waitFor(); assert.equal(await heading(), '校正完成，5 點都正常');
   pass('file menu explains each file; different frequency points need an explicit yes');
 
   await open(['line_0_0mm', 'line_2_5mm', 'line_10_0mm', 'line_15_0mm', 'short_0_0mm', 'step_line'].map(f => path.join(data, f + '.s2p')).concat(['Gamma_12.s1p', 'Gamma_21.s1p'].map(f => path.join(data, f))));
   await button('多線 TRL').click(); assert.deepEqual(await p.locator('.b-length').evaluateAll(v => v.map(i => i.value)), ['0', '2.5', '10', '15']);
-  await button('校正').click(); await p.locator('.b-cal-result h1').waitFor({ timeout: 20000 }); assert.match(await heading(), /^校正完成，3\d\d \/ 399 點可用$/); assert.match(await p.locator('.b-cal-result .b-note').first().innerText(), /不可信/);
-  await button('改設定').click();
+  await button('校正').click(); await p.locator('.b-cal-result h1').waitFor({ timeout: 20000 }); assert.match(await heading(), /^校正完成，3\d\d 點正常、\d+ 點不可信/); assert.match(await p.locator('.b-cal-result .b-note').first().innerText(), /不可信/);
+  { // What is not to be trusted stays marked in the file, in the chart, and in every verdict read from it.
+    const wait = p.waitForEvent('download'); await button('輸出 S2P').click(); assert.match(fs.readFileSync(await (await wait).path(), 'utf8'), /^! RF-Studio unreliable Hz: \d+\.\.20000000000$/m);
+    await button('畫成圖表').click(); await p.locator('path[data-doubtful]').first().waitFor(); assert.equal(await p.locator('path[data-doubtful]').count(), 2); await p.locator('.b-nav').getByText('校正板').click();
+  }
   pass('measured PCB lines calibrate, and the band where the boards disagree is called unreliable');
 
   { // Switch terms: the measured lines show that they are missing, or that the two files are the wrong way round.
     const as = (from, name) => ({ name, mimeType: 'text/plain', buffer: fs.readFileSync(path.join(data, from)) }), lines = [as('line_0_0mm.s2p', 'thru_0mm.s2p'), as('line_2_5mm.s2p', 'line_2.5mm.s2p'), as('line_10_0mm.s2p', 'board.s2p'), as('short_0_0mm.s2p', 'short.s2p')], head = p.locator('.b-cal-result .b-result-head');
     const run = async more => { await open([...lines, ...more]); await button('單線 TRL').click(); await button('校正').click(); await p.locator('.b-cal-result h1').waitFor({ timeout: 20000 }); return head.innerText(); };
     assert.match(await run([]), /可能少了切換項/); assert.match(await run([as('Gamma_12.s1p', 'switch_forward.s1p'), as('Gamma_21.s1p', 'switch_reverse.s1p')]), /看起來放反了/);
-    await button('對調再算').click(); await head.getByText('放反').waitFor({ state: 'detached', timeout: 20000 }); assert.match(await heading(), /^校正完成，3\d\d \/ 399 點可用$/); await button('改設定').click(); await button('標準件與選項').click(); assert.match(await field('正向').innerText(), /switch_reverse/);
+    await button('對調再算').click(); await head.getByText('放反').waitFor({ state: 'detached', timeout: 20000 }); assert.match(await heading(), /^校正完成，2\d\d 點正常、\d+ 點不可信、\d+ 點誤差較大、\d+ 點沒有結果$/); await button('改設定').click(); await button('標準件與選項').click(); assert.match(await field('正向').innerText(), /switch_reverse/);
   }
   pass('missing and swapped switch terms are noticed, and one press puts them right');
 
@@ -118,7 +121,7 @@ const pass = n => console.log('PASS', n);
   const two = [...['short', 'open', 'load'].flatMap(k => [0, 1].map(i => snp(`${k}_p${i + 1}.s1p`, fx.reflect[k][i]))), snp('thru.s2p', fx.line['4'][0]), snp('board.s2p', fx.line['11'][0]), snp('switch_1.s1p', fx.switch[0]), snp('switch_2.s1p', fx.switch[1])];
   await open(two); await button('標準件與選項').click(); await p.getByLabel('直通的定義').selectOption('unknown'); await p.getByLabel('開路的定義').selectOption('model'); await p.getByLabel('開路 C0').fill('0'); await p.keyboard.press('Enter');
   const kitFile = p.waitForEvent('download'); await button('儲存校正件').click(); const kept = fs.readFileSync(await (await kitFile).path());
-  await button('校正').click(); await p.locator('.b-cal-result h1').waitFor(); assert.match(await p.locator('.b-cal-result .b-result-head').innerText(), /9 \/ 9 點可用[\s\S]*SOLR/);
+  await button('校正').click(); await p.locator('.b-cal-result h1').waitFor(); assert.match(await p.locator('.b-cal-result .b-result-head').innerText(), /9 點都正常[\s\S]*SOLR/);
   const solr = p.waitForEvent('download'); await button('輸出 S2P').click(); const lineRows = fs.readFileSync(await (await solr).path(), 'utf8').split('\n').filter(l => /^\s*\d/.test(l)).map(l => l.trim().split(/\s+/).map(Number));
   lineRows.forEach(r => { const want = -2 * Math.PI * r[0] * 11e-3 / 1.55e8; assert.ok(Math.hypot(r[1], r[2]) < 1e-8 && Math.abs(Math.sin((Math.atan2(r[4], r[3]) - want) / 2)) < 1e-6, 'an 11 mm line comes back with the right sign'); }); assert.equal(lineRows.length, 9);
   await open(two); await button('標準件與選項').click(); await p.getByLabel('校正件檔').setInputFiles({ name: 'a.rfkit', mimeType: 'application/json', buffer: kept }); await p.waitForFunction(() => document.querySelector('[aria-label="直通的定義"]')?.value === 'unknown'); assert.equal(await p.getByLabel('開路的定義').inputValue(), 'model');
@@ -139,7 +142,7 @@ const pass = n => console.log('PASS', n);
     const q = await (await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })).newPage(); q.setDefaultTimeout(10000); q.on('pageerror', e => errors.push(String(e))); await q.goto(url);
     await q.locator('#file').setInputFiles([s2p('board_2xthru.s2p', refs.thru), s2p('board_dut.s2p', refs.thru)]); await q.waitForFunction(() => document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert);
     await q.locator('.b-nav').getByText('校正板', { exact: true }).click(); await button('去嵌入', q).click(); await button('只有直通板也可以', q).click(); await button('扣除', q).click(); await q.locator('.b-cal-result').waitFor();
-    assert.match(await q.locator('.b-cal-result').innerText(), /扣除完成，120 \/ 120 點可用/);
+    assert.match(await q.locator('.b-cal-result').innerText(), /扣除完成，120 點都正常/);
     const saved = async () => { const w = q.waitForEvent('download'); await button('輸出 S2P', q).click(); return fs.readFileSync(await (await w).path(), 'utf8'); }, rows = t => t.split('\n').filter(l => /^\s*\d/.test(l)).map(l => l.trim().split(/\s+/).map(Number));
     let text = await saved(); assert.equal(rows(text).length, 120); for (const r of rows(text)) assert.ok(Math.hypot(r[1], r[2]) < 1e-9 && Math.hypot(r[3] - 1, r[4]) < 1e-9, 'nothing is left between the halves'); assert.ok(!/95%/.test(text));
     await button('顯示誤差範圍', q).click(); const reach = async () => Number((await q.locator('.b-cal-result').innerText()).match(/一般 ±([\d.]+)/)[1]); await q.getByText('隱藏誤差').waitFor(); const at50 = await reach();

@@ -5,20 +5,20 @@ export type SlotKind='short'|'open'|'load'|'reflect'|'thru'|'line'|'dut'|'switch
 /** One place on the calibration page that takes one file. `ports` are analyser ports, from 0. */
 export interface Slot{readonly key:string;readonly kind:SlotKind;readonly ports:readonly number[];readonly optional?:boolean}
 export interface Candidate{readonly id:string;readonly name:string;readonly net:NetworkView|undefined}
-export interface NameHints{readonly kind?:SlotKind|undefined;readonly port?:number|undefined;readonly pair?:readonly [number,number]|undefined;readonly lengthM?:number|undefined}
+export interface NameHints{readonly kind?:SlotKind|undefined;readonly port?:number|undefined;readonly pair?:readonly [number,number]|undefined;readonly lengthM?:number|undefined;/** The length was joined from two numbers, as in 2_50mm, which could also be line 2 of 50 mm. */readonly unsure?:boolean}
 const KINDS:readonly (readonly [SlotKind,RegExp])[]=[
  ['switch',/switch|切換|(^|[^a-z])sw([^a-z]|$)|gamma/],['isolation',/isolation|隔離|(^|[^a-z])iso([^a-z]|$)/],['dut',/(^|[^a-z])dut([^a-z]|$)|待測/],['short',/short|短路/],['open',/open|開路/],['load',/load|match(?!ing)|匹配|負載/],['reflect',/reflect|反射/],
  ['left',/left|左/],['right',/right|右/],['thru',/thru|through|直通/],['line',/(^|[^a-z])line|傳輸線|delay/]];
 /** What a file name says about its content. A wrong guess costs one click; nothing is hidden because of it. */
 export function nameHints(name:string):NameHints{
- const s=name.toLowerCase().replace(/\.[a-z0-9]{1,5}$/,''),size=/(\d+(?:[._]\d)?|\d+\.\d+)\s*(mm|um|µm|mil|cm)(?![a-z])/.exec(s);
+ const s=name.toLowerCase().replace(/\.[a-z0-9]{1,5}$/,''),size=/(\d+(?:[._]\d)?|\d+\.\d+|(?<!\d)\d{1,2}_\d\d(?=\s*[mc]m))\s*(mm|um|µm|mil|cm)(?![a-z])/.exec(s);
  const lengthM=size?Number(size[1].replace('_','.'))*({mm:1e-3,um:1e-6,'µm':1e-6,mil:2.54e-5,cm:1e-2} as Record<string,number>)[size[2]]:undefined;
  let kind=KINDS.find(([,r])=>r.test(s))?.[0];if(!kind&&lengthM!==undefined&&!/step|filter|amp|att/.test(s))kind='line';
  // A line of no length is the thru.
  if(kind==='line'&&lengthM===0)kind='thru';
  const rest=size?s.replace(size[0],' '):s,pair=/(?:^|[^0-9])p?([1-4])[ _-]?p?([1-4])$/.exec(rest),one=/(?:port|p|埠)[ _-]?([1-4])(?!\d)/.exec(rest)??/[ _-]([1-4])$/.exec(rest),letter=/[ _-]([ab])$/.exec(rest);
  const port=kind==='switch'&&/forward|fwd/.test(s)?1:kind==='switch'&&/reverse|rev/.test(s)?0:one?Number(one[1])-1:kind==='switch'&&pair?Number(pair[1])-1:letter?'ab'.indexOf(letter[1]):undefined;
- return {kind,lengthM,port,...(pair&&pair[1]!==pair[2]?{pair:[Number(pair[1])-1,Number(pair[2])-1] as const}:{})};
+ return {kind,lengthM,port,...(size&&/_\d\d/.test(size[1])?{unsure:true}:{}),...(pair&&pair[1]!==pair[2]?{pair:[Number(pair[1])-1,Number(pair[2])-1] as const}:{})};
 }
 /** The slots of a method. Pairs of a four-port job share port 1. */
 export function slotsOf(method:Method,ports:2|4,lines=1,unknownThru=false):Slot[]{

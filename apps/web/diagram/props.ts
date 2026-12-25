@@ -163,6 +163,7 @@ export class DiagramProps{
   const g=el('div','b-group bd-chain',el('p','b-opt-head','訊號鏈'),row('總增益',el('b','',r.gainDb===undefined?'—':fixed(r.gainDb)+' dB')),row('總雜訊',el('b','',r.nfDb===undefined?'—':fixed(r.nfDb,2)+' dB')));
   if(r.iip3Dbm!==undefined)g.append(row('IIP3',el('b','',fixed(r.iip3Dbm)+' dBm')));
   if(r.missing.length)g.append(el('p','b-note bd-missing',`還缺 ${[...new Set(r.missing)].slice(0,3).join('、')}${new Set(r.missing).size>3?' 等':''} 的${r.gainDb===undefined?'增益或損耗':'雜訊指數'}`));
+  const left=[...new Set(r.chain.others)];if(left.length)g.append(el('p','b-note',`不在這條路上，沒有算：${left.slice(0,3).join('、')}${left.length>3?` 等 ${left.length} 個`:''}`));
   const head=r.chain.inputDbm,level=entry('輸入功率',head===undefined?this.input:show(head,6),v=>{this.input=v},true),mark=act('標在線上',()=>{const v=level.value.trim().replace('−','-');if(!v||!Number.isFinite(Number(v))){this.host.report('請先填輸入功率');level.focus();return}this.input=v;s.edit(d=>writeLevels(d,r.chain,Number(v)))});level.placeholder='未填';level.readOnly=head!==undefined;mark.disabled=r.gainDb===undefined;
   g.append(row('輸入功率',level,el('span','b-dash','dBm')),el('div','b-actions',mark,act('打開串接預算',()=>this.on.budget(r))));return g;
  }

@@ -36,7 +36,7 @@ const isBars=(c:Curve)=>c.display==='bars'||c.binWidth!==undefined;
 /** Extra room the axes need so that nothing a curve carries is cut off. */
 export function* extents(c:Curve):Generator<Extent>{
  if(c.map){const x=edges(c.map.grid.xs),y=edges(c.map.grid.ys);yield {x:[x[0],x[x.length-1]],y:[y[0],y[y.length-1]]};return}
- if(c.err)for(let i=0;i<c.points.length;i++){const e=c.err[i],y=c.points[i].y;if(Number.isFinite(e)&&Number.isFinite(y))yield {y:[y-e,y+e]}}
+ if(c.err)for(let i=0;i<c.points.length;i++){const e=c.err[i],y=c.points[i].y,low=c.errLow?.[i]??e;if(Number.isFinite(e)&&Number.isFinite(y))yield {y:Number.isFinite(low)?[y-low,y+e]:[y+e]}}
  if(c.fill?.to===FILL_ZERO)yield {y:[0]};
  if(isBars(c)){yield {y:[0]};let gap=Infinity,lo=Infinity,hi=-Infinity;const xs=c.points.filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)).map(p=>p.x).sort((a,b)=>a-b);
   xs.forEach((x,i)=>{if(i&&x>xs[i-1])gap=Math.min(gap,x-xs[i-1]);lo=Math.min(lo,x);hi=Math.max(hi,x)});const half=(c.binWidth??(Number.isFinite(gap)?gap:1))/2;if(Number.isFinite(lo))yield {x:[lo-half,hi+half]}}
@@ -71,13 +71,13 @@ export function renderUnder(c:Curve,all:readonly Curve[],color:string,X:Project,
   }
  }
  if(c.err&&c.errorShow==='band')for(const r of runs(c.points,(p,i)=>finite(X,y,p)&&Number.isFinite(c.err![i]))){
-  const e=envelope(r.map(i=>[X(c.points[i].x),floor(y(c.points[i].y+c.err![i]),b)]),r.map(i=>[X(c.points[i].x),floor(y(c.points[i].y-c.err![i]),b)]));out+=polygon(e.top,e.low,color,.2)}
+  const e=envelope(r.map(i=>[X(c.points[i].x),floor(y(c.points[i].y+c.err![i]),b)]),r.map(i=>[X(c.points[i].x),floor(y(c.points[i].y-(c.errLow??c.err!)[i]),b)]));out+=polygon(e.top,e.low,color,.2)}
  return out;
 }
 export function renderErrorBars(c:Curve,color:string,X:Project,Y:Project,b:Frame):string{
  if(!c.err||c.errorShow!=='bars')return '';let d='',count=0;const cap=3;
  c.points.forEach((p,i)=>{const e=c.err![i];if(!Number.isFinite(e)||!finite(X,Y,p))return;if(++count>MAX_ERROR_BARS)throw Error('點太多，誤差棒會擠在一起；請改用誤差帶');
-  const x=X(p.x),u=floor(Y(p.y+e),b),v=floor(Y(p.y-e),b);d+=`M${n(x)} ${n(u)}V${n(v)}M${n(x-cap)} ${n(u)}h${2*cap}M${n(x-cap)} ${n(v)}h${2*cap}`});
+  const x=X(p.x),u=floor(Y(p.y+e),b),v=floor(Y(p.y-(c.errLow?.[i]??e)),b);d+=`M${n(x)} ${n(u)}V${n(v)}M${n(x-cap)} ${n(u)}h${2*cap}M${n(x-cap)} ${n(v)}h${2*cap}`});
  return `<path data-error-bars="${count}" d="${d}" stroke="${color}" stroke-width="1" fill="none"/>`;
 }
 /** Bars of several curves stand side by side; the bins of a histogram touch. */
