@@ -1,3 +1,4 @@
+import {DRAWING_FILE} from './diagram/page';
 import {sha256} from '../../packages/model/source';
 import {byId} from './dom';
 import type {BenchHost} from './host';
@@ -25,14 +26,15 @@ const host:BenchHost={
 bench=initBench(host);initMenus();bench.draw();
 
 const input=(id:string,run:(files:File[])=>unknown)=>{const i=byId<HTMLInputElement>(id);i.onchange=()=>{const files=Array.from(i.files??[]);i.value='';if(files.length)void run(files)}};
-input('file',files=>project.import(files));input('project',([f])=>project.openFile(f));input('legacy',([f])=>project.migrate(f));
+const take=(files:File[])=>{const drawn=files.filter(f=>DRAWING_FILE.test(f.name)),data=files.filter(f=>!drawn.includes(f));if(drawn.length&&!project.busy)void bench?.drawings(drawn);if(data.length)void project.import(data)};
+input('file',take);input('project',([f])=>project.openFile(f));input('legacy',([f])=>project.migrate(f));
 
 // Files may be dropped anywhere; a page that takes them itself has already marked the event.
 const carries=(e:DragEvent)=>!!e.dataTransfer?.types.includes('Files');
 addEventListener('dragover',e=>{if(carries(e))e.preventDefault()});
 addEventListener('drop',e=>{
  if(!carries(e))return;const handled=e.defaultPrevented;e.preventDefault();const files=Array.from(e.dataTransfer!.files);if(handled||project.busy||!files.length)return;
- void(files.length===1&&/\.rfproject$/i.test(files[0].name)?project.openFile(files[0]):project.import(files));
+ if(files.length===1&&/\.rfproject$/i.test(files[0].name))void project.openFile(files[0]);else take(files);
 });
 addEventListener('keydown',e=>{
  if(!(e.ctrlKey||e.metaKey)||e.altKey)return;const k=e.key.toLowerCase();

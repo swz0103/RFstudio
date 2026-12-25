@@ -37,3 +37,4 @@
 .b-diagram .b-cell>.b-flag:first-child{margin-left:7px}.b-diagram .b-color::-webkit-color-swatch{box-shadow:inset 0 0 0 1px #0b121826}
 #bench .bd-layer{grid-template-columns:minmax(0,1fr) auto}.bd-layer>span{padding-left:0}#bench#bench .bd-layer>.b-input{width:auto;text-align:left;margin-left:-7px}
 .bd-swap{width:264px;box-sizing:border-box;padding:9px}.bd-swap .bd-parts{max-height:290px;overflow:auto;scrollbar-width:thin;padding:7px 0 0}#bench#bench .bd-swap>.b-input{width:100%;background:var(--b-wash)}
+#bench .bd-share{grid-column:1/-1;padding:4px 5px}#bench .bd-share .b-note{margin:0 0 7px}

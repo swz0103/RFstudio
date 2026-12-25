@@ -3,7 +3,7 @@ const root = path.resolve(__dirname, '../..');
 
 // What each part may use. Calculations never depend on charts or pages; pages depend on everything below them.
 const MAY_USE = {
-  format: [], 'rf-visio': [],
+  format: [], 'rf-visio': ['format'],
   model: ['rf-visio'],
   'rf-core': ['model'],
   parsers: ['model', 'format', 'rf-core'],

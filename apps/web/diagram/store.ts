@@ -1,4 +1,5 @@
 import {type Drawing,type Shape,type ShapeStyle,type WireStyle,assertLockedUnchanged,emptyDrawing,expandGroups,selectionBounds,shapeBounds} from '../../../packages/rf-visio/drawing';
+import {parseVsdx} from '../../../packages/rf-visio/vsdx';
 import {bookOf,copyNetworkToPage,MAX_PAGES,parseDrawingBook,validatePageName,type DrawingBook,type DrawingPage} from '../../../packages/rf-visio/book';
 import {parseDrawing} from '../../../packages/rf-visio/editor';
 import {refreshSmart} from '../../../packages/rf-visio/smart-route';
@@ -68,10 +69,17 @@ export class DiagramStore{
  removePage(id:string){const i=this.pages.findIndex(p=>p.id===id);if(i<0||this.pages.length<2)return;const pages=this.pages.filter(p=>p.id!==id);this.clear();if(this.push({pages,active:this.state.active===id?pages[Math.min(i,pages.length-1)].id:this.state.active}))this.host.report('已刪除頁面，可以復原')}
  movePage(id:string,by:number){const i=this.pages.findIndex(p=>p.id===id),j=i+by;if(i<0||j<0||j>=this.pages.length)return;const pages=[...this.pages];[pages[i],pages[j]]=[pages[j],pages[i]];this.push({...this.state,pages})}
  replaceAll(pages:readonly DrawingPage[]){this.push({...this.state,pages})}
+ private receive(pages:readonly Omit<DrawingPage,'id'>[],note=''){
+  const base=this.empty?[]:this.pages;if(base.length+pages.length>MAX_PAGES)throw Error(`最多 ${MAX_PAGES} 頁`);const added=pages.map(p=>({...p,id:this.id()}));this.clear();if(this.push({pages:[...base,...added],active:added[0].id}))this.host.report(`已加入 ${added.length} 頁`+note);
+ }
+ /** A Visio drawing: every page becomes a page here. */
+ async importVisio(bytes:ArrayBuffer){
+  try{const {pages,notes}=await parseVsdx(bytes);this.receive(pages,notes.length?`；${notes.join('，')}`:'')}catch(e){this.host.report('不能讀取這個 Visio 檔：'+(/[\u4e00-\u9fff]/.test((e as Error).message)?(e as Error).message:'格式不對或檔案損壞'))}
+ }
  /** Files saved by the earlier diagram editor, a whole book or one page, arrive as new pages. */
  import(text:string,name:string){
   try{const v=JSON.parse(text) as {pages?:unknown},pages=Array.isArray(v?.pages)?parseDrawingBook(text).pages:[{id:'',name:name.replace(/\.[^.]+$/,'').slice(0,100)||'頁面',drawing:parseDrawing(text)}];
-   const base=this.empty?[]:this.pages;if(base.length+pages.length>MAX_PAGES)throw Error(`最多 ${MAX_PAGES} 頁`);const added=pages.map(p=>({...p,id:this.id()}));this.clear();if(this.push({pages:[...base,...added],active:added[0].id}))this.host.report(`已加入 ${added.length} 頁`);
+   this.receive(pages);
   }catch(e){this.host.report('不能讀取這個工程圖檔：'+(/[\u4e00-\u9fff]/.test((e as Error).message)?(e as Error).message:'格式不對或檔案損壞'))}
  }
 }

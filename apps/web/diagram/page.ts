@@ -15,6 +15,8 @@ import {DiagramOutput} from './output';
 import {COMMON,partButton} from './parts';
 import {DiagramProps} from './props';
 import {DiagramStore,problem,styleFor} from './store';
+/** Files that belong on this page and not among the measurements. */
+export const DRAWING_FILE=/\.(vsdx|rfbook|rfdiagram)$/i;
 type Side='library'|'style';const KEEP='rf-diagram-sides',CLIP='rf-studio-drawing:';
 const ICON={text:'M5 6V4h14v2M12 4v16M9 20h6',pen:'M4 20l1.500-5L16 4.500l3.500 3.500L9 18.500zM14 6.500l3.500 3.500',paint:'M5 4h12v5H5zM17 6.500h3V12h-8v3M10.500 15h3v6h-3z',image:'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.500 9.500h.01',find:'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M16 16l5 5'};
 /** Block diagrams, laid out like the drawing programs people know: parts on the left, paper in the middle, pages below. */
@@ -28,7 +30,7 @@ export class DiagramPage{
   this.canvas=new DiagramCanvas(this.store,{menu:(e,at,hit)=>{this.menuAt=[e.clientX,e.clientY];openContextMenu(this.menu(at,hit),e.clientX,e.clientY,'方塊圖')},mode:m=>this.modes(m),more:()=>this.toggle('library',true),report,view:()=>{this.scale.textContent=Math.round(this.canvas.zoomNow*100)+'%'}});
   this.out=new DiagramOutput(host,()=>({all:this.store.pages,now:this.store.page}));
   this.library=new PartLibrary(this.store,this.canvas,()=>this.toggle('library',false),report);
-  this.props=new DiagramProps(host,this.store,this.canvas,this.out,{close:()=>this.toggle('style',false),chart:go.chart,budget:go.budget,importFile:()=>this.pickFile('.rfbook,.rfdiagram,.json',f=>this.drawing(f))});
+  this.props=new DiagramProps(host,this.store,this.canvas,this.out,{close:()=>this.toggle('style',false),chart:go.chart,budget:go.budget,importFile:()=>this.pickFile('.vsdx,.rfbook,.rfdiagram,.json',f=>this.drawing(f))});
   this.find=new FindBar(this.store,this.canvas,report);
   const b=this.bar,c=this.canvas;b.library=act('元件庫',()=>this.toggle('library'),'b-tab b-side');b.style=act('樣式',()=>this.toggle('style'),'b-tab b-side');
   b.undo=iconAct('undo','復原 (Ctrl+Z)',()=>this.store.undo());b.redo=iconAct('redo','重做 (Ctrl+Y)',()=>this.store.redo());
@@ -43,7 +45,7 @@ export class DiagramPage{
   document.addEventListener('keydown',e=>this.key(e),true);document.addEventListener('keyup',e=>{if(e.key===' ')this.canvas.hold(false)},true);addEventListener('blur',()=>this.canvas.hold(false));
   document.addEventListener('copy',e=>this.copy(e,false));document.addEventListener('cut',e=>this.copy(e,true));document.addEventListener('paste',e=>this.paste(e));
   this.root.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault()});
-  this.root.addEventListener('drop',e=>{const f=Array.from(e.dataTransfer?.files??[]),mine=f.filter(x=>x.type.startsWith('image/')||/\.(rfbook|rfdiagram)$/i.test(x.name));if(!mine.length)return;e.preventDefault();const at=this.canvas.at(e);mine.forEach((x,i)=>x.type.startsWith('image/')?void this.image(x,{x:at.x+i*30,y:at.y+i*30}):void this.drawing(x))});
+  this.root.addEventListener('drop',e=>{const f=Array.from(e.dataTransfer?.files??[]),mine=f.filter(x=>x.type.startsWith('image/')||DRAWING_FILE.test(x.name));if(!mine.length)return;e.preventDefault();const at=this.canvas.at(e);mine.forEach((x,i)=>x.type.startsWith('image/')?void this.image(x,{x:at.x+i*30,y:at.y+i*30}):void this.drawing(x))});
   ready=true;this.sides();
  }
  private get shown(){return !this.root.hidden&&this.root.offsetParent!==null}
@@ -105,7 +107,9 @@ export class DiagramPage{
  }
  // ---- files
  private pickFile(accept:string,run:(f:File)=>unknown){const i=el('input');i.type='file';i.accept=accept;i.onchange=()=>{const f=i.files?.[0];if(f)void run(f)};i.click()}
- private async drawing(f:File){if(f.size>20_000_000){this.host.report('檔案太大');return}this.store.import(await f.text(),f.name)}
+ private async drawing(f:File){if(f.size>20_000_000){this.host.report('檔案太大');return}if(/\.vsdx$/i.test(f.name))await this.store.importVisio(await f.arrayBuffer());else this.store.import(await f.text(),f.name);this.canvas.fit()}
+ /** Drawings opened or dropped anywhere in the program. */
+ async receive(files:readonly File[]){for(const f of files)await this.drawing(f)}
  /** Pictures are made small enough to travel inside the project. */
  private async image(f:File,at=this.canvas.middle){
   try{

@@ -120,7 +120,7 @@ export class DiagramProps{
   if(chain)out.push(chain);
   const width=entry('圖寬',q.widthMm?String(q.widthMm):'',v=>this.number(v,n=>set({widthMm:n??0}),10,2000),true);width.placeholder='原大小';
   out.push(el('div','b-group',row('格式',choice('格式',[['png','PNG'],['svg','SVG'],['pdf','PDF']],q.format,v=>set({format:v}))),row('圖寬',width,el('span','b-dash','mm')),...(q.format==='png'?[row('解析度',choice('解析度',[['150','150 dpi'],['300','300 dpi'],['600','600 dpi']],String(q.dpi),v=>set({dpi:Number(v)})))]:[]),...(q.format!=='pdf'?[row('背景',this.flag('透明',q.clear,()=>set({clear:!q.clear}),'透明背景'))]:[]),...(s.pages.length>1?[row('範圍',choice('範圍',[['now','這一頁'],['all','全部頁面']],q.all?'all':'now',v=>set({all:v==='all'})))]:[])));
-  out.push(el('div','b-actions',act('複製圖片',()=>void o.copy()),act('匯入舊工程圖',this.on.importFile),layers.length>1?null:act('加圖層',()=>this.addLayer())));return out;
+  out.push(el('div','b-actions',act('複製圖片',()=>void o.copy()),act('匯入 Visio 檔',this.on.importFile),layers.length>1?null:act('加圖層',()=>this.addLayer())));return out;
  }
  private addLayer(){const s=this.store,used=new Set(layerSummary(s.drawing).map(l=>l.name));let n=2;while(used.has('圖層 '+n))n++;s.edit(d=>createLayer(d,'圖層 '+n))}
  private layers():HTMLElement{
