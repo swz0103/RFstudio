@@ -73,10 +73,12 @@ export function newShape(id:string,kind:SymbolKind,at:Point,style:Shape["style"]
 }
 /** The next part, placed in front of a port, lined up with it and wired. Moves along until the place is empty. */
 export function attachNext(d:Drawing,from:Endpoint,kind:SymbolKind,ids:readonly [string,string],style?:Shape["style"],wire?:Connector["style"]):Drawing{
- const v=portDirection(d,from),p=portPosition(d,from);let s=newShape(ids[0],kind,p,style);const ports=shapePorts(s);if(!ports.length)throw Error("這個圖形不能接線");
+ // An antenna hangs above the chain: what it receives goes on to the right, a power amplifier drives it from the left.
+ const aerial=['antenna','array'].includes(d.shapes.find(q=>q.id===from.shapeId)!.kind),want=aerial?kind==='pa':isInput(d,from);
+ const way=portDirection(d,from),turned=aerial&&way.y!==0,v=turned?{x:want?-1:1,y:0}:way,port=portPosition(d,from),p=turned?{x:port.x,y:port.y+way.y*30}:port;let s=newShape(ids[0],kind,p,style);const ports=shapePorts(s);if(!ports.length)throw Error("這個圖形不能接線");
  // The side that already faces back is used first; otherwise the part is turned until its first port does.
  const probe=()=>addShape({version:1,shapes:[],connectors:[]},s),facing=()=>ports.filter(q=>{const u=portDirection(probe(),{shapeId:s.id,portId:q.id});return u.x===-v.x&&u.y===-v.y});
- const want=isInput(d,from),pairs=spec(kind).through??[],fit=(q:{id:string})=>want?pairs.some(t=>t[1]===q.id):pairs.some(t=>t[0]===q.id)||!pairs.length;
+ const pairs=spec(kind).through??[],fit=(q:{id:string})=>want?pairs.some(t=>t[1]===q.id):pairs.some(t=>t[0]===q.id)||!pairs.length;
  let choice=facing().find(fit);
  for(const turn of want?["flip",90,180,270] as const:[90,180,270] as const){if(choice)break;s={...s,rotation:0,flipX:false};s=turn==="flip"?{...s,flipX:true}:{...s,rotation:turn};choice=facing().find(fit)}
  if(!choice){s=newShape(ids[0],kind,p,style);choice=facing()[0]}

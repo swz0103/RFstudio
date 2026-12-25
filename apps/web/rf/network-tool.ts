@@ -46,6 +46,8 @@ export function stretches<T extends {hz:number}>(rows:readonly T[],test:(r:T)=>b
  for(const r of rows){if(!test(r)){open=false;continue}if(open)out.at(-1)!.to=(r.hz+half)/1e9;else{out.push({from:Math.max(0,r.hz-half)/1e9,to:(r.hz+half)/1e9});open=true}}
  return out;
 }
+/** In words, a stretch ends where the measurement does. */
+export const inside=(b:readonly {from:number;to:number}[],n:NetworkView)=>b.map(s=>({from:Math.max(s.from,n.freqHz.at(0)!/1e9),to:Math.min(s.to,n.freqHz.at(n.freqHz.length-1)!/1e9)}));
 export const listed=(b:readonly {from:number;to:number}[])=>b.slice(0,2).map(s=>`${show(s.from,3)} – ${show(s.to,3)} GHz`).join('、')+(b.length>2?` 等 ${b.length} 段`:'');
 /** A tool that works on measured networks. */
 export abstract class NetworkTool extends ToolFrame{
@@ -83,7 +85,7 @@ export abstract class NetworkTool extends ToolFrame{
   const good=rows.filter(r=>r.s);if(!good.length)throw Error('沒有任何頻率算得出來');
   return `! ${what}${good.length<rows.length?`；${rows.length-good.length} 個算不出來的頻率沒有寫入`:''}\n`+writeTouchstone(asNetwork(good,ports,z0));
  }
- protected lost(rows:readonly Row[]){const b=stretches(rows,r=>!r.s);return b.length?`${listed(b)} 沒有結果`:''}
+ protected lost(rows:readonly Row[]){const hz=rows.map(r=>r.hz/1e9),b=stretches(rows,r=>!r.s).map(s=>({from:Math.max(s.from,hz[0]),to:Math.min(s.to,hz.at(-1)!)}));return b.length?`${listed(b)} 沒有結果`:''}
  protected strip(rows:readonly Row[]):Band[]{return stretches(rows,r=>!r.s).map(b=>({...b,color:'#c2352b',text:'沒有結果'}))}
  /** The same numbers as a chart of the project. */
  protected plot(f:NetFile,kind:'gain'|'stability'){

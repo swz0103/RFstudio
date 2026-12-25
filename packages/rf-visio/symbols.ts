@@ -159,6 +159,6 @@ export const GROUPS:readonly SymbolGroup[]=['放大','變頻','濾波','訊號�
 /** Parts a library search returns, best first: name, then other words. */
 export function findSymbols(query:string):SymbolKind[]{
  const q=query.trim().toLowerCase(),all=Object.keys(catalog) as SymbolKind[];if(!q)return all;
- const score=(k:SymbolKind)=>{const c=spec(k),n=c.name.toLowerCase(),w=[k as string,...(c.words??'').toLowerCase().split(' ')];return n===q||w.includes(q)?4:n.startsWith(q)?3:n.includes(q)?2:w.some(v=>v.startsWith(q))||c.group.toLowerCase().includes(q)?1:0};
+ const score=(k:SymbolKind)=>{const c=spec(k),n=c.name.toLowerCase(),w=[k as string,...(c.words??'').toLowerCase().split(' ')];return n===q||k===q?5:n.startsWith(q)?4:w.includes(q)?3:n.includes(q)?2:w.some(v=>v.startsWith(q))||c.group.toLowerCase().includes(q)?1:0};
  return all.map((k,i)=>({k,i,s:score(k)})).filter(v=>v.s).sort((a,b)=>b.s-a.s||a.i-b.i).map(v=>v.k);
 }

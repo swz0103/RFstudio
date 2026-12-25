@@ -56,7 +56,7 @@ export class Project {
  private readonly parser=new BrowserParser(()=>(window as Window & {rfParserWorker?:string}).rfParserWorker);
  private readonly cache=new ParsedCache(async s=>{const r=await this.parser.parse(s);this.fellBack||=r.fallback;return r.value});
  private action='';private failed=false;private arrived:string[]=[];
- /** Revision that matches the project file. Only a file this page can write back to counts as saved. */
+ /** Revision that is the same as the project file: just opened from it, or written and read back. A download proves nothing. */
  private fileRevision:number|undefined;private handle:localFile.ProjectHandle|undefined;private name:string|undefined;
  private recentId=newId();private recentRevision=0;private timer=0;
  constructor(private readonly on:ProjectEvents){
@@ -65,7 +65,7 @@ export class Project {
   (window as Window & {rfPreviewReloadState?:()=>'busy'|'dirty'|'safe'}).rfPreviewReloadState=()=>this.busy?'busy':this.dirty?'dirty':'safe';
  }
  get busy(){return this.transaction.busy}
- private get dirty(){const w=this.workspace;return w.revision!==0&&!this.state.isSaved(w.revision)&&!(this.handle&&this.fileRevision===w.revision)}
+ private get dirty(){const w=this.workspace;return w.revision!==0&&!this.state.isSaved(w.revision)&&this.fileRevision!==w.revision}
  private readonly leave=(e:BeforeUnloadEvent)=>{if(this.busy||this.dirty){e.preventDefault();e.returnValue=''}};
  private guard(){removeEventListener('beforeunload',this.leave);if(this.busy||this.dirty)addEventListener('beforeunload',this.leave)}
  private sync(){
@@ -136,7 +136,7 @@ export class Project {
  }
 
  // ---- Saving ----
- save():{kind:SaveKind;name:string|undefined}{const r=this.workspace.revision;return {kind:this.failed?'failed':r===0&&!this.name?'empty':this.handle&&this.fileRevision===r?'saved':this.state.isSaved(r)?'local':'dirty',name:this.name}}
+ save():{kind:SaveKind;name:string|undefined}{const r=this.workspace.revision;return {kind:this.failed?'failed':r===0&&!this.name?'empty':this.fileRevision===r?'saved':this.state.isSaved(r)?'local':'dirty',name:this.name}}
  private checked(){const s=this.workspace.snapshot();for(const p of s.plots)validateMarkers(p,this.resolve(p,s.sources));return s}
  private pack(s=this.checked()){return packBinary([...s.sources],s.plots,s.view,s.plotView,s.overviewColumns,s.diagram)}
  private async checkpoint(){
