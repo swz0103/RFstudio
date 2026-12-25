@@ -133,5 +133,20 @@ const pass = n => console.log('PASS', n);
   }
   pass('the page fits four screen sizes');
 
+  { // One thru board whose sides differ, split in time as scikit-rf does (IEEE 370), and how far the result can move.
+    const refs = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/multiport-skrf/references.json'))).split.even;
+    const s2p = (name, rows) => ({ name, mimeType: 'text/plain', buffer: Buffer.from('! ' + name + '\n# Hz S RI R 50\n' + refs.hz.map((f, k) => [f, ...rows[k][0][0], ...rows[k][1][0], ...rows[k][0][1], ...rows[k][1][1]].join(' ')).join('\n')) });
+    const q = await (await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })).newPage(); q.setDefaultTimeout(10000); q.on('pageerror', e => errors.push(String(e))); await q.goto(url);
+    await q.locator('#file').setInputFiles([s2p('board_2xthru.s2p', refs.thru), s2p('board_dut.s2p', refs.thru)]); await q.waitForFunction(() => document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert);
+    await q.locator('.b-nav').getByText('校正板', { exact: true }).click(); await button('去嵌入', q).click(); await button('只有直通板也可以', q).click(); await button('扣除', q).click(); await q.locator('.b-cal-result').waitFor();
+    assert.match(await q.locator('.b-cal-result').innerText(), /扣除完成，120 \/ 120 點可用/);
+    const saved = async () => { const w = q.waitForEvent('download'); await button('輸出 S2P', q).click(); return fs.readFileSync(await (await w).path(), 'utf8'); }, rows = t => t.split('\n').filter(l => /^\s*\d/.test(l)).map(l => l.trim().split(/\s+/).map(Number));
+    let text = await saved(); assert.equal(rows(text).length, 120); for (const r of rows(text)) assert.ok(Math.hypot(r[1], r[2]) < 1e-9 && Math.hypot(r[3] - 1, r[4]) < 1e-9, 'nothing is left between the halves'); assert.ok(!/95%/.test(text));
+    await button('顯示誤差範圍', q).click(); const reach = async () => Number((await q.locator('.b-cal-result').innerText()).match(/一般 ±([\d.]+)/)[1]); await q.getByText('隱藏誤差').waitFor(); const at50 = await reach();
+    await q.getByLabel('每次量測重複到').fill('-70'); await q.keyboard.press('Enter'); await q.waitForFunction(v => Number(document.querySelector('.b-cal-result').innerText.match(/一般 ±([\d.]+)/)?.[1]) < v / 5, at50); assert.ok(Math.abs(await reach() / at50 - .1) < .01, 'twenty decibels are a factor of ten');
+    text = await saved(); assert.match(text, /! 95% 誤差.*−?-70 dB/); await q.close();
+  }
+  pass('a thru board with unlike sides is split in time, and the result shows how far it can move');
+
   assert.deepEqual(errors, []); await b.close(); console.log('PASS bench calibration');
 })().catch(e => { console.error(e); process.exit(1); });

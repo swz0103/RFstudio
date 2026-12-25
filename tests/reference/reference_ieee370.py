@@ -72,6 +72,15 @@ def main():
                 maximum_wrapper_delta=float(np.max(np.abs(actual.s-expected.s))),
                 maximum_self_deembed_delta=report["maximum_self_deembed_delta"],
                 scope="Upstream fixture regression; physical provenance unverified")))
+        # The program people use, on the same board: both halves and the device.
+        js="""const B=process.cwd()+'/build/packages/',fs=require('fs'),{parseTouchstone}=require(B+'parsers/touchstone'),{splitFixture}=require(B+'calibration/fixture-split'),{sampleScattering}=require(B+'rf-core/network-matrix'),{runCalibration}=require(B+'calibration/workflow');
+const read=f=>parseTouchstone(f,fs.readFileSync(f,'utf8'),f),thru=read(process.argv[1]),dut=read(process.argv[2]),all=n=>({network:n,ports:[0,1]}),out=m=>m.map(q=>q.map(r=>r.map(v=>[v.re,v.im])));
+(async()=>{const o=await runCalibration({method:'split',inTime:true,symmetryTolerance:.05,thru:all(thru),dut:all(dut)}),r=splitFixture(thru.freqHz,Array.from(thru.freqHz,(_,k)=>sampleScattering(thru,k).value),50);process.stdout.write(JSON.stringify({left:out(r.left),right:out(r.right),dut:out(o.rows.map(q=>q.s))}))})()"""
+        web=json.loads(subprocess.check_output(["node","-e",js,str(root/"s2xthru.s2p"),str(root/"fdf.s2p")],cwd=Path(__file__).resolve().parents[2]))
+        engine=IEEEP370_SE_NZC_2xThru(thru.copy(),z0=50);delta={}
+        for name,want in (("left",engine.s_side1.s),("right",engine.s_side2.flipped().s),("dut",engine.deembed(fdf.copy()).s)):
+            got=np.asarray(web[name]);delta[name]=float(np.max(np.abs(got[...,0]+1j*got[...,1]-want)));assert delta[name]<1e-10,(name,delta)
+        print(json.dumps(dict(method="nzc in the program",points=len(thru.f),maximum_delta=delta)))
         try:
             solve(dict(method="mm-nzc",two_x_thru="s2xthru.s2p",fixture_dut_fixture="fdf.s2p"),root)
         except ValueError as exc:

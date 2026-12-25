@@ -29,7 +29,7 @@ const number=(t:string)=>Number(t.trim().replace('−','-').replace(',','.'));
 export class CalPage {
  readonly root=el('section','b-page b-cal');private readonly setup=el('div','b-cal-setup');private readonly boards=el('div','b-boards');private readonly side=el('div','b-cal-side');private readonly fail=el('div','b-cal-fail');
  private readonly result:ResultView;private readonly design:DesignView;private readonly extract:ExtractView;
- private family:Family='solt';private ports:2|4=2;private lines=0;private split=false;private view:View='setup';private options=false;private working=false;
+ private family:Family='solt';private ports:2|4=2;private lines=0;private split=false;/** Halves of a thru board: told apart in time, or taken as equal. */private apart=true;private view:View='setup';private options=false;private working=false;
  /** Choices by hand ('' means deliberately none) for two- and four-port work; guesses are made anew each time. */
  private readonly chosen:Record<2|4,Record<string,string>>={2:{},4:{}};private readonly lengths:Record<string,string>={};
  private readonly standards:Record<Known,Standard>={short:{kind:'ideal',values:{}},open:{kind:'ideal',values:{}},load:{kind:'ideal',values:{}},thru:{kind:'ideal',values:{}}};
@@ -40,7 +40,8 @@ export class CalPage {
   this.setup.append(this.boards,this.side);this.root.append(this.setup,this.fail,this.result.root,this.design.root,this.extract.root);
  }
  private get method():Method{return this.family==='deembed'&&this.split?'split':this.family}
- private get width():2|4{return this.family==='sol'||this.method==='split'?2:this.ports}
+ private get inTime(){return this.apart||this.width===4}
+ private get width():2|4{return this.family==='sol'?2:this.ports}
  private get lineTotal(){return this.family==='trl'?1:Math.min(8,Math.max(2,this.lines||lineCount(this.files())))}
  private get unknownThru(){return this.family==='solt'&&this.standards.thru.kind==='unknown'}
  private files():Candidate[]{return this.host.sources().map(s=>({id:s.id,name:sourceLabel(s),net:this.host.parsed(s.id)?.net}))}
@@ -90,7 +91,7 @@ export class CalPage {
    const f=this.split?[['扣掉','直通板',of('thru')[0]],['留下','待測件',of('dut')[0]]] as const:[['扣掉','左側治具',of('left')[0]],['留下','待測件',of('dut')[0]],['扣掉','右側治具',of('right')[0]]] as const;
    const plane=el('div','b-plane',el('span','','扣完後的參考面'));
    refill(box,el('div','b-embed',el('div','b-embed-files',...f.map(([what,name,s])=>{const n=this.field(s,name,c);n.querySelector('.b-slot-label')!.prepend(el('b',what==='扣掉'?'off':'keep',what),' ');return n})),el('div','b-embed-board',this.picture('dut','待測件電路板'),plane),
-    el('p','b-note',this.split?'直通板是左右治具直接相接，軟體會把它對半分開。':wide?'治具檔：埠 1、2 朝外側的左邊，埠 3、4 朝右。':'治具檔的埠 1 都朝左。',' ',...(wide?[]:[act(this.split?'改用左右治具各一個檔':'只有直通板也可以',()=>{this.split=!this.split;this.render()},'b-link b-blue')]))));
+    el('p','b-note',this.split?(wide?'直通板的埠 1、2 朝左，埠 3、4 朝右；1 接 3、2 接 4。':'直通板是左右治具直接相接，軟體會把它分成左右兩半。'):wide?'治具檔：埠 1、2 朝外側的左邊，埠 3、4 朝右。':'治具檔的埠 1 都朝左。',' ',...([act(this.split?'改用左右治具各一個檔':'只有直通板也可以',()=>{this.split=!this.split;this.render()},'b-link b-blue')]))));
    return;
   }
   const rows:HTMLElement[]=[],add=(pic:string,name:string,left:HTMLElement|null,right:HTMLElement[],cls='')=>rows.push(el('div','b-board-row '+cls,el('div','b-board-left',left),this.picture(pic,name+'電路板'),el('div','b-board-right',...right)));
@@ -131,7 +132,7 @@ export class CalPage {
   const some=need.length-miss.length,title=ready?`${need.length} 個檔案都對上了`:length??(some?`還差 ${miss.length} 個檔案`:'選檔案'),sub=ready?this.family==='trl'||this.family==='mtrl'?'長度與檔名點一下就能改':'檔名點一下就能換':length?'單位是 mm':some?miss.slice(0,3).join('、').replaceAll('　',' ')+(miss.length>3?'…':''):'把量測檔拖進來，會自動對到旁邊的板子';
   const show=act(this.options?'看公式':'標準件與選項',()=>{this.options=!this.options;this.render()},'b-link b-blue');
   const old=this.side.scrollTop;
-  refill(this.side,this.picture('vna'+this.width,this.width+' 埠網路分析儀'),ports,tabs,el('div','b-cal-state',el('div','',el('h1','',title),el('p','b-note',sub)),run),this.options&&this.method!=='deembed'?this.drawOptions(c):methodSteps(this.method,this.width,this.unknownThru),
+  refill(this.side,this.picture('vna'+this.width,this.width+' 埠網路分析儀'),ports,tabs,el('div','b-cal-state',el('div','',el('h1','',title),el('p','b-note',sub)),run),this.options&&this.method!=='deembed'?this.drawOptions(c):methodSteps(this.method,this.width,this.unknownThru,this.inTime),
    el('div','b-cal-links',...(this.method==='deembed'?[]:[show]),act('線長設計',()=>this.go('design'),'b-link'),act('參數萃取',()=>this.go('extract'),'b-link')));
   this.side.querySelector('.b-board')!.classList.add('b-vna');this.side.scrollTop=old;
  }
@@ -144,7 +145,7 @@ export class CalPage {
    const z=entry('線的阻抗',this.lineOhms,v=>{this.lineOhms=v;again()},true);z.placeholder='和檔案相同';line('線的阻抗',el('span','b-unit',z,el('span','','Ω')));
    this.switches(box,c);return box;
   }
-  if(this.method==='split'){box.append(el('p','b-note','左右治具必須一樣，而且各自上下對稱。'));return box}
+  if(this.method==='split'){if(this.width===2)line('左右治具',choice('左右治具',[['apart','可以不一樣'],['equal','完全一樣']],this.apart?'apart':'equal',v=>{this.apart=v==='apart';again()}));box.append(el('p','b-note',this.inTime?'用時域找出直通板的中間，左右各算各的（IEEE 370）。直通板在最高頻要有 3 個波長以上，而且要和待測件的板子做得一樣。':'左右治具必須一樣，而且各自前後對稱。適合很短的直通板。'));return box}
   for(const k of KNOWN)if(this.uses(k)){
    const s=this.standards[k];line(NAMES[k],choice(NAMES[k]+'的定義',[['ideal','理想值'],['model','輸入參數'],['file','標準件檔案'],...(k==='thru'?[['unknown','未知，只要兩個方向相同']] as const:[])],s.kind,v=>{s.kind=v;again()}));
    if(s.kind==='model')box.append(el('div','b-opt-fields',...FIELDS[k].map(([key,name,unit,,start])=>{const e=entry(NAMES[k]+' '+name,s.values[key]??String(start),v=>{s.values[key]=v;again()},true);return el('label','',el('span','',name),e,el('span','b-opt-unit',unit))})));
@@ -174,7 +175,7 @@ export class CalPage {
  // ---- running ----
  private job():Job{
   const c=this.choices,files=this.files(),net=(id:string|undefined)=>{const n=files.find(f=>f.id===id)?.net;if(!n)throw Error('檔案已經不在專案裡');return n},pick=(s:Slot):Pick=>pickOf(s,net(c[s.key])),of=(kind:SlotKind)=>this.slots.filter(s=>s.kind===kind&&c[s.key]).map(pick),dut=of('dut')[0];
-  if(this.method==='deembed')return {method:'deembed',dut,left:of('left')[0],right:of('right')[0]};if(this.method==='split')return {method:'split',dut,thru:of('thru')[0],symmetryTolerance:.05};
+  if(this.method==='deembed')return {method:'deembed',dut,left:of('left')[0],right:of('right')[0]};if(this.method==='split')return {method:'split',dut,thru:of('thru')[0],symmetryTolerance:.05,inTime:this.inTime};
   const sw=of('switch');if(sw.length&&sw.length<this.width)throw Error(`切換項要每一埠都有，還差 ${this.width-sw.length} 個`);
   if(this.family==='trl'||this.family==='mtrl'){
    const n=this.width===4?3:1,lines=this.slots.filter(s=>s.kind==='line'),thru=this.slots.filter(s=>s.kind==='thru'),group=[thru,...Array.from({length:this.lineTotal},(_,k)=>lines.slice(k*n,k*n+n))],reflect=of('reflect');
@@ -215,9 +216,9 @@ export class CalPage {
   return {say:'正向和反向的切換項看起來放反了',...(fix?{fix}:{})};
  }
  private show(job:Job,o:Outcome,ideal:string[]){
-  const alert=this.switching(o);
+  const alert=o.cut&&o.cut.waves<3?{say:`直通板偏短，在最高頻只有 ${o.cut.waves.toPrecision(2)} 個波長（建議 3 個以上），左右可能分不乾淨`,...(this.width===2?{fix:{label:'當作左右一樣再算',run:()=>{this.apart=false;void this.start(true)}}}:{})}:this.switching(o);
   const f=this.host.sources().find(s=>this.host.parsed(s.id)?.net===job.dut.network||s.id===this.choices.dut);
-  this.result.set(o,{title:this.family==='deembed'?'扣除完成':'校正完成',name:f?shortName(f):'待測件',method:(this.unknownThru?'SOLR':METHODS.find(([m])=>m===this.family)![1])+(this.width===4?' 四埠':''),notes:[...(o.permittivity?[`等效介電常數 ${o.permittivity.toFixed(2)}${this.permittivity.trim()?'':'（從線算出）'}`]:[]),...(ideal.length?[ideal.join('、')+'當作理想標準件']:[]),...((this.unknownThru||'lines' in job)&&!('switches' in job)?['沒有切換項，儀器要已經處理過']:[]),...('lineOhms' in job&&job.lineOhms?[`線的阻抗當作 ${job.lineOhms} Ω`]:[])],...(alert?{alert}:{})},this.files());
+  this.result.set(o,{job,title:this.family==='deembed'?'扣除完成':'校正完成',name:f?shortName(f):'待測件',method:(this.unknownThru?'SOLR':METHODS.find(([m])=>m===this.family)![1])+(this.width===4?' 四埠':''),notes:[...(o.cut?[`直通板中間 ${o.cut.ohms.toFixed(1)} Ω，全長延遲 ${(o.cut.delaySeconds*1e12).toFixed(0)} ps`,...(o.cut.resampled?['頻率不是等距從一格開始，分治具時重新取樣；待測件沒有補點']:[])]:[]),...(o.permittivity?[`等效介電常數 ${o.permittivity.toFixed(2)}${this.permittivity.trim()?'':'（從線算出）'}`]:[]),...(ideal.length?[ideal.join('、')+'當作理想標準件']:[]),...((this.unknownThru||'lines' in job)&&!('switches' in job)?['沒有切換項，儀器要已經處理過']:[]),...('lineOhms' in job&&job.lineOhms?[`線的阻抗當作 ${job.lineOhms} Ω`]:[])],...(alert?{alert}:{})},this.files());
   this.go('result');
  }
  /** Why the files do not go together, as a table, with the way out as the main button. */

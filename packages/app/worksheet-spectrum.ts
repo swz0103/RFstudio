@@ -1,31 +1,7 @@
 import type {DatasetView} from '../model/dataset';
+import {dft} from '../rf-core/fourier';
 export type SpectrumWindow='rectangular'|'hann';
 export type WelchAverage='mean'|'median';
-/** In-place radix-2 DFT, inverse normalized by N. */
-function radix2(re:Float64Array,im:Float64Array,inverse=false){
- const n=re.length;
- for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]];}}
- for(let size=2;size<=n;size*=2){const half=size/2;for(let j=0;j<half;j++){const a=(inverse?2:-2)*Math.PI*j/size,c=Math.cos(a),s=Math.sin(a);
-  for(let i=j;i<n;i+=size){const k=i+half,r=re[k]*c-im[k]*s,v=re[k]*s+im[k]*c;re[k]=re[i]-r;im[k]=im[i]-v;re[i]+=r;im[i]+=v;}
- }}
- if(inverse)for(let i=0;i<n;i++){re[i]/=n;im[i]/=n;}
-}
-/** Bluestein chirp convolution for arbitrary sample count. Internal FFT
- * convolution padding is not signal zero padding: output has exact N bins.
- * DFT convention follows https://docs.scipy.org/doc/scipy/tutorial/fft.html */
-function realDft(x:Float64Array){
- const n=x.length;if((n&(n-1))===0){const re=x.slice(),im=new Float64Array(n);radix2(re,im);return {re,im};}
- let m=1;while(m<2*n-1)m*=2;
- const ar=new Float64Array(m),ai=new Float64Array(m),br=new Float64Array(m),bi=new Float64Array(m);
- const chirp=(i:number)=>Math.PI*(i*i%(2*n))/n;
- for(let i=0;i<n;i++){const a=chirp(i),c=Math.cos(a),s=Math.sin(a);ar[i]=x[i]*c;ai[i]=-x[i]*s;br[i]=c;bi[i]=s;if(i){br[m-i]=c;bi[m-i]=s;}}
- radix2(ar,ai);radix2(br,bi);
- for(let i=0;i<m;i++){const r=ar[i]*br[i]-ai[i]*bi[i],v=ar[i]*bi[i]+ai[i]*br[i];ar[i]=r;ai[i]=v;}
- radix2(ar,ai,true);
- const re=new Float64Array(n),im=new Float64Array(n);
- for(let i=0;i<n;i++){const a=chirp(i),c=Math.cos(a),s=Math.sin(a);re[i]=ar[i]*c+ai[i]*s;im[i]=ai[i]*c-ar[i]*s;}
- return {re,im};
-}
 /** Real-valued one-sided peak amplitude; periodic Hann coherent gain.
  * One-sided periodogram density uses sum(w²), not coherent gain.
  * No interpolation, missing-row removal or external signal padding. */
@@ -42,7 +18,7 @@ export function worksheetSpectrum(t:DatasetView,x:number,y:number,window:Spectru
  const scale=ys.reduce((m,v)=>Math.max(m,Math.abs(v)),0)||1;
  const mean=demean?ys.reduce((s,v)=>s+v/scale/n,0):0;
  let weight=0,energy=0;const data=Float64Array.from(ys,(v,i)=>{const w=window==='hann'?.5-.5*Math.cos(2*Math.PI*i/n):1;weight+=w;energy+=w*w;return (v/scale-mean)*w;});
- const {re,im}=realDft(data),rows:(number|null)[][]=[];
+ const {re,im}=dft(data),rows:(number|null)[][]=[];
  for(let k=0;k<=Math.floor(n/2);k++){
   const r=re[k]*scale,v=k===0||n%2===0&&k===n/2?0:im[k]*scale,m=Math.hypot(re[k],k===0||n%2===0&&k===n/2?0:im[k]),factor=k===0||n%2===0&&k===n/2?1:2,amp=(factor*m/weight)*scale,frequency=k*resolution,phase=m===0?null:Math.atan2(v,r)*180/Math.PI;
   if(![r,v,amp,frequency].every(Number.isFinite)||phase!==null&&!Number.isFinite(phase))throw Error('FFT 結果超出可表示範圍');

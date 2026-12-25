@@ -1,3 +1,4 @@
+import {radix2} from '../rf-core/fourier';
 import type {NetworkView} from '../model/network';
 import {index} from '../model/network';
 import {assertComplex,type Complex} from '../rf-core/complex';
@@ -10,25 +11,10 @@ export interface BandpassTimeResult{
 }
 export interface TimeGate{readonly startSeconds:number;readonly stopSeconds:number;readonly taperSeconds:number}
 const MAX_INPUT=50000,MAX_FFT=65536;
-/** Radix-2 FFT with inverse normalized by N. Standard DFT convention:
- * h[n]=sum S[k] exp(+j2pi kn/N)/N; S[k]=sum h[n] exp(-j2pi kn/N).
- * Cooley/Tukey (1965), DOI 10.1090/S0025-5718-1965-0178586-1.
- * Typed buffers, stage-local twiddle, O(N log N), no external dependency. */
+/** The shared transform, with the size and the result checked. */
 function fft(re:Float64Array,im:Float64Array,inverse:boolean){
- const n=re.length;
- if(n!==im.length||n<2||n>MAX_FFT||(n&(n-1))!==0)throw Error('Invalid FFT size');
- for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]];}}
- for(let size=2;size<=n;size*=2){
-  const half=size/2,sign=inverse?1:-1;
-  for(let j=0;j<half;j++){
-   const angle=sign*2*Math.PI*j/size,c=Math.cos(angle),s=Math.sin(angle);
-   for(let i=j;i<n;i+=size){
-    const k=i+half,r=re[k]*c-im[k]*s,v=re[k]*s+im[k]*c,a=re[i],b=im[i];
-    re[i]=a+r;im[i]=b+v;re[k]=a-r;im[k]=b-v;
-   }
-  }
- }
- for(let i=0;i<n;i++){if(inverse){re[i]/=n;im[i]/=n;}if(!Number.isFinite(re[i])||!Number.isFinite(im[i]))throw Error('FFT result is nonfinite');}
+ if(re.length<2||re.length>MAX_FFT)throw Error('Invalid FFT size');radix2(re,im,inverse);
+ for(let i=0;i<re.length;i++)if(!Number.isFinite(re[i])||!Number.isFinite(im[i]))throw Error('FFT result is nonfinite');
 }
 /** Complex bandpass/baseband envelope, not low-pass TDR impedance.
  * Exactly one original measured trace on an affine grid. No interpolation,
