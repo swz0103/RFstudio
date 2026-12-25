@@ -8,7 +8,7 @@ import {paintLook,pickLook,type Look} from '../../../packages/rf-visio/text';
 import {el} from '../dom';
 import {nextParts,partButton,remember} from './parts';
 import {problem,styleFor,WIRE_STYLE,type DiagramStore} from './store';
-export const PAPER={width:1123,height:794},GRID=10,READABLE=.85,MINOR=20,MAJOR=100;
+export const PAPER={width:1123,height:794},GRID=10,READABLE=.7,MINOR=20,MAJOR=100;
 const NS='http://www.w3.org/2000/svg',REACH=44,HANDLES:readonly ResizeHandle[]=['nw','n','ne','e','se','s','sw','w'];
 export type Mode='select'|'text'|'pen'|'paint';
 type Session={move(p:Point,e:PointerEvent):void;up(p:Point,e:PointerEvent):void;cancel?():void};
@@ -229,7 +229,10 @@ export class DiagramCanvas{
  // ---- text on the page
  private newText(p:Point){const s=this.store,id=s.id(),q=newShape(id,'annotation',this.snapped(p),styleFor('annotation'));this.setMode('select');if(s.edit(d=>addShape(d,{...q,label:''}),[id]))requestAnimationFrame(()=>this.write({shape:id},true))}
  private double(e:MouseEvent,mark:Element|null){
-  if(this.mode==='pen'){this.finishPen(false);return}if(this.mode!=='select'||mark?.closest('[data-next],[data-handle],[data-spin],[data-node]'))return;const p=this.at(e),d=this.store.drawing,id=this.part(p);
+  if(this.mode==='pen'){this.finishPen(false);return}if(this.mode!=='select'||mark?.closest('[data-next],[data-spin],[data-node]'))return;
+  // The handles of a drawn line lie on the line itself.
+  if(mark?.closest('[data-handle]')){const s=this.store.shape;if(s&&!s.locked&&!s.label&&vectorNodes(s))this.editNodes(s.id);return}
+  const p=this.at(e),d=this.store.drawing,id=this.part(p);
   if(id){const s=d.shapes.find(q=>q.id===id)!;if(!s.locked&&vectorNodes(s)&&!s.label)this.editNodes(id);else this.write({shape:id});return}
   const wire=hitWire(d,p,7/this.view.zoom);if(wire){this.store.pick([],wire);this.write({wire})}else{const t=this.sheets(d);if(p.x>t.x&&p.x<t.x+t.width&&p.y>t.y&&p.y<t.y+t.height)this.newText(p)}
  }

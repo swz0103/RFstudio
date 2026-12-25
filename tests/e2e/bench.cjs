@@ -45,6 +45,9 @@ const pass = n => console.log('PASS', n);
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight), `${page} ${w}x${h} overflows`);
     }
   }
+  // A laptop at 125 % scaling: panels leave two thirds to the work, and the list of analyses fits.
+  await p.setViewportSize({ width: 1536, height: 730 }); await go('分析'); await settle(); assert.ok(await p.evaluate(() => { const r = document.querySelector('.b-sheet').getBoundingClientRect(), h = document.querySelector('.b-home').getBoundingClientRect(); return h.top >= r.top && h.bottom <= r.bottom; }), 'all analyses are in view');
+  assert.equal(await p.locator('#bench').evaluate(e => getComputedStyle(e).fontSize), '13px'); const panels = await p.evaluate(() => { const probe = c => { const e = document.createElement('div'); e.className = c; document.querySelector('#bench').append(e); const w = e.getBoundingClientRect().width; e.remove(); return w; }; return probe('b-drawer left') + probe('b-drawer right'); }); assert.ok(panels > 300 && panels < 1536 / 3, 'side panels ' + panels);
   await p.setViewportSize({ width: 1440, height: 900 });
   pass('work area is at least 85 % on every page at four screen sizes');
 

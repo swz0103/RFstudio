@@ -14,6 +14,7 @@ import {attachReadout} from './readout';
 import {arrange,pageSize} from './figure';
 import type {FigureOutput} from './output';
 
+const LARGEST=2.2;
 const KEEP='rf-studio-bench-drawers';
 type Side='data'|'style';
 /** Chart page: the drawing fills the sheet, files on the left and style on the right slide in beside it. */
@@ -77,7 +78,8 @@ export class ChartPage {
   const curves=this.host.curves(p),size=this.display,chart=el('div');chart.innerHTML=renderPlot(p,curves,true,size??false);refill(this.plots,el('div','plot-canvas',chart));
   this.attach(chart,p,curves,size);attachLegend(chart,p,patch=>this.host.dispatch({type:'plot-edit',plotId:p.id,patch}),()=>!this.host.busy());attachView(this.host,chart,p,curves,size,()=>this.boxing);
  }
- private attach(chart:HTMLElement,p:Plot,curves:Curve[],size:DisplaySize|undefined){this.drawn=this.stageSize();chart.classList.add('b-canvas');this.stage.classList.toggle('b-paper-view',this.paper);const area=this.area;if(this.paper&&size&&area){const k=Math.min((area.width-72)/size.width,(area.height-72)/size.height);chart.classList.add('paper');chart.classList.toggle('clear',this.out.page.clear);chart.style.width=size.width*k+'px';chart.style.height=size.height*k+'px'}const at=attachReadout(this.host,chart,p,curves,size,this.events(p));if(at&&!this.boxing)attachNotes(this.host,chart,p,curves,size,at)}
+ /** The sheet is shown at most this much larger than on paper, so that small print stays small. */
+ private attach(chart:HTMLElement,p:Plot,curves:Curve[],size:DisplaySize|undefined){this.drawn=this.stageSize();chart.classList.add('b-canvas');this.stage.classList.toggle('b-paper-view',this.paper);const area=this.area;if(this.paper&&size&&area){const k=Math.min((area.width-72)/size.width,(area.height-72)/size.height,this.out.page.widthMm/25.4*96*LARGEST/size.width);chart.classList.add('paper');chart.classList.toggle('clear',this.out.page.clear);chart.style.width=size.width*k+'px';chart.style.height=size.height*k+'px'}const at=attachReadout(this.host,chart,p,curves,size,this.events(p));if(at&&!this.boxing)attachNotes(this.host,chart,p,curves,size,at)}
  /** All charts at once: as many columns as keep every chart readable. */
  private overview():DocumentFragment{
   this.drawn=this.stageSize();this.stage.classList.remove('b-paper-view');const f=document.createDocumentFragment(),plots=this.host.plots(),box=this.area;if(!plots.length||!box)return f;

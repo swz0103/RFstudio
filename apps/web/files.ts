@@ -12,9 +12,9 @@ export function frequencyRange(lo:number,hi:number):string{
  const [scale,unit]=hi>=1e9?[1e9,'GHz']:hi>=1e6?[1e6,'MHz']:hi>=1e3?[1e3,'kHz']:[1,'Hz'];
  const n=(v:number)=>String(Number((v/scale).toPrecision(4)));return `${n(lo)} – ${n(hi)} ${unit}`;
 }
-export function describe(host:BenchHost,s:Source):string{
+export function describe(host:BenchHost,s:Source,points=true):string{
  const d=host.parsed(s.id);if(!d)return '';
- if(d.net){const n=d.net.freqHz.length;return `${d.net.ports} 埠　${frequencyRange(d.net.freqHz.at(0)??0,d.net.freqHz.at(n-1)??0)}　${n} 點`}
+ if(d.net){const n=d.net.freqHz.length;return `${d.net.ports} 埠　${frequencyRange(d.net.freqHz.at(0)??0,d.net.freqHz.at(n-1)??0)}${points?`　${n} 點`:''}`}
  return `${d.table.columns.length} 欄　${d.table.rows.length} 列`;
 }
 export const shortName=(s:Source)=>sourceLabel(s).replace(/\.[a-z0-9]{1,5}$/i,'');
@@ -76,8 +76,8 @@ export class FileList {
     const input=entry('檔案名稱',sourceLabel(s),v=>{this.editing='';host.rename(s.id,v)});input.addEventListener('blur',()=>{if(this.editing){this.editing='';this.render()}});
     list.append(el('div','b-file on',input));queueMicrotask(()=>{input.focus();input.select()});continue;
    }
-   const row=act('',()=>{this.open=s.id;this.pick(s.id);this.render()},'b-file'+(on?' on':''));row.setAttribute('aria-pressed',String(on));row.title=sourceLabel(s);
-   row.append(glyph('file'),el('span','b-file-name',shortName(s)),...(used?[el('span','b-file-used','已畫')]:[]),el('span','b-file-info',describe(host,s)));
+   const row=act('',()=>{this.open=s.id;this.pick(s.id);this.render()},'b-file'+(on?' on':''));row.setAttribute('aria-pressed',String(on));row.title=sourceLabel(s)+'\n'+describe(host,s);
+   row.append(glyph('file'),el('span','b-file-name',shortName(s)),...(used?[el('span','b-file-used','已畫')]:[]),el('span','b-file-info',describe(host,s,false)));
    row.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();fileMenu(host,s,e.clientX,e.clientY,rename)};
    const more=iconAct('more','檔案動作：'+shortName(s),e=>{const r=(e.currentTarget as HTMLElement).getBoundingClientRect();fileMenu(host,s,r.left,r.bottom,rename)});
    list.append(el('div','b-file-line',row,more));
