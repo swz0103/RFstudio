@@ -14,7 +14,7 @@ export const flag=(text:string,on:boolean,run:()=>void,title='')=>{const b=act(t
 export const setScale=(s:Settings,k:'x'|'left'|'right',log:boolean)=>{const a=s[k];a.scale=log?'log':'linear';if(log)for(const side of ['min','max'] as const)if(a[side]!==undefined&&a[side]!<=0)delete a[side]};
 export function tickRow(a:Appearance,style:(c:Partial<Appearance>)=>void):HTMLElement|null{
  if(a.open)return null;const minor=a.minorTicks??1;
- return row('刻度',choice('刻度方向',[['in','朝內'],['out','朝外'],['both','內外都有']] as const,a.tickDirection??'in',(tickDirection:TickDirection)=>style({tickDirection})),choice('小刻度',[...new Set([0,1,3,4,9,minor])].sort((x,y)=>x-y).map(n=>[String(n),n?`分成 ${n+1} 格`:'不分格'] as const),String(minor),v=>style({minorTicks:Number(v)})));
+ return row('刻度',choice('刻度方向',[['in','朝內'],['out','朝外'],['both','內外都有']] as const,a.tickDirection??'in',(tickDirection:TickDirection)=>style({tickDirection})),choice('小刻度',[...new Set([0,1,3,4,9,minor])].sort((x,y)=>x-y).map(n=>[String(n),n?`分 ${n+1} 格`:'不分格'] as const),String(minor),v=>style({minorTicks:Number(v)})));
 }
 /** Charts that show the same quantity across can share one X range. */
 export function linkRow(host:BenchHost,p:Plot,curves:Curve[]):HTMLElement|null{
