@@ -1,4 +1,5 @@
 import {DOUBTFUL,FINE,index,WEAK as LARGER,type Network,type NetworkView} from '../model/network';
+import type {ResultCheck} from '../model/calibration-setup';
 import {type Complex} from '../rf-core/complex';
 import type {ComplexMatrix} from '../rf-core/matrix';
 import {deembedFourPort,renormalizeRealScattering,sampleScattering} from '../rf-core/network-matrix';
@@ -182,6 +183,17 @@ export function outcomeNetwork(o:Outcome):Network{
  return {ports:n,waveDef:'power',freqHz:Float64Array.from(good,r=>r.hz),data,mask:new Uint8Array(n*n*good.length).fill(1),z0:Array.from({length:n},()=>({re:o.z0,im:0})),sourceId:'',...(o.rows.some(r=>!('s' in r)||r.weak||r.suspect)?{quality:Uint8Array.from(good,r=>r.suspect?DOUBTFUL:r.weak?LARGER:FINE),gaps:bands(o.rows,r=>'reason' in r).map(b=>[b.from,b.to] as const)}:{})};
 }
 /** Neighbouring frequencies with the same verdict, joined into bands. */
+/** A few numbers of a result, enough to see later whether the same files and settings still give the same. */
+export function resultCheck(o:Outcome):ResultCheck{
+ const good=o.rows.filter((r):r is Extract<Row,{s:unknown}>=>'s' in r),n=Math.min(24,good.length),values:number[]=[];
+ for(let k=0;k<n;k++)for(const row of good[n>1?Math.round(k*(good.length-1)/(n-1)):0].s)for(const c of row)values.push(c.re,c.im);
+ return {points:o.rows.length,solved:good.length,values};
+}
+/** Largest distance between two results of the same job, or infinity when they do not have the same points. */
+export function checkDistance(a:ResultCheck,b:ResultCheck):number{
+ if(a.points!==b.points||a.solved!==b.solved||a.values.length!==b.values.length)return Infinity;
+ let d=0;for(let k=0;k+1<a.values.length;k+=2)d=Math.max(d,Math.hypot(a.values[k]-b.values[k],a.values[k+1]-b.values[k+1]));return d;
+}
 export function bands(rows:readonly Row[],test:(r:Row)=>boolean):{from:number;to:number;points:number}[]{
  const out:{from:number;to:number;points:number}[]=[];let open=false;
  for(const r of rows){if(!test(r)){open=false;continue}if(open){const b=out.at(-1)!;b.to=r.hz;b.points++}else{out.push({from:r.hz,to:r.hz,points:1});open=true}}

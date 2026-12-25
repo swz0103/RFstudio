@@ -20,7 +20,8 @@ const host:BenchHost={
  rename:(id,name)=>project.rename(id,name),original:id=>project.original(id),editTables:(changes,action)=>project.editTables(changes,action),
  remove:id=>project.remove(id),downloadSource:id=>project.downloadSource(id),
  async addFile(name,text){const id=await sha256(new TextEncoder().encode(text).buffer as ArrayBuffer);await project.importText(name,text);return workspace.sources.some(s=>s.id===id)?id:undefined},
- diagram:()=>workspace.diagram,setDiagram(book){if(project.busy)return false;if(workspace.setDiagram(book))bench?.changed();return true},
+ diagram:()=>workspace.diagram,setDiagram(book){if(project.busy)return false;if(workspace.setDiagram(book))project.touched();return true},
+ calibration:()=>workspace.calibration,setCalibration(setup,quiet){if(project.busy)return false;workspace.setCalibration(setup,quiet);project.touched();return true},
  report,newId,
 };
 bench=initBench(host);initMenus();bench.draw();

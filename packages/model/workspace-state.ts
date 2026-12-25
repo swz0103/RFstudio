@@ -1,17 +1,19 @@
 import type {Plot,TraceInput} from './plot';
 import type {Source} from './source';
 import type {DrawingBook} from '../rf-visio/book';
+import type {CalibrationSetup} from './calibration-setup';
 import {validateProjectionVersion} from './projection-version';
 import {validatePlotView,validateOverviewColumns,reconcilePlotView,type PlotView,type OverviewColumns} from './plot-view';
 
 /** Persistable presentation preferences, intentionally outside engineering undo/redo. */
 export interface WorkspacePresentation {view:TraceInput|null;plotView?:PlotView;overviewColumns:OverviewColumns}
-/** `diagram` holds the block diagrams of the project; they keep their own undo. */
+/** `diagram` holds the block diagrams and `calibration` the settings of the calibration page; neither takes part in undo here. */
 export interface WorkspaceSnapshot extends WorkspacePresentation {
  readonly revision:number;
  readonly sources:readonly Source[];
  readonly plots:Plot[];
  readonly diagram?:DrawingBook|undefined;
+ readonly calibration?:CalibrationSetup|undefined;
 }
 export function defaultPresentation():WorkspacePresentation{return {view:null,overviewColumns:1};}
 /** Structural/reference validation is shared with the codec; data selection requires

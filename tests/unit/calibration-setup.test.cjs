@@ -1,0 +1,34 @@
+const { test } = require('node:test'), assert = require('node:assert/strict'), at = p => require('../../build/packages/' + p);
+const { emptyCalibration, parseCalibration, storedCalibration } = at('model/calibration-setup'), { slotsOf } = at('calibration/file-match'), { checkDistance, resultCheck } = at('calibration/workflow');
+const { packBinary, unpackProject } = at('project/binary'), { packWorkspace, unpackWorkspace } = at('project/workspace'), { sha256 } = at('model/source'), { WorkspaceController } = at('app/workspace-controller');
+const file = async (name, text) => { const bytes = new TextEncoder().encode(text).buffer; return { id: await sha256(bytes), name, bytes }; };
+const full = id => ({ ...emptyCalibration, family: 'mtrl', lines: 2, chosen: { 2: { dut: id, isolation: '' }, 4: {} }, lengths: { 'line1:12': '2.5' }, lineOhms: '49', solved: { common: true, check: { points: 3, solved: 2, values: [.5, -.25] } } });
+
+test('every place on the calibration page can be stored', () => {
+  const ids = new Set(['a']);
+  for (const method of ['solt', 'trl', 'mtrl', 'sol', 'deembed', 'split']) for (const width of [2, 4]) for (const unknown of [false, true]) {
+    const chosen = Object.fromEntries(slotsOf(method, width, 8, unknown).map(s => [s.key, 'a'])), s = { ...emptyCalibration, chosen: { 2: { ...chosen, 'known-short': 'a' }, 4: chosen }, lengths: Object.fromEntries(Object.keys(chosen).map(k => [k, '1'])) };
+    assert.deepEqual(parseCalibration(JSON.parse(JSON.stringify(s)), ids), s);
+  }
+});
+test('both project formats bring the settings back, and an untouched page leaves the format alone', async () => {
+  const s = await file('a.csv', 'x,y\n1,2\n'), cal = full(s.id);
+  assert.deepEqual((await unpackProject(await packBinary([s], [], null, undefined, undefined, undefined, cal))).calibration, cal);
+  const json = await packWorkspace([s], [], undefined, undefined, null, undefined, cal); assert.equal(json.version, 7); assert.deepEqual((await unpackWorkspace(JSON.parse(JSON.stringify(json)))).calibration, cal);
+  await assert.rejects(unpackWorkspace({ ...JSON.parse(JSON.stringify(json)), version: 6 }), /V7/);
+  const plain = await packWorkspace([s], [], undefined, undefined, null, undefined, emptyCalibration); assert.equal(plain.version, 2); assert.ok(!('calibration' in plain));
+});
+test('a result is not kept once one of its files is gone; the other settings are', () => {
+  const kept = storedCalibration(full('gone'), new Set()); assert.equal(kept.solved, undefined); assert.deepEqual(kept.chosen[2], { isolation: '' }); assert.equal(kept.lineOhms, '49');
+});
+test('a damaged setup is refused', () => {
+  const ids = new Set(['a']), good = full('a'); parseCalibration(good, ids);
+  for (const bad of [null, [], { ...good, family: 'x' }, { ...good, ports: 3 }, { ...good, lines: 9 }, { ...good, lineOhms: 'x'.repeat(81) }, { ...good, chosen: { 2: { dut: 'b' }, 4: {} } }, { ...good, lengths: { '__proto__x': '1' } }, { ...good, standards: { ...good.standards, open: { kind: 'unknown', values: {} } } }, { ...good, solved: { common: true, check: { points: 1, solved: 2, values: [] } } }, { ...good, solved: { common: true, check: { points: 3, solved: 2, values: [NaN] } } }]) assert.throws(() => parseCalibration(bad, ids), /校正設定/);
+});
+test('a stored result is compared by value and by number of points', () => {
+  const row = (hz, v) => ({ hz, s: [[{ re: v, im: 0 }]] }), o = v => ({ ports: 1, z0: 50, rows: [row(1, v), { hz: 2, reason: 'x' }, row(3, .25)] }), a = resultCheck(o(.5));
+  assert.deepEqual(a, { points: 3, solved: 2, values: [.5, 0, .25, 0] }); assert.equal(checkDistance(a, resultCheck(o(.5))), 0); assert.ok(Math.abs(checkDistance(a, resultCheck(o(.6))) - .1) < 1e-12); assert.equal(checkDistance(a, { ...a, solved: 1 }), Infinity);
+});
+test('looking around is not a change to save, a setting is', () => {
+  const w = new WorkspaceController(), r = w.revision; w.setCalibration({ ...emptyCalibration, family: 'trl' }, true); assert.equal(w.revision, r); assert.equal(w.snapshot().calibration.family, 'trl'); w.setCalibration(full('a')); assert.equal(w.revision, r + 1); w.reset([], []); assert.equal(w.calibration, undefined);
+});

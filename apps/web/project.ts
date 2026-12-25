@@ -106,6 +106,8 @@ export class Project {
  import(files:readonly ImportFile[]){return this.task(()=>this.load(files))}
  importText(name:string,text:string){const bytes=new TextEncoder().encode(text).buffer as ArrayBuffer;return this.import([{name,size:bytes.byteLength,arrayBuffer:async()=>bytes}])}
  demo(){return this.importText('示範.s2p',DEMO)}
+ /** Something kept outside the chart history changed: the title, the leave question and the copy in this browser follow. */
+ touched(){this.sync()}
  private edited(){this.prune();this.sync()}
  rename(id:string,name:string){if(this.busy)return;try{this.action='改檔案名稱';this.workspace.rename(id,name);this.edited();this.on.draw()}catch(e){this.on.report(say(e))}}
  remove(id:string){
@@ -139,7 +141,7 @@ export class Project {
  // ---- Saving ----
  save():{kind:SaveKind;name:string|undefined}{const r=this.workspace.revision;return {kind:this.failed?'failed':r===0&&!this.name?'empty':this.fileRevision===r?'saved':this.state.isSaved(r)?'local':'dirty',name:this.name}}
  private checked(){const s=this.workspace.snapshot();for(const p of s.plots)validateMarkers(p,this.resolve(p,s.sources));return s}
- private pack(s=this.checked()){return packBinary([...s.sources],s.plots,s.view,s.plotView,s.overviewColumns,s.diagram)}
+ private pack(s=this.checked()){return packBinary([...s.sources],s.plots,s.view,s.plotView,s.overviewColumns,s.diagram,s.calibration)}
  private async checkpoint(){
   const snapshot=this.checked();
   try{const r=await saveWorkspace(snapshot,this.state.generation);this.state.acknowledge(r.generation,r.revision);this.failed=false;this.sync();this.on.report('已存在瀏覽器裡，並讀回確認')}
@@ -178,7 +180,7 @@ export class Project {
  /** Everything was checked before this: the open project is replaced as a whole. */
  private publish(a:Awaited<ReturnType<typeof unpackProject>>){
   this.handle=undefined;this.name=undefined;this.fileRevision=undefined;this.recentId=newId();this.recentRevision=-1;this.failed=false;
-  this.workspace.reset(a.sources,a.plots,{view:a.view,plotView:a.plotView,overviewColumns:a.overviewColumns??1},'diagram' in a?a.diagram:undefined);
+  this.workspace.reset(a.sources,a.plots,{view:a.view,plotView:a.plotView,overviewColumns:a.overviewColumns??1},'diagram' in a?a.diagram:undefined,'calibration' in a?a.calibration:undefined);
   this.state.invalidate();this.prune();this.sync();this.on.draw();
  }
  /** Asked only after the candidate has passed its checks. Saving must succeed before replacement. */
