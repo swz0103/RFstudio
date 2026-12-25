@@ -73,7 +73,7 @@ with tempfile.TemporaryDirectory() as tmp:
         for i,role in enumerate(roles):sol.pick(role,f"{i+3}.s1p")
         sol.pick("dut","6.s1p")
         for i,role in enumerate(roles):sol.known(role,f"{i}.s1p")
-        assert sol.run()==f"校正完成，{len(rows)} / {len(rows)} 點可用"
+        assert sol.run()==f"校正完成，{len(rows)} 點都正常"
         data=sol.export();assert sol.export()==data
         out=Path(tmp)/"corrected.s1p";out.write_bytes(data)
         corrected=rf.Network(str(out))
