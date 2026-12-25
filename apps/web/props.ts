@@ -4,7 +4,7 @@ import {appearancePreset,type Appearance,type ChartFont} from '../../packages/mo
 import {benchPalette,LOOKS,lookAppearance,lookOf,originPalette} from '../../packages/model/origin-style';
 import {renderPlot,TIDY_LINE} from '../../packages/chart/multi';
 import {isReflection,rfModeLabels,isTwoPortMetricMode,isAdvancedPhaseMode,type RfMode} from '../../packages/model/projection-version';
-import {fontOptions} from '../../packages/model/fonts';
+import {fontOptions} from '../../packages/format/fonts';
 import {openContextMenu} from './menu';
 import type {TracePatch} from '../../packages/app/plot-commands';
 import {act,choice,el,entry,iconAct,refill} from './dom';

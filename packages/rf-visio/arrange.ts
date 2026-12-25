@@ -1,4 +1,4 @@
-import {type Drawing,type Endpoint,type Shape,portPosition,shapeBounds,vectorNodes,measureVectorBounds,expandGroups,assertLockedUnchanged,validateBends} from "./drawing";
+import {type Drawing,type Endpoint,type Shape,portPosition,shapeBounds,vectorNodes,measureVectorBounds,expandGroups,topGroup,assertLockedUnchanged,validateBends} from "./drawing";
 import {WIRE_GAP,portDirection} from "./smart-route";
 export type Alignment="left"|"center"|"right"|"top"|"middle"|"bottom";
 type Unit={members:Shape[];x:number;y:number;width:number;height:number};
@@ -10,7 +10,7 @@ function selection(d:Drawing,ids:readonly string[],min:number,geometry=false):Un
  const set=new Set(expandGroups(d,ids)),groups=new Map<string,Shape[]>();
  for(const s of d.shapes){
   if(!set.has(s.id))continue;
-  const key=s.groupId===undefined?"shape:"+s.id:"group:"+s.groupId;
+  const key=s.groupId===undefined?"shape:"+s.id:"group:"+topGroup(s);
   const members=groups.get(key);
   if(members)members.push(s);else groups.set(key,[s]);
  }

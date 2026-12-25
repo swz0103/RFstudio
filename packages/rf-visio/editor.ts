@@ -1,3 +1,4 @@
+import { validatePageSetup } from "./page-setup";
 import { type Drawing, type Shape, type Connector, emptyDrawing, addShape, connect, validateDeclaredLayers } from "./drawing";
 export function parseDrawing(json:string):Drawing {
  if(json.length>5_000_000) throw new Error("Drawing too large");
@@ -5,9 +6,10 @@ export function parseDrawing(json:string):Drawing {
  if(!v||v.version!==1||!Array.isArray(v.shapes)||!Array.isArray(v.connectors)||v.shapes.length>2000||v.connectors.length>4000) throw new Error("Invalid drawing");
  let d=emptyDrawing();
  if(v.declaredLayers!==undefined)d={...d,declaredLayers:validateDeclaredLayers(v.declaredLayers)};
+ if(v.page!==undefined){const page=validatePageSetup(v.page);if(page)d={...d,page};}
  for(const s of v.shapes){
   if(!s||typeof s.id!=="string"||typeof s.label!=="string"||typeof s.kind!=="string"||s.label.length>2000) throw new Error("Invalid shape");
-  const shape:Shape={id:s.id,kind:s.kind,x:s.x,y:s.y,width:s.width,height:s.height,label:s.label,...(s.locked===undefined?{}:{locked:s.locked}),...(s.hidden===undefined?{}:{hidden:s.hidden}),...(s.groupId===undefined?{}:{groupId:s.groupId}),...(s.layer===undefined?{}:{layer:s.layer}),...(s.ports===undefined?{}:{ports:s.ports}),...(s.glyph===undefined?{}:{glyph:s.glyph}),...(s.rings===undefined?{}:{rings:s.rings}),...(s.rotation===undefined?{}:{rotation:s.rotation}),...(s.flipX===undefined?{}:{flipX:s.flipX}),...(s.flipY===undefined?{}:{flipY:s.flipY}),...(s.style===undefined?{}:{style:s.style}),...(s.params===undefined?{}:{params:s.params}),...(s.plotId===undefined?{}:{plotId:s.plotId}),...(s.image===undefined?{}:{image:s.image})};
+  const shape:Shape={id:s.id,kind:s.kind,x:s.x,y:s.y,width:s.width,height:s.height,label:s.label,...(s.locked===undefined?{}:{locked:s.locked}),...(s.hidden===undefined?{}:{hidden:s.hidden}),...(s.groupId===undefined?{}:{groupId:s.groupId}),...(s.layer===undefined?{}:{layer:s.layer}),...(s.ports===undefined?{}:{ports:s.ports}),...(s.glyph===undefined?{}:{glyph:s.glyph}),...(s.rings===undefined?{}:{rings:s.rings}),...(s.rotation===undefined?{}:{rotation:s.rotation}),...(s.flipX===undefined?{}:{flipX:s.flipX}),...(s.flipY===undefined?{}:{flipY:s.flipY}),...(s.style===undefined?{}:{style:s.style}),...(s.params===undefined?{}:{params:s.params}),...(s.plotId===undefined?{}:{plotId:s.plotId}),...(s.image===undefined?{}:{image:s.image}),...(s.bare===undefined?{}:{bare:s.bare}),...(s.caption===undefined?{}:{caption:s.caption})};
   d=addShape(d,shape);
  }
  for(const c of v.connectors){

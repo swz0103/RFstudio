@@ -1,6 +1,6 @@
 import type {Note,Plot} from '../../packages/model/plot';
 import {defaults} from '../../packages/model/plot';
-import {fontOptions} from '../../packages/model/fonts';
+import {fontOptions} from '../../packages/format/fonts';
 import type {ChartFont} from '../../packages/model/appearance';
 import type {Curve} from '../../packages/chart/multi';
 import type {DisplaySize} from '../../packages/model/plot-geometry';

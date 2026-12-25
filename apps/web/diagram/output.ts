@@ -17,7 +17,7 @@ export class DiagramOutput{
  size(p:DrawingPage){const b=drawingBox(p.drawing,MARGIN);if(!b)return undefined;const w=this.sheet.widthMm||Math.round(b.width*MM);return {box:b,widthMm:w,heightMm:+(w*b.height/b.width).toFixed(2)}}
  svg(p:DrawingPage):string{
   const s=this.size(p);if(!s)throw Error('這一頁還是空的');const face=document.getElementById('interFace')?.textContent;
-  const svg=exportSvg(p.drawing,s.box,this.sheet.clear?undefined:'#ffffff',s.widthMm);return face?svg.replace(/<svg [^>]*>/,open=>`${open}<style>${face}</style>`):svg;
+  const svg=exportSvg(p.drawing,s.box,this.sheet.clear?undefined:p.drawing.page?.color??'#ffffff',s.widthMm);return face?svg.replace(/<svg [^>]*>/,open=>`${open}<style>${face}</style>`):svg;
  }
  private png(p:DrawingPage){return rasterizeSvg(this.svg(p),Math.round(this.size(p)!.widthMm/25.4*this.sheet.dpi),this.sheet.dpi)}
  private async run(work:()=>Promise<string>|string){try{this.host.report(await work())}catch(e){this.host.report('輸出失敗：'+(e instanceof Error?e.message:String(e)))}}

@@ -1,4 +1,7 @@
-import {addCubicPath,addPolyline,addShape,copySelection,deletePolylineVertex,dragVectorNode,expandGroups,insertCubicAnchor,insertPolylineVertex,labelWire,mergeCubicAnchor,pasteSelection,portPosition,reconnectWire,removeWire,renameShape,rotateSelection,selectionBounds,shapeBounds,shapePorts,transformPoint,vectorNodes,resizeSelectionCorner,type Drawing,type Endpoint,type Shape} from '../../../packages/rf-visio/drawing';
+import {touches,type Seg} from '../../../packages/rf-visio/contours';
+import {gridOf,paperOf} from '../../../packages/rf-visio/page-setup';
+import {shapeOf} from '../../../packages/rf-visio/shape-ops';
+import {topGroup,addCubicPath,addPolyline,addShape,copySelection,deletePolylineVertex,dragVectorNode,expandGroups,insertCubicAnchor,insertPolylineVertex,labelWire,mergeCubicAnchor,pasteSelection,placeCaption,setCustomPorts,setParams,portPosition,reconnectWire,removeWire,renameShape,rotateSelection,selectionBounds,shapeBounds,shapePorts,transformPoint,vectorNodes,resizeSelectionCorner,type Drawing,type Endpoint,type Shape} from '../../../packages/rf-visio/drawing';
 import {guidedDrag,hitWire,marqueeSelection,nearestPort,resizeShape,zoomAt,type Guide,type Point,type ResizeHandle,type Viewport} from '../../../packages/rf-visio/interaction';
 import {applyJoin,applySplice,attachNext,autoWire,findJoin,findSplice,freePort,newShape} from '../../../packages/rf-visio/join';
 import {caption,drawingBox,drawingMarkup,wireLabelPlace,wireText} from '../../../packages/rf-visio/svg';
@@ -8,17 +11,22 @@ import {paintLook,pickLook,type Look} from '../../../packages/rf-visio/text';
 import {el,onResize} from '../dom';
 import {nextParts,partButton,remember} from './parts';
 import {problem,styleFor,WIRE_STYLE,type DiagramStore} from './store';
-export const PAPER={width:1123,height:794},GRID=10,READABLE=.7,MINOR=20,MAJOR=100;
+const READABLE=.7;
 const NS='http://www.w3.org/2000/svg',REACH=44,HANDLES:readonly ResizeHandle[]=['nw','n','ne','e','se','s','sw','w'];
-export type Mode='select'|'text'|'pen'|'paint';
+export type Mode='select'|'text'|'pen'|'paint'|'figure';
+export type Figure='line'|'arrow'|'rectangle'|'ellipse'|'arc';
+const NAMES='rf-diagram-names';
 type Session={move(p:Point,e:PointerEvent):void;up(p:Point,e:PointerEvent):void;cancel?():void};
-export interface CanvasEvents{menu(e:MouseEvent,at:Point,hit:{shape?:string;wire?:string;node?:number}):void;mode(m:Mode):void;more():void;report(text:string):void;view():void}
+export interface CanvasEvents{menu(e:MouseEvent,at:Point,hit:{shape?:string;wire?:string;node?:number;pin?:string}):void;mode(m:Mode):void;inside(on:boolean):void;more():void;report(text:string):void;view():void}
 const n1=(v:number)=>String(+v.toFixed(2));
+const selectionBoundsOf=(list:readonly Shape[])=>{if(!list.length)return undefined;const b=list.map(shapeBounds),x=Math.min(...b.map(q=>q.x)),y=Math.min(...b.map(q=>q.y));return {x,y,width:Math.max(...b.map(q=>q.x+q.width))-x,height:Math.max(...b.map(q=>q.y+q.height))-y}};
 /** The page itself: shows the drawing and turns pointer movements into changes. */
 export class DiagramCanvas{
  readonly root=el('div','bd-stage');private readonly svg=document.createElementNS(NS,'svg');private readonly world=this.g();private readonly paper=this.g();private readonly art=this.g();private readonly over=this.g();
  private view:Viewport={x:0,y:0,zoom:1};private readonly views=new Map<string,Viewport>();private page='';private session?:Session|undefined;private space=false;private hover='';private strip?:HTMLElement|undefined;private editor?:HTMLElement|undefined;private frame=0;private shown?:Drawing;private readonly urls=new Map<string,string>();
  mode:Mode='select';grid=true;snap=true;nodes='';private look:Look|undefined;private sticky=false;private pen:{p:Point;out?:Point}[]=[];private penAt?:Point|undefined;private finger=new Map<number,Point>();private pinch?:{gap:number;view:Viewport;mid:Point}|undefined;
+ /** The part whose name is chosen on its own, and the one whose ports are being moved. */
+ private named='';private pins='';figure:Figure='line';/** New parts come with their name written under them. */names=(()=>{try{return localStorage.getItem(NAMES)==='1'}catch{return false}})();
  constructor(private readonly store:DiagramStore,private readonly on:CanvasEvents){
   this.svg.append(this.world);this.world.append(this.paper,this.art,this.over);this.svg.setAttribute('tabindex','0');this.svg.setAttribute('role','application');this.svg.setAttribute('aria-label','方塊圖畫布');this.art.setAttribute('class','bd-art');this.root.append(this.svg);
   const s=this.svg;
@@ -26,7 +34,7 @@ export class DiagramCanvas{
   s.addEventListener('pointermove',e=>{if(this.finger.has(e.pointerId))this.finger.set(e.pointerId,{x:e.clientX,y:e.clientY});if(this.pinch)return this.pinching();if(this.session)this.guard(()=>this.session!.move(this.at(e),e));else this.idle(e)});
   const end=(e:PointerEvent,ok:boolean)=>{this.finger.delete(e.pointerId);if(this.pinch){if(!this.finger.size)this.pinch=undefined;return}const x=this.session;this.session=undefined;s.classList.remove('grabbing');if(!x)return;if(ok)this.guard(()=>x.up(this.at(e),e));else x.cancel?.();this.paint();if(ok)this.tap(e)};
   s.addEventListener('pointerup',e=>end(e,true));s.addEventListener('pointercancel',e=>end(e,false));s.addEventListener('pointerleave',()=>{if(!this.session&&this.hover){this.hover='';this.overlay()}});
-  s.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();if(this.mode==='pen'&&this.pen.length){this.finishPen(false);return}const p=this.at(e),node=this.nodeAt(e.target),id=this.part(p),wire=id?undefined:hitWire(this.store.drawing,p,7/this.view.zoom)??undefined;if(node===undefined){if(id){if(!this.store.chosen.has(id))this.store.pick([id])}else if(wire)this.store.pick([],wire)}this.closeStrip();this.on.menu(e,p,{...(id?{shape:id}:{}),...(wire?{wire}:{}),...(node===undefined?{}:{node})})});
+  s.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();if(this.mode==='pen'&&this.pen.length){this.finishPen(false);return}const p=this.at(e),pin=this.pinAt(e.target);if(pin!==undefined){this.on.menu(e,p,{pin});return}const node=this.nodeAt(e.target),id=this.part(p),wire=id?undefined:hitWire(this.store.drawing,p,7/this.view.zoom)??undefined;if(node===undefined){if(id){if(!this.store.chosen.has(id))this.store.pick([id])}else if(wire)this.store.pick([],wire)}this.closeStrip();this.on.menu(e,p,{...(id?{shape:id}:{}),...(wire?{wire}:{}),...(node===undefined?{}:{node})})});
   s.addEventListener('wheel',e=>{e.preventDefault();this.closeStrip();const k=e.deltaMode===1?18:1;if(e.ctrlKey||e.metaKey)this.zoom(this.view.zoom*Math.exp(-e.deltaY*k*(Math.abs(e.deltaY)<40?.01:.0022)),this.screen(e));else{this.view={...this.view,x:this.view.x-(e.shiftKey?e.deltaY:e.deltaX)*k,y:this.view.y-(e.shiftKey?0:e.deltaY)*k};this.keep()}},{passive:false});
   onResize(this.root,()=>{if(this.root.clientWidth&&(this.fitted||!this.views.has(this.store.active)))this.settleView();else this.paper.childElementCount||this.paint()});
   document.addEventListener('pointerdown',e=>{if(this.strip&&!this.strip.contains(e.target as Node))this.closeStrip()},true);
@@ -34,7 +42,7 @@ export class DiagramCanvas{
  private g(){return document.createElementNS(NS,'g')}
  /** Two presses on one place. The browser's own event is lost when the first press redraws what lies under the pointer. */
  private last={x:0,y:0,t:-1e9};private mark:Element|null=null;
- private tap(e:PointerEvent){if(e.button)return;const l=this.last,twice=e.timeStamp-l.t<450&&Math.hypot(e.clientX-l.x,e.clientY-l.y)<6&&Math.hypot(e.clientX-this.from.x,e.clientY-this.from.y)<6;this.last=twice?{...l,t:-1e9}:{x:e.clientX,y:e.clientY,t:e.timeStamp};if(twice)this.double(e,this.mark)}
+ private tap(e:PointerEvent){if(e.button)return;/* The end of a drag is no press. */if(Math.hypot(e.clientX-this.from.x,e.clientY-this.from.y)>=6){this.last={...this.last,t:-1e9};return}const l=this.last,twice=e.timeStamp-l.t<450&&Math.hypot(e.clientX-l.x,e.clientY-l.y)<6;this.last=twice?{...l,t:-1e9}:{x:e.clientX,y:e.clientY,t:e.timeStamp};if(twice)this.double(e,this.mark)}
  private from={x:0,y:0};
  private guard(run:()=>void){try{run()}catch(e){this.session=undefined;this.on.report(problem(e));this.paint()}}
  // ---- view
@@ -49,44 +57,47 @@ export class DiagramCanvas{
  fit(){const w=this.root.clientWidth,h=this.root.clientHeight;if(!w||!h)return;const t=this.sheets(this.store.drawing),z=Math.max(.1,Math.min(1.6,(w-48)/t.width,(h-48)/t.height));this.view={zoom:z,x:(w-t.width*z)/2-t.x*z,y:(h-t.height*z)/2-t.y*z};this.keep();this.fitted=true}
  private fitted=false;
  /** First view, and after a side panel opened: the whole paper, but never so small that names cannot be read. */
- private settleView(){this.fit();if(this.view.zoom>=READABLE)return;const w=this.root.clientWidth,h=this.root.clientHeight,z=READABLE,b=drawingBox(this.store.drawing)??{x:0,y:0,...PAPER},t=this.sheets(this.store.drawing),place=(size:number,from:number,length:number,at:number,wide:number)=>length*z+48<=size?(size-length*z)/2-from*z:Math.max(size-24-(from+length)*z,Math.min(24-from*z,size/2-(at+wide/2)*z));this.view={zoom:z,x:place(w,t.x,t.width,b.x,b.width),y:place(h,t.y,t.height,b.y,b.height)};this.keep();this.fitted=true}
+ private settleView(){this.fit();if(this.view.zoom>=READABLE)return;const w=this.root.clientWidth,h=this.root.clientHeight,z=READABLE,b=drawingBox(this.store.drawing)??{x:0,y:0,...paperOf(this.store.drawing.page)},t=this.sheets(this.store.drawing),place=(size:number,from:number,length:number,at:number,wide:number)=>length*z+48<=size?(size-length*z)/2-from*z:Math.max(size-24-(from+length)*z,Math.min(24-from*z,size/2-(at+wide/2)*z));this.view={zoom:z,x:place(w,t.x,t.width,b.x,b.width),y:place(h,t.y,t.height,b.y,b.height)};this.keep();this.fitted=true}
  /** Bring one place into view without changing the size. */
  reveal(b:{x:number;y:number;width:number;height:number}){const a=this.toScreen(b),z=this.view.zoom,w=this.root.clientWidth,h=this.root.clientHeight;if(a.x>20&&a.y>20&&a.x+b.width*z<w-20&&a.y+b.height*z<h-20)return;this.view={zoom:z,x:w/2-(b.x+b.width/2)*z,y:h/2-(b.y+b.height/2)*z};this.keep()}
- private sheets(d:Drawing){const b=drawingBox(d)??{x:1,y:1,width:1,height:1},W=PAPER.width,H=PAPER.height,x=Math.min(0,Math.floor(b.x/W)),y=Math.min(0,Math.floor(b.y/H)),cols=Math.max(1,Math.ceil((b.x+b.width)/W))-x,rows=Math.max(1,Math.ceil((b.y+b.height)/H))-y;return {x:x*W,y:y*H,width:cols*W,height:rows*H,cols,rows}}
+ private sheets(d:Drawing){const b=drawingBox(d)??{x:1,y:1,width:1,height:1},{width:W,height:H}=paperOf(d.page),x=Math.min(0,Math.floor(b.x/W)),y=Math.min(0,Math.floor(b.y/H)),cols=Math.max(1,Math.ceil((b.x+b.width)/W))-x,rows=Math.max(1,Math.ceil((b.y+b.height)/H))-y;return {x:x*W,y:y*H,width:cols*W,height:rows*H,cols,rows}}
  private place(){const v=this.view;this.world.setAttribute('transform',`translate(${n1(v.x)} ${n1(v.y)}) scale(${v.zoom})`);this.background(this.shown??this.store.drawing);this.overlay()}
  private background(d:Drawing){
-  const t=this.sheets(d),z=this.view.zoom,line=(1/z).toFixed(3),cell=(id:string,size:number,color:string)=>`<pattern id="${id}" width="${size}" height="${size}" patternUnits="userSpaceOnUse"><path d="M${size} 0H0V${size}" fill="none" stroke="${color}" stroke-width="${+line*2}"/></pattern>`;
-  let breaks='';for(let i=1;i<t.cols;i++)breaks+=`M${t.x+i*PAPER.width} ${t.y}v${t.height}`;for(let i=1;i<t.rows;i++)breaks+=`M${t.x} ${t.y+i*PAPER.height}h${t.width}`;
-  const area=`x="${t.x}" y="${t.y}" width="${t.width}" height="${t.height}"`;
-  this.paper.innerHTML=`<defs>${cell('bdMinor',MINOR,'#edf0f4')}${cell('bdMajor',MAJOR,'#d9dfe7')}</defs><rect class="bd-paper" ${area} fill="#fff"/>${this.grid?`${z>=.35?`<rect ${area} fill="url(#bdMinor)"/>`:''}<rect ${area} fill="url(#bdMajor)"/>`:''}${breaks?`<path d="${breaks}" stroke="#9fb0c4" stroke-width="${line}" stroke-dasharray="${6/z} ${5/z}" fill="none"/>`:''}`;
+  const t=this.sheets(d),z=this.view.zoom,line=1/z,paper=paperOf(d.page),g=gridOf(d.page),dots=d.page?.look==='dots',area=`x="${t.x}" y="${t.y}" width="${t.width}" height="${t.height}"`;
+  const cell=(id:string,size:number,strong:boolean)=>{const n=+(line*2).toFixed(3),r=+(line*(strong?1.5:.9)).toFixed(3);return `<pattern id="${id}" x="${g.x}" y="${g.y}" width="${size}" height="${size}" patternUnits="userSpaceOnUse">${dots?`<path d="M0 0h.01M${size} 0h-.01M0 ${size}h.01M${size} ${size}h-.01" stroke="#5a6b7f" stroke-opacity="${strong?.75:.45}" stroke-width="${r*2}" stroke-linecap="round"/>`:`<path d="M${size} 0H0V${size}" fill="none" stroke="#5a6b7f" stroke-opacity="${strong?.23:.105}" stroke-width="${n}"/>`}</pattern>`};
+  let breaks='';for(let i=1;i<t.cols;i++)breaks+=`M${t.x+i*paper.width} ${t.y}v${t.height}`;for(let i=1;i<t.rows;i++)breaks+=`M${t.x} ${t.y+i*paper.height}h${t.width}`;
+  this.paper.innerHTML=`<defs>${cell('bdMinor',g.gap,false)}${cell('bdMajor',g.gap*5,true)}</defs><rect class="bd-paper" ${area} fill="${d.page?.color??'#ffffff'}"/>${this.grid?`${g.gap*z>=6?`<rect ${area} fill="url(#bdMinor)"/>`:''}${g.gap*z>=1.5?`<rect ${area} fill="url(#bdMajor)"/>`:''}`:''}${breaks?`<path d="${breaks}" stroke="#9fb0c4" stroke-width="${line.toFixed(3)}" stroke-dasharray="${6/z} ${5/z}" fill="none"/>`:''}`;
  }
  // ---- drawing
  private readonly href=(data:string)=>{let u=this.urls.get(data);if(!u){const [head,body]=data.split(','),raw=atob(body),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);u=URL.createObjectURL(new Blob([bytes],{type:head.slice(5,head.indexOf(';'))}));this.urls.set(data,u)}return u};
  paint(d:Drawing=this.store.drawing){
   if(this.page!==this.store.active){this.page=this.store.active;this.nodes='';this.pen=[];const v=this.views.get(this.page);if(v)this.view=v;else if(this.root.clientWidth){this.shown=d;this.art.innerHTML=drawingMarkup(d,true,this.href);this.settleView();return}}
-  if(this.nodes&&!this.store.chosen.has(this.nodes))this.nodes='';
+  if(this.nodes&&!this.store.chosen.has(this.nodes))this.nodes='';if(this.pins&&!this.store.chosen.has(this.pins))this.pins='';if(this.named&&!this.store.chosen.has(this.named))this.named='';this.on.inside(!!this.store.inside);
   if(d!==this.shown){this.shown=d;this.art.innerHTML=drawingMarkup(d,true,this.href)}
   this.place();
  }
  private preview(d:Drawing,extra=''){cancelAnimationFrame(this.frame);this.frame=requestAnimationFrame(()=>{if(!this.session)return;this.shown=d;this.art.innerHTML=drawingMarkup(d,true,this.href);this.background(d);this.overlay(d,extra)})}
  private overlay(d:Drawing=this.store.drawing,extra=''){
   const z=this.view.zoom,w=1.5/z,s=this.store,out:string[]=[],box=(b:{x:number;y:number;width:number;height:number},cls:string)=>`<rect class="${cls}" x="${n1(b.x-3/z)}" y="${n1(b.y-3/z)}" width="${n1(b.width+6/z)}" height="${n1(b.height+6/z)}" stroke-width="${w}"/>`;
+  if(s.inside){const b=selectionBoundsOf(d.shapes.filter(q=>s.member(q.id)||!s.drawing.shapes.some(o=>o.id===q.id)));if(b){const t=this.sheets(d),m=10/z,x=b.x-m,y=b.y-m,w=b.width+2*m,h=b.height+2*m;out.push(`<path class="bd-veil" d="M${t.x} ${t.y}h${t.width}v${t.height}h${-t.width}zM${x} ${y}v${h}h${w}v${-h}z"/><rect class="bd-inside" x="${x}" y="${y}" width="${w}" height="${h}" stroke-width="${1.2/z}" stroke-dasharray="${5/z} ${4/z}"/>`)}}
   const ids=[...s.chosen].filter(id=>d.shapes.some(q=>q.id===id)),one=ids.length===1?d.shapes.find(q=>q.id===ids[0]):undefined,busy=!!this.session,free=ids.length>0&&ids.every(id=>!d.shapes.find(q=>q.id===id)!.locked);
-  for(const id of ids)if(id!==this.nodes)out.push(box(shapeBounds(d.shapes.find(q=>q.id===id)!),ids.length>1?'bd-sel soft':'bd-sel'));
+  if(this.named){const q=d.shapes.find(q=>q.id===this.named);if(q)out.push(box(caption(q).box,'bd-sel'))}
+  else if(!this.pins)for(const id of ids)if(id!==this.nodes)out.push(box(shapeBounds(d.shapes.find(q=>q.id===id)!),ids.length>1?'bd-sel soft':'bd-sel'));
   const wire=s.connector&&d.connectors.find(q=>q.id===s.wire);
   if(wire){const p=wirePieces(d,wire);out.push(`<path class="bd-wire" d="M${p.map(q=>q.x+' '+q.y).join('L')}" stroke-width="${5/z}"/>`);
    if(!busy){for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i],len=Math.hypot(b.x-a.x,b.y-a.y);if(len*z>26&&(a.x===b.x||a.y===b.y))out.push(`<rect data-piece="${i}" class="bd-piece ${a.y===b.y?'ns':'ew'}" x="${(a.x+b.x)/2-(a.y===b.y?8:3)/z}" y="${(a.y+b.y)/2-(a.y===b.y?3:8)/z}" width="${(a.y===b.y?16:6)/z}" height="${(a.y===b.y?6:16)/z}" rx="${3/z}"/>`)}
     for(const [side,q] of [['from',p[0]],['to',p[p.length-1]]] as const)out.push(`<circle data-end="${side}" class="bd-end" cx="${q.x}" cy="${q.y}" r="${5/z}" stroke-width="${w}"/>`)}}
-  if(!busy&&free&&this.mode==='select'&&!this.nodes){
+  if(!busy&&free&&this.mode==='select'&&!this.nodes&&!this.named&&!this.pins){
    const b=one&&!one.groupId?undefined:selectionBounds(d,ids),corner=(h:ResizeHandle):Point=>{const u=h.includes('w')?0:h.includes('e')?1:.5,v=h.includes('n')?0:h.includes('s')?1:.5;return b?{x:b.x+u*b.width,y:b.y+v*b.height}:transformPoint(one!,u*one!.width,v*one!.height)};
    if(b&&ids.length>1)out.push(box(b,'bd-sel'));
    const small=!!one&&Math.min(one.width,one.height)*z<34,list=b||small?HANDLES.filter(h=>h.length===2):HANDLES.filter(h=>h.length===2||!shapePorts(one!).length);
    for(const h of list){const q=corner(h);out.push(`<rect data-handle="${h}" class="bd-handle ${h}" x="${q.x-3.5/z}" y="${q.y-3.5/z}" width="${7/z}" height="${7/z}" stroke-width="${1.2/z}"/>`)}
    const top=b??shapeBounds(one!),spin={x:top.x+top.width+16/z,y:top.y-16/z};out.push(`<g data-spin="1" class="bd-spin" transform="translate(${spin.x} ${spin.y}) scale(${1/z})"><circle r="9"/><path d="M4 -2.500A4.500 4.500 0 1 0 4.500 1M4.700 -5V-2H1.700"/></g>`);
-   if(one&&one.kind!=='node')for(const p of shapePorts(one)){const e={shapeId:one.id,portId:p.id};if(!freePort(d,e))continue;const q=portPosition(d,e),v=portDirection(d,e),r=20/z;out.push(`<g data-next="${p.id}" class="bd-next" transform="translate(${n1(q.x+v.x*r)} ${n1(q.y+v.y*r)}) rotate(${Math.atan2(v.y,v.x)*180/Math.PI}) scale(${1/z})"><rect x="-10" y="-10" width="20" height="20" rx="10"/><path d="M-3.500 -5L4.500 0L-3.500 5Z"/></g>`)}
+   const plug=one??s.part;if(plug&&plug.kind!=='node')for(const p of shapePorts(plug)){const e={shapeId:plug.id,portId:p.id};if(!freePort(d,e))continue;const q=portPosition(d,e),v=portDirection(d,e),r=20/z;out.push(`<g data-next="${p.id}" class="bd-next" transform="translate(${n1(q.x+v.x*r)} ${n1(q.y+v.y*r)}) rotate(${Math.atan2(v.y,v.x)*180/Math.PI}) scale(${1/z})"><rect x="-10" y="-10" width="20" height="20" rx="10"/><path d="M-3.500 -5L4.500 0L-3.500 5Z"/></g>`)}
   }
   const live=this.mode==='select'&&!busy&&this.hover&&!s.chosen.has(this.hover)?d.shapes.filter(q=>q.id===this.hover&&!q.locked):[];
   for(const q of live)for(const p of shapePorts(q)){const c=portPosition(d,{shapeId:q.id,portId:p.id});out.push(`<circle data-port="${p.id}" data-of="${q.id}" class="bd-port" cx="${c.x}" cy="${c.y}" r="${5/z}" stroke-width="${w}"/>`)}
+  if(this.pins){const q=d.shapes.find(q=>q.id===this.pins);if(q){const p=[[0,0],[1,0],[1,1],[0,1]].map(([x,y])=>transformPoint(q,x*q.width,y*q.height));out.push(`<path class="bd-rim" stroke-width="${8/z}" d="M${p.map(v=>v.x+' '+v.y).join('L')}Z"/><path class="bd-sel" stroke-width="${w}" d="M${p.map(v=>v.x+' '+v.y).join('L')}Z"/>`);for(const v of shapePorts(q)){const c=transformPoint(q,v.x*q.width,v.y*q.height);out.push(`<circle data-pin="${v.id}" class="bd-node first" cx="${c.x}" cy="${c.y}" r="${5/z}" stroke-width="${w}"/>`)}}}
   if(this.nodes){const q=d.shapes.find(q=>q.id===this.nodes),v=q&&vectorNodes(q);if(q&&v){const pts=v.points.map(p=>transformPoint(q,p.x*q.width/100,p.y*q.height/100)),bez=v.cubic;
    if(bez)out.push(`<path class="bd-lever" stroke-width="${1/z}" d="${pts.map((p,i)=>i%3===1?`M${pts[i-1].x} ${pts[i-1].y}L${p.x} ${p.y}`:i%3===2?`M${pts[i+1].x} ${pts[i+1].y}L${p.x} ${p.y}`:'').join('')}"/>`);
    pts.forEach((p,i)=>{if(v.closed&&bez&&i===pts.length-1)return;const lever=bez&&i%3!==0;out.push(lever?`<circle data-node="${i}" class="bd-node lever" cx="${p.x}" cy="${p.y}" r="${4/z}" stroke-width="${w}"/>`:`<rect data-node="${i}" class="bd-node" x="${p.x-4/z}" y="${p.y-4/z}" width="${8/z}" height="${8/z}" stroke-width="${w}"/>`)})}}
@@ -98,19 +109,25 @@ export class DiagramCanvas{
  // ---- what is under the pointer
  /** Topmost part. An empty frame is only taken by its edge, so that things inside it stay within reach. */
  part(p:Point):string|undefined{
-  const d=this.store.drawing,t=4/this.view.zoom;let written:string|undefined;
-  for(let i=d.shapes.length-1;i>=0;i--){const s=d.shapes[i];if(s.hidden)continue;const q=transformPoint(s,p.x,p.y,true),hollow=['rectangle','ellipse'].includes(s.kind)&&(s.style?.fill??'none')==='none',edge=5/this.view.zoom;
-   if(q.x>=-t&&q.x<=s.width+t&&q.y>=-t&&q.y<=s.height+t){if(!hollow||this.store.chosen.has(s.id)&&!d.shapes.some(o=>o.id!==s.id&&!o.hidden&&o.x<s.x+s.width&&s.x<o.x+o.width&&o.y<s.y+s.height&&s.y<o.y+o.height))return s.id;
-    if(s.kind==='rectangle'?q.x<edge||q.x>s.width-edge||q.y<edge||q.y>s.height-edge:Math.abs(Math.hypot((q.x/s.width-.5)*2,(q.y/s.height-.5)*2)-1)*Math.min(s.width,s.height)/2<edge)return s.id}
-   if(!written){const c=caption(s),b=c.box;if(c.lines.length&&p.x>=b.x&&p.x<=b.x+b.width&&p.y>=b.y&&p.y<=b.y+b.height)written=s.id}}
-  return written;
+  const d=this.store.drawing,t=4/this.view.zoom,edge=5/this.view.zoom;let written:string|undefined,shell:string|undefined;const inner=this.store.inside?(id:string)=>this.store.member(id):undefined;
+  // Inside a group its own parts come first, whatever lies above them.
+  for(const mine of inner?[true,false]:[true]){for(let i=d.shapes.length-1;i>=0;i--){const s=d.shapes[i];if(s.hidden||inner&&inner(s.id)!==mine)continue;const q=transformPoint(s,p.x,p.y,true);
+    if(q.x>=-t&&q.x<=s.width+t&&q.y>=-t&&q.y<=s.height+t){
+     if(s.bare){if(!inner)return s.id;shell??=s.id}
+     else if(shapePorts(s).length||s.kind==='annotation'||s.kind==='image')return s.id;
+     else if(touches(s,p,edge)||this.store.chosen.size===1&&this.store.chosen.has(s.id)&&!d.shapes.some(o=>o.id!==s.id&&!o.hidden&&o.x<s.x+s.width&&s.x<o.x+o.width&&o.y<s.y+s.height&&s.y<o.y+o.height))return s.id}
+    if(!written){const c=caption(s),b=c.box;if(c.lines.length&&p.x>=b.x&&p.x<=b.x+b.width&&p.y>=b.y&&p.y<=b.y+b.height)written=s.id}}
+   if(written??shell)return written??shell}
+  return undefined;
  }
+ /** The name of a chosen part, when it stands beside the part and not in it. */
+ private nameAt(p:Point):string|undefined{const s=this.store.part;if(!s||s.locked||s.kind==='annotation')return undefined;const c=caption(s),b=c.box,q=shapeBounds(s);return c.lines.length&&p.x>=b.x&&p.x<=b.x+b.width&&p.y>=b.y&&p.y<=b.y+b.height&&!(p.x>q.x&&p.x<q.x+q.width&&p.y>q.y&&p.y<q.y+q.height)?s.id:undefined}
  private nodeAt(t:EventTarget|null){const n=(t as Element|null)?.closest?.('[data-node]')?.getAttribute('data-node');return n===null||n===undefined?undefined:Number(n)}
  private idle(e:PointerEvent){
   if(this.mode==='pen'&&this.pen.length){this.penAt=this.snapped(this.at(e));this.overlay();return}
   if((e.target as Element).closest('[data-port],[data-next]'))return;const id=this.part(this.at(e))??'';this.svg.classList.toggle('over',!!id);if(id!==this.hover){this.hover=id;this.overlay()}
  }
- private snapped(p:Point):Point{return this.snap?{x:Math.round(p.x/GRID)*GRID,y:Math.round(p.y/GRID)*GRID}:p}
+ snapped(p:Point):Point{const g=gridOf(this.store.drawing.page),to=(v:number,o:number)=>+(Math.round((v-o)/g.snap)*g.snap+o).toFixed(3);return this.snap?{x:to(p.x,g.x),y:to(p.y,g.y)}:p}
  // ---- pointer down
  private down(e:PointerEvent){
   this.closeStrip();this.closeEditor();this.svg.focus({preventScroll:true});if(e.pointerType==='touch'){this.finger.set(e.pointerId,{x:e.clientX,y:e.clientY});if(this.finger.size===2){this.session?.cancel?.();this.session=undefined;const [a,b]=[...this.finger.values()];this.pinch={gap:Math.hypot(a.x-b.x,a.y-b.y),view:this.view,mid:this.screen({clientX:(a.x+b.x)/2,clientY:(a.y+b.y)/2})};this.paint();return}}
@@ -118,9 +135,10 @@ export class DiagramCanvas{
   if(e.button===1||this.space){e.preventDefault();return this.pan(e)}
   if(this.mode==='text'){e.preventDefault();return this.newText(p)}
   if(this.mode==='pen')return this.penDown(p,e);
-  if(this.mode==='paint')return this.dab(p);
+  if(this.mode==='paint')return this.dab(p);if(this.mode==='figure')return this.drawFigure(p);
   const get=(name:string)=>t.closest(`[data-${name}]`)?.getAttribute(`data-${name}`)??undefined,next=get('next'),port=get('port'),handle=get('handle') as ResizeHandle|undefined,piece=get('piece'),end=get('end') as 'from'|'to'|undefined,node=this.nodeAt(t);
-  if(node!==undefined)return this.dragNode(node);
+  if(node!==undefined)return this.dragNode(node);const pin=get('pin');if(this.pins)return this.dragPin(pin,p);
+  if(!next&&!port&&!handle&&!get('spin')){const name=this.nameAt(p);if(name)return this.dragName(name,p);this.named=''}
   if(next)return this.wireFrom({shapeId:s.ids[0],portId:next},e,true);
   if(port)return this.wireFrom({shapeId:get('of')!,portId:port},e,false);
   if(end)return this.dragEnd(end);
@@ -128,11 +146,12 @@ export class DiagramCanvas{
   if(handle)return this.resize(handle,p);
   if(get('spin'))return this.spin(p);
   const id=this.part(p),wire=id?null:hitWire(d,p,7/this.view.zoom);
+  if(id&&s.inside&&!s.member(id)){while(s.inside)s.leave();s.pick([id]);return this.move(p,id,e.ctrlKey||e.metaKey,true)}
   if(id){
    const all=expandGroups(d,[id]),many=e.shiftKey||e.ctrlKey||e.metaKey;
    if(many&&s.chosen.has(id)&&!(e.ctrlKey||e.metaKey)){s.pick(s.ids.filter(q=>!all.includes(q)));return}
-   if(!s.chosen.has(id))s.pick(many?[...s.chosen,...all]:all);
-   this.move(p,id,e.ctrlKey||e.metaKey);return;
+   const fresh=!s.chosen.has(id);if(fresh)s.pick(many?[...s.chosen,...all]:all);
+   this.move(p,id,e.ctrlKey||e.metaKey,fresh||many);return;
   }
   if(wire){s.pick([],wire);this.session={move:()=>{},up:()=>{}};return}
   if(e.pointerType==='touch'){if(s.chosen.size||s.wire)s.pick([]);return this.pan(e)}
@@ -142,20 +161,23 @@ export class DiagramCanvas{
  private pan(e:PointerEvent){const from={x:e.clientX,y:e.clientY},v=this.view;this.svg.classList.add('grabbing');this.session={move:(_,m)=>{this.view={...v,x:v.x+m.clientX-from.x,y:v.y+m.clientY-from.y};this.keep()},up:()=>{}}}
  private marquee(from:Point,add:boolean){
   const s=this.store,before=add?s.ids:[];let moved=false;
-  this.session={move:p=>{moved=true;const x=Math.min(from.x,p.x),y=Math.min(from.y,p.y);this.overlay(s.drawing,`<rect class="bd-marquee" x="${x}" y="${y}" width="${Math.abs(p.x-from.x)}" height="${Math.abs(p.y-from.y)}" stroke-width="${1/this.view.zoom}"/>`)},up:p=>{const hit=moved?marqueeSelection(s.drawing,from,p):[];if(this.nodes&&!moved)this.nodes='';s.pick([...before,...hit])}};
+  this.session={move:p=>{moved=true;const x=Math.min(from.x,p.x),y=Math.min(from.y,p.y);this.overlay(s.drawing,`<rect class="bd-marquee" x="${x}" y="${y}" width="${Math.abs(p.x-from.x)}" height="${Math.abs(p.y-from.y)}" stroke-width="${1/this.view.zoom}"/>`)},up:p=>{const hit=moved?marqueeSelection(s.drawing,from,p):[];if(this.nodes&&!moved)this.nodes='';if(!moved&&s.inside){s.leave();s.pick([]);return}s.pick([...before,...hit])}};
  }
  // ---- moving parts
- private move(from:Point,id:string,copy:boolean){
+ private move(from:Point,id:string,copy:boolean,fresh:boolean){
   const s=this.store;let base=s.drawing,ids=s.ids,moved=false,made=false,last=base;if(ids.some(q=>base.shapes.find(o=>o.id===q)?.locked)){this.session={move:()=>{},up:()=>{}};return}
   this.session={move:(p,e)=>{
    if(!moved&&Math.hypot(p.x-from.x,p.y-from.y)*this.view.zoom<4)return;moved=true;
    if(copy&&!made){made=true;const r=pasteSelection(base,copySelection(base,ids),s.id,0,0);id=r.ids[ids.findIndex(q=>q===id)]??r.ids[0];base=r.drawing;ids=r.ids;s.chosen=new Set(ids)}
    last=this.carry(base,ids,id,from,p,e.altKey);
-  },up:(p,e)=>{if(!moved){if(this.nodes&&!s.chosen.has(this.nodes))this.nodes='';return}last=this.carry(base,ids,id,from,p,e.altKey);s.commit(this.settle(last,ids,e.altKey),ids)},cancel:()=>{if(made)s.clear()}};
+  },up:(p,e)=>{if(!moved){if(this.nodes&&!s.chosen.has(this.nodes))this.nodes='';
+   // A second press on a group reaches the thing itself.
+   if(!fresh&&s.chosen.size>1&&topGroup(s.drawing.shapes.find(q=>q.id===id)??{}))this.entered=s.enter(id)?e.timeStamp:-1e9;return}last=this.carry(base,ids,id,from,p,e.altKey);s.commit(this.settle(last,ids,e.altKey),ids)},cancel:()=>{if(made)s.clear()}};
  }
+ private entered=-1e9;
  /** Positions while the pointer holds the parts, with guide lines and what will be wired on release. */
  private carry(base:Drawing,ids:readonly string[],id:string,from:Point,p:Point,loose:boolean):Drawing{
-  const z=this.view.zoom,o=base.shapes.find(q=>q.id===id)!,r=guidedDrag({id,ids,start:from,origin:{x:o.x,y:o.y},base},p,this.snap&&!loose?GRID:0,this.snap&&!loose?8/z:0),d=refreshSmart(base,r.drawing);let mark=this.guides(r.guides);
+  const z=this.view.zoom,o=base.shapes.find(q=>q.id===id)!,hold=base.shapes.find(q=>ids.includes(q.id)&&q.bare)??o,plug=shapePorts(hold)[0],origin=plug?portPosition(base,{shapeId:hold.id,portId:plug.id}):ids.length>1&&o.groupId?selectionBounds(base,ids):o,g=gridOf(base.page),r=guidedDrag({id,ids,start:from,origin:{x:origin.x,y:origin.y},base,zero:{x:g.x,y:g.y}},p,this.snap&&!loose?g.snap:0,this.snap&&!loose?8/z:0),d=refreshSmart(base,r.drawing);let mark=this.guides(r.guides);
   if(!loose){const cut=ids.length===1?findSplice(d,ids[0],14/z):undefined,j=cut?undefined:findJoin(d,ids,REACH);
    if(cut)mark+=`<path class="bd-wire" d="M${wirePieces(d,d.connectors.find(w=>w.id===cut)!).map(q=>q.x+' '+q.y).join('L')}" stroke-width="${6/z}"/>`;
    if(j){const a=portPosition(d,j.from),b=portPosition(d,j.to);mark+=`<path class="bd-pen" stroke-width="${2/z}" stroke-dasharray="${5/z} ${4/z}" d="M${a.x} ${a.y}L${b.x} ${b.y}"/>`+this.dots([a,b])}}
@@ -167,20 +189,24 @@ export class DiagramCanvas{
  }
  /** A part pulled out of the library: it is on the page as soon as the pointer is. */
  bring(kind:SymbolKind,e:PointerEvent){
-  const s=this.store,id=s.id(),ghost=el('div','bd-ghost',partButton(kind,()=>{},false));document.body.append(ghost);let inside=false,last:Drawing|undefined;const shape=newShape(id,kind,{x:0,y:0},styleFor(kind)),base=addShape(s.drawing,shape),from={x:0,y:0};
+  const s=this.store,id=s.id(),ghost=el('div','bd-ghost',partButton(kind,()=>{},false));document.body.append(ghost);let inside=false,last:Drawing|undefined;const shape=this.part0(newShape(id,kind,{x:0,y:0},styleFor(kind))),base=addShape(s.drawing,shape),from={x:0,y:0};
   this.session={move:()=>{},up:()=>{}};const move=(m:PointerEvent)=>{const r=this.svg.getBoundingClientRect();inside=m.clientX>r.left&&m.clientX<r.right&&m.clientY>r.top&&m.clientY<r.bottom;ghost.hidden=inside;ghost.style.transform=`translate(${m.clientX-26}px,${m.clientY-22}px)`;if(inside){const p=this.at(m);last=this.carry(base,[id],id,from,p.x||p.y?p:{x:.01,y:0},m.altKey)}else{last=undefined;this.preview(s.drawing)}};
   const done=(ok:boolean,m?:PointerEvent)=>{removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',stop);removeEventListener('keydown',key,true);ghost.remove();cancelAnimationFrame(this.frame);this.session=undefined;if(ok&&inside&&last){try{remember(kind);s.commit(this.settle(last,[id],!!m?.altKey),[id])}catch(x){this.on.report(problem(x))}this.svg.focus({preventScroll:true})}this.paint()};
   const up=(m:PointerEvent)=>{move(m);done(true,m)},stop=()=>done(false),key=(k:KeyboardEvent)=>{if(k.key==='Escape'){k.stopImmediatePropagation();done(false)}};
   addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',stop);addEventListener('keydown',key,true);move(e);
  }
+ /** A new part has no name of its own unless that is wanted; text is what a text is for. */
+ private part0(q:Shape):Shape{return this.names||q.kind==='annotation'?q:{...q,label:''}}
+ private plain=(d:Drawing,id:string)=>this.names?d:renameShape(d,id,'');
+ setNames(on:boolean){this.names=on;try{localStorage.setItem(NAMES,on?'1':'0')}catch{/* preference only */}}
  /** Add a part without dragging: behind the chosen one when it has a free way out, else on an empty spot. */
  add(kind:SymbolKind,at?:Point){
   const s=this.store,d=s.drawing,one=s.shape,id=s.id();remember(kind);
   if(one&&!at&&!one.locked&&spec(kind).ports.length){const t=spec(one.kind).through??[],ports=shapePorts(one).filter(p=>freePort(d,{shapeId:one.id,portId:p.id})),port=ports.find(p=>t.some(q=>q[1]===p.id)&&p.id!=='in')??(t.length?undefined:ports[0]);if(port){this.next({shapeId:one.id,portId:port.id},kind);return}}
-  const c=at??this.middle,p=this.snapped(c);let q=newShape(id,kind,p,styleFor(kind));if(!at)for(let i=0;i<24&&d.shapes.some(o=>!o.hidden&&q.x<o.x+o.width+20&&o.x<q.x+q.width+20&&q.y<o.y+o.height+20&&o.y<q.y+q.height+20);i++)q={...q,x:q.x+(i%6===5?-500:100),y:q.y+(i%6===5?100:0)};
+  const c=at??this.middle,p=this.snapped(c);let q=this.part0(newShape(id,kind,p,styleFor(kind)));if(!at)for(let i=0;i<24&&d.shapes.some(o=>!o.hidden&&q.x<o.x+o.width+20&&o.x<q.x+q.width+20&&q.y<o.y+o.height+20&&o.y<q.y+q.height+20);i++)q={...q,x:q.x+(i%6===5?-500:100),y:q.y+(i%6===5?100:0)};
   if(s.edit(v=>addShape(v,q),[id]))this.reveal(shapeBounds(q));if(kind==='annotation')this.write({shape:id});
  }
- next(from:Endpoint,kind:SymbolKind){const s=this.store,id=s.id();remember(kind);if(s.edit(d=>attachNext(d,from,kind,[id,s.id()],styleFor(kind),{...WIRE_STYLE}),[id])){const q=s.drawing.shapes.find(q=>q.id===id);if(q)this.reveal(shapeBounds(q))}}
+ next(from:Endpoint,kind:SymbolKind){const s=this.store,id=s.id();remember(kind);if(s.edit(d=>this.plain(attachNext(d,from,kind,[id,s.id()],styleFor(kind),{...WIRE_STYLE}),id),[id])){const q=s.drawing.shapes.find(q=>q.id===id);if(q)this.reveal(shapeBounds(q))}}
  // ---- wires
  private wireFrom(from:Endpoint,e:PointerEvent,arrow:boolean){
   const s=this.store,d=s.drawing,a=portPosition(d,from),start={x:e.clientX,y:e.clientY};let moved=false;
@@ -192,7 +218,7 @@ export class DiagramCanvas{
  }
  /** A short row of parts next to a port; the chosen one is placed there and wired. */
  private offer(from:Endpoint,at:Point,drop?:Point){
-  const s=this.store,put=(kind:SymbolKind)=>{this.closeStrip();if(!drop){this.next(from,kind);return}const id=s.id();remember(kind);s.edit(d=>{const v=addShape(d,newShape(id,kind,this.snapped(drop),styleFor(kind))),a=portPosition(d,from),ports=shapePorts(v.shapes.find(q=>q.id===id)!).map(q=>({shapeId:id,portId:q.id})),t=spec(kind).through,ok=ports.filter(q=>!t?.length||t.some(r=>r[0]===q.portId)),b=(ok.length?ok:ports).sort((x,y)=>Math.hypot(portPosition(v,x).x-a.x,portPosition(v,x).y-a.y)-Math.hypot(portPosition(v,y).x-a.x,portPosition(v,y).y-a.y))[0];if(!b)throw Error('這個圖形不能接線');return autoWire(v,s.id(),from,b,{...WIRE_STYLE})},[id])};
+  const s=this.store,put=(kind:SymbolKind)=>{this.closeStrip();if(!drop){this.next(from,kind);return}const id=s.id();remember(kind);s.edit(d=>{const v=addShape(d,this.part0(newShape(id,kind,this.snapped(drop),styleFor(kind)))),a=portPosition(d,from),ports=shapePorts(v.shapes.find(q=>q.id===id)!).map(q=>({shapeId:id,portId:q.id})),t=spec(kind).through,ok=ports.filter(q=>!t?.length||t.some(r=>r[0]===q.portId)),b=(ok.length?ok:ports).sort((x,y)=>Math.hypot(portPosition(v,x).x-a.x,portPosition(v,x).y-a.y)-Math.hypot(portPosition(v,y).x-a.x,portPosition(v,y).y-a.y))[0];if(!b)throw Error('這個圖形不能接線');return autoWire(v,s.id(),from,b,{...WIRE_STYLE})},[id])};
   const box=el('div','bd-strip',...nextParts(8).map(k=>partButton(k,()=>put(k))));box.setAttribute('role','menu');box.setAttribute('aria-label','接下一個元件');this.root.append(box);this.strip=box;
   const w=box.offsetWidth,h=box.offsetHeight;box.style.left=Math.max(8,Math.min(this.root.clientWidth-w-8,at.x+6))+'px';box.style.top=Math.max(8,Math.min(this.root.clientHeight-h-8,at.y-h/2))+'px';box.onkeydown=e=>{const all=Array.from(box.querySelectorAll('button')),i=all.indexOf(document.activeElement as HTMLButtonElement),k={ArrowRight:1,ArrowLeft:-1,ArrowDown:4,ArrowUp:-4}[e.key];if(e.key==='Escape'){this.closeStrip();this.svg.focus()}else if(k)all[(i+k+all.length)%all.length].focus();else return;e.preventDefault();e.stopPropagation()};box.querySelector('button')?.focus({preventScroll:true});
  }
@@ -201,12 +227,34 @@ export class DiagramCanvas{
  private dragPiece(i:number,from:Point){const s=this.store,d=s.drawing,id=s.wire,by=(p:Point)=>{const a=this.snapped(p),b=this.snapped(from);return {x:a.x-b.x,y:a.y-b.y}};let moved=false;this.session={move:p=>{moved=true;this.preview(moveWirePiece(d,id,i,by(p)))},up:p=>{if(!moved)return;s.edit(q=>moveWirePiece(q,id,i,by(p)));s.pick([],id)}}}
  // ---- size, angle, nodes
  private resize(h:ResizeHandle,from:Point){
-  const s=this.store,d=s.drawing,one=s.shape,ids=s.ids;let moved=false;const make=(p:Point,e:PointerEvent)=>{const by={x:p.x-from.x,y:p.y-from.y};if(!one||one.groupId)return resizeSelectionCorner(d,ids,h as 'nw',by);const free=!shapePorts(one).length||one.kind==='block';return resizeShape(d,one.id,h,by,one.kind==='image'?!e.shiftKey:free?e.shiftKey:!e.shiftKey,this.snap?5/this.view.zoom:0)};
+  const s=this.store,d=s.drawing,one=s.shape,ids=s.ids;let moved=false;const make=(p:Point,e:PointerEvent)=>{const by={x:p.x-from.x,y:p.y-from.y};if(!one||one.groupId)return resizeSelectionCorner(d,ids,h as 'nw',by);const free=!shapePorts(one).length||one.kind==='block';if(this.snap&&free&&one.kind!=='image'&&!e.shiftKey&&!e.altKey&&!one.rotation){const c={x:one.x+(h.includes('w')?0:one.width),y:one.y+(h.includes('n')?0:one.height)},q=this.snapped({x:c.x+by.x,y:c.y+by.y});return resizeShape(d,one.id,h,{x:q.x-c.x,y:q.y-c.y},false)}return resizeShape(d,one.id,h,by,one.kind==='image'?!e.shiftKey:free?e.shiftKey:!e.shiftKey,this.snap?5/this.view.zoom:0)};
   this.session={move:(p,e)=>{moved=true;const n=make(p,e);if(n.shapes.some(q=>s.chosen.has(q.id)&&(q.width<4||q.height<4)))return;this.preview(refreshSmart(d,n))},up:(p,e)=>{if(!moved)return;const n=make(p,e);if(!n.shapes.some(q=>s.chosen.has(q.id)&&(q.width<4||q.height<4)))s.commit(n)}};
  }
  private spin(from:Point){const s=this.store,d=s.drawing,b=selectionBounds(d,s.ids),c={x:b.x+b.width/2,y:b.y+b.height/2},a0=Math.atan2(from.y-c.y,from.x-c.x);let moved=false;const angle=(p:Point,e:PointerEvent)=>{const a=(Math.atan2(p.y-c.y,p.x-c.x)-a0)*180/Math.PI,k=e.altKey?1:15;return Math.round(a/k)*k};
   this.session={move:(p,e)=>{moved=true;const a=angle(p,e);this.preview(a?refreshSmart(d,rotateSelection(d,s.ids,a)):d)},up:(p,e)=>{const a=moved?angle(p,e):90;if(a)s.edit(q=>rotateSelection(q,s.ids,a))}}}
  private dragNode(i:number){const s=this.store,d=s.drawing,id=this.nodes;let moved=false;this.session={move:(p,e)=>{moved=true;this.preview(dragVectorNode(d,id,i,this.snapped(p),!e.altKey))},up:(p,e)=>{if(moved)s.edit(q=>dragVectorNode(q,id,i,this.snapped(p),!e.altKey))}}}
+ /** Names can stand anywhere: drag to move, press and Delete to remove. */
+ private dragName(id:string,from:Point){
+  const s=this.store,d=s.drawing,was=d.shapes.find(q=>q.id===id)!.caption;let moved=false;const put=(p:Point)=>placeCaption(d,[id],{...was,dx:Math.round(((was?.dx??0)+p.x-from.x)*10)/10,dy:Math.round(((was?.dy??0)+p.y-from.y)*10)/10});
+  this.session={move:p=>{if(!moved&&Math.hypot(p.x-from.x,p.y-from.y)*this.view.zoom<4)return;moved=true;this.preview(put(p))},up:p=>{this.named=id;if(moved)s.commit(put(p));else this.overlay()}};
+ }
+ /** Ports slide along the edge of the part; a press on the edge makes a new one. */
+ private dragPin(pin:string|undefined,from:Point):void{
+  const s=this.store,d=s.drawing,id=this.pins,q=d.shapes.find(v=>v.id===id);if(!q)return;const rim=(p:Point)=>{const v=transformPoint(q,p.x,p.y,true),x=Math.max(0,Math.min(1,v.x/q.width)),y=Math.max(0,Math.min(1,v.y/q.height)),far=[[x*q.width,0,y],[(1-x)*q.width,1,y],[y*q.height,x,0],[(1-y)*q.height,x,1]].sort((a,b)=>a[0]-b[0])[0],near=(v:number)=>v===0||v===1?v:Math.round(v*40)/40;return {x:near(far[1]),y:near(far[2]),off:Math.hypot(v.x-far[1]*q.width,v.y-far[2]*q.height)*this.view.zoom}},ports=shapePorts(q);
+  if(!pin){const a=rim(from);if(a.off>9){this.pins='';this.overlay();this.session={move:()=>{},up:()=>{}};return}let n=ports.length+1;while(ports.some(p=>p.id==='p'+n))n++;pin='p'+n;const key=pin;if(!s.edit(v=>setCustomPorts(v,id,[...ports,{id:key,x:a.x,y:a.y}])))return;return this.dragPin(pin,from)}
+  let moved=false;const put=(p:Point)=>{const a=rim(p);return refreshSmart(d,setCustomPorts(d,id,ports.map(v=>v.id===pin?{id:v.id,x:a.x,y:a.y}:v)))};this.session={move:p=>{moved=true;this.preview(put(p))},up:p=>{if(moved)s.commit(put(p))}};
+ }
+ editPins(id:string){this.store.pick([id]);this.pins=id;this.nodes='';this.overlay()}
+ pinAt(t:EventTarget|null){return this.pins?(t as Element|null)?.closest?.('[data-pin]')?.getAttribute('data-pin')??undefined:undefined}
+ removePin(pin:string){const id=this.pins;this.store.edit(d=>{if(d.connectors.some(w=>[w.from,w.to].some(e=>e.shapeId===id&&e.portId===pin)))throw Error('這個接點有接線；先刪掉線');return setCustomPorts(d,id,shapePorts(d.shapes.find(q=>q.id===id)!).filter(p=>p.id!==pin))})}
+ /** Lines, boxes, circles and bows drawn by dragging from one end to the other. */
+ private drawFigure(from:Point){
+  const s=this.store,a=this.snapped(from),id=s.id(),f=this.figure;let moved=false;
+  const make=(p:Point,e:PointerEvent):Shape|undefined=>{let b=this.snapped(p),x=b.x-a.x,y=b.y-a.y;if(e.shiftKey){if(f==='line'||f==='arrow'){const l=Math.hypot(x,y),t=Math.round(Math.atan2(y,x)/(Math.PI/12))*Math.PI/12;x=l*Math.cos(t);y=l*Math.sin(t)}else{const l=Math.max(Math.abs(x),Math.abs(y));x=l*Math.sign(x||1);y=l*Math.sign(y||1)}b={x:a.x+x,y:a.y+y}}if(Math.hypot(x,y)<2)return undefined;
+   if(f==='rectangle'||f==='ellipse')return Math.min(Math.abs(x),Math.abs(y))<2?undefined:{id,kind:f,x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),width:Math.abs(x),height:Math.abs(y),label:'',style:styleFor(f)};
+   const k=.5522847498,seg:Seg=f==='arc'&&x&&y?{a,b,c:[{x:a.x,y:a.y+y*k},{x:b.x-x*k,y:b.y}]}:{a,b};return shapeOf(id,[{segs:[seg],closed:false}],{...styleFor('rectangle'),...(f==='arrow'?{endHead:{kind:'triangle' as const,size:1}}:{})})};
+  this.session={move:(p,e)=>{moved=true;const q=make(p,e);this.preview(q?addShape(s.drawing,q):s.drawing)},up:(p,e)=>{const q=moved?make(p,e):undefined;if(q)s.edit(d=>addShape(d,q),[id]);if(!e.ctrlKey)this.setMode('select')}};
+ }
  editNodes(id:string){this.nodes=id;this.store.pick([id])}
  addNode(i:number){const id=this.nodes;this.store.edit(d=>vectorNodes(d.shapes.find(s=>s.id===id)!)!.cubic?insertCubicAnchor(d,id,i-i%3):insertPolylineVertex(d,id,i))}
  removeNode(i:number){const id=this.nodes;this.store.edit(d=>vectorNodes(d.shapes.find(s=>s.id===id)!)!.cubic?mergeCubicAnchor(d,id,i-i%3):deletePolylineVertex(d,id,i))}
@@ -225,14 +273,16 @@ export class DiagramCanvas{
  // ---- format painter
  paintFrom(sticky:boolean){const t=this.store.hits[0];this.look=t&&pickLook(this.store.drawing,t);if(!this.look){this.on.report('請先選一個要複製樣式的物件');return}this.sticky=sticky;this.setMode('paint')}
  private dab(p:Point){const d=this.store.drawing,id=this.part(p),wire=id?null:hitWire(d,p,7/this.view.zoom);if(!id&&!wire||!this.look){this.setMode('select');return}const look=this.look;this.store.edit(q=>paintLook(q,look,id?expandGroups(q,[id]).map(i=>({kind:'shape' as const,id:i})):[{kind:'wire',id:wire!}]));if(!this.sticky)this.setMode('select')}
- setMode(m:Mode){if(this.mode==='pen'&&m!=='pen'&&this.pen.length>1){const keep=this.pen;this.pen=[];this.mode=m;this.pen=keep;this.finishPen(false);return}this.mode=m;this.pen=[];this.penAt=undefined;if(m!=='select')this.nodes='';this.overlay();this.on.mode(m)}
+ setMode(m:Mode){if(this.mode==='pen'&&m!=='pen'&&this.pen.length>1){const keep=this.pen;this.pen=[];this.mode=m;this.pen=keep;this.finishPen(false);return}this.mode=m;this.pen=[];this.penAt=undefined;if(m!=='select')this.nodes=this.pins=this.named='';this.overlay();this.on.mode(m)}
  // ---- text on the page
  private newText(p:Point){const s=this.store,id=s.id(),q=newShape(id,'annotation',this.snapped(p),styleFor('annotation'));this.setMode('select');if(s.edit(d=>addShape(d,{...q,label:''}),[id]))requestAnimationFrame(()=>this.write({shape:id},true))}
  private double(e:MouseEvent,mark:Element|null){
   if(this.mode==='pen'){this.finishPen(false);return}if(this.mode!=='select'||mark?.closest('[data-next],[data-spin],[data-node]'))return;
   // The handles of a drawn line lie on the line itself.
   if(mark?.closest('[data-handle]')){const s=this.store.shape;if(s&&!s.locked&&!s.label&&vectorNodes(s))this.editNodes(s.id);return}
-  const p=this.at(e),d=this.store.drawing,id=this.part(p);
+  const p=this.at(e),name=this.nameAt(p);if(name){this.named='';this.write({shape:name});return}
+  const within=this.store.drawing.shapes.find(q=>q.id===this.part(p));if(within?.groupId){if(within.kind==='annotation'){while(this.store.drawing.shapes.find(q=>q.id===within.id)?.groupId&&this.store.enter(within.id));this.write({shape:within.id})}else{this.store.enter(within.id)}return}
+  const d=this.store.drawing,id=this.part(p);if(e.timeStamp-this.entered<500&&d.shapes.find(q=>q.id===id)?.kind!=='annotation')return;
   if(id){const s=d.shapes.find(q=>q.id===id)!;if(!s.locked&&vectorNodes(s)&&!s.label)this.editNodes(id);else this.write({shape:id});return}
   const wire=hitWire(d,p,7/this.view.zoom);if(wire){this.store.pick([],wire);this.write({wire})}else{const t=this.sheets(d);if(p.x>t.x&&p.x<t.x+t.width&&p.y>t.y&&p.y<t.y+t.height)this.newText(p)}
  }
@@ -249,7 +299,7 @@ export class DiagramCanvas{
  // ---- keys shared with the page
  hold(on:boolean){this.space=on;this.svg.classList.toggle('hand',on)}
  /** Escape leaves whatever is going on, one step at a time. Returns false when nothing was. */
- escape():boolean{if(this.session){this.session.cancel?.();this.session=undefined;cancelAnimationFrame(this.frame);this.paint();return true}if(this.strip){this.closeStrip();return true}if(this.pen.length||this.mode!=='select'){this.pen=[];this.setMode('select');return true}if(this.nodes){this.nodes='';this.overlay();return true}if(this.store.chosen.size||this.store.wire){this.store.pick([]);return true}return false}
- remove(){const s=this.store;if(s.wire){const id=s.wire;s.edit(d=>removeWire(d,id),[]);return}const ids=s.chosen;if(!ids.size)return;if([...ids].every(id=>s.drawing.shapes.find(q=>q.id===id)?.locked)){this.on.report('這個物件鎖定了；先解除鎖定');return}s.edit(d=>({...d,shapes:d.shapes.filter(q=>!ids.has(q.id)||q.locked),connectors:d.connectors.filter(w=>![w.from,w.to].some(e=>ids.has(e.shapeId)&&!d.shapes.find(q=>q.id===e.shapeId)?.locked))}),[])}
+ escape():boolean{if(this.session){this.session.cancel?.();this.session=undefined;cancelAnimationFrame(this.frame);this.paint();return true}if(this.strip){this.closeStrip();return true}if(this.pen.length||this.mode!=='select'){this.pen=[];this.setMode('select');return true}if(this.nodes||this.pins||this.named){this.nodes=this.pins=this.named='';this.overlay();return true}if(this.store.inside)return this.store.leave();if(this.store.chosen.size||this.store.wire){this.store.pick([]);return true}return false}
+ remove(){const s=this.store;if(this.named){const id=this.named;this.named='';s.edit(d=>placeCaption(d.shapes.find(q=>q.id===id)?.params?setParams(renameShape(d,id,''),[id],{hidden:true}):renameShape(d,id,''),[id],undefined));return}if(s.wire){const id=s.wire;s.edit(d=>removeWire(d,id),[]);return}const ids=s.chosen;if(!ids.size)return;if([...ids].every(id=>s.drawing.shapes.find(q=>q.id===id)?.locked)){this.on.report('這個物件鎖定了；先解除鎖定');return}s.edit(d=>({...d,shapes:d.shapes.filter(q=>!ids.has(q.id)||q.locked),connectors:d.connectors.filter(w=>![w.from,w.to].some(e=>ids.has(e.shapeId)&&!d.shapes.find(q=>q.id===e.shapeId)?.locked))}),[])}
  nudge(x:number,y:number){const s=this.store;if(!s.chosen.size)return;s.edit(d=>({...d,shapes:d.shapes.map((q:Shape)=>s.chosen.has(q.id)&&!q.locked?{...q,x:q.x+x,y:q.y+y}:q)}))}
 }

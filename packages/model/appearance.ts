@@ -2,7 +2,7 @@
  * The optional scientific-axis fields (frame/tickDirection/minorTicks/titleBold) switch an XY plot to
  * publication axes (nice 1-2-5 ticks, minor ticks, tick marks). Absent fields keep the classic renderer,
  * so appearances saved before these fields existed render exactly as before. */
-import {isFontFamily,familyStack,type FontFamily} from './fonts';
+import {isFontFamily,familyStack,type FontFamily} from '../format/fonts';
 export interface Appearance {
  background:string;textColor:string;gridColor:string;axisColor:string;
  font:ChartFont;fontSize:number;grid:boolean;title:boolean;

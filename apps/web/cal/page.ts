@@ -90,15 +90,18 @@ export class CalPage {
   if(this.family==='deembed'){
    const f=this.split?[['扣掉','直通板',of('thru')[0]],['留下','待測件',of('dut')[0]]] as const:[['扣掉','左側治具',of('left')[0]],['留下','待測件',of('dut')[0]],['扣掉','右側治具',of('right')[0]]] as const;
    const plane=el('div','b-plane',el('span','','扣完後的參考面'));
-   refill(box,el('div','b-embed',el('div','b-embed-files',...f.map(([what,name,s])=>{const n=this.field(s,name,c);n.querySelector('.b-slot-label')!.prepend(el('b',what==='扣掉'?'off':'keep',what),' ');return n})),el('div','b-embed-board',this.picture('dut','待測件電路板'),plane),
+   refill(box,el('div','b-embed',el('div','b-embed-files',...f.map(([what,name,s])=>{const n=this.field(s,name,c);n.querySelector('.b-slot-label')!.prepend(el('b',what==='扣掉'?'off':'keep',what),' ');return n})),el('div','b-embed-board',this.picture(wide?'dut4':'dut','待測件電路板'),plane),
     el('p','b-note',this.split?(wide?'直通板的埠 1、2 朝左，埠 3、4 朝右；1 接 3、2 接 4。':'直通板是左右治具直接相接，軟體會把它分成左右兩半。'):wide?'治具檔：埠 1、2 朝外側的左邊，埠 3、4 朝右。':'治具檔的埠 1 都朝左。',' ',...([act(this.split?'改用左右治具各一個檔':'只有直通板也可以',()=>{this.split=!this.split;this.render()},'b-link b-blue')]))));
    return;
   }
   const rows:HTMLElement[]=[],add=(pic:string,name:string,left:HTMLElement|null,right:HTMLElement[],cls='')=>rows.push(el('div','b-board-row '+cls,el('div','b-board-left',left),this.picture(pic,name+'電路板'),el('div','b-board-right',...right)));
-  const add4=(pic:string,name:string,fields:HTMLElement[],length:HTMLElement|null=null)=>rows.push(el('div','b-board-row',this.picture(pic,name+'電路板'),el('div','b-board-fields',length,...fields)));
+  // Four ports: 1 and 2 on the left of the board, 3 and 4 on the right, as they are printed on it.
+  const add4=(pic:string,name:string,list:Slot[])=>rows.push(el('div','b-board-row',el('div','b-board-left',...list.slice(0,2).map(q=>this.field(q,short(q),c))),this.picture(pic+'4',name+'，四埠電路板'),el('div','b-board-right',...list.slice(2).map(q=>this.field(q,short(q),c)))));
+  // A thru or line joins two ports at a time, so there is one board for every pair.
+  const pairs=(pic:string,name:string,list:Slot[],length:HTMLElement|null)=>rows.push(el('div','b-board-row pairs',length&&el('div','b-board-length',el('b','',name),length),el('div','b-pairs',...list.map(q=>el('div','b-pair',this.picture(pic,`${name}，埠 ${q.ports[0]+1} 接埠 ${q.ports[1]+1}`),this.field(q,short(q),c))))));
   const short=(s:Slot)=>s.ports.length===1?'埠 '+(s.ports[0]+1):s.ports.length===2?'埠 1 接埠 '+(s.ports[1]+1):this.label(s);
-  const standard=(kind:'short'|'open'|'load'|'reflect',pic:string)=>{const s=of(kind),name=kind==='reflect'?'反射（短路或開路）':NAMES[kind];if(wide)add4(pic,name,s.map(q=>this.field(q,short(q),c)));else if(s.length===1)add(pic,name,null,[this.field(s[0],name,c)]);else add(pic,name,this.field(s[0],'埠 1',c),[this.field(s[1],'埠 2',c)])};
-  const pair=(list:Slot[],pic:string,name:string,length:boolean)=>{const len=length?this.lengthField(list[0].key,name):null;if(wide)add4(pic,name,list.map(q=>this.field(q,short(q),c)),len);else add(pic,name,len,[this.field(list[0],name,c)])};
+  const standard=(kind:'short'|'open'|'load'|'reflect',pic:string)=>{const s=of(kind),name=kind==='reflect'?'反射（短路或開路）':NAMES[kind];if(wide)add4(pic,name,s);else if(s.length===1)add(pic,name,null,[this.field(s[0],name,c)]);else add(pic,name,this.field(s[0],'埠 1',c),[this.field(s[1],'埠 2',c)])};
+  const pair=(list:Slot[],pic:string,name:string,length:boolean)=>{const len=length?this.lengthField(list[0].key,name):null;if(wide)pairs(pic,name,list,len);else add(pic,name,len,[this.field(list[0],name,c)])};
   if(this.family==='solt'||this.family==='sol')for(const k of ['short','open','load'] as const)standard(k,k);
   if(this.family==='solt')pair(of('thru'),'thru','直通',false);
   if(this.family==='trl'||this.family==='mtrl'){
@@ -106,7 +109,7 @@ export class CalPage {
    for(let k=0;k<this.lineTotal;k++)pair(all.slice(k*n,k*n+n),'line'+Math.min(3,k+1),this.lineTotal>1?'傳輸線 '+(k+1):'傳輸線',true);
    standard('reflect',this.reflect==='open'?'open':'short');
   }
-  const dut=of('dut')[0];if(wide)add4('dut','待測件',[this.field(dut,'待測件',c)]);else add('dut','待測件',null,[this.field(dut,'待測件',c)],'dut');
+  const dut=of('dut')[0];add(wide?'dut4':'dut','待測件',null,[this.field(dut,'待測件',c)],'dut');
   const more=this.family==='mtrl'?el('div','b-line-count',act('加一條線',()=>{this.lines=Math.min(8,this.lineTotal+1);this.render()},'b-link b-blue'),this.lineTotal>2?act('少一條線',()=>{this.lines=this.lineTotal-1;this.render()},'b-link'):''):null;
   box.style.setProperty('--rows',String(rows.length));refill(box,...rows,...(more?[more]:[]));
  }

@@ -11,12 +11,12 @@ test('a Visio page becomes shapes, text and wires that can be edited', async () 
   const { pages: [{ name, drawing: d }], notes } = await read(vsdx()); a.equal(name, '接收機'); a.deepEqual(notes, ['隱藏圖層裡的圖形沒有帶入']);
   a.deepEqual(parseDrawing(JSON.stringify(d)), d, 'it can be saved and opened again');
   const lna = d.shapes.find(s => s.label === 'LNA & 濾波'), mixer = d.shapes.find(s => s.label === 'Mixer');
-  // One inch is 96 units; the page is 10 inches high and starts 40 units in.
-  a.deepEqual([lna.x, lna.y, lna.width, lna.height, lna.style.fill], [40 + 96, 40 + 1.5 * 96, 192, 96, '#ff8000']); a.equal(mixer.style.fill, '#336699', 'colour of the theme'); a.equal(lna.style.fontSize, 12);
+  // One inch is 96 units; the page is 10 inches high.
+  a.deepEqual([lna.x, lna.y, lna.width, lna.height, lna.style.fill], [96, 1.5 * 96, 192, 96, '#ff8000']); a.equal(mixer.style.fill, '#336699', 'colour of the theme'); a.equal(lna.style.fontSize, 12);
   a.equal(d.connectors.length, 1); const [w] = d.connectors; a.deepEqual([w.from.shapeId, w.to.shapeId, w.label, w.style.endArrow, w.style.stroke], [lna.id, mixer.id, 'IF', true, '#0000ff']);
-  const ends = wirePoints(d, w); near(ends[0].x, 40 + 3 * 96); near(ends.at(-1).x, 40 + 5 * 96); near(ends[0].y, 40 + 2 * 96);
+  const ends = wirePoints(d, w); near(ends[0].x, 3 * 96); near(ends.at(-1).x, 5 * 96); near(ends[0].y, 2 * 96);
   const turned = d.shapes.find(s => s.glyph?.[0].kind === 'cubic'); near(turned.width, 96, .1); near(turned.height, 192, .1);
-  const lo = d.shapes.find(s => s.label === 'LO'), half = d.shapes.find(s => s.style.fill === '#808080'); a.equal(lo.kind, 'ellipse'); a.equal(lo.style.fill, '#00ff00'); near(lo.x, 40 + 5 * 96); near(lo.y, 40 + 5 * 96); a.ok(lo.groupId && lo.groupId === half.groupId);
+  const lo = d.shapes.find(s => s.label === 'LO'), half = d.shapes.find(s => s.style.fill === '#808080'); a.equal(lo.kind, 'ellipse'); a.equal(lo.style.fill, '#00ff00'); near(lo.x, 5 * 96); near(lo.y, 5 * 96); a.ok(lo.groupId && lo.groupId === half.groupId);
 });
 test('arcs, ellipses and splines run through the points they must', () => {
   let [p] = draw([['MoveTo', { X: 0, Y: 0 }], ['ArcTo', { X: 2, Y: 0, A: 1 }]]); let from = p.from; for (const q of p.pieces) { for (const t of [.25, .5, .75]) near(Math.hypot(on(q, from, t).x - 1, on(q, from, t).y), 1, .001); from = q.to; } near(p.pieces[0].to.y, -1, 1e-9);

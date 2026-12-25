@@ -17,8 +17,8 @@ import public_data
 
 class RunnerTests(unittest.TestCase):
     def test_inventory(self):
-        self.assertEqual([len(runner.plan(g)) for g in ('pages', 'files')], [9, 4])
-        self.assertEqual(len(set(runner.plan('all'))), 13)
+        self.assertEqual([len(runner.plan(g)) for g in ('pages', 'files')], [10, 4])
+        self.assertEqual(len(set(runner.plan("all"))), 14)
         # Every suite in the folder is registered, and every registered suite exists.
         helpers = {'product.cjs'}
         self.assertEqual({p.name for p in runner.HERE.glob('*.cjs')} - helpers, {name for name, _ in runner.plan('all')})

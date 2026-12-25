@@ -241,8 +241,7 @@
         "packages/chart/smith.ts",
         "packages/chart/viewport.ts",
         "packages/chart/xy.ts",
-        "packages/chart/extras.ts",
-        "packages/chart/rich-text.ts"
+        "packages/chart/extras.ts"
       ],
       "basis": [
         "piecewise linear interpolation, exact extrema downsampling, Smith reflection bilinear mapping; Kurokawa DOI 10.1109/TMTT.1965.1125964"

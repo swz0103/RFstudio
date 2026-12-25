@@ -11,12 +11,13 @@ import {problem,type DiagramStore} from './store';
 const OWN='rfstudio.visio.assembly-library.v1',OPEN='rf-diagram-groups';
 /** Parts by subject, like the stencils of a drawing program: drag one out, or press it to continue the chain. */
 export class PartLibrary{
- readonly root=el('div','bd-library');private readonly list=el('div','bd-groups');private query='';private open:Set<string>;private own:Assembly[]=[];
+ readonly root=el('div','bd-library');private readonly list=el('div','bd-groups');private readonly names=act('',()=>{},'b-flag','放元件時附上名稱');private query='';private open:Set<string>;private own:Assembly[]=[];
  constructor(private readonly store:DiagramStore,private readonly canvas:DiagramCanvas,close:()=>void,private readonly report:(t:string)=>void){
   let open:string[]=['放大','變頻','濾波'];try{const v=JSON.parse(localStorage.getItem(OPEN)??'null') as unknown;if(Array.isArray(v))open=v.map(String)}catch{/* preference only */}this.open=new Set(open);
   try{const raw=localStorage.getItem(OWN);if(raw)this.own=parseAssemblyLibrary(raw).assemblies}catch{/* A damaged list must not stop the page. */}
+  this.names.textContent='名稱';this.names.title='放元件時把名稱寫在下面';const names=()=>this.names.setAttribute('aria-pressed',String(canvas.names));names();this.names.onclick=()=>{canvas.setNames(!canvas.names);names()};
   const find=entry('搜尋元件','',()=>{});find.classList.add('b-find');find.placeholder='搜尋元件，例如 LNA';find.type='search';find.oninput=()=>{this.query=find.value.trim();this.render()};
-  this.root.append(el('div','b-panel-head',el('h2','','元件庫'),iconAct('close','收合元件庫',close)),find,this.list);this.render();
+  this.root.append(el('div','b-panel-head',el('h2','','元件庫'),iconAct('close','收合元件庫',close)),el('div','bd-seek',find,this.names),this.list);this.render();
  }
  private part(kind:SymbolKind){
   const b=partButton(kind,()=>this.canvas.add(kind));

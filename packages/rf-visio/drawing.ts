@@ -1,21 +1,23 @@
-import {familyStack,isFontFamily,type FontFamily} from "../model/fonts";
+import {familyStack,isFontFamily,type FontFamily} from "../format/fonts";
 /** RF engineering drawing model. No dependency on calibration or DOM. */
 import {symbols,spec,type Port,type SymbolKind} from "./symbols";
+import {type ArrowHead,type LineType,isLineType,validateHead} from "./line-ends";
+import {type PageSetup,validatePageSetup} from "./page-setup";
 export {symbols,type Port,type SymbolKind} from "./symbols";
 /** The three generic families of earlier drawings, or a named family shared with charts. */
 export type DrawingFont="sans-serif"|"serif"|"monospace"|FontFamily;
 export const isDrawingFont=(v:unknown):v is DrawingFont=>v==='sans-serif'||v==='serif'||v==='monospace'||isFontFamily(v);
 export const drawingFontStack=(v:DrawingFont):string=>isFontFamily(v)?familyStack(v):v;
-export type ShapeStyle={stroke:string;strokeWidth:number;lineType:"solid"|"dash"|"dot";fill:string;opacity:number;fontSize:number;textColor:string;fontFamily?:DrawingFont;textAlign?:"left"|"center"|"right"};
+export type ShapeStyle={stroke:string;strokeWidth:number;lineType:LineType;fill:string;opacity:number;fontSize:number;textColor:string;fontFamily?:DrawingFont;textAlign?:"left"|"center"|"right";bold?:true;italic?:true;/** Ends of an open line. */startHead?:ArrowHead;endHead?:ArrowHead};
 export const defaultStyle:Readonly<ShapeStyle>=Object.freeze({stroke:"#243247",strokeWidth:2,lineType:"solid",fill:"none",opacity:1,fontSize:12,textColor:"#243247",fontFamily:"sans-serif",textAlign:"center"});
 export function validateStyle(value:unknown):ShapeStyle{
  if(!value||typeof value!=="object")throw Error("Invalid style");
  const s=value as ShapeStyle;
  const color=(x:unknown)=>typeof x==="string"&&/^#[0-9a-f]{6}$/i.test(x);
- if(!color(s.stroke)||!color(s.textColor)||!(s.fill==="none"||color(s.fill))||!["solid","dash","dot"].includes(s.lineType)||!Number.isFinite(s.strokeWidth)||s.strokeWidth<.25||s.strokeWidth>20||!Number.isFinite(s.opacity)||s.opacity<0||s.opacity>1||!Number.isFinite(s.fontSize)||s.fontSize<6||s.fontSize>96)throw Error("Invalid style");
+ if(!color(s.stroke)||!color(s.textColor)||!(s.fill==="none"||color(s.fill))||!isLineType(s.lineType)||!Number.isFinite(s.strokeWidth)||s.strokeWidth<.25||s.strokeWidth>20||!Number.isFinite(s.opacity)||s.opacity<0||s.opacity>1||!Number.isFinite(s.fontSize)||s.fontSize<6||s.fontSize>96)throw Error("Invalid style");
  if(s.fontFamily!==undefined&&!isDrawingFont(s.fontFamily))throw Error('Invalid font family');
  if(s.textAlign!==undefined&&!['left','center','right'].includes(s.textAlign))throw Error('Invalid text alignment');
- return {stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,fill:s.fill,opacity:s.opacity,fontSize:s.fontSize,textColor:s.textColor,...(s.fontFamily===undefined?{}:{fontFamily:s.fontFamily}),...(s.textAlign===undefined?{}:{textAlign:s.textAlign})};
+ return {stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,fill:s.fill,opacity:s.opacity,fontSize:s.fontSize,textColor:s.textColor,...(s.fontFamily===undefined?{}:{fontFamily:s.fontFamily}),...(s.textAlign===undefined?{}:{textAlign:s.textAlign}),...(s.bold?{bold:true as const}:{}),...(s.italic?{italic:true as const}:{}),...(s.startHead?{startHead:validateHead(s.startHead)}:{}),...(s.endHead?{endHead:validateHead(s.endHead)}:{})};
 }
 export type GlyphStyle=Pick<ShapeStyle,"stroke"|"strokeWidth"|"lineType"|"fill"|"opacity">;
 export function validateGlyphStyle(value:unknown):GlyphStyle{
@@ -27,12 +29,26 @@ export function validateGlyphStyle(value:unknown):GlyphStyle{
 export type GlyphPrimitive=({kind:"line";x1:number;y1:number;x2:number;y2:number}|{kind:"cubic";x1:number;y1:number;cx1:number;cy1:number;cx2:number;cy2:number;x2:number;y2:number}|{kind:"rect"|"ellipse";x:number;y:number;width:number;height:number})&{style?:GlyphStyle};
 type VectorPoint={x:number;y:number};
 export type Shape = {id:string; kind:SymbolKind; x:number; y:number; width:number; height:number; label:string;style?:ShapeStyle;rotation?:number;flipX?:boolean;flipY?:boolean;groupId?:string;hidden?:boolean;locked?:boolean;layer?:string;ports?:Port[];glyph?:GlyphPrimitive[];rings?:VectorPoint[][];
+ /** Only ports, name and numbers of the part: its lines are separate objects of the same group. */
+ bare?:true;
+ /** Where the name stands; without it the program finds a place. */
+ caption?:CaptionPlace;
  /** What the part does to a signal; read by the chain budget and shown under its name. */
  params?:PartParams;
  /** Chart that shows the measurement of this part. */
  plotId?:string;
  /** Picture of an `image` shape, embedded as PNG, JPEG or WebP. */
  image?:string};
+export const CAPTION_SIDES=["below","above","left","right","inside"] as const;
+export interface CaptionPlace{readonly side?:typeof CAPTION_SIDES[number];readonly dx?:number;readonly dy?:number}
+export function validateCaption(value:unknown):CaptionPlace|undefined{
+ const v=value as CaptionPlace,near=(n:unknown)=>n===undefined||typeof n==="number"&&Number.isFinite(n)&&Math.abs(n)<=1e5;
+ if(!v||typeof v!=="object"||v.side!==undefined&&!CAPTION_SIDES.includes(v.side)||!near(v.dx)||!near(v.dy))throw Error("名稱的位置不正確");
+ return v.side||v.dx||v.dy?{...(v.side?{side:v.side}:{}),...(v.dx?{dx:v.dx}:{}),...(v.dy?{dy:v.dy}:{})}:undefined;
+}
+export function placeCaption(d:Drawing,ids:readonly string[],to:CaptionPlace|undefined):Drawing{
+ const set=new Set(ids),at=to&&validateCaption(to);return {...d,shapes:d.shapes.map(s=>{if(!set.has(s.id))return s;const n={...s};if(at)n.caption=at;else delete n.caption;return n;})};
+}
 export type PartParams={gainDb?:number;nfDb?:number;oip3Dbm?:number;freqGHz?:number;powerDbm?:number;value?:string;/** Keep the numbers but do not print them on the drawing. */hidden?:true};
 const PARAM_LIMITS:Record<Exclude<keyof PartParams,"value"|"hidden">,readonly [number,number]>={gainDb:[-200,200],nfDb:[0,200],oip3Dbm:[-200,200],freqGHz:[0,1e6],powerDbm:[-250,150]};
 export function validateParams(value:unknown):PartParams|undefined{
@@ -64,12 +80,12 @@ export function linkPlot(d:Drawing,ids:readonly string[],plotId:string|undefined
  return {...d,shapes:d.shapes.map(s=>{if(!set.has(s.id))return s;const n={...s};if(to===undefined)delete n.plotId;else n.plotId=to;return n;})};
 }
 export type Endpoint = {shapeId:string; portId:string};
-export type WireStyle={stroke:string;strokeWidth:number;lineType:"solid"|"dash"|"dot";opacity:number;startArrow:boolean;endArrow:boolean;cornerRadius?:number};
+export type WireStyle={stroke:string;strokeWidth:number;lineType:LineType;opacity:number;startArrow:boolean;endArrow:boolean;cornerRadius?:number;/** Other than the plain triangle. */startHead?:ArrowHead;endHead?:ArrowHead};
 export const defaultWireStyle:Readonly<WireStyle>=Object.freeze({stroke:"#243247",strokeWidth:2,lineType:"solid",opacity:1,startArrow:false,endArrow:false});
 export function validateWireStyle(s:WireStyle):WireStyle{
- if(!s||typeof s.stroke!=="string"||!/^#[0-9a-f]{6}$/i.test(s.stroke)||!Number.isFinite(s.strokeWidth)||s.strokeWidth<.25||s.strokeWidth>20||!["solid","dash","dot"].includes(s.lineType)||!Number.isFinite(s.opacity)||s.opacity<0||s.opacity>1||typeof s.startArrow!=="boolean"||typeof s.endArrow!=="boolean")throw Error("Invalid wire style");
+ if(!s||typeof s.stroke!=="string"||!/^#[0-9a-f]{6}$/i.test(s.stroke)||!Number.isFinite(s.strokeWidth)||s.strokeWidth<.25||s.strokeWidth>20||!isLineType(s.lineType)||!Number.isFinite(s.opacity)||s.opacity<0||s.opacity>1||typeof s.startArrow!=="boolean"||typeof s.endArrow!=="boolean")throw Error("Invalid wire style");
  if(s.cornerRadius!==undefined&&(!Number.isFinite(s.cornerRadius)||s.cornerRadius<0||s.cornerRadius>1000))throw Error('Invalid wire corner radius');
- return {stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,opacity:s.opacity,startArrow:s.startArrow,endArrow:s.endArrow,...(s.cornerRadius?{cornerRadius:s.cornerRadius}:{})};
+ return {stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,opacity:s.opacity,startArrow:s.startArrow,endArrow:s.endArrow,...(s.cornerRadius?{cornerRadius:s.cornerRadius}:{}),...(s.startHead?{startHead:validateHead(s.startHead)}:{}),...(s.endHead?{endHead:validateHead(s.endHead)}:{})};
 }
 export type Connector = {id:string; from:Endpoint; to:Endpoint;style?:WireStyle; autoRouteClearance?:number; autoRouteAvoidWires?:true; bends?:{x:number;y:number}[];/** Text written along the line, such as a frequency or a power. */label?:string};
 export function validateWireLabel(value:unknown):string{if(typeof value!=="string"||value.length>200||/[\x00-\x1f]/.test(value))throw Error("線上的文字要在 200 字以內");return value;}
@@ -81,10 +97,12 @@ export function styleWire(d:Drawing,id:string,patch:Partial<WireStyle>):Drawing{
  if(!d.connectors.some(c=>c.id===id))throw Error("Unknown wire");
  return {...d,connectors:d.connectors.map(c=>c.id===id?{...c,style:validateWireStyle({...defaultWireStyle,...c.style,...patch})}:c)};
 }
-export type Drawing = {version:1; shapes:Shape[]; connectors:Connector[]; declaredLayers?:string[]};
+export type Drawing = {version:1; shapes:Shape[]; connectors:Connector[]; declaredLayers?:string[]; page?:PageSetup};
+export function setPage(d:Drawing,patch:{readonly [K in keyof PageSetup]?:PageSetup[K]|undefined}):Drawing{const page=validatePageSetup({...d.page,...patch}),n={...d};if(page)n.page=page;else delete n.page;return n;}
 export function emptyDrawing(): Drawing {return {version:1,shapes:[],connectors:[]};}
+export const MAX_GLYPH=1024;
 export function validateGlyph(value:unknown):GlyphPrimitive[]{
- if(!Array.isArray(value)||value.length<1||value.length>128)throw Error("Custom glyph requires 1–128 primitives");
+ if(!Array.isArray(value)||value.length<1||value.length>MAX_GLYPH)throw Error("Custom glyph requires 1–"+MAX_GLYPH+" primitives");
  const coordinate=(n:unknown):n is number=>typeof n==="number"&&Number.isFinite(n)&&n>=0&&n<=100;
  return value.map(p=>{
   if(!p||typeof p!=="object")throw Error("Invalid glyph primitive");
@@ -107,7 +125,7 @@ export function validateCustomPorts(value:unknown):Port[]{
 }
 export function shapePorts(s:Shape):readonly Port[]{return s.ports??symbols[s.kind];}
 export function setCustomPorts(d:Drawing,id:string,ports:unknown):Drawing{
- const s=d.shapes.find(s=>s.id===id);if(!s||s.kind!=="block"||s.locked||s.rings)throw Error("Select an unlocked ordinary RF block");
+ const s=d.shapes.find(s=>s.id===id);if(!s||s.kind!=="block"&&!s.bare||s.locked||s.rings)throw Error("Select an unlocked ordinary RF block");
  const next=validateCustomPorts(ports),ids=new Set(next.map(p=>p.id));
  if(d.connectors.some(c=>[c.from,c.to].some(e=>e.shapeId===id&&!ids.has(e.portId))))throw Error("Cannot remove a connected port");
  return {...d,shapes:d.shapes.map(s=>s.id===id?{...s,ports:next}:s)};
@@ -194,21 +212,23 @@ export function renameLayer(d:Drawing,oldName:string,newName:string):Drawing{
 }
 export function addShape(d:Drawing,s:Shape):Drawing {
  if(s.layer!==undefined)validateLayerName(s.layer);
- if(s.ports!==undefined&&s.kind!=="block")throw Error("Custom ports require RF block");
+ if(s.bare!==undefined&&s.bare!==true)throw Error("Invalid shape");
+ if(s.ports!==undefined&&s.kind!=="block"&&!s.bare)throw Error("Custom ports require RF block");
  const ports=s.ports===undefined?undefined:validateCustomPorts(s.ports);
  if(s.glyph!==undefined&&s.kind!=="block")throw Error("Custom glyph requires RF block");
  const glyph=s.glyph===undefined?undefined:validateGlyph(s.glyph);
  if(s.rings!==undefined&&(s.kind!=='block'||ports?.length!==0||glyph!==undefined))throw Error('Compound polygons cannot have glyphs or ports');
  const rings=s.rings===undefined?undefined:validateRings(s.rings);
+ const place=s.caption===undefined?undefined:validateCaption(s.caption);
  const params=s.params===undefined?undefined:validateParams(s.params),plotId=s.plotId===undefined?undefined:validatePlotId(s.plotId);
  if(s.kind!=='image'&&s.image!==undefined)throw Error('只有圖片物件可以帶圖片');
  if(s.image!==undefined)validateImage(s.image);
  if(s.locked!==undefined&&typeof s.locked!=='boolean')throw Error('Invalid lock');
  if(s.hidden!==undefined&&typeof s.hidden!=='boolean')throw Error('Invalid visibility');
- if(s.groupId!==undefined&&(typeof s.groupId!=='string'||!s.groupId||s.groupId.length>128))throw Error('Invalid group');
+ if(s.groupId!==undefined&&(typeof s.groupId!=='string'||!s.groupId||s.groupId.length>600))throw Error('Invalid group');
  if((s.rotation!==undefined&&!Number.isFinite(s.rotation))||(s.flipX!==undefined&&typeof s.flipX!=='boolean')||(s.flipY!==undefined&&typeof s.flipY!=='boolean'))throw Error('Invalid transform');
  if(!s.id || d.shapes.some(x=>x.id===s.id)||!Object.prototype.hasOwnProperty.call(symbols,s.kind)||![s.x,s.y,s.width,s.height].every(Number.isFinite)||s.width<=0||s.height<=0) throw new Error("Invalid shape");
- return {...d,shapes:[...d.shapes,{...s,...(ports===undefined?{}:{ports}),...(glyph===undefined?{}:{glyph}),...(rings===undefined?{}:{rings}),...(params===undefined?{}:{params}),...(plotId===undefined?{}:{plotId}),...(s.style===undefined?{}:{style:validateStyle(s.style)})}]};
+ const {caption:_old,...plain}=s;return {...d,shapes:[...d.shapes,{...plain,...(place?{caption:place}:{}),...(ports===undefined?{}:{ports}),...(glyph===undefined?{}:{glyph}),...(rings===undefined?{}:{rings}),...(params===undefined?{}:{params}),...(plotId===undefined?{}:{plotId}),...(s.style===undefined?{}:{style:validateStyle(s.style)})}]};
 }
 export function connect(d:Drawing,c:Connector):Drawing {
  if(!c.id||d.connectors.some(x=>x.id===c.id)|| (c.from.shapeId===c.to.shapeId&&c.from.portId===c.to.portId)) throw new Error("Invalid connector");
@@ -282,18 +302,30 @@ export function shapeBounds(s:Shape):{x:number;y:number;width:number;height:numb
  return {x:s.x+(s.width-width)/2,y:s.y+(s.height-height)/2,width,height};
 }
 
+/** Groups can hold groups: `a/b` is group b inside group a. What moves together is the outermost one. */
+export const topGroup=(s:Pick<Shape,"groupId">)=>s.groupId?.split("/",1)[0];
 export function expandGroups(d:Drawing,ids:readonly string[]):string[]{
- const set=new Set(ids),groups=new Set(d.shapes.filter(s=>set.has(s.id)&&s.groupId).map(s=>s.groupId));
- return d.shapes.filter(s=>set.has(s.id)||(s.groupId!==undefined&&groups.has(s.groupId))).map(s=>s.id);
+ const set=new Set(ids),groups=new Set(d.shapes.filter(s=>set.has(s.id)&&s.groupId).map(topGroup));
+ return d.shapes.filter(s=>set.has(s.id)||(s.groupId!==undefined&&groups.has(topGroup(s)))).map(s=>s.id);
 }
 export function groupShapes(d:Drawing,ids:readonly string[],groupId:string):Drawing{
  const set=new Set(expandGroups(d,ids));
- if(set.size<2||!groupId||groupId.length>128||d.shapes.some(s=>s.groupId===groupId))throw Error("Invalid group");
- return {...d,shapes:d.shapes.map(s=>set.has(s.id)?{...s,groupId}:s)};
+ if(set.size<2||!groupId||groupId.length>128||groupId.includes("/")||d.shapes.some(s=>s.groupId?.split("/").includes(groupId)))throw Error("Invalid group");
+ return {...d,shapes:d.shapes.map(s=>set.has(s.id)?{...s,groupId:s.groupId?groupId+"/"+s.groupId:groupId}:s)};
 }
+/** Opens the outermost group; groups inside it stay together. */
 export function ungroupShapes(d:Drawing,ids:readonly string[]):Drawing{
  const set=new Set(expandGroups(d,ids));
- return {...d,shapes:d.shapes.map(s=>{if(!set.has(s.id)||s.groupId===undefined)return s;const n={...s};delete n.groupId;return n;})};
+ return {...d,shapes:d.shapes.map(s=>{if(!set.has(s.id)||s.groupId===undefined)return s;const n={...s},rest=s.groupId.split("/").slice(1).join("/");if(rest)n.groupId=rest;else delete n.groupId;return n;})};
+}
+/** The page as it looks from inside a group: what the group holds stands on its own. `closeGroup` puts it back, with anything new. */
+export const inGroup=(s:Pick<Shape,"groupId">,path:string)=>s.groupId===path||!!s.groupId?.startsWith(path+"/");
+export function openGroup(d:Drawing,path:string):Drawing{
+ return {...d,shapes:d.shapes.map(s=>{if(!inGroup(s,path))return s;const n={...s},rest=s.groupId!.slice(path.length+1);if(rest)n.groupId=rest;else delete n.groupId;return n;})};
+}
+export function closeGroup(before:Drawing,opened:Drawing,path:string):Drawing{
+ const old=new Map(before.shapes.map(s=>[s.id,s])),out=(s:Shape)=>{const o=old.get(s.id);return !!o&&!inGroup(o,path)};
+ return {...opened,shapes:opened.shapes.map(s=>out(s)?s:{...s,groupId:s.groupId?path+"/"+s.groupId:path})};
 }
 /** Rotate a rigid assembly about its current center or an explicit document
  * pivot. Internal manually routed bends follow; external bends stay fixed. */
@@ -363,10 +395,10 @@ export function copySelection(d:Drawing,ids:readonly string[]):Drawing{
 }
 export function pasteSelection(d:Drawing,clip:Drawing,newId:()=>string,dx=20,dy=20):{drawing:Drawing;ids:string[]}{
  if(![dx,dy].every(Number.isFinite)||d.shapes.length+clip.shapes.length>2000||d.connectors.length+clip.connectors.length>4000)throw Error("Paste exceeds document limits");
- const used=new Set([...d.shapes.map(s=>s.id),...d.connectors.map(c=>c.id),...d.shapes.flatMap(s=>s.groupId?[s.groupId]:[])]);
+ const used=new Set([...d.shapes.map(s=>s.id),...d.connectors.map(c=>c.id),...d.shapes.flatMap(s=>s.groupId?.split("/")??[])]);
  const fresh=()=>{const id=newId();if(!id||used.has(id))throw Error("Duplicate generated ID");used.add(id);return id;};
  const ids=new Map<string,string>(),groups=new Map<string,string>();let next=d;
- for(const s of clip.shapes){const id=fresh();ids.set(s.id,id);let groupId:string|undefined;if(s.groupId){if(!groups.has(s.groupId))groups.set(s.groupId,fresh());groupId=groups.get(s.groupId);}
+ for(const s of clip.shapes){const id=fresh();ids.set(s.id,id);let groupId:string|undefined;if(s.groupId)groupId=s.groupId.split("/").map(g=>{if(!groups.has(g))groups.set(g,fresh());return groups.get(g)!;}).join("/");
  next=addShape(next,{...s,id,x:s.x+dx,y:s.y+dy,...(groupId?{groupId}:{})});}
  for(const c of clip.connectors){const from=ids.get(c.from.shapeId),to=ids.get(c.to.shapeId);if(!from||!to)throw Error("Invalid clipboard endpoint");next=connect(next,{...c,...(c.bends===undefined?{}:{bends:c.bends.map(p=>({x:p.x+dx,y:p.y+dy}))}),id:fresh(),from:{...c.from,shapeId:from},to:{...c.to,shapeId:to}});}
  return {drawing:next,ids:[...ids.values()]};

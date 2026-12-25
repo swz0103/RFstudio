@@ -1,0 +1,54 @@
+// Changing parts and shapes in the block diagram: names, groups, cutting, arrows, paper. Run after `npm run build`.
+const assert = require('node:assert/strict'), path = require('node:path'), { pathToFileURL } = require('node:url');
+const { engine, boxOf } = require('../support/browser.cjs'), { vsdx } = require('../fixtures/visio/sample.cjs');
+const url = pathToFileURL(process.env.RF_BENCH_HTML || path.resolve(__dirname, '../../release/RF_Studio.html')).href, pass = n => console.log('PASS', n);
+
+(async () => {
+  const b = await engine.launch(), p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); p.setDefaultTimeout(8000);
+  const errors = []; p.on('pageerror', e => errors.push(String(e)));
+  const shot = async n => { if (process.env.RF_SHOTS) await p.screenshot({ path: path.join(process.env.RF_SHOTS, n + '.png') }); };
+  const settle = () => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const button = (name, scope = p) => scope.getByRole('button', { name, exact: true }), item = async name => { await p.getByRole('menuitem', { name, exact: true }).click(); await settle(); };
+  const field = name => p.locator('.b-diagram .b-props').getByLabel(name, { exact: true }), set = async (name, v) => { await field(name).fill(v); await field(name).press('Enter'); await settle(); };
+  const count = () => p.locator('.bd-art [data-shape]').count(), words = () => p.locator('.bd-art').evaluate(n => [...n.querySelectorAll('text')].map(t => t.textContent)), inside = () => p.locator('.bd-crumb').isVisible();
+  const box = await (async () => { await p.goto(url); await p.locator('.b-nav').getByText('方塊圖', { exact: true }).click(); await settle(); await button('樣式', p.locator('.b-diagram .b-bar')).click(); await settle(); return boxOf(p.locator('.bd-stage')); })();
+  const X = box.x + 180, Y = box.y + 160, click = async (x, y, o) => { await p.mouse.click(x, y, o); await settle(); }, drag = async (x, y, u, v) => { await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move((x + u) / 2, (y + v) / 2, { steps: 3 }); await p.mouse.move(u, v, { steps: 3 }); await p.mouse.up(); await settle(); };
+  const draw = async (what, ...at) => { await button('畫圖形').click(); await item(what); await drag(...at); }, all = async () => { await p.keyboard.press('Control+a'); await settle(); }, clear = async () => { await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await all(); await p.keyboard.press('Delete'); await settle(); assert.equal(await count(), 0); };
+  const fresh = async name => { await p.locator('.bd-library').getByLabel('搜尋元件').fill(name); await p.locator(`.bd-library [data-kind="${name}"]`).click(); await settle(); const r = await boxOf(p.locator('.bd-art [data-shape]').last()); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height }; };
+
+  await button('縮放到 100%').click(); await settle(); await draw('圓、橢圓', X, Y, X + 160, Y + 160); await draw('直線', X - 40, Y + 80, X + 200, Y + 80); assert.equal(await count(), 2); await all();
+  await button('分割').click(); await settle(); assert.equal(await count(), 2, 'a circle cut by a line is two half circles');
+  const half = await p.locator('.bd-art [data-shape]').evaluateAll(n => n.map(e => { const r = e.getBBox(); return r.width / r.height; })); for (const r of half) assert.ok(Math.abs(r - 2) < .01, 'twice as wide as high: ' + r);
+  await shot('s_half'); await p.keyboard.press('Control+z'); await settle(); assert.equal(await count(), 2); await clear();
+  await draw('矩形', X, Y, X + 120, Y + 90); await draw('圓、橢圓', X + 60, Y + 20, X + 200, Y + 120); await all(); await button('聯集').click(); await settle(); assert.equal(await count(), 1); await p.keyboard.press('Control+z'); await settle();
+  await all(); await button('相減').click(); await settle(); assert.equal(await count(), 1); await clear();
+  pass('shapes are drawn by dragging, cut into half circles, merged and subtracted; undo brings them back');
+
+  await draw('箭頭', X, Y, X + 200, Y); assert.equal(await field('終點箭頭').inputValue(), 'triangle'); const head = () => boxOf(p.locator('.bd-art [data-shape] g[transform*="rotate"] > *').last());
+  const small = await head(); await field('終點大小').selectOption('2.2'); await settle(); const big = await head(); assert.ok(big.width > small.width * 1.8, 'the arrow grows');
+  await field('起點箭頭').selectOption('circle'); await field('線型').selectOption('dashdot'); await settle(); await shot('s_arrow'); await clear();
+  pass('kind and size of arrows, more line types');
+
+  await button('放元件時附上名稱').click(); let q = await fresh('lna'); assert.ok((await words()).includes('低雜訊放大器'));
+  const name = async () => { const r = await boxOf(p.locator('.bd-art text').filter({ hasText: '低雜訊放大器' })); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
+  let n = await name(); await drag(n.x, n.y, n.x + 60, n.y - 90); const m = await name(); assert.ok(Math.abs(m.x - n.x - 60) < 4 && Math.abs(m.y - n.y + 90) < 4, 'a name goes where it is dragged'); assert.equal(await field('名稱位置').inputValue(), 'moved');
+  await click(m.x, m.y); await p.keyboard.press('Delete'); await settle(); assert.ok(!(await words()).includes('低雜訊放大器')); assert.equal(await count(), 1, 'only the name is gone');
+  await p.keyboard.press('Control+z'); await settle(); assert.ok((await words()).includes('低雜訊放大器')); await button('放元件時附上名稱').click(); await clear();
+  pass('a name is moved and deleted on its own');
+
+  await fresh('attenuator'); await button('編輯元件').click(); await settle(); assert.ok(await inside()); const parts = await count(); assert.ok(parts >= 3, 'ports and lines on their own');
+  const line = await boxOf(p.locator('.bd-art [data-shape]').last()); await click(line.x + 1.5, line.y + line.height / 2); await p.keyboard.press('Delete'); await settle(); assert.equal(await count(), parts - 1); await shot('s_edit');
+  await button('完成').click(); await settle(); assert.ok(!await inside()); assert.equal(await field('損耗').count(), 1, 'it is still an attenuator with its numbers');
+  await button('編輯接點').click(); await settle(); assert.equal(await p.locator('[data-pin]').count(), 2); const [l, r] = [await boxOf(p.locator('[data-pin=in]')), await boxOf(p.locator('[data-pin=out]'))]; await click((l.x + r.x + l.width) / 2 + 8, l.y + l.height / 2 - (r.x - l.x) / 2); assert.equal(await p.locator('[data-pin]').count(), 3, 'a press on the edge adds a port');
+  const pin = await boxOf(p.locator('[data-pin]').last()); await click(pin.x + pin.width / 2, pin.y + pin.height / 2, { button: 'right' }); await item('刪除接點'); assert.equal(await p.locator('[data-pin]').count(), 2); await clear();
+  pass('a part is taken apart, changed, and stays a part with ports');
+
+  await field('紙張').selectOption('a3'); await settle(); assert.equal(await field('紙張寬').inputValue(), '420'); await set('格線間距', '10'); await set('格線起點 X', '3'); assert.equal(Number(await p.locator('#bdMinor').getAttribute('width')).toFixed(1), (96 / 2.54).toFixed(1));
+  await field('頁面底色').evaluate(e => { e.value = '#fff8e0'; e.dispatchEvent(new Event('change')); }); await settle(); assert.equal(await p.locator('.bd-paper').getAttribute('fill'), '#fff8e0'); await field('格線').selectOption('dots'); await settle(); await shot('s_page');
+  const f = p.waitForEvent('filechooser'); await button('匯入 Visio 檔').click(); await (await f).setFiles({ name: 'a.vsdx', mimeType: 'application/octet-stream', buffer: Buffer.from(vsdx()) }); await p.locator('.b-diagram .b-tabs').getByText('接收機').waitFor(); await settle();
+  assert.deepEqual([await field('紙張寬').inputValue(), await field('紙張高').inputValue()], ['203.2', '254'], 'the page keeps the size it had in Visio');
+  const lo = await boxOf(p.locator('.bd-art [data-shape]').filter({ hasText: 'LO' })), c = [lo.x + lo.width / 2, lo.y + lo.height / 2], before = await count(); await click(...c); await click(...c); assert.ok(await inside(), 'a second press goes into the group'); await p.keyboard.press('Delete'); await settle(); assert.equal(await count(), before - 1);
+  await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await settle(); assert.ok(!await inside());
+  pass('paper, colour and grid; a Visio page keeps its own; single things in a group can be removed');
+  assert.deepEqual(errors, []); await b.close(); console.log('PASS bench diagram shapes');
+})().catch(e => { console.error(e); process.exit(1); });

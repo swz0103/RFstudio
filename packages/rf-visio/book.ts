@@ -27,7 +27,7 @@ export function parseDrawingBook(json:string):DrawingBook{
  return {version:v.version,activePageId:v.activePageId,pages};
 }
 const FIRST_PARTS=new Set(["amplifier","attenuator","filter","coupler","splitter","mixer","switch","vna","source","load","block","rectangle","ellipse","annotation"]);
-const usesNewParts=(d:Drawing)=>d.shapes.some(s=>!FIRST_PARTS.has(s.kind)||s.params!==undefined||s.plotId!==undefined||s.image!==undefined)||d.connectors.some(w=>w.label!==undefined);
+const usesNewParts=(d:Drawing)=>d.shapes.some(s=>!FIRST_PARTS.has(s.kind)||s.params!==undefined||s.plotId!==undefined||s.image!==undefined||s.caption!==undefined||s.bare||s.style?.startHead||s.style?.endHead||s.style?.bold||s.style?.italic||/\//.test(s.groupId??''))||d.page!==undefined||d.connectors.some(w=>w.label!==undefined||w.style?.startHead||w.style?.endHead);
 /** The lowest version that says everything in these pages. */
 export const bookOf=(pages:readonly DrawingPage[],activePageId:string):DrawingBook=>({version:pages.some(p=>usesNewParts(p.drawing))?3:2,activePageId,pages:pages.map(({id,name,drawing})=>({id,name,drawing}))});
 
@@ -42,7 +42,7 @@ export function copyNetworkToPage(source:Drawing,destination:Drawing,ids:readonl
  const expanded=expandGroups(source,ids),set=new Set(expanded);
  if(source.shapes.some(s=>set.has(s.id)&&s.hidden))throw Error('Show all selected group members before copying');
  const clip=copySelection(source,expanded),from=selectionAnchor(source,expanded,anchor);
- const originIds=new Set([...source.shapes.map(s=>s.id),...source.connectors.map(w=>w.id),...source.shapes.flatMap(s=>s.groupId?[s.groupId]:[])]);
+ const originIds=new Set([...source.shapes.map(s=>s.id),...source.connectors.map(w=>w.id),...source.shapes.flatMap(s=>s.groupId?.split("/")??[])]);
  const fresh=()=>{const id=newId();if(originIds.has(id))throw Error('Generated ID collides with source network');return id;};
  const q=pasteSelection(destination,clip,fresh,target.x-from.x,target.y-from.y);
  // Existing manual wires remain unchanged. Dynamic intents reroute in

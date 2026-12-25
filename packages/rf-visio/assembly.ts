@@ -12,7 +12,7 @@ export function parseAssembly(json:string):Assembly{
  const v=JSON.parse(json);
  if(!v||v.version!==1||!v.drawing||Object.keys(v).sort().join(",")!=="drawing,name,version")throw Error("Invalid assembly");
  const drawing=parseDrawing(JSON.stringify(v.drawing));
- if(!drawing.shapes.length||drawing.shapes.length>200||drawing.connectors.length>400)throw Error("Assembly exceeds 200 shapes or 400 wires");
+ if(!drawing.shapes.length||drawing.shapes.length>1000||drawing.connectors.length>400)throw Error("Assembly exceeds 1000 shapes or 400 wires");
  return {version:1,name:nameOf(v.name),drawing};
 }
 export function serializeAssembly(a:Assembly):string{
