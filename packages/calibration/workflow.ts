@@ -8,7 +8,7 @@ import {connectionRows,equalFixtureRows} from '../analysis/two-port-workspace';
 import {standardResponse,type KitOffset} from './kit-fit';
 import {estimatePermittivity,velocityOf} from './line-delay';
 import {correctMultiport,starTerms,termsOfCorrection,unterminateMultiport} from './multiport';
-import {splitFixture,splitFixturePair} from './fixture-split';
+import {passiveHalf,splitFixture,splitFixturePair} from './fixture-split';
 import {solveOnePort} from './one-port';
 import {solRows} from './session';
 import {switchSpread,switchVerdict,type SwitchFinding} from './switch-check';
@@ -100,7 +100,7 @@ export async function runCalibration(j:Job,pause:()=>Promise<void>=async()=>{}):
  }
  if(j.method==='split'&&j.inTime){
   const thru=get(j.thru),matrices=Array.from(hz,(_,i)=>at(thru,i)),cut=(ports===4?splitFixturePair:splitFixture)(hz,matrices,z);await pause();
-  await each(i=>{const m=at(dut,i),q=ports===4?deembedFourPort(m,cut.left[i],cut.right[i]):deembedScattering(m,cut.left[i],cut.right[i]);return {s:q.value}});
+  await each(i=>{if(!passiveHalf(cut.left[i])||!passiveHalf(cut.right[i]))throw Error('直通板在這個頻率分不開');const m=at(dut,i),q=ports===4?deembedFourPort(m,cut.left[i],cut.right[i]):deembedScattering(m,cut.left[i],cut.right[i]);return {s:q.value}});
   return {...done(),cut:{ohms:cut.ohms,delaySeconds:cut.delaySeconds,waves:cut.delaySeconds*hz[hz.length-1],resampled:cut.resampled}};
  }
  if(j.method==='deembed'||j.method==='split'){

@@ -1,6 +1,6 @@
 // Fixtures split in time, error reach, complex references and measured terminations, against scikit-rf.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const B='../../build/packages/',{splitFixture,splitFixturePair}=require(B+'calibration/fixture-split'),{runCalibration}=require(B+'calibration/workflow'),{errorRange}=require(B+'calibration/error-range');
+const B='../../build/packages/',{splitFixture,splitFixturePair,passiveHalf}=require(B+'calibration/fixture-split'),{runCalibration}=require(B+'calibration/workflow'),{errorRange}=require(B+'calibration/error-range');
 const {renormalizeToComplex,renormalizeRealScattering}=require(B+'rf-core/network-matrix'),{measuredTermination,inputReflection}=require(B+'analysis/termination'),{transducerGain}=require(B+'rf-core/gain'),{dft}=require(B+'rf-core/fourier');
 const fx=JSON.parse(fs.readFileSync(path.join(__dirname,'../fixtures/multiport-skrf/references.json'),'utf8')),c=([re,im])=>({re,im}),m=s=>s.map(r=>r.map(c));let id=0;
 const net=(hz,s,z0=50)=>({ports:s[0].length,waveDef:'power',freqHz:Float64Array.from(hz),data:Float64Array.from(s.flat(3)),mask:new Uint8Array(hz.length*s[0].length**2).fill(1),z0:s[0].map(()=>({re:z0,im:0})),sourceId:'n'+ ++id});
@@ -13,6 +13,10 @@ test('a DFT of any length equals the sum it stands for',()=>{
 test('unlike fixture halves and a coupled pair come out as in scikit-rf',()=>{
  for(const [name,q] of Object.entries(fx.split)){const r=(name==='pair'?splitFixturePair:splitFixture)(q.hz,q.thru.map(m),50);assert.ok(worst(r.left,q.left)<1e-11,name+worst(r.left,q.left));assert.ok(worst(r.right,q.right)<1e-11,name);assert.equal(r.resampled,name==='uneven')}
  assert.throws(()=>splitFixture(fx.split.even.hz.slice(0,9),fx.split.even.thru.slice(0,9).map(m),50),/頻率點太少/);
+});
+test('a half that would amplify is not used',()=>{
+ const half=(a,b)=>m([[[0,0],[b,0]],[[b,0],[a,0]]]);assert.ok(passiveHalf(half(0,1)));assert.ok(passiveHalf(half(.3,.95)));assert.ok(!passiveHalf(half(1.53,.9)));
+ for(const q of Object.values(fx.split)){const r=(q.thru[0].length===4?splitFixturePair:splitFixture)(q.hz,q.thru.map(m),50);assert.ok([...r.left,...r.right].every(passiveHalf))}
 });
 test('the halves leave nothing of the thru board, and the workflow says where it was cut',async()=>{
  for(const name of ['even','pair']){const q=fx.split[name],o=await runCalibration({method:'split',inTime:true,symmetryTolerance:.05,dut:all(net(q.hz,q.thru)),thru:all(net(q.hz,q.thru))});

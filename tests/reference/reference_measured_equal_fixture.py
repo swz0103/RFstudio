@@ -68,6 +68,8 @@ with tempfile.TemporaryDirectory() as tmp:
         for label,name in [('直通板','thru.s2p'),('待測件','assembled.s2p')]:
             page.locator('.b-embed .b-slot').filter(has_text=label).locator('.b-field').click()
             page.locator('.b-pick').filter(has=page.get_by_text(name,exact=True)).first.click()
+        # This comparison is about the split into equal halves; the page starts with sides that may differ.
+        page.get_by_role('button',name='標準件與選項',exact=True).click();page.get_by_label('左右治具',exact=True).select_option('equal')
         page.get_by_role('button',name='扣除',exact=True).click();page.locator('.b-cal-result h1').wait_for(timeout=120000)
         with page.expect_download(timeout=60000) as event:page.get_by_role('button',name='輸出 S2P',exact=True).click()
         exported=Path(tmp)/'extracted.s2p';exported.write_bytes(Path(event.value.path()).read_bytes());extracted=rf.Network(str(exported))

@@ -52,6 +52,9 @@ export function splitFixture(freqHz:ArrayLike<number>,thru:readonly ComplexMatri
  const home=(m:ComplexMatrix)=>renormalizeRealScattering(m,ohms,z0).value,rows=Array.from(freqHz as ArrayLike<number>,(_,k)=>k);
  return {left:rows.map(k=>home([[c(E1,k),c(T1,k)],[c(T1,k),c(G1,k)]])),right:rows.map(k=>home([[c(G2,k),c(T2,k)],[c(T2,k),c(E2,k)]])),ohms,delaySeconds:(cut-n)/(2*n*(f[1]-f[0])),resampled:!even};
 }
+/** A board cannot give out more than it takes in. The halves can come out that way where the time window has no
+ * neighbours, above all at the last frequencies; such a point says nothing about the device. */
+export function passiveHalf(s:ComplexMatrix):boolean{return s.every((_,j)=>s.reduce((sum,row)=>sum+row[j].re**2+row[j].im**2,0)<=1.1)}
 /** Differential fixture with lines 1-3 and 2-4: both modes are split on their own, conversion between them is left out. */
 export function splitFixturePair(freqHz:ArrayLike<number>,thru:readonly ComplexMatrix[],z0:number):SplitFixture&{readonly common:SplitFixture}{
  // With a = (x1 ± x2)/√2 at each end, one mode sees half the sum of four single-ended terms at its own reference.
