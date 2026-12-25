@@ -5,6 +5,8 @@ export type KnownStandard='short'|'open'|'load'|'thru';
 export interface StandardSetup{readonly kind:'ideal'|'model'|'file'|'unknown';/** As typed. */readonly values:Readonly<Record<string,string>>}
 /** `points` counts all frequencies, `solved` those with a result; `values` are real and imaginary parts at a few of them. */
 export interface ResultCheck{readonly points:number;readonly solved:number;readonly values:readonly number[]}
+/** `common` when only the frequencies shared with the standards were used. */
+export interface DeviceResult{readonly common:boolean;readonly check:ResultCheck}
 export interface CalibrationSetup{
  readonly family:CalFamily;readonly ports:2|4;/** 0 follows the files. */readonly lines:number;readonly split:boolean;readonly apart:boolean;
  /** File of each place, for two- and four-port work; '' is deliberately none. */
@@ -13,8 +15,8 @@ export interface CalibrationSetup{
  readonly lengths:Readonly<Record<string,string>>;
  readonly standards:Readonly<Record<KnownStandard,StandardSetup>>;
  readonly plane:'thru-midpoint'|'thru-ends';readonly reflectKind:''|'short'|'open';readonly permittivity:string;readonly lineOhms:string;readonly thruDelay:string;
- /** Present when these settings gave a result; `common` when only the shared frequencies were used. */
- readonly solved?:{readonly common:boolean;readonly check:ResultCheck}|undefined;
+ /** Results these settings gave, by the file of the device. */
+ readonly solved?:Readonly<Record<string,DeviceResult>>|undefined;
 }
 const STANDARDS=['short','open','load','thru'] as const,ideal:StandardSetup={kind:'ideal',values:{}};
 export const emptyCalibration:CalibrationSetup={family:'solt',ports:2,lines:0,split:false,apart:true,chosen:{2:{},4:{}},lengths:{},standards:{short:ideal,open:ideal,load:ideal,thru:ideal},plane:'thru-midpoint',reflectKind:'',permittivity:'',lineOhms:'',thruDelay:''};
@@ -29,7 +31,7 @@ export function parseCalibration(raw:unknown,ids:ReadonlySet<string>):Calibratio
  const count=(v:unknown,most:number):number=>Number.isSafeInteger(v)&&(v as number)>=0&&(v as number)<=most?v as number:bad(),file=(v:unknown):string=>v===''||typeof v==='string'&&ids.has(v)?v:bad();
  const a=object(raw),chosen=object(a.chosen),standards=object(a.standards);
  const standard=(k:KnownStandard):StandardSetup=>{const s=object(standards[k]);return {kind:one(s.kind,k==='thru'?['ideal','model','file','unknown'] as const:['ideal','model','file'] as const),values:texts(s.values,text)}};
- const solved=():CalibrationSetup['solved']=>{const s=object(a.solved),c=object(s.check),points=count(c.points,1e8);if(!Array.isArray(c.values)||c.values.length>MOST_VALUES||!c.values.every(Number.isFinite))bad();return {common:flag(s.common),check:{points,solved:count(c.solved,points),values:[...c.values as number[]]}}};
+ const solved=():CalibrationSetup['solved']=>{const all=Object.entries(object(a.solved));if(!all.length)bad();return Object.fromEntries(all.map(([id,v])=>{const s=object(v),c=object(s.check),points=count(c.points,1e8);if(!id||!Array.isArray(c.values)||c.values.length>MOST_VALUES||!c.values.every(Number.isFinite))bad();return [file(id),{common:flag(s.common),check:{points,solved:count(c.solved,points),values:[...c.values as number[]]}}]}))};
  return {family:one(a.family,['solt','trl','mtrl','sol','deembed'] as const),ports:one(a.ports,[2,4] as const),lines:count(a.lines,8),split:flag(a.split),apart:flag(a.apart),
   chosen:{2:texts(chosen[2],file),4:texts(chosen[4],file)},lengths:texts(a.lengths,text),standards:Object.fromEntries(STANDARDS.map(k=>[k,standard(k)])) as Record<KnownStandard,StandardSetup>,
   plane:one(a.plane,['thru-midpoint','thru-ends'] as const),reflectKind:one(a.reflectKind,['','short','open'] as const),permittivity:text(a.permittivity),lineOhms:text(a.lineOhms),thruDelay:text(a.thruDelay),...(a.solved===undefined?{}:{solved:solved()})};

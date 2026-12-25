@@ -2,7 +2,7 @@ const { test } = require('node:test'), assert = require('node:assert/strict'), a
 const { emptyCalibration, parseCalibration, storedCalibration } = at('model/calibration-setup'), { slotsOf } = at('calibration/file-match'), { checkDistance, resultCheck } = at('calibration/workflow');
 const { packBinary, unpackProject } = at('project/binary'), { packWorkspace, unpackWorkspace } = at('project/workspace'), { sha256 } = at('model/source'), { WorkspaceController } = at('app/workspace-controller');
 const file = async (name, text) => { const bytes = new TextEncoder().encode(text).buffer; return { id: await sha256(bytes), name, bytes }; };
-const full = id => ({ ...emptyCalibration, family: 'mtrl', lines: 2, chosen: { 2: { dut: id, isolation: '' }, 4: {} }, lengths: { 'line1:12': '2.5' }, lineOhms: '49', solved: { common: true, check: { points: 3, solved: 2, values: [.5, -.25] } } });
+const full = id => ({ ...emptyCalibration, family: 'mtrl', lines: 2, chosen: { 2: { dut: id, isolation: '' }, 4: {} }, lengths: { 'line1:12': '2.5' }, lineOhms: '49', solved: { [id]: { common: true, check: { points: 3, solved: 2, values: [.5, -.25] } } } });
 
 test('every place on the calibration page can be stored', () => {
   const ids = new Set(['a']);
@@ -23,7 +23,7 @@ test('a result is not kept once one of its files is gone; the other settings are
 });
 test('a damaged setup is refused', () => {
   const ids = new Set(['a']), good = full('a'); parseCalibration(good, ids);
-  for (const bad of [null, [], { ...good, family: 'x' }, { ...good, ports: 3 }, { ...good, lines: 9 }, { ...good, lineOhms: 'x'.repeat(81) }, { ...good, chosen: { 2: { dut: 'b' }, 4: {} } }, { ...good, lengths: { '__proto__x': '1' } }, { ...good, standards: { ...good.standards, open: { kind: 'unknown', values: {} } } }, { ...good, solved: { common: true, check: { points: 1, solved: 2, values: [] } } }, { ...good, solved: { common: true, check: { points: 3, solved: 2, values: [NaN] } } }]) assert.throws(() => parseCalibration(bad, ids), /校正設定/);
+  for (const bad of [null, [], { ...good, family: 'x' }, { ...good, ports: 3 }, { ...good, lines: 9 }, { ...good, lineOhms: 'x'.repeat(81) }, { ...good, chosen: { 2: { dut: 'b' }, 4: {} } }, { ...good, lengths: { '__proto__x': '1' } }, { ...good, standards: { ...good.standards, open: { kind: 'unknown', values: {} } } }, { ...good, solved: {} }, { ...good, solved: { b: good.solved.a } }, { ...good, solved: { a: { common: true, check: { points: 1, solved: 2, values: [] } } } }, { ...good, solved: { a: { common: true, check: { points: 3, solved: 2, values: [NaN] } } } }]) assert.throws(() => parseCalibration(bad, ids), /校正設定/);
 });
 test('a stored result is compared by value and by number of points', () => {
   const row = (hz, v) => ({ hz, s: [[{ re: v, im: 0 }]] }), o = v => ({ ports: 1, z0: 50, rows: [row(1, v), { hz: 2, reason: 'x' }, row(3, .25)] }), a = resultCheck(o(.5));

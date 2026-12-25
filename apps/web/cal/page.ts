@@ -85,7 +85,7 @@ export class CalPage {
   this.kept=now;this.turn++;this.working=false;this.solved=undefined;this.result.clear();this.put(now??emptyCalibration);this.waiting=!!now?.solved;this.view='setup';return true;
  }
  /** Work the stored result out again from the original files, and say whether it is still the same. */
- private async again(){this.adopt();const s=this.kept;if(!s?.solved)return;this.go('setup');await this.start(s.solved.common,s)}
+ private async again(){this.adopt();const s=this.kept,old=s?.solved?.[this.choices.dut];if(!old)return;this.go('setup');await this.start(old.common,s)}
  /** From here on the settings of the opened project are the ones on screen, and its result still belongs to them. */
  private adopt(){if(!this.waiting)return;this.waiting=false;this.solved={live:this.work(this.take()),pinned:JSON.stringify(this.pinned()),setup:this.kept!}}
  render(){
@@ -241,8 +241,8 @@ export class CalPage {
    const outcome=await runCalibration(job,()=>new Promise(r=>setTimeout(r)));if(turn!==this.turn||this.host.calibration()!==this.kept)return;
    const ideal=KNOWN.filter(k=>this.uses(k)&&this.standards[k].kind==='ideal').map(k=>NAMES[k]);
    if(!outcome.rows.some(r=>'s' in r)){const why=outcome.rows.find(r=>'reason' in r);throw Error('沒有任何頻率解得出來。'+(why&&'reason' in why?why.reason:''))}
-   const check=resultCheck(outcome),moved=stored?.solved&&checkDistance(check,stored.solved.check);
-   this.solved={live,pinned:JSON.stringify(pinned),setup:stored??{...pinned,solved:{common,check}}};this.show(job,outcome,ideal,common,moved);
+   const check=resultCheck(outcome),id=pinned.chosen[this.width].dut,old=stored?.solved?.[id],moved=old&&checkDistance(check,old.check);
+   this.solved={live,pinned:JSON.stringify(pinned),setup:stored??{...pinned,solved:{[id]:{common,check}}}};this.show(job,outcome,ideal,common,moved);
   }catch(e){this.host.report('校正失敗：'+(e as Error).message)}finally{if(turn===this.turn){this.working=false;if(this.view==='setup')this.drawSide()}}
  }
  /** What the lines themselves say about the switch terms. */
