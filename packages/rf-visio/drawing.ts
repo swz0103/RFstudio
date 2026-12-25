@@ -233,6 +233,24 @@ export function replaceRfSymbol(d:Drawing,id:string,kind:SymbolKind,portMap:Read
  assertLockedUnchanged(d,next);return next;
 }
 
+/** Where each wired port of a part goes on another part: the same name first, then the nearest free port on the same side. */
+export function portsAfterSwap(d:Drawing,id:string,kind:SymbolKind):Record<string,string>|null{
+ const old=d.shapes.find(s=>s.id===id);if(!old)return null;const from=shapePorts(old),to=symbols[kind],free=new Set(to.map(p=>p.id)),out:Record<string,string>={};
+ const used=from.filter(p=>d.connectors.some(w=>[w.from,w.to].some(e=>e.shapeId===id&&e.portId===p.id))),side=(p:{x:number;y:number})=>p.x===0?'l':p.x===1?'r':p.y===0?'t':'b';
+ for(const p of used)if(to.some(q=>q.id===p.id&&side(q)===side(p))){out[p.id]=p.id;free.delete(p.id)}
+ for(const p of used)if(!out[p.id]){const near=to.filter(q=>free.has(q.id)&&side(q)===side(p)).sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y))[0];if(!near)return null;out[p.id]=near.id;free.delete(near.id)}
+ return out;
+}
+/** Another part in the same place, at the same scale and with its wires. Numbers that mean something else for it are dropped. */
+export function swapPart(d:Drawing,id:string,kind:SymbolKind):Drawing{
+ const old=d.shapes.find(s=>s.id===id),ports=portsAfterSwap(d,id,kind);if(!old||!ports)throw Error('這個元件沒有足夠的接點給現有的線');
+ const a=spec(old.kind),b=spec(kind),next=replaceRfSymbol(d,id,kind,ports),width=b.width*old.width/a.width,height=b.height*old.height/a.height;
+ return {...next,shapes:next.shapes.map(s=>{
+  if(s.id!==id)return s;const q={...s,width,height,x:s.x+(s.width-width)/2,y:s.y+(s.height-height)/2};
+  if(q.params&&!!a.passive!==!!b.passive){const {gainDb:_g,nfDb:_n,oip3Dbm:_o,...rest}=q.params;if(Object.keys(rest).length)q.params=rest;else delete q.params}return q;
+ })};
+}
+
 export function styleShapes(d:Drawing,ids:readonly string[],patch:Partial<ShapeStyle>):Drawing{
  const set=new Set(ids);
  if(!set.size||[...set].some(id=>!d.shapes.some(s=>s.id===id)))throw Error("Invalid selection");

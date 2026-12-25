@@ -137,6 +137,18 @@ const pass = n => console.log('PASS', n);
   await p.keyboard.press('Control+a'); await settle(); await button(order).click(); await settle(); assert.ok(await level() < 1); assert.deepEqual([await shapes(), await wires()], [2, 1]);
   await p.keyboard.press('Control+z'); await settle(); assert.ok(await level() > 50, 'one step to undo'); const st = await stage(); await p.mouse.click(st.x + 6, st.y + 6, { button: 'right' }); await p.getByRole('menuitem', { name: order }).click(); await settle(); assert.ok(await level() < 1);
   pass('connected parts are put in the order of the signal');
+  { // The same circuit several times, on another page, with another part, and on layers of its own.
+    const count = async () => [await shapes(), await wires()], item = name => p.getByRole('menuitem', { name, exact: true }).click(); await p.keyboard.press('Control+a'); await settle();
+    await button('複製成陣列').click(); for (const [k, v] of [['欄數', '2'], ['列數', '3']]) { await field(k).fill(v); await p.keyboard.press('Enter'); } await button('建立').click(); await settle(); await shot('d_array'); assert.deepEqual(await count(), [12, 6]);
+    await p.keyboard.press('Control+z'); await settle(); assert.deepEqual(await count(), [2, 1], 'one step to undo');
+    const tabs = p.locator('.b-diagram .b-tabs .b-tab'), pages = await tabs.count(); await p.keyboard.press('Control+a'); await settle(); let at = await body('F'); await p.mouse.click(at.x, at.y, { button: 'right' }); await item('複製到另一頁'); await item('新的一頁'); await settle();
+    assert.equal(await tabs.count(), pages + 1); assert.deepEqual(await count(), [2, 1]); await p.keyboard.press('Control+z'); await settle(); assert.equal(await tabs.count(), pages); assert.deepEqual(await count(), [2, 1], 'back on the page it came from');
+    await empty(); at = await body('F'); await p.mouse.click(at.x, at.y); await settle(); await button('換成別的元件').click(); await p.getByLabel('找元件').fill('衰減器'); await p.locator('.bd-swap [data-kind=attenuator]').click(); await settle(); assert.deepEqual(await count(), [2, 1]); assert.equal(await p.locator('.b-diagram .bd-title').innerText(), '衰減器');
+    await empty(); await button('加圖層').click(); await field('圖層名稱 圖層 2').fill('偏壓'); await p.keyboard.press('Enter'); await settle(); at = await body('F'); await p.mouse.click(at.x, at.y); await settle(); await field('圖層').selectOption('偏壓');
+    await empty(); await button('偏壓 顯示').click(); await settle(); assert.equal(await shapes(), 1, 'a layer is hidden as a whole'); await button('偏壓 顯示').click(); await field('圖層名稱 偏壓').fill('Default'); await p.keyboard.press('Enter'); await settle(); assert.match(await p.locator('#status').innerText(), /已經有這個名稱/); assert.equal(await field('圖層名稱 偏壓').inputValue(), '偏壓');
+    await button('加圖層').click(); await button('刪除圖層 2').click(); await settle(); assert.equal(await p.locator('.bd-layer').count(), 2);
+  }
+  pass('array, copy to another page, another part in place, layers');
 
   { // Scattered parts, put in order by the signal: from an empty place for the whole page, and for a selection.
     await button('新增頁面').click(); await settle(); const box = await p.locator('.bd-stage').boundingBox(), at = (x, y) => [box.x + box.width * x, box.y + box.height * y];

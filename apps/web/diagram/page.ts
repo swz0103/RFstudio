@@ -21,11 +21,11 @@ const ICON={text:'M5 6V4h14v2M12 4v16M9 20h6',pen:'M4 20l1.500-5L16 4.500l3.500 
 export class DiagramPage{
  readonly root=el('section','b-page b-diagram');private readonly store:DiagramStore;private readonly canvas:DiagramCanvas;private readonly library:PartLibrary;private readonly props:DiagramProps;private readonly out:DiagramOutput;private readonly find:FindBar;
  private readonly left=el('aside','b-drawer left bd-left');private readonly right=el('aside','b-drawer right');private readonly tabs=el('div','b-tabs');private readonly palette=el('div','bd-palette');private readonly hint=el('div','bd-hint');private readonly bar:Record<string,HTMLButtonElement>={};private readonly scale=act('100%',()=>this.canvas.zoom(1),'b-tab bd-scale','縮放到 100%');
- private open=new Set<Side>(innerWidth>900?['library']:[]);private clip:Drawing|undefined;private pasted=0;private naming='';
+ private open=new Set<Side>(innerWidth>900?['library']:[]);private clip:Drawing|undefined;private pasted=0;private naming='';private menuAt=[0,0];
  constructor(private readonly host:BenchHost,private readonly go:{chart(id:string):void;budget(r:ChainResult):void}){
   let ready=false;const report=(t:string)=>host.report(t);
   this.store=new DiagramStore(host,()=>{if(ready)this.render()});
-  this.canvas=new DiagramCanvas(this.store,{menu:(e,at,hit)=>openContextMenu(this.menu(at,hit),e.clientX,e.clientY,'方塊圖'),mode:m=>this.modes(m),more:()=>this.toggle('library',true),report,view:()=>{this.scale.textContent=Math.round(this.canvas.zoomNow*100)+'%'}});
+  this.canvas=new DiagramCanvas(this.store,{menu:(e,at,hit)=>{this.menuAt=[e.clientX,e.clientY];openContextMenu(this.menu(at,hit),e.clientX,e.clientY,'方塊圖')},mode:m=>this.modes(m),more:()=>this.toggle('library',true),report,view:()=>{this.scale.textContent=Math.round(this.canvas.zoomNow*100)+'%'}});
   this.out=new DiagramOutput(host,()=>({all:this.store.pages,now:this.store.page}));
   this.library=new PartLibrary(this.store,this.canvas,()=>this.toggle('library',false),report);
   this.props=new DiagramProps(host,this.store,this.canvas,this.out,{close:()=>this.toggle('style',false),chart:go.chart,budget:go.budget,importFile:()=>this.pickFile('.rfbook,.rfdiagram,.json',f=>this.drawing(f))});
@@ -79,11 +79,12 @@ export class DiagramPage{
   return [...(plot?[{label:'打開量測圖',run:()=>this.go.chart(plot.id)}] as MenuItem[]:[]),
    ...(one&&!lock?[{label:'改文字',shortcut:'F2',run:()=>c.write({shape:one.id})}] as MenuItem[]:[]),...(one&&vectorNodes(one)&&!lock?[{label:'編輯節點',run:()=>c.editNodes(one.id)}] as MenuItem[]:[]),
    ...(vectors?[merge('聯集','union'),merge('相減','difference'),merge('交集','intersection'),merge('排除重疊','xor')]:[]),...(lines?[{label:'接成一條',run:()=>{const id=s.id();s.edit(q=>joinOpenVectors(q,ids,id),[id])}}] as MenuItem[]:[]),'-',
-   {label:'剪下',shortcut:'Ctrl X',disabled:lock,run:()=>{this.take();c.remove()}},{label:'複製',shortcut:'Ctrl C',run:()=>this.take()},paste,{label:'再製',shortcut:'Ctrl D',run:()=>this.twin()},'-',
+   {label:'剪下',shortcut:'Ctrl X',disabled:lock,run:()=>{this.take();c.remove()}},{label:'複製',shortcut:'Ctrl C',run:()=>this.take()},paste,{label:'再製',shortcut:'Ctrl D',run:()=>this.twin()},{label:'複製到另一頁',run:()=>this.pages()},'-',
    {label:'轉 90°',shortcut:'Ctrl R',disabled:lock,run:()=>this.turn()},{label:'左右翻轉',disabled:lock,run:()=>this.flip('x')},{label:'上下翻轉',disabled:lock,run:()=>this.flip('y')},'-',
    {label:'移到最上層',disabled:lock,run:()=>s.edit(q=>reorderShapes(q,ids,'front'))},{label:'移到最下層',disabled:lock,run:()=>s.edit(q=>reorderShapes(q,ids,'back'))},...(shapes.length>1&&!grouped?[{label:'組成群組',shortcut:'Ctrl G',run:()=>this.group()}] as MenuItem[]:grouped?[{label:'解散群組',shortcut:'Ctrl Shift G',run:()=>s.edit(q=>ungroupShapes(q,ids))}] as MenuItem[]:[]),{label:lock?'解除鎖定':'鎖定',run:()=>s.edit(q=>setLocked(q,ids,!lock))},'-',
    {label:'加到我的元件',run:()=>this.library.save()},{label:'複製樣式',run:()=>c.paintFrom(false)},{label:'改樣式',run:()=>this.toggle('style',true)},'-',{label:'刪除',shortcut:'Del',disabled:lock,run:()=>c.remove()}];
  }
+ private pages(){const s=this.store;openContextMenu([...s.pages.filter(p=>p.id!==s.active).map(p=>({label:p.name,run:()=>s.copyTo(p.id)})),'-',{label:'新的一頁',run:()=>s.copyTo('')}],this.menuAt[0],this.menuAt[1],'複製到哪一頁')}
  private all(){this.store.pick(this.store.drawing.shapes.filter(q=>!q.hidden&&!q.locked).map(q=>q.id))}
  private group(){const s=this.store;if(s.chosen.size>1){const id=s.id();s.edit(d=>groupShapes(d,s.ids,id))}}
  private turn(){const s=this.store;s.edit(d=>s.chosen.size===1?orientShapes(d,s.ids,'rotate'):rotateSelection(d,s.ids,90))}

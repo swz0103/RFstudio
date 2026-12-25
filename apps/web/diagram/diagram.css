@@ -35,3 +35,5 @@
 @media(max-width:1180px){.b-diagram .b-bar{gap:4px;padding:0 8px}}
 @media(max-width:900px){.b-diagram .b-bar{height:auto;grid-template-columns:auto minmax(0,1fr) auto;row-gap:0;padding:0 8px 4px}.b-diagram .b-tools{grid-row:2;grid-column:1/-1;overflow-x:auto;justify-content:flex-start}.b-diagram .b-tools>*{flex:none}#bench .bd-left{width:min(300px,82vw);inset:0 auto 80px 0}#bench .b-diagram .b-drawer.right{inset:auto 0 80px}#bench .bd-find{left:8px;right:8px;flex-wrap:wrap}.bd-strip{grid-template-columns:repeat(4,60px)}}
 .b-diagram .b-cell>.b-flag:first-child{margin-left:8px}.b-diagram .b-color::-webkit-color-swatch{box-shadow:inset 0 0 0 1px #0b121826}
+#bench .bd-layer{grid-template-columns:minmax(0,1fr) auto}.bd-layer>span{padding-left:0}#bench#bench .bd-layer>.b-input{width:auto;text-align:left;margin-left:-8px}
+.bd-swap{width:300px;box-sizing:border-box;padding:10px}.bd-swap .bd-parts{max-height:330px;overflow:auto;scrollbar-width:thin;padding:8px 0 0}#bench#bench .bd-swap>.b-input{width:100%;background:var(--b-wash)}

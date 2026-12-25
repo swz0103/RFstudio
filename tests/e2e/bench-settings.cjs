@@ -37,6 +37,10 @@ const coil = file('coil.s2p', ['# Hz S RI R 50', ...Array.from({ length: 150 }, 
   await field('格式').selectOption('re'); await curve(0); await field('格式').selectOption('im'); assert.deepEqual(await axis('left'), ['虛部、實部']);
   pass('a format moves a curve to the right axis by itself');
 
+  // A standing wave ratio exists for a reflection only.
+  await field('資料').selectOption('0,0'); await field('格式').selectOption('vswr'); assert.ok([...await axis('left'), ...await axis('right')].includes('駐波比')); if (process.env.RF_SHOTS) await p.screenshot({ path: path.join(process.env.RF_SHOTS, 'vswr.png') }); await field('資料').selectOption('1,0'); assert.equal(await field('格式').inputValue(), 'db'); assert.equal(await field('格式').locator('option[value=vswr]').count(), 0);
+  pass('standing wave ratio of a reflection');
+
   // Every number of a nearly constant reading is on the sheet and clear of the axis name.
   await field('資料').selectOption('0,0'); await field('格式').selectOption('db'); await curve(1); await button('移除這條', props).click();
   const clear = async () => stage.locator('svg').first().evaluate(svg => { const sheet = svg.getBoundingClientRect(), all = [...svg.querySelectorAll('text')].map(t => ({ t, b: t.getBoundingClientRect() })), hit = (a, b) => a.left < b.right - .5 && b.left < a.right - .5 && a.top < b.bottom - .5 && b.top < a.bottom - .5, out = []; for (const [i, { t, b }] of all.entries()) { if (b.left < sheet.left - .5 || b.right > sheet.right + .5 || b.top < sheet.top - .5 || b.bottom > sheet.bottom + .5) out.push(t.textContent + ' is cut'); for (const o of all.slice(i + 1)) if (hit(b, o.b)) out.push(`${t.textContent} on ${o.t.textContent}`); } return out; });

@@ -3,7 +3,7 @@ import {defaults,type Settings} from '../../packages/model/plot';
 import {appearancePreset,type Appearance,type ChartFont} from '../../packages/model/appearance';
 import {benchPalette,LOOKS,lookAppearance,lookOf,originPalette} from '../../packages/model/origin-style';
 import {renderPlot,TIDY_LINE} from '../../packages/chart/multi';
-import {rfModeLabels,isTwoPortMetricMode,isAdvancedPhaseMode,type RfMode} from '../../packages/model/projection-version';
+import {isReflection,rfModeLabels,isTwoPortMetricMode,isAdvancedPhaseMode,type RfMode} from '../../packages/model/projection-version';
 import {fontOptions} from '../../packages/model/fonts';
 import {openContextMenu} from './menu';
 import type {TracePatch} from '../../packages/app/plot-commands';
@@ -66,8 +66,8 @@ export class PropsPanel {
      if(!host.dispatch({type:'trace-view',plotId:p.id,traceId:t.id,param,mode})){this.render();return}
      // A name that still starts with the old parameter would now be wrong.
      if(was!==now&&t.name.startsWith(was))host.dispatch({type:'trace-edit',plotId:p.id,traceId:t.id,patch:{name:now+t.name.slice(was.length)}})};
-    group.append(row('資料',choice('資料',options,t.param,v=>view(v,t.mode))));
-    if(p.kind==='xy')group.append(row('格式',choice('格式',(Object.entries(rfModeLabels) as [RfMode,string][]).filter(([m])=>!isTwoPortMetricMode(m)&&(!isAdvancedPhaseMode(m)||t.projectionVersion===2)),t.mode,v=>view(t.param,v))));
+    group.append(row('資料',choice('資料',options,t.param,v=>view(v,t.mode==='vswr'&&!isReflection(v)?'db':t.mode))));
+    if(p.kind==='xy')group.append(row('格式',choice('格式',(Object.entries(rfModeLabels) as [RfMode,string][]).filter(([m])=>!isTwoPortMetricMode(m)&&(m!=='vswr'||isReflection(t.param))&&(!isAdvancedPhaseMode(m)&&m!=='vswr'||t.projectionVersion===2)),t.mode,v=>view(t.param,v))));
    }
    const color=el('input','b-color');color.type='color';color.value=t.color;color.setAttribute('aria-label','顏色');color.onchange=()=>trace({color:color.value});
    group.append(row('顏色',color),row('線寬',entry('線寬',String(t.width??(p.settings?.tidy?TIDY_LINE:1.8)),v=>{const n=number(v);if(n!==undefined)trace({width:n})},true)),row('線型',choice('線型',DASH,t.dash??'',v=>trace({dash:v}))),
