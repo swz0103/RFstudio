@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require(process.env.RF_PLAYWRIGHT || 'playwright');
+const { engine } = require('../support/browser.cjs');
 
 const root = path.resolve(__dirname, '../..'), url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href, pass = n => console.log('PASS', n);
 const file = (name, text) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
@@ -15,7 +15,7 @@ const table = file('iv.csv', 'Vd (V),Id (mA),gm (mS)\n' + Array.from({ length: 3
 const coil = file('coil.s2p', ['# Hz S RI R 50', ...Array.from({ length: 150 }, (_, i) => { const f = (i + 1) * 4e7, w = 2 * Math.PI * f, a = 1 - w * w * 8.2e-9 * 9e-14, c = w * 9e-14 * 1.2, q = a * a + c * c, r = 1.2 / q, x = (w * 8.2e-9 * a - 1.2 * c) / q, d = (r + 100) ** 2 + x * x, t = [100 * (r + 100) / d, -100 * x / d]; return [f, 1 - t[0], -t[1], ...t, ...t, 1 - t[0], -t[1]].join(' '); })].join('\n'));
 
 (async () => {
-  const b = await chromium.launch({ executablePath: process.env.RF_CHROMIUM || undefined }), errors = [];
+  const b = await engine.launch(), errors = [];
   const p = await b.newPage({ viewport: { width: 1440, height: 900 } }); p.setDefaultTimeout(10000); p.on('pageerror', e => errors.push(String(e)));
   const props = p.locator('.b-chart .b-props'), stage = p.locator('.b-stage'), button = (n, scope = p) => scope.getByRole('button', { name: n, exact: true }), field = n => props.getByLabel(n, { exact: true }), nav = n => p.locator('.b-nav').getByText(n, { exact: true }).click(), here = () => p.locator('.b-nav [aria-current]').innerText();
   const axis = k => stage.locator(`[data-axis-title="${k}"]`).allTextContents(), find = async t => { await p.keyboard.press('Control+k'); await p.locator('.b-search input').fill(t); await p.keyboard.press('Enter'); }, focused = () => p.evaluate(() => document.activeElement?.getAttribute('aria-label'));
@@ -43,7 +43,10 @@ const coil = file('coil.s2p', ['# Hz S RI R 50', ...Array.from({ length: 150 }, 
 
   // Every number of a nearly constant reading is on the sheet and clear of the axis name.
   await field('資料').selectOption('0,0'); await field('格式').selectOption('db'); await curve(1); await button('移除這條', props).click();
-  const clear = async () => stage.locator('svg').first().evaluate(svg => { const sheet = svg.getBoundingClientRect(), all = [...svg.querySelectorAll('text')].map(t => ({ t, b: t.getBoundingClientRect() })), hit = (a, b) => a.left < b.right - .5 && b.left < a.right - .5 && a.top < b.bottom - .5 && b.top < a.bottom - .5, out = []; for (const [i, { t, b }] of all.entries()) { if (b.left < sheet.left - .5 || b.right > sheet.right + .5 || b.top < sheet.top - .5 || b.bottom > sheet.bottom + .5) out.push(t.textContent + ' is cut'); for (const o of all.slice(i + 1)) if (hit(b, o.b)) out.push(`${t.textContent} on ${o.t.textContent}`); } return out; });
+  const clear = async () => stage.locator('svg').first().evaluate(svg => { 
+    // Where the strokes are: Firefox counts the line height of the font, which for Chinese is far more.
+    const ink = t => { if (t.children.length) return t.getBoundingClientRect(); const c = getComputedStyle(t), q = t.getBBox(), m = t.getScreenCTM(), y = Number(t.getAttribute('y') ?? 0); pen.font = `${c.fontWeight} ${c.fontSize} ${c.fontFamily}`; const k = pen.measureText(t.textContent), at = [[q.x, y - k.actualBoundingBoxAscent], [q.x + q.width, y + k.actualBoundingBoxDescent]].map(([x, v]) => new DOMPoint(x, v).matrixTransform(m)), xs = at.map(v => v.x), ys = at.map(v => v.y); return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }; };
+    const sheet = svg.getBoundingClientRect(), pen = document.createElement('canvas').getContext('2d'), all = [...svg.querySelectorAll('text')].map(t => ({ t, b: ink(t) })), hit = (a, b) => a.left < b.right - .5 && b.left < a.right - .5 && a.top < b.bottom - .5 && b.top < a.bottom - .5, out = []; for (const [i, { t, b }] of all.entries()) { if (b.left < sheet.left - .5 || b.right > sheet.right + .5 || b.top < sheet.top - .5 || b.bottom > sheet.bottom + .5) out.push(t.textContent + ' is cut'); for (const o of all.slice(i + 1)) if (hit(b, o.b)) out.push(`${t.textContent} on ${o.t.textContent}`); } return out; });
   assert.deepEqual(await clear(), []); await props.locator('.b-props-head').getByText('外觀', { exact: true }).click(); await field('圖表類型').selectOption('polar'); assert.deepEqual(await clear(), []); await button('樣式').click(); assert.deepEqual(await clear(), [], 'full size'); await button('樣式').click(); await field('圖表類型').selectOption('xy');
   pass('numbers of the axes and of a polar chart stay readable');
 

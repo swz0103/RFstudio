@@ -1,4 +1,4 @@
-import {el,refill} from '../dom';
+import {el,onResize,refill} from '../dom';
 /** What the grid shows. Rows are the rows on screen, after sorting and filtering. */
 export interface GridModel{
  readonly columns:readonly {readonly name:string;readonly letter:string;readonly mark?:string;readonly locked?:boolean}[];
@@ -17,15 +17,17 @@ export class Grid{
  private model!:GridModel;private from=-1;private at={r:0,c:0};private end={r:0,c:0};private editor:HTMLInputElement|null=null;private dragging=false;private chosen=new Set<number>();
  constructor(private readonly events:GridEvents){
   const thead=el('thead','',this.head);this.table.append(thead,this.body);this.root.append(this.table);this.root.tabIndex=0;this.root.setAttribute('role','grid');this.root.setAttribute('aria-label','數值');
-  this.root.onscroll=()=>this.fill();new ResizeObserver(()=>{this.from=-1;if(this.model)this.fill()}).observe(this.root);
+  this.root.onscroll=()=>this.fill();onResize(this.root,()=>{this.from=-1;if(this.model)this.fill()});
   this.root.onkeydown=e=>this.key(e);
   this.root.onpointerdown=e=>{const p=this.cellAt(e.target);if(!p||e.button===2&&this.inside(p.r,p.c))return;if((e.target as HTMLElement).closest('input'))return;e.preventDefault();this.commit();this.root.focus({preventScroll:true});if(e.shiftKey)this.end=p;else{this.at=p;this.end=p}this.dragging=e.button===0;this.paint();this.events.selected()};
   this.root.onpointermove=e=>{if(!this.dragging)return;const p=this.cellAt(document.elementFromPoint(e.clientX,e.clientY));if(p&&(p.r!==this.end.r||p.c!==this.end.c)){this.end=p;this.paint();this.events.selected()}};
   addEventListener('pointerup',()=>{this.dragging=false});
   this.root.ondblclick=e=>{if(this.cellAt(e.target))this.edit()};
   this.root.oncontextmenu=e=>{const p=this.cellAt(e.target);if(!p)return;e.preventDefault();e.stopPropagation();this.events.menu(e,null)};
-  this.root.addEventListener('copy',e=>{if(this.editor)return;e.preventDefault();e.clipboardData?.setData('text/plain',this.text())});
-  this.root.addEventListener('paste',e=>{if(this.editor)return;e.preventDefault();e.stopPropagation();this.events.paste(this.range.top,this.range.left,e.clipboardData?.getData('text/plain')??'')});
+  // Firefox sends copy and paste to the page, not to the focused table, so both are taken at the top.
+  const here=()=>!this.editor&&this.root.contains(document.activeElement);
+  document.addEventListener('copy',e=>{if(!here())return;e.preventDefault();e.stopPropagation();e.clipboardData?.setData('text/plain',this.text())},true);
+  document.addEventListener('paste',e=>{if(!here())return;e.preventDefault();e.stopPropagation();this.events.paste(this.range.top,this.range.left,e.clipboardData?.getData('text/plain')??'')},true);
  }
  get range():Range{const {at:a,end:b}=this;return {top:Math.min(a.r,b.r),bottom:Math.max(a.r,b.r),left:Math.min(a.c,b.c),right:Math.max(a.c,b.c)}}
  get active(){return this.at}

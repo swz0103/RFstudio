@@ -5,14 +5,14 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { once } = require('node:events');
-const { chromium } = require(process.env.RF_PLAYWRIGHT || 'playwright');
+const { engine, kind } = require('../support/browser.cjs');
 const { startPreview } = require('../../scripts/preview.cjs');
 
 const root = path.resolve(__dirname, '../..'), html = process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html'), old = f => fs.readFileSync(path.join(root, 'tests/fixtures/projects', f)), pass = n => console.log('PASS', n);
 const numbers = b => b.toString('utf8').replace('\ufeff', '').trim().split(/\r?\n/).slice(1).map(l => l.split(',').map(v => v.replace(/^"|"$/g, '')).filter(v => v !== '' && Number.isFinite(Number(v))).map(Number));
 
 (async () => {
-  const b = await chromium.launch({ executablePath: process.env.RF_CHROMIUM || undefined }), errors = [];
+  const b = await engine.launch(), errors = [];
   const said = (p, t) => p.waitForFunction(t => document.getElementById('status').textContent.includes(t) && !document.getElementById('bench').inert, t);
   const nav = (p, n) => p.locator('.b-nav').getByText(n, { exact: true }).click(), button = (p, n, scope = p) => scope.getByRole('button', { name: n, exact: true });
   const plain = p => p.evaluate(() => { delete window.showSaveFilePicker; delete window.showOpenFilePicker; });

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require(process.env.RF_PLAYWRIGHT || 'playwright');
+const { engine } = require('../support/browser.cjs');
 
 const root = path.resolve(__dirname, '../..');
 const url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href;
@@ -11,7 +11,7 @@ const data = path.join(root, 'tests/fixtures/measured/pcb-sma-multiline');
 const pass = n => console.log('PASS', n);
 
 (async () => {
-  const b = await chromium.launch({ executablePath: process.env.RF_CHROMIUM || undefined });
+  const b = await engine.launch();
   const p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })).newPage(); p.setDefaultTimeout(10000);
   const errors = []; p.on('pageerror', e => errors.push(String(e)));
   const go = async name => { await p.locator('.b-nav').getByText(name, { exact: true }).click(); await p.locator('.b-nav [aria-current]').getByText(name, { exact: true }).waitFor(); };
@@ -89,7 +89,7 @@ const pass = n => console.log('PASS', n);
   await button('用在校正').click(); assert.equal(await p.getByLabel('開路的定義').inputValue(), 'model'); assert.ok(Math.abs(Number(await p.getByLabel('開路 C0').inputValue()) - 50) < 1);
   for (const m of ['SOLT', '單線 TRL', '多線 TRL', 'SOL', '去嵌入']) { await button(m).click(); assert.ok(await p.locator('.b-boards').isVisible()); }
   await button('多線 TRL').click(); const plane = p.getByLabel('參考面', { exact: true }), menu = p.locator('.b-choice-menu');
-  await plane.click(); assert.deepEqual(await menu.locator('.b-pick').allInnerTexts(), ['直通的正中央', '直通的兩端']); await menu.getByText('直通的兩端').click(); assert.equal(await plane.inputValue(), 'thru-ends'); assert.equal(await menu.count(), 0);
+  await plane.click(); assert.deepEqual(await menu.locator('.b-pick').evaluateAll(a => a.map(e => e.innerText.trim())), ['直通的正中央', '直通的兩端']); await menu.getByText('直通的兩端').click(); assert.equal(await plane.inputValue(), 'thru-ends'); assert.equal(await menu.count(), 0);
   await plane.focus(); await p.keyboard.press('Enter'); await p.keyboard.press('ArrowUp'); await p.keyboard.press('Enter'); assert.equal(await plane.inputValue(), 'thru-midpoint'); await plane.click(); await p.keyboard.press('Escape'); assert.equal(await menu.count(), 0); await button('去嵌入').click();
   await button('只有直通板也可以').click(); assert.match(await p.locator('.b-embed').innerText(), /直通板/);
   pass('line design, extraction into a calibration, and every method');

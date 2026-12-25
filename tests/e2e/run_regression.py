@@ -32,13 +32,11 @@ def run_suite(name, env):
         return 'FAIL', 'registered test script missing', ''
     if not shutil.which('node'):
         return 'BLOCKED', 'Node.js not found', ''
-    probe = ("const {chromium}=require(process.env.RF_PLAYWRIGHT||'playwright');"
-             "if(!require('node:fs').existsSync(process.env.RF_CHROMIUM||chromium.executablePath()))"
-             "throw Error('Chromium executable not found');")
+    probe = "if(!require('node:fs').existsSync(require('./tests/support/browser.cjs').executablePath()))throw Error('Browser not found');"
     try:
         subprocess.run(['node', '-e', probe], cwd=ROOT, env=env, capture_output=True, check=True, timeout=15)
     except (OSError, subprocess.SubprocessError):
-        return 'BLOCKED', 'Playwright or Chromium unavailable; check RF_PLAYWRIGHT/RF_CHROMIUM', ''
+        return 'BLOCKED', 'Playwright or the browser unavailable; check RF_PLAYWRIGHT/RF_CHROMIUM/RF_BROWSER_PATH', ''
     try:
         result = subprocess.run(['node', str(script)], cwd=ROOT, env=env, timeout=300,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8')

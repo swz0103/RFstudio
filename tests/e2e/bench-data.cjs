@@ -3,19 +3,20 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require(process.env.RF_PLAYWRIGHT || 'playwright');
+const { engine, kind, boxOf } = require('../support/browser.cjs');
 
 const root = path.resolve(__dirname, '../..'), url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href, pass = n => console.log('PASS', n);
 const csv = (name, rows) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(rows.map(r => r.join()).join('\n') + '\n') });
 const f = Array.from({ length: 40 }, (_, i) => 1 + i / 4), loss = (a, b) => [['f', 'loss', 'sd'], ...f.map((x, i) => [x, a * Math.sqrt(x) + b * x + (i % 2 ? .001 : -.001), .01 * (i % 3 + 1)])];
 
 (async () => {
-  const b = await chromium.launch({ executablePath: process.env.RF_CHROMIUM || undefined });
+  const b = await engine.launch();
   const p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })).newPage(); p.setDefaultTimeout(10000);
   const errors = []; p.on('pageerror', e => errors.push(String(e)));
   const button = (name, scope = p) => scope.getByRole('button', { name, exact: true }), nav = n => p.locator('.b-nav').getByText(n, { exact: true }).click(), item = name => p.getByRole('menuitem', { name }).click();
   const cell = (r, c) => p.locator(`.b-table td[data-r="${r}"][data-c="${c}"]`), text = async (r, c) => (await cell(r, c).innerText()).replace('−', '-'), file = n => p.locator('.b-file').filter({ hasText: n }), head = () => p.locator('.b-table-head').innerText();
-  const paste = t => p.evaluate(v => { const d = new DataTransfer(); d.setData('text/plain', v); (document.activeElement ?? document.body).dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); }, t);
+  // Through the clipboard and the keyboard, as a user does it.
+  const paste = async t => { await p.evaluate(v => { const a = document.createElement('textarea'); window.before = document.activeElement; a.id = 'copied'; a.value = v; document.body.append(a); a.select(); }, t); await p.keyboard.press('Control+c'); await p.evaluate(() => { document.getElementById('copied').remove(); window.before.focus(); }); await p.keyboard.press('Control+v'); };
   await p.goto(url); await p.locator('#bench').waitFor();
   // Without a file: a blank table, or one from the clipboard.
   await nav('資料表'); await button('空白表格').click(); await cell(0, 0).click(); await paste('1\t2\n3\t4'); assert.equal(await text(1, 1), '4'); await p.reload(); await p.locator('#bench').waitFor();
@@ -53,14 +54,16 @@ const f = Array.from({ length: 40 }, (_, i) => 1 + i / 4), loss = (a, b) => [['f
   // Text on the chart: signs, arrow, moving, removal.
   await p.locator('.b-stage svg').first().click({ button: 'right', position: { x: 760, y: 260 } }); await item('加文字'); await p.locator('.b-note-entry').fill('S_{21} \\Omega'); await p.keyboard.press('Enter');
   const note = p.locator('.b-chart-note'); assert.equal(await note.locator('text').textContent(), 'S21 Ω'); await note.click(); await button('箭頭').click(); await note.locator('path').first().waitFor({ state: 'attached' });
-  const at = await note.locator('text').boundingBox(); await p.mouse.move(at.x + 5, at.y + 5); await p.mouse.down(); await p.mouse.move(at.x + 95, at.y + 35, { steps: 4 }); await p.mouse.up(); const now = await note.locator('text').boundingBox(); assert.ok(Math.abs(now.x - at.x - 90) < 3 && Math.abs(now.y - at.y - 30) < 3, 'the text lands where it was dropped');
+  const at = await boxOf(note.locator('text')); await p.mouse.move(at.x + 5, at.y + 5); await p.mouse.down(); await p.mouse.move(at.x + 95, at.y + 35, { steps: 4 }); await p.mouse.up(); const now = await boxOf(note.locator('text')); assert.ok(Math.abs(now.x - at.x - 90) < 3 && Math.abs(now.y - at.y - 30) < 3, 'the text lands where it was dropped');
   pass('colour map, distribution, bars, error bars and text with an arrow');
 
   // The same figure for the other file, and a PDF as large as the figure.
   await nav('資料表'); await file('board_2').click({ button: 'right' }); await item(/其他 1 個檔案也畫成這樣/); 
   await nav('圖表'); await button('board_1').click(); assert.ok(await p.locator('.b-stage [data-error-bars]').count(), 'the other file got the same chart'); await button('樣式').click(); await p.locator('.b-props').getByText('檔案', { exact: true }).click(); await p.locator('.b-props').getByLabel('格式').click().catch(() => {}); await p.locator('.b-props').getByLabel('格式').selectOption('pdf').catch(() => p.locator('.b-choice-menu').getByText('PDF 向量圖').click());
-  await p.evaluate(() => { window.print = () => { window.printed = true; }; }); await button('輸出 PDF').click(); assert.ok(await p.evaluate(() => window.printed)); const doc = (await p.pdf({ preferCSSPageSize: true })).toString('latin1');
+  await p.evaluate(() => { window.print = () => { window.printed = true; }; }); await button('輸出 PDF').click(); assert.ok(await p.evaluate(() => window.printed)); if (kind === 'chromium') {
+    const doc = (await p.pdf({ preferCSSPageSize: true })).toString('latin1');
   assert.equal(doc.match(/\/Type\s*\/Page\b/g).length, 1); assert.match(doc, /MediaBox\s*\[0 0 24[01][\d.]* 18[01][\d.]*\]/); assert.doesNotMatch(doc, /\/Subtype\s*\/Image/);
+  }
   pass('one figure becomes a one-page vector PDF of its own size');
 
   // Fit: known parameters come back, for both files.

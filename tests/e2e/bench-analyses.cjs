@@ -1,7 +1,7 @@
 // Analyses of S-parameter files on the delivered product file, against answers worked out here. Run after `npm run build`.
 const assert = require('node:assert/strict');
 const { PAGE, analysis } = require('./product.cjs');
-const { chromium } = require(process.env.RF_PLAYWRIGHT || 'playwright');
+const { engine } = require('../support/browser.cjs');
 
 const pass = n => console.log('PASS', n), near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a}, expected ${b}`);
 const freq = Array.from({ length: 200 }, (_, k) => (k + 1) * 5e7);
@@ -17,7 +17,7 @@ const pair = other => f => { const t = wait(-2 * Math.PI * f * 1e-10), to = othe
 const know = ([[a, b], [c, d]]) => { const D = a * d - b * c, K = (1 - a * a - d * d + D * D) / (2 * Math.abs(b * c)); return { K, D: Math.abs(D), mu: (1 - a * a) / (Math.abs(d - D * a) + Math.abs(b * c)), max: K > 1 ? 10 * Math.log10(Math.abs(c / b) * (K - Math.sqrt(K * K - 1))) : 10 * Math.log10(Math.abs(c / b)) }; };
 
 (async () => {
-  const b = await chromium.launch({ executablePath: process.env.RF_CHROMIUM || undefined });
+  const b = await engine.launch();
   const p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })).newPage(); p.setDefaultTimeout(10000);
   const errors = []; p.on('pageerror', e => errors.push(String(e)));
   await p.goto(PAGE); await p.locator('#bench').waitFor();

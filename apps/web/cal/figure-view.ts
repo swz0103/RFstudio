@@ -1,7 +1,7 @@
 import {renderPlot,type Curve,type Plot} from '../../../packages/chart/multi';
 import {viewport} from '../../../packages/chart/viewport';
 import {benchPlotSettings} from '../../../packages/model/origin-style';
-import {el,refill} from '../dom';
+import {el,onResize,refill} from '../dom';
 import {arrange} from '../figure';
 import {attachReadout} from '../readout';
 import type {BenchHost} from '../host';
@@ -14,7 +14,7 @@ export function dbFloor(curves:readonly Curve[]):readonly [number|undefined,unde
 export class FigureView {
  readonly root=el('div','b-figure');private readonly canvas=el('div','b-canvas');private readonly strip=el('div','b-strip');
  private curves:Curve[]=[];private bands:readonly Band[]=[];private range:readonly [number|undefined,number|undefined]=[undefined,undefined];private drawn='';private lines:readonly number[]=[];private kind:Plot['kind']='xy';
- constructor(private readonly host:BenchHost){this.root.append(this.canvas,this.strip);new ResizeObserver(()=>{if(this.size!==this.drawn)this.draw()}).observe(this.canvas)}
+ constructor(private readonly host:BenchHost){this.root.append(this.canvas,this.strip);onResize(this.canvas,()=>{if(this.size!==this.drawn)this.draw()})}
  private get size(){return this.canvas.clientWidth+'x'+this.canvas.clientHeight}
  show(curves:Curve[],bands:readonly Band[]=[],range:readonly [number|undefined,number|undefined]=[undefined,undefined],lines:readonly number[]=[],kind:Plot['kind']='xy'){this.lines=lines;this.kind=kind;this.curves=curves;this.bands=bands;this.range=range;this.strip.hidden=!bands.length;this.draw()}
  private draw(){

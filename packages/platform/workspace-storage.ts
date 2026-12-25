@@ -5,17 +5,18 @@ import {openStorage} from './storage';
 
 const STORE='workspaceSnapshots',CURRENT='current',PREVIOUS='previous';
 type Slot=typeof CURRENT|typeof PREVIOUS;
-interface StoredWorkspace {id:Slot;schema:1;generation:string;revision:number;archive:Blob}
+interface StoredWorkspace {id:Slot;schema:1;generation:string;revision:number;archive:ArrayBuffer}
 export class WorkspaceConflictError extends Error {
  constructor(){super('本機工作區已由其他視窗或工作階段變更；請先還原本機工作區。');}
 }
 export class WorkspaceReadbackError extends Error {
  constructor(cause:unknown){super('寫入交易已完成，但讀回驗證失敗；請勿視為已保存，請還原本機工作區或復原上一版。',{cause});}
 }
-function validateRecord(value:unknown,slot:Slot):StoredWorkspace{
- const v=value as Partial<StoredWorkspace>|null;
- if(!v||v.id!==slot||v.schema!==1||typeof v.generation!=='string'||!/^[0-9a-f]{32}$/.test(v.generation)||!Number.isSafeInteger(v.revision)||v.revision!<0||!(v.archive instanceof Blob)||v.archive.size>76+LIMITS.metadataBytes+LIMITS.totalBytes)throw Error('本機工作區紀錄格式錯誤');
- return v as StoredWorkspace;
+/** Kept as bytes: WebKit sometimes cannot find a stored Blob again. Copies of earlier versions are Blobs. */
+async function validateRecord(value:unknown,slot:Slot):Promise<StoredWorkspace>{
+ const v=value as Omit<Partial<StoredWorkspace>,'archive'>&{archive?:unknown}|null,kept=v?.archive,size=kept instanceof Blob?kept.size:kept instanceof ArrayBuffer?kept.byteLength:Infinity;
+ if(!v||v.id!==slot||v.schema!==1||typeof v.generation!=='string'||!/^[0-9a-f]{32}$/.test(v.generation)||!Number.isSafeInteger(v.revision)||v.revision!<0||size>76+LIMITS.metadataBytes+LIMITS.totalBytes)throw Error('本機工作區紀錄格式錯誤');
+ return {...v,archive:kept instanceof Blob?await kept.arrayBuffer():kept} as StoredWorkspace;
 }
 function generation(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');}
 async function readSlots():Promise<{current:unknown;previous:unknown}>{
@@ -36,11 +37,11 @@ function currentToken(value:unknown):string|null{
  return token;
 }
 async function decode(value:unknown,slot:Slot){
- const record=validateRecord(value,slot);
+ const record=await validateRecord(value,slot);
  // Local checkpoints must be binary, not an arbitrary compatible JSON file.
- const magic=new Uint8Array(await record.archive.slice(0,8).arrayBuffer());
+ const magic=new Uint8Array(record.archive.slice(0,8));
  if(String.fromCharCode(...magic)!=='RFSBIN01')throw Error('本機工作區封裝格式錯誤');
- const project=await unpackProject(record.archive);
+ const project=await unpackProject(new Blob([record.archive]));
  return {record,project};
 }
 /** Encode and verify before opening the write transaction. Rotate only a verified
@@ -55,7 +56,7 @@ export async function saveWorkspace(snapshot:WorkspaceSnapshot,expectedGeneratio
   try{previous={...(await decode(observed.current,CURRENT)).record,id:PREVIOUS};}
   catch{ /* Preserve the prior backup instead of rotating a damaged current. */ }
  }
- const archive=await packBinary([...snapshot.sources],snapshot.plots,snapshot.view,snapshot.plotView,snapshot.overviewColumns,snapshot.diagram);
+ const archive=await (await packBinary([...snapshot.sources],snapshot.plots,snapshot.view,snapshot.plotView,snapshot.overviewColumns,snapshot.diagram)).arrayBuffer();
  const next:StoredWorkspace={id:CURRENT,schema:1,generation:generation(),revision,archive};
  await decode(next,CURRENT);
  const db=await openStorage();
@@ -75,7 +76,7 @@ export async function saveWorkspace(snapshot:WorkspaceSnapshot,expectedGeneratio
   };
  });}finally{db.close();}
  try{
-  const {current}=await readSlots(),stored=validateRecord(current,CURRENT);
+  const {current}=await readSlots(),stored=await validateRecord(current,CURRENT);
   if(stored.generation!==next.generation||stored.revision!==revision)throw new WorkspaceConflictError();
   await decode(stored,CURRENT);
  }catch(e){throw new WorkspaceReadbackError(e);}

@@ -4,7 +4,7 @@
 
 ## 使用
 
-下載或建置 `RF_Studio.html`，用 Chrome 或 Edge 開啟。線上版：https://rfstudio.pages.dev （需登入）。
+下載或建置 `RF_Studio.html`，用 Chrome 或 Edge 開啟；Firefox 與 Safari 也能用，但存檔時會下載一份新檔，不能直接寫回原檔。線上版：https://rfstudio.pages.dev （需登入）。
 
 | 頁面 | 做什麼 |
 |---|---|
@@ -53,7 +53,7 @@ npm run preview:live
 npm run test:e2e
 ```
 
-只跑一組：`npm run test:e2e -- --group pages`（或 `files`）。需要 Playwright；`RF_CHROMIUM` 可指定瀏覽器，`RF_SHOTS` 可指定截圖資料夾。缺少必要工具時會回報 BLOCKED，不算通過。
+只跑一組：`npm run test:e2e -- --group pages`（或 `files`）。需要 Playwright；`RF_CHROMIUM` 可指定 Chromium 的位置，`RF_BROWSER=firefox` 或 `webkit` 換瀏覽器，`RF_SHOTS` 可指定截圖資料夾。缺少必要工具時會回報 BLOCKED，不算通過。
 
 `tests/reference/` 的比對需要 `requirements.txt` 裡的套件，多數會下載公開資料。
 

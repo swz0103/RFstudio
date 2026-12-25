@@ -55,3 +55,5 @@ export function glyph(name:keyof typeof GLYPH|string):SVGSVGElement{
  const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',GLYPH[name]??name);s.append(p);return s;
 }
 export function iconAct(name:string,label:string,run:(e:MouseEvent)=>void):HTMLButtonElement{const b=act('',run,'b-icon',label);b.append(glyph(name));return b}
+/** Runs `work` after the element has changed size, in the next frame: drawing inside the notice itself makes WebKit report a loop. */
+export function onResize(e:Element,work:()=>void){new ResizeObserver(()=>requestAnimationFrame(work)).observe(e)}

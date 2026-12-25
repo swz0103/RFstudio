@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require(process.env.RF_PLAYWRIGHT || 'playwright');
+const { engine, kind } = require('../support/browser.cjs');
 
 const root = path.resolve(__dirname, '../..');
 const url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href;
@@ -12,7 +12,7 @@ const s2p = path.join(root, 'tests/fixtures/measured/pcb-sma-multiline/line_10_0
 const pass = n => console.log('PASS', n);
 
 (async () => {
-  const b = await chromium.launch({ executablePath: process.env.RF_CHROMIUM || undefined });
+  const b = await engine.launch();
   const context = await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   const p = await context.newPage(); p.setDefaultTimeout(8000);
   const errors = []; p.on('pageerror', e => errors.push(String(e)));

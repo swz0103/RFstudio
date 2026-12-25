@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require(process.env.RF_PLAYWRIGHT || 'playwright');
+const { engine, kind } = require('../support/browser.cjs');
 
 const root = path.resolve(__dirname, '../..');
 const url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href;
@@ -12,7 +12,7 @@ const files = ['line_0_0mm.s2p', 'line_10_0mm.s2p', 'step_line.s2p'].map(f => pa
 const pass = n => console.log('PASS', n);
 
 (async () => {
-  const b = await chromium.launch({ executablePath: process.env.RF_CHROMIUM || undefined });
+  const b = await engine.launch();
   const context = await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   const p = await context.newPage(); p.setDefaultTimeout(10000);
   const errors = []; p.on('pageerror', e => errors.push(String(e)));
@@ -69,7 +69,7 @@ const pass = n => console.log('PASS', n);
   await p.locator('.b-name').click(); await p.locator('.b-menu').getByText('存一份在瀏覽器').click();
   await p.waitForFunction(() => document.querySelector('.b-saved').dataset.kind === 'local');
   await button('S22', p.locator('.b-params')).click(); await p.waitForFunction(() => document.querySelector('.b-saved').dataset.kind === 'dirty');
-  await p.evaluate(() => { window.showSaveFilePicker = async () => ({ name: 'x.rfproject', getFile: async () => new File([], 'x.rfproject'), createWritable: async () => { throw new Error('disk full'); }, queryPermission: async () => 'granted', requestPermission: async () => 'granted' }); });
+  await p.evaluate(() => { window.showOpenFilePicker ??= async () => []; window.showSaveFilePicker = async () => ({ name: 'x.rfproject', getFile: async () => new File([], 'x.rfproject'), createWritable: async () => { throw new Error('disk full'); }, queryPermission: async () => 'granted', requestPermission: async () => 'granted' }); });
   await p.locator('.b-name').click(); await p.locator('.b-menu').getByText('另存新檔').click();
   await p.waitForFunction(() => document.querySelector('.b-saved').textContent === '存檔失敗');
   assert.ok(await p.locator('.b-toast.bad').isVisible(), 'the reason stays on screen');

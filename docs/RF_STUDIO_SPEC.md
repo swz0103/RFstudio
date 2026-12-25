@@ -226,7 +226,9 @@ RF-05 二埠穩定度、增益、K/Δ/μ 等以已知定義、線性 S 參數、
 - 圖表外觀隨專案保存，不受介面樣式影響。使用者輸入的文字可以自己換字型。
 - 示意圖以 PCB 量測為準；參考面畫在校正完成後的正確位置。
 - 所有量測資料只在本機處理。最終產品不用安裝，檔案存在本機。
-- 支援 Chrome 與 Edge；Firefox、WebKit、手機實機與 Windows 桌面版尚未驗收。
+- 支援 Chrome、Edge 與 Firefox；WebKit（Safari 的核心）在 Linux 上通過同一組測試，Mac 上的 Safari、手機實機與 Windows 桌面版尚未驗收。
+- Firefox 與 Safari 沒有直接寫回原檔的功能，存檔改為下載。
+- WebKit 26.0 不會把貼上送給表格，26.6 正常；驗收以目前的正式版本為準。
 
 ## 9. 驗證與品質閘門
 
@@ -262,7 +264,7 @@ RF-05 二埠穩定度、增益、K/Δ/μ 等以已知定義、線性 S 參數、
 
 舊專案相容以 `tests/fixtures/projects/`（由 Alpha 0.30 實際產生）與 V0.49 工作區檔驗證，要求圖表、標記與數值不變。存檔測試使用真實 origin 與瀏覽器的寫入介面，涵蓋寫入失敗、無法確認的寫入、兩個視窗互相覆蓋、損壞副本與資料庫升級。
 
-公開量測資料與獨立程式的比對在 `tests/reference/` 與 `tests/e2e/public_*.py`，同樣操作正式產品。Firefox、WebKit 與跨平台執行仍待驗收。
+公開量測資料與獨立程式的比對在 `tests/reference/` 與 `tests/e2e/public_*.py`，同樣操作正式產品。每個 PR 另以 Firefox 與 WebKit 跑全部瀏覽器測試；Mac 與 Windows 上的執行仍待驗收。
 
 ## 10. 現況
 
