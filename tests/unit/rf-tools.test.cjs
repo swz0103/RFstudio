@@ -34,6 +34,27 @@ test('limits look between the samples and never pass a range that was not measur
   assert.deepEqual([a, b, c, d, e].map(v => v.state), ['pass', 'fail', 'partial', 'none', 'fail']); near(a.margin, 1, 1e-9); near(b.worst, -15, 1e-9); assert.equal(b.at, 1.5e9); near(e.margin, -5, 1e-9);
   assert.throws(() => judge(n, [lim(2e9, 1e9, 'max', 0)]), /結束頻率/);
 });
+test('missing, doubtful and zero values never make a pass, and a trusted miss still fails', () => {
+  const at = (v, more = {}) => ({ ...net(v.map((x, k) => [(k + 1) * 1e9, x === 0 ? 0 : 10 ** (x / 20), 0]), 1), ...more }), one = (n, side, db, from = 1e9, to = 5e9) => judge(n, [{ i: 0, j: 0, from, to, side, db }])[0];
+  const flat = [-20, -20, -5, -20, -20], q = (...v) => ({ quality: Uint8Array.from(v) });
+  assert.equal(one(at(flat), 'max', -10).state, 'fail'); assert.equal(one(at(flat), 'max', -4).state, 'pass');
+  // The bad point is doubtful: neither a failure nor a pass, and the hole is named.
+  const d = one(at(flat, q(0, 0, 2, 0, 0)), 'max', -10); assert.equal(d.state, 'partial'); assert.deepEqual(d.missing, [2e9, 4e9]); assert.equal(one(at(flat, q(0, 0, 2, 0, 0)), 'max', -25).state, 'fail');
+  assert.equal(one(at(flat, q(0, 0, 2, 0, 0)), 'max', -10, 1e9, 2e9).state, 'pass', 'the hole is outside the limit'); assert.equal(one(at(flat, q(0, 0, 2, 0, 0)), 'max', -10, 2.4e9, 3.4e9).state, 'none');
+  const m = at(flat); m.mask[2] = 0; assert.equal(one(m, 'max', -10).state, 'partial'); assert.equal(one(at(flat, { gaps: [[2.5e9, 2.6e9]] }), 'max', -4).state, 'partial');
+  const w = one(at(flat, q(1, 1, 0, 0, 0)), 'max', -4); assert.equal(w.state, 'pass'); assert.equal(w.weak, 2);
+  // Exactly zero is a reading: as low as can be.
+  const z = at([-20, 0, -20, -20, -20]); z.data[2] = 0; assert.equal(one(z, 'max', -10).state, 'pass'); const low = one(z, 'min', -30); assert.equal(low.state, 'fail'); assert.equal(low.at, 2e9); assert.equal(low.worst, -Infinity); near(one(z, 'min', -30, 1e9, 1.5e9).worst, -26.02, .01);
+  assert.equal(one(at([-20]), 'max', -10, 1e9, 1e9).state, 'pass', 'a file of one point');
+  const many = 250000, long = { ...net([[1, 0, 0]], 2), freqHz: Float64Array.from({ length: many }, (_, k) => (k + 1) * 1e4), data: new Float64Array(8 * many).fill(.5), mask: new Uint8Array(4 * many).fill(1) }; near(filterMetrics(long).rippleDb, 0, 1e-12);
+  const notch = filterMetrics(net(Array.from({ length: 11 }, (_, k) => { const g = k === 5 ? 0 : .9; return [(k + 1) * 1e9, .1, 0, g, 0, g, 0, .1, 0]; }))); assert.equal(notch.shape, 'stop'); assert.equal(notch.rejectionDb, Infinity); assert.equal(notch.centerHz, 6e9); assert.ok(notch.widthHz > 0 && notch.widthHz < 2e9);
+});
+test('what a calibration knows about its points survives the file', () => {
+  const { writeTouchstone } = at('project/touchstone-writer'), { doubts } = at('model/network'), n = { ...net(Array.from({ length: 40 }, (_, k) => [1e8 / 3 * (k + 1), .1 * (k % 3), 0]), 1), quality: Uint8Array.from({ length: 40 }, (_, k) => k % 4 === 1 ? 2 : k % 4 === 2 ? 1 : 0), gaps: [[1e7 / 3 * 95, 1e7 / 3 * 96]] };
+  const text = writeTouchstone(n), notes = [], back = parseTouchstone('a.s1p', text, '', notes); assert.deepEqual([...back.quality], [...n.quality]); assert.deepEqual(back.gaps, n.gaps); assert.match(notes.join(), /10 個頻率點/); assert.equal(writeTouchstone(back), text);
+  assert.deepEqual(doubts(back).breaks, [9]); assert.equal(doubts(parseTouchstone('a.s1p', '# Hz S RI R 50\n1 0 0\n')), undefined); assert.ok(!('quality' in parseTouchstone('a.s1p', '! RF-Studio is a program\n# Hz S RI R 50\n1 0 0\n')));
+  const odd = []; parseTouchstone('a.s1p', '! RF-Studio unreliable Hz: 5..1 x 1..1\n# Hz S RI R 50\n1 0 0\n2 0 0\n', '', odd); assert.match(odd.join('；'), /1 個頻率點.*讀不懂/);
+});
 test('filter numbers equal the ladder made by scikit-rf', () => {
   const m = filterMetrics(net(ref.filter.rows)); assert.equal(m.shape, 'band'); near(m.from, ref.filter.low, 2e6); near(m.to, ref.filter.high, 2e6); near(m.rippleDb, .5, .02); near(m.lossDb, 0, .01); near(m.returnLossDb, 9.6, .3); assert.ok(m.shapeFactor > 1.5 && m.shapeFactor < 3); assert.ok(m.rejectionDb > 60); assert.ok(m.delayS > 1e-9 && m.delayS < 1e-8);
   const shaped = f => net(Array.from({ length: 101 }, (_, i) => { const x = (i + 1) * 1e8, g = f(x); return [x, 0, 0, g, 0, g, 0, 0, 0]; }));

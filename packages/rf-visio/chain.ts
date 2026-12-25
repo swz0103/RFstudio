@@ -3,12 +3,13 @@ import {spec} from "./symbols";
 /** One part on the way of a signal. `gainDb`/`nfDb` are missing when the drawing does not say. */
 export interface ChainPart{readonly id:string;readonly name:string;readonly gainDb?:number|undefined;readonly nfDb?:number|undefined;readonly oip3Dbm?:number|undefined}
 /** `wires[i]` leads from part i to part i+1. */
-export interface Chain{readonly parts:readonly ChainPart[];readonly wires:readonly string[];readonly inputDbm?:number|undefined}
+export interface Chain{readonly parts:readonly ChainPart[];readonly wires:readonly string[];readonly inputDbm?:number|undefined;/** Stages in the drawing with numbers that this chain does not pass. */readonly others:readonly string[]}
 /** Ends and joints that change nothing are shown in the drawing but are not stages. */
 const plain=new Set(["antenna","array","source","crystal","load","ground","short","open","connector","dsp","vna","spectrum","powermeter","annotation","node","rfport","gsg","dcpad"]);
 const starters=new Set<string>(["antenna","array","source","rfport","gsg"]);
 export const isStage=(s:Shape)=>!plain.has(s.kind)||s.params?.gainDb!==undefined;
 export const isPassive=(s:Shape)=>!!spec(s.kind).passive;
+const named=(s:Shape)=>s.label.replace(/\s+/g," ").trim()||spec(s.kind).name;
 const through=(s:Shape,port:string):readonly string[]=>{
  const pairs=spec(s.kind).through;
  if(s.ports)return s.ports.filter(p=>p.id!==port).map(p=>p.id);
@@ -43,8 +44,8 @@ export function findChain(d:Drawing,chosen:readonly string[]=[]):Chain|undefined
  }
  if(!best||score[2]<1||want.size&&score[0]<1)return undefined;
  const order=ordered(best,shapes);
- const head=shapes.get(order.ids[0])!;
- return {wires:order.wires,...(head.params?.powerDbm===undefined?{}:{inputDbm:head.params.powerDbm}),parts:order.ids.map(id=>{const s=shapes.get(id)!,p=s.params,stage=isStage(s),gain=p?.gainDb??(stage?undefined:0);return {id,name:s.label.replace(/\s+/g," ").trim()||spec(s.kind).name,gainDb:gain,nfDb:p?.nfDb??(gain!==undefined&&(isPassive(s)||!stage)?Math.max(0,-gain):undefined),oip3Dbm:p?.oip3Dbm}})};
+ const head=shapes.get(order.ids[0])!,others=list.filter(s=>isStage(s)&&s.params!==undefined&&!order.ids.includes(s.id)).map(named);
+ return {others,wires:order.wires,...(head.params?.powerDbm===undefined?{}:{inputDbm:head.params.powerDbm}),parts:order.ids.map(id=>{const s=shapes.get(id)!,p=s.params,stage=isStage(s),gain=p?.gainDb??(stage?undefined:0);return {id,name:named(s),gainDb:gain,nfDb:p?.nfDb??(gain!==undefined&&(isPassive(s)||!stage)?Math.max(0,-gain):undefined),oip3Dbm:p?.oip3Dbm}})};
 }
 /** A row of parts that work both ways can be read from either end; antennas and sources come first, else left to right. */
 function ordered(c:{ids:string[];wires:string[]},shapes:ReadonlyMap<string,Shape>){

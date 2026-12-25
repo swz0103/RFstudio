@@ -22,7 +22,7 @@ export class ComponentTool extends ToolFrame{
   refill(this.form,this.fileRow(this.why,f),options,el('p','b-opt-head','等效電路'),this.row(coil?'電感 L':'電容 C',coil?show(m.value*1e9):show(m.value*1e12),coil?'nH':'pF'),this.row(coil?'並聯電容':'串聯電感',coil?show(m.parasitic*1e15,3):show(m.parasitic*1e12,3),coil?'fF':'pH'),this.row('串聯電阻',show(m.ohms,3),'Ω'),this.row('自振頻率',m.resonanceHz?show(m.resonanceHz/1e9):'',m.resonanceHz?'GHz'+(m.measured?'':' 推算'):''),this.row('最高 Q',show(best.q,3),best.q?'在 '+ghz(best.f):''),explain,kinds);
   const axis={axis:'left' as const,xLabel:'頻率 (GHz)'};
   // Near resonance the reactance runs off to infinity; the scale follows the useful part.
-  const top=Math.max(...m.rows.filter(r=>r.f<=m.fitTo).map(r=>Math.abs(r.z.im)))*1.5,clip=(y:number)=>Math.abs(y)>top*4?NaN:y;
+  const top=m.rows.reduce((n,r)=>r.f<=m.fitTo?Math.max(n,Math.abs(r.z.im)):n,0)*1.5,clip=(y:number)=>Math.abs(y)>top*4?NaN:y;
   if(this.view==='q')this.draw([{id:'q',name:'Q',color:BLUE,...axis,yLabel:'Q',points:m.rows.filter(r=>r.f<=(m.resonanceHz??Infinity)).map(r=>({x:r.f/1e9,y:r.q}))}],[],[0,undefined]);
   else this.draw([{id:'z',name:'量測',color:ORANGE,width:3.4,...axis,yLabel:'電抗 X (Ω)',points:m.rows.map(r=>({x:r.f/1e9,y:clip(r.z.im)}))},{id:'m',name:'模型',color:BLUE,...axis,points:m.rows.map(r=>({x:r.f/1e9,y:clip(r.model.im)}))}],[],coil?[0,top]:[-top,undefined],[0]);
  }

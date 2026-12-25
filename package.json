@@ -1,6 +1,6 @@
 {
   "name": "rf-studio-r2",
-  "version": "0.51.0",
+  "version": "0.52.0",
   "private": true,
   "scripts": {
     "preview:live": "node scripts/preview.cjs",

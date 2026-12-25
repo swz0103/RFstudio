@@ -15,7 +15,7 @@ function swap<T>(v:T,from:NetworkView,to:NetworkView):T{
 }
 function moved(n:NetworkView,to:number,from:number,step:number):Network{
  const count=n.freqHz.length,size=n.ports*n.ports,data=Float64Array.from({length:2*size*count},(_,k)=>n.data.at(k)!);for(let k=0;k<count;k++)data[index(n,k,to,from)]+=step;
- return {...n,freqHz:Float64Array.from({length:count},(_,k)=>n.freqHz.at(k)!),data,mask:Uint8Array.from({length:size*count},(_,k)=>n.mask.at(k)!)};
+ return {ports:n.ports,z0:n.z0,waveDef:n.waveDef,sourceId:n.sourceId,freqHz:Float64Array.from({length:count},(_,k)=>n.freqHz.at(k)!),data,mask:Uint8Array.from({length:size*count},(_,k)=>n.mask.at(k)!)};
 }
 export async function errorRange(j:Job,base:Outcome,repeat:number,pause:()=>Promise<void>=async()=>{},progress:(done:number)=>boolean=()=>true):Promise<ErrorRange|undefined>{
  if(!(repeat>0&&repeat<.1))throw Error('重複性要小於 −20 dB');

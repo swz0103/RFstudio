@@ -2,7 +2,7 @@ import {rank,type Candidate,type Slot} from '../../../packages/calibration/file-
 import {errorRange,type ErrorRange} from '../../../packages/calibration/error-range';
 import {bands,commonGrid,outcomeNetwork,type Job,type Outcome,type Row} from '../../../packages/calibration/workflow';
 import type {Curve} from '../../../packages/chart/multi';
-import {index,type NetworkView} from '../../../packages/model/network';
+import {DOUBTFUL,doubts,FINE,index,type NetworkView} from '../../../packages/model/network';
 import {benchPalette} from '../../../packages/model/origin-style';
 import {writeTouchstone} from '../../../packages/project/touchstone-writer';
 import {download} from '../browser/export';
@@ -16,7 +16,7 @@ const number=(t:string)=>t.trim()?Number(t.trim().replace('−','-')):NaN;
 const db=(re:number,im:number)=>20*Math.log10(Math.max(Math.hypot(re,im),1e-15));
 /** Every frequency as a point; a frequency without a value breaks the line. */
 export function magnitudeCurve(n:NetworkView,i:number,j:number,id:string,name:string,color:string):Curve{
- return {id,name,color,xLabel:'頻率 (GHz)',yLabel:'幅度 (dB)',axis:'left',points:Array.from(n.freqHz,(f,k)=>{const a=index(n,k,i,j);return {x:f/1e9,y:n.mask.at(a/2)?db(n.data.at(a)!,n.data.at(a+1)!):NaN}})};
+ const doubt=doubts(n);return {...(doubt?{doubt}:{}),id,name,color,xLabel:'頻率 (GHz)',yLabel:'幅度 (dB)',axis:'left',points:Array.from(n.freqHz,(f,k)=>{const a=index(n,k,i,j);return {x:f/1e9,y:n.mask.at(a/2)?db(n.data.at(a)!,n.data.at(a+1)!):NaN}})};
 }
 export class ResultView {
  readonly root=el('div','b-cal-result');private readonly head=el('div','b-result-head');private readonly params=el('div','b-result-params');private readonly figure:FigureView;private readonly foot=el('p','b-note b-result-foot');
@@ -32,10 +32,10 @@ export class ResultView {
   const s=this.host.sources().find(v=>v.id===this.added);if(s&&plotFile(this.host,s))this.toChart();
  }
  private render(){
-  const o=this.outcome!,good=o.rows.filter(r=>'s' in r).length,lost=bands(o.rows,r=>'reason' in r),suspect=bands(o.rows,r=>'s' in r&&!!r.suspect),weak=bands(o.rows,r=>'s' in r&&!!r.weak&&!r.suspect),doubtful=o.rows.filter(r=>'s' in r&&r.suspect).length;
+  const o=this.outcome!,lost=bands(o.rows,r=>'reason' in r),suspect=bands(o.rows,r=>'s' in r&&!!r.suspect),weak=bands(o.rows,r=>'s' in r&&!!r.weak&&!r.suspect),count=(b:readonly {points:number}[])=>b.reduce((n,q)=>n+q.points,0),fine=o.rows.length-count(lost)-count(suspect)-count(weak),counts=([[fine,'正常'],[count(suspect),'不可信'],[count(weak),'誤差較大'],[count(lost),'沒有結果']] as const).filter(([n],k)=>n||!k).map(([n,t])=>`${n} 點${t}`).join('、');
   const range=(b:{from:number;to:number})=>b.from===b.to?(b.from/1e9).toPrecision(4)+' GHz':frequencyRange(b.from,b.to),list=(b:readonly {from:number;to:number}[])=>b.slice(0,2).map(range).join('、')+(b.length>2?` 等 ${b.length} 段`:'');
-  const reason=o.rows.find((r):r is Extract<Row,{reason:string}>=>'reason' in r)?.reason,says=[...(lost.length?[`${list(lost)} 沒有結果：${reason}`]:[]),...(suspect.length?[`${list(suspect)} 標準件互相對不上，不可信`]:[]),...(weak.length?[`${list(weak)} 線長差不合適，誤差較大`]:[])];
-  refill(this.head,el('div','',el('h1','',`${this.info.title}，${good-doubtful} / ${o.rows.length} 點可用`),el('p','b-note',says.join('；')||`${this.info.name}　${this.info.method}`),...(this.info.alert?[el('p','b-note b-bad',this.info.alert.say,...(this.info.alert.fix?['　',act(this.info.alert.fix.label,this.info.alert.fix.run,'b-link b-blue')]:[]))]:[])),el('div','b-actions',act('改設定',()=>{closePicker();this.back()},'b-link'),act('畫成圖表',()=>void this.chart(),'b-link'),act(`輸出 S${o.ports}P`,()=>{download(new Blob([this.text],{type:'text/plain'}),this.file);this.host.report('已輸出 '+this.file)},'b-primary')));
+  const reason=o.rows.find((r):r is Extract<Row,{reason:string}>=>'reason' in r)?.reason,says=[...(lost.length?[`${list(lost)} 沒有結果：${reason}`]:[]),...(suspect.length?[`${list(suspect)} 標準件互相對不上，不可信`]:[]),...(weak.length?[`${list(weak)} 線長差不合適，誤差較大`]:[]),...this.gain()];
+  refill(this.head,el('div','',el('h1','',`${this.info.title}，${fine===o.rows.length?`${fine} 點都正常`:counts}`),el('p','b-note',says.join('；')||`${this.info.name}　${this.info.method}`),...(this.info.alert?[el('p','b-note b-bad',this.info.alert.say,...(this.info.alert.fix?['　',act(this.info.alert.fix.label,this.info.alert.fix.run,'b-link b-blue')]:[]))]:[])),el('div','b-actions',act('改設定',()=>{closePicker();this.back()},'b-link'),act('畫成圖表',()=>void this.chart(),'b-link'),act(`輸出 S${o.ports}P`,()=>{download(new Blob([this.text],{type:'text/plain'}),this.file);this.host.report('已輸出 '+this.file)},'b-primary')));
   const cell=(i:number,j:number)=>{const key=i+','+j,b=act(`S${i+1}${j+1}`,()=>{if(this.shown.has(key)){if(this.shown.size>1)this.shown.delete(key)}else this.shown.add(key);this.render()},'b-param');b.setAttribute('aria-pressed',String(this.shown.has(key)));const k=[...this.shown].indexOf(key);if(k>=0)b.style.setProperty('--c',this.colour(k));return b};
   const slot:Slot={key:'compare',kind:'dut',ports:Array.from({length:o.ports},(_,p)=>p)},other=this.host.sources().find(s=>s.id===this.against);
   const compare=act(other?'對照 '+shortName(other):'和已知答案比較',()=>openPicker(compare,'對照檔案',()=>rank(slot,this.files).map(r=>{const n=this.files.find(f=>f.id===r.id)?.net;return {...r,best:false,net:n,info:n?[`${n.ports} 埠`,frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0),`${n.freqHz.length} 點`]:[]}}),this.against,id=>{this.against=id;this.render()}),'b-link b-blue');compare.setAttribute('aria-haspopup','listbox');
@@ -47,8 +47,18 @@ export class ResultView {
  private curves():Curve[]{
   const o=this.outcome!,n=o.ports,all:NetworkView={...outcomeNetwork(o)},full=new Float64Array(o.rows.length*n*n*2),mask=new Uint8Array(o.rows.length*n*n);
   o.rows.forEach((r,k)=>{if('s' in r)r.s.forEach((q,i)=>q.forEach((c,j)=>{const a=k*n*n+i*n+j;full[2*a]=c.re;full[2*a+1]=c.im;mask[a]=1}))});
-  const net:NetworkView={...all,freqHz:Float64Array.from(o.rows,r=>r.hz),data:full,mask},ref=this.reference,out:Curve[]=[];
-  [...this.shown].forEach((key,k)=>{const [i,j]=key.split(',').map(Number),name=`S${i+1}${j+1}`;if(ref)out.push({...magnitudeCurve(ref,i,j,'r'+key,name+' 對照',this.colour(k)),dash:'5 3',width:1.2});const c=magnitudeCurve(net,i,j,'c'+key,name,this.colour(k)),near=this.range?.radius;out.push(near?{...c,errorShow:'band',err:o.rows.map((r,q)=>{const e=near[q]?.[i][j];return 's' in r&&e!==undefined?20*Math.log10(1+e*this.reach/Math.max(Math.hypot(r.s[i][j].re,r.s[i][j].im),1e-9)):NaN})}:c)});return out;
+  const net:NetworkView={...all,freqHz:Float64Array.from(o.rows,r=>r.hz),data:full,mask,quality:Uint8Array.from(o.rows,r=>'s' in r&&r.suspect?DOUBTFUL:FINE),gaps:undefined},ref=this.reference,out:Curve[]=[];
+  [...this.shown].forEach((key,k)=>{const [i,j]=key.split(',').map(Number),name=`S${i+1}${j+1}`;if(ref)out.push({...magnitudeCurve(ref,i,j,'r'+key,name+' 對照',this.colour(k)),dash:'5 3',width:1.2});const c=magnitudeCurve(net,i,j,'c'+key,name,this.colour(k)),near=this.range?.radius;out.push(near?{...c,errorShow:'band',...this.width(i,j)}:c)});return out;
+ }
+ /** The band in dB. Downwards it is wider, and without end once the error is as large as the value. */
+ private width(i:number,j:number){
+  const part=this.outcome!.rows.map((r,q)=>{const e=this.range?.radius[q]?.[i][j];return 's' in r&&e!==undefined?e*this.reach/Math.max(Math.hypot(r.s[i][j].re,r.s[i][j].im),1e-9):NaN});
+  return {err:part.map(e=>20*Math.log10(1+e)),errLow:part.map(e=>e<1?-20*Math.log10(1-e):e>=1?Infinity:NaN)};
+ }
+ /** A little more out than in is what a wrong standard looks like; an amplifier gives far more. */
+ private gain():string[]{
+  let top=0,at=0;for(const r of this.outcome!.rows)if('s' in r&&!r.suspect)for(const row of r.s)for(const c of row){const m=Math.hypot(c.re,c.im);if(m>top){top=m;at=r.hz}}
+  const more=20*Math.log10(top);return more>.1&&more<3?[`${(at/1e9).toPrecision(4)} GHz 高出 0 dB 有 ${more.toFixed(1)} dB；待測件若沒有放大，請檢查標準件`]:[];
  }
  private get reach(){return 10**(number(this.repeat)/20)/1e-3}
  /** The usual and the largest radius of the error, over the parameters on screen or over all of them. */
@@ -68,7 +78,7 @@ export class ResultView {
  }
  /** Largest and typical distance to the known answer, over the parameters on screen. */
  private difference():string{
-  const ref=this.reference,o=this.outcome!;if(!ref)return '';const net=outcomeNetwork(o),g=commonGrid([net,ref]);if(!g.hz.length)return '沒有相同的頻率點';
+  const ref=this.reference,o=this.outcome!;if(!ref)return '';if(ref.z0.some(z=>z.re!==o.z0||z.im!==0))return '參考阻抗不同，不能比較';const net=outcomeNetwork(o),g=commonGrid([net,ref]);if(!g.hz.length)return '沒有相同的頻率點';
   const d:number[]=[];g.hz.forEach((_,k)=>{for(const key of this.shown){const [i,j]=key.split(',').map(Number),a=index(net,g.at[0][k],i,j),b=index(ref,g.at[1][k],i,j);if(ref.mask.at(b/2))d.push(Math.hypot(net.data.at(a)!-ref.data.at(b)!,net.data.at(a+1)!-ref.data.at(b+1)!))}});
   if(!d.length)return '';d.sort((a,b)=>a-b);return `複數差異：一般 ${d[d.length>>1].toPrecision(2)}，最大 ${d[d.length-1].toPrecision(2)}`;
  }

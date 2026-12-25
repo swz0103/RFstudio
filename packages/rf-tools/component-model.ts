@@ -1,4 +1,4 @@
-import {index,type NetworkView} from '../model/network';
+import {index,usable,type NetworkView} from '../model/network';
 import type {C} from './circles';
 export type Mount='one'|'series'|'shunt';
 export interface ComponentModel{
@@ -8,7 +8,7 @@ export interface ComponentModel{
 }
 const div=(a:C,b:C):C=>{const d=b.re**2+b.im**2;return {re:(a.re*b.re+a.im*b.im)/d,im:(a.im*b.re-a.re*b.im)/d}},median=(v:number[])=>{const s=[...v].sort((a,b)=>a-b);return s[s.length>>1]};
 function impedance(n:NetworkView,k:number,mount:Mount):C|undefined{
- const r=n.z0[0].re,s=(i:number,j:number):C=>{const a=index(n,k,i,j);return {re:n.data.at(a)!,im:n.data.at(a+1)!}},ok=(i:number,j:number)=>!!n.mask.at(index(n,k,i,j)/2);
+ const r=n.z0[0].re,s=(i:number,j:number):C=>{const a=index(n,k,i,j);return {re:n.data.at(a)!,im:n.data.at(a+1)!}},ok=(i:number,j:number)=>usable(n,k,i,j);
  if(mount==='one'){if(!ok(0,0))return undefined;const g=s(0,0),z=div({re:1+g.re,im:g.im},{re:1-g.re,im:-g.im});return {re:z.re*r,im:z.im*r}}
  if(!ok(1,0))return undefined;const t=s(1,0);// Exact for a lone series or shunt element between equal ports.
  const z=mount==='series'?div({re:2*(1-t.re),im:-2*t.im},t):div(t,{re:2*(1-t.re),im:-2*t.im});return {re:z.re*r,im:z.im*r};

@@ -19,7 +19,8 @@ function network(input:Network):NetworkView {
  return Object.freeze({
   ports:input.ports,sourceId:input.sourceId,waveDef:input.waveDef,
   freqHz:vector(input.freqHz),data:vector(input.data),mask:vector(input.mask),
-  z0:Object.freeze(input.z0.map(z=>Object.freeze({re:z.re,im:z.im})))
+  z0:Object.freeze(input.z0.map(z=>Object.freeze({re:z.re,im:z.im}))),
+  ...(input.quality?{quality:vector(input.quality)}:{}),...(input.gaps?{gaps:Object.freeze(input.gaps.map(([a,b])=>Object.freeze([a,b] as const)))}:{})
  });
 }
 /** Copy on admission, not on read. Freeze table metadata, columns, rows, and

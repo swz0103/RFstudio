@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 root=Path(__file__).resolve().parents[2]
 registry=json.loads((root/'tests/fixtures/algorithm-evidence-inventory.json').read_text())
-actual={str(p.relative_to(root)) for folder in ('rf-core','analysis','calibration','chart') for p in (root/'packages'/folder).rglob('*.ts')}
+actual={str(p.relative_to(root)) for folder in ('rf-core','analysis','calibration','chart','rf-tools') for p in (root/'packages'/folder).rglob('*.ts')}
 actual.update(str(p.relative_to(root)) for p in (root/'packages'/'app').glob('worksheet-spectrum.ts'))
 groups=registry['groups'];listed=[p for g in groups for p in g['paths']]
 assert len(listed)==len(set(listed)), 'duplicate module assignment'

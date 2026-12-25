@@ -1,5 +1,4 @@
-import type {Network,NetworkView} from '../model/network';
-import {index} from '../model/network';
+import {DOUBTFUL,FINE,index,WEAK as LARGER,type Network,type NetworkView} from '../model/network';
 import {type Complex} from '../rf-core/complex';
 import type {ComplexMatrix} from '../rf-core/matrix';
 import {deembedFourPort,renormalizeRealScattering,sampleScattering} from '../rf-core/network-matrix';
@@ -176,11 +175,11 @@ export async function runCalibration(j:Job,pause:()=>Promise<void>=async()=>{}):
  });
  return checked();
 }
-/** Solved points only. The caller states how many frequencies were left out. */
+/** Solved points only, with what is known about each: the network says which are doubtful and where there was no result. */
 export function outcomeNetwork(o:Outcome):Network{
  const good=o.rows.filter((r):r is Extract<Row,{s:ComplexMatrix}>=>'s' in r),n=o.ports;if(!good.length)throw Error('沒有任何頻率解得出來');
  const data=new Float64Array(2*n*n*good.length);good.forEach((r,k)=>r.s.forEach((row,a)=>row.forEach((c,b)=>{const i=2*(k*n*n+a*n+b);data[i]=c.re;data[i+1]=c.im})));
- return {ports:n,waveDef:'power',freqHz:Float64Array.from(good,r=>r.hz),data,mask:new Uint8Array(n*n*good.length).fill(1),z0:Array.from({length:n},()=>({re:o.z0,im:0})),sourceId:''};
+ return {ports:n,waveDef:'power',freqHz:Float64Array.from(good,r=>r.hz),data,mask:new Uint8Array(n*n*good.length).fill(1),z0:Array.from({length:n},()=>({re:o.z0,im:0})),sourceId:'',...(o.rows.some(r=>!('s' in r)||r.weak||r.suspect)?{quality:Uint8Array.from(good,r=>r.suspect?DOUBTFUL:r.weak?LARGER:FINE),gaps:bands(o.rows,r=>'reason' in r).map(b=>[b.from,b.to] as const)}:{})};
 }
 /** Neighbouring frequencies with the same verdict, joined into bands. */
 export function bands(rows:readonly Row[],test:(r:Row)=>boolean):{from:number;to:number;points:number}[]{
