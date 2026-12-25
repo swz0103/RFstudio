@@ -3,6 +3,7 @@
 `urlopen` takes the place of urllib's. The caller still compares the bytes with the digest it has pinned.
 A server that is busy (429, 5xx) or a broken connection gets four more tries with growing pauses."""
 import hashlib
+import http.client
 import io
 import os
 import tempfile
@@ -39,7 +40,7 @@ def _load(url, timeout):
                 raise
             asked = error.headers.get('Retry-After', '') if error.headers else ''
             pause = min(120, max(pause, int(asked))) if asked.isdigit() else pause
-        except OSError:
+        except (OSError, http.client.HTTPException):  # A transfer that stops half way is the second kind.
             if pause is None:
                 raise
         time.sleep(pause)
