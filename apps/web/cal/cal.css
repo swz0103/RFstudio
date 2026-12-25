@@ -27,7 +27,7 @@
 #bench .b-embed .b-note{margin-top:35px}
 /* Right side */
 .b-cal-side{min-width:0;overflow:auto;padding:14px 33px 23px 12px;display:flex;flex-direction:column}
-.b-vna{height:150px;flex:none;margin:0 0 5px -12px;background-position:left center}
+.b-vna{height:164px;flex:none;margin:0 0 14px}.b-vna+.b-seg{align-self:center}
 .b-seg{display:flex;gap:4px;align-self:flex-start;flex:none}#bench .b-seg-item{padding:6px 14px;border-radius:8px;font-weight:600;color:var(--b-mute)}#bench .b-seg-item:hover{color:var(--b-ink)}#bench .b-seg-item[aria-pressed=true]{background:var(--b-ink);color:#fff}
 .b-cal-methods{display:flex;flex-wrap:wrap;gap:2px 16px;margin:12px 0 18px;flex:none}#bench .b-cal-methods .b-tab{padding:3px 0}#bench .b-cal-methods .b-tab[aria-pressed=true]{color:var(--b-ink);font-weight:680;box-shadow:0 2px 0 var(--b-blue);border-radius:0}
 .b-cal-state{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:16px;flex:none}.b-cal-state .b-primary{margin-top:2px;flex:none}
