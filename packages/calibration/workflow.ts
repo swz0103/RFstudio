@@ -9,6 +9,7 @@ import {estimatePermittivity,velocityOf} from './line-delay';
 import {correctMultiport,starTerms,termsOfCorrection,unterminateMultiport} from './multiport';
 import {solveOnePort} from './one-port';
 import {solRows} from './session';
+import {switchSpread,switchVerdict,type SwitchFinding} from './switch-check';
 import {calibrateSeparateSoltBatch} from './solt-sweep';
 import {solveKnownThru,type TwelveTerms} from './twelve-term';
 import {negated,reciprocalTerms,signs} from './unknown-thru';
@@ -36,7 +37,7 @@ export type Job={readonly dut:Pick}&(
 export type Row={readonly hz:number;readonly s:ComplexMatrix;readonly residual?:number|undefined;readonly weak?:boolean|undefined;readonly suspect?:boolean|undefined}|{readonly hz:number;readonly reason:string};
 /** `weak`: no pair of lines is long enough at this frequency. `suspect`: the corrected standards miss
  * their own definition by so much that they cannot all be right (switch terms, connectors, wrong file). */
-export interface Outcome{readonly rows:readonly Row[];readonly z0:number;readonly ports:number;readonly permittivity?:number|undefined}
+export interface Outcome{readonly rows:readonly Row[];readonly z0:number;readonly ports:number;readonly permittivity?:number|undefined;/** Line methods: what the lines say about the switch terms. */readonly switching?:SwitchFinding|undefined}
 
 const same=(a:number,b:number)=>Math.abs(a-b)<=1e-9*Math.max(a,b,1);
 /** Frequencies measured in every file. Values are compared, never interpolated. */
@@ -73,7 +74,7 @@ function known(kind:Reflect|'thru',d:Definition,hz:Float64Array,z:number,get:(p:
 /** Plain wording for a point that could not be solved. */
 export function reasonOf(e:unknown):string{
  const t=e instanceof Error?e.message:String(e);
- if(/branch|degenerate|propagation pairs|eigen|usable non-thru|separation/i.test(t))return '線長差太接近半波長的倍數';
+ if(/branch|degenerate|propagation pairs|eigen|usable non-thru|separation/i.test(t))return '線長差太短，或太接近半波長';
  if(/Invalid sample|無效|masked|mask/i.test(t))return '檔案在這個頻率沒有有效資料';
  if(/[Rr]eflect/.test(t))return '反射標準分不出正負';
  if(/^[\x00-\x7f]*$/.test(t))return '這個頻率解不出來';
@@ -139,7 +140,8 @@ export async function runCalibration(j:Job,pause:()=>Promise<void>=async()=>{}):
  const weak=(f:number)=>{let best=0;for(let a=0;a<lines.length;a++)for(let b=a+1;b<lines.length;b++)best=Math.max(best,Math.abs(Math.sin(2*Math.PI*f*(lines[b].lengthM-lines[a].lengthM)/v)));return best<WEAK};
  const multi=j.method==='mtrl',limit=SUSPECT[j.method],lineZ=j.lineOhms??z;if(!(lineZ>0&&Number.isFinite(lineZ)))throw Error('線的阻抗要大於 0');
  // The lines set the reference of the result; from there it is brought to the impedance of the files.
- const checked=():Outcome=>({...done(permittivity),rows:rows.map(r=>{if(!('s' in r))return r;const q=(r.residual??0)>limit?{...r,suspect:true}:r;if(lineZ===z)return q;try{return {...q,s:renormalizeRealScattering(q.s,lineZ,z).value}}catch(e){return {hz:r.hz,reason:reasonOf(e)}}})});
+ const checked=():Outcome=>({...done(permittivity),switching,rows:rows.map(r=>{if(!('s' in r))return r;const q=(r.residual??0)>limit?{...r,suspect:true}:r;if(lineZ===z)return q;try{return {...q,s:renormalizeRealScattering(q.s,lineZ,z).value}}catch(e){return {hz:r.hz,reason:reasonOf(e)}}})});
+ const switching=switchVerdict(lines[0].picks.map((_,k)=>switchSpread(lines.map(l=>get(l.picks[k])),j.switches&&[get(j.switches[0]),get(j.switches[k+1])])));
  if(ports===2){
   const [r1,r2]=j.reflect[0],sw=j.switches,switchTerms=sw?{kind:'measured' as const,forward:get(sw[1]),reverse:get(sw[0])}:{kind:'resolved' as const};
   // A reflect kept as one two-port file can have its switch terms removed like the lines.

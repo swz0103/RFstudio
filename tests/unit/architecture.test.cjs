@@ -6,7 +6,7 @@ const MAY_USE = {
   format: [], 'rf-visio': [],
   model: ['rf-visio'],
   'rf-core': ['model'],
-  parsers: ['model', 'format'],
+  parsers: ['model', 'format', 'rf-core'],
   analysis: ['model', 'rf-core'],
   calibration: ['model', 'rf-core', 'analysis'],
   'rf-tools': ['model', 'rf-core', 'parsers'],

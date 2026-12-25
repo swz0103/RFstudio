@@ -100,6 +100,13 @@ baseline/            第 49 版，用來驗證舊檔相容，必須保留
 
 Sij = 從輸入埠 j 至輸出埠 i 的散射參數，內部埠索引 0-based，UI 1-based。頻率 k 的索引 `2*(k*N*N+i*N+j)` 是 Re 的索引，Im 為下一個元素。輸入頻率必須有限、非負且嚴格遞增；特殊不等網格情況由顯式運算策略處理。實數共同 Z0 的現有支援不可誤標為任意複數、每埠 Z0 已完成。新模型要能表示而非默認支援這些擴充。
 
+#### 匯入
+
+- 嚴格解析器先讀；它接受的檔案結果不變，因此舊專案重讀後數值相同。被拒絕的表格才由 `packages/parsers/loose-table.ts` 整理：略過說明列與文字欄、合併單位列、補重複欄名、把第一欄相同的多段數據併成一張表。
+- 看起來是數字卻讀不出來的值、欄數不同的列、分不出小數或千分位的逗號、第一欄不同的多段數據，一律拒絕並指出位置，不默默丟掉。
+- Y、Z 參數與各埠不同的實數參考阻抗換算成同一阻抗的 S 參數（對照 scikit-rf，差異小於 1e-14）。頻率全部遞減時反轉；重複頻率只有在數據完全相同時合併。
+- 做過的整理記在解析結果的 `note`，匯入時顯示。原始檔位元組不變。
+
 ### 4.2 工作區命令與交易（D01–D04）
 
 D01 工作區命令包含匯入、來源更名/移除/替換、建立/複製/重排/移除圖表、曲線/標記/樣式/布局編輯、建立衍生結果、開啟/遷移與保存。成功一次命令產生一次有效快照；可撤銷的工程操作共用單一有界歷史。無效命令不改變工程快照、歷史或持久資料。既有 50 步上限可作初始預設。歷史不必跨關閉持久化，並須明示。
@@ -186,6 +193,10 @@ RF-05 二埠穩定度、增益、K/Δ/μ 等以已知定義、線性 S 參數、
 - TRL impedance anchor: Zc=gamma/(G+jωC), with C in F/m and G in S/m; G=0 only with explicit approximation. Keep unanchored TRL line-normalized impedance separate from absolute ohms. Do not silently substitute 50 Ω. RLGC from gamma*Zc and gamma/Zc; report residual, branch, conditioning, invalid mask and provenance. Complex-reference renormalization requires separately validated wave convention.
 - PNA offset model: extracted dispersive Zc is not automatically the scalar Offset Z0; fit the existing instrument model over a declared band and report model mismatch, independent verify standard and acceptance. No direct instrument write.
 - Tests: independent NumPy/scikit-rf ABCD/RLGC oracle, 50/75 Ω reference, non-50 Ω lossy line, multiple lengths, phase wraps, half-wave and unknown-launch similarity counterexample; public measured line pairs with pinned hashes and metadata; independent DUT, no relaxation of thresholds. References: [NIST transmission line characterization](https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=3071), [scikit-rf multiline TRL](https://scikit-rf.readthedocs.io/en/latest/examples/metrology/Multiline%20TRL.html), [2023 SOLT/TRL impedance extraction](https://doi.org/10.3390/mi14010215), [Keysight TRL/LRM](https://helpfiles.keysight.com/csg/N1930xB/VNACalAndMeas/TRL_and_LRM_Calibration.htm). These references are design evidence, not completed validation.
+
+### 切換項檢查
+
+治具不變時，直通與每一條線的 S12/S21 必須相同（`packages/calibration/switch-check.ts`）。沒有放切換項、放反、或已經處理過又再處理，都會使這個比值散開，因此線類校正以資料判斷並在結果說明；放反時可以按一下對調重算。門檻取自兩組公開 PCB 原始量測：正確 0.0001–0.0034，缺少 0.006–0.025，放反 0.009–0.034。沒有提示不代表切換項一定正確。
 
 一埠契約採明示誤差方向，例如 `Γm = ED + ER*Γ/(1−ES*Γ)`；求逆為 `Γ=(Γm−ED)/(ER+ES*(Γm−ED))`。三項求解、至少三個適當且獨立的標準、過定約束解、頻率有效範圍及容差都須測試。雙埠採完整已定義模型（例如 TwelveTerm），不可混用不同係數慣例。獨立對照可使用固定版本 scikit-rf 和人工複數 fixture；不表示其所有算法與誤差模型彼此可互換。實際 PCB 標準要使用其真實模型及校正平面，不能僅以理想件的三點驗證替代 VNA 量測驗收。
 

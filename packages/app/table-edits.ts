@@ -37,7 +37,7 @@ export function applyTableEdits(base:ParsedView,edits:TableEdits|undefined):Pars
  const known=applied.get(edits);if(known&&known.base===base)return known.value;
  const sheets=base.sheets??[base.table],out=sheets.map((t,i)=>{const e=edits.find(e=>e.sheet===i);return e?applySheet(t,e):t as Dataset});
  if(edits.some(e=>e.sheet>=sheets.length))throw Error('工作表不存在');
- const value=ownParsed({net:undefined,table:out[0],...(base.sheets?{sheets:out}:{})});applied.set(edits,{base,value});return value;
+ const value=ownParsed({net:undefined,table:out[0],...(base.sheets?{sheets:out}:{}),...(base.note===undefined?{}:{note:base.note})});applied.set(edits,{base,value});return value;
 }
 /** One change to one sheet, as a new list of edits. Nothing left means no edits at all. */
 export function changeSheet(edits:TableEdits|undefined,sheet:number,change:(e:SheetEdit)=>SheetEdit):TableEdits|undefined{

@@ -30,6 +30,7 @@ import {diagramPicture,hasDrawing,projectPicture} from './recent';
 
 const DEMO='# RI GHz S R 75\n1 .1 0 .8 0 .02 0 .2 0\n2 .05 0 .6 0 .02 0 .3 0\n3 .2 0 .4 0 .01 0 .1 0';
 const ACTIONS:Partial<Record<PlotCommand['type'],string>>={add:'新增圖表',duplicate:'複製圖表',remove:'刪除圖表','trace-add':'加入曲線','trace-remove':'移除曲線','trace-view':'換資料或格式','trace-edit':'改曲線樣式','plot-edit':'改圖表設定','marker-add':'加標記'};
+const shortFile=(n:string)=>n.length>24?n.slice(0,23)+'…':n;
 const say=(e:unknown)=>e instanceof Error?e.message:String(e);
 let serial=0;
 export const newId=()=>Date.now().toString(36)+'-'+(++serial).toString(36);
@@ -55,7 +56,7 @@ export class Project {
  private readonly parser=new BrowserParser(()=>(window as Window & {rfParserWorker?:string}).rfParserWorker);
  private readonly cache=new ParsedCache(async s=>{const r=await this.parser.parse(s);this.fellBack||=r.fallback;return r.value});
  private action='';private failed=false;private arrived:string[]=[];
- /** Revision that matches the project file. Only a file this page can write back to counts as saved. */
+ /** Revision that is the same as the project file: just opened from it, or written and read back. A download proves nothing. */
  private fileRevision:number|undefined;private handle:localFile.ProjectHandle|undefined;private name:string|undefined;
  private recentId=newId();private recentRevision=0;private timer=0;
  constructor(private readonly on:ProjectEvents){
@@ -64,7 +65,7 @@ export class Project {
   (window as Window & {rfPreviewReloadState?:()=>'busy'|'dirty'|'safe'}).rfPreviewReloadState=()=>this.busy?'busy':this.dirty?'dirty':'safe';
  }
  get busy(){return this.transaction.busy}
- private get dirty(){const w=this.workspace;return w.revision!==0&&!this.state.isSaved(w.revision)&&!(this.handle&&this.fileRevision===w.revision)}
+ private get dirty(){const w=this.workspace;return w.revision!==0&&!this.state.isSaved(w.revision)&&this.fileRevision!==w.revision}
  private readonly leave=(e:BeforeUnloadEvent)=>{if(this.busy||this.dirty){e.preventDefault();e.returnValue=''}};
  private guard(){removeEventListener('beforeunload',this.leave);if(this.busy||this.dirty)addEventListener('beforeunload',this.leave)}
  private sync(){
@@ -97,8 +98,8 @@ export class Project {
    const staged=await stageSources(this.workspace.retainedSources,files,this.parse);if(!staged.active)return;
    const first=this.first(staged.active);validateSelection(first,this.view(staged.active),'xy');
    this.action='匯入檔案';this.workspace.importSelected(staged.selected,first);this.arrived=staged.selected.map(s=>s.id);this.edited();
-   const made=hasGeneratedColumns(this.view(staged.active).table?.columns??[])?'；第一列是數字，已當成資料並自動命名欄位':'',back=this.fellBack?'（Worker 備援模式）':'';
-   try{await storeSources(staged.selected);this.on.report('已解析並保存原始檔'+made+back)}catch{this.on.report('已解析；永久儲存失敗，請把專案存成檔案'+back)}
+   const made=hasGeneratedColumns(this.view(staged.active).table?.columns??[])?'；第一列是數字，已當成資料並自動命名欄位':'',notes=staged.selected.flatMap(s=>{const n=this.view(s).note;return n?[staged.selected.length>1?`${shortFile(s.name)}：${n}`:n]:[]}),said=notes.length?`；${notes.slice(0,2).join('；')}${notes.length>2?`；另有 ${notes.length-2} 個檔案也整理過`:''}`:'',back=this.fellBack?'（Worker 備援模式）':'';
+   try{await storeSources(staged.selected);this.on.report('已解析並保存原始檔'+made+said+back)}catch{this.on.report('已解析；永久儲存失敗，請把專案存成檔案'+back)}
   }catch(e){this.on.report('匯入失敗：'+say(e))}
  }
  import(files:readonly ImportFile[]){return this.task(()=>this.load(files))}
@@ -135,7 +136,7 @@ export class Project {
  }
 
  // ---- Saving ----
- save():{kind:SaveKind;name:string|undefined}{const r=this.workspace.revision;return {kind:this.failed?'failed':r===0&&!this.name?'empty':this.handle&&this.fileRevision===r?'saved':this.state.isSaved(r)?'local':'dirty',name:this.name}}
+ save():{kind:SaveKind;name:string|undefined}{const r=this.workspace.revision;return {kind:this.failed?'failed':r===0&&!this.name?'empty':this.fileRevision===r?'saved':this.state.isSaved(r)?'local':'dirty',name:this.name}}
  private checked(){const s=this.workspace.snapshot();for(const p of s.plots)validateMarkers(p,this.resolve(p,s.sources));return s}
  private pack(s=this.checked()){return packBinary([...s.sources],s.plots,s.view,s.plotView,s.overviewColumns,s.diagram)}
  private async checkpoint(){

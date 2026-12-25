@@ -32,7 +32,8 @@ export async function unpackProject(blob:Blob):Promise<{sources:Source[];view:Ar
  const prefix=new Uint8Array(await blob.slice(0,8).arrayBuffer());
  if(String.fromCharCode(...prefix)!==MAGIC){
   if(blob.size>LIMITS.legacyBytes)throw Error('舊版 JSON 專案超過容量限制');
-  return unpackWorkspace(JSON.parse(decoder.decode(await blob.arrayBuffer())));
+  let old:unknown;try{old=JSON.parse(decoder.decode(await blob.arrayBuffer()))}catch{throw Error('這不是 RF Studio 專案檔，或檔案開頭已損壞')}
+  return unpackWorkspace(old);
  }
  if(blob.size<HEADER)throw Error('二進位專案標頭截斷');
  const header=await blob.slice(0,HEADER).arrayBuffer(),length=new DataView(header).getUint32(8,true),hash=String.fromCharCode(...new Uint8Array(header,12));

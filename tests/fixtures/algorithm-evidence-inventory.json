@@ -149,16 +149,18 @@
     {
       "family": "switch",
       "paths": [
-        "packages/calibration/switch-terms.ts"
+        "packages/calibration/switch-terms.ts",
+        "packages/calibration/switch-check.ts"
       ],
       "basis": [
         "Marks 1997 Formulations of the Basic VNA Error Model including Switch Terms"
       ],
       "evidence": [
-        "tug-heldout-reference.json"
+        "tug-heldout-reference.json",
+        "tests/unit/switch-check.test.cjs"
       ],
       "status": "measured solver agreement",
-      "gap": "Independent measured isolation not established."
+      "gap": "Independent measured isolation not established. The thru/line comparison that flags missing or swapped switch terms was tried on one public board set; it compares three choices and proves none of them."
     },
     {
       "family": "kit",

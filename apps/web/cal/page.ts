@@ -10,7 +10,7 @@ import {DesignView} from './design';
 import {ExtractView,type KitDefinition} from './extract';
 import {methodSteps} from './formulas';
 import {closePicker,fileField,openPicker} from './picker';
-import {ResultView} from './result';
+import {ResultView,type ResultInfo} from './result';
 
 type Family='solt'|'trl'|'mtrl'|'sol'|'deembed';
 type View='setup'|'result'|'fail'|'design'|'extract';
@@ -206,9 +206,18 @@ export class CalPage {
    this.show(job,outcome,ideal);
   }catch(e){this.host.report('校正失敗：'+(e as Error).message)}finally{this.working=false;if(this.view==='setup')this.drawSide()}
  }
+ /** What the lines themselves say about the switch terms. */
+ private switching(o:Outcome):ResultInfo['alert']|undefined{
+  const q=o.switching;if(!q||q.verdict==='fine')return undefined;const by=`${(q.spread*100).toPrecision(2)}%`;
+  if(q.verdict==='missing')return {say:`直通和傳輸線的兩個方向差 ${by}，可能少了切換項；結果的誤差也會是百分之幾`};
+  if(q.verdict==='worse')return {say:`用了切換項，兩個方向反而更對不上（差 ${by}）；檔案可能不對，或儀器已經處理過`};
+  const [a,b]=this.slots.filter(s=>s.kind==='switch').map(s=>s.key),c=this.choices,fix=this.width===2&&a&&b?{label:'對調再算',run:()=>{const [x,y]=[c[a],c[b]];this.chosen[2][a]=y;this.chosen[2][b]=x;void this.start(true)}}:undefined;
+  return {say:'正向和反向的切換項看起來放反了',...(fix?{fix}:{})};
+ }
  private show(job:Job,o:Outcome,ideal:string[]){
+  const alert=this.switching(o);
   const f=this.host.sources().find(s=>this.host.parsed(s.id)?.net===job.dut.network||s.id===this.choices.dut);
-  this.result.set(o,{title:this.family==='deembed'?'扣除完成':'校正完成',name:f?shortName(f):'待測件',method:(this.unknownThru?'SOLR':METHODS.find(([m])=>m===this.family)![1])+(this.width===4?' 四埠':''),notes:[...(o.permittivity?[`等效介電常數 ${o.permittivity.toFixed(2)}${this.permittivity.trim()?'':'（從線算出）'}`]:[]),...(ideal.length?[ideal.join('、')+'當作理想標準件']:[]),...(this.unknownThru&&!('switches' in job)?['沒有切換項，儀器要已經處理過']:[]),...('lineOhms' in job&&job.lineOhms?[`線的阻抗當作 ${job.lineOhms} Ω`]:[])]},this.files());
+  this.result.set(o,{title:this.family==='deembed'?'扣除完成':'校正完成',name:f?shortName(f):'待測件',method:(this.unknownThru?'SOLR':METHODS.find(([m])=>m===this.family)![1])+(this.width===4?' 四埠':''),notes:[...(o.permittivity?[`等效介電常數 ${o.permittivity.toFixed(2)}${this.permittivity.trim()?'':'（從線算出）'}`]:[]),...(ideal.length?[ideal.join('、')+'當作理想標準件']:[]),...((this.unknownThru||'lines' in job)&&!('switches' in job)?['沒有切換項，儀器要已經處理過']:[]),...('lineOhms' in job&&job.lineOhms?[`線的阻抗當作 ${job.lineOhms} Ω`]:[])],...(alert?{alert}:{})},this.files());
   this.go('result');
  }
  /** Why the files do not go together, as a table, with the way out as the main button. */

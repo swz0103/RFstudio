@@ -77,7 +77,8 @@ export class ExtractView {
    const dot=el('i','');dot.style.background=COLOR[kind];const end=el('td',q&&!f?.accepted?'odd':'',!q?'…':f?f.maxError.toPrecision(2):'解不出');if(q?.message)end.title=q.message;
    return el('tr','',el('td','',dot,NAME[kind]),el('td','',main),el('td','',f?.accepted?show(f.offset.delayPs):''),end);
   }));
-  refill(this.form,this.kinds(),files,...this.range(rows.map(r=>this.files.find(f=>f.id===picked[r.kind])?.net)),...(rows.length?[el('p','b-opt-head','結果'),table]:[]),kitSteps(LIMIT));
+  const joined=rows.flatMap(({kind,q})=>q?.fit?.accepted&&q.apart&&!q.apart.separable?[`${NAME[kind]}：這段頻率分不開延遲與 ${q.apart.leading.name}，兩個要一起用`]:[]);
+  refill(this.form,this.kinds(),files,...this.range(rows.map(r=>this.files.find(f=>f.id===picked[r.kind])?.net)),...(rows.length?[el('p','b-opt-head','結果'),table,...joined.map(t=>el('p','b-note b-kit-say',t))]:[]),kitSteps(LIMIT));
   this.figure.show(rows.flatMap(({kind,q})=>q?.fit?[this.misfit(kind,q.fit)]:[]),[],undefined,rows.some(r=>r.q?.fit)?[20*Math.log10(LIMIT)]:[]);
  }
  /** Largest difference of any S-parameter at each frequency. */

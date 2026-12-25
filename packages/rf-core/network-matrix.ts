@@ -52,6 +52,17 @@ export function matrixToScattering(matrix:ComplexMatrix,kind:'z'|'y',z0:number,p
  return solveComplexMatrix(a,b,policy);
 }
 
+/** Each port from its own real reference to one common reference: S' = A^-1 (S - G)(I - G S)^-1 A,
+ * with G = (new-old)/(new+old) and A = 2 sqrt(new old)/(new+old) on the diagonal. */
+export function renormalizeRealReferences(s:ComplexMatrix,oldOhms:readonly number[],newOhms:number,policy:SolvePolicy={}):SolveResult{
+ const n=s.length;if(oldOhms.length!==n||[newOhms,...oldOhms].some(r=>!Number.isFinite(r)||r<=0))throw Error('參考阻抗須為正實數');
+ const g=oldOhms.map(r=>(newOhms-r)/(newOhms+r)),a=oldOhms.map(r=>2*Math.sqrt(newOhms*r)/(newOhms+r)),d=(i:number,j:number)=>({re:i===j?1:0,im:0});
+ // X (I - G S) = S - G, solved through its transpose.
+ const left=s.map((_,i)=>s.map((_,j)=>sub(d(j,i),scale(s[j][i],g[j])))),right=s.map((_,i)=>s.map((_,j)=>sub(s[j][i],scale(d(j,i),g[i]))));
+ const x=solveComplexMatrix(left,right,policy);
+ return {...x,value:s.map((_,i)=>s.map((_,j)=>scale(x.value[j][i],a[j]/a[i])))};
+}
+
 /** Common positive real power-wave references only.
  * Marks & Williams (1992), DOI 10.6028/jres.097.024, sec. 3 reference
  * transformation; independently derived from V=sqrt(R)(a+b), I=(a-b)/sqrt(R).

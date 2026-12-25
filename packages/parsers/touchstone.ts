@@ -1,9 +1,11 @@
 import type {Network} from '../model/network';
 import {LIMITS} from '../model/source-policy';
+import {matrixToScattering,renormalizeRealReferences} from '../rf-core/network-matrix';
+import type {Complex} from '../rf-core/complex';
 
 const factors:Record<string,number>={hz:1,khz:1e3,mhz:1e6,ghz:1e9};
 type Option={unit:string;param:string;form:string;r:number};
-type Section={ports:number;order:string;option:Option;start:number;end:number;tokens:number};
+type Section={ports:number;order:string;option:Option;start:number;end:number;tokens:number;references?:number[];noise?:boolean};
 
 /** Read one uncommented line at a time; no full-file split, join or token array. */
 function* lines(text:string,start=0,end=text.length){
@@ -50,7 +52,8 @@ function parseOption(line?:string):Option{
    if(seen.has(category))throw Error('重複選項：'+category);seen.add(category);
   }
  }
- if(option.param!=='s'||option.r<=0)throw Error('只支援 S 參數與正實數共同參考阻抗');
+ if(!['s','y','z'].includes(option.param))throw Error(`不支援 ${option.param.toUpperCase()} 參數；請改用 S、Y 或 Z`);
+ if(option.r<=0)throw Error('參考阻抗須為正數');
  return option;
 }
 function scan1(text:string,ports:number):Section{
@@ -64,7 +67,7 @@ function scan1(text:string,ports:number):Section{
    if(t.length===5&&f<=last)return {ports,order:'21_12',option:parseOption(option),start,end:row.start,tokens};
    last=f;
   }
-  if(line.startsWith('['))throw Error('Touchstone 2.0 尚未移植');
+  if(line.startsWith('['))throw Error('有 Touchstone 2 的關鍵字，但缺少 [Version]');
   if(line.startsWith('#')){
    if(tokens||option!==undefined)throw Error('重複或位置錯誤的選項列');
    option=line;continue;
@@ -75,29 +78,35 @@ function scan1(text:string,ports:number):Section{
  return {ports,order:'21_12',option:parseOption(option),start,end:text.length,tokens};
 }
 function scan2(text:string,extensionPorts:number):Section{
- let version=false,network=false,ended=false,ports=0,count=0,option='',ref:number[]|undefined,order='21_12',start=text.length,end=text.length,tokens=0;
+ let version=false,network=false,ended=false,ports=0,count=0,option='',ref:number[]|undefined,reading=false,info=false,noise=false,order='21_12',start=text.length,end=text.length,tokens=0;
  const seen=new Set<string>();
  for(const row of lines(text)){
   const {line}=row;if(ended)throw Error('End 後有額外資料');
   const m=/^\[([^\]]+)\]\s*(.*)$/.exec(line);
+  if(info){info=m?.[1].toLowerCase()!=='end information';continue;}
   if(m){
-   const key=m[1].toLowerCase(),v=m[2].trim();
+   const key=m[1].toLowerCase(),v=m[2].trim();reading=false;
+   if(key==='begin information'){info=true;continue;}
    if(seen.has(key))throw Error('重複關鍵字：'+key);seen.add(key);
-   if(network&&key!=='end')throw Error('不支援網路資料區關鍵字：'+key);
+   if(network&&key!=='end'&&key!=='noise data')throw Error('不支援網路資料區關鍵字：'+key);
    switch(key){
-    case 'version':if(v!=='2.0')throw Error('僅支援 2.0');version=true;break;
+    case 'version':if(v!=='2.0'&&v!=='2.1')throw Error('僅支援 Touchstone 2.0 與 2.1');version=true;break;
     case 'number of ports':ports=Number(v);break;
     case 'number of frequencies':count=Number(v);break;
     case 'two-port data order':if(!['21_12','12_21'].includes(v))throw Error('無效二埠順序');order=v;break;
     case 'matrix format':if(v.toLowerCase()!=='full')throw Error('僅支援 Full 矩陣');break;
-    case 'reference':ref=v.split(/\s+/).map(Number);break;
+    case 'reference':ref=v?v.split(/\s+/).map(Number):[];reading=true;break;
+    case 'number of noise frequencies':break;
+    case 'noise data':if(!network)throw Error('雜訊資料位置錯誤');noise=true;end=row.start;break;
     case 'network data':network=true;start=row.next;break;
-    case 'end':ended=true;end=row.start;break;
+    case 'end':ended=true;if(!noise)end=row.start;break;
     default:throw Error('不支援關鍵字：'+key);
    }
    continue;
   }
   if(line.startsWith('#')&&!network&&!option){option=line;continue;}
+  if(reading&&!network){ref!.push(...line.split(/\s+/).map(Number));continue;}
+  if(noise)continue;
   if(!network)throw Error('不支援標頭資料');
   if(line.startsWith('#')||line.startsWith('['))throw Error('重複或位置錯誤的選項列');
   tokens+=tokenCount(line);
@@ -106,11 +115,11 @@ function scan2(text:string,extensionPorts:number):Section{
  if(Number.isFinite(extensionPorts)&&extensionPorts!==ports)throw Error('副檔名與埠數不符');
  if(ports===2&&!seen.has('two-port data order'))throw Error('缺少二埠資料順序');
  if(ref){
-  if(ref.length!==ports||ref.some(x=>!Number.isFinite(x)||x<=0||x!==ref![0]))throw Error('僅支援共同實數參考阻抗');
+  if(ref.length!==ports||ref.some(x=>!Number.isFinite(x)||x<=0))throw Error('每一埠的參考阻抗須為正實數');
   option=option.replace(/\br\s+\S+/i,'')+' R '+ref[0];
  }
  if(tokens!==count*(1+2*ports*ports))throw Error('頻率數與資料量不符');
- return {ports,order,option:parseOption(option),start,end,tokens};
+ return {ports,order,option:parseOption(option),start,end,tokens,...(ref?{references:ref}:{}),noise};
 }
 /** Preflight the exact output allocation before creating any matrix. The bound
  * matches the default cache admission estimate, not the process heap peak. */
@@ -135,21 +144,53 @@ export function readNoise(name:string,text:string):NoiseRow[]{
  }
  return out;
 }
+/** Frequencies that go down, or the same point twice: put in order when that loses nothing. */
+function ordered(ports:number,freqHz:Float64Array,data:Float64Array,notes:string[]):Network{
+ const size=2*ports*ports,count=freqHz.length;let down=true,up=true;
+ for(let k=1;k<count;k++){if(freqHz[k]>freqHz[k-1])down=false;if(freqHz[k]<freqHz[k-1])up=false}
+ if(!down&&!up)throw Error('頻率忽大忽小，可能有多段掃描；請分成不同檔案');
+ const pick:number[]=[];
+ for(let q=0;q<count;q++){const k=up?q:count-1-q,last=pick.at(-1);
+  if(last!==undefined&&freqHz[last]===freqHz[k]){
+   for(let i=0;i<size;i++)if(data[last*size+i]!==data[k*size+i])throw Error(`${freqHz[k]/1e9} GHz 有兩筆不同的數據；請先刪掉一筆`);
+   continue;
+  }
+  pick.push(k);
+ }
+ if(!up)notes.push('頻率由高到低，已反過來');if(pick.length<count)notes.push(`${count-pick.length} 個重複的頻率點已合併`);
+ const out=new Float64Array(pick.length*size);pick.forEach((k,i)=>out.set(data.subarray(k*size,(k+1)*size),i*size));
+ return {ports,freqHz:Float64Array.from(pick,k=>freqHz[k]),data:out,z0:[],waveDef:'power',mask:new Uint8Array(pick.length*ports*ports).fill(1),sourceId:''};
+}
+/** Y, Z and per-port references become S at one impedance, which is returned. Version 1 writes Y and Z normalized to R. */
+function toScattering(net:Network,option:Option,second:boolean,references:readonly number[],notes:string[]):number{
+ const common=references[0]??option.r,mixed=references.some(r=>r!==common),kind=option.param;
+ if(kind==='s'&&!mixed)return common;
+ if(kind!=='s'&&mixed)throw Error('Y、Z 參數加上各埠不同的參考阻抗，尚未支援');
+ const n=net.ports,size=2*n*n;
+ for(let k=0;k<net.freqHz.length;k++){
+  const m:Complex[][]=Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>{const o=k*size+2*(i*n+j);return {re:net.data[o],im:net.data[o+1]}}));
+  const s=kind==='s'?renormalizeRealReferences(m,references,common).value:matrixToScattering(m,kind as 'y'|'z',second?common:1).value;
+  s.forEach((row,i)=>row.forEach((v,j)=>{const o=k*size+2*(i*n+j);net.data[o]=v.re;net.data[o+1]=v.im}));
+ }
+ notes.push(kind==='s'?`各埠參考阻抗不同，已換算成 ${common} Ω`:`${kind.toUpperCase()} 參數已換成 S 參數（${common} Ω）`);
+ return common;
+}
 /** Two passes: count/validate headers, then decode directly into the final
  * typed arrays. A physical line need not coincide with a frequency record. */
-export function parseTouchstone(name:string,text:string,sourceId=''):Network{
+export function parseTouchstone(name:string,text:string,sourceId='',notes:string[]=[]):Network{
  const extensionPorts=Number(/\.s(\d+)p$/i.exec(name)?.[1]);
- const section=/^[^\S\r\n]*\[Version\]/im.test(text)?scan2(text,extensionPorts):scan1(text,extensionPorts);
- const {ports:n,order,option:{unit,form,r},start,end,tokens}=section;
+ const second=/^[^\S\r\n]*\[Version\]/im.test(text),section=second?scan2(text,extensionPorts):scan1(text,extensionPorts);
+ const {ports:n,order,option,start,end,tokens}=section,{unit,form}=option;
  const count=checkedNetworkCount(n,tokens),width=1+2*n*n,pairs=n*n;
  const freqHz=new Float64Array(count),data=new Float64Array(count*pairs*2),mask=new Uint8Array(count*pairs).fill(1);
  const offsets=Array.from({length:pairs},(_,p)=>2*(n===2&&order==='21_12'?(p%2)*2+Math.floor(p/2):p));
- let k=0,field=0,a=0;
+ let k=0,field=0,a=0,disordered=false;
  function consume(token:string){
   const value=num(token);
   if(field===0){
    const f=value*factors[unit];
-   if(!Number.isFinite(f)||f<0||(k&&f<=freqHz[k-1]))throw Error('頻率須非負且嚴格遞增');
+   if(!Number.isFinite(f)||f<0)throw Error('頻率須為非負數');
+   if(k&&f<=freqHz[k-1])disordered=true;
    freqHz[k]=f;
   }else if(field%2===1)a=value;
   else{
@@ -173,7 +214,11 @@ export function parseTouchstone(name:string,text:string,sourceId=''):Network{
    consume(line.slice(begin,i));
   }
  }
- if(end<text.length&&!/^[^\S\r\n]*\[Version\]/im.test(text))readNoise(name,text);
+ if(end<text.length&&!second)readNoise(name,text);
  if(k!==count||field!==0)throw Error('資料列不完整或含不支援的雜訊資料');
- return {ports:n,freqHz,data,z0:Array.from({length:n},()=>({re:r,im:0})),waveDef:'power',mask,sourceId};
+ if(section.noise)notes.push('檔案裡的雜訊資料沒有使用');
+ const net:Network=disordered?ordered(n,freqHz,data,notes):{ports:n,freqHz,data,z0:[],waveDef:'power',mask,sourceId};
+ const references=section.references??[],common=toScattering(net,option,second,references,notes);
+ return {...net,sourceId,z0:Array.from({length:n},()=>({re:common,im:0}))};
 }
+
