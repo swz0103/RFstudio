@@ -50,7 +50,7 @@ const pass = n => console.log('PASS', n);
   await button('線長設計').click(); assert.equal(await heading(), '需要 2 條線'); await p.getByLabel('最高頻率').fill('6'); await p.keyboard.press('Enter'); assert.equal(await heading(), '需要 1 條線'); await button('回到校正').click();
   const w = f => 2 * Math.PI * f, openRow = f => { const c = 5e-14 * w(f) * 50, a = [1 - c * c, -2 * c].map(v => v / (1 + c * c)), t = -2 * w(f) * 30e-12; return [a[0] * Math.cos(t) - a[1] * Math.sin(t), a[0] * Math.sin(t) + a[1] * Math.cos(t)]; };
   await p.locator('#file').setInputFiles([{ name: 'open_known.s1p', mimeType: 'text/plain', buffer: Buffer.from('# Hz S RI R 50\n' + Array.from({ length: 60 }, (_, i) => (i + 1) * 3e8).map(f => f + ' ' + openRow(f).join(' ')).join('\n')) }]);
-  await button('參數萃取').click(); await p.getByRole('heading', { name: '開路的參數' }).waitFor({ timeout: 20000 });
+  await button('參數萃取').click(); await button('開路').click(); await p.getByRole('heading', { name: '開路的參數' }).waitFor({ timeout: 20000 });
   const kit = Object.fromEntries((await p.locator('.b-value').allInnerTexts()).map(t => t.split(/\n+/)).map(([k, v]) => [k, Number(v.replace('−', '-'))]));
   assert.ok(Math.abs(kit.C0 - 50) < 1 && Math.abs(kit['延遲'] - 30) < .1, JSON.stringify(kit));
   { // The same standard measured once more: one that agrees, one that does not.
@@ -85,6 +85,26 @@ const pass = n => console.log('PASS', n);
   await plane.focus(); await p.keyboard.press('Enter'); await p.keyboard.press('ArrowUp'); await p.keyboard.press('Enter'); assert.equal(await plane.inputValue(), 'thru-midpoint'); await plane.click(); await p.keyboard.press('Escape'); assert.equal(await menu.count(), 0); await button('去嵌入').click();
   await button('只有直通板也可以').click(); assert.match(await p.locator('.b-embed').innerText(), /直通板/);
   pass('line design, extraction into a calibration, and every method');
+
+  { // A whole kit at once: standards with known values, found by their names, and one that is something else.
+    // The delay of a reflect is one way; the wave runs through it twice.
+    const J = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]], turn = (f, ps) => [Math.cos(2 * Math.PI * f * ps * 1e-12), -Math.sin(2 * Math.PI * f * ps * 1e-12)], w = f => 2 * Math.PI * f;
+    const open1 = f => { const c = w(f) * 6e-14 * 50; return J([(1 - c * c) / (1 + c * c), -2 * c / (1 + c * c)], turn(f, 40)); }, short1 = f => { const l = w(f) * 2e-11 / 50; return J([(l * l - 1) / (1 + l * l), 2 * l / (1 + l * l)], turn(f, 50)); };
+    const file = (name, row, type = 'RI') => ({ name, mimeType: 'text/plain', buffer: Buffer.from(`# Hz S ${type} R 50\n` + Array.from({ length: 60 }, (_, i) => (i + 1) * 2e8).map(f => [f, ...row(f)].join(' ')).join('\n')) });
+    const kit = [file('open.s1p', open1), file('short.s1p', short1), file('load.s1p', () => [2 / 102, 0]), file('thru.s2p', f => [0, 0, ...turn(f, 30), ...turn(f, 30), 0, 0])], ready = n => p.getByRole('heading', { name: n, exact: true }).waitFor();
+    await open(); await button('參數萃取').click(); await ready('選校正件的量測檔'); assert.ok(await button('用在校正').isDisabled());
+    await p.locator('#file').setInputFiles([...kit, file('odd.s1p', f => [.5 * Math.cos(f / 3e8), .3])]); await ready('4 個校正件的參數');
+    const table = (await p.locator('.b-kit tr').allInnerTexts()).slice(1).map(t => t.split(/[\t\n]+/).map(v => v.trim()));
+    assert.deepEqual(table.map(r => r.slice(0, 3)), [['開路', 'C0　60 fF', '20'], ['短路', 'L0　20 pH', '25'], ['匹配', '52 Ω', table[2][2]], ['直通', '損耗　0 GΩ/s', '30']]);
+    const zip = p.waitForEvent('download'); await button('輸出模型檔').click(); const saved = await zip; assert.equal(saved.suggestedFilename(), '校正件模型.zip'); const bytes = fs.readFileSync(await saved.path()); for (const n of ['開路_模型.s1p', '短路_模型.s1p', '匹配_模型.s1p', '直通_模型.s2p']) assert.ok(bytes.includes(Buffer.from(n)), n);
+    await button('短路').click(); await ready('短路的參數'); assert.match(await p.locator('.b-value').first().innerText(), /L0\s+20\s/); await button('整組').click(); await ready('4 個校正件的參數');
+    const choose = async (k, n) => { await field(k + '：').click(); await p.locator('.b-pick').filter({ hasText: n }).click(); };
+    await choose('匹配', 'odd'); await ready('3 個可用，匹配不合'); assert.equal(await p.locator('.b-kit .odd').count(), 1);
+    await field('直通：').click(); await button('清除').click(); await ready('2 個可用，匹配不合');
+    await button('用在校正').click(); for (const [k, v] of [['短路', 'model'], ['開路', 'model'], ['匹配', 'ideal'], ['直通', 'ideal']]) assert.equal(await p.getByLabel(k + '的定義').inputValue(), v, k + ': only what fits is used');
+    assert.deepEqual([await p.getByLabel('開路 C0').inputValue(), await p.getByLabel('短路 L0').inputValue(), await p.getByLabel('短路 延遲').inputValue()].map(v => Math.round(Number(v) * 100) / 100), [60, 20, 25]);
+    pass('a whole kit is extracted at once, and only the standards that fit are used');
+  }
 
   // SOLR: a 4 mm line whose length nobody tells the program, and the definitions kept in a file.
   const two = [...['short', 'open', 'load'].flatMap(k => [0, 1].map(i => snp(`${k}_p${i + 1}.s1p`, fx.reflect[k][i]))), snp('thru.s2p', fx.line['4'][0]), snp('board.s2p', fx.line['11'][0]), snp('switch_1.s1p', fx.switch[0]), snp('switch_2.s1p', fx.switch[1])];

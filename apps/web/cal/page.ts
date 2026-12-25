@@ -170,7 +170,7 @@ export class CalPage {
    this.thruDelay=typeof q.thruDelayPs==='string'?q.thruDelayPs:'';this.render();this.host.report(missing.length?`已開啟校正件，還要匯入 ${missing.join('、')}`:'已開啟校正件');
   }catch{this.host.report('這不是校正件檔')}
  }
- private useKit(d:KitDefinition){const s=this.standards[d.kind];s.kind='model';s.values=Object.fromEntries(FIELDS[d.kind].map(([key,,,scale])=>[key,String(Number(((d.values[key]??0)/scale).toPrecision(7)))]));if(this.family!=='sol')this.family='solt';this.options=true;this.go('setup');this.host.report(NAMES[d.kind]+'已改用萃取出的參數')}
+ private useKit(list:readonly KitDefinition[]){for(const d of list){const s=this.standards[d.kind];s.kind='model';s.values=Object.fromEntries(FIELDS[d.kind].map(([key,,,scale])=>[key,String(Number(((d.values[key]??0)/scale).toPrecision(7)))]))}if(this.family!=='sol')this.family='solt';this.options=true;this.go('setup');this.host.report(list.map(d=>NAMES[d.kind]).join('、')+'已改用萃取出的參數')}
  // ---- running ----
  private job():Job{
   const c=this.choices,files=this.files(),net=(id:string|undefined)=>{const n=files.find(f=>f.id===id)?.net;if(!n)throw Error('檔案已經不在專案裡');return n},pick=(s:Slot):Pick=>pickOf(s,net(c[s.key])),of=(kind:SlotKind)=>this.slots.filter(s=>s.kind===kind&&c[s.key]).map(pick),dut=of('dut')[0];
