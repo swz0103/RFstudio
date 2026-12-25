@@ -7,9 +7,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { mkdtemp, readFile, rm } = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require(process.env.RF_PLAYWRIGHT || 'playwright');
+const { engine, kind } = require('../support/browser.cjs');
 
-const html = process.env.RF_BENCH_HTML || path.resolve(__dirname, '../../release/RF_Studio.html'), pass = n => console.log('PASS', n), executablePath = process.env.RF_CHROMIUM || undefined;
+const html = process.env.RF_BENCH_HTML || path.resolve(__dirname, '../../release/RF_Studio.html'), pass = n => console.log('PASS', n);
 const DATA = { name: 'reference.s1p', mimeType: 'text/plain', buffer: Buffer.from('# GHz S MA R 50\n1 1 179\n2 .5 0\n3 1 -179\n') }, FILE = 'RF_Studio.rfproject';
 const pickers = () => {
   const root = () => navigator.storage.getDirectory(); window.__picks = { save: 0, open: 0 };
@@ -21,11 +21,11 @@ const pickers = () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'rf-project-')), body = await readFile(html), errors = [];
   const server = http.createServer((req, res) => res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(req.url === '/blank' ? '<p>' : body)); await new Promise(ok => server.listen(0, '127.0.0.1', ok));
   const url = `http://127.0.0.1:${server.address().port}/RF_Studio.html`;
-  const launch = async () => { const ctx = await chromium.launchPersistentContext(dir, { executablePath, acceptDownloads: true, viewport: { width: 1366, height: 900 } }); await ctx.addInitScript(pickers); return ctx; };
+  const launch = async () => { const ctx = await engine.launchPersistentContext(dir, { acceptDownloads: true, viewport: { width: 1366, height: 900 } }); await ctx.addInitScript(pickers); return ctx; };
   /** One window of the product, with the steps a user takes. */
   const open = async (ctx, reuse) => {
     const p = reuse ?? await ctx.newPage(); p.setDefaultTimeout(10000); if (!reuse) p.on('pageerror', e => errors.push(String(e))); await p.goto(url); await p.locator('#bench').waitFor();
-    const idle = () => p.waitForFunction(() => !document.querySelector('#bench').inert), said = async t => { await p.waitForFunction(v => document.getElementById('status').textContent.includes(v), t); await idle(); }, forget = () => p.evaluate(() => { document.getElementById('status').textContent = ''; });
+    const idle = () => p.waitForFunction(() => !document.querySelector('#bench').inert), said = async t => { await p.waitForFunction(v => document.getElementById('status').textContent.includes(v), t).catch(async e => { throw new Error(`waited for 「${t}」, the page says 「${await p.locator('#status').textContent()}」, ${await p.locator('.b-saved').textContent()}`, { cause: e }); }); await idle(); }, forget = () => p.evaluate(() => { document.getElementById('status').textContent = ''; });
     const menu = async n => { await forget(); await p.locator('.b-name').click(); await p.locator('.b-menu').getByText(n, { exact: true }).click(); }, chart = () => p.locator('.b-nav').getByText('圖表', { exact: true }).click();
     return {
       p, idle, said, menu, state: () => p.locator('.b-saved').textContent(), name: () => p.locator('.b-name').textContent(), key: async k => { await forget(); await p.keyboard.press(k); },
@@ -39,15 +39,15 @@ const pickers = () => {
   };
   try {
     // Files kept by an early version (database 2) while another window of that version is still open.
-    const early = await chromium.launch({ executablePath }), both = await early.newContext(), holder = await both.newPage(); await holder.goto(url.replace('RF_Studio.html', 'blank'));
+    const early = await engine.launch(), both = await early.newContext(), holder = await both.newPage(); await holder.goto(url.replace('RF_Studio.html', 'blank'));
     await holder.evaluate(() => new Promise((ok, fail) => { const r = indexedDB.open('rf-studio-r2', 2); r.onupgradeneeded = () => r.result.createObjectStore('rawSources', { keyPath: 'id' }); r.onsuccess = () => { window.held = r.result; ok(); }; r.onerror = () => fail(r.error); }));
     const late = await open(both); await late.p.locator('#file').setInputFiles(DATA); await late.said('永久儲存失敗'); assert.equal((await late.charts()).length, 1, 'the work itself goes on');
     await holder.evaluate(() => window.held.close()); await late.p.locator('#file').setInputFiles({ ...DATA, name: 'second.s1p', buffer: Buffer.concat([DATA.buffer, Buffer.from('4 .2 0\n')]) }); await late.said('已解析並保存原始檔');
     assert.deepEqual(await late.p.evaluate(() => new Promise(ok => { const r = indexedDB.open('rf-studio-r2'); r.onsuccess = () => { const db = r.result, out = [db.version, [...db.objectStoreNames].includes('rawSources')]; db.close(); ok(out); }; })), [3, true]);
     await early.close(); pass('a database of an early version is brought up to date once the other window lets go');
 
-    const probe = await chromium.launch({ executablePath }), q = await probe.newPage(); await q.goto(pathToFileURL(html).href);
-    assert.deepEqual(await q.evaluate(() => [isSecureContext, typeof showSaveFilePicker, typeof showOpenFilePicker, typeof FileSystemWritableFileStream]), [true, 'function', 'function', 'function']); await probe.close(); pass('the real file dialogs are available when the file is opened by double-click');
+    const probe = await engine.launch(), q = await probe.newPage(); await q.goto(pathToFileURL(html).href);
+    assert.deepEqual(await q.evaluate(() => [isSecureContext, typeof showSaveFilePicker, typeof showOpenFilePicker, typeof FileSystemWritableFileStream]), [true, ...kind === 'chromium' ? ['function', 'function'] : ['undefined', 'undefined'], 'function']); await probe.close(); pass('opened by double-click, Chromium has the real file dialogs and the others download');
 
     let ctx = await launch(), w = await open(ctx), p = w.p; assert.equal(await w.state(), ''); assert.equal(await w.blocked(), false);
     await p.locator('#file').setInputFiles(DATA); await w.said('已解析'); assert.equal(await w.state(), '未存檔'); assert.match(await p.title(), /^● /); assert.ok(await w.blocked());
@@ -82,7 +82,8 @@ const pickers = () => {
       await w.menu('存一份在瀏覽器'); await w.said('瀏覽器儲存失敗'); await p.evaluate(() => { IDBObjectStore.prototype.put = window.__put; }); assert.equal(await w.state(), '存檔失敗'); await two.p.reload(); await two.p.locator('#bench').waitFor(); await restore(two); assert.deepEqual(await two.charts(), latest);
     }
     pass('a failed browser write keeps the copy that was there');
-    await two.p.evaluate(() => new Promise((ok, fail) => { const r = indexedDB.open('rf-studio-r2'); r.onerror = () => fail(r.error); r.onsuccess = () => { const db = r.result, tx = db.transaction('workspaceSnapshots', 'readwrite'), s = tx.objectStore('workspaceSnapshots'), g = s.get('current'); g.onsuccess = () => { s.put({ ...g.result, archive: new Blob(['damaged']) }); }; tx.oncomplete = () => { db.close(); ok(); }; tx.onerror = () => fail(tx.error); }; }));
+    const store = make => two.p.evaluate(code => new Promise((ok, fail) => { const r = indexedDB.open('rf-studio-r2'); r.onerror = () => fail(r.error); r.onsuccess = () => { const db = r.result, tx = db.transaction('workspaceSnapshots', 'readwrite'), s = tx.objectStore('workspaceSnapshots'), g = s.get('current'); g.onsuccess = () => { s.put({ ...g.result, archive: code === 'blob' ? new Blob([g.result.archive]) : new TextEncoder().encode('damaged').buffer }); }; tx.oncomplete = () => { db.close(); ok(); }; tx.onerror = () => fail(tx.error); }; }), make);
+    await store('blob'); await restore(two); assert.deepEqual(await two.charts(), latest); pass('a copy written by an earlier version, kept as a Blob, still opens'); await store('damaged');
     await two.menu('還原瀏覽器裡的那份'); await two.said('還原失敗'); assert.deepEqual(await two.charts(), latest, 'the open project stays'); two.yes(); await two.menu('還原更早的一份'); await two.said('已還原更早的一份'); assert.deepEqual(await two.charts(), old); assert.equal(await two.state(), '未存檔');
     await two.menu('存一份在瀏覽器'); await two.said('讀回確認'); await two.p.reload(); await two.p.locator('#bench').waitFor(); await restore(two); assert.deepEqual(await two.charts(), old); pass('a damaged copy is refused and the one before brings the work back');
 

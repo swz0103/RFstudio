@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require(process.env.RF_PLAYWRIGHT || 'playwright');
+const { engine } = require('../support/browser.cjs');
 
 const root = path.resolve(__dirname, '../..'), url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href, pass = n => console.log('PASS', n);
 const file = (name, text) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
@@ -15,7 +15,7 @@ const table = file('iv.csv', 'Vd (V),Id (mA),gm (mS)\n' + Array.from({ length: 3
 const coil = file('coil.s2p', ['# Hz S RI R 50', ...Array.from({ length: 150 }, (_, i) => { const f = (i + 1) * 4e7, w = 2 * Math.PI * f, a = 1 - w * w * 8.2e-9 * 9e-14, c = w * 9e-14 * 1.2, q = a * a + c * c, r = 1.2 / q, x = (w * 8.2e-9 * a - 1.2 * c) / q, d = (r + 100) ** 2 + x * x, t = [100 * (r + 100) / d, -100 * x / d]; return [f, 1 - t[0], -t[1], ...t, ...t, 1 - t[0], -t[1]].join(' '); })].join('\n'));
 
 (async () => {
-  const b = await chromium.launch({ executablePath: process.env.RF_CHROMIUM || undefined }), errors = [];
+  const b = await engine.launch(), errors = [];
   const p = await b.newPage({ viewport: { width: 1440, height: 900 } }); p.setDefaultTimeout(10000); p.on('pageerror', e => errors.push(String(e)));
   const props = p.locator('.b-chart .b-props'), stage = p.locator('.b-stage'), button = (n, scope = p) => scope.getByRole('button', { name: n, exact: true }), field = n => props.getByLabel(n, { exact: true }), nav = n => p.locator('.b-nav').getByText(n, { exact: true }).click(), here = () => p.locator('.b-nav [aria-current]').innerText();
   const axis = k => stage.locator(`[data-axis-title="${k}"]`).allTextContents(), find = async t => { await p.keyboard.press('Control+k'); await p.locator('.b-search input').fill(t); await p.keyboard.press('Enter'); }, focused = () => p.evaluate(() => document.activeElement?.getAttribute('aria-label'));

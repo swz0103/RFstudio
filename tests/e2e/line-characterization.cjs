@@ -1,10 +1,10 @@
 const assert=require('node:assert/strict');
 const {PAGE,analysis}=require('./product.cjs');
-const {chromium}=require(process.env.RF_PLAYWRIGHT||'playwright');
+const { engine } = require('../support/browser.cjs');
 const freq=[1e9,2.5e9,3e9,6e9,9e9],velocity=2e8;
 function snp(length){return Buffer.from('# Hz S RI R 50\n'+freq.map(f=>{const p=-2*Math.PI*f*length/velocity,r=Math.cos(p),i=Math.sin(p);return [f,0,0,r,i,r,i,0,0].join(' ');}).join('\n'));}
 async function main(){
- const browser=await chromium.launch({executablePath:process.env.RF_CHROMIUM||undefined,args:['--disable-background-networking']});
+ const browser=await engine.launch({args:['--disable-background-networking']});
  try{
   const page=await browser.newPage();page.setDefaultTimeout(15000);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));

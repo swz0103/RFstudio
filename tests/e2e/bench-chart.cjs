@@ -3,14 +3,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require(process.env.RF_PLAYWRIGHT || 'playwright');
+const { engine, kind } = require('../support/browser.cjs');
 
 const root = path.resolve(__dirname, '../..'), url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href, pass = n => console.log('PASS', n);
 // A band-pass around `centre` GHz: S21 falls 3 dB at ±0.8 GHz, S11 has its dip in the middle.
 const filter = (name, centre) => { const out = ['# GHz S DB R 50']; for (let i = 0; i <= 400; i++) { const f = 1 + i * .02, d = (f - centre) / .8, t = -10 * Math.log10(1 + d ** 6) - 1, r = -1 - 20 / (1 + d * d), a = ((-216 * f) % 360 + 540) % 360 - 180; out.push([f, r, a / 2, t, a, t, a, r, a / 2].map(v => v.toFixed(9)).join(' ')); } return { name, mimeType: 'text/plain', buffer: Buffer.from(out.join('\n') + '\n') }; };
 
 (async () => {
-  const b = await chromium.launch({ executablePath: process.env.RF_CHROMIUM || undefined });
+  const b = await engine.launch();
   const p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })).newPage(); p.setDefaultTimeout(10000);
   const errors = []; p.on('pageerror', e => errors.push(String(e)));
   const props = p.locator('.b-chart .b-props'), button = (name, scope = p) => scope.getByRole('button', { name, exact: true }), nav = n => p.locator('.b-nav').getByText(n, { exact: true }).click(), item = name => p.getByRole('menuitem', { name }).click();
@@ -55,7 +55,7 @@ const filter = (name, centre) => { const out = ['# GHz S DB R 50']; for (let i =
   // Two charts on one sheet, as vector.
   await tab('檔案'); for (const n of ['low', 'high']) await props.locator('.b-curve').filter({ hasText: n }).click(); assert.equal(await p.locator('.b-combine svg svg').count(), 2); await shot('chart-combine'); await field('格式').selectOption('svg'); const sheet = await save(() => button('輸出組圖').click());
   assert.match(sheet.name, /組圖\.svg$/); assert.match(sheet.text, /\(a\)/); assert.match(sheet.text, /\(b\)/); assert.match(sheet.text, /^<svg [^>]*width="85mm"/); const ids = [...sheet.text.matchAll(/ id="([^"]+)"/g)].map(m => m[1]); assert.equal(new Set(ids).size, ids.length, 'the panels do not share clip shapes');
-  await field('排成').selectOption('1'); await p.evaluate(() => { window.print = () => { window.printed = true; }; }); await field('格式').selectOption('pdf'); await button('輸出組圖').click(); assert.ok(await p.evaluate(() => window.printed)); const pdf = (await p.pdf({ preferCSSPageSize: true })).toString('latin1'); assert.equal(pdf.match(/\/Type\s*\/Page\b/g).length, 1); await p.evaluate(() => dispatchEvent(new Event('afterprint'))); await button('清除', props).click();
+  await field('排成').selectOption('1'); await p.evaluate(() => { window.print = () => { window.printed = true; }; }); await field('格式').selectOption('pdf'); await button('輸出組圖').click(); assert.ok(await p.evaluate(() => window.printed)); if (kind === 'chromium') { const pdf = (await p.pdf({ preferCSSPageSize: true })).toString('latin1'); assert.equal(pdf.match(/\/Type\s*\/Page\b/g).length, 1); } await p.evaluate(() => dispatchEvent(new Event('afterprint'))); await button('清除', props).click();
   pass('several charts become one lettered sheet, as SVG and PDF');
 
   // Round charts.

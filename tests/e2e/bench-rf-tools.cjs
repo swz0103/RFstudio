@@ -3,13 +3,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require(process.env.RF_PLAYWRIGHT || 'playwright');
+const { engine } = require('../support/browser.cjs');
 
 const root = path.resolve(__dirname, '../..'), url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href;
 const ref = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/rf-tools/reference.json'))), pass = n => console.log('PASS', n);
 
 (async () => {
-  const b = await chromium.launch({ executablePath: process.env.RF_CHROMIUM || undefined });
+  const b = await engine.launch();
   const p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })).newPage(); p.setDefaultTimeout(10000);
   const errors = []; p.on('pageerror', e => errors.push(String(e)));
   const button = (name, scope = p) => scope.getByRole('button', { name, exact: true }), own = p.locator('.b-tool-own'), title = () => own.locator('h1').innerText(), note = () => own.locator('.b-result-head .b-note').innerText();

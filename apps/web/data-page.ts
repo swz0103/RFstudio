@@ -33,7 +33,7 @@ export class DataPage {
   this.files=new FileList(host,()=>this.reset());
   this.grid=new Grid({selected:()=>this.line(),write:(r,c,text)=>this.write(r,c,text),clear:q=>this.clear(q),paste:(r,c,text)=>this.paste(r,c,text),menu:(e,c)=>c===null?this.cellMenu(e):this.columnMenu(e,c),pick:c=>{this.chosen=this.chosen.includes(c)?this.chosen.filter(v=>v!==c):[...this.chosen,c];this.table(true)},addColumn:b=>this.formula(b)});
   this.root.append(el('aside','b-drawer left',el('div','b-panel-head',el('h2','','資料')),this.files.root),this.body);
-  this.root.addEventListener('paste',e=>{if(this.table0()||(e.target as Element).closest('input'))return;const t=e.clipboardData?.getData('text/plain');if(t){e.preventDefault();void this.fresh(t)}});
+  document.addEventListener('paste',e=>{if(!this.root.getClientRects().length||this.table0()||(e.target as Element).closest('input,textarea'))return;const t=e.clipboardData?.getData('text/plain');if(t){e.preventDefault();void this.fresh(t)}});
  }
  open(id:string){this.files.select(id);this.reset()}
  private reset(){this.sheet=0;this.x=0;this.chosen=[];this.view={filters:[]};this.table()}

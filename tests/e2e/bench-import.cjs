@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const { pathToFileURL } = require('node:url');
-const { chromium } = require(process.env.RF_PLAYWRIGHT || 'playwright');
+const { engine, kind, boxOf } = require('../support/browser.cjs');
 
 const root = path.resolve(__dirname, '../..'), url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href, pass = n => console.log('PASS', n), sha = b => crypto.createHash('sha256').update(b).digest('hex');
 const crc = b => { let c = ~0; for (const v of b) { c ^= v; for (let k = 0; k < 8; k++) c = c & 1 ? c >>> 1 ^ 0xedb88320 : c >>> 1; } return ~c >>> 0; };
@@ -27,7 +27,7 @@ const S = 'http://schemas.openxmlformats.org', sheet = rows => `<?xml version="1
 const book = (rows, lie) => zip([['[Content_Types].xml', `<Types xmlns="${S}/package/2006/content-types"/>`], ['xl/workbook.xml', `<workbook xmlns="${S}/spreadsheetml/2006/main" xmlns:r="${S}/officeDocument/2006/relationships"><sheets><sheet name="量測" sheetId="1" r:id="rId1"/></sheets></workbook>`], ['xl/_rels/workbook.xml.rels', `<Relationships xmlns="${S}/package/2006/relationships"><Relationship Id="rId1" Type="${S}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`], ['xl/worksheets/sheet1.xml', sheet(rows)]], lie);
 
 (async () => {
-  const b = await chromium.launch({ executablePath: process.env.RF_CHROMIUM || undefined }), p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })).newPage(); p.setDefaultTimeout(10000);
+  const b = await engine.launch(), p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })).newPage(); p.setDefaultTimeout(10000);
   const errors = []; p.on('pageerror', e => errors.push(String(e)));
   const button = (name, scope = p) => scope.getByRole('button', { name, exact: true }), nav = n => p.locator('.b-nav').getByText(n, { exact: true }).click(), file = (name, buffer) => ({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(buffer) });
   const send = async (id, files, text) => { await p.evaluate(() => { document.getElementById('status').textContent = ''; }); await p.locator(id).setInputFiles(files); if (text) { await p.waitForFunction(t => document.getElementById('status').textContent.includes(t), text); await p.waitForFunction(() => !document.getElementById('bench').inert); } };
@@ -72,9 +72,9 @@ const book = (rows, lie) => zip([['[Content_Types].xml', `<Types xmlns="${S}/pac
   await fresh(); await send('#file', file('原始.s2p', raw), '已解析'); await nav('圖表'); const canvas = p.locator('#plots .b-canvas > svg'), start = await svg(), box = await canvas.boundingBox(), move = (x, y) => p.mouse.move(box.x + box.width * x, box.y + box.height * y), undo = async () => { await button('復原 (Ctrl+Z)').click(); assert.equal(await svg(), start, 'one step back'); };
   await move(.5, .5); await p.mouse.wheel(0, -300); await p.waitForFunction(s => document.querySelector('#plots .b-canvas > svg').outerHTML !== s, start); await undo();
   await button('框選放大').click(); await move(.4, .4); await p.mouse.down(); await move(.6, .6); assert.equal(await canvas.locator('> rect[fill-opacity]').count(), 1); await p.mouse.up(); await p.waitForFunction(() => document.querySelector('#plots .b-canvas > svg > rect[fill-opacity]') === null); await button('框選放大').click(); const near = await svg(); assert.notEqual(near, start); await button('看全部').click(); assert.notEqual(await svg(), near); await button('復原 (Ctrl+Z)').click(); assert.equal(await svg(), near); await undo();
-  const key = p.locator('#plots [data-legend]'), place = await key.boundingBox(), hold = async () => { await p.mouse.move(place.x + 20, place.y + place.height / 2); await p.mouse.down(); await p.mouse.move(place.x + 120, place.y + 90, { steps: 4 }); const now = await key.boundingBox(); assert.ok(now.x > place.x + 60, 'the legend follows the pointer'); };
-  await hold(); await key.dispatchEvent('pointercancel', { pointerId: 1, bubbles: true }); await p.mouse.up(); assert.ok(Math.abs((await key.boundingBox()).x - place.x) < 1, 'a drag that is broken off changes nothing');
-  await hold(); await p.mouse.up(); await p.waitForFunction(s => document.querySelector('#plots .b-canvas > svg').outerHTML !== s, start); assert.ok((await key.boundingBox()).x > place.x + 60); await undo();
+  const key = p.locator('#plots [data-legend]'), place = await boxOf(key), hold = async () => { await p.mouse.move(place.x + 20, place.y + place.height / 2); await p.mouse.down(); await p.mouse.move(place.x + 120, place.y + 90, { steps: 4 }); const now = await boxOf(key); assert.ok(now.x > place.x + 60, 'the legend follows the pointer'); };
+  await p.evaluate(() => addEventListener('pointerdown', e => { window.pointer = e.pointerId; }, true)); await hold(); await key.dispatchEvent('pointercancel', { pointerId: await p.evaluate(() => window.pointer), bubbles: true }); await p.mouse.up(); assert.ok(Math.abs((await boxOf(key)).x - place.x) < 1, 'a drag that is broken off changes nothing');
+  await hold(); await p.mouse.up(); await p.waitForFunction(s => document.querySelector('#plots .b-canvas > svg').outerHTML !== s, start); assert.ok((await boxOf(key)).x > place.x + 60); await undo();
   pass('wheel, box and legend act on the chart, each as one step to undo');
   assert.deepEqual(errors, []); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });
