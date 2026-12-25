@@ -10,9 +10,8 @@ from pathlib import Path
 import numpy as np
 import skrf as rf
 ROOT=Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(ROOT/"tools"))
+sys.path.insert(0,str(ROOT/"tests/reference/engine"))
 from convert_wave_matrices import solve
-from stage_native_package import stage
 
 REV="021e7359b77c33507a407f6b35205dbe9152e467"
 BASE="https://raw.githubusercontent.com/ZiadHatab/verification-multiline-trl-calibration/"+REV+"/Measurements/"
@@ -69,7 +68,7 @@ def run(name,pin,folder):
     refused(dict(config,minimum_rcond=threshold),folder)
     manifest=folder/"job.json";manifest.write_text(json.dumps(config),encoding="utf-8")
     dest=folder/"output"
-    package=stage(folder/"native-package")
+    package=ROOT/"tests/reference/engine"
     subprocess.run([sys.executable,str(package/"run_rf_job.py"),str(manifest),str(dest)],cwd=folder,check=True)
     with (dest/"wave-matrix.csv").open(newline="",encoding="utf-8") as stream:
         rows=list(csv.DictReader(stream))

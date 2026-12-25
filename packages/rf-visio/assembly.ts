@@ -48,8 +48,3 @@ export function parseAssemblyLibrary(json:string):AssemblyLibrary{
 export function serializeAssemblyLibrary(assemblies:readonly Assembly[]):string{
  const json=JSON.stringify({version:1,assemblies});parseAssemblyLibrary(json);return json;
 }
-
-/** Merge all-or-nothing, refusing silent replacements or duplicate names. */
-export function mergeAssemblyLibraries(current:readonly Assembly[],incoming:readonly Assembly[]):AssemblyLibrary{
- return parseAssemblyLibrary(serializeAssemblyLibrary([...current,...incoming]));
-}

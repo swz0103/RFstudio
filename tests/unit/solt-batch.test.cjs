@@ -1,6 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const {calibrateSolt,calibrateSoltBatch}=require('../../build/packages/calibration/solt-sweep');
-const {idealSoltStandard}=require('../ideal-solt.cjs');
+const {calibrateSolt,calibrateSoltBatch,idealSoltStandard}=require('../support/solt.cjs');
 const {parseTouchstone}=require('../../build/packages/parsers/touchstone');
 test('SOLT batch shares standards, preserves exact outputs, isolates DUT failure',()=>{
  const make=(id,g)=>({...parseTouchstone(id+'.s2p','# Hz S RI R 50\n1000000000 .1 .02 '+g+' .01 .2 .01 .1 .02\n2000000000 .1 .02 '+g+' .01 .2 .01 .1 .02'),sourceId:id});

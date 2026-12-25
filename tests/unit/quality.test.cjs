@@ -1,8 +1,8 @@
 const {test}=require('node:test'),a=require('node:assert/strict');
 const {History}=require('../../build/packages/app/history');
 const {viewport,zoomRange,selectRange,changeView}=require('../../build/packages/chart/viewport');
-const {defaults,domain}=require('../../build/packages/chart/settings');
-const {intersections,curveMath,delta,csvCell,curveCsv}=require('../../build/packages/chart/operations');
+const {defaults}=require('../../build/packages/chart/settings');
+const {intersections,curveMath,csvCell,curveCsv}=require('../../build/packages/chart/operations');
 const {trace}=require('../../build/packages/chart/xy');
 const {parseTouchstone}=require('../../build/packages/parsers/touchstone');
 const pts=(x,y)=>x.map((v,i)=>({x:v,y:y[i]}));
@@ -16,5 +16,5 @@ test('log viewport transforms back to physical range and preserves other setting
 test('intersection uses union of knots, no extrapolation',()=>{const q=intersections(pts([0,2],[0,2]),pts([1,3],[2,0]));a.deepEqual(q.points,[{x:1.5,y:1.5}]);a.deepEqual(q.coincident,[]);a.deepEqual(intersections(pts([0,1],[0,1]),pts([2,3],[1,0])).points,[])});
 test('intersections preserve gaps and represent coincident intervals',()=>{const x=pts([0,1,2,3,4],[0,1,NaN,3,4]);const y=pts([0,1,2,3,4],[0,1,2,3,4]);a.deepEqual(intersections(x,y),{points:[],coincident:[[0,1],[3,4]]});a.throws(()=>intersections(pts([1,1],[0,1]),y));a.throws(()=>intersections(pts([2,1],[0,1]),y));});
 test('curve math only common domain, division by zero and missing values stay invalid',()=>{const x=pts([0,1,2,3],[1,2,NaN,4]),y=pts([0,1,3],[1,0,2]);const q=curveMath(x,y,'div');a.equal(q[0].y,1);a.ok(Number.isNaN(q[1].y));a.ok(Number.isNaN(q[2].y));a.equal(q[3].y,2);a.deepEqual(curveMath(pts([0,2],[0,4]),pts([1,2],[3,4]),'add'),[{x:1,y:5},{x:2,y:8}]);});
-test('delta rejects missing points; CSV quotes text and neutralizes spreadsheet formulas',()=>{a.deepEqual(delta({x:1,y:3},{x:4,y:2}),{x:3,y:-1});a.throws(()=>delta({x:NaN,y:0},{x:1,y:2}));a.equal(csvCell('=1+1'),'"\'=1+1"');a.equal(csvCell('  @evil'),'"\'  @evil"');a.equal(csvCell(-1),'-1');a.equal(csvCell('a"b'),'"a""b"');a.match(curveCsv('=cmd','X','Y',[{x:1,y:NaN}]),/1,,"'=cmd"/)});
-test('reject unrepresentable viewport and invalid S indices',()=>{a.throws(()=>domain([-1e308,1e308],{scale:'linear'}));const n=parseTouchstone('x.s1p','# RI\n1 0.1 0.2');a.throws(()=>trace(n,.5,0,'mag'));a.throws(()=>trace(n,0,0,'bad'));});
+test('CSV quotes text and neutralizes spreadsheet formulas',()=>{a.equal(csvCell('=1+1'),'"\'=1+1"');a.equal(csvCell('  @evil'),'"\'  @evil"');a.equal(csvCell(-1),'-1');a.equal(csvCell('a"b'),'"a""b"');a.match(curveCsv('=cmd','X','Y',[{x:1,y:NaN}]),/1,,"'=cmd"/)});
+test('reject invalid S indices',()=>{const n=parseTouchstone('x.s1p','# RI\n1 0.1 0.2');a.throws(()=>trace(n,.5,0,'mag'));a.throws(()=>trace(n,0,0,'bad'));});

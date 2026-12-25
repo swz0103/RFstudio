@@ -1,7 +1,6 @@
 import type {DatasetView} from '../model/dataset';
 import {dft} from '../rf-core/fourier';
 export type SpectrumWindow='rectangular'|'hann';
-export type WelchAverage='mean'|'median';
 /** Real-valued one-sided peak amplitude; periodic Hann coherent gain.
  * One-sided periodogram density uses sum(w²), not coherent gain.
  * No interpolation, missing-row removal or external signal padding. */

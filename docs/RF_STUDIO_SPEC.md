@@ -70,9 +70,7 @@ packages/
   project            專案格式與輸出
   platform           瀏覽器儲存
   app                工作區命令、復原、快取
-tools/               在本機用 Python 執行的校正與萃取
 tests/               unit 單元、e2e 瀏覽器、reference 公開量測比對、benchmark 效能
-baseline/            第 49 版，用來驗證舊檔相容，必須保留
 ```
 
 `tests/unit/architecture.test.cjs` 檢查以下規則，違反即失敗：
@@ -141,7 +139,7 @@ D04 來源替換預設嚴格匹配埠數、Z0、波定義、頻率/表格 X、�
 | P01 | 匯入 | SnP/TS、CSV/TSV/TXT、數值 XLSX；選工作表、資料欄、Sij；格式支援矩陣與拒絕原因清楚 |
 | P02 | 來源管理 | 清單、搜尋、別名、原始下載、預覽、雜湊、具名相依樹、嚴格替換、批次刪除與復原 |
 | P03 | XY | 多曲線、雙 Y 軸、線性/log、自動及手動範圍、比例、線型、點符號（形狀、空心、大小、平均取幾個）、標題、工程單位；無效 log 點形成缺口 |
-| P04 | Smith | Z/Y/Z+Y 格線、正確正規化、半徑及等比相機、獨立格線樣式、標記資訊；保留基準外觀與實軸定位 |
+| P04 | Smith | Z/Y/Z+Y 格線、正確正規化、半徑及等比相機、獨立格線樣式、標記資訊；實軸刻度位置正確 |
 | P05 | Polar | 等比複數極座標、角度格線、同心圓、半徑、相機、專屬格線模板 |
 | P06 | Marker | 實際樣本、最近頻率、min/max、差值、目標、交點、編輯與移除；插值 marker 明示區別並保存真實座標 |
 | P07 | 曲線算術 | +/−/×/÷、頻率對齊、缺值與零點策略、量綱與相位規約、鏈式衍生 DAG；dB 與複數運算不得混淆 |
@@ -149,7 +147,7 @@ D04 來源替換預設嚴格匹配埠數、Z0、波定義、頻率/表格 X、�
 | P09 | 互動 | XY 滾輪/平移/框選/重置；RF 等比相機；單圖及多圖所承諾的鍵盤、觸控操作 |
 | P10 | 樣式 | 圖例位置/背景/字型/方向/透明度、參考線、註解；共用與圖型專屬樣式、具名可攜模板、持久模板庫 |
 | P11 | 匯出 | 完整解析度 CSV、RF marker CSV、SVG、PNG（像素寬高與 DPI）、批次 ZIP、列印；明確完整圖與目前視窗差別 |
-| P12 | 相容 | 現行工作區逐功能 roundtrip；使用者確認無舊資料需遷移，V0.49 adapter 逐步清除前須以現行回歸替代必要覆蓋；不支援格式明示拒絕 |
+| P12 | 相容 | 現行專案存檔再開啟後逐項相同；第 49 版工作區檔與 Alpha 0.30 專案仍能開啟；不支援的格式明示拒絕 |
 
 ### 5.1 目前格式與資源邊界（非目標上限）
 
@@ -157,7 +155,7 @@ Touchstone：1–16 埠 S 參數、RI/MA/DB、共同正實 Z0；2.0 僅 Full 與
 
 ### 5.2 Smith Chart 不變式
 
-在正實數參考阻抗的反射係數條件下，`z=(1+Γ)/(1−Γ)`、`y=(1−Γ)/(1+Γ)`；`Z=Z0*z`。Γ=0 對應 Z0；Γ=+1 為開路、Γ=−1 為短路。實軸 r/g 刻度的位置為 `cx + sign*R*(v−1)/(v+1)`（Z +、Y −），Z+Y 保留清楚標示的 Z 實軸尺度。標籤避讓可垂直排列、引線或省略，不得水平移動而偽造實際交點。R 為單位 Γ=1 的像素半徑，手動擴大資料顯示範圍時需相應調整。非反射 Sij 可以在複數圖上顯示，但不得直接把其值當反射阻抗輸出。以非對稱二埠、50/75 Ω、已知阻抗、開短路、|Γ|>1、大/小尺寸與格線快照驗證。原始基準 HTML 不修改；只有具備數值與視覺證據才可修改格線演算法。
+在正實數參考阻抗的反射係數條件下，`z=(1+Γ)/(1−Γ)`、`y=(1−Γ)/(1+Γ)`；`Z=Z0*z`。Γ=0 對應 Z0；Γ=+1 為開路、Γ=−1 為短路。實軸 r/g 刻度的位置為 `cx + sign*R*(v−1)/(v+1)`（Z +、Y −），Z+Y 保留清楚標示的 Z 實軸尺度。標籤避讓可垂直排列、引線或省略，不得水平移動而偽造實際交點。R 為單位 Γ=1 的像素半徑，手動擴大資料顯示範圍時需相應調整。非反射 Sij 可以在複數圖上顯示，但不得直接把其值當反射阻抗輸出。以非對稱二埠、50/75 Ω、已知阻抗、開短路、|Γ|>1、大/小尺寸與格線快照驗證。只有具備數值與視覺證據才可修改格線演算法。
 
 ## 6. RF 核心與工程分析（F02、F05）
 
@@ -165,7 +163,7 @@ RF-01 建立獨立複數、矩陣、網格與量綱模型。矩陣逆/線性求�
 
 RF-02 先實作並獨立驗證 RI/MA/DB 投影、|Γ|、相位、阻抗、VSWR、return loss、插入損耗及 S/Z/Y/ABCD 轉換與級聯。ABCD 僅在定義適用的二埠及非奇異條件使用。RF Tools 的功率、幅度 dB、阻抗及傳輸線必須清楚使用的物理量和參考條件。
 
-RF-03 主值相位採 [-180°,180°) 作為新算法的標準輸出；舊資料需明示相容處理。原始主值、unwrap、相位差、角度內插、繪圖跨界、交點/目標與 marker delta 均由共同規約定義。幅度為零時相位無定義；低幅度可依設定標記不可信。展相與內插不得跨越缺值；半圈相等時的方向選擇必須確定且有測試。以 `−dφ_rad/dω` 定義群延遲，必須註明數值微分方法、端點及無效區間。比較基準目前的算術、圖表投影與 RF marker 不一致問題。
+RF-03 主值相位採 [-180°,180°) 作為新算法的標準輸出；舊資料需明示相容處理。原始主值、unwrap、相位差、角度內插、繪圖跨界、交點/目標與 marker delta 均由共同規約定義。幅度為零時相位無定義；低幅度可依設定標記不可信。展相與內插不得跨越缺值；半圈相等時的方向選擇必須確定且有測試。以 `−dφ_rad/dω` 定義群延遲，必須註明數值微分方法、端點及無效區間。算術、圖表投影與標記使用同一規約。
 
 RF-04 網格對齊預設完全相同網格；若需插值，明示交集、目標網格及複數 RI 或其他工程合理方法，不外推、不跨缺值。對純量資料採分段線性策略；相位採角度規約；複數運算直接使用複數，不能先轉 dB 或 wrapped phase 後代替矩陣。dB 差值的物理意義與維度檢查不得僅靠顯示文字或欄名。
 
@@ -189,11 +187,14 @@ RF-05 二埠穩定度、增益、K/Δ/μ 等以已知定義、線性 S 參數、
 | E01 | De-embedding | 指定 fixture 方向、左右 port mapping、參考平面、波定義與網格；驗證級聯與逆問題、病態或無傳輸區段，不虛構復原值 |
 | E02 | 追溯 | DUT raw、fixture raw、校正結果與 de-embedded 結果各自版本化，避免重複校正或重複去嵌入；保留執行順序與警告 |
 
-### Transmission Line Characterization (C09, implementation target)
-- Single-line / Two-line: require known common positive real reference impedance, uniform reciprocal line, identical cross section and mode for both lengths, explicit reference plane and length in metres. Convert S to ABCD using existing core. With calibrated line ends, Mdelta=Mlong inv(Mshort), Zc=±sqrt(B/C), gamma=acosh((A+D)/2)/deltaLength with physically justified branch and continuity; reject ambiguous roots, near-zero transmission and half-wave singularities. For unknown but identical launch error boxes, Mdelta is a similarity transform: eigenvalues determine gamma, not absolute Zc. Never infer Zc by imposing symmetry alone.
-- TRL impedance anchor: Zc=gamma/(G+jωC), with C in F/m and G in S/m; G=0 only with explicit approximation. Keep unanchored TRL line-normalized impedance separate from absolute ohms. Do not silently substitute 50 Ω. RLGC from gamma*Zc and gamma/Zc; report residual, branch, conditioning, invalid mask and provenance. Complex-reference renormalization requires separately validated wave convention.
-- PNA offset model: extracted dispersive Zc is not automatically the scalar Offset Z0; fit the existing instrument model over a declared band and report model mismatch, independent verify standard and acceptance. No direct instrument write.
-- Tests: independent NumPy/scikit-rf ABCD/RLGC oracle, 50/75 Ω reference, non-50 Ω lossy line, multiple lengths, phase wraps, half-wave and unknown-launch similarity counterexample; public measured line pairs with pinned hashes and metadata; independent DUT, no relaxation of thresholds. References: [NIST transmission line characterization](https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=3071), [scikit-rf multiline TRL](https://scikit-rf.readthedocs.io/en/latest/examples/metrology/Multiline%20TRL.html), [2023 SOLT/TRL impedance extraction](https://doi.org/10.3390/mi14010215), [Keysight TRL/LRM](https://helpfiles.keysight.com/csg/N1930xB/VNACalAndMeas/TRL_and_LRM_Calibration.htm). These references are design evidence, not completed validation.
+### 傳輸線特性（C09）
+
+- 單線或同截面的兩條線：要知道共同的正實參考阻抗、線端參考面與長度（公尺），且線必須均勻、互易。
+- 兩條線時 `MΔ = M長·M短⁻¹`，`Zc = ±√(B/C)`，`γ = acosh((A+D)/2)/Δ長`；分支由宣告的相速範圍決定，不唯一、幾乎沒有傳輸或接近半波長時拒絕。
+- 兩端接頭未知但相同時，MΔ 只差一個相似變換：能得到 γ，不能得到絕對 Zc，也不可用對稱假設補出來。
+- TRL 的絕對阻抗要另有依據：`Zc = γ/(G+jωC)`，G=0 必須明示為近似。沒有依據時只輸出以線為基準的結果，不默默當成 50 Ω。
+- 隨頻率變化的 Zc 不等於校正件定義裡的單一 Offset Z0。
+- 依據：[NIST 傳輸線特性](https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=3071)、[SOLT/TRL 阻抗萃取（2023）](https://doi.org/10.3390/mi14010215)、[Keysight TRL/LRM](https://helpfiles.keysight.com/csg/N1930xB/VNACalAndMeas/TRL_and_LRM_Calibration.htm)。
 
 ### 直通板分成兩半
 
@@ -236,13 +237,13 @@ RF-05 二埠穩定度、增益、K/Δ/μ 等以已知定義、線性 S 參數、
 3. 實作最小可完整交付的功能切片；每個模組只承擔一類責任，錯誤路徑與資源釋放和正常路徑同等重要。
 4. 依序執行乾淨建置、單元、契約、相容性、獨立數值、E2E、必要安全/效能與故障注入。不得透過放寬正確性斷言、刪測試或改掉基準來取得綠燈；更正錯誤預期時必須有理由和獨立參考。
 5. 重新審查依賴、資料所有權、交易、風險與 UI。若有問題返回步驟 2/3；新的規格若被證明不合理，更新本文件與相關測試。
-6. 只有達成明確條件且具可重現證據才更新驗收狀態；無法執行的測試標「受阻」，不是通過。依 commit、環境、命令、fixture、結果與失敗原因保存必要證據，Git/CI 保存歷史，不再每輪建立一份說明文件。
+6. 只有達成明確條件且具可重現證據才更新驗收狀態；無法執行的測試標「受阻」，不是通過。依 commit、環境、命令、fixture、結果與失敗原因保存必要證據，Git/CI 保存歷史，不另寫逐輪說明。
 
 ### 9.2 驗證矩陣
 
 | Gate | 驗證 | 最低通過條件 |
 |---|---|---|
-| G01 | Clean build | 鎖定工具鏈、npm ci、strict/noUnused、從乾淨 clone 生成 HTML；基準可重建 |
+| G01 | Clean build | 鎖定工具鏈、npm ci、strict/noUnused、從乾淨 clone 生成 HTML |
 | G02 | Architecture | 禁止反向依賴、循環、UI 直接改工程模型；純核心在無 DOM/儀器環境測試 |
 | G03 | Numerical | 手算/解析解及獨立工具交叉比對；複數 Re/Im、埠順序、50/75 Ω、網格與奇異點；容差依算法及條件訂定 |
 | G04 | Integrity | SHA-256、來源不變、同一操作的 commit/rollback、已損壞專案拒絕；工作區原子保存與重開、故障注入 |
@@ -253,7 +254,7 @@ RF-05 二埠穩定度、增益、K/Δ/μ 等以已知定義、線性 S 參數、
 | G09 | RF bench | 實際 VNA/ADS 或獨立等效工程資料；量測校正驗證件、誤差診斷；按模組適用條件驗收 |
 | G10 | Release | 所宣告支援範圍 G01–G09 適用項全數通過；無未結案 P0 資料或正確性風險；可回復與離線安裝交付 |
 
-數值測試不採全域通用容差。初始建議：非病態的合成複數基本算術可先採 `abs(error) ≤ 1e-12 + 1e-9*abs(expected)`，矩陣、校正、相位、實測資料另依條件數、解析精度與量測不確定度定義。無效點、單位/方向、位元組、schema、雜湊與 ID 屬離散性質，須精確比對。效能目標先固定基準機器、1k/100k/1M 點代表資料、1/2/16 埠及單/多圖；不得將某個百萬點 SVG 測試擴大聲稱所有 16 埠百萬點可支援，超限應可預期拒絕。每輪執行所有已登錄效能案例；同 runner 獨立建置前版與現版，保留相同 fixture、版本、設定、原始樣本、median、p95、峰值 RSS、輸出 bytes、digest 與差值。初始診斷警戒 median > max(2ms,20%)、p95 > max(5ms,35%)、RSS > max(16MiB,20%)；需重測排除 runner 噪音，再訂各功能預算及可信重大退化的發布閘門。7 個樣本的 nearest-rank p95 為最大值，非可靠尾端分布估計；不得宣稱產品 SLO 已達成。
+數值測試不採全域通用容差。初始建議：非病態的合成複數基本算術可先採 `abs(error) ≤ 1e-12 + 1e-9*abs(expected)`，矩陣、校正、相位、實測資料另依條件數、解析精度與量測不確定度定義。無效點、單位/方向、位元組、schema、雜湊與 ID 屬離散性質，須精確比對。效能目標先固定基準機器、1k/100k/1M 點代表資料、1/2/16 埠及單/多圖；不得將某個百萬點 SVG 測試擴大聲稱所有 16 埠百萬點可支援，超限應可預期拒絕。每輪執行所有已登錄效能案例；同 runner 獨立建置前版與現版，保留相同 fixture、版本、設定、原始樣本、median、p95、峰值 RSS、輸出 bytes、digest 與差值。初始診斷警戒 median > max(2ms,20%)、p95 > max(5ms,35%)、RSS > max(16MiB,20%)；需重測排除 runner 噪音，再訂各功能預算及可信重大退化的發布閘門。
 
 ### 9.3 測試入口
 
@@ -270,7 +271,7 @@ RF-05 二埠穩定度、增益、K/Δ/μ 等以已知定義、線性 S 參數、
 | F01 圖表與資料表 | 1–16 埠與數值表格匯入；直角座標、史密斯圖、極座標、雙軸；標記、參考線、註記、局部放大、多圖合成；公式欄、遮罩、色圖與分布圖；PNG、SVG、PDF | 真實大檔與跨瀏覽器驗收 |
 | F02 網路分析 | S、Z、Y、ABCD，穩定度與增益全頻段、穩定圓、時域、參考阻抗（可為複數）、量測到的源與負載阻抗、差模與共模、兩檔比較 | 各埠不同的複數參考阻抗 |
 | F03 校正 | SOL、2 埠與 4 埠 SOLT、單線與多線 TRL、線長設計、校正件參數萃取（整組或單件）與重測檢查、由重複性推算的誤差範圍 | 獨立實體 DUT、溯源，以及標準件定義的不確定度；計量資格未通過 |
-| F04 去嵌入 | 已知治具；直通板分成左右兩半，左右可以不一樣（IEEE 370 NZC，2 埠與 4 埠）或完全一樣；串接 | IEEE 370 的阻抗修正（ZC）只在本機 Python 工具 |
+| F04 去嵌入 | 已知治具；直通板分成左右兩半，左右可以不一樣（IEEE 370 NZC，2 埠與 4 埠）或完全一樣；串接 | IEEE 370 的阻抗修正（ZC） |
 | F05 工具 | 曲線運算、擬合、規格判定、濾波器、元件、雜訊、匹配、傳輸線、串接預算；結果可送到圖表 | |
 | F06 方塊圖 | 124 種元件（含 GaN、MMIC、CMOS），自動接線與跳線、依訊號排整齊、換元件不斷線、陣列、圖層、多頁、Visio 匯入、我的元件（可存成檔案）、PNG、SVG、PDF，隨專案保存 | 不含電路模擬 |
 | F07 專案 | `.rfproject` 存檔、瀏覽器備份、復原、兩個視窗互相覆蓋的防護 | 瀏覽器空間用盡與當機的完整故障測試 |
@@ -278,14 +279,24 @@ RF-05 二埠穩定度、增益、K/Δ/μ 等以已知定義、線性 S 參數、
 
 專案格式目前是第 6 版，較舊的程式無法開啟。
 
-### 10.1 現行數值與繪圖契約
+### 10.1 數值與繪圖的現行規則
 
-- 新匯入預設 engineering V2；保留中的 V1 只能明示使用，不能默默改寫既有 descriptor。使用者確認無舊資料需遷移，V0.49 相容不再為發布必要條件；逐步清理而不犧牲現行測試、來源完整性與 roundtrip。舊基準 HTML 仍被建置讀取 logo 及驗證雜湊。
-- 原始 bytes、索引、順序、有效遮罩、同版同設定 CSV/SVG/binary 重複匯出須 byte-exact。跨工具 Float64 結果採可解釋的獨立數值門檻。曲線 SVG 四位小數；保留端到端 0.0051 SVG units，另以實際全精度 CSV 獨立投影驗收 0.00005+1e-10 SVG units。這不是 RF 誤差標準。近常數 engineering V2 自動線性 Y 非零跨度下限 1e-8×max(1,|lo|,|hi|)，群延遲使用獨立秒量綱顯示政策；均不修改原始值。
-- 舊 Alpha 0.30 SVG/PNG 不要求 byte-exact，明示精度變更；現行重開/重匯出須精確一致。現有合成 3200/3201/10001/40001/100000/1000000 點核心測試驗證峰值、凹口、缺值、順序與降採樣；不等於百萬點瀏覽器支援。公開 fixture >3200 點降採樣、雙 Y/log、穩定圓、完整真實大資料與跨瀏覽器驗收仍須擴增。
-- Web SOL 恰三組已知及實測標準，同正實 Z0、實測與 DUT 完全相同嚴格遞增頻率、1–50000 點；明示 exact-subset 時已知標準可使用原始較密網格，逐點精確對應、不插值；本機成熟求解器可接受多組已知反射標準；rcond/殘差與近奇異拒絕，任何失敗保留 index/frequency/diagnostic，不補值。校正後 S1P 任何無效點拒絕；數值比較 CSV 缺值留空及 correction_valid 0/1，完整文字診斷由診斷 CSV 保存。常數 Open C、Short L、被動 R+jX、matched offset 單程 delay/loss 非完整商用 kit；不參與求解的 DUT/verify standard 必須獨立驗證。資料快取以原始 SHA 作來源識別，不偽造衍生資料 hash。暫態 SOL 係數只保留一組，以六個唯讀標準來源物件身分及已知網格政策比對；更換標準角色、移除或替換任一標準快照即清除；DUT、無關來源匯入、別名及匯出格式變更可重用。每次工作區 refresh 以六個選取物件身分校驗，即使 ID/標籤不變。此改善及 exact-subset 已於 #250 回歸。首次求解仍同步核心，無持久 session 或跨重開復用。
+**重複與重開**
 
-- 十二項 SOLT 初始核心：forward=port 1 驅動、reverse=port 2 驅動；每向 directivity/source match/reflection tracking/load match/transmission tracking/isolation，isolation 必須明示（可為零），共同正實 Z0 power-wave 矩陣。已知非理想 Thru 由 SOL 還原 loaded reflection，再求雙向 load match 與 transmission tracking；要求已知完整 S 矩陣及相同參考面、雙向非零傳輸，不假定互易或無損。理想 flush Thru 明確限定 S11=S22=0、S21=S12=1；兩埠 SOL 已先求解，不適用任意 PCB Thru。近奇異、追蹤過小及重新嵌入殘差拒絕；64 點 75Ω 合成三路交叉驗證通過，非實測。參考 [TwelveTerm 定義與公式](https://scikit-rf-official.readthedocs.io/en/v2.0.0/_modules/skrf/calibration/calibration.html)。
+- 同一版本、同一設定重複匯出的 CSV、SVG、專案檔必須逐位元組相同；原始位元組、索引、順序與有效遮罩不變。
+- 曲線 SVG 寫四位小數：畫面座標誤差不超過 0.0051 SVG 單位，以完整精度 CSV 獨立投影驗收時不超過 0.00005 單位。這不是 RF 誤差標準。
+- 接近常數的曲線，自動縱軸跨度至少 `1e-8×max(1,|lo|,|hi|)`；群延遲以秒另訂。只影響顯示，不改數值。
+- 新匯入一律使用 engineering V2 投影；舊專案標記為 V1 的曲線照 V1 重畫，不默默改寫。
+
+**SOL 與 SOLT**
+
+- 三組反射標準，已知值與實測值的參考阻抗必須是相同的正實數，1–50000 點。
+- 實測標準、待測件與已知標準的頻率要相同；允許標準件的頻率較密時，只取完全相同的頻點，不內插。
+- 接近奇異、追蹤項過小、重新嵌入後殘差超限的頻點視為無效，保留頻率與原因，不補值。校正結果的 S 參數檔略過這些頻點，並在檔頭寫明略過幾點。
+- 十二項的正向是埠 1 驅動、反向是埠 2 驅動。Isolation 必須明示，可以是零；實測 isolation 要來自獨立的一次量測。
+- Thru 可以不理想，但要知道完整 S 矩陣、同一參考面、雙向都有傳輸；不假定互易或無損。理想的齊平 Thru 是 S11=S22=0、S21=S12=1 的特例，不適用任意 PCB Thru。
+- 固定的 open 電容、short 電感與被動負載只是簡化模型，不等於完整商用校正件。
+- 同一組標準校正多個待測件時共用解；任何標準或設定改變就重算，不跨重開保留。
 
 ## 11. 文件與檔案
 

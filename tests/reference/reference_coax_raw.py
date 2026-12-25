@@ -135,7 +135,7 @@ with tempfile.TemporaryDirectory() as tmp:
  # Direct mature SOL/SOLT path uses the same pinned physical observations,
  # original characterized grids and mature two_port_reflect adapter.
  import sys
- sys.path.insert(0,str(ROOT/'tools'))
+ sys.path.insert(0,str(ROOT/'tests/reference/engine'))
  from calibration_engine import solve as mature_solve
  from native_coefficient_reference import compare_coefficients,compare_wave_coefficients
  def sp(role):return str(Path(tmp)/(role+'.s1p'))
@@ -201,7 +201,7 @@ with tempfile.TemporaryDirectory() as tmp:
  # standards. Two ports x two separate physical holdouts, fixed settings
  # chosen before DUT comparison. The trial offset is NOT manufacturer data.
  from compare_kit_calibration import run as compare_kit
- subprocess.run([sys.executable,'-m','unittest','discover','-s',str(ROOT/'tools'),
+ subprocess.run([sys.executable,'-m','unittest','discover','-s',str(ROOT/'tests/reference/engine'),
                  '-p','test_compare_kit_calibration.py'],cwd=ROOT,check=True)
  kit_trials=[]
  selected_grid=common[(common>=1e8)&(common<=6e9)]
@@ -445,7 +445,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for name,fc in (('accepted',fixed_cfg),('refused',strict_cfg)):
      mf=Path(tmp)/('ideal-fixed-'+name+'.json');mf.write_text(json.dumps(fc),encoding='utf-8')
      dest=Path(tmp)/('ideal-fixed-'+name)
-     proc=subprocess.run([sys.executable,str(ROOT/'tools'/'characterize_cal_kit.py'),str(mf),str(dest)],cwd=ROOT,text=True,capture_output=True)
+     proc=subprocess.run([sys.executable,str(ROOT/'tests/reference/engine'/'characterize_cal_kit.py'),str(mf),str(dest)],cwd=ROOT,text=True,capture_output=True)
      checked=json.loads((dest/'kit-fit.json').read_text(encoding='utf-8'))
      assert checked['accepted']==(name=='accepted')
      assert (proc.returncode==0)==checked['accepted'],proc.stderr
@@ -476,7 +476,7 @@ with tempfile.TemporaryDirectory() as tmp:
      manifest=Path(tmp)/('load-'+model+'.json')
      manifest.write_text(json.dumps(fc,allow_nan=False),encoding='utf-8')
      dest=Path(tmp)/('load-'+model+'-out')
-     proc=subprocess.run([sys.executable,str(ROOT/'tools'/'characterize_load_network.py'),str(manifest),str(dest)],
+     proc=subprocess.run([sys.executable,str(ROOT/'tests/reference/engine'/'characterize_load_network.py'),str(manifest),str(dest)],
          cwd=ROOT,text=True,capture_output=True)
      cli_report=json.loads((dest/'load-model.json').read_text(encoding='utf-8'))
      assert cli_report['accepted']==fit_report['accepted']
@@ -555,7 +555,7 @@ with tempfile.TemporaryDirectory() as tmp:
  assert zc_result["valid_points"]==30 and zc_result["points"]==436 and not zc_result["accepted"]
  manifest_zc=Path(tmp)/"zc-job.json";manifest_zc.write_text(json.dumps(zc_job),encoding="utf-8")
  dest_zc=Path(tmp)/"zc-result"
- proc_zc=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(manifest_zc),str(dest_zc)],cwd=ROOT,text=True,capture_output=True)
+ proc_zc=subprocess.run([sys.executable,str(ROOT/"tests/reference/engine/run_rf_job.py"),str(manifest_zc),str(dest_zc)],cwd=ROOT,text=True,capture_output=True)
  assert proc_zc.returncode!=0 and (dest_zc/"line-impedance.json").exists() and not (dest_zc/"line-impedance.csv").exists()
  print(json.dumps(dict(dataset="METAS Thru uniform-line impedance diagnostic",points=len(sn),
     valid_points=int(mask.sum()),maximum_reflection_asymmetry=float(abs(s11-s22).max()),
@@ -584,7 +584,7 @@ with tempfile.TemporaryDirectory() as tmp:
   manifest_cti=Path(tmp)/("response-"+kind+".json")
   manifest_cti.write_text(json.dumps(job),encoding="utf-8")
   dest_cti=Path(tmp)/("response-"+kind+"-output")
-  proc_cti=subprocess.run([sys.executable,str(ROOT/"tools/run_rf_job.py"),str(manifest_cti),str(dest_cti)],cwd=ROOT,text=True,capture_output=True)
+  proc_cti=subprocess.run([sys.executable,str(ROOT/"tests/reference/engine/run_rf_job.py"),str(manifest_cti),str(dest_cti)],cwd=ROOT,text=True,capture_output=True)
   assert proc_cti.returncode==0,(proc_cti.stdout,proc_cti.stderr)
   assert (dest_cti/"standard-response.cti").read_bytes()==payload
   assert json.loads((dest_cti/"data-based-response.json").read_text(encoding="utf-8"))==cti_report
@@ -699,7 +699,7 @@ with tempfile.TemporaryDirectory() as tmp:
   manifest=Path(tmp)/('entered-fixed-'+label+'.json')
   manifest.write_text(json.dumps(dict(entered_fixed,max_abs_s_error=tolerance)),encoding='utf-8')
   dest=Path(tmp)/('entered-fixed-'+label)
-  proc=subprocess.run([sys.executable,str(ROOT/'tools'/'verify_instrument_entries.py'),
+  proc=subprocess.run([sys.executable,str(ROOT/'tests/reference/engine'/'verify_instrument_entries.py'),
       str(manifest),str(dest)],cwd=ROOT,text=True,capture_output=True)
   result_entry=json.loads((dest/'instrument-entry-verification.json').read_text(encoding='utf-8'))
   assert result_entry['accepted']==(label=='pass')
@@ -1201,7 +1201,7 @@ with tempfile.TemporaryDirectory() as tmp:
   data_based_roles=sorted(set(trial_fits)-{'known_reflect_pairs_0_p1'}),diagnose_standard_impact=True,standard_impact_limits={'known_reflect_pairs_0_p1':.01})
  def compare_entered(name,config,*options):
   manifest=folder/(name+'.json');manifest.write_text(json.dumps(config),encoding='utf-8');dest=folder/(name+'-output')
-  return subprocess.run([sys.executable,str(ROOT/'tools'/'compare_kit_calibration.py'),str(manifest),str(dest),*options],cwd=ROOT,text=True,capture_output=True),dest
+  return subprocess.run([sys.executable,str(ROOT/'tests/reference/engine'/'compare_kit_calibration.py'),str(manifest),str(dest),*options],cwd=ROOT,text=True,capture_output=True),dest
  proc_entry,dest_entry=compare_entered('solt-entry-comparison',entered_job)
  result_entry=json.loads((dest_entry/'kit-calibration-comparison.json').read_text(encoding='utf-8'))
  assert proc_entry.returncode==0 and result_entry['status']=='pass',proc_entry.stderr

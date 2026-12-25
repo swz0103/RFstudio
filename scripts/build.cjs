@@ -40,7 +40,7 @@ const parts={
  __STYLES__:read(path.join(web,'base.css')),
  __FONT__:"@font-face{font-family:Inter;font-weight:100 900;src:url("+asset('inter-latin.woff2','font/woff2')+") format('woff2')}",
  __BENCH_STYLES__:['app.css','cal/cal.css','diagram/diagram.css'].map(f=>read(path.join(web,f))).join('\n')+boards.join('\n'),
- __LOGO__:read(path.join(root,'baseline/RF_Studio_DataPlot_v49.html')).match(/data:image\/png;base64,[A-Za-z0-9+/=]+/)?.[0]??'',
+ __LOGO__:asset('logo.png','image/png'),
  __WORKER__:JSON.stringify(bundle('apps/web/browser/parser-worker.js')).replace(/</g,'\\u003c'),
  __BUNDLE__:bundle('apps/web/main.js'),
 };

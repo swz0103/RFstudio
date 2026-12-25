@@ -1,7 +1,6 @@
 import type {Network,NetworkView} from '../model/network';
 import {fitReflectionKit,prepareReflectionKit,type KitOffset} from './kit-fit';
 export interface OffsetBounds {minDelayPs:number;maxDelayPs:number;minLoss:number;maxLoss:number;offsetZ0:number;minZ0?:number;maxZ0?:number}
-export const OFFSET_SEARCH_VERSION=2;
 type Kind='open'|'short'|'load';
 type Fit=ReturnType<typeof fitReflectionKit>;
 type CandidateSummary={offset:KitOffset;maxError:number;rmsError:number;accepted:boolean};
@@ -55,13 +54,6 @@ export function searchReflectionOffset(n:NetworkView,kind:Kind,seed:KitOffset,b:
  return {best,bounds:{...b,minZ0:z0,maxZ0:z1},samplePoints:count,evaluated:seen.size+(fixed?.evaluated??0),fixedBaseline:fixed?{offset:fixed.best.offset,maxError:fixed.best.maxError,rmsError:fixed.best.rmsError,accepted:fixed.best.accepted}:null,finalists:full,acceptedZ0Range,z0Mode:z0===z1?'fixed':'bounded',scope:'bounded candidate search; accepted range describes tested finalists only, not uncertainty; uniqueness not established'};
 }
 
-/** Optional bounded full-grid local minimax refinement. The original search
- * winner is preserved unless the training max error improves (RMS tie-break).
- * No independent holdout is used to select candidates. No claim of uniqueness,
- * global optimality or physical parameter identification. */
-export function refineReflectionOffset(n:NetworkView,kind:Kind,seed:KitOffset,b:OffsetBounds,order:number,min:number,max:number,limit:number):OffsetSearchResult&{refinement:{baseline:CandidateSummary;attempted:number;acceptedSteps:number;maxEvaluations:number}}{
- return refineReflectionCandidate(n,kind,searchReflectionOffset(n,kind,seed,b,order,min,max,limit),order,min,max,limit);
-}
 /** Refine a previously searched candidate without repeating the bounded search. */
 export function refineReflectionCandidate(n:NetworkView,kind:Kind,initial:OffsetSearchResult,order:number,min:number,max:number,limit:number,maxTrials=36):OffsetSearchResult&{refinement:{baseline:CandidateSummary;attempted:number;acceptedSteps:number;maxEvaluations:number}}{
  const b=initial.bounds;

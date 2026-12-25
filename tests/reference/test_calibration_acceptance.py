@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import skrf as rf
 from skrf.calibration import OnePort
-sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'tools'))
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'tests/reference/engine'))
 from calibration_engine import reflection_identifiability,standard_reconstruction
 
 class AcceptanceTests(unittest.TestCase):

@@ -321,20 +321,6 @@ export function selectionAnchor(d:Drawing,ids:readonly string[],anchor:Selection
  if(!Object.prototype.hasOwnProperty.call(anchors,anchor)||!ids.length||ids.some(id=>!d.shapes.some(s=>s.id===id)))throw Error('Invalid selection anchor');
  const b=selectionBounds(d,ids),a=anchors[anchor];return {x:b.x+a[0]*b.width,y:b.y+a[1]*b.height};
 }
-/** Absolute positioning of a rigid selection uses the transformed bounding
- * rectangle. Internal manual wire bends move with the assembly; bends on
- * external wires remain fixed in document coordinates. */
-export function placeSelection(d:Drawing,ids:readonly string[],anchor:SelectionAnchor,target:{x:number;y:number}):Drawing{
- if(![target.x,target.y].every(Number.isFinite))throw Error('Invalid target position');
- const from=selectionAnchor(d,ids,anchor),dx=target.x-from.x,dy=target.y-from.y;
- if(![dx,dy].every(Number.isFinite))throw Error('Invalid translation');
- if(dx===0&&dy===0)return d;
- const set=new Set(expandGroups(d,ids)),next={...d,shapes:d.shapes.map(s=>{
-  if(!set.has(s.id))return s;const x=s.x+dx,y=s.y+dy;
-  if(![x,y,x+s.width,y+s.height].every(Number.isFinite))throw Error('Invalid positioned geometry');return {...s,x,y};
- }),connectors:d.connectors.map(w=>set.has(w.from.shapeId)&&set.has(w.to.shapeId)&&w.bends!==undefined?{...w,bends:validateBends(w.bends.map(p=>({x:p.x+dx,y:p.y+dy})))}:w)};
- assertLockedUnchanged(d,next);return next;
-}
 /** Uniform resize about a fixed document pivot. Scale internal manual wire
  * routes with port geometry, but retain external routes and visual styles. */
 export function scaleSelection(d:Drawing,ids:readonly string[],scale:number,anchor:{x:number;y:number}=selectionBounds(d,ids)):Drawing{

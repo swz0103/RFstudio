@@ -162,7 +162,7 @@ def main():
     # Publisher tables are not all valid Touchstone as-is. Encode exact
     # original common measured complex samples in Hz/RI; preserve input pins.
     root=Path(__file__).resolve().parents[2]
-    sys.path.insert(0,str(root/"tools"))
+    sys.path.insert(0,str(root/"tests/reference/engine"))
     from calibration_engine import solve,write_verified_touchstone
     with tempfile.TemporaryDirectory() as td:
         folder=Path(td)
@@ -454,7 +454,7 @@ def main():
         assert np.max(abs(shifted.s-selected.s))>1e-6
         gated=dict(shift,maximum_normalized_std=0.7);_,expected_gate=solve(gated,folder)
         manifest=folder/"nist-c0-gate.json";manifest.write_text(json.dumps(gated));dest=folder/"nist-c0-gate-output"
-        call=subprocess.run([sys.executable,str(root/"tools"/"calibration_engine.py"),str(manifest),str(dest)],cwd=root,text=True,capture_output=True)
+        call=subprocess.run([sys.executable,str(root/"tests/reference/engine"/"calibration_engine.py"),str(manifest),str(dest)],cwd=root,text=True,capture_output=True)
         np.testing.assert_array_equal(json.loads((dest/"calibration.json").read_text())["valid"],expected_gate["valid"])
         assert (call.returncode==0)==(dest/"corrected.s2p").exists()==all(expected_gate["valid"])
         # Same independent C0 anchor, full measured band, TUG method.
@@ -468,7 +468,7 @@ def main():
         strict_bytes=json.dumps(dict(tug_job,minimum_effective_phase_deg=90)).encode()
         strict_manifest=folder/"tug-phase-refused.json";strict_manifest.write_bytes(strict_bytes)
         strict_dest=folder/"tug-phase-refused-output"
-        proc=subprocess.run([sys.executable,str(root/"tools"/"calibration_engine.py"),str(strict_manifest),str(strict_dest)],cwd=root,text=True,capture_output=True)
+        proc=subprocess.run([sys.executable,str(root/"tests/reference/engine"/"calibration_engine.py"),str(strict_manifest),str(strict_dest)],cwd=root,text=True,capture_output=True)
         assert proc.returncode!=0 and "Invalid frequencies" in proc.stderr,proc.stderr
         strict_report=json.loads((strict_dest/"calibration.json").read_text())
         np.testing.assert_array_equal(strict_report["valid"],np.asarray(tug_web_report["multiline_conditioning"]["metric"])>=90)
@@ -511,7 +511,7 @@ def main():
         rejected_bytes=json.dumps(dict(lrl_job,minimum_lrl_phase_margin_deg=strict_margin)).encode()
         manifest=folder/"lrl-phase-refused.json";manifest.write_bytes(rejected_bytes)
         rejected_dir=folder/"lrl-phase-refused-output"
-        proc=subprocess.run([sys.executable,str(root/"tools"/"calibration_engine.py"),str(manifest),str(rejected_dir)],cwd=root,text=True,capture_output=True)
+        proc=subprocess.run([sys.executable,str(root/"tests/reference/engine"/"calibration_engine.py"),str(manifest),str(rejected_dir)],cwd=root,text=True,capture_output=True)
         assert proc.returncode!=0 and "Invalid frequencies" in proc.stderr,proc.stderr
         rejected=json.loads((rejected_dir/"calibration.json").read_text())
         np.testing.assert_array_equal(rejected["valid"],phase_distance>=strict_margin)

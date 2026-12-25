@@ -11,11 +11,10 @@ import numpy as np
 import skrf as rf
 from skrf.calibration import TUGMultilineTRL
 ROOT=Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(ROOT/"tools"))
+sys.path.insert(0,str(ROOT/"tests/reference/engine"))
 from convert_wave_matrices import convert_pairs
 from characterize_stepped_impedance import transition_ratio,solve,MODELS,phase_diversity,compare_step_reference
 from calibration_engine import write_verified_touchstone
-from stage_native_package import stage
 from run_rf_job import validate_sources
 from reference_public_wave_matrices import REV,BASE
 
@@ -162,7 +161,7 @@ def run(folder):
     except ValueError as exc:assert "Conflicting source" in str(exc) or "SHA-256 mismatch" in str(exc)
     else:raise AssertionError("Tampered reflect accepted")
     path=folder/"stepped-job.json";path.write_text(json.dumps(manifest),encoding="utf-8")
-    dest=folder/"stepped-output";package=stage(folder/"package")
+    dest=folder/"stepped-output";package=ROOT/"tests/reference/engine"
     run=subprocess.run([sys.executable,str(package/"run_rf_job.py"),str(path),str(dest)],cwd=folder,capture_output=True,text=True)
     native=json.loads((dest/"stepped-impedance.json").read_text(encoding="utf-8"))
     assert (run.returncode==0)==native["accepted"],run.stderr

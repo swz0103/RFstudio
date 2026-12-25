@@ -20,7 +20,7 @@ test('connector follows moved shape and is removed with endpoint',()=>{
  assert.equal(d.shapes[1].x,200);
 });
 
-const {parseDrawing,history,apply,undo,redo}=require('../../build/packages/rf-visio/editor.js');
+const {parseDrawing}=require('../../build/packages/rf-visio/editor.js'),{history,apply,undo,redo}=require('../support/drawing-tools.cjs');
 test('validated document roundtrip and dangling connector rejection',()=>{
  const d=addShape(emptyDrawing(),{id:'a',kind:'filter',x:10,y:20,width:60,height:40,label:'BPF'});
  assert.deepEqual(parseDrawing(JSON.stringify(d)),d);
@@ -72,7 +72,7 @@ test('appearance roundtrip, batch patch and unsafe SVG color rejection',()=>{
 
 test('multi-selection drag preserves relative offsets and one undo',()=>{
  const {previewDrag}=require('../../build/packages/rf-visio/interaction.js'),{beginDrag,finishDrag}=require('../support/drawing-tools.cjs');
- const {history,undo}=require('../../build/packages/rf-visio/editor.js');
+ 
  let d=emptyDrawing();
  for(const [id,x,y] of [['a',13,17],['b',86,49],['c',200,100]])d=addShape(d,{id,kind:'filter',x,y,width:30,height:20,label:id});
  const drag=beginDrag(d,{x:15,y:19},['a','b']);
@@ -490,15 +490,6 @@ test('assembly library validates every entry, duplicate names and total capacity
  assert.throws(()=>parseAssemblyLibrary(JSON.stringify({version:1,assemblies:Array.from({length:65},(_,i)=>({...a,name:String(i)}))})));
 });
 
-test('assembly library merge is atomic and refuses duplicate names without changing inputs',()=>{
- const {captureAssembly,mergeAssemblyLibraries}=require('../../build/packages/rf-visio/assembly.js');
- const d=addShape(emptyDrawing(),{id:'a',kind:'filter',x:10,y:20,width:30,height:20,label:'a'});
- const a=captureAssembly(d,['a'],'Filter'),b=captureAssembly(d,['a'],'Second');
- const current=[a],incoming=[b];
- assert.deepEqual(mergeAssemblyLibraries(current,incoming),{version:1,assemblies:[a,b]});
- assert.throws(()=>mergeAssemblyLibraries(current,[b,a]),/Duplicate/);
- assert.deepEqual(current,[a]);assert.deepEqual(incoming,[b]);
-});
 
 test('native primitive shapes and annotation are portable and only blocks expose RF ports',()=>{
  let d=emptyDrawing();
@@ -752,18 +743,6 @@ test('rectangular assembly array preserves groups, internal wires, styled bends 
  assert.equal(d.shapes.length,3);assert.throws(()=>duplicateSelectionArray(d,['a'],()=> 'a',2,2,20,20),/Duplicate/);assert.throws(()=>duplicateSelectionArray(d,['a'],()=> 'a',100,100,0,0),/Invalid/);
 });
 
-test('precise group position honors transformed anchor, translates only internal bends and refuses locked moves',()=>{
- const {placeSelection,selectionAnchor,groupShapes,setLocked}=require('../../build/packages/rf-visio/drawing.js');
- let d=emptyDrawing();for(const [id,x,rotation] of [['a',10,90],['b',100,0],['c',400,0]])d=addShape(d,{id,kind:'amplifier',x,y:20,width:60,height:40,rotation,label:id});
- d=groupShapes(d,['a','b'],'g');d=connect(d,{id:'inside',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'},bends:[{x:75,y:30}]});d=connect(d,{id:'outside',from:{shapeId:'b',portId:'out'},to:{shapeId:'c',portId:'in'},bends:[{x:200,y:40}]});
- const a=selectionAnchor(d,['a'],'center'),q=placeSelection(d,['a'],'center',{x:a.x+25,y:a.y-15});
- assert.deepEqual(selectionAnchor(q,['a'],'center'),{x:a.x+25,y:a.y-15});
- assert.equal(q.shapes[0].x,35);assert.equal(q.shapes[1].x,125);assert.deepEqual(q.shapes[2],d.shapes[2]);
- assert.deepEqual(q.connectors[0].bends,[{x:100,y:15}]);assert.deepEqual(q.connectors[1],d.connectors[1]);
- assert.deepEqual(parseDrawing(JSON.stringify(q)),q);assert.deepEqual(undo(apply(history(d),q)).present,d);
- assert.throws(()=>placeSelection(setLocked(d,['a'],true),['a'],'center',{x:20,y:20}),/Locked/);
- assert.throws(()=>placeSelection(d,['unknown'],'center',{x:20,y:20}),/Invalid/);
-});
 
 test('replace a connected RF component with explicit distinct port mapping, preserving geometry and wire properties',()=>{
  const {replaceRfSymbol,portPosition,setLocked}=require('../../build/packages/rf-visio/drawing.js');
@@ -933,7 +912,7 @@ test('transparent connector does not intercept visible connector and survives un
 });
 
 test('cross-page subnetwork copy anchors rotated bounds, preserves internal geometry and independent destination history',()=>{
- const {copyNetworkToPage,parseDrawingBook}=require('../../build/packages/rf-visio/book.js'),{groupShapes,styleWire,selectionAnchor,setVisibility}=require('../../build/packages/rf-visio/drawing.js'),{history,apply,undo,redo}=require('../../build/packages/rf-visio/editor.js');
+ const {copyNetworkToPage,parseDrawingBook}=require('../../build/packages/rf-visio/book.js'),{groupShapes,styleWire,selectionAnchor,setVisibility}=require('../../build/packages/rf-visio/drawing.js'),{history,apply,undo,redo}=require('../support/drawing-tools.cjs');
  let source=emptyDrawing();for(const [id,x] of [['a',10],['b',100],['c',200]])source=addShape(source,{id,kind:'filter',x,y:20,width:40,height:20,label:id,...(id==='a'?{rotation:30,layer:'RF'}:{})});
  source=connect(source,{id:'ab',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'},bends:[{x:70,y:30},{x:70,y:60}]});source=connect(source,{id:'bc',from:{shapeId:'b',portId:'out'},to:{shapeId:'c',portId:'in'}});source=styleWire(source,'ab',{stroke:'#123456',strokeWidth:4,endArrow:true});source=groupShapes(source,['a','b'],'g');
  const dest=addShape(emptyDrawing(),{id:'a',kind:'filter',x:-300,y:-200,width:20,height:20,label:'target',locked:true}),before=JSON.stringify(source),targetBefore=JSON.stringify(dest);let n=0;

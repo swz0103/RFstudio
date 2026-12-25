@@ -5,7 +5,7 @@ from pathlib import Path
 import unittest
 import numpy as np
 import skrf as rf
-sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tests/reference/engine"))
 from mixed_mode_analysis import solve
 
 class MixedModeTest(unittest.TestCase):

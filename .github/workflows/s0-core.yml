@@ -31,12 +31,11 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22.16.0'
-      - name: Toolchain and original baseline integrity
+      - name: Toolchain
         run: |
           node --version
           npm --version
           python3 --version
-          sha256sum -c baseline/SHA256SUMS
       - name: Clean install and unit verification
         run: |
           npm ci
@@ -47,15 +46,6 @@ jobs:
         with:
           name: RF-Studio-HTML-${{ github.sha }}
           path: release/RF_Studio.html
-          if-no-files-found: error
-          retention-days: 30
-      - name: Stage complete local calibration engineering engine
-        run: python3 tools/stage_native_package.py release/local-calibration
-      - name: Deliver local calibration engineering engine
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: RF-Studio-Local-Calibration-${{ github.sha }}
-          path: release/local-calibration/
           if-no-files-found: error
           retention-days: 30
       - name: Independent NumPy RF matrix reference
@@ -133,7 +123,7 @@ jobs:
       - name: Install isolated calibration reference dependencies
         id: calibration-deps
         run: |
-          python -m pip install -r tools/requirements-calibration.txt
+          python -m pip install -r tests/reference/requirements.txt
           python -m pip install --only-binary=:all: --no-deps libvna==0.2.5
       - name: Validate actual public RF measurements against scikit-rf
         run: python tests/reference/run_public.py

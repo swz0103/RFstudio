@@ -1,7 +1,6 @@
 import {Source,sha256,sourceByteLength,copySourceBytes} from '../model/source';
 import {checkSourceSizes,validateSourceInfo} from '../model/source-policy';
 export {Source,sha256} from '../model/source';
-export type SourceInfo=Pick<Source,'id'|'name'>;
 export async function openStorage(){return new Promise<IDBDatabase>((ok,fail)=>{let blocked=false;const r=indexedDB.open('rf-studio-r2',3);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('rawSources'))r.result.createObjectStore('rawSources',{keyPath:'id'});if(!r.result.objectStoreNames.contains('workspaceSnapshots'))r.result.createObjectStore('workspaceSnapshots',{keyPath:'id'})};r.onsuccess=()=>{if(blocked)r.result.close();else{r.result.onversionchange=()=>r.result.close();ok(r.result)}};r.onerror=()=>fail(r.error);r.onblocked=()=>{blocked=true;fail(Error('資料庫升級被其他視窗阻擋'))}})}
 export async function storeSources(sources:readonly Source[]):Promise<void>{
  checkSourceSizes(sources.map(sourceByteLength));for(const s of sources)validateSourceInfo(s);

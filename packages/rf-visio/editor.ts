@@ -17,18 +17,4 @@ export function parseDrawing(json:string):Drawing {
  }
  return d;
 }
-export type History={past:Drawing[]; present:Drawing; future:Drawing[]};
-export function history(d:Drawing=emptyDrawing()):History{return {past:[],present:d,future:[]};}
-export function apply(h:History,d:Drawing):History {
- if(d===h.present||JSON.stringify(d)===JSON.stringify(h.present)) return h;
- return {past:[...h.past,h.present].slice(-100),present:d,future:[]};
-}
-export function undo(h:History):History {
- if(!h.past.length)return h;
- return {past:h.past.slice(0,-1),present:h.past[h.past.length-1],future:[h.present,...h.future]};
-}
-export function redo(h:History):History {
- if(!h.future.length)return h;
- return {past:[...h.past,h.present],present:h.future[0],future:h.future.slice(1)};
-}
 

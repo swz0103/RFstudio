@@ -169,7 +169,6 @@
       "paths": [
         "packages/calibration/kit-fit.ts",
         "packages/calibration/offset-search.ts",
-        "packages/calibration/data-based-kit.ts",
         "packages/calibration/known-standard-grid.ts",
         "packages/calibration/automatic-kit-fit.ts"
       ],

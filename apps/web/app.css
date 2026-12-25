@@ -2,7 +2,7 @@
 html[data-shell=bench]{--b-ink:#171c21;--b-mute:#59636d;--b-soft:#8b949d;--b-blue:#1c6fe0;--b-blue-ink:#1559b8;--b-orange:#e2622a;--b-line:#e6eaed;--b-wash:#f3f5f7;--b-pick:#e8f0fc;--b-font:Inter,"PingFang TC","Microsoft JhengHei UI","Microsoft JhengHei","Noto Sans TC","Noto Sans CJK TC",sans-serif;
  --accent:#1c6fe0;--accent-ink:#1559b8;--accent-soft:#e8f0fc;--accent-line:#a9c8f5;color-scheme:light}
 html[data-shell=bench],html[data-shell=bench] body{margin:0;height:100%;overflow:hidden;background:#dfe3e6}
-html[data-shell=bench] body>.titlebar,html[data-shell=bench] #workspace>:not(#bench):not(dialog){display:none!important}
+html[data-shell=bench] #workspace>:not(#bench):not(dialog){display:none!important}
 html[data-shell=bench] #workspace{display:block!important;position:static;height:100%;margin:0;padding:0;border:0;background:none;overflow:visible}
 #bench{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:40px minmax(0,1fr) 32px;background:#f6f8fc;color:var(--b-ink);font:400 13px/1.5 var(--b-font);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
 #workspace :is(input,select,button){max-width:100%}
@@ -78,8 +78,6 @@ html[data-shell=bench] #downloadFallback :is(a,button){min-height:0;padding:0;bo
 #bench .b-param{--c:var(--b-blue);padding:5px 4px;text-align:center;background:var(--b-wash);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#bench .b-param:hover{background:#e7ebee}#bench .b-param[aria-pressed=true]{background:color-mix(in srgb,var(--c) 78%,#000);color:#fff;font-weight:600}
 /* The chart card is the page, not a card. */
 #bench #plots{display:block;height:100%;margin:0;padding:0;background:none;overflow:hidden}
-#bench #plots .plot-card{position:relative;display:block;height:100%;min-height:0!important;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;background:none;overflow:hidden}
-#bench #plots .plot-card>:is(h3,.plot-controls,.insp-handle),#bench #plots .plot-canvas>:not(.b-canvas),#bench #plots .b-canvas>.plot-controls,#bench .b-chart .plot-inspector{display:none!important}
 #bench #plots .plot-canvas{position:absolute;inset:0;padding:0;margin:0;background:none;border:0;overflow:hidden;display:block}
 #bench #plots .b-canvas{position:relative;width:100%;height:100%;padding:0;margin:0}
 #bench #plots .b-canvas>svg{display:block;width:100%;height:100%;max-width:none;max-height:none;border:0;box-shadow:none;margin:0}
@@ -157,7 +155,7 @@ html[data-shell=bench] #downloadFallback :is(a,button){min-height:0;padding:0;bo
 .b-pick-group{padding:11px 9px 4px;font-size:12px;color:var(--b-soft)}
 #bench .b-pick{display:flex;align-items:center;gap:7px;width:100%;border-radius:7px}#bench .b-pick:is(:hover,:focus-visible):not([aria-disabled]){background:var(--b-pick);outline:0}#bench .b-pick[aria-disabled]{cursor:default}#bench .b-pick[aria-disabled] .b-pick-name{color:var(--b-soft);font-weight:450}
 .b-pick-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:530}#bench .b-pick.on .b-pick-name{font-weight:640}
-.b-pick-main{display:flex;align-items:center;gap:7px;min-width:0}.b-pick-tag{flex:none;color:var(--b-blue);font-size:12px;font-weight:600}
+.b-pick-tag{flex:none;color:var(--b-blue);font-size:12px;font-weight:600}
 .b-pick-tick{flex:none;width:14px;height:14px;color:var(--b-blue)}#bench .b-pick-tick .b-glyph{width:14px;height:14px;display:block;stroke-width:2.2}
 .b-pick-end,.b-pick-why{color:var(--b-mute);font-size:12.5px;white-space:nowrap}.b-pick-curve{flex:none;fill:none;stroke-width:1.5;stroke-linejoin:round}
 /* Names on the left, the file under the pointer on the right. */
