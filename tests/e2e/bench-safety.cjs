@@ -35,14 +35,16 @@ const kill = dir => { let n = 0; for (const pid of readdirSync('/proc').filter(v
   };
   try {
     if (kind === 'chromium') { // Only Chromium lets a test set how much room there is. It remembers the room for a while, so the limit comes first.
-      const w = await open(await profile()), p = w.p, cdp = await w.ctx.newCDPSession(p); await cdp.send('Storage.overrideQuotaForOrigin', { origin: url.slice(0, -1), quotaSize: 4500000 });
+      const w = await open(await profile()), p = w.p, cdp = await w.ctx.newCDPSession(p); await cdp.send('Storage.overrideQuotaForOrigin', { origin: url.slice(0, -1), quotaSize: 5500000 });
       await p.locator('#file').setInputFiles(sweep('first.s1p', 1, 7)); await w.said('已解析'); await p.waitForFunction(() => document.querySelector('.b-recent-name')?.textContent === 'first');
       await w.menu('存一份在瀏覽器'); await w.said('讀回確認'); await w.menu('儲存'); await w.said('已儲存到');
+      // The automatic copy follows and takes the name of the file.
+      await p.waitForFunction(() => document.querySelector('.b-recent-name')?.textContent === 'RF_Studio');
       const disk = () => p.evaluate(async f => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await (await (await (await navigator.storage.getDirectory()).getFileHandle(f)).getFile()).arrayBuffer()))].join(), FILE), written = await disk();
       await p.locator('#file').setInputFiles(sweep('second.s1p', 4, 11)); await w.said('已解析'); await w.said('瀏覽器空間不足，無法自動備份；請按 Ctrl+S 存成檔案'); pass('a full browser is said at once, with what to do');
       await w.menu('存一份在瀏覽器'); await w.said('瀏覽器儲存失敗：儲存空間不足'); assert.equal(await w.state(), '存檔失敗');
       await w.menu('儲存'); await w.said('儲存失敗，原檔未變更'); assert.match(await w.status(), /：(儲存空間不足|請確認磁碟空間與檔案權限)$/, 'Chromium does not always tell why'); assert.equal(await w.state(), '存檔失敗'); assert.equal(await disk(), written); pass('a full disk leaves the file and says so; the work stays open');
-      assert.deepEqual(await w.recents(), ['first']); p.once('dialog', d => d.accept()); await w.menu('還原瀏覽器裡的那份'); await w.said('已還原'); assert.equal(await w.charts(), 1); pass('what was kept before the browser was full still opens'); await w.ctx.close();
+      assert.deepEqual(await w.recents(), ['RF_Studio']); p.once('dialog', d => d.accept()); await w.menu('還原瀏覽器裡的那份'); await w.said('已還原'); assert.equal(await w.charts(), 1); pass('what was kept before the browser was full still opens'); await w.ctx.close();
     }
     const dir = await profile(); let w = await open(dir); const crash = async () => { assert.ok(kill(dir)); await wait(300); w = await open(dir); };
     await w.p.locator('#file').setInputFiles(sweep('lost.s1p', 1, 3)); await w.said('已解析'); await w.add(); const had = await w.charts(); await wait(2500); await crash();
