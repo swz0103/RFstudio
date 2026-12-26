@@ -67,8 +67,8 @@ class PageReader{
  }
  /** Paper and grid as the file has them, so that what was drawn on the grid is on the grid here. */
  private paper(k:number,top:number):PageSetup{
-  const s=this.sheetOfPage,metric=['MM','CM','M'].includes(s.cells.get('DrawingScale')?.at.U??s.cells.get('PageScale')?.at.U??'MM'),fixed=num(s,'XGridSpacing')>0&&num(s,'XGridDensity',8)===0?num(s,'XGridSpacing')*k:0,gap=fixed||(metric?5*MM:24),snap=fixed||(metric?MM:6),into=(v:number,by:number)=>round(((v%by)+by)%by);
-  try{return validatePageSetup({width:round(num(s,'PageWidth',8.5)*k),height:round(top*k),gap:round(gap),snap:round(snap),x:into(num(s,'XGridOrigin')*k,gap*5),y:into((top-num(s,'YGridOrigin'))*k,gap*5)})??{}}catch{return {}}
+  const s=this.sheetOfPage,metric=['MM','CM','M'].includes(s.cells.get('DrawingScale')?.at.U??s.cells.get('PageScale')?.at.U??'MM'),fixed=num(s,'XGridSpacing')>0&&num(s,'XGridDensity',8)===0?num(s,'XGridSpacing')*k:0,/* A grid in millimetres that follows the zoom does so here; one in inches keeps a quarter inch, as the rulers are metric. */own=fixed?{gap:round(fixed),snap:round(fixed)}:metric?{}:{gap:24,snap:6},turn=fixed?fixed*5:metric?10*MM:120,into=(v:number,by:number)=>round(((v%by)+by)%by);
+  try{return validatePageSetup({width:round(num(s,'PageWidth',8.5)*k),height:round(top*k),...own,x:into(num(s,'XGridOrigin')*k,turn),y:into((top-num(s,'YGridOrigin'))*k,turn)})??{}}catch{return {}}
  }
  private sheet(node:XmlNode,master:XmlNode|undefined):{sheet:Sheet;master:XmlNode|undefined}{
   if(node.at.Master!==undefined){const m=this.masters.get(node.at.Master),tops=children(child(m,'Shapes'),'Shape'),first=tops[0];/* A master of several loose shapes becomes a group where it is used. */if(tops.length>1&&node.at.Type==='Group')return {sheet:sheetOf(node,this.styles),master:m};return {sheet:sheetOf(node,this.styles,first&&sheetOf(first,this.styles)),master:first}}

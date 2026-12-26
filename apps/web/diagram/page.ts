@@ -3,7 +3,6 @@ import {shapeOperation,takeApart,type ShapeOperation} from '../../../packages/rf
 import {copySelection,groupShapes,mirrorSelection,orientShapes,pasteSelection,reorderShapes,rotateSelection,selectionBounds,setLocked,setPage,shapePorts,topGroup,ungroupShapes,vectorNodes,type Drawing} from '../../../packages/rf-visio/drawing';
 import {parseDrawing} from '../../../packages/rf-visio/editor';
 import {isBackground} from '../../../packages/rf-visio/book';
-import {gridOf} from '../../../packages/rf-visio/page-setup';
 import {OPERATIONS} from './shape-icons';
 import {newShape} from '../../../packages/rf-visio/join';
 import {addShape} from '../../../packages/rf-visio/drawing';
@@ -46,7 +45,7 @@ export class DiagramPage{
   this.left.setAttribute('aria-label','元件庫');this.right.setAttribute('aria-label','樣式');this.left.append(this.library.root);this.right.append(this.props.root);
   this.quick=new QuickStrip(COMMON.map(k=>{const p=partButton(k,()=>c.add(k));p.onpointerdown=e=>{if(e.button||e.pointerType==='touch')return;const x=e.clientX,y=e.clientY,move=(m:PointerEvent)=>{if(Math.hypot(m.clientX-x,m.clientY-y)<5)return;off();c.bring(k,m)},off=()=>{removeEventListener('pointermove',move);removeEventListener('pointerup',off)};addEventListener('pointermove',move);addEventListener('pointerup',off)};return p}),()=>!this.open.has('library'),()=>{this.go.changed();report('快速區關掉了；按上面的「快速區」可以再打開')});
   this.hint.append(el('b','','把元件拖到紙上'),el('span','','放在另一個元件旁邊就會自動接線'));this.crumb.hidden=true;this.crumb.append(el('span','','編輯群組內容'),act('完成',()=>{while(this.store.leave());this.canvas.paint()},'b-primary'));this.canvas.root.append(this.crumb,this.hint,this.quick.root,this.find.root);
-  grip(this.left,'right','rf-w-lib',214,150,460);grip(this.right,'left','rf-w-form',290,250,520);floating(this.right,'.b-props-head');
+  grip(this.left,'right','rf-w-lib',214,150,460);grip(this.right,'left','rf-w-form',290,250,520);this.props.pin=floating(this.right,'.b-props-head','rf-dock-form');
   const small=(name:string,label:string,run:()=>void)=>{const b=act('',run,'b-icon',label);b.append(icon(name));return b};
   this.root.append(this.left,el('div','b-center',this.canvas.root),this.right);this.status.append(this.tabs,el('div','bd-zoom',small('minus','縮小 (Ctrl+−)',()=>c.zoom(c.zoomNow/1.2)),this.scale,small('plus','放大 (Ctrl+=)',()=>c.zoom(c.zoomNow*1.2)),small('fit','看全部 (Ctrl+0)',()=>c.fit())));onResize(this.canvas.root,()=>this.quick.place());
   try{const v=JSON.parse(localStorage.getItem(KEEP)??'null') as unknown;if(Array.isArray(v)&&innerWidth>900)this.open=new Set(v.filter((s):s is Side=>s==='library'||s==='style'))}catch{/* preference only */}
@@ -162,7 +161,7 @@ export class DiagramPage{
   else if(e.key===' '&&!button){e.preventDefault();c.hold(true)}
   else if(e.key==='Enter'&&!button&&c.mode==='pen'){done();c.finishPen(false)}
   else if((e.key==='F2'||e.key==='Enter'&&!button)&&(s.part||s.wire)){done();c.write(s.wire?{wire:s.wire}:{shape:s.part!.id})}
-  else if(e.key.startsWith('Arrow')&&!button&&s.chosen.size){done();const n=e.shiftKey?1:gridOf(s.drawing.page).snap,x=k==='arrowleft'?-n:k==='arrowright'?n:0,y=k==='arrowup'?-n:k==='arrowdown'?n:0;c.nudge(x,y)}
+  else if(e.key.startsWith('Arrow')&&!button&&s.chosen.size){done();const n=e.shiftKey?1:c.net.snap,x=k==='arrowleft'?-n:k==='arrowright'?n:0,y=k==='arrowup'?-n:k==='arrowdown'?n:0;c.nudge(x,y)}
   else if(e.key==='Tab'&&!button&&s.drawing.shapes.length&&document.activeElement?.closest('.bd-stage')&&!e.shiftKey&&s.shape){const all=s.drawing.shapes.filter(q=>!q.hidden&&shapePorts(q).length),i=all.findIndex(q=>q.id===s.shape!.id);if(i>=0&&i<all.length-1){done();s.pick([all[i+1].id])}}
   else if(k==='t'&&!e.shiftKey){done();c.setMode('text')}else if(k==='p'&&!e.shiftKey){done();c.setMode('pen')}else if(k==='v'&&!e.shiftKey){done();c.setMode('select')}
  }
