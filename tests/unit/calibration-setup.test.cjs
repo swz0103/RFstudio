@@ -21,6 +21,10 @@ test('both project formats bring the settings back, and an untouched page leaves
 test('a result is not kept once one of its files is gone; the other settings are', () => {
   const kept = storedCalibration(full('gone'), new Set()); assert.equal(kept.solved, undefined); assert.deepEqual(kept.chosen[2], { isolation: '' }); assert.equal(kept.lineOhms, '49');
 });
+test('further devices are kept, and a project from before them still opens', () => {
+  const ids = new Set(['a', 'b']), s = { ...full('a'), more: { 2: ['b'], 4: [] } }; assert.deepEqual(parseCalibration(s, ids).more, s.more); const { more, ...old } = s; assert.deepEqual(parseCalibration(old, ids).more, { 2: [], 4: [] });
+  const left = storedCalibration(s, new Set(['a'])); assert.deepEqual(left.more[2], []); assert.equal(left.solved, undefined); for (const bad of [['b', 'b'], ['c'], [''], 'b']) assert.throws(() => parseCalibration({ ...s, more: { 2: bad, 4: [] } }, ids), /校正設定/);
+});
 test('a damaged setup is refused', () => {
   const ids = new Set(['a']), good = full('a'); parseCalibration(good, ids);
   for (const bad of [null, [], { ...good, family: 'x' }, { ...good, ports: 3 }, { ...good, lines: 9 }, { ...good, lineOhms: 'x'.repeat(81) }, { ...good, chosen: { 2: { dut: 'b' }, 4: {} } }, { ...good, lengths: { '__proto__x': '1' } }, { ...good, standards: { ...good.standards, open: { kind: 'unknown', values: {} } } }, { ...good, solved: {} }, { ...good, solved: { b: good.solved.a } }, { ...good, solved: { a: { common: true, check: { points: 1, solved: 2, values: [] } } } }, { ...good, solved: { a: { common: true, check: { points: 3, solved: 2, values: [NaN] } } } }]) assert.throws(() => parseCalibration(bad, ids), /校正設定/);
