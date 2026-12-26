@@ -450,6 +450,20 @@
       ],
       "status": "software behaviour tested, including missing, doubtful, weak and exactly zero samples",
       "gap": "A verdict does not include the measurement uncertainty."
+    },
+    {
+      "family": "file-spread",
+      "paths": [
+        "packages/rf-tools/spread.ts"
+      ],
+      "basis": [
+        "Order statistics at the frequencies that every file has; no interpolation"
+      ],
+      "evidence": [
+        "tests/unit/spread.test.cjs"
+      ],
+      "status": "software behaviour tested, including unequal grids, doubtful and exactly zero samples",
+      "gap": "Describes the chosen files only; it is not an estimate for a production lot."
     }
   ]
 }

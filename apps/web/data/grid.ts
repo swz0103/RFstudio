@@ -2,6 +2,7 @@ import {el,onResize,refill} from '../dom';
 /** What the grid shows. Rows are the rows on screen, after sorting and filtering. */
 export interface GridModel{
  readonly columns:readonly {readonly name:string;readonly letter:string;readonly mark?:string;readonly locked?:boolean}[];
+ /** What is wrong with a row, beside its number; absent when nothing is wrong anywhere. `only`: just those rows are listed. */readonly status?:{text(r:number):string;tone(r:number):''|'warn'|'bad';readonly only:boolean;toggle():void}|undefined;
  readonly rows:number;readonly editable:boolean;
  rowName(r:number):string;value(r:number,c:number):number|null|undefined;state(r:number,c:number):''|'masked'|'edited';
 }
@@ -40,7 +41,8 @@ export class Grid{
  update(model:GridModel,chosen:ReadonlySet<number>,keep:boolean){
   this.model=model;this.chosen=new Set(chosen);this.stopEdit();const clamp=(p:{r:number;c:number})=>keep?{r:Math.max(0,Math.min(this.last,p.r)),c:Math.max(0,Math.min(model.columns.length-1,p.c))}:{r:0,c:0};this.at=clamp(this.at);this.end=clamp(this.end);
   this.table.setAttribute('aria-rowcount',String(model.rows+1));
-  refill(this.head,el('th','b-rownum'),...model.columns.map((c,i)=>{
+  const s=model.status,flag=s?el('th','b-state'):null;if(s&&flag){const b=el('button','b-link',s.only?'狀態　篩選':'狀態');b.type='button';b.title=s.only?'全部列出':'只看有問題的列';b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',String(s.only));b.onclick=()=>s.toggle();flag.append(b)}
+  refill(this.head,el('th','b-rownum'),flag??'',...model.columns.map((c,i)=>{
    const th=el('th'),b=el('button','b-link',el('span','b-letter',c.letter+(c.mark?'　'+c.mark:'')),el('span','',c.name));th.scope='col';b.type='button';b.title=c.name;b.setAttribute('aria-label',c.name);b.setAttribute('aria-pressed',String(this.chosen.has(i)));b.onclick=()=>this.events.pick(i,true);
    th.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();this.events.menu(e,i)};
    const more=el('button','b-link b-col-more','⋯');more.type='button';more.setAttribute('aria-label','欄位動作：'+c.name);more.onclick=e=>this.events.menu(e,i);th.append(b,more);return th}));
@@ -50,7 +52,7 @@ export class Grid{
  private fill(){
   const m=this.model;if(!m)return;const box=this.root,first=Math.max(0,Math.floor(box.scrollTop/ROW)-10),count=Math.ceil((box.clientHeight||900)/ROW)+20;if(first===this.from||this.editor)return;this.from=first;
   const total=this.last+1,stop=Math.min(total,first+count),out:HTMLElement[]=[],pad=(h:number)=>{const t=el('tr','b-pad');t.style.height=h+'px';return t};out.push(pad(first*ROW));
-  for(let r=first;r<stop;r++){const tr=el('tr');tr.append(el('td','b-rownum',r<m.rows?m.rowName(r):''));for(let c=0;c<m.columns.length;c++){const td=el('td','',r<m.rows?show(m.value(r,c)):'');td.dataset.r=String(r);td.dataset.c=String(c);tr.append(td)}out.push(tr)}
+  for(let r=first;r<stop;r++){const tr=el('tr');tr.append(el('td','b-rownum',r<m.rows?m.rowName(r):''));if(m.status)tr.append(el('td',('b-state '+(r<m.rows?m.status.tone(r):'')).trim(),r<m.rows?m.status.text(r):''));for(let c=0;c<m.columns.length;c++){const td=el('td','',r<m.rows?show(m.value(r,c)):'');td.dataset.r=String(r);td.dataset.c=String(c);tr.append(td)}out.push(tr)}
   out.push(pad((total-stop)*ROW));refill(this.body,...out);this.paint();
  }
  private cell(r:number,c:number){return this.body.querySelector<HTMLElement>(`td[data-r="${r}"][data-c="${c}"]`)}

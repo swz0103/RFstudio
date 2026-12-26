@@ -16,6 +16,7 @@ import {RenormalizeTool} from './rf/renormalize';
 import {StabilityTool} from './rf/stability';
 import {TimeTool} from './rf/time';
 import {LimitsTool} from './rf/limits';
+import {SpreadTool} from './rf/spread';
 import {LineTool} from './rf/line';
 import {NoiseTool} from './rf/noise';
 /** Where a tool can lead: its result as a chart or another tool. */
@@ -25,6 +26,7 @@ export const ANALYSES:readonly Analysis[]=[
  {name:'曲線運算',words:'平滑 微分 積分 基線 重採樣 頻譜 FFT 峰值 帶寬 延遲 相減 誤差 比較 smooth peak bandwidth',make:(h,go)=>new CurveTool(h,go.chart),icon:'M3 3v18h18M6 15c3-11 5-11 7-5s4 4 7-5M7 19h4M16 17v4M14 19h4'},
  {name:'曲線擬合',words:'fit 回歸 公式 高斯 指數 直線 斜率 regression',make:(h,go)=>new FitTool(h,go.chart),icon:'M3 3v18h18M6 17l1 0M9 12.500l1 0M12.500 11l1 0M16 6.500l1 0M5 18.500C10 15 14 11 20 4'},
  {name:'規格判定',words:'limit spec 合格 不合格 限制線 報告',make:(h,go)=>new LimitsTool(h,go.chart),icon:'M3 4h18M3 4v16h18M3 13c4 0 5 5 8 5s4-9 10-9M14 5l2 2 4-4'},
+ {name:'多檔統計',words:'最大 最小 中位數 範圍 一致性 良率 包絡 envelope spread statistics',make:(h,go)=>new SpreadTool(h,go.chart),icon:'M3 3v18h18M4 9c5-5 11 1 17-4M4 17c5-3 11 3 17-2M4 13c5-4 11 2 17-3'},
  {name:'濾波器指標',words:'filter 帶寬 漣波 插入損耗 帶外抑制 bandwidth',make:(h,go)=>new FilterTool(h,go.chart),icon:'M3 3v18h18M4 19c4 0 3-12 6-12h4c3 0 2 12 6 12'},
  {name:'元件模型',words:'電感 電容 Q 自振 SRF inductor capacitor',make:(h,go)=>new ComponentTool(h,go.chart),icon:'M1 12h3a2.500 2.500 0 0 1 5 0a2.500 2.500 0 0 1 5 0a2.500 2.500 0 0 1 5 0h4M4 12v7h5M14 19h5v-7M10 16.500v5M13 16.500v5'},
  {name:'雜訊圓',words:'noise figure NF 低雜訊放大器 LNA 增益圓',make:h=>new NoiseTool(h),icon:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M6 12a4.500 4.500 0 1 0 9 0a4.500 4.500 0 1 0-9 0M9 12a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0'},
