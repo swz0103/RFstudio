@@ -13,7 +13,7 @@ PAGE = (Path(__file__).resolve().parents[2] / 'release/RF_Studio.html').as_uri()
 
 
 def go(page, name):
-    """Open a part of the program from the bar at the bottom."""
+    """Open a part of the program from the row of pages at the top."""
     page.locator('.b-nav').get_by_text(name, exact=True).click()
 
 
@@ -23,10 +23,7 @@ class Analysis:
     def __init__(self, page, name):
         self.page, self.own = page, page.locator('.b-tool-own')
         go(page, '分析')
-        back = page.get_by_role('button', name='全部分析', exact=True)
-        if back.is_visible():
-            back.click()
-        page.locator('.b-home').get_by_role('button', name=name, exact=True).click()
+        page.locator('.w-rib').get_by_role('button', name=name, exact=True).click()
 
     def pick(self, name, slot=0):
         self.own.locator('.b-field').nth(slot).click()
@@ -65,13 +62,13 @@ def pick_file(page, field, name):
 
 
 class Calibration:
-    """The 校正板 page: method, files on the boards, options, then the corrected file."""
+    """The 校正 page: method, files on the boards, options, then the corrected file."""
 
     BOARD = {'short': '短路', 'open': '開路', 'load': '匹配', 'thru': '直通', 'reflect': '反射（短路或開路）', 'dut': '待測件'}
 
     def __init__(self, page, method):
         self.page, self.root = page, page.locator('.b-cal')
-        go(page, '校正板')
+        go(page, '校正')
         back = page.get_by_role('button', name='改設定', exact=True)
         if back.is_visible():
             back.click()
@@ -94,8 +91,8 @@ class Calibration:
 
     def lines(self, lines, thru):
         """(file, length in mm) of every line after the thru."""
-        rows = self.root.locator('.b-line-count')
-        while rows.count() and self.root.locator('.b-length').count() - 1 != len(lines):
+        rows = self.page.locator('.w-rib')
+        while rows.get_by_role('button', name='加一條線', exact=True).count() and self.root.locator('.b-length').count() - 1 != len(lines):
             more = self.root.locator('.b-length').count() - 1 < len(lines)
             rows.get_by_role('button', name='加一條線' if more else '少一條線', exact=True).click()
         boards = [('thru', *thru), *(('傳輸線' + (f' {k + 1}' if len(lines) > 1 else ''), *v) for k, v in enumerate(lines))]
@@ -109,7 +106,7 @@ class Calibration:
     def options(self):
         """Show the definitions of the standards and the reference plane."""
         button = self.page.get_by_role('button', name='標準件與選項', exact=True)
-        if button.is_visible():
+        if button.get_attribute('aria-pressed') != 'true':
             button.click()
 
     def select(self, label, value):
@@ -136,7 +133,7 @@ class Calibration:
 
     def run(self, common=0):
         """Calibrate; common is the number of shared frequencies to agree to. Returns the title of the result."""
-        self.page.get_by_role('button', name='校正', exact=True).click()
+        self.page.get_by_role('button', name='開始校正', exact=True).click()
         if common:
             self.page.get_by_role('button', name=f'只用共同的 {common} 點', exact=True).click()
         title = self.root.locator('.b-cal-result h1')
@@ -158,7 +155,7 @@ class Extraction:
 
     def __init__(self, page):
         self.page, self.root = page, page.locator('.b-cal')
-        go(page, '校正板')
+        go(page, '校正')
         for name in ('改設定', '回到校正'):
             back = page.get_by_role('button', name=name, exact=True)
             if back.is_visible():
@@ -193,8 +190,8 @@ class Extraction:
 
 def original(page):
     """Download the newest file exactly as it is kept."""
-    go(page, '資料表')
-    page.locator('.b-data').get_by_role('button', name='檔案動作：').last.click()
+    go(page, '圖表')
+    page.locator('.b-chart').get_by_role('button', name='檔案動作：').last.click()
     with page.expect_download() as info:
         page.get_by_role('menuitem', name='下載原始檔', exact=True).click()
     return Path(info.value.path()).read_bytes()
@@ -202,10 +199,12 @@ def original(page):
 
 def sheet(page):
     """Every value of the newest S-parameter file, through 轉成表格: names of the columns, then the rows."""
-    go(page, '資料表')
-    page.locator('.b-data').get_by_label('數值格式', exact=True).select_option('complex')
+    go(page, '圖表')
+    page.locator('.b-chart .b-file').last.dblclick()
+    page.locator('.w-win.on .b-table').wait_for()
+    page.locator('.w-rib').get_by_label('數值格式', exact=True).select_option('complex')
     files = page.locator('.b-file-name').count()
-    page.locator('.b-data').get_by_role('button', name='轉成表格', exact=True).click()
+    page.locator('.w-rib').get_by_role('button', name='轉成表格', exact=True).click()
     page.wait_for_function('n => document.querySelectorAll(".b-file-name").length > n', arg=files)
     rows = list(csv.reader(io.StringIO(original(page).decode('utf-8-sig'))))
     return rows[0], rows[1:]

@@ -42,11 +42,11 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     tool=Analysis(page,'串接');tool.pick(names['left']);tool.pick(names['right'],1)
     check('cascade',tool.export('輸出 S2P'),nets['left']**nets['right'])
     # Known fixtures on both sides: the 去嵌入 method of the calibration page.
-    go(page,'校正板');page.get_by_role('button',name='去嵌入',exact=True).click()
+    go(page,'校正');page.get_by_role('button',name='去嵌入',exact=True).click()
     for label,role in [('左側治具','left'),('待測件','composite'),('右側治具','right')]:
         page.locator('.b-embed .b-slot').filter(has_text=label).locator('.b-field').click()
         page.locator('.b-pick').filter(has=page.get_by_text(names[role],exact=True)).first.click()
-    page.get_by_role('button',name='扣除',exact=True).click();page.locator('.b-cal-result h1').wait_for(timeout=60000)
+    page.get_by_role('button',name='開始扣除',exact=True).click();page.locator('.b-cal-result h1').wait_for(timeout=60000)
     with page.expect_download(timeout=60000) as info:page.get_by_role('button',name='輸出 S2P',exact=True).click()
     check('deembed',Path(info.value.path()).read_bytes(),nets['dut'])
     # Independent reference file is different measured hardware; reject the

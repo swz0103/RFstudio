@@ -102,11 +102,12 @@ def verify_path(svg,color,x,y,mode="xy",*,independent_rf=True):
     assert error<=limit,(mode,error,limit)
     return error
 def style(page,tab):
-    if not page.locator('.b-chart .b-props').is_visible():page.get_by_role('button',name='樣式',exact=True).click()
+    page.locator('.w-stat .b-tab[data-k^="p:"]').last.click()
+    if not page.locator('.b-chart .b-props').is_visible():page.get_by_role('button',name='圖表細節',exact=True).click()
     panel=page.locator('.b-chart .b-props');panel.locator('.b-props-head').get_by_text(tab,exact=True).click()
     return panel
 def drawn(page):
-    return page.locator('#plots .b-canvas > svg')
+    return page.locator('.w-win .b-canvas > svg')
 def csv_curve(page):
     return rows(download(page,style(page,'檔案').get_by_role('button',name='CSV 數據',exact=True)))
 def csv_marker(page):
@@ -144,7 +145,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         numeric((s[:,1::2]+1j*s[:,2::2]).reshape(n.s.shape),n.s,atol=1e-12,rtol=1e-10)
         # A new product draws the first curves by itself; one is kept and pointed at every quantity.
         go(p,'圖表');panel=style(p,'曲線')
-        while p.locator("#plots .b-canvas [data-plot-curve] path:not([data-legend] *)").count()>1:panel.get_by_role('button',name='移除這條',exact=True).click()
+        while p.locator(".w-win .b-canvas [data-plot-curve] path:not([data-legend] *)").count()>1:panel.get_by_role('button',name='移除這條',exact=True).click()
         # Reflection for Smith; transmission for XY except one-port.
         i,j=(1,0) if ports>1 else (0,0)
         v=n.s[:,i,j];f=n.f/1e9

@@ -63,14 +63,14 @@ with tempfile.TemporaryDirectory() as tmp:
         page.goto(PAGE)
         page.locator('#file').set_input_files([str(Path(tmp)/f) for f in ('assembled.s2p','thru.s2p')])
         page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
-        go(page,'校正板');page.get_by_role('button',name='去嵌入',exact=True).click()
+        go(page,'校正');page.get_by_role('button',name='去嵌入',exact=True).click()
         page.get_by_role('button',name='只有直通板也可以',exact=True).click()
         for label,name in [('直通板','thru.s2p'),('待測件','assembled.s2p')]:
             page.locator('.b-embed .b-slot').filter(has_text=label).locator('.b-field').click()
             page.locator('.b-pick').filter(has=page.get_by_text(name,exact=True)).first.click()
         # This comparison is about the split into equal halves; the page starts with sides that may differ.
         page.get_by_role('button',name='標準件與選項',exact=True).click();page.get_by_label('左右治具',exact=True).select_option('equal')
-        page.get_by_role('button',name='扣除',exact=True).click();page.locator('.b-cal-result h1').wait_for(timeout=120000)
+        page.get_by_role('button',name='開始扣除',exact=True).click();page.locator('.b-cal-result h1').wait_for(timeout=120000)
         with page.expect_download(timeout=60000) as event:page.get_by_role('button',name='輸出 S2P',exact=True).click()
         exported=Path(tmp)/'extracted.s2p';exported.write_bytes(Path(event.value.path()).read_bytes());extracted=rf.Network(str(exported))
         at=np.searchsorted(dut.f,extracted.f);assert np.array_equal(dut.f[at],extracted.f) and len(extracted)>.9*len(dut)
