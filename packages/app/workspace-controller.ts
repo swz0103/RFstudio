@@ -7,6 +7,7 @@ import {History} from './history';
 import {validatePlots} from '../model/plot-validation';
 import {applyPlotCommand,type PlotCommand} from './plot-commands';
 import type {DrawingBook} from '../rf-visio/book';
+import type {CalibrationSetup} from '../model/calibration-setup';
 import {removalReason,renameSource,sourceUsage} from './source-management';
 
 interface Snapshot {sources:Source[];plots:Plot[]}
@@ -21,11 +22,15 @@ export class WorkspaceController {
  #revision=0;
  get presentation():WorkspacePresentation{return structuredClone(this.#presentation);}
  get revision(){return this.#revision;}
- snapshot():WorkspaceSnapshot{return {...this.presentation,revision:this.#revision,sources:this.sources,plots:this.plots,diagram:this.#diagram};}
+ snapshot():WorkspaceSnapshot{return {...this.presentation,revision:this.#revision,sources:this.sources,plots:this.plots,diagram:this.#diagram,calibration:this.#calibration};}
  #diagram:DrawingBook|undefined;
  /** The block diagrams of the project. The editor keeps their undo; here they only count as a change to save. */
  get diagram(){return this.#diagram;}
  setDiagram(book:DrawingBook|undefined):boolean{this.assertIdle();if(book===this.#diagram)return false;this.#diagram=book;this.#revision++;return true;}
+ #calibration:CalibrationSetup|undefined;
+ get calibration(){return this.#calibration;}
+ /** Only looking around on the calibration page is `quiet`: kept with the next save, but not a change to save. */
+ setCalibration(setup:CalibrationSetup,quiet=false):void{this.assertIdle();this.#calibration=setup;if(!quiet)this.#revision++;}
  setPresentation(p:WorkspacePresentation,verify:(view:TraceInput)=>void=()=>{}):boolean{
   this.assertIdle();this.commandRunning=true;
   try{const next=validatePresentation(p,this.liveSources,this.#livePlots);
@@ -76,7 +81,7 @@ export class WorkspaceController {
   }finally{this.commandRunning=false;}
  }
  private publishSources(next:Source[],preview?:TraceInput){this.assertIdle();this.validate(next,this.#livePlots);const admitted=next.map(ownSource);const presentation=preview===undefined?reconcilePresentation(this.#presentation,admitted,this.#livePlots):validatePresentation({...this.#presentation,view:preview},admitted,this.#livePlots);const changed=this.history.commit({sources:admitted,plots:this.#livePlots});if(changed||JSON.stringify(presentation)!==JSON.stringify(this.#presentation))this.#revision++;this.liveSources=admitted;this.#presentation=presentation;return changed;}
- reset(sources=this.sources,plots=this.#livePlots,presentation:WorkspacePresentation=defaultPresentation(),diagram?:DrawingBook){this.assertIdle();this.validate(sources,plots);const preferences=validatePresentation(presentation,sources,plots);const next=copy({sources:[...sources],plots:validatePlots(plots,sources)});this.history.reset(next);this.liveSources=next.sources;this.#livePlots=next.plots;this.#presentation=preferences;this.#diagram=diagram;this.#revision++;}
+ reset(sources=this.sources,plots=this.#livePlots,presentation:WorkspacePresentation=defaultPresentation(),diagram?:DrawingBook,calibration?:CalibrationSetup){this.assertIdle();this.validate(sources,plots);const preferences=validatePresentation(presentation,sources,plots);const next=copy({sources:[...sources],plots:validatePlots(plots,sources)});this.history.reset(next);this.liveSources=next.sources;this.#livePlots=next.plots;this.#presentation=preferences;this.#diagram=diagram;this.#calibration=calibration;this.#revision++;}
  clearHistory(){this.assertIdle();this.history.reset({sources:this.liveSources,plots:this.#livePlots});}
  private apply(s:Snapshot){this.liveSources=s.sources;this.#livePlots=s.plots;this.reconcile();this.#revision++;}
  undo(){this.assertIdle();if(this.canUndo)this.apply(this.history.undo());}

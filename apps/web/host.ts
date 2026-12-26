@@ -3,6 +3,7 @@ import type {PlotCommand} from '../../packages/app/plot-commands';
 import type {ParsedView} from '../../packages/model/dataset';
 import type {PlotView} from '../../packages/model/plot-view';
 import type {RecentProject} from '../../packages/platform/recent-projects';
+import type {CalibrationSetup} from '../../packages/model/calibration-setup';
 import type {TableEdits} from '../../packages/model/table-edit';
 import type {DrawingBook} from '../../packages/rf-visio/book';
 import type {Source} from '../../packages/model/source';
@@ -41,6 +42,10 @@ export interface BenchHost {
  /** The block diagrams of the project. A new object means another project was opened. */
  diagram():DrawingBook|undefined;
  setDiagram(book:DrawingBook):boolean;
+ /** Settings of the calibration page. An object the page did not set means another project was opened. */
+ calibration():CalibrationSetup|undefined;
+ /** `quiet` when nothing worth saving changed. False while the project is busy. */
+ setCalibration(setup:CalibrationSetup,quiet:boolean):boolean;
  report(message:string):void;
  newId():string;
 }
