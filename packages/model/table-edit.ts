@@ -11,6 +11,11 @@ export interface SheetEdit{
  /** Columns added to the right; with a formula the numbers follow the other columns. */
  readonly columns:readonly {readonly name:string;readonly formula?:string}[];
  readonly names:readonly (readonly [number,string])[];
+ /** Columns as they stand from left to right; one that is missing was taken away. Everywhere else a column keeps
+  * the number it was made with, so charts and formulas never lose it. */
+ readonly order?:readonly number[];
+ /** [column, width] in pixels. */
+ readonly widths?:readonly (readonly [number,number])[];
 }
 export type TableEdits=readonly SheetEdit[];
 export const EDIT_LIMITS={cells:50_000,rows:200_000,columns:64,total:60_000} as const;
@@ -28,6 +33,8 @@ export function validateTableEdits(raw:unknown):TableEdits{
   const key=new Set<string>();for(const c of e.cells){if(!place(c)||c.length!==3||c[2]!==null&&!Number.isFinite(c[2])||key.has(c[0]+','+c[1]))return fail();key.add(c[0]+','+c[1])}
   key.clear();for(const c of e.masked){if(!place(c)||c.length!==2||key.has(c[0]+','+c[1]))return fail();key.add(c[0]+','+c[1])}
   for(const c of e.columns)if(!c||!validName(c.name)||c.formula!==undefined&&(typeof c.formula!=='string'||!c.formula.trim()||c.formula.length>400))return fail();
+  if(e.order!==undefined&&(!Array.isArray(e.order)||e.order.some(c=>!index(c,100_000))||new Set(e.order).size!==e.order.length))return fail();
+  if(e.widths!==undefined&&(!Array.isArray(e.widths)||e.widths.some(w=>!Array.isArray(w)||w.length!==2||!index(w[0],100_000)||!(w[1]>=30&&w[1]<=1000))||new Set(e.widths.map(w=>w[0])).size!==e.widths.length))return fail();
   const named=new Set<number>();for(const n of e.names){if(!Array.isArray(n)||n.length!==2||!index(n[0],100_000)||!validName(n[1])||named.has(n[0]))return fail();named.add(n[0])}
  }
  return raw as TableEdits;

@@ -4,8 +4,8 @@ const {chartGeometry}=require('../../build/packages/model/plot-geometry.js');
 const {benchPlotSettings}=require('../../build/packages/model/origin-style.js');
 const {applyPlotCommand}=require('../../build/packages/app/plot-commands.js');
 const {defaults}=require('../../build/packages/model/plot.js');
-const plot=(settings)=>({id:'p',title:'t',kind:'xy',settings,markers:[],traces:[{id:'a',sourceId:'s',name:'A',param:'S11',mode:'db',color:'#1c6fe0',axis:'left'}]});
-const curve=(id,name)=>({id,name,color:'#1c6fe0',points:[{x:0,y:0},{x:10,y:-20}],xLabel:'頻率 (GHz)',yLabel:'幅度 (dB)',axis:'left'});
+const plot=(settings)=>({id:'p',title:'t',kind:'xy',settings,markers:[],traces:[{id:'a',sourceId:'s',name:'A',param:'S11',mode:'db',color:'#1f5fa8',axis:'left'}]});
+const curve=(id,name)=>({id,name,color:'#1f5fa8',points:[{x:0,y:0},{x:10,y:-20}],xLabel:'頻率 (GHz)',yLabel:'幅度 (dB)',axis:'left'});
 test('a chart given a box is drawn exactly that size; without one it keeps the published shape',()=>{
  const p=plot(benchPlotSettings()),c=[curve('a','A')];
  assert.match(renderPlot(p,c,false,{width:777,height:431}),/viewBox="0 0 777 431"/);

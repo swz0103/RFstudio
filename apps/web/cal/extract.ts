@@ -14,7 +14,7 @@ import {extractSteps,kitSteps} from './formulas';
 import {fileField,openPicker} from './picker';
 type Kind='open'|'short'|'load'|'thru';type Extracted=ReturnType<typeof extractKit>;type Fit=Extracted['fit'];
 export interface KitDefinition{readonly kind:Kind;readonly values:Readonly<Record<string,number>>}
-const NAME:Record<Kind,string>={open:'開路',short:'短路',load:'匹配',thru:'直通'},KINDS=['open','short','load','thru'] as const,COLOR:Record<Kind,string>={open:'#1c6fe0',short:'#e2622a',load:'#2a9d5c',thru:'#7a5bd0'};
+const NAME:Record<Kind,string>={open:'開路',short:'短路',load:'匹配',thru:'直通'},KINDS=['open','short','load','thru'] as const,COLOR:Record<Kind,string>={open:'#1f5fa8',short:'#d6453d',load:'#2a9d5c',thru:'#7a5bd0'};
 /** Largest difference between model and measurement that still counts as a match. */
 const LIMIT=.05;
 interface Solved{readonly key:string;readonly fit?:Fit;readonly apart:Extracted['apart'];readonly message:string}
@@ -118,6 +118,6 @@ export class ExtractView {
  }
  private curves(kind:Kind,fit:Fit):Curve[]{
   const at=kind==='thru'?2:0,wrap=(v:{re:number;im:number})=>Math.atan2(v.im,v.re)*180/Math.PI,line=(id:string,name:string,color:string,of:(r:Fit['rows'][number])=>{re:number;im:number},rows:Fit['rows']=fit.rows):Curve=>{let last=NaN,turn=0;return {id,name,color,axis:'left',xLabel:'頻率 (GHz)',yLabel:(kind==='thru'?'S21':'S11')+' 相位 (°)',points:rows.map(r=>{const p=wrap(of(r));if(p-last>180)turn-=360;else if(last-p>180)turn+=360;last=p;return {x:r.frequencyHz/1e9,y:p+turn}})}};
-  return [{...line('m','量測','#9aa3ab',r=>r.observed[at]),width:4},line('f','模型','#1c6fe0',r=>r.modeled[at]),...(this.check?[line('c','第二份量測','#c2701c',r=>r.observed[at],this.check.rows)]:[])];
+  return [{...line('m','量測','#9aa3ab',r=>r.observed[at]),width:4},line('f','模型','#1f5fa8',r=>r.modeled[at]),...(this.check?[line('c','第二份量測','#c2701c',r=>r.observed[at],this.check.rows)]:[])];
  }
 }

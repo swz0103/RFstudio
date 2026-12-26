@@ -90,7 +90,7 @@ export function renderBars(c:Curve,all:readonly Curve[],color:string,X:Project,Y
   const y=Y(p.y),pad=r-l>5?.5:0;out+=`<rect x="${n(l+pad)}" y="${n(Math.min(y,base))}" width="${n(Math.max(.3,r-l-2*pad))}" height="${n(Math.abs(base-y))}"/>`}
  return `<g data-bars="${dots.length}" fill="${color}" fill-opacity="${c.binWidth!==undefined&&all.filter(q=>q.binWidth!==undefined).length>1?.55:.85}">${out}</g>`;
 }
-const SCALES:Record<MapColors,readonly string[]>={blue:['#f3f8ff','#cde2fb','#9ec5f4','#5598e7','#2a78d6','#1c5cab','#0d366b'],viridis:['#440154','#46327e','#365c8d','#277f8e','#1fa187','#4ac16d','#a0da39','#fde725'],diverge:['#184f95','#5598e7','#b7d3f6','#f0efec','#f5b8a0','#e2622a','#8f2f0c']};
+const SCALES:Record<MapColors,readonly string[]>={blue:['#f3f8ff','#cde2fb','#9ec5f4','#5598e7','#2a78d6','#1c5cab','#0d366b'],viridis:['#440154','#46327e','#365c8d','#277f8e','#1fa187','#4ac16d','#a0da39','#fde725'],diverge:['#184f95','#5598e7','#b7d3f6','#f0efec','#f5b8a0','#d6453d','#8f2f0c']};
 export function scaleColor(scale:MapColors,t:number):string{
  const s=SCALES[scale],v=Math.max(0,Math.min(1,t))*(s.length-1),i=Math.min(s.length-2,Math.floor(v)),f=v-i,at=(k:number,o:number)=>parseInt(s[k].slice(o,o+2),16);
  return '#'+[1,3,5].map(o=>Math.round(at(i,o)+(at(i+1,o)-at(i,o))*f).toString(16).padStart(2,'0')).join('');

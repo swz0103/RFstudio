@@ -8,12 +8,12 @@ const url = pathToFileURL(process.env.RF_BENCH_HTML || path.resolve(__dirname, '
   const errors = []; p.on('pageerror', e => errors.push(String(e)));
   const shot = async n => { if (process.env.RF_SHOTS) await p.screenshot({ path: path.join(process.env.RF_SHOTS, n + '.png') }); };
   const settle = () => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-  const button = (name, scope = p) => scope.getByRole('button', { name, exact: true }), item = async name => { await p.getByRole('menuitem', { name, exact: true }).click(); await settle(); };
+  const button = (name, scope = p) => scope.getByRole('button', { name, exact: true }), item = async name => { await p.getByRole('menuitem', { name: new RegExp('^' + name) }).first().click(); await settle(); };
   const field = name => p.locator('.b-diagram .b-props').getByLabel(name, { exact: true }), set = async (name, v) => { await field(name).fill(v); await field(name).press('Enter'); await settle(); };
   const count = () => p.locator('.bd-art [data-shape]').count(), words = () => p.locator('.bd-art').evaluate(n => [...n.querySelectorAll('text')].map(t => t.textContent)), inside = () => p.locator('.bd-crumb').isVisible();
-  const box = await (async () => { await p.goto(url); await p.locator('.b-nav').getByText('方塊圖', { exact: true }).click(); await settle(); await button('樣式', p.locator('.b-diagram .b-bar')).click(); await settle(); return boxOf(p.locator('.bd-stage')); })();
+  const box = await (async () => { await p.goto(url); await p.locator('.b-nav').getByText('方塊圖', { exact: true }).click(); await settle(); await button('樣式', p.locator('.w-rib')).click(); await settle(); return boxOf(p.locator('.bd-stage')); })();
   const X = box.x + 180, Y = box.y + 160, click = async (x, y, o) => { await p.mouse.click(x, y, o); await settle(); }, drag = async (x, y, u, v) => { await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move((x + u) / 2, (y + v) / 2, { steps: 3 }); await p.mouse.move(u, v, { steps: 3 }); await p.mouse.up(); await settle(); };
-  const draw = async (what, ...at) => { await button('畫圖形').click(); await item(what); await drag(...at); }, all = async () => { await p.keyboard.press('Control+a'); await settle(); }, clear = async () => { await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await all(); await p.keyboard.press('Delete'); await settle(); assert.equal(await count(), 0); };
+  const draw = async (what, ...at) => { await button('圖形').click(); await item(what); await drag(...at); }, all = async () => { await p.keyboard.press('Control+a'); await settle(); }, clear = async () => { await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await all(); await p.keyboard.press('Delete'); await settle(); assert.equal(await count(), 0); };
   const fresh = async name => { await p.locator('.bd-library').getByLabel('搜尋元件').fill(name); await p.locator(`.bd-library [data-kind="${name}"]`).click(); await settle(); const r = await boxOf(p.locator('.bd-art [data-shape]').last()); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height }; };
 
   const zoom = p.getByLabel('畫面比例', { exact: true }), view = async v => { await zoom.fill(v); await zoom.press('Enter'); await settle(); };
@@ -46,13 +46,13 @@ const url = pathToFileURL(process.env.RF_BENCH_HTML || path.resolve(__dirname, '
 
   await field('紙張').selectOption('a3'); await settle(); assert.equal(await field('紙張寬').inputValue(), '420'); await set('格線間距', '10'); await set('格線起點 X', '3'); assert.equal(Number(await p.locator('#bdMinor').getAttribute('width')).toFixed(1), (96 / 2.54).toFixed(1));
   await field('頁面底色').evaluate(e => { e.value = '#fff8e0'; e.dispatchEvent(new Event('change')); }); await settle(); assert.equal(await p.locator('.bd-paper').getAttribute('fill'), '#fff8e0'); await field('格線').selectOption('dots'); await settle(); await shot('s_page');
-  const f = p.waitForEvent('filechooser'); await button('匯入 Visio 檔').click(); await (await f).setFiles({ name: 'a.vsdx', mimeType: 'application/octet-stream', buffer: Buffer.from(vsdx()) }); await p.locator('.b-diagram .b-tabs').getByText('接收機').waitFor(); await settle();
+  const f = p.waitForEvent('filechooser'); await button('匯入 Visio 檔').click(); await (await f).setFiles({ name: 'a.vsdx', mimeType: 'application/octet-stream', buffer: Buffer.from(vsdx()) }); await p.locator('.w-stat .b-tabs').last().getByText('接收機').waitFor(); await settle();
   assert.deepEqual([await field('紙張寬').inputValue(), await field('紙張高').inputValue()], ['203.2', '254'], 'the page keeps the size it had in Visio');
   const lo = await boxOf(p.locator('.bd-art [data-shape]').filter({ hasText: 'LO' })), c = [lo.x + lo.width / 2, lo.y + lo.height / 2], before = await count(); await click(...c); await click(...c); assert.ok(await inside(), 'a second press goes into the group'); await p.keyboard.press('Delete'); await settle(); assert.equal(await count(), before - 1);
   await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await settle(); assert.ok(!await inside());
   pass('paper, colour and grid; a Visio page keeps its own; single things in a group can be removed');
 
-  await p.locator('.b-diagram').getByRole('button', { name: '新增頁面' }).click(); await settle(); await view('50%'); const now = async name => Number(await field(name).inputValue()), near = (a, v, t, why) => assert.ok(Math.abs(a - v) < t, `${why}: ${a}, not ${v}`);
+  await p.getByRole('button', { name: '新增頁面' }).click(); await settle(); await view('50%'); const now = async name => Number(await field(name).inputValue()), near = (a, v, t, why) => assert.ok(Math.abs(a - v) < t, `${why}: ${a}, not ${v}`);
   const paper = await boxOf(p.locator('.bd-paper')), stage = await boxOf(p.locator('.bd-stage')), MM = 96 / 25.4;
   // The long line of the top ruler that stands for 0 is where the paper begins.
   const long = () => p.locator('.bd-ruler.top').evaluate(c => { const g = c.getContext('2d'), k = c.width / c.clientWidth, d = g.getImageData(0, Math.round(k), c.width, 1).data, out = []; for (let i = 0; i < c.width; i++) if (d[i * 4 + 3] > 200 && d[i * 4] < 120) out.push(i / k); return out; });

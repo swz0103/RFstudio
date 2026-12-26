@@ -18,17 +18,23 @@ import {arrange,DPI,english,LIMITS,USES} from './figure';
 import type {BenchHost} from './host';
 import type {FigureOutput} from './output';
 
-const DASH=[['','實線'],['5 3','虛線'],['1 3','點線'],['8 3 1 3','點虛線']] as const;
-const LEGEND=[['auto','自動避開曲線'],['top-right','右上'],['top-left','左上'],['bottom-right','右下'],['bottom-left','左下'],['none','不顯示']] as const;
-const DASHES=['','5 3','1 3','8 3 1 3'],INKS=[['bench','彩色'],['origin','Origin 色'],['mono','黑白']] as const;
-type Ink=typeof INKS[number][0];
-const inkOf=(ink:Ink,i:number)=>ink==='mono'?{color:i<4?'#000000':'#808080',dash:DASHES[i%4]}:{color:ink==='origin'?originPalette[i%originPalette.length]:benchPalette[i%benchPalette.length],dash:''};
+export const DASH=[['','實線'],['5 3','虛線'],['1 3','點線'],['8 3 1 3','點虛線']] as const;
+export const LEGEND=[['auto','自動避開曲線'],['top-right','右上'],['top-left','左上'],['bottom-right','右下'],['bottom-left','左下'],['none','不顯示']] as const;
+const DASHES=['','5 3','1 3','8 3 1 3'];
+export const INKS=[['bench','彩色'],['origin','Origin 色'],['mono','黑白']] as const;
+export type Ink=typeof INKS[number][0];
+export const inkOf=(ink:Ink,i:number)=>ink==='mono'?{color:i<4?'#000000':'#808080',dash:DASHES[i%4]}:{color:ink==='origin'?originPalette[i%originPalette.length]:benchPalette[i%benchPalette.length],dash:''};
+export const inkNow=(p:Plot):Ink|''=>INKS.find(([k])=>p.traces.every((t,i)=>{const c=inkOf(k,i);return t.color.toLowerCase()===c.color&&(t.dash??'')===c.dash}))?.[0]??'';
+export function setInk(host:BenchHost,p:Plot,v:Ink){const q=structuredClone(p);q.traces.forEach((t,i)=>Object.assign(t,inkOf(v,i)));host.dispatch({type:'replace',plots:host.plots().map(o=>o.id===p.id?q:o)})}
+export function setLegend(s:Settings,v:string){s.legendAuto=v==='auto';if(v!=='auto')s.legend=v as Settings['legend'];else if(s.legend==='none'||s.legend==='bottom')s.legend='top-right';delete s.legendPosition}
 const TABS=[['look','外觀'],['curves','曲線'],['marks','標記'],['file','檔案']] as const;
 export type Tab=typeof TABS[number][0];
 /** Everything about the figure in one place: how it looks, its curves, and the file it becomes. */
 export class PropsPanel {
  readonly root=el('div','b-props');private tab:Tab='look';private trace='';private readonly marks:MarkerPanel;private values:ReadonlyMap<string,string>=new Map();
  constructor(private readonly host:BenchHost,private readonly current:()=>Plot|undefined,private readonly close:()=>void,private readonly out:FigureOutput){this.marks=new MarkerPanel(host,()=>this.render())}
+ /** The curve the settings belong to. */
+ get curve(){return this.trace}
  select(traceId:string){this.trace=traceId;this.tab='curves';this.render()}
  /** One of the tabs, with the wanted setting ready for typing when the chart has it. */
  open(tab:Tab,label?:string){this.tab=tab;this.render();if(label)this.focus(label)}
@@ -46,7 +52,7 @@ export class PropsPanel {
   const number=(text:string)=>{const v=Number(text.replace('−','-').trim());if(!text.trim()||!Number.isFinite(v)){host.report('請輸入數字');this.render();return undefined}return v};
   const tabs=TABS.map(([k,n])=>{const b=act(n,()=>{this.tab=k;this.render()},'b-tab');b.setAttribute('aria-pressed',String(this.tab===k));return b}),body=el('div','b-props-body',...(this.tab==='curves'?this.curves(p,t,trace,number):this.tab==='marks'?this.marks.render(p):this.tab==='file'?this.file(p):this.look(p,settings,number)));
   const {page}=this.out;
-  refill(this.root,el('div','b-props-head',...tabs,iconAct('close','收合樣式',this.close)),body,el('div','b-props-out',act(page.format==='pdf'?'輸出 PDF':'輸出',()=>void this.out.image(p),'b-primary'),el('span','b-note',`${page.format.toUpperCase()}　${page.widthMm} × ${page.heightMm} mm`)));
+  refill(this.root,el('div','b-props-head',...tabs,iconAct('close','關閉圖表細節',this.close)),body,el('div','b-props-out',act(page.format==='pdf'?'輸出 PDF':'輸出',()=>void this.out.image(p),'b-primary'),el('span','b-note',`${page.format.toUpperCase()}　${page.widthMm} × ${page.heightMm} mm`)));
   body.scrollTop=scroll;if(active)this.focus(active);
  }
  private curves(p:Plot,t:Plot['traces'][number]|undefined,trace:(patch:TracePatch)=>void,number:(text:string)=>number|undefined):HTMLElement[]{
@@ -99,9 +105,9 @@ export class PropsPanel {
   if(p.traces.length&&p.traces.every(t=>!t.derivation&&!!host.parsed(t.sourceId)?.net&&(p.kind!=='xy'||!isTwoPortMetricMode(t.mode)&&!isAdvancedPhaseMode(t.mode))))list.append(row('圖表類型',choice('圖表類型',[['xy','直角座標'],['smith','史密斯圖'],['polar','極座標']] as const,p.kind,kind=>{if(!host.dispatch({type:'plot-edit',plotId:p.id,patch:{kind}}))this.render()})));
   const pt=entry('字級',String(page.pt),v=>{const n=number(v),[lo,hi]=LIMITS.pt;if(n===undefined)return;if(n<lo||n>hi){host.report(`字級要在 ${lo} 到 ${hi} 之間`);this.render();return}this.out.set({pt:n});host.redraw()},true);pt.dataset.narrow='';pt.title='印在紙上的大小 (pt)';
   list.append(row('文字',choice('字體',[...fontOptions,...(fontOptions.some(([k])=>k===a.font)?[]:[[a.font,'預設']])] as [ChartFont,string][],a.font,v=>style({font:v})),pt,el('span','b-dash','pt')));
-  const ink=INKS.find(([k])=>p.traces.every((t,i)=>{const c=inkOf(k,i);return t.color.toLowerCase()===c.color&&(t.dash??'')===c.dash}))?.[0]??'';
-  if(p.traces.length)list.append(row('配色',choice('配色',[...(ink?[]:[['','自訂']]),...INKS] as [Ink|'',string][],ink,v=>{if(!v)return;const q=structuredClone(p);q.traces.forEach((t,i)=>Object.assign(t,inkOf(v,i)));host.dispatch({type:'replace',plots:host.plots().map(o=>o.id===p.id?q:o)})})));
-  list.append(row('圖例',choice('圖例',[...LEGEND,...(cfg.legend==='bottom'&&!cfg.legendAuto?[['bottom','下方']]:[])] as [string,string][],cfg.legendAuto?'auto':cfg.legend,v=>settings(s=>{s.legendAuto=v==='auto';if(v!=='auto')s.legend=v as Settings['legend'];else if(s.legend==='none'||s.legend==='bottom')s.legend='top-right';delete s.legendPosition}))));
+  const ink=inkNow(p);
+  if(p.traces.length)list.append(row('配色',choice('配色',[...(ink?[]:[['','自訂']]),...INKS] as [Ink|'',string][],ink,v=>{if(v)setInk(host,p,v)})));
+  list.append(row('圖例',choice('圖例',[...LEGEND,...(cfg.legend==='bottom'&&!cfg.legendAuto?[['bottom','下方']]:[])] as [string,string][],cfg.legendAuto?'auto':cfg.legend,v=>settings(s=>setLegend(s,v)))));
   if(p.traces.length&&(cfg.legendAuto||cfg.legend!=='none')){
    const now=cfg.legendStyle??{background:'#ffffff',opacity:.94,border:true,columns:0},set=(change:Partial<typeof now>)=>settings(s=>{s.legendStyle={...now,...change}}),paint=el('input','b-color');paint.type='color';paint.value=now.background;paint.setAttribute('aria-label','圖例底色');paint.onchange=()=>set({background:paint.value,opacity:1});
    list.append(row('圖例樣式',flag('外框',now.border,()=>set({border:!now.border})),flag('底色',now.opacity>0,()=>set({opacity:now.opacity>0?0:1})),now.opacity>0?paint:null));

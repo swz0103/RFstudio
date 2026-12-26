@@ -5,6 +5,7 @@ import type {NetworkView} from '../../../packages/model/network';
 import {sourceLabel} from '../../../packages/model/source';
 import {download} from '../browser/export';
 import {act,choice,el,entry,refill} from '../dom';
+import type {Group} from '../frame/ribbon';
 import {frequencyRange,shortName} from '../files';
 import type {BenchHost} from '../host';
 import {DesignView} from './design';
@@ -14,7 +15,7 @@ import {closePicker,fileField,openPicker} from './picker';
 import {ResultView,type Alert,type Device,type ResultInfo} from './result';
 
 type View='setup'|'result'|'fail'|'design'|'extract';
-const METHODS:readonly (readonly [Family,string])[]=[['solt','SOLT'],['trl','單線 TRL'],['mtrl','多線 TRL'],['sol','SOL'],['deembed','去嵌入']];
+const METHODS:readonly (readonly [Family,string,string])[]=[['solt','SOLT','cal'],['trl','單線 TRL','width'],['mtrl','多線 TRL','rows'],['sol','SOL','sol'],['deembed','去嵌入','ext']];
 const NAMES:Record<SlotKind,string>={short:'短路',open:'開路',load:'匹配',reflect:'反射',thru:'直通',line:'傳輸線',dut:'待測件',switch:'切換項',isolation:'隔離',left:'左側治具',right:'右側治具'};
 const KNOWN:readonly Known[]=['short','open','load','thru'];
 interface Standard{kind:'ideal'|'model'|'file'|'unknown';values:Record<string,string>}
@@ -37,7 +38,7 @@ export class CalPage {
  /** The setup as the project holds it; another object there means that another project was opened. */
  private kept:CalibrationSetup|undefined;/** Settings at the last result, with the files that were found for them. */private solved?:{readonly live:string;readonly pinned:string;readonly setup:CalibrationSetup}|undefined;/** A result of the opened project that has not been worked out again yet. */private waiting=false;private turn=0;private progress='';
  private plane:Plane='thru-midpoint';private reflectKind:''|'short'|'open'='';private permittivity='';private lineOhms='';private thruDelay='';private seen='';
- constructor(private readonly host:BenchHost,toChart:()=>void,judge:(ids:readonly string[])=>void){
+ constructor(private readonly host:BenchHost,toChart:()=>void,judge:(ids:readonly string[])=>void,/** What the ribbon says may have changed. */private readonly changed:()=>void){
   this.result=new ResultView(host,()=>this.go('setup'),toChart,judge);this.design=new DesignView(host,()=>this.go('setup'));
   this.extract=new ExtractView(host,()=>this.go('setup'),d=>this.useKit(d));
   this.setup.append(this.boards,this.side);this.root.append(this.setup,this.fail,this.result.root,this.design.root,this.extract.root);
@@ -97,7 +98,7 @@ export class CalPage {
   this.seen=this.host.sources().map(s=>s.id+sourceLabel(s)).join();
   this.keep();
   this.setup.hidden=this.view!=='setup';this.fail.hidden=this.view!=='fail';this.result.root.hidden=this.view!=='result';this.design.root.hidden=this.view!=='design';this.extract.root.hidden=this.view!=='extract';
-  if(this.view==='design')this.design.render();else if(this.view==='extract')this.extract.render(this.files());else if(this.view==='result')this.result.refresh(this.files());else if(this.view==='setup'){this.drawBoards();this.drawSide()}
+  if(this.view==='design')this.design.render();else if(this.view==='extract')this.extract.render(this.files());else if(this.view==='result')this.result.refresh(this.files());else if(this.view==='setup'){this.drawBoards();this.boards.dataset.n=String(this.boards.querySelectorAll('.b-board-row').length);this.drawSide()}this.changed();
  }
  // ---- boards and their files ----
  private label(s:Slot):string{
@@ -154,8 +155,7 @@ export class CalPage {
    standard('reflect',this.reflect==='open'?'open':'short');
   }
   const dut=of('dut')[0];add(wide?'dut4':'dut','待測件',null,[this.field(dut,'待測件',c),this.others()],'dut');
-  const more=this.family==='mtrl'?el('div','b-line-count',act('加一條線',()=>{this.lines=Math.min(8,this.lineTotal+1);this.render()},'b-link b-blue'),this.lineTotal>2?act('少一條線',()=>{this.lines=this.lineTotal-1;this.render()},'b-link'):''):null;
-  box.style.setProperty('--rows',String(rows.length));refill(box,...rows,...(more?[more]:[]));
+  box.style.setProperty('--rows',String(rows.length));refill(box,...rows);
  }
  /** Short unless the chosen files say open. */
  private get reflect():'short'|'open'{if(this.reflectKind)return this.reflectKind;const f=this.files().find(v=>v.id===this.choices.reflect0);return f&&nameHints(f.name).kind==='open'?'open':'short'}
@@ -171,17 +171,21 @@ export class CalPage {
   const i=v.findIndex(t=>!t.trim()||!(number(t)>=0));if(i>=0)return `填上「${i?'傳輸線 '+(this.lineTotal>1?i:''):'直通'}」的長度`.replace(' 」','」');
   return new Set(v.map(number)).size<v.length?'每條線的長度要不一樣':null;
  }
+ private get state(){const need=this.slots.filter(s=>!s.optional).length,miss=this.missing(),length=miss.length?null:this.badLength();return {need,miss,length,ready:!miss.length&&!length}}
+ ribbon():Group[]{
+  const {miss,length,ready}=this.state,setup=this.view==='setup',to=(run:()=>void)=>()=>{run();this.go('setup')},total=this.lineTotal,what=this.family==='deembed'?'開始扣除':'開始校正';
+  return [
+   {name:'網路分析儀',tools:([2,4] as const).map(n=>({icon:'m'+n,text:n+' 埠',on:this.width===n,run:to(()=>{this.ports=n;if(n===4&&this.family==='sol')this.family='solt'})}))},
+   {name:'校正方法',tools:METHODS.map(([m,text,i])=>({icon:i,text,on:m===this.family,run:to(()=>{this.family=m;if(m==='sol')this.ports=2})}))},
+   ...(this.family==='mtrl'?[{name:'傳輸線',tools:[{icon:'plus',text:'加一條線',off:total>=8&&'已經是最多條',run:to(()=>{this.lines=Math.min(8,total+1)})},{icon:'minus',text:'少一條線',off:total<=2&&'至少要兩條線',run:to(()=>{this.lines=total-1})}]}]:[]),
+   {name:'計算',tools:[{icon:'run',text:this.working?'計算中':what,main:true,off:this.working?'計算中':!ready&&(length??`還差 ${miss.length} 個檔案：${miss.slice(0,3).join('、').replaceAll('　',' ')}${miss.length>3?'…':''}`),run:()=>{this.go('setup');void this.start()}},{icon:'chart',text:'看結果',on:this.view==='result',off:!(this.result.ready&&this.solved)&&'還沒有結果',run:()=>this.go(this.view==='result'?'setup':'result')}]},
+   {name:'標準件',tools:[{icon:'standard',text:'標準件與選項',on:setup&&this.options&&this.method!=='deembed',off:this.method==='deembed'&&'去嵌入不需要標準件',run:to(()=>{this.options=setup?!this.options:true})},{icon:'ruler',text:'線長設計',on:this.view==='design',run:()=>this.go(this.view==='design'?'setup':'design')},{icon:'fx',text:'參數萃取',on:this.view==='extract',run:()=>this.go(this.view==='extract'?'setup':'extract')}]}];
+ }
  private drawSide(){
-  const c=this.choices,need=this.slots.filter(s=>!s.optional),miss=this.missing(),length=miss.length?null:this.badLength(),ready=!miss.length&&!length;
-  const ports=el('div','b-seg',...([2,4] as const).map(n=>{const b=act(n+' 埠',()=>{this.ports=n;if(n===4&&this.family==='sol')this.family='solt';this.render()},'b-seg-item');b.setAttribute('aria-pressed',String(this.width===n));return b}));ports.setAttribute('role','group');ports.setAttribute('aria-label','網路分析儀埠數');
-  const tabs=el('div','b-cal-methods',...METHODS.map(([m,t])=>{const b=act(t,()=>{this.family=m;if(m==='sol')this.ports=2;this.render()},'b-tab');b.setAttribute('aria-pressed',String(m===this.family));return b}));tabs.setAttribute('role','group');tabs.setAttribute('aria-label','校正方法');
-  const run=act(this.working?'計算中':this.family==='deembed'?'扣除':'校正',()=>void this.start(),'b-primary');run.disabled=!ready||this.working;
-  const some=need.length-miss.length,title=this.working?'計算中'+this.progress:ready?`${need.length} 個檔案都對上了`:length??(some?`還差 ${miss.length} 個檔案`:'選檔案'),sub=ready&&this.result.ready&&this.outdated?'設定改過，重新校正後結果才會更新':ready?this.family==='trl'||this.family==='mtrl'?'長度與檔名點一下就能改':'檔名點一下就能換':length?'單位是 mm':some?miss.slice(0,3).join('、').replaceAll('　',' ')+(miss.length>3?'…':''):'把量測檔拖進來，會自動對到旁邊的板子';
-  const show=act(this.options?'看公式':'標準件與選項',()=>{this.options=!this.options;this.render()},'b-link b-blue');
-  const old=this.side.scrollTop;
-  refill(this.side,this.picture('vna'+this.width,this.width+' 埠網路分析儀'),ports,tabs,el('div','b-cal-state',el('div','',el('h1','',title),el('p','b-note',sub)),run),this.options&&this.method!=='deembed'?this.drawOptions(c):methodSteps(this.method,this.width,this.unknownThru,this.inTime),
-   el('div','b-cal-links',...(this.method==='deembed'?[]:[show]),...(this.result.ready&&this.solved?[act('看結果',()=>this.go('result'),'b-link b-blue')]:[]),act('線長設計',()=>this.go('design'),'b-link'),act('參數萃取',()=>this.go('extract'),'b-link')));
-  this.side.querySelector('.b-board')!.classList.add('b-vna');this.side.scrollTop=old;
+  const c=this.choices,{need,miss,length,ready}=this.state;
+  const some=need-miss.length,title=this.working?'計算中'+this.progress:ready?`${need} 個檔案都對上了`:length??(some?`還差 ${miss.length} 個檔案`:'選檔案'),sub=ready&&this.result.ready&&this.outdated?'設定改過，重新校正後結果才會更新':ready?this.family==='trl'||this.family==='mtrl'?'長度與檔名點一下就能改':'檔名點一下就能換':length?'單位是 mm':some?miss.slice(0,3).join('、').replaceAll('　',' ')+(miss.length>3?'…':''):'把量測檔拖進來，會自動對到板子上';
+  const old=this.side.scrollLeft;
+  refill(this.side,el('div','b-cal-state',el('h1','',title),el('p','b-note',sub)),this.options&&this.method!=='deembed'?this.drawOptions(c):methodSteps(this.method,this.width,this.unknownThru,this.inTime));this.side.scrollLeft=old;
  }
  private drawOptions(c:Record<string,string>):HTMLElement{
   const box=el('div','b-cal-options'),line=(name:string,...n:(Node|string)[])=>box.append(el('div','b-opt',el('span','',name),...n)),again=()=>this.render();

@@ -1,4 +1,5 @@
-import {act,el,glyph,refill} from './dom';
+import {el,refill} from './dom';
+import type {Group} from './frame/ribbon';
 import type {BenchHost} from './host';
 import {CurveTool} from './data/curve-tool';
 import {FitTool} from './data/fit-tool';
@@ -43,24 +44,19 @@ export const ANALYSES:readonly Analysis[]=[
  {name:'差模與共模',words:'mixed mode 差動 埠序 S4P',make:(h,go)=>new MixedModeTool(h,go.chart),icon:'M2 9c4-5 6-5 10 0s6 5 10 0M2 16c4 5 6 5 10 0s6-5 10 0'},
  {name:'矩陣數值',words:'S 參數 Z Y ABCD 轉換 touchstone',make:(h,go)=>new MatrixTool(h,go.chart),icon:'M7 4H4v16h3M17 4h3v16h-3M8 9h2M14 9h2M8 15h2M14 15h2'},
 ];
-/** The analyses, each on its own page. */
+/** The order of the ribbon: general curves, networks, amplifiers, parts and lines. */
+const GROUPS:readonly (readonly [string,readonly string[]])[]=[['曲線',['曲線運算','曲線擬合','規格判定','多檔統計','兩檔比較']],['網路',['矩陣數值','參考阻抗','串接','差模與共模','時域']],['放大器',['穩定度','增益與匹配','雜訊圓','匹配電路','串接預算']],['元件與線路',['濾波器指標','元件模型','線路尺寸','傳輸線特性']]];
+/** The analyses: chosen in the ribbon, one at a time on the page. */
 export class ToolsPage {
- readonly root=el('section','b-page b-tools-page');private readonly home=el('div','b-home');private readonly head=el('div','b-tool-head');private readonly own=el('div','b-tool-own');
- private readonly made=new Map<Analysis,RfTool>();private analysis?:Analysis|undefined;
- constructor(private readonly host:BenchHost,private readonly go:Omit<Ways,'tool'>){
-  this.root.append(this.head,this.home,this.own);
-  const grid=el('div','b-home-grid');for(const t of ANALYSES){const b=act('',()=>this.open(t),'b-home-item');b.append(glyph(t.icon),el('span','',t.name));grid.append(b)}
-  this.home.append(el('h1','','要算什麼？'),grid);
+ readonly root=el('section','b-page b-tools-page');private readonly own=el('div','b-tool-own');private readonly made=new Map<Analysis,RfTool>();private analysis:Analysis=ANALYSES[0]!;
+ constructor(private readonly host:BenchHost,private readonly go:Omit<Ways,'tool'>,private readonly changed:()=>void){this.root.append(this.own)}
+ /** An analysis by name, or the one shown last. */
+ open(which?:Analysis|string){
+  if(which!==undefined)this.analysis=(typeof which==='string'?ANALYSES.find(t=>t.name===which):which)??this.analysis;
+  const t=this.analysis;let v=this.made.get(t);if(!v){this.made.set(t,v=t.make(this.host,{...this.go,tool:n=>this.open(n)}));v.label=t.name}refill(this.own,v.root);this.root.setAttribute('aria-label',t.name);v.open();this.changed();
  }
- /** An analysis by name, the list of all of them (null), or the one shown last. */
- open(which?:Analysis|string|null){
-  if(which!==undefined)this.analysis=which===null?undefined:typeof which==='string'?ANALYSES.find(t=>t.name===which):which;
-  const t=this.analysis;this.show(t?'own':'home');if(!t)return;
-  refill(this.head,act('全部分析',()=>this.open(null),'b-tab'),el('h2','',t.name));
-  let v=this.made.get(t);if(!v){this.made.set(t,v=t.make(this.host,{...this.go,tool:n=>this.open(n)}));v.label=t.name}refill(this.own,v.root);v.open();
- }
- private show(area:'home'|'own'){this.home.hidden=area!=='home';this.own.hidden=area!=='own';this.head.hidden=area==='home'}
+ ribbon():Group[]{return GROUPS.map(([name,list])=>({name,many:true,tools:list.map(n=>{const t=ANALYSES.find(a=>a.name===n)!;return {icon:t.icon,text:n,on:t===this.analysis,run:()=>this.open(t)}})}))}
  judge(ids:readonly string[]){for(const [t,v] of this.made)if(t===this.analysis&&v instanceof LimitsTool)v.judge(ids)}
  /** Files came or went while a tool is on screen. */
- update(){const t=this.analysis;if(t&&!this.root.hidden&&!this.own.hidden&&!this.own.contains(document.activeElement?.closest('input')??null))this.made.get(t)?.open()}
+ update(){if(!this.root.hidden&&!this.own.contains(document.activeElement?.closest('input')??null))this.made.get(this.analysis)?.open()}
 }

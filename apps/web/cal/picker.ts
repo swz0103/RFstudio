@@ -4,11 +4,11 @@ import {act,el,glyph,press,refill} from '../dom';
 import {closePopover,openPopover} from '../popover';
 export interface PickerRow extends Option{readonly info:readonly string[];readonly part?:string|undefined;readonly used?:string|undefined;readonly net?:NetworkView|undefined}
 export {closePopover as closePicker};
-/** Magnitude of the file as a small picture: transmission in blue, reflection in orange. */
+/** Magnitude of the file as a small picture: transmission in blue, reflection in red. */
 function curves(r:PickerRow,w:number,h:number):SVGSVGElement{
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox',`0 0 ${w} ${h}`);svg.setAttribute('aria-hidden','true');svg.classList.add('b-pick-curve');
  const n=r.net,p=r.ports??(n?Array.from({length:Math.min(2,n.ports)},(_,i)=>i):[]);if(!n||!p.length)return svg;
- const N=n.freqHz.length,step=Math.max(1,Math.floor(N/(w/1.5))),lines=(p.length>1?[[p[0],p[0],'#e2622a'],[p[1],p[0],'#1c6fe0']] as const:[[p[0],p[0],'#1c6fe0']] as const).map(([i,j,color])=>({color,y:Array.from({length:Math.ceil(N/step)},(_,k)=>{const a=index(n,k*step,i,j);return 20*Math.log10(Math.max(Math.hypot(n.data.at(a)!,n.data.at(a+1)!),1e-3))})}));
+ const N=n.freqHz.length,step=Math.max(1,Math.floor(N/(w/1.5))),lines=(p.length>1?[[p[0],p[0],'#d6453d'],[p[1],p[0],'#1f5fa8']] as const:[[p[0],p[0],'#1f5fa8']] as const).map(([i,j,color])=>({color,y:Array.from({length:Math.ceil(N/step)},(_,k)=>{const a=index(n,k*step,i,j);return 20*Math.log10(Math.max(Math.hypot(n.data.at(a)!,n.data.at(a+1)!),1e-3))})}));
  // At least 10 dB tall, so that the ripple of a flat file does not look like a filter.
  const all=lines.flatMap(l=>l.y).filter(Number.isFinite),hi=Math.max(0,...all),lo=Math.min(hi-10,...all);
  for(const l of lines){const q=document.createElementNS('http://www.w3.org/2000/svg','path');q.setAttribute('d',l.y.map((v,k)=>`${k?'L':'M'}${(k/Math.max(1,l.y.length-1)*(w-4)+2).toFixed(1)} ${((hi-v)/(hi-lo)*(h-6)+3).toFixed(1)}`).join(''));q.setAttribute('stroke',l.color);svg.append(q)}

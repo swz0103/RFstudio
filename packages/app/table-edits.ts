@@ -3,7 +3,7 @@ import type {SheetEdit,TableEdits} from '../model/table-edit';
 import {ownParsed} from '../model/parsed-ownership';
 import {compileExpression,expressionNames,parseExpression} from '../analysis/expression';
 export const emptyEdit=(sheet:number):SheetEdit=>({sheet,cells:[],masked:[],rows:0,columns:[],names:[]});
-const isEmpty=(e:SheetEdit)=>!e.cells.length&&!e.masked.length&&!e.rows&&!e.columns.length&&!e.names.length;
+const isEmpty=(e:SheetEdit)=>!e.cells.length&&!e.masked.length&&!e.rows&&!e.columns.length&&!e.names.length&&!e.order&&!e.widths?.length;
 /** Spreadsheet column letters: 0 → A, 26 → AA. */
 export function columnLetter(i:number):string{let s='';for(let n=i+1;n>0;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s}
 /** Columns a formula reads, by letter or by [name]. */
@@ -28,7 +28,8 @@ function applySheet(t:DatasetView,e:SheetEdit):Dataset{
   for(let r=0;r<count;r++){const row=rows[r];if(hidden.has(r+','+at)||f.uses.some(u=>row[u]===null)){row[at]=null;continue}for(const u of f.uses)slots[u]=row[u]!;const v=value(slots);row[at]=Number.isFinite(v)?v:null}
   state.set(at,'done')};
  formulas.forEach(f=>run(f.at));
- return {...(t.name===undefined?{}:{name:t.name}),sourceId:t.sourceId,columns,rows};
+ if(e.order?.some(c=>c>=width))throw Error('欄位不存在');
+ return {...(t.name===undefined?{}:{name:t.name}),...(e.order?{shown:[...e.order]}:{}),sourceId:t.sourceId,columns,rows};
 }
 const applied=new WeakMap<TableEdits,{base:ParsedView;value:ParsedView}>();
 /** The table as the rest of the application sees it. The same edits on the same file give the same object. */
@@ -54,6 +55,30 @@ export function setCells(base:DatasetView,e:SheetEdit,cells:readonly (readonly [
  }
  return {...e,rows,cells:[...map.values()]};
 }
+/** Numbers of the columns from left to right. */
+export const columnOrder=(base:DatasetView,e:SheetEdit|undefined):readonly number[]=>e?.order??Array.from({length:base.columns.length+(e?.columns.length??0)},(_,i)=>i);
+const ordered=(base:DatasetView,e:SheetEdit,order:readonly number[]):SheetEdit=>{const {order:_,...rest}=e;return order.length===base.columns.length+e.columns.length&&order.every((c,i)=>c===i)?rest:{...rest,order}};
+/** New columns before place `at`, or at the right end. */
+export function addColumns(base:DatasetView,e:SheetEdit,made:SheetEdit['columns'],at?:number):SheetEdit{
+ const first=base.columns.length+e.columns.length,order=[...columnOrder(base,e)];order.splice(at??order.length,0,...made.map((_,i)=>first+i));return ordered(base,{...e,columns:[...e.columns,...made]},order);
+}
+export function moveColumn(base:DatasetView,e:SheetEdit,from:number,to:number):SheetEdit{const order=[...columnOrder(base,e)],[c]=order.splice(from,1);order.splice(to,0,c);return ordered(base,e,order)}
+/** Take columns away by their numbers. Those of the file, and those something still reads, are only put aside. */
+export function dropColumns(base:DatasetView,e:SheetEdit,drop:ReadonlySet<number>,inUse:(c:number)=>boolean):SheetEdit{
+ const left=columnOrder(base,e).filter(c=>!drop.has(c));if(!left.length)throw Error('至少要留一欄');let next=ordered(base,e,left);
+ const names=[...base.columns,...e.columns.map(c=>c.name)];for(const [c,n] of e.names)names[c]=n;
+ for(;;){const c=base.columns.length+next.columns.length-1;if(c<base.columns.length||columnOrder(base,next).includes(c)||inUse(c)||next.columns.some((q,i)=>q.formula&&i!==next.columns.length-1&&formulaColumns(q.formula,names,base.columns.length+i).uses.includes(c)))break;
+  const order=[...columnOrder(base,next)];next=ordered(base,{...next,columns:next.columns.slice(0,-1),cells:next.cells.filter(v=>v[1]!==c),masked:next.masked.filter(v=>v[1]!==c),names:next.names.filter(v=>v[0]!==c),...(next.widths?{widths:next.widths.filter(v=>v[0]!==c)}:{})},order)}
+ return next;
+}
+export const showAllColumns=(e:SheetEdit):SheetEdit=>{const {order:_,...rest}=e;return rest};
+export function setWidth(e:SheetEdit,c:number,width:number|undefined):SheetEdit{const {widths,...rest}=e,list=[...(widths??[]).filter(w=>w[0]!==c),...(width===undefined?[]:[[c,Math.round(Math.max(30,Math.min(1000,width)))] as const])];return list.length?{...rest,widths:list}:rest}
+/** A formula is kept with the letters its columns were made with, and shown with the letters above them now. */
+function letters(formula:string,names:readonly string[],to:(c:number)=>string){
+ return formula.replace(/\[[^\]]*\]|\d[\w.]*|[\p{L}_][\p{L}\w]*/gu,(t:string,at:number,all:string)=>!/^[A-Z]+$/.test(t)||names.includes(t)||/^\s*\(/.test(all.slice(at+t.length))?t:to([...t].reduce((n,c)=>n*26+c.charCodeAt(0)-64,0)-1));
+}
+export const formulaShown=(formula:string,names:readonly string[],order:readonly number[])=>letters(formula,names,c=>{const at=order.indexOf(c);return at<0?`[${names[c]??columnLetter(c)}]`:columnLetter(at)});
+export const formulaKept=(formula:string,names:readonly string[],order:readonly number[])=>letters(formula,names,at=>{const c=order[at];if(c===undefined)throw Error('沒有這一欄：'+columnLetter(at));return columnLetter(c)});
 export function setMasked(e:SheetEdit,cells:readonly (readonly [number,number])[],on:boolean):SheetEdit{
  const map=new Map(e.masked.map(c=>[c[0]+','+c[1],c] as const));for(const c of cells){const k=c[0]+','+c[1];if(on)map.set(k,[c[0],c[1]]);else map.delete(k)}
  return {...e,masked:[...map.values()]};

@@ -65,14 +65,14 @@ test('a colour map needs a grid, and its contours lie on the level',()=>{
 test('subscripts, superscripts and Greek need braces or a backslash',()=>{
  assert.equal(richText('board_2 a<b'),'board_2 a&lt;b');assert.equal(plainText('S_{21} (\\mu m)'),'S21 (μm)');assert.match(richText('S_{21}'),/^S<tspan dy="[\d.]+em" font-size="72%">21<\/tspan>$/);assert.equal(plainText('C:\\data\\file'),'C:\\data\\file');
 });
-const plotOf=(t,settings={})=>({id:'p',title:'t',kind:'xy',grid:'z',markers:[],traces:t.map((q,i)=>({id:'t'+i,sourceId:SID,param:'1',mode:'table:0:0',name:'c'+i,color:'#1c6fe0',...q})),settings:{x:{scale:'linear'},left:{scale:'linear'},right:{scale:'linear'},legend:'none',references:[],notes:[],...settings}});
+const plotOf=(t,settings={})=>({id:'p',title:'t',kind:'xy',grid:'z',markers:[],traces:t.map((q,i)=>({id:'t'+i,sourceId:SID,param:'1',mode:'table:0:0',name:'c'+i,color:'#1f5fa8',...q})),settings:{x:{scale:'linear'},left:{scale:'linear'},right:{scale:'linear'},legend:'none',references:[],notes:[],...settings}});
 const draw=(p,d)=>{const q=validatePlots([p],[{id:SID}])[0],c=resolveCurves(q,()=>d);return {c,svg:renderPlot(q,c),view:viewport(q,c)}};
 test('error bars, shading, bars and histograms widen the axes to what they show',()=>{
  const d=table(['x','y','±'],[[1,10,2],[2,12,null],[3,11,4]]);
  let r=draw(plotOf([{error:{from:'column',column:2,show:'bars'}}]),d);assert.match(r.svg,/data-error-bars="2"/);assert.ok(r.view.left[0]<7&&r.view.left[1]>15);
  r=draw(plotOf([{error:{from:'percent',value:10,show:'band'}}]),d);assert.deepEqual(r.c[0].err.map(v=>+v.toFixed(6)),[1,1.2,1.1]);assert.match(r.svg,/fill-opacity="0.2"/);
  r=draw(plotOf([{display:'bars'},{display:'bars',param:'2'}]),d);assert.equal(r.svg.match(/data-bars/g).length,2);assert.ok(r.view.left[0]<=0&&r.view.x[0]<=.5);
- r=draw(plotOf([{fill:{to:'t1'}},{param:'2'}]),d);assert.match(r.svg,/Z" fill="#1c6fe0" fill-opacity="0.16"/);
+ r=draw(plotOf([{fill:{to:'t1'}},{param:'2'}]),d);assert.match(r.svg,/Z" fill="#1f5fa8" fill-opacity="0.16"/);
  r=draw(plotOf([{bins:2}]),d);assert.deepEqual(r.c[0].points.map(p=>p.y),[1,2]);assert.equal(r.c[0].yLabel,'次數');
  assert.throws(()=>draw(plotOf([{fill:{to:'nope'}}]),d));assert.throws(()=>draw(plotOf([{bins:0}]),d));assert.throws(()=>draw({...plotOf([{fill:{to:'zero'}}]),kind:'polar'},d));
  const p=plotOf([{fill:{to:'t1'}},{param:'2'}]);assert.equal(applyPlotCommand([p],{type:'trace-remove',plotId:'p',traceId:'t1'})[0].traces[0].fill,undefined);

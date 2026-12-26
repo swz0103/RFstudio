@@ -22,7 +22,7 @@ const coil = file('coil.s2p', ['# Hz S RI R 50', ...Array.from({ length: 150 }, 
 
   // A measurement and a table together: the measurement is drawn, the table waits in the open list.
   await p.goto(url); await p.locator('#bench').waitFor(); await p.locator('#file').setInputFiles([net, table]); await stage.locator('svg').first().waitFor();
-  assert.equal(await here(), '圖表'); assert.ok(await p.locator('.b-chart .b-file').filter({ hasText: 'iv' }).isVisible()); await button('收合資料').click();
+  assert.equal(await here(), '圖表'); assert.ok(await p.locator('.b-chart .b-file').filter({ hasText: 'iv' }).isVisible()); await button('檔案清單').click();
   pass('a measurement and a table imported together give a chart');
 
   for (const [words, label] of [['群延遲', '格式'], ['圖例', '圖例'], ['誤差棒', '誤差'], ['符號', '資料點'], ['error bar', '誤差'], ['legend', '圖例']]) { await find(words); assert.equal(await focused(), label, words); }
@@ -47,7 +47,7 @@ const coil = file('coil.s2p', ['# Hz S RI R 50', ...Array.from({ length: 150 }, 
     // Where the strokes are: Firefox counts the line height of the font, which for Chinese is far more.
     const ink = t => { if (t.children.length) return t.getBoundingClientRect(); const c = getComputedStyle(t), q = t.getBBox(), m = t.getScreenCTM(), y = Number(t.getAttribute('y') ?? 0); pen.font = `${c.fontWeight} ${c.fontSize} ${c.fontFamily}`; const k = pen.measureText(t.textContent), at = [[q.x, y - k.actualBoundingBoxAscent], [q.x + q.width, y + k.actualBoundingBoxDescent]].map(([x, v]) => new DOMPoint(x, v).matrixTransform(m)), xs = at.map(v => v.x), ys = at.map(v => v.y); return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }; };
     const sheet = svg.getBoundingClientRect(), pen = document.createElement('canvas').getContext('2d'), all = [...svg.querySelectorAll('text')].map(t => ({ t, b: ink(t) })), hit = (a, b) => a.left < b.right - .5 && b.left < a.right - .5 && a.top < b.bottom - .5 && b.top < a.bottom - .5, out = []; for (const [i, { t, b }] of all.entries()) { if (b.left < sheet.left - .5 || b.right > sheet.right + .5 || b.top < sheet.top - .5 || b.bottom > sheet.bottom + .5) out.push(t.textContent + ' is cut'); for (const o of all.slice(i + 1)) if (hit(b, o.b)) out.push(`${t.textContent} on ${o.t.textContent}`); } return out; });
-  assert.deepEqual(await clear(), []); await props.locator('.b-props-head').getByText('外觀', { exact: true }).click(); await field('圖表類型').selectOption('polar'); assert.deepEqual(await clear(), []); await button('樣式').click(); assert.deepEqual(await clear(), [], 'full size'); await button('樣式').click(); await field('圖表類型').selectOption('xy');
+  assert.deepEqual(await clear(), []); await props.locator('.b-props-head').getByText('外觀', { exact: true }).click(); await field('圖表類型').selectOption('polar'); assert.deepEqual(await clear(), []); await button('圖表細節').click(); assert.deepEqual(await clear(), [], 'full size'); await button('圖表細節').click(); await field('圖表類型').selectOption('xy');
   pass('numbers of the axes and of a polar chart stay readable');
 
   await button('加一條參考線', props).click(); await field('參考線 1 的位置').fill('-10'); await p.keyboard.press('Enter'); assert.equal(await stage.locator('path[stroke-dasharray="5 4"]').count(), 1); await field('參考線 1 的軸').selectOption('x'); await button('移除參考線 1', props).click(); assert.equal(await stage.locator('path[stroke-dasharray="5 4"]').count(), 0);
@@ -58,9 +58,9 @@ const coil = file('coil.s2p', ['# Hz S RI R 50', ...Array.from({ length: 150 }, 
   // The picture of an analysis as a chart of the project.
   await nav('分析'); await p.locator('#file').setInputFiles([coil]); await p.waitForFunction(() => /已解析/.test(document.querySelector('#status').textContent) && !document.querySelector('#bench').inert);
   for (const [tool, name] of [['時域', 'line 時域'], ['濾波器指標', 'line 濾波器指標'], ['元件模型', 'coil 元件模型'], ['線路尺寸', '線路尺寸'], ['規格判定', 'line 規格判定']]) {
-    await nav('分析'); if (await button('全部分析').isVisible()) await button('全部分析').click(); await button(tool, p.locator('.b-home')).click(); if (tool === '元件模型') { await p.locator('.b-tool-own .b-field').click(); await p.locator('.b-pick').filter({ hasText: 'coil' }).click(); } await button('畫成圖表', p.locator('.b-tool-own')).click(); await p.locator('.b-chart .b-tabs [aria-pressed="true"]').getByText(name, { exact: true }).waitFor(); assert.equal(await here(), '圖表'); assert.ok(await stage.locator('svg path').count() > 2, tool);
+    await nav('分析'); await button(tool, p.locator('.w-rib')).click(); if (tool === '元件模型') { await p.locator('.b-tool-own .b-field').click(); await p.locator('.b-pick').filter({ hasText: 'coil' }).click(); } await button('畫成圖表', p.locator('.b-tool-own')).click(); await p.locator('.w-stat .b-tabs [aria-pressed="true"]').getByText(name, { exact: true }).waitFor(); assert.equal(await here(), '圖表'); assert.ok(await stage.locator('svg path').count() > 2, tool);
   }
-  await nav('分析'); if (await button('全部分析').isVisible()) await button('全部分析').click(); await button('穩定度', p.locator('.b-home')).click(); assert.equal(await button('畫成圖表', p.locator('.b-tool-own')).count(), 1, 'one button, not two');
+  await nav('分析'); await button('穩定度', p.locator('.w-rib')).click(); assert.equal(await button('畫成圖表', p.locator('.b-tool-own')).count(), 1, 'one button, not two');
   pass('analyses are drawn as charts');
   assert.deepEqual(errors, []); await b.close(); console.log('PASS bench settings');
 })().catch(e => { console.error(e); process.exit(1); });

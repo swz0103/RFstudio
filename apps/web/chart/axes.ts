@@ -33,16 +33,22 @@ export function insetRows(host:BenchHost,p:Plot,curves:Curve[],number:Num):HTMLE
   const edit=(change:Partial<PlotInset>)=>set(all.map((q,k)=>k===n?{...q,...change}:q)),limit=(k:'min'|'max')=>entry(`放大 ${n+1} ${k==='min'?'起點':'終點'}`,String(Number(i[k].toPrecision(6))),t=>{const v=number(t);if(v===undefined)return;if(k==='min'?v>=i.max:v<=i.min){host.report('起點要小於終點');host.redraw();return}edit({[k]:v})},true);
   out.push(row(all.length>1?`局部放大 ${n+1}`:'局部放大',limit('min'),el('span','b-dash','–'),limit('max')),row('位置',choice(`放大 ${n+1} 位置`,PLACES.filter(([k])=>k===i.position||free.includes(k)),i.position,position=>edit({position})),iconAct('close',`移除放大 ${n+1}`,()=>set(all.filter((_,k)=>k!==n)))));
  }
- if(free.length&&curves.some(c=>!c.hidden&&!c.map))out.push(row(all.length?'':'局部放大',act(all.length?'再加一個':'加一個放大框',()=>{
-  const scale=(p.settings??defaults()).x.scale,[a,b]=viewport(p,curves).x,un=(v:number)=>Number((scale==='log'?10**v:v).toPrecision(4)),position=roomyCorner(p,curves,free);set([...all,{min:un(a+(b-a)*.4),max:un(a+(b-a)*.6),position}]);
- },'b-link b-blue')));
+ if(free.length&&curves.some(c=>!c.hidden&&!c.map))out.push(row(all.length?'':'局部放大',act(all.length?'再加一個':'加一個放大框',()=>addInset(host,p,curves),'b-link b-blue')));
  return out;
 }
+/** One more magnified part, in the corner with the most room. */
+export function addInset(host:BenchHost,p:Plot,curves:Curve[]):boolean{
+ const all=p.insets??(p.inset?[p.inset]:[]),free=PLACES.map(q=>q[0]).filter(k=>!all.some(i=>i.position===k));if(!free.length)return false;
+ const scale=(p.settings??defaults()).x.scale,[a,b]=viewport(p,curves).x,un=(v:number)=>Number((scale==='log'?10**v:v).toPrecision(4)),position=roomyCorner(p,curves,free);
+ return host.dispatch({type:'plot-edit',plotId:p.id,patch:{inset:undefined,insets:[...all,{min:un(a+(b-a)*.4),max:un(a+(b-a)*.6),position}]}});
+}
+/** One more reference line, in the middle of the axis with curves. */
+export const addLine=(p:Plot,curves:Curve[])=>(s:Settings)=>{const axis=curves.some(c=>!c.hidden&&c.axis!=='right')?'left':'right';s.references.push({axis,value:middle(p,curves,axis)})};
 /** Lines at a fixed value of an axis. */
 export function lineRows(p:Plot,curves:Curve[],settings:Change,number:Num):HTMLElement[]{
  const cfg=p.settings??defaults(),axes=[['left','Y'],['x','X'],...(curves.some(c=>c.axis==='right'&&!c.hidden)||cfg.references.some(r=>r.axis==='right')?[['right','右 Y'] as const]:[])] as const,many=cfg.references.length>1;
  const out=cfg.references.map((r,n)=>row(many?`參考線 ${n+1}`:'參考線',choice(`參考線 ${n+1} 的軸`,axes,r.axis,axis=>settings(s=>{s.references[n]={axis,value:middle(p,curves,axis)}})),entry(`參考線 ${n+1} 的位置`,String(Number(r.value.toPrecision(7))),t=>{const v=number(t);if(v!==undefined)settings(s=>{s.references[n].value=v})},true),iconAct('close',`移除參考線 ${n+1}`,()=>settings(s=>{s.references.splice(n,1)}))));
- if(curves.some(c=>!c.hidden))out.push(row(out.length?'':'參考線',act(out.length?'再加一條':'加一條參考線',()=>settings(s=>{const axis=curves.some(c=>!c.hidden&&c.axis!=='right')?'left':'right';s.references.push({axis,value:middle(p,curves,axis)})}),'b-link b-blue')));
+ if(curves.some(c=>!c.hidden))out.push(row(out.length?'':'參考線',act(out.length?'再加一條':'加一條參考線',()=>settings(addLine(p,curves)),'b-link b-blue')));
  return out;
 }
 /** A round value in the middle of an axis: a new line is always in sight. */
