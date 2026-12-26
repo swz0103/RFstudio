@@ -1,7 +1,8 @@
-import {listed,type DatasetView,type ParsedView} from '../../../packages/model/dataset';
+import {cellOf,columnName,listed,listedAll,type DatasetView,type ParsedView} from '../../../packages/model/dataset';
 import type {Source} from '../../../packages/model/source';
 import {EDIT_LIMITS,type SheetEdit,type TableEdits} from '../../../packages/model/table-edit';
-import {addColumns,changeSheet,columnLetter,columnOrder,dropColumns,formulaKept,formulaShown,moveColumn,parseClipboard,setCells,setMasked,setWidth,showAllColumns} from '../../../packages/app/table-edits';
+import {addColumns,changeSheet,columnLetter,columnOrder,dropColumns,formulaKept,formulaShown,moveColumn,readClipboard,setCellFormulas,setCells,shiftFormula,setMasked,setWidth,showAllColumns} from '../../../packages/app/table-edits';
+import {forOneCell,parseCellFormula} from '../../../packages/analysis/cell-formula';
 import {suggestedBins} from '../../../packages/chart/extras';
 import {csvCell} from '../../../packages/format/csv';
 import {openContextMenu,type MenuItem} from '../menu';
@@ -16,7 +17,7 @@ import {closePopover,openPopover} from '../popover';
 import type {BenchHost} from '../host';
 
 type Format='db'|'angle'|'complex';
-interface Column {/** Its number in the data. */at:number;name:string;value:(row:number)=>number|null|undefined;plot?:string}
+interface Column {/** Its number in the data. */at:number;name:string;value:(row:number)=>number|string|null|undefined;plot?:string}
 function networkColumns(d:ParsedView,format:Format):{list:Column[];rows:number}{
  const n=d.net!,list:Column[]=[{at:0,name:'頻率 (GHz)',value:r=>n.freqHz.at(r)!/1e9}];
  for(let i=0;i<n.ports;i++)for(let j=0;j<n.ports;j++){
@@ -35,8 +36,8 @@ export interface TableOwner{/** Selection or content changed. */changed():void;o
 export async function freshTable(host:BenchHost,text?:string):Promise<string|undefined>{
  let csv:string,name:string;
  if(text===undefined){const used=new Set(host.sources().flatMap(s=>{const d=host.original(s.id);return d?.table&&d.table.columns.join()==='A,B'?[d.table.rows.length]:[]}));let n=20;while(used.has(n))n++;csv='A,B\n'+',\n'.repeat(n);name=used.size?`新表格 ${used.size+1}.csv`:'新表格.csv'}
- else{let p:ReturnType<typeof parseClipboard>;try{p=parseClipboard(text)}catch(e){host.report((e as Error).message);return undefined}
-  const seen=new Set<string>(),head=p.rows[0].map((_,i)=>{let h=p.header?.[i]||'欄 '+(i+1),k=2;const own=h;while(seen.has(h))h=`${own} ${k++}`;seen.add(h);return h});csv=[head.map(csvCell).join(),...p.rows.map(r=>r.map(v=>v===null?'':String(v)).join())].join('\n')+'\n';name='貼上的數據.csv'}
+ else{let p:ReturnType<typeof readClipboard>;try{p=readClipboard(text)}catch(e){host.report((e as Error).message);return undefined}
+  const seen=new Set<string>(),head=p.rows[0].map((_,i)=>{let h=p.header?.[i]||'欄 '+(i+1),k=2;const own=h;while(seen.has(h))h=`${own} ${k++}`;seen.add(h);return h});csv=[head.map(csvCell).join(),...p.rows.map(r=>r.map(v=>v===null?'':csvCell(String(v))).join())].join('\n')+'\n';name='貼上的數據.csv'}
  return host.addFile(name,csv);
 }
 /** The numbers of one file in a window, worked on like a spreadsheet. Changes are kept beside the file. */
@@ -45,7 +46,7 @@ export class TableView implements Pane{
  private format:Format='db';private sheet=0;private x=0;private chosen:number[]=[];private shown='';private view:RowView={filters:[]};private rows:number[]|null=null;private list:Column[]=[];
  constructor(private readonly host:BenchHost,readonly id:string,private readonly owner:TableOwner){
   this.grid=new Grid({selected:()=>this.line(),write:(r,c,text)=>this.write(r,c,text),clear:q=>this.clear(q),paste:(r,c,text)=>this.paste(r,c,text),menu:(e,c)=>c===null?this.cellMenu(e):this.columnMenu(e,c),pick:c=>{this.chosen=[...c]},
-   addColumn:()=>this.add(),insertColumn:c=>this.add(c),dropColumns:(a,b)=>this.drop(a,b),moveColumn:(a,b)=>{this.change('移動欄位',(e,base)=>moveColumn(base,e,a,b))},rename:(c,v)=>this.rename(c,v),resize:(c,w)=>{this.change('調整欄寬',e=>setWidth(e,this.list[c].at,w),true)},fill:(q,down)=>this.fill(q,down),formula:c=>this.formula(c),filter:c=>this.filter(c)});
+   addColumn:()=>this.add(),insertColumn:c=>this.add(c),dropColumns:(a,b)=>this.drop(a,b),moveColumn:(a,b)=>{this.change('移動欄位',(e,base)=>moveColumn(base,e,a,b))},rename:(c,v)=>this.rename(c,v),resize:(c,w)=>{this.change('調整欄寬',e=>setWidth(e,this.list[c].at,w),true)},fill:(q,down)=>this.fill(q,down),filter:c=>this.filter(c)});
   this.root.append(this.strip,this.hint,this.grid.root);this.facts.append(el('span'),this.sums);
  }
  title(){const s=this.source;return s?shortName(s):''}
@@ -73,58 +74,64 @@ export class TableView implements Pane{
  private async copy(work:(v:TableView)=>void){const at=this.grid.active,v=await this.convert();if(!v)return;v.grid.select(at.r,at.c);v.focus();work(v);this.host.report('原始檔不變，改的是另存的表格「'+v.title()+'」')}
  private row(r:number){return this.rows?this.rows[r]??(this.table0()?.now.rows.length??0)+r-this.rows.length:r}
  private write(r:number,c:number,text:string):boolean{
-  const t=text.trim();if(!t)return this.clear({top:r,bottom:r,left:c,right:c});if(t.startsWith('='))return this.setFormula(c,t);
-  let v:number|null;try{const q=parseClipboard(t).rows;v=q.length===1&&q[0].length===1?q[0][0]:NaN}catch{v=NaN}
-  if(v!==null&&Number.isNaN(v)){this.host.report(`「${t.slice(0,20)}」不是數字`);return false}
+  const t=text.trim();if(!t)return this.clear({top:r,bottom:r,left:c,right:c});if(t.startsWith('='))return this.setFormula(r,c,t);
+  const q=readClipboard(t).rows,v=q.length===1&&q[0].length===1&&q[0][0]!==null?q[0][0]:t;
   return this.change('改數值',(e,base)=>setCells(base,e,[[this.row(r),this.at(c),v]]));
  }
  private *cells(q:Range):Generator<[number,number]>{const n=this.count();for(let r=q.top;r<=q.bottom;r++){const y=this.row(r);if(y<n) for(let c=q.left;c<=Math.min(q.right,this.list.length-1);c++)yield [y,this.at(c)]}}
  private at(c:number){return this.list[c].at}
  private fill(q:Range,down:boolean){
-  const top=down&&q.top===q.bottom?q.top-1:q.top,left=!down&&q.left===q.right?q.left-1:q.left;if(top<0||left<0)return;const out:(readonly [number,number,number|null])[]=[];
-  for(let r=down?top+1:q.top;r<=q.bottom;r++)for(let c=down?q.left:left+1;c<=q.right;c++)out.push([this.row(r),this.at(c),this.value(this.row(down?top:r),this.at(down?c:left))??null]);
-  this.change(down?'向下填滿':'向右填滿',(e,base)=>setCells(base,e,out));
+  const top=down&&q.top===q.bottom?q.top-1:q.top,left=!down&&q.left===q.right?q.left-1:q.left;if(top<0||left<0)return;const out:(readonly [number,number,number|string|null])[]=[],formulas:(readonly [number,number,string])[]=[];
+  this.change(down?'向下填滿':'向右填滿',(e,base)=>{const names=this.names(base,e),order=columnOrder(base,e);
+   for(let r=down?top+1:q.top;r<=q.bottom;r++)for(let c=down?q.left:left+1;c<=q.right;c++){const from:[number,number]=[this.row(down?top:r),this.at(down?c:left)],to:[number,number]=[this.row(r),this.at(c)],own=this.cellFormula(...from);
+    if(own===undefined)out.push([...to,this.value(...from)??null]);else formulas.push([...to,formulaKept(shiftFormula(own,names,to[0]-from[0],down?0:c-left),names,order)])}
+   const next=out.length?setCells(base,e,out):e;return formulas.length?setCellFormulas(base,next,formulas):next});
  }
  private clear(q:Range):boolean{const list=[...this.cells(q)];return !list.length||this.change('清除數值',(e,base)=>setCells(base,e,list.map(([r,c])=>[r,c,null] as const)))}
- private mask(q:Range,on:boolean){const list=[...this.cells(q)].filter(([,c])=>c!==this.x||q.left===q.right);this.change(on?'遮蔽':'取消遮蔽',e=>setMasked(e,list,on))}
+ private mask(q:Range,on:boolean){const list=[...this.cells(q)].filter(([,c])=>!this.wordy(c)&&(c!==this.x||q.left===q.right));if(!list.length)return;this.change(on?'遮蔽':'取消遮蔽',e=>setMasked(e,list,on))}
  private paste(r:number,c:number,text:string){
-  if(!text.trim())return;let p:ReturnType<typeof parseClipboard>;try{p=parseClipboard(text)}catch(e){this.host.report((e as Error).message);return}
+  if(!text.trim())return;let p:ReturnType<typeof readClipboard>;try{p=readClipboard(text)}catch(e){this.host.report((e as Error).message);return}
   if(p.rows.length*p.rows[0].length>EDIT_LIMITS.cells){void freshTable(this.host,text).then(id=>id&&this.owner.open(id));return}
   const rowsAt=p.rows.map((_,i)=>this.row(r+i));
   this.change(`貼上 ${p.rows.length} 列`,(e,base)=>{
-   const names=this.names(base,e),used=new Set(names);let k=names.length;
+   const names=this.names(base,e),used=new Set([...names,...this.wordNames(base,e).values()]);let k=names.length;
    const extra=Array.from({length:Math.max(0,c+p.rows[0].length-columnOrder(base,e).length)},()=>{let name='';do name='欄 '+(++k);while(used.has(name));used.add(name);return {name}});
    let next=extra.length?addColumns(base,e,extra):e;const order=columnOrder(base,next);
    if(p.header&&r===0){const own=p.header.map((h,i)=>[order[c+i],h] as const).filter(([,h])=>h&&!used.has(h));next={...next,names:[...next.names.filter(([i])=>!own.some(([j])=>j===i)),...own]}}
    return setCells(base,next,p.rows.flatMap((row,i)=>row.map((v,j)=>[rowsAt[i],order[c+j],v] as const)));
   });
  }
- private names(base:DatasetView,e:SheetEdit){const out=[...base.columns,...e.columns.map(q=>q.name)];for(const [i,n] of e.names)out[i]=n;return out}
+ private names(base:DatasetView,e:SheetEdit){const out=[...base.columns,...e.columns.map(q=>q.name)];for(const [i,n] of e.names)if(i>=0)out[i]=n;return out}
+ private wordNames(base:DatasetView,e:SheetEdit){return new Map((base.texts??[]).map(x=>[x.id,e.names.find(([i])=>i===x.id)?.[1]??x.name] as const))}
+ private wordy(c:number){return !!this.table0Cache?.now.texts?.some(x=>x.id===c)}
  /** A new empty column, at the right end or before column `at`; its name is ready to be typed. */
  private add(at?:number){
-  let where=0;const run=(v:TableView)=>{const ok=v.change(at===undefined?'新增一欄':'插入一欄',(e,base)=>{const used=new Set(v.names(base,e));let k=used.size+1;while(used.has('欄 '+k))k++;where=at??columnOrder(base,e).length;return addColumns(base,e,[{name:'欄 '+k}],at)});if(ok){v.update();v.grid.select(0,where);v.grid.rename(where)}};
+  let where=0;const run=(v:TableView)=>{const ok=v.change(at===undefined?'新增一欄':'插入一欄',(e,base)=>{const used=new Set([...v.names(base,e),...v.wordNames(base,e).values()]);let k=used.size+1;while(used.has('欄 '+k))k++;where=at??columnOrder(base,e).length;return addColumns(base,e,[{name:'欄 '+k}],at)});if(ok){v.update();v.grid.select(0,where);v.grid.rename(where)}};
   if(this.table0())run(this);else void this.copy(run);
  }
  private drop(a:number,b:number){
   const list=this.list.slice(a,b+1).map(c=>c.at);if(!list.length)return;const run=(v:TableView)=>{if(list.includes(v.x)&&v.list.length>list.length)v.x=v.list.find(c=>!list.includes(c.at))!.at;const used=(c:number)=>v.host.plots().some(p=>p.traces.some(t=>t.sourceId===v.id&&t.mode.startsWith(`table:${v.sheet}:`)&&(Number(t.param)===c||Number(t.mode.split(':')[2])===c||t.error?.from==='column'&&t.error.column===c||t.map?.z===c)));
    v.change(list.length>1?`刪除 ${list.length} 欄`:'刪除一欄',(e,base)=>dropColumns(base,e,new Set(list),used))};if(this.table0())run(this);else void this.copy(run);
  }
- private rename(c:number,v:string):boolean{const k=this.at(c);return this.change('改欄名',(q,base)=>{const n=k-base.columns.length;if(this.names(base,q).some((m,i)=>m===v&&i!==k))throw Error('已經有「'+v+'」這一欄');return n<0?{...q,names:[...q.names.filter(([i])=>i!==k),...(base.columns[k]===v?[]:[[k,v] as const])]}:{...q,names:q.names.filter(([i])=>i!==k),columns:q.columns.map((m,i)=>i===n?{...m,name:v}:m)}})}
- /** `=…` typed into a column the user added makes the whole column follow that formula. */
- private setFormula(c:number,text:string):boolean{
+ private rename(c:number,v:string):boolean{const k=this.at(c);return this.change('改欄名',(q,base)=>{const n=k-base.columns.length;if(this.names(base,q).some((m,i)=>m===v&&i!==k)||[...this.wordNames(base,q)].some(([i,m])=>m===v&&i!==k))throw Error('已經有「'+v+'」這一欄');return n<0?{...q,names:[...q.names.filter(([i])=>i!==k),...(columnName(base,k)===v?[]:[[k,v] as const])]}:{...q,names:q.names.filter(([i])=>i!==k),columns:q.columns.map((m,i)=>i===n?{...m,name:v}:m)}})}
+ /** `=B2/B$1` belongs to its cell. `=B*2`, without any row number, makes the whole column follow it when the user added that column. */
+ private setFormula(r:number,c:number,text:string):boolean{
   const k=this.at(c),f=text.trim().replace(/^=\s*/,'');if(!f)return false;
-  return this.change('公式欄',(e,base)=>{const n=k-base.columns.length;if(n<0)throw Error('檔案原有的欄不能改成公式；請先新增一欄');const formula=formulaKept(f,this.names(base,e),columnOrder(base,e));return {...e,columns:e.columns.map((m,i)=>i===n?{...m,formula}:m),cells:e.cells.filter(v=>v[1]!==k)}});
+  const t=this.table0();let one=true;if(t)try{one=forOneCell(parseCellFormula(f),t.now.columns)}catch(x){this.host.report((x as Error).message);return false}
+  if(one)return this.change('單格公式',(e,base)=>setCellFormulas(base,e,[[this.row(r),k,formulaKept(f,this.names(base,e),columnOrder(base,e))]]));
+  return this.change('公式欄',(e,base)=>{const n=k-base.columns.length;if(n<0)throw Error('檔案原有的欄不能整欄改成公式；請先新增一欄，或加上列號只算這一格');const formula=formulaKept(f,this.names(base,e),columnOrder(base,e));return {...e,columns:e.columns.map((m,i)=>i===n?{...m,formula}:m),...without(e,k)}});
  }
+ private cellFormula(r:number,k:number):string|undefined{const t=this.table0Cache,f=t?.edit?.formulas?.find(v=>v[0]===r&&v[1]===k)?.[2];return f&&t?formulaShown(f,t.now.columns,columnOrder(t.base,t.edit)):undefined}
  private shownFormula(k:number):string|undefined{const t=this.table0(),f=t?.edit?.columns[k-t.base.columns.length]?.formula;return f&&t?formulaShown(f,t.now.columns,columnOrder(t.base,t.edit)):undefined}
  async convert():Promise<TableView|undefined>{
-  const s=this.source,d=s&&this.host.parsed(s.id);if(!s||!d?.net)return undefined;const {list,rows}=networkColumns(d,this.format),cell=(v:number|null|undefined)=>v===null||v===undefined||!Number.isFinite(v)?'':String(v);
+  const s=this.source,d=s&&this.host.parsed(s.id);if(!s||!d?.net)return undefined;const {list,rows}=networkColumns(d,this.format),cell=(v:number|string|null|undefined)=>typeof v!=='number'||!Number.isFinite(v)?'':String(v);
   const bad=(r:number)=>d.net!.quality?.at(r)===DOUBTFUL,lost=Array.from({length:rows},(_,r)=>r).filter(bad).length;
   // A table cannot say that a value is doubtful, so such a row keeps only its frequency.
   const lines=[list.map(c=>csvCell(c.name)).join()];for(let r=0;r<rows;r++)lines.push(list.map((c,k)=>k&&bad(r)?'':cell(c.value(r))).join());const id=await this.host.addFile(shortName(s)+' 表格.csv',lines.join('\n')+'\n');if(!id)return undefined;const v=this.owner.open(id);if(lost)this.host.report(`${lost} 個不可信的頻率留空`);return v;
  }
  plot(kind:'line'|'bars'|'histogram'|'error'|'map'='line'){
   const host=this.host,s=this.source,d=s&&host.parsed(s.id);if(!s||!d)return;
-  const picked=this.chosen.map(c=>this.list[c]).filter(c=>c&&(d.net?!!c.plot:c.at!==this.x));
+  const picked=this.chosen.map(c=>this.list[c]).filter(c=>c&&(d.net?!!c.plot:c.at!==this.x&&!this.wordy(c.at)));
   if(!picked.length&&kind==='line'&&(d.net||!this.x&&!this.sheet)){if(plotFile(host,s))this.owner.plotted();return}
   const p=newPlot(host,'xy',shortName(s)),t=this.table0()?.now;
   if(d.net){for(const k of new Set(picked.map(c=>c.plot!))){const [i,j]=k.split(',').map(Number);p.traces.push(networkTrace(host,p,s,i,j))}}
@@ -146,19 +153,19 @@ export class TableView implements Pane{
   const t=this.table0();if(!t){void this.copy(v=>v.formula(c));return}const k=this.at(c),own=t.edit?.columns[k-t.base.columns.length],from=this.headAt(c),field=(label:string,value:string,hint:string)=>{const i=el('input','b-input');i.value=value;i.placeholder=hint;i.setAttribute('aria-label',label);i.spellcheck=false;return i};
   const name=field('欄名',own?t.now.columns[k]:'','欄名'),f=field('公式',this.shownFormula(k)??'','例如 20*log10(B)，空白就是空欄');
   const go=()=>{const text=f.value.trim().replace(/^=\s*/,''),label=name.value.trim()||`欄 ${t.now.columns.length+(own?0:1)}`,ok=this.change(own?'改公式':'新增一欄',(e,base)=>{const formula=text?formulaKept(text,this.names(base,e),columnOrder(base,e)):'',column={name:label,...(formula?{formula}:{})};
-    return own?{...e,columns:e.columns.map((q,i)=>i===k-base.columns.length?column:q),names:e.names.filter(([i])=>i!==k),cells:text?e.cells.filter(q=>q[1]!==k):e.cells}:addColumns(base,e,[column])});if(ok)closePopover(true)};
+    return own?{...e,columns:e.columns.map((q,i)=>i===k-base.columns.length?column:q),names:e.names.filter(([i])=>i!==k),...(text?without(e,k):{})}:addColumns(base,e,[column])});if(ok)closePopover(true)};
   for(const i of [name,f])i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();go()}});
   this.popover(from,own?'這一欄的公式':'新增一欄',name,f,el('p','b-note','欄用上方字母 A、B、C。可用 sqrt、log10、ln、exp、sin、abs、min、max'),act('確定',go,'b-primary'));f.focus();
  }
  private headAt(c:number){return this.grid.root.querySelector<HTMLElement>(`th[data-h="${c}"] button`)??this.grid.root}
  filter(c=this.grid.active.c){
   const k=this.at(c),old0=this.view.filters.find(f=>f.column===k);if(!this.table0()){this.host.report('S 參數檔先按「轉成表格」就能篩選與排序');return}
-  this.ask(this.headAt(c),`只看「${this.list[c].name}」符合的列`,old0?.text??'','> 3、< -10 或 1..5',v=>{const old=this.view;this.view={...old,filters:[...old.filters.filter(f=>f.column!==k),...(v?[{column:k,text:v}]:[])]};try{this.table(true,true);return true}catch(x){this.view=old;this.table(true,true);this.host.report((x as Error).message);return false}});
+  this.ask(this.headAt(c),`只看「${this.list[c].name}」符合的列`,old0?.text??'',this.wordy(k)?'包含的文字':'> 3、< -10 或 1..5',v=>{const old=this.view;this.view={...old,filters:[...old.filters.filter(f=>f.column!==k),...(v?[{column:k,text:v}]:[])]};try{this.table(true,true);return true}catch(x){this.view=old;this.table(true,true);this.host.report((x as Error).message);return false}});
  }
  sort(down:boolean,c=this.grid.active.c){if(!this.table0()){this.host.report('S 參數檔先按「轉成表格」就能篩選與排序');return}const k=this.at(c),now=this.view.sort;this.view={...this.view,sort:now?.column===k&&now.down===down?undefined:{column:k,down}} as RowView;this.table(true,true)}
  private columnMenu(e:MouseEvent,c:number){
   const t=this.table0(),from=this.headAt(c),box=from.getBoundingClientRect(),k=this.at(c),sorted=this.view.sort?.column===k?this.view.sort:undefined,filter=this.view.filters.find(f=>f.column===k),many=this.chosen.includes(c)&&this.chosen.length>1?this.chosen:[c],a=Math.min(...many),b=Math.max(...many);void e;
-  const items:MenuItem[]=[{label:'選整欄',shortcut:'Ctrl 空白',run:()=>this.grid.selectColumn(c)},{label:'改欄名',run:()=>this.grid.rename(c)},...(t?[{label:'當作 X 軸',checked:this.x===k,run:()=>{this.x=k;this.table(true)}}]:[]),{label:k>=(t?.base.columns.length??1e9)?'公式':'用公式新增一欄',shortcut:'=',run:()=>this.formula(c)},'-',
+  const items:MenuItem[]=[{label:'選整欄',shortcut:'Ctrl 空白',run:()=>this.grid.selectColumn(c)},{label:'改欄名',run:()=>this.grid.rename(c)},...(t&&!this.wordy(k)?[{label:'當作 X 軸',checked:this.x===k,run:()=>{this.x=k;this.table(true)}}]:[]),{label:k>=(t?.base.columns.length??1e9)?'公式':'用公式新增一欄',run:()=>this.formula(c)},'-',
    {label:'在左邊插入一欄',shortcut:'Ctrl Shift +',run:()=>this.add(c)},{label:'在右邊插入一欄',run:()=>this.add(c+1)},{label:'往左移',disabled:!c,run:()=>{this.change('移動欄位',(q,base)=>moveColumn(base,q,c,c-1))}},{label:'往右移',disabled:c===this.list.length-1,run:()=>{this.change('移動欄位',(q,base)=>moveColumn(base,q,c,c+1))}},{label:many.length>1?`刪除這 ${many.length} 欄`:'刪除這一欄',shortcut:'Ctrl −',disabled:this.list.length<2,run:()=>this.drop(a,b)}];
   if(t?.edit?.order&&t.edit.order.length<t.base.columns.length+t.edit.columns.length)items.push({label:'找回刪掉的欄',run:()=>{this.change('找回刪掉的欄',showAllColumns)}});
   if(t)items.push('-',{label:'由小到大',checked:!!sorted&&!sorted.down,run:()=>this.sort(false,c)},{label:'由大到小',checked:!!sorted?.down,run:()=>this.sort(true,c)},{label:filter?`篩選：${filter.text}`:'篩選',shortcut:'Ctrl Shift L',run:()=>this.filter(c)});
@@ -166,15 +173,15 @@ export class TableView implements Pane{
  }
  private cellMenu(e:MouseEvent){
   const q=this.grid.range,t=this.table0(),any=t?.edit?.masked.some(([r,c])=>{const k=this.rows?this.rows.indexOf(r):r;return k>=q.top&&k<=q.bottom&&this.list.slice(q.left,q.right+1).some(v=>v.at===c)});
-  const {r:row,c:col}=this.grid.active,param=t?String(this.at(col)):this.list[col]?.plot,id=this.id,seen=row<(this.rows?.length??this.count())&&param!==undefined&&(!t||this.at(col)!==this.x);
+  const {r:row,c:col}=this.grid.active,param=t?String(this.at(col)):this.list[col]?.plot,id=this.id,seen=row<(this.rows?.length??this.count())&&param!==undefined&&(!t||this.at(col)!==this.x&&!this.wordy(this.at(col)));
   openContextMenu([...(seen?[{label:'在圖上看這一點',run:()=>this.owner.mark(id,{row:this.row(row),param:param!,sheet:this.sheet,x:this.x})},'-' as const]:[]),{label:'複製',shortcut:'Ctrl C',run:()=>void navigator.clipboard?.writeText(this.grid.text(q)).catch(()=>this.host.report('請用 Ctrl+C 複製'))},
    ...(t?[{label:'貼上',shortcut:'Ctrl V',run:()=>void navigator.clipboard?.readText().then(v=>this.paste(q.top,q.left,v)).catch(()=>this.host.report('請用 Ctrl+V 貼上'))},'-' as const,{label:'遮蔽壞點',run:()=>this.mask(q,true)},...(any?[{label:'取消遮蔽',run:()=>this.mask(q,false)}]:[]),{label:'清除',shortcut:'Del',run:()=>{this.clear(q)}},{label:'向下填滿',shortcut:'Ctrl D',run:()=>this.fill(q,true)},
-    ...(t.edit?[{label:'回到原始數值',run:()=>{const own=new Set([...this.cells(q)].map(String));this.change('回到原始數值',v=>({...v,cells:v.cells.filter(([r,c])=>!own.has(r+','+c)),masked:v.masked.filter(([r,c])=>!own.has(r+','+c))}))}}]:[])]:[])],e.clientX,e.clientY,'儲存格');
+    ...(t.edit?[{label:'回到原始數值',run:()=>{const own=new Set([...this.cells(q)].map(String));this.change('回到原始數值',v=>({...v,cells:v.cells.filter(([r,c])=>!own.has(r+','+c)),masked:v.masked.filter(([r,c])=>!own.has(r+','+c)),...(v.formulas?{formulas:v.formulas.filter(([r,c])=>!own.has(r+','+c))}:{})}))}}]:[])]:[])],e.clientX,e.clientY,'儲存格');
  }
  /** Formula line: what is selected. What it adds up to stands in the status row. */
  private line(){
   const t=this.table0(),q=this.grid.range,{r,c}=this.grid.active,k=this.list[c]?.at??0,n=this.rows?.length??this.count(),many=q.top!==q.bottom||q.left!==q.right,formula=this.shownFormula(k),y=this.row(r),masked=t?.edit?.masked.some(v=>v[0]===y&&v[1]===k);
-  const v=r<n?this.value(y,k):null,text=formula?'='+formula:v===null||v===undefined?'':String(v),fx=entry('內容',text,s=>{const f=formula&&s.trim()&&!s.trim().startsWith('=')?'='+s:s;if(formula&&!s.trim()?!this.change('改公式',(e,base)=>({...e,columns:e.columns.map((m,i)=>i===k-base.columns.length?{name:m.name}:m)})):!this.write(r,c,f))this.line()});
+  const one=r<n?this.cellFormula(y,k):undefined,v=r<n?this.value(y,k):null,text=formula?'='+formula:one?'='+one:v===null||v===undefined?'':String(v),fx=entry('內容',text,s=>{const f=formula&&s.trim()&&!s.trim().startsWith('=')?'='+s:s;if(formula&&!s.trim()?!this.change('改公式',(e,base)=>({...e,columns:e.columns.map((m,i)=>i===k-base.columns.length?{name:m.name}:m)})):!this.write(r,c,f))this.line()});
   const out=this.sums;out.replaceChildren();
   if(many){const all=function*(this:TableView){for(let i=q.top;i<=Math.min(q.bottom,n-1);i++)for(let j=q.left;j<=Math.min(q.right,this.list.length-1);j++){const row=this.row(i),at=this.at(j);if(!this.hidden(row,at))yield this.value(row,at)}}.call(this),s=(q.bottom-q.top+1)*(q.right-q.left+1)<=1_000_000?summary(all):null;if(s)for(const [name,w] of [['個數',String(s.count)],['合計',show(s.mean*s.count)],['平均',show(s.mean)],['標準差',show(s.sd)],['最小',show(s.min)],['最大',show(s.max)]])out.append(el('span','',name),el('b','',w))}
   else if(masked)out.append(el('span','','已遮蔽，不進圖表與計算'));
@@ -184,7 +191,7 @@ export class TableView implements Pane{
  private count(){const t=this.table0(),s=this.source,d=s&&this.host.parsed(s.id);return t?t.now.rows.length:d?.net?.freqHz.length??0}
  private maskedSet=new Set<string>();private editedSet=new Set<string>();private hidden(r:number,c:number){return this.maskedSet.has(r+','+c)}
  /** A masked point keeps showing the number it hides. */
- private value(r:number,c:number):number|null|undefined{const t=this.table0Cache;if(!t)return this.list.find(q=>q.at===c)?.value(r);if(!this.maskedSet.has(r+','+c))return t.now.rows[r]?.[c];const e=t.edit?.cells.find(v=>v[0]===r&&v[1]===c);return e?e[2]:t.base.rows[r]?.[c]}
+ private value(r:number,c:number):number|string|null|undefined{const t=this.table0Cache;if(!t)return this.list.find(q=>q.at===c)?.value(r);if(!this.maskedSet.has(r+','+c))return cellOf(t.now,r,c);const e=t.edit?.cells.find(v=>v[0]===r&&v[1]===c);return e?e[2]:cellOf(t.base,r,c)}
  private table0Cache:ReturnType<TableView['table0']>;
  update(){const s=this.source;if(!s||!this.root.isConnected)return;const key='.'+editId(s.edits);if(key!==this.shown){const same=!!this.shown;this.shown=key;this.table(same)}}
  /** Per row what is wrong with it, or nothing at all when every row is fine. */
@@ -194,16 +201,16 @@ export class TableView implements Pane{
  }
  private table(keep=false,reorder=false){
   const host=this.host,s=this.source,d=s&&host.parsed(s.id);if(!s||!d)return;this.shown='.'+editId(s.edits);
-  const t=this.table0Cache=this.table0();this.maskedSet=new Set(t?.edit?.masked.map(([r,c])=>r+','+c));this.editedSet=new Set(t?.edit?.cells.map(([r,c])=>r+','+c));
-  if(d.net)this.list=networkColumns(d,this.format).list;else this.list=listed(t!.now).map(i=>({at:i,name:t!.now.columns[i],value:r=>t!.now.rows[r]?.[i]}));
-  const has=new Set(this.list.map(c=>c.at));this.chosen=this.chosen.filter(c=>c<this.list.length);if(!has.has(this.x))this.x=this.list[0].at;this.view.filters=this.view.filters.filter(f=>has.has(f.column));if(this.view.sort&&!has.has(this.view.sort.column))delete this.view.sort;
+  const t=this.table0Cache=this.table0();this.maskedSet=new Set(t?.edit?.masked.map(([r,c])=>r+','+c));this.editedSet=new Set([...(t?.edit?.cells??[]),...(t?.edit?.formulas??[])].map(([r,c])=>r+','+c));
+  if(d.net)this.list=networkColumns(d,this.format).list;else this.list=listedAll(t!.now).map(i=>({at:i,name:columnName(t!.now,i),value:r=>cellOf(t!.now,r,i)}));
+  const has=new Set(this.list.map(c=>c.at));this.chosen=this.chosen.filter(c=>c<this.list.length);if(!has.has(this.x)||this.wordy(this.x))this.x=(t&&listed(t.now)[0])??this.list[0].at;this.view.filters=this.view.filters.filter(f=>has.has(f.column));if(this.view.sort&&!has.has(this.view.sort.column))delete this.view.sort;
   // Typing a number does not make its row jump away; the order is worked out again only when asked for.
   const total=this.count();this.states=this.states0(d,total);if(!this.states.length)this.issues=false;if(!t)this.rows=null;else if(!this.view.sort&&!this.view.filters.length)this.rows=null;else if(reorder||!keep||!this.rows)this.rows=visibleRows(t.now,this.view);else{const seen=this.rows.filter(r=>r<total),known=this.known;for(let r=known;r<total;r++)seen.push(r);this.rows=seen}
   this.known=total;if(this.issues)this.rows=(this.rows??this.states.map((_,r)=>r)).filter(r=>this.states[r]);
-  const e=t?.edit,parts=e?[e.cells.length?`改了 ${e.cells.length} 格`:'',e.masked.length?`遮蔽 ${e.masked.length} 點`:'',e.columns.length?`加了 ${e.columns.length} 欄`:''].filter(Boolean):[];
+  const e=t?.edit,parts=e?[e.cells.length?`改了 ${e.cells.length} 格`:'',e.formulas?.length?`${e.formulas.length} 格公式`:'',e.masked.length?`遮蔽 ${e.masked.length} 點`:'',e.columns.length?`加了 ${e.columns.length} 欄`:''].filter(Boolean):[];
   this.facts.firstElementChild!.textContent=describe(host,s)+(parts.length?'　'+parts.join('　'):'');const wide=new Map(e?.widths);
-  const model:GridModel={editable:true,rows:this.rows?.length??total,status:this.states.length?{text:r=>this.states[this.row(r)]||'正常',tone:r=>{const s=this.states[this.row(r)];return !s?'':s==='不可信'?'bad':'warn'},only:this.issues,toggle:()=>{this.issues=!this.issues;this.table(false,true)}}:undefined,columns:this.list.map((c,i)=>({name:c.name,letter:columnLetter(i),width:wide.get(c.at),mark:t&&c.at===this.x?'X':this.view.filters.some(f=>f.column===c.at)?'篩選':this.view.sort?.column===c.at?(this.view.sort.down?'↓':'↑'):undefined,locked:!!t?.edit?.columns[c.at-t.base.columns.length]?.formula})),
-   rowName:r=>String(this.row(r)+1),value:(r,c)=>this.value(this.row(r),this.at(c)),state:(r,c)=>{const k=this.row(r)+','+this.at(c);return this.maskedSet.has(k)?'masked':this.editedSet.has(k)?'edited':''}};
+  const model:GridModel={editable:true,rows:this.rows?.length??total,status:this.states.length?{text:r=>this.states[this.row(r)]||'正常',tone:r=>{const s=this.states[this.row(r)];return !s?'':s==='不可信'?'bad':'warn'},only:this.issues,toggle:()=>{this.issues=!this.issues;this.table(false,true)}}:undefined,columns:this.list.map((c,i)=>({name:c.name,letter:columnLetter(i),width:wide.get(c.at),mark:t&&c.at===this.x?'X':this.view.filters.some(f=>f.column===c.at)?'篩選':this.view.sort?.column===c.at?(this.view.sort.down?'↓':'↑'):undefined,locked:!!t?.edit?.columns[c.at-t.base.columns.length]?.formula,words:this.wordy(c.at)})),
+   rowName:r=>String(this.row(r)+1),value:(r,c)=>this.value(this.row(r),this.at(c)),source:(r,c)=>{const f=this.cellFormula(this.row(r),this.at(c));return f===undefined?undefined:'='+f},state:(r,c)=>{const k=this.row(r)+','+this.at(c);return this.maskedSet.has(k)?'masked':this.editedSet.has(k)?'edited':''}};
   this.hint.hidden=!t||!guessedColumns(t.now.columns);
   this.grid.update(model,new Set(this.chosen),keep);this.line();
  }
@@ -213,11 +220,13 @@ export class TableView implements Pane{
  tools():Group[]{
   const s=this.source,d=s&&this.host.parsed(s.id);if(!s||!d)return [];const net=!!d.net,sheets=d.sheets&&d.sheets.length>1?d.sheets:undefined,n=this.chosen.length;
   const fields=net?[{kind:'pick' as const,label:'數值格式',options:[['db','幅度 dB'],['angle','幅度與相位'],['complex','實部與虛部']] as const,value:this.format,wide:108,run:(v:string)=>{this.format=v as Format;this.chosen=[];this.table()}}]:sheets?[{kind:'pick' as const,label:'工作表',options:sheets.map((q,i)=>[String(i),q.name??'工作表 '+(i+1)] as const),value:String(this.sheet),wide:108,run:(v:string)=>{this.sheet=Number(v);this.x=0;this.chosen=[];this.view={filters:[]};this.table()}}]:[];
-  return [{name:'欄位',tools:[{icon:'addcol',text:'新增欄',run:()=>this.add()},{icon:'inscol',text:'插入欄',key:'Ctrl Shift +',run:()=>this.add(this.grid.active.c)},{icon:'delcol',text:'刪除欄',key:'Ctrl −',off:this.list.length<2&&'至少要留一欄',run:()=>{const q=this.grid.range;this.drop(q.left,q.right)}},{icon:'fx',text:'公式',key:'=',run:()=>this.formula()}]},
+  return [{name:'欄位',tools:[{icon:'addcol',text:'新增欄',run:()=>this.add()},{icon:'inscol',text:'插入欄',key:'Ctrl Shift +',run:()=>this.add(this.grid.active.c)},{icon:'delcol',text:'刪除欄',key:'Ctrl −',off:this.list.length<2&&'至少要留一欄',run:()=>{const q=this.grid.range;this.drop(q.left,q.right)}},{icon:'fx',text:'公式',run:()=>this.formula()}]},
    {name:'整理',tools:[{icon:'sort',text:'排序',off:net&&'S 參數檔先按「轉成表格」',run:from=>{const r=from.getBoundingClientRect();openContextMenu([{label:'由小到大',run:()=>this.sort(false)},{label:'由大到小',run:()=>this.sort(true)}],r.left,r.bottom+4,'排序')}},{icon:'filter',text:'篩選',key:'Ctrl Shift L',off:net&&'S 參數檔先按「轉成表格」',run:()=>this.filter()},...(net?[{icon:'list',text:'轉成表格',run:()=>void this.convert()}]:[{icon:'undo',text:'回到原始檔',off:!this.edited&&'還沒有改過',run:()=>{this.change('回到原始檔',v=>({sheet:v.sheet,cells:[],masked:[],rows:0,columns:[],names:[]}))}}])]},
    ...(fields.length?[{name:'顯示',rows:[fields,[]] as const}]:[]),
    {name:'畫圖',tools:[{icon:'chart',text:n?`畫 ${n} 欄`:'畫成圖表',key:'F11',main:true,run:()=>this.plot()},...(net?[]:[{icon:'more',text:'其他圖',run:(from:HTMLElement)=>{const r=from.getBoundingClientRect();openContextMenu([{label:'長條圖',run:()=>this.plot('bars')},{label:'分布圖',run:()=>this.plot('histogram')},{label:'誤差圖',run:()=>this.plot('error')},{label:'色圖',run:()=>this.plot('map')}],r.left,r.bottom+4,'其他圖')}}]),{icon:'analysis',text:'曲線運算',run:()=>this.owner.curve(s.id)}]}];
  }
 }
+/** An edit without anything written into a column, for when a formula takes it over. */
+const without=(e:SheetEdit,k:number)=>({cells:e.cells.filter(v=>v[1]!==k),...(e.formulas?{formulas:e.formulas.filter(v=>v[1]!==k)}:{}),...(e.texts?{texts:e.texts.filter(v=>v!==k)}:{})});
 const editIds=new WeakMap<object,number>();let editCount=0;
 const editId=(e:TableEdits|undefined)=>{if(!e)return '';let k=editIds.get(e);if(!k)editIds.set(e,k=++editCount);return '#'+k};

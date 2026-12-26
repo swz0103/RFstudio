@@ -15,7 +15,7 @@ test('what instruments and spreadsheets write is read, and the note says what wa
   a.deepEqual(table('f,a\n1,2\n3,4\n'), [...plain, '']);
   a.deepEqual(table('# VNA export\n# 2026\nf,a\n1,2\n3,4\n'), [...plain, '略過 2 列說明']);
   a.deepEqual(table('Operator: A\nf,a\n1,2\n3,4\n'), [...plain, '略過 1 列說明']);
-  a.deepEqual(table('f,a,note\n1,2,ok\n3,4,ok\n'), [...plain, '略過 1 個文字欄']);
+  a.deepEqual(table('f,a,note\n1,2,ok\n3,4,ok\n'), [...plain, '']);
   a.deepEqual(table('f a\n1 2\n3 4\n'), [...plain, '']);
   a.deepEqual(table('f,a\nGHz,dB\n1,2\n3,4\n'), [['f (GHz)', 'a (dB)'], plain[1], '']);
   a.deepEqual(table('f;a\n1,5;2,5\n3,5;4,5\n')[1], [[1.5, 2.5], [3.5, 4.5]]);

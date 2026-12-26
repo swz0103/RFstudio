@@ -6,7 +6,7 @@ import type {Point} from '../model/point';
 import type {Curve,MapGrid} from '../model/curve';
 export interface Extent{x?:readonly number[];y?:readonly number[]}
 type Project=(v:number)=>number;
-export interface Frame{readonly left:number;readonly right:number;readonly top:number;readonly bottom:number}
+export interface Frame{readonly left:number;readonly right:number;readonly top:number;readonly bottom:number;readonly reversed?:{readonly left:boolean;readonly right:boolean}}
 export const MAX_ERROR_BARS=3000;
 /** Rows of (x, y, z) to a grid. Every position may appear once; missing positions stay empty. */
 export function mapGrid(rows:readonly (readonly [number|null,number|null,number|null])[],label:string):MapGrid{
@@ -43,13 +43,13 @@ export function* extents(c:Curve):Generator<Extent>{
 }
 const finite=(X:Project,Y:Project,p:Point)=>Number.isFinite(X(p.x))&&Number.isFinite(Y(p.y));
 /** Where a value that the axis cannot show (zero on a logarithmic axis) is drawn: at the frame. */
-const floor=(v:number,b:Frame)=>Number.isFinite(v)?Math.max(b.top-1e4,Math.min(b.bottom+1e4,v)):b.bottom;
+const floor=(v:number,b:Frame,axis:'left'|'right'='left')=>Number.isFinite(v)?Math.max(b.top-1e4,Math.min(b.bottom+1e4,v)):b.reversed?.[axis]?b.top:b.bottom;
 function polygon(upper:readonly (readonly [number,number])[],lower:readonly (readonly [number,number])[],color:string,opacity:number){
  if(upper.length<2||lower.length<2)return '';return `<path d="M${[...upper,...[...lower].reverse()].map(([x,y])=>n(x)+' '+n(y)).join('L')}Z" fill="${color}" fill-opacity="${opacity}" stroke="none"/>`;
 }
 /** At most `limit` columns, each keeping its highest and lowest value, so a spike never disappears. */
-function envelope(top:[number,number][],low:[number,number][],limit=1200){
- if(top.length<=limit)return {top,low};const step=Math.ceil(top.length/limit),a:[number,number][]=[],b:[number,number][]=[];
+function envelope(top:[number,number][],low:[number,number][],limit=1200):{top:[number,number][];low:[number,number][]}{
+ if(top.length<=limit)return {top,low};if(top.some((q,i)=>q[1]>low[i][1])){const r=envelope(low,top.map((q,i)=>[q[0],Math.max(q[1],low[i][1])]),limit);return {top:r.low,low:r.top}}const step=Math.ceil(top.length/limit),a:[number,number][]=[],b:[number,number][]=[];
  for(let i=0;i<top.length;i+=step){const t=top.slice(i,i+step),l=low.slice(i,i+step);a.push([t[0][0],t.reduce((m,q)=>Math.min(m,q[1]),Infinity)]);b.push([l[0][0],l.reduce((m,q)=>Math.max(m,q[1]),-Infinity)])}
  a.push(top[top.length-1]);b.push(low[low.length-1]);return {top:a,low:b};
 }
@@ -62,7 +62,7 @@ export function renderUnder(c:Curve,all:readonly Curve[],color:string,X:Project,
   const other=c.fill.to===FILL_ZERO?null:all.find(q=>q.id===c.fill!.to&&!q.hidden);
   for(const r of runs(c.points,p=>finite(X,y,p))){
    const a=r.map(i=>c.points[i]);
-   if(c.fill.to===FILL_ZERO){const base=floor(y(0),b);const e=envelope(a.map(p=>[X(p.x),y(p.y)]),a.map(p=>[X(p.x),y(p.y)]));out+=polygon(e.top,[[e.top[0][0],base],[e.top[e.top.length-1][0],base]],color,.16);continue}
+   if(c.fill.to===FILL_ZERO){const base=floor(y(0),b,c.axis);const e=envelope(a.map(p=>[X(p.x),y(p.y)]),a.map(p=>[X(p.x),y(p.y)]));out+=polygon(e.top,[[e.top[0][0],base],[e.top[e.top.length-1][0],base]],color,.16);continue}
    if(!other||other.map)continue;
    const up=[...a].sort((p,q)=>p.x-q.x),yo=(v:number)=>Y(v,other.axis),down=other.points.filter(p=>finite(X,yo,p)).sort((p,q)=>p.x-q.x);if(up.length<2||down.length<2)continue;
    const lo=Math.max(up[0].x,down[0].x),hi=Math.min(up[up.length-1].x,down[down.length-1].x);if(!(hi>lo))continue;
@@ -71,22 +71,22 @@ export function renderUnder(c:Curve,all:readonly Curve[],color:string,X:Project,
   }
  }
  if(c.err&&c.errorShow==='band')for(const r of runs(c.points,(p,i)=>finite(X,y,p)&&Number.isFinite(c.err![i]))){
-  const e=envelope(r.map(i=>[X(c.points[i].x),floor(y(c.points[i].y+c.err![i]),b)]),r.map(i=>[X(c.points[i].x),floor(y(c.points[i].y-(c.errLow??c.err!)[i]),b)]));out+=polygon(e.top,e.low,color,.2)}
+  const e=envelope(r.map(i=>[X(c.points[i].x),floor(y(c.points[i].y+c.err![i]),b,c.axis)]),r.map(i=>[X(c.points[i].x),floor(y(c.points[i].y-(c.errLow??c.err!)[i]),b,c.axis)]));out+=polygon(e.top,e.low,color,.2)}
  return out;
 }
 export function renderErrorBars(c:Curve,color:string,X:Project,Y:Project,b:Frame):string{
  if(!c.err||c.errorShow!=='bars')return '';let d='',count=0;const cap=3;
  c.points.forEach((p,i)=>{const e=c.err![i];if(!Number.isFinite(e)||!finite(X,Y,p))return;if(++count>MAX_ERROR_BARS)throw Error('點太多，誤差棒會擠在一起；請改用誤差帶');
-  const x=X(p.x),u=floor(Y(p.y+e),b),v=floor(Y(p.y-(c.errLow?.[i]??e)),b);d+=`M${n(x)} ${n(u)}V${n(v)}M${n(x-cap)} ${n(u)}h${2*cap}M${n(x-cap)} ${n(v)}h${2*cap}`});
+  const x=X(p.x),u=floor(Y(p.y+e),b,c.axis),v=floor(Y(p.y-(c.errLow?.[i]??e)),b,c.axis);d+=`M${n(x)} ${n(u)}V${n(v)}M${n(x-cap)} ${n(u)}h${2*cap}M${n(x-cap)} ${n(v)}h${2*cap}`});
  return `<path data-error-bars="${count}" d="${d}" stroke="${color}" stroke-width="1" fill="none"/>`;
 }
 /** Bars of several curves stand side by side; the bins of a histogram touch. */
 export function renderBars(c:Curve,all:readonly Curve[],color:string,X:Project,Y:Project,b:Frame):string{
- const mates=all.filter(q=>isBars(q)&&q.binWidth===undefined),slot=c.binWidth===undefined?mates.indexOf(c):0,base=floor(Y(0),b),dots=c.points.filter(p=>finite(X,Y,p));
+ const mates=all.filter(q=>isBars(q)&&q.binWidth===undefined),slot=c.binWidth===undefined?mates.indexOf(c):0,base=floor(Y(0),b,c.axis),dots=c.points.filter(p=>finite(X,Y,p));
  if(dots.length>20000)throw Error('長條太多；請改用折線');
  const px=dots.map(p=>X(p.x)).sort((p,q)=>p-q);let gap=Infinity;px.forEach((x,i)=>{if(i&&x-px[i-1]>1e-6)gap=Math.min(gap,x-px[i-1])});if(!Number.isFinite(gap))gap=40;
  const group=gap*.76,each=group/Math.max(1,mates.length);let out='';
- for(const p of dots){let l:number,r:number;if(c.binWidth!==undefined){l=X(p.x-c.binWidth/2);r=X(p.x+c.binWidth/2);if(!Number.isFinite(l)||!Number.isFinite(r))continue}else{l=X(p.x)-group/2+slot*each;r=l+each}
+ for(const p of dots){let l:number,r:number;if(c.binWidth!==undefined){l=X(p.x-c.binWidth/2);r=X(p.x+c.binWidth/2);if(!Number.isFinite(l)||!Number.isFinite(r))continue;if(l>r)[l,r]=[r,l]}else{l=X(p.x)-group/2+slot*each;r=l+each}
   const y=Y(p.y),pad=r-l>5?.5:0;out+=`<rect x="${n(l+pad)}" y="${n(Math.min(y,base))}" width="${n(Math.max(.3,r-l-2*pad))}" height="${n(Math.abs(base-y))}"/>`}
  return `<g data-bars="${dots.length}" fill="${color}" fill-opacity="${c.binWidth!==undefined&&all.filter(q=>q.binWidth!==undefined).length>1?.55:.85}">${out}</g>`;
 }

@@ -1,6 +1,7 @@
 import {type Drawing,type Shape,type ShapeStyle,type WireStyle,assertLockedUnchanged,closeGroup,emptyDrawing,inGroup,openGroup,topGroup,expandGroups,selectionBounds,shapeBounds} from '../../../packages/rf-visio/drawing';
 import {parseVsdx} from '../../../packages/rf-visio/vsdx';
-import {bookOf,copyNetworkToPage,MAX_PAGES,parseDrawingBook,validatePageName,type DrawingBook,type DrawingPage} from '../../../packages/rf-visio/book';
+import {backdropOf,bookOf,copyNetworkToPage,isBackground,MAX_PAGES,parseDrawingBook,validatePageName,type DrawingBook,type DrawingPage} from '../../../packages/rf-visio/book';
+import {titleBlock,type TitleField,writeTitle} from '../../../packages/rf-visio/title-block';
 import {parseDrawing} from '../../../packages/rf-visio/editor';
 import {refreshSmart} from '../../../packages/rf-visio/smart-route';
 import type {TextHit} from '../../../packages/rf-visio/text';
@@ -22,6 +23,8 @@ export class DiagramStore{
  get page(){return this.state.pages.find(p=>p.id===this.state.active)??this.state.pages[0]}
  /** What the editor works on. Inside a group its parts stand on their own; `commit` puts them back. */
  get drawing():Drawing{const of=this.page.drawing,path=this.inside;if(!path)return of;if(this.view?.of!==of||this.view.path!==path)this.view={of,path,drawing:openGroup(of,path)};return this.view.drawing}
+ /** What is drawn behind the page and can not be touched from it. */
+ get behind(){return backdropOf(this.state.pages,this.page)}
  member(id:string){return !this.inside||this.page.drawing.shapes.some(s=>s.id===id&&inGroup(s,this.inside))}
  /** Go into the outermost group of this object. */
  enter(id:string):boolean{const g=topGroup(this.drawing.shapes.find(s=>s.id===id)??{});if(!g)return false;this.inside=this.inside?this.inside+'/'+g:g;this.pick([id]);return true}
@@ -61,7 +64,7 @@ export class DiagramStore{
  open(id:string){if(id===this.state.active||!this.state.pages.some(p=>p.id===id))return;if(this.publish({...this.state,active:id})){this.clear();this.changed()}}
  addPage(drawing:Drawing=emptyDrawing(),name=''){
   if(this.pages.length>=MAX_PAGES){this.host.report(`最多 ${MAX_PAGES} 頁`);return}const used=new Set(this.pages.map(p=>p.name));let n=this.pages.length+1;while(used.has('頁面 '+n))n++;
-  const id=this.id();this.clear();this.push({pages:[...this.pages,{id,name:name||'頁面 '+n,drawing}],active:id});
+  const id=this.id(),now=this.page,background=isBackground(this.pages,now.id)?now.id:now.background,fresh=background!==undefined&&!drawing.shapes.length&&now.drawing.page?{...drawing,page:now.drawing.page}:drawing;this.clear();this.push({pages:[...this.pages,{id,name:name||'頁面 '+n,drawing:fresh,...(background===undefined?{}:{background})}],active:id});
  }
  /** The chosen parts with the wires between them, on another page or a new one. They keep their place, or go below what is there. */
  copyTo(id:string){
@@ -73,12 +76,21 @@ export class DiagramStore{
    if(this.push({pages:to?this.pages.map(p=>p===to?page:p):[...this.pages,page],active:page.id}))this.host.report(`已複製到「${page.name}」`+(r.omittedExternalWires?`，${r.omittedExternalWires} 條接到外面的線沒有複製`:''));
   }catch(e){this.host.report(problem(e));this.changed()}
  }
+ /** Draw another page behind this one; that page then has none of its own. */
+ setBackground(id:string|undefined){const now=this.page;this.push({...this.state,pages:this.pages.map(p=>{const {background:_b,...rest}=p;return p.id===now.id?id?{...rest,background:id}:rest:p.id===id?rest:p})})}
+ /** A new page with border and title block, behind every page that has no background yet. */
+ addTitleBlock(){
+  if(this.pages.length>=MAX_PAGES){this.host.report(`最多 ${MAX_PAGES} 頁`);return}const id=this.id(),used=new Set(this.pages.map(p=>p.name)),day=new Date(),two=(n:number)=>String(n).padStart(2,'0');let name='背景',n=2;while(used.has(name))name='背景 '+n++;
+  const drawing=titleBlock(this.page.drawing.page,{date:`${day.getFullYear()}-${two(day.getMonth()+1)}-${two(day.getDate())}`});
+  if(this.push({...this.state,pages:[...this.pages.map(p=>p.background!==undefined||isBackground(this.pages,p.id)?p:{...p,background:id}),{id,name,drawing}]}))this.host.report('已加標題欄；每一頁共用');
+ }
+ writeTitle(field:TitleField,value:string){const id=this.page.background??this.page.id;try{this.push({...this.state,pages:this.pages.map(p=>p.id===id?{...p,drawing:writeTitle(p.drawing,field,value)}:p)})}catch(e){this.host.report(problem(e));this.changed()}}
  renamePage(id:string,name:string){try{const n=validatePageName(name.trim());this.push({...this.state,pages:this.pages.map(p=>p.id===id?{...p,name:n}:p)})}catch{this.host.report('頁面名稱要在 100 字以內');this.changed()}}
- removePage(id:string){const i=this.pages.findIndex(p=>p.id===id);if(i<0||this.pages.length<2)return;const pages=this.pages.filter(p=>p.id!==id);this.clear();if(this.push({pages,active:this.state.active===id?pages[Math.min(i,pages.length-1)].id:this.state.active}))this.host.report('已刪除頁面，可以復原')}
+ removePage(id:string){const i=this.pages.findIndex(p=>p.id===id);if(i<0||this.pages.length<2)return;const pages=this.pages.filter(p=>p.id!==id).map(p=>{if(p.background!==id)return p;const {background:_b,...rest}=p;return rest});this.clear();if(this.push({pages,active:this.state.active===id?pages[Math.min(i,pages.length-1)].id:this.state.active}))this.host.report('已刪除頁面，可以復原')}
  movePage(id:string,by:number){const i=this.pages.findIndex(p=>p.id===id),j=i+by;if(i<0||j<0||j>=this.pages.length)return;const pages=[...this.pages];[pages[i],pages[j]]=[pages[j],pages[i]];this.push({...this.state,pages})}
  replaceAll(pages:readonly DrawingPage[]){this.push({...this.state,pages})}
- private receive(pages:readonly Omit<DrawingPage,'id'>[],note=''){
-  const base=this.empty?[]:this.pages;if(base.length+pages.length>MAX_PAGES)throw Error(`最多 ${MAX_PAGES} 頁`);const added=pages.map(p=>({...p,id:this.id()}));this.clear();if(this.push({pages:[...base,...added],active:added[0].id}))this.host.report(`已加入 ${added.length} 頁`+note);
+ private receive(pages:readonly DrawingPage[],note=''){
+  const base=this.empty?[]:this.pages;if(base.length+pages.length>MAX_PAGES)throw Error(`最多 ${MAX_PAGES} 頁`);const ids=new Map(pages.map(p=>[p.id,this.id()])),added=pages.map(p=>{const {background,...rest}=p,to=background===undefined?undefined:ids.get(background);return {...rest,id:ids.get(p.id)!,...(to===undefined?{}:{background:to})}});this.clear();if(this.push({pages:[...base,...added],active:added[0].id}))this.host.report(`已加入 ${added.length} 頁`+note);
  }
  /** A Visio drawing: every page becomes a page here. */
  async importVisio(bytes:ArrayBuffer){

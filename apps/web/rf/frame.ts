@@ -3,6 +3,7 @@ export {fixed,show} from './number-text';
 import type {Curve,Plot} from '../../../packages/chart/multi';
 import {DOUBTFUL,type NetworkView} from '../../../packages/model/network';
 import type {Source} from '../../../packages/model/source';
+import {csvCell} from '../../../packages/format/csv';
 import {download} from '../browser/export';
 import {FigureView,type Band} from '../cal/figure-view';
 import {fileField,openPicker} from '../cal/picker';
@@ -46,6 +47,9 @@ export abstract class ToolFrame implements RfTool{
  protected row(name:string,value:string,unit=''){return el('div','b-opt b-value',el('span','',name),el('b','',value),el('span','b-opt-unit',unit))}
  protected input(name:string,value:string,unit:string,set:(v:string)=>void){return el('label','b-opt',el('span','',name),el('span','b-unit',entry(name,value,t=>{set(t);this.render()},true),el('span','',unit)))}
  protected csv(file:string,rows:readonly (readonly (string|number)[])[]){const cell=(v:string|number)=>{const t=String(v);return /[",\n]/.test(t)?`"${t.replace(/"/g,'""')}"`:t};download(new Blob(['\ufeff'+rows.map(r=>r.map(cell).join()).join('\r\n')],{type:'text/csv'}),file);this.host.report('已輸出 '+file)}
+ /** A table becomes a file of the project, to be drawn, edited and saved with it. */
+ protected addTable(name:string,t:{readonly columns:readonly string[];readonly rows:readonly (readonly (string|number|null)[])[]}){return this.host.addFile(name+'.csv',[t.columns,...t.rows].map(r=>r.map(v=>v===null?'':typeof v==='number'?String(v):csvCell(v)).join()).join('\n')+'\n')}
+ protected async keepTable(name:string,t:Parameters<ToolFrame['addTable']>[1]){if(await this.addTable(name,t))this.host.report(`「${name}」已放進檔案清單`)}
  protected files():NetFile[]{return this.host.sources().flatMap(source=>{const net=this.host.parsed(source.id)?.net;return net?[{source,net}]:[]})}
  /** The chosen file, or the first one that fits. `why` explains why a file cannot be used. */
  protected file(why:(f:NetFile)=>string|undefined):NetFile|undefined{const all=this.files(),f=all.find(f=>f.source.id===this.chosen&&!why(f))??all.find(f=>!why(f));this.chosen=f?.source.id??'';return f}

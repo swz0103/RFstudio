@@ -2,19 +2,19 @@ import {el,onResize,refill} from '../dom';
 import {drag} from '../frame/panes';
 /** What the grid shows. Rows are the rows on screen, after sorting and filtering. */
 export interface GridModel{
- readonly columns:readonly {readonly name:string;readonly letter:string;readonly mark?:string|undefined;readonly locked?:boolean;readonly width?:number|undefined}[];
+ readonly columns:readonly {readonly name:string;readonly letter:string;readonly mark?:string|undefined;readonly locked?:boolean;/** Holds words, which start at the left. */readonly words?:boolean;readonly width?:number|undefined}[];
  /** What is wrong with a row, beside its number; absent when nothing is wrong anywhere. `only`: just those rows are listed. */readonly status?:{text(r:number):string;tone(r:number):''|'warn'|'bad';readonly only:boolean;toggle():void}|undefined;
  readonly rows:number;/** Its columns can be changed; without this the first change makes a copy that can. */readonly editable:boolean;
- rowName(r:number):string;value(r:number,c:number):number|null|undefined;state(r:number,c:number):''|'masked'|'edited';
+ rowName(r:number):string;value(r:number,c:number):number|string|null|undefined;/** What is typed to get the cell, when that is not its value: a formula. */source?(r:number,c:number):string|undefined;state(r:number,c:number):''|'masked'|'edited';
 }
 export interface Range{readonly top:number;readonly left:number;readonly bottom:number;readonly right:number}
 export interface GridEvents{
  selected():void;write(r:number,c:number,text:string):boolean;clear(range:Range):void;paste(r:number,c:number,text:string):void;
  menu(e:MouseEvent,column:number|null):void;/** Whole columns were chosen; none after a press on a cell. */pick(columns:ReadonlySet<number>):void;
  addColumn():void;insertColumn(at:number):void;dropColumns(from:number,to:number):void;moveColumn(from:number,to:number):void;rename(c:number,name:string):boolean;resize(c:number,width:number|undefined):void;
- /** Copy the first row, or the first column, of the range over the rest. */fill(range:Range,down:boolean):void;formula(c:number):void;filter(c:number):void}
+ /** Copy the first row, or the first column, of the range over the rest. */fill(range:Range,down:boolean):void;filter(c:number):void}
 const HEAD=38;const ROW=24,NUMBER=46,STATE=84,ADD=38;
-export const show=(v:number|null|undefined)=>v===null||v===undefined||Number.isNaN(v)?'':Number.isFinite(v)?String(Number(v.toPrecision(7))).replace('-','−'):v>0?'∞':'−∞';
+export const show=(v:number|string|null|undefined)=>typeof v==='string'?v:v===null||v===undefined||Number.isNaN(v)?'':Number.isFinite(v)?String(Number(v.toPrecision(7))).replace('-','−'):v>0?'∞':'−∞';
 const long=(t:string)=>[...t].reduce((n,c)=>n+(c.charCodeAt(0)>255?13:7.3),0);
 /** Spreadsheet surface: arrows, ranges, typing, copy and paste, and columns worked on by their heads. Only the visible rows exist in the page. */
 export class Grid{
@@ -44,7 +44,7 @@ export class Grid{
  private inside(r:number,c:number){const q=this.range;return r>=q.top&&r<=q.bottom&&c>=q.left&&c<=q.right}
  private cellAt(t:EventTarget|null){const td=(t as Element|null)?.closest?.('td[data-c]') as HTMLElement|null;return td&&this.root.contains(td)?{r:Number(td.dataset.r),c:Number(td.dataset.c)}:null}
  /** Tab-separated, at full precision, so that another program receives the numbers themselves. */
- text(q:Range=this.range):string{const m=this.model,out:string[]=[];for(let r=q.top;r<=Math.min(q.bottom,m.rows-1);r++){const line:string[]=[];for(let c=q.left;c<=q.right;c++){const v=m.value(r,c);line.push(v===null||v===undefined||!Number.isFinite(v)?'':String(v))}out.push(line.join('\t'))}return out.join('\n')}
+ text(q:Range=this.range):string{const m=this.model,out:string[]=[];for(let r=q.top;r<=Math.min(q.bottom,m.rows-1);r++){const line:string[]=[];for(let c=q.left;c<=q.right;c++){const v=m.value(r,c);line.push(v===null||v===undefined||typeof v==='number'&&!Number.isFinite(v)?'':String(v))}out.push(line.join('\t'))}return out.join('\n')}
  private widthOf(i:number){const c=this.model.columns[i];return c.width??Math.max(108,Math.min(200,Math.round(long(c.name)+36)))}
  private measure(){const m=this.model,all=[NUMBER,...(m.status?[STATE]:[]),...m.columns.map((_,i)=>this.widthOf(i)),ADD];this.cols.replaceChildren(...all.map(w=>{const c=el('col');c.style.width=w+'px';return c}));this.table.style.width=all.reduce((a,b)=>a+b,0)+'px'}
  /** Empty cells up to the edges of the window, as wide and high as the room that is left, so that nothing scrolls because of them. */
@@ -87,7 +87,7 @@ export class Grid{
  private cell(r:number,c:number){return this.body.querySelector<HTMLElement>(`td[data-r="${r}"][data-c="${c}"]`)}
  private paint(){
   const m=this.model,q=this.range,many=q.top!==q.bottom||q.left!==q.right;
-  for(const td of Array.from(this.body.querySelectorAll<HTMLElement>('td[data-c]'))){const r=Number(td.dataset.r),c=Number(td.dataset.c),s=r<m.rows?m.state(r,c):'',cls=[this.chosen.has(c)?'on':'',s,many&&this.inside(r,c)?'in':'',r===this.at.r&&c===this.at.c?'at':'',m.columns[c].locked?'locked':''].filter(Boolean).join(' ');if(td.className!==cls)td.className=cls}
+  for(const td of Array.from(this.body.querySelectorAll<HTMLElement>('td[data-c]'))){const r=Number(td.dataset.r),c=Number(td.dataset.c),s=r<m.rows?m.state(r,c):'',cls=[this.chosen.has(c)?'on':'',s,many&&this.inside(r,c)?'in':'',r===this.at.r&&c===this.at.c?'at':'',m.columns[c].locked?'locked':'',m.columns[c].words?'words':''].filter(Boolean).join(' ');if(td.className!==cls)td.className=cls}
  }
  select(r:number,c:number,extend=false){
   const p={r:Math.max(0,Math.min(this.last,r)),c:Math.max(0,Math.min(this.model.columns.length-1,c))};if(extend)this.end=p;else{this.at=p;this.end=p}
@@ -107,24 +107,27 @@ export class Grid{
    case 'Enter':e.preventDefault();this.select(this.at.r+(e.shiftKey?-1:1),this.at.c);return;case 'F2':e.preventDefault();this.edit();return;
    case 'Delete':case 'Backspace':e.preventDefault();this.events.clear(this.range);return;
    case ' ':if(cmd&&e.shiftKey){done();this.all()}else if(cmd){done();const set=new Set<number>();for(let k=q.left;k<=q.right;k++)set.add(k);this.at={r:0,c:q.left};this.end={r:Math.max(0,this.model.rows-1),c:q.right};this.whole(set)}else if(e.shiftKey){done();this.at={r:q.top,c:0};this.end={r:q.bottom,c:this.model.columns.length-1};this.whole(new Set())}return;
-   case '=':if(!cmd){done();this.events.formula(this.at.c);return}break;
   }
   if(cmd&&!e.altKey){const k=e.key.toLowerCase();
    if(k==='a'){done();this.all()}else if(k==='d'){done();this.events.fill(q,true)}else if(k==='r'){done();this.events.fill(q,false)}
    else if(k==='-'){done();this.events.dropColumns(q.left,q.right)}else if((k==='+'||k==='=')&&e.shiftKey||e.code==='NumpadAdd'){done();this.events.insertColumn(q.left)}else if(k==='l'&&e.shiftKey){done();this.events.filter(this.at.c)}return}
-  if(!cmd&&!e.altKey&&e.key.length===1&&/[-−+.\d]/.test(e.key)){e.preventDefault();this.edit(e.key)}
+  if(!cmd&&!e.altKey&&(e.key.length===1&&e.key!==' ')){e.preventDefault();this.edit(e.key)}
+  // An input method goes on composing in the field that opens.
+  else if(e.key==='Process')this.edit('');
  }
  edit(start?:string){
   const {r,c}=this.at;
-  this.select(r,c);const td=this.cell(r,c);if(!td)return;const v=r<this.model.rows?this.model.value(r,c):null,i=el('input','b-cell-edit');i.value=start??(v===null||v===undefined?'':String(v));i.setAttribute('aria-label','儲存格');i.inputMode='decimal';i.spellcheck=false;
+  this.select(r,c);const td=this.cell(r,c);if(!td)return;const i=el('input','b-cell-edit');i.value=start??this.typed(r,c);i.setAttribute('aria-label','儲存格');i.inputMode=this.model.columns[c].words?'text':'decimal';i.spellcheck=false;
   this.editor=i;refill(td,i);i.focus();if(start===undefined)i.select();
   i.onkeydown=e=>{e.stopPropagation();const move=(dr:number,dc:number)=>{e.preventDefault();if(this.commit()){this.select(r+dr,c+dc);this.root.focus({preventScroll:true})}};
    if(e.key==='Enter')move(e.shiftKey?-1:1,0);else if(e.key==='Tab')move(0,e.shiftKey?-1:1);else if(e.key==='ArrowDown')move(1,0);else if(e.key==='ArrowUp')move(-1,0);else if(e.key==='Escape'){e.preventDefault();this.stopEdit();this.redraw();this.root.focus({preventScroll:true})}};
   i.onblur=()=>{if(this.editor===i)this.commit()};
  }
+ /** The text that stands for a cell when it is edited. */
+ private typed(r:number,c:number){if(r>=this.model.rows)return '';const own=this.model.source?.(r,c);if(own!==undefined)return own;const v=this.model.value(r,c);return v===null||v===undefined?'':String(v)}
  private stopEdit(){this.editor=null}
  private redraw(){this.from=-1;this.fill()}
- /** False keeps the field open: what was typed is not a number. */
- private commit():boolean{const i=this.editor;if(!i)return true;const {r,c}=this.at,old=r<this.model.rows?this.model.value(r,c):null,same=i.value.trim()===(old===null||old===undefined?'':String(old));this.editor=null;
+ /** False keeps the field open: what was typed does not fit the cell. */
+ private commit():boolean{const i=this.editor;if(!i)return true;const {r,c}=this.at,same=i.value.trim()===this.typed(r,c);this.editor=null;
   if(same){this.redraw();return true}if(this.events.write(r,c,i.value)){this.redraw();return true}if(i.isConnected){this.editor=i;i.classList.add('bad');i.focus()}else this.redraw();return false}
 }

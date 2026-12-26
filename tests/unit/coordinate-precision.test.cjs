@@ -1,13 +1,12 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {svgCoordinate,linearCoordinate,verticalCoordinate,reflectionCoordinate,SVG_CURVE_DIGITS}=require('../../build/packages/chart/coordinate');
+const {svgCoordinate,linearCoordinate,reflectionCoordinate,SVG_CURVE_DIGITS}=require('../../build/packages/chart/coordinate');
 const {renderCurve}=require('../../build/packages/chart/curve-render');
 test('unrounded projection maps endpoints, midpoint, inverted Y and signed reflection radius',()=>{
  assert.equal(linearCoordinate(2,2,6,76,802),76);
  assert.equal(linearCoordinate(4,2,6,76,802),477);
  assert.equal(linearCoordinate(6,2,6,76,802),878);
- assert.equal(verticalCoordinate(3,1,5,455,410),250);
  assert.equal(reflectionCoordinate(.25,450,202),500.5);
  assert.equal(reflectionCoordinate(-.5,255,-202),356);
  const value=linearCoordinate(1,0,3,0,1);

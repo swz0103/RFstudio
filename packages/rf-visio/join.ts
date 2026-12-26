@@ -1,5 +1,5 @@
 import {type Connector,type Drawing,type Endpoint,type Shape,addShape,connect,expandGroups,portPosition,selectionBounds,shapePorts,wirePoints} from "./drawing";
-import {refreshSmart,portDirection,smartBends} from "./smart-route";
+import {refreshSmart,portDirection,layWire} from "./smart-route";
 import {spec,type SymbolKind} from "./symbols";
 type Point={x:number;y:number};
 /** Space left between two parts that are joined for the user. */
@@ -8,8 +8,8 @@ export const freePort=(d:Drawing,e:Endpoint)=>!d.connectors.some(w=>[w.from,w.to
 const isInput=(d:Drawing,e:Endpoint)=>{const s=d.shapes.find(s=>s.id===e.shapeId)!,t=spec(s.kind).through??[];return t.some(p=>p[0]===e.portId)&&!t.some(p=>p[1]===e.portId)||!t.length&&/^in/.test(e.portId)};
 /** A new wire that finds its own way, drawn from output to input. */
 export function autoWire(d:Drawing,id:string,a:Endpoint,b:Endpoint,style?:Connector["style"]):Drawing{
- const turn=isInput(d,a)&&!isInput(d,b),w:Connector={id,from:turn?b:a,to:turn?a:b,autoRouteClearance:10,...(style?{style}:{})};
- return connect(d,{...w,bends:smartBends(d,w)});
+ const turn=isInput(d,a)&&!isInput(d,b),w:Connector={id,from:turn?b:a,to:turn?a:b,...(style?{style}:{})};
+ return connect(d,layWire(d,w,d.page?.wires));
 }
 export interface Join{readonly from:Endpoint;readonly to:Endpoint;readonly shift:Point}
 /** The free port of another part that `ids` would be joined to if released here, and the move that lines both up.
@@ -53,7 +53,7 @@ function makeRoom(d:Drawing,id:string,w:Connector,pair:readonly [string,string])
  const move=short>0&&!behind.has(w.from.shapeId)&&!behind.has(id)&&!d.shapes.some(s=>behind.has(s.id)&&s.locked)?short:0,total=length+move,room=Math.min(JOIN_GAP,Math.max(0,(total-size)/2)),now=((p[k]+q[k])/2-a[k])*sign,mid=Math.max(room+size/2,Math.min(total-room-size/2,now)),by=(mid-now)*sign;
  const next=refreshSmart(d,{...d,shapes:d.shapes.map(s=>s.id===id?{...s,[k]:s[k]+by}:move&&behind.has(s.id)?{...s,[k]:s[k]+move*sign}:s)});
  // The part already lies on this wire, which would lead around it; the way it is put into is the straight one.
- return {...next,connectors:next.connectors.map(c=>c.id===w.id?{...c,bends:[]}:c)};
+ return {...next,connectors:next.connectors.map(c=>c.id===w.id&&!c.path?{...c,bends:[]}:c)};
 }
 export function applySplice(whole:Drawing,id:string,wireId:string,newId:string):Drawing{
  const old=whole.connectors.find(w=>w.id===wireId),part=whole.shapes.find(s=>s.id===id),ends=part&&spec(part.kind).through?.[0];if(!old||!ends)throw Error("Unknown wire");const d=makeRoom(whole,id,old,ends);
@@ -63,9 +63,9 @@ export function applySplice(whole:Drawing,id:string,wireId:string,newId:string):
  const u=path[k-1],v=path[k],flat=u.y===v.y,p=portPosition(d,{shapeId:id,portId:pair[0]}),shift=flat?{x:0,y:u.y-p.y}:{x:u.x-p.x,y:0};
  const [first,last]=((flat?(v.x-u.x)*portDirection(d,{shapeId:id,portId:pair[0]}).x:(v.y-u.y)*portDirection(d,{shapeId:id,portId:pair[0]}).y)<0)?pair:[pair[1],pair[0]];
  const next={...d,shapes:d.shapes.map(q=>q.id===id?{...q,x:q.x+shift.x,y:q.y+shift.y}:q),connectors:d.connectors.filter(q=>q.id!==wireId)};
- const own=w.autoRouteClearance===undefined?{autoRouteClearance:10}:{autoRouteClearance:w.autoRouteClearance},base={...own,...(w.style?{style:w.style}:{})};
+ const base={...(w.style?{style:w.style}:{}),...(w.path?{path:w.path}:{})};
  const a:Connector={...base,id:w.id,from:w.from,to:{shapeId:id,portId:first},...(w.label?{label:w.label}:{})},b:Connector={...base,id:newId,from:{shapeId:id,portId:last},to:w.to};
- const one=connect(next,{...a,bends:smartBends(next,a)});return connect(one,{...b,bends:smartBends(one,b)});
+ const one=connect(next,layWire(next,a));return connect(one,layWire(one,b));
 }
 /** Shape of the library in its own size, centred on a point. */
 export function newShape(id:string,kind:SymbolKind,at:Point,style:Shape["style"]):Shape{

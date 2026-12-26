@@ -1,7 +1,7 @@
 import {renderPlot} from '../../../packages/chart/multi';
 import {tableChoice} from '../../../packages/app/resolve-plot';
 import {changeView} from '../../../packages/chart/viewport';
-import {defaults,type Plot} from '../../../packages/model/plot';
+import {defaults,freeAxis,type Plot} from '../../../packages/model/plot';
 import type {DisplaySize} from '../../../packages/model/plot-geometry';
 import type {TablePlace} from '../data/table-view';
 import {el,entry,refill} from '../dom';
@@ -30,7 +30,7 @@ export function placeOf(host:BenchHost,p:Plot,hit:{traceId:string;index:number})
  const t=p.traces.find(q=>q.id===hit.traceId);if(!t||t.derivation||t.bins!==undefined||t.map)return undefined;const d=host.parsed(t.sourceId);if(!d)return undefined;
  if(d.net)return {id:t.sourceId,at:{row:hit.index,param:t.param,sheet:0,x:0}};const {sheet,x}=tableChoice(t.mode);return {id:t.sourceId,at:{row:hit.index,param:t.param,sheet,x}};
 }
-export function seeAll(host:BenchHost,p:Plot){const s=structuredClone(p.settings??defaults());for(const k of ['x','left','right'] as const)s[k]={scale:s[k].scale};delete s.rfRadius;host.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:s}})}
+export function seeAll(host:BenchHost,p:Plot){const s=structuredClone(p.settings??defaults());for(const k of ['x','left','right'] as const)s[k]=freeAxis(s[k]);delete s.rfRadius;host.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:s}})}
 /** One chart in its window. The drawing is laid out for the window it stands in, so no space around it is lost. */
 export class ChartView implements Pane{
  readonly root=el('div','b-stage');readonly icon='chart';private drawn='';private shown:Plot|undefined;private marked:{traceId:string;index:number}|undefined;

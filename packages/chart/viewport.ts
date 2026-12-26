@@ -3,6 +3,7 @@ import type {Curve} from '../model/curve';
 import type {Plot} from '../model/plot';
 import {extents} from './extras';
 import {niceStep} from './axes';
+import {axisMap} from './axis-map';
 import {Axis,Settings,defaults,domainFromExtents,transform,validateSettings,groupDelayBounds,engineeringDisplayBounds} from './settings';
 export type Range=[number,number];
 /** Without limits of its own the axis stops at 10: outside a passband the ratio runs into the thousands. */
@@ -40,7 +41,7 @@ export function viewport(plot:Pick<Plot,'settings'|'aspectRatio'>&Partial<Pick<P
 function fromRange(axis:Axis,range:Range):Axis{
   const [a,b]=range.map(v=>axis.scale==='log'?10**v:v);
   if(!Number.isFinite(a)||!Number.isFinite(b)||a>=b||(axis.scale==='log'&&a<=0))throw Error('超出可顯示座標範圍');
-  return {scale:axis.scale,min:a,max:b};
+  return {...axis,min:a,max:b};
 }
 function clamp(v:number){return Math.max(0,Math.min(1,v));}
 export function zoomRange(range:Range,anchor:number,factor:number):Range{
@@ -52,9 +53,10 @@ export function selectRange(range:Range,a:number,b:number):Range{
   const lo=clamp(Math.min(a,b)),hi=clamp(Math.max(a,b));
   if(hi-lo<.005)throw Error('框選範圍過小');return [range[0]+lo*(range[1]-range[0]),range[0]+hi*(range[1]-range[0])];
 }
-export function changeView(plot:Plot,curves:Curve[],operation:(range:Range,key:'x'|'left'|'right')=>Range):Settings{
+/** `along` turns a position on the screen (0 left or bottom, 1 right or top) into the part of the range it stands for. */
+export function changeView(plot:Plot,curves:Curve[],operation:(range:Range,key:'x'|'left'|'right',along:(position:number)=>number)=>Range):Settings{
   if(plot.kind!=='xy')throw Error('僅支援直角座標圖');
   const cfg=structuredClone(plot.settings??defaults()),v=viewport(plot,curves);
-  for(const key of ['x','left','right'] as const){if(key==='right'&&!v.dual)continue;cfg[key]=fromRange(cfg[key],operation(v[key],key));}
+  for(const key of ['x','left','right'] as const){if(key==='right'&&!v.dual)continue;const r=v[key],m=axisMap(r,cfg[key]);cfg[key]=fromRange(cfg[key],operation(r,key,t=>(m.from(t)-r[0])/(r[1]-r[0])));}
   validateSettings(cfg);return cfg;
 }

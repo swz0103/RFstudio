@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { details, tool } = require('./product.cjs');
-const { engine, kind } = require('../support/browser.cjs');
+const { analysis, details, tool } = require('./product.cjs');
+const { boxOf, engine, kind } = require('../support/browser.cjs');
 
 const root = path.resolve(__dirname, '../..'), url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href, pass = n => console.log('PASS', n);
 // A band-pass around `centre` GHz: S21 falls 3 dB at ±0.8 GHz, S11 has its dip in the middle.
@@ -28,6 +28,19 @@ const filter = (name, centre) => { const out = ['# GHz S DB R 50']; for (let i =
   await field('刻度方向').selectOption('out'); assert.equal(await field('刻度方向').inputValue(), 'out');
   await button('和其他 1 張圖用同一段 X', props).click(); await set('X 軸下限', '2'); await chart('high'); assert.equal(await field('X 軸下限').inputValue(), '2', 'the other chart follows'); await button('和其他 1 張圖用同一段 X', props).click(); await set('X 軸下限', '1'); await chart('low'); assert.equal(await field('X 軸下限').inputValue(), '2', 'and no longer does'); await set('X 軸下限', '1');
   pass('log axes, ticks and a shared X range');
+
+  // How an axis is drawn: distance and form of its numbers, direction, a part left out.
+  const under = () => stage.locator('[data-plot-edit="x"] text').allTextContents().then(v => v.filter(t => /^\d/.test(t))), beside = async () => (await stage.locator('[data-plot-edit="left"] text').allTextContents()).filter(t => /^-?\d/.test(t));
+  await set('X 軸刻度間距', '2'); await set('X 軸下限', '2'); await set('X 軸上限', '8'); await field('X 軸數字格式').selectOption('fixed1'); assert.deepEqual(await under(), ['2.0', '4.0', '6.0', '8.0']);
+  await button('反向', props).first().click(); assert.deepEqual(await under(), ['2.0', '4.0', '6.0', '8.0']); { const x = await stage.locator('[data-plot-edit="x"] text').evaluateAll(n => n.filter(t => /^\d/.test(t.textContent)).map(t => t.getBoundingClientRect().x)); assert.ok(x[0] > x[3], 'from high to low'); }
+  { // The cursor reads what is drawn there, and the wheel keeps the value below the pointer.
+    const at = await boxOf(stage.locator('[data-plot-edit="x"] text').filter({ hasText: '6.0' })), frame = await stage.boundingBox(), x = at.x + at.width / 2, y = frame.y + frame.height / 2, read = async () => Number(await p.evaluate(() => document.querySelector('.b-chart .b-canvas').dataset.readerX));
+    await p.mouse.move(x - 3, y); await p.mouse.move(x, y); await p.waitForFunction(() => document.querySelector('.b-chart .b-canvas').dataset.readerX); near(await read(), 6, .021); await p.mouse.wheel(0, -300); await p.waitForFunction(() => document.querySelector('[aria-label="X 軸下限"]').value !== '2'); await p.mouse.move(x - 3, y); await p.mouse.move(x, y); await p.waitForFunction(() => document.querySelector('.b-chart .b-canvas').dataset.readerX); near(await read(), 6, .021); await tool(p, '看全部').click();
+  }
+  assert.equal(await button('反向', props).first().getAttribute('aria-pressed'), 'true', 'seeing all keeps the direction'); await button('反向', props).first().click();
+  await props.locator('.b-row').filter({ hasText: '斷軸' }).getByRole('button', { name: 'Y 軸' }).click(); assert.equal(await stage.locator('[data-axis-break]').count(), 1); await set('Y 軸省略起點', '-35'); await set('Y 軸省略終點', '-15'); assert.deepEqual([await field('Y 軸省略起點').inputValue(), await field('Y 軸省略終點').inputValue()], ['-35', '-15']); for (const v of await beside()) assert.ok(!(Number(v) > -35 && Number(v) < -15), v); await set('Y 軸省略終點', '500'); assert.equal(await field('Y 軸省略終點').inputValue(), '-15'); await shot('chart-axes');
+  await button('Y 軸不省略', props).click(); assert.equal(await stage.locator('[data-axis-break]').count(), 0); await set('X 軸刻度間距', ''); await field('X 軸數字格式').selectOption('');
+  pass('steps and form of the numbers, a reversed axis and a broken one');
 
   // Magnified part: placed where it hides least, moved, removed.
   await button('加一個放大框', props).click(); assert.equal(await stage.locator('[data-inset]').count(), 1); await set('放大 1 起點', '3'); assert.equal(await field('放大 1 起點').inputValue(), '3'); await set('放大 1 終點', '2'); assert.notEqual(await field('放大 1 終點').inputValue(), '2', 'the end stays above the start');
@@ -82,7 +95,10 @@ const filter = (name, centre) => { const out = ['# GHz S DB R 50']; for (let i =
   await pick('要做什麼', 'delay'); near(await value('延遲'), 600, .01); await pick('要做什麼', 'peaks'); await pick('參數', '0,0'); await pick('要找', '1'); assert.equal(await title(), '1 個谷'); near(await value('最低處'), 4, .001); assert.match((await save(() => button('輸出表格', own).click())).text, /深度/);
   await pick('參數', '1,0'); await pick('要做什麼', 'math'); await pick('檔案 B', { label: 'low' }); await pick('參數 B', '1,0'); assert.equal(await value('最大'), 0); await pick('檔案 B', { label: 'high' }); await pick('要做什麼', 'error'); near(await value('交點'), 5, .001); assert.match(await title(), /超出/); await shot('curve-error');
   for (const op of ['smooth', 'slope', 'stats', 'integral', 'baseline', 'resample', 'spectrum']) { await pick('要做什麼', op); assert.doesNotMatch(await title(), /還不能/, op); }
-  await pick('要做什麼', 'smooth'); await button('加到圖表').click(); await p.locator('.w-stat .b-tabs').getByText('low 平滑').waitFor(); assert.ok(await stage.locator('path').count() > 2);
+  // The same for every file: a line of numbers each, a table of the project, one chart with all of them.
+  await pick('檔案', { label: 'low' }); await pick('要做什麼', 'width'); await set('數值', '3', own); await button('其他 1 個檔案也照樣處理').click(); const each = own.locator('.b-fit-files tbody tr'); assert.equal(await each.count(), 2); assert.match(await each.nth(1).innerText(), /^high\s+1\.(59|6)/); const wide = await save(() => own.locator('.b-fit-files').getByText('輸出表格').click()); assert.match(wide.text, /檔案,帶寬/); assert.match(wide.text, /\nhigh,/);
+  await button('做成專案表格').click(); await p.waitForFunction(() => /已放進檔案清單/.test(document.getElementById('status').textContent)); await shot('curve-batch');
+  await pick('要做什麼', 'smooth'); await button('全部畫在一張圖').click(); await p.locator('.w-stat .b-tabs').getByText('平滑', { exact: true }).waitFor(); await p.waitForFunction(() => { const t = document.querySelector('.w-win.on .b-stage svg')?.textContent ?? ''; return t.includes('low') && t.includes('high'); }); await shot('curve-together'); await analysis(p, '曲線運算'); await pick('檔案', { label: 'low' }); await pick('要做什麼', 'smooth'); await button('加到圖表').click(); await p.locator('.w-stat .b-tabs').getByText('low 平滑').waitFor(); assert.ok(await stage.locator('path').count() > 2);
   await p.keyboard.press('Control+k'); await p.locator('.b-search input').fill('頻譜'); await p.keyboard.press('Enter'); assert.equal(await title(), '頻譜');
   pass('curve operations give the numbers they were made from');
   assert.deepEqual(errors, []); await b.close();

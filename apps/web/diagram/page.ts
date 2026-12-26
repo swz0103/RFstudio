@@ -2,6 +2,7 @@ import {arrangeSignalFlow} from '../../../packages/rf-visio/arrange';
 import {shapeOperation,takeApart,type ShapeOperation} from '../../../packages/rf-visio/shape-ops';
 import {copySelection,groupShapes,mirrorSelection,orientShapes,pasteSelection,reorderShapes,rotateSelection,selectionBounds,setLocked,setPage,shapePorts,topGroup,ungroupShapes,vectorNodes,type Drawing} from '../../../packages/rf-visio/drawing';
 import {parseDrawing} from '../../../packages/rf-visio/editor';
+import {isBackground} from '../../../packages/rf-visio/book';
 import {gridOf} from '../../../packages/rf-visio/page-setup';
 import {OPERATIONS} from './shape-icons';
 import {newShape} from '../../../packages/rf-visio/join';
@@ -81,7 +82,7 @@ export class DiagramPage{
  private renderTabs(){
   const s=this.store,list=s.pages.map((p,i)=>{
    if(this.naming===p.id){const done=(v:string)=>{this.naming='';if(v.trim()&&v!==p.name)s.renamePage(p.id,v);else this.renderTabs()},t=entry('頁面名稱',p.name,()=>{});t.classList.add('bd-tab-name');t.onblur=()=>done(t.value);t.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')t.blur();else if(e.key==='Escape'){t.value=p.name;t.blur()}};requestAnimationFrame(()=>{t.focus();t.select()});return t}
-   const b=act(p.name,()=>s.open(p.id),'b-tab');b.setAttribute('aria-pressed',String(p.id===s.active));b.ondblclick=()=>this.rename(p.id);
+   const b=act(p.name,()=>s.open(p.id),'b-tab');b.setAttribute('aria-pressed',String(p.id===s.active));if(isBackground(s.pages,p.id)){b.classList.add('back');b.title='背景頁'}b.ondblclick=()=>this.rename(p.id);
    b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();openContextMenu([{label:'重新命名',run:()=>this.rename(p.id)},{label:'複製這一頁',run:()=>s.addPage(p.drawing,(p.name+' 複本').slice(0,100))},{label:'往左移',disabled:!i,run:()=>s.movePage(p.id,-1)},{label:'往右移',disabled:i===s.pages.length-1,run:()=>s.movePage(p.id,1)},'-',{label:'刪除這一頁',disabled:s.pages.length<2,run:()=>s.removePage(p.id)}],e.clientX,e.clientY,p.name)};return b;
   });
   refill(this.tabs,...list,iconAct('plus','新增頁面',()=>s.addPage()));

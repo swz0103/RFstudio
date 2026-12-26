@@ -1,15 +1,10 @@
-import {type Connector,type Drawing,type Endpoint,portPosition,shapeBounds,shapePorts,transformPoint,wirePoints} from "./drawing";
+import {type Connector,type Drawing,type Endpoint,type WirePath,portDirection,portPosition,shapeBounds,wirePoints} from "./drawing";
 import {gridRoute,segmentClear,simplifyRoute} from "./routing";
+export {portDirection} from "./drawing";
 type Point={x:number;y:number};
 type Rect={left:number;right:number;top:number;bottom:number};
 /** Space kept between a wire and the parts it passes, and the straight piece leaving a port. */
 export const WIRE_GAP=10,STUB=16;
-/** Direction a wire leaves a port in: away from the part, as one of the four axis directions. */
-export function portDirection(d:Drawing,e:Endpoint):Point{
- const s=d.shapes.find(s=>s.id===e.shapeId),p=s&&shapePorts(s).find(p=>p.id===e.portId);if(!s||!p)throw Error("Unknown port");
- const local=p.x===0?{x:-1,y:0}:p.x===1?{x:1,y:0}:p.y===0?{x:0,y:-1}:{x:0,y:1},c=transformPoint(s,s.width/2,s.height/2),q=transformPoint(s,s.width/2+local.x,s.height/2+local.y),x=q.x-c.x,y=q.y-c.y;
- return Math.abs(x)>=Math.abs(y)?{x:Math.sign(x),y:0}:{x:0,y:Math.sign(y)};
-}
 const inside=(p:Point,r:Rect)=>p.x>r.left&&p.x<r.right&&p.y>r.top&&p.y<r.bottom;
 const box=(d:Drawing,id:string,gap:number):Rect=>{const b=shapeBounds(d.shapes.find(s=>s.id===id)!);return {left:b.x-gap,right:b.x+b.width+gap,top:b.y-gap,bottom:b.y+b.height+gap}};
 /** Parts a wire has to go around. Text, and frames drawn around either end, do not block it. */
@@ -64,6 +59,10 @@ function overlap(a:Point,b:Point,others:readonly Segment[]):number{
  }return sum;
 }
 const auto=(w:Connector)=>w.autoRouteClearance!==undefined;
+/** The wire laid anew by the program, of its own kind or of the given one. */
+export function layWire(d:Drawing,w:Connector,path:WirePath|""=w.path??""):Connector{
+ const {bends:_b,path:_p,autoRouteClearance:_c,autoRouteAvoidWires:_a,...rest}=w;return path?{...rest,path}:{...rest,autoRouteClearance:WIRE_GAP,bends:smartBends(d,rest)};
+}
 /** Route again the automatic wires that a change affects: their own parts moved, or something now stands in the way.
  * Every other wire stays exactly where it was. Never fails: a wire without a clear way keeps a plain elbow. */
 export function refreshSmart(before:Drawing|undefined,d:Drawing,only?:ReadonlySet<string>):Drawing{
@@ -72,6 +71,7 @@ export function refreshSmart(before:Drawing|undefined,d:Drawing,only?:ReadonlySe
  const seen=new Set(d.shapes.filter(s=>!s.hidden).map(s=>s.id));let next=d;
  for(const w of d.connectors){
   if(!seen.has(w.from.shapeId)||!seen.has(w.to.shapeId))continue;
+  if(w.path==="straight")continue;
   if(!auto(w)){
    const was=oldWires.get(w.id);if(!before||!was||w.bends===undefined||was.bends!==w.bends||!moved.has(w.from.shapeId)&&!moved.has(w.to.shapeId))continue;
    const kept=followEnds(before,was,next,w);if(kept!==w)next={...next,connectors:next.connectors.map(c=>c.id===w.id?kept:c)};continue;
@@ -94,6 +94,7 @@ function followEnds(before:Drawing,was:Connector,d:Drawing,w:Connector):Connecto
  const old=wirePoints(before,was),a=portPosition(d,w.from),b=portPosition(d,w.to),da={x:a.x-old[0].x,y:a.y-old[0].y},end=old[old.length-1],db={x:b.x-end.x,y:b.y-end.y};
  if(!da.x&&!da.y&&!db.x&&!db.y)return w;const bends=w.bends!.map(p=>({...p}));
  if(da.x===db.x&&da.y===db.y)return {...w,bends:bends.map(p=>({x:p.x+da.x,y:p.y+da.y}))};
+ if(w.path)return {...w,bends:[{x:bends[0].x+da.x,y:bends[0].y+da.y},{x:bends[1].x+db.x,y:bends[1].y+db.y}]};
  if(!bends.length)return a.x===b.x||a.y===b.y?w:{...w,autoRouteClearance:WIRE_GAP,bends:smartBends(d,w)};
  const first=bends[0],last=bends[bends.length-1],start={...w.bends![0]},stop={...w.bends![bends.length-1]};
  if(start.y===old[0].y)first.y=a.y;else if(start.x===old[0].x)first.x=a.x;
@@ -105,7 +106,7 @@ function followEnds(before:Drawing,was:Connector,d:Drawing,w:Connector):Connecto
 }
 /** Move one straight piece of a wire sideways. The ends stay on their ports; the wire is laid by hand from then on. */
 export function moveWirePiece(d:Drawing,id:string,segment:number,by:Point):Drawing{
- const w=d.connectors.find(w=>w.id===id);if(!w)throw Error("Unknown wire");const p=wirePieces(d,w).map(q=>({...q}));if(segment<1||segment>=p.length)throw Error("Unknown wire piece");
+ const w=d.connectors.find(w=>w.id===id);if(!w||w.path)throw Error("Unknown wire");const p=wirePieces(d,w).map(q=>({...q}));if(segment<1||segment>=p.length)throw Error("Unknown wire piece");
  const level=p[segment].y===p[segment-1].y,shift=level?{x:0,y:by.y}:{x:by.x,y:0};
  if(segment===1)p.splice(1,0,{...p[0]});const k=segment===1?2:segment;if(k===p.length-1)p.splice(p.length-1,0,{...p[p.length-1]});
  for(const i of [k-1,k])p[i]={x:p[i].x+shift.x,y:p[i].y+shift.y};

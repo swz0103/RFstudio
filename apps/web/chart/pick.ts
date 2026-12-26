@@ -4,17 +4,20 @@
 import type {Plot,Curve} from '../../../packages/chart/multi';
 import type {ChartDisplay} from '../../../packages/model/plot-geometry';
 import {viewport} from '../../../packages/chart/viewport';
-import {transform} from '../../../packages/chart/settings';
+import {defaults,transform} from '../../../packages/chart/settings';
+import {axisMap} from '../../../packages/chart/axis-map';
 export type FormatTarget={kind:'axis';axis:'x'|'left'|'right'}|{kind:'legend'}|{kind:'curve';traceId:string};
 export interface Hit {curve:Curve;index:number;px:number;py:number;distance:number}
 
+const within=(t:number,gap?:readonly [number,number])=>!!gap&&t>gap[0]&&t<gap[1];
 /** Screen projection identical to the renderer (same viewport, same transform). */
 export function projection(plot:Plot,curves:Curve[],compact:ChartDisplay=false){
- const visible=curves.filter(c=>!c.hidden),v=viewport(plot,visible,compact),cfg=plot.settings;
+ const visible=curves.filter(c=>!c.hidden),v=viewport(plot,visible,compact),cfg=plot.settings??defaults(),mx=axisMap(v.x,cfg.x),my={left:axisMap(v.left,cfg.left),right:axisMap(v.right,cfg.right)};
  const {width:w,height:h,left:l,right:r,top:t,bottom:b}=v.layout;
- const X=(x:number)=>l+(transform(x,cfg?.x??{scale:'linear'})-v.x[0])/(v.x[1]-v.x[0])*(w-l-r);
- const Y=(y:number,axis:'left'|'right'='left')=>{const d=axis==='right'?v.right:v.left;return h-b-(transform(y,cfg?.[axis]??{scale:'linear'})-d[0])/(d[1]-d[0])*(h-t-b)};
- return {X,Y,box:{left:l,right:w-r,top:t,bottom:h-b},dual:v.dual,visible};
+ const X=(x:number)=>l+mx.at(transform(x,cfg.x))*(w-l-r);
+ const Y=(y:number,axis:'left'|'right'='left')=>h-b-my[axis].at(transform(y,cfg[axis]))*(h-t-b);
+ return {X,Y,box:{left:l,right:w-r,top:t,bottom:h-b},/** Inside the blank of a broken axis. */
+  blank:(x:number,y:number)=>within((x-l)/(w-l-r),mx.gap)||within((h-b-y)/(h-t-b),my.left.gap),dual:v.dual,visible};
 }
 /** Nearest drawable point to an SVG coordinate, in screen distance; null when nothing within `limit`. */
 export function nearestPoint(plot:Plot,curves:Curve[],sx:number,sy:number,limit=Infinity,compact:ChartDisplay=false):Hit|null{

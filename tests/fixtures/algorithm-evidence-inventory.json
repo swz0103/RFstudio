@@ -229,6 +229,7 @@
       "paths": [
         "packages/analysis/curve-operations.ts",
         "packages/chart/axes.ts",
+        "packages/chart/axis-map.ts",
         "packages/chart/coordinate.ts",
         "packages/chart/curve-render.ts",
         "packages/chart/export.ts",
@@ -371,6 +372,7 @@
     {
       "family": "formula-fit",
       "paths": [
+        "packages/analysis/cell-formula.ts",
         "packages/analysis/expression.ts",
         "packages/analysis/fit.ts"
       ],
@@ -379,6 +381,7 @@
       ],
       "evidence": [
         "tests/unit/table-and-figure.test.cjs",
+        "tests/unit/table-words.test.cjs",
         "tests/fixtures/curve-fit/reference.json"
       ],
       "status": "numerical agreement with SciPy on generated data",

@@ -1,7 +1,6 @@
 import {findText,replaceText,type TextHit} from '../../../packages/rf-visio/text';
 import {shapeBounds} from '../../../packages/rf-visio/drawing';
-import {caption,wireLabelPlace} from '../../../packages/rf-visio/svg';
-import {wirePieces} from '../../../packages/rf-visio/smart-route';
+import {caption,wireTextPlace} from '../../../packages/rf-visio/svg';
 import {act,el,entry,iconAct} from '../dom';
 import type {DiagramCanvas} from './canvas';
 import {problem,type DiagramStore} from './store';
@@ -20,7 +19,7 @@ export class FindBar{
  private go(by:number){
   const all=this.hits();if(!all.length){this.at=-1;this.update();return}this.at=((this.at<0?by>0?-1:0:this.at)+by+all.length)%all.length;const {page,hit}=all[this.at];this.store.open(page);
   if(hit.kind==='shape'){this.store.chosen=new Set([hit.id]);this.store.wire='';const s=this.store.drawing.shapes.find(s=>s.id===hit.id)!,b=shapeBounds(s),c=caption(s).box;this.canvas.paint();this.canvas.reveal({x:Math.min(b.x,c.x),y:Math.min(b.y,c.y),width:Math.max(b.x+b.width,c.x+c.width)-Math.min(b.x,c.x),height:Math.max(b.y+b.height,c.y+c.height)-Math.min(b.y,c.y)})}
-  else{this.store.chosen=new Set();this.store.wire=hit.id;const p=wireLabelPlace(wirePieces(this.store.drawing,this.store.connector!));this.canvas.paint();this.canvas.reveal({x:p.x-40,y:p.y-20,width:80,height:40})}
+  else{this.store.chosen=new Set();this.store.wire=hit.id;const p=wireTextPlace(this.store.drawing,this.store.connector!);this.canvas.paint();this.canvas.reveal({x:p.x-40,y:p.y-20,width:80,height:40})}
   this.update();
  }
  private one(){

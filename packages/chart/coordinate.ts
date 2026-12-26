@@ -8,9 +8,6 @@ export function svgCoordinate(value:number):string {
 export function linearCoordinate(value:number,lo:number,hi:number,origin:number,span:number):number {
  return origin+(value-lo)/(hi-lo)*span;
 }
-export function verticalCoordinate(value:number,lo:number,hi:number,bottom:number,height:number):number {
- return bottom-(value-lo)/(hi-lo)*height;
-}
 export function reflectionCoordinate(value:number,center:number,signedRadius:number):number {
  return center+value*signedRadius;
 }

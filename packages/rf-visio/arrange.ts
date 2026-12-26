@@ -120,7 +120,7 @@ export function arrangeSignalFlow(d:Drawing,ids:readonly string[],gapX=60,gapY=4
   placed.set(i,at);
  }
  const between=new Set(flow.map(e=>e.w.id)),moved=translate(d,units,u=>placed.get(all.indexOf(u))!);
- return {...moved,connectors:moved.connectors.map(w=>{if(!between.has(w.id))return w;const {bends,...rest}=w;return {...rest,autoRouteClearance:WIRE_GAP}})};
+ return {...moved,connectors:moved.connectors.map(w=>{if(!between.has(w.id))return w;const {bends,...rest}=w;return w.path?rest:{...rest,autoRouteClearance:WIRE_GAP}})};
 }
 
 
