@@ -51,7 +51,7 @@ const pass = n => console.log('PASS', n);
   await button('校正').click(); await p.locator('.b-cal-result h1').waitFor({ timeout: 20000 }); assert.match(await heading(), /^校正完成，3\d\d 點正常、\d+ 點不可信/); assert.match(await p.locator('.b-cal-result .b-note').first().innerText(), /不可信/);
   { // What is not to be trusted stays marked in the file, in the chart, and in every verdict read from it.
     const wait = p.waitForEvent('download'); await button('輸出 S2P').click(); assert.match(fs.readFileSync(await (await wait).path(), 'utf8'), /^! RF-Studio unreliable Hz: \d+\.\.20000000000$/m);
-    await button('畫成圖表').click(); await p.locator('path[data-doubtful]').first().waitFor(); assert.equal(await p.locator('path[data-doubtful]').count(), 2); await p.locator('.b-nav').getByText('校正板').click();
+    const pale = p.locator('.b-stage path[data-doubtful]'); await button('畫成圖表').click(); await pale.first().waitFor(); assert.equal(await pale.count(), 2); await p.locator('.b-nav').getByText('校正板').click();
   }
   pass('measured PCB lines calibrate, and the band where the boards disagree is called unreliable');
   { // These files say 1 ohm, which is how some analysers write "normalised": the values are compared as they are. Planes at the ends of a long thru are pointed out.
