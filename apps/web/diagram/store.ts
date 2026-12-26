@@ -1,6 +1,7 @@
 import {type Drawing,type Shape,type ShapeStyle,type WireStyle,assertLockedUnchanged,closeGroup,emptyDrawing,inGroup,openGroup,topGroup,expandGroups,selectionBounds,shapeBounds} from '../../../packages/rf-visio/drawing';
 import {parseVsdx} from '../../../packages/rf-visio/vsdx';
 import {backdropOf,bookOf,copyNetworkToPage,isBackground,MAX_PAGES,parseDrawingBook,validatePageName,type DrawingBook,type DrawingPage} from '../../../packages/rf-visio/book';
+import {paperOf} from '../../../packages/rf-visio/page-setup';
 import {titleBlock,type TitleField,writeTitle} from '../../../packages/rf-visio/title-block';
 import {parseDrawing} from '../../../packages/rf-visio/editor';
 import {refreshSmart} from '../../../packages/rf-visio/smart-route';
@@ -78,11 +79,12 @@ export class DiagramStore{
  }
  /** Draw another page behind this one; that page then has none of its own. */
  setBackground(id:string|undefined){const now=this.page;this.push({...this.state,pages:this.pages.map(p=>{const {background:_b,...rest}=p;return p.id===now.id?id?{...rest,background:id}:rest:p.id===id?rest:p})})}
- /** A new page with border and title block, behind every page that has no background yet. */
+ /** A new page with border and title block, behind every page of the same paper that has no background yet. */
  addTitleBlock(){
   if(this.pages.length>=MAX_PAGES){this.host.report(`最多 ${MAX_PAGES} 頁`);return}const id=this.id(),used=new Set(this.pages.map(p=>p.name)),day=new Date(),two=(n:number)=>String(n).padStart(2,'0');let name='背景',n=2;while(used.has(name))name='背景 '+n++;
+  const own=paperOf(this.page.drawing.page),fits=(p:DrawingPage)=>{const q=paperOf(p.drawing.page);return Math.abs(q.width-own.width)<1&&Math.abs(q.height-own.height)<1};
   const drawing=titleBlock(this.page.drawing.page,{date:`${day.getFullYear()}-${two(day.getMonth()+1)}-${two(day.getDate())}`});
-  if(this.push({...this.state,pages:[...this.pages.map(p=>p.background!==undefined||isBackground(this.pages,p.id)?p:{...p,background:id}),{id,name,drawing}]}))this.host.report('已加標題欄；每一頁共用');
+  if(this.push({...this.state,pages:[...this.pages.map(p=>p.background!==undefined||isBackground(this.pages,p.id)||!fits(p)?p:{...p,background:id}),{id,name,drawing}]}))this.host.report('已加標題欄；同樣大小的頁面共用');
  }
  writeTitle(field:TitleField,value:string){const id=this.page.background??this.page.id;try{this.push({...this.state,pages:this.pages.map(p=>p.id===id?{...p,drawing:writeTitle(p.drawing,field,value)}:p)})}catch(e){this.host.report(problem(e));this.changed()}}
  renamePage(id:string,name:string){try{const n=validatePageName(name.trim());this.push({...this.state,pages:this.pages.map(p=>p.id===id?{...p,name:n}:p)})}catch{this.host.report('頁面名稱要在 100 字以內');this.changed()}}

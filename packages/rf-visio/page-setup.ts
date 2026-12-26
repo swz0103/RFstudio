@@ -1,7 +1,7 @@
 /** Paper, colour and grid of one page, in drawing units of 1/96 inch. What is left out follows the program. */
-export interface PageSetup{readonly width?:number;readonly height?:number;readonly color?:string;/** Distance of the thin grid lines; every fifth is stronger. */readonly gap?:number;/** Steps in which things move. */readonly snap?:number;/** Where the grid starts. */readonly x?:number;readonly y?:number;readonly look?:'dots';/** Draw crossing wires without a bridge. */readonly flat?:true;/** How the wires of this page run, when not at right angles. */readonly wires?:'straight'|'curved';/** Lines pulled out of the rulers: parts stop at them, prints and pictures leave them out. */readonly guides?:readonly {readonly axis:'x'|'y';readonly position:number}[]}
+export interface PageSetup{readonly width?:number;readonly height?:number;readonly color?:string;/** Distance of the thin grid lines, every fifth stronger; left out, the grid follows the ruler and the zoom. */readonly gap?:number;/** Steps in which things move; left out, the marks of the ruler. */readonly snap?:number;/** Where grid and rulers start. */readonly x?:number;readonly y?:number;readonly look?:'dots';/** Draw crossing wires without a bridge. */readonly flat?:true;/** How the wires of this page run, when not at right angles. */readonly wires?:'straight'|'curved';/** Lines pulled out of the rulers: parts stop at them, prints and pictures leave them out. */readonly guides?:readonly {readonly axis:'x'|'y';readonly position:number}[]}
 export const MM=96/25.4;
-export const PAPER={width:1123,height:794},GRID={gap:20,snap:10};
+export const PAPER={width:1123,height:794};
 export const PAPERS:readonly (readonly [string,string,number,number])[]=[['a4','A4 橫式',297,210],['a4p','A4 直式',210,297],['a3','A3 橫式',420,297],['a3p','A3 直式',297,420],['letter','Letter 橫式',279.4,215.9],['wide','16:9 簡報',338.7,190.5]];
 export function validatePageSetup(value:unknown):PageSetup|undefined{
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('頁面設定格式錯誤');const v=value as Record<string,unknown>,out:Record<string,unknown>={};
@@ -15,4 +15,16 @@ export function validatePageSetup(value:unknown):PageSetup|undefined{
  return Object.keys(out).length?out as PageSetup:undefined;
 }
 export const paperOf=(p:PageSetup|undefined)=>({width:p?.width??PAPER.width,height:p?.height??PAPER.height});
-export const gridOf=(p:PageSetup|undefined)=>({gap:p?.gap??GRID.gap,snap:p?.snap??GRID.snap,x:p?.x??0,y:p?.y??0});
+const NICE=[.1,.2,.5,1,2,5,10,20,50,100,200,500,1000,2000],into=(whole:number,v:number)=>Math.abs(whole/v-Math.round(whole/v))<1e-9;
+/** The scale at this size on the screen, in millimetres: numbers on the ruler, grid lines between them, and the finest marks. Each divides the one before, so the grid always meets the ruler. */
+export function scaleAt(pixelsPerMm:number):{readonly step:number;readonly line:number;readonly tick:number}{
+ const pick=(from:number,pixels:number,whole?:number)=>NICE.find(v=>v>=from&&v*pixelsPerMm>=pixels&&(whole===undefined||into(whole,v)));
+ const step=pick(1,48)??2000,line=pick(0,9.5,step)??step;return {step,line,tick:pick(0,3.2,line)??line};
+}
+/** Files read from Visio before the grid followed the view kept its millimetre grid as fixed numbers. */
+const follows=(p:PageSetup|undefined)=>p?.gap===undefined||p.gap===18.898&&p.snap===3.78;
+/** The grid as it is at this view: it follows the ruler and the zoom unless the page has a distance of its own. */
+export function gridAt(p:PageSetup|undefined,zoom:number){
+ const own=follows(p)?undefined:p!.gap!,s=scaleAt(MM*zoom),snap=p?.gap!==undefined&&own===undefined?undefined:p?.snap;
+ return {auto:own===undefined,gap:own??s.line*MM,strong:own===undefined?s.step*MM:own*5,snap:snap??(own===undefined?s.tick*MM:own/2),ownSnap:snap,x:p?.x??0,y:p?.y??0};
+}

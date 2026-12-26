@@ -36,10 +36,10 @@ export class ChartPage {
   this.files=new FileList(host,id=>{if(this.windows.visible.some(k=>k[0]==='t')&&this.windows.active!=='t:'+id)this.windows.open('t:'+id,this.windows.active[0]==='t')},s=>parameterGrid(host,s,()=>this.current()),id=>this.table(id));
   this.props=new PropsPanel(host,()=>this.current(),()=>this.toggle('style',false),out);
   this.left.setAttribute('aria-label','檔案');this.right.setAttribute('aria-label','圖表細節');this.left.append(this.files.root);this.right.append(this.props.root);
-  grip(this.left,'right','rf-w-left',196,150,440);grip(this.right,'left','rf-w-props',290,250,520);floating(this.right,'.b-props-head');
+  grip(this.left,'right','rf-w-left',196,150,440);grip(this.right,'left','rf-w-props',290,250,520);this.props.pin=floating(this.right,'.b-props-head','rf-dock-props');
   this.root.append(this.left,el('div','b-center',this.windows.root,this.nothing),this.right);this.status.append(this.tabs,this.facts,this.arranged);
   for(const [k,name] of LAYOUTS){const b=act('',()=>{this.windows.arrange(k,this.wanted(k));this.sync()},'b-icon',name);b.dataset.k=k;b.append(icon(k));this.arranged.append(b)}
-  try{const v=JSON.parse(localStorage.getItem(KEEP)??'null') as unknown;if(Array.isArray(v)&&innerWidth>900)this.open=new Set(v.filter((s):s is Side=>s==='data'))}catch{/* preference only */}
+  try{const v=JSON.parse(localStorage.getItem(KEEP)??'null') as unknown;if(Array.isArray(v)&&innerWidth>900)this.open=new Set(v.filter((s):s is Side=>s==='data'||s==='style'&&this.right.classList.contains('w-docked')))}catch{/* preference only */}
   this.sides();
  }
  private pane(k:string,chart:ChartOwner,table:TableOwner):Pane|undefined{

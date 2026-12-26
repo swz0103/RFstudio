@@ -1,6 +1,6 @@
 import {Rulers} from './ruler';
 import {touches,type Seg} from '../../../packages/rf-visio/contours';
-import {gridOf,paperOf} from '../../../packages/rf-visio/page-setup';
+import {gridAt,paperOf} from '../../../packages/rf-visio/page-setup';
 import {shapeOf} from '../../../packages/rf-visio/shape-ops';
 import {topGroup,addCubicPath,addPolyline,addShape,copySelection,deletePolylineVertex,dragVectorNode,expandGroups,insertCubicAnchor,insertPolylineVertex,labelWire,mergeCubicAnchor,pasteSelection,placeCaption,setCustomPorts,setParams,portPosition,reconnectWire,removeWire,renameShape,rotateSelection,selectionBounds,setPage,shapeBounds,shapePorts,transformPoint,vectorNodes,resizeSelectionCorner,wireCurve,wirePoints,type Drawing,type Endpoint,type Shape} from '../../../packages/rf-visio/drawing';
 import {guidedDrag,hitWire,marqueeSelection,nearestPort,resizeShape,zoomAt,type Guide,type Point,type ResizeHandle,type Viewport} from '../../../packages/rf-visio/interaction';
@@ -70,10 +70,10 @@ export class DiagramCanvas{
  private sheets(d:Drawing){const b=drawingBox(d)??{x:1,y:1,width:1,height:1},{width:W,height:H}=paperOf(d.page),x=Math.min(0,Math.floor(b.x/W)),y=Math.min(0,Math.floor(b.y/H)),cols=Math.max(1,Math.ceil((b.x+b.width)/W))-x,rows=Math.max(1,Math.ceil((b.y+b.height)/H))-y;return {x:x*W,y:y*H,width:cols*W,height:rows*H,cols,rows}}
  private place(){const v=this.view;this.world.setAttribute('transform',`translate(${n1(v.x)} ${n1(v.y)}) scale(${v.zoom})`);this.background(this.shown??this.store.drawing);this.overlay()}
  private background(d:Drawing){
-  const t=this.sheets(d),z=this.view.zoom,line=1/z,paper=paperOf(d.page),g=gridOf(d.page),dots=d.page?.look==='dots',area=`x="${t.x}" y="${t.y}" width="${t.width}" height="${t.height}"`;
+  const t=this.sheets(d),z=this.view.zoom,line=1/z,paper=paperOf(d.page),g=gridAt(d.page,z),dots=d.page?.look==='dots',area=`x="${t.x}" y="${t.y}" width="${t.width}" height="${t.height}"`;
   const cell=(id:string,size:number,strong:boolean)=>{const n=+(line*2).toFixed(3),r=+(line*(strong?1.5:.9)).toFixed(3);return `<pattern id="${id}" x="${g.x}" y="${g.y}" width="${size}" height="${size}" patternUnits="userSpaceOnUse">${dots?`<path d="M0 0h.01M${size} 0h-.01M0 ${size}h.01M${size} ${size}h-.01" stroke="#5a6b7f" stroke-opacity="${strong?.75:.45}" stroke-width="${r*2}" stroke-linecap="round"/>`:`<path d="M${size} 0H0V${size}" fill="none" stroke="#5a6b7f" stroke-opacity="${strong?.23:.105}" stroke-width="${n}"/>`}</pattern>`};
   let breaks='';for(let i=1;i<t.cols;i++)breaks+=`M${t.x+i*paper.width} ${t.y}v${t.height}`;for(let i=1;i<t.rows;i++)breaks+=`M${t.x} ${t.y+i*paper.height}h${t.width}`;
-  this.paper.innerHTML=`<defs>${cell('bdMinor',g.gap,false)}${cell('bdMajor',g.gap*5,true)}</defs><rect class="bd-paper" ${area} fill="${d.page?.color??'#ffffff'}"/>${this.grid?`${g.gap*z>=6?`<rect ${area} fill="url(#bdMinor)"/>`:''}${g.gap*z>=1.5?`<rect ${area} fill="url(#bdMajor)"/>`:''}`:''}${breaks?`<path d="${breaks}" stroke="#9fb0c4" stroke-width="${line.toFixed(3)}" stroke-dasharray="${6/z} ${5/z}" fill="none"/>`:''}`;
+  this.paper.innerHTML=`<defs>${cell('bdMinor',g.gap,false)}${cell('bdMajor',g.strong,true)}</defs><rect class="bd-paper" ${area} fill="${d.page?.color??'#ffffff'}"/>${this.grid?`${g.gap*z>=6?`<rect ${area} fill="url(#bdMinor)"/>`:''}${g.strong*z>=7.5?`<rect ${area} fill="url(#bdMajor)"/>`:''}`:''}${breaks?`<path d="${breaks}" stroke="#9fb0c4" stroke-width="${line.toFixed(3)}" stroke-dasharray="${6/z} ${5/z}" fill="none"/>`:''}`;
  }
  // ---- drawing
  private readonly href=(data:string)=>{let u=this.urls.get(data);if(!u){const [head,body]=data.split(','),raw=atob(body),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);u=URL.createObjectURL(new Blob([bytes],{type:head.slice(5,head.indexOf(';'))}));this.urls.set(data,u)}return u};
@@ -114,7 +114,7 @@ export class DiagramCanvas{
    if(bez)out.push(`<path class="bd-lever" stroke-width="${1/z}" d="${pts.map((p,i)=>i%3===1?`M${pts[i-1].x} ${pts[i-1].y}L${p.x} ${p.y}`:i%3===2?`M${pts[i+1].x} ${pts[i+1].y}L${p.x} ${p.y}`:'').join('')}"/>`);
    pts.forEach((p,i)=>{if(v.closed&&bez&&i===pts.length-1)return;const lever=bez&&i%3!==0;out.push(lever?`<circle data-node="${i}" class="bd-node lever" cx="${p.x}" cy="${p.y}" r="${4/z}" stroke-width="${w}"/>`:`<rect data-node="${i}" class="bd-node" x="${p.x-4/z}" y="${p.y-4/z}" width="${8/z}" height="${8/z}" stroke-width="${w}"/>`)})}}
   if(this.pen.length){const last=this.penAt,all=last?[...this.pen,{p:last}]:this.pen;out.push(`<path class="bd-pen" stroke-width="${w}" d="${this.penPath(all)}"/>`,...this.pen.map((q,i)=>`<circle class="bd-node${i?'':' first'}" cx="${q.p.x}" cy="${q.p.y}" r="${4/z}" stroke-width="${w}"/>`))}
-  this.over.innerHTML=out.join('')+extra;this.rulers.draw(this.view,ids.length?selectionBounds(d,ids):undefined,this.root.clientWidth,this.root.clientHeight);this.svg.dataset.mode=this.mode;
+  this.over.innerHTML=out.join('')+extra;this.rulers.draw(this.view,this.net,ids.length?selectionBounds(d,ids):undefined,this.root.clientWidth,this.root.clientHeight);this.svg.dataset.mode=this.mode;
  }
  private guides(list:readonly Guide[],own=false){const z=this.view.zoom,r=this.root,a=this.at({clientX:this.svg.getBoundingClientRect().left,clientY:this.svg.getBoundingClientRect().top}),b={x:a.x+r.clientWidth/z,y:a.y+r.clientHeight/z};return list.map((g,i)=>{const path=g.axis==='x'?`M${g.position} ${a.y}V${b.y}`:`M${a.x} ${g.position}H${b.x}`;return `<path class="bd-guide${own?' own':''}" stroke-width="${1/z}" d="${path}"/>${own?`<path class="bd-guide-grip ${g.axis}" data-guide="${i}" stroke-width="${7/z}" d="${path}"/>`:''}`}).join('')}
  /** Pull a line out of a ruler, move one, or push it back into the ruler to take it away. */
@@ -146,7 +146,9 @@ export class DiagramCanvas{
   if(this.mode==='pen'&&this.pen.length){this.penAt=this.snapped(this.at(e));this.overlay();return}
   if((e.target as Element).closest('[data-port],[data-next]'))return;const id=this.part(this.at(e))??'';this.svg.classList.toggle('over',!!id);if(id!==this.hover){this.hover=id;this.overlay()}
  }
- snapped(p:Point):Point{const g=gridOf(this.store.drawing.page),to=(v:number,o:number)=>+(Math.round((v-o)/g.snap)*g.snap+o).toFixed(3);return this.snap?{x:to(p.x,g.x),y:to(p.y,g.y)}:p}
+ /** Grid of this page at this view. */
+ get net(){return gridAt(this.store.drawing.page,this.view.zoom)}
+ snapped(p:Point):Point{const g=this.net,to=(v:number,o:number)=>+(Math.round((v-o)/g.snap)*g.snap+o).toFixed(3);return this.snap?{x:to(p.x,g.x),y:to(p.y,g.y)}:p}
  // ---- pointer down
  private down(e:PointerEvent){
   this.closeStrip();this.closeEditor();this.svg.focus({preventScroll:true});if(e.pointerType==='touch'){this.finger.set(e.pointerId,{x:e.clientX,y:e.clientY});if(this.finger.size===2){this.session?.cancel?.();this.session=undefined;const [a,b]=[...this.finger.values()];this.pinch={gap:Math.hypot(a.x-b.x,a.y-b.y),view:this.view,mid:this.screen({clientX:(a.x+b.x)/2,clientY:(a.y+b.y)/2})};this.paint();return}}
@@ -197,7 +199,7 @@ export class DiagramCanvas{
  private entered=-1e9;
  /** Positions while the pointer holds the parts, with guide lines and what will be wired on release. */
  private carry(base:Drawing,ids:readonly string[],id:string,from:Point,p:Point,loose:boolean):Drawing{
-  const z=this.view.zoom,o=base.shapes.find(q=>q.id===id)!,hold=base.shapes.find(q=>ids.includes(q.id)&&q.bare)??o,plug=shapePorts(hold)[0],origin=plug?portPosition(base,{shapeId:hold.id,portId:plug.id}):ids.length>1&&o.groupId?selectionBounds(base,ids):o,g=gridOf(base.page),r=guidedDrag({id,ids,start:from,origin:{x:origin.x,y:origin.y},base,zero:{x:g.x,y:g.y},...(base.page?.guides?{lines:base.page.guides}:{})},p,this.snap&&!loose?g.snap:0,this.snap&&!loose?8/z:0),d=refreshSmart(base,r.drawing);let mark=this.guides(r.guides);
+  const z=this.view.zoom,o=base.shapes.find(q=>q.id===id)!,hold=base.shapes.find(q=>ids.includes(q.id)&&q.bare)??o,plug=shapePorts(hold)[0],origin=plug?portPosition(base,{shapeId:hold.id,portId:plug.id}):ids.length>1&&o.groupId?selectionBounds(base,ids):o,g=gridAt(base.page,z),r=guidedDrag({id,ids,start:from,origin:{x:origin.x,y:origin.y},base,zero:{x:g.x,y:g.y},...(base.page?.guides?{lines:base.page.guides}:{})},p,this.snap&&!loose?g.snap:0,this.snap&&!loose?8/z:0),d=refreshSmart(base,r.drawing);let mark=this.guides(r.guides);
   if(!loose){const cut=ids.length===1?findSplice(d,ids[0],14/z):undefined,j=cut?undefined:findJoin(d,ids,REACH);
    if(cut)mark+=`<path class="bd-wire" d="M${wirePieces(d,d.connectors.find(w=>w.id===cut)!).map(q=>q.x+' '+q.y).join('L')}" stroke-width="${6/z}"/>`;
    if(j){const a=portPosition(d,j.from),b=portPosition(d,j.to);mark+=`<path class="bd-pen" stroke-width="${2/z}" stroke-dasharray="${5/z} ${4/z}" d="M${a.x} ${a.y}L${b.x} ${b.y}"/>`+this.dots([a,b])}}
