@@ -33,7 +33,7 @@ export function initBench(host:BenchHost):Bench{
  const root=el('div','bench');root.id='bench';
  let page:Page='desk',queued=false;
  const log:{depth:number;text:string;at:string}[]=[];
- const chart=new ChartPage(host,new FigureOutput(host)),data=new DataPage(host,()=>go('chart'),id=>curve(undefined,id)),tools=new ToolsPage(host,{chart:()=>go('chart')}),cal=new CalPage(host,()=>go('chart'),ids=>{go('analysis');tools.open('規格判定');tools.judge(ids)}),desk=new DeskPage(host,go);
+ const chart:ChartPage=new ChartPage(host,new FigureOutput(host),(id,at)=>{go('data');data.reveal(id,at)}),data:DataPage=new DataPage(host,()=>go('chart'),id=>curve(undefined,id),(id,at)=>{go('chart');chart.locate(id,at)}),tools=new ToolsPage(host,{chart:()=>go('chart')}),cal=new CalPage(host,()=>go('chart'),ids=>{go('analysis');tools.open('規格判定');tools.judge(ids)}),desk=new DeskPage(host,go);
  const diagram=new DiagramPage(host,{chart(id){host.openPlot(id);go('chart')},budget(r){loadBudget(chainRows(r.chain));go('analysis');tools.open('串接預算')}});
  const sheet=el('main','b-sheet',chart.root,data.root,cal.root,tools.root,diagram.root);
  const logo=el('img','b-logo');logo.alt='RF Studio';logo.src=byId<HTMLImageElement>('logo').src;

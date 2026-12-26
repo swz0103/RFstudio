@@ -12,11 +12,13 @@ const unitOf=(label?:string)=>/\(([^)]+)\)/.exec(label??'')?.[1]??'';
 export interface ReadoutEvents {
  pick(target:FormatTarget|null):void;
  values(at:string,values:ReadonlyMap<string,string>):void;
+ /** What the point belongs to, written behind the name of its curve. */name?(traceId:string,index:number):string;
+ /** A press on or near a point of a curve. */point?(hit:{traceId:string;index:number}):void;
  menu(e:MouseEvent,hit:{traceId:string;index:number}|null,at:{x:number;y:number}|null):void;
 }
 /** Cursor for one chart: on XY every curve is read at the same X, on round charts the nearest point
  * is read as reflection and impedance. Drawn over the SVG, so exports never contain it. */
-export function attachReadout(host:BenchHost,chart:HTMLElement,plot:Plot,curves:Curve[],size:DisplaySize|undefined,events:ReadoutEvents):((e:MouseEvent)=>{x:number;y:number}|null)|undefined{
+export function attachReadout(host:BenchHost,chart:HTMLElement,plot:Plot,curves:Curve[],size:DisplaySize|undefined,events:ReadoutEvents,/** Point to mark from the start; it stays until the chart is pressed. */mark?:{traceId:string;index:number;gone():void}):((e:MouseEvent)=>{x:number;y:number}|null)|undefined{
  const svg=chart.querySelector('svg');if(!svg)return;
  const visible=curves.filter(c=>!c.hidden);
  const toSvg=(e:MouseEvent)=>{const m=svg.getScreenCTM()?.inverse();return m?new DOMPoint(e.clientX,e.clientY).matrixTransform(m):null};
@@ -31,11 +33,13 @@ export function attachReadout(host:BenchHost,chart:HTMLElement,plot:Plot,curves:
  };
  const hide=()=>{layer.hidden=true;events.values('',new Map())};
  let near:{traceId:string;index:number}|null=null,frame=0,last:MouseEvent|null=null;
- let read:(p:DOMPoint)=>boolean;let target:(p:DOMPoint,onLegend:boolean)=>FormatTarget|null;let data:(p:DOMPoint)=>{x:number;y:number}|null=()=>null;
+ const own=(id:string,i:number)=>{const t=events.name?.(id,i);return t?'　'+t:''};
+ let read:(p:DOMPoint)=>boolean;let locate:(c:Curve,i:number)=>DOMPoint;let target:(p:DOMPoint,onLegend:boolean)=>FormatTarget|null;let data:(p:DOMPoint)=>{x:number;y:number}|null=()=>null;
  if(plot.kind==='xy'){
   let view:ReturnType<typeof projection>;try{view=projection(plot,curves,size??false)}catch{return}
   const {X,Y,box:b}=view;
   target=(p,legend)=>legend?{kind:'legend'}:hitTarget(plot,curves,p.x,p.y,null,size??false);
+  locate=(c,i)=>new DOMPoint(X(c.points[i].x),Y(c.points[i].y,c.axis));
   const invert=(f:(v:number)=>number,goal:number,lo:number,hi:number)=>{for(let k=0;k<60;k++){const m=(lo+hi)/2;if((f(m)<goal)===(f(lo)<f(hi)))lo=m;else hi=m}return (lo+hi)/2};
   const span=(pick:(c:Curve)=>number[])=>{const v=visible.flatMap(pick).filter(Number.isFinite);return v.length?[v.reduce((a,c)=>Math.min(a,c)),v.reduce((a,c)=>Math.max(a,c))]:[0,1]};
   let ranges:number[][]|undefined;
@@ -56,7 +60,7 @@ export function attachReadout(host:BenchHost,chart:HTMLElement,plot:Plot,curves:
    const x=lead.c.points[lead.i].x,rows:[string,string,string][]=[],values=new Map<string,string>();near=null;let best=Infinity;
    for(const c of visible){
     if(c.map)continue;const i=nearest(c.points,x),q=c.points[i];if(i<0||Math.abs(X(q.x)-X(x))>12){dot(c,null);continue}
-    const py=Y(q.y,c.axis),u=unitOf(c.yLabel);values.set(c.id,num(q.y));rows.push([c.name,num(q.y)+(u?' '+u:''),c.color]);dot(c,py>=b.top-1&&py<=b.bottom+1?place(X(q.x),py):null);
+    const py=Y(q.y,c.axis),u=unitOf(c.yLabel);values.set(c.id,num(q.y));rows.push([c.name+(own(c.id,i)),num(q.y)+(u?' '+u:''),c.color]);dot(c,py>=b.top-1&&py<=b.bottom+1?place(X(q.x),py):null);
     if(Math.abs(py-p.y)<best){best=Math.abs(py-p.y);near={traceId:c.id,index:i}}
    }
    const top=place(X(x),b.top),bottom=place(X(x),b.bottom);line.hidden=false;Object.assign(line.style,{left:top.x+'px',top:top.y+'px',height:bottom.y-top.y+'px'});
@@ -65,6 +69,7 @@ export function attachReadout(host:BenchHost,chart:HTMLElement,plot:Plot,curves:
   };
  }else{
   const g=chartGeometry(plot,visible.length,false,size??false),R=g.radius/rfDisplayRange(visible,plot.settings?.rfRadius);
+  locate=(c,i)=>new DOMPoint(g.cx+c.points[i].x*R,g.cy-c.points[i].y*R);
   target=(p,legend)=>{if(legend)return {kind:'legend'};return read(p)&&near?{kind:'curve',traceId:near.traceId}:null};
   read=p=>{
    let hit:{c:Curve;i:number}|null=null,d=28;
@@ -72,19 +77,21 @@ export function attachReadout(host:BenchHost,chart:HTMLElement,plot:Plot,curves:
    if(!hit)return false;
    const {c,i}=hit,q=c.points[i],t=plot.traces.find(t=>t.id===c.id),net=t&&!t.derivation?host.parsed(t.sourceId)?.net:undefined,rows:[string,string,string][]=[];near={traceId:c.id,index:i};line.hidden=true;
    const f=net&&net.freqHz.length===c.points.length?net.freqHz.at(i):undefined;
-   rows.push([c.name,`${num(Math.hypot(q.x,q.y))} ∠ ${num(Math.atan2(q.y,q.x)*180/Math.PI)}°`,c.color]);
+   rows.push([c.name+own(c.id,i),`${num(Math.hypot(q.x,q.y))} ∠ ${num(Math.atan2(q.y,q.x)*180/Math.PI)}°`,c.color]);
    const [a,b]=(t?.param??'').split(',').map(Number),z0=net?.z0[a];
    if(plot.kind==='smith'&&z0&&a===b&&z0.im===0){const den=(1-q.x)**2+q.y**2;if(den>1e-12){const re=z0.re*(1-q.x*q.x-q.y*q.y)/den,im=z0.re*2*q.y/den;rows.push(['阻抗',`${num(re)} ${im<0?'−':'+'} j${num(Math.abs(im))} Ω`,''])}}
    for(const v of visible)dot(v,v.id===c.id?place(g.cx+q.x*R,g.cy-q.y*R):null);
    show(rows,f===undefined?c.name:num(f/1e9,6)+' GHz',place(p.x,p.y));return true;
   };
  }
+ let pin:HTMLElement|undefined;
+ if(mark){const c=visible.find(q=>q.id===mark.traceId);if(c?.points[mark.index]&&read(locate(c,mark.index))){pin=layer.cloneNode(true) as HTMLElement;pin.classList.add('b-pin');layer.hidden=true;chart.append(pin)}}
  const onLegend=(e:Event)=>!!(e.target as Element).closest?.('[data-legend]');
  svg.addEventListener('pointermove',e=>{if(e.buttons){hide();return}last=e;frame||=requestAnimationFrame(()=>{frame=0;if(!last)return;const p=toSvg(last);if(!p||onLegend(last)||!read(p)){near=null;hide()}})});
  svg.addEventListener('pointerleave',()=>{last=null;hide()});
  let down:{x:number;y:number}|null=null;
- svg.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};hide()});
- svg.addEventListener('click',e=>{if(!down||Math.hypot(e.clientX-down.x,e.clientY-down.y)>4)return;const p=toSvg(e);if(p)events.pick(target(p,onLegend(e)))});
+ svg.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};hide();if(pin){pin.remove();pin=undefined;mark!.gone()}});
+ svg.addEventListener('click',e=>{if(!down||Math.hypot(e.clientX-down.x,e.clientY-down.y)>4)return;const p=toSvg(e);if(!p)return;if(events.point&&!onLegend(e)&&read(p)&&near)events.point(near);events.pick(target(p,onLegend(e)))});
  svg.addEventListener('contextmenu',e=>{const p=toSvg(e);e.preventDefault();e.stopPropagation();if(p)read(p);events.menu(e,near,p&&data(p))});
  return e=>{const p=toSvg(e);return p&&data(p)};
 }

@@ -6,7 +6,9 @@ import {openContextMenu} from './menu';
 import {attachLegend} from './chart/legend';
 import {attachView} from './chart/view';
 import {act,el,entry,iconAct,press,refill} from './dom';
-import {FileList,newPlot,parameterGrid} from './files';
+import {FileList,columnTrace,networkTrace,newPlot,parameterGrid,shortName} from './files';
+import {tableChoice} from '../../packages/app/resolve-plot';
+import type {TablePlace} from './data-page';
 import type {BenchHost} from './host';
 import {attachNotes,signs} from './notes';
 import {PropsPanel,type Tab} from './props';
@@ -23,8 +25,8 @@ export class ChartPage {
  private readonly stage=el('div','b-stage');private readonly plots=el('div');private readonly tabs=el('div','b-tabs');
  private readonly left=el('aside','b-drawer left');private readonly right=el('aside','b-drawer right');
  private readonly files:FileList;private readonly props:PropsPanel;private readonly bar:Record<string,HTMLButtonElement>={};
- private open=new Set<Side>();private boxing=false;
- constructor(private readonly host:BenchHost,private readonly out:FigureOutput){
+ private open=new Set<Side>();private boxing=false;/** Point shown because the table asked for it. */private marked?:{plot:string;traceId:string;index:number}|undefined;
+ constructor(private readonly host:BenchHost,private readonly out:FigureOutput,/** Show one value in the table. */private readonly table:(id:string,at:TablePlace)=>void){
   this.files=new FileList(host,()=>{},s=>parameterGrid(host,s,()=>this.current()));
   this.props=new PropsPanel(host,()=>this.current(),()=>this.toggle('style',false),out);
   this.left.setAttribute('aria-label','資料');this.right.setAttribute('aria-label','樣式');
@@ -58,6 +60,7 @@ export class ChartPage {
   pick:(t:import('./chart/pick').FormatTarget|null)=>{if(this.boxing||!t)return;this.toggle('style',true);if(t.kind==='curve')this.props.select(t.traceId);else this.props.show(t.kind==='legend'?'圖例':t.axis==='x'?'X 軸下限':t.axis==='left'?'Y 軸下限':'右 Y 軸下限')},
   values:(_:string,v:ReadonlyMap<string,string>)=>this.props.showValues(v),
   menu:(e:MouseEvent,hit:{traceId:string;index:number}|null,at:{x:number;y:number}|null)=>{const h=this.host;openContextMenu([
+   ...(hit&&this.place(p,hit)?[{label:'看這一列數值',run:()=>{const q=this.place(p,hit)!;this.table(q.id,q.at)}},'-' as const]:[]),
    ...(hit?[{label:'加標記',run:()=>{h.dispatch({type:'marker-add',plotId:p.id,traceId:hit.traceId,index:hit.index})}}]:[]),
    ...(at?[{label:'加文字',run:()=>this.note(p,at,e)}]:[]),
    ...(p.markers.length?[{label:'移除全部標記',run:()=>{const q=structuredClone(p);q.markers=[];h.dispatch({type:'replace',plots:h.plots().map(v=>v.id===p.id?q:v)})}}]:[]),
@@ -65,6 +68,20 @@ export class ChartPage {
    {label:'框選放大',run:()=>this.tool('box')},{label:'看全部',run:()=>this.fit()},'-',
    {label:'複製圖片',run:()=>void this.copy(p)},{label:'輸出',run:()=>void this.out.image(p)}],e.clientX,e.clientY,'圖表')},
  });
+ /** Where the numbers of a point stand; a curve made from others has no row of its own. */
+ private place(p:Plot,hit:{traceId:string;index:number}):{id:string;at:TablePlace}|undefined{
+  const t=p.traces.find(q=>q.id===hit.traceId);if(!t||t.derivation||t.bins!==undefined||t.map)return undefined;const d=this.host.parsed(t.sourceId);if(!d)return undefined;
+  if(d.net)return {id:t.sourceId,at:{row:hit.index,param:t.param,sheet:0,x:0}};const {sheet,x}=tableChoice(t.mode);return {id:t.sourceId,at:{row:hit.index,param:t.param,sheet,x}};
+ }
+ /** Mark one value of a table in the chart that shows it; without such a chart a new one is made. */
+ locate(id:string,at:TablePlace){
+  const h=this.host,s=h.sources().find(q=>q.id===id),net=!!h.parsed(id)?.net;if(!s)return;
+  const own=(p:Plot,exact:boolean)=>p.traces.find(t=>{const q=!t.hidden&&t.sourceId===id&&this.place(p,{traceId:t.id,index:at.row})?.at;return !!q&&(net||q.sheet===at.sheet)&&(!exact||q.param===at.param&&(net||q.x===at.x))}),plots=[...h.plots()].sort((a,b)=>Number(b.id===this.view)-Number(a.id===this.view));
+  let p=plots.find(q=>own(q,true))??(net?plots.find(q=>own(q,false)):undefined),t=p&&(own(p,true)??own(p,false));
+  if(!p||!t){p=newPlot(h,'xy',shortName(s));const [i,j]=at.param.split(',').map(Number);p.traces.push(t=net?networkTrace(h,p,s,i,j):columnTrace(h,p,s,at.sheet,at.x,Number(at.param),h.parsed(id)?.sheets?.[at.sheet]?.columns[Number(at.param)]??h.parsed(id)?.table?.columns[Number(at.param)]??'數值'));if(!h.dispatch({type:'add',plot:p},p.id))return}
+  else if(this.view!==p.id)h.openPlot(p.id);
+  this.marked={plot:p.id,traceId:t.id,index:at.row};this.draw();if(!this.stage.querySelector('.b-pin'))h.report('這一點不在圖的範圍內，請按「看全部」');
+ }
  private note(p:Plot,at:{x:number;y:number},e:MouseEvent){
   const box=this.stage.getBoundingClientRect(),i=entry('圖上的文字','',v=>{close();if(!v.trim())return;const s=structuredClone(p.settings??defaults());s.notes.push({...at,text:v.trim()});this.host.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:s}})});
   i.classList.add('b-note-entry');i.placeholder='輸入文字，按 Enter';i.style.width='240px';i.style.left=e.clientX-box.left+'px';i.style.top=e.clientY-box.top+'px';const bar=signs(i);bar.classList.add('b-note-signs');bar.style.left=i.style.left;bar.style.top=e.clientY-box.top+40+'px';let gone=false;const close=()=>{if(gone)return;gone=true;i.remove();bar.remove()};i.addEventListener('blur',close);this.stage.append(i,bar);i.focus({preventScroll:true});
@@ -79,7 +96,7 @@ export class ChartPage {
   this.attach(chart,p,curves,size);attachLegend(chart,p,patch=>this.host.dispatch({type:'plot-edit',plotId:p.id,patch}),()=>!this.host.busy());attachView(this.host,chart,p,curves,size,()=>this.boxing);
  }
  /** The sheet is shown at most this much larger than on paper, so that small print stays small. */
- private attach(chart:HTMLElement,p:Plot,curves:Curve[],size:DisplaySize|undefined){this.drawn=this.stageSize();chart.classList.add('b-canvas');this.stage.classList.toggle('b-paper-view',this.paper);const area=this.area;if(this.paper&&size&&area){const k=Math.min((area.width-72)/size.width,(area.height-72)/size.height,this.out.page.widthMm/25.4*96*LARGEST/size.width);chart.classList.add('paper');chart.classList.toggle('clear',this.out.page.clear);chart.style.width=size.width*k+'px';chart.style.height=size.height*k+'px'}const at=attachReadout(this.host,chart,p,curves,size,this.events(p));if(at&&!this.boxing)attachNotes(this.host,chart,p,curves,size,at)}
+ private attach(chart:HTMLElement,p:Plot,curves:Curve[],size:DisplaySize|undefined){this.drawn=this.stageSize();chart.classList.add('b-canvas');this.stage.classList.toggle('b-paper-view',this.paper);const area=this.area;if(this.paper&&size&&area){const k=Math.min((area.width-72)/size.width,(area.height-72)/size.height,this.out.page.widthMm/25.4*96*LARGEST/size.width);chart.classList.add('paper');chart.classList.toggle('clear',this.out.page.clear);chart.style.width=size.width*k+'px';chart.style.height=size.height*k+'px'}const at=attachReadout(this.host,chart,p,curves,size,this.events(p),this.marked?.plot===p.id?{...this.marked,gone:()=>{this.marked=undefined}}:undefined);if(at&&!this.boxing)attachNotes(this.host,chart,p,curves,size,at)}
  /** All charts at once: as many columns as keep every chart readable. */
  private overview():DocumentFragment{
   this.drawn=this.stageSize();this.stage.classList.remove('b-paper-view');const f=document.createDocumentFragment(),plots=this.host.plots(),box=this.area;if(!plots.length||!box)return f;
