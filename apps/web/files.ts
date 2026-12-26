@@ -3,7 +3,7 @@ import {benchPalette,benchPlotSettings,nextTraceColor} from '../../packages/mode
 import {axisForNewTrace} from '../../packages/model/rf-axis-policy';
 import {hasGeneratedColumns} from '../../packages/parsers/table';
 import type {Plot} from '../../packages/model/plot';
-import {listed} from '../../packages/model/dataset';
+import {listed,listedAll} from '../../packages/model/dataset';
 import {stageSourceReplacement} from '../../packages/app/replace-source';
 import {openContextMenu} from './menu';
 import {act,el,entry,glyph,iconAct,press,refill} from './dom';
@@ -16,7 +16,7 @@ export function frequencyRange(lo:number,hi:number):string{
 export function describe(host:BenchHost,s:Source,points=true):string{
  const d=host.parsed(s.id);if(!d)return '';
  if(d.net){const n=d.net.freqHz.length;return `${d.net.ports} 埠　${frequencyRange(d.net.freqHz.at(0)??0,d.net.freqHz.at(n-1)??0)}${points?`　${n} 點`:''}`}
- return `${listed(d.table).length} 欄　${d.table.rows.length} 列`;
+ return `${listedAll(d.table).length} 欄　${d.table.rows.length} 列`;
 }
 export const shortName=(s:Source)=>sourceLabel(s).replace(/\.[a-z0-9]{1,5}$/i,'');
 const inUse=(p:Plot|undefined,id:string,param:string)=>p?.traces.find(t=>t.sourceId===id&&t.param===param&&!t.derivation);

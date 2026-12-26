@@ -1,8 +1,9 @@
 import {CURVE_OPS,curveDefaults,needsTwo,runCurve,unitOf,type CurveAnswer,type CurveOp,type CurveSettings} from '../../../packages/app/curve-tool';
-import {csvCell} from '../../../packages/format/csv';
+import {batchCurves,batchRows,batchValues,runBatch} from '../../../packages/app/curve-batch';
 import {benchPlotSettings} from '../../../packages/model/origin-style';
 import type {Curve} from '../../../packages/chart/multi';
 import {act,choice,el,entry,refill} from '../dom';
+import type {Source} from '../../../packages/model/source';
 import {columnTrace,newPlot,shortName} from '../files';
 import type {BenchHost} from '../host';
 import {BLUE,GREEN,number,ORANGE,plain,remembered,show,ToolFrame} from '../rf/frame';
@@ -13,7 +14,7 @@ let asked:{op?:CurveOp;file?:string}={};
 export const startCurve=(op?:CurveOp,file?:string)=>{asked={op,file}};
 /** Smoothing, slope, area, spectrum, peaks, bandwidth and two-curve arithmetic, one at a time on one picture. */
 export class CurveTool extends ToolFrame{
- private readonly keep=remembered('curve',{op:'smooth' as CurveOp,...curveDefaults});private readonly a:CurvePick;private readonly b:CurvePick;private second=false;private from=NaN;private to=NaN;private readonly table=el('div','b-fit-files');
+ private readonly keep=remembered('curve',{op:'smooth' as CurveOp,...curveDefaults});private readonly a:CurvePick;private readonly b:CurvePick;private second=false;private many=false;private from=NaN;private to=NaN;private readonly table=el('div','b-fit-files');
  constructor(host:BenchHost,protected readonly chart:()=>void){super(host,chart);this.a=new CurvePick(host);this.b=new CurvePick(host,' B');this.main.append(this.table)}
  open(){const {op,file}=asked;asked={};if(op)this.keep.value.op=op;if(file)this.a.file=file;super.open()}
  private set(change:Partial<CurveSettings>&{op?:CurveOp}){Object.assign(this.keep.value,change);this.keep.save();this.render()}
@@ -50,7 +51,7 @@ export class CurveTool extends ToolFrame{
   const ink=[BLUE,GREEN],made:Curve[]=r.curves.map((c,i)=>({id:'r'+i,name:c.name,color:two&&!r!.apart?BLUE:ink[i],axis:'left',xLabel:c.x??input.x,yLabel:c.y??input.y,points:c.points,width:2,...(c.dots?{display:'points' as const,pointSize:4}:{})}));
   const file=r.table.rows.length>0&&!['peaks','width','stats'].includes(op),name=shortName(s)+' '+CURVE_OPS.find(q=>q[0]===op)![1];
   this.title(r.head,two&&t?`${shortName(s)}　與　${shortName(t)}`:shortName(s),file?act('加到圖表',()=>void this.add(name,r!),'b-primary'):r.table.rows.length?act('輸出表格',()=>this.csv(name+'.csv',[r!.table.columns,...r!.table.rows.map(q=>q.map(v=>v??''))]),'b-primary'):null);
-  this.list(file||op==='stats'?undefined:r.table);
+  this.list(file||op==='stats'?undefined:r.table);this.others(op,s,t,input,b as PickedCurve|undefined);
   // The colour of a limit band says whether it is wanted: a passband is blue, an excess is red.
   this.draw(r.apart?made:[...base,...made],r.bands.map(q=>({...q,color:op==='error'?'#d9805f':'#5b97ea',text:op==='baseline'?'參考':''})),[undefined,undefined],r.lines);
  }
@@ -58,9 +59,22 @@ export class CurveTool extends ToolFrame{
   if(!t||!t.rows.length){refill(this.table);return}const body=el('tbody'),max=200;for(const r of t.rows.slice(0,max))body.append(el('tr','',...r.map(v=>el('td','',v===null?'':show(v,6)))));
   refill(this.table,el('div','b-fit-scroll',el('table','',el('thead','',el('tr','',...t.columns.map(c=>el('th','',c)))),body)),t.rows.length>max?el('p','b-note',`只列前 ${max} 筆，輸出的表格是完整的`):'');
  }
+ /** The same operation, with the same settings, on every other file that has the curve. */
+ private others(op:CurveOp,now:Source,second:Source|undefined,like:PickedCurve,b:PickedCurve|undefined){
+  const net=!!this.host.parsed(now.id)?.net,mates=this.host.sources().filter(q=>q.id!==now.id&&q.id!==second?.id&&!!this.host.parsed(q.id)?.net===net);if(!mates.length)return;
+  if(!this.many){this.table.append(act(`其他 ${mates.length} 個檔案也照樣${needsTwo(op)?'和 B '+(op==='math'?'計算':'比較'):'處理'}`,()=>{this.many=true;this.render()},'b-link b-blue'));return}
+  const lines=runBatch(op,[now,...mates].map(q=>({id:q.id,name:shortName(q),curve:this.a.read(q)})),like,b,this.keep.value,this.from,this.to),values=batchValues(lines),every=op==='peaks'?batchRows(lines):values,what=CURVE_OPS.find(q=>q[0]===op)![1],curves=!['stats','peaks','width'].includes(op);
+  const body=el('tbody'),t=el('table','',el('thead','',el('tr','',...values.columns.map(c=>el('th','',c)))),body);
+  lines.forEach((l,i)=>{const tr=el('tr',l.id===now.id?'on':'',el('td','',act(l.name,()=>{this.a.file=l.id;this.render()})));if(l.answer)tr.append(...values.rows[i].slice(1).map(v=>el('td','',typeof v==='number'?show(v,5):'')));else{const td=el('td','',l.why);td.colSpan=Math.max(1,values.columns.length-1);tr.append(td)}body.append(tr)});
+  refill(this.table,el('div','b-fit-head',act('收起',()=>{this.many=false;this.render()}),act('輸出表格',()=>this.csv(what+' 結果.csv',[every.columns,...every.rows.map(r=>r.map(v=>v??''))]),'b-link b-blue'),act('做成專案表格',()=>void this.keepTable(what+' 結果',every),'b-link b-blue'),...(curves?[act('全部畫在一張圖',()=>void this.together(what,lines,like),'b-link b-blue')]:[])),el('div','b-fit-scroll',t));
+ }
+ private async together(what:string,lines:ReturnType<typeof runBatch>,like:PickedCurve){
+  try{const t=batchCurves(lines,like),id=await this.addTable(`${what} ${t.pairs.length} 個檔案`,t),file=this.host.sources().find(q=>q.id===id);if(!file)return;const p=newPlot(this.host,'xy',what);
+   t.pairs.forEach(([x,y])=>p.traces.push(columnTrace(this.host,p,file,0,x,y,t.columns[y])));p.settings??=benchPlotSettings();p.settings.axisTitles={...p.settings.axisTitles,x:t.columns[t.pairs[0][0]],left:t.y};if(this.host.dispatch({type:'add',plot:p},p.id))this.chart()}catch(e){this.host.report((e as Error).message)}
+ }
  /** The result becomes a file of the project, so it can be drawn, edited and saved like any other. */
  private async add(name:string,r:CurveAnswer){
-  const {columns,rows}=r.table,text=[columns.map(csvCell).join(),...rows.map(q=>q.map(v=>v??'').join())].join('\n')+'\n',id=await this.host.addFile(name+'.csv',text),file=this.host.sources().find(q=>q.id===id);if(!file)return;
+  const {columns}=r.table,id=await this.addTable(name,r.table),file=this.host.sources().find(q=>q.id===id);if(!file)return;
   const p=newPlot(this.host,'xy',name),from=r.apart&&columns.length>2?2:1,to=r.apart?from+1:columns.length;for(let y=from;y<to;y++)p.traces.push({...columnTrace(this.host,p,file,0,0,y,columns[y]),color:[BLUE,ORANGE,GREEN][(y-from)%3]});
   p.settings??=benchPlotSettings();if(p.traces.length>1)p.settings.axisTitles={...p.settings.axisTitles,left:columns[1]};if(this.host.dispatch({type:'add',plot:p},p.id))this.chart();
  }

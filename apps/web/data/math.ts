@@ -15,5 +15,6 @@ export function mathParts(n:Expression):Part[]{
    if(n.op==='^')return [...wrap(n.a,5),el('sup','',...mathParts(n.b))];
    if(n.op==='*')return [...wrap(n.a,2),n.b.t==='n'?' · ':'\u2009',...wrap(n.b,2)];
    return [...mathParts(n.a),n.op==='+'?' + ':' − ',...wrap(n.b,n.op==='-'?2:1)];
+  default:return [];
  }
 }

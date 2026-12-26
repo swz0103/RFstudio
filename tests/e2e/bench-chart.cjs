@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { details, tool } = require('./product.cjs');
+const { analysis, details, tool } = require('./product.cjs');
 const { engine, kind } = require('../support/browser.cjs');
 
 const root = path.resolve(__dirname, '../..'), url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href, pass = n => console.log('PASS', n);
@@ -95,7 +95,10 @@ const filter = (name, centre) => { const out = ['# GHz S DB R 50']; for (let i =
   await pick('要做什麼', 'delay'); near(await value('延遲'), 600, .01); await pick('要做什麼', 'peaks'); await pick('參數', '0,0'); await pick('要找', '1'); assert.equal(await title(), '1 個谷'); near(await value('最低處'), 4, .001); assert.match((await save(() => button('輸出表格', own).click())).text, /深度/);
   await pick('參數', '1,0'); await pick('要做什麼', 'math'); await pick('檔案 B', { label: 'low' }); await pick('參數 B', '1,0'); assert.equal(await value('最大'), 0); await pick('檔案 B', { label: 'high' }); await pick('要做什麼', 'error'); near(await value('交點'), 5, .001); assert.match(await title(), /超出/); await shot('curve-error');
   for (const op of ['smooth', 'slope', 'stats', 'integral', 'baseline', 'resample', 'spectrum']) { await pick('要做什麼', op); assert.doesNotMatch(await title(), /還不能/, op); }
-  await pick('要做什麼', 'smooth'); await button('加到圖表').click(); await p.locator('.w-stat .b-tabs').getByText('low 平滑').waitFor(); assert.ok(await stage.locator('path').count() > 2);
+  // The same for every file: a line of numbers each, a table of the project, one chart with all of them.
+  await pick('檔案', { label: 'low' }); await pick('要做什麼', 'width'); await set('數值', '3', own); await button('其他 1 個檔案也照樣處理').click(); const each = own.locator('.b-fit-files tbody tr'); assert.equal(await each.count(), 2); assert.match(await each.nth(1).innerText(), /^high\s+1\.(59|6)/); const wide = await save(() => own.locator('.b-fit-files').getByText('輸出表格').click()); assert.match(wide.text, /檔案,帶寬/); assert.match(wide.text, /\nhigh,/);
+  await button('做成專案表格').click(); await p.waitForFunction(() => /已放進檔案清單/.test(document.getElementById('status').textContent)); await shot('curve-batch');
+  await pick('要做什麼', 'smooth'); await button('全部畫在一張圖').click(); await p.locator('.w-stat .b-tabs').getByText('平滑', { exact: true }).waitFor(); await p.waitForFunction(() => { const t = document.querySelector('.w-win.on .b-stage svg')?.textContent ?? ''; return t.includes('low') && t.includes('high'); }); await shot('curve-together'); await analysis(p, '曲線運算'); await pick('檔案', { label: 'low' }); await pick('要做什麼', 'smooth'); await button('加到圖表').click(); await p.locator('.w-stat .b-tabs').getByText('low 平滑').waitFor(); assert.ok(await stage.locator('path').count() > 2);
   await p.keyboard.press('Control+k'); await p.locator('.b-search input').fill('頻譜'); await p.keyboard.press('Enter'); assert.equal(await title(), '頻譜');
   pass('curve operations give the numbers they were made from');
   assert.deepEqual(errors, []); await b.close();
