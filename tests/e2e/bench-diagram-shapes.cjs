@@ -16,7 +16,8 @@ const url = pathToFileURL(process.env.RF_BENCH_HTML || path.resolve(__dirname, '
   const draw = async (what, ...at) => { await button('畫圖形').click(); await item(what); await drag(...at); }, all = async () => { await p.keyboard.press('Control+a'); await settle(); }, clear = async () => { await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await all(); await p.keyboard.press('Delete'); await settle(); assert.equal(await count(), 0); };
   const fresh = async name => { await p.locator('.bd-library').getByLabel('搜尋元件').fill(name); await p.locator(`.bd-library [data-kind="${name}"]`).click(); await settle(); const r = await boxOf(p.locator('.bd-art [data-shape]').last()); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height }; };
 
-  await button('縮放到 100%').click(); await settle(); await draw('圓、橢圓', X, Y, X + 160, Y + 160); await draw('直線', X - 40, Y + 80, X + 200, Y + 80); assert.equal(await count(), 2); await all();
+  const zoom = p.getByLabel('畫面比例', { exact: true }), view = async v => { await zoom.fill(v); await zoom.press('Enter'); await settle(); };
+  await view('100'); await draw('圓、橢圓', X, Y, X + 160, Y + 160); await draw('直線', X - 40, Y + 80, X + 200, Y + 80); assert.equal(await count(), 2); await all();
   await button('分割').click(); await settle(); assert.equal(await count(), 2, 'a circle cut by a line is two half circles');
   const half = await p.locator('.bd-art [data-shape]').evaluateAll(n => n.map(e => { const r = e.getBBox(); return r.width / r.height; })); for (const r of half) assert.ok(Math.abs(r - 2) < .01, 'twice as wide as high: ' + r);
   await shot('s_half'); await p.keyboard.press('Control+z'); await settle(); assert.equal(await count(), 2); await clear();
@@ -50,5 +51,21 @@ const url = pathToFileURL(process.env.RF_BENCH_HTML || path.resolve(__dirname, '
   const lo = await boxOf(p.locator('.bd-art [data-shape]').filter({ hasText: 'LO' })), c = [lo.x + lo.width / 2, lo.y + lo.height / 2], before = await count(); await click(...c); await click(...c); assert.ok(await inside(), 'a second press goes into the group'); await p.keyboard.press('Delete'); await settle(); assert.equal(await count(), before - 1);
   await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await settle(); assert.ok(!await inside());
   pass('paper, colour and grid; a Visio page keeps its own; single things in a group can be removed');
+
+  await p.locator('.b-diagram').getByRole('button', { name: '新增頁面' }).click(); await settle(); await view('50%'); const now = async name => Number(await field(name).inputValue()), near = (a, v, t, why) => assert.ok(Math.abs(a - v) < t, `${why}: ${a}, not ${v}`);
+  const paper = await boxOf(p.locator('.bd-paper')), stage = await boxOf(p.locator('.bd-stage')), MM = 96 / 25.4;
+  // The long line of the top ruler that stands for 0 is where the paper begins.
+  const long = () => p.locator('.bd-ruler.top').evaluate(c => { const g = c.getContext('2d'), k = c.width / c.clientWidth, d = g.getImageData(0, Math.round(k), c.width, 1).data, out = []; for (let i = 0; i < c.width; i++) if (d[i * 4 + 3] > 200 && d[i * 4] < 120) out.push(i / k); return out; });
+  const lines = await long(); assert.ok(lines.some(x => Math.abs(x - (paper.x - stage.x)) <= 1.5), 'zero of the ruler at the corner of the paper'); assert.ok(lines.some(x => Math.abs(x - (paper.x - stage.x) - 25 * MM) <= 1.5), '50 mm at half size');
+  await view('100');
+  await fresh('amplifier'); const part = () => boxOf(p.locator('.bd-art [data-shape]').last()), first = await now('寬'), high = await now('高'), at = [await now('X 座標'), await now('Y 座標')]; assert.equal(await now('縮放百分比'), 100); near((await part()).width, first * MM, 4, 'width in millimetres');
+  await set('縮放百分比', '200'); near(await now('寬'), first * 2, .02, 'twice as wide'); near(await now('高'), high * 2, .02, 'twice as high'); near(await now('X 座標'), at[0] - first / 2, .02, 'the middle stays');
+  await set('縮放百分比', '100'); near(await now('寬'), first, .01, 'back to its own size'); await set('寬', '30'); assert.equal(await now('寬'), 30); near(await now('高'), high, .01, 'only the width');
+  await set('X 座標', '50'); await set('Y 座標', '40'); assert.deepEqual([await now('X 座標'), await now('Y 座標')], [50, 40]); await set('X 座標', '137.58'); for (const n of ['寬', '高', '縮放百分比', 'X 座標', 'Y 座標']) assert.ok(await field(n).evaluate(e => e.scrollWidth <= e.clientWidth), n + ' is cut off'); await shot('s_ruler');
+  await set('縮放百分比', '-5'); assert.equal(await now('寬'), 30, 'a size below zero is refused'); await fresh('filter'); await all(); const wide = await now('寬'); await set('縮放百分比', '50'); near(await now('寬'), wide / 2, .02, 'several at once'); await p.keyboard.press('Control+z'); await settle(); near(await now('寬'), wide, .02, 'undo');
+  await view('250'); assert.equal(await zoom.inputValue(), '250%'); await view('9'); assert.equal(await zoom.inputValue(), '250%', 'too small is refused'); await view('100');
+  const tick = async () => { await p.getByRole('menuitemradio', { name: '顯示尺標' }).click(); await settle(); }, whole = await boxOf(p.locator('.bd-stage'));
+  await p.locator('.bd-ruler.top').click({ button: 'right', position: { x: 300, y: 9 } }); await tick(); assert.ok(!await p.locator('.bd-ruler.top').isVisible(), 'the rulers can be hidden'); await p.mouse.click(whole.x + 40, whole.y + 60, { button: 'right' }); await tick(); assert.ok(await p.locator('.bd-ruler.top').isVisible());
+  pass('rulers in millimetres; size, place and view set with numbers and percent');
   assert.deepEqual(errors, []); await b.close(); console.log('PASS bench diagram shapes');
 })().catch(e => { console.error(e); process.exit(1); });

@@ -1,4 +1,5 @@
 const test=require('node:test');
+const {resizeAround}=require('../../build/packages/rf-visio/drawing.js');
 const assert=require('node:assert/strict');
 const {emptyDrawing,addShape,connect,symbols}=require('../../build/packages/rf-visio/drawing.js'),{moveShape,removeShape}=require('../support/drawing-tools.cjs');
 const {renderSvg}=require('../support/drawing-tools.cjs');
@@ -926,4 +927,9 @@ test('cross-page subnetwork copy anchors rotated bounds, preserves internal geom
  assert.throws(()=>copyNetworkToPage(source,dest,['a'],'center',anchor,()=> 'ab'),/collides/);
  assert.throws(()=>copyNetworkToPage(setVisibility(source,['a'],false),dest,['a'],'center',anchor,()=> 'new'),/visible/);
  assert.throws(()=>copyNetworkToPage(source,source,['a'],'center',anchor,()=> 'new'),/another page/);
+});
+test('one side is set while the middle stays, and locked parts refuse',()=>{
+ const d=addShape(emptyDrawing(),{id:'a',kind:'filter',x:100,y:50,width:60,height:60,label:''}),s=resizeAround(d,'a',{width:90}).shapes[0];
+ assert.deepEqual([s.x,s.y,s.width,s.height],[85,50,90,60]);assert.throws(()=>resizeAround(d,'a',{height:0}));assert.throws(()=>resizeAround(d,'b',{width:5}));
+ assert.throws(()=>resizeAround({...d,shapes:[{...d.shapes[0],locked:true}]},'a',{width:90}));
 });
