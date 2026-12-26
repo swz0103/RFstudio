@@ -1,0 +1,46 @@
+// Several devices with one set of standards. Run after `npm run build`: node tests/e2e/bench-cal-many.cjs
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { engine } = require('../support/browser.cjs');
+
+const root = path.resolve(__dirname, '../..');
+const url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href;
+const pass = n => console.log('PASS', n);
+
+(async () => {
+  const b = await engine.launch(), context = await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true }), errors = [];
+  await context.addInitScript(() => { delete window.showSaveFilePicker; delete window.showOpenFilePicker; });
+  const p = await context.newPage(); p.setDefaultTimeout(10000); p.on('pageerror', e => errors.push(String(e)));
+  const button = (name, scope = p) => scope.getByRole('button', { name, exact: true }), go = name => p.locator('.b-nav').getByText(name, { exact: true }).click(), shot = async n => { if (process.env.RF_SHOTS) await p.screenshot({ path: path.join(process.env.RF_SHOTS, n + '.png') }); };
+  const heading = () => p.locator('.b-cal h1:visible').first().innerText(), solved = () => p.locator('.b-cal-result h1').waitFor({ timeout: 20000 }), list = p.locator('.b-result-list'), row = name => list.locator('.b-tab').filter({ hasText: name });
+  const take = async press => { const w = p.waitForEvent('download'); await press(); const d = await w; return { name: d.suggestedFilename(), bytes: fs.readFileSync(await d.path()) }; };
+
+  const fx = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/multiport-skrf/four-port.json'))), order = [0, 1, 4, 5, 2, 3, 6, 7];
+  const snp = (name, rows, keep = () => true, scale = 1) => ({ name, mimeType: 'text/plain', buffer: Buffer.from('# Hz S RI R 50\n' + rows.map((r, k) => keep(k) ? [fx.hz[k], ...(r.length === 8 ? order.map(i => r[i] * scale) : r)].join(' ') + '\n' : '').join('')) });
+  const standards = [...['short', 'open', 'load'].flatMap(k => [0, 1].map(i => snp(`${k}_p${i + 1}.s1p`, fx.reflect[k][i]))), snp('thru_12.s2p', fx.line['0'][0])], half = k => k % 2 === 0;
+  const boards = [snp('board1.s2p', fx.line['4'][0]), snp('board2.s2p', fx.line['11'][0]), snp('board3.s2p', fx.line['4'][0], half), snp('board4.s2p', fx.line['4'][0], undefined, .9), snp('board5.s2p', fx.line['11'][0], undefined, .9)];
+  await p.goto(url); await p.locator('#bench').waitFor(); await go('校正板'); await p.locator('#file').setInputFiles([...standards, ...boards]); await p.waitForFunction(() => document.querySelectorAll('.b-field:not(.empty)').length > 5);
+  await button('一次校多顆').click(); await button('全選').click(); assert.equal(await p.locator('.b-pick.on').count(), 5); await shot('m_pick'); await p.keyboard.press('Escape'); assert.equal(await button('共 5 顆').count(), 1);
+  await button('校正').click(); await solved(); assert.equal(await heading(), '4 顆校正完成，1 顆沒有校正'); assert.equal(await list.locator('.b-tab').count(), 6); assert.match(await row('board3').innerText(), /沒有校正/); await shot('m_all');
+  pass('five devices at once; the one with other frequencies is set aside and the rest are done');
+
+  const zip = await take(() => button('全部輸出').click()), entries = zip.bytes.toString('latin1'); assert.equal(zip.name, '校正結果.zip');
+  await row('board2').click(); assert.equal(await heading(), '校正完成，9 點都正常'); const alone = await take(() => button('輸出 S2P').click()); assert.equal(alone.name, 'board2_校正.s2p'); assert.ok(entries.includes(alone.bytes.toString('latin1')), 'the file in the archive is the one written alone');
+  assert.match(alone.bytes.toString('utf8'), /^! 待測件：board2\.s2p \[/m);
+  await row('board3').click(); assert.equal(await heading(), 'board3 沒有校正'); await shot('m_missing'); await button('只用相同的 5 點').click(); await p.waitForFunction(() => /^5 顆校正完成$/.test(document.querySelector('.b-cal-result h1').textContent), undefined, { timeout: 20000 }); assert.match(await row('board3').innerText(), /正常/);
+  await row('board1').click(); assert.equal(await heading(), '校正完成，9 點都正常', 'the others keep all their points');
+  pass('one archive, each file named after its device; the shared points are used only for the device that needs it');
+
+  const saved = (await take(() => p.keyboard.press('Control+s'))).bytes; await p.goto(url); await p.locator('#bench').waitFor(); await p.locator('#project').setInputFiles({ name: 'a.rfproject', mimeType: 'application/octet-stream', buffer: saved }); await p.waitForFunction(() => /已開啟/.test(document.querySelector('#status').textContent)); await go('校正板'); await solved();
+  assert.equal(await heading(), '5 顆校正完成'); await row('board2').click(); assert.ok((await take(() => button('輸出 S2P').click())).bytes.equals(alone.bytes)); assert.equal(await p.locator('.b-cal-result .b-bad').count(), 0);
+  pass('all of them come back with the project');
+
+  await row('全部').click(); await button('規格判定').click(); await button('加一條規格').click(); await p.getByLabel('第 1 條參數').selectOption('1,0'); await p.getByLabel('第 1 條方向').selectOption('min'); await p.getByLabel('第 1 條數值', { exact: true }).fill('-0.5'); await p.keyboard.press('Enter');
+  const judged = p.locator('.b-judged .b-tab'); await p.waitForFunction(() => document.querySelectorAll('.b-judged b.fail').length > 0); assert.equal(await judged.count(), 5); assert.deepEqual(await judged.locator('b').allInnerTexts(), ['合格', '合格', '合格', '不合格', '不合格']); assert.equal(await p.locator('.b-tool-own h1').innerText(), '2 個不合格，3 個合格'); await shot('m_judge');
+  const report = (await take(() => button('輸出報告').click())).bytes.toString('utf8').trim().split('\r\n'); assert.equal(report.length, 6); assert.match(report[0], /^\ufeff?檔案,參數/); assert.match(report[4], /^board4_校正,S21,.*不合格/);
+  await go('校正板'); await button('畫成圖表').click(); await p.locator('#plots .b-canvas > svg').waitFor(); await shot('m_chart');
+  assert.deepEqual(errors, []); pass('all are judged against one specification and drawn in one chart');
+  await b.close(); console.log('PASS bench several devices');
+})().catch(e => { console.error(e); process.exit(1); });

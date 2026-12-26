@@ -11,6 +11,8 @@ export interface CalibrationSetup{
  readonly family:CalFamily;readonly ports:2|4;/** 0 follows the files. */readonly lines:number;readonly split:boolean;readonly apart:boolean;
  /** File of each place, for two- and four-port work; '' is deliberately none. */
  readonly chosen:Readonly<Record<2|4,Readonly<Record<string,string>>>>;
+ /** Further devices measured with the same standards, for two- and four-port work. */
+ readonly more:Readonly<Record<2|4,readonly string[]>>;
  /** Lengths in mm, as typed. */
  readonly lengths:Readonly<Record<string,string>>;
  readonly standards:Readonly<Record<KnownStandard,StandardSetup>>;
@@ -19,7 +21,7 @@ export interface CalibrationSetup{
  readonly solved?:Readonly<Record<string,DeviceResult>>|undefined;
 }
 const STANDARDS=['short','open','load','thru'] as const,ideal:StandardSetup={kind:'ideal',values:{}};
-export const emptyCalibration:CalibrationSetup={family:'solt',ports:2,lines:0,split:false,apart:true,chosen:{2:{},4:{}},lengths:{},standards:{short:ideal,open:ideal,load:ideal,thru:ideal},plane:'thru-midpoint',reflectKind:'',permittivity:'',lineOhms:'',thruDelay:''};
+export const emptyCalibration:CalibrationSetup={family:'solt',ports:2,lines:0,split:false,apart:true,chosen:{2:{},4:{}},more:{2:[],4:[]},lengths:{},standards:{short:ideal,open:ideal,load:ideal,thru:ideal},plane:'thru-midpoint',reflectKind:'',permittivity:'',lineOhms:'',thruDelay:''};
 /** Text fields are kept as typed, but not without end. */
 export const CAL_TEXT=80;
 const MOST_VALUES=2000,MOST_ENTRIES=100,KEY=/^[A-Za-z][A-Za-z0-9:-]{0,31}$/;
@@ -29,17 +31,19 @@ export function parseCalibration(raw:unknown,ids:ReadonlySet<string>):Calibratio
  const one=<T extends string|number>(v:unknown,all:readonly T[]):T=>all.includes(v as T)?v as T:bad(),text=(v:unknown):string=>typeof v==='string'&&v.length<=CAL_TEXT?v:bad(),flag=(v:unknown):boolean=>typeof v==='boolean'?v:bad();
  const texts=(v:unknown,ok:(t:unknown)=>string):Record<string,string>=>{const all=Object.entries(object(v));if(all.length>MOST_ENTRIES)bad();return Object.fromEntries(all.map(([k,t])=>[KEY.test(k)?k:bad(),ok(t)]))};
  const count=(v:unknown,most:number):number=>Number.isSafeInteger(v)&&(v as number)>=0&&(v as number)<=most?v as number:bad(),file=(v:unknown):string=>v===''||typeof v==='string'&&ids.has(v)?v:bad();
- const a=object(raw),chosen=object(a.chosen),standards=object(a.standards);
+ const list=(v:unknown):string[]=>Array.isArray(v)&&v.length<=ids.size&&new Set(v).size===v.length?v.map(id=>id?file(id):bad()):bad();
+ // Projects saved before several devices could be calibrated together have no list of them.
+ const a=object(raw),chosen=object(a.chosen),more=a.more===undefined?{2:[],4:[]}:object(a.more),standards=object(a.standards);
  const standard=(k:KnownStandard):StandardSetup=>{const s=object(standards[k]);return {kind:one(s.kind,k==='thru'?['ideal','model','file','unknown'] as const:['ideal','model','file'] as const),values:texts(s.values,text)}};
  const solved=():CalibrationSetup['solved']=>{const all=Object.entries(object(a.solved));if(!all.length)bad();return Object.fromEntries(all.map(([id,v])=>{const s=object(v),c=object(s.check),points=count(c.points,1e8);if(!id||!Array.isArray(c.values)||c.values.length>MOST_VALUES||!c.values.every(Number.isFinite))bad();return [file(id),{common:flag(s.common),check:{points,solved:count(c.solved,points),values:[...c.values as number[]]}}]}))};
  return {family:one(a.family,['solt','trl','mtrl','sol','deembed'] as const),ports:one(a.ports,[2,4] as const),lines:count(a.lines,8),split:flag(a.split),apart:flag(a.apart),
-  chosen:{2:texts(chosen[2],file),4:texts(chosen[4],file)},lengths:texts(a.lengths,text),standards:Object.fromEntries(STANDARDS.map(k=>[k,standard(k)])) as Record<KnownStandard,StandardSetup>,
+  chosen:{2:texts(chosen[2],file),4:texts(chosen[4],file)},more:{2:list(more[2]),4:list(more[4])},lengths:texts(a.lengths,text),standards:Object.fromEntries(STANDARDS.map(k=>[k,standard(k)])) as Record<KnownStandard,StandardSetup>,
   plane:one(a.plane,['thru-midpoint','thru-ends'] as const),reflectKind:one(a.reflectKind,['','short','open'] as const),permittivity:text(a.permittivity),lineOhms:text(a.lineOhms),thruDelay:text(a.thruDelay),...(a.solved===undefined?{}:{solved:solved()})};
 }
 /** What a project file holds: nothing for an untouched page, and no result once one of its files was removed. */
 export function storedCalibration(s:CalibrationSetup|undefined,ids:ReadonlySet<string>):CalibrationSetup|undefined{
  if(!s)return undefined;let lost=false;
- const kept=(m:Readonly<Record<string,string>>)=>Object.fromEntries(Object.entries(m).filter(([,id])=>{const ok=!id||ids.has(id);lost||=!ok;return ok})),chosen={2:kept(s.chosen[2]),4:kept(s.chosen[4])};
- const {solved,...rest}=s,next={...rest,chosen,...(solved&&!lost?{solved}:{})};
+ const kept=(m:Readonly<Record<string,string>>)=>Object.fromEntries(Object.entries(m).filter(([,id])=>{const ok=!id||ids.has(id);lost||=!ok;return ok})),chosen={2:kept(s.chosen[2]),4:kept(s.chosen[4])},left=(m:readonly string[])=>m.filter(id=>{const ok=ids.has(id);lost||=!ok;return ok}),more={2:left(s.more[2]),4:left(s.more[4])};
+ const {solved,...rest}=s,next={...rest,chosen,more,...(solved&&!lost?{solved}:{})};
  return JSON.stringify(next)===JSON.stringify(emptyCalibration)?undefined:parseCalibration(next,ids);
 }
