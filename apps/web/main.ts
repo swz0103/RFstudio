@@ -9,7 +9,7 @@ import {initBench,type Bench} from './shell';
 /** Entry point of the product: one project, one shell, and the inputs of the page wired to them. */
 let bench:Bench|undefined;
 const status=byId('status'),report=(message:string)=>{status.textContent=message};
-const project=new Project({changed(){bench?.changed()},draw(){bench?.draw()},report,imported(ids){bench?.imported(ids)},remembered(){bench?.remembered()}});
+const project=new Project({changed(){bench?.changed()},draw(){bench?.draw()},report,imported(ids){bench?.imported(ids)},remembered(){bench?.remembered()},opened(){bench?.opened()}});
 const {workspace}=project;
 
 const host:BenchHost={

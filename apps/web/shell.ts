@@ -14,6 +14,7 @@ import {openSearch,type Command} from './search';
 import type {Tab} from './props';
 import {ANALYSES,ToolsPage} from './tools-page';
 import {plotFile} from './files';
+import {LastPage} from './landing';
 
 export type Page='desk'|'cal'|'chart'|'data'|'analysis'|'diagram';
 const PAGES:readonly (readonly [Page,string])[]=[['desk','桌面'],['cal','校正板'],['chart','圖表'],['data','資料表'],['analysis','分析'],['diagram','方塊圖']];
@@ -21,6 +22,8 @@ const SAVED:Record<SaveKind,string>={empty:'',dirty:'未存檔',saved:'已存檔
 export interface Bench {
  /** The application changed: sources, charts, history or saved state. */
  changed():void;remembered():void;
+ /** Another project was opened: show it where it was left. */
+ opened():void;
  /** Called after new files were accepted. */
  imported(ids:readonly string[]):void;
  /** Drawings, such as Visio files, go to the diagram page. */
@@ -33,7 +36,7 @@ export function initBench(host:BenchHost):Bench{
  const root=el('div','bench');root.id='bench';
  let page:Page='desk',queued=false;
  const log:{depth:number;text:string;at:string}[]=[];
- const chart:ChartPage=new ChartPage(host,new FigureOutput(host),(id,at)=>{go('data');data.reveal(id,at)}),data:DataPage=new DataPage(host,()=>go('chart'),id=>curve(undefined,id),(id,at)=>{go('chart');chart.locate(id,at)}),tools=new ToolsPage(host,{chart:()=>go('chart')}),cal=new CalPage(host,()=>go('chart'),ids=>{go('analysis');tools.open('規格判定');tools.judge(ids)}),desk=new DeskPage(host,go);
+ const chart:ChartPage=new ChartPage(host,new FigureOutput(host),(id,at)=>{go('data');data.reveal(id,at)}),data:DataPage=new DataPage(host,()=>go('chart'),id=>curve(undefined,id),(id,at)=>{go('chart');chart.locate(id,at)}),tools=new ToolsPage(host,{chart:()=>go('chart')}),cal=new CalPage(host,()=>go('chart'),ids=>{go('analysis');tools.open('規格判定');tools.judge(ids)}),last=new LastPage(host),desk=new DeskPage(host,go,()=>go(last.page));
  const diagram=new DiagramPage(host,{chart(id){host.openPlot(id);go('chart')},budget(r){loadBudget(chainRows(r.chain));go('analysis');tools.open('串接預算')}});
  const sheet=el('main','b-sheet',chart.root,data.root,cal.root,tools.root,diagram.root);
  const logo=el('img','b-logo');logo.alt='RF Studio';logo.src=byId<HTMLImageElement>('logo').src;
@@ -93,6 +96,7 @@ export function initBench(host:BenchHost):Bench{
  new MutationObserver(announce).observe(status,{childList:true,characterData:true,subtree:true});
 
  function paint(){
+  last.note(page);
   const s=host.save();name.textContent=(s.name??'新專案').replace(/\.rfproject$/i,'');saved.textContent=SAVED[s.kind];saved.dataset.kind=s.kind;
   const h=host.history();while(log.length&&log.at(-1)!.depth>h.past)log.pop();
   if(h.past>(log.at(-1)?.depth??0))log.push({depth:h.past,text:h.last,at:new Date().toLocaleTimeString('zh-Hant',{hour:'2-digit',minute:'2-digit',hour12:false})});
@@ -111,6 +115,6 @@ export function initBench(host:BenchHost):Bench{
    if(page!=='data')go('chart');if(innerWidth>900&&(files.length>1||host.plots().length>1))chart.toggle('data',true);
   },
   async drawings(files){go('diagram');await diagram.receive(files)},
-  remembered:()=>void desk.refresh(),draw(){chart.draw();paint()},go,
+  remembered:()=>void desk.refresh(),opened:()=>go(last.page),draw(){chart.draw();paint()},go,
  };
 }
