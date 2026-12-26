@@ -46,6 +46,15 @@ const pickers = () => {
     assert.deepEqual(await late.p.evaluate(() => new Promise(ok => { const r = indexedDB.open('rf-studio-r2'); r.onsuccess = () => { const db = r.result, n = db.transaction('rawSources').objectStore('rawSources').count(); n.onsuccess = () => { ok([db.version, [...db.objectStoreNames].includes('workspaceSnapshots'), n.result]); db.close(); }; }; })), [3, true, 0], 'files no version reads are let go');
     await early.close(); pass('a database of an early version is brought up to date once the other window lets go');
 
+    // A project opens on the page it was left on; one that was never open here goes to the page of its content.
+    { const b = await engine.launch(), c = await b.newContext({ acceptDownloads: true }); await c.addInitScript(() => { delete window.showSaveFilePicker; delete window.showOpenFilePicker; });
+      const at = v => v.p.locator('#bench').getAttribute('data-page'), go = (v, n) => v.p.locator('.b-nav').getByText(n, { exact: true }).click(), listed = (v, n) => v.p.waitForFunction(k => document.querySelectorAll('.b-recent').length === k, n), card = (v, n) => v.p.locator('.b-recent', { hasText: n }).click();
+      const drawn = await open(c); await go(drawn, '方塊圖'); await drawn.p.locator('.bd-library [data-kind=amplifier]').first().click(); const wait = drawn.p.waitForEvent('download'); await drawn.key('Control+s'); const file = path.join(dir, 'drawing.rfproject'); await (await wait).saveAs(file); await go(drawn, '桌面'); await listed(drawn, 1); await drawn.p.close();
+      const table = await open(c); await table.p.locator('#file').setInputFiles({ ...DATA, name: 'values.s1p' }); await table.said('已解析'); await go(table, '資料表'); await go(table, '桌面'); await listed(table, 2); await card(table, 'values'); assert.equal(await at(table), 'data', 'the open project goes back to its page'); await table.p.close();
+      const v = await open(c); await card(v, 'RF_Studio'); await v.said('已打開'); assert.equal(await at(v), 'diagram'); await go(v, '桌面'); await card(v, 'values'); await v.answer('discard'); await v.said('已打開 values'); assert.equal(await at(v), 'data'); await v.p.close();
+      const other = await b.newContext(); await other.addInitScript(() => { delete window.showOpenFilePicker; }); const w = await open(other); assert.equal(await at(w), 'desk'); await w.p.locator('#project').setInputFiles(file); await w.said('已開啟'); assert.equal(await at(w), 'diagram', 'a project file leaves the desk'); await b.close(); }
+    pass('a project opens where it was left, or where its content is');
+
     const probe = await engine.launch(), q = await probe.newPage(); await q.goto(pathToFileURL(html).href);
     assert.deepEqual(await q.evaluate(() => [isSecureContext, typeof showSaveFilePicker, typeof showOpenFilePicker, typeof FileSystemWritableFileStream]), [true, ...kind === 'chromium' ? ['function', 'function'] : ['undefined', 'undefined'], 'function']); await probe.close(); pass('opened by double-click, Chromium has the real file dialogs and the others download');
 

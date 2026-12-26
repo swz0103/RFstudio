@@ -44,6 +44,8 @@ export interface ProjectEvents {
  report(message:string):void;
  imported(ids:readonly string[]):void;
  remembered():void;
+ /** Another project took the place of the open one. */
+ opened():void;
 }
 export type SaveKind='empty'|'dirty'|'saved'|'local'|'failed';
 /** The open project: its data, history, files on disk and copies in this browser. It draws nothing,
@@ -178,10 +180,10 @@ export class Project {
 
  // ---- Opening ----
  /** Everything was checked before this: the open project is replaced as a whole. */
- private publish(a:Awaited<ReturnType<typeof unpackProject>>){
-  this.handle=undefined;this.name=undefined;this.fileRevision=undefined;this.recentId=newId();this.recentRevision=-1;this.failed=false;
+ private publish(a:Awaited<ReturnType<typeof unpackProject>>,id=newId()){
+  this.handle=undefined;this.name=undefined;this.fileRevision=undefined;this.recentId=id;this.recentRevision=-1;this.failed=false;
   this.workspace.reset(a.sources,a.plots,{view:a.view,plotView:a.plotView,overviewColumns:a.overviewColumns??1},'diagram' in a?a.diagram:undefined,'calibration' in a?a.calibration:undefined);
-  this.state.invalidate();this.prune();this.sync();this.on.draw();
+  this.state.invalidate();this.prune();this.sync();this.on.draw();this.on.opened();
  }
  /** Asked only after the candidate has passed its checks. Saving must succeed before replacement. */
  private async allowed():Promise<boolean>{
@@ -240,7 +242,7 @@ export class Project {
   let opened=false;
   await this.task(async()=>{try{
    const a=await this.read(r.archive);if(!await this.allowed())return;
-   this.publish(a);this.recentId=r.id;this.recentRevision=this.workspace.revision;this.name=r.name+'.rfproject';this.sync();opened=true;this.on.report(`已打開 ${r.name}；要存成檔案請按儲存`);
+   this.publish(a,r.id);this.recentRevision=this.workspace.revision;this.name=r.name+'.rfproject';this.sync();opened=true;this.on.report(`已打開 ${r.name}；要存成檔案請按儲存`);
   }catch(e){this.on.report(`打開 ${r.name} 失敗：`+say(e))}});return opened;
  }};
 }

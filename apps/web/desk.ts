@@ -15,8 +15,8 @@ const ICONS:readonly (readonly [Door,string,string])[]=[
 /** Desk: an icon and a name for each part of the workbench, and the projects used lately. */
 export class DeskPage {
  readonly root=el('section','b-page b-desk');private readonly low=el('div','b-desk-low');private stored=false;private recent:RecentProject[]=[];private readonly pictures=new Map<string,string>();
- constructor(private readonly host:BenchHost,private readonly go:(page:Door)=>void){
-  const hero=el('div','b-hero',el('div','b-doors',...ICONS.map(([page,name,body])=>{const b=act('',()=>go(page),'b-door',name),art=el('span','b-door-tile');art.innerHTML=`<svg viewBox="0 0 96 96" aria-hidden="true">${body}</svg>`;b.append(art,el('span','',name));return b})));
+ constructor(private readonly host:BenchHost,private readonly go:(page:Door)=>void,/** Back to the open project. */private readonly back:()=>void){
+  const hero=el('div','b-hero',el('div','b-doors',...ICONS.map(([page,name,body])=>{const b=act('',()=>this.go(page),'b-door',name),art=el('span','b-door-tile');art.innerHTML=`<svg viewBox="0 0 96 96" aria-hidden="true">${body}</svg>`;b.append(art,el('span','',name));return b})));
   this.root.append(hero,this.low);
   host.hasStored().then(v=>{this.stored=v;this.update()},()=>{});void this.refresh();
  }
@@ -28,7 +28,7 @@ export class DeskPage {
   this.low.className='b-desk-low';refill(this.low,el('div','b-desk-head',el('h2','','最近的專案'),links),el('div','b-recents',...this.recent.map(r=>this.card(r))));
  }
  private card(r:RecentProject){
-  const open=act('',()=>{if(r.id===this.host.recent.current())this.go('chart');else void this.host.recent.open(r).then(ok=>{if(ok)this.go('chart')})},'b-recent','打開 '+r.name),face=el('span','b-recent-face');
+  const open=act('',()=>{if(r.id===this.host.recent.current())this.back();else void this.host.recent.open(r)},'b-recent','打開 '+r.name),face=el('span','b-recent-face');
   // An image, not markup: a stored picture can never run anything.
   if(r.picture){const img=el('img');img.alt='';let url=this.pictures.get(r.picture);if(!url)this.pictures.set(r.picture,url='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(r.picture));img.src=url;face.append(img)}else face.append(glyph('file'));
   open.append(face,el('span','b-recent-name',r.name),el('span','b-recent-when',r.id===this.host.recent.current()?'使用中':when(r.at)));
