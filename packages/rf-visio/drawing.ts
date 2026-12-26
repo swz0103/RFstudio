@@ -286,6 +286,11 @@ export function setGeometry(d:Drawing,id:string,patch:Partial<Pick<Shape,"x"|"y"
  return {...d,shapes:d.shapes.map(s=>s.id===id?n:s)};
 }
 
+/** One side made longer or shorter while the middle of the shape stays where it is. */
+export function resizeAround(d:Drawing,id:string,size:{width?:number;height?:number}):Drawing{
+ const s=d.shapes.find(s=>s.id===id);if(!s)throw Error("Unknown shape");const width=size.width??s.width,height=size.height??s.height;
+ const next=setGeometry(d,id,{x:s.x+(s.width-width)/2,y:s.y+(s.height-height)/2,width,height});assertLockedUnchanged(d,next);return next;
+}
 export function transformPoint(s:Shape,x:number,y:number,inverse=false):{x:number;y:number}{
  const a=(s.rotation??0)*Math.PI/180,c=Math.cos(a),q=Math.sin(a),fx=s.flipX?-1:1,fy=s.flipY?-1:1;
  if(inverse){const u=x-s.x-s.width/2,v=y-s.y-s.height/2;return {x:(c*u+q*v)*fx+s.width/2,y:(-q*u+c*v)*fy+s.height/2};}

@@ -35,7 +35,7 @@ const pass = n => console.log('PASS', n);
   const field = (name, scope = p.locator('.b-diagram .b-props')) => scope.getByLabel(name, { exact: true });
   const set = async (name, v) => { const f = field(name); await f.fill(v); await f.press('Enter'); await settle(); };
   const stage = async () => p.locator('.bd-stage').boundingBox();
-  let turn = 0; const empty = async () => { const s = await stage(); await p.mouse.click(s.x + 6 + 14 * (turn = 1 - turn), s.y + 6); await settle(); };
+  let turn = 0; const empty = async () => { const s = await stage(); await p.mouse.click(s.x + 26 + 14 * (turn = 1 - turn), s.y + 26); await settle(); };
 
   await p.goto(url); await p.locator('#bench').waitFor(); await go('方塊圖');
   assert.equal(await p.locator('.bd-stage rect[fill="url(#bdMajor)"]').count(), 1, 'grid is on from the start');

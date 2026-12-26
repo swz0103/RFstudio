@@ -1,4 +1,4 @@
-import {assignLayer,createLayer,duplicateSelectionArray,portsAfterSwap,removeEmptyLayer,renameLayer,swapPart,drawingFontStack,isDrawingFont,DEFAULT_LAYER,layerSummary,linkPlot,setCustomPorts,setGeometry,setLayerLocked,setLayerVisibility,setLocked,setParams,styleShapes,styleWire,labelWire,renameShape,placeCaption,selectionBounds,setPage,vectorNodes,topGroup,CAPTION_SIDES,shapePorts,defaultStyle,defaultWireStyle,type DrawingFont,type PartParams,type Shape,type ShapeStyle,type WireStyle} from '../../../packages/rf-visio/drawing';
+import {assignLayer,createLayer,duplicateSelectionArray,portsAfterSwap,removeEmptyLayer,renameLayer,swapPart,drawingFontStack,isDrawingFont,DEFAULT_LAYER,layerSummary,linkPlot,setCustomPorts,resizeAround,scaleSelection,setLayerLocked,setLayerVisibility,setLocked,setParams,styleShapes,styleWire,labelWire,renameShape,placeCaption,selectionBounds,setPage,vectorNodes,topGroup,CAPTION_SIDES,shapePorts,defaultStyle,defaultWireStyle,type DrawingFont,type PartParams,type Shape,type ShapeStyle,type WireStyle} from '../../../packages/rf-visio/drawing';
 import {OPERATIONS} from './shape-icons';
 import type {ShapeOperation} from '../../../packages/rf-visio/shape-ops';
 import {PLAIN_HEAD,type ArrowHead,type HeadKind} from '../../../packages/rf-visio/line-ends';
@@ -31,6 +31,7 @@ export interface PropsEvents{close():void;chart(id:string):void;budget(r:ChainRe
 /** Everything about what is chosen; with nothing chosen, about the page and the file it becomes. */
 export class DiagramProps{
  readonly root=el('div','b-props');private input='';private array:{columns:number;rows:number;gapX:number;gapY:number}|null=null;
+ /** What 100 % means for things that have no size of their own: the size they had when first chosen. */private readonly before=new Map<string,number>();private free=false;
  constructor(private readonly host:BenchHost,private readonly store:DiagramStore,private readonly canvas:DiagramCanvas,private readonly out:DiagramOutput,private readonly on:PropsEvents){}
  private number(text:string,done:(v:number|undefined)=>void,lo=-Infinity,hi=Infinity){const t=text.trim().replace('−','-');if(!t){done(undefined);return}const v=Number(t);if(!Number.isFinite(v)||v<lo||v>hi){this.host.report(Number.isFinite(v)?`要在 ${lo} 到 ${hi} 之間`:'請輸入數字');this.render();return}done(v)}
  focusText(){this.root.querySelector<HTMLElement>('textarea')?.focus()}
@@ -57,22 +58,30 @@ export class DiagramProps{
   if((whole||one&&one.kind!=='annotation'&&one.kind!=='image'&&one.kind!=='node')&&!shapes.some(q=>q.locked))out.push(el('div','b-actions',act(whole?'編輯群組內容':one&&vectorNodes(one)?'編輯節點':'編輯元件',()=>one&&vectorNodes(one)?this.canvas.editNodes(one.id):this.on.edit()),part&&(part.bare||part.kind==='block'&&!one?.glyph)?act('編輯接點',()=>this.canvas.editPins(part.id)):null));
   const chain=shapes.some(q=>shapePorts(q).length)?this.chain(ids):null;if(chain)out.push(chain);
   out.push(this.look(shapes,ids));
-  if(one){const g=el('div','b-group'),size=(k:'width'|'height',t:string)=>{const i=entry(t,show(one[k],5),v=>this.number(v,n=>{if(n)s.edit(d=>setGeometry(d,one.id,{[k]:n},one.kind==='image'));else this.render()},4,20000),true);i.dataset.narrow='';return i};
-   g.append(row('大小',size('width','寬'),el('span','b-dash','×'),size('height','高')),row('角度',entry('角度',show(one.rotation??0,5),v=>this.number(v,n=>s.edit(d=>({...d,shapes:d.shapes.map(q=>q.id===one.id?{...q,rotation:((n??0)%360+360)%360}:q)}))),true)));
+  const g=this.size(shapes,ids,one);out.push(g);
+  if(one){g.append(row('角度',entry('角度',show(one.rotation??0,5),v=>this.number(v,n=>s.edit(d=>({...d,shapes:d.shapes.map(q=>q.id===one.id?{...q,rotation:((n??0)%360+360)%360}:q)}))),true)));
    if(one.kind==='block'&&!one.glyph&&!one.rings)g.append(...this.ports(one));
-   out.push(g)}
+  }
   const layers=layerSummary(s.drawing);if(layers.length>1)out.push(el('div','b-group',row('圖層',choice('圖層',[...(same(shapes.map(q=>q.layer??DEFAULT_LAYER))===undefined?[['','混合'] as const]:[]),...layers.map(l=>[l.name,layerLabel(l.name)] as const)],same(shapes.map(q=>q.layer??DEFAULT_LAYER))??'',v=>{if(v)s.edit(d=>assignLayer(d,ids,v))}))));
   out.push(...this.repeat(ids,one));
   if(shapes.some(q=>q.locked))out.push(el('div','b-actions',act('解除鎖定',()=>s.edit(d=>setLocked(d,ids,false)))));
   return out;
  }
+ /** Size and place in millimetres, as on the rulers, and the size in percent. The middle stays where it is, so wires stay straight. */
+ private size(shapes:readonly Shape[],ids:readonly string[],one:Shape|undefined):HTMLElement{
+  const s=this.store,b=one&&!one.rotation?one:selectionBounds(s.drawing,ids),w=one?.width??b.width,h=one?.height??b.height,key=[...ids].sort().join(),own=one&&!one.glyph&&!one.rings&&!one.bare&&!vectorNodes(one)&&shapePorts(one).length?Math.hypot(spec(one.kind).width,spec(one.kind).height):undefined,now=Math.hypot(w,h);
+  if(own===undefined&&!this.before.has(key))this.before.set(key,now);const full=own??this.before.get(key)!,cell=(name:string,value:number,set:(v:number)=>void,lo:number,hi:number)=>{const i=entry(name,String(+value.toFixed(2)),v=>this.number(v,n=>{if(n===undefined)this.render();else set(n)},lo,hi),true);i.dataset.narrow='';return i},keep=!one||!!one.groupId||one.kind==='image'&&!this.free;
+  const scale=(k:number)=>s.edit(d=>{const q=selectionBounds(d,ids);return scaleSelection(d,ids,k,{x:q.x+q.width/2,y:q.y+q.height/2})}),side=(name:string,k:'width'|'height')=>cell(name,(k==='width'?w:h)/MM,v=>{const n=v*MM,was=k==='width'?w:h;if(!keep||was<1e-6&&one)s.edit(d=>resizeAround(d,one!.id,{[k]:n}));else if(was>1e-6)scale(n/was);else this.render()},.5,5000);
+  const move=(k:'x'|'y',v:number)=>this.canvas.nudge(k==='x'?v*MM-b.x:0,k==='y'?v*MM-b.y:0),g=el('div','b-group bd-size',row('大小',side('寬','width'),el('span','b-dash','×'),side('高','height'),el('span','b-dash','mm')),row('縮放',cell('縮放百分比',now/full*100,v=>scale(v/100*full/now),1,10000),el('span','b-dash','%'),one?.kind==='image'?this.flag('等比例',!this.free,()=>{this.free=!this.free;this.render()}):null),row('座標',cell('X 座標',b.x/MM,v=>move('x',v),-5000,5000),el('span','b-dash',','),cell('Y 座標',b.y/MM,v=>move('y',v),-5000,5000),el('span','b-dash','mm')));
+  if(shapes.some(q=>q.locked))g.querySelectorAll('input').forEach(i=>{i.disabled=true});return g;
+ }
  /** The selection in rows and columns, and another part in the place of this one. */
  private repeat(ids:readonly string[],one:Shape|undefined):HTMLElement[]{
   const s=this.store,a=this.array;
   if(a){
-   const cell=(name:string,k:keyof typeof a,lo:number,hi:number,whole=false)=>{const i=entry(name,String(a[k]),v=>this.number(v,n=>{if(n!==undefined)a[k]=whole?Math.round(n):n;this.render()},lo,hi),true);i.dataset.narrow='';return i};
+   const cell=(name:string,k:keyof typeof a,lo:number,hi:number,whole=false)=>{const u=whole?1:MM,i=entry(name,String(+(a[k]/u).toFixed(2)),v=>this.number(v,n=>{if(n!==undefined)a[k]=whole?Math.round(n):n*u;this.render()},lo,hi),true);i.dataset.narrow='';return i};
    const make=act('建立',()=>{if(a.columns*a.rows<2||a.columns*a.rows>100){this.host.report('總共要 2 到 100 個');return}let made:string[]=[];if(s.edit(d=>{const r=duplicateSelectionArray(d,ids,s.id,a.rows,a.columns,a.gapX,a.gapY);made=r.ids;return r.drawing})){this.array=null;s.pick([...ids,...made])}},'b-primary');
-   return [el('div','b-group',el('p','b-opt-head','複製成陣列'),row('欄 × 列',cell('欄數','columns',1,100,true),el('span','b-dash','×'),cell('列數','rows',1,100,true)),row('間距',cell('左右間距','gapX',0,10000),el('span','b-dash','×'),cell('上下間距','gapY',0,10000))),el('div','b-actions',make,act('取消',()=>{this.array=null;this.render()}))];
+   return [el('div','b-group',el('p','b-opt-head','複製成陣列'),row('欄 × 列',cell('欄數','columns',1,100,true),el('span','b-dash','×'),cell('列數','rows',1,100,true)),row('間距',cell('左右間距','gapX',0,2500),el('span','b-dash','×'),cell('上下間距','gapY',0,2500),el('span','b-dash','mm'))),el('div','b-actions',make,act('取消',()=>{this.array=null;this.render()}))];
   }
   const swap=one&&!one.locked&&!one.ports&&!one.glyph&&!one.rings&&shapePorts(one).length&&one.kind!=='node'?act('換成別的元件',()=>this.swap(swap!,one)):undefined;
   return [el('div','b-actions',swap,act('複製成陣列',()=>{this.array={columns:2,rows:1,gapX:40,gapY:40};this.render()}))];

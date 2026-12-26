@@ -1,3 +1,4 @@
+import {Rulers} from './ruler';
 import {touches,type Seg} from '../../../packages/rf-visio/contours';
 import {gridOf,paperOf} from '../../../packages/rf-visio/page-setup';
 import {shapeOf} from '../../../packages/rf-visio/shape-ops';
@@ -22,18 +23,19 @@ const n1=(v:number)=>String(+v.toFixed(2));
 const selectionBoundsOf=(list:readonly Shape[])=>{if(!list.length)return undefined;const b=list.map(shapeBounds),x=Math.min(...b.map(q=>q.x)),y=Math.min(...b.map(q=>q.y));return {x,y,width:Math.max(...b.map(q=>q.x+q.width))-x,height:Math.max(...b.map(q=>q.y+q.height))-y}};
 /** The page itself: shows the drawing and turns pointer movements into changes. */
 export class DiagramCanvas{
- readonly root=el('div','bd-stage');private readonly svg=document.createElementNS(NS,'svg');private readonly world=this.g();private readonly paper=this.g();private readonly art=this.g();private readonly over=this.g();
+ readonly root=el('div','bd-stage');private readonly rulers=new Rulers();private readonly svg=document.createElementNS(NS,'svg');private readonly world=this.g();private readonly paper=this.g();private readonly art=this.g();private readonly over=this.g();
  private view:Viewport={x:0,y:0,zoom:1};private readonly views=new Map<string,Viewport>();private page='';private session?:Session|undefined;private space=false;private hover='';private strip?:HTMLElement|undefined;private editor?:HTMLElement|undefined;private frame=0;private shown?:Drawing;private readonly urls=new Map<string,string>();
  mode:Mode='select';grid=true;snap=true;nodes='';private look:Look|undefined;private sticky=false;private pen:{p:Point;out?:Point}[]=[];private penAt?:Point|undefined;private finger=new Map<number,Point>();private pinch?:{gap:number;view:Viewport;mid:Point}|undefined;
  /** The part whose name is chosen on its own, and the one whose ports are being moved. */
  private named='';private pins='';figure:Figure='line';/** New parts come with their name written under them. */names=(()=>{try{return localStorage.getItem(NAMES)==='1'}catch{return false}})();
  constructor(private readonly store:DiagramStore,private readonly on:CanvasEvents){
-  this.svg.append(this.world);this.world.append(this.paper,this.art,this.over);this.svg.setAttribute('tabindex','0');this.svg.setAttribute('role','application');this.svg.setAttribute('aria-label','方塊圖畫布');this.art.setAttribute('class','bd-art');this.root.append(this.svg);
+  this.svg.append(this.world);this.world.append(this.paper,this.art,this.over);this.svg.setAttribute('tabindex','0');this.svg.setAttribute('role','application');this.svg.setAttribute('aria-label','方塊圖畫布');this.art.setAttribute('class','bd-art');this.root.append(this.svg,this.rulers.root);this.root.classList.toggle('ruled',this.rulers.on);
+  this.rulers.root.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();this.closeStrip();this.on.menu(e,this.middle,{})});
   const s=this.svg;
   s.addEventListener('pointerdown',e=>this.down(e));
-  s.addEventListener('pointermove',e=>{if(this.finger.has(e.pointerId))this.finger.set(e.pointerId,{x:e.clientX,y:e.clientY});if(this.pinch)return this.pinching();if(this.session)this.guard(()=>this.session!.move(this.at(e),e));else this.idle(e)});
+  s.addEventListener('pointermove',e=>{this.rulers.point(this.screen(e));if(this.finger.has(e.pointerId))this.finger.set(e.pointerId,{x:e.clientX,y:e.clientY});if(this.pinch)return this.pinching();if(this.session)this.guard(()=>this.session!.move(this.at(e),e));else this.idle(e)});
   const end=(e:PointerEvent,ok:boolean)=>{this.finger.delete(e.pointerId);if(this.pinch){if(!this.finger.size)this.pinch=undefined;return}const x=this.session;this.session=undefined;s.classList.remove('grabbing');if(!x)return;if(ok)this.guard(()=>x.up(this.at(e),e));else x.cancel?.();this.paint();if(ok)this.tap(e)};
-  s.addEventListener('pointerup',e=>end(e,true));s.addEventListener('pointercancel',e=>end(e,false));s.addEventListener('pointerleave',()=>{if(!this.session&&this.hover){this.hover='';this.overlay()}});
+  s.addEventListener('pointerup',e=>end(e,true));s.addEventListener('pointercancel',e=>end(e,false));s.addEventListener('pointerleave',()=>{this.rulers.point(null);if(!this.session&&this.hover){this.hover='';this.overlay()}});
   s.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();if(this.mode==='pen'&&this.pen.length){this.finishPen(false);return}const p=this.at(e),pin=this.pinAt(e.target);if(pin!==undefined){this.on.menu(e,p,{pin});return}const node=this.nodeAt(e.target),id=this.part(p),wire=id?undefined:hitWire(this.store.drawing,p,7/this.view.zoom)??undefined;if(node===undefined){if(id){if(!this.store.chosen.has(id))this.store.pick([id])}else if(wire)this.store.pick([],wire)}this.closeStrip();this.on.menu(e,p,{...(id?{shape:id}:{}),...(wire?{wire}:{}),...(node===undefined?{}:{node})})});
   s.addEventListener('wheel',e=>{e.preventDefault();this.closeStrip();const k=e.deltaMode===1?18:1;if(e.ctrlKey||e.metaKey)this.zoom(this.view.zoom*Math.exp(-e.deltaY*k*(Math.abs(e.deltaY)<40?.01:.0022)),this.screen(e));else{this.view={...this.view,x:this.view.x-(e.shiftKey?e.deltaY:e.deltaX)*k,y:this.view.y-(e.shiftKey?0:e.deltaY)*k};this.keep()}},{passive:false});
   onResize(this.root,()=>{if(this.root.clientWidth&&(this.fitted||!this.views.has(this.store.active)))this.settleView();else this.paper.childElementCount||this.paint()});
@@ -47,6 +49,8 @@ export class DiagramCanvas{
  private guard(run:()=>void){try{run()}catch(e){this.session=undefined;this.on.report(problem(e));this.paint()}}
  // ---- view
  get zoomNow(){return this.view.zoom}
+ get ruler(){return this.rulers.on}
+ set ruler(on:boolean){const whole=this.fitted;this.rulers.on=on;this.root.classList.toggle('ruled',on);if(whole)this.settleView();else this.place()}
  private screen(e:{clientX:number;clientY:number}):Point{const r=this.svg.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}
  at(e:{clientX:number;clientY:number}):Point{const p=this.screen(e);return {x:(p.x-this.view.x)/this.view.zoom,y:(p.y-this.view.y)/this.view.zoom}}
  toScreen(p:Point):Point{return {x:p.x*this.view.zoom+this.view.x,y:p.y*this.view.zoom+this.view.y}}
@@ -54,12 +58,12 @@ export class DiagramCanvas{
  private keep(){this.fitted=false;this.views.set(this.store.active,this.view);this.closeEditor();this.place();this.on.view()}
  zoom(to:number,at:Point={x:this.root.clientWidth/2,y:this.root.clientHeight/2}){this.view=zoomAt(this.view,at,Math.max(.1,Math.min(6,to)));this.keep()}
  /** Whole paper, or everything drawn when it reaches further. */
- fit(){const w=this.root.clientWidth,h=this.root.clientHeight;if(!w||!h)return;const t=this.sheets(this.store.drawing),z=Math.max(.1,Math.min(1.6,(w-48)/t.width,(h-48)/t.height));this.view={zoom:z,x:(w-t.width*z)/2-t.x*z,y:(h-t.height*z)/2-t.y*z};this.keep();this.fitted=true}
+ fit(){const e=this.rulers.edge,w=this.root.clientWidth-e,h=this.root.clientHeight-e;if(w<=0||h<=0)return;const t=this.sheets(this.store.drawing),z=Math.max(.1,Math.min(1.6,(w-48)/t.width,(h-48)/t.height));this.view={zoom:z,x:e+(w-t.width*z)/2-t.x*z,y:e+(h-t.height*z)/2-t.y*z};this.keep();this.fitted=true}
  private fitted=false;
  /** First view, and after a side panel opened: the whole paper, but never so small that names cannot be read. */
- private settleView(){this.fit();if(this.view.zoom>=READABLE)return;const w=this.root.clientWidth,h=this.root.clientHeight,z=READABLE,b=drawingBox(this.store.drawing)??{x:0,y:0,...paperOf(this.store.drawing.page)},t=this.sheets(this.store.drawing),place=(size:number,from:number,length:number,at:number,wide:number)=>length*z+48<=size?(size-length*z)/2-from*z:Math.max(size-24-(from+length)*z,Math.min(24-from*z,size/2-(at+wide/2)*z));this.view={zoom:z,x:place(w,t.x,t.width,b.x,b.width),y:place(h,t.y,t.height,b.y,b.height)};this.keep();this.fitted=true}
+ private settleView(){this.fit();if(this.view.zoom>=READABLE)return;const e=this.rulers.edge,w=this.root.clientWidth-e,h=this.root.clientHeight-e,z=READABLE,b=drawingBox(this.store.drawing)??{x:0,y:0,...paperOf(this.store.drawing.page)},t=this.sheets(this.store.drawing),place=(size:number,from:number,length:number,at:number,wide:number)=>length*z+48<=size?(size-length*z)/2-from*z:Math.max(size-24-(from+length)*z,Math.min(24-from*z,size/2-(at+wide/2)*z));this.view={zoom:z,x:e+place(w,t.x,t.width,b.x,b.width),y:e+place(h,t.y,t.height,b.y,b.height)};this.keep();this.fitted=true}
  /** Bring one place into view without changing the size. */
- reveal(b:{x:number;y:number;width:number;height:number}){const a=this.toScreen(b),z=this.view.zoom,w=this.root.clientWidth,h=this.root.clientHeight;if(a.x>20&&a.y>20&&a.x+b.width*z<w-20&&a.y+b.height*z<h-20)return;this.view={zoom:z,x:w/2-(b.x+b.width/2)*z,y:h/2-(b.y+b.height/2)*z};this.keep()}
+ reveal(b:{x:number;y:number;width:number;height:number}){const a=this.toScreen(b),z=this.view.zoom,w=this.root.clientWidth,h=this.root.clientHeight,e=20+this.rulers.edge;if(a.x>e&&a.y>e&&a.x+b.width*z<w-20&&a.y+b.height*z<h-20)return;this.view={zoom:z,x:w/2-(b.x+b.width/2)*z,y:h/2-(b.y+b.height/2)*z};this.keep()}
  private sheets(d:Drawing){const b=drawingBox(d)??{x:1,y:1,width:1,height:1},{width:W,height:H}=paperOf(d.page),x=Math.min(0,Math.floor(b.x/W)),y=Math.min(0,Math.floor(b.y/H)),cols=Math.max(1,Math.ceil((b.x+b.width)/W))-x,rows=Math.max(1,Math.ceil((b.y+b.height)/H))-y;return {x:x*W,y:y*H,width:cols*W,height:rows*H,cols,rows}}
  private place(){const v=this.view;this.world.setAttribute('transform',`translate(${n1(v.x)} ${n1(v.y)}) scale(${v.zoom})`);this.background(this.shown??this.store.drawing);this.overlay()}
  private background(d:Drawing){
@@ -102,7 +106,7 @@ export class DiagramCanvas{
    if(bez)out.push(`<path class="bd-lever" stroke-width="${1/z}" d="${pts.map((p,i)=>i%3===1?`M${pts[i-1].x} ${pts[i-1].y}L${p.x} ${p.y}`:i%3===2?`M${pts[i+1].x} ${pts[i+1].y}L${p.x} ${p.y}`:'').join('')}"/>`);
    pts.forEach((p,i)=>{if(v.closed&&bez&&i===pts.length-1)return;const lever=bez&&i%3!==0;out.push(lever?`<circle data-node="${i}" class="bd-node lever" cx="${p.x}" cy="${p.y}" r="${4/z}" stroke-width="${w}"/>`:`<rect data-node="${i}" class="bd-node" x="${p.x-4/z}" y="${p.y-4/z}" width="${8/z}" height="${8/z}" stroke-width="${w}"/>`)})}}
   if(this.pen.length){const last=this.penAt,all=last?[...this.pen,{p:last}]:this.pen;out.push(`<path class="bd-pen" stroke-width="${w}" d="${this.penPath(all)}"/>`,...this.pen.map((q,i)=>`<circle class="bd-node${i?'':' first'}" cx="${q.p.x}" cy="${q.p.y}" r="${4/z}" stroke-width="${w}"/>`))}
-  this.over.innerHTML=out.join('')+extra;this.svg.dataset.mode=this.mode;
+  this.over.innerHTML=out.join('')+extra;this.rulers.draw(this.view,ids.length?selectionBounds(d,ids):undefined,this.root.clientWidth,this.root.clientHeight);this.svg.dataset.mode=this.mode;
  }
  private guides(list:readonly Guide[]){const z=this.view.zoom,r=this.root,a=this.at({clientX:this.svg.getBoundingClientRect().left,clientY:this.svg.getBoundingClientRect().top}),b={x:a.x+r.clientWidth/z,y:a.y+r.clientHeight/z};return list.map(g=>`<path class="bd-guide" stroke-width="${1/z}" d="${g.axis==='x'?`M${g.position} ${a.y}V${b.y}`:`M${a.x} ${g.position}H${b.x}`}"/>`).join('')}
  private dots(list:readonly Point[]){const z=this.view.zoom;return list.map(p=>`<circle class="bd-hit" cx="${p.x}" cy="${p.y}" r="${8/z}" stroke-width="${2/z}"/>`).join('')}

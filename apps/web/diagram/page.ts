@@ -25,12 +25,13 @@ const ICON={text:'M5 6V4h14v2M12 4v16M9 20h6',pen:'M4 20l1.500-5L16 4.500l3.500 
 /** Block diagrams, laid out like the drawing programs people know: parts on the left, paper in the middle, pages below. */
 export class DiagramPage{
  readonly root=el('section','b-page b-diagram');private readonly store:DiagramStore;private readonly canvas:DiagramCanvas;private readonly library:PartLibrary;private readonly props:DiagramProps;private readonly out:DiagramOutput;private readonly find:FindBar;
- private readonly left=el('aside','b-drawer left bd-left');private readonly right=el('aside','b-drawer right');private readonly tabs=el('div','b-tabs');private readonly palette=el('div','bd-palette');private readonly hint=el('div','bd-hint');private readonly crumb=el('div','bd-crumb');private readonly bar:Record<string,HTMLButtonElement>={};private readonly scale=act('100%',()=>this.canvas.zoom(1),'b-tab bd-scale','縮放到 100%');
+ private readonly left=el('aside','b-drawer left bd-left');private readonly right=el('aside','b-drawer right');private readonly tabs=el('div','b-tabs');private readonly palette=el('div','bd-palette');private readonly hint=el('div','bd-hint');private readonly crumb=el('div','bd-crumb');private readonly bar:Record<string,HTMLButtonElement>={};private readonly scale=entry('畫面比例','100%',v=>{const n=Number(v.trim().replace(/[%％]$/,''));if(v.trim()&&n>=10&&n<=600)this.canvas.zoom(n/100);else{this.host.report('畫面比例要在 10 到 600% 之間');this.percent()}},true);
  private open=new Set<Side>(innerWidth>900?['library']:[]);private clip:Drawing|undefined;private pasted=0;private naming='';private menuAt=[0,0];
  constructor(private readonly host:BenchHost,private readonly go:{chart(id:string):void;budget(r:ChainResult):void}){
   let ready=false;const report=(t:string)=>host.report(t);
   this.store=new DiagramStore(host,()=>{if(ready)this.render()});
-  this.canvas=new DiagramCanvas(this.store,{menu:(e,at,hit)=>{this.menuAt=[e.clientX,e.clientY];openContextMenu(this.menu(at,hit),e.clientX,e.clientY,'方塊圖')},mode:m=>this.modes(m),inside:on=>{this.crumb.hidden=!on},more:()=>this.toggle('library',true),report,view:()=>{this.scale.textContent=Math.round(this.canvas.zoomNow*100)+'%'}});
+  this.canvas=new DiagramCanvas(this.store,{menu:(e,at,hit)=>{this.menuAt=[e.clientX,e.clientY];openContextMenu(this.menu(at,hit),e.clientX,e.clientY,'方塊圖')},mode:m=>this.modes(m),inside:on=>{this.crumb.hidden=!on},more:()=>this.toggle('library',true),report,view:()=>this.percent()});
+  this.scale.classList.add('bd-scale');this.scale.onfocus=()=>this.scale.select();
   this.out=new DiagramOutput(host,()=>({all:this.store.pages,now:this.store.page}));
   this.library=new PartLibrary(this.store,this.canvas,()=>this.toggle('library',false),report);
   this.props=new DiagramProps(host,this.store,this.canvas,this.out,{close:()=>this.toggle('style',false),chart:go.chart,budget:go.budget,edit:()=>this.edit(),operate:w=>this.operate(w),importFile:()=>this.pickFile('.vsdx,.rfbook,.rfdiagram,.json',f=>this.drawing(f))});
@@ -44,7 +45,7 @@ export class DiagramPage{
   this.left.setAttribute('aria-label','元件庫');this.right.setAttribute('aria-label','樣式');this.palette.setAttribute('aria-label','常用元件');this.left.append(this.library.root);this.right.append(this.props.root);
   for(const k of COMMON){const p=partButton(k,()=>c.add(k));p.onpointerdown=e=>{if(e.button||e.pointerType==='touch')return;const x=e.clientX,y=e.clientY,move=(m:PointerEvent)=>{if(Math.hypot(m.clientX-x,m.clientY-y)<5)return;off();c.bring(k,m)},off=()=>{removeEventListener('pointermove',move);removeEventListener('pointerup',off)};addEventListener('pointermove',move);addEventListener('pointerup',off)};this.palette.append(p)}
   this.hint.append(el('b','','把元件拖到紙上'),el('span','','放在另一個元件旁邊就會自動接線'));this.crumb.hidden=true;this.crumb.append(el('span','','編輯群組內容'),act('完成',()=>{while(this.store.leave());this.canvas.paint()},'b-primary'));this.canvas.root.append(this.crumb,this.hint,this.palette,this.find.root);
-  this.root.append(this.left,el('div','b-center',this.canvas.root,el('div','b-bar',b.library,el('div','b-bar-mid',this.tabs),el('div','b-tools',b.undo,b.redo,el('i','bd-gap'),b.text,b.figure,b.pen,b.paint,b.image,b.find,el('i','bd-gap'),this.scale,b.fit),b.style)),this.right);
+  this.root.append(this.left,el('div','b-center',this.canvas.root,el('div','b-bar',b.library,el('div','b-bar-mid',this.tabs),el('div','b-tools',b.undo,b.redo,el('i','bd-gap'),b.text,b.figure,b.pen,b.paint,b.image,b.find,el('i','bd-gap'),iconAct('M5 12h14','縮小 (Ctrl+−)',()=>c.zoom(c.zoomNow/1.2)),this.scale,iconAct('M5 12h14M12 5v14','放大 (Ctrl+=)',()=>c.zoom(c.zoomNow*1.2)),b.fit),b.style)),this.right);
   try{const v=JSON.parse(localStorage.getItem(KEEP)??'null') as unknown;if(Array.isArray(v)&&innerWidth>900)this.open=new Set(v.filter((s):s is Side=>s==='library'||s==='style'))}catch{/* preference only */}
   document.addEventListener('keydown',e=>this.key(e),true);document.addEventListener('keyup',e=>{if(e.key===' ')this.canvas.hold(false)},true);addEventListener('blur',()=>this.canvas.hold(false));
   document.addEventListener('copy',e=>this.copy(e,false));document.addEventListener('cut',e=>this.copy(e,true));document.addEventListener('paste',e=>this.paste(e));
@@ -55,6 +56,7 @@ export class DiagramPage{
  private get shown(){return !this.root.hidden&&this.root.offsetParent!==null}
  private sides(){for(const [s,n] of [['library',this.left],['style',this.right]] as const){n.hidden=!this.open.has(s);this.bar[s].setAttribute('aria-pressed',String(this.open.has(s)))}this.palette.hidden=this.open.has('library')}
  toggle(side:Side,on=!this.open.has(side)){if(on)this.open.add(side);else this.open.delete(side);if(on&&innerWidth<=900)this.open=new Set([side]);this.sides();this.render();try{localStorage.setItem(KEEP,JSON.stringify([...this.open]))}catch{/* preference only */}}
+ private percent(){this.scale.value=this.scale.defaultValue=Math.round(this.canvas.zoomNow*100)+'%'}
  private modes(m:Mode){for(const k of ['text','figure','pen','paint'])this.bar[k].setAttribute('aria-pressed',String(m===k))}
  /** Called whenever the application changed, and when the page is shown. */
  update(){if(!this.store.sync())this.render()}
@@ -80,7 +82,7 @@ export class DiagramPage{
   const s=this.store,c=this.canvas,d=s.drawing,ids=s.ids,shapes=d.shapes.filter(q=>s.chosen.has(q.id)),one=s.shape,paste:MenuItem={label:'貼上',shortcut:'Ctrl V',disabled:!this.clip,run:()=>this.put(at)};
   if(hit.node!==undefined){const i=hit.node;return [{label:'加節點',run:()=>c.addNode(i)},{label:'刪除節點',run:()=>c.removeNode(i)},'-',{label:'完成編輯',run:()=>c.escape()}]}
   if(hit.wire)return [{label:'寫文字',run:()=>c.write({wire:hit.wire!})},{label:'複製樣式',run:()=>c.paintFrom(false)},{label:'改樣式',run:()=>this.toggle('style',true)},'-',{label:'刪除',shortcut:'Del',run:()=>c.remove()}];
-  if(!hit.shape)return [paste,{label:'全選',shortcut:'Ctrl A',disabled:!d.shapes.length,run:()=>this.all()},{label:'依訊號流向排整齊',disabled:!d.connectors.length,run:()=>{const free=d.shapes.filter(q=>!q.hidden&&!q.locked).map(q=>q.id);if(s.edit(q=>arrangeSignalFlow(q,free)))c.fit()}},{label:'加文字',run:()=>c.add('annotation',at)},'-',{label:'顯示格線',checked:c.grid,run:()=>{c.grid=!c.grid;this.render()}},{label:'看全部',run:()=>c.fit()},'-',{label:'複製圖片',run:()=>void this.out.copy()},{label:'輸出',run:()=>void this.out.write()}];
+  if(!hit.shape)return [paste,{label:'全選',shortcut:'Ctrl A',disabled:!d.shapes.length,run:()=>this.all()},{label:'依訊號流向排整齊',disabled:!d.connectors.length,run:()=>{const free=d.shapes.filter(q=>!q.hidden&&!q.locked).map(q=>q.id);if(s.edit(q=>arrangeSignalFlow(q,free)))c.fit()}},{label:'加文字',run:()=>c.add('annotation',at)},'-',{label:'顯示格線',checked:c.grid,run:()=>{c.grid=!c.grid;this.render()}},{label:'顯示尺標',checked:c.ruler,run:()=>{c.ruler=!c.ruler}},{label:'看全部',run:()=>c.fit()},'-',{label:'複製圖片',run:()=>void this.out.copy()},{label:'輸出',run:()=>void this.out.write()}];
   const lock=shapes.every(q=>q.locked),grouped=shapes.some(q=>q.groupId),part=s.part,whole=shapes.length>0&&shapes.every(q=>topGroup(q)!==undefined&&topGroup(q)===topGroup(shapes[0]));
   const plot=one?.plotId&&this.host.plots().find(p=>p.id===one.plotId);
   return [...(plot?[{label:'打開量測圖',run:()=>this.go.chart(plot.id)}] as MenuItem[]:[]),
