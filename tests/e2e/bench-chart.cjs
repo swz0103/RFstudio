@@ -29,6 +29,19 @@ const filter = (name, centre) => { const out = ['# GHz S DB R 50']; for (let i =
   await button('和其他 1 張圖用同一段 X', props).click(); await set('X 軸下限', '2'); await chart('high'); assert.equal(await field('X 軸下限').inputValue(), '2', 'the other chart follows'); await button('和其他 1 張圖用同一段 X', props).click(); await set('X 軸下限', '1'); await chart('low'); assert.equal(await field('X 軸下限').inputValue(), '2', 'and no longer does'); await set('X 軸下限', '1');
   pass('log axes, ticks and a shared X range');
 
+  // How an axis is drawn: distance and form of its numbers, direction, a part left out.
+  const under = () => stage.locator('[data-plot-edit="x"] text').allTextContents().then(v => v.filter(t => /^\d/.test(t))), beside = async () => (await stage.locator('[data-plot-edit="left"] text').allTextContents()).filter(t => /^-?\d/.test(t));
+  await set('X 軸刻度間距', '2'); await set('X 軸下限', '2'); await set('X 軸上限', '8'); await field('X 軸數字格式').selectOption('fixed1'); assert.deepEqual(await under(), ['2.0', '4.0', '6.0', '8.0']);
+  await button('反向', props).first().click(); assert.deepEqual(await under(), ['2.0', '4.0', '6.0', '8.0']); { const x = await stage.locator('[data-plot-edit="x"] text').evaluateAll(n => n.filter(t => /^\d/.test(t.textContent)).map(t => t.getBoundingClientRect().x)); assert.ok(x[0] > x[3], 'from high to low'); }
+  { // The cursor reads what is drawn there, and the wheel keeps the value below the pointer.
+    const at = await stage.locator('[data-plot-edit="x"] text').filter({ hasText: '6.0' }).boundingBox(), frame = await stage.boundingBox(), x = at.x + at.width / 2, y = frame.y + frame.height / 2, read = async () => Number(await p.evaluate(() => document.querySelector('.b-chart .b-canvas').dataset.readerX));
+    await p.mouse.move(x - 3, y); await p.mouse.move(x, y); await p.waitForFunction(() => document.querySelector('.b-chart .b-canvas').dataset.readerX); near(await read(), 6, .021); await p.mouse.wheel(0, -300); await p.waitForFunction(() => document.querySelector('[aria-label="X 軸下限"]').value !== '2'); await p.mouse.move(x - 3, y); await p.mouse.move(x, y); await p.waitForFunction(() => document.querySelector('.b-chart .b-canvas').dataset.readerX); near(await read(), 6, .021); await tool(p, '看全部').click();
+  }
+  assert.equal(await button('反向', props).first().getAttribute('aria-pressed'), 'true', 'seeing all keeps the direction'); await button('反向', props).first().click();
+  await props.locator('.b-row').filter({ hasText: '斷軸' }).getByRole('button', { name: 'Y 軸' }).click(); assert.equal(await stage.locator('[data-axis-break]').count(), 1); await set('Y 軸省略起點', '-35'); await set('Y 軸省略終點', '-15'); assert.deepEqual([await field('Y 軸省略起點').inputValue(), await field('Y 軸省略終點').inputValue()], ['-35', '-15']); for (const v of await beside()) assert.ok(!(Number(v) > -35 && Number(v) < -15), v); await set('Y 軸省略終點', '500'); assert.equal(await field('Y 軸省略終點').inputValue(), '-15'); await shot('chart-axes');
+  await button('Y 軸不省略', props).click(); assert.equal(await stage.locator('[data-axis-break]').count(), 0); await set('X 軸刻度間距', ''); await field('X 軸數字格式').selectOption('');
+  pass('steps and form of the numbers, a reversed axis and a broken one');
+
   // Magnified part: placed where it hides least, moved, removed.
   await button('加一個放大框', props).click(); assert.equal(await stage.locator('[data-inset]').count(), 1); await set('放大 1 起點', '3'); assert.equal(await field('放大 1 起點').inputValue(), '3'); await set('放大 1 終點', '2'); assert.notEqual(await field('放大 1 終點').inputValue(), '2', 'the end stays above the start');
   await button('再加一個', props).click(); assert.equal(await stage.locator('[data-inset]').count(), 2); await button('移除放大 2').click(); assert.equal(await stage.locator('[data-inset]').count(), 1); await shot('chart-look'); await button('移除放大 1').click();

@@ -8,7 +8,7 @@ import {fontOptions} from '../../packages/format/fonts';
 import {openContextMenu} from './menu';
 import type {TracePatch} from '../../packages/app/plot-commands';
 import {act,choice,el,entry,iconAct,refill} from './dom';
-import {flag,insetRows,lineRows,linkRow,roundRows,row,setScale,tickRow} from './chart/axes';
+import {flag,insetRows,lineRows,linkRow,numberRow,breakRows,roundRows,row,setScale,tickRow} from './chart/axes';
 import {combineRows} from './chart/combine';
 import {MarkerPanel} from './chart/markers';
 import {openStyles} from './chart/styles';
@@ -126,8 +126,9 @@ export class PropsPanel {
     if(k==='right'&&!p.traces.some(q=>q.axis==='right'))continue;const now=cfg[k];
     const limit=(side:'min'|'max')=>{const i=entry(name+(side==='min'?'下限':'上限'),now[side]===undefined?'':String(Number(now[side]!.toPrecision(7))),v=>{if(!v.trim()){settings(s=>{delete s[k][side]});return}const n=number(v);if(n!==undefined)settings(s=>{s[k][side]=n})},true);i.placeholder='自動';return i};
     const title=entry(name+'名稱',cfg.axisTitles?.[k]??'',v=>settings(s=>{const t={...s.axisTitles};if(v.trim())t[k]=v.trim();else delete t[k];s.axisTitles=t}));title.placeholder=auto[k]||'自動';title.title='上標寫 ^{2}，下標寫 _{21}，希臘字母寫 \\mu、\\Omega';
-    axes.append(row(name,title),row('範圍',limit('min'),el('span','b-dash','–'),limit('max'),flag('對數',now.scale==='log',()=>settings(s=>setScale(s,k,now.scale!=='log')))));
+    axes.append(row(name,title,flag('反向',!!now.reversed,()=>settings(s=>{if(now.reversed)delete s[k].reversed;else s[k].reversed=true}),'從大到小')),row('範圍',limit('min'),el('span','b-dash','–'),limit('max'),flag('對數',now.scale==='log',()=>settings(s=>setScale(s,k,now.scale!=='log')))),numberRow(name,now,k,settings,number));
    }
+   if(p.traces.length)axes.append(...breakRows(host,p,curves,([['x','X 軸'],['left','Y 軸'],['right','右 Y 軸']] as const).filter(([k])=>k!=='right'||p.traces.some(q=>q.axis==='right')),settings,number));
    const ticks=tickRow(a,style),link=linkRow(host,p,curves);if(ticks)axes.append(ticks);if(link)axes.append(link);
    const keys=(['x','left','right'] as const).filter(k=>auto[k]&&english(auto[k])!==auto[k]),on=keys.length>0&&keys.every(k=>cfg.axisTitles?.[k]===english(auto[k]));
    if(keys.length)axes.append(row('語言',flag('中文',!on,()=>settings(s=>{const t={...s.axisTitles};for(const k of keys)delete t[k];s.axisTitles=t})),flag('English',on,()=>settings(s=>{const t={...s.axisTitles};for(const k of keys)t[k]=english(auto[k]);s.axisTitles=t}))));

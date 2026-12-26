@@ -60,7 +60,7 @@ export function attachReadout(host:BenchHost,chart:HTMLElement,plot:Plot,curves:
    const x=lead.c.points[lead.i].x,rows:[string,string,string][]=[],values=new Map<string,string>();near=null;let best=Infinity;
    for(const c of visible){
     if(c.map)continue;const i=nearest(c.points,x),q=c.points[i];if(i<0||Math.abs(X(q.x)-X(x))>12){dot(c,null);continue}
-    const py=Y(q.y,c.axis),u=unitOf(c.yLabel);values.set(c.id,num(q.y));rows.push([c.name+(own(c.id,i)),num(q.y)+(u?' '+u:''),c.color]);dot(c,py>=b.top-1&&py<=b.bottom+1?place(X(q.x),py):null);
+    const py=Y(q.y,c.axis),u=unitOf(c.yLabel);values.set(c.id,num(q.y));rows.push([c.name+(own(c.id,i)),num(q.y)+(u?' '+u:''),c.color]);dot(c,py>=b.top-1&&py<=b.bottom+1&&!view.blank(X(q.x),py)?place(X(q.x),py):null);
     if(Math.abs(py-p.y)<best){best=Math.abs(py-p.y);near={traceId:c.id,index:i}}
    }
    const top=place(X(x),b.top),bottom=place(X(x),b.bottom);line.hidden=false;Object.assign(line.style,{left:top.x+'px',top:top.y+'px',height:bottom.y-top.y+'px'});

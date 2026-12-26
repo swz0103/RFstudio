@@ -2,6 +2,7 @@ import {legendColumn,shortNames,type Curve,type Plot} from '../../packages/chart
 import {axisGutter} from '../../packages/chart/gutter';
 import {viewport} from '../../packages/chart/viewport';
 import {transform} from '../../packages/chart/settings';
+import {axisMap} from '../../packages/chart/axis-map';
 import {appearancePreset} from '../../packages/model/appearance';
 import {defaults} from '../../packages/model/plot';
 import type {DisplaySize} from '../../packages/model/plot-geometry';
@@ -28,15 +29,15 @@ type Corner=NonNullable<DisplaySize['corner']>;
 function crowding(p:Plot,curves:readonly Curve[],size:DisplaySize,box:(w:number,h:number)=>[number,number]):Record<Corner,number>{
  const v=viewport(p,[...curves],size),{width:w,height:h,left:l,right:r,top:t,bottom:b}=v.layout,cfg=p.settings??defaults(),[lw,lh]=box(w-l-r,h-t-b);
  const hit:Record<Corner,number>={'top-right':0,'bottom-right':0,'bottom-left':0,'top-left':0};
- for(const c of curves){const axis=c.axis??'left',[x0,x1]=v.x,[y0,y1]=v[axis];let last:[number,number]|null=null;
+ for(const c of curves){const axis=c.axis??'left',mx=axisMap(v.x,cfg.x),my=axisMap(v[axis],cfg[axis]);let last:[number,number]|null=null;
   for(const q of c.points){
-   const x=(transform(q.x,cfg.x)-x0)/(x1-x0)*(w-l-r),y=(y1-transform(q.y,cfg[axis]))/(y1-y0)*(h-t-b);if(!Number.isFinite(x)||!Number.isFinite(y)){last=null;continue}
+   const x=mx.at(transform(q.x,cfg.x))*(w-l-r),y=(1-my.at(transform(q.y,cfg[axis])))*(h-t-b);if(!Number.isFinite(x)||!Number.isFinite(y)){last=null;continue}
    const from:[number,number]=last??[x,y],steps=Math.min(60,Math.max(1,Math.ceil(Math.hypot(x-from[0],y-from[1])/6)));
    for(let i=1;i<=steps;i++){const a=from[0]+(x-from[0])*i/steps,d=from[1]+(y-from[1])*i/steps,row=d<lh?'top':d>h-t-b-lh?'bottom':null,side=a<lw?'left':a>w-l-r-lw?'right':null;if(row&&side)hit[`${row}-${side}`]++}
    last=[x,y];
   }}
  // A line at a value is as much in the way as a curve.
- const wide=w-l-r;for(const r of cfg.references){const at=transform(r.value,cfg[r.axis]),[lo,hi]=v[r.axis];if(r.axis==='x'){const x=(at-lo)/(hi-lo)*wide;const side=x>=0&&x<lw?'left':x>wide-lw&&x<=wide?'right':null;if(side){hit[`top-${side}`]++;hit[`bottom-${side}`]++}}else{const y=(hi-at)/(hi-lo)*(h-t-b),row=y>=0&&y<lh?'top':y>h-t-b-lh&&y<=h-t-b?'bottom':null;if(row){hit[`${row}-left`]++;hit[`${row}-right`]++}}}
+ const wide=w-l-r;for(const r of cfg.references){const at=axisMap(v[r.axis],cfg[r.axis]).at(transform(r.value,cfg[r.axis]));if(r.axis==='x'){const x=at*wide;const side=x>=0&&x<lw?'left':x>wide-lw&&x<=wide?'right':null;if(side){hit[`top-${side}`]++;hit[`bottom-${side}`]++}}else{const y=(1-at)*(h-t-b),row=y>=0&&y<lh?'top':y>h-t-b-lh&&y<=h-t-b?'bottom':null;if(row){hit[`${row}-left`]++;hit[`${row}-right`]++}}}
  return hit;
 }
 /** The first corner whose legend box no curve passes through, or null when every corner is busy. */
