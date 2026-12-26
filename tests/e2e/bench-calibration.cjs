@@ -29,6 +29,11 @@ const pass = n => console.log('PASS', n);
   const wait = p.waitForEvent('download'); await button('輸出 S4P').click();
   const saved = fs.readFileSync(await (await wait).path(), 'utf8').split('\n').filter(l => /^\d/.test(l.trim()) || /^-?\d/.test(l.trim())).join(' ').trim().split(/\s+/).map(Number), width = 33;
   assert.equal(saved.length, 9 * width); assert.ok(Math.max(...fx.corrected.flatMap((r, k) => r.map((v, i) => Math.abs(v - saved[k * width + 1 + i])))) < 1e-9, 'exported S4P equals the scikit-rf result');
+  { // The known answer at 75 ohm is brought to 50 ohm first, and then the two agree.
+    const { renormalizeRealScattering } = require('../../build/packages/rf-core/network-matrix'), rows = fx.corrected.map((r, k) => { const m = Array.from({ length: 4 }, (_, i) => Array.from({ length: 4 }, (_, j) => ({ re: r[8 * i + 2 * j], im: r[8 * i + 2 * j + 1] }))); return fx.hz[k] + ' ' + renormalizeRealScattering(m, 50, 75).value.flat().map(c => c.re + ' ' + c.im).join(' '); });
+    await p.locator('#file').setInputFiles([{ name: 'answer_75.s4p', mimeType: 'text/plain', buffer: Buffer.from('# Hz S RI R 75\n' + rows.join('\n') + '\n') }]); await p.waitForFunction(() => !document.querySelector('#bench').inert);
+    await button('和已知答案比較').click(); await p.locator('.b-pick').filter({ hasText: 'answer_75' }).click(); const say = p.locator('.b-result-params').getByText('對照檔案已從 75 Ω 換算到 50 Ω'); await say.waitFor(); assert.match(await say.innerText(), /最大 \d(\.\d+)?e-1\d/);
+  }
   await button('畫成圖表').click(); await p.locator('#plots .b-canvas > svg').waitFor(); await go('資料表'); assert.ok((await p.locator('.b-file-name').allTextContents()).includes('board_校正'), 'the result is a project file');
   pass('four-port SOLT: files find their boards and the exported result equals scikit-rf');
 
@@ -49,6 +54,15 @@ const pass = n => console.log('PASS', n);
     await button('畫成圖表').click(); await p.locator('path[data-doubtful]').first().waitFor(); assert.equal(await p.locator('path[data-doubtful]').count(), 2); await p.locator('.b-nav').getByText('校正板').click();
   }
   pass('measured PCB lines calibrate, and the band where the boards disagree is called unreliable');
+  { // These files say 1 ohm, which is how some analysers write "normalised": the values are compared as they are. Planes at the ends of a long thru are pointed out.
+    const result = p.locator('.b-cal-result'), compared = result.locator('.b-result-params'), z = name => ({ name, mimeType: 'text/plain', buffer: Buffer.from('# Hz S RI R 75\n' + fs.readFileSync(path.join(data, 'line_0_0mm.s2p'), 'utf8').split('\n').filter(l => /^\s*\d/.test(l)).map(l => l.trim().split(/\s+/)[0] + ' 0 0 1 0 1 0 0 0').join('\n') + '\n') });
+    await p.locator('#file').setInputFiles([z('known_75ohm.s2p')]); await p.waitForFunction(() => !document.querySelector('#bench').inert);
+    await button('和已知答案比較').click(); await p.locator('.b-pick').filter({ hasText: 'known_75ohm' }).click(); await compared.getByText('是正規化的寫法，直接比較').waitFor();
+    await button('改設定').click(); await button('標準件與選項').click(); await p.getByLabel('參考面', { exact: true }).click(); await p.locator('.b-choice-menu').getByText('直通的兩端').click();
+    for (const [i, mm] of ['60', '62.5', '70', '75'].entries()) { const f = p.locator('.b-length').nth(i); await f.fill(mm); await p.keyboard.press('Tab'); }
+    await button('校正').click(); await result.getByText('會放大約 4.0 倍').waitFor({ timeout: 20000 }); assert.equal(await result.getByText('設定改過了').count(), 0, 'a fresh result is not called outdated'); await button('改用正中央再算').click(); await result.getByText('會放大約').waitFor({ state: 'detached', timeout: 20000 });
+  }
+  pass('a normalised file is compared as it is; the reach of a line difference is pointed out');
 
   { // Switch terms: the measured lines show that they are missing, or that the two files are the wrong way round.
     const as = (from, name) => ({ name, mimeType: 'text/plain', buffer: fs.readFileSync(path.join(data, from)) }), lines = [as('line_0_0mm.s2p', 'thru_0mm.s2p'), as('line_2_5mm.s2p', 'line_2.5mm.s2p'), as('line_10_0mm.s2p', 'board.s2p'), as('short_0_0mm.s2p', 'short.s2p')], head = p.locator('.b-cal-result .b-result-head');

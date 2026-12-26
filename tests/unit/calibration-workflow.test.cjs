@@ -123,3 +123,16 @@ test('fixture removal: two fixture files, one 2x-thru board, and a clear refusal
  // Its two reflections differ in phase, so they agree only at the odd frequency where the phase turns round.
  assert.ok(good(crooked).length<.05*N);assert.match(crooked.rows[0].reason,/不對稱/);
 });
+test('a file at another impedance is brought to that of the result, and missing values stay missing',()=>{
+ const {referredTo}=require('../../build/packages/calibration/workflow');
+ // A 100 ohm resistor to ground is 0 at 100 ohm, 1/3 at 50 ohm.
+ const one={ports:1,z0:[{re:100,im:0}],sourceId:'r',waveDef:'power',freqHz:Float64Array.of(1e9,2e9),data:Float64Array.of(0,0,0,0),mask:Uint8Array.of(1,0)},to=referredTo(one,50);
+ assert.ok(Math.abs(to.data[0]-1/3)<1e-15);assert.deepEqual([...to.mask],[1,0]);assert.equal(to.z0[0].re,50);assert.equal(referredTo(one,100),one);assert.equal(referredTo(one,1),one);const plain={...one,z0:[{re:1,im:0}]};assert.equal(referredTo(plain,50),plain);assert.equal(referredTo({...one,z0:[{re:50,im:1}]},50),undefined);
+ // A matched thru between 50 and 75 ohm ports seen at 50 ohm on both sides, by hand: series nothing, so S21 is 1.
+ const step=.2,t=Math.sqrt(1-step*step),two={ports:2,z0:[{re:50,im:0},{re:75,im:0}],sourceId:'t',waveDef:'power',freqHz:Float64Array.of(1e9),data:Float64Array.of(step,0,t,0,t,0,-step,0),mask:Uint8Array.of(1,1,1,1)},at50=referredTo(two,50);
+ [0,0,1,0,1,0,0,0].forEach((v,k)=>assert.ok(Math.abs(at50.data[k]-v)<1e-12));
+});
+test('planes at the ends of a long thru multiply what the lines differ by',()=>{
+ const {lossGrowth}=require('../../build/packages/calibration/workflow'),job=(plane,...mm)=>({method:'trl',plane,lines:mm.map(l=>({lengthM:l/1e3,picks:[]}))});
+ assert.ok(Math.abs(lossGrowth(job('thru-ends',25,33))-25/8)<1e-9);assert.equal(lossGrowth(job('thru-midpoint',25,33)),0);assert.equal(lossGrowth(job('thru-ends',0,8)),0);assert.ok(Math.abs(lossGrowth(job('thru-ends',25,33,75))-.5)<1e-12);
+});

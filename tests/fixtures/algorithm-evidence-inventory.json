@@ -209,7 +209,7 @@
       "family": "multiline",
       "paths": [
         "packages/calibration/trl-multiline-propagation.ts",
-        "packages/calibration/trl-multiline-research.ts",
+        "packages/calibration/trl-multiline.ts",
         "packages/calibration/trl-multiline-sweep.ts"
       ],
       "basis": [
@@ -218,11 +218,11 @@
         "Speciale DOI 10.1109/MWSYM.1981.1129979"
       ],
       "evidence": [
-        "nist-2970/rf-studio-multiline-research.json",
+        "nist-2970/rf-studio-multiline.json",
         "multiline-literature-evidence.json"
       ],
-      "status": "research unqualified",
-      "gap": "All-pair regression, uncertainty, absolute impedance; wave correction equivalence only."
+      "status": "agrees with the authors' program within 1e-9 on three measured sets; physical uncertainty unqualified",
+      "gap": "Uncertainty budget and absolute impedance of the lines."
     },
     {
       "family": "chart-and-curve",

@@ -2,7 +2,7 @@ import type {NetworkView} from '../model/network';
 import {checkSweep} from '../analysis/network-sweep';
 import {sampleScattering} from '../rf-core/network-matrix';
 import {unterminateSwitchTerms} from './switch-terms';
-import {prepareMultilineResearchTrl,type MultilineResearchInput} from './trl-multiline-research';
+import {prepareMultilineTrl,type MultilineTrlInput} from './trl-multiline';
 import type {TrlSweepInput} from './trl-sweep';
 export interface MultilineSweepInput{
  readonly lines:readonly {lengthM:number;network:NetworkView}[];
@@ -16,11 +16,11 @@ export interface MultilineSweepInput{
  * experimental approximation, not the published NIST/TUG solver. */
 export interface MultilineDutSweepInput extends Omit<MultilineSweepInput,'isolation'>{
  readonly reflect1:NetworkView;readonly reflect2:NetworkView;readonly dut:NetworkView;
- readonly isolation:MultilineResearchInput['isolation'];
+ readonly isolation:MultilineTrlInput['isolation'];
  readonly reflectOffsetM:number;readonly expectedReflectPhaseRad:number;
- readonly outputPlane:MultilineResearchInput['outputPlane'];
+ readonly outputPlane:MultilineTrlInput['outputPlane'];
 }
-export type MultilineDutRow={index:number;frequencyHz:number;status:'ok';calibrated:ReturnType<ReturnType<typeof prepareMultilineResearchTrl>['apply']>;diagnostics:ReturnType<typeof prepareMultilineResearchTrl>['diagnostics']}|{index:number;frequencyHz:number;status:'invalid';diagnostic:string};
+export type MultilineDutRow={index:number;frequencyHz:number;status:'ok';calibrated:ReturnType<ReturnType<typeof prepareMultilineTrl>['apply']>;diagnostics:ReturnType<typeof prepareMultilineTrl>['diagnostics']}|{index:number;frequencyHz:number;status:'invalid';diagnostic:string};
 export function* calibrateMultilineDutSweep(input:MultilineDutSweepInput):Generator<MultilineDutRow>{
  const {lines,reflect1,reflect2,dut,switchTerms,phaseVelocityMin,phaseVelocityMax}=input;
  if(lines.length<3||lines.length>16||lines.some((l,i)=>!Number.isFinite(l.lengthM)||l.lengthM<0||i>0&&l.lengthM<=lines[i-1].lengthM))throw Error('Require 3–16 increasing physical lengths');
@@ -39,7 +39,7 @@ export function* calibrateMultilineDutSweep(input:MultilineDutSweepInput):Genera
   const sample=(q:NetworkView)=>sampleScattering(q,index).value;
   const terms=switchTerms.kind==='measured'?{forward:sample(switchTerms.forward)[0][0],reverse:sample(switchTerms.reverse)[0][0]}:undefined;
   const corrected=(q:NetworkView)=>terms?unterminateSwitchTerms(sample(q),terms):sample(q);
-  const p=prepareMultilineResearchTrl({lines:lines.map(l=>({lengthM:l.lengthM,measured:corrected(l.network)})),frequencyHz,referenceOhms:ref.z0[0].re,phaseVelocityMin,phaseVelocityMax,measurementState:'common-error-boxes-switch-terms-resolved',method:'shortest-anchor',dutCorrection:'wave',measuredPort1Reflect:sample(reflect1)[0][0],measuredPort2Reflect:sample(reflect2)[0][0],reflectOffsetM:input.reflectOffsetM,expectedReflectPhaseRad:input.expectedReflectPhaseRad,isolation:input.isolation,outputPlane:input.outputPlane});
+  const p=prepareMultilineTrl({lines:lines.map(l=>({lengthM:l.lengthM,measured:corrected(l.network)})),frequencyHz,referenceOhms:ref.z0[0].re,phaseVelocityMin,phaseVelocityMax,measurementState:'common-error-boxes-switch-terms-resolved',measuredPort1Reflect:sample(reflect1)[0][0],measuredPort2Reflect:sample(reflect2)[0][0],reflectOffsetM:input.reflectOffsetM,expectedReflectPhaseRad:input.expectedReflectPhaseRad,isolation:input.isolation,outputPlane:input.outputPlane});
   yield {index,frequencyHz,status:'ok',calibrated:p.apply(corrected(dut)),diagnostics:p.diagnostics};
  }catch(e){yield {index,frequencyHz,status:'invalid',diagnostic:e instanceof Error?e.message:String(e)};}}
 }

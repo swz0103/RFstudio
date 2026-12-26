@@ -1,6 +1,6 @@
 import {rank,type Candidate,type Slot} from '../../../packages/calibration/file-match';
 import {errorRange,type ErrorRange} from '../../../packages/calibration/error-range';
-import {bands,commonGrid,outcomeNetwork,type Job,type Outcome,type Row} from '../../../packages/calibration/workflow';
+import {bands,commonGrid,outcomeNetwork,referredTo,type Job,type Outcome,type Row} from '../../../packages/calibration/workflow';
 import {stageSourceReplacement} from '../../../packages/app/replace-source';
 import {zipFiles} from '../../../packages/chart/export';
 import type {Curve} from '../../../packages/chart/multi';
@@ -101,7 +101,12 @@ export class ResultView {
  }
  private colour(k:number){return benchPalette[k%benchPalette.length]}
  refresh(files:readonly Candidate[]){this.files=files;if(this.against&&!files.some(f=>f.id===this.against&&f.net?.ports===this.outcome?.ports)&&this.outcome)this.against='';if(this.ready)this.render()}
- private get reference(){return this.files.find(f=>f.id===this.against)?.net}
+ private converted?:{from:NetworkView;ohms:number;to:NetworkView|undefined};
+ /** The file to compare with, brought to the impedance of the result. */
+ private get reference(){
+  const n=this.files.find(f=>f.id===this.against)?.net,o=this.outcome;if(!n||!o)return undefined;
+  if(this.converted?.from!==n||this.converted.ohms!==o.z0)this.converted={from:n,ohms:o.z0,to:referredTo(n,o.z0)};return this.converted.to;
+ }
  /** Every frequency, with holes where there is no result. */
  private whole(o:Outcome):NetworkView{
   const n=o.ports,all:NetworkView={...outcomeNetwork(o)},full=new Float64Array(o.rows.length*n*n*2),mask=new Uint8Array(o.rows.length*n*n);
@@ -117,10 +122,10 @@ export class ResultView {
   const part=this.outcome!.rows.map((r,q)=>{const e=this.range?.radius[q]?.[i][j];return 's' in r&&e!==undefined?e*this.reach/Math.max(Math.hypot(r.s[i][j].re,r.s[i][j].im),1e-9):NaN});
   return {err:part.map(e=>20*Math.log10(1+e)),errLow:part.map(e=>e<1?-20*Math.log10(1-e):e>=1?Infinity:NaN)};
  }
- /** A little more out than in is what a wrong standard looks like; an amplifier gives far more. */
+ /** A little more out than in, or only at a few points, is what a wrong standard looks like; an amplifier gives far more over a band. */
  private gain():string[]{
-  let top=0,at=0;for(const r of this.outcome!.rows)if('s' in r&&!r.suspect)for(const row of r.s)for(const c of row){const m=Math.hypot(c.re,c.im);if(m>top){top=m;at=r.hz}}
-  const more=20*Math.log10(top);return more>.1&&more<3?[`${(at/1e9).toPrecision(4)} GHz 高出 0 dB 有 ${more.toFixed(1)} dB；待測件若沒有放大，請檢查標準件`]:[];
+  let top=0,at=0,over=0,all=0;for(const r of this.outcome!.rows)if('s' in r&&!r.suspect){const m=Math.max(...r.s.flat().map(c=>Math.hypot(c.re,c.im)));all++;if(m>1.0116)over++;if(m>top){top=m;at=r.hz}}
+  const more=20*Math.log10(top);return more>.1&&(more<3||over<.1*all)?[`${(at/1e9).toPrecision(4)} GHz 高出 0 dB 有 ${more.toFixed(1)} dB；待測件若沒有放大，請檢查標準件`]:[];
  }
  private get reach(){return 10**(number(this.repeat)/20)/1e-3}
  /** The usual and the largest radius of the error, over the parameters on screen or over all of them. */
@@ -140,9 +145,9 @@ export class ResultView {
  }
  /** Largest and typical distance to the known answer, over the parameters on screen. */
  private difference():string{
-  const ref=this.reference,o=this.outcome!;if(!ref)return '';if(ref.z0.some(z=>z.re!==o.z0||z.im!==0))return '參考阻抗不同，不能比較';const net=outcomeNetwork(o),g=commonGrid([net,ref]);if(!g.hz.length)return '沒有相同的頻率點';
+  const ref=this.reference,o=this.outcome!;if(!ref)return this.against?'對照檔案的參考阻抗不是實數，不能比較':'';const was=[...new Set(this.converted!.from.z0.map(z=>z.re))].join('、');const net=outcomeNetwork(o),g=commonGrid([net,ref]);if(!g.hz.length)return '沒有相同的頻率點';
   const d:number[]=[];g.hz.forEach((_,k)=>{for(const key of this.shown){const [i,j]=key.split(',').map(Number),a=index(net,g.at[0][k],i,j),b=index(ref,g.at[1][k],i,j);if(ref.mask.at(b/2))d.push(Math.hypot(net.data.at(a)!-ref.data.at(b)!,net.data.at(a+1)!-ref.data.at(b+1)!))}});
-  if(!d.length)return '';d.sort((a,b)=>a-b);return `複數差異：一般 ${d[d.length>>1].toPrecision(2)}，最大 ${d[d.length-1].toPrecision(2)}`;
+  if(!d.length)return '';d.sort((a,b)=>a-b);return `複數差異：一般 ${d[d.length>>1].toPrecision(2)}，最大 ${d[d.length-1].toPrecision(2)}`+(ref!==this.converted!.from?`（對照檔案已從 ${was} Ω 換算到 ${o.z0} Ω）`:was===String(o.z0)?'':'（有一方的參考阻抗寫 1 Ω，是正規化的寫法，直接比較）');
  }
  private strip():Band[]{
   const o=this.outcome!,step=(o.rows.at(-1)!.hz-o.rows[0].hz)/Math.max(1,o.rows.length-1)/2,test:[(r:Row)=>boolean,string,string][]=[[r=>'reason' in r,'#c2352b','沒有結果'],[r=>'s' in r&&!!r.suspect,'#d4551c','標準件對不上，不可信'],[r=>'s' in r&&!!r.weak&&!r.suspect,'#e8a317','誤差較大'],[r=>'s' in r&&!r.weak&&!r.suspect,'#1a7f4b','線長差合適']];
