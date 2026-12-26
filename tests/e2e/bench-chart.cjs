@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { analysis, details, tool } = require('./product.cjs');
-const { engine, kind } = require('../support/browser.cjs');
+const { boxOf, engine, kind } = require('../support/browser.cjs');
 
 const root = path.resolve(__dirname, '../..'), url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href, pass = n => console.log('PASS', n);
 // A band-pass around `centre` GHz: S21 falls 3 dB at ±0.8 GHz, S11 has its dip in the middle.
@@ -34,7 +34,7 @@ const filter = (name, centre) => { const out = ['# GHz S DB R 50']; for (let i =
   await set('X 軸刻度間距', '2'); await set('X 軸下限', '2'); await set('X 軸上限', '8'); await field('X 軸數字格式').selectOption('fixed1'); assert.deepEqual(await under(), ['2.0', '4.0', '6.0', '8.0']);
   await button('反向', props).first().click(); assert.deepEqual(await under(), ['2.0', '4.0', '6.0', '8.0']); { const x = await stage.locator('[data-plot-edit="x"] text').evaluateAll(n => n.filter(t => /^\d/.test(t.textContent)).map(t => t.getBoundingClientRect().x)); assert.ok(x[0] > x[3], 'from high to low'); }
   { // The cursor reads what is drawn there, and the wheel keeps the value below the pointer.
-    const at = await stage.locator('[data-plot-edit="x"] text').filter({ hasText: '6.0' }).boundingBox(), frame = await stage.boundingBox(), x = at.x + at.width / 2, y = frame.y + frame.height / 2, read = async () => Number(await p.evaluate(() => document.querySelector('.b-chart .b-canvas').dataset.readerX));
+    const at = await boxOf(stage.locator('[data-plot-edit="x"] text').filter({ hasText: '6.0' })), frame = await stage.boundingBox(), x = at.x + at.width / 2, y = frame.y + frame.height / 2, read = async () => Number(await p.evaluate(() => document.querySelector('.b-chart .b-canvas').dataset.readerX));
     await p.mouse.move(x - 3, y); await p.mouse.move(x, y); await p.waitForFunction(() => document.querySelector('.b-chart .b-canvas').dataset.readerX); near(await read(), 6, .021); await p.mouse.wheel(0, -300); await p.waitForFunction(() => document.querySelector('[aria-label="X 軸下限"]').value !== '2'); await p.mouse.move(x - 3, y); await p.mouse.move(x, y); await p.waitForFunction(() => document.querySelector('.b-chart .b-canvas').dataset.readerX); near(await read(), 6, .021); await tool(p, '看全部').click();
   }
   assert.equal(await button('反向', props).first().getAttribute('aria-pressed'), 'true', 'seeing all keeps the direction'); await button('反向', props).first().click();
