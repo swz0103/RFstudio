@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { engine, boxOf } = require('../support/browser.cjs');
-const { analysis } = require('./product.cjs');
+const { analysis, table } = require('./product.cjs');
 
 const root = path.resolve(__dirname, '../..');
 const url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href;
@@ -20,8 +20,8 @@ const pass = n => console.log('PASS', n);
   const s2p = (n, notes = '') => ({ name: `part${n + 1}.s2p`, mimeType: 'text/plain', buffer: Buffer.from(notes + '# Hz S RI R 50\n' + Array.from({ length: N }, (_, k) => [hz(k), .1, 0, level[n](k), 0, .01, 0, .1, 0].join(' ')).join('\n') + '\n') });
   await p.goto(url); await p.locator('#bench').waitFor(); await p.locator('#file').setInputFiles([s2p(0, `! RF-Studio unreliable Hz: ${hz(20)}..${hz(24)}\n! RF-Studio weak Hz: ${hz(60)}..${hz(61)}\n`), s2p(1), s2p(2)]); await ready();
 
-  await go('資料表'); await p.locator('.b-drawer .b-file').filter({ hasText: 'part2' }).filter({ visible: true }).click(); assert.equal(await p.locator('.b-table .b-state').count(), 0, 'a file without trouble has no state column');
-  await p.locator('.b-drawer .b-file').filter({ hasText: 'part1' }).filter({ visible: true }).click(); assert.equal(await p.locator('th.b-state').count(), 1); await button('只看有問題的列').click();
+  await table(p, 'part2'); assert.equal(await p.locator('.b-table .b-state').count(), 0, 'a file without trouble has no state column');
+  await table(p, 'part1'); assert.equal(await p.locator('th.b-state').count(), 1); await button('只看有問題的列').click();
   assert.deepEqual(await p.locator('.b-table td.b-rownum').evaluateAll(l => l.map(e => e.textContent).filter(Boolean)), ['21', '22', '23', '24', '25', '61', '62']); assert.deepEqual([...new Set(await p.locator('td.b-state').allInnerTexts())].filter(Boolean), ['不可信', '誤差較大']); await shot('p_state');
   pass('the state column appears only where it is needed, and one press leaves the rows with trouble');
 
@@ -33,9 +33,9 @@ const pass = n => console.log('PASS', n);
   await cell(60, 0).waitFor(); assert.equal(await p.locator('.b-pin').count() <= 1, true);
   pass('a value of the table is found in the chart, and a point of the chart in the table');
 
-  await button('轉成表格').click(); await p.locator('.b-page:visible h1').filter({ hasText: '表格' }).waitFor(); assert.equal(await cell(20, 0).innerText(), '1.2'); assert.equal(await cell(20, 3).innerText(), ''); assert.notEqual(await cell(19, 3).innerText(), '');
+  await button('轉成表格').click(); await p.locator('.w-win.on header').filter({ hasText: '表格' }).waitFor(); assert.equal(await cell(20, 0).innerText(), '1.2'); assert.equal(await cell(20, 3).innerText(), ''); assert.notEqual(await cell(19, 3).innerText(), '');
   await cell(30, 3).click(); await cell(30, 3).click({ button: 'right' }); await item('在圖上看這一點').click(); await p.locator('.b-pin').waitFor(); assert.match(await p.locator('.b-pin .b-cursor-box').innerText(), /1\.3 GHz/);
-  await go('資料表'); await cell(30, 3).click(); await p.keyboard.press('Control+Home'); await cell(2, 1).click({ button: 'right' }); await item('遮蔽壞點').click(); assert.equal(await p.locator('td.b-state.warn').count(), 1); assert.equal(await p.locator('td.b-state.warn').innerText(), '有遮蔽');
+  await cell(30, 3).click(); await p.keyboard.press('Control+Home'); await cell(2, 1).click({ button: 'right' }); await item('遮蔽壞點').click(); assert.equal(await p.locator('td.b-state.warn').count(), 1); assert.equal(await p.locator('td.b-state.warn').innerText(), '有遮蔽');
   pass('the same for tables; masked rows are listed too, and doubtful values do not slip into a table');
 
   const t = await analysis(p, '多檔統計'); assert.match(await t.title(), /^S21 最多差 [\d.]+ dB$/); assert.ok(await p.locator('.b-rf path[data-doubtful]').count() >= 3, 'frequencies without every file are drawn dashed'); await shot('p_spread');
@@ -49,6 +49,6 @@ const pass = n => console.log('PASS', n);
   assert.ok(read.includes('最大　' + row[2]) && read.includes('最小　' + row[5]), read); const edge = await p.locator('.b-rf .b-cursor-dot').first().boundingBox(); await p.mouse.move(edge.x + 5, edge.y + 5); await p.mouse.down(); await p.mouse.up(); assert.equal(await p.locator('.b-judged .b-tab[aria-pressed=true]').count(), 1); await shot('p_lit');
   assert.equal(await p.locator('.b-judged .b-tab[aria-pressed=true] span').innerText(), row[2]);
   pass('every point of the two edges names its file, on screen and in the table; doubtful points take no part');
-  await button('畫成圖表').click(); await p.locator('#plots .b-canvas > svg').waitFor(); await shot('p_chart'); assert.deepEqual(errors, []);
+  await button('畫成圖表').click(); await p.locator('.w-win.on .b-canvas > svg').waitFor(); await shot('p_chart'); assert.deepEqual(errors, []);
   await b.close(); console.log('PASS bench chart and table');
 })().catch(e => { console.error(e); process.exit(1); });

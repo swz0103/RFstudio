@@ -32,7 +32,7 @@ export function ownParsed(input:ParsedSource):ParsedView {
  function table(s:Dataset):DatasetView{
   const prior=tables.get(s);if(prior)return prior;
   const result=Object.freeze({
-   ...(s.name===undefined?{}:{name:s.name}),sourceId:s.sourceId,
+   ...(s.name===undefined?{}:{name:s.name}),...(s.shown?{shown:Object.freeze([...s.shown])}:{}),sourceId:s.sourceId,
    columns:Object.freeze([...s.columns]),rows:Object.freeze(s.rows.map(row=>Object.freeze([...row])))
   });
   tables.set(s,result);return result;

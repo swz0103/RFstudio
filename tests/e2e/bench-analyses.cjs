@@ -31,7 +31,7 @@ const know = ([[a, b], [c, d]]) => { const D = a * d - b * c, K = (1 - a * a - d
   await t.button('穩定圓').click(); near(+await t.value('源端圓半徑'), .1 * 5 / Math.abs(.36 - q.D ** 2), 1e-2, 'source circle'); near(+await t.value('負載圓半徑'), .1 * 5 / Math.abs(.25 - q.D ** 2), 1e-2, 'load circle');
   await t.pick('calm.s2p'); assert.match(await t.title(), /無條件穩定/); q = know([[.3, .02], [4, .2]]); near(+await t.value('K'), q.K, 1e-3 * q.K, 'K');
   t = await analysis(p, '增益與匹配'); await t.pick('calm.s2p'); assert.ok((await t.title()).includes(q.max.toFixed(1)), await t.title());
-  await t.button('設計負載端匹配電路').click(); assert.equal(await p.locator('.b-tool-head h2').innerText(), '匹配電路'); assert.match(await t.title(), /匹配到 50 Ω/);
+  await t.button('設計負載端匹配電路').click(); assert.equal(await p.locator('.w-rib [aria-pressed=true]').innerText(), '匹配電路'); assert.match(await t.title(), /匹配到 50 Ω/);
   await (t = await analysis(p, '增益與匹配')).pick('hot.s2p'); assert.match(await t.title(), new RegExp(know([[.6, .1], [5, .5]]).max.toFixed(1)));
   pass('stability, its circles and gain agree with the closed formulas; gain leads to a matching circuit');
 
@@ -79,8 +79,8 @@ const know = ([[a, b], [c, d]]) => { const D = a * d - b * c, K = (1 - a * a - d
   await t.pick('other.s4p'); assert.notEqual(Math.round(await has()), Math.round(before), 'the wiring decides');
   pass('differential transmission follows the wiring');
 
-  assert.equal(await p.locator('.b-home-item').filter({ hasText: '去嵌入' }).count(), 0, 'de-embedding has one home');
-  await p.keyboard.press('Control+k'); await p.locator('.b-search input').fill('2xthru'); await p.keyboard.press('Enter'); assert.match(await p.locator('.b-embed').innerText(), /直通板/); assert.equal(await p.locator('.b-nav [aria-current]').innerText(), '校正板');
+  assert.equal(await p.locator('.w-rib button').filter({ hasText: '去嵌入' }).count(), 0, 'de-embedding has one home');
+  await p.keyboard.press('Control+k'); await p.locator('.b-search input').fill('2xthru'); await p.keyboard.press('Enter'); assert.match(await p.locator('.b-embed').innerText(), /直通板/); assert.equal(await p.locator('.b-nav [aria-current]').innerText(), '校正');
   for (const [w, h] of [[1920, 1080], [1366, 768], [390, 844]]) {
     await p.setViewportSize({ width: w, height: h });
     for (const n of ['增益與匹配', '匹配電路', '時域', '差模與共模', '矩陣數值']) { t = await analysis(p, n); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${n} ${w}x${h} overflows`); assert.ok(await t.own.locator('.b-canvas svg').isVisible(), `${n} ${w}x${h}: no drawing`); }

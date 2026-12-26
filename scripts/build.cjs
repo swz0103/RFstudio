@@ -39,7 +39,9 @@ const boards=fs.readdirSync(path.join(web,'assets/boards')).sort().map(f=>'.b-im
 const parts={
  __STYLES__:read(path.join(web,'base.css')),
  __FONT__:"@font-face{font-family:Inter;font-weight:100 900;src:url("+asset('inter-latin.woff2','font/woff2')+") format('woff2')}",
- __BENCH_STYLES__:['app.css','cal/cal.css','diagram/diagram.css'].map(f=>read(path.join(web,f))).join('\n')+boards.join('\n'),
+ // Only for the interface: exported pictures carry the face above, and this one would make every one of them 2 MB larger.
+ __UI_FONT__:"@font-face{font-family:\"RF Sans TC\";font-weight:400 700;font-display:swap;src:url("+asset('noto-sans-tc.woff2','font/woff2')+") format('woff2')}",
+ __BENCH_STYLES__:['app.css','frame/frame.css','cal/cal.css','diagram/diagram.css'].map(f=>read(path.join(web,f))).join('\n')+boards.join('\n'),
  __LOGO__:asset('logo.png','image/png'),
  __WORKER__:JSON.stringify(bundle('apps/web/browser/parser-worker.js')).replace(/</g,'\\u003c'),
  __BUNDLE__:bundle('apps/web/main.js'),

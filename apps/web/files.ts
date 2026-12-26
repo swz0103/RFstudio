@@ -3,6 +3,7 @@ import {benchPalette,benchPlotSettings,nextTraceColor} from '../../packages/mode
 import {axisForNewTrace} from '../../packages/model/rf-axis-policy';
 import {hasGeneratedColumns} from '../../packages/parsers/table';
 import type {Plot} from '../../packages/model/plot';
+import {listed} from '../../packages/model/dataset';
 import {stageSourceReplacement} from '../../packages/app/replace-source';
 import {openContextMenu} from './menu';
 import {act,el,entry,glyph,iconAct,press,refill} from './dom';
@@ -15,7 +16,7 @@ export function frequencyRange(lo:number,hi:number):string{
 export function describe(host:BenchHost,s:Source,points=true):string{
  const d=host.parsed(s.id);if(!d)return '';
  if(d.net){const n=d.net.freqHz.length;return `${d.net.ports} 埠　${frequencyRange(d.net.freqHz.at(0)??0,d.net.freqHz.at(n-1)??0)}${points?`　${n} 點`:''}`}
- return `${d.table.columns.length} 欄　${d.table.rows.length} 列`;
+ return `${listed(d.table).length} 欄　${d.table.rows.length} 列`;
 }
 export const shortName=(s:Source)=>sourceLabel(s).replace(/\.[a-z0-9]{1,5}$/i,'');
 const inUse=(p:Plot|undefined,id:string,param:string)=>p?.traces.find(t=>t.sourceId===id&&t.param===param&&!t.derivation);
@@ -37,7 +38,7 @@ export function columnTrace(host:BenchHost,p:Plot,s:Source,sheet:number,x:number
 export function plotFile(host:BenchHost,s:Source):boolean{
  const d=host.parsed(s.id);if(!d)return false;const p=newPlot(host,'xy',shortName(s));
  if(d.net)for(const [i,j] of d.net.ports>1?[[1,0],[0,0]]:[[0,0]])p.traces.push(networkTrace(host,p,s,i,j));
- else for(let y=1;y<Math.min(4,d.table.columns.length);y++)p.traces.push(columnTrace(host,p,s,0,0,y,d.table.columns[y]));
+ else{const [x,...ys]=listed(d.table);for(const y of ys.slice(0,3))p.traces.push(columnTrace(host,p,s,0,x,y,d.table.columns[y]))}
  return p.traces.length>0&&host.dispatch({type:'add',plot:p},p.id);
 }
 /** Carry work done on one file over to others of the same kind: its chart, and the changes to its table. */
@@ -62,7 +63,11 @@ export function fileMenu(host:BenchHost,s:Source,x:number,y:number,rename:()=>vo
 /** File list used by the chart drawer and the data page. `below` fills the open row. */
 export class FileList {
  readonly root=el('div','b-files');private open='';private query='';private editing='';
- constructor(private readonly host:BenchHost,private readonly pick:(id:string)=>void,private readonly below?:(s:Source)=>HTMLElement|null){}
+ constructor(private readonly host:BenchHost,private readonly pick:(id:string)=>void,private readonly below?:(s:Source)=>HTMLElement|null,/** Two presses. */private readonly enter?:(id:string)=>void){
+  // The first press may move the rows, so the second one counts for the file pressed first, wherever that stands by now.
+  this.root.addEventListener('click',e=>{const p=this.pressed;if(!this.enter||!p||e.timeStamp-p.t>450||Math.hypot(e.clientX-p.x,e.clientY-p.y)>6)return;this.pressed=undefined;e.preventDefault();e.stopPropagation();this.enter(p.id)},true);
+ }
+ private pressed:{id:string;t:number;x:number;y:number}|undefined;
  get selected(){return this.open}
  select(id:string){this.open=id;this.render()}
  render(){
@@ -76,7 +81,7 @@ export class FileList {
     const input=entry('檔案名稱',sourceLabel(s),v=>{this.editing='';host.rename(s.id,v)});input.addEventListener('blur',()=>{if(this.editing){this.editing='';this.render()}});
     list.append(el('div','b-file on',input));queueMicrotask(()=>{input.focus();input.select()});continue;
    }
-   const row=act('',()=>{this.open=s.id;this.pick(s.id);this.render()},'b-file'+(on?' on':''));row.setAttribute('aria-pressed',String(on));row.title=sourceLabel(s)+'\n'+describe(host,s);
+   const row=act('',e=>{this.pressed={id:s.id,t:e.timeStamp,x:e.clientX,y:e.clientY};this.open=s.id;this.pick(s.id);this.render()},'b-file'+(on?' on':''));row.setAttribute('aria-pressed',String(on));row.title=sourceLabel(s)+'\n'+describe(host,s);
    row.append(glyph('file'),el('span','b-file-name',shortName(s)),...(used?[el('span','b-file-used','已畫')]:[]),el('span','b-file-info',describe(host,s,false)));
    row.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();fileMenu(host,s,e.clientX,e.clientY,rename)};
    const more=iconAct('more','檔案動作：'+shortName(s),e=>{const r=(e.currentTarget as HTMLElement).getBoundingClientRect();fileMenu(host,s,r.left,r.bottom,rename)});
@@ -101,7 +106,7 @@ export function parameterGrid(host:BenchHost,s:Source,plot:()=>Plot|undefined):H
   b.setAttribute('aria-pressed',String(!!now));if(now)b.style.setProperty('--c',now.color);return b;
  };
  if(d.net){box.style.setProperty('--n',String(Math.min(d.net.ports,4)));for(let i=0;i<d.net.ports;i++)for(let j=0;j<d.net.ports;j++)box.append(cell(`S${i+1}${d.net.ports>9?',':''}${j+1}`,`${i},${j}`,q=>networkTrace(host,q,s,i,j)))}
- else{box.classList.add('wide');d.table.columns.forEach((c,y)=>{if(y)box.append(cell(c,String(y),q=>columnTrace(host,q,s,0,0,y,c)))})}
+ else{box.classList.add('wide');const [x,...ys]=listed(d.table);for(const y of ys){const c=d.table.columns[y];box.append(cell(c,String(y),q=>columnTrace(host,q,s,0,x,y,c)))}}
  return box;
 }
 export const guessedColumns=(columns:readonly string[])=>hasGeneratedColumns([...columns]);

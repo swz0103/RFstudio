@@ -21,7 +21,7 @@ export class NoiseTool extends ToolFrame{
   const dB=(x:number)=>10*Math.log10(x),atNoise={nf:n.fminDb,gain:dB(availableGain(s,n.gopt))},zero={re:0,im:0},atMatch={nf:dB(noiseFactorAt(n,zero)),gain:dB(availableGain(s,zero))};
   const ring=(id:string,name:string,color:string,c:Circle|undefined):Curve[]=>c?[{id,name,color,axis:'left',points:Array.from({length:181},(_,k)=>{const a=k*Math.PI/90,x=c.center.re+c.radius*Math.cos(a),y=c.center.im+c.radius*Math.sin(a);return Math.hypot(x,y)<=1?{x,y}:{x:NaN,y:NaN}})}]:[];
   const nf=[.2,.5,1].map(d=>n.fminDb+d),gain=[1,2,3].map(d=>top.db-d),z=(g:C)=>{const d=(1-g.re)**2+g.im**2;return `${show(z0*(1-g.re**2-g.im**2)/d,3)} ${g.im<0?'−':'+'} j${show(Math.abs(z0*2*g.im/d),3)}`};
-  const shades=['#1c6fe0','#5b97ea','#9cc0f3'],warm=['#e2622a','#eb8f66','#f3bda3'];
+  const shades=['#1f5fa8','#5b97ea','#9cc0f3'],warm=['#d6453d','#eb8f66','#f3bda3'];
   this.draw([...nf.flatMap((x,k)=>ring('n'+k,`雜訊 ${fixed(x,2)} dB`,shades[k],noiseCircle(n,x))),...gain.flatMap((x,k)=>ring('g'+k,`增益 ${fixed(x)} dB`,warm[k],gainCircle(s,x))),{id:'o',name:'最低雜訊',color:BLUE,axis:'left',display:'points',points:[{x:n.gopt.re,y:n.gopt.im}]}],[],[undefined,undefined],[],'smith');
   this.title(`最低雜訊 ${fixed(n.fminDb,2)} dB，此時增益 ${fixed(atNoise.gain)} dB`,`${shortName(f.source)}　${ghz(n.freqHz)}`,act('輸出數值',()=>this.csv(shortName(f.source)+'_雜訊.csv',[['頻率 (GHz)','最低雜訊 (dB)','最佳源反射 幅度','角度 (°)','Rn (Ω)'],...rows.map(r=>[r.freqHz/1e9,r.fminDb,Math.hypot(r.gopt.re,r.gopt.im),Math.atan2(r.gopt.im,r.gopt.re)*180/Math.PI,r.rn*z0])]),'b-primary'));
   const w=this.point==='noise'?atNoise:atMatch;

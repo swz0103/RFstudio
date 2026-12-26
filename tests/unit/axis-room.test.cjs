@@ -4,7 +4,7 @@ const B='../../build/',{renderPlot,axisName}=require(B+'packages/chart/multi'),{
 const {benchPlotSettings,lookAppearance}=require(B+'packages/model/origin-style'),{numberWidth}=require(B+'packages/chart/gutter');
 const {axisForNewTrace}=require(B+'packages/model/rf-axis-policy'),{applyPlotCommand}=require(B+'packages/app/plot-commands'),{delayInNanoseconds}=require(B+'packages/model/delay-unit');
 const {parseTable}=require(B+'packages/parsers/table'),{figureTable,chartable}=require(B+'packages/chart/figure-table');
-const trace=(id,mode,more={})=>({id,sourceId:'s',param:'0,0',mode,projectionVersion:2,name:id,color:'#1c6fe0',...more});
+const trace=(id,mode,more={})=>({id,sourceId:'s',param:'0,0',mode,projectionVersion:2,name:id,color:'#1f5fa8',...more});
 const plot=(traces,settings={},more={})=>({id:'p',title:'P',kind:'xy',grid:'z',traces,markers:[],settings:{...benchPlotSettings(),...settings},...more});
 const curve=(t,y,yLabel)=>({...t,axis:t.axis??'left',xLabel:'頻率 (GHz)',yLabel,points:y.map((v,k)=>({x:k+1,y:v}))});
 const box={width:421,height:317};

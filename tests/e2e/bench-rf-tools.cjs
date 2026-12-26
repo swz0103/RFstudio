@@ -13,7 +13,7 @@ const ref = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/rf-tools/
   const p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })).newPage(); p.setDefaultTimeout(10000);
   const errors = []; p.on('pageerror', e => errors.push(String(e)));
   const button = (name, scope = p) => scope.getByRole('button', { name, exact: true }), own = p.locator('.b-tool-own'), title = () => own.locator('h1').innerText(), note = () => own.locator('.b-result-head .b-note').innerText();
-  const analysis = () => p.locator('.b-nav').getByText('分析', { exact: true }).click(), tool = async n => { if (await button('全部分析').isVisible()) await button('全部分析').click(); await button(n, p.locator('.b-home')).click(); };
+  const analysis = () => p.locator('.b-nav').getByText('分析', { exact: true }).click(), tool = n => button(n, p.locator('.w-rib')).click();
   const value = async n => (await own.locator('.b-value').filter({ has: p.getByText(n, { exact: true }) }).locator('b').innerText()).replace('−', '-');
   const type = async (label, v) => { await own.getByLabel(label, { exact: true }).fill(v); await p.keyboard.press('Enter'); };
   const pick = async n => { await own.locator('.b-field').click(); await p.locator('.b-pick').filter({ hasText: n }).click(); };
@@ -47,7 +47,7 @@ const ref = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/rf-tools/
   await button('加一條').click(); await type('第 3 條結束', '9'); await type('第 3 條數值', '-90'); assert.match(await note(), /1 條資料不足/, 'a range outside the sweep is not called a pass');
   const wait = p.waitForEvent('download'); await button('輸出報告').click(); const csv = fs.readFileSync(await (await wait).path(), 'utf8'); assert.match(csv, /S11,低於,-9,1\.95,2\.05,合格/); assert.match(csv, /S21,高於,-0\.2,1\.95,2\.05,不合格/); assert.match(csv, /資料不足/);
   await type('第 3 條結束', '1'); assert.ok(await button('輸出報告').isDisabled()); assert.match(await own.locator('.b-limit').nth(2).innerText(), /結束頻率要大於/); await button('刪除第 3 條').click();
-  await p.reload(); await p.locator('#bench').waitFor(); await p.locator('#file').setInputFiles(s2p('filter.s2p', ref.filter.rows)); await analysis(); await button('規格判定', p.locator('.b-home')).click(); await p.waitForFunction(() => /不合格/.test(document.querySelector('.b-tool-own h1')?.textContent ?? '')); assert.equal(await own.locator('.b-limit').count(), 2, 'the specification is still there');
+  await p.reload(); await p.locator('#bench').waitFor(); await p.locator('#file').setInputFiles(s2p('filter.s2p', ref.filter.rows)); await analysis(); await tool('規格判定'); await p.waitForFunction(() => /不合格/.test(document.querySelector('.b-tool-own h1')?.textContent ?? '')); assert.equal(await own.locator('.b-limit').count(), 2, 'the specification is still there');
   pass('a specification is judged, reported and remembered');
 
   for (const [w, h] of [[1920, 1080], [1366, 768], [1280, 720], [390, 844]]) { await p.setViewportSize({ width: w, height: h }); for (const t of ['規格判定', '濾波器指標', '元件模型', '串接預算', '線路尺寸']) { await tool(t); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${t} ${w}x${h} overflows`); assert.ok(await own.locator('svg').first().isVisible(), `${t} ${w}x${h}`); } }

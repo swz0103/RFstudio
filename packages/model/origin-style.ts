@@ -5,7 +5,7 @@ export const originPalette=['#000000','#e00000','#0033cc','#008a00','#cc00cc','#
 /** Classic RF Studio order, kept for plots that use the classic appearance. */
 export const classicPalette=['#315d89','#b46d60','#548b78','#8568a6','#b18a3d','#287c9b'] as const;
 /** Workbench colours in fixed order; checked for colour-vision separation and contrast on white. */
-export const benchPalette=['#1c6fe0','#e2622a','#0f9d78','#8a55d0','#b8860b','#d6458b'] as const;
+export const benchPalette=['#1f5fa8','#d6453d','#0f9d78','#8a55d0','#b8860b','#d6458b'] as const;
 /** Looks of a workbench chart. The chart on screen and the exported figure share them. */
 export const LOOKS=[['paper','論文'],['grid','加格線'],['half','半框'],['open','簡潔']] as const;
 export type Look=typeof LOOKS[number][0];

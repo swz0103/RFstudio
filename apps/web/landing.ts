@@ -1,8 +1,8 @@
 import type {BenchHost} from './host';
 import {hasDrawing} from './recent';
 
-export type WorkPage='cal'|'chart'|'data'|'analysis'|'diagram';
-const WORK:readonly string[]=['cal','chart','data','analysis','diagram'],KEY='rf-studio-project-pages',KEPT=40;
+export type WorkPage='cal'|'chart'|'analysis'|'diagram';
+const WORK:readonly string[]=['cal','chart','analysis','diagram'],KEY='rf-studio-project-pages',KEPT=40;
 type Host=Pick<BenchHost,'sources'|'plots'|'diagram'|'calibration'|'recent'>;
 const read=():Record<string,unknown>=>{try{const v=JSON.parse(localStorage.getItem(KEY)??'{}') as unknown;return v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{}}catch{return {}}};
 const holds=(h:Host)=>h.sources().length>0||h.plots().length>0||hasDrawing(h.diagram());
@@ -16,7 +16,7 @@ export class LastPage {
  }
  /** Where a project opens: where it was left, else where its content is. */
  get page():WorkPage{
-  const h=this.host,all=read(),id=h.recent.current(),was=Object.hasOwn(all,id)?all[id]:undefined;if(typeof was==='string'&&WORK.includes(was))return was as WorkPage;
-  return h.plots().length?'chart':hasDrawing(h.diagram())?'diagram':h.calibration()?'cal':h.sources().length?'data':'chart';
+  const h=this.host,all=read(),id=h.recent.current(),was=Object.hasOwn(all,id)?all[id]:undefined;/* Tables had a page of their own once. */if(was==='data')return 'chart';if(typeof was==='string'&&WORK.includes(was))return was as WorkPage;
+  return h.plots().length?'chart':hasDrawing(h.diagram())?'diagram':h.calibration()?'cal':'chart';
  }
 }

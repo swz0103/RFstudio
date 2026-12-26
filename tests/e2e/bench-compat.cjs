@@ -24,13 +24,13 @@ const numbers = b => b.toString('utf8').replace('\ufeff', '').trim().split(/\r?\
     await p.goto('file://' + path.resolve(html)); await plain(p); const open = (n, buffer, t) => p.locator('#project').setInputFiles({ name: n, mimeType: 'application/octet-stream', buffer }).then(() => said(p, t));
     await open('old.rfproject', old(name), '專案完整性驗證通過');
     const now = await project(p); assert.deepEqual(now.plots, before.plots, 'charts, line styles and markers are kept as they were'); assert.equal(now.sources[0].id, before.sources[0].id);
-    await nav(p, '圖表'); await button(p, '樣式').click(); const props = p.locator('.b-chart .b-props'), tab = n => props.locator('.b-props-head').getByText(n, { exact: true }).click(), csv = {};
+    await nav(p, '圖表'); await button(p, '圖表細節').click(); const props = p.locator('.b-chart .b-props'), tab = n => props.locator('.b-props-head').getByText(n, { exact: true }).click(), csv = {};
     for (const [i, kind] of ['xy', 'smith'].entries()) {
-      await p.locator('.b-chart .b-tabs').getByText(before.plots[i].title, { exact: true }).click();
+      await p.locator('.w-stat .b-tabs').getByText(before.plots[i].title, { exact: true }).click();
       await tab('檔案'); csv[kind] = numbers(await down(p, () => button(p, 'CSV 數據', props).click())); assert.deepEqual(csv[kind], numbers(old(`alpha30-${kind}-curve.csv`)), 'the same curve');
       await tab('標記'); const mark = numbers(await down(p, () => button(p, 'CSV 數據', props).click()))[0], was = numbers(old(`alpha30-${kind}-markers.csv`))[0];
       if (kind === 'xy') assert.deepEqual(mark, was); else assert.deepEqual(mark, was.filter((_, k) => k !== 4 && k !== 7), 'frequency, reflection, level, angle and impedance');
-      assert.doesNotMatch(await p.locator('#plots .b-canvas > svg').evaluate(e => e.outerHTML), /NaN|Infinity/);
+      assert.doesNotMatch(await p.locator('.w-win .b-canvas > svg').evaluate(e => e.outerHTML), /NaN|Infinity/);
     }
     results.push(csv); const broken = structuredClone(before); broken.plots[0].markers[0].index = 9999;
     await open('broken.rfproject', Buffer.from(JSON.stringify(broken)), '失敗'); assert.deepEqual((await project(p)).plots, before.plots); await p.close();
@@ -42,7 +42,7 @@ const numbers = b => b.toString('utf8').replace('\ufeff', '').trim().split(/\r?\
     fs.mkdirSync(path.join(dir, 'apps')); fs.mkdirSync(path.join(dir, 'packages')); const file = path.join(dir, 'apps', 'revision.txt'), page = fs.readFileSync(html, 'utf8'); fs.writeFileSync(file, 'one');
     server = startPreview({ root: dir, port: 0, log: () => {}, build: async () => { const v = fs.readFileSync(file, 'utf8'); if (v === 'broken') throw Error('deliberate'); return page + `<p id="version">${v}</p>`; } }); await once(server, 'listening');
     const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); p.setDefaultTimeout(10000); await p.goto(`http://127.0.0.1:${server.address().port}/`);
-    const version = () => p.locator('#version').textContent(), becomes = v => p.waitForFunction(v => document.querySelector('#version')?.textContent === v, v), charts = async () => { await nav(p, '圖表'); return p.locator('#plots .b-canvas > svg').count(); };
+    const version = () => p.locator('#version').textContent(), becomes = v => p.waitForFunction(v => document.querySelector('#version')?.textContent === v, v), charts = async () => { await nav(p, '圖表'); return p.locator('.w-win .b-canvas > svg').count(); };
     await becomes('one'); await button(p, '示範資料').first().click(); await said(p, '已'); assert.equal(await charts(), 1);
     fs.writeFileSync(file, 'two'); await p.locator('#rf-preview-pending').waitFor(); assert.equal(await version(), 'one', 'unsaved work holds the new page back');
     p.once('dialog', d => d.dismiss()); await p.locator('#rf-preview-reload').click(); assert.equal(await version(), 'one'); assert.equal(await charts(), 1);

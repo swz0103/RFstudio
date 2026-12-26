@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { details, tool } = require('./product.cjs');
 const { engine, kind } = require('../support/browser.cjs');
 
 const root = path.resolve(__dirname, '../..'), url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href, pass = n => console.log('PASS', n);
@@ -16,10 +17,10 @@ const filter = (name, centre) => { const out = ['# GHz S DB R 50']; for (let i =
   const props = p.locator('.b-chart .b-props'), button = (name, scope = p) => scope.getByRole('button', { name, exact: true }), nav = n => p.locator('.b-nav').getByText(n, { exact: true }).click(), item = name => p.getByRole('menuitem', { name }).click();
   const tab = n => props.locator('.b-props-head').getByText(n, { exact: true }).click(), field = (n, scope = props) => scope.getByLabel(n, { exact: true }), set = async (n, v, scope = props) => { await field(n, scope).fill(v); await p.keyboard.press('Enter'); }, stage = p.locator('.b-stage .b-canvas > svg'), shot = async n => { if (process.env.RF_SHOTS) await p.screenshot({ path: path.join(process.env.RF_SHOTS, n + '.png') }); };
   const save = async click => { const [d] = await Promise.all([p.waitForEvent('download'), click()]); return { name: d.suggestedFilename(), text: fs.readFileSync(await d.path(), 'utf8') }; };
-  const chart = n => p.locator('.b-chart .b-tabs').getByText(n, { exact: true }).click(), row = n => props.locator('.b-row').filter({ has: p.getByText(n, { exact: true }) }), near = (a, b, e) => assert.ok(Math.abs(a - b) <= e, `${a} is not ${b}`);
+  const chart = n => p.locator('.w-stat .b-tabs').locator('[data-k^="p:"]').getByText(n, { exact: true }).click(), row = n => props.locator('.b-row').filter({ has: p.getByText(n, { exact: true }) }), near = (a, b, e) => assert.ok(Math.abs(a - b) <= e, `${a} is not ${b}`);
   await p.goto(url); await p.locator('#bench').waitFor(); await p.locator('#file').setInputFiles([filter('low.s2p', 4), filter('high.s2p', 6)]); await p.locator('.b-stage svg').first().waitFor();
-  const drawn = async () => p.locator('.b-chart .b-tabs').innerText(); const missing = /low/.test(await drawn()) ? 'high' : 'low';
-  await nav('資料表'); await p.locator('.b-data .b-file').filter({ hasText: missing }).click({ button: 'right' }); await item('畫成新圖表'); await nav('圖表'); await chart('low'); if (!await button('外觀').isVisible()) await button('樣式').click();
+  const drawn = async () => p.locator('.w-stat .b-tabs').first().innerText(); const missing = /low/.test(await drawn()) ? 'high' : 'low';
+  await p.locator('.b-chart .b-file').filter({ hasText: missing }).click({ button: 'right' }); await item('畫成新圖表'); await chart('low'); await details(p);
 
   // Axes: log scale, ticks, one X range for both charts.
   const labels = () => stage.locator('text').allTextContents(); await button('對數', props).first().click(); assert.equal(await button('對數', props).first().getAttribute('aria-pressed'), 'true'); await p.keyboard.press('Control+z'); await p.waitForFunction(() => document.querySelector('.b-chart .b-flag[aria-pressed]') && ![...document.querySelectorAll('.b-chart .b-props .b-flag')].some(n => n.textContent === '對數' && n.getAttribute('aria-pressed') === 'true'));
@@ -64,7 +65,7 @@ const filter = (name, centre) => { const out = ['# GHz S DB R 50']; for (let i =
   pass('Smith and polar charts have their own grid and marker values');
 
   // Charts of one file shown with another one.
-  await nav('資料表'); await p.locator('.b-data .b-file').filter({ hasText: 'high' }).click({ button: 'right' }); await item('圖表改用別的檔案'); await item('low'); await nav('圖表'); await chart('high'); await tab('標記'); await field('標記的曲線').selectOption({ index: 0 }); await button('全部移除').click(); await button('標最高點').click(); near(Number(await field('M1 的位置').inputValue()), 4, .021); await p.keyboard.press('Control+z');
+  await p.locator('.b-chart .b-file').filter({ hasText: 'high' }).click({ button: 'right' }); await item('圖表改用別的檔案'); await item('low'); await chart('high'); await tab('標記'); await field('標記的曲線').selectOption({ index: 0 }); await button('全部移除').click(); await button('標最高點').click(); near(Number(await field('M1 的位置').inputValue()), 4, .021); await p.keyboard.press('Control+z');
   pass('a chart is pointed at another file');
 
   // Symbols: a long sweep starts with twenty, and shape, size, number and hollow show on the chart and in the project.
@@ -76,12 +77,12 @@ const filter = (name, centre) => { const out = ['# GHz S DB R 50']; for (let i =
   await tab('檔案'); pass('symbols have a shape, a size and a number');
 
   // Curve operations, reached from the data page and by name.
-  await nav('資料表'); await p.locator('.b-data .b-file').filter({ hasText: 'low' }).click(); await button('曲線運算').click(); const own = p.locator('.b-tool-own'), pick = (n, v) => field(n, own).selectOption(v), value = async n => Number((await own.locator('.b-value').filter({ has: p.getByText(n, { exact: true }) }).locator('b').innerText()).replace('−', '-')), title = () => own.locator('h1').innerText();
+  await p.locator('.b-chart .b-file').filter({ hasText: 'low' }).dblclick(); await tool(p, '曲線運算').click(); const own = p.locator('.b-tool-own'), pick = (n, v) => field(n, own).selectOption(v), value = async n => Number((await own.locator('.b-value').filter({ has: p.getByText(n, { exact: true }) }).locator('b').innerText()).replace('−', '-')), title = () => own.locator('h1').innerText();
   await pick('檔案', { label: 'low' }); await pick('要做什麼', 'width'); near(await value('帶寬'), 1.6, .01); near(await value('中心'), 4, .001); await set('數值', '-5', own); assert.equal(await field('數值', own).inputValue(), '3', 'a drop is positive'); await shot('curve-width');
   await pick('要做什麼', 'delay'); near(await value('延遲'), 600, .01); await pick('要做什麼', 'peaks'); await pick('參數', '0,0'); await pick('要找', '1'); assert.equal(await title(), '1 個谷'); near(await value('最低處'), 4, .001); assert.match((await save(() => button('輸出表格', own).click())).text, /深度/);
   await pick('參數', '1,0'); await pick('要做什麼', 'math'); await pick('檔案 B', { label: 'low' }); await pick('參數 B', '1,0'); assert.equal(await value('最大'), 0); await pick('檔案 B', { label: 'high' }); await pick('要做什麼', 'error'); near(await value('交點'), 5, .001); assert.match(await title(), /超出/); await shot('curve-error');
   for (const op of ['smooth', 'slope', 'stats', 'integral', 'baseline', 'resample', 'spectrum']) { await pick('要做什麼', op); assert.doesNotMatch(await title(), /還不能/, op); }
-  await pick('要做什麼', 'smooth'); await button('加到圖表').click(); await p.locator('.b-chart .b-tabs').getByText('low 平滑').waitFor(); assert.ok(await stage.locator('path').count() > 2);
+  await pick('要做什麼', 'smooth'); await button('加到圖表').click(); await p.locator('.w-stat .b-tabs').getByText('low 平滑').waitFor(); assert.ok(await stage.locator('path').count() > 2);
   await p.keyboard.press('Control+k'); await p.locator('.b-search input').fill('頻譜'); await p.keyboard.press('Enter'); assert.equal(await title(), '頻譜');
   pass('curve operations give the numbers they were made from');
   assert.deepEqual(errors, []); await b.close();

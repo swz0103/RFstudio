@@ -59,7 +59,7 @@ const pass = n => console.log('PASS', n);
   await find('antenna'); await library.locator('[data-kind=antenna]').click(); await settle(); assert.deepEqual([await shapes(), await wires()], [5, 4], 'pressing a part continues the chain');
   pass('arrow next to a part offers the next one');
 
-  await button('樣式', p.locator('.b-diagram .b-bar')).click(); await settle();
+  await button('樣式', p.locator('.w-rib')).click(); await settle();
   const choose = async name => { const q = await body(name); await p.mouse.click(q.x, q.y); await settle(); };
   const chain = [['低雜訊放大器', 18, 1.1], ['帶通濾波器', -2.5, 2.5], ['混頻器', -7, 7.5], ['功率放大器', 25, 6]];
   await choose('低雜訊放大器'); await set('增益', '18'); await set('雜訊指數', '1.1');
@@ -90,9 +90,9 @@ const pass = n => console.log('PASS', n);
   // Text on a wire, format painter, find and replace over pages.
   await empty(); const w = await p.locator('.bd-art [data-wire]').first().locator('path').first().boundingBox(); await p.mouse.dblclick(w.x + w.width * .5, w.y + w.height / 2); await p.locator('.bd-type').fill('2.4 GHz'); await p.keyboard.press('Enter'); await settle(); assert.ok((await words()).includes('2.4 GHz'));
   await choose('低雜訊放大器'); await field('線條顏色').evaluate(x => { x.value = '#cf3b2e'; x.dispatchEvent(new Event('change')); }); await settle();
-  await choose('低雜訊放大器'); await button('格式刷，連按兩下可以連續刷').click(); await choose('混頻器'); assert.equal(await part('混頻器').locator('> g').first().getAttribute('stroke'), '#cf3b2e', 'the look is painted');
+  await choose('低雜訊放大器'); await button('格式刷').click(); await choose('混頻器'); assert.equal(await part('混頻器').locator('> g').first().getAttribute('stroke'), '#cf3b2e', 'the look is painted');
   await button('新增頁面').click(); await settle(); assert.equal(await shapes(), 0); await find('amplifier'); await library.locator('[data-kind=amplifier]').click(); await settle();
-  await p.keyboard.press('Control+f'); await p.getByLabel('尋找', { exact: true }).fill('放大器'); assert.match(await p.locator('.bd-find .b-note').innerText(), /^\d \/ 3$/); await p.getByLabel('取代成').fill('AMP'); await button('全部取代').click(); await settle();
+  await p.keyboard.press('Control+f'); await p.getByRole('textbox', { name: '尋找', exact: true }).fill('放大器'); assert.match(await p.locator('.bd-find .b-note').innerText(), /^\d \/ 3$/); await p.getByLabel('取代成').fill('AMP'); await button('全部取代').click(); await settle();
   await button('關閉尋找').click(); await button('頁面 2').click(); await settle(); assert.ok((await words()).includes('AMP')); await button('頁面 1').click(); await settle(); assert.ok((await words()).includes('低雜訊AMP') && (await words()).includes('功率AMP'));
   pass('text on wires, format painter, find and replace over all pages');
 
@@ -105,9 +105,9 @@ const pass = n => console.log('PASS', n);
 
   // Pictures and links to charts.
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==', 'base64');
-  const chooser = p.waitForEvent('filechooser'); await button('插入圖片').click(); await (await chooser).setFiles({ name: 'board.png', mimeType: 'image/png', buffer: png }); await p.locator('.bd-art image').waitFor(); await p.keyboard.press('Delete'); await settle();
+  const chooser = p.waitForEvent('filechooser'); await button('圖片').click(); await (await chooser).setFiles({ name: 'board.png', mimeType: 'image/png', buffer: png }); await p.locator('.bd-art image').waitFor(); await p.keyboard.press('Delete'); await settle();
   await p.locator('#file').setInputFiles(s2p); await p.waitForFunction(() => /已解析/.test(document.getElementById('status').textContent)); assert.equal(await p.locator('.b-nav [aria-current]').textContent(), '方塊圖', 'importing leaves the drawing open');
-  await go('圖表'); if (!await p.locator('#plots .b-canvas').count()) await p.keyboard.press('Control+k').then(async () => { await p.keyboard.type('新增直角座標圖'); await p.keyboard.press('Enter'); }); await p.waitForTimeout(200); await go('方塊圖');
+  await go('圖表'); if (!await p.locator('.w-win .b-canvas').count()) await p.keyboard.press('Control+k').then(async () => { await p.keyboard.type('新增直角座標圖'); await p.keyboard.press('Enter'); }); await p.waitForTimeout(200); await go('方塊圖');
   await choose('帶通濾波器'); const link = field('量測圖'), id = await link.locator('option').nth(1).getAttribute('value'); await link.selectOption(id); await settle(); await button('打開', p.locator('.b-diagram .b-props')).click(); await settle(); assert.equal(await p.locator('.b-nav [aria-current]').textContent(), '圖表'); await go('方塊圖');
   pass('pictures go on the page; a part opens its measured chart');
 
@@ -128,7 +128,7 @@ const pass = n => console.log('PASS', n);
   const kept = [await shapes(), await wires(), (await words()).join()];
   await p.locator('.b-name').click(); await p.locator('.b-menu').getByText('存一份在瀏覽器').click(); await p.waitForFunction(() => document.querySelector('.b-saved').dataset.kind === 'local');
   await p.reload(); await p.locator('#bench').waitFor(); await p.locator('.b-name').click(); await p.locator('.b-menu').getByText('還原瀏覽器裡的那份').click(); await p.waitForFunction(() => document.querySelector('.b-saved').dataset.kind === 'local'); await go('方塊圖');
-  assert.deepEqual([await shapes(), await wires(), (await words()).join()], kept); assert.equal(await p.locator('.b-diagram .b-tabs .b-tab').count(), 2);
+  assert.deepEqual([await shapes(), await wires(), (await words()).join()], kept); assert.equal(await p.locator('.w-stat .w-for:nth-child(2) .b-tabs .b-tab').count(), 2);
   pass('the drawing is saved with the project and comes back');
 
   // Files of the earlier editor.
@@ -136,13 +136,13 @@ const pass = n => console.log('PASS', n);
   await empty(); const legacy = p.waitForEvent('filechooser'); await button('匯入 Visio 檔').click(); await (await legacy).setFiles({ name: '舊圖.rfdiagram', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(old)) }); await p.waitForFunction(() => document.querySelector('.bd-art').textContent.includes('舊圖')); assert.deepEqual([await shapes(), await wires()], [2, 1]);
   pass('drawings of the earlier editor open as a new page');
   { // A Visio file, from any page; own parts leave as a file and come back.
-    const before = await p.locator('.b-diagram .b-tabs .b-tab').count(); await go('圖表'); await p.locator('#file').setInputFiles({ name: '接收機.vsdx', mimeType: 'application/octet-stream', buffer: vsdx() });
-    await p.waitForFunction(() => document.querySelector('.bd-art').textContent.includes('Mixer')); assert.equal(await p.locator('.b-nav [aria-current]').textContent(), '方塊圖'); assert.equal(await p.locator('.b-diagram .b-tabs .b-tab').count(), before + 1); assert.equal(await wires(), 1); assert.match(await p.locator('#status').innerText(), /已加入 1 頁；隱藏圖層/); await shot('d_visio');
+    const before = await p.locator('.w-stat .w-for:nth-child(2) .b-tabs .b-tab').count(); await go('圖表'); await p.locator('#file').setInputFiles({ name: '接收機.vsdx', mimeType: 'application/octet-stream', buffer: vsdx() });
+    await p.waitForFunction(() => document.querySelector('.bd-art').textContent.includes('Mixer')); assert.equal(await p.locator('.b-nav [aria-current]').textContent(), '方塊圖'); assert.equal(await p.locator('.w-stat .w-for:nth-child(2) .b-tabs .b-tab').count(), before + 1); assert.equal(await wires(), 1); assert.match(await p.locator('#status').innerText(), /已加入 1 頁；隱藏圖層/); await shot('d_visio');
     const mine = p.locator('[data-group="我的元件"]'); await mine.click(); assert.ok(await p.getByText('選取畫好的元件').isVisible()); const at = await body('Mixer'); await p.mouse.click(at.x, at.y); await settle(); await p.mouse.click(at.x, at.y, { button: 'right' }); await p.getByRole('menuitem', { name: '加到我的元件' }).click(); await settle();
     const own = p.getByRole('button', { name: 'Mixer', exact: true }), file = await read(() => button('存成檔案').click()); assert.equal(JSON.parse(file).assemblies[0].name, 'Mixer');
     await own.click({ button: 'right' }); await p.getByRole('menuitem', { name: '從我的元件移除' }).click(); await settle(); assert.equal(await own.count(), 0);
     for (let i = 0; i < 2; i++) { const c = p.waitForEvent('filechooser'); await button('從檔案加入').click(); await (await c).setFiles({ name: '我的元件.rfparts', mimeType: 'application/json', buffer: file }); await p.waitForFunction(t => document.getElementById('status').textContent.includes(t), i ? '都有了' : '已加入 1 個元件'); }
-    assert.equal(await own.count(), 1); await shot('d_own'); await mine.click(); await p.locator('.b-diagram .b-tabs .b-tab').filter({ hasText: '舊圖' }).click(); await settle();
+    assert.equal(await own.count(), 1); await shot('d_own'); await mine.click(); await p.locator('.w-stat .w-for:nth-child(2) .b-tabs .b-tab').filter({ hasText: '舊圖' }).click(); await settle();
   }
   pass('a Visio file opens as a page; own parts are kept in a file');
   const level = async () => Math.abs((await body('舊圖')).y - (await body('F')).y), order = '依訊號流向排整齊'; assert.ok(await level() > 50);
@@ -153,7 +153,7 @@ const pass = n => console.log('PASS', n);
     const count = async () => [await shapes(), await wires()], item = name => p.getByRole('menuitem', { name, exact: true }).click(); await p.keyboard.press('Control+a'); await settle();
     await button('複製成陣列').click(); for (const [k, v] of [['欄數', '2'], ['列數', '3']]) { await field(k).fill(v); await p.keyboard.press('Enter'); } await button('建立').click(); await settle(); await shot('d_array'); assert.deepEqual(await count(), [12, 6]);
     await p.keyboard.press('Control+z'); await settle(); assert.deepEqual(await count(), [2, 1], 'one step to undo');
-    const tabs = p.locator('.b-diagram .b-tabs .b-tab'), pages = await tabs.count(); await p.keyboard.press('Control+a'); await settle(); let at = await body('F'); await p.mouse.click(at.x, at.y, { button: 'right' }); await item('複製到另一頁'); await item('新的一頁'); await settle();
+    const tabs = p.locator('.w-stat .w-for:nth-child(2) .b-tabs .b-tab'), pages = await tabs.count(); await p.keyboard.press('Control+a'); await settle(); let at = await body('F'); await p.mouse.click(at.x, at.y, { button: 'right' }); await item('複製到另一頁'); await item('新的一頁'); await settle();
     assert.equal(await tabs.count(), pages + 1); assert.deepEqual(await count(), [2, 1]); await p.keyboard.press('Control+z'); await settle(); assert.equal(await tabs.count(), pages); assert.deepEqual(await count(), [2, 1], 'back on the page it came from');
     await empty(); at = await body('F'); await p.mouse.click(at.x, at.y); await settle(); await button('換成別的元件').click(); await p.getByLabel('找元件').fill('衰減器'); await p.locator('.bd-swap [data-kind=attenuator]').click(); await settle(); assert.deepEqual(await count(), [2, 1]); assert.equal(await p.locator('.b-diagram .bd-title').innerText(), '衰減器');
     await empty(); await button('加圖層').click(); await field('圖層名稱 圖層 2').fill('偏壓'); await p.keyboard.press('Enter'); await settle(); at = await body('F'); await p.mouse.click(at.x, at.y); await settle(); await field('圖層').selectOption('偏壓');

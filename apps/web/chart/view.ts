@@ -1,6 +1,7 @@
 import {changeView,selectRange,viewport,zoomRange} from '../../../packages/chart/viewport';
 import type {Curve,Plot} from '../../../packages/chart/multi';
 import type {DisplaySize} from '../../../packages/model/plot-geometry';
+import {rightPull} from '../frame/panes';
 import type {BenchHost} from '../host';
 
 /** Wheel zoom at the pointer, and a box to zoom into while that tool is on. It uses the geometry of the renderer. */
@@ -12,9 +13,11 @@ export function attachView(host:BenchHost,chart:HTMLElement,plot:Plot,curves:Cur
  const change=(f:Parameters<typeof changeView>[2])=>{try{host.dispatch({type:'plot-edit',plotId:plot.id,patch:{settings:changeView(plot,curves,f)}})}catch(e){host.report(e instanceof Error?e.message:String(e))}};
  svg.style.touchAction=boxing()?'none':'pan-y';svg.style.cursor=boxing()?'crosshair':'default';
  svg.addEventListener('wheel',e=>{const p=at(e);if(legend(e)||!inside(p))return;e.preventDefault();const factor=Math.exp(Math.max(-1,Math.min(1,e.deltaY*(e.deltaMode===1?.04:e.deltaMode===2?.5:.0015))));change((r,k)=>zoomRange(r,k==='x'?p.x:p.y,factor))},{passive:false});
+ // Pull with the right button to move the axes; they are set once the button is let go.
+ rightPull(svg,e=>{if(legend(e)||!inside(at(e)))return undefined;return {move(dx,dy){svg.style.translate=`${dx}px ${dy}px`;svg.style.cursor='grabbing'},end(dx,dy,ok){svg.style.translate='';svg.style.cursor='default';const m=svg.getScreenCTM();if(ok&&m)change((r,k)=>{const d=(r[1]-r[0])*(k==='x'?-dx/m.a/(x1-x0):dy/m.d/(y1-y0));return [r[0]+d,r[1]+d]})}}});
  let start:{x:number;y:number;id:number}|null=null,box:SVGRectElement|null=null;const stop=()=>{box?.remove();box=null;start=null};
  svg.addEventListener('pointerdown',e=>{const p=at(e);if(!boxing()||e.button||start||legend(e)||!inside(p))return;e.preventDefault();start={...p,id:e.pointerId};svg.setPointerCapture(e.pointerId);
-  box=document.createElementNS('http://www.w3.org/2000/svg','rect');for(const [k,v] of [['fill','#1c6fe0'],['fill-opacity','.1'],['stroke','#1c6fe0'],['pointer-events','none']])box.setAttribute(k,v);svg.append(box)});
+  box=document.createElementNS('http://www.w3.org/2000/svg','rect');for(const [k,v] of [['fill','#082850'],['fill-opacity','.08'],['stroke','#082850'],['pointer-events','none']])box.setAttribute(k,v);svg.append(box)});
  svg.addEventListener('pointermove',e=>{const p=at(e);if(!start||!box||start.id!==e.pointerId||!p)return;const x=Math.max(0,Math.min(1,p.x)),y=Math.max(0,Math.min(1,p.y));
   for(const [k,v] of [['x',x0+Math.min(x,start.x)*(x1-x0)],['y',y1-Math.max(y,start.y)*(y1-y0)],['width',Math.abs(x-start.x)*(x1-x0)],['height',Math.abs(y-start.y)*(y1-y0)]] as const)box.setAttribute(k,String(v))});
  svg.addEventListener('pointerup',e=>{if(!start||start.id!==e.pointerId)return;const a=start,p=at(e);stop();if(p&&Math.hypot(p.x-a.x,p.y-a.y)>=.005)change((r,k)=>selectRange(r,k==='x'?a.x:a.y,k==='x'?p.x:p.y))});

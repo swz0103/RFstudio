@@ -1,5 +1,6 @@
 import {networkTrace} from '../../../packages/analysis/network-projection';
 import {rfModeLabels,rfModeScale} from '../../../packages/model/projection-version';
+import {listed} from '../../../packages/model/dataset';
 import type {Point} from '../../../packages/model/point';
 import type {Source} from '../../../packages/model/source';
 import {choice,el} from '../dom';
@@ -20,16 +21,16 @@ export class CurvePick{
  settle(prefer?:string):Source|undefined{
   const all=this.host.sources(),s=all.find(q=>q.id===this.file)??all.find(q=>q.id===prefer)??all.at(-1);this.file=s?.id??'';const d=s&&this.host.parsed(s.id);if(!d)return undefined;
   if(d.net){const p=(this.param||'9,9').split(',').map(Number);if(p.some(k=>k>=d.net.ports))this.param=d.net.ports>1?'1,0':'0,0'}
-  else{const n=d.table.columns.length;if(this.x>=n)this.x=0;if(this.y>=n||this.y===this.x)this.y=d.table.columns.findIndex((_,i)=>i!==this.x)}
+  else{const all=listed(d.table);if(!all.includes(this.x))this.x=all[0];if(!all.includes(this.y)||this.y===this.x)this.y=all.find(i=>i!==this.x)??-1}
   return s;
  }
  /** The next curve of the same file, for a comparison that starts with two different curves. */
- step(){const d=this.host.parsed(this.file);if(d?.net)this.param=d.net.ports>1?'0,0':this.param;else if(d&&d.table.columns.length>2)this.y=2}
+ step(){const d=this.host.parsed(this.file);if(d?.net)this.param=d.net.ports>1?'0,0':this.param;else if(d){const all=listed(d.table);if(all.length>2)this.y=all[2]}}
  read(s:Source):PickedCurve|string{
   const d=this.host.parsed(s.id);if(!d)return '讀不到';
   if(d.net){const [i,j]=(this.param||(d.net.ports>1?'1,0':'0,0')).split(',').map(Number);if(i>=d.net.ports||j>=d.net.ports)return '沒有這個參數';
    return {points:networkTrace(d.net,i,j,this.mode,1e9,'engineering-v2').filter(p=>Number.isFinite(p.x)).map(p=>({x:p.x,y:p.y*rfModeScale(this.mode)})),x:'頻率 (GHz)',y:`S${i+1}${j+1} `+(this.mode==='db'?'(dB)':rfModeLabels[this.mode])}}
-  const t=d.table;if(this.x>=t.columns.length||this.y>=t.columns.length)return '欄位不同';
+  const t=d.table;if(this.x>=t.columns.length||this.y>=t.columns.length||this.y<0)return '欄位不同';
   return {points:t.rows.flatMap(r=>r[this.x]!==null?[{x:r[this.x]!,y:r[this.y]??NaN}]:[]),x:t.columns[this.x],y:t.columns[this.y]};
  }
  rows(change:()=>void,modes:readonly Mode[]=['db','phase-unwrapped']):HTMLElement[]{
@@ -39,7 +40,7 @@ export class CurvePick{
   if(d.net){const list:[string,string][]=[];for(let i=0;i<d.net.ports;i++)for(let j=0;j<d.net.ports;j++)list.push([`${i},${j}`,`S${i+1}${j+1}`]);
    const what=choice(n('參數'),list,this.param,p=>{this.param=p;change()});
    out.push(opt(n('參數'),modes.length>1?el('div','b-cell',what,choice(n('格式'),modes.map(m=>[m,m==='db'?'dB':rfModeLabels[m].replace(/ \(.*/,'')] as const),this.mode,m=>{this.chosen=m;change()})):what))}
-  else{const list=d.table.columns.map((c,i)=>[String(i),c] as const);out.push(opt(n('X'),choice(n('X'),list,String(this.x),k=>{this.x=Number(k);change()})),opt(n('Y'),choice(n('Y'),list,String(this.y),k=>{this.y=Number(k);change()})))}
+  else{const list=listed(d.table).map(i=>[String(i),d.table.columns[i]] as const);out.push(opt(n('X'),choice(n('X'),list,String(this.x),k=>{this.x=Number(k);change()})),opt(n('Y'),choice(n('Y'),list,String(this.y),k=>{this.y=Number(k);change()})))}
   return out;
  }
 }

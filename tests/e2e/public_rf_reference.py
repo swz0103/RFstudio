@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         assert np.array_equal([bool(r[2]) for r in g],stable)
         magerr=compare([ratio(r[2]) for r in g if r[2]],n.max_gain[stable])
         p.get_by_role('button',name='畫成圖表',exact=True).click()
-        assert p.locator("#plots .b-canvas > svg").count()==1
+        assert p.locator(".w-win .b-canvas > svg").count()==1
         archive=saved(p)[1]
         archive["plots"]=archive["plots"][-1:]
         assert [t["mode"] for t in archive["plots"][0]["traces"]]==["gain-matched","gain-mag","gain-msg"]

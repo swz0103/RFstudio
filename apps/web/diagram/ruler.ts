@@ -23,7 +23,7 @@ export class Rulers{
  private line(c:HTMLCanvasElement,length:number,origin:number,zoom:number,chosen:readonly [number,number]|undefined,upright:boolean){
   const k=devicePixelRatio||1,w=Math.round((upright?RULER:length)*k),h=Math.round((upright?length:RULER)*k);if(c.width!==w||c.height!==h){c.width=w;c.height=h}
   const g=c.getContext('2d');if(!g)return;g.setTransform(k,0,0,k,0,0);g.clearRect(0,0,length+RULER,length+RULER);if(upright){/* Drawn as the top ruler, turned a quarter to the left. */g.transform(0,1,1,0,0,0)}
-  if(chosen){g.fillStyle='#d3e4fb';g.fillRect(origin+chosen[0]*zoom,0,Math.max(1,chosen[1]*zoom),RULER)}
+  if(chosen){g.fillStyle='#c9d3de';g.fillRect(origin+chosen[0]*zoom,0,Math.max(1,chosen[1]*zoom),RULER)}
   const mm=MM*zoom,step=rulerStep(mm),part=step*mm/10>=5?step/10:step/5,first=Math.floor(-origin/mm/part),last=Math.ceil((length-origin)/mm/part),many=Math.round(step/part);
   g.fillStyle='#59636d';g.font='10px Inter,sans-serif';g.textBaseline='alphabetic';
   for(let i=first;i<=last;i++){

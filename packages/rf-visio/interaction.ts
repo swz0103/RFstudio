@@ -10,7 +10,7 @@ export function zoomAt(v:Viewport,p:Point,zoom:number):Viewport {
  if(!Number.isFinite(zoom)||zoom<.1||zoom>8) throw new Error("Invalid zoom");
  return {x:p.x-w.x*zoom,y:p.y-w.y*zoom,zoom};
 }
-export type Drag={id:string;start:Point;origin:Point;base:Drawing;ids:readonly string[];/** Where the grid starts. */zero?:Point};
+export type Drag={id:string;start:Point;origin:Point;base:Drawing;ids:readonly string[];/** Where the grid starts. */zero?:Point;/** Lines the user pulled out of the rulers. */lines?:readonly Guide[]};
 export function previewDrag(d:Drag,p:Point,grid:number):Drawing {
  if(![p.x,p.y,grid].every(Number.isFinite)||grid<0)throw Error("Invalid drag");
  if(p.x===d.start.x&&p.y===d.start.y)return d.base;
@@ -37,7 +37,7 @@ export function guidedDrag(d:Drag,p:Point,grid:number,tolerance:number):{drawing
  for(const axis of ["x","y"] as const){
   const size=axis==="x"?"width":"height";
   const anchors=(s:typeof moving[number])=>{const b=shapeBounds(s);return [b[axis],b[axis]+b[size]/2,b[axis]+b[size]];};
-  const targets=fixed.flatMap(anchors).sort((a,b)=>a-b);
+  const targets=[...fixed.flatMap(anchors),...(d.lines??[]).filter(g=>g.axis===axis).map(g=>g.position)].sort((a,b)=>a-b);
   let best=tolerance,match:number|undefined,delta=0;
   if(tolerance>0)for(const a of moving)for(const x of anchors(a)){
    let lo=0,hi=targets.length;while(lo<hi){const mid=(lo+hi)>>>1;if(targets[mid]<x)lo=mid+1;else hi=mid;}

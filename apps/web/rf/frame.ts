@@ -14,7 +14,7 @@ import {figureToChart} from './to-chart';
 /** One RF tool: the answer as the headline, one picture, and what it depends on beside it. */
 export interface RfTool{readonly root:HTMLElement;label:string;open():void}
 export interface NetFile{readonly source:Source;readonly net:NetworkView}
-export const RED='#cf3b2e',GREEN='#1b8a4b',BLUE='#1c6fe0',ORANGE='#e2622a';
+export const RED='#cf3b2e',GREEN='#1b8a4b',BLUE='#1f5fa8',ORANGE='#d6453d';
 /** Said wherever a result is read from a file with points that its calibration does not vouch for. */
 export const doubtNote=(n:NetworkView)=>{let k=0;for(const q of n.quality??[])if(q===DOUBTFUL)k++;return k?`　${k} 個不可信的點沒有採用`:''};
 /** Some instruments write their files against 1 Ω, whatever the real impedance was. Where ohms matter, 50 Ω is taken and said. */

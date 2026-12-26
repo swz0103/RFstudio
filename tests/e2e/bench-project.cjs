@@ -29,9 +29,9 @@ const pickers = () => {
     const menu = async n => { await forget(); await p.locator('.b-name').click(); await p.locator('.b-menu').getByText(n, { exact: true }).click(); }, chart = () => p.locator('.b-nav').getByText('圖表', { exact: true }).click();
     return {
       p, idle, said, menu, state: () => p.locator('.b-saved').textContent(), name: () => p.locator('.b-name').textContent(), key: async k => { await forget(); await p.keyboard.press(k); },
-      add: async () => { await chart(); await p.getByRole('button', { name: '新增圖表', exact: true }).click(); await p.getByRole('menuitem', { name: '直角座標圖' }).click(); await idle(); },
-      undo: async () => { await chart(); await p.getByRole('button', { name: '復原 (Ctrl+Z)' }).click(); await idle(); },
-      charts: async () => { await chart(); await idle(); return p.locator('.b-chart .b-tabs .b-tab').evaluateAll(a => a.map(e => e.textContent).filter(t => t !== '全部')); },
+      add: async () => { await chart(); await p.getByRole('button', { name: '新增圖表或表格', exact: true }).click(); await p.getByRole('menuitem', { name: '直角座標圖' }).click(); await idle(); },
+      undo: async () => { await chart(); await p.getByRole('button', { name: '復原' }).click(); await idle(); },
+      charts: async () => { await chart(); await idle(); return p.locator('.w-stat .b-tab[data-k^="p:"]').evaluateAll(a => a.map(e => e.textContent)); },
       disk: n => p.evaluate(async v => [...new Uint8Array(await (await (await (await navigator.storage.getDirectory()).getFileHandle(v)).getFile()).arrayBuffer())], n),
       picks: () => p.evaluate(() => window.__picks), yes: () => p.once('dialog', d => d.accept()), blocked: () => p.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; }),
       answer: a => p.locator(`#unsavedWorkspaceDialog [data-action=${a}]`).click(),
@@ -48,10 +48,10 @@ const pickers = () => {
 
     // A project opens on the page it was left on; one that was never open here goes to the page of its content.
     { const b = await engine.launch(), c = await b.newContext({ acceptDownloads: true }); await c.addInitScript(() => { delete window.showSaveFilePicker; delete window.showOpenFilePicker; });
-      const at = v => v.p.locator('#bench').getAttribute('data-page'), go = (v, n) => v.p.locator('.b-nav').getByText(n, { exact: true }).click(), listed = (v, n) => v.p.waitForFunction(k => document.querySelectorAll('.b-recent').length === k, n), card = (v, n) => v.p.locator('.b-recent', { hasText: n }).click();
-      const drawn = await open(c); await go(drawn, '方塊圖'); await drawn.p.locator('.bd-library [data-kind=amplifier]').first().click(); const wait = drawn.p.waitForEvent('download'); await drawn.key('Control+s'); const file = path.join(dir, 'drawing.rfproject'); await (await wait).saveAs(file); await go(drawn, '桌面'); await listed(drawn, 1); await drawn.p.close();
-      const table = await open(c); await table.p.locator('#file').setInputFiles({ ...DATA, name: 'values.s1p' }); await table.said('已解析'); await go(table, '資料表'); await go(table, '桌面'); await listed(table, 2); await card(table, 'values'); assert.equal(await at(table), 'data', 'the open project goes back to its page'); await table.p.close();
-      const v = await open(c); await card(v, 'RF_Studio'); await v.said('已打開'); assert.equal(await at(v), 'diagram'); await go(v, '桌面'); await card(v, 'values'); await v.answer('discard'); await v.said('已打開 values'); assert.equal(await at(v), 'data'); await v.p.close();
+      const at = v => v.p.locator('#bench').getAttribute('data-page'), go = (v, n) => v.p.locator('.b-nav').getByText(n, { exact: true }).click(), listed = (v, n) => v.p.waitForFunction(k => document.querySelectorAll('.w-item').length === k, n), card = (v, n) => v.p.locator('.w-item', { hasText: n }).dblclick();
+      const drawn = await open(c); await go(drawn, '方塊圖'); await drawn.p.locator('.bd-library [data-kind=amplifier]').first().click(); const wait = drawn.p.waitForEvent('download'); await drawn.key('Control+s'); const file = path.join(dir, 'drawing.rfproject'); await (await wait).saveAs(file); await go(drawn, '檔案'); await listed(drawn, 1); await drawn.p.close();
+      const table = await open(c); await table.p.locator('#file').setInputFiles({ ...DATA, name: 'values.s1p' }); await table.said('已解析'); await go(table, '圖表'); await go(table, '檔案'); await listed(table, 2); await card(table, 'values'); assert.equal(await at(table), 'chart', 'the open project goes back to its page'); await table.p.close();
+      const v = await open(c); await card(v, 'RF_Studio'); await v.said('已打開'); assert.equal(await at(v), 'diagram'); await go(v, '檔案'); await card(v, 'values'); await v.answer('discard'); await v.said('已打開 values'); assert.equal(await at(v), 'chart'); await v.p.close();
       const other = await b.newContext(); await other.addInitScript(() => { delete window.showOpenFilePicker; }); const w = await open(other); assert.equal(await at(w), 'desk'); await w.p.locator('#project').setInputFiles(file); await w.said('已開啟'); assert.equal(await at(w), 'diagram', 'a project file leaves the desk'); await b.close(); }
     pass('a project opens where it was left, or where its content is');
 

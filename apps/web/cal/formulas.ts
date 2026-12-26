@@ -8,7 +8,7 @@ export const frac=(a:Part[],b:Part[])=>el('span','b-frac',el('span','',...a),el(
 export const exp=(...p:Part[])=>el('span','b-math-v',el('i','','e'),el('sup','',...p));
 export type Step=readonly [string,...Part[]];
 export function steps(list:readonly Step[],note=''):HTMLElement{
- const box=el('div','b-steps');list.forEach(([text,...math],i)=>{const m=row(...math);m.setAttribute('role','math');box.append(el('p','',el('b','',String(i+1)),text),m)});if(note)box.append(el('p','b-steps-note',note));return box;
+ const box=el('div','b-steps');list.forEach(([text,...math],i)=>{const m=row(...math);m.setAttribute('role','math');box.append(el('div','w-step',el('p','',el('b','',String(i+1)),text),m))});if(note)box.append(el('p','b-steps-note',note));return box;
 }
 const three=():Step=>['三個已知的反射，解出每一埠的三個誤差',v('Γ','m'),' = ',v('e','00'),' + ',frac([v('e','10'),v('e','01'),v('Γ')],['1 − ',v('e','11'),v('Γ')])];
 export function methodSteps(m:Method,ports:2|4,unknownThru=false,inTime=false):HTMLElement{

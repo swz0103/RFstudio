@@ -1,35 +1,42 @@
 import {el,onResize,refill} from '../dom';
+import {drag} from '../frame/panes';
 /** What the grid shows. Rows are the rows on screen, after sorting and filtering. */
 export interface GridModel{
- readonly columns:readonly {readonly name:string;readonly letter:string;readonly mark?:string;readonly locked?:boolean}[];
+ readonly columns:readonly {readonly name:string;readonly letter:string;readonly mark?:string|undefined;readonly locked?:boolean;readonly width?:number|undefined}[];
  /** What is wrong with a row, beside its number; absent when nothing is wrong anywhere. `only`: just those rows are listed. */readonly status?:{text(r:number):string;tone(r:number):''|'warn'|'bad';readonly only:boolean;toggle():void}|undefined;
- readonly rows:number;readonly editable:boolean;
+ readonly rows:number;/** Its columns can be changed; without this the first change makes a copy that can. */readonly editable:boolean;
  rowName(r:number):string;value(r:number,c:number):number|null|undefined;state(r:number,c:number):''|'masked'|'edited';
 }
 export interface Range{readonly top:number;readonly left:number;readonly bottom:number;readonly right:number}
 export interface GridEvents{
  selected():void;write(r:number,c:number,text:string):boolean;clear(range:Range):void;paste(r:number,c:number,text:string):void;
- menu(e:MouseEvent,column:number|null):void;pick(c:number,add:boolean):void;addColumn(from:HTMLElement):void}
-const ROW=30;
+ menu(e:MouseEvent,column:number|null):void;/** Whole columns were chosen; none after a press on a cell. */pick(columns:ReadonlySet<number>):void;
+ addColumn():void;insertColumn(at:number):void;dropColumns(from:number,to:number):void;moveColumn(from:number,to:number):void;rename(c:number,name:string):boolean;resize(c:number,width:number|undefined):void;
+ /** Copy the first row, or the first column, of the range over the rest. */fill(range:Range,down:boolean):void;formula(c:number):void;filter(c:number):void}
+const HEAD=38;const ROW=24,NUMBER=46,STATE=84,ADD=38;
 export const show=(v:number|null|undefined)=>v===null||v===undefined||Number.isNaN(v)?'':Number.isFinite(v)?String(Number(v.toPrecision(7))).replace('-','−'):v>0?'∞':'−∞';
-/** Spreadsheet surface: arrows, ranges, typing, copy and paste. Only the visible rows exist in the page. */
+const long=(t:string)=>[...t].reduce((n,c)=>n+(c.charCodeAt(0)>255?13:7.3),0);
+/** Spreadsheet surface: arrows, ranges, typing, copy and paste, and columns worked on by their heads. Only the visible rows exist in the page. */
 export class Grid{
- readonly root=el('div','b-table');private readonly head=el('tr');private readonly body=el('tbody');private readonly table=el('table');
+ readonly root=el('div','b-table');private readonly head=el('tr');private readonly body=el('tbody');private readonly table=el('table');private readonly cols=el('colgroup');private readonly blank=el('div','b-blank');private readonly blankHead=el('div','b-blank-head');private readonly stop=new AbortController();
  private model!:GridModel;private from=-1;private at={r:0,c:0};private end={r:0,c:0};private editor:HTMLInputElement|null=null;private dragging=false;private chosen=new Set<number>();
  constructor(private readonly events:GridEvents){
-  const thead=el('thead','',this.head);this.table.append(thead,this.body);this.root.append(this.table);this.root.tabIndex=0;this.root.setAttribute('role','grid');this.root.setAttribute('aria-label','數值');
-  this.root.onscroll=()=>this.fill();onResize(this.root,()=>{this.from=-1;if(this.model)this.fill()});
+  const thead=el('thead','',this.head),{signal}=this.stop;this.table.append(this.cols,thead,this.body);this.root.append(this.blank,this.blankHead,this.table);this.root.tabIndex=0;this.root.setAttribute('role','grid');this.root.setAttribute('aria-label','數值');
+  this.root.onscroll=()=>this.fill();onResize(this.root,()=>{this.from=-1;if(this.model){this.fill();this.cover()}});
   this.root.onkeydown=e=>this.key(e);
-  this.root.onpointerdown=e=>{const p=this.cellAt(e.target);if(!p||e.button===2&&this.inside(p.r,p.c))return;if((e.target as HTMLElement).closest('input'))return;e.preventDefault();this.commit();this.root.focus({preventScroll:true});if(e.shiftKey)this.end=p;else{this.at=p;this.end=p}this.dragging=e.button===0;this.paint();this.events.selected()};
+  this.root.onpointerdown=e=>{const row=(e.target as Element).closest<HTMLElement>('td.b-rownum[data-row]');if(row&&!e.button){e.preventDefault();this.commit();this.root.focus({preventScroll:true});const r=Number(row.dataset.row),c=this.model.columns.length-1;if(!e.shiftKey)this.at={r,c:0};else this.at={r:this.at.r,c:0};this.end={r,c};this.whole(new Set());return}
+   const p=this.cellAt(e.target);if(!p||e.button===2&&this.inside(p.r,p.c))return;if((e.target as HTMLElement).closest('input'))return;e.preventDefault();this.commit();this.root.focus({preventScroll:true});if(e.shiftKey)this.end=p;else{this.at=p;this.end=p}this.dragging=e.button===0;this.whole(new Set())};
   this.root.onpointermove=e=>{if(!this.dragging)return;const p=this.cellAt(document.elementFromPoint(e.clientX,e.clientY));if(p&&(p.r!==this.end.r||p.c!==this.end.c)){this.end=p;this.paint();this.events.selected()}};
-  addEventListener('pointerup',()=>{this.dragging=false});
+  addEventListener('pointerup',()=>{this.dragging=false},{signal});
   this.root.ondblclick=e=>{if(this.cellAt(e.target))this.edit()};
   this.root.oncontextmenu=e=>{const p=this.cellAt(e.target);if(!p)return;e.preventDefault();e.stopPropagation();this.events.menu(e,null)};
   // Firefox sends copy and paste to the page, not to the focused table, so both are taken at the top.
   const here=()=>!this.editor&&this.root.contains(document.activeElement);
-  document.addEventListener('copy',e=>{if(!here())return;e.preventDefault();e.stopPropagation();e.clipboardData?.setData('text/plain',this.text())},true);
-  document.addEventListener('paste',e=>{if(!here())return;e.preventDefault();e.stopPropagation();this.events.paste(this.range.top,this.range.left,e.clipboardData?.getData('text/plain')??'')},true);
+  const copy=(cut:boolean)=>(e:ClipboardEvent)=>{if(!here())return;e.preventDefault();e.stopPropagation();e.clipboardData?.setData('text/plain',this.text());if(cut)this.events.clear(this.range)};
+  document.addEventListener('copy',copy(false),{capture:true,signal});document.addEventListener('cut',copy(true),{capture:true,signal});
+  document.addEventListener('paste',e=>{if(!here())return;e.preventDefault();e.stopPropagation();this.events.paste(this.range.top,this.range.left,e.clipboardData?.getData('text/plain')??'')},{capture:true,signal});
  }
+ dispose(){this.stop.abort()}
  get range():Range{const {at:a,end:b}=this;return {top:Math.min(a.r,b.r),bottom:Math.max(a.r,b.r),left:Math.min(a.c,b.c),right:Math.max(a.c,b.c)}}
  get active(){return this.at}
  /** One row past the end is offered for typing, as in any spreadsheet. */
@@ -38,21 +45,43 @@ export class Grid{
  private cellAt(t:EventTarget|null){const td=(t as Element|null)?.closest?.('td[data-c]') as HTMLElement|null;return td&&this.root.contains(td)?{r:Number(td.dataset.r),c:Number(td.dataset.c)}:null}
  /** Tab-separated, at full precision, so that another program receives the numbers themselves. */
  text(q:Range=this.range):string{const m=this.model,out:string[]=[];for(let r=q.top;r<=Math.min(q.bottom,m.rows-1);r++){const line:string[]=[];for(let c=q.left;c<=q.right;c++){const v=m.value(r,c);line.push(v===null||v===undefined||!Number.isFinite(v)?'':String(v))}out.push(line.join('\t'))}return out.join('\n')}
+ private widthOf(i:number){const c=this.model.columns[i];return c.width??Math.max(108,Math.min(200,Math.round(long(c.name)+36)))}
+ private measure(){const m=this.model,all=[NUMBER,...(m.status?[STATE]:[]),...m.columns.map((_,i)=>this.widthOf(i)),ADD];this.cols.replaceChildren(...all.map(w=>{const c=el('col');c.style.width=w+'px';return c}));this.table.style.width=all.reduce((a,b)=>a+b,0)+'px'}
+ /** Empty cells up to the edges of the window, as wide and high as the room that is left, so that nothing scrolls because of them. */
+ private cover(){
+  let w=0;const edges=Array.from(this.cols.children,q=>w+=parseFloat((q as HTMLElement).style.width)).slice(1,40);const box=this.root,s=this.blank.style;s.width=s.height='0';this.blankHead.style.width='0';
+  s.width=Math.max(w,box.clientWidth)+'px';s.height=Math.max(HEAD+(this.last+1)*ROW,box.clientHeight)+'px';s.setProperty('--from',w+'px');s.setProperty('--lines',`linear-gradient(90deg,#eceef0 0 ${NUMBER-1}px,#cdd2d7 ${NUMBER-1}px ${NUMBER}px,${edges.map(x=>`transparent 0 ${x-1}px,#e1e4e8 0 ${x}px,`).join('')}transparent 0)`);this.blankHead.style.width=box.clientWidth+'px';
+ }
  update(model:GridModel,chosen:ReadonlySet<number>,keep:boolean){
   this.model=model;this.chosen=new Set(chosen);this.stopEdit();const clamp=(p:{r:number;c:number})=>keep?{r:Math.max(0,Math.min(this.last,p.r)),c:Math.max(0,Math.min(model.columns.length-1,p.c))}:{r:0,c:0};this.at=clamp(this.at);this.end=clamp(this.end);
-  this.table.setAttribute('aria-rowcount',String(model.rows+1));
+  this.table.setAttribute('aria-rowcount',String(model.rows+1));this.measure();
   const s=model.status,flag=s?el('th','b-state'):null;if(s&&flag){const b=el('button','b-link',s.only?'狀態　篩選':'狀態');b.type='button';b.title=s.only?'全部列出':'只看有問題的列';b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',String(s.only));b.onclick=()=>s.toggle();flag.append(b)}
-  refill(this.head,el('th','b-rownum'),flag??'',...model.columns.map((c,i)=>{
-   const th=el('th'),b=el('button','b-link',el('span','b-letter',c.letter+(c.mark?'　'+c.mark:'')),el('span','',c.name));th.scope='col';b.type='button';b.title=c.name;b.setAttribute('aria-label',c.name);b.setAttribute('aria-pressed',String(this.chosen.has(i)));b.onclick=()=>this.events.pick(i,true);
-   th.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();this.events.menu(e,i)};
-   const more=el('button','b-link b-col-more','⋯');more.type='button';more.setAttribute('aria-label','欄位動作：'+c.name);more.onclick=e=>this.events.menu(e,i);th.append(b,more);return th}));
-  if(model.editable){const th=el('th','b-col-add'),b=el('button','b-link','＋');b.type='button';b.setAttribute('aria-label','新增一欄');b.title='新增一欄';b.onclick=()=>this.events.addColumn(b);th.append(b);this.head.append(th)}
-  this.from=-1;if(!keep){this.root.scrollTop=0;this.root.scrollLeft=0}this.fill();
+  const all=el('th','b-rownum'),pick=el('button','b-link');pick.type='button';pick.title='全選 (Ctrl+A)';pick.setAttribute('aria-label','全選');pick.onclick=()=>{this.all();this.root.focus({preventScroll:true})};all.append(pick);
+  const add=el('th','b-col-add'),plus=el('button','b-link','＋');plus.type='button';plus.setAttribute('aria-label','新增一欄');plus.title='新增一欄';plus.onclick=()=>this.events.addColumn();add.append(plus);
+  refill(this.head,all,flag??'',...model.columns.map((c,i)=>this.title(c,i)),add);
+  this.from=-1;if(!keep){this.root.scrollTop=0;this.root.scrollLeft=0}this.fill();this.cover();
  }
+ /** The head of a column: press to choose it, two presses to rename, pull to move, pull its edge for the width. */
+ private title(c:GridModel['columns'][number],i:number):HTMLElement{
+  const th=el('th'),b=el('button','b-link',el('span','b-letter',c.letter+(c.mark?'　'+c.mark:'')),el('span','b-col-name',c.name));th.scope='col';th.dataset.h=String(i);b.type='button';b.title=c.name+'\n連按兩下改名，拖曳移動';b.setAttribute('aria-label',c.name);b.setAttribute('aria-pressed',String(this.chosen.has(i)));
+  b.onclick=e=>{if(e.detail>1)return;const next=e.ctrlKey||e.metaKey?new Set(this.chosen):new Set<number>();if(e.shiftKey)for(let k=Math.min(this.at.c,i);k<=Math.max(this.at.c,i);k++)next.add(k);else if(next.has(i))next.delete(i);else next.add(i);if(!e.shiftKey)this.at={r:0,c:i};else this.at={r:0,c:this.at.c};this.end={r:Math.max(0,this.model.rows-1),c:i};this.root.focus({preventScroll:true});this.whole(next)};
+  b.ondblclick=()=>this.rename(i);
+  b.onpointerdown=e=>{if(e.button)return;const x=e.clientX;let to=i,moved=false;const line=el('i','b-col-drop');drag(e,m=>{if(!moved&&Math.abs(m.clientX-x)<6)return;moved=true;const heads=Array.from(this.head.querySelectorAll<HTMLElement>('th[data-h]'));to=heads.filter(h=>{const r=h.getBoundingClientRect();return m.clientX>r.left+r.width/2}).length;const h=heads[Math.min(to,heads.length-1)];line.style.left=(to<heads.length?h.offsetLeft:h.offsetLeft+h.offsetWidth)-1+'px';if(!line.isConnected)this.root.append(line)},()=>{line.remove();if(!moved)return;addEventListener('click',q=>{q.stopPropagation();q.preventDefault()},{capture:true,once:true});setTimeout(()=>dispatchEvent(new Event('click')),0);const at=to>i?to-1:to;if(at!==i)this.events.moveColumn(i,at)})};
+  th.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();this.events.menu(e,i)};
+  const more=el('button','b-link b-col-more','⋯');more.type='button';more.setAttribute('aria-label','欄位動作：'+c.name);more.onclick=e=>this.events.menu(e,i);
+  const edge=el('i','b-col-edge');edge.title='拖曳調整欄寬，連按兩下自動';edge.onpointerdown=e=>{if(e.button)return;e.stopPropagation();const x=e.clientX,w=this.widthOf(i),k=1+(this.model.status?1:0)+i;let now=w;drag(e,m=>{now=Math.max(40,Math.min(900,w+m.clientX-x));(this.cols.children[k] as HTMLElement).style.width=now+'px';const sum=Array.from(this.cols.children).reduce((a,q)=>a+parseFloat((q as HTMLElement).style.width),0);this.table.style.width=sum+'px';this.cover()},()=>{if(now!==w)this.events.resize(i,now)})};edge.ondblclick=e=>{e.stopPropagation();this.events.resize(i,undefined)};
+  th.append(b,more,edge);return th;
+ }
+ /** Type a new name in the head itself. */
+ rename(i:number){
+  const th=this.head.querySelector<HTMLElement>(`th[data-h="${i}"]`);if(!th)return;const old=this.model.columns[i].name,t=el('input','b-cell-edit b-head-edit');t.value=old;t.setAttribute('aria-label','欄名');th.append(t);t.focus();t.select();let done=false;
+  const end=(ok:boolean)=>{if(done)return;const v=t.value.trim();if(ok&&v&&v!==old){done=true;if(!this.events.rename(i,v)){done=false;t.classList.add('bad');t.focus();return}}done=true;t.remove();this.root.focus({preventScroll:true})};t.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();end(true)}else if(e.key==='Escape')end(false)};t.onblur=()=>end(true);
+ }
+ private whole(next:Set<number>){const same=next.size===this.chosen.size&&[...next].every(c=>this.chosen.has(c));this.chosen=next;for(const th of Array.from(this.head.querySelectorAll<HTMLElement>('th[data-h]')))th.querySelector('button')!.setAttribute('aria-pressed',String(next.has(Number(th.dataset.h))));this.paint();if(!same)this.events.pick(next);this.events.selected()}
  private fill(){
   const m=this.model;if(!m)return;const box=this.root,first=Math.max(0,Math.floor(box.scrollTop/ROW)-10),count=Math.ceil((box.clientHeight||900)/ROW)+20;if(first===this.from||this.editor)return;this.from=first;
   const total=this.last+1,stop=Math.min(total,first+count),out:HTMLElement[]=[],pad=(h:number)=>{const t=el('tr','b-pad');t.style.height=h+'px';return t};out.push(pad(first*ROW));
-  for(let r=first;r<stop;r++){const tr=el('tr');tr.append(el('td','b-rownum',r<m.rows?m.rowName(r):''));if(m.status)tr.append(el('td',('b-state '+(r<m.rows?m.status.tone(r):'')).trim(),r<m.rows?m.status.text(r):''));for(let c=0;c<m.columns.length;c++){const td=el('td','',r<m.rows?show(m.value(r,c)):'');td.dataset.r=String(r);td.dataset.c=String(c);tr.append(td)}out.push(tr)}
+  for(let r=first;r<stop;r++){const tr=el('tr'),n=el('td','b-rownum',r<m.rows?m.rowName(r):'');n.dataset.row=String(r);tr.append(n);if(m.status)tr.append(el('td',('b-state '+(r<m.rows?m.status.tone(r):'')).trim(),r<m.rows?m.status.text(r):''));for(let c=0;c<m.columns.length;c++){const td=el('td','',r<m.rows?show(m.value(r,c)):'');td.dataset.r=String(r);td.dataset.c=String(c);tr.append(td)}out.push(tr)}
   out.push(pad((total-stop)*ROW));refill(this.body,...out);this.paint();
  }
  private cell(r:number,c:number){return this.body.querySelector<HTMLElement>(`td[data-r="${r}"][data-c="${c}"]`)}
@@ -63,24 +92,30 @@ export class Grid{
  select(r:number,c:number,extend=false){
   const p={r:Math.max(0,Math.min(this.last,r)),c:Math.max(0,Math.min(this.model.columns.length-1,c))};if(extend)this.end=p;else{this.at=p;this.end=p}
   const box=this.root,y=p.r*ROW,view=box.clientHeight-46;if(y<box.scrollTop)box.scrollTop=y;else if(y+ROW>box.scrollTop+view)box.scrollTop=y+ROW-view;
-  this.fill();this.paint();const td=this.cell(p.r,p.c);if(td){const l=td.offsetLeft,w=td.offsetWidth;if(l-52<box.scrollLeft)box.scrollLeft=l-52;else if(l+w>box.scrollLeft+box.clientWidth)box.scrollLeft=l+w-box.clientWidth}
-  this.events.selected();
+  this.fill();const td=this.cell(p.r,p.c);if(td){const l=td.offsetLeft,w=td.offsetWidth;if(l-NUMBER<box.scrollLeft)box.scrollLeft=l-NUMBER;else if(l+w>box.scrollLeft+box.clientWidth)box.scrollLeft=l+w-box.clientWidth}
+  this.whole(new Set());
  }
- selectColumn(c:number){this.at={r:0,c};this.end={r:Math.max(0,this.model.rows-1),c};this.paint();this.events.selected()}
+ selectColumn(c:number){this.at={r:0,c};this.end={r:Math.max(0,this.model.rows-1),c};this.whole(new Set([c]))}
+ private all(){this.at={r:0,c:0};this.end={r:Math.max(0,this.model.rows-1),c:this.model.columns.length-1};this.whole(new Set())}
  private key(e:KeyboardEvent){
-  if(this.editor||(e.target as HTMLElement).closest('button'))return;const {r,c}=this.end,cmd=e.ctrlKey||e.metaKey,page=Math.max(1,Math.floor(this.root.clientHeight/ROW)-3);
-  const go=(y:number,x:number)=>{e.preventDefault();this.select(y,x,e.shiftKey)};
+  if(this.editor||(e.target as HTMLElement).closest('button,input'))return;const {r,c}=this.end,cmd=e.ctrlKey||e.metaKey,page=Math.max(1,Math.floor(this.root.clientHeight/ROW)-3),q=this.range;
+  const go=(y:number,x:number)=>{e.preventDefault();this.select(y,x,e.shiftKey)},done=()=>{e.preventDefault();e.stopPropagation()};
   switch(e.key){
    case 'ArrowUp':return go(cmd?0:r-1,c);case 'ArrowDown':return go(cmd?this.model.rows-1:r+1,c);case 'ArrowLeft':return go(r,cmd?0:c-1);case 'ArrowRight':return go(r,cmd?this.model.columns.length-1:c+1);
    case 'PageUp':return go(r-page,c);case 'PageDown':return go(r+page,c);case 'Home':return go(cmd?0:r,0);case 'End':return go(cmd?this.model.rows-1:r,this.model.columns.length-1);
-   case 'Enter':case 'F2':e.preventDefault();this.edit();return;
+   case 'Tab':{const at=this.at.c+(e.shiftKey?-1:1);if(at<0||at>=this.model.columns.length)return;e.preventDefault();this.select(this.at.r,at);return}
+   case 'Enter':e.preventDefault();this.select(this.at.r+(e.shiftKey?-1:1),this.at.c);return;case 'F2':e.preventDefault();this.edit();return;
    case 'Delete':case 'Backspace':e.preventDefault();this.events.clear(this.range);return;
-   case 'a':if(cmd){e.preventDefault();this.at={r:0,c:0};this.end={r:Math.max(0,this.model.rows-1),c:this.model.columns.length-1};this.paint();this.events.selected()}return;
+   case ' ':if(cmd&&e.shiftKey){done();this.all()}else if(cmd){done();const set=new Set<number>();for(let k=q.left;k<=q.right;k++)set.add(k);this.at={r:0,c:q.left};this.end={r:Math.max(0,this.model.rows-1),c:q.right};this.whole(set)}else if(e.shiftKey){done();this.at={r:q.top,c:0};this.end={r:q.bottom,c:this.model.columns.length-1};this.whole(new Set())}return;
+   case '=':if(!cmd){done();this.events.formula(this.at.c);return}break;
   }
+  if(cmd&&!e.altKey){const k=e.key.toLowerCase();
+   if(k==='a'){done();this.all()}else if(k==='d'){done();this.events.fill(q,true)}else if(k==='r'){done();this.events.fill(q,false)}
+   else if(k==='-'){done();this.events.dropColumns(q.left,q.right)}else if((k==='+'||k==='=')&&e.shiftKey||e.code==='NumpadAdd'){done();this.events.insertColumn(q.left)}else if(k==='l'&&e.shiftKey){done();this.events.filter(this.at.c)}return}
   if(!cmd&&!e.altKey&&e.key.length===1&&/[-−+.\d]/.test(e.key)){e.preventDefault();this.edit(e.key)}
  }
  edit(start?:string){
-  const {r,c}=this.at;if(!this.model.editable){this.events.write(r,c,'');return}
+  const {r,c}=this.at;
   this.select(r,c);const td=this.cell(r,c);if(!td)return;const v=r<this.model.rows?this.model.value(r,c):null,i=el('input','b-cell-edit');i.value=start??(v===null||v===undefined?'':String(v));i.setAttribute('aria-label','儲存格');i.inputMode='decimal';i.spellcheck=false;
   this.editor=i;refill(td,i);i.focus();if(start===undefined)i.select();
   i.onkeydown=e=>{e.stopPropagation();const move=(dr:number,dc:number)=>{e.preventDefault();if(this.commit()){this.select(r+dr,c+dc);this.root.focus({preventScroll:true})}};
