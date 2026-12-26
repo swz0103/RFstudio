@@ -1,7 +1,7 @@
 import {Drawing,copySelection,pasteSelection,selectionAnchor,expandGroups,assertLockedUnchanged,type SelectionAnchor} from "./drawing";
 import {parseDrawing} from "./editor";
 import {refreshSmart} from "./smart-route";
-export type DrawingPage={id:string;name:string;drawing:Drawing};
+export type DrawingPage={id:string;name:string;drawing:Drawing;/** Another page that is drawn behind this one. */background?:string};
 /** Version 3 holds parts, numbers, links, pictures or wire text that a program made before them would lose. */
 export type DrawingBook={version:2|3;activePageId:string;pages:DrawingPage[]};
 export const MAX_PAGES=32,MAX_BOOK_BYTES=20_000_000;
@@ -21,15 +21,29 @@ export function parseDrawingBook(json:string):DrawingBook{
   ids.add(id);
   const drawing=JSON.stringify(q.drawing);
   if(typeof drawing!=="string"||new TextEncoder().encode(drawing).length>5_000_000)throw Error("Drawing page too large");
-  return {id,name:validatePageName(q.name),drawing:parseDrawing(drawing)};
+  if(q.background!==undefined&&typeof q.background!=="string")throw Error("Invalid background page");return {id,name:validatePageName(q.name),drawing:parseDrawing(drawing),...(q.background===undefined?{}:{background:q.background})};
  });
+ for(const p of pages)if(p.background!==undefined&&(p.background===p.id||!pages.some(q=>q.id===p.background&&q.background===undefined)))throw Error("Invalid background page");
  if(!ids.has(v.activePageId))throw Error("Unknown active page");
  return {version:v.version,activePageId:v.activePageId,pages};
 }
 const FIRST_PARTS=new Set(["amplifier","attenuator","filter","coupler","splitter","mixer","switch","vna","source","load","block","rectangle","ellipse","annotation"]);
-const usesNewParts=(d:Drawing)=>d.shapes.some(s=>!FIRST_PARTS.has(s.kind)||s.params!==undefined||s.plotId!==undefined||s.image!==undefined||s.caption!==undefined||s.bare||s.style?.startHead||s.style?.endHead||s.style?.bold||s.style?.italic||/\//.test(s.groupId??''))||d.page!==undefined||d.connectors.some(w=>w.label!==undefined||w.style?.startHead||w.style?.endHead);
+const usesNewParts=(d:Drawing)=>d.shapes.some(s=>!FIRST_PARTS.has(s.kind)||s.params!==undefined||s.plotId!==undefined||s.image!==undefined||s.caption!==undefined||s.bare||s.style?.startHead||s.style?.endHead||s.style?.bold||s.style?.italic||/\//.test(s.groupId??''))||d.page!==undefined||d.connectors.some(w=>w.label!==undefined||w.path!==undefined||w.style?.startHead||w.style?.endHead);
 /** The lowest version that says everything in these pages. */
-export const bookOf=(pages:readonly DrawingPage[],activePageId:string):DrawingBook=>({version:pages.some(p=>usesNewParts(p.drawing))?3:2,activePageId,pages:pages.map(({id,name,drawing})=>({id,name,drawing}))});
+export const bookOf=(pages:readonly DrawingPage[],activePageId:string):DrawingBook=>({version:pages.some(p=>p.background!==undefined||usesNewParts(p.drawing))?3:2,activePageId,pages:pages.map(({id,name,drawing,background})=>({id,name,drawing,...(background===undefined?{}:{background})}))});
+export const isBackground=(pages:readonly DrawingPage[],id:string)=>pages.some(p=>p.background===id);
+/** The pages that are drawings themselves, in order. */
+export const sheetsOf=(pages:readonly DrawingPage[])=>pages.filter(p=>!isBackground(pages,p.id));
+/** Words in a background that every page fills in for itself. */
+export const PAGE_WORDS=['{頁名}','{頁次}','{總頁數}'] as const;
+const filled=new WeakMap<Drawing,Map<string,Drawing>>();
+/** What stands behind this page, with its own name and number written in. */
+export function backdropOf(pages:readonly DrawingPage[],page:DrawingPage):Drawing|undefined{
+ const d=page.background===undefined?undefined:pages.find(p=>p.id===page.background)?.drawing;if(!d)return undefined;
+ const all=sheetsOf(pages),say=[page.name,String(all.findIndex(p=>p.id===page.id)+1),String(all.length)],key=JSON.stringify(say);let known=filled.get(d);if(!known)filled.set(d,known=new Map());
+ const old=known.get(key);if(old)return old;if(known.size>MAX_PAGES)known.clear();
+ const fill=(t:string)=>PAGE_WORDS.reduce((v,w,i)=>v.replaceAll(w,say[i]),t),out={...d,shapes:d.shapes.map(s=>s.label.includes('{')?{...s,label:fill(s.label)}:s)};known.set(key,out);return out;
+}
 
 
 

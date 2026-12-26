@@ -88,7 +88,9 @@ export function validateWireStyle(s:WireStyle):WireStyle{
  if(s.cornerRadius!==undefined&&(!Number.isFinite(s.cornerRadius)||s.cornerRadius<0||s.cornerRadius>1000))throw Error('Invalid wire corner radius');
  return {stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,opacity:s.opacity,startArrow:s.startArrow,endArrow:s.endArrow,...(s.cornerRadius?{cornerRadius:s.cornerRadius}:{}),...(s.startHead?{startHead:validateHead(s.startHead)}:{}),...(s.endHead?{endHead:validateHead(s.endHead)}:{})};
 }
-export type Connector = {id:string; from:Endpoint; to:Endpoint;style?:WireStyle; autoRouteClearance?:number; autoRouteAvoidWires?:true; bends?:{x:number;y:number}[];/** Text written along the line, such as a frequency or a power. */label?:string};
+export const WIRE_PATHS=["straight","curved"] as const;
+export type WirePath=typeof WIRE_PATHS[number];
+export type Connector = {id:string; from:Endpoint; to:Endpoint;style?:WireStyle; autoRouteClearance?:number; autoRouteAvoidWires?:true; bends?:{x:number;y:number}[];/** Without it the wire turns at right angles. The two `bends` of a curve are its control points. */path?:WirePath;/** Text written along the line, such as a frequency or a power. */label?:string};
 export function validateWireLabel(value:unknown):string{if(typeof value!=="string"||value.length>200||/[\x00-\x1f]/.test(value))throw Error("線上的文字要在 200 字以內");return value;}
 export function labelWire(d:Drawing,id:string,label:string):Drawing{
  if(!d.connectors.some(c=>c.id===id))throw Error("Unknown wire");const text=validateWireLabel(label).trim();
@@ -235,6 +237,7 @@ export function connect(d:Drawing,c:Connector):Drawing {
  if(!c.id||d.connectors.some(x=>x.id===c.id)|| (c.from.shapeId===c.to.shapeId&&c.from.portId===c.to.portId)) throw new Error("Invalid connector");
  if(c.autoRouteAvoidWires!==undefined&&(c.autoRouteAvoidWires!==true||c.autoRouteClearance===undefined))throw Error('Invalid dynamic wire clearance intent');
  if(c.autoRouteClearance!==undefined&&(!Number.isFinite(c.autoRouteClearance)||c.autoRouteClearance<0||c.autoRouteClearance>1000))throw Error('Invalid dynamic route clearance');
+ if(c.path!==undefined&&(!WIRE_PATHS.includes(c.path)||c.autoRouteClearance!==undefined||c.bends!==undefined&&(c.path==="straight"||c.bends.length!==2)))throw Error("線的走法不正確");
  portPosition(d,c.from);portPosition(d,c.to);
  return {...d,connectors:[...d.connectors,{...c,from:{...c.from},to:{...c.to},...(c.style===undefined?{}:{style:validateWireStyle(c.style)}),...(c.bends===undefined?{}:{bends:validateBends(c.bends)}),...(c.label===undefined?{}:{label:validateWireLabel(c.label)})}]};
 }
@@ -450,7 +453,21 @@ export function assertLockedUnchanged(before:Drawing,after:Drawing):void{
 }
 
 export function wirePoints(d:Drawing,w:Connector):{x:number;y:number}[]{
+ if(w.path==="straight")return [portPosition(d,w.from),portPosition(d,w.to)];
+ if(w.path==="curved"){const {a,b,c}=wireCurve(d,w),n=24;return Array.from({length:n+1},(_,i)=>{const t=i/n,u=1-t,f=(k:"x"|"y")=>u*u*u*a[k]+3*u*u*t*c[0][k]+3*u*t*t*c[1][k]+t*t*t*b[k];return i===0?a:i===n?b:{x:f("x"),y:f("y")}})}
  return routePoints(portPosition(d,w.from),portPosition(d,w.to),w.bends);
+}
+/** Direction a wire leaves a port in: away from the part, as one of the four axis directions. */
+export function portDirection(d:Drawing,e:Endpoint):{x:number;y:number}{
+ const s=d.shapes.find(s=>s.id===e.shapeId),p=s&&shapePorts(s).find(p=>p.id===e.portId);if(!s||!p)throw Error("Unknown port");
+ const local=p.x===0?{x:-1,y:0}:p.x===1?{x:1,y:0}:p.y===0?{x:0,y:-1}:{x:0,y:1},c=transformPoint(s,s.width/2,s.height/2),q=transformPoint(s,s.width/2+local.x,s.height/2+local.y),x=q.x-c.x,y=q.y-c.y;
+ return Math.abs(x)>=Math.abs(y)?{x:Math.sign(x),y:0}:{x:0,y:Math.sign(y)};
+}
+/** A curved wire: it leaves both ports straight outwards, unless its control points were moved. */
+export function wireCurve(d:Drawing,w:Pick<Connector,"from"|"to"|"bends">):{a:{x:number;y:number};b:{x:number;y:number};c:readonly [{x:number;y:number},{x:number;y:number}]}{
+ const a=portPosition(d,w.from),b=portPosition(d,w.to);if(w.bends?.length===2)return {a,b,c:[w.bends[0],w.bends[1]]};
+ const k=Math.max(24,Math.min(160,Math.hypot(b.x-a.x,b.y-a.y)*.42)),u=portDirection(d,w.from),v=portDirection(d,w.to);
+ return {a,b,c:[{x:a.x+u.x*k,y:a.y+u.y*k},{x:b.x+v.x*k,y:b.y+v.y*k}]};
 }
 export function removeWire(d:Drawing,id:string):Drawing{
  if(!d.connectors.some(w=>w.id===id))throw Error("Unknown wire");

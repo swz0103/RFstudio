@@ -1,11 +1,13 @@
-import {assignLayer,createLayer,duplicateSelectionArray,portsAfterSwap,removeEmptyLayer,renameLayer,swapPart,drawingFontStack,isDrawingFont,DEFAULT_LAYER,layerSummary,linkPlot,setCustomPorts,resizeAround,scaleSelection,setLayerLocked,setLayerVisibility,setLocked,setParams,styleShapes,styleWire,labelWire,renameShape,placeCaption,selectionBounds,setPage,vectorNodes,topGroup,CAPTION_SIDES,shapePorts,defaultStyle,defaultWireStyle,type DrawingFont,type PartParams,type Shape,type ShapeStyle,type WireStyle} from '../../../packages/rf-visio/drawing';
+import {assignLayer,createLayer,duplicateSelectionArray,portsAfterSwap,removeEmptyLayer,renameLayer,swapPart,drawingFontStack,isDrawingFont,DEFAULT_LAYER,layerSummary,linkPlot,setCustomPorts,resizeAround,scaleSelection,setLayerLocked,setLayerVisibility,setLocked,setParams,styleShapes,styleWire,labelWire,renameShape,placeCaption,selectionBounds,setPage,vectorNodes,topGroup,CAPTION_SIDES,shapePorts,defaultStyle,defaultWireStyle,type DrawingFont,type PartParams,type Shape,type ShapeStyle,type WirePath,type WireStyle} from '../../../packages/rf-visio/drawing';
 import {OPERATIONS} from './shape-icons';
 import type {ShapeOperation} from '../../../packages/rf-visio/shape-ops';
 import {PLAIN_HEAD,type ArrowHead,type HeadKind} from '../../../packages/rf-visio/line-ends';
 import {MM,PAPERS,gridOf,paperOf} from '../../../packages/rf-visio/page-setup';
 import {alignShapes,arrangeSignalFlow,distributeShapes,matchShapeSize} from '../../../packages/rf-visio/arrange';
 import {isPassive,isStage} from '../../../packages/rf-visio/chain';
-import {smartBends} from '../../../packages/rf-visio/smart-route';
+import {isBackground,PAGE_WORDS} from '../../../packages/rf-visio/book';
+import {TITLE_FIELDS,titleValues} from '../../../packages/rf-visio/title-block';
+import {layWire} from '../../../packages/rf-visio/smart-route';
 import {catalog,findSymbols,spec,type SymbolKind} from '../../../packages/rf-visio/symbols';
 import {fontOptions} from '../../../packages/format/fonts';
 import {act,choice,el,entry,iconAct,refill} from '../dom';
@@ -22,6 +24,7 @@ import {ALIGN,LINES} from './tools';
 import type {DiagramCanvas} from './canvas';
 const HEAD_NAMES:readonly (readonly [HeadKind,string])[]=[['triangle','實心三角'],['hollow','空心三角'],['open','開口'],['stealth','燕尾'],['diamond','菱形'],['hollowdiamond','空心菱形'],['dot','圓點'],['circle','空心圓'],['square','方塊'],['bar','短線'],['slash','斜線']];
 const SIZES=[['0.6','小'],['1','中'],['1.5','大'],['2.2','特大']] as const,round=(v:number)=>String(+v.toFixed(3));
+const WAYS:readonly (readonly [WirePath|'',string])[]=[['','直角'],['straight','直線'],['curved','曲線']];
 const kindName=(q:Shape)=>{const v=vectorNodes(q);return v?v.closed?'圖形':'線條':spec(q.kind).name};
 const row=(name:string,...v:(Node|null)[])=>el('div','b-row',el('span','',name),el('div','b-cell',...v));
 const layerLabel=(name:string)=>name===DEFAULT_LAYER?'預設圖層':name;
@@ -37,7 +40,7 @@ export class DiagramProps{
  render(){
   const active=document.activeElement instanceof HTMLElement&&this.root.contains(document.activeElement)?document.activeElement.getAttribute('aria-label'):null,scroll=this.root.querySelector('.b-props-body')?.scrollTop??0,s=this.store,shapes=s.drawing.shapes.filter(q=>s.chosen.has(q.id)),wire=s.connector;
   const title=wire?'連線':s.part?kindName(s.part):shapes.length===1?kindName(shapes[0]):shapes.length?`${shapes.length} 個元件`:'這一頁',body=el('div','b-props-body',...(wire?this.wire():shapes.length?this.parts(shapes):this.page()));
-  const size=this.out.size(s.page),f=this.out.sheet.format.toUpperCase();
+  const size=this.out.size(s.page),f=this.out.sheet.format==='vsdx'?'Visio':this.out.sheet.format.toUpperCase();
   refill(this.root,el('div','b-props-head',el('b','bd-title',title),iconAct('close','收合樣式',this.on.close)),body,el('div','b-props-out',act('輸出 '+f,()=>void this.out.write(),'b-primary'),el('span','b-note',size?`${size.widthMm} × ${Math.round(size.heightMm)} mm`:'')));
   body.scrollTop=scroll;if(active)this.root.querySelector<HTMLElement>(`[aria-label="${CSS.escape(active)}"]`)?.focus();
  }
@@ -148,18 +151,18 @@ export class DiagramProps{
  // ---- chosen wire
  private wire():HTMLElement[]{
   const s=this.store,w=s.connector!,q=w.style??defaultWireStyle,set=(v:Partial<WireStyle>)=>s.edit(d=>styleWire(d,w.id,v)),text=entry('線上的文字',w.label??'',v=>s.edit(d=>labelWire(d,w.id,v)));text.placeholder='例如 2.4 GHz、−10 dBm';
-  const auto=act('重新走線',()=>s.edit(d=>({...d,connectors:d.connectors.map(c=>{if(c.id!==w.id)return c;const n={...c,autoRouteClearance:10};return {...n,bends:smartBends(d,n)}})})));
-  return [el('div','b-group',row('文字',text)),el('div','b-group',row('線條',this.color('線條顏色',q.stroke,v=>set({stroke:v})),this.width('線寬',q.strokeWidth,v=>set({strokeWidth:v})),choice('線型',LINES,q.lineType,v=>set({lineType:v}))),this.head('起點',q.startArrow?q.startHead??PLAIN_HEAD:undefined,v=>set({startArrow:!!v,startHead:v} as Partial<WireStyle>)),this.head('終點',q.endArrow?q.endHead??PLAIN_HEAD:undefined,v=>set({endArrow:!!v,endHead:v} as Partial<WireStyle>)),row('轉角',this.flag('圓角',(q.cornerRadius??0)>0,()=>set({cornerRadius:q.cornerRadius?0:4})))),el('div','b-actions',auto)];
+  const lay=(path:WirePath|'')=>s.edit(d=>({...d,connectors:d.connectors.map(c=>c.id===w.id?layWire(d,c,path):c)})),auto=act('重新走線',()=>lay(w.path??''));
+  return [el('div','b-group',row('文字',text)),el('div','b-group',row('線條',this.color('線條顏色',q.stroke,v=>set({stroke:v})),this.width('線寬',q.strokeWidth,v=>set({strokeWidth:v})),choice('線型',LINES,q.lineType,v=>set({lineType:v}))),this.head('起點',q.startArrow?q.startHead??PLAIN_HEAD:undefined,v=>set({startArrow:!!v,startHead:v} as Partial<WireStyle>)),this.head('終點',q.endArrow?q.endHead??PLAIN_HEAD:undefined,v=>set({endArrow:!!v,endHead:v} as Partial<WireStyle>)),row('走法',choice('走法',WAYS,w.path??'',lay)),w.path?null:row('轉角',this.flag('圓角',(q.cornerRadius??0)>0,()=>set({cornerRadius:q.cornerRadius?0:4})))),el('div','b-actions',auto)];
  }
  // ---- nothing chosen
  private page():HTMLElement[]{
   const s=this.store,o=this.out,q=o.sheet,out:HTMLElement[]=[],set=(v:Parameters<DiagramOutput['set']>[0])=>{o.set(v);this.render()};
   const chain=this.chain([]);
-  out.push(el('div','b-group',row('名稱',entry('頁面名稱',s.page.name,v=>s.renamePage(s.page.id,v)))),...this.paper());
+  out.push(el('div','b-group',row('名稱',entry('頁面名稱',s.page.name,v=>s.renamePage(s.page.id,v)))),...this.paper(),this.behind());
   const layers=layerSummary(s.drawing);if(layers.length>1)out.push(this.layers());
   if(chain)out.push(chain);
   const width=entry('圖寬',q.widthMm?String(q.widthMm):'',v=>this.number(v,n=>set({widthMm:n??0}),10,2000),true);width.placeholder='原大小';
-  out.push(el('div','b-group',row('格式',choice('格式',[['png','PNG'],['svg','SVG'],['pdf','PDF']],q.format,v=>set({format:v}))),row('圖寬',width,el('span','b-dash','mm')),...(q.format==='png'?[row('解析度',choice('解析度',[['150','150 dpi'],['300','300 dpi'],['600','600 dpi']],String(q.dpi),v=>set({dpi:Number(v)})))]:[]),...(q.format!=='pdf'?[row('背景',this.flag('透明',q.clear,()=>set({clear:!q.clear}),'透明背景'))]:[]),...(s.pages.length>1?[row('範圍',choice('範圍',[['now','這一頁'],['all','全部頁面']],q.all?'all':'now',v=>set({all:v==='all'})))]:[])));
+  out.push(el('div','b-group',row('格式',choice('格式',[['png','PNG'],['svg','SVG'],['pdf','PDF'],['vsdx','Visio']],q.format,v=>set({format:v}))),...(q.format==='vsdx'?[]:[row('圖寬',width,el('span','b-dash','mm'))]),...(q.format==='png'?[row('解析度',choice('解析度',[['150','150 dpi'],['300','300 dpi'],['600','600 dpi']],String(q.dpi),v=>set({dpi:Number(v)})))]:[]),...(q.format==='png'||q.format==='svg'?[row('背景',this.flag('透明',q.clear,()=>set({clear:!q.clear}),'透明背景'))]:[]),...(s.pages.length>1?[row('範圍',choice('範圍',[['now','這一頁'],['all','全部頁面']],q.all?'all':'now',v=>set({all:v==='all'})))]:[])));
   out.push(el('div','b-actions',act('複製圖片',()=>void o.copy()),act('匯入 Visio 檔',this.on.importFile),layers.length>1?null:act('加圖層',()=>this.addLayer())));return out;
  }
  /** Paper, colour and grid belong to the page and travel with it; sizes are in millimetres. */
@@ -168,7 +171,15 @@ export class DiagramProps{
   const cell=(name:string,value:number,put:(px:number)=>void,lo:number,hi:number)=>{const i=entry(name,String(mm(value)),v=>this.number(v,n=>{if(n===undefined)this.render();else put(+(n*MM).toFixed(3))},lo,hi),true);i.dataset.narrow='';return i};
   const picked=()=>{const b=selectionBounds(s.drawing,s.drawing.shapes.filter(q=>!q.hidden).map(q=>q.id));set({x:+(b.x%g.gap).toFixed(3),y:+(b.y%g.gap).toFixed(3)})};
   return [el('div','b-group',row('紙張',choice('紙張',[...(known?[]:[['','自訂'] as const]),...PAPERS.map(([k,n])=>[k,n] as const)],known,v=>{const f=PAPERS.find(([k])=>k===v);if(f)set({width:+(f[2]*MM).toFixed(3),height:+(f[3]*MM).toFixed(3)})})),row('寬 × 高',cell('紙張寬',size.width,v=>set({width:v,height:size.height}),14,5000),el('span','b-dash','×'),cell('紙張高',size.height,v=>set({width:size.width,height:v}),14,5000)),row('底色',this.color('頁面底色',p?.color??'#ffffff',v=>set({color:v.toLowerCase()==='#ffffff'?undefined:v})))),
-   el('div','b-group',row('格線',choice('格線',[['none','不顯示'],['line','線'],['dots','點']],c.grid?p?.look??'line':'none',v=>{c.grid=v!=='none';if(c.grid&&(v==='dots')!==(p?.look==='dots'))set({look:v==='dots'?'dots':undefined});else{c.paint();this.render()}}),this.flag('靠齊',c.snap,()=>{c.snap=!c.snap;this.render()},'靠齊格線')),row('格距',cell('格線間距',g.gap,v=>set({gap:v}),.6,500),el('span','b-dash','mm')),row('移動',cell('每次移動',g.snap,v=>set({snap:v}),.2,500),el('span','b-dash','mm')),row('起點',cell('格線起點 X',g.x,v=>set({x:v||undefined}),-20000,20000),cell('格線起點 Y',g.y,v=>set({y:v||undefined}),-20000,20000)),row('交叉線',this.flag('跳線',!p?.flat,()=>set({flat:p?.flat?undefined:true}),'交叉線畫跳線')),s.drawing.shapes.some(q=>!q.hidden)?el('div','b-actions',act('格線對齊圖形',picked)):null)];
+   el('div','b-group',row('格線',choice('格線',[['none','不顯示'],['line','線'],['dots','點']],c.grid?p?.look??'line':'none',v=>{c.grid=v!=='none';if(c.grid&&(v==='dots')!==(p?.look==='dots'))set({look:v==='dots'?'dots':undefined});else{c.paint();this.render()}}),this.flag('靠齊',c.snap,()=>{c.snap=!c.snap;this.render()},'靠齊格線')),row('格距',cell('格線間距',g.gap,v=>set({gap:v}),.6,500),el('span','b-dash','mm')),row('移動',cell('每次移動',g.snap,v=>set({snap:v}),.2,500),el('span','b-dash','mm')),row('起點',cell('格線起點 X',g.x,v=>set({x:v||undefined}),-20000,20000),cell('格線起點 Y',g.y,v=>set({y:v||undefined}),-20000,20000)),row('連接線',choice('整頁連接線',WAYS,p?.wires??'',v=>s.edit(d=>{const wires=v||undefined;return {...setPage(d,{wires}),connectors:d.connectors.map(c=>c.path===wires?c:layWire(d,c,v))}}))),row('交叉線',this.flag('跳線',!p?.flat,()=>set({flat:p?.flat?undefined:true}),'交叉線畫跳線')),s.drawing.shapes.some(q=>!q.hidden)?el('div','b-actions',act('格線對齊圖形',picked)):null)];
+ }
+ /** The page behind this one, and the words of its title block. */
+ private behind():HTMLElement{
+  const s=this.store,now=s.page,used=isBackground(s.pages,now.id),back=s.pages.find(p=>p.id===now.background),others=s.pages.filter(p=>p.id!==now.id&&(p.background===undefined)),title=titleValues((back??now).drawing),g=el('div','b-group');
+  if(used)g.append(row('背景',el('span','b-dash',`${s.pages.filter(p=>p.background===now.id).length} 頁共用`)));
+  else if(others.length)g.append(row('背景',choice('背景頁',[['','無'],...others.map(p=>[p.id,p.name] as const)],now.background??'',v=>s.setBackground(v||undefined)),back?act('編輯',()=>s.open(back.id),'b-link b-blue'):null));
+  if(title&&(back||used))for(const [f,name] of TITLE_FIELDS)if(title[f]!==undefined){const own=title[f]!==PAGE_WORDS[0],i=entry(name,own?title[f]:'',v=>s.writeTitle(f,f==='title'&&!v.trim()?PAGE_WORDS[0]:v));if(f==='title')i.placeholder='用頁面名稱';g.append(row(name,i))}
+  if(!back&&!used)g.append(el('div','b-actions',act('加標題欄',()=>s.addTitleBlock())));return g;
  }
  private addLayer(){const s=this.store,used=new Set(layerSummary(s.drawing).map(l=>l.name));let n=2;while(used.has('圖層 '+n))n++;s.edit(d=>createLayer(d,'圖層 '+n))}
  private layers():HTMLElement{

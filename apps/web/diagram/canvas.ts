@@ -2,11 +2,11 @@ import {Rulers} from './ruler';
 import {touches,type Seg} from '../../../packages/rf-visio/contours';
 import {gridOf,paperOf} from '../../../packages/rf-visio/page-setup';
 import {shapeOf} from '../../../packages/rf-visio/shape-ops';
-import {topGroup,addCubicPath,addPolyline,addShape,copySelection,deletePolylineVertex,dragVectorNode,expandGroups,insertCubicAnchor,insertPolylineVertex,labelWire,mergeCubicAnchor,pasteSelection,placeCaption,setCustomPorts,setParams,portPosition,reconnectWire,removeWire,renameShape,rotateSelection,selectionBounds,setPage,shapeBounds,shapePorts,transformPoint,vectorNodes,resizeSelectionCorner,type Drawing,type Endpoint,type Shape} from '../../../packages/rf-visio/drawing';
+import {topGroup,addCubicPath,addPolyline,addShape,copySelection,deletePolylineVertex,dragVectorNode,expandGroups,insertCubicAnchor,insertPolylineVertex,labelWire,mergeCubicAnchor,pasteSelection,placeCaption,setCustomPorts,setParams,portPosition,reconnectWire,removeWire,renameShape,rotateSelection,selectionBounds,setPage,shapeBounds,shapePorts,transformPoint,vectorNodes,resizeSelectionCorner,wireCurve,wirePoints,type Drawing,type Endpoint,type Shape} from '../../../packages/rf-visio/drawing';
 import {guidedDrag,hitWire,marqueeSelection,nearestPort,resizeShape,zoomAt,type Guide,type Point,type ResizeHandle,type Viewport} from '../../../packages/rf-visio/interaction';
 import {applyJoin,applySplice,attachNext,autoWire,findJoin,findSplice,freePort,newShape} from '../../../packages/rf-visio/join';
-import {caption,drawingBox,drawingMarkup,wireLabelPlace,wireText} from '../../../packages/rf-visio/svg';
-import {moveWirePiece,portDirection,refreshSmart,smartBends,wirePieces} from '../../../packages/rf-visio/smart-route';
+import {caption,drawingBox,drawingMarkup,wireTextPlace,wireText} from '../../../packages/rf-visio/svg';
+import {moveWirePiece,portDirection,layWire,refreshSmart,wirePieces} from '../../../packages/rf-visio/smart-route';
 import {spec,type SymbolKind} from '../../../packages/rf-visio/symbols';
 import {paintLook,pickLook,type Look} from '../../../packages/rf-visio/text';
 import {drag,rightPull} from '../frame/panes';
@@ -77,13 +77,16 @@ export class DiagramCanvas{
  }
  // ---- drawing
  private readonly href=(data:string)=>{let u=this.urls.get(data);if(!u){const [head,body]=data.split(','),raw=atob(body),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);u=URL.createObjectURL(new Blob([bytes],{type:head.slice(5,head.indexOf(';'))}));this.urls.set(data,u)}return u};
+ private under:{of:Drawing|undefined;markup:string}={of:undefined,markup:''};
+ /** The page as it looks, on top of the background it shares with others. */
+ private ink(d:Drawing):string{const of=this.store.behind;if(of!==this.under.of)this.under={of,markup:of?`<g class="bd-under">${drawingMarkup(of,true,this.href)}</g>`:''};return this.under.markup+drawingMarkup(d,true,this.href)}
  paint(d:Drawing=this.store.drawing){
-  if(this.page!==this.store.active){this.page=this.store.active;this.nodes='';this.pen=[];const v=this.views.get(this.page);if(v)this.view=v;else if(this.root.clientWidth){this.shown=d;this.art.innerHTML=drawingMarkup(d,true,this.href);this.settleView();return}}
+  if(this.page!==this.store.active){this.page=this.store.active;this.nodes='';this.pen=[];const v=this.views.get(this.page);if(v)this.view=v;else if(this.root.clientWidth){this.shown=d;this.art.innerHTML=this.ink(d);this.settleView();return}}
   if(this.nodes&&!this.store.chosen.has(this.nodes))this.nodes='';if(this.pins&&!this.store.chosen.has(this.pins))this.pins='';if(this.named&&!this.store.chosen.has(this.named))this.named='';this.on.inside(!!this.store.inside);
-  if(d!==this.shown){this.shown=d;this.art.innerHTML=drawingMarkup(d,true,this.href)}
+  if(d!==this.shown||this.under.of!==this.store.behind){this.shown=d;this.art.innerHTML=this.ink(d)}
   this.place();
  }
- private preview(d:Drawing,extra=''){cancelAnimationFrame(this.frame);this.frame=requestAnimationFrame(()=>{if(!this.session)return;this.shown=d;this.art.innerHTML=drawingMarkup(d,true,this.href);this.background(d);this.overlay(d,extra)})}
+ private preview(d:Drawing,extra=''){cancelAnimationFrame(this.frame);this.frame=requestAnimationFrame(()=>{if(!this.session)return;this.shown=d;this.art.innerHTML=this.ink(d);this.background(d);this.overlay(d,extra)})}
  private overlay(d:Drawing=this.store.drawing,extra=''){
   const z=this.view.zoom,w=1.5/z,s=this.store,out:string[]=[],box=(b:{x:number;y:number;width:number;height:number},cls:string)=>`<rect class="${cls}" x="${n1(b.x-3/z)}" y="${n1(b.y-3/z)}" width="${n1(b.width+6/z)}" height="${n1(b.height+6/z)}" stroke-width="${w}"/>`;
   const lines=d.page?.guides;if(lines?.length)out.push(this.guides(lines.map((g,i)=>i===this.moving?{axis:g.axis,position:-1e9}:g),true));
@@ -93,7 +96,8 @@ export class DiagramCanvas{
   else if(!this.pins)for(const id of ids)if(id!==this.nodes)out.push(box(shapeBounds(d.shapes.find(q=>q.id===id)!),ids.length>1?'bd-sel soft':'bd-sel'));
   const wire=s.connector&&d.connectors.find(q=>q.id===s.wire);
   if(wire){const p=wirePieces(d,wire);out.push(`<path class="bd-wire" d="M${p.map(q=>q.x+' '+q.y).join('L')}" stroke-width="${5/z}"/>`);
-   if(!busy){for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i],len=Math.hypot(b.x-a.x,b.y-a.y);if(len*z>26&&(a.x===b.x||a.y===b.y))out.push(`<rect data-piece="${i}" class="bd-piece ${a.y===b.y?'ns':'ew'}" x="${(a.x+b.x)/2-(a.y===b.y?8:3)/z}" y="${(a.y+b.y)/2-(a.y===b.y?3:8)/z}" width="${(a.y===b.y?16:6)/z}" height="${(a.y===b.y?6:16)/z}" rx="${3/z}"/>`)}
+   if(!busy&&wire.path==='curved'){const {a,b,c}=wireCurve(d,wire);out.push(`<path class="bd-lever" stroke-width="${1/z}" d="M${a.x} ${a.y}L${c[0].x} ${c[0].y}M${b.x} ${b.y}L${c[1].x} ${c[1].y}"/>`,...c.map((q,i)=>`<circle data-pull="${i}" class="bd-node lever" cx="${q.x}" cy="${q.y}" r="${4.5/z}" stroke-width="${w}"/>`))}
+   if(!busy){for(let i=1;i<p.length&&!wire.path;i++){const a=p[i-1],b=p[i],len=Math.hypot(b.x-a.x,b.y-a.y);if(len*z>26&&(a.x===b.x||a.y===b.y))out.push(`<rect data-piece="${i}" class="bd-piece ${a.y===b.y?'ns':'ew'}" x="${(a.x+b.x)/2-(a.y===b.y?8:3)/z}" y="${(a.y+b.y)/2-(a.y===b.y?3:8)/z}" width="${(a.y===b.y?16:6)/z}" height="${(a.y===b.y?6:16)/z}" rx="${3/z}"/>`)}
     for(const [side,q] of [['from',p[0]],['to',p[p.length-1]]] as const)out.push(`<circle data-end="${side}" class="bd-end" cx="${q.x}" cy="${q.y}" r="${5/z}" stroke-width="${w}"/>`)}}
   if(!busy&&free&&this.mode==='select'&&!this.nodes&&!this.named&&!this.pins){
    const b=one&&!one.groupId?undefined:selectionBounds(d,ids),corner=(h:ResizeHandle):Point=>{const u=h.includes('w')?0:h.includes('e')?1:.5,v=h.includes('n')?0:h.includes('s')?1:.5;return b?{x:b.x+u*b.width,y:b.y+v*b.height}:transformPoint(one!,u*one!.width,v*one!.height)};
@@ -158,7 +162,7 @@ export class DiagramCanvas{
   if(next)return this.wireFrom({shapeId:s.ids[0],portId:next},e,true);
   if(port)return this.wireFrom({shapeId:get('of')!,portId:port},e,false);
   if(end)return this.dragEnd(end);
-  if(piece)return this.dragPiece(Number(piece),p);
+  if(piece)return this.dragPiece(Number(piece),p);const pull=get('pull');if(pull)return this.dragPull(Number(pull));
   if(handle)return this.resize(handle,p);
   if(get('spin'))return this.spin(p);
   const id=this.part(p),wire=id?null:hitWire(d,p,7/this.view.zoom);
@@ -227,7 +231,7 @@ export class DiagramCanvas{
  private wireFrom(from:Endpoint,e:PointerEvent,arrow:boolean){
   const s=this.store,d=s.drawing,a=portPosition(d,from),start={x:e.clientX,y:e.clientY};let moved=false;
   const target=(p:Point):Endpoint|null=>{const near=nearestPort(d,p,16/this.view.zoom,from);if(near)return near.shapeId===from.shapeId?null:near;const id=this.part(p);if(!id||id===from.shapeId)return null;const o=d.shapes.find(q=>q.id===id)!;if(o.locked)return null;return shapePorts(o).map(q=>({shapeId:id,portId:q.id})).sort((u,v)=>Number(freePort(d,v))-Number(freePort(d,u))||Math.hypot(portPosition(d,u).x-a.x,portPosition(d,u).y-a.y)-Math.hypot(portPosition(d,v).x-a.x,portPosition(d,v).y-a.y))[0]??null};
-  this.session={move:(p,m)=>{if(!moved&&Math.hypot(m.clientX-start.x,m.clientY-start.y)<4)return;moved=true;const t=target(p),b=t?portPosition(d,t):p,z=this.view.zoom;let path=`M${a.x} ${a.y}L${b.x} ${b.y}`;if(t)path='M'+[a,...smartBends(d,{id:'',from,to:t}),b].map(q=>q.x+' '+q.y).join('L');
+  this.session={move:(p,m)=>{if(!moved&&Math.hypot(m.clientX-start.x,m.clientY-start.y)<4)return;moved=true;const t=target(p),b=t?portPosition(d,t):p,z=this.view.zoom;let path=`M${a.x} ${a.y}L${b.x} ${b.y}`;if(t)path='M'+wirePoints(d,layWire(d,{id:'',from,to:t},d.page?.wires)).map(q=>q.x+' '+q.y).join('L');
    const ports=d.shapes.filter(q=>!q.hidden&&!q.locked&&q.id!==from.shapeId).flatMap(q=>shapePorts(q).map(r=>portPosition(d,{shapeId:q.id,portId:r.id}))).map(q=>`<circle class="bd-port" cx="${q.x}" cy="${q.y}" r="${4/z}" stroke-width="${1.2/z}"/>`).join('');this.overlay(d,`${ports}<path class="bd-pen" stroke-width="${2/z}" d="${path}"/>${t?this.dots([b]):''}`)},
    up:(p,m)=>{if(!moved){if(arrow)this.offer(from,this.toScreen({x:a.x+portDirection(d,from).x*34/this.view.zoom,y:a.y+portDirection(d,from).y*34/this.view.zoom}));else s.pick([from.shapeId]);return}
     const t=target(p);if(t){const id=s.id();s.edit(q=>autoWire(q,id,from,t,{...WIRE_STYLE}),[]);s.pick([],id)}else this.offer(from,this.screen(m),p)}};
@@ -239,7 +243,9 @@ export class DiagramCanvas{
   const w=box.offsetWidth,h=box.offsetHeight;box.style.left=Math.max(8,Math.min(this.root.clientWidth-w-8,at.x+6))+'px';box.style.top=Math.max(8,Math.min(this.root.clientHeight-h-8,at.y-h/2))+'px';box.onkeydown=e=>{const all=Array.from(box.querySelectorAll('button')),i=all.indexOf(document.activeElement as HTMLButtonElement),k={ArrowRight:1,ArrowLeft:-1,ArrowDown:4,ArrowUp:-4}[e.key];if(e.key==='Escape'){this.closeStrip();this.svg.focus()}else if(k)all[(i+k+all.length)%all.length].focus();else return;e.preventDefault();e.stopPropagation()};box.querySelector('button')?.focus({preventScroll:true});
  }
  closeStrip(){this.strip?.remove();this.strip=undefined}
- private dragEnd(side:'from'|'to'){const s=this.store,d=s.drawing,w=s.connector;if(!w)return;const fixed=portPosition(d,w[side==='from'?'to':'from']),other=w[side==='from'?'to':'from'];let moved=false;this.session={move:p=>{moved=true;const t=nearestPort(d,p,16/this.view.zoom,other),b=t?portPosition(d,t):p;this.overlay(d,`<path class="bd-pen" stroke-width="${2/this.view.zoom}" d="M${fixed.x} ${fixed.y}L${b.x} ${b.y}"/>${t?this.dots([b]):''}`)},up:p=>{if(!moved)return;const t=nearestPort(d,p,16/this.view.zoom,other);if(!t){this.on.report('線的端點要放在接點上');return}s.edit(q=>{const n=reconnectWire(q,w.id,side,t);return {...n,connectors:n.connectors.map(c=>{if(c.id!==w.id)return c;const a={...c,autoRouteClearance:10};return {...a,bends:smartBends(n,a)}})}},[]);s.pick([],w.id)}}}
+ private dragEnd(side:'from'|'to'){const s=this.store,d=s.drawing,w=s.connector;if(!w)return;const fixed=portPosition(d,w[side==='from'?'to':'from']),other=w[side==='from'?'to':'from'];let moved=false;this.session={move:p=>{moved=true;const t=nearestPort(d,p,16/this.view.zoom,other),b=t?portPosition(d,t):p;this.overlay(d,`<path class="bd-pen" stroke-width="${2/this.view.zoom}" d="M${fixed.x} ${fixed.y}L${b.x} ${b.y}"/>${t?this.dots([b]):''}`)},up:p=>{if(!moved)return;const t=nearestPort(d,p,16/this.view.zoom,other);if(!t){this.on.report('線的端點要放在接點上');return}s.edit(q=>{const n=reconnectWire(q,w.id,side,t);return {...n,connectors:n.connectors.map(c=>{return c.id===w.id?layWire(n,c):c})}},[]);s.pick([],w.id)}}}
+ /** Pull at one of the two control points of a curved wire. */
+ private dragPull(i:number){const s=this.store,d=s.drawing,id=s.wire,to=(q:Drawing,p:Point):Drawing=>({...q,connectors:q.connectors.map(w=>w.id===id?{...w,bends:wireCurve(q,w).c.map((o,k)=>k===i?{x:+p.x.toFixed(2),y:+p.y.toFixed(2)}:{...o})}:w)});let moved=false;this.session={move:p=>{moved=true;this.preview(to(d,p))},up:p=>{if(!moved)return;s.edit(q=>to(q,p));s.pick([],id)}}}
  private dragPiece(i:number,from:Point){const s=this.store,d=s.drawing,id=s.wire,by=(p:Point)=>{const a=this.snapped(p),b=this.snapped(from);return {x:a.x-b.x,y:a.y-b.y}};let moved=false;this.session={move:p=>{moved=true;this.preview(moveWirePiece(d,id,i,by(p)))},up:p=>{if(!moved)return;s.edit(q=>moveWirePiece(q,id,i,by(p)));s.pick([],id)}}}
  // ---- size, angle, nodes
  private resize(h:ResizeHandle,from:Point){
@@ -305,7 +311,7 @@ export class DiagramCanvas{
  /** Type on the drawing itself, where the text will stand. */
  write(at:{shape?:string;wire?:string},fresh=false){
   this.closeEditor();const s=this.store,d=s.drawing,z=this.view.zoom,shape=at.shape&&d.shapes.find(q=>q.id===at.shape),wire=at.wire&&d.connectors.find(q=>q.id===at.wire);if(!shape&&!wire||shape&&shape.locked){if(shape)this.on.report('這個物件鎖定了；先解除鎖定');return}
-  let c:Point,size:number,text:string;if(shape){const b=caption(shape).box;c={x:b.x+b.width/2,y:b.y+b.height/2};size=shape.style?.fontSize??13;text=shape.label}else{const q=wireLabelPlace(wirePieces(d,wire as Exclude<typeof wire,''|undefined>));c={x:q.x,y:q.y-10};size=wireText(wire as Exclude<typeof wire,''|undefined>);text=(wire as {label?:string}).label??''}
+  let c:Point,size:number,text:string;if(shape){const b=caption(shape).box;c={x:b.x+b.width/2,y:b.y+b.height/2};size=shape.style?.fontSize??13;text=shape.label}else{const q=wireTextPlace(d,wire as Exclude<typeof wire,''|undefined>);c={x:q.x,y:q.y-10};size=wireText(wire as Exclude<typeof wire,''|undefined>);text=(wire as {label?:string}).label??''}
   const box=el('textarea','bd-type');box.value=text;box.rows=1;box.setAttribute('aria-label',shape?'元件文字':'線上的文字');box.style.fontSize=Math.max(12,size*z)+'px';const p=this.toScreen(c),grow=()=>{box.style.width='40px';box.style.height='0';box.style.width=Math.max(90,box.scrollWidth+18)+'px';box.style.height=box.scrollHeight+'px';box.style.left=p.x+'px';box.style.top=p.y+'px'};
   let done=false;const finish=(ok:boolean)=>{if(done)return;done=true;const v=box.value.replace(/\s+$/,'');this.editor=undefined;box.remove();
    if(shape){if(fresh&&!v){s.undo();return}if(ok&&v!==shape.label)s.edit(q=>renameShape(q,shape.id,v))}else if(ok&&v!==text)s.edit(q=>labelWire(q,at.wire!,v.replace(/\n/g,' ')))};
