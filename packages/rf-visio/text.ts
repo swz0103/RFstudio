@@ -29,5 +29,5 @@ const num=(v:number)=>String(+v.toPrecision(6)).replace("-","−");
 /** The recorded numbers as they are printed under a part's name. */
 export function paramText(p:PartParams|undefined):string{
  if(!p)return "";
- return [p.value,p.freqGHz===undefined?"":p.freqGHz!==0&&p.freqGHz<1?num(p.freqGHz*1000)+" MHz":num(p.freqGHz)+" GHz",p.gainDb===undefined?"":(p.gainDb>0?"+":"")+num(p.gainDb)+" dB",p.nfDb===undefined?"":"NF "+num(p.nfDb)+" dB",p.oip3Dbm===undefined?"":"OIP3 "+num(p.oip3Dbm)+" dBm",p.powerDbm===undefined?"":num(p.powerDbm)+" dBm"].filter(Boolean).join(" · ");
+ return [p.value,p.freqGHz===undefined?"":p.freqGHz!==0&&p.freqGHz<1?num(p.freqGHz*1000)+" MHz":num(p.freqGHz)+" GHz",p.gainDb===undefined?"":(p.gainDb>0?"+":"")+num(p.gainDb)+" dB"+(p.atGHz===undefined?"":" @ "+num(p.atGHz)+" GHz"),p.nfDb===undefined?"":"NF "+num(p.nfDb)+" dB",p.oip3Dbm===undefined?"":"OIP3 "+num(p.oip3Dbm)+" dBm",p.powerDbm===undefined?"":num(p.powerDbm)+" dBm"].filter(Boolean).join(" · ");
 }

@@ -11,8 +11,10 @@ import {fontOptions} from '../../../packages/format/fonts';
 import {act,choice,el,entry,iconAct,refill} from '../dom';
 import type {BenchHost} from '../host';
 import {closePopover,openPopover} from '../popover';
-import {fixed,show} from '../rf/frame';
-import {chainResult,writeLevels,type ChainResult} from './chain';
+import {fixed,number,show} from '../rf/frame';
+import {openPicker} from '../cal/picker';
+import {frequencyRange,shortName} from '../files';
+import {chainResult,readGains,writeLevels,type ChainResult} from './chain';
 import type {DiagramOutput} from './output';
 import {partButton} from './parts';
 import type {DiagramStore} from './store';
@@ -84,10 +86,11 @@ export class DiagramProps{
  }
  private numbers(one:Shape):HTMLElement[]{
   const s=this.store,c=spec(one.kind),p=one.params??{},set=(v:Partial<PartParams>)=>s.edit(d=>setParams(d,[one.id],v)),out:HTMLElement[]=[];if(!c.ports.length&&one.kind!=='block'||one.kind==='node'||one.glyph||one.rings)return this.link(one);
-  const cell=(name:string,label:string,unit:string,key:'gainDb'|'nfDb'|'oip3Dbm'|'freqGHz'|'powerDbm',sign=1,lo=-300,hi=300)=>{const v=p[key],e=entry(label,v===undefined?'':show(v*sign,7),t=>this.number(t,n=>set({[key]:n===undefined?undefined:n*sign+0}),lo,hi),true);e.placeholder='未填';out.push(row(name,e,el('span','b-dash',unit)))};
+  const cell=(name:string,label:string,unit:string,key:'gainDb'|'nfDb'|'oip3Dbm'|'freqGHz'|'powerDbm',sign=1,lo=-300,hi=300)=>{const v=p[key],e=entry(label,v===undefined?'':show(v*sign,7),t=>this.number(t,n=>set({[key]:n===undefined?undefined:n*sign+0,...(key==='gainDb'?{fileId:undefined,atGHz:undefined}:{})}),lo,hi),true);e.placeholder='未填';out.push(row(name,e,el('span','b-dash',unit)))};
   const loss=isPassive(one),element=['resistor','capacitor','inductor','tfr','shuntc','shuntr','mim','spiral','spiral3','choke','varactor'].includes(one.kind),origin=['source','vco','pll','crystal','acsource','rfport'].includes(one.kind);
   if(element){const e=entry('數值',p.value??'',v=>set({value:v||undefined}));e.placeholder='例如 50 Ω、2 pF';out.push(row('數值',e))}
   if(isStage(one)&&!element&&!origin)if(loss)cell('損耗','損耗','dB','gainDb',-1,-300,300);else{cell('增益','增益','dB','gainDb');cell('雜訊指數','雜訊指數','dB','nfDb',1,0,300);cell('OIP3','OIP3','dBm','oip3Dbm')}
+  if(isStage(one)&&!element&&!origin)out.push(...this.measured(one));
   if(['mixer','iq','switch','limiter'].includes(one.kind)){cell('雜訊指數','雜訊指數','dB','nfDb',1,0,300);cell('OIP3','OIP3','dBm','oip3Dbm')}
   if(origin||['antenna','array'].includes(one.kind))cell('功率','功率','dBm','powerDbm');
   if(origin||c.group==='濾波'||['mixer','multiplier','divider','tline','quarter'].includes(one.kind))cell('頻率','頻率','GHz','freqGHz',1,0,10000);
@@ -95,6 +98,15 @@ export class DiagramProps{
   if(Object.keys(p).some(k=>k!=='hidden'))out.push(row('圖上',this.flag('顯示數值',!p.hidden,()=>set({hidden:p.hidden?undefined:true}))));
   return [...out,...this.link(one)];
  }
+ /** The gain of a part can come from its measured file. All such parts of a drawing are read at one frequency. */
+ private measured(one:Shape):HTMLElement[]{
+  const s=this.store,id=one.params?.fileId,all=this.host.sources(),now=all.find(q=>q.id===id),name=one.label.replace(/\s+/g,' ').trim()||spec(one.kind).name;if(!all.length&&!id)return [];
+  const pick=(to:string)=>{
+   if(!to){s.edit(d=>setParams(d,[one.id],{fileId:undefined,atGHz:undefined,gainDb:undefined}));return}
+   const f=this.host.parsed(to)!.net!.freqHz,ghz=s.drawing.shapes.find(q=>q.id!==one.id&&q.params?.fileId)?.params?.atGHz??one.params?.atGHz??f.at(f.length>>1)!/1e9;this.gains([{id:one.id,name,fileId:to}],ghz)};
+  const b=act(now?shortName(now):id?'檔案已刪除':'選檔案',()=>openPicker(b,'實測檔',()=>all.flatMap(q=>{const n=this.host.parsed(q.id)?.net;return n?[{id:q.id,name:q.alias??q.name,net:n,best:false,reason:n.ports===2?undefined:'需要二埠檔',info:[`${n.ports} 埠`,frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0),`${n.freqHz.length} 點`]}]:[]}),id??'',pick),'b-link bd-file','實測檔');b.title=now?.name??'';return [row('實測檔',b)];
+ }
+ private gains(parts:Parameters<typeof readGains>[1],ghz:number){try{const next=readGains(this.store.drawing,parts,ghz,id=>this.host.parsed(id)?.net);this.store.edit(()=>next)}catch(e){this.host.report((e as Error).message);this.render()}}
  private link(one:Shape):HTMLElement[]{
   const plots=this.host.plots(),id=one.plotId,gone=id!==undefined&&!plots.some(p=>p.id===id);if(id===undefined&&(!plots.length||one.kind==='annotation'||one.kind==='node'))return [];
   const open=act('打開',()=>this.on.chart(id!));open.disabled=id===undefined||gone;return [row('量測圖',choice('量測圖',[['','無'],...plots.map(p=>[p.id,p.title||'未命名'] as const),...(gone?[[id,'圖表已刪除'] as const]:[])],id??'',v=>this.store.edit(d=>linkPlot(d,[one.id],v||undefined))),id!==undefined?open:null)];
@@ -162,6 +174,8 @@ export class DiagramProps{
   const s=this.store,r=chainResult(s.drawing,ids);if(!r||r.chain.parts.length<2||!r.chain.parts.some(p=>s.drawing.shapes.find(q=>q.id===p.id)?.params))return null;
   const g=el('div','b-group bd-chain',el('p','b-opt-head','訊號鏈'),row('總增益',el('b','',r.gainDb===undefined?'—':fixed(r.gainDb)+' dB')),row('總雜訊',el('b','',r.nfDb===undefined?'—':fixed(r.nfDb,2)+' dB')));
   if(r.iip3Dbm!==undefined)g.append(row('IIP3',el('b','',fixed(r.iip3Dbm)+' dBm')));
+  const read=r.chain.parts.flatMap(p=>{const q=s.drawing.shapes.find(q=>q.id===p.id)?.params;return q?.fileId?[{id:p.id,name:p.name,fileId:q.fileId,at:q.atGHz}]:[]});
+  if(read.length){const one=same(read.map(p=>p.at)),e=entry('量測檔的頻率',one===undefined?'':show(one,7),v=>{const f=number(v);if(f>=0)this.gains(read,f);else this.render()},true);e.placeholder='各不相同';g.append(row('頻率',e,el('span','b-dash','GHz')))}
   if(r.missing.length)g.append(el('p','b-note bd-missing',`還缺 ${[...new Set(r.missing)].slice(0,3).join('、')}${new Set(r.missing).size>3?' 等':''} 的${r.gainDb===undefined?'增益或損耗':'雜訊指數'}`));
   const left=[...new Set(r.chain.others)];if(left.length)g.append(el('p','b-note',`不在這條路上，沒有算：${left.slice(0,3).join('、')}${left.length>3?` 等 ${left.length} 個`:''}`));
   const head=r.chain.inputDbm,level=entry('輸入功率',head===undefined?this.input:show(head,6),v=>{this.input=v},true),mark=act('標在線上',()=>{const v=level.value.trim().replace('−','-');if(!v||!Number.isFinite(Number(v))){this.host.report('請先填輸入功率');level.focus();return}this.input=v;s.edit(d=>writeLevels(d,r.chain,Number(v)))});level.placeholder='未填';level.readOnly=head!==undefined;mark.disabled=r.gainDb===undefined;

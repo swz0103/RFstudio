@@ -419,6 +419,22 @@
       "gap": "No measured noise or intercept of an assembled chain."
     },
     {
+      "family": "measured-parts-in-circuits",
+      "paths": [
+        "packages/rf-tools/measured-part.ts"
+      ],
+      "basis": [
+        "Chain matrices of the two-port as it was measured; the far end is grounded for a place to ground",
+        "Straight-line interpolation of S between neighbouring points, none across gaps"
+      ],
+      "evidence": [
+        "tests/unit/measured-part.test.cjs",
+        "tests/reference/reference_measured_parts.py"
+      ],
+      "status": "numerical agreement with scikit-rf on measured NIST CalNet two-ports in 24 matching circuits",
+      "gap": "No assembled matching circuit has been measured; coupling between parts and board pads is not included."
+    },
+    {
       "family": "component-and-filter-readings",
       "paths": [
         "packages/rf-tools/component-model.ts",
