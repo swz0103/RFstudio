@@ -171,6 +171,16 @@ const pass = n => console.log('PASS', n);
     await p.keyboard.press('Control+a'); await settle(); assert.ok(await button('同寬').isVisible() && await button('同高').isVisible());
   }
   pass('parts are only put in order when wires say which');
+  { // The loss of a part read from its measured file, at one frequency for the whole drawing.
+    await button('新增頁面').click(); await settle(); const box = await p.locator('.bd-stage').boundingBox(); await bring('filter', box.x + box.width * .35, box.y + box.height * .4); await settle();
+    const rows = fs.readFileSync(s2p, 'utf8').split('\n').filter(l => /^\s*\d/.test(l)).map(l => l.trim().split(/\s+/).map(Number)), loss = hz => { const r = rows.find(r => Math.abs(r[0] - hz) < 1); return -20 * Math.log10(Math.hypot(r[3], r[4])); }, drawn = v => (+(-v).toFixed(3)).toString().replace('-', '−') + ' dB @ ';
+    await p.locator('.bd-next[data-next=out]').click(); await p.locator('.bd-strip').getByRole('button', { name: '功率放大器' }).click(); await settle(); await set('增益', '20'); await set('雜訊指數', '3'); const f = await body('濾波器'); await p.mouse.click(f.x, f.y); await settle();
+    await button('實測檔').click(); await p.locator('.b-pick').filter({ hasText: 'line_10_0mm' }).first().click(); await settle(); await empty(); await set('量測檔的頻率', '10');
+    assert.ok((await words()).some(w => w.includes(drawn(loss(1e10)) + '10 GHz')), 'the drawing says the measured loss and its frequency: ' + await words()); assert.ok((await p.locator('.bd-chain').innerText()).includes((20 - loss(1e10)).toFixed(1) + ' dB'));
+    await set('量測檔的頻率', '900'); assert.match(await p.locator('#status').innerText(), /在 900 GHz 沒有可用的 S21/); assert.equal(await field('量測檔的頻率').inputValue(), '10', 'a frequency outside the file changes nothing'); await shot('d_measured');
+    await p.mouse.click(f.x, f.y); await settle(); await set('損耗', '1.5'); assert.equal(await button('實測檔').innerText(), '選檔案', 'a typed number is no longer the measured one'); await empty(); assert.equal(await field('量測檔的頻率').count(), 0);
+  }
+  pass('a part takes its loss from a measured file');
   await empty(); await shot('d_old'); await field('格線').selectOption('none'); await settle(); assert.equal(await p.locator('.bd-stage rect[fill="url(#bdMajor)"]').count(), 0); pass('the grid can be switched off');
   assert.deepEqual(errors, []); await b.close(); console.log('PASS bench diagram');
 })().catch(e => { console.error(e); process.exit(1); });

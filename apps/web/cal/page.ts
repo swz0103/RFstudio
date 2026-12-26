@@ -1,5 +1,5 @@
 import {autofill,filePorts,lineCount,nameHints,pickOf,rank,slotsOf,type Candidate,type Method,type Slot,type SlotKind} from '../../../packages/calibration/file-match';
-import {checkDistance,commonGrid,jobPicks,resultCheck,runCalibration,withDevice,type Definition,type Definitions,type Job,type Outcome,type Pick,type Plane} from '../../../packages/calibration/workflow';
+import {checkDistance,commonGrid,jobPicks,resultCheck,runCalibration,withDevice,type Definition,type Definitions,type Job,type Outcome,type Pick,type Plane,lossGrowth} from '../../../packages/calibration/workflow';
 import {CAL_TEXT,emptyCalibration,type CalFamily as Family,type CalibrationSetup,type DeviceResult,type KnownStandard as Known} from '../../../packages/model/calibration-setup';
 import type {NetworkView} from '../../../packages/model/network';
 import {sourceLabel} from '../../../packages/model/source';
@@ -25,6 +25,8 @@ const FIELDS:Record<Known,readonly (readonly [string,string,string,number,number
 })();
 const number=(t:string)=>Number(t.trim().replace('−','-').replace(',','.'));
 /** Calibration page: method and files on one screen, then the corrected device on the next. */
+/** The same text for the same settings, whichever of them was filled in first. */
+const ordered=(s:CalibrationSetup)=>JSON.stringify(s,(_,v:unknown)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:1)):v);
 export class CalPage {
  readonly root=el('section','b-page b-cal');private readonly setup=el('div','b-cal-setup');private readonly boards=el('div','b-boards');private readonly side=el('div','b-cal-side');private readonly fail=el('div','b-cal-fail');
  private readonly result:ResultView;private readonly design:DesignView;private readonly extract:ExtractView;
@@ -77,7 +79,7 @@ export class CalPage {
  private set devices(ids:readonly string[]){this.chosen[this.width].dut=ids[0]??'';this.more[this.width]=ids.slice(1)}
  /** Looking at another method is not a change of the work; other files, lengths or standards are. */
  private work(s:CalibrationSetup){const {family:_f,ports:_p,lines:_l,split:_s,solved:_r,...rest}=s;return JSON.stringify(rest)}
- private get outdated(){return !!this.solved&&JSON.stringify(this.pinned())!==this.solved.pinned}
+ private get outdated(){return !!this.solved&&ordered(this.pinned())!==this.solved.pinned}
  private keep(){
   if(this.waiting||this.host.calibration()!==this.kept)return;const live=this.take(),next=this.solved&&this.solved.live===this.work(live)?this.solved.setup:live,old=this.kept??emptyCalibration;if(JSON.stringify(next)===JSON.stringify(old))return;
   const before=this.kept;this.kept=next;if(!this.host.setCalibration(next,!next.solved&&!old.solved&&this.work(next)===this.work(old)))this.kept=before;
@@ -90,7 +92,7 @@ export class CalPage {
  /** Work the stored result out again from the original files, and say whether it is still the same. */
  private async again(){this.adopt();const s=this.kept,old=s?.solved;if(!s||!old)return;this.go('setup');const ids=Object.keys(old).filter(id=>old[id].common);await this.start(!!old[this.choices.dut]?.common,s,new Set(ids))}
  /** From here on the settings of the opened project are the ones on screen, and its result still belongs to them. */
- private adopt(){if(!this.waiting)return;this.waiting=false;this.solved={live:this.work(this.take()),pinned:JSON.stringify(this.pinned()),setup:this.kept!}}
+ private adopt(){if(!this.waiting)return;this.waiting=false;this.solved={live:this.work(this.take()),pinned:ordered(this.pinned()),setup:this.kept!}}
  render(){
   this.seen=this.host.sources().map(s=>s.id+sourceLabel(s)).join();
   this.keep();
@@ -267,7 +269,7 @@ export class CalPage {
    }
    if(turn!==this.turn||this.host.calibration()!==this.kept)return;
    if(!out.some(d=>d.outcome)&&!several)return;
-   this.solved={live,pinned:JSON.stringify(pinned),setup:stored??{...pinned,...(Object.keys(solved).length?{solved}:{})}};this.result.set(out);this.go('result');
+   this.solved={live,pinned:ordered(pinned),setup:stored??{...pinned,...(Object.keys(solved).length?{solved}:{})}};this.result.set(out);this.go('result');
   }catch(e){this.host.report('校正失敗：'+(e as Error).message)}finally{if(turn===this.turn){this.working=false;if(this.view==='setup')this.drawSide()}}
  }
  /** What the lines themselves say about the switch terms. */
@@ -287,7 +289,8 @@ export class CalPage {
  }
  private describe(job:Job,o:Outcome,id:string,name:string,ideal:string[],redo:()=>void,moved?:number):ResultInfo{
   const alert=o.cut&&o.cut.waves<3?{say:`直通板偏短，在最高頻只有 ${o.cut.waves.toPrecision(2)} 個波長（建議 3 個以上），左右可能分不乾淨`,...(this.width===2?{fix:{label:'當作左右一樣再算',run:()=>{this.apart=false;void this.start(true)}}}:{})}:this.switching(o);
-  return {job,title:this.family==='deembed'?'扣除完成':'校正完成',name,method:(this.unknownThru?'SOLR':METHODS.find(([m])=>m===this.family)![1])+(this.width===4?' 四埠':''),notes:[...(o.cut?[`直通板中間 ${o.cut.ohms.toFixed(1)} Ω，全長延遲 ${(o.cut.delaySeconds*1e12).toFixed(0)} ps`,...(o.cut.resampled?['頻率不是等距從一格開始，分治具時重新取樣；待測件沒有補點']:[])]:[]),...(o.permittivity?[`等效介電常數 ${o.permittivity.toFixed(2)}${this.permittivity.trim()?'':'（從線算出）'}`]:[]),...(ideal.length?[ideal.join('、')+'當作理想標準件']:[]),...((this.unknownThru||'lines' in job)&&!('switches' in job)?['沒有切換項，儀器要已經處理過']:[]),...('lineOhms' in job&&job.lineOhms?[`線的阻抗當作 ${job.lineOhms} Ω`]:[])],assumed:this.assumed(job,id),redo,alerts:[...(alert?[alert]:[]),...(moved!==undefined&&!(moved<1e-9)?[{say:`重新計算後和存檔時不一樣${Number.isFinite(moved)?`，最多差 ${moved.toPrecision(2)}`:''}；可能是軟體更新過`}]:[])]};
+  const grown=lossGrowth(job);
+  return {job,title:this.family==='deembed'?'扣除完成':'校正完成',name,method:(this.unknownThru?'SOLR':METHODS.find(([m])=>m===this.family)![1])+(this.width===4?' 四埠':''),notes:[...(o.cut?[`直通板中間 ${o.cut.ohms.toFixed(1)} Ω，全長延遲 ${(o.cut.delaySeconds*1e12).toFixed(0)} ps`,...(o.cut.resampled?['頻率不是等距從一格開始，分治具時重新取樣；待測件沒有補點']:[])]:[]),...(o.permittivity?[`等效介電常數 ${o.permittivity.toFixed(2)}${this.permittivity.trim()?'':'（從線算出）'}`]:[]),...(ideal.length?[ideal.join('、')+'當作理想標準件']:[]),...((this.unknownThru||'lines' in job)&&!('switches' in job)?['沒有切換項，儀器要已經處理過']:[]),...('lineOhms' in job&&job.lineOhms?[`線的阻抗當作 ${job.lineOhms} Ω`]:[])],assumed:this.assumed(job,id),redo,alerts:[...(alert?[alert]:[]),...(grown>=2?[{say:`參考面在直通兩端，兩條線接頭的差異會放大約 ${grown.toPrecision(2)} 倍，變成損耗誤差；換長一點的線可以減少`,fix:{label:'改用正中央再算',run:()=>{this.plane='thru-midpoint';void this.start(true)}}}]:[]),...(moved!==undefined&&!(moved<1e-9)?[{say:`重新計算後和存檔時不一樣${Number.isFinite(moved)?`，最多差 ${moved.toPrecision(2)}`:''}；可能是軟體更新過`}]:[])]};
  }
  /** Why the files do not go together, as a table, with the way out as the main button. */
  private explain(nets:readonly NetworkView[],what:'grid'|'z0',common:number){

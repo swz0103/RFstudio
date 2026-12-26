@@ -24,6 +24,6 @@ export class FigureView {
   const size=arrange(p,this.curves,{width:w,height:h});this.canvas.innerHTML=renderPlot(p,this.curves,false,size);
   attachReadout(this.host,this.canvas,p,this.curves,size,{pick:()=>{},values:()=>{},menu:()=>{},...(this.reads?{name:this.reads.name,point:hit=>this.reads?.pick(hit.traceId,hit.index)}:{})});
   if(!this.bands.length)return;const v=viewport(p,this.curves,size),[x0,x1]=v.x,{left,right,width}=v.layout;this.strip.style.margin=`0 ${right/width*w}px 0 ${left/width*w}px`;
-  refill(this.strip,...this.bands.map(b=>{const a=Math.max(0,(b.from-x0)/(x1-x0)),z=Math.min(1,(b.to-x0)/(x1-x0)),n=el('span','',(z-a)*w>90?b.text:'');n.style.left=a*100+'%';n.style.width=Math.max(.3,(z-a)*100)+'%';n.style.background=b.color;n.title=b.text;return n}));
+  refill(this.strip,...this.bands.map(b=>{const a=Math.max(0,(b.from-x0)/(x1-x0)),z=Math.min(1,(b.to-x0)/(x1-x0)),n=el('span','',(z-a)*w>13*b.text.length+8?b.text:'');n.style.left=a*100+'%';n.style.width=Math.max(.3,(z-a)*100)+'%';n.style.background=b.color;n.title=b.text;return n}));
  }
 }

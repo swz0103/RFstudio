@@ -7,7 +7,8 @@ export interface ComponentModel{
  readonly rows:readonly {readonly f:number;readonly z:C;readonly model:C;readonly q:number}[];
 }
 const div=(a:C,b:C):C=>{const d=b.re**2+b.im**2;return {re:(a.re*b.re+a.im*b.im)/d,im:(a.im*b.re-a.re*b.im)/d}},median=(v:number[])=>{const s=[...v].sort((a,b)=>a-b);return s[s.length>>1]};
-function impedance(n:NetworkView,k:number,mount:Mount):C|undefined{
+/** Impedance in ohms at one point of the file. */
+export function componentImpedance(n:NetworkView,k:number,mount:Mount):C|undefined{
  const r=n.z0[0].re,s=(i:number,j:number):C=>{const a=index(n,k,i,j);return {re:n.data.at(a)!,im:n.data.at(a+1)!}},ok=(i:number,j:number)=>usable(n,k,i,j);
  if(mount==='one'){if(!ok(0,0))return undefined;const g=s(0,0),z=div({re:1+g.re,im:g.im},{re:1-g.re,im:-g.im});return {re:z.re*r,im:z.im*r}}
  if(!ok(1,0))return undefined;const t=s(1,0);// Exact for a lone series or shunt element between equal ports.
@@ -17,7 +18,7 @@ function impedance(n:NetworkView,k:number,mount:Mount):C|undefined{
  * least-squares lines give L and C below the first resonance; no iteration, no starting guess. */
 export function componentModel(n:NetworkView,mount:Mount):ComponentModel{
  if(mount!=='one'&&n.ports!==2)throw Error('需要二埠檔');
- const all:{f:number;w:number;z:C}[]=[];for(let k=0;k<n.freqHz.length;k++){const f=n.freqHz.at(k)!,z=f>0?impedance(n,k,mount):undefined;if(z&&Number.isFinite(z.re)&&Number.isFinite(z.im))all.push({f,w:2*Math.PI*f,z})}
+ const all:{f:number;w:number;z:C}[]=[];for(let k=0;k<n.freqHz.length;k++){const f=n.freqHz.at(k)!,z=f>0?componentImpedance(n,k,mount):undefined;if(z&&Number.isFinite(z.re)&&Number.isFinite(z.im))all.push({f,w:2*Math.PI*f,z})}
  if(all.length<4)throw Error('頻率點太少');
  const low=median(all.slice(0,Math.min(5,all.length)).map(r=>r.z.im)),kind=low>0?'inductor' as const:'capacitor' as const,turn=all.findIndex((r,i)=>i>0&&Math.sign(r.z.im)!==Math.sign(low)&&Math.sign(all[Math.min(i+1,all.length-1)].z.im)!==Math.sign(low));
  const measuredAt=turn>0?(()=>{const a=all[turn-1],b=all[turn],y=(r:typeof a)=>kind==='inductor'?1/r.z.im:r.z.im;return a.f+(b.f-a.f)*y(a)/(y(a)-y(b))})():undefined;

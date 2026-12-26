@@ -49,14 +49,15 @@ export function validateCaption(value:unknown):CaptionPlace|undefined{
 export function placeCaption(d:Drawing,ids:readonly string[],to:CaptionPlace|undefined):Drawing{
  const set=new Set(ids),at=to&&validateCaption(to);return {...d,shapes:d.shapes.map(s=>{if(!set.has(s.id))return s;const n={...s};if(at)n.caption=at;else delete n.caption;return n;})};
 }
-export type PartParams={gainDb?:number;nfDb?:number;oip3Dbm?:number;freqGHz?:number;powerDbm?:number;value?:string;/** Keep the numbers but do not print them on the drawing. */hidden?:true};
-const PARAM_LIMITS:Record<Exclude<keyof PartParams,"value"|"hidden">,readonly [number,number]>={gainDb:[-200,200],nfDb:[0,200],oip3Dbm:[-200,200],freqGHz:[0,1e6],powerDbm:[-250,150]};
+export type PartParams={gainDb?:number;nfDb?:number;oip3Dbm?:number;freqGHz?:number;powerDbm?:number;/** The gain was read from this measured file, at this frequency. */fileId?:string;atGHz?:number;value?:string;/** Keep the numbers but do not print them on the drawing. */hidden?:true};
+const PARAM_LIMITS:Record<Exclude<keyof PartParams,"value"|"hidden"|"fileId">,readonly [number,number]>={gainDb:[-200,200],nfDb:[0,200],oip3Dbm:[-200,200],freqGHz:[0,1e6],atGHz:[0,1e6],powerDbm:[-250,150]};
 export function validateParams(value:unknown):PartParams|undefined{
  if(!value||typeof value!=="object"||Array.isArray(value))throw Error("元件參數格式錯誤");
  const v=value as Record<string,unknown>,out:Record<string,unknown>={};
  for(const k of Object.keys(v)){
   if(v[k]===undefined)continue;
   if(k==="value"){if(typeof v[k]!=="string"||(v[k] as string).length>80||/[\x00-\x1f]/.test(v[k] as string))throw Error("元件數值要在 80 字以內");if((v[k] as string).trim())out[k]=v[k];continue;}
+  if(k==="fileId"){if(typeof v[k]!=="string"||!v[k]||(v[k] as string).length>200||/[\x00-\x1f]/.test(v[k] as string))throw Error("元件參數格式錯誤");out[k]=v[k];continue;}
   if(k==="hidden"){if(v[k]!==true)throw Error("元件參數格式錯誤");out[k]=true;continue;}
   const limit=Object.hasOwn(PARAM_LIMITS,k)?PARAM_LIMITS[k as keyof typeof PARAM_LIMITS]:undefined,n=v[k];
   if(!limit||typeof n!=="number"||!Number.isFinite(n)||n<limit[0]||n>limit[1])throw Error("元件參數超出範圍");
@@ -267,7 +268,7 @@ export function swapPart(d:Drawing,id:string,kind:SymbolKind):Drawing{
  const a=spec(old.kind),b=spec(kind),next=replaceRfSymbol(d,id,kind,ports),width=b.width*old.width/a.width,height=b.height*old.height/a.height;
  return {...next,shapes:next.shapes.map(s=>{
   if(s.id!==id)return s;const q={...s,width,height,x:s.x+(s.width-width)/2,y:s.y+(s.height-height)/2};
-  if(q.params&&!!a.passive!==!!b.passive){const {gainDb:_g,nfDb:_n,oip3Dbm:_o,...rest}=q.params;if(Object.keys(rest).length)q.params=rest;else delete q.params}return q;
+  if(q.params&&!!a.passive!==!!b.passive){const {gainDb:_g,nfDb:_n,oip3Dbm:_o,fileId:_f,atGHz:_a,...rest}=q.params;if(Object.keys(rest).length)q.params=rest;else delete q.params}return q;
  })};
 }
 

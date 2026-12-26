@@ -41,6 +41,19 @@ const know = ([[a, b], [c, d]]) => { const D = a * d - b * c, K = (1 - a * a - d
   const depth = async () => +(await t.note()).replace('−', '-').match(/最差 (\S+) dB/)[1], one = await depth(); await t.select('電路', '2'); assert.ok(await depth() < one - 10, 'two sections are wider');
   pass('a matching circuit has the values of the hand calculation');
 
+  { // The same circuit with a measured inductor: 1.6 nH and 2.5 ohm across the two ports, and the file again as an instrument writes it, against 1 ohm.
+    const coil = f => { const z = [2.5, 2 * Math.PI * f * 1.6e-9], d = (z[0] + 100) ** 2 + z[1] ** 2, r = [(z[0] * (z[0] + 100) + z[1] ** 2) / d, 100 * z[1] / d], t = [100 * (z[0] + 100) / d, -100 * z[1] / d]; return [[r, t], [t, r]]; }, plain = file('coil.s2p', coil);
+    await p.locator('#file').setInputFiles([plain, { ...plain, name: 'coil1.s2p', buffer: Buffer.from(plain.buffer.toString().replace('R 50', 'R 1')) }]); await p.waitForFunction(() => /已解析/.test(document.querySelector('#status').textContent) && !document.querySelector('#bench').inert);
+    t = await analysis(p, '匹配電路'); await t.select('電路', '1'); const l = await t.own.locator('.b-answer').evaluateAll(n => n.findIndex(x => /並 \S+ pF → 串 \S+ nH|串 \S+ nH → 並 \S+ pF/.test(x.innerText))); await t.own.locator('.b-answer').nth(l).click();
+    const use = async name => { await t.own.locator('.b-opt-file').filter({ hasText: '串聯電感' }).locator('button').click(); await p.locator('.b-pick').filter({ has: p.getByText(name, { exact: true }) }).click(); };
+    await use('coil.s2p'); assert.equal(await t.value('2.4 GHz 實測'), '1.6 nH'); near(+await t.value('實測 Q'), 2 * Math.PI * 2.4 * 1.6 / 2.5, .06, 'Q');
+    // 25 ohm load in series with the coil, then the shunt capacitor of 50 ohm reactance.
+    const X = 2 * Math.PI * 2.4 * 1.6, g = 27.5 / (27.5 ** 2 + X * X), b = .02 - X / (27.5 ** 2 + X * X), share = 4 * .02 * g / ((.02 + g) ** 2 + b * b) * 25 / 27.5, said = async () => +(await t.note()).match(/有 ([\d.]+)% 功率/)[1];
+    near(await said(), share * 100, .06, 'power to the load'); await use('coil1.s2p'); near(await said(), share * 100, .06, 'a file against 1 ohm'); assert.match(await t.note(), /當作 50 Ω/);
+    await t.fill('頻率', 30); assert.match(await t.note(), /沒有結果/, 'nothing outside the file'); await t.fill('頻率', 2.4); await use('coil1.s2p').catch(() => {}); await p.keyboard.press('Escape');
+  }
+  pass('a measured part in the matching circuit loses what it loses in the hand calculation');
+
   t = await analysis(p, '時域'); await t.pick('step.s2p'); let z = (await t.title()).match(/([\d.]+) 到 ([\d.]+) Ω/).slice(1).map(Number); near(z[1], 75, 3, 'highest impedance'); near(z[0], 50, 3, 'lowest impedance');
   await t.pick('uneven.s2p').catch(() => {}); await p.keyboard.press('Escape'); assert.match(await t.title(), /沿線阻抗/, 'an uneven grid cannot be chosen');
   await t.select('看什麼', 'gate'); await t.fill('保留從', -1); await t.fill('保留到', 5); assert.match(await t.title(), /只保留 −1 到 5 ns/); await t.fill('保留到', -2); assert.equal(await t.title(), '時間閘設定不對'); await t.select('看什麼', 'ohms');

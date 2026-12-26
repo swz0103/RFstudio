@@ -2,7 +2,7 @@ import {DOUBTFUL,FINE,index,WEAK as LARGER,type Network,type NetworkView} from '
 import type {ResultCheck} from '../model/calibration-setup';
 import {type Complex} from '../rf-core/complex';
 import type {ComplexMatrix} from '../rf-core/matrix';
-import {deembedFourPort,renormalizeRealScattering,sampleScattering} from '../rf-core/network-matrix';
+import {deembedFourPort,renormalizeRealReferences,renormalizeRealScattering,sampleScattering} from '../rf-core/network-matrix';
 import {deembedScattering} from '../rf-core/two-port';
 import {connectionRows,equalFixtureRows} from '../analysis/two-port-workspace';
 import {standardResponse,type KitOffset} from './kit-fit';
@@ -16,7 +16,7 @@ import {calibrateSeparateSoltBatch} from './solt-sweep';
 import {solveKnownThru,type TwelveTerms} from './twelve-term';
 import {negated,reciprocalTerms,signs} from './unknown-thru';
 import {prepareMeasuredTrl} from './trl-known-reflect';
-import {prepareMultilineResearchTrl} from './trl-multiline-research';
+import {prepareMultilineTrl} from './trl-multiline';
 import {calibrateMultilineDutSweep} from './trl-multiline-sweep';
 import {calibrateTrlSweep} from './trl-sweep';
 
@@ -78,7 +78,7 @@ function known(kind:Reflect|'thru',d:Definition,hz:Float64Array,z:number,get:(p:
 /** Plain wording for a point that could not be solved. */
 export function reasonOf(e:unknown):string{
  const t=e instanceof Error?e.message:String(e);
- if(/branch|degenerate|propagation pairs|eigen|usable non-thru|separation/i.test(t))return '線長差太短，或太接近半波長';
+ if(/branch|degenerate|propagation pairs|eigen|told apart|settle|separation/i.test(t))return '線長差太短，或太接近半波長';
  if(/Invalid sample|無效|masked|mask/i.test(t))return '檔案在這個頻率沒有有效資料';
  if(/[Rr]eflect/.test(t))return '反射標準分不出正負';
  if(/^[\x00-\x7f]*$/.test(t))return '這個頻率解不出來';
@@ -169,7 +169,7 @@ export async function runCalibration(j:Job,pause:()=>Promise<void>=async()=>{}):
   const pairs=j.reflect.map(([a,b],k)=>{
    const clean=(p:Pick)=>{const m=at(get(p),i);return g?unterminateMultiport(m,[g[0],g[k+1]]):m},measured=lines.map(l=>({lengthM:l.lengthM,measured:clean(l.picks[k])}));
    const common={referenceOhms:z,frequencyHz,phaseVelocityMin,phaseVelocityMax,expectedReflectPhaseRad:expected,measurementState:state,measuredPort1Reflect:at(get(a),i)[0][0],measuredPort2Reflect:at(get(b),i)[0][0]};
-   if(multi){const p=prepareMultilineResearchTrl({...common,lines:measured,method:'shortest-anchor',dutCorrection:'wave',reflectOffsetM:base/2,isolation:'explicit-zero-assumption',outputPlane:j.plane});residual=Math.max(residual,...p.diagnostics.perLine.map(l=>'maxComplexSResidual' in l?l.maxComplexSResidual??0:0));return termsOfCorrection(p.apply,measured[0].measured)}
+   if(multi){const p=prepareMultilineTrl({...common,lines:measured,reflectOffsetM:base/2,isolation:'explicit-zero-assumption',outputPlane:j.plane});residual=Math.max(residual,...p.diagnostics.perLine.map(l=>'maxComplexSResidual' in l?l.maxComplexSResidual??0:0));return termsOfCorrection(p.apply,measured[0].measured)}
    const p=prepareMeasuredTrl({...common,thru:measured[0].measured,line:measured[1].measured,thruLengthM:0,deltaLengthM:lines[1].lengthM-base,standardTolerance:.1,excess:'report'});
    const turn=(m:ComplexMatrix)=>{const r=p.apply(m);residual=Math.max(residual,r.standardFitResidual);if(j.plane!=='thru-ends'||!base)return r.calibrated;const t=Math.exp(-r.gammaPerM.re*base),c={re:t*Math.cos(r.gammaPerM.im*base),im:-t*Math.sin(r.gammaPerM.im*base)};return r.calibrated.map(q=>q.map(x=>({re:x.re*c.re-x.im*c.im,im:x.re*c.im+x.im*c.re})))};
    return termsOfCorrection(turn,measured[0].measured);
@@ -190,6 +190,20 @@ export function resultCheck(o:Outcome,samples=24):ResultCheck{
  const good=o.rows.filter((r):r is Extract<Row,{s:unknown}>=>'s' in r),n=Math.min(samples,good.length),values:number[]=[];
  for(let k=0;k<n;k++)for(const row of good[n>1?Math.round(k*(good.length-1)/(n-1)):0].s)for(const c of row)values.push(c.re,c.im);
  return {points:o.rows.length,solved:good.length,values};
+}
+/** The same network at another real reference impedance, or nothing when its own is not real. Some analysers write
+ * 1 ohm for whatever the ports were normalised to, so a file with it, on either side, keeps its values. */
+export function referredTo(n:NetworkView,ohms:number):NetworkView|undefined{
+ const from=n.z0.map(z=>z.re);if(n.z0.some(z=>z.im!==0||!(z.re>0)))return undefined;if(ohms===1||from.every(z=>z===ohms)||from.every(z=>z===1))return n;
+ const size=n.ports**2,data=new Float64Array(2*size*n.freqHz.length),mask=new Uint8Array(size*n.freqHz.length);
+ // Every parameter at the new impedance needs all of them at the old one.
+ for(let k=0;k<n.freqHz.length;k++){let whole=true;for(let q=0;q<size;q++)whole&&=!!n.mask.at(k*size+q);if(!whole)continue;const s=from.map((_,a)=>from.map((_,b)=>{const at=2*(k*size+a*n.ports+b);return {re:n.data.at(at)!,im:n.data.at(at+1)!}}));renormalizeRealReferences(s,from,ohms).value.forEach((r,a)=>r.forEach((c,b)=>{const at=k*size+a*n.ports+b;data[2*at]=c.re;data[2*at+1]=c.im;mask[at]=1}))}
+ return {...n,z0:from.map(()=>({re:ohms,im:0})),data,mask};
+}
+/** How many times a difference in how two lines are connected comes back as loss: with the planes at the ends of the
+ * thru, the loss found over the length difference is applied to the whole thru. */
+export function lossGrowth(j:Job):number{
+ if(!('lines' in j)||j.plane!=='thru-ends')return 0;const l=j.lines.map(q=>q.lengthM),short=Math.min(...l);return short/(Math.max(...l)-short);
 }
 /** Largest distance between two results of the same job, or infinity when they do not have the same points. */
 export function checkDistance(a:ResultCheck,b:ResultCheck):number{

@@ -1,4 +1,5 @@
-export {fixed} from './number-text';
+import {show} from './number-text';
+export {fixed,show} from './number-text';
 import type {Curve,Plot} from '../../../packages/chart/multi';
 import {DOUBTFUL,type NetworkView} from '../../../packages/model/network';
 import type {Source} from '../../../packages/model/source';
@@ -14,10 +15,11 @@ import {figureToChart} from './to-chart';
 export interface RfTool{readonly root:HTMLElement;label:string;open():void}
 export interface NetFile{readonly source:Source;readonly net:NetworkView}
 export const RED='#cf3b2e',GREEN='#1b8a4b',BLUE='#1c6fe0',ORANGE='#e2622a';
-/** A number for reading: `digits` significant, a real minus sign, no exponent for ordinary sizes. */
-export const show=(v:number|undefined,digits=4)=>v===undefined||Number.isNaN(v)?'':Number.isFinite(v)?String(Number(v.toPrecision(digits))).replace('-','−'):v>0?'∞':'−∞';
 /** Said wherever a result is read from a file with points that its calibration does not vouch for. */
 export const doubtNote=(n:NetworkView)=>{let k=0;for(const q of n.quality??[])if(q===DOUBTFUL)k++;return k?`　${k} 個不可信的點沒有採用`:''};
+/** Some instruments write their files against 1 Ω, whatever the real impedance was. Where ohms matter, 50 Ω is taken and said. */
+export const inOhms=(n:NetworkView):NetworkView=>n.z0.every(z=>z.re===1&&!z.im)?{...n,z0:n.z0.map(()=>({re:50,im:0}))}:n;
+export const ohmNote=(...nets:readonly NetworkView[])=>nets.some(n=>inOhms(n)!==n)?'　檔案沒寫實際阻抗，當作 50 Ω':'';
 export const ghz=(hz:number|undefined)=>hz===undefined?'':show(hz/1e9)+' GHz';
 export const plain=(e:unknown,fallback:string)=>{const t=(e as Error).message;return /[\u4e00-\u9fff]/.test(t)?t:fallback};
 export const number=(t:string)=>{const v=t.trim().replace('−','-');return v===''?NaN:Number(v)};

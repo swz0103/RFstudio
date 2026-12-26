@@ -209,7 +209,7 @@
       "family": "multiline",
       "paths": [
         "packages/calibration/trl-multiline-propagation.ts",
-        "packages/calibration/trl-multiline-research.ts",
+        "packages/calibration/trl-multiline.ts",
         "packages/calibration/trl-multiline-sweep.ts"
       ],
       "basis": [
@@ -218,11 +218,11 @@
         "Speciale DOI 10.1109/MWSYM.1981.1129979"
       ],
       "evidence": [
-        "nist-2970/rf-studio-multiline-research.json",
+        "nist-2970/rf-studio-multiline.json",
         "multiline-literature-evidence.json"
       ],
-      "status": "research unqualified",
-      "gap": "All-pair regression, uncertainty, absolute impedance; wave correction equivalence only."
+      "status": "agrees with the authors' program within 1e-9 on three measured sets; physical uncertainty unqualified",
+      "gap": "Uncertainty budget and absolute impedance of the lines."
     },
     {
       "family": "chart-and-curve",
@@ -417,6 +417,22 @@
       ],
       "status": "numerical agreement with scikit-rf and closed forms on published device values",
       "gap": "No measured noise or intercept of an assembled chain."
+    },
+    {
+      "family": "measured-parts-in-circuits",
+      "paths": [
+        "packages/rf-tools/measured-part.ts"
+      ],
+      "basis": [
+        "Chain matrices of the two-port as it was measured; the far end is grounded for a place to ground",
+        "Straight-line interpolation of S between neighbouring points, none across gaps"
+      ],
+      "evidence": [
+        "tests/unit/measured-part.test.cjs",
+        "tests/reference/reference_measured_parts.py"
+      ],
+      "status": "numerical agreement with scikit-rf on measured NIST CalNet two-ports in 24 matching circuits",
+      "gap": "No assembled matching circuit has been measured; coupling between parts and board pads is not included."
     },
     {
       "family": "component-and-filter-readings",

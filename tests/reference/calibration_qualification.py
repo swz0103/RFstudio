@@ -42,9 +42,9 @@ if trl:
  items.append(row('TRL','UNQUALIFIED','oracle-assisted branch comparison; not independent physical qualification',compared=sum(q['points_compared'] for q in cases),accepted=sum(q['accepted'] for q in cases),failed_cases=sum(q['classification']!='PASS' for q in cases)))
 else:items.append(row('TRL','MISSING','public TRL report missing'))
 joint_sources={
- 'NIST independent attenuator':'nist-2970/rf-studio-multiline-research.json',
- 'TU Graz MPI longest line':'tug-mpi-joint-research.json',
- 'TU Graz Cascade longest line':'tug-cascade-joint-research.json',
+ 'NIST independent attenuator':'nist-2970/rf-studio-multiline.json',
+ 'TU Graz MPI longest line':'tug-mpi-multiline.json',
+ 'TU Graz Cascade longest line':'tug-cascade-multiline.json',
 }
 joint={}
 for label,filename in joint_sources.items():
