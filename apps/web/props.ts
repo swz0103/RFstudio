@@ -1,24 +1,23 @@
 import type {Plot} from '../../packages/model/plot';
 import {defaults,type Settings} from '../../packages/model/plot';
 import {appearancePreset,type Appearance,type ChartFont} from '../../packages/model/appearance';
-import {benchPalette,LOOKS,lookAppearance,lookOf,originPalette} from '../../packages/model/origin-style';
-import {renderPlot,TIDY_LINE} from '../../packages/chart/multi';
+import {benchPalette,originPalette} from '../../packages/model/origin-style';
+import {TIDY_LINE} from '../../packages/chart/multi';
 import {isReflection,rfModeLabels,isTwoPortMetricMode,isAdvancedPhaseMode,type RfMode} from '../../packages/model/projection-version';
 import {fontOptions} from '../../packages/format/fonts';
 import {openContextMenu} from './menu';
 import type {TracePatch} from '../../packages/app/plot-commands';
 import {act,choice,el,entry,iconAct,refill} from './dom';
-import {flag,insetRows,lineRows,linkRow,numberRow,breakRows,roundRows,row,setScale,tickRow} from './chart/axes';
+import {DASH,flag,insetRows,lineRows,linkRow,AXES,axisRows,breakRows,frameRow,roundRows,row,setScale} from './chart/axes';
 import {combineRows} from './chart/combine';
 import {MarkerPanel} from './chart/markers';
 import {openStyles} from './chart/styles';
 import {curveExtras} from './data/curve-extras';
 import {symbolRows,withPoints} from './chart/symbols';
-import {arrange,DPI,english,LIMITS,USES} from './figure';
+import {DPI,english,LIMITS,USES} from './figure';
 import type {BenchHost} from './host';
 import type {FigureOutput} from './output';
 
-export const DASH=[['','實線'],['5 3','虛線'],['1 3','點線'],['8 3 1 3','點虛線']] as const;
 export const LEGEND=[['auto','自動避開曲線'],['top-right','右上'],['top-left','左上'],['bottom-right','右下'],['bottom-left','左下'],['none','不顯示']] as const;
 const DASHES=['','5 3','1 3','8 3 1 3'];
 export const INKS=[['bench','彩色'],['origin','Origin 色'],['mono','黑白']] as const;
@@ -31,14 +30,16 @@ const TABS=[['look','外觀'],['curves','曲線'],['marks','標記'],['file','�
 export type Tab=typeof TABS[number][0];
 /** Everything about the figure in one place: how it looks, its curves, and the file it becomes. */
 export class PropsPanel {
- readonly root=el('div','b-props');/** Fixes the window at the side. */pin:HTMLElement|null=null;private tab:Tab='look';private trace='';private readonly marks:MarkerPanel;private values:ReadonlyMap<string,string>=new Map();
+ readonly root=el('div','b-props');/** Fixes the window at the side. */pin:HTMLElement|null=null;private tab:Tab='look';private trace='';private axis:'x'|'left'|'right'='x';private readonly marks:MarkerPanel;private values:ReadonlyMap<string,string>=new Map();
  constructor(private readonly host:BenchHost,private readonly current:()=>Plot|undefined,private readonly close:()=>void,private readonly out:FigureOutput){this.marks=new MarkerPanel(host,()=>this.render())}
  /** The curve the settings belong to. */
  get curve(){return this.trace}
  select(traceId:string){this.trace=traceId;this.tab='curves';this.render()}
  /** One of the tabs, with the wanted setting ready for typing when the chart has it. */
- open(tab:Tab,label?:string){this.tab=tab;this.render();if(label)this.focus(label)}
- show(label:string){this.tab='look';this.render();this.focus(label)}
+ open(tab:Tab,label?:string){this.tab=tab;this.turn(label);this.render();if(label)this.focus(label)}
+ show(label:string){this.tab='look';this.turn(label);this.render();this.focus(label)}
+ /** The axis a setting belongs to comes to the front. */
+ private turn(label=''){const k=AXES.find(([,n])=>label.startsWith(n))?.[0];if(k)this.axis=k}
  private focus(label:string){this.root.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.focus()}
  /** Live cursor values; updates text only so an open field keeps its focus. */
  showValues(values:ReadonlyMap<string,string>){this.values=values;for(const n of Array.from(this.root.querySelectorAll<HTMLElement>('[data-value]')))n.textContent=values.get(n.dataset.value!)??''}
@@ -92,15 +93,6 @@ export class PropsPanel {
  }
  private look(p:Plot,settings:(change:(s:Settings)=>void)=>void,number:(text:string)=>number|undefined):HTMLElement[]{
   const host=this.host,cfg=p.settings??defaults(),curves=host.curves(p),out:HTMLElement[]=[],key=p.kind==='xy'?'appearance':'rfAppearance',a:Appearance=cfg[key]??appearancePreset('standard'),style=(change:Partial<Appearance>)=>settings(s=>{s[key]={...a,...change}});
-  if(p.kind==='xy'){
-   const looks=el('div','b-looks');
-   for(const [k,n] of LOOKS){
-    const b=act('',()=>settings(s=>{s.appearance=lookAppearance(k,a);s.tidy=true}),'b-look',n),face=el('span','b-look-face'),q:Plot={...p,id:`${p.id}-${k}`,aspectRatio:undefined,markers:[],inset:undefined,insets:undefined,settings:{...cfg,appearance:{...lookAppearance(k,a),title:false},tidy:true,legend:'none',legendAuto:false,notes:[]}};
-    try{face.innerHTML=renderPlot(q,curves,false,arrange(q,curves,{width:200,height:150}))}catch{/* the chart itself says why */}
-    b.append(face,el('span','',n));b.setAttribute('aria-pressed',String(lookOf(a)===k));looks.append(b);
-   }
-   out.push(looks);
-  }
   const list=el('div','b-group'),{page}=this.out;
   if(p.traces.length&&p.traces.every(t=>!t.derivation&&!!host.parsed(t.sourceId)?.net&&(p.kind!=='xy'||!isTwoPortMetricMode(t.mode)&&!isAdvancedPhaseMode(t.mode))))list.append(row('圖表類型',choice('圖表類型',[['xy','直角座標'],['smith','史密斯圖'],['polar','極座標']] as const,p.kind,kind=>{if(!host.dispatch({type:'plot-edit',plotId:p.id,patch:{kind}}))this.render()})));
   const pt=entry('字級',String(page.pt),v=>{const n=number(v),[lo,hi]=LIMITS.pt;if(n===undefined)return;if(n<lo||n>hi){host.report(`字級要在 ${lo} 到 ${hi} 之間`);this.render();return}this.out.set({pt:n});host.redraw()},true);pt.dataset.narrow='';pt.title='印在紙上的大小 (pt)';
@@ -122,17 +114,17 @@ export class PropsPanel {
    const axes=el('div','b-group'),auto:Record<string,string>={};
    const one=(v:(string|undefined)[])=>{const u=[...new Set(v.filter((x):x is string=>!!x))];return u.length===1?u[0]:''};
    auto.x=one(curves.map(c=>c.xLabel));auto.left=one(curves.filter(c=>c.axis!=='right').map(c=>c.yLabel));auto.right=one(curves.filter(c=>c.axis==='right').map(c=>c.yLabel));
-   for(const [k,name] of [['x','X 軸'],['left','Y 軸'],['right','右 Y 軸']] as const){
-    if(k==='right'&&!p.traces.some(q=>q.axis==='right'))continue;const now=cfg[k];
-    const limit=(side:'min'|'max')=>{const i=entry(name+(side==='min'?'下限':'上限'),now[side]===undefined?'':String(Number(now[side]!.toPrecision(7))),v=>{if(!v.trim()){settings(s=>{delete s[k][side]});return}const n=number(v);if(n!==undefined)settings(s=>{s[k][side]=n})},true);i.placeholder='自動';return i};
-    const title=entry(name+'名稱',cfg.axisTitles?.[k]??'',v=>settings(s=>{const t={...s.axisTitles};if(v.trim())t[k]=v.trim();else delete t[k];s.axisTitles=t}));title.placeholder=auto[k]||'自動';title.title='上標寫 ^{2}，下標寫 _{21}，希臘字母寫 \\mu、\\Omega';
-    axes.append(row(name,title,flag('反向',!!now.reversed,()=>settings(s=>{if(now.reversed)delete s[k].reversed;else s[k].reversed=true}),'從大到小')),row('範圍',limit('min'),el('span','b-dash','–'),limit('max'),flag('對數',now.scale==='log',()=>settings(s=>setScale(s,k,now.scale!=='log')))),numberRow(name,now,k,settings,number));
-   }
-   if(p.traces.length)axes.append(...breakRows(host,p,curves,([['x','X 軸'],['left','Y 軸'],['right','右 Y 軸']] as const).filter(([k])=>k!=='right'||p.traces.some(q=>q.axis==='right')),settings,number));
-   const ticks=tickRow(a,style),link=linkRow(host,p,curves);if(ticks)axes.append(ticks);if(link)axes.append(link);
+   const there=AXES.filter(([k])=>k!=='right'||p.traces.some(q=>q.axis==='right')),[k,name]=there.find(([q])=>q===this.axis)??there[0],now=cfg[k],refuse=(why:string)=>{host.report(why);this.render()};
+   axes.append(el('div','b-axes',...there.map(([q,n])=>{const b=act(n,()=>{this.axis=q;this.render()},'b-flag');b.setAttribute('aria-pressed',String(q===k));return b})));
+   const limit=(side:'min'|'max')=>{const i=entry(name+(side==='min'?'下限':'上限'),now[side]===undefined?'':String(Number(now[side]!.toPrecision(7))),v=>{if(!v.trim()){settings(s=>{delete s[k][side]});return}const n=number(v);if(n!==undefined)settings(s=>{s[k][side]=n})},true);i.placeholder='自動';return i};
+   const title=entry(name+'名稱',cfg.axisTitles?.[k]??'',v=>settings(s=>{const t={...s.axisTitles};if(v.trim())t[k]=v.trim();else delete t[k];s.axisTitles=t}));title.placeholder=auto[k]||'自動';title.title='上標寫 ^{2}，下標寫 _{21}，希臘字母寫 \\mu、\\Omega';
+   const restyle=(change:Partial<Appearance>)=>settings(s=>{const q={...a,...change};for(const f of ['open','frame'] as const)if(q[f]===undefined)delete q[f];s[key]=q});
+   axes.append(row('名稱',title,flag('反向',!!now.reversed,()=>settings(s=>{if(now.reversed)delete s[k].reversed;else s[k].reversed=true}),'從大到小')),row('範圍',limit('min'),el('span','b-dash','–'),limit('max'),flag('對數',now.scale==='log',()=>settings(s=>setScale(s,k,now.scale!=='log')))),...axisRows(p,curves,k,name,a,restyle,settings,number,refuse));
+   if(p.traces.length)axes.append(...breakRows(host,p,curves,[[k,name]],settings,number));
+   out.push(axes);const rest=el('div','b-group',frameRow(a,restyle,number,refuse)),link=linkRow(host,p,curves);if(link)rest.append(link);
    const keys=(['x','left','right'] as const).filter(k=>auto[k]&&english(auto[k])!==auto[k]),on=keys.length>0&&keys.every(k=>cfg.axisTitles?.[k]===english(auto[k]));
-   if(keys.length)axes.append(row('語言',flag('中文',!on,()=>settings(s=>{const t={...s.axisTitles};for(const k of keys)delete t[k];s.axisTitles=t})),flag('English',on,()=>settings(s=>{const t={...s.axisTitles};for(const k of keys)t[k]=english(auto[k]);s.axisTitles=t}))));
-   out.push(axes);const zoom=[...lineRows(p,curves,settings,number),...insetRows(host,p,curves,number)];if(zoom.length)out.push(el('div','b-group',...zoom));
+   if(keys.length)rest.append(row('語言',flag('中文',!on,()=>settings(s=>{const t={...s.axisTitles};for(const k of keys)delete t[k];s.axisTitles=t})),flag('English',on,()=>settings(s=>{const t={...s.axisTitles};for(const k of keys)t[k]=english(auto[k]);s.axisTitles=t}))));
+   out.push(rest);const zoom=[...lineRows(p,curves,settings,number),...insetRows(host,p,curves,number)];if(zoom.length)out.push(el('div','b-group',...zoom));
   }
   out.push(el('div','b-actions',act('我的樣式',e=>openStyles(host,p,e.currentTarget as HTMLElement))));return out;
  }

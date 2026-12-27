@@ -1,4 +1,5 @@
 import {defaults,type Plot,type Settings} from './plot';
+import {marksOutside} from './appearance';
 import {validateAspectRatio} from './plot-view';
 /** Shared intrinsic geometry for render, pointer projection and export. The published width is fixed;
  * custom ratio describes the entire SVG, including the bottom legend.
@@ -48,7 +49,7 @@ function filledGeometry(p:Pick<Plot,'settings'>&Partial<Pick<Plot,'kind'>>,visib
   const lw=Math.min(w,cols*175+10),lh=Math.ceil(visibleCount/cols)*20+10,h=cfg.legend==='bottom'&&visibleCount?H-lh:H;
   const limit=w*.3,left=(usual:number)=>Math.max(usual,Math.min(limit,Math.ceil(size.sides?.left??0))),right=(usual:number)=>Math.max(usual,dual?Math.min(limit,Math.ceil(size.sides?.right??0)):0);
   if(size.tight&&!open){
-    const out=(cfg.appearance?.tickDirection??'in')==='in'?0:7,above=size.above??0,title=cfg.appearance?.title?30:0,rf=cfg.rfAppearance?.title?24:0,beside=Math.abs(size.beside??0),round=p.kind==='polar'?[46,32]:[12,12],radius=Math.max(60,Math.min((w-beside)/2-round[0],h/2-round[1]-rf/2));
+    const out=cfg.appearance&&(['x','left','right'] as const).some(k=>marksOutside(cfg.appearance!,k))?7:0,above=size.above??0,title=cfg.appearance?.title?30:0,rf=cfg.rfAppearance?.title?24:0,beside=Math.abs(size.beside??0),round=p.kind==='polar'?[46,32]:[12,12],radius=Math.max(60,Math.min((w-beside)/2-round[0],h/2-round[1]-rf/2));
     return {legendY:h-6,head:0,layout:{width:w,height:h,left:left(62+out),right:right(dual?62+out+key:18),top:12+title+(above?above*20+10:0),bottom:48+out},H,cols,lw,lh,style,cx:Math.min(w-round[0]-radius,Math.max(round[0]+radius,w/2+(size.beside??0)/2)),cy:h/2+rf/2,radius};
   }
   const small=w<560,side=small?52:70,head=open?legendHead(cfg,visibleCount,w-side-(dual?side:34),dual):0;

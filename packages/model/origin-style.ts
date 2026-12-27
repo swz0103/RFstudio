@@ -6,14 +6,12 @@ export const originPalette=['#000000','#e00000','#0033cc','#008a00','#cc00cc','#
 export const classicPalette=['#315d89','#b46d60','#548b78','#8568a6','#b18a3d','#287c9b'] as const;
 /** Workbench colours in fixed order; checked for colour-vision separation and contrast on white. */
 export const benchPalette=['#1f5fa8','#d6453d','#0f9d78','#8a55d0','#b8860b','#d6458b'] as const;
-/** Looks of a workbench chart. The chart on screen and the exported figure share them. */
-export const LOOKS=[['paper','論文'],['grid','加格線'],['half','半框'],['open','簡潔']] as const;
-export type Look=typeof LOOKS[number][0];
+/** Starting points of a workbench chart; everything in them can be changed one by one. */
+export type Look='paper'|'open';
 export function lookAppearance(look:Look,keep?:Appearance):Appearance{
- const a:Appearance=look==='open'?{...appearancePreset('bench'),textColor:'#222222',gridColor:'#dfe3e7',axisColor:'#444444'}:{...appearancePreset('origin'),gridColor:'#dcdcdc',titleBold:false,frame:look!=='half',tickDirection:look==='half'?'out':'in',grid:look==='grid'};
+ const a:Appearance=look==='open'?{...appearancePreset('bench'),textColor:'#222222',gridColor:'#dfe3e7',axisColor:'#444444'}:{...appearancePreset('origin'),gridColor:'#dcdcdc',titleBold:false};
  return {...a,font:keep?.font??'inter',fontSize:14,title:keep?.title??false,...(keep?.textFont?{textFont:keep.textFont}:{})};
 }
-export const lookOf=(a:Appearance|undefined):Look=>a?.open?'open':a?.frame===false?'half':a?.grid?'grid':'paper';
 /** Settings for a new workbench plot: a figure ready for a paper, with a legend that keeps off the curves. */
 export function benchPlotSettings():Settings{
  return {...defaults(),tidy:true,legendAuto:true,legend:'top-right',legendStyle:{background:'#ffffff',opacity:.9,border:false,columns:0},appearance:lookAppearance('paper'),rfAppearance:{...lookAppearance('paper'),grid:true},smithAppearance:{density:'basic',labels:true,labelSize:11,labelColor:'#444444',gridColor:'#c4c9ce',zColor:'#b4bac0',yColor:'#c9ced3',lineWidth:.8}};

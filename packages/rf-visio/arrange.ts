@@ -21,7 +21,7 @@ function selection(d:Drawing,ids:readonly string[],min:number,geometry=false):Un
   return {members,x,y,width:Math.max(...bounds.map(b=>b.x+b.width))-x,height:Math.max(...bounds.map(b=>b.y+b.height))-y};
  });
 }
-function translate(d:Drawing,units:Unit[],delta:(u:Unit)=>{x:number;y:number}):Drawing{
+export function translate(d:Drawing,units:Unit[],delta:(u:Unit)=>{x:number;y:number}):Drawing{
  const offsets=new Map<string,{x:number;y:number}>(),owners=new Map<string,Unit>();
  for(const u of units){const v=delta(u);for(const s of u.members){offsets.set(s.id,v);owners.set(s.id,u);}}
  const next={...d,shapes:d.shapes.map(s=>{

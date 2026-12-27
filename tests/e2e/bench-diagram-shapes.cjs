@@ -17,7 +17,7 @@ const url = pathToFileURL(process.env.RF_BENCH_HTML || path.resolve(__dirname, '
   const fresh = async name => { await p.locator('.bd-library').getByLabel('搜尋元件').fill(name); await p.locator(`.bd-library [data-kind="${name}"]`).click(); await settle(); const r = await boxOf(p.locator('.bd-art [data-shape]').last()); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height }; };
 
   const zoom = p.getByLabel('畫面比例', { exact: true }), view = async v => { await zoom.fill(v); await zoom.press('Enter'); await settle(); };
-  await view('100'); await draw('圓、橢圓', X, Y, X + 160, Y + 160); await draw('直線', X - 40, Y + 80, X + 200, Y + 80); assert.equal(await count(), 2); await all();
+  await view('100'); await draw('圓、橢圓', X, Y, X + 160, Y + 160); const round = await boxOf(p.locator('.bd-art [data-shape]').last()), mid = round.y + round.height / 2 + 3; await draw('直線', X - 40, mid, X + 220, mid); assert.equal(await count(), 2); await all();
   await button('分割').click(); await settle(); assert.equal(await count(), 2, 'a circle cut by a line is two half circles');
   const half = await p.locator('.bd-art [data-shape]').evaluateAll(n => n.map(e => { const r = e.getBBox(); return r.width / r.height; })); for (const r of half) assert.ok(Math.abs(r - 2) < .01, 'twice as wide as high: ' + r);
   await shot('s_half'); await p.keyboard.press('Control+z'); await settle(); assert.equal(await count(), 2); await clear();
@@ -100,6 +100,16 @@ const url = pathToFileURL(process.env.RF_BENCH_HTML || path.resolve(__dirname, '
   const c2 = p.waitForEvent('filechooser'); await button('匯入 Visio 檔').click(); await (await c2).setFiles({ name: 'b.vsdx', mimeType: 'application/octet-stream', buffer: file }); await p.waitForFunction(n => document.querySelectorAll('.w-stat .b-tab.back').length === n, 2); await settle(); await tabs.locator('.b-tab').nth(pages + 2).click(); await settle(); assert.match(await under(), /範例公司/);
   pass('a title block behind all pages; the drawing leaves as a Visio file and comes back');
   }
+  { // What is moved, drawn, copied or read from Visio lands on the lines that are seen.
+    const c = p.waitForEvent('filechooser'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await settle(); if (!await button('匯入 Visio 檔').isVisible()) await button('樣式', p.locator('.w-rib')).click(); await button('匯入 Visio 檔').click(); await (await c).setFiles({ name: 'c.vsdx', mimeType: 'application/octet-stream', buffer: vsdx() }); await p.waitForFunction(() => /已加入/.test(document.body.textContent)); await settle();
+    await view('100'); const at = async () => [Number(await field('X 座標').inputValue()), Number(await field('Y 座標').inputValue())], on = (v, by, why) => { for (const n of v) assert.ok(Math.abs(n / by - Math.round(n / by)) * by < .02, `${why}: ${v}`); };
+    const r = await boxOf(p.locator('.bd-art [data-shape]').filter({ hasText: 'LO' }).last()), one = { x: r.x + r.width / 2, y: r.y + r.height / 4 };
+    await drag(one.x, one.y, one.x + 47, one.y + 33); on(await at(), 5, 'dragged'); const was = await at(); await p.keyboard.press('ArrowRight'); await settle(); assert.ok(Math.abs((await at())[0] - was[0] - 5) < .02, 'an arrow key goes one line further');
+    await set('X 座標', String(was[0] + 1.7)); await p.locator('.bd-stage svg').first().focus(); await p.keyboard.press('ArrowRight'); await settle(); on([(await at())[0]], 5, 'from between the lines to the next one'); await set('Y 座標', String(was[1] + 1.2)); await p.mouse.click(one.x + 47, one.y + 38, { button: 'right' }); await settle(); await item('靠齊格線'); await settle(); on(await at(), 5, 'put on the grid');
+    await p.keyboard.press('Control+d'); await settle(); on(await at(), 5, 'a copy'); await p.keyboard.press('Control+z'); await settle(); await shot('s_snap');
+    await view('240'); await draw('矩形', X + 33, Y + 41, X + 171, Y + 122); on(await at(), 2, 'drawn'); on([Number(await field('寬').inputValue()), Number(await field('高').inputValue())], 2, 'size'); await view('100');
+  }
+  pass('everything goes to the nearest grid line, also things from Visio');
   for (const [page, open] of [['方塊圖', '樣式'], ['圖表', '圖表細節']]) { // The settings stand at the side like the library, and stay so the next time.
     await p.locator('.b-nav').getByText(page, { exact: true }).click(); await settle(); if (page === '圖表') { await p.locator('#file').setInputFiles({ name: 'a.s1p', mimeType: 'text/plain', buffer: Buffer.from('# GHz S MA R 50\n1 0.5 0\n2 0.4 10\n3 0.3 20\n') }); await p.locator('.b-chart .b-canvas').first().waitFor(); }
     const here = p.locator('.b-page:visible'), side = here.locator('.b-drawer.right'), main = here.locator('.b-center'); if (!await side.isVisible()) { await button(open, p.locator('.w-rib')).click(); await settle(); }

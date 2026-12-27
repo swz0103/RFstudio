@@ -13,7 +13,7 @@ const reach=(svg,size)=>[...svg.matchAll(/<text x="([-\d.]+)" y="[-\d.]+" text-a
 
 test('long numbers stay on the sheet and off the axis names, on both sides and in every look',()=>{
  for(const look of ['paper','grid','half','open'])for(const [a,b] of [[[12345.01,12345.05,12345.09],[-0.00012,-0.00013,-0.00011]],[[1.5e7,1.7e7],[2.0001,2.0009]]]){
-  const ts=[trace('a','table:0:0'),trace('b','table:0:0',{axis:'right'})].map(({projectionVersion,...t})=>t),p=plot(ts,{appearance:lookAppearance(look),legend:'none',legendAuto:false}),cs=[curve(ts[0],a,'A (V)'),curve(ts[1],b,'B (V)')],svg=renderPlot(p,cs,false,arrange(p,cs,box)),x=reach(svg,14),room=look==='open'?0:24;
+  const ts=[trace('a','table:0:0'),trace('b','table:0:0',{axis:'right'})].map(({projectionVersion,...t})=>t),p=plot(ts,{appearance:{...lookAppearance(look==='open'?'open':'paper'),...(look==='grid'?{grid:true}:look==='half'?{frame:false,tickDirection:'out'}:{})},legend:'none',legendAuto:false}),cs=[curve(ts[0],a,'A (V)'),curve(ts[1],b,'B (V)')],svg=renderPlot(p,cs,false,arrange(p,cs,box)),x=reach(svg,14),room=look==='open'?0:24;
   assert.ok(x.length>=6,look);assert.ok(Math.min(...x)>=room&&Math.max(...x)<=box.width-room,`${look}: ${Math.min(...x)} … ${Math.max(...x)}`);
  }
 });

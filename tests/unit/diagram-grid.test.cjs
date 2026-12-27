@@ -8,11 +8,31 @@ test('grid, numbers and marks share one scale at every zoom', () => {
     const px = MM * z, s = scaleAt(px), g = gridAt(undefined, z);
     a.ok(whole(s.step / s.line) && whole(s.line / s.tick), `at ${z}`); a.ok(s.step * px >= 48 && s.line * px >= 9.5 && s.tick * px >= 3.2, `room at ${z}`);
     a.ok(s.step > s.line, `lines between the numbers at ${z}`); a.ok(s.line * px < 30, `not too far apart at ${z}`); a.ok(s.line <= last); last = s.line;
-    a.deepEqual([g.gap, g.strong, g.snap], [s.line * MM, s.step * MM, s.tick * MM]);
+    a.deepEqual([g.gap, g.strong, g.snap], [s.line * MM, s.step * MM, s.line * MM]);
   }
   a.deepEqual(scaleAt(MM), { step: 20, line: 5, tick: 1 });
 });
 test('a distance typed in stays; the grid of earlier Visio files follows the view again', () => {
-  const own = { gap: 10 * MM, x: 3 }; a.deepEqual([.5, 3].map(z => gridAt(own, z).gap), [own.gap, own.gap]); a.equal(gridAt(own, 1).snap, 5 * MM); a.equal(gridAt(own, 1).x, 3);
+  const own = { gap: 10 * MM, x: 3 }; a.deepEqual([.5, 3].map(z => gridAt(own, z).gap), [own.gap, own.gap]); a.equal(gridAt(own, 1).snap, 10 * MM); a.equal(gridAt(own, 1).x, 3);
   a.equal(gridAt({ snap: 7 }, 1).snap, 7); const old = validatePageSetup({ gap: 18.898, snap: 3.78, y: 48 }); a.ok(gridAt(old, 1).auto); a.equal(gridAt(old, 3).gap, scaleAt(MM * 3).line * MM); a.equal(gridAt(old, 1).y, 48);
 });
+const { snapEach, snapPage, snapTogether, stepTo, anchorOf } = require('../../build/packages/rf-visio/snap'), { addShape, emptyDrawing } = require('../../build/packages/rf-visio/drawing'), { guidedDrag } = require('../../build/packages/rf-visio/interaction');
+const page = (...list) => list.reduce((d, [id, x, y, more]) => addShape(d, { id, kind: 'rectangle', x, y, width: 20, height: 20, label: '', ...more }), emptyDrawing()), at = d => d.shapes.map(s => [s.x, s.y]), net = { step: 10, x: 0, y: 0 };
+test('a dragged thing goes to the grid, also next to things that are off it', () => {
+  const d = page(['a', 3, 4], ['b', 103, 4]), g = { id: 'a', ids: ['a'], start: { x: 0, y: 0 }, origin: { x: 3, y: 4 }, base: d }, r = guidedDrag(g, { x: 98, y: 1 }, 10, 8);
+  a.deepEqual(at(r.drawing)[0], [100, 10]); a.equal(r.guides.length, 0); a.deepEqual(at(guidedDrag({ ...g, lines: [{ axis: 'x', position: 104 }] }, { x: 98, y: 1 }, 10, 8).drawing)[0], [104, 10], 'a line of the ruler still counts');
+  const line = guidedDrag({ ...g, base: page(['a', 3, 4], ['b', 100, 60]) }, { x: 98, y: 1 }, 10, 8); a.deepEqual(line.guides, [{ axis: 'x', position: 100 }], 'being in line is shown');
+});
+test('chosen things each go to the grid, a group or a whole choice as one; locked ones stay', () => {
+  const d = page(['a', 3, 4], ['b', 27, 44, { groupId: 'g' }], ['c', 31, 47, { groupId: 'g' }], ['l', 66, 66, { locked: true }]);
+  a.deepEqual(at(snapEach(d, ['a', 'b', 'c', 'l'], net)), [[0, 0], [30, 40], [34, 43], [66, 66]]); a.deepEqual(at(snapTogether(d, ['a', 'b'], net)), [[0, 0], [24, 40], [28, 43], [66, 66]]);
+  const amp = addShape(emptyDrawing(), { id: 'p', kind: 'amplifier', x: 13, y: 8, width: 90, height: 53, label: '' }), q = anchorOf(snapEach(amp, ['p'], net), ['p']); a.ok(whole(q.x / 10) && whole(q.y / 10), 'the port of a symbol is on the grid');
+});
+test('a page goes to the grid in pieces that stay whole', () => {
+  // Three that touch (two of them share one offset), and one far away.
+  const d = page(['a', 3, 4], ['b', 23, 4], ['c', 31, 24], ['far', 208, 207]), r = snapPage(d, net);
+  a.deepEqual(at(r), [[0, 0], [20, 0], [28, 20], [210, 210]]); a.equal(snapPage(r, net), r, 'nothing left to do'); a.equal(d.shapes[0].x, 3);
+  const amps = ['p', 'q'].reduce((v, id, i) => addShape(v, { id, kind: 'amplifier', x: 3 + 205 * i, y: 8, width: 90, height: 60, label: '' }), emptyDrawing()), apart = v => +(at(v)[1][0] - at(v)[0][0]).toFixed(6);
+  a.equal(apart(snapPage(amps, net)), 210); a.equal(apart(snapPage({ ...amps, connectors: [{ id: 'w', from: { shapeId: 'p', portId: 'out' }, to: { shapeId: 'q', portId: 'in' } }] }, net)), 205, 'wired things move as one');
+});
+test('an arrow key goes to the next line', () => { a.deepEqual([stepTo(13, 0, 10, 1), stepTo(13, 0, 10, -1), stepTo(20, 0, 10, 1), stepTo(20, 0, 10, -1), stepTo(13, 0, 10, 0)], [7, -3, 10, -10, 0]); });

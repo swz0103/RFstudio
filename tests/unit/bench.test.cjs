@@ -25,13 +25,13 @@ test('trace-view changes parameter and format of one curve and can be undone by 
 });
 const {viewport}=require('../../build/packages/chart/viewport.js');
 const {arrange,defaultPage,freeCorner,pageSize,restorePage,english}=require('../../build/apps/web/figure.js');
-const {lookAppearance,lookOf,LOOKS}=require('../../build/packages/model/origin-style.js');
+const {lookAppearance}=require('../../build/packages/model/origin-style.js');
 test('a new chart is a finished figure: round X ends, short legend names, data untouched',()=>{
  const p=plot(benchPlotSettings()),c=[{...curve('a','S21 file'),points:[{x:.1,y:-1},{x:20,y:-2}]},{...curve('b','S11 file'),points:[{x:.1,y:-30},{x:20,y:-31}]}],before=structuredClone({p,c});
  const size=arrange(p,c,pageSize(p,defaultPage())),svg=renderPlot(p,c,false,size);
  assert.deepEqual({p,c},before);assert.deepEqual(viewport(p,c,size).x,[0,20]);assert.match(svg,/>S21</);assert.ok(!/S21 file/.test(svg));
  assert.match(renderPlot(p,[c[0],{...c[1],name:'S11 other'}],false,size),/S21 file/,'two files keep their names');
- for(const [look] of LOOKS){const q={...p,settings:{...p.settings,appearance:lookAppearance(look)}};assert.equal(lookOf(q.settings.appearance),look);assert.match(renderPlot(q,c,false,arrange(q,c,{width:423,height:318})),/^<svg/)}
+ for(const look of ['paper','open']){const q={...p,settings:{...p.settings,appearance:lookAppearance(look)}};assert.match(renderPlot(q,c,false,arrange(q,c,{width:423,height:318})),/^<svg/)}
 });
 test('the automatic legend takes a corner without curves, or stands above the frame',()=>{
  const p=plot({...benchPlotSettings(),x:{scale:'linear',min:0,max:10}}),s={width:423,height:318,tight:true};

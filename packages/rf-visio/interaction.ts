@@ -28,6 +28,7 @@ export function marqueeSelection(d:Drawing,start:Point,end:Point):string[]{
 }
 
 export type Guide={axis:"x"|"y";position:number};
+/** With a grid, the grid and the lines from the rulers decide; other things only show that they are in line. Without one, they pull. */
 export function guidedDrag(d:Drag,p:Point,grid:number,tolerance:number):{drawing:Drawing;guides:Guide[]}{
  if(!Number.isFinite(tolerance)||tolerance<0)throw Error("Invalid snap tolerance");
  const raw=previewDrag(d,p,0);
@@ -37,7 +38,7 @@ export function guidedDrag(d:Drag,p:Point,grid:number,tolerance:number):{drawing
  for(const axis of ["x","y"] as const){
   const size=axis==="x"?"width":"height";
   const anchors=(s:typeof moving[number])=>{const b=shapeBounds(s);return [b[axis],b[axis]+b[size]/2,b[axis]+b[size]];};
-  const targets=[...fixed.flatMap(anchors),...(d.lines??[]).filter(g=>g.axis===axis).map(g=>g.position)].sort((a,b)=>a-b);
+  const targets=[...(grid?[]:fixed.flatMap(anchors)),...(d.lines??[]).filter(g=>g.axis===axis).map(g=>g.position)].sort((a,b)=>a-b);
   let best=tolerance,match:number|undefined,delta=0;
   if(tolerance>0)for(const a of moving)for(const x of anchors(a)){
    let lo=0,hi=targets.length;while(lo<hi){const mid=(lo+hi)>>>1;if(targets[mid]<x)lo=mid+1;else hi=mid;}
@@ -47,7 +48,7 @@ export function guidedDrag(d:Drag,p:Point,grid:number,tolerance:number):{drawing
   }
   // Equal edge-to-edge gaps between nearest neighbours in the same row/column.
   // Compute one rigid selection envelope so grouped shapes keep their offsets.
-  if(tolerance>0&&moving.length){
+  if(tolerance>0&&!grid&&moving.length){
    const other=axis==="x"?"y":"x",otherSize=axis==="x"?"height":"width";
    const boxes=moving.map(shapeBounds),left=Math.min(...boxes.map(b=>b[axis])),right=Math.max(...boxes.map(b=>b[axis]+b[size]));
    const crossMin=Math.min(...boxes.map(b=>b[other])),crossMax=Math.max(...boxes.map(b=>b[other]+b[otherSize]));
@@ -79,7 +80,12 @@ export function guidedDrag(d:Drag,p:Point,grid:number,tolerance:number):{drawing
   if(match!==undefined){shift[axis]=delta;guides.push({axis,position:match});}
   else shift[axis]=fallback.shapes.find(s=>s.id===d.id)![axis]-raw.shapes.find(s=>s.id===d.id)![axis];
  }
- return {drawing:{...raw,shapes:raw.shapes.map(s=>ids.has(s.id)?{...s,x:s.x+shift.x,y:s.y+shift.y}:s)},guides};
+ const drawing={...raw,shapes:raw.shapes.map(s=>ids.has(s.id)?{...s,x:s.x+shift.x,y:s.y+shift.y}:s)};
+ if(grid)for(const axis of ["x","y"] as const){
+  if(guides.some(g=>g.axis===axis))continue;const size=axis==="x"?"width":"height",ends=(s:typeof moving[number])=>{const b=shapeBounds(s);return [b[axis],b[axis]+b[size]/2,b[axis]+b[size]]};
+  const there=new Set(fixed.flatMap(ends).map(v=>Math.round(v*50))),hit=drawing.shapes.filter(s=>ids.has(s.id)).flatMap(ends).find(v=>there.has(Math.round(v*50)));if(hit!==undefined)guides.push({axis,position:hit});
+ }
+ return {drawing,guides};
 }
 
 export type ResizeHandle="nw"|"n"|"ne"|"e"|"se"|"s"|"sw"|"w";
