@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { choose, details, tool, section, styled } = require('./product.cjs');
+const { choose, details, tool, section, styled, readEmf } = require('./product.cjs');
 const { engine, kind } = require('../support/browser.cjs');
 
 const root = path.resolve(__dirname, '../..');
@@ -122,6 +122,9 @@ const pass = n => console.log('PASS', n);
   }
   assert.match(await drawn(), /Frequency \(GHz\)/); await section(p, '文字'); await pick('字體', 'inter'); await fill('字級', '8'); await tab('檔案'); await pick('檔案格式', 'svg'); await settle();
   const file = await down(() => button('輸出', panel).click()), svg = file.data.toString(); assert.match(file.name, /\.svg$/);
+  { // For Office before 2019: the same chart, its lines still lines and its words still words.
+    await pick('檔案格式', 'emf'); await settle(); const made = await down(() => button('輸出', panel).click()), e = readEmf(made.data); assert.match(made.name, /\.emf$/); assert.ok(e.whole); assert.equal(e.wide, 85); assert.ok(e.text.includes('Frequency (GHz)'), e.text.join('|')); assert.ok(e.kinds[6] >= 3 && !e.kinds[81], 'curves are lines, not a picture'); assert.match(await p.locator('#status').textContent(), /PowerPoint/); await pick('檔案格式', 'svg'); await settle();
+  }
   // The kind of file is chosen beside the button of the ribbon as well, without opening anything.
   { const bar = p.getByRole('toolbar'), kind = bar.getByLabel('輸出格式'); assert.equal(await kind.inputValue(), 'svg'); await kind.selectOption('png'); const png = await down(() => button('輸出', bar).click()); assert.match(png.name, /\.png$/); assert.equal(png.data.subarray(1, 4).toString(), 'PNG'); await kind.selectOption('svg'); await settle(); }
   assert.match(svg, /width="85mm"/); assert.match(svg, /@font-face/);

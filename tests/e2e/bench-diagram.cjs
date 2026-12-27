@@ -5,7 +5,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { engine, kind } = require('../support/browser.cjs');
 
-const { choose: pickOne, reach, styled } = require('./product.cjs');
+const { choose: pickOne, reach, styled, readEmf } = require('./product.cjs');
 const root = path.resolve(__dirname, '../..');
 const url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href;
 const { vsdx } = require('../fixtures/visio/sample.cjs');
@@ -123,6 +123,7 @@ const pass = n => console.log('PASS', n);
   const clear = await read(() => button('輸出', p.locator('.b-page:visible .b-props-out')).click()); assert.equal((await corner(clear))[3], 0); assert.equal(clear.readUInt32BE(16), Math.round(100 / 25.4 * 600)); assert.equal(perMetre(clear), 23622);
   await (await reach(p, '圖寬')).fill('5'); await (await reach(p, '圖寬')).press('Enter'); await settle(); assert.equal(await (await reach(p, '圖寬')).inputValue(), '100', 'too small is refused'); await (await reach(p, '透明')).click(); await (await reach(p, '圖寬')).fill(''); await (await reach(p, '圖寬')).press('Enter'); await settle();
   await (await reach(p, '檔案格式')).selectOption('svg'); const svg = (await read(() => button('輸出', p.locator('.b-page:visible .b-props-out')).click())).toString(); assert.ok(svg.includes('低雜訊AMP') && !svg.includes('bdMajor') && !/class="bd-/.test(svg), 'only the drawing is written');
+  await (await reach(p, '檔案格式')).selectOption('emf'); const meta = readEmf(await read(() => button('輸出', p.locator('.b-page:visible .b-props-out')).click())); assert.ok(meta.whole && meta.text.includes('低雜訊') && meta.text.includes('AMP') && meta.kinds[64] > 5 && !meta.kinds[81], meta.text.join('|'));
   await p.evaluate(() => { window.print = () => { window.printed = document.querySelectorAll('.b-print > div').length; dispatchEvent(new Event('afterprint')); }; }); await (await reach(p, '檔案格式')).selectOption('pdf'); await (await reach(p, '範圍')).selectOption('all'); await button('輸出', p.locator('.b-page:visible .b-props-out')).click(); await p.waitForFunction(() => window.printed === 2);
   pass('PNG at the chosen resolution, SVG and PDF of all pages');
   { // Selected shapes alone, also at the finest resolution; then the paper is drawn larger by its corner.
