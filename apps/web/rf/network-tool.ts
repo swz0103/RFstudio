@@ -11,6 +11,8 @@ import {fileField,openPicker} from '../cal/picker';
 import {dbFloor,type Band} from '../cal/figure-view';
 import {frequencyRange,newPlot,shortName} from '../files';
 import type {BenchHost} from '../host';
+import {decodeText} from '../../../packages/parsers/text';
+import {isOwn,ownRows,ownTurn} from './own-data';
 import {number,show,ToolFrame,type NetFile} from './frame';
 export const PURPLE='#7a56b8',GREY='#8b949d';
 export type Row={readonly hz:number;readonly s?:ComplexMatrix|undefined;readonly reason?:string|undefined};
@@ -24,7 +26,7 @@ const GAP={x:NaN,y:NaN};
 /** One value of a network against frequency, or on the Smith chart. A frequency without a value breaks the line. */
 export function trace(id:string,name:string,color:string,quantity:Quantity,values:readonly {hz:number;v:Complex|undefined}[]):Curve{
  const point=(hz:number,v:Complex|undefined)=>!v?quantity==='smith'?GAP:{x:hz/1e9,y:NaN}:quantity==='smith'?{x:v.re,y:v.im}:{x:hz/1e9,y:quantity==='phase'?Math.atan2(v.im,v.re)*180/Math.PI:20*Math.log10(Math.max(Math.hypot(v.re,v.im),1e-15))};
- return {id,name,color,axis:'left',...(quantity==='smith'?{}:{xLabel:'頻率 (GHz)',yLabel:quantity==='phase'?'相位 (°)':'幅度 (dB)'}),points:values.map(q=>point(q.hz,q.v))};
+ return {id,name,color,axis:'left',...(quantity==='smith'?{}:{xLabel:'頻率 (GHz)',yLabel:quantity==='phase'?'相位 (°)':'幅度 (dB)'}),...(values.length===1?{display:'points' as const,pointSize:5}:{}),points:values.map(q=>point(q.hz,q.v))};
 }
 /** Lower end of the axis, as for the calibration results; other quantities show all they have. */
 export const floor=(curves:readonly Curve[],quantity:Quantity='db'):readonly [number|undefined,undefined]=>quantity==='db'?dbFloor(curves):[undefined,undefined];
@@ -54,7 +56,7 @@ export abstract class NetworkTool extends ToolFrame{
  protected hz=0;private readonly slots:Record<string,string>={};private memoKey='';private memo:unknown;
  constructor(host:BenchHost,protected readonly chart:()=>void){super(host,chart)}
  /** Work that depends only on `key` is done once, however often the page is drawn. */
- protected once<T>(key:string,make:()=>T):T{if(this.memoKey!==key){this.memo=make();this.memoKey=key}return this.memo as T}
+ protected once<T>(what:string,make:()=>T):T{const key=what+'|'+ownTurn();if(this.memoKey!==key){this.memo=make();this.memoKey=key}return this.memo as T}
  protected option<T extends string>(name:string,options:readonly (readonly [T,string])[],value:T,set:(v:T)=>void){return el('div','b-opt',el('span','',name),choice(name,options,value,v=>{set(v);this.render()}))}
  protected views<T extends string>(options:readonly (readonly [T,string])[],value:T,set:(v:T)=>void){return el('div','b-seg b-views',...options.map(([k,t])=>{const b=act(t,()=>{set(k);this.render()},'b-seg-item');b.setAttribute('aria-pressed',String(k===value));return b}))}
  /** Position of the chosen frequency; the middle of the file until one is typed. */
@@ -64,7 +66,8 @@ export abstract class NetworkTool extends ToolFrame{
  protected other(key:string,why:(f:NetFile)=>string|undefined):NetFile|undefined{const f=this.files().find(f=>f.source.id===this.slots[key]);return f&&!why(f)?f:undefined}
  protected put(key:string,id:string){this.slots[key]=id}
  protected otherRow(key:string,label:string,why:(f:NetFile)=>string|undefined,optional=false){
-  const f=this.other(key,why);return fileField(label,f&&shortName(f.source),b=>openPicker(b,label,()=>this.files().map(({source,net})=>({id:source.id,name:source.alias??source.name,net,best:false,reason:why({source,net}),info:[`${net.ports} 埠`,span(net),`${net.freqHz.length} 點`]})),f?.source.id??'',id=>{this.slots[key]=id;this.render()}),optional);
+  const f=this.other(key,why);const field=fileField(label,f&&shortName(f.source),b=>openPicker(b,label,()=>this.files().map(({source,net})=>({id:source.id,name:source.alias??source.name,net,best:false,reason:why({source,net}),info:[`${net.ports} 埠`,span(net),`${net.freqHz.length} 點`]})),f?.source.id??'',id=>{this.slots[key]=id;this.render()},undefined,this.ways(id=>{this.slots[key]=id;this.render()})),optional);
+  return !optional&&f&&isOwn(f.source.id)?el('div','b-own',field,...ownRows(this.host,f.source.id,false,id=>{this.slots[key]=id;this.render()})):field;
  }
  /** Click to show or hide a parameter; at least one stays. */
  protected chips(labels:readonly (readonly [string,string])[],shown:Set<string>,columns:number){
@@ -88,9 +91,10 @@ export abstract class NetworkTool extends ToolFrame{
  protected lost(rows:readonly Row[]){const hz=rows.map(r=>r.hz/1e9),b=stretches(rows,r=>!r.s).map(s=>({from:Math.max(s.from,hz[0]),to:Math.min(s.to,hz.at(-1)!)}));return b.length?`${listed(b)} 沒有結果`:''}
  protected strip(rows:readonly Row[]):Band[]{return stretches(rows,r=>!r.s).map(b=>({...b,color:'#c2352b',text:'沒有結果'}))}
  /** The same numbers as a chart of the project. */
- protected plot(f:NetFile,kind:'gain'|'stability'){
+ protected async plot(f:NetFile,kind:'gain'|'stability'){
+  const id=isOwn(f.source.id)?await this.host.addFile(f.source.name,decodeText(f.source.bytes).text):f.source.id;if(!id)return;
   const p=newPlot(this.host,'xy',shortName(f.source)+(kind==='gain'?' 增益':' 穩定度'));
-  (kind==='gain'?gainModes:stabilityModes).forEach((mode,i)=>p.traces.push({id:this.host.newId(),sourceId:f.source.id,param:'0,0',mode,projectionVersion:2,name:rfModeLabels[mode],color:benchPalette[i%benchPalette.length]}));
+  (kind==='gain'?gainModes:stabilityModes).forEach((mode,i)=>p.traces.push({id:this.host.newId(),sourceId:id,param:'0,0',mode,projectionVersion:2,name:rfModeLabels[mode],color:benchPalette[i%benchPalette.length]}));
   if(this.host.dispatch({type:'add',plot:p},p.id))this.chart();
  }
  protected refuse(title:string,note:string,...form:HTMLElement[]){refill(this.form,...form);this.title(title,note);this.draw([])}

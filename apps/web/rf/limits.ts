@@ -1,3 +1,4 @@
+import {order} from '../range';
 import type {Curve} from '../../../packages/chart/multi';
 import {judge,type Limit,type Verdict} from '../../../packages/rf-tools/limits';
 import {dbFloor} from '../cal/figure-view';
@@ -15,16 +16,17 @@ const amount=(v:number|undefined)=>v===undefined?'':Number.isFinite(v)?fixed(v):
 const range=([a,b]:readonly [number,number])=>`${show(a/1e9)}–${show(b/1e9)} GHz`;
 /** Pass or fail of a measurement against a specification. */
 export class LimitsTool extends ToolFrame{
+ protected get single(){return true}
  private readonly store=remembered<Row[]>('limits',[]);
  private readonly why=()=>undefined;
  /** Files judged together, in the order they were chosen. */private group:readonly string[]=[];
  judge(ids:readonly string[]){this.group=ids.length>1?ids:[];this.chosen=ids[0]??'';this.render()}
  protected render(){
-  const f=this.file(this.why);if(!f){refill(this.form);this.empty('先匯入一個 S 參數檔','再填上規格，就會標出哪一段不合格');return}
+  const f=this.file(this.why);if(!f){refill(this.form);this.empty('放一個 S 參數檔進來','再填上規格，就會標出哪一段不合格');return}
   const {net}=f,all=this.files(),mates=this.group.flatMap(id=>all.find(q=>q.source.id===id)??[]),together=mates.length>1&&mates.some(q=>q.source.id===f.source.id)?mates:[f];
   // Without a frequency every file has to cover the widest sweep of the group; a shorter one is not enough data.
   const ends=[Math.min(...together.map(q=>q.net.freqHz.at(0)!)),Math.max(...together.map(q=>q.net.freqHz.at(q.net.freqHz.length-1)!))] as const,rows=this.store.value,add=(param:string,side:Row['side'],db:string)=>rows.push({param,side,db,from:'',to:''});
-  const limit=(r:Row):Limit=>{const [i,j]=r.param.split(',').map(Number);return {i,j,side:r.side,db:number(r.db),from:r.from.trim()?number(r.from)*1e9:ends[0],to:r.to.trim()?number(r.to)*1e9:ends[1]}};
+  const limit=(r:Row):Limit=>{const [i,j]=r.param.split(',').map(Number),[from,to]=order(r.from.trim()?number(r.from)*1e9:ends[0],r.to.trim()?number(r.to)*1e9:ends[1]);return {i,j,side:r.side,db:number(r.db),from,to}};
   const decide=(n:NetFile['net'])=>rows.map((r):Verdict|string=>{const l=limit(r);if(![l.db,l.from,l.to].every(Number.isFinite))return '請填數字';try{return judge(n,[l])[0]}catch(e){return plain(e,'請填數字')}});
   const table=together.map(q=>({file:q,verdicts:decide(q.net)})),verdicts=table.find(q=>q.file.source.id===f.source.id)!.verdicts,state=(s:Verdict['state'])=>verdicts.filter(v=>typeof v!=='string'&&v.state===s).length,pass=state('pass'),fail=state('fail'),open=rows.length-pass-fail;
   const report=act('輸出報告',()=>this.report(table,rows,ends),'b-primary');report.disabled=!rows.length||verdicts.some(v=>typeof v==='string');

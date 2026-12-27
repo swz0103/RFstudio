@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { section, styled } = require('./product.cjs');
+const { choose, section, styled } = require('./product.cjs');
 const { engine } = require('../support/browser.cjs');
 
 const root = path.resolve(__dirname, '../..'), url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href, pass = n => console.log('PASS', n);
@@ -26,7 +26,7 @@ const coil = file('coil.s2p', ['# Hz S RI R 50', ...Array.from({ length: 150 }, 
   assert.equal(await here(), '圖表'); assert.ok(await p.locator('.b-chart .b-file').filter({ hasText: 'iv' }).isVisible()); await button('檔案清單').click();
   pass('a measurement and a table imported together give a chart');
 
-  for (const [words, label] of [['群延遲', '格式'], ['圖例', '圖例'], ['誤差棒', '誤差'], ['線型', '線條樣式'], ['符號', '資料點'], ['error bar', '誤差'], ['legend', '圖例']]) { await find(words); assert.equal(await focused(), label, words); }
+  for (const [words, label] of [['群延遲', '格式'], ['圖例', '圖例'], ['誤差棒', '誤差'], ['線型', '線條樣式'], ['符號', '資料點'], ['error bar', '誤差'], ['legend', '圖例']]) { await find(words); assert.equal((await focused()).split('：')[0], label, words); }
   await find('參考線'); assert.ok(await button('加一條參考線', props).isVisible());
   pass('chart settings are found by name');
 
@@ -48,7 +48,7 @@ const coil = file('coil.s2p', ['# Hz S RI R 50', ...Array.from({ length: 150 }, 
     // Where the strokes are: Firefox counts the line height of the font, which for Chinese is far more.
     const ink = t => { if (t.children.length) return t.getBoundingClientRect(); const c = getComputedStyle(t), q = t.getBBox(), m = t.getScreenCTM(), y = Number(t.getAttribute('y') ?? 0); pen.font = `${c.fontWeight} ${c.fontSize} ${c.fontFamily}`; const k = pen.measureText(t.textContent), at = [[q.x, y - k.actualBoundingBoxAscent], [q.x + q.width, y + k.actualBoundingBoxDescent]].map(([x, v]) => new DOMPoint(x, v).matrixTransform(m)), xs = at.map(v => v.x), ys = at.map(v => v.y); return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }; };
     const sheet = svg.getBoundingClientRect(), pen = document.createElement('canvas').getContext('2d'), all = [...svg.querySelectorAll('text')].map(t => ({ t, b: ink(t) })), hit = (a, b) => a.left < b.right - .5 && b.left < a.right - .5 && a.top < b.bottom - .5 && b.top < a.bottom - .5, out = []; for (const [i, { t, b }] of all.entries()) { if (b.left < sheet.left - .5 || b.right > sheet.right + .5 || b.top < sheet.top - .5 || b.bottom > sheet.bottom + .5) out.push(t.textContent + ' is cut'); for (const o of all.slice(i + 1)) if (hit(b, o.b)) out.push(`${t.textContent} on ${o.t.textContent}`); } return out; });
-  assert.deepEqual(await clear(), []); await props.locator('.b-props-head').getByText('外觀', { exact: true }).click(); await section(p, '圖'); await field('圖表類型').selectOption('polar'); assert.deepEqual(await clear(), []); await button('圖表細節').click(); assert.deepEqual(await clear(), [], 'full size'); await button('圖表細節').click(); await field('圖表類型').selectOption('xy');
+  assert.deepEqual(await clear(), []); await props.locator('.b-props-head').getByText('外觀', { exact: true }).click(); await section(p, '圖'); await choose(field('圖表類型'), 'polar'); assert.deepEqual(await clear(), []); await button('圖表細節').click(); assert.deepEqual(await clear(), [], 'full size'); await button('圖表細節').click(); await choose(field('圖表類型'), 'xy');
   pass('numbers of the axes and of a polar chart stay readable');
 
   await section(p, '參考線'); await button('加一條參考線', props).click(); await field('參考線 1 的位置').fill('-10'); await p.keyboard.press('Enter'); assert.equal(await stage.locator('path[stroke-dasharray="5 4"]').count(), 1); await styled(p, '參考線 1 ', async (at, put) => { await put('參考線 1 粗細', '2'); await put('參考線 1 線段長', '9'); await put('參考線 1 的文字', '限制'); }); assert.deepEqual(await stage.locator('[data-reference] path').first().evaluate(e => [e.getAttribute('stroke-width'), e.getAttribute('stroke-dasharray')]), ['2', '9 4']); assert.equal(await stage.locator('[data-reference] text').textContent(), '限制'); await field('參考線 1 的軸').selectOption('x'); assert.equal(await stage.locator('[data-reference] text').textContent(), '限制', 'the look stays with the line'); await button('移除參考線 1', props).click(); assert.equal(await stage.locator('[data-reference]').count(), 0);

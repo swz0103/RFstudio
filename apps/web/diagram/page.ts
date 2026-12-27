@@ -37,7 +37,7 @@ export class DiagramPage{
   this.store=new DiagramStore(host,()=>{if(ready)this.render()});
   this.canvas=new DiagramCanvas(this.store,{menu:(e,at,hit)=>{this.menuAt=[e.clientX,e.clientY];openContextMenu(this.menu(at,hit),e.clientX,e.clientY,'方塊圖')},mode:()=>go.changed(),inside:on=>{this.crumb.hidden=!on},more:()=>this.toggle('library',true),report,view:()=>this.percent()});
   this.scale.classList.add('bd-scale');this.scale.onfocus=()=>this.scale.select();
-  this.out=new DiagramOutput(host,()=>({all:this.store.pages,now:this.store.page}));
+  this.out=new DiagramOutput(host,()=>({all:this.store.pages,now:this.store.page,chosen:this.store.ids}));
   this.library=new PartLibrary(this.store,this.canvas,()=>this.toggle('library',false),report);
   this.props=new DiagramProps(host,this.store,this.canvas,this.out,{close:()=>this.toggle('style',false),chart:go.chart,budget:go.budget,edit:()=>this.edit(),operate:w=>this.operate(w),changed:()=>this.render(),importFile:()=>this.pickFile('.vsdx,.rfbook,.rfdiagram,.json',f=>this.drawing(f))});
   this.find=new FindBar(this.store,this.canvas,report);
@@ -60,7 +60,7 @@ export class DiagramPage{
  undo(){this.store.undo()}redo(){this.store.redo()}
  ribbon():Group[]{
   const c=this.canvas,at=(b:HTMLElement)=>{const r=b.getBoundingClientRect();return [r.left,r.bottom+5] as const};
-  return diagramTools(this.store,c,{open:this.open,quick:this.quick.on,finding:!this.find.root.hidden,sheet:this.out.sheet,setSheet:q=>{this.out.set(q);this.render()},toggle:s=>this.toggle(s),toggleQuick:()=>{this.quick.on=!this.quick.on;this.go.changed()},picture:()=>this.pickFile('image/*',f=>this.image(f)),find:()=>{this.find.show(this.find.root.hidden);this.go.changed()},turn:()=>this.turn(),group:()=>this.group(),ungroup:()=>{const s=this.store;s.edit(d=>ungroupShapes(d,s.ids))},output:()=>void this.out.write(),copy:()=>void this.out.copy(),report:t=>this.host.report(t),
+  return diagramTools(this.store,c,{open:this.open,quick:this.quick.on,finding:!this.find.root.hidden,sheet:this.out.sheet,setSheet:q=>{this.out.set(q);this.render()},toggle:s=>this.toggle(s),toggleQuick:()=>{this.quick.on=!this.quick.on;this.go.changed()},picture:()=>this.pickFile('image/*',f=>this.image(f)),find:()=>{this.find.show(this.find.root.hidden);this.go.changed()},turn:()=>this.turn(),group:()=>this.group(),ungroup:()=>{const s=this.store;s.edit(d=>ungroupShapes(d,s.ids))},output:()=>void this.out.write(),preview:()=>this.preview(),copy:()=>void this.out.copy(),report:t=>this.host.report(t),
    figures:b=>{if(c.mode==='figure'){c.setMode('select');return}openContextMenu([...FIGURES.map(([f,label,shortcut])=>({label,shortcut,run:()=>this.draw(f)})),'-',{label:'折線、曲線',shortcut:'P',run:()=>c.setMode('pen')}],...at(b),'畫圖形')},
    flips:b=>openContextMenu([{label:'左右翻轉',shortcut:'Ctrl H',run:()=>this.flip('x')},{label:'上下翻轉',shortcut:'Ctrl J',run:()=>this.flip('y')}],...at(b),'翻轉')});
  }
@@ -72,6 +72,7 @@ export class DiagramPage{
  /** Called whenever the application changed, and when the page is shown. */
  update(){if(!this.store.sync())this.render()}
  output(){return this.out.write()}
+ preview(){this.props.preview()}
  copyPicture(){return this.out.copy()}
  private render(){
   this.hint.hidden=!!this.store.drawing.shapes.length||this.canvas.mode!=='select';this.renderTabs();

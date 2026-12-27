@@ -9,6 +9,9 @@ import {polarAppearanceDefaults} from '../../../packages/model/polar-appearance'
 import {smithAppearanceDefaults} from '../../../packages/model/smith-appearance';
 import {act,choice,el,entry,glyph,iconAct} from '../dom';
 import {amount,flag,lineButton,paint,row,styleButton} from '../style-buttons';
+import {deed,deeds,pictures} from '../picture-rows';
+import {rangeFields,sorted} from '../range';
+import {richField,richNodes} from '../rich-field';
 import type {Section} from '../sections';
 import type {BenchHost} from '../host';
 type Change=(change:(s:Settings)=>void)=>void;type Num=(text:string)=>number|undefined;
@@ -36,17 +39,17 @@ export function gridSection(a:Appearance,right:boolean,style:Restyle,refuse:Refu
  const line=([k,level,text,name]:typeof kinds[number])=>{const g=gridOf(a,k,level),key=level==='major'?'grid':'minorGrid',set=(c:Partial<GridLine>)=>style(q=>axisStyle(k,()=>({[key]:{...gridOf(q,k,level),...c}}))(q)),on=flag(g.on?'顯示':'不顯示',g.on,()=>set({on:!g.on}));on.setAttribute('aria-label',name);return row(text,on,g.on?lineButton(name,g,set,refuse):null)};
  const now=a.open?'open':axisDecoration(a).frame?'box':'half',shown=kinds.filter(([k,level])=>gridOf(a,k,level).on).map(q=>q[2]);
  return {key:'grid',name:'格線與外框',note:shown.join('、')||'沒有格線',rows:[...kinds.map(line),
-  row('外框',choice('外框',[['box','四邊'],['half','左和下'],...(a.open?[['open','簡潔'] as const]:[])] as ['box'|'half'|'open',string][],now,v=>{if(v!=='open')style(()=>({open:undefined,frame:v==='box'}))}),
+  row('外框',pictures('外框',[['box','四邊','<path d="M4.500 2.500H21.500V15.500H4.500Z"/>'],['half','左和下','<path d="M4.500 2.500V15.500H21.500"/>'],...(a.open?[['open','簡潔','<path d="M4.500 2.500V15.500H21.500" opacity=".45"/>'] as const]:[])] as ['box'|'half'|'open',string,string][],now,v=>{if(v!=='open')style(()=>({open:undefined,frame:v==='box'}))}),
    lineButton('外框',{color:a.axisColor,width:a.axisWidth??(a.open?1:1.3),dash:''},c=>style(()=>({...(c.color?{axisColor:c.color}:{}),...(c.width?{axisWidth:c.width}:{})})),refuse,()=>[],true))]};
 }
 /** Axes that leave out a part in the middle. */
 export function breakRows(host:BenchHost,p:Plot,curves:Curve[],axes:readonly (readonly [Key,string])[],settings:Change,number:Num):HTMLElement[]{
  const cfg=p.settings??defaults(),view=viewport(p,curves),un=(k:Key,v:number)=>cfg[k].scale==='log'?10**v:v,out:HTMLElement[]=[];
- const set=(k:Key,from:number,to:number)=>{const [a,b]=view[k].map(v=>un(k,v));if(!(from>a&&to<b&&from<to)){host.report(`省略的範圍要在 ${Number(a.toPrecision(4))} 到 ${Number(b.toPrecision(4))} 之間，起點小於終點`);host.redraw();return}settings(s=>{s[k].break={from,to}})};
- for(const [k,name] of axes){const b=cfg[k].break;if(!b)continue;const limit=(side:'from'|'to')=>entry(`${name}省略${side==='from'?'起點':'終點'}`,String(Number(b[side].toPrecision(7))),t=>{const v=number(t);if(v!==undefined)set(k,side==='from'?v:b.from,side==='to'?v:b.to)},true);
-  out.push(row('省略 '+name.replace(' 軸',''),limit('from'),el('span','b-dash','–'),limit('to'),iconAct('close',`${name}不省略`,()=>settings(s=>{delete s[k].break}))))}
+ const set=(k:Key,from:number,to:number)=>{const [a,b]=view[k].map(v=>un(k,v));if(!(from>a&&to<b&&from<to)){host.report(`省略的範圍要在 ${Number(a.toPrecision(4))} 到 ${Number(b.toPrecision(4))} 之間`);return false}settings(s=>{s[k].break={from,to}});return true};
+ for(const [k,name] of axes){const b=cfg[k].break;if(!b)continue;
+  out.push(row('省略 '+name.replace(' 軸',''),...rangeFields({key:p.id+k+'break',names:[`${name}省略起點`,`${name}省略終點`],now:[b.from,b.to],number,say:t=>host.report(t),again:()=>host.redraw(),set:(lo,hi)=>set(k,lo!,hi!)}),iconAct('close',`${name}不省略`,()=>settings(s=>{delete s[k].break}))))}
  const free=axes.filter(([k])=>!cfg[k].break);
- if(free.length)out.push(row(out.length?'':'斷軸',...free.map(([k,name])=>{const b=act(axes.length>1?name:'省略中間一段',()=>{const [lo,hi]=view[k],round=(v:number)=>Number(un(k,v).toPrecision(3)),a=round(lo+(hi-lo)*.4),z=round(lo+(hi-lo)*.6);if(a<z)set(k,a,z);else set(k,un(k,lo+(hi-lo)*.4),un(k,lo+(hi-lo)*.6))},'b-link b-blue');b.title=`省略${name}中間一段`;return b})));
+ if(free.length)out.push(row(out.length?'':'斷軸',...free.map(([k,name])=>{const b=deed('gap',axes.length>1?name:'省略中間一段',()=>{const [lo,hi]=view[k],round=(v:number)=>Number(un(k,v).toPrecision(3)),a=round(lo+(hi-lo)*.4),z=round(lo+(hi-lo)*.6);if(a<z)set(k,a,z);else set(k,un(k,lo+(hi-lo)*.4),un(k,lo+(hi-lo)*.6))});b.title=`省略${name}中間一段`;return b})));
  return out;
 }
 /** Charts that show the same quantity across can share one X range. */
@@ -63,15 +66,15 @@ const PLACES=[['top-right','右上'],['top-left','左上'],['bottom-right','右�
 export function insetRows(host:BenchHost,p:Plot,curves:Curve[],number:Num):HTMLElement[]{
  const live=()=>{const q=host.plots().find(q=>q.id===p.id)??p;return q.insets??(q.inset?[q.inset]:[])},all=p.insets??(p.inset?[p.inset]:[]),set=(next:PlotInset[])=>host.dispatch({type:'plot-edit',plotId:p.id,patch:{inset:undefined,insets:next.length?next:undefined}}),free=PLACES.map(q=>q[0]).filter(k=>!all.some(i=>!i.box&&i.position===k)),out:HTMLElement[]=[];
  for(const [n,i] of all.entries()){
-  const edit=(change:Partial<PlotInset>)=>set(live().map((q,k)=>{if(k!==n)return q;const next={...q,...change};for(const f of ['box','left','right','traceIds'] as const)if(next[f]===undefined)delete next[f];return next})),limit=(k:'min'|'max')=>entry(`放大 ${n+1} ${k==='min'?'起點':'終點'}`,String(Number(i[k].toPrecision(6))),t=>{const v=number(t);if(v===undefined)return;if(k==='min'?v>=i.max:v<=i.min){host.report('起點要小於終點');host.redraw();return}edit({[k]:v})},true);
-  const own=curves.some(c=>c.axis!=='right'&&!c.hidden)?'left':'right',up=(k:'min'|'max')=>{const e=entry(`放大 ${n+1} Y ${k==='min'?'下限':'上限'}`,i[own]===undefined?'':String(i[own]![k]),t=>{
-   if(!t.trim()){edit({[own]:undefined});return}const v=number(t);if(v===undefined)return;const part=curves.filter(c=>!c.hidden&&(c.axis??'left')===own).flatMap(c=>c.points.filter(q=>q.x>=i.min&&q.x<=i.max&&Number.isFinite(q.y)).map(q=>q.y)),r=i[own]??{min:Number(Math.min(...part).toPrecision(3)),max:Number(Math.max(...part).toPrecision(3))},next={...r,[k]:v};
-   if(!(next.min<next.max)){host.report('下限要小於上限');host.redraw();return}edit({[own]:next})},true);e.placeholder='自動';return e};
-  const seen=curves.filter(c=>!c.hidden&&!c.map),which=seen.length>1?styleButton(`放大 ${n+1} 的曲線`,()=>[el('span','b-face-note',i.traceIds?`${seen.filter(c=>i.traceIds!.includes(c.id)).length} 條`:'全部')],again=>{const now=live()[n]?.traceIds;return seen.map(c=>{const on=!now||now.includes(c.id),b=act('',()=>{const all=new Set(now??seen.map(q=>q.id));if(on)all.delete(c.id);else all.add(c.id);if(!all.size)return;edit({traceIds:all.size===seen.length?undefined:[...all]});again()},'b-pick',c.name),mark=el('i','b-swatch');mark.style.cssText=`background:${c.color};width:14px`;const tick=el('span','b-pick-tick');if(on)tick.append(glyph('tick'));b.setAttribute('aria-pressed',String(on));b.append(tick,mark,el('span','b-pick-name',c.name));return b})}):null;
-  out.push(row(all.length>1?`X 範圍 ${n+1}`:'X 範圍',limit('min'),el('span','b-dash','–'),limit('max'),iconAct('close',`移除放大 ${n+1}`,()=>set(live().filter((_,k)=>k!==n)))),row('Y 範圍',up('min'),el('span','b-dash','–'),up('max')),
+  const edit=(change:Partial<PlotInset>)=>set(live().map((q,k)=>{if(k!==n)return q;const next={...q,...change};for(const f of ['box','left','right','traceIds'] as const)if(next[f]===undefined)delete next[f];return next})),field={number,say:(t:string)=>host.report(t),again:()=>host.redraw()};
+  const own=curves.some(c=>c.axis!=='right'&&!c.hidden)?'left':'right',up=rangeFields({...field,key:`${p.id}inset${n}y`,names:[`放大 ${n+1} Y 下限`,`放大 ${n+1} Y 上限`],now:[i[own]?.min,i[own]?.max],auto:['自動','自動'],set:(lo,hi)=>{
+   if(lo===undefined&&hi===undefined||i[own]&&(lo===undefined||hi===undefined)){edit({[own]:undefined});return}const part=curves.filter(c=>!c.hidden&&(c.axis??'left')===own).flatMap(c=>c.points.filter(q=>q.x>=i.min&&q.x<=i.max&&Number.isFinite(q.y)).map(q=>q.y)),[a,b]=sorted([lo??Number(Math.min(...part).toPrecision(3)),hi??Number(Math.max(...part).toPrecision(3))]);
+   if(!(a!<b!)){host.report('這兩個數字不能當範圍');return false}edit({[own]:{min:a!,max:b!}});return true}});
+  const seen=curves.filter(c=>!c.hidden&&!c.map),which=seen.length>1?styleButton(`放大 ${n+1} 的曲線`,()=>[el('span','b-face-note',i.traceIds?`${seen.filter(c=>i.traceIds!.includes(c.id)).length} 條`:'全部')],again=>{const now=live()[n]?.traceIds;return seen.map(c=>{const on=!now||now.includes(c.id),b=act('',()=>{const all=new Set(now??seen.map(q=>q.id));if(on)all.delete(c.id);else all.add(c.id);if(!all.size)return;edit({traceIds:all.size===seen.length?undefined:[...all]});again()},'b-pick',c.name),mark=el('i','b-swatch');mark.style.cssText=`background:${c.color};width:14px`;const tick=el('span','b-pick-tick');if(on)tick.append(glyph('tick'));b.setAttribute('aria-pressed',String(on));b.append(tick,mark,el('span','b-pick-name',...richNodes(c.name)));return b})}):null;
+  out.push(row(all.length>1?`X 範圍 ${n+1}`:'X 範圍',...rangeFields({...field,key:`${p.id}inset${n}`,names:[`放大 ${n+1} 起點`,`放大 ${n+1} 終點`],now:[i.min,i.max],digits:6,set:(lo,hi)=>edit({min:lo!,max:hi!})}),iconAct('close',`移除放大 ${n+1}`,()=>set(live().filter((_,k)=>k!==n)))),row('Y 範圍',...up),
    row('位置',choice(`放大 ${n+1} 位置`,[...PLACES.filter(([k])=>k===i.position||free.includes(k)),...(i.box?[['own','自己擺的'] as const]:[])] as [PlotInset['position']|'own',string][],i.box?'own':i.position,v=>{if(v!=='own')edit({position:v,box:undefined})}),which));
  }
- if(free.length&&all.length<4&&curves.some(c=>!c.hidden&&!c.map))out.push(el('div','b-actions',act(all.length?'再加一個':'加一個放大框',()=>addInset(host,p,curves),'b-link b-blue')));
+ if(free.length&&all.length<4&&curves.some(c=>!c.hidden&&!c.map))out.push(deeds(deed('inset',all.length?'再加一個':'加一個放大框',()=>addInset(host,p,curves))));
  return out;
 }
 /** One more magnified part, in the corner with the most room. */
@@ -85,9 +88,9 @@ export const addLine=(p:Plot,curves:Curve[])=>(s:Settings)=>{const axis=curves.s
 /** Lines at a fixed value of an axis. */
 export function lineRows(p:Plot,curves:Curve[],settings:Change,number:Num,refuse:Refuse):HTMLElement[]{
  const cfg=p.settings??defaults(),axes=[['left','Y'],['x','X'],...(curves.some(c=>c.axis==='right'&&!c.hidden)||cfg.references.some(r=>r.axis==='right')?[['right','右 Y'] as const]:[])] as const,many=cfg.references.length>1;
- const out=cfg.references.map((r,n)=>row(many?`第 ${n+1} 條`:'位置',choice(`參考線 ${n+1} 的軸`,axes,r.axis,axis=>settings(s=>{s.references[n]={...s.references[n],axis,value:middle(p,curves,axis)}})),entry(`參考線 ${n+1} 的位置`,String(Number(r.value.toPrecision(7))),t=>{const v=number(t);if(v!==undefined)settings(s=>{s.references[n].value=v})},true),lineButton(`參考線 ${n+1} `,{...REFERENCE_LINE,...(r.color?{color:r.color}:{}),...(r.width?{width:r.width}:{}),...(r.dash===undefined?{}:{dash:r.dash})},c=>settings(s=>{Object.assign(s.references[n],c)}),refuse,()=>{const words=entry(`參考線 ${n+1} 的文字`,r.text??'',t=>settings(s=>{if(t.trim())s.references[n].text=t.trim();else delete s.references[n].text}));words.placeholder='例如 −3 dB';return [row('文字',words)]}),iconAct('close',`移除參考線 ${n+1}`,()=>settings(s=>{s.references.splice(n,1)}))));
+ const out=cfg.references.map((r,n)=>row(many?`第 ${n+1} 條`:'位置',choice(`參考線 ${n+1} 的軸`,axes,r.axis,axis=>settings(s=>{s.references[n]={...s.references[n],axis,value:middle(p,curves,axis)}})),entry(`參考線 ${n+1} 的位置`,String(Number(r.value.toPrecision(7))),t=>{const v=number(t);if(v!==undefined)settings(s=>{s.references[n].value=v})},true),lineButton(`參考線 ${n+1} `,{...REFERENCE_LINE,...(r.color?{color:r.color}:{}),...(r.width?{width:r.width}:{}),...(r.dash===undefined?{}:{dash:r.dash})},c=>settings(s=>{Object.assign(s.references[n],c)}),refuse,()=>{const words=entry(`參考線 ${n+1} 的文字`,r.text??'',t=>settings(s=>{if(t.trim())s.references[n].text=t.trim();else delete s.references[n].text}));words.placeholder='例如 −3 dB';return [row('文字',richField(words))]}),iconAct('close',`移除參考線 ${n+1}`,()=>settings(s=>{s.references.splice(n,1)}))));
  for(const r of out)r.classList.add('b-ref');
- if(curves.some(c=>!c.hidden))out.push(el('div','b-actions',act(out.length?'再加一條':'加一條參考線',()=>settings(addLine(p,curves)),'b-link b-blue')));
+ if(curves.some(c=>!c.hidden))out.push(deeds(deed('ref',out.length?'再加一條':'加一條參考線',()=>settings(addLine(p,curves)))));
  return out;
 }
 /** A round value in the middle of an axis: a new line is always in sight. */

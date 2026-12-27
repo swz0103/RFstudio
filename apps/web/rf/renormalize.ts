@@ -6,6 +6,7 @@ import {shortName} from '../files';
 import {number,plain,show} from './frame';
 import {floor,impedance,netValues,NetworkTool,QUANTITIES,rowValues,sName,trace,type Quantity,type Row} from './network-tool';
 export class RenormalizeTool extends NetworkTool{
+ protected get example(){return 2 as const}
  private target='75';private reactance='0';private view:Quantity='db';private readonly shown=new Set(['1,0','0,0']);
  private readonly why=()=>undefined;
  protected render(){

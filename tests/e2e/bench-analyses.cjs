@@ -21,10 +21,19 @@ const know = ([[a, b], [c, d]]) => { const D = a * d - b * c, K = (1 - a * a - d
   const p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })).newPage(); p.setDefaultTimeout(10000);
   const errors = []; p.on('pageerror', e => errors.push(String(e)));
   await p.goto(PAGE); await p.locator('#bench').waitFor();
-  for (const n of ['穩定度', '增益與匹配', '時域', '串接', '兩檔比較', '傳輸線特性', '參考阻抗', '差模與共模', '矩陣數值']) assert.match(await (await analysis(p, n)).title(), /^先匯入/, n);
+  for (const n of ['時域', '兩檔比較', '傳輸線特性', '差模與共模']) assert.match(await (await analysis(p, n)).title(), /^放.*進來$/, n);
+  { // Numbers of one's own are enough: a transistor that is typed in, then changed, gives the closed formulas.
+    let t = await analysis(p, '穩定度'); assert.equal(await t.title(), '2 GHz 無條件穩定'); for (const [n, v] of [['S11', '0.6'], ['S12', '0.1'], ['S21', '5'], ['S22', '0.5']]) await t.fill(n, v);
+    const q = know([[.6, .1], [5, .5]]); assert.equal(await t.title(), '2 GHz 有條件穩定'); near(+await t.value('K'), q.K, 1e-3, 'K'); near(+await t.value('μ'), q.mu, 1e-3, 'mu'); await t.fill('S21', 'abc'); assert.match(await t.own.locator('.b-own .bad').innerText(), /看不懂「abc」/); await t.fill('S21', '5 ∠ 0');
+    t = await analysis(p, '增益與匹配'); assert.match(await t.title(), new RegExp(q.max.toFixed(1)), 'the same numbers serve the other tools'); t = await analysis(p, '雜訊圓'); await t.fill('最低雜訊', '1.25'); assert.match(await t.title(), /^最低雜訊 1\.25 dB/); t = await analysis(p, '矩陣數值'); await t.button('ABCD').click(); near(parseFloat(await t.own.locator('.b-matrix-cell b').first().innerText()), ((1 + .6) * (1 - .5) + .5) / 10, 1e-4, 'A');
+    // A table copied from a sheet, with words above it and no unit line.
+    t = await analysis(p, '濾波器指標'); await t.button('貼上資料').click(); const box = p.locator('.b-paste'); await box.locator('textarea').fill('1 2 3 4'); await box.getByRole('button', { name: '使用' }).click(); assert.match(await box.locator('[role=status]').innerText(), /4 個數字/);
+    await box.locator('textarea').fill(['Freq\tS11\t\tS21\t\tS12\t\tS22'].concat(Array.from({ length: 81 }, (_, i) => { const f = 1 + i * .1, l = -10 * Math.log10(1 + ((f - 5) / 1) ** 6); return [f, -20, 0, l, 0, l, 0, -20, 0].join('\t'); })).join('\n')); await box.getByRole('button', { name: '使用' }).click(); assert.match(await t.title(), /^帶通 5 GHz，帶寬 (1\.99|2)/);
+    assert.equal(await p.locator('.b-pick').count(), 0); await t.own.locator('.b-own-foot').getByRole('button', { name: '移除這組數值' }).click(); await t.button('貼上資料').waitFor(); await (await analysis(p, '穩定度')).own.locator('.b-own-foot').getByRole('button', { name: '移除這組數值' }).click();
+  }
   await p.locator('#file').setInputFiles([file('pad.s2p', pad), file('hot.s2p', hot), file('calm.s2p', calm), file('step.s2p', step), file('pair.s4p', pair(false)), file('other.s4p', pair(true)), file('antenna.s1p', f => [[[.4 * (f - 5e7) / (199 * 5e7), 0]]]), file('few.s2p', pad, freq.slice(0, 9)), file('uneven.s2p', pad, [1e9, 2e9, 5e9])]);
   await p.waitForFunction(() => document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert);
-  pass('without files every analysis says what it needs');
+  pass('every analysis works on typed or pasted numbers, or says what it needs');
 
   let t = await analysis(p, '穩定度'), q = know([[.6, .1], [5, .5]]);
   await t.pick('hot.s2p'); assert.equal(await t.title(), '整段都是有條件穩定'); near(+await t.value('K'), q.K, 1e-3, 'K'); near(+await t.value('μ'), q.mu, 1e-3, 'mu'); near(+await t.value('|Δ|'), q.D, 1e-3, 'delta');
@@ -56,7 +65,7 @@ const know = ([[a, b], [c, d]]) => { const D = a * d - b * c, K = (1 - a * a - d
 
   t = await analysis(p, '時域'); await t.pick('step.s2p'); let z = (await t.title()).match(/([\d.]+) 到 ([\d.]+) Ω/).slice(1).map(Number); near(z[1], 75, 3, 'highest impedance'); near(z[0], 50, 3, 'lowest impedance');
   await t.pick('uneven.s2p').catch(() => {}); await p.keyboard.press('Escape'); assert.match(await t.title(), /沿線阻抗/, 'an uneven grid cannot be chosen');
-  await t.select('看什麼', 'gate'); await t.fill('保留從', -1); await t.fill('保留到', 5); assert.match(await t.title(), /只保留 −1 到 5 ns/); await t.fill('保留到', -2); assert.equal(await t.title(), '時間閘設定不對'); await t.select('看什麼', 'ohms');
+  await t.select('看什麼', 'gate'); await t.fill('保留從', -1); await t.fill('保留到', 5); assert.match(await t.title(), /只保留 −1 到 5 ns/); await t.fill('保留到', -2); assert.match(await t.title(), /只保留 −2 到 −1 ns/, 'the two ends may be typed in any order'); await t.select('看什麼', 'ohms');
   pass('the impedance along the line shows the 75 ohm section');
 
   t = await analysis(p, '串接'); await t.pick('pad.s2p'); await t.pick('pad.s2p', 1); const rows = b => b.toString('utf8').split(/\r?\n/).filter(l => /^\s*[-\d.]/.test(l)).map(l => l.trim().split(/\s+/).map(Number));

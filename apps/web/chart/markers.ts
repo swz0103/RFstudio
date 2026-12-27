@@ -8,8 +8,10 @@ import {appearancePreset,MARK_LOOK,type MarkLook} from '../../../packages/model/
 import type {Settings} from '../../../packages/model/plot';
 import {wrappedPhaseDelta} from '../../../packages/rf-core/phase';
 import {download} from '../browser/export';
-import {act,choice,el,entry,iconAct} from '../dom';
+import {choice,el,entry,iconAct} from '../dom';
 import type {BenchHost} from '../host';
+import {plainText} from '../../../packages/format/rich-text';
+import {deed,deeds} from '../picture-rows';
 import {row,symbolButton} from '../style-buttons';
 const num=(v:number,digits=5)=>String(Number(v.toPrecision(digits))).replace('-','−'),signed=(v:number)=>(v>0?'+':'')+num(v);
 const unit=(name:string|undefined)=>/\(([^()]+)\)\s*$/.exec(name??'')?.[1]??'';
@@ -27,10 +29,10 @@ export class MarkerPanel{
   if(!curves.some(c=>c.id===this.trace))this.trace=curves[0].id;const c=curves.find(c=>c.id===this.trace)!,trace=p.traces.find(t=>t.id===c.id);
   const add=(at:readonly number[])=>{const all=at.filter(i=>i>=0&&!p.markers.some(m=>m.traceId===c.id&&m.index===i));if(!all.length){host.report('這裡已經有標記，或沒有有效的點');return}const q=structuredClone(p);let n=Math.max(0,...markerNumbers(q.markers));q.markers.forEach((m,i)=>{m.number??=markerNumbers(p.markers)[i]});for(const index of new Set(all))q.markers.push({traceId:c.id,index,number:++n});host.dispatch({type:'replace',plots:host.plots().map(o=>o.id===p.id?q:o)})};
   const value=(label:string,hint:string,run:(v:number)=>void)=>{const i=entry(label,'',t=>{const v=Number(t.replace('−','-'));if(!t.trim())return;if(!Number.isFinite(v)){host.report('請輸入數字');this.refresh();return}run(v);this.refresh()},true);i.placeholder=hint;return i};
-  const out:HTMLElement[]=[el('div','',row('曲線',choice('標記的曲線',curves.map(q=>[q.id,q.name] as const),c.id,id=>{this.trace=id;this.refresh()})),
+  const out:HTMLElement[]=[el('div','',row('曲線',choice('標記的曲線',curves.map(q=>[q.id,plainText(q.name)] as const),c.id,id=>{this.trace=id;this.refresh()})),
    row(xy?'加在 X':'加在頻率',value('加標記的位置',xy?unit(c.xLabel)||'數值':'GHz',v=>add([this.find(p,c,v)]))),
    ...(xy?[row('加在 Y 等於',value('目標值',unit(c.yLabel)||'數值',v=>{if(trace?.mode==='phase'){host.report('相位會在 ±180° 跳接；請改用展開相位再找');return}const hits=targetCrossings(c.points,v);if(!hits.length){host.report(`曲線沒有經過 ${num(v)}`);return}add(hits.slice(0,12).map(q=>nearest(c.points,q.x)));host.report(`經過 ${num(v)} 的位置：`+hits.slice(0,6).map(q=>num(q.x,6)).join('、')+(hits.length>6?` 等 ${hits.length} 處`:''))}))]:[])),
-   ...(xy?[el('div','b-actions',act('標最高點',()=>add([extremum(c.points,'max')])),act('標最低點',()=>add([extremum(c.points,'min')])))]:[])];
+   ...(xy?[deeds(deed('peak','標最高點',()=>add([extremum(c.points,'max')])),deed('dip','標最低點',()=>add([extremum(c.points,'min')])))]:[])];
   if(!p.markers.length)return out;
   const numbers=markerNumbers(p.markers),point=(i:number)=>{const m=p.markers[i],q=host.curves(p).find(q=>q.id===m.traceId);return {m,q,at:q?.points[m.index],trace:p.traces.find(t=>t.id===m.traceId)}},from=numbers.indexOf(this.base),base=from<0?undefined:point(from);if(from<0)this.base=0;
   const key=xy?'appearance':'rfAppearance',look=p.settings?.[key]?.marks??MARK_LOOK,put=(c:Partial<MarkLook>)=>settings(s=>{const a=s[key]??appearancePreset('standard'),q={...(a.marks??MARK_LOOK),...c};for(const k of ['color','fill'] as const)if(q[k]===undefined)delete q[k];s[key]={...a,marks:q}});
@@ -43,7 +45,7 @@ export class MarkerPanel{
    const x=entry(`M${numbers[i]} 的位置`,xy?num(at.x,7).replace('−','-'):d?num(d.frequencyHz/1e9,7):'',v=>{const w=Number(v);const k=Number.isFinite(w)&&v.trim()?this.find(p,q,w):-1;if(k<0||!host.dispatch({type:'marker-update',plotId:p.id,slot:i,expected:m,index:k}))this.refresh()},true),dot=el('i','b-mark-dot',String(numbers[i]));dot.style.background=q.color;
    list.append(el('div','b-mark',dot,el('div','',el('div','b-cell',x,el('span','b-dash',xy?unit(q.xLabel):'GHz')),...lines.filter(Boolean).map(s=>el('p','',s))),iconAct('close',`移除 M${numbers[i]}`,()=>{host.dispatch({type:'marker-remove',plotId:p.id,slot:i,expected:m})})));
   }
-  out.push(list,el('div','b-actions',act('CSV 數據',()=>this.csv(p)),act('全部移除',()=>{const q=structuredClone(p);q.markers=[];host.dispatch({type:'replace',plots:host.plots().map(o=>o.id===p.id?q:o)})})));return out;
+  out.push(list,deeds(deed('csv','CSV 數據',()=>this.csv(p)),deed('bin','全部移除',()=>{const q=structuredClone(p);q.markers=[];host.dispatch({type:'replace',plots:host.plots().map(o=>o.id===p.id?q:o)})})));return out;
  }
  private difference(p:Plot,a:Known,b:Known):string{
   if(p.kind!=='xy'){const x=this.details(p,a.m),y=this.details(p,b.m);return x&&y?`差 ${signed((y.frequencyHz-x.frequencyHz)/1e9)} GHz${x.db!==null&&y.db!==null?`，${signed(y.db-x.db)} dB`:''}`:''}

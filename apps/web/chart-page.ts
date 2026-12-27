@@ -1,6 +1,7 @@
 import type {TracePatch} from '../../packages/app/plot-commands';
 import {defaults,type Plot,type Settings} from '../../packages/model/plot';
 import {appearancePreset,gridOf,type Appearance,type ChartFont} from '../../packages/model/appearance';
+import {plainText} from '../../packages/format/rich-text';
 import {fontOptions} from '../../packages/format/fonts';
 import {TIDY_LINE} from '../../packages/chart/multi';
 import {DASH,addInset,addLine} from './chart/axes';
@@ -17,6 +18,8 @@ import {LAYOUTS,Windows,type Layout,type Pane} from './frame/windows';
 import type {BenchHost} from './host';
 import {openContextMenu,type MenuItem} from './menu';
 import {FIGURE_FILES,type FigureOutput} from './output';
+import {openAddCurve} from './chart/add-curve';
+import {previewChart} from './chart/figure-rows';
 import {inkList,LEGEND,inkNow,setInk,setLegend,type Ink} from './chart/inks';
 import {PropsPanel,type Tab} from './props';
 
@@ -78,6 +81,8 @@ export class ChartPage {
   this.windows.open('p:'+p.id);this.activate('p:'+p.id);if(this.charts.get(p.id)?.mark({traceId:t.id,index:at.row})===false)h.report('這一點不在圖的範圍內，請按「看全部」');
  }
  async copy(p=this.current()){if(p)await this.out.copy(p)}
+ /** The file as it will be, before it is written. */
+ preview(){const p=this.current();if(p?.traces.length)previewChart(this.host,this.out,p.id);else this.host.report('還沒有圖表可以輸出；請先匯入量測檔')}
  /** One press writes the file. */
  export(){const p=this.current();if(p)return void this.out.image(p);this.host.report('還沒有圖表可以輸出；請先匯入量測檔')}
  /** Draw the charts on screen again. */
@@ -99,13 +104,13 @@ export class ChartPage {
  private sync(){
   for(const k of this.windows.visible)if(k[0]==='t')this.tables.get(k.slice(2))?.update();
   const plots=this.host.plots(),sources=this.host.sources(),seen=this.windows.visible,has=this.windows.visible.length>0,list=[...sources.filter(s=>this.tables.has(s.id)).map(s=>this.tab('t:'+s.id,shortName(s),seen)),...plots.map(p=>this.tab('p:'+p.id,p.title||'未命名',seen))];
-  const add=iconAct('plus','新增圖表或表格',e=>{const r=(e.currentTarget as HTMLElement).getBoundingClientRect();openContextMenu([...KINDS.map(([k,,name])=>({label:'新增'+name+(k==='smith'?'':'圖'),run:()=>this.add(k)})),'-',{label:'新增空白表格',run:()=>void this.fresh()}],r.left,r.top-130,'新增')});refill(this.tabs,...list,add);
+  const add=iconAct('plus','新增圖表或表格',e=>{const b=e.currentTarget as HTMLElement,r=b.getBoundingClientRect(),p=this.current();openContextMenu([...(p&&this.active!=='table'?[{label:'加曲線到這張圖…',run:()=>openAddCurve(this.host,p.id,this.tabs.querySelector<HTMLElement>('.b-icon')??b)},'-' as const]:[]),...KINDS.map(([k,,name])=>({label:'新增'+name+(k==='smith'?'':'圖'),run:()=>this.add(k)})),'-',{label:'新增空白表格',run:()=>void this.fresh()}],r.left,r.top-(p?165:130),'新增')});refill(this.tabs,...list,add);
   for(const b of Array.from(this.arranged.children) as HTMLElement[])b.setAttribute('aria-pressed',String(b.dataset.k===this.windows.layout));this.arranged.hidden=!has;
   const t=this.tableNow;if(t){if(this.facts.firstChild!==t.facts)this.facts.replaceChildren(t.facts)}else this.facts.replaceChildren();
   this.nothing.hidden=has;if(!has)this.empty();this.on.changed();
  }
  private tab(k:string,text:string,seen:readonly string[]){
-  const id=k.slice(2),chart=k[0]==='p',b=act('',()=>{this.windows.open(k);this.activate(k)},'b-tab'+(seen.includes(k)?' vis':''));b.append(icon(chart?'chart':'data'),el('span','',text));b.setAttribute('aria-pressed',String(k===this.windows.active));b.title=text;b.dataset.k=k;
+  const id=k.slice(2),chart=k[0]==='p',b=act('',()=>{this.windows.open(k);this.activate(k)},'b-tab'+(seen.includes(k)?' vis':''));b.append(icon(chart?'chart':'data'),el('span','',chart?plainText(text):text));b.setAttribute('aria-pressed',String(k===this.windows.active));b.title=text;b.dataset.k=k;
   b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();const h=this.host,items:MenuItem[]=chart?[{label:'複製這張圖',run:()=>{const n=h.newId();h.dispatch({type:'duplicate',id,newId:n},n)}},{label:'往前移',run:()=>{h.dispatch({type:'move',id,direction:-1})}},{label:'往後移',run:()=>{h.dispatch({type:'move',id,direction:1})}},'-',{label:'刪除',run:()=>{h.dispatch({type:'remove',id})}}]:[{label:'收起表格',run:()=>{this.windows.close(k);this.tables.get(id)?.dispose();this.tables.delete(id);this.sync()}}];openContextMenu(items,e.clientX,e.clientY-120,chart?'圖表分頁':'表格分頁')};return b;
  }
  private empty(){
@@ -132,15 +137,15 @@ export class ChartPage {
    {kind:'pick',label:'曲線配色',options:[...(p&&!inkNow(p)?[['','自訂'] as const]:[]),...inkList()],value:p?inkNow(p):'bench',wide:76,off:none,run:v=>{if(p&&v)setInk(h,p,v as Ink)}},
    {kind:'pick',label:'圖例位置',options:[...LEGEND,...(cfg.legend==='bottom'&&!cfg.legendAuto?[['bottom','下方'] as const]:[])],value:cfg.legendAuto?'auto':cfg.legend,wide:78,off:none,run:v=>{if(p)this.settings(p,s=>setLegend(s,v))}}]];
   const line:readonly [readonly Field[],readonly Field[]]=[[
-   {kind:'pick',label:'要改的曲線',options:p?.traces.map(t=>[t.id,t.name] as const)??[],value:c?.id??'',wide:118,off:none,run:v=>{this.trace=v;if(this.open.has('style'))this.props.select(v);this.on.changed()}},{kind:'color',label:'曲線顏色',icon:'pen',value:c?.color??'#ffffff',off:none,run:v=>edit({color:v})}],[
+   {kind:'pick',label:'要改的曲線',options:p?.traces.map(t=>[t.id,plainText(t.name)] as const)??[],value:c?.id??'',wide:118,off:none,run:v=>{this.trace=v;if(this.open.has('style'))this.props.select(v);this.on.changed()}},{kind:'color',label:'曲線顏色',icon:'pen',value:c?.color??'#ffffff',off:none,run:v=>edit({color:v})}],[
    {kind:'pick',label:'曲線線型',options:[...DASH,...(DASH.some(([k])=>k===(c?.dash??''))?[]:[[c!.dash!,'自訂'] as const])],value:c?.dash??'',wide:68,off:none,run:v=>edit({dash:v})},{kind:'number',label:'曲線線寬',value:c?String(c.width??(cfg.tidy?TIDY_LINE:1.8)):'',off:none,run:v=>{const n=this.number(v);if(n!==undefined)edit({width:n})}},
    {kind:'pick',label:'曲線資料點',options:[['line','只畫線'],['both','線與點'],['points','只畫點'],...(p?.kind==='xy'?[['bars','長條'] as const]:[])],value:c?.display??'line',wide:70,off:none,run:v=>{if(p&&c)edit({display:v as NonNullable<typeof c.display>,...withPoints(c,v as NonNullable<typeof c.display>,h.curves(p).find(q=>q.id===c.id)?.points.length??0)})}}]];
   const flat=p&&p.kind!=='xy'?'只有直角座標圖可以用':none,source=c&&!c.derivation?c.sourceId:h.sources().at(-1)?.id;
   return [{name:'檔案',tools:[data,files,{icon:'data',text:'看數值',off:!source&&'先匯入量測檔',run:()=>{if(source)this.table(source)}}]},
    {name:'圖的種類',tools:KINDS.map(([k,i,text])=>({icon:i,text,...kind(k)}))},{name:'文字與配色',rows:look},{name:'曲線樣式',rows:line},
-   {name:'加註',tools:[{icon:'grid',text:'格線',off:flat,run:from=>{if(p)this.grids(p,from)}},{icon:'mark',text:'標記',off:none,run:()=>this.style('marks')},{icon:'ref',text:'參考線',off:flat,run:()=>{if(p){this.settings(p,addLine(p,h.curves(p)));this.props.turn('refs')}}},{icon:'inset',text:'局部放大',off:flat,run:()=>{if(p){if(addInset(h,p,h.curves(p)))this.props.turn('inset');else h.report('放大框最多四個')}}}]},
+   {name:'加註',tools:[{icon:'chart',text:'加曲線',off:!p&&'先新增圖表',run:from=>{if(p)openAddCurve(h,p.id,from)}},{icon:'grid',text:'格線',off:flat,run:from=>{if(p)this.grids(p,from)}},{icon:'mark',text:'標記',off:none,run:()=>this.style('marks')},{icon:'ref',text:'參考線',off:flat,run:()=>{if(p){this.settings(p,addLine(p,h.curves(p)));this.props.turn('refs')}}},{icon:'inset',text:'局部放大',off:flat,run:()=>{if(p){if(addInset(h,p,h.curves(p)))this.props.turn('inset');else h.report('放大框最多四個')}}}]},
    {name:'檢視',tools:[{icon:'box',text:'框選放大',on:this.boxing,off:flat,run:()=>this.box(!this.boxing)},{icon:'fit',text:'看全部',key:'Ctrl R',off:none,run:()=>{const q=this.current();if(q)seeAll(h,q)}},{icon:'file',text:'輸出版面',on:this.paper,off:none,run:()=>{this.paper=!this.paper;this.redraw();this.on.changed()}}]},
-   {name:'輸出',tools:[{icon:'copy',text:'複製圖片',key:'Ctrl J',off:none,run:()=>void this.copy()},{icon:'form',text:'圖表細節',key:'Ctrl U',on:this.open.has('style'),off:!p&&'先新增圖表',run:()=>this.toggle('style')},{icon:'exp',text:'輸出',key:'Ctrl G',off:none,main:true,run:()=>this.export()}],rows:[[{kind:'pick',label:'輸出格式',options:FIGURE_FILES,value:this.out.page.format,wide:82,run:v=>{this.out.set({format:v as Page['format']});h.redraw()}}],this.out.page.format==='png'?[{kind:'pick',label:'輸出解析度',options:DPI.map(n=>[String(n),n+' dpi'] as const),value:String(this.out.page.dpi),wide:82,run:v=>{this.out.set({dpi:Number(v) as Page['dpi']});h.redraw()}}]:[]]}];
+   {name:'輸出',tools:[{icon:'view',text:'預覽',off:none,run:()=>this.preview()},{icon:'copy',text:'複製圖片',key:'Ctrl J',off:none,run:()=>void this.copy()},{icon:'form',text:'圖表細節',key:'Ctrl U',on:this.open.has('style'),off:!p&&'先新增圖表',run:()=>this.toggle('style')},{icon:'exp',text:'輸出',key:'Ctrl G',off:none,main:true,run:()=>this.export()}],rows:[[{kind:'pick',label:'輸出格式',options:FIGURE_FILES,value:this.out.page.format,wide:82,run:v=>{this.out.set({format:v as Page['format']});h.redraw()}}],this.out.page.format==='png'?[{kind:'pick',label:'輸出解析度',options:DPI.map(n=>[String(n),n+' dpi'] as const),value:String(this.out.page.dpi),wide:82,run:v=>{this.out.set({dpi:Number(v) as Page['dpi']});h.redraw()}}]:[]]}];
  }
  /** Keys known from Origin. */
  key(e:KeyboardEvent):boolean{

@@ -4,6 +4,7 @@ import {listed} from '../../../packages/model/dataset';
 import type {Point} from '../../../packages/model/point';
 import type {Source} from '../../../packages/model/source';
 import {choice,el} from '../dom';
+import {sign} from '../picture-rows';
 import {shortName} from '../files';
 import type {BenchHost} from '../host';
 /** A curve ready to work on. A missing value is NaN, so nothing is joined across it. */
@@ -13,6 +14,7 @@ export const opt=(name:string,node:HTMLElement):HTMLElement=>el('div','b-opt',el
 /** One curve of any file: a network parameter in a format, or two columns of a table. */
 export class CurvePick{
  file='';private x=0;private y=1;private param='';private chosen:Mode='db';private allowed:readonly Mode[]=['db','phase-unwrapped'];
+ /** Asks for numbers to be pasted, offered beside the file. */ask:(()=>void)|undefined;
  constructor(private readonly host:BenchHost,private readonly tag=''){}
  /** The format in use: the chosen one, or the first that the work at hand accepts. */
  get mode():Mode{return this.allowed.includes(this.chosen)?this.chosen:this.allowed[0]}
@@ -36,7 +38,7 @@ export class CurvePick{
  rows(change:()=>void,modes:readonly Mode[]=['db','phase-unwrapped']):HTMLElement[]{
   this.allowed=modes;
   const s=this.source(),d=s&&this.host.parsed(s.id);if(!s||!d)return [];const n=(t:string)=>t+this.tag;
-  const out=[opt(n('檔案'),choice(n('檔案'),this.host.sources().map(q=>[q.id,shortName(q)] as const),s.id,id=>{this.file=id;change()}))];
+  const files=choice(n('檔案'),this.host.sources().map(q=>[q.id,shortName(q)] as const),s.id,id=>{this.file=id;change()}),out=[opt(n('檔案'),this.ask?el('div','b-cell',files,sign('copy','貼上數據'+this.tag,this.ask)):files)];
   if(d.net){const list:[string,string][]=[];for(let i=0;i<d.net.ports;i++)for(let j=0;j<d.net.ports;j++)list.push([`${i},${j}`,`S${i+1}${j+1}`]);
    const what=choice(n('參數'),list,this.param,p=>{this.param=p;change()});
    out.push(opt(n('參數'),modes.length>1?el('div','b-cell',what,choice(n('格式'),modes.map(m=>[m,m==='db'?'dB':rfModeLabels[m].replace(/ \(.*/,'')] as const),this.mode,m=>{this.chosen=m;change()})):what))}

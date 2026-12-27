@@ -48,6 +48,14 @@ const f = Array.from({ length: 40 }, (_, i) => 1 + i / 4), loss = (a, b) => [['f
   for (let i = 0; i < 4; i++) { await p.keyboard.press('Control+z'); await p.waitForTimeout(120); } assert.equal(await text(0, 0), '1'); assert.doesNotMatch(await head(), /格公式/);
   pass('single cells have formulas that follow their inputs and fill down');
 
+  { // Rows: put in, filled, taken away with the menu of the row number, and undone.
+    const heads = p.locator('.w-win.on td.b-rownum[data-row]'), total = await heads.count(), was = [await text(0, 0), await text(1, 0)];
+    await cell(1, 0).click(); await tool(p, '插入列').click(); assert.equal(await text(1, 0), ''); assert.equal(await text(2, 0), was[1]); await cell(1, 0).click(); await p.keyboard.type('77'); await p.keyboard.press('Enter'); assert.equal(await text(1, 0), '77');
+    await heads.nth(1).click({ button: 'right' }); await shot('row-menu'); await item('刪除這一列'); assert.equal(await text(1, 0), was[1]); assert.equal(await heads.count(), total);
+    await p.keyboard.press('Control+z'); await p.waitForTimeout(120); assert.equal(await text(1, 0), '77'); for (let i = 0; i < 2; i++) { await p.keyboard.press('Control+z'); await p.waitForTimeout(120); } assert.deepEqual([await text(0, 0), await text(1, 0)], was);
+    pass('rows are put in and taken away, one step each to undo');
+  }
+
   // Words: a column of the file, an empty column that takes them, sorting and filtering by them.
   await go(p, '檔案'); await p.locator('#file').setInputFiles([csv('samples.csv', [['date', 'x', 'sample', 'y'], ['2026-12-01', 1, 'W3', 5], ['2026-12-02', 2, 'W1', 6], ['2026-12-03', 3, 'W2', 7]])]); await table(p, 'samples'); assert.deepEqual([await text(0, 0), await text(0, 1), await text(0, 2), await text(0, 3)], ['2026-12-01', '1', 'W3', '5']); assert.match(await head(), /4 欄/);
   await cell(1, 2).click(); await p.keyboard.type('W9 重測'); await p.keyboard.press('Enter'); assert.equal(await text(1, 2), 'W9 重測'); await p.locator('.w-win.on .b-col-add button').click(); await p.keyboard.press('Escape'); await cell(0, 4).click(); await p.keyboard.type('good'); await p.keyboard.press('Enter'); assert.equal(await text(0, 4), 'good'); assert.match(await cell(0, 4).getAttribute('class'), /words/);

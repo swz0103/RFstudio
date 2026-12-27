@@ -87,7 +87,7 @@ export function initBench(host:BenchHost):Bench{
    ...([['SOLT','solt','短路 開路 匹配 直通 二埠'],['四埠 SOLT','sol4','四埠 S4P'],['單線 TRL','trl','直通 反射 傳輸線'],['多線 TRL','mtrl','multiline 傳輸線'],['SOL','sol','單埠 一埠'],['去嵌入','deembed','扣除治具 fixture deembed 夾具 左右治具'],['去嵌入：用直通板','split','2xthru 2×thru 對半分 扣除治具 夾具']] as const).map(([name,key,words])=>({name,where:'校正',words,run:()=>{go('cal');cal.open('setup',key)}})),
    {name:'TRL 線長設計',where:'校正',words:'線長 design',run:()=>{go('cal');cal.open('design')}},{name:'校正件參數萃取',where:'校正',words:'cal kit C0 L0 延遲',run:()=>{go('cal');cal.open('extract')}},
    ...ANALYSES.map(t=>({name:t.name,where:'分析',words:t.words,run:()=>{go('analysis');tools.open(t)}})),
-   {name:'複製圖片',where:page==='diagram'?'方塊圖':'圖表',words:'copy',run:()=>void(page==='diagram'?diagram.copyPicture():chart.copy())},{name:'輸出',where:'圖表',words:'png svg pdf csv 列印 export',run:write},
+   {name:'複製圖片',where:page==='diagram'?'方塊圖':'圖表',words:'copy',run:()=>void(page==='diagram'?diagram.copyPicture():chart.copy())},{name:'輸出',where:'圖表',words:'png svg pdf csv 列印 export',run:write},{name:'預覽輸出',where:page==='diagram'?'方塊圖':'圖表',words:'preview 預覽視窗',run:()=>{if(page==='diagram')diagram.preview();else{if(page!=='chart')go('chart');chart.preview()}}},
    {name:'示範資料',where:'資料',words:'demo',run:()=>void host.project.demo()},{name:'存一份在瀏覽器',where:'專案',words:'備份 keep',run:()=>void host.project.keep()},{name:'還原瀏覽器裡的那份',where:'專案',words:'存檔 繼續上次 restore',run:()=>void host.project.restore()},{name:'還原更早的一份',where:'專案',words:'備份 復原 recover',run:()=>void host.project.recover()},{name:'快捷鍵',where:'說明',words:'keyboard shortcut 鍵盤',run:()=>openShortcuts(PAGES.find(([k])=>k===page)![1])},{name:'遷移舊工作區',where:'專案',run:()=>press('legacy')}];
   const setting=(name:string,tab:Tab,words:string,label?:string):Command=>({name,where:'圖表設定',words,run:()=>{go('chart');if(!chart.style(tab,label))host.report('請先打開一張圖')}});
   return [...list,...CURVE_OPS.map(([op,name])=>({name,where:'曲線運算',words:'資料運算 curve',run:()=>curve(op)})),setting('標記','marks','marker 最高 最低 目標值 差值'),setting('局部放大','look','inset zoom','局部放大'),setting('對數座標','look','log 刻度 軸','X 軸下限'),setting('刻度間距','look','主刻度 次刻度 小刻度 刻度線 tick unit','X 軸主刻度間距'),setting('格線','look','grid 主格線 次格線 顏色 粗細 虛線','X 軸主格線'),setting('軸名稱與範圍','look','座標軸 標題 單位 上限 下限 刻度','X 軸名稱'),setting('參考線','look','水平線 垂直線 限制線 reference line','參考線 1 的位置'),setting('圖例','look','legend 外框 底色 欄數 位置','圖例'),setting('字體與字級','look','font 文字 大小 名稱','字體'),setting('配色','look','顏色 黑白 color','配色'),
@@ -114,16 +114,16 @@ export function initBench(host:BenchHost):Bench{
   if(page==='chart'&&!typing(e.target)&&chart.key(e))done();
  });
  // Numbers copied elsewhere become a table of their own when no table is being worked on.
- document.addEventListener('paste',e=>{if(e.defaultPrevented||page!=='chart'||typing(e.target)||document.querySelector('dialog[open]'))return;const t=e.clipboardData?.getData('text/plain')??'';if(/\d/.test(t)&&/[\t\n,;]/.test(t.trim())){e.preventDefault();void chart.fresh(t)}});
+ document.addEventListener('paste',e=>{if(e.defaultPrevented||page!=='chart'&&page!=='analysis'||typing(e.target)||document.querySelector('dialog[open]'))return;const t=e.clipboardData?.getData('text/plain')??'';if(/\d/.test(t)&&/[\t\n,; ]/.test(t.trim())){e.preventDefault();if(page==='analysis')tools.paste(t);else void chart.fresh(t)}});
 
  // Messages: quiet ones fade, problems stay until the next message.
  let fade=0;const status=byId('status');
- const announce=()=>{const text=(status.textContent??'').replace(/^(Error|TypeError): /,'').replace(/：(Error|TypeError): /,'：').trim();clearTimeout(fade);toast.hidden=!text;toast.textContent=text;toast.title=text;const bad=/失敗|錯誤|無法|不能|請先|Error|超過|不足/.test(text);toast.classList.toggle('bad',bad);if(!bad)fade=window.setTimeout(()=>{toast.hidden=true},6000)};
+ const announce=()=>{const text=(status.textContent??'').replace(/^(Error|TypeError): /,'').replace(/：(Error|TypeError): /,'：').trim();clearTimeout(fade);toast.hidden=!text;toast.textContent=text;toast.title=text;const bad=/失敗|錯誤|無法|不能|請先|Error|超過|不足/.test(text);toast.classList.toggle('bad',bad);toast.classList.toggle('pop',bad);if(bad)fade=window.setTimeout(()=>toast.classList.remove('pop'),7000);else fade=window.setTimeout(()=>{toast.hidden=true},6000)};
  new MutationObserver(announce).observe(status,{childList:true,characterData:true,subtree:true});
 
  function paint(){
   last.note(page);
-  const s=host.save();name.textContent=(s.name??'新專案').replace(/\.rfproject$/i,'');saved.textContent=SAVED[s.kind];saved.dataset.kind=s.kind;
+  const s=host.save();name.textContent=(s.name??'新專案').replace(/\.rfproject$/i,'');saved.textContent=SAVED[s.kind];saved.dataset.kind=s.kind;saved.title=SAVED[s.kind];
   const h=host.history();while(log.length&&log.at(-1)!.depth>h.past)log.pop();
   if(h.past>(log.at(-1)?.depth??0))log.push({depth:h.past,text:h.last,at:new Date().toLocaleTimeString('zh-Hant',{hour:'2-digit',minute:'2-digit',hour12:false})});
   refresh();

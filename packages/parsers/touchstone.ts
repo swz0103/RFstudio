@@ -62,9 +62,9 @@ function scan1(text:string,ports:number):Section{
  for(const row of lines(text)){
   const {line}=row;
   // A two-port file may end with noise rows (f, Fmin, |Γopt|, angle, Rn): five columns, and the frequency starts again.
-  if(ports===2&&tokens&&tokens%9===0&&line.length<=FAST_LINE_LIMIT){
-   const t=line.split(/\s+/),f=Number(t[0]);
-   if(t.length===5&&f<=last)return {ports,order:'21_12',option:parseOption(option),start,end:row.start,tokens};
+  if(ports===2&&tokens%9===0&&!line.startsWith('#')){
+   const f=parseFloat(line);
+   if(tokens&&f<=last&&line.length<=FAST_LINE_LIMIT&&line.split(/\s+/).length===5)return {ports,order:'21_12',option:parseOption(option),start,end:row.start,tokens};
    last=f;
   }
   if(line.startsWith('['))throw Error('有 Touchstone 2 的關鍵字，但缺少 [Version]');

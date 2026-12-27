@@ -1,10 +1,10 @@
 import {fileOrder,type Dataset,type DatasetView,type ParsedView} from '../model/dataset';
-import {MAX_TEXT,type ColumnFormat,type SheetEdit,type TableEdits} from '../model/table-edit';
+import {EDIT_LIMITS,MAX_TEXT,type ColumnFormat,type SheetEdit,type TableEdits} from '../model/table-edit';
 import {ownParsed} from '../model/parsed-ownership';
 import {compileExpression,expressionNames,parseExpression,type Node} from '../analysis/expression';
 import {cellRef,columnsRead,evaluateCell,letterIndex,parseCellFormula} from '../analysis/cell-formula';
 export const emptyEdit=(sheet:number):SheetEdit=>({sheet,cells:[],masked:[],rows:0,columns:[],names:[]});
-const isEmpty=(e:SheetEdit)=>!e.cells.length&&!e.masked.length&&!e.rows&&!e.columns.length&&!e.names.length&&!e.order&&!e.widths?.length&&!e.formats?.length&&!e.formulas?.length&&!e.texts?.length;
+const isEmpty=(e:SheetEdit)=>!e.cells.length&&!e.masked.length&&!e.rows&&!e.columns.length&&!e.names.length&&!e.order&&!e.widths?.length&&!e.formats?.length&&!e.formulas?.length&&!e.texts?.length&&!e.lines;
 /** Spreadsheet column letters: 0 → A, 26 → AA. */
 export function columnLetter(i:number):string{let s='';for(let n=i+1;n>0;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s}
 /** Columns a formula reads, by letter or by [name]. */
@@ -17,7 +17,16 @@ function formulaColumns(formula:string,columns:readonly string[],own:number){
 const cellFormulas=(e:SheetEdit)=>e.formulas??[];
 /** Most cells the ranges of all formulas together may visit. */
 const VISITS=50_000_000;
-function applySheet(t:DatasetView,e:SheetEdit):Dataset{
+const lined=new WeakMap<object,{base:DatasetView;value:DatasetView}>();
+/** The sheet with rows put in or taken out, before any cell is changed. */
+export function linedUp(base:DatasetView,lines:SheetEdit['lines']):DatasetView{
+ if(!lines)return base;const known=lined.get(lines);if(known?.base===base)return known.value;
+ const rows:(readonly (number|null)[])[]=[],from:number[]=[],empty=new Array<null>(base.columns.length).fill(null);
+ for(const [first,count] of lines){if(first>=0&&first+count>base.rows.length)throw Error('資料列不存在');for(let i=0;i<count;i++){from.push(first<0?-1:first+i);rows.push(first<0?empty:base.rows[first+i])}}
+ const value={...base,rows,...(base.texts?{texts:base.texts.map(x=>({...x,values:from.map(r=>r<0?null:x.values[r]??null)}))}:{})};lined.set(lines,{base,value});return value;
+}
+function applySheet(file:DatasetView,e:SheetEdit):Dataset{
+ const t=linedUp(file,e.lines);
  const base=t.columns.length,columns=[...t.columns,...e.columns.map(c=>c.name)],width=columns.length,count=t.rows.length+e.rows,wordy=new Set(e.texts);
  if(count*width>2_000_000)throw Error('表格太大');
  const texts=[...(t.texts??[]).map(x=>({...x})),...[...wordy].map(id=>({id,name:'',before:id,values:[] as (string|null)[]}))].map(x=>({...x,values:Array.from({length:count},(_,r)=>x.values[r]??null)})),wordsOf=new Map(texts.map(x=>[x.id,x]));
@@ -132,6 +141,31 @@ export const formulaKept=(formula:string,names:readonly string[],order:readonly 
 /** The same formula for a cell further down or to the right, as it is shown; what follows a $ stays. */
 export function shiftFormula(formula:string,names:readonly string[],down:number,right:number):string{
  return formula.replace(TOKEN,(t:string,at:number,all:string)=>{if(names.includes(t)||!cellRef(t)||/^\s*\(/.test(all.slice(at+t.length)))return t;const m=/^(\$?)([A-Za-z]+)(\$?)(\d+)$/.exec(t)!,c=letterIndex(m[2].toUpperCase())+(m[1]?0:right),r=Number(m[4])+(m[3]?0:down);if(c<0||r<1)throw Error('公式會指到表格外面');return m[1]+columnLetter(c)+m[3]+r});
+}
+/** Put `count` empty rows in before row `at`, or take that many away from there when it is negative. The sheet as it was
+ * imported is needed here. What was written in a row goes with it, and formulas go on reading the same cells. */
+export function changeRows(file:DatasetView,e:SheetEdit,at:number,count:number):SheetEdit{
+ const own=linedUp(file,e.lines).rows.length,total=own+e.rows,gone=Math.max(0,-count),to=rowShift(at,count);
+ if(gone&&gone>=total)throw Error('至少要留一列');if(count>0&&total+count>EDIT_LIMITS.rows+file.rows.length)throw Error('表格太大');
+ const cells=e.cells.flatMap(([r,c,v])=>{const k=to(r);return k===null?[]:[[k,c,v] as const]}),masked=e.masked.flatMap(([r,c])=>{const k=to(r);return k===null?[]:[[k,c] as const]});
+ const names=[...file.columns,...e.columns.map(c=>c.name)];for(const [c,n] of e.names)if(c>=0)names[c]=n;
+ const formulas=cellFormulas(e).flatMap(([r,c,f])=>{const k=to(r);return k===null?[]:[[k,c,f.replace(TOKEN,(t:string,i:number,all:string)=>{
+  if(names.includes(t)||!cellRef(t)||/^\s*\(/.test(all.slice(i+t.length)))return t;const m=/^(\$?[A-Za-z]+\$?)(\d+)$/.exec(t)!,row=to(Number(m[2])-1);if(row===null)throw Error(`${columnLetter(c)}${r+1} 的公式用到這一列，請先改公式`);return m[1]+(row+1)})] as const]});
+ // Rows of the file are cut out of their stretch; rows below them are only counted.
+ let line:[number,number][]=(e.lines??[[0,file.rows.length] as const]).filter(l=>l[1]>0).map(l=>[...l]),rows=e.rows;
+ if(count>0){if(at>=own)rows+=count;else line=split(line,at).flatMap(([l,start])=>start===at?[[-1,count] as [number,number],l]:[l])}
+ else{const cut=Math.max(0,Math.min(own,at+gone)-at);rows-=gone-cut;if(cut)line=split(line,at,at+cut).filter(([,start])=>start<at||start>=at+cut).map(([l])=>l)}
+ const joined:[number,number][]=[];for(const l of line){const p=joined.at(-1);if(p&&(p[0]<0&&l[0]<0||p[0]>=0&&l[0]===p[0]+p[1]))p[1]+=l[1];else joined.push([...l])}
+ const {lines:_,...rest}=e,whole=joined.length===1&&joined[0][0]===0&&joined[0][1]===file.rows.length||!file.rows.length&&!joined.length;
+ return withFormulas({...rest,cells,masked,rows,...(whole?{}:{lines:joined})},formulas);
+}
+/** Where a row goes when rows are put in or taken out; null when it is taken out itself. */
+export const rowShift=(at:number,count:number)=>(r:number):number|null=>r<at?r:count>=0?r+count:r<at-count?null:r+count;
+/** Stretches cut at the given rows, each with the row it now starts at. */
+function split(lines:readonly [number,number][],...cuts:number[]):[[number,number],number][]{
+ const out:[[number,number],number][]=[];let y=0;
+ for(const [first,count] of lines){let from=0;for(const c of [...cuts.map(v=>v-y).filter(v=>v>0&&v<count),count]){if(c>from)out.push([[first<0?-1:first+from,c-from],y+from]);from=c}y+=count}
+ return out;
 }
 export function setMasked(e:SheetEdit,cells:readonly (readonly [number,number])[],on:boolean):SheetEdit{
  const map=new Map(e.masked.map(c=>[c[0]+','+c[1],c] as const));for(const c of cells){const k=c[0]+','+c[1];if(on)map.set(k,[c[0],c[1]]);else map.delete(k)}

@@ -3,7 +3,7 @@ import {figureCells,type FigureLayout} from '../../packages/model/plot';
 import {curveCsv} from '../../packages/chart/operations';
 import {zipFiles} from '../../packages/chart/export';
 import {exportPlotBatch} from '../../packages/app/export-plot-batch';
-import {download,rasterizeSvg,svgExport} from './browser/export';
+import {coarser,download,picture,svgExport} from './browser/export';
 import {el} from './dom';
 import {arrange,defaultPage,pageSize,restorePage,type Page} from './figure';
 import type {BenchHost} from './host';
@@ -17,7 +17,6 @@ export class FigureOutput {
  page:Page=defaultPage();
  constructor(private readonly host:BenchHost){try{this.page=restorePage(JSON.parse(localStorage.getItem(MEMORY)??'null'))}catch{/* defaults */}}
  set(change:Partial<Page>){this.page={...this.page,...change};try{localStorage.setItem(MEMORY,JSON.stringify(this.page))}catch{/* holds until the page closes */}}
- get pixels(){return Math.round(this.page.widthMm/25.4*this.page.dpi)}
  svg(p:Plot,copy='',box:Pick<Page,'widthMm'|'heightMm'>=this.page):string{
   const curves=this.host.curves(p),size=p.aspectRatio===undefined?arrange(p,curves,pageSize(p,{...this.page,...box})):undefined,svg=svgExport({...p,id:p.id+copy},curves,size,box.widthMm).replace('<svg ','<svg stroke-linejoin="round" ');
   return this.page.clear?svg.replace(/(<rect width="\d+" height="\d+" fill=")#[0-9a-f]{6}/i,'$1none'):svg;
@@ -30,13 +29,14 @@ export class FigureOutput {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${H.toFixed(3)}" width="${w}mm" height="${H.toFixed(3)}mm">${face}${this.page.clear?'':`<rect width="${w}" height="${H.toFixed(3)}" fill="#fff"/>`}${body}</svg>`;
  }
  figure(plots:readonly Plot[],layout:FigureLayout,title:string){return this.run(async()=>{
-  const f=this.page.format,svg=this.combined(plots,layout),name=clean(title)+' 組圖.'+f;if(f==='pdf')return this.sheets([svg],this.page.widthMm,Number(/height="([\d.]+)mm"/.exec(svg)![1]),clean(title)+' 組圖');
-  download(new Blob([(f==='png'?await rasterizeSvg(svg,this.pixels,this.page.dpi):new TextEncoder().encode(svg)) as BlobPart],{type:f==='png'?'image/png':'image/svg+xml'}),name);return '已輸出 '+name})}
- private bytes(p:Plot,format:string){return format==='png'?rasterizeSvg(this.svg(p),this.pixels,this.page.dpi):Promise.resolve(new TextEncoder().encode(this.svg(p)))}
- private async run(work:()=>Promise<string>|string){try{this.host.report(await work())}catch(e){this.host.report('輸出失敗：'+(e instanceof Error?e.message:String(e)))}}
+  const f=this.page.format,svg=this.combined(plots,layout),name=clean(title)+' 組圖.'+f,high=Number(/height="([\d.]+)mm"/.exec(svg)![1]);if(f==='pdf')return this.sheets([svg],this.page.widthMm,high,clean(title)+' 組圖');const made=f==='png'?await picture(svg,this.page.widthMm,high,this.page.dpi):{bytes:new TextEncoder().encode(svg),dpi:this.page.dpi};
+  download(new Blob([made.bytes as BlobPart],{type:f==='png'?'image/png':'image/svg+xml'}),name);return '已輸出 '+name+coarser(this.page.dpi,made.dpi)})}
+ private async bytes(p:Plot,format:string){const svg=this.svg(p);if(format!=='png')return new TextEncoder().encode(svg);const r=await picture(svg,this.page.widthMm,this.page.heightMm,this.page.dpi);this.got=Math.min(this.got,r.dpi);return r.bytes}
+ /** The coarsest resolution of the last work. */private got=Infinity;
+ private async run(work:()=>Promise<string>|string){this.got=this.page.dpi;try{const said=await work();this.host.report(said+coarser(this.page.dpi,this.got))}catch(e){this.host.report('輸出失敗：'+(e instanceof Error?e.message:String(e)))}}
  image(p:Plot){const f=this.page.format;if(f==='pdf')return this.run(()=>this.print([p]));return this.run(async()=>{const name=clean(p.title)+'.'+f;download(new Blob([await this.bytes(p,f) as BlobPart],{type:f==='png'?'image/png':'image/svg+xml'}),name);return '已輸出 '+name})}
  all(){const f=this.page.format;if(f==='pdf')return this.run(()=>this.print(this.host.plots()));return this.run(async()=>{const {archive,count}=await exportPlotBatch(this.host.plots(),f,(p,f)=>this.bytes(p,f));download(new Blob([archive],{type:'application/zip'}),'圖表.zip');return `已輸出 ${count} 張圖`})}
- copy(p:Plot){return this.run(async()=>{const blob=rasterizeSvg(this.svg(p),this.pixels,this.page.dpi).then(v=>new Blob([v as BlobPart],{type:'image/png'}));try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);return '已複製圖片'}catch{return '瀏覽器不允許複製圖片；請改用輸出'}})}
+ copy(p:Plot){return this.run(async()=>{const blob=this.bytes(p,'png').then(v=>new Blob([v as BlobPart],{type:'image/png'}));try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);return '已複製圖片'}catch{return '瀏覽器不允許複製圖片；請改用輸出'}})}
  csv(p:Plot){return this.run(()=>{
   const files=this.host.curves(p).map(c=>({name:clean(c.name)+'.csv',bytes:new TextEncoder().encode('\ufeff'+curveCsv(c.name,p.kind==='xy'?c.xLabel??'X':'實部',p.kind==='xy'?c.yLabel??'Y':'虛部',c.points))}));
   if(!files.length)return '這張圖還沒有曲線';

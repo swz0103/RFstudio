@@ -3,7 +3,7 @@
 interface Level{box:HTMLElement;from:HTMLElement}
 const open:Level[]=[];
 /** The field itself, or the one that took its place when the panel was drawn anew. */
-const field=(from:HTMLElement)=>{const name=from.getAttribute('aria-label');return from.isConnected||!name?from:document.querySelector<HTMLElement>(`#bench [aria-label="${CSS.escape(name)}"]`)??from};
+const field=(from:HTMLElement)=>{const name=from.getAttribute('aria-label');return from.isConnected||!name?from:(document.querySelector('#bench dialog[open]')??document.getElementById('bench'))?.querySelector<HTMLElement>(`[aria-label="${CSS.escape(name)}"]`)??from};
 /** Closes the box on top. */
 export function closePopover(focus=false){const top=open.pop();if(!top)return;top.box.remove();const from=field(top.from);from.setAttribute('aria-expanded','false');if(focus)from.focus()}
 const closeDownTo=(keep:(l:Level)=>boolean)=>{while(open.length&&!keep(open.at(-1)!))closePopover()};
@@ -18,7 +18,7 @@ export function openPopover(from:HTMLElement,box:HTMLElement,items:string,first:
  box.onkeydown=e=>{const all=Array.from(box.querySelectorAll<HTMLElement>(items)),i=all.indexOf(document.activeElement as HTMLElement);
   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closePopover(true)}else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();all[(i+(e.key==='ArrowDown'?1:-1)+all.length)%all.length]?.focus()}else if(e.key==='Home'||e.key==='End'){if((e.target as HTMLElement).matches('input'))return;e.preventDefault();all.at(e.key==='Home'?0:-1)?.focus()}};
  box.addEventListener('focusout',e=>{const to=e.relatedTarget as Node|null;if(to&&!box.contains(to)&&open.includes(level)&&!below0().some(l=>l.box.contains(to))){closeDownTo(l=>l===level);closePopover()}});
- (from.closest('#bench')??document.body).append(box);open.push(level);from.setAttribute('aria-expanded','true');
+ (from.closest('dialog')??from.closest('#bench')??document.body).append(box);open.push(level);from.setAttribute('aria-expanded','true');
  const r=from.getBoundingClientRect(),w=box.offsetWidth,h=box.offsetHeight,below=r.bottom+6,above=r.top-h-6;
  box.style.left=Math.max(8,Math.min(innerWidth-w-8,right?r.right-w:r.left))+'px';box.style.top=(below+h<innerHeight-8?below:above>8?above:Math.max(8,innerHeight-h-8))+'px';
  first()?.focus({preventScroll:true});return true;

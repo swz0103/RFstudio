@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { details, tool, section, styled } = require('./product.cjs');
+const { choose, details, tool, section, styled } = require('./product.cjs');
 const { engine, kind } = require('../support/browser.cjs');
 
 const root = path.resolve(__dirname, '../..');
@@ -111,7 +111,7 @@ const pass = n => console.log('PASS', n);
   await go('圖表'); const png = (await down(() => tool(p, '輸出').click())).data;
   assert.equal(png.subarray(1, 4).toString(), 'PNG'); assert.equal(png.readUInt32BE(16), 2008, '85 mm at 600 dpi');
   const phys = png.indexOf('pHYs'); assert.equal(png.readUInt32BE(phys + 4), Math.round(600 / .0254));
-  await details(p); await tool(p, '輸出版面').click(); const panel = p.locator('.b-props'), tab = name => button(name, panel).click(), pick = (name, value) => panel.locator(`select[aria-label="${name}"]`).selectOption(value);
+  await details(p); await tool(p, '輸出版面').click(); const panel = p.locator('.b-props'), tab = name => button(name, panel).click(), pick = (name, value) => choose(panel.getByLabel(name, { exact: true }), value);
   const drawn = () => p.locator('.w-win .b-canvas > svg').evaluate(e => e.outerHTML), fill = async (name, value) => { await panel.locator(`input[aria-label="${name}"]`).fill(value); await p.keyboard.press('Enter'); await settle(); };
   const [sheet, room] = await Promise.all(['.b-canvas.paper', '.b-stage'].map(q => p.locator(q).boundingBox()));
   assert.ok(Math.abs(sheet.x * 2 + sheet.width - room.x * 2 - room.width) < 4 && Math.abs(sheet.y * 2 + sheet.height - room.y * 2 - room.height) < 4, 'the sheet is centred');

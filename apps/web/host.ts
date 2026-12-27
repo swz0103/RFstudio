@@ -5,6 +5,7 @@ import type {PlotView} from '../../packages/model/plot-view';
 import type {RecentProject} from '../../packages/platform/recent-projects';
 import type {CalibrationSetup} from '../../packages/model/calibration-setup';
 import type {TableEdits} from '../../packages/model/table-edit';
+import type {RowsMoved} from '../../packages/app/workspace-controller';
 import type {DrawingBook} from '../../packages/rf-visio/book';
 import type {Source} from '../../packages/model/source';
 import type {Project,SaveKind} from './project';
@@ -34,7 +35,7 @@ export interface BenchHost {
  /** The table as imported, without the user's changes. */
  original(id:string):ParsedView|undefined;
  /** Replace the changes made to tables, all or none. Returns why it was refused, or nothing when it was done. */
- editTables(changes:ReadonlyMap<string,TableEdits|undefined>,action:string):string|undefined;
+ editTables(changes:ReadonlyMap<string,TableEdits|undefined>,action:string,moved?:RowsMoved):string|undefined;
  remove(id:string):void;
  downloadSource(id:string):void;
  /** Add a computed network to the project as a file. Returns its id, or nothing when it was refused. */

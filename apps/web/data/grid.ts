@@ -1,5 +1,6 @@
 import {el,onResize,refill} from '../dom';
 import {drag} from '../frame/panes';
+import {icon} from '../frame/icons';
 import type {ColumnFormat} from '../../../packages/model/table-edit';
 /** What the grid shows. Rows are the rows on screen, after sorting and filtering. */
 export interface GridModel{
@@ -12,7 +13,7 @@ export interface Range{readonly top:number;readonly left:number;readonly bottom:
 export interface GridEvents{
  selected():void;write(r:number,c:number,text:string):boolean;clear(range:Range):void;paste(r:number,c:number,text:string):void;
  menu(e:MouseEvent,column:number|null):void;/** Whole columns were chosen; none after a press on a cell. */pick(columns:ReadonlySet<number>):void;
- addColumn():void;insertColumn(at:number):void;dropColumns(from:number,to:number):void;moveColumn(from:number,to:number):void;rename(c:number,name:string):boolean;resize(c:number,width:number|undefined):void;
+ addColumn():void;addRow():void;/** Empty rows before row `at`. */insertRows(at:number,count:number):void;dropRows(from:number,to:number):void;rowMenu(e:MouseEvent):void;insertColumn(at:number):void;dropColumns(from:number,to:number):void;moveColumn(from:number,to:number):void;rename(c:number,name:string):boolean;resize(c:number,width:number|undefined):void;
  /** Copy the first row, or the first column, of the range over the rest. */fill(range:Range,down:boolean):void;filter(c:number):void}
 const HEAD=38;const ROW=24,NUMBER=46,STATE=84,ADD=38;
 /** A number as its column writes it. */
@@ -27,12 +28,12 @@ export class Grid{
   const thead=el('thead','',this.head),{signal}=this.stop;this.table.append(this.cols,thead,this.body);this.root.append(this.blank,this.blankHead,this.table);this.root.tabIndex=0;this.root.setAttribute('role','grid');this.root.setAttribute('aria-label','數值');
   this.root.onscroll=()=>this.fill();onResize(this.root,()=>{this.from=-1;if(this.model){this.fill();this.cover()}});
   this.root.onkeydown=e=>this.key(e);
-  this.root.onpointerdown=e=>{const row=(e.target as Element).closest<HTMLElement>('td.b-rownum[data-row]');if(row&&!e.button){e.preventDefault();this.commit();this.root.focus({preventScroll:true});const r=Number(row.dataset.row),c=this.model.columns.length-1;if(!e.shiftKey)this.at={r,c:0};else this.at={r:this.at.r,c:0};this.end={r,c};this.whole(new Set());return}
+  this.root.onpointerdown=e=>{const row=(e.target as Element).closest<HTMLElement>('td.b-rownum[data-row]');if((e.target as Element).closest('.b-plus'))return;if(row&&!e.button){e.preventDefault();this.commit();this.root.focus({preventScroll:true});const r=Number(row.dataset.row),c=this.model.columns.length-1;if(!e.shiftKey)this.at={r,c:0};else this.at={r:this.at.r,c:0};this.end={r,c};this.whole(new Set());return}
    const p=this.cellAt(e.target);if(!p||e.button===2&&this.inside(p.r,p.c))return;if((e.target as HTMLElement).closest('input'))return;e.preventDefault();this.commit();this.root.focus({preventScroll:true});if(e.shiftKey)this.end=p;else{this.at=p;this.end=p}this.dragging=e.button===0;this.whole(new Set())};
   this.root.onpointermove=e=>{if(!this.dragging)return;const p=this.cellAt(document.elementFromPoint(e.clientX,e.clientY));if(p&&(p.r!==this.end.r||p.c!==this.end.c)){this.end=p;this.paint();this.events.selected()}};
   addEventListener('pointerup',()=>{this.dragging=false},{signal});
   this.root.ondblclick=e=>{if(this.cellAt(e.target))this.edit()};
-  this.root.oncontextmenu=e=>{const p=this.cellAt(e.target);if(!p)return;e.preventDefault();e.stopPropagation();this.events.menu(e,null)};
+  this.root.oncontextmenu=e=>{const row=(e.target as Element).closest<HTMLElement>('td.b-rownum[data-row]');if(row&&Number(row.dataset.row)<this.model.rows){e.preventDefault();e.stopPropagation();const r=Number(row.dataset.row),q=this.range;if(!(this.rowsChosen&&r>=q.top&&r<=q.bottom)){this.at={r,c:0};this.end={r,c:this.model.columns.length-1};this.whole(new Set())}this.events.rowMenu(e);return}const p=this.cellAt(e.target);if(!p)return;e.preventDefault();e.stopPropagation();this.events.menu(e,null)};
   // Firefox sends copy and paste to the page, not to the focused table, so both are taken at the top.
   const here=()=>!this.editor&&this.root.contains(document.activeElement);
   const copy=(cut:boolean)=>(e:ClipboardEvent)=>{if(!here())return;e.preventDefault();e.stopPropagation();e.clipboardData?.setData('text/plain',this.text());if(cut)this.events.clear(this.range)};
@@ -42,6 +43,8 @@ export class Grid{
  dispose(){this.stop.abort()}
  get range():Range{const {at:a,end:b}=this;return {top:Math.min(a.r,b.r),bottom:Math.max(a.r,b.r),left:Math.min(a.c,b.c),right:Math.max(a.c,b.c)}}
  get active(){return this.at}
+ /** Whole rows are chosen, and not simply everything. */
+ private get rowsChosen(){const q=this.range;return this.model.columns.length>1&&q.left===0&&q.right===this.model.columns.length-1&&!(q.top===0&&q.bottom>=this.model.rows-1)}
  /** One row past the end is offered for typing, as in any spreadsheet. */
  private get last(){return this.model.rows-(this.model.editable?0:1)}
  private inside(r:number,c:number){const q=this.range;return r>=q.top&&r<=q.bottom&&c>=q.left&&c<=q.right}
@@ -60,7 +63,7 @@ export class Grid{
   this.table.setAttribute('aria-rowcount',String(model.rows+1));this.measure();
   const s=model.status,flag=s?el('th','b-state'):null;if(s&&flag){const b=el('button','b-link',s.only?'狀態　篩選':'狀態');b.type='button';b.title=s.only?'全部列出':'只看有問題的列';b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',String(s.only));b.onclick=()=>s.toggle();flag.append(b)}
   const all=el('th','b-rownum'),pick=el('button','b-link');pick.type='button';pick.title='全選 (Ctrl+A)';pick.setAttribute('aria-label','全選');pick.onclick=()=>{this.all();this.root.focus({preventScroll:true})};all.append(pick);
-  const add=el('th','b-col-add'),plus=el('button','b-link','＋');plus.type='button';plus.setAttribute('aria-label','新增一欄');plus.title='新增一欄';plus.onclick=()=>this.events.addColumn();add.append(plus);
+  const add=el('th','b-col-add'),plus=el('button','b-plus',icon('plus'));plus.type='button';plus.setAttribute('aria-label','新增一欄');plus.title='新增一欄';plus.onclick=()=>this.events.addColumn();add.append(plus);
   refill(this.head,all,flag??'',...model.columns.map((c,i)=>this.title(c,i)),add);
   this.from=-1;if(!keep){this.root.scrollTop=0;this.root.scrollLeft=0}this.fill();this.cover();
  }
@@ -84,7 +87,7 @@ export class Grid{
  private fill(){
   const m=this.model;if(!m)return;const box=this.root,first=Math.max(0,Math.floor(box.scrollTop/ROW)-10),count=Math.ceil((box.clientHeight||900)/ROW)+20;if(first===this.from||this.editor)return;this.from=first;
   const total=this.last+1,stop=Math.min(total,first+count),out:HTMLElement[]=[],pad=(h:number)=>{const t=el('tr','b-pad');t.style.height=h+'px';return t};out.push(pad(first*ROW));
-  for(let r=first;r<stop;r++){const tr=el('tr'),n=el('td','b-rownum',r<m.rows?m.rowName(r):'');n.dataset.row=String(r);tr.append(n);if(m.status)tr.append(el('td',('b-state '+(r<m.rows?m.status.tone(r):'')).trim(),r<m.rows?m.status.text(r):''));for(let c=0;c<m.columns.length;c++){const td=el('td','',r<m.rows?written(m.value(r,c),m.columns[c].format):'');td.dataset.r=String(r);td.dataset.c=String(c);tr.append(td)}out.push(tr)}
+  for(let r=first;r<stop;r++){const tr=el('tr'),n=el('td','b-rownum',r<m.rows?m.rowName(r):'');n.dataset.row=String(r);if(r===m.rows){const b=el('button','b-plus',icon('plus'));b.type='button';b.setAttribute('aria-label','新增一列');b.title='新增一列';b.onclick=()=>this.events.addRow();n.classList.add('add');n.append(b)}tr.append(n);if(m.status)tr.append(el('td',('b-state '+(r<m.rows?m.status.tone(r):'')).trim(),r<m.rows?m.status.text(r):''));for(let c=0;c<m.columns.length;c++){const td=el('td','',r<m.rows?written(m.value(r,c),m.columns[c].format):'');td.dataset.r=String(r);td.dataset.c=String(c);tr.append(td)}out.push(tr)}
   out.push(pad((total-stop)*ROW));refill(this.body,...out);this.paint();
  }
  private cell(r:number,c:number){return this.body.querySelector<HTMLElement>(`td[data-r="${r}"][data-c="${c}"]`)}
@@ -113,7 +116,7 @@ export class Grid{
   }
   if(cmd&&!e.altKey){const k=e.key.toLowerCase();
    if(k==='a'){done();this.all()}else if(k==='d'){done();this.events.fill(q,true)}else if(k==='r'){done();this.events.fill(q,false)}
-   else if(k==='-'){done();this.events.dropColumns(q.left,q.right)}else if((k==='+'||k==='=')&&e.shiftKey||e.code==='NumpadAdd'){done();this.events.insertColumn(q.left)}else if(k==='l'&&e.shiftKey){done();this.events.filter(this.at.c)}return}
+   else if(k==='-'){done();if(this.rowsChosen)this.events.dropRows(q.top,q.bottom);else this.events.dropColumns(q.left,q.right)}else if((k==='+'||k==='=')&&e.shiftKey||e.code==='NumpadAdd'){done();if(this.rowsChosen)this.events.insertRows(q.top,q.bottom-q.top+1);else this.events.insertColumn(q.left)}else if(k==='l'&&e.shiftKey){done();this.events.filter(this.at.c)}return}
   if(!cmd&&!e.altKey&&(e.key.length===1&&e.key!==' ')){e.preventDefault();this.edit(e.key)}
   // An input method goes on composing in the field that opens.
   else if(e.key==='Process')this.edit('');

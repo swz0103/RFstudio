@@ -1,3 +1,4 @@
+import {isOwn} from './own-data';
 import {networkTrace} from '../../../packages/analysis/network-projection';
 import type {Curve} from '../../../packages/chart/multi';
 import {usable} from '../../../packages/model/network';
@@ -23,11 +24,11 @@ export class SpreadTool extends ToolFrame{
   return {hz:Array.from(n.freqHz),y:networkTrace(n,i,j,this.mode,1e9,'engineering-v2').map((p,k)=>whole(k)?p.y*scale:NaN)};
  }
  protected render(){
-  const all=this.files(),last=all.at(-1),chosen=this.ids.flatMap(id=>all.find(f=>f.source.id===id)??[]),files=chosen.length>1?chosen:all.filter(f=>f.net.ports===last?.net.ports);
-  if(!last||all.length<2){refill(this.form);this.empty('先匯入兩個以上的 S 參數檔','會畫出最大、最小與中位數，並標出每一點是哪個檔案');return}
+  const every=this.files().filter(f=>f.net.freqHz.length>1),measured=every.filter(f=>!isOwn(f.source.id)),all=every,last=measured.length>1?measured.at(-1):all.at(-1),chosen=this.ids.flatMap(id=>all.find(f=>f.source.id===id)??[]),files=chosen.length>1?chosen:(measured.length>1?measured:all).filter(f=>f.net.ports===last?.net.ports);
+  if(!last||all.length<2){refill(this.form);this.empty('放兩個以上的 S 參數檔進來','會畫出最大、最小與中位數，並標出每一點是哪個檔案');return}
   const p=files[0].net.ports;if(!this.param||this.param.split(',').some(v=>Number(v)>=p))this.param=p>1?'1,0':'0,0';
   const [i,j]=this.param.split(',').map(Number),label=(a:number,b:number)=>`S${a+1}${p>9?',':''}${b+1}`,name=label(i,j),unit=UNITS[this.mode]??'',y=rfModeLabels[this.mode],names=files.map(f=>shortName(f.source));
-  const pick=act(`${files.length} 個檔案`,()=>openPicker(pick,'一起統計的檔案',()=>all.map(({source,net})=>({id:source.id,name:shortName(source),net,best:false,reason:net.ports===p?undefined:`${net.ports} 埠檔，這裡要 ${p} 埠`,info:[`${net.ports} 埠`,frequencyRange(net.freqHz.at(0)??0,net.freqHz.at(net.freqHz.length-1)??0),`${net.freqHz.length} 點`]})),'',()=>{},{on:files.map(f=>f.source.id),set:ids=>{this.ids=ids;if(ids.length>1)this.render();else this.host.report('至少要選兩個檔案')}}),'b-link b-blue');pick.setAttribute('aria-haspopup','listbox');
+  const pick=act(`${files.length} 個檔案`,()=>openPicker(pick,'一起統計的檔案',()=>all.map(({source,net})=>({id:source.id,name:shortName(source),net,best:false,reason:net.ports===p?undefined:`${net.ports} 埠檔，這裡要 ${p} 埠`,info:[`${net.ports} 埠`,frequencyRange(net.freqHz.at(0)??0,net.freqHz.at(net.freqHz.length-1)??0),`${net.freqHz.length} 點`]})),'',()=>{},{on:files.map(f=>f.source.id),set:ids=>{this.ids=ids;if(ids.length>1)this.render();else this.host.report('至少要選兩個檔案')}},this.ways(id=>{this.ids=[...files.map(f=>f.source.id),id];this.render()})),'b-link b-blue');pick.setAttribute('aria-haspopup','listbox');
   const form=[el('div','b-opt',el('span','','檔案'),pick),el('div','b-opt',el('span','','參數'),el('div','b-cell',choice('參數',Array.from({length:p*p},(_,k)=>[`${Math.floor(k/p)},${k%p}`,label(Math.floor(k/p),k%p)] as const),this.param,v=>{this.param=v;if(this.mode==='vswr'&&!isReflection(v))this.mode='db';this.render()}),choice('格式',MODES.filter(([m])=>m!=='vswr'||isReflection(this.param)),this.mode,v=>{this.mode=v;this.render()})))];
   let r:ReturnType<typeof spread>,data:{hz:number[];y:number[]}[];try{data=files.map(f=>this.values(f,i,j));r=spread(data);if(this.mode==='phase-unwrapped'){data=sameTurn(data,r);r=spread(data)}}catch(e){refill(this.form,...form);this.title('還不能統計',plain(e,'請換檔案'));this.draw([]);return}
   const good=r.rows.filter(q=>Number.isFinite(q.max)&&Number.isFinite(q.min));if(!good.length){refill(this.form,...form);this.title(r.rows.length?'沒有可以統計的數值':'這些檔案沒有相同的頻率',r.rows.length?`${name} 在這些檔案裡都沒有可信的數值`:'請選頻率點一樣的檔案');this.draw([]);return}

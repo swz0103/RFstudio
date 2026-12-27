@@ -15,7 +15,7 @@ export interface DisplaySize {readonly width:number;readonly height:number;
  /** Width kept free beside a round chart for its legend; negative keeps it free on the right. */
  readonly beside?:number}
 /** Legend rows and columns grow with the letters in them. */
-export const legendScale=(p:{kind?:string;settings?:Settings})=>Math.max(.7,scaleOf(p.kind&&p.kind!=='xy'?p.settings?.rfAppearance:p.settings?.appearance,'legend'));
+export const legendScale=(p:{kind?:string;settings?:Settings})=>{const a=p.kind&&p.kind!=='xy'?p.settings?.rfAppearance:p.settings?.appearance;return Math.max(.7,scaleOf(a,'legend')*(a?.fontSize??12)/12)};
 export type ChartDisplay=boolean|DisplaySize;
 export function chartGeometry(p:Pick<Plot,'settings'|'aspectRatio'>&Partial<Pick<Plot,'traces'|'kind'>>,visibleCount:number,dual:boolean,display:ChartDisplay=false){
   // The colour key takes the room of a right axis.
@@ -52,7 +52,7 @@ function filledGeometry(p:Pick<Plot,'settings'>&Partial<Pick<Plot,'kind'>>,visib
   const limit=w*.3,left=(usual:number)=>Math.max(usual,Math.min(limit,Math.ceil(size.sides?.left??0))),right=(usual:number)=>Math.max(usual,dual?Math.min(limit,Math.ceil(size.sides?.right??0)):0);
   if(size.tight&&!open){
     const out=cfg.appearance&&(['x','left','right'] as const).some(q=>marksOutside(cfg.appearance!,q))?7:0,above=size.above??0,title=cfg.appearance?.title?30+more:0,rf=cfg.rfAppearance?.title?24+more:0,beside=Math.abs(size.beside??0),round=p.kind==='polar'?[46,32]:[12,12],radius=Math.max(60,Math.min((w-beside)/2-round[0],h/2-round[1]-rf/2));
-    return {legendY:h-6,head:0,layout:{width:w,height:h,left:left(62+out),right:right(dual?62+out+key:18),top:12+title+(above?above*20*k+10:0),bottom:48+out+below},H,cols,lw,lh,style,cx:Math.min(w-round[0]-radius,Math.max(round[0]+radius,w/2+(size.beside??0)/2)),cy:h/2+rf/2,radius};
+    return {legendY:h-6,head:0,layout:{width:w,height:h,left:left(66+out),right:dual?right(62+out+key):Math.max(18,Math.min(limit,size.sides?.right??0)),top:16+title+(above?above*20*k+10:0),bottom:52+out+below},H,cols,lw,lh,style,cx:Math.min(w-round[0]-radius,Math.max(round[0]+radius,w/2+(size.beside??0)/2)),cy:h/2+rf/2,radius};
   }
   const small=w<560,side=small?52:70,head=open?legendHead(cfg,visibleCount,w-side-(dual?side:34),dual):0;
   return {legendY:h-6,head,layout:{width:w,height:h,left:left(side),right:right(dual?side+key:open?34:24),top:(open&&cfg.appearance?.title?76:small?42:52)+head*20,bottom:58},H,cols,lw,lh,style,cx:w/2,cy:h/2,radius:Math.max(60,Math.min(w/2-(small?16:56),h/2-(small?16:34)))};

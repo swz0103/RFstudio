@@ -9,7 +9,10 @@ import {arrange,pageSize} from '../figure';
 import type {Pane} from '../frame/windows';
 import type {BenchHost} from '../host';
 import {openContextMenu} from '../menu';
-import {attachNotes,signs} from '../notes';
+import {plainText} from '../../../packages/format/rich-text';
+import {attachNotes} from '../notes';
+import {previewChart} from './figure-rows';
+import {textTools} from '../rich-field';
 import type {FigureOutput} from '../output';
 import type {Tab} from '../props';
 import {attachReadout} from '../readout';
@@ -40,7 +43,7 @@ export class ChartView implements Pane{
  }
  private lastHit:string|undefined;private last:FormatTarget|undefined;
  get plot():Plot|undefined{return this.host.plots().find(p=>p.id===this.id)}
- title(){return this.plot?.title||'未命名'}
+ title(){return plainText(this.plot?.title??'')||'未命名'}
  private get size(){return this.root.clientWidth+'x'+this.root.clientHeight}
  fit(){if(this.root.clientWidth<40)return;if(this.drawn!==this.size||this.shown!==this.plot)this.draw()}
  private get paper(){const p=this.plot;return !!p&&p.traces.length>0&&p.aspectRatio===undefined&&this.owner.paper()}
@@ -65,11 +68,11 @@ export class ChartView implements Pane{
    ...(hit?[{label:'加標記',run:()=>{h.dispatch({type:'marker-add',plotId:p.id,traceId:hit.traceId,index:hit.index})}}]:[]),...(at?[{label:'加文字',run:()=>this.note(p,at,e)}]:[]),
    ...(p.markers.length?[{label:'移除全部標記',run:()=>{const q=structuredClone(p);q.markers=[];h.dispatch({type:'replace',plots:h.plots().map(v=>v.id===p.id?q:v)})}}]:[]),
    {label:'改樣式',shortcut:'Ctrl U',run:()=>o.details(hit?'curves':'look',undefined,hit?.traceId)},'-',{label:'框選放大',run:()=>o.box(true)},{label:'看全部',shortcut:'Ctrl R',run:()=>seeAll(h,p)},'-',
-   {label:'複製圖片',shortcut:'Ctrl J',run:()=>void this.out.copy(p)},{label:'輸出',shortcut:'Ctrl G',run:()=>void this.out.image(p)}],e.clientX,e.clientY,'圖表');
+   {label:'複製圖片',shortcut:'Ctrl J',run:()=>void this.out.copy(p)},{label:'預覽輸出',run:()=>previewChart(h,this.out,p.id)},{label:'輸出',shortcut:'Ctrl G',run:()=>void this.out.image(p)}],e.clientX,e.clientY,'圖表');
  }
  private note(p:Plot,at:{x:number;y:number},e:MouseEvent){
   const box=this.root.getBoundingClientRect(),i=entry('圖上的文字','',v=>{close();if(!v.trim())return;const s=structuredClone(p.settings??defaults());s.notes.push({...at,text:v.trim()});this.host.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:s}})});
-  i.classList.add('b-note-entry');i.placeholder='輸入文字，按 Enter';i.style.width='240px';i.style.left=Math.max(4,Math.min(box.width-250,e.clientX-box.left))+'px';i.style.top=e.clientY-box.top+'px';const bar=signs(i);bar.classList.add('b-note-signs');bar.style.left=i.style.left;bar.style.top=e.clientY-box.top+40+'px';
+  i.classList.add('b-note-entry');i.placeholder='輸入文字，按 Enter';i.style.width='240px';i.style.left=Math.max(4,Math.min(box.width-250,e.clientX-box.left))+'px';i.style.top=e.clientY-box.top+'px';const bar=textTools(i);bar.classList.add('b-note-signs');bar.style.left=i.style.left;bar.style.top=e.clientY-box.top+40+'px';
   let gone=false;const close=()=>{if(gone)return;gone=true;i.remove();bar.remove()};i.addEventListener('blur',close);this.root.append(i,bar);i.focus({preventScroll:true});
  }
 }

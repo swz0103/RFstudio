@@ -6,6 +6,9 @@ import {act,choice,el,entry,iconAct} from '../dom';
 import {english,LIMITS} from '../figure';
 import type {BenchHost} from '../host';
 import type {FigureOutput} from '../output';
+import {more,pictures} from '../picture-rows';
+import {rangeFields} from '../range';
+import {richField} from '../rich-field';
 import type {Section} from '../sections';
 import {closePopover} from '../popover';
 import {amount,flag,lineButton,paint,row,styleButton,textButton} from '../style-buttons';
@@ -21,6 +24,9 @@ function inkButton(host:BenchHost,p:Plot){
   return [...now().traces.map((t,i)=>row(t.name,paint(`第 ${i+1} 條的顏色`,t.color,color=>{host.dispatch({type:'trace-edit',plotId:p.id,traceId:t.id,patch:{color}});again()}))),el('div','b-style-save',name,act('存成配色',save)),...palettes().map(q=>el('div','b-style-line',act('',()=>{setInk(host,now(),`my:${q.name}`);again()},'b-pick',`套用配色 ${q.name}`),iconAct('close',`刪除配色 ${q.name}`,()=>{dropPalette(q.name);again();host.redraw()})))].map((n,i,all)=>{const q=palettes()[i-(all.length-palettes().length)];if(q)n.firstElementChild!.append(el('span','b-pick-name',q.name),...q.colors.slice(0,6).map(dot));return n});
  });
 }
+const KIND_PICTURES=[['xy','直角座標','<path d="M5.500 2.500V14.500H23"/><path d="M7 11C11 1 14 14 22 5"/>'],['smith','史密斯圖','<circle cx="13" cy="9" r="7"/><path d="M6 9H20"/><circle cx="16.500" cy="9" r="3.500"/>'],['polar','極座標','<circle cx="13" cy="9" r="7"/><circle cx="13" cy="9" r="3.500"/><path d="M13 2V16M6 9H20"/>']] as const;
+/** Where the legend stands, as a small chart. */
+const corner=(k:string)=>{const box='<path d="M3.500 2.500H22.500V15.500H3.500Z" opacity=".55"/>',at=(x:number,y:number)=>`<path class="s" d="M${x} ${y}h8v4h-8z"/>`;return k==='auto'?box+'<path d="M5 13C9 3 13 12 21 11" opacity=".55"/><path d="M13 4.500h8v4h-8z" stroke-dasharray="1.500 1.300"/>':k==='none'?box+'<path d="M8 13 18 5"/>':k==='bottom'?'<path d="M3.500 1.500H22.500V10.500H3.500Z" opacity=".55"/>'+at(9,12.5):box+at(k.endsWith('left')?5:13,k.startsWith('top')?4:10)};
 /** How a chart looks, sorted by the thing that is looked at. */
 export function lookSections(host:BenchHost,out:FigureOutput,p:Plot,settings:(change:(s:Settings)=>void)=>void,number:(text:string)=>number|undefined,refuse:(why:string)=>void):Section[]{
  const cfg=p.settings??defaults(),curves=host.curves(p),key=p.kind==='xy'?'appearance':'rfAppearance',a:Appearance=cfg[key]??appearancePreset('standard'),xy=p.kind==='xy',list:Section[]=[];
@@ -28,8 +34,8 @@ export function lookSections(host:BenchHost,out:FigureOutput,p:Plot,settings:(ch
  const auto:Record<'x'|'left'|'right',string>={x:one(curves.map(c=>c.xLabel)),left:one(curves.filter(c=>c.axis!=='right').map(c=>c.yLabel)),right:one(curves.filter(c=>c.axis==='right').map(c=>c.yLabel))};
  // The chart itself.
  const chart:(Node|null)[]=[],ink=inkNow(p);
- if(p.traces.length&&p.traces.every(t=>!t.derivation&&!!host.parsed(t.sourceId)?.net&&(!xy||!isTwoPortMetricMode(t.mode)&&!isAdvancedPhaseMode(t.mode))))chart.push(row('類型',choice('圖表類型',[['xy','直角座標'],['smith','史密斯圖'],['polar','極座標']] as const,p.kind,kind=>{if(!host.dispatch({type:'plot-edit',plotId:p.id,patch:{kind}}))host.redraw()})));
- chart.push(row('圖名',entry('圖名',p.title,v=>{host.dispatch({type:'plot-edit',plotId:p.id,patch:{title:v}})}),flag('顯示',a.title,()=>style(q=>({title:!q.title})))));
+ if(p.traces.length&&p.traces.every(t=>!t.derivation&&!!host.parsed(t.sourceId)?.net&&(!xy||!isTwoPortMetricMode(t.mode)&&!isAdvancedPhaseMode(t.mode))))chart.push(row('類型',pictures('圖表類型',KIND_PICTURES,p.kind,kind=>{if(!host.dispatch({type:'plot-edit',plotId:p.id,patch:{kind}}))host.redraw()})));
+ chart.push(row('圖名',richField(entry('圖名',p.title,v=>{host.dispatch({type:'plot-edit',plotId:p.id,patch:{title:v}})})),flag('顯示',a.title,()=>style(q=>({title:!q.title})))));
  if(p.traces.length)chart.push(row('配色',choice('配色',[...(ink?[]:[['','自訂']]),...inkList()] as [Ink|'',string][],ink,v=>{if(v)setInk(host,p,v)}),inkButton(host,p)));
  const keys=(['x','left','right'] as const).filter(k=>auto[k]&&english(auto[k])!==auto[k]),on=keys.length>0&&keys.every(k=>cfg.axisTitles?.[k]===english(auto[k]));
  if(xy&&keys.length)chart.push(row('語言',flag('中文',!on,()=>settings(s=>{const t={...s.axisTitles};for(const k of keys)delete t[k];s.axisTitles=t})),flag('English',on,()=>settings(s=>{const t={...s.axisTitles};for(const k of keys)t[k]=english(auto[k]);s.axisTitles=t}))));
@@ -41,7 +47,7 @@ export function lookSections(host:BenchHost,out:FigureOutput,p:Plot,settings:(ch
  list.push({key:'text',name:'文字',note:`${fontOptions.find(([k])=>k===a.font)?.[1]??'預設'} ${pt} pt`,rows:[row('整張圖',choice('字體',[...fontOptions,...(known?[]:[[a.font,'預設']])] as [ChartFont,string][],a.font,v=>style(()=>({font:v,textFont:undefined}))),size),
   ...parts.map(([k,name])=>row(name,textButton(name,a.parts?.[k]??{},base(k),t=>style(q=>{const all={...q.parts};if(t)all[k]=t;else delete all[k];return {parts:Object.keys(all).length?all:undefined}}),refuse)))]});
  // Legend.
- const place=cfg.legendAuto?'auto':cfg.legend,places=[...LEGEND,...(cfg.legend==='bottom'&&!cfg.legendAuto?[['bottom','下方']]:[])] as [string,string][],legend:(Node|null)[]=[row('位置',choice('圖例',places,place,v=>settings(s=>setLegend(s,v))))];
+ const place=cfg.legendAuto?'auto':cfg.legend,places=[...LEGEND,...(cfg.legend==='bottom'&&!cfg.legendAuto?[['bottom','下方']]:[])] as [string,string][],legend:(Node|null)[]=[row('位置',pictures('圖例',[...LEGEND.map(([k,n])=>[k,n,corner(k)] as const),...(cfg.legend==='bottom'&&!cfg.legendAuto?[['bottom','下方',corner('bottom')] as const]:[])] as [string,string,string][],cfg.legendPosition?'':place,v=>settings(s=>setLegend(s,v))))];
  if(p.traces.length&&(cfg.legendAuto||cfg.legend!=='none')){
   const start:LegendStyle={background:'#ffffff',opacity:.94,border:true,columns:0},now=cfg.legendStyle??start,set=(change:Partial<LegendStyle>)=>settings(s=>{s.legendStyle={...(s.legendStyle??start),...change}}),frame=flag(now.border?'顯示':'不顯示',now.border,()=>set({border:!now.border})),ground=flag(now.opacity>0?'顯示':'不顯示',now.opacity>0,()=>set({opacity:now.opacity>0?0:1}));frame.setAttribute('aria-label','圖例外框');ground.setAttribute('aria-label','圖例底');
   legend.push(row('外框',frame,now.border?lineButton('圖例外框',{color:now.borderColor??a.axisColor,width:now.borderWidth??.8,dash:''},c=>set({...(c.color?{borderColor:c.color}:{}),...(c.width?{borderWidth:c.width}:{})}),refuse,()=>[],true):null),row('底色',ground,now.opacity>0?paint('圖例底色',now.background,background=>set({background,opacity:1})):null));
@@ -52,15 +58,15 @@ export function lookSections(host:BenchHost,out:FigureOutput,p:Plot,settings:(ch
  // One section for each axis.
  for(const [k,name] of AXES){
   if(k==='right'&&!p.traces.some(q=>q.axis==='right'))continue;const now=cfg[k];
-  const limit=(side:'min'|'max')=>{const i=entry(name+(side==='min'?'下限':'上限'),now[side]===undefined?'':String(Number(now[side]!.toPrecision(7))),v=>{if(!v.trim()){settings(s=>typeLimit(s[k],side,undefined));return}const n=number(v);if(n!==undefined)settings(s=>typeLimit(s[k],side,n))},true);i.placeholder='自動';return i};
-  const title=entry(name+'名稱',cfg.axisTitles?.[k]??'',v=>settings(s=>{const t={...s.axisTitles};if(v.trim())t[k]=v.trim();else delete t[k];s.axisTitles=t}));title.placeholder=auto[k]||'自動';title.title='上標寫 ^{2}，下標寫 _{21}，希臘字母寫 \\mu、\\Omega';
+  const range=rangeFields({key:p.id+k,names:[name+'下限',name+'上限'],now:[now.min,now.max],number,say:t=>host.report(t),again:()=>host.redraw(),auto:['自動','自動'],set:(lo,hi)=>settings(s=>{typeLimit(s[k],'min',lo);typeLimit(s[k],'max',hi)})});
+  const title=entry(name+'名稱',cfg.axisTitles?.[k]??'',v=>settings(s=>{const t={...s.axisTitles};if(v.trim())t[k]=v.trim();else delete t[k];s.axisTitles=t}));title.placeholder=auto[k]||'自動';
+  const [major,minor,start,digits]=axisRows(p,curves,k,name,a,style,settings,number,refuse),main=[major,digits],rest=[minor,start];
   const from=now.min===undefined?'自動':Number(now.min.toPrecision(4)),to=now.max===undefined?'自動':Number(now.max.toPrecision(4));
-  list.push({key:k,name,note:now.min===undefined&&now.max===undefined?'自動範圍':`${from} – ${to}`,rows:[row('名稱',title,flag('反向',!!now.reversed,()=>settings(s=>{if(s[k].reversed)delete s[k].reversed;else s[k].reversed=true}),'從大到小')),row('範圍',limit('min'),el('span','b-dash','–'),limit('max'),flag('對數',now.scale==='log',()=>settings(s=>setScale(s,k,s[k].scale!=='log')))),
-   ...axisRows(p,curves,k,name,a,style,settings,number,refuse),...(p.traces.length?breakRows(host,p,curves,[[k,name]],settings,number):[]),k==='x'?linkRow(host,p,curves):null]});
+  list.push({key:k,name,note:now.min===undefined&&now.max===undefined?'自動範圍':`${from} – ${to}`,rows:[row('名稱',richField(title),flag('反向',!!now.reversed,()=>settings(s=>{if(s[k].reversed)delete s[k].reversed;else s[k].reversed=true}),'從大到小')),row('範圍',...range,flag('對數',now.scale==='log',()=>settings(s=>setScale(s,k,s[k].scale!=='log')))),
+   ...main,more('axis',...rest,...(p.traces.length?breakRows(host,p,curves,[[k,name]],settings,number):[]),k==='x'?linkRow(host,p,curves):null)]});
  }
  list.push(gridSection(a,p.traces.some(q=>q.axis==='right'),style,refuse));
  const insets=(p.insets??(p.inset?[p.inset]:[])).length;
  list.push({key:'refs',name:'參考線',note:cfg.references.length?cfg.references.length+' 條':'',rows:lineRows(p,curves,settings,number,refuse)},{key:'inset',name:'局部放大',note:insets?insets+' 個':'',rows:insetRows(host,p,curves,number)});
  return list.filter(s=>s.rows.length);
 }
-export const stylesLink=(run:(from:HTMLElement)=>void)=>el('div','b-actions',act('我的樣式',e=>run(e.currentTarget as HTMLElement)));

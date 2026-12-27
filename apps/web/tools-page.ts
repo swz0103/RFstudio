@@ -56,6 +56,7 @@ export class ToolsPage {
   const t=this.analysis;let v=this.made.get(t);if(!v){this.made.set(t,v=t.make(this.host,{...this.go,tool:n=>this.open(n)}));v.label=t.name}refill(this.own,v.root);this.root.setAttribute('aria-label',t.name);v.open();this.changed();
  }
  ribbon():Group[]{return GROUPS.map(([name,list])=>({name,many:true,tools:list.map(n=>{const t=ANALYSES.find(a=>a.name===n)!;return {icon:t.icon,text:n,on:t===this.analysis,run:()=>this.open(t)}})}))}
+ paste(text:string){this.made.get(this.analysis)?.paste(text)}
  judge(ids:readonly string[]){for(const [t,v] of this.made)if(t===this.analysis&&v instanceof LimitsTool)v.judge(ids)}
  /** Files came or went while a tool is on screen. */
  update(){if(!this.root.hidden&&!this.own.contains(document.activeElement?.closest('input')??null))this.made.get(this.analysis)?.open()}

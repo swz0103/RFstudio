@@ -1,3 +1,4 @@
+import {order} from '../range';
 import {characterizeLineSweep,MEASURED_LINE_TOLERANCE,type LineSweepRow} from '../../../packages/analysis/line-sweep';
 import {reasonOf} from '../../../packages/calibration/workflow';
 import {index,type NetworkView} from '../../../packages/model/network';
@@ -20,7 +21,7 @@ export class LineExtractTool extends NetworkTool{
  private long='';private short='';private low='';private high='';private view:View='z';
  private readonly why=(f:NetFile)=>f.net.ports===2?undefined:'需要二埠檔';
  protected render(){
-  const f=this.file(this.why);if(!f){refill(this.form,...(this.files().length?[this.fileRow(this.why,f)]:[]));this.empty('先匯入傳輸線的 S2P 檔','知道長度，就能算出特性阻抗、損耗和介電常數');return}
+  const f=this.file(this.why);if(!f){refill(this.form,...(this.files().length?[this.fileRow(this.why,f)]:[]));this.empty('放傳輸線的 S2P 進來','知道長度，就能算出特性阻抗、損耗和介電常數');return}
   const n=f.net,fits=(g:NetFile)=>this.why(g)??(g.source.id===f.source.id?'就是較長的那條':g.net.freqHz.length!==n.freqHz.length||Array.from(n.freqHz).some((x,k)=>x!==g.net.freqHz.at(k))?'頻率點不同':g.net.z0[0].re!==n.z0[0].re?'參考阻抗不同':undefined),b=this.other('short',fits),first=this.fileRow(this.why,f,()=>{this.low=this.high=''});
   first.querySelector('.b-slot-label')!.textContent=b?'較長的線':'傳輸線';
   const L=number(this.long)/1e3,S=b?number(this.short)/1e3:0,delta=L-S,form:HTMLElement[]=[first,this.input('長度',this.long,'mm',t=>{this.long=t.trim();this.low=this.high=''}),this.otherRow('short','較短的線（可不選）',fits,true),...(b?[this.input('較短的長度',this.short,'mm',t=>{this.short=t.trim();this.low=this.high=''})]:[])];
@@ -28,7 +29,7 @@ export class LineExtractTool extends NetworkTool{
   if(!(delta>0)){this.refuse('長度對不起來','較長的線要比較短的線長',...form);return}
   const guess=slope(n,b?.net,delta),top=n.freqHz.at(n.freqHz.length-1)!;
   // The range must hold only one whole number of turns at the highest frequency, so long lines get a narrower one.
-  const turns=guess?top*delta*Math.sqrt(guess)/C:0,room=Math.min(1.3,1+.4/Math.max(turns,1e-9)),lo=this.low?number(this.low):guess?Math.max(1,guess/room**2):1,hi=this.high?number(this.high):guess?Math.max(lo*1.0001,guess*room**2):12;
+  const turns=guess?top*delta*Math.sqrt(guess)/C:0,room=Math.min(1.3,1+.4/Math.max(turns,1e-9)),from=this.low?number(this.low):guess?Math.max(1,guess/room**2):1,[lo,hi]=order(from,this.high?number(this.high):guess?Math.max(from*1.0001,guess*room**2):12);
   form.push(this.input('介電常數最小',this.low||show(lo,4),'',t=>{this.low=t.trim()}),this.input('介電常數最大',this.high||show(hi,4),'',t=>{this.high=t.trim()}));
   if(!(lo>0)||!(hi>=lo)){this.refuse('介電常數範圍不對','最大值要大於最小值',...form);return}
   let rows:LineSweepRow[];try{rows=this.once([f.source.id,b?.source.id,L,S,lo,hi].join('|'),()=>Array.from(characterizeLineSweep({longer:n,lengthM:L,...(b?{shorter:{network:b.net,lengthM:S}}:{}),referencePlane:'calibrated-line-ends',phaseVelocityMin:C/Math.sqrt(hi),phaseVelocityMax:C/Math.sqrt(lo),modelTolerance:MEASURED_LINE_TOLERANCE})))}catch(e){this.refuse('算不出傳輸線參數',plain(e,'請檢查長度和檔案'),...form);return}

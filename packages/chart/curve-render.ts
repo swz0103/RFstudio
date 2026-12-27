@@ -25,12 +25,12 @@ export function pointGlyph(px:number,py:number,r:number,symbol:TraceStyle['symbo
 }
 /** Paint of a group of symbols: crosses are strokes, and a hollow symbol hides the line behind it. */
 const symbolPaint=(style:TraceStyle,color:string)=>style.symbol==='cross'||style.symbol==='plus'?`fill="none" stroke="${style.pointEdge??color}" stroke-width="1.4"`:style.hollow?`fill="#ffffff" stroke="${style.pointEdge??color}" stroke-width="1.4"`:`fill="${style.pointFill??color}"${style.pointEdge?` stroke="${style.pointEdge}" stroke-width="1.4"`:''}`;
-export function renderLegendSample(x:number,y:number,style:TraceStyle,color:string):string {
- validateTraceStyle(style);const c=/^#[0-9a-f]{6}$/i.test(color)?color:'#315d89';
+export function renderLegendSample(x:number,y:number,style:TraceStyle,color:string,k=1):string {
+ validateTraceStyle(style);const wide=Number((22*k).toFixed(1)),c=/^#[0-9a-f]{6}$/i.test(color)?color:'#315d89';
  const mode=style.display??'line';let out='';
- if(mode==='bars')return `<rect x="${x+2}" y="${y-5}" width="18" height="10" fill="${c}" fill-opacity=".85"/>`;
- if(mode!=='points')out+=`<path d="M${x} ${y}h22" stroke="${c}" stroke-width="${style.width??2}" stroke-dasharray="${style.dash??''}" fill="none"/>`;
- if(mode!=='line')out+=`<g ${symbolPaint(style,c)}>${pointGlyph(x+11,y,Math.min(style.pointSize??3,6),style.symbol)}</g>`;
+ if(mode==='bars')return `<rect x="${x+2}" y="${y-5*k}" width="${wide-4}" height="${10*k}" fill="${c}" fill-opacity=".85"/>`;
+ if(mode!=='points')out+=`<path d="M${x} ${y}h${wide}" stroke="${c}" stroke-width="${style.width??2}" stroke-dasharray="${style.dash??''}" fill="none"/>`;
+ if(mode!=='line')out+=`<g ${symbolPaint(style,c)}>${pointGlyph(x+wide/2,y,Math.min(style.pointSize??3,6),style.symbol)}</g>`;
  return out;
 }
 /** Explicit sample count uses V0.49's evenly spaced valid-sample indices.

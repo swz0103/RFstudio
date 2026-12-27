@@ -21,18 +21,18 @@ function smithGridSVG(s:GridStyle,cx:number,cy:number,R:number){
  function mergeIntervals(spans:Pair[]):Pair[]{spans=[...spans].sort((u,v)=>u[0]-v[0]);let out:Pair[]=[];for(const [a,b] of spans){if(!out.length||a>out[out.length-1][1]+1e-8)out.push([a,b]);else out[out.length-1][1]=Math.max(out[out.length-1][1],b);}return out;}
  const rEdges:Edges={},xEdges:Edges={};
  if(dense){
-   const levels=[0,1,2,5,10,20], steps=[.1,.2,1,5,10];
-   for(let i=0;i<5;i++)for(let j=0;j<5;j++){
+   const levels=[0,1,2,5], steps=[.1,.2,1];
+   for(let i=0;i<3;i++)for(let j=0;j<3;j++){
      const k=Math.max(i,j);
      const rs=ticks(levels[i],levels[i+1],Math.min(steps[k],levels[i+1]-levels[i]));
      const xs=ticks(levels[j],levels[j+1],Math.min(steps[k],levels[j+1]-levels[j]));
      for(const r of rs)addEdge(rEdges,r,xs[0],xs[xs.length-1]);
      for(const x of xs)addEdge(xEdges,x,rs[0],rs[rs.length-1]);
    }
- }else{
-   for(const r of [.2,.5,1,2,5])addEdge(rEdges,r,0,5);
-   for(const x of [.2,.5,1,2,5])addEdge(xEdges,x,0,5);
  }
+ // The main circles are whole, so that they all meet at the open end. The arcs stop at a circle before they crowd there.
+ for(const r of majorVals)addEdge(rEdges,r,0,1e7);
+ for(const [x,end] of [[.2,2],[.5,5],[1,5],[2,10],[5,20],[10,20],[20,50]] as Pair[])addEdge(xEdges,x,0,end);
  out+='<g clip-path="url(#rfUnit)" fill="none">';
  for(const sign of signs){
    const col=s.rfGrid==='zy'?(sign===1?s.smithZColor:s.smithYColor):color;
@@ -54,7 +54,7 @@ function smithGridSVG(s:GridStyle,cx:number,cy:number,R:number){
  out+=`<path d="M${X(-1).toFixed(3)} ${cy.toFixed(3)}H${X(1).toFixed(3)}" stroke="${s.axisColor??color}" stroke-width="${baseLW.toFixed(2)}"/></g>`;
  if(!s.smithLabels)return out;
  const sign=signs[0];
- const rLabels=dense?[.1,.2,.3,.4,.5,.6,.7,.8,.9,1,1.2,1.4,1.6,1.8,2,3,4,5,10,20]:[.2,.5,1,2,5];
+ const rLabels=dense?[.1,.2,.3,.4,.5,.6,.7,.8,.9,1,1.2,1.4,1.6,1.8,2,3,4,5,10,20]:[.2,.5,1,2,5,10,20];
  const xLabels=rLabels;
  // Reserve a small clearance around each rotated label. Search actual grid geometry,
  // not just angular spacing. Keep resistance labels above/below the real axis.
@@ -99,7 +99,7 @@ function smithGridSVG(s:GridStyle,cx:number,cy:number,R:number){
    }
  }
  for(const sg of labelSigns){
-   const xx=mixed?(dense?[1,.2,.5,2,5,10,.1,.3,.4,.6,.8,1.4,1.8,3]:[1,.2,.5,2,5]):ordered(xLabels);
+   const xx=mixed?(dense?[1,.2,.5,2,5,10,.1,.3,.4,.6,.8,1.4,1.8,3]:[1,.2,.5,2,5,10]):ordered(xLabels);
    for(const xVal of xx)for(const q of [1,-1]){
      const t=(q<0?'−':'')+xVal,p=point(0,q*xVal,sg),ang=Math.atan2(p[1]-cy,p[0]-cx);let deg=ang*180/Math.PI; if(q*sg<0)deg-=180;
      const inset=width(t)/2+baseLW+2.8+0,off=fs*.48+baseLW+1.7,c=[];

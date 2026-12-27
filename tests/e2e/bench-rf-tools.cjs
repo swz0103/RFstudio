@@ -21,7 +21,7 @@ const ref = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/rf-tools/
   await p.goto(url); await p.locator('#bench').waitFor(); await analysis();
 
   // Without a file, a tool that needs one says so; the two calculators work at once.
-  await tool('規格判定'); assert.match(await title(), /先匯入/); await tool('雜訊圓'); assert.match(await title(), /雜訊資料/);
+  await tool('規格判定'); assert.match(await title(), /^放.*進來$/);
   await tool('線路尺寸'); assert.match(await title(), /^50 Ω 要畫 0\.52\d mm 寬$/);
   const m = ref.micro[1]; for (const [k, v] of [['介電常數', m.er], ['板厚', m.h], ['銅厚', m.t], ['線寬', m.w]]) await type(k, String(v));
   assert.ok(Math.abs(Number(await own.getByLabel('阻抗').inputValue()) - m.z0) < .01, 'width gives the impedance of scikit-rf'); assert.ok(Math.abs(Number(await value('等效介電常數')) - m.eeff) < .001);
@@ -46,7 +46,7 @@ const ref = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/rf-tools/
   await button('加一條').click(); await own.getByLabel('第 2 條參數').selectOption('1,0'); await own.getByLabel('第 2 條方向').selectOption('min'); await type('第 2 條數值', '-0.2'); assert.equal(await title(), '1 條不合格，1 條合格');
   await button('加一條').click(); await type('第 3 條結束', '9'); await type('第 3 條數值', '-90'); assert.match(await note(), /1 條資料不足/, 'a range outside the sweep is not called a pass');
   const wait = p.waitForEvent('download'); await button('輸出報告').click(); const csv = fs.readFileSync(await (await wait).path(), 'utf8'); assert.match(csv, /S11,低於,-9,1\.95,2\.05,合格/); assert.match(csv, /S21,高於,-0\.2,1\.95,2\.05,不合格/); assert.match(csv, /資料不足/);
-  await type('第 3 條結束', '1'); assert.ok(await button('輸出報告').isDisabled()); assert.match(await own.locator('.b-limit').nth(2).innerText(), /結束頻率要大於/); await button('刪除第 3 條').click();
+  await type('第 3 條結束', '1'); assert.ok(!await button('輸出報告').isDisabled(), 'the two ends may be typed in any order'); assert.match(await own.locator('.b-limit').nth(2).innerText(), /資料不足|合格/); await button('刪除第 3 條').click();
   await p.reload(); await p.locator('#bench').waitFor(); await p.locator('#file').setInputFiles(s2p('filter.s2p', ref.filter.rows)); await analysis(); await tool('規格判定'); await p.waitForFunction(() => /不合格/.test(document.querySelector('.b-tool-own h1')?.textContent ?? '')); assert.equal(await own.locator('.b-limit').count(), 2, 'the specification is still there');
   pass('a specification is judged, reported and remembered');
 
