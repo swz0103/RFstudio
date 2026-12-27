@@ -1,7 +1,8 @@
 import {type Drawing,type Shape,type ShapeStyle,type WireStyle,assertLockedUnchanged,closeGroup,emptyDrawing,inGroup,openGroup,topGroup,expandGroups,selectionBounds,shapeBounds} from '../../../packages/rf-visio/drawing';
 import {parseVsdx} from '../../../packages/rf-visio/vsdx';
 import {backdropOf,bookOf,copyNetworkToPage,isBackground,MAX_PAGES,parseDrawingBook,validatePageName,type DrawingBook,type DrawingPage} from '../../../packages/rf-visio/book';
-import {paperOf} from '../../../packages/rf-visio/page-setup';
+import {netOf,paperOf} from '../../../packages/rf-visio/page-setup';
+import {snapPage} from '../../../packages/rf-visio/snap';
 import {titleBlock,type TitleField,writeTitle} from '../../../packages/rf-visio/title-block';
 import {parseDrawing} from '../../../packages/rf-visio/editor';
 import {refreshSmart} from '../../../packages/rf-visio/smart-route';
@@ -95,8 +96,8 @@ export class DiagramStore{
   const base=this.empty?[]:this.pages;if(base.length+pages.length>MAX_PAGES)throw Error(`最多 ${MAX_PAGES} 頁`);const ids=new Map(pages.map(p=>[p.id,this.id()])),added=pages.map(p=>{const {background,...rest}=p,to=background===undefined?undefined:ids.get(background);return {...rest,id:ids.get(p.id)!,...(to===undefined?{}:{background:to})}});this.clear();if(this.push({pages:[...base,...added],active:added[0].id}))this.host.report(`已加入 ${added.length} 頁`+note);
  }
  /** A Visio drawing: every page becomes a page here. */
- async importVisio(bytes:ArrayBuffer){
-  try{const {pages,notes}=await parseVsdx(bytes);this.receive(pages,notes.length?`；${notes.join('，')}`:'')}catch(e){this.host.report('不能讀取這個 Visio 檔：'+(/[\u4e00-\u9fff]/.test((e as Error).message)?(e as Error).message:'格式不對或檔案損壞'))}
+ async importVisio(bytes:ArrayBuffer,snap=true){
+  try{const {pages,notes}=await parseVsdx(bytes);this.receive(snap?pages.map(p=>isBackground(pages,p.id)?p:{...p,drawing:snapPage(p.drawing,netOf(p.drawing.page))}):pages,notes.length?`；${notes.join('，')}`:'')}catch(e){this.host.report('不能讀取這個 Visio 檔：'+(/[\u4e00-\u9fff]/.test((e as Error).message)?(e as Error).message:'格式不對或檔案損壞'))}
  }
  /** Files saved by the earlier diagram editor, a whole book or one page, arrive as new pages. */
  import(text:string,name:string){

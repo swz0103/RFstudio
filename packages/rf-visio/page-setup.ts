@@ -26,5 +26,7 @@ const follows=(p:PageSetup|undefined)=>p?.gap===undefined||p.gap===18.898&&p.sna
 /** The grid as it is at this view: it follows the ruler and the zoom unless the page has a distance of its own. */
 export function gridAt(p:PageSetup|undefined,zoom:number){
  const own=follows(p)?undefined:p!.gap!,s=scaleAt(MM*zoom),snap=p?.gap!==undefined&&own===undefined?undefined:p?.snap;
- return {auto:own===undefined,gap:own??s.line*MM,strong:own===undefined?s.step*MM:own*5,snap:snap??(own===undefined?s.tick*MM:own/2),ownSnap:snap,x:p?.x??0,y:p?.y??0};
+ return {auto:own===undefined,gap:own??s.line*MM,strong:own===undefined?s.step*MM:own*5,snap:snap??(own===undefined?s.line*MM:own),ownSnap:snap,x:p?.x??0,y:p?.y??0};
 }
+/** What a whole page is put to: the grid as it is at full size, whatever the view shows now. */
+export const netOf=(p:PageSetup|undefined)=>{const g=gridAt(p,1);return {step:g.snap,x:g.x,y:g.y}};

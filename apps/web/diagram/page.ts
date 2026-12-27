@@ -93,7 +93,7 @@ export class DiagramPage{
   const s=this.store,c=this.canvas,d=s.drawing,ids=s.ids,shapes=d.shapes.filter(q=>s.chosen.has(q.id)),one=s.shape,paste:MenuItem={label:'貼上',shortcut:'Ctrl V',disabled:!this.clip,run:()=>this.put(at)};
   if(hit.node!==undefined){const i=hit.node;return [{label:'加節點',run:()=>c.addNode(i)},{label:'刪除節點',run:()=>c.removeNode(i)},'-',{label:'完成編輯',run:()=>c.escape()}]}
   if(hit.wire)return [{label:'寫文字',run:()=>c.write({wire:hit.wire!})},{label:'複製樣式',run:()=>c.paintFrom(false)},{label:'改樣式',run:()=>this.toggle('style',true)},'-',{label:'刪除',shortcut:'Del',run:()=>c.remove()}];
-  if(!hit.shape)return [paste,{label:'全選',shortcut:'Ctrl A',disabled:!d.shapes.length,run:()=>this.all()},{label:'依訊號流向排整齊',disabled:!d.connectors.length,run:()=>{const free=d.shapes.filter(q=>!q.hidden&&!q.locked).map(q=>q.id);if(s.edit(q=>arrangeSignalFlow(q,free)))c.fit()}},{label:'加文字',run:()=>c.add('annotation',at)},'-',{label:'顯示格線',checked:c.grid,run:()=>{c.grid=!c.grid;this.render()}},{label:'顯示尺標',checked:c.ruler,run:()=>{c.ruler=!c.ruler;this.render()}},...(d.page?.guides?[{label:'清除參考線',run:()=>{s.edit(q=>setPage(q,{guides:undefined}))}}] as MenuItem[]:[]),{label:'看全部',run:()=>c.fit()},'-',{label:'複製圖片',run:()=>void this.out.copy()},{label:'輸出',run:()=>void this.out.write()}];
+  if(!hit.shape)return [paste,{label:'全選',shortcut:'Ctrl A',disabled:!d.shapes.length,run:()=>this.all()},{label:'依訊號流向排整齊',disabled:!d.connectors.length,run:()=>{const free=d.shapes.filter(q=>!q.hidden&&!q.locked).map(q=>q.id);if(s.edit(q=>arrangeSignalFlow(q,free)))c.fit()}},{label:'全部靠齊格線',disabled:!d.shapes.length,run:()=>c.straighten()},{label:'加文字',run:()=>c.add('annotation',at)},'-',{label:'顯示格線',checked:c.grid,run:()=>{c.grid=!c.grid;this.render()}},{label:'顯示尺標',checked:c.ruler,run:()=>{c.ruler=!c.ruler;this.render()}},...(d.page?.guides?[{label:'清除參考線',run:()=>{s.edit(q=>setPage(q,{guides:undefined}))}}] as MenuItem[]:[]),{label:'看全部',run:()=>c.fit()},'-',{label:'複製圖片',run:()=>void this.out.copy()},{label:'輸出',run:()=>void this.out.write()}];
   const lock=shapes.every(q=>q.locked),grouped=shapes.some(q=>q.groupId),part=s.part,whole=shapes.length>0&&shapes.every(q=>topGroup(q)!==undefined&&topGroup(q)===topGroup(shapes[0]));
   const plot=one?.plotId&&this.host.plots().find(p=>p.id===one.plotId);
   return [...(plot?[{label:'打開量測圖',run:()=>this.go.chart(plot.id)}] as MenuItem[]:[]),
@@ -101,7 +101,7 @@ export class DiagramPage{
    ...((one&&!vectorNodes(one)&&one.kind!=='annotation'&&one.kind!=='image'&&one.kind!=='node'||whole)&&!lock?[{label:whole?'編輯群組內容':'編輯元件',run:()=>this.edit()}] as MenuItem[]:[]),...(part&&(part.bare||part.kind==='block'&&!one?.glyph)&&!lock?[{label:'編輯接點',run:()=>c.editPins(part.id)}] as MenuItem[]:[]),...(shapes.length>1&&!whole&&!lock?[{label:'切割與合併',run:()=>openContextMenu(OPERATIONS.map(([w,name])=>({label:name,run:()=>this.operate(w)})),this.menuAt[0],this.menuAt[1],'切割與合併')}] as MenuItem[]:[]),'-',
    {label:'剪下',shortcut:'Ctrl X',disabled:lock,run:()=>{this.take();c.remove()}},{label:'複製',shortcut:'Ctrl C',run:()=>this.take()},paste,{label:'再製',shortcut:'Ctrl D',run:()=>this.twin()},{label:'複製到另一頁',run:()=>this.pages()},'-',
    {label:'轉 90°',shortcut:'Ctrl R',disabled:lock,run:()=>this.turn()},{label:'左右翻轉',shortcut:'Ctrl H',disabled:lock,run:()=>this.flip('x')},{label:'上下翻轉',shortcut:'Ctrl J',disabled:lock,run:()=>this.flip('y')},'-',
-   {label:'移到最上層',shortcut:'Ctrl Shift F',disabled:lock,run:()=>s.edit(q=>reorderShapes(q,ids,'front'))},{label:'移到最下層',shortcut:'Ctrl Shift B',disabled:lock,run:()=>s.edit(q=>reorderShapes(q,ids,'back'))},...(shapes.length>1&&!grouped?[{label:'組成群組',shortcut:'Ctrl G',run:()=>this.group()}] as MenuItem[]:grouped?[{label:'解散群組',shortcut:'Ctrl Shift G',run:()=>s.edit(q=>ungroupShapes(q,ids))}] as MenuItem[]:[]),{label:lock?'解除鎖定':'鎖定',run:()=>s.edit(q=>setLocked(q,ids,!lock))},'-',
+   {label:'靠齊格線',disabled:lock,run:()=>c.straighten()},{label:'移到最上層',shortcut:'Ctrl Shift F',disabled:lock,run:()=>s.edit(q=>reorderShapes(q,ids,'front'))},{label:'移到最下層',shortcut:'Ctrl Shift B',disabled:lock,run:()=>s.edit(q=>reorderShapes(q,ids,'back'))},...(shapes.length>1&&!grouped?[{label:'組成群組',shortcut:'Ctrl G',run:()=>this.group()}] as MenuItem[]:grouped?[{label:'解散群組',shortcut:'Ctrl Shift G',run:()=>s.edit(q=>ungroupShapes(q,ids))}] as MenuItem[]:[]),{label:lock?'解除鎖定':'鎖定',run:()=>s.edit(q=>setLocked(q,ids,!lock))},'-',
    {label:'加到我的元件',run:()=>this.library.save()},{label:'複製樣式',run:()=>c.paintFrom(false)},{label:'改樣式',run:()=>this.toggle('style',true)},'-',{label:'刪除',shortcut:'Del',disabled:lock,run:()=>c.remove()}];
  }
  /** Into the group, or a part turned into lines that can be changed one by one. */
@@ -115,20 +115,20 @@ export class DiagramPage{
  // ---- clipboard
  private take():string{const s=this.store;if(!s.chosen.size)return '';this.clip=copySelection(s.drawing,s.ids);this.pasted=0;return CLIP+JSON.stringify(this.clip)}
  private put(at?:{x:number;y:number}){
-  const s=this.store;if(!this.clip?.shapes.length)return;const b=selectionBounds(this.clip,this.clip.shapes.map(q=>q.id)),n=++this.pasted*20,to=at&&this.canvas.snapped({x:at.x-b.width/2,y:at.y-b.height/2});
-  try{const r=pasteSelection(s.drawing,{...this.clip,shapes:this.clip.shapes.map(q=>{const c={...q};delete c.locked;return c})},s.id,to?to.x-b.x:n,to?to.y-b.y:n);s.commit(r.drawing,r.ids)}catch(e){this.host.report(problem(e))}
+  const s=this.store;if(!this.clip?.shapes.length)return;const b=selectionBounds(this.clip,this.clip.shapes.map(q=>q.id)),n=++this.pasted*this.canvas.apart,to=at&&this.canvas.snapped({x:at.x-b.width/2,y:at.y-b.height/2});
+  try{const r=pasteSelection(s.drawing,{...this.clip,shapes:this.clip.shapes.map(q=>{const c={...q};delete c.locked;return c})},s.id,to?to.x-b.x:n,to?to.y-b.y:n);s.commit(this.canvas.placed(r.drawing,r.ids),r.ids)}catch(e){this.host.report(problem(e))}
  }
- private twin(){const s=this.store;if(!s.chosen.size)return;try{const r=pasteSelection(s.drawing,copySelection(s.drawing,s.ids),s.id,20,20);s.commit(r.drawing,r.ids)}catch(e){this.host.report(problem(e))}}
+ private twin(){const s=this.store;if(!s.chosen.size)return;try{const r=pasteSelection(s.drawing,copySelection(s.drawing,s.ids),s.id,this.canvas.apart,this.canvas.apart);s.commit(this.canvas.placed(r.drawing,r.ids),r.ids)}catch(e){this.host.report(problem(e))}}
  private typing(t:EventTarget|null){return t instanceof Element&&!!t.closest('input:not([type=checkbox]):not([type=radio]):not([type=color]),textarea,select,[contenteditable=true],dialog,.context-menu,.b-picker,.b-menu')}
  private copy(e:ClipboardEvent,cut:boolean){if(!this.shown||this.typing(e.target)||!this.store.chosen.size||getSelection()?.toString())return;const t=this.take();e.preventDefault();e.clipboardData?.setData('text/plain',t);if(cut)this.canvas.remove()}
  private paste(e:ClipboardEvent){
   if(!this.shown||this.typing(e.target))return;const f=Array.from(e.clipboardData?.files??[]).find(f=>f.type.startsWith('image/')),t=e.clipboardData?.getData('text/plain')??'';
   if(f){e.preventDefault();void this.image(f);return}if(t.startsWith(CLIP)){e.preventDefault();try{const d=parseDrawing(t.slice(CLIP.length));if(JSON.stringify(d)!==JSON.stringify(this.clip)){this.clip=d;this.pasted=0}}catch{this.host.report('剪貼簿的內容不能使用');return}this.put();return}
-  if(t.trim()&&t.length<=2000){e.preventDefault();const s=this.store,id=s.id(),q=newShape(id,'annotation',this.canvas.middle,styleFor('annotation'));s.edit(d=>addShape(d,{...q,label:t.trim()}),[id])}
+  if(t.trim()&&t.length<=2000){e.preventDefault();const s=this.store,id=s.id(),q=newShape(id,'annotation',this.canvas.middle,styleFor('annotation'));s.edit(d=>this.canvas.placed(addShape(d,{...q,label:t.trim()}),[id]),[id])}
  }
  // ---- files
  private pickFile(accept:string,run:(f:File)=>unknown){const i=el('input');i.type='file';i.accept=accept;i.onchange=()=>{const f=i.files?.[0];if(f)void run(f)};i.click()}
- private async drawing(f:File){if(f.size>20_000_000){this.host.report('檔案太大');return}if(/\.vsdx$/i.test(f.name))await this.store.importVisio(await f.arrayBuffer());else this.store.import(await f.text(),f.name);this.canvas.fit()}
+ private async drawing(f:File){if(f.size>20_000_000){this.host.report('檔案太大');return}if(/\.vsdx$/i.test(f.name))await this.store.importVisio(await f.arrayBuffer(),this.canvas.snap);else this.store.import(await f.text(),f.name);this.canvas.fit()}
  /** Drawings opened or dropped anywhere in the program. */
  async receive(files:readonly File[]){for(const f of files)await this.drawing(f)}
  /** Pictures are made small enough to travel inside the project. */
@@ -136,7 +136,7 @@ export class DiagramPage{
   try{
    const bitmap=await createImageBitmap(f),flat=f.type==='image/jpeg';let side=1400,data='',w=0,h=0;
    for(;;){const k=Math.min(1,side/Math.max(bitmap.width,bitmap.height));w=Math.max(1,Math.round(bitmap.width*k));h=Math.max(1,Math.round(bitmap.height*k));const c=el('canvas');c.width=w;c.height=h;const g=c.getContext('2d');if(!g)throw Error('無法建立圖片');g.drawImage(bitmap,0,0,w,h);data=c.toDataURL(flat?'image/jpeg':'image/png',.88);if(data.length>800_000&&!flat){const j=c.toDataURL('image/webp',.88);if(j.startsWith('data:image/webp')&&j.length<data.length)data=j}if(data.length<=1_400_000||side<400)break;side=Math.round(side*.75)}
-   bitmap.close();const s=this.store,id=s.id(),k=Math.min(1,360/Math.max(w,h)),q={...newShape(id,'image',at,styleFor('image')),width:Math.round(w*k),height:Math.round(h*k),image:data};q.x=Math.round(at.x-q.width/2);q.y=Math.round(at.y-q.height/2);s.edit(d=>addShape(d,q),[id]);
+   bitmap.close();const s=this.store,id=s.id(),k=Math.min(1,360/Math.max(w,h)),q={...newShape(id,'image',at,styleFor('image')),width:Math.round(w*k),height:Math.round(h*k),image:data};q.x=Math.round(at.x-q.width/2);q.y=Math.round(at.y-q.height/2);s.edit(d=>this.canvas.placed(addShape(d,q),[id]),[id]);
   }catch(e){this.host.report('不能插入這張圖片：'+(/[\u4e00-\u9fff]/.test((e as Error).message)?(e as Error).message:'格式不支援或檔案損壞'))}
  }
  // ---- keys
@@ -161,7 +161,7 @@ export class DiagramPage{
   else if(e.key===' '&&!button){e.preventDefault();c.hold(true)}
   else if(e.key==='Enter'&&!button&&c.mode==='pen'){done();c.finishPen(false)}
   else if((e.key==='F2'||e.key==='Enter'&&!button)&&(s.part||s.wire)){done();c.write(s.wire?{wire:s.wire}:{shape:s.part!.id})}
-  else if(e.key.startsWith('Arrow')&&!button&&s.chosen.size){done();const n=e.shiftKey?1:c.net.snap,x=k==='arrowleft'?-n:k==='arrowright'?n:0,y=k==='arrowup'?-n:k==='arrowdown'?n:0;c.nudge(x,y)}
+  else if(e.key.startsWith('Arrow')&&!button&&s.chosen.size){done();const x=k==='arrowleft'?-1:k==='arrowright'?1:0,y=k==='arrowup'?-1:k==='arrowdown'?1:0;if(e.shiftKey)c.nudge(x,y);else c.walk(x,y)}
   else if(e.key==='Tab'&&!button&&s.drawing.shapes.length&&document.activeElement?.closest('.bd-stage')&&!e.shiftKey&&s.shape){const all=s.drawing.shapes.filter(q=>!q.hidden&&shapePorts(q).length),i=all.findIndex(q=>q.id===s.shape!.id);if(i>=0&&i<all.length-1){done();s.pick([all[i+1].id])}}
   else if(k==='t'&&!e.shiftKey){done();c.setMode('text')}else if(k==='p'&&!e.shiftKey){done();c.setMode('pen')}else if(k==='v'&&!e.shiftKey){done();c.setMode('select')}
  }
