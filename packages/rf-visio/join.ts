@@ -1,11 +1,12 @@
 import {type Connector,type Drawing,type Endpoint,type Shape,addShape,connect,expandGroups,portPosition,selectionBounds,shapePorts,wirePoints} from "./drawing";
 import {refreshSmart,portDirection,layWire} from "./smart-route";
+import {isLoose} from "./junction";
 import {MM,spec,type SymbolKind} from "./symbols";
 type Point={x:number;y:number};
 /** Space left between two parts that are joined for the user. */
 export const JOIN_GAP=18*MM;
 export const freePort=(d:Drawing,e:Endpoint)=>!d.connectors.some(w=>[w.from,w.to].some(o=>o.shapeId===e.shapeId&&o.portId===e.portId));
-const isInput=(d:Drawing,e:Endpoint)=>{const s=d.shapes.find(s=>s.id===e.shapeId)!,t=spec(s.kind).through??[];return t.some(p=>p[0]===e.portId)&&!t.some(p=>p[1]===e.portId)||!t.length&&/^in/.test(e.portId)};
+export const isInput=(d:Drawing,e:Endpoint)=>{const s=d.shapes.find(s=>s.id===e.shapeId)!,t=spec(s.kind).through??[];return t.some(p=>p[0]===e.portId)&&!t.some(p=>p[1]===e.portId)||!t.length&&/^in/.test(e.portId)};
 /** A new wire that finds its own way, drawn from output to input. */
 export function autoWire(d:Drawing,id:string,a:Endpoint,b:Endpoint,style?:Connector["style"]):Drawing{
  const turn=isInput(d,a)&&!isInput(d,b),w:Connector={id,from:turn?b:a,to:turn?a:b,...(style?{style}:{})};
@@ -15,7 +16,7 @@ export interface Join{readonly from:Endpoint;readonly to:Endpoint;readonly shift
 /** The free port of another part that `ids` would be joined to if released here, and the move that lines both up.
  * Ports have to face each other, so parts that merely stand side by side are left alone. */
 export function findJoin(d:Drawing,ids:readonly string[],reach:number):Join|undefined{
- const own=new Set(ids),ends=(mine:boolean)=>d.shapes.filter(s=>!s.hidden&&!s.locked&&own.has(s.id)===mine).flatMap(s=>shapePorts(s).map(p=>({shapeId:s.id,portId:p.id}))).filter(e=>freePort(d,e));
+ const own=new Set(ids),ends=(mine:boolean)=>d.shapes.filter(s=>!s.hidden&&!s.locked&&!isLoose(s)&&own.has(s.id)===mine).flatMap(s=>shapePorts(s).map(p=>({shapeId:s.id,portId:p.id}))).filter(e=>freePort(d,e));
  // Parts already wired to each other need no second wire.
  const wired=new Set(d.connectors.flatMap(w=>[w.from.shapeId+' '+w.to.shapeId,w.to.shapeId+' '+w.from.shapeId]));
  const others=ends(false).map(e=>({e,p:portPosition(d,e),v:portDirection(d,e)}));let best:Join|undefined,least=Infinity;

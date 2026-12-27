@@ -4,11 +4,14 @@ type P={x:number;y:number};
 export interface Junction{readonly x:number;readonly y:number;readonly r:number;readonly color:string;readonly opacity:number;/** The part "node" that stands here. */readonly node?:string}
 const NODE_PORTS=[['in',-1,0],['out',1,0],['top',0,-1],['bottom',0,1]] as const,OFF=.6;
 const plainNode=(s:Shape)=>s.kind==='node'&&!s.glyph;
+/** Size of an end that holds on to nothing: too small to see, and exact in binary. */
+export const LOOSE=.25;
+export const isLoose=(s:Shape)=>s.kind==='node'&&!!s.bare;
 export const middleOf=(s:Shape):P=>({x:s.x+s.width/2,y:s.y+s.height/2});
 /** Radius of the dot on lines of this width. */
 export const dotRadius=(line:number)=>+Math.max(1,line*1.55).toFixed(2);
 /** Small filled circles that already stand in the drawing. */
-export const drawnDots=(d:Drawing):Shape[]=>d.shapes.filter(s=>!s.hidden&&s.width<=14&&s.height<=14&&s.style?.fill!=='none'&&(s.kind==='node'||s.kind==='ellipse'||s.glyph?.length===1&&s.glyph[0].kind==='ellipse'));
+export const drawnDots=(d:Drawing):Shape[]=>d.shapes.filter(s=>!s.hidden&&!s.bare&&s.width<=14&&s.height<=14&&s.style?.fill!=='none'&&(s.kind==='node'||s.kind==='ellipse'||s.glyph?.length===1&&s.glyph[0].kind==='ellipse'));
 /** The way of a wire as it is seen: up to the middle of a node, not only to its rim. */
 export function seenPoints(d:Drawing,w:Connector):P[]{
  const p=wirePoints(d,w),end=(e:Endpoint)=>{const s=d.shapes.find(s=>s.id===e.shapeId);return s&&plainNode(s)?middleOf(s):undefined},a=end(w.from),b=end(w.to);return [...(a?[a]:[]),...p,...(b?[b]:[])];
@@ -27,8 +30,8 @@ export function junctions(d:Drawing):Junction[]{
    const ways:number[]=[],look=(q:P)=>{const a=Math.atan2(q.y-at.y,q.x-at.x);if(!ways.some(b=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)))<.17))ways.push(a)};let line=0,color='',opacity=1;
    for(const {w,p} of paths){let on=false;for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i],x=b.x-a.x,y=b.y-a.y,n=x*x+y*y,t=((at.x-a.x)*x+(at.y-a.y)*y)/n,l=Math.sqrt(n);if(t*l<-OFF||t*l>l+OFF||Math.abs((at.x-a.x)*y-(at.y-a.y)*x)/l>OFF)continue;on=true;if(t*l>OFF)look(a);if(l-t*l>OFF)look(b)}
     const s=w.style??defaultWireStyle;if(on&&s.strokeWidth>line){line=s.strokeWidth;color=s.stroke;opacity=s.opacity}}
-   const s=port&&shapes.get(port.shapeId),node=s&&plainNode(s)?s.id:undefined;
-   if(s&&!node){const v=portDirection(d,port!);look({x:at.x-v.x*9,y:at.y-v.y*9})}
+   const s=port&&shapes.get(port.shapeId),node=s&&plainNode(s)&&!s.bare?s.id:undefined;
+   if(s&&!plainNode(s)){const v=portDirection(d,port!);look({x:at.x-v.x*9,y:at.y-v.y*9})}
    if(ways.length>2&&!dots.some(q=>{const c=middleOf(q);return Math.hypot(c.x-at.x,c.y-at.y)<=q.width/2+1}))out.push({x:at.x,y:at.y,r:dotRadius(line),color,opacity,...(node?{node}:{})});
   }}
  return out;
@@ -37,8 +40,11 @@ export function junctions(d:Drawing):Junction[]{
 export const lineOnNode=(d:Drawing,id:string):number|undefined=>{const l=d.connectors.filter(w=>w.from.shapeId===id||w.to.shapeId===id).map(w=>(w.style??defaultWireStyle).strokeWidth);return l.length?Math.max(...l):undefined};
 /** The same drawing with every dot as a circle of its own, for programs that do not know them. */
 export function withDots(d:Drawing):Drawing{
- const ids=new Set(d.shapes.map(s=>s.id));let n=0;const extra=junctions(d).filter(j=>!j.node).map((j):Shape=>{let id='';do id='dot'+ ++n;while(ids.has(id));return {id,kind:'ellipse',x:+(j.x-j.r).toFixed(3),y:+(j.y-j.r).toFixed(3),width:2*j.r,height:2*j.r,label:'',style:{...defaultStyle,stroke:j.color,strokeWidth:.25,lineType:'solid',fill:j.color,opacity:j.opacity}}});
- return extra.length?{...d,shapes:[...d.shapes,...extra]}:d;
+ const ids=new Set(d.shapes.map(s=>s.id)),at=new Map<string,Junction>(),extra:Shape[]=[];let n=0;
+ const look=(j:Junction)=>({x:+(j.x-j.r).toFixed(3),y:+(j.y-j.r).toFixed(3),width:2*j.r,height:2*j.r,label:'',style:{...defaultStyle,stroke:j.color,strokeWidth:.25,lineType:'solid' as const,fill:j.color,opacity:j.opacity}});
+ for(const j of junctions(d)){if(j.node)continue;const own=d.shapes.find(s=>isLoose(s)&&!s.hidden&&Math.hypot(middleOf(s).x-j.x,middleOf(s).y-j.y)<OFF);if(own){at.set(own.id,j);continue}let id='';do id='dot'+ ++n;while(ids.has(id));extra.push({id,kind:'ellipse',...look(j)})}
+ // The wires of a joint hold on to its dot.
+ return at.size||extra.length?{...d,shapes:[...d.shapes.map(s=>{const j=at.get(s.id);if(!j)return s;const {bare:_b,...q}=s;return {...q,...look(j)}}),...extra]}:d;
 }
 /** The wire that passes a place, and the nearest point on it. */
 export function wireNear(d:Drawing,p:P,reach:number,not?:Endpoint):{id:string;at:P;segment:number}|undefined{

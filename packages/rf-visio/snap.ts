@@ -1,5 +1,6 @@
 import {netOf} from "./page-setup";
 import {setPage,expandGroups,portPosition,selectionBounds,shapeBounds,shapePorts,topGroup,type Drawing,type Shape} from "./drawing";
+import {isLoose,middleOf} from "./junction";
 import {translate} from "./arrange";
 import {refreshSmart} from "./smart-route";
 import type {Point} from "./interaction";
@@ -9,7 +10,7 @@ const toLine=(v:number,zero:number,step:number)=>{const by=Math.round((v-zero)/s
 /** The point that belongs on the grid: the first port of a circuit symbol, so wires run on the lines; the lower left corner of anything else, where its coordinates count from. */
 export function anchorOf(d:Drawing,ids:readonly string[]):Point{
  const all=new Set(expandGroups(d,ids)),list=d.shapes.filter(q=>all.has(q.id)),hold=list.find(q=>q.bare)??(list.length===1&&list[0].kind!=='block'?list[0]:undefined),port=hold&&shapePorts(hold)[0];
- if(port)return portPosition(d,{shapeId:hold.id,portId:port.id});const b=selectionBounds(d,ids);return {x:b.x,y:b.y+b.height};
+ if(hold&&isLoose(hold))return middleOf(hold);if(port)return portPosition(d,{shapeId:hold.id,portId:port.id});const b=selectionBounds(d,ids);return {x:b.x,y:b.y+b.height};
 }
 /** Things that move as one: a group, or a shape on its own. Locked and hidden ones stay where they are. */
 function units(d:Drawing,ids?:readonly string[]):Shape[][]{

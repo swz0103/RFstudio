@@ -28,7 +28,7 @@ import {DiagramStore,problem,styleFor} from './store';
 /** Files that belong on this page and not among the measurements. */
 export const DRAWING_FILE=/\.(vsdx|rfbook|rfdiagram)$/i;
 type Side='library'|'style';const KEEP='rf-diagram-sides',CLIP='rf-studio-drawing:';
-const FIGURES:readonly (readonly [Figure,string,string])[]=[['line','直線','Ctrl 6'],['arrow','箭頭',''],['rectangle','矩形','Ctrl 8'],['ellipse','圓、橢圓','Ctrl 9'],['arc','弧線','Ctrl 7']];
+const FIGURES:readonly (readonly [Figure,string,string])[]=[['arrow','箭頭',''],['rectangle','矩形','Ctrl 8'],['ellipse','圓、橢圓','Ctrl 9'],['arc','弧線','Ctrl 7']];
 /** Block diagrams, laid out like the drawing programs people know: parts on the left, paper in the middle, pages below. */
 export class DiagramPage{
  readonly root=el('section','b-page b-diagram');readonly status=el('div','w-for');private readonly store:DiagramStore;private readonly canvas:DiagramCanvas;private readonly library:PartLibrary;private readonly props:DiagramProps;private readonly out:DiagramOutput;private readonly find:FindBar;
@@ -63,7 +63,7 @@ export class DiagramPage{
  ribbon():Group[]{
   const c=this.canvas,at=(b:HTMLElement)=>{const r=b.getBoundingClientRect();return [r.left,r.bottom+5] as const};
   return diagramTools(this.store,c,{open:this.open,quick:this.quick.on,finding:!this.find.root.hidden,sheet:this.out.sheet,setSheet:q=>{this.out.set(q);this.render()},toggle:s=>this.toggle(s),toggleQuick:()=>{this.quick.on=!this.quick.on;this.go.changed()},picture:()=>this.pickFile('image/*',f=>this.image(f)),find:()=>{this.find.show(this.find.root.hidden);this.go.changed()},turn:()=>this.turn(),group:()=>this.group(),ungroup:()=>{const s=this.store;s.edit(d=>ungroupShapes(d,s.ids))},output:()=>void this.out.write(),preview:()=>this.preview(),copy:()=>void this.out.copy(),report:t=>this.host.report(t),
-   line:()=>{if(c.mode==='pen'||c.mode==='figure'&&c.figure==='line')c.setMode('select');else this.draw('line')},wire:()=>c.setMode(c.mode==='wire'?'select':'wire'),
+   line:()=>{if(c.mode==='pen'||c.mode==='figure'&&c.figure==='line')c.setMode('select');else this.draw('line')},
    figures:b=>{if(c.mode==='figure'&&c.figure!=='line'){c.setMode('select');return}openContextMenu([...FIGURES.map(([f,label,shortcut])=>({label,shortcut,run:()=>this.draw(f)})),'-',{label:'折線、曲線',shortcut:'P',run:()=>c.setMode('pen')}],...at(b),'畫圖形')},
    flips:b=>openContextMenu([{label:'左右翻轉',shortcut:'Ctrl H',run:()=>this.flip('x')},{label:'上下翻轉',shortcut:'Ctrl J',run:()=>this.flip('y')}],...at(b),'翻轉')});
  }
@@ -152,7 +152,7 @@ export class DiagramPage{
   if(e.key==='F3'){done();this.find.show(true);return}
   if(e.key==='F8'){done();const r=c.root.getBoundingClientRect();openContextMenu(alignMenu(s),r.left+r.width/2-70,r.top+90,'對齊');return}
   if(mod&&e.shiftKey&&!e.altKey){const run=({f:()=>s.edit(d=>reorderShapes(d,s.ids,'front')),b:()=>s.edit(d=>reorderShapes(d,s.ids,'back')),u:()=>s.edit(d=>ungroupShapes(d,s.ids)),p:()=>c.paintFrom(false),i:()=>c.zoom(1),l:()=>this.toggle('library')} as Record<string,()=>unknown>)[k];if(run){done();if(s.chosen.size||s.wire||k==='i'||k==='l')run();return}}
-  if(mod&&!e.shiftKey&&!e.altKey){const run=({1:()=>c.setMode('select'),2:()=>c.setMode('text'),3:()=>c.setMode('wire'),5:()=>c.setMode('pen'),6:()=>this.draw('line'),7:()=>this.draw('arc'),8:()=>this.draw('rectangle'),9:()=>this.draw('ellipse'),b:()=>letters(s,'bold'),i:()=>letters(s,'italic'),l:()=>{if(s.chosen.size)this.turn(-1)},h:()=>{if(s.chosen.size)this.flip('x')},j:()=>{if(s.chosen.size)this.flip('y')}} as Record<string,()=>unknown>)[k];if(run){done();run();return}}
+  if(mod&&!e.shiftKey&&!e.altKey){const run=({1:()=>c.setMode('select'),2:()=>c.setMode('text'),3:()=>this.draw('line'),5:()=>c.setMode('pen'),6:()=>this.draw('line'),7:()=>this.draw('arc'),8:()=>this.draw('rectangle'),9:()=>this.draw('ellipse'),b:()=>letters(s,'bold'),i:()=>letters(s,'italic'),l:()=>{if(s.chosen.size)this.turn(-1)},h:()=>{if(s.chosen.size)this.flip('x')},j:()=>{if(s.chosen.size)this.flip('y')}} as Record<string,()=>unknown>)[k];if(run){done();run();return}}
   if(mod){
    if(k==='z'||k==='y'){done();if(k==='y'||e.shiftKey)s.redo();else s.undo()}
    else if(k==='a'){done();this.all()}else if(k==='d'){done();this.twin()}else if(k==='r'&&s.chosen.size&&!e.shiftKey){done();this.turn()}
