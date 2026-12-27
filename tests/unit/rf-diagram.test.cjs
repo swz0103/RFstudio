@@ -67,7 +67,7 @@ test('a part dropped on a wire goes into it and pushes what follows aside, unles
 });
 
 test('the next part is placed in front of a port, turned if needed', () => {
-  const d = J.attachNext(draw(['a', 'pa', 0, 0]), e('a', 'out'), 'antenna', ['b', 'w']), s = d.shapes[1]; assert.equal(s.rotation, 90); assert.equal(D.portPosition(d, e('b', d.connectors[0].to.portId)).y, 30);
+  const d = J.attachNext(draw(['a', 'pa', 0, 0]), e('a', 'out'), 'antenna', ['b', 'w']), s = d.shapes[1]; assert.equal(s.rotation, 90); assert.ok(Math.abs(D.portPosition(d, e('b', d.connectors[0].to.portId)).y - D.portPosition(d, e('a', 'out')).y) < .001);
   const up = draw(['a', 'antenna', 0, 0]), port = D.portPosition(up, e('a', 'in'));
   for (const [kind, way] of [['lna', 1], ['bandpass', 1], ['pa', -1]]) { const n = J.attachNext(up, e('a', 'in'), kind, ['b', 'w']), at = p => D.portPosition(n, e('b', p)), near = at(way > 0 ? 'in' : 'out'), far = at(way > 0 ? 'out' : 'in'); assert.ok((far.x - near.x) * way > 0 && near.y === far.y && (near.x - port.x) * way > 0, kind + ' lies flat beside the antenna'); assert.deepEqual([n.connectors[0].from.portId, n.connectors[0].to.portId], way > 0 ? ['in', 'in'] : ['out', 'in']); }
   const back = J.attachNext(draw(['a', 'pa', 300, 0]), e('a', 'in'), 'lna', ['b', 'w']); assert.deepEqual(back.connectors[0].from, e('b', 'out')); assert.ok(back.shapes[1].x < 300);

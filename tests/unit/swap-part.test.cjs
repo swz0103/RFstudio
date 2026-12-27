@@ -10,6 +10,6 @@ test('a part changes and keeps its wires on the side they were on',()=>{
  assert.equal(portsAfterSwap(d,'s','filter'),null,'two outputs do not fit on one');assert.throws(()=>swapPart(d,'s','filter'),/接點/);assert.throws(()=>swapPart(setLocked(d,['s'],true),'s','switch'),/unlocked/);
 });
 test('size keeps its scale and place, and a gain does not become a loss',()=>{
- const big={...d,shapes:d.shapes.map(s=>s.id==='a'?{...s,width:120,height:120}:s)},q=swapPart(big,'a','attenuator').shapes[0],c=spec('attenuator');
- assert.deepEqual([q.width,q.height],[2*c.width,2*c.height]);assert.equal(q.x+q.width/2,60);assert.deepEqual(q.params,{value:'X1'});assert.equal(swapPart(d,'a','pa').shapes[0].params.gainDb,15);
+ const big={...d,shapes:d.shapes.map(s=>s.id==='a'?{...s,width:2*spec('lna').width,height:2*spec('lna').height}:s)},q=swapPart(big,'a','attenuator').shapes[0],c=spec('attenuator');
+ assert.deepEqual([q.width,q.height],[2*c.width,2*c.height]);assert.ok(Math.abs(q.x+q.width/2-spec('lna').width)<1e-9);assert.deepEqual(q.params,{value:'X1'});assert.equal(swapPart(d,'a','pa').shapes[0].params.gainDb,15);
 });

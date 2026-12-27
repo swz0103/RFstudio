@@ -1,6 +1,7 @@
+import {MM} from './symbols';
 /** Paper, colour and grid of one page, in drawing units of 1/96 inch. What is left out follows the program. */
 export interface PageSetup{readonly width?:number;readonly height?:number;readonly color?:string;/** Distance of the thin grid lines, every fifth stronger; left out, the grid follows the ruler and the zoom. */readonly gap?:number;/** Steps in which things move; left out, the marks of the ruler. */readonly snap?:number;/** Where grid and rulers start. */readonly x?:number;readonly y?:number;readonly look?:'dots';/** Draw crossing wires without a bridge. */readonly flat?:true;/** How the wires of this page run, when not at right angles. */readonly wires?:'straight'|'curved';/** Lines pulled out of the rulers: parts stop at them, prints and pictures leave them out. */readonly guides?:readonly {readonly axis:'x'|'y';readonly position:number}[]}
-export const MM=96/25.4;
+export {MM};
 export const PAPER={width:1123,height:794};
 export const PAPERS:readonly (readonly [string,string,number,number])[]=[['a4','A4 橫式',297,210],['a4p','A4 直式',210,297],['a3','A3 橫式',420,297],['a3p','A3 直式',297,420],['letter','Letter 橫式',279.4,215.9],['wide','16:9 簡報',338.7,190.5]];
 export function validatePageSetup(value:unknown):PageSetup|undefined{

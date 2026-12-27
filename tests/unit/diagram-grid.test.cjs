@@ -47,3 +47,13 @@ test('a drawing stays on the grid when the paper changes its height', () => {
   a.ok(on(d, 0) && on(r, 0)); a.ok(Math.abs(r.shapes[0].y - d.shapes[0].y) <= 2.5 * MM + 1e-6); a.ok(Math.abs(r.shapes[1].y - r.shapes[0].y - d.shapes[1].y + d.shapes[0].y) < 1e-9, 'as one');
   const s = resizePaper(d, 297 * MM, 250 * MM); a.equal(s.shapes[0].y, d.shapes[0].y);
 });
+
+require('node:test')('every part of the library is whole mm in size and has its joints on whole mm', () => {
+  const a = require('node:assert/strict'), { catalog, spec, MM } = require('../../build/packages/rf-visio/symbols'), { newShape } = require('../../build/packages/rf-visio/join'), { addShape, emptyDrawing, portPosition } = require('../../build/packages/rf-visio/drawing');
+  const whole = (v, why) => a.ok(Math.abs(v / MM - Math.round(v / MM)) < .001, `${why}: ${v / MM} mm`);
+  for (const kind of Object.keys(catalog)) {
+    const c = spec(kind); whole(c.width, kind); whole(c.height, kind);
+    const at = { x: 100 * MM + c.width / 2, y: 50 * MM + c.height / 2 }, s = newShape('s', kind, at), d = addShape(emptyDrawing(), s); whole(s.x, kind); whole(s.y, kind);
+    for (const p of c.ports) { const q = portPosition(d, { shapeId: 's', portId: p.id }); whole(q.x, `${kind} ${p.id}`); whole(q.y, `${kind} ${p.id}`); }
+  }
+});
