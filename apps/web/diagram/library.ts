@@ -1,11 +1,13 @@
 import {insertAssembly,captureAssembly,parseAssemblyLibrary,serializeAssemblyLibrary,type Assembly} from '../../../packages/rf-visio/assembly';
-import {catalog,findSymbols,GROUPS,spec,type SymbolGroup,type SymbolKind} from '../../../packages/rf-visio/symbols';
+import {CABLE_NAMES,CABLE_WORDS} from '../../../packages/rf-visio/cable';
+import {CABLES,type CableKind} from '../../../packages/rf-visio/drawing';
+import {findSymbols,GROUPS,offered,spec,type SymbolGroup,type SymbolKind} from '../../../packages/rf-visio/symbols';
 import {drawingBox,exportSvg} from '../../../packages/rf-visio/svg';
 import {download} from '../browser/export';
 import {openContextMenu} from '../menu';
 import {act,el,entry,glyph,iconAct,refill} from '../dom';
 import type {DiagramCanvas} from './canvas';
-import {partButton} from './parts';
+import {cableButton,partButton} from './parts';
 import {problem,type DiagramStore} from './store';
 /** Same place as the earlier editor used, so parts people saved there are still here. */
 const OWN='rfstudio.visio.assembly-library.v1',OPEN='rf-diagram-groups';
@@ -13,15 +15,17 @@ const OWN='rfstudio.visio.assembly-library.v1',OPEN='rf-diagram-groups';
 export class PartLibrary{
  readonly root=el('div','bd-library');private readonly list=el('div','bd-groups');private readonly names=act('',()=>{},'b-flag','放元件時附上名稱');private query='';private open:Set<string>;private own:Assembly[]=[];
  constructor(private readonly store:DiagramStore,private readonly canvas:DiagramCanvas,close:()=>void,private readonly report:(t:string)=>void){
-  let open:string[]=['放大','變頻','濾波'];try{const v=JSON.parse(localStorage.getItem(OPEN)??'null') as unknown;if(Array.isArray(v))open=v.map(String)}catch{/* preference only */}this.open=new Set(open);
+  const first=['儀器','接頭與線材','放大器'];let open:string[]=first;try{const v=JSON.parse(localStorage.getItem(OPEN)??'null') as unknown;if(Array.isArray(v))open=v.length&&!v.some(g=>g==='我的元件'||GROUPS.includes(g as SymbolGroup))?first:v.map(String)}catch{/* preference only */}this.open=new Set(open);
   try{const raw=localStorage.getItem(OWN);if(raw)this.own=parseAssemblyLibrary(raw).assemblies}catch{/* A damaged list must not stop the page. */}
   this.names.textContent='名稱';this.names.title='放元件時把名稱寫在下面';const names=()=>this.names.setAttribute('aria-pressed',String(canvas.names));names();this.names.onclick=()=>{canvas.setNames(!canvas.names);names()};
   const find=entry('搜尋元件','',()=>{});find.classList.add('b-find');find.placeholder='搜尋元件，例如 LNA';find.type='search';find.oninput=()=>{this.query=find.value.trim();this.render()};
   this.root.append(el('div','b-panel-head',el('h2','','元件庫'),iconAct('close','收合元件庫',close)),el('div','bd-seek',find,this.names),this.list);this.render();
  }
- private part(kind:SymbolKind){
-  const b=partButton(kind,()=>this.canvas.add(kind));
-  b.onpointerdown=e=>{if(e.button||e.pointerType==='touch')return;const x=e.clientX,y=e.clientY,move=(m:PointerEvent)=>{if(Math.hypot(m.clientX-x,m.clientY-y)<5)return;off();b.addEventListener('click',c=>{c.stopImmediatePropagation();c.preventDefault()},{capture:true,once:true});this.canvas.bring(kind,m)},off=()=>{removeEventListener('pointermove',move);removeEventListener('pointerup',off)};addEventListener('pointermove',move);addEventListener('pointerup',off)};
+ private part(kind:SymbolKind){return this.pulled(partButton(kind,()=>this.canvas.add(kind)),m=>this.canvas.bring(kind,m))}
+ /** Pressed it is the tool that draws one; dragged it lies on the page, or in the ports it is let go on. */
+ private cable(kind:CableKind){return this.pulled(cableButton(kind,()=>this.canvas.lay(kind)),m=>this.canvas.bringCable(kind,m,()=>cableButton(kind,()=>{},false)))}
+ private pulled(b:HTMLButtonElement,bring:(m:PointerEvent)=>void){
+  b.onpointerdown=e=>{if(e.button||e.pointerType==='touch')return;const x=e.clientX,y=e.clientY,move=(m:PointerEvent)=>{if(Math.hypot(m.clientX-x,m.clientY-y)<5)return;off();b.addEventListener('click',c=>{c.stopImmediatePropagation();c.preventDefault()},{capture:true,once:true});bring(m)},off=()=>{removeEventListener('pointermove',move);removeEventListener('pointerup',off)};addEventListener('pointermove',move);addEventListener('pointerup',off)};
   b.ondragstart=e=>e.preventDefault();return b;
  }
  private toggle(g:string){if(this.open.has(g))this.open.delete(g);else this.open.add(g);try{localStorage.setItem(OPEN,JSON.stringify([...this.open]))}catch{/* preference only */}this.render()}
@@ -31,9 +35,9 @@ export class PartLibrary{
  }
  render(){
   const top=this.list.scrollTop;
-  if(this.query){const found=findSymbols(this.query);refill(this.list,found.length?el('div','bd-parts',...found.map(k=>this.part(k))):el('p','b-note','找不到這個元件'));return}
-  const all=Object.keys(catalog) as SymbolKind[],of=(g:SymbolGroup)=>all.filter(k=>spec(k).group===g);
-  refill(this.list,...GROUPS.map(g=>this.section(g,()=>of(g).map(k=>this.part(k)),of(g).length)),this.section('我的元件',()=>[...this.own.map(a=>this.mine(a)),this.share()],this.own.length));this.list.scrollTop=top;
+  if(this.query){const q=this.query.toLowerCase(),cables=CABLES.filter(k=>(CABLE_NAMES[k]+' '+CABLE_WORDS[k]).toLowerCase().includes(q)),found=findSymbols(q);refill(this.list,found.length+cables.length?el('div','bd-parts',...cables.map(k=>this.cable(k)),...found.map(k=>this.part(k))):el('p','b-note','找不到這個元件'));return}
+  const of=(g:SymbolGroup)=>offered.filter(k=>spec(k).group===g),cables=(g:SymbolGroup)=>g==='接頭與線材'?CABLES:[];
+  refill(this.list,...GROUPS.map(g=>this.section(g,()=>[...cables(g).map(k=>this.cable(k)),...of(g).map(k=>this.part(k))],of(g).length+cables(g).length)),this.section('我的元件',()=>[...this.own.map(a=>this.mine(a)),this.share()],this.own.length));this.list.scrollTop=top;
  }
  private mine(a:Assembly){
   const b=el('button','bd-part');b.type='button';b.title=a.name;b.setAttribute('aria-label',a.name);const face=el('span','bd-icon'),box=drawingBox(a.drawing,6);if(box)face.innerHTML=exportSvg(a.drawing,box);b.append(face,el('span','',a.name));

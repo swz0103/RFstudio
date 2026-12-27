@@ -17,7 +17,7 @@ export function seenPoints(d:Drawing,w:Connector):P[]{
  const p=wirePoints(d,w),end=(e:Endpoint)=>{const s=d.shapes.find(s=>s.id===e.shapeId);return s&&plainNode(s)?middleOf(s):undefined},a=end(w.from),b=end(w.to);return [...(a?[a]:[]),...p,...(b?[b]:[])];
 }
 export function junctions(d:Drawing):Junction[]{
- const shapes=new Map(d.shapes.filter(s=>!s.hidden).map(s=>[s.id,s] as const)),wires=d.connectors.filter(w=>shapes.has(w.from.shapeId)&&shapes.has(w.to.shapeId)&&(w.style?.opacity??1)>0),up=new Map<string,string>();
+ const shapes=new Map(d.shapes.filter(s=>!s.hidden).map(s=>[s.id,s] as const)),wires=d.connectors.filter(w=>shapes.has(w.from.shapeId)&&shapes.has(w.to.shapeId)&&(w.style?.opacity??1)>0&&!w.cable),up=new Map<string,string>();
  const root=(k:string):string=>{let r=k;while(up.has(r))r=up.get(r)!;return r},key=(e:Endpoint)=>plainNode(shapes.get(e.shapeId)!)?e.shapeId:JSON.stringify([e.shapeId,e.portId]);
  for(const w of wires){const a=root(key(w.from)),b=root(key(w.to));if(a!==b)up.set(a,b)}
  const nets=new Map<string,Connector[]>();for(const w of wires){const k=root(key(w.from)),l=nets.get(k);if(l)l.push(w);else nets.set(k,[w])}
@@ -49,7 +49,7 @@ export function withDots(d:Drawing):Drawing{
 /** The wire that passes a place, and the nearest point on it. */
 export function wireNear(d:Drawing,p:P,reach:number,not?:Endpoint):{id:string;at:P;segment:number}|undefined{
  const hidden=new Set(d.shapes.filter(s=>s.hidden).map(s=>s.id));let best:{id:string;at:P;segment:number}|undefined,least=reach;
- for(const w of d.connectors){if(w.path==='curved'||hidden.has(w.from.shapeId)||hidden.has(w.to.shapeId)||not&&[w.from,w.to].some(e=>e.shapeId===not.shapeId&&e.portId===not.portId))continue;
+ for(const w of d.connectors){if(w.cable||w.path==='curved'||hidden.has(w.from.shapeId)||hidden.has(w.to.shapeId)||not&&[w.from,w.to].some(e=>e.shapeId===not.shapeId&&e.portId===not.portId))continue;
   const l=wirePoints(d,w);for(let i=1;i<l.length;i++){const a=l[i-1],b=l[i],x=b.x-a.x,y=b.y-a.y,n=x*x+y*y;if(n<100)continue;const m=Math.min(.5,5/Math.sqrt(n)),t=Math.max(m,Math.min(1-m,((p.x-a.x)*x+(p.y-a.y)*y)/n)),at={x:a.x+t*x,y:a.y+t*y},far=Math.hypot(at.x-p.x,at.y-p.y);if(far<least){least=far;best={id:w.id,at,segment:i}}}}
  return best;
 }

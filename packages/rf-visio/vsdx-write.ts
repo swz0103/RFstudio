@@ -7,7 +7,7 @@ import {boundsOf,contoursOf,type Contour,type P,type Seg} from './contours';
 import {type Connector,type Drawing,type Shape,type ShapeStyle,defaultStyle,defaultWireStyle,layerNames,portPosition,shapeBounds,shapeLayer,shapePorts,transformPoint,vectorNodes,wireCurve,wirePoints} from './drawing';
 import {type ArrowHead,type HeadKind,type LineType,PLAIN_HEAD} from './line-ends';
 import {gridAt,paperOf} from './page-setup';
-import {backParts,type Box,caption,textWidth,wireText,wireTextPlace} from './svg';
+import {backParts,type Box,caption,overParts,textWidth,wireText,wireTextPlace} from './svg';
 import {spec} from './symbols';
 /** Writes pages as a Visio drawing (.vsdx): parts and groups stay parts and groups, wires are connectors glued to them. */
 const NS='http://schemas.microsoft.com/office/visio/2012/main',REL='http://schemas.openxmlformats.org/officeDocument/2006/relationships',PACK='http://schemas.openxmlformats.org/package/2006',MS='http://schemas.microsoft.com/visio/2010/relationships',HEAD='<?xml version="1.0" encoding="utf-8" standalone="yes"?>\n';
@@ -105,7 +105,7 @@ class PageWriter{
   const here=wires.filter(w=>![...groups.values()].some(all=>[w.from,w.to].every(e=>all.some(s=>s.id===e.shapeId))));
   const low=units.filter(u=>u.behind).map(u=>u.write()).join(''),high=units.filter(u=>!u.behind).map(u=>u.write()).join('');
   // The connectors name the sheets they hold on to, so these are numbered first.
-  return low+here.map(w=>this.wire(w,of)).join('')+high;
+  const top=here.filter(w=>overParts(this.d,w));return low+here.filter(w=>!top.includes(w)).map(w=>this.wire(w,of)).join('')+high+top.map(w=>this.wire(w,of)).join('');
  }
  write():string{
   const paper={x:0,y:0,...paperOf(this.d.page)},ids=new Set(this.seen.map(s=>s.id)),colour=this.d.page?.color;let out='';

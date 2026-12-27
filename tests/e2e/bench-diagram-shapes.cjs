@@ -147,6 +147,19 @@ const url = pathToFileURL(process.env.RF_BENCH_HTML || path.resolve(__dirname, '
     await p.keyboard.press('Delete'); await settle(); assert.equal(await wires.count(), 1, 'the two halves are one again'); assert.equal(await art.locator('[data-shape]').count(), 3); await p.locator('.bd-library').getByLabel('搜尋元件').fill(''); await settle();
   }
   pass('three ways that meet get a dot by themselves');
+  { // A cable goes from socket to socket, or lies in the open until it is pulled to one. A resistor grows in one direction.
+    await button('新增頁面').click(); await settle(); await view('100'); const stage = await boxOf(p.locator('.bd-stage')), art = p.locator('.bd-art'), seek = p.locator('.bd-library').getByLabel('搜尋元件'), cables = art.locator('[data-cable]');
+    const put = async (what, x, y) => { await seek.fill(what.replace(/.*=/, '')); await settle(); const q = await boxOf(p.locator(`.bd-library [${what}]`).first()); await drag(q.x + 20, q.y + 20, stage.x + x, stage.y + y); await p.keyboard.press('Escape'); await settle(); };
+    await put('data-kind=vna', 260, 120); const v = await boxOf(art.locator('[data-shape]').last()); await put('data-kind=dut', 260, 330); const u = await boxOf(art.locator('[data-shape]').last());
+    await seek.fill('纜線'); await settle(); assert.equal(await p.locator('.bd-library [data-cable]').count(), 2); await p.locator('.bd-library [data-cable=coax]').click(); await settle(); await drag(v.x + v.width / 4, v.y + v.height * 19 / 24, u.x + 2, u.y + u.height / 2);
+    assert.equal(await cables.count(), 1); assert.equal(await art.locator('[data-shape]').count(), 2, 'both ends are held'); assert.equal(await p.locator('.b-diagram .bd-title').textContent(), '同軸纜線');
+    await p.keyboard.press('Escape'); await put('data-cable=power', 620, 200); assert.equal(await cables.count(), 2); assert.equal(await art.locator('[data-shape]').count(), 4, 'two ends in the open');
+    const free = async () => boxOf(cables.last()), was = await free(), mid = r => [r.x + r.width / 2, r.y + r.height / 2]; await drag(...mid(was), mid(was)[0], mid(was)[1] + 60); const now = await free(); assert.ok(now.y - was.y > 40 && Math.abs(now.width - was.width) < 1, 'taken as a whole'); assert.equal(await cables.count(), 2); await shot('s_cable');
+    await p.keyboard.press('Delete'); await settle(); assert.deepEqual([await cables.count(), await art.locator('[data-shape]').count()], [1, 2]);
+    await fresh('resistor'); const size = async () => [Number(await (await reach(p, '寬')).inputValue()), Number(await (await reach(p, '高')).inputValue())]; assert.deepEqual(await size(), [16, 6]); const h = await boxOf(p.locator('[data-handle=se]')); await drag(h.x + 3, h.y + 3, h.x + 80, h.y + 4); const [w, t] = await size(); assert.ok(w > 30 && w % 1 === 0, 'whole: ' + w); assert.equal(t, 6, 'only longer');
+    await seek.fill(''); await settle();
+  }
+  pass('cables between instruments, and parts that grow one way');
   { // One tool: what an end touches it holds on to, and an end in the open stays there.
     const rib = p.locator('.w-rib'), art = p.locator('.bd-art'), wires = art.locator('[data-wire]'), parts = art.locator('[data-shape]'), use = async (...at) => { await p.keyboard.press('Escape'); await settle(); await button('畫線', rib).click(); await settle(); await drag(...at); }, near = (a, b, far = 14) => assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < far, JSON.stringify([a, b])), mid = async l => { const b = await boxOf(l); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
     await clear(); await view('100'); const a = await fresh('filter'); await p.keyboard.press('Escape'); await settle(); const right = a.x + a.w / 2;
@@ -161,7 +174,7 @@ const url = pathToFileURL(process.env.RF_BENCH_HTML || path.resolve(__dirname, '
   pass('one tool for lines and wires');
   { // The library is longer than the window: a bar is seen and the wheel reaches the last group.
     const list = p.locator('.bd-groups'), box = await boxOf(list), room = await list.evaluate(n => [n.scrollHeight, n.clientHeight, getComputedStyle(n).overflowY]); assert.ok(box.y + box.height <= 900 && room[0] > room[1], 'it ends inside the window'); assert.equal(room[2], 'scroll');
-    await p.mouse.move(box.x + 60, box.y + 100); await p.mouse.wheel(0, 5000); await p.waitForFunction(() => { const n = document.querySelector('.bd-groups'); return n.scrollTop > 0 && n.scrollTop + n.clientHeight > n.scrollHeight - 2; }); const last = await boxOf(list.locator('.bd-group').last()); assert.ok(last.y + last.height <= box.y + box.height, 'the last group can be seen');
+    await p.mouse.move(box.x + 60, box.y + 100); for (let i = 0; i < 6; i++) { await p.mouse.wheel(0, 5000); await p.waitForTimeout(250); } await p.waitForFunction(() => { const n = document.querySelector('.bd-groups'); return n.scrollTop > 0 && n.scrollTop + n.clientHeight > n.scrollHeight - 2; }); const last = await boxOf(list.locator('.bd-group').last()); assert.ok(last.y + last.height <= box.y + box.height, 'the last group can be seen');
   }
   pass('everything goes to the nearest grid line, also things from Visio');
   for (const [page, open] of [['方塊圖', '樣式'], ['圖表', '圖表細節']]) { // The settings stand at the side like the library, and stay so the next time.

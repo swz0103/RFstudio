@@ -1,5 +1,6 @@
-import {type GlyphPrimitive,type GlyphStyle,type Shape,transformPoint} from './drawing';
+import {type GlyphPrimitive,type GlyphStyle,type Shape,defaultStyle,transformPoint} from './drawing';
 import {spec} from './symbols';
+import {painted} from './symbol-art';
 /** Every drawn part as lines and curves, whatever it is stored as. Used to pick, take apart and cut shapes. */
 export interface P{readonly x:number;readonly y:number}
 export interface Seg{readonly a:P;readonly b:P;/** Control points; a straight line has none. */readonly c?:readonly [P,P]}
@@ -67,13 +68,13 @@ function local(s:Shape):Contour[]{
  if(s.rings)return s.rings.map(r=>({segs:r.map((a,i)=>({a,b:r[(i+1)%r.length]})),closed:true,fill:'part',line:true}));
  if(s.glyph){const g=s.glyph;return glyphRuns(g).map(r=>{const p=g[r.first],style=p.style;return p.kind==='rect'?{segs:box(p.x,p.y,p.width,p.height),closed:true,fill:'part' as const,line:true,style}:p.kind==='ellipse'?{segs:ellipse(p.x+p.width/2,p.y+p.height/2,p.width/2,p.height/2),closed:true,fill:'part' as const,line:true,style}:{segs:g.slice(r.first,r.first+r.count).map(segOf),closed:r.closed,fill:r.closed?'part' as const:'none' as const,line:true,style}})}
  if(s.kind==='annotation')return [];if(s.kind==='image')return [{segs:box(0,0,100,100),closed:true,fill:'part',line:false}];
- const out:Contour[]=[];
+ const out:Contour[]=[],a=s.style??defaultStyle,mix=painted(a);
  for(const m of spec(s.kind).glyph.matchAll(/<(path|rect|circle|ellipse)\b([^>]*?)\/>/g)){
-  const at=(n:string)=>new RegExp(`\\s${n}="([^"]*)"`).exec(' '+m[2])?.[1],n=(k:string)=>Number(at(k)??0),fill=at('fill')==='none'?'none' as const:at('fill')==='currentColor'?'ink' as const:'part' as const,line=at('stroke')!=='none';
-  if(m[1]==='path')for(const q of readPath(at('d')??''))out.push({...q,fill:q.closed||fill!=='part'?fill:'none',line});
+  const at=(n:string)=>new RegExp(`\\s${n}="([^"]*)"`).exec(' '+m[2])?.[1],n=(k:string)=>Number(at(k)??0),fill=at('fill')==='none'?'none' as const:at('fill')==='currentColor'?'ink' as const:'part' as const,pen=at('stroke'),line=pen!=='none',tone=at('fill'),fine=pen==='fine'||pen==='hair',style:GlyphStyle|undefined=fine||tone==='tone'||tone==='shade'?{stroke:pen==='hair'?mix.pale:a.stroke,strokeWidth:pen==='hair'?mix.hair:fine?mix.fine:a.strokeWidth,lineType:a.lineType,fill:tone==='tone'?mix.tone:tone==='shade'?mix.shade:a.fill,opacity:1}:undefined,look=style?{style}:{};
+  if(m[1]==='path')for(const q of readPath(at('d')??''))out.push({...q,fill:q.closed||fill!=='part'?fill:'none',line,...look});
   else if(m[1]==='rect'){const x=n('x'),y=n('y'),w=n('width'),h=n('height'),r=Math.min(n('rx')*ratio/100,w*s.width/200,h*s.height/200),u=r/s.width*100,v=r/s.height*100;
-   out.push({segs:r>0?readPath(`M${x+u} ${y}H${x+w-u}A${u} ${v} 0 0 1 ${x+w} ${y+v}V${y+h-v}A${u} ${v} 0 0 1 ${x+w-u} ${y+h}H${x+u}A${u} ${v} 0 0 1 ${x} ${y+h-v}V${y+v}A${u} ${v} 0 0 1 ${x+u} ${y}Z`)[0].segs:box(x,y,w,h),closed:true,fill,line})}
-  else {const r=n('r');out.push({segs:ellipse(n('cx'),n('cy'),r?r*ratio/s.width:n('rx'),r?r*ratio/s.height:n('ry')),closed:true,fill,line})}
+   out.push({segs:r>0?readPath(`M${x+u} ${y}H${x+w-u}A${u} ${v} 0 0 1 ${x+w} ${y+v}V${y+h-v}A${u} ${v} 0 0 1 ${x+w-u} ${y+h}H${x+u}A${u} ${v} 0 0 1 ${x} ${y+h-v}V${y+v}A${u} ${v} 0 0 1 ${x+u} ${y}Z`)[0].segs:box(x,y,w,h),closed:true,fill,line,...look})}
+  else {const r=n('r');out.push({segs:ellipse(n('cx'),n('cy'),r?r*ratio/s.width:n('rx'),r?r*ratio/s.height:n('ry')),closed:true,fill,line,...look})}
  }
  return out;
 }

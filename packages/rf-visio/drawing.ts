@@ -90,7 +90,10 @@ export function validateWireStyle(s:WireStyle):WireStyle{
 }
 export const WIRE_PATHS=["straight","curved"] as const;
 export type WirePath=typeof WIRE_PATHS[number];
-export type Connector = {id:string; from:Endpoint; to:Endpoint;style?:WireStyle; autoRouteClearance?:number; autoRouteAvoidWires?:true; bends?:{x:number;y:number}[];/** Without it the wire turns at right angles. The two `bends` of a curve are its control points. */path?:WirePath;/** Text written along the line, such as a frequency or a power. */label?:string};
+/** What a connector is besides a line: a coaxial cable or a power lead, drawn as such. */
+export const CABLES=["coax","power"] as const;
+export type CableKind=typeof CABLES[number];
+export type Connector = {id:string; from:Endpoint; to:Endpoint;style?:WireStyle; autoRouteClearance?:number; autoRouteAvoidWires?:true; bends?:{x:number;y:number}[];/** Without it the wire turns at right angles. The two `bends` of a curve are its control points. */path?:WirePath;cable?:CableKind;/** Text written along the line, such as a frequency or a power. */label?:string};
 export function validateWireLabel(value:unknown):string{if(typeof value!=="string"||value.length>200||/[\x00-\x1f]/.test(value))throw Error("線上的文字要在 200 字以內");return value;}
 export function labelWire(d:Drawing,id:string,label:string):Drawing{
  if(!d.connectors.some(c=>c.id===id))throw Error("Unknown wire");const text=validateWireLabel(label).trim();
@@ -238,6 +241,7 @@ export function connect(d:Drawing,c:Connector):Drawing {
  if(c.autoRouteAvoidWires!==undefined&&(c.autoRouteAvoidWires!==true||c.autoRouteClearance===undefined))throw Error('Invalid dynamic wire clearance intent');
  if(c.autoRouteClearance!==undefined&&(!Number.isFinite(c.autoRouteClearance)||c.autoRouteClearance<0||c.autoRouteClearance>1000))throw Error('Invalid dynamic route clearance');
  if(c.path!==undefined&&(!WIRE_PATHS.includes(c.path)||c.autoRouteClearance!==undefined||c.bends!==undefined&&(c.path==="straight"||c.bends.length!==2)))throw Error("線的走法不正確");
+ if(c.cable!==undefined&&!CABLES.includes(c.cable))throw Error("Unknown cable");
  portPosition(d,c.from);portPosition(d,c.to);
  return {...d,connectors:[...d.connectors,{...c,from:{...c.from},to:{...c.to},...(c.style===undefined?{}:{style:validateWireStyle(c.style)}),...(c.bends===undefined?{}:{bends:validateBends(c.bends)}),...(c.label===undefined?{}:{label:validateWireLabel(c.label)})}]};
 }

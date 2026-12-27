@@ -1,6 +1,6 @@
 import {arrangeSignalFlow} from '../../../packages/rf-visio/arrange';
 import {shapeOperation,takeApart,type ShapeOperation} from '../../../packages/rf-visio/shape-ops';
-import {copySelection,groupShapes,mirrorSelection,orientShapes,pasteSelection,reorderShapes,rotateSelection,selectionBounds,setLocked,setPage,shapePorts,topGroup,ungroupShapes,vectorNodes,type Drawing} from '../../../packages/rf-visio/drawing';
+import {copySelection,groupShapes,mirrorSelection,orientShapes,pasteSelection,reorderShapes,rotateSelection,selectionBounds,setLocked,setPage,shapePorts,topGroup,ungroupShapes,vectorNodes,CABLES,type Drawing} from '../../../packages/rf-visio/drawing';
 import {adopt} from '../../../packages/rf-visio/adopt';
 import {isOpenLine} from '../../../packages/rf-visio/line-touch';
 import {parseDrawing} from '../../../packages/rf-visio/editor';
@@ -25,6 +25,7 @@ import {DiagramProps} from './props';
 import {QuickStrip} from './quick';
 import {alignMenu,diagramTools,letters} from './tools';
 import {DiagramStore,problem,styleFor} from './store';
+import {CABLE_NAMES} from '../../../packages/rf-visio/cable';
 /** Files that belong on this page and not among the measurements. */
 export const DRAWING_FILE=/\.(vsdx|rfbook|rfdiagram)$/i;
 type Side='library'|'style';const KEEP='rf-diagram-sides',CLIP='rf-studio-drawing:';
@@ -63,8 +64,8 @@ export class DiagramPage{
  ribbon():Group[]{
   const c=this.canvas,at=(b:HTMLElement)=>{const r=b.getBoundingClientRect();return [r.left,r.bottom+5] as const};
   return diagramTools(this.store,c,{open:this.open,quick:this.quick.on,finding:!this.find.root.hidden,sheet:this.out.sheet,setSheet:q=>{this.out.set(q);this.render()},toggle:s=>this.toggle(s),toggleQuick:()=>{this.quick.on=!this.quick.on;this.go.changed()},picture:()=>this.pickFile('image/*',f=>this.image(f)),find:()=>{this.find.show(this.find.root.hidden);this.go.changed()},turn:()=>this.turn(),group:()=>this.group(),ungroup:()=>{const s=this.store;s.edit(d=>ungroupShapes(d,s.ids))},output:()=>void this.out.write(),preview:()=>this.preview(),copy:()=>void this.out.copy(),report:t=>this.host.report(t),
-   line:()=>{if(c.mode==='pen'||c.mode==='figure'&&c.figure==='line')c.setMode('select');else this.draw('line')},
-   figures:b=>{if(c.mode==='figure'&&c.figure!=='line'){c.setMode('select');return}openContextMenu([...FIGURES.map(([f,label,shortcut])=>({label,shortcut,run:()=>this.draw(f)})),'-',{label:'折線、曲線',shortcut:'P',run:()=>c.setMode('pen')}],...at(b),'畫圖形')},
+   line:()=>{if((c.mode==='pen'||c.mode==='figure'&&c.figure==='line')&&!c.cable)c.setMode('select');else this.draw('line')},
+   figures:b=>{if(c.mode==='figure'&&c.figure!=='line'){c.setMode('select');return}openContextMenu([...FIGURES.map(([f,label,shortcut])=>({label,shortcut,run:()=>this.draw(f)})),'-',{label:'折線、曲線',shortcut:'P',run:()=>c.setMode('pen')},'-',...CABLES.map(k=>({label:CABLE_NAMES[k],run:()=>c.lay(k)}))],...at(b),'畫圖形')},
    flips:b=>openContextMenu([{label:'左右翻轉',shortcut:'Ctrl H',run:()=>this.flip('x')},{label:'上下翻轉',shortcut:'Ctrl J',run:()=>this.flip('y')}],...at(b),'翻轉')});
  }
  private draw(f:Figure){const c=this.canvas;c.setMode('select');c.figure=f;c.setMode('figure')}

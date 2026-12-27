@@ -16,11 +16,11 @@ const { chainResult, writeLevels, chainRows } = require('../../build/apps/web/di
 const draw = (...parts) => parts.reduce((d, [id, kind, x, y, more = {}]) => D.addShape(d, { id, kind, x, y, width: spec(kind).width, height: spec(kind).height, label: spec(kind).name, ...more }), D.emptyDrawing());
 const e = (shapeId, portId) => ({ shapeId, portId });
 
-test('every part has a Chinese name, a known group and ports on its edge', () => {
+test('every part has a Chinese name, a known group and ports on its edge, or for an instrument on its face', () => {
   assert.ok(Object.keys(catalog).length >= 120);
   for (const [k, c] of Object.entries(catalog)) {
     assert.ok(GROUPS.includes(c.group), k); assert.ok(c.name, k);
-    for (const p of c.ports) assert.ok(p.x === 0 || p.x === 1 || p.y === 0 || p.y === 1, `${k} ${p.id}`);
+    for (const p of c.ports) assert.ok(p.x === 0 || p.x === 1 || p.y === 0 || p.y === 1 || c.group === '儀器' && p.x > 0 && p.x < 1 && p.y > 0 && p.y < 1, `${k} ${p.id}`);
     for (const [a, b] of c.through ?? []) assert.ok(c.ports.some(p => p.id === a) && c.ports.some(p => p.id === b), k);
   }
   assert.equal(findSymbols('LNA')[0], 'lna'); assert.equal(findSymbols('混頻')[0], 'mixer', 'the name counts more than the description'); assert.ok(findSymbols('氮化鎵').includes('ganhemt')); assert.ok(findSymbols('微帶線').includes('tline'));
