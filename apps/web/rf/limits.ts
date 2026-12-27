@@ -22,7 +22,7 @@ export class LimitsTool extends ToolFrame{
  /** Files judged together, in the order they were chosen. */private group:readonly string[]=[];
  judge(ids:readonly string[]){this.group=ids.length>1?ids:[];this.chosen=ids[0]??'';this.render()}
  protected render(){
-  const f=this.file(this.why);if(!f){refill(this.form);this.empty('放一個 S 參數檔進來','再填上規格，就會標出哪一段不合格');return}
+  const f=this.file(this.why);if(!f){this.empty('放一個 S 參數檔進來','再填上規格，就會標出哪一段不合格');return}
   const {net}=f,all=this.files(),mates=this.group.flatMap(id=>all.find(q=>q.source.id===id)??[]),together=mates.length>1&&mates.some(q=>q.source.id===f.source.id)?mates:[f];
   // Without a frequency every file has to cover the widest sweep of the group; a shorter one is not enough data.
   const ends=[Math.min(...together.map(q=>q.net.freqHz.at(0)!)),Math.max(...together.map(q=>q.net.freqHz.at(q.net.freqHz.length-1)!))] as const,rows=this.store.value,add=(param:string,side:Row['side'],db:string)=>rows.push({param,side,db,from:'',to:''});

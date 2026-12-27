@@ -15,7 +15,7 @@ function curves(r:PickerRow,w:number,h:number):SVGSVGElement{
  return svg;
 }
 /** File menu of one standard: free files first with the likely one on top, then files in use, then unusable ones with the reason. */
-export function openPicker(from:HTMLElement,title:string,rows:()=>readonly PickerRow[],current:string,pick:(id:string)=>void,/** Several files: rows switch on and off, and the menu stays open. */several?:{readonly on:readonly string[];set(ids:readonly string[]):void},/** Other ways to give the numbers. */others:readonly (readonly [string,()=>void])[]=[]){
+export function openPicker(from:HTMLElement,title:string,rows:()=>readonly PickerRow[],current:string,pick:(id:string)=>void,/** Several files: rows switch on and off, and the menu stays open. */several?:{readonly on:readonly string[];set(ids:readonly string[]):void},/** Other ways to give the numbers. */others:readonly (readonly [string,()=>void])[]=[],/** Called before new files are asked for here. */importing:()=>void=()=>{}){
  let on=[...several?.on??[]];const picked=(id:string)=>several?on.includes(id):id===current;
  const change=(ids:string[])=>{on=ids;several!.set(on);const top=body.scrollTop,at=(document.activeElement as HTMLElement|null)?.dataset.id;draw(find.value.trim().toLowerCase());body.scrollTop=top;if(at)body.querySelector<HTMLElement>(`[data-id="${CSS.escape(at)}"]`)?.focus({preventScroll:true})};
  const box=el('div','b-picker b-files-menu');box.setAttribute('role','listbox');box.setAttribute('aria-label',title);if(several)box.setAttribute('aria-multiselectable','true');
@@ -34,7 +34,7 @@ export function openPicker(from:HTMLElement,title:string,rows:()=>readonly Picke
   refill(body,...(seen.length?[...free.map(row),...group('已用在其他位置',used),...group('不能用在這裡',bad)]:[el('p','b-note',list.length?'找不到這個名字':'還沒有檔案')]));
   detail(seen.find(r=>picked(r.id))??free[0]);
  };
- const add=act('匯入檔案',()=>{closePopover();press('file')},'b-link b-blue'),all=list.filter(r=>!r.reason&&!r.used).map(r=>r.id),none=several?act('全選',()=>change(all.every(id=>on.includes(id))?[]:[...new Set([...on,...all])]),'b-link'):current?act('清除',()=>{closePopover(true);pick('')},'b-link'):null;
+ const add=act('匯入檔案',()=>{closePopover();importing();press('file')},'b-link b-blue'),all=list.filter(r=>!r.reason&&!r.used).map(r=>r.id),none=several?act('全選',()=>change(all.every(id=>on.includes(id))?[]:[...new Set([...on,...all])]),'b-link'):current?act('清除',()=>{closePopover(true);pick('')},'b-link'):null;
  const find=el('input','b-input');find.type='search';find.placeholder='找檔案';find.setAttribute('aria-label','找檔案');find.oninput=()=>draw(find.value.trim().toLowerCase());
  box.append(el('div','b-pick-head',el('b','',title),none,...others.map(([t,run])=>act(t,()=>{closePopover();run()},'b-link b-blue')),add),many?find:'',el('div','b-pick-list',body,side));draw();
  openPopover(from,box,'.b-pick:not([aria-disabled])',()=>many?find:box.querySelector<HTMLElement>('.b-pick.on')??box.querySelector<HTMLElement>('.b-pick:not([aria-disabled])')??add);

@@ -19,7 +19,7 @@ export class MatrixTool extends NetworkTool{
  private unit(i:number,j:number){return this.kind==='z'?'Ω':this.kind==='y'?'S':this.kind==='abcd'?i===0&&j===1?'Ω':i===1&&j===0?'S':'':''}
  private name(i:number,j:number,ports:number){return this.kind==='abcd'?CHAIN[i*2+j]:`${this.kind.toUpperCase()}${i+1}${ports>9?',':''}${j+1}`}
  protected render(){
-  const f=this.file(this.why);refill(this.table);if(!f){refill(this.form);this.empty('先匯入 S 參數檔','任一頻率的 S、Z、Y、ABCD 數值，也能換參考阻抗');return}
+  const f=this.file(this.why);refill(this.table);if(!f){this.empty('先匯入 S 參數檔','任一頻率的 S、Z、Y、ABCD 數值，也能換參考阻抗');return}
   const n=f.net,p=n.ports;if(this.kind==='abcd'&&p!==2)this.kind='s';if(this.cell.some(c=>c>=p))this.cell=[0,0];
   const kinds=this.views(p===2?KINDS:KINDS.slice(0,3),this.kind,k=>{this.kind=k}),k=this.at(n),head=[this.fileRow(this.why,f),kinds,...(n.freqHz.length>1?[this.frequency(n)]:[]),this.option('數值',[['ri','實部與虛部'],['ma','幅度與角度']] as const,this.form2,q=>{this.form2=q}),
    ...(this.kind==='s'?[el('p','b-opt-head','參考阻抗'),this.input('換成',this.target||show(n.z0[0].re),'Ω',t=>{this.target=t.trim()}),this.input('電抗',this.reactance,'Ω',t=>{this.reactance=t.trim()||'0'})]:[])];

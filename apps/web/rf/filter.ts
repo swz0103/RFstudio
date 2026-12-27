@@ -8,7 +8,7 @@ const SHAPE={band:'帶通',low:'低通',high:'高通',stop:'帶拒',all:'整段�
 export class FilterTool extends ToolFrame{
  private readonly why=(f:NetFile)=>f.net.ports===2?undefined:'需要二埠檔';
  protected render(){
-  const f=this.file(this.why);if(!f){refill(this.form,this.fileRow(this.why,f));this.empty('放一個 S2P 進來','帶寬、損耗、漣波和帶外抑制會自動讀出');return}
+  const f=this.file(this.why);if(!f){this.empty('放一個 S2P 進來','帶寬、損耗、漣波和帶外抑制會自動讀出');return}
   let m:ReturnType<typeof filterMetrics>;try{m=filterMetrics(f.net)}catch(e){refill(this.form,this.fileRow(this.why,f));this.title('讀不出濾波器指標',plain(e,'請換一個檔案'));this.draw([]);return}
   const wide=m.widthHz?`，帶寬 ${m.widthHz<1e9?show(m.widthHz/1e6)+' MHz':ghz(m.widthHz)}`:'',where=m.centerHz?` ${ghz(m.centerHz)}`:m.to?` 到 ${ghz(m.to)}`:m.from?` 從 ${ghz(m.from)} 起`:'';
   const list:[string,string,string][]=[['類型',SHAPE[m.shape],''],['最小插入損耗',fixed(m.lossDb,2),'dB'],['最低損耗頻率',show(m.peakHz/1e9),'GHz'],['−3 dB 下緣',m.from?show(m.from/1e9,5):'',m.from?'GHz':''],['−3 dB 上緣',m.to?show(m.to/1e9,5):'',m.to?'GHz':''],['相對帶寬',m.widthHz&&m.centerHz?fixed(m.widthHz/m.centerHz*100,1):'','%'],['通帶漣波',fixed(m.rippleDb,2),'dB'],['通帶回波損耗',fixed(m.returnLossDb),'dB'],['平均群延遲',m.delayS===undefined?'':show(m.delayS*1e9),'ns'],['最大帶外抑制',m.rejectionDb===Infinity?'∞':fixed(m.rejectionDb),'dB'],['抑制最大處',m.rejectionHz?show(m.rejectionHz/1e9):'','GHz'],['形狀因子 20/3 dB',show(m.shapeFactor,3),'']];

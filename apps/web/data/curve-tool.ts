@@ -26,6 +26,8 @@ export class CurveTool extends ToolFrame{
  private take=async(text:string|undefined,at:CurvePick)=>{const id=await freshTable(this.host,text);if(id){at.file=id;this.render()}};
  private ask(at:CurvePick){openPaste('貼上數據','從試算表複製，或每列「X, Y」',t=>{readClipboard(t);void this.take(t,at)})}
  paste(text:string){void this.take(text,this.a)}
+ protected chooser(){return this.a.chooser(this.ways(),()=>this.expect(),()=>this.render())}
+ protected bring(ids:readonly string[]){this.a.file=ids[0]??''}
  protected ways():(readonly [string,()=>void])[]{return [['貼上數據',()=>this.ask(this.a)]]}
  open(){const {op,file}=asked;asked={};if(op)this.keep.value.op=op;if(file)this.a.file=file;super.open()}
  private set(change:Partial<CurveSettings>&{op?:CurveOp}){Object.assign(this.keep.value,change);this.keep.save();this.render()}
@@ -52,8 +54,8 @@ export class CurveTool extends ToolFrame{
  /** What keeps its unit belongs beside the curve it came from. */
  protected suits(){const own=this.host.plots().filter(p=>p.kind==='xy'&&p.traces.some(t=>t.sourceId===this.a.file));return ['smooth','baseline','resample','delay'].includes(this.keep.value.op)?own.at(-1)?.id??'':''}
  protected render(){
-  const s=this.a.settle(),op=this.keep.value.op,two=needsTwo(op);if(!s){refill(this.form);refill(this.table);this.empty('放一條曲線進來','CSV、TXT、XLSX 或 S 參數檔都可以');return}
-  const all=this.host.sources(),t=two?this.b.settle(all.filter(q=>q.id!==s.id).at(-1)?.id):undefined;if(two&&!this.second){this.second=true;if(this.b.file===s.id)this.b.step()}
+  const s=this.a.settle(),op=this.keep.value.op,two=needsTwo(op);if(!s){refill(this.table);this.empty('放一條曲線進來','CSV、TXT、XLSX 或 S 參數檔都可以');return}
+  const t=two?this.b.settle(s.id):undefined;if(two&&!this.second){this.second=true;if(this.b.file===s.id)this.b.step()}
   const again=()=>this.render(),net=!!this.host.parsed(s.id)?.net,modes=op==='delay'?['phase-unwrapped'] as const:op==='integral'?LINEAR:ANY;
   const limit=(label:string,k:'from'|'to')=>{const i=entry(label,Number.isFinite(this[k])?String(this[k]):'',v=>{this[k]=number(v);this.render()},true);i.placeholder='全部';return i};
   const first=this.a.rows(again,modes),other=two?this.b.rows(again,net?[this.a.mode]:ANY):[],a=this.a.read(s),b=t?this.b.read(t):undefined;

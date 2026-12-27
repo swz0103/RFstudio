@@ -16,7 +16,7 @@ export class NoiseTool extends ToolFrame{
  private noise(f:NetFile):NoiseRow[]|string{const key=f.source.id+ownTurn();let r=this.cache.get(key);if(!r){try{r=readNoise(f.source.name,decodeText(f.source.bytes).text)}catch(e){r=plain(e,'雜訊資料讀不出來')}this.cache.set(key,r)}return r}
  private readonly why=(f:NetFile)=>{if(f.net.ports!==2)return '需要二埠檔';const n=this.noise(f);return typeof n==='string'?n:n.length?undefined:'檔案裡沒有雜訊資料'};
  protected render(){
-  const f=this.file(this.why);if(!f){refill(this.form,...(this.files().length?[this.fileRow(this.why,f)]:[]));this.empty('需要含雜訊資料的 S2P 檔','電晶體原廠的檔案，雜訊資料通常接在 S 參數後面');return}
+  const f=this.file(this.why);if(!f){this.empty('需要含雜訊資料的 S2P 檔','電晶體原廠的檔案，雜訊資料通常接在 S 參數後面');return}
   const at=(hz:number)=>Array.from(f.net.freqHz).findIndex(x=>Math.abs(x-hz)<=hz*1e-9),rows=(this.noise(f) as NoiseRow[]).filter(r=>at(r.freqHz)>=0);
   if(!rows.length){refill(this.form,this.fileRow(this.why,f));this.title('頻率對不起來','S 參數和雜訊資料沒有相同的頻率');this.draw([]);return}
   if(this.at<0||this.at>=rows.length)this.at=rows.length>>1;const n=rows[this.at],s=sampleScattering(f.net,at(n.freqHz)).value,z0=f.net.z0[0].re;

@@ -133,6 +133,7 @@ export function initBench(host:BenchHost):Bench{
  return {
   changed(){if(queued)return;queued=true;queueMicrotask(()=>{queued=false;paint()})},
   imported(ids){
+   if(page==='analysis')tools.receive(ids);
    const files=host.sources().filter(s=>ids.includes(s.id));if(!files.length||page==='cal'||page==='analysis'||page==='diagram')return;
    const measured=files.filter(s=>host.parsed(s.id)?.net),table=files.find(s=>!measured.includes(s));
    // Columns have to be looked at first; next to a measurement they wait in the list.

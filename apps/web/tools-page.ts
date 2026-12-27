@@ -47,14 +47,19 @@ const GROUPS:readonly (readonly [string,readonly string[]])[]=[['曲線',['曲�
 /** The analyses: chosen in the ribbon, one at a time on the page. */
 export class ToolsPage {
  readonly root=el('section','b-page b-tools-page');private readonly own=el('div','b-tool-own');private readonly made=new Map<Analysis,RfTool>();private analysis:Analysis=ANALYSES[0]!;
- constructor(private readonly host:BenchHost,private readonly go:Omit<Ways,'tool'>,private readonly changed:()=>void){this.root.append(this.own)}
+ constructor(private readonly host:BenchHost,private readonly go:Omit<Ways,'tool'>,private readonly changed:()=>void){
+  this.root.append(this.own);
+  // A file dropped on a tool is meant for it.
+  this.root.addEventListener('drop',e=>{if(e.dataTransfer?.types.includes('Files'))this.made.get(this.analysis)?.expect()});
+ }
  /** An analysis by name, or the one shown last. */
  open(which?:Analysis|string){
   if(which!==undefined)this.analysis=(typeof which==='string'?ANALYSES.find(t=>t.name===which):which)??this.analysis;
-  const t=this.analysis;let v=this.made.get(t);if(!v){this.made.set(t,v=t.make(this.host,{...this.go,tool:n=>this.open(n)}));v.label=t.name}refill(this.own,v.root);this.root.setAttribute('aria-label',t.name);v.open();this.changed();
+  const t=this.analysis;let v=this.made.get(t);if(!v){this.made.set(t,v=t.make(this.host,{...this.go,tool:n=>this.open(n)}));v.label=t.name}refill(this.own,v.root);this.root.setAttribute('aria-label',t.name);v.forget();v.open();this.changed();
  }
  ribbon():Group[]{return GROUPS.map(([name,list])=>({name,many:true,tools:list.map(n=>{const t=ANALYSES.find(a=>a.name===n)!;return {icon:t.icon,text:n,on:t===this.analysis,run:()=>this.open(t)}})}))}
  paste(text:string){this.made.get(this.analysis)?.paste(text)}
+ receive(ids:readonly string[]){this.made.get(this.analysis)?.receive(ids)}
  judge(ids:readonly string[]){for(const [t,v] of this.made)if(t===this.analysis&&v instanceof LimitsTool)v.judge(ids)}
  /** Files came or went while a tool is on screen. */
  update(){if(!this.root.hidden&&!this.own.contains(document.activeElement?.closest('input')??null))this.made.get(this.analysis)?.open()}

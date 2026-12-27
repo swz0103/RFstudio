@@ -66,7 +66,7 @@ export abstract class NetworkTool extends ToolFrame{
  protected other(key:string,why:(f:NetFile)=>string|undefined):NetFile|undefined{const f=this.files().find(f=>f.source.id===this.slots[key]);return f&&!why(f)?f:undefined}
  protected put(key:string,id:string){this.slots[key]=id}
  protected otherRow(key:string,label:string,why:(f:NetFile)=>string|undefined,optional=false){
-  const f=this.other(key,why);const field=fileField(label,f&&shortName(f.source),b=>openPicker(b,label,()=>this.files().map(({source,net})=>({id:source.id,name:source.alias??source.name,net,best:false,reason:why({source,net}),info:[`${net.ports} 埠`,span(net),`${net.freqHz.length} 點`]})),f?.source.id??'',id=>{this.slots[key]=id;this.render()},undefined,this.ways(id=>{this.slots[key]=id;this.render()})),optional);
+  const f=this.other(key,why);const field=fileField(label,f&&shortName(f.source),b=>openPicker(b,label,()=>this.files().map(({source,net})=>({id:source.id,name:source.alias??source.name,net,best:false,reason:why({source,net}),info:[`${net.ports} 埠`,span(net),`${net.freqHz.length} 點`]})),f?.source.id??'',id=>{this.slots[key]=id;this.render()},undefined,this.ways(id=>{this.slots[key]=id;this.render()}),()=>this.expect(ids=>{const id=this.fitting(ids,why);if(id)this.slots[key]=id})),optional);
   return !optional&&f&&isOwn(f.source.id)?el('div','b-own',field,...ownRows(this.host,f.source.id,false,id=>{this.slots[key]=id;this.render()})):field;
  }
  /** Click to show or hide a parameter; at least one stays. */
