@@ -5,6 +5,8 @@ import {type ArrowHead,PLAIN_HEAD,dashes,headInset,headMarkup} from "./line-ends
 import {isOpenLine,outlineAt} from "./line-touch";
 import {dotRadius,drawnDots,junctions,lineOnNode,middleOf,seenPoints} from "./junction";
 import { spec } from "./symbols";
+import { dressed } from "./symbol-art";
+import { cableMarkup } from "./cable";
 import { paramText } from "./text";
 type Straight=Extract<GlyphPrimitive,{kind:"line"|"cubic"}>;
 const run=(list:readonly GlyphPrimitive[])=>(list as readonly Straight[]).map((p,i)=>(i?"":`M${p.x1} ${p.y1} `)+(p.kind==="line"?`L${p.x2} ${p.y2}`:`C${p.cx1} ${p.cy1} ${p.cx2} ${p.cy2} ${p.x2} ${p.y2}`)).join(" ");
@@ -80,7 +82,7 @@ export interface Caption{readonly lines:readonly {readonly text:string;readonly 
  * when wires can leave both ways. */
 export function caption(s:Shape):Caption{
  const a=s.style??defaultStyle,b=shapeBounds(s),size=a.fontSize,small=Math.max(6,size-2),text=s.label?s.label.split("\n"):[],side=s.caption?.side,info=s.params?.hidden?[]:pairs(paramText(s.params)),step=size*1.3,inside=side?side==="inside":INSIDE.has(s.kind)&&!s.glyph&&!s.rings&&!s.bare;
- const ends=shapePorts(s).map(p=>transformPoint(s,p.x*s.width,p.y*s.height)),middle=(v:number,from:number,size:number)=>v>from+1&&v<from+size-1,down=side?side==="above":ends.some(c=>Math.abs(c.y-b.y-b.height)<1e-6&&middle(c.x,b.x,b.width)),up=ends.some(c=>Math.abs(c.y-b.y)<1e-6&&middle(c.x,b.x,b.width)),beside=side?side==="left"||side==="right":!inside&&down&&up&&!ends.some(c=>Math.abs(c.x-b.x-b.width)<1e-6);
+ const ends=shapePorts(s).map(p=>transformPoint(s,p.x*s.width,p.y*s.height)),middle=(v:number,from:number,size:number)=>v>from+1&&v<from+size-1,down=side?side==="above":!s.ports&&shapePorts(s).some(inFront)||ends.some(c=>Math.abs(c.y-b.y-b.height)<1e-6&&middle(c.x,b.x,b.width)),up=ends.some(c=>Math.abs(c.y-b.y)<1e-6&&middle(c.x,b.x,b.width)),beside=side?side==="left"||side==="right":!inside&&down&&up&&!ends.some(c=>Math.abs(c.x-b.x-b.width)<1e-6);
  const anchor=side==="left"?"end" as const:beside||a.textAlign==="left"?"start" as const:a.textAlign==="right"?"end" as const:"middle" as const;
  const x=(s.caption?.dx??0)+(side==="left"?b.x-8:beside?b.x+b.width+8:anchor==="start"?b.x:anchor==="end"?b.x+b.width:b.x+b.width/2),tall=text.length*step+info.length*small*1.35;
  let y=(s.caption?.dy??0)+(inside||beside?b.y+(b.height-tall)/2:down?b.y-6-tall:b.y+b.height+4);const top=y;
@@ -105,7 +107,7 @@ export const HOP=5;
 const joined=(a:Connector,b:Connector)=>[a.from,a.to].some(p=>[b.from,b.to].some(q=>p.shapeId===q.shapeId&&p.portId===q.portId));
 /** Places where each level piece of a wire passes over an upright piece of a wire it is not connected to. */
 export function wireHops(d:Drawing):Map<string,{segment:number;x:number}[]>{
- const seen=new Set(d.shapes.filter(s=>!s.hidden).map(s=>s.id)),wires=d.connectors.filter(w=>seen.has(w.from.shapeId)&&seen.has(w.to.shapeId)&&(w.style?.opacity??1)>0),out=new Map<string,{segment:number;x:number}[]>();
+ const seen=new Set(d.shapes.filter(s=>!s.hidden).map(s=>s.id)),wires=d.connectors.filter(w=>seen.has(w.from.shapeId)&&seen.has(w.to.shapeId)&&(w.style?.opacity??1)>0&&!w.cable),out=new Map<string,{segment:number;x:number}[]>();
  const paths=wires.map(w=>w.path==="curved"?[]:wirePoints(d,w)),upright=paths.flatMap((p,wire)=>p.slice(1).flatMap((b,i)=>b.x===p[i].x&&b.y!==p[i].y?[{wire,x:b.x,top:Math.min(b.y,p[i].y),bottom:Math.max(b.y,p[i].y)}]:[])).sort((a,b)=>a.x-b.x);
  if(!upright.length)return out;
  // Where a dot joins them nothing passes over anything.
@@ -137,6 +139,10 @@ export function drawingBox(d:Drawing,margin=0):Box|undefined{
  const x=Math.min(...boxes.map(b=>b.x))-margin,y=Math.min(...boxes.map(b=>b.y))-margin;return {x,y,width:Math.max(1,Math.max(...boxes.map(b=>b.x+b.width))+margin-x),height:Math.max(1,Math.max(...boxes.map(b=>b.y+b.height))+margin-y)};
 }
 export const wireText=(w:Connector)=>Math.max(10,Math.min(18,11+(w.style?.strokeWidth??2)/2));
+/** A socket on the face of an instrument, not on its edge. */
+const inFront=(p:{readonly x:number;readonly y:number})=>p.x>0&&p.x<1&&p.y>0&&p.y<1;
+/** Cables, and lines that end in a socket on a face, lie over the parts; other lines run behind them. */
+export const overParts=(d:Drawing,w:Connector)=>!!w.cable||[w.from,w.to].some(e=>{const s=d.shapes.find(q=>q.id===e.shapeId);return !!s&&!s.ports&&shapePorts(s).some(p=>p.id===e.portId&&inFront(p))});
 /** Frames and pictures behind parts: they must not cover the wires between those. */
 export const backParts=(seen:readonly Shape[]):Set<string>=>new Set(seen.filter((s,i)=>!shapePorts(s).length&&seen.some((o,j)=>j>i&&shapePorts(o).length&&o.x<s.x+s.width&&s.x<o.x+o.width&&o.y<s.y+s.height&&s.y<o.y+o.height)).map(s=>s.id));
 /** The inside of the drawing, without its outer element: parts drawn at their true size, ready for any view. */
@@ -144,6 +150,7 @@ export function drawingMarkup(d:Drawing,hops=true,picture:(data:string)=>string=
  const seen=d.shapes.filter(s=>!s.hidden),ids=new Set(seen.map(s=>s.id)),over=hops&&!d.page?.flat?wireHops(d):undefined,onOutline=outlineAt(d),knots=junctions(d);
  const wire=(w:Connector)=>{
   const s=validateWireStyle(w.style??defaultWireStyle),route=seenPoints(d,w),p=route.filter((q,i)=>!i||q.x!==route[i-1].x||q.y!==route[i-1].y),start=s.startArrow?s.startHead??PLAIN_HEAD:undefined,end=s.endArrow?s.endHead??PLAIN_HEAD:undefined,body=route.map(q=>({...q}));
+  if(w.cable&&p.length>1){const curve=w.path==="curved"?wireCurve(d,w):undefined,far=(a:Point,b:Point,c:Point)=>Math.hypot(b.x-a.x,b.y-a.y)>.5?b:c,z=p.length-1;return `<g data-wire="${escapeXml(w.id)}" data-cable="${w.cable}" opacity="${s.opacity}" stroke="${s.stroke}" stroke-width="${s.strokeWidth}" stroke-linecap="butt">${cableMarkup(w.cable,s,curve?`M${curve.a.x} ${curve.a.y}C${curve.c[0].x} ${curve.c[0].y} ${curve.c[1].x} ${curve.c[1].y} ${curve.b.x} ${curve.b.y}`:wireOutline(p,wireRadius(w)),[[p[0],curve?far(curve.a,curve.c[0],curve.c[1]):p[1]],[p[z],curve?far(curve.b,curve.c[1],curve.c[0]):p[z-1]]])}</g>`}
   if(w.path==="curved"){const {c}=wireCurve(d,w),a=route[0],b=route[route.length-1];return `<g data-wire="${escapeXml(w.id)}" opacity="${s.opacity}" stroke="${s.stroke}" stroke-width="${s.strokeWidth}" stroke-linecap="butt">${ended(clear([{a,b,c}],start?0:dotReach(s),end?0:dotReach(s)),start,end,s.stroke,s.strokeWidth,dashes(s.lineType,s.strokeWidth))}</g>`}
   const back=(reach:number,way:readonly Point[],put:(q:Point)=>void)=>{const [a,b]=way,l=Math.hypot(a.x-b.x,a.y-b.y),by=Math.min(reach,l*.9);if(by>0)put({x:a.x+(b.x-a.x)*by/l,y:a.y+(b.y-a.y)*by/l})},move=(from:Point,to:Point)=>{for(const q of body)if(q.x===from.x&&q.y===from.y){q.x=to.x;q.y=to.y}};
   if(p.length>1){if(start)back(headInset(start,s.strokeWidth),p,q=>move(p[0],q));else back(dotReach(s),p,q=>move(p[0],q));const away=[...p].reverse();if(end)back(headInset(end,s.strokeWidth),away,q=>move(away[0],q));else back(dotReach(s),away,q=>move(away[0],q))}
@@ -152,7 +159,7 @@ export function drawingMarkup(d:Drawing,hops=true,picture:(data:string)=>string=
  const written=(w:Connector)=>{const s=validateWireStyle(w.style??defaultWireStyle);const at=wireTextPlace(d,w),n=wireText(w);return `<text data-wire-text="${escapeXml(w.id)}" x="${at.level?at.x:at.x+8}" y="${at.level?at.y-7:at.y+n*.35}" text-anchor="${at.level?"middle":"start"}" font-family="${drawingFontStack("inter")}" font-size="${n}" fill="${s.stroke}" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round" opacity="${s.opacity}">${richText(w.label??"")}</text>`};
  const part=(s:Shape)=>{
   const a=validateStyle(s.style??defaultStyle),c=spec(s.kind),sx=s.width/100,sy=s.height/100,mid=`${s.width/2} ${s.height/2}`,font=drawingFontStack(a.fontFamily??"sans-serif");
-  const body=s.kind==="image"?(s.image?`<image width="${s.width}" height="${s.height}" preserveAspectRatio="none" href="${picture(s.image)}"/>`:`<rect width="${s.width}" height="${s.height}"/>`):(endedLine(s,a,onOutline)??stretchGlyph(s.bare?"":s.rings?`<path fill-rule="evenodd" d="${s.rings.map(r=>"M"+r.map(p=>p.x+" "+p.y).join("L")+"Z").join("")}"/>`:s.glyph?closedVectorFill(s,a.fill)+customGlyph(s.glyph):c.glyph,sx,sy));
+  const body=s.kind==="image"?(s.image?`<image width="${s.width}" height="${s.height}" preserveAspectRatio="none" href="${picture(s.image)}"/>`:`<rect width="${s.width}" height="${s.height}"/>`):(endedLine(s,a,onOutline)??stretchGlyph(s.bare?"":s.rings?`<path fill-rule="evenodd" d="${s.rings.map(r=>"M"+r.map(p=>p.x+" "+p.y).join("L")+"Z").join("")}"/>`:s.glyph?closedVectorFill(s,a.fill)+customGlyph(s.glyph):dressed(c.glyph,a),sx,sy));
   // A joint is as thick as the wires that meet in it.
   if(s.kind==='node'&&!s.glyph&&!s.bare){const line=lineOnNode(d,s.id);if(line!==undefined){const c=middleOf(s);return `<g data-shape="${escapeXml(s.id)}" transform="translate(${s.x} ${s.y})" opacity="${a.opacity}"><circle cx="${+(c.x-s.x).toFixed(3)}" cy="${+(c.y-s.y).toFixed(3)}" r="${dotRadius(line)}" fill="${a.stroke}" stroke="none"/></g>`}}
   const turn=s.rotation||s.flipX||s.flipY?` transform="translate(${mid}) rotate(${s.rotation??0}) scale(${s.flipX?-1:1} ${s.flipY?-1:1}) translate(${-s.width/2} ${-s.height/2})"`:"";
@@ -160,8 +167,8 @@ export function drawingMarkup(d:Drawing,hops=true,picture:(data:string)=>string=
   const words=caption(s),text=words.lines.map(l=>`<text x="${+(l.x-s.x).toFixed(2)}" y="${+(l.y-s.y).toFixed(2)}" text-anchor="${words.anchor}" font-family="${font}"${a.bold?' font-weight="700"':""}${a.italic?' font-style="italic"':""} font-size="${l.size}" fill="${a.textColor}"${l.soft?' fill-opacity=".72"':""} stroke="none">${l.soft?escapeXml(l.text):richText(l.text)}</text>`).join("");
   return `<g data-shape="${escapeXml(s.id)}" transform="translate(${s.x} ${s.y})" opacity="${a.opacity}"><g color="${a.stroke}" stroke="${a.stroke}" stroke-width="${a.strokeWidth}"${dashes(a.lineType,a.strokeWidth)} fill="${a.fill}"${turn}>${body}</g>${marks}${text}</g>`;
  };
- const behind=backParts(seen);
- return `<g fill="none" stroke-linecap="round" stroke-linejoin="round">${seen.filter(s=>behind.has(s.id)).map(part).join("")}${d.connectors.filter(w=>ids.has(w.from.shapeId)&&ids.has(w.to.shapeId)).map(wire).join("")}${knots.filter(j=>!j.node).map(j=>`<circle data-joint="" cx="${+j.x.toFixed(3)}" cy="${+j.y.toFixed(3)}" r="${j.r}" fill="${j.color}" stroke="none" opacity="${j.opacity}"/>`).join("")}${seen.filter(s=>!behind.has(s.id)).map(part).join("")}${d.connectors.filter(w=>w.label&&ids.has(w.from.shapeId)&&ids.has(w.to.shapeId)).map(written).join("")}</g>`;
+ const behind=backParts(seen),lines=d.connectors.filter(w=>ids.has(w.from.shapeId)&&ids.has(w.to.shapeId)),upper=new Set(lines.filter(w=>overParts(d,w))),under=lines.filter(w=>!upper.has(w));
+ return `<g fill="none" stroke-linecap="round" stroke-linejoin="round">${seen.filter(s=>behind.has(s.id)).map(part).join("")}${under.map(wire).join("")}${knots.filter(j=>!j.node).map(j=>`<circle data-joint="" cx="${+j.x.toFixed(3)}" cy="${+j.y.toFixed(3)}" r="${j.r}" fill="${j.color}" stroke="none" opacity="${j.opacity}"/>`).join("")}${seen.filter(s=>!behind.has(s.id)).map(part).join("")}${[...upper].map(wire).join("")}${d.connectors.filter(w=>w.label&&ids.has(w.from.shapeId)&&ids.has(w.to.shapeId)).map(written).join("")}</g>`;
 }
 /** A finished picture: the given area, or everything with a small margin. */
 export function exportSvg(d:Drawing,area:Box,background?:string,widthMm?:number,behind?:Drawing):string{

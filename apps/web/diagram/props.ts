@@ -1,5 +1,5 @@
 import {isOpenLine} from '../../../packages/rf-visio/line-touch';
-import {assignLayer,dragVectorNode,transformPoint,createLayer,duplicateSelectionArray,portsAfterSwap,removeEmptyLayer,renameLayer,swapPart,drawingFontStack,isDrawingFont,DEFAULT_LAYER,layerSummary,linkPlot,setCustomPorts,resizeAround,scaleSelection,setLayerLocked,setLayerVisibility,setLocked,setParams,styleShapes,styleWire,labelWire,renameShape,placeCaption,selectionBounds,setPage,vectorNodes,topGroup,CAPTION_SIDES,shapePorts,defaultStyle,defaultWireStyle,type DrawingFont,type PartParams,type Shape,type ShapeStyle,type WirePath,type WireStyle} from '../../../packages/rf-visio/drawing';
+import {assignLayer,dragVectorNode,transformPoint,createLayer,duplicateSelectionArray,portsAfterSwap,removeEmptyLayer,renameLayer,swapPart,drawingFontStack,isDrawingFont,DEFAULT_LAYER,layerSummary,linkPlot,setCustomPorts,resizeAround,scaleSelection,setLayerLocked,setLayerVisibility,setLocked,setParams,styleShapes,styleWire,labelWire,renameShape,placeCaption,selectionBounds,setPage,vectorNodes,topGroup,CAPTION_SIDES,shapePorts,defaultStyle,defaultWireStyle,type CableKind,type DrawingFont,type PartParams,type Shape,type ShapeStyle,type WirePath,type WireStyle} from '../../../packages/rf-visio/drawing';
 import {OPERATIONS} from './shape-icons';
 import type {ShapeOperation} from '../../../packages/rf-visio/shape-ops';
 import {dashes,headInset,headMarkup,PLAIN_HEAD,type ArrowHead,type HeadKind} from '../../../packages/rf-visio/line-ends';
@@ -11,7 +11,9 @@ import {isPassive,isStage} from '../../../packages/rf-visio/chain';
 import {isBackground,PAGE_WORDS} from '../../../packages/rf-visio/book';
 import {TITLE_FIELDS,titleValues} from '../../../packages/rf-visio/title-block';
 import {layWire} from '../../../packages/rf-visio/smart-route';
-import {catalog,findSymbols,spec,type SymbolKind} from '../../../packages/rf-visio/symbols';
+import {asCable,CABLE_NAMES} from '../../../packages/rf-visio/cable';
+import {tidyLines} from '../../../packages/rf-visio/line';
+import {findSymbols,offered,spec} from '../../../packages/rf-visio/symbols';
 import {fontOptions} from '../../../packages/format/fonts';
 import {act,choice,el,entry,iconAct,refill} from '../dom';
 import type {BenchHost} from '../host';
@@ -27,13 +29,14 @@ import {frequencyRange,shortName} from '../files';
 import {chainResult,readGains,writeLevels,type ChainResult} from './chain';
 import {DIAGRAM_FILES,type DiagramOutput} from './output';
 import {partButton} from './parts';
-import type {DiagramStore} from './store';
+import {WIRE_STYLE,type DiagramStore} from './store';
 import {ALIGN,LINES} from './tools';
 import {amount,opacityRow,styleButton} from '../style-buttons';
 import {sectionList,type Section} from '../sections';
 import type {DiagramCanvas} from './canvas';
 const HEAD_NAMES:readonly (readonly [HeadKind,string])[]=[['triangle','實心三角'],['hollow','空心三角'],['open','開口'],['stealth','燕尾'],['diamond','菱形'],['hollowdiamond','空心菱形'],['dot','圓點'],['circle','空心圓'],['square','方塊'],['bar','短線'],['slash','斜線']];
 const WAYS:readonly (readonly [WirePath|'',string])[]=[['','直角'],['straight','直線'],['curved','曲線']];
+const KIND_PICTURES:readonly (readonly [CableKind|'',string,string])[]=[['','一般線','<path d="M4 9H22"/>'],['coax','同軸纜線','<path d="M9 9H17" stroke-width="3.500"/><path d="M4 5.500H8V12.500H4ZM18 5.500H22V12.500H18Z"/>'],['power','電源線','<path d="M10 9H16"/><path d="M6 7H10V11H6ZM16 7H20V11H16ZM3 9H6M20 9H23"/>']];
 const WAY_PICTURES:readonly (readonly [WirePath|'',string,string])[]=[['','直角','<path d="M4 14H13V4H22"/>'],['straight','直線','<path d="M4 14 22 4"/>'],['curved','曲線','<path d="M4 14C15 14 11 4 22 4"/>']];
 const SIDES_OF=[['left','靠左','<path d="M4 4H22M4 9H15M4 14H19"/>'],['center','置中','<path d="M4 4H22M7.500 9H18.500M5.500 14H20.500"/>'],['right','靠右','<path d="M4 4H22M11 9H22M7 14H22"/>']] as const;
 const GRIDS=[['none','不顯示','<path d="M4 2.500H22V15.500H4Z" opacity=".55"/><path d="M8 13 18 5"/>'],['line','線','<path d="M4 2.500H22V15.500H4ZM4 7H22M4 11H22M10 2.500V15.500M16 2.500V15.500"/>'],['dots','點','<path d="M4 2.500H22V15.500H4Z" opacity=".55"/><g class="s"><circle cx="9" cy="7" r="1.100"/><circle cx="13" cy="7" r="1.100"/><circle cx="17" cy="7" r="1.100"/><circle cx="9" cy="11" r="1.100"/><circle cx="13" cy="11" r="1.100"/><circle cx="17" cy="11" r="1.100"/></g>']] as const;
@@ -58,7 +61,7 @@ export class DiagramProps{
  focusText(){this.turned.part=this.turned.shape='part';this.render();this.root.querySelector<HTMLElement>('textarea')?.focus()}
  render(){
   const active=document.activeElement instanceof HTMLElement&&this.root.contains(document.activeElement)?document.activeElement.getAttribute('aria-label'):null,scroll=this.root.querySelector('.b-props-body')?.scrollTop??0,s=this.store,shapes=s.drawing.shapes.filter(q=>s.chosen.has(q.id)),wire=s.connector;
-  const title=wire?'線條':s.part?kindName(s.part):shapes.length===1?kindName(shapes[0]):shapes.length?`${shapes.length} 個元件`:'這一頁',body=el('div','b-props-body',...(wire?this.wire():shapes.length?this.parts(shapes):this.page()));
+  const title=wire?wire.cable?CABLE_NAMES[wire.cable]:'線條':s.part?kindName(s.part):shapes.length===1?kindName(shapes[0]):shapes.length?`${shapes.length} 個元件`:'這一頁',body=el('div','b-props-body',...(wire?this.wire():shapes.length?this.parts(shapes):this.page()));
   refill(this.root,el('div','b-props-head',el('b','bd-title',title),this.pin,iconAct('close','收合樣式',this.on.close)),body,el('div','b-props-out',act('輸出',()=>void this.out.write(),'b-primary'),act('預覽',()=>this.preview(),'b-second'),choice('檔案格式',DIAGRAM_FILES,this.out.sheet.format,format=>{this.out.set({format});this.on.changed()})));
   body.scrollTop=scroll;if(active)this.root.querySelector<HTMLElement>(`[aria-label="${CSS.escape(active)}"]`)?.focus();
  }
@@ -117,7 +120,7 @@ export class DiagramProps{
  }
  /** Only parts that keep every wire are offered, those of the same subject first. */
  private swap(from:HTMLElement,one:Shape){
-  const s=this.store,own=spec(one.kind).group,fits=(Object.keys(catalog) as SymbolKind[]).filter(k=>k!==one.kind&&k!=='node'&&spec(k).ports.length&&portsAfterSwap(s.drawing,one.id,k)),box=el('div','b-picker bd-swap'),list=el('div','bd-parts');box.setAttribute('role','dialog');box.setAttribute('aria-label','換成別的元件');
+  const s=this.store,own=spec(one.kind).group,fits=offered.filter(k=>k!==one.kind&&k!=='node'&&spec(k).ports.length&&portsAfterSwap(s.drawing,one.id,k)),box=el('div','b-picker bd-swap'),list=el('div','bd-parts');box.setAttribute('role','dialog');box.setAttribute('aria-label','換成別的元件');
   const find=el('input','b-input');find.type='search';find.placeholder='找元件';find.setAttribute('aria-label','找元件');
   const draw=()=>{const q=find.value.trim(),seen=q?findSymbols(q).filter(k=>fits.includes(k)):[...fits.filter(k=>spec(k).group===own),...fits.filter(k=>spec(k).group!==own)];refill(list,...seen.map(k=>partButton(k,()=>{closePopover();s.edit(d=>swapPart(d,one.id,k),[one.id])})));if(!seen.length)list.append(el('p','b-note',q?'找不到接點相容的元件':'沒有接點相容的元件'))};
   find.oninput=draw;draw();box.append(find,list);openPopover(from,box,'.bd-part',()=>find,true);
@@ -131,7 +134,7 @@ export class DiagramProps{
   if(isStage(one)&&!element&&!origin)out.push(...this.measured(one));
   if(['mixer','iq','switch','limiter'].includes(one.kind)){cell('雜訊指數','雜訊指數','dB','nfDb',1,0,300);cell('OIP3','OIP3','dBm','oip3Dbm')}
   if(origin||['antenna','array'].includes(one.kind))cell('功率','功率','dBm','powerDbm');
-  if(origin||c.group==='濾波'||['mixer','multiplier','divider','tline','quarter'].includes(one.kind))cell('頻率','頻率','GHz','freqGHz',1,0,10000);
+  if(origin||c.group==='濾波器'||['mixer','multiplier','divider','tline','quarter'].includes(one.kind))cell('頻率','頻率','GHz','freqGHz',1,0,10000);
   if(!element){const e=entry('備註','' +(p.value??''),v=>set({value:v||undefined}));e.placeholder='型號、數值';out.push(row('備註',e))}
   if(Object.keys(p).some(k=>k!=='hidden'))out.push(row('圖上',this.flag('顯示數值',!p.hidden,()=>set({hidden:p.hidden?undefined:true}))));
   return [...out,...this.link(one)];
@@ -187,7 +190,7 @@ export class DiagramProps{
  private wire():HTMLElement[]{
   const s=this.store,w=s.connector!,now=()=>s.drawing.connectors.find(c=>c.id===w.id)?.style??defaultWireStyle,q=now(),set=(v:Partial<WireStyle>)=>s.edit(d=>styleWire(d,w.id,v)),text=entry('線上的文字',w.label??'',v=>s.edit(d=>labelWire(d,w.id,v)));text.placeholder='例如 2.4 GHz、−10 dBm';
   const lay=(path:WirePath|'')=>s.edit(d=>({...d,connectors:d.connectors.map(c=>c.id===w.id?layWire(d,c,path):c)})),auto=deed('route','重新走線',()=>lay(w.path??''));
-  return [row('文字',text),row('線條',this.line(()=>{const c=now();return {...c,start:c.startArrow?c.startHead??PLAIN_HEAD:undefined,end:c.endArrow?c.endHead??PLAIN_HEAD:undefined}},set,(k,v)=>set((k==='start'?{startArrow:!!v,startHead:v}:{endArrow:!!v,endHead:v}) as Partial<WireStyle>))),opacityRow('',q.opacity,v=>set({opacity:v}),this.refuse,MOST_CLEAR),
+  return [row('文字',text),row('種類',pictures('種類',KIND_PICTURES,w.cable??'',k=>s.edit(d=>tidyLines({...d,connectors:d.connectors.map(c=>c.id===w.id?asCable(c,k,WIRE_STYLE):c)})))),row(w.cable?'外觀':'線條',this.line(()=>{const c=now();return {...c,start:c.startArrow?c.startHead??PLAIN_HEAD:undefined,end:c.endArrow?c.endHead??PLAIN_HEAD:undefined}},set,w.cable?undefined:(k,v)=>set((k==='start'?{startArrow:!!v,startHead:v}:{endArrow:!!v,endHead:v}) as Partial<WireStyle>))),opacityRow('',q.opacity,v=>set({opacity:v}),this.refuse,MOST_CLEAR),
    row('走法',pictures('走法',WAY_PICTURES,w.path??'',lay)),...(w.path?[]:[row('轉角',amount('轉角半徑',(q.cornerRadius??0)/MM,0,100,v=>set({cornerRadius:+(v*MM).toFixed(3)}),this.refuse,'mm'))]),deeds(auto)];
  }
  // ---- nothing chosen

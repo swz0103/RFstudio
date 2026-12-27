@@ -28,7 +28,7 @@ export function parseDrawingBook(json:string):DrawingBook{
  return {version:v.version,activePageId:v.activePageId,pages};
 }
 const FIRST_PARTS=new Set(["amplifier","attenuator","filter","coupler","splitter","mixer","switch","vna","source","load","block","rectangle","ellipse","annotation"]);
-const usesNewParts=(d:Drawing)=>d.shapes.some(s=>!FIRST_PARTS.has(s.kind)||s.params!==undefined||s.plotId!==undefined||s.image!==undefined||s.caption!==undefined||s.bare||s.style?.startHead||s.style?.endHead||s.style?.bold||s.style?.italic||/\//.test(s.groupId??''))||d.page!==undefined||d.connectors.some(w=>w.label!==undefined||w.path!==undefined||w.style?.startHead||w.style?.endHead);
+const usesNewParts=(d:Drawing)=>d.shapes.some(s=>!FIRST_PARTS.has(s.kind)||s.params!==undefined||s.plotId!==undefined||s.image!==undefined||s.caption!==undefined||s.bare||s.style?.startHead||s.style?.endHead||s.style?.bold||s.style?.italic||/\//.test(s.groupId??''))||d.page!==undefined||d.connectors.some(w=>w.label!==undefined||w.path!==undefined||w.cable!==undefined||w.style?.startHead||w.style?.endHead);
 /** The lowest version that says everything in these pages. */
 export const bookOf=(pages:readonly DrawingPage[],activePageId:string):DrawingBook=>({version:pages.some(p=>p.background!==undefined||usesNewParts(p.drawing))?3:2,activePageId,pages:pages.map(({id,name,drawing,background})=>({id,name,drawing,...(background===undefined?{}:{background})}))});
 export const isBackground=(pages:readonly DrawingPage[],id:string)=>pages.some(p=>p.background===id);

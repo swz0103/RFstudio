@@ -42,7 +42,7 @@ const pass = n => console.log('PASS', n);
   await p.goto(url); await p.locator('#bench').waitFor(); await go('方塊圖');
   assert.equal(await p.locator('.bd-stage rect[fill="url(#bdMajor)"]').count(), 1, 'grid is on from the start');
   assert.ok(await library.isVisible());
-  for (const g of ['放大', '變頻', '濾波', '訊號源', '控制', '分路與合路', '被動元件', 'GaN', 'MMIC', 'CMOS', '數位', '天線', '儀器與接頭', '圖形']) assert.equal(await library.locator(`[data-group="${g}"]`).count(), 1, g);
+  for (const g of ['儀器', '探針與治具', '接頭與線材', '天線', '放大器', '變頻與訊號源', '濾波器', '開關與控制', '分路與耦合', '被動元件', '電晶體', '電源與偏壓', '類比與數位', '微帶與佈局', '圖形']) assert.equal(await library.locator(`[data-group="${g}"]`).count(), 1, g);
   await shot('d_empty');
   pass('paper with grid lines, parts in groups on the left');
 

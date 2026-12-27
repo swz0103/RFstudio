@@ -17,8 +17,9 @@ export function smartBends(d:Drawing,w:Pick<Connector,"id"|"from"|"to">):Point[]
  // Facing each other on one line: nothing to bend.
  if(u.x===-v.x&&u.y===-v.y&&(u.x?Math.abs(a.y-b.y)<near&&(b.x-a.x)*u.x>0:Math.abs(a.x-b.x)<near&&(b.y-a.y)*u.y>0)&&obstacles(d,[a,b],[w.from.shapeId,w.to.shapeId]).every(r=>segmentClear(a,b,[r])))return [];
  // Two parts close together leave less room than two full stubs need.
- const facing=u.x===-v.x&&u.y===-v.y,room=u.x?(b.x-a.x)*u.x:(b.y-a.y)*u.y,stub=facing&&room>0?Math.min(STUB,room/2):STUB;
- const p={x:a.x+u.x*stub,y:a.y+u.y*stub},q={x:b.x+v.x*stub,y:b.y+v.y*stub};
+ const facing=u.x===-v.x&&u.y===-v.y,deep=(e:Endpoint,at:Point,way:Point)=>{const r=box(d,e.shapeId,0),n=way.x?(way.x>0?r.right-at.x:at.x-r.left):way.y>0?r.bottom-at.y:at.y-r.top;return n>1?n:0},m=deep(w.from,a,u),n=deep(w.to,b,v),room=(u.x?(b.x-a.x)*u.x:(b.y-a.y)*u.y)-m-n,stub=facing&&room>0?Math.min(STUB,room/2):STUB;
+ // A socket on the face of an instrument: the stub counts from the edge.
+ const p={x:a.x+u.x*(m+stub),y:a.y+u.y*(m+stub)},q={x:b.x+v.x*(n+stub),y:b.y+v.y*(n+stub)};
  const own=[w.from.shapeId,w.to.shapeId].map(id=>box(d,id,0)).map(r=>({left:r.left-Math.min(WIRE_GAP,stub/2),right:r.right+Math.min(WIRE_GAP,stub/2),top:r.top-Math.min(WIRE_GAP,stub/2),bottom:r.bottom+Math.min(WIRE_GAP,stub/2)})).filter(r=>!inside(p,r)&&!inside(q,r));
  const around=obstacles(d,[a,b,p,q],[w.from.shapeId,w.to.shapeId]),rects=[...around,...own];
  const xs=new Set([p.x,q.x,(p.x+q.x)/2]),ys=new Set([p.y,q.y,(p.y+q.y)/2]);

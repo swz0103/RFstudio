@@ -64,7 +64,7 @@ export function applySplice(whole:Drawing,id:string,wireId:string,newId:string):
  const u=path[k-1],v=path[k],flat=u.y===v.y,p=portPosition(d,{shapeId:id,portId:pair[0]}),shift=flat?{x:0,y:u.y-p.y}:{x:u.x-p.x,y:0};
  const [first,last]=((flat?(v.x-u.x)*portDirection(d,{shapeId:id,portId:pair[0]}).x:(v.y-u.y)*portDirection(d,{shapeId:id,portId:pair[0]}).y)<0)?pair:[pair[1],pair[0]];
  const next={...d,shapes:d.shapes.map(q=>q.id===id?{...q,x:q.x+shift.x,y:q.y+shift.y}:q),connectors:d.connectors.filter(q=>q.id!==wireId)};
- const base={...(w.style?{style:w.style}:{}),...(w.path?{path:w.path}:{})};
+ const base={...(w.style?{style:w.style}:{}),...(w.path?{path:w.path}:{}),...(w.cable?{cable:w.cable}:{})};
  const a:Connector={...base,id:w.id,from:w.from,to:{shapeId:id,portId:first},...(w.label?{label:w.label}:{})},b:Connector={...base,id:newId,from:{shapeId:id,portId:last},to:w.to};
  const one=connect(next,layWire(next,a));return connect(one,layWire(one,b));
 }
