@@ -59,8 +59,8 @@ const pickers = () => {
     assert.deepEqual(await q.evaluate(() => [isSecureContext, typeof showSaveFilePicker, typeof showOpenFilePicker, typeof FileSystemWritableFileStream]), [true, ...kind === 'chromium' ? ['function', 'function'] : ['undefined', 'undefined'], 'function']); await probe.close(); pass('opened by double-click, Chromium has the real file dialogs and the others download');
 
     let ctx = await launch(), w = await open(ctx), p = w.p; assert.equal(await w.state(), ''); assert.equal(await w.blocked(), false);
-    await p.locator('#file').setInputFiles(DATA); await w.said('已解析'); assert.equal(await w.state(), '未存檔'); assert.match(await p.title(), /^● /); assert.ok(await w.blocked());
-    await w.key('Control+s'); await w.said('已儲存到 ' + FILE); assert.equal(await w.state(), '已存檔'); assert.equal(await w.name(), 'RF_Studio'); assert.doesNotMatch(await p.title(), /●/); assert.equal(await w.blocked(), false);
+    await p.locator('#file').setInputFiles(DATA); await w.said('已解析'); assert.equal(await w.state(), '未存檔'); assert.match(await p.title(), /\* — RF Studio$/); assert.ok(await w.blocked());
+    await w.key('Control+s'); await w.said('已儲存到 ' + FILE); assert.equal(await w.state(), '已存檔'); assert.equal(await w.name(), 'RF_Studio'); assert.doesNotMatch(await p.title(), /\*/); assert.equal(await w.blocked(), false);
     const first = await w.disk(FILE); assert.equal(Buffer.from(first.slice(0, 8)).toString(), 'RFSBIN01'); await w.add(); assert.equal(await w.state(), '未存檔'); await w.key('Control+s'); await w.said('已儲存到');
     assert.equal((await w.picks()).save, 1, 'the place is asked for once'); const saved = await w.disk(FILE); assert.ok(saved.length > first.length); pass('Ctrl+S writes a project file and then the same file again');
 
@@ -74,7 +74,7 @@ const pickers = () => {
     }
     for (let i = 0; i < 3; i++) await w.undo(); assert.ok(await w.blocked(), 'going back does not make an unverified file count as saved'); await w.menu('儲存'); await w.said('已儲存到'); assert.equal(await w.state(), '已存檔'); assert.equal((await w.charts()).length, 2); pass('a write that cannot be confirmed is never shown as saved');
 
-    await w.add(); await w.menu('存一份在瀏覽器'); await w.said('讀回確認'); assert.equal(await w.state(), '已存在這台電腦的瀏覽器'); assert.match(await p.title(), /^● /, 'the file on disk is still behind'); await w.key('Control+s'); await w.said('已儲存到'); assert.equal((await w.charts()).length, 3);
+    await w.add(); await w.menu('存一份在瀏覽器'); await w.said('讀回確認'); assert.equal(await w.state(), '已存在這台電腦的瀏覽器'); assert.match(await p.title(), /\* — RF Studio$/, 'the file on disk is still behind'); await w.key('Control+s'); await w.said('已儲存到'); assert.equal((await w.charts()).length, 3);
     await p.evaluate(() => { window.__saveAs = '天線比較.rfproject'; }); await w.key('Control+Shift+S'); await w.said('已儲存到 天線比較.rfproject'); assert.equal(await w.name(), '天線比較'); pass('a copy in the browser, the file, and another file are kept apart'); await ctx.close();
 
     ctx = await launch(); w = await open(ctx); p = w.p; await p.evaluate(n => { window.__openName = n; }, FILE); await w.key('Control+o'); await w.said('已開啟 ' + FILE); assert.equal(await w.name(), 'RF_Studio'); assert.equal(await w.state(), '已存檔'); assert.equal((await w.charts()).length, 3);

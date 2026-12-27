@@ -2,6 +2,7 @@ import type {FigureLayout,Plot} from '../../../packages/model/plot';
 import {act,choice,el} from '../dom';
 import type {BenchHost} from '../host';
 import type {FigureOutput} from '../output';
+import {deed,deeds} from '../picture-rows';
 import {amount,row} from '../style-buttons';
 /** Several charts on one sheet, lettered (a), (b), … The choice is saved with the chart it was made on. */
 export function combineRows(host:BenchHost,out:FigureOutput,p:Plot):HTMLElement[]{
@@ -13,5 +14,5 @@ export function combineRows(host:BenchHost,out:FigureOutput,p:Plot):HTMLElement[
  const plots=now.plotIds.map(id=>all.find(q=>q.id===id)!),view=el('div','b-combine');try{view.innerHTML=out.combined(plots,now,'-view')}catch(e){view.textContent=(e as Error).message}
  const big=now.spans?.[0],letter=(id:string)=>`(${String.fromCharCode(97+now.plotIds.indexOf(id))})`,spans=(q:readonly [string,number,number]|undefined)=>{const {spans:_,...rest}=now;set(q?{...rest,spans:[q]}:rest)};
  list.append(row('排成',choice('排成',[1,2,3,4,5,6].map(n=>[String(n),n+' 欄'] as const),String(now.columns),v=>set({...now,columns:Number(v)})),amount('圖的間隔',now.space??3,0,50,space=>set({...now,space}),refuse,'mm')),
-  row('加大',choice('加大的圖',[['','無'],...now.plotIds.map(id=>[id,letter(id)] as const)] as [string,string][],big?.[0]??'',id=>spans(id?[id,big?.[1]??Math.min(2,now.columns),big?.[2]??(now.columns>1?2:1)]:undefined)),...(big?[choice('加大成',[['1x2','2 列'],...(now.columns>1?[['2x1','2 欄'],['2x2','2 欄 2 列']]:[]),...(now.columns>2?[['3x2','3 欄 2 列']]:[]),...(['1x2','2x1','2x2','3x2'].includes(big[1]+'x'+big[2])?[]:[[big[1]+'x'+big[2],`${big[1]} 欄 ${big[2]} 列`]])] as [string,string][],big[1]+'x'+big[2],v=>{const [w,h]=v.split('x').map(Number);spans([big[0],w,h])})]:[])),view,el('div','b-actions',act('輸出組圖',()=>void out.figure(plots,now,p.title)),act('清除',()=>set(undefined))));return [list];
+  row('加大',choice('加大的圖',[['','無'],...now.plotIds.map(id=>[id,letter(id)] as const)] as [string,string][],big?.[0]??'',id=>spans(id?[id,big?.[1]??Math.min(2,now.columns),big?.[2]??(now.columns>1?2:1)]:undefined)),...(big?[choice('加大成',[['1x2','2 列'],...(now.columns>1?[['2x1','2 欄'],['2x2','2 欄 2 列']]:[]),...(now.columns>2?[['3x2','3 欄 2 列']]:[]),...(['1x2','2x1','2x2','3x2'].includes(big[1]+'x'+big[2])?[]:[[big[1]+'x'+big[2],`${big[1]} 欄 ${big[2]} 列`]])] as [string,string][],big[1]+'x'+big[2],v=>{const [w,h]=v.split('x').map(Number);spans([big[0],w,h])})]:[])),view,deeds(deed('exp','輸出組圖',()=>void out.figure(plots,now,p.title)),deed('x','清除',()=>set(undefined))));return [list];
 }

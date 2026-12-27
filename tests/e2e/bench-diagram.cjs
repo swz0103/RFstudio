@@ -5,7 +5,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { engine, kind } = require('../support/browser.cjs');
 
-const { reach, styled } = require('./product.cjs');
+const { choose: pickOne, reach, styled } = require('./product.cjs');
 const root = path.resolve(__dirname, '../..');
 const url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href;
 const { vsdx } = require('../fixtures/visio/sample.cjs');
@@ -115,16 +115,26 @@ const pass = n => console.log('PASS', n);
 
   // Output is written at once, without grid or handles.
   await empty(); const read = async run => { const d = p.waitForEvent('download'); await run(); return fs.readFileSync(await (await d).path()); };
-  const image = await read(() => button('輸出', p.locator('.b-page:visible .b-props-out')).click()); assert.equal(image.subarray(1, 4).toString(), 'PNG'); const mm = Number((await p.locator('.b-diagram .b-props-out .b-note').innerText()).match(/^\d+/)[0]); assert.equal(image.readUInt32BE(16), Math.round(mm / 25.4 * 300));
+  const image = await read(() => button('輸出', p.locator('.b-page:visible .b-props-out')).click()); assert.equal(image.subarray(1, 4).toString(), 'PNG'); await button('預覽', p.locator('.b-page:visible .b-props-out')).click(); const mm = Number((await p.locator('.b-preview .b-note').first().innerText()).match(/^[\d.]+/)[0]); await p.locator('.b-preview img').waitFor(); await shot('d_preview'); await button('關閉預覽').click(); assert.equal(image.readUInt32BE(16), Math.round(mm / 25.4 * 300));
   // Paper white or clear, the resolution written into the file, and a refused width that changes nothing.
   const corner = data => p.evaluate(async b64 => { const i = new Image(); i.src = 'data:image/png;base64,' + b64; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return [...g.getImageData(1, 1, 1, 1).data]; }, data.toString('base64')), perMetre = data => data.readUInt32BE(data.indexOf('pHYs') + 4);
   assert.deepEqual(await corner(image), [255, 255, 255, 255]); assert.equal(perMetre(image), 11811);
-  await (await reach(p, '透明背景')).click(); await (await reach(p, '解析度')).selectOption('600'); await (await reach(p, '圖寬')).fill('100'); await (await reach(p, '圖寬')).press('Enter'); await settle();
+  await (await reach(p, '透明')).click(); await (await reach(p, '解析度')).selectOption('600'); await (await reach(p, '圖寬')).fill('100'); await (await reach(p, '圖寬')).press('Enter'); await settle();
   const clear = await read(() => button('輸出', p.locator('.b-page:visible .b-props-out')).click()); assert.equal((await corner(clear))[3], 0); assert.equal(clear.readUInt32BE(16), Math.round(100 / 25.4 * 600)); assert.equal(perMetre(clear), 23622);
-  await (await reach(p, '圖寬')).fill('5'); await (await reach(p, '圖寬')).press('Enter'); await settle(); assert.equal(await (await reach(p, '圖寬')).inputValue(), '100', 'too small is refused'); await (await reach(p, '透明背景')).click(); await (await reach(p, '圖寬')).fill(''); await (await reach(p, '圖寬')).press('Enter'); await settle();
+  await (await reach(p, '圖寬')).fill('5'); await (await reach(p, '圖寬')).press('Enter'); await settle(); assert.equal(await (await reach(p, '圖寬')).inputValue(), '100', 'too small is refused'); await (await reach(p, '透明')).click(); await (await reach(p, '圖寬')).fill(''); await (await reach(p, '圖寬')).press('Enter'); await settle();
   await (await reach(p, '檔案格式')).selectOption('svg'); const svg = (await read(() => button('輸出', p.locator('.b-page:visible .b-props-out')).click())).toString(); assert.ok(svg.includes('低雜訊AMP') && !svg.includes('bdMajor') && !/class="bd-/.test(svg), 'only the drawing is written');
   await p.evaluate(() => { window.print = () => { window.printed = document.querySelectorAll('.b-print > div').length; dispatchEvent(new Event('afterprint')); }; }); await (await reach(p, '檔案格式')).selectOption('pdf'); await (await reach(p, '範圍')).selectOption('all'); await button('輸出', p.locator('.b-page:visible .b-props-out')).click(); await p.waitForFunction(() => window.printed === 2);
   pass('PNG at the chosen resolution, SVG and PDF of all pages');
+  { // Selected shapes alone, also at the finest resolution; then the paper is drawn larger by its corner.
+    await (await reach(p, '檔案格式')).selectOption('png'); await (await reach(p, '範圍')).selectOption('now'); const write = () => button('輸出', p.locator('.b-page:visible .b-props-out')).click();
+    await (await reach(p, '解析度')).selectOption('300'); const whole = await read(write); await (await reach(p, '解析度')).selectOption('600'); 
+    await (await reach(p, '圖寬')).fill('800'); await (await reach(p, '圖寬')).press('Enter'); await settle(); const wait = p.waitForEvent('download', { timeout: 60000 }), begun = Date.now(); await write(); const large = fs.readFileSync(await (await wait).path()); console.log('large picture', Date.now() - begun, 'ms'); assert.equal(large.readUInt32BE(16), Math.round(800 / 25.4 * 600), 'a picture larger than one canvas keeps its resolution'); assert.equal(perMetre(large), 23622); if (process.env.RF_SHOTS) fs.writeFileSync(path.join(process.env.RF_SHOTS, 'large.png'), large); await (await reach(p, '圖寬')).fill(''); await (await reach(p, '圖寬')).press('Enter'); await settle();
+    const at = await middle(p.locator('.bd-art [data-shape]').first()); await p.mouse.click(at.x, at.y); await settle();
+    const one = await read(write); assert.equal(one.subarray(1, 4).toString(), 'PNG'); assert.equal(perMetre(one), 23622); assert.ok(one.readUInt32BE(16) / 600 < whole.readUInt32BE(16) / 300 / 2, 'only the selected shape'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await settle();
+    await p.keyboard.press('Control+0'); await settle(); const corner = p.locator('[data-paper=se]'), size = () => corner.evaluate(n => [n.cx.baseVal.value, n.cy.baseVal.value]), old = await size(), r = await middle(corner); await p.mouse.move(r.x, r.y); await p.mouse.down(); await p.mouse.move(r.x - 60, r.y - 40, { steps: 4 }); await p.mouse.up(); await settle();
+    const now = await size(); assert.ok(now[0] < old[0] - 40 && now[1] < old[1] - 25, `${old} became ${now}`); await p.keyboard.press('Control+z'); await settle(); assert.deepEqual(await size(), old);
+    pass('selected shapes are written alone; the paper is sized by its edge');
+  }
 
   // Kept with the project.
   const kept = [await shapes(), await wires(), (await words()).join()];
@@ -183,6 +193,6 @@ const pass = n => console.log('PASS', n);
     await p.mouse.click(f.x, f.y); await settle(); await set('損耗', '1.5'); assert.equal(await (await reach(p, '實測檔')).innerText(), '選檔案', 'a typed number is no longer the measured one'); await empty(); assert.equal(await (await reach(p, '量測檔的頻率')).count(), 0);
   }
   pass('a part takes its loss from a measured file');
-  await empty(); await shot('d_old'); await (await reach(p, '格線')).selectOption('none'); await settle(); assert.equal(await p.locator('.bd-stage rect[fill="url(#bdMajor)"]').count(), 0); pass('the grid can be switched off');
+  await empty(); await shot('d_old'); await pickOne(await reach(p, '格線'), 'none'); await settle(); assert.equal(await p.locator('.bd-stage rect[fill="url(#bdMajor)"]').count(), 0); pass('the grid can be switched off');
   assert.deepEqual(errors, []); await b.close(); console.log('PASS bench diagram');
 })().catch(e => { console.error(e); process.exit(1); });

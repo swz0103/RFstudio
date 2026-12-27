@@ -1,4 +1,5 @@
 import {act,choice,el} from '../dom';
+import {colorField} from '../colors';
 import {icon} from './icons';
 /** One button of the ribbon. `off` says why it cannot be used now; pressing it then shows that reason. */
 export interface Tool{readonly icon:string;readonly text:string;run(from:HTMLElement):void;readonly on?:boolean|undefined;readonly off?:string|false|undefined;readonly main?:boolean;/** Keys, shown when the pointer rests on it. */readonly key?:string}
@@ -31,7 +32,7 @@ export class Ribbon{
   if(f.kind==='pick'){const s=choice(f.label,f.options,f.value,v=>{const q=now();if(q.kind==='pick')q.run(v)});s.classList.add('w-sel');s.style.width=(f.wide??86)+'px';if(f.off)s.disabled=true;n=s}
   else if(f.kind==='number'){const i=el('input','b-input w-num');i.value=f.value;i.defaultValue=f.value;i.inputMode='decimal';i.setAttribute('aria-label',f.label);if(f.off)i.disabled=true;
    const send=()=>{if(i.value===i.defaultValue)return;i.defaultValue=i.value;const q=now();if(q.kind==='number')q.run(i.value)};i.onblur=send;i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();send();i.select()}else if(e.key==='Escape'){i.value=i.defaultValue;i.blur()}};n=i}
-  else if(f.kind==='color'){const c=el('input');c.type='color';c.value=/^#[0-9a-f]{6}$/i.test(f.value)?f.value:'#ffffff';c.setAttribute('aria-label',f.label);c.disabled=!!f.off;c.onchange=()=>{const q=now();if(q.kind==='color')q.run(c.value)};const bar=el('i');bar.style.background=f.value;n=el('label','w-col'+(f.off?' off':''),icon(f.icon),bar,c)}
+  else if(f.kind==='color'){const c=colorField(f.label,f.value,v=>{const q=now();if(q.kind==='color')q.run(v)},'');c.disabled=!!f.off;const bar=el('i');bar.style.background=f.value;n=el('label','w-col'+(f.off?' off':''),icon(f.icon),bar,c)}
   else{const b=act('',()=>{const q=now();if(q.off)this.tell(b,q.off);else if(q.kind==='flag')q.run(b)},'w-flag'+(f.on?' on':'')+(f.off?' off':''));if(f.face.length>2)b.append(icon(f.face));else b.append(el('span','',f.face));if(f.on!==undefined)b.setAttribute('aria-pressed',String(f.on));/* A text being written keeps the caret. */b.onpointerdown=e=>e.preventDefault();if(f.off)b.setAttribute('aria-disabled','true');b.setAttribute('aria-label',f.label);n=b}
   n.title=f.off?f.off:f.label;return n;
  }

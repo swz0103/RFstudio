@@ -1,4 +1,5 @@
-import {exportSize,setPngDpi} from '../../../packages/chart/export';
+import {pictureSize,setPngDpi} from '../../../packages/chart/export';
+import {writePng} from '../../../packages/format/png-write';
 import {renderPlot,Plot,Curve} from '../../../packages/chart/multi';
 import type {DisplaySize} from '../../../packages/model/plot-geometry';
 let latestDownloadUrl:string|undefined;
@@ -25,7 +26,29 @@ export function svgExport(p:Plot,curves:Curve[],size?:DisplaySize,widthMm?:numbe
  if(face)svg=svg.replace(/<svg [^>]*>/,open=>`${open}<style>${face}</style>`);
  return svg.replace(/viewBox="0 0 (\d+) (\d+)"/,(_,w,h)=>`viewBox="0 0 ${w} ${h}" `+(widthMm?`width="${widthMm}mm" height="${+(widthMm*h/w).toFixed(3)}mm"`:`width="${w}" height="${h}"`));
 }
-/** Rasterize internally generated SVG only, preserving aspect ratio and DPI. */
-export async function rasterizeSvg(source:string,width?:number,dpi=96,background:"transparent"|"white"="transparent"){
- if(background!=="transparent"&&background!=="white")throw Error("Invalid PNG background");
- const doc=new DOMParser().parseFromString(source,'image/svg+xml');const svg=doc.documentElement;const bounds=svg.getAttribute('viewBox')?.split(/\s+/).map(Number);if(!bounds||bounds.length!==4||!bounds.every(Number.isFinite))throw Error('SVG 尺寸無效');const size=exportSize(bounds[2],bounds[3],width??Math.round(bounds[2]*2),dpi);svg.setAttribute('width',String(size.width));svg.setAttribute('height',String(size.height));const url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml;charset=utf-8'}));try{const image=new Image();image.src=url;await image.decode();const canvas=document.createElement('canvas');canvas.width=size.width;canvas.height=size.height;const ctx=canvas.getContext('2d');if(!ctx)throw Error('無法建立圖片');if(background==='white'){ctx.fillStyle='#ffffff';ctx.fillRect(0,0,size.width,size.height);}ctx.drawImage(image,0,0,size.width,size.height);const out=await new Promise<Blob>((ok,fail)=>canvas.toBlob(b=>b?ok(b):fail(Error('PNG 轉換失敗')),'image/png'));return setPngDpi(new Uint8Array(await out.arrayBuffer()),dpi)}finally{URL.revokeObjectURL(url)}}
+/** Says how an output went, and that it is under way when it takes a while. */
+export async function telling(say:(text:string)=>void,work:()=>Promise<string>|string){
+ const slow=setTimeout(()=>say('圖很大，正在輸出…'),700);try{const said=await work();clearTimeout(slow);say(said)}catch(e){clearTimeout(slow);say('輸出失敗：'+(e instanceof Error?e.message:String(e)))}
+}
+/** The largest canvas every desktop browser can make; Safari refuses more than 67 million pixels. */
+const CANVAS={side:16_384,pixels:60_000_000} as const,TILE=4096;
+/** A picture of a drawing at its size on paper, always at the resolution asked for. What does not fit one canvas is drawn in parts and written as one file. */
+export async function picture(source:string,widthMm:number,heightMm:number,dpi:number):Promise<Blob>{
+ const {width,height}=pictureSize(widthMm,heightMm,dpi),svg=new DOMParser().parseFromString(source,'image/svg+xml').documentElement,box=svg.getAttribute('viewBox')?.split(/\s+/).map(Number);if(!box||box.length!==4||!box.every(Number.isFinite))throw Error('SVG 尺寸無效');
+ const canvas=document.createElement('canvas');svg.setAttribute('preserveAspectRatio','none');
+ const part=async(x:number,y:number,w:number,h:number,read:boolean)=>{
+  svg.setAttribute('viewBox',[box[0]+x/width*box[2],box[1]+y/height*box[3],w/width*box[2],h/height*box[3]].join(' '));svg.setAttribute('width',String(w));svg.setAttribute('height',String(h));
+  const url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml;charset=utf-8'}));
+  try{const image=new Image();image.src=url;await image.decode();canvas.width=w;canvas.height=h;const pen=canvas.getContext('2d',{willReadFrequently:read});if(!pen)throw Error('無法建立圖片');pen.drawImage(image,0,0,w,h);return pen}finally{URL.revokeObjectURL(url)}
+ };
+ if(Math.max(width,height)<=CANVAS.side&&width*height<=CANVAS.pixels)try{
+  await part(0,0,width,height,false);const made=await new Promise<Blob>((ok,fail)=>canvas.toBlob(b=>b?ok(b):fail(Error('PNG 轉換失敗')),'image/png'));return new Blob([setPngDpi(new Uint8Array(await made.arrayBuffer()),dpi) as BlobPart],{type:'image/png'});
+ }catch{canvas.width=canvas.height=1}
+ async function* bands(){
+  const high=Math.max(64,Math.min(2048,Math.floor(40_000_000/width)));
+  for(let y=0;y<height;y+=high){const rows=Math.min(high,height-y),rgba=new Uint8Array(rows*width*4);
+   for(let x=0;x<width;x+=TILE){const w=Math.min(TILE,width-x),tile=(await part(x,y,w,rows,true)).getImageData(0,0,w,rows).data;for(let r=0;r<rows;r++)rgba.set(tile.subarray(r*w*4,(r+1)*w*4),(r*width+x)*4)}
+   yield {rows,rgba}}
+ }
+ return new Blob(await writePng(width,height,dpi,bands()),{type:'image/png'});
+}

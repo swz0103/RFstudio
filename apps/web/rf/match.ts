@@ -1,3 +1,4 @@
+import {order} from '../range';
 import type {Complex} from '../../../packages/rf-core/complex';
 import {finiteQMatchPower,finiteQTwoSectionReflection,matchBandSummary,scanTwoSectionMatch,synthesizeLMatch,synthesizeTwoSectionMatch,tuneTwoSection,twoSectionReflection,twoSectionTolerance,type Element,type LMatch} from '../../../packages/rf-core/l-match';
 import {sampleNetworkMatrix} from '../../../packages/rf-core/network-matrix';
@@ -69,7 +70,7 @@ export class MatchTool extends NetworkTool{
   if(f){const n=inOhms(f.net),read=(k:number)=>sampleNetworkMatrix(n,k,'z').value[0][0],k=this.at(f.net);hz=f.net.freqHz.at(k)!;load=read(k);sweep=Array.from(f.net.freqHz,(hz,k)=>{try{return {hz,z:read(k)}}catch{return {hz}}})}
   else{hz=number(s.f)*1e9;load={re:number(s.r),im:number(s.x)};if(!(hz>0))throw Error('頻率要大於 0');if(!(load.re>0)||!Number.isFinite(load.im))throw Error('負載電阻要大於 0');sweep=Array.from({length:401},(_,k)=>({hz:hz*(.5+k/400),z:load}))}
   if(!(z0>0))throw Error('要匹配到的阻抗要大於 0');if(!(limit<0))throw Error('S11 門檻要小於 0 dB');if(!(load.re>0))throw Error('量測到的電阻不是正的，不能用被動元件匹配');
-  const lo=s.lo?number(s.lo)*1e9:Math.max(sweep[0].hz,hz*.95),hi=s.hi?number(s.hi)*1e9:Math.min(sweep.at(-1)!.hz,hz*1.05);if(!(lo<=hi))throw Error('評估頻帶的結束頻率要大於開始頻率');
+  const [lo,hi]=order(s.lo?number(s.lo)*1e9:Math.max(sweep[0].hz,hz*.95),s.hi?number(s.hi)*1e9:Math.min(sweep.at(-1)!.hz,hz*1.05));if(!(lo<=hi))throw Error('評估頻帶的結束頻率要大於開始頻率');
   let mid=0,found:Ladder[];
   if(s.sections==='2'){
    if(s.mid)mid=number(s.mid);else{const a=Math.min(z0,load.re),b=Math.max(z0,load.re);mid=scanTwoSectionMatch(z0,load,hz,sweep,lo,hi,limit,a,Math.max(b,a*1.01)).mid}

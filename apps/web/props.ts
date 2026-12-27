@@ -5,19 +5,23 @@ import {isReflection,rfModeLabels,isTwoPortMetricMode,isAdvancedPhaseMode,type R
 import {openContextMenu} from './menu';
 import type {TracePatch} from '../../packages/app/plot-commands';
 import {act,choice,el,entry,iconAct,refill} from './dom';
-import {lookSections,stylesLink} from './chart/look';
+import {lookSections} from './chart/look';
+import {openAddCurve} from './chart/add-curve';
+import {figureRows,previewChart} from './chart/figure-rows';
+import {readyLooks} from './chart/ready-looks';
+import {deed,deeds,pictures,reveal} from './picture-rows';
 import {sectionList,sectionWith} from './sections';
+import {richField,richNodes} from './rich-field';
 import {lineButton,row} from './style-buttons';
 import {combineRows} from './chart/combine';
 import {MarkerPanel} from './chart/markers';
-import {openStyles} from './chart/styles';
 import {curveExtras} from './data/curve-extras';
 import {symbolRows,withPoints} from './chart/symbols';
-import {DPI,LIMITS,USES} from './figure';
 import type {BenchHost} from './host';
 import {FIGURE_FILES,type FigureOutput} from './output';
 
 const TABS=[['look','外觀'],['curves','曲線'],['marks','標記'],['file','檔案']] as const;
+const SHOWN=[['line','只畫線','<path d="M3 13C9 2 15 16 23 5"/>'],['both','線與點','<path d="M4 13 10 6 16 11 22 5"/><g class="s"><circle cx="4" cy="13" r="2"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="11" r="2"/><circle cx="22" cy="5" r="2"/></g>'],['points','只畫點','<g class="s"><circle cx="4" cy="13" r="2"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="11" r="2"/><circle cx="22" cy="5" r="2"/></g>']] as const;
 export type Tab=typeof TABS[number][0];
 /** Everything about the figure in one place: how it looks, its curves, and the file it becomes. */
 export class PropsPanel {
@@ -31,7 +35,7 @@ export class PropsPanel {
  show(label:string){this.open('look',label)}
  /** The section of one thing on the chart. */
  turn(part:string){this.tab='look';this.part=part;this.render();this.root.querySelector('.b-sec.on')?.scrollIntoView({block:'nearest'})}
- private focus(label:string){this.root.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.focus()}
+ private focus(label:string){reveal(this.root.querySelector<HTMLElement>(`[aria-label="${CSS.escape(label)}"]`))}
  /** Live cursor values; updates text only so an open field keeps its focus. */
  showValues(values:ReadonlyMap<string,string>){this.values=values;for(const n of Array.from(this.root.querySelectorAll<HTMLElement>('[data-value]')))n.textContent=values.get(n.dataset.value!)??''}
  render(){
@@ -44,25 +48,26 @@ export class PropsPanel {
   const number=(text:string)=>{const v=Number(text.replace('−','-').trim());if(!text.trim()||!Number.isFinite(v)){host.report('請輸入數字');this.render();return undefined}return v};
   const refuse=(why:string)=>{host.report(why);this.render()},tabs=TABS.map(([k,n])=>{const b=act(n,()=>{this.tab=k;this.render()},'b-tab');b.setAttribute('aria-pressed',String(this.tab===k));return b}),body=el('div','b-props-body',...(this.tab==='curves'?this.curves(p,t,trace,number,refuse):this.tab==='marks'?this.marks.render(p,settings,refuse):this.tab==='file'?this.file(p):this.look(p,settings,number,refuse)));
   const {page}=this.out;
-  refill(this.root,el('div','b-props-head',...tabs,this.pin,iconAct('close','關閉圖表細節',this.close)),body,el('div','b-props-out',act('輸出',()=>void this.out.image(p),'b-primary'),choice('檔案格式',FIGURE_FILES,page.format,v=>{this.out.set({format:v});host.redraw()}),el('span','b-note',`${page.widthMm} × ${page.heightMm} mm`)));
+  refill(this.root,el('div','b-props-head',...tabs,this.pin,iconAct('close','關閉圖表細節',this.close)),body,el('div','b-props-out',act('輸出',()=>void this.out.image(p),'b-primary'),act('預覽',()=>previewChart(host,this.out,p.id),'b-second'),choice('檔案格式',FIGURE_FILES,page.format,v=>{this.out.set({format:v});host.redraw()})));
   body.scrollTop=scroll;if(active)this.focus(active);
  }
  private look(p:Plot,settings:(change:(s:Settings)=>void)=>void,number:(text:string)=>number|undefined,refuse:(why:string)=>void):HTMLElement[]{
   const list=lookSections(this.host,this.out,p,settings,number,refuse);if(this.want){this.part=sectionWith(list,this.want)??this.part;this.want=''}
   if(this.part&&!list.some(s=>s.key===this.part))this.part='chart';
-  return [sectionList(list,this.part,k=>{this.part=k;this.render()}),stylesLink(from=>openStyles(this.host,p,from))];
+  return [readyLooks(this.host,p),sectionList(list,this.part,k=>{this.part=k;this.render()})];
  }
  private curves(p:Plot,t:Plot['traces'][number]|undefined,trace:(patch:TracePatch)=>void,number:(text:string)=>number|undefined,refuse:(why:string)=>void):HTMLElement[]{
   const host=this.host,out:HTMLElement[]=[];
   const list=el('div','b-curves');
   for(const q of p.traces){
    const b=act('',()=>{this.trace=q.id;this.render()},'b-curve'+(q.id===this.trace?' on':'')+(q.hidden?' off':''));b.setAttribute('aria-pressed',String(q.id===this.trace));
-   const mark=el('i','b-swatch');mark.style.background=q.color;const v=el('span','b-curve-value',this.values.get(q.id)??'');v.dataset.value=q.id;b.append(mark,el('span','b-curve-name',q.name),v);b.title=q.name;list.append(b);
+   const mark=el('i','b-swatch');mark.style.background=q.color;const v=el('span','b-curve-value',this.values.get(q.id)??'');v.dataset.value=q.id;b.append(mark,el('span','b-curve-name',...richNodes(q.name)),v);b.title=q.name;list.append(b);
   }
   out.push(p.traces.length?list:el('p','b-note','從左邊的資料點一個參數，就會畫出來'));
+  out.push(deeds(deed('plus','加曲線',e=>openAddCurve(host,p.id,e.currentTarget as HTMLElement))));
   if(t){
    const group=el('div','b-group'),net=t.derivation?undefined:host.parsed(t.sourceId)?.net;
-   group.append(row('名稱',entry('曲線名稱',t.name,v=>trace({name:v}))));
+   group.append(row('名稱',richField(entry('曲線名稱',t.name,v=>trace({name:v})))));
    if(net&&!isTwoPortMetricMode(t.mode)){
     const options:[string,string][]=[];for(let i=0;i<net.ports;i++)for(let j=0;j<net.ports;j++)options.push([`${i},${j}`,`S${i+1}${j+1}`]);
     const view=(param:string,mode:string)=>{const was=`S${t.param.split(',').map(n=>Number(n)+1).join('')}`,now=`S${param.split(',').map(n=>Number(n)+1).join('')}`;
@@ -73,10 +78,10 @@ export class PropsPanel {
     if(p.kind==='xy')group.append(row('格式',choice('格式',(Object.entries(rfModeLabels) as [RfMode,string][]).filter(([m])=>!isTwoPortMetricMode(m)&&(m!=='vswr'||isReflection(t.param))&&(!isAdvancedPhaseMode(m)&&m!=='vswr'||t.projectionVersion===2)),t.mode,v=>view(t.param,v))));
    }
    group.append(row('線',lineButton('',{color:t.color,width:t.width??(p.settings?.tidy?TIDY_LINE:1.8),dash:t.dash??''},c=>trace(c),refuse)),
-    row('資料點',choice('資料點',[['line','只畫線'],['both','線與點'],['points','只畫點'],...(p.kind==='xy'?[['bars','長條'] as const]:[])],t.display??'line',v=>trace({display:v,...withPoints(t,v,host.curves(p).find(c=>c.id===t.id)?.points.length??0)}))),...symbolRows(t,trace,number,refuse));
+    row('資料點',pictures('資料點',[...SHOWN,...(p.kind==='xy'?[['bars','長條','<path class="s" d="M5 9h4v6H5zM11 4h4v11h-4zM17 7h4v8h-4z"/>'] as const]:[])],t.display??'line',v=>trace({display:v,...withPoints(t,v,host.curves(p).find(c=>c.id===t.id)?.points.length??0)}))),...symbolRows(t,trace,number,refuse));
    group.append(...curveExtras(host,p,t,trace,number,refuse));
    if(p.kind==='xy'&&!t.map)group.append(row('Y 軸',choice('Y 軸',[['left','左'],['right','右']],t.axis??'left',v=>trace({axis:v}))));
-   group.append(el('div','b-actions',act(t.hidden?'顯示':'隱藏',()=>trace({hidden:!t.hidden})),act('移除這條',()=>host.dispatch({type:'trace-remove',plotId:p.id,traceId:t.id})),...this.transfer(p,t)));
+   group.append(deeds(deed(t.hidden?'eye':'eyeoff',t.hidden?'顯示':'隱藏',()=>trace({hidden:!t.hidden})),deed('bin','移除這條',()=>host.dispatch({type:'trace-remove',plotId:p.id,traceId:t.id})),...this.transfer(p,t)));
    out.push(group);
   }
   return out;
@@ -84,15 +89,10 @@ export class PropsPanel {
  /** Copy or move a curve, with its markers, to another chart of the same kind. */
  private transfer(p:Plot,t:Plot['traces'][number]):HTMLElement[]{
   const to=this.host.plots().filter(q=>q.id!==p.id&&q.kind===p.kind);if(!to.length)return [];const go=(q:Plot,move:boolean)=>()=>{if(this.host.dispatch({type:'trace-transfer',plotId:p.id,traceId:t.id,targetId:q.id,move}))this.host.report(`已${move?'移':'複製'}到「${q.title}」`)};
-  return [act('放到別張圖',e=>{const r=(e.currentTarget as HTMLElement).getBoundingClientRect();openContextMenu([...to.map(q=>({label:`複製到「${q.title}」`,run:go(q,false)})),'-',...to.map(q=>({label:`移到「${q.title}」`,run:go(q,true)}))],r.left,r.bottom+4,'放到別張圖')})];
+  return [deed('send','放到別張圖',e=>{const r=(e.currentTarget as HTMLElement).getBoundingClientRect();openContextMenu([...to.map(q=>({label:`複製到「${q.title}」`,run:go(q,false)})),'-',...to.map(q=>({label:`移到「${q.title}」`,run:go(q,true)}))],r.left,r.bottom+4,'放到別張圖')})];
  }
  private file(p:Plot):HTMLElement[]{
-  const {out,host}=this,{page}=out,set=(change:Parameters<FigureOutput['set']>[0])=>{out.set(change);host.redraw()},use=(Object.keys(USES) as (keyof typeof USES)[]).find(k=>USES[k][1]===page.widthMm&&USES[k][2]===page.heightMm)??'own';
-  const size=(k:'widthMm'|'heightMm',label:string)=>entry(label,String(page[k]),v=>{const n=Number(v),[lo,hi]=LIMITS[k];if(!(n>=lo&&n<=hi)){host.report(`${label}要在 ${lo} 到 ${hi} 之間`);this.render();return}set({[k]:n})},true);
-  const clear=act('透明',()=>set({clear:!page.clear}),'b-flag');clear.setAttribute('aria-pressed',String(page.clear));
-  const list=el('div','',row('用途',choice('用途',[...(Object.keys(USES) as (keyof typeof USES)[]).map(k=>[k,USES[k][0]] as const),['own','自訂'] as const],use,v=>{if(v==='own')return;const [,widthMm,heightMm,pt]=USES[v];set({widthMm,heightMm,pt})})),
-   row('大小',size('widthMm','寬'),el('span','b-dash','×'),size('heightMm','高'),el('span','b-dash','mm')),
-   page.format==='png'?row('解析度',choice('解析度',DPI.map(v=>[String(v),v+' dpi'] as const),String(page.dpi),v=>set({dpi:Number(v)}))):null,row('底色',clear));
-  return [list,el('div','b-group'),el('div','b-actions',act('複製圖片',()=>void out.copy(p)),act('CSV 數據',()=>void out.csv(p)),act('列印',()=>out.print([p])),host.plots().length>1?act(`全部 ${host.plots().length} 張`,()=>void out.all()):null),...combineRows(host,out,p)];
+  const {out,host}=this;
+  return [el('div','',...figureRows(host,out,()=>this.render())),el('div','b-group'),deeds(deed('copy','複製圖片',()=>void out.copy(p)),deed('csv','CSV 數據',()=>void out.csv(p)),deed('print','列印',()=>out.print([p])),host.plots().length>1?deed('sheets',`全部 ${host.plots().length} 張`,()=>void out.all()):null),...combineRows(host,out,p)];
  }
 }

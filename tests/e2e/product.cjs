@@ -42,4 +42,8 @@ async function reach(page, name) {
   const heads = props.locator('.b-sec-head'); for (let i = 0; i < await heads.count(); i++) if (await heads.nth(i).getAttribute('aria-expanded') !== 'true') { await heads.nth(i).click(); if (await it.count()) return it; }
   return it;
 }
-module.exports = { PAGE, analysis, details, go, reach, resize, section, styled, table, tool };
+/** Opens 更多 when a setting stands behind it. */
+async function unfold(at) { await at.evaluate(n => { const d = n.closest('details'); if (d) d.open = true; }); return at; }
+/** Chooses a value in a list, or in a row of small pictures. */
+async function choose(at, value) { await unfold(at); if (await at.evaluate(n => n.matches('.b-pics'))) await at.locator(`[data-v="${value}"]`).click(); else await at.selectOption(value); }
+module.exports = { PAGE, analysis, choose, details, go, reach, resize, section, styled, table, tool, unfold };

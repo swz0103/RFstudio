@@ -7,9 +7,11 @@ export function attachLegend(chart:HTMLElement,p:Plot,edit:(patch:PlotPatch)=>bo
  const svg=chart.querySelector('svg'),g=chart.querySelector<SVGGElement>('[data-legend]');
  if(!svg||!g)return;
  g.style.cursor='move';g.style.touchAction='none';
+ // The outline is only on the screen: files are drawn anew without it.
+ const frame=document.createElementNS('http://www.w3.org/2000/svg','rect');frame.setAttribute('class','b-legend-frame');for(const [k,v] of [['x','-3'],['y','-3'],['width',String(Number(g.dataset.lw)+6)],['height',String(Number(g.dataset.lh)+6)],['rx','4']] as const)frame.setAttribute(k,v);g.append(frame);
  let drag:{id:number;start:DOMPoint;x0:number;y0:number;width:number;height:number;original:string|null;next?:{x:number;y:number}}|undefined;
  function cancel(){
-  const d=drag;drag=undefined;if(!d)return;
+  const d=drag;drag=undefined;g!.classList.remove('held');if(!d)return;
   if(d.original===null)g!.removeAttribute('transform');else g!.setAttribute('transform',d.original);
  }
  g.onpointerdown=e=>{
@@ -18,7 +20,7 @@ export function attachLegend(chart:HTMLElement,p:Plot,edit:(patch:PlotPatch)=>bo
   const tr=g.transform.baseVal.getItem(0).matrix;
   const width=Math.max(0,svg.viewBox.baseVal.width-Number(g.dataset.lw)),height=Math.max(0,svg.viewBox.baseVal.height-Number(g.dataset.lh));
   if(![width,height,tr.e,tr.f].every(Number.isFinite))return;
-  e.preventDefault();g.setPointerCapture(e.pointerId);
+  e.preventDefault();g.classList.add('held');g.setPointerCapture(e.pointerId);
   drag={id:e.pointerId,start:new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix),x0:tr.e,y0:tr.f,width,height,original:g.getAttribute('transform')};
  };
  g.onpointermove=e=>{

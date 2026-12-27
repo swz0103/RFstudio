@@ -13,6 +13,9 @@ export interface SheetEdit{
  readonly texts?:readonly number[];
  /** [row, column] of points kept in the table but left out of charts, fits and calculations. */
  readonly masked:readonly (readonly [number,number])[];
+ /** The file's own rows from top to bottom, as [first row, how many]; a first row of -1 stands for new empty rows.
+  * Everything else here counts the rows after this. */
+ readonly lines?:readonly (readonly [number,number])[];
  /** Rows added below the file's own. */
  readonly rows:number;
  /** Columns added to the right; with a formula the numbers follow the other columns. */
@@ -41,6 +44,7 @@ export function validateTableEdits(raw:unknown):TableEdits{
   seen.add(e.sheet!);
   if(e.formulas!==undefined&&!Array.isArray(e.formulas)||e.texts!==undefined&&(!Array.isArray(e.texts)||e.texts.some(c=>!index(c,100_000))||new Set(e.texts).size!==e.texts.length))return fail();
   if(e.cells.length+e.masked.length+(e.formulas?.length??0)>EDIT_LIMITS.cells)throw Error('修改的儲存格太多；請改用貼上成新表格');
+  if(e.lines!==undefined&&(!Array.isArray(e.lines)||e.lines.length>EDIT_LIMITS.cells||e.lines.some(l=>!Array.isArray(l)||l.length!==2||!Number.isSafeInteger(l[0])||l[0]<-1||l[0]>2_000_000||!index(l[1]-1,2_000_000))||e.lines.reduce((n,l)=>n+(l[0]<0?l[1]:0),0)>EDIT_LIMITS.rows))return fail();
   if(e.columns.length>EDIT_LIMITS.columns)throw Error(`最多新增 ${EDIT_LIMITS.columns} 欄`);
   const place=(c:unknown):c is [number,number,...unknown[]]=>Array.isArray(c)&&index(c[0],2_000_000)&&column(c[1]);
   const key=new Set<string>();for(const c of e.cells){if(!place(c)||c.length!==3||c[2]!==null&&!Number.isFinite(c[2])&&!(words(c[2])&&(c[1]<0||e.texts?.includes(c[1])))||key.has(c[0]+','+c[1]))return fail();key.add(c[0]+','+c[1])}

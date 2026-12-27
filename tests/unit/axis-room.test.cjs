@@ -48,7 +48,7 @@ test('limits typed for a group delay in seconds are read in nanoseconds',()=>{
  const db=plot([trace('a','mag')],{left:{scale:'linear',min:0,max:1e-6}});assert.deepEqual(delayInNanoseconds([db]),[db]);
 });
 test('legend columns, a line at a value and the font of names reach the drawing',()=>{
- const ts=['a','b','c','d'].map(k=>trace(k,'db')),cs=ts.map((t,k)=>curve(t,[-1-k,-2-k],'幅度 (dB)')),draw=s=>{const p=plot(ts,s);return renderPlot(p,cs,false,arrange(p,cs,box))},style=c=>({background:'#ffeecc',opacity:1,border:true,columns:c}),rows=svg=>new Set([...svg.slice(svg.indexOf('data-legend')).matchAll(/<text x="\d+(?:\.\d+)?" y="(\d+)"/g)].map(m=>m[1])).size;
+ const ts=['a','b','c','d'].map(k=>trace(k,'db')),cs=ts.map((t,k)=>curve(t,[-1-k,-2-k],'幅度 (dB)')),draw=s=>{const p=plot(ts,s);return renderPlot(p,cs,false,arrange(p,cs,box))},style=c=>({background:'#ffeecc',opacity:1,border:true,columns:c}),rows=svg=>new Set([...svg.slice(svg.indexOf('data-legend')).matchAll(/<text x="\d+(?:\.\d+)?" y="([\d.]+)"/g)].map(m=>m[1])).size;
  for(const c of [1,2,4]){const svg=draw({legendAuto:false,legendStyle:style(c)});assert.equal(rows(svg),Math.ceil(4/c),c+' columns');assert.match(svg,/fill="#ffeecc"/)}
  const p=plot([ts[0]],{references:[{axis:'left',value:-10}]});assert.ok(viewport(p,[cs[0]]).left[0]<=-10,'the line is in sight');
  assert.match(draw({appearance:{...lookAppearance('paper'),textFont:'times'}}),/data-axis-title="left"[^>]*>|font-family="Times/);

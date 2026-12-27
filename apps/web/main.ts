@@ -17,7 +17,7 @@ const host:BenchHost={
  parsed(id){try{return project.lookup(id)}catch{return undefined}},curves:p=>project.resolve(p),busy:()=>project.busy,
  dispatch:(c,after)=>project.dispatch(c,after),openPlot:id=>project.openPlot(id),redraw:()=>bench?.draw(),
  save:()=>project.save(),hasStored:project.hasStored,recent:project.recent,project,history:()=>project.history(),undo:()=>project.step('undo'),redo:()=>project.step('redo'),
- rename:(id,name)=>project.rename(id,name),original:id=>project.original(id),editTables:(changes,action)=>project.editTables(changes,action),
+ rename:(id,name)=>project.rename(id,name),original:id=>project.original(id),editTables:(changes,action,moved)=>project.editTables(changes,action,moved),
  remove:id=>project.remove(id),downloadSource:id=>project.downloadSource(id),
  async addFile(name,text){const id=await sha256(new TextEncoder().encode(text).buffer as ArrayBuffer);await project.importText(name,text);return workspace.sources.some(s=>s.id===id)?id:undefined},
  diagram:()=>workspace.diagram,setDiagram(book){if(project.busy)return false;if(workspace.setDiagram(book))project.touched();return true},

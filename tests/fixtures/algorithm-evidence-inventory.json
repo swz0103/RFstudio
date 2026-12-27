@@ -483,6 +483,20 @@
       ],
       "status": "software behaviour tested, including unequal grids, doubtful and exactly zero samples",
       "gap": "Describes the chosen files only; it is not an estimate for a production lot."
+    },
+    {
+      "family": "typed-network",
+      "paths": [
+        "packages/rf-tools/own-network.ts"
+      ],
+      "basis": [
+        "Polar, dB and rectangular notation written out as a Touchstone text that the ordinary reader takes in"
+      ],
+      "evidence": [
+        "tests/unit/own-numbers.test.cjs"
+      ],
+      "status": "software behaviour tested; no numerical method of its own",
+      "gap": "Numbers typed or pasted by the user are taken as they are."
     }
   ]
 }

@@ -5,11 +5,13 @@ import type {PointSymbol} from '../../packages/model/trace-style';
 import {fontOptions} from '../../packages/format/fonts';
 import {act,choice,el,entry,refill} from './dom';
 import {openPopover} from './popover';
+import {colorField} from './colors';
+import {deed,deeds} from './picture-rows';
 /** Everything about the look of one thing behind one button that shows that look. The panel stays short, and the
  * settings are where the look is seen. */
 export const row=(name:string,...v:(Node|null)[])=>el('div','b-row',el('span','',name),el('div','b-cell',...v));
 export const flag=(text:string,on:boolean,run:()=>void,title='')=>{const b=act(text,run,'b-flag');b.setAttribute('aria-pressed',String(on));if(title)b.title=title;return b};
-export const paint=(label:string,value:string,set:(v:string)=>void)=>{const i=el('input','b-color');i.type='color';i.value=value;i.setAttribute('aria-label',label);i.onchange=()=>set(i.value);return i};
+export const paint=(label:string,value:string,set:(v:string)=>void)=>colorField(label,value,set);
 const NS='http://www.w3.org/2000/svg';
 function picture(w:number,h:number,inside:string){const s=document.createElementNS(NS,'svg');s.setAttribute('viewBox',`0 0 ${w} ${h}`);s.setAttribute('width',String(w));s.setAttribute('height',String(h));s.setAttribute('aria-hidden','true');s.innerHTML=inside;return s}
 const stroke=(l:LineLook,w:number)=>picture(w,14,`<path d="M1 7H${w-1}" stroke="${l.color}" stroke-width="${Math.min(6,l.width)}" stroke-dasharray="${l.dash}" fill="none"/>`);
@@ -49,7 +51,7 @@ export function textButton(name:string,start:TextLook,base:{font:ChartFont;pt:nu
   row('字體',choice(name+'字體',[['','和整張圖相同'],...fontOptions] as [ChartFont|'',string][],now.font??'',f=>put({font:f||undefined},again))),
   row('大小',amount(name+'大小',base.pt*(now.scale??1),Math.max(1,Number((base.pt*.3).toFixed(1))),Number((base.pt*5).toFixed(1)),v=>put({scale:Math.abs(v-base.pt)<.01?undefined:Number((v/base.pt).toFixed(4))},again),refuse,'pt')),
   row('字樣',Object.assign(flag('B',now.bold??base.bold,()=>put({bold:(now.bold??base.bold)?base.bold?false:undefined:base.bold?undefined:true},again),'粗體'),{ariaLabel:name+'粗體'}),Object.assign(flag('I',!!now.italic,()=>put({italic:now.italic?undefined:true},again),'斜體'),{ariaLabel:name+'斜體'}),paint(name+'顏色',now.color??base.color,color=>put({color},again))),
-  Object.keys(now).length?el('div','b-actions',act('改回和整張圖相同',()=>{now={};set(undefined);again()})):null]);
+  Object.keys(now).length?deeds(deed('back','改回和整張圖相同',()=>{now={};set(undefined);again()})):null]);
  b.classList.add('wide');return b;
 }
 export interface SymbolLook{shape:PointSymbol;size:number;/** Undefined is the colour of the curve. */fill?:string;edge?:string}

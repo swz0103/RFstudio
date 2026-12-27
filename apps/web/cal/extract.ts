@@ -1,3 +1,4 @@
+import {order} from '../range';
 import {extractKit} from '../../../packages/calibration/kit-extract';
 import {evaluateKitModel,kitModelNetwork,pnaEntryFields} from '../../../packages/calibration/kit-fit';
 import {autofill,filePorts,rank,type Candidate,type Slot} from '../../../packages/calibration/file-match';
@@ -112,7 +113,7 @@ export class ExtractView {
  private solve(kind:Kind,id:string,n:NetworkView):Solved{
   const key=this.key(id);
   try{
-   const p=filePorts(slotOf(kind),n);if(!('ports' in p))throw Error(p.reason);const m=reduce(n,p.ports),first=Array.from(m.freqHz).find(f=>f>0)??0,lo=this.lo.trim()?Number(this.lo)*1e9:first,hi=this.hi.trim()?Number(this.hi)*1e9:m.freqHz[m.freqHz.length-1];
+   const p=filePorts(slotOf(kind),n);if(!('ports' in p))throw Error(p.reason);const m=reduce(n,p.ports),first=Array.from(m.freqHz).find(f=>f>0)??0,[lo,hi]=order(this.lo.trim()?Number(this.lo)*1e9:first,this.hi.trim()?Number(this.hi)*1e9:m.freqHz[m.freqHz.length-1]);
    if(!(lo>=0&&hi>lo))throw Error('最高頻率要大於最低頻率');return {key,message:'',...extractKit(m,kind,Math.max(lo,m.freqHz[0]),Math.min(hi,m.freqHz[m.freqHz.length-1]),LIMIT)};
   }catch(e){const t=(e as Error).message;return {key,apart:null,message:/[\u4e00-\u9fff]/.test(t)?t:'這個檔案不像'+NAME[kind]+'，或頻率範圍不合適'}}
  }

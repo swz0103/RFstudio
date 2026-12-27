@@ -10,10 +10,11 @@ import {asNetwork,floor,GREY,netValues,NetworkTool,PURPLE,QUANTITIES,rowValues,s
 const same=(a:NetworkView,b:NetworkView)=>a.ports!==b.ports?'埠數不同':a.z0[0].re!==b.z0[0].re?'參考阻抗不同':a.freqHz.length!==b.freqHz.length||Array.from(a.freqHz).some((f,k)=>f!==b.freqHz.at(k))?'頻率點不同':undefined;
 /** Networks one after another. */
 export class CascadeTool extends NetworkTool{
+ protected get single(){return true}
  private count=2;private order:'12'|'13'='12';private view:Quantity='db';private readonly shown=new Set(['1,0','0,0']);
  private readonly why=(f:NetFile)=>f.net.ports===2||f.net.ports===4?undefined:'需要二埠或四埠檔';
  protected render(){
-  const f=this.file(this.why);if(!f){refill(this.form,...(this.files().length?[this.fileRow(this.why,f)]:[]));this.empty('先匯入要串接的 S2P 檔','依序接起來，算出整條的特性');return}
+  const f=this.file(this.why);if(!f){refill(this.form,...(this.files().length?[this.fileRow(this.why,f)]:[]));this.empty('放要串接的 S2P 進來','依序接起來，算出整條的特性');return}
   const n=f.net,p=n.ports,fits=(g:NetFile)=>this.why(g)??same(n,g.net),keys=Array.from({length:this.count-1},(_,i)=>'n'+(i+2)),others=keys.map(k=>this.other(k,fits));
   const first=this.fileRow(this.why,f);first.querySelector('.b-slot-label')!.textContent='第 1 段';
   const form:HTMLElement[]=[first,...keys.map((k,i)=>this.otherRow(k,`第 ${i+2} 段`,fits)),el('div','b-form-links',this.count<8?act('加一段',()=>{this.count++;this.render()},'b-link b-blue'):null,this.count>2?act('拿掉最後一段',()=>{this.put('n'+this.count,'');this.count--;this.render()},'b-link'):null),...(p===4?[this.option('四埠接法',[['12','1、2 左，3、4 右'],['13','1、3 左，2、4 右']] as const,this.order,o=>{this.order=o})]:[])];
@@ -37,10 +38,11 @@ export class CascadeTool extends NetworkTool{
 }
 /** Two files that should be the same: how far apart are they? */
 export class CompareTool extends NetworkTool{
+ protected get single(){return true}
  private limit='0.05';private readonly shown=new Set(['1,0','0,0']);
  private readonly why=(f:NetFile)=>[1,2,4].includes(f.net.ports)?undefined:'需要一、二或四埠檔';
  protected render(){
-  const f=this.file(this.why);if(!f){refill(this.form,...(this.files().length?[this.fileRow(this.why,f)]:[]));this.empty('先匯入兩個 S 參數檔','量測和已知答案，或兩次量測');return}
+  const f=this.file(this.why);if(!f){refill(this.form,...(this.files().length?[this.fileRow(this.why,f)]:[]));this.empty('放兩個 S 參數檔進來','量測和已知答案，或兩次量測');return}
   const n=f.net,p=n.ports,fits=(g:NetFile)=>this.why(g)??(g.source.id===f.source.id?'就是左邊的檔案':same(n,g.net)),o=this.other('ref',fits),limit=number(this.limit),form=[this.fileRow(this.why,f),this.otherRow('ref','對照檔',fits),this.input('允許差異',this.limit,'',t=>{this.limit=t})];
   if(!o){this.refuse('再選一個對照檔','兩個檔案的埠數、頻率點和參考阻抗要相同',...form);return}
   let rows:{hz:number;s:Row['s'];max:number|undefined;rms:number|undefined}[];try{rows=this.once(f.source.id+'|'+o.source.id,()=>Array.from(connectionRows('verify',[n,o.net]),r=>r.status==='ok'?{hz:r.frequencyHz,s:r.value,max:r.maxError,rms:r.rmsError}:{hz:r.frequencyHz,s:undefined,max:undefined,rms:undefined}))}catch(e){this.refuse('不能比較',plain(e,'請換一個檔案'),...form);return}

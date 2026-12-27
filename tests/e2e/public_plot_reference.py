@@ -194,7 +194,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         trace=chart(p)["traces"][0]
         reflection=n.s[:,0,0]
         for kind in ("smith","polar"):
-            style(p,'外觀').get_by_label("圖表類型",exact=True).select_option(kind)
+            style(p,'外觀').get_by_label("圖表類型",exact=True).locator(f'[data-v="{kind}"]').click()
             table=csv_curve(p)
             numeric([number(r[0]) for r in table[1:]],reflection.real)
             numeric([number(r[1]) for r in table[1:]],reflection.imag)

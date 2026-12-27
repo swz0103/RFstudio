@@ -14,6 +14,13 @@ interface Snapshot {sources:Source[];plots:Plot[]}
 // Immutable source records share one private raw backing across history.
 const copy=(s:Snapshot):Snapshot=>({sources:s.sources.map(ownSource),plots:structuredClone(s.plots)});
 const signature=(s:Snapshot)=>JSON.stringify([s.sources.map(({id,name,alias,edits})=>[id,name,alias,edits]),s.plots]);
+/** Rows of one sheet that were put in or taken out. */
+export interface RowsMoved{readonly source:string;readonly sheet:number;readonly to:(row:number)=>number|null}
+/** Markers stay on the row they were put on, and go with it when it is taken away. */
+function followRows(p:Plot,m:RowsMoved):Plot{
+ const on=new Set(p.traces.filter(t=>t.sourceId===m.source&&t.mode.startsWith(`table:${m.sheet}:`)&&t.bins===undefined).map(t=>t.id));if(!p.markers.some(q=>on.has(q.traceId)))return p;
+ return {...p,markers:p.markers.flatMap(q=>{if(!on.has(q.traceId))return [q];const index=m.to(q.index);return index===null?[]:[{...q,index}]})};
+}
 /** One chronological history for source membership, aliases, and plot edits.
  * UI receives detached plot snapshots; only commands publish plot changes.
  * Removed sources remain available until their last retained history snapshot is released. */
@@ -80,7 +87,7 @@ export class WorkspaceController {
    return changed;
   }finally{this.commandRunning=false;}
  }
- private publishSources(next:Source[],preview?:TraceInput){this.assertIdle();this.validate(next,this.#livePlots);const admitted=next.map(ownSource);const presentation=preview===undefined?reconcilePresentation(this.#presentation,admitted,this.#livePlots):validatePresentation({...this.#presentation,view:preview},admitted,this.#livePlots);const changed=this.history.commit({sources:admitted,plots:this.#livePlots});if(changed||JSON.stringify(presentation)!==JSON.stringify(this.#presentation))this.#revision++;this.liveSources=admitted;this.#presentation=presentation;return changed;}
+ private publishSources(next:Source[],preview?:TraceInput,plots:Plot[]=this.#livePlots){this.assertIdle();this.validate(next,plots);const admitted=next.map(ownSource);const presentation=preview===undefined?reconcilePresentation(this.#presentation,admitted,plots):validatePresentation({...this.#presentation,view:preview},admitted,plots);const changed=this.history.commit({sources:admitted,plots});if(changed)this.#livePlots=plots;if(changed||JSON.stringify(presentation)!==JSON.stringify(this.#presentation))this.#revision++;this.liveSources=admitted;this.#presentation=presentation;return changed;}
  reset(sources=this.sources,plots=this.#livePlots,presentation:WorkspacePresentation=defaultPresentation(),diagram?:DrawingBook,calibration?:CalibrationSetup){this.assertIdle();this.validate(sources,plots);const preferences=validatePresentation(presentation,sources,plots);const next=copy({sources:[...sources],plots:validatePlots(plots,sources)});this.history.reset(next);this.liveSources=next.sources;this.#livePlots=next.plots;this.#presentation=preferences;this.#diagram=diagram;this.#calibration=calibration;this.#revision++;}
  clearHistory(){this.assertIdle();this.history.reset({sources:this.liveSources,plots:this.#livePlots});}
  private apply(s:Snapshot){this.liveSources=s.sources;this.#livePlots=s.plots;this.reconcile();this.#revision++;}
@@ -91,9 +98,9 @@ export class WorkspaceController {
  rename(id:string,value:string){this.assertIdle();const s=this.sources.find(v=>v.id===id);if(!s)throw Error('來源不存在');const n=renameSource(s,value);return this.publishSources(this.sources.map(v=>v.id===id?n:v));}
  /** Change the numbers of a table without touching its file. The verifier sees the candidate sources
   * first, so a change that would break a chart is refused as a whole. */
- editTables(changes:ReadonlyMap<string,TableEdits|undefined>,verify:(sources:readonly Source[],plots:readonly Plot[])=>void){this.assertIdle();for(const id of changes.keys())if(!this.liveSources.some(v=>v.id===id))throw Error('來源不存在');
-  const sources=this.liveSources.map(v=>changes.has(v.id)?withSourceEdits(v,structuredClone(changes.get(v.id))):v);this.validate(sources,this.#livePlots);
-  verify(sources,structuredClone(this.#livePlots.filter(p=>[...sourceUsage([p]).keys()].some(id=>changes.has(id)))));return this.publishSources(sources);
+ editTables(changes:ReadonlyMap<string,TableEdits|undefined>,verify:(sources:readonly Source[],plots:readonly Plot[])=>void,moved?:RowsMoved){this.assertIdle();for(const id of changes.keys())if(!this.liveSources.some(v=>v.id===id))throw Error('來源不存在');
+  const sources=this.liveSources.map(v=>changes.has(v.id)?withSourceEdits(v,structuredClone(changes.get(v.id))):v),plots=moved?this.#livePlots.map(p=>followRows(p,moved)):this.#livePlots;this.validate(sources,plots);
+  verify(sources,structuredClone(plots.filter(p=>[...sourceUsage([p]).keys()].some(id=>changes.has(id)))));return this.publishSources(sources,undefined,plots);
  }
  /** Import was staged against the union of live and retained raw sources. Do not revive
   * unrelated removed sources. Reimport of a retained source reuses its original buffer. */

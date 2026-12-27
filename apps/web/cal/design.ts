@@ -1,3 +1,4 @@
+import {order} from '../range';
 import {chooseTrlLines,designTrlLines} from '../../../packages/calibration/trl-line-design';
 import type {Curve} from '../../../packages/chart/multi';
 import {benchPalette} from '../../../packages/model/origin-style';
@@ -16,7 +17,7 @@ export class DesignView {
   const f=[field('start','最低頻率','GHz'),field('stop','最高頻率','GHz'),field('permittivity','等效介電常數',''),field('thru','直通長度','mm')];
   const back=act('回到校正',()=>this.back(),'b-link');
   try{
-   const lo=num('start')*1e9,hi=num('stop')*1e9,eps=num('permittivity'),thru=num('thru')/1e3,lines=chooseTrlLines(eps,thru,lo,hi),q=designTrlLines({effectivePermittivity:eps,thruLengthM:thru,lineLengthsM:lines,startHz:lo,stopHz:hi}),mm=(m:number)=>(m*1e3).toFixed(2)+' mm';
+   const [lo,hi]=order(num('start')*1e9,num('stop')*1e9),eps=num('permittivity'),thru=num('thru')/1e3,lines=chooseTrlLines(eps,thru,lo,hi),q=designTrlLines({effectivePermittivity:eps,thruLengthM:thru,lineLengthsM:lines,startHz:lo,stopHz:hi}),mm=(m:number)=>(m*1e3).toFixed(2)+' mm';
    const rows=q.bands.map((b,i)=>({name:'傳輸線 '+(i+1),...b,lo:Math.max(lo,b.firstMinHz),hi:Math.min(hi,b.firstMaxHz)}));
    const save=()=>{download(new Blob(['\ufeffboard,length_mm,extra_length_mm,extra_delay_ps,from_GHz,to_GHz\r\n'+[`thru,${(thru*1e3).toFixed(4)},0,0,,`,...rows.map((b,i)=>[`line${i+1}`,(b.lengthM*1e3).toFixed(4),(b.deltaLengthM*1e3).toFixed(4),(b.deltaDelaySeconds*1e12).toFixed(3),(b.lo/1e9).toFixed(4),(b.hi/1e9).toFixed(4)].join())].join('\r\n')],{type:'text/csv'}),'TRL_線長.csv');this.host.report('已輸出 TRL_線長.csv')};
    refill(this.head,el('div','',el('h1','',`需要 ${rows.length} 條線`),el('p','b-note','整段頻率都有一條線落在 20° 到 160°，另外要一塊直通和一塊反射')),el('div','b-actions',back,act('輸出尺寸表',save,'b-primary')));

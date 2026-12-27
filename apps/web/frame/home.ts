@@ -2,7 +2,7 @@ import type {RecentProject} from '../../../packages/platform/recent-projects';
 import {act,el,press,refill} from '../dom';
 import type {BenchHost} from '../host';
 import {openContextMenu} from '../menu';
-import {when} from '../recent';
+import {thumbnail,when} from '../recent';
 import {icon} from './icons';
 /** File page: what can be done with projects, those used lately, and a look at the one chosen. One press looks, two open. */
 export class HomePage{
@@ -26,15 +26,15 @@ export class HomePage{
  private open(r:RecentProject){if(r.id===this.host.recent.current())this.back();else void this.host.recent.open(r)}
  private forget(r:RecentProject){void this.host.recent.forget(r.id).then(()=>this.refresh())}
  private pick(r:RecentProject){this.chosen=r.id;for(const b of Array.from(this.list.children) as HTMLElement[]){const on=b.dataset.id===r.id;b.classList.toggle('on',on);b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1}this.preview()}
- private picture(r:RecentProject):Node{
+ private picture(r:RecentProject,small=false):Node{
   if(!r.picture)return el('span','w-nop',icon('file'));
   // An image, not markup: a stored picture can never run anything.
-  const img=el('img');img.alt='';let url=this.pictures.get(r.picture);if(!url)this.pictures.set(r.picture,url='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(r.picture));img.src=url;return img;
+  const img=el('img'),svg=small?thumbnail(r.picture):r.picture;img.alt='';let url=this.pictures.get(svg);if(!url)this.pictures.set(svg,url='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg));img.src=url;return img;
  }
  private time(r:RecentProject){return r.id===this.host.recent.current()?'使用中':when(r.at)}
  private row(r:RecentProject){
   const on=r.id===this.chosen,b=act('',()=>this.pick(r),'w-item'+(on?' on':''));b.dataset.id=r.id;b.setAttribute('role','option');b.setAttribute('aria-label',r.name);b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;b.title='點一下預覽，連按兩下開啟';
-  b.append(el('span','th',this.picture(r)),el('b','',r.name),el('time','',this.time(r)));b.ondblclick=()=>this.open(r);
+  b.append(el('span','th',this.picture(r,true)),el('b','',r.name),el('time','',this.time(r)));b.ondblclick=()=>this.open(r);
   b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();this.pick(r);openContextMenu([{label:'開啟',shortcut:'Enter',run:()=>this.open(r)},'-',{label:'從清單移除',shortcut:'Del',run:()=>this.forget(r)}],e.clientX,e.clientY,r.name)};return b;
  }
  private key(e:KeyboardEvent){

@@ -1,3 +1,6 @@
+import {readClipboard} from '../../../packages/app/table-edits';
+import {openPaste} from '../rf/own-data';
+import {freshTable} from './table-view';
 import {parseExpression} from '../../../packages/analysis/expression';
 import {firstGuess,fitCurve,fitModel,PRESETS,type FitResult,type PresetId} from '../../../packages/analysis/fit';
 import {csvCell} from '../../../packages/format/csv';
@@ -9,14 +12,20 @@ import {act,choice,el,entry,refill} from '../dom';
 import {CurvePick,opt,type PickedCurve as Curve} from './curve-pick';
 import {columnTrace,newPlot,shortName} from '../files';
 import type {BenchHost} from '../host';
-import {BLUE,number,ORANGE,plain,remembered,show,ToolFrame} from '../rf/frame';
+import {joinChart} from '../rf/to-chart';
+import {BLUE,RED,number,ORANGE,plain,remembered,show,ToolFrame} from '../rf/frame';
 import {mathParts} from './math';
 type ModelId=PresetId|'custom';
 /** Any curve to any formula: parameters with their errors, for one file or for every file alike. */
 export class FitTool extends ToolFrame{
  private readonly keep=remembered('fit',{model:'line' as ModelId,formula:'a + b*x'});private readonly pick=new CurvePick(this.host);
  private from=NaN;private to=NaN;private start:Record<string,string>={};private view:'fit'|'rest'='fit';private many=false;private readonly table=el('div','b-fit-files');
- constructor(host:BenchHost,protected readonly chart:()=>void){super(host,chart);this.main.append(this.table)}
+ constructor(host:BenchHost,protected readonly chart:()=>void){super(host,chart);this.pick.ask=()=>this.ask(this.pick);this.main.append(this.table)}
+ /** Pasted numbers become a table of the project, where they can also be typed over. */
+ private take=async(text:string|undefined,at:CurvePick)=>{const id=await freshTable(this.host,text);if(id){at.file=id;this.render()}};
+ private ask(at:CurvePick){openPaste('貼上數據','從試算表複製，或每列「X, Y」',t=>{readClipboard(t);void this.take(t,at)})}
+ paste(text:string){void this.take(text,this.pick)}
+ protected ways():(readonly [string,()=>void])[]{return [['貼上數據',()=>this.ask(this.pick)]]}
  private curve(s:Source):Curve|string{const c=this.pick.read(s);return typeof c==='string'?c:{...c,points:c.points.filter(p=>Number.isFinite(p.y))}}
  private solve(c:Curve):{fit:FitResult;used:Point[]}{
   const used=c.points.filter(p=>!(p.x<this.from)&&!(p.x>this.to)),model=fitModel(this.keep.value.formula);if(used.length<2)throw Error('範圍內的點不夠');
@@ -24,7 +33,7 @@ export class FitTool extends ToolFrame{
  }
  protected get draws(){return true}
  protected render(){
-  const all=this.host.sources();if(!all.length){refill(this.form);refill(this.table);this.empty('先匯入要擬合的數據','CSV、TXT、XLSX 或 S 參數檔都可以');return}
+  const all=this.host.sources();if(!all.length){refill(this.form);refill(this.table);this.empty('放要擬合的數據進來','CSV、TXT、XLSX 或 S 參數檔都可以');return}
   const s=this.pick.settle();if(!s)return;const reset=()=>{this.start={};this.render()},state=this.keep.value,data=this.pick.rows(reset);
   const formula=entry('公式',state.formula,t=>{state.formula=t.trim();state.model=PRESETS.find(p=>p[2]===state.formula)?.[0]??'custom';this.keep.save();reset()});formula.classList.add('b-fit-formula');formula.title='自己寫也可以：x 是橫軸，其他名字都當作要求解的參數';
   const limit=(label:string,k:'from'|'to')=>{const i=entry(label,Number.isFinite(this[k])?String(this[k]):'',t=>{this[k]=number(t);this.render()},true);i.placeholder='全部';return i};
@@ -60,6 +69,7 @@ export class FitTool extends ToolFrame{
   const head=[c.x,c.y,'擬合','殘差'],text=[head.map(csvCell).join(),...[...r.used].sort((a,b)=>a.x-b.x).map(p=>[p.x,p.y,r.fit.at(p.x),p.y-r.fit.at(p.x)].join())].join('\n')+'\n';
   if(new Set(head).size!==4){this.host.report('欄名不能叫「擬合」或「殘差」');return}
   const id=await this.host.addFile(shortName(s)+' 擬合.csv',text),file=this.host.sources().find(q=>q.id===id);if(!file)return;
+  if(this.into){try{if(joinChart(this.host,this.into,q=>[{trace:{...columnTrace(this.host,q,file,0,0,2,`擬合 ${shortName(s)}`),color:RED},x:c.x,y:c.y}]))this.chart()}catch(e){this.host.report((e as Error).message)}return}
   const p=newPlot(this.host,'xy',shortName(s)+' 擬合');p.traces.push({...columnTrace(this.host,p,file,0,0,1,'數據'),display:r.used.length>10000?'line':'points',color:ORANGE});p.traces.push({...columnTrace(this.host,p,file,0,0,2,'擬合'),color:BLUE});p.settings??=benchPlotSettings();p.settings.axisTitles={...p.settings.axisTitles,left:c.y};
   if(this.host.dispatch({type:'add',plot:p},p.id))this.chart();
  }

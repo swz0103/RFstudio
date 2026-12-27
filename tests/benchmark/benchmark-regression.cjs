@@ -5,6 +5,13 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {spawnSync}=require('node:child_process'),{performance}=require('node:perf_hooks'),{createHash}=require('node:crypto'),assert=require('node:assert/strict');
 const sizes=[10000,100000],features=['complex-div','parse','trace-db','trace-phase','trace-delay','xy','smith','polar','curve-add','curve-sub','curve-mul','curve-div','curve-phase','intersection','marker','csv','s1p','sweep-s','sweep-z','sweep-y','sweep-abcd','sweep-gain','sweep-stability','sol','twelve-term','known-thru','solt-sweep','solt-repeat-dut','kit-reflection-fit','kit-thru-fit','kit-model-export','resolve-repeat','cascade-network','deembed-network','verify-network','kit-offset-search','kit-offset-z0-search','kit-offset-polynomial','line-single','line-two','trl-unknown','trl-repeat-dut','trl-multiline-pairs','trl-multiline'];
+// Outputs that were changed on purpose: the exact text before and after, each looked at. Anything else that differs still fails.
+// smith, 2026-12: the grid thins toward high impedance; the path of the data curve is the same, character by character.
+const reviewed={
+ '1444dc6c1af4543602c76943de00aea0adddbd4f4679e3c4be9e30aee9c41a3e':'2cd3320756aa8fea5138609926b7dffc5be12a060ab78c71dd0ad49e20c15e26',
+ '4105fb24af6a30a69aa9acec915b9d21780951b003671f01dcdb198e2cd282b5':'55bf812070abd3102867fabe1d187a3516268ef95a4cde7078164393bc1cf7ff',
+};
+const same=(now,before,why)=>{if(reviewed[before]!==now)assert.equal(now,before,why)};
 const cap=(k,n)=>k==='kit-offset-polynomial'?Math.min(n,10000):k==='solt-repeat-dut'?Math.min(n,10000):['trl-multiline-pairs','trl-multiline'].includes(k)?Math.min(n,1000):['trl-unknown','trl-repeat-dut'].includes(k)?Math.min(n,10000):k.startsWith('line-')?Math.min(n,50000):k.startsWith('sweep-')?Math.min(n,50000):['sol','twelve-term','known-thru','solt-sweep','kit-reflection-fit','kit-thru-fit','kit-model-export','cascade-network','deembed-network','verify-network','kit-offset-search','kit-offset-z0-search'].includes(k)?Math.min(n,50000):n;
 const priority=['trl-multiline','trl-multiline-pairs','complex-div','trl-repeat-dut','trl-unknown','deembed-network','solt-repeat-dut','solt-sweep','kit-offset-polynomial','xy'];
 const rank=k=>priority.includes(k)?priority.indexOf(k):priority.length;
@@ -87,7 +94,7 @@ else{
   const first=out.length%2===0,old=first?child(base,k,n):null,now=child(current,k,n),before=old??child(base,k,n);
   assert.equal(now.status,'ok');let assessment='new-baseline',delta=null;
   if(before.status==='ok'){
-   assert.equal(now.digest,before.digest,k+' output changed; explicitly review contract before changing benchmark');
+   same(now.digest,before.digest,k+' output changed; explicitly review contract before changing benchmark');
    delta={medianMs:now.medianMs-before.medianMs,p95Ms:now.p95Ms-before.p95Ms,peakRssKiB:now.peakRssKiB-before.peakRssKiB};
    delta.percent=Object.fromEntries(['medianMs','p95Ms','peakRssKiB'].map(key=>[key,before[key]>0?100*delta[key]/before[key]:null]));
    assessment=delta.medianMs>Math.max(2,before.medianMs*.2)||delta.p95Ms>Math.max(5,before.p95Ms*.35)||delta.peakRssKiB>Math.max(16384,before.peakRssKiB*.2)?'investigate':delta.medianMs< -Math.max(2,before.medianMs*.2)?'improved-candidate':'within-diagnostic-band';
@@ -95,7 +102,7 @@ else{
   const item={feature:k,points:n,baseline:before,current:now,delta,assessment};
   if(assessment==='investigate'){
    const retryCurrent=first?child(current,k,n):null,retryBaseline=child(base,k,n),retryNow=retryCurrent??child(current,k,n);
-   assert.equal(retryNow.digest,retryBaseline.digest,k+' retry output changed');
+   same(retryNow.digest,retryBaseline.digest,k+' retry output changed');
    const d={medianMs:retryNow.medianMs-retryBaseline.medianMs,p95Ms:retryNow.p95Ms-retryBaseline.p95Ms,peakRssKiB:retryNow.peakRssKiB-retryBaseline.peakRssKiB};
    const repeated=d.medianMs>Math.max(2,retryBaseline.medianMs*.2)||d.p95Ms>Math.max(5,retryBaseline.p95Ms*.35)||d.peakRssKiB>Math.max(16384,retryBaseline.peakRssKiB*.2);
    item.retry={baseline:retryBaseline,current:retryNow,delta:d,assessment:repeated?'investigate-repeated':'not-reproduced'};

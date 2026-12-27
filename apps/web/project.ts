@@ -6,7 +6,7 @@ import {stageSources,type ImportFile} from '../../packages/app/import-sources';
 import {resolveCurves,validateMarkers,validateSelection} from '../../packages/app/resolve-plot';
 import {applyTableEdits} from '../../packages/app/table-edits';
 import {WorkspaceTransaction} from '../../packages/app/transaction';
-import {WorkspaceController} from '../../packages/app/workspace-controller';
+import {WorkspaceController,type RowsMoved} from '../../packages/app/workspace-controller';
 import {WorkspaceSaveState} from '../../packages/app/workspace-save-state';
 import {renderPlot,type Curve,type Plot} from '../../packages/chart/multi';
 import type {ParsedView} from '../../packages/model/dataset';
@@ -72,7 +72,7 @@ export class Project {
  private readonly leave=(e:BeforeUnloadEvent)=>{if(this.busy||this.dirty){e.preventDefault();e.returnValue=''}};
  private guard(){removeEventListener('beforeunload',this.leave);if(this.busy||this.dirty)addEventListener('beforeunload',this.leave)}
  private sync(){
-  this.guard();const w=this.workspace;document.title=(w.revision!==0&&this.fileRevision!==w.revision?'● ':'')+(this.name??'未命名專案')+' — RF Studio';
+  this.guard();const w=this.workspace;document.title=(this.name??'未命名專案')+(w.revision!==0&&this.fileRevision!==w.revision?'*':'')+' — RF Studio';
   if(w.revision!==this.recentRevision){clearTimeout(this.timer);this.timer=window.setTimeout(()=>void this.remember(),1500)}
   this.on.changed();
  }
@@ -117,9 +117,9 @@ export class Project {
   try{this.workspace.validateRemoval([id]);if(!confirm('從專案移除這個檔案？可以復原，電腦上的原始檔不會動。'))return;this.action='移除檔案';this.workspace.remove([id]);this.edited();this.on.report('已移除，可以復原')}catch(e){this.on.report(say(e))}
  }
  downloadSource(id:string){const s=this.workspace.sources.find(v=>v.id===id);if(s)download(new Blob([s.bytes]),s.name)}
- editTables(changes:ReadonlyMap<string,TableEdits|undefined>,action:string):string|undefined{
+ editTables(changes:ReadonlyMap<string,TableEdits|undefined>,action:string,moved?:RowsMoved):string|undefined{
   if(this.busy)return '還在處理上一個動作';
-  try{this.action=action;this.workspace.editTables(changes,(sources,plots)=>{for(const s of sources)if(changes.has(s.id))this.view(s);for(const p of plots){const c=this.resolve(p,sources);validateMarkers(p,c);renderPlot(p,c)}});this.edited();this.on.draw();return undefined}
+  try{this.action=action;this.workspace.editTables(changes,(sources,plots)=>{for(const s of sources)if(changes.has(s.id))this.view(s);for(const p of plots){const c=this.resolve(p,sources);validateMarkers(p,c);renderPlot(p,c)}},moved);this.edited();this.on.draw();return undefined}
   catch(e){return say(e)}
  }
 

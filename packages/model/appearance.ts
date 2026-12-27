@@ -77,6 +77,8 @@ export function gridOf(a:Appearance,k:AxisKey,level:'major'|'minor'):GridLine{
 /** Parts between two numbers when no distance was given: at least two once something is to be drawn there. */
 export function minorsOf(a:Appearance,k:AxisKey):number{const n=axisDecoration(a).minorTicks,own=a.axes?.[k];return own&&(own.minorGrid?.on||own.minor&&own.minor!=='none')?Math.max(1,n):n}
 /** True when the marks of an axis stand outside, where the numbers are. */
+/** Baseline of the name beside a Y axis, so far from the edge of the sheet that its letters keep ten pixels free. */
+export const sideName=(a:Appearance)=>10+Math.ceil(a.fontSize*scaleOf(a,'names')*.8);
 export const marksOutside=(a:Appearance,k:AxisKey)=>!a.open&&(['major','minor'] as const).some(l=>['out','both'].includes(markOf(a,k,l)));
 function validateAxes(v:unknown){
  const bad=()=>Error('座標軸樣式設定錯誤'),marks=['none','in','out','both'];if(!v||typeof v!=='object'||Array.isArray(v))throw bad();

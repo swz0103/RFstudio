@@ -9,7 +9,7 @@ export class ComponentTool extends ToolFrame{
  private mount:Mount='series';private view:'x'|'q'='x';
  private readonly why=(f:NetFile)=>f.net.ports<=2?undefined:'需要一埠或二埠檔';
  protected render(){
-  const f=this.file(this.why);if(!f){refill(this.form);this.empty('先匯入電感或電容的量測檔','S1P 或 S2P 都可以');return}
+  const f=this.file(this.why);if(!f){refill(this.form);this.empty('放電感或電容的 S 參數進來','S1P 或 S2P 都可以');return}
   const mount:Mount=f.net.ports===1?'one':this.mount==='one'?'series':this.mount;
   const options=f.net.ports===1?el('div','b-opt',el('span','','接法'),el('span','',MOUNT.one)):el('div','b-opt',el('span','','接法'),choice('接法',[['series',MOUNT.series],['shunt',MOUNT.shunt],['one','只用 S11，另一端接地']] as const,this.mount,m=>{this.mount=m;this.render()}));
   const use=f.net.ports===2&&this.mount==='one'?'one':mount;

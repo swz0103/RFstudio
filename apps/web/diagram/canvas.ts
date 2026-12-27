@@ -1,7 +1,7 @@
 import {Rulers} from './ruler';
 import {touches,type Seg} from '../../../packages/rf-visio/contours';
 import {anchorOf,snapEach,snapPage,snapTogether,stepTo,type Net} from '../../../packages/rf-visio/snap';
-import {gridAt,netOf,paperOf} from '../../../packages/rf-visio/page-setup';
+import {gridAt,MM,netOf,paperOf} from '../../../packages/rf-visio/page-setup';
 import {shapeOf} from '../../../packages/rf-visio/shape-ops';
 import {topGroup,addCubicPath,addPolyline,addShape,copySelection,deletePolylineVertex,dragVectorNode,expandGroups,insertCubicAnchor,insertPolylineVertex,labelWire,mergeCubicAnchor,pasteSelection,placeCaption,setCustomPorts,setParams,portPosition,reconnectWire,removeWire,renameShape,rotateSelection,selectionBounds,setPage,shapeBounds,shapePorts,transformPoint,vectorNodes,resizeSelectionCorner,wireCurve,wirePoints,type Drawing,type Endpoint,type Shape} from '../../../packages/rf-visio/drawing';
 import {guidedDrag,hitWire,marqueeSelection,nearestPort,resizeShape,zoomAt,type Guide,type Point,type ResizeHandle,type Viewport} from '../../../packages/rf-visio/interaction';
@@ -90,6 +90,7 @@ export class DiagramCanvas{
  private preview(d:Drawing,extra=''){cancelAnimationFrame(this.frame);this.frame=requestAnimationFrame(()=>{if(!this.session)return;this.shown=d;this.art.innerHTML=this.ink(d);this.background(d);this.overlay(d,extra)})}
  private overlay(d:Drawing=this.store.drawing,extra=''){
   const z=this.view.zoom,w=1.5/z,s=this.store,out:string[]=[],box=(b:{x:number;y:number;width:number;height:number},cls:string)=>`<rect class="${cls}" x="${n1(b.x-3/z)}" y="${n1(b.y-3/z)}" width="${n1(b.width+6/z)}" height="${n1(b.height+6/z)}" stroke-width="${w}"/>`;
+  if(this.mode==='select'&&!s.inside){const q=paperOf(d.page),t=10/z;out.push(`<path data-paper="e" d="M${q.width} 0V${q.height}" stroke-width="${t}"/><path data-paper="s" d="M0 ${q.height}H${q.width}" stroke-width="${t}"/><circle data-paper="se" cx="${q.width}" cy="${q.height}" r="${8/z}"/>${this.paperPull?`<path class="bd-paper-edge" d="M0 0H${q.width}V${q.height}H0z" stroke-width="${w}"/>`:''}`)}
   const lines=d.page?.guides;if(lines?.length)out.push(this.guides(lines.map((g,i)=>i===this.moving?{axis:g.axis,position:-1e9}:g),true));
   if(s.inside){const b=selectionBoundsOf(d.shapes.filter(q=>s.member(q.id)||!s.drawing.shapes.some(o=>o.id===q.id)));if(b){const t=this.sheets(d),m=10/z,x=b.x-m,y=b.y-m,w=b.width+2*m,h=b.height+2*m;out.push(`<path class="bd-veil" d="M${t.x} ${t.y}h${t.width}v${t.height}h${-t.width}zM${x} ${y}v${h}h${w}v${-h}z"/><rect class="bd-inside" x="${x}" y="${y}" width="${w}" height="${h}" stroke-width="${1.2/z}" stroke-dasharray="${5/z} ${4/z}"/>`)}}
   const ids=[...s.chosen].filter(id=>d.shapes.some(q=>q.id===id)),one=ids.length===1?d.shapes.find(q=>q.id===ids[0]):undefined,busy=!!this.session,free=ids.length>0&&ids.every(id=>!d.shapes.find(q=>q.id===id)!.locked);
@@ -187,6 +188,7 @@ export class DiagramCanvas{
    this.move(p,id,e.ctrlKey||e.metaKey,fresh||many);return;
   }
   if(wire){s.pick([],wire);this.session={move:()=>{},up:()=>{}};return}
+  const edge=get('paper');if(edge)return this.dragPaper(edge,p);
   if(e.pointerType==='touch'){if(s.chosen.size||s.wire)s.pick([]);return this.pan(e)}
   this.marquee(p,e.shiftKey);
  }
@@ -269,6 +271,13 @@ export class DiagramCanvas{
   this.session={move:(p,e)=>{moved=true;const a=angle(p,e);this.preview(a?refreshSmart(d,rotateSelection(d,s.ids,a)):d)},up:(p,e)=>{const a=moved?angle(p,e):90;if(a)s.edit(q=>rotateSelection(q,s.ids,a))}}}
  private dragNode(i:number){const s=this.store,d=s.drawing,id=this.nodes;let moved=false;this.session={move:(p,e)=>{moved=true;this.preview(dragVectorNode(d,id,i,this.snapped(p),!e.altKey))},up:(p,e)=>{if(moved)s.edit(q=>dragVectorNode(q,id,i,this.snapped(p),!e.altKey))}}}
  /** Names can stand anywhere: drag to move, press and Delete to remove. */
+ /** The edges of the paper are pulled to make it larger or smaller, a millimetre at a time. */
+ private paperPull=false;
+ private dragPaper(side:string,from:Point){
+  const s=this.store,d=s.drawing,old=paperOf(d.page),mm=(v:number)=>+(Math.max(20,Math.min(5000,Math.round(v/MM)))*MM).toFixed(3);let now=d;
+  const put=(p:Point)=>setPage(d,{width:side.includes('e')?mm(old.width+p.x-from.x):old.width,height:side.includes('s')?mm(old.height+p.y-from.y):old.height});this.paperPull=true;const end=()=>{this.paperPull=false};
+  this.session={move:p=>{now=put(p);const q=paperOf(now.page),z=this.view.zoom,a={x:q.width-12/z,y:q.height-12/z};this.preview(now,`<text class="bd-paper-size" x="${a.x}" y="${a.y}" font-size="${14/z}" text-anchor="end">${Math.round(q.width/MM)} × ${Math.round(q.height/MM)} mm</text>`)},up:()=>{end();if(now!==d)s.commit(now)},cancel:end};this.overlay();
+ }
  private dragName(id:string,from:Point){
   const s=this.store,d=s.drawing,was=d.shapes.find(q=>q.id===id)!.caption;let moved=false;const put=(p:Point)=>placeCaption(d,[id],{...was,dx:Math.round(((was?.dx??0)+p.x-from.x)*10)/10,dy:Math.round(((was?.dy??0)+p.y-from.y)*10)/10});
   this.session={move:p=>{if(!moved&&Math.hypot(p.x-from.x,p.y-from.y)*this.view.zoom<4)return;moved=true;this.preview(put(p))},up:p=>{this.named=id;if(moved)s.commit(put(p));else this.overlay()}};

@@ -303,7 +303,7 @@ export class CalPage {
   const usual=[...tally].sort((a,b)=>b[1]-a[1])[0][0],table=el('div','b-fail-table'),used=new Set<string>();
   for(const r of rows){const n=net(r.id);if(!n||used.has(r.id))continue;used.add(r.id);const f=this.host.sources().find(s=>s.id===r.id),odd=value(n)!==usual;table.append(el('div','',el('b','',r.name),el('span','',f?shortName(f):''),el('span','',frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0)),el('span',odd?'odd':'',value(n))))}
   const odd=rows.find(r=>{const n=net(r.id);return n&&value(n)!==usual});
-  const say=what==='z0'?`「${odd?.name??''}」的參考阻抗和其他檔案不同。先到「分析」的「參考阻抗」換成一樣的。`:common?(odd?`「${odd.name}」是 ${value(net(odd.id)!)}，其他檔案是 ${usual}。`:'點數一樣，但頻率不同。'):'這些檔案沒有任何相同的頻率點。軟體不會用猜的補點，請用同樣的頻率設定重新量測。';
+  const say=what==='z0'?`「${odd?.name??''}」的參考阻抗和其他檔案不同。先到「分析」的「矩陣數值」換成一樣的。`:common?(odd?`「${odd.name}」是 ${value(net(odd.id)!)}，其他檔案是 ${usual}。`:'點數一樣，但頻率不同。'):'這些檔案沒有任何相同的頻率點。軟體不會用猜的補點，請用同樣的頻率設定重新量測。';
   refill(this.fail,el('div','',el('h1','',what==='z0'?'還不能校正：參考阻抗不一樣':'還不能校正：頻率點不一樣'),el('p','b-note',say),table,el('div','b-actions',...(what==='grid'&&common?[act(`只用共同的 ${common} 點`,()=>void this.start(true),'b-primary')]:[]),act('回去換檔案',()=>this.go('setup'),'b-link'))));
   this.go('fail');
  }
