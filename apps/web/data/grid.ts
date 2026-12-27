@@ -1,8 +1,9 @@
 import {el,onResize,refill} from '../dom';
 import {drag} from '../frame/panes';
+import type {ColumnFormat} from '../../../packages/model/table-edit';
 /** What the grid shows. Rows are the rows on screen, after sorting and filtering. */
 export interface GridModel{
- readonly columns:readonly {readonly name:string;readonly letter:string;readonly mark?:string|undefined;readonly locked?:boolean;/** Holds words, which start at the left. */readonly words?:boolean;readonly width?:number|undefined}[];
+ readonly columns:readonly {readonly name:string;readonly letter:string;readonly mark?:string|undefined;readonly locked?:boolean;/** Holds words, which start at the left. */readonly words?:boolean;readonly width?:number|undefined;readonly format?:ColumnFormat|undefined}[];
  /** What is wrong with a row, beside its number; absent when nothing is wrong anywhere. `only`: just those rows are listed. */readonly status?:{text(r:number):string;tone(r:number):''|'warn'|'bad';readonly only:boolean;toggle():void}|undefined;
  readonly rows:number;/** Its columns can be changed; without this the first change makes a copy that can. */readonly editable:boolean;
  rowName(r:number):string;value(r:number,c:number):number|string|null|undefined;/** What is typed to get the cell, when that is not its value: a formula. */source?(r:number,c:number):string|undefined;state(r:number,c:number):''|'masked'|'edited';
@@ -14,6 +15,8 @@ export interface GridEvents{
  addColumn():void;insertColumn(at:number):void;dropColumns(from:number,to:number):void;moveColumn(from:number,to:number):void;rename(c:number,name:string):boolean;resize(c:number,width:number|undefined):void;
  /** Copy the first row, or the first column, of the range over the rest. */fill(range:Range,down:boolean):void;filter(c:number):void}
 const HEAD=38;const ROW=24,NUMBER=46,STATE=84,ADD=38;
+/** A number as its column writes it. */
+export function written(v:number|string|null|undefined,f?:ColumnFormat):string{if(!f||typeof v!=='number'||!Number.isFinite(v))return show(v);const t=f.style==='fixed'?Math.abs(v)<1e21?v.toFixed(f.digits):String(v):f.style==='sci'?v.toExponential(f.digits).replace('e+','e'):String(Number(v.toPrecision(f.digits)));return t.replace(/-/g,'−')}
 export const show=(v:number|string|null|undefined)=>typeof v==='string'?v:v===null||v===undefined||Number.isNaN(v)?'':Number.isFinite(v)?String(Number(v.toPrecision(7))).replace('-','−'):v>0?'∞':'−∞';
 const long=(t:string)=>[...t].reduce((n,c)=>n+(c.charCodeAt(0)>255?13:7.3),0);
 /** Spreadsheet surface: arrows, ranges, typing, copy and paste, and columns worked on by their heads. Only the visible rows exist in the page. */
@@ -81,7 +84,7 @@ export class Grid{
  private fill(){
   const m=this.model;if(!m)return;const box=this.root,first=Math.max(0,Math.floor(box.scrollTop/ROW)-10),count=Math.ceil((box.clientHeight||900)/ROW)+20;if(first===this.from||this.editor)return;this.from=first;
   const total=this.last+1,stop=Math.min(total,first+count),out:HTMLElement[]=[],pad=(h:number)=>{const t=el('tr','b-pad');t.style.height=h+'px';return t};out.push(pad(first*ROW));
-  for(let r=first;r<stop;r++){const tr=el('tr'),n=el('td','b-rownum',r<m.rows?m.rowName(r):'');n.dataset.row=String(r);tr.append(n);if(m.status)tr.append(el('td',('b-state '+(r<m.rows?m.status.tone(r):'')).trim(),r<m.rows?m.status.text(r):''));for(let c=0;c<m.columns.length;c++){const td=el('td','',r<m.rows?show(m.value(r,c)):'');td.dataset.r=String(r);td.dataset.c=String(c);tr.append(td)}out.push(tr)}
+  for(let r=first;r<stop;r++){const tr=el('tr'),n=el('td','b-rownum',r<m.rows?m.rowName(r):'');n.dataset.row=String(r);tr.append(n);if(m.status)tr.append(el('td',('b-state '+(r<m.rows?m.status.tone(r):'')).trim(),r<m.rows?m.status.text(r):''));for(let c=0;c<m.columns.length;c++){const td=el('td','',r<m.rows?written(m.value(r,c),m.columns[c].format):'');td.dataset.r=String(r);td.dataset.c=String(c);tr.append(td)}out.push(tr)}
   out.push(pad((total-stop)*ROW));refill(this.body,...out);this.paint();
  }
  private cell(r:number,c:number){return this.body.querySelector<HTMLElement>(`td[data-r="${r}"][data-c="${c}"]`)}

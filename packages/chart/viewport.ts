@@ -41,7 +41,7 @@ export function viewport(plot:Pick<Plot,'settings'|'aspectRatio'>&Partial<Pick<P
 function fromRange(axis:Axis,range:Range):Axis{
   const [a,b]=range.map(v=>axis.scale==='log'?10**v:v);
   if(!Number.isFinite(a)||!Number.isFinite(b)||a>=b||(axis.scale==='log'&&a<=0))throw Error('超出可顯示座標範圍');
-  return {...axis,min:a,max:b};
+  return {...axis,min:a,max:b,typed:axis.typed??{...(axis.min===undefined?{}:{min:axis.min}),...(axis.max===undefined?{}:{max:axis.max})}};
 }
 function clamp(v:number){return Math.max(0,Math.min(1,v));}
 export function zoomRange(range:Range,anchor:number,factor:number):Range{

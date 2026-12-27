@@ -11,6 +11,7 @@ import {isColor,isDash,isLineWidth} from './line-look';
 import type {ProjectionVersion} from './projection-version';
 export type Scale='linear'|'log';
 export interface Axis {scale:Scale;min?:number;max?:number;
+ /** Present while the limits come from zooming or moving the picture: the limits that were typed before, if any. */typed?:{min?:number;max?:number};
  /** Distance between two numbered ticks of a linear axis. */step?:number;
  /** Distance between two ticks without a number. */minorStep?:number;
  /** A value that gets a number; the others are counted from it. Zero when absent. */from?:number;
@@ -19,8 +20,12 @@ export interface Axis {scale:Scale;min?:number;max?:number;
  /** Part in the middle that is left out. */break?:{from:number;to:number}}
 export interface TickFormat {style:'fixed'|'sci';digits:number}
 /** The axis without limits of its own: it shows everything again and keeps how it is drawn. */
-export function freeAxis({min:_min,max:_max,...rest}:Axis):Axis{return rest}
-function validateAxisLook(a:Axis){
+export function freeAxis({min:_min,max:_max,typed:_typed,...rest}:Axis):Axis{return rest}
+/** The axis as it was before zooming: with the limits that were typed, or none. */
+export function unzoomed(a:Axis):Axis{return a.typed?{...freeAxis(a),...a.typed}:a}
+/** Type one limit, or take it away; the other side of a zoomed axis stays a zoom. */
+export function typeLimit(a:Axis,side:'min'|'max',v:number|undefined){for(const o of [a,...(a.typed?[a.typed]:[])])if(v===undefined)delete o[side];else o[side]=v;if(a.typed&&a.min===a.typed.min&&a.max===a.typed.max)delete a.typed}
+function validateAxisLook(a:Axis){const z=a.typed as unknown;if(z!==undefined){if(!z||typeof z!=='object'||Array.isArray(z))throw Error('座標範圍錯誤');const {min,max}=z as {min?:number;max?:number};for(const v of [min,max])if(v!==undefined&&(!Number.isFinite(v)||a.scale==='log'&&v<=0))throw Error('座標範圍錯誤');if(min!==undefined&&max!==undefined&&min>=max)throw Error('座標上下限錯誤')}
  if(a.step!==undefined&&!(Number.isFinite(a.step)&&a.step>0&&a.scale==='linear'))throw Error('刻度間距要大於 0');
  if(a.minorStep!==undefined&&!(Number.isFinite(a.minorStep)&&a.minorStep>0&&a.scale==='linear')||a.from!==undefined&&!(Number.isFinite(a.from)&&a.scale==='linear'))throw Error('次刻度間距要大於 0');
  if(a.reversed!==undefined&&typeof a.reversed!=='boolean')throw Error('座標設定錯誤');
@@ -48,7 +53,15 @@ export interface TraceInput {sourceId:string;param:string;mode:string;projection
 export interface Derivation {version:1;op:'add'|'sub'|'mul'|'div';a:TraceInput;b:TraceInput}
 export interface PlotInset {traceIds?:string[];left?:{min:number;max:number};right?:{min:number;max:number};min:number;max:number;position:'top-left'|'top-right'|'bottom-left'|'bottom-right';
  /** Place and size of its own, as parts of the plot area; `position` then says which corner is nearest. */box?:{x:number;y:number;w:number;h:number}}
-export interface FigureLayout {plotIds:string[];columns:1|2|3;gap:number}
+/** Several charts on one sheet. `space` is the distance between them in mm (3 when not set); `spans` are charts that take
+ * more than one place, as [plot, columns, rows]. */
+export interface FigureLayout {plotIds:string[];columns:number;gap:number;space?:number;spans?:(readonly [string,number,number])[]}
+/** Where each chart stands: the first free place, row by row, that is wide enough. */
+export function figureCells(f:Pick<FigureLayout,'plotIds'|'columns'|'spans'>):{cells:{x:number;y:number;w:number;h:number}[];rows:number}{
+ const cols=Math.max(1,Math.min(f.columns,f.plotIds.length+(f.spans?.length?f.columns:0))),used=new Set<string>();let rows=0;
+ const cells=f.plotIds.map(id=>{const s=f.spans?.find(q=>q[0]===id),w=Math.min(cols,s?.[1]??1),h=s?.[2]??1;for(let y=0;;y++)for(let x=0;x+w<=cols;x++){const all=Array.from({length:w*h},(_,i)=>`${x+i%w},${y+Math.floor(i/w)}`);if(all.some(k=>used.has(k)))continue;for(const k of all)used.add(k);rows=Math.max(rows,y+h);return {x,y,w,h}}});
+ return {cells,rows};
+}
 export interface Plot {figure?:FigureLayout;inset?:PlotInset;insets?:PlotInset[];xLink?:string;id:string;title:string;kind:Kind;grid:'z'|'y'|'zy';traces:(TraceStyle & TraceExtra & TraceInput & {id:string;derivation?:Derivation;name:string;color:string;axis?:'left'|'right';hidden?:boolean})[];settings?:Settings;tile?:TileLayout;aspectRatio?:number;markers:Marker[]}
 
 export function defaults():Settings{return {x:{scale:'linear'},left:{scale:'linear'},right:{scale:'linear'},legend:'bottom',references:[],notes:[]}}

@@ -30,7 +30,7 @@ export class PropsPanel {
  open(tab:Tab,label=''){this.tab=tab;this.want=label;this.render();if(label)this.focus(label)}
  show(label:string){this.open('look',label)}
  /** The section of one thing on the chart. */
- turn(part:string){this.tab='look';this.part=part;this.render()}
+ turn(part:string){this.tab='look';this.part=part;this.render();this.root.querySelector('.b-sec.on')?.scrollIntoView({block:'nearest'})}
  private focus(label:string){this.root.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.focus()}
  /** Live cursor values; updates text only so an open field keeps its focus. */
  showValues(values:ReadonlyMap<string,string>){this.values=values;for(const n of Array.from(this.root.querySelectorAll<HTMLElement>('[data-value]')))n.textContent=values.get(n.dataset.value!)??''}
@@ -74,7 +74,7 @@ export class PropsPanel {
    }
    group.append(row('線',lineButton('',{color:t.color,width:t.width??(p.settings?.tidy?TIDY_LINE:1.8),dash:t.dash??''},c=>trace(c),refuse)),
     row('資料點',choice('資料點',[['line','只畫線'],['both','線與點'],['points','只畫點'],...(p.kind==='xy'?[['bars','長條'] as const]:[])],t.display??'line',v=>trace({display:v,...withPoints(t,v,host.curves(p).find(c=>c.id===t.id)?.points.length??0)}))),...symbolRows(t,trace,number,refuse));
-   group.append(...curveExtras(host,p,t,trace,number));
+   group.append(...curveExtras(host,p,t,trace,number,refuse));
    if(p.kind==='xy'&&!t.map)group.append(row('Y 軸',choice('Y 軸',[['left','左'],['right','右']],t.axis??'left',v=>trace({axis:v}))));
    group.append(el('div','b-actions',act(t.hidden?'顯示':'隱藏',()=>trace({hidden:!t.hidden})),act('移除這條',()=>host.dispatch({type:'trace-remove',plotId:p.id,traceId:t.id})),...this.transfer(p,t)));
    out.push(group);

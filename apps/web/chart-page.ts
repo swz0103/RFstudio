@@ -17,7 +17,7 @@ import {LAYOUTS,Windows,type Layout,type Pane} from './frame/windows';
 import type {BenchHost} from './host';
 import {openContextMenu,type MenuItem} from './menu';
 import {FIGURE_FILES,type FigureOutput} from './output';
-import {INKS,LEGEND,inkNow,setInk,setLegend,type Ink} from './chart/inks';
+import {inkList,LEGEND,inkNow,setInk,setLegend,type Ink} from './chart/inks';
 import {PropsPanel,type Tab} from './props';
 
 const KEEP='rf-studio-bench-drawers';
@@ -31,7 +31,7 @@ export class ChartPage {
  private open=new Set<Side>(innerWidth>900?['data']:[]);private boxing=false;private paper=false;private view:string|undefined;private project='';private quiet=false;private trace='';
  constructor(private readonly host:BenchHost,private readonly out:FigureOutput,private readonly on:{/** What the ribbon and the status row say may have changed. */changed():void;curve(file:string):void}){
   const chart:ChartOwner={boxing:()=>this.boxing,box:v=>this.box(v),paper:()=>this.paper,details:(tab,label,trace)=>{this.toggle('style',true);if(trace)this.props.select(trace);else this.props.open(tab,label)},
-   follow:t=>{if(t.kind==='curve'){this.trace=t.traceId;on.changed()}if(!this.open.has('style'))return;if(t.kind==='curve')this.props.select(t.traceId);else this.props.turn(t.kind==='axis'?t.axis:t.kind==='title'?'chart':t.kind==='reference'?'refs':t.kind)},table:(id,at)=>this.reveal(id,at),values:v=>this.props.showValues(v)};
+   follow:t=>{if(t.kind==='curve'){this.trace=t.traceId;on.changed()}if(!this.open.has('style')){if(t.kind==='plane')return;this.toggle('style',true)}if(t.kind==='curve')this.props.select(t.traceId);else if(t.kind==='marker')this.props.open('marks');else this.props.turn(t.kind==='axis'?t.axis:t.kind==='title'||t.kind==='plane'?'chart':t.kind==='reference'?'refs':t.kind)},table:(id,at)=>this.reveal(id,at),values:v=>this.props.showValues(v)};
   const table:TableOwner={changed:()=>on.changed(),open:id=>this.table(id),plotted:()=>{/* the new chart opens by itself */},curve:id=>on.curve(id),mark:(id,at)=>this.locate(id,at)};
   this.windows=new Windows({pane:k=>this.pane(k,chart,table),active:k=>this.activate(k),changed:()=>this.sync()});
   this.files=new FileList(host,id=>{if(this.windows.visible.some(k=>k[0]==='t')&&this.windows.active!=='t:'+id)this.windows.open('t:'+id,this.windows.active[0]==='t')},s=>parameterGrid(host,s,()=>this.current()),id=>this.table(id));
@@ -129,7 +129,7 @@ export class ChartPage {
   const look:readonly [readonly Field[],readonly Field[]]=[[
    {kind:'pick',label:'圖的字體',options:[...fontOptions,...(fontOptions.some(([k])=>k===a.font)?[]:[[a.font,'預設'] as const])],value:a.font,wide:112,off:!p&&'先新增圖表',run:v=>{if(p)this.settings(p,s=>{s[key]={...a,font:v as ChartFont}})}},
    {kind:'number',label:'圖的字級 (pt)',value:String(this.out.page.pt),off:!p&&'先新增圖表',run:v=>{const n=this.number(v),[lo,hi]=LIMITS.pt;if(n===undefined)return;if(n<lo||n>hi){h.report(`字級要在 ${lo} 到 ${hi} 之間`);return}this.out.set({pt:n});h.redraw()}}],[
-   {kind:'pick',label:'曲線配色',options:[...(p&&!inkNow(p)?[['','自訂'] as const]:[]),...INKS],value:p?inkNow(p):'bench',wide:76,off:none,run:v=>{if(p&&v)setInk(h,p,v as Ink)}},
+   {kind:'pick',label:'曲線配色',options:[...(p&&!inkNow(p)?[['','自訂'] as const]:[]),...inkList()],value:p?inkNow(p):'bench',wide:76,off:none,run:v=>{if(p&&v)setInk(h,p,v as Ink)}},
    {kind:'pick',label:'圖例位置',options:[...LEGEND,...(cfg.legend==='bottom'&&!cfg.legendAuto?[['bottom','下方'] as const]:[])],value:cfg.legendAuto?'auto':cfg.legend,wide:78,off:none,run:v=>{if(p)this.settings(p,s=>setLegend(s,v))}}]];
   const line:readonly [readonly Field[],readonly Field[]]=[[
    {kind:'pick',label:'要改的曲線',options:p?.traces.map(t=>[t.id,t.name] as const)??[],value:c?.id??'',wide:118,off:none,run:v=>{this.trace=v;if(this.open.has('style'))this.props.select(v);this.on.changed()}},{kind:'color',label:'曲線顏色',icon:'pen',value:c?.color??'#ffffff',off:none,run:v=>edit({color:v})}],[

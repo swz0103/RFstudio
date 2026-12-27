@@ -1,16 +1,26 @@
 import {isAdvancedPhaseMode,isTwoPortMetricMode} from '../../../packages/model/projection-version';
 import {appearancePreset,type Appearance,type ChartFont,type TextPart} from '../../../packages/model/appearance';
-import {defaults,type LegendStyle,type Plot,type Settings} from '../../../packages/model/plot';
+import {defaults,typeLimit,type LegendStyle,type Plot,type Settings} from '../../../packages/model/plot';
 import {fontOptions} from '../../../packages/format/fonts';
-import {act,choice,el,entry} from '../dom';
+import {act,choice,el,entry,iconAct} from '../dom';
 import {english,LIMITS} from '../figure';
 import type {BenchHost} from '../host';
 import type {FigureOutput} from '../output';
 import type {Section} from '../sections';
-import {amount,flag,lineButton,paint,row,textButton} from '../style-buttons';
+import {closePopover} from '../popover';
+import {amount,flag,lineButton,paint,row,styleButton,textButton} from '../style-buttons';
 import {AXES,axisRows,breakRows,gridSection,insetRows,lineRows,linkRow,roundRows,setScale,type Restyle} from './axes';
-import {INKS,inkNow,LEGEND,setInk,setLegend,type Ink} from './inks';
+import {dropPalette,inkList,inkNow,keepPalette,LEGEND,palettes,setInk,setLegend,type Ink} from './inks';
 const PARTS:readonly (readonly [TextPart,string])[]=[['title','圖名'],['names','軸名稱'],['ticks','刻度數字'],['legend','圖例'],['marks','標記']];
+/** The colours of the curves one by one, and sets of them under names of the user's own. */
+function inkButton(host:BenchHost,p:Plot){
+ const now=()=>host.plots().find(q=>q.id===p.id)??p,dot=(c:string)=>{const i=el('i','b-dot');i.style.background=c;return i};
+ return styleButton('配色樣式',()=>now().traces.slice(0,4).map(t=>dot(t.color)),again=>{
+  const name=el('input','b-input'),save=()=>{const n=name.value.trim();if(!n){name.focus();return}try{keepPalette({name:n,colors:now().traces.map(t=>t.color)});host.report(`已存成配色「${n}」`);closePopover(true);host.redraw()}catch(e){host.report((e as Error).message)}};
+  name.placeholder='取個名字';name.maxLength=40;name.setAttribute('aria-label','配色名稱');name.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();save()}};
+  return [...now().traces.map((t,i)=>row(t.name,paint(`第 ${i+1} 條的顏色`,t.color,color=>{host.dispatch({type:'trace-edit',plotId:p.id,traceId:t.id,patch:{color}});again()}))),el('div','b-style-save',name,act('存成配色',save)),...palettes().map(q=>el('div','b-style-line',act('',()=>{setInk(host,now(),`my:${q.name}`);again()},'b-pick',`套用配色 ${q.name}`),iconAct('close',`刪除配色 ${q.name}`,()=>{dropPalette(q.name);again();host.redraw()})))].map((n,i,all)=>{const q=palettes()[i-(all.length-palettes().length)];if(q)n.firstElementChild!.append(el('span','b-pick-name',q.name),...q.colors.slice(0,6).map(dot));return n});
+ });
+}
 /** How a chart looks, sorted by the thing that is looked at. */
 export function lookSections(host:BenchHost,out:FigureOutput,p:Plot,settings:(change:(s:Settings)=>void)=>void,number:(text:string)=>number|undefined,refuse:(why:string)=>void):Section[]{
  const cfg=p.settings??defaults(),curves=host.curves(p),key=p.kind==='xy'?'appearance':'rfAppearance',a:Appearance=cfg[key]??appearancePreset('standard'),xy=p.kind==='xy',list:Section[]=[];
@@ -20,7 +30,7 @@ export function lookSections(host:BenchHost,out:FigureOutput,p:Plot,settings:(ch
  const chart:(Node|null)[]=[],ink=inkNow(p);
  if(p.traces.length&&p.traces.every(t=>!t.derivation&&!!host.parsed(t.sourceId)?.net&&(!xy||!isTwoPortMetricMode(t.mode)&&!isAdvancedPhaseMode(t.mode))))chart.push(row('類型',choice('圖表類型',[['xy','直角座標'],['smith','史密斯圖'],['polar','極座標']] as const,p.kind,kind=>{if(!host.dispatch({type:'plot-edit',plotId:p.id,patch:{kind}}))host.redraw()})));
  chart.push(row('圖名',entry('圖名',p.title,v=>{host.dispatch({type:'plot-edit',plotId:p.id,patch:{title:v}})}),flag('顯示',a.title,()=>style(q=>({title:!q.title})))));
- if(p.traces.length)chart.push(row('配色',choice('配色',[...(ink?[]:[['','自訂']]),...INKS] as [Ink|'',string][],ink,v=>{if(v)setInk(host,p,v)})));
+ if(p.traces.length)chart.push(row('配色',choice('配色',[...(ink?[]:[['','自訂']]),...inkList()] as [Ink|'',string][],ink,v=>{if(v)setInk(host,p,v)}),inkButton(host,p)));
  const keys=(['x','left','right'] as const).filter(k=>auto[k]&&english(auto[k])!==auto[k]),on=keys.length>0&&keys.every(k=>cfg.axisTitles?.[k]===english(auto[k]));
  if(xy&&keys.length)chart.push(row('語言',flag('中文',!on,()=>settings(s=>{const t={...s.axisTitles};for(const k of keys)delete t[k];s.axisTitles=t})),flag('English',on,()=>settings(s=>{const t={...s.axisTitles};for(const k of keys)t[k]=english(auto[k]);s.axisTitles=t}))));
  list.push({key:'chart',name:'圖',note:p.title,rows:chart});
@@ -42,7 +52,7 @@ export function lookSections(host:BenchHost,out:FigureOutput,p:Plot,settings:(ch
  // One section for each axis.
  for(const [k,name] of AXES){
   if(k==='right'&&!p.traces.some(q=>q.axis==='right'))continue;const now=cfg[k];
-  const limit=(side:'min'|'max')=>{const i=entry(name+(side==='min'?'下限':'上限'),now[side]===undefined?'':String(Number(now[side]!.toPrecision(7))),v=>{if(!v.trim()){settings(s=>{delete s[k][side]});return}const n=number(v);if(n!==undefined)settings(s=>{s[k][side]=n})},true);i.placeholder='自動';return i};
+  const limit=(side:'min'|'max')=>{const i=entry(name+(side==='min'?'下限':'上限'),now[side]===undefined?'':String(Number(now[side]!.toPrecision(7))),v=>{if(!v.trim()){settings(s=>typeLimit(s[k],side,undefined));return}const n=number(v);if(n!==undefined)settings(s=>typeLimit(s[k],side,n))},true);i.placeholder='自動';return i};
   const title=entry(name+'名稱',cfg.axisTitles?.[k]??'',v=>settings(s=>{const t={...s.axisTitles};if(v.trim())t[k]=v.trim();else delete t[k];s.axisTitles=t}));title.placeholder=auto[k]||'自動';title.title='上標寫 ^{2}，下標寫 _{21}，希臘字母寫 \\mu、\\Omega';
   const from=now.min===undefined?'自動':Number(now.min.toPrecision(4)),to=now.max===undefined?'自動':Number(now.max.toPrecision(4));
   list.push({key:k,name,note:now.min===undefined&&now.max===undefined?'自動範圍':`${from} – ${to}`,rows:[row('名稱',title,flag('反向',!!now.reversed,()=>settings(s=>{if(s[k].reversed)delete s[k].reversed;else s[k].reversed=true}),'從大到小')),row('範圍',limit('min'),el('span','b-dash','–'),limit('max'),flag('對數',now.scale==='log',()=>settings(s=>setScale(s,k,s[k].scale!=='log')))),

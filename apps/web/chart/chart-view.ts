@@ -23,7 +23,7 @@ export interface ChartOwner{
  /** A box is being drawn to zoom into. */boxing():boolean;box(on:boolean):void;
  /** Show the sheet that will be written instead of filling the window. */paper():boolean;
  /** Open the details at a tab, a setting or a curve. */details(tab:Tab,label?:string,trace?:string):void;
- /** The details when they are already open: follow what was pressed. */follow(target:FormatTarget):void;
+ /** Show the settings of what was pressed; the empty plane does not open them. */follow(target:FormatTarget):void;
  table(id:string,at:TablePlace):void;values(v:ReadonlyMap<string,string>):void;
 }
 /** Where the numbers of a point stand; a curve made from others has no row of its own. */

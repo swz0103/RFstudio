@@ -1,3 +1,6 @@
+/** `fixed`: digits after the point; `digits`: digits altogether; `sci`: a power of ten. */
+export interface ColumnFormat{readonly style:'fixed'|'digits'|'sci';readonly digits:number}
+export const validFormat=(f:unknown):f is ColumnFormat=>{const q=f as ColumnFormat|null;return !!q&&['fixed','digits','sci'].includes(q.style)&&Number.isInteger(q.digits)&&q.digits>=(q.style==='digits'?1:0)&&q.digits<=15};
 /** What the user changed in one sheet. The imported file itself is never rewritten: these changes are
  * laid over it each time it is read, so any of them can be taken back. */
 export interface SheetEdit{
@@ -20,6 +23,8 @@ export interface SheetEdit{
  readonly order?:readonly number[];
  /** [column, width] in pixels. */
  readonly widths?:readonly (readonly [number,number])[];
+ /** [column, how its numbers are written]. The numbers themselves stay as they are. */
+ readonly formats?:readonly (readonly [number,ColumnFormat])[];
 }
 export type TableEdits=readonly SheetEdit[];
 export const EDIT_LIMITS={cells:50_000,rows:200_000,columns:64,total:60_000} as const;
@@ -44,6 +49,7 @@ export function validateTableEdits(raw:unknown):TableEdits{
   for(const c of e.columns)if(!c||!validName(c.name)||c.formula!==undefined&&(typeof c.formula!=='string'||!c.formula.trim()||c.formula.length>400))return fail();
   if(e.order!==undefined&&(!Array.isArray(e.order)||e.order.some(c=>!column(c))||new Set(e.order).size!==e.order.length))return fail();
   if(e.widths!==undefined&&(!Array.isArray(e.widths)||e.widths.some(w=>!Array.isArray(w)||w.length!==2||!column(w[0])||!(w[1]>=30&&w[1]<=1000))||new Set(e.widths.map(w=>w[0])).size!==e.widths.length))return fail();
+  if(e.formats!==undefined&&(!Array.isArray(e.formats)||e.formats.some(f=>!Array.isArray(f)||f.length!==2||!column(f[0])||!validFormat(f[1]))||new Set(e.formats.map(f=>f[0])).size!==e.formats.length))return fail();
   const named=new Set<number>();for(const n of e.names){if(!Array.isArray(n)||n.length!==2||!column(n[0])||!validName(n[1])||named.has(n[0]))return fail();named.add(n[0])}
  }
  return raw as TableEdits;

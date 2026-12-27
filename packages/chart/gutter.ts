@@ -18,6 +18,6 @@ export function axisGutter(p:Plot,curves:readonly Curve[],size:DisplaySize,a:App
  const of=(k:'left'|'right')=>{const x=ticksOf(v[k],cfg[k],0,tightTarget(h-t-b));return need(x.labels.map((s,i)=>x.decades&&Math.abs(x.major[i])>=3?'1000':s),k)};
  const map=curves.find(c=>c.map&&!c.hidden)?.map;
  // The colour key: ten pixels away, ten wide, and its numbers.
- const right=map?need(linearTicks(...mapRange(map.grid,map.colors),0,Math.max(3,Math.min(7,Math.round((h-t-b)/60)))).labels)+(o.open?30:12):v.dual?of('right'):0;
+ const right=map?need(linearTicks(...mapRange(map.grid,map),0,Math.max(3,Math.min(7,Math.round((h-t-b)/60)))).labels)+(o.open?30:12):v.dual?of('right'):0;
  return {left:of('left'),right};
 }

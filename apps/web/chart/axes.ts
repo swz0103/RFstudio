@@ -13,7 +13,7 @@ import type {Section} from '../sections';
 import type {BenchHost} from '../host';
 type Change=(change:(s:Settings)=>void)=>void;type Num=(text:string)=>number|undefined;
 /** Switching to a log axis drops a limit that such an axis cannot have. */
-export const setScale=(s:Settings,k:'x'|'left'|'right',log:boolean)=>{const a=s[k];a.scale=log?'log':'linear';if(log){for(const side of ['min','max'] as const)if(a[side]!==undefined&&a[side]!<=0)delete a[side];delete a.step;delete a.minorStep;delete a.from;if(a.break&&a.break.from<=0)delete a.break}};
+export const setScale=(s:Settings,k:'x'|'left'|'right',log:boolean)=>{const a=s[k];a.scale=log?'log':'linear';if(log){for(const side of ['min','max'] as const)for(const o of [a,...(a.typed?[a.typed]:[])])if(o[side]!==undefined&&o[side]!<=0)delete o[side];delete a.step;delete a.minorStep;delete a.from;if(a.break&&a.break.from<=0)delete a.break}};
 const FORMATS=[['','自動'],['fixed0','1'],['fixed1','1.0'],['fixed2','1.00'],['fixed3','1.000'],['fixed4','1.0000'],['sci0','1×10³'],['sci1','1.0×10³'],['sci2','1.00×10³']] as const;
 type Key='x'|'left'|'right';
 export const AXES=[['x','X 軸'],['left','Y 軸'],['right','右 Y 軸']] as const;

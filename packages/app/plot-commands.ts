@@ -1,14 +1,14 @@
-import {defaults,validateSettings,type Plot,type Axis} from '../model/plot';
+import {defaults,unzoomed,validateSettings,type Plot,type Axis} from '../model/plot';
 import {EXTRA_KEYS,FILL_ZERO} from '../model/trace-extra';
 import {movePlot} from '../model/plot-view';
 import {appendMarker,markerNumbers,type Marker} from '../model/marker';
-import {axisForNewTrace,changeQuantity} from '../model/rf-axis-policy';
+import {axisForNewTrace,fillLeft,changeQuantity} from '../model/rf-axis-policy';
 import {validateProjectionVersion,type ProjectionVersion} from '../model/projection-version';
 
 type Trace=Plot['traces'][number];
 export type PlotPatch=Partial<Pick<Plot,'title'|'kind'|'grid'|'settings'|'tile'|'aspectRatio'|'inset'|'insets'|'figure'>>;
 const plotPatchKeys=new Set(['title','kind','grid','settings','tile','aspectRatio','inset','insets','figure']);
-export type TracePatch=Partial<Pick<Trace,'name'|'color'|'axis'|'hidden'|'width'|'dash'|'display'|'symbol'|'hollow'|'pointSize'|'pointCount'|'pointFill'|'pointEdge'|'error'|'fill'|'bins'|'map'>>;
+export type TracePatch=Partial<Pick<Trace,'name'|'color'|'axis'|'hidden'|'width'|'dash'|'display'|'symbol'|'hollow'|'pointSize'|'pointCount'|'pointFill'|'pointEdge'|'error'|'fill'|'bins'|'map'|'bar'>>;
 const tracePatchKeys=new Set(['name','color','axis','hidden','width','dash','display','symbol','hollow','pointSize','pointCount','pointFill','pointEdge',...EXTRA_KEYS]);
 
 /** Explicit synchronous plot lifecycle commands. No DOM, cache or history effects. */
@@ -39,6 +39,8 @@ export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Pl
  const locate=(id:string)=>{const index=plots.findIndex(p=>p.id===id);if(index<0)throw Error('圖表不存在');return index;};
  const ensureNew=(id:string)=>{if(plots.some(p=>p.id===id))throw Error('圖表識別重複');};
  const findTrace=(p:Plot,id:string)=>{const index=p.traces.findIndex(t=>t.id===id);if(index<0)throw Error('曲線不存在');return index;};
+ // A zoom belonged to the curves that were there; limits that were typed stay.
+ const refit=(p:Plot)=>{if(p.kind!=='xy')return;fillLeft(p);const s=p.settings;if(s)for(const k of ['x','left','right'] as const)s[k]=unzoomed(s[k])};
  const pruneInsetTrace=(p:Plot,id:string)=>{
   for(const t of p.traces)if(t.fill?.to===id)delete t.fill;
   const keep=(i:NonNullable<Plot['inset']>)=>{if(i.traceIds===undefined)return true;i.traceIds=i.traceIds.filter(v=>v!==id);return i.traceIds.length>0;};
@@ -118,12 +120,12 @@ export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Pl
    if(to.kind==='xy'){if(axisForNewTrace(to.traces,trace.mode,trace.axis)==='right')trace.axis='right';else delete trace.axis}
    to.traces.push(trace);delete to.xLink;
    for(const m of from.markers.filter(m=>m.traceId===oldId))appendMarker(to.markers,id,m.index);
-   if(command.move){const labels=markerNumbers(from.markers);from.markers.forEach((m,k)=>{if(m.number===undefined)m.number=labels[k]});from.traces.splice(i,1);pruneInsetTrace(from,oldId);from.markers=from.markers.filter(m=>m.traceId!==oldId);delete from.xLink;}
+   if(command.move){const labels=markerNumbers(from.markers);from.markers.forEach((m,k)=>{if(m.number===undefined)m.number=labels[k]});from.traces.splice(i,1);pruneInsetTrace(from,oldId);refit(from);from.markers=from.markers.filter(m=>m.traceId!==oldId);delete from.xLink;}
    return plots;
   }
   case 'trace-remove':{
    const p=plots[locate(command.plotId)];
-   delete p.xLink;p.traces.splice(findTrace(p,command.traceId),1);pruneInsetTrace(p,command.traceId);
+   delete p.xLink;p.traces.splice(findTrace(p,command.traceId),1);pruneInsetTrace(p,command.traceId);refit(p);
    p.markers=p.markers.filter(m=>m.traceId!==command.traceId);return plots;
   }
   case 'marker-add':{

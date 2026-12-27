@@ -62,3 +62,16 @@ export function symbolButton(name:string,start:SymbolLook,color:string,most:numb
   strokes(now.shape)?null:row('填色',flag('同曲線',now.fill===undefined,()=>put({fill:undefined},again)),flag('空心',now.fill==='#ffffff',()=>put({fill:'#ffffff'},again)),paint(name+'填色',now.fill??color,fill=>put({fill},again))),
   row('外框',Object.assign(flag('同曲線',now.edge===undefined,()=>put({edge:undefined},again)),{ariaLabel:'外框同曲線'}),paint(name+'外框顏色',now.edge??color,edge=>put({edge},again))),...more(again)]);
 }
+/** Colour and how much shows through, for areas. `more` adds rows of the thing itself. */
+export function areaButton(name:string,start:{color:string;opacity:number},set:(c:{color?:string;opacity?:number})=>void,refuse:Refuse,more:(again:()=>void)=>(Node|null)[]=()=>[]):HTMLButtonElement{
+ const now={...start},put=(c:{color?:string;opacity?:number},again:()=>void)=>{Object.assign(now,c);set(c);again()};
+ return styleButton(name+'樣式',()=>[picture(22,14,`<rect x="1" y="1" width="20" height="12" rx="2" fill="${now.color}" fill-opacity="${now.opacity}" stroke="${now.color}"/>`)],again=>[row('顏色',paint(name+'顏色',now.color,color=>put({color},again))),opacityRow(name,now.opacity,opacity=>put({opacity},again),refuse),...more(again)]);
+}
+/** 0 % is solid, as in Office and Visio. */
+export const opacityRow=(name:string,opacity:number,set:(v:number)=>void,refuse:Refuse)=>row('透明度',amount(name+'透明度',(1-opacity)*100,0,100,v=>set(Number((1-v/100).toFixed(4))),refuse,'%'));
+/** The colours of a map from low to high; each can be changed, up to nine. */
+export function scaleButton(name:string,start:readonly string[],set:(v:string[])=>void,more:(again:()=>void)=>(Node|null)[]):HTMLButtonElement{
+ let now=[...start];const put=(v:string[],again:()=>void)=>{now=v;set(v);again()},id='b-scale-'+Math.random().toString(36).slice(2);
+ return styleButton(name+'樣式',()=>[picture(44,14,`<defs><linearGradient id="${id}">${now.map((c,i)=>`<stop offset="${i/(now.length-1)}" stop-color="${c}"/>`).join('')}</linearGradient></defs><rect width="44" height="14" rx="2" fill="url(#${id})"/>`)],again=>[
+  el('div','b-swatches',...now.map((c,i)=>paint(`${name}第 ${i+1} 色`,c,v=>put(now.map((q,k)=>k===i?v:q),again))),now.length<9?act('＋',()=>put([...now,now.at(-1)!],again),'b-link','多一色'):null,now.length>2?act('−',()=>put(now.slice(0,-1),again),'b-link','少一色'):null),...more(again)]);
+}

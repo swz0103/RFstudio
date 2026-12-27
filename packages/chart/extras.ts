@@ -1,6 +1,6 @@
 import {svgCoordinate as n} from './coordinate';
 import {linearTicks} from './axes';
-import type {MapColors} from '../model/trace-extra';
+import type {MapColors,MapLook} from '../model/trace-extra';
 import {FILL_ZERO} from '../model/trace-extra';
 import type {Point} from '../model/point';
 import type {Curve,MapGrid} from '../model/curve';
@@ -57,49 +57,54 @@ function runs(points:readonly Point[],ok:(p:Point,i:number)=>boolean):number[][]
 const between=(p:readonly Point[],x:number)=>{for(let i=1;i<p.length;i++)if(p[i-1].x<=x&&p[i].x>=x)return p[i].x===p[i-1].x?p[i].y:p[i-1].y+(p[i].y-p[i-1].y)*(x-p[i-1].x)/(p[i].x-p[i-1].x);return NaN};
 /** Everything drawn under the line: shading and error bands. */
 export function renderUnder(c:Curve,all:readonly Curve[],color:string,X:Project,Y:(y:number,axis?:'left'|'right')=>number,b:Frame):string{
- let out='';const y=(v:number)=>Y(v,c.axis);
+ let out='';const y=(v:number)=>Y(v,c.axis),tint=c.fill?.color??color,pale=c.fill?.opacity??.16;
  if(c.fill&&!c.map&&!isBars(c)){
   const other=c.fill.to===FILL_ZERO?null:all.find(q=>q.id===c.fill!.to&&!q.hidden);
   for(const r of runs(c.points,p=>finite(X,y,p))){
    const a=r.map(i=>c.points[i]);
-   if(c.fill.to===FILL_ZERO){const base=floor(y(0),b,c.axis);const e=envelope(a.map(p=>[X(p.x),y(p.y)]),a.map(p=>[X(p.x),y(p.y)]));out+=polygon(e.top,[[e.top[0][0],base],[e.top[e.top.length-1][0],base]],color,.16);continue}
+   if(c.fill.to===FILL_ZERO){const base=floor(y(0),b,c.axis);const e=envelope(a.map(p=>[X(p.x),y(p.y)]),a.map(p=>[X(p.x),y(p.y)]));out+=polygon(e.top,[[e.top[0][0],base],[e.top[e.top.length-1][0],base]],tint,pale);continue}
    if(!other||other.map)continue;
    const up=[...a].sort((p,q)=>p.x-q.x),yo=(v:number)=>Y(v,other.axis),down=other.points.filter(p=>finite(X,yo,p)).sort((p,q)=>p.x-q.x);if(up.length<2||down.length<2)continue;
    const lo=Math.max(up[0].x,down[0].x),hi=Math.min(up[up.length-1].x,down[down.length-1].x);if(!(hi>lo))continue;
    const cut=(p:Point[])=>[{x:lo,y:between(p,lo)},...p.filter(q=>q.x>lo&&q.x<hi),{x:hi,y:between(p,hi)}];
-   out+=polygon(cut(up).map(p=>[X(p.x),y(p.y)]),cut(down).map(p=>[X(p.x),yo(p.y)]),color,.16);
+   out+=polygon(cut(up).map(p=>[X(p.x),y(p.y)]),cut(down).map(p=>[X(p.x),yo(p.y)]),tint,pale);
   }
  }
  if(c.err&&c.errorShow==='band')for(const r of runs(c.points,(p,i)=>finite(X,y,p)&&Number.isFinite(c.err![i]))){
-  const e=envelope(r.map(i=>[X(c.points[i].x),floor(y(c.points[i].y+c.err![i]),b,c.axis)]),r.map(i=>[X(c.points[i].x),floor(y(c.points[i].y-(c.errLow??c.err!)[i]),b,c.axis)]));out+=polygon(e.top,e.low,color,.2)}
+  const e=envelope(r.map(i=>[X(c.points[i].x),floor(y(c.points[i].y+c.err![i]),b,c.axis)]),r.map(i=>[X(c.points[i].x),floor(y(c.points[i].y-(c.errLow??c.err!)[i]),b,c.axis)]));out+=polygon(e.top,e.low,c.errLook?.color??color,c.errLook?.opacity??.2)}
  return out;
 }
 export function renderErrorBars(c:Curve,color:string,X:Project,Y:Project,b:Frame):string{
- if(!c.err||c.errorShow!=='bars')return '';let d='',count=0;const cap=3;
+ if(!c.err||c.errorShow!=='bars')return '';let d='',count=0;const look=c.errLook,cap=look?.cap??3;
  c.points.forEach((p,i)=>{const e=c.err![i];if(!Number.isFinite(e)||!finite(X,Y,p))return;if(++count>MAX_ERROR_BARS)throw Error('點太多，誤差棒會擠在一起；請改用誤差帶');
-  const x=X(p.x),u=floor(Y(p.y+e),b,c.axis),v=floor(Y(p.y-(c.errLow?.[i]??e)),b,c.axis);d+=`M${n(x)} ${n(u)}V${n(v)}M${n(x-cap)} ${n(u)}h${2*cap}M${n(x-cap)} ${n(v)}h${2*cap}`});
- return `<path data-error-bars="${count}" d="${d}" stroke="${color}" stroke-width="1" fill="none"/>`;
+  const x=X(p.x),u=floor(Y(p.y+e),b,c.axis),v=floor(Y(p.y-(c.errLow?.[i]??e)),b,c.axis);d+=`M${n(x)} ${n(u)}V${n(v)}`+(cap?`M${n(x-cap)} ${n(u)}h${2*cap}M${n(x-cap)} ${n(v)}h${2*cap}`:'')});
+ return `<path data-error-bars="${count}" d="${d}" stroke="${look?.color??color}" stroke-width="${look?.width??1}"${look?.opacity===undefined?'':` stroke-opacity="${look.opacity}"`} fill="none"/>`;
 }
 /** Bars of several curves stand side by side; the bins of a histogram touch. */
 export function renderBars(c:Curve,all:readonly Curve[],color:string,X:Project,Y:Project,b:Frame):string{
  const mates=all.filter(q=>isBars(q)&&q.binWidth===undefined),slot=c.binWidth===undefined?mates.indexOf(c):0,base=floor(Y(0),b,c.axis),dots=c.points.filter(p=>finite(X,Y,p));
  if(dots.length>20000)throw Error('長條太多；請改用折線');
  const px=dots.map(p=>X(p.x)).sort((p,q)=>p-q);let gap=Infinity;px.forEach((x,i)=>{if(i&&x-px[i-1]>1e-6)gap=Math.min(gap,x-px[i-1])});if(!Number.isFinite(gap))gap=40;
- const group=gap*.76,each=group/Math.max(1,mates.length);let out='';
- for(const p of dots){let l:number,r:number;if(c.binWidth!==undefined){l=X(p.x-c.binWidth/2);r=X(p.x+c.binWidth/2);if(!Number.isFinite(l)||!Number.isFinite(r))continue;if(l>r)[l,r]=[r,l]}else{l=X(p.x)-group/2+slot*each;r=l+each}
-  const y=Y(p.y),pad=r-l>5?.5:0;out+=`<rect x="${n(l+pad)}" y="${n(Math.min(y,base))}" width="${n(Math.max(.3,r-l-2*pad))}" height="${n(Math.abs(base-y))}"/>`}
- return `<g data-bars="${dots.length}" fill="${color}" fill-opacity="${c.binWidth!==undefined&&all.filter(q=>q.binWidth!==undefined).length>1?.55:.85}">${out}</g>`;
+ const look=c.bar??mates.find(q=>q.bar)?.bar,group=gap*(look?.width??.76),each=group/Math.max(1,mates.length),space=look?.gap;let out='';
+ for(const p of dots){let l:number,r:number;if(c.binWidth!==undefined){const half=c.binWidth/2*(look?.width??1);l=X(p.x-half);r=X(p.x+half);if(!Number.isFinite(l)||!Number.isFinite(r))continue;if(l>r)[l,r]=[r,l]}else{l=X(p.x)-group/2+slot*each;r=l+each}
+  const y=Y(p.y),pad=space===undefined?r-l>5?.5:0:(r-l)*space/2;out+=`<rect x="${n(l+pad)}" y="${n(Math.min(y,base))}" width="${n(Math.max(.3,r-l-2*pad))}" height="${n(Math.abs(base-y))}"/>`}
+ return `<g data-bars="${dots.length}" fill="${color}" fill-opacity="${look?.opacity!==undefined?look.opacity:c.binWidth!==undefined&&all.filter(q=>q.binWidth!==undefined).length>1?.55:.85}">${out}</g>`;
 }
-const SCALES:Record<MapColors,readonly string[]>={blue:['#f3f8ff','#cde2fb','#9ec5f4','#5598e7','#2a78d6','#1c5cab','#0d366b'],viridis:['#440154','#46327e','#365c8d','#277f8e','#1fa187','#4ac16d','#a0da39','#fde725'],diverge:['#184f95','#5598e7','#b7d3f6','#f0efec','#f5b8a0','#d6453d','#8f2f0c']};
-export function scaleColor(scale:MapColors,t:number):string{
- const s=SCALES[scale],v=Math.max(0,Math.min(1,t))*(s.length-1),i=Math.min(s.length-2,Math.floor(v)),f=v-i,at=(k:number,o:number)=>parseInt(s[k].slice(o,o+2),16);
+const SCALES:Record<Exclude<MapColors,'own'>,readonly string[]>={gray:['#f7f7f7','#bdbdbd','#737373','#1a1a1a'],rainbow:['#2b2f8f','#2c7fd1','#1fb8c4','#4fbf4a','#e8e02a','#f28e1c','#c5201f'],blue:['#f3f8ff','#cde2fb','#9ec5f4','#5598e7','#2a78d6','#1c5cab','#0d366b'],viridis:['#440154','#46327e','#365c8d','#277f8e','#1fa187','#4ac16d','#a0da39','#fde725'],diverge:['#184f95','#5598e7','#b7d3f6','#f0efec','#f5b8a0','#d6453d','#8f2f0c']};
+/** The colours of a map from low to high. */
+export const scaleOfMap=(m:MapLook):readonly string[]=>m.colors==='own'?m.own!:SCALES[m.colors];
+export function scaleColor(scale:Exclude<MapColors,'own'>|readonly string[],t:number):string{
+ const s=typeof scale==='string'?SCALES[scale]:scale,v=Math.max(0,Math.min(1,t))*(s.length-1),i=Math.min(s.length-2,Math.floor(v)),f=v-i,at=(k:number,o:number)=>parseInt(s[k].slice(o,o+2),16);
  return '#'+[1,3,5].map(o=>Math.round(at(i,o)+(at(i+1,o)-at(i,o))*f).toString(16).padStart(2,'0')).join('');
 }
 /** The middle colour of a two-sided scale stands for zero whenever the data has both signs. */
-export function mapRange(g:MapGrid,colors:MapColors):[number,number]{
- if(colors==='diverge'&&g.lo<0&&g.hi>0){const m=Math.max(-g.lo,g.hi);return [-m,m]}return g.lo===g.hi?[g.lo-.5,g.hi+.5]:[g.lo,g.hi];
+export function mapRange(g:MapGrid,look:MapLook):[number,number]{
+ if(look.min!==undefined||look.max!==undefined){const [a,b]=mapRange(g,{colors:look.colors==='diverge'?'viridis':look.colors,...(look.own?{own:look.own}:{})}),lo=look.min??a,hi=look.max??b;return lo<hi?[lo,hi]:look.min===undefined?[hi-1,hi]:[lo,lo+1]}
+ if(look.colors==='diverge'&&g.lo<0&&g.hi>0){const m=Math.max(-g.lo,g.hi);return [-m,m]}return g.lo===g.hi?[g.lo-.5,g.hi+.5]:[g.lo,g.hi];
 }
-export function contourLevels(g:MapGrid):number[]{return g.lo===g.hi?[]:linearTicks(g.lo,g.hi,0,9).major.filter(v=>v>g.lo&&v<g.hi)}
+/** Most contours a map draws. */
+export const MAX_LEVELS=200;
+export function contourLevels(g:MapGrid,look?:MapLook):number[]{if(g.lo===g.hi)return [];const [a,b]=look?mapRange(g,look):[g.lo,g.hi],lo=Math.max(a,g.lo),hi=Math.min(b,g.hi);if(!(lo<hi))return [];const every=look?.step&&(hi-lo)/look.step<=MAX_LEVELS?look.step:undefined;return linearTicks(lo,hi,0,9,every).major.filter(v=>v>g.lo&&v<g.hi)}
 /** Marching squares over the grid points; a square with a missing corner is left out. */
 export function contourSegments(g:MapGrid,level:number):[number,number,number,number][]{
  const out:[number,number,number,number][]=[],{xs,ys,z}=g;
@@ -121,22 +126,22 @@ function thin(g:MapGrid):MapGrid{
 }
 const LEVELS=128;
 export function renderMap(c:Curve,X:Project,Y:Project,b:Frame):string{
- const m=c.map!,g=m.grid,[lo,hi]=mapRange(g,m.colors),paint=(v:number)=>scaleColor(m.colors,(v-lo)/(hi-lo));let out='';
+ const m=c.map!,g=m.grid,[lo,hi]=mapRange(g,m),scale=scaleOfMap(m),paint=(v:number)=>scaleColor(scale,(v-lo)/(hi-lo));let out='';
  const edge=(v:number,f:Project,end:number)=>{const p=f(v);return Number.isFinite(p)?p:end};
  if(m.show!=='contour'){
-  const t=thin(g),ex=edges(t.xs).map(v=>edge(v,X,b.left)),ey=edges(t.ys).map(v=>edge(v,Y,b.bottom)),step=(v:number)=>Math.min(LEVELS-1,Math.floor((v-lo)/(hi-lo)*LEVELS));let rects='';
+  const t=thin(g),ex=edges(t.xs).map(v=>edge(v,X,b.left)),ey=edges(t.ys).map(v=>edge(v,Y,b.bottom)),step=(v:number)=>Math.max(0,Math.min(LEVELS-1,Math.floor((v-lo)/(hi-lo)*LEVELS)));let rects='';
   t.z.forEach((row,r)=>{const y=Math.min(ey[r],ey[r+1]),h=Math.abs(ey[r+1]-ey[r]);for(let i=0;i<row.length;){const v=row[i];if(v===null){i++;continue}const k=step(v);let j=i+1;while(j<row.length&&row[j]!==null&&step(row[j]!)===k)j++;
-   rects+=`<rect x="${n(Math.min(ex[i],ex[j]))}" y="${n(y)}" width="${n(Math.abs(ex[j]-ex[i]))}" height="${n(h)}" fill="${scaleColor(m.colors,(k+.5)/LEVELS)}"/>`;i=j}});
+   rects+=`<rect x="${n(Math.min(ex[i],ex[j]))}" y="${n(y)}" width="${n(Math.abs(ex[j]-ex[i]))}" height="${n(h)}" fill="${scaleColor(scale,(k+.5)/LEVELS)}"/>`;i=j}});
   out+=`<g data-map="${t.xs.length}x${t.ys.length}" shape-rendering="crispEdges">${rects}</g>`;
  }
- if(m.show!=='heat')for(const level of contourLevels(g)){const d=contourSegments(g,level).flatMap(s=>{const p=[X(s[0]),Y(s[1]),X(s[2]),Y(s[3])];return p.every(Number.isFinite)?[`M${n(p[0])} ${n(p[1])}L${n(p[2])} ${n(p[3])}`]:[]}).join('');
-  if(d)out+=`<path data-contour="${level}" d="${d}" fill="none" stroke-linecap="round" stroke="${m.show==='both'?'#171c21':paint(level)}" stroke-opacity="${m.show==='both'?.55:1}" stroke-width="${m.show==='both'?.8:1.6}"/>`}
+ if(m.show!=='heat')for(const level of contourLevels(g,m)){const d=contourSegments(g,level).flatMap(s=>{const p=[X(s[0]),Y(s[1]),X(s[2]),Y(s[3])];return p.every(Number.isFinite)?[`M${n(p[0])} ${n(p[1])}L${n(p[2])} ${n(p[3])}`]:[]}).join('');
+  if(d)out+=`<path data-contour="${level}" d="${d}" fill="none" stroke-linecap="round" stroke="${m.line?.color??(m.show==='both'?'#171c21':paint(level))}" stroke-opacity="${m.show==='both'&&!m.line?.color?.55:1}" stroke-width="${m.line?.width??(m.show==='both'?.8:1.6)}"${m.line?.dash?` stroke-dasharray="${m.line.dash}"`:''}/>`}
  return out;
 }
 /** Key to the colours, in the space a right axis would otherwise take. */
 export function renderColorBar(c:Curve,b:Frame,width:number,label:(s:string)=>string,line:string):string{
- const m=c.map!,[lo,hi]=mapRange(m.grid,m.colors),x=b.right+10,h=b.bottom-b.top,y=(v:number)=>b.bottom-(v-lo)/(hi-lo)*h,steps=48;let out='';
- for(let i=0;i<steps;i++)out+=`<rect x="${n(x)}" y="${n(b.bottom-(i+1)*h/steps)}" width="10" height="${n(h/steps+.4)}" fill="${scaleColor(m.colors,(i+.5)/steps)}"/>`;
+ const m=c.map!,[lo,hi]=mapRange(m.grid,m),scale=scaleOfMap(m),x=b.right+10,h=b.bottom-b.top,y=(v:number)=>b.bottom-(v-lo)/(hi-lo)*h,steps=48;let out='';
+ for(let i=0;i<steps;i++)out+=`<rect x="${n(x)}" y="${n(b.bottom-(i+1)*h/steps)}" width="10" height="${n(h/steps+.4)}" fill="${scaleColor(scale,(i+.5)/steps)}"/>`;
  const t=linearTicks(lo,hi,0,Math.max(3,Math.min(7,Math.round(h/60))));
  out+=`<rect x="${n(x)}" y="${n(b.top)}" width="10" height="${n(h)}" fill="none" stroke="${line}" stroke-width=".8"/>`+t.major.map((v,i)=>`<text x="${n(x+14)}" y="${n(y(v)+4)}">${t.labels[i]}</text>`).join('');
  return `<g data-color-bar="true">${out}<text transform="translate(${n(width-7)} ${n((b.top+b.bottom)/2)}) rotate(-90)" text-anchor="middle">${label(m.grid.label)}</text></g>`;

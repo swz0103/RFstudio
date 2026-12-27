@@ -1,7 +1,7 @@
 import {cellOf,columnName,listed,listedAll,type DatasetView,type ParsedView} from '../../../packages/model/dataset';
 import type {Source} from '../../../packages/model/source';
-import {EDIT_LIMITS,type SheetEdit,type TableEdits} from '../../../packages/model/table-edit';
-import {addColumns,changeSheet,columnLetter,columnOrder,dropColumns,formulaKept,formulaShown,moveColumn,readClipboard,setCellFormulas,setCells,shiftFormula,setMasked,setWidth,showAllColumns} from '../../../packages/app/table-edits';
+import {EDIT_LIMITS,type ColumnFormat,type SheetEdit,type TableEdits} from '../../../packages/model/table-edit';
+import {addColumns,changeSheet,columnLetter,columnOrder,dropColumns,formulaKept,formulaShown,moveColumn,readClipboard,setCellFormulas,setCells,shiftFormula,setMasked,setFormat,setWidth,showAllColumns} from '../../../packages/app/table-edits';
 import {forOneCell,parseCellFormula} from '../../../packages/analysis/cell-formula';
 import {suggestedBins} from '../../../packages/chart/extras';
 import {csvCell} from '../../../packages/format/csv';
@@ -10,7 +10,8 @@ import {Grid,show,type GridModel,type Range} from './grid';
 import {summary,visibleRows,type RowView} from './view';
 import type {Group} from '../frame/ribbon';
 import type {Pane} from '../frame/windows';
-import {act,el,entry,refill} from '../dom';
+import {act,choice,el,entry,refill} from '../dom';
+import {amount,row} from '../style-buttons';
 import {columnTrace,describe,guessedColumns,networkTrace,newPlot,plotFile,shortName} from '../files';
 import {DOUBTFUL,WEAK} from '../../../packages/model/network';
 import {closePopover,openPopover} from '../popover';
@@ -148,6 +149,14 @@ export class TableView implements Pane{
  private ask(from:HTMLElement,title:string,value:string,hint:string,done:(v:string)=>boolean){
   const i=el('input','b-input');i.value=value;i.placeholder=hint;i.setAttribute('aria-label',title);const go=()=>{if(done(i.value.trim()))closePopover(true)};i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();go()}});this.popover(from,title,i,act('確定',go,'b-primary'));
  }
+private readonly formats=new Map<string,ColumnFormat>();
+ /** How many digits are shown. A measurement keeps this with the window, a table with the project. */
+ private digits(columns:number[],from:HTMLElement){
+  const t=this.table0(),at=columns.map(c=>this.at(c)),names=columns.map(c=>this.list[c].name),now=()=>t?this.table0()?.edit?.formats?.find(f=>f[0]===at[0])?.[1]:this.formats.get(names[0]);
+  const set=(f:ColumnFormat|undefined)=>{if(t)this.change('數字格式',e=>setFormat(e,at,f),true);else{for(const n of names)if(f)this.formats.set(n,f);else this.formats.delete(n);this.table()}};
+  const box=el('div','b-picker b-look'),draw=()=>{const f=now();refill(box,row('寫法',choice('數字寫法',[['','自動'],['fixed','固定小數'],['digits','有效位數'],['sci','科學記號']] as ['' |ColumnFormat['style'],string][],f?.style??'',v=>{set(v?{style:v,digits:f?.digits??(v==='digits'?5:3)}:undefined);draw()})),...(f?[row(f.style==='digits'?'共幾位':'小數位數',amount('數字位數',f.digits,f.style==='digits'?1:0,15,v=>{set({style:f.style,digits:Math.round(v)});draw()},w=>this.host.report(w)))]:[]))};
+  box.setAttribute('role','dialog');box.setAttribute('aria-label','數字格式');draw();openPopover(from,box,'select,input,button',()=>box.querySelector('select'));
+ }
 /** Put a formula on the column at `c`, or on a new one beside it when that column came with the file. */
  formula(c=this.grid.active.c){
   const t=this.table0();if(!t){void this.copy(v=>v.formula(c));return}const k=this.at(c),own=t.edit?.columns[k-t.base.columns.length],from=this.headAt(c),field=(label:string,value:string,hint:string)=>{const i=el('input','b-input');i.value=value;i.placeholder=hint;i.setAttribute('aria-label',label);i.spellcheck=false;return i};
@@ -169,6 +178,7 @@ export class TableView implements Pane{
    {label:'在左邊插入一欄',shortcut:'Ctrl Shift +',run:()=>this.add(c)},{label:'在右邊插入一欄',run:()=>this.add(c+1)},{label:'往左移',disabled:!c,run:()=>{this.change('移動欄位',(q,base)=>moveColumn(base,q,c,c-1))}},{label:'往右移',disabled:c===this.list.length-1,run:()=>{this.change('移動欄位',(q,base)=>moveColumn(base,q,c,c+1))}},{label:many.length>1?`刪除這 ${many.length} 欄`:'刪除這一欄',shortcut:'Ctrl −',disabled:this.list.length<2,run:()=>this.drop(a,b)}];
   if(t?.edit?.order&&t.edit.order.length<t.base.columns.length+t.edit.columns.length)items.push({label:'找回刪掉的欄',run:()=>{this.change('找回刪掉的欄',showAllColumns)}});
   if(t)items.push('-',{label:'由小到大',checked:!!sorted&&!sorted.down,run:()=>this.sort(false,c)},{label:'由大到小',checked:!!sorted?.down,run:()=>this.sort(true,c)},{label:filter?`篩選：${filter.text}`:'篩選',shortcut:'Ctrl Shift L',run:()=>this.filter(c)});
+  const numbers=many.filter(i=>!t||!this.wordy(this.at(i)));if(numbers.length)items.splice(3,0,{label:'數字格式',run:()=>this.digits(numbers,from)});
   openContextMenu(items,box.left,box.bottom+4,'欄位');
  }
  private cellMenu(e:MouseEvent){
@@ -208,8 +218,8 @@ export class TableView implements Pane{
   const total=this.count();this.states=this.states0(d,total);if(!this.states.length)this.issues=false;if(!t)this.rows=null;else if(!this.view.sort&&!this.view.filters.length)this.rows=null;else if(reorder||!keep||!this.rows)this.rows=visibleRows(t.now,this.view);else{const seen=this.rows.filter(r=>r<total),known=this.known;for(let r=known;r<total;r++)seen.push(r);this.rows=seen}
   this.known=total;if(this.issues)this.rows=(this.rows??this.states.map((_,r)=>r)).filter(r=>this.states[r]);
   const e=t?.edit,parts=e?[e.cells.length?`改了 ${e.cells.length} 格`:'',e.formulas?.length?`${e.formulas.length} 格公式`:'',e.masked.length?`遮蔽 ${e.masked.length} 點`:'',e.columns.length?`加了 ${e.columns.length} 欄`:''].filter(Boolean):[];
-  this.facts.firstElementChild!.textContent=describe(host,s)+(parts.length?'　'+parts.join('　'):'');const wide=new Map(e?.widths);
-  const model:GridModel={editable:true,rows:this.rows?.length??total,status:this.states.length?{text:r=>this.states[this.row(r)]||'正常',tone:r=>{const s=this.states[this.row(r)];return !s?'':s==='不可信'?'bad':'warn'},only:this.issues,toggle:()=>{this.issues=!this.issues;this.table(false,true)}}:undefined,columns:this.list.map((c,i)=>({name:c.name,letter:columnLetter(i),width:wide.get(c.at),mark:t&&c.at===this.x?'X':this.view.filters.some(f=>f.column===c.at)?'篩選':this.view.sort?.column===c.at?(this.view.sort.down?'↓':'↑'):undefined,locked:!!t?.edit?.columns[c.at-t.base.columns.length]?.formula,words:this.wordy(c.at)})),
+  this.facts.firstElementChild!.textContent=describe(host,s)+(parts.length?'　'+parts.join('　'):'');const wide=new Map(e?.widths),form=new Map(e?.formats);
+  const model:GridModel={editable:true,rows:this.rows?.length??total,status:this.states.length?{text:r=>this.states[this.row(r)]||'正常',tone:r=>{const s=this.states[this.row(r)];return !s?'':s==='不可信'?'bad':'warn'},only:this.issues,toggle:()=>{this.issues=!this.issues;this.table(false,true)}}:undefined,columns:this.list.map((c,i)=>({name:c.name,letter:columnLetter(i),width:wide.get(c.at),format:t?form.get(c.at):this.formats.get(c.name),mark:t&&c.at===this.x?'X':this.view.filters.some(f=>f.column===c.at)?'篩選':this.view.sort?.column===c.at?(this.view.sort.down?'↓':'↑'):undefined,locked:!!t?.edit?.columns[c.at-t.base.columns.length]?.formula,words:this.wordy(c.at)})),
    rowName:r=>String(this.row(r)+1),value:(r,c)=>this.value(this.row(r),this.at(c)),source:(r,c)=>{const f=this.cellFormula(this.row(r),this.at(c));return f===undefined?undefined:'='+f},state:(r,c)=>{const k=this.row(r)+','+this.at(c);return this.maskedSet.has(k)?'masked':this.editedSet.has(k)?'edited':''}};
   this.hint.hidden=!t||!guessedColumns(t.now.columns);
   this.grid.update(model,new Set(this.chosen),keep);this.line();
