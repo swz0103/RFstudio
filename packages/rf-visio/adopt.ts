@@ -1,14 +1,16 @@
-/** Drawings from other programs, put to the rules of this one. Parts keep their form and grow a little, all alike, until the
- * places where they are joined are whole steps apart; so they and the lines between them come onto the grid both ways, lines meet what they pointed at, and a line from part to part
+/** Drawings from other programs, put to the rules of this one. Parts keep their form; width and height are rounded a little, alike for
+ * equal parts, to whole or half steps; so they and the lines between them come onto the grid both ways, lines meet what they pointed at, and a line from part to part
  * becomes a wire that stays on when a part is moved. */
 import {type Connector,type Drawing,type Port,type Shape,type WireStyle,addPolyline,connect,portPosition,setPage,shapeBounds,topGroup,transformPoint} from "./drawing";
 import {type P,contoursOf,flat,inside} from "./contours";
 import {isOpenLine} from "./line-touch";
 import {MM,netOf} from "./page-setup";
 /** Reach of a line end: in short lines, as the plates of a small capacitor, a gap is meant. How crooked a level line may be, and the side of a dot. */
-const NEAR=2.5,FINE=1,SHORT=4*MM,CROOKED=1.3,DOT=14,MOST=2.2*MM,FAR=8*MM,GROW=1.16;
+const NEAR=2.5,FINE=1,SHORT=4*MM,CROOKED=1.3,DOT=14,MOST=2.2*MM,FAR=8*MM;
 type Axis='x'|'y';
 interface Unit{readonly shapes:readonly Shape[];readonly at:number;readonly outlines:readonly {readonly shape:Shape;readonly p:readonly P[];readonly open:boolean;readonly dot:boolean;readonly box:readonly [number,number,number,number]}[]}
+/** One plain box that stands upright. */
+const plainBox=(l:readonly Shape[])=>l.length===1&&!(l[0].rotation??0)&&(l[0].kind==='rectangle'||l[0].kind==='block'&&l[0].glyph?.length===1&&l[0].glyph[0].kind==='rect');
 interface Line{readonly shape:Shape;readonly ends:readonly [P,P];readonly way:'x'|'y'|'';readonly at:number;readonly hold:[Hold|undefined,Hold|undefined];readonly slant:[Line|undefined,Line|undefined];busy:boolean}
 interface Hold{readonly shape?:Shape;readonly line?:Line;readonly end?:0|1;readonly q:P}
 /** Numbers that differ from one another by known amounts. */
@@ -54,18 +56,20 @@ function portOn(s:Shape,q:P,way:Line['way'],far:P):{shape:Shape;id:string}|undef
 }
 /** How far a number is from a whole one. */
 const odd=(v:number)=>Math.abs(v-Math.round(v));
-/** By how much a part grows, in width and height, so that its joints are whole steps apart. The same parts grow alike. */
+/** By how much a part grows or shrinks, in width and in height by themselves, so that its sides and joints are whole or half steps apart. Round ones stay round; the same parts change alike. */
 function growth(units:readonly Unit[],pins:ReadonlyMap<number,readonly P[]>,step:number):(u:Unit)=>P{
- const sorts=new Map<string,Unit[]>(),known=new Map<Unit,P>(),size=(u:Unit)=>{const b=u.shapes.map(shapeBounds),x=Math.min(...b.map(q=>q.x)),y=Math.min(...b.map(q=>q.y));return [Math.max(...b.map(q=>q.x+q.width))-x,Math.max(...b.map(q=>q.y+q.height))-y]};
+ const sorts=new Map<string,Unit[]>(),known=new Map<Unit,P>(),box=(u:Unit)=>{const b=u.shapes.map(shapeBounds),x=Math.min(...b.map(q=>q.x)),y=Math.min(...b.map(q=>q.y));return {x,y,w:Math.max(...b.map(q=>q.x+q.width))-x,h:Math.max(...b.map(q=>q.y+q.height))-y}};
  for(const u of units){if(u.outlines.length&&u.outlines.every(o=>o.dot)){known.set(u,{x:1,y:1});continue}
-  const [w,h]=size(u),k=u.shapes.map(s=>s.glyph?.[0]?.kind??s.kind).sort().join()+[w,h].map(v=>(v/step*20).toFixed(0)).sort().join(),l=sorts.get(k);if(l)l.push(u);else sorts.set(k,[u])}
+  const {w,h}=box(u),k=u.shapes.map(s=>s.glyph?.[0]?.kind??s.kind).sort().join()+[w,h].map(v=>(v/step*20).toFixed(0)).sort().join(),l=sorts.get(k);if(l)l.push(u);else sorts.set(k,[u])}
+ // A frame round other things only grows; a large one, which often has a neighbour, hardly at all. What is to be a number of steps along one side: a whole one is best, half a one still good.
+ const fit=(side:number,aim:readonly number[],frame=false)=>{if(frame&&side>7){return (side>20?Math.round(side*2)/2:Math.ceil(side-.03))/side}let k=1,most=-Infinity;for(const v of [...new Set(aim.map(v=>+v.toFixed(3)))])for(const to of [Math.floor(v),Math.floor(v)+.5,Math.ceil(v)])if(to>0){const c=to/v;if(c<.85||c>1.3||Math.abs(c-1)*side>.55)continue;const n=aim.reduce((n,q)=>n+(odd(q*c)<.01?1:odd(q*c*2)<.02?.7:0),0)/aim.length-Math.abs(c-1)*.4;if(n>most+1e-9){most=n;k=c}}return k};
  for(const l of sorts.values()){
-  const one=l[0].shapes[0],plain=l[0].shapes.length===1&&!(one.rotation??0)&&(one.kind==='rectangle'||one.kind==='block'&&one.glyph?.length===1&&one.glyph[0].kind==='rect'),sides=size(l[0]).map(v=>v/step),
-   spans=l.flatMap(u=>{const p=pins.get(u.at)??[];return p.flatMap((a,i)=>p.slice(0,i).flatMap(b=>[Math.abs(a.x-b.x)/step,Math.abs(a.y-b.y)/step]))}).filter(v=>v>.8),long=Math.max(...sides),aim=[...spans,...(plain||!spans.length?l.map(()=>long):[])].filter(v=>v>.8);
-  let k=1,most=-1;for(const v of [...new Set(aim.map(v=>+v.toFixed(3)))])for(const c of [1,Math.round(v)/v,Math.ceil(v-.02)/v])if(c>.985&&c<GROW&&Math.abs(c-1)*long<1.01){const n=aim.filter(q=>odd(q*c)<.03).length/aim.length-Math.abs(c-1)*.5;if(n>most+1e-9){most=n;k=c}}
-  // Never by more than a step in all. Sides of a large plain box may differ by a hair, so that all four are on the grid.
-  const fit=(v:number)=>{const w=v*k/step;return plain&&w>.8&&odd(w)/w<.025?Math.round(w)*step/v:k};
-  for(const u of l){const [w,h]=size(u);known.set(u,{x:fit(w),y:fit(h)})}
+  const plain=plainBox(l[0].shapes),even=l[0].shapes.some(s=>s.kind==='image'||s.rotation&&s.rotation%90||round(s)),
+   lies=(u:Unit)=>{const b=box(u);return b.w>=b.h},aims:{long:number[];short:number[]}={long:[],short:[]},b=box(l[0]),long=Math.max(b.w,b.h)/step,short=Math.min(b.w,b.h)/step;
+  for(const u of l){const b=box(u),p=pins.get(u.at)??[];for(const k of ['x','y'] as const){const to=aims[(k==='x')===lies(u)?'long':'short'],at=p.map(q=>(q[k]-b[k])/step);
+    to.push(...at.flatMap((v,i)=>at.slice(0,i).map(w=>Math.abs(v-w))).filter(v=>v>.4));if(plain||at.length<2||at.every(v=>Math.abs(v-at[0])<.4))to.push((k==='x'?b.w:b.h)/step);if(plain)to.push(...at.filter(v=>v>.4))}}
+  const all=even?fit(long,[...aims.long,...aims.short]):0,a=all||fit(long,aims.long,plain&&long>7),c=all||fit(short,aims.short,plain&&long>7);
+  for(const u of l)known.set(u,lies(u)?{x:a,y:c}:{x:c,y:a});
  }
  return u=>known.get(u)??{x:1,y:1};
 }
@@ -102,7 +106,7 @@ export function adopt(source:Drawing,newId:()=>string,step=MM):Drawing{
  // A dot stays on what runs through it or ends in it; the lines before the leads, whose ends it covers.
  for(const u of units)for(const o of u.outlines)if(o.dot){
   const c={x:(o.box[0]+o.box[2])/2,y:(o.box[1]+o.box[3])/2},r=(o.box[2]-o.box[0])/2+(o.shape.style?.strokeWidth??1)/2;
-  for(const v of units)if(v!==u)for(const w of v.outlines)if(w.open&&within(c,w.box,r)){const [q,a,b]=w.p.slice(1).map((b,i)=>[nearest(c,w.p[i],b),w.p[i],b] as const).sort((a,b)=>gap(a[0],c)-gap(b[0],c))[0];if(gap(q,c)>=r)continue;
+  for(const v of units)if(v!==u)for(const w of v.outlines)if(w.open&&within(c,w.box,r+FINE)){const [q,a,b]=w.p.slice(1).map((b,i)=>[nearest(c,w.p[i],b),w.p[i],b] as const).sort((a,b)=>gap(a[0],c)-gap(b[0],c))[0];if(gap(q,c)>=r+FINE)continue;
    // Across a lead it is held; along it only where nothing else says so.
    if(Math.abs(a.y-b.y)<.05){tie(u.at,v.at,c,q,'y');tie(u.at,v.at,c,c,'x',r)}else if(Math.abs(a.x-b.x)<.05){tie(u.at,v.at,c,q,'x');tie(u.at,v.at,c,c,'y',r)}else tie(u.at,v.at,c,q)}
   for(const w of spans){const q=nearest(c,w.ends[0],w.ends[1]);if(gap(c,q)<r)tie(u.at,w.at,c,q,w.way==='x'?'y':'x',gap(c,q)/r-3)}
@@ -111,7 +115,7 @@ export function adopt(source:Drawing,newId:()=>string,step=MM):Drawing{
    if(ends)tie(l.at+e,u.at,l.ends[e],c,undefined,-2);if(gap(c,q)<r&&l.way)tie(u.at,l.at,c,q,l.way==='x'?'y':'x',gap(c,q)/r-3)}
  }
  // Lines closer to one another than a step keep their distance, like the plates of a capacitor.
- lines.forEach((l,i)=>{if(!l.way)return;const a=l.way,b:Axis=a==='x'?'y':'x',[s,t]=[l.ends[0][a],l.ends[1][a]].sort((p,q)=>p-q);for(const o of lines.slice(i+1)){const n=Math.abs(o.ends[0][b]-l.ends[0][b]);if(o.way===a&&n>.05&&n<step*.9&&Math.max(o.ends[0][a],o.ends[1][a])>s&&Math.min(o.ends[0][a],o.ends[1][a])<t)tie(l.at,o.at,l.ends[0],o.ends[0],b,70,true)}});
+ const close=new Set<number>();lines.forEach((l,i)=>{if(!l.way)return;const a=l.way,b:Axis=a==='x'?'y':'x',[s,t]=[l.ends[0][a],l.ends[1][a]].sort((p,q)=>p-q);for(const o of lines.slice(i+1)){const n=Math.abs(o.ends[0][b]-l.ends[0][b]);if(o.way===a&&n>.05&&n<step*.9&&Math.max(o.ends[0][a],o.ends[1][a])>s&&Math.min(o.ends[0][a],o.ends[1][a])<t){tie(l.at,o.at,l.ends[0],o.ends[0],b,70,true);if(n<step*.3)for(const q of [l.at,l.at+1,o.at,o.at+1])close.add(q)}}});
  const reachOf=(l:Line)=>gap(l.ends[0],l.ends[1])<SHORT?FINE:NEAR;
  const spots:Record<Axis,{at:number;v:number}[]>={x:[],y:[]},mark=(at:number,p:P)=>{spots.x.push({at,v:p.x});spots.y.push({at,v:p.y})},touched=new Set<Unit>();
  for(const {w,a,b} of wired)for(const [u,e] of [[a,w.from],[b,w.to]] as const)if(u){mark(u.at,portPosition(d,e));touched.add(u)}
@@ -128,8 +132,8 @@ export function adopt(source:Drawing,newId:()=>string,step=MM):Drawing{
  for(const u of units)for(const o of u.outlines)if(o.open)for(const p of [o.p[0],o.p[o.p.length-1]])for(const l of lines){if(!l.way||l.ends.some(q=>gap(p,q)<NEAR))continue;const q=nearest(p,l.ends[0],l.ends[1]);if(gap(p,q)<FINE){tie(u.at,l.at,p,q,l.way==='x'?'y':'x',gap(p,q)+(units.some(v=>v.outlines.some(o=>o.dot&&inside(p,o.p)))?DOT:0));l.busy=true;touched.add(u);mark(u.at,p)}}
  for(const l of lines){if(l.way!=='y')spots.y.push({at:l.at,v:l.ends[0].y});if(l.way!=='x')spots.x.push({at:l.at,v:l.ends[0].x});if(l.way==='x')for(const e of [0,1] as const)spots.x.push({at:l.at+e,v:l.ends[e].x});if(l.way==='y')for(const e of [0,1] as const)spots.y.push({at:l.at+e,v:l.ends[e].y})}
  // A dot that is held by what it joins has no say.
- const led=(u:Unit)=>u.outlines.every(o=>o.dot)&&bonds.some(b=>b.a===u.at||b.b===u.at);
- for(const u of units)if(!touched.has(u)&&!led(u)){const b=u.shapes.map(shapeBounds);mark(u.at,{x:Math.min(...b.map(q=>q.x)),y:Math.max(...b.map(q=>q.y+q.height))})}
+ const mute=(u:Unit)=>u.outlines.every(o=>o.dot)&&bonds.some(b=>b.a===u.at||b.b===u.at);
+ for(const u of units)if(!touched.has(u)&&!mute(u)){const b=u.shapes.map(shapeBounds);mark(u.at,{x:Math.min(...b.map(q=>q.x)),y:Math.max(...b.map(q=>q.y+q.height))})}
  // What only lies on a part goes along with it.
  for(const u of units)if(!bonds.some(b=>b.a===u.at||b.b===u.at)&&u.outlines.some(o=>o.open))for(const p of u.outlines.filter(o=>o.open).flatMap(o=>[o.p[0],o.p[o.p.length-1]])){let on:Unit|undefined,least=Infinity;for(const v of units)if(v!==u)for(const o of v.outlines){const area=(o.box[2]-o.box[0])*(o.box[3]-o.box[1]);if(!o.open&&area<least&&inside(p,o.p)){least=area;on=v}}if(on&&least<4e4){tie(u.at,on.at,p,p,undefined,99);touched.add(u);spots.x=spots.x.filter(q=>q.at!==u.at);spots.y=spots.y.filter(q=>q.at!==u.at);break}}
  const pins=new Map<number,P[]>(),own=new Map(units.map(u=>[u.at,u] as const));for(const {a,b,p,q,far} of bonds)if(far<NEAR)for(const [at,v] of [[a,p],[b,q]] as const)if(own.has(at)){const l=pins.get(at);if(l)l.push(v);else pins.set(at,[v])}
@@ -139,7 +143,7 @@ export function adopt(source:Drawing,newId:()=>string,step=MM):Drawing{
  for(const k of ['x','y'] as const)for(const q of spots[k])if(own.has(q.at))q.v=grow(q.at,{x:q.v,y:q.v})[k];
  bonds.sort((p,q)=>p.far-q.far);for(const {a,b,p,q,only,keep} of bonds){const u=grow(a,p),v=grow(b,q),by=(k:Axis)=>v[k]-u[k]+(keep===true?p[k]-q[k]:-keep);if(only!=='y')ties.x.tie(a,b,by('x'));if(only!=='x')ties.y.tie(a,b,by('y'))}
  // What hangs together goes to where most of it meets the lines of the grid.
- const net=netOf(d.page),shift=(axis:Axis)=>{
+ const led=new Set(wired.flatMap(w=>[w.a,w.b])),net=netOf(d.page),shift=(axis:Axis)=>{
   const t=ties[axis],ways=new Map<number,number[]>();for(const s of spots[axis]){const {root,by}=t.find(s.at),v=s.v+by-net[axis],to=Math.round(v/step)*step-v,list=ways.get(root);if(list)list.push(to);else ways.set(root,[to])}
   const best=new Map([...ways].map(([root,list])=>{list.sort((a,b)=>a-b);let count=0,by=0;for(let i=0,j=0;i<list.length;i++){while(list[i]-list[j]>.1)j++;const n=i-j+1,mid=list[(i+j)>>1];if(n>count||n===count&&Math.abs(mid)<Math.abs(by)){count=n;by=mid}}return [root,by] as const}));
   // Equal parts at equal distances in a row stay so.
@@ -148,7 +152,11 @@ export function adopt(source:Drawing,newId:()=>string,step=MM):Drawing{
   const threes=rows.filter(l=>l.length>2).flatMap(l=>{l.sort((a,b)=>off(a)-off(b));return l.slice(2).flatMap((c,i)=>Math.abs(off(c)-2*off(l[i+1])+off(l[i]))<CROOKED?[[l[i],l[i+1],c] as const]:[])}),
    uneven=()=>threes.filter(([a,b,c])=>Math.abs(off(c)+at(c.at).v-2*(off(b)+at(b.at).v)+off(a)+at(a.at).v)>step/2).length;
   let left=threes.length?uneven():0;for(const three of threes)for(const u of three)for(const by of [-step,step]){if(!left)break;const {root,v}=at(u.at);if(Math.abs(v+by)>step*.85)continue;const had=best.get(root)??0;best.set(root,had+by);const now=uneven();if(now<left)left=now;else best.set(root,had)}
-  return (at:number)=>{const {root,by}=t.find(at),v=by+(best.get(root)??0);return Math.abs(v)>FAR?Math.sign(v)*FAR:v}},dx=shift('x'),dy=shift('y'),go=(at:number,v:P):P=>{const p=grow(at,v);return {x:+(p.x+dx(at)).toFixed(4),y:+(p.y+dy(at)).toFixed(4)}};
+  return (at:number)=>{const {root,by}=t.find(at),v=by+(best.get(root)??0);return Math.abs(v)>FAR?Math.sign(v)*FAR:v}},dx=shift('x'),dy=shift('y'),
+  // The rest, a quarter of a step at most, goes to the nearest half step: a line end by itself, a part as a whole by where most of its joints are.
+  rest=(v:number,k:Axis)=>{const t=(v-net[k])/step*2;return (Math.round(+t.toFixed(3))-t)*step/2},slight=new Map(units.map(u=>{const b=u.shapes.map(shapeBounds),dot=u.outlines.length>0&&u.outlines.every(o=>o.dot),l=dot?[middle.get(u)!]:pins.has(u.at)&&(led.has(u)||!plainBox(u.shapes))?pins.get(u.at)??[]:[{x:Math.min(...b.map(q=>q.x)),y:Math.max(...b.map(q=>q.y+q.height))}],
+   most=(k:Axis)=>{const v=l.map(p=>rest(grow(u.at,p)[k]+(k==='x'?dx:dy)(u.at),k));let best=0,n=0;for(const a of v){const c=v.filter(b=>Math.abs(a-b)<.02).length;if(c>n||c===n&&Math.abs(a)<Math.abs(best)){n=c;best=a}}return best};return [u.at,{x:most('x'),y:most('y')}] as const})),
+  go=(at:number,v:P):P=>{const p=grow(at,v),x=p.x+dx(at),y=p.y+dy(at),by=slight.get(at)??(close.has(at)?{x:0,y:0}:{x:rest(x,'x'),y:rest(y,'y')});return {x:+(x+by.x).toFixed(4),y:+(y+by.y).toFixed(4)}};
  const next=new Map<string,Shape>();for(const u of units){const k=grown(u);for(const s of u.shapes){const turned=(s.rotation??0)%180===90,w=s.width*(turned?k.y:k.x),h=s.height*(turned?k.x:k.y),c=go(u.at,{x:s.x+s.width/2,y:s.y+s.height/2});next.set(s.id,{...s,x:c.x-w/2,y:c.y-h/2,width:w,height:h})}}
  // A level or upright line that could not keep its place on a part, or that ends on a slanted line, is drawn as far as its side.
  const place=(l:Line,e:0|1):P=>{
