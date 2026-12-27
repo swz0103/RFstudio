@@ -9,7 +9,7 @@ export function closePopover(focus=false){const top=open.pop();if(!top)return;to
 const closeDownTo=(keep:(l:Level)=>boolean)=>{while(open.length&&!keep(open.at(-1)!))closePopover()};
 document.addEventListener('pointerdown',e=>{const t=e.target as Node;closeDownTo(l=>l.box.contains(t)||l.from.contains(t)||field(l.from).contains(t))});
 // Escape closes the box on top wherever the keyboard is.
-document.addEventListener('keydown',e=>{if(e.key!=='Escape'||!open.length||open.at(-1)!.box.contains(e.target as Node))return;e.preventDefault();e.stopPropagation();closePopover(true)},true);
+document.addEventListener('keydown',e=>{if(e.key!=='Escape'||!open.length||open.at(-1)!.box.contains(e.target as Node))return;e.preventDefault();e.stopImmediatePropagation();closePopover(true)},true);
 addEventListener('resize',()=>closeDownTo(()=>false));
 /** Shows `box` at `from`; pressing the same field again closes it. `items` are the rows the arrow keys walk. */
 export function openPopover(from:HTMLElement,box:HTMLElement,items:string,first:()=>HTMLElement|null|undefined,right=false):boolean{

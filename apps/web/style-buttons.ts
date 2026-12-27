@@ -18,10 +18,13 @@ type Refuse=(why:string)=>void;
 export function amount(label:string,value:number,lo:number,hi:number,set:(v:number)=>void,refuse:Refuse,unit=''):HTMLElement{
  const i=entry(label,String(Number(value.toFixed(2))),t=>{const v=Number(t.replace('−','-').trim());if(!t.trim()||!Number.isFinite(v)||v<lo||v>hi){refuse(`${label}要在 ${lo} 到 ${hi}${unit&&' '+unit} 之間`);i.value=i.defaultValue=String(Number(value.toFixed(2)));return}set(v)},true);i.dataset.narrow='';return unit?el('span','b-unit',i,el('span','b-dash',unit)):i;
 }
+let pressed=false;for(const [k,v] of [['pointerdown',true],['pointerup',false],['pointercancel',false]] as const)document.addEventListener(k,()=>{pressed=v},true);
 /** `body` is asked again after every change, so the box shows what is set now. */
 export function styleButton(label:string,face:()=>Node[],body:(again:()=>void)=>(Node|null)[]):HTMLButtonElement{
  const b=act('',()=>{
-  const box=el('div','b-picker b-look'),again=()=>{const name=document.activeElement instanceof HTMLElement&&box.contains(document.activeElement)?document.activeElement.getAttribute('aria-label'):null;refill(box,...body(again).filter((n):n is Node=>!!n) as HTMLElement[]);if(name&&!box.contains(document.activeElement))box.querySelector<HTMLElement>(`[aria-label="${CSS.escape(name)}"]`)?.focus();const now=face();for(const n of Array.from(document.querySelectorAll(`#bench [aria-label="${CSS.escape(label)}"].b-face`)))n.replaceChildren(...now.map(q=>q.cloneNode(true)))};
+  const box=el('div','b-picker b-look');let last:string|null=null;box.addEventListener('focusin',e=>{last=(e.target as Element).getAttribute('aria-label')});
+  // A press that ends typing in a field is meant for what is under it, so that has to stay until the press is over.
+  const again=()=>{if(pressed){document.addEventListener('pointerup',()=>setTimeout(()=>{if(box.isConnected)again()}),{once:true});return}const at=document.activeElement,name=at instanceof HTMLElement&&box.contains(at)?at.getAttribute('aria-label'):at===document.body?last:null;refill(box,...body(again).filter((n):n is Node=>!!n) as HTMLElement[]);if(name&&!box.contains(document.activeElement))box.querySelector<HTMLElement>(`[aria-label="${CSS.escape(name)}"]`)?.focus();const now=face();for(const n of Array.from(document.querySelectorAll(`#bench [aria-label="${CSS.escape(label)}"].b-face`)))n.replaceChildren(...now.map(q=>q.cloneNode(true)))};
   box.setAttribute('role','dialog');box.setAttribute('aria-label',label);again();openPopover(b,box,'button,input,select',()=>box.querySelector<HTMLElement>('input,select,button'),true);
  },'b-face',label);b.setAttribute('aria-haspopup','dialog');b.append(...face());return b;
 }
@@ -68,7 +71,7 @@ export function areaButton(name:string,start:{color:string;opacity:number},set:(
  return styleButton(name+'樣式',()=>[picture(22,14,`<rect x="1" y="1" width="20" height="12" rx="2" fill="${now.color}" fill-opacity="${now.opacity}" stroke="${now.color}"/>`)],again=>[row('顏色',paint(name+'顏色',now.color,color=>put({color},again))),opacityRow(name,now.opacity,opacity=>put({opacity},again),refuse),...more(again)]);
 }
 /** 0 % is solid, as in Office and Visio. */
-export const opacityRow=(name:string,opacity:number,set:(v:number)=>void,refuse:Refuse)=>row('透明度',amount(name+'透明度',(1-opacity)*100,0,100,v=>set(Number((1-v/100).toFixed(4))),refuse,'%'));
+export const opacityRow=(name:string,opacity:number,set:(v:number)=>void,refuse:Refuse,most=100)=>row('透明度',amount(name+'透明度',(1-opacity)*100,0,most,v=>set(Number((1-v/100).toFixed(4))),refuse,'%'));
 /** The colours of a map from low to high; each can be changed, up to nine. */
 export function scaleButton(name:string,start:readonly string[],set:(v:string[])=>void,more:(again:()=>void)=>(Node|null)[]):HTMLButtonElement{
  let now=[...start];const put=(v:string[],again:()=>void)=>{now=v;set(v);again()},id='b-scale-'+Math.random().toString(36).slice(2);
