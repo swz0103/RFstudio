@@ -1,6 +1,6 @@
 import {DIAGRAM_FILES,type Sheet} from './output';
 import {alignShapes,distributeShapes} from '../../../packages/rf-visio/arrange';
-import {defaultStyle,defaultWireStyle,drawingFontStack,isDrawingFont,labelWire,renameShape,styleShapes,styleWire,topGroup,type ShapeStyle,type WireStyle} from '../../../packages/rf-visio/drawing';
+import {defaultStyle,defaultWireStyle,drawingFontStack,isDrawingFont,labelWire,renameShape,shapePorts,styleShapes,styleWire,topGroup,type ShapeStyle,type WireStyle} from '../../../packages/rf-visio/drawing';
 import {fontOptions} from '../../../packages/format/fonts';
 import type {Field,Group,Tool} from '../frame/ribbon';
 import type {MenuItem} from '../menu';
@@ -11,7 +11,7 @@ export const ALIGN=[['left','靠左對齊','M4 3v18M8 7h12M8 16h7'],['center','�
 const same=<T,>(v:readonly T[]):T|undefined=>v.length&&v.every(x=>x===v[0])?v[0]:undefined;
 let pressed=0;
 /** What the page itself does for its tools. */
-export interface PageTools{readonly open:ReadonlySet<string>;readonly quick:boolean;readonly finding:boolean;toggle(side:'library'|'style'):void;toggleQuick():void;figures(from:HTMLElement):void;picture():void;find():void;turn():void;flips(from:HTMLElement):void;group():void;ungroup():void;readonly sheet:Sheet;setSheet(change:Partial<Sheet>):void;output():void;preview():void;copy():void;report(t:string):void}
+export interface PageTools{readonly open:ReadonlySet<string>;readonly quick:boolean;readonly finding:boolean;toggle(side:'library'|'style'):void;toggleQuick():void;figures(from:HTMLElement):void;line():void;wire():void;picture():void;find():void;turn():void;flips(from:HTMLElement):void;group():void;ungroup():void;readonly sheet:Sheet;setSheet(change:Partial<Sheet>):void;output():void;preview():void;copy():void;report(t:string):void}
 /** Write part of a name smaller, below or above: what is marked in an open text field, else the last letter; again takes it back. */
 export function raise(store:DiagramStore,sign:'_'|'^'){
  const t=document.activeElement;if(t instanceof HTMLTextAreaElement&&t.matches('.bd-type,.bd-text')){let a=t.selectionStart,e=t.selectionEnd;if(a===e){e=t.value.length;a=Math.max(0,e-1)}if(a<e){t.setRangeText(`${sign}{${t.value.slice(a,e)}}`,a,e,'end');t.dispatchEvent(new Event('input'))}return}
@@ -39,9 +39,9 @@ export function diagramTools(s:DiagramStore,c:DiagramCanvas,p:PageTools):Group[]
   {kind:'color',label:'線的顏色',icon:'pen',value:color??'#243247',off:none,run:v=>both({stroke:v})},{kind:'color',label:'填滿顏色',icon:'fill',value:fill&&fill!=='none'?fill:'#ffffff',off:only,run:v=>set({fill:v})},{kind:'flag',label:'不填滿',face:'nofill',on:fill==='none',off:only,run:()=>set({fill:fill==='none'?'#ffffff':'none'})}],[
   {kind:'number',label:'線的粗細',value:thick===undefined?'':String(thick),off:none,run:v=>number(v,.1,40,n=>both({strokeWidth:n}))},{kind:'pick',label:'線的樣式',options:[...(dash?[]:[['',mixed?'混合':'實線'] as const]),...LINES],value:dash??'',wide:76,off:none,run:v=>{if(v)both({lineType:v as ShapeStyle['lineType']})}}]];
  const few=shapes.length<2&&'先選兩個以上的元件',align=(i:number):Field=>{const [m,label,path]=ALIGN[i]!;return {kind:'flag',label,face:path,off:few,run:()=>s.edit(d=>alignShapes(d,ids,m))}},even=(label:string,face:string,way:'horizontal'|'vertical'):Field=>({kind:'flag',label,face,off:shapes.length<3&&'先選三個以上的元件',run:()=>s.edit(d=>distributeShapes(d,ids,way))});
- const grouped=shapes.some(q=>topGroup(q)!==undefined),mode=(icon:string,text:string,m:'text'|'pen',key:string):Tool=>({icon,text,key,on:c.mode===m,run:()=>c.setMode(c.mode===m?'select':m)});
+ const grouped=shapes.some(q=>topGroup(q)!==undefined),mode=(icon:string,text:string,m:'text',key:string):Tool=>({icon,text,key,on:c.mode===m,run:()=>c.setMode(c.mode===m?'select':m)});
  return [
-  {name:'插入',tools:[{icon:'lib',text:'元件庫',on:p.open.has('library'),run:()=>p.toggle('library')},mode('text','文字','text','T、Ctrl 2'),{icon:'shape',text:'圖形',on:c.mode==='figure',run:at=>p.figures(at)},mode('pen','畫線','pen','P、Ctrl 5'),{icon:'image',text:'圖片',run:()=>p.picture()}]},
+  {name:'插入',tools:[{icon:'lib',text:'元件庫',on:p.open.has('library'),run:()=>p.toggle('library')},mode('text','文字','text','T、Ctrl 2'),{icon:'shape',text:'圖形',on:c.mode==='figure'&&c.figure!=='line',run:at=>p.figures(at)},{icon:'pen',text:'畫線',key:'Ctrl 6',on:c.mode==='pen'||c.mode==='figure'&&c.figure==='line',run:()=>p.line()},{icon:'route',text:'連接線',key:'Ctrl 3',on:c.mode==='wire',off:!s.drawing.shapes.some(q=>shapePorts(q).length)&&'先放一個元件',run:()=>p.wire()},{icon:'image',text:'圖片',run:()=>p.picture()}]},
   {name:'文字',rows:text},{name:'線條與填色',rows:line},{name:'對齊',rows:[[align(0),align(1),align(2),even('左右等距','M4 3v18M20 3v18M9 8h6v8H9z','horizontal')],[align(3),align(4),align(5),even('上下等距','M3 4h18M3 20h18M8 9v6h8V9z','vertical')]]},
   {name:'排列',tools:[{icon:'turn',text:'旋轉',key:'Ctrl R',off:only||locked,run:()=>p.turn()},{icon:'flip',text:'翻轉',key:'Ctrl H、Ctrl J',off:only||locked,run:at=>p.flips(at)},grouped?{icon:'group',text:'解散',key:'Ctrl Shift G',on:true,run:()=>p.ungroup()}:{icon:'group',text:'群組',key:'Ctrl G',off:few,run:()=>p.group()}]},
   {name:'工具',tools:[{icon:'paint',text:'格式刷',key:'連按兩下可以連續刷',on:c.mode==='paint',off:c.mode!=='paint'&&none,run:()=>{const twice=performance.now()-pressed<450;pressed=performance.now();if(twice)c.paintFrom(true);else if(c.mode==='paint')c.setMode('select');else c.paintFrom(false)}},{icon:'find',text:'尋找',key:'Ctrl F',on:p.finding,run:()=>p.find()},{icon:'ruler',text:'尺標',on:c.ruler,run:()=>{c.ruler=!c.ruler;c.paint()}},{icon:'quick',text:'快速區',on:p.quick,run:()=>p.toggleQuick()}]},
