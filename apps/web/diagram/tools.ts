@@ -1,3 +1,4 @@
+import {DIAGRAM_FILES,type Sheet} from './output';
 import {alignShapes,distributeShapes} from '../../../packages/rf-visio/arrange';
 import {defaultStyle,defaultWireStyle,drawingFontStack,isDrawingFont,labelWire,renameShape,styleShapes,styleWire,topGroup,type ShapeStyle,type WireStyle} from '../../../packages/rf-visio/drawing';
 import {fontOptions} from '../../../packages/format/fonts';
@@ -10,7 +11,7 @@ export const ALIGN=[['left','靠左對齊','M4 3v18M8 7h12M8 16h7'],['center','�
 const same=<T,>(v:readonly T[]):T|undefined=>v.length&&v.every(x=>x===v[0])?v[0]:undefined;
 let pressed=0;
 /** What the page itself does for its tools. */
-export interface PageTools{readonly open:ReadonlySet<string>;readonly quick:boolean;readonly finding:boolean;toggle(side:'library'|'style'):void;toggleQuick():void;figures(from:HTMLElement):void;picture():void;find():void;turn():void;flips(from:HTMLElement):void;group():void;ungroup():void;output():void;copy():void;report(t:string):void}
+export interface PageTools{readonly open:ReadonlySet<string>;readonly quick:boolean;readonly finding:boolean;toggle(side:'library'|'style'):void;toggleQuick():void;figures(from:HTMLElement):void;picture():void;find():void;turn():void;flips(from:HTMLElement):void;group():void;ungroup():void;readonly sheet:Sheet;setSheet(change:Partial<Sheet>):void;output():void;copy():void;report(t:string):void}
 /** Write part of a name smaller, below or above: what is marked in an open text field, else the last letter; again takes it back. */
 export function raise(store:DiagramStore,sign:'_'|'^'){
  const t=document.activeElement;if(t instanceof HTMLTextAreaElement&&t.matches('.bd-type,.bd-text')){let a=t.selectionStart,e=t.selectionEnd;if(a===e){e=t.value.length;a=Math.max(0,e-1)}if(a<e){t.setRangeText(`${sign}{${t.value.slice(a,e)}}`,a,e,'end');t.dispatchEvent(new Event('input'))}return}
@@ -44,5 +45,5 @@ export function diagramTools(s:DiagramStore,c:DiagramCanvas,p:PageTools):Group[]
   {name:'文字',rows:text},{name:'線條與填色',rows:line},{name:'對齊',rows:[[align(0),align(1),align(2),even('左右等距','M4 3v18M20 3v18M9 8h6v8H9z','horizontal')],[align(3),align(4),align(5),even('上下等距','M3 4h18M3 20h18M8 9v6h8V9z','vertical')]]},
   {name:'排列',tools:[{icon:'turn',text:'旋轉',key:'Ctrl R',off:only||locked,run:()=>p.turn()},{icon:'flip',text:'翻轉',key:'Ctrl H、Ctrl J',off:only||locked,run:at=>p.flips(at)},grouped?{icon:'group',text:'解散',key:'Ctrl Shift G',on:true,run:()=>p.ungroup()}:{icon:'group',text:'群組',key:'Ctrl G',off:few,run:()=>p.group()}]},
   {name:'工具',tools:[{icon:'paint',text:'格式刷',key:'連按兩下可以連續刷',on:c.mode==='paint',off:c.mode!=='paint'&&none,run:()=>{const twice=performance.now()-pressed<450;pressed=performance.now();if(twice)c.paintFrom(true);else if(c.mode==='paint')c.setMode('select');else c.paintFrom(false)}},{icon:'find',text:'尋找',key:'Ctrl F',on:p.finding,run:()=>p.find()},{icon:'ruler',text:'尺標',on:c.ruler,run:()=>{c.ruler=!c.ruler;c.paint()}},{icon:'quick',text:'快速區',on:p.quick,run:()=>p.toggleQuick()}]},
-  {name:'輸出',tools:[{icon:'copy',text:'複製圖片',run:()=>p.copy()},{icon:'exp',text:'輸出',main:true,run:()=>p.output()},{icon:'form',text:'樣式',on:p.open.has('style'),run:()=>p.toggle('style')}]}];
+  {name:'輸出',tools:[{icon:'copy',text:'複製圖片',run:()=>p.copy()},{icon:'form',text:'樣式',on:p.open.has('style'),run:()=>p.toggle('style')},{icon:'exp',text:'輸出',main:true,run:()=>p.output()}],rows:[[{kind:'pick',label:'輸出格式',options:DIAGRAM_FILES,value:p.sheet.format,wide:82,run:v=>p.setSheet({format:v as Sheet['format']})}],p.sheet.format==='png'?[{kind:'pick',label:'輸出解析度',options:[['150','150 dpi'],['300','300 dpi'],['600','600 dpi']],value:String(p.sheet.dpi),wide:82,run:v=>p.setSheet({dpi:Number(v)})}]:[]]}];
 }

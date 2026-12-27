@@ -3,6 +3,8 @@
  * publication axes (nice 1-2-5 ticks, minor ticks, tick marks). Absent fields keep the classic renderer,
  * so appearances saved before these fields existed render exactly as before. */
 import {isFontFamily,familyStack,type FontFamily} from '../format/fonts';
+import {isColor,isDash,isLineWidth} from './line-look';
+import {isPointSymbol,type PointSymbol} from './trace-style';
 export interface Appearance {
  background:string;textColor:string;gridColor:string;axisColor:string;
  font:ChartFont;fontSize:number;grid:boolean;title:boolean;
@@ -15,17 +17,42 @@ export interface Appearance {
  axisWidth?:number;
  /** What was chosen for one axis; anything absent follows the fields above. */
  axes?:Partial<Record<AxisKey,AxisStyle>>;
+ /** Letters of single parts of the chart; anything absent is like the rest of the chart. */
+ parts?:Partial<Record<TextPart,TextLook>>;
+ /** How markers are drawn and what stands beside them. */
+ marks?:MarkLook;
 }
+export const textParts=['title','names','ticks','legend','marks'] as const;
+export type TextPart=typeof textParts[number];
+/** `scale` is the size compared with the text of the whole chart. */
+export interface TextLook{font?:ChartFont;scale?:number;bold?:boolean;italic?:boolean;color?:string}
+/** Without a colour, inside and edge of a marker have that of its curve. */
+export interface MarkLook{shape:PointSymbol;size:number;fill?:string;color?:string;show:'name'|'y'|'xy'}
+export const MARK_LOOK:MarkLook=Object.freeze({shape:'circle',size:4,fill:'#ffffff',show:'name'});
 export type AxisKey='x'|'left'|'right';
 export type MarkKind='none'|'in'|'out'|'both';
 export interface GridLine{on:boolean;color:string;width:number;dash:string}
 /** Tick marks at and between the numbers, and the lines across the plot that belong to them. */
 export interface AxisStyle{major?:MarkKind;minor?:MarkKind;grid?:GridLine;minorGrid?:GridLine}
-export const lineDashes=['','5 3','1 3','8 3 1 3'] as const;
 export type ChartFont='sans'|'serif'|'mono'|FontFamily;
 const GENERIC:Record<string,string>={sans:'Arial,sans-serif',serif:'Georgia,serif',mono:'monospace'};
 export const isChartFont=(v:unknown):v is ChartFont=>typeof v==='string'&&(Object.hasOwn(GENERIC,v)||isFontFamily(v));
 export const chartFontStack=(f:ChartFont):string=>isFontFamily(f)?familyStack(f):GENERIC[f];
+/** Size of a part compared with the text of the whole chart. */
+export const scaleOf=(a:Appearance|undefined,part:TextPart)=>a?.parts?.[part]?.scale??1;
+/** Font attributes of a part, empty when it is like the text around it. */
+export function partFont(a:Appearance,part:TextPart,bold=false,plus=0):string{
+ const t=a.parts?.[part]??{},font=t.font??(part==='ticks'||part==='marks'?undefined:a.textFont),size=t.scale===undefined?plus?a.fontSize+plus:undefined:Number((a.fontSize*t.scale).toFixed(2));
+ return (font?` font-family="${chartFontStack(font)}"`:'')+(t.bold??bold?' font-weight="bold"':'')+(size===undefined?'':` font-size="${size}"`)+(t.italic?' font-style="italic"':'')+(t.color?` fill="${t.color}"`:'');
+}
+/** Room that letters larger than usual need, in drawing units. */
+export const roomOf=(a:Appearance|undefined,part:TextPart)=>a?Math.max(0,Math.round((scaleOf(a,part)-1)*a.fontSize*1.15)):0;
+function validateParts(v:unknown){
+ const bad=()=>Error('文字樣式設定錯誤');if(!v||typeof v!=='object'||Array.isArray(v))throw bad();
+ for(const [k,t] of Object.entries(v as Record<string,TextLook>))if(!(textParts as readonly string[]).includes(k)||!t||typeof t!=='object'||t.font!==undefined&&!isChartFont(t.font)||t.scale!==undefined&&!(Number.isFinite(t.scale)&&t.scale>=.3&&t.scale<=5)||[t.bold,t.italic].some(b=>b!==undefined&&typeof b!=='boolean')||t.color!==undefined&&!isColor(t.color))throw bad();
+}
+export function validateMarks(m:MarkLook){if(!m||!isPointSymbol(m.shape)||!(Number.isFinite(m.size)&&m.size>=1&&m.size<=12)||m.fill!==undefined&&!isColor(m.fill)||m.color!==undefined&&!isColor(m.color)||!['name','y','xy'].includes(m.show))throw Error('標記樣式設定錯誤')}
+const copyParts=(v:NonNullable<Appearance['parts']>):NonNullable<Appearance['parts']>=>Object.fromEntries(textParts.flatMap(k=>{const t=v[k];return t?[[k,Object.fromEntries((['font','scale','bold','italic','color'] as const).flatMap(f=>t[f]===undefined?[]:[[f,t[f]]]))]]:[]}));
 export type TickDirection='in'|'out'|'both';
 export const tickDirections=['in','out','both'] as const;
 export const presetNames=['standard','paper','presentation','origin','bench'] as const;
@@ -55,7 +82,7 @@ function validateAxes(v:unknown){
  const bad=()=>Error('座標軸樣式設定錯誤'),marks=['none','in','out','both'];if(!v||typeof v!=='object'||Array.isArray(v))throw bad();
  for(const [k,s] of Object.entries(v as Record<string,AxisStyle>)){
   if(!['x','left','right'].includes(k)||!s||typeof s!=='object')throw bad();if([s.major,s.minor].some(m=>m!==undefined&&!marks.includes(m)))throw bad();
-  for(const g of [s.grid,s.minorGrid])if(g!==undefined&&(!g||typeof g.on!=='boolean'||typeof g.color!=='string'||!/^#[0-9a-f]{6}$/i.test(g.color)||!Number.isFinite(g.width)||g.width<.1||g.width>10||!(lineDashes as readonly string[]).includes(g.dash)))throw bad();
+  for(const g of [s.grid,s.minorGrid])if(g!==undefined&&(!g||typeof g.on!=='boolean'||!isColor(g.color)||!isLineWidth(g.width)||!isDash(g.dash)))throw bad();
  }
 }
 const copyAxes=(v:NonNullable<Appearance['axes']>):NonNullable<Appearance['axes']>=>{const line=({on,color,width,dash}:GridLine)=>({on,color,width,dash});return Object.fromEntries((['x','left','right'] as const).flatMap(k=>{const s=v[k];return s?[[k,{...(s.major?{major:s.major}:{}),...(s.minor?{minor:s.minor}:{}),...(s.grid?{grid:line(s.grid)}:{}),...(s.minorGrid?{minorGrid:line(s.minorGrid)}:{})}]]:[]}))};
@@ -64,13 +91,13 @@ export function validateAppearance(raw:unknown):asserts raw is Appearance{
  const a=raw as Partial<Appearance>|null;
  if(!a||![a.background,a.textColor,a.gridColor,a.axisColor].every(v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v))||!isChartFont(a.font)||a.textFont!==undefined&&!isChartFont(a.textFont)||!Number.isInteger(a.fontSize)||a.fontSize!<10||a.fontSize!>16||typeof a.grid!=='boolean'||typeof a.title!=='boolean')throw Error('圖表外觀設定錯誤');
  if(a.open!==undefined&&typeof a.open!=='boolean'||a.frame!==undefined&&typeof a.frame!=='boolean'||a.titleBold!==undefined&&typeof a.titleBold!=='boolean'||a.tickDirection!==undefined&&!tickDirections.includes(a.tickDirection)||a.minorTicks!==undefined&&(!Number.isInteger(a.minorTicks)||a.minorTicks<0||a.minorTicks>9)||a.axisWidth!==undefined&&!(Number.isFinite(a.axisWidth)&&a.axisWidth>=.1&&a.axisWidth<=10))throw Error('座標軸刻度設定錯誤');
- if(a.axes!==undefined)validateAxes(a.axes);
+ if(a.axes!==undefined)validateAxes(a.axes);if(a.parts!==undefined)validateParts(a.parts);if(a.marks!==undefined)validateMarks(a.marks);
 }
 /** Portable user template: explicitly pick supported fields, never preserve unknown properties. */
 export function appearanceTemplate(raw:unknown):Appearance {
  validateAppearance(raw);
- const {background,textColor,gridColor,axisColor,font,fontSize,grid,title,frame,tickDirection,minorTicks,titleBold,textFont,open,axisWidth,axes}=raw;
- return {background,textColor,gridColor,axisColor,font,fontSize,grid,title,...(frame===undefined?{}:{frame}),...(tickDirection===undefined?{}:{tickDirection}),...(minorTicks===undefined?{}:{minorTicks}),...(titleBold===undefined?{}:{titleBold}),...(textFont===undefined?{}:{textFont}),...(open===undefined?{}:{open}),...(axisWidth===undefined?{}:{axisWidth}),...(axes===undefined?{}:{axes:copyAxes(axes)})};
+ const {background,textColor,gridColor,axisColor,font,fontSize,grid,title,frame,tickDirection,minorTicks,titleBold,textFont,open,axisWidth,axes,parts,marks}=raw;
+ return {background,textColor,gridColor,axisColor,font,fontSize,grid,title,...(frame===undefined?{}:{frame}),...(tickDirection===undefined?{}:{tickDirection}),...(minorTicks===undefined?{}:{minorTicks}),...(titleBold===undefined?{}:{titleBold}),...(textFont===undefined?{}:{textFont}),...(open===undefined?{}:{open}),...(axisWidth===undefined?{}:{axisWidth}),...(axes===undefined?{}:{axes:copyAxes(axes)}),...(parts===undefined?{}:{parts:copyParts(parts)}),...(marks===undefined?{}:{marks:{shape:marks.shape,size:marks.size,...(marks.fill?{fill:marks.fill}:{}),...(marks.color?{color:marks.color}:{}),show:marks.show}})};
 }
 
 /** V0.49 style files expose many more visual fields than R2 currently supports.

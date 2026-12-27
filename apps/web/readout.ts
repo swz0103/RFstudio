@@ -91,7 +91,12 @@ export function attachReadout(host:BenchHost,chart:HTMLElement,plot:Plot,curves:
  svg.addEventListener('pointerleave',()=>{last=null;hide()});
  let down:{x:number;y:number}|null=null;
  svg.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};hide();if(pin){pin.remove();pin=undefined;mark!.gone()}});
- svg.addEventListener('click',e=>{if(!down||Math.hypot(e.clientX-down.x,e.clientY-down.y)>4)return;const p=toSvg(e);if(!p)return;if(events.point&&!onLegend(e)&&read(p)&&near)events.point(near);events.pick(target(p,onLegend(e)))});
+ svg.addEventListener('click',e=>{if(!down||Math.hypot(e.clientX-down.x,e.clientY-down.y)>4)return;const p=toSvg(e);if(!p)return;if(events.point&&!onLegend(e)&&read(p)&&near)events.point(near);const part=(e.target as Element).closest?.('[data-inset],[data-reference],[data-marker],[data-plot-edit=title]') as SVGElement|null;events.pick(part?{kind:part.dataset.inset!==undefined?'inset':part.dataset.reference!==undefined?'reference':part.dataset.marker!==undefined?'marker':'title'}:target(p,onLegend(e))??under(e,p))});
+ // What was hit when no point of a curve is near: a bar, a filled area or a map, a grid line, or the plane itself.
+ const under=(e:Event,p:DOMPoint):FormatTarget=>{
+  const on=(e.target as Element).closest?.('[data-plot-curve],[data-color-bar]') as SVGElement|null,c=on&&(on.dataset.colorBar?visible.find(q=>q.map):visible[Number(on.dataset.plotCurve)]);if(c)return {kind:'curve',traceId:c.id};
+  const near=[[0,0],[3,0],[-3,0],[0,3],[0,-3]].map(([x,y])=>new DOMPoint(p.x+x,p.y+y));return {kind:Array.from(svg.querySelectorAll('[data-grid],[data-grid] *')).some(g=>g instanceof SVGGeometryElement&&near.some(q=>g.isPointInStroke(q)))?'grid':'plane'};
+ };
  svg.addEventListener('contextmenu',e=>{const p=toSvg(e);e.preventDefault();e.stopPropagation();if(p)read(p);events.menu(e,near,p&&data(p))});
  return e=>{const p=toSvg(e);return p&&data(p)};
 }

@@ -17,14 +17,14 @@ export function validateSelection(input:TraceInput,data:ParsedView,kind:Plot['ki
  if(version!==undefined)throw Error('表格不支援 RF 數值投影');if(kind!=='xy')throw Error('史密斯圖及極座標圖需使用複數 SnP 資料');const y=numericIndex(input.param),{sheet,x}=tableChoice(input.mode),table=data.sheets?.[sheet]??(sheet===0?data.table:undefined);if(!table||x>=table.columns.length||y>=table.columns.length)throw Error('資料欄位錯誤');return {kind:'table' as const,table,x,y};
 }
 /** Numbers behind error bars, histograms and colour maps, read from the same sheet as the curve. */
-function traceExtra(t:Plot['traces'][number],lookup:(sourceId:string)=>ParsedView|undefined):{points?:{points:Point[];xLabel:string;yLabel:string};curve:Pick<Curve,'err'|'errorShow'|'binWidth'|'map'>}{
+function traceExtra(t:Plot['traces'][number],lookup:(sourceId:string)=>ParsedView|undefined):{points?:{points:Point[];xLabel:string;yLabel:string};curve:Pick<Curve,'err'|'errorShow'|'errLook'|'binWidth'|'map'>}{
  if(!t.error&&t.bins===undefined&&!t.map)return {curve:{}};
  const table=()=>{const data=lookup(t.sourceId);if(!data)throw Error('曲線來源不存在');const s=validateSelection(t,data,'xy');if(s.kind!=='table')throw Error('這個功能需要資料表');return s};
  const col=(v:number|undefined,n:number)=>{if(v===undefined||v>=n)throw Error('資料欄位錯誤');return v};
  if(t.bins!==undefined){const {table:d,y}=table(),h=histogram(d.rows.map(r=>r[y]),t.bins);return {points:{points:h.points,xLabel:d.columns[y],yLabel:'次數'},curve:{binWidth:h.width}}}
- if(t.map){const {table:d,x,y}=table(),z=col(t.map.z,d.columns.length);return {curve:{map:{grid:mapGrid(d.rows.map(r=>[r[x],r[y],r[z]]),d.columns[z]),show:t.map.show,colors:t.map.colors}}}}
- const e=t.error!;if(e.from!=='column')return {curve:{errorShow:e.show}};
- const {table:d}=table(),c=col(e.column,d.columns.length);return {curve:{errorShow:e.show,err:d.rows.map(r=>r[c]===null?NaN:Math.abs(r[c]!))}};
+ if(t.map){const {table:d,x,y}=table(),{z:third,...look}=t.map,z=col(third,d.columns.length);return {curve:{map:{grid:mapGrid(d.rows.map(r=>[r[x],r[y],r[z]]),d.columns[z]),...look}}}}
+ const e=t.error!,errLook={...(e.color?{color:e.color}:{}),...(e.width===undefined?{}:{width:e.width}),...(e.cap===undefined?{}:{cap:e.cap}),...(e.opacity===undefined?{}:{opacity:e.opacity})};if(e.from!=='column')return {curve:{errorShow:e.show,errLook}};
+ const {table:d}=table(),c=col(e.column,d.columns.length);return {curve:{errorShow:e.show,errLook,err:d.rows.map(r=>r[c]===null?NaN:Math.abs(r[c]!))}};
 }
 /** A curve made from two files is as doubtful as the worse one. */
 function doubtOf(nets:readonly (NetworkView|undefined)[],count:number):CurveDoubt|undefined{
@@ -60,7 +60,7 @@ export function resolveCurves(plot:Plot,lookup:(sourceId:string)=>ParsedView|und
   const doubt=doubtOf((t.derivation?[t.derivation.a,t.derivation.b]:[t]).map(q=>lookup(q.sourceId)?.net),value.points.length);
   const extra=traceExtra(t,lookup);if(extra.points)value={...value,...extra.points};
   validatePointCount(value.points,t);const e=t.error,err=e&&e.from!=='column'?value.points.map(p=>e.from==='value'?e.value!:Math.abs(p.y)*e.value!/100):undefined;
-  return {...value,id:t.id,name:t.name,color:t.color,axis:t.axis,hidden:t.hidden,width:t.width,dash:t.dash,display:t.display,symbol:t.symbol,...(t.hollow?{hollow:true}:{}),pointSize:t.pointSize,pointCount:t.pointCount,...(t.fill?{fill:t.fill}:{}),...extra.curve,...(err?{err}:{}),...(doubt?{doubt}:{})};
+  return {...value,id:t.id,name:t.name,color:t.color,axis:t.axis,hidden:t.hidden,width:t.width,dash:t.dash,display:t.display,symbol:t.symbol,...(t.hollow?{hollow:true}:{}),pointSize:t.pointSize,pointCount:t.pointCount,...(t.pointFill?{pointFill:t.pointFill}:{}),...(t.pointEdge?{pointEdge:t.pointEdge}:{}),...(t.fill?{fill:t.fill}:{}),...(t.bar?{bar:t.bar}:{}),...extra.curve,...(err?{err}:{}),...(doubt?{doubt}:{})};
  });
 }
 export function validateMarkers(p:Plot,curves:Curve[]){const byId=new Map(curves.map(c=>[c.id,c]));for(const m of p.markers){const q=byId.get(m.traceId)?.points[m.index];if(!q||!Number.isFinite(q.x)||!Number.isFinite(q.y))throw Error('標記資料點無效；請先移除該標記')}}

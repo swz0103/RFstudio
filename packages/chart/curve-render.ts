@@ -7,19 +7,24 @@ export function validatePointCount(points:Point[],style:TraceStyle):void {
  if(style.display!=='points'&&style.display!=='both'||style.pointCount!==undefined)return;
  let count=0;for(const p of points)if(Number.isFinite(p.x)&&Number.isFinite(p.y)&&++count>MAX_SYMBOLS)throw Error('資料點符號超過 10000 個；請使用折線');
 }
-function pointGlyph(px:number,py:number,r:number,symbol:TraceStyle['symbol']):string {
+export function pointGlyph(px:number,py:number,r:number,symbol:TraceStyle['symbol']):string {
  const x=svgCoordinate(px),y=svgCoordinate(py);
  if(symbol==='square')return `<rect x="${svgCoordinate(px-r)}" y="${svgCoordinate(py-r)}" width="${2*r}" height="${2*r}"/>`;
  if(symbol==='diamond')return `<path d="M${x} ${svgCoordinate(py-r)}l${r} ${r}l${-r} ${r}l${-r} ${-r}z"/>`;
  const line=(...at:number[][])=>at.map(([dx,dy],i)=>(i?'L':'M')+svgCoordinate(px+dx*r)+' '+svgCoordinate(py+dy*r)).join('');
  if(symbol==='triangle')return `<path d="${line([0,-1.15],[1,.65],[-1,.65])}Z"/>`;
  if(symbol==='down')return `<path d="${line([0,1.15],[1,-.65],[-1,-.65])}Z"/>`;
+ if(symbol==='left')return `<path d="${line([-1.15,0],[.65,-1],[.65,1])}Z"/>`;
+ if(symbol==='right')return `<path d="${line([1.15,0],[-.65,-1],[-.65,1])}Z"/>`;
+ const ring=(n:number,far:number,near=far)=>line(...Array.from({length:near===far?n:2*n},(_,i)=>{const a=-Math.PI/2+i*Math.PI/(near===far?n/2:n),q=i%2&&near!==far?near:far;return [Math.cos(a)*q,Math.sin(a)*q]}));
+ if(symbol==='pentagon'||symbol==='hexagon')return `<path d="${ring(symbol==='pentagon'?5:6,1.1)}Z"/>`;
+ if(symbol==='star')return `<path d="${ring(5,1.3,.55)}Z"/>`;
  if(symbol==='cross')return `<path d="${line([-.85,-.85],[.85,.85])}${line([-.85,.85],[.85,-.85])}"/>`;
  if(symbol==='plus')return `<path d="${line([-1.1,0],[1.1,0])}${line([0,-1.1],[0,1.1])}"/>`;
  return `<circle cx="${x}" cy="${y}" r="${r}"/>`;
 }
 /** Paint of a group of symbols: crosses are strokes, and a hollow symbol hides the line behind it. */
-const symbolPaint=(style:TraceStyle,color:string)=>style.symbol==='cross'||style.symbol==='plus'?`fill="none" stroke="${color}" stroke-width="1.4"`:style.hollow?`fill="#ffffff" stroke="${color}" stroke-width="1.4"`:`fill="${color}"`;
+const symbolPaint=(style:TraceStyle,color:string)=>style.symbol==='cross'||style.symbol==='plus'?`fill="none" stroke="${style.pointEdge??color}" stroke-width="1.4"`:style.hollow?`fill="#ffffff" stroke="${style.pointEdge??color}" stroke-width="1.4"`:`fill="${style.pointFill??color}"${style.pointEdge?` stroke="${style.pointEdge}" stroke-width="1.4"`:''}`;
 export function renderLegendSample(x:number,y:number,style:TraceStyle,color:string):string {
  validateTraceStyle(style);const c=/^#[0-9a-f]{6}$/i.test(color)?color:'#315d89';
  const mode=style.display??'line';let out='';

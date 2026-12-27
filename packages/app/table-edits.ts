@@ -1,10 +1,10 @@
 import {fileOrder,type Dataset,type DatasetView,type ParsedView} from '../model/dataset';
-import {MAX_TEXT,type SheetEdit,type TableEdits} from '../model/table-edit';
+import {MAX_TEXT,type ColumnFormat,type SheetEdit,type TableEdits} from '../model/table-edit';
 import {ownParsed} from '../model/parsed-ownership';
 import {compileExpression,expressionNames,parseExpression,type Node} from '../analysis/expression';
 import {cellRef,columnsRead,evaluateCell,letterIndex,parseCellFormula} from '../analysis/cell-formula';
 export const emptyEdit=(sheet:number):SheetEdit=>({sheet,cells:[],masked:[],rows:0,columns:[],names:[]});
-const isEmpty=(e:SheetEdit)=>!e.cells.length&&!e.masked.length&&!e.rows&&!e.columns.length&&!e.names.length&&!e.order&&!e.widths?.length&&!e.formulas?.length&&!e.texts?.length;
+const isEmpty=(e:SheetEdit)=>!e.cells.length&&!e.masked.length&&!e.rows&&!e.columns.length&&!e.names.length&&!e.order&&!e.widths?.length&&!e.formats?.length&&!e.formulas?.length&&!e.texts?.length;
 /** Spreadsheet column letters: 0 → A, 26 → AA. */
 export function columnLetter(i:number):string{let s='';for(let n=i+1;n>0;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s}
 /** Columns a formula reads, by letter or by [name]. */
@@ -112,11 +112,13 @@ export function dropColumns(base:DatasetView,e:SheetEdit,drop:ReadonlySet<number
  const left=columnOrder(base,e).filter(c=>!drop.has(c));if(!left.length)throw Error('至少要留一欄');let next=ordered(base,e,left);
  const names=[...base.columns,...e.columns.map(c=>c.name)];for(const [c,n] of e.names)names[c]=n;
  for(;;){const c=base.columns.length+next.columns.length-1;if(c<base.columns.length||columnOrder(base,next).includes(c)||inUse(c)||next.columns.some((q,i)=>q.formula&&i!==next.columns.length-1&&formulaColumns(q.formula,names,base.columns.length+i).uses.includes(c))||cellFormulas(next).some(v=>v[1]!==c&&reads(v[2],names).includes(c)))break;
-  const order=[...columnOrder(base,next)];next=ordered(base,{...next,columns:next.columns.slice(0,-1),cells:next.cells.filter(v=>v[1]!==c),masked:next.masked.filter(v=>v[1]!==c),names:next.names.filter(v=>v[0]!==c),...(next.formulas?{formulas:next.formulas.filter(v=>v[1]!==c)}:{}),...(next.texts?{texts:next.texts.filter(v=>v!==c)}:{}),...(next.widths?{widths:next.widths.filter(v=>v[0]!==c)}:{})},order)}
+  const order=[...columnOrder(base,next)];next=ordered(base,{...next,columns:next.columns.slice(0,-1),cells:next.cells.filter(v=>v[1]!==c),masked:next.masked.filter(v=>v[1]!==c),names:next.names.filter(v=>v[0]!==c),...(next.formulas?{formulas:next.formulas.filter(v=>v[1]!==c)}:{}),...(next.texts?{texts:next.texts.filter(v=>v!==c)}:{}),...(next.widths?{widths:next.widths.filter(v=>v[0]!==c)}:{}),...(next.formats?{formats:next.formats.filter(v=>v[0]!==c)}:{})},order)}
  return next;
 }
 export const showAllColumns=(e:SheetEdit):SheetEdit=>{const {order:_,...rest}=e;return rest};
 export function setWidth(e:SheetEdit,c:number,width:number|undefined):SheetEdit{const {widths,...rest}=e,list=[...(widths??[]).filter(w=>w[0]!==c),...(width===undefined?[]:[[c,Math.round(Math.max(30,Math.min(1000,width)))] as const])];return list.length?{...rest,widths:list}:rest}
+/** How the numbers of these columns are written; without a format, up to seven digits. */
+export function setFormat(e:SheetEdit,columns:readonly number[],format:ColumnFormat|undefined):SheetEdit{const {formats,...rest}=e,list=[...(formats??[]).filter(f=>!columns.includes(f[0])),...(format?columns.map(c=>[c,format] as const):[])];return list.length?{...rest,formats:list}:rest}
 /** A formula is kept with the letters its columns were made with, and shown with the letters above them now. */
 const TOKEN=/\[[^\]]*\]|\$?[A-Za-z]{1,3}\$?[1-9]\d*(?![\p{L}\w.])|\d[\w.]*|[\p{L}_][\p{L}\w]*/gu;
 function letters(formula:string,names:readonly string[],to:(c:number,cell:boolean)=>string){

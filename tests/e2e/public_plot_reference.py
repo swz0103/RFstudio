@@ -207,7 +207,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         marker=csv_marker(p)
         numeric([number(marker[2]),number(marker[3]),number(marker[4])],[n.f[k],reflection[k].real,reflection[k].imag])
         # The figure that is written carries the same curve: one scale from the screen to the paper.
-        panel=style(p,'檔案');panel.get_by_label('格式',exact=True).select_option('svg')
+        panel=style(p,'檔案');panel.get_by_label('檔案格式',exact=True).select_option('svg')
         svg=download(p,panel.get_by_role('button',name='輸出',exact=True))
         assert b"<svg" in svg and b"NaN" not in svg
         import xml.etree.ElementTree as ET
@@ -217,7 +217,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         screen,_=path_coords(drawn(p),trace["color"])
         assert paper.shape==screen.shape
         for axis in (0,1):assert straight(screen[:,axis],paper[:,axis])[2]<2e-4,'the written figure differs from the chart'
-        panel.get_by_label('格式',exact=True).select_option('png');panel.get_by_label('解析度',exact=True).select_option('300')
+        panel.get_by_label('檔案格式',exact=True).select_option('png');panel.get_by_label('解析度',exact=True).select_option('300')
         png=download(p,panel.get_by_role('button',name='輸出',exact=True))
         with Image.open(io.BytesIO(png)) as image:
             assert image.size[0]==round(85/25.4*300) and abs(image.info['dpi'][0]-300)<.03,(image.size,image.info)
@@ -226,7 +226,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         p.goto('about:blank');p.goto(PAGE);p.locator("#project").set_input_files({"name":"roundtrip.rfproject","mimeType":"application/octet-stream","buffer":binary})
         p.wait_for_function("document.querySelector('#status').textContent.includes('專案完整性驗證通過') && !document.querySelector('#bench').inert")
         go(p,'圖表');again,after=saved(p);assert after==before and again==binary,'binary roundtrip not byte-exact'
-        panel=style(p,'檔案');panel.get_by_label('格式',exact=True).select_option('svg')
+        panel=style(p,'檔案');panel.get_by_label('檔案格式',exact=True).select_option('svg')
         assert download(p,panel.get_by_role('button',name='輸出',exact=True))==svg,'SVG roundtrip not byte-exact'
         assert not errors,errors
         item={"fixture":upstream,"sha256":hashlib.sha256(data).hexdigest(),"ports":ports,"points":len(n),"curve_sample_checks":count,"max_svg_coordinate_error":worst,"max_committed_geometry_error":worst_geometry,"reference":rf.__version__}

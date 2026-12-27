@@ -32,4 +32,8 @@ async function resize(page, size) {
   await page.waitForFunction(w => innerWidth === w, size.width);
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
 }
-module.exports = { PAGE, analysis, details, go, resize, table, tool };
+/** Opens one group of the chart settings; the others close. */
+async function section(page, name) { const head = page.locator('.b-chart .b-props').getByRole('button', { name: name + '設定', exact: true }); if (await head.getAttribute('aria-expanded') !== 'true') await head.click(); }
+/** Presses the button that shows a look, changes what is in its box, and closes it. */
+async function styled(page, name, change) { await page.locator('.b-chart .b-props').getByRole('button', { name: name + '樣式', exact: true }).click(); const box = page.locator('.b-look'); await change(n => box.getByLabel(n, { exact: true }), async (n, v) => { await box.getByLabel(n, { exact: true }).fill(v); await page.keyboard.press('Enter'); }); await page.keyboard.press('Escape'); await box.waitFor({ state: 'detached' }); }
+module.exports = { PAGE, analysis, details, go, resize, section, styled, table, tool };

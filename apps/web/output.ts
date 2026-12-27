@@ -1,4 +1,5 @@
 import type {Plot} from '../../packages/chart/multi';
+import {figureCells,type FigureLayout} from '../../packages/model/plot';
 import {curveCsv} from '../../packages/chart/operations';
 import {zipFiles} from '../../packages/chart/export';
 import {exportPlotBatch} from '../../packages/app/export-plot-batch';
@@ -9,6 +10,8 @@ import type {BenchHost} from './host';
 
 const MEMORY='rf-studio-page';
 const clean=(s:string)=>s.replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').slice(0,80)||'chart';
+/** Kinds of files a chart can become. The choice stands beside every output button. */
+export const FIGURE_FILES=[['png','PNG'],['svg','SVG'],['pdf','PDF']] as const;
 /** Writes charts exactly as the chart page shows them. There is no second set of choices. */
 export class FigureOutput {
  page:Page=defaultPage();
@@ -20,14 +23,14 @@ export class FigureOutput {
   return this.page.clear?svg.replace(/(<rect width="\d+" height="\d+" fill=")#[0-9a-f]{6}/i,'$1none'):svg;
  }
  /** Several charts on one sheet as wide as the page; every panel keeps the page's proportions and text size. */
- combined(plots:readonly Plot[],columns:number,copy='-set'):string{
-  const {widthMm:w,heightMm:h}=this.page,cols=Math.min(columns,plots.length),rows=Math.ceil(plots.length/cols),gap=3,pw=(w-gap*(cols-1))/cols,ph=pw*h/w,head=plots.length>1?this.page.pt*25.4/72*1.5:0,H=rows*(ph+head)+gap*(rows-1);let face='';
-  const body=plots.map((p,i)=>{const x=(i%cols)*(pw+gap),y=Math.floor(i/cols)*(ph+head+gap),inner=this.svg(p,copy+i,{widthMm:pw,heightMm:ph}).replace(/<style>[\s\S]*?<\/style>/,m=>{face=m;return ''}).replace(/ width="[\d.]+mm" height="[\d.]+mm"/,'').replace('<svg ',`<svg x="${x.toFixed(3)}" y="${(y+head).toFixed(3)}" width="${pw.toFixed(3)}" height="${ph.toFixed(3)}" `);
+ combined(plots:readonly Plot[],f:FigureLayout,copy='-set'):string{
+  const {widthMm:w,heightMm:h}=this.page,{cells,rows}=figureCells(f),cols=Math.max(...cells.map(c=>c.x+c.w)),gap=f.space??3,pw=(w-gap*(cols-1))/cols,ph=pw*h/w,head=plots.length>1?this.page.pt*25.4/72*1.5:0,H=rows*(ph+head)+gap*(rows-1);if(pw<10)throw Error('圖太小了；請減少欄數或間隔');let face='';
+  const body=plots.map((p,i)=>{const c=cells[i],x=c.x*(pw+gap),y=c.y*(ph+head+gap),bw=c.w*pw+(c.w-1)*gap,bh=c.h*(ph+head)+(c.h-1)*gap-head,inner=this.svg(p,copy+i,{widthMm:bw,heightMm:bh}).replace(/<style>[\s\S]*?<\/style>/,m=>{face=m;return ''}).replace(/ width="[\d.]+mm" height="[\d.]+mm"/,'').replace('<svg ',`<svg x="${x.toFixed(3)}" y="${(y+head).toFixed(3)}" width="${bw.toFixed(3)}" height="${bh.toFixed(3)}" `);
    return (head?`<text x="${(x+.5).toFixed(3)}" y="${(y+head*.75).toFixed(3)}" font-family="Inter,Arial,sans-serif" font-weight="600" font-size="${(this.page.pt*25.4/72).toFixed(3)}" fill="#000">(${String.fromCharCode(97+i)})</text>`:'')+inner}).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${H.toFixed(3)}" width="${w}mm" height="${H.toFixed(3)}mm">${face}${this.page.clear?'':`<rect width="${w}" height="${H.toFixed(3)}" fill="#fff"/>`}${body}</svg>`;
  }
- figure(plots:readonly Plot[],columns:number,title:string){return this.run(async()=>{
-  const f=this.page.format,svg=this.combined(plots,columns),name=clean(title)+' 組圖.'+f;if(f==='pdf')return this.sheets([svg],this.page.widthMm,Number(/height="([\d.]+)mm"/.exec(svg)![1]),clean(title)+' 組圖');
+ figure(plots:readonly Plot[],layout:FigureLayout,title:string){return this.run(async()=>{
+  const f=this.page.format,svg=this.combined(plots,layout),name=clean(title)+' 組圖.'+f;if(f==='pdf')return this.sheets([svg],this.page.widthMm,Number(/height="([\d.]+)mm"/.exec(svg)![1]),clean(title)+' 組圖');
   download(new Blob([(f==='png'?await rasterizeSvg(svg,this.pixels,this.page.dpi):new TextEncoder().encode(svg)) as BlobPart],{type:f==='png'?'image/png':'image/svg+xml'}),name);return '已輸出 '+name})}
  private bytes(p:Plot,format:string){return format==='png'?rasterizeSvg(this.svg(p),this.pixels,this.page.dpi):Promise.resolve(new TextEncoder().encode(this.svg(p)))}
  private async run(work:()=>Promise<string>|string){try{this.host.report(await work())}catch(e){this.host.report('輸出失敗：'+(e instanceof Error?e.message:String(e)))}}

@@ -32,7 +32,11 @@ export function changeQuantity(p:Plot,t:Trace,mode:string){
   s[axis]={scale:'linear'};s.references=s.references.filter(r=>r.axis!==axis);if(s.axisTitles)delete s.axisTitles[axis];
   for(const i of [...(p.insets??[]),...(p.inset?[p.inset]:[])])delete i[axis];
  }
- if(p.traces.some(q=>(q.axis??'left')==='left'))return;
+ fillLeft(p);
+}
+/** With curves only at the right, they and their axis go to the left. */
+export function fillLeft(p:Plot){
+ const s=p.settings;if(!p.traces.length||p.traces.some(q=>(q.axis??'left')==='left'))return;
  for(const q of p.traces)delete q.axis;if(!s)return;
  s.left=s.right;s.right={scale:'linear'};s.references=s.references.filter(r=>r.axis!=='left').map(r=>r.axis==='right'?{...r,axis:'left' as const}:r);
  if(s.axisTitles){const {x,right}=s.axisTitles;s.axisTitles={...(x?{x}:{}),...(right?{left:right}:{})}}

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { analysis, details, go, table, tool } = require('./product.cjs');
+const { analysis, details, go, table, tool, styled } = require('./product.cjs');
 const { engine, kind, boxOf } = require('../support/browser.cjs');
 
 const root = path.resolve(__dirname, '../..'), url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href, pass = n => console.log('PASS', n);
@@ -67,8 +67,14 @@ const f = Array.from({ length: 40 }, (_, i) => 1 + i / 4), loss = (a, b) => [['f
   // The other charts.
   const other = async (n, columns) => { await table(p, 'map'); for (const [i, c] of columns.entries()) await button(c, p.locator('.w-win.on .b-table')).click(i ? { modifiers: ['Control'] } : {}); await button('其他圖').click(); await item(n); };
   await other('色圖', ['y', 'z']); assert.ok(await p.locator('.w-win.on .b-stage [data-map], .w-win.on .b-stage svg image, .w-win.on .b-stage svg rect').count() > 20);
-  await other('分布圖', ['z']); assert.ok(await p.locator('.w-win.on .b-stage [data-bars]').count()); await other('長條圖', ['y']); assert.ok(await p.locator('.w-win.on .b-stage [data-bars]').count());
+  // Colours, limits and contours are the user's own.
+  const props = p.locator('.b-chart .b-props'), curves = async () => { await details(p); await props.locator('.b-props-head').getByText('曲線', { exact: true }).click(); }, on = q => p.locator('.w-win.on .b-stage ' + q), color = (at, v) => at.evaluate((e, c) => { e.value = c; e.dispatchEvent(new Event('change', { bubbles: true })); }, v);
+  await curves(); await props.getByLabel('畫法', { exact: true }).selectOption('both'); await styled(p, '等高線', async (at, put) => { await put('等高線間隔', '0.5'); await put('等高線粗細', '2'); }); assert.ok(await on('[data-contour]').count() > 0); for (const v of await on('[data-contour]').evaluateAll(n => n.map(e => [Number(e.dataset.contour), e.getAttribute('stroke-width')]))) assert.ok(Math.abs(v[0] * 2 - Math.round(v[0] * 2)) < 1e-9 && v[1] === '2', String(v));
+  await styled(p, '色階', async (at, put) => { await color(at('色階第 1 色'), '#ffffff'); await put('色階下限', '0'); await put('色階上限', '10'); await shot('data-map'); }); assert.equal(await props.getByLabel('色階', { exact: true }).inputValue(), 'own'); assert.ok((await on('[data-color-bar] text').allTextContents()).includes('10'));
+  await other('分布圖', ['z']); assert.ok(await p.locator('.w-win.on .b-stage [data-bars]').count()); await other('長條圖', ['y']); assert.ok(await p.locator('.w-win.on .b-stage [data-bars]').count()); { await curves(); const wide = () => on('[data-bars] rect').first().evaluate(e => Number(e.getAttribute('width'))), was = await wide(); await styled(p, '長條', async (at, put) => { await put('長條寬度', '38'); await put('長條透明度', '50'); }); assert.ok(Math.abs(await wide() / was - .5) < .06, 'half as wide'); assert.equal(await on('[data-bars]').getAttribute('fill-opacity'), '0.5'); }
   await table(p, 'board_2'); await button('loss', p.locator('.w-win.on .b-table')).click(); await button('sd', p.locator('.w-win.on .b-table')).click({ modifiers: ['Control'] }); await button('其他圖').click(); await item('誤差圖'); assert.ok(await p.locator('.w-win.on .b-stage [data-error-bars]').count());
+  { await curves(); await styled(p, '誤差棒', async (at, put) => { await color(at('誤差棒顏色'), '#aa0000'); await put('誤差棒粗細', '2'); await put('誤差棒端點長', '0'); }); const e = on('[data-error-bars]'); assert.deepEqual(await e.evaluate(n => [n.getAttribute('stroke'), n.getAttribute('stroke-width'), /h/.test(n.getAttribute('d'))]), ['#aa0000', '2', false]);
+    await props.getByLabel('誤差畫成', { exact: true }).selectOption('band'); await props.getByLabel('填色', { exact: true }).selectOption('zero'); await styled(p, '填色', async (at, put) => { await color(at('填色顏色'), '#00aa55'); await put('填色透明度', '60'); }); assert.ok(await on('path[fill="#00aa55"][fill-opacity="0.4"]').count()); await shot('data-error'); await props.getByLabel('填色', { exact: true }).selectOption(''); await props.getByLabel('誤差畫成', { exact: true }).selectOption('bars'); await button('關閉圖表細節').click(); }
   // Text on the chart: signs, arrow, moving, removal.
   await p.locator('.w-win.on .b-stage svg').first().click({ button: 'right', position: { x: 420, y: 300 } }); await item('加文字'); await p.locator('.b-note-entry').fill('S_{21} \\Omega'); await p.keyboard.press('Enter');
   const note = p.locator('.b-chart-note'); assert.equal(await note.locator('text').textContent(), 'S21 Ω'); await note.click(); await button('箭頭').click(); await note.locator('path').first().waitFor({ state: 'attached' });
@@ -77,8 +83,8 @@ const f = Array.from({ length: 40 }, (_, i) => 1 + i / 4), loss = (a, b) => [['f
 
   // The same figure for the other file, and a PDF as large as the figure.
   await file('board_2').click({ button: 'right' }); await item(/其他 1 個檔案也畫成這樣/); 
-  await p.locator('.w-stat .b-tab[data-k^="p:"]').getByText('board_1', { exact: true }).click(); assert.ok(await p.locator('.w-win.on .b-stage [data-error-bars]').count(), 'the other file got the same chart'); await details(p); await p.locator('.b-props').getByText('檔案', { exact: true }).click(); await p.locator('.b-props').getByLabel('格式').click().catch(() => {}); await p.locator('.b-props').getByLabel('格式').selectOption('pdf').catch(() => p.locator('.b-choice-menu').getByText('PDF 向量圖').click());
-  await p.evaluate(() => { window.print = () => { window.printed = true; }; }); await button('輸出 PDF').click(); assert.ok(await p.evaluate(() => window.printed)); if (kind === 'chromium') {
+  await p.locator('.w-stat .b-tab[data-k^="p:"]').getByText('board_1', { exact: true }).click(); assert.ok(await p.locator('.w-win.on .b-stage [data-error-bars]').count(), 'the other file got the same chart'); await details(p); await p.locator('.b-props').getByText('檔案', { exact: true }).click(); await p.getByRole('toolbar').getByLabel('輸出格式').selectOption('pdf'); assert.equal(await p.locator('.b-page:visible .b-props-out').getByLabel('檔案格式').inputValue(), 'pdf', 'the same choice on both places');
+  await p.evaluate(() => { window.print = () => { window.printed = true; }; }); await button('輸出', p.locator('.b-page:visible .b-props-out')).click(); assert.ok(await p.evaluate(() => window.printed)); if (kind === 'chromium') {
     const doc = (await p.pdf({ preferCSSPageSize: true })).toString('latin1');
   assert.equal(doc.match(/\/Type\s*\/Page\b/g).length, 1); assert.match(doc, /MediaBox\s*\[0 0 24[01][\d.]* 18[01][\d.]*\]/); assert.doesNotMatch(doc, /\/Subtype\s*\/Image/);
   }
@@ -91,5 +97,9 @@ const f = Array.from({ length: 40 }, (_, i) => 1 + i / 4), loss = (a, b) => [['f
   await own.getByRole('button', { name: /也照樣擬合/ }).click(); assert.equal(await own.locator('.b-fit-files tbody tr').count(), 4); const [d] = await Promise.all([p.waitForEvent('download'), button('輸出表格').click()]); assert.match(fs.readFileSync(await d.path(), 'utf8'), /board_1/);
   await own.getByLabel('公式', { exact: true }).fill('p*sqrt('); await p.keyboard.press('Enter'); assert.equal(await own.locator('h1').innerText(), '還不能擬合');
   pass('a typed formula is fitted with its errors, for every file alike');
+  // Digits of a column: what is shown changes, the numbers do not, and undo takes it back.
+  await nav('圖表'); await table(p, 'board_2'); const head2 = p.locator('.w-win.on .b-table th[data-h="1"]'), format = async (style, n) => { await head2.click({ button: 'right' }); await item('數字格式'); const box = p.locator('.b-look'); await box.getByLabel('數字寫法').selectOption(style); if (n !== undefined) { await box.getByLabel('數字位數').fill(String(n)); await p.keyboard.press('Enter'); } await p.keyboard.press('Escape'); }, was = await text(1, 1);
+  await format('fixed', 2); assert.match(await text(1, 1), /^-?\d+\.\d\d$/); await format('sci', 3); assert.match(await text(1, 1), /^-?\d\.\d{3}e/); await shot('data-digits'); await format('', undefined); assert.equal(await text(1, 1), was);
+  pass('the digits of a column are chosen');
   assert.deepEqual(errors, []); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });

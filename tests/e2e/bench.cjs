@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { details, tool } = require('./product.cjs');
+const { details, tool, section, styled } = require('./product.cjs');
 const { engine, kind } = require('../support/browser.cjs');
 
 const root = path.resolve(__dirname, '../..');
@@ -117,11 +117,13 @@ const pass = n => console.log('PASS', n);
   assert.ok(Math.abs(sheet.x * 2 + sheet.width - room.x * 2 - room.width) < 4 && Math.abs(sheet.y * 2 + sheet.height - room.y * 2 - room.height) < 4, 'the sheet is centred');
   assert.ok(Math.abs(sheet.width / sheet.height - 85 / 64) < .01, 'the sheet has the proportions of the file');
   await tab('外觀');
-  for (const change of [() => button('X 軸主格線', panel).click(), () => pick('字體', 'times'), () => pick('配色', 'mono'), () => pick('圖例', 'bottom-left'), () => fill('字級', '10'), () => fill('X 軸名稱', 'Frequency / GHz'), () => fill('X 軸上限', '12'), () => button('顯示', panel).click(), () => button('English', panel).click()]) {
-    const before = await drawn(); await change(); await settle(); assert.notEqual(await drawn(), before, String(change));
+  for (const [group, change] of [['格線與外框', () => button('X 軸主格線', panel).click()], ['文字', () => pick('字體', 'times')], ['圖', () => pick('配色', 'mono')], ['圖例', () => pick('圖例', 'bottom-left')], ['文字', () => fill('字級', '10')], ['X 軸', () => fill('X 軸名稱', 'Frequency / GHz')], ['X 軸', () => fill('X 軸上限', '12')], ['圖', () => button('顯示', panel).click()], ['圖', () => button('English', panel).click()]]) {
+    await section(p, group); const before = await drawn(); await change(); await settle(); assert.notEqual(await drawn(), before, String(change));
   }
-  assert.match(await drawn(), /Frequency \(GHz\)/); await pick('字體', 'inter'); await fill('字級', '8'); await tab('檔案'); await pick('格式', 'svg'); await settle();
+  assert.match(await drawn(), /Frequency \(GHz\)/); await section(p, '文字'); await pick('字體', 'inter'); await fill('字級', '8'); await tab('檔案'); await pick('檔案格式', 'svg'); await settle();
   const file = await down(() => button('輸出', panel).click()), svg = file.data.toString(); assert.match(file.name, /\.svg$/);
+  // The kind of file is chosen beside the button of the ribbon as well, without opening anything.
+  { const bar = p.getByRole('toolbar'), kind = bar.getByLabel('輸出格式'); assert.equal(await kind.inputValue(), 'svg'); await kind.selectOption('png'); const png = await down(() => button('輸出', bar).click()); assert.match(png.name, /\.png$/); assert.equal(png.data.subarray(1, 4).toString(), 'PNG'); await kind.selectOption('svg'); await settle(); }
   assert.match(svg, /width="85mm"/); assert.match(svg, /@font-face/);
   // 8 pt text on an 85 mm wide figure.
   const size = Number(svg.match(/viewBox="0 0 (\d+)/)[1]), font = Number(svg.match(/font-size="([\d.]+)"/)[1]);
@@ -132,7 +134,7 @@ const pass = n => console.log('PASS', n);
   assert.equal(await p.evaluate(() => { const ids = [...document.querySelectorAll('clipPath')].map(c => c.id); return ids.length - new Set(ids).size; }), 0, 'every drawing has its own clip area');
   assert.match((await down(() => button('CSV 數據', panel).click())).name, /\.(csv|zip)$/); assert.match((await down(() => panel.getByRole('button', { name: /^全部 \d+ 張$/ }).click())).name, /\.zip$/);
   await button('透明', panel).click(); assert.match((await down(() => button('輸出', panel).click())).data.toString(), /<rect width="\d+" height="\d+" fill="none"\/>/); await button('透明', panel).click();
-  await tab('曲線'); await fill('線寬', '3'); assert.match(await drawn(), /stroke-width="3"/); await button('關閉圖表細節').click(); await tool(p, '輸出版面').click();
+  await tab('曲線'); await styled(p, '線條', (_, put) => put('線寬', '3')); await settle(); assert.match(await drawn(), /stroke-width="3"/); await button('關閉圖表細節').click(); await tool(p, '輸出版面').click();
   pass('figures come out at the chosen width, resolution and text size');
 
   await p.keyboard.press('Control+k'); await p.keyboard.type('穩定'); await p.keyboard.press('Enter');

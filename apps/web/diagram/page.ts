@@ -39,7 +39,7 @@ export class DiagramPage{
   this.scale.classList.add('bd-scale');this.scale.onfocus=()=>this.scale.select();
   this.out=new DiagramOutput(host,()=>({all:this.store.pages,now:this.store.page}));
   this.library=new PartLibrary(this.store,this.canvas,()=>this.toggle('library',false),report);
-  this.props=new DiagramProps(host,this.store,this.canvas,this.out,{close:()=>this.toggle('style',false),chart:go.chart,budget:go.budget,edit:()=>this.edit(),operate:w=>this.operate(w),importFile:()=>this.pickFile('.vsdx,.rfbook,.rfdiagram,.json',f=>this.drawing(f))});
+  this.props=new DiagramProps(host,this.store,this.canvas,this.out,{close:()=>this.toggle('style',false),chart:go.chart,budget:go.budget,edit:()=>this.edit(),operate:w=>this.operate(w),changed:()=>this.render(),importFile:()=>this.pickFile('.vsdx,.rfbook,.rfdiagram,.json',f=>this.drawing(f))});
   this.find=new FindBar(this.store,this.canvas,report);
   const c=this.canvas;
   this.left.setAttribute('aria-label','元件庫');this.right.setAttribute('aria-label','樣式');this.left.append(this.library.root);this.right.append(this.props.root);
@@ -60,7 +60,7 @@ export class DiagramPage{
  undo(){this.store.undo()}redo(){this.store.redo()}
  ribbon():Group[]{
   const c=this.canvas,at=(b:HTMLElement)=>{const r=b.getBoundingClientRect();return [r.left,r.bottom+5] as const};
-  return diagramTools(this.store,c,{open:this.open,quick:this.quick.on,finding:!this.find.root.hidden,toggle:s=>this.toggle(s),toggleQuick:()=>{this.quick.on=!this.quick.on;this.go.changed()},picture:()=>this.pickFile('image/*',f=>this.image(f)),find:()=>{this.find.show(this.find.root.hidden);this.go.changed()},turn:()=>this.turn(),group:()=>this.group(),ungroup:()=>{const s=this.store;s.edit(d=>ungroupShapes(d,s.ids))},output:()=>void this.out.write(),copy:()=>void this.out.copy(),report:t=>this.host.report(t),
+  return diagramTools(this.store,c,{open:this.open,quick:this.quick.on,finding:!this.find.root.hidden,sheet:this.out.sheet,setSheet:q=>{this.out.set(q);this.render()},toggle:s=>this.toggle(s),toggleQuick:()=>{this.quick.on=!this.quick.on;this.go.changed()},picture:()=>this.pickFile('image/*',f=>this.image(f)),find:()=>{this.find.show(this.find.root.hidden);this.go.changed()},turn:()=>this.turn(),group:()=>this.group(),ungroup:()=>{const s=this.store;s.edit(d=>ungroupShapes(d,s.ids))},output:()=>void this.out.write(),copy:()=>void this.out.copy(),report:t=>this.host.report(t),
    figures:b=>{if(c.mode==='figure'){c.setMode('select');return}openContextMenu([...FIGURES.map(([f,label,shortcut])=>({label,shortcut,run:()=>this.draw(f)})),'-',{label:'折線、曲線',shortcut:'P',run:()=>c.setMode('pen')}],...at(b),'畫圖形')},
    flips:b=>openContextMenu([{label:'左右翻轉',shortcut:'Ctrl H',run:()=>this.flip('x')},{label:'上下翻轉',shortcut:'Ctrl J',run:()=>this.flip('y')}],...at(b),'翻轉')});
  }
