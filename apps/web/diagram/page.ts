@@ -1,6 +1,8 @@
 import {arrangeSignalFlow} from '../../../packages/rf-visio/arrange';
 import {shapeOperation,takeApart,type ShapeOperation} from '../../../packages/rf-visio/shape-ops';
 import {copySelection,groupShapes,mirrorSelection,orientShapes,pasteSelection,reorderShapes,rotateSelection,selectionBounds,setLocked,setPage,shapePorts,topGroup,ungroupShapes,vectorNodes,type Drawing} from '../../../packages/rf-visio/drawing';
+import {adopt} from '../../../packages/rf-visio/adopt';
+import {isOpenLine} from '../../../packages/rf-visio/line-touch';
 import {parseDrawing} from '../../../packages/rf-visio/editor';
 import {isBackground} from '../../../packages/rf-visio/book';
 import {OPERATIONS} from './shape-icons';
@@ -95,7 +97,7 @@ export class DiagramPage{
   const s=this.store,c=this.canvas,d=s.drawing,ids=s.ids,shapes=d.shapes.filter(q=>s.chosen.has(q.id)),one=s.shape,paste:MenuItem={label:'貼上',shortcut:'Ctrl V',disabled:!this.clip,run:()=>this.put(at)};
   if(hit.node!==undefined){const i=hit.node;return [{label:'加節點',run:()=>c.addNode(i)},{label:'刪除節點',run:()=>c.removeNode(i)},'-',{label:'完成編輯',run:()=>c.escape()}]}
   if(hit.wire)return [{label:'寫文字',run:()=>c.write({wire:hit.wire!})},{label:'複製樣式',run:()=>c.paintFrom(false)},{label:'改樣式',run:()=>this.toggle('style',true)},'-',{label:'刪除',shortcut:'Del',run:()=>c.remove()}];
-  if(!hit.shape)return [paste,{label:'全選',shortcut:'Ctrl A',disabled:!d.shapes.length,run:()=>this.all()},{label:'依訊號流向排整齊',disabled:!d.connectors.length,run:()=>{const free=d.shapes.filter(q=>!q.hidden&&!q.locked).map(q=>q.id);if(s.edit(q=>arrangeSignalFlow(q,free)))c.fit()}},{label:'全部靠齊格線',disabled:!d.shapes.length,run:()=>c.straighten()},{label:'加文字',run:()=>c.add('annotation',at)},'-',{label:'顯示格線',checked:c.grid,run:()=>{c.grid=!c.grid;this.render()}},{label:'顯示尺標',checked:c.ruler,run:()=>{c.ruler=!c.ruler;this.render()}},...(d.page?.guides?[{label:'清除參考線',run:()=>{s.edit(q=>setPage(q,{guides:undefined}))}}] as MenuItem[]:[]),{label:'看全部',run:()=>c.fit()},'-',{label:'複製圖片',run:()=>void this.out.copy()},{label:'輸出',run:()=>void this.out.write()}];
+  if(!hit.shape)return [paste,{label:'全選',shortcut:'Ctrl A',disabled:!d.shapes.length,run:()=>this.all()},{label:'依訊號流向排整齊',disabled:!d.connectors.length,run:()=>{const free=d.shapes.filter(q=>!q.hidden&&!q.locked).map(q=>q.id);if(s.edit(q=>arrangeSignalFlow(q,free)))c.fit()}},{label:'全部靠齊格線',disabled:!d.shapes.length,run:()=>c.straighten()},{label:'對齊線端並接上元件',disabled:!d.shapes.some(q=>isOpenLine(q)),run:()=>{const had=d.connectors.length;if(s.edit(q=>adopt(q,()=>s.id())))this.host.report(`線端已對齊，接上 ${s.drawing.connectors.length-had} 條線`)}},{label:'加文字',run:()=>c.add('annotation',at)},'-',{label:'顯示格線',checked:c.grid,run:()=>{c.grid=!c.grid;this.render()}},{label:'顯示尺標',checked:c.ruler,run:()=>{c.ruler=!c.ruler;this.render()}},...(d.page?.guides?[{label:'清除參考線',run:()=>{s.edit(q=>setPage(q,{guides:undefined}))}}] as MenuItem[]:[]),{label:'看全部',run:()=>c.fit()},'-',{label:'複製圖片',run:()=>void this.out.copy()},{label:'輸出',run:()=>void this.out.write()}];
   const lock=shapes.every(q=>q.locked),grouped=shapes.some(q=>q.groupId),part=s.part,whole=shapes.length>0&&shapes.every(q=>topGroup(q)!==undefined&&topGroup(q)===topGroup(shapes[0]));
   const plot=one?.plotId&&this.host.plots().find(p=>p.id===one.plotId);
   return [...(plot?[{label:'打開量測圖',run:()=>this.go.chart(plot.id)}] as MenuItem[]:[]),

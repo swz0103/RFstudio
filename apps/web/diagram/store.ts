@@ -1,8 +1,8 @@
 import {type Drawing,type Shape,type ShapeStyle,type WireStyle,assertLockedUnchanged,closeGroup,emptyDrawing,inGroup,openGroup,topGroup,expandGroups,selectionBounds,shapeBounds} from '../../../packages/rf-visio/drawing';
 import {parseVsdx} from '../../../packages/rf-visio/vsdx';
 import {backdropOf,bookOf,copyNetworkToPage,isBackground,MAX_PAGES,parseDrawingBook,validatePageName,type DrawingBook,type DrawingPage} from '../../../packages/rf-visio/book';
-import {netOf,paperOf} from '../../../packages/rf-visio/page-setup';
-import {snapPage} from '../../../packages/rf-visio/snap';
+import {paperOf} from '../../../packages/rf-visio/page-setup';
+import {adopt} from '../../../packages/rf-visio/adopt';
 import {titleBlock,type TitleField,writeTitle} from '../../../packages/rf-visio/title-block';
 import {parseDrawing} from '../../../packages/rf-visio/editor';
 import {refreshSmart} from '../../../packages/rf-visio/smart-route';
@@ -97,7 +97,7 @@ export class DiagramStore{
  }
  /** A Visio drawing: every page becomes a page here. */
  async importVisio(bytes:ArrayBuffer,snap=true){
-  try{const {pages,notes}=await parseVsdx(bytes);this.receive(snap?pages.map(p=>isBackground(pages,p.id)?p:{...p,drawing:snapPage(p.drawing,netOf(p.drawing.page))}):pages,notes.length?`；${notes.join('，')}`:'')}catch(e){this.host.report('不能讀取這個 Visio 檔：'+(/[\u4e00-\u9fff]/.test((e as Error).message)?(e as Error).message:'格式不對或檔案損壞'))}
+  try{const {pages,notes}=await parseVsdx(bytes);this.receive(snap?pages.map(p=>isBackground(pages,p.id)?p:{...p,drawing:adopt(p.drawing,()=>this.id())}):pages,notes.length?`；${notes.join('，')}`:'')}catch(e){this.host.report('不能讀取這個 Visio 檔：'+(/[\u4e00-\u9fff]/.test((e as Error).message)?(e as Error).message:'格式不對或檔案損壞'))}
  }
  /** Files saved by the earlier diagram editor, a whole book or one page, arrive as new pages. */
  import(text:string,name:string){
