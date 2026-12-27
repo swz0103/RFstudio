@@ -294,6 +294,27 @@ test('wire appearance roundtrip and safe arrow rendering',()=>{
  assert.deepEqual(undo(apply(history(d),n)).present,d);
 });
 
+test('a line runs on under its filled head, never past where the head is wider',()=>{
+ const {headInset,headLength}=require('../../build/packages/rf-visio/line-ends.js');
+ // Where the line would only touch the head, and half the width of the head at a distance from its tip.
+ const heads={triangle:[1.3,(s,x)=>x/2.6],stealth:[1,(s,x)=>x*.4],diamond:[1.3,(s,x)=>Math.min(x,1.5*s-x)*2/3]};
+ for(const [kind,[touch,half]] of Object.entries(heads))for(const size of [.6,1,2,6])for(const width of [.5,1,2,4,10]){
+  const h={kind,size},s=headLength(h,width),at=headInset(h,width);
+  assert.ok(at>0&&at<=touch*s+1e-9);
+  if(half(s,s*.75)>width/2*1.2){assert.ok(touch*s-at>.1*s,`${kind} ${size} ${width} only touches`);assert.ok(half(s,at)>=width/2-1e-9,`${kind} ${size} ${width} sticks out`)}
+ }
+});
+test('a line ends flush where it meets a part, and keeps its round ends elsewhere',()=>{
+ const {defaultStyle}=require('../../build/packages/rf-visio/drawing.js');const line=(id,x,y,width,look={})=>({id,kind:'rectangle',x,y,width,height:1,label:'',ports:[],glyph:[{kind:'line',x1:0,y1:0,x2:100,y2:0}],style:{...defaultStyle,strokeWidth:4,...look}});
+ const draw=(...more)=>{const svg=renderSvg({...emptyDrawing(),shapes:[{id:'box',kind:'rectangle',x:100,y:0,width:60,height:40,label:''},...more]});return more.map(s=>svg.slice(svg.indexOf(`data-shape="${s.id}"`)).split('</g>')[0])};
+ const [touching,free]=draw(line('t',40,20,60),line('f',20,80,60));
+ assert.match(touching,/d="M0 0L60 0"[^>]*stroke-linecap="butt"/);assert.match(touching,/d="M0 0h\.001"/);assert.ok(!touching.includes('M60 0h'),'no round end inside the part');
+ assert.ok(!free.includes('butt'));
+ // The first dot of a dotted line is as wide as the line.
+ assert.match(draw(line('d',40,20,60,{lineType:'dot'}))[0],/d="M0 0L58 0"/);
+ let d=emptyDrawing();for(const [id,x] of [['a',10],['b',90]])d=addShape(d,{id,kind:'filter',x,y:20,width:20,height:20,label:id});
+ d=connect(d,{id:'w',from:{shapeId:'a',portId:'out'},to:{shapeId:'b',portId:'in'}});assert.match(renderSvg(d),/data-wire="w"[^>]*stroke-linecap="butt"/);
+});
 test('wire hit testing covers bends, tolerance, stacking and hidden endpoints',()=>{
  const {hitWire}=require('../../build/packages/rf-visio/interaction.js');
  const {setVisibility}=require('../../build/packages/rf-visio/drawing.js');
