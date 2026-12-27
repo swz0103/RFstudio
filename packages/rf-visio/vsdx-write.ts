@@ -1,4 +1,4 @@
-import {withDots} from './junction';
+import {isLoose,withDots} from './junction';
 import {textParts} from '../format/rich-text';
 import {FONT_FAMILIES,isFontFamily} from '../format/fonts';
 import {writeZip} from '../format/zip-write';
@@ -57,7 +57,7 @@ const union=(list:readonly Box[]):Box=>{const x=Math.min(...list.map(b=>b.x)),y=
 const solid=(b:Box):Box=>({x:b.width<.1?b.x-(.1-b.width)/2:b.x,y:b.height<.1?b.y-(.1-b.height)/2:b.y,width:Math.max(.1,b.width),height:Math.max(.1,b.height)});
 class PageWriter{
  private n=0;private readonly sheets=new Map<string,number>();private readonly connects:string[]=[];readonly pictures:string[]=[];private readonly seen:readonly Shape[];private readonly back:ReadonlySet<string>;private readonly layers:readonly string[];
- constructor(private readonly d:Drawing,private readonly fields:readonly string[]|undefined,private readonly media:(data:string)=>string|undefined){this.seen=d.shapes.filter(s=>!s.hidden);this.back=backParts(this.seen);this.layers=layerNames(d)}
+ constructor(private readonly d:Drawing,private readonly fields:readonly string[]|undefined,private readonly media:(data:string)=>string|undefined){this.seen=d.shapes.filter(s=>!s.hidden&&!isLoose(s));this.back=backParts(this.seen);this.layers=layerNames(d)}
  private open(type:string,id:number,cells:string,member=''){return `<Shape ID="${id}" Type="${type}" LineStyle="0" FillStyle="0" TextStyle="0">${cells}${member}`}
  private member(s:Shape){return this.layers.length>1?cell('LayerMember',String(this.layers.indexOf(shapeLayer(s)))):''}
  private body(run:Run,of:Box,id:number,box:Box,extra='',tail=''){
@@ -86,8 +86,9 @@ class PageWriter{
   const segs:Seg[]=curve?[curve]:path.slice(1).map((p,i)=>({a:path[i],b:p}));if(!segs.length)segs.push({a,b});
   // A level or upright connector has no height or width; Visio then gives it a quarter inch around the line.
   const FLAT=24,dx=b.x-a.x,dy=a.y-b.y,thinX=Math.abs(dx)<.01,thinY=Math.abs(dy)<.01,wide=thinX?FLAT:dx,high=thinY?FLAT:dy,to=(p:P)=>({x:thinX?(p.x-a.x+FLAT/2)/FLAT:(p.x-a.x)/wide,y:thinY?(a.y-p.y+FLAT/2)/FLAT:(a.y-p.y)/high});
-  const ax=(a.x-of.x)/96,ay=(of.y+of.height-a.y)/96,bx=(b.x-of.x)/96,by=(of.y+of.height-b.y)/96,ends=[w.from,w.to].map(e=>({sheet:this.sheets.get(e.shapeId)!,k:shapePorts(d.shapes.find(q=>q.id===e.shapeId)!).findIndex(p=>p.id===e.portId)+1})),glue=(i:number)=>`PAR(PNT(Sheet.${ends[i].sheet}!Connections.X${ends[i].k},Sheet.${ends[i].sheet}!Connections.Y${ends[i].k}))`;
-  ends.forEach((e,i)=>this.connects.push(`<Connect FromSheet="${id}" FromCell="${i?'EndX':'BeginX'}" FromPart="${i?12:9}" ToSheet="${e.sheet}" ToCell="Connections.X${e.k}" ToPart="${99+e.k}"/>`));
+  const ax=(a.x-of.x)/96,ay=(of.y+of.height-a.y)/96,bx=(b.x-of.x)/96,by=(of.y+of.height-b.y)/96,ends=[w.from,w.to].map(e=>({sheet:this.sheets.get(e.shapeId),k:shapePorts(d.shapes.find(q=>q.id===e.shapeId)!).findIndex(p=>p.id===e.portId)+1})),glue=(i:number)=>ends[i].sheet===undefined?undefined:`PAR(PNT(Sheet.${ends[i].sheet}!Connections.X${ends[i].k},Sheet.${ends[i].sheet}!Connections.Y${ends[i].k}))`;
+  // An end in the open holds on to nothing.
+  ends.forEach((e,i)=>e.sheet!==undefined&&this.connects.push(`<Connect FromSheet="${id}" FromCell="${i?'EndX':'BeginX'}" FromPart="${i?12:9}" ToSheet="${e.sheet}" ToCell="Connections.X${e.k}" ToPart="${99+e.k}"/>`));
   let t={cells:'',sections:'',text:''};if(w.label){const at=wireTextPlace(d,w),size=wireText(w),n=textWidth(w.label,size),box=at.level?{x:at.x-n/2,y:at.y-7-size,width:n,height:size*1.2}:{x:at.x+8,y:at.y-size*.6,width:n,height:size*1.2},corner={x:Math.min(a.x,a.x+wide)-(thinX?FLAT/2:0),y:0,width:0,height:0};
    // The box of a connector starts at its first end; its sides may run backwards.
    t=words([{text:w.label,size}],box,at.level?'middle':'start',{...faceOf({...defaultStyle,fontFamily:'inter'}),colour:s.stroke,opacity:s.opacity},{...corner,x:thinX?a.x-FLAT/2:a.x,y:thinY?a.y+FLAT/2:a.y})}
@@ -109,7 +110,7 @@ class PageWriter{
  write():string{
   const paper={x:0,y:0,...paperOf(this.d.page)},ids=new Set(this.seen.map(s=>s.id)),colour=this.d.page?.color;let out='';
   if(colour&&colour.toLowerCase()!=='#ffffff')out+=this.open('Shape',++this.n,placed(paper,paper)+cell('LinePattern',0)+cell('FillForegnd',colour)+cell('FillPattern',1)+cell('LockSelect',1))+geometry([[0,0],[1,0],[1,1],[0,1]].map((p,i,l)=>({a:{x:p[0],y:p[1]},b:{x:l[(i+1)%4][0],y:l[(i+1)%4][1]}})),true,p=>p,0,true,false)+'</Shape>';
-  out+=this.level(this.seen,this.d.connectors.filter(w=>ids.has(w.from.shapeId)&&ids.has(w.to.shapeId)),'',paper);
+  for(const s of this.d.shapes)if(isLoose(s)&&!s.hidden)ids.add(s.id);out+=this.level(this.seen,this.d.connectors.filter(w=>ids.has(w.from.shapeId)&&ids.has(w.to.shapeId)),'',paper);
   return HEAD+`<PageContents xmlns="${NS}" xmlns:r="${REL}" xml:space="preserve">${out?`<Shapes>${out}</Shapes>`:''}${this.connects.length?`<Connects>${this.connects.join('')}</Connects>`:''}</PageContents>`;
  }
 }
