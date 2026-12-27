@@ -25,6 +25,10 @@ export class FigureOutput {
   const curves=this.host.curves(p),size=p.aspectRatio===undefined?arrange(p,curves,pageSize(p,{...this.page,...box})):undefined,svg=svgExport({...p,id:p.id+copy},curves,size,box.widthMm).replace('<svg ','<svg stroke-linejoin="round" ');
   return this.page.clear?svg.replace(/(<rect width="\d+" height="\d+" fill=")#[0-9a-f]{6}/i,'$1none'):svg;
  }
+ /** The box of the legend on paper: its size in millimetres, and what each side would be at the size of its names. */
+ legend(p:Plot):{wide:number;high:number;mm:number;usual:readonly [number,number]}|undefined{
+  const m=/viewBox="0 0 ([\d.]+)[\s\S]*?data-lw="([\d.]+)" data-lh="([\d.]+)" data-usual="([\d.]+) ([\d.]+)"/.exec(this.svg(p));if(!m)return undefined;const mm=this.page.widthMm/Number(m[1]);return {wide:Number(m[2])*mm,high:Number(m[3])*mm,mm,usual:[Number(m[4]),Number(m[5])]};
+ }
  /** What the window before the output shows: the letters as the file will have them. */
  shown(p:Plot,copy:string){const svg=this.svg(p,copy);return this.page.format==='emf'?officeFonts(svg):svg}
  /** Several charts on one sheet as wide as the page; every panel keeps the page's proportions and text size. */

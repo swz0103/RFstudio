@@ -115,9 +115,10 @@ export class DiagramPage{
  private turn(way=1){const s=this.store;s.edit(d=>s.chosen.size===1&&way>0?orientShapes(d,s.ids,'rotate'):rotateSelection(d,s.ids,90*way))}
  private flip(axis:'x'|'y'){const s=this.store;s.edit(d=>s.chosen.size===1?orientShapes(d,s.ids,axis==='x'?'flipX':'flipY'):mirrorSelection(d,s.ids,axis))}
  // ---- clipboard
- private take():string{const s=this.store;if(!s.chosen.size)return '';this.clip=copySelection(s.drawing,s.ids);this.pasted=0;return CLIP+JSON.stringify(this.clip)}
+ private take():string{const s=this.store;if(!s.chosen.size)return '';this.clip=copySelection(s.drawing,s.ids);this.pasted=0;this.canvas.spot=undefined;return CLIP+JSON.stringify(this.clip)}
+ /** To the place that was pressed after copying; again and again there, each a little further. */
  private put(at?:{x:number;y:number}){
-  const s=this.store;if(!this.clip?.shapes.length)return;const b=selectionBounds(this.clip,this.clip.shapes.map(q=>q.id)),n=++this.pasted*this.canvas.apart,to=at&&this.canvas.snapped({x:at.x-b.width/2,y:at.y-b.height/2});
+  const s=this.store;if(!this.clip?.shapes.length)return;const spot=at?undefined:this.canvas.takeSpot();if(spot?.fresh)this.pasted=0;if(!at&&spot){const n=this.pasted*this.canvas.apart;at={x:spot.x+n,y:spot.y+n}}const b=selectionBounds(this.clip,this.clip.shapes.map(q=>q.id)),n=++this.pasted*this.canvas.apart,to=at&&this.canvas.snapped({x:at.x-b.width/2,y:at.y-b.height/2});
   try{const r=pasteSelection(s.drawing,{...this.clip,shapes:this.clip.shapes.map(q=>{const c={...q};delete c.locked;return c})},s.id,to?to.x-b.x:n,to?to.y-b.y:n);s.commit(this.canvas.placed(r.drawing,r.ids),r.ids)}catch(e){this.host.report(problem(e))}
  }
  private twin(){const s=this.store;if(!s.chosen.size)return;try{const r=pasteSelection(s.drawing,copySelection(s.drawing,s.ids),s.id,this.canvas.apart,this.canvas.apart);s.commit(this.canvas.placed(r.drawing,r.ids),r.ids)}catch(e){this.host.report(problem(e))}}
@@ -126,7 +127,7 @@ export class DiagramPage{
  private paste(e:ClipboardEvent){
   if(!this.shown||this.typing(e.target))return;const f=Array.from(e.clipboardData?.files??[]).find(f=>f.type.startsWith('image/')),t=e.clipboardData?.getData('text/plain')??'';
   if(f){e.preventDefault();void this.image(f);return}if(t.startsWith(CLIP)){e.preventDefault();try{const d=parseDrawing(t.slice(CLIP.length));if(JSON.stringify(d)!==JSON.stringify(this.clip)){this.clip=d;this.pasted=0}}catch{this.host.report('剪貼簿的內容不能使用');return}this.put();return}
-  if(t.trim()&&t.length<=2000){e.preventDefault();const s=this.store,id=s.id(),q=newShape(id,'annotation',this.canvas.middle,styleFor('annotation'));s.edit(d=>this.canvas.placed(addShape(d,{...q,label:t.trim()}),[id]),[id])}
+  if(t.trim()&&t.length<=2000){e.preventDefault();const s=this.store,id=s.id(),q=newShape(id,'annotation',this.canvas.takeSpot()??this.canvas.middle,styleFor('annotation'));s.edit(d=>this.canvas.placed(addShape(d,{...q,label:t.trim()}),[id]),[id])}
  }
  // ---- files
  private pickFile(accept:string,run:(f:File)=>unknown){const i=el('input');i.type='file';i.accept=accept;i.onchange=()=>{const f=i.files?.[0];if(f)void run(f)};i.click()}
@@ -134,7 +135,7 @@ export class DiagramPage{
  /** Drawings opened or dropped anywhere in the program. */
  async receive(files:readonly File[]){for(const f of files)await this.drawing(f)}
  /** Pictures are made small enough to travel inside the project. */
- private async image(f:File,at=this.canvas.middle){
+ private async image(f:File,at:{x:number;y:number}=this.canvas.takeSpot()??this.canvas.middle){
   try{
    const bitmap=await createImageBitmap(f),flat=f.type==='image/jpeg';let side=1400,data='',w=0,h=0;
    for(;;){const k=Math.min(1,side/Math.max(bitmap.width,bitmap.height));w=Math.max(1,Math.round(bitmap.width*k));h=Math.max(1,Math.round(bitmap.height*k));const c=el('canvas');c.width=w;c.height=h;const g=c.getContext('2d');if(!g)throw Error('無法建立圖片');g.drawImage(bitmap,0,0,w,h);data=c.toDataURL(flat?'image/jpeg':'image/png',.88);if(data.length>800_000&&!flat){const j=c.toDataURL('image/webp',.88);if(j.startsWith('data:image/webp')&&j.length<data.length)data=j}if(data.length<=1_400_000||side<400)break;side=Math.round(side*.75)}

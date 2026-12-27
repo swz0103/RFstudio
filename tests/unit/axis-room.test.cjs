@@ -50,6 +50,7 @@ test('limits typed for a group delay in seconds are read in nanoseconds',()=>{
 test('legend columns, a line at a value and the font of names reach the drawing',()=>{
  const ts=['a','b','c','d'].map(k=>trace(k,'db')),cs=ts.map((t,k)=>curve(t,[-1-k,-2-k],'幅度 (dB)')),draw=s=>{const p=plot(ts,s);return renderPlot(p,cs,false,arrange(p,cs,box))},style=c=>({background:'#ffeecc',opacity:1,border:true,columns:c}),rows=svg=>new Set([...svg.slice(svg.indexOf('data-legend')).matchAll(/<text x="\d+(?:\.\d+)?" y="([\d.]+)"/g)].map(m=>m[1])).size;
  for(const c of [1,2,4]){const svg=draw({legendAuto:false,legendStyle:style(c)});assert.equal(rows(svg),Math.ceil(4/c),c+' columns');assert.match(svg,/fill="#ffeecc"/)}
+ const box1=svg=>/data-lw="([\d.]+)" data-lh="([\d.]+)"/.exec(svg).slice(1).map(Number),one=box1(draw({legendAuto:false,legendStyle:style(1)})),big=box1(draw({legendAuto:false,legendStyle:{...style(1),wide:2,high:1.5}})),low=box1(draw({legendAuto:false,legendStyle:{...style(1),wide:.6}}));assert.ok(Math.abs(big[0]-10-2*(one[0]-10))<.1&&Math.abs(big[1]-10-1.5*(one[1]-10))<.1);assert.ok(low[0]<=one[0]&&low[0]>40,'never narrower than the names');
  const p=plot([ts[0]],{references:[{axis:'left',value:-10}]});assert.ok(viewport(p,[cs[0]]).left[0]<=-10,'the line is in sight');
  assert.match(draw({appearance:{...lookAppearance('paper'),textFont:'times'}}),/data-axis-title="left"[^>]*>|font-family="Times/);
 });

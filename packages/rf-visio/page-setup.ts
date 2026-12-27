@@ -23,10 +23,16 @@ export function scaleAt(pixelsPerMm:number):{readonly step:number;readonly line:
 }
 /** Files read from Visio before the grid followed the view kept its millimetre grid as fixed numbers. */
 const follows=(p:PageSetup|undefined)=>p?.gap===undefined||p.gap===18.898&&p.snap===3.78;
+/** Height in the drawing at which Y is zero: the lower edge of the paper, unless the page has a start of its own. A start
+ * closer to the top than one step only says where the lines run, as in files from Visio; it is counted on to the last line of the paper. */
+function zeroY(p:PageSetup|undefined):number{
+ const h=paperOf(p).height,turn=follows(p)?10*MM:p!.gap!,near=Math.round(h/turn)*turn,end=Math.abs(near-h)<.6?near:h;if(p?.y===undefined)return end;if(p.y>=turn)return p.y;
+ const up=(((end-p.y)%turn)+turn)%turn;return end-(turn-up<.02?0:up);
+}
 /** The grid as it is at this view: it follows the ruler and the zoom unless the page has a distance of its own. */
 export function gridAt(p:PageSetup|undefined,zoom:number){
  const own=follows(p)?undefined:p!.gap!,s=scaleAt(MM*zoom),snap=p?.gap!==undefined&&own===undefined?undefined:p?.snap;
- return {auto:own===undefined,gap:own??s.line*MM,strong:own===undefined?s.step*MM:own*5,snap:snap??(own===undefined?s.line*MM:own),ownSnap:snap,x:p?.x??0,y:p?.y??0};
+ return {auto:own===undefined,gap:own??s.line*MM,strong:own===undefined?s.step*MM:own*5,snap:snap??(own===undefined?s.line*MM:own),ownSnap:snap,x:p?.x??0,y:zeroY(p)};
 }
 /** What a whole page is put to: the grid as it is at full size, whatever the view shows now. */
 export const netOf=(p:PageSetup|undefined)=>{const g=gridAt(p,1);return {step:g.snap,x:g.x,y:g.y}};

@@ -1,6 +1,6 @@
 import {Rulers} from './ruler';
 import {touches,type Seg} from '../../../packages/rf-visio/contours';
-import {anchorOf,snapEach,snapPage,snapTogether,stepTo,type Net} from '../../../packages/rf-visio/snap';
+import {anchorOf,resizePaper,snapEach,snapPage,snapTogether,stepTo,type Net} from '../../../packages/rf-visio/snap';
 import {gridAt,MM,netOf,paperOf} from '../../../packages/rf-visio/page-setup';
 import {isOpenLine} from '../../../packages/rf-visio/line-touch';
 import {shapeOf} from '../../../packages/rf-visio/shape-ops';
@@ -12,7 +12,8 @@ import {moveWirePiece,portDirection,layWire,refreshSmart,wirePieces} from '../..
 import {spec,type SymbolKind} from '../../../packages/rf-visio/symbols';
 import {paintLook,pickLook,type Look} from '../../../packages/rf-visio/text';
 import {drag,rightPull} from '../frame/panes';
-import {el,onResize} from '../dom';
+import {el,onResize,refill} from '../dom';
+import {formatted,richNodes,textKeys} from '../rich-field';
 import {nextParts,partButton,remember} from './parts';
 import {problem,styleFor,WIRE_STYLE,type DiagramStore} from './store';
 /** The smallest and the largest view, as a fraction of the true size. */
@@ -43,7 +44,7 @@ export class DiagramCanvas{
   this.rulers.root.addEventListener('pointerdown',e=>{const side=(e.target as Element).closest('.bd-ruler');if(!side||e.button)return;this.pullGuide(e,side.classList.contains('top')?'y':'x',-1)});
   s.addEventListener('pointerdown',e=>this.down(e));
   s.addEventListener('pointermove',e=>{this.rulers.point(this.screen(e));if(this.finger.has(e.pointerId))this.finger.set(e.pointerId,{x:e.clientX,y:e.clientY});if(this.pinch)return this.pinching();if(this.session)this.guard(()=>this.session!.move(this.at(e),e));else this.idle(e)});
-  const end=(e:PointerEvent,ok:boolean)=>{this.finger.delete(e.pointerId);if(this.pinch){if(!this.finger.size)this.pinch=undefined;return}const x=this.session;this.session=undefined;s.classList.remove('grabbing');if(!x)return;if(ok)this.guard(()=>x.up(this.at(e),e));else x.cancel?.();this.paint();if(ok)this.tap(e)};
+  const end=(e:PointerEvent,ok:boolean)=>{this.finger.delete(e.pointerId);if(this.pinch){if(!this.finger.size)this.pinch=undefined;return}const x=this.session;this.session=undefined;s.classList.remove('grabbing');if(!x)return;if(ok&&!e.button&&this.mode==='select'&&this.from&&Math.hypot(e.clientX-this.from.x,e.clientY-this.from.y)<4)this.spot={...this.at(e),fresh:true,page:this.store.active};if(ok)this.guard(()=>x.up(this.at(e),e));else x.cancel?.();this.paint();if(ok)this.tap(e)};
   s.addEventListener('pointerup',e=>end(e,true));s.addEventListener('pointercancel',e=>end(e,false));s.addEventListener('pointerleave',()=>{this.rulers.point(null);if(!this.session&&this.hover){this.hover='';this.overlay()}});
   s.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();if(this.mode==='pen'&&this.pen.length){this.finishPen(false);return}const p=this.at(e),pin=this.pinAt(e.target);if(pin!==undefined){this.on.menu(e,p,{pin});return}const node=this.nodeAt(e.target),id=this.part(p),wire=id?undefined:hitWire(this.store.drawing,p,7/this.view.zoom)??undefined;if(node===undefined){if(id){if(!this.store.chosen.has(id))this.store.pick([id])}else if(wire)this.store.pick([],wire)}this.closeStrip();this.on.menu(e,p,{...(id?{shape:id}:{}),...(wire?{wire}:{}),...(node===undefined?{}:{node})})});
   s.addEventListener('wheel',e=>{e.preventDefault();this.closeStrip();const k=e.deltaMode===1?18:1;if(e.ctrlKey||e.metaKey)this.zoom(this.view.zoom*Math.exp(-e.deltaY*k*(Math.abs(e.deltaY)<40?.01:.0022)),this.screen(e));else{this.view={...this.view,x:this.view.x-(e.shiftKey?e.deltaY:e.deltaX)*k,y:this.view.y-(e.shiftKey?0:e.deltaY)*k};this.keep()}},{passive:false});
@@ -63,6 +64,9 @@ export class DiagramCanvas{
  private screen(e:{clientX:number;clientY:number}):Point{const r=this.svg.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}
  at(e:{clientX:number;clientY:number}):Point{const p=this.screen(e);return {x:(p.x-this.view.x)/this.view.zoom,y:(p.y-this.view.y)/this.view.zoom}}
  toScreen(p:Point):Point{return {x:p.x*this.view.zoom+this.view.x,y:p.y*this.view.zoom+this.view.y}}
+ /** The place on this page that was pressed last, for what is pasted next. */
+ spot:(Point&{fresh:boolean;page:string})|undefined;
+ takeSpot(){const q=this.spot;if(!q||q.page!==this.store.active)return undefined;this.spot={...q,fresh:false};return q}
  get middle():Point{return this.at({clientX:this.svg.getBoundingClientRect().left+this.root.clientWidth/2,clientY:this.svg.getBoundingClientRect().top+this.root.clientHeight/2})}
  private keep(){this.fitted=false;this.views.set(this.store.active,this.view);this.closeEditor();this.place();this.on.view()}
  zoom(to:number,at:Point={x:this.root.clientWidth/2,y:this.root.clientHeight/2}){this.view=zoomAt(this.view,at,Math.max(LEAST,Math.min(MOST,to)));this.keep()}
@@ -296,7 +300,7 @@ export class DiagramCanvas{
  private paperPull=false;
  private dragPaper(side:string,from:Point){
   const s=this.store,d=s.drawing,old=paperOf(d.page),mm=(v:number)=>+(Math.max(20,Math.min(5000,Math.round(v/MM)))*MM).toFixed(3);let now=d;
-  const put=(p:Point)=>setPage(d,{width:side.includes('e')?mm(old.width+p.x-from.x):old.width,height:side.includes('s')?mm(old.height+p.y-from.y):old.height});this.paperPull=true;const end=()=>{this.paperPull=false};
+  const put=(p:Point)=>resizePaper(d,side.includes('e')?mm(old.width+p.x-from.x):old.width,side.includes('s')?mm(old.height+p.y-from.y):old.height);this.paperPull=true;const end=()=>{this.paperPull=false};
   this.session={move:p=>{now=put(p);const q=paperOf(now.page),z=this.view.zoom,a={x:q.width-12/z,y:q.height-12/z};this.preview(now,`<text class="bd-paper-size" x="${a.x}" y="${a.y}" font-size="${14/z}" text-anchor="end">${Math.round(q.width/MM)} × ${Math.round(q.height/MM)} mm</text>`)},up:()=>{end();if(now!==d)s.commit(now)},cancel:end};this.overlay();
  }
  private dragName(id:string,from:Point){
@@ -361,10 +365,10 @@ export class DiagramCanvas{
  write(at:{shape?:string;wire?:string},fresh=false){
   this.closeEditor();const s=this.store,d=s.drawing,z=this.view.zoom,shape=at.shape&&d.shapes.find(q=>q.id===at.shape),wire=at.wire&&d.connectors.find(q=>q.id===at.wire);if(!shape&&!wire||shape&&shape.locked){if(shape)this.on.report('這個物件鎖定了；先解除鎖定');return}
   let c:Point,size:number,text:string;if(shape){const b=caption(shape).box;c={x:b.x+b.width/2,y:b.y+b.height/2};size=shape.style?.fontSize??13;text=shape.label}else{const q=wireTextPlace(d,wire as Exclude<typeof wire,''|undefined>);c={x:q.x,y:q.y-10};size=wireText(wire as Exclude<typeof wire,''|undefined>);text=(wire as {label?:string}).label??''}
-  const box=el('textarea','bd-type');box.value=text;box.rows=1;box.setAttribute('aria-label',shape?'元件文字':'線上的文字');box.style.fontSize=Math.max(12,size*z)+'px';const p=this.toScreen(c),grow=()=>{box.style.width='40px';box.style.height='0';box.style.width=Math.max(90,box.scrollWidth+18)+'px';box.style.height=box.scrollHeight+'px';box.style.left=p.x+'px';box.style.top=p.y+'px'};
-  let done=false;const finish=(ok:boolean)=>{if(done)return;done=true;const v=box.value.replace(/\s+$/,'');this.editor=undefined;box.remove();
+  const box=el('textarea','bd-type');box.value=text;box.rows=1;box.setAttribute('aria-label',shape?'元件文字':'線上的文字');box.style.fontSize=Math.max(12,size*z)+'px';const p=this.toScreen(c),grow=()=>{box.style.width='40px';box.style.height='0';box.style.width=Math.max(90,box.scrollWidth+18)+'px';box.style.height=box.scrollHeight+'px';box.style.left=p.x+'px';box.style.top=p.y+'px';seen.style.left=p.x+'px';seen.style.top=p.y+box.offsetHeight/2+6+'px';const as=formatted(box.value);seen.hidden=!as;if(as)refill(seen,...richNodes(box.value))};const seen=el('div','bd-type-seen');seen.hidden=true;textKeys(box);
+  let done=false;const finish=(ok:boolean)=>{if(done)return;done=true;const v=box.value.replace(/\s+$/,'');this.editor=undefined;box.remove();seen.remove();
    if(shape){if(fresh&&!v){s.undo();return}if(ok&&v!==shape.label)s.edit(q=>renameShape(q,shape.id,v))}else if(ok&&v!==text)s.edit(q=>labelWire(q,at.wire!,v.replace(/\n/g,' ')))};
-  box.oninput=grow;box.onblur=()=>finish(true);box.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'){finish(false);this.svg.focus()}else if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();finish(true);this.svg.focus()}};this.editor=box;this.root.append(box);grow();box.focus();box.select();
+  box.oninput=grow;box.onblur=()=>finish(true);box.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'){finish(false);this.svg.focus()}else if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();finish(true);this.svg.focus()}};this.editor=box;this.root.append(seen,box);grow();box.focus();box.select();
  }
  private closeEditor(){const b=this.editor;if(b)b.blur()}
  // ---- keys shared with the page
