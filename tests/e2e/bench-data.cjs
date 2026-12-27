@@ -77,8 +77,8 @@ const f = Array.from({ length: 40 }, (_, i) => 1 + i / 4), loss = (a, b) => [['f
 
   // The same figure for the other file, and a PDF as large as the figure.
   await file('board_2').click({ button: 'right' }); await item(/其他 1 個檔案也畫成這樣/); 
-  await p.locator('.w-stat .b-tab[data-k^="p:"]').getByText('board_1', { exact: true }).click(); assert.ok(await p.locator('.w-win.on .b-stage [data-error-bars]').count(), 'the other file got the same chart'); await details(p); await p.locator('.b-props').getByText('檔案', { exact: true }).click(); await p.locator('.b-props').getByLabel('格式').click().catch(() => {}); await p.locator('.b-props').getByLabel('格式').selectOption('pdf').catch(() => p.locator('.b-choice-menu').getByText('PDF 向量圖').click());
-  await p.evaluate(() => { window.print = () => { window.printed = true; }; }); await button('輸出 PDF').click(); assert.ok(await p.evaluate(() => window.printed)); if (kind === 'chromium') {
+  await p.locator('.w-stat .b-tab[data-k^="p:"]').getByText('board_1', { exact: true }).click(); assert.ok(await p.locator('.w-win.on .b-stage [data-error-bars]').count(), 'the other file got the same chart'); await details(p); await p.locator('.b-props').getByText('檔案', { exact: true }).click(); await p.getByRole('toolbar').getByLabel('輸出格式').selectOption('pdf'); assert.equal(await p.locator('.b-page:visible .b-props-out').getByLabel('檔案格式').inputValue(), 'pdf', 'the same choice on both places');
+  await p.evaluate(() => { window.print = () => { window.printed = true; }; }); await button('輸出', p.locator('.b-page:visible .b-props-out')).click(); assert.ok(await p.evaluate(() => window.printed)); if (kind === 'chromium') {
     const doc = (await p.pdf({ preferCSSPageSize: true })).toString('latin1');
   assert.equal(doc.match(/\/Type\s*\/Page\b/g).length, 1); assert.match(doc, /MediaBox\s*\[0 0 24[01][\d.]* 18[01][\d.]*\]/); assert.doesNotMatch(doc, /\/Subtype\s*\/Image/);
   }

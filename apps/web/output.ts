@@ -9,6 +9,8 @@ import type {BenchHost} from './host';
 
 const MEMORY='rf-studio-page';
 const clean=(s:string)=>s.replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').slice(0,80)||'chart';
+/** Kinds of files a chart can become. The choice stands beside every output button. */
+export const FIGURE_FILES=[['png','PNG'],['svg','SVG'],['pdf','PDF']] as const;
 /** Writes charts exactly as the chart page shows them. There is no second set of choices. */
 export class FigureOutput {
  page:Page=defaultPage();

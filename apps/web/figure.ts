@@ -5,7 +5,7 @@ import {transform} from '../../packages/chart/settings';
 import {axisMap} from '../../packages/chart/axis-map';
 import {appearancePreset} from '../../packages/model/appearance';
 import {defaults} from '../../packages/model/plot';
-import type {DisplaySize} from '../../packages/model/plot-geometry';
+import {legendScale,type DisplaySize} from '../../packages/model/plot-geometry';
 
 export const USES={single:['論文單欄',85,64,8],double:['論文雙欄',170,100,9],slide:['簡報',254,143,16]} as const;
 export const DPI=[150,300,600,1200] as const;
@@ -42,7 +42,7 @@ function crowding(p:Plot,curves:readonly Curve[],size:DisplaySize,box:(w:number,
 }
 /** The first corner whose legend box no curve passes through, or null when every corner is busy. */
 export function freeCorner(p:Plot,curves:Curve[],size:DisplaySize):Corner|null{
- const cols=Math.max(1,Math.min(p.settings?.legendStyle?.columns||1,curves.length)),lw=cols*legendColumn(curves,appearanceOf(p)?.fontSize??12)+22,lh=Math.ceil(curves.length/cols)*20+22;let fits=true;
+ const cols=Math.max(1,Math.min(p.settings?.legendStyle?.columns||1,curves.length)),k=legendScale(p),lw=cols*legendColumn(curves,appearanceOf(p)?.fontSize??12,k)+22,lh=Math.ceil(curves.length/cols)*20*k+22;let fits=true;
  const hit=crowding(p,curves,size,(w,h)=>{fits=lw<=w*.6&&lh<=h*.5;return [lw,lh]}),taken=new Set((p.insets??(p.inset?[p.inset]:[])).map(i=>i.position));
  return fits?(Object.keys(hit) as Corner[]).find(k=>!hit[k]&&!taken.has(k))??null:null;
 }
@@ -57,10 +57,10 @@ export function arrange(p:Plot,drawn:readonly Curve[],box:DisplaySize):DisplaySi
  let size:DisplaySize={width:box.width,height:box.height,tight:true};const curves=shortNames(drawn.filter(c=>!c.hidden)),font=appearanceOf(p)?.fontSize??12;
  if(curves.length&&p.kind==='xy')size={...size,sides:axisGutter(p,curves,size,cfg.appearance??appearancePreset('standard'))};
  if(!curves.length||cfg.legendPosition||cfg.legend==='none'&&!cfg.legendAuto)return size;
- if(p.kind!=='xy'){const own=Math.min(175,legendColumn(curves,font));return cfg.legend==='bottom'&&!cfg.legendAuto?size:{...size,beside:!cfg.legendAuto&&cfg.legend.endsWith('right')?-own:own,...(cfg.legendAuto?{corner:'top-left' as const}:{})}}
+ if(p.kind!=='xy'){const own=legendColumn(curves,font,legendScale(p));return cfg.legend==='bottom'&&!cfg.legendAuto?size:{...size,beside:!cfg.legendAuto&&cfg.legend.endsWith('right')?-own:own,...(cfg.legendAuto?{corner:'top-left' as const}:{})}}
  if(!cfg.legendAuto||cfg.appearance?.open)return size;
  const corner=freeCorner(p,curves,size);
- return corner?{...size,corner}:{...size,above:Math.ceil(curves.length/Math.max(1,Math.min(cfg.legendStyle?.columns||Infinity,Math.floor((size.width-90)/legendColumn(curves,font)))))};
+ return corner?{...size,corner}:{...size,above:Math.ceil(curves.length/Math.max(1,Math.min(cfg.legendStyle?.columns||Infinity,Math.floor((size.width-90)/legendColumn(curves,font,legendScale(p))))))};
 }
 const ENGLISH:readonly (readonly [RegExp,string])[]=[[/^頻率/,'Frequency'],[/^(幅度|振幅)/,'Magnitude'],[/^相位/,'Phase'],[/^展開相位/,'Unwrapped phase'],[/^群延遲/,'Group delay'],[/^駐波比/,'VSWR'],[/^實部/,'Real part'],[/^虛部/,'Imaginary part'],[/^時間/,'Time'],[/^阻抗/,'Impedance'],[/^距離/,'Distance']];
 export const english=(t:string)=>{for(const [r,e] of ENGLISH)if(r.test(t))return t.replace(r,e);return t};

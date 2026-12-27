@@ -1,6 +1,6 @@
 /** Publication-style (Origin-like) axis maths and drawing for XY plots.
  * Pure functions: no DOM, used by the renderer, export and tests alike. */
-import {axisDecoration,gridOf,markOf,minorsOf,type Appearance,type AxisKey,type MarkKind} from '../model/appearance';
+import {axisDecoration,gridOf,markOf,minorsOf,partFont,scaleOf,type Appearance,type AxisKey,type MarkKind} from '../model/appearance';
 import type {Axis,Scale,TickFormat} from '../model/plot';
 import {axisMap,type AxisMap,type AxisRange} from './axis-map';
 
@@ -82,13 +82,13 @@ const esc=(s:string)=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,
  * `wrap` lets the editor mark tick labels as clickable without changing the exported drawing.
  * `box` is in SVG pixel coordinates (left<right, top<bottom). */
 export function renderScientificAxes(box:FrameBox,x:AxisSpec,left:AxisSpec,right:AxisSpec|null,a:Appearance,wrap:(axis:'x'|'left'|'right',markup:string)=>string=(_,markup)=>markup,target=6):string{
- const o=axisDecoration(a),{left:l,right:r,top:t,bottom:b}=box,MAJ=6,MIN=3.5;
+ const o=axisDecoration(a),fs=a.fontSize*scaleOf(a,'ticks'),drop=(scaleOf(a,'ticks')-1)*a.fontSize,font=partFont(a,'ticks'),{left:l,right:r,top:t,bottom:b}=box,MAJ=6,MIN=3.5;
  const mx=axisMap(x.domain,x.axis),ml=axisMap(left.domain,left.axis),mr=right?axisMap(right.domain,right.axis):null;
  const px=(v:number)=>l+mx.at(v)*(r-l),py=(v:number,m:AxisMap)=>b-m.at(v)*(b-t);
  const tx=ticksOf(x.domain,x.axis,minorsOf(a,'x'),target),ty=ticksOf(left.domain,left.axis,minorsOf(a,'left'),target),tr=right?ticksOf(right.domain,right.axis,minorsOf(a,'right'),target):null;
  // A step or a break of the user's own can bring numbers so close that they touch; the later one is left out.
  const own=(s:AxisSpec)=>s.axis.step!==undefined||s.axis.from!==undefined||!!s.axis.break||!!s.axis.format,taken:Record<string,number[][]>={x:[],left:[],right:[]};
- const fits=(k:'x'|'left'|'right',s:AxisSpec,at:number,label:string)=>{if(!own(s))return true;const half=k==='x'?labelWidth(label,a.fontSize)/2+2:a.fontSize*.55;if(taken[k].some(([p,q])=>at-half<q&&at+half>p))return false;taken[k].push([at-half,at+half]);return true};
+ const fits=(k:'x'|'left'|'right',s:AxisSpec,at:number,label:string)=>{if(!own(s))return true;const half=k==='x'?labelWidth(label,fs)/2+2:fs*.55;if(taken[k].some(([p,q])=>at-half<q&&at+half>p))return false;taken[k].push([at-half,at+half]);return true};
  // Marks point into the plot, away from it, or both ways; numbers make room for those outside.
  const span=(kind:MarkKind,len:number)=>kind==='in'?[-len,0]:kind==='out'?[0,len]:[-len,len],long=o.open?5:MAJ;
  const room=(k:AxisKey)=>o.open?0:['out','both'].includes(markOf(a,k,'major'))?MAJ:['out','both'].includes(markOf(a,k,'minor'))?MIN:0;
@@ -106,7 +106,7 @@ export function renderScientificAxes(box:FrameBox,x:AxisSpec,left:AxisSpec,right
    if(across)lines[level]+=`<path data-grid="${k}-${level}" d="${across}" stroke="${g.color}" stroke-width="${g.width}"${g.dash?` stroke-dasharray="${g.dash}"`:''} fill="none"/>`;
   }
   const out=room(k);for(const [i,v] of list.major.entries()){const p=place(v);if(!inside(p,lo,hi)||!fits(k,s,p,list.labels[i]))continue;const decade=list.decades?Math.round(v):undefined;
-   labels+=wrap(k,k==='x'?tickLabel(p,b+out+(o.open?21:15),list.labels[i],'middle',decade):k==='left'?tickLabel(l-out-(o.open?12:6),p+4.5-(o.open?0:.5),list.labels[i],'end',decade):tickLabel(r+out+(o.open?12:6),p+4,list.labels[i],'start',decade))}
+   labels+=wrap(k,k==='x'?tickLabel(p,b+out+(o.open?21:15)+drop*.8,list.labels[i],'middle',decade,font):k==='left'?tickLabel(l-out-(o.open?12:6),p+4.5-(o.open?0:.5)+drop*.35,list.labels[i],'end',decade,font):tickLabel(r+out+(o.open?12:6),p+4+drop*.35,list.labels[i],'start',decade,font))}
  };
  draw('x',x,tx,mx,b,o.frame?t:undefined,1);draw('left',left,ty,ml,l,o.frame&&!tr?r:undefined,-1);if(tr&&right)draw('right',right,tr,mr!,r,undefined,1);
  const grid=lines.minor+lines.major,thick=a.axisWidth??(o.open?1:1.3),fine=a.axisWidth===undefined?1:Number((a.axisWidth*.8).toFixed(2));
@@ -121,8 +121,8 @@ const slashY=(cx:number,cy:number)=>`M${Number((cx-5).toFixed(2))} ${Number((cy+
 /** Room a number takes, good enough to keep two of them apart. */
 export const labelWidth=(text:string,size:number)=>[...text].reduce((w,c)=>w+(c==='.'?.32:c==='-'?.5:c==='E'?.7:c==='^'?0:.64),0)*size;
 /** Decade labels beyond ±2 use 10ⁿ with a superscript exponent, like publication plots. */
-function tickLabel(x:number,y:number,label:string,anchor:string,decade?:number):string{
- if(decade!==undefined&&Math.abs(decade)>=3)return `<text x="${Number(x.toFixed(2))}" y="${Number(y.toFixed(2))}" text-anchor="${anchor}">10<tspan dy="-6" font-size="75%">${decade}</tspan></text>`;
- const raised=/^(.*10)\^(-?\d+)$/.exec(label);if(raised)return `<text x="${Number(x.toFixed(2))}" y="${Number(y.toFixed(2))}" text-anchor="${anchor}">${raised[1]}<tspan dy="-6" font-size="75%">${raised[2]}</tspan></text>`;
- return `<text x="${Number(x.toFixed(2))}" y="${Number(y.toFixed(2))}" text-anchor="${anchor}">${esc(label)}</text>`;
+function tickLabel(x:number,y:number,label:string,anchor:string,decade?:number,font=''):string{
+ if(decade!==undefined&&Math.abs(decade)>=3)return `<text x="${Number(x.toFixed(2))}" y="${Number(y.toFixed(2))}" text-anchor="${anchor}"${font}>10<tspan dy="-6" font-size="75%">${decade}</tspan></text>`;
+ const raised=/^(.*10)\^(-?\d+)$/.exec(label);if(raised)return `<text x="${Number(x.toFixed(2))}" y="${Number(y.toFixed(2))}" text-anchor="${anchor}"${font}>${raised[1]}<tspan dy="-6" font-size="75%">${raised[2]}</tspan></text>`;
+ return `<text x="${Number(x.toFixed(2))}" y="${Number(y.toFixed(2))}" text-anchor="${anchor}"${font}>${esc(label)}</text>`;
 }

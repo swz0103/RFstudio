@@ -6,7 +6,7 @@ import type {ChartDisplay} from '../../../packages/model/plot-geometry';
 import {viewport} from '../../../packages/chart/viewport';
 import {defaults,transform} from '../../../packages/chart/settings';
 import {axisMap} from '../../../packages/chart/axis-map';
-export type FormatTarget={kind:'axis';axis:'x'|'left'|'right'}|{kind:'legend'}|{kind:'curve';traceId:string};
+export type FormatTarget={kind:'axis';axis:'x'|'left'|'right'}|{kind:'legend'|'title'|'reference'|'inset'}|{kind:'curve';traceId:string};
 export interface Hit {curve:Curve;index:number;px:number;py:number;distance:number}
 
 const within=(t:number,gap?:readonly [number,number])=>!!gap&&t>gap[0]&&t<gap[1];

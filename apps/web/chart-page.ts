@@ -8,7 +8,7 @@ import {ChartView,placeOf,seeAll,type ChartOwner} from './chart/chart-view';
 import {withPoints} from './chart/symbols';
 import {freshTable,TableView,type TableOwner,type TablePlace} from './data/table-view';
 import {act,el,iconAct,press,refill} from './dom';
-import {LIMITS} from './figure';
+import {DPI,LIMITS,type Page} from './figure';
 import {FileList,columnTrace,networkTrace,newPlot,parameterGrid,shortName} from './files';
 import {floating,grip} from './frame/panes';
 import type {Field,Group,Tool} from './frame/ribbon';
@@ -16,8 +16,9 @@ import {icon} from './frame/icons';
 import {LAYOUTS,Windows,type Layout,type Pane} from './frame/windows';
 import type {BenchHost} from './host';
 import {openContextMenu,type MenuItem} from './menu';
-import type {FigureOutput} from './output';
-import {INKS,LEGEND,inkNow,PropsPanel,setInk,setLegend,type Ink,type Tab} from './props';
+import {FIGURE_FILES,type FigureOutput} from './output';
+import {INKS,LEGEND,inkNow,setInk,setLegend,type Ink} from './chart/inks';
+import {PropsPanel,type Tab} from './props';
 
 const KEEP='rf-studio-bench-drawers';
 type Side='data'|'style';
@@ -30,7 +31,7 @@ export class ChartPage {
  private open=new Set<Side>(innerWidth>900?['data']:[]);private boxing=false;private paper=false;private view:string|undefined;private project='';private quiet=false;private trace='';
  constructor(private readonly host:BenchHost,private readonly out:FigureOutput,private readonly on:{/** What the ribbon and the status row say may have changed. */changed():void;curve(file:string):void}){
   const chart:ChartOwner={boxing:()=>this.boxing,box:v=>this.box(v),paper:()=>this.paper,details:(tab,label,trace)=>{this.toggle('style',true);if(trace)this.props.select(trace);else this.props.open(tab,label)},
-   follow:t=>{if(t.kind==='curve'){this.trace=t.traceId;on.changed()}if(!this.open.has('style'))return;if(t.kind==='curve')this.props.select(t.traceId);else this.props.show(t.kind==='legend'?'圖例':t.axis==='x'?'X 軸下限':t.axis==='left'?'Y 軸下限':'右 Y 軸下限')},table:(id,at)=>this.reveal(id,at),values:v=>this.props.showValues(v)};
+   follow:t=>{if(t.kind==='curve'){this.trace=t.traceId;on.changed()}if(!this.open.has('style'))return;if(t.kind==='curve')this.props.select(t.traceId);else this.props.turn(t.kind==='axis'?t.axis:t.kind==='title'?'chart':t.kind==='reference'?'refs':t.kind)},table:(id,at)=>this.reveal(id,at),values:v=>this.props.showValues(v)};
   const table:TableOwner={changed:()=>on.changed(),open:id=>this.table(id),plotted:()=>{/* the new chart opens by itself */},curve:id=>on.curve(id),mark:(id,at)=>this.locate(id,at)};
   this.windows=new Windows({pane:k=>this.pane(k,chart,table),active:k=>this.activate(k),changed:()=>this.sync()});
   this.files=new FileList(host,id=>{if(this.windows.visible.some(k=>k[0]==='t')&&this.windows.active!=='t:'+id)this.windows.open('t:'+id,this.windows.active[0]==='t')},s=>parameterGrid(host,s,()=>this.current()),id=>this.table(id));
@@ -132,14 +133,14 @@ export class ChartPage {
    {kind:'pick',label:'圖例位置',options:[...LEGEND,...(cfg.legend==='bottom'&&!cfg.legendAuto?[['bottom','下方'] as const]:[])],value:cfg.legendAuto?'auto':cfg.legend,wide:78,off:none,run:v=>{if(p)this.settings(p,s=>setLegend(s,v))}}]];
   const line:readonly [readonly Field[],readonly Field[]]=[[
    {kind:'pick',label:'要改的曲線',options:p?.traces.map(t=>[t.id,t.name] as const)??[],value:c?.id??'',wide:118,off:none,run:v=>{this.trace=v;if(this.open.has('style'))this.props.select(v);this.on.changed()}},{kind:'color',label:'曲線顏色',icon:'pen',value:c?.color??'#ffffff',off:none,run:v=>edit({color:v})}],[
-   {kind:'pick',label:'曲線線型',options:DASH,value:c?.dash??'',wide:68,off:none,run:v=>edit({dash:v})},{kind:'number',label:'曲線線寬',value:c?String(c.width??(cfg.tidy?TIDY_LINE:1.8)):'',off:none,run:v=>{const n=this.number(v);if(n!==undefined)edit({width:n})}},
+   {kind:'pick',label:'曲線線型',options:[...DASH,...(DASH.some(([k])=>k===(c?.dash??''))?[]:[[c!.dash!,'自訂'] as const])],value:c?.dash??'',wide:68,off:none,run:v=>edit({dash:v})},{kind:'number',label:'曲線線寬',value:c?String(c.width??(cfg.tidy?TIDY_LINE:1.8)):'',off:none,run:v=>{const n=this.number(v);if(n!==undefined)edit({width:n})}},
    {kind:'pick',label:'曲線資料點',options:[['line','只畫線'],['both','線與點'],['points','只畫點'],...(p?.kind==='xy'?[['bars','長條'] as const]:[])],value:c?.display??'line',wide:70,off:none,run:v=>{if(p&&c)edit({display:v as NonNullable<typeof c.display>,...withPoints(c,v as NonNullable<typeof c.display>,h.curves(p).find(q=>q.id===c.id)?.points.length??0)})}}]];
   const flat=p&&p.kind!=='xy'?'只有直角座標圖可以用':none,source=c&&!c.derivation?c.sourceId:h.sources().at(-1)?.id;
   return [{name:'檔案',tools:[data,files,{icon:'data',text:'看數值',off:!source&&'先匯入量測檔',run:()=>{if(source)this.table(source)}}]},
    {name:'圖的種類',tools:KINDS.map(([k,i,text])=>({icon:i,text,...kind(k)}))},{name:'文字與配色',rows:look},{name:'曲線樣式',rows:line},
-   {name:'加註',tools:[{icon:'grid',text:'格線',off:flat,run:from=>{if(p)this.grids(p,from)}},{icon:'mark',text:'標記',off:none,run:()=>this.style('marks')},{icon:'ref',text:'參考線',off:flat,run:()=>{if(p)this.settings(p,addLine(p,h.curves(p)))}},{icon:'inset',text:'局部放大',off:flat,run:()=>{if(p&&!addInset(h,p,h.curves(p)))h.report('四個角都已經有放大框')}}]},
+   {name:'加註',tools:[{icon:'grid',text:'格線',off:flat,run:from=>{if(p)this.grids(p,from)}},{icon:'mark',text:'標記',off:none,run:()=>this.style('marks')},{icon:'ref',text:'參考線',off:flat,run:()=>{if(p){this.settings(p,addLine(p,h.curves(p)));this.props.turn('refs')}}},{icon:'inset',text:'局部放大',off:flat,run:()=>{if(p){if(addInset(h,p,h.curves(p)))this.props.turn('inset');else h.report('放大框最多四個')}}}]},
    {name:'檢視',tools:[{icon:'box',text:'框選放大',on:this.boxing,off:flat,run:()=>this.box(!this.boxing)},{icon:'fit',text:'看全部',key:'Ctrl R',off:none,run:()=>{const q=this.current();if(q)seeAll(h,q)}},{icon:'file',text:'輸出版面',on:this.paper,off:none,run:()=>{this.paper=!this.paper;this.redraw();this.on.changed()}}]},
-   {name:'輸出',tools:[{icon:'copy',text:'複製圖片',key:'Ctrl J',off:none,run:()=>void this.copy()},{icon:'exp',text:'輸出',key:'Ctrl G',off:none,main:true,run:()=>this.export()},{icon:'form',text:'圖表細節',key:'Ctrl U',on:this.open.has('style'),off:!p&&'先新增圖表',run:()=>this.toggle('style')}]}];
+   {name:'輸出',tools:[{icon:'copy',text:'複製圖片',key:'Ctrl J',off:none,run:()=>void this.copy()},{icon:'form',text:'圖表細節',key:'Ctrl U',on:this.open.has('style'),off:!p&&'先新增圖表',run:()=>this.toggle('style')},{icon:'exp',text:'輸出',key:'Ctrl G',off:none,main:true,run:()=>this.export()}],rows:[[{kind:'pick',label:'輸出格式',options:FIGURE_FILES,value:this.out.page.format,wide:82,run:v=>{this.out.set({format:v as Page['format']});h.redraw()}}],this.out.page.format==='png'?[{kind:'pick',label:'輸出解析度',options:DPI.map(n=>[String(n),n+' dpi'] as const),value:String(this.out.page.dpi),wide:82,run:v=>{this.out.set({dpi:Number(v) as Page['dpi']});h.redraw()}}]:[]]}];
  }
  /** Keys known from Origin. */
  key(e:KeyboardEvent):boolean{

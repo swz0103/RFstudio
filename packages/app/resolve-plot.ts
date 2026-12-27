@@ -60,7 +60,7 @@ export function resolveCurves(plot:Plot,lookup:(sourceId:string)=>ParsedView|und
   const doubt=doubtOf((t.derivation?[t.derivation.a,t.derivation.b]:[t]).map(q=>lookup(q.sourceId)?.net),value.points.length);
   const extra=traceExtra(t,lookup);if(extra.points)value={...value,...extra.points};
   validatePointCount(value.points,t);const e=t.error,err=e&&e.from!=='column'?value.points.map(p=>e.from==='value'?e.value!:Math.abs(p.y)*e.value!/100):undefined;
-  return {...value,id:t.id,name:t.name,color:t.color,axis:t.axis,hidden:t.hidden,width:t.width,dash:t.dash,display:t.display,symbol:t.symbol,...(t.hollow?{hollow:true}:{}),pointSize:t.pointSize,pointCount:t.pointCount,...(t.fill?{fill:t.fill}:{}),...extra.curve,...(err?{err}:{}),...(doubt?{doubt}:{})};
+  return {...value,id:t.id,name:t.name,color:t.color,axis:t.axis,hidden:t.hidden,width:t.width,dash:t.dash,display:t.display,symbol:t.symbol,...(t.hollow?{hollow:true}:{}),pointSize:t.pointSize,pointCount:t.pointCount,...(t.pointFill?{pointFill:t.pointFill}:{}),...(t.pointEdge?{pointEdge:t.pointEdge}:{}),...(t.fill?{fill:t.fill}:{}),...extra.curve,...(err?{err}:{}),...(doubt?{doubt}:{})};
  });
 }
 export function validateMarkers(p:Plot,curves:Curve[]){const byId=new Map(curves.map(c=>[c.id,c]));for(const m of p.markers){const q=byId.get(m.traceId)?.points[m.index];if(!q||!Number.isFinite(q.x)||!Number.isFinite(q.y))throw Error('標記資料點無效；請先移除該標記')}}

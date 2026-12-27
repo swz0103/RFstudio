@@ -1,6 +1,6 @@
 import {renderPlot} from '../../../packages/chart/multi';
 import {tableChoice} from '../../../packages/app/resolve-plot';
-import {changeView} from '../../../packages/chart/viewport';
+import {changeView,viewport} from '../../../packages/chart/viewport';
 import {defaults,freeAxis,type Plot} from '../../../packages/model/plot';
 import type {DisplaySize} from '../../../packages/model/plot-geometry';
 import type {TablePlace} from '../data/table-view';
@@ -13,6 +13,7 @@ import {attachNotes,signs} from '../notes';
 import type {FigureOutput} from '../output';
 import type {Tab} from '../props';
 import {attachReadout} from '../readout';
+import {attachInsets} from './inset';
 import {attachLegend} from './legend';
 import type {FormatTarget} from './pick';
 import {attachView} from './view';
@@ -35,9 +36,9 @@ export function seeAll(host:BenchHost,p:Plot){const s=structuredClone(p.settings
 export class ChartView implements Pane{
  readonly root=el('div','b-stage');readonly icon='chart';private drawn='';private shown:Plot|undefined;private marked:{traceId:string;index:number}|undefined;
  constructor(private readonly host:BenchHost,readonly id:string,private readonly out:FigureOutput,private readonly owner:ChartOwner){
-  this.root.addEventListener('dblclick',e=>{const p=this.plot;if(p&&!this.owner.boxing()&&!(e.target as Element).closest('input,button'))this.owner.details(this.lastHit?'curves':'look',undefined,this.lastHit)});
+  this.root.addEventListener('dblclick',e=>{const p=this.plot;if(p&&!this.owner.boxing()&&!(e.target as Element).closest('input,button')){this.owner.details(this.lastHit?'curves':'look',undefined,this.lastHit);if(this.last&&!this.lastHit)this.owner.follow(this.last)}});
  }
- private lastHit:string|undefined;
+ private lastHit:string|undefined;private last:FormatTarget|undefined;
  get plot():Plot|undefined{return this.host.plots().find(p=>p.id===this.id)}
  title(){return this.plot?.title||'未命名'}
  private get size(){return this.root.clientWidth+'x'+this.root.clientHeight}
@@ -52,9 +53,9 @@ export class ChartView implements Pane{
   chart.innerHTML=renderPlot(p,curves,true,size??false);refill(this.root,el('div','plot-canvas',chart));this.root.classList.toggle('b-paper-view',paper);
   if(paper&&size){const k=Math.min((this.root.clientWidth-24)/size.width,(this.root.clientHeight-24)/size.height);chart.classList.add('paper');chart.classList.toggle('clear',this.out.page.clear);chart.style.width=size.width*k+'px';chart.style.height=size.height*k+'px'}
   const at=attachReadout(host,chart,p,curves,size,{
-   pick:t=>{this.lastHit=t?.kind==='curve'?t.traceId:undefined;if(t&&!this.owner.boxing())this.owner.follow(t)},values:(_,v)=>this.owner.values(v),menu:(e,hit,q)=>this.menu(p,e,hit,q)},this.marked&&{...this.marked,gone:()=>{this.marked=undefined}});
+   pick:t=>{this.last=t??undefined;this.lastHit=t?.kind==='curve'?t.traceId:undefined;if(t&&!this.owner.boxing())this.owner.follow(t)},values:(_,v)=>this.owner.values(v),menu:(e,hit,q)=>this.menu(p,e,hit,q)},this.marked&&{...this.marked,gone:()=>{this.marked=undefined}});
   if(at&&!this.owner.boxing())attachNotes(host,chart,p,curves,size,at);
-  attachLegend(chart,p,patch=>host.dispatch({type:'plot-edit',plotId:p.id,patch}),()=>!host.busy());attachView(host,chart,p,curves,size,()=>this.owner.boxing());
+  attachLegend(chart,p,patch=>host.dispatch({type:'plot-edit',plotId:p.id,patch}),()=>!host.busy());if(p.kind==='xy'&&(p.insets||p.inset)){const l=viewport(p,curves,size??false).layout;attachInsets(host,chart,p,{left:l.left,right:l.width-l.right,top:l.top,bottom:l.height-l.bottom},()=>!host.busy()&&!this.owner.boxing())}attachView(host,chart,p,curves,size,()=>this.owner.boxing());
  }
  /** Wheel-like steps from the keyboard. */
  zoom(factor:number){const p=this.plot;if(!p||p.kind!=='xy'||!p.traces.length)return;try{this.host.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:changeView(p,this.host.curves(p),([a,b])=>{const m=(a+b)/2,h=(b-a)/2*factor;return [m-h,m+h]})}})}catch(e){this.host.report((e as Error).message)}}

@@ -4,7 +4,7 @@ import {FILL_ZERO,type MapColors,type TraceError} from '../../../packages/model/
 import {tableChoice} from '../../../packages/app/resolve-plot';
 import {choice,el,entry} from '../dom';
 import type {BenchHost} from '../host';
-const row=(name:string,...v:(Node|null)[])=>el('div','b-row',el('span','',name),el('div','b-cell',...v));
+import {row} from '../style-buttons';
 /** Error, shading, histogram and colour-map settings of the chosen curve; only what fits it is shown. */
 export function curveExtras(host:BenchHost,p:Plot,t:Plot['traces'][number],trace:(patch:TracePatch)=>void,number:(text:string)=>number|undefined):HTMLElement[]{
  if(p.kind!=='xy')return [];

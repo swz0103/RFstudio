@@ -8,6 +8,8 @@ import {download,rasterizeSvg} from '../browser/export';
 import {el} from '../dom';
 import type {BenchHost} from '../host';
 export interface Sheet{format:'png'|'svg'|'pdf'|'vsdx';/** Millimetres; 0 keeps the size of the drawing. */widthMm:number;dpi:number;clear:boolean;all:boolean}
+/** Kinds of files a diagram can become. */
+export const DIAGRAM_FILES=[['png','PNG'],['svg','SVG'],['pdf','PDF'],['vsdx','Visio']] as const;
 const MEMORY='rf-diagram-page',MARGIN=16,MM=25.4/96;
 const clean=(s:string)=>s.replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').slice(0,80)||'方塊圖';
 async function asPng(data:string):Promise<string>{const i=new Image();i.src=data;await i.decode();const c=el('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;const g=c.getContext('2d');if(!g)throw Error('無法建立圖片');g.drawImage(i,0,0);return c.toDataURL('image/png')}

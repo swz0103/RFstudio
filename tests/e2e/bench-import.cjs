@@ -66,8 +66,8 @@ const book = (rows, lie) => zip([['[Content_Types].xml', `<Types xmlns="${S}/pac
   const wrong = structuredClone(old); wrong.stores.smith.markers[0].f = 1.5e9; await send('#legacy', file('wrong.json', JSON.stringify(wrong)), '遷移失敗'); assert.equal((await charts()).length, 3); pass('a V0.49 workspace arrives with its numbers, charts and markers; an inconsistent one is refused');
 
   // All charts in one archive.
-  await details(p); await tab('檔案'); await props.getByLabel('格式', { exact: true }).selectOption('png'); const all = unzip((await down(() => button('全部 3 張', props).click())).data); assert.equal(Object.keys(all).length, 3); for (const [n, d] of Object.entries(all)) { assert.match(n, /\.png$/); assert.equal(d.readUInt32BE(16), 2008, 'the same width for every chart'); }
-  await props.getByLabel('格式', { exact: true }).selectOption('svg'); for (const d of Object.values(unzip((await down(() => button('全部 3 張', props).click())).data))) assert.match(d.toString(), /<svg [^>]*width="85mm"/); pass('all charts are written into one archive');
+  await details(p); await tab('檔案'); await props.getByLabel('檔案格式', { exact: true }).selectOption('png'); const all = unzip((await down(() => button('全部 3 張', props).click())).data); assert.equal(Object.keys(all).length, 3); for (const [n, d] of Object.entries(all)) { assert.match(n, /\.png$/); assert.equal(d.readUInt32BE(16), 2008, 'the same width for every chart'); }
+  await props.getByLabel('檔案格式', { exact: true }).selectOption('svg'); for (const d of Object.values(unzip((await down(() => button('全部 3 張', props).click())).data))) assert.match(d.toString(), /<svg [^>]*width="85mm"/); pass('all charts are written into one archive');
 
   // The chart under the mouse.
   await fresh(); await send('#file', file('原始.s2p', raw), '已解析'); await nav('圖表'); const canvas = p.locator('.w-win .b-canvas > svg'), start = await svg(), box = await canvas.boundingBox(), move = (x, y) => p.mouse.move(box.x + box.width * x, box.y + box.height * y), undo = async () => { await button('復原').click(); assert.equal(await svg(), start, 'one step back'); };

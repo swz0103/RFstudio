@@ -17,7 +17,7 @@ import {fixed,number,show} from '../rf/frame';
 import {openPicker} from '../cal/picker';
 import {frequencyRange,shortName} from '../files';
 import {chainResult,readGains,writeLevels,type ChainResult} from './chain';
-import type {DiagramOutput} from './output';
+import {DIAGRAM_FILES,type DiagramOutput} from './output';
 import {partButton} from './parts';
 import type {DiagramStore} from './store';
 import {ALIGN,LINES} from './tools';
@@ -29,7 +29,7 @@ const kindName=(q:Shape)=>{const v=vectorNodes(q);return v?v.closed?'圖形':'�
 const row=(name:string,...v:(Node|null)[])=>el('div','b-row',el('span','',name),el('div','b-cell',...v));
 const layerLabel=(name:string)=>name===DEFAULT_LAYER?'預設圖層':name;
 const same=<T,>(v:readonly T[]):T|undefined=>v.every(x=>x===v[0])?v[0]:undefined;
-export interface PropsEvents{close():void;chart(id:string):void;budget(r:ChainResult):void;importFile():void;edit():void;operate(what:ShapeOperation):void}
+export interface PropsEvents{close():void;chart(id:string):void;budget(r:ChainResult):void;importFile():void;edit():void;operate(what:ShapeOperation):void;/** The output settings changed. */changed():void}
 /** Everything about what is chosen; with nothing chosen, about the page and the file it becomes. */
 export class DiagramProps{
  readonly root=el('div','b-props');/** Fixes the window at the side. */pin:HTMLElement|null=null;private input='';private array:{columns:number;rows:number;gapX:number;gapY:number}|null=null;
@@ -40,8 +40,8 @@ export class DiagramProps{
  render(){
   const active=document.activeElement instanceof HTMLElement&&this.root.contains(document.activeElement)?document.activeElement.getAttribute('aria-label'):null,scroll=this.root.querySelector('.b-props-body')?.scrollTop??0,s=this.store,shapes=s.drawing.shapes.filter(q=>s.chosen.has(q.id)),wire=s.connector;
   const title=wire?'連線':s.part?kindName(s.part):shapes.length===1?kindName(shapes[0]):shapes.length?`${shapes.length} 個元件`:'這一頁',body=el('div','b-props-body',...(wire?this.wire():shapes.length?this.parts(shapes):this.page()));
-  const size=this.out.size(s.page),f=this.out.sheet.format==='vsdx'?'Visio':this.out.sheet.format.toUpperCase();
-  refill(this.root,el('div','b-props-head',el('b','bd-title',title),this.pin,iconAct('close','收合樣式',this.on.close)),body,el('div','b-props-out',act('輸出 '+f,()=>void this.out.write(),'b-primary'),el('span','b-note',size?`${size.widthMm} × ${Math.round(size.heightMm)} mm`:'')));
+  const size=this.out.size(s.page);
+  refill(this.root,el('div','b-props-head',el('b','bd-title',title),this.pin,iconAct('close','收合樣式',this.on.close)),body,el('div','b-props-out',act('輸出',()=>void this.out.write(),'b-primary'),choice('檔案格式',DIAGRAM_FILES,this.out.sheet.format,format=>{this.out.set({format});this.on.changed()}),el('span','b-note',size?`${size.widthMm} × ${Math.round(size.heightMm)} mm`:'')));
   body.scrollTop=scroll;if(active)this.root.querySelector<HTMLElement>(`[aria-label="${CSS.escape(active)}"]`)?.focus();
  }
  private color(label:string,value:string,set:(v:string)=>void){const c=el('input','b-color');c.type='color';c.value=/^#[0-9a-f]{6}$/i.test(value)?value:'#ffffff';c.setAttribute('aria-label',label);c.onchange=()=>set(c.value);return c}
@@ -162,7 +162,7 @@ export class DiagramProps{
   const layers=layerSummary(s.drawing);if(layers.length>1)out.push(this.layers());
   if(chain)out.push(chain);
   const width=entry('圖寬',q.widthMm?String(q.widthMm):'',v=>this.number(v,n=>set({widthMm:n??0}),10,2000),true);width.placeholder='原大小';
-  out.push(el('div','b-group',row('格式',choice('格式',[['png','PNG'],['svg','SVG'],['pdf','PDF'],['vsdx','Visio']],q.format,v=>set({format:v}))),...(q.format==='vsdx'?[]:[row('圖寬',width,el('span','b-dash','mm'))]),...(q.format==='png'?[row('解析度',choice('解析度',[['150','150 dpi'],['300','300 dpi'],['600','600 dpi']],String(q.dpi),v=>set({dpi:Number(v)})))]:[]),...(q.format==='png'||q.format==='svg'?[row('背景',this.flag('透明',q.clear,()=>set({clear:!q.clear}),'透明背景'))]:[]),...(s.pages.length>1?[row('範圍',choice('範圍',[['now','這一頁'],['all','全部頁面']],q.all?'all':'now',v=>set({all:v==='all'})))]:[])));
+  out.push(el('div','b-group',...(q.format==='vsdx'?[]:[row('圖寬',width,el('span','b-dash','mm'))]),...(q.format==='png'?[row('解析度',choice('解析度',[['150','150 dpi'],['300','300 dpi'],['600','600 dpi']],String(q.dpi),v=>set({dpi:Number(v)})))]:[]),...(q.format==='png'||q.format==='svg'?[row('背景',this.flag('透明',q.clear,()=>set({clear:!q.clear}),'透明背景'))]:[]),...(s.pages.length>1?[row('範圍',choice('範圍',[['now','這一頁'],['all','全部頁面']],q.all?'all':'now',v=>set({all:v==='all'})))]:[])));
   out.push(el('div','b-actions',act('複製圖片',()=>void o.copy()),act('匯入 Visio 檔',this.on.importFile),layers.length>1?null:act('加圖層',()=>this.addLayer())));return out;
  }
  /** Paper, colour and grid belong to the page and travel with it; sizes are in millimetres. */

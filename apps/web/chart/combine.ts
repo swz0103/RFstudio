@@ -2,7 +2,7 @@ import type {FigureLayout,Plot} from '../../../packages/model/plot';
 import {act,choice,el} from '../dom';
 import type {BenchHost} from '../host';
 import type {FigureOutput} from '../output';
-import {row} from './axes';
+import {row} from '../style-buttons';
 /** Several charts on one sheet, lettered (a), (b), … The choice is saved with the chart it was made on. */
 export function combineRows(host:BenchHost,out:FigureOutput,p:Plot):HTMLElement[]{
  const all=host.plots().filter(q=>q.traces.length);if(all.length<2)return [];

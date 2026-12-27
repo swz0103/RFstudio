@@ -4,11 +4,13 @@ import {validateUnwrappedDelta} from '../../../packages/analysis/plot-phase-poli
 import {nearestRfFrequency,rfMarkerDetails} from '../../../packages/app/rf-marker';
 import {csvCell} from '../../../packages/format/csv';
 import {markerNumbers} from '../../../packages/model/marker';
+import {appearancePreset,MARK_LOOK,type MarkLook} from '../../../packages/model/appearance';
+import type {Settings} from '../../../packages/model/plot';
 import {wrappedPhaseDelta} from '../../../packages/rf-core/phase';
 import {download} from '../browser/export';
 import {act,choice,el,entry,iconAct} from '../dom';
 import type {BenchHost} from '../host';
-const row=(name:string,...v:(Node|null)[])=>el('div','b-row',el('span','',name),el('div','b-cell',...v));
+import {row,symbolButton} from '../style-buttons';
 const num=(v:number,digits=5)=>String(Number(v.toPrecision(digits))).replace('-','−'),signed=(v:number)=>(v>0?'+':'')+num(v);
 const unit=(name:string|undefined)=>/\(([^()]+)\)\s*$/.exec(name??'')?.[1]??'';
 /** Adding, moving, comparing and writing out the markers of a chart. */
@@ -20,7 +22,7 @@ export class MarkerPanel{
  private find(p:Plot,c:Curve,x:number):number{
   if(p.kind==='xy')return nearest(c.points,x);const t=p.traces.find(t=>t.id===c.id),net=t&&this.host.parsed(t.sourceId)?.net;if(!t||!net)return -1;const [i,j]=t.param.split(',').map(Number);return nearestRfFrequency(net,i,j,x*1e9);
  }
- render(p:Plot):HTMLElement[]{
+ render(p:Plot,settings:(change:(s:Settings)=>void)=>void,refuse:(why:string)=>void):HTMLElement[]{
   const host=this.host,curves=host.curves(p).filter(c=>!c.hidden&&!c.map),xy=p.kind==='xy';if(!curves.length)return [el('p','b-note','先畫一條曲線')];
   if(!curves.some(c=>c.id===this.trace))this.trace=curves[0].id;const c=curves.find(c=>c.id===this.trace)!,trace=p.traces.find(t=>t.id===c.id);
   const add=(at:readonly number[])=>{const all=at.filter(i=>i>=0&&!p.markers.some(m=>m.traceId===c.id&&m.index===i));if(!all.length){host.report('這裡已經有標記，或沒有有效的點');return}const q=structuredClone(p);let n=Math.max(0,...markerNumbers(q.markers));q.markers.forEach((m,i)=>{m.number??=markerNumbers(p.markers)[i]});for(const index of new Set(all))q.markers.push({traceId:c.id,index,number:++n});host.dispatch({type:'replace',plots:host.plots().map(o=>o.id===p.id?q:o)})};
@@ -31,7 +33,8 @@ export class MarkerPanel{
    ...(xy?[el('div','b-actions',act('標最高點',()=>add([extremum(c.points,'max')])),act('標最低點',()=>add([extremum(c.points,'min')])))]:[])];
   if(!p.markers.length)return out;
   const numbers=markerNumbers(p.markers),point=(i:number)=>{const m=p.markers[i],q=host.curves(p).find(q=>q.id===m.traceId);return {m,q,at:q?.points[m.index],trace:p.traces.find(t=>t.id===m.traceId)}},from=numbers.indexOf(this.base),base=from<0?undefined:point(from);if(from<0)this.base=0;
-  const list=el('div','b-group b-marks');
+  const key=xy?'appearance':'rfAppearance',look=p.settings?.[key]?.marks??MARK_LOOK,put=(c:Partial<MarkLook>)=>settings(s=>{const a=s[key]??appearancePreset('standard'),q={...(a.marks??MARK_LOOK),...c};for(const k of ['color','fill'] as const)if(q[k]===undefined)delete q[k];s[key]={...a,marks:q}});
+  const list=el('div','b-group b-marks',row('圖上寫',choice('標記旁的文字',[['name','編號'],['y',xy?'編號和 Y':'編號和數值'],...(xy?[['xy','編號、X 和 Y'] as const]:[])] as [MarkLook['show'],string][],look.show,show=>put({show})),symbolButton('標記',{shape:look.shape,size:look.size,fill:look.fill,edge:look.color},'#59636d',12,l=>put({shape:l.shape,size:l.size,fill:l.fill,color:l.edge}),refuse)));
   if(p.markers.length>1)list.append(row('比較對象',choice('比較對象',[['0','不比較'],...numbers.map(n=>[String(n),'M'+n] as const)] as [string,string][],String(this.base),v=>{this.base=Number(v);this.refresh()})));
   for(const [i,m] of p.markers.entries()){
    const {q,at,trace:t}=point(i);if(!q||!at)continue;const d=xy?undefined:this.details(p,m),lines:string[]=[];

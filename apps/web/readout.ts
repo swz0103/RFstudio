@@ -91,7 +91,7 @@ export function attachReadout(host:BenchHost,chart:HTMLElement,plot:Plot,curves:
  svg.addEventListener('pointerleave',()=>{last=null;hide()});
  let down:{x:number;y:number}|null=null;
  svg.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};hide();if(pin){pin.remove();pin=undefined;mark!.gone()}});
- svg.addEventListener('click',e=>{if(!down||Math.hypot(e.clientX-down.x,e.clientY-down.y)>4)return;const p=toSvg(e);if(!p)return;if(events.point&&!onLegend(e)&&read(p)&&near)events.point(near);events.pick(target(p,onLegend(e)))});
+ svg.addEventListener('click',e=>{if(!down||Math.hypot(e.clientX-down.x,e.clientY-down.y)>4)return;const p=toSvg(e);if(!p)return;if(events.point&&!onLegend(e)&&read(p)&&near)events.point(near);const part=(e.target as Element).closest?.('[data-inset],[data-reference],[data-plot-edit=title]') as SVGElement|null;events.pick(part?{kind:part.dataset.inset!==undefined?'inset':part.dataset.reference!==undefined?'reference':'title'}:target(p,onLegend(e)))});
  svg.addEventListener('contextmenu',e=>{const p=toSvg(e);e.preventDefault();e.stopPropagation();if(p)read(p);events.menu(e,near,p&&data(p))});
  return e=>{const p=toSvg(e);return p&&data(p)};
 }
