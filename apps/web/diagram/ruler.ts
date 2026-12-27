@@ -5,7 +5,7 @@ export const RULER=20;
 const KEEP='rf-diagram-ruler';
 interface View{readonly x:number;readonly y:number;readonly zoom:number}
 interface Box{readonly x:number;readonly y:number;readonly width:number;readonly height:number}
-/** Rulers in millimetres along the top and the left edge. Zero is where the grid starts, on most pages the corner of the paper; the selection and the pointer are marked. */
+/** Rulers in millimetres along the top and the left edge, X to the right and Y upwards. Zero is where the grid starts, on most pages the lower left corner of the paper; the selection and the pointer are marked. */
 export class Rulers{
  readonly root=el('div','bd-rulers');private readonly top=el('canvas','bd-ruler top');private readonly side=el('canvas','bd-ruler side');private readonly markX=el('i','bd-mark x');private readonly markY=el('i','bd-mark y');
  constructor(){this.root.setAttribute('aria-hidden','true');this.root.append(this.top,this.side,el('i','bd-corner'),this.markX,this.markY);try{this.root.hidden=(localStorage.getItem(KEEP)??(innerWidth>900?'1':'0'))==='0'}catch{/* preference only */}}
@@ -26,7 +26,7 @@ export class Rulers{
   g.fillStyle='#59636d';g.font='10px Inter,sans-serif';g.textBaseline='alphabetic';
   for(let i=first;i<=last;i++){
    const at=Math.round(origin+i*tick*mm),whole=i%many===0,half=i%each===0;g.fillRect(at,RULER-(whole?RULER:half?7:4),1,whole?RULER:half?7:4);if(!whole)continue;
-   const text=String(+(i*tick).toFixed(3)).replace('-','−');if(!upright){g.fillText(text,at+3,9);continue}
+   const text=String(+((upright?-i:i)*tick).toFixed(3)).replace('-','−');if(!upright){g.fillText(text,at+3,9);continue}
    g.save();g.transform(0,1,1,0,0,0);g.translate(9,at+3);g.rotate(-Math.PI/2);g.textAlign='right';g.fillText(text,0,0);g.restore();
   }
  }

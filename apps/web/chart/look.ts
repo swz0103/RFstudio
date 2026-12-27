@@ -1,6 +1,6 @@
 import {isAdvancedPhaseMode,isTwoPortMetricMode} from '../../../packages/model/projection-version';
 import {appearancePreset,type Appearance,type ChartFont,type TextPart} from '../../../packages/model/appearance';
-import {defaults,typeLimit,type LegendStyle,type Plot,type Settings} from '../../../packages/model/plot';
+import {defaults,LEGEND_SIZE,typeLimit,type LegendStyle,type Plot,type Settings} from '../../../packages/model/plot';
 import {fontOptions} from '../../../packages/format/fonts';
 import {act,choice,el,entry,iconAct} from '../dom';
 import {english,LIMITS} from '../figure';
@@ -50,7 +50,10 @@ export function lookSections(host:BenchHost,out:FigureOutput,p:Plot,settings:(ch
  const place=cfg.legendAuto?'auto':cfg.legend,places=[...LEGEND,...(cfg.legend==='bottom'&&!cfg.legendAuto?[['bottom','下方']]:[])] as [string,string][],legend:(Node|null)[]=[row('位置',pictures('圖例',[...LEGEND.map(([k,n])=>[k,n,corner(k)] as const),...(cfg.legend==='bottom'&&!cfg.legendAuto?[['bottom','下方',corner('bottom')] as const]:[])] as [string,string,string][],cfg.legendPosition?'':place,v=>settings(s=>setLegend(s,v))))];
  if(p.traces.length&&(cfg.legendAuto||cfg.legend!=='none')){
   const start:LegendStyle={background:'#ffffff',opacity:.94,border:true,columns:0},now=cfg.legendStyle??start,set=(change:Partial<LegendStyle>)=>settings(s=>{s.legendStyle={...(s.legendStyle??start),...change}}),frame=flag(now.border?'顯示':'不顯示',now.border,()=>set({border:!now.border})),ground=flag(now.opacity>0?'顯示':'不顯示',now.opacity>0,()=>set({opacity:now.opacity>0?0:1}));frame.setAttribute('aria-label','圖例外框');ground.setAttribute('aria-label','圖例底');
-  legend.push(row('外框',frame,now.border?lineButton('圖例外框',{color:now.borderColor??a.axisColor,width:now.borderWidth??.8,dash:''},c=>set({...(c.color?{borderColor:c.color}:{}),...(c.width?{borderWidth:c.width}:{})}),refuse,()=>[],true):null),row('底色',ground,now.opacity>0?paint('圖例底色',now.background,background=>set({background,opacity:1})):null));
+  legend.push(row('外框',frame,now.border?lineButton('圖例外框',{color:now.borderColor??a.axisColor,width:now.borderWidth??.8,dash:''},c=>set({...(c.color?{borderColor:c.color}:{}),...(c.width?{borderWidth:c.width}:{})}),refuse,()=>[],true):null),row('底色',ground,now.opacity>0?paint('圖例底色',now.background,background=>set({background})):null),now.opacity>0?row('透明度',amount('圖例底透明度',Math.round((1-now.opacity)*100),0,95,v=>set({opacity:1-v/100}),refuse,'%')):null);
+  // In millimetres on paper, like the figure itself. Larger letters make the box larger too.
+  const box=out.legend(p);if(box){const side=(name:string,key:'wide'|'high',value:number,usual:number)=>{const at=(k:number)=>(k*usual+10)*box.mm;return amount(name,Math.round(value*10)/10,Math.floor(at(LEGEND_SIZE[0])*10)/10,Math.ceil(at(LEGEND_SIZE[1])*10)/10,v=>set({[key]:Math.max(LEGEND_SIZE[0],Math.min(LEGEND_SIZE[1],+((v/box.mm-10)/usual).toFixed(4)))}),refuse,'mm')},own=now.wide!==undefined||now.high!==undefined;
+   legend.push(row('大小',side('圖例寬','wide',box.wide,box.usual[0]),side('圖例高','high',box.high,box.usual[1]),flag('自動',!own,()=>{if(own)settings(s=>{delete s.legendStyle!.wide;delete s.legendStyle!.high})})))}
   if(p.traces.length>1)legend.push(row('欄數',choice('圖例欄數',[['0','自動'],...[1,2,3,4,5].map(n=>[String(n),n+' 欄'] as const)] as [string,string][],String(now.columns),v=>set({columns:Number(v)}))));
  }
  list.push({key:'legend',name:'圖例',note:cfg.legendPosition?'自己擺的':places.find(([k])=>k===place)?.[1],rows:legend});

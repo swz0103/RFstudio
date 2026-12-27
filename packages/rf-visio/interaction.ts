@@ -7,7 +7,7 @@ export function worldPoint(p:Point,v:Viewport):Point {
 }
 export function zoomAt(v:Viewport,p:Point,zoom:number):Viewport {
  const w=worldPoint(p,v);
- if(!Number.isFinite(zoom)||zoom<.01||zoom>8) throw new Error("Invalid zoom");
+ if(!Number.isFinite(zoom)||zoom<.01||zoom>100) throw new Error("Invalid zoom");
  return {x:p.x-w.x*zoom,y:p.y-w.y*zoom,zoom};
 }
 export type Drag={id:string;start:Point;origin:Point;base:Drawing;ids:readonly string[];/** Where the grid starts. */zero?:Point;/** Lines the user pulled out of the rulers. */lines?:readonly Guide[]};

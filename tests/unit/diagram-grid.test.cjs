@@ -25,7 +25,7 @@ test('a dragged thing goes to the grid, also next to things that are off it', ()
 });
 test('chosen things each go to the grid, a group or a whole choice as one; locked ones stay', () => {
   const d = page(['a', 3, 4], ['b', 27, 44, { groupId: 'g' }], ['c', 31, 47, { groupId: 'g' }], ['l', 66, 66, { locked: true }]);
-  a.deepEqual(at(snapEach(d, ['a', 'b', 'c', 'l'], net)), [[0, 0], [30, 40], [34, 43], [66, 66]]); a.deepEqual(at(snapTogether(d, ['a', 'b'], net)), [[0, 0], [24, 40], [28, 43], [66, 66]]);
+  a.deepEqual(at(snapEach(d, ['a', 'b', 'c', 'l'], net)), [[0, 0], [30, 47], [34, 50], [66, 66]], "a group stands on a line with its lower edge"); a.deepEqual(at(snapTogether(d, ['a', 'b'], net)), [[0, 7], [24, 47], [28, 50], [66, 66]]);
   const amp = addShape(emptyDrawing(), { id: 'p', kind: 'amplifier', x: 13, y: 8, width: 90, height: 53, label: '' }), q = anchorOf(snapEach(amp, ['p'], net), ['p']); a.ok(whole(q.x / 10) && whole(q.y / 10), 'the port of a symbol is on the grid');
 });
 test('a page goes to the grid in pieces that stay whole', () => {
@@ -36,3 +36,14 @@ test('a page goes to the grid in pieces that stay whole', () => {
   a.equal(apart(snapPage(amps, net)), 210); a.equal(apart(snapPage({ ...amps, connectors: [{ id: 'w', from: { shapeId: 'p', portId: 'out' }, to: { shapeId: 'q', portId: 'in' } }] }, net)), 205, 'wired things move as one');
 });
 test('an arrow key goes to the next line', () => { a.deepEqual([stepTo(13, 0, 10, 1), stepTo(13, 0, 10, -1), stepTo(20, 0, 10, 1), stepTo(20, 0, 10, -1), stepTo(13, 0, 10, 0)], [7, -3, 10, -10, 0]); });
+
+const { resizePaper } = require('../../build/packages/rf-visio/snap'), { setPage } = require('../../build/packages/rf-visio/drawing');
+test('Y is zero at the lower edge of the paper, and the grid runs through it', () => {
+  a.ok(Math.abs(gridAt(undefined, 1).y - 210 * MM) < 1e-9); a.equal(gridAt({ width: 210 * MM, height: 297 * MM }, 1).y, 297 * MM);
+  const H = 2285.102, turn = 10 * MM, y = H % turn; a.ok(Math.abs(gridAt({ width: 1122.52, height: H, y }, 1).y - H) < .03, 'a Visio page'); const low = H - gridAt({ width: 1122.52, height: H, y: y - 7 * MM + turn }, 1).y; a.ok(Math.abs(low - 7 * MM) < .03, 'its lines stay where they were');
+});
+test('a drawing stays on the grid when the paper changes its height', () => {
+  const g = p => gridAt(p, 1), on = (d, i) => { const v = (d.shapes[i].y - g(d.page).y) / (5 * MM); return Math.abs(v - Math.round(v)) < 1e-6; }, d = setPage(page(['a', 100, g(undefined).y - 50 * MM], ['b', 200, 33]), { width: 297 * MM, height: 210 * MM }), r = resizePaper(d, 210 * MM, 297 * MM);
+  a.ok(on(d, 0) && on(r, 0)); a.ok(Math.abs(r.shapes[0].y - d.shapes[0].y) <= 2.5 * MM + 1e-6); a.ok(Math.abs(r.shapes[1].y - r.shapes[0].y - d.shapes[1].y + d.shapes[0].y) < 1e-9, 'as one');
+  const s = resizePaper(d, 297 * MM, 250 * MM); a.equal(s.shapes[0].y, d.shapes[0].y);
+});

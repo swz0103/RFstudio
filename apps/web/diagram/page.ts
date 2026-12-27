@@ -1,6 +1,8 @@
 import {arrangeSignalFlow} from '../../../packages/rf-visio/arrange';
 import {shapeOperation,takeApart,type ShapeOperation} from '../../../packages/rf-visio/shape-ops';
 import {copySelection,groupShapes,mirrorSelection,orientShapes,pasteSelection,reorderShapes,rotateSelection,selectionBounds,setLocked,setPage,shapePorts,topGroup,ungroupShapes,vectorNodes,type Drawing} from '../../../packages/rf-visio/drawing';
+import {adopt} from '../../../packages/rf-visio/adopt';
+import {isOpenLine} from '../../../packages/rf-visio/line-touch';
 import {parseDrawing} from '../../../packages/rf-visio/editor';
 import {isBackground} from '../../../packages/rf-visio/book';
 import {OPERATIONS} from './shape-icons';
@@ -13,7 +15,7 @@ import {floating,grip} from '../frame/panes';
 import type {Group} from '../frame/ribbon';
 import type {BenchHost} from '../host';
 import {closePopover} from '../popover';
-import {DiagramCanvas,type Figure} from './canvas';
+import {LEAST,MOST,DiagramCanvas,type Figure} from './canvas';
 import type {ChainResult} from './chain';
 import {FindBar} from './find';
 import {PartLibrary} from './library';
@@ -30,7 +32,7 @@ const FIGURES:readonly (readonly [Figure,string,string])[]=[['line','直線','Ct
 /** Block diagrams, laid out like the drawing programs people know: parts on the left, paper in the middle, pages below. */
 export class DiagramPage{
  readonly root=el('section','b-page b-diagram');readonly status=el('div','w-for');private readonly store:DiagramStore;private readonly canvas:DiagramCanvas;private readonly library:PartLibrary;private readonly props:DiagramProps;private readonly out:DiagramOutput;private readonly find:FindBar;
- private readonly left=el('aside','b-drawer left bd-left');private readonly right=el('aside','b-drawer right');private readonly tabs=el('div','b-tabs');private readonly quick:QuickStrip;private readonly hint=el('div','bd-hint');private readonly crumb=el('div','bd-crumb');private readonly scale=entry('畫面比例','100%',v=>{const n=Number(v.trim().replace(/[%％]$/,''));if(v.trim()&&n>=2&&n<=600)this.canvas.zoom(n/100);else{this.host.report('畫面比例要在 2 到 600% 之間');this.percent()}},true);
+ private readonly left=el('aside','b-drawer left bd-left');private readonly right=el('aside','b-drawer right');private readonly tabs=el('div','b-tabs');private readonly quick:QuickStrip;private readonly hint=el('div','bd-hint');private readonly crumb=el('div','bd-crumb');private readonly scale=entry('畫面比例','100%',v=>{const n=Number(v.trim().replace(/[%％]$/,''));if(v.trim()&&n>=LEAST*100&&n<=MOST*100)this.canvas.zoom(n/100);else{this.host.report(`畫面比例要在 ${LEAST*100} 到 ${MOST*100}% 之間`);this.percent()}},true);
  private open=new Set<Side>(innerWidth>900?['library']:[]);private clip:Drawing|undefined;private pasted=0;private naming='';private menuAt=[0,0];
  constructor(private readonly host:BenchHost,private readonly go:{chart(id:string):void;budget(r:ChainResult):void;/** What the ribbon says may have changed. */changed():void}){
   let ready=false;const report=(t:string)=>host.report(t);
@@ -95,7 +97,7 @@ export class DiagramPage{
   const s=this.store,c=this.canvas,d=s.drawing,ids=s.ids,shapes=d.shapes.filter(q=>s.chosen.has(q.id)),one=s.shape,paste:MenuItem={label:'貼上',shortcut:'Ctrl V',disabled:!this.clip,run:()=>this.put(at)};
   if(hit.node!==undefined){const i=hit.node;return [{label:'加節點',run:()=>c.addNode(i)},{label:'刪除節點',run:()=>c.removeNode(i)},'-',{label:'完成編輯',run:()=>c.escape()}]}
   if(hit.wire)return [{label:'寫文字',run:()=>c.write({wire:hit.wire!})},{label:'複製樣式',run:()=>c.paintFrom(false)},{label:'改樣式',run:()=>this.toggle('style',true)},'-',{label:'刪除',shortcut:'Del',run:()=>c.remove()}];
-  if(!hit.shape)return [paste,{label:'全選',shortcut:'Ctrl A',disabled:!d.shapes.length,run:()=>this.all()},{label:'依訊號流向排整齊',disabled:!d.connectors.length,run:()=>{const free=d.shapes.filter(q=>!q.hidden&&!q.locked).map(q=>q.id);if(s.edit(q=>arrangeSignalFlow(q,free)))c.fit()}},{label:'全部靠齊格線',disabled:!d.shapes.length,run:()=>c.straighten()},{label:'加文字',run:()=>c.add('annotation',at)},'-',{label:'顯示格線',checked:c.grid,run:()=>{c.grid=!c.grid;this.render()}},{label:'顯示尺標',checked:c.ruler,run:()=>{c.ruler=!c.ruler;this.render()}},...(d.page?.guides?[{label:'清除參考線',run:()=>{s.edit(q=>setPage(q,{guides:undefined}))}}] as MenuItem[]:[]),{label:'看全部',run:()=>c.fit()},'-',{label:'複製圖片',run:()=>void this.out.copy()},{label:'輸出',run:()=>void this.out.write()}];
+  if(!hit.shape)return [paste,{label:'全選',shortcut:'Ctrl A',disabled:!d.shapes.length,run:()=>this.all()},{label:'依訊號流向排整齊',disabled:!d.connectors.length,run:()=>{const free=d.shapes.filter(q=>!q.hidden&&!q.locked).map(q=>q.id);if(s.edit(q=>arrangeSignalFlow(q,free)))c.fit()}},{label:'全部靠齊格線',disabled:!d.shapes.length,run:()=>c.straighten()},{label:'對齊線端並接上元件',disabled:!d.shapes.some(q=>isOpenLine(q)),run:()=>{const had=d.connectors.length;if(s.edit(q=>adopt(q,()=>s.id())))this.host.report(`線端已對齊，接上 ${s.drawing.connectors.length-had} 條線`)}},{label:'加文字',run:()=>c.add('annotation',at)},'-',{label:'顯示格線',checked:c.grid,run:()=>{c.grid=!c.grid;this.render()}},{label:'顯示尺標',checked:c.ruler,run:()=>{c.ruler=!c.ruler;this.render()}},...(d.page?.guides?[{label:'清除參考線',run:()=>{s.edit(q=>setPage(q,{guides:undefined}))}}] as MenuItem[]:[]),{label:'看全部',run:()=>c.fit()},'-',{label:'複製圖片',run:()=>void this.out.copy()},{label:'輸出',run:()=>void this.out.write()}];
   const lock=shapes.every(q=>q.locked),grouped=shapes.some(q=>q.groupId),part=s.part,whole=shapes.length>0&&shapes.every(q=>topGroup(q)!==undefined&&topGroup(q)===topGroup(shapes[0]));
   const plot=one?.plotId&&this.host.plots().find(p=>p.id===one.plotId);
   return [...(plot?[{label:'打開量測圖',run:()=>this.go.chart(plot.id)}] as MenuItem[]:[]),
@@ -115,9 +117,10 @@ export class DiagramPage{
  private turn(way=1){const s=this.store;s.edit(d=>s.chosen.size===1&&way>0?orientShapes(d,s.ids,'rotate'):rotateSelection(d,s.ids,90*way))}
  private flip(axis:'x'|'y'){const s=this.store;s.edit(d=>s.chosen.size===1?orientShapes(d,s.ids,axis==='x'?'flipX':'flipY'):mirrorSelection(d,s.ids,axis))}
  // ---- clipboard
- private take():string{const s=this.store;if(!s.chosen.size)return '';this.clip=copySelection(s.drawing,s.ids);this.pasted=0;return CLIP+JSON.stringify(this.clip)}
+ private take():string{const s=this.store;if(!s.chosen.size)return '';this.clip=copySelection(s.drawing,s.ids);this.pasted=0;this.canvas.spot=undefined;return CLIP+JSON.stringify(this.clip)}
+ /** To the place that was pressed after copying; again and again there, each a little further. */
  private put(at?:{x:number;y:number}){
-  const s=this.store;if(!this.clip?.shapes.length)return;const b=selectionBounds(this.clip,this.clip.shapes.map(q=>q.id)),n=++this.pasted*this.canvas.apart,to=at&&this.canvas.snapped({x:at.x-b.width/2,y:at.y-b.height/2});
+  const s=this.store;if(!this.clip?.shapes.length)return;const spot=at?undefined:this.canvas.takeSpot();if(spot?.fresh)this.pasted=0;if(!at&&spot){const n=this.pasted*this.canvas.apart;at={x:spot.x+n,y:spot.y+n}}const b=selectionBounds(this.clip,this.clip.shapes.map(q=>q.id)),n=++this.pasted*this.canvas.apart,to=at&&this.canvas.snapped({x:at.x-b.width/2,y:at.y-b.height/2});
   try{const r=pasteSelection(s.drawing,{...this.clip,shapes:this.clip.shapes.map(q=>{const c={...q};delete c.locked;return c})},s.id,to?to.x-b.x:n,to?to.y-b.y:n);s.commit(this.canvas.placed(r.drawing,r.ids),r.ids)}catch(e){this.host.report(problem(e))}
  }
  private twin(){const s=this.store;if(!s.chosen.size)return;try{const r=pasteSelection(s.drawing,copySelection(s.drawing,s.ids),s.id,this.canvas.apart,this.canvas.apart);s.commit(this.canvas.placed(r.drawing,r.ids),r.ids)}catch(e){this.host.report(problem(e))}}
@@ -126,7 +129,7 @@ export class DiagramPage{
  private paste(e:ClipboardEvent){
   if(!this.shown||this.typing(e.target))return;const f=Array.from(e.clipboardData?.files??[]).find(f=>f.type.startsWith('image/')),t=e.clipboardData?.getData('text/plain')??'';
   if(f){e.preventDefault();void this.image(f);return}if(t.startsWith(CLIP)){e.preventDefault();try{const d=parseDrawing(t.slice(CLIP.length));if(JSON.stringify(d)!==JSON.stringify(this.clip)){this.clip=d;this.pasted=0}}catch{this.host.report('剪貼簿的內容不能使用');return}this.put();return}
-  if(t.trim()&&t.length<=2000){e.preventDefault();const s=this.store,id=s.id(),q=newShape(id,'annotation',this.canvas.middle,styleFor('annotation'));s.edit(d=>this.canvas.placed(addShape(d,{...q,label:t.trim()}),[id]),[id])}
+  if(t.trim()&&t.length<=2000){e.preventDefault();const s=this.store,id=s.id(),q=newShape(id,'annotation',this.canvas.takeSpot()??this.canvas.middle,styleFor('annotation'));s.edit(d=>this.canvas.placed(addShape(d,{...q,label:t.trim()}),[id]),[id])}
  }
  // ---- files
  private pickFile(accept:string,run:(f:File)=>unknown){const i=el('input');i.type='file';i.accept=accept;i.onchange=()=>{const f=i.files?.[0];if(f)void run(f)};i.click()}
@@ -134,7 +137,7 @@ export class DiagramPage{
  /** Drawings opened or dropped anywhere in the program. */
  async receive(files:readonly File[]){for(const f of files)await this.drawing(f)}
  /** Pictures are made small enough to travel inside the project. */
- private async image(f:File,at=this.canvas.middle){
+ private async image(f:File,at:{x:number;y:number}=this.canvas.takeSpot()??this.canvas.middle){
   try{
    const bitmap=await createImageBitmap(f),flat=f.type==='image/jpeg';let side=1400,data='',w=0,h=0;
    for(;;){const k=Math.min(1,side/Math.max(bitmap.width,bitmap.height));w=Math.max(1,Math.round(bitmap.width*k));h=Math.max(1,Math.round(bitmap.height*k));const c=el('canvas');c.width=w;c.height=h;const g=c.getContext('2d');if(!g)throw Error('無法建立圖片');g.drawImage(bitmap,0,0,w,h);data=c.toDataURL(flat?'image/jpeg':'image/png',.88);if(data.length>800_000&&!flat){const j=c.toDataURL('image/webp',.88);if(j.startsWith('data:image/webp')&&j.length<data.length)data=j}if(data.length<=1_400_000||side<400)break;side=Math.round(side*.75)}

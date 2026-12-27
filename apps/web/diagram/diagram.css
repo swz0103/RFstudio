@@ -47,3 +47,4 @@
 #bench .w-stat .b-tab.back{font-style:italic;color:#7b8794}
 .bd-under{pointer-events:none}
 [data-paper]{fill:none;stroke:transparent;pointer-events:stroke}[data-paper=e]{cursor:ew-resize}[data-paper=s]{cursor:ns-resize}[data-paper=se]{fill:transparent;pointer-events:all;cursor:nwse-resize}[data-paper]:hover{stroke:#0828502e}[data-paper=se]:hover{fill:#0828504d;stroke:none}.bd-paper-edge{fill:none;stroke:#082850;pointer-events:none}.bd-paper-size{fill:#082850;font-weight:640;pointer-events:none;paint-order:stroke;stroke:#fff;stroke-width:.25em}
+.bd-type-seen{position:absolute;z-index:6;transform:translateX(-50%);padding:2px 9px;border-radius:6px;background:#e4e8ed;color:var(--b-ink);font:14px var(--b-font);white-space:nowrap;pointer-events:none;box-shadow:0 1px 4px #0823}.bd-type-seen[hidden]{display:none}.bd-type-seen :is(sup,sub){font-size:.72em;line-height:0}

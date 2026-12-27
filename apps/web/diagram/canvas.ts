@@ -1,6 +1,6 @@
 import {Rulers} from './ruler';
 import {touches,type Seg} from '../../../packages/rf-visio/contours';
-import {anchorOf,snapEach,snapPage,snapTogether,stepTo,type Net} from '../../../packages/rf-visio/snap';
+import {anchorOf,resizePaper,snapEach,snapPage,snapTogether,stepTo,type Net} from '../../../packages/rf-visio/snap';
 import {gridAt,MM,netOf,paperOf} from '../../../packages/rf-visio/page-setup';
 import {isOpenLine} from '../../../packages/rf-visio/line-touch';
 import {shapeOf} from '../../../packages/rf-visio/shape-ops';
@@ -12,11 +12,12 @@ import {moveWirePiece,portDirection,layWire,refreshSmart,wirePieces} from '../..
 import {spec,type SymbolKind} from '../../../packages/rf-visio/symbols';
 import {paintLook,pickLook,type Look} from '../../../packages/rf-visio/text';
 import {drag,rightPull} from '../frame/panes';
-import {el,onResize} from '../dom';
+import {el,onResize,refill} from '../dom';
+import {formatted,richNodes,textKeys} from '../rich-field';
 import {nextParts,partButton,remember} from './parts';
 import {problem,styleFor,WIRE_STYLE,type DiagramStore} from './store';
-/** The smallest view, as a fraction of the true size. */
-export const LEAST=.02;
+/** The smallest and the largest view, as a fraction of the true size. */
+export const LEAST=.02,MOST=64;
 const READABLE=.7,CORNERS=24;
 /** What a tool waits for, said while it is chosen. */
 const HINT:Partial<Record<Mode,string>>={pen:'逐點點下去；按兩下或按 Enter 結束',wire:'按住元件邊上的接點，拉到另一個元件；元件移動時線會跟著走'};
@@ -26,7 +27,7 @@ export type Figure='line'|'arrow'|'rectangle'|'ellipse'|'arc';
 const NAMES='rf-diagram-names';
 type Session={move(p:Point,e:PointerEvent):void;up(p:Point,e:PointerEvent):void;cancel?():void};
 export interface CanvasEvents{menu(e:MouseEvent,at:Point,hit:{shape?:string;wire?:string;node?:number;pin?:string}):void;mode(m:Mode):void;inside(on:boolean):void;more():void;report(text:string):void;view():void}
-const n1=(v:number)=>String(+v.toFixed(2));
+const n1=(v:number)=>Math.round(v*1000)/1000;
 const selectionBoundsOf=(list:readonly Shape[])=>{if(!list.length)return undefined;const b=list.map(shapeBounds),x=Math.min(...b.map(q=>q.x)),y=Math.min(...b.map(q=>q.y));return {x,y,width:Math.max(...b.map(q=>q.x+q.width))-x,height:Math.max(...b.map(q=>q.y+q.height))-y}};
 /** The page itself: shows the drawing and turns pointer movements into changes. */
 export class DiagramCanvas{
@@ -43,7 +44,7 @@ export class DiagramCanvas{
   this.rulers.root.addEventListener('pointerdown',e=>{const side=(e.target as Element).closest('.bd-ruler');if(!side||e.button)return;this.pullGuide(e,side.classList.contains('top')?'y':'x',-1)});
   s.addEventListener('pointerdown',e=>this.down(e));
   s.addEventListener('pointermove',e=>{this.rulers.point(this.screen(e));if(this.finger.has(e.pointerId))this.finger.set(e.pointerId,{x:e.clientX,y:e.clientY});if(this.pinch)return this.pinching();if(this.session)this.guard(()=>this.session!.move(this.at(e),e));else this.idle(e)});
-  const end=(e:PointerEvent,ok:boolean)=>{this.finger.delete(e.pointerId);if(this.pinch){if(!this.finger.size)this.pinch=undefined;return}const x=this.session;this.session=undefined;s.classList.remove('grabbing');if(!x)return;if(ok)this.guard(()=>x.up(this.at(e),e));else x.cancel?.();this.paint();if(ok)this.tap(e)};
+  const end=(e:PointerEvent,ok:boolean)=>{this.finger.delete(e.pointerId);if(this.pinch){if(!this.finger.size)this.pinch=undefined;return}const x=this.session;this.session=undefined;s.classList.remove('grabbing');if(!x)return;if(ok&&!e.button&&this.mode==='select'&&this.from&&Math.hypot(e.clientX-this.from.x,e.clientY-this.from.y)<4)this.spot={...this.at(e),fresh:true,page:this.store.active};if(ok)this.guard(()=>x.up(this.at(e),e));else x.cancel?.();this.paint();if(ok)this.tap(e)};
   s.addEventListener('pointerup',e=>end(e,true));s.addEventListener('pointercancel',e=>end(e,false));s.addEventListener('pointerleave',()=>{this.rulers.point(null);if(!this.session&&this.hover){this.hover='';this.overlay()}});
   s.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();if(this.mode==='pen'&&this.pen.length){this.finishPen(false);return}const p=this.at(e),pin=this.pinAt(e.target);if(pin!==undefined){this.on.menu(e,p,{pin});return}const node=this.nodeAt(e.target),id=this.part(p),wire=id?undefined:hitWire(this.store.drawing,p,7/this.view.zoom)??undefined;if(node===undefined){if(id){if(!this.store.chosen.has(id))this.store.pick([id])}else if(wire)this.store.pick([],wire)}this.closeStrip();this.on.menu(e,p,{...(id?{shape:id}:{}),...(wire?{wire}:{}),...(node===undefined?{}:{node})})});
   s.addEventListener('wheel',e=>{e.preventDefault();this.closeStrip();const k=e.deltaMode===1?18:1;if(e.ctrlKey||e.metaKey)this.zoom(this.view.zoom*Math.exp(-e.deltaY*k*(Math.abs(e.deltaY)<40?.01:.0022)),this.screen(e));else{this.view={...this.view,x:this.view.x-(e.shiftKey?e.deltaY:e.deltaX)*k,y:this.view.y-(e.shiftKey?0:e.deltaY)*k};this.keep()}},{passive:false});
@@ -63,9 +64,12 @@ export class DiagramCanvas{
  private screen(e:{clientX:number;clientY:number}):Point{const r=this.svg.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}
  at(e:{clientX:number;clientY:number}):Point{const p=this.screen(e);return {x:(p.x-this.view.x)/this.view.zoom,y:(p.y-this.view.y)/this.view.zoom}}
  toScreen(p:Point):Point{return {x:p.x*this.view.zoom+this.view.x,y:p.y*this.view.zoom+this.view.y}}
+ /** The place on this page that was pressed last, for what is pasted next. */
+ spot:(Point&{fresh:boolean;page:string})|undefined;
+ takeSpot(){const q=this.spot;if(!q||q.page!==this.store.active)return undefined;this.spot={...q,fresh:false};return q}
  get middle():Point{return this.at({clientX:this.svg.getBoundingClientRect().left+this.root.clientWidth/2,clientY:this.svg.getBoundingClientRect().top+this.root.clientHeight/2})}
  private keep(){this.fitted=false;this.views.set(this.store.active,this.view);this.closeEditor();this.place();this.on.view()}
- zoom(to:number,at:Point={x:this.root.clientWidth/2,y:this.root.clientHeight/2}){this.view=zoomAt(this.view,at,Math.max(LEAST,Math.min(6,to)));this.keep()}
+ zoom(to:number,at:Point={x:this.root.clientWidth/2,y:this.root.clientHeight/2}){this.view=zoomAt(this.view,at,Math.max(LEAST,Math.min(MOST,to)));this.keep()}
  /** Whole paper, or everything drawn when it reaches further. */
  fit(){const e=this.rulers.edge,w=this.root.clientWidth-e,h=this.root.clientHeight-e;if(w<=0||h<=0)return;const t=this.sheets(this.store.drawing),z=Math.max(LEAST,Math.min(1.6,(w-48)/t.width,(h-48)/t.height));this.view={zoom:z,x:e+(w-t.width*z)/2-t.x*z,y:e+(h-t.height*z)/2-t.y*z};this.keep();this.fitted=true}
  private fitted=false;
@@ -122,7 +126,8 @@ export class DiagramCanvas{
   }
   if(tips&&!busy)for(const {i,p} of tips.at)out.push(`<circle data-tip="${i}" class="bd-end tip" cx="${p.x}" cy="${p.y}" r="${5/z}" stroke-width="${w}"/>`);
   const live=this.mode==='wire'&&!busy?d.shapes.filter(q=>!q.hidden&&!q.locked):this.mode==='select'&&!busy&&this.hover&&!s.chosen.has(this.hover)?d.shapes.filter(q=>q.id===this.hover&&!q.locked):[];
-  for(const q of live)for(const p of shapePorts(q)){const c=portPosition(d,{shapeId:q.id,portId:p.id});out.push(`<circle data-port="${p.id}" data-of="${q.id}" class="bd-port" cx="${c.x}" cy="${c.y}" r="${5/z}" stroke-width="${w}"/>`)}
+  // To move a part it is pressed anywhere; a place that has its wire already, or covers half a small part, is not in the way.
+  for(const q of live)for(const p of shapePorts(q)){if(this.mode==='select'&&!freePort(d,{shapeId:q.id,portId:p.id}))continue;const c=portPosition(d,{shapeId:q.id,portId:p.id});out.push(`<circle data-port="${p.id}" data-of="${q.id}" class="bd-port" cx="${c.x}" cy="${c.y}" r="${this.mode==='wire'?5/z:Math.min(5/z,Math.max(2.5/z,Math.max(q.width,q.height)/8))}" stroke-width="${w}"/>`)}
   if(this.pins){const q=d.shapes.find(q=>q.id===this.pins);if(q){const p=[[0,0],[1,0],[1,1],[0,1]].map(([x,y])=>transformPoint(q,x*q.width,y*q.height));out.push(`<path class="bd-rim" stroke-width="${8/z}" d="M${p.map(v=>v.x+' '+v.y).join('L')}Z"/><path class="bd-sel" stroke-width="${w}" d="M${p.map(v=>v.x+' '+v.y).join('L')}Z"/>`);for(const v of shapePorts(q)){const c=transformPoint(q,v.x*q.width,v.y*q.height);out.push(`<circle data-pin="${v.id}" class="bd-node first" cx="${c.x}" cy="${c.y}" r="${5/z}" stroke-width="${w}"/>`)}}}
   if(this.nodes){const q=d.shapes.find(q=>q.id===this.nodes),v=q&&vectorNodes(q);if(q&&v){const pts=v.points.map(p=>transformPoint(q,p.x*q.width/100,p.y*q.height/100)),bez=v.cubic;
    if(bez)out.push(`<path class="bd-lever" stroke-width="${1/z}" d="${pts.map((p,i)=>i%3===1?`M${pts[i-1].x} ${pts[i-1].y}L${p.x} ${p.y}`:i%3===2?`M${pts[i+1].x} ${pts[i+1].y}L${p.x} ${p.y}`:'').join('')}"/>`);
@@ -205,7 +210,7 @@ export class DiagramCanvas{
   if(e.pointerType==='touch'){if(s.chosen.size||s.wire)s.pick([]);return this.pan(e)}
   this.marquee(p,e.shiftKey);
  }
- private pinching(){const [a,b]=[...this.finger.values()],q=this.pinch;if(!a||!b||!q)return;const mid=this.screen({clientX:(a.x+b.x)/2,clientY:(a.y+b.y)/2}),v=zoomAt(q.view,q.mid,Math.max(LEAST,Math.min(6,q.view.zoom*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,q.gap))));this.view={...v,x:v.x+mid.x-q.mid.x,y:v.y+mid.y-q.mid.y};this.keep()}
+ private pinching(){const [a,b]=[...this.finger.values()],q=this.pinch;if(!a||!b||!q)return;const mid=this.screen({clientX:(a.x+b.x)/2,clientY:(a.y+b.y)/2}),v=zoomAt(q.view,q.mid,Math.max(LEAST,Math.min(MOST,q.view.zoom*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,q.gap))));this.view={...v,x:v.x+mid.x-q.mid.x,y:v.y+mid.y-q.mid.y};this.keep()}
  private pan(e:PointerEvent){const from={x:e.clientX,y:e.clientY},v=this.view;this.svg.classList.add('grabbing');this.session={move:(_,m)=>{this.view={...v,x:v.x+m.clientX-from.x,y:v.y+m.clientY-from.y};this.keep()},up:()=>{}}}
  private marquee(from:Point,add:boolean){
   const s=this.store,before=add?s.ids:[];let moved=false;
@@ -296,7 +301,7 @@ export class DiagramCanvas{
  private paperPull=false;
  private dragPaper(side:string,from:Point){
   const s=this.store,d=s.drawing,old=paperOf(d.page),mm=(v:number)=>+(Math.max(20,Math.min(5000,Math.round(v/MM)))*MM).toFixed(3);let now=d;
-  const put=(p:Point)=>setPage(d,{width:side.includes('e')?mm(old.width+p.x-from.x):old.width,height:side.includes('s')?mm(old.height+p.y-from.y):old.height});this.paperPull=true;const end=()=>{this.paperPull=false};
+  const put=(p:Point)=>resizePaper(d,side.includes('e')?mm(old.width+p.x-from.x):old.width,side.includes('s')?mm(old.height+p.y-from.y):old.height);this.paperPull=true;const end=()=>{this.paperPull=false};
   this.session={move:p=>{now=put(p);const q=paperOf(now.page),z=this.view.zoom,a={x:q.width-12/z,y:q.height-12/z};this.preview(now,`<text class="bd-paper-size" x="${a.x}" y="${a.y}" font-size="${14/z}" text-anchor="end">${Math.round(q.width/MM)} × ${Math.round(q.height/MM)} mm</text>`)},up:()=>{end();if(now!==d)s.commit(now)},cancel:end};this.overlay();
  }
  private dragName(id:string,from:Point){
@@ -361,10 +366,10 @@ export class DiagramCanvas{
  write(at:{shape?:string;wire?:string},fresh=false){
   this.closeEditor();const s=this.store,d=s.drawing,z=this.view.zoom,shape=at.shape&&d.shapes.find(q=>q.id===at.shape),wire=at.wire&&d.connectors.find(q=>q.id===at.wire);if(!shape&&!wire||shape&&shape.locked){if(shape)this.on.report('這個物件鎖定了；先解除鎖定');return}
   let c:Point,size:number,text:string;if(shape){const b=caption(shape).box;c={x:b.x+b.width/2,y:b.y+b.height/2};size=shape.style?.fontSize??13;text=shape.label}else{const q=wireTextPlace(d,wire as Exclude<typeof wire,''|undefined>);c={x:q.x,y:q.y-10};size=wireText(wire as Exclude<typeof wire,''|undefined>);text=(wire as {label?:string}).label??''}
-  const box=el('textarea','bd-type');box.value=text;box.rows=1;box.setAttribute('aria-label',shape?'元件文字':'線上的文字');box.style.fontSize=Math.max(12,size*z)+'px';const p=this.toScreen(c),grow=()=>{box.style.width='40px';box.style.height='0';box.style.width=Math.max(90,box.scrollWidth+18)+'px';box.style.height=box.scrollHeight+'px';box.style.left=p.x+'px';box.style.top=p.y+'px'};
-  let done=false;const finish=(ok:boolean)=>{if(done)return;done=true;const v=box.value.replace(/\s+$/,'');this.editor=undefined;box.remove();
+  const box=el('textarea','bd-type');box.value=text;box.rows=1;box.setAttribute('aria-label',shape?'元件文字':'線上的文字');box.style.fontSize=Math.max(12,size*z)+'px';const p=this.toScreen(c),grow=()=>{box.style.width='40px';box.style.height='0';box.style.width=Math.max(90,box.scrollWidth+18)+'px';box.style.height=box.scrollHeight+'px';box.style.left=p.x+'px';box.style.top=p.y+'px';seen.style.left=p.x+'px';seen.style.top=p.y+box.offsetHeight/2+6+'px';const as=formatted(box.value);seen.hidden=!as;if(as)refill(seen,...richNodes(box.value))};const seen=el('div','bd-type-seen');seen.hidden=true;textKeys(box);
+  let done=false;const finish=(ok:boolean)=>{if(done)return;done=true;const v=box.value.replace(/\s+$/,'');this.editor=undefined;box.remove();seen.remove();
    if(shape){if(fresh&&!v){s.undo();return}if(ok&&v!==shape.label)s.edit(q=>renameShape(q,shape.id,v))}else if(ok&&v!==text)s.edit(q=>labelWire(q,at.wire!,v.replace(/\n/g,' ')))};
-  box.oninput=grow;box.onblur=()=>finish(true);box.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'){finish(false);this.svg.focus()}else if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();finish(true);this.svg.focus()}};this.editor=box;this.root.append(box);grow();box.focus();box.select();
+  box.oninput=grow;box.onblur=()=>finish(true);box.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'){finish(false);this.svg.focus()}else if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();finish(true);this.svg.focus()}};this.editor=box;this.root.append(seen,box);grow();box.focus();box.select();
  }
  private closeEditor(){const b=this.editor;if(b)b.blur()}
  // ---- keys shared with the page
