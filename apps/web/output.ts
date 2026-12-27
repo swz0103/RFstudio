@@ -27,7 +27,7 @@ export class FigureOutput {
  }
  /** The box of the legend on paper: its size in millimetres, and what each side would be at the size of its names. */
  legend(p:Plot):{wide:number;high:number;mm:number;usual:readonly [number,number]}|undefined{
-  const m=/viewBox="0 0 ([\d.]+)[\s\S]*?data-lw="([\d.]+)" data-lh="([\d.]+)" data-usual="([\d.]+) ([\d.]+)"/.exec(this.svg(p));if(!m)return undefined;const mm=this.page.widthMm/Number(m[1]);return {wide:Number(m[2])*mm,high:Number(m[3])*mm,mm,usual:[Number(m[4]),Number(m[5])]};
+  const m=/viewBox="0 0 ([\d.]+)[\s\S]*?data-lw="([\d.]+)" data-lh="([\d.]+)" (?: data-usual="([\d.]+) ([\d.]+)")?/.exec(this.svg(p));if(!m)return undefined;const mm=this.page.widthMm/Number(m[1]);return {wide:Number(m[2])*mm,high:Number(m[3])*mm,mm,usual:[m[4]?Number(m[4]):Number(m[2])-10,m[5]?Number(m[5]):Number(m[3])-10]};
  }
  /** What the window before the output shows: the letters as the file will have them. */
  shown(p:Plot,copy:string){const svg=this.svg(p,copy);return this.page.format==='emf'?officeFonts(svg):svg}

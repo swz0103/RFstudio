@@ -49,7 +49,7 @@ export function attachLegend(chart:HTMLElement,p:Plot,edit:(patch:PlotPatch)=>bo
 }
 /** Pull the lower right corner of the legend: its upper left one stays where it is. */
 function attachGrip(svg:SVGSVGElement,g:SVGGElement,frame:SVGElement,grip:SVGElement,p:Plot,edit:(patch:PlotPatch)=>boolean,available:()=>boolean){
- const [usualW,usualH]=(g.dataset.usual??'').split(' ').map(Number),lw=Number(g.dataset.lw),lh=Number(g.dataset.lh);if(!(usualW>0&&usualH>0)){grip.remove();return}
+ const lw=Number(g.dataset.lw),lh=Number(g.dataset.lh),[usualW,usualH]=g.dataset.usual?.split(' ').map(Number)??[lw-10,lh-10];if(!(usualW>0&&usualH>0)){grip.remove();return}
  const at=(e:PointerEvent)=>{const m=svg.getScreenCTM()?.inverse();return m?new DOMPoint(e.clientX,e.clientY).matrixTransform(m):undefined},hold=(v:number,usual:number)=>Math.max(LEGEND_SIZE[0],Math.min(LEGEND_SIZE[1],(v-10)/usual));
  let start:{id:number;x:number;y:number}|undefined,next:{wide:number;high:number}|undefined;
  const show=(w:number,h:number)=>{frame.setAttribute('width',String(w+6));frame.setAttribute('height',String(h+6));grip.setAttribute('x',String(w-5));grip.setAttribute('y',String(h-5))},stop=()=>{start=undefined;next=undefined;g.classList.remove('held');show(lw,lh)};
