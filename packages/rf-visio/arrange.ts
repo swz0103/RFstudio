@@ -1,4 +1,5 @@
 import {type Drawing,type Endpoint,type Shape,portPosition,shapeBounds,vectorNodes,measureVectorBounds,expandGroups,topGroup,assertLockedUnchanged,validateBends} from "./drawing";
+import {MM} from "./symbols";
 import {WIRE_GAP,portDirection} from "./smart-route";
 export type Alignment="left"|"center"|"right"|"top"|"middle"|"bottom";
 type Unit={members:Shape[];x:number;y:number;width:number;height:number};
@@ -87,7 +88,7 @@ export function matchShapeSize(d:Drawing,ids:readonly string[],referenceId:strin
 const STEP=24;
 /** Lay out connected parts from left to right in the order of the signal. Each stage is one column, set so that its
  * wires run as straight as they can; parts without a wire to the others stay. The wires between the parts are routed again. */
-export function arrangeSignalFlow(d:Drawing,ids:readonly string[],gapX=60,gapY=40):Drawing{
+export function arrangeSignalFlow(d:Drawing,ids:readonly string[],gapX=16*MM,gapY=10*MM):Drawing{
  if(![gapX,gapY].every(g=>Number.isFinite(g)&&g>=0&&g<=100000))throw Error('間距須為 0–100000');
  const all=selection(d,ids,1),home=new Map(all.flatMap((u,i)=>u.members.map(s=>[s.id,i] as const)));
  // A wire drawn from an input back to an output still carries the signal forwards.

@@ -107,9 +107,11 @@ export function wireHops(d:Drawing):Map<string,{segment:number;x:number}[]>{
  const seen=new Set(d.shapes.filter(s=>!s.hidden).map(s=>s.id)),wires=d.connectors.filter(w=>seen.has(w.from.shapeId)&&seen.has(w.to.shapeId)&&(w.style?.opacity??1)>0),out=new Map<string,{segment:number;x:number}[]>();
  const paths=wires.map(w=>w.path==="curved"?[]:wirePoints(d,w)),upright=paths.flatMap((p,wire)=>p.slice(1).flatMap((b,i)=>b.x===p[i].x&&b.y!==p[i].y?[{wire,x:b.x,top:Math.min(b.y,p[i].y),bottom:Math.max(b.y,p[i].y)}]:[])).sort((a,b)=>a.x-b.x);
  if(!upright.length)return out;
+ // Where a dot joins them nothing passes over anything.
+ const dots=d.shapes.filter(s=>!s.hidden&&s.width<=14&&s.height<=14&&s.style?.fill!=='none'&&(s.kind==='node'||s.kind==='ellipse'||s.glyph?.length===1&&s.glyph[0].kind==='ellipse')),dotted=(x:number,y:number)=>dots.some(s=>Math.hypot(s.x+s.width/2-x,s.y+s.height/2-y)<=s.width/2);
  wires.forEach((w,k)=>{const hits:{segment:number;x:number}[]=[];
   for(let i=1;i<paths[k].length;i++){const a=paths[k][i-1],b=paths[k][i];if(a.y!==b.y||a.x===b.x)continue;const lo=Math.min(a.x,b.x)+HOP+1,hi=Math.max(a.x,b.x)-HOP-1;let last=-Infinity;
-   for(const v of upright){if(v.x<lo||v.x>hi||v.wire===k||a.y<=v.top+1||a.y>=v.bottom-1||v.x-last<HOP*2+1||joined(w,wires[v.wire]))continue;hits.push({segment:i,x:v.x});last=v.x}}
+   for(const v of upright){if(v.x<lo||v.x>hi||v.wire===k||a.y<=v.top+1||a.y>=v.bottom-1||v.x-last<HOP*2+1||joined(w,wires[v.wire])||dotted(v.x,a.y))continue;hits.push({segment:i,x:v.x});last=v.x}}
   if(hits.length)out.set(w.id,hits)});
  return out;
 }

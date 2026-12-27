@@ -1,9 +1,9 @@
 import {type Connector,type Drawing,type Endpoint,type Shape,addShape,connect,expandGroups,portPosition,selectionBounds,shapePorts,wirePoints} from "./drawing";
 import {refreshSmart,portDirection,layWire} from "./smart-route";
-import {spec,type SymbolKind} from "./symbols";
+import {MM,spec,type SymbolKind} from "./symbols";
 type Point={x:number;y:number};
 /** Space left between two parts that are joined for the user. */
-export const JOIN_GAP=70;
+export const JOIN_GAP=18*MM;
 export const freePort=(d:Drawing,e:Endpoint)=>!d.connectors.some(w=>[w.from,w.to].some(o=>o.shapeId===e.shapeId&&o.portId===e.portId));
 const isInput=(d:Drawing,e:Endpoint)=>{const s=d.shapes.find(s=>s.id===e.shapeId)!,t=spec(s.kind).through??[];return t.some(p=>p[0]===e.portId)&&!t.some(p=>p[1]===e.portId)||!t.length&&/^in/.test(e.portId)};
 /** A new wire that finds its own way, drawn from output to input. */
@@ -69,13 +69,13 @@ export function applySplice(whole:Drawing,id:string,wireId:string,newId:string):
 }
 /** Shape of the library in its own size, centred on a point. */
 export function newShape(id:string,kind:SymbolKind,at:Point,style:Shape["style"]):Shape{
- const c=spec(kind);return {id,kind,x:Math.round(at.x-c.width/2),y:Math.round(at.y-c.height/2),width:c.width,height:c.height,label:["rectangle","ellipse","image","node"].includes(kind)?"":c.name,...(style?{style}:{})};
+ const c=spec(kind);return {id,kind,x:+(at.x-c.width/2).toFixed(4),y:+(at.y-c.height/2).toFixed(4),width:c.width,height:c.height,label:["rectangle","ellipse","image","node"].includes(kind)?"":c.name,...(style?{style}:{})};
 }
 /** The next part, placed in front of a port, lined up with it and wired. Moves along until the place is empty. */
 export function attachNext(d:Drawing,from:Endpoint,kind:SymbolKind,ids:readonly [string,string],style?:Shape["style"],wire?:Connector["style"]):Drawing{
  // An antenna hangs above the chain: what it receives goes on to the right, a power amplifier drives it from the left.
  const aerial=['antenna','array'].includes(d.shapes.find(q=>q.id===from.shapeId)!.kind),want=aerial?kind==='pa':isInput(d,from);
- const way=portDirection(d,from),turned=aerial&&way.y!==0,v=turned?{x:want?-1:1,y:0}:way,port=portPosition(d,from),p=turned?{x:port.x,y:port.y+way.y*30}:port;let s=newShape(ids[0],kind,p,style);const ports=shapePorts(s);if(!ports.length)throw Error("這個圖形不能接線");
+ const way=portDirection(d,from),turned=aerial&&way.y!==0,v=turned?{x:want?-1:1,y:0}:way,port=portPosition(d,from),p=turned?{x:port.x,y:port.y+way.y*8*MM}:port;let s=newShape(ids[0],kind,p,style);const ports=shapePorts(s);if(!ports.length)throw Error("這個圖形不能接線");
  // The side that already faces back is used first; otherwise the part is turned until its first port does.
  const probe=()=>addShape({version:1,shapes:[],connectors:[]},s),facing=()=>ports.filter(q=>{const u=portDirection(probe(),{shapeId:s.id,portId:q.id});return u.x===-v.x&&u.y===-v.y});
  const pairs=spec(kind).through??[],fit=(q:{id:string})=>want?pairs.some(t=>t[1]===q.id):pairs.some(t=>t[0]===q.id)||!pairs.length;
@@ -87,6 +87,6 @@ export function attachNext(d:Drawing,from:Endpoint,kind:SymbolKind,ids:readonly 
  if(!s.rotation)delete s.rotation;if(!s.flipX)delete s.flipX;
  const q=portPosition(probe(),{shapeId:s.id,portId:choice.id});s={...s,x:s.x+p.x-q.x+v.x*JOIN_GAP,y:s.y+p.y-q.y+v.y*JOIN_GAP};
  const taken=()=>{const b=selectionBounds(addShape({version:1,shapes:[],connectors:[]},s),[s.id]);return d.shapes.some(o=>!o.hidden&&o.kind!=="annotation"&&o.id!==from.shapeId&&b.x<o.x+o.width+8&&o.x<b.x+b.width+8&&b.y<o.y+o.height+8&&o.y<b.y+b.height+8&&!(o.x<b.x&&o.y<b.y&&o.x+o.width>b.x+b.width&&o.y+o.height>b.y+b.height))};
- for(let i=0;i<12&&taken();i++)s=v.x?{...s,y:s.y+48}:{...s,x:s.x+48};
+ for(let i=0;i<12&&taken();i++)s=v.x?{...s,y:s.y+12*MM}:{...s,x:s.x+12*MM};
  return refreshSmart(d,autoWire(addShape(d,s),ids[1],from,{shapeId:s.id,portId:choice.id},wire));
 }

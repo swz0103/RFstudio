@@ -17,7 +17,7 @@ test('a receiver chain becomes one straight row with the oscillator below the mi
 test('branches are stacked and nothing overlaps',()=>{
  let d=front();for(const [id,kind,x,y] of [['if','amplifier',300,560],['det','filter',500,600]])d=addShape(d,{id,kind,x,y,width:60,height:60,label:id});
  const q=tidy(wire(wire(d,'bpf','if'),'if','det'));apart(q);assert.equal(at(q,'if').x,at(q,'mix').x);assert.equal(at(q,'det').y,at(q,'if').y);
- assert.equal((at(q,'mix').y+at(q,'if').y)/2,at(q,'bpf').y,'a branch opens evenly around the part it leaves');
+ assert.ok(Math.abs((at(q,'mix').y+at(q,'if').y)/2-at(q,'bpf').y)<1e-9,'a branch opens evenly around the part it leaves');
 });
 test('what cannot be put in order is said, and nothing moves',()=>{
  const two=draw(['a','amplifier',0,0],['b','filter',100,0]);assert.throws(()=>arrangeSignalFlow(two,['a','b']),/先用線/);

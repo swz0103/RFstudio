@@ -37,7 +37,7 @@ export class PartLibrary{
  }
  private mine(a:Assembly){
   const b=el('button','bd-part');b.type='button';b.title=a.name;b.setAttribute('aria-label',a.name);const face=el('span','bd-icon'),box=drawingBox(a.drawing,6);if(box)face.innerHTML=exportSvg(a.drawing,box);b.append(face,el('span','',a.name));
-  b.onclick=()=>{const m=this.canvas.middle;try{const r=insertAssembly(this.store.drawing,a,this.store.id,Math.round(m.x/10)*10,Math.round(m.y/10)*10);this.store.commit(r.drawing,r.ids)}catch(e){this.report(problem(e))}};
+  b.onclick=()=>{const m=this.canvas.snapped(this.canvas.middle);try{const r=insertAssembly(this.store.drawing,a,this.store.id,m.x,m.y);this.store.commit(r.drawing,r.ids)}catch(e){this.report(problem(e))}};
   b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();openContextMenu([{label:'從我的元件移除',run:()=>{if(this.keep(this.own.filter(o=>o!==a)))this.render()}}],e.clientX,e.clientY,a.name)};return b;
  }
  /** Own parts travel to another computer or a colleague as one file. */
