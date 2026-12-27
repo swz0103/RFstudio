@@ -45,7 +45,7 @@ export async function picture(source:string,widthMm:number,heightMm:number,dpi:n
   await part(0,0,width,height,false);const made=await new Promise<Blob>((ok,fail)=>canvas.toBlob(b=>b?ok(b):fail(Error('PNG 轉換失敗')),'image/png'));return new Blob([setPngDpi(new Uint8Array(await made.arrayBuffer()),dpi) as BlobPart],{type:'image/png'});
  }catch{canvas.width=canvas.height=1}
  async function* bands(){
-  const high=Math.max(64,Math.min(1024,Math.floor(48_000_000/width)));
+  const high=Math.max(64,Math.min(2048,Math.floor(40_000_000/width)));
   for(let y=0;y<height;y+=high){const rows=Math.min(high,height-y),rgba=new Uint8Array(rows*width*4);
    for(let x=0;x<width;x+=TILE){const w=Math.min(TILE,width-x),tile=(await part(x,y,w,rows,true)).getImageData(0,0,w,rows).data;for(let r=0;r<rows;r++)rgba.set(tile.subarray(r*w*4,(r+1)*w*4),(r*width+x)*4)}
    yield {rows,rgba}}

@@ -13,11 +13,13 @@ export async function writePng(width:number,height:number,dpi:number,bands:Async
  const out=[Uint8Array.of(137,80,78,71,13,10,26,10),chunk('IHDR',head),chunk('pHYs',dots)],pack=new CompressionStream('deflate'),pen=pack.writable.getWriter();
  const read=(async()=>{const r=pack.readable.getReader();let held:Uint8Array[]=[],size=0;for(;;){const {done,value}=await r.read();if(value){held.push(value);size+=value.length}if(size>=1<<20||done&&size){out.push(chunk('IDAT',...held));held=[];size=0}if(done)return}})();
  const write=(async()=>{
-  let above=new Uint8Array(line),done=0;
+  let above=new Uint32Array(width),done=0;
   for await(const b of bands){
-   if(b.rgba.length!==b.rows*line)throw Error('圖片資料長度不符');const raw=new Uint8Array(b.rows*(line+1));
-   for(let y=0;y<b.rows;y++){const from=y*line,to=y*(line+1);raw[to]=2;for(let x=0;x<line;x++)raw[to+1+x]=b.rgba[from+x]-(y?b.rgba[from+x-line]:above[x])}
-   above=new Uint8Array(b.rgba.subarray((b.rows-1)*line));done+=b.rows;await pen.write(raw);
+   if(b.rgba.length!==b.rows*line)throw Error('圖片資料長度不符');const raw=new Uint8Array(b.rows*(line+1)),dots=b.rgba.byteOffset%4?new Uint32Array(b.rgba.slice().buffer):new Uint32Array(b.rgba.buffer,b.rgba.byteOffset,b.rows*width),over=new Uint8Array(above.buffer,above.byteOffset,line);
+   for(let y=0;y<b.rows;y++){const from=y*line,to=y*(line+1);raw[to]=2;
+    // Most of a drawing is the same as the row above, which leaves zeros.
+    for(let x=0,k=y*width;x<width;x++,k++)if(dots[k]!==(y?dots[k-width]:above[x]))for(let c=x*4;c<x*4+4;c++)raw[to+1+c]=b.rgba[from+c]-(y?b.rgba[from+c-line]:over[c])}
+   above=dots.slice((b.rows-1)*width);done+=b.rows;await pen.write(raw);
   }
   if(done!==height)throw Error('圖片資料長度不符');await pen.close();
  })().catch(async e=>{await pen.abort(e).catch(()=>{});throw e});
