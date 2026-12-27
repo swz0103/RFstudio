@@ -15,8 +15,8 @@ import {drag,rightPull} from '../frame/panes';
 import {el,onResize} from '../dom';
 import {nextParts,partButton,remember} from './parts';
 import {problem,styleFor,WIRE_STYLE,type DiagramStore} from './store';
-/** The smallest view, as a fraction of the true size. */
-export const LEAST=.02;
+/** The smallest and the largest view, as a fraction of the true size. */
+export const LEAST=.02,MOST=64;
 const READABLE=.7,CORNERS=24;
 /** What a tool waits for, said while it is chosen. */
 const HINT:Partial<Record<Mode,string>>={pen:'逐點點下去；按兩下或按 Enter 結束',wire:'按住元件邊上的接點，拉到另一個元件；元件移動時線會跟著走'};
@@ -26,7 +26,7 @@ export type Figure='line'|'arrow'|'rectangle'|'ellipse'|'arc';
 const NAMES='rf-diagram-names';
 type Session={move(p:Point,e:PointerEvent):void;up(p:Point,e:PointerEvent):void;cancel?():void};
 export interface CanvasEvents{menu(e:MouseEvent,at:Point,hit:{shape?:string;wire?:string;node?:number;pin?:string}):void;mode(m:Mode):void;inside(on:boolean):void;more():void;report(text:string):void;view():void}
-const n1=(v:number)=>String(+v.toFixed(2));
+const n1=(v:number)=>Math.round(v*1000)/1000;
 const selectionBoundsOf=(list:readonly Shape[])=>{if(!list.length)return undefined;const b=list.map(shapeBounds),x=Math.min(...b.map(q=>q.x)),y=Math.min(...b.map(q=>q.y));return {x,y,width:Math.max(...b.map(q=>q.x+q.width))-x,height:Math.max(...b.map(q=>q.y+q.height))-y}};
 /** The page itself: shows the drawing and turns pointer movements into changes. */
 export class DiagramCanvas{
@@ -65,7 +65,7 @@ export class DiagramCanvas{
  toScreen(p:Point):Point{return {x:p.x*this.view.zoom+this.view.x,y:p.y*this.view.zoom+this.view.y}}
  get middle():Point{return this.at({clientX:this.svg.getBoundingClientRect().left+this.root.clientWidth/2,clientY:this.svg.getBoundingClientRect().top+this.root.clientHeight/2})}
  private keep(){this.fitted=false;this.views.set(this.store.active,this.view);this.closeEditor();this.place();this.on.view()}
- zoom(to:number,at:Point={x:this.root.clientWidth/2,y:this.root.clientHeight/2}){this.view=zoomAt(this.view,at,Math.max(LEAST,Math.min(6,to)));this.keep()}
+ zoom(to:number,at:Point={x:this.root.clientWidth/2,y:this.root.clientHeight/2}){this.view=zoomAt(this.view,at,Math.max(LEAST,Math.min(MOST,to)));this.keep()}
  /** Whole paper, or everything drawn when it reaches further. */
  fit(){const e=this.rulers.edge,w=this.root.clientWidth-e,h=this.root.clientHeight-e;if(w<=0||h<=0)return;const t=this.sheets(this.store.drawing),z=Math.max(LEAST,Math.min(1.6,(w-48)/t.width,(h-48)/t.height));this.view={zoom:z,x:e+(w-t.width*z)/2-t.x*z,y:e+(h-t.height*z)/2-t.y*z};this.keep();this.fitted=true}
  private fitted=false;
@@ -205,7 +205,7 @@ export class DiagramCanvas{
   if(e.pointerType==='touch'){if(s.chosen.size||s.wire)s.pick([]);return this.pan(e)}
   this.marquee(p,e.shiftKey);
  }
- private pinching(){const [a,b]=[...this.finger.values()],q=this.pinch;if(!a||!b||!q)return;const mid=this.screen({clientX:(a.x+b.x)/2,clientY:(a.y+b.y)/2}),v=zoomAt(q.view,q.mid,Math.max(LEAST,Math.min(6,q.view.zoom*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,q.gap))));this.view={...v,x:v.x+mid.x-q.mid.x,y:v.y+mid.y-q.mid.y};this.keep()}
+ private pinching(){const [a,b]=[...this.finger.values()],q=this.pinch;if(!a||!b||!q)return;const mid=this.screen({clientX:(a.x+b.x)/2,clientY:(a.y+b.y)/2}),v=zoomAt(q.view,q.mid,Math.max(LEAST,Math.min(MOST,q.view.zoom*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,q.gap))));this.view={...v,x:v.x+mid.x-q.mid.x,y:v.y+mid.y-q.mid.y};this.keep()}
  private pan(e:PointerEvent){const from={x:e.clientX,y:e.clientY},v=this.view;this.svg.classList.add('grabbing');this.session={move:(_,m)=>{this.view={...v,x:v.x+m.clientX-from.x,y:v.y+m.clientY-from.y};this.keep()},up:()=>{}}}
  private marquee(from:Point,add:boolean){
   const s=this.store,before=add?s.ids:[];let moved=false;

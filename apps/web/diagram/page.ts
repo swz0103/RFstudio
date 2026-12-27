@@ -13,7 +13,7 @@ import {floating,grip} from '../frame/panes';
 import type {Group} from '../frame/ribbon';
 import type {BenchHost} from '../host';
 import {closePopover} from '../popover';
-import {DiagramCanvas,type Figure} from './canvas';
+import {LEAST,MOST,DiagramCanvas,type Figure} from './canvas';
 import type {ChainResult} from './chain';
 import {FindBar} from './find';
 import {PartLibrary} from './library';
@@ -30,7 +30,7 @@ const FIGURES:readonly (readonly [Figure,string,string])[]=[['line','直線','Ct
 /** Block diagrams, laid out like the drawing programs people know: parts on the left, paper in the middle, pages below. */
 export class DiagramPage{
  readonly root=el('section','b-page b-diagram');readonly status=el('div','w-for');private readonly store:DiagramStore;private readonly canvas:DiagramCanvas;private readonly library:PartLibrary;private readonly props:DiagramProps;private readonly out:DiagramOutput;private readonly find:FindBar;
- private readonly left=el('aside','b-drawer left bd-left');private readonly right=el('aside','b-drawer right');private readonly tabs=el('div','b-tabs');private readonly quick:QuickStrip;private readonly hint=el('div','bd-hint');private readonly crumb=el('div','bd-crumb');private readonly scale=entry('畫面比例','100%',v=>{const n=Number(v.trim().replace(/[%％]$/,''));if(v.trim()&&n>=2&&n<=600)this.canvas.zoom(n/100);else{this.host.report('畫面比例要在 2 到 600% 之間');this.percent()}},true);
+ private readonly left=el('aside','b-drawer left bd-left');private readonly right=el('aside','b-drawer right');private readonly tabs=el('div','b-tabs');private readonly quick:QuickStrip;private readonly hint=el('div','bd-hint');private readonly crumb=el('div','bd-crumb');private readonly scale=entry('畫面比例','100%',v=>{const n=Number(v.trim().replace(/[%％]$/,''));if(v.trim()&&n>=LEAST*100&&n<=MOST*100)this.canvas.zoom(n/100);else{this.host.report(`畫面比例要在 ${LEAST*100} 到 ${MOST*100}% 之間`);this.percent()}},true);
  private open=new Set<Side>(innerWidth>900?['library']:[]);private clip:Drawing|undefined;private pasted=0;private naming='';private menuAt=[0,0];
  constructor(private readonly host:BenchHost,private readonly go:{chart(id:string):void;budget(r:ChainResult):void;/** What the ribbon says may have changed. */changed():void}){
   let ready=false;const report=(t:string)=>host.report(t);

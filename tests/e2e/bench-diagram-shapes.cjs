@@ -27,7 +27,7 @@ const url = pathToFileURL(process.env.RF_BENCH_HTML || path.resolve(__dirname, '
     await tool('畫線'); for (const [x, y] of [[0, 0], [80, 0], [80, 60]]) { await click(X + x, Y + y); await p.waitForTimeout(320); } await p.keyboard.press('Enter'); await settle(); assert.equal(await count(), 1); assert.equal(await tip.count(), 3, 'pressing point after point draws a bent line'); await clear();
     const a = await fresh('amplifier'); await p.mouse.move(a.x, a.y); await p.mouse.down(); await p.mouse.move(X + 60, Y + 60, { steps: 4 }); await p.mouse.up(); await p.keyboard.press('Escape'); const b = await fresh('mixer'); await p.mouse.move(b.x, b.y); await p.mouse.down(); await p.mouse.move(X + 320, Y + 220, { steps: 4 }); await p.mouse.up(); await p.keyboard.press('Escape'); await settle();
     const wires = p.locator('.bd-art [data-wire]'), had = await wires.count(); await tool('連接線'); assert.ok(await p.locator('.bd-port').count() >= 4, 'every place to hold on is shown'); await drag(X + 60, Y + 60, X + 320, Y + 220); assert.equal(await wires.count(), had + 1); await clear();
-    await view('2'); assert.equal(await zoom.inputValue(), '2%'); await shot?.('far'); await view('100');
+    await view('6400'); assert.equal(await zoom.inputValue(), '6400%', 'close enough to put lines exactly'); await view('2'); assert.equal(await zoom.inputValue(), '2%'); await shot?.('far'); await view('100');
     pass('lines are pulled by their ends; lines and connections are two tools');
   }
   await view('100'); await draw('圓、橢圓', X, Y, X + 160, Y + 160); const round = await boxOf(p.locator('.bd-art [data-shape]').last()), mid = round.y + round.height / 2 + 3; await draw('直線', X - 40, mid, X + 220, mid); assert.equal(await count(), 2); await all();

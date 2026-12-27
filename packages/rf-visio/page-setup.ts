@@ -15,7 +15,7 @@ export function validatePageSetup(value:unknown):PageSetup|undefined{
  return Object.keys(out).length?out as PageSetup:undefined;
 }
 export const paperOf=(p:PageSetup|undefined)=>({width:p?.width??PAPER.width,height:p?.height??PAPER.height});
-const NICE=[.1,.2,.5,1,2,5,10,20,50,100,200,500,1000,2000],into=(whole:number,v:number)=>Math.abs(whole/v-Math.round(whole/v))<1e-9;
+const NICE=[.01,.02,.05,.1,.2,.5,1,2,5,10,20,50,100,200,500,1000,2000],into=(whole:number,v:number)=>Math.abs(whole/v-Math.round(whole/v))<1e-9;
 /** The scale at this size on the screen, in millimetres: numbers on the ruler, grid lines between them, and the finest marks. Each divides the one before, so the grid always meets the ruler. */
 export function scaleAt(pixelsPerMm:number):{readonly step:number;readonly line:number;readonly tick:number}{
  const pick=(from:number,pixels:number,whole?:number)=>NICE.find(v=>v>=from&&v*pixelsPerMm>=pixels&&(whole===undefined||into(whole,v)));
