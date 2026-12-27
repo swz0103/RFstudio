@@ -100,7 +100,7 @@ const f = Array.from({ length: 40 }, (_, i) => 1 + i / 4), loss = (a, b) => [['f
 
   // Fit: known parameters come back, for both files.
   await analysis(p, '曲線擬合'); const own = p.locator('.b-tool-own'), value = async n => Number((await own.locator('.b-value').filter({ has: p.getByText(n, { exact: true }) }).locator('b').innerText()).replace('−', '-'));
-  await own.getByLabel('檔案', { exact: true }).selectOption({ label: 'board_2' }).catch(async () => { await own.getByLabel('檔案', { exact: true }).click(); await p.locator('.b-choice-menu').getByText('board_2', { exact: true }).click(); });
+  assert.match(await own.locator('h1').innerText(), /進來$/); await own.getByRole('button', { name: '選檔案', exact: true }).first().click(); await p.locator('.b-pick').getByText('board_2', { exact: true }).click();
   await own.getByLabel('公式', { exact: true }).fill('p*sqrt(x) + q*x'); await p.keyboard.press('Enter'); assert.ok(Math.abs(await value('p') + .5) < .002); assert.ok(Math.abs(await value('q') + .02) < .001); assert.equal(await own.locator('h1').innerText(), '自訂公式擬合');
   await own.getByRole('button', { name: /也照樣擬合/ }).click(); assert.equal(await own.locator('.b-fit-files tbody tr').count(), 4); const [d] = await Promise.all([p.waitForEvent('download'), button('輸出表格').click()]); assert.match(fs.readFileSync(await d.path(), 'utf8'), /board_1/);
   await own.getByLabel('公式', { exact: true }).fill('p*sqrt('); await p.keyboard.press('Enter'); assert.equal(await own.locator('h1').innerText(), '還不能擬合');

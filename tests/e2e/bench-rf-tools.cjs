@@ -38,7 +38,7 @@ const ref = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/rf-tools/
   await p.waitForFunction(() => /已解析/.test(document.getElementById('status')?.textContent ?? ''));
   await tool('濾波器指標'); await pick('filter'); assert.match(await title(), /^帶通 2\.00\d GHz，帶寬 23\d(\.\d)? MHz$/); assert.ok(Math.abs(Number(await value('−3 dB 下緣')) - ref.filter.low / 1e9) < .002); assert.ok(Math.abs(Number(await value('通帶漣波')) - .5) < .02);
   await tool('元件模型'); await pick('coil'); assert.equal(await title(), '電感 8.2 nH'); assert.match(await note(), /自振 5\.8\d* GHz，/); assert.equal(await value('並聯電容'), '90'); assert.equal(await value('串聯電阻'), '1.2'); await button('Q 值').click(); assert.equal(await title(), '電感 8.2 nH');
-  await tool('雜訊圓'); assert.match(await title(), /^最低雜訊 0\.90 dB/); assert.ok(Math.abs(Number(await value('最大穩定增益')) - amp.msg) < .051); assert.ok(Math.abs(Number(await value('穩定度 K')) - amp.k) < .001);
+  await tool('雜訊圓'); assert.match(await title(), /^最低雜訊 0\.80/, 'its own numbers, not the imported file'); await pick('amp'); assert.match(await title(), /^最低雜訊 0\.90 dB/); assert.ok(Math.abs(Number(await value('最大穩定增益')) - amp.msg) < .051); assert.ok(Math.abs(Number(await value('穩定度 K')) - amp.k) < .001);
   await own.locator('.b-field').click(); await p.locator('.b-pick').filter({ hasText: 'coil' }).hover(); assert.match(await p.locator('.b-pick-side').innerText(), /沒有雜訊資料/); await p.keyboard.press('Escape');
   pass('filter, component and noise numbers equal the known answers; a file without noise data says why');
 
@@ -47,7 +47,7 @@ const ref = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/rf-tools/
   await button('加一條').click(); await type('第 3 條結束', '9'); await type('第 3 條數值', '-90'); assert.match(await note(), /1 條資料不足/, 'a range outside the sweep is not called a pass');
   const wait = p.waitForEvent('download'); await button('輸出報告').click(); const csv = fs.readFileSync(await (await wait).path(), 'utf8'); assert.match(csv, /S11,低於,-9,1\.95,2\.05,合格/); assert.match(csv, /S21,高於,-0\.2,1\.95,2\.05,不合格/); assert.match(csv, /資料不足/);
   await type('第 3 條結束', '1'); assert.ok(!await button('輸出報告').isDisabled(), 'the two ends may be typed in any order'); assert.match(await own.locator('.b-limit').nth(2).innerText(), /資料不足|合格/); await button('刪除第 3 條').click();
-  await p.reload(); await p.locator('#bench').waitFor(); await p.locator('#file').setInputFiles(s2p('filter.s2p', ref.filter.rows)); await analysis(); await tool('規格判定'); await p.waitForFunction(() => /不合格/.test(document.querySelector('.b-tool-own h1')?.textContent ?? '')); assert.equal(await own.locator('.b-limit').count(), 2, 'the specification is still there');
+  await p.reload(); await p.locator('#bench').waitFor(); await p.locator('#file').setInputFiles(s2p('filter.s2p', ref.filter.rows)); await analysis(); await tool('規格判定'); await pick('filter'); await p.waitForFunction(() => /不合格/.test(document.querySelector('.b-tool-own h1')?.textContent ?? '')); assert.equal(await own.locator('.b-limit').count(), 2, 'the specification is still there');
   pass('a specification is judged, reported and remembered');
 
   for (const [w, h] of [[1920, 1080], [1366, 768], [1280, 720], [390, 844]]) { await p.setViewportSize({ width: w, height: h }); for (const t of ['規格判定', '濾波器指標', '元件模型', '串接預算', '線路尺寸']) { await tool(t); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${t} ${w}x${h} overflows`); assert.ok(await own.locator('svg').first().isVisible(), `${t} ${w}x${h}`); } }

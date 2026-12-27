@@ -21,7 +21,7 @@ export class LineExtractTool extends NetworkTool{
  private long='';private short='';private low='';private high='';private view:View='z';
  private readonly why=(f:NetFile)=>f.net.ports===2?undefined:'需要二埠檔';
  protected render(){
-  const f=this.file(this.why);if(!f){refill(this.form,...(this.files().length?[this.fileRow(this.why,f)]:[]));this.empty('放傳輸線的 S2P 進來','知道長度，就能算出特性阻抗、損耗和介電常數');return}
+  const f=this.file(this.why);if(!f){this.empty('放傳輸線的 S2P 進來','知道長度，就能算出特性阻抗、損耗和介電常數');return}
   const n=f.net,fits=(g:NetFile)=>this.why(g)??(g.source.id===f.source.id?'就是較長的那條':g.net.freqHz.length!==n.freqHz.length||Array.from(n.freqHz).some((x,k)=>x!==g.net.freqHz.at(k))?'頻率點不同':g.net.z0[0].re!==n.z0[0].re?'參考阻抗不同':undefined),b=this.other('short',fits),first=this.fileRow(this.why,f,()=>{this.low=this.high=''});
   first.querySelector('.b-slot-label')!.textContent=b?'較長的線':'傳輸線';
   const L=number(this.long)/1e3,S=b?number(this.short)/1e3:0,delta=L-S,form:HTMLElement[]=[first,this.input('長度',this.long,'mm',t=>{this.long=t.trim();this.low=this.high=''}),this.otherRow('short','較短的線（可不選）',fits,true),...(b?[this.input('較短的長度',this.short,'mm',t=>{this.short=t.trim();this.low=this.high=''})]:[])];

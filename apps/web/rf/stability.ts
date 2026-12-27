@@ -21,7 +21,7 @@ export class StabilityTool extends NetworkTool{
  private readonly why=(f:NetFile)=>f.net.ports===2?undefined:'需要二埠檔';
  protected get draws(){return true}
  protected render(){
-  const f=this.file(this.why);if(!f){refill(this.form,...(this.files().length?[this.fileRow(this.why,f)]:[]));this.empty('先匯入放大器的 S2P 檔','會看出哪些頻率可能振盪');return}
+  const f=this.file(this.why);if(!f){this.empty('先匯入放大器的 S2P 檔','會看出哪些頻率可能振盪');return}
   let rows:ReturnType<StabilityTool['sweep']>;try{rows=this.once(f.source.id,()=>this.sweep(f))}catch(e){this.refuse('算不出穩定度',plain(e,'請換一個檔案'),this.fileRow(this.why,f));return}
   const one=rows.length<2,view=one?'circles':this.view,k=this.at(f.net),now=rows[k],risk=stretches(rows,r=>r.q?.verdict!=='criteria-met'&&!!r.q),bad=rows.filter(r=>!r.q).length;
   this.title(one?`${ghz(now.hz)} ${now.q?VERDICT[now.q.verdict]??'':'算不出來'}`:risk.length?risk.length===1&&rows.every(r=>r.q?.verdict!=='criteria-met')?'整段都是有條件穩定':`${listed(risk)} 可能振盪`:'整段無條件穩定',(risk.length?'這些頻率要避開不穩定的源阻抗和負載':'接上任何被動負載都不會振盪')+(bad?`，${bad} 個頻率算不出來`:'，只看這份小訊號資料'),

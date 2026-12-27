@@ -20,7 +20,7 @@ export class GainTool extends NetworkTool{
  private readonly why=(f:NetFile)=>f.net.ports===2?undefined:'需要二埠檔';private readonly one=(f:NetFile)=>f.net.ports===1?undefined:'需要一埠檔';
  protected get draws(){return true}
  protected render(){
-  const f=this.file(this.why);if(!f){refill(this.form,...(this.files().length?[this.fileRow(this.why,f)]:[]));this.empty('先匯入放大器的 S2P 檔','最大增益和需要的匹配阻抗會自動算出來');return}
+  const f=this.file(this.why);if(!f){this.empty('先匯入放大器的 S2P 檔','最大增益和需要的匹配阻抗會自動算出來');return}
   let rows:{hz:number;g:{matched:number;mag:number|null;msg:number|null}|undefined}[];try{rows=this.once(f.source.id,()=>Array.from(networkSweep(f.net,'gain'),r=>({hz:r.frequencyHz,g:r.status==='ok'?r.gain:undefined})))}catch(e){this.refuse('算不出增益',plain(e,'請換一個檔案'),this.fileRow(this.why,f));return}
   const one=rows.length<2,k=this.at(f.net),hz=f.net.freqHz.at(k)!,z0=f.net.z0[0].re,g=rows[k].g;let ends:{source:Complex;load:Complex}|undefined,trouble='',gain:number|undefined;
   try{const s=sampleScattering(f.net,k).value;ends=this.ends==='files'?this.measured(hz,z0):this.terminations(s,z0);gain=dB(transducerGain(s,ends.source,ends.load))}catch(e){trouble=plain(e,'這個頻率算不出來')}

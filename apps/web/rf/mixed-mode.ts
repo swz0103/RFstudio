@@ -13,7 +13,7 @@ export class MixedModeTool extends NetworkTool{
  private order=[0,1,2,3];private readonly shown=new Set(['1,0','0,0']);
  private readonly why=(f:NetFile)=>f.net.ports===4?undefined:'需要四埠檔';
  protected render(){
-  const f=this.file(this.why);if(!f){refill(this.form,...(this.files().length?[this.fileRow(this.why,f)]:[]));this.empty('放一個 S4P 進來','單端的量測換成差模與共模');return}
+  const f=this.file(this.why);if(!f){this.empty('放一個 S4P 進來','單端的量測換成差模與共模');return}
   const n=f.net,z0=n.z0[0].re,base=shortName(f.source),ports=this.order.map(p=>p+1),text=`左 ＋${ports[0]} −${ports[1]}，右 ＋${ports[2]} −${ports[3]}`;
   // Choosing a port that is already used swaps the two, so every port is always used once.
   const pairs=PLACES.map((p,i)=>this.option(p,[0,1,2,3].map(k=>[String(k),`埠 ${k+1}`] as const),String(this.order[i]),k=>{const at=this.order.indexOf(Number(k));[this.order[at],this.order[i]]=[this.order[i],this.order[at]]}));

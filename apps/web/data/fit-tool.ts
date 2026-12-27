@@ -25,6 +25,8 @@ export class FitTool extends ToolFrame{
  private take=async(text:string|undefined,at:CurvePick)=>{const id=await freshTable(this.host,text);if(id){at.file=id;this.render()}};
  private ask(at:CurvePick){openPaste('貼上數據','從試算表複製，或每列「X, Y」',t=>{readClipboard(t);void this.take(t,at)})}
  paste(text:string){void this.take(text,this.pick)}
+ protected chooser(){return this.pick.chooser(this.ways(),()=>this.expect(),()=>this.render())}
+ protected bring(ids:readonly string[]){this.pick.file=ids[0]??''}
  protected ways():(readonly [string,()=>void])[]{return [['貼上數據',()=>this.ask(this.pick)]]}
  private curve(s:Source):Curve|string{const c=this.pick.read(s);return typeof c==='string'?c:{...c,points:c.points.filter(p=>Number.isFinite(p.y))}}
  private solve(c:Curve):{fit:FitResult;used:Point[]}{
@@ -33,8 +35,8 @@ export class FitTool extends ToolFrame{
  }
  protected get draws(){return true}
  protected render(){
-  const all=this.host.sources();if(!all.length){refill(this.form);refill(this.table);this.empty('放要擬合的數據進來','CSV、TXT、XLSX 或 S 參數檔都可以');return}
-  const s=this.pick.settle();if(!s)return;const reset=()=>{this.start={};this.render()},state=this.keep.value,data=this.pick.rows(reset);
+  const s=this.pick.settle();if(!s){refill(this.table);this.empty('放要擬合的數據進來','CSV、TXT、XLSX 或 S 參數檔都可以');return}
+  const reset=()=>{this.start={};this.render()},state=this.keep.value,data=this.pick.rows(reset);
   const formula=entry('公式',state.formula,t=>{state.formula=t.trim();state.model=PRESETS.find(p=>p[2]===state.formula)?.[0]??'custom';this.keep.save();reset()});formula.classList.add('b-fit-formula');formula.title='自己寫也可以：x 是橫軸，其他名字都當作要求解的參數';
   const limit=(label:string,k:'from'|'to')=>{const i=entry(label,Number.isFinite(this[k])?String(this[k]):'',t=>{this[k]=number(t);this.render()},true);i.placeholder='全部';return i};
   data.push(opt('模型',choice('模型',[...PRESETS.map(([k,n])=>[k,n] as const),['custom','自訂'] as const],state.model,m=>{state.model=m;const p=PRESETS.find(q=>q[0]===m);if(p)state.formula=p[2];this.keep.save();reset()})),el('label','b-fit-line',el('span','','y ='),formula),opt('X 範圍',el('div','b-cell',limit('範圍起點','from'),el('span','b-dash','–'),limit('範圍終點','to'))));

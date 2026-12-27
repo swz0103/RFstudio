@@ -5,7 +5,8 @@ import type {Point} from '../../../packages/model/point';
 import type {Source} from '../../../packages/model/source';
 import {choice,el} from '../dom';
 import {sign} from '../picture-rows';
-import {shortName} from '../files';
+import {frequencyRange,shortName} from '../files';
+import {fileField,openPicker} from '../cal/picker';
 import type {BenchHost} from '../host';
 /** A curve ready to work on. A missing value is NaN, so nothing is joined across it. */
 export interface PickedCurve{readonly points:Point[];readonly x:string;readonly y:string}
@@ -19,9 +20,9 @@ export class CurvePick{
  /** The format in use: the chosen one, or the first that the work at hand accepts. */
  get mode():Mode{return this.allowed.includes(this.chosen)?this.chosen:this.allowed[0]}
  source():Source|undefined{return this.host.sources().find(q=>q.id===this.file)}
- /** Take the newest file when none is chosen, and columns that exist in it. */
+ /** The chosen file with columns that exist in it. No file is taken by itself; `prefer` is the one to start with. */
  settle(prefer?:string):Source|undefined{
-  const all=this.host.sources(),s=all.find(q=>q.id===this.file)??all.find(q=>q.id===prefer)??all.at(-1);this.file=s?.id??'';const d=s&&this.host.parsed(s.id);if(!d)return undefined;
+  const all=this.host.sources(),s=all.find(q=>q.id===this.file)??all.find(q=>q.id===prefer);this.file=s?.id??'';const d=s&&this.host.parsed(s.id);if(!d)return undefined;
   if(d.net){const p=(this.param||'9,9').split(',').map(Number);if(p.some(k=>k>=d.net.ports))this.param=d.net.ports>1?'1,0':'0,0'}
   else{const all=listed(d.table);if(!all.includes(this.x))this.x=all[0];if(!all.includes(this.y)||this.y===this.x)this.y=all.find(i=>i!==this.x)??-1}
   return s;
@@ -34,6 +35,10 @@ export class CurvePick{
    return {points:networkTrace(d.net,i,j,this.mode,1e9,'engineering-v2').filter(p=>Number.isFinite(p.x)).map(p=>({x:p.x,y:p.y*rfModeScale(this.mode)})),x:'頻率 (GHz)',y:`S${i+1}${j+1} `+(this.mode==='db'?'(dB)':rfModeLabels[this.mode])}}
   const t=d.table;if(this.x>=t.columns.length||this.y>=t.columns.length||this.y<0)return '欄位不同';
   return {points:t.rows.flatMap(r=>r[this.x]!==null?[{x:r[this.x]!,y:r[this.y]??NaN}]:[]),x:t.columns[this.x],y:t.columns[this.y]};
+ }
+ /** Shown while no file is chosen. */
+ chooser(ways:readonly (readonly [string,()=>void])[],importing:()=>void,change:()=>void){
+  return fileField('檔案',undefined,b=>openPicker(b,'檔案',()=>this.host.sources().map(s=>{const d=this.host.parsed(s.id),n=d?.net;return {id:s.id,name:shortName(s),best:false,...(n?{net:n}:{}),reason:d?undefined:'讀不到',info:n?[`${n.ports} 埠`,frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0),`${n.freqHz.length} 點`]:[]}}),'',id=>{this.file=id;change()},undefined,ways,importing));
  }
  rows(change:()=>void,modes:readonly Mode[]=['db','phase-unwrapped']):HTMLElement[]{
   this.allowed=modes;

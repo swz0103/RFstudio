@@ -33,7 +33,17 @@ const know = ([[a, b], [c, d]]) => { const D = a * d - b * c, K = (1 - a * a - d
   }
   await p.locator('#file').setInputFiles([file('pad.s2p', pad), file('hot.s2p', hot), file('calm.s2p', calm), file('step.s2p', step), file('pair.s4p', pair(false)), file('other.s4p', pair(true)), file('antenna.s1p', f => [[[.4 * (f - 5e7) / (199 * 5e7), 0]]]), file('few.s2p', pad, freq.slice(0, 9)), file('uneven.s2p', pad, [1e9, 2e9, 5e9])]);
   await p.waitForFunction(() => document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert);
-  pass('every analysis works on typed or pasted numbers, or says what it needs');
+  // Files of the project wait until they are chosen; a file that was asked for in a tool is used there at once, and nowhere else.
+  const heads0 = {}; for (const n of ['曲線運算', '曲線擬合', '規格判定', '多檔統計', '兩檔比較', '串接', '差模與共模', '時域', '濾波器指標', '元件模型', '傳輸線特性']) { const t = await analysis(p, n); assert.match(heads0[n] = await t.title(), /進來$/, n); assert.equal(await t.button('選檔案').first().isVisible(), true, n); }
+  for (const n of ['矩陣數值', '穩定度', '增益與匹配', '雜訊圓']) { const t = await analysis(p, n); assert.equal(await t.own.locator('.b-field').first().innerText().then(s => s.trim()), '輸入的數值', n); }
+  for (const n of ['曲線運算', '濾波器指標', '多檔統計']) {
+    const t = await analysis(p, n), name = { 曲線運算: 'mine', 濾波器指標: 'band', 多檔統計: 'third' }[n]; await t.button('選檔案').first().click();
+    const [ask] = await Promise.all([p.waitForEvent('filechooser'), p.locator('.b-pick-head').getByRole('button', { name: '匯入檔案' }).click()]);
+    const own = f => { const v = 1 / Math.sqrt(1 + ((f - 5e9) / 1e9) ** 6); return [[[.1, 0], [v, 0]], [[v, 0], [.1, 0]]]; }; await ask.setFiles(n === '多檔統計' ? [file('third1.s2p', pad), file('third2.s2p', calm)] : file(name + '.s2p', n === '曲線運算' ? f => { const m = own(f); m[0][0] = [.2, 0]; return m; } : own));
+    await p.waitForFunction(s => !document.querySelector('.b-tool-own h1').textContent.endsWith('進來') && document.querySelector('.b-tool-own').innerText.includes(s), name === 'third' ? '2 個檔案' : name);
+    assert.equal(await (await analysis(p, '元件模型')).title(), heads0.元件模型, 'another tool is left alone');
+  }
+  pass('every analysis works on typed or pasted numbers, or says what it needs; no file is taken by itself');
 
   let t = await analysis(p, '穩定度'), q = know([[.6, .1], [5, .5]]);
   await t.pick('hot.s2p'); assert.equal(await t.title(), '整段都是有條件穩定'); near(+await t.value('K'), q.K, 1e-3, 'K'); near(+await t.value('μ'), q.mu, 1e-3, 'mu'); near(+await t.value('|Δ|'), q.D, 1e-3, 'delta');

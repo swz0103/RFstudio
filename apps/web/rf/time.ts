@@ -17,7 +17,7 @@ export class TimeTool extends NetworkTool{
  private wanted:View='ohms';private param='0,0';private smooth=false;private dc='';private from='';private to='';private start='';private stop='';private taper='';
  private readonly why=(f:NetFile)=>grid(f.net).even?undefined:'頻率間隔不相等';
  protected render(){
-  const f=this.file(this.why);if(!f){refill(this.form,...(this.files().length?[this.fileRow(this.why,f)]:[]));this.empty('放一個等間隔頻率的 S 參數檔進來','看出阻抗在哪裡改變，或濾掉不要的反射');return}
+  const f=this.file(this.why);if(!f){this.empty('放一個等間隔頻率的 S 參數檔進來','看出阻抗在哪裡改變，或濾掉不要的反射');return}
   const n=f.net,p=n.ports,g=grid(n);if(this.param.split(',').some(v=>Number(v)>=p))this.param='0,0';const [i,j]=this.param.split(',').map(Number),reflect=i===j,s=sName(i,j,p);
   // A file without DC only allows two of the views; the wish is kept for the next file.
   const view:View=!g.harmonic&&this.wanted!=='gate'?'envelope':!reflect&&this.wanted==='ohms'?'step':this.wanted;
