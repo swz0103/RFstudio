@@ -37,7 +37,7 @@ export function placeOf(host:BenchHost,p:Plot,hit:{traceId:string;index:number})
 export function seeAll(host:BenchHost,p:Plot){const s=structuredClone(p.settings??defaults());for(const k of ['x','left','right'] as const)s[k]=freeAxis(s[k]);delete s.rfRadius;host.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:s}})}
 /** One chart in its window. The drawing is laid out for the window it stands in, so no space around it is lost. */
 export class ChartView implements Pane{
- readonly root=el('div','b-stage');readonly icon='chart';private drawn='';private shown:Plot|undefined;private marked:{traceId:string;index:number}|undefined;
+ readonly root=el('div','b-stage');readonly icon='chart';private drawn='';private shown='';private marked:{traceId:string;index:number}|undefined;
  constructor(private readonly host:BenchHost,readonly id:string,private readonly out:FigureOutput,private readonly owner:ChartOwner){
   this.root.addEventListener('dblclick',e=>{const p=this.plot;if(p&&!this.owner.boxing()&&!(e.target as Element).closest('input,button')){this.owner.details(this.lastHit?'curves':'look',undefined,this.lastHit);if(this.last&&!this.lastHit)this.owner.follow(this.last)}});
  }
@@ -45,13 +45,15 @@ export class ChartView implements Pane{
  get plot():Plot|undefined{return this.host.plots().find(p=>p.id===this.id)}
  title(){return plainText(this.plot?.title??'')||'未命名'}
  private get size(){return this.root.clientWidth+'x'+this.root.clientHeight}
- fit(){if(this.root.clientWidth<40)return;if(this.drawn!==this.size||this.shown!==this.plot)this.draw()}
+ /** All that decides how the chart looks, apart from its size and the numbers in the files; a change of those draws by itself. The project hands out copies, so the content is compared. */
+ private get key(){return JSON.stringify([this.plot,this.paper,this.out.page,this.owner.boxing(),this.host.sources().length])}
+ fit(){if(this.root.clientWidth<40)return;if(this.drawn!==this.size||this.shown!==this.key)this.draw()}
  private get paper(){const p=this.plot;return !!p&&p.traces.length>0&&p.aspectRatio===undefined&&this.owner.paper()}
  private get display():DisplaySize|undefined{const p=this.plot,width=this.root.clientWidth,height=this.root.clientHeight;if(!p||width<60||height<60)return undefined;const paper=pageSize(p,this.out.page);return arrange(p,this.host.curves(p),this.paper?paper:{width,height},paper)}
  /** Point at one value until the chart is pressed. False when it lies outside the axes. */
  mark(at:{traceId:string;index:number}):boolean{this.marked=at;this.draw();return !!this.root.querySelector('.b-pin')}
  draw(){
-  const p=this.plot;if(!p||!this.root.isConnected)return;const host=this.host,curves=host.curves(p),size=this.display,chart=el('div','b-canvas'),paper=this.paper;this.drawn=this.size;this.shown=p;
+  const p=this.plot;if(!p||!this.root.isConnected)return;const host=this.host,curves=host.curves(p),size=this.display,chart=el('div','b-canvas'),paper=this.paper;this.drawn=this.size;this.shown=this.key;
   if(!p.traces.length){refill(this.root,el('div','b-empty',el('p','',host.sources().length?'點左邊的 S21 或任何一欄，就會畫在這裡':'先匯入量測檔')));this.root.oncontextmenu=e=>{e.preventDefault();e.stopPropagation()};return}
   chart.innerHTML=renderPlot(p,curves,true,size??false);refill(this.root,el('div','plot-canvas',chart));this.root.classList.toggle('b-paper-view',paper);
   if(paper&&size){const k=Math.min((this.root.clientWidth-24)/size.width,(this.root.clientHeight-24)/size.height);chart.classList.add('paper');chart.classList.toggle('clear',this.out.page.clear);chart.style.width=size.width*k+'px';chart.style.height=size.height*k+'px'}
