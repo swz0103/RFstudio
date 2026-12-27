@@ -1,4 +1,4 @@
-import {fitDpi} from '../../packages/chart/export';
+import {pictureSize} from '../../packages/chart/export';
 import {act,byId,el,iconAct,refill} from './dom';
 import {flag} from './style-buttons';
 export interface PreviewSheet{readonly name:string;readonly svg:string;readonly widthMm:number;readonly heightMm:number}
@@ -19,7 +19,7 @@ export function openPreview(work:PreviewWork){
   at=Math.max(0,Math.min(at,sheets.length-1));const s=sheets[at],dpi=work.dpi(),turn=(n:number)=>()=>{at=(at+n+sheets.length)%sheets.length;draw()};
   if(s){
    const img=el('img');img.alt='輸出後的樣子';img.dataset.w=String(s.widthMm);img.dataset.h=String(s.heightMm);img.classList.toggle('clear',work.clear());const u=URL.createObjectURL(new Blob([s.svg],{type:'image/svg+xml;charset=utf-8'}));urls.push(u);img.src=u;refill(stage,img);
-   const got=dpi&&fitDpi(s.widthMm,s.heightMm,dpi),mm=(v:number)=>Number(v.toFixed(1));facts.textContent=`${mm(s.widthMm)} × ${mm(s.heightMm)} mm`+(got?`　${Math.round(s.widthMm/25.4*got)} × ${Math.round(s.heightMm/25.4*got)} 像素`+(got<dpi!?`（圖太大，會用 ${got} dpi）`:''):'');
+   const mm=(v:number)=>Number(v.toFixed(1));let dots='',large=false;if(dpi)try{const q=pictureSize(s.widthMm,s.heightMm,dpi);dots=`　${q.width} × ${q.height} 像素`}catch(e){dots='　'+(e as Error).message;large=true}facts.textContent=`${mm(s.widthMm)} × ${mm(s.heightMm)} mm`+dots;facts.classList.toggle('bad',large);
   }else{refill(stage,el('p','b-note',why||'沒有圖可以輸出'));facts.textContent=''}
   const go=act('輸出',()=>void work.write(),'b-primary'),copy=act('複製圖片',()=>void work.copy());go.disabled=copy.disabled=!s;
   refill(side,...[el('div','b-pv-rows',...work.settings(draw)),facts,said,el('div','b-pv-go',go,copy)]);

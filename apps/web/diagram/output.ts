@@ -4,7 +4,7 @@ import {writeVsdx} from '../../../packages/rf-visio/vsdx-write';
 import {drawingBox,exportSvg} from '../../../packages/rf-visio/svg';
 import {copySelection,type Drawing} from '../../../packages/rf-visio/drawing';
 import {zipFiles} from '../../../packages/chart/export';
-import {coarser,download,picture} from '../browser/export';
+import {download,picture,telling} from '../browser/export';
 import {el} from '../dom';
 import type {BenchHost} from '../host';
 export interface Sheet{format:'png'|'svg'|'pdf'|'vsdx';/** Millimetres; 0 keeps the size of the drawing. */widthMm:number;dpi:number;clear:boolean;all:boolean}
@@ -38,15 +38,15 @@ export class DiagramOutput{
   const svg=exportSvg(p.drawing,s.box,this.sheet.clear?undefined:p.drawing.page?.color??'#ffffff',s.widthMm,this.behind(p));return face?svg.replace(/<svg [^>]*>/,open=>`${open}<style>${face}</style>`):svg;
  }
  private png(p:DrawingPage){const svg=this.svg(p),s=this.size(p)!;return picture(svg,s.widthMm,s.heightMm,this.sheet.dpi)}
- private async run(work:()=>Promise<string>|string){try{this.host.report(await work())}catch(e){this.host.report('輸出失敗：'+(e instanceof Error?e.message:String(e)))}}
+ private run(work:()=>Promise<string>|string){return telling(t=>this.host.report(t),work)}
  write(){return this.run(async()=>{
   if(this.sheet.format==='vsdx')return this.visio();
-  const list=this.list,f=this.sheet.format,part=this.scope==='chosen';let dpi=this.sheet.dpi;if(!list.length||!this.size(list[0]))throw Error('這一頁還是空的');
-  if(f==='pdf')return this.print(list);const bytes=async(p:DrawingPage)=>{if(f!=='png')return new TextEncoder().encode(this.svg(p));const r=await this.png(p);dpi=Math.min(dpi,r.dpi);return r.bytes};
-  if(list.length===1){const name=`${clean(list[0].name)}.${f}`;download(new Blob([await bytes(list[0]) as BlobPart],{type:f==='png'?'image/png':'image/svg+xml'}),name);return (part?'已輸出選取的圖案 ':'已輸出 ')+name+coarser(this.sheet.dpi,dpi)}
-  const files=[];for(const [i,p] of list.entries())files.push({name:`${String(i+1).padStart(2,'0')} ${clean(p.name)}.${f}`,bytes:await bytes(p)});download(new Blob([zipFiles(files) as BlobPart],{type:'application/zip'}),'方塊圖.zip');return `已輸出 ${files.length} 頁`+coarser(this.sheet.dpi,dpi);
+  const list=this.list,f=this.sheet.format,part=this.scope==='chosen';if(!list.length||!this.size(list[0]))throw Error('這一頁還是空的');
+  if(f==='pdf')return this.print(list);const bytes=async(p:DrawingPage)=>{if(f!=='png')return new TextEncoder().encode(this.svg(p));return new Uint8Array(await (await this.png(p)).arrayBuffer())};
+  if(list.length===1){const name=`${clean(list[0].name)}.${f}`;download(new Blob([await bytes(list[0]) as BlobPart],{type:f==='png'?'image/png':'image/svg+xml'}),name);return (part?'已輸出選取的圖案 ':'已輸出 ')+name}
+  const files=[];for(const [i,p] of list.entries())files.push({name:`${String(i+1).padStart(2,'0')} ${clean(p.name)}.${f}`,bytes:await bytes(p)});download(new Blob([zipFiles(files) as BlobPart],{type:'application/zip'}),'方塊圖.zip');return `已輸出 ${files.length} 頁`;
  })}
- copy(p=this.list[0]){return this.run(async()=>{const blob=this.png(p).then(v=>new Blob([v.bytes as BlobPart],{type:'image/png'}));try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);return '已複製圖片'}catch{if(!this.size(p))throw Error('這一頁還是空的');return '瀏覽器不允許複製圖片；請改用輸出'}})}
+ copy(p=this.list[0]){return this.run(async()=>{const blob=this.png(p);try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);return '已複製圖片'}catch{if(!this.size(p))throw Error('這一頁還是空的');return '瀏覽器不允許複製圖片；請改用輸出'}})}
  /** Shapes, text and glued connectors for Visio. It does not know WebP, so such pictures become PNG first. */
  private async visio():Promise<string>{
   const {all,now}=this.pages(),pages=[];if(!sheetsOf(all).some(p=>p.drawing.shapes.length||p.background))throw Error('還沒有圖可以輸出');

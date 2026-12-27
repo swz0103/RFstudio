@@ -3,7 +3,7 @@ import {figureCells,type FigureLayout} from '../../packages/model/plot';
 import {curveCsv} from '../../packages/chart/operations';
 import {zipFiles} from '../../packages/chart/export';
 import {exportPlotBatch} from '../../packages/app/export-plot-batch';
-import {coarser,download,picture,svgExport} from './browser/export';
+import {download,picture,svgExport,telling} from './browser/export';
 import {el} from './dom';
 import {arrange,defaultPage,pageSize,restorePage,type Page} from './figure';
 import type {BenchHost} from './host';
@@ -29,11 +29,10 @@ export class FigureOutput {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${H.toFixed(3)}" width="${w}mm" height="${H.toFixed(3)}mm">${face}${this.page.clear?'':`<rect width="${w}" height="${H.toFixed(3)}" fill="#fff"/>`}${body}</svg>`;
  }
  figure(plots:readonly Plot[],layout:FigureLayout,title:string){return this.run(async()=>{
-  const f=this.page.format,svg=this.combined(plots,layout),name=clean(title)+' 組圖.'+f,high=Number(/height="([\d.]+)mm"/.exec(svg)![1]);if(f==='pdf')return this.sheets([svg],this.page.widthMm,high,clean(title)+' 組圖');const made=f==='png'?await picture(svg,this.page.widthMm,high,this.page.dpi):{bytes:new TextEncoder().encode(svg),dpi:this.page.dpi};
-  download(new Blob([made.bytes as BlobPart],{type:f==='png'?'image/png':'image/svg+xml'}),name);return '已輸出 '+name+coarser(this.page.dpi,made.dpi)})}
- private async bytes(p:Plot,format:string){const svg=this.svg(p);if(format!=='png')return new TextEncoder().encode(svg);const r=await picture(svg,this.page.widthMm,this.page.heightMm,this.page.dpi);this.got=Math.min(this.got,r.dpi);return r.bytes}
- /** The coarsest resolution of the last work. */private got=Infinity;
- private async run(work:()=>Promise<string>|string){this.got=this.page.dpi;try{const said=await work();this.host.report(said+coarser(this.page.dpi,this.got))}catch(e){this.host.report('輸出失敗：'+(e instanceof Error?e.message:String(e)))}}
+  const f=this.page.format,svg=this.combined(plots,layout),name=clean(title)+' 組圖.'+f,high=Number(/height="([\d.]+)mm"/.exec(svg)![1]);if(f==='pdf')return this.sheets([svg],this.page.widthMm,high,clean(title)+' 組圖');const made=f==='png'?await picture(svg,this.page.widthMm,high,this.page.dpi):new Blob([svg],{type:'image/svg+xml'});
+  download(made,name);return '已輸出 '+name})}
+ private async bytes(p:Plot,format:string){const svg=this.svg(p);if(format!=='png')return new TextEncoder().encode(svg);return new Uint8Array(await (await picture(svg,this.page.widthMm,this.page.heightMm,this.page.dpi)).arrayBuffer())}
+ private async run(work:()=>Promise<string>|string){return telling(t=>this.host.report(t),work)}
  image(p:Plot){const f=this.page.format;if(f==='pdf')return this.run(()=>this.print([p]));return this.run(async()=>{const name=clean(p.title)+'.'+f;download(new Blob([await this.bytes(p,f) as BlobPart],{type:f==='png'?'image/png':'image/svg+xml'}),name);return '已輸出 '+name})}
  all(){const f=this.page.format;if(f==='pdf')return this.run(()=>this.print(this.host.plots()));return this.run(async()=>{const {archive,count}=await exportPlotBatch(this.host.plots(),f,(p,f)=>this.bytes(p,f));download(new Blob([archive],{type:'application/zip'}),'圖表.zip');return `已輸出 ${count} 張圖`})}
  copy(p:Plot){return this.run(async()=>{const blob=this.bytes(p,'png').then(v=>new Blob([v as BlobPart],{type:'image/png'}));try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);return '已複製圖片'}catch{return '瀏覽器不允許複製圖片；請改用輸出'}})}

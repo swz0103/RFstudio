@@ -13,7 +13,6 @@ import {LineExtractTool} from './rf/line-extract';
 import {matchLoad,MatchTool} from './rf/match';
 import {MatrixTool} from './rf/matrix';
 import {MixedModeTool} from './rf/mixed-mode';
-import {RenormalizeTool} from './rf/renormalize';
 import {StabilityTool} from './rf/stability';
 import {TimeTool} from './rf/time';
 import {LimitsTool} from './rf/limits';
@@ -40,12 +39,11 @@ export const ANALYSES:readonly Analysis[]=[
  {name:'串接',words:'cascade 級聯 相接',make:(h,go)=>new CascadeTool(h,go.chart),icon:'M2 9h5v6H2zM9.500 9h5v6h-5zM17 9h5v6h-5zM7 12h2.500M14.500 12H17'},
  {name:'兩檔比較',words:'verify 驗證 差異 誤差 對照',make:(h,go)=>new CompareTool(h,go.chart),icon:'M3 6h8M3 12h8M3 18h8M14 6l3 3 4-5M14 15l6 5M20 15l-6 5'},
  {name:'傳輸線特性',words:'特性阻抗 損耗 介電 RLGC line',make:(h,go)=>new LineExtractTool(h,go.chart),icon:'M2 14h20v5H2zM8 11h8v3H8z'},
- {name:'參考阻抗',words:'renormalize 阻抗 更換 Z0',make:(h,go)=>new RenormalizeTool(h,go.chart),icon:'M4 8h15l-4-4M20 16H5l4 4'},
  {name:'差模與共模',words:'mixed mode 差動 埠序 S4P',make:(h,go)=>new MixedModeTool(h,go.chart),icon:'M2 9c4-5 6-5 10 0s6 5 10 0M2 16c4 5 6 5 10 0s6-5 10 0'},
- {name:'矩陣數值',words:'S 參數 Z Y ABCD 轉換 touchstone',make:(h,go)=>new MatrixTool(h,go.chart),icon:'M7 4H4v16h3M17 4h3v16h-3M8 9h2M14 9h2M8 15h2M14 15h2'},
+ {name:'矩陣數值',words:'S 參數 Z Y ABCD 轉換 touchstone 參考阻抗 更換 Z0 renormalize',make:(h,go)=>new MatrixTool(h,go.chart),icon:'M7 4H4v16h3M17 4h3v16h-3M8 9h2M14 9h2M8 15h2M14 15h2'},
 ];
 /** The order of the ribbon: general curves, networks, amplifiers, parts and lines. */
-const GROUPS:readonly (readonly [string,readonly string[]])[]=[['曲線',['曲線運算','曲線擬合','規格判定','多檔統計','兩檔比較']],['網路',['矩陣數值','參考阻抗','串接','差模與共模','時域']],['放大器',['穩定度','增益與匹配','雜訊圓','匹配電路','串接預算']],['元件與線路',['濾波器指標','元件模型','線路尺寸','傳輸線特性']]];
+const GROUPS:readonly (readonly [string,readonly string[]])[]=[['曲線',['曲線運算','曲線擬合','規格判定','多檔統計','兩檔比較']],['網路',['矩陣數值','串接','差模與共模','時域']],['放大器',['穩定度','增益與匹配','雜訊圓','匹配電路','串接預算']],['元件與線路',['濾波器指標','元件模型','線路尺寸','傳輸線特性']]];
 /** The analyses: chosen in the ribbon, one at a time on the page. */
 export class ToolsPage {
  readonly root=el('section','b-page b-tools-page');private readonly own=el('div','b-tool-own');private readonly made=new Map<Analysis,RfTool>();private analysis:Analysis=ANALYSES[0]!;
