@@ -2,8 +2,9 @@ import {viewport} from '../../../packages/chart/viewport';
 import {axisMap} from '../../../packages/chart/axis-map';
 import {roomyCorner} from '../figure';
 import type {Curve} from '../../../packages/chart/multi';
-import type {Appearance,TickDirection} from '../../../packages/model/appearance';
-import {defaults,type Axis,type Plot,type PlotInset,type Settings} from '../../../packages/model/plot';
+import {axisDecoration,gridOf,markOf,minorsOf,type Appearance,type AxisStyle,type GridLine} from '../../../packages/model/appearance';
+import {MOST,MOST_MINOR} from '../../../packages/chart/axes';
+import {defaults,type Plot,type PlotInset,type Settings} from '../../../packages/model/plot';
 import {polarAppearanceDefaults} from '../../../packages/model/polar-appearance';
 import {smithAppearanceDefaults} from '../../../packages/model/smith-appearance';
 import {act,choice,el,entry,iconAct} from '../dom';
@@ -12,17 +13,32 @@ type Change=(change:(s:Settings)=>void)=>void;type Num=(text:string)=>number|und
 export const row=(name:string,...v:(Node|null)[])=>el('div','b-row',el('span','',name),el('div','b-cell',...v));
 export const flag=(text:string,on:boolean,run:()=>void,title='')=>{const b=act(text,run,'b-flag');b.setAttribute('aria-pressed',String(on));if(title)b.title=title;return b};
 /** Switching to a log axis drops a limit that such an axis cannot have. */
-export const setScale=(s:Settings,k:'x'|'left'|'right',log:boolean)=>{const a=s[k];a.scale=log?'log':'linear';if(log){for(const side of ['min','max'] as const)if(a[side]!==undefined&&a[side]!<=0)delete a[side];delete a.step;if(a.break&&a.break.from<=0)delete a.break}};
-export function tickRow(a:Appearance,style:(c:Partial<Appearance>)=>void):HTMLElement|null{
- if(a.open)return null;const minor=a.minorTicks??1;
- return row('刻度',choice('刻度方向',[['in','朝內'],['out','朝外'],['both','內外都有']] as const,a.tickDirection??'in',(tickDirection:TickDirection)=>style({tickDirection})),choice('小刻度',[...new Set([0,1,3,4,9,minor])].sort((x,y)=>x-y).map(n=>[String(n),n?`分 ${n+1} 格`:'不分格'] as const),String(minor),v=>style({minorTicks:Number(v)})));
-}
+export const setScale=(s:Settings,k:'x'|'left'|'right',log:boolean)=>{const a=s[k];a.scale=log?'log':'linear';if(log){for(const side of ['min','max'] as const)if(a[side]!==undefined&&a[side]!<=0)delete a[side];delete a.step;delete a.minorStep;delete a.from;if(a.break&&a.break.from<=0)delete a.break}};
 const FORMATS=[['','自動'],['fixed0','1'],['fixed1','1.0'],['fixed2','1.00'],['fixed3','1.000'],['fixed4','1.0000'],['sci0','1×10³'],['sci1','1.0×10³'],['sci2','1.00×10³']] as const;
 type Key='x'|'left'|'right';
-/** Distance between the numbers of one axis and how they are written. */
-export function numberRow(name:string,now:Axis,k:Key,settings:Change,number:Num):HTMLElement{
- const step=entry(name+'刻度間距',now.step===undefined?'':String(now.step),t=>{if(!t.trim()){settings(s=>{delete s[k].step});return}const v=number(t);if(v!==undefined)settings(s=>{s[k].step=v})},true),f=now.format?now.format.style+now.format.digits:'';step.placeholder='自動';step.title='每隔多少標一個數字';step.disabled=now.scale==='log';
- return row('數字',step,choice(name+'數字格式',[...FORMATS,...(FORMATS.some(([v])=>v===f)?[]:[[f,'自訂']])] as [string,string][],f,v=>settings(s=>{if(v)s[k].format={style:v.startsWith('sci')?'sci':'fixed',digits:Number(v.slice(-1))};else delete s[k].format})));
+export const AXES=[['x','X 軸'],['left','Y 軸'],['right','右 Y 軸']] as const;
+const MARKS=[['none','無'],['in','朝內'],['out','朝外'],['both','交叉']] as const;
+export const DASH=[['','實線'],['5 3','虛線'],['1 3','點線'],['8 3 1 3','點虛線']] as const;
+const paint=(label:string,value:string,set:(v:string)=>void)=>{const i=el('input','b-color');i.type='color';i.value=value;i.setAttribute('aria-label',label);i.onchange=()=>set(i.value);return i};
+const narrow=(i:HTMLInputElement,title:string)=>{i.dataset.narrow='';i.title=title;return i};
+/** Ticks, numbers and grid lines of one axis, each set on its own. */
+export function axisRows(p:Plot,curves:Curve[],k:Key,name:string,a:Appearance,style:(c:Partial<Appearance>)=>void,settings:Change,number:Num,refuse:(why:string)=>void):HTMLElement[]{
+ const now=(p.settings??defaults())[k],log=now.scale==='log',own=(c:AxisStyle)=>style({frame:a.open?undefined:a.frame??true,axes:{...a.axes,[k]:{...a.axes?.[k],...c}}}),width=()=>{const [lo,hi]=viewport(p,curves)[k];return hi-lo};
+ const far=(key:'step'|'minorStep'|'from',label:string,title:string,most:number)=>{const i=entry(name+label,now[key]===undefined?'':String(now[key]),t=>{if(!t.trim()){settings(s=>{delete s[k][key]});return}const v=number(t);if(v===undefined)return;if(key!=='from'&&(v<=0||width()/v>most)){refuse(v<=0?'間距要大於 0':`間距太小，這段範圍最多分 ${most} 格`);return}settings(s=>{s[k][key]=v})},true);i.placeholder=key==='from'?'0':log?'十倍':'自動';i.title=title;i.disabled=log;return i};
+ const mark=(level:'major'|'minor')=>choice(name+(level==='major'?'主':'次')+'刻度線',MARKS,level==='minor'&&!minorsOf(a,k)&&now.minorStep===undefined?'none':markOf(a,k,level),v=>own({[level]:v}));
+ const line=(level:'major'|'minor')=>{
+  const text=level==='major'?'主格線':'次格線',g=gridOf(a,k,level),set=(c:Partial<GridLine>)=>own({[level==='major'?'grid':'minorGrid']:{...g,...c}}),on=flag(g.on?'顯示':'不顯示',g.on,()=>set({on:!g.on}));on.setAttribute('aria-label',name+text);
+  return row(text,on,...(g.on?[paint(name+text+'顏色',g.color,color=>set({color})),narrow(entry(name+text+'粗細',String(g.width),t=>{const v=number(t);if(v===undefined)return;if(v<.1||v>10){refuse('粗細要在 0.1 到 10 之間');return}set({width:v})},true),'粗細'),choice(name+text+'線型',DASH,g.dash,dash=>set({dash}))]:[]))};
+ const f=now.format?now.format.style+now.format.digits:'';
+ return [row('主刻度',far('step','主刻度間距','每隔多少標一個數字；留空自動決定',MOST),mark('major')),row('次刻度',far('minorStep','次刻度間距','數字之間每隔多少一條短線；留空自動決定',MOST_MINOR),mark('minor')),row('起點',far('from','刻度起點','從這個值開始數刻度，例如要標 1、3、5 就填 1',MOST)),
+  row('數字',choice(name+'數字格式',[...FORMATS,...(FORMATS.some(([v])=>v===f)?[]:[[f,'自訂']])] as [string,string][],f,v=>settings(s=>{if(v)s[k].format={style:v.startsWith('sci')?'sci':'fixed',digits:Number(v.slice(-1))};else delete s[k].format}))),
+  line('major'),line('minor')];
+}
+/** The lines of the axes themselves. */
+export function frameRow(a:Appearance,style:(c:Partial<Appearance>)=>void,number:Num,refuse:(why:string)=>void):HTMLElement{
+ const now=a.open?'open':axisDecoration(a).frame?'box':'half';
+ return row('外框',choice('外框',[['box','四邊'],['half','左和下'],...(a.open?[['open','簡潔'] as const]:[])] as ['box'|'half'|'open',string][],now,v=>{if(v!=='open')style({open:undefined,frame:v==='box'})}),paint('外框顏色',a.axisColor,axisColor=>style({axisColor})),
+  narrow(entry('外框粗細',String(a.axisWidth??(a.open?1:1.3)),t=>{const v=number(t);if(v===undefined)return;if(v<.1||v>10){refuse('粗細要在 0.1 到 10 之間');return}style({axisWidth:v})},true),'粗細'));
 }
 /** Axes that leave out a part in the middle. */
 export function breakRows(host:BenchHost,p:Plot,curves:Curve[],axes:readonly (readonly [Key,string])[],settings:Change,number:Num):HTMLElement[]{
@@ -31,7 +47,7 @@ export function breakRows(host:BenchHost,p:Plot,curves:Curve[],axes:readonly (re
  for(const [k,name] of axes){const b=cfg[k].break;if(!b)continue;const limit=(side:'from'|'to')=>entry(`${name}省略${side==='from'?'起點':'終點'}`,String(Number(b[side].toPrecision(7))),t=>{const v=number(t);if(v!==undefined)set(k,side==='from'?v:b.from,side==='to'?v:b.to)},true);
   out.push(row('省略 '+name.replace(' 軸',''),limit('from'),el('span','b-dash','–'),limit('to'),iconAct('close',`${name}不省略`,()=>settings(s=>{delete s[k].break}))))}
  const free=axes.filter(([k])=>!cfg[k].break);
- if(free.length)out.push(row(out.length?'':'斷軸',...free.map(([k,name])=>{const b=act(name,()=>{const [lo,hi]=view[k],round=(v:number)=>Number(un(k,v).toPrecision(3)),a=round(lo+(hi-lo)*.4),z=round(lo+(hi-lo)*.6);if(a<z)set(k,a,z);else set(k,un(k,lo+(hi-lo)*.4),un(k,lo+(hi-lo)*.6))},'b-link b-blue');b.title=`省略${name}中間一段`;return b})));
+ if(free.length)out.push(row(out.length?'':'斷軸',...free.map(([k,name])=>{const b=act(axes.length>1?name:'省略中間一段',()=>{const [lo,hi]=view[k],round=(v:number)=>Number(un(k,v).toPrecision(3)),a=round(lo+(hi-lo)*.4),z=round(lo+(hi-lo)*.6);if(a<z)set(k,a,z);else set(k,un(k,lo+(hi-lo)*.4),un(k,lo+(hi-lo)*.6))},'b-link b-blue');b.title=`省略${name}中間一段`;return b})));
  return out;
 }
 /** Charts that show the same quantity across can share one X range. */
@@ -77,7 +93,7 @@ function middle(p:Plot,curves:Curve[],axis:'x'|'left'|'right'):number{
 /** Grid of a round chart. */
 export function roundRows(p:Plot,settings:Change,number:Num):HTMLElement[]{
  const cfg=p.settings??defaults(),radius=entry('半徑',cfg.rfRadius===undefined?'':String(cfg.rfRadius),t=>{if(!t.trim()){settings(s=>{delete s.rfRadius});return}const v=number(t);if(v!==undefined)settings(s=>{s.rfRadius=v})},true);radius.placeholder='自動';radius.title='圖的外圈代表多大的 |S|';
- const color=(value:string,set:(v:string)=>void)=>{const i=el('input','b-color');i.type='color';i.value=value;i.setAttribute('aria-label','格線顏色');i.onchange=()=>set(i.value);return i};
+ const color=(value:string,set:(v:string)=>void)=>paint('格線顏色',value,set);
  if(p.kind==='smith'){
   const g=cfg.smithAppearance??smithAppearanceDefaults(cfg.rfAppearance),set=(c:Partial<typeof g>)=>settings(s=>{s.smithAppearance={...g,...c}});
   return [row('格線疏密',choice('格線疏密',[['dense','密'],['basic','疏']] as const,g.density,density=>set({density})),flag('數字',g.labels,()=>set({labels:!g.labels}))),row('格線顏色',color(p.grid==='y'?g.yColor:g.zColor,v=>set({gridColor:v,...(p.grid==='y'?{yColor:v}:p.grid==='z'?{zColor:v}:{})}))),row('半徑',radius)];

@@ -1,9 +1,9 @@
 import type {TracePatch} from '../../packages/app/plot-commands';
 import {defaults,type Plot,type Settings} from '../../packages/model/plot';
-import {appearancePreset,type Appearance,type ChartFont} from '../../packages/model/appearance';
+import {appearancePreset,gridOf,type Appearance,type ChartFont} from '../../packages/model/appearance';
 import {fontOptions} from '../../packages/format/fonts';
 import {TIDY_LINE} from '../../packages/chart/multi';
-import {addInset,addLine} from './chart/axes';
+import {DASH,addInset,addLine} from './chart/axes';
 import {ChartView,placeOf,seeAll,type ChartOwner} from './chart/chart-view';
 import {withPoints} from './chart/symbols';
 import {freshTable,TableView,type TableOwner,type TablePlace} from './data/table-view';
@@ -17,7 +17,7 @@ import {LAYOUTS,Windows,type Layout,type Pane} from './frame/windows';
 import type {BenchHost} from './host';
 import {openContextMenu,type MenuItem} from './menu';
 import type {FigureOutput} from './output';
-import {DASH,INKS,LEGEND,inkNow,PropsPanel,setInk,setLegend,type Ink,type Tab} from './props';
+import {INKS,LEGEND,inkNow,PropsPanel,setInk,setLegend,type Ink,type Tab} from './props';
 
 const KEEP='rf-studio-bench-drawers';
 type Side='data'|'style';
@@ -114,6 +114,11 @@ export class ChartPage {
  }
  // ---- ribbon
  private settings(p:Plot,f:(s:Settings)=>void){const s=structuredClone(p.settings??defaults());f(s);this.host.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:s}})}
+ /** Which lines cross the plot; how they look is set in the details. */
+ private grids(p:Plot,from:HTMLElement){
+  const r=from.getBoundingClientRect(),a:Appearance=p.settings?.appearance??appearancePreset('standard'),one=(label:string,k:'x'|'left',level:'major'|'minor'):MenuItem=>{const g=gridOf(a,k,level);return {label,checked:g.on,run:()=>this.settings(p,s=>{s.appearance={...a,frame:a.frame??!a.open,axes:{...a.axes,[k]:{...a.axes?.[k],[level==='major'?'grid':'minorGrid']:{...g,on:!g.on}}}}})}};
+  openContextMenu([one('主要水平格線','left','major'),one('主要垂直格線','x','major'),one('次要水平格線','left','minor'),one('次要垂直格線','x','minor'),'-',{label:'顏色、粗細與線型…',run:()=>{this.style('look','X 軸主格線')}}],r.left,r.bottom+4,'格線');
+ }
  private number(text:string):number|undefined{const v=Number(text.replace('−','-').trim());if(text.trim()&&Number.isFinite(v))return v;this.host.report('請輸入數字');return undefined}
  ribbon():Group[]{
   const h=this.host,p=this.current(),none=!p?.traces.length&&'先畫一條曲線',data:Tool={icon:'list',text:'檔案清單',on:this.open.has('data'),run:()=>this.toggle('data')},files:Tool={icon:'imp',text:'匯入',run:()=>press('file')},t=this.tableNow;
@@ -132,7 +137,7 @@ export class ChartPage {
   const flat=p&&p.kind!=='xy'?'只有直角座標圖可以用':none,source=c&&!c.derivation?c.sourceId:h.sources().at(-1)?.id;
   return [{name:'檔案',tools:[data,files,{icon:'data',text:'看數值',off:!source&&'先匯入量測檔',run:()=>{if(source)this.table(source)}}]},
    {name:'圖的種類',tools:KINDS.map(([k,i,text])=>({icon:i,text,...kind(k)}))},{name:'文字與配色',rows:look},{name:'曲線樣式',rows:line},
-   {name:'加註',tools:[{icon:'mark',text:'標記',off:none,run:()=>this.style('marks')},{icon:'ref',text:'參考線',off:flat,run:()=>{if(p)this.settings(p,addLine(p,h.curves(p)))}},{icon:'inset',text:'局部放大',off:flat,run:()=>{if(p&&!addInset(h,p,h.curves(p)))h.report('四個角都已經有放大框')}}]},
+   {name:'加註',tools:[{icon:'grid',text:'格線',off:flat,run:from=>{if(p)this.grids(p,from)}},{icon:'mark',text:'標記',off:none,run:()=>this.style('marks')},{icon:'ref',text:'參考線',off:flat,run:()=>{if(p)this.settings(p,addLine(p,h.curves(p)))}},{icon:'inset',text:'局部放大',off:flat,run:()=>{if(p&&!addInset(h,p,h.curves(p)))h.report('四個角都已經有放大框')}}]},
    {name:'檢視',tools:[{icon:'box',text:'框選放大',on:this.boxing,off:flat,run:()=>this.box(!this.boxing)},{icon:'fit',text:'看全部',key:'Ctrl R',off:none,run:()=>{const q=this.current();if(q)seeAll(h,q)}},{icon:'file',text:'輸出版面',on:this.paper,off:none,run:()=>{this.paper=!this.paper;this.redraw();this.on.changed()}}]},
    {name:'輸出',tools:[{icon:'copy',text:'複製圖片',key:'Ctrl J',off:none,run:()=>void this.copy()},{icon:'exp',text:'輸出',key:'Ctrl G',off:none,main:true,run:()=>this.export()},{icon:'form',text:'圖表細節',key:'Ctrl U',on:this.open.has('style'),off:!p&&'先新增圖表',run:()=>this.toggle('style')}]}];
  }

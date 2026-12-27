@@ -117,7 +117,7 @@ const pass = n => console.log('PASS', n);
   assert.ok(Math.abs(sheet.x * 2 + sheet.width - room.x * 2 - room.width) < 4 && Math.abs(sheet.y * 2 + sheet.height - room.y * 2 - room.height) < 4, 'the sheet is centred');
   assert.ok(Math.abs(sheet.width / sheet.height - 85 / 64) < .01, 'the sheet has the proportions of the file');
   await tab('外觀');
-  for (const change of [() => button('加格線', panel).click(), () => pick('字體', 'times'), () => pick('配色', 'mono'), () => pick('圖例', 'bottom-left'), () => fill('字級', '10'), () => fill('X 軸名稱', 'Frequency / GHz'), () => fill('X 軸上限', '12'), () => button('顯示', panel).click(), () => button('English', panel).click()]) {
+  for (const change of [() => button('X 軸主格線', panel).click(), () => pick('字體', 'times'), () => pick('配色', 'mono'), () => pick('圖例', 'bottom-left'), () => fill('字級', '10'), () => fill('X 軸名稱', 'Frequency / GHz'), () => fill('X 軸上限', '12'), () => button('顯示', panel).click(), () => button('English', panel).click()]) {
     const before = await drawn(); await change(); await settle(); assert.notEqual(await drawn(), before, String(change));
   }
   assert.match(await drawn(), /Frequency \(GHz\)/); await pick('字體', 'inter'); await fill('字級', '8'); await tab('檔案'); await pick('格式', 'svg'); await settle();

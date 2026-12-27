@@ -11,6 +11,8 @@ import type {ProjectionVersion} from './projection-version';
 export type Scale='linear'|'log';
 export interface Axis {scale:Scale;min?:number;max?:number;
  /** Distance between two numbered ticks of a linear axis. */step?:number;
+ /** Distance between two ticks without a number. */minorStep?:number;
+ /** A value that gets a number; the others are counted from it. Zero when absent. */from?:number;
  /** How the numbers are written; without it they are as short as possible. */format?:TickFormat;
  /** Runs from high to low. */reversed?:boolean;
  /** Part in the middle that is left out. */break?:{from:number;to:number}}
@@ -19,6 +21,7 @@ export interface TickFormat {style:'fixed'|'sci';digits:number}
 export function freeAxis({min:_min,max:_max,...rest}:Axis):Axis{return rest}
 function validateAxisLook(a:Axis){
  if(a.step!==undefined&&!(Number.isFinite(a.step)&&a.step>0&&a.scale==='linear'))throw Error('刻度間距要大於 0');
+ if(a.minorStep!==undefined&&!(Number.isFinite(a.minorStep)&&a.minorStep>0&&a.scale==='linear')||a.from!==undefined&&!(Number.isFinite(a.from)&&a.scale==='linear'))throw Error('次刻度間距要大於 0');
  if(a.reversed!==undefined&&typeof a.reversed!=='boolean')throw Error('座標設定錯誤');
  if(a.format!==undefined&&(!a.format||!['fixed','sci'].includes(a.format.style)||!Number.isInteger(a.format.digits)||a.format.digits<0||a.format.digits>8))throw Error('刻度數字格式錯誤');
  if(a.break!==undefined&&(!a.break||!Number.isFinite(a.break.from)||!Number.isFinite(a.break.to)||a.break.from>=a.break.to||a.scale==='log'&&a.break.from<=0))throw Error('斷軸的起點要小於終點');
