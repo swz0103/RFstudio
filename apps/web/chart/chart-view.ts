@@ -47,7 +47,7 @@ export class ChartView implements Pane{
  private get size(){return this.root.clientWidth+'x'+this.root.clientHeight}
  fit(){if(this.root.clientWidth<40)return;if(this.drawn!==this.size||this.shown!==this.plot)this.draw()}
  private get paper(){const p=this.plot;return !!p&&p.traces.length>0&&p.aspectRatio===undefined&&this.owner.paper()}
- private get display():DisplaySize|undefined{const p=this.plot,width=this.root.clientWidth,height=this.root.clientHeight;if(!p||width<60||height<60)return undefined;return arrange(p,this.host.curves(p),this.paper?pageSize(p,this.out.page):{width,height})}
+ private get display():DisplaySize|undefined{const p=this.plot,width=this.root.clientWidth,height=this.root.clientHeight;if(!p||width<60||height<60)return undefined;const paper=pageSize(p,this.out.page);return arrange(p,this.host.curves(p),this.paper?paper:{width,height},paper)}
  /** Point at one value until the chart is pressed. False when it lies outside the axes. */
  mark(at:{traceId:string;index:number}):boolean{this.marked=at;this.draw();return !!this.root.querySelector('.b-pin')}
  draw(){

@@ -40,26 +40,28 @@ function crowding(p:Plot,curves:readonly Curve[],size:DisplaySize,box:(w:number,
  const wide=w-l-r;for(const r of cfg.references){const at=axisMap(v[r.axis],cfg[r.axis]).at(transform(r.value,cfg[r.axis]));if(r.axis==='x'){const x=at*wide;const side=x>=0&&x<lw?'left':x>wide-lw&&x<=wide?'right':null;if(side){hit[`top-${side}`]++;hit[`bottom-${side}`]++}}else{const y=(1-at)*(h-t-b),row=y>=0&&y<lh?'top':y>h-t-b-lh&&y<=h-t-b?'bottom':null;if(row){hit[`${row}-left`]++;hit[`${row}-right`]++}}}
  return hit;
 }
-/** The first corner whose legend box no curve passes through, or null when every corner is busy. */
-export function freeCorner(p:Plot,curves:Curve[],size:DisplaySize):Corner|null{
+/** The first corner whose legend box no curve passes through in any of the sizes, or null when every corner is busy. */
+export function freeCorner(p:Plot,curves:Curve[],sizes:readonly DisplaySize[]):Corner|null{
  const cols=Math.max(1,Math.min(p.settings?.legendStyle?.columns||1,curves.length)),k=legendScale(p),lw=cols*legendColumn(curves,k)+22,lh=Math.ceil(curves.length/cols)*20*k+22;let fits=true;
- const hit=crowding(p,curves,size,(w,h)=>{fits=lw<=w*.6&&lh<=h*.5;return [lw,lh]}),taken=new Set((p.insets??(p.inset?[p.inset]:[])).map(i=>i.position));
- return fits?(Object.keys(hit) as Corner[]).find(k=>!hit[k]&&!taken.has(k))??null:null;
+ const hits=sizes.map(size=>crowding(p,curves,size,(w,h)=>{fits&&=lw<=w*.6&&lh<=h*.5;return [lw,lh]})),taken=new Set((p.insets??(p.inset?[p.inset]:[])).map(i=>i.position));
+ return fits?(Object.keys(hits[0]) as Corner[]).find(k=>hits.every(q=>!q[k])&&!taken.has(k))??null:null;
 }
 /** Of the given corners, the one where a magnified part hides least of the curves. */
 export function roomyCorner(p:Plot,curves:readonly Curve[],free:readonly Corner[]):Corner{
  const hit=crowding(p,curves.filter(c=>!c.hidden&&!c.map),{width:900,height:600,tight:true},(w,h)=>[w*.5,h*.5]);return [...free].sort((a,b)=>hit[a]-hit[b])[0];
 }
+/** Size a chart usually has on the screen. */
+const SCREEN={width:900,height:560};
 /** How a workbench chart sits in a box: tight margins, and a legend that keeps off the curves. The screen
- * and the exported file both go through here, so they cannot differ. */
-export function arrange(p:Plot,drawn:readonly Curve[],box:DisplaySize):DisplaySize{
+ * and the exported file both go through here. The corner of the legend is free on the `paper` as well as on a screen,
+ * whichever of the two is drawn, so the file has it where the screen shows it. */
+export function arrange(p:Plot,drawn:readonly Curve[],box:DisplaySize,paper:DisplaySize=box):DisplaySize{
  const cfg=p.settings;if(!cfg?.tidy||p.aspectRatio!==undefined)return box;
- let size:DisplaySize={width:box.width,height:box.height,tight:true};const curves=shortNames(drawn.filter(c=>!c.hidden));
- if(curves.length&&p.kind==='xy')size={...size,sides:axisGutter(p,curves,size,cfg.appearance??appearancePreset('standard'))};
+ const curves=shortNames(drawn.filter(c=>!c.hidden)),fit=(q:DisplaySize):DisplaySize=>{const s:DisplaySize={width:q.width,height:q.height,tight:true};return curves.length&&p.kind==='xy'?{...s,sides:axisGutter(p,curves,s,cfg.appearance??appearancePreset('standard'))}:s},size=fit(box);
  if(!curves.length||cfg.legendPosition||cfg.legend==='none'&&!cfg.legendAuto)return size;
  if(p.kind!=='xy'){const own=legendColumn(curves,legendScale(p));return cfg.legend==='bottom'&&!cfg.legendAuto?size:{...size,beside:!cfg.legendAuto&&cfg.legend.endsWith('right')?-own:own,...(cfg.legendAuto?{corner:'top-left' as const}:{})}}
  if(!cfg.legendAuto||cfg.appearance?.open)return size;
- const corner=freeCorner(p,curves,size);
+ const corner=freeCorner(p,curves,[fit(paper),fit(SCREEN)]);
  return corner?{...size,corner}:{...size,above:Math.ceil(curves.length/Math.max(1,Math.min(cfg.legendStyle?.columns||Infinity,Math.floor((size.width-90)/legendColumn(curves,legendScale(p))))))};
 }
 const ENGLISH:readonly (readonly [RegExp,string])[]=[[/^頻率/,'Frequency'],[/^(幅度|振幅)/,'Magnitude'],[/^相位/,'Phase'],[/^展開相位/,'Unwrapped phase'],[/^群延遲/,'Group delay'],[/^駐波比/,'VSWR'],[/^實部/,'Real part'],[/^虛部/,'Imaginary part'],[/^時間/,'Time'],[/^阻抗/,'Impedance'],[/^距離/,'Distance']];

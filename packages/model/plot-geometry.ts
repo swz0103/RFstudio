@@ -36,6 +36,19 @@ export function chartGeometry(p:Pick<Plot,'settings'|'aspectRatio'>&Partial<Pick
   return {legendY:p.aspectRatio===undefined?h-40:h-8,head,layout:{width:w,height:h,left:side,right:dual?side+key:open?30:22,top:(open?(cfg.appearance?.title?70:45)+head*20:45)+(look?.title?roomOf(look,'title'):0),bottom:65+below},H,cols,lw,lh,style,cx:w/2,cy:h/2-5,radius:Math.min(350,h/2-58)};
 }
 
+/** Drawing in which a legend was placed when its size was not kept. */
+const PLACED={width:900,height:560};
+/** Top left corner of a legend that was put by hand. It keeps its place against the frame of an XY chart, since the margins
+ * take a larger share of a small picture: inside the frame in proportion, outside it at the same distance. */
+export function placedLegend(p:Parameters<typeof chartGeometry>[0],count:number,dual:boolean,display:ChartDisplay,at:NonNullable<Settings['legendPosition']>,lw:number,lh:number):{x:number;y:number}{
+  const now=chartGeometry(p,count,dual,display),W=now.layout.width,plain={x:at.x*(W-lw),y:at.y*Math.max(0,now.H-lh)};
+  if(p.kind!=='xy'||typeof display!=='object'||p.aspectRatio!==undefined)return plain;
+  const then=chartGeometry(p,count,dual,{...display,width:at.width??PLACED.width,height:at.height??PLACED.height}),a=then.layout,b=now.layout;
+  const along=(v:number,size:number,from:readonly [number,number],to:readonly [number,number],end:number)=>{
+    const room=from[1]-from[0]-size,q=v<from[0]?to[0]-(from[0]-v):v>from[1]-size?to[1]-size+(v-from[1]+size):room>0?to[0]+(v-from[0])/room*(to[1]-to[0]-size):to[0];
+    return Math.max(0,Math.min(Math.max(0,end-size),q))};
+  return {x:along(at.x*(a.width-lw),lw,[a.left,a.width-a.right],[b.left,b.width-b.right],W),y:along(at.y*Math.max(0,then.H-lh),lh,[a.top,a.height-a.bottom],[b.top,b.height-b.bottom],now.H)};
+}
 /** Open charts keep their legend above the plot: beside the axis title when it fits (0), else in this many
  * rows of its own. */
 function legendHead(cfg:Pick<Settings,'legend'|'legendPosition'|'legendStyle'>,count:number,room:number,dual:boolean):number{

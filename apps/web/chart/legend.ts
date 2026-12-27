@@ -9,7 +9,7 @@ export function attachLegend(chart:HTMLElement,p:Plot,edit:(patch:PlotPatch)=>bo
  g.style.cursor='move';g.style.touchAction='none';
  // The outline is only on the screen: files are drawn anew without it.
  const frame=document.createElementNS('http://www.w3.org/2000/svg','rect');frame.setAttribute('class','b-legend-frame');for(const [k,v] of [['x','-3'],['y','-3'],['width',String(Number(g.dataset.lw)+6)],['height',String(Number(g.dataset.lh)+6)],['rx','4']] as const)frame.setAttribute(k,v);g.append(frame);
- let drag:{id:number;start:DOMPoint;x0:number;y0:number;width:number;height:number;original:string|null;next?:{x:number;y:number}}|undefined;
+ let drag:{id:number;start:DOMPoint;x0:number;y0:number;width:number;height:number;original:string|null;next?:{x:number;y:number;width:number;height:number}}|undefined;
  function cancel(){
   const d=drag;drag=undefined;g!.classList.remove('held');if(!d)return;
   if(d.original===null)g!.removeAttribute('transform');else g!.setAttribute('transform',d.original);
@@ -30,7 +30,7 @@ export function attachLegend(chart:HTMLElement,p:Plot,edit:(patch:PlotPatch)=>bo
   const q=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix);
   const x=Math.max(0,Math.min(d.width,d.x0+q.x-d.start.x)),y=Math.max(0,Math.min(d.height,d.y0+q.y-d.start.y));
   if(![x,y].every(Number.isFinite))return;
-  d.next=x===d.x0&&y===d.y0?undefined:{x:d.width?x/d.width:0,y:d.height?y/d.height:0};
+  d.next=x===d.x0&&y===d.y0?undefined:{x:d.width?x/d.width:0,y:d.height?y/d.height:0,width:svg.viewBox.baseVal.width,height:svg.viewBox.baseVal.height};
   g.setAttribute('transform',`translate(${x} ${y})`);
  };
  g.onpointerup=e=>{

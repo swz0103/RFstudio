@@ -37,7 +37,7 @@ test('the automatic legend takes a corner without curves, or stands above the fr
  const p=plot({...benchPlotSettings(),x:{scale:'linear',min:0,max:10}}),s={width:423,height:318,tight:true};
  const flat=y=>({...curve('a'+y,'S21'),points:[{x:0,y},{x:10,y}]});
  const busy=[flat(0),flat(-100),{...curve('d','S11'),points:[{x:5,y:0},{x:10,y:-100}]}];
- assert.equal(freeCorner(p,busy,s),null);assert.ok(arrange(p,busy,s).above>=1);
+ assert.equal(freeCorner(p,busy,[s]),null);assert.ok(arrange(p,busy,s).above>=1);
  assert.equal(arrange({...p,settings:{...p.settings,left:{scale:'linear',min:-100,max:0}}},[flat(-1)],s).corner,'bottom-right');
  assert.equal(arrange({...p,settings:{...p.settings,legendAuto:false}},busy,s).above,undefined,'a chosen place stays');
 });

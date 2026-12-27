@@ -30,7 +30,7 @@ function runsOf(s:Shape):Run[]{
  }
  return out;
 }
-const lineCells=(q:Look)=>cell('LineWeight',q.strokeWidth/96)+cell('LineColor',q.stroke)+cell('LinePattern',LINE[q.lineType])+cell('LineColorTrans',1-q.opacity)+cell('LineCap',0);
+const lineCells=(q:Look,flat=false)=>cell('LineWeight',q.strokeWidth/96)+cell('LineColor',q.stroke)+cell('LinePattern',LINE[q.lineType])+cell('LineColorTrans',1-q.opacity)+cell('LineCap',flat?1:0);
 const headCells=(end:'Begin'|'End',h:ArrowHead|undefined)=>h?cell(end+'Arrow',ARROW[h.kind])+cell(end+'ArrowSize',ARROW_SIZE.reduce((b,v,i)=>Math.abs(v-h.size)<Math.abs(ARROW_SIZE[b]-h.size)?i:b,0)):'';
 /** Lines and curves as fractions of a box, so that the shape can be stretched. */
 function geometry(segs:readonly Seg[],closed:boolean,to:(p:P)=>P,ix:number,filled:boolean,line:boolean):string{
@@ -92,7 +92,7 @@ class PageWriter{
    t=words([{text:w.label,size}],box,at.level?'middle':'start',{...faceOf({...defaultStyle,fontFamily:'inter'}),colour:s.stroke,opacity:s.opacity},{...corner,x:thinX?a.x-FLAT/2:a.x,y:thinY?a.y+FLAT/2:a.y})}
   const kind=w.path==='straight'?cell('ShapeRouteStyle',2)+cell('ConLineRouteExt',1):cell('ShapeRouteStyle',1)+cell('ConLineRouteExt',curve?2:1);
   return this.open('Shape',id,cell('PinX',(ax+bx)/2,'GUARD((BeginX+EndX)/2)')+cell('PinY',(ay+by)/2,'GUARD((BeginY+EndY)/2)')+cell('Width',wide/96,thinX?'GUARD(0.25DL)':'GUARD(EndX-BeginX)')+cell('Height',high/96,thinY?'GUARD(0.25DL)':'GUARD(EndY-BeginY)')+cell('LocPinX',wide/192,'GUARD(Width*0.5)')+cell('LocPinY',high/192,'GUARD(Height*0.5)')+cell('Angle',0,'GUARD(0DA)')+cell('FlipX',0,'GUARD(FALSE)')+cell('FlipY',0,'GUARD(FALSE)')
-   +cell('BeginX',ax,glue(0))+cell('BeginY',ay,glue(0))+cell('EndX',bx,glue(1))+cell('EndY',by,glue(1))+cell('ObjType',2)+kind+cell('ConFixedCode',w.path||w.autoRouteClearance!==undefined?0:2)+lineCells(s)+cell('Rounding',curve?0:(s.cornerRadius??0)/96)+cell('FillPattern',0)+headCells('Begin',s.startArrow?s.startHead??PLAIN_HEAD:undefined)+headCells('End',s.endArrow?s.endHead??PLAIN_HEAD:undefined)+t.cells)
+   +cell('BeginX',ax,glue(0))+cell('BeginY',ay,glue(0))+cell('EndX',bx,glue(1))+cell('EndY',by,glue(1))+cell('ObjType',2)+kind+cell('ConFixedCode',w.path||w.autoRouteClearance!==undefined?0:2)+lineCells(s,true)+cell('Rounding',curve?0:(s.cornerRadius??0)/96)+cell('FillPattern',0)+headCells('Begin',s.startArrow?s.startHead??PLAIN_HEAD:undefined)+headCells('End',s.endArrow?s.endHead??PLAIN_HEAD:undefined)+t.cells)
    +t.sections+geometry(segs,false,to,0,false,true)+t.text+'</Shape>';
  }
  /** What stands directly in this group: frames behind the wires, the wires that stay inside it, then the parts. */
