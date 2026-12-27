@@ -28,6 +28,8 @@ const coil = file('coil.s2p', ['# Hz S RI R 50', ...Array.from({ length: 150 }, 
 
   for (const [words, label] of [['群延遲', '格式'], ['圖例', '圖例'], ['誤差棒', '誤差'], ['線型', '線條樣式'], ['符號', '資料點'], ['error bar', '誤差'], ['legend', '圖例']]) { await find(words); assert.equal((await focused()).split('：')[0], label, words); }
   await find('參考線'); assert.ok(await button('加一條參考線', props).isVisible());
+  // Asked for again at once, the search that was just left is not in the way.
+  assert.deepEqual(await p.evaluate(() => { const key = (t, k, ctrlKey = false) => t.dispatchEvent(new KeyboardEvent('keydown', { key: k, ctrlKey, bubbles: true, cancelable: true })), all = () => [...document.querySelectorAll('.b-search')], seen = []; key(document.body, 'k', true); seen.push(all().length); key(all()[0].querySelector('input'), 'Escape'); seen.push(all().length); key(document.body, 'k', true); seen.push(all().length); key(all().at(-1).querySelector('input'), 'Escape'); return seen; }), [1, 0, 1]);
   pass('chart settings are found by name');
 
   // The other quantity goes to its own axis; when both curves have it they share one again.
