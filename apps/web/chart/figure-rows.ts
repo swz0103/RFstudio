@@ -19,5 +19,5 @@ export function figureRows(host:BenchHost,out:FigureOutput,again:()=>void,letter
 /** The chart as its file will be. */
 export function previewChart(host:BenchHost,out:FigureOutput,id:string){
  const now=():Plot=>{const p=host.plots().find(q=>q.id===id);if(!p)throw Error('圖表已不存在');return p};
- openPreview({sheets:()=>[{name:now().title,svg:out.svg(now(),'-preview'),widthMm:out.page.widthMm,heightMm:out.page.heightMm}],settings:again=>figureRows(host,out,again,true),dpi:()=>out.page.format==='png'?out.page.dpi:undefined,clear:()=>out.page.clear,write:()=>out.image(now()),copy:()=>out.copy(now())});
+ openPreview({sheets:()=>[{name:now().title,svg:out.shown(now(),'-preview'),widthMm:out.page.widthMm,heightMm:out.page.heightMm}],settings:again=>figureRows(host,out,again,true),dpi:()=>out.page.format==='png'?out.page.dpi:undefined,clear:()=>out.page.clear,write:()=>out.image(now()),copy:()=>out.copy(now())});
 }

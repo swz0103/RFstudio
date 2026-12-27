@@ -2,12 +2,12 @@
 .b-diagram{display:flex}.b-center{flex:1;min-width:0;display:flex;flex-direction:column}
 .bd-stage{position:relative;flex:1;min-height:0;overflow:hidden;background:#d3d7db}
 .bd-stage>svg{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none;user-select:none;-webkit-user-select:none}
-.bd-stage>svg.over{cursor:move}.bd-stage>svg[data-mode=text]{cursor:text}.bd-stage>svg[data-mode=pen]{cursor:crosshair}.bd-stage>svg[data-mode=paint]{cursor:copy}.bd-stage>svg.hand{cursor:grab}.bd-stage>svg.grabbing{cursor:grabbing}
+.bd-stage>svg.over{cursor:move}.bd-stage>svg[data-mode=text]{cursor:text}.bd-stage>svg:is([data-mode=pen],[data-mode=figure],[data-mode=wire]){cursor:crosshair}.bd-stage>svg[data-mode=paint]{cursor:copy}.bd-stage>svg.hand{cursor:grab}.bd-stage>svg.grabbing{cursor:grabbing}
 .bd-paper{filter:drop-shadow(0 1px 3px #0b12182e)}.bd-art{pointer-events:none}
 .bd-sel{fill:none;stroke:#2d5f9a;pointer-events:none}.bd-sel.soft{stroke:#93aeca}.bd-marquee{fill:#2d5f9a1c;stroke:#2d5f9a;pointer-events:none}
 .bd-wire{fill:none;stroke:#2d5f9a;stroke-opacity:.28;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.bd-pen{fill:none;stroke:#2d5f9a;pointer-events:none}.bd-lever{fill:none;stroke:#93aeca;pointer-events:none}.bd-guide{stroke:#0a7a86;fill:none;pointer-events:none}.bd-guide.own{stroke:#2f8f9c}.bd-guide-grip{stroke:transparent;fill:none}.bd-guide-grip.x{cursor:ew-resize}.bd-guide-grip.y{cursor:ns-resize}.bd-ruler.top{cursor:ns-resize}.bd-ruler.side{cursor:ew-resize}.bd-hit{fill:#2d5f9a3a;stroke:#2d5f9a;pointer-events:none}
 .bd-handle{fill:#fff;stroke:#2d5f9a}.bd-handle:is(.nw,.se){cursor:nwse-resize}.bd-handle:is(.ne,.sw){cursor:nesw-resize}.bd-handle:is(.n,.s){cursor:ns-resize}.bd-handle:is(.e,.w){cursor:ew-resize}
-.bd-port{fill:#fff;stroke:#2d5f9a;cursor:crosshair}.bd-port:hover{fill:#2d5f9a}.bd-end{fill:#fff;stroke:#2d5f9a;cursor:crosshair}
+.bd-port{fill:#fff;stroke:#2d5f9a;cursor:crosshair}.bd-port:hover{fill:#2d5f9a}.bd-end{fill:#fff;stroke:#2d5f9a;cursor:crosshair}.bd-end.tip{cursor:move}.bd-end:hover{fill:#2d5f9a}
 .bd-node{fill:#fff;stroke:#2d5f9a;cursor:move}.bd-node.first{fill:#2d5f9a}.bd-node.lever{fill:#2d5f9a}
 .bd-piece{fill:#2d5f9a}.bd-piece.ns{cursor:ns-resize}.bd-piece.ew{cursor:ew-resize}
 .bd-next{cursor:pointer}.bd-next rect{fill:#2d5f9a;fill-opacity:.16}.bd-next path{fill:#2d5f9a}.bd-next:hover rect{fill-opacity:1}.bd-next:hover path{fill:#fff}
