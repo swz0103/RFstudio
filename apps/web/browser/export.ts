@@ -13,6 +13,8 @@ export function download(data:Blob,name:string){
  const panel=document.getElementById('downloadFallback'),link=document.getElementById('downloadFallbackLink') as HTMLAnchorElement|null,close=document.getElementById('downloadFallbackClose');
  if(panel&&link&&close){panel.hidden=false;link.href=url;link.download=name;link.textContent=name;
   close.onclick=()=>{panel.hidden=true;link.removeAttribute('href');if(latestDownloadUrl){URL.revokeObjectURL(latestDownloadUrl);latestDownloadUrl=undefined;}};
+  // It is of use right after the press only.
+  setTimeout(()=>{if(latestDownloadUrl===url)panel.hidden=true},wait+20000);
  }else setTimeout(()=>{if(latestDownloadUrl===url)latestDownloadUrl=undefined;URL.revokeObjectURL(url);},wait+10000);
  if(old)setTimeout(()=>URL.revokeObjectURL(old),wait+10000);
  const send=()=>{const a=document.createElement('a');a.href=url;a.download=name;a.style.display='none';document.body.append(a);try{a.click();}finally{setTimeout(()=>a.remove(),0);}};

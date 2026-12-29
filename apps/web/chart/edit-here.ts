@@ -1,0 +1,22 @@
+import {colorField} from '../colors';
+import {entry} from '../dom';
+import {textTools} from '../rich-field';
+/** A field that opens where the text stands on the chart. Enter or a press elsewhere keeps what was typed, Escape does not. */
+export function typeHere(root:HTMLElement,at:{x:number;y:number},label:string,value:string,hint:string,set:(v:string)=>void,wide=240){
+ const box=root.getBoundingClientRect(),i=entry(label,value,v=>{close();set(v.trim())});
+ i.classList.add('b-note-entry');i.placeholder=hint;const left=Math.max(4,Math.min(box.width-wide-10,at.x-box.left)),top=Math.max(4,Math.min(box.height-34,at.y-box.top)),bar=textTools(i);i.style.cssText=`width:${wide}px;left:${left}px;top:${top}px`;
+ bar.classList.add('b-note-signs');bar.style.left=left+'px';let gone=false;const close=()=>{if(gone)return;gone=true;i.remove();bar.remove()};i.addEventListener('blur',close);
+ i.addEventListener('keydown',e=>{if(e.key==='Enter'&&i.value===i.defaultValue)i.blur()});root.append(i,bar);
+ // Below the field, or above it where the window ends.
+ bar.style.top=(top+38+bar.offsetHeight<box.height?top+38:Math.max(4,top-bar.offsetHeight-6))+'px';i.focus({preventScroll:true});i.select();
+}
+let holder:HTMLInputElement|undefined;
+/** The table of colours at a place on the page. */
+export function colorHere(x:number,y:number,label:string,value:string,set:(v:string)=>void){
+ holder?.remove();const i=holder=colorField(label,value,set);i.style.cssText=`position:fixed;left:${x}px;top:${y}px;width:1px;height:1px;min-width:0;min-height:0;padding:0;border:0;opacity:0;pointer-events:none`;document.getElementById('bench')!.append(i);i.click();
+}
+/** The curve that was pressed stands out until something else is pressed. */
+export function showPicked(svg:SVGSVGElement,curve:number|undefined,part?:Element|null){
+ for(const n of Array.from(svg.querySelectorAll('.b-pick-halo')))n.remove();for(const n of Array.from(svg.querySelectorAll('.b-part-on')))n.classList.remove('b-part-on');part?.classList.add('b-part-on');
+ if(curve===undefined)return;for(const g of Array.from(svg.querySelectorAll<SVGGElement>(`[data-plot-curve="${curve}"]`))){if(g.closest('[data-legend]'))continue;const c=g.cloneNode(true) as SVGGElement;c.removeAttribute('data-plot-curve');for(const n of Array.from(c.querySelectorAll('*')))for(const a of Array.from(n.attributes))if(a.name.startsWith('data-'))n.removeAttribute(a.name);for(const n of Array.from(c.querySelectorAll('[data-marker],text')))n.remove();c.setAttribute('class','b-pick-halo');g.before(c)}
+}

@@ -11,7 +11,7 @@ import type {BenchHost} from '../host';
 import {DesignView} from './design';
 import {ExtractView,type KitDefinition} from './extract';
 import {methodSteps} from './formulas';
-import {closePicker,fileField,openPicker} from './picker';
+import {closePicker,fileField,openPicker,wholeCards} from './picker';
 import {ResultView,type Alert,type Device,type ResultInfo} from './result';
 
 type View='setup'|'result'|'fail'|'design'|'extract';
@@ -37,11 +37,11 @@ export class CalPage {
  private readonly standards:Record<Known,Standard>={short:{kind:'ideal',values:{}},open:{kind:'ideal',values:{}},load:{kind:'ideal',values:{}},thru:{kind:'ideal',values:{}}};
  /** The setup as the project holds it; another object there means that another project was opened. */
  private kept:CalibrationSetup|undefined;/** Settings at the last result, with the files that were found for them. */private solved?:{readonly live:string;readonly pinned:string;readonly setup:CalibrationSetup}|undefined;/** A result of the opened project that has not been worked out again yet. */private waiting=false;private turn=0;private progress='';
- private plane:Plane='thru-midpoint';private reflectKind:''|'short'|'open'='';private permittivity='';private lineOhms='';private thruDelay='';private seen='';
+ private plane:Plane='thru-midpoint';private reflectKind:''|'short'|'open'='';private permittivity='';private lineOhms='';private thruDelay='';private seen='';/** Place of the file that is being dropped. */private aim:string|undefined;
  constructor(private readonly host:BenchHost,toChart:()=>void,judge:(ids:readonly string[])=>void,/** What the ribbon says may have changed. */private readonly changed:()=>void){
   this.result=new ResultView(host,()=>this.go('setup'),toChart,judge);this.design=new DesignView(host,()=>this.go('setup'));
   this.extract=new ExtractView(host,()=>this.go('setup'),d=>this.useKit(d));
-  this.setup.append(this.boards,this.side);this.root.append(this.setup,this.fail,this.result.root,this.design.root,this.extract.root);
+  this.setup.append(this.boards,this.side);const cards=wholeCards(this.boards,'.b-board-row:not(.pairs),.b-pair,.b-embed-files>.b-slot');this.root.addEventListener('drop',e=>{this.aim=this.view==='setup'?cards.at(e):undefined},true);this.root.append(this.setup,this.fail,this.result.root,this.design.root,this.extract.root);
  }
  private get method():Method{return this.family==='deembed'&&this.split?'split':this.family}
  private get inTime(){return this.apart||this.width===4}
@@ -106,9 +106,17 @@ export class CalPage {
   if(s.ports.length===1&&this.family!=='sol')return NAMES[s.kind]+'　埠 '+(s.ports[0]+1);
   return s.ports.length===2&&this.width===4?`${NAMES[s.kind]}　埠 1 接埠 ${s.ports[1]+1}`:NAMES[s.kind];
  }
+ /** Files that came while the page is open; one dropped on a board belongs there. */
+ arrived(ids:readonly string[]){
+  const key=this.aim,s=this.slots.find(q=>q.key===key);this.aim=undefined;if(!s||this.view!=='setup')return;const files=this.files(),id=ids.find(i=>'ports' in filePorts(s,files.find(f=>f.id===i)?.net));
+  if(!id){this.host.report(`這個檔案不能用在「${this.label(s).replace('　',' ')}」`);return}
+  // More devices than one may be dropped together.
+  if(s.kind==='dut'&&ids.length>1)this.devices=ids.filter(i=>'ports' in filePorts(s,files.find(f=>f.id===i)?.net));else this.put1(s,id);this.host.report(`「${this.label(s).replace('　',' ')}」用 ${files.find(f=>f.id===id)!.name}`);this.render();
+ }
+ private put1(s:Slot,v:string){this.chosen[this.width][s.key]=v;if(s.kind==='dut')this.more[this.width]=this.more[this.width].filter(q=>v&&q!==v);if(s.kind==='line'||s.kind==='thru')delete this.lengths[s.key]}
  private field(s:Slot,label=this.label(s),choices=this.choices):HTMLElement{
   const id=choices[s.key]??'',file=this.host.sources().find(f=>f.id===id);
-  return fileField(label,file&&shortName(file),b=>openPicker(b,this.label(s).replace('　',' '),()=>this.rows(s,choices),id,v=>{this.chosen[this.width][s.key]=v;if(s.kind==='dut')this.more[this.width]=this.more[this.width].filter(q=>v&&q!==v);if(s.kind==='line'||s.kind==='thru')delete this.lengths[s.key];this.render()}),s.optional);
+  return fileField(label,file&&shortName(file),b=>openPicker(b,this.label(s).replace('　',' '),()=>this.rows(s,choices),id,v=>{this.put1(s,v);this.render()}),s.optional,s.key);
  }
  /** One set of standards serves any number of devices. */
  private others():HTMLElement{

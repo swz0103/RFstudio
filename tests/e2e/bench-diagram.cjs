@@ -152,7 +152,7 @@ const pass = n => console.log('PASS', n);
   { // A Visio file, from any page; own parts leave as a file and come back.
     const before = await p.locator('.w-stat .w-for:nth-child(2) .b-tabs .b-tab').count(); await go('圖表'); await p.locator('#file').setInputFiles({ name: '接收機.vsdx', mimeType: 'application/octet-stream', buffer: vsdx() });
     await p.waitForFunction(() => document.querySelector('.bd-art').textContent.includes('Mixer')); assert.equal(await p.locator('.b-nav [aria-current]').textContent(), '方塊圖'); assert.equal(await p.locator('.w-stat .w-for:nth-child(2) .b-tabs .b-tab').count(), before + 1); assert.equal(await wires(), 1); assert.match(await p.locator('#status').innerText(), /已加入 1 頁；隱藏圖層/); await shot('d_visio');
-    const mine = p.locator('[data-group="我的元件"]'); await mine.click(); assert.ok(await p.getByText('選取畫好的元件').isVisible()); const at = await body('Mixer'); await p.mouse.click(at.x, at.y); await settle(); await p.mouse.click(at.x, at.y, { button: 'right' }); await p.getByRole('menuitem', { name: '加到我的元件' }).click(); await settle();
+    const mine = p.locator('[data-group="我的元件"]'); await mine.click(); assert.ok(await p.getByText('選取畫好的元件').isVisible()); const at = await body('Mixer'); await p.mouse.click(at.x, at.y); await settle(); await p.mouse.click(at.x, at.y, { button: 'right' }); await p.getByRole('menuitem', { name: '更多' }).hover(); await p.getByRole('menuitem', { name: '加到我的元件' }).click(); await settle();
     const own = p.getByRole('button', { name: 'Mixer', exact: true }), file = await read(() => button('存成檔案').click()); assert.equal(JSON.parse(file).assemblies[0].name, 'Mixer');
     await own.click({ button: 'right' }); await p.getByRole('menuitem', { name: '從我的元件移除' }).click(); await settle(); assert.equal(await own.count(), 0);
     for (let i = 0; i < 2; i++) { const c = p.waitForEvent('filechooser'); await button('從檔案加入').click(); await (await c).setFiles({ name: '我的元件.rfparts', mimeType: 'application/json', buffer: file }); await p.waitForFunction(t => document.getElementById('status').textContent.includes(t), i ? '都有了' : '已加入 1 個元件'); }
@@ -161,13 +161,13 @@ const pass = n => console.log('PASS', n);
   pass('a Visio file opens as a page; own parts are kept in a file');
   const level = async () => Math.abs((await body('舊圖')).y - (await body('F')).y), order = '依訊號流向排整齊'; assert.ok(await level() > 50);
   await p.keyboard.press('Control+a'); await settle(); await button(order).click(); await settle(); assert.ok(await level() < 1); assert.deepEqual([await shapes(), await wires()], [2, 1]);
-  await p.keyboard.press('Control+z'); await settle(); assert.ok(await level() > 50, 'one step to undo'); const st = await stage(); await p.mouse.click(st.x + 6, st.y + 6, { button: 'right' }); await p.getByRole('menuitem', { name: order }).click(); await settle(); assert.ok(await level() < 1);
+  await p.keyboard.press('Control+z'); await settle(); assert.ok(await level() > 50, 'one step to undo'); const st = await stage(); await p.mouse.click(st.x + 6, st.y + 6, { button: 'right' }); await p.getByRole('menuitem', { name: '整理' }).hover(); await p.getByRole('menuitem', { name: order }).click(); await settle(); assert.ok(await level() < 1);
   pass('connected parts are put in the order of the signal');
   { // The same circuit several times, on another page, with another part, and on layers of its own.
     const count = async () => [await shapes(), await wires()], item = name => p.getByRole('menuitem', { name, exact: true }).click(); await p.keyboard.press('Control+a'); await settle();
     await button('複製成陣列').click(); for (const [k, v] of [['欄數', '2'], ['列數', '3']]) { await (await reach(p, k)).fill(v); await p.keyboard.press('Enter'); } await button('建立').click(); await settle(); await shot('d_array'); assert.deepEqual(await count(), [12, 6]);
     await p.keyboard.press('Control+z'); await settle(); assert.deepEqual(await count(), [2, 1], 'one step to undo');
-    const tabs = p.locator('.w-stat .w-for:nth-child(2) .b-tabs .b-tab'), pages = await tabs.count(); await p.keyboard.press('Control+a'); await settle(); let at = await body('F'); await p.mouse.click(at.x, at.y, { button: 'right' }); await item('複製到另一頁'); await item('新的一頁'); await settle();
+    const tabs = p.locator('.w-stat .w-for:nth-child(2) .b-tabs .b-tab'), pages = await tabs.count(); await p.keyboard.press('Control+a'); await settle(); let at = await body('F'); await p.mouse.click(at.x, at.y, { button: 'right' }); await p.getByRole('menuitem', { name: '更多' }).hover(); await item('複製到另一頁'); await item('新的一頁'); await settle();
     assert.equal(await tabs.count(), pages + 1); assert.deepEqual(await count(), [2, 1]); await p.keyboard.press('Control+z'); await settle(); assert.equal(await tabs.count(), pages); assert.deepEqual(await count(), [2, 1], 'back on the page it came from');
     await empty(); at = await body('F'); await p.mouse.click(at.x, at.y); await settle(); await button('換成別的元件').click(); await p.getByLabel('找元件').fill('衰減器'); await p.locator('.bd-swap [data-kind=attenuator]').click(); await settle(); assert.deepEqual(await count(), [2, 1]); assert.equal(await p.locator('.b-diagram .bd-title').innerText(), '衰減器');
     await empty(); await (await reach(p, '加圖層')).click(); await (await reach(p, '圖層名稱 圖層 2')).fill('偏壓'); await p.keyboard.press('Enter'); await settle(); at = await body('F'); await p.mouse.click(at.x, at.y); await settle(); await (await reach(p, '圖層')).selectOption('偏壓');
@@ -180,7 +180,7 @@ const pass = n => console.log('PASS', n);
     await button('新增頁面').click(); await settle(); const box = await p.locator('.bd-stage').boundingBox(), at = (x, y) => [box.x + box.width * x, box.y + box.height * y];
     await bring('amplifier', ...at(.35, .3)); await bring('filter', ...at(.6, .7)); assert.equal(await wires(), 0);
     const ports = async n => p.locator('.bd-art [data-shape]').nth(n).locator('> g').first().boundingBox();
-    await p.mouse.click(...at(.05, .95), { button: 'right' }); assert.ok(await p.getByRole('menuitem', { name: '依訊號流向排整齊' }).isDisabled()); await p.keyboard.press('Escape');
+    await p.mouse.click(...at(.05, .95), { button: 'right' }); await p.getByRole('menuitem', { name: '整理' }).hover(); await p.getByRole('menuitem', { name: '依訊號流向排整齊' }).waitFor(); assert.ok(await p.getByRole('menuitem', { name: '依訊號流向排整齊' }).isDisabled()); await p.keyboard.press('Escape');
     assert.equal(await button('依訊號流向排整齊').count(), 0, 'nothing to order without a wire');
     await p.keyboard.press('Control+a'); await settle(); assert.ok(await button('同寬').isVisible() && await button('同高').isVisible());
   }

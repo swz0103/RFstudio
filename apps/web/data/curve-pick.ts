@@ -36,6 +36,8 @@ export class CurvePick{
   const t=d.table;if(this.x>=t.columns.length||this.y>=t.columns.length||this.y<0)return '欄位不同';
   return {points:t.rows.flatMap(r=>r[this.x]!==null?[{x:r[this.x]!,y:r[this.y]??NaN}]:[]),x:t.columns[this.x],y:t.columns[this.y]};
  }
+ /** Files that can be taken with one press. */
+ ready(){return this.host.sources().flatMap(s=>{const d=this.host.parsed(s.id),n=d?.net;return d?[{id:s.id,name:shortName(s),net:n,info:n?`${n.ports} 埠　${frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0)}`:`${listed(d.table).length} 欄　${d.table.rows.length} 列`}]:[]})}
  /** Shown while no file is chosen. */
  chooser(ways:readonly (readonly [string,()=>void])[],importing:()=>void,change:()=>void){
   return fileField('檔案',undefined,b=>openPicker(b,'檔案',()=>this.host.sources().map(s=>{const d=this.host.parsed(s.id),n=d?.net;return {id:s.id,name:shortName(s),best:false,...(n?{net:n}:{}),reason:d?undefined:'讀不到',info:n?[`${n.ports} 埠`,frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0),`${n.freqHz.length} 點`]:[]}}),'',id=>{this.file=id;change()},undefined,ways,importing));

@@ -1,3 +1,4 @@
+import type {Source} from '../../packages/model/source';
 import type {TracePatch} from '../../packages/app/plot-commands';
 import {defaults,type Plot,type Settings} from '../../packages/model/plot';
 import {appearancePreset,gridOf,type Appearance,type ChartFont} from '../../packages/model/appearance';
@@ -6,12 +7,13 @@ import {fontOptions} from '../../packages/format/fonts';
 import {TIDY_LINE} from '../../packages/chart/multi';
 import {DASH,addInset,addLine} from './chart/axes';
 import {ChartView,placeOf,seeAll,type ChartOwner} from './chart/chart-view';
+import type {FormatTarget} from './chart/pick';
 import {withPoints} from './chart/symbols';
 import {freshTable,TableView,type TableOwner,type TablePlace} from './data/table-view';
-import {act,el,iconAct,press,refill} from './dom';
+import {act,el,entry,iconAct,press,refill} from './dom';
 import {DPI,LIMITS,type Page} from './figure';
-import {FileList,columnTrace,networkTrace,newPlot,parameterGrid,shortName} from './files';
-import {floating,grip} from './frame/panes';
+import {FileList,joining,type NewTrace,columnTrace,networkTrace,newPlot,parameterGrid,shortName} from './files';
+import {drag,floating,grip} from './frame/panes';
 import type {Field,Group,Tool} from './frame/ribbon';
 import {icon} from './frame/icons';
 import {LAYOUTS,Windows,type Layout,type Pane} from './frame/windows';
@@ -34,10 +36,16 @@ export class ChartPage {
  private open=new Set<Side>(innerWidth>900?['data']:[]);private boxing=false;private paper=false;private view:string|undefined;private project='';private quiet=false;private trace='';
  constructor(private readonly host:BenchHost,private readonly out:FigureOutput,private readonly on:{/** What the ribbon and the status row say may have changed. */changed():void;curve(file:string):void}){
   const chart:ChartOwner={boxing:()=>this.boxing,box:v=>this.box(v),paper:()=>this.paper,details:(tab,label,trace)=>{this.toggle('style',true);if(trace)this.props.select(trace);else this.props.open(tab,label)},
-   follow:t=>{if(t.kind==='curve'){this.trace=t.traceId;on.changed()}if(!this.open.has('style')){if(t.kind==='plane')return;this.toggle('style',true)}if(t.kind==='curve')this.props.select(t.traceId);else if(t.kind==='marker')this.props.open('marks');else this.props.turn(t.kind==='axis'?t.axis:t.kind==='title'||t.kind==='plane'?'chart':t.kind==='reference'?'refs':t.kind)},table:(id,at)=>this.reveal(id,at),values:v=>this.props.showValues(v)};
+   wait:()=>clearTimeout(this.later),follow:t=>{
+    if(t.kind==='curve'){this.trace=t.traceId;on.changed()}if(this.open.has('style')){this.turn(t);return}clearTimeout(this.later);if(t.kind==='plane')return;
+    // The chart makes room for its settings, so that waits until it is sure that no second press comes.
+    this.later=window.setTimeout(()=>{this.toggle('style',true);this.turn(t);this.right.style.pointerEvents='none';setTimeout(()=>{this.right.style.pointerEvents=''},350)},260)},table:(id,at)=>this.reveal(id,at),values:v=>this.props.showValues(v)};
   const table:TableOwner={changed:()=>on.changed(),open:id=>this.table(id),plotted:()=>{/* the new chart opens by itself */},curve:id=>on.curve(id),mark:(id,at)=>this.locate(id,at)};
   this.windows=new Windows({pane:k=>this.pane(k,chart,table),active:k=>this.activate(k),changed:()=>this.sync()});
-  this.files=new FileList(host,id=>{if(this.windows.visible.some(k=>k[0]==='t')&&this.windows.active!=='t:'+id)this.windows.open('t:'+id,this.windows.active[0]==='t')},s=>parameterGrid(host,s,()=>this.current()),id=>this.table(id));
+  this.files=new FileList(host,id=>{if(this.windows.visible.some(k=>k[0]==='t')&&this.windows.active!=='t:'+id)this.windows.open('t:'+id,this.windows.active[0]==='t')},s=>parameterGrid(host,s,()=>this.current(),(e,label,build)=>this.lift(e,label+'　'+shortName(s),p=>[build(p)])),id=>this.table(id),(e,s)=>this.lift(e,shortName(s),p=>joining(host,p,s)));
+  // Files dropped from the desktop on a chart belong to that chart.
+  this.root.addEventListener('pointerdown',()=>{this.aim=undefined},true);
+  this.root.addEventListener('drop',e=>{this.aim=this.chartAt(e.clientX,e.clientY)?.id},true);
   this.props=new PropsPanel(host,()=>this.current(),()=>this.toggle('style',false),out);
   this.left.setAttribute('aria-label','檔案');this.right.setAttribute('aria-label','圖表細節');this.left.append(this.files.root);this.right.append(this.props.root);
   grip(this.left,'right','rf-w-left',196,150,440);grip(this.right,'left','rf-w-props',290,250,520);this.props.pin=floating(this.right,'.b-props-head','rf-dock-props');
@@ -46,6 +54,27 @@ export class ChartPage {
   try{const v=JSON.parse(localStorage.getItem(KEEP)??'null') as unknown;if(Array.isArray(v)&&innerWidth>900)this.open=new Set(v.filter((s):s is Side=>s==='data'||s==='style'&&this.right.classList.contains('w-docked')))}catch{/* preference only */}
   this.sides();
  }
+ private aim:string|undefined;
+ private chartAt(x:number,y:number){const at=document.elementFromPoint(x,y);return at?[...this.charts.values()].find(v=>(v.root.closest('.w-win')??v.root).contains(at)):undefined}
+ /** New files. True when they were dropped on a chart and are drawn there. */
+ arrived(files:readonly Source[]):boolean{const p=this.host.plots().find(q=>q.id===this.aim);this.aim=undefined;return !!p&&this.join(p,q=>files.flatMap(s=>{const add=joining(this.host,q,s);q.traces.push(...add);return add}))}
+ private join(p:Plot,make:(p:Plot)=>NewTrace[]):boolean{
+  const h=this.host;try{const n=structuredClone(p),had=n.traces.length,add=make(n);if(!add.length){h.report('這些曲線已經在圖上');return true}n.traces.splice(had);n.traces.push(...add);delete n.xLink;return h.dispatch({type:'replace',plots:h.plots().map(q=>q.id===p.id?n:q)})}catch(e){h.report((e as Error).message);return false}
+ }
+ /** Pull a file or one of its curves onto a chart, or beside the charts for a new one. */
+ private lift(e:PointerEvent,label:string,make:(p:Plot)=>NewTrace[]){
+  if(e.button||e.pointerType==='touch'||innerWidth<=900)return;const x=e.clientX,y=e.clientY,center=this.windows.root.parentElement!;let ghost:HTMLElement|undefined,over:HTMLElement|undefined,onto:ChartView|undefined,inside=false;
+  const mark=(n?:HTMLElement)=>{if(n===over)return;over?.classList.remove('drop');over=n;over?.classList.add('drop')};
+  drag(e,m=>{if(!ghost){if(Math.hypot(m.clientX-x,m.clientY-y)<6)return;ghost=el('div','b-carry',el('b','',label),el('span'));this.root.append(ghost)}
+   const r=center.getBoundingClientRect();inside=m.clientX>r.left&&m.clientX<r.right&&m.clientY>r.top&&m.clientY<r.bottom;onto=inside?this.chartAt(m.clientX,m.clientY):undefined;mark(onto?onto.root.closest<HTMLElement>('.w-win')??undefined:inside?center:undefined);
+   ghost.style.translate=`${m.clientX+14}px ${m.clientY+12}px`;ghost.lastElementChild!.textContent=onto?'加到這張圖':inside?'畫成新圖':'拖到圖上';ghost.classList.toggle('ok',inside)},
+   m=>{mark();if(!ghost)return;ghost.remove();addEventListener('click',q=>{q.stopPropagation();q.preventDefault()},{capture:true,once:true});setTimeout(()=>dispatchEvent(new Event('click')),0);if(m.type!=='pointerup'||!inside)return;
+    const p=onto?.plot;if(p){if(this.join(p,make)){this.windows.open('p:'+p.id);this.activate('p:'+p.id)}return}
+    const n=newPlot(this.host,'xy',label.split('　').at(-1));try{n.traces.push(...make(n));this.host.dispatch({type:'add',plot:n},n.id)}catch(q){this.host.report((q as Error).message)}});
+ }
+ private later=0;
+ /** The settings of what was pressed. */
+ private turn(t:FormatTarget){if(t.kind==='curve')this.props.select(t.traceId);else if(t.kind==='marker')this.props.open('marks');else this.props.turn(t.kind==='axis'?t.axis:t.kind==='title'||t.kind==='plane'?'chart':t.kind==='reference'?'refs':t.kind)}
  private pane(k:string,chart:ChartOwner,table:TableOwner):Pane|undefined{
   const id=k.slice(2);if(k[0]==='p'){if(!this.host.plots().some(p=>p.id===id))return undefined;let v=this.charts.get(id);if(!v)this.charts.set(id,v=new ChartView(this.host,id,this.out,chart));return v}
   if(!this.host.sources().some(s=>s.id===id))return undefined;let v=this.tables.get(id);if(!v)this.tables.set(id,v=new TableView(this.host,id,table));return v;
@@ -110,8 +139,9 @@ export class ChartPage {
   this.nothing.hidden=has;if(!has)this.empty();this.on.changed();
  }
  private tab(k:string,text:string,seen:readonly string[]){
-  const id=k.slice(2),chart=k[0]==='p',b=act('',()=>{this.windows.open(k);this.activate(k)},'b-tab'+(seen.includes(k)?' vis':''));b.append(icon(chart?'chart':'data'),el('span','',chart?plainText(text):text));b.setAttribute('aria-pressed',String(k===this.windows.active));b.title=text;b.dataset.k=k;
-  b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();const h=this.host,items:MenuItem[]=chart?[{label:'複製這張圖',run:()=>{const n=h.newId();h.dispatch({type:'duplicate',id,newId:n},n)}},{label:'往前移',run:()=>{h.dispatch({type:'move',id,direction:-1})}},{label:'往後移',run:()=>{h.dispatch({type:'move',id,direction:1})}},'-',{label:'刪除',run:()=>{h.dispatch({type:'remove',id})}}]:[{label:'收起表格',run:()=>{this.windows.close(k);this.tables.get(id)?.dispose();this.tables.delete(id);this.sync()}}];openContextMenu(items,e.clientX,e.clientY-120,chart?'圖表分頁':'表格分頁')};return b;
+  const id=k.slice(2),chart=k[0]==='p',b=act('',()=>{this.windows.open(k);this.activate(k)},'b-tab'+(seen.includes(k)?' vis':''));b.append(icon(chart?'chart':'data'),el('span','',chart?plainText(text):text));b.setAttribute('aria-pressed',String(k===this.windows.active));b.title=chart?text+'\n連按兩下改名':text;b.dataset.k=k;
+  const rename=()=>{const i=entry('圖表名稱',text,title=>{if(title.trim())this.host.dispatch({type:'plot-edit',plotId:id,patch:{title:title.trim()}})}),now=this.tabs.querySelector<HTMLElement>(`[data-k="${CSS.escape(k)}"]`);if(!now)return;i.classList.add('b-tab-name');i.addEventListener('blur',()=>queueMicrotask(()=>this.sync()));now.replaceWith(i);i.focus();i.select()};if(chart)b.ondblclick=rename;
+  b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();const h=this.host,items:MenuItem[]=chart?[{label:'改名',run:()=>rename()},{label:'複製這張圖',run:()=>{const n=h.newId();h.dispatch({type:'duplicate',id,newId:n},n)}},{label:'往前移',run:()=>{h.dispatch({type:'move',id,direction:-1})}},{label:'往後移',run:()=>{h.dispatch({type:'move',id,direction:1})}},'-',{label:'刪除',run:()=>{h.dispatch({type:'remove',id})}}]:[{label:'收起表格',run:()=>{this.windows.close(k);this.tables.get(id)?.dispose();this.tables.delete(id);this.sync()}}];openContextMenu(items,e.clientX,e.clientY-120,chart?'圖表分頁':'表格分頁')};return b;
  }
  private empty(){
   const has=this.host.sources().length>0;
@@ -151,7 +181,7 @@ export class ChartPage {
  key(e:KeyboardEvent):boolean{
   const k=e.key.toLowerCase();if(e.key==='F6'){this.windows.next(e.shiftKey?-1:1);return true}if(e.key==='Escape'&&this.boxing){this.box(false);return true}
   if(this.tableNow){if(e.key==='F11'||e.altKey&&e.key==='F1'){this.tableNow.plot();return true}return false}
-  const p=this.current();if(!p||!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey)return false;
+  const p=this.current();if((e.key==='Delete'||e.key==='Backspace')&&p)return !!this.chartNow?.cut();if(e.key==='Escape'&&p)return !!this.chartNow?.drop();if(!p||!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey)return false;
   if(k==='r')seeAll(this.host,p);else if(k==='i')this.chartNow?.zoom(.8);else if(k==='m')this.chartNow?.zoom(1.25);else if(k==='j')void this.copy(p);else if(k==='g')this.export();else if(k==='u')this.toggle('style');else return false;return true;
  }
 }

@@ -6,13 +6,14 @@ import {DOUBTFUL,type NetworkView} from '../../../packages/model/network';
 import {csvCell} from '../../../packages/format/csv';
 import {download} from '../browser/export';
 import {FigureView,type Band} from '../cal/figure-view';
-import {fileField,openPicker} from '../cal/picker';
+import {curves,fileField,openPicker} from '../cal/picker';
 import {act,choice,el,entry,press,refill} from '../dom';
 import {frequencyRange,shortName} from '../files';
 import type {BenchHost} from '../host';
 import {chartable,type Figure} from '../../../packages/chart/figure-table';
 import {isOwn,ownFiles,ownRows,pasteIn,typeIn} from './own-data';
 import {chartsFor,figureToChart} from './to-chart';
+interface Ready{readonly id:string;readonly name:string;readonly info:string;readonly net?:NetworkView|undefined}
 /** One RF tool: the answer as the headline, one picture, and what it depends on beside it. */
 export interface RfTool{readonly root:HTMLElement;label:string;open():void;/** The files that come next were asked for here, so the tool uses them. */expect():void;/** What was asked for is no longer waited for. */forget():void;/** Files have arrived. */receive(ids:readonly string[]):void;/** Text pasted while the tool is on screen. */paste(text:string):void}
 export {remembered,type NetFile} from './remembered';
@@ -80,13 +81,22 @@ export abstract class ToolFrame implements RfTool{
  }
  protected fileRow(why:(f:NetFile)=>string|undefined,f:NetFile|undefined,change:()=>void=()=>{}){
   const field=fileField('資料',f&&shortName(f.source),b=>openPicker(b,'資料',()=>{const rows=this.files().map(({source,net},i)=>({id:source.id,name:source.alias??source.name,net,best:false,reason:this.reason({source,net},why),info:[`${net.ports} 埠`,frequencyRange(net.freqHz.at(0)??0,net.freqHz.at(net.freqHz.length-1)??0),`${net.freqHz.length} 點`],i}));return rows.sort((a,b)=>Number(!!a.reason)-Number(!!b.reason)||a.i-b.i)},this.chosen,id=>{this.chosen=id;change();this.render()},undefined,this.ways(id=>{change();this.use(id)}),()=>this.expect(ids=>{const id=this.fitting(ids,q=>this.reason(q,why));if(id){change();this.chosen=id}})));
-  return f&&isOwn(f.source.id)?el('div','b-own',field,...ownRows(this.host,f.source.id,this.noisy,id=>{this.chosen=id;this.render()})):field;
+  // Made-up numbers are on screen: measured files of the project are one press away.
+  const other=f&&isOwn(f.source.id)?this.files().filter(q=>!isOwn(q.source.id)&&!this.reason(q,why)).slice(0,3):[],ready=other.length?el('div','b-ready-row','改用',...other.map(q=>{const b=act(shortName(q.source),()=>{change();this.use(q.source.id)},'b-link');b.title=q.source.name;return b})):'';
+  return f&&isOwn(f.source.id)?el('div','b-own',field,ready,...ownRows(this.host,f.source.id,this.noisy,id=>{this.chosen=id;this.render()})):field;
  }
- protected draw(curves:Curve[],bands:readonly Band[]=[],range:readonly [number|undefined,number|undefined]=[undefined,undefined],lines:readonly number[]=[],kind:Plot['kind']='xy'){this.picture={curves,range,lines,kind};this.toChart.hidden=this.draws||!this.chart||!chartable(this.picture);this.figure.show(curves,bands,range,lines,kind)}
+ protected draw(curves:Curve[],bands:readonly Band[]=[],range:readonly [number|undefined,number|undefined]=[undefined,undefined],lines:readonly number[]=[],kind:Plot['kind']='xy'){this.main.querySelector('.b-ready')?.remove();this.figure.root.hidden=false;this.picture={curves,range,lines,kind};this.toChart.hidden=this.draws||!this.chart||!chartable(this.picture);this.figure.show(curves,bands,range,lines,kind)}
  /** Field that chooses among the files of the project, shown while nothing is chosen. */
  protected chooser():HTMLElement{return this.fileRow(this.why0,undefined)}
+ /** Files that can be taken with one press while the tool has none. */
+ protected ready():readonly Ready[]{return this.files().filter(f=>!isOwn(f.source.id)&&!this.reason(f,this.why0)).map(({source,net})=>({id:source.id,name:shortName(source),net,info:`${net.ports} 埠　${frequencyRange(net.freqHz.at(0)??0,net.freqHz.at(net.freqHz.length-1)??0)}`}))}
+ protected get prompt(){return '按一下就用這個檔案'}
+ /** What the press does. */
+ protected begin(id:string){this.use(id)}
  protected empty(text:string,note:string){
   const some=this.host.sources().length>0||this.files().length>0,field=some?this.chooser():null;refill(this.form,...(field?[field]:[]));
   this.title(text,note,...this.ways(id=>this.use(id)).map(([t,run])=>act(t,run)),field?act('選檔案',()=>field.querySelector('button')?.click(),'b-primary'):act('匯入檔案',()=>{this.expect();press('file')},'b-primary'));this.head.querySelector('.b-target')?.remove();this.draw([]);
+  const list=this.ready();if(!list.length)return;this.figure.root.hidden=true;
+  this.main.append(el('div','b-ready',el('p','',this.prompt),...list.map(q=>{const b=act('',()=>this.begin(q.id),'b-ready-file');b.title=q.name;b.setAttribute('aria-label',q.name);b.append(q.net?curves({id:q.id,name:q.name,best:false,info:[],net:q.net},200,64):'',el('b','',q.name),el('span','',q.info));return b})));
  }
 }

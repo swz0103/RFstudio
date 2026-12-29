@@ -5,6 +5,7 @@ import {type ArrowHead,PLAIN_HEAD,dashes,headInset,headMarkup} from "./line-ends
 import {isOpenLine,outlineAt} from "./line-touch";
 import {dotRadius,drawnDots,junctions,lineOnNode,middleOf,seenPoints} from "./junction";
 import { spec } from "./symbols";
+import type {Mark} from "./symbol-art";
 import { dressed } from "./symbol-art";
 import { cableMarkup } from "./cable";
 import { paramText } from "./text";
@@ -94,6 +95,14 @@ export function caption(s:Shape):Caption{
  return {lines,anchor,box:{x:anchor==="start"?x+pad:anchor==="end"?x+pad-wide:x-wide/2,y:top,width:wide,height:Math.max(tall,step)}};
 }
 /** Close enough to place and pick text without a browser: full-width characters are one em, others about half. */
+/** Letters inside a symbol as they are drawn: its own, or what was typed there, small enough to stay inside. */
+export function marksOf(s:Shape):readonly Mark[]{
+ if(s.glyph||s.rings||s.bare)return [];const own=spec(s.kind).marks??[];if(s.mark===undefined||!own.length)return own;const lines=s.mark.split("\n"),level=own.every(m=>m.x===own[0].x);
+ if(lines.length===1&&own.length>1&&level)return lines[0]?[fit({...own[0],y:own.reduce((n,m)=>n+m.y,0)/own.length},lines[0])]:[];
+ return own.flatMap((m,i)=>{const t=i<own.length-1?lines[i]??"":lines.slice(i).join(" ");return t?[fit(m,t)]:[]});
+}
+/** A longer text is smaller, and in a symbol that narrows to the right it grows that way. */
+const fit=(m:Mark,text:string):Mark=>{const own=textWidth(m.text,1),now=textWidth(text,1),size=m.size*Math.min(1,Math.max(.35,Math.max(own*(m.x<45?1.4:1.15),1.9)/now)),wider=now*size-own*m.size;return {...m,text,size,x:m.x<45&&wider>0?m.x+wider*.45:m.x}};
 export const textWidth=(t:string,size:number)=>[...plainText(t)].reduce((n,c)=>n+(/[\u2e80-\uffef]/.test(c)?1:/[A-Z0-9mwMW@%]/.test(c)?.64:.52),0)*size;
 /** Where the text of this wire goes: the middle of a curve, else of its longest piece. */
 export function wireTextPlace(d:Drawing,w:Connector):{x:number;y:number;level:boolean}{
@@ -165,7 +174,7 @@ export function drawingMarkup(d:Drawing,hops=true,picture:(data:string)=>string=
   // A joint is as thick as the wires that meet in it.
   if(s.kind==='node'&&!s.glyph&&!s.bare){const line=lineOnNode(d,s.id);if(line!==undefined){const c=middleOf(s);return `<g data-shape="${escapeXml(s.id)}" transform="translate(${s.x} ${s.y})" opacity="${a.opacity}"><circle cx="${+(c.x-s.x).toFixed(3)}" cy="${+(c.y-s.y).toFixed(3)}" r="${dotRadius(line)}" fill="${a.stroke}" stroke="none"/></g>`}}
   const turn=s.rotation||s.flipX||s.flipY?` transform="translate(${mid}) rotate(${s.rotation??0}) scale(${s.flipX?-1:1} ${s.flipY?-1:1}) translate(${-s.width/2} ${-s.height/2})"`:"";
-  const marks=s.glyph||s.rings||s.bare?"":(c.marks??[]).map(m=>{const q=transformPoint(s,m.x*sx,m.y*sy),n=m.size*Math.min(sx,sy)*(m.size>28?.9:1);return `<text x="${+(q.x-s.x).toFixed(2)}" y="${+(q.y-s.y+n*.36).toFixed(2)}" text-anchor="middle" font-family="${drawingFontStack("inter")}" font-weight="600" font-size="${+n.toFixed(2)}" fill="${a.stroke}" stroke="none">${escapeXml(m.text)}</text>`}).join("");
+  const marks=marksOf(s).map(m=>{const q=transformPoint(s,m.x*sx,m.y*sy),n=m.size*Math.min(sx,sy)*(m.size>28?.9:1);return `<text x="${+(q.x-s.x).toFixed(2)}" y="${+(q.y-s.y+n*.36).toFixed(2)}" text-anchor="middle" font-family="${drawingFontStack("inter")}" font-weight="600" font-size="${+n.toFixed(2)}" fill="${a.stroke}" stroke="none">${escapeXml(m.text)}</text>`}).join("");
   const words=caption(s),text=words.lines.map(l=>`<text x="${+(l.x-s.x).toFixed(2)}" y="${+(l.y-s.y).toFixed(2)}" text-anchor="${words.anchor}" font-family="${font}"${a.bold?' font-weight="700"':""}${a.italic?' font-style="italic"':""} font-size="${l.size}" fill="${a.textColor}"${l.soft?' fill-opacity=".72"':""} stroke="none">${l.soft?escapeXml(l.text):richText(l.text)}</text>`).join("");
   return `<g data-shape="${escapeXml(s.id)}" transform="translate(${s.x} ${s.y})" opacity="${a.opacity}"><g color="${a.stroke}" stroke="${a.stroke}" stroke-width="${a.strokeWidth}"${dashes(a.lineType,a.strokeWidth)} fill="${a.fill}"${turn}>${body}</g>${marks}${text}</g>`;
  };

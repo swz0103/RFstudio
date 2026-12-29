@@ -29,6 +29,8 @@ export class SpreadTool extends ToolFrame{
   const p=files[0]?.net.ports;
   openPicker(from,'一起統計的檔案',()=>this.files().map(({source,net})=>({id:source.id,name:shortName(source),net,best:false,reason:net.freqHz.length<2?'只有一個頻率':p===undefined||net.ports===p?undefined:`${net.ports} 埠檔，這裡要 ${p} 埠`,info:[`${net.ports} 埠`,frequencyRange(net.freqHz.at(0)??0,net.freqHz.at(net.freqHz.length-1)??0),`${net.freqHz.length} 點`]})),'',()=>{},{on:files.map(f=>f.source.id),set:ids=>{const few=ids.length<2&&this.ids.length>1;this.ids=ids;if(few)this.host.report('至少要選兩個檔案');else if(this.group().length<ids.length)this.host.report('只統計埠數相同的檔案');this.render()}},this.ways(id=>this.use(id)),()=>this.expect());
  }
+ protected get prompt(){return this.group().length?'再按一個':'按一下加進來'}
+ protected ready(){const one=this.group()[0];return super.ready().filter(q=>!this.ids.includes(q.id)&&(!one||q.net?.ports===one.net.ports))}
  protected chooser(){return this.field(this.group())}
  /** The chosen files that are still there and have as many ports as the first. */
  private group():NetFile[]{const all=this.files().filter(f=>f.net.freqHz.length>1),known=this.ids.flatMap(id=>all.find(f=>f.source.id===id)??[]);return known.filter(f=>f.net.ports===known[0].net.ports)}

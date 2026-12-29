@@ -36,3 +36,11 @@ test('every part of the library, groups, pictures and backgrounds go into a soun
  const back=await read(bytes);a.equal(back.pages.length,3);a.equal(back.pages[0].background,back.pages[2].id);a.ok(back.pages[2].drawing.shapes.some(s=>s.label==='{頁次} / {總頁數}'));a.deepEqual(back.notes,[]);
  const one=writeVsdx(pages,'2'),r=await read(one.bytes);a.equal(r.pages.length,2);a.throws(()=>writeVsdx([]));a.deepEqual(writeVsdx([{id:'1',name:'x',drawing:{...two(),shapes:[...two().shapes,{...newShape('i','image',{x:9,y:9},style),image:'data:image/webp;base64,AAAA'}]}}]).notes.length,1);
 });
+
+test('the letters inside a symbol can be changed, are kept in the project and go to Visio',async()=>{
+ const {marksOf}=require('../../build/packages/rf-visio/svg'),lna=newShape('q','lna',{x:100,y:100},style),pa=newShape('g','ganpa',{x:300,y:100},style);let d=D.addShape(D.addShape(D.emptyDrawing(),lna),pa);
+ a.deepEqual(marksOf(lna).map(m=>m.text),['LNA']);d=D.markShape(d,'q','LNA-12');const own=marksOf(lna)[0],now=marksOf(d.shapes[0])[0];a.equal(now.text,'LNA-12');a.ok(now.size<own.size&&now.x>own.x,'smaller, and it grows into the symbol');
+ d=D.markShape(d,'g','PA2');a.deepEqual(marksOf(d.shapes[1]).map(m=>[m.text,m.y]),[['PA2',51.5]],'one line stands in the middle of two');a.deepEqual(marksOf(D.markShape(d,'g','A\nB\nC').shapes[1]).map(m=>m.text),['A','B C']);a.deepEqual(marksOf(D.markShape(d,'g','').shapes[1]),[]);
+ a.deepEqual(parseDrawing(JSON.stringify(d)),d);a.throws(()=>parseDrawing(JSON.stringify({...d,shapes:[{...d.shapes[0],mark:7}]})));a.equal('mark' in D.markShape(d,'q','LNA').shapes[0],false,'nothing is kept for the usual letters');a.equal(D.replaceRfSymbol(d,'q','pa').shapes[0].mark,undefined);
+ a.match(exportSvg(d,{x:0,y:0,width:900,height:600}),/>LNA-12</);a.match(JSON.stringify(await read(writeVsdx([{id:'p',name:'頁',drawing:d}]).bytes)),/LNA-12/);
+});

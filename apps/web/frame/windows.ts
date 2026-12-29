@@ -4,7 +4,7 @@ import {drag,keep,recall} from './panes';
 export const LAYOUTS=[['one','只看一個'],['cols','左右並排'],['rows','上下並排'],['grid','四格']] as const;
 export type Layout=typeof LAYOUTS[number][0];
 /** What stands in a window. The caller owns the content; the window only gives it a place. */
-export interface Pane{readonly root:HTMLElement;title():string;readonly icon:string;/** Its place or size changed. */fit():void}
+export interface Pane{readonly root:HTMLElement;title():string;readonly icon:string;/** A button for the title row. */readonly extra?:HTMLElement;/** Its place or size changed. */fit():void}
 export interface WindowEvents{pane(key:string):Pane|undefined;/** The user pressed another window. */active(key:string):void;changed():void}
 const KEY='rf-windows',CAP:Record<Layout,number>={one:1,cols:2,rows:2,grid:4},NARROW=700;
 interface Kept{layout:Layout;x:number;y:number;gx:number}
@@ -32,12 +32,12 @@ export class Windows{
  close(key:string){this.shown=this.shown.filter(k=>k!==key);this.whole=false;if(this.now===key){this.now=this.shown[0]??'';if(this.now)this.on.active(this.now)}this.place();this.on.changed()}
  /** Things came or went. */
  sync(all:readonly string[]){this.recent=this.recent.filter(k=>all.includes(k));this.shown=this.shown.filter(k=>all.includes(k));if(!all.includes(this.now))this.now=this.shown[0]??'';this.place()}
- clear(){this.shown=[];this.recent=[];this.now='';this.whole=false}
+ clear(){for(const f of this.frames.values())f.remove();this.frames.clear();this.shown=[];this.recent=[];this.now='';this.whole=false}
  next(step=1){const list=this.seen;if(list.length<2)return;this.press(list[(list.indexOf(this.now)+step+list.length)%list.length]!)}
  private press(key:string){if(this.now===key)return;this.now=key;this.recent=[key,...this.recent.filter(k=>k!==key)];this.mark();this.on.active(key)}
  private pull(e:PointerEvent,k:'x'|'y'){if(e.button)return;const r=this.root.getBoundingClientRect(),limit=(v:number)=>Math.max(.2,Math.min(.8,v)),f=k==='x'?this.layout==='grid'?'gx':'x':'y';drag(e,m=>{this.kept={...this.kept,[f]:limit(k==='x'?(m.clientX-r.left)/r.width:(m.clientY-r.top)/r.height)};this.place()},()=>keep(KEY,this.kept))}
  private frame(key:string,p:Pane):HTMLElement{
-  let f=this.frames.get(key);if(f)return f;f=el('section','w-win');const n=f,head=el('header','',icon(p.icon),el('b'),el('span','sp')),big=act('',()=>this.zoom(key),'','放大視窗'),shut=act('',()=>this.close(key),'cl','收起視窗');big.append(icon('box2'));shut.append(icon('x'));head.append(big,shut);
+  let f=this.frames.get(key);if(f)return f;f=el('section','w-win');const n=f,head=el('header','',icon(p.icon),el('b'),el('span','sp')),big=act('',()=>this.zoom(key),'','放大視窗'),shut=act('',()=>this.close(key),'cl','收起視窗');big.append(icon('box2'));shut.append(icon('x'));if(p.extra)head.append(p.extra);head.append(big,shut);
   head.ondblclick=e=>{if(!(e.target as Element).closest('button'))this.zoom(key)};
   head.onpointerdown=e=>{if(e.button||(e.target as Element).closest('button'))return;this.press(key);if(this.seen.length>1)this.move(e,key,n)};
   n.addEventListener('pointerdown',()=>this.press(key),true);n.addEventListener('focusin',()=>this.press(key));n.append(head,p.root);this.frames.set(key,n);this.root.append(n);return n;

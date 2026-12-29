@@ -1,5 +1,5 @@
 import {type Drawing,type GlyphPrimitive,type Shape,type ShapeStyle,MAX_GLYPH,addShape,defaultStyle,shapePorts,expandGroups,selectionBounds,transformPoint} from './drawing';
-import {spec} from './symbols';
+import {marksOf} from './svg';
 import {type Contour,type P,type Seg,boundsOf,contoursOf,flat,inside,piece,pointAt,reversed,slopeAt} from './contours';
 /** Shapes made from shapes, like the developer tools of drawing programs: merge, cut apart, trim and join. */
 export type ShapeOperation='union'|'combine'|'fragment'|'intersect'|'subtract'|'trim'|'join';
@@ -17,10 +17,10 @@ export function shapeOf(id:string,runs:readonly Pick<Contour,'segs'|'closed'>[],
 /** The drawing of a part as separate objects. The part itself stays with its ports, name and numbers, so wires hold. */
 export function takeApart(d:Drawing,id:string,newId:()=>string):{drawing:Drawing;ids:string[]}{
  const s=d.shapes.find(q=>q.id===id);if(!s||s.locked||s.kind==='annotation'||s.kind==='image'||s.bare)throw Error('這個物件不能拆開');
- const a={...defaultStyle,...s.style},group=newId(),keep=!!s.label||shapePorts(s).length>0||s.params!==undefined,alone=!keep&&contoursOf(s).length===1&&!spec(s.kind).marks?.length,path=alone?s.groupId:s.groupId?s.groupId+'/'+group:group,made:Shape[]=[],put=(q:Shape)=>made.push({...q,...(path?{groupId:path}:{}),...(s.layer?{layer:s.layer}:{})}),list=contoursOf(s);
+ const a={...defaultStyle,...s.style},group=newId(),keep=!!s.label||shapePorts(s).length>0||s.params!==undefined,alone=!keep&&contoursOf(s).length===1&&!marksOf(s).length,path=alone?s.groupId:s.groupId?s.groupId+'/'+group:group,made:Shape[]=[],put=(q:Shape)=>made.push({...q,...(path?{groupId:path}:{}),...(s.layer?{layer:s.layer}:{})}),list=contoursOf(s);
  if(s.rings||s.glyph&&list.length>1&&list.every(c=>c.closed&&!c.style))put(shapeOf(newId(),list,a));
  else for(const c of list){const own={...a,...c.style};delete own.startHead;delete own.endHead;const style:ShapeStyle={...own,fill:c.fill==='ink'?a.stroke:c.fill==='none'?'none':own.fill,...(c.line?{}:{strokeWidth:.25,stroke:c.fill==='ink'?a.stroke:own.fill==='none'?a.stroke:own.fill})};put(shapeOf(newId(),[c],style))}
- if(!s.glyph&&!s.rings)for(const m of spec(s.kind).marks??[]){const q=transformPoint(s,m.x*s.width/100,m.y*s.height/100),n=m.size*Math.min(s.width,s.height)/100*(m.size>28?.9:1),size=Math.max(6,Math.min(96,n)),w=Math.max(8,m.text.length*size*.7);put({id:newId(),kind:'annotation',label:m.text,x:q.x-w/2,y:q.y-size*.65,width:w,height:size*1.3,style:{...a,fontSize:size,textColor:a.stroke,textAlign:'center',bold:true}})}
+ for(const m of marksOf(s)){const q=transformPoint(s,m.x*s.width/100,m.y*s.height/100),n=m.size*Math.min(s.width,s.height)/100*(m.size>28?.9:1),size=Math.max(6,Math.min(96,n)),w=Math.max(8,m.text.length*size*.7);put({id:newId(),kind:'annotation',label:m.text,x:q.x-w/2,y:q.y-size*.65,width:w,height:size*1.3,style:{...a,fontSize:size,textColor:a.stroke,textAlign:'center',bold:true}})}
  if(!made.length)throw Error('這個物件沒有可以編輯的線條');
  const shell:Shape[]=[];if(keep){const q:Shape={...s,bare:true,...(path?{groupId:path}:{})};delete q.glyph;delete q.rings;shell.push(q)}
  let next:Drawing={...d,shapes:[]};for(const q of d.shapes)if(q.id===id)for(const n of [...shell,...made])next=addShape(next,n);else next={...next,shapes:[...next.shapes,q]};

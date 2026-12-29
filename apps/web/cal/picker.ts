@@ -5,7 +5,7 @@ import {closePopover,openPopover} from '../popover';
 export interface PickerRow extends Option{readonly info:readonly string[];readonly part?:string|undefined;readonly used?:string|undefined;readonly net?:NetworkView|undefined}
 export {closePopover as closePicker};
 /** Magnitude of the file as a small picture: transmission in blue, reflection in red. */
-function curves(r:PickerRow,w:number,h:number):SVGSVGElement{
+export function curves(r:PickerRow,w:number,h:number):SVGSVGElement{
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox',`0 0 ${w} ${h}`);svg.setAttribute('aria-hidden','true');svg.classList.add('b-pick-curve');
  const n=r.net,p=r.ports??(n?Array.from({length:Math.min(2,n.ports)},(_,i)=>i):[]);if(!n||!p.length)return svg;
  const N=n.freqHz.length,step=Math.max(1,Math.floor(N/(w/1.5))),lines=(p.length>1?[[p[0],p[0],'#d6453d'],[p[1],p[0],'#1f5fa8']] as const:[[p[0],p[0],'#1f5fa8']] as const).map(([i,j,color])=>({color,y:Array.from({length:Math.ceil(N/step)},(_,k)=>{const a=index(n,k*step,i,j);return 20*Math.log10(Math.max(Math.hypot(n.data.at(a)!,n.data.at(a+1)!),1e-3))})}));
@@ -40,7 +40,18 @@ export function openPicker(from:HTMLElement,title:string,rows:()=>readonly Picke
  openPopover(from,box,'.b-pick:not([aria-disabled])',()=>many?find:box.querySelector<HTMLElement>('.b-pick.on')??box.querySelector<HTMLElement>('.b-pick:not([aria-disabled])')??add);
 }
 /** The clickable field: a soft surface with the file name, or an invitation in blue. */
-export function fileField(label:string,name:string|undefined,run:(b:HTMLButtonElement)=>void,optional=false):HTMLElement{
- const b=act('',()=>run(b),'b-field'+(name?'':' empty')+(optional?' optional':''));b.setAttribute('aria-haspopup','listbox');b.setAttribute('aria-expanded','false');b.setAttribute('aria-label',`${label}：${name??'選檔案'}`);if(name)b.title=name;
+export function fileField(label:string,name:string|undefined,run:(b:HTMLButtonElement)=>void,optional=false,/** Name of the place, for files that are dropped on it. */place=''):HTMLElement{
+ const b=act('',()=>run(b),'b-field'+(name?'':' empty')+(optional?' optional':''));b.setAttribute('aria-haspopup','listbox');b.setAttribute('aria-expanded','false');b.setAttribute('aria-label',`${label}：${name??'選檔案'}`);if(name)b.title=name;if(place)b.dataset.place=place;
  b.append(el('span','',name??'選檔案'),glyph('M7 10l5 5 5-5'));return el('div','b-slot',el('span','b-slot-label',label),b);
+}
+/** All of a card stands for the file fields on it: a press opens the nearest one, and a file dropped there goes into it. */
+export function wholeCards(root:HTMLElement,cards:string){
+ const field=(e:MouseEvent)=>{
+  const t=e.target as Element,card=t.closest<HTMLElement>(cards);if(!card||!root.contains(card))return undefined;const own=t.closest<HTMLElement>('.b-field');if(own)return own;let best:HTMLElement|undefined,far=Infinity;
+  for(const f of Array.from(card.querySelectorAll<HTMLElement>('.b-field'))){const r=f.getBoundingClientRect(),d=Math.abs(e.clientX-r.left-r.width/2)*2+Math.abs(e.clientY-r.top-r.height/2);if(d<far){far=d;best=f}}return best};
+ let lit:HTMLElement|undefined;const show=(f?:HTMLElement)=>{if(f===lit)return;lit?.classList.remove('near');lit=f;f?.classList.add('near')},busy=(e:Event)=>!!(e.target as Element).closest('button,input,select,label,a');
+ root.addEventListener('pointermove',e=>show(e.pointerType==='mouse'&&!busy(e)?field(e):undefined));root.addEventListener('pointerleave',()=>show());
+ root.addEventListener('click',e=>{if(!busy(e))field(e)?.click()});
+ root.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))show(field(e))});root.addEventListener('dragleave',e=>{if(!root.contains(e.relatedTarget as Node|null))show()});
+ return {/** Place that a dropped file is meant for. */at:(e:DragEvent):string|undefined=>{const f=field(e);show();return f?.dataset.place}};
 }
