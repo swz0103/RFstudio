@@ -2,7 +2,7 @@ import type {Plot,Settings} from '../../../packages/model/plot';
 import {benchPalette,originPalette} from '../../../packages/model/origin-style';
 import type {BenchHost} from '../host';
 /** Ready-made colours of the curves, and the places of the legend. */
-export const LEGEND=[['auto','自動避開曲線'],['top-right','右上'],['top-left','左上'],['bottom-right','右下'],['bottom-left','左下'],['none','不顯示']] as const;
+export const LEGEND=[['auto','自動避開'],['top-right','右上'],['top-left','左上'],['bottom-right','右下'],['bottom-left','左下'],['none','不顯示']] as const;
 const DASHES=['','5 3','1 3','8 3 1 3'];
 export const INKS=[['bench','彩色'],['origin','Origin 色'],['mono','黑白']] as const;
 export type Ink=typeof INKS[number][0]|`my:${string}`;

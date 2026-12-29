@@ -124,7 +124,7 @@ export function parameterGrid(host:BenchHost,s:Source,plot:()=>Plot|undefined,li
    if(!q){const n=newPlot(host,'xy',shortName(s));n.traces.push(build(n));host.dispatch({type:'add',plot:n},n.id);return}
    const drawn=inUse(q,s.id,param);
    host.dispatch(drawn?{type:'trace-remove',plotId:q.id,traceId:drawn.id}:{type:'trace-add',plotId:q.id,trace:build(q)});},'b-param');
-  if(lift)b.onpointerdown=e=>lift(e,label,build);b.setAttribute('aria-pressed',String(!!now));if(now)b.style.setProperty('--c',now.color);return b;
+  if(lift)b.onpointerdown=e=>lift(e,label,build);b.title=label;b.setAttribute('aria-pressed',String(!!now));if(now)b.style.setProperty('--c',now.color);return b;
  };
  if(d.net){box.style.setProperty('--n',String(Math.min(d.net.ports,4)));for(let i=0;i<d.net.ports;i++)for(let j=0;j<d.net.ports;j++)box.append(cell(`S${i+1}${d.net.ports>9?',':''}${j+1}`,`${i},${j}`,q=>networkTrace(host,q,s,i,j)))}
  else{box.classList.add('wide');const [x,...ys]=listed(d.table);for(const y of ys){const c=d.table.columns[y];box.append(cell(c,String(y),q=>columnTrace(host,q,s,0,x,y,c)))}}

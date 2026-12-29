@@ -1,6 +1,6 @@
 /* The frame: page names on top, tools below them, the page, one status line. Three levels: grey desk, white sheet, floating window. */
 #bench.fold,#bench[data-page=desk]{grid-template-rows:36px 0 minmax(0,1fr) 26px}
-#bench .b-pic,.w-note .b-pic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}#bench .b-pic .s{fill:currentColor;stroke:none}
+:is(#bench,.context-menu,.w-note) .b-pic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}#bench .b-pic .s{fill:currentColor;stroke:none}
 #bench :where(.w-qb,.w-find,.w-do,.w-item,.w-rib button,.w-win header button,.w-qx){appearance:none;box-sizing:border-box;margin:0;padding:0;min-width:0;min-height:0;border:0;border-radius:7px;background:none;box-shadow:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 #bench :is(.w-qb,.w-do,.w-item,.w-rib button,.w-win header button):focus-visible{outline-offset:-2px}
 /* Page names */

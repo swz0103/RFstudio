@@ -65,5 +65,16 @@ const file = (name, shift) => ({ name, mimeType: 'text/plain', buffer: Buffer.fr
   await p.mouse.click(...await inside(0), { button: 'right' }); await item('排列').hover(); await item('移到最上層').waitFor(); const [mx, my] = await center(item('移到最上層')); await p.mouse.move(mx, my, { steps: 8 }); await p.waitForTimeout(350); assert.ok(await item('移到最上層').isVisible(), 'the lines beside stay open on the way there'); await shot('m_side'); await p.mouse.click(mx, my); assert.equal(await p.locator('.context-menu').count(), 0); assert.deepEqual(await words(1), ['LNA-12', '第一級']);
   await p.mouse.click(...await inside(1), { button: 'right' }); await item('刪除').click(); assert.equal(await p.locator('.bd-art [data-shape]').count(), 1); pass('the menu of a part is short, and deleting is near the pointer');
 
+  // ---- names of functions are never cut off: what has no room stands behind 「更多」
+  await go(p, '圖表'); await p.locator('.w-stat:visible .b-tab').filter({ hasText: '2 個檔案' }).click();
+  for (const width of [1440, 1280, 1024]) {
+    await p.setViewportSize({ width, height: 800 }); for (const page of ['校正', '圖表', '分析', '方塊圖']) {
+      await go(p, page); await p.waitForTimeout(150);
+      const cut = await p.locator('.w-rib').evaluate(root => [...root.querySelectorAll('.w-g>button>span')].filter(n => n.getClientRects().length).filter(n => { const r = n.getBoundingClientRect(), hit = x => n.parentElement.contains(document.elementFromPoint(x, r.y + r.height / 2)); return n.scrollWidth > n.clientWidth + 1 || !hit(r.x + 1) || !hit(r.right - 1); }).map(n => n.textContent)); assert.deepEqual(cut, [], page + ' ' + width);
+    }
+  }
+  await go(p, '圖表'); const rest = p.getByRole('button', { name: '更多功能' }); await rest.click(); assert.deepEqual((await p.locator('.context-menu .menu-label').allTextContents()).slice(-3), ['框選放大', '看全部', '輸出版面']); await shot('m_rest'); await item('格線').click(); await p.getByRole('menuitemradio', { name: '主要水平格線' }).waitFor(); await p.keyboard.press('Escape');
+  await p.setViewportSize({ width: 1440, height: 900 }); await rest.waitFor({ state: 'detached' }); pass('no function is cut off or out of sight in a narrow window');
+
   assert.deepEqual(errors, []); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });
