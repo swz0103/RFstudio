@@ -17,7 +17,10 @@ async function launch(o) {
   const newContext = async c => { const dir = mkdtempSync(path.join(os.tmpdir(), 'rf-webkit-')), context = await launchPersistentContext(dir, { ...o, ...c }); open.push([dir, context]); return context; };
   return { newContext, newPage: async c => (await newContext(c)).newPage(), close: async () => { for (const [dir, context] of open) { await context.close(); rmSync(dir, { recursive: true, force: true }); } } };
 }
-/** Where an element is on screen. Playwright misplaces parts of a drawing in WebKit. */
-const boxOf = locator => locator.evaluate(e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; });
+/** Where an element is on screen. Playwright misplaces parts of a drawing in WebKit. A chart that is drawn again just
+ * between finding and measuring it leaves the old picture in hand, which is nowhere: then the new one is measured. */
+const boxOf = async locator => {
+  for (let i = 0; ; i++) { const box = await locator.evaluate(e => { const r = e.getBoundingClientRect(); return e.isConnected && { x: r.x, y: r.y, width: r.width, height: r.height }; }); if (box) return box; if (i > 20) throw new Error('it is drawn again all the time'); }
+};
 
 module.exports = { kind, executablePath: () => executablePath || type.executablePath(), engine: { launch, launchPersistentContext }, boxOf };
