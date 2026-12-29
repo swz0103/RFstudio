@@ -8,7 +8,11 @@ export {symbols,type Port,type SymbolKind} from "./symbols";
 export type DrawingFont="sans-serif"|"serif"|"monospace"|FontFamily;
 export const isDrawingFont=(v:unknown):v is DrawingFont=>v==='sans-serif'||v==='serif'||v==='monospace'||isFontFamily(v);
 export const drawingFontStack=(v:DrawingFont):string=>isFontFamily(v)?familyStack(v):v;
-export type ShapeStyle={stroke:string;strokeWidth:number;lineType:LineType;fill:string;opacity:number;fontSize:number;textColor:string;fontFamily?:DrawingFont;textAlign?:"left"|"center"|"right";bold?:true;italic?:true;/** Ends of an open line. */startHead?:ArrowHead;endHead?:ArrowHead};
+/** The end of an open line: cut off straight, or with a round tip. */
+export const LINE_CAPS=["flat","round"] as const;
+export type LineCap=typeof LINE_CAPS[number];
+const capOf=(v:unknown):LineCap=>{if(!LINE_CAPS.includes(v as LineCap))throw Error("Invalid line end");return v as LineCap};
+export type ShapeStyle={stroke:string;strokeWidth:number;lineType:LineType;fill:string;opacity:number;fontSize:number;textColor:string;fontFamily?:DrawingFont;textAlign?:"left"|"center"|"right";bold?:true;italic?:true;/** Ends of an open line; without `cap` round where it stands free. */startHead?:ArrowHead;endHead?:ArrowHead;cap?:LineCap};
 export const defaultStyle:Readonly<ShapeStyle>=Object.freeze({stroke:"#243247",strokeWidth:2,lineType:"solid",fill:"none",opacity:1,fontSize:12,textColor:"#243247",fontFamily:"sans-serif",textAlign:"center"});
 export function validateStyle(value:unknown):ShapeStyle{
  if(!value||typeof value!=="object")throw Error("Invalid style");
@@ -17,7 +21,7 @@ export function validateStyle(value:unknown):ShapeStyle{
  if(!color(s.stroke)||!color(s.textColor)||!(s.fill==="none"||color(s.fill))||!isLineType(s.lineType)||!Number.isFinite(s.strokeWidth)||s.strokeWidth<.25||s.strokeWidth>20||!Number.isFinite(s.opacity)||s.opacity<0||s.opacity>1||!Number.isFinite(s.fontSize)||s.fontSize<6||s.fontSize>96)throw Error("Invalid style");
  if(s.fontFamily!==undefined&&!isDrawingFont(s.fontFamily))throw Error('Invalid font family');
  if(s.textAlign!==undefined&&!['left','center','right'].includes(s.textAlign))throw Error('Invalid text alignment');
- return {stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,fill:s.fill,opacity:s.opacity,fontSize:s.fontSize,textColor:s.textColor,...(s.fontFamily===undefined?{}:{fontFamily:s.fontFamily}),...(s.textAlign===undefined?{}:{textAlign:s.textAlign}),...(s.bold?{bold:true as const}:{}),...(s.italic?{italic:true as const}:{}),...(s.startHead?{startHead:validateHead(s.startHead)}:{}),...(s.endHead?{endHead:validateHead(s.endHead)}:{})};
+ return {stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,fill:s.fill,opacity:s.opacity,fontSize:s.fontSize,textColor:s.textColor,...(s.fontFamily===undefined?{}:{fontFamily:s.fontFamily}),...(s.textAlign===undefined?{}:{textAlign:s.textAlign}),...(s.bold?{bold:true as const}:{}),...(s.italic?{italic:true as const}:{}),...(s.startHead?{startHead:validateHead(s.startHead)}:{}),...(s.endHead?{endHead:validateHead(s.endHead)}:{}),...(s.cap===undefined?{}:{cap:capOf(s.cap)})};
 }
 export type GlyphStyle=Pick<ShapeStyle,"stroke"|"strokeWidth"|"lineType"|"fill"|"opacity">;
 export function validateGlyphStyle(value:unknown):GlyphStyle{
@@ -81,12 +85,12 @@ export function linkPlot(d:Drawing,ids:readonly string[],plotId:string|undefined
  return {...d,shapes:d.shapes.map(s=>{if(!set.has(s.id))return s;const n={...s};if(to===undefined)delete n.plotId;else n.plotId=to;return n;})};
 }
 export type Endpoint = {shapeId:string; portId:string};
-export type WireStyle={stroke:string;strokeWidth:number;lineType:LineType;opacity:number;startArrow:boolean;endArrow:boolean;cornerRadius?:number;/** Other than the plain triangle. */startHead?:ArrowHead;endHead?:ArrowHead};
+export type WireStyle={stroke:string;strokeWidth:number;lineType:LineType;opacity:number;startArrow:boolean;endArrow:boolean;cornerRadius?:number;/** Other than the plain triangle. */startHead?:ArrowHead;endHead?:ArrowHead;/** Without it the ends are cut off straight. */cap?:LineCap};
 export const defaultWireStyle:Readonly<WireStyle>=Object.freeze({stroke:"#243247",strokeWidth:2,lineType:"solid",opacity:1,startArrow:false,endArrow:false});
 export function validateWireStyle(s:WireStyle):WireStyle{
  if(!s||typeof s.stroke!=="string"||!/^#[0-9a-f]{6}$/i.test(s.stroke)||!Number.isFinite(s.strokeWidth)||s.strokeWidth<.25||s.strokeWidth>20||!isLineType(s.lineType)||!Number.isFinite(s.opacity)||s.opacity<0||s.opacity>1||typeof s.startArrow!=="boolean"||typeof s.endArrow!=="boolean")throw Error("Invalid wire style");
  if(s.cornerRadius!==undefined&&(!Number.isFinite(s.cornerRadius)||s.cornerRadius<0||s.cornerRadius>1000))throw Error('Invalid wire corner radius');
- return {stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,opacity:s.opacity,startArrow:s.startArrow,endArrow:s.endArrow,...(s.cornerRadius?{cornerRadius:s.cornerRadius}:{}),...(s.startHead?{startHead:validateHead(s.startHead)}:{}),...(s.endHead?{endHead:validateHead(s.endHead)}:{})};
+ return {stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,opacity:s.opacity,startArrow:s.startArrow,endArrow:s.endArrow,...(s.cornerRadius?{cornerRadius:s.cornerRadius}:{}),...(s.startHead?{startHead:validateHead(s.startHead)}:{}),...(s.endHead?{endHead:validateHead(s.endHead)}:{}),...(s.cap===undefined||capOf(s.cap)==="flat"?{}:{cap:s.cap})};
 }
 export const WIRE_PATHS=["straight","curved"] as const;
 export type WirePath=typeof WIRE_PATHS[number];

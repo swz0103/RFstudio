@@ -40,7 +40,7 @@ export function tidyLines(d:Drawing):Drawing{
   const s=w.style??defaultWireStyle,id=w.from.shapeId,at=out.shapes.findIndex(q=>q.id===id),old=out.shapes[at],c=w.path==='curved'?wireCurve(out,w):undefined,p=c?[c.a,...c.c,c.b]:wirePoints(out,w).filter((q,i,l)=>!i||Math.hypot(q.x-l[i-1].x,q.y-l[i-1].y)>.01).map(q=>({...q}));
   for(const [i,e] of [[0,w.from],[p.length-1,w.to]] as const)p[i]=middleOf(out.shapes.find(q=>q.id===e.shapeId)!);const level=p.filter((q,i,l)=>!i||i===l.length-1||c||Math.abs((q.x-l[i-1].x)*(l[i+1].y-q.y)-(q.y-l[i-1].y)*(l[i+1].x-q.x))>.01);
   const rest={...out,shapes:out.shapes.filter(q=>q.id!==id&&q.id!==w.to.shapeId),connectors:out.connectors.filter(q=>q!==w)},n=c?addCubicPath(rest,id,level,false):addPolyline(rest,id,level,false);
-  out={...n,shapes:n.shapes.map(q=>q.id===id?{...q,...(old.layer===undefined?{}:{layer:old.layer}),label:w.label??'',style:{...defaultStyle,...q.style,stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,opacity:s.opacity,fill:'none',...(s.startArrow?{startHead:s.startHead??PLAIN_HEAD}:{}),...(s.endArrow?{endHead:s.endHead??PLAIN_HEAD}:{})}}:q)};
+  out={...n,shapes:n.shapes.map(q=>q.id===id?{...q,...(old.layer===undefined?{}:{layer:old.layer}),label:w.label??'',style:{...defaultStyle,...q.style,stroke:s.stroke,strokeWidth:s.strokeWidth,lineType:s.lineType,opacity:s.opacity,fill:'none',...(s.startArrow?{startHead:s.startHead??PLAIN_HEAD}:{}),...(s.endArrow?{endHead:s.endHead??PLAIN_HEAD}:{}),...(s.cap?{cap:s.cap}:{})}}:q)};
  }
  const idle=new Set(out.shapes.filter(s=>isLoose(s)&&!s.locked&&!count(s.id)).map(s=>s.id));return idle.size?{...out,shapes:out.shapes.filter(s=>!idle.has(s.id))}:out;
 }
@@ -48,6 +48,6 @@ export function tidyLines(d:Drawing):Drawing{
 export function holdLine(d:Drawing,shape:string,first:boolean,to:Spot,id:string,fresh:()=>string,other?:Spot):Drawing{
  const s=d.shapes.find(q=>q.id===shape),v=s&&isOpenLine(s)?vectorNodes(s):undefined;if(!s||!v||v.closed||v.cubic)throw Error('Unknown line');
  const p=v.points.map(q=>transformPoint(s,q.x*s.width/100,q.y*s.height/100)),far=other??{at:p[first?p.length-1:0]},a=s.style??defaultStyle,mid=p.slice(1,-1),slant=!mid.length&&Math.abs(to.at.x-far.at.x)>.05&&Math.abs(to.at.y-far.at.y)>.05;
- const n=drawWire({...d,shapes:d.shapes.filter(q=>q!==s)},first?to:far,first?far:to,id,fresh,{stroke:a.stroke,strokeWidth:a.strokeWidth,lineType:a.lineType,opacity:a.opacity,startArrow:!!a.startHead,endArrow:!!a.endHead,...(a.startHead?{startHead:a.startHead}:{}),...(a.endHead?{endHead:a.endHead}:{})},mid.length?{bends:mid}:slant?{path:'straight'}:{});
+ const n=drawWire({...d,shapes:d.shapes.filter(q=>q!==s)},first?to:far,first?far:to,id,fresh,{stroke:a.stroke,strokeWidth:a.strokeWidth,lineType:a.lineType,opacity:a.opacity,startArrow:!!a.startHead,endArrow:!!a.endHead,...(a.startHead?{startHead:a.startHead}:{}),...(a.endHead?{endHead:a.endHead}:{}),...(a.cap?{cap:a.cap}:{})},mid.length?{bends:mid}:slant?{path:'straight'}:{});
  return s.label?{...n,connectors:n.connectors.map(w=>w.id===id?{...w,label:s.label}:w)}:n;
 }

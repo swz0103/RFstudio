@@ -1,7 +1,7 @@
-import {netOf} from "./page-setup";
+import {MM,netOf} from "./page-setup";
 import {setPage,expandGroups,portPosition,selectionBounds,shapeBounds,shapePorts,topGroup,type Drawing,type Shape} from "./drawing";
 import {isLoose,middleOf} from "./junction";
-import {translate} from "./arrange";
+import {distributeShapes,translate} from "./arrange";
 import {refreshSmart} from "./smart-route";
 import type {Point} from "./interaction";
 export type Net={readonly step:number;readonly x:number;readonly y:number};
@@ -27,6 +27,11 @@ function shift(d:Drawing,moves:readonly {readonly members:Shape[];readonly by:Po
 export function snapEach(d:Drawing,ids:readonly string[],net:Net):Drawing{
  return shift(d,units(d,ids).map(members=>{const a=anchorOf(d,names(members));return {members,by:{x:toLine(a.x,net.x,net.step),y:toLine(a.y,net.y,net.step)}}}));
 }
+/** Equal gaps, as near as half a millimetre allows: a gap of 10.33 mm would take everything off the grid. */
+export function spreadShapes(d:Drawing,ids:readonly string[],axis:'horizontal'|'vertical'):Drawing{
+ const next=distributeShapes(d,ids,axis),k=axis==='horizontal'?'x':'y',net=netOf(d.page),was=new Map(d.shapes.map(s=>[s.id,s[k]]));
+ return shift(next,units(next,ids).map(members=>{const moved=members.some(q=>was.get(q.id)!==q[k]),by=moved?toLine(Math.min(...members.map(q=>shapeBounds(q)[k])),net[k],MM/2):0;return {members,by:{x:k==='x'?by:0,y:k==='y'?by:0}}}));
+}
 /** The chosen things go to the grid together and keep their places among each other. `along` leaves the other direction alone. */
 export function snapTogether(d:Drawing,ids:readonly string[],net:Net,along?:'x'|'y'):Drawing{
  const members=units(d,ids).flat();if(!members.length)return d;const a=anchorOf(d,names(members)),to=(k:'x'|'y')=>along&&along!==k?0:toLine(a[k],net[k],net.step);
@@ -34,6 +39,13 @@ export function snapTogether(d:Drawing,ids:readonly string[],net:Net,along?:'x'|
 }
 /** A whole page goes to the grid without being pulled apart: things that touch, are wired or stand closer than one
  * step move as one piece, by at most half a step, to where most of their corners meet the lines. */
+/** The end of a line held to every fifteenth degree: level, upright and halfway on the grid, else a whole number of steps long. */
+export function turnedEnd(from:{x:number;y:number},p:{x:number;y:number},net?:Net):{x:number;y:number}{
+ const x=p.x-from.x,y=p.y-from.y,n=Math.round(Math.atan2(y,x)/(Math.PI/12)),t=n*Math.PI/12,c=Math.cos(t),s=Math.sin(t),l=x*c+y*s,on=(v:number,k:'x'|'y')=>net?+(Math.round((v-net[k])/net.step)*net.step+net[k]).toFixed(3):v;
+ if(n%12===0)return {x:on(from.x+l*c,'x'),y:from.y};if(n%6===0)return {x:from.x,y:on(from.y+l*s,'y')};
+ if(n%3===0){const to=on(from.x+l*c,'x'),by=Math.abs(to-from.x);return {x:to,y:from.y+by*Math.sign(s)}}
+ const far=net?Math.max(1,Math.round(l/net.step))*net.step:l;return {x:from.x+far*c,y:from.y+far*s};
+}
 export function snapPage(d:Drawing,net:Net):Drawing{
  const all=units(d),boxes=all.map(u=>{const b=u.map(shapeBounds);return [Math.min(...b.map(q=>q.x)),Math.min(...b.map(q=>q.y)),Math.max(...b.map(q=>q.x+q.width)),Math.max(...b.map(q=>q.y+q.height))]}),root=all.map((_,i)=>i);
  const find=(i:number):number=>{while(root[i]!==i)i=root[i]=root[root[i]];return i},near=(a:readonly number[],b:readonly number[])=>a[0]<b[2]+net.step&&b[0]<a[2]+net.step&&a[1]<b[3]+net.step&&b[1]<a[3]+net.step;

@@ -34,17 +34,19 @@ function ended(segs:readonly Seg[],startHead:ArrowHead|undefined,endHead:ArrowHe
  const body=trimmed(segs,startHead?headInset(startHead,width):0,endHead?headInset(endHead,width):0);
  return (body.length?`<path d="${pathOf(body)}" fill="none"${attrs}/>`:"")+(startHead?headMarkup(startHead,first.a,aim(first,0,1,startHead),colour,width):"")+(endHead?headMarkup(endHead,last.b,aim(last,1,-1,endHead),colour,width):"");
 }
+/** Round tips for the ends of a line that is drawn with straight ones. */
+const tips=(ends:readonly (Point|undefined)[])=>ends.map(p=>p?`<path d="M${+p.x.toFixed(3)} ${+p.y.toFixed(3)}h.001" fill="none" stroke-linecap="round" stroke-dasharray="none"/>`:"").join("");
 /** An open line with arrowheads, in the size it has on the page. */
 function endedLine(s:Shape,a:ShapeStyle,onOutline:(p:Point)=>boolean):string|undefined{
  if(!isOpenLine(s)||!s.glyph)return undefined;const tail=s.glyph[s.glyph.length-1] as Straight,head=s.glyph[0] as Straight,at=(x:number,y:number)=>onOutline(transformPoint(s,x*s.width/100,y*s.height/100));
  // A line without heads stays as it is, round ends included, unless it runs up to a part.
- const flush=a.startHead||a.endHead||s.glyph.some(p=>p.style)?[false,false]:[at(head.x1,head.y1),at(tail.x2,tail.y2)];if(!a.startHead&&!a.endHead&&!flush[0]&&!flush[1])return undefined;
+ const flush=a.startHead||a.endHead||s.glyph.some(p=>p.style)||a.cap==="round"?[false,false]:a.cap==="flat"?[true,true]:[at(head.x1,head.y1),at(tail.x2,tail.y2)];if(!a.startHead&&!a.endHead&&!flush[0]&&!flush[1])return undefined;
  const sx=s.width/100,sy=s.height/100,segs=(s.glyph as readonly Straight[]).map((p):Seg=>({a:{x:p.x1*sx,y:p.y1*sy},b:{x:p.x2*sx,y:p.y2*sy},...(p.kind==="cubic"?{c:[{x:p.cx1*sx,y:p.cy1*sy},{x:p.cx2*sx,y:p.cy2*sy}] as const}:{})}));
  if(!a.startHead&&!a.endHead){
   const dots=dotReach(a),round=dots?"":[flush[0]?undefined:segs[0].a,flush[1]?undefined:segs[segs.length-1].b].map(p=>p?`<path d="M${+p.x.toFixed(3)} ${+p.y.toFixed(3)}h.001" fill="none" stroke-dasharray="none"/>`:"").join("");
   return `<path d="${pathOf(clear(segs,flush[0]?dots:0,flush[1]?dots:0))}" fill="none"${dots?"":' stroke-linecap="butt"'}/>${round}`;
  }
- return ended(segs,a.startHead,a.endHead,a.stroke,a.strokeWidth,a.lineType==="solid"?' stroke-linecap="butt"':"");
+ return ended(segs,a.startHead,a.endHead,a.stroke,a.strokeWidth,a.lineType==="solid"||a.cap==="flat"&&!dotReach(a)?' stroke-linecap="butt"':"")+(a.cap==="round"?tips([a.startHead?undefined:segs[0].a,a.endHead?undefined:segs[segs.length-1].b]):"");
 }
 /** Fill the continuous closed contour once, then draw its original
  * individual strokes unchanged. Never fill separate open Bézier segments. */
@@ -149,12 +151,12 @@ export const backParts=(seen:readonly Shape[]):Set<string>=>new Set(seen.filter(
 export function drawingMarkup(d:Drawing,hops=true,picture:(data:string)=>string=v=>v):string{
  const seen=d.shapes.filter(s=>!s.hidden),ids=new Set(seen.map(s=>s.id)),over=hops&&!d.page?.flat?wireHops(d):undefined,onOutline=outlineAt(d),knots=junctions(d);
  const wire=(w:Connector)=>{
-  const s=validateWireStyle(w.style??defaultWireStyle),route=seenPoints(d,w),p=route.filter((q,i)=>!i||q.x!==route[i-1].x||q.y!==route[i-1].y),start=s.startArrow?s.startHead??PLAIN_HEAD:undefined,end=s.endArrow?s.endHead??PLAIN_HEAD:undefined,body=route.map(q=>({...q}));
+  const s=validateWireStyle(w.style??defaultWireStyle),route=seenPoints(d,w),p=route.filter((q,i)=>!i||q.x!==route[i-1].x||q.y!==route[i-1].y),start=s.startArrow?s.startHead??PLAIN_HEAD:undefined,end=s.endArrow?s.endHead??PLAIN_HEAD:undefined,body=route.map(q=>({...q})),round=s.cap==="round"&&!dotReach(s)?tips([start?undefined:route[0],end?undefined:route[route.length-1]]):"";
   if(w.cable&&p.length>1){const curve=w.path==="curved"?wireCurve(d,w):undefined,far=(a:Point,b:Point,c:Point)=>Math.hypot(b.x-a.x,b.y-a.y)>.5?b:c,z=p.length-1;return `<g data-wire="${escapeXml(w.id)}" data-cable="${w.cable}" opacity="${s.opacity}" stroke="${s.stroke}" stroke-width="${s.strokeWidth}" stroke-linecap="butt">${cableMarkup(w.cable,s,curve?`M${curve.a.x} ${curve.a.y}C${curve.c[0].x} ${curve.c[0].y} ${curve.c[1].x} ${curve.c[1].y} ${curve.b.x} ${curve.b.y}`:wireOutline(p,wireRadius(w)),[[p[0],curve?far(curve.a,curve.c[0],curve.c[1]):p[1]],[p[z],curve?far(curve.b,curve.c[1],curve.c[0]):p[z-1]]])}</g>`}
-  if(w.path==="curved"){const {c}=wireCurve(d,w),a=route[0],b=route[route.length-1];return `<g data-wire="${escapeXml(w.id)}" opacity="${s.opacity}" stroke="${s.stroke}" stroke-width="${s.strokeWidth}" stroke-linecap="butt">${ended(clear([{a,b,c}],start?0:dotReach(s),end?0:dotReach(s)),start,end,s.stroke,s.strokeWidth,dashes(s.lineType,s.strokeWidth))}</g>`}
+  if(w.path==="curved"){const {c}=wireCurve(d,w),a=route[0],b=route[route.length-1];return `<g data-wire="${escapeXml(w.id)}" opacity="${s.opacity}" stroke="${s.stroke}" stroke-width="${s.strokeWidth}" stroke-linecap="butt">${ended(clear([{a,b,c}],start?0:dotReach(s),end?0:dotReach(s)),start,end,s.stroke,s.strokeWidth,dashes(s.lineType,s.strokeWidth))}${round}</g>`}
   const back=(reach:number,way:readonly Point[],put:(q:Point)=>void)=>{const [a,b]=way,l=Math.hypot(a.x-b.x,a.y-b.y),by=Math.min(reach,l*.9);if(by>0)put({x:a.x+(b.x-a.x)*by/l,y:a.y+(b.y-a.y)*by/l})},move=(from:Point,to:Point)=>{for(const q of body)if(q.x===from.x&&q.y===from.y){q.x=to.x;q.y=to.y}};
   if(p.length>1){if(start)back(headInset(start,s.strokeWidth),p,q=>move(p[0],q));else back(dotReach(s),p,q=>move(p[0],q));const away=[...p].reverse();if(end)back(headInset(end,s.strokeWidth),away,q=>move(away[0],q));else back(dotReach(s),away,q=>move(away[0],q))}
-  return `<g data-wire="${escapeXml(w.id)}" opacity="${s.opacity}" stroke="${s.stroke}" stroke-width="${s.strokeWidth}" stroke-linecap="butt"><path fill="none"${dashes(s.lineType,s.strokeWidth)} d="${wireOutline(body,wireRadius(w),over?.get(w.id))}"/>${p.length>1&&start?headMarkup(start,p[0],p[1],s.stroke,s.strokeWidth):""}${p.length>1&&end?headMarkup(end,p[p.length-1],p[p.length-2],s.stroke,s.strokeWidth):""}</g>`;
+  return `<g data-wire="${escapeXml(w.id)}" opacity="${s.opacity}" stroke="${s.stroke}" stroke-width="${s.strokeWidth}" stroke-linecap="butt"><path fill="none"${dashes(s.lineType,s.strokeWidth)} d="${wireOutline(body,wireRadius(w),over?.get(w.id))}"/>${p.length>1&&start?headMarkup(start,p[0],p[1],s.stroke,s.strokeWidth):""}${p.length>1&&end?headMarkup(end,p[p.length-1],p[p.length-2],s.stroke,s.strokeWidth):""}${round}</g>`;
  };
  const written=(w:Connector)=>{const s=validateWireStyle(w.style??defaultWireStyle);const at=wireTextPlace(d,w),n=wireText(w);return `<text data-wire-text="${escapeXml(w.id)}" x="${at.level?at.x:at.x+8}" y="${at.level?at.y-7:at.y+n*.35}" text-anchor="${at.level?"middle":"start"}" font-family="${drawingFontStack("inter")}" font-size="${n}" fill="${s.stroke}" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round" opacity="${s.opacity}">${richText(w.label??"")}</text>`};
  const part=(s:Shape)=>{

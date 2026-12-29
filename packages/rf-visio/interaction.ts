@@ -89,10 +89,10 @@ export function guidedDrag(d:Drag,p:Point,grid:number,tolerance:number):{drawing
 }
 
 export type ResizeHandle="nw"|"n"|"ne"|"e"|"se"|"s"|"sw"|"w";
-/** Length and height of a part pulled one by one, to whole steps at which its ports lie on whole steps too. */
-export function stretchShape(d:Drawing,id:string,handle:ResizeHandle,delta:Point,step:number):Drawing{
- const s=d.shapes.find(s=>s.id===id),free=resizeShape(d,id,handle,delta,false),r=free.shapes.find(q=>q.id===id);if(!s||!r||!(step>0))return free;
- const ports=shapePorts(s),fit=(want:number,now:number,k:'x'|'y')=>{const good=(n:number)=>ports.every(p=>Math.abs(p[k]*n-Math.round(p[k]*n))<1e-6),n=Math.max(1,Math.round(want/step));if(Math.abs(want-now)<step/2)return now;for(let i=0;i<60;i++)for(const m of want/step>n?[n+i,n-i]:[n-i,n+i])if(m>0&&good(m))return m*step;return n*step};
+/** Length and height of a part pulled one by one, or with `lock` both together, to whole steps at which its ports lie on whole steps too. */
+export function stretchShape(d:Drawing,id:string,handle:ResizeHandle,delta:Point,step:number,lock=false):Drawing{
+ const s=d.shapes.find(s=>s.id===id),free=resizeShape(d,id,handle,delta,lock),r=free.shapes.find(q=>q.id===id);if(!s||!r||!(step>0))return free;
+ const ports=shapePorts(s),square=lock&&Math.abs(s.width-s.height)<1e-6,fit=(want:number,now:number,k:'x'|'y')=>{const good=(n:number)=>ports.every(p=>(square?['x','y'] as const:[k]).every(q=>Math.abs(p[q]*n-Math.round(p[q]*n))<1e-6)),n=Math.max(1,Math.round(want/step));if(Math.abs(want-now)<step/2)return now;for(let i=0;i<60;i++)for(const m of want/step>n?[n+i,n-i]:[n-i,n+i])if(m>0&&good(m))return m*step;return n*step};
  const hx=handle.includes('w')?-1:handle.includes('e')?1:0,hy=handle.includes('n')?-1:handle.includes('s')?1:0,w=hx?fit(r.width,s.width,'x'):s.width,h=hy?fit(r.height,s.height,'y'):s.height,a=transformPoint(s,0,0),b=transformPoint(s,hx*(w-s.width),hy*(h-s.height));
  return resizeShape(d,id,handle,{x:b.x-a.x,y:b.y-a.y},false);
 }
