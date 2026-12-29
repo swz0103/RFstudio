@@ -139,10 +139,10 @@ export class Grid{
  }
  /** Follow the pointer over the cells. Held at the edge, the table goes on under it. */
  private track(e:PointerEvent,step:(p:{r:number;c:number},m:PointerEvent)=>void,done:(m:PointerEvent)=>void){
-  const box=this.root;let last=e;box.focus({preventScroll:true});box.classList.add('pulling');
+  const box=this.root;let last=e;box.focus({preventScroll:true});
   const follow=()=>{const r=box.getBoundingClientRect(),x=Math.max(r.left+NUMBER+2,Math.min(r.left+box.clientWidth-2,last.clientX)),y=Math.max(r.top+this.high+2,Math.min(r.top+box.clientHeight-2,last.clientY)),p=this.cellAt(document.elementsFromPoint(x,y).find(n=>n.matches('td[data-c]'))??null);if(p)step(p,last)};
   const roll=setInterval(()=>{const r=box.getBoundingClientRect(),dy=last.clientY>r.top+box.clientHeight-14?ROW:last.clientY<r.top+this.high+6?-ROW:0,dx=last.clientX>r.left+box.clientWidth-14?40:last.clientX<r.left+NUMBER+6?-40:0;if(!dx&&!dy||last===e)return;box.scrollTop+=dy;box.scrollLeft+=dx;this.fill();follow()},60);
-  drag(e,m=>{last=m;follow()},m=>{clearInterval(roll);box.classList.remove('pulling');this.outline(null);done(m)});
+  drag(e,m=>{last=m;box.classList.add('pulling');follow()},m=>{clearInterval(roll);box.classList.remove('pulling');this.outline(null);done(m)});
  }
  /** Pull the square: the cells it passes carry on the numbers, upright or level, whichever way it went further. */
  private pullFill(e:PointerEvent){

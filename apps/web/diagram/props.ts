@@ -1,3 +1,5 @@
+import {canReshape,OTHER_SHAPES,reshape} from '../../../packages/rf-visio/keep-wired';
+import {fitWritten,wrapPulled} from '../../../packages/rf-visio/wrap';
 import {spreadShapes} from '../../../packages/rf-visio/snap';
 import {isOpenLine} from '../../../packages/rf-visio/line-touch';
 import {fitShell} from '../../../packages/rf-visio/shape-ops';
@@ -76,7 +78,7 @@ export class DiagramProps{
  // ---- chosen parts
  private parts(shapes:readonly Shape[]):HTMLElement[]{
   const s=this.store,one=shapes.length===1?shapes[0]:undefined,part=s.part,whole=shapes.every(q=>topGroup(q)!==undefined&&topGroup(q)===topGroup(shapes[0])),ids=shapes.map(q=>q.id),out:HTMLElement[]=[],list:Section[]=[],text=(one??part)?.kind==='annotation';
-  if(one||part){const p=(one??part)!;list.push({key:'part',name:text?'文字內容':vectorNodes(p)?'名稱':'元件',note:p.label.split('\n')[0],rows:[row(text?'文字':'名稱',richField(this.write('文字',p.label,v=>s.edit(d=>renameShape(d,p.id,v))))),...this.place(p),...this.numbers(p)]})}
+  if(one||part){const p=(one??part)!;list.push({key:'part',name:text?'文字內容':vectorNodes(p)?'名稱':'元件',note:p.label.split('\n')[0],rows:[row(text?'文字':'名稱',richField(this.write('文字',p.label,v=>s.edit(d=>fitWritten(renameShape(d,p.id,v),p.id))))),...this.place(p),...this.numbers(p)]})}
   if(!one&&!whole){
    const tools=ALIGN.map(([m,t,p])=>iconAct(p,t,()=>s.edit(d=>alignShapes(d,ids,m)))),even=[iconAct('M4 3v18M20 3v18M9 8h6v8H9z','左右等距',()=>s.edit(d=>spreadShapes(d,ids,'horizontal'))),iconAct('M3 4h18M3 20h18M8 9v6h8V9z','上下等距',()=>s.edit(d=>spreadShapes(d,ids,'vertical')))];for(const b of even)b.disabled=shapes.length<3;const same=[iconAct('M3 6h18v5H3zM3 14h18v5H3zM3 3v18M21 3v18','同寬',()=>s.edit(d=>matchShapeSize(d,ids,ids[0],'width'))),iconAct('M6 3v18h5V3zM14 3v18h5V3zM3 3h18M3 21h18','同高',()=>s.edit(d=>matchShapeSize(d,ids,ids[0],'height')))];
    out.push(el('div','bd-aligns',...tools,...even,...same));
@@ -90,7 +92,7 @@ export class DiagramProps{
   const layers=layerSummary(s.drawing);if(layers.length>1){const now=same(shapes.map(q=>q.layer??DEFAULT_LAYER));list.push({key:'layer',name:'圖層',note:now===undefined?'混合':layerLabel(now),rows:[row('放在',choice('圖層',[...(now===undefined?[['','混合'] as const]:[]),...layers.map(l=>[l.name,layerLabel(l.name)] as const)],now??'',v=>{if(v)s.edit(d=>assignLayer(d,ids,v))}))]})}
   out.push(this.groups(one&&(text||shapePorts(one).length)?'part':'shape',list));
   if((whole||one&&one.kind!=='annotation'&&one.kind!=='image'&&one.kind!=='node')&&!shapes.some(q=>q.locked))out.push(deeds(deed('nodes',whole?'編輯群組內容':one&&vectorNodes(one)?'編輯節點':'編輯元件',()=>one&&vectorNodes(one)?this.canvas.editNodes(one.id):this.on.edit())));
-  out.push(...this.repeat(ids,one));
+  out.push(...this.repeat(ids));
   if(shapes.some(q=>q.locked))out.push(deeds(deed('unlock','解除鎖定',()=>s.edit(d=>setLocked(d,ids,false)))));
   return out;
  }
@@ -98,7 +100,7 @@ export class DiagramProps{
  private size(shapes:readonly Shape[],ids:readonly string[],one:Shape|undefined):Section{
   const s=this.store,b=one&&!one.rotation?one:selectionBounds(s.drawing,ids),w=one?.width??b.width,h=one?.height??b.height,key=[...ids].sort().join(),run=one&&isOpenLine(one)?vectorNodes(one)?.points.map(p=>transformPoint(one,p.x*one.width/100,p.y*one.height/100)):undefined,left=run?Math.min(...run.map(p=>p.x)):b.x,foot=run?Math.max(...run.map(p=>p.y)):b.y+b.height,own=one&&!one.glyph&&!one.rings&&!one.bare&&!vectorNodes(one)&&shapePorts(one).length?Math.hypot(spec(one.kind).width,spec(one.kind).height):undefined,now=Math.hypot(w,h);
   if(own===undefined&&!this.before.has(key))this.before.set(key,now);const full=own??this.before.get(key)!,cell=(name:string,value:number,set:(v:number)=>void,lo:number,hi:number)=>{const i=entry(name,String(+value.toFixed(2)),v=>this.number(v,n=>{if(n===undefined)this.render();else set(n)},lo,hi),true);i.dataset.narrow='';return i},keep=one?.kind==='image'&&!one.groupId&&!this.free;
-  const fit=(f:(d:Drawing)=>Drawing)=>s.edit(d=>fitShell(d,f(d),ids)),scale=(k:number)=>fit(d=>{const q=selectionBounds(d,ids);return scaleSelection(d,ids,k,{x:q.x+q.width/2,y:q.y+q.height/2})}),side=(name:string,k:'width'|'height')=>cell(name,(k==='width'?w:h)/MM,v=>{const n=v*MM,was=k==='width'?w:h;if(!keep&&(!one||one.groupId)&&was>1e-6)fit(d=>{const q=selectionBounds(d,ids);return stretchSelection(d,ids,k==='width'?n/was:1,k==='height'?n/was:1,{x:q.x+q.width/2,y:q.y+q.height/2})});else if(one&&!keep)fit(d=>resizeAround(d,one.id,{[k]:n}));else if(was>1e-6)scale(n/was);else this.render()},.5,5000);
+  const fit=(f:(d:Drawing)=>Drawing)=>s.edit(d=>wrapPulled(d,fitShell(d,f(d),ids),ids)),scale=(k:number)=>fit(d=>{const q=selectionBounds(d,ids);return scaleSelection(d,ids,k,{x:q.x+q.width/2,y:q.y+q.height/2})}),side=(name:string,k:'width'|'height')=>cell(name,(k==='width'?w:h)/MM,v=>{const n=v*MM,was=k==='width'?w:h;if(!keep&&(!one||one.groupId)&&was>1e-6)fit(d=>{const q=selectionBounds(d,ids);return stretchSelection(d,ids,k==='width'?n/was:1,k==='height'?n/was:1,{x:q.x+q.width/2,y:q.y+q.height/2})});else if(one&&!keep)fit(d=>resizeAround(d,one.id,{[k]:n}));else if(was>1e-6)scale(n/was);else this.render()},.5,5000);
   const zero=this.canvas.net,move=(k:'x'|'y',v:number)=>this.canvas.nudge(k==='x'?v*MM+zero.x-left:0,k==='y'?zero.y-v*MM-foot:0),g=el('div','bd-size',row('大小',side('寬','width'),el('span','b-dash','×'),side('高','height'),el('span','b-dash','mm')),row('縮放',cell('縮放百分比',now/full*100,v=>scale(v/100*full/now),1,10000),el('span','b-dash','%'),one?.kind==='image'?this.flag('等比例',!this.free,()=>{this.free=!this.free;this.render()}):null),row('座標',cell('X 座標',(left-zero.x)/MM,v=>move('x',v),-5000,5000),el('span','b-dash',','),cell('Y 座標',(zero.y-foot)/MM,v=>move('y',v),-5000,5000),el('span','b-dash','mm')));const line=one&&isOpenLine(one)?vectorNodes(one):undefined;
   if(one){ // Upwards is more, as on the ruler. A bent line has the angle from its first to its last end against the level.
    const [m,n]=line&&line.points.length>1?[line.points[0],line.points[line.points.length-1]].map(p=>transformPoint(one,p.x*one.width/100,p.y*one.height/100)):[],bent=!!m&&!!n&&Math.hypot(n.x-m.x,n.y-m.y)>.01,now=bent?Math.atan2(m!.y-n!.y,n!.x-m!.x)*180/Math.PI:-(one.rotation??0),wrap=(v:number)=>(v%360+360)%360,shown=+(bent?now:wrap(now)).toFixed(2)+0;
@@ -112,22 +114,25 @@ export class DiagramProps{
   if(shapes.some(q=>q.locked))g.querySelectorAll('input').forEach(i=>{i.disabled=true});return {key:'size',name:'大小與位置',note:`${+(w/MM).toFixed(1)} × ${+(h/MM).toFixed(1)} mm`,rows:[g]};
  }
  /** The selection in rows and columns, and another part in the place of this one. */
- private repeat(ids:readonly string[],one:Shape|undefined):HTMLElement[]{
+ private repeat(ids:readonly string[]):HTMLElement[]{
   const s=this.store,a=this.array;
   if(a){
    const cell=(name:string,k:keyof typeof a,lo:number,hi:number,whole=false)=>{const u=whole?1:MM,i=entry(name,String(+(a[k]/u).toFixed(2)),v=>this.number(v,n=>{if(n!==undefined)a[k]=whole?Math.round(n):n*u;this.render()},lo,hi),true);i.dataset.narrow='';return i};
    const make=act('建立',()=>{if(a.columns*a.rows<2||a.columns*a.rows>100){this.host.report('總共要 2 到 100 個');return}let made:string[]=[];if(s.edit(d=>{const r=duplicateSelectionArray(d,ids,s.id,a.rows,a.columns,a.gapX,a.gapY);made=r.ids;return r.drawing})){this.array=null;s.pick([...ids,...made])}},'b-primary');
    return [el('div','b-group',el('p','b-opt-head','複製成陣列'),row('欄 × 列',cell('欄數','columns',1,100,true),el('span','b-dash','×'),cell('列數','rows',1,100,true)),row('間距',cell('左右間距','gapX',0,2500),el('span','b-dash','×'),cell('上下間距','gapY',0,2500),el('span','b-dash','mm'))),el('div','b-actions',make,act('取消',()=>{this.array=null;this.render()}))];
   }
-  const swap=one&&!one.locked&&!one.ports&&!one.glyph&&!one.rings&&shapePorts(one).length&&one.kind!=='node'?deed('swap','換成別的元件',()=>this.swap(swap!,one)):undefined;
+  const what=this.swapName,swap=what?deed('swap',what,()=>this.swap(swap!)):undefined;
   return [deeds(swap,deed('array','複製成陣列',()=>{this.array={columns:2,rows:1,gapX:40,gapY:40};this.render()}))];
  }
+ private get chosen(){return this.store.drawing.shapes.filter(q=>this.store.chosen.has(q.id))}
+ /** What another thing in the place of the chosen ones is called, if there can be one. */
+ get swapName():string{const all=this.chosen;return !all.length||all.some(q=>q.groupId)?'':all.every(canReshape)?'換成別的形狀':all.every(q=>!q.locked&&!q.ports&&!q.glyph&&!q.rings&&shapePorts(q).length&&q.kind!=='node')?'換成別的元件':''}
  /** Only parts that keep every wire are offered, those of the same subject first. */
- private swap(from:HTMLElement,one:Shape){
-  const s=this.store,own=spec(one.kind).group,fits=offered.filter(k=>k!==one.kind&&k!=='node'&&spec(k).ports.length&&portsAfterSwap(s.drawing,one.id,k)),box=el('div','b-picker bd-swap'),list=el('div','bd-parts');box.setAttribute('role','dialog');box.setAttribute('aria-label','換成別的元件');
+ swap(from:HTMLElement){
+  const s=this.store,all=this.chosen,ids=all.map(q=>q.id),figures=all.every(canReshape),own=spec(all[0].kind).group,fits=figures?OTHER_SHAPES.filter(k=>all.some(q=>q.kind!==k)):offered.filter(k=>k!=='node'&&spec(k).ports.length&&all.some(q=>q.kind!==k)&&all.every(q=>q.kind===k||portsAfterSwap(s.drawing,q.id,k))),box=el('div','b-picker bd-swap'),list=el('div','bd-parts');box.setAttribute('role','dialog');box.setAttribute('aria-label',this.swapName);
   const find=el('input','b-input');find.type='search';find.placeholder='找元件';find.setAttribute('aria-label','找元件');
-  const draw=()=>{const q=find.value.trim(),seen=q?findSymbols(q).filter(k=>fits.includes(k)):[...fits.filter(k=>spec(k).group===own),...fits.filter(k=>spec(k).group!==own)];refill(list,...seen.map(k=>partButton(k,()=>{closePopover();s.edit(d=>swapPart(d,one.id,k),[one.id])})));if(!seen.length)list.append(el('p','b-note',q?'找不到接點相容的元件':'沒有接點相容的元件'))};
-  find.oninput=draw;draw();box.append(find,list);openPopover(from,box,'.bd-part',()=>find,true);
+  const draw=()=>{const q=find.value.trim(),seen=q?findSymbols(q).filter(k=>fits.includes(k)):[...fits.filter(k=>spec(k).group===own),...fits.filter(k=>spec(k).group!==own)];refill(list,...seen.map(k=>partButton(k,()=>{closePopover();s.edit(d=>figures?reshape(d,ids,k):all.reduce((n,q)=>q.kind===k?n:swapPart(n,q.id,k),d),ids)})));if(!seen.length)list.append(el('p','b-note',q?'找不到接點相容的元件':'沒有接點相容的元件'))};
+  find.oninput=draw;draw();box.append(...(figures?[]:[find]),list);openPopover(from,box,'.bd-part',()=>figures?list.querySelector('button'):find,true);
  }
  private numbers(one:Shape):HTMLElement[]{
   const s=this.store,c=spec(one.kind),p=one.params??{},set=(v:Partial<PartParams>)=>s.edit(d=>setParams(d,[one.id],v)),out:HTMLElement[]=[];if(!c.ports.length&&one.kind!=='block'||one.kind==='node'||one.glyph||one.rings)return this.link(one);

@@ -12,7 +12,7 @@ import {marksOf} from '../../../packages/rf-visio/svg';
 import {closeContextMenu,openContextMenu,type MenuItem} from '../menu';
 import {act,el,entry,iconAct,onResize,refill} from '../dom';
 import {icon} from '../frame/icons';
-import {floating,grip} from '../frame/panes';
+import {drag,floating,grip} from '../frame/panes';
 import type {Group} from '../frame/ribbon';
 import type {BenchHost} from '../host';
 import {closePopover} from '../popover';
@@ -87,10 +87,16 @@ export class DiagramPage{
  private renderTabs(){
   const s=this.store,list=s.pages.map((p,i)=>{
    if(this.naming===p.id){const done=(v:string)=>{this.naming='';if(v.trim()&&v!==p.name)s.renamePage(p.id,v);else this.renderTabs()},t=entry('頁面名稱',p.name,()=>{});t.classList.add('bd-tab-name');t.onblur=()=>done(t.value);t.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')t.blur();else if(e.key==='Escape'){t.value=p.name;t.blur()}};requestAnimationFrame(()=>{t.focus();t.select()});return t}
-   const b=act(p.name,()=>s.open(p.id),'b-tab');b.setAttribute('aria-pressed',String(p.id===s.active));if(isBackground(s.pages,p.id)){b.classList.add('back');b.title='背景頁'}b.ondblclick=()=>this.rename(p.id);
+   const b=act(p.name,()=>s.open(p.id),'b-tab');b.setAttribute('aria-pressed',String(p.id===s.active));if(isBackground(s.pages,p.id)){b.classList.add('back');b.title='背景頁'}b.ondblclick=()=>this.rename(p.id);this.pullTab(b,p.id);
    b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();openContextMenu([{label:'重新命名',run:()=>this.rename(p.id)},{label:'複製這一頁',run:()=>s.addPage(p.drawing,(p.name+' 複本').slice(0,100))},{label:'往左移',disabled:!i,run:()=>s.movePage(p.id,-1)},{label:'往右移',disabled:i===s.pages.length-1,run:()=>s.movePage(p.id,1)},'-',{label:'刪除這一頁',disabled:s.pages.length<2,run:()=>s.removePage(p.id)}],e.clientX,e.clientY,p.name)};return b;
   });
   refill(this.tabs,...list,iconAct('plus','新增頁面',()=>s.addPage()));
+ }
+ /** A tab is pulled to its place among the others. */
+ private pullTab(b:HTMLButtonElement,id:string){
+  b.onpointerdown=e=>{if(e.button||e.pointerType==='touch')return;const x=e.clientX,home=b.getBoundingClientRect(),mark=el('i','bd-tab-mark');let to=-1,on=false;
+   drag(e,m=>{if(!on){if(Math.abs(m.clientX-x)<5)return;on=true;b.classList.add('pulled');this.tabs.append(mark)}b.style.transform=`translateX(${m.clientX-x}px)`;const rest=Array.from(this.tabs.querySelectorAll<HTMLElement>('.b-tab')).filter(q=>q!==b),at=rest.filter(q=>{const r=q.getBoundingClientRect();return r.left+r.width/2<m.clientX}).length;to=at;const box=this.tabs.getBoundingClientRect(),next=rest[at]?.getBoundingClientRect(),last=rest[at-1]?.getBoundingClientRect();mark.style.left=(next?next.left-2:last?last.right+1:home.left)-box.left+this.tabs.scrollLeft+'px'},
+    m=>{if(!on)return;b.addEventListener('click',c=>{c.stopImmediatePropagation();c.preventDefault()},{capture:true,once:true});b.style.transform='';b.classList.remove('pulled');mark.remove();const s=this.store,i=s.pages.findIndex(p=>p.id===id);setTimeout(()=>{if(m.type==='pointerup'&&to>=0&&to!==i)s.movePage(id,to-i);else this.renderTabs()})})};
  }
  private rename(id:string){this.naming=id;this.renderTabs()}
  // ---- right-click
@@ -110,6 +116,7 @@ export class DiagramPage{
   return M([plot&&{label:'打開量測圖',run:()=>this.go.chart(plot.id)},lock&&{label:'解除鎖定',run:()=>s.edit(q=>setLocked(q,ids,false))},
    one&&!lock&&{label:'改文字',shortcut:'F2',run:()=>c.write({shape:one.id,inner})},inner&&!lock&&{label:one.label?'改名稱':'加名稱',run:()=>c.write({shape:one.id})},
    !lock&&(lines?{label:'編輯節點',run:()=>c.editNodes(one.id)}:whole?{label:'編輯群組內容',run:()=>this.edit()}:one&&!['annotation','image','node'].includes(one.kind)&&{label:'編輯元件',run:()=>this.edit()}),
+   this.props.swapName&&{label:this.props.swapName,run:()=>this.other()},
    shapes.length>1&&!grouped&&!lock&&{label:'組成群組',shortcut:'Ctrl G',run:()=>this.group()},{label:'刪除',shortcut:'Del',disabled:lock,run:()=>c.remove()},'-',
    {label:'剪下',shortcut:'Ctrl X',disabled:lock,run:()=>{this.take();c.remove()}},{label:'複製',shortcut:'Ctrl C',run:()=>this.take()},paste,{label:'再製',shortcut:'Ctrl D',run:()=>this.twin()},'-',
    {label:'旋轉與翻轉',disabled:lock,run(){},items:[{label:'轉 90°',shortcut:'Ctrl R',run:()=>this.turn()},{label:'左右翻轉',shortcut:'Ctrl H',run:()=>this.flip('x')},{label:'上下翻轉',shortcut:'Ctrl J',run:()=>this.flip('y')}]},
@@ -118,6 +125,8 @@ export class DiagramPage{
    {label:'更多',run(){},items:M([part&&(part.bare||part.kind==='block'&&!one?.glyph)&&!lock&&{label:'編輯接點',run:()=>c.editPins(part.id)},{label:'複製樣式',run:()=>c.paintFrom(false)},{label:'加到我的元件',run:()=>this.library.save()},{label:'複製到另一頁',run:()=>this.pages()}])},'-',
    {label:'改樣式',run:()=>this.toggle('style',true)}]);
  }
+ /** The choice of other parts, where the menu was. */
+ private other(){const a=el('i','bd-anchor');[a.style.left,a.style.top]=this.menuAt.map(v=>v+'px');document.getElementById('bench')!.append(a);this.props.swap(a);const box=document.querySelector('.bd-swap'),gone=new MutationObserver(()=>{if(!box?.isConnected){a.remove();gone.disconnect()}});gone.observe(document.getElementById('bench')!,{childList:true})}
  /** Into the group, or a part turned into lines that can be changed one by one. */
  private edit(){const s=this.store,first=s.drawing.shapes.find(q=>s.chosen.has(q.id));if(!first)return;if(topGroup(first)){s.enter(first.id);this.outer();return}let made:string[]=[];if(!s.edit(d=>{const r=takeApart(d,first.id,s.id);made=r.ids;return r.drawing}))return;if(topGroup(s.drawing.shapes.find(q=>q.id===made[0])??{})){s.enter(made[0]);this.outer()}else{s.pick(made);this.canvas.editNodes(made[0])}}
  /** What gives the open part its size is chosen, so its frame can be pulled at once. */

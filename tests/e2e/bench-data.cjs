@@ -85,7 +85,7 @@ const f = Array.from({ length: 40 }, (_, i) => 1 + i / 4), loss = (a, b) => [['f
     await props.getByLabel('誤差畫成', { exact: true }).selectOption('band'); await props.getByLabel('填色', { exact: true }).selectOption('zero'); await styled(p, '填色', async (at, put) => { await color(at('填色顏色'), '#00aa55'); await put('填色透明度', '60'); }); assert.ok(await on('path[fill="#00aa55"][fill-opacity="0.4"]').count()); await shot('data-error'); await props.getByLabel('填色', { exact: true }).selectOption(''); await props.getByLabel('誤差畫成', { exact: true }).selectOption('bars'); await button('關閉圖表細節').click(); }
   // Text on the chart: signs, arrow, moving, removal.
   await p.locator('.w-win.on .b-stage svg').first().click({ button: 'right', position: { x: 420, y: 300 } }); await item('加文字'); await p.locator('.b-note-entry').fill('S_{21} \\Omega'); await p.keyboard.press('Enter');
-  const note = p.locator('.b-chart-note'); assert.equal(await note.locator('text').textContent(), 'S21 Ω'); await note.click(); await button('箭頭').click(); await note.locator('path').first().waitFor({ state: 'attached' });
+  const note = p.locator('.b-chart-note'); assert.equal(await note.locator('text').textContent(), 'S21 Ω'); await note.dblclick(); await button('箭頭').click(); await note.locator('path').first().waitFor({ state: 'attached' });
   const at = await boxOf(note.locator('text')); await p.mouse.move(at.x + 5, at.y + 5); await p.mouse.down(); await p.mouse.move(at.x + 95, at.y + 35, { steps: 4 }); await p.mouse.up(); const now = await boxOf(note.locator('text')); assert.ok(Math.abs(now.x - at.x - 90) < 3 && Math.abs(now.y - at.y - 30) < 3, 'the text lands where it was dropped');
   pass('colour map, distribution, bars, error bars and text with an arrow');
 

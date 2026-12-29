@@ -18,7 +18,10 @@ export function formulaHelp(input:HTMLInputElement,always=false){
   if(!fits.length&&!own)return;box=el('div','b-help');box.setAttribute('role','listbox');box.setAttribute('aria-label','函數');
   if(fits.length){at=0;list=fits.slice(0,7).map(([n,,what])=>{const b=el('button','b-link',el('b','',n),el('span','',what));b.type='button';b.setAttribute('role','option');b.onpointerdown=e=>{e.preventDefault();take(n)};return b});box.append(...list)}
   else if(own)box.append(el('p','',el('b','',`${own[0]}(${own[1]})`),'　'+own[2]+(own[1]==='範圍'?'；直接在表格上拖曳選格子':'')));
-  (input.closest('dialog')??document.getElementById('bench')??document.body).append(box);const r=input.getBoundingClientRect(),h=box.offsetHeight;box.style.left=Math.max(6,Math.min(innerWidth-box.offsetWidth-6,r.left))+'px';box.style.top=(r.bottom+4+h<innerHeight-6?r.bottom+4:r.top-h-4)+'px';mark();
+  (input.closest('dialog')??document.getElementById('bench')??document.body).append(box);const r=input.getBoundingClientRect(),h=box.offsetHeight,ask=input.closest('.b-ask')?.getBoundingClientRect();
+  // Beside a small window, never over its buttons.
+  if(ask&&(ask.right+6+box.offsetWidth<innerWidth||ask.left-6-box.offsetWidth>0)){box.style.left=(ask.right+6+box.offsetWidth<innerWidth?ask.right+6:ask.left-6-box.offsetWidth)+'px';box.style.top=Math.max(6,Math.min(innerHeight-h-6,r.top))+'px';mark();return}
+  box.style.left=Math.max(6,Math.min(innerWidth-box.offsetWidth-6,r.left))+'px';box.style.top=(r.bottom+4+h<innerHeight-6?r.bottom+4:r.top-h-4)+'px';mark();
  };
  input.addEventListener('input',()=>{shut=false;show()});input.addEventListener('click',show);input.addEventListener('blur',close);
  input.addEventListener('keydown',e=>{

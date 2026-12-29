@@ -109,3 +109,5 @@
 @media(max-width:1500px){#bench .w-g:not(.many)>button{min-width:43px;padding:0 3px;font-size:11.5px}#bench .w-g:not(.many)>button.pri{min-width:48px}.w-g{padding:0 4px;gap:1px}}
 /* The square that fills cells, larger to the mouse than it looks */
 .b-fill-dot{position:absolute;z-index:0;width:9px;height:9px;margin:-6px 0 0 -6px;box-sizing:border-box;border:1.5px solid #fff;border-radius:2px;background:var(--b-blue);cursor:crosshair;touch-action:none}.b-fill-dot:before{content:"";position:absolute;inset:-7px}.b-fill-dot:hover{transform:scale(1.35)}.b-fill-dot[hidden]{display:none}.b-fill-reach{position:absolute;z-index:0;box-sizing:border-box;border:2px dashed var(--b-blue);background:#0828500d;pointer-events:none}
+/* A page tab that is pulled to another place */
+.b-tabs{position:relative}.b-tab.pulled{position:relative;z-index:2;opacity:.85;box-shadow:var(--b-float)}.bd-tab-mark{position:absolute;top:3px;bottom:3px;width:3px;border-radius:2px;background:var(--b-blue);pointer-events:none}

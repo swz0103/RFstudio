@@ -45,7 +45,7 @@ export class ChartView implements Pane{
  readonly root=el('div','b-stage');readonly icon='chart';
  /** After zooming one press leads back. */readonly extra=act('回到放大前',()=>{const p=this.plot;if(!p?.settings)return;const s=structuredClone(p.settings);for(const k of ['x','left','right'] as const)s[k]=unzoomed(s[k]);this.host.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:s}})},'b-back');private drawn='';private shown='';private marked:{traceId:string;index:number}|undefined;
  constructor(private readonly host:BenchHost,readonly id:string,private readonly out:FigureOutput,private readonly owner:ChartOwner){
-  this.root.addEventListener('dblclick',e=>{const p=this.plot,t=this.last;if(!p||this.owner.boxing()||(e.target as Element).closest('input,button,.b-note-signs'))return;this.owner.wait();if(t?.kind==='note'){editNote(this.host,p,t.at??0,this.root.querySelector(`[data-note="${t.at}"]`)??this.root);return}if(this.rename(p,e))return;const curve=t?.kind==='curve'?t.traceId:undefined;this.owner.details(curve?'curves':'look',undefined,curve);if(t&&!curve)this.owner.follow(t)});
+  this.root.addEventListener('dblclick',e=>{const p=this.plot,t=this.last;if(!p||this.owner.boxing()||(e.target as Element).closest('input,button,.b-rich-box,.b-note-signs'))return;this.owner.wait();if(t?.kind==='note'){editNote(this.host,p,t.at??0,this.root.querySelector(`[data-note="${t.at}"]`)??this.root);return}if(this.rename(p,e))return;const curve=t?.kind==='curve'?t.traceId:undefined;this.owner.details(curve?'curves':'look',undefined,curve);if(t&&!curve)this.owner.follow(t)});
  }
  private last:FormatTarget|undefined;
  get plot():Plot|undefined{return this.host.plots().find(p=>p.id===this.id)}
