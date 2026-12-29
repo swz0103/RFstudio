@@ -74,7 +74,7 @@ class PageWriter{
    return this.open('Foreign',id,placed(box,of,cell('Angle',-(s.rotation??0)*Math.PI/180)+cell('FlipX',s.flipX?1:0)+cell('FlipY',s.flipY?1:0))+cell('ImgOffsetX',0)+cell('ImgOffsetY',0)+cell('ImgWidth',s.width/96,'Width*1')+cell('ImgHeight',s.height/96,'Height*1')+cell('LinePattern',0)+own)+tail.replace('</Shape>',`<ForeignData ForeignType="Bitmap" CompressionType="${/\.png$/.test(file)?'PNG':'JPEG'}"><Rel r:id="rId${k+1}"/></ForeignData></Shape>`);
   }
   if(!runs.length&&!marks.length)return this.open('Shape',id,placed(frame,of)+cell('LinePattern',0)+cell('FillPattern',0)+own)+tail;
-  const ends=(r:Run)=>r.items.length===1&&!r.items[0].c.closed?headCells('Begin',a.startHead)+headCells('End',a.endHead):'';
+  const ends=(r:Run)=>r.items.length===1&&!r.items[0].c.closed?headCells('Begin',a.startHead)+headCells('End',a.endHead)+(a.cap==='flat'?cell('LineCap',1):''):'';
   if(runs.length===1&&!marks.length)return this.body(runs[0],of,id,frame,ends(runs[0])+own,tail);
   const inner=runs.map(r=>this.body(r,frame,++this.n,solid(boundsOf(r.items.map(q=>q.c))),ends(r))+'</Shape>').join('')+marks.map(m=>{
    const q=transformPoint(s,m.x*s.width/100,m.y*s.height/100),size=m.size*Math.min(s.width,s.height)/100*(m.size>28?.9:1),wide=Math.max(4,textWidth(m.text,size)),box={x:q.x-wide/2,y:q.y-size*.6,width:wide,height:size*1.2},t=words([{text:m.text,size}],box,'middle',{...faceOf(a),colour:a.stroke,font:'Arial',bold:true},box);
@@ -94,7 +94,7 @@ class PageWriter{
    t=words([{text:w.label,size}],box,at.level?'middle':'start',{...faceOf({...defaultStyle,fontFamily:'inter'}),colour:s.stroke,opacity:s.opacity},{...corner,x:thinX?a.x-FLAT/2:a.x,y:thinY?a.y+FLAT/2:a.y})}
   const kind=w.path==='straight'?cell('ShapeRouteStyle',2)+cell('ConLineRouteExt',1):cell('ShapeRouteStyle',1)+cell('ConLineRouteExt',curve?2:1);
   return this.open('Shape',id,cell('PinX',(ax+bx)/2,'GUARD((BeginX+EndX)/2)')+cell('PinY',(ay+by)/2,'GUARD((BeginY+EndY)/2)')+cell('Width',wide/96,thinX?'GUARD(0.25DL)':'GUARD(EndX-BeginX)')+cell('Height',high/96,thinY?'GUARD(0.25DL)':'GUARD(EndY-BeginY)')+cell('LocPinX',wide/192,'GUARD(Width*0.5)')+cell('LocPinY',high/192,'GUARD(Height*0.5)')+cell('Angle',0,'GUARD(0DA)')+cell('FlipX',0,'GUARD(FALSE)')+cell('FlipY',0,'GUARD(FALSE)')
-   +cell('BeginX',ax,glue(0))+cell('BeginY',ay,glue(0))+cell('EndX',bx,glue(1))+cell('EndY',by,glue(1))+cell('ObjType',2)+kind+cell('ConFixedCode',w.path||w.autoRouteClearance!==undefined?0:2)+lineCells(s,true)+cell('Rounding',curve?0:(s.cornerRadius??0)/96)+cell('FillPattern',0)+headCells('Begin',s.startArrow?s.startHead??PLAIN_HEAD:undefined)+headCells('End',s.endArrow?s.endHead??PLAIN_HEAD:undefined)+t.cells)
+   +cell('BeginX',ax,glue(0))+cell('BeginY',ay,glue(0))+cell('EndX',bx,glue(1))+cell('EndY',by,glue(1))+cell('ObjType',2)+kind+cell('ConFixedCode',w.path||w.autoRouteClearance!==undefined?0:2)+lineCells(s,s.cap!=='round')+cell('Rounding',curve?0:(s.cornerRadius??0)/96)+cell('FillPattern',0)+headCells('Begin',s.startArrow?s.startHead??PLAIN_HEAD:undefined)+headCells('End',s.endArrow?s.endHead??PLAIN_HEAD:undefined)+t.cells)
    +t.sections+geometry(segs,false,to,0,false,true)+t.text+'</Shape>';
  }
  /** What stands directly in this group: frames behind the wires, the wires that stay inside it, then the parts. */

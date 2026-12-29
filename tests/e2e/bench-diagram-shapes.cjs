@@ -160,6 +160,14 @@ const url = pathToFileURL(process.env.RF_BENCH_HTML || path.resolve(__dirname, '
     await seek.fill(''); await settle();
   }
   pass('cables between instruments, and parts that grow one way');
+  { // Wires turn on whole millimetres; their corners and ends are chosen by picture.
+    await button('新增頁面').click(); await settle(); await view('100'); const stage = await boxOf(p.locator('.bd-stage')), art = p.locator('.bd-art'), seek = p.locator('.bd-library').getByLabel('搜尋元件'), pick = name => p.locator('.b-diagram .b-props').getByRole('button', { name, exact: true });
+    const put = async (kind, x, y) => { await seek.fill(kind); await settle(); const q = await boxOf(p.locator(`.bd-library [data-kind=${kind}]`).first()); await drag(q.x + 20, q.y + 20, stage.x + x, stage.y + y); await p.keyboard.press('Escape'); await settle(); return boxOf(art.locator('[data-shape]').last()); };
+    const u = await put('lna', 220, 150), v = await put('mixer', 520, 330); await button('畫線', p.locator('.w-rib')).click(); await drag(u.x + u.width - 1, u.y + u.height / 2, v.x + 1, v.y + v.height / 2); await settle();
+    const path = () => art.locator('[data-wire] path').first().getAttribute('d'); await pick('轉角：直角').click(); await settle(); const d = await path(); assert.doesNotMatch(d, /Q/); const mm = d.match(/-?[\d.]+/g).filter((_, i) => i % 2 === 0).map(n => Number(n) / 96 * 25.4); assert.ok(mm.length >= 4 && mm.every(n => Math.abs(n - Math.round(n)) < .01), 'whole: ' + mm); await pick('轉角：圓角').click(); await settle(); assert.match(await path(), /Q/);
+    await pick('線條樣式').click(); await settle(); await p.getByRole('button', { name: '線端：圓頭', exact: true }).click(); await settle(); assert.equal(await art.locator('[data-wire] path').count(), 3, 'a round tip at both ends'); await p.keyboard.press('Escape'); await settle(); await shot('s_corner'); await seek.fill(''); await settle();
+  }
+  pass('wires on whole millimetres, with chosen corners and ends');
   { // One tool: what an end touches it holds on to, and an end in the open stays there.
     const rib = p.locator('.w-rib'), art = p.locator('.bd-art'), wires = art.locator('[data-wire]'), parts = art.locator('[data-shape]'), use = async (...at) => { await p.keyboard.press('Escape'); await settle(); await button('畫線', rib).click(); await settle(); await drag(...at); }, near = (a, b, far = 14) => assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < far, JSON.stringify([a, b])), mid = async l => { const b = await boxOf(l); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
     await clear(); await view('100'); const a = await fresh('filter'); await p.keyboard.press('Escape'); await settle(); const right = a.x + a.w / 2;

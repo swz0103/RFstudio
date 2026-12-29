@@ -1,5 +1,6 @@
+import {spreadShapes} from '../../../packages/rf-visio/snap';
 import {DIAGRAM_FILES,type Sheet} from './output';
-import {alignShapes,distributeShapes} from '../../../packages/rf-visio/arrange';
+import {alignShapes} from '../../../packages/rf-visio/arrange';
 import {defaultStyle,defaultWireStyle,drawingFontStack,isDrawingFont,labelWire,renameShape,styleShapes,styleWire,topGroup,type ShapeStyle,type WireStyle} from '../../../packages/rf-visio/drawing';
 import {fontOptions} from '../../../packages/format/fonts';
 import type {Field,Group,Tool} from '../frame/ribbon';
@@ -22,7 +23,7 @@ export function raise(store:DiagramStore,sign:'_'|'^'){
 export function letters(store:DiagramStore,k:'bold'|'italic'){const all=store.drawing.shapes.filter(q=>store.chosen.has(q.id));if(all.length){const on=all.every(q=>q.style?.[k]);store.edit(d=>styleShapes(d,store.ids,{[k]:on?undefined:true} as Partial<ShapeStyle>))}}
 export function alignMenu(store:DiagramStore):MenuItem[]{
  const n=store.chosen.size,to=(m:typeof ALIGN[number][0])=>()=>store.edit(d=>alignShapes(d,store.ids,m));
- return [...ALIGN.map(([m,label])=>({label,disabled:n<2,run:to(m)})),'-',{label:'左右等距',disabled:n<3,run:()=>store.edit(d=>distributeShapes(d,store.ids,'horizontal'))},{label:'上下等距',disabled:n<3,run:()=>store.edit(d=>distributeShapes(d,store.ids,'vertical'))}];
+ return [...ALIGN.map(([m,label])=>({label,disabled:n<2,run:to(m)})),'-',{label:'左右等距',disabled:n<3,run:()=>store.edit(d=>spreadShapes(d,store.ids,'horizontal'))},{label:'上下等距',disabled:n<3,run:()=>store.edit(d=>spreadShapes(d,store.ids,'vertical'))}];
 }
 /** The row above the drawing page. */
 export function diagramTools(s:DiagramStore,c:DiagramCanvas,p:PageTools):Group[]{
@@ -38,7 +39,7 @@ export function diagramTools(s:DiagramStore,c:DiagramCanvas,p:PageTools):Group[]
  const line:readonly [readonly Field[],readonly Field[]]=[[
   {kind:'color',label:'線的顏色',icon:'pen',value:color??'#243247',off:none,run:v=>both({stroke:v})},{kind:'color',label:'填滿顏色',icon:'fill',value:fill&&fill!=='none'?fill:'#ffffff',off:only,run:v=>set({fill:v})},{kind:'flag',label:'不填滿',face:'nofill',on:fill==='none',off:only,run:()=>set({fill:fill==='none'?'#ffffff':'none'})}],[
   {kind:'number',label:'線的粗細',value:thick===undefined?'':String(thick),off:none,run:v=>number(v,.1,40,n=>both({strokeWidth:n}))},{kind:'pick',label:'線的樣式',options:[...(dash?[]:[['',mixed?'混合':'實線'] as const]),...LINES],value:dash??'',wide:76,off:none,run:v=>{if(v)both({lineType:v as ShapeStyle['lineType']})}}]];
- const few=shapes.length<2&&'先選兩個以上的元件',align=(i:number):Field=>{const [m,label,path]=ALIGN[i]!;return {kind:'flag',label,face:path,off:few,run:()=>s.edit(d=>alignShapes(d,ids,m))}},even=(label:string,face:string,way:'horizontal'|'vertical'):Field=>({kind:'flag',label,face,off:shapes.length<3&&'先選三個以上的元件',run:()=>s.edit(d=>distributeShapes(d,ids,way))});
+ const few=shapes.length<2&&'先選兩個以上的元件',align=(i:number):Field=>{const [m,label,path]=ALIGN[i]!;return {kind:'flag',label,face:path,off:few,run:()=>s.edit(d=>alignShapes(d,ids,m))}},even=(label:string,face:string,way:'horizontal'|'vertical'):Field=>({kind:'flag',label,face,off:shapes.length<3&&'先選三個以上的元件',run:()=>s.edit(d=>spreadShapes(d,ids,way))});
  const grouped=shapes.some(q=>topGroup(q)!==undefined),mode=(icon:string,text:string,m:'text',key:string):Tool=>({icon,text,key,on:c.mode===m,run:()=>c.setMode(c.mode===m?'select':m)});
  return [
   {name:'插入',tools:[{icon:'lib',text:'元件庫',on:p.open.has('library'),run:()=>p.toggle('library')},mode('text','文字','text','T、Ctrl 2'),{icon:'shape',text:'圖形',on:c.mode==='figure'&&c.figure!=='line',run:at=>p.figures(at)},{icon:'pen',text:'畫線',key:'Ctrl 3',on:c.mode==='pen'||c.mode==='figure'&&c.figure==='line',run:()=>p.line()},{icon:'image',text:'圖片',run:()=>p.picture()}]},

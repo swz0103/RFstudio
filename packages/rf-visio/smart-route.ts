@@ -1,10 +1,16 @@
 import {type Connector,type Drawing,type Endpoint,type WirePath,portDirection,portPosition,shapeBounds,wirePoints} from "./drawing";
+import {MM,netOf} from "./page-setup";
 import {gridRoute,segmentClear,simplifyRoute} from "./routing";
 export {portDirection} from "./drawing";
 type Point={x:number;y:number};
 type Rect={left:number;right:number;top:number;bottom:number};
 /** Space kept between a wire and the parts it passes, and the straight piece leaving a port. */
-export const WIRE_GAP=10,STUB=16;
+export const WIRE_GAP=3*MM,STUB=4*MM;
+/** Corners stand on whole millimetres of the page, or on its own steps where those are finer. */
+function wholeOf(d:Drawing){
+ const n=netOf(d.page),step=n.step/Math.max(1,Math.round(n.step/MM)),put=(v:number,o:number,to:(v:number)=>number)=>+(to(+((v-o)/step).toFixed(3))*step+o).toFixed(3);
+ const near=(p:Point):Point=>({x:put(p.x,n.x,Math.round),y:put(p.y,n.y,Math.round)}),out=(r:Rect):Rect=>({left:put(r.left,n.x,Math.floor),right:put(r.right,n.x,Math.ceil),top:put(r.top,n.y,Math.floor),bottom:put(r.bottom,n.y,Math.ceil)});return {step,near,out};
+}
 const inside=(p:Point,r:Rect)=>p.x>r.left&&p.x<r.right&&p.y>r.top&&p.y<r.bottom;
 const box=(d:Drawing,id:string,gap:number):Rect=>{const b=shapeBounds(d.shapes.find(s=>s.id===id)!);return {left:b.x-gap,right:b.x+b.width+gap,top:b.y-gap,bottom:b.y+b.height+gap}};
 /** Parts a wire has to go around. Text, and frames drawn around either end, do not block it. */
@@ -19,12 +25,13 @@ export function smartBends(d:Drawing,w:Pick<Connector,"id"|"from"|"to">):Point[]
  // Two parts close together leave less room than two full stubs need.
  const facing=u.x===-v.x&&u.y===-v.y,deep=(e:Endpoint,at:Point,way:Point)=>{const r=box(d,e.shapeId,0),n=way.x?(way.x>0?r.right-at.x:at.x-r.left):way.y>0?r.bottom-at.y:at.y-r.top;return n>1?n:0},m=deep(w.from,a,u),n=deep(w.to,b,v),room=(u.x?(b.x-a.x)*u.x:(b.y-a.y)*u.y)-m-n,stub=facing&&room>0?Math.min(STUB,room/2):STUB;
  // A socket on the face of an instrument: the stub counts from the edge.
- const p={x:a.x+u.x*(m+stub),y:a.y+u.y*(m+stub)},q={x:b.x+v.x*(n+stub),y:b.y+v.y*(n+stub)};
- const own=[w.from.shapeId,w.to.shapeId].map(id=>box(d,id,0)).map(r=>({left:r.left-Math.min(WIRE_GAP,stub/2),right:r.right+Math.min(WIRE_GAP,stub/2),top:r.top-Math.min(WIRE_GAP,stub/2),bottom:r.bottom+Math.min(WIRE_GAP,stub/2)})).filter(r=>!inside(p,r)&&!inside(q,r));
- const around=obstacles(d,[a,b,p,q],[w.from.shapeId,w.to.shapeId]),rects=[...around,...own];
- const xs=new Set([p.x,q.x,(p.x+q.x)/2]),ys=new Set([p.y,q.y,(p.y+q.y)/2]);
+ const whole=wholeOf(d),tight=facing&&room>0&&room<2*whole.step,leave=(e:Point,way:Point,reach:number)=>{const o={x:e.x+way.x*reach,y:e.y+way.y*reach},g=whole.near(o);return tight?o:way.x?{x:g.x,y:e.y}:{x:e.x,y:g.y}};
+ const p=leave(a,u,m+stub),q=leave(b,v,n+stub),wide=(r:Rect)=>{const o=whole.out(r);return [a,b,p,q].some(e=>inside(e,o))?r:o};
+ const own=[w.from.shapeId,w.to.shapeId].map(id=>box(d,id,0)).map(r=>({left:r.left-Math.min(WIRE_GAP,stub/2),right:r.right+Math.min(WIRE_GAP,stub/2),top:r.top-Math.min(WIRE_GAP,stub/2),bottom:r.bottom+Math.min(WIRE_GAP,stub/2)})).filter(r=>!inside(p,r)&&!inside(q,r)).map(wide);
+ const around=obstacles(d,[a,b,p,q],[w.from.shapeId,w.to.shapeId]).map(wide),rects=[...around,...own];
+ const mid=whole.near({x:(p.x+q.x)/2,y:(p.y+q.y)/2}),xs=new Set([p.x,q.x,mid.x]),ys=new Set([p.y,q.y,mid.y]);
  for(const r of rects){xs.add(r.left);xs.add(r.right);ys.add(r.top);ys.add(r.bottom)}
- for(const s of [-24,-12,12,24]){xs.add((p.x+q.x)/2+s);ys.add((p.y+q.y)/2+s)}
+ for(const s of [-6,-3,3,6]){const o=whole.near({x:mid.x+s*MM,y:mid.y+s*MM});xs.add(o.x);ys.add(o.y)}
  const others=neighbours(d,w);
  const cost=(path:readonly Point[])=>{
   let sum=0;for(let i=1;i<path.length;i++){const s=path[i-1],t=path[i];sum+=Math.abs(s.x-t.x)+Math.abs(s.y-t.y)+(i>1?30:0)+overlap(s,t,others)*4}
@@ -116,3 +123,13 @@ export function moveWirePiece(d:Drawing,id:string,segment:number,by:Point):Drawi
 }
 /** Corner points of a wire without the ones that lie on a straight line. */
 export const wirePieces=(d:Drawing,w:Connector):Point[]=>simplifyRoute(wirePoints(d,w));
+/** Every corner on whole steps again: the program's own routes are laid anew, routes laid by hand keep their shape. */
+export function straightenWires(d:Drawing):Drawing{
+ const {near}=wholeOf(d),seen=new Set(d.shapes.filter(s=>!s.hidden).map(s=>s.id));let next=d;
+ for(const w of d.connectors){
+  if(w.path||!w.bends?.length||!seen.has(w.from.shapeId)||!seen.has(w.to.shapeId))continue;
+  const a=portPosition(d,w.from),b=portPosition(d,w.to),keep=(k:"x"|"y",v:number)=>v===a[k]||v===b[k],n=auto(w)?layWire(next,w):{...w,bends:w.bends.map(p=>{const g=near(p);return {x:keep("x",p.x)?p.x:g.x,y:keep("y",p.y)?p.y:g.y}})};
+  next={...next,connectors:next.connectors.map(c=>c.id===w.id?n:c)};
+ }
+ return next;
+}
