@@ -4,25 +4,24 @@ import {writeVsdx} from '../../../packages/rf-visio/vsdx-write';
 import {drawingBox,exportSvg} from '../../../packages/rf-visio/svg';
 import {copySelection,type Drawing} from '../../../packages/rf-visio/drawing';
 import {zipFiles} from '../../../packages/chart/export';
-import {emfOf,officeFonts} from '../browser/emf';
 import {download,picture,telling} from '../browser/export';
 import {el} from '../dom';
 import {MIME,written} from '../output';
 import type {BenchHost} from '../host';
-export interface Sheet{format:'png'|'svg'|'emf'|'pdf'|'vsdx';/** Millimetres; 0 keeps the size of the drawing. */widthMm:number;dpi:number;clear:boolean;all:boolean}
+export interface Sheet{format:'png'|'svg'|'pdf'|'vsdx';/** Millimetres; 0 keeps the size of the drawing. */widthMm:number;dpi:number;clear:boolean;all:boolean}
 /** Kinds of files a diagram can become. */
-export const DIAGRAM_FILES=[['png','PNG'],['svg','SVG'],['emf','EMF'],['pdf','PDF'],['vsdx','Visio']] as const;
+export const DIAGRAM_FILES=[['png','PNG'],['svg','SVG'],['pdf','PDF'],['vsdx','Visio']] as const;
 const MEMORY='rf-diagram-page',MARGIN=16,MM=25.4/96;
 const clean=(s:string)=>s.replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').slice(0,80)||'方塊圖';
 async function asPng(data:string):Promise<string>{const i=new Image();i.src=data;await i.decode();const c=el('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;const g=c.getContext('2d');if(!g)throw Error('無法建立圖片');g.drawImage(i,0,0);return c.toDataURL('image/png')}
 /** Writes the drawing itself, without grid or handles, with the choices of the side panel. */
 export class DiagramOutput{
  /** The pages exactly as they will be written, for the window that shows them first. */
- sheets(){return this.list.map(p=>{const s=this.size(p);if(!s)throw Error('這一頁還是空的');return {name:p.name,svg:this.sheet.format==='emf'?officeFonts(this.svg(p)):this.svg(p),widthMm:s.widthMm,heightMm:s.heightMm}})}
+ sheets(){return this.list.map(p=>{const s=this.size(p);if(!s)throw Error('這一頁還是空的');return {name:p.name,svg:this.svg(p),widthMm:s.widthMm,heightMm:s.heightMm}})}
  /** Write the whole page although something is chosen; holds until the choice changes. */private whole='';
  sheet:Sheet={format:'png',widthMm:0,dpi:300,clear:false,all:false};
  constructor(private readonly host:BenchHost,private readonly pages:()=>{all:readonly DrawingPage[];now:DrawingPage;/** Shapes chosen on this page. */chosen:readonly string[]}){
-  try{const v=JSON.parse(localStorage.getItem(MEMORY)??'null') as Partial<Sheet>|null;if(v)this.sheet={format:v.format==='svg'||v.format==='emf'||v.format==='pdf'||v.format==='vsdx'?v.format:'png',widthMm:typeof v.widthMm==='number'&&v.widthMm>=10&&v.widthMm<=2000?v.widthMm:0,dpi:[150,300,600].includes(Number(v.dpi))?Number(v.dpi):300,clear:v.clear===true,all:v.all===true}}catch{/* defaults */}
+  try{const v=JSON.parse(localStorage.getItem(MEMORY)??'null') as Partial<Sheet>|null;if(v)this.sheet={format:v.format==='svg'||v.format==='pdf'||v.format==='vsdx'?v.format:'png',widthMm:typeof v.widthMm==='number'&&v.widthMm>=10&&v.widthMm<=2000?v.widthMm:0,dpi:[150,300,600].includes(Number(v.dpi))?Number(v.dpi):300,clear:v.clear===true,all:v.all===true}}catch{/* defaults */}
  }
  set(change:Partial<Sheet>){this.sheet={...this.sheet,...change};try{localStorage.setItem(MEMORY,JSON.stringify(this.sheet))}catch{/* holds until the page closes */}}
  /** What is written: the chosen shapes, as in Visio, or this page, or all pages. */
@@ -44,7 +43,7 @@ export class DiagramOutput{
  write(){return this.run(async()=>{
   if(this.sheet.format==='vsdx')return this.visio();
   const list=this.list,f=this.sheet.format,part=this.scope==='chosen';if(!list.length||!this.size(list[0]))throw Error('這一頁還是空的');
-  if(f==='pdf')return this.print(list);const bytes=async(p:DrawingPage)=>{if(f==='emf'){const s=this.size(p)!;return emfOf(this.svg(p),s.widthMm,s.heightMm)}if(f!=='png')return new TextEncoder().encode(this.svg(p));return new Uint8Array(await (await this.png(p)).arrayBuffer())};
+  if(f==='pdf')return this.print(list);const bytes=async(p:DrawingPage)=>{if(f!=='png')return new TextEncoder().encode(this.svg(p));return new Uint8Array(await (await this.png(p)).arrayBuffer())};
   if(list.length===1){const name=`${clean(list[0].name)}.${f}`;download(new Blob([await bytes(list[0]) as BlobPart],{type:MIME[f]}),name);return part?written(name).replace('已輸出 ','已輸出選取的圖案 '):written(name)}
   const files=[];for(const [i,p] of list.entries())files.push({name:`${String(i+1).padStart(2,'0')} ${clean(p.name)}.${f}`,bytes:await bytes(p)});download(new Blob([zipFiles(files) as BlobPart],{type:'application/zip'}),'方塊圖.zip');return `已輸出 ${files.length} 頁`;
  })}

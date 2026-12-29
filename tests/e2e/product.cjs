@@ -47,8 +47,3 @@ async function unfold(at) { await at.evaluate(n => { const d = n.closest('detail
 /** Chooses a value in a list, or in a row of small pictures. */
 async function choose(at, value) { await unfold(at); if (await at.evaluate(n => n.matches('.b-pics'))) await at.locator(`[data-v="${value}"]`).click(); else await at.selectOption(value); }
 module.exports = { PAGE, analysis, choose, details, go, reach, resize, section, styled, table, tool, unfold };
-/** What a metafile holds: the words of its texts, how many records of each kind, and its size in millimetres. */
-module.exports.readEmf = data => {
-  const text = [], kinds = {}; let at = 0; while (at < data.length) { const type = data.readUInt32LE(at), size = data.readUInt32LE(at + 4); if (size < 8) throw Error('broken record'); kinds[type] = (kinds[type] ?? 0) + 1; if (type === 84) { const n = data.readUInt32LE(at + 44), from = at + data.readUInt32LE(at + 48); text.push(data.toString('utf16le', from, from + n * 2)); } at += size; }
-  return { text, kinds, wide: data.readInt32LE(32) / 100, high: data.readInt32LE(36) / 100, whole: at === data.length && data.readUInt32LE(48) === data.length && data.readUInt32LE(40) === 0x464d4520 };
-};

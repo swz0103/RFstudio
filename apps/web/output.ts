@@ -3,7 +3,6 @@ import {figureCells,type FigureLayout} from '../../packages/model/plot';
 import {curveCsv} from '../../packages/chart/operations';
 import {zipFiles} from '../../packages/chart/export';
 import {exportPlotBatch} from '../../packages/app/export-plot-batch';
-import {emfOf,officeFonts} from './browser/emf';
 import {download,picture,svgExport,telling} from './browser/export';
 import {el} from './dom';
 import {arrange,defaultPage,pageSize,restorePage,type Page} from './figure';
@@ -12,10 +11,10 @@ import type {BenchHost} from './host';
 const MEMORY='rf-studio-page';
 const clean=(s:string)=>s.replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').slice(0,80)||'chart';
 /** Kinds of files a chart can become. The choice stands beside every output button. */
-export const FIGURE_FILES=[['png','PNG'],['svg','SVG'],['emf','EMF'],['pdf','PDF']] as const;
-export const MIME={png:'image/png',svg:'image/svg+xml',emf:'image/emf'} as const;
-/** What is said about a written file; a metafile is there for programs that do not know SVG. */
-export const written=(name:string)=>'已輸出 '+name+(name.endsWith('.emf')?'；舊版 PowerPoint、Word 也能插入':'');
+export const FIGURE_FILES=[['png','PNG'],['svg','SVG'],['pdf','PDF']] as const;
+export const MIME={png:'image/png',svg:'image/svg+xml'} as const;
+/** What is said about a written file. */
+export const written=(name:string)=>'已輸出 '+name;
 /** Writes charts exactly as the chart page shows them. There is no second set of choices. */
 export class FigureOutput {
  page:Page=defaultPage();
@@ -30,7 +29,7 @@ export class FigureOutput {
   const m=/viewBox="0 0 ([\d.]+)[\s\S]*?data-lw="([\d.]+)" data-lh="([\d.]+)" (?: data-usual="([\d.]+) ([\d.]+)")?/.exec(this.svg(p));if(!m)return undefined;const mm=this.page.widthMm/Number(m[1]);return {wide:Number(m[2])*mm,high:Number(m[3])*mm,mm,usual:[m[4]?Number(m[4]):Number(m[2])-10,m[5]?Number(m[5]):Number(m[3])-10]};
  }
  /** What the window before the output shows: the letters as the file will have them. */
- shown(p:Plot,copy:string){const svg=this.svg(p,copy);return this.page.format==='emf'?officeFonts(svg):svg}
+ shown(p:Plot,copy:string){return this.svg(p,copy)}
  /** Several charts on one sheet as wide as the page; every panel keeps the page's proportions and text size. */
  combined(plots:readonly Plot[],f:FigureLayout,copy='-set'):string{
   const {widthMm:w,heightMm:h}=this.page,{cells,rows}=figureCells(f),cols=Math.max(...cells.map(c=>c.x+c.w)),gap=f.space??3,pw=(w-gap*(cols-1))/cols,ph=pw*h/w,head=plots.length>1?this.page.pt*25.4/72*1.5:0,H=rows*(ph+head)+gap*(rows-1);if(pw<10)throw Error('圖太小了；請減少欄數或間隔');let face='';
@@ -39,9 +38,9 @@ export class FigureOutput {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${H.toFixed(3)}" width="${w}mm" height="${H.toFixed(3)}mm">${face}${this.page.clear?'':`<rect width="${w}" height="${H.toFixed(3)}" fill="#fff"/>`}${body}</svg>`;
  }
  figure(plots:readonly Plot[],layout:FigureLayout,title:string){return this.run(async()=>{
-  const f=this.page.format,svg=this.combined(plots,layout),name=clean(title)+' 組圖.'+f,high=Number(/height="([\d.]+)mm"/.exec(svg)![1]);if(f==='pdf')return this.sheets([svg],this.page.widthMm,high,clean(title)+' 組圖');const made=f==='png'?await picture(svg,this.page.widthMm,high,this.page.dpi):new Blob([f==='emf'?await emfOf(svg,this.page.widthMm,high):svg],{type:MIME[f]});
+  const f=this.page.format,svg=this.combined(plots,layout),name=clean(title)+' 組圖.'+f,high=Number(/height="([\d.]+)mm"/.exec(svg)![1]);if(f==='pdf')return this.sheets([svg],this.page.widthMm,high,clean(title)+' 組圖');const made=f==='png'?await picture(svg,this.page.widthMm,high,this.page.dpi):new Blob([svg],{type:MIME[f]});
   download(made,name);return written(name)})}
- private async bytes(p:Plot,format:string){const svg=this.svg(p);if(format==='emf')return emfOf(svg,this.page.widthMm,this.page.heightMm);if(format!=='png')return new TextEncoder().encode(svg);return new Uint8Array(await (await picture(svg,this.page.widthMm,this.page.heightMm,this.page.dpi)).arrayBuffer())}
+ private async bytes(p:Plot,format:string){const svg=this.svg(p);if(format!=='png')return new TextEncoder().encode(svg);return new Uint8Array(await (await picture(svg,this.page.widthMm,this.page.heightMm,this.page.dpi)).arrayBuffer())}
  private async run(work:()=>Promise<string>|string){return telling(t=>this.host.report(t),work)}
  image(p:Plot){const f=this.page.format;if(f==='pdf')return this.run(()=>this.print([p]));return this.run(async()=>{const name=clean(p.title)+'.'+f;download(new Blob([await this.bytes(p,f) as BlobPart],{type:MIME[f]}),name);return written(name)})}
  all(){const f=this.page.format;if(f==='pdf')return this.run(()=>this.print(this.host.plots()));return this.run(async()=>{const {archive,count}=await exportPlotBatch(this.host.plots(),f,(p,f)=>this.bytes(p,f));download(new Blob([archive],{type:'application/zip'}),'圖表.zip');return `已輸出 ${count} 張圖`})}
