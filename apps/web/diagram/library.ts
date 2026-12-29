@@ -23,7 +23,10 @@ export class PartLibrary{
  }
  private part(kind:SymbolKind){return this.pulled(partButton(kind,()=>this.canvas.add(kind)),m=>this.canvas.bring(kind,m))}
  /** Pressed it is the tool that draws one; dragged it lies on the page, or in the ports it is let go on. */
- private cable(kind:CableKind){return this.pulled(cableButton(kind,()=>this.canvas.lay(kind)),m=>this.canvas.bringCable(kind,m,()=>cableButton(kind,()=>{},false)))}
+ private cable(kind:CableKind){return this.pulled(this.mark(cableButton(kind,()=>this.canvas.lay(kind,true))),m=>this.canvas.bringCable(kind,m,()=>cableButton(kind,()=>{},false)))}
+ private mark(b:HTMLButtonElement){b.setAttribute('aria-pressed',String(this.canvas.cable===b.dataset.cable));return b}
+ /** Shows which cable is in hand. */
+ showTool(){this.list.querySelectorAll<HTMLButtonElement>('[data-cable]').forEach(b=>this.mark(b))}
  private pulled(b:HTMLButtonElement,bring:(m:PointerEvent)=>void){
   b.onpointerdown=e=>{if(e.button||e.pointerType==='touch')return;const x=e.clientX,y=e.clientY,move=(m:PointerEvent)=>{if(Math.hypot(m.clientX-x,m.clientY-y)<5)return;off();b.addEventListener('click',c=>{c.stopImmediatePropagation();c.preventDefault()},{capture:true,once:true});bring(m)},off=()=>{removeEventListener('pointermove',move);removeEventListener('pointerup',off)};addEventListener('pointermove',move);addEventListener('pointerup',off)};
   b.ondragstart=e=>e.preventDefault();return b;

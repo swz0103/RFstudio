@@ -3,8 +3,8 @@ import {translate,type Unit} from "./arrange";
 import {isLoose} from "./junction";
 import {netOf} from "./page-setup";
 import {portDirection,refreshSmart} from "./smart-route";
-import {MM} from "./symbols";
-interface Item{readonly unit:Unit;/** Where wires pass through it: the level of its side ports, the middle of the ones above and below. */readonly ax:number;readonly ay:number;x:number;y:number}
+import {MM,spec} from "./symbols";
+interface Item{readonly unit:Unit;/** Where wires pass through it: the level of its side ports, the middle of the ones above and below. */readonly ax:number;readonly ay:number;/** Its own middle, by which it is counted to a row. */readonly mid:number;readonly foot:boolean;x:number;y:number}
 const median=(v:readonly number[])=>{const s=[...v].sort((a,b)=>a-b);return s.length%2?s[s.length>>1]:(s[s.length/2-1]+s[s.length/2])/2};
 const whole=(v:number)=>Math.round(v/MM)*MM;
 /** Lines and shapes that touch are one picture and move as one; so does what a wire ties to a picture, and what lies in its middle. */
@@ -32,10 +32,10 @@ export function evenOut(d:Drawing,ids?:readonly string[]):Drawing{
  const words=units.filter(word),dots=units.filter(u=>u.members.every(isLoose)),solid=units.filter(u=>!word(u)&&!dots.includes(u)),frames=solid.filter(u=>drawn(u)&&solid.some(o=>o!==u&&inside(o,u)&&o.width*o.height<u.width*u.height*.9&&o.width>1&&o.height>1)),things=joined(d,solid.filter(u=>!frames.includes(u)),drawn);
  if(things.length<2)throw Error("至少要有兩個元件才能對齊");
  const net=netOf(d.page),on=(v:number,k:"x"|"y")=>whole(v-net[k])+net[k];
- const items=things.map((unit):Item=>{const p=unit.members.flatMap(s=>shapePorts(s).map(q=>({at:portPosition(d,{shapeId:s.id,portId:q.id}),v:portDirection(d,{shapeId:s.id,portId:q.id})}))),side=p.find(q=>q.v.x),up=p.find(q=>q.v.y);return {unit,ax:(up?.at.x??unit.x+unit.width/2)-unit.x,ay:(side?.at.y??unit.y+unit.height/2)-unit.y,x:unit.x,y:unit.y}});
+ const items=things.map((unit):Item=>{const p=unit.members.flatMap(s=>shapePorts(s).map(q=>({at:portPosition(d,{shapeId:s.id,portId:q.id}),v:portDirection(d,{shapeId:s.id,portId:q.id})}))),side=p.find(q=>q.v.x),up=p.find(q=>q.v.y);/* An antenna beside the row stands on its line. */const foot=!side&&p.length===1&&up?.v.y===1&&spec(unit.members[0]!.kind).group==="天線"?up:undefined;const ay=((side??foot)?.at.y??unit.y+unit.height/2)-unit.y;return {unit,foot:!!foot,mid:foot?unit.height/2:ay,ax:(up?.at.x??unit.x+unit.width/2)-unit.x,ay,x:unit.x,y:unit.y}});
  // Rows: what overlaps the row by more than half of the smaller one belongs to it.
- const rows:Item[][]=[];for(const q of [...items].sort((a,b)=>a.y+a.ay-b.y-b.ay)){const mid=q.y+q.ay,row=rows.find(r=>Math.abs(median(r.map(o=>o.y+o.ay))-mid)<Math.min(q.unit.height,...r.map(o=>o.unit.height))/2+1&&!r.some(o=>o.x<q.x+q.unit.width-1&&q.x<o.x+o.unit.width-1));if(row)row.push(q);else rows.push([q])}
- for(const r of rows){const level=on(median(r.map(q=>q.y+q.ay)),"y");for(const q of r)q.y=level-q.ay;r.sort((a,b)=>a.x-b.x)}
+ const rows:Item[][]=[];for(const q of [...items].sort((a,b)=>a.y+a.mid-b.y-b.mid)){const mid=q.y+q.mid,row=rows.find(r=>Math.abs(median(r.map(o=>o.y+o.mid))-mid)<Math.min(q.unit.height,...r.map(o=>o.unit.height))/2+1&&!r.some(o=>o.x<q.x+q.unit.width-1&&q.x<o.x+o.unit.width-1));if(row)row.push(q);else rows.push([q])}
+ for(const r of rows){const firm=r.filter(q=>!q.foot),level=on(median((firm.length?firm:r).map(q=>q.y+q.ay)),"y");for(const q of r)q.y=level-q.ay;r.sort((a,b)=>a.x-b.x)}
  const fixed:number[]=[],edge=(q:Item)=>q.x+q.unit.width;
  for(const r of [...rows].sort((a,b)=>b.length-a.length)){
   const spaces=r.slice(1).map((q,i)=>Math.max(0,q.x-edge(r[i]))),gap=Math.max(2*MM,whole(spaces.length?median(spaces):0)),held=r.map(q=>{const c=q.x+q.ax,t=fixed.filter(v=>Math.abs(v-c)<Math.max(4*MM,q.unit.width/2)).sort((a,b)=>Math.abs(a-c)-Math.abs(b-c))[0];return t===undefined?undefined:t-q.ax});

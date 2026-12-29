@@ -5,7 +5,7 @@ import {anchorOf,resizePaper,snapEach,snapPage,snapTogether,stepTo,turnedEnd,typ
 import {gridAt,MM,netOf,paperOf} from '../../../packages/rf-visio/page-setup';
 import {isOpenLine} from '../../../packages/rf-visio/line-touch';
 import {fitShell,shapeOf} from '../../../packages/rf-visio/shape-ops';
-import {topGroup,addCubicPath,addPolyline,addShape,copySelection,deletePolylineVertex,dragVectorNode,expandGroups,insertCubicAnchor,insertPolylineVertex,labelWire,markShape,mergeCubicAnchor,pasteSelection,placeCaption,setCustomPorts,setParams,portPosition,removeWire,renameShape,rotateSelection,selectionBounds,setPage,shapeBounds,shapePorts,transformPoint,vectorNodes,wireCurve,wirePoints,type WireStyle,type CableKind,type Drawing,type Endpoint,type Shape} from '../../../packages/rf-visio/drawing';
+import {topGroup,addCubicPath,addPolyline,addShape,copySelection,deletePolylineVertex,dragVectorNode,expandGroups,insertCubicAnchor,insertPolylineVertex,labelWire,markShape,wiresAmong,mergeCubicAnchor,pasteSelection,placeCaption,setCustomPorts,setParams,portPosition,removeWire,renameShape,rotateSelection,selectionBounds,setPage,shapeBounds,shapePorts,transformPoint,vectorNodes,wireCurve,wirePoints,type WireStyle,type CableKind,type Drawing,type Endpoint,type Shape} from '../../../packages/rf-visio/drawing';
 import {guidedDrag,type Gap,type Guide} from '../../../packages/rf-visio/guides';
 import {evenOut} from '../../../packages/rf-visio/even';
 import {hitWire,marqueeSelection,marqueeWires,nearestPort,pullSelection,resizeShape,stretchShape,zoomAt,type Point,type ResizeHandle,type Viewport} from '../../../packages/rf-visio/interaction';
@@ -37,6 +37,8 @@ type Session={/** A line is being pulled: every place it can hold on to is marke
 export interface CanvasEvents{menu(e:MouseEvent,at:Point,hit:{shape?:string;wire?:string;node?:number;pin?:string}):void;mode(m:Mode):void;/** Take a hint away again, if it still stands there. */quiet(text:string):void;inside(on:boolean):void;more():void;report(text:string):void;view():void}
 const n1=(v:number)=>Math.round(v*1000)/1000;
 const selectionBoundsOf=(list:readonly Shape[])=>{if(!list.length)return undefined;const b=list.map(shapeBounds),x=Math.min(...b.map(q=>q.x)),y=Math.min(...b.map(q=>q.y));return {x,y,width:Math.max(...b.map(q=>q.x+q.width))-x,height:Math.max(...b.map(q=>q.y+q.height))-y}};
+/** A socket on the front of an instrument: its dot lies on the part and is meant for the line, never for moving. */
+const onFace=(s:Shape,id:string)=>{const p=s.bare?undefined:shapePorts(s).find(q=>q.id===id);return !!p&&Math.min(p.x*s.width,(1-p.x)*s.width,p.y*s.height,(1-p.y)*s.height)>1};
 /** The page itself: shows the drawing and turns pointer movements into changes. */
 export class DiagramCanvas{
  readonly root=el('div','bd-stage');private readonly rulers=new Rulers();private readonly svg=document.createElementNS(NS,'svg');private readonly world=this.g();private readonly paper=this.g();private readonly art=this.g();private readonly over=this.g();
@@ -107,7 +109,7 @@ export class DiagramCanvas{
  /** The page as it looks, on top of the background it shares with others. */
  private ink(d:Drawing):string{const of=this.store.behind;if(of!==this.under.of)this.under={of,markup:of?`<g class="bd-under">${drawingMarkup(of,true,this.href)}</g>`:''};return this.under.markup+drawingMarkup(d,true,this.href)}
  paint(d:Drawing=this.store.drawing){
-  if(this.page!==this.store.active){this.page=this.store.active;this.nodes='';this.pen=[];const v=this.views.get(this.page);if(v)this.view=v;else if(this.root.clientWidth){this.shown=d;this.art.innerHTML=this.ink(d);this.settleView();return}}
+  if(this.page!==this.store.active){this.page=this.store.active;this.nodes='';this.pen=[];const v=this.views.get(this.page);if(v){this.view=v;this.on.view()}else if(this.root.clientWidth){this.shown=d;this.art.innerHTML=this.ink(d);this.settleView();return}}
   if(this.nodes&&!this.store.chosen.has(this.nodes))this.nodes='';if(this.pins&&!this.store.chosen.has(this.pins))this.pins='';if(this.named&&!this.store.chosen.has(this.named))this.named='';this.on.inside(!!this.store.inside);
   if(d!==this.shown||this.under.of!==this.store.behind){this.shown=d;this.art.innerHTML=this.ink(d)}
   this.place();
@@ -129,8 +131,8 @@ export class DiagramCanvas{
   const wire=s.connector&&d.connectors.find(q=>q.id===s.wire);
   if(!wire)for(const w of s.wires){const p=d.connectors.find(q=>q.id===w.id);if(p)out.push(`<path class="bd-wire" d="M${wirePieces(d,p).map(q=>q.x+' '+q.y).join('L')}" stroke-width="${5/z}"/>`)}
   if(wire){const p=wirePieces(d,wire);out.push(`<path class="bd-wire" d="M${p.map(q=>q.x+' '+q.y).join('L')}" stroke-width="${5/z}"/>`);
-   if(!busy&&wire.path==='curved'){const {a,b,c}=wireCurve(d,wire);out.push(`<path class="bd-lever" stroke-width="${1/z}" d="M${a.x} ${a.y}L${c[0].x} ${c[0].y}M${b.x} ${b.y}L${c[1].x} ${c[1].y}"/>`,...c.map((q,i)=>`<circle data-pull="${i}" class="bd-node lever" cx="${q.x}" cy="${q.y}" r="${4.5/z}" stroke-width="${w}"/>`))}
-   if(!busy){for(let i=1;i<p.length&&!wire.path;i++){const a=p[i-1],b=p[i],len=Math.hypot(b.x-a.x,b.y-a.y);if(len*z>26&&(a.x===b.x||a.y===b.y))out.push(`<rect data-piece="${i}" class="bd-piece ${a.y===b.y?'ns':'ew'}" x="${(a.x+b.x)/2-(a.y===b.y?8:3)/z}" y="${(a.y+b.y)/2-(a.y===b.y?3:8)/z}" width="${(a.y===b.y?16:6)/z}" height="${(a.y===b.y?6:16)/z}" rx="${3/z}"/>`)}
+   if(!busy&&this.mode==='select'&&wire.path==='curved'){const {a,b,c}=wireCurve(d,wire);out.push(`<path class="bd-lever" stroke-width="${1/z}" d="M${a.x} ${a.y}L${c[0].x} ${c[0].y}M${b.x} ${b.y}L${c[1].x} ${c[1].y}"/>`,...c.map((q,i)=>`<circle data-pull="${i}" class="bd-node lever" cx="${q.x}" cy="${q.y}" r="${4.5/z}" stroke-width="${w}"/>`))}
+   if(!busy&&this.mode==='select'){for(let i=1;i<p.length&&!wire.path;i++){const a=p[i-1],b=p[i],len=Math.hypot(b.x-a.x,b.y-a.y);if(len*z>26&&(a.x===b.x||a.y===b.y))out.push(`<rect data-piece="${i}" class="bd-piece ${a.y===b.y?'ns':'ew'}" x="${(a.x+b.x)/2-(a.y===b.y?8:3)/z}" y="${(a.y+b.y)/2-(a.y===b.y?3:8)/z}" width="${(a.y===b.y?16:6)/z}" height="${(a.y===b.y?6:16)/z}" rx="${3/z}"/>`)}
     for(const [side,q] of [['from',p[0]],['to',p[p.length-1]]] as const)out.push(`<circle data-end="${side}" class="bd-end" cx="${q.x}" cy="${q.y}" r="${5/z}" stroke-width="${w}"/>`)}}
   if(tips){if(tips.straight)out.push(`<path class="bd-wire" d="M${tips.at.map(({p})=>p.x+' '+p.y).join('L')}" stroke-width="${5/z}"/>`)}
   if(!busy&&free&&this.mode==='select'&&!this.nodes&&!this.named&&!this.pins){
@@ -144,9 +146,9 @@ export class DiagramCanvas{
   }
   if(tips&&!busy)for(const {i,p} of tips.at)out.push(`<circle data-tip="${i}" class="bd-end tip" cx="${p.x}" cy="${p.y}" r="${5/z}" stroke-width="${w}"/>`);
   // The same marks at every step: with the line in hand, while it is pulled, and at the end of a wire that is moved.
-  const linking=busy?!!this.session!.link:this.lining,live=linking?d.shapes.filter(q=>!q.hidden&&!q.locked):this.mode==='select'&&!busy&&this.hover&&!s.chosen.has(this.hover)?d.shapes.filter(q=>q.id===this.hover&&!q.locked):[];
+  const linking=busy?!!this.session!.link:this.lining,live=linking?d.shapes.filter(q=>!q.hidden&&!q.locked):this.mode==='select'&&!busy&&this.hover&&!this.pins&&!this.nodes?d.shapes.filter(q=>q.id===this.hover&&!q.locked):[];
   for(const q of live){if(isLoose(q)){if(linking){const c=middleOf(q);out.push(`<circle class="bd-port still" cx="${c.x}" cy="${c.y}" r="${3/z}" stroke-width="${w}"/>`)}continue}
-   for(const p of linking?places(q):shapePorts(q)){const e={shapeId:q.id,portId:p.id},c=portPosition(d,e),used=!linking&&!freePort(d,e);out.push(`<circle data-port="${p.id}" data-of="${q.id}" class="bd-port${busy||used?' still':''}${used?' used':''}" cx="${c.x}" cy="${c.y}" r="${linking?4.5/z:Math.min(5/z,Math.max(2.5/z,Math.max(q.width,q.height)/8))}" stroke-width="${w}"/>`)}}
+   for(const p of linking?places(q):shapePorts(q)){if(!linking&&s.chosen.has(q.id)&&!onFace(q,p.id))continue;const e={shapeId:q.id,portId:p.id},c=portPosition(d,e),used=!linking&&!freePort(d,e);out.push(`<circle data-port="${p.id}" data-of="${q.id}" class="bd-port${busy||used?' still':''}${used?' used':''}" cx="${c.x}" cy="${c.y}" r="${linking?4.5/z:Math.min(5/z,Math.max(2.5/z,Math.max(q.width,q.height)/8))}" stroke-width="${w}"/>`)}}
   if(this.pins){const q=d.shapes.find(q=>q.id===this.pins);if(q){const p=[[0,0],[1,0],[1,1],[0,1]].map(([x,y])=>transformPoint(q,x*q.width,y*q.height));out.push(`<path class="bd-rim" stroke-width="${8/z}" d="M${p.map(v=>v.x+' '+v.y).join('L')}Z"/><path class="bd-sel" stroke-width="${w}" d="M${p.map(v=>v.x+' '+v.y).join('L')}Z"/>`);for(const v of shapePorts(q)){const c=transformPoint(q,v.x*q.width,v.y*q.height);out.push(`<circle data-pin="${v.id}" class="bd-node first" cx="${c.x}" cy="${c.y}" r="${5/z}" stroke-width="${w}"/>`)}}}
   if(this.nodes){const q=d.shapes.find(q=>q.id===this.nodes),v=q&&vectorNodes(q);if(q&&v){const pts=v.points.map(p=>transformPoint(q,p.x*q.width/100,p.y*q.height/100)),bez=v.cubic;
    if(bez)out.push(`<path class="bd-lever" stroke-width="${1/z}" d="${pts.map((p,i)=>i%3===1?`M${pts[i-1].x} ${pts[i-1].y}L${p.x} ${p.y}`:i%3===2?`M${pts[i+1].x} ${pts[i+1].y}L${p.x} ${p.y}`:'').join('')}"/>`);
@@ -270,7 +272,7 @@ export class DiagramCanvas{
   this.marquee(p,e.shiftKey);
  }
  /** A port is taken by its dot, outside or right on the edge; a little further in, the part itself is meant. */
- private onPort(t:Element,p:Point):boolean{const e=t.closest('[data-port]');if(!e||this.mode!=='select')return true;const s=this.store.drawing.shapes.find(q=>q.id===e.getAttribute('data-of'));if(!s)return true;const q=transformPoint(s,p.x,p.y,true);return Math.min(q.x,q.y,s.width-q.x,s.height-q.y)*this.view.zoom<=2}
+ private onPort(t:Element,p:Point):boolean{const e=t.closest('[data-port]');if(!e||this.mode!=='select')return true;const s=this.store.drawing.shapes.find(q=>q.id===e.getAttribute('data-of'));if(!s||onFace(s,e.getAttribute('data-port')!))return true;const q=transformPoint(s,p.x,p.y,true);return Math.min(q.x,q.y,s.width-q.x,s.height-q.y)*this.view.zoom<=2}
  private pinching(){const [a,b]=[...this.finger.values()],q=this.pinch;if(!a||!b||!q)return;const mid=this.screen({clientX:(a.x+b.x)/2,clientY:(a.y+b.y)/2}),v=zoomAt(q.view,q.mid,Math.max(LEAST,Math.min(MOST,q.view.zoom*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,q.gap))));this.view={...v,x:v.x+mid.x-q.mid.x,y:v.y+mid.y-q.mid.y};this.keep()}
  private pan(e:PointerEvent){const from={x:e.clientX,y:e.clientY},v=this.view;this.svg.classList.add('grabbing');this.session={still:true,move:(_,m)=>{this.view={...v,x:v.x+m.clientX-from.x,y:v.y+m.clientY-from.y};this.keep()},up:()=>{}}}
  /** Ctrl Shift: the box that is pulled fills the view; a press alone goes one step closer. */
@@ -291,7 +293,7 @@ export class DiagramCanvas{
    last=this.carry(base,ids,id,from,p,e);
   },up:(p,e)=>{if(!moved){if(tapped)return tapped();if(this.nodes&&!s.chosen.has(this.nodes))this.nodes='';
    // A second press on a group reaches the thing itself.
-   if(!fresh&&s.chosen.size>1&&topGroup(s.drawing.shapes.find(q=>q.id===id)??{}))this.entered=s.enter(id)?e.timeStamp:-1e9;return}last=this.carry(base,ids,id,from,p,e);s.commit(this.settle(last,ids,e.altKey),ids,made?[]:lines)},cancel:()=>{if(made)s.clear()}};
+   if(!fresh&&s.chosen.size>1&&topGroup(s.drawing.shapes.find(q=>q.id===id)??{}))this.entered=s.enter(id)?e.timeStamp:-1e9;return}last=this.carry(base,ids,id,from,p,e);{const n=this.settle(last,ids,e.altKey);s.commit(n,ids,made?wiresAmong(n,ids):lines)}},cancel:()=>{if(made)s.clear()}};
  }
  private entered=-1e9;
  /** Positions while the pointer holds the parts, with guide lines and what will be wired on release. */
@@ -418,7 +420,7 @@ export class DiagramCanvas{
    return {d:addShape(d,shapeOf(id,[{segs:[{a:a.at,b:to}],closed:false}],{...styleFor('rectangle'),...(arrow?{endHead:{kind:'triangle' as const,size:1}}:{})})),b:{at:to},wire:false}};
   const held=(b:Spot)=>this.dots([a,b].filter(holds).map(q=>q.at));
   this.session={link:true,move:(p,e)=>{const q=this.screen(e);if(!moved&&Math.hypot(q.x-home.x,q.y-home.y)<4)return;moved=true;const n=make(p,e);this.follow(n?.d,id,n?(holds(n.b)?'':this.cross(n.b.at))+(n.wire?held(n.b):this.measure(a.at,n.b.at)):'')},
-   up:(p,e)=>{if(!moved){this.setMode('pen');this.trail=true;this.pen=[{p:a.at,spot:a}];this.overlay();return}const n=make(p,e);if(n){s.edit(()=>n.d,n.wire?[]:[id]);if(n.wire)s.pick([],id)}else this.paint();if(!e.ctrlKey)this.setMode('select')}};
+   up:(p,e)=>{if(!moved){this.setMode('pen');this.trail=true;this.pen=[{p:a.at,spot:a}];this.overlay();return}const n=make(p,e);if(n){s.edit(()=>n.d,n.wire?[]:[id]);if(n.wire)s.pick([],id)}else this.paint();if(!e.ctrlKey&&!this.cable)this.setMode('select')}};
  }
  editNodes(id:string){this.nodes=id;this.store.pick([id])}
  addNode(i:number){const id=this.nodes;this.store.edit(d=>vectorNodes(d.shapes.find(s=>s.id===id)!)!.cubic?insertCubicAnchor(d,id,i-i%3):insertPolylineVertex(d,id,i))}
@@ -432,15 +434,15 @@ export class DiagramCanvas{
  }
  finishPen(close:boolean){
   const list=this.pen,s=this.store,id=s.id(),trail=this.trail,a=list[0]?.spot,b=list[list.length-1]?.spot;this.pen=[];this.penAt=undefined;if(list.length<2){this.setMode('select');this.overlay();return}
-  if(trail&&!close&&a&&b&&(this.cable||holds(a)||holds(b))&&!list.some(q=>q.out)){const n=this.joined(a,b,id,this.figure==='arrow',list.slice(1,-1).map(q=>q.p));if(n){s.edit(()=>n,[]);this.setMode('select');s.pick([],id);return}}
+  if(trail&&!close&&a&&b&&(this.cable||holds(a)||holds(b))&&!list.some(q=>q.out)){const n=this.joined(a,b,id,this.figure==='arrow',list.slice(1,-1).map(q=>q.p));if(n){const cable=this.cable;s.edit(()=>n,[]);if(cable)this.lay(cable);else this.setMode('select');s.pick([],id);return}}
   const curved=list.some(q=>q.out),pts:Point[]=[];if(curved)list.forEach((q,i)=>{if(i){const a=list[i-1];pts.push(a.out??a.p,q.out?{x:2*q.p.x-q.out.x,y:2*q.p.y-q.out.y}:q.p)}pts.push(q.p)});
   s.edit(d=>{const n=curved?addCubicPath(d,id,pts,close):addPolyline(d,id,list.map(q=>q.p),close);return {...n,shapes:n.shapes.map(q=>q.id===id?{...q,style:{...styleFor('rectangle'),...(trail&&!close&&this.figure==='arrow'?{endHead:{kind:'triangle' as const,size:1}}:{})}}:q)}},[id]);this.setMode('select');
  }
  // ---- format painter
  paintFrom(sticky:boolean){const t=this.store.hits[0];this.look=t&&pickLook(this.store.drawing,t);if(!this.look){this.on.report('請先選一個要複製樣式的物件');return}this.sticky=sticky;this.setMode('paint')}
  private dab(p:Point){const d=this.store.drawing,id=this.part(p),wire=id?null:hitWire(d,p,7/this.view.zoom);if(!id&&!wire||!this.look){this.setMode('select');return}const look=this.look;this.store.edit(q=>paintLook(q,look,id?expandGroups(q,[id]).map(i=>({kind:'shape' as const,id:i})):[{kind:'wire',id:wire!}]));if(!this.sticky)this.setMode('select')}
- /** Draw a cable: from port to port, or just somewhere. */
- lay(kind:CableKind){this.setMode('select');this.figure='line';this.cable=kind;this.setMode('figure');this.on.report(`${CABLE_NAMES[kind]}：從儀器的接頭按住拖到另一個接頭`)}
+ /** Draw cables, one after the other, until Escape or another tool; pressed again the tool is put away. */
+ lay(kind:CableKind,again=false){if(again&&this.cable===kind){this.setMode('select');return}this.setMode('select');this.figure='line';this.cable=kind;this.setMode('figure');this.told=`${CABLE_NAMES[kind]}：從接頭拖到另一個接頭，可以連續接；按 Esc 結束`;this.on.report(this.told)}
  /** A cable pulled out of the library; its ends take the ports they come to lie on. */
  bringCable(kind:CableKind,e:PointerEvent,face:()=>HTMLElement){
   const s=this.store,id=s.id(),ghost=el('div','bd-ghost',face());document.body.append(ghost);let last:Drawing|undefined,heard:PointerEvent|undefined;this.from={x:e.clientX,y:e.clientY};this.session={move:(_,m)=>{if(m===heard)move(m)},up:()=>{}};

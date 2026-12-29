@@ -102,7 +102,7 @@ export function arrangeSignalFlow(d:Drawing,ids:readonly string[],gapX=16*MM,gap
  if(done!==used.length)throw Error('訊號繞成一圈，排不出先後；請改選沒有迴路的部分');
  const down=(e:Endpoint)=>portDirection(d,e).y,ins=(i:number)=>flow.filter(e=>e.b===i),outs=(i:number)=>flow.filter(e=>e.a===i);
  // What only feeds a port at the bottom or top of another part, such as an oscillator, sits there and not in a column.
- const side=used.flatMap(i=>{const o=outs(i);return !ins(i).length&&o.length===1&&down(o[0].to)&&!down(o[0].from)&&ins(o[0].b).length>1?[{i,e:o[0]}]:[]}),aside=new Set(side.map(q=>q.i)),line=used.filter(i=>!aside.has(i));
+ const side=used.flatMap(i=>{const o=outs(i);return !ins(i).length&&o.length===1&&down(o[0].to)&&down(o[0].from)!==down(o[0].to)&&ins(o[0].b).length>1?[{i,e:o[0]}]:[]}),aside=new Set(side.map(q=>q.i)),line=used.filter(i=>!aside.has(i));
  // Other beginnings stand right before the part they feed.
  for(const i of line)if(!ins(i).length)depth.set(i,Math.min(...outs(i).map(e=>depth.get(e.b)!))-1);
  const first=Math.min(...line.map(i=>depth.get(i)!)),last=Math.max(...line.map(i=>depth.get(i)!));
@@ -116,7 +116,7 @@ export function arrangeSignalFlow(d:Drawing,ids:readonly string[],gapX=16*MM,gap
  }
  for(const {i,e} of side){
   const u=all[i],to=placed.get(e.b)!,p=portPosition(d,e.to),q=portPosition(d,e.from),way=down(e.to),right=portDirection(d,e.from).x;
-  const at={x:p.x+to.x-right*STEP-q.x,y:p.y+to.y+way*(STEP+u.height/2+gapY/2)-q.y},box=(k:number,v:{x:number;y:number})=>({l:all[k].x+v.x,r:all[k].x+v.x+all[k].width,t:all[k].y+v.y,b:all[k].y+v.y+all[k].height});
+  const at={x:p.x+to.x-right*STEP-q.x,y:p.y+to.y+way*(right?STEP+u.height/2+gapY/2:gapY)-q.y},box=(k:number,v:{x:number;y:number})=>({l:all[k].x+v.x,r:all[k].x+v.x+all[k].width,t:all[k].y+v.y,b:all[k].y+v.y+all[k].height});
   for(let n=0;n<=placed.size;n++){const a=box(i,at),hit=[...placed].map(([k,v])=>box(k,v)).find(b=>a.l<b.r+10&&b.l<a.r+10&&a.t<b.b+STEP&&b.t<a.b+STEP);if(!hit)break;at.y+=way>0?hit.b+STEP-a.t:hit.t-STEP-a.b}
   placed.set(i,at);
  }

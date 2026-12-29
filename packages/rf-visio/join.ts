@@ -1,4 +1,4 @@
-import {type Connector,type Drawing,type Endpoint,type Shape,addShape,connect,portPosition,selectionBounds,shapePorts,wirePoints} from "./drawing";
+import {type Connector,type Drawing,type Endpoint,type Shape,addShape,connect,portPosition,selectionBounds,shapePorts,topGroup,wirePoints} from "./drawing";
 import {refreshSmart,portDirection,layWire} from "./smart-route";
 import {isLoose} from "./junction";
 import {MM,spec,type SymbolKind} from "./symbols";
@@ -7,6 +7,8 @@ type Point={x:number;y:number};
 export const JOIN_GAP=10*MM;
 /** Parts let go this close to each other, port facing port, are wired; nobody means that from further away. */
 const CLOSE=10*MM,LEVEL=1.05*MM;
+/** Wire left on either side of a part that others gave way to. */
+const ROOM=5*MM;
 export const freePort=(d:Drawing,e:Endpoint)=>!d.connectors.some(w=>[w.from,w.to].some(o=>o.shapeId===e.shapeId&&o.portId===e.portId));
 export const isInput=(d:Drawing,e:Endpoint)=>{const s=d.shapes.find(s=>s.id===e.shapeId)!,t=spec(s.kind).through??[];return t.some(p=>p[0]===e.portId)&&!t.some(p=>p[1]===e.portId)||!t.length&&/^in/.test(e.portId)};
 /** A new wire that finds its own way, drawn from output to input. */
@@ -40,20 +42,36 @@ export function applyJoin(d:Drawing,ids:readonly string[],j:Join,wireId:string,s
 /** A two-port part dropped on a wire goes into that wire, when there is room for it. Returns the wire under its middle. */
 export function findSplice(d:Drawing,id:string,tolerance:number):string|undefined{
  const s=d.shapes.find(s=>s.id===id);if(!s||s.hidden||s.locked)return;const pair=spec(s.kind).through?.[0];if(!pair||s.ports||d.connectors.some(w=>w.from.shapeId===id||w.to.shapeId===id))return;
- const c={x:s.x+s.width/2,y:s.y+s.height/2},[m,n]=pair.map(portId=>portPosition(d,{shapeId:id,portId})),a=portDirection(d,{shapeId:id,portId:pair[0]}),flat=a.x!==0,need=Math.abs(flat?m.x-n.x:m.y-n.y)+2*MM-.01;
+ const c={x:s.x+s.width/2,y:s.y+s.height/2},[m,n]=pair.map(portId=>portPosition(d,{shapeId:id,portId})),a=portDirection(d,{shapeId:id,portId:pair[0]}),flat=a.x!==0,need=Math.abs(flat?m.x-n.x:m.y-n.y)+2*MM-.01;let tight:string|undefined;
  for(const w of d.connectors){if(d.shapes.some(q=>q.hidden&&(q.id===w.from.shapeId||q.id===w.to.shapeId)))continue;const p=wirePoints(d,w);
-  for(let i=1;i<p.length;i++){const u=p[i-1],v=p[i],level=u.y===v.y;if(level!==flat||Math.abs(v.x-u.x)+Math.abs(v.y-u.y)<need)continue;
-   if(level?Math.abs(c.y-u.y)<=tolerance&&c.x>Math.min(u.x,v.x)&&c.x<Math.max(u.x,v.x):Math.abs(c.x-u.x)<=tolerance&&c.y>Math.min(u.y,v.y)&&c.y<Math.max(u.y,v.y))return w.id}}
- return undefined;
+  for(let i=1;i<p.length;i++){const u=p[i-1],v=p[i],level=u.y===v.y;if(level!==flat)continue;const short=Math.abs(v.x-u.x)+Math.abs(v.y-u.y)<need;
+   if(level?Math.abs(c.y-u.y)<=tolerance&&c.x>Math.min(u.x,v.x)&&c.x<Math.max(u.x,v.x):Math.abs(c.x-u.x)<=tolerance&&c.y>Math.min(u.y,v.y)&&c.y<Math.max(u.y,v.y)){if(!short)return w.id;if(tight===undefined&&behind(d,w,id))tight=w.id}}}
+ return tight;
 }
-/** Into the wire, where the part was dropped; nothing else moves. */
+/** Everything that follows this wire and gives way when a part goes into it; nothing when that is held in place or leads back to its start. */
+function behind(d:Drawing,w:Connector,id:string):Set<string>|undefined{
+ const seen=new Set([w.to.shapeId]),next=[w.to.shapeId];
+ while(next.length){const at=next.pop()!,take=(q:string)=>{if(!seen.has(q)){seen.add(q);next.push(q)}};for(const o of d.connectors)if(o.id!==w.id){if(o.from.shapeId===at)take(o.to.shapeId);if(o.to.shapeId===at)take(o.from.shapeId)}const g=topGroup(d.shapes.find(s=>s.id===at)!);if(g!==undefined)for(const s of d.shapes)if(topGroup(s)===g)take(s.id)}
+ if(seen.has(w.from.shapeId)||seen.has(id))return undefined;
+ // A text goes with the part it stands beside.
+ const middle=(s:Shape)=>({x:s.x+s.width/2,y:s.y+s.height/2}),solid=d.shapes.filter(s=>!s.hidden&&s.id!==id&&s.kind!=="annotation"&&!isLoose(s)&&shapePorts(s).length);
+ for(const s of d.shapes)if(s.kind==="annotation"&&!s.locked&&topGroup(s)===undefined&&!seen.has(s.id)){const c=middle(s),far=(o:Shape)=>Math.hypot(Math.max(o.x-c.x,0,c.x-o.x-o.width),Math.max(o.y-c.y,0,c.y-o.y-o.height)),o=[...solid].sort((a,b)=>far(a)-far(b))[0];if(o&&far(o)<15*MM&&seen.has(o.id))seen.add(s.id)}
+ return d.shapes.some(s=>seen.has(s.id)&&s.locked)?undefined:seen;
+}
+/** Room for the part in a wire that is too short for it: what follows moves on, just far enough. */
+function makeRoom(d:Drawing,id:string,wireId:string,length:number,u:Point,v:Point):{by:Point;drawing:Drawing}{
+ const none={by:{x:0,y:0},drawing:d},w=d.connectors.find(w=>w.id===wireId)!,flat=u.y===v.y,free=Math.abs(flat?v.x-u.x:v.y-u.y);if(free>=length+2*MM-.01)return none;const move=behind(d,w,id);if(!move)return none;
+ const by=Math.ceil((length+2*ROOM-free)/MM-1e-6)*MM,x=flat?Math.sign(v.x-u.x)*by:0,y=flat?0:Math.sign(v.y-u.y)*by;
+ return {by:{x,y},drawing:{...d,shapes:d.shapes.map(s=>move.has(s.id)?{...s,x:s.x+x,y:s.y+y}:s),connectors:d.connectors.map(c=>c.bends&&move.has(c.from.shapeId)&&move.has(c.to.shapeId)?{...c,bends:c.bends.map(p=>({x:p.x+x,y:p.y+y}))}:c)}};
+}
+/** Into the wire, where the part was dropped; when the wire is too short, what follows gives way. */
 export function applySplice(d:Drawing,id:string,wireId:string,newId:string):Drawing{
  const w=d.connectors.find(w=>w.id===wireId),s=d.shapes.find(s=>s.id===id),pair=s&&spec(s.kind).through?.[0];if(!w||!s||!pair)throw Error("Unknown wire");
  const path=wirePoints(d,w),c={x:s.x+s.width/2,y:s.y+s.height/2};let k=1,gap=Infinity;
  for(let i=1;i<path.length;i++){const u=path[i-1],v=path[i],t=Math.hypot(c.x-Math.max(Math.min(c.x,Math.max(u.x,v.x)),Math.min(u.x,v.x)),c.y-Math.max(Math.min(c.y,Math.max(u.y,v.y)),Math.min(u.y,v.y)));if(t<gap){gap=t;k=i}}
- const u=path[k-1],v=path[k],flat=u.y===v.y,p=portPosition(d,{shapeId:id,portId:pair[0]}),q=portPosition(d,{shapeId:id,portId:pair[1]}),x=flat?'x' as const:'y' as const,low=Math.min(u[x],v[x])+MM-Math.min(p[x],q[x]),high=Math.max(u[x],v[x])-MM-Math.max(p[x],q[x]),along=Math.max(Math.min(0,high),low),shift=flat?{x:along,y:u.y-p.y}:{x:u.x-p.x,y:along};
+ const u=path[k-1],flat=u.y===path[k].y,p=portPosition(d,{shapeId:id,portId:pair[0]}),q=portPosition(d,{shapeId:id,portId:pair[1]}),long=Math.abs(flat?p.x-q.x:p.y-q.y),{by,drawing}=makeRoom(d,id,wireId,long,u,path[k]),v={x:path[k].x+by.x,y:path[k].y+by.y},mid=flat?(u.x+v.x-p.x-q.x)/2:(u.y+v.y-p.y-q.y)/2,x=flat?'x' as const:'y' as const,low=Math.min(u[x],v[x])+MM-Math.min(p[x],q[x]),high=Math.max(u[x],v[x])-MM-Math.max(p[x],q[x]),along=by.x||by.y?mid:Math.max(Math.min(0,high),low),shift=flat?{x:along,y:u.y-p.y}:{x:u.x-p.x,y:along};
  const [first,last]=((flat?(v.x-u.x)*portDirection(d,{shapeId:id,portId:pair[0]}).x:(v.y-u.y)*portDirection(d,{shapeId:id,portId:pair[0]}).y)<0)?pair:[pair[1],pair[0]];
- const next={...d,shapes:d.shapes.map(q=>q.id===id?{...q,x:q.x+shift.x,y:q.y+shift.y}:q),connectors:d.connectors.filter(q=>q.id!==wireId)};
+ const next={...drawing,shapes:drawing.shapes.map(q=>q.id===id?{...q,x:q.x+shift.x,y:q.y+shift.y}:q),connectors:drawing.connectors.filter(q=>q.id!==wireId)};
  const base={...(w.style?{style:w.style}:{}),...(w.path?{path:w.path}:{}),...(w.cable?{cable:w.cable}:{})};
  const a:Connector={...base,id:w.id,from:w.from,to:{shapeId:id,portId:first},...(w.label?{label:w.label}:{})},b:Connector={...base,id:newId,from:{shapeId:id,portId:last},to:w.to};
  const one=connect(next,layWire(next,a));return connect(one,layWire(one,b));

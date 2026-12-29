@@ -98,11 +98,13 @@ export function caption(s:Shape):Caption{
 /** Letters inside a symbol as they are drawn: its own, or what was typed there, small enough to stay inside. */
 export function marksOf(s:Shape):readonly Mark[]{
  if(s.glyph||s.rings||s.bare)return [];const own=spec(s.kind).marks??[];if(s.mark===undefined||!own.length)return own;const lines=s.mark.split("\n"),level=own.every(m=>m.x===own[0].x);
- if(lines.length===1&&own.length>1&&level)return lines[0]?[fit({...own[0],y:own.reduce((n,m)=>n+m.y,0)/own.length},lines[0])]:[];
- return own.flatMap((m,i)=>{const t=i<own.length-1?lines[i]??"":lines.slice(i).join(" ");return t?[fit(m,t)]:[]});
+ if(lines.length===1&&own.length>1&&level)return lines[0]?[fit({...own[0],y:own.reduce((n,m)=>n+m.y,0)/own.length},lines[0],s)]:[];
+ return own.flatMap((m,i)=>{const t=i<own.length-1?lines[i]??"":lines.slice(i).join(" ");return t?[fit(m,t,level?s:undefined)]:[]});
 }
-/** A longer text is smaller, and in a symbol that narrows to the right it grows that way. */
-const fit=(m:Mark,text:string):Mark=>{const own=textWidth(m.text,1),now=textWidth(text,1),size=m.size*Math.min(1,Math.max(.35,Math.max(own*(m.x<45?1.4:1.15),1.9)/now)),wider=now*size-own*m.size;return {...m,text,size,x:m.x<45&&wider>0?m.x+wider*.45:m.x}};
+/** The letters inside a symbol as one text, or nothing when it has no room for any. */
+export function innerText(s:Shape):string|undefined{const own=s.glyph||s.rings||s.bare?[]:spec(s.kind).marks??[];return own.length?s.mark??own.map(m=>m.text).join("\n"):undefined}
+/** Letters keep their size while there is room across the middle of the part, and are smaller only then; in a symbol that narrows to the right they grow that way. */
+const fit=(m:Mark,text:string,s?:Shape):Mark=>{const own=textWidth(m.text,1),now=textWidth(text,1),free=s&&Math.abs(m.x-50)<5&&Math.abs(m.y-50)<12?76*s.width/Math.min(s.width,s.height)/m.size:0,size=m.size*Math.min(1,Math.max(.35,Math.max(own*(m.x<45?1.4:1.15),1.9,free)/now)),wider=now*size-own*m.size;return {...m,text,size,x:m.x<45&&wider>0?m.x+wider*.45:m.x}};
 export const textWidth=(t:string,size:number)=>partsWidth([{text:plainText(t),level:0}],size);
 /** Where the text of this wire goes: the middle of a curve, else of its longest piece. */
 export function wireTextPlace(d:Drawing,w:Connector):{x:number;y:number;level:boolean}{
