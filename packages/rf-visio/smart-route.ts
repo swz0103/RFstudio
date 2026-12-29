@@ -1,11 +1,13 @@
-import {type Connector,type Drawing,type Endpoint,type WirePath,portDirection,portPosition,shapeBounds,wirePoints} from "./drawing";
+import {type Connector,type Drawing,type Endpoint,type WirePath,portDirection,portPosition,shapeBounds,shapePorts,wirePoints} from "./drawing";
 import {MM,netOf} from "./page-setup";
+import {spec} from "./symbols";
 import {gridRoute,segmentClear,simplifyRoute} from "./routing";
 export {portDirection} from "./drawing";
 type Point={x:number;y:number};
 type Rect={left:number;right:number;top:number;bottom:number};
 /** Space kept between a wire and the parts it passes, and the straight piece leaving a port. */
 export const WIRE_GAP=3*MM,STUB=4*MM;
+const REACH=30*MM;
 /** Corners stand on whole millimetres of the page, or on its own steps where those are finer. */
 function wholeOf(d:Drawing){
  const n=netOf(d.page),step=n.step/Math.max(1,Math.round(n.step/MM)),put=(v:number,o:number,to:(v:number)=>number)=>+(to(+((v-o)/step).toFixed(3))*step+o).toFixed(3);
@@ -17,9 +19,22 @@ const box=(d:Drawing,id:string,gap:number):Rect=>{const b=shapeBounds(d.shapes.f
 function obstacles(d:Drawing,ends:readonly Point[],own:readonly string[]):Rect[]{
  return d.shapes.filter(s=>!s.hidden&&!own.includes(s.id)&&s.kind!=="annotation").map(s=>box(d,s.id,WIRE_GAP)).filter(r=>!ends.some(p=>inside(p,r)));
 }
-/** Right-angled route that leaves each port outwards. Undefined when a straight line already does. */
+/** An antenna stands on its foot: a line may leave there downwards or to either side. */
+function ways(d:Drawing,e:Endpoint):Point[]{
+ const v=portDirection(d,e),s=d.shapes.find(s=>s.id===e.shapeId)!;return !s.ports&&spec(s.kind).group==="天線"&&spec(s.kind).ports[0]!.y===1?[v,{x:v.y,y:v.x},{x:-v.y,y:-v.x}]:[v];
+}
+/** Right-angled route that leaves each port outwards; empty when a straight line already does. */
 export function smartBends(d:Drawing,w:Pick<Connector,"id"|"from"|"to">):Point[]{
- const a=portPosition(d,w.from),b=portPosition(d,w.to),u=portDirection(d,w.from),v=portDirection(d,w.to),near=1e-6;
+ let best:Point[]=[],least=Infinity;const others=neighbours(d,w),a=portPosition(d,w.from),b=portPosition(d,w.to);
+ for(const u of ways(d,w.from))for(const v of ways(d,w.to)){const bends=route(d,w,u,v,others),c=price([a,...bends,b],others);if(c<least-1e-9){least=c;best=bends}}
+ return best;
+}
+/** How long, how bent and how close to other lines a route is. */
+function price(path:readonly Point[],others:readonly Segment[]):number{
+ let sum=0;for(let i=1;i<path.length;i++){const s=path[i-1],t=path[i];sum+=Math.abs(s.x-t.x)+Math.abs(s.y-t.y)+(i>1?30:0)+overlap(s,t,others)*4+meets(s,t,i<path.length-1,others)*40}return sum;
+}
+function route(d:Drawing,w:Pick<Connector,"id"|"from"|"to">,u:Point,v:Point,others:readonly Segment[]):Point[]{
+ const a=portPosition(d,w.from),b=portPosition(d,w.to),near=1e-6;
  // Facing each other on one line: nothing to bend.
  if(u.x===-v.x&&u.y===-v.y&&(u.x?Math.abs(a.y-b.y)<near&&(b.x-a.x)*u.x>0:Math.abs(a.x-b.x)<near&&(b.y-a.y)*u.y>0)&&obstacles(d,[a,b],[w.from.shapeId,w.to.shapeId]).every(r=>segmentClear(a,b,[r])))return [];
  // Two parts close together leave less room than two full stubs need.
@@ -32,18 +47,13 @@ export function smartBends(d:Drawing,w:Pick<Connector,"id"|"from"|"to">):Point[]
  const mid=whole.near({x:(p.x+q.x)/2,y:(p.y+q.y)/2}),xs=new Set([p.x,q.x,mid.x]),ys=new Set([p.y,q.y,mid.y]);
  for(const r of rects){xs.add(r.left);xs.add(r.right);ys.add(r.top);ys.add(r.bottom)}
  for(const s of [-6,-3,3,6]){const o=whole.near({x:mid.x+s*MM,y:mid.y+s*MM});xs.add(o.x);ys.add(o.y)}
- const others=neighbours(d,w);
- const cost=(path:readonly Point[])=>{
-  let sum=0;for(let i=1;i<path.length;i++){const s=path[i-1],t=path[i];sum+=Math.abs(s.x-t.x)+Math.abs(s.y-t.y)+(i>1?30:0)+overlap(s,t,others)*4}
-  return sum;
- };
  let best:Point[]|undefined,least=Infinity;
  const consider=(raw:readonly Point[])=>{
   // The straight pieces at the ports lie beside their own part, so only other parts can block those.
   const full=[a,...raw,b].filter((o,i,l)=>!i||o.x!==l[i-1].x||o.y!==l[i-1].y);
   for(let i=1;i<full.length;i++){const m=full[i-1],n=full[i],stub=i===1||i===full.length-1;if(!segmentClear(m,n,stub?around:rects))return;if(i>1){const o=full[i-2];if((m.x-o.x)*(n.x-m.x)<0||(m.y-o.y)*(n.y-m.y)<0)return}}
   const path=simplifyRoute(full);
-  const c=cost(path);if(c<least-1e-9){least=c;best=path}
+  const c=price(path,others);if(c<least-1e-9){least=c;best=path}
  };
  for(const x of xs)consider([p,{x,y:p.y},{x,y:q.y},q]);
  for(const y of ys)consider([p,{x:p.x,y},{x:q.x,y},q]);
@@ -58,7 +68,15 @@ const same=(a:Endpoint,b:Endpoint)=>a.shapeId===b.shapeId&&a.portId===b.portId;
 function neighbours(d:Drawing,w:Pick<Connector,"id"|"from"|"to">):Segment[]{
  const out:Segment[]=[],seen=new Set(d.shapes.filter(s=>!s.hidden).map(s=>s.id));
  for(const o of d.connectors){if(o.id===w.id||!seen.has(o.from.shapeId)||!seen.has(o.to.shapeId)||[o.from,o.to].some(e=>same(e,w.from)||same(e,w.to)))continue;const p=wirePoints(d,o);for(let i=1;i<p.length;i++)out.push([p[i-1],p[i]])}
+ // A port that is still free wants its own way out: a corner right there would look like a connection.
+ const a=portPosition(d,w.from),b=portPosition(d,w.to),l=Math.min(a.x,b.x)-REACH,r=Math.max(a.x,b.x)+REACH,t=Math.min(a.y,b.y)-REACH,m=Math.max(a.y,b.y)+REACH;
+ for(const s of d.shapes){if(s.hidden||s.bare||s.id===w.from.shapeId||s.id===w.to.shapeId||s.x>r||s.x+s.width<l||s.y>m||s.y+s.height<t)continue;for(const q of shapePorts(s)){const e={shapeId:s.id,portId:q.id};if(d.connectors.some(c=>same(c.from,e)||same(c.to,e)))continue;const p=portPosition(d,e),v=portDirection(d,e);out.push([p,{x:p.x+v.x*STUB,y:p.y+v.y*STUB}])}}
  return out;
+}
+/** Corners that lie on another line, or another line's corner on this one: they look joined and are not. */
+function meets(a:Point,b:Point,corner:boolean,others:readonly Segment[]):number{
+ const on=(p:Point,s:Point,t:Point)=>p.x>=Math.min(s.x,t.x)-1&&p.x<=Math.max(s.x,t.x)+1&&p.y>=Math.min(s.y,t.y)-1&&p.y<=Math.max(s.y,t.y)+1;let n=0;
+ for(const [c,e] of others){if(corner&&on(b,c,e))n++;if(on(c,a,b)||on(e,a,b))n++}return n;
 }
 function overlap(a:Point,b:Point,others:readonly Segment[]):number{
  let sum=0;for(const [c,e] of others){

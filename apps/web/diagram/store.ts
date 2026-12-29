@@ -1,4 +1,4 @@
-import {type Drawing,type Shape,type ShapeStyle,type WireStyle,assertLockedUnchanged,closeGroup,emptyDrawing,inGroup,openGroup,topGroup,expandGroups,selectionBounds,shapeBounds} from '../../../packages/rf-visio/drawing';
+import {type Drawing,type Shape,type ShapeStyle,type WireStyle,assertLockedUnchanged,closeGroup,emptyDrawing,inGroup,openGroup,topGroup,expandGroups,selectionBounds,shapeBounds,wiresAmong} from '../../../packages/rf-visio/drawing';
 import {parseVsdx} from '../../../packages/rf-visio/vsdx';
 import {backdropOf,bookOf,copyNetworkToPage,isBackground,MAX_PAGES,parseDrawingBook,validatePageName,type DrawingBook,type DrawingPage} from '../../../packages/rf-visio/book';
 import {paperOf} from '../../../packages/rf-visio/page-setup';
@@ -81,7 +81,7 @@ export class DiagramStore{
   try{
    const target=to?.drawing??emptyDrawing(),b=selectionBounds(from.drawing,expandGroups(from.drawing,ids)),there=target.shapes.map(shapeBounds),hit=there.some(q=>b.x<q.x+q.width+20&&q.x<b.x+b.width+20&&b.y<q.y+q.height+20&&q.y<b.y+b.height+20),y=hit?Math.ceil((Math.max(...there.map(q=>q.y+q.height))+40)/10)*10:b.y;
    const r=copyNetworkToPage(from.drawing,target,ids,'top-left',{x:b.x,y},this.id),used=new Set(this.pages.map(p=>p.name));let n=this.pages.length+1;while(used.has('頁面 '+n))n++;
-   const page=to?{...to,drawing:r.drawing}:{id:this.id(),name:'頁面 '+n,drawing:r.drawing};this.chosen=new Set(r.ids);this.wire='';this.inside='';
+   const page=to?{...to,drawing:r.drawing}:{id:this.id(),name:'頁面 '+n,drawing:r.drawing};this.chosen=new Set(r.ids);this.links=new Set(wiresAmong(r.drawing,r.ids));this.inside='';
    if(this.push({pages:to?this.pages.map(p=>p===to?page:p):[...this.pages,page],active:page.id}))this.host.report(`已複製到「${page.name}」`+(r.omittedExternalWires?`，${r.omittedExternalWires} 條接到外面的線沒有複製`:''));
   }catch(e){this.host.report(problem(e));this.changed()}
  }

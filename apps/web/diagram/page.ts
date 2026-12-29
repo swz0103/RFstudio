@@ -1,6 +1,6 @@
 import {arrangeSignalFlow} from '../../../packages/rf-visio/arrange';
 import {shapeOperation,takeApart,type ShapeOperation} from '../../../packages/rf-visio/shape-ops';
-import {copySelection,groupShapes,mirrorSelection,orientShapes,pasteSelection,reorderShapes,rotateSelection,selectionBounds,setLocked,setPage,shapePorts,topGroup,ungroupShapes,vectorNodes,CABLES,type Drawing} from '../../../packages/rf-visio/drawing';
+import {copySelection,groupShapes,mirrorSelection,orientShapes,pasteSelection,reorderShapes,rotateSelection,selectionBounds,setLocked,setPage,shapePorts,topGroup,ungroupShapes,vectorNodes,wiresAmong,CABLES,type Drawing} from '../../../packages/rf-visio/drawing';
 import {adopt} from '../../../packages/rf-visio/adopt';
 import {isOpenLine} from '../../../packages/rf-visio/line-touch';
 import {parseDrawing} from '../../../packages/rf-visio/editor';
@@ -39,7 +39,7 @@ export class DiagramPage{
  constructor(private readonly host:BenchHost,private readonly go:{chart(id:string):void;budget(r:ChainResult):void;/** What the ribbon says may have changed. */changed():void}){
   let ready=false;const report=(t:string)=>host.report(t);
   this.store=new DiagramStore(host,()=>{if(ready)this.render()});
-  this.canvas=new DiagramCanvas(this.store,{menu:(e,at,hit)=>{this.menuAt=[e.clientX,e.clientY];openContextMenu(this.menu(at,hit),e.clientX,e.clientY,'方塊圖')},mode:()=>go.changed(),inside:on=>{this.crumb.hidden=!on},more:()=>this.toggle('library',true),report,quiet:t=>{if(document.querySelector('.b-toast')?.textContent===t)report('')},view:()=>this.percent()});
+  this.canvas=new DiagramCanvas(this.store,{menu:(e,at,hit)=>{this.menuAt=[e.clientX,e.clientY];openContextMenu(this.menu(at,hit),e.clientX,e.clientY,'方塊圖')},mode:()=>{this.library?.showTool();go.changed()},inside:on=>{this.crumb.hidden=!on},more:()=>this.toggle('library',true),report,quiet:t=>{if(document.querySelector('.b-toast')?.textContent===t)report('')},view:()=>this.percent()});
   this.scale.classList.add('bd-scale');this.scale.onfocus=()=>this.scale.select();
   this.out=new DiagramOutput(host,()=>({all:this.store.pages,now:this.store.page,chosen:this.store.ids}));
   this.library=new PartLibrary(this.store,this.canvas,()=>this.toggle('library',false),report);
@@ -64,7 +64,7 @@ export class DiagramPage{
  undo(){this.store.undo()}redo(){this.store.redo()}
  ribbon():Group[]{
   const c=this.canvas,at=(b:HTMLElement)=>{const r=b.getBoundingClientRect();return [r.left,r.bottom+5] as const};
-  return diagramTools(this.store,c,{open:this.open,quick:this.quick.on,finding:!this.find.root.hidden,sheet:this.out.sheet,setSheet:q=>{this.out.set(q);this.render()},toggle:s=>this.toggle(s),toggleQuick:()=>{this.quick.on=!this.quick.on;this.go.changed()},picture:()=>this.pickFile('image/*',f=>this.image(f)),find:()=>{this.find.show(this.find.root.hidden);this.go.changed()},turn:()=>this.turn(),group:()=>this.group(),ungroup:()=>{const s=this.store;s.edit(d=>ungroupShapes(d,s.ids))},output:()=>void this.out.write(),preview:()=>this.preview(),copy:()=>void this.out.copy(),report:t=>this.host.report(t),
+  return diagramTools(this.store,c,{open:this.open,quick:this.quick.on,finding:!this.find.root.hidden,sheet:this.out.sheet,part:this.out.scope==='chosen',setSheet:q=>{this.out.set(q);this.render()},toggle:s=>this.toggle(s),toggleQuick:()=>{this.quick.on=!this.quick.on;this.go.changed()},picture:()=>this.pickFile('image/*',f=>this.image(f)),find:()=>{this.find.show(this.find.root.hidden);this.go.changed()},turn:()=>this.turn(),group:()=>this.group(),ungroup:()=>{const s=this.store;s.edit(d=>ungroupShapes(d,s.ids))},output:()=>void this.out.write(),preview:()=>this.preview(),copy:()=>void this.out.copy(),report:t=>this.host.report(t),
    line:()=>{if((c.mode==='pen'||c.mode==='figure'&&c.figure==='line')&&!c.cable)c.setMode('select');else this.draw('line')},
    figures:b=>{if(c.mode==='figure'&&c.figure!=='line'){c.setMode('select');return}openContextMenu([...FIGURES.map(([f,label,shortcut])=>({label,shortcut,run:()=>this.draw(f)})),'-',{label:'折線、曲線',shortcut:'P',run:()=>c.setMode('pen')},'-',...CABLES.map(k=>({label:CABLE_NAMES[k],run:()=>c.lay(k)}))],...at(b),'畫圖形')},
    flips:b=>openContextMenu([{label:'左右翻轉',shortcut:'Ctrl H',run:()=>this.flip('x')},{label:'上下翻轉',shortcut:'Ctrl J',run:()=>this.flip('y')}],...at(b),'翻轉')});
@@ -142,9 +142,9 @@ export class DiagramPage{
  /** To the place that was pressed after copying; again and again there, each a little further. */
  private put(at?:{x:number;y:number}){
   const s=this.store;if(!this.clip?.shapes.length)return;const spot=at?undefined:this.canvas.takeSpot();if(spot?.fresh)this.pasted=0;if(!at&&spot){const n=this.pasted*this.canvas.apart;at={x:spot.x+n,y:spot.y+n}}const b=selectionBounds(this.clip,this.clip.shapes.map(q=>q.id)),n=++this.pasted*this.canvas.apart,to=at&&this.canvas.snapped({x:at.x-b.width/2,y:at.y-b.height/2});
-  try{const r=pasteSelection(s.drawing,{...this.clip,shapes:this.clip.shapes.map(q=>{const c={...q};delete c.locked;return c})},s.id,to?to.x-b.x:n,to?to.y-b.y:n);s.commit(this.canvas.placed(r.drawing,r.ids),r.ids)}catch(e){this.host.report(problem(e))}
+  try{const r=pasteSelection(s.drawing,{...this.clip,shapes:this.clip.shapes.map(q=>{const c={...q};delete c.locked;return c})},s.id,to?to.x-b.x:n,to?to.y-b.y:n);s.commit(this.canvas.placed(r.drawing,r.ids),r.ids,wiresAmong(r.drawing,r.ids))}catch(e){this.host.report(problem(e))}
  }
- private twin(){const s=this.store;if(!s.chosen.size)return;try{const r=pasteSelection(s.drawing,copySelection(s.drawing,s.ids),s.id,this.canvas.apart,this.canvas.apart);s.commit(this.canvas.placed(r.drawing,r.ids),r.ids)}catch(e){this.host.report(problem(e))}}
+ private twin(){const s=this.store;if(!s.chosen.size)return;try{const r=pasteSelection(s.drawing,copySelection(s.drawing,s.ids),s.id,this.canvas.apart,this.canvas.apart);s.commit(this.canvas.placed(r.drawing,r.ids),r.ids,wiresAmong(r.drawing,r.ids))}catch(e){this.host.report(problem(e))}}
  private typing(t:EventTarget|null){return t instanceof Element&&!!t.closest('input:not([type=checkbox]):not([type=radio]):not([type=color]),textarea,select,[contenteditable=true],dialog,.context-menu,.b-picker,.b-menu')}
  private copy(e:ClipboardEvent,cut:boolean){if(!this.shown||this.typing(e.target)||!this.store.chosen.size||getSelection()?.toString())return;const t=this.take();e.preventDefault();e.clipboardData?.setData('text/plain',t);if(cut)this.canvas.remove()}
  private paste(e:ClipboardEvent){

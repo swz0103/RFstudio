@@ -29,6 +29,24 @@ const MM = 96 / 25.4, pass = n => console.log('PASS', n);
   await page(); await put('lna', 40, 60); await put('mixer', 140, 60); await line([47, 60], [131, 60]); assert.equal((await wires()).length, 1); const before = await shapes(); await put('attenuator', 90, 61); s = await shapes(); assert.equal((await wires()).length, 2); near(s[0].x, before[0].x); near(s[1].x, before[1].x); near(s[2].y, s[0].y);
   pass('a part let go on a wire goes into it and moves nothing');
 
+  { // Bench: sockets on the front take the line, also of a chosen instrument; a cable stays in hand until Escape.
+    const tile = p.locator('.bd-library [data-cable="coax"]'), sockets = i => p.locator(`.bd-port`).evaluateAll((a, id) => a.filter(e => e.dataset.of === id).map(e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }), i), idOf = i => p.locator('.bd-art [data-shape]').nth(i).getAttribute('data-shape');
+    await page(); await put('vna', 60, 50); await put('positioner', 60, 140); await put('positioner', 150, 140); const ids = [await idOf(0), await idOf(1), await idOf(2)], ports = [];
+    for (let i = 0; i < 3; i++) { await key('Escape'); await p.mouse.move(...await mid(i)); await settle(); ports.push(await sockets(ids[i])); } assert.deepEqual(ports.map(q => q.length), [2, 2, 2]); const back = q => q.reduce((a, b) => a[1] < b[1] ? a : b);
+    await p.mouse.click(...await mid(0)); await settle(); const still = (await shapes())[0]; await drag(ports[0][0], back(ports[1])); assert.equal((await wires()).length, 1); near((await shapes())[0].x, still.x); near((await shapes())[0].y, still.y); await key('Control+z');
+    await key('Escape'); await find.fill('coax'); await tile.click(); await settle(); assert.equal(await tile.getAttribute('aria-pressed'), 'true'); await drag(ports[0][0], back(ports[1])); await drag(ports[0][1], back(ports[2])); assert.equal((await wires()).length, 2, 'one cable after the other'); assert.equal(await tile.getAttribute('aria-pressed'), 'true');
+    await key('Escape'); assert.equal(await tile.getAttribute('aria-pressed'), 'false'); near((await shapes())[0].x, still.x);
+  }
+  pass('sockets take the line and cables are drawn one after the other');
+
+  { // An oscillator straight below its mixer, a part into a wire too short for it, and a copy with its wires.
+    const end = (q, x, y) => [q.x + q.w * x, q.y + q.h * y]; await page(); await put('mixer', 100, 60); await put('vco', 100, 95); s = await shapes(); await line(end(s[1], .5, 0), end(s[0], .5, 1)); { const [w] = await wires(); near(w[0][0], w[2][0]); near(w[1][0], w[0][0]); }
+    await put('bandpass', 70, 60); s = await shapes(); await line(end(s[2], 1, .5), end(s[0], 0, .5)); await put('lna', 85, 61); s = await shapes(); assert.equal((await wires()).length, 3); near(s[3].x - s[2].x - s[2].w, s[0].x - s[3].x - s[3].w, .6); assert.ok(s[0].x - s[3].x - s[3].w > 3, 'room on both sides'); near(s[1].x + s[1].w / 2, s[0].x + s[0].w / 2, .4);
+    await key('Control+a'); await key('Control+d'); assert.equal((await wires()).length, 6); await key('Delete'); assert.equal((await wires()).length, 3); assert.equal((await shapes()).length, 4);
+    await key('Escape'); const out = p.locator('.w-rib .main, .w-rib button').filter({ hasText: '輸出' }); assert.equal(await out.innerText(), '輸出'); await p.mouse.click(...await mid(0)); await settle(); assert.equal(await out.innerText(), '輸出選取');
+  }
+  pass('an oscillator below, room in a short wire, and what would be written is said');
+
   await page(); await p.mouse.dblclick(...await at(90, 90)); await settle(); assert.equal(await count('.bd-type'), 0); await rib('文字'); await p.mouse.click(...await at(60, 60)); await settle(); assert.equal(await count('.bd-type'), 1); await key('Escape'); await key('Control+y'); assert.equal(await count('.bd-art [data-shape]'), 0);
   await rib('文字'); await p.mouse.click(...await at(60, 60)); await settle(); await p.keyboard.type('IF'); await p.mouse.click(...await at(120, 120)); await settle(); assert.equal(await count('.bd-art [data-shape]'), 1); await key('Control+z'); assert.equal(await count('.bd-art [data-shape]'), 0);
   pass('a text box comes only when asked for, and an empty one leaves nothing');

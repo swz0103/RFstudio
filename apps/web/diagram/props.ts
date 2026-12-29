@@ -3,7 +3,7 @@ import {fitWritten,wrapPulled} from '../../../packages/rf-visio/wrap';
 import {spreadShapes} from '../../../packages/rf-visio/snap';
 import {isOpenLine} from '../../../packages/rf-visio/line-touch';
 import {fitShell} from '../../../packages/rf-visio/shape-ops';
-import {type Connector,type Drawing,stretchSelection,assignLayer,dragVectorNode,transformPoint,createLayer,duplicateSelectionArray,portsAfterSwap,removeEmptyLayer,renameLayer,swapPart,drawingFontStack,isDrawingFont,DEFAULT_LAYER,layerSummary,linkPlot,setCustomPorts,resizeAround,scaleSelection,setLayerLocked,setLayerVisibility,setLocked,setParams,styleShapes,styleWire,labelWire,renameShape,placeCaption,selectionBounds,setPage,vectorNodes,topGroup,CAPTION_SIDES,shapePorts,defaultStyle,defaultWireStyle,type LineCap,type CableKind,type DrawingFont,type PartParams,type Shape,type ShapeStyle,type WirePath,type WireStyle} from '../../../packages/rf-visio/drawing';
+import {type Connector,type Drawing,stretchSelection,assignLayer,dragVectorNode,transformPoint,createLayer,duplicateSelectionArray,portsAfterSwap,removeEmptyLayer,renameLayer,swapPart,drawingFontStack,isDrawingFont,DEFAULT_LAYER,layerSummary,linkPlot,setCustomPorts,resizeAround,scaleSelection,setLayerLocked,setLayerVisibility,setLocked,setParams,styleShapes,styleWire,labelWire,renameShape,placeCaption,selectionBounds,setPage,vectorNodes,topGroup,CAPTION_SIDES,shapePorts,markShape,defaultStyle,defaultWireStyle,type LineCap,type CableKind,type DrawingFont,type PartParams,type Shape,type ShapeStyle,type WirePath,type WireStyle} from '../../../packages/rf-visio/drawing';
 import {OPERATIONS} from './shape-icons';
 import type {ShapeOperation} from '../../../packages/rf-visio/shape-ops';
 import {dashes,headInset,headMarkup,PLAIN_HEAD,type ArrowHead,type HeadKind} from '../../../packages/rf-visio/line-ends';
@@ -17,6 +17,7 @@ import {TITLE_FIELDS,titleValues} from '../../../packages/rf-visio/title-block';
 import {layWire} from '../../../packages/rf-visio/smart-route';
 import {asCable,CABLE_NAMES} from '../../../packages/rf-visio/cable';
 import {tidyLines} from '../../../packages/rf-visio/line';
+import {innerText} from '../../../packages/rf-visio/svg';
 import {findSymbols,offered,spec} from '../../../packages/rf-visio/symbols';
 import {fontOptions} from '../../../packages/format/fonts';
 import {act,choice,el,entry,iconAct,refill} from '../dom';
@@ -68,17 +69,17 @@ export class DiagramProps{
  render(){
   const active=document.activeElement instanceof HTMLElement&&this.root.contains(document.activeElement)?document.activeElement.getAttribute('aria-label'):null,scroll=this.root.querySelector('.b-props-body')?.scrollTop??0,s=this.store,shapes=s.drawing.shapes.filter(q=>s.chosen.has(q.id)),wires=shapes.length?[]:s.wires,wire=wires[0];
   const title=wires.length>1?`${wires.length} 條線`:wire?wire.cable?CABLE_NAMES[wire.cable]:'線條':s.part?kindName(s.part):shapes.length===1?kindName(shapes[0]):shapes.length?`${shapes.length} 個元件`:'這一頁',body=el('div','b-props-body',...(wire?this.wire(wires):shapes.length?this.parts(shapes):this.page()));
-  refill(this.root,el('div','b-props-head',el('b','bd-title',title),this.pin,iconAct('close','收合樣式',this.on.close)),body,el('div','b-props-out',act('輸出',()=>void this.out.write(),'b-primary'),act('預覽',()=>this.preview(),'b-second'),choice('檔案格式',DIAGRAM_FILES,this.out.sheet.format,format=>{this.out.set({format});this.on.changed()})));
+  refill(this.root,el('div','b-props-head',el('b','bd-title',title),this.pin,iconAct('close','收合樣式',this.on.close)),body,el('div','b-props-out',act(this.out.scope==='chosen'?'輸出選取':'輸出',()=>void this.out.write(),'b-primary'),act('預覽',()=>this.preview(),'b-second'),choice('檔案格式',DIAGRAM_FILES,this.out.sheet.format,format=>{this.out.set({format});this.on.changed()})));
   body.scrollTop=scroll;if(active)this.root.querySelector<HTMLElement>(`[aria-label="${CSS.escape(active)}"]`)?.focus();
  }
  preview(){previewDiagram(this.host,this.out,this.store.pages.length,()=>this.on.changed())}
  private color(label:string,value:string,set:(v:string)=>void){return colorField(label,value,set)}
  private flag(text:string,on:boolean,run:()=>void,label?:string){const b=act(text,run,'b-flag',label);b.setAttribute('aria-pressed',String(on));return b}
- private write(label:string,value:string,set:(v:string)=>void){const t=el('textarea','b-input bd-text');t.setAttribute('aria-label',label);t.value=value;t.rows=Math.min(4,value.split('\n').length);let last=value;t.onblur=()=>{if(t.value===last)return;last=t.value;set(t.value)};t.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();t.blur()}else if(e.key==='Escape'){t.value=last;t.blur()}};return t}
+ private write(label:string,value:string,set:(v:string)=>void,hint=''){const t=el('textarea','b-input bd-text');t.placeholder=hint;t.setAttribute('aria-label',label);t.value=value;t.rows=Math.min(4,value.split('\n').length);let last=value;t.onblur=()=>{if(t.value===last)return;last=t.value;set(t.value)};t.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();t.blur()}else if(e.key==='Escape'){t.value=last;t.blur()}};return t}
  // ---- chosen parts
  private parts(shapes:readonly Shape[]):HTMLElement[]{
   const s=this.store,one=shapes.length===1?shapes[0]:undefined,part=s.part,whole=shapes.every(q=>topGroup(q)!==undefined&&topGroup(q)===topGroup(shapes[0])),ids=shapes.map(q=>q.id),out:HTMLElement[]=[],list:Section[]=[],text=(one??part)?.kind==='annotation';
-  if(one||part){const p=(one??part)!;list.push({key:'part',name:text?'文字內容':vectorNodes(p)?'名稱':'元件',note:p.label.split('\n')[0],rows:[row(text?'文字':'名稱',richField(this.write('文字',p.label,v=>s.edit(d=>fitWritten(renameShape(d,p.id,v),p.id))))),...this.place(p),...this.numbers(p)]})}
+  if(one||part){const p=(one??part)!;list.push({key:'part',name:text?'文字內容':vectorNodes(p)?'名稱':'元件',note:p.label.split('\n')[0],rows:[...this.inner(p),row(text?'文字':'名稱',richField(this.write('文字',p.label,v=>s.edit(d=>fitWritten(renameShape(d,p.id,v),p.id)),text||!shapePorts(p).length?'':'寫在元件旁邊'))),...this.place(p),...this.numbers(p)]})}
   if(!one&&!whole){
    const tools=ALIGN.map(([m,t,p])=>iconAct(p,t,()=>s.edit(d=>alignShapes(d,ids,m)))),even=[iconAct('M4 3v18M20 3v18M9 8h6v8H9z','左右等距',()=>s.edit(d=>spreadShapes(d,ids,'horizontal'))),iconAct('M3 4h18M3 20h18M8 9v6h8V9z','上下等距',()=>s.edit(d=>spreadShapes(d,ids,'vertical')))];for(const b of even)b.disabled=shapes.length<3;const same=[iconAct('M3 6h18v5H3zM3 14h18v5H3zM3 3v18M21 3v18','同寬',()=>s.edit(d=>matchShapeSize(d,ids,ids[0],'width'))),iconAct('M6 3v18h5V3zM14 3v18h5V3zM3 3h18M3 21h18','同高',()=>s.edit(d=>matchShapeSize(d,ids,ids[0],'height')))];
    out.push(el('div','bd-aligns',...tools,...even,...same));
@@ -96,6 +97,8 @@ export class DiagramProps{
   if(shapes.some(q=>q.locked))out.push(deeds(deed('unlock','解除鎖定',()=>s.edit(d=>setLocked(d,ids,false)))));
   return out;
  }
+ /** The letters inside a symbol, for those that have some; the name stands beside it. */
+ private inner(p:Shape):HTMLElement[]{const own=innerText(p);return own===undefined?[]:[row('圖內文字',this.write('圖內文字',own,v=>this.store.edit(d=>markShape(d,p.id,v))))]}
  /** Size and place in millimetres, as on the rulers, and the size in percent. The middle stays where it is, so wires stay straight. */
  private size(shapes:readonly Shape[],ids:readonly string[],one:Shape|undefined):Section{
   const s=this.store,b=one&&!one.rotation?one:selectionBounds(s.drawing,ids),w=one?.width??b.width,h=one?.height??b.height,key=[...ids].sort().join(),run=one&&isOpenLine(one)?vectorNodes(one)?.points.map(p=>transformPoint(one,p.x*one.width/100,p.y*one.height/100)):undefined,left=run?Math.min(...run.map(p=>p.x)):b.x,foot=run?Math.max(...run.map(p=>p.y)):b.y+b.height,own=one&&!one.glyph&&!one.rings&&!one.bare&&!vectorNodes(one)&&shapePorts(one).length?Math.hypot(spec(one.kind).width,spec(one.kind).height):undefined,now=Math.hypot(w,h);

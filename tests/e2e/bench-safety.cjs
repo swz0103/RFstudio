@@ -14,6 +14,8 @@ const FILE = 'RF_Studio.rfproject', ROUNDS = 6;
 /** A measurement of about `mb` megabytes that does not compress. */
 const sweep = (name, mb, seed) => { let x = seed, text = '# MHz S RI R 50\n'; const n = () => { x = (x * 48271) % 2147483647; return (x / 2147483647 - .5).toFixed(12); }; for (let f = 1; text.length < mb * 1e6; f++) text += `${f} ${n()} ${n()}\n`; return { name, mimeType: 'text/plain', buffer: Buffer.from(text) }; };
 const pickers = file => { window.showSaveFilePicker = window.showOpenFilePicker = undefined; const pick = async () => (await navigator.storage.getDirectory()).getFileHandle(file, { create: true }); window.showSaveFilePicker = pick; window.showOpenFilePicker = async () => [await pick()]; };
+/** Firefox has no pickers: there a project is saved as a download, and the test does the same. Its private file system would be no fair stand-in, either: killed
+ * while a write is closed, Firefox can leave an empty file there. The program never keeps anything in it. */
 /** Ends every process that works on this profile, without a chance to finish anything. */
 const kill = dir => { let n = 0; for (const pid of readdirSync('/proc').filter(v => /^\d+$/.test(v))) try { if (Number(pid) !== process.pid && readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(dir)) { process.kill(Number(pid), 'SIGKILL'); n++; } } catch { /* already gone */ } return n; };
 
@@ -22,7 +24,7 @@ const kill = dir => { let n = 0; for (const pid of readdirSync('/proc').filter(v
   const server = http.createServer((_, res) => res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(body)); await new Promise(ok => server.listen(0, '127.0.0.1', ok));
   const url = `http://127.0.0.1:${server.address().port}/`, profile = async () => { const d = await mkdtemp(path.join(os.tmpdir(), 'rf-safety-')); dirs.push(d); return d; };
   const open = async dir => {
-    const ctx = await engine.launchPersistentContext(dir, { acceptDownloads: true, viewport: { width: 1366, height: 900 } }); await ctx.addInitScript(pickers, FILE); const p = await ctx.newPage(); p.setDefaultTimeout(15000);
+    const ctx = await engine.launchPersistentContext(dir, { acceptDownloads: true, viewport: { width: 1366, height: 900 } }); if (kind !== 'firefox') await ctx.addInitScript(pickers, FILE); const p = await ctx.newPage(); p.setDefaultTimeout(15000);
     p.on('pageerror', e => errors.push(String(e))); await p.goto(url); await p.locator('#bench').waitFor();
     const status = () => p.locator('#status').textContent(), idle = () => p.waitForFunction(() => !document.querySelector('#bench').inert);
     const said = async t => { await p.waitForFunction(v => document.getElementById('status').textContent.includes(v), t).catch(async e => { throw new Error(`waited for 「${t}」, the page says 「${await status()}」`, { cause: e }); }); await idle(); };
@@ -49,13 +51,22 @@ const kill = dir => { let n = 0; for (const pid of readdirSync('/proc').filter(v
     const dir = await profile(); let w = await open(dir); const crash = async () => { assert.ok(kill(dir)); await wait(300); w = await open(dir); };
     await w.p.locator('#file').setInputFiles(sweep('lost.s1p', 1, 3)); await w.said('已匯入'); await w.add(); const had = await w.charts(); await wait(2500); await crash();
     assert.deepEqual(await w.recents(), ['lost']); await w.p.getByRole('option', { name: 'lost' }).dblclick(); await w.said('已打開 lost'); assert.equal(await w.charts(), had); assert.notEqual(await w.state(), '已存檔'); pass('work that was never saved comes back after a crash');
-    for (const [name, done, back, opened] of [['存一份在瀏覽器', '讀回確認', '還原瀏覽器裡的那份', '已還原'], ['儲存', '已儲存到', '開啟專案', '已開啟']]) {
+    for (const [name, done, back, opened] of [['存一份在瀏覽器', '讀回確認', '還原瀏覽器裡的那份', '已還原'], ...(kind === 'firefox' ? [] : [['儲存', '已儲存到', '開啟專案', '已開啟']])]) {
       await w.menu(name); await w.said(done); const seen = [];
       for (let i = 0; i < ROUNDS; i++) {
         const before = await w.charts(); await w.add(); await w.menu(name); await wait(i * 30); await crash(); await w.menu(back); await w.said(opened);
         const now = await w.charts(); assert.ok(now === before || now === before + 1, `${name}: ${before} charts before, ${now} after`); seen.push(now - before);
       }
       pass(`${name}, killed in the middle ${ROUNDS} times: always a whole copy, the old or the new (${seen.join(' ')})`);
+    }
+    if (kind === 'firefox') { // The file downloaded before stays whole, and the work itself comes back.
+      const file = path.join(await profile(), FILE), save = async () => { const d = w.p.waitForEvent('download'); await w.menu('儲存'); await (await d).saveAs(file); await w.said('已下載專案檔'); }; await save(); const seen = [];
+      for (let i = 0; i < ROUNDS; i++) {
+        const before = await w.charts(), bytes = await readFile(file); await w.add(); await wait(2500); await w.menu('儲存'); await wait(i * 30); await crash();
+        assert.ok(bytes.equals(await readFile(file))); await w.p.locator('#file').setInputFiles(file); await w.said('已開啟'); assert.equal(await w.charts(), before, 'the file downloaded before is whole');
+        const [name] = await w.recents(); w.p.once('dialog', d => d.accept()); await w.p.getByRole('option', { name, exact: true }).first().dblclick(); await w.said(`已打開 ${name}`); const now = await w.charts(); assert.equal(now, before + 1, 'the chart added since is there'); seen.push(now - before); await save();
+      }
+      pass(`儲存 as a download, killed in the middle ${ROUNDS} times: the earlier file is whole and the work comes back (${seen.join(' ')})`);
     }
     await w.ctx.close();
     assert.deepEqual(errors, []);

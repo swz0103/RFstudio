@@ -483,6 +483,8 @@ export function portDirection(d:Drawing,e:Endpoint):{x:number;y:number}{
  const local=p.x===0?{x:-1,y:0}:p.x===1?{x:1,y:0}:p.y===0?{x:0,y:-1}:{x:0,y:1},c=transformPoint(s,s.width/2,s.height/2),q=transformPoint(s,s.width/2+local.x,s.height/2+local.y),x=q.x-c.x,y=q.y-c.y;
  return Math.abs(x)>=Math.abs(y)?{x:Math.sign(x),y:0}:{x:0,y:Math.sign(y)};
 }
+/** The wires between these parts. */
+export const wiresAmong=(d:Drawing,ids:readonly string[]):string[]=>{const own=new Set(ids);return d.connectors.filter(w=>own.has(w.from.shapeId)&&own.has(w.to.shapeId)).map(w=>w.id)};
 /** A curved wire: it leaves both ports straight outwards, unless its control points were moved. */
 export function wireCurve(d:Drawing,w:Pick<Connector,"from"|"to"|"bends">):{a:{x:number;y:number};b:{x:number;y:number};c:readonly [{x:number;y:number},{x:number;y:number}]}{
  const a=portPosition(d,w.from),b=portPosition(d,w.to);if(w.bends?.length===2)return {a,b,c:[w.bends[0],w.bends[1]]};
