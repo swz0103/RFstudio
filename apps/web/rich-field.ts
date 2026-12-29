@@ -52,13 +52,22 @@ function written(box:HTMLElement):string{
 export const pickAll=(box:HTMLElement)=>getSelection()?.selectAllChildren(box);
 export function richBox(label:string,text:string,lines=true):RichBox{
  const box=Object.defineProperty(el('div','b-rich-box'),'value',{get:()=>written(box),set:(t:string)=>box.replaceChildren(...styled(t))}) as HTMLElement as RichBox;box.contentEditable='true';box.spellcheck=false;box.setAttribute('role','textbox');box.setAttribute('aria-label',label);if(lines)box.setAttribute('aria-multiline','true');box.value=text;
- box.addEventListener('keydown',e=>{const way=wayOf(e);if(way){e.preventDefault();e.stopImmediatePropagation();run(way)}else if(e.key==='Enter'&&e.shiftKey&&!lines)e.preventDefault()});
+ box.addEventListener('keydown',e=>{const way=wayOf(e);if(way){e.preventDefault();e.stopImmediatePropagation();shapeText(way,false)}else if(/^(Arrow|Home|End|Page|Backspace|Delete)/.test(e.key))asked=null;else if(e.key==='Enter'&&e.shiftKey&&!lines)e.preventDefault()});
+ box.addEventListener('pointerdown',()=>{asked=null});box.addEventListener('input',e=>{const i=e as InputEvent;if(i.inputType==='insertText'&&!i.isComposing)asAsked(box,i.data)});box.addEventListener('compositionend',e=>asAsked(box,e.data));
  box.addEventListener('paste',e=>{e.preventDefault();e.stopPropagation();const t=(e.clipboardData?.getData('text/plain')??'').replace(/\r/g,'').replace(/\n+$/,'');run('insertText',lines?t:t.replace(/\n/g,' '))});box.addEventListener('copy',e=>e.stopPropagation());box.addEventListener('cut',e=>e.stopPropagation());box.addEventListener('drop',e=>e.preventDefault());return box;
 }
 /** The box somebody is typing in, if any. */
 export const typingBox=():HTMLElement|null=>{const a=document.activeElement;return a instanceof HTMLElement&&a.matches('.b-rich-box')?a:null};
 /** Shapes what is marked, or what is typed next; subscripts and superscripts take the last letter when nothing is marked and asked by a button. */
-export function shapeText(way:Way){const s=getSelection();if(s?.isCollapsed&&(way==='subscript'||way==='superscript')&&!document.queryCommandState(way))s.modify('extend','backward','character');run(way)}
+export function shapeText(way:Way,last=true){const s=getSelection(),box=typingBox();if(last&&s?.isCollapsed&&(way==='subscript'||way==='superscript')&&!document.queryCommandState(way))s.modify('extend','backward','character');
+ if(!s?.isCollapsed||!box){asked=null;run(way);return}const next:Record<Way,boolean>=asked?.box===box?{...asked.look}:lookNow();next[way]=!next[way];if(next[way]&&way==='subscript')next.superscript=false;if(next[way]&&way==='superscript')next.subscript=false;run(way);asked={box,look:next}}
+const WAYS=['bold','italic','subscript','superscript'] as const,lookNow=():Record<Way,boolean>=>({bold:document.queryCommandState('bold'),italic:document.queryCommandState('italic'),subscript:document.queryCommandState('subscript'),superscript:document.queryCommandState('superscript')});
+/** How the letters typed next were asked to look. Firefox forgets a look that was put off as soon as another one is put on. */
+let asked:{readonly box:HTMLElement;readonly look:Record<Way,boolean>}|null=null;
+function asAsked(box:HTMLElement,typed:string|null){
+ const want=asked;asked=null;if(want?.box!==box||!typed)return;const now=lookNow(),wrong=WAYS.filter(w=>now[w]!==want.look[w]),s=getSelection();if(!wrong.length||!s)return;
+ for(const _ of typed)s.modify('extend','backward','character');for(const w of wrong)if(document.queryCommandState(w)!==want.look[w])run(w);s.collapseToEnd();
+}
 const wayOf=(k:KeyboardEvent):Way|undefined=>{if(!(k.ctrlKey||k.metaKey)||k.altKey||k.isComposing)return undefined;const key=k.key.toLowerCase();return k.code==='Equal'||key==='='||key==='+'?k.shiftKey?'superscript':'subscript':k.shiftKey?undefined:key==='b'?'bold':key==='i'?'italic':undefined};
 /** One row of buttons for a rich box; those in use are pressed in. */
 export function boxTools(box:RichBox):HTMLElement{
