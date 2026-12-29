@@ -15,8 +15,8 @@ let holder:HTMLInputElement|undefined;
 export function colorHere(x:number,y:number,label:string,value:string,set:(v:string)=>void){
  holder?.remove();const i=holder=colorField(label,value,set);i.style.cssText=`position:fixed;left:${x}px;top:${y}px;width:1px;height:1px;min-width:0;min-height:0;padding:0;border:0;opacity:0;pointer-events:none`;document.getElementById('bench')!.append(i);i.click();
 }
-/** The curve that was pressed stands out until something else is pressed. */
-export function showPicked(svg:SVGSVGElement,curve:number|undefined,part?:Element|null){
+/** The curves that were pressed stand out until something else is pressed. */
+export function showPicked(svg:SVGSVGElement,curves:readonly number[],part?:Element|null){
  for(const n of Array.from(svg.querySelectorAll('.b-pick-halo')))n.remove();for(const n of Array.from(svg.querySelectorAll('.b-part-on')))n.classList.remove('b-part-on');part?.classList.add('b-part-on');
- if(curve===undefined)return;for(const g of Array.from(svg.querySelectorAll<SVGGElement>(`[data-plot-curve="${curve}"]`))){if(g.closest('[data-legend]'))continue;const c=g.cloneNode(true) as SVGGElement;c.removeAttribute('data-plot-curve');for(const n of Array.from(c.querySelectorAll('*')))for(const a of Array.from(n.attributes))if(a.name.startsWith('data-'))n.removeAttribute(a.name);for(const n of Array.from(c.querySelectorAll('[data-marker],text')))n.remove();c.setAttribute('class','b-pick-halo');g.before(c)}
+ for(const curve of curves)for(const g of Array.from(svg.querySelectorAll<SVGGElement>(`[data-plot-curve="${curve}"]`))){if(g.closest('[data-legend]'))continue;const c=g.cloneNode(true) as SVGGElement;c.removeAttribute('data-plot-curve');for(const n of Array.from(c.querySelectorAll('*')))for(const a of Array.from(n.attributes))if(a.name.startsWith('data-'))n.removeAttribute(a.name);for(const n of Array.from(c.querySelectorAll('[data-marker],text')))n.remove();c.setAttribute('class','b-pick-halo');g.before(c)}
 }

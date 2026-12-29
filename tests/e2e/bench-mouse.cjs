@@ -26,7 +26,7 @@ const file = (name, shift) => ({ name, mimeType: 'text/plain', buffer: Buffer.fr
   const frame = await boxOf(svg), whole = await ticks(), x = frame.x + frame.width * .35, y = frame.y + frame.height * .3; await drag([x, y], [x + 200, y + 150]); await p.locator('.b-back').waitFor(); assert.notDeepEqual(await ticks(), whole); await shot('m_zoom');
   await p.locator('.b-back').click(); await p.locator('.b-back').waitFor({ state: 'hidden' }); assert.deepEqual(await ticks(), whole); pass('a box drawn with the mouse is what the chart shows; one press goes back');
 
-  assert.equal(await cursor(await onCurve(0, .25)), 'pointer'); assert.equal(await cursor(await center(svg.locator('[data-axis-title="x"]'))), 'text'); pass('the pointer says what can be pressed');
+  assert.equal(await cursor(await onCurve(0, .25)), 'pointer'); assert.equal(await cursor(await center(svg.locator('[data-axis-title="x"]'))), 'move'); pass('the pointer says what can be pressed');
 
   const typed = p.locator('.b-note-entry'); await p.mouse.dblclick(...await center(svg.locator('[data-axis-title="x"]'))); await typed.waitFor(); assert.equal(await typed.inputValue(), '頻率 (GHz)'); await typed.fill('Freq (GHz)'); await p.keyboard.press('Enter'); await seen(() => document.querySelector('.b-stage [data-axis-title="x"]').textContent === 'Freq (GHz)');
   assert.equal(await p.evaluate(() => String(getSelection())), '', 'nothing is selected as on a web page'); assert.equal(await p.locator('.b-chart .b-props').isVisible(), false); pass('the name of an axis is written where it stands');

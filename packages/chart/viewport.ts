@@ -53,10 +53,10 @@ export function selectRange(range:Range,a:number,b:number):Range{
   const lo=clamp(Math.min(a,b)),hi=clamp(Math.max(a,b));
   if(hi-lo<.005)throw Error('框選範圍過小');return [range[0]+lo*(range[1]-range[0]),range[0]+hi*(range[1]-range[0])];
 }
-/** `along` turns a position on the screen (0 left or bottom, 1 right or top) into the part of the range it stands for. */
+/** An axis keeps what it has when `operation` gives back the range it got. `along` turns a position on the screen (0 left or bottom, 1 right or top) into the part of the range it stands for. */
 export function changeView(plot:Plot,curves:Curve[],operation:(range:Range,key:'x'|'left'|'right',along:(position:number)=>number)=>Range):Settings{
   if(plot.kind!=='xy')throw Error('僅支援直角座標圖');
   const cfg=structuredClone(plot.settings??defaults()),v=viewport(plot,curves);
-  for(const key of ['x','left','right'] as const){if(key==='right'&&!v.dual)continue;const r=v[key],m=axisMap(r,cfg[key]);cfg[key]=fromRange(cfg[key],operation(r,key,t=>(m.from(t)-r[0])/(r[1]-r[0])));}
+  for(const key of ['x','left','right'] as const){if(key==='right'&&!v.dual)continue;const r=v[key],m=axisMap(r,cfg[key]);const next=operation(r,key,t=>(m.from(t)-r[0])/(r[1]-r[0]));if(next!==r)cfg[key]=fromRange(cfg[key],next);}
   validateSettings(cfg);return cfg;
 }

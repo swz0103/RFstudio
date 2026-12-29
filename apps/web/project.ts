@@ -28,7 +28,7 @@ import {el} from './dom';
 import {diagramPicture,hasDrawing,projectPicture} from './recent';
 
 const DEMO='# RI GHz S R 75\n1 .1 0 .8 0 .02 0 .2 0\n2 .05 0 .6 0 .02 0 .3 0\n3 .2 0 .4 0 .01 0 .1 0';
-const ACTIONS:Partial<Record<PlotCommand['type'],string>>={add:'新增圖表',duplicate:'複製圖表',remove:'刪除圖表','trace-add':'加入曲線','trace-remove':'移除曲線','trace-view':'換資料或格式','trace-edit':'改曲線樣式','plot-edit':'改圖表設定','marker-add':'加標記'};
+const ACTIONS:Partial<Record<PlotCommand['type'],string>>={add:'新增圖表',duplicate:'複製圖表',remove:'刪除圖表','trace-add':'加入曲線','trace-remove':'移除曲線','trace-view':'換資料或格式','trace-edit':'改曲線樣式','trace-order':'改曲線順序','plot-edit':'改圖表設定','marker-add':'加標記'};
 const shortFile=(n:string)=>n.length>24?n.slice(0,23)+'…':n;
 /** The storage of the browser or the disk is full; each browser has its own English words for it. */
 const full=(e:unknown):boolean=>e instanceof Error&&(e.name==='QuotaExceededError'||full(e.cause));

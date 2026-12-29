@@ -1,10 +1,12 @@
-import type {Plot} from '../../packages/model/plot';
+import type {DrawnKind,Plot} from '../../packages/model/plot';
 import {defaults,type Settings} from '../../packages/model/plot';
 import {TIDY_LINE} from '../../packages/chart/multi';
 import {isReflection,rfModeLabels,isTwoPortMetricMode,isAdvancedPhaseMode,type RfMode} from '../../packages/model/projection-version';
 import {openContextMenu} from './menu';
 import type {TracePatch} from '../../packages/app/plot-commands';
 import {act,choice,el,entry,iconAct,refill} from './dom';
+import type {Chosen} from './chart/chosen';
+import {orderable} from './chart/curve-order';
 import {lookSections} from './chart/look';
 import {openAddCurve} from './chart/add-curve';
 import {figureRows,previewChart} from './chart/figure-rows';
@@ -25,50 +27,48 @@ const SHOWN=[['line','只畫線','<path d="M3 13C9 2 15 16 23 5"/>'],['both','�
 export type Tab=typeof TABS[number][0];
 /** Everything about the figure in one place: how it looks, its curves, and the file it becomes. */
 export class PropsPanel {
- readonly root=el('div','b-props');/** Fixes the window at the side. */pin:HTMLElement|null=null;private tab:Tab='look';private trace='';private part='chart';private want='';private readonly marks:MarkerPanel;private values:ReadonlyMap<string,string>=new Map();
- constructor(private readonly host:BenchHost,private readonly current:()=>Plot|undefined,private readonly close:()=>void,private readonly out:FigureOutput){this.marks=new MarkerPanel(host,()=>this.render())}
- /** The curve the settings belong to. */
- get curve(){return this.trace}
- select(traceId:string){this.trace=traceId;this.tab='curves';this.render()}
+ readonly root=el('div','b-props');/** Fixes the window at the side. */pin:HTMLElement|null=null;private tab:Tab='look';private part='chart';private figure:number|undefined;private want='';private readonly marks:MarkerPanel;private values:ReadonlyMap<string,string>=new Map();
+ constructor(private readonly host:BenchHost,private readonly current:()=>Plot|undefined,private readonly close:()=>void,private readonly out:FigureOutput,private readonly on:{readonly chosen:Chosen;/** Other curves were chosen here. */picked():void;draw(kind:DrawnKind):void}){this.marks=new MarkerPanel(host,()=>this.render())}
+ /** The settings of the chosen curves. */
+ select(){this.tab='curves';this.render()}
  /** One of the tabs, with the wanted setting ready for typing when the chart has it. */
  open(tab:Tab,label=''){this.tab=tab;this.want=label;this.render();if(label)this.focus(label)}
  show(label:string){this.open('look',label)}
  /** The section of one thing on the chart. */
- turn(part:string){this.tab='look';this.part=part;this.render();this.root.querySelector('.b-sec.on')?.scrollIntoView({block:'nearest'})}
+ turn(part:string,at?:number){this.tab='look';this.part=part;this.figure=part==='drawn'?at:undefined;this.render();this.root.querySelector('.b-sec.on')?.scrollIntoView({block:'nearest'})}
  private focus(label:string){reveal(this.root.querySelector<HTMLElement>(`[aria-label="${CSS.escape(label)}"]`))}
  /** Live cursor values; updates text only so an open field keeps its focus. */
  showValues(values:ReadonlyMap<string,string>){this.values=values;for(const n of Array.from(this.root.querySelectorAll<HTMLElement>('[data-value]')))n.textContent=values.get(n.dataset.value!)??''}
  render(){
   const p=this.current(),host=this.host;if(!p){refill(this.root);return}
   const active=document.activeElement instanceof HTMLElement&&this.root.contains(document.activeElement)?document.activeElement.getAttribute('aria-label'):null,scroll=this.root.querySelector('.b-props-body')?.scrollTop??0;
-  if(!p.traces.some(t=>t.id===this.trace))this.trace=p.traces[0]?.id??'';
-  const t=p.traces.find(t=>t.id===this.trace);
+  const some=this.on.chosen.on(p),t=some.at(-1),also=some.map(q=>q.id).filter(id=>id!==t?.id);
   const settings=(change:(s:Settings)=>void)=>{const next=structuredClone(host.plots().find(q=>q.id===p.id)?.settings??defaults());change(next);if(!host.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:next}}))this.render()};
-  const trace=(patch:TracePatch)=>{if(t&&!host.dispatch({type:'trace-edit',plotId:p.id,traceId:t.id,patch}))this.render()};
+  const trace=(patch:TracePatch)=>{if(t&&!host.dispatch({type:'trace-edit',plotId:p.id,traceId:t.id,also:patch.name===undefined?also:[],patch}))this.render()};
   const number=(text:string)=>{const v=Number(text.replace('−','-').trim());if(!text.trim()||!Number.isFinite(v)){host.report('請輸入數字');this.render();return undefined}return v};
-  const refuse=(why:string)=>{host.report(why);this.render()},tabs=TABS.map(([k,n])=>{const b=act(n,()=>{this.tab=k;this.render()},'b-tab');b.setAttribute('aria-pressed',String(this.tab===k));return b}),body=el('div','b-props-body',...(this.tab==='curves'?this.curves(p,t,trace,number,refuse):this.tab==='marks'?this.marks.render(p,settings,refuse):this.tab==='file'?this.file(p):this.look(p,settings,number,refuse)));
+  const refuse=(why:string)=>{host.report(why);this.render()},tabs=TABS.map(([k,n])=>{const b=act(n,()=>{this.tab=k;this.render()},'b-tab');b.setAttribute('aria-pressed',String(this.tab===k));return b}),body=el('div','b-props-body',...(this.tab==='curves'?this.curves(p,some,trace,number,refuse):this.tab==='marks'?this.marks.render(p,settings,refuse):this.tab==='file'?this.file(p):this.look(p,settings,number,refuse)));
   const {page}=this.out;
   refill(this.root,el('div','b-props-head',...tabs,this.pin,iconAct('close','關閉圖表細節',this.close)),body,el('div','b-props-out',act('輸出',()=>void this.out.image(p),'b-primary'),act('預覽',()=>previewChart(host,this.out,p.id),'b-second'),choice('檔案格式',FIGURE_FILES,page.format,v=>{this.out.set({format:v});host.redraw()})));
   body.scrollTop=scroll;if(active)this.focus(active);
  }
  private look(p:Plot,settings:(change:(s:Settings)=>void)=>void,number:(text:string)=>number|undefined,refuse:(why:string)=>void):HTMLElement[]{
-  const list=lookSections(this.host,this.out,p,settings,number,refuse);if(this.want){this.part=sectionWith(list,this.want)??this.part;this.want=''}
+  const list=lookSections(this.host,this.out,p,settings,number,refuse,{at:this.figure,pick:n=>{this.figure=n;this.render()},draw:this.on.draw});if(this.want){this.part=sectionWith(list,this.want)??this.part;this.want=''}
   if(this.part&&!list.some(s=>s.key===this.part))this.part='chart';
   return [readyLooks(this.host,p),sectionList(list,this.part,k=>{this.part=k;this.render()})];
  }
- private curves(p:Plot,t:Plot['traces'][number]|undefined,trace:(patch:TracePatch)=>void,number:(text:string)=>number|undefined,refuse:(why:string)=>void):HTMLElement[]{
-  const host=this.host,out:HTMLElement[]=[];
+ private curves(p:Plot,some:Plot['traces'],trace:(patch:TracePatch)=>void,number:(text:string)=>number|undefined,refuse:(why:string)=>void):HTMLElement[]{
+  const host=this.host,out:HTMLElement[]=[],t=some.at(-1),many=some.length>1,ids=some.map(q=>q.id),rest=ids.slice(0,-1),chosen=this.on.chosen;
   const list=el('div','b-curves');
-  for(const q of p.traces){
-   const b=act('',()=>{this.trace=q.id;this.render()},'b-curve'+(q.id===this.trace?' on':'')+(q.hidden?' off':''));b.setAttribute('aria-pressed',String(q.id===this.trace));
+  for(const [n,q] of p.traces.entries()){
+   const on=ids.includes(q.id),b=act('',e=>{if(e.shiftKey&&t){const from=p.traces.indexOf(t);for(const o of p.traces.slice(Math.min(from,n),Math.max(from,n)+1))if(!ids.includes(o.id)||o===q)chosen.pick(o.id,true)}else{if(!chosen.has(t?.id??'')&&t)chosen.pick(t.id);chosen.pick(q.id,e.ctrlKey||e.metaKey)}this.on.picked();this.render()},'b-curve'+(on?' on':'')+(q.hidden?' off':''));b.setAttribute('aria-pressed',String(on));orderable(host,p.id,q.id,n,b,list,()=>{if(!chosen.has(q.id)){chosen.pick(q.id);this.on.picked();this.render()}return chosen.on(p).map(o=>o.id)});
    const mark=el('i','b-swatch');mark.style.background=q.color;const v=el('span','b-curve-value',this.values.get(q.id)??'');v.dataset.value=q.id;b.append(mark,el('span','b-curve-name',...richNodes(q.name)),v);b.title=q.name;list.append(b);
   }
   out.push(p.traces.length?list:el('p','b-note','從左邊的資料點一個參數，就會畫出來'));
   out.push(deeds(deed('plus','加曲線',e=>openAddCurve(host,p.id,e.currentTarget as HTMLElement))));
   if(t){
    const group=el('div','b-group'),net=t.derivation?undefined:host.parsed(t.sourceId)?.net;
-   group.append(row('名稱',richField(entry('曲線名稱',t.name,v=>trace({name:v})))));
-   if(net&&!isTwoPortMetricMode(t.mode)){
+   group.append(many?el('p','b-note',`改的是這 ${some.length} 條曲線`):row('名稱',richField(entry('曲線名稱',t.name,v=>trace({name:v})))));
+   if(!many&&net&&!isTwoPortMetricMode(t.mode)){
     const options:[string,string][]=[];for(let i=0;i<net.ports;i++)for(let j=0;j<net.ports;j++)options.push([`${i},${j}`,`S${i+1}${j+1}`]);
     const view=(param:string,mode:string)=>{const was=`S${t.param.split(',').map(n=>Number(n)+1).join('')}`,now=`S${param.split(',').map(n=>Number(n)+1).join('')}`;
      if(!host.dispatch({type:'trace-view',plotId:p.id,traceId:t.id,param,mode})){this.render();return}
@@ -79,9 +79,9 @@ export class PropsPanel {
    }
    group.append(row('線',lineButton('',{color:t.color,width:t.width??(p.settings?.tidy?TIDY_LINE:1.8),dash:t.dash??''},c=>trace(c),refuse)),
     row('資料點',pictures('資料點',[...SHOWN,...(p.kind==='xy'?[['bars','長條','<path class="s" d="M5 9h4v6H5zM11 4h4v11h-4zM17 7h4v8h-4z"/>'] as const]:[])],t.display??'line',v=>trace({display:v,...withPoints(t,v,host.curves(p).find(c=>c.id===t.id)?.points.length??0)}))),...symbolRows(t,trace,number,refuse));
-   group.append(...curveExtras(host,p,t,trace,number,refuse));
+   if(!many)group.append(...curveExtras(host,p,t,trace,number,refuse));
    if(p.kind==='xy'&&!t.map)group.append(row('Y 軸',choice('Y 軸',[['left','左'],['right','右']],t.axis??'left',v=>trace({axis:v}))));
-   group.append(deeds(deed(t.hidden?'eye':'eyeoff',t.hidden?'顯示':'隱藏',()=>trace({hidden:!t.hidden})),deed('bin','移除這條',()=>host.dispatch({type:'trace-remove',plotId:p.id,traceId:t.id})),...this.transfer(p,t)));
+   group.append(deeds(deed(t.hidden?'eye':'eyeoff',t.hidden?'顯示':'隱藏',()=>trace({hidden:!t.hidden})),deed('bin',many?`移除這 ${some.length} 條`:'移除這條',()=>host.dispatch({type:'trace-remove',plotId:p.id,traceId:t.id,also:rest})),...many?[]:this.transfer(p,t)));
    out.push(group);
   }
   return out;

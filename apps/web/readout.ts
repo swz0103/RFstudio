@@ -10,7 +10,7 @@ import type {BenchHost} from './host';
 const num=(v:number,d=4)=>String(Number(v.toPrecision(d))).replace('-','−');
 const unitOf=(label?:string)=>/\(([^)]+)\)/.exec(label??'')?.[1]??'';
 export interface ReadoutEvents {
- pick(target:FormatTarget|null):void;
+ /** `more` when it should join what was pressed before. */pick(target:FormatTarget|null,more:boolean):void;
  values(at:string,values:ReadonlyMap<string,string>):void;
  /** What the point belongs to, written behind the name of its curve. */name?(traceId:string,index:number):string;
  /** A press on or near a point of a curve. */point?(hit:{traceId:string;index:number}):void;
@@ -92,8 +92,8 @@ export function attachReadout(host:BenchHost,chart:HTMLElement,plot:Plot,curves:
  svg.addEventListener('pointerleave',()=>{last=null;delete svg.dataset.hot;hide()});
  let down:{x:number;y:number}|null=null;
  svg.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};hide();if(pin){pin.remove();pin=undefined;mark!.gone()}});
- svg.addEventListener('click',e=>{if(!down||Math.hypot(e.clientX-down.x,e.clientY-down.y)>4)return;const p=toSvg(e);if(!p)return;if(events.point&&!onLegend(e)&&read(p)&&near)events.point(near);events.pick(part(e)??target(p,onLegend(e))??under(e,p))});
- const part=(e:Event):FormatTarget|null=>{const n=(e.target as Element).closest?.('[data-inset],[data-reference],[data-marker],[data-plot-edit=title]') as SVGElement|null;if(!n)return null;for(const kind of ['inset','reference','marker'] as const)if(n.dataset[kind]!==undefined)return {kind,at:Number(n.dataset[kind])||0};return {kind:'title'}};
+ svg.addEventListener('click',e=>{if(!down||Math.hypot(e.clientX-down.x,e.clientY-down.y)>4)return;const p=toSvg(e);if(!p)return;if(events.point&&!onLegend(e)&&read(p)&&near)events.point(near);const more=e.ctrlKey||e.metaKey||e.shiftKey,item=more&&(e.target as Element).closest<SVGElement>('[data-legend] [data-plot-curve]');events.pick(item?{kind:'curve',traceId:visible[Number(item.dataset.plotCurve)].id}:part(e)??target(p,onLegend(e))??under(e,p),more)});
+ const part=(e:Event):FormatTarget|null=>{const n=(e.target as Element).closest?.('[data-inset],[data-reference],[data-marker],[data-note],[data-drawn],[data-axis-title],[data-plot-edit=title]') as SVGElement|null;if(!n)return null;if(n.dataset.axisTitle)return {kind:'axis',axis:n.dataset.axisTitle as 'x'|'left'|'right'};for(const kind of ['inset','reference','marker','note','drawn'] as const)if(n.dataset[kind]!==undefined)return {kind,at:Number(n.dataset[kind])||0};return {kind:'title'}};
  // What was hit when no point of a curve is near: a bar, a filled area or a map, a grid line, or the plane itself.
  const under=(e:Event,p:DOMPoint):FormatTarget=>{
   const on=(e.target as Element).closest?.('[data-plot-curve],[data-color-bar]') as SVGElement|null,c=on&&(on.dataset.colorBar?visible.find(q=>q.map):visible[Number(on.dataset.plotCurve)]);if(c)return {kind:'curve',traceId:c.id};

@@ -27,15 +27,16 @@ export function floating(box:HTMLElement,head:string,key:string):HTMLButtonEleme
 }
 /** Pull with the right button. A press without a pull still calls the menu: some systems ask for it on the press and
  * others on the release, so the request is held back until it is clear which one was meant. */
-export function rightPull(on:Element,start:(e:PointerEvent)=>{move(dx:number,dy:number):void;end(dx:number,dy:number,ok:boolean):void}|undefined){
+export function rightPull(on:Element,start:(e:PointerEvent)=>{move(dx:number,dy:number):void;end(dx:number,dy:number,ok:boolean):void}|undefined,/** The wheel pressed down does the same. */wheel=false){
  let held=false,called:EventTarget|null=null,swallow=false;
  on.addEventListener('contextmenu',e=>{if(!e.isTrusted)return;if(!held&&!swallow)return;e.preventDefault();e.stopImmediatePropagation();if(held)called=e.target;swallow=false},true);
+ if(wheel)on.addEventListener('mousedown',e=>{if((e as MouseEvent).button===1)e.preventDefault()});
  on.addEventListener('pointerdown',ev=>{
-  const e=ev as PointerEvent;if(e.button!==2||held)return;const work=start(e);if(!work)return;held=true;called=null;swallow=false;let moved=false;const x=e.clientX,y=e.clientY;
+  const e=ev as PointerEvent;if(e.button!==2&&!(wheel&&e.button===1)||held)return;const work=start(e);if(!work)return;held=true;called=null;swallow=false;let moved=false;const x=e.clientX,y=e.clientY;
   const move=(m:PointerEvent)=>{if(m.pointerId!==e.pointerId||!moved&&Math.hypot(m.clientX-x,m.clientY-y)<5)return;moved=true;work.move(m.clientX-x,m.clientY-y)};
   const end=(m:PointerEvent)=>{
    if(m.pointerId!==e.pointerId)return;held=false;removeEventListener('pointermove',move,true);removeEventListener('pointerup',end,true);removeEventListener('pointercancel',end,true);
-   if(moved){work.end(m.clientX-x,m.clientY-y,m.type==='pointerup');if(!called){swallow=true;setTimeout(()=>{swallow=false},120)}}
+   if(moved){work.end(m.clientX-x,m.clientY-y,m.type==='pointerup');if(!called&&e.button===2){swallow=true;setTimeout(()=>{swallow=false},120)}}
    else if(called)called.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,composed:true,clientX:x,clientY:y,button:2}));
   };
   addEventListener('pointermove',move,true);addEventListener('pointerup',end,true);addEventListener('pointercancel',end,true);
