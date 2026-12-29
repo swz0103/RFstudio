@@ -14,7 +14,8 @@ export interface ReadoutEvents {
  values(at:string,values:ReadonlyMap<string,string>):void;
  /** What the point belongs to, written behind the name of its curve. */name?(traceId:string,index:number):string;
  /** A press on or near a point of a curve. */point?(hit:{traceId:string;index:number}):void;
- menu(e:MouseEvent,hit:{traceId:string;index:number}|null,at:{x:number;y:number}|null):void;
+ menu(e:MouseEvent,hit:{traceId:string;index:number}|null,at:{x:number;y:number}|null,on:FormatTarget|null):void;
+ /** What is under the pointer: something to press, or the empty plane. */over?(on:FormatTarget|null,plane:boolean):string;
 }
 /** Cursor for one chart: on XY every curve is read at the same X, on round charts the nearest point
  * is read as reflection and impedance. Drawn over the SVG, so exports never contain it. */
@@ -87,16 +88,17 @@ export function attachReadout(host:BenchHost,chart:HTMLElement,plot:Plot,curves:
  let pin:HTMLElement|undefined;
  if(mark){const c=visible.find(q=>q.id===mark.traceId);if(c?.points[mark.index]&&read(locate(c,mark.index))){pin=layer.cloneNode(true) as HTMLElement;pin.classList.add('b-pin');layer.hidden=true;chart.append(pin)}}
  const onLegend=(e:Event)=>!!(e.target as Element).closest?.('[data-legend]');
- svg.addEventListener('pointermove',e=>{if(e.buttons){hide();return}last=e;frame||=requestAnimationFrame(()=>{frame=0;if(!last)return;const p=toSvg(last);if(!p||onLegend(last)||!read(p)){near=null;hide()}})});
- svg.addEventListener('pointerleave',()=>{last=null;hide()});
+ svg.addEventListener('pointermove',e=>{if(e.buttons){hide();return}last=e;frame||=requestAnimationFrame(()=>{frame=0;if(!last)return;const p=toSvg(last);if(p&&events.over){const t=onLegend(last)?null:part(last)??target(p,false);svg.style.cursor=events.over(t,!!data(p));const hot=t?.kind==='axis'?t.axis:'';if(hot)svg.dataset.hot=hot;else delete svg.dataset.hot}if(!p||onLegend(last)||!read(p)){near=null;hide()}})});
+ svg.addEventListener('pointerleave',()=>{last=null;delete svg.dataset.hot;hide()});
  let down:{x:number;y:number}|null=null;
  svg.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY};hide();if(pin){pin.remove();pin=undefined;mark!.gone()}});
- svg.addEventListener('click',e=>{if(!down||Math.hypot(e.clientX-down.x,e.clientY-down.y)>4)return;const p=toSvg(e);if(!p)return;if(events.point&&!onLegend(e)&&read(p)&&near)events.point(near);const part=(e.target as Element).closest?.('[data-inset],[data-reference],[data-marker],[data-plot-edit=title]') as SVGElement|null;events.pick(part?{kind:part.dataset.inset!==undefined?'inset':part.dataset.reference!==undefined?'reference':part.dataset.marker!==undefined?'marker':'title'}:target(p,onLegend(e))??under(e,p))});
+ svg.addEventListener('click',e=>{if(!down||Math.hypot(e.clientX-down.x,e.clientY-down.y)>4)return;const p=toSvg(e);if(!p)return;if(events.point&&!onLegend(e)&&read(p)&&near)events.point(near);events.pick(part(e)??target(p,onLegend(e))??under(e,p))});
+ const part=(e:Event):FormatTarget|null=>{const n=(e.target as Element).closest?.('[data-inset],[data-reference],[data-marker],[data-plot-edit=title]') as SVGElement|null;if(!n)return null;for(const kind of ['inset','reference','marker'] as const)if(n.dataset[kind]!==undefined)return {kind,at:Number(n.dataset[kind])||0};return {kind:'title'}};
  // What was hit when no point of a curve is near: a bar, a filled area or a map, a grid line, or the plane itself.
  const under=(e:Event,p:DOMPoint):FormatTarget=>{
   const on=(e.target as Element).closest?.('[data-plot-curve],[data-color-bar]') as SVGElement|null,c=on&&(on.dataset.colorBar?visible.find(q=>q.map):visible[Number(on.dataset.plotCurve)]);if(c)return {kind:'curve',traceId:c.id};
   const near=[[0,0],[3,0],[-3,0],[0,3],[0,-3]].map(([x,y])=>new DOMPoint(p.x+x,p.y+y));return {kind:Array.from(svg.querySelectorAll('[data-grid],[data-grid] *')).some(g=>g instanceof SVGGeometryElement&&near.some(q=>g.isPointInStroke(q)))?'grid':'plane'};
  };
- svg.addEventListener('contextmenu',e=>{const p=toSvg(e);e.preventDefault();e.stopPropagation();if(p)read(p);events.menu(e,near,p&&data(p))});
+ svg.addEventListener('contextmenu',e=>{const p=toSvg(e);e.preventDefault();e.stopPropagation();if(p)read(p);const item=(e.target as Element).closest<SVGElement>('[data-legend] [data-plot-curve]');events.menu(e,near,p&&data(p),item?{kind:'curve',traceId:visible[Number(item.dataset.plotCurve)].id}:p&&(part(e)??target(p,onLegend(e))??under(e,p)))});
  return e=>{const p=toSvg(e);return p&&data(p)};
 }

@@ -64,7 +64,7 @@ const pass = n => console.log('PASS', n);
   const text = fs.readFileSync(files[2], 'utf8').split(/\r?\n/), unit = { hz: 1e9, khz: 1e6, mhz: 1e3, ghz: 1 }[text.find(l => l.startsWith('#')).split(/\s+/)[1].toLowerCase()], form = text.find(l => l.startsWith('#')).split(/\s+/)[3].toUpperCase();
   const row = text.filter(l => /^\s*[\d.]/.test(l)).map(l => l.trim().split(/\s+/).map(Number)).reduce((a, r) => Math.abs(r[0] / unit - f) < Math.abs(a[0] / unit - f) ? r : a);
   const db = form === 'DB' ? row[3] : 20 * Math.log10(form === 'MA' ? row[3] : Math.hypot(row[3], row[4]));
-  const read = Number(shown.split(/\n/).join(' ').match(/S21 \S+\s+([−-]?[\d.]+) dB/)[1].replace('−', '-'));
+  const read = Number(shown.split(/\n/).join(' ').match(/S21 step_line\s+([−-]?[\d.]+) dB/)[1].replace('−', '-'));
   assert.ok(Math.abs(read - db) < .001, `S21 readout ${read} vs file ${db}`);
   pass('chart fills the page and the cursor reads the measured sample');
 

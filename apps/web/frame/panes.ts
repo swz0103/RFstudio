@@ -14,10 +14,10 @@ export function grip(pane:HTMLElement,side:'left'|'right',key:string,start:numbe
  const out=side==='right'?1:-1;bar.onpointerdown=e=>{if(e.button)return;const x=e.clientX,w=width;drag(e,m=>set(w+out*(m.clientX-x)),()=>keep(key,width))};bar.ondblclick=()=>{set(start);keep(key,width)};
  bar.onkeydown=e=>{const d=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;if(d){e.preventDefault();e.stopPropagation();set(width+out*d*16);keep(key,width)}};set(width);pane.classList.add('w-pane');pane.append(bar);
 }
-/** A window with settings that floats over the page and is moved by its head, or stands fixed at the side of it, as the user likes. Gives the button that changes between the two. */
+/** Settings that stand beside the page, which makes room for them, or float over it and are moved by their head, as the user likes. Gives the button that changes between the two. */
 export function floating(box:HTMLElement,head:string,key:string):HTMLButtonElement{
  const pin=iconAct('pin','',()=>{keep(key,!box.classList.contains('w-docked'));dock(!box.classList.contains('w-docked'))}),dock=(on:boolean)=>{box.classList.toggle('w-docked',on);box.style.left=box.style.right=box.style.top='';pin.setAttribute('aria-pressed',String(on));pin.setAttribute('aria-label','固定在右邊');pin.title=on?'改成浮動視窗':'固定在右邊'};
- pin.classList.add('w-pin');dock(recall(key,(v):v is boolean=>typeof v==='boolean',false));
+ pin.classList.add('w-pin');dock(recall(key,(v):v is boolean=>typeof v==='boolean',true));
  box.classList.add('w-float');box.addEventListener('pointerdown',e=>{const t=e.target as Element;if(e.button||!t.closest(head)||box.classList.contains('w-docked')&&innerWidth>900||t.closest('button,input,select'))return;
   const frame=box.offsetParent as HTMLElement|null;if(!frame)return;const r=box.getBoundingClientRect(),f=frame.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;
   drag(e,m=>{box.style.right='auto';box.style.left=Math.max(4,Math.min(f.width-r.width-4,m.clientX-f.left-dx))+'px';box.style.top=Math.max(4,Math.min(f.height-60,m.clientY-f.top-dy))+'px'})});

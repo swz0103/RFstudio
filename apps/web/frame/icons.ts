@@ -38,7 +38,7 @@ export const ICONS:Readonly<Record<string,string>>={
  back:'<path d="M4 5v5h5"/><path d="M4.500 10a8 8 0 1 1-.5 4M12 8v4.500l3 2"/>',
  m2:'<circle cx="7" cy="12" r="3.200"/><circle cx="17" cy="12" r="3.200"/>',
  m4:'<circle cx="7" cy="7" r="2.700"/><circle cx="17" cy="7" r="2.700"/><circle cx="7" cy="17" r="2.700"/><circle cx="17" cy="17" r="2.700"/>',
- more:'<path d="m6 15 6-6 6 6"/>',
+ more:'<path d="m6 15 6-6 6 6"/>',rest:'<path d="M5 6h14M5 12h14M9 17l3 3 3-3"/>',
  down:'<path d="m7 10 5 5 5-5"/>',
  list:'<rect x="3" y="4.500" width="18" height="15" rx="2.500"/><path d="M9 4.500v15M5 8.500h2M5 12h2"/>',
  lib:'<rect x="3" y="4.500" width="18" height="15" rx="2.500"/><path d="M10 4.500v15M5 9l3 1.500L5 12z"/>',

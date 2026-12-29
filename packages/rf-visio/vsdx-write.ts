@@ -7,8 +7,7 @@ import {boundsOf,contoursOf,type Contour,type P,type Seg} from './contours';
 import {type Connector,type Drawing,type Shape,type Port,type ShapeStyle,SIDE_PORTS,defaultStyle,defaultWireStyle,layerNames,portPosition,shapeBounds,shapeLayer,shapePorts,transformPoint,vectorNodes,wireCurve,wirePoints} from './drawing';
 import {type ArrowHead,type HeadKind,type LineType,PLAIN_HEAD} from './line-ends';
 import {gridAt,paperOf} from './page-setup';
-import {backParts,type Box,caption,overParts,textWidth,wireText,wireTextPlace} from './svg';
-import {spec} from './symbols';
+import {backParts,type Box,caption,marksOf,overParts,textWidth,wireText,wireTextPlace} from './svg';
 /** Writes pages as a Visio drawing (.vsdx): parts and groups stay parts and groups, wires are connectors glued to them. */
 const NS='http://schemas.microsoft.com/office/visio/2012/main',REL='http://schemas.openxmlformats.org/officeDocument/2006/relationships',PACK='http://schemas.openxmlformats.org/package/2006',MS='http://schemas.microsoft.com/visio/2010/relationships',HEAD='<?xml version="1.0" encoding="utf-8" standalone="yes"?>\n';
 const ARROW:Record<HeadKind,number>={triangle:13,hollow:14,open:1,stealth:5,diamond:11,hollowdiamond:22,dot:10,circle:20,square:21,bar:25,slash:9},ARROW_SIZE=[.75,.85,1,1.3,1.7,2.4,3.2],LINE:Record<LineType,number>={solid:1,dash:2,dot:3,dashdot:4,dashdotdot:5,longdash:16};
@@ -68,7 +67,7 @@ class PageWriter{
  private held(s:Shape):readonly Port[]{const own=shapePorts(s);if(own.length)return own;const used=new Set(this.d.connectors.flatMap(w=>[w.from,w.to]).filter(e=>e.shapeId===s.id).map(e=>e.portId));return used.size?SIDE_PORTS.filter(p=>used.has(p.id)):own}
  /** One part: a single shape where that says everything, else a group of its lines and letters. */
  private part(s:Shape,of:Box):string{
-  const a=s.style??defaultStyle,id=++this.n,runs=s.kind==='image'?[]:runsOf(s),marks=s.glyph||s.rings||s.bare?[]:spec(s.kind).marks??[],said=caption(s),frame=solid(union([shapeBounds(s),...(runs.length?[boundsOf(runs.flatMap(r=>r.items.map(q=>q.c)))]:[])]));this.sheets.set(s.id,id);
+  const a=s.style??defaultStyle,id=++this.n,runs=s.kind==='image'?[]:runsOf(s),marks=marksOf(s),said=caption(s),frame=solid(union([shapeBounds(s),...(runs.length?[boundsOf(runs.flatMap(r=>r.items.map(q=>q.c)))]:[])]));this.sheets.set(s.id,id);
   const w=said.lines.length?words(said.lines,said.box,said.anchor,faceOf(a),frame,this.fields):{cells:'',sections:'',text:''},ports=this.held(s).map((p,i)=>{const q=transformPoint(s,p.x*s.width,p.y*s.height);return row(i,cell('X',(q.x-frame.x)/96,`Width*${num((q.x-frame.x)/frame.width)}`)+cell('Y',(frame.y+frame.height-q.y)/96,`Height*${num((frame.y+frame.height-q.y)/frame.height)}`)+cell('DirX',0)+cell('DirY',0)+cell('Type',0)+cell('AutoGen',0)+cell('Prompt',''),'Connection')}),glue=ports.length?section('Connection',ports.join('')):'';
   const own=w.cells+this.member(s),tail=w.sections+glue+w.text+'</Shape>';
   if(s.kind==='image'){

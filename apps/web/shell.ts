@@ -16,7 +16,7 @@ import {startCurve} from './data/curve-tool';
 import {openSearch,type Command} from './search';
 import type {Tab} from './props';
 import {ANALYSES,ToolsPage} from './tools-page';
-import {plotFile} from './files';
+import {plotFile,plotTogether} from './files';
 import {LastPage} from './landing';
 
 export type Page='desk'|'cal'|'chart'|'analysis'|'diagram';
@@ -133,13 +133,14 @@ export function initBench(host:BenchHost):Bench{
  return {
   changed(){if(queued)return;queued=true;queueMicrotask(()=>{queued=false;paint()})},
   imported(ids){
-   if(page==='analysis')tools.receive(ids);
+   if(page==='analysis')tools.receive(ids);else if(page==='cal')cal.arrived(ids);
    const files=host.sources().filter(s=>ids.includes(s.id));if(!files.length||page==='cal'||page==='analysis'||page==='diagram')return;
+   if(page==='chart'&&chart.arrived(files)){go('chart');return}
    const measured=files.filter(s=>host.parsed(s.id)?.net),table=files.find(s=>!measured.includes(s));
    // Columns have to be looked at first; next to a measurement they wait in the list.
    if(table&&(!measured.length||host.plots().length)){go('chart');chart.table(table.id);return}
    // The first files are drawn at once; later ones wait for the user to choose.
-   if(!host.plots().length)plotFile(host,measured.at(-1)!);
+   if(!host.plots().length){if(measured.length>1)plotTogether(host,measured);else plotFile(host,measured[0])}
    go('chart');if(innerWidth>900&&(files.length>1||host.plots().length>1))chart.toggle('data',true);
   },
   async drawings(files){go('diagram');await diagram.receive(files)},

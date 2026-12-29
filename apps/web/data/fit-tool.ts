@@ -25,6 +25,8 @@ export class FitTool extends ToolFrame{
  private take=async(text:string|undefined,at:CurvePick)=>{const id=await freshTable(this.host,text);if(id){at.file=id;this.render()}};
  private ask(at:CurvePick){openPaste('貼上數據','從試算表複製，或每列「X, Y」',t=>{readClipboard(t);void this.take(t,at)})}
  paste(text:string){void this.take(text,this.pick)}
+ protected ready(){return this.pick.ready()}
+ protected begin(id:string){this.pick.file=id;this.render()}
  protected chooser(){return this.pick.chooser(this.ways(),()=>this.expect(),()=>this.render())}
  protected bring(ids:readonly string[]){this.pick.file=ids[0]??''}
  protected ways():(readonly [string,()=>void])[]{return [['貼上數據',()=>this.ask(this.pick)]]}

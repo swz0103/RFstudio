@@ -5,7 +5,7 @@ import {anchorOf,resizePaper,snapEach,snapPage,snapTogether,stepTo,turnedEnd,typ
 import {gridAt,MM,netOf,paperOf} from '../../../packages/rf-visio/page-setup';
 import {isOpenLine} from '../../../packages/rf-visio/line-touch';
 import {fitShell,shapeOf} from '../../../packages/rf-visio/shape-ops';
-import {topGroup,addCubicPath,addPolyline,addShape,copySelection,deletePolylineVertex,dragVectorNode,expandGroups,insertCubicAnchor,insertPolylineVertex,labelWire,mergeCubicAnchor,pasteSelection,placeCaption,setCustomPorts,setParams,portPosition,removeWire,renameShape,rotateSelection,selectionBounds,setPage,shapeBounds,shapePorts,transformPoint,vectorNodes,wireCurve,wirePoints,type WireStyle,type CableKind,type Drawing,type Endpoint,type Shape} from '../../../packages/rf-visio/drawing';
+import {topGroup,addCubicPath,addPolyline,addShape,copySelection,deletePolylineVertex,dragVectorNode,expandGroups,insertCubicAnchor,insertPolylineVertex,labelWire,markShape,mergeCubicAnchor,pasteSelection,placeCaption,setCustomPorts,setParams,portPosition,removeWire,renameShape,rotateSelection,selectionBounds,setPage,shapeBounds,shapePorts,transformPoint,vectorNodes,wireCurve,wirePoints,type WireStyle,type CableKind,type Drawing,type Endpoint,type Shape} from '../../../packages/rf-visio/drawing';
 import {guidedDrag,type Gap,type Guide} from '../../../packages/rf-visio/guides';
 import {evenOut} from '../../../packages/rf-visio/even';
 import {hitWire,marqueeSelection,marqueeWires,nearestPort,pullSelection,resizeShape,stretchShape,zoomAt,type Point,type ResizeHandle,type Viewport} from '../../../packages/rf-visio/interaction';
@@ -13,7 +13,7 @@ import {healNodes,isLoose,middleOf,wireNear} from '../../../packages/rf-visio/ju
 import {drawWire,holdLine,holds,lineNear,linePoints,moveEnd,tidyLines,type Spot} from '../../../packages/rf-visio/line';
 import {isDrawn,nearestPlace,places} from '../../../packages/rf-visio/places';
 import {applyJoin,applySplice,attachNext,findJoin,findSplice,freePort,newShape} from '../../../packages/rf-visio/join';
-import {caption,drawingBox,drawingMarkup,wireTextPlace,wireText} from '../../../packages/rf-visio/svg';
+import {caption,drawingBox,drawingMarkup,marksOf,wireTextPlace,wireText} from '../../../packages/rf-visio/svg';
 import {straightenWires,moveWirePiece,portDirection,refreshSmart,wirePieces} from '../../../packages/rf-visio/smart-route';
 import {spec,type SymbolKind} from '../../../packages/rf-visio/symbols';
 import {paintLook,pickLook,type Look} from '../../../packages/rf-visio/text';
@@ -216,7 +216,9 @@ export class DiagramCanvas{
   const hit=wireNear(d,p,9/z,from?.port);if(hit&&hit.id!==from?.wire){const l=wirePoints(d,d.connectors.find(q=>q.id===hit.id)!);return {at:along(hit.at,l[hit.segment-1],l[hit.segment],MM-.01),wire:hit.id}}
   const line=lineNear(d,p,9/z,o.not);if(line&&line.id!==from?.line)return {at:along(line.at,line.a,line.b,0),line:line.id};
   const id=this.part(p),body=id?d.shapes.find(q=>q.id===id):undefined;if(body&&!body.locked&&!isLoose(body)&&(!isDrawn(body)||Math.min(body.width,body.height)<=10*MM&&!isOpenLine(body))){const to=from?from.at:p,far=(e:Endpoint)=>{const q=portPosition(d,e);return Math.hypot(q.x-to.x,q.y-to.y)},e=places(body).map(q=>({shapeId:body.id,portId:q.id})).filter(q=>q.shapeId!==from?.port?.shapeId).sort((u,v)=>(from?Number(freePort(d,v))-Number(freePort(d,u)):0)||far(u)-far(v))[0];if(e)return {at:portPosition(d,e),port:e}}
-  return {at:this.aim(p,o.not)};
+  const at=this.aim(p,o.not);if(!from||!this.snap)return {at};
+  // A line that was meant level or upright is, also when its start holds on beside the grid.
+  const a=from.at,x=Math.abs(p.x-a.x),y=Math.abs(p.y-a.y),reach=Math.max(8/z,this.net.snap*.51);return {at:y<=reach&&x>4*y?{...at,y:a.y}:x<=reach&&y>4*x?{...at,x:a.x}:at};
  }
  /** New wires look like the others of this page. */
  private get wireLook():WireStyle{const {cornerRadius,...q}=WIRE_STYLE;return this.store.drawing.page?.sharp?q:{...q,cornerRadius}}
@@ -450,16 +452,17 @@ export class DiagramCanvas{
   const p=this.at(e),name=this.nameAt(p);if(name){this.named='';this.write({shape:name});return}
   const within=this.store.drawing.shapes.find(q=>q.id===this.part(p));if(within?.groupId){if(within.kind==='annotation'){while(this.store.drawing.shapes.find(q=>q.id===within.id)?.groupId&&this.store.enter(within.id));this.write({shape:within.id})}else{this.store.enter(within.id)}return}
   const d=this.store.drawing,id=this.part(p);if(e.timeStamp-this.entered<500&&d.shapes.find(q=>q.id===id)?.kind!=='annotation')return;
-  if(id){const s=d.shapes.find(q=>q.id===id)!;if(!s.locked&&vectorNodes(s)&&!s.label)this.editNodes(id);else this.write({shape:id});return}
+  if(id){const s=d.shapes.find(q=>q.id===id)!;if(!s.locked&&vectorNodes(s)&&!s.label)this.editNodes(id);else this.write({shape:id,inner:true});return}
   const wire=hitWire(d,p,7/this.view.zoom);if(wire){this.store.pick([],wire);this.write({wire})}
  }
  /** Type on the drawing itself, where the text will stand. */
- write(at:{shape?:string;wire?:string},fresh?:Shape){
+ write(at:{shape?:string|undefined;wire?:string|undefined;/** The letters inside a symbol that has any, rather than its name. */inner?:boolean|undefined},fresh?:Shape){
   this.closeEditor();const s=this.store,d=s.drawing,z=this.view.zoom,shape=fresh??(at.shape&&d.shapes.find(q=>q.id===at.shape)),wire=at.wire&&d.connectors.find(q=>q.id===at.wire);if(!shape&&!wire||shape&&shape.locked){if(shape)this.on.report('這個物件鎖定了；先解除鎖定');return}
-  let c:Point,size:number,text:string;if(shape){const b=caption(shape).box;c={x:b.x+b.width/2,y:b.y+b.height/2};size=shape.style?.fontSize??13;text=shape.label}else{const q=wireTextPlace(d,wire as Exclude<typeof wire,''|undefined>);c={x:q.x,y:q.y-10};size=wireText(wire as Exclude<typeof wire,''|undefined>);text=(wire as {label?:string}).label??''}
-  const box=el('textarea','bd-type');box.value=text;box.rows=1;box.setAttribute('aria-label',shape?'元件文字':'線上的文字');box.style.fontSize=Math.max(12,size*z)+'px';const p=this.toScreen(c),grow=()=>{box.style.width='40px';box.style.height='0';box.style.width=Math.max(90,box.scrollWidth+18)+'px';box.style.height=box.scrollHeight+'px';box.style.left=p.x+'px';box.style.top=p.y+'px';seen.style.left=p.x+'px';seen.style.top=p.y+box.offsetHeight/2+6+'px';const as=formatted(box.value);seen.hidden=!as;if(as)refill(seen,...richNodes(box.value))};const seen=el('div','bd-type-seen');seen.hidden=true;textKeys(box);
+  const inside=at.inner&&shape&&!shape.bare&&!shape.glyph&&!shape.rings?spec(shape.kind).marks??[]:[];
+  let c:Point,size:number,text:string;if(shape&&inside.length){const seen=marksOf(shape),used=seen.length?seen:inside,q=used.map(m=>transformPoint(shape,m.x*shape.width/100,m.y*shape.height/100));c={x:q.reduce((n,v)=>n+v.x,0)/q.length,y:q.reduce((n,v)=>n+v.y,0)/q.length};size=used[0].size*Math.min(shape.width,shape.height)/100;text=shape.mark??inside.map(m=>m.text).join('\n')}else if(shape){const b=caption(shape).box;c={x:b.x+b.width/2,y:b.y+b.height/2};size=shape.style?.fontSize??13;text=shape.label}else{const q=wireTextPlace(d,wire as Exclude<typeof wire,''|undefined>);c={x:q.x,y:q.y-10};size=wireText(wire as Exclude<typeof wire,''|undefined>);text=(wire as {label?:string}).label??''}
+  const box=el('textarea','bd-type');box.value=text;box.rows=1;box.setAttribute('aria-label',inside.length?'元件裡的文字':shape?'元件文字':'線上的文字');box.style.fontSize=Math.max(12,size*z)+'px';const p=this.toScreen(c),grow=()=>{box.style.width='40px';box.style.height='0';box.style.width=Math.max(90,box.scrollWidth+18)+'px';box.style.height=box.scrollHeight+'px';box.style.left=p.x+'px';box.style.top=p.y+'px';seen.style.left=p.x+'px';seen.style.top=p.y+box.offsetHeight/2+6+'px';const as=formatted(box.value);seen.hidden=!as;if(as)refill(seen,...richNodes(box.value))};const seen=el('div','bd-type-seen');seen.hidden=true;textKeys(box);
   let done=false;const finish=(ok:boolean)=>{if(done)return;done=true;const v=box.value.replace(/\s+$/,'');this.editor=undefined;box.remove();seen.remove();
-   if(fresh){if(ok&&v.trim())s.edit(q=>this.placed(addShape(q,{...fresh,label:v}),[fresh.id]),[fresh.id])}else if(shape){if(ok&&v!==shape.label)s.edit(q=>renameShape(q,shape.id,v))}else if(ok&&v!==text)s.edit(q=>labelWire(q,at.wire!,v.replace(/\n/g,' ')))};
+   if(fresh){if(ok&&v.trim())s.edit(q=>this.placed(addShape(q,{...fresh,label:v}),[fresh.id]),[fresh.id])}else if(shape&&inside.length){if(ok&&v!==text)s.edit(q=>markShape(q,shape.id,v))}else if(shape){if(ok&&v!==shape.label)s.edit(q=>renameShape(q,shape.id,v))}else if(ok&&v!==text)s.edit(q=>labelWire(q,at.wire!,v.replace(/\n/g,' ')))};
   box.oninput=grow;box.onblur=()=>finish(true);box.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'){finish(false);this.svg.focus()}else if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();finish(true);this.svg.focus()}};this.editor=box;this.root.append(seen,box);grow();box.focus();box.select();
  }
  private closeEditor(){const b=this.editor;if(b)b.blur()}

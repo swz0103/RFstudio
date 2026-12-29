@@ -14,7 +14,7 @@ export interface GridEvents{
  selected():void;write(r:number,c:number,text:string):boolean;clear(range:Range):void;paste(r:number,c:number,text:string):void;
  menu(e:MouseEvent,column:number|null):void;/** Whole columns were chosen; none after a press on a cell. */pick(columns:ReadonlySet<number>):void;
  addColumn():void;addRow():void;/** Empty rows before row `at`. */insertRows(at:number,count:number):void;dropRows(from:number,to:number):void;rowMenu(e:MouseEvent):void;insertColumn(at:number):void;dropColumns(from:number,to:number):void;moveColumn(from:number,to:number):void;rename(c:number,name:string):boolean;resize(c:number,width:number|undefined):void;
- /** Copy the first row, or the first column, of the range over the rest. */fill(range:Range,down:boolean):void;filter(c:number):void}
+ /** Copy the first row, or the first column, of the range over the rest. */fill(range:Range,down:boolean):void;/** Carry on what stands in `from` over the rest of `to`; `other` counts up where copying is usual, and the other way round. */series(from:Range,to:Range,other:boolean):void;filter(c:number):void}
 const HEAD=38;const ROW=24,NUMBER=46,STATE=84,ADD=38;
 /** A number as its column writes it. */
 export function written(v:number|string|null|undefined,f?:ColumnFormat):string{if(!f||typeof v!=='number'||!Number.isFinite(v))return show(v);const t=f.style==='fixed'?Math.abs(v)<1e21?v.toFixed(f.digits):String(v):f.style==='sci'?v.toExponential(f.digits).replace('e+','e'):String(Number(v.toPrecision(f.digits)));return t.replace(/-/g,'−')}
@@ -22,16 +22,17 @@ export const show=(v:number|string|null|undefined)=>typeof v==='string'?v:v===nu
 const long=(t:string)=>[...t].reduce((n,c)=>n+(c.charCodeAt(0)>255?13:7.3),0);
 /** Spreadsheet surface: arrows, ranges, typing, copy and paste, and columns worked on by their heads. Only the visible rows exist in the page. */
 export class Grid{
- readonly root=el('div','b-table');private readonly head=el('tr');private readonly body=el('tbody');private readonly table=el('table');private readonly cols=el('colgroup');private readonly blank=el('div','b-blank');private readonly blankHead=el('div','b-blank-head');private readonly stop=new AbortController();
+ readonly root=el('div','b-table');private readonly head=el('tr');private readonly body=el('tbody');private readonly table=el('table');private readonly cols=el('colgroup');private readonly blank=el('div','b-blank');private readonly blankHead=el('div','b-blank-head');private readonly dot=el('i','b-fill-dot');private readonly reach=el('div','b-fill-reach');private readonly stop=new AbortController();
  private model!:GridModel;private from=-1;private at={r:0,c:0};private end={r:0,c:0};private editor:HTMLInputElement|null=null;private dragging=false;private chosen=new Set<number>();
  constructor(private readonly events:GridEvents){
-  const thead=el('thead','',this.head),{signal}=this.stop;this.table.append(this.cols,thead,this.body);this.root.append(this.blank,this.blankHead,this.table);this.root.tabIndex=0;this.root.setAttribute('role','grid');this.root.setAttribute('aria-label','數值');
+  const thead=el('thead','',this.head),{signal}=this.stop;this.table.append(this.cols,thead,this.body);this.dot.title='拖曳往下或往旁邊填滿，連按兩下填到最後一列';this.dot.onpointerdown=e=>this.pullFill(e);this.root.append(this.blank,this.blankHead,this.table,this.dot);this.root.tabIndex=0;this.root.setAttribute('role','grid');this.root.setAttribute('aria-label','數值');
   this.root.onscroll=()=>this.fill();onResize(this.root,()=>{this.from=-1;if(this.model){this.fill();this.cover()}});
   this.root.onkeydown=e=>this.key(e);
   this.root.onpointerdown=e=>{const row=(e.target as Element).closest<HTMLElement>('td.b-rownum[data-row]');if((e.target as Element).closest('.b-plus'))return;if(row&&!e.button){e.preventDefault();this.commit();this.root.focus({preventScroll:true});const r=Number(row.dataset.row),c=this.model.columns.length-1;if(!e.shiftKey)this.at={r,c:0};else this.at={r:this.at.r,c:0};this.end={r,c};this.whole(new Set());return}
-   const p=this.cellAt(e.target);if(!p||e.button===2&&this.inside(p.r,p.c))return;if((e.target as HTMLElement).closest('input'))return;e.preventDefault();this.commit();this.root.focus({preventScroll:true});if(e.shiftKey)this.end=p;else{this.at=p;this.end=p}this.dragging=e.button===0;this.whole(new Set())};
+   if(e.target===this.dot)return;const p=this.cellAt(e.target);if(!p||e.button===2&&this.inside(p.r,p.c))return;if((e.target as HTMLElement).closest('input'))return;e.preventDefault();this.commit();this.root.focus({preventScroll:true});if(e.shiftKey)this.end=p;else{this.at=p;this.end=p}this.dragging=e.button===0;this.whole(new Set())};
   this.root.onpointermove=e=>{if(!this.dragging)return;const p=this.cellAt(document.elementFromPoint(e.clientX,e.clientY));if(p&&(p.r!==this.end.r||p.c!==this.end.c)){this.end=p;this.paint();this.events.selected()}};
   addEventListener('pointerup',()=>{this.dragging=false},{signal});
+  this.dot.ondblclick=e=>{e.stopPropagation();const q=this.range,end=this.model.rows-1;if(q.bottom<end)this.events.series(q,{...q,bottom:end},false)};
   this.root.ondblclick=e=>{if(this.cellAt(e.target))this.edit()};
   this.root.oncontextmenu=e=>{const row=(e.target as Element).closest<HTMLElement>('td.b-rownum[data-row]');if(row&&Number(row.dataset.row)<this.model.rows){e.preventDefault();e.stopPropagation();const r=Number(row.dataset.row),q=this.range;if(!(this.rowsChosen&&r>=q.top&&r<=q.bottom)){this.at={r,c:0};this.end={r,c:this.model.columns.length-1};this.whole(new Set())}this.events.rowMenu(e);return}const p=this.cellAt(e.target);if(!p)return;e.preventDefault();e.stopPropagation();this.events.menu(e,null)};
   // Firefox sends copy and paste to the page, not to the focused table, so both are taken at the top.
@@ -41,6 +42,7 @@ export class Grid{
   document.addEventListener('paste',e=>{if(!here())return;e.preventDefault();e.stopPropagation();this.events.paste(this.range.top,this.range.left,e.clipboardData?.getData('text/plain')??'')},{capture:true,signal});
  }
  dispose(){this.stop.abort()}
+ choose(q:Range){this.at={r:q.top,c:q.left};this.end={r:q.bottom,c:q.right};this.fill();this.whole(new Set())}
  get range():Range{const {at:a,end:b}=this;return {top:Math.min(a.r,b.r),bottom:Math.max(a.r,b.r),left:Math.min(a.c,b.c),right:Math.max(a.c,b.c)}}
  get active(){return this.at}
  /** Whole rows are chosen, and not simply everything. */
@@ -94,6 +96,23 @@ export class Grid{
  private paint(){
   const m=this.model,q=this.range,many=q.top!==q.bottom||q.left!==q.right;
   for(const td of Array.from(this.body.querySelectorAll<HTMLElement>('td[data-c]'))){const r=Number(td.dataset.r),c=Number(td.dataset.c),s=r<m.rows?m.state(r,c):'',cls=[this.chosen.has(c)?'on':'',s,many&&this.inside(r,c)?'in':'',r===this.at.r&&c===this.at.c?'at':'',m.columns[c].locked?'locked':'',m.columns[c].words?'words':''].filter(Boolean).join(' ');if(td.className!==cls)td.className=cls}
+  this.corner();
+ }
+ /** The small square at the end of what is chosen. */
+ private corner(){
+  const q=this.range,td=this.editor||q.top>=this.model.rows?null:this.cell(Math.min(q.bottom,this.model.rows-1),q.right);this.dot.hidden=!td||!this.model.editable;if(!td)return;this.dot.style.left=td.offsetLeft+td.offsetWidth+'px';this.dot.style.top=td.offsetTop+td.offsetHeight+'px';
+ }
+ /** Pull the square: the cells it passes carry on the numbers, upright or level, whichever way it went further. */
+ private pullFill(e:PointerEvent){
+  if(e.button)return;e.stopPropagation();const from=this.range,q={...from,bottom:Math.min(from.bottom,this.model.rows-1)},box=this.root;let to:Range=q,last=e,other=e.ctrlKey;box.focus({preventScroll:true});
+  const show=()=>{const a=this.cell(Math.max(to.top,this.from),to.left),b=this.cell(to.bottom,to.right)??Array.from(this.body.querySelectorAll<HTMLElement>(`td[data-c="${to.right}"]`)).at(-1);if(!a||!b)return;Object.assign(this.reach.style,{left:a.offsetLeft+'px',top:a.offsetTop+'px',width:b.offsetLeft+b.offsetWidth-a.offsetLeft+'px',height:b.offsetTop+b.offsetHeight-a.offsetTop+'px'});if(!this.reach.isConnected)box.append(this.reach)};
+  const follow=()=>{
+   const r=box.getBoundingClientRect(),x=Math.max(r.left+NUMBER+2,Math.min(r.left+box.clientWidth-2,last.clientX)),y=Math.max(r.top+HEAD+2,Math.min(r.top+box.clientHeight-2,last.clientY)),p=this.cellAt(document.elementsFromPoint(x,y).find(n=>n.matches('td[data-c]'))??null);if(!p)return;
+   const row=Math.min(p.r,this.last),down=Math.max(0,row-q.bottom,q.top-row),side=Math.max(0,p.c-q.right,q.left-p.c);to=!down&&!side?q:down*ROW>=side*108?row>q.bottom?{...q,bottom:row}:{...q,top:row}:p.c>q.right?{...q,right:p.c}:{...q,left:p.c};show();
+  };
+  // Held at the edge, the table goes on under it.
+  const roll=setInterval(()=>{const r=box.getBoundingClientRect(),dy=last.clientY>r.top+box.clientHeight-14?ROW:last.clientY<r.top+HEAD+6?-ROW:0,dx=last.clientX>r.left+box.clientWidth-14?40:last.clientX<r.left+NUMBER+6?-40:0;if(!dx&&!dy||last===e)return;box.scrollTop+=dy;box.scrollLeft+=dx;this.fill();follow()},60);
+  drag(e,m=>{last=m;other=m.ctrlKey;follow()},m=>{clearInterval(roll);this.reach.remove();if(m.type==='pointerup'&&to!==q)this.events.series(q,to,other)});
  }
  select(r:number,c:number,extend=false){
   const p={r:Math.max(0,Math.min(this.last,r)),c:Math.max(0,Math.min(this.model.columns.length-1,c))};if(extend)this.end=p;else{this.at=p;this.end=p}
@@ -124,7 +143,7 @@ export class Grid{
  edit(start?:string){
   const {r,c}=this.at;
   this.select(r,c);const td=this.cell(r,c);if(!td)return;const i=el('input','b-cell-edit');i.value=start??this.typed(r,c);i.setAttribute('aria-label','儲存格');i.inputMode=this.model.columns[c].words?'text':'decimal';i.spellcheck=false;
-  this.editor=i;refill(td,i);i.focus();if(start===undefined)i.select();
+  this.dot.hidden=true;this.editor=i;refill(td,i);i.focus();if(start===undefined)i.select();
   i.onkeydown=e=>{e.stopPropagation();const move=(dr:number,dc:number)=>{e.preventDefault();if(this.commit()){this.select(r+dr,c+dc);this.root.focus({preventScroll:true})}};
    if(e.key==='Enter')move(e.shiftKey?-1:1,0);else if(e.key==='Tab')move(0,e.shiftKey?-1:1);else if(e.key==='ArrowDown')move(1,0);else if(e.key==='ArrowUp')move(-1,0);else if(e.key==='Escape'){e.preventDefault();this.stopEdit();this.redraw();this.root.focus({preventScroll:true})}};
   i.onblur=()=>{if(this.editor===i)this.commit()};

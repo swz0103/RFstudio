@@ -35,6 +35,8 @@ type VectorPoint={x:number;y:number};
 export type Shape = {id:string; kind:SymbolKind; x:number; y:number; width:number; height:number; label:string;style?:ShapeStyle;rotation?:number;flipX?:boolean;flipY?:boolean;groupId?:string;hidden?:boolean;locked?:boolean;layer?:string;ports?:Port[];glyph?:GlyphPrimitive[];rings?:VectorPoint[][];
  /** Only ports, name and numbers of the part: its lines are separate objects of the same group. */
  bare?:true;
+ /** Own letters inside the symbol, a line for each place; without it the symbol says what it is. */
+ mark?:string;
  /** Where the name stands; without it the program finds a place. */
  caption?:CaptionPlace;
  /** What the part does to a signal; read by the chain budget and shown under its name. */
@@ -225,7 +227,7 @@ export function renameLayer(d:Drawing,oldName:string,newName:string):Drawing{
 }
 export function addShape(d:Drawing,s:Shape):Drawing {
  if(s.layer!==undefined)validateLayerName(s.layer);
- if(s.bare!==undefined&&s.bare!==true)throw Error("Invalid shape");
+ if(s.bare!==undefined&&s.bare!==true||s.mark!==undefined&&(typeof s.mark!=="string"||s.mark.length>200))throw Error("Invalid shape");
  if(s.ports!==undefined&&s.kind!=="block"&&!s.bare)throw Error("Custom ports require RF block");
  const ports=s.ports===undefined?undefined:validateCustomPorts(s.ports);
  if(s.glyph!==undefined&&s.kind!=="block")throw Error("Custom glyph requires RF block");
@@ -263,7 +265,7 @@ export function replaceRfSymbol(d:Drawing,id:string,kind:SymbolKind,portMap:Read
  if(Object.keys(portMap).some(p=>!used.has(p)||!oldPorts.has(p)))throw Error('Unknown connected port mapping');
  const resolved=new Map<string,string>();for(const port of used){const dest=Object.prototype.hasOwnProperty.call(portMap,port)?portMap[port]:port;if(!target.has(dest)||[...resolved.values()].includes(dest))throw Error('Assign a distinct valid destination for every connected port: '+port);resolved.set(port,dest);}
  const endpoint=(e:Endpoint):Endpoint=>e.shapeId===id?{...e,portId:resolved.get(e.portId)!}:e;
- const next={...d,shapes:d.shapes.map(s=>s.id===id?{...s,kind,label:s.label===s.kind?kind:s.label===spec(s.kind).name?spec(kind).name:s.label}:s),connectors:d.connectors.map(w=>w.from.shapeId===id||w.to.shapeId===id?{...w,from:endpoint(w.from),to:endpoint(w.to)}:w)};
+ const {mark:_own,...bare}=old,next={...d,shapes:d.shapes.map(s=>s.id===id?{...bare,kind,label:s.label===s.kind?kind:s.label===spec(s.kind).name?spec(kind).name:s.label}:s),connectors:d.connectors.map(w=>w.from.shapeId===id||w.to.shapeId===id?{...w,from:endpoint(w.from),to:endpoint(w.to)}:w)};
  for(const w of next.connectors)if(w.from.shapeId===id||w.to.shapeId===id){portPosition(next,w.from);portPosition(next,w.to);if(w.from.shapeId===w.to.shapeId&&w.from.portId===w.to.portId)throw Error('Replacement creates a self-short');}
  assertLockedUnchanged(d,next);return next;
 }
@@ -449,6 +451,11 @@ export function renameShape(d:Drawing,id:string,label:string):Drawing{
  return {...d,shapes:d.shapes.map(s=>s.id===id?{...s,label}:s)};
 }
 
+/** Change the letters inside a symbol; its own ones need nothing stored. */
+export function markShape(d:Drawing,id:string,mark:string):Drawing{
+ const own=(spec(d.shapes.find(s=>s.id===id)?.kind??"block").marks??[]).map(m=>m.text).join("\n");if(!own||mark.length>200)throw Error("Invalid label");
+ return {...d,shapes:d.shapes.map(s=>{if(s.id!==id)return s;const {mark:_old,...rest}=s;return mark===own?rest:{...rest,mark}})};
+}
 export function setVisibility(d:Drawing,ids:readonly string[],visible:boolean):Drawing{
  const set=new Set(expandGroups(d,ids));if(!set.size||typeof visible!=="boolean")throw Error("Invalid visibility");
  return {...d,shapes:d.shapes.map(s=>set.has(s.id)?{...s,hidden:!visible}:s)};

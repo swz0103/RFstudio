@@ -18,7 +18,7 @@ export class PartLibrary{
   const first=['儀器','接頭與線材','放大器'];let open:string[]=first;try{const v=JSON.parse(localStorage.getItem(OPEN)??'null') as unknown;if(Array.isArray(v))open=v.length&&!v.some(g=>g==='我的元件'||GROUPS.includes(g as SymbolGroup))?first:v.map(String)}catch{/* preference only */}this.open=new Set(open);
   try{const raw=localStorage.getItem(OWN);if(raw)this.own=parseAssemblyLibrary(raw).assemblies}catch{/* A damaged list must not stop the page. */}
   this.names.textContent='名稱';this.names.title='放元件時把名稱寫在下面';const names=()=>this.names.setAttribute('aria-pressed',String(canvas.names));names();this.names.onclick=()=>{canvas.setNames(!canvas.names);names()};
-  const find=entry('搜尋元件','',()=>{});find.classList.add('b-find');find.placeholder='搜尋元件，例如 LNA';find.type='search';find.oninput=()=>{this.query=find.value.trim();this.render()};
+  const find=entry('搜尋元件','',()=>{});find.classList.add('b-find');find.placeholder='搜尋元件';find.type='search';find.oninput=()=>{this.query=find.value.trim();this.render()};
   this.root.append(el('div','b-panel-head',el('h2','','元件庫'),iconAct('close','收合元件庫',close)),el('div','bd-seek',find,this.names),this.list);this.render();
  }
  private part(kind:SymbolKind){return this.pulled(partButton(kind,()=>this.canvas.add(kind)),m=>this.canvas.bring(kind,m))}

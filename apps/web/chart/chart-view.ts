@@ -1,10 +1,10 @@
 import {renderPlot} from '../../../packages/chart/multi';
 import {tableChoice} from '../../../packages/app/resolve-plot';
 import {changeView,viewport} from '../../../packages/chart/viewport';
-import {defaults,freeAxis,type Plot} from '../../../packages/model/plot';
+import {defaults,freeAxis,unzoomed,type Plot} from '../../../packages/model/plot';
 import type {DisplaySize} from '../../../packages/model/plot-geometry';
 import type {TablePlace} from '../data/table-view';
-import {el,entry,refill} from '../dom';
+import {act,el,refill} from '../dom';
 import {arrange,pageSize} from '../figure';
 import type {Pane} from '../frame/windows';
 import type {BenchHost} from '../host';
@@ -12,10 +12,10 @@ import {openContextMenu} from '../menu';
 import {plainText} from '../../../packages/format/rich-text';
 import {attachNotes} from '../notes';
 import {previewChart} from './figure-rows';
-import {textTools} from '../rich-field';
 import type {FigureOutput} from '../output';
 import type {Tab} from '../props';
 import {attachReadout} from '../readout';
+import {colorHere,showPicked,typeHere} from './edit-here';
 import {attachInsets} from './inset';
 import {attachLegend} from './legend';
 import type {FormatTarget} from './pick';
@@ -26,7 +26,7 @@ export interface ChartOwner{
  /** A box is being drawn to zoom into. */boxing():boolean;box(on:boolean):void;
  /** Show the sheet that will be written instead of filling the window. */paper():boolean;
  /** Open the details at a tab, a setting or a curve. */details(tab:Tab,label?:string,trace?:string):void;
- /** Show the settings of what was pressed; the empty plane does not open them. */follow(target:FormatTarget):void;
+ /** Show the settings of what was pressed; the empty plane does not open them. */follow(target:FormatTarget):void;/** Not yet: the second press of two came. */wait():void;
  table(id:string,at:TablePlace):void;values(v:ReadonlyMap<string,string>):void;
 }
 /** Where the numbers of a point stand; a curve made from others has no row of its own. */
@@ -37,11 +37,12 @@ export function placeOf(host:BenchHost,p:Plot,hit:{traceId:string;index:number})
 export function seeAll(host:BenchHost,p:Plot){const s=structuredClone(p.settings??defaults());for(const k of ['x','left','right'] as const)s[k]=freeAxis(s[k]);delete s.rfRadius;host.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:s}})}
 /** One chart in its window. The drawing is laid out for the window it stands in, so no space around it is lost. */
 export class ChartView implements Pane{
- readonly root=el('div','b-stage');readonly icon='chart';private drawn='';private shown='';private marked:{traceId:string;index:number}|undefined;
+ readonly root=el('div','b-stage');readonly icon='chart';
+ /** After zooming one press leads back. */readonly extra=act('回到放大前',()=>{const p=this.plot;if(!p?.settings)return;const s=structuredClone(p.settings);for(const k of ['x','left','right'] as const)s[k]=unzoomed(s[k]);this.host.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:s}})},'b-back');private drawn='';private shown='';private marked:{traceId:string;index:number}|undefined;
  constructor(private readonly host:BenchHost,readonly id:string,private readonly out:FigureOutput,private readonly owner:ChartOwner){
-  this.root.addEventListener('dblclick',e=>{const p=this.plot;if(p&&!this.owner.boxing()&&!(e.target as Element).closest('input,button')){this.owner.details(this.lastHit?'curves':'look',undefined,this.lastHit);if(this.last&&!this.lastHit)this.owner.follow(this.last)}});
+  this.root.addEventListener('dblclick',e=>{const p=this.plot,t=this.last;if(!p||this.owner.boxing()||(e.target as Element).closest('input,button,.b-note-signs'))return;this.owner.wait();if(this.rename(p,e))return;const curve=t?.kind==='curve'?t.traceId:undefined;this.owner.details(curve?'curves':'look',undefined,curve);if(t&&!curve)this.owner.follow(t)});
  }
- private lastHit:string|undefined;private last:FormatTarget|undefined;
+ private last:FormatTarget|undefined;
  get plot():Plot|undefined{return this.host.plots().find(p=>p.id===this.id)}
  title(){return plainText(this.plot?.title??'')||'未命名'}
  private get size(){return this.root.clientWidth+'x'+this.root.clientHeight}
@@ -54,27 +55,49 @@ export class ChartView implements Pane{
  mark(at:{traceId:string;index:number}):boolean{this.marked=at;this.draw();return !!this.root.querySelector('.b-pin')}
  draw(){
   const p=this.plot;if(!p||!this.root.isConnected)return;const host=this.host,curves=host.curves(p),size=this.display,chart=el('div','b-canvas'),paper=this.paper;this.drawn=this.size;this.shown=this.key;
-  if(!p.traces.length){refill(this.root,el('div','b-empty',el('p','',host.sources().length?'點左邊的 S21 或任何一欄，就會畫在這裡':'先匯入量測檔')));this.root.oncontextmenu=e=>{e.preventDefault();e.stopPropagation()};return}
-  chart.innerHTML=renderPlot(p,curves,true,size??false);refill(this.root,el('div','plot-canvas',chart));this.root.classList.toggle('b-paper-view',paper);
+  if(!p.traces.length){this.extra.hidden=true;refill(this.root,el('div','b-empty',el('p','',host.sources().length?'點左邊的 S21 或任何一欄，就會畫在這裡':'先匯入量測檔')));this.root.oncontextmenu=e=>{e.preventDefault();e.stopPropagation()};return}
+  {const s=p.settings;this.extra.hidden=!s||p.kind!=='xy'||![s.x,s.left,s.right].some(a=>a.typed)}chart.innerHTML=renderPlot(p,curves,true,size??false);refill(this.root,el('div','plot-canvas',chart));this.root.classList.toggle('b-paper-view',paper);
   if(paper&&size){const k=Math.min((this.root.clientWidth-24)/size.width,(this.root.clientHeight-24)/size.height);chart.classList.add('paper');chart.classList.toggle('clear',this.out.page.clear);chart.style.width=size.width*k+'px';chart.style.height=size.height*k+'px'}
   const at=attachReadout(host,chart,p,curves,size,{
-   pick:t=>{this.last=t??undefined;this.lastHit=t?.kind==='curve'?t.traceId:undefined;if(t&&!this.owner.boxing())this.owner.follow(t)},values:(_,v)=>this.owner.values(v),menu:(e,hit,q)=>this.menu(p,e,hit,q)},this.marked&&{...this.marked,gone:()=>{this.marked=undefined}});
+   pick:t=>{this.pick(p,t);if(t&&!this.owner.boxing())this.owner.follow(t)},values:(_,v)=>this.owner.values(v),menu:(e,hit,q,on)=>this.menu(p,e,hit,q,on),
+   over:(t,plane)=>this.owner.boxing()?'crosshair':t&&t.kind!=='plane'?'pointer':plane&&p.kind==='xy'?'crosshair':'default'},this.marked&&{...this.marked,gone:()=>{this.marked=undefined}});
   if(at&&!this.owner.boxing())attachNotes(host,chart,p,curves,size,at);
-  attachLegend(chart,p,patch=>host.dispatch({type:'plot-edit',plotId:p.id,patch}),()=>!host.busy());if(p.kind==='xy'&&(p.insets||p.inset)){const l=viewport(p,curves,size??false).layout;attachInsets(host,chart,p,{left:l.left,right:l.width-l.right,top:l.top,bottom:l.height-l.bottom},()=>!host.busy()&&!this.owner.boxing())}attachView(host,chart,p,curves,size,()=>this.owner.boxing());
+  attachLegend(chart,p,patch=>host.dispatch({type:'plot-edit',plotId:p.id,patch}),()=>!host.busy());if(p.kind==='xy'&&(p.insets||p.inset)){const l=viewport(p,curves,size??false).layout;attachInsets(host,chart,p,{left:l.left,right:l.width-l.right,top:l.top,bottom:l.height-l.bottom},()=>!host.busy()&&!this.owner.boxing())}attachView(host,chart,p,curves,size,()=>this.owner.boxing());this.halo(p);
  }
  /** Wheel-like steps from the keyboard. */
  zoom(factor:number){const p=this.plot;if(!p||p.kind!=='xy'||!p.traces.length)return;try{this.host.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:changeView(p,this.host.curves(p),([a,b])=>{const m=(a+b)/2,h=(b-a)/2*factor;return [m-h,m+h]})}})}catch(e){this.host.report((e as Error).message)}}
- private menu(p:Plot,e:MouseEvent,hit:{traceId:string;index:number}|null,at:{x:number;y:number}|null){
-  const h=this.host,o=this.owner,place=hit&&placeOf(h,p,hit);
-  openContextMenu([...(place?[{label:'看這一列數值',run:()=>o.table(place.id,place.at)},'-' as const]:[]),
-   ...(hit?[{label:'加標記',run:()=>{h.dispatch({type:'marker-add',plotId:p.id,traceId:hit.traceId,index:hit.index})}}]:[]),...(at?[{label:'加文字',run:()=>this.note(p,at,e)}]:[]),
-   ...(p.markers.length?[{label:'移除全部標記',run:()=>{const q=structuredClone(p);q.markers=[];h.dispatch({type:'replace',plots:h.plots().map(v=>v.id===p.id?q:v)})}}]:[]),
-   {label:'改樣式',shortcut:'Ctrl U',run:()=>o.details(hit?'curves':'look',undefined,hit?.traceId)},'-',{label:'框選放大',run:()=>o.box(true)},{label:'看全部',shortcut:'Ctrl R',run:()=>seeAll(h,p)},'-',
+ private menu(p:Plot,e:MouseEvent,hit:{traceId:string;index:number}|null,at:{x:number;y:number}|null,on:FormatTarget|null){
+  const h=this.host,o=this.owner,t=on?.kind==='curve'?p.traces.find(q=>q.id===on.traceId):undefined,near=hit&&(!t||t.id===hit.traceId)?hit:null,place=near&&placeOf(h,p,near),cut=on&&this.cutName(p,on);this.pick(p,on);
+  openContextMenu([...(t?[{label:'改顏色',run:()=>colorHere(e.clientX,e.clientY,'曲線顏色',t.color,color=>{h.dispatch({type:'trace-edit',plotId:p.id,traceId:t.id,patch:{color}})})}]:[]),
+   {label:'改樣式',shortcut:'Ctrl U',run:()=>{if(t)o.details('curves',undefined,t.id);else{o.details('look');if(on)o.follow(on)}}},...(t?[{label:'隱藏',run:()=>{h.dispatch({type:'trace-edit',plotId:p.id,traceId:t.id,patch:{hidden:true}})}}]:[]),...(cut?[{label:'刪除'+cut,shortcut:'Del',run:()=>{this.cut(on)}}]:[]),'-',
+   ...(near?[{label:'加標記',run:()=>{h.dispatch({type:'marker-add',plotId:p.id,traceId:near.traceId,index:near.index})}}]:[]),...(place?[{label:'看這一列數值',run:()=>o.table(place.id,place.at)}]:[]),...(at&&!t?[{label:'加文字',run:()=>this.note(p,at,e)}]:[]),
+   ...(p.markers.length>1?[{label:'移除全部標記',run:()=>{const q=structuredClone(p);q.markers=[];h.dispatch({type:'replace',plots:h.plots().map(v=>v.id===p.id?q:v)})}}]:[]),'-',{label:'看全部',shortcut:'Ctrl R',run:()=>seeAll(h,p)},'-',
    {label:'複製圖片',shortcut:'Ctrl J',run:()=>void this.out.copy(p)},{label:'預覽輸出',run:()=>previewChart(h,this.out,p.id)},{label:'輸出',shortcut:'Ctrl G',run:()=>void this.out.image(p)}],e.clientX,e.clientY,'圖表');
  }
- private note(p:Plot,at:{x:number;y:number},e:MouseEvent){
-  const box=this.root.getBoundingClientRect(),i=entry('圖上的文字','',v=>{close();if(!v.trim())return;const s=structuredClone(p.settings??defaults());s.notes.push({...at,text:v.trim()});this.host.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:s}})});
-  i.classList.add('b-note-entry');i.placeholder='輸入文字，按 Enter';i.style.width='240px';i.style.left=Math.max(4,Math.min(box.width-250,e.clientX-box.left))+'px';i.style.top=e.clientY-box.top+'px';const bar=textTools(i);bar.classList.add('b-note-signs');bar.style.left=i.style.left;bar.style.top=e.clientY-box.top+40+'px';
-  let gone=false;const close=()=>{if(gone)return;gone=true;i.remove();bar.remove()};i.addEventListener('blur',close);this.root.append(i,bar);i.focus({preventScroll:true});
+ private note(p:Plot,at:{x:number;y:number},e:MouseEvent){typeHere(this.root,{x:e.clientX,y:e.clientY},'圖上的文字','','輸入文字，按 Enter',v=>{if(!v)return;const s=structuredClone(p.settings??defaults());s.notes.push({...at,text:v});this.host.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:s}})})}
+ // ---- what was pressed
+ /** Keeps in mind what was pressed and lets it stand out. */
+ private pick(p:Plot,on:FormatTarget|null|undefined){this.last=on??undefined;this.halo(p)}
+ private halo(p:Plot){const svg=this.root.querySelector('svg'),t=this.last;if(!svg)return;const n=t?.kind==='curve'?p.traces.filter(q=>!q.hidden).findIndex(q=>q.id===t.traceId):-1,part=t&&(t.kind==='marker'||t.kind==='reference'||t.kind==='inset')?svg.querySelector(`[data-${t.kind}="${t.at}"]`):null;showPicked(svg,n<0?undefined:n,part)}
+ /** Nothing is chosen any more. False when nothing was. */
+ drop():boolean{const p=this.plot,had=!!p&&!!this.cutName(p,this.last);if(p)this.pick(p,undefined);return had}
+ /** The name of a thing that can be taken off the chart. */
+ private cutName(p:Plot,on:FormatTarget|undefined){const at=on&&'at' in on?on.at??0:0;switch(on?.kind){case 'curve':{const t=p.traces.find(q=>q.id===on.traceId);return t&&`「${plainText(t.name)}」`}case 'marker':return p.markers[at]&&'這個標記';case 'reference':return p.settings?.references[at]&&'這條參考線';case 'inset':return (p.insets??(p.inset?[p.inset]:[]))[at]&&'這個放大框';default:return undefined}}
+ /** Takes off what was pressed last. */
+ cut(on:FormatTarget|null|undefined=this.last):boolean{
+  const p=this.plot,h=this.host,name=p&&on&&this.cutName(p,on);if(!name||h.busy())return false;const at='at' in on?on.at??0:0;let done=false;
+  if(on.kind==='curve')done=h.dispatch({type:'trace-remove',plotId:p.id,traceId:on.traceId});else if(on.kind==='marker')done=h.dispatch({type:'marker-remove',plotId:p.id,slot:at,expected:p.markers[at]});
+  else if(on.kind==='reference'){const s=structuredClone(p.settings!);s.references.splice(at,1);done=h.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:s}})}
+  else{const list=(p.insets??(p.inset?[p.inset]:[])).filter((_,i)=>i!==at);done=h.dispatch({type:'plot-edit',plotId:p.id,patch:{inset:undefined,insets:list.length?list:undefined}})}
+  if(done){this.last=undefined;h.report(`已刪除${name}，Ctrl+Z 可以復原`)}return done;
+ }
+ /** Two presses on a name write it where it stands. */
+ private rename(p:Plot,e:MouseEvent):boolean{
+  const h=this.host,text=document.elementsFromPoint(e.clientX,e.clientY).map(n=>n.closest('text')).find(n=>!!n&&this.root.contains(n));if(!text)return false;const r=text.getBoundingClientRect(),axis=text.dataset.axisTitle as 'x'|'left'|'right'|undefined,item=text.closest<SVGElement>('[data-legend] [data-plot-curve]'),turned=r.height>r.width*1.6;
+  const at={x:axis==='left'||turned&&r.left<innerWidth/2?r.left:r.left+r.width/2-120,y:turned?r.top+r.height/2-16:r.top+r.height/2-16};
+  if(axis){const cfg=p.settings??defaults();typeHere(this.root,at,'軸名稱',cfg.axisTitles?.[axis]??text.textContent??'','清空就自動命名',v=>{const s=structuredClone(cfg),t={...s.axisTitles};if(v)t[axis]=v;else delete t[axis];s.axisTitles=t;h.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:s}})});return true}
+  if(text.closest('[data-plot-edit=title]')){typeHere(this.root,at,'圖表標題',p.title,'標題',title=>{h.dispatch({type:'plot-edit',plotId:p.id,patch:{title}})});return true}
+  const t=item&&p.traces.filter(q=>!q.hidden)[Number(item.dataset.plotCurve)];if(t){typeHere(this.root,{x:r.left-6,y:at.y},'曲線名稱',t.name,'曲線名稱',name=>{if(name)h.dispatch({type:'trace-edit',plotId:p.id,traceId:t.id,patch:{name}})});return true}
+  return false;
  }
 }
