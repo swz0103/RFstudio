@@ -56,6 +56,7 @@ const book = (rows, lie) => zip([['[Content_Types].xml', `<Types xmlns="${S}/pac
   await nav('圖表'); await details(p); const props = p.locator('.b-chart .b-props'), tab = n => props.locator('.b-props-head').getByText(n, { exact: true }).click(); await tab('標記'); await button('標最低點').click();
   const saved = (await down(() => p.keyboard.press('Control+s'))).data, size = saved.readUInt32LE(8), manifest = saved.subarray(76, 76 + size), meta = JSON.parse(manifest); assert.equal(saved.subarray(0, 8).toString(), 'RFSBIN01'); assert.equal(saved.subarray(12, 76).toString(), sha(manifest)); assert.equal(saved.subarray(76 + size).toString(), raw, 'the measured file is inside, byte for byte'); assert.equal(meta.sources[0].id, sha(Buffer.from(raw))); assert.equal(meta.plots[0].markers[0].index, 2);
   const before = await svg(); for (const at of [80, saved.length - 1]) { const bad = Buffer.from(saved); bad[at] ^= 1; await send('#project', file('damaged.rfproject', bad), '失敗'); assert.equal(await svg(), before); }
+  await fresh(); await send('#file', [file('a.rfproject', saved), file('good.csv', 'x,y\n1,5\n2,6\n')], '專案檔請單獨開啟'); assert.equal((await names()).length, 0); await send('#file', file('a.rfproject', saved), '已開啟 a.rfproject'); assert.deepEqual(await names(), ['原始'], 'a project picked as data is opened, not read as numbers'); await send('#file', file('good.csv', 'x,y\n1,5\n2,6\n'), '已匯入');
   pass('a project file holds the original bytes and is refused when one bit is wrong');
 
   // Workspaces of V0.49.
