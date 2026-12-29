@@ -7,6 +7,7 @@ import {dotRadius,drawnDots,junctions,lineOnNode,middleOf,seenPoints} from "./ju
 import { spec } from "./symbols";
 import type {Mark} from "./symbol-art";
 import { dressed } from "./symbol-art";
+import {partsWidth,textLines} from "./wrap";
 import { cableMarkup } from "./cable";
 import { paramText } from "./text";
 type Straight=Extract<GlyphPrimitive,{kind:"line"|"cubic"}>;
@@ -84,7 +85,7 @@ export interface Caption{readonly lines:readonly {readonly text:string;readonly 
 /** Where the name and the numbers of a part are written: below it, above when a wire can leave downwards, beside it
  * when wires can leave both ways. */
 export function caption(s:Shape):Caption{
- const a=s.style??defaultStyle,b=shapeBounds(s),size=a.fontSize,small=Math.max(6,size-2),text=s.label?s.label.split("\n"):[],side=s.caption?.side,info=s.params?.hidden?[]:pairs(paramText(s.params)),step=size*1.3,inside=side?side==="inside":INSIDE.has(s.kind)&&!s.glyph&&!s.rings&&!s.bare;
+ const a=s.style??defaultStyle,b=shapeBounds(s),size=a.fontSize,small=Math.max(6,size-2),text=textLines(s),side=s.caption?.side,info=s.params?.hidden?[]:pairs(paramText(s.params)),step=size*1.3,inside=side?side==="inside":INSIDE.has(s.kind)&&!s.glyph&&!s.rings&&!s.bare;
  const ends=shapePorts(s).map(p=>transformPoint(s,p.x*s.width,p.y*s.height)),middle=(v:number,from:number,size:number)=>v>from+1&&v<from+size-1,down=side?side==="above":!s.ports&&shapePorts(s).some(inFront)||ends.some(c=>Math.abs(c.y-b.y-b.height)<1e-6&&middle(c.x,b.x,b.width)),up=ends.some(c=>Math.abs(c.y-b.y)<1e-6&&middle(c.x,b.x,b.width)),beside=side?side==="left"||side==="right":!inside&&down&&up&&!ends.some(c=>Math.abs(c.x-b.x-b.width)<1e-6);
  const anchor=side==="left"?"end" as const:beside||a.textAlign==="left"?"start" as const:a.textAlign==="right"?"end" as const:"middle" as const;
  const x=(s.caption?.dx??0)+(side==="left"?b.x-8:beside?b.x+b.width+8:anchor==="start"?b.x:anchor==="end"?b.x+b.width:b.x+b.width/2),tall=text.length*step+info.length*small*1.35;
@@ -94,7 +95,6 @@ export function caption(s:Shape):Caption{
  const wide=Math.max(24,...lines.map(l=>textWidth(l.text,l.size)*(a.bold?1.06:1)));
  return {lines,anchor,box:{x:anchor==="start"?x+pad:anchor==="end"?x+pad-wide:x-wide/2,y:top,width:wide,height:Math.max(tall,step)}};
 }
-/** Close enough to place and pick text without a browser: full-width characters are one em, others about half. */
 /** Letters inside a symbol as they are drawn: its own, or what was typed there, small enough to stay inside. */
 export function marksOf(s:Shape):readonly Mark[]{
  if(s.glyph||s.rings||s.bare)return [];const own=spec(s.kind).marks??[];if(s.mark===undefined||!own.length)return own;const lines=s.mark.split("\n"),level=own.every(m=>m.x===own[0].x);
@@ -103,7 +103,7 @@ export function marksOf(s:Shape):readonly Mark[]{
 }
 /** A longer text is smaller, and in a symbol that narrows to the right it grows that way. */
 const fit=(m:Mark,text:string):Mark=>{const own=textWidth(m.text,1),now=textWidth(text,1),size=m.size*Math.min(1,Math.max(.35,Math.max(own*(m.x<45?1.4:1.15),1.9)/now)),wider=now*size-own*m.size;return {...m,text,size,x:m.x<45&&wider>0?m.x+wider*.45:m.x}};
-export const textWidth=(t:string,size:number)=>[...plainText(t)].reduce((n,c)=>n+(/[\u2e80-\uffef]/.test(c)?1:/[A-Z0-9mwMW@%]/.test(c)?.64:.52),0)*size;
+export const textWidth=(t:string,size:number)=>partsWidth([{text:plainText(t),level:0}],size);
 /** Where the text of this wire goes: the middle of a curve, else of its longest piece. */
 export function wireTextPlace(d:Drawing,w:Connector):{x:number;y:number;level:boolean}{
  const p=wirePoints(d,w);if(w.path!=="curved")return wireLabelPlace(p);const i=p.length>>1,a=p[i-1],b=p[i+1];return {...p[i],level:Math.abs(b.x-a.x)>=Math.abs(b.y-a.y)};

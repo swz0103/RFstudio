@@ -32,3 +32,5 @@ export function richText(s:string):string{
   out+=move||look?`<tspan${move?` dy="${+move.toFixed(3)}em"`:''}${look}>${esc(p.text)}</tspan>`:esc(p.text)}
  return out;
 }
+/** The written form of runs of text: what `textParts` reads back. */
+export const richSource=(parts:readonly Part[]):string=>parts.map(p=>{let t=p.text;if(!t||/[{}]/.test(t))return t;if(p.level)t=(p.level>0?'^{':'_{')+t+'}';if(p.italic)t='\\i{'+t+'}';return p.bold?'\\b{'+t+'}':t}).join('');

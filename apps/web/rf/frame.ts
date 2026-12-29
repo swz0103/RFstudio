@@ -1,6 +1,7 @@
 import type {NetFile} from './remembered';
 import {show} from './number-text';
 export {fixed,show} from './number-text';
+import {madeFrom,type Recipe} from '../../../packages/model/recipe';
 import type {Curve,Plot} from '../../../packages/chart/multi';
 import {DOUBTFUL,type NetworkView} from '../../../packages/model/network';
 import {csvCell} from '../../../packages/format/csv';
@@ -59,7 +60,11 @@ export abstract class ToolFrame implements RfTool{
  protected input(name:string,value:string,unit:string,set:(v:string)=>void){return el('label','b-opt',el('span','',name),el('span','b-unit',entry(name,value,t=>{set(t);this.render()},true),el('span','',unit)))}
  protected csv(file:string,rows:readonly (readonly (string|number)[])[]){const cell=(v:string|number)=>{const t=String(v);return /[",\n]/.test(t)?`"${t.replace(/"/g,'""')}"`:t};download(new Blob(['\ufeff'+rows.map(r=>r.map(cell).join()).join('\r\n')],{type:'text/csv'}),file);this.host.report('已輸出 '+file)}
  /** A table becomes a file of the project, to be drawn, edited and saved with it. */
- protected addTable(name:string,t:{readonly columns:readonly string[];readonly rows:readonly (readonly (string|number|null)[])[]}){return this.host.addFile(name+'.csv',[t.columns,...t.rows].map(r=>r.map(v=>v===null?'':typeof v==='number'?String(v):csvCell(v)).join()).join('\n')+'\n')}
+ protected addTable(name:string,t:{readonly columns:readonly string[];readonly rows:readonly (readonly (string|number|null)[])[]},work?:Recipe['work']){
+  const text=[t.columns,...t.rows].map(r=>r.map(v=>v===null?'':typeof v==='number'?String(v):csvCell(v)).join()).join('\n')+'\n',file=name.replace(/[\\/:*?"<>|]/g,' ')+'.csv';
+  // Only a table can change; what comes from measurements alone stays as it is.
+  return work&&madeFrom({work}).some(id=>this.host.parsed(id)?.table)?this.host.addResult(file,text,{work}):this.host.addFile(file,text);
+ }
  protected async keepTable(name:string,t:Parameters<ToolFrame['addTable']>[1]){if(await this.addTable(name,t))this.host.report(`「${name}」已放進檔案清單`)}
  /** Ports of the numbers a tool starts with when there is no file for it. Such a tool also works at one frequency. */
  protected get example():0|1|2{return 0}

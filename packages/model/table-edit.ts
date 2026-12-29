@@ -28,6 +28,9 @@ export interface SheetEdit{
  readonly widths?:readonly (readonly [number,number])[];
  /** [column, how its numbers are written]. The numbers themselves stay as they are. */
  readonly formats?:readonly (readonly [number,ColumnFormat])[];
+ /** [column, unit], and [column, remark]. A unit is written behind the name wherever the column is drawn. */
+ readonly units?:readonly (readonly [number,string])[];
+ readonly notes?:readonly (readonly [number,string])[];
 }
 export type TableEdits=readonly SheetEdit[];
 export const EDIT_LIMITS={cells:50_000,rows:200_000,columns:64,total:60_000} as const;
@@ -54,6 +57,7 @@ export function validateTableEdits(raw:unknown):TableEdits{
   if(e.order!==undefined&&(!Array.isArray(e.order)||e.order.some(c=>!column(c))||new Set(e.order).size!==e.order.length))return fail();
   if(e.widths!==undefined&&(!Array.isArray(e.widths)||e.widths.some(w=>!Array.isArray(w)||w.length!==2||!column(w[0])||!(w[1]>=30&&w[1]<=1000))||new Set(e.widths.map(w=>w[0])).size!==e.widths.length))return fail();
   if(e.formats!==undefined&&(!Array.isArray(e.formats)||e.formats.some(f=>!Array.isArray(f)||f.length!==2||!column(f[0])||!validFormat(f[1]))||new Set(e.formats.map(f=>f[0])).size!==e.formats.length))return fail();
+  for(const list of [e.units,e.notes])if(list!==undefined&&(!Array.isArray(list)||list.some(n=>!Array.isArray(n)||n.length!==2||!column(n[0])||!validName(n[1]))||new Set(list.map(n=>n[0])).size!==list.length))return fail();
   const named=new Set<number>();for(const n of e.names){if(!Array.isArray(n)||n.length!==2||!column(n[0])||!validName(n[1])||named.has(n[0]))return fail();named.add(n[0])}
  }
  return raw as TableEdits;

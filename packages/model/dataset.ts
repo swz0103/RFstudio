@@ -8,16 +8,21 @@ export interface DatasetView {
  readonly columns:readonly string[];
  readonly rows:readonly (readonly (number|null)[])[];
  readonly sourceId:string;
+ /** Units and remarks the user gave columns, by number. */
+ readonly units?:ReadonlyMap<number,string>;
+ readonly notes?:ReadonlyMap<number,string>;
  /** Columns to list, from left to right, when the user moved some or took them away. */
  readonly shown?:readonly number[];
 }
-export interface Dataset extends DatasetView {name?:string;shown?:number[];texts?:TextColumn[];columns:string[];rows:(number|null)[][];sourceId:string}
+export interface Dataset extends DatasetView {units?:Map<number,string>;notes?:Map<number,string>;name?:string;shown?:number[];texts?:TextColumn[];columns:string[];rows:(number|null)[][];sourceId:string}
 /** Every column from left to right, words included, when the user has not moved any. */
 export const fileOrder=(t:DatasetView):number[]=>t.columns.map((_,i)=>i).concat(t.columns.length).flatMap(i=>[...(t.texts??[]).filter(x=>x.id<0&&Math.min(x.before,t.columns.length)===i).map(x=>x.id),...(i<t.columns.length?[i]:[])]);
 export const listedAll=(t:DatasetView):readonly number[]=>t.shown??fileOrder(t);
 /** The listed columns that hold numbers. */
 export const listed=(t:DatasetView):readonly number[]=>listedAll(t).filter(i=>i>=0&&!t.texts?.some(x=>x.id===i));
 export const columnName=(t:DatasetView,id:number):string=>id<0?t.texts?.find(x=>x.id===id)?.name??'':t.columns[id]??'';
+/** Name with the unit behind it, as an axis is called. */
+export const columnTitle=(t:DatasetView,id:number):string=>{const n=columnName(t,id),u=t.units?.get(id);return u?`${n} (${u})`:n};
 export const cellOf=(t:DatasetView,row:number,id:number):number|string|null|undefined=>{const w=t.texts?.find(x=>x.id===id);return w?w.values[row]??null:t.rows[row]?.[id]};
 /** Parser output owns its mutable arrays until admitted to a cache. */
 /** `note` says what the parser did beyond reading, such as skipping a text column. */

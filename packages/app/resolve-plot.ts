@@ -1,4 +1,4 @@
-import type {ParsedView} from '../model/dataset';
+import {columnTitle,type ParsedView} from '../model/dataset';
 import type {Plot, Curve, TraceInput} from '../chart/multi';
 import {complexTrace} from '../chart/multi';
 import {validatePointCount} from '../chart/curve-render';
@@ -21,8 +21,8 @@ function traceExtra(t:Plot['traces'][number],lookup:(sourceId:string)=>ParsedVie
  if(!t.error&&t.bins===undefined&&!t.map)return {curve:{}};
  const table=()=>{const data=lookup(t.sourceId);if(!data)throw Error('曲線來源不存在');const s=validateSelection(t,data,'xy');if(s.kind!=='table')throw Error('這個功能需要資料表');return s};
  const col=(v:number|undefined,n:number)=>{if(v===undefined||v>=n)throw Error('資料欄位錯誤');return v};
- if(t.bins!==undefined){const {table:d,y}=table(),h=histogram(d.rows.map(r=>r[y]),t.bins);return {points:{points:h.points,xLabel:d.columns[y],yLabel:'次數'},curve:{binWidth:h.width}}}
- if(t.map){const {table:d,x,y}=table(),{z:third,...look}=t.map,z=col(third,d.columns.length);return {curve:{map:{grid:mapGrid(d.rows.map(r=>[r[x],r[y],r[z]]),d.columns[z]),...look}}}}
+ if(t.bins!==undefined){const {table:d,y}=table(),h=histogram(d.rows.map(r=>r[y]),t.bins);return {points:{points:h.points,xLabel:columnTitle(d,y),yLabel:'次數'},curve:{binWidth:h.width}}}
+ if(t.map){const {table:d,x,y}=table(),{z:third,...look}=t.map,z=col(third,d.columns.length);return {curve:{map:{grid:mapGrid(d.rows.map(r=>[r[x],r[y],r[z]]),columnTitle(d,z)),...look}}}}
  const e=t.error!,errLook={...(e.color?{color:e.color}:{}),...(e.width===undefined?{}:{width:e.width}),...(e.cap===undefined?{}:{cap:e.cap}),...(e.opacity===undefined?{}:{opacity:e.opacity})};if(e.from!=='column')return {curve:{errorShow:e.show,errLook}};
  const {table:d}=table(),c=col(e.column,d.columns.length);return {curve:{errorShow:e.show,errLook,err:d.rows.map(r=>r[c]===null?NaN:Math.abs(r[c]!))}};
 }
@@ -43,7 +43,7 @@ export function resolveCurves(plot:Plot,lookup:(sourceId:string)=>ParsedView|und
     const k=rfModeScale(mode),points=networkTrace(net,i,j,mode,1e9,sel.policy);
     return {points:k===1?points:points.map(q=>({x:q.x,y:q.y*k})),xLabel:'頻率 (GHz)',yLabel:rfModeLabels[mode],...(mode==='phase'?{phase:true as const}:{})};
    }
-   return {points:sel.table.rows.map(r=>({x:r[sel.x]??NaN,y:r[sel.y]??NaN})),xLabel:sel.table.columns[sel.x],yLabel:sel.table.columns[sel.y]};
+   return {points:sel.table.rows.map(r=>({x:r[sel.x]??NaN,y:r[sel.y]??NaN})),xLabel:columnTitle(sel.table,sel.x),yLabel:columnTitle(sel.table,sel.y)};
    };
    return cache?cache.resolve(data,JSON.stringify([plot.kind,input.param,input.mode,input.projectionVersion??null]),project):project();
   };

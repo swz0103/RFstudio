@@ -2,8 +2,9 @@ import {readClipboard} from '../../../packages/app/table-edits';
 import {openPaste} from '../rf/own-data';
 import {freshTable} from './table-view';
 import {parseExpression} from '../../../packages/analysis/expression';
-import {firstGuess,fitCurve,fitModel,PRESETS,type FitResult,type PresetId} from '../../../packages/analysis/fit';
-import {csvCell} from '../../../packages/format/csv';
+import {fitRows,solveFit} from '../../../packages/app/worked-out';
+import type {FitWork} from '../../../packages/model/recipe';
+import {PRESETS,type FitResult,type PresetId} from '../../../packages/analysis/fit';
 import {benchPlotSettings} from '../../../packages/model/origin-style';
 import type {Point} from '../../../packages/model/point';
 import type {Source} from '../../../packages/model/source';
@@ -21,6 +22,7 @@ export class FitTool extends ToolFrame{
  private readonly keep=remembered('fit',{model:'line' as ModelId,formula:'a + b*x'});private readonly pick=new CurvePick(this.host);
  private from=NaN;private to=NaN;private start:Record<string,string>={};private view:'fit'|'rest'='fit';private many=false;private readonly table=el('div','b-fit-files');
  constructor(host:BenchHost,protected readonly chart:()=>void){super(host,chart);this.pick.ask=()=>this.ask(this.pick);this.main.append(this.table)}
+ private readonly reach={get:():[number,number]=>[this.from,this.to],set:(from:number,to:number)=>{this.from=from;this.to=to;this.render()}};
  /** Pasted numbers become a table of the project, where they can also be typed over. */
  private take=async(text:string|undefined,at:CurvePick)=>{const id=await freshTable(this.host,text);if(id){at.file=id;this.render()}};
  private ask(at:CurvePick){openPaste('貼上數據','從試算表複製，或每列「X, Y」',t=>{readClipboard(t);void this.take(t,at)})}
@@ -31,9 +33,9 @@ export class FitTool extends ToolFrame{
  protected bring(ids:readonly string[]){this.pick.file=ids[0]??''}
  protected ways():(readonly [string,()=>void])[]{return [['貼上數據',()=>this.ask(this.pick)]]}
  private curve(s:Source):Curve|string{const c=this.pick.read(s);return typeof c==='string'?c:{...c,points:c.points.filter(p=>Number.isFinite(p.y))}}
+ private get work():Omit<FitWork,'a'>{const [lo,hi]=this.from>this.to?[this.to,this.from]:[this.from,this.to];return {kind:'fit',model:this.keep.value.model,formula:this.keep.value.formula,start:Object.fromEntries(Object.entries(this.start).map(([k,t])=>[k,number(t)] as const).filter(([,v])=>Number.isFinite(v))),from:Number.isFinite(lo)?lo:null,to:Number.isFinite(hi)?hi:null}}
  private solve(c:Curve):{fit:FitResult;used:Point[]}{
-  const used=c.points.filter(p=>!(p.x<this.from)&&!(p.x>this.to)),model=fitModel(this.keep.value.formula);if(used.length<2)throw Error('範圍內的點不夠');
-  const guess=firstGuess(this.keep.value.model,model,used).map((g,i)=>{const own=number(this.start[model.names[i]]??'');return Number.isFinite(own)?own:g});return {fit:fitCurve(model,used,guess),used};
+  return solveFit(c,this.work);
  }
  protected get draws(){return true}
  protected render(){
@@ -44,7 +46,7 @@ export class FitTool extends ToolFrame{
   data.push(opt('模型',choice('模型',[...PRESETS.map(([k,n])=>[k,n] as const),['custom','自訂'] as const],state.model,m=>{state.model=m;const p=PRESETS.find(q=>q[0]===m);if(p)state.formula=p[2];this.keep.save();reset()})),el('label','b-fit-line',el('span','','y ='),formula),opt('X 範圍',el('div','b-cell',limit('範圍起點','from'),el('span','b-dash','–'),limit('範圍終點','to'))));
   const c=this.curve(s);let r:ReturnType<FitTool['solve']>|undefined,why='';if(typeof c==='string')why=c;else try{r=this.solve(c)}catch(e){why=plain(e,'這個模型算不出來')}
   const written=()=>{try{const m=el('span','b-math-row',el('i','','y'),' = ',...mathParts(parseExpression(state.formula)));m.setAttribute('role','math');return m}catch{return null}};
-  if(typeof c==='string'||!r){this.title('還不能擬合',why);refill(this.table);refill(this.form,...data,written()??'');this.draw(typeof c==='string'?[]:[{id:'d',name:'數據',color:ORANGE,axis:'left',xLabel:c.x,yLabel:c.y,display:'points',points:c.points}]);return}
+  this.figure.reach=this.reach;if(typeof c==='string'||!r){this.title('還不能擬合',why);refill(this.table);refill(this.form,...data,written()??'');this.draw(typeof c==='string'?[]:[{id:'d',name:'數據',color:ORANGE,axis:'left',xLabel:c.x,yLabel:c.y,display:'points',points:c.points}]);return}
   const {fit,used}=r,good=fit.converged&&!fit.degenerate,r2=fit.r2===null?'':`R² ${fit.r2>.9999?fit.r2.toFixed(6):show(fit.r2)}`,rows=fit.parameters.map(p=>this.parameter(p.name,p.value,p.error));
   this.title(good?(PRESETS.find(p=>p[0]===state.model)?.[1]??'自訂公式')+'擬合':fit.converged?'這些參數分不開':'還沒收斂',good?`${r2}　殘差 ${show(fit.rmse,3)}　${fit.count} 點`:fit.converged?'不同的參數組合算出一樣的曲線；請少用一個參數':'下面是目前找到最好的一組；請填起始值，或縮小 X 範圍',
    act('加到圖表',()=>void this.add(s,c,r!),'b-primary'));
@@ -70,9 +72,9 @@ export class FitTool extends ToolFrame{
  }
  /** The fitted numbers become a file of the project, so the chart can be opened, edited and saved like any other. */
  private async add(s:Source,c:Curve,r:{fit:FitResult;used:Point[]}){
-  const head=[c.x,c.y,'擬合','殘差'],text=[head.map(csvCell).join(),...[...r.used].sort((a,b)=>a.x-b.x).map(p=>[p.x,p.y,r.fit.at(p.x),p.y-r.fit.at(p.x)].join())].join('\n')+'\n';
+  const head=[c.x,c.y,'擬合','殘差'];
   if(new Set(head).size!==4){this.host.report('欄名不能叫「擬合」或「殘差」');return}
-  const id=await this.host.addFile(shortName(s)+' 擬合.csv',text),file=this.host.sources().find(q=>q.id===id);if(!file)return;
+  const id=await this.addTable(shortName(s)+' 擬合',{columns:head,rows:fitRows(r)},{...this.work,a:this.pick.from(s)}),file=this.host.sources().find(q=>q.id===id);if(!file)return;
   if(this.into){try{if(joinChart(this.host,this.into,q=>[{trace:{...columnTrace(this.host,q,file,0,0,2,`擬合 ${shortName(s)}`),color:RED},x:c.x,y:c.y}]))this.chart()}catch(e){this.host.report((e as Error).message)}return}
   const p=newPlot(this.host,'xy',shortName(s)+' 擬合');p.traces.push({...columnTrace(this.host,p,file,0,0,1,'數據'),display:r.used.length>10000?'line':'points',color:ORANGE});p.traces.push({...columnTrace(this.host,p,file,0,0,2,'擬合'),color:BLUE});p.settings??=benchPlotSettings();p.settings.axisTitles={...p.settings.axisTitles,left:c.y};
   if(this.host.dispatch({type:'add',plot:p},p.id))this.chart();

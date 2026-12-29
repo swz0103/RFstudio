@@ -8,6 +8,7 @@ import type {TableEdits} from '../../packages/model/table-edit';
 import type {RowsMoved} from '../../packages/app/workspace-controller';
 import type {DrawingBook} from '../../packages/rf-visio/book';
 import type {Source} from '../../packages/model/source';
+import type {Recipe} from '../../packages/model/recipe';
 import type {Project,SaveKind} from './project';
 
 export type {SaveKind};
@@ -40,6 +41,9 @@ export interface BenchHost {
  downloadSource(id:string):void;
  /** Add a computed network to the project as a file. Returns its id, or nothing when it was refused. */
  addFile(name:string,text:string):Promise<string|undefined>;
+ /** Add a table that was worked out from data of the project. It follows them until it is told not to. */
+ addResult(name:string,text:string,made:Recipe):Promise<string|undefined>;
+ follow(id:string,on:boolean):void;
  /** The block diagrams of the project. A new object means another project was opened. */
  diagram():DrawingBook|undefined;
  setDiagram(book:DrawingBook):boolean;

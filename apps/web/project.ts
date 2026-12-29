@@ -12,7 +12,9 @@ import {renderPlot,type Curve,type Plot} from '../../packages/chart/multi';
 import type {ParsedView} from '../../packages/model/dataset';
 import type {PlotView} from '../../packages/model/plot-view';
 import type {TraceInput} from '../../packages/model/plot';
-import {sourceByteLength,sourceLabel,type Source} from '../../packages/model/source';
+import type {Recipe} from '../../packages/model/recipe';
+import {workedOut} from '../../packages/app/worked-out';
+import {sha256,sourceByteLength,sourceLabel,withSourceMade,type Source} from '../../packages/model/source';
 import type {TableEdits} from '../../packages/model/table-edit';
 import {hasGeneratedColumns} from '../../packages/parsers/table';
 import {forgetProject,listRecent,RECENT_BYTES,rememberProject,type RecentProject} from '../../packages/platform/recent-projects';
@@ -24,11 +26,12 @@ import {packJsonProject} from '../../packages/project/workspace';
 import {download} from './browser/export';
 import {BrowserParser} from './browser/parser';
 import * as localFile from './browser/local-file';
+import {csvCell} from '../../packages/format/csv';
 import {el} from './dom';
 import {diagramPicture,hasDrawing,projectPicture} from './recent';
 
 const DEMO='# RI GHz S R 75\n1 .1 0 .8 0 .02 0 .2 0\n2 .05 0 .6 0 .02 0 .3 0\n3 .2 0 .4 0 .01 0 .1 0';
-const ACTIONS:Partial<Record<PlotCommand['type'],string>>={add:'新增圖表',duplicate:'複製圖表',remove:'刪除圖表','trace-add':'加入曲線','trace-remove':'移除曲線','trace-view':'換資料或格式','trace-edit':'改曲線樣式','plot-edit':'改圖表設定','marker-add':'加標記'};
+const ACTIONS:Partial<Record<PlotCommand['type'],string>>={add:'新增圖表',duplicate:'複製圖表',remove:'刪除圖表','trace-add':'加入曲線','trace-remove':'移除曲線','trace-view':'換資料或格式','trace-edit':'改曲線樣式','trace-order':'改曲線順序','plot-edit':'改圖表設定','marker-add':'加標記'};
 const shortFile=(n:string)=>n.length>24?n.slice(0,23)+'…':n;
 /** The storage of the browser or the disk is full; each browser has its own English words for it. */
 const full=(e:unknown):boolean=>e instanceof Error&&(e.name==='QuotaExceededError'||full(e.cause));
@@ -87,26 +90,42 @@ export class Project {
 
  // ---- Data ----
  private readonly parse=async(s:Source):Promise<ParsedView>=>applyTableEdits(await this.cache.load(s),s.edits);
- private view(s:Source):ParsedView{return applyTableEdits(this.cache.get(s),s.edits)}
+ /** The numbers of a file before the user's changes; those of a result are worked out from the files it came from. */
+ private base(s:Source,all:readonly Source[]=this.workspace.sources,depth=0):{value:ParsedView;why:string}{const first=this.cache.get(s);return s.made&&depth<20?workedOut(first,s.made,id=>{const q=all.find(v=>v.id===id);return q&&this.view(q,all,depth+1)}):{value:first,why:''}}
+ private view(s:Source,all:readonly Source[]=this.workspace.sources,depth=0):ParsedView{return applyTableEdits(this.base(s,all,depth).value,s.edits)}
+ /** Why a result has no numbers now. */
+ broken(id:string):string{const s=this.workspace.sources.find(v=>v.id===id);return s?this.base(s).why:''}
  lookup(id:string){const s=this.workspace.sources.find(v=>v.id===id);return s?this.view(s):undefined}
- original(id:string):ParsedView|undefined{const s=this.workspace.sources.find(v=>v.id===id);try{return s&&this.cache.get(s)}catch{return undefined}}
- resolve(p:Plot,available:readonly Source[]=this.workspace.sources):Curve[]{const byId=new Map(available.map(s=>[s.id,s]));return resolveCurves(p,id=>{const s=byId.get(id);return s?this.view(s):undefined},this.projections)}
+ original(id:string):ParsedView|undefined{const s=this.workspace.sources.find(v=>v.id===id);try{return s&&this.base(s).value}catch{return undefined}}
+ resolve(p:Plot,available:readonly Source[]=this.workspace.sources):Curve[]{const byId=new Map(available.map(s=>[s.id,s]));return resolveCurves(p,id=>{const s=byId.get(id);return s?this.view(s,available):undefined},this.projections)}
  /** Selection stored with the project, for tools that start from the current file. */
  private first(s:Source):TraceInput{const d=this.view(s);return d.net?{sourceId:s.id,param:'0,0',mode:'db',projectionVersion:2}:{sourceId:s.id,param:String(Math.min(1,d.table.columns.length-1)),mode:'table:0:0'}}
  private readonly verify=(v:TraceInput)=>{const d=this.lookup(v.sourceId);if(!d)throw Error('圖表來源錯誤');validateSelection(v,d,'xy')};
  active(){return this.workspace.presentation.view?.sourceId??this.workspace.sources[0]?.id??''}
- async load(files:readonly ImportFile[]){
+ async load(files:readonly ImportFile[],recipe?:Recipe){
   if(!files.length)return;
   try{
    const staged=await stageSources(this.workspace.retainedSources,files,this.parse);if(!staged.active)return;
-   const first=this.first(staged.active);validateSelection(first,this.view(staged.active),'xy');
-   this.action='匯入檔案';this.workspace.importSelected(staged.selected,first);this.arrived=staged.selected.map(s=>s.id);this.edited();
+   const selected=recipe?staged.selected.map(s=>withSourceMade(s,recipe)):staged.selected,first=this.first(staged.active);validateSelection(first,this.view(staged.active),'xy');
+   this.action='匯入檔案';this.workspace.importSelected(selected,first);this.arrived=staged.selected.map(s=>s.id);this.edited();
    const made=hasGeneratedColumns(this.view(staged.active).table?.columns??[])?'；第一列是數字，已當成資料並自動命名欄位':'',notes=staged.selected.flatMap(s=>{const n=this.view(s).note;return n?[staged.selected.length>1?`${shortFile(s.name)}：${n}`:n]:[]}),said=notes.length?`；${notes.slice(0,2).join('；')}${notes.length>2?`；另有 ${notes.length-2} 個檔案也整理過`:''}`:'',back=this.fellBack?'（Worker 備援模式）':'';
    this.on.report('已解析'+made+said+back);
   }catch(e){this.on.report('匯入失敗：'+say(e))}
  }
  import(files:readonly ImportFile[]){return this.task(()=>this.load(files))}
  importText(name:string,text:string){const bytes=new TextEncoder().encode(text).buffer as ArrayBuffer;return this.import([{name,size:bytes.byteLength,arrayBuffer:async()=>bytes}])}
+ /** A table worked out from data of the project, which goes on following them. */
+ async result(name:string,text:string,made:Recipe):Promise<string>{
+  // The same numbers from other data are another result.
+  for(;;){const id=await sha256(new TextEncoder().encode(text).buffer as ArrayBuffer),old=this.workspace.retainedSources.find(s=>s.id===id);if(!old||JSON.stringify(old.made)===JSON.stringify(made)&&this.workspace.sources.some(s=>s.id===id))break;text+='\n'}
+  const bytes=new TextEncoder().encode(text).buffer as ArrayBuffer,id=await sha256(bytes);await this.task(()=>this.load([{name,size:bytes.byteLength,arrayBuffer:async()=>bytes}],made));return this.workspace.sources.some(s=>s.id===id)?id:'';
+ }
+ private check(sources:readonly Source[],plots:readonly Plot[],ids:ReadonlySet<string>){for(const s of sources)if(ids.has(s.id)||s.made)this.view(s,sources);for(const p of plots){const c=this.resolve(p,sources);validateMarkers(p,c);renderPlot(p,c)}}
+ /** Let a result follow its data, or keep the numbers it has now. */
+ follow(id:string,on:boolean){
+  const s=this.workspace.sources.find(v=>v.id===id);if(this.busy||!s?.made)return;
+  try{this.action=on?'跟著原始數據更新':'不再跟著更新';const held=on?undefined:this.base(s).value.table?.rows;this.workspace.setMade(id,{work:s.made.work,...(held?{held:held.map(r=>[...r])}:{})},(sources,plots)=>this.check(sources,plots,new Set([id])));this.edited();this.on.draw();this.on.report(this.action)}catch(e){this.on.report(say(e))}
+ }
  demo(){return this.importText('示範.s2p',DEMO)}
  /** Something kept outside the chart history changed: the title, the leave question and the copy in this browser follow. */
  touched(){this.sync()}
@@ -116,10 +135,10 @@ export class Project {
   if(this.busy)return;
   try{this.workspace.validateRemoval([id]);if(!confirm('從專案移除這個檔案？可以復原，電腦上的原始檔不會動。'))return;this.action='移除檔案';this.workspace.remove([id]);this.edited();this.on.report('已移除，可以復原')}catch(e){this.on.report(say(e))}
  }
- downloadSource(id:string){const s=this.workspace.sources.find(v=>v.id===id);if(s)download(new Blob([s.bytes]),s.name)}
+ downloadSource(id:string){const s=this.workspace.sources.find(v=>v.id===id);const t=s?.made&&this.base(s).value.table;if(s)download(new Blob([t?[t.columns.map(csvCell),...t.rows.map(r=>r.map(v=>v===null?'':String(v)))].map(r=>r.join()).join('\n')+'\n':s.bytes]),s.name)}
  editTables(changes:ReadonlyMap<string,TableEdits|undefined>,action:string,moved?:RowsMoved):string|undefined{
   if(this.busy)return '還在處理上一個動作';
-  try{this.action=action;this.workspace.editTables(changes,(sources,plots)=>{for(const s of sources)if(changes.has(s.id))this.view(s);for(const p of plots){const c=this.resolve(p,sources);validateMarkers(p,c);renderPlot(p,c)}},moved);this.edited();this.on.draw();return undefined}
+  try{this.action=action;this.workspace.editTables(changes,(sources,plots)=>this.check(sources,plots,new Set(changes.keys())),moved);this.edited();this.on.draw();const lost=this.workspace.sources.find(s=>s.made&&this.base(s).why);if(lost)queueMicrotask(()=>this.on.report(`「${sourceLabel(lost)}」現在算不出來：${this.base(lost).why}`));return undefined}
   catch(e){return say(e)}
  }
 
@@ -190,7 +209,7 @@ export class Project {
   if(!this.dirty)return true;const answer=await askReplacement();if(answer==='cancel')return false;
   if(answer==='save'){await this.checkpoint();if(this.dirty)throw Error('工作區仍有未保存變更')}return true;
  }
- private async read(file:Blob){const a=await unpackProject(file);await preparePlotLoad(a,this.parse);return a}
+ private async read(file:Blob){const a=await unpackProject(file);for(const s of a.sources)await this.cache.load(s);await preparePlotLoad(a,async s=>this.view(s,a.sources));return a}
  private replace(name:string,file:()=>Promise<Blob>|Blob,handle?:localFile.ProjectHandle){
   return this.task(async()=>{try{
    const a=await this.read(await file());if(!await this.allowed()){this.on.report('已取消開啟專案');return}

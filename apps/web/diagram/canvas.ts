@@ -9,6 +9,8 @@ import {topGroup,addCubicPath,addPolyline,addShape,copySelection,deletePolylineV
 import {guidedDrag,type Gap,type Guide} from '../../../packages/rf-visio/guides';
 import {evenOut} from '../../../packages/rf-visio/even';
 import {hitWire,marqueeSelection,marqueeWires,nearestPort,pullSelection,resizeShape,stretchShape,zoomAt,type Point,type ResizeHandle,type Viewport} from '../../../packages/rf-visio/interaction';
+import {bridgeParts,turnEnds} from '../../../packages/rf-visio/keep-wired';
+import {fitWritten,holdsText,wrapPulled} from '../../../packages/rf-visio/wrap';
 import {healNodes,isLoose,middleOf,wireNear} from '../../../packages/rf-visio/junction';
 import {drawWire,holdLine,holds,lineNear,linePoints,moveEnd,tidyLines,type Spot} from '../../../packages/rf-visio/line';
 import {isDrawn,nearestPlace,places} from '../../../packages/rf-visio/places';
@@ -18,8 +20,8 @@ import {straightenWires,moveWirePiece,portDirection,refreshSmart,wirePieces} fro
 import {spec,type SymbolKind} from '../../../packages/rf-visio/symbols';
 import {paintLook,pickLook,type Look} from '../../../packages/rf-visio/text';
 import {drag,rightPull} from '../frame/panes';
-import {el,onResize,refill} from '../dom';
-import {formatted,richNodes,textKeys} from '../rich-field';
+import {el,onResize} from '../dom';
+import {boxTools,pickAll,richBox} from '../rich-field';
 import {nextParts,partButton,remember} from './parts';
 import {problem,styleFor,WIRE_STYLE,type DiagramStore} from './store';
 /** The smallest and the largest view, as a fraction of the true size. */
@@ -135,7 +137,7 @@ export class DiagramCanvas{
    const b=one&&!one.groupId?undefined:selectionBounds(d,ids),corner=(h:ResizeHandle):Point=>{const u=h.includes('w')?0:h.includes('e')?1:.5,v=h.includes('n')?0:h.includes('s')?1:.5;return b?{x:b.x+u*b.width,y:b.y+v*b.height}:transformPoint(one!,u*one!.width,v*one!.height)};
    if(b&&ids.length>1)out.push(box(b,'bd-sel'));
    // A side has its own handle while there is room for it between the corners.
-   const tall=(b?.height??one!.height)*z>=24,wide=(b?.width??one!.width)*z>=24,near=(q:Point)=>tips?.at.some(({p})=>Math.hypot(p.x-q.x,p.y-q.y)*z<14),list=tips?.straight?[]:HANDLES.filter(h=>h.length===2||(h==='n'||h==='s'?wide:tall));
+   const tall=(b?.height??one!.height)*z>=24,wide=(b?.width??one!.width)*z>=24,near=(q:Point)=>tips?.at.some(({p})=>Math.hypot(p.x-q.x,p.y-q.y)*z<14),list=tips?.straight?[]:one?.kind==='annotation'&&!one.groupId&&!tall?(['w','e'] as const):HANDLES.filter(h=>h.length===2||(h==='n'||h==='s'?wide:tall));
    for(const h of list){const q=corner(h);if(near(q))continue;out.push(`<rect data-handle="${h}" class="bd-handle ${h}" x="${q.x-3.5/z}" y="${q.y-3.5/z}" width="${7/z}" height="${7/z}" stroke-width="${1.2/z}"/>`)}
    const top=b??shapeBounds(one!),spin={x:top.x+top.width+16/z,y:top.y-16/z};if(!tips?.straight||tips.at.length>2)out.push(`<g data-spin="1" class="bd-spin" transform="translate(${spin.x} ${spin.y}) scale(${1/z})"><circle r="9"/><path d="M4 -2.500A4.500 4.500 0 1 0 4.500 1M4.700 -5V-2H1.700"/></g>`);
    const plug=one??s.part;if(plug&&plug.kind!=='node')for(const p of shapePorts(plug)){const e={shapeId:plug.id,portId:p.id};if(!freePort(d,e))continue;const q=portPosition(d,e),v=portDirection(d,e),r=20/z;out.push(`<g data-next="${p.id}" class="bd-next" transform="translate(${n1(q.x+v.x*r)} ${n1(q.y+v.y*r)}) rotate(${Math.atan2(v.y,v.x)*180/Math.PI}) scale(${1/z})"><rect x="-10" y="-10" width="20" height="20" rx="10"/><path d="M-3.500 -5L4.500 0L-3.500 5Z"/></g>`)}
@@ -236,6 +238,7 @@ export class DiagramCanvas{
   if(e.button===2||this.session)return;this.mark=e.target as Element;this.from={x:e.clientX,y:e.clientY};const p=this.at(e),t=e.target as Element,d=this.store.drawing,s=this.store;this.svg.setPointerCapture(e.pointerId);
   if(e.button===1||this.space){e.preventDefault();return this.pan(e)}
   const line=t.closest('[data-guide]')?.getAttribute('data-guide');if(line&&this.mode==='select'&&!this.part(p)){this.svg.releasePointerCapture(e.pointerId);const g=d.page?.guides?.[Number(line)];if(g)this.pullGuide(e,g.axis,Number(line));return}
+  if(this.mode==='select'&&e.shiftKey&&(e.ctrlKey||e.metaKey)&&!s.chosen.has(this.part(p)??'')){this.zoomBox(p);return}
   if(this.mode==='text'){e.preventDefault();return this.newText(p)}
   if(this.mode==='pen')return this.penDown(p,e);
   if(this.mode==='paint')return this.dab(p);if(this.mode==='figure')return this.drawFigure(p);
@@ -270,6 +273,11 @@ export class DiagramCanvas{
  private onPort(t:Element,p:Point):boolean{const e=t.closest('[data-port]');if(!e||this.mode!=='select')return true;const s=this.store.drawing.shapes.find(q=>q.id===e.getAttribute('data-of'));if(!s)return true;const q=transformPoint(s,p.x,p.y,true);return Math.min(q.x,q.y,s.width-q.x,s.height-q.y)*this.view.zoom<=2}
  private pinching(){const [a,b]=[...this.finger.values()],q=this.pinch;if(!a||!b||!q)return;const mid=this.screen({clientX:(a.x+b.x)/2,clientY:(a.y+b.y)/2}),v=zoomAt(q.view,q.mid,Math.max(LEAST,Math.min(MOST,q.view.zoom*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,q.gap))));this.view={...v,x:v.x+mid.x-q.mid.x,y:v.y+mid.y-q.mid.y};this.keep()}
  private pan(e:PointerEvent){const from={x:e.clientX,y:e.clientY},v=this.view;this.svg.classList.add('grabbing');this.session={still:true,move:(_,m)=>{this.view={...v,x:v.x+m.clientX-from.x,y:v.y+m.clientY-from.y};this.keep()},up:()=>{}}}
+ /** Ctrl Shift: the box that is pulled fills the view; a press alone goes one step closer. */
+ private zoomBox(from:Point){
+  this.svg.classList.add('zooming');const box=(p:Point)=>({x:Math.min(from.x,p.x),y:Math.min(from.y,p.y),width:Math.abs(p.x-from.x),height:Math.abs(p.y-from.y)}),end=()=>this.svg.classList.remove('zooming');
+  this.session={still:true,move:p=>{const b=box(p),z=this.view.zoom;this.overlay(this.store.drawing,`<rect class="bd-marquee zoom" x="${b.x}" y="${b.y}" width="${b.width}" height="${b.height}" stroke-width="${1.5/z}"/>`)},up:p=>{end();const b=box(p),z=this.view.zoom,e=this.rulers.edge,w=this.root.clientWidth-e,h=this.root.clientHeight-e;if(Math.max(b.width,b.height)*z<6){this.zoom(z*1.5,this.toScreen(from));return}const to=Math.max(LEAST,Math.min(MOST,Math.min(w/Math.max(b.width,1e-6),h/Math.max(b.height,1e-6))));this.view={zoom:to,x:e+w/2-(b.x+b.width/2)*to,y:e+h/2-(b.y+b.height/2)*to};this.keep()},cancel:end};
+ }
  private marquee(from:Point,add:boolean){
   const s=this.store,before=add?s.ids:[],lines=add?[...s.links]:[];let moved=false;
   this.session={move:p=>{moved=true;const x=Math.min(from.x,p.x),y=Math.min(from.y,p.y);this.overlay(s.drawing,`<rect class="bd-marquee" x="${x}" y="${y}" width="${Math.abs(p.x-from.x)}" height="${Math.abs(p.y-from.y)}" stroke-width="${1/this.view.zoom}"/>`)},up:p=>{const hit=moved?marqueeSelection(s.drawing,from,p):[];if(this.nodes&&!moved)this.nodes='';if(!moved&&s.inside){s.leave();s.pick([]);return}s.pick([...before,...hit],[...lines,...(moved?marqueeWires(s.drawing,from,p).filter(id=>s.holds(s.drawing.connectors.find(w=>w.id===id)!)):[])])}};
@@ -292,7 +300,7 @@ export class DiagramCanvas{
   // Shift keeps the row or the column, also for what does not stand on the grid.
   const put=still?{...r.drawing,shapes:r.drawing.shapes.map((q,i)=>q===base.shapes[i]?q:{...q,[still]:base.shapes[i][still]})}:r.drawing,cut=loose||ids.length!==1?undefined:findSplice(put,ids[0],14/z);
   // Over a wire that will take it in, the wire waits; it does not run around the part.
-  const d=cut?put:refreshSmart(base,put),j=loose||cut?undefined:findJoin(d,ids);let mark=this.guides(r.guides)+this.spaces(r.gaps)+this.cross(anchorOf(d,[o.id]));
+  const d=cut?put:refreshSmart(base,loose?put:turnEnds(base,put,new Set(ids))),j=loose||cut?undefined:findJoin(d,ids);let mark=this.guides(r.guides)+this.spaces(r.gaps)+this.cross(anchorOf(d,[o.id]));
   if(cut)mark+=`<path class="bd-wire" d="M${wirePieces(d,d.connectors.find(w=>w.id===cut)!).map(q=>q.x+' '+q.y).join('L')}" stroke-width="${6/z}"/>`;
   if(j){const a=portPosition(d,j.from),b=portPosition(d,j.to);mark+=`<path class="bd-pen" stroke-width="${2/z}" stroke-dasharray="${5/z} ${4/z}" d="M${a.x} ${a.y}L${b.x} ${b.y}"/>`+this.dots([a,b])}
   this.preview(d,mark);return d;
@@ -348,7 +356,7 @@ export class DiagramCanvas{
  private dragPiece(i:number,from:Point){const s=this.store,d=s.drawing,id=s.wire,at=wirePieces(d,d.connectors.find(w=>w.id===id)!)[i],by=(p:Point)=>{const a=this.snapped({x:at.x+p.x-from.x,y:at.y+p.y-from.y});return {x:a.x-at.x,y:a.y-at.y}};let moved=false;this.session={move:p=>{if(!moved&&Math.hypot(p.x-from.x,p.y-from.y)*this.view.zoom<4)return;moved=true;const to=by(p);this.preview(moveWirePiece(d,id,i,to),this.cross({x:at.x+to.x,y:at.y+to.y}))},up:p=>{if(!moved)return;s.edit(q=>moveWirePiece(q,id,i,by(p)));s.pick([],id)}}}
  // ---- size, angle, nodes
  private resize(h:ResizeHandle,from:Point){
-  const s=this.store,d=s.drawing,one=s.shape,ids=s.ids;let moved=false;const make=(p:Point,e:PointerEvent)=>fitShell(d,pull(p,e),ids),pull=(p:Point,e:PointerEvent)=>{
+  const s=this.store,d=s.drawing,one=s.shape,ids=s.ids;let moved=false;const make=(p:Point,e:PointerEvent)=>wrapPulled(d,fitShell(d,pull(p,e),ids),ids),pull=(p:Point,e:PointerEvent)=>{
    const by={x:p.x-from.x,y:p.y-from.y},side=h.length===1,step=this.snap&&!e.altKey?this.net.snap:0;
    // A side changes one direction. A corner keeps the proportions of parts, groups and pictures, unless Shift is held; drawn shapes are free.
    if(!one||one.groupId)return pullSelection(d,ids,h,by,step,!side&&!e.shiftKey);const free=!shapePorts(one).length||one.kind==='block'||!!one.bare;
@@ -460,10 +468,10 @@ export class DiagramCanvas{
   this.closeEditor();const s=this.store,d=s.drawing,z=this.view.zoom,shape=fresh??(at.shape&&d.shapes.find(q=>q.id===at.shape)),wire=at.wire&&d.connectors.find(q=>q.id===at.wire);if(!shape&&!wire||shape&&shape.locked){if(shape)this.on.report('這個物件鎖定了；先解除鎖定');return}
   const inside=at.inner&&shape&&!shape.bare&&!shape.glyph&&!shape.rings?spec(shape.kind).marks??[]:[];
   let c:Point,size:number,text:string;if(shape&&inside.length){const seen=marksOf(shape),used=seen.length?seen:inside,q=used.map(m=>transformPoint(shape,m.x*shape.width/100,m.y*shape.height/100));c={x:q.reduce((n,v)=>n+v.x,0)/q.length,y:q.reduce((n,v)=>n+v.y,0)/q.length};size=used[0].size*Math.min(shape.width,shape.height)/100;text=shape.mark??inside.map(m=>m.text).join('\n')}else if(shape){const b=caption(shape).box;c={x:b.x+b.width/2,y:b.y+b.height/2};size=shape.style?.fontSize??13;text=shape.label}else{const q=wireTextPlace(d,wire as Exclude<typeof wire,''|undefined>);c={x:q.x,y:q.y-10};size=wireText(wire as Exclude<typeof wire,''|undefined>);text=(wire as {label?:string}).label??''}
-  const box=el('textarea','bd-type');box.value=text;box.rows=1;box.setAttribute('aria-label',inside.length?'元件裡的文字':shape?'元件文字':'線上的文字');box.style.fontSize=Math.max(12,size*z)+'px';const p=this.toScreen(c),grow=()=>{box.style.width='40px';box.style.height='0';box.style.width=Math.max(90,box.scrollWidth+18)+'px';box.style.height=box.scrollHeight+'px';box.style.left=p.x+'px';box.style.top=p.y+'px';seen.style.left=p.x+'px';seen.style.top=p.y+box.offsetHeight/2+6+'px';const as=formatted(box.value);seen.hidden=!as;if(as)refill(seen,...richNodes(box.value))};const seen=el('div','bd-type-seen');seen.hidden=true;textKeys(box);
-  let done=false;const finish=(ok:boolean)=>{if(done)return;done=true;const v=box.value.replace(/\s+$/,'');this.editor=undefined;box.remove();seen.remove();
-   if(fresh){if(ok&&v.trim())s.edit(q=>this.placed(addShape(q,{...fresh,label:v}),[fresh.id]),[fresh.id])}else if(shape&&inside.length){if(ok&&v!==text)s.edit(q=>markShape(q,shape.id,v))}else if(shape){if(ok&&v!==shape.label)s.edit(q=>renameShape(q,shape.id,v))}else if(ok&&v!==text)s.edit(q=>labelWire(q,at.wire!,v.replace(/\n/g,' ')))};
-  box.oninput=grow;box.onblur=()=>finish(true);box.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'){finish(false);this.svg.focus()}else if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();finish(true);this.svg.focus()}};this.editor=box;this.root.append(seen,box);grow();box.focus();box.select();
+  const box=richBox(inside.length?'元件裡的文字':shape?'元件文字':'線上的文字',text,!wire);box.classList.add('bd-type');const bar=boxTools(box);bar.classList.add('bd-type-tools');const before=box.value;box.style.fontSize=Math.max(12,size*z)+'px';const p=this.toScreen(c),keeps=shape&&!inside.length&&shape.caption?.wrap&&holdsText(shape),grow=()=>{const w=this.root.clientWidth,above=Math.min(p.y-box.offsetHeight/2,shape&&this.root.clientWidth?this.toScreen(shapeBounds(shape)).y:1e9)-bar.offsetHeight-10;box.style.left=p.x+'px';box.style.top=p.y+'px';bar.style.left=Math.max(6,Math.min(w-bar.offsetWidth-6,p.x-bar.offsetWidth/2))+'px';bar.style.top=(above>4?above:p.y+box.offsetHeight/2+8)+'px'};if(keeps){box.style.width=shape.width*z+10+'px';box.style.whiteSpace='pre-wrap'}if(shape&&!inside.length&&shape.style?.bold)box.style.fontWeight='700';
+  let done=false;const finish=(ok:boolean)=>{if(done)return;done=true;const v=box.value.replace(/\s+$/,''),same=v===before.replace(/\s+$/,'');this.editor=undefined;box.remove();bar.remove();
+   if(fresh){if(ok&&v.trim())s.edit(q=>this.placed(fitWritten(addShape(q,{...fresh,label:v}),fresh.id),[fresh.id]),[fresh.id])}else if(shape&&inside.length){if(ok&&!same)s.edit(q=>markShape(q,shape.id,v))}else if(shape){if(ok&&!same)s.edit(q=>fitWritten(renameShape(q,shape.id,v),shape.id))}else if(ok&&!same)s.edit(q=>labelWire(q,at.wire!,v.replace(/\n/g,' ')))};
+  box.oninput=grow;box.onblur=()=>finish(true);box.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'){finish(false);this.svg.focus()}else if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();finish(true);this.svg.focus()}};this.editor=box;this.root.append(bar,box);grow();box.focus();pickAll(box);
  }
  private closeEditor(){const b=this.editor;if(b)b.blur()}
  // ---- keys shared with the page
@@ -471,12 +479,12 @@ export class DiagramCanvas{
  /** Escape leaves whatever is going on, one step at a time. Returns false when nothing was. */
  escape():boolean{if(this.session){this.session.cancel?.();this.session=undefined;cancelAnimationFrame(this.frame);this.paint();return true}if(this.strip){this.closeStrip();return true}if(this.pen.length||this.mode!=='select'){this.pen=[];this.setMode('select');return true}if(this.nodes||this.pins||this.named){this.nodes=this.pins=this.named='';this.overlay();return true}if(this.store.inside)return this.store.leave();if(this.store.any){this.store.pick([]);return true}return false}
  remove(){const s=this.store;if(this.named){const id=this.named;this.named='';s.edit(d=>placeCaption(d.shapes.find(q=>q.id===id)?.params?setParams(renameShape(d,id,''),[id],{hidden:true}):renameShape(d,id,''),[id],undefined));return}const ids=s.chosen,lines=s.links;if(!s.any)return;if(ids.size&&!lines.size&&[...ids].every(id=>s.drawing.shapes.find(q=>q.id===id)?.locked)){this.on.report('這個物件鎖定了；先解除鎖定');return}
-  s.edit(d=>{const cut=[...lines].reduce((n,id)=>removeWire(n,id),d);return tidyLines(healNodes(d,{...cut,shapes:cut.shapes.filter(q=>!ids.has(q.id)||q.locked),connectors:cut.connectors.filter(w=>![w.from,w.to].some(e=>ids.has(e.shapeId)&&!d.shapes.find(q=>q.id===e.shapeId)?.locked))}))},[])}
+  s.edit(d=>{const cut=bridgeParts([...lines].reduce((n,id)=>removeWire(n,id),d),ids);return tidyLines(healNodes(d,{...cut,shapes:cut.shapes.filter(q=>!ids.has(q.id)||q.locked),connectors:cut.connectors.filter(w=>![w.from,w.to].some(e=>ids.has(e.shapeId)&&!d.shapes.find(q=>q.id===e.shapeId)?.locked))}))},[])}
  /** An arrow key: the chosen things go to the next line of the grid, or by half a millimetre. */
  walk(x:number,y:number,small=false){const s=this.store,ids=s.ids;if(!ids.length)return;const a=anchorOf(s.drawing,[ids[0]]),g=this.net,step=small?MM/2:g.snap;this.nudge(stepTo(a.x,g.x,step,x),stepTo(a.y,g.y,step,y))}
  /** Put what is there on the grid: every chosen thing by itself, or the whole page without pulling it apart. */
  straighten(){const s=this.store,g=this.net,ids=s.ids;if(ids.length?s.edit(d=>snapEach(d,ids,{step:g.snap,x:g.x,y:g.y})):s.edit(d=>straightenWires(snapPage(d,netOf(d.page)))))this.on.report('已靠齊格線')}
  /** Rows, columns and equal spaces, for what is chosen or for the whole page. */
  even(){const s=this.store,ids=s.ids;if(s.edit(d=>evenOut(d,ids.length>1?ids:undefined)))this.on.report('已對齊，間距也一樣了')}
- nudge(x:number,y:number){const s=this.store;if(!s.chosen.size)return;s.edit(d=>({...d,shapes:d.shapes.map((q:Shape)=>s.chosen.has(q.id)&&!q.locked?{...q,x:q.x+x,y:q.y+y}:q)}))}
+ nudge(x:number,y:number){const s=this.store;if(!s.chosen.size)return;s.edit(d=>turnEnds(d,{...d,shapes:d.shapes.map((q:Shape)=>s.chosen.has(q.id)&&!q.locked?{...q,x:q.x+x,y:q.y+y}:q)},s.chosen))}
 }

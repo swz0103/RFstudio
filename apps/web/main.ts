@@ -20,6 +20,7 @@ const host:BenchHost={
  rename:(id,name)=>project.rename(id,name),original:id=>project.original(id),editTables:(changes,action,moved)=>project.editTables(changes,action,moved),
  remove:id=>project.remove(id),downloadSource:id=>project.downloadSource(id),
  async addFile(name,text){const id=await sha256(new TextEncoder().encode(text).buffer as ArrayBuffer);await project.importText(name,text);return workspace.sources.some(s=>s.id===id)?id:undefined},
+ async addResult(name,text,made){return await project.result(name,text,made)||undefined},follow:(id,on)=>project.follow(id,on),
  diagram:()=>workspace.diagram,setDiagram(book){if(project.busy)return false;if(workspace.setDiagram(book))project.touched();return true},
  calibration:()=>workspace.calibration,setCalibration(setup,quiet){if(project.busy)return false;workspace.setCalibration(setup,quiet);project.touched();return true},
  report,newId,

@@ -7,6 +7,7 @@ import type {Field,Group,Tool} from '../frame/ribbon';
 import type {MenuItem} from '../menu';
 import type {DiagramCanvas} from './canvas';
 import type {DiagramStore} from './store';
+import {shapeText,typingBox} from '../rich-field';
 export const LINES=[['solid','實線'],['dash','虛線'],['longdash','長虛線'],['dot','點線'],['dashdot','一點鏈線'],['dashdotdot','兩點鏈線']] as const;
 export const ALIGN=[['left','靠左對齊','M4 3v18M8 7h12M8 16h7'],['center','左右置中','M12 3v18M5 7h14M8 16h8'],['right','靠右對齊','M20 3v18M4 7h12M9 16h7'],['top','靠上對齊','M3 4h18M7 8v12M16 8v7'],['middle','上下置中','M3 12h18M7 5v14M16 8v8'],['bottom','靠下對齊','M3 20h18M7 4v12M16 9v7']] as const;
 const same=<T,>(v:readonly T[]):T|undefined=>v.length&&v.every(x=>x===v[0])?v[0]:undefined;
@@ -15,12 +16,13 @@ let pressed=0;
 export interface PageTools{readonly open:ReadonlySet<string>;readonly quick:boolean;readonly finding:boolean;toggle(side:'library'|'style'):void;toggleQuick():void;figures(from:HTMLElement):void;line():void;picture():void;find():void;turn():void;flips(from:HTMLElement):void;group():void;ungroup():void;readonly sheet:Sheet;setSheet(change:Partial<Sheet>):void;output():void;preview():void;copy():void;report(t:string):void}
 /** Write part of a name smaller, below or above: what is marked in an open text field, else the last letter; again takes it back. */
 export function raise(store:DiagramStore,sign:'_'|'^'){
- const t=document.activeElement;if(t instanceof HTMLTextAreaElement&&t.matches('.bd-type,.bd-text')){let a=t.selectionStart,e=t.selectionEnd;if(a===e){e=t.value.length;a=Math.max(0,e-1)}if(a<e){t.setRangeText(`${sign}{${t.value.slice(a,e)}}`,a,e,'end');t.dispatchEvent(new Event('input'))}return}
+ if(typingBox()){shapeText(sign==='_'?'subscript':'superscript');return}
+ const t=document.activeElement;if(t instanceof HTMLTextAreaElement&&t.matches('.bd-text')){let a=t.selectionStart,e=t.selectionEnd;if(a===e){e=t.value.length;a=Math.max(0,e-1)}if(a<e){t.setRangeText(`${sign}{${t.value.slice(a,e)}}`,a,e,'end');t.dispatchEvent(new Event('input'))}return}
  const s=store.part,w=store.connector,now=s?.label??w?.label??'';if(!now)return;const tail=/([_^])\{([^{}]*)\}$/.exec(now),bare=tail?now.slice(0,tail.index)+tail[2]!:now,next=tail?.[1]===sign?bare:tail?now.slice(0,tail.index)+`${sign}{${tail[2]}}`:`${now.slice(0,-1)}${sign}{${now.slice(-1)}}`;
  store.edit(d=>s?renameShape(d,s.id,next):labelWire(d,w!.id,next));
 }
 /** Turn bold or slanted letters on and off for everything chosen. */
-export function letters(store:DiagramStore,k:'bold'|'italic'){const all=store.drawing.shapes.filter(q=>store.chosen.has(q.id));if(all.length){const on=all.every(q=>q.style?.[k]);store.edit(d=>styleShapes(d,store.ids,{[k]:on?undefined:true} as Partial<ShapeStyle>))}}
+export function letters(store:DiagramStore,k:'bold'|'italic'){if(typingBox()){shapeText(k);return}const all=store.drawing.shapes.filter(q=>store.chosen.has(q.id));if(all.length){const on=all.every(q=>q.style?.[k]);store.edit(d=>styleShapes(d,store.ids,{[k]:on?undefined:true} as Partial<ShapeStyle>))}}
 export function alignMenu(store:DiagramStore,c:DiagramCanvas):MenuItem[]{
  const n=store.chosen.size,to=(m:typeof ALIGN[number][0])=>()=>store.edit(d=>alignShapes(d,store.ids,m));
  return [{label:'自動對齊與間距',run:()=>c.even()},'-',...ALIGN.map(([m,label])=>({label,disabled:n<2,run:to(m)})),'-',{label:'左右等距',disabled:n<3,run:()=>store.edit(d=>spreadShapes(d,store.ids,'horizontal'))},{label:'上下等距',disabled:n<3,run:()=>store.edit(d=>spreadShapes(d,store.ids,'vertical'))}];

@@ -46,11 +46,11 @@ export type Shape = {id:string; kind:SymbolKind; x:number; y:number; width:numbe
  /** Picture of an `image` shape, embedded as PNG, JPEG or WebP. */
  image?:string};
 export const CAPTION_SIDES=["below","above","left","right","inside"] as const;
-export interface CaptionPlace{readonly side?:typeof CAPTION_SIDES[number];readonly dx?:number;readonly dy?:number}
+export interface CaptionPlace{readonly side?:typeof CAPTION_SIDES[number];readonly dx?:number;readonly dy?:number;/** Lines are broken where the thing ends. */readonly wrap?:true}
 export function validateCaption(value:unknown):CaptionPlace|undefined{
  const v=value as CaptionPlace,near=(n:unknown)=>n===undefined||typeof n==="number"&&Number.isFinite(n)&&Math.abs(n)<=1e5;
- if(!v||typeof v!=="object"||v.side!==undefined&&!CAPTION_SIDES.includes(v.side)||!near(v.dx)||!near(v.dy))throw Error("名稱的位置不正確");
- return v.side||v.dx||v.dy?{...(v.side?{side:v.side}:{}),...(v.dx?{dx:v.dx}:{}),...(v.dy?{dy:v.dy}:{})}:undefined;
+ if(!v||typeof v!=="object"||v.side!==undefined&&!CAPTION_SIDES.includes(v.side)||!near(v.dx)||!near(v.dy)||v.wrap!==undefined&&v.wrap!==true)throw Error("名稱的位置不正確");
+ return v.side||v.dx||v.dy||v.wrap?{...(v.side?{side:v.side}:{}),...(v.dx?{dx:v.dx}:{}),...(v.dy?{dy:v.dy}:{}),...(v.wrap?{wrap:true as const}:{})}:undefined;
 }
 export function placeCaption(d:Drawing,ids:readonly string[],to:CaptionPlace|undefined):Drawing{
  const set=new Set(ids),at=to&&validateCaption(to);return {...d,shapes:d.shapes.map(s=>{if(!set.has(s.id))return s;const n={...s};if(at)n.caption=at;else delete n.caption;return n;})};

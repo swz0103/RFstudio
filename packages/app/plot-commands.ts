@@ -22,11 +22,13 @@ export type PlotCommand =
  | {type:'plot-sync-x';plotIds:readonly string[];axis:Axis;linkGroup?:string}
  | {type:'plot-unlink-x';plotId:string}
  | {type:'trace-add';plotId:string;trace:Trace}
- | {type:'trace-edit';plotId:string;traceId:string;patch:TracePatch}
+ | {type:'trace-edit';plotId:string;traceId:string;patch:TracePatch;/** More curves that get the same. */also?:readonly string[]}
  | {type:'trace-projection';plotId:string;traceId:string;version:ProjectionVersion|undefined}
  /** Show another parameter or format of the same file; style, name and markers stay with the curve. */
  | {type:'trace-view';plotId:string;traceId:string;param:string;mode:string}
- | {type:'trace-remove';plotId:string;traceId:string}
+ | {type:'trace-remove';plotId:string;traceId:string;also?:readonly string[]}
+ /** The curve takes this place among the others; the last one is drawn on top. */
+ | {type:'trace-order';plotId:string;traceId:string;to:number}
  | {type:'trace-transfer';plotId:string;traceId:string;targetId:string;move:boolean}
  | {type:'marker-add';plotId:string;traceId:string;index:number}
  | {type:'marker-update';plotId:string;slot:number;expected:Marker;index:number}
@@ -93,9 +95,9 @@ export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Pl
    delete p.xLink;p.traces.push(structuredClone(command.trace));return plots;
   }
   case 'trace-edit':{
-   const p=plots[locate(command.plotId)],t=p.traces[findTrace(p,command.traceId)];
+   const p=plots[locate(command.plotId)];
    if(Object.keys(command.patch).some(key=>!tracePatchKeys.has(key)))throw Error('不允許修改曲線來源或識別');
-   Object.assign(t,structuredClone(command.patch));for(const k of EXTRA_KEYS)if(t[k]===undefined)delete t[k];return plots;
+   for(const id of [command.traceId,...command.also??[]]){const t=p.traces[findTrace(p,id)];Object.assign(t,structuredClone(command.patch));for(const k of EXTRA_KEYS)if(t[k]===undefined)delete t[k]}return plots;
   }
   case 'trace-projection':{
    const p=plots[locate(command.plotId)],t=p.traces[findTrace(p,command.traceId)];
@@ -125,8 +127,12 @@ export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Pl
   }
   case 'trace-remove':{
    const p=plots[locate(command.plotId)];
-   delete p.xLink;p.traces.splice(findTrace(p,command.traceId),1);pruneInsetTrace(p,command.traceId);refit(p);
-   p.markers=p.markers.filter(m=>m.traceId!==command.traceId);return plots;
+   delete p.xLink;for(const id of new Set([command.traceId,...command.also??[]])){p.traces.splice(findTrace(p,id),1);pruneInsetTrace(p,id);p.markers=p.markers.filter(m=>m.traceId!==id)}
+   refit(p);return plots;
+  }
+  case 'trace-order':{
+   const p=plots[locate(command.plotId)],[t]=p.traces.splice(findTrace(p,command.traceId),1);
+   if(!Number.isSafeInteger(command.to)||command.to<0||command.to>p.traces.length)throw Error('曲線順序錯誤');p.traces.splice(command.to,0,t);return plots;
   }
   case 'marker-add':{
    const p=plots[locate(command.plotId)];findTrace(p,command.traceId);

@@ -6,7 +6,7 @@ import type {ChartDisplay} from '../../../packages/model/plot-geometry';
 import {viewport} from '../../../packages/chart/viewport';
 import {defaults,transform} from '../../../packages/chart/settings';
 import {axisMap} from '../../../packages/chart/axis-map';
-export type FormatTarget={kind:'axis';axis:'x'|'left'|'right'}|{kind:'legend'|'title'|'reference'|'inset'|'marker'|'grid'|'plane';/** Which one of them. */at?:number}|{kind:'curve';traceId:string};
+export type FormatTarget={kind:'axis';axis:'x'|'left'|'right'}|{kind:'legend'|'title'|'reference'|'inset'|'marker'|'grid'|'plane'|'note'|'drawn';/** Which one of them. */at?:number}|{kind:'curve';traceId:string};
 export interface Hit {curve:Curve;index:number;px:number;py:number;distance:number}
 
 const within=(t:number,gap?:readonly [number,number])=>!!gap&&t>gap[0]&&t<gap[1];
@@ -16,7 +16,8 @@ export function projection(plot:Plot,curves:Curve[],compact:ChartDisplay=false){
  const {width:w,height:h,left:l,right:r,top:t,bottom:b}=v.layout;
  const X=(x:number)=>l+mx.at(transform(x,cfg.x))*(w-l-r);
  const Y=(y:number,axis:'left'|'right'='left')=>h-b-my[axis].at(transform(y,cfg[axis]))*(h-t-b);
- return {X,Y,box:{left:l,right:w-r,top:t,bottom:h-b},/** Inside the blank of a broken axis. */
+ const back=(v:number,axis:'x'|'left'|'right')=>cfg[axis].scale==='log'?10**v:v;
+ return {X,Y,/** The value at a place of the drawing. */x:(px:number)=>back(mx.from((px-l)/(w-l-r)),'x'),y:(py:number,axis:'left'|'right'='left')=>back(my[axis].from((h-b-py)/(h-t-b)),axis),range:v,width:w,height:h,box:{left:l,right:w-r,top:t,bottom:h-b},/** Inside the blank of a broken axis. */
   blank:(x:number,y:number)=>within((x-l)/(w-l-r),mx.gap)||within((h-b-y)/(h-t-b),my.left.gap),dual:v.dual,visible};
 }
 /** Nearest drawable point to an SVG coordinate, in screen distance; null when nothing within `limit`. */

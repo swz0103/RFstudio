@@ -1,5 +1,6 @@
-import {networkTrace} from '../../../packages/analysis/network-projection';
-import {rfModeLabels,rfModeScale} from '../../../packages/model/projection-version';
+import {readCurve} from '../../../packages/app/worked-out';
+import type {CurveFrom} from '../../../packages/model/recipe';
+import {rfModeLabels} from '../../../packages/model/projection-version';
 import {listed} from '../../../packages/model/dataset';
 import type {Point} from '../../../packages/model/point';
 import type {Source} from '../../../packages/model/source';
@@ -29,13 +30,9 @@ export class CurvePick{
  }
  /** The next curve of the same file, for a comparison that starts with two different curves. */
  step(){const d=this.host.parsed(this.file);if(d?.net)this.param=d.net.ports>1?'0,0':this.param;else if(d){const all=listed(d.table);if(all.length>2)this.y=all[2]}}
- read(s:Source):PickedCurve|string{
-  const d=this.host.parsed(s.id);if(!d)return '讀不到';
-  if(d.net){const [i,j]=(this.param||(d.net.ports>1?'1,0':'0,0')).split(',').map(Number);if(i>=d.net.ports||j>=d.net.ports)return '沒有這個參數';
-   return {points:networkTrace(d.net,i,j,this.mode,1e9,'engineering-v2').filter(p=>Number.isFinite(p.x)).map(p=>({x:p.x,y:p.y*rfModeScale(this.mode)})),x:'頻率 (GHz)',y:`S${i+1}${j+1} `+(this.mode==='db'?'(dB)':rfModeLabels[this.mode])}}
-  const t=d.table;if(this.x>=t.columns.length||this.y>=t.columns.length||this.y<0)return '欄位不同';
-  return {points:t.rows.flatMap(r=>r[this.x]!==null?[{x:r[this.x]!,y:r[this.y]??NaN}]:[]),x:t.columns[this.x],y:t.columns[this.y]};
- }
+ /** What is chosen, as it is written down with a result. */
+ from(s:Source):CurveFrom{const net=this.host.parsed(s.id)?.net;return net?{file:s.id,param:this.param||(net.ports>1?'1,0':'0,0'),mode:this.mode}:{file:s.id,x:this.x,y:this.y}}
+ read(s:Source):PickedCurve|string{return readCurve(this.host.parsed(s.id),this.from(s))}
  /** Files that can be taken with one press. */
  ready(){return this.host.sources().flatMap(s=>{const d=this.host.parsed(s.id),n=d?.net;return d?[{id:s.id,name:shortName(s),net:n,info:n?`${n.ports} 埠　${frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0)}`:`${listed(d.table).length} 欄　${d.table.rows.length} 列`}]:[]})}
  /** Shown while no file is chosen. */

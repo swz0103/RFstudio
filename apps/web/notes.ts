@@ -2,29 +2,13 @@ import type {Note,Plot} from '../../packages/model/plot';
 import {defaults} from '../../packages/model/plot';
 import {fontOptions} from '../../packages/format/fonts';
 import type {ChartFont} from '../../packages/model/appearance';
-import type {Curve} from '../../packages/chart/multi';
-import type {DisplaySize} from '../../packages/model/plot-geometry';
 import {act,choice,el,entry} from './dom';
 import {textTools} from './rich-field';
 import {colorField} from './colors';
 import {closePopover,openPopover} from './popover';
 import type {BenchHost} from './host';
 const change=(host:BenchHost,p:Plot,make:(notes:Note[])=>void)=>{const now=host.plots().find(q=>q.id===p.id);if(!now)return false;const s=structuredClone(now.settings??defaults());make(s.notes);return host.dispatch({type:'plot-edit',plotId:p.id,patch:{settings:s}})};
-/** Text on the chart: click to change it, drag to move it, drag the arrow's tip to point elsewhere. */
-export function attachNotes(host:BenchHost,chart:HTMLElement,p:Plot,_curves:Curve[],_size:DisplaySize|undefined,data:(e:MouseEvent)=>{x:number;y:number}|null){
- const notes=p.settings?.notes??[];
- for(const g of Array.from(chart.querySelectorAll<SVGGElement>('[data-note]'))){
-  const i=Number(g.dataset.note),n=notes[i];if(!n)continue;g.classList.add('b-chart-note');
-  let from:{x:number;y:number}|null=null,moved=false,tip=false;
-  g.addEventListener('pointerdown',e=>{if(e.button)return;e.stopPropagation();e.preventDefault();from={x:e.clientX,y:e.clientY};moved=false;tip=(e.target as Element).tagName==='path';g.setPointerCapture(e.pointerId)});
-  g.addEventListener('pointermove',e=>{if(!from)return;e.stopPropagation();const m=(g.ownerSVGElement!.getScreenCTM())!;if(Math.hypot(e.clientX-from.x,e.clientY-from.y)>3)moved=true;if(moved&&!tip)g.setAttribute('transform',`translate(${(e.clientX-from.x)/m.a} ${(e.clientY-from.y)/m.d})`)});
-  g.addEventListener('pointerup',e=>{if(!from)return;e.stopPropagation();const start=from;from=null;
-   if(!moved){edit(host,p,i,g);return}
-   const a=data(new MouseEvent('x',{clientX:start.x,clientY:start.y})),b=data(e);g.removeAttribute('transform');if(!a||!b)return;
-   change(host,p,list=>{const q=list[i];if(tip)q.to=b;else{q.x+=b.x-a.x;q.y+=b.y-a.y}})});
-  g.addEventListener('click',e=>e.stopPropagation());
- }
-}
+/** The words, letters and arrow of a text on the chart, beside where it stands. */
 export function edit(host:BenchHost,p:Plot,i:number,at:Element){
  const n=host.plots().find(q=>q.id===p.id)?.settings?.notes[i];if(!n)return;
  // The chart is drawn anew after every change, so the panel hangs on a point of its own.
