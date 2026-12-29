@@ -14,6 +14,13 @@ export function curves(r:PickerRow,w:number,h:number):SVGSVGElement{
  for(const l of lines){const q=document.createElementNS('http://www.w3.org/2000/svg','path');q.setAttribute('d',l.y.map((v,k)=>`${k?'L':'M'}${(k/Math.max(1,l.y.length-1)*(w-4)+2).toFixed(1)} ${((hi-v)/(hi-lo)*(h-6)+3).toFixed(1)}`).join(''));q.setAttribute('stroke',l.color);svg.append(q)}
  return svg;
 }
+/** The first curve of a table, drawn as small as those of a network. */
+export function outline(points:readonly {readonly x:number;readonly y:number}[],w:number,h:number):SVGSVGElement{
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox',`0 0 ${w} ${h}`);svg.setAttribute('aria-hidden','true');svg.classList.add('b-pick-curve');
+ const step=Math.max(1,Math.floor(points.length/(w/1.5))),good=points.filter((q,i)=>i%step===0&&Number.isFinite(q.x)&&Number.isFinite(q.y));if(good.length<2)return svg;
+ let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;for(const q of good){x0=Math.min(x0,q.x);x1=Math.max(x1,q.x);y0=Math.min(y0,q.y);y1=Math.max(y1,q.y)}
+ const line=document.createElementNS('http://www.w3.org/2000/svg','path');line.setAttribute('d',good.map((q,i)=>`${i?'L':'M'}${((q.x-x0)/(x1-x0||1)*(w-4)+2).toFixed(1)} ${(y1===y0?h/2:(y1-q.y)/(y1-y0)*(h-6)+3).toFixed(1)}`).join(''));line.setAttribute('stroke','#1f5fa8');svg.append(line);return svg;
+}
 /** File menu of one standard: free files first with the likely one on top, then files in use, then unusable ones with the reason. */
 export function openPicker(from:HTMLElement,title:string,rows:()=>readonly PickerRow[],current:string,pick:(id:string)=>void,/** Several files: rows switch on and off, and the menu stays open. */several?:{readonly on:readonly string[];set(ids:readonly string[]):void},/** Other ways to give the numbers. */others:readonly (readonly [string,()=>void])[]=[],/** Called before new files are asked for here. */importing:()=>void=()=>{}){
  let on=[...several?.on??[]];const picked=(id:string)=>several?on.includes(id):id===current;

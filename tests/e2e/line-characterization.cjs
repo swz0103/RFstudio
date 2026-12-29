@@ -11,7 +11,7 @@ async function main(){
   await page.goto(PAGE);
   for(const [name,length] of [['long.s2p',.04],['short.s2p',.01]]){
    await page.locator('#file').setInputFiles({name,mimeType:'application/octet-stream',buffer:snp(length)});
-   await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('已解析')&&!document.querySelector('#bench').inert);
+   await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('已匯入')&&!document.querySelector('#bench').inert);
   }
   const tool=await analysis(page,'傳輸線特性'),bound=v=>String((299792458/v)**2);
   await tool.pick('long.s2p');await tool.fill('長度','40');await tool.fill('介電常數最小',bound(201e6));await tool.fill('介電常數最大',bound(199e6));

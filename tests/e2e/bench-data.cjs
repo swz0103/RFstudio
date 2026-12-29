@@ -23,7 +23,7 @@ const f = Array.from({ length: 40 }, (_, i) => 1 + i / 4), loss = (a, b) => [['f
   // Without a file: a blank table, or one from the clipboard.
   await button('新增空白表格').click(); await cell(0, 0).click(); await paste('1\t2\n3\t4'); assert.equal(await text(1, 1), '4'); await p.reload(); await p.locator('#bench').waitFor();
   await p.locator('#file').setInputFiles([csv('board_1.csv', loss(-.3, -.05)), csv('board_2.csv', loss(-.5, -.02)), csv('map.csv', [['x', 'y', 'z'], ...Array.from({ length: 30 }, (_, i) => [i % 6, Math.floor(i / 6), i])])]);
-  await p.waitForFunction(() => /已解析/.test(document.getElementById('status')?.textContent ?? '')); await table(p, 'board_1');
+  await p.waitForFunction(() => /已匯入/.test(document.getElementById('status')?.textContent ?? '')); await table(p, 'board_1');
 
   // Typing, refusing, undoing.
   const first = await text(2, 1); await cell(2, 1).click(); await p.keyboard.type('-7.5'); await p.keyboard.press('Enter'); assert.equal(await text(2, 1), '-7.5'); assert.match(await head(), /改了 1 格/); assert.match(await cell(2, 1).getAttribute('class'), /edited/);

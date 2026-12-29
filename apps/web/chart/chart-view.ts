@@ -23,10 +23,12 @@ import {attachLegend} from './legend';
 import type {FormatTarget} from './pick';
 import {attachView} from './view';
 
+/** What the next press on a chart does: a figure is drawn, a text written, a point of a curve marked. */
+export type Pen=DrawnKind|'text'|'mark';
 /** What the page around a chart does for it. */
 export interface ChartOwner{
  /** A box is being drawn to zoom into. */boxing():boolean;box(on:boolean):void;
- /** What is about to be drawn on the chart. */drawing():DrawnKind|'text'|undefined;draw(kind:DrawnKind|'text'|undefined):void;
+ /** What is about to be drawn on the chart. */drawing():Pen|undefined;draw(kind:Pen|undefined):void;
  /** The curves the settings go to. */readonly chosen:Chosen;
  /** Show the sheet that will be written instead of filling the window. */paper():boolean;
  /** Open the details at a tab, a setting or a curve. */details(tab:Tab,label?:string,trace?:string):void;
@@ -64,16 +66,22 @@ export class ChartView implements Pane{
   {const s=p.settings;this.extra.hidden=!s||p.kind!=='xy'||![s.x,s.left,s.right].some(a=>a.typed)}chart.innerHTML=renderPlot(p,curves,true,size??false);refill(this.root,el('div','plot-canvas',chart));this.root.classList.toggle('b-paper-view',paper);
   if(paper&&size){const k=Math.min((this.root.clientWidth-24)/size.width,(this.root.clientHeight-24)/size.height);chart.classList.add('paper');chart.classList.toggle('clear',this.out.page.clear);chart.style.width=size.width*k+'px';chart.style.height=size.height*k+'px'}
   const at=attachReadout(host,chart,p,curves,size,{
-   pick:(t,more)=>{const kind=this.owner.drawing();if(kind){if(kind==='text')this.write(p);return}this.pick(p,t,more);if(t&&!this.owner.boxing())this.owner.follow(t)},values:(_,v)=>this.owner.values(v),menu:(e,hit,q,on)=>this.menu(p,e,hit,q,on),
+   pick:(t,more)=>{const kind=this.owner.drawing();if(kind){if(kind==='text')this.write(p);else if(kind==='mark')this.markHere(p);return}this.pointed=undefined;this.pick(p,t,more);if(t&&!this.owner.boxing())this.owner.follow(t)},point:hit=>{this.pointed=hit},values:(_,v)=>this.owner.values(v),menu:(e,hit,q,on)=>this.menu(p,e,hit,q,on),
    over:(t,plane)=>this.owner.drawing()==='text'?'text':this.owner.boxing()||this.owner.drawing()?'crosshair':t?.kind==='axis'?t.axis==='x'?'ew-resize':'ns-resize':t&&t.kind!=='plane'?'pointer':plane&&p.kind==='xy'?'crosshair':'default'},this.marked&&{...this.marked,gone:()=>{this.marked=undefined}});
   this.spot=undefined;chart.addEventListener('pointerdown',e=>{const q=at?.(e);this.spot=q?{q,x:e.clientX,y:e.clientY}:undefined},true);
-  const kind=this.owner.drawing(),again=()=>this.draw();if(kind&&kind!=='text')attachDrawing(host,chart,p,curves,size,kind,n=>{this.last={kind:'drawn',at:n};this.owner.draw(undefined);this.owner.follow(this.last)});
+  const kind=this.owner.drawing(),again=()=>this.draw();if(kind&&kind!=='text'&&kind!=='mark')attachDrawing(host,chart,p,curves,size,kind,n=>{this.last={kind:'drawn',at:n};this.owner.draw(undefined);this.owner.follow(this.last)});
   else if(!this.owner.boxing()&&!kind)attachPulls(host,chart,p,curves,size,()=>this.last?.kind==='drawn'?this.last.at:undefined,again);
   attachLegend(chart,p,patch=>host.dispatch({type:'plot-edit',plotId:p.id,patch}),()=>!host.busy());if(p.kind==='xy'&&(p.insets||p.inset)){const l=viewport(p,curves,size??false).layout;attachInsets(host,chart,p,{left:l.left,right:l.width-l.right,top:l.top,bottom:l.height-l.bottom},()=>!host.busy()&&!this.owner.boxing())}attachView(host,chart,p,curves,size,()=>this.owner.boxing(),()=>!!this.owner.drawing(),again);this.halo(p);
  }
  /** Marks the chosen curves after they were chosen somewhere else. */
  show(){const id=this.owner.chosen.lead;this.last=this.plot?.traces.some(t=>t.id===id)?{kind:'curve',traceId:id}:undefined;this.draw()}
  private spot:{q:{x:number;y:number};x:number;y:number}|undefined;
+ /** The point of a curve nearest to the last press. */
+ private pointed:{traceId:string;index:number}|undefined;
+ private markHere(p:Plot){
+  const at=this.pointed;this.pointed=undefined;if(!at){this.host.report('這裡沒有曲線；請點靠近曲線的地方，Esc 取消');return}if(p.markers.some(m=>m.traceId===at.traceId&&m.index===at.index)){this.host.report('這一點已經有標記');return}
+  this.owner.draw(undefined);if(this.host.dispatch({type:'marker-add',plotId:p.id,traceId:at.traceId,index:at.index})){this.last={kind:'marker',at:p.markers.length};this.draw();this.host.report('已加標記，方向鍵可以移動它')}
+ }
  /** Text at the place that was pressed. */
  private write(p:Plot){const s=this.spot;this.owner.draw(undefined);if(s)this.note(p,s.q,{clientX:s.x,clientY:s.y})}
  /** The arrow keys move what was pressed last. */

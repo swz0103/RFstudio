@@ -1,17 +1,18 @@
 import type {RecentProject} from '../../../packages/platform/recent-projects';
 import {act,el,press,refill} from '../dom';
+import {dropPlace} from '../drop-place';
 import type {BenchHost} from '../host';
 import {openContextMenu} from '../menu';
 import {thumbnail,when} from '../recent';
 import {icon} from './icons';
 /** File page: what can be done with projects, those used lately, and a look at the one chosen. One press looks, two open. */
 export class HomePage{
- readonly root=el('section','b-page w-home');private readonly side=el('aside','');private readonly list=el('div','w-lst');private readonly look=el('div','w-pre');private stored=false;private recent:RecentProject[]=[];private chosen='';private shape='';private readonly pictures=new Map<string,string>();
+ readonly root=el('section','b-page w-home');private readonly side=el('aside','');private readonly list=el('div','w-lst');private readonly head=el('h2','','最近');private readonly look=el('div','w-pre');private stored=false;private recent:RecentProject[]=[];private chosen='';private shape='';private readonly pictures=new Map<string,string>();
  constructor(private readonly host:BenchHost,/** Back to the open project. */private readonly back:()=>void,blank:()=>void,draw:()=>void){
   const p=host.project,item=(i:string,text:string,run:()=>void)=>{const b=act('',run,'w-do');b.append(icon(i),el('span','',text));return b};
   this.side.append(item('open','開啟專案',()=>void p.open()),item('imp','匯入量測檔',()=>press('file')),item('data','新增空白表格',blank),item('diagram','畫方塊圖',draw),item('demo','示範資料',()=>void p.demo()),el('hr'),item('save','儲存',()=>void p.write()),item('copy','另存新檔',()=>void p.write(true)));
   this.list.setAttribute('role','listbox');this.list.setAttribute('aria-label','最近的專案');this.list.onkeydown=e=>this.key(e);
-  this.root.append(this.side,el('div','w-mid',el('h2','','最近'),this.list),this.look);
+  this.root.append(this.side,el('div','w-mid',this.head,this.list),this.look);
   host.hasStored().then(v=>{this.stored=v;this.shape='';this.update()},()=>{});void this.refresh();
  }
  /** Read the list again; called when the page is shown and when a project was stored. */
@@ -19,8 +20,9 @@ export class HomePage{
  update(){
   const now=this.host.recent.current(),shape=JSON.stringify([now,this.stored,this.recent.map(r=>[r.id,r.at,r.name,r.picture?.length])]);if(shape===this.shape)return;this.shape=shape;
   if(!this.recent.some(r=>r.id===this.chosen))this.chosen=this.recent[0]?.id??'';
-  if(this.recent.length)refill(this.list,...this.recent.map(r=>this.row(r)));
-  else refill(this.list,el('div','w-non',el('p','','把量測檔或專案檔拖進來就能開始。'),this.stored?act('繼續上次的工作',()=>void this.host.project.restore(),'b-link b-blue'):''));
+  const some=this.recent.length>0;this.head.hidden=!some;this.list.classList.toggle('none',!some);if(some)this.list.setAttribute('role','listbox');else this.list.removeAttribute('role');
+  if(some)refill(this.list,...this.recent.map(r=>this.row(r)));
+  else refill(this.list,dropPlace('把量測檔或專案檔拖到這裡','S 參數、CSV、XLSX 都可以',this.stored?act('繼續上次的工作',()=>void this.host.project.restore(),'b-link b-blue'):null,act('看示範',()=>void this.host.project.demo(),'b-link b-blue'),act('選量測檔',()=>press('file'),'b-primary')));
   this.preview();
  }
  private open(r:RecentProject){if(r.id===this.host.recent.current())this.back();else void this.host.recent.open(r)}

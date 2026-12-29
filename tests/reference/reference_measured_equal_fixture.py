@@ -62,7 +62,7 @@ with tempfile.TemporaryDirectory() as tmp:
         page=browser.new_page(accept_downloads=True);page_errors=[];page.on('pageerror',lambda e:page_errors.append(str(e)))
         page.goto(PAGE)
         page.locator('#file').set_input_files([str(Path(tmp)/f) for f in ('assembled.s2p','thru.s2p')])
-        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+        page.wait_for_function("document.querySelector('#status').textContent.startsWith('已匯入') && !document.querySelector('#bench').inert")
         go(page,'校正');page.get_by_role('button',name='去嵌入',exact=True).click()
         page.get_by_role('button',name='只有直通板也可以',exact=True).click()
         for label,name in [('直通板','thru.s2p'),('待測件','assembled.s2p')]:

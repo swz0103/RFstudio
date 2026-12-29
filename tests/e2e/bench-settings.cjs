@@ -69,9 +69,9 @@ const coil = file('coil.s2p', ['# Hz S RI R 50', ...Array.from({ length: 150 }, 
   pass('reference lines, the look of the legend and the letters of each part can be set');
 
   // The picture of an analysis as a chart of the project.
-  await nav('分析'); await p.locator('#file').setInputFiles([coil]); await p.waitForFunction(() => /已解析/.test(document.querySelector('#status').textContent) && !document.querySelector('#bench').inert);
+  await nav('分析'); await p.locator('#file').setInputFiles([coil]); await p.waitForFunction(() => /已匯入/.test(document.querySelector('#status').textContent) && !document.querySelector('#bench').inert);
   for (const [tool, name] of [['時域', 'line 時域'], ['濾波器指標', 'line 濾波器指標'], ['元件模型', 'coil 元件模型'], ['線路尺寸', '線路尺寸'], ['規格判定', 'line 規格判定']]) {
-    await nav('分析'); await button(tool, p.locator('.w-rib')).click(); if (tool !== '線路尺寸') { await p.locator('.b-tool-own .b-field').click(); await p.locator('.b-pick').filter({ hasText: name.split(' ')[0] }).click(); } await button('畫成圖表', p.locator('.b-tool-own')).click(); await p.locator('.w-stat .b-tabs [aria-pressed="true"]').getByText(name, { exact: true }).waitFor(); assert.equal(await here(), '圖表'); assert.ok(await stage.locator('svg path').count() > 2, tool);
+    await nav('分析'); await button(tool, p.locator('.w-rib')).click(); if (tool !== '線路尺寸') { await p.locator('.b-tool-own').locator('.b-field, .b-primary[aria-haspopup]').click(); await p.locator('.b-pick').filter({ hasText: name.split(' ')[0] }).click(); } await button('畫成圖表', p.locator('.b-tool-own')).click(); await p.locator('.w-stat .b-tabs [aria-pressed="true"]').getByText(name, { exact: true }).waitFor(); assert.equal(await here(), '圖表'); assert.ok(await stage.locator('svg path').count() > 2, tool);
   }
   await nav('分析'); await button('穩定度', p.locator('.w-rib')).click(); await p.locator('.b-tool-own .b-field').click(); await p.locator('.b-pick').filter({ hasText: 'line' }).click(); assert.equal(await button('畫成圖表', p.locator('.b-tool-own')).count(), 1, 'one button, not two');
   pass('analyses are drawn as charts');

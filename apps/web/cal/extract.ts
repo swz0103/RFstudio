@@ -10,6 +10,7 @@ import {download} from '../browser/export';
 import {act,el,entry,refill} from '../dom';
 import {frequencyRange,shortName} from '../files';
 import type {BenchHost} from '../host';
+import {dropPlace} from '../drop-place';
 import {FigureView} from './figure-view';
 import {extractSteps,kitSteps} from './formulas';
 import {fileField,openPicker} from './picker';
@@ -28,16 +29,26 @@ function reduce(n:NetworkView,ports:readonly number[]):Network{
 }
 /** Parameters of calibration standards from their measurements: the whole kit at once, or one standard in detail. */
 export class ExtractView {
- readonly root=el('div','b-cal-design');private readonly head=el('div','b-result-head');private readonly figure:FigureView;private readonly form=el('div','b-form');
+ readonly root=el('div','b-cal-design');private readonly head=el('div','b-result-head');private readonly figure:FigureView;private readonly form=el('div','b-form');private readonly drop=dropPlace('把校正件的量測檔拖到這裡','檔名有 open、short、load、thru 會自動放好');
  /** The standard shown in detail; the whole kit when there is none. */
- private one:Kind|null=null;private lo='';private hi='';private files:readonly Candidate[]=[];private timer=0;
+ private one:Kind|null=null;private lo='';private hi='';/** Files are matched by their names: asked for with one press, or brought in while this page is open. */private named=false;private files:readonly Candidate[]=[];private timer=0;
  /** Files chosen by hand ('' means deliberately none); the others are found by their names. */
  private readonly chosen:Partial<Record<Kind,string>>={};private readonly again:Partial<Record<Kind,string>>={};private readonly solved:Partial<Record<Kind,Solved>>={};
  private check:ReturnType<typeof evaluateKitModel>|undefined;private checkSay='';
- constructor(private readonly host:BenchHost,private readonly back:()=>void,private readonly use:(d:readonly KitDefinition[])=>void){this.figure=new FigureView(host);this.root.append(this.head,el('div','b-design-body',el('div','b-design-main',this.figure.root),this.form))}
- private get picked():Partial<Record<Kind,string>>{
+ constructor(private readonly host:BenchHost,private readonly back:()=>void,private readonly use:(d:readonly KitDefinition[])=>void){this.figure=new FigureView(host);this.root.append(this.head,el('div','b-design-body',el('div','b-design-main',this.figure.root,this.drop),this.form))}
+ private get picked():Partial<Record<Kind,string>>{return this.matched(this.named)}
+ private matched(named:boolean):Partial<Record<Kind,string>>{
   const usable=(k:Kind,id:string)=>'ports' in filePorts(slotOf(k),this.files.find(f=>f.id===id)?.net),kept=KINDS.filter(k=>{const id=this.chosen[k];return id===''||id!==undefined&&usable(k,id)});
-  return {...autofill(KINDS.filter(k=>!kept.includes(k)).map(slotOf),this.files,Object.fromEntries(kept.filter(k=>this.chosen[k]).map(k=>[k,this.chosen[k]!]))),...Object.fromEntries(kept.map(k=>[k,this.chosen[k]]))};
+  return {...(named?autofill(KINDS.filter(k=>!kept.includes(k)).map(slotOf),this.files,Object.fromEntries(kept.filter(k=>this.chosen[k]).map(k=>[k,this.chosen[k]!]))):{}),...Object.fromEntries(kept.map(k=>[k,this.chosen[k]]))};
+ }
+ /** Files came in while the page is open: they are meant for it. */
+ arrived(){this.named=true;this.render()}
+ /** Another project was opened. */
+ forget(){this.named=false;for(const o of [this.chosen,this.again])for(const k of KINDS)delete o[k]}
+ /** Files of the project whose names say which standard they are, ready to be taken with one press. */
+ private offer():HTMLElement[]{
+  if(this.named)return [];const now=this.picked,all=this.matched(true),found=(this.one?[this.one]:KINDS).filter(k=>all[k]&&now[k]===undefined);if(!found.length)return [];
+  return [act('照檔名放好：'+found.map(k=>NAME[k]).join('、'),()=>{this.named=true;this.render()},'b-flag b-offer')];
  }
  private key(id:string){return [id,this.lo,this.hi].join('|')}
  /** What is known about a standard with its present file and range. */
@@ -47,7 +58,7 @@ export class ExtractView {
   if(this.timer)return;const due=()=>{const p=this.picked;return (this.one?[this.one]:KINDS).find(k=>p[k]&&!this.state(k,p))};if(!due())return;
   this.timer=window.setTimeout(()=>{this.timer=0;if(this.root.hidden)return;const k=due(),id=k&&this.picked[k],n=this.files.find(f=>f.id===id)?.net;if(k&&id&&n)this.solved[k]=this.solve(k,id,n);this.render()},30);
  }
- render(files=this.files){this.files=files;if(this.one)this.drawOne(this.one);else this.drawAll();this.next()}
+ render(files=this.files){this.files=files;const now=this.picked;this.drop.hidden=(this.one?[this.one]:KINDS).some(k=>now[k]);this.figure.root.hidden=!this.drop.hidden;if(this.one)this.drawOne(this.one);else this.drawAll();this.next()}
  private kinds():HTMLElement{
   const tab=(name:string,k:Kind|null)=>{const b=act(name,()=>{this.one=k;this.render()},'b-seg-item');b.setAttribute('aria-pressed',String(k===this.one));return b};return el('div','b-seg b-kinds',tab('整組',null),...KINDS.map(k=>tab(NAME[k],k)));
  }
@@ -69,7 +80,7 @@ export class ExtractView {
   const picked=this.picked,rows=KINDS.flatMap(kind=>{const id=picked[kind];return id?[{kind,q:this.state(kind,picked)}]:[]}),done=rows.filter(r=>r.q).length,busy=done<rows.length;
   const good=rows.flatMap(({kind,q})=>q?.fit?.accepted?[{kind,fit:q.fit}]:[]),bad=rows.filter(r=>r.q&&!r.q.fit?.accepted).map(r=>NAME[r.kind]),worst=good.reduce<(typeof good)[number]|undefined>((a,b)=>a&&a.fit.maxError>=b.fit.maxError?a:b,undefined);
   const title=busy?`計算中，${done} / ${rows.length}`:!rows.length?'選校正件的量測檔':!good.length?'這些檔案和模型不合':bad.length?`${good.length} 個可用，${bad.join('、')}不合`:`${good.length} 個校正件的參數`;
-  const say=busy?'':!rows.length?'檔名有 open、short、load、thru 會自動對上':bad.length?'不合的不會用在校正。請用已經校正過的量測檔，或縮小頻率範圍':`模型和量測最多差 ${worst!.fit.maxError.toPrecision(2)}（${NAME[worst!.kind]}）`;
+  const say=busy?'':!rows.length?'要用已經校正過的量測檔':bad.length?'不合的不會用在校正。請用已經校正過的量測檔，或縮小頻率範圍':`模型和量測最多差 ${worst!.fit.maxError.toPrecision(2)}（${NAME[worst!.kind]}）`;
   this.top(title,say,busy?[]:good,()=>{const list=good.map(({kind,fit})=>this.model(kind,fit));if(list.length===1)download(new Blob([list[0].text],{type:'text/plain'}),list[0].name);else download(new Blob([zipFiles(list.map(m=>({name:m.name,bytes:new TextEncoder().encode(m.text)}))) as BlobPart],{type:'application/zip'}),'校正件模型.zip')});
   const files=el('div','b-opt-files',...KINDS.map(k=>this.field(k,NAME[k],NAME[k]+'的量測檔',picked[k]??'',this.files,id=>{this.chosen[k]=id;this.render()},id=>{const o=KINDS.find(v=>v!==k&&picked[v]===id);return o&&NAME[o]})));
   const show=(v:number)=>String(Number(v.toPrecision(3))).replace('-','−');
@@ -79,7 +90,7 @@ export class ExtractView {
    return el('tr','',el('td','',dot,NAME[kind]),el('td','',main),el('td','',f?.accepted?show(f.offset.delayPs):''),end);
   }));
   const joined=rows.flatMap(({kind,q})=>q?.fit?.accepted&&q.apart&&!q.apart.separable?[`${NAME[kind]}：這段頻率分不開延遲與 ${q.apart.leading.name}，兩個要一起用`]:[]);
-  refill(this.form,this.kinds(),files,...this.range(rows.map(r=>this.files.find(f=>f.id===picked[r.kind])?.net)),...(rows.length?[el('p','b-opt-head','結果'),table,...joined.map(t=>el('p','b-note b-kit-say',t))]:[]),kitSteps(LIMIT));
+  refill(this.form,this.kinds(),files,...this.offer(),...(rows.length?this.range(rows.map(r=>this.files.find(f=>f.id===picked[r.kind])?.net)):[]),...(rows.length?[el('p','b-opt-head','結果'),table,...joined.map(t=>el('p','b-note b-kit-say',t))]:[]),kitSteps(LIMIT));
   this.figure.show(rows.flatMap(({kind,q})=>q?.fit?[this.misfit(kind,q.fit)]:[]),[],undefined,rows.some(r=>r.q?.fit)?[20*Math.log10(LIMIT)]:[]);
  }
  /** Largest difference of any S-parameter at each frequency. */
@@ -93,7 +104,7 @@ export class ExtractView {
   const title=busy?'計算中':poor?`這個檔案和${NAME[kind]}的模型不合`:fit?`${NAME[kind]}的參數`:q0?.message?'解不出參數':'選一個校正件的量測檔',say=poor?`最多差 ${fit!.maxError.toPrecision(2)}。請用已經校正過的量測檔，或縮小頻率範圍`:fit?`模型和量測最多差 ${fit.maxError.toPrecision(2)}，平均 ${fit.rmsError.toPrecision(2)}`+(apart&&!apart.separable?`。這段頻率分不開延遲與 ${apart.leading.name}，兩個要一起用`:''):q0?.message??'';
   this.top(title,say,fit&&!poor?[{kind,fit}]:[],()=>{const m=this.model(kind,fit!);download(new Blob([m.text],{type:'text/plain'}),m.name)});
   const LABEL:Record<string,string>={'Offset Delay':'延遲','Offset Loss':'損耗','Offset Z0':'線阻抗',loadRealOhm:'電阻',loadImagOhm:'電抗'},unit=(u:string)=>u.replace(/×10\^-(\d+)/,(_,d:string)=>'×10⁻'+[...d].map(c=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[+c]).join('')).replace(' @ 1 GHz','');
-  refill(this.form,this.kinds(),this.field(kind,'量測檔',NAME[kind]+'的量測檔',id,this.files,v=>{this.chosen[kind]=v;this.lo=this.hi='';this.render()}),...this.range([n]),
+  refill(this.form,this.kinds(),this.field(kind,'量測檔',NAME[kind]+'的量測檔',id,this.files,v=>{this.chosen[kind]=v;this.lo=this.hi='';this.render()}),...this.offer(),...this.range([n]),
    ...(q.length&&!poor?[el('p','b-opt-head','結果'),...q.map(r=>el('div','b-opt b-value',el('span','',LABEL[r.field]??r.field),el('b','',show(r.value)),el('span','b-opt-unit',unit(r.unit))))]:[]),...(fit&&!poor?this.second(kind,id):[]),extractSteps(kind));
   this.figure.show(fit?this.curves(kind,fit):[]);
  }

@@ -36,7 +36,7 @@ const pass = n => console.log('PASS', n), near = (a, b, d, m) => assert.ok(Math.
 
   // ---- the data cannot be taken away under them; and a result can be let go
   const menu = async (name, what) => { await p.locator('.b-chart .b-file').filter({ has: p.getByText(name, { exact: true }) }).click({ button: 'right' }); await item(what).click(); await settle(200); };
-  assert.match(await p.locator('.b-chart .b-file').filter({ has: p.getByText('raw 平滑', { exact: true }) }).innerText().then(async s => s + await win.innerText()), /raw/); await menu('raw', '移除'); assert.equal(await row('raw 平滑').count(), 1); assert.equal(await p.locator('.b-chart .b-file').filter({ has: p.getByText('raw', { exact: true }) }).count(), 1, 'still there');
+  assert.match(await p.locator('.b-chart .b-file').filter({ has: p.getByText('raw 平滑', { exact: true }) }).innerText().then(async s => s + await win.innerText()), /raw/); await menu('raw', '移除 Del'); assert.equal(await row('raw 平滑').count(), 1); assert.equal(await p.locator('.b-chart .b-file').filter({ has: p.getByText('raw', { exact: true }) }).count(), 1, 'still there');
   await menu('raw 平滑', '不再跟著原始數據更新'); await table(p, 'raw 平滑'); const held = await num(10, 1); await p.locator('.b-chart .b-file').filter({ has: p.getByText('raw', { exact: true }) }).dblclick(); await put(10, 1, 500); await table(p, 'raw 平滑'); near(await num(10, 1), held, 1e-9, 'held'); await menu('raw 平滑', '跟著原始數據更新'); assert.ok(await num(10, 1) > held + 5, 'follows again'); pass('a result can be let go and made to follow again');
 
   // ---- through a saved project

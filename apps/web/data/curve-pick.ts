@@ -34,7 +34,8 @@ export class CurvePick{
  from(s:Source):CurveFrom{const net=this.host.parsed(s.id)?.net;return net?{file:s.id,param:this.param||(net.ports>1?'1,0':'0,0'),mode:this.mode}:{file:s.id,x:this.x,y:this.y}}
  read(s:Source):PickedCurve|string{return readCurve(this.host.parsed(s.id),this.from(s))}
  /** Files that can be taken with one press. */
- ready(){return this.host.sources().flatMap(s=>{const d=this.host.parsed(s.id),n=d?.net;return d?[{id:s.id,name:shortName(s),net:n,info:n?`${n.ports} 埠　${frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0)}`:`${listed(d.table).length} 欄　${d.table.rows.length} 列`}]:[]})}
+ ready(){return this.host.sources().flatMap(s=>{const d=this.host.parsed(s.id),n=d?.net;return d?[{id:s.id,name:shortName(s),net:n,points:n?undefined:this.first(s),info:n?`${n.ports} 埠　${frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0)}`:`${listed(d.table).length} 欄　${d.table.rows.length} 列`}]:[]})}
+ private first(s:Source){const d=this.host.parsed(s.id),c=d?.table?listed(d.table):[];if(c.length<2)return undefined;const v=readCurve(d,{file:s.id,x:c[0]!,y:c[1]!});return typeof v==='string'?undefined:v.points}
  /** Shown while no file is chosen. */
  chooser(ways:readonly (readonly [string,()=>void])[],importing:()=>void,change:()=>void){
   return fileField('檔案',undefined,b=>openPicker(b,'檔案',()=>this.host.sources().map(s=>{const d=this.host.parsed(s.id),n=d?.net;return {id:s.id,name:shortName(s),best:false,...(n?{net:n}:{}),reason:d?undefined:'讀不到',info:n?[`${n.ports} 埠`,frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0),`${n.freqHz.length} 點`]:[]}}),'',id=>{this.file=id;change()},undefined,ways,importing));

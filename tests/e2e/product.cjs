@@ -19,7 +19,7 @@ async function analysis(page, name) {
   await go(page, '分析'); await tool(page, name).click();
   return {
     own, button: n => button(n, own), title: () => own.locator('h1').innerText(), note: () => own.locator('.b-result-head .b-note').innerText(),
-    async pick(file, slot = 0) { await own.locator('.b-field').nth(slot).click(); await page.locator('.b-pick').filter({ has: page.getByText(file, { exact: true }) }).first().click(); },
+    async pick(file, slot = 0) { await own.locator('.b-field, .b-primary[aria-haspopup]').nth(slot).click(); await page.locator('.b-pick').filter({ has: page.getByText(file, { exact: true }) }).first().click(); },
     async fill(label, value) { await own.getByLabel(label, { exact: true }).fill(String(value)); await page.keyboard.press('Enter'); },
     select: (label, value) => own.getByLabel(label, { exact: true }).selectOption(value),
     value: async n => (await own.locator('.b-value').filter({ has: page.getByText(n, { exact: true }) }).locator('b').innerText()).replace('−', '-'),

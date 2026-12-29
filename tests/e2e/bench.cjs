@@ -141,7 +141,7 @@ const pass = n => console.log('PASS', n);
   assert.equal(await p.locator('.b-nav [aria-current]').textContent(), '分析'); assert.equal(await p.locator('.w-rib [aria-pressed=true]').innerText(), '穩定度');
   assert.match(await p.locator('.b-tool-own h1').innerText(), /穩定|振盪/);
   await tool(p, '差模與共模').click();
-  await p.locator('.b-tool-own .b-field').click(); assert.match(await p.locator('.b-pick[aria-disabled]').first().getAttribute('title'), /s2p/i); assert.ok(await p.locator('.b-pick[aria-disabled]').count() >= 1, 'a two-port file is shown but cannot be chosen'); await p.keyboard.press('Escape');
+  await p.locator('.b-tool-own').locator('.b-field, .b-primary[aria-haspopup]').click(); assert.match(await p.locator('.b-pick[aria-disabled]').first().getAttribute('title'), /s2p/i); assert.ok(await p.locator('.b-pick[aria-disabled]').count() >= 1, 'a two-port file is shown but cannot be chosen'); await p.keyboard.press('Escape');
   const tools = await p.locator('.w-rib button').allTextContents(); assert.ok(tools.length >= 15);
   for (const t of tools) {
     await tool(p, t).click(); await settle();

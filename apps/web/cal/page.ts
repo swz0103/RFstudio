@@ -88,7 +88,7 @@ export class CalPage {
  /** Another project was opened: its settings replace the ones here. */
  private follow():boolean{
   const now=this.host.calibration();if(now===this.kept)return false;
-  this.kept=now;this.turn++;this.working=false;this.solved=undefined;this.result.clear();this.put(now??emptyCalibration);this.waiting=!!now?.solved;this.view='setup';return true;
+  this.kept=now;this.turn++;this.working=false;this.solved=undefined;this.result.clear();this.extract.forget();this.put(now??emptyCalibration);this.waiting=!!now?.solved;this.view='setup';return true;
  }
  /** Work the stored result out again from the original files, and say whether it is still the same. */
  private async again(){this.adopt();const s=this.kept,old=s?.solved;if(!s||!old)return;this.go('setup');const ids=Object.keys(old).filter(id=>old[id].common);await this.start(!!old[this.choices.dut]?.common,s,new Set(ids))}
@@ -108,6 +108,7 @@ export class CalPage {
  }
  /** Files that came while the page is open; one dropped on a board belongs there. */
  arrived(ids:readonly string[]){
+  if(this.view==='extract'){this.extract.arrived();return}
   const key=this.aim,s=this.slots.find(q=>q.key===key);this.aim=undefined;if(!s||this.view!=='setup')return;const files=this.files(),id=ids.find(i=>'ports' in filePorts(s,files.find(f=>f.id===i)?.net));
   if(!id){this.host.report(`這個檔案不能用在「${this.label(s).replace('　',' ')}」`);return}
   // More devices than one may be dropped together.
@@ -211,12 +212,12 @@ export class CalPage {
    if(s.kind==='unknown'){const e=entry('直通的大約延遲',this.thruDelay,v=>{this.thruDelay=v;again()},true);e.placeholder='自動判斷';line('大約延遲',el('span','b-unit',e,el('span','','ps')));this.switches(box,c)}
    if(s.kind==='file'){const slot:Slot={key:'known-'+k,kind:k,ports:k==='thru'?[0,1]:[0]},id=this.chosen[2][slot.key]??'',f=this.host.sources().find(v=>v.id===id);box.append(el('div','b-opt-files',fileField('廠商或已知值的檔案',f&&shortName(f),b=>openPicker(b,NAMES[k]+'的標準件',()=>this.rows(slot,c).map(r=>({...r,best:false})),id,v=>{this.chosen[2][slot.key]=v;again()}))))}
   }
-  const iso=this.slots.find(q=>q.kind==='isolation');if(iso){box.append(el('p','b-opt-head','隔離（沒有就不用選）'));box.append(el('div','b-opt-files',this.field(iso,'兩埠都接匹配',c)))}
+  const iso=this.slots.find(q=>q.kind==='isolation');if(iso){box.append(el('div','b-opt-group',el('p','b-opt-head','隔離（沒有就不用選）'),el('div','b-opt-files',this.field(iso,'兩埠都接匹配',c))))}
   const pick=el('input');pick.type='file';pick.accept='.rfkit,.json';pick.hidden=true;pick.setAttribute('aria-label','校正件檔');pick.onchange=()=>{const f=pick.files?.[0];if(f)void this.openKit(f)};
   box.append(el('div','b-cal-links',act('儲存校正件',()=>this.saveKit(),'b-link'),act('開啟校正件',()=>pick.click(),'b-link'),pick));
   return box;
  }
- private switches(box:HTMLElement,c:Record<string,string>){box.append(el('p','b-opt-head','切換項（沒有就不用選）'),el('div','b-opt-files',...this.slots.filter(q=>q.kind==='switch').map(q=>this.field(q,(this.width===2?q.ports[0]?'正向　':'反向　':'')+'埠 '+(q.ports[0]+1),c))))}
+ private switches(box:HTMLElement,c:Record<string,string>){box.append(el('div','b-opt-group',el('p','b-opt-head','切換項（沒有就不用選）'),el('div','b-opt-files',...this.slots.filter(q=>q.kind==='switch').map(q=>this.field(q,(this.width===2?q.ports[0]?'正向　':'反向　':'')+'埠 '+(q.ports[0]+1),c)))))}
  /** Definitions of the standards as a small file, so that a kit is typed in once. */
  private saveKit(){
   const standards=Object.fromEntries(KNOWN.map(k=>{const s=this.standards[k],f=s.kind==='file'?this.host.sources().find(v=>v.id===this.chosen[2]['known-'+k]):undefined;return [k,{kind:s.kind,...(s.kind==='model'?{values:Object.fromEntries(FIELDS[k].map(([key,,,,start])=>[key,s.values[key]??String(start)]))}:{}),...(f?{file:f.name,sha256:f.id}:{})}]}));

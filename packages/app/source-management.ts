@@ -2,6 +2,7 @@ import type {Source} from '../model/source';
 import {withSourceAlias} from '../model/source';
 import {validateSourceInfo} from '../model/source-policy';
 import type {Plot} from '../model/plot';
+import {applyPlotCommand} from './plot-commands';
 
 /** A trace may reference a source directly and through either derived operand. */
 function traceSources(t:Plot['traces'][number]):Set<string>{
@@ -19,8 +20,9 @@ export function renameSource(s:Source,value:string):Source{
  const alias=value.trim(),next=withSourceAlias(s,alias&&alias!==s.name?alias:undefined);
  validateSourceInfo(next);return next;
 }
-export function removalReason(id:string,plots:readonly Plot[],historyUses:(id:string)=>boolean):string|undefined{
- if(sourceUsage(plots).has(id))return '目前圖表仍使用此來源（含隱藏與衍生曲線）';
- if(historyUses(id))return '復原／重做紀錄仍使用此來源；請先清除圖表歷史';
- return undefined;
+/** The charts without the curves of some files; a chart that showed nothing else goes with them. */
+export function withoutSources(plots:readonly Plot[],ids:ReadonlySet<string>):{plots:Plot[];/** Curves taken off. */curves:number;/** Charts taken away. */charts:number}{
+ let out=[...plots],curves=0;
+ for(const p of plots){const gone=p.traces.filter(t=>[...traceSources(t)].some(id=>ids.has(id))).map(t=>t.id);if(!gone.length)continue;curves+=gone.length;out=applyPlotCommand(out,gone.length===p.traces.length?{type:'remove',id:p.id}:{type:'trace-remove',plotId:p.id,traceId:gone[0],also:gone.slice(1)})}
+ return {plots:out,curves,charts:plots.length-out.length};
 }

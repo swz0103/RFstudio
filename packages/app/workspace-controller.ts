@@ -9,7 +9,7 @@ import {validatePlots} from '../model/plot-validation';
 import {applyPlotCommand,type PlotCommand} from './plot-commands';
 import type {DrawingBook} from '../rf-visio/book';
 import type {CalibrationSetup} from '../model/calibration-setup';
-import {removalReason,renameSource,sourceUsage} from './source-management';
+import {renameSource,sourceUsage,withoutSources} from './source-management';
 
 interface Snapshot {sources:Source[];plots:Plot[]}
 // Immutable source records share one private raw backing across history.
@@ -94,8 +94,6 @@ export class WorkspaceController {
  private apply(s:Snapshot){this.liveSources=s.sources;this.#livePlots=s.plots;this.reconcile();this.#revision++;}
  undo(){this.assertIdle();if(this.canUndo)this.apply(this.history.undo());}
  redo(){this.assertIdle();if(this.canRedo)this.apply(this.history.redo());}
- historicalUsage(id:string){return this.history.some(s=>sourceUsage(s.plots).has(id));}
- removalReason(id:string){return removalReason(id,this.#livePlots,v=>this.historicalUsage(v));}
  rename(id:string,value:string){this.assertIdle();const s=this.sources.find(v=>v.id===id);if(!s)throw Error('來源不存在');const n=renameSource(s,value);return this.publishSources(this.sources.map(v=>v.id===id?n:v));}
  /** Change the numbers of a table without touching its file. The verifier sees the candidate sources
   * first, so a change that would break a chart is refused as a whole. */
@@ -116,13 +114,12 @@ export class WorkspaceController {
   for(const s of selected){validateSourceInfo(s);const known=retained.get(s.id);if(known&&(known.name!==s.name||!sameSourceBytes(known,s)))throw Error('已保留來源必須沿用原始緩衝區與檔名');if(!known)retained.set(s.id,s);if(!byId.has(s.id)){const v=known?.edits?withSourceEdits(known,undefined):known??s;byId.set(s.id,v.made===s.made?v:withSourceMade(v,s.made))}}
   const next=[...byId.values()];this.validate(next,this.#livePlots);checkSourceSizes([...retained.values()].map(sourceByteLength));return this.publishSources(next,preview);
  }
- /** Atomic preflight: scan current and retained graph references once, including hidden and derived traces. */
- validateRemoval(ids:readonly string[]){
-  const unique=new Set(ids),byId=new Map(this.sources.map(s=>[s.id,s])),current=sourceUsage(this.#livePlots),historical=new Set<string>();
-  this.history.some(s=>{for(const id of sourceUsage(s.plots).keys())historical.add(id);return false;});
-  for(const id of unique){const s=byId.get(id);if(!s)throw Error('來源不存在');const reason=current.has(id)?'目前圖表仍使用此來源（含隱藏與衍生曲線）':historical.has(id)?'復原／重做紀錄仍使用此來源；請先清除圖表歷史':this.child(id,unique);if(reason)throw Error(`${s.alias??s.name}：${reason}`);}
-  return unique;
+ /** What goes when these files go. Undo brings back the files and their curves, since every step holds both. */
+ removal(ids:readonly string[]){
+  const unique=new Set(ids),byId=new Map(this.sources.map(s=>[s.id,s]));
+  for(const id of unique){const s=byId.get(id);if(!s)throw Error('來源不存在');const reason=this.child(id,unique);if(reason)throw Error(reason)}
+  return withoutSources(this.#livePlots,unique);
  }
  private child(id:string,gone:ReadonlySet<string>){const q=this.liveSources.find(s=>s.made&&!s.made.held&&!gone.has(s.id)&&madeFrom(s.made).includes(id));return q&&`「${q.alias??q.name}」是用它算出來的，請先移除那個結果，或讓它不再跟著更新`}
- remove(ids:readonly string[]){this.assertIdle();const unique=this.validateRemoval(ids);return unique.size?this.publishSources(this.sources.filter(s=>!unique.has(s.id))):false;}
+ remove(ids:readonly string[]){this.assertIdle();const {plots}=this.removal(ids);return ids.length?this.publishSources(this.sources.filter(s=>!ids.includes(s.id)),undefined,validatePlots(plots,this.sources)):false;}
 }

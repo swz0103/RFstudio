@@ -7,14 +7,15 @@ import {DOUBTFUL,type NetworkView} from '../../../packages/model/network';
 import {csvCell} from '../../../packages/format/csv';
 import {download} from '../browser/export';
 import {FigureView,type Band} from '../cal/figure-view';
-import {curves,fileField,openPicker} from '../cal/picker';
+import {curves,fileField,openPicker,outline} from '../cal/picker';
 import {act,choice,el,entry,press,refill} from '../dom';
+import {dropPlace} from '../drop-place';
 import {frequencyRange,shortName} from '../files';
 import type {BenchHost} from '../host';
 import {chartable,type Figure} from '../../../packages/chart/figure-table';
 import {isOwn,ownFiles,ownRows,pasteIn,typeIn} from './own-data';
 import {chartsFor,figureToChart} from './to-chart';
-interface Ready{readonly id:string;readonly name:string;readonly info:string;readonly net?:NetworkView|undefined}
+interface Ready{readonly id:string;readonly name:string;readonly info:string;readonly net?:NetworkView|undefined;/** Curve of a file without a network. */readonly points?:Curve['points']|undefined}
 /** One RF tool: the answer as the headline, one picture, and what it depends on beside it. */
 export interface RfTool{readonly root:HTMLElement;label:string;open():void;/** The files that come next were asked for here, so the tool uses them. */expect():void;/** What was asked for is no longer waited for. */forget():void;/** Files have arrived. */receive(ids:readonly string[]):void;/** Text pasted while the tool is on screen. */paste(text:string):void}
 export {remembered,type NetFile} from './remembered';
@@ -33,7 +34,7 @@ export abstract class ToolFrame implements RfTool{
  label='';
  /** The chart that results are added to; empty for a new one. */
  protected into='';private asked=false;private picture?:Figure;private readonly toChart=act('畫成圖表',()=>void this.plotFigure(),'b-link');
- constructor(protected readonly host:BenchHost,protected readonly chart?:()=>void){this.figure=new FigureView(host);this.main.append(this.figure.root);this.root.append(this.head,el('div','b-design-body',this.main,this.form))}
+ constructor(protected readonly host:BenchHost,protected readonly chart?:()=>void){this.toChart.hidden=true;this.figure=new FigureView(host);this.main.append(this.figure.root);this.root.append(this.head,el('div','b-design-body',this.main,this.form))}
  private waiting:((ids:readonly string[])=>void)|undefined;
  open(){this.render()}
  expect(use:(ids:readonly string[])=>void=ids=>this.bring(ids)){this.waiting=use}
@@ -45,7 +46,7 @@ export abstract class ToolFrame implements RfTool{
  protected abstract render():void;
  /** A tool that draws its own chart of the project does not need the general button. */
  protected get draws(){return false}
- protected title(text:string,note:string,...actions:(HTMLElement|null)[]){refill(this.head,el('div','',el('h1','',text),el('p','b-note',note)),el('div','b-actions',this.place(),...actions.slice(0,-1),this.toChart,...actions.slice(-1)))}
+ protected title(text:string,note:string,...actions:(HTMLElement|null)[]){this.form.classList.remove('none');refill(this.head,el('div','',el('h1','',text),el('p','b-note',note)),el('div','b-actions',this.place(),...actions.slice(0,-1),this.toChart,...actions.slice(-1)))}
  /** Chart the results are drawn in, offered as soon as there is one. A tool may say which one suits when nothing was chosen. */
  protected suits():string{return ''}
  private place():HTMLElement|null{
@@ -99,9 +100,12 @@ export abstract class ToolFrame implements RfTool{
  /** What the press does. */
  protected begin(id:string){this.use(id)}
  protected empty(text:string,note:string){
-  const some=this.host.sources().length>0||this.files().length>0,field=some?this.chooser():null;refill(this.form,...(field?[field]:[]));
-  this.title(text,note,...this.ways(id=>this.use(id)).map(([t,run])=>act(t,run)),field?act('選檔案',()=>field.querySelector('button')?.click(),'b-primary'):act('匯入檔案',()=>{this.expect();press('file')},'b-primary'));this.head.querySelector('.b-target')?.remove();this.draw([]);
-  const list=this.ready();if(!list.length)return;this.figure.root.hidden=true;
-  this.main.append(el('div','b-ready',el('p','',this.prompt),...list.map(q=>{const b=act('',()=>this.begin(q.id),'b-ready-file');b.title=q.name;b.setAttribute('aria-label',q.name);b.append(q.net?curves({id:q.id,name:q.name,best:false,info:[],net:q.net},200,64):'',el('b','',q.name),el('span','',q.info));return b})));
+  const some=this.host.sources().length>0||this.files().length>0,field=some?this.chooser():null,pick=field?.querySelector<HTMLButtonElement>('button.empty');refill(this.form,...(field&&!pick?[field]:[]));
+  // A field with nothing in it stands at the top, as the thing to press, and leaves the page to what can be chosen.
+  if(pick){pick.className='b-link b-primary';pick.replaceChildren('選檔案');pick.removeAttribute('aria-label')}
+  this.title(text,note,...this.ways(id=>this.use(id)).map(([t,run])=>act(t,run)),pick??(field?act('選檔案',()=>field.querySelector('button')?.click(),'b-primary'):act('匯入檔案',()=>{this.expect();press('file')},'b-primary')));this.form.classList.toggle('none',!field||!!pick);this.head.querySelector('.b-target')?.remove();this.draw([]);
+  const list=this.ready();this.figure.root.hidden=true;
+  if(!list.length){const place=dropPlace('把檔案拖到這裡',some?'專案裡的檔案這個工具用不上，原因在「選檔案」裡':'');place.classList.add('b-ready');this.main.append(place);return}
+  this.main.append(el('div','b-ready',el('p','',this.prompt),...list.map(q=>{const b=act('',()=>this.begin(q.id),'b-ready-file');b.title=q.name;b.setAttribute('aria-label',q.name);b.append(q.net?curves({id:q.id,name:q.name,best:false,info:[],net:q.net},200,64):q.points?outline(q.points,200,64):'',el('b','',q.name),el('span','',q.info));return b})));
  }
 }

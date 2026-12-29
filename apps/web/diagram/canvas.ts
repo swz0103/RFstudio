@@ -322,11 +322,13 @@ export class DiagramCanvas{
  private part0(q:Shape):Shape{return this.names||q.kind==='annotation'?q:{...q,label:''}}
  private plain=(d:Drawing,id:string)=>this.names?d:renameShape(d,id,'');
  setNames(on:boolean){this.names=on;try{localStorage.setItem(NAMES,on?'1':'0')}catch{/* preference only */}}
+ /** Where a chain begins on an empty page: at the left, so that it has room to grow; the middle of the view when that is not in sight. */
+ private get start():Point{const {width,height}=paperOf(this.store.drawing.page),p={x:width/8,y:height/2},q=this.toScreen(p),e=this.rulers.edge+40;return q.x>e&&q.y>e&&q.x<this.root.clientWidth-e&&q.y<this.root.clientHeight-e?p:this.middle}
  /** Add a part without dragging: behind the chosen one when it has a free way out, else on an empty spot. */
  add(kind:SymbolKind,at?:Point){
   const s=this.store,d=s.drawing,one=s.shape,id=s.id();remember(kind);
   if(one&&!at&&!one.locked&&spec(kind).ports.length){const t=spec(one.kind).through??[],ports=shapePorts(one).filter(p=>freePort(d,{shapeId:one.id,portId:p.id})),port=ports.find(p=>t.some(q=>q[1]===p.id)&&p.id!=='in')??(t.length?undefined:ports[0]);if(port){this.next({shapeId:one.id,portId:port.id},kind);return}}
-  const c=at??this.middle,p=this.snapped(c);if(kind==='annotation'){this.newText(c);return}let q=this.part0(newShape(id,kind,p,styleFor(kind)));if(!at)for(let i=0;i<24&&d.shapes.some(o=>!o.hidden&&q.x<o.x+o.width+20&&o.x<q.x+q.width+20&&q.y<o.y+o.height+20&&o.y<q.y+q.height+20);i++)q={...q,x:q.x+(i%6===5?-500:100),y:q.y+(i%6===5?100:0)};
+  const c=at??(d.shapes.some(q=>!q.hidden)||kind==='annotation'?this.middle:this.start),p=this.snapped(c);if(kind==='annotation'){this.newText(c);return}let q=this.part0(newShape(id,kind,p,styleFor(kind)));if(!at)for(let i=0;i<24&&d.shapes.some(o=>!o.hidden&&q.x<o.x+o.width+20&&o.x<q.x+q.width+20&&q.y<o.y+o.height+20&&o.y<q.y+q.height+20);i++)q={...q,x:q.x+(i%6===5?-500:100),y:q.y+(i%6===5?100:0)};
   if(s.edit(v=>this.placed(addShape(v,q),[id]),[id]))this.reveal(shapeBounds(q));
  }
  next(from:Endpoint,kind:SymbolKind){const s=this.store,id=s.id();remember(kind);if(s.edit(d=>{const v=this.plain(attachNext(d,from,kind,[id,s.id()],styleFor(kind),this.wireLook),id),p=portPosition(d,from),a=anchorOf(v,[id]);return this.pull?snapTogether(v,[id],this.pull,Math.abs(a.y-p.y)<.01?'x':Math.abs(a.x-p.x)<.01?'y':undefined):v},[id])){const q=s.drawing.shapes.find(q=>q.id===id);if(q)this.reveal(shapeBounds(q))}}

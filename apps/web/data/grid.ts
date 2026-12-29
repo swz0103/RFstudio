@@ -13,7 +13,7 @@ export interface GridModel{
 }
 export interface Range{readonly top:number;readonly left:number;readonly bottom:number;readonly right:number}
 export interface GridEvents{
- selected():void;write(r:number,c:number,text:string):boolean;clear(ranges:readonly Range[]):void;/** Cells were pulled by the edge of what is chosen. */move(from:Range,to:Range,copy:boolean):void;/** The field of the formula line, when a formula is written there. */formula():HTMLInputElement|null;/** A column is pulled by its head; it may be let go over a chart. */lift(e:PointerEvent,column:number):void;/** Why something cannot be done. */say(text:string):void;find(replace:boolean):void;paste(r:number,c:number,text:string):void;
+ selected():void;write(r:number,c:number,text:string):boolean;/** The same for a cell that is not there yet. */beyond(r:number,c:number,text:string):boolean;clear(ranges:readonly Range[]):void;/** Cells were pulled by the edge of what is chosen. */move(from:Range,to:Range,copy:boolean):void;/** The field of the formula line, when a formula is written there. */formula():HTMLInputElement|null;/** A column is pulled by its head; it may be let go over a chart. */lift(e:PointerEvent,column:number):void;/** Why something cannot be done. */say(text:string):void;find(replace:boolean):void;paste(r:number,c:number,text:string):void;
  menu(e:MouseEvent,column:number|null):void;/** Whole columns were chosen; none after a press on a cell. */pick(columns:ReadonlySet<number>):void;
  addColumn():void;addRow():void;/** Empty rows before row `at`. */insertRows(at:number,count:number):void;dropRows(from:number,to:number):void;rowMenu(e:MouseEvent):void;insertColumn(at:number):void;dropColumns(from:number,to:number):void;moveColumn(from:number,to:number):void;rename(c:number,name:string,line:HeadLine):boolean;resize(c:number,width:number|undefined):void;
  /** Copy the first row, or the first column, of the range over the rest. */fill(range:Range,down:boolean):void;/** Carry on what stands in `from` over the rest of `to`; `other` counts up where copying is usual, and the other way round. */series(from:Range,to:Range,other:boolean):void;filter(c:number):void}
@@ -36,19 +36,19 @@ export class Grid{
   this.root.onscroll=()=>{this.fill();if(this.model?.still!==undefined)this.corner()};onResize(this.root,()=>{this.from=-1;if(this.model){this.fill();this.cover()}});
   this.root.onkeydown=e=>this.key(e);
   this.root.onpointerdown=e=>{const row=(e.target as Element).closest<HTMLElement>('td.b-rownum[data-row]');if((e.target as Element).closest('.b-plus'))return;if(row&&!e.button){e.preventDefault();if(!this.commit())return;this.root.focus({preventScroll:true});const r=Number(row.dataset.row),c=this.model.columns.length-1;if(!e.shiftKey)this.at={r,c:0};else this.at={r:this.at.r,c:0};this.end={r,c};this.whole(new Set());return}
-   if(e.target===this.dot)return;const p=this.cellAt(e.target);if(!p||e.button===2&&this.inside(p.r,p.c))return;if((e.target as HTMLElement).closest('input'))return;e.preventDefault();if(!e.button&&this.point(p,e.shiftKey)){this.dragging=true;return}if(!this.commit())return;this.root.focus({preventScroll:true});
+   if(e.target===this.dot)return;const far=this.spotAt(e);if(far){if(e.button)return;e.preventDefault();if(!this.commit())return;this.root.focus({preventScroll:true});this.goTo(far.r,far.c);return}const p=this.cellAt(e.target);if(!p||e.button===2&&this.inside(p.r,p.c))return;if((e.target as HTMLElement).closest('input'))return;e.preventDefault();if(!e.button&&this.point(p,e.shiftKey)){this.dragging=true;return}if(!this.commit())return;this.root.focus({preventScroll:true});
    const more=!e.button&&(e.ctrlKey||e.metaKey)&&!e.shiftKey,again=more?this.more.findIndex(q=>q.top===p.r&&q.bottom===p.r&&q.left===p.c&&q.right===p.c):-1;if(again>=0){this.more.splice(again,1);this.whole(new Set(),true);return}
    if(more)this.more.push(this.range);if(e.shiftKey)this.end=p;else{this.at=p;this.end=p}this.dragging=e.button===0;this.whole(new Set(),more||e.shiftKey)};
   this.root.onpointermove=e=>{if(!this.dragging)return;const p=this.cellAt(document.elementFromPoint(e.clientX,e.clientY));if(p&&this.pointed){this.point(p,true);return}if(p&&(p.r!==this.end.r||p.c!==this.end.c)){this.end=p;this.paint();this.events.selected()}};
   addEventListener('pointerup',()=>{this.dragging=false},{signal});
   this.dot.ondblclick=e=>{e.stopPropagation();const q=this.range,end=this.model.rows-1;if(q.bottom<end)this.events.series(q,{...q,bottom:end},false)};
-  this.root.ondblclick=e=>{if(this.cellAt(e.target))this.edit()};
+  this.root.ondblclick=e=>{if(this.cellAt(e.target)||this.spot)this.edit()};
   this.root.oncontextmenu=e=>{const row=(e.target as Element).closest<HTMLElement>('td.b-rownum[data-row]');if(row&&Number(row.dataset.row)<this.model.rows){e.preventDefault();e.stopPropagation();const r=Number(row.dataset.row),q=this.range;if(!(this.rowsChosen&&r>=q.top&&r<=q.bottom)){this.at={r,c:0};this.end={r,c:this.model.columns.length-1};this.whole(new Set())}this.events.rowMenu(e);return}const p=this.cellAt(e.target);if(!p)return;e.preventDefault();e.stopPropagation();this.events.menu(e,null)};
   // Firefox sends copy and paste to the page, not to the focused table, so both are taken at the top.
   const here=()=>!this.editor&&this.root.contains(document.activeElement);
-  const copy=(cut:boolean)=>(e:ClipboardEvent)=>{if(!here())return;e.preventDefault();e.stopPropagation();e.clipboardData?.setData('text/plain',this.text());if(cut)this.events.clear(this.ranges)};
+  const copy=(cut:boolean)=>(e:ClipboardEvent)=>{if(!here())return;e.preventDefault();e.stopPropagation();if(this.spot)return;e.clipboardData?.setData('text/plain',this.text());if(cut)this.events.clear(this.ranges)};
   document.addEventListener('copy',copy(false),{capture:true,signal});document.addEventListener('cut',copy(true),{capture:true,signal});
-  document.addEventListener('paste',e=>{if(!here())return;e.preventDefault();e.stopPropagation();this.events.paste(this.range.top,this.range.left,e.clipboardData?.getData('text/plain')??'')},{capture:true,signal});
+  document.addEventListener('paste',e=>{if(!here())return;e.preventDefault();e.stopPropagation();const to=this.spot??{r:this.range.top,c:this.range.left};this.events.paste(to.r,to.c,e.clipboardData?.getData('text/plain')??'')},{capture:true,signal});
  }
  dispose(){this.stop.abort()}
  choose(q:Range){this.at={r:q.top,c:q.left};this.end={r:q.bottom,c:q.right};this.fill();this.whole(new Set())}
@@ -58,6 +58,30 @@ export class Grid{
  get active(){return this.at}
  get extra(){return !!this.model?.extra}
  private hits=new Set<string>();
+ /** A cell past the last column or row, where typing makes the columns and rows up to it. */
+ private spot:{r:number;c:number}|null=null;private readonly ghost=el('div','b-far');
+ get beyond(){return this.spot}
+ private leave(){if(!this.spot)return;this.spot=null;this.ghost.remove();this.root.classList.remove('far')}
+ /** Where the empty columns start that are only painted. */
+ private get edge(){return parseFloat(this.table.style.width)||0}
+ private farPlace(r:number,c:number){const n=this.model.columns.length;return c<n?this.place({top:r,bottom:r,left:c,right:c}):{x:this.edge+(c-n)*108,y:this.high+r*ROW,w:108,h:ROW}}
+ private spotAt(e:MouseEvent):{r:number;c:number}|null{
+  const t=e.target as Element,n=this.model?.columns.length;if(!n||t.closest('td,th,button,input,i'))return null;const box=this.root.getBoundingClientRect(),x=e.clientX-box.left+this.root.scrollLeft,down=e.clientY-box.top-this.high;if(down<0||e.clientX-box.left<NUMBER||e.clientX-box.left>this.root.clientWidth||e.clientY-box.top>this.root.clientHeight)return null;
+  const r=Math.floor((down+this.root.scrollTop)/ROW);if(x>=this.edge-ADD)return {r,c:n+Math.max(0,Math.floor((x-this.edge)/108))};let c=0;for(let w=NUMBER+(this.model.status?STATE:0)+this.widthOf(0);c<n-1&&x>=w;)w+=this.widthOf(++c);return {r,c};
+ }
+ /** Choose a cell that may not be there yet. */
+ private goTo(r:number,c:number){
+  r=Math.max(0,r);c=Math.max(0,c);if(c<this.model.columns.length&&r<=this.last){this.select(r,c);return}
+  this.whole(new Set());this.spot={r,c};this.root.classList.add('far');const p=this.farPlace(r,c),box=this.root;Object.assign(this.ghost.style,{left:p.x+'px',top:p.y+'px',width:p.w+'px',height:p.h+'px'});box.append(this.ghost);this.dot.hidden=true;for(const s of this.sides)s.hidden=true;this.cover();
+  if(p.x+p.w>box.scrollLeft+box.clientWidth)box.scrollLeft=p.x+p.w-box.clientWidth;if(p.y+p.h>box.scrollTop+box.clientHeight)box.scrollTop=p.y+p.h-box.clientHeight;this.events.selected();
+ }
+ /** Tab walks along a row; Enter then goes on in the next row, below the cell where the walk began. */
+ private walk:{c:number;at:string}|null=null;
+ private here(){const p=this.spot??this.at;return p.r+','+p.c}
+ private along(from:{r:number;c:number},step:number,typed:boolean):boolean{
+  const c=from.c+step,start=this.walk?.at===from.r+','+from.c?this.walk.c:from.c;if(c<0||c>=this.model.columns.length&&!typed)return false;this.goTo(from.r,c);this.walk={c:Math.min(start,c),at:this.here()};return true;
+ }
+ private down(from:{r:number;c:number},step:number){const c=step>0&&this.walk?.at===from.r+','+from.c?this.walk.c:from.c;this.walk=null;if(this.spot||c>=this.model.columns.length)this.goTo(from.r+step,c);else this.select(from.r+step,c)}
  /** Cells that were found. */
  mark(all:readonly {r:number;c:number}[]){this.hits=new Set(all.map(p=>p.r+','+p.c));if(this.model)this.paint()}
  /** Whole rows are chosen, and not simply everything. */
@@ -81,10 +105,10 @@ export class Grid{
  /** Empty cells up to the edges of the window, as wide and high as the room that is left, so that nothing scrolls because of them. */
  private cover(){
   let w=0;const edges=Array.from(this.cols.children,q=>w+=parseFloat((q as HTMLElement).style.width)).slice(1,40);const box=this.root,s=this.blank.style;s.width=s.height='0';this.blankHead.style.width='0';
-  s.width=Math.max(w,box.clientWidth)+'px';this.root.style.setProperty('--head',this.high+'px');s.height=Math.max(this.high+(this.last+1)*ROW,box.clientHeight)+'px';s.setProperty('--from',w+'px');s.setProperty('--lines',`linear-gradient(90deg,#eceef0 0 ${NUMBER-1}px,#cdd2d7 ${NUMBER-1}px ${NUMBER}px,${edges.map(x=>`transparent 0 ${x-1}px,#e1e4e8 0 ${x}px,`).join('')}transparent 0)`);this.blankHead.style.width=box.clientWidth+'px';
+  const p=this.spot&&this.farPlace(this.spot.r,this.spot.c);s.width=Math.max(w,box.clientWidth,p?p.x+p.w:0)+'px';this.root.style.setProperty('--head',this.high+'px');s.height=Math.max(this.high+(this.last+1)*ROW,box.clientHeight,p?p.y+p.h:0)+'px';s.setProperty('--from',w+'px');s.setProperty('--lines',`linear-gradient(90deg,#eceef0 0 ${NUMBER-1}px,#cdd2d7 ${NUMBER-1}px ${NUMBER}px,${edges.map(x=>`transparent 0 ${x-1}px,#e1e4e8 0 ${x}px,`).join('')}transparent 0)`);this.blankHead.style.width=s.width;
  }
  update(model:GridModel,chosen:ReadonlySet<number>,keep:boolean){
-  this.model=model;this.chosen=new Set(chosen);this.stopEdit();const clamp=(p:{r:number;c:number})=>keep?{r:Math.max(0,Math.min(this.last,p.r)),c:Math.max(0,Math.min(model.columns.length-1,p.c))}:{r:0,c:0};this.at=clamp(this.at);this.end=clamp(this.end);
+  this.model=model;this.chosen=new Set(chosen);this.stopEdit();this.leave();const clamp=(p:{r:number;c:number})=>keep?{r:Math.max(0,Math.min(this.last,p.r)),c:Math.max(0,Math.min(model.columns.length-1,p.c))}:{r:0,c:0};this.at=clamp(this.at);this.end=clamp(this.end);
   this.table.setAttribute('aria-rowcount',String(model.rows+1));this.measure();
   const s=model.status,flag=s?el('th','b-state'):null;if(s&&flag){const b=el('button','b-link',s.only?'狀態　篩選':'狀態');b.type='button';b.title=s.only?'全部列出':'只看有問題的列';b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',String(s.only));b.onclick=()=>s.toggle();flag.append(b)}
   const all=el('th','b-rownum',...(model.extra?[el('span','b-head-line','單位'),el('span','b-head-line','註解')]:[])),pick=el('button','b-link');pick.type='button';pick.title='全選 (Ctrl+A)';pick.setAttribute('aria-label','全選');pick.onclick=()=>{this.all();this.root.focus({preventScroll:true})};all.prepend(pick);
@@ -109,7 +133,7 @@ export class Grid{
   const th=this.head.querySelector<HTMLElement>(`th[data-h="${i}"]`);if(!th)return;const old=this.model.columns[i][line]??'',t=el('input','b-cell-edit b-head-edit '+line);t.value=old;t.setAttribute('aria-label',LINES[line]);th.append(t);t.focus();t.select();let done=false;
   const end=(ok:boolean)=>{if(done)return;const v=t.value.trim();if(ok&&(v||line!=='name')&&v!==old){done=true;if(!this.events.rename(i,v,line)){done=false;t.classList.add('bad');t.focus();return}}done=true;t.remove();this.root.focus({preventScroll:true})};t.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();end(true)}else if(e.key==='Escape')end(false)};t.onblur=()=>end(true);
  }
- private whole(next:Set<number>,keep=false){if(!keep)this.more=[];const same=next.size===this.chosen.size&&[...next].every(c=>this.chosen.has(c));this.chosen=next;for(const th of Array.from(this.head.querySelectorAll<HTMLElement>('th[data-h]')))th.querySelector('button')!.setAttribute('aria-pressed',String(next.has(Number(th.dataset.h))));this.paint();if(!same)this.events.pick(next);this.events.selected()}
+ private whole(next:Set<number>,keep=false){this.leave();if(!keep)this.more=[];const same=next.size===this.chosen.size&&[...next].every(c=>this.chosen.has(c));this.chosen=next;for(const th of Array.from(this.head.querySelectorAll<HTMLElement>('th[data-h]')))th.querySelector('button')!.setAttribute('aria-pressed',String(next.has(Number(th.dataset.h))));this.paint();if(!same)this.events.pick(next);this.events.selected()}
  private fill(){
   const m=this.model;if(!m)return;const box=this.root,first=Math.max(0,Math.floor(box.scrollTop/ROW)-10),count=Math.ceil((box.clientHeight||900)/ROW)+20;if(first===this.from)return;this.from=first;
   const total=this.last+1,stop=Math.min(total,first+count),out:HTMLElement[]=[],pad=(h:number)=>{const t=el('tr','b-pad');t.style.height=h+'px';return t};out.push(pad(first*ROW));
@@ -180,13 +204,13 @@ export class Grid{
  selectColumn(c:number){this.at={r:0,c};this.end={r:Math.max(0,this.model.rows-1),c};this.whole(new Set([c]))}
  private all(){this.at={r:0,c:0};this.end={r:Math.max(0,this.model.rows-1),c:this.model.columns.length-1};this.whole(new Set())}
  private key(e:KeyboardEvent){
-  if(this.editor||(e.target as HTMLElement).closest('button,input'))return;const {r,c}=this.end,cmd=e.ctrlKey||e.metaKey,page=Math.max(1,Math.floor(this.root.clientHeight/ROW)-3),q=this.range;
+  if(this.editor||(e.target as HTMLElement).closest('button,input'))return;if(this.spot&&this.farKey(e,this.spot))return;const {r,c}=this.end,cmd=e.ctrlKey||e.metaKey,page=Math.max(1,Math.floor(this.root.clientHeight/ROW)-3),q=this.range;
   const go=(y:number,x:number)=>{e.preventDefault();this.select(y,x,e.shiftKey)},done=()=>{e.preventDefault();e.stopPropagation()};
   switch(e.key){
    case 'ArrowUp':return go(cmd?0:r-1,c);case 'ArrowDown':return go(cmd?this.model.rows-1:r+1,c);case 'ArrowLeft':return go(r,cmd?0:c-1);case 'ArrowRight':return go(r,cmd?this.model.columns.length-1:c+1);
    case 'PageUp':return go(r-page,c);case 'PageDown':return go(r+page,c);case 'Home':this.root.scrollLeft=0;return go(cmd?0:r,0);case 'End':return go(cmd?this.model.rows-1:r,this.model.columns.length-1);
-   case 'Tab':{const at=this.at.c+(e.shiftKey?-1:1);if(at<0||at>=this.model.columns.length)return;e.preventDefault();this.select(this.at.r,at);return}
-   case 'Enter':e.preventDefault();this.select(this.at.r+(e.shiftKey?-1:1),this.at.c);return;case 'F2':e.preventDefault();this.edit();return;
+   case 'Tab':if(this.along(this.at,e.shiftKey?-1:1,false))e.preventDefault();return;
+   case 'Enter':e.preventDefault();this.down(this.at,e.shiftKey?-1:1);return;case 'F2':e.preventDefault();this.edit();return;
    case 'Delete':case 'Backspace':e.preventDefault();this.events.clear(this.ranges);return;
    case ' ':if(cmd&&e.shiftKey){done();this.all()}else if(cmd){done();const set=new Set<number>();for(let k=q.left;k<=q.right;k++)set.add(k);this.at={r:0,c:q.left};this.end={r:Math.max(0,this.model.rows-1),c:q.right};this.whole(set)}else if(e.shiftKey){done();this.at={r:q.top,c:0};this.end={r:q.bottom,c:this.model.columns.length-1};this.whole(new Set())}return;
   }
@@ -197,16 +221,24 @@ export class Grid{
   // An input method goes on composing in the field that opens.
   else if(e.key==='Process')this.edit('');
  }
+ /** Keys on a cell that is not there yet. False: the same as anywhere else. */
+ private farKey(e:KeyboardEvent,{r,c}:{r:number;c:number}):boolean{
+  const step=({ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]} as Record<string,[number,number]>)[e.key],plain=!e.ctrlKey&&!e.metaKey&&!e.altKey;
+  if(step&&plain){e.preventDefault();this.goTo(r+step[0],c+step[1]);return true}
+  if(e.key==='Enter'){e.preventDefault();this.down({r,c},e.shiftKey?-1:1);return true}if(e.key==='Tab'){if(e.shiftKey){e.preventDefault();this.along({r,c},-1,true)}return true}
+  if(e.key==='Escape'){e.preventDefault();this.select(this.at.r,this.at.c);return true}if(e.key==='F2'||e.key==='Process'){if(e.key==='F2')e.preventDefault();this.edit('');return true}
+  if(plain&&e.key.length===1&&e.key!==' '){e.preventDefault();this.edit(e.key);return true}return e.key==='Delete'||e.key==='Backspace'||plain&&e.key===' '||(e.ctrlKey||e.metaKey)&&/^[dr\-+=l]$/i.test(e.key);
+ }
  /** The field stands over its cell and grows with the text, so the table can be scrolled under it. */
  edit(start?:string){
-  const {r,c}=this.at;
-  this.select(r,c);const i=el('input','b-cell-edit');i.value=start??this.typed(r,c);i.setAttribute('aria-label','儲存格');i.inputMode=this.model.columns[c].words?'text':'decimal';i.spellcheck=false;
-  this.editor=i;this.corner();const grow=()=>{const p=this.place({top:r,bottom:r,left:c,right:c}),words=this.model.columns[c].words||/^\s*=/.test(i.value);i.classList.toggle('words',words);Object.assign(i.style,{left:p.x+'px',top:p.y+'px',width:Math.max(p.w,Math.min(520,long(i.value)+26))+'px'})};i.addEventListener('input',()=>{i.classList.remove('bad');grow()});grow();this.root.append(i);formulaHelp(i);i.focus({preventScroll:true});if(start===undefined)i.select();
+  const far=!!this.spot,{r,c}=this.spot??this.at,wordy=()=>!!this.model.columns[c]?.words;
+  if(!far)this.select(r,c);const i=el('input','b-cell-edit');i.value=start??(far?'':this.typed(r,c));i.setAttribute('aria-label','儲存格');i.inputMode=wordy()?'text':'decimal';i.spellcheck=false;
+  this.editor=i;this.corner();const grow=()=>{const p=this.farPlace(r,c),words=wordy()||/^\s*=/.test(i.value);i.classList.toggle('words',words);Object.assign(i.style,{left:p.x+'px',top:p.y+'px',width:Math.max(p.w,Math.min(520,long(i.value)+26))+'px'})};i.addEventListener('input',()=>{i.classList.remove('bad');grow()});grow();this.root.append(i);formulaHelp(i);i.focus({preventScroll:true});if(start===undefined)i.select();
   const way:Record<string,[number,number]>={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]};
-  i.onkeydown=e=>{e.stopPropagation();const move=(dr:number,dc:number)=>{e.preventDefault();if(this.commit()){this.select(r+dr,c+dc);this.root.focus({preventScroll:true})}},step=way[e.key];
+  i.onkeydown=e=>{e.stopPropagation();const move=(dr:number,dc:number,arrow=false)=>{e.preventDefault();if(this.commit()){if(dc){if(!this.along({r,c},dc,true))this.select(r,c)}else if(arrow)this.goTo(r+dr,c);else this.down({r,c},dr);this.root.focus({preventScroll:true})}},step=way[e.key];
    // In a formula the arrows walk over the cells it is to read.
    if(step&&this.writing&&!e.ctrlKey&&!e.altKey){const from=this.pointed?.input===i&&i.selectionStart===this.pointed.from+this.pointed.text.length?this.pointed.end:{r,c},to={r:Math.max(0,Math.min(this.model.rows-1,from.r+step[0])),c:Math.max(0,Math.min(this.model.columns.length-1,from.c+step[1]))};if(this.point(to,e.shiftKey)){e.preventDefault();return}}
-   if(e.key==='Enter')move(e.shiftKey?-1:1,0);else if(e.key==='Tab')move(0,e.shiftKey?-1:1);else if(e.key==='ArrowDown')move(1,0);else if(e.key==='ArrowUp')move(-1,0);else if(e.key==='Escape'){e.preventDefault();this.stopEdit();this.redraw();this.root.focus({preventScroll:true})}};
+   if(e.key==='Enter')move(e.shiftKey?-1:1,0);else if(e.key==='Tab')move(0,e.shiftKey?-1:1);else if(e.key==='ArrowDown')move(1,0,true);else if(e.key==='ArrowUp')move(-1,0,true);else if(e.key==='Escape'){e.preventDefault();this.stopEdit();this.redraw();this.root.focus({preventScroll:true})}};
   i.onblur=()=>{if(this.editor===i)this.commit()};
  }
  /** The text that stands for a cell when it is edited. */
@@ -214,6 +246,6 @@ export class Grid{
  private stopEdit(){const i=this.editor;this.editor=null;this.pointed=null;this.outline(null);i?.remove()}
  private redraw(){this.from=-1;this.fill()}
  /** False keeps the field open: what was typed does not fit the cell. */
- private commit():boolean{const i=this.editor;if(!i)return true;const {r,c}=this.at,same=i.value.trim()===this.typed(r,c);if(same){this.stopEdit();this.redraw();return true}
-  this.editor=null;this.outline(null);if(this.events.write(r,c,i.value)){this.pointed=null;i.remove();this.redraw();return true}if(i.isConnected){this.editor=i;i.classList.add('bad');i.focus()}else this.redraw();return false}
+ private commit():boolean{const i=this.editor;if(!i)return true;const far=this.spot,{r,c}=far??this.at,same=i.value.trim()===(far?'':this.typed(r,c));if(same){this.stopEdit();this.redraw();return true}
+  this.editor=null;this.outline(null);if(far?this.events.beyond(r,c,i.value):this.events.write(r,c,i.value)){this.pointed=null;i.remove();this.redraw();return true}if(i.isConnected){this.editor=i;i.classList.add('bad');i.focus()}else this.redraw();return false}
 }

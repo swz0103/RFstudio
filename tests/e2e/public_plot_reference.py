@@ -139,7 +139,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         p.on("pageerror",lambda e:errors.append(str(e)))
         p.goto(PAGE)
         p.locator("#file").set_input_files(str(file))
-        p.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+        p.wait_for_function("document.querySelector('#status').textContent.startsWith('已匯入') && !document.querySelector('#bench').inert")
         _,s=sheet(p);s=np.array(s,dtype=float);assert s.shape==(len(n),1+2*ports**2)
         numeric(s[:,0]*1e9,n.f,atol=1e-3,rtol=1e-15)
         numeric((s[:,1::2]+1j*s[:,2::2]).reshape(n.s.shape),n.s,atol=1e-12,rtol=1e-10)
