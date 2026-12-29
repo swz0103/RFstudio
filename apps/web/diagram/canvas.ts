@@ -62,10 +62,11 @@ export class DiagramCanvas{
  private last={x:0,y:0,t:-1e9};private mark:Element|null=null;
  private tap(e:PointerEvent){if(e.button)return;/* The end of a drag is no press. */if(Math.hypot(e.clientX-this.from.x,e.clientY-this.from.y)>=6){this.last={...this.last,t:-1e9};return}const l=this.last,twice=e.timeStamp-l.t<350&&Math.hypot(e.clientX-l.x,e.clientY-l.y)<6;this.last=twice?{...l,t:-1e9}:{x:e.clientX,y:e.clientY,t:e.timeStamp};if(twice)this.double(e,this.mark)}
  private from={x:0,y:0};
- /** Held at the edge of the view, whatever is pulled takes the page along. */
- private latest?:PointerEvent;private rolling=0;
+ /** Held at the edge of the view, whatever is pulled takes the page along; on its way in from the edge (out of the library, say) it does not. */
+ private inner?:object;private latest?:PointerEvent;private rolling=0;
  private follows(e:PointerEvent){
-  this.latest=e;if(this.rolling||!this.session||this.session.still||e.pointerType==='touch')return;const step=()=>{this.rolling=0;const m=this.latest,x=this.session;if(!m||!x||!this.svg.isConnected)return;const p=this.screen(m),w=this.root.clientWidth,h=this.root.clientHeight,rim=18,k=this.rulers.edge,by=(v:number,lo:number,hi:number)=>v<lo+rim?Math.min(14,(lo+rim-v)*.7):v>hi-rim?-Math.min(14,(v-hi+rim)*.7):0,dx=by(p.x,k,w),dy=by(p.y,k,h);
+  this.latest=e;if(this.rolling||!this.session||this.session.still||e.pointerType==='touch')return;const step=()=>{this.rolling=0;const m=this.latest,x=this.session;if(!m||!x||!this.svg.isConnected)return;const p=this.screen(m),w=this.root.clientWidth,h=this.root.clientHeight,rim=18,k=this.rulers.edge,rimmed=(v:number,lo:number,hi:number)=>v<lo+rim?Math.min(14,(lo+rim-v)*.7):v>hi-rim?-Math.min(14,(v-hi+rim)*.7):0,ex=rimmed(p.x,k,w),ey=rimmed(p.y,k,h);
+   if(!ex&&!ey)this.inner=x;const held=this.inner===x,dx=held||(this.from.x-m.clientX)*ex>0?ex:0,dy=held||(this.from.y-m.clientY)*ey>0?ey:0;
    if(!dx&&!dy||Math.hypot(m.clientX-this.from.x,m.clientY-this.from.y)<8)return;this.view={...this.view,x:this.view.x+dx,y:this.view.y+dy};this.fitted=false;this.views.set(this.store.active,this.view);this.world.setAttribute('transform',`translate(${n1(this.view.x)} ${n1(this.view.y)}) scale(${this.view.zoom})`);this.background(this.shown??this.store.drawing);this.guard(()=>x.move(this.at(m),m));this.rolling=requestAnimationFrame(step)};
   this.rolling=requestAnimationFrame(step);
  }
@@ -301,7 +302,8 @@ export class DiagramCanvas{
  /** A part pulled out of the library: it is on the page as soon as the pointer is. */
  bring(kind:SymbolKind,e:PointerEvent){
   const s=this.store,id=s.id(),ghost=el('div','bd-ghost',partButton(kind,()=>{},false));document.body.append(ghost);let inside=false,last:Drawing|undefined;const shape=this.part0(newShape(id,kind,{x:0,y:0},styleFor(kind))),base=addShape(s.drawing,shape),from={x:0,y:0};
-  this.session={move:()=>{},up:()=>{}};const move=(m:PointerEvent)=>{const r=this.svg.getBoundingClientRect();inside=m.clientX>r.left&&m.clientX<r.right&&m.clientY>r.top&&m.clientY<r.bottom;ghost.hidden=inside;ghost.style.transform=`translate(${m.clientX-26}px,${m.clientY-22}px)`;if(inside){const p=this.at(m);last=this.carry(base,[id],id,from,p.x||p.y?p:{x:.01,y:0},{altKey:m.altKey,shiftKey:false})}else{last=undefined;this.preview(s.drawing)}};
+  // The window hears every move; the view asks again only when it has rolled under a still pointer.
+  let heard:PointerEvent|undefined;this.from={x:e.clientX,y:e.clientY};this.session={move:(_,m)=>{if(m===heard)move(m)},up:()=>{}};const move=(m:PointerEvent)=>{heard=m;const r=this.svg.getBoundingClientRect();inside=m.clientX>r.left&&m.clientX<r.right&&m.clientY>r.top&&m.clientY<r.bottom;ghost.hidden=inside;ghost.style.transform=`translate(${m.clientX-26}px,${m.clientY-22}px)`;if(inside){const p=this.at(m);last=this.carry(base,[id],id,from,p.x||p.y?p:{x:.01,y:0},{altKey:m.altKey,shiftKey:false})}else{last=undefined;this.preview(s.drawing)}};
   const done=(ok:boolean,m?:PointerEvent)=>{removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',stop);removeEventListener('keydown',key,true);ghost.remove();cancelAnimationFrame(this.frame);this.session=undefined;if(ok&&inside&&last){try{remember(kind);s.commit(this.settle(last,[id],!!m?.altKey),[id])}catch(x){this.on.report(problem(x))}this.svg.focus({preventScroll:true})}this.paint()};
   const up=(m:PointerEvent)=>{move(m);done(true,m)},stop=()=>done(false),key=(k:KeyboardEvent)=>{if(k.key==='Escape'){k.stopImmediatePropagation();done(false)}};
   addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',stop);addEventListener('keydown',key,true);move(e);
@@ -429,9 +431,9 @@ export class DiagramCanvas{
  lay(kind:CableKind){this.setMode('select');this.figure='line';this.cable=kind;this.setMode('figure');this.on.report(`${CABLE_NAMES[kind]}：從儀器的接頭按住拖到另一個接頭`)}
  /** A cable pulled out of the library; its ends take the ports they come to lie on. */
  bringCable(kind:CableKind,e:PointerEvent,face:()=>HTMLElement){
-  const s=this.store,id=s.id(),ghost=el('div','bd-ghost',face());document.body.append(ghost);let last:Drawing|undefined;this.session={move:()=>{},up:()=>{}};
+  const s=this.store,id=s.id(),ghost=el('div','bd-ghost',face());document.body.append(ghost);let last:Drawing|undefined,heard:PointerEvent|undefined;this.from={x:e.clientX,y:e.clientY};this.session={move:(_,m)=>{if(m===heard)move(m)},up:()=>{}};
   const make=(p:Point):Drawing|undefined=>{const d=s.drawing,z=this.view.zoom,end=(x:number,not?:Endpoint):Spot=>{const q={x:p.x+x,y:p.y},near=nearestPort(d,q,16/z,not);return near?{at:portPosition(d,near),port:near}:{at:this.snapped(q)}},a=end(-20*MM),b=end(20*MM,a.port);try{return drawWire(d,a,b,id,()=>s.id(),{...CABLE_STYLE[kind]},{path:'curved',cable:kind})}catch{return undefined}};
-  const move=(m:PointerEvent)=>{const r=this.svg.getBoundingClientRect(),inside=m.clientX>r.left&&m.clientX<r.right&&m.clientY>r.top&&m.clientY<r.bottom;ghost.hidden=inside;ghost.style.transform=`translate(${m.clientX-26}px,${m.clientY-22}px)`;last=inside?make(this.at(m)):undefined;this.preview(last??s.drawing)};
+  const move=(m:PointerEvent)=>{heard=m;const r=this.svg.getBoundingClientRect(),inside=m.clientX>r.left&&m.clientX<r.right&&m.clientY>r.top&&m.clientY<r.bottom;ghost.hidden=inside;ghost.style.transform=`translate(${m.clientX-26}px,${m.clientY-22}px)`;last=inside?make(this.at(m)):undefined;this.preview(last??s.drawing)};
   const done=(ok:boolean)=>{removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',stop);removeEventListener('keydown',key,true);ghost.remove();cancelAnimationFrame(this.frame);this.session=undefined;const n=last;if(ok&&n){s.edit(()=>n,[]);s.pick([],id);this.svg.focus({preventScroll:true})}this.paint()};
   const up=(m:PointerEvent)=>{move(m);done(true)},stop=()=>done(false),key=(k:KeyboardEvent)=>{if(k.key==='Escape'){k.stopImmediatePropagation();done(false)}};
   addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',stop);addEventListener('keydown',key,true);move(e);

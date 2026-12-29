@@ -15,6 +15,12 @@ const MM = 96 / 25.4, pass = n => console.log('PASS', n);
   const line = async (from, to) => { await rib('畫線'); await drag(await at(...from), await at(...to)); await key('Escape'); };
 
   await put('lna', 40, 60); await put('mixer', 80, 61); await put('bandpass', 150, 90); let s = await shapes(); near(s[1].y, s[0].y);
+  { // Taken slowly over the edge of the view, a part brings nothing along; held at the far edge, the page and the part go together.
+    await find.fill('lna'); const r = await p.locator('.bd-library [data-kind="lna"]').first().boundingBox(), v = await view(), box = await p.locator('.bd-art').evaluate(e => { const q = e.ownerSVGElement.getBoundingClientRect(); return { l: q.left, r: q.right }; }), y = v.y + 130 * MM * v.z;
+    await p.mouse.move(r.x + 20, r.y + 20); await p.mouse.down(); for (let x = box.l - 12; x < box.l + 60; x += 4) { await p.mouse.move(x, y); await settle(); } assert.deepEqual(await view(), v, 'the page stays while a part comes in');
+    const far = Math.min(box.r, 1440) - 6; await p.mouse.move(far - 100, y); await settle(); await p.mouse.move(far, y); await p.waitForFunction(x => document.querySelector('.bd-art').getScreenCTM().e < x - 40, v.x); await p.mouse.up(); await settle();
+    const w = await view(), q = (await shapes()).at(-1); near(w.x + (q.x + q.w / 2) * MM * w.z, far, 20); await key('Escape'); await key('Control+z'); assert.equal((await shapes()).length, 3);
+  }
   const seen = await drag(await mid(2), await at(120, 62), { see: async () => [await count('.bd-cross'), await count('.bd-space'), await count('.bd-guide')] }); assert.ok(seen.every(n => n > 0), 'place, space and line are shown while dragging: ' + seen); s = await shapes(); near(s[2].x - s[1].x, s[1].x - s[0].x); near(s[2].y, s[0].y); assert.equal((await wires()).length, 0);
   pass('things stop at whole places, level with their neighbours and evenly spaced');
   await drag(await mid(1), await at(77, 65)); await rib('自動排列'); s = await shapes(); near(s[0].y, s[1].y); near(s[1].y, s[2].y); near(s[1].x - s[0].x - s[0].w, s[2].x - s[1].x - s[1].w); await key('Control+z');
