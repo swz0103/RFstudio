@@ -2,7 +2,7 @@ import {type Drawing,type Endpoint,type Shape,portPosition,shapeBounds,vectorNod
 import {MM} from "./symbols";
 import {WIRE_GAP,portDirection} from "./smart-route";
 export type Alignment="left"|"center"|"right"|"top"|"middle"|"bottom";
-type Unit={members:Shape[];x:number;y:number;width:number;height:number};
+export type Unit={members:Shape[];x:number;y:number;width:number;height:number};
 
 /** Treat each selected group as one rigid object, including transformed bounds. */
 function selection(d:Drawing,ids:readonly string[],min:number,geometry=false):Unit[]{

@@ -133,17 +133,20 @@ export function validateCustomPorts(value:unknown):Port[]{
  if(!Array.isArray(value)||value.length>32)throw Error("Invalid custom ports");
  const ids=new Set<string>();return value.map(p=>{if(!p||typeof p.id!=="string"||! /^[A-Za-z0-9_-]{1,32}$/.test(p.id)||ids.has(p.id)||![p.x,p.y].every(n=>typeof n==="number"&&Number.isFinite(n)&&n>=0&&n<=1)||!(p.x===0||p.x===1||p.y===0||p.y===1))throw Error("Custom ports must have unique IDs and lie on the object perimeter");ids.add(p.id);return {id:p.id,x:p.x,y:p.y};});
 }
+/** Places on the box of a drawn shape, which has no ports of its own. */
+export const SIDE_PORTS:readonly Port[]=[{id:'side-w',x:0,y:.5},{id:'side-e',x:1,y:.5},{id:'side-n',x:.5,y:0},{id:'side-s',x:.5,y:1},{id:'side-nw',x:0,y:0},{id:'side-ne',x:1,y:0},{id:'side-sw',x:0,y:1},{id:'side-se',x:1,y:1}];
+const findPort=(s:Shape,id:string):Port|undefined=>shapePorts(s).find(p=>p.id===id)??(id.startsWith('side-')?SIDE_PORTS.find(p=>p.id===id):undefined);
 export function shapePorts(s:Shape):readonly Port[]{return s.ports??symbols[s.kind];}
 export function setCustomPorts(d:Drawing,id:string,ports:unknown):Drawing{
  const s=d.shapes.find(s=>s.id===id);if(!s||s.kind!=="block"&&!s.bare||s.locked||s.rings)throw Error("Select an unlocked ordinary RF block");
- const next=validateCustomPorts(ports),ids=new Set(next.map(p=>p.id));
+ const next=validateCustomPorts(ports),ids=new Set([...next,...SIDE_PORTS].map(p=>p.id));
  if(d.connectors.some(c=>[c.from,c.to].some(e=>e.shapeId===id&&!ids.has(e.portId))))throw Error("Cannot remove a connected port");
  return {...d,shapes:d.shapes.map(s=>s.id===id?{...s,ports:next}:s)};
 }
 export function portPosition(d:Drawing,e:Endpoint): {x:number;y:number} {
  const s=d.shapes.find(s=>s.id===e.shapeId);
  if(!s) throw new Error("Unknown shape");
- const p=shapePorts(s).find(p=>p.id===e.portId);
+ const p=findPort(s,e.portId);
  if(!p) throw new Error("Unknown port");
  return transformPoint(s,p.x*s.width,p.y*s.height);
 }
@@ -400,13 +403,15 @@ export function reorderShapes(d:Drawing,ids:readonly string[],mode:"front"|"back
  else{for(let i=1;i<shapes.length;i++)if(set.has(shapes[i].id)&&!set.has(shapes[i-1].id))[shapes[i],shapes[i-1]]=[shapes[i-1],shapes[i]];}
  return {...d,shapes};
 }
-export function resizeSelectionCorner(d:Drawing,ids:readonly string[],corner:"nw"|"ne"|"sw"|"se",delta:{x:number;y:number}):Drawing{
- const b=selectionBounds(d,ids),hx=corner.includes("w")?-1:1,hy=corner.includes("n")?-1:1;
- const vx=hx*b.width,vy=hy*b.height;
- const scale=1+(delta.x*vx+delta.y*vy)/(vx*vx+vy*vy);
- return scaleSelection(d,ids,scale,{x:b.x+(hx<0?b.width:0),y:b.y+(hy<0?b.height:0)});
+/** Width and height of everything chosen, each by its own factor, around a fixed point. Wires in between follow, letters keep their size. */
+export function stretchSelection(d:Drawing,ids:readonly string[],kx:number,ky:number,at:{x:number;y:number}):Drawing{
+ if(!ids.length||ids.some(id=>!d.shapes.some(s=>s.id===id))||![kx,ky,at.x,at.y].every(Number.isFinite)||kx<=0||ky<=0)throw Error("Invalid scale");if(kx===1&&ky===1)return d;
+ const set=new Set(expandGroups(d,ids)),point=(p:{x:number;y:number})=>({x:at.x+(p.x-at.x)*kx,y:at.y+(p.y-at.y)*ky});
+ const next={...d,shapes:d.shapes.map(s=>{if(!set.has(s.id))return s;const c=point({x:s.x+s.width/2,y:s.y+s.height/2}),r=(s.rotation??0)*Math.PI/180,cos=Math.cos(r),sin=Math.sin(r),dot=s.kind==='node',width=dot?s.width:s.width*Math.hypot(kx*cos,ky*sin),height=dot?s.height:s.height*Math.hypot(kx*sin,ky*cos),turn=!dot&&s.rotation&&s.rotation%90&&kx!==ky?+(Math.atan2(ky*sin,kx*cos)*180/Math.PI).toFixed(6):s.rotation;
+  if(![c.x,c.y,width,height].every(Number.isFinite)||width<.01||height<.01)throw Error("Invalid scaled geometry");return {...s,x:c.x-width/2,y:c.y-height/2,width,height,...(turn===undefined?{}:{rotation:turn})}}),
+ connectors:d.connectors.map(w=>set.has(w.from.shapeId)&&set.has(w.to.shapeId)&&w.bends!==undefined?{...w,bends:validateBends(w.bends.map(point))}:w)};
+ assertLockedUnchanged(d,next);return next;
 }
-
 export function copySelection(d:Drawing,ids:readonly string[]):Drawing{
  const set=new Set(expandGroups(d,ids));return {...emptyDrawing(),shapes:d.shapes.filter(s=>set.has(s.id)),connectors:d.connectors.filter(c=>set.has(c.from.shapeId)&&set.has(c.to.shapeId))};
 }
@@ -467,7 +472,7 @@ export function wirePoints(d:Drawing,w:Connector):{x:number;y:number}[]{
 }
 /** Direction a wire leaves a port in: away from the part, as one of the four axis directions. */
 export function portDirection(d:Drawing,e:Endpoint):{x:number;y:number}{
- const s=d.shapes.find(s=>s.id===e.shapeId),p=s&&shapePorts(s).find(p=>p.id===e.portId);if(!s||!p)throw Error("Unknown port");
+ const s=d.shapes.find(s=>s.id===e.shapeId),p=s&&findPort(s,e.portId);if(!s||!p)throw Error("Unknown port");
  const local=p.x===0?{x:-1,y:0}:p.x===1?{x:1,y:0}:p.y===0?{x:0,y:-1}:{x:0,y:1},c=transformPoint(s,s.width/2,s.height/2),q=transformPoint(s,s.width/2+local.x,s.height/2+local.y),x=q.x-c.x,y=q.y-c.y;
  return Math.abs(x)>=Math.abs(y)?{x:Math.sign(x),y:0}:{x:0,y:Math.sign(y)};
 }

@@ -1,6 +1,9 @@
 /** Where wires meet three ways or more a dot shows that they are joined. It is worked out from the wires, never stored, and as thick as they are. */
-import {type Connector,type Drawing,type Endpoint,type Shape,addShape,connect,defaultWireStyle,portDirection,portPosition,wirePoints,defaultStyle} from "./drawing";
+import {type Connector,type Drawing,type Endpoint,type Shape,addShape,connect,defaultWireStyle,portDirection,portPosition,wireCurve,wirePoints,defaultStyle} from "./drawing";
+import {piece} from "./contours";
+import {MM} from "./symbols";
 type P={x:number;y:number};
+const END=MM;
 export interface Junction{readonly x:number;readonly y:number;readonly r:number;readonly color:string;readonly opacity:number;/** The part "node" that stands here. */readonly node?:string}
 const NODE_PORTS=[['in',-1,0],['out',1,0],['top',0,-1],['bottom',0,1]] as const,OFF=.6;
 const plainNode=(s:Shape)=>s.kind==='node'&&!s.glyph;
@@ -46,20 +49,21 @@ export function withDots(d:Drawing):Drawing{
  // The wires of a joint hold on to its dot.
  return at.size||extra.length?{...d,shapes:[...d.shapes.map(s=>{const j=at.get(s.id);if(!j)return s;const {bare:_b,...q}=s;return {...q,...look(j)}}),...extra]}:d;
 }
-/** The wire that passes a place, and the nearest point on it. */
+/** The wire that passes a place, and the nearest point on it: also a corner, but not closer than a millimetre to an end. */
 export function wireNear(d:Drawing,p:P,reach:number,not?:Endpoint):{id:string;at:P;segment:number}|undefined{
  const hidden=new Set(d.shapes.filter(s=>s.hidden).map(s=>s.id));let best:{id:string;at:P;segment:number}|undefined,least=reach;
- for(const w of d.connectors){if(w.cable||w.path==='curved'||hidden.has(w.from.shapeId)||hidden.has(w.to.shapeId)||not&&[w.from,w.to].some(e=>e.shapeId===not.shapeId&&e.portId===not.portId))continue;
-  const l=wirePoints(d,w);for(let i=1;i<l.length;i++){const a=l[i-1],b=l[i],x=b.x-a.x,y=b.y-a.y,n=x*x+y*y;if(n<100)continue;const m=Math.min(.5,5/Math.sqrt(n)),t=Math.max(m,Math.min(1-m,((p.x-a.x)*x+(p.y-a.y)*y)/n)),at={x:a.x+t*x,y:a.y+t*y},far=Math.hypot(at.x-p.x,at.y-p.y);if(far<least){least=far;best={id:w.id,at,segment:i}}}}
+ for(const w of d.connectors){if(w.cable||hidden.has(w.from.shapeId)||hidden.has(w.to.shapeId)||not&&[w.from,w.to].some(e=>e.shapeId===not.shapeId&&e.portId===not.portId))continue;
+  const l=wirePoints(d,w);for(let i=1;i<l.length;i++){const a=l[i-1],b=l[i],x=b.x-a.x,y=b.y-a.y,n=Math.hypot(x,y);if(n<.01)continue;const m=Math.min(.5,END/n),t=Math.max(i>1?0:m,Math.min(i<l.length-1?1:1-m,((p.x-a.x)*x+(p.y-a.y)*y)/n/n)),at={x:a.x+t*x,y:a.y+t*y},far=Math.hypot(at.x-p.x,at.y-p.y);if(far<least){least=far;best={id:w.id,at,segment:i}}}}
  return best;
 }
 const facing=(from:P,to:P)=>{const x=to.x-from.x,y=to.y-from.y;return NODE_PORTS.find(([,u,v])=>Math.abs(x)>=Math.abs(y)?u===Math.sign(x||1):v===Math.sign(y))![0]};
 /** Opens a wire at one of its points and puts a node there; both halves keep the way they had. */
 export function tapWire(d:Drawing,hit:{id:string;at:P;segment:number},node:Shape,newId:string):Drawing{
  const w=d.connectors.find(w=>w.id===hit.id);if(!w)throw Error('Unknown wire');const p=wirePoints(d,w),i=hit.segment,s={...node,x:hit.at.x-node.width/2,y:hit.at.y-node.height/2},look=w.style??defaultWireStyle;
- const {endHead:_e,...first}=look,{startHead:_s,...second}=look,{bends:_b,label,...rest}=w,run=(l:P[])=>w.path==='straight'?{}:{bends:l};
+ const {endHead:_e,...first}=look,{startHead:_s,...second}=look,{bends:_b,label,...rest}=w,apart=(q:P)=>Math.hypot(q.x-hit.at.x,q.y-hit.at.y)>.01,head=p.slice(0,i).filter(apart),tail=p.slice(i).filter(apart);
+ const bow=w.path==='curved'?wireCurve(d,w):undefined,t=(i-1+Math.hypot(hit.at.x-p[i-1].x,hit.at.y-p[i-1].y)/Math.max(1e-9,Math.hypot(p[i].x-p[i-1].x,p[i].y-p[i-1].y)))/(p.length-1),run=(l:P[],from:number,to:number)=>w.path==='straight'?{}:bow?{bends:piece(bow,from,to).c!.map(q=>({...q}))}:{bends:l};
  const next=addShape({...d,connectors:d.connectors.filter(q=>q!==w)},s);
- return connect(connect(next,{...rest,to:{shapeId:s.id,portId:facing(hit.at,p[i-1])},style:{...first,endArrow:false},...run(p.slice(1,i)),...(label?{label}:{})}),{...rest,id:newId,from:{shapeId:s.id,portId:facing(hit.at,p[i])},style:{...second,startArrow:false},...run(p.slice(i,-1))});
+ return connect(connect(next,{...rest,to:{shapeId:s.id,portId:facing(hit.at,head[head.length-1]??p[0])},style:{...first,endArrow:false},...run(head.slice(1),0,t),...(label?{label}:{})}),{...rest,id:newId,from:{shapeId:s.id,portId:facing(hit.at,tail[0]??p[p.length-1])},style:{...second,startArrow:false},...run(tail.slice(0,-1),t,1)});
 }
 /** A node that has just lost its third wire goes, and the two that are left are one again. */
 export function healNodes(before:Drawing,after:Drawing):Drawing{

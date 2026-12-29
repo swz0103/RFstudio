@@ -17,7 +17,7 @@ type State={pages:readonly DrawingPage[];active:string};
 /** Pages, selection and undo of the diagrams. Everything the editor does goes through `commit`. */
 export class DiagramStore{
  private state:State;private past:State[]=[];private future:State[]=[];private book:DrawingBook|undefined;
- chosen=new Set<string>();wire='';/** The group whose contents are being edited, as its path. */inside='';private view:{of:Drawing;path:string;drawing:Drawing}|undefined;
+ chosen=new Set<string>();/** Chosen wires. */links=new Set<string>();/** The group whose contents are being edited, as its path. */inside='';private view:{of:Drawing;path:string;drawing:Drawing}|undefined;
  constructor(private readonly host:BenchHost,private readonly changed:()=>void){this.state=this.blank();this.sync(true)}
  private blank():State{const id=this.id();return {pages:[{id,name:'頁面 1',drawing:emptyDrawing()}],active:id}}
  readonly id=()=>crypto.randomUUID?.()??this.host.newId();
@@ -41,11 +41,11 @@ export class DiagramStore{
   this.book=book;this.state=next;return true;
  }
  private push(next:State):boolean{const now=this.state;if(!this.publish(next))return false;this.past=[...this.past,now].slice(-100);this.future=[];this.tidy();this.changed();return true}
- private tidy(){if(this.inside&&!this.page.drawing.shapes.some(s=>inGroup(s,this.inside)))this.inside='';const d=this.drawing;this.chosen=new Set([...this.chosen].filter(id=>d.shapes.some(s=>s.id===id&&!s.hidden)));if(!d.connectors.some(w=>w.id===this.wire))this.wire=''}
+ private tidy(){if(this.inside&&!this.page.drawing.shapes.some(s=>inGroup(s,this.inside)))this.inside='';const d=this.drawing;this.chosen=new Set([...this.chosen].filter(id=>d.shapes.some(s=>s.id===id&&!s.hidden)));this.links=new Set([...this.links].filter(id=>d.connectors.some(w=>w.id===id)))}
  /** Accept a changed page. Wires that find their own way follow; locked parts may not change. */
- commit(next:Drawing,select?:readonly string[],wire=''):boolean{
+ commit(next:Drawing,select?:readonly string[],wires:readonly string[]=[]):boolean{
   const now=this.drawing;try{const d=refreshSmart(now,next);if(d!==now){assertLockedUnchanged(now,d);if(d.shapes.length>2000||d.connectors.length>4000)throw Error('limit')}
-   if(select){this.chosen=new Set(select);this.wire=wire}
+   if(select){this.chosen=new Set(select);this.links=new Set(wires)}
    if(d===now){this.changed();return true}
    return this.push({...this.state,pages:this.state.pages.map(p=>p.id===this.page.id?{...p,drawing:this.inside?closeGroup(this.page.drawing,d,this.inside):d}:p)});
   }catch(e){this.host.report(problem(e));this.changed();return false}
@@ -54,14 +54,21 @@ export class DiagramStore{
  edit(change:(d:Drawing)=>Drawing,select?:readonly string[]):boolean{try{return this.commit(change(this.drawing),select)}catch(e){this.host.report(problem(e));this.changed();return false}}
  private travel(from:State[],to:State[]):void{const s=from.pop();if(!s)return;to.push(this.state);if(!this.publish(s)){to.pop();from.push(s);return}this.tidy();this.changed()}
  undo(){this.travel(this.past,this.future)}redo(){this.travel(this.future,this.past)}
- clear(){this.chosen=new Set();this.wire='';this.inside=''}
- pick(ids:readonly string[],wire=''){this.chosen=new Set(expandGroups(this.drawing,ids.filter(id=>this.member(id))));this.wire=wire;this.changed()}
+ clear(){this.chosen=new Set();this.links=new Set();this.inside=''}
+ pick(ids:readonly string[],wire:string|readonly string[]=''){this.chosen=new Set(expandGroups(this.drawing,ids.filter(id=>this.member(id))));this.links=new Set(typeof wire==='string'?wire?[wire]:[]:wire);this.changed()}
  get ids(){return [...this.chosen]}
+ /** Both ends are in sight, and in the group that is open. */
+ holds(w:{from:{shapeId:string};to:{shapeId:string}}){return [w.from,w.to].every(e=>this.member(e.shapeId)&&!this.drawing.shapes.find(q=>q.id===e.shapeId)?.hidden)}
+ get wires(){return this.links.size?this.drawing.connectors.filter(w=>this.links.has(w.id)):[]}
+ /** The one wire, when nothing else is chosen. */
+ get wire(){return this.links.size===1&&!this.chosen.size?[...this.links][0]!:''}
+ set wire(id:string){this.links=new Set(id?[id]:[])}
+ get any(){return this.chosen.size>0||this.links.size>0}
  get shape():Shape|undefined{return this.chosen.size===1?this.drawing.shapes.find(s=>this.chosen.has(s.id)):undefined}
  /** The one part that is chosen, also when its lines are separate objects around it. */
  get part():Shape|undefined{if(this.shape)return this.shape;const list=this.drawing.shapes.filter(s=>this.chosen.has(s.id)),bare=list.filter(s=>s.bare);return bare.length===1&&list.every(s=>topGroup(s)!==undefined&&topGroup(s)===topGroup(bare[0]))?bare[0]:undefined}
  get connector(){return this.wire?this.drawing.connectors.find(w=>w.id===this.wire):undefined}
- get hits():TextHit[]{return this.wire?[{kind:'wire',id:this.wire}]:this.ids.map(id=>({kind:'shape' as const,id}))}
+ get hits():TextHit[]{return [...this.ids.map(id=>({kind:'shape' as const,id})),...[...this.links].map(id=>({kind:'wire' as const,id}))]}
  /** Looking at another page is not a change to undo. */
  open(id:string){if(id===this.state.active||!this.state.pages.some(p=>p.id===id))return;if(this.publish({...this.state,active:id})){this.clear();this.changed()}}
  addPage(drawing:Drawing=emptyDrawing(),name=''){

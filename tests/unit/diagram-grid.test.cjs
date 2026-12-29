@@ -8,7 +8,7 @@ test('grid, numbers and marks share one scale at every zoom', () => {
     const px = MM * z, s = scaleAt(px), g = gridAt(undefined, z);
     a.ok(whole(s.step / s.line) && whole(s.line / s.tick), `at ${z}`); a.ok(s.step * px >= 48 && s.line * px >= 9.5 && s.tick * px >= 3.2, `room at ${z}`);
     a.ok(s.step > s.line, `lines between the numbers at ${z}`); a.ok(s.line * px < 30, `not too far apart at ${z}`); a.ok(s.line <= last); last = s.line;
-    a.deepEqual([g.gap, g.strong, g.snap], [s.line * MM, s.step * MM, s.line * MM]);
+    a.deepEqual([g.gap, g.strong, g.snap], [s.line * MM, s.step * MM, Math.max(1, s.line) * MM]);
   }
   a.deepEqual(scaleAt(MM), { step: 20, line: 5, tick: 1 });
 });
@@ -16,12 +16,12 @@ test('a distance typed in stays; the grid of earlier Visio files follows the vie
   const own = { gap: 10 * MM, x: 3 }; a.deepEqual([.5, 3].map(z => gridAt(own, z).gap), [own.gap, own.gap]); a.equal(gridAt(own, 1).snap, 10 * MM); a.equal(gridAt(own, 1).x, 3);
   a.equal(gridAt({ snap: 7 }, 1).snap, 7); const old = validatePageSetup({ gap: 18.898, snap: 3.78, y: 48 }); a.ok(gridAt(old, 1).auto); a.equal(gridAt(old, 3).gap, scaleAt(MM * 3).line * MM); a.equal(gridAt(old, 1).y, 48);
 });
-const { snapEach, snapPage, snapTogether, stepTo, anchorOf } = require('../../build/packages/rf-visio/snap'), { addShape, emptyDrawing } = require('../../build/packages/rf-visio/drawing'), { guidedDrag } = require('../../build/packages/rf-visio/interaction');
+const { snapEach, snapPage, snapTogether, stepTo, anchorOf } = require('../../build/packages/rf-visio/snap'), { addShape, emptyDrawing } = require('../../build/packages/rf-visio/drawing'), { guidedDrag } = require('../../build/packages/rf-visio/guides');
 const page = (...list) => list.reduce((d, [id, x, y, more]) => addShape(d, { id, kind: 'rectangle', x, y, width: 20, height: 20, label: '', ...more }), emptyDrawing()), at = d => d.shapes.map(s => [s.x, s.y]), net = { step: 10, x: 0, y: 0 };
 test('a dragged thing goes to the grid, also next to things that are off it', () => {
   const d = page(['a', 3, 4], ['b', 103, 4]), g = { id: 'a', ids: ['a'], start: { x: 0, y: 0 }, origin: { x: 3, y: 4 }, base: d }, r = guidedDrag(g, { x: 98, y: 1 }, 10, 8);
   a.deepEqual(at(r.drawing)[0], [100, 10]); a.equal(r.guides.length, 0); a.deepEqual(at(guidedDrag({ ...g, lines: [{ axis: 'x', position: 104 }] }, { x: 98, y: 1 }, 10, 8).drawing)[0], [104, 10], 'a line of the ruler still counts');
-  const line = guidedDrag({ ...g, base: page(['a', 3, 4], ['b', 100, 60]) }, { x: 98, y: 1 }, 10, 8); a.deepEqual(line.guides, [{ axis: 'x', position: 100 }], 'being in line is shown');
+  const line = guidedDrag({ ...g, base: page(['a', 3, 4], ['b', 100, 60]) }, { x: 98, y: 1 }, 10, 8); a.ok(line.guides.some(q => q.axis === 'x' && q.position === 100 && q.from <= 10 && q.to >= 80), 'being in line is shown, from one to the other');
 });
 test('chosen things each go to the grid, a group or a whole choice as one; locked ones stay', () => {
   const d = page(['a', 3, 4], ['b', 27, 44, { groupId: 'g' }], ['c', 31, 47, { groupId: 'g' }], ['l', 66, 66, { locked: true }]);

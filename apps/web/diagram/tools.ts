@@ -21,16 +21,16 @@ export function raise(store:DiagramStore,sign:'_'|'^'){
 }
 /** Turn bold or slanted letters on and off for everything chosen. */
 export function letters(store:DiagramStore,k:'bold'|'italic'){const all=store.drawing.shapes.filter(q=>store.chosen.has(q.id));if(all.length){const on=all.every(q=>q.style?.[k]);store.edit(d=>styleShapes(d,store.ids,{[k]:on?undefined:true} as Partial<ShapeStyle>))}}
-export function alignMenu(store:DiagramStore):MenuItem[]{
+export function alignMenu(store:DiagramStore,c:DiagramCanvas):MenuItem[]{
  const n=store.chosen.size,to=(m:typeof ALIGN[number][0])=>()=>store.edit(d=>alignShapes(d,store.ids,m));
- return [...ALIGN.map(([m,label])=>({label,disabled:n<2,run:to(m)})),'-',{label:'左右等距',disabled:n<3,run:()=>store.edit(d=>spreadShapes(d,store.ids,'horizontal'))},{label:'上下等距',disabled:n<3,run:()=>store.edit(d=>spreadShapes(d,store.ids,'vertical'))}];
+ return [{label:'自動對齊與間距',run:()=>c.even()},'-',...ALIGN.map(([m,label])=>({label,disabled:n<2,run:to(m)})),'-',{label:'左右等距',disabled:n<3,run:()=>store.edit(d=>spreadShapes(d,store.ids,'horizontal'))},{label:'上下等距',disabled:n<3,run:()=>store.edit(d=>spreadShapes(d,store.ids,'vertical'))}];
 }
 /** The row above the drawing page. */
 export function diagramTools(s:DiagramStore,c:DiagramCanvas,p:PageTools):Group[]{
- const shapes=s.drawing.shapes.filter(q=>s.chosen.has(q.id)),ids=s.ids,wire=s.connector,none=!shapes.length&&!wire&&'先選一個元件',only=!shapes.length&&'先選一個元件',locked=shapes.length>0&&shapes.every(q=>q.locked)&&'這個物件鎖定了';
- const of=<K extends keyof ShapeStyle>(k:K)=>same(shapes.map(q=>(q.style??defaultStyle)[k]??defaultStyle[k])) as ShapeStyle[K]|undefined,w=wire?.style??defaultWireStyle,set=(v:Partial<ShapeStyle>)=>s.edit(d=>styleShapes(d,ids,v)),both=(v:Partial<WireStyle>&Partial<ShapeStyle>)=>s.edit(d=>wire?styleWire(d,wire.id,v):styleShapes(d,ids,v));
+ const shapes=s.drawing.shapes.filter(q=>s.chosen.has(q.id)),ids=s.ids,wires=s.wires,wire=s.connector,none=!shapes.length&&!wires.length&&'先選一個元件或一條線',only=!shapes.length&&'先選一個元件',locked=shapes.length>0&&shapes.every(q=>q.locked)&&'這個物件鎖定了';
+ const of=<K extends keyof ShapeStyle>(k:K)=>same(shapes.map(q=>(q.style??defaultStyle)[k]??defaultStyle[k])) as ShapeStyle[K]|undefined,of2=<K extends 'stroke'|'strokeWidth'|'lineType'>(k:K)=>same([...shapes.map(q=>(q.style??defaultStyle)[k]),...wires.map(q=>(q.style??defaultWireStyle)[k])]) as WireStyle[K]|undefined,set=(v:Partial<ShapeStyle>)=>s.edit(d=>styleShapes(d,ids,v)),both=(v:Partial<WireStyle>&Partial<ShapeStyle>)=>s.edit(d=>wires.reduce((n,w)=>styleWire(n,w.id,v),ids.length?styleShapes(d,ids,v):d));
  const number=(t:string,lo:number,hi:number,run:(n:number)=>void)=>{const n=Number(t.trim());if(t.trim()&&n>=lo&&n<=hi)run(n);else p.report(`要在 ${lo} 到 ${hi} 之間`)};
- const font=of('fontFamily'),fill=of('fill'),color=wire?w.stroke:of('stroke'),thick=wire?w.strokeWidth:of('strokeWidth'),dash=wire?w.lineType:of('lineType'),mixed=shapes.length>0;
+ const font=of('fontFamily'),fill=of('fill'),color=of2('stroke'),thick=of2('strokeWidth'),dash=of2('lineType'),mixed=shapes.length+wires.length>0;
  const text:readonly [readonly Field[],readonly Field[]]=[[
   {kind:'pick',label:'文字字體',options:[...(fontOptions.some(([k])=>k===font)?[]:[[font??'',font||!mixed?'預設':'混合'] as const]),...fontOptions],value:font??'',wide:108,off:only,run:v=>{if(isDrawingFont(v)&&drawingFontStack(v))set({fontFamily:v})}},
   {kind:'number',label:'文字大小',value:of('fontSize')===undefined?'':String(of('fontSize')),off:only,run:v=>number(v,4,200,n=>set({fontSize:n}))}],[
@@ -44,7 +44,7 @@ export function diagramTools(s:DiagramStore,c:DiagramCanvas,p:PageTools):Group[]
  return [
   {name:'插入',tools:[{icon:'lib',text:'元件庫',on:p.open.has('library'),run:()=>p.toggle('library')},mode('text','文字','text','T、Ctrl 2'),{icon:'shape',text:'圖形',on:c.mode==='figure'&&c.figure!=='line',run:at=>p.figures(at)},{icon:'pen',text:'畫線',key:'Ctrl 3',on:c.mode==='pen'||c.mode==='figure'&&c.figure==='line',run:()=>p.line()},{icon:'image',text:'圖片',run:()=>p.picture()}]},
   {name:'文字',rows:text},{name:'線條與填色',rows:line},{name:'對齊',rows:[[align(0),align(1),align(2),even('左右等距','M4 3v18M20 3v18M9 8h6v8H9z','horizontal')],[align(3),align(4),align(5),even('上下等距','M3 4h18M3 20h18M8 9v6h8V9z','vertical')]]},
-  {name:'排列',tools:[{icon:'turn',text:'旋轉',key:'Ctrl R',off:only||locked,run:()=>p.turn()},{icon:'flip',text:'翻轉',key:'Ctrl H、Ctrl J',off:only||locked,run:at=>p.flips(at)},grouped?{icon:'group',text:'解散',key:'Ctrl Shift G',on:true,run:()=>p.ungroup()}:{icon:'group',text:'群組',key:'Ctrl G',off:few,run:()=>p.group()}]},
+  {name:'排列',tools:[{icon:'even',text:'自動排列',key:'對齊並讓間距相等；沒選時排整頁',off:s.drawing.shapes.length<2&&'先放兩個以上的元件',run:()=>c.even()},{icon:'turn',text:'旋轉',key:'Ctrl R',off:only||locked,run:()=>p.turn()},{icon:'flip',text:'翻轉',key:'Ctrl H、Ctrl J',off:only||locked,run:at=>p.flips(at)},grouped?{icon:'group',text:'解散',key:'Ctrl Shift G',on:true,run:()=>p.ungroup()}:{icon:'group',text:'群組',key:'Ctrl G',off:few,run:()=>p.group()}]},
   {name:'工具',tools:[{icon:'paint',text:'格式刷',key:'連按兩下可以連續刷',on:c.mode==='paint',off:c.mode!=='paint'&&none,run:()=>{const twice=performance.now()-pressed<450;pressed=performance.now();if(twice)c.paintFrom(true);else if(c.mode==='paint')c.setMode('select');else c.paintFrom(false)}},{icon:'find',text:'尋找',key:'Ctrl F',on:p.finding,run:()=>p.find()},{icon:'ruler',text:'尺標',on:c.ruler,run:()=>{c.ruler=!c.ruler;c.paint()}},{icon:'quick',text:'快速區',on:p.quick,run:()=>p.toggleQuick()}]},
   {name:'輸出',tools:[{icon:'view',text:'預覽',run:()=>p.preview()},{icon:'copy',text:'複製圖片',run:()=>p.copy()},{icon:'form',text:'樣式',on:p.open.has('style'),run:()=>p.toggle('style')},{icon:'exp',text:'輸出',main:true,run:()=>p.output()}],rows:[[{kind:'pick',label:'輸出格式',options:DIAGRAM_FILES,value:p.sheet.format,wide:82,run:v=>p.setSheet({format:v as Sheet['format']})}],p.sheet.format==='png'?[{kind:'pick',label:'輸出解析度',options:[['150','150 dpi'],['300','300 dpi'],['600','600 dpi']],value:String(p.sheet.dpi),wide:82,run:v=>p.setSheet({dpi:Number(v)})}]:[]]}];
 }

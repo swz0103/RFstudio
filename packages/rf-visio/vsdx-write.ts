@@ -4,7 +4,7 @@ import {FONT_FAMILIES,isFontFamily} from '../format/fonts';
 import {writeZip} from '../format/zip-write';
 import {type DrawingPage,isBackground,PAGE_WORDS,sheetsOf} from './book';
 import {boundsOf,contoursOf,type Contour,type P,type Seg} from './contours';
-import {type Connector,type Drawing,type Shape,type ShapeStyle,defaultStyle,defaultWireStyle,layerNames,portPosition,shapeBounds,shapeLayer,shapePorts,transformPoint,vectorNodes,wireCurve,wirePoints} from './drawing';
+import {type Connector,type Drawing,type Shape,type Port,type ShapeStyle,SIDE_PORTS,defaultStyle,defaultWireStyle,layerNames,portPosition,shapeBounds,shapeLayer,shapePorts,transformPoint,vectorNodes,wireCurve,wirePoints} from './drawing';
 import {type ArrowHead,type HeadKind,type LineType,PLAIN_HEAD} from './line-ends';
 import {gridAt,paperOf} from './page-setup';
 import {backParts,type Box,caption,overParts,textWidth,wireText,wireTextPlace} from './svg';
@@ -64,10 +64,12 @@ class PageWriter{
   const at=(p:P)=>({x:(p.x-box.x)/box.width,y:(box.y+box.height-p.y)/box.height}),filled=run.fill!=='none';
   return this.open('Shape',id,placed(box,of)+lineCells(run.look)+cell('FillForegnd',filled?run.fill:'#ffffff')+cell('FillPattern',filled?1:0)+cell('FillForegndTrans',1-run.look.opacity)+extra)+run.items.map((q,i)=>geometry(q.c.segs,q.c.closed,at,i,q.filled,q.c.line)).join('')+tail;
  }
+ /** Ports of a part; of a drawn shape only the places a wire holds on to. */
+ private held(s:Shape):readonly Port[]{const own=shapePorts(s);if(own.length)return own;const used=new Set(this.d.connectors.flatMap(w=>[w.from,w.to]).filter(e=>e.shapeId===s.id).map(e=>e.portId));return used.size?SIDE_PORTS.filter(p=>used.has(p.id)):own}
  /** One part: a single shape where that says everything, else a group of its lines and letters. */
  private part(s:Shape,of:Box):string{
   const a=s.style??defaultStyle,id=++this.n,runs=s.kind==='image'?[]:runsOf(s),marks=s.glyph||s.rings||s.bare?[]:spec(s.kind).marks??[],said=caption(s),frame=solid(union([shapeBounds(s),...(runs.length?[boundsOf(runs.flatMap(r=>r.items.map(q=>q.c)))]:[])]));this.sheets.set(s.id,id);
-  const w=said.lines.length?words(said.lines,said.box,said.anchor,faceOf(a),frame,this.fields):{cells:'',sections:'',text:''},ports=shapePorts(s).map((p,i)=>{const q=transformPoint(s,p.x*s.width,p.y*s.height);return row(i,cell('X',(q.x-frame.x)/96,`Width*${num((q.x-frame.x)/frame.width)}`)+cell('Y',(frame.y+frame.height-q.y)/96,`Height*${num((frame.y+frame.height-q.y)/frame.height)}`)+cell('DirX',0)+cell('DirY',0)+cell('Type',0)+cell('AutoGen',0)+cell('Prompt',''),'Connection')}),glue=ports.length?section('Connection',ports.join('')):'';
+  const w=said.lines.length?words(said.lines,said.box,said.anchor,faceOf(a),frame,this.fields):{cells:'',sections:'',text:''},ports=this.held(s).map((p,i)=>{const q=transformPoint(s,p.x*s.width,p.y*s.height);return row(i,cell('X',(q.x-frame.x)/96,`Width*${num((q.x-frame.x)/frame.width)}`)+cell('Y',(frame.y+frame.height-q.y)/96,`Height*${num((frame.y+frame.height-q.y)/frame.height)}`)+cell('DirX',0)+cell('DirY',0)+cell('Type',0)+cell('AutoGen',0)+cell('Prompt',''),'Connection')}),glue=ports.length?section('Connection',ports.join('')):'';
   const own=w.cells+this.member(s),tail=w.sections+glue+w.text+'</Shape>';
   if(s.kind==='image'){
    const box={x:s.x,y:s.y,width:s.width,height:s.height},file=s.image&&this.media(s.image);if(!file)return '';let k=this.pictures.indexOf(file);if(k<0)k=this.pictures.push(file)-1;
@@ -86,7 +88,7 @@ class PageWriter{
   const segs:Seg[]=curve?[curve]:path.slice(1).map((p,i)=>({a:path[i],b:p}));if(!segs.length)segs.push({a,b});
   // A level or upright connector has no height or width; Visio then gives it a quarter inch around the line.
   const FLAT=24,dx=b.x-a.x,dy=a.y-b.y,thinX=Math.abs(dx)<.01,thinY=Math.abs(dy)<.01,wide=thinX?FLAT:dx,high=thinY?FLAT:dy,to=(p:P)=>({x:thinX?(p.x-a.x+FLAT/2)/FLAT:(p.x-a.x)/wide,y:thinY?(a.y-p.y+FLAT/2)/FLAT:(a.y-p.y)/high});
-  const ax=(a.x-of.x)/96,ay=(of.y+of.height-a.y)/96,bx=(b.x-of.x)/96,by=(of.y+of.height-b.y)/96,ends=[w.from,w.to].map(e=>({sheet:this.sheets.get(e.shapeId),k:shapePorts(d.shapes.find(q=>q.id===e.shapeId)!).findIndex(p=>p.id===e.portId)+1})),glue=(i:number)=>ends[i].sheet===undefined?undefined:`PAR(PNT(Sheet.${ends[i].sheet}!Connections.X${ends[i].k},Sheet.${ends[i].sheet}!Connections.Y${ends[i].k}))`;
+  const ax=(a.x-of.x)/96,ay=(of.y+of.height-a.y)/96,bx=(b.x-of.x)/96,by=(of.y+of.height-b.y)/96,ends=[w.from,w.to].map(e=>({sheet:this.sheets.get(e.shapeId),k:this.held(d.shapes.find(q=>q.id===e.shapeId)!).findIndex(p=>p.id===e.portId)+1})),glue=(i:number)=>ends[i].sheet===undefined?undefined:`PAR(PNT(Sheet.${ends[i].sheet}!Connections.X${ends[i].k},Sheet.${ends[i].sheet}!Connections.Y${ends[i].k}))`;
   // An end in the open holds on to nothing.
   ends.forEach((e,i)=>e.sheet!==undefined&&this.connects.push(`<Connect FromSheet="${id}" FromCell="${i?'EndX':'BeginX'}" FromPart="${i?12:9}" ToSheet="${e.sheet}" ToCell="Connections.X${e.k}" ToPart="${99+e.k}"/>`));
   let t={cells:'',sections:'',text:''};if(w.label){const at=wireTextPlace(d,w),size=wireText(w),n=textWidth(w.label,size),box=at.level?{x:at.x-n/2,y:at.y-7-size,width:n,height:size*1.2}:{x:at.x+8,y:at.y-size*.6,width:n,height:size*1.2},corner={x:Math.min(a.x,a.x+wide)-(thinX?FLAT/2:0),y:0,width:0,height:0};
