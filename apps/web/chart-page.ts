@@ -41,7 +41,7 @@ export class ChartPage {
     if(t.kind==='curve')on.changed();clearTimeout(this.later);if(t.kind==='note')return;if(this.open.has('style')){this.turn(t);return}if(t.kind==='plane')return;
     // The chart makes room for its settings, so that waits until it is sure that no second press comes.
     this.later=window.setTimeout(()=>{this.toggle('style',true);this.turn(t);this.right.style.pointerEvents='none';setTimeout(()=>{this.right.style.pointerEvents=''},350)},260)},table:(id,at)=>this.reveal(id,at),values:v=>this.props.showValues(v)};
-  const table:TableOwner={changed:()=>on.changed(),open:id=>this.table(id),plotted:()=>{/* the new chart opens by itself */},curve:id=>on.curve(id),mark:(id,at)=>this.locate(id,at)};
+  const table:TableOwner={changed:()=>on.changed(),open:id=>this.table(id),plotted:()=>{/* the new chart opens by itself */},curve:id=>on.curve(id),mark:(id,at)=>this.locate(id,at),lift:(e,label,make,own)=>this.lift(e,label,make,own)};
   this.windows=new Windows({pane:k=>this.pane(k,chart,table),active:k=>this.activate(k),changed:()=>this.sync()});
   this.files=new FileList(host,id=>{if(this.windows.visible.some(k=>k[0]==='t')&&this.windows.active!=='t:'+id)this.windows.open('t:'+id,this.windows.active[0]==='t')},s=>parameterGrid(host,s,()=>this.current(),(e,label,build)=>this.lift(e,label+'　'+shortName(s),p=>[build(p)])),id=>this.table(id),(e,s)=>this.lift(e,shortName(s),p=>joining(host,p,s)));
   // Files dropped from the desktop on a chart belong to that chart.
@@ -63,10 +63,10 @@ export class ChartPage {
   const h=this.host;try{const n=structuredClone(p),had=n.traces.length,add=make(n);if(!add.length){h.report('這些曲線已經在圖上');return true}n.traces.splice(had);n.traces.push(...add);delete n.xLink;return h.dispatch({type:'replace',plots:h.plots().map(q=>q.id===p.id?n:q)})}catch(e){h.report((e as Error).message);return false}
  }
  /** Pull a file or one of its curves onto a chart, or beside the charts for a new one. */
- private lift(e:PointerEvent,label:string,make:(p:Plot)=>NewTrace[]){
+ private lift(e:PointerEvent,label:string,make:(p:Plot)=>NewTrace[],own?:HTMLElement){
   if(e.button||e.pointerType==='touch'||innerWidth<=900)return;const x=e.clientX,y=e.clientY,center=this.windows.root.parentElement!;let ghost:HTMLElement|undefined,over:HTMLElement|undefined,onto:ChartView|undefined,inside=false;
   const mark=(n?:HTMLElement)=>{if(n===over)return;over?.classList.remove('drop');over=n;over?.classList.add('drop')};
-  drag(e,m=>{if(!ghost){if(Math.hypot(m.clientX-x,m.clientY-y)<6)return;ghost=el('div','b-carry',el('b','',label),el('span'));this.root.append(ghost)}
+  drag(e,m=>{const home=own?.getBoundingClientRect();if(home&&m.clientX>home.left&&m.clientX<home.right&&m.clientY>home.top&&m.clientY<home.bottom){ghost?.remove();ghost=undefined;mark();return}if(!ghost){if(Math.hypot(m.clientX-x,m.clientY-y)<6)return;ghost=el('div','b-carry',el('b','',label),el('span'));this.root.append(ghost)}
    const r=center.getBoundingClientRect();inside=m.clientX>r.left&&m.clientX<r.right&&m.clientY>r.top&&m.clientY<r.bottom;onto=inside?this.chartAt(m.clientX,m.clientY):undefined;mark(onto?onto.root.closest<HTMLElement>('.w-win')??undefined:inside?center:undefined);
    ghost.style.translate=`${m.clientX+14}px ${m.clientY+12}px`;ghost.lastElementChild!.textContent=onto?'加到這張圖':inside?'畫成新圖':'拖到圖上';ghost.classList.toggle('ok',inside)},
    m=>{mark();if(!ghost)return;ghost.remove();addEventListener('click',q=>{q.stopPropagation();q.preventDefault()},{capture:true,once:true});setTimeout(()=>dispatchEvent(new Event('click')),0);if(m.type!=='pointerup'||!inside)return;
@@ -183,7 +183,7 @@ export class ChartPage {
  /** Keys known from Origin. */
  key(e:KeyboardEvent):boolean{
   const k=e.key.toLowerCase();if(e.key==='F6'){this.windows.next(e.shiftKey?-1:1);return true}if(e.key==='Escape'&&(this.boxing||this.drawing)){this.box(false);return true}
-  if(this.tableNow){if(e.key==='F11'||e.altKey&&e.key==='F1'){this.tableNow.plot();return true}return false}
+  if(this.tableNow){if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&(k==='f'||k==='h')){this.tableNow.find(k==='h');return true}if(e.key==='F11'||e.altKey&&e.key==='F1'){this.tableNow.plot();return true}return false}
   const p=this.current();if((e.key==='Delete'||e.key==='Backspace')&&p)return !!this.chartNow?.cut();if(e.key==='Escape'&&p)return !!this.chartNow?.drop();const way={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];if(way&&p&&!e.altKey&&!e.ctrlKey&&!e.metaKey)return !!this.chartNow?.step(way[0],way[1],e.shiftKey);if(!p||!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey)return false;
   if(k==='r')seeAll(this.host,p);else if(k==='i')this.chartNow?.zoom(.8);else if(k==='m')this.chartNow?.zoom(1.25);else if(k==='j')void this.copy(p);else if(k==='g')this.export();else if(k==='u')this.toggle('style');else return false;return true;
  }

@@ -4,7 +4,7 @@ import {ownParsed} from '../model/parsed-ownership';
 import {compileExpression,expressionNames,parseExpression,type Node} from '../analysis/expression';
 import {cellRef,columnsRead,evaluateCell,letterIndex,parseCellFormula} from '../analysis/cell-formula';
 export const emptyEdit=(sheet:number):SheetEdit=>({sheet,cells:[],masked:[],rows:0,columns:[],names:[]});
-const isEmpty=(e:SheetEdit)=>!e.cells.length&&!e.masked.length&&!e.rows&&!e.columns.length&&!e.names.length&&!e.order&&!e.widths?.length&&!e.formats?.length&&!e.formulas?.length&&!e.texts?.length&&!e.lines;
+const isEmpty=(e:SheetEdit)=>!e.cells.length&&!e.masked.length&&!e.rows&&!e.columns.length&&!e.names.length&&!e.order&&!e.widths?.length&&!e.formats?.length&&!e.formulas?.length&&!e.texts?.length&&!e.units?.length&&!e.notes?.length&&!e.lines;
 /** Spreadsheet column letters: 0 → A, 26 → AA. */
 export function columnLetter(i:number):string{let s='';for(let n=i+1;n>0;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s}
 /** Columns a formula reads, by letter or by [name]. */
@@ -63,7 +63,7 @@ function applySheet(file:DatasetView,e:SheetEdit):Dataset{
   state.set(at,'done')};
  formulas.forEach(f=>run(f.at));
  if(e.order?.some(c=>missing(0,c)&&count>0))throw Error('欄位不存在');
- return {...(t.name===undefined?{}:{name:t.name}),...(e.order?{shown:[...e.order]}:{}),...(texts.length?{texts}:{}),sourceId:t.sourceId,columns,rows};
+ return {...(t.name===undefined?{}:{name:t.name}),...(e.order?{shown:[...e.order]}:{}),...(texts.length?{texts}:{}),...(e.units?.length?{units:new Map(e.units)}:{}),...(e.notes?.length?{notes:new Map(e.notes)}:{}),sourceId:t.sourceId,columns,rows};
 }
 const applied=new WeakMap<TableEdits,{base:ParsedView;value:ParsedView}>();
 /** The table as the rest of the application sees it. The same edits on the same file give the same object. */
@@ -121,13 +121,15 @@ export function dropColumns(base:DatasetView,e:SheetEdit,drop:ReadonlySet<number
  const left=columnOrder(base,e).filter(c=>!drop.has(c));if(!left.length)throw Error('至少要留一欄');let next=ordered(base,e,left);
  const names=[...base.columns,...e.columns.map(c=>c.name)];for(const [c,n] of e.names)names[c]=n;
  for(;;){const c=base.columns.length+next.columns.length-1;if(c<base.columns.length||columnOrder(base,next).includes(c)||inUse(c)||next.columns.some((q,i)=>q.formula&&i!==next.columns.length-1&&formulaColumns(q.formula,names,base.columns.length+i).uses.includes(c))||cellFormulas(next).some(v=>v[1]!==c&&reads(v[2],names).includes(c)))break;
-  const order=[...columnOrder(base,next)];next=ordered(base,{...next,columns:next.columns.slice(0,-1),cells:next.cells.filter(v=>v[1]!==c),masked:next.masked.filter(v=>v[1]!==c),names:next.names.filter(v=>v[0]!==c),...(next.formulas?{formulas:next.formulas.filter(v=>v[1]!==c)}:{}),...(next.texts?{texts:next.texts.filter(v=>v!==c)}:{}),...(next.widths?{widths:next.widths.filter(v=>v[0]!==c)}:{}),...(next.formats?{formats:next.formats.filter(v=>v[0]!==c)}:{})},order)}
+  const order=[...columnOrder(base,next)];next=ordered(base,{...next,columns:next.columns.slice(0,-1),cells:next.cells.filter(v=>v[1]!==c),masked:next.masked.filter(v=>v[1]!==c),names:next.names.filter(v=>v[0]!==c),...(next.formulas?{formulas:next.formulas.filter(v=>v[1]!==c)}:{}),...(next.texts?{texts:next.texts.filter(v=>v!==c)}:{}),...(next.widths?{widths:next.widths.filter(v=>v[0]!==c)}:{}),...(next.formats?{formats:next.formats.filter(v=>v[0]!==c)}:{}),...(next.units?{units:next.units.filter(v=>v[0]!==c)}:{}),...(next.notes?{notes:next.notes.filter(v=>v[0]!==c)}:{})},order)}
  return next;
 }
 export const showAllColumns=(e:SheetEdit):SheetEdit=>{const {order:_,...rest}=e;return rest};
 export function setWidth(e:SheetEdit,c:number,width:number|undefined):SheetEdit{const {widths,...rest}=e,list=[...(widths??[]).filter(w=>w[0]!==c),...(width===undefined?[]:[[c,Math.round(Math.max(30,Math.min(1000,width)))] as const])];return list.length?{...rest,widths:list}:rest}
 /** How the numbers of these columns are written; without a format, up to seven digits. */
 export function setFormat(e:SheetEdit,columns:readonly number[],format:ColumnFormat|undefined):SheetEdit{const {formats,...rest}=e,list=[...(formats??[]).filter(f=>!columns.includes(f[0])),...(format?columns.map(c=>[c,format] as const):[])];return list.length?{...rest,formats:list}:rest}
+/** The unit of a column, or a remark about it; nothing takes it away. */
+export function setHead(e:SheetEdit,kind:'units'|'notes',c:number,text:string):SheetEdit{const {[kind]:old,...rest}=e,list=[...(old??[]).filter(v=>v[0]!==c),...(text.trim()?[[c,text.trim()] as const]:[])];return list.length?{...rest,[kind]:list}:rest}
 /** A formula is kept with the letters its columns were made with, and shown with the letters above them now. */
 const TOKEN=/\[[^\]]*\]|\$?[A-Za-z]{1,3}\$?[1-9]\d*(?![\p{L}\w.])|\d[\w.]*|[\p{L}_][\p{L}\w]*/gu;
 function letters(formula:string,names:readonly string[],to:(c:number,cell:boolean)=>string){
@@ -138,6 +140,20 @@ function letters(formula:string,names:readonly string[],to:(c:number,cell:boolea
 }
 export const formulaShown=(formula:string,names:readonly string[],order:readonly number[])=>letters(formula,names,(c,cell)=>{const at=order.indexOf(c);return at>=0?columnLetter(at):cell?columnLetter(c):`[${names[c]??columnLetter(c)}]`});
 export const formulaKept=(formula:string,names:readonly string[],order:readonly number[])=>letters(formula,names,at=>{const c=order[at];if(c===undefined)throw Error('沒有這一欄：'+columnLetter(at));if(c<0)throw Error(`${columnLetter(at)} 是文字欄，不能計算`);return columnLetter(c)});
+export interface MovedCell{readonly from:readonly [number,number];readonly to:readonly [number,number];readonly value:number|string|null;/** As it is kept, with the letters the columns were made with. */readonly formula?:string|undefined}
+/** Cells put in another place, over what stood there. When they are moved, not copied, every formula that read them goes on reading them. */
+export function moveCells(base:DatasetView,e:SheetEdit,cells:readonly MovedCell[],copy:boolean):SheetEdit{
+ const key=(r:number,c:number)=>r+','+c,target=new Set(cells.map(c=>key(...c.to))),to=new Map(cells.map(c=>[key(...c.from),c.to]));
+ let next=copy?e:setCells(base,e,cells.filter(c=>!target.has(key(...c.from))).map(c=>[c.from[0],c.from[1],null] as const));
+ next=setCells(base,next,cells.filter(c=>c.formula===undefined).map(c=>[c.to[0],c.to[1],c.value] as const));
+ const formulas=cells.flatMap(c=>c.formula===undefined?[]:[[c.to[0],c.to[1],c.formula] as const]);if(formulas.length)next=setCellFormulas(base,next,formulas);
+ if(copy||!next.formulas)return next;
+ const names=[...base.columns,...e.columns.map(c=>c.name)];for(const [c,n] of e.names)if(c>=0)names[c]=n;
+ const place=(t:string)=>{const m=/^(\$?)([A-Za-z]+)(\$?)(\d+)$/.exec(t),k=m&&to.get(key(Number(m[4])-1,letterIndex(m[2].toUpperCase())));return m&&k?m[1]+columnLetter(k[1])+m[3]+(k[0]+1):undefined};
+ // The two ends of a range go together or not at all.
+ const follow=(f:string)=>f.replace(/\[[^\]]*\]|(\$?[A-Za-z]{1,3}\$?[1-9]\d*)\s*:\s*(\$?[A-Za-z]{1,3}\$?[1-9]\d*)|(?<![\p{L}\w.$])\$?[A-Za-z]{1,3}\$?[1-9]\d*(?![\p{L}\w.]|\s*\()/gu,(t:string,a?:string,b?:string)=>{if(names.includes(t)||t[0]==='[')return t;if(a&&b){const p=place(a),q=place(b);return p&&q?p+':'+q:t}return place(t)??t});
+ return {...next,formulas:next.formulas.map(([r,c,f])=>[r,c,follow(f)] as const)};
+}
 /** The same formula for a cell further down or to the right, as it is shown; what follows a $ stays. */
 export function shiftFormula(formula:string,names:readonly string[],down:number,right:number):string{
  return formula.replace(TOKEN,(t:string,at:number,all:string)=>{if(names.includes(t)||!cellRef(t)||/^\s*\(/.test(all.slice(at+t.length)))return t;const m=/^(\$?)([A-Za-z]+)(\$?)(\d+)$/.exec(t)!,c=letterIndex(m[2].toUpperCase())+(m[1]?0:right),r=Number(m[4])+(m[3]?0:down);if(c<0||r<1)throw Error('公式會指到表格外面');return m[1]+columnLetter(c)+m[3]+r});

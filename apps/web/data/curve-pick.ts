@@ -1,6 +1,6 @@
 import {networkTrace} from '../../../packages/analysis/network-projection';
 import {rfModeLabels,rfModeScale} from '../../../packages/model/projection-version';
-import {listed} from '../../../packages/model/dataset';
+import {columnTitle,listed} from '../../../packages/model/dataset';
 import type {Point} from '../../../packages/model/point';
 import type {Source} from '../../../packages/model/source';
 import {choice,el} from '../dom';
@@ -34,7 +34,7 @@ export class CurvePick{
   if(d.net){const [i,j]=(this.param||(d.net.ports>1?'1,0':'0,0')).split(',').map(Number);if(i>=d.net.ports||j>=d.net.ports)return '沒有這個參數';
    return {points:networkTrace(d.net,i,j,this.mode,1e9,'engineering-v2').filter(p=>Number.isFinite(p.x)).map(p=>({x:p.x,y:p.y*rfModeScale(this.mode)})),x:'頻率 (GHz)',y:`S${i+1}${j+1} `+(this.mode==='db'?'(dB)':rfModeLabels[this.mode])}}
   const t=d.table;if(this.x>=t.columns.length||this.y>=t.columns.length||this.y<0)return '欄位不同';
-  return {points:t.rows.flatMap(r=>r[this.x]!==null?[{x:r[this.x]!,y:r[this.y]??NaN}]:[]),x:t.columns[this.x],y:t.columns[this.y]};
+  return {points:t.rows.flatMap(r=>r[this.x]!==null?[{x:r[this.x]!,y:r[this.y]??NaN}]:[]),x:columnTitle(t,this.x),y:columnTitle(t,this.y)};
  }
  /** Files that can be taken with one press. */
  ready(){return this.host.sources().flatMap(s=>{const d=this.host.parsed(s.id),n=d?.net;return d?[{id:s.id,name:shortName(s),net:n,info:n?`${n.ports} 埠　${frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0)}`:`${listed(d.table).length} 欄　${d.table.rows.length} 列`}]:[]})}
