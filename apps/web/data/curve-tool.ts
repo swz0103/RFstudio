@@ -6,6 +6,7 @@ import {batchCurves,batchRows,batchValues,runBatch} from '../../../packages/app/
 import {benchPlotSettings} from '../../../packages/model/origin-style';
 import type {Curve} from '../../../packages/chart/multi';
 import {act,choice,el,entry,refill} from '../dom';
+import type {CurveWork} from '../../../packages/model/recipe';
 import type {Source} from '../../../packages/model/source';
 import {columnTrace,newPlot,shortName} from '../files';
 import type {BenchHost} from '../host';
@@ -22,6 +23,7 @@ export const startCurve=(op?:CurveOp,file?:string)=>{asked={op,file}};
 export class CurveTool extends ToolFrame{
  private readonly keep=remembered('curve',{op:'smooth' as CurveOp,...curveDefaults});private readonly a:CurvePick;private readonly b:CurvePick;private second=false;private many=false;private from=NaN;private to=NaN;private readonly table=el('div','b-fit-files');
  constructor(host:BenchHost,protected readonly chart:()=>void){super(host,chart);this.a=new CurvePick(host);this.b=new CurvePick(host,' B');this.a.ask=()=>this.ask(this.a);this.b.ask=()=>this.ask(this.b);this.main.append(this.table)}
+ private readonly reach={get:():[number,number]=>[this.from,this.to],set:(from:number,to:number)=>{this.from=from;this.to=to;this.render()}};
  /** Pasted numbers become a table of the project, where they can also be typed over. */
  private take=async(text:string|undefined,at:CurvePick)=>{const id=await freshTable(this.host,text);if(id){at.file=id;this.render()}};
  private ask(at:CurvePick){openPaste('貼上數據','從試算表複製，或每列「X, Y」',t=>{readClipboard(t);void this.take(t,at)})}
@@ -66,6 +68,8 @@ export class CurveTool extends ToolFrame{
   refill(this.form,opt('運算',choice('要做什麼',CURVE_OPS.filter(([k])=>k!=='delay'||net||op==='delay'),op,v=>this.set({op:v}))),...this.settings(op,unit),el('p','b-opt-head',two?'曲線 A':'曲線'),...first,...(two?[el('p','b-opt-head','曲線 B'),...other]:[]),
    opt('X 範圍',el('div','b-cell',limit('範圍起點','from'),el('span','b-dash','–'),limit('範圍終點','to'))),...(r?.values.length?[el('p','b-opt-head','結果'),...r.values.map(([n,v,u])=>this.row(n,show(v,5),u))]:[]));
   const base:Curve[]=input?[{id:'a',name:two?'A':'原始',color:ORANGE,axis:'left',xLabel:input.x,yLabel:input.y,points:input.points}]:[];if(two&&b&&typeof b!=='string')base.push({id:'b',name:'B',color:GREEN,axis:'left',xLabel:b.x,yLabel:b.y,points:b.points});
+  // A spectrum is drawn over frequency, where the range does not belong.
+  this.figure.reach=op==='spectrum'&&r?undefined:this.reach;
   if(!r||!input){this.title('還不能計算',why);refill(this.table);this.draw(base);return}
   const ink=[BLUE,GREEN],made:Curve[]=r.curves.map((c,i)=>({id:'r'+i,name:c.name,color:two&&!r!.apart?BLUE:ink[i],axis:'left',xLabel:c.x??input.x,yLabel:c.y??input.y,points:c.points,width:2,...(c.dots?{display:'points' as const,pointSize:4}:{})}));
   const file=r.table.rows.length>0&&!['peaks','width','stats'].includes(op),name=shortName(s)+' '+CURVE_OPS.find(q=>q[0]===op)![1];
@@ -87,15 +91,17 @@ export class CurveTool extends ToolFrame{
   lines.forEach((l,i)=>{const tr=el('tr',l.id===now.id?'on':'',el('td','',act(l.name,()=>{this.a.file=l.id;this.render()})));if(l.answer)tr.append(...values.rows[i].slice(1).map(v=>el('td','',typeof v==='number'?show(v,5):'')));else{const td=el('td','',l.why);td.colSpan=Math.max(1,values.columns.length-1);tr.append(td)}body.append(tr)});
   refill(this.table,el('div','b-fit-head',act('收起',()=>{this.many=false;this.render()}),act('輸出表格',()=>this.csv(what+' 結果.csv',[every.columns,...every.rows.map(r=>r.map(v=>v??''))]),'b-link b-blue'),act('做成專案表格',()=>void this.keepTable(what+' 結果',every),'b-link b-blue'),...(curves?[act('全部加到圖表',()=>void this.together(what,lines,like),'b-link b-blue')]:[])),el('div','b-fit-scroll',t));
  }
+ /** What was done, so that it can be done again when the numbers change. */
+ private work(s:Source):CurveWork{const {op,...set}=this.keep.value,[lo,hi]=this.span,t=needsTwo(op)?this.b.source():undefined;return {kind:'curve',op,set,from:Number.isFinite(lo)?lo:null,to:Number.isFinite(hi)?hi:null,a:this.a.from(s),...(t?{b:this.b.from(t)}:{})}}
  private async together(what:string,lines:ReturnType<typeof runBatch>,like:PickedCurve){
-  try{const t=batchCurves(lines,like),id=await this.addTable(`${what} ${t.pairs.length} 個檔案`,t),file=this.host.sources().find(q=>q.id===id);if(!file)return;
+  try{const t=batchCurves(lines,like),each=lines.flatMap(l=>{const q=l.answer?.curves.at(-1)?.points.length&&this.host.sources().find(q=>q.id===l.id);return q?[this.a.from(q)]:[]}),now=this.a.source(),id=await this.addTable(`${what} ${t.pairs.length} 個檔案`,t,now&&{...this.work(now),each}),file=this.host.sources().find(q=>q.id===id);if(!file)return;
    if(this.into){if(joinChart(this.host,this.into,p=>t.pairs.map(([x,y])=>({trace:columnTrace(this.host,p,file,0,x,y,t.columns[y]),x:t.columns[t.pairs[0][0]],y:t.y}))))this.chart();return}
    const p=newPlot(this.host,'xy',what);
    t.pairs.forEach(([x,y])=>p.traces.push(columnTrace(this.host,p,file,0,x,y,t.columns[y])));p.settings??=benchPlotSettings();p.settings.axisTitles={...p.settings.axisTitles,x:t.columns[t.pairs[0][0]],left:t.y};if(this.host.dispatch({type:'add',plot:p},p.id))this.chart()}catch(e){this.host.report((e as Error).message)}
  }
  /** The result becomes a file of the project, so it can be drawn, edited and saved like any other. */
  private async add(name:string,r:CurveAnswer,from0:PickedCurve,s:Source){
-  const {columns}=r.table,id=await this.addTable(name,r.table),file=this.host.sources().find(q=>q.id===id);if(!file)return;
+  const {columns}=r.table,id=await this.addTable(name,r.table,this.work(s)),file=this.host.sources().find(q=>q.id===id);if(!file)return;
   const p=newPlot(this.host,'xy',name),from=r.apart?columnOf(r,r.curves[0]):1,to=r.apart?from+1:columns.length;
   if(this.into){try{
    // The curve itself is in the chart already, so only what was worked out from it is added.

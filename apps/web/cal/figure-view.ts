@@ -4,6 +4,7 @@ import {benchPlotSettings} from '../../../packages/model/origin-style';
 import {el,onResize,refill} from '../dom';
 import {arrange} from '../figure';
 import {attachReadout} from '../readout';
+import {attachReach,type Reach} from './reach';
 import type {BenchHost} from '../host';
 export interface Band{readonly from:number;readonly to:number;readonly color:string;readonly text:string}
 /** Lower end of a dB axis: a port that is isolated to the last digit must not flatten everything else. */
@@ -15,6 +16,7 @@ export class FigureView {
  readonly root=el('div','b-figure');private readonly canvas=el('div','b-canvas');private readonly strip=el('div','b-strip');
  private curves:Curve[]=[];private bands:readonly Band[]=[];private range:readonly [number|undefined,number|undefined]=[undefined,undefined];private drawn='';private lines:readonly number[]=[];private kind:Plot['kind']='xy';
  /** What a point of a curve belongs to, and what a press on it does. */reads:{name(curve:string,index:number):string;pick(curve:string,index:number):void}|undefined;
+ /** The stretch of X in use, when it can be chosen on the picture. */reach:Reach|undefined;
  constructor(private readonly host:BenchHost){this.root.append(this.canvas,this.strip);onResize(this.canvas,()=>{if(this.size!==this.drawn)this.draw()})}
  private get size(){return this.canvas.clientWidth+'x'+this.canvas.clientHeight}
  show(curves:Curve[],bands:readonly Band[]=[],range:readonly [number|undefined,number|undefined]=[undefined,undefined],lines:readonly number[]=[],kind:Plot['kind']='xy'){this.lines=lines;this.kind=kind;this.curves=curves;this.bands=bands;this.range=range;this.strip.hidden=!bands.length;this.draw()}
@@ -23,7 +25,7 @@ export class FigureView {
   const set=benchPlotSettings(),p:Plot={id:'cal-figure',title:'',kind:this.kind,grid:'z',traces:this.curves.map(c=>({id:c.id,sourceId:'',param:'0,0',mode:'db',...(/\((dB|°)\)$/.test(c.yLabel??'')?{projectionVersion:2 as const}:{}),name:c.name,color:c.color})),markers:[],settings:{...set,references:this.lines.map(value=>({axis:'left' as const,value})),left:{...set.left,...(this.range[0]!==undefined?{min:this.range[0]}:{}),...(this.range[1]!==undefined?{max:this.range[1]}:{})}}};
   const size=arrange(p,this.curves,{width:w,height:h});this.canvas.innerHTML=renderPlot(p,this.curves,false,size);
   attachReadout(this.host,this.canvas,p,this.curves,size,{pick:()=>{},values:()=>{},menu:()=>{},...(this.reads?{name:this.reads.name,point:hit=>this.reads?.pick(hit.traceId,hit.index)}:{})});
-  if(!this.bands.length)return;const v=viewport(p,this.curves,size),[x0,x1]=v.x,{left,right,width}=v.layout;this.strip.style.margin=`0 ${right/width*w}px 0 ${left/width*w}px`;
+  if(!this.bands.length&&!this.reach)return;const v=viewport(p,this.curves,size),[x0,x1]=v.x,{left,right,top,bottom,width,height}=v.layout;if(this.reach)attachReach(this.canvas,{x:v.x,left:left/width,right:1-right/width,top:top/height,bottom:1-bottom/height},this.reach);if(!this.bands.length)return;this.strip.style.margin=`0 ${right/width*w}px 0 ${left/width*w}px`;
   refill(this.strip,...this.bands.map(b=>{const a=Math.max(0,(b.from-x0)/(x1-x0)),z=Math.min(1,(b.to-x0)/(x1-x0)),n=el('span','',(z-a)*w>13*b.text.length+8?b.text:'');n.style.left=a*100+'%';n.style.width=Math.max(.3,(z-a)*100)+'%';n.style.background=b.color;n.title=b.text;return n}));
  }
 }

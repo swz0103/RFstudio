@@ -14,7 +14,7 @@ import type {Group} from '../frame/ribbon';
 import type {Pane} from '../frame/windows';
 import {act,choice,el,entry,refill} from '../dom';
 import {amount,row} from '../style-buttons';
-import {columnTrace,describe,guessedColumns,networkTrace,newPlot,plotFile,shortName,type NewTrace} from '../files';
+import {columnTrace,describe,followed,guessedColumns,networkTrace,newPlot,plotFile,shortName,type NewTrace} from '../files';
 import type {Plot} from '../../../packages/model/plot';
 import {DOUBTFUL,WEAK} from '../../../packages/model/network';
 import {closePopover,openPopover} from '../popover';
@@ -262,14 +262,14 @@ private readonly formats=new Map<string,ColumnFormat>();
  /** A masked point keeps showing the number it hides. */
  private value(r:number,c:number):number|string|null|undefined{const t=this.table0Cache;if(!t)return this.list.find(q=>q.at===c)?.value(r);if(!this.maskedSet.has(r+','+c))return cellOf(t.now,r,c);const e=t.edit?.cells.find(v=>v[0]===r&&v[1]===c);return e?e[2]:cellOf(t.base,r,c)}
  private table0Cache:ReturnType<TableView['table0']>;
- update(){const s=this.source;if(!s||!this.root.isConnected)return;const key='.'+editId(s.edits);if(key!==this.shown){const same=!!this.shown;this.shown=key;this.table(same)}}
+ update(){const s=this.source;if(!s||!this.root.isConnected)return;const key='.'+editId(this.host.parsed(s.id));if(key!==this.shown){const same=!!this.shown;this.shown=key;this.table(same)}}
  /** Per row what is wrong with it, or nothing at all when every row is fine. */
  private states0(d:ParsedView,total:number):string[]{
   const n=d.net,w=n?n.ports**2:0,lost=new Set([...this.maskedSet].map(k=>Number(k.split(',')[0]))),out=Array.from({length:total},(_,r)=>{if(!n)return lost.has(r)?'有遮蔽':'';const q=n.quality?.at(r);if(q===DOUBTFUL)return '不可信';for(let k=0;k<w;k++)if(!n.mask.at(r*w+k))return '缺值';return q===WEAK?'誤差較大':''});
   return out.some(Boolean)?out:[];
  }
  private table(keep=false,reorder=false){
-  const host=this.host,s=this.source,d=s&&host.parsed(s.id);if(!s||!d)return;this.shown='.'+editId(s.edits);
+  const host=this.host,s=this.source,d=s&&host.parsed(s.id);if(!s||!d)return;this.shown='.'+editId(d);
   const t=this.table0Cache=this.table0();this.maskedSet=new Set(t?.edit?.masked.map(([r,c])=>r+','+c));this.editedSet=new Set([...(t?.edit?.cells??[]),...(t?.edit?.formulas??[])].map(([r,c])=>r+','+c));
   if(d.net)this.list=networkColumns(d,this.format).list;else this.list=listedAll(t!.now).map(i=>({at:i,name:columnName(t!.now,i),value:r=>cellOf(t!.now,r,i)}));
   const has=new Set(this.list.map(c=>c.at));this.chosen=this.chosen.filter(c=>c<this.list.length);if(!has.has(this.x)||this.wordy(this.x))this.x=(t&&listed(t.now)[0])??this.list[0].at;this.view.filters=this.view.filters.filter(f=>has.has(f.column));if(this.view.sort&&!has.has(this.view.sort.column))delete this.view.sort;
@@ -277,7 +277,7 @@ private readonly formats=new Map<string,ColumnFormat>();
   const total=this.count();this.states=this.states0(d,total);if(!this.states.length)this.issues=false;if(!this.view.sort&&!this.view.filters.length)this.rows=null;else if(reorder||!keep||!this.rows)this.rows=visibleRows(t?.now??this.plain(total),this.view);else{const seen=this.rows.filter(r=>r<total),known=this.known;for(let r=known;r<total;r++)seen.push(r);this.rows=seen}
   this.known=total;if(this.issues)this.rows=(this.rows??this.states.map((_,r)=>r)).filter(r=>this.states[r]);
   const e=t?.edit,parts=e?[e.cells.length?`改了 ${e.cells.length} 格`:'',e.formulas?.length?`${e.formulas.length} 格公式`:'',e.masked.length?`遮蔽 ${e.masked.length} 點`:'',e.columns.length?`加了 ${e.columns.length} 欄`:'',e.rows||e.lines?'改過列數':''].filter(Boolean):[];
-  this.facts.firstElementChild!.textContent=describe(host,s)+(parts.length?'　'+parts.join('　'):'');const wide=new Map(e?.widths),form=new Map(e?.formats);
+  this.facts.firstElementChild!.textContent=describe(host,s)+followed(host,s)+(parts.length?'　'+parts.join('　'):'');const wide=new Map(e?.widths),form=new Map(e?.formats);
   const model:GridModel={editable:true,still:this.list.length>2?Math.max(0,this.list.findIndex(c=>c.at===this.x)):undefined,extra:!!t&&(this.heads??(!!e?.units?.length||!!e?.notes?.length)),rows:this.rows?.length??total,status:this.states.length?{text:r=>this.states[this.row(r)]||'正常',tone:r=>{const s=this.states[this.row(r)];return !s?'':s==='不可信'?'bad':'warn'},only:this.issues,toggle:()=>{this.issues=!this.issues;this.table(false,true)}}:undefined,columns:this.list.map((c,i)=>({name:c.name,unit:t?.now.units?.get(c.at),note:t?.now.notes?.get(c.at),letter:columnLetter(i),width:wide.get(c.at),format:t?form.get(c.at):this.formats.get(c.name),mark:t&&c.at===this.x?'X':this.view.filters.some(f=>f.column===c.at)?'篩選':this.view.sort?.column===c.at?(this.view.sort.down?'↓':'↑'):undefined,locked:!!t?.edit?.columns[c.at-t.base.columns.length]?.formula,words:this.wordy(c.at)})),
    rowName:r=>String(this.row(r)+1),value:(r,c)=>this.value(this.row(r),this.at(c)),source:(r,c)=>{const f=this.cellFormula(this.row(r),this.at(c));return f===undefined?undefined:'='+f},state:(r,c)=>{const k=this.row(r)+','+this.at(c);return this.maskedSet.has(k)?'masked':this.editedSet.has(k)?'edited':''}};
   this.hint.hidden=!t||!guessedColumns(t.now.columns);
@@ -302,4 +302,4 @@ private readonly formats=new Map<string,ColumnFormat>();
 /** An edit without anything written into a column, for when a formula takes it over. */
 const without=(e:SheetEdit,k:number)=>({cells:e.cells.filter(v=>v[1]!==k),...(e.formulas?{formulas:e.formulas.filter(v=>v[1]!==k)}:{}),...(e.texts?{texts:e.texts.filter(v=>v!==k)}:{})});
 const editIds=new WeakMap<object,number>();let editCount=0;
-const editId=(e:TableEdits|undefined)=>{if(!e)return '';let k=editIds.get(e);if(!k)editIds.set(e,k=++editCount);return '#'+k};
+const editId=(e:object|undefined)=>{if(!e)return '';let k=editIds.get(e);if(!k)editIds.set(e,k=++editCount);return '#'+k};
