@@ -1,4 +1,4 @@
-import {type Drawing,type GlyphPrimitive,type Shape,type ShapeStyle,MAX_GLYPH,addShape,defaultStyle,shapePorts,expandGroups,transformPoint} from './drawing';
+import {type Drawing,type GlyphPrimitive,type Shape,type ShapeStyle,MAX_GLYPH,addShape,defaultStyle,shapePorts,expandGroups,selectionBounds,transformPoint} from './drawing';
 import {spec} from './symbols';
 import {type Contour,type P,type Seg,boundsOf,contoursOf,flat,inside,piece,pointAt,reversed,slopeAt} from './contours';
 /** Shapes made from shapes, like the developer tools of drawing programs: merge, cut apart, trim and join. */
@@ -124,6 +124,11 @@ function joined(shapes:readonly (readonly Contour[])[]):{runs:Run[];owner:number
  while(list.length>1){let best={i:0,j:1,a:true,b:false},least=Infinity;for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++)for(const a of [true,false])for(const b of [true,false]){const l=gap(end(list[i],a),end(list[j],b));if(l<least){least=l;best={i,j,a,b}}}
   const p=list[best.i],q=list[best.j],turned=(s:Seg[])=>[...s].reverse().map(reversed),left=best.a?p.segs:turned(p.segs),right=best.b?turned(q.segs):q.segs,from=left[left.length-1].b,to=right[0].a;list.splice(best.j,1);list[best.i]={owner:p.owner,segs:[...left,...(least>NEAR?[{a:from,b:to}]:[]),...(least>NEAR?right:[{...right[0],a:from},...right.slice(1)])]}}
  const segs=list[0].segs,a=segs[0].a,b=segs[segs.length-1].b,closed=segs.length>1&&gap(a,b)<.5;if(closed)segs[segs.length-1]={...segs[segs.length-1],b:a};return [{runs:[{segs,closed}],owner:list[0].owner}];
+}
+/** While a part is edited, its ports go with the outline: the shell keeps the size of what filled it before. */
+export function fitShell(before:Drawing,after:Drawing,ids:readonly string[]):Drawing{
+ const set=new Set(ids),groups=new Set(before.shapes.filter(s=>set.has(s.id)).map(s=>s.groupId)),shell=before.shapes.find(s=>s.bare&&s.kind!=='node'&&!s.locked&&!s.rotation&&!set.has(s.id)&&groups.has(s.groupId));if(!shell||!ids.length)return after;
+ const a=selectionBounds(before,ids),b=selectionBounds(after,ids),same=(['x','y','width','height'] as const).every(k=>Math.abs(a[k]-shell[k])<1);return same?{...after,shapes:after.shapes.map(s=>s.id===shell.id?{...s,x:b.x,y:b.y,width:b.width,height:b.height}:s)}:after;
 }
 /** The chosen shapes replaced by what the operation makes of them. Parts with ports are refused, as wires would hang loose. */
 export function shapeOperation(d:Drawing,ids:readonly string[],what:ShapeOperation,newId:()=>string):{drawing:Drawing;ids:string[]}{

@@ -1,4 +1,5 @@
-import { type Drawing, topGroup, setGeometry, transformPoint, shapeBounds, wirePoints, shapePorts, portPosition, type Endpoint } from "./drawing";
+import { type Drawing, expandGroups, selectionBounds, stretchSelection, topGroup, setGeometry, transformPoint, shapeBounds, wirePoints, shapePorts, portPosition, type Endpoint } from "./drawing";
+import {MM} from "./symbols";
 export type Point={x:number;y:number};
 export type Viewport={x:number;y:number;zoom:number};
 export function worldPoint(p:Point,v:Viewport):Point {
@@ -10,7 +11,7 @@ export function zoomAt(v:Viewport,p:Point,zoom:number):Viewport {
  if(!Number.isFinite(zoom)||zoom<.01||zoom>100) throw new Error("Invalid zoom");
  return {x:p.x-w.x*zoom,y:p.y-w.y*zoom,zoom};
 }
-export type Drag={id:string;start:Point;origin:Point;base:Drawing;ids:readonly string[];/** Where the grid starts. */zero?:Point;/** Lines the user pulled out of the rulers. */lines?:readonly Guide[]};
+export type Drag={id:string;start:Point;origin:Point;base:Drawing;ids:readonly string[];/** Where the grid starts. */zero?:Point;/** Lines the user pulled out of the rulers. */lines?:readonly {readonly axis:"x"|"y";readonly position:number}[]};
 export function previewDrag(d:Drag,p:Point,grid:number):Drawing {
  if(![p.x,p.y,grid].every(Number.isFinite)||grid<0)throw Error("Invalid drag");
  if(p.x===d.start.x&&p.y===d.start.y)return d.base;
@@ -27,65 +28,10 @@ export function marqueeSelection(d:Drawing,start:Point,end:Point):string[]{
  return d.shapes.filter(s=>{if(s.hidden)return false;const a=shapeBounds(s);return a.x>=l-1e-9&&a.x+a.width<=r+1e-9&&a.y>=t-1e-9&&a.y+a.height<=b+1e-9;}).map(s=>s.id);
 }
 
-export type Guide={axis:"x"|"y";position:number};
-/** With a grid, the grid and the lines from the rulers decide; other things only show that they are in line. Without one, they pull. */
-export function guidedDrag(d:Drag,p:Point,grid:number,tolerance:number):{drawing:Drawing;guides:Guide[]}{
- if(!Number.isFinite(tolerance)||tolerance<0)throw Error("Invalid snap tolerance");
- const raw=previewDrag(d,p,0);
- if(raw===d.base)return {drawing:raw,guides:[]};
- const fallback=previewDrag(d,p,grid),ids=new Set(d.ids),moving=raw.shapes.filter(s=>ids.has(s.id)),fixed=raw.shapes.filter(s=>!s.hidden&&!ids.has(s.id));
- const guides:Guide[]=[];const shift={x:0,y:0};
- for(const axis of ["x","y"] as const){
-  const size=axis==="x"?"width":"height";
-  const anchors=(s:typeof moving[number])=>{const b=shapeBounds(s);return [b[axis],b[axis]+b[size]/2,b[axis]+b[size]];};
-  const targets=[...(grid?[]:fixed.flatMap(anchors)),...(d.lines??[]).filter(g=>g.axis===axis).map(g=>g.position)].sort((a,b)=>a-b);
-  let best=tolerance,match:number|undefined,delta=0;
-  if(tolerance>0)for(const a of moving)for(const x of anchors(a)){
-   let lo=0,hi=targets.length;while(lo<hi){const mid=(lo+hi)>>>1;if(targets[mid]<x)lo=mid+1;else hi=mid;}
-   for(const y of targets.slice(Math.max(0,lo-1),lo+1)){
-   const distance=Math.abs(y-x);if(distance<=best&&(match===undefined||distance<best)){best=distance;match=y;delta=y-x;}
-  }
-  }
-  // Equal edge-to-edge gaps between nearest neighbours in the same row/column.
-  // Compute one rigid selection envelope so grouped shapes keep their offsets.
-  if(tolerance>0&&!grid&&moving.length){
-   const other=axis==="x"?"y":"x",otherSize=axis==="x"?"height":"width";
-   const boxes=moving.map(shapeBounds),left=Math.min(...boxes.map(b=>b[axis])),right=Math.max(...boxes.map(b=>b[axis]+b[size]));
-   const crossMin=Math.min(...boxes.map(b=>b[other])),crossMax=Math.max(...boxes.map(b=>b[other]+b[otherSize]));
-   let before=-Infinity,after=Infinity;
-   for(const s of fixed){const b=shapeBounds(s);if(b[other]+b[otherSize]<crossMin||b[other]>crossMax)continue;const end=b[axis]+b[size];if(end<=left)before=Math.max(before,end);if(b[axis]>=right)after=Math.min(after,b[axis]);}
-   if(Number.isFinite(before)&&Number.isFinite(after)){
-    const gap=(after-before-(right-left))/2,desired=before+gap-left,distance=Math.abs(desired);
-    if(gap>=0&&distance<=best&&(match===undefined||distance<best)){best=distance;delta=desired;match=left+desired;}
-   }
-   // Extend the nearest non-overlapping pair on either side of the selection.
-   // Only use neighbours sharing the selection's cross-axis span.
-   const row=fixed.map(shapeBounds).filter(b=>b[other]+b[otherSize]>=crossMin&&b[other]<=crossMax);
-   const preceding=row.filter(b=>b[axis]+b[size]<=left).sort((a,b)=>(b[axis]+b[size])-(a[axis]+a[size]));
-   const following=row.filter(b=>b[axis]>=right).sort((a,b)=>a[axis]-b[axis]);
-   const considerGap=(desired:number)=>{const distance=Math.abs(desired);if(distance<=best&&(match===undefined||distance<best)){best=distance;delta=desired;match=left+desired;}};
-   if(preceding.length>=2){
-    const near=preceding[0],far=preceding.slice(1).find(b=>b[axis]+b[size]<=near[axis]);
-    if(far){const gap=near[axis]-far[axis]-far[size];considerGap(near[axis]+near[size]+gap-left);}
-   }
-   if(following.length>=2){
-    const near=following[0],far=following.slice(1).find(b=>b[axis]>=near[axis]+near[size]);
-    if(far){const gap=far[axis]-near[axis]-near[size];considerGap(near[axis]-gap-right);}
-   }
-   // A matching port coordinate is also a valid alignment target.
-   const ports=(shapes:typeof moving)=>shapes.flatMap(s=>shapePorts(s).map(port=>portPosition(raw,{shapeId:s.id,portId:port.id})[axis]));
-   const fixedPorts=ports(fixed).sort((a,b)=>a-b);
-   for(const x of ports(moving)){let lo=0,hi=fixedPorts.length;while(lo<hi){const mid=(lo+hi)>>>1;if(fixedPorts[mid]<x)lo=mid+1;else hi=mid;}for(const y of fixedPorts.slice(Math.max(0,lo-1),lo+1)){const distance=Math.abs(y-x);if(distance<=best&&(match===undefined||distance<best)){best=distance;match=y;delta=y-x;}}}
-  }
-  if(match!==undefined){shift[axis]=delta;guides.push({axis,position:match});}
-  else shift[axis]=fallback.shapes.find(s=>s.id===d.id)![axis]-raw.shapes.find(s=>s.id===d.id)![axis];
- }
- const drawing={...raw,shapes:raw.shapes.map(s=>ids.has(s.id)?{...s,x:s.x+shift.x,y:s.y+shift.y}:s)};
- if(grid)for(const axis of ["x","y"] as const){
-  if(guides.some(g=>g.axis===axis))continue;const size=axis==="x"?"width":"height",ends=(s:typeof moving[number])=>{const b=shapeBounds(s);return [b[axis],b[axis]+b[size]/2,b[axis]+b[size]]};
-  const there=new Set(fixed.flatMap(ends).map(v=>Math.round(v*50))),hit=drawing.shapes.filter(s=>ids.has(s.id)).flatMap(ends).find(v=>there.has(Math.round(v*50)));if(hit!==undefined)guides.push({axis,position:hit});
- }
- return {drawing,guides};
+/** Wires that lie in the box from end to end. */
+export function marqueeWires(d:Drawing,start:Point,end:Point):string[]{
+ const l=Math.min(start.x,end.x),r=Math.max(start.x,end.x),t=Math.min(start.y,end.y),b=Math.max(start.y,end.y),seen=new Set(d.shapes.filter(s=>!s.hidden).map(s=>s.id));
+ return l===r||t===b?[]:d.connectors.filter(w=>seen.has(w.from.shapeId)&&seen.has(w.to.shapeId)&&wirePoints(d,w).every(p=>p.x>=l&&p.x<=r&&p.y>=t&&p.y<=b)).map(w=>w.id);
 }
 
 export type ResizeHandle="nw"|"n"|"ne"|"e"|"se"|"s"|"sw"|"w";
@@ -95,6 +41,19 @@ export function stretchShape(d:Drawing,id:string,handle:ResizeHandle,delta:Point
  const ports=shapePorts(s),square=lock&&Math.abs(s.width-s.height)<1e-6,fit=(want:number,now:number,k:'x'|'y')=>{const good=(n:number)=>ports.every(p=>(square?['x','y'] as const:[k]).every(q=>Math.abs(p[q]*n-Math.round(p[q]*n))<1e-6)),n=Math.max(1,Math.round(want/step));if(Math.abs(want-now)<step/2)return now;for(let i=0;i<60;i++)for(const m of want/step>n?[n+i,n-i]:[n-i,n+i])if(m>0&&good(m))return m*step;return n*step};
  const hx=handle.includes('w')?-1:handle.includes('e')?1:0,hy=handle.includes('n')?-1:handle.includes('s')?1:0,w=hx?fit(r.width,s.width,'x'):s.width,h=hy?fit(r.height,s.height,'y'):s.height,a=transformPoint(s,0,0),b=transformPoint(s,hx*(w-s.width),hy*(h-s.height));
  return resizeShape(d,id,handle,{x:b.x-a.x,y:b.y-a.y},false);
+}
+/** Pull at the frame around everything chosen: a side changes one direction, a corner both, with `lock` in proportion.
+ * With a step the size, and every place for a wire, ends on whole steps where that is possible. */
+export function pullSelection(d:Drawing,ids:readonly string[],handle:ResizeHandle,by:Point,step:number,lock:boolean):Drawing{
+ const b=selectionBounds(d,ids),hx=handle.includes('w')?-1:handle.includes('e')?1:0,hy=handle.includes('n')?-1:handle.includes('s')?1:0,at={x:hx<0?b.x+b.width:b.x,y:hy<0?b.y+b.height:b.y},all=new Set(expandGroups(d,ids));
+ const ports=d.shapes.filter(s=>all.has(s.id)&&s.kind!=='node').flatMap(s=>shapePorts(s).map(p=>portPosition(d,{shapeId:s.id,portId:p.id}))),unit=Math.min(step,MM/2),whole=(v:number)=>Math.abs(v/unit-Math.round(v/unit))<1e-3;
+ const fit=(k:'x'|'y',size:number,want:number)=>{if(size<1e-6)return 1;if(!(step>0))return Math.max(.01,want/size);if(Math.abs(want-size)<step/2)return 1;const first=Math.max(1,Math.round(want/step))*step,good=(to:number)=>ports.every(p=>whole((p[k]-at[k])*to/size));if(good(first))return first/size;
+  // Else the nearest whole size at which wires still leave from a whole place, but never far from the hand.
+  const fine=Math.min(step,MM),n=Math.round(want/fine);for(let i=0;i*fine<=step;i++)for(const m of [n+i,n-i])if(m>0&&good(m*fine))return m*fine/size;return first/size};
+ let kx=hx?(b.width+hx*by.x)/Math.max(b.width,1e-6):1,ky=hy?(b.height+hy*by.y)/Math.max(b.height,1e-6):1;
+ if(lock&&hx&&hy){const vx=hx*b.width,vy=hy*b.height,k=1+(by.x*vx+by.y*vy)/Math.max(vx*vx+vy*vy,1e-9);kx=ky=b.width>=b.height?fit('x',b.width,b.width*k):fit('y',b.height,b.height*k)}
+ else{if(hx)kx=fit('x',b.width,b.width*kx);if(hy)ky=fit('y',b.height,b.height*ky)}
+ return stretchSelection(d,ids,Math.max(.01,kx),Math.max(.01,ky),at);
 }
 export function resizeShape(d:Drawing,id:string,handle:ResizeHandle,delta:Point,lock:boolean,snapTolerance=0):Drawing{
  const s=d.shapes.find(s=>s.id===id);

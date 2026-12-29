@@ -14,6 +14,7 @@ const { packBinary, unpackProject } = require('../../build/packages/project/bina
 const { chainResult, writeLevels, chainRows } = require('../../build/apps/web/diagram/chain.js');
 
 const draw = (...parts) => parts.reduce((d, [id, kind, x, y, more = {}]) => D.addShape(d, { id, kind, x, y, width: spec(kind).width, height: spec(kind).height, label: spec(kind).name, ...more }), D.emptyDrawing());
+const MM = 96 / 25.4;
 const e = (shapeId, portId) => ({ shapeId, portId });
 
 test('every part has a Chinese name, a known group and ports on its edge, or for an instrument on its face', () => {
@@ -53,17 +54,18 @@ test('only wires of moved parts, or wires now blocked, are laid again; a hand-la
   const hand = moveWirePiece(d, 'w2', 2, { x: 20, y: 0 }); assert.equal(hand.connectors[1].autoRouteClearance, undefined); assert.equal(hand.connectors[1].bends[0].x, d.connectors[1].bends[0].x + 20);
 });
 
-test('a part released next to a free facing port is lined up and wired; one far away is not', () => {
-  const near = draw(['a', 'lna', 0, 0], ['b', 'filter', 130, 9]), j = J.findJoin(near, ['b'], 44); assert.ok(j);
-  const d = J.applyJoin(near, ['b'], j, 'w'); assert.equal(D.portPosition(d, e('a', 'out')).y, D.portPosition(d, e('b', 'in')).y); assert.deepEqual([d.connectors[0].from, d.connectors[0].to], [e('a', 'out'), e('b', 'in')]);
-  assert.equal(J.findJoin(d, ['b'], 44), undefined, 'already wired'); assert.equal(J.findJoin(draw(['a', 'lna', 0, 0], ['b', 'filter', 400, 0]), ['b'], 44), undefined);
+test('a part let go close to a free facing port is wired where it stands; one a little further away is not', () => {
+  const base = draw(['a', 'lna', 0, 0], ['b', 'filter', 0, 0]), out = D.portPosition(base, e('a', 'out')), into = D.portPosition(base, e('b', 'in')), put = (gap, off = 0) => moveShape(base, 'b', out.x - into.x + gap * MM, out.y - into.y + off * MM);
+  const near = put(5, .8), j = J.findJoin(near, ['b']); assert.ok(j);
+  const d = J.applyJoin(near, ['b'], j, 'w'), gap = D.portPosition(d, e('b', 'in')).x - out.x; assert.ok(Math.abs(gap - 5 * MM) < 1e-9, 'not pushed away'); assert.equal(D.portPosition(d, e('b', 'in')).y, out.y); assert.deepEqual([d.connectors[0].from, d.connectors[0].to], [e('a', 'out'), e('b', 'in')]);
+  assert.equal(J.findJoin(d, ['b']), undefined, 'already wired'); for (const [g, o] of [[14, 0], [5, 3], [.2, 0]]) assert.equal(J.findJoin(put(g, o), ['b']), undefined, `${g} ${o}`);
 });
 
-test('a part dropped on a wire goes into it and pushes what follows aside, unless that is locked', () => {
-  const make = locked => J.autoWire(J.autoWire(draw(['a', 'lna', 0, 0], ['c', 'mixer', 130, 0], ['z', 'pa', 260, 0, locked ? { locked } : {}], ['b', 'attenuator', 65, 6]), 'w', e('a', 'out'), e('c', 'in')), 'x', e('c', 'out'), e('z', 'in'));
-  const base = make(false); assert.equal(J.findSplice(base, 'b', 14), 'w'); const d = J.applySplice(base, 'b', 'w', 'n'), at = id => d.shapes.find(s => s.id === id);
-  assert.equal(d.connectors.length, 3); assert.ok(at('b').x - 60 >= J.JOIN_GAP && at('c').x - at('b').x - 60 >= J.JOIN_GAP); assert.equal(at('z').x - at('c').x, 130, 'the rest keeps its spacing'); assert.equal(at('b').y, 0);
-  const fixed = J.applySplice(make(true), 'b', 'w', 'n'); assert.equal(fixed.shapes.find(s => s.id === 'z').x, 260); assert.equal(fixed.shapes.find(s => s.id === 'c').x, 130);
+test('a part dropped on a wire goes into it where it was dropped, and nothing else moves', () => {
+  const make = far => { const d = J.autoWire(draw(['a', 'lna', 0, 0], ['c', 'mixer', far, 0]), 'w', e('a', 'out'), e('c', 'in')); return D.addShape(d, draw(['b', 'attenuator', 100, 6]).shapes[0]); }, base = make(260);
+  assert.equal(J.findSplice(base, 'b', 14), 'w'); const d = J.applySplice(base, 'b', 'w', 'n'), at = id => d.shapes.find(s => s.id === id), was = id => base.shapes.find(s => s.id === id);
+  assert.equal(d.connectors.length, 2); assert.deepEqual([at('a'), at('c')], [was('a'), was('c')]); assert.equal(at('b').x, 100); assert.equal(D.portPosition(d, e('b', 'in')).y, D.portPosition(d, e('a', 'out')).y);
+  assert.equal(J.findSplice(make(130), 'b', 14), undefined, 'no room for it');
 });
 
 test('the next part is placed in front of a port, turned if needed', () => {

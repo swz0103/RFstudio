@@ -48,10 +48,11 @@ const pass = n => console.log('PASS', n);
 
   const s0 = await stage(), X = s0.x, Y = s0.y;
   await bring('lna', X + 260, Y + 300); assert.deepEqual([await shapes(), (await words()).length], [1, 1], 'a new part brings no name of its own, only its letters'); await p.keyboard.press('Delete'); await settle();
-  await button('放元件時附上名稱').click(); await bring('lna', X + 260, Y + 300); await bring('mixer', X + 385, Y + 308);
+  await button('放元件時附上名稱').click(); await bring('lna', X + 260, Y + 300); const unit = await p.locator('.bd-art').evaluate(e => e.getScreenCTM().a) * 96 / 25.4; await bring('mixer', X + 260 + 22 * unit, Y + 303);
   assert.deepEqual([await shapes(), await wires()], [2, 1], 'a part released near another one is wired');
-  const [a, c] = [await body('低雜訊放大器'), await body('混頻器')]; assert.ok(Math.abs(a.y - c.y) < 1.5, 'and lined up with it');
-  await bring('bandpass', (a.x + c.x) / 2, a.y); assert.deepEqual([await shapes(), await wires()], [3, 2], 'a part released on a wire goes into it');
+  const [a, c] = [await body('低雜訊放大器'), await body('混頻器')]; assert.ok(Math.abs(a.y - c.y) < 1.5, 'and lined up with it'); assert.ok(c.x - a.x < 27 * unit, 'and stays where it was put');
+  await p.mouse.move(c.x, c.y); await p.mouse.down(); await p.mouse.move(c.x + 30 * unit, c.y, { steps: 5 }); await p.mouse.up(); await settle(); c.x = (await body('混頻器')).x;
+  await bring('bandpass', (a.x + c.x) / 2, a.y); assert.deepEqual([await shapes(), await wires()], [3, 2], 'a part released on a wire goes into it'); assert.deepEqual([await body('低雜訊放大器'), await body('混頻器')].map(q => Math.round(q.x)), [a, c].map(q => Math.round(q.x)), 'and moves nothing else');
   await p.keyboard.press('Control+z'); await settle(); assert.deepEqual([await shapes(), await wires()], [2, 1]);
   await p.keyboard.press('Control+y'); await settle(); assert.deepEqual([await shapes(), await wires()], [3, 2]);
   pass('releasing a part wires it, or puts it into a wire; undo takes back both');

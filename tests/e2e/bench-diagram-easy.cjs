@@ -1,0 +1,56 @@
+// How the diagram answers to the hand: things stay where they are put, wires hold on everywhere, nothing appears that nobody asked for. Run after `npm run build`.
+const assert = require('node:assert/strict'), path = require('node:path'), { pathToFileURL } = require('node:url'), { engine } = require('../support/browser.cjs');
+const MM = 96 / 25.4, pass = n => console.log('PASS', n);
+(async () => {
+  const b = await engine.launch(), p = await b.newPage({ viewport: { width: 1440, height: 900 } }); p.setDefaultTimeout(8000); const errors = []; p.on('pageerror', e => errors.push(String(e)));
+  await p.goto(pathToFileURL(process.env.RF_BENCH_HTML || path.resolve(__dirname, '../../release/RF_Studio.html')).href); await p.locator('.b-nav').getByText('方塊圖', { exact: true }).click();
+  const settle = () => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))), key = async k => { await p.keyboard.press(k); await settle(); }, rib = async n => { await p.locator('.w-rib').getByRole('button', { name: n, exact: true }).click(); await settle(); };
+  const view = () => p.locator('.bd-art').evaluate(e => { const m = e.getScreenCTM(); return { x: m.e, y: m.f, z: m.a }; }), at = async (x, y) => { const v = await view(); return [v.x + x * MM * v.z, v.y + y * MM * v.z]; };
+  // Places and sizes in millimetres on the page.
+  const shapes = () => p.locator('.bd-art').evaluate((art, M) => { const m = art.getScreenCTM(); return [...art.querySelectorAll('[data-shape]')].map(n => { const r = n.getBoundingClientRect(); return { x: (r.x - m.e) / m.a / M, y: (r.y - m.f) / m.a / M, w: r.width / m.a / M, h: r.height / m.a / M }; }); }, MM);
+  const wires = () => p.locator('.bd-art').evaluate((art, M) => [...art.querySelectorAll('[data-wire]')].map(g => { const e = g.querySelector('path'), l = e.getTotalLength(), q = [0, l / 2, l].map(t => e.getPointAtLength(t)); return q.map(v => [v.x / M, v.y / M]); }), MM);
+  const drag = async (from, to, o = {}) => { await p.mouse.move(...from); if (o.key) await p.keyboard.down(o.key); await p.mouse.down(); await p.mouse.move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, { steps: 4 }); await p.mouse.move(...to, { steps: 4 }); await settle(); const seen = await o.see?.(); await p.mouse.up(); if (o.key) await p.keyboard.up(o.key); await settle(); return seen; };
+  const find = p.locator('.bd-library').getByLabel('搜尋元件'), put = async (kind, x, y) => { await find.fill(kind); const r = await p.locator(`.bd-library [data-kind="${kind}"]`).first().boundingBox(); await drag([r.x + 20, r.y + 20], await at(x, y)); await key('Escape'); };
+  const page = async () => { await key('Escape'); await p.getByRole('button', { name: '新增頁面' }).click(); await settle(); }, mid = async i => { const s = (await shapes())[i]; return at(s.x + s.w / 2, s.y + s.h / 2); }, count = q => p.locator(q).count(), near = (a, b, far = .3) => assert.ok(Math.abs(a - b) <= far, `${a} is not ${b}`);
+  const line = async (from, to) => { await rib('畫線'); await drag(await at(...from), await at(...to)); await key('Escape'); };
+
+  await put('lna', 40, 60); await put('mixer', 80, 61); await put('bandpass', 150, 90); let s = await shapes(); near(s[1].y, s[0].y);
+  const seen = await drag(await mid(2), await at(120, 62), { see: async () => [await count('.bd-cross'), await count('.bd-space'), await count('.bd-guide')] }); assert.ok(seen.every(n => n > 0), 'place, space and line are shown while dragging: ' + seen); s = await shapes(); near(s[2].x - s[1].x, s[1].x - s[0].x); near(s[2].y, s[0].y); assert.equal((await wires()).length, 0);
+  pass('things stop at whole places, level with their neighbours and evenly spaced');
+  await drag(await mid(1), await at(77, 65)); await rib('自動排列'); s = await shapes(); near(s[0].y, s[1].y); near(s[1].y, s[2].y); near(s[1].x - s[0].x - s[0].w, s[2].x - s[1].x - s[1].w); await key('Control+z');
+  pass('one press makes rows and spaces even');
+
+  await page(); await put('lna', 40, 60); await put('mixer', 140, 60); await line([47, 60], [131, 60]); assert.equal((await wires()).length, 1); const before = await shapes(); await put('attenuator', 90, 61); s = await shapes(); assert.equal((await wires()).length, 2); near(s[0].x, before[0].x); near(s[1].x, before[1].x); near(s[2].y, s[0].y);
+  pass('a part let go on a wire goes into it and moves nothing');
+
+  await page(); await p.mouse.dblclick(...await at(90, 90)); await settle(); assert.equal(await count('.bd-type'), 0); await rib('文字'); await p.mouse.click(...await at(60, 60)); await settle(); assert.equal(await count('.bd-type'), 1); await key('Escape'); await key('Control+y'); assert.equal(await count('.bd-art [data-shape]'), 0);
+  await rib('文字'); await p.mouse.click(...await at(60, 60)); await settle(); await p.keyboard.type('IF'); await p.mouse.click(...await at(120, 120)); await settle(); assert.equal(await count('.bd-art [data-shape]'), 1); await key('Control+z'); assert.equal(await count('.bd-art [data-shape]'), 0);
+  pass('a text box comes only when asked for, and an empty one leaves nothing');
+
+  await page(); await put('rectangle', 50, 50); await put('ellipse', 120, 80); s = await shapes(); await rib('畫線'); assert.equal(await count('.bd-port'), 8); const r = [s[0].x + s[0].w, s[0].y + s[0].h / 2], q = [s[1].x, s[1].y + s[1].h / 2];
+  assert.ok(await drag(await at(...r), await at(...q), { see: () => count('.bd-port') }) >= 8, 'the places stay in sight while the line is pulled'); await key('Escape'); assert.equal((await wires()).length, 1); await drag(await mid(1), await at(150, 100)); { const [w] = await wires(), e = (await shapes())[1]; near(w[2][0], e.x, .6); near(w[2][1], e.y + e.h / 2, .6); }
+  await line([70, 130], [110, 130]); await line([90, 130], [90, 150]); assert.equal((await wires()).length, 4, 'a drawn line takes a branch');
+  pass('wires hold on to drawn shapes and lines');
+
+  await page(); await put('lna', 40, 60); const port = (await shapes())[0], from = await at(port.x + port.w, 60); await p.mouse.move(...await mid(0)); await settle(); await drag(from, await at(90, 90)); assert.equal(await count('.bd-strip'), 0); assert.equal((await wires()).length, 1); near((await wires())[0][2][1], 90);
+  pass('a wire pulled into the open stays there');
+
+  await page(); await put('capacitor', 60, 60); await key('Escape'); const c = (await shapes())[0]; await p.mouse.move(...await at(c.x + c.w - 1.5, c.y + c.h / 2)); await settle(); await drag(await at(c.x + c.w - 1.5, c.y + c.h / 2), await at(c.x + c.w + 28.5, c.y + c.h / 2)); assert.equal((await wires()).length, 0); near((await shapes())[0].x, c.x + 30, 1.1);
+  await drag(await mid(0), await at(130, 66), { key: 'Shift' }); near((await shapes())[0].y, c.y, .01); const x = (await shapes())[0].x; await key('Shift+ArrowRight'); near((await shapes())[0].x, x + .5, .01);
+  pass('small parts are moved near their edge, level with Shift, by half a millimetre with the arrows');
+
+  await page(); await put('lna', 40, 60); await put('mixer', 160, 120); await line([48, 60], [152, 120]); const w0 = (await wires())[0]; await key('Escape'); await drag(await at(w0[0][0] + 4, 80), await at(w0[0][0] + 44, 80)); const w1 = (await wires())[0]; assert.notDeepEqual(w1, w0); await line([60, 130], [100, 130]);
+  await key('Escape'); await drag(await at(20, 40), await at(180, 140)); await p.locator('.w-rib').getByLabel('線的粗細', { exact: true }).fill('4'); await key('Enter'); assert.ok((await p.locator('.bd-art [data-wire]').first().evaluate(g => [g, ...g.querySelectorAll('*')].map(e => e.getAttribute('stroke-width')))).includes('4'), 'the wire takes the width too'); await key('Escape'); await key('Delete'); assert.equal(await count('.bd-art [data-shape]') + await count('.bd-art [data-wire]'), 0);
+  pass('wires are pulled anywhere, and chosen, styled and removed with the parts');
+
+  await page(); await put('lna', 40, 60); await put('mixer', 130, 60); await line([48, 60], [122, 60]); await key('Escape'); await p.mouse.click(...await mid(0), { button: 'right' }); await p.getByRole('menuitem', { name: '編輯元件', exact: true }).click(); await settle(); assert.equal(await count('[data-handle]'), 8);
+  const pull = async (h, dx, dy) => { const k = await p.locator(`[data-handle=${h}]`).boundingBox(), z = (await view()).z; await drag([k.x + k.width / 2, k.y + k.height / 2], [k.x + k.width / 2 + dx * MM * z, k.y + k.height / 2 + dy * MM * z]); }, size = async () => { const l = await shapes(), a = l.reduce((m, q) => q.h > m.h && q.x < 60 ? q : m, { h: 0 }); return [a.w, a.h, a.x + a.w]; };
+  const [w, h] = await size(); await pull('e', 20, 0); let n = await size(); near(n[0], w + 20, 2.6 /* half a line of the grid */); near(n[1], h, .3); near((await wires())[0][0][0], n[2], .6); await pull('s', 0, 10); n = await size(); near(n[0], w + 20, 2.6); near(n[1], h + 10, 2.6);
+  await p.getByRole('button', { name: '完成', exact: true }).click(); await settle(); await p.mouse.click(...await at(45, 62)); await settle(); await pull('e', 10, 0); n = await size(); near(n[0], w + 30, 5.2); near(n[1], h + 10, 2.6);
+  pass('the frame of an edited part changes width and height each on its own, and its wire follows');
+
+  await page(); await put('lna', 250, 60); const was = (await view()).x, edge = await p.locator('.bd-stage').boundingBox(); await p.mouse.move(...await mid(0)); await p.mouse.down(); await p.mouse.move(edge.x + edge.width - 5, edge.y + 300, { steps: 5 }); await p.waitForTimeout(400); await p.mouse.up(); await settle(); assert.ok((await view()).x < was - 20, 'the page comes along');
+  const said = () => p.locator('.b-toast').evaluate(e => e.hidden ? '' : e.textContent); await rib('畫線'); assert.notEqual(await said(), ''); await key('Escape'); assert.equal(await said(), '');
+  pass('the view follows to the edge, and a hint goes with its tool');
+  assert.deepEqual(errors, []); await b.close(); console.log('PASS bench diagram easy');
+})().catch(e => { console.error(e); process.exit(1); });

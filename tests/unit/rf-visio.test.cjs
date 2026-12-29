@@ -95,13 +95,13 @@ test('marquee selects only fully contained shapes in either direction',()=>{
 });
 
 test('smart snap aligns edges and preserves group offsets',()=>{
- const {guidedDrag}=require('../../build/packages/rf-visio/interaction.js'),{beginDrag}=require('../support/drawing-tools.cjs');
+ const {guidedDrag}=require('../../build/packages/rf-visio/guides.js'),{beginDrag}=require('../support/drawing-tools.cjs');
  let d=emptyDrawing();
  for(const [id,x,y] of [['a',10,10],['b',40,10],['c',100,80]])d=addShape(d,{id,kind:'filter',x,y,width:20,height:20,label:id});
  const drag=beginDrag(d,{x:15,y:15},['a','b']);
  const result=guidedDrag(drag,{x:73,y:84},0,3);
  assert.deepEqual(result.drawing.shapes.map(s=>[s.x,s.y]),[[70,80],[100,80],[100,80]]);
- assert.equal(result.guides.length,2);
+ assert.ok(['x','y'].every(k=>result.guides.some(g=>g.axis===k)));
  assert.equal(guidedDrag(drag,drag.start,10,6).drawing,d);
 });
 
@@ -212,12 +212,13 @@ test('group scale and mirror preserve transformed port relationships',()=>{
 });
 
 test('group corner resize and stable z-order preserve identity',()=>{
- const {groupShapes,resizeSelectionCorner,reorderShapes,selectionBounds}=require('../../build/packages/rf-visio/drawing.js');
+ const {groupShapes,reorderShapes,selectionBounds}=require('../../build/packages/rf-visio/drawing.js'),{pullSelection}=require('../../build/packages/rf-visio/interaction.js');
  let d=emptyDrawing();
  for(const [id,x] of [['a',10],['b',50],['c',100]])d=addShape(d,{id,kind:'filter',x,y:20,width:20,height:20,label:id});
  d=groupShapes(d,['a','b'],'g');
- const n=resizeSelectionCorner(d,['a'],'se',{x:60,y:20});
+ const n=pullSelection(d,['a'],'se',{x:60,y:20},0,true);
  assert.deepEqual(selectionBounds(n,['a']),{x:10,y:20,width:120,height:40});
+ assert.deepEqual(selectionBounds(pullSelection(d,['a'],'e',{x:60,y:20},0,false),['a']),{x:10,y:20,width:120,height:20},'a side changes one direction');
  assert.deepEqual(reorderShapes(d,['a'],'front').shapes.map(s=>s.id),['c','a','b']);
  assert.deepEqual(reorderShapes(d,['a'],'forward').shapes.map(s=>s.id),['c','a','b']);
 });
