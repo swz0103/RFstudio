@@ -75,7 +75,7 @@ const pass = n => console.log('PASS', n);
   await button('線長設計').click(); assert.equal(await heading(), '需要 2 條線'); await p.getByLabel('最高頻率').fill('6'); await p.keyboard.press('Enter'); assert.equal(await heading(), '需要 1 條線'); await button('回到校正').click();
   const w = f => 2 * Math.PI * f, openRow = f => { const c = 5e-14 * w(f) * 50, a = [1 - c * c, -2 * c].map(v => v / (1 + c * c)), t = -2 * w(f) * 30e-12; return [a[0] * Math.cos(t) - a[1] * Math.sin(t), a[0] * Math.sin(t) + a[1] * Math.cos(t)]; };
   await p.locator('#file').setInputFiles([{ name: 'open_known.s1p', mimeType: 'text/plain', buffer: Buffer.from('# Hz S RI R 50\n' + Array.from({ length: 60 }, (_, i) => (i + 1) * 3e8).map(f => f + ' ' + openRow(f).join(' ')).join('\n')) }]);
-  await button('參數萃取').click(); await button('開路').click(); await p.getByRole('heading', { name: '開路的參數' }).waitFor({ timeout: 20000 });
+  await button('參數萃取').click(); await button('開路').click(); await button('照檔名放好：開路').click(); await p.getByRole('heading', { name: '開路的參數' }).waitFor({ timeout: 20000 });
   const kit = Object.fromEntries((await p.locator('.b-value').allInnerTexts()).map(t => t.split(/\n+/)).map(([k, v]) => [k, Number(v.replace('−', '-'))]));
   assert.ok(Math.abs(kit.C0 - 50) < 1 && Math.abs(kit['延遲'] - 30) < .1, JSON.stringify(kit));
   { // The same standard measured once more: one that agrees, one that does not.
@@ -154,7 +154,7 @@ const pass = n => console.log('PASS', n);
     const refs = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/multiport-skrf/references.json'))).split.even;
     const s2p = (name, rows) => ({ name, mimeType: 'text/plain', buffer: Buffer.from('! ' + name + '\n# Hz S RI R 50\n' + refs.hz.map((f, k) => [f, ...rows[k][0][0], ...rows[k][1][0], ...rows[k][0][1], ...rows[k][1][1]].join(' ')).join('\n')) });
     const q = await (await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })).newPage(); q.setDefaultTimeout(10000); q.on('pageerror', e => errors.push(String(e))); await q.goto(url);
-    await q.locator('#file').setInputFiles([s2p('board_2xthru.s2p', refs.thru), s2p('board_dut.s2p', refs.thru)]); await q.waitForFunction(() => document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert);
+    await q.locator('#file').setInputFiles([s2p('board_2xthru.s2p', refs.thru), s2p('board_dut.s2p', refs.thru)]); await q.waitForFunction(() => document.querySelector('#status').textContent.startsWith('已匯入') && !document.querySelector('#bench').inert);
     await q.locator('.b-nav').getByText('校正', { exact: true }).click(); await button('去嵌入', q).click(); await button('只有直通板也可以', q).click(); await button('開始扣除', q).click(); await q.locator('.b-cal-result').waitFor();
     assert.match(await q.locator('.b-cal-result').innerText(), /扣除完成，120 點都正常/);
     const saved = async () => { const w = q.waitForEvent('download'); await button('輸出 S2P', q).click(); return fs.readFileSync(await (await w).path(), 'utf8'); }, rows = t => t.split('\n').filter(l => /^\s*\d/.test(l)).map(l => l.trim().split(/\s+/).map(Number));

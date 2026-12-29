@@ -16,7 +16,7 @@ const ref = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/rf-tools/
   const analysis = () => p.locator('.b-nav').getByText('分析', { exact: true }).click(), tool = n => button(n, p.locator('.w-rib')).click();
   const value = async n => (await own.locator('.b-value').filter({ has: p.getByText(n, { exact: true }) }).locator('b').innerText()).replace('−', '-');
   const type = async (label, v) => { await own.getByLabel(label, { exact: true }).fill(v); await p.keyboard.press('Enter'); };
-  const pick = async n => { await own.locator('.b-field').click(); await p.locator('.b-pick').filter({ hasText: n }).click(); };
+  const pick = async n => { await own.locator('.b-field, .b-primary[aria-haspopup]').click(); await p.locator('.b-pick').filter({ hasText: n }).click(); };
   const s2p = (name, rows, extra = '') => ({ name, mimeType: 'text/plain', buffer: Buffer.from('# Hz S RI R 50\n' + rows.map(([f, a, b, c, d, e, g, h, i]) => [f, a, b, e, g, c, d, h, i].join(' ')).join('\n') + extra) });
   await p.goto(url); await p.locator('#bench').waitFor(); await analysis();
 
@@ -35,11 +35,11 @@ const ref = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/rf-tools/
   const coil = Array.from({ length: 150 }, (_, i) => { const f = (i + 1) * 4e7, w = 2 * Math.PI * f, a = 1 - w * w * 8.2e-9 * 9e-14, c = w * 9e-14 * 1.2, q = a * a + c * c, r = 1.2 / q, x = (w * 8.2e-9 * a - 1.2 * c) / q, d = (r + 100) ** 2 + x * x, t = [100 * (r + 100) / d, -100 * x / d]; return [f, 1 - t[0], -t[1], ...t, ...t, 1 - t[0], -t[1]]; });
   const amp = ref.amps[0], flat = f => [f, ...amp.s.flat(2)], polar = [Math.hypot(...amp.gopt), Math.atan2(amp.gopt[1], amp.gopt[0]) * 180 / Math.PI];
   await p.locator('#file').setInputFiles([s2p('filter.s2p', ref.filter.rows), s2p('coil.s2p', coil), s2p('amp.s2p', [1e9, 2e9].map(flat), '\n! noise\n' + [1e9, 2e9].map(f => [f, amp.fmin, ...polar, amp.rn].join(' ')).join('\n'))]);
-  await p.waitForFunction(() => /已解析/.test(document.getElementById('status')?.textContent ?? ''));
+  await p.waitForFunction(() => /已匯入/.test(document.getElementById('status')?.textContent ?? ''));
   await tool('濾波器指標'); await pick('filter'); assert.match(await title(), /^帶通 2\.00\d GHz，帶寬 23\d(\.\d)? MHz$/); assert.ok(Math.abs(Number(await value('−3 dB 下緣')) - ref.filter.low / 1e9) < .002); assert.ok(Math.abs(Number(await value('通帶漣波')) - .5) < .02);
   await tool('元件模型'); await pick('coil'); assert.equal(await title(), '電感 8.2 nH'); assert.match(await note(), /自振 5\.8\d* GHz，/); assert.equal(await value('並聯電容'), '90'); assert.equal(await value('串聯電阻'), '1.2'); await button('Q 值').click(); assert.equal(await title(), '電感 8.2 nH');
   await tool('雜訊圓'); assert.match(await title(), /^最低雜訊 0\.80/, 'its own numbers, not the imported file'); await pick('amp'); assert.match(await title(), /^最低雜訊 0\.90 dB/); assert.ok(Math.abs(Number(await value('最大穩定增益')) - amp.msg) < .051); assert.ok(Math.abs(Number(await value('穩定度 K')) - amp.k) < .001);
-  await own.locator('.b-field').click(); await p.locator('.b-pick').filter({ hasText: 'coil' }).hover(); assert.match(await p.locator('.b-pick-side').innerText(), /沒有雜訊資料/); await p.keyboard.press('Escape');
+  await own.locator('.b-field, .b-primary[aria-haspopup]').click(); await p.locator('.b-pick').filter({ hasText: 'coil' }).hover(); assert.match(await p.locator('.b-pick-side').innerText(), /沒有雜訊資料/); await p.keyboard.press('Escape');
   pass('filter, component and noise numbers equal the known answers; a file without noise data says why');
 
   await tool('規格判定'); await pick('filter'); assert.match(await title(), /^加一條規格/); assert.doesNotMatch(await own.innerText(), /不合格/, 'nothing is judged before there is a specification'); await button('加一條規格').click(); assert.match(await own.locator('.b-limit').innerText(), /請填數字/); await type('第 1 條開始', '1.95'); await type('第 1 條結束', '2.05'); await type('第 1 條數值', '-9'); assert.match(await title(), /^合格，最少餘 0\.\d dB$/);

@@ -15,7 +15,7 @@ const pass = n => console.log('PASS', n);
   await context.addInitScript(() => { delete window.showSaveFilePicker; delete window.showOpenFilePicker; });
   const p = await context.newPage(); p.setDefaultTimeout(10000); p.on('pageerror', e => errors.push(String(e)));
   const button = (name, scope = p) => scope.getByRole('button', { name, exact: true }), go = name => p.locator('.b-nav').getByText(name, { exact: true }).click(), shot = async n => { if (process.env.RF_SHOTS) await p.screenshot({ path: path.join(process.env.RF_SHOTS, n + '.png') }); };
-  const ready = () => p.waitForFunction(() => document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert), item = name => p.getByRole('menuitem', { name, exact: true });
+  const ready = () => p.waitForFunction(() => document.querySelector('#status').textContent.startsWith('已匯入') && !document.querySelector('#bench').inert), item = name => p.getByRole('menuitem', { name, exact: true });
   const N = 101, level = [k => .5 + .3 * Math.sin(k / 9), k => .5 + .3 * Math.cos(k / 7), k => .5 + .002 * k], hz = k => 1e9 + k * 1e7;
   const s2p = (n, notes = '') => ({ name: `part${n + 1}.s2p`, mimeType: 'text/plain', buffer: Buffer.from(notes + '# Hz S RI R 50\n' + Array.from({ length: N }, (_, k) => [hz(k), .1, 0, level[n](k), 0, .01, 0, .1, 0].join(' ')).join('\n') + '\n') });
   await p.goto(url); await p.locator('#bench').waitFor(); await p.locator('#file').setInputFiles([s2p(0, `! RF-Studio unreliable Hz: ${hz(20)}..${hz(24)}\n! RF-Studio weak Hz: ${hz(60)}..${hz(61)}\n`), s2p(1), s2p(2)]); await ready();

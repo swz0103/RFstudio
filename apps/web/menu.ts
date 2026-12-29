@@ -47,7 +47,7 @@ export function openContextMenu(items:MenuItem[],x:number,y:number,label='內容
  settled=false;requestAnimationFrame(()=>requestAnimationFrame(()=>{if(menu===m)settled=true}));
 }
 function panel(list:MenuItem[],label:string):HTMLDivElement{
- let wait=0;
+ let wait=0;const lead=list.some(it=>it!=='-'&&(it.icon||it.checked!==undefined));
  const m=document.createElement('div');m.className='context-menu';m.setAttribute('role','menu');m.setAttribute('aria-label',label);m.tabIndex=-1;
  for(const it of list){
   if(it==='-'){const s=document.createElement('div');s.className='menu-sep';s.setAttribute('role','separator');m.append(s);continue}
@@ -56,7 +56,7 @@ function panel(list:MenuItem[],label:string):HTMLDivElement{
   if(it.checked!==undefined)b.setAttribute('aria-checked',String(it.checked));
   if(it.disabled)b.setAttribute('aria-disabled','true');
   const l=document.createElement('span');l.className='menu-label';
-  l.append(it.icon??Object.assign(document.createElement('span'),{className:'menu-gutter'}),document.createTextNode(it.label));b.append(l);
+  if(lead)l.append(it.icon??Object.assign(document.createElement('span'),{className:'menu-gutter'}));l.append(document.createTextNode(it.label));b.append(l);
   if(it.items){b.setAttribute('aria-haspopup','menu');b.setAttribute('aria-expanded','false');b.append(Object.assign(document.createElement('span'),{className:'menu-more'}))}
   if(it.shortcut){const k=document.createElement('kbd');k.textContent=it.shortcut;b.append(k)}
   b.onclick=()=>{if(it.disabled)return;if(it.items){openSide(b,it.items,it.label,true);return}closeContextMenu();it.run()};

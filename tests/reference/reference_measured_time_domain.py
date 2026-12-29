@@ -78,7 +78,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
                 page.goto(PAGE)
                 page.locator('#file').set_input_files(str(path))
-                page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+                page.wait_for_function("document.querySelector('#status').textContent.startsWith('已匯入') && !document.querySelector('#bench').inert")
                 tool=Analysis(page,'時域');tool.pick(path.name)
                 num=lambda rows,k:np.array([float(r[k]) for r in rows]);cplx=lambda rows,k:num(rows,k)+1j*num(rows,k+1)
                 tool.select('參數','1,0');tool.select('看什麼','envelope');tool.select('頻率窗','no')

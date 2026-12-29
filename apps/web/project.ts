@@ -109,7 +109,7 @@ export class Project {
    const selected=recipe?staged.selected.map(s=>withSourceMade(s,recipe)):staged.selected,first=this.first(staged.active);validateSelection(first,this.view(staged.active),'xy');
    this.action='匯入檔案';this.workspace.importSelected(selected,first);this.arrived=staged.selected.map(s=>s.id);this.edited();
    const made=hasGeneratedColumns(this.view(staged.active).table?.columns??[])?'；第一列是數字，已當成資料並自動命名欄位':'',notes=staged.selected.flatMap(s=>{const n=this.view(s).note;return n?[staged.selected.length>1?`${shortFile(s.name)}：${n}`:n]:[]}),said=notes.length?`；${notes.slice(0,2).join('；')}${notes.length>2?`；另有 ${notes.length-2} 個檔案也整理過`:''}`:'',back=this.fellBack?'（Worker 備援模式）':'';
-   this.on.report('已解析'+made+said+back);
+   this.on.report(`已匯入${staged.selected.length>1?` ${staged.selected.length} 個檔案`:`「${sourceLabel(staged.selected[0]).replace(/\.[a-z0-9]{1,5}$/i,'')}」`}`+made+said+back);
   }catch(e){this.on.report('匯入失敗：'+say(e))}
  }
  import(files:readonly ImportFile[]){return this.task(()=>this.load(files))}
@@ -131,9 +131,9 @@ export class Project {
  touched(){this.sync()}
  private edited(){this.prune();this.sync()}
  rename(id:string,name:string){if(this.busy)return;try{this.action='改檔案名稱';this.workspace.rename(id,name);this.edited();this.on.draw()}catch(e){this.on.report(say(e))}}
- remove(id:string){
+ remove(ids:readonly string[]){
   if(this.busy)return;
-  try{this.workspace.validateRemoval([id]);if(!confirm('從專案移除這個檔案？可以復原，電腦上的原始檔不會動。'))return;this.action='移除檔案';this.workspace.remove([id]);this.edited();this.on.report('已移除，可以復原')}catch(e){this.on.report(say(e))}
+  try{const {curves,charts}=this.workspace.removal(ids),what=ids.length>1?`${ids.length} 個檔案`:'這個檔案';if(curves&&!confirm(`${what}畫出的 ${curves} 條曲線${charts?`和 ${charts} 張圖`:''}也會拿掉。可以復原，電腦上的原始檔不會動。`))return;this.action='移除檔案';this.workspace.remove(ids);this.edited();this.on.draw();this.on.report(`已移除${what}，Ctrl+Z 可以復原`)}catch(e){this.on.report(say(e))}
  }
  downloadSource(id:string){const s=this.workspace.sources.find(v=>v.id===id);const t=s?.made&&this.base(s).value.table;if(s)download(new Blob([t?[t.columns.map(csvCell),...t.rows.map(r=>r.map(v=>v===null?'':String(v)))].map(r=>r.join()).join('\n')+'\n':s.bytes]),s.name)}
  editTables(changes:ReadonlyMap<string,TableEdits|undefined>,action:string,moved?:RowsMoved):string|undefined{

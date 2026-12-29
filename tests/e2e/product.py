@@ -26,7 +26,7 @@ class Analysis:
         page.locator('.w-rib').get_by_role('button', name=name, exact=True).click()
 
     def pick(self, name, slot=0):
-        self.own.locator('.b-field').nth(slot).click()
+        self.own.locator('.b-field, .b-primary[aria-haspopup]').nth(slot).click()
         self.page.locator('.b-pick').filter(has=self.page.get_by_text(name, exact=True)).first.click()
 
     def fill(self, label, value):
@@ -52,7 +52,7 @@ class Analysis:
 def bring(page, files):
     """Bring files into the project."""
     page.locator('#file').set_input_files([str(f) for f in files] if isinstance(files, (list, tuple)) else str(files))
-    page.wait_for_function("document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert")
+    page.wait_for_function("document.querySelector('#status').textContent.startsWith('已匯入') && !document.querySelector('#bench').inert")
 
 
 def pick_file(page, field, name):

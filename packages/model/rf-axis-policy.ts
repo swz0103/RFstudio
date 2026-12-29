@@ -23,6 +23,11 @@ export function axisForNewTrace(traces:readonly Trace[],mode:string,now:Axis='le
  if(!axis)throw Error('左右兩個 Y 軸都有別的單位了；請把這條曲線放到別張圖');
  return axis;
 }
+/** The axis for a column of a table: with its own unit where one is known, on the other axis beside a different one. */
+export function axisForUnit(units:readonly (readonly [Axis,string])[],unit:string):Axis{
+ const on=(axis:Axis)=>units.filter(u=>u[0]===axis).map(u=>u[1]),left=on('left'),right=on('right');
+ return unit&&left.length>0&&left.every(u=>u&&u!==unit)&&right.every(u=>u===unit)?'right':'left';
+}
 /** Give a curve another quantity. It moves to the axis where that quantity belongs, and the left axis is never left empty. */
 export function changeQuantity(p:Plot,t:Trace,mode:string){
  const was=t.axis??'left',axis=axisForNewTrace(p.traces.filter(q=>q!==t),mode,was),s=p.settings;t.mode=mode;

@@ -189,6 +189,8 @@ export class DiagramPage{
   else if((e.key==='F2'||e.key==='Enter'&&!button)&&(s.part||s.wire)){done();c.write(s.wire?{wire:s.wire}:{shape:s.part!.id,inner:true})}
   else if(e.key.startsWith('Arrow')&&!button&&s.chosen.size){done();const x=k==='arrowleft'?-1:k==='arrowright'?1:0,y=k==='arrowup'?-1:k==='arrowdown'?1:0;c.walk(x,y,e.shiftKey)}
   else if(e.key==='Tab'&&!button&&s.drawing.shapes.length&&document.activeElement?.closest('.bd-stage')&&!e.shiftKey&&s.shape){const all=s.drawing.shapes.filter(q=>!q.hidden&&shapePorts(q).length),i=all.findIndex(q=>q.id===s.shape!.id);if(i>=0&&i<all.length-1){done();s.pick([all[i+1].id])}}
+  // What is chosen is written on at once, as in Visio: the field opens under the key, which then lands in it. An input method goes on in there too.
+  else if((e.key.length===1&&e.key!==' '||e.key==='Process')&&c.mode==='select'&&(s.part||s.wire)){e.stopImmediatePropagation();c.write(s.wire?{wire:s.wire}:{shape:s.part!.id})}
   else if(k==='t'&&!e.shiftKey){done();c.setMode('text')}else if(k==='p'&&!e.shiftKey){done();c.setMode('pen')}else if(k==='v'&&!e.shiftKey){done();c.setMode('select')}
  }
 }

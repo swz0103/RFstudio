@@ -32,7 +32,7 @@ const know = ([[a, b], [c, d]]) => { const D = a * d - b * c, K = (1 - a * a - d
     assert.equal(await p.locator('.b-pick').count(), 0); await t.own.locator('.b-own-foot').getByRole('button', { name: '移除這組數值' }).click(); await t.button('貼上資料').waitFor(); await (await analysis(p, '穩定度')).own.locator('.b-own-foot').getByRole('button', { name: '移除這組數值' }).click();
   }
   await p.locator('#file').setInputFiles([file('pad.s2p', pad), file('hot.s2p', hot), file('calm.s2p', calm), file('step.s2p', step), file('pair.s4p', pair(false)), file('other.s4p', pair(true)), file('antenna.s1p', f => [[[.4 * (f - 5e7) / (199 * 5e7), 0]]]), file('few.s2p', pad, freq.slice(0, 9)), file('uneven.s2p', pad, [1e9, 2e9, 5e9])]);
-  await p.waitForFunction(() => document.querySelector('#status').textContent.startsWith('已解析') && !document.querySelector('#bench').inert);
+  await p.waitForFunction(() => document.querySelector('#status').textContent.startsWith('已匯入') && !document.querySelector('#bench').inert);
   // Files of the project wait until they are chosen; a file that was asked for in a tool is used there at once, and nowhere else.
   const heads0 = {}; for (const n of ['曲線運算', '曲線擬合', '規格判定', '多檔統計', '兩檔比較', '串接', '差模與共模', '時域', '濾波器指標', '元件模型', '傳輸線特性']) { const t = await analysis(p, n); assert.match(heads0[n] = await t.title(), /進來$/, n); assert.equal(await t.button('選檔案').first().isVisible(), true, n); }
   for (const n of ['矩陣數值', '穩定度', '增益與匹配', '雜訊圓']) { const t = await analysis(p, n); assert.equal(await t.own.locator('.b-field').first().innerText().then(s => s.trim()), '輸入的數值', n); }
@@ -62,7 +62,7 @@ const know = ([[a, b], [c, d]]) => { const D = a * d - b * c, K = (1 - a * a - d
 
   { // The same circuit with a measured inductor: 1.6 nH and 2.5 ohm across the two ports, and the file again as an instrument writes it, against 1 ohm.
     const coil = f => { const z = [2.5, 2 * Math.PI * f * 1.6e-9], d = (z[0] + 100) ** 2 + z[1] ** 2, r = [(z[0] * (z[0] + 100) + z[1] ** 2) / d, 100 * z[1] / d], t = [100 * (z[0] + 100) / d, -100 * z[1] / d]; return [[r, t], [t, r]]; }, plain = file('coil.s2p', coil);
-    await p.locator('#file').setInputFiles([plain, { ...plain, name: 'coil1.s2p', buffer: Buffer.from(plain.buffer.toString().replace('R 50', 'R 1')) }]); await p.waitForFunction(() => /已解析/.test(document.querySelector('#status').textContent) && !document.querySelector('#bench').inert);
+    await p.locator('#file').setInputFiles([plain, { ...plain, name: 'coil1.s2p', buffer: Buffer.from(plain.buffer.toString().replace('R 50', 'R 1')) }]); await p.waitForFunction(() => /已匯入/.test(document.querySelector('#status').textContent) && !document.querySelector('#bench').inert);
     t = await analysis(p, '匹配電路'); await t.select('電路', '1'); const l = await t.own.locator('.b-answer').evaluateAll(n => n.findIndex(x => /並 \S+ pF → 串 \S+ nH|串 \S+ nH → 並 \S+ pF/.test(x.innerText))); await t.own.locator('.b-answer').nth(l).click();
     const use = async name => { await t.own.locator('.b-opt-file').filter({ hasText: '串聯電感' }).locator('button').click(); await p.locator('.b-pick').filter({ has: p.getByText(name, { exact: true }) }).click(); };
     await use('coil.s2p'); assert.equal(await t.value('2.4 GHz 實測'), '1.6 nH'); near(+await t.value('實測 Q'), 2 * Math.PI * 2.4 * 1.6 / 2.5, .06, 'Q');

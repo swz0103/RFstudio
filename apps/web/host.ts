@@ -37,7 +37,7 @@ export interface BenchHost {
  original(id:string):ParsedView|undefined;
  /** Replace the changes made to tables, all or none. Returns why it was refused, or nothing when it was done. */
  editTables(changes:ReadonlyMap<string,TableEdits|undefined>,action:string,moved?:RowsMoved):string|undefined;
- remove(id:string):void;
+ remove(...ids:string[]):void;
  downloadSource(id:string):void;
  /** Add a computed network to the project as a file. Returns its id, or nothing when it was refused. */
  addFile(name:string,text:string):Promise<string|undefined>;
