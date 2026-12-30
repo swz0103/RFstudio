@@ -128,7 +128,7 @@ export function initBench(host:BenchHost):Bench{
  /** `own`: an analysis tool stored what it already shows, so it is not drawn again under the hands of the user. */
  function paint(own=false){
   last.note(page);
-  const s=host.save();name.textContent=(s.name??'新專案').replace(/\.rfproject$/i,'');saved.textContent=SAVED[s.kind];saved.dataset.kind=s.kind;saved.title=SAVED[s.kind];
+  const s=host.save();name.textContent=(s.name??'新專案').replace(/\.rfproject$/i,'');name.setAttribute('aria-label','專案 '+name.textContent);saved.textContent=SAVED[s.kind];saved.dataset.kind=s.kind;saved.title=SAVED[s.kind];
   const h=host.history();while(log.length&&log.at(-1)!.depth>h.past)log.pop();
   if(h.past>(log.at(-1)?.depth??0))log.push({depth:h.past,text:h.last,at:new Date().toLocaleTimeString('zh-Hant',{hour:'2-digit',minute:'2-digit',hour12:false})});
   refresh();

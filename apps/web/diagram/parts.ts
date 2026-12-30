@@ -34,5 +34,5 @@ export function cableButton(kind:CableKind,run:()=>void,name=true):HTMLButtonEle
  face.innerHTML=`<svg viewBox="0 0 88 68" aria-hidden="true"><g stroke="${CABLE_STYLE[kind].stroke}" stroke-width="${CABLE_STYLE[kind].strokeWidth}">${cableMarkup(kind,CABLE_STYLE[kind],'M4 54C50 54 38 14 84 14',[[{x:4,y:54},{x:50,y:54}],[{x:84,y:14},{x:38,y:14}]])}</g></svg>`;b.append(face);if(name)b.append(el('span','',CABLE_NAMES[kind]));b.onclick=run;return b;
 }
 export function partButton(kind:SymbolKind,run:()=>void,name=true):HTMLButtonElement{
- const b=el('button','bd-part');b.type='button';b.dataset.kind=kind;b.title=spec(kind).name;b.setAttribute('aria-label',spec(kind).name);b.append(partIcon(kind));if(name)b.append(nameTag(spec(kind).name));b.onclick=run;return b;
+ const b=el('button','bd-part');b.type='button';b.dataset.kind=kind;b.title=spec(kind).name;b.setAttribute('aria-label',spec(kind).name);b.append(partIcon(kind));if(name){const t=nameTag(spec(kind).name);/* Broken over lines for the eye; the button has the whole name. */t.setAttribute('aria-hidden','true');b.append(t)}b.onclick=run;return b;
 }

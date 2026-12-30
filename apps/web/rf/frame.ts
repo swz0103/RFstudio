@@ -106,6 +106,6 @@ export abstract class ToolFrame implements RfTool{
   this.title(text,note,...this.ways(id=>this.use(id)).map(([t,run])=>act(t,run)),pick??(field?act('選檔案',()=>field.querySelector('button')?.click(),'b-primary'):act('匯入檔案',()=>{this.expect();press('file')},'b-primary')));this.form.classList.toggle('none',!field||!!pick);this.head.querySelector('.b-target')?.remove();this.draw([]);
   const list=this.ready();this.figure.root.hidden=true;
   if(!list.length){const place=dropPlace('把檔案拖到這裡',some?'專案裡的檔案這個工具用不上，原因在「選檔案」裡':'');place.classList.add('b-ready');this.main.append(place);return}
-  this.main.append(el('div','b-ready',el('p','',this.prompt),...list.map(q=>{const b=act('',()=>this.begin(q.id),'b-ready-file');b.title=q.name;b.setAttribute('aria-label',q.name);b.append(q.net?curves({id:q.id,name:q.name,best:false,info:[],net:q.net},200,64):q.points?outline(q.points,200,64):'',el('b','',q.name),el('span','',q.info));return b})));
+  this.main.append(el('div','b-ready',el('p','',this.prompt),...list.map(q=>{const b=act('',()=>this.begin(q.id),'b-ready-file');b.title=q.name;b.append(q.net?curves({id:q.id,name:q.name,best:false,info:[],net:q.net},200,64):q.points?outline(q.points,200,64):'',el('b','',q.name),el('span','',q.info));return b})));
  }
 }

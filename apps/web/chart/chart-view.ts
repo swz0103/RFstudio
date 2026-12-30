@@ -1,10 +1,11 @@
+import {describePlot} from '../../../packages/chart/describe';
 import {renderPlot} from '../../../packages/chart/multi';
 import {tableChoice} from '../../../packages/app/resolve-plot';
 import {changeView,viewport} from '../../../packages/chart/viewport';
 import {defaults,DRAWN_LINE,freeAxis,unzoomed,type Drawn,type DrawnKind,type Plot} from '../../../packages/model/plot';
 import type {DisplaySize} from '../../../packages/model/plot-geometry';
 import type {TablePlace} from '../data/table-view';
-import {act,el,refill} from '../dom';
+import {act,el,picture,refill} from '../dom';
 import {arrange,pageSize} from '../figure';
 import type {Pane} from '../frame/windows';
 import type {BenchHost} from '../host';
@@ -63,7 +64,7 @@ export class ChartView implements Pane{
  draw(){
   const p=this.plot;if(!p||!this.root.isConnected)return;const host=this.host,curves=host.curves(p),size=this.display,chart=el('div','b-canvas'),paper=this.paper;this.drawn=this.size;this.shown=this.key;
   if(!p.traces.length){this.extra.hidden=true;refill(this.root,el('div','b-empty',el('p','',host.sources().length?'點左邊的 S21 或任何一欄，就會畫在這裡':'先匯入量測檔')));this.root.oncontextmenu=e=>{e.preventDefault();e.stopPropagation()};return}
-  {const s=p.settings;this.extra.hidden=!s||p.kind!=='xy'||![s.x,s.left,s.right].some(a=>a.typed)}chart.innerHTML=renderPlot(p,curves,true,size??false);refill(this.root,el('div','plot-canvas',chart));this.root.classList.toggle('b-paper-view',paper);
+  {const s=p.settings;this.extra.hidden=!s||p.kind!=='xy'||![s.x,s.left,s.right].some(a=>a.typed)}picture(chart,renderPlot(p,curves,true,size??false),describePlot(p,curves));refill(this.root,el('div','plot-canvas',chart));this.root.classList.toggle('b-paper-view',paper);
   if(paper&&size){const k=Math.min((this.root.clientWidth-24)/size.width,(this.root.clientHeight-24)/size.height);chart.classList.add('paper');chart.classList.toggle('clear',this.out.page.clear);chart.style.width=size.width*k+'px';chart.style.height=size.height*k+'px'}
   const at=attachReadout(host,chart,p,curves,size,{
    pick:(t,more)=>{const kind=this.owner.drawing();if(kind){if(kind==='text')this.write(p);else if(kind==='mark')this.markHere(p);return}this.pointed=undefined;this.pick(p,t,more);if(t&&!this.owner.boxing())this.owner.follow(t)},point:hit=>{this.pointed=hit},values:(_,v)=>this.owner.values(v),menu:(e,hit,q,on)=>this.menu(p,e,hit,q,on),

@@ -1,5 +1,5 @@
 /* Workbench: what every page is made of. Where things stand is in frame/frame.css. Lines are used only where two things must be told apart. */
-html[data-shell=bench]{--b-ink:#1d2733;--b-mute:#566270;--b-soft:#6f7b88;--b-blue:#082850;--b-blue-ink:#082850;--b-line:#e6e8eb;--b-wash:#f1f2f4;--b-pick:#e4e8ed;--b-edge:#cfd3d8;--b-tint:#dbe4ef;--b-font:Inter,"RF Sans TC","PingFang TC","Microsoft JhengHei UI","Microsoft JhengHei","Noto Sans TC","Noto Sans CJK TC",sans-serif;
+html[data-shell=bench]{--b-ink:#1d2733;--b-mute:#566270;--b-soft:#586471;--b-blue:#082850;--b-blue-ink:#082850;--b-line:#e6e8eb;--b-wash:#f1f2f4;--b-pick:#e4e8ed;--b-edge:#cfd3d8;--b-tint:#dbe4ef;--b-font:Inter,"RF Sans TC","PingFang TC","Microsoft JhengHei UI","Microsoft JhengHei","Noto Sans TC","Noto Sans CJK TC",sans-serif;
  --accent:#082850;--accent-ink:#082850;--accent-soft:#e4e8ed;--accent-line:#9db0c6;--hover:#d9dce0;--ink:#1d2733;--b-lift:0 1px 2px #1018201f,0 3px 10px #10182014;--b-float:0 2px 6px #1018202b,0 14px 36px #10182033;color-scheme:light}
 html[data-shell=bench],html[data-shell=bench] body{margin:0;height:100%;overflow:hidden;background:#dde1e5}
 html[data-shell=bench] #workspace>:not(#bench):not(dialog){display:none!important}
@@ -119,7 +119,7 @@ html[data-shell=bench] #downloadFallback :is(a,button){min-height:26px;padding:0
 
 /* RF tools */
 .b-tool-own{flex:1;min-height:0;position:relative}.b-rf .b-actions:empty{display:none}
-.b-limit{padding:8px 0;border-bottom:1px solid var(--b-line)}.b-limit>div{display:flex;align-items:center;gap:5px;min-height:30px;color:var(--b-mute)}.b-limit b{margin-left:auto;font-weight:600;font-size:12.5px;white-space:nowrap;color:var(--b-mute)}.b-limit b.pass{color:#1b8a4b}.b-limit b.fail{color:#cf3b2e}.b-limit .b-icon{margin-left:auto}
+.b-limit{padding:8px 0;border-bottom:1px solid var(--b-line)}.b-limit>div{display:flex;align-items:center;gap:5px;min-height:30px;color:var(--b-mute)}.b-limit b{margin-left:auto;font-weight:600;font-size:12.5px;white-space:nowrap;color:var(--b-mute)}.b-limit b.pass{color:#187d43}.b-limit b.fail{color:#cf3b2e}.b-limit .b-icon{margin-left:auto}
 #bench#bench .b-limit .b-input{width:55px;text-align:right;height:26px}#bench#bench .b-limit .b-select{width:auto;font-weight:600}.b-limit+.b-link{margin-top:11px}
 .b-section{flex:none;padding:2px 0 9px;text-align:center}.b-section svg{width:min(100%,634px);height:auto;max-height:185px}
 .b-chain{overflow:auto;flex:1;min-height:0}.b-chain svg{display:block;margin-top:18px;font-family:var(--b-font)}
