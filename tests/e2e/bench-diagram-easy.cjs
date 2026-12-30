@@ -130,6 +130,16 @@ const MM = 96 / 25.4, pass = n => console.log('PASS', n);
     pass('what the program does by itself is said beside it and can be taken back');
   }
 
+  { // A wire of two millimetres between a drain and what stands on it is taken by a press on it, also with the transistor chosen.
+    const V = '../../build/packages/rf-visio/', D = require(V + 'drawing'), J = require(V + 'join'), look = { stroke: '#171c21', strokeWidth: 2.4, lineType: 'solid', fill: '#ffffff', opacity: 1, fontSize: 10, textColor: '#171c21', fontFamily: 'inter', textAlign: 'center' }; let d = D.emptyDrawing();
+    const stand = (id, kind, port, x, y, rotation) => { const s = { ...J.newShape(id, kind, { x: 0, y: 0 }, look), label: '', ...(rotation ? { rotation } : {}) }; d = D.addShape(d, s); const e = port ?? D.shapePorts(s).map(q => q.id).sort((a, b) => D.portPosition(d, { shapeId: id, portId: b }).y - D.portPosition(d, { shapeId: id, portId: a }).y)[0], a = D.portPosition(d, { shapeId: id, portId: e }); d = { ...d, shapes: d.shapes.map(q => q.id === id ? { ...q, x: q.x + x * MM - a.x, y: q.y + y * MM - a.y } : q) }; return { shapeId: id, portId: e }; };
+    const from = stand('q', 'ganhemt', 'drain', 100, 100), to = stand('r', 'resistor', undefined, 100, 98, 90); d = { ...d, connectors: [{ id: 'w', from, to, style: { stroke: '#171c21', strokeWidth: 2.4, lineType: 'solid', opacity: 1, startArrow: false, endArrow: false } }] };
+    await p.locator('#file').setInputFiles({ name: 'short.rfdiagram', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(d)) }); await p.waitForFunction(() => document.querySelector('.bd-art [data-wire="w"]')); await settle(); const picked = async () => [await count('.bd-wire'), await count('.bd-sel')];
+    for (const chosen of [false, true]) for (const [x, y] of [[-3, -.4], [0, -1], [3, -1.6]]) { await key('Escape'); await key('Escape'); if (chosen) { await p.mouse.click(...await at(98, 105)); assert.deepEqual(await picked(), [0, 1]); } const a = await at(100, 100 + y); await p.mouse.move(a[0] + x, a[1]); await settle(); if (!chosen) assert.equal(await count('.bd-over'), 1, 'shown before the press'); await p.mouse.click(a[0] + x, a[1]); await settle(); assert.deepEqual(await picked(), [1, 0], `the wire at ${x}, ${y}`); }
+    await key('Escape'); await p.mouse.click(...await at(100, 93)); await settle(); assert.deepEqual(await picked(), [0, 1], 'and the part by its body'); await key('Escape'); await p.mouse.click(...await at(100, 99)); await key('Delete'); assert.deepEqual([await count('.bd-art [data-wire]'), (await shapes()).length], [0, 2]);
+    pass('a very short wire is taken as easily as a long one');
+  }
+
   await page(); await put('lna', 250, 60); const was = (await view()).x, edge = await p.locator('.bd-stage').boundingBox(); await p.mouse.move(...await mid(0)); await p.mouse.down(); await p.mouse.move(edge.x + edge.width - 5, edge.y + 300, { steps: 5 }); await p.waitForTimeout(400); await p.mouse.up(); await settle(); assert.ok((await view()).x < was - 20, 'the page comes along');
   const said = () => p.locator('.b-toast').evaluate(e => e.hidden ? '' : e.textContent); await rib('畫線'); assert.notEqual(await said(), ''); await key('Escape'); assert.equal(await said(), '');
   pass('the view follows to the edge, and a hint goes with its tool');
