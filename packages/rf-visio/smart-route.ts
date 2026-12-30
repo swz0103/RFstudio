@@ -19,9 +19,11 @@ const box=(d:Drawing,id:string,gap:number):Rect=>{const b=shapeBounds(d.shapes.f
 function obstacles(d:Drawing,ends:readonly Point[],own:readonly string[]):Rect[]{
  return d.shapes.filter(s=>!s.hidden&&!own.includes(s.id)&&s.kind!=="annotation").map(s=>box(d,s.id,WIRE_GAP)).filter(r=>!ends.some(p=>inside(p,r)));
 }
-/** An antenna stands on its foot: a line may leave there downwards or to either side. */
-function ways(d:Drawing,e:Endpoint):Point[]{
- const v=portDirection(d,e),s=d.shapes.find(s=>s.id===e.shapeId)!;return !s.ports&&spec(s.kind).group==="天線"&&spec(s.kind).ports[0]!.y===1?[v,{x:v.y,y:v.x},{x:-v.y,y:-v.x}]:[v];
+/** An antenna stands on its foot: a line may leave there downwards or to either side. The drain and the source of a
+ * transistor also let a line go off to the side away from the gate, so what stands level with them needs no corner. */
+export function ways(d:Drawing,e:Endpoint):Point[]{
+ const v=portDirection(d,e),s=d.shapes.find(s=>s.id===e.shapeId)!;if(!s.ports&&spec(s.kind).group==="電晶體"&&e.portId!=="gate"&&shapePorts(s).some(p=>p.id==="gate")){const g=portDirection(d,{shapeId:s.id,portId:"gate"});if(g.x*v.x+g.y*v.y===0)return [v,{x:-g.x,y:-g.y}]}
+ return !s.ports&&spec(s.kind).group==="天線"&&spec(s.kind).ports[0]!.y===1?[v,{x:v.y,y:v.x},{x:-v.y,y:-v.x}]:[v];
 }
 /** Right-angled route that leaves each port outwards; empty when a straight line already does. */
 export function smartBends(d:Drawing,w:Pick<Connector,"id"|"from"|"to">):Point[]{
@@ -55,6 +57,8 @@ function route(d:Drawing,w:Pick<Connector,"id"|"from"|"to">,u:Point,v:Point,othe
   const path=simplifyRoute(full);
   const c=price(path,others);if(c<least-1e-9){least=c;best=path}
  };
+ // One corner is best, also when the parts leave less than a full stub on either side of it.
+ if(u.x*v.x+u.y*v.y===0){const c=u.x?{x:b.x,y:a.y}:{x:a.x,y:b.y},far=(e:Point,way:Point)=>(c.x-e.x)*way.x+(c.y-e.y)*way.y;if(far(a,u)>=m+MM-.01&&far(b,v)>=n+MM-.01)consider([c])}
  for(const x of xs)consider([p,{x,y:p.y},{x,y:q.y},q]);
  for(const y of ys)consider([p,{x:p.x,y},{x:q.x,y},q]);
  if(!best)for(const x of xs)for(const y of ys){consider([p,{x,y:p.y},{x,y},{x:q.x,y},q]);consider([p,{x:p.x,y},{x,y},{x,y:q.y},q])}
@@ -80,8 +84,8 @@ function meets(a:Point,b:Point,corner:boolean,others:readonly Segment[]):number{
 }
 function overlap(a:Point,b:Point,others:readonly Segment[]):number{
  let sum=0;for(const [c,e] of others){
-  if(a.y===b.y&&c.y===e.y&&Math.abs(a.y-c.y)<4)sum+=Math.max(0,Math.min(Math.max(a.x,b.x),Math.max(c.x,e.x))-Math.max(Math.min(a.x,b.x),Math.min(c.x,e.x)));
-  else if(a.x===b.x&&c.x===e.x&&Math.abs(a.x-c.x)<4)sum+=Math.max(0,Math.min(Math.max(a.y,b.y),Math.max(c.y,e.y))-Math.max(Math.min(a.y,b.y),Math.min(c.y,e.y)));
+  if(a.y===b.y&&c.y===e.y&&Math.abs(a.y-c.y)<1.9*MM)sum+=Math.max(0,Math.min(Math.max(a.x,b.x),Math.max(c.x,e.x))-Math.max(Math.min(a.x,b.x),Math.min(c.x,e.x)));
+  else if(a.x===b.x&&c.x===e.x&&Math.abs(a.x-c.x)<1.9*MM)sum+=Math.max(0,Math.min(Math.max(a.y,b.y),Math.max(c.y,e.y))-Math.max(Math.min(a.y,b.y),Math.min(c.y,e.y)));
  }return sum;
 }
 const auto=(w:Connector)=>w.autoRouteClearance!==undefined;

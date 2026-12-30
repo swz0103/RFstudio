@@ -1,14 +1,14 @@
 import {type Connector,type Drawing,type Endpoint,type Shape,addShape,connect,portPosition,shapeBounds,shapePorts,topGroup,wirePoints} from "./drawing";
-import {refreshSmart,portDirection,layWire} from "./smart-route";
+import {refreshSmart,portDirection,layWire,ways} from "./smart-route";
 import {isLoose} from "./junction";
 import {MM,spec,type SymbolKind} from "./symbols";
 type Point={x:number;y:number};
 /** Space in front of a part that is added at a port. */
-export const JOIN_GAP=4*MM;
+export const JOIN_GAP=3*MM;
 /** Parts let go this close to each other, port facing port, are wired; nobody means that from further away. */
 const CLOSE=10*MM,LEVEL=1.05*MM;
 /** Wire left on either side of a part that others gave way to. */
-const ROOM=4*MM;
+const ROOM=2*MM;
 export const freePort=(d:Drawing,e:Endpoint)=>!d.connectors.some(w=>[w.from,w.to].some(o=>o.shapeId===e.shapeId&&o.portId===e.portId));
 export const isInput=(d:Drawing,e:Endpoint)=>{const s=d.shapes.find(s=>s.id===e.shapeId)!,t=spec(s.kind).through??[];return t.some(p=>p[0]===e.portId)&&!t.some(p=>p[1]===e.portId)||!t.length&&/^in/.test(e.portId)};
 /** A new wire that finds its own way, drawn from output to input. */
@@ -16,21 +16,23 @@ export function autoWire(d:Drawing,id:string,a:Endpoint,b:Endpoint,style?:Connec
  const turn=isInput(d,a)&&!isInput(d,b),w:Connector={id,from:turn?b:a,to:turn?a:b,...(style?{style}:{})};
  return connect(d,layWire(d,w,d.page?.wires));
 }
+/** Symbols of a schematic: two that touch at their ports are meant to be joined. Boxes, probes, plugs and instruments may touch as they are. */
+export const isSymbol=(s:Shape)=>!s.glyph&&!["block","node"].includes(s.kind)&&spec(s.kind).ports.length>0&&!["儀器","探針與治具","接頭與線材","圖形"].includes(spec(s.kind).group);
 export interface Join{readonly from:Endpoint;readonly to:Endpoint;readonly shift:Point}
 /** The free port of another part that `ids` would be wired to if released here. The part stays where it is put;
- * only a height that is less than about a millimetre off is evened out. */
+ * only a height that is less than about a millimetre off is evened out, and symbols whose ports touch are moved 2 mm apart. */
 export function findJoin(d:Drawing,ids:readonly string[]):Join|undefined{
  const own=new Set(ids),ends=(mine:boolean)=>d.shapes.filter(s=>!s.hidden&&!s.locked&&!isLoose(s)&&own.has(s.id)===mine).flatMap(s=>shapePorts(s).map(p=>({shapeId:s.id,portId:p.id}))).filter(e=>freePort(d,e));
  // Parts already wired to each other need no second wire.
  const wired=new Set(d.connectors.flatMap(w=>[w.from.shapeId+' '+w.to.shapeId,w.to.shapeId+' '+w.from.shapeId]));
- const others=ends(false).map(e=>({e,p:portPosition(d,e),v:portDirection(d,e)}));let best:Join|undefined,least=Infinity;
- for(const e of ends(true)){
-  const p=portPosition(d,e),u=portDirection(d,e);
+ const others=ends(false).flatMap(e=>ways(d,e).map(v=>({e,p:portPosition(d,e),v})));let best:Join|undefined,least=Infinity;
+ for(const e of ends(true))for(const u of ways(d,e)){
+  const p=portPosition(d,e);
   for(const o of others){
    if(u.x!==-o.v.x||u.y!==-o.v.y||wired.has(e.shapeId+' '+o.e.shapeId))continue;
    const along=(p.x-o.p.x)*o.v.x+(p.y-o.p.y)*o.v.y,side=o.v.x?p.y-o.p.y:p.x-o.p.x;
-   if(along<.95*MM||along>CLOSE+.05*MM||Math.abs(side)>LEVEL||along>=least)continue;least=along;
-   best={from:o.e,to:e,shift:{x:o.v.x?0:-side,y:o.v.x?-side:0}};
+   const touch=along<.95*MM;if(along<-2*LEVEL||along>CLOSE+.05*MM||Math.abs(side)>LEVEL||Math.abs(along)>=least||touch&&![e,o.e].every(q=>isSymbol(d.shapes.find(s=>s.id===q.shapeId)!)))continue;least=Math.abs(along);const back=touch?2*MM-along:0;
+   best={from:o.e,to:e,shift:{x:o.v.x?o.v.x*back:-side,y:o.v.x?-side:o.v.y*back}};
   }
  }
  return best;

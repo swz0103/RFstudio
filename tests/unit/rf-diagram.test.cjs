@@ -58,7 +58,7 @@ test('a part let go close to a free facing port is wired where it stands; one a 
   const base = draw(['a', 'lna', 0, 0], ['b', 'filter', 0, 0]), out = D.portPosition(base, e('a', 'out')), into = D.portPosition(base, e('b', 'in')), put = (gap, off = 0) => moveShape(base, 'b', out.x - into.x + gap * MM, out.y - into.y + off * MM);
   const near = put(5, .8), j = J.findJoin(near, ['b']); assert.ok(j);
   const d = J.applyJoin(near, ['b'], j, 'w'), gap = D.portPosition(d, e('b', 'in')).x - out.x; assert.ok(Math.abs(gap - 5 * MM) < 1e-9, 'not pushed away'); assert.equal(D.portPosition(d, e('b', 'in')).y, out.y); assert.deepEqual([d.connectors[0].from, d.connectors[0].to], [e('a', 'out'), e('b', 'in')]);
-  assert.equal(J.findJoin(d, ['b']), undefined, 'already wired'); for (const [g, o] of [[14, 0], [5, 3], [.2, 0]]) assert.equal(J.findJoin(put(g, o), ['b']), undefined, `${g} ${o}`);
+  assert.equal(J.findJoin(d, ['b']), undefined, 'already wired'); for (const [g, o] of [[14, 0], [5, 3]]) assert.equal(J.findJoin(put(g, o), ['b']), undefined, `${g} ${o}`);
 });
 
 test('a part dropped on a wire goes into it where it was dropped, and nothing else moves', () => {

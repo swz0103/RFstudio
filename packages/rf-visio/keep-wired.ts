@@ -1,5 +1,5 @@
 /** What happens to wires when the parts they hold on to go away, or go to another side. */
-import {connect,defaultWireStyle,portDirection,portPosition,type Connector,type Drawing,type Endpoint,type Shape} from './drawing';
+import {shapePorts,connect,defaultWireStyle,portDirection,portPosition,type Connector,type Drawing,type Endpoint,type Shape} from './drawing';
 import {isLoose} from './junction';
 import {isDrawn,places} from './places';
 import {layWire} from './smart-route';
@@ -12,6 +12,13 @@ export function bridgeParts(d:Drawing,gone:ReadonlySet<string>):Drawing{
   out=connect(cut,layWire({...cut,shapes:cut.shapes.filter(q=>q.id!==s.id)},{...rest,from:away(a),to:away(b),style:{...look,startArrow:u.arrow,endArrow:v.arrow,...(u.head?{startHead:u.head}:{}),...(v.head?{endHead:v.head}:{})},...(label?{label}:{})}));
  }
  return out;
+}
+/** A part with two ends that is turned or flipped in its line stays in that line: each wire keeps its place and takes the end that is there now. */
+export function endsInPlace(before:Drawing,after:Drawing):Drawing{
+ const swap=new Set(after.shapes.filter((s,i)=>{const was=before.shapes[i];if(!was||was===s||was.id!==s.id||isLoose(s)||s.x!==was.x||s.y!==was.y)return false;const p=shapePorts(s);if(p.length!==2)return false;
+  const at=(d:Drawing,k:number)=>portPosition(d,{shapeId:s.id,portId:p[k].id}),near=(j:number,k:number)=>{const a=at(before,j),b=at(after,k);return Math.hypot(a.x-b.x,a.y-b.y)<.1};return near(0,1)&&near(1,0)}).map(s=>s.id));
+ if(!swap.size)return after;const other=(e:Endpoint):Endpoint=>swap.has(e.shapeId)?{...e,portId:shapePorts(after.shapes.find(s=>s.id===e.shapeId)!).find(p=>p.id!==e.portId)!.id}:e;
+ return {...after,connectors:after.connectors.map(w=>swap.has(w.from.shapeId)||swap.has(w.to.shapeId)?{...w,from:other(w.from),to:other(w.to)}:w)};
 }
 /** Every side of a plain box or a drawn shape will do; the ports of a real part mean something and are never changed. */
 const anySide=(s:Shape)=>!s.locked&&(s.kind==='block'&&!s.ports&&!s.glyph&&!s.bare||isDrawn(s)&&s.kind!=='annotation'&&places(s).length>1);

@@ -30,7 +30,7 @@ test('drawings from before the parts became smaller keep their size, and their w
 test('a part goes into a wire too short for it: what follows gives way by whole millimetres, its own wires and texts along', () => {
   let d = draw(['f', 'filter', 40, 50], ['m', 'mixer', 56, 50], ['v', 'vco', 56, 80], ['n', 'lna', 48, 50.4]); d = D.addShape(d, { id: 't', kind: 'annotation', x: 50 * MM, y: 57 * MM, width: 12 * MM, height: 5 * MM, label: 'Mixer' }); d = wire(d, 'w', ['f', 'out'], ['m', 'in']); d = wire(d, 'l', ['v', 'up'], ['m', 'lo']);
   const hit = J.findSplice(d, 'n', 2 * MM); a.equal(hit, 'w'); const n = J.applySplice(d, 'n', 'w', 'x'), by = (of(n, 'm').x - of(d, 'm').x) / MM; a.ok(by >= 6 && Math.abs(by - Math.round(by)) < 1e-6, String(by)); a.equal(n.connectors.length, 3);
-  for (const id of ['v', 't']) a.ok(Math.abs((of(n, id).x - of(d, id).x) / MM - by) < 1e-6, id); a.equal(of(n, 'f').x, of(d, 'f').x); const s = of(n, 'n'), q = of(n, 'f'), r = of(n, 'm'); a.ok(s.x - q.x - q.width > 2 * MM && r.x - s.x - s.width > 2 * MM);
+  for (const id of ['v', 't']) a.ok(Math.abs((of(n, id).x - of(d, id).x) / MM - by) < 1e-6, id); a.equal(of(n, 'f').x, of(d, 'f').x); const s = of(n, 'n'), q = of(n, 'f'), r = of(n, 'm'); a.ok(s.x - q.x - q.width > 1.9 * MM && r.x - s.x - s.width > 1.9 * MM);
   a.equal(J.findSplice({ ...d, shapes: d.shapes.map(o => o.id === 'm' ? { ...o, locked: true } : o) }, 'n', 2 * MM), undefined, 'a locked part gives no way');
 });
 test('letters inside a symbol keep their size while there is room', () => {
