@@ -102,8 +102,8 @@
  .w-home{display:flex;flex-direction:column;overflow:auto;gap:7px}.w-home>*{flex:none}.w-home>aside{display:grid;grid-template-columns:1fr 1fr}.w-home>aside hr{display:none}.w-pre{order:-1}.w-pre .pic{max-height:200px}.w-mid{overflow:visible;padding:14px 10px}
  html[data-shell=bench] #downloadFallback:not([hidden]){inset:auto 8px 44px auto!important;max-width:none!important;height:34px!important;padding:0 14px!important;border-radius:8px!important;background:#fff!important;box-shadow:0 4px 16px #0b121833!important}
 }
-/* What went wrong stands in sight, not only in the last row. */
-#bench .b-toast.bad.pop{position:fixed;z-index:40;left:50%;bottom:44px;transform:translateX(-50%);max-width:min(560px,86vw);padding:10px 18px;border-radius:10px;background:#fff;box-shadow:0 0 0 1px #d9a39d,0 14px 40px #0b121838;color:#9c2b22;font-size:13.5px;pointer-events:none;white-space:normal}
+/* What was done, or why not, is said where it happened, not only in the last row. */
+.b-near{position:fixed;z-index:60;max-width:min(380px,86vw);padding:7px 12px;border-radius:8px;background:#082850;color:#fff;font:12.5px/1.45 var(--font-ui);box-shadow:0 3px 12px rgb(8 40 80/.28);pointer-events:none;white-space:normal;animation:b-near .16s ease-out}.b-near.bad{background:#fff;color:#9c2b22;box-shadow:0 0 0 1px #d9a39d,0 8px 26px #0b121833}@keyframes b-near{from{opacity:0;transform:translateY(4px)}}@media(prefers-reduced-motion:reduce){.b-near{animation:none}}
 /* A row that is wider than the window: tighter buttons, and the one that writes the file stays in sight */
 .w-g:last-child:has(>.pri){position:sticky;right:-8px;margin-left:auto;background:linear-gradient(#fff,#f7f8f9);z-index:1}
 @media(max-width:1500px){#bench .w-g:not(.many)>button{min-width:43px;padding:0 3px;font-size:11.5px}#bench .w-g:not(.many)>button.pri{min-width:48px}.w-g{padding:0 4px;gap:1px}}

@@ -106,7 +106,7 @@ export class DiagramCanvas{
  /** Bring one place into view without changing the size. */
  reveal(b:{x:number;y:number;width:number;height:number}){const a=this.toScreen(b),z=this.view.zoom,w=this.root.clientWidth,h=this.root.clientHeight,e=20+this.rulers.edge;if(a.x>e&&a.y>e&&a.x+b.width*z<w-20&&a.y+b.height*z<h-20)return;this.view={zoom:z,x:w/2-(b.x+b.width/2)*z,y:h/2-(b.y+b.height/2)*z};this.keep()}
  private sheets(d:Drawing){const b=drawingBox(d)??{x:1,y:1,width:1,height:1},{width:W,height:H}=paperOf(d.page),x=Math.min(0,Math.floor(b.x/W)),y=Math.min(0,Math.floor(b.y/H)),cols=Math.max(1,Math.ceil((b.x+b.width)/W))-x,rows=Math.max(1,Math.ceil((b.y+b.height)/H))-y;return {x:x*W,y:y*H,width:cols*W,height:rows*H,cols,rows}}
- private place(){const v=this.view;this.world.setAttribute('transform',`translate(${n1(v.x)} ${n1(v.y)}) scale(${v.zoom})`);this.background(this.shown??this.store.drawing);this.overlay()}
+ private place(){const v=this.view;this.world.setAttribute('transform',`translate(${n1(v.x)} ${n1(v.y)}) scale(${v.zoom})`);this.background(this.shown??this.store.drawing);this.overlay();this.putNote()}
  private background(d:Drawing){
   const t=this.sheets(d),z=this.view.zoom,line=1/z,paper=paperOf(d.page),g=gridAt(d.page,z),dots=d.page?.look==='dots',area=`x="${t.x}" y="${t.y}" width="${t.width}" height="${t.height}"`;
   const cell=(id:string,size:number,strong:boolean)=>{const n=+(line*2).toFixed(3),r=+(line*(strong?1.5:.9)).toFixed(3);return `<pattern id="${id}" x="${g.x}" y="${g.y}" width="${size}" height="${size}" patternUnits="userSpaceOnUse">${dots?`<path d="M0 0h.01M${size} 0h-.01M0 ${size}h.01M${size} ${size}h-.01" stroke="#5a6b7f" stroke-opacity="${strong?.75:.45}" stroke-width="${r*2}" stroke-linecap="round"/>`:`<path d="M${size} 0H0V${size}" fill="none" stroke="#5a6b7f" stroke-opacity="${strong?.23:.105}" stroke-width="${n}"/>`}</pattern>`};
@@ -268,7 +268,7 @@ export class DiagramCanvas{
  snapped(p:Point):Point{const g=this.net,to=(v:number,o:number)=>+(Math.round((v-o)/g.snap)*g.snap+o).toFixed(3);return this.snap?{x:to(p.x,g.x),y:to(p.y,g.y)}:p}
  // ---- pointer down
  private down(e:PointerEvent){
-  this.aimed=undefined;this.lit=false;
+  this.aimed=undefined;this.lit=false;this.dropNote();
   this.closeStrip();this.closeEditor();this.svg.focus({preventScroll:true});if(e.pointerType==='touch'){this.finger.set(e.pointerId,{x:e.clientX,y:e.clientY});if(this.finger.size===2){this.session?.cancel?.();this.session=undefined;const [a,b]=[...this.finger.values()];this.pinch={gap:Math.hypot(a.x-b.x,a.y-b.y),view:this.view,mid:this.screen({clientX:(a.x+b.x)/2,clientY:(a.y+b.y)/2})};this.paint();return}}
   if(e.button===2||this.session)return;this.mark=e.target as Element;this.from={x:e.clientX,y:e.clientY};const p=this.at(e),t=e.target as Element,d=this.store.drawing,s=this.store;this.svg.setPointerCapture(e.pointerId);
   if(e.button===1||this.space){e.preventDefault();return this.pan(e)}
@@ -319,7 +319,7 @@ export class DiagramCanvas{
  }
  // ---- moving parts
  private move(from:Point,id:string,copy:boolean,fresh:boolean,tapped?:()=>void){
-  const s=this.store,lines=[...s.links];let base=s.drawing,ids=s.ids,moved=false,made=false,last=base,all=ids;if(ids.some(q=>base.shapes.find(o=>o.id===q)?.locked)){this.session={move:()=>{},up:()=>{}};return}
+  const s=this.store,lines=[...s.links];let base=s.drawing,ids=s.ids,moved=false,made=false,last=base,all=ids;if(ids.some(q=>base.shapes.find(o=>o.id===q)?.locked)){let told=false;this.session={move:p=>{if(!told&&Math.hypot(p.x-from.x,p.y-from.y)*this.view.zoom>6){told=true;this.on.report('這個物件鎖定了；先解除鎖定')}},up:()=>{}};return}
   this.session={move:(p,e)=>{
    if(!moved&&Math.hypot(p.x-from.x,p.y-from.y)*this.view.zoom<4)return;moved=true;
    if(copy&&!made){made=true;const r=pasteSelection(base,copySelection(base,ids),s.id,0,0);id=r.ids[ids.findIndex(q=>q===id)]??r.ids[0];base=r.drawing;ids=r.ids;s.chosen=new Set(ids)}
@@ -327,7 +327,7 @@ export class DiagramCanvas{
    all=made||e.altKey?ids:[...ids,...hangers(base,ids)];last=this.carry(base,all,id,from,p,e);
   },up:(p,e)=>{if(!moved){if(tapped)return tapped();if(this.nodes&&!s.chosen.has(this.nodes))this.nodes='';
    // A second press on a group reaches the thing itself.
-   if(!fresh&&s.chosen.size>1&&topGroup(s.drawing.shapes.find(q=>q.id===id)??{}))this.entered=s.enter(id)?e.timeStamp:-1e9;return}last=this.carry(base,all,id,from,p,e);{const n=this.settle(last,all,e.altKey);this.land(n,ids,made?wiresAmong(n,ids):lines)}},cancel:()=>{if(made)s.clear()}};
+   if(!fresh&&s.chosen.size>1&&topGroup(s.drawing.shapes.find(q=>q.id===id)??{}))this.entered=s.enter(id)?e.timeStamp:-1e9;return}last=this.carry(base,all,id,from,p,e);{const n=this.settle(last,all,e.altKey);const ok=this.land(n,ids,made?wiresAmong(n,ids):lines);if(ok&&!this.note&&all.length>ids.length)this.teach('接地、電源跟著搬；按住 Alt 只搬這個',all)}},cancel:()=>{if(made)s.clear()}};
  }
  private entered=-1e9;
  /** Positions while the pointer holds the parts, with guide lines and what will be wired on release. */
@@ -335,7 +335,7 @@ export class DiagramCanvas{
   const z=this.view.zoom,o=base.shapes.find(q=>q.id===id)!,origin=anchorOf(base,[o.id]),g=gridAt(base.page,z),loose=e.altKey,still=e.shiftKey?Math.abs(p.x-from.x)>Math.abs(p.y-from.y)?'y' as const:'x' as const:undefined,hands=loose||!this.auto,r=guidedDrag({id,ids,start:from,origin,base,zero:{x:g.x,y:g.y},...(base.page?.guides?{lines:base.page.guides}:{})},still?{...p,[still]:from[still]}:p,this.snap&&!loose?this.stepOf(base,ids):0,this.snap&&!loose?8/z:0);
   // Shift keeps the row or the column, also for what does not stand on the grid.
   let put=still?{...r.drawing,shapes:r.drawing.shapes.map((q,i)=>q===base.shapes[i]?q:{...q,[still]:base.shapes[i][still]})}:r.drawing,cut=hands||ids.length!==1?undefined:findSplice(put,ids[0],14/z);
-  if(!cut&&!hands&&ids.length===1){const t=turnInto(put,ids[0],14/z),n=t&&findSplice(t,ids[0],14/z);if(n){put=t;cut=n}}
+  this.spun=false;if(!cut&&!hands&&ids.length===1){const t=turnInto(put,ids[0],14/z),n=t&&findSplice(t,ids[0],14/z);if(n){put=t;cut=n;this.spun=true}}
   // Over a wire that will take it in, the wire waits; it does not run around the part.
   const d=cut?put:refreshSmart(base,loose?put:turnEnds(base,put,new Set(ids))),{j,m}=hands||cut?{j:undefined,m:undefined}:this.faced(d,ids);let mark=this.guides(r.guides)+this.spaces(r.gaps)+this.cross(anchorOf(d,[o.id]));
   if(cut)mark+=`<path class="bd-wire" d="M${wirePieces(d,d.connectors.find(w=>w.id===cut)!).map(q=>q.x+' '+q.y).join('L')}" stroke-width="${6/z}"/>`;
@@ -343,8 +343,10 @@ export class DiagramCanvas{
   else if(m){const a=portPosition(d,m.port);mark+=`<path class="bd-pen" stroke-width="${2/z}" stroke-dasharray="${5/z} ${4/z}" d="M${a.x} ${a.y}L${m.at.x} ${m.at.y}"/>`+this.dots([a,m.at])}
   this.preview(d,mark);return d;
  }
+ /** What was done to a drawing on release, in words. */
+ private readonly how=new WeakMap<Drawing,string>();private spun=false;
  private settle(d:Drawing,ids:readonly string[],loose:boolean):Drawing{
-  if(loose)return d;const s=this.store,cut=this.auto&&ids.length===1?findSplice(d,ids[0],14/this.view.zoom):undefined;if(cut)return applySplice(d,ids[0],cut,s.id());
+  if(loose)return d;const s=this.store,cut=this.auto&&ids.length===1?findSplice(d,ids[0],14/this.view.zoom):undefined;if(cut){const n=applySplice(d,ids[0],cut,s.id()),away=n.shapes.some(q=>{const o=q.id===ids[0]?undefined:d.shapes.find(v=>v.id===q.id);return !!o&&Math.hypot(o.x-q.x,o.y-q.y)>.1});this.how.set(n,(this.spun?'已轉向並串進線裡':'已串進線裡')+(away?'，後面的往後讓':''));return n}
   const n=this.reach(d,ids),l=levelParts(n,ids),o=this.offers.get(n);if(o&&l!==n)this.offers.set(l,o);return l;
  }
  /** Wired to what it faces. */
@@ -358,21 +360,41 @@ export class DiagramCanvas{
  /** What a drawing was before it was wired by itself. */
  private readonly offers=new WeakMap<Drawing,{readonly plain:Drawing;readonly key:string}>();
  /** Taken back once, a connection is not offered again. */
- private readonly refused=new Set<string>();private made?:{readonly plain:Drawing;readonly now:Drawing;readonly key:string;readonly wires:readonly string[]};private toldAuto=false;private lit=false;
+ private readonly refused=new Set<string>();private made?:{readonly plain:Drawing;readonly now:Drawing;readonly key:string;readonly wires:readonly string[]};private lit=false;private note?:HTMLElement;private noteEnd=0;
  private faced(d:Drawing,ids:readonly string[]){const j=findJoin(d,ids),m=j?undefined:findMeet(d,ids);return {j:j&&!this.refused.has(pairKey(j))?j:undefined,m:m&&!this.refused.has(meetKey(m))?m:undefined}}
+ /** What the program did by itself is said beside it, where the eyes are, with the way back in it. It leaves by itself. */
+ private tell(text:string,ids:readonly string[],wires:readonly string[]=[],back?:{readonly text:string;readonly title:string;run():void}){
+  this.dropNote();const box=el('div','bd-note',el('span','',text)),leave=()=>{clearTimeout(this.noteEnd);this.noteEnd=window.setTimeout(()=>this.dropNote(),5000)};
+  if(back){const b=el('button','',back.text);b.type='button';b.title=back.title;b.onclick=()=>{this.dropNote();back.run();this.svg.focus({preventScroll:true})};box.append(b)}else box.classList.add('plain');
+  box.setAttribute('role','status');box.onpointerenter=()=>clearTimeout(this.noteEnd);box.onpointerleave=leave;this.root.append(box);this.note=box;this.noted={of:this.store.drawing,ids,wires};this.putNote();leave();
+ }
+ private noted?:{readonly of:Drawing;readonly ids:readonly string[];readonly wires:readonly string[]};
+ private readonly undo={text:'還原',title:'Ctrl+Z',run:()=>this.store.undo()};
+ /** A habit of the program is explained twice, not every time. */
+ private readonly taught=new Map<string,number>();
+ private teach(text:string,ids:readonly string[],back?:{readonly text:string;readonly title:string;run():void}){const n=this.taught.get(text)??0;if(n>1)return;this.taught.set(text,n+1);this.tell(text,ids,[],back)}
+ private dropNote(){clearTimeout(this.noteEnd);this.note?.remove();this.note=undefined}
+ /** Below the wire and its part, or on the side where it covers the least. */
+ private putNote(){
+  const box=this.note,m=this.noted;if(!box||!m)return;if(this.store.drawing!==m.of){this.dropNote();return}
+  const d=m.of,z=this.view.zoom,seen=(b:{x:number;y:number;width:number;height:number})=>{const p=this.toScreen(b);return {l:p.x,t:p.y,r:p.x+b.width*z,b:p.y+b.height*z}},pts=d.connectors.filter(w=>m.wires.includes(w.id)).flatMap(w=>wirePoints(d,w)).map(p=>this.toScreen(p)),all=d.shapes.filter(q=>!q.hidden&&q.kind!=='node').map(q=>({id:q.id,...seen(shapeBounds(q))})),mine=all.filter(q=>m.ids.includes(q.id));if(!pts.length&&!mine.length){this.dropNote();return}
+  const across=pts.length?pts.map(p=>p.x):mine.flatMap(q=>[q.l,q.r]),l=Math.min(...across,...mine.map(q=>q.l)),r=Math.max(...across,...mine.map(q=>q.r)),t=Math.min(...pts.map(p=>p.y),...mine.map(q=>q.t)),b=Math.max(...pts.map(p=>p.y),...mine.map(q=>q.b)),w=box.offsetWidth,h=box.offsetHeight,x=(Math.min(...across)+Math.max(...across)-w)/2,y=(t+b-h)/2,e=this.rulers.edge+6;
+  const cover=(u:Point)=>all.reduce((n,q)=>n+Math.max(0,Math.min(q.r,u.x+w)-Math.max(q.l,u.x))*Math.max(0,Math.min(q.b,u.y+h)-Math.max(q.t,u.y)),0),spots=[{x,y:b+14},{x,y:t-h-40},{x:l-w-34,y},{x:r+44,y}].map(u=>({x:Math.max(e,Math.min(this.root.clientWidth-w-8,u.x)),y:Math.max(e,Math.min(this.root.clientHeight-h-8,u.y))}));
+  let at=spots[0],least=Infinity;for(const u of spots){const n=cover(u);if(n<least-1){least=n;at=u}}box.style.left=Math.round(at.x)+'px';box.style.top=Math.round(at.y)+'px';
+ }
  /** The change first, then the wires that came by themselves: one step back takes only those away. They are shown until the next press. */
  private land(n:Drawing,select:readonly string[],wires:readonly string[]=[]):boolean{
-  const s=this.store,o=this.offers.get(n);if(!o)return s.commit(n,select,wires);if(o.plain!==s.drawing&&!s.commit(o.plain,select,wires))return false;
+  const s=this.store,o=this.offers.get(n);if(!o){const was=s.drawing;if(!s.commit(n,select,wires))return false;const how=this.how.get(n);if(how&&s.drawing!==was)this.tell(how,select,[],this.undo);return true}if(o.plain!==s.drawing&&!s.commit(o.plain,select,wires))return false;
   const plain=s.drawing;if(!s.commit(n,select,wires))return false;const had=plain.connectors.map(w=>wirePoints(plain,w)),on=(p:Point)=>had.some(l=>l.some((b,i)=>{const a=l[i-1];return !!a&&Math.abs(Math.hypot(a.x-p.x,a.y-p.y)+Math.hypot(b.x-p.x,b.y-p.y)-Math.hypot(a.x-b.x,a.y-b.y))<.05}));
   const fresh=s.drawing.connectors.filter(w=>!plain.connectors.some(q=>q.id===w.id)&&!wirePoints(s.drawing,w).every(on)).map(w=>w.id);this.made={plain,now:s.drawing,key:o.key,wires:fresh};this.lit=true;this.paint();
-  if(!this.toldAuto){this.toldAuto=true;this.on.report('已自動接線；接錯按 Ctrl+Z，只取消接線')}return true;
+  if(fresh.length)this.tell('已自動接線',select,fresh,{text:'取消接線',title:'Ctrl+Z；只取消接線，元件留著',run:()=>s.undo()});return true;
  }
  /** A part pulled out of the library: it is on the page as soon as the pointer is. */
  bring(kind:SymbolKind,e:PointerEvent){
   const s=this.store,id=s.id(),ghost=el('div','bd-ghost',partButton(kind,()=>{},false));document.body.append(ghost);let inside=false,last:Drawing|undefined,other:string|undefined;const shape=this.part0(newShape(id,kind,{x:0,y:0},styleFor(kind))),base=addShape(s.drawing,shape),from={x:0,y:0};
   // The window hears every move; the view asks again only when it has rolled under a still pointer.
   let heard:PointerEvent|undefined;this.from={x:e.clientX,y:e.clientY};this.session={move:(_,m)=>{if(m===heard)move(m)},up:()=>{}};const move=(m:PointerEvent)=>{heard=m;const r=this.svg.getBoundingClientRect();inside=m.clientX>r.left&&m.clientX<r.right&&m.clientY>r.top&&m.clientY<r.bottom;ghost.hidden=inside;ghost.style.transform=`translate(${m.clientX-26}px,${m.clientY-22}px)`;if(inside){const p=this.at(m);other=m.altKey?undefined:findReplaced(s.drawing,kind,p);if(other){last=this.replaced(s.drawing,other,kind);const b=shapeBounds(last.shapes.find(q=>q.id===other)!),z=this.view.zoom;this.preview(last,`<rect class="bd-swapped" x="${b.x-5/z}" y="${b.y-5/z}" width="${b.width+10/z}" height="${b.height+10/z}" rx="${4/z}" stroke-width="${2/z}"/>`);return}last=this.carry(base,[id],id,from,p.x||p.y?p:{x:.01,y:0},{altKey:m.altKey,shiftKey:false})}else{last=undefined;this.preview(s.drawing)}};
-  const done=(ok:boolean,m?:PointerEvent)=>{removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',stop);removeEventListener('keydown',key,true);ghost.remove();cancelAnimationFrame(this.frame);this.session=undefined;if(ok&&inside&&last){try{remember(kind);if(other){if(last===s.drawing)s.pick([other]);else s.commit(last,[other])}else if(this.land(this.settle(last,[id],!!m?.altKey),[id])&&!m?.altKey)this.laid={id,put:last,now:s.drawing}}catch(x){this.on.report(problem(x))}this.svg.focus({preventScroll:true})}this.paint()};
+  const done=(ok:boolean,m?:PointerEvent)=>{removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',stop);removeEventListener('keydown',key,true);ghost.remove();cancelAnimationFrame(this.frame);this.session=undefined;if(ok&&inside&&last){try{remember(kind);if(other){if(last===s.drawing)s.pick([other]);else if(s.commit(last,[other]))this.tell('已換掉原來的元件',[other],[],this.undo)}else if(this.land(this.settle(last,[id],!!m?.altKey),[id])&&!m?.altKey)this.laid={id,put:last,now:s.drawing}}catch(x){this.on.report(problem(x))}this.svg.focus({preventScroll:true})}this.paint()};
   const up=(m:PointerEvent)=>{move(m);done(true,m)},stop=()=>done(false),key=(k:KeyboardEvent)=>{if(k.key==='Escape'){k.stopImmediatePropagation();done(false)}};
   addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',stop);addEventListener('keydown',key,true);move(e);
  }
@@ -400,7 +422,7 @@ export class DiagramCanvas{
  /** Add a part without dragging: behind the chosen one when it has a free way out, else on an empty spot. */
  add(kind:SymbolKind,at?:Point){
   const s=this.store,d=s.drawing,one=s.shape,id=s.id();remember(kind);
-  if(one&&!at&&!one.locked&&spec(kind).ports.length){const t=spec(one.kind).through??[],gated=kind==='vgg'&&shapePorts(one).some(p=>p.id==='gate'),ports=shapePorts(one).filter(p=>freePort(d,{shapeId:one.id,portId:p.id})&&(!gated||p.id==='gate')),port=this.wanted(one,ports,kind)??ports.find(p=>t.some(q=>q[1]===p.id)&&p.id!=='in')??(t.length&&ports.length===shapePorts(one).length?undefined:ports[0]);if(port){this.next({shapeId:one.id,portId:port.id},kind);return}}
+  if(one&&!at&&!one.locked&&spec(kind).ports.length){const t=spec(one.kind).through??[],gated=kind==='vgg'&&shapePorts(one).some(p=>p.id==='gate'),ports=shapePorts(one).filter(p=>freePort(d,{shapeId:one.id,portId:p.id})&&(!gated||p.id==='gate')),port=this.wanted(one,ports,kind)??ports.find(p=>t.some(q=>q[1]===p.id)&&p.id!=='in')??(t.length&&ports.length===shapePorts(one).length?undefined:ports[0]);if(port){const was=s.drawing;this.next({shapeId:one.id,portId:port.id},kind);if(s.drawing!==was)this.teach('已接在選取的元件後面',s.ids,{text:'分開放',title:'不接線，放到空白處',run:()=>{s.undo();s.pick([]);this.add(kind)}});return}}
   const c=at??(d.shapes.some(q=>!q.hidden)||kind==='annotation'?this.middle:this.start),p=this.snapped(c);if(kind==='annotation'){this.newText(c);return}let q=this.part0(newShape(id,kind,p,styleFor(kind)));if(!at)for(let i=0;i<24&&d.shapes.some(o=>!o.hidden&&q.x<o.x+o.width+20&&o.x<q.x+q.width+20&&q.y<o.y+o.height+20&&o.y<q.y+q.height+20);i++)q={...q,x:q.x+(i%6===5?-500:100),y:q.y+(i%6===5?100:0)};
   if(s.edit(v=>this.placed(addShape(v,q),[id]),[id]))this.reveal(shapeBounds(q));
  }
@@ -555,7 +577,9 @@ export class DiagramCanvas{
  /** Escape leaves whatever is going on, one step at a time. Returns false when nothing was. */
  escape():boolean{if(this.session){this.session.cancel?.();this.session=undefined;cancelAnimationFrame(this.frame);this.paint();return true}if(this.strip){this.closeStrip();return true}if(this.pen.length||this.mode!=='select'){this.pen=[];this.setMode('select');return true}if(this.nodes||this.pins||this.named){this.nodes=this.pins=this.named='';this.overlay();return true}if(this.store.inside)return this.store.leave();if(this.store.any){this.store.pick([]);return true}if(this.checking){this.check(false);this.on.mode(this.mode);return true}return false}
  remove(){const s=this.store;if(this.named){const id=this.named;this.named='';s.edit(d=>placeCaption(d.shapes.find(q=>q.id===id)?.params?setParams(renameShape(d,id,''),[id],{hidden:true}):renameShape(d,id,''),[id],undefined));return}const ids=s.chosen,lines=s.links;if(!s.any)return;if(ids.size&&!lines.size&&[...ids].every(id=>s.drawing.shapes.find(q=>q.id===id)?.locked)){this.on.report('這個物件鎖定了；先解除鎖定');return}
-  s.edit(d=>{const cut=bridgeParts([...lines].reduce((n,id)=>removeWire(n,id),d),ids);return tidyLines(healNodes(d,{...cut,shapes:cut.shapes.filter(q=>!ids.has(q.id)||q.locked),connectors:cut.connectors.filter(w=>![w.from,w.to].some(e=>ids.has(e.shapeId)&&!d.shapes.find(q=>q.id===e.shapeId)?.locked))}))},[])}
+  const was=s.drawing,out=(d:Drawing,whole:boolean)=>{const bare=[...lines].reduce((n,id)=>removeWire(n,id),d),cut=whole?bridgeParts(bare,ids):bare;return tidyLines(healNodes(d,{...cut,shapes:cut.shapes.filter(q=>!ids.has(q.id)||q.locked),connectors:cut.connectors.filter(w=>![w.from,w.to].some(e=>ids.has(e.shapeId)&&!d.shapes.find(q=>q.id===e.shapeId)?.locked))}))};
+  const pick=[...ids],links=[...lines];if(!s.edit(d=>out(d,true),[]))return;const near=new Set(was.connectors.filter(w=>[w.from,w.to].some(e=>pick.includes(e.shapeId))).map(w=>w.id)),shut=s.drawing.connectors.filter(w=>near.has(w.id)&&!pick.includes(w.from.shapeId)&&!pick.includes(w.to.shapeId)).map(w=>w.id);
+  if(shut.length)this.tell('兩邊的線已接起來',[],shut,{text:'改成斷開',title:'刪掉元件，線也不接',run:()=>{s.undo();s.chosen=new Set(pick);s.links=new Set(links);s.edit(d=>out(d,false),[])}})}
  /** An arrow key: the chosen things go to the next line of the grid, or by half a millimetre. */
  walk(x:number,y:number,small=false){const s=this.store,ids=s.ids;if(!ids.length)return;const a=anchorOf(s.drawing,[ids[0]]),g=this.net,step=small?MM/2:g.snap;this.nudge(stepTo(a.x,g.x,step,x),stepTo(a.y,g.y,step,y))}
  /** Put what is there on the grid: every chosen thing by itself, or the whole page without pulling it apart. */

@@ -104,7 +104,7 @@ export class DiagramStore{
  }
  /** A Visio drawing: every page becomes a page here. */
  async importVisio(bytes:ArrayBuffer,snap=true){
-  try{const {pages,notes}=await parseVsdx(bytes);this.receive(snap?pages.map(p=>isBackground(pages,p.id)?p:{...p,drawing:adopt(p.drawing,()=>this.id())}):pages,notes.length?`；${notes.join('，')}`:'')}catch(e){this.host.report('不能讀取這個 Visio 檔：'+(/[\u4e00-\u9fff]/.test((e as Error).message)?(e as Error).message:'格式不對或檔案損壞'))}
+  try{const {pages,notes}=await parseVsdx(bytes);this.receive(snap?pages.map(p=>isBackground(pages,p.id)?p:{...p,drawing:adopt(p.drawing,()=>this.id())}):pages,(snap?'；位置已靠齊格線，外形不變':'')+(notes.length?`；${notes.join('，')}`:''))}catch(e){this.host.report('不能讀取這個 Visio 檔：'+(/[\u4e00-\u9fff]/.test((e as Error).message)?(e as Error).message:'格式不對或檔案損壞'))}
  }
  /** Files saved by the earlier diagram editor, a whole book or one page, arrive as new pages. */
  import(text:string,name:string){
