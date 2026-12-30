@@ -7,6 +7,7 @@ import type {Curve} from '../../../packages/chart/multi';
 import {DOUBTFUL,doubts,FINE,index,type NetworkView} from '../../../packages/model/network';
 import {benchPalette} from '../../../packages/model/origin-style';
 import {writeTouchstone} from '../../../packages/project/touchstone-writer';
+import {madeBy} from '../program';
 import {download} from '../browser/export';
 import {act,el,entry,refill} from '../dom';
 import {frequencyRange,networkTrace,newPlot,plotFile,shortName} from '../files';
@@ -39,7 +40,7 @@ export class ResultView {
  private get outcome():Outcome|undefined{return this.devices[this.at]?.outcome}
  private get info():ResultInfo{return this.devices[this.at].info!}
  clear(){this.devices=[];this.at=0;delete this.range;this.ranging=0;this.against='';this.added={}}
- private text(d:Device){const o=d.outcome!,info=d.info!,range=d===this.devices[this.at]&&this.range,n=outcomeNetwork(o),lost=o.rows.length-n.freqHz.length,bad=o.rows.filter(r=>'s' in r&&r.suspect).length,weak=o.rows.filter(r=>'s' in r&&r.weak&&!r.suspect).length;return `! ${info.method}，${n.freqHz.length} / ${o.rows.length} 個頻率點有解${bad?`，其中 ${bad} 點標準件互相對不上、不可信`:''}${weak?`，${weak} 點誤差較大`:''}${lost?`；${lost} 個解不出來的頻率沒有寫入`:''}\n${info.assumed.map(t=>`! ${t.replace(/[\r\n]+/g,' ')}\n`).join('')}${range?`! ${this.spread(true)}\n`:''}`+writeTouchstone(n)}
+ private text(d:Device){const o=d.outcome!,info=d.info!,range=d===this.devices[this.at]&&this.range,n=outcomeNetwork(o),lost=o.rows.length-n.freqHz.length,bad=o.rows.filter(r=>'s' in r&&r.suspect).length,weak=o.rows.filter(r=>'s' in r&&r.weak&&!r.suspect).length;return `! ${info.method}，${n.freqHz.length} / ${o.rows.length} 個頻率點有解${bad?`，其中 ${bad} 點標準件互相對不上、不可信`:''}${weak?`，${weak} 點誤差較大`:''}${lost?`；${lost} 個解不出來的頻率沒有寫入`:''}\n${info.assumed.map(t=>`! ${t.replace(/[\r\n]+/g,' ')}\n`).join('')}${range?`! ${this.spread(true)}\n`:''}`+writeTouchstone(n,madeBy)}
  private file(d:Device){return `${d.name.replace(/[\\/:*?"<>|]/g,' ')}_校正.s${d.outcome!.ports}p`}
  private get done(){return this.devices.filter(d=>d.outcome)}
  /** Results as files of the project, made once. */

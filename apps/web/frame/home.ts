@@ -8,9 +8,9 @@ import {icon} from './icons';
 /** File page: what can be done with projects, those used lately, and a look at the one chosen. One press looks, two open. */
 export class HomePage{
  readonly root=el('section','b-page w-home');private readonly side=el('aside','');private readonly list=el('div','w-lst');private readonly head=el('h2','','最近');private readonly look=el('div','w-pre');private stored=false;private recent:RecentProject[]=[];private chosen='';private shape='';private readonly pictures=new Map<string,string>();
- constructor(private readonly host:BenchHost,/** Back to the open project. */private readonly back:()=>void,blank:()=>void,draw:()=>void){
+ constructor(private readonly host:BenchHost,/** Back to the open project. */private readonly back:()=>void,blank:()=>void,draw:()=>void,about:()=>void){
   const p=host.project,item=(i:string,text:string,run:()=>void)=>{const b=act('',run,'w-do');b.append(icon(i),el('span','',text));return b};
-  this.side.append(item('open','開啟專案',()=>void p.open()),item('imp','匯入量測檔',()=>press('file')),item('data','新增空白表格',blank),item('diagram','畫方塊圖',draw),item('demo','示範資料',()=>void p.demo()),el('hr'),item('save','儲存',()=>void p.write()),item('copy','另存新檔',()=>void p.write(true)));
+  this.side.append(item('open','開啟專案',()=>void p.open()),item('imp','匯入量測檔',()=>press('file')),item('data','新增空白表格',blank),item('diagram','畫方塊圖',draw),item('demo','示範資料',()=>void p.demo()),el('hr'),item('save','儲存',()=>void p.write()),item('copy','另存新檔',()=>void p.write(true)),el('hr'),item('key','關於',about));
   this.list.setAttribute('role','listbox');this.list.setAttribute('aria-label','最近的專案');this.list.onkeydown=e=>this.key(e);
   this.root.append(this.side,el('div','w-mid',this.head,this.list),this.look);
   host.hasStored().then(v=>{this.stored=v;this.shape='';this.update()},()=>{});void this.refresh();

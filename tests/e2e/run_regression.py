@@ -16,7 +16,7 @@ SUITES = {
               'bench-analyses.cjs', 'bench-mouse.cjs', 'line-characterization.cjs',
               'bench-pull.cjs', 'bench-cells.cjs', 'bench-follow.cjs', 'bench-diagram-change.cjs', 'bench-jobs.cjs'),
     # What comes in, what is kept and what goes out.
-    'files': ('bench-import.cjs', 'bench-project.cjs', 'bench-safety.cjs', 'bench-compat.cjs', 'bench-untrusted.cjs', 'bench-shared-spec.cjs'),
+    'files': ('bench-import.cjs', 'bench-project.cjs', 'bench-safety.cjs', 'bench-compat.cjs', 'bench-untrusted.cjs', 'bench-shared-spec.cjs', 'bench-about.cjs'),
 }
 
 

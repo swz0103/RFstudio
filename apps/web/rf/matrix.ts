@@ -2,6 +2,7 @@ import {networkSweep,renormalizationSweep,type SweepSample} from '../../../packa
 import {reasonOf} from '../../../packages/calibration/workflow';
 import type {Complex} from '../../../packages/rf-core/complex';
 import {writeTouchstone} from '../../../packages/project/touchstone-writer';
+import {madeBy} from '../program';
 import {act,el,refill} from '../dom';
 import {frac,steps,v} from '../cal/formulas';
 import {shortName} from '../files';
@@ -28,7 +29,7 @@ export class MatrixTool extends NetworkTool{
   catch(e){this.refuse(other?'換不了參考阻抗':'算不出來',plain(e,'請換一個檔案'),...head);return}
   const now=rows[k],m=now.status==='ok'?now.matrix:undefined,title=KINDS.find(q=>q[0]===this.kind)![1],file=shortName(f.source)+(other?`_${show(to)}${x?(x<0?'-':'+')+'j'+show(Math.abs(x)):''}ohm`:''),[ci,cj]=this.cell;
   const list:Row[]=rows.map(r=>r.status==='ok'?{hz:r.frequencyHz,s:r.matrix}:{hz:r.frequencyHz,reason:reasonOf(r.diagnostic)}),text=()=>this.touchstone(list,p,to,`參考阻抗由 ${show(from)} ohm 換成 ${show(to)} ohm`);
-  this.title(`${ghz(now.frequencyHz)} 的 ${title} 參數`,other&&this.lost(list)||(m?`${shortName(f.source)}　${p} 埠　${show(from)} Ω${other?` 換成 ${z} Ω`:''}`:'這個頻率算不出來，矩陣接近奇異'),...(!other?[act('輸出 S'+p+'P',()=>this.write(`${file}_整理.s${p}p`,()=>writeTouchstone(n)),'b-link')]:x?[]:[this.keep(`${file}.s${p}p`,text),act('輸出 S'+p+'P',()=>this.write(`${file}.s${p}p`,text),'b-link')]),
+  this.title(`${ghz(now.frequencyHz)} 的 ${title} 參數`,other&&this.lost(list)||(m?`${shortName(f.source)}　${p} 埠　${show(from)} Ω${other?` 換成 ${z} Ω`:''}`:'這個頻率算不出來，矩陣接近奇異'),...(!other?[act('輸出 S'+p+'P',()=>this.write(`${file}_整理.s${p}p`,()=>writeTouchstone(n,madeBy)),'b-link')]:x?[]:[this.keep(`${file}.s${p}p`,text),act('輸出 S'+p+'P',()=>this.write(`${file}.s${p}p`,text),'b-link')]),
    act(rows.length>1?'輸出全部頻率':'輸出數值',()=>this.csv(`${file}_${title}.csv`,[['頻率 (Hz)',...Array.from({length:p*p},(_,q)=>{const i=Math.floor(q/p),j=q%p,u=this.unit(i,j);return [`${this.name(i,j,p)} 實部${u&&` (${u})`}`,`${this.name(i,j,p)} 虛部${u&&` (${u})`}`]}).flat()],...rows.map(r=>[r.frequencyHz,...Array.from({length:p*p},(_,q)=>r.status==='ok'?[r.matrix![Math.floor(q/p)][q%p].re,r.matrix![Math.floor(q/p)][q%p].im]:['','']).flat()])]),'b-primary'));
   const write=(z:Complex)=>this.form2==='ma'?`${show(Math.hypot(z.re,z.im),5)} ∠ ${show(Math.atan2(z.im,z.re)*180/Math.PI,4)}°`:`${show(z.re,5)} ${z.im<0?'−':'+'} j${show(Math.abs(z.im),5)}`;
   this.table.style.setProperty('--n',String(p));

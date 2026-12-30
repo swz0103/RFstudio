@@ -24,7 +24,7 @@ const pass = n => console.log('PASS', n);
   await p.goto(url); await p.locator('#bench').waitFor();
   assert.equal(await p.locator('.b-saved').textContent(), '', 'nothing to save yet');
   assert.ok(await button('匯入量測檔').isVisible());
-  assert.deepEqual(await p.locator('.w-do').allTextContents(), ['開啟專案', '匯入量測檔', '新增空白表格', '畫方塊圖', '示範資料', '儲存', '另存新檔']); assert.deepEqual(await p.locator('.b-nav button').allTextContents(), ['檔案', '校正', '圖表', '分析', '方塊圖']);
+  assert.deepEqual(await p.locator('.w-do').allTextContents(), ['開啟專案', '匯入量測檔', '新增空白表格', '畫方塊圖', '示範資料', '儲存', '另存新檔', '關於']); assert.deepEqual(await p.locator('.b-nav button').allTextContents(), ['檔案', '校正', '圖表', '分析', '方塊圖']);
   pass('the file page offers what can be started');
 
   await p.locator('#file').setInputFiles(files);
@@ -78,7 +78,7 @@ const pass = n => console.log('PASS', n);
   assert.ok(await p.locator('.b-near.bad').isVisible(), 'and is said where it was pressed');
   pass('saved state is honest: unsaved, saved in this browser, failed');
 
-  await p.locator('.b-name').click(); await p.locator('.b-menu').getByText('匯入檔案').click(); await settle();
+  await p.locator('.b-name').click(); await p.locator('.b-menu').getByText(/　匯入/).first().click(); await settle();
   assert.equal(await p.locator('.b-chart .b-file').count(), 3); assert.equal(await lines(), 0, 'history returns to the state after import');
   for (let i = 0; i < 12 && !await button('重做').isDisabled(); i++) await button('重做').click();
   assert.equal(await lines(), 3); pass('history goes back to a named step and forward again');

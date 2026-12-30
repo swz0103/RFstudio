@@ -29,6 +29,7 @@ import {BrowserParser} from './browser/parser';
 import * as localFile from './browser/local-file';
 import {csvCell} from '../../packages/format/csv';
 import {el} from './dom';
+import {madeBy} from './program';
 import {diagramPicture,hasDrawing,projectPicture} from './recent';
 
 const DEMO='# RI GHz S R 75\n1 .1 0 .8 0 .02 0 .2 0\n2 .05 0 .6 0 .02 0 .3 0\n3 .2 0 .4 0 .01 0 .1 0';
@@ -66,6 +67,8 @@ export class Project {
  private failed=false;private arrived:string[]=[];
  /** Revision that is the same as the project file: just opened from it, or written and read back. A download proves nothing. */
  private fileRevision:number|undefined;private handle:localFile.ProjectHandle|undefined;private name:string|undefined;
+ /** Program that wrote the open project; empty for a new one. */
+ savedBy='';
  private recentId=newId();private recentRevision=0;private timer=0;private warned='';
  constructor(private readonly on:ProjectEvents){
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')void this.remember()});
@@ -118,7 +121,8 @@ export class Project {
  import(files:readonly ImportFile[]){return this.task(()=>this.load(files))}
  importText(name:string,text:string){const bytes=new TextEncoder().encode(text).buffer as ArrayBuffer;return this.import([{name,size:bytes.byteLength,arrayBuffer:async()=>bytes}])}
  /** A table worked out from data of the project, which goes on following them. */
- async result(name:string,text:string,made:Recipe):Promise<string>{
+ async result(name:string,text:string,from:Recipe):Promise<string>{
+  const made:Recipe={...from,by:madeBy};
   // The same numbers from other data are another result.
   for(;;){const id=await sha256(new TextEncoder().encode(text).buffer as ArrayBuffer),old=this.workspace.retainedSources.find(s=>s.id===id);if(!old||JSON.stringify(old.made)===JSON.stringify(made)&&this.workspace.sources.some(s=>s.id===id))break;text+='\n'}
   const bytes=new TextEncoder().encode(text).buffer as ArrayBuffer,id=await sha256(bytes);await this.task(()=>this.load([{name,size:bytes.byteLength,arrayBuffer:async()=>bytes}],made));return this.workspace.sources.some(s=>s.id===id)?id:'';
@@ -127,7 +131,7 @@ export class Project {
  /** Let a result follow its data, or keep the numbers it has now. */
  follow(id:string,on:boolean){
   const s=this.workspace.sources.find(v=>v.id===id);if(this.busy||!s?.made)return;
-  try{const said=on?'跟著原始數據更新':'不再跟著更新';this.action=said;const held=on?undefined:this.base(s).value.table?.rows;this.workspace.setMade(id,{work:s.made.work,...(held?{held:held.map(r=>[...r])}:{})},(sources,plots)=>this.check(sources,plots,new Set([id])));this.edited();this.on.draw();this.on.report(said)}catch(e){this.on.report(say(e))}
+  try{const said=on?'跟著原始數據更新':'不再跟著更新';this.action=said;const held=on?undefined:this.base(s).value.table?.rows;this.workspace.setMade(id,{work:s.made.work,...(s.made.by?{by:s.made.by}:{}),...(held?{held:held.map(r=>[...r])}:{})},(sources,plots)=>this.check(sources,plots,new Set([id])));this.edited();this.on.draw();this.on.report(said)}catch(e){this.on.report(say(e))}
  }
  demo(){return this.importText('示範.s2p',DEMO)}
  /** Something kept outside the chart history changed: the title, the leave question and the copy in this browser follow. */
@@ -169,8 +173,8 @@ export class Project {
 
  // ---- Saving ----
  save():{kind:SaveKind;name:string|undefined}{const r=this.workspace.revision;return {kind:this.failed?'failed':r===0&&!this.name?'empty':this.fileRevision===r?'saved':this.state.isSaved(r)?'local':'dirty',name:this.name}}
- private checked(){const s=this.workspace.snapshot();for(const p of s.plots)validateMarkers(p,this.resolve(p,s.sources));return s}
- private pack(s=this.checked()){return packBinary([...s.sources],s.plots,s.view,s.plotView,s.overviewColumns,s.diagram,s.calibration,s.tools)}
+ private checked(){const s={...this.workspace.snapshot(),program:madeBy};for(const p of s.plots)validateMarkers(p,this.resolve(p,s.sources));return s}
+ private pack(s=this.checked()){return packBinary([...s.sources],s.plots,s.view,s.plotView,s.overviewColumns,s.diagram,s.calibration,s.tools,s.program)}
  private async checkpoint(){
   const snapshot=this.checked();
   try{const r=await saveWorkspace(snapshot,this.state.generation);this.state.acknowledge(r.generation,r.revision);this.failed=false;this.sync();this.on.report('已存在瀏覽器裡，並讀回確認')}
@@ -208,7 +212,7 @@ export class Project {
  // ---- Opening ----
  /** Everything was checked before this: the open project is replaced as a whole. */
  private publish(a:Awaited<ReturnType<typeof unpackProject>>,id=newId()){
-  this.handle=undefined;this.name=undefined;this.fileRevision=undefined;this.recentId=id;this.recentRevision=-1;this.failed=false;
+  this.handle=undefined;this.name=undefined;this.fileRevision=undefined;this.recentId=id;this.recentRevision=-1;this.failed=false;this.savedBy='program' in a?a.program??'':'';
   this.workspace.reset(a.sources,a.plots,{view:a.view,plotView:a.plotView,overviewColumns:a.overviewColumns??1},'diagram' in a?a.diagram:undefined,'calibration' in a?a.calibration:undefined,'tools' in a?a.tools:undefined);
   this.state.invalidate();this.prune();this.sync();this.on.draw();this.on.opened();
  }
@@ -259,7 +263,7 @@ export class Project {
   if(w.sources.reduce((n,s)=>n+sourceByteLength(s),0)>RECENT_BYTES){this.unprotected('專案較大，不會自動備份');return}
   try{
    const id=this.recentId,name=(this.name??(w.sources[0]?sourceLabel(w.sources[0]):undefined)??w.plots[0]?.title??(hasDrawing(w.diagram)?w.diagram.pages[0].name:'')).replace(/\.[^.]+$/,'')||'未命名';
-   const s=w.snapshot(),plot=s.plots.find(p=>p.id===s.plotView&&p.traces.length)??s.plots.find(p=>p.traces.length),picture=plot?projectPicture(plot,this.resolve(plot,s.sources)):diagramPicture(s.diagram);
+   const s={...w.snapshot(),program:madeBy},plot=s.plots.find(p=>p.id===s.plotView&&p.traces.length)??s.plots.find(p=>p.traces.length),picture=plot?projectPicture(plot,this.resolve(plot,s.sources)):diagramPicture(s.diagram);
    await rememberProject({id,name,at:Date.now(),picture,archive:await this.pack(s)});if(id===this.recentId)this.recentRevision=revision;this.warned='';this.on.remembered();
   }catch(e){this.unprotected(full(e)?'瀏覽器空間不足，無法自動備份':'無法自動備份')}
  }

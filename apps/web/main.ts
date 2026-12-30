@@ -1,6 +1,7 @@
 import {DRAWING_FILE} from './diagram/page';
 import {sha256} from '../../packages/model/source';
 import {byId} from './dom';
+import {watchFaults} from './faults';
 import type {BenchHost} from './host';
 import {initMenus} from './menu';
 import {newId,Project} from './project';
@@ -11,6 +12,7 @@ let bench:Bench|undefined;
 const status=byId('status'),report=(message:string,plain=false)=>{status.dataset.plain=plain?'1':'';status.textContent=message};
 const project=new Project({changed(own){bench?.changed(own)},draw(){bench?.draw()},report,imported(ids){bench?.imported(ids)},remembered(){bench?.remembered()},opened(){bench?.opened()}});
 const {workspace}=project;
+watchFaults(report);
 
 const host:BenchHost={
  sources:()=>workspace.sources,plots:()=>workspace.plots,plotView:()=>workspace.presentation.plotView,

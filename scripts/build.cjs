@@ -1,6 +1,6 @@
 // Puts the compiled modules, styles, fonts and pictures into one file that opens without a server.
 // node scripts/build.cjs [compiled folder] [output file]
-const fs=require('node:fs'),path=require('node:path'),ts=require('typescript'),{createHash}=require('node:crypto');
+const fs=require('node:fs'),path=require('node:path'),ts=require('typescript'),{createHash}=require('node:crypto'),{execFileSync}=require('node:child_process');
 const root=path.join(__dirname,'..'),web=path.join(root,'apps/web');
 const buildDir=path.resolve(root,process.argv[2]??'build'),output=path.resolve(root,process.argv[3]??'release/RF_Studio.html');
 const read=file=>fs.readFileSync(file,'utf8');
@@ -41,7 +41,14 @@ const boards=fs.readdirSync(path.join(web,'assets/boards')).sort().map(f=>'.b-im
 const scripts=['window.rfParserWorker='+JSON.stringify(bundle('apps/web/browser/parser-worker.js')).replace(/</g,'\\u003c')+';',bundle('apps/web/main.js')].map(t=>t.replace(/\r\n?/g,'\n'));
 const mark=text=>"'sha256-"+createHash('sha256').update(text).digest('base64')+"'";
 const policy=["default-src 'none'",'script-src '+scripts.map(mark).join(' '),"style-src 'unsafe-inline'",'img-src data: blob:','font-src data:','worker-src blob:',"connect-src 'none'","base-uri 'none'","form-action 'none'"].join('; ');
+/** Version, commit and its date, the same for every build of one commit; "+" says that the files were changed since. */
+const git=(...args)=>{try{return execFileSync('git',args,{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim()}catch{return ''}};
+const commit=git('rev-parse','--short=12','HEAD'),version=[JSON.parse(read(path.join(root,'package.json'))).version,...(commit?[commit+(git('status','--porcelain','--untracked-files=no')?'+':''),git('show','-s','--format=%cs','HEAD')]:[])].join(' ');
+const words=text=>text.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]);
 const parts={
+ __VERSION__:version,
+ // The fonts are inside the file, so their licences travel with it.
+ __LICENSES__:['INTER-LICENSE.txt','NOTO-LICENSE.txt'].map(f=>words(read(path.join(web,'assets',f)).replace(/\r\n/g,'\n').trim())).join('\n\n'),
  __STYLES__:read(path.join(web,'base.css')),
  __FONT__:"@font-face{font-family:Inter;font-weight:100 900;src:url("+asset('inter-latin.woff2','font/woff2')+") format('woff2')}",
  // Only for the interface: exported pictures carry the face above, and this one would make every one of them 2 MB larger.

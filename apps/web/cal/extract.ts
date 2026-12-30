@@ -6,6 +6,7 @@ import {zipFiles} from '../../../packages/chart/export';
 import type {Curve} from '../../../packages/chart/multi';
 import {index,type Network,type NetworkView} from '../../../packages/model/network';
 import {writeTouchstone} from '../../../packages/project/touchstone-writer';
+import {madeBy} from '../program';
 import {download} from '../browser/export';
 import {act,el,entry,refill} from '../dom';
 import {frequencyRange,shortName} from '../files';
@@ -75,7 +76,7 @@ export class ExtractView {
   const use=act('用在校正',()=>this.use(fits.map(({kind,fit})=>({kind,values:{...fit.parametersSI,...fit.offset}}))),'b-primary'),out=act('輸出模型檔',save,'b-link');use.disabled=out.disabled=!fits.length;
   refill(this.head,el('div','',el('h1','',title),el('p','b-note',say)),el('div','b-actions',act('回到校正',()=>this.back(),'b-link'),out,use));
  }
- private model(k:Kind,fit:Fit){return {name:`${NAME[k]}_模型.s${k==='thru'?2:1}p`,text:writeTouchstone(kitModelNetwork(fit))}}
+ private model(k:Kind,fit:Fit){return {name:`${NAME[k]}_模型.s${k==='thru'?2:1}p`,text:writeTouchstone(kitModelNetwork(fit),madeBy)}}
  private drawAll(){
   const picked=this.picked,rows=KINDS.flatMap(kind=>{const id=picked[kind];return id?[{kind,q:this.state(kind,picked)}]:[]}),done=rows.filter(r=>r.q).length,busy=done<rows.length;
   const good=rows.flatMap(({kind,q})=>q?.fit?.accepted?[{kind,fit:q.fit}]:[]),bad=rows.filter(r=>r.q&&!r.q.fit?.accepted).map(r=>NAME[r.kind]),worst=good.reduce<(typeof good)[number]|undefined>((a,b)=>a&&a.fit.maxError>=b.fit.maxError?a:b,undefined);

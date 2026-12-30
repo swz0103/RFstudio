@@ -17,6 +17,8 @@ export interface WorkspaceSnapshot extends WorkspacePresentation {
  readonly diagram?:DrawingBook|undefined;
  readonly calibration?:CalibrationSetup|undefined;
  readonly tools?:ToolSettings|undefined;
+ /** The program that writes the file. */
+ readonly program?:string|undefined;
 }
 export function defaultPresentation():WorkspacePresentation{return {view:null,overviewColumns:1};}
 /** Structural/reference validation is shared with the codec; data selection requires

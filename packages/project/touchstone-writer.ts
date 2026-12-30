@@ -9,12 +9,12 @@ function qualityLines(n:NetworkView):string{
  return write('unreliable',runs(DOUBTFUL))+write('weak',runs(WEAK))+write('unsolved',n.gaps??[]);
 }
 /** Strict Touchstone 1.x S RI Hz, common positive real Z0.
- * A masked sample cannot be represented faithfully: reject rather than fill. */
-export function writeTouchstone(n:NetworkView):string{
+ * A masked sample cannot be represented faithfully: reject rather than fill. `by` names the program in the first lines. */
+export function writeTouchstone(n:NetworkView,by=''):string{
  const p=n.ports,z=n.z0[0]?.re,count=n.freqHz.length;
  if(!Number.isSafeInteger(p)||p<1||p>16||!count||n.waveDef!=='power'||!Number.isFinite(z)||z<=0||n.z0.length!==p||n.z0.some(v=>v.re!==z||v.im!==0))throw Error('不支援的 Touchstone 輸出網路');
  if(n.data.length!==2*count*p*p||n.mask.length!==count*p*p)throw Error('網路尺寸錯誤');
- const chunks=['! RF Studio S RI export; not original measurement bytes\n'+qualityLines(n)+'# Hz S RI R '+z+'\n'];
+ const chunks=['! RF Studio S RI export; not original measurement bytes\n'+(by?'! '+by+'\n':'')+qualityLines(n)+'# Hz S RI R '+z+'\n'];
  let size=chunks[0].length,prev=-Infinity;
  const number=(x:number)=>Object.is(x,-0)?'-0':String(x);
  for(let k=0;k<count;k++){

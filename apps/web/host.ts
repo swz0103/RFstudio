@@ -30,7 +30,7 @@ export interface BenchHost {
  /** Projects used lately, kept in this browser. */
  recent:{list():Promise<RecentProject[]>;open(p:RecentProject):Promise<boolean>;forget(id:string):Promise<void>;current():string};
  /** Saving, opening and copies in this browser. */
- project:Pick<Project,'write'|'open'|'keep'|'restore'|'recover'|'demo'>;
+ project:Pick<Project,'write'|'open'|'keep'|'restore'|'recover'|'demo'|'savedBy'>;
  history():{past:number;future:number;last:string};
  undo():void;redo():void;
  rename(id:string,name:string):void;
