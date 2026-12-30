@@ -26,7 +26,7 @@ def download(page,button):
     with page.expect_download() as info:
         button.click()
     data=Path(info.value.path()).read_bytes()
-    page.wait_for_function("!document.querySelector('#bench').inert")
+    page.wait_for_function("() => !document.querySelector('#bench').inert")
     return data
 def rows(data):
     return list(csv.reader(io.StringIO(data.decode("utf-8-sig"))))
@@ -139,7 +139,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         p.on("pageerror",lambda e:errors.append(str(e)))
         p.goto(PAGE)
         p.locator("#file").set_input_files(str(file))
-        p.wait_for_function("document.querySelector('#status').textContent.startsWith('已匯入') && !document.querySelector('#bench').inert")
+        p.wait_for_function("() => document.querySelector('#status').textContent.startsWith('已匯入') && !document.querySelector('#bench').inert")
         _,s=sheet(p);s=np.array(s,dtype=float);assert s.shape==(len(n),1+2*ports**2)
         numeric(s[:,0]*1e9,n.f,atol=1e-3,rtol=1e-15)
         numeric((s[:,1::2]+1j*s[:,2::2]).reshape(n.s.shape),n.s,atol=1e-12,rtol=1e-10)
@@ -224,7 +224,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
             image.verify()
         binary,before=saved(p)
         p.goto('about:blank');p.goto(PAGE);p.locator("#project").set_input_files({"name":"roundtrip.rfproject","mimeType":"application/octet-stream","buffer":binary})
-        p.wait_for_function("document.querySelector('#status').textContent.includes('檔案沒有損壞') && !document.querySelector('#bench').inert")
+        p.wait_for_function("() => document.querySelector('#status').textContent.includes('檔案沒有損壞') && !document.querySelector('#bench').inert")
         go(p,'圖表');again,after=saved(p);assert after==before and again==binary,'binary roundtrip not byte-exact'
         panel=style(p,'檔案');panel.get_by_label('檔案格式',exact=True).select_option('svg')
         assert download(p,panel.get_by_role('button',name='輸出',exact=True))==svg,'SVG roundtrip not byte-exact'

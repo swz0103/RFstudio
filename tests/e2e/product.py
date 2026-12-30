@@ -52,7 +52,7 @@ class Analysis:
 def bring(page, files):
     """Bring files into the project."""
     page.locator('#file').set_input_files([str(f) for f in files] if isinstance(files, (list, tuple)) else str(files))
-    page.wait_for_function("document.querySelector('#status').textContent.startsWith('已匯入') && !document.querySelector('#bench').inert")
+    page.wait_for_function("() => document.querySelector('#status').textContent.startsWith('已匯入') && !document.querySelector('#bench').inert")
 
 
 def pick_file(page, field, name):
@@ -229,7 +229,7 @@ def saved(page):
     assert data[:8] == b'RFSBIN01'
     manifest = data[76:76 + struct.unpack_from('<I', data, 8)[0]]
     assert hashlib.sha256(manifest).hexdigest().encode() == data[12:76]
-    page.wait_for_function("!document.querySelector('#bench').inert")
+    page.wait_for_function("() => !document.querySelector('#bench').inert")
     return data, json.loads(manifest)
 
 

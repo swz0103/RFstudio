@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
     page.goto(PAGE)
     page.locator('#file').set_input_files([str(v) for v in files.values()])
-    page.wait_for_function("document.querySelector('#status').textContent.startsWith('已匯入') && !document.querySelector('#bench').inert")
+    page.wait_for_function("() => document.querySelector('#status').textContent.startsWith('已匯入') && !document.querySelector('#bench').inert")
     def compare(a,b):
         tool=Analysis(page,'兩檔比較');tool.pick(Path(a).name);tool.pick(Path(b).name,1)
         rows=[r for r in csv.reader(io.StringIO(tool.export('輸出報告').decode('utf-8-sig'))) if r];head={r[0]:r[1] for r in rows[:7]}
@@ -62,7 +62,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         assert hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()==sha
         path=tmp/name;path.write_bytes(data);reflect[name]=rf.Network(str(path));files[name]=path;ids[name]=hashlib.sha256(data).hexdigest()
     page.locator('#file').set_input_files([str(files[k]) for k in reflect])
-    page.wait_for_function("document.querySelector('#status').textContent.startsWith('已匯入') && !document.querySelector('#bench').inert")
+    page.wait_for_function("() => document.querySelector('#status').textContent.startsWith('已匯入') && !document.querySelector('#bench').inert")
     q=compare(*reflect);a,b=reflect.values();diff=a.s-b.s
     assert abs(q['max_error']-np.max(np.abs(diff)))<1e-12 and abs(q['rms_error']-np.sqrt(np.mean(np.abs(diff)**2)))<1e-12
     report['s1p_verification']=q;assert not errors,errors;browser.close()
