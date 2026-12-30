@@ -10,7 +10,7 @@ import {guidedDrag,type Gap,type Guide} from '../../../packages/rf-visio/guides'
 import {evenOut} from '../../../packages/rf-visio/even';
 import {tighten} from '../../../packages/rf-visio/tighten';
 import {hitWire,marqueeSelection,marqueeWires,nearestPort,pullSelection,resizeShape,stretchShape,zoomAt,type Point,type ResizeHandle,type Viewport} from '../../../packages/rf-visio/interaction';
-import {neatWire,levelParts} from '../../../packages/rf-visio/neat';
+import {findMeet,meetParts,meetWire,neatWire,levelParts} from '../../../packages/rf-visio/neat';
 import {openEnds} from '../../../packages/rf-visio/check';
 import {bridgeParts,endsInPlace,hangers,turnEnds} from '../../../packages/rf-visio/keep-wired';
 import {fitWritten,holdsText,wrapPulled} from '../../../packages/rf-visio/wrap';
@@ -253,7 +253,7 @@ export class DiagramCanvas{
  /** The chosen parts side by side, joined by one line. */
  parallel(port:string,ids:readonly string[]){const s=this.store;s.edit(d=>joinParallel(d,ids,port,()=>s.id(),this.wireLook))}
  private joined(a:Spot,b:Spot,id:string,arrow=false,bends?:readonly Point[]):Drawing|undefined{
-  const s=this.store,cable=this.cable;if(!bends?.length&&(a.port&&b.port&&a.port.shapeId===b.port.shapeId&&a.port.portId===b.port.portId||Math.hypot(a.at.x-b.at.x,a.at.y-b.at.y)<2))return undefined;try{const n=drawWire(s.drawing,a,b,id,()=>s.id(),cable?{...CABLE_STYLE[cable]}:{...this.wireLook,...(arrow?{endArrow:true}:{})},cable?{path:'curved',cable}:bends?.length?{bends}:{});return bends?.length?n:neatWire(n,id)}catch{return undefined}
+  const s=this.store,cable=this.cable;if(!bends?.length&&(a.port&&b.port&&a.port.shapeId===b.port.shapeId&&a.port.portId===b.port.portId||Math.hypot(a.at.x-b.at.x,a.at.y-b.at.y)<2))return undefined;try{const n=drawWire(s.drawing,a,b,id,()=>s.id(),cable?{...CABLE_STYLE[cable]}:{...this.wireLook,...(arrow?{endArrow:true}:{})},cable?{path:'curved',cable}:bends?.length?{bends}:{});return bends?.length||cable?n:meetParts(s.drawing,neatWire(n,id),id,()=>s.id(),this.wireLook)}catch{return undefined}
  }
  /** The free space left between a copy and what stands beside it. */
  get gap(){const g=this.pull;return g?Math.ceil(5*MM/g.step-1e-9)*g.step:5*MM}
@@ -335,6 +335,7 @@ export class DiagramCanvas{
   const d=cut?put:refreshSmart(base,loose?put:turnEnds(base,put,new Set(ids))),j=loose||cut?undefined:findJoin(d,ids);let mark=this.guides(r.guides)+this.spaces(r.gaps)+this.cross(anchorOf(d,[o.id]));
   if(cut)mark+=`<path class="bd-wire" d="M${wirePieces(d,d.connectors.find(w=>w.id===cut)!).map(q=>q.x+' '+q.y).join('L')}" stroke-width="${6/z}"/>`;
   if(j){const a=portPosition(d,j.from),b=portPosition(d,j.to);mark+=`<path class="bd-pen" stroke-width="${2/z}" stroke-dasharray="${5/z} ${4/z}" d="M${a.x} ${a.y}L${b.x} ${b.y}"/>`+this.dots([a,b])}
+  else if(!loose&&!cut){const m=findMeet(d,ids);if(m)mark+=this.dots([m.at])}
   this.preview(d,mark);return d;
  }
  private settle(d:Drawing,ids:readonly string[],loose:boolean):Drawing{
@@ -342,7 +343,7 @@ export class DiagramCanvas{
   return levelParts(this.reach(d,ids),ids);
  }
  /** Wired to what it faces. */
- private reach(d:Drawing,ids:readonly string[]):Drawing{const j=findJoin(d,ids);return j?applyJoin(d,ids,j,this.store.id(),this.wireLook):d}
+ private reach(d:Drawing,ids:readonly string[]):Drawing{const j=findJoin(d,ids);if(j)return applyJoin(d,ids,j,this.store.id(),this.wireLook);const m=findMeet(d,ids);return m?meetWire(d,ids,m,this.store.id(),()=>this.store.id(),this.wireLook):d}
  /** A part pulled out of the library: it is on the page as soon as the pointer is. */
  bring(kind:SymbolKind,e:PointerEvent){
   const s=this.store,id=s.id(),ghost=el('div','bd-ghost',partButton(kind,()=>{},false));document.body.append(ghost);let inside=false,last:Drawing|undefined,other:string|undefined;const shape=this.part0(newShape(id,kind,{x:0,y:0},styleFor(kind))),base=addShape(s.drawing,shape),from={x:0,y:0};

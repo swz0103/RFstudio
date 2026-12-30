@@ -21,6 +21,13 @@ const NEAR=[WIRE_GAP,2*MM,MM];
 function obstacles(d:Drawing,ends:readonly Point[],own:readonly string[]):Rect[]{
  return d.shapes.filter(s=>!s.hidden&&!own.includes(s.id)&&s.kind!=="annotation").flatMap(s=>{const gap=NEAR.find(g=>{const r=box(d,s.id,g);return !ends.some(p=>inside(p,r))});return gap===undefined?[]:[box(d,s.id,gap)]});
 }
+/** A straight line may pass a part at a millimetre. In front of a port that looks at it, it may come right up to it: there the two are joined. */
+function straightClear(d:Drawing,w:Pick<Connector,"from"|"to">,a:Point,b:Point):boolean{
+ return obstacles(d,[a,b],[w.from.shapeId,w.to.shapeId]).every(r=>segmentClear(a,b,[r]))||d.shapes.filter(s=>!s.hidden&&s.id!==w.from.shapeId&&s.id!==w.to.shapeId&&s.kind!=="annotation").every(s=>{
+  const near=box(d,s.id,MM-.01);if([a,b].some(p=>inside(p,near))||segmentClear(a,b,[near]))return true;
+  return s.kind!=="node"&&segmentClear(a,b,[box(d,s.id,-.01)])&&shapePorts(s).some(q=>{const e={shapeId:s.id,portId:q.id},p=portPosition(d,e),v=portDirection(d,e);return a.y===b.y?!v.x&&Math.abs(p.y-a.y)<=MM&&(p.x-a.x)*(p.x-b.x)<0:!v.y&&Math.abs(p.x-a.x)<=MM&&(p.y-a.y)*(p.y-b.y)<0});
+ });
+}
 /** An antenna stands on its foot: a line may leave there downwards or to either side. The drain and the source of a
  * transistor also let a line go off to the side away from the gate, so what stands level with them needs no corner. */
 export function ways(d:Drawing,e:Endpoint):Point[]{
@@ -40,7 +47,7 @@ function price(path:readonly Point[],others:readonly Segment[]):number{
 function route(d:Drawing,w:Pick<Connector,"id"|"from"|"to">,u:Point,v:Point,others:readonly Segment[]):Point[]{
  const near=1e-6,a=portPosition(d,w.from),end=portPosition(d,w.to),b={x:Math.abs(end.x-a.x)<near?a.x:end.x,y:Math.abs(end.y-a.y)<near?a.y:end.y};
  // Facing each other on one line: nothing to bend.
- if(u.x===-v.x&&u.y===-v.y&&(u.x?Math.abs(a.y-b.y)<near&&(b.x-a.x)*u.x>0:Math.abs(a.x-b.x)<near&&(b.y-a.y)*u.y>0)&&obstacles(d,[a,b],[w.from.shapeId,w.to.shapeId]).every(r=>segmentClear(a,b,[r])))return [];
+ if(u.x===-v.x&&u.y===-v.y&&(u.x?Math.abs(a.y-b.y)<near&&(b.x-a.x)*u.x>0:Math.abs(a.x-b.x)<near&&(b.y-a.y)*u.y>0)&&straightClear(d,w,a,b))return [];
  // Two parts close together leave less room than two full stubs need.
  const facing=u.x===-v.x&&u.y===-v.y,deep=(e:Endpoint,at:Point,way:Point)=>{const r=box(d,e.shapeId,0),n=way.x?(way.x>0?r.right-at.x:at.x-r.left):way.y>0?r.bottom-at.y:at.y-r.top;return n>1?n:0},m=deep(w.from,a,u),n=deep(w.to,b,v),room=(u.x?(b.x-a.x)*u.x:(b.y-a.y)*u.y)-m-n,stub=facing&&room>0?Math.min(STUB,room/2):STUB;
  // A socket on the face of an instrument: the stub counts from the edge.

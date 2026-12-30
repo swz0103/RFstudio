@@ -1,8 +1,9 @@
 /** Small steps in lines and joints that crowd each other are never meant: what was drawn or moved a millimetre beside the straight way goes there. */
-import {type Connector,type Drawing,type Endpoint,portPosition,wirePoints} from "./drawing";
-import {behind,freePort,shiftAll} from "./join";
+import {type Connector,type Drawing,type Endpoint,type WireStyle,portPosition,shapePorts,wirePoints} from "./drawing";
+import {behind,freePort,isSymbol,shiftAll} from "./join";
 import {facing,healNodes,isLoose,middleOf,tapWire} from "./junction";
 import {hangers} from "./keep-wired";
+import {drawWire} from "./line";
 import {layWire,ways,wirePieces} from "./smart-route";
 import {MM} from "./symbols";
 type P={x:number;y:number};
@@ -68,4 +69,27 @@ export function levelParts(d:Drawing,ids:readonly string[]):Drawing{
   const k=s.y?"y" as const:"x" as const;
   const v=a?-s[k]:s[k];if(by[k]!==undefined&&Math.abs(by[k]!-v)>.01)held[k]=true;by[k]=v}
  const x=held.x?0:by.x??0,y=held.y?0:by.y??0;if(!x&&!y)return d;return over(d,own,{x,y});
+}
+/** A free port of the parts that were let go, straight in front of a line and no more than a millimetre from it. */
+export function findMeet(d:Drawing,ids:readonly string[]):{port:Endpoint;wire:string;at:P;way:P}|undefined{
+ const own=new Set(ids);let best:{port:Endpoint;wire:string;at:P;way:P}|undefined,least=STEP;
+ for(const s of d.shapes)if(own.has(s.id)&&isSymbol(s)&&!s.locked&&!s.hidden)for(const q of shapePorts(s)){
+  const port={shapeId:s.id,portId:q.id};if(!freePort(d,port))continue;const p=portPosition(d,port);
+  for(const u of ways(d,port))for(const w of d.connectors){
+   if(w.path||w.cable||own.has(w.from.shapeId)||own.has(w.to.shapeId))continue;const l=wirePoints(d,w);
+   for(let i=1;i<l.length;i++){const a=l[i-1],b=l[i],flat=Math.abs(a.y-b.y)<.01;if(flat===!!u.x)continue;const at=flat?{x:p.x,y:a.y}:{x:a.x,y:p.y},far=(at.x-p.x)*u.x+(at.y-p.y)*u.y,[c,e,m]=flat?[a.x,b.x,p.x]:[a.y,b.y,p.y];if(m<Math.min(c,e)+MM||m>Math.max(c,e)-MM||Math.abs(far)>=least)continue;least=Math.abs(far);best={port,wire:w.id,at,way:u}}
+  }
+ }
+ return best;
+}
+/** That port is wired to that line; the parts step back, so that 2 mm of wire are seen. */
+export function meetWire(d:Drawing,ids:readonly string[],m:NonNullable<ReturnType<typeof findMeet>>,id:string,fresh:()=>string,style:WireStyle):Drawing{
+ const p=portPosition(d,m.port),n=over(d,new Set(ids),{x:m.way.x?m.at.x-2*MM*m.way.x-p.x:0,y:m.way.y?m.at.y-2*MM*m.way.y-p.y:0});
+ return neatWire(drawWire(n,{at:portPosition(n,m.port),port:m.port},{at:m.at,wire:m.wire},id,fresh,style),id);
+}
+/** A line that was just drawn is wired to the ports it passes a millimetre in front of: there it looks joined already. */
+export function meetParts(before:Drawing,d:Drawing,id:string,fresh:()=>string,style:WireStyle):Drawing{
+ const old=new Set(before.connectors.map(w=>w.id));let out=d;
+ for(const s of d.shapes){const m=findMeet(out,[s.id]);if(m&&(m.wire===id||!old.has(m.wire)))try{out=meetWire(out,[s.id],m,fresh(),fresh,style)}catch{/* It stays free. */}}
+ return out;
 }
