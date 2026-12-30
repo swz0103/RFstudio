@@ -46,7 +46,7 @@ export abstract class ToolFrame implements RfTool{
  protected abstract render():void;
  /** A tool that draws its own chart of the project does not need the general button. */
  protected get draws(){return false}
- protected title(text:string,note:string,...actions:(HTMLElement|null)[]){this.form.classList.remove('none');refill(this.head,el('div','',el('h1','',text),el('p','b-note',note)),el('div','b-actions',this.place(),...actions.slice(0,-1),this.toChart,...actions.slice(-1)))}
+ protected title(text:string,note:string|{readonly bad:string},...actions:(HTMLElement|null)[]){this.form.classList.remove('none');refill(this.head,el('div','',el('h1','',text),typeof note==='string'?el('p','b-note',note):el('p','b-note b-bad',note.bad)),el('div','b-actions',this.place(),...actions.slice(0,-1),this.toChart,...actions.slice(-1)))}
  /** Chart the results are drawn in, offered as soon as there is one. A tool may say which one suits when nothing was chosen. */
  protected suits():string{return ''}
  private place():HTMLElement|null{

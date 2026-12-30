@@ -1,6 +1,7 @@
 // The calibration is part of the project: saved, opened again and worked out to the same numbers.
 // Run after `npm run build`: node tests/e2e/bench-cal-remembered.cjs
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -27,7 +28,8 @@ const pass = n => console.log('PASS', n);
   await p.locator('#file').setInputFiles([as('line_0_0mm.s2p', 'thru_0mm.s2p'), as('line_2_5mm.s2p', 'line_2.5mm.s2p'), as('line_10_0mm.s2p', 'board.s2p'), as('short_0_0mm.s2p', 'short.s2p'), as('Gamma_12.s1p', 'switch_reverse.s1p'), as('Gamma_21.s1p', 'switch_forward.s1p')]);
   await button('單線 TRL').click(); await button('標準件與選項').click(); await p.getByLabel('線的阻抗', { exact: true }).fill('49'); await p.keyboard.press('Enter');
   await button('開始校正').click(); await solved(); const said = await heading(), first = await output(), text = first.toString('utf8');
-  for (const line of [/^! 參考阻抗 1 Ω/m, /^! 長度：0 mm、2\.5 mm；參考面：直通的正中央；線的阻抗：49 Ω；等效介電常數：從線算出$/m, /^! 切換項：已使用$/m, /^! 待測件：board\.s2p \[[0-9a-f]{8}\]$/m]) assert.match(text, line);
+  for (const line of [/^! 參考阻抗 1 Ω/m, /^! 長度：0 mm、2\.5 mm；參考面：直通的正中央；線的阻抗：49 Ω；等效介電常數：從線算出$/m, /^! 切換項：已使用$/m, /^! 待測件：board\.s2p$/m]) assert.match(text, line);
+  assert.ok(text.split('! 使用的檔案（SHA-256）\n')[1].includes(`! board.s2p　${crypto.createHash('sha256').update(fs.readFileSync(path.join(data, 'line_10_0mm.s2p'))).digest('hex')}\n`), 'the end proves which file was corrected');
   pass('the exported file states what it rests on');
 
   await go('圖表'); await go('校正'); assert.equal(await heading(), said, 'the result is still there after a look at another page');

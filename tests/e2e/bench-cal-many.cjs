@@ -1,5 +1,6 @@
 // Several devices with one set of standards. Run after `npm run build`: node tests/e2e/bench-cal-many.cjs
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -28,7 +29,7 @@ const pass = n => console.log('PASS', n);
 
   const zip = await take(() => button('全部輸出').click()), entries = zip.bytes.toString('latin1'); assert.equal(zip.name, '校正結果.zip');
   await row('board2').click(); assert.equal(await heading(), '校正完成，9 點都正常'); const alone = await take(() => button('輸出 S2P').click()); assert.equal(alone.name, 'board2_校正.s2p'); assert.ok(entries.includes(alone.bytes.toString('latin1')), 'the file in the archive is the one written alone');
-  assert.match(alone.bytes.toString('utf8'), /^! 待測件：board2\.s2p \[/m);
+  const said = alone.bytes.toString('utf8'); assert.match(said, /^! 待測件：board2\.s2p$/m); assert.ok(said.includes(`! board2.s2p　${crypto.createHash('sha256').update(boards[1].buffer).digest('hex')}\n`)); assert.doesNotMatch(said, /board[1345]/, 'a device names its own file and not the others');
   await row('board3').click(); assert.equal(await heading(), 'board3 沒有校正'); await shot('m_missing'); await button('只用相同的 5 點').click(); await p.waitForFunction(() => /^5 顆校正完成$/.test(document.querySelector('.b-cal-result h1').textContent), undefined, { timeout: 20000 }); assert.match(await row('board3').innerText(), /正常/);
   await row('board1').click(); assert.equal(await heading(), '校正完成，9 點都正常', 'the others keep all their points');
   pass('one archive, each file named after its device; the shared points are used only for the device that needs it');

@@ -65,7 +65,7 @@ export class MatchTool extends NetworkTool{
   const curves=[line('r',used.length?'用實測元件':this.edited?'改過的數值':real?'含損耗':'S11',BLUE,response.map(r=>({hz:r.hz,y:r.reflection})))];
   if(this.edited||real||used.length)curves.unshift(line('i','算出的理想值',GREY,sweep.map(p=>({hz:p.hz,y:p.z?twoSectionReflection(base,p.z,p.hz,z0):NaN})),'5 3'));
   if(tol>0&&!bad&&!used.length)try{curves.push(line('t',`容差 ±${show(tol)}% 最差`,ORANGE,twoSectionTolerance(q,sweep,z0,tol).rows.map(r=>({hz:r.hz,y:r.worst})),'5 3'))}catch(e){this.host.report((e as Error).message)}
-  this.draw(curves,[{from:lo/1e9,to:hi/1e9,color:band.pass===band.total?'#1a7f4b':'#d9805f',text:band.pass===band.total?'頻帶內合格':`${band.pass} / ${band.total} 點合格`}],[Math.max(-60,Math.min(limit-10,Math.floor(((Number.isFinite(at.reflection)?db(at.reflection):0)-3)/10)*10)),0],[limit]);
+  this.draw(curves,[{from:lo/1e9,to:hi/1e9,...(band.pass===band.total?{}:{color:'#d9805f'}),text:band.pass===band.total?'頻帶內合格':`${band.pass} / ${band.total} 點合格`}],[Math.max(-60,Math.min(limit-10,Math.floor(((Number.isFinite(at.reflection)?db(at.reflection):0)-3)/10)*10)),0],[limit]);
  }
  private solve(f:NetFile|undefined){
   const s=box.value,z0=number(s.z0),limit=number(s.limit);let load:Complex,hz:number,sweep:Sample[];

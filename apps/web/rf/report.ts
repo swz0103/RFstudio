@@ -11,6 +11,8 @@ const COLUMNS=['參數','條件','頻率範圍','結果','最差值','最差頻�
 const two=(n:number)=>String(n).padStart(2,'0');
 /** Local time with its distance from UTC, so that it means the same everywhere. */
 function stamp(d=new Date()):string{const z=-d.getTimezoneOffset(),a=Math.abs(z);return `${d.getFullYear()}-${two(d.getMonth()+1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}（UTC${z<0?'−':'+'}${Math.floor(a/60)}${a%60?':'+two(a%60):''}）`}
+/** Proves which file was judged. Nobody reads it, so it stands small at the end. */
+const mark=(f:ReportFile)=>f.sha256?el('p','rp-mark','檔案 SHA-256　'+f.sha256):null;
 const table=(head:readonly string[],rows:readonly {readonly state:State;readonly cells:readonly string[]}[],at:number)=>el('table','',el('thead','',el('tr','',...head.map(t=>el('th','',t)))),el('tbody','',...rows.map(r=>el('tr','',...r.cells.map((t,i)=>el('td',i===at?r.state:'',t))))));
 const facts=(list:readonly (readonly [string,string])[])=>el('dl','',...list.filter(([,v])=>v).flatMap(([k,v])=>[el('dt','',k),el('dd','',v)]));
 const top=(title:string,state:State,head:string)=>el('header','',el('div','',el('span','rp-kind','規格判定報告'),el('h1','',title)),el('div','rp-badge '+state,el('b','',WORD[state]),el('span','',head)));
@@ -22,11 +24,11 @@ export function reportPages(files:readonly ReportFile[],words:ReportWords,projec
  const several=files.length>1,title=words.title||(several?`${files.length} 個檔案`:files[0].name),end=()=>el('footer','',el('span','',madeBy),el('span','',when));
  const rule='判定方式：範圍內每個可信的量測點都要符合，範圍兩端用相鄰兩點內插；缺資料時不判合格。沒有計入量測不確定度。';
  const common=[['專案',project],['測試者',words.operator],['時間',when],['備註',words.note]] as const;
- const page=(f:ReportFile,alone:boolean)=>el('section','rp-page',top(alone?title:f.name,f.state,f.head),facts([['檔案',f.name],['原始檔名',f.original],['SHA-256',f.sha256||'輸入的數值，不是量測檔'],['內容',f.about],...(alone?common:[])]),picture(f),table(COLUMNS,f.rows,3),el('p','rp-note',[...f.notes,...(alone?[rule]:[])].join('　')),alone?sign():null,end());
+ const page=(f:ReportFile,alone:boolean)=>el('section','rp-page',top(alone?title:f.name,f.state,f.head),facts([['檔案',f.name],['原始檔名',f.original],['來源',f.sha256?'':'輸入的數值，不是量測檔'],['內容',f.about],...(alone?common:[])]),picture(f),table(COLUMNS,f.rows,3),el('p','rp-note',[...f.notes,...(alone?[rule]:[])].join('　')),alone?sign():null,mark(f),end());
  const picture=(f:ReportFile)=>{const d=el('div','rp-figure');d.innerHTML=f.picture;return d};
  if(!several)return [page(files[0],true)];
  const state=worst(files.map(f=>f.state)),bad=files.filter(f=>f.state!=='pass').length;
- return [el('section','rp-page',top(title,state,bad?`${files.length} 個檔案，${bad} 個沒有通過`:`${files.length} 個檔案都合格`),facts(common),table(['檔案','SHA-256','結果','說明'],files.map(f=>({state:f.state,cells:[f.name,f.sha256?f.sha256.slice(0,16)+'…':'輸入的數值',WORD[f.state],f.head]})),2),el('p','rp-note',rule),sign(),end()),...files.map(f=>page(f,false))];
+ return [el('section','rp-page',top(title,state,bad?`${files.length} 個檔案，${bad} 個沒有通過`:`${files.length} 個檔案都合格`),facts(common),table(['檔案','結果','說明'],files.map(f=>({state:f.state,cells:[f.name+(f.sha256?'':'（輸入的數值）'),WORD[f.state],f.head]})),1),el('p','rp-note',rule),sign(),end()),...files.map(f=>page(f,false))];
 }
 const PAPER='@page{size:A4;margin:12mm 14mm}.b-print .rp-page{break-after:page}.b-print .rp-page:last-child{break-after:auto}';
 /** The report as it will be printed, with the few words a person adds. */

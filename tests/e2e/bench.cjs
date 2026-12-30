@@ -77,6 +77,12 @@ const pass = n => console.log('PASS', n);
   assert.ok(await p.locator('.b-toast.bad').isVisible(), 'the reason stays on screen');
   assert.ok(await p.locator('.b-near.bad').isVisible(), 'and is said where it was pressed');
   pass('saved state is honest: unsaved, saved in this browser, failed');
+  { // What only confirms a step stays in the last row; what the person has to know, or a window over that row, brings it beside the press.
+    const say = t => p.evaluate(t => { document.getElementById('status').textContent = t; return new Promise(r => requestAnimationFrame(() => r([document.querySelector('.b-toast').textContent, document.querySelector('.b-near')?.textContent ?? '']))); }, t);
+    for (const t of ['已匯入 8 個檔案', '已輸出 a.s2p', '「a」已放進檔案清單', '已刪除標記，Ctrl+Z 可以復原']) assert.deepEqual(await say(t), [t, ''], 'nothing floats over the work'); const more = '已匯入「a」；57 個頻率點在校正時不可信'; assert.deepEqual(await say(more), [more, more]);
+    const paint = () => p.locator('.b-near').evaluate(e => getComputedStyle(e).backgroundColor); assert.equal(await paint(), 'rgb(255, 255, 255)'); await say('匯入失敗：試試看'); assert.ok(await p.locator('.b-near.bad').isVisible()); await say('');
+    pass('routine messages stay in the last row');
+  }
 
   await p.locator('.b-name').click(); await p.locator('.b-menu').getByText(/　匯入/).first().click(); await settle();
   assert.equal(await p.locator('.b-chart .b-file').count(), 3); assert.equal(await lines(), 0, 'history returns to the state after import');

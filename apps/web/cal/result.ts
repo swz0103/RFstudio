@@ -14,7 +14,7 @@ import {frequencyRange,networkTrace,newPlot,plotFile,shortName} from '../files';
 import type {BenchHost} from '../host';
 import {dbFloor,FigureView,type Band} from './figure-view';
 import {closePicker,openPicker} from './picker';
-export interface ResultInfo{readonly title:string;readonly name:string;readonly method:string;readonly notes:readonly string[];/** What was solved, to find how far the result can move. */readonly job:Job;/** What the result rests on, written into the exported file. */readonly assumed:readonly string[];readonly redo:()=>void;/** Things to correct, with the way to do it. */readonly alerts:readonly Alert[]}
+export interface ResultInfo{readonly title:string;readonly name:string;readonly method:string;readonly notes:readonly string[];/** What was solved, to find how far the result can move. */readonly job:Job;/** What the result rests on, written into the exported file. */readonly assumed:readonly string[];/** The files it was made from, to be told apart later. */readonly files:readonly {readonly name:string;readonly sha256:string}[];readonly redo:()=>void;/** Things to correct, with the way to do it. */readonly alerts:readonly Alert[]}
 /** One device of a run: its result, or why there is none. */
 export interface Device{readonly id:string;readonly name:string;readonly outcome?:Outcome;readonly info?:ResultInfo;readonly reason?:string;readonly retry?:NonNullable<Alert['fix']>}
 export interface Alert{readonly say:string;readonly fix?:{readonly label:string;readonly run:()=>void}}
@@ -40,7 +40,7 @@ export class ResultView {
  private get outcome():Outcome|undefined{return this.devices[this.at]?.outcome}
  private get info():ResultInfo{return this.devices[this.at].info!}
  clear(){this.devices=[];this.at=0;delete this.range;this.ranging=0;this.against='';this.added={}}
- private text(d:Device){const o=d.outcome!,info=d.info!,range=d===this.devices[this.at]&&this.range,n=outcomeNetwork(o),lost=o.rows.length-n.freqHz.length,bad=o.rows.filter(r=>'s' in r&&r.suspect).length,weak=o.rows.filter(r=>'s' in r&&r.weak&&!r.suspect).length;return `! ${info.method}，${n.freqHz.length} / ${o.rows.length} 個頻率點有解${bad?`，其中 ${bad} 點標準件互相對不上、不可信`:''}${weak?`，${weak} 點誤差較大`:''}${lost?`；${lost} 個解不出來的頻率沒有寫入`:''}\n${info.assumed.map(t=>`! ${t.replace(/[\r\n]+/g,' ')}\n`).join('')}${range?`! ${this.spread(true)}\n`:''}`+writeTouchstone(n,madeBy)}
+ private text(d:Device){const o=d.outcome!,info=d.info!,range=d===this.devices[this.at]&&this.range,n=outcomeNetwork(o),lost=o.rows.length-n.freqHz.length,bad=o.rows.filter(r=>'s' in r&&r.suspect).length,weak=o.rows.filter(r=>'s' in r&&r.weak&&!r.suspect).length;return `! ${info.method}，${n.freqHz.length} / ${o.rows.length} 個頻率點有解${bad?`，其中 ${bad} 點標準件互相對不上、不可信`:''}${weak?`，${weak} 點誤差較大`:''}${lost?`；${lost} 個解不出來的頻率沒有寫入`:''}\n${info.assumed.map(t=>`! ${t.replace(/[\r\n]+/g,' ')}\n`).join('')}${range?`! ${this.spread(true)}\n`:''}`+writeTouchstone(n,madeBy)+(info.files.length?`! 使用的檔案（SHA-256）\n${info.files.map(f=>`! ${f.name.replace(/[\r\n]+/g,' ')}　${f.sha256}\n`).join('')}`:'')}
  private file(d:Device){return `${d.name.replace(/[\\/:*?"<>|]/g,' ')}_校正.s${d.outcome!.ports}p`}
  private get done(){return this.devices.filter(d=>d.outcome)}
  /** Results as files of the project, made once. */
@@ -151,8 +151,8 @@ export class ResultView {
   if(!d.length)return '';d.sort((a,b)=>a-b);return `複數差異：一般 ${d[d.length>>1].toPrecision(2)}，最大 ${d[d.length-1].toPrecision(2)}`+(ref!==this.converted!.from?`（對照檔案已從 ${was} Ω 換算到 ${o.z0} Ω）`:was===String(o.z0)?'':'（有一方的參考阻抗寫 1 Ω，是正規化的寫法，直接比較）');
  }
  private strip():Band[]{
-  const o=this.outcome!,step=(o.rows.at(-1)!.hz-o.rows[0].hz)/Math.max(1,o.rows.length-1)/2,test:[(r:Row)=>boolean,string,string][]=[[r=>'reason' in r,'#c2352b','沒有結果'],[r=>'s' in r&&!!r.suspect,'#d4551c','標準件對不上，不可信'],[r=>'s' in r&&!!r.weak&&!r.suspect,'#e8a317','誤差較大'],[r=>'s' in r&&!r.weak&&!r.suspect,'#1a7f4b','線長差合適']];
+  const o=this.outcome!,step=(o.rows.at(-1)!.hz-o.rows[0].hz)/Math.max(1,o.rows.length-1)/2,test:[(r:Row)=>boolean,string|undefined,string][]=[[r=>'reason' in r,'#c2352b','沒有結果'],[r=>'s' in r&&!!r.suspect,'#d4551c','標準件對不上，不可信'],[r=>'s' in r&&!!r.weak&&!r.suspect,'#e8a317','誤差較大'],[r=>'s' in r&&!r.weak&&!r.suspect,undefined,'線長差合適']];
   if(!o.permittivity&&!o.rows.some(r=>'reason' in r))return [];
-  return test.flatMap(([t,color,text])=>bands(o.rows,t).map(b=>({from:(b.from-step)/1e9,to:(b.to+step)/1e9,color,text:o.permittivity||text==='沒有結果'?text:'有結果'})));
+  return test.flatMap(([t,color,text])=>bands(o.rows,t).map(b=>({from:(b.from-step)/1e9,to:(b.to+step)/1e9,...(color?{color}:{}),text:o.permittivity||text==='沒有結果'?text:'有結果'})));
  }
 }

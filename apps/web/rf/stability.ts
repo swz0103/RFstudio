@@ -36,7 +36,7 @@ export class StabilityTool extends NetworkTool{
    this.draw(lines.length?lines:[{id:'none',name:'圖內沒有穩定圓',color:GREEN,axis:'left',points:[{x:NaN,y:NaN}]}],[],[undefined,undefined],[],'smith');return;
   }
   const line=(id:string,name:string,color:string,get:(q:NonNullable<typeof now.q>)=>number|null):Curve=>({id,name,color,axis:'left',xLabel:'頻率 (GHz)',yLabel:'穩定度',points:rows.map(r=>({x:r.hz/1e9,y:r.q?get(r.q)??NaN:NaN}))}),mu=rows.flatMap(r=>r.q?[r.q.mu??NaN,r.q.muPrime??NaN]:[]).filter(Number.isFinite),top=Math.min(5,Math.max(1.5,...mu.map(m=>m*1.3)));
-  this.draw([line('k','K',ORANGE,q=>q.k!==null&&q.k<=top*1.5&&q.k>=-2?q.k:null),line('m','μ',BLUE,q=>q.mu),line('p','μ′',GREEN,q=>q.muPrime)],[...stretches(rows,r=>r.q?.verdict==='criteria-met').map(b=>({...b,color:'#1a7f4b',text:'無條件穩定'})),...risk.map(b=>({...b,color:'#d4551c',text:'可能振盪'}))],[Math.min(0,...mu,-.0),top],[1]);
+  this.draw([line('k','K',ORANGE,q=>q.k!==null&&q.k<=top*1.5&&q.k>=-2?q.k:null),line('m','μ',BLUE,q=>q.mu),line('p','μ′',GREEN,q=>q.muPrime)],[...stretches(rows,r=>r.q?.verdict==='criteria-met').map(b=>({...b,text:'無條件穩定'})),...risk.map(b=>({...b,color:'#d4551c',text:'可能振盪'}))],[Math.min(0,...mu,-.0),top],[1]);
  }
  private sweep(f:NetFile){return Array.from(networkSweep(f.net,'stability'),r=>({hz:r.frequencyHz,q:r.status==='ok'?r.stability:undefined}))}
 }

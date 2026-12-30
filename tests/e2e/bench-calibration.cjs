@@ -1,5 +1,6 @@
 // Calibration page acceptance, on the delivered product file. Run after `npm run build`: node tests/e2e/bench-calibration.cjs
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -50,7 +51,11 @@ const pass = n => console.log('PASS', n);
   await button('多線 TRL').click(); assert.deepEqual(await p.locator('.b-length').evaluateAll(v => v.map(i => i.value)), ['0', '2.5', '10', '15']);
   await button('開始校正').click(); await p.locator('.b-cal-result h1').waitFor({ timeout: 20000 }); assert.match(await heading(), /^校正完成，3\d\d 點正常、\d+ 點不可信/); assert.match(await p.locator('.b-cal-result .b-note').first().innerText(), /不可信/);
   { // What is not to be trusted stays marked in the file, in the chart, and in every verdict read from it.
-    const wait = p.waitForEvent('download'); await button('輸出 S2P').click(); assert.match(fs.readFileSync(await (await wait).path(), 'utf8'), /^! RF-Studio unreliable Hz: \d+\.\.20000000000$/m);
+    const wait = p.waitForEvent('download'); await button('輸出 S2P').click(); const text = fs.readFileSync(await (await wait).path(), 'utf8'); assert.match(text, /^! RF-Studio unreliable Hz: \d+\.\.20000000000$/m);
+    // The numbers that prove which files were used stand at the end, all of them and in full.
+    const [head, tail] = text.split('! 使用的檔案（SHA-256）\n'); assert.doesNotMatch(head, /[0-9a-f]{8}\]/); assert.deepEqual(tail.trim().split('\n').sort(), [...['line_0_0mm', 'line_2_5mm', 'line_10_0mm', 'line_15_0mm', 'short_0_0mm', 'step_line'].map(n => n + '.s2p'), 'Gamma_12.s1p', 'Gamma_21.s1p'].map(n => `! ${n}　${crypto.createHash('sha256').update(fs.readFileSync(path.join(data, n))).digest('hex')}`).sort());
+    // Colours are for the parts that ask for attention.
+    assert.deepEqual(await p.locator('.b-cal-result .b-strip span').evaluateAll(a => [...new Set(a.map(e => e.title + (e.style.background ? ' coloured' : '')))].sort()), ['標準件對不上，不可信 coloured', '沒有結果 coloured', '誤差較大 coloured', '線長差合適'].sort());
     const pale = p.locator('.b-stage path[data-doubtful]'); await button('畫成圖表').click(); await pale.first().waitFor(); assert.equal(await pale.count(), 2); await p.locator('.b-nav').getByText('校正').click();
   }
   pass('measured PCB lines calibrate, and the band where the boards disagree is called unreliable');

@@ -7,7 +7,8 @@ import {arrange} from '../figure';
 import {attachReadout} from '../readout';
 import {attachReach,type Reach} from './reach';
 import type {BenchHost} from '../host';
-export interface Band{readonly from:number;readonly to:number;readonly color:string;readonly text:string}
+/** A band without a colour is the ordinary case. Colours are for what asks for attention. */
+export interface Band{readonly from:number;readonly to:number;readonly color?:string;readonly text:string}
 /** Lower end of a dB axis: a port that is isolated to the last digit must not flatten everything else. */
 export function dbFloor(curves:readonly Curve[]):readonly [number|undefined,undefined]{
  const y=curves.flatMap(c=>c.points.map(p=>p.y).filter(Number.isFinite)),real=y.filter(v=>v>-150);return [y.length>real.length?Math.floor(Math.min(-20,real.reduce((a,b)=>Math.min(a,b),0))/10)*10:undefined,undefined];
@@ -31,6 +32,6 @@ export class FigureView {
   const p=this.plot('cal-figure',this.curves,this.range,this.lines),size=arrange(p,this.curves,{width:w,height:h});picture(this.canvas,renderPlot(p,this.curves,false,size),describePlot(p,this.curves));
   attachReadout(this.host,this.canvas,p,this.curves,size,{pick:()=>{},values:()=>{},menu:()=>{},...(this.reads?{name:this.reads.name,point:hit=>this.reads?.pick(hit.traceId,hit.index)}:{})});
   if(!this.bands.length&&!this.reach)return;const v=viewport(p,this.curves,size),[x0,x1]=v.x,{left,right,top,bottom,width,height}=v.layout;if(this.reach)attachReach(this.canvas,{x:v.x,left:left/width,right:1-right/width,top:top/height,bottom:1-bottom/height},this.reach);if(!this.bands.length)return;this.strip.style.margin=`0 ${right/width*w}px 0 ${left/width*w}px`;
-  refill(this.strip,...this.bands.map(b=>{const a=Math.max(0,(b.from-x0)/(x1-x0)),z=Math.min(1,(b.to-x0)/(x1-x0)),n=el('span','',(z-a)*w>13*b.text.length+8?b.text:'');n.style.left=a*100+'%';n.style.width=Math.max(.3,(z-a)*100)+'%';n.style.background=b.color;n.title=b.text;return n}));
+  refill(this.strip,...this.bands.map(b=>{const a=Math.max(0,(b.from-x0)/(x1-x0)),z=Math.min(1,(b.to-x0)/(x1-x0)),n=el('span','',(z-a)*w>13*b.text.length+8?b.text:'');n.style.left=a*100+'%';n.style.width=Math.max(.3,(z-a)*100)+'%';if(b.color){n.style.background=b.color;n.style.color='#fff'}n.title=b.text;return n}));
  }
 }

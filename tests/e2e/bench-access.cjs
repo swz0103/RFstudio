@@ -11,6 +11,9 @@ const audit = () => {
     if (!shown(e)) continue; const name = label(e) || e.title; if (!name.trim()) out.push('no name: ' + say(e));
     if (e.tagName === 'BUTTON' && e.hasAttribute('aria-label') && !tidy(name).includes(tidy(words(e)))) out.push(`"${words(e)}" is not in the name "${name}"`);
   }
+  // Numbers made for machines, such as the hash of a file, tell a person nothing.
+  const code = t => (t.match(/(?<![0-9a-z])[0-9a-f]{8,}(?![0-9a-z])/gi) ?? []).find(v => /[a-f]/i.test(v) && /\d/.test(v));
+  for (const e of document.querySelectorAll('#bench *')) { if (!shown(e)) continue; const own = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join(' '), found = code([own, e.title ?? '', e.getAttribute('aria-label') ?? '', e.placeholder ?? ''].join(' ')); if (found) out.push(`machine number "${found}": ` + say(e)); }
   // Contrast of every piece of text on a plain ground. Text on pictures and words of things that cannot be used are left out.
   const dot = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true }), known = new Map(), rgb = t => { if (!known.has(t)) { dot.clearRect(0, 0, 1, 1); dot.fillStyle = t; dot.fillRect(0, 0, 1, 1); const [r, g, b, a] = dot.getImageData(0, 0, 1, 1).data; known.set(t, { c: [r, g, b], a: a / 255 }); } return known.get(t); }, over = (a, b) => a.c.map((v, i) => v * a.a + b[i] * (1 - a.a)), light = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
   const walk = document.createTreeWalker(document.getElementById('bench'), NodeFilter.SHOW_TEXT), seen = new Set();
@@ -30,6 +33,7 @@ const audit = () => {
     await check('nothing open'); await p.locator('#file').setInputFiles({ name: 'line.s2p', mimeType: 'text/plain', buffer: Buffer.from('# GHz S DB R 50\n' + rows) }); await p.waitForFunction(() => /已匯入/.test(document.getElementById('status').textContent));
     for (const n of ['檔案', '校正', '圖表', '分析', '方塊圖']) { await go(n); await check(n); }
     await go('分析'); let tools = 0; for (const n of await p.locator('.w-rib button[aria-label], .w-rib button').allInnerTexts()) { if (!n.trim()) continue; const t = p.locator('.w-rib').getByRole('button', { name: n.trim(), exact: true }); if (await t.count() !== 1 || await t.getAttribute('aria-disabled') === 'true') continue; await t.click(); await check('分析 ' + n); tools++; if (await p.locator('.b-popover').count()) await p.keyboard.press('Escape'); }
+    await p.locator('.b-name').click(); await p.locator('.b-menu').getByText('關於 RF Studio', { exact: true }).click(); await p.locator('dialog.w-about').waitFor(); await check('關於'); await p.keyboard.press('Escape'); await p.keyboard.press('F1'); await p.locator('dialog[open]').waitFor(); await check('使用說明'); await p.keyboard.press('Escape');
     assert.ok(tools >= 15, `only ${tools} tools were looked at`); pass('every control has a name that holds its words, and every text can be read');
     // The table under the chart is a grid of its own making: its parts have to say so.
     await go('圖表'); const grid = p.locator('.b-table'); await grid.locator('td[data-r="2"][data-c="1"]').click();
