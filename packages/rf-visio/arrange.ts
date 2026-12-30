@@ -1,4 +1,7 @@
-import {type Drawing,type Endpoint,type Shape,portPosition,shapeBounds,vectorNodes,measureVectorBounds,expandGroups,topGroup,assertLockedUnchanged,validateBends} from "./drawing";
+import {type Drawing,type Endpoint,type Shape,portPosition,shapeBounds,shapePorts,vectorNodes,measureVectorBounds,expandGroups,topGroup,assertLockedUnchanged,validateBends,wirePoints} from "./drawing";
+import {type Box,captionOf} from "./caption";
+import {isLoose} from "./junction";
+import {paperOf} from "./page-setup";
 import {MM} from "./symbols";
 import {WIRE_GAP,portDirection} from "./smart-route";
 export type Alignment="left"|"center"|"right"|"top"|"middle"|"bottom";
@@ -123,5 +126,12 @@ export function arrangeSignalFlow(d:Drawing,ids:readonly string[],gapX=10*MM,gap
  const between=new Set(flow.map(e=>e.w.id)),still=(n:number)=>Math.abs(n)<1e-6?0:n,moved=translate(d,units,u=>{const v=placed.get(all.indexOf(u))!;return {x:still(v.x),y:still(v.y)}});
  return {...moved,connectors:moved.connectors.map(w=>{if(!between.has(w.id))return w;const {bends,...rest}=w;return w.path?rest:{...rest,autoRouteClearance:WIRE_GAP}})};
 }
-
-
+/** The way from `b` to the nearest place of its size where nothing stands: none when it is free already, else beside it, on the paper if there is room. */
+export function freePlace(d:Drawing,b:Box,gap:number):{x:number;y:number}{
+ const inside=(o:Box,q:Box)=>q.x>=o.x&&q.y>=o.y&&q.x+q.width<=o.x+o.width&&q.y+q.height<=o.y+o.height,seen=d.shapes.filter(s=>!s.hidden&&!isLoose(s)),solid:{box:Box;frame:boolean}[]=seen.flatMap(s=>{const c=captionOf(d,s);return [{box:shapeBounds(s),frame:!shapePorts(s).length},...(c.lines.length?[{box:c.box,frame:false}]:[])]});
+ for(const w of d.connectors){const p=wirePoints(d,w);for(let i=1;i<p.length;i++)solid.push({box:{x:Math.min(p[i].x,p[i-1].x),y:Math.min(p[i].y,p[i-1].y),width:Math.abs(p[i].x-p[i-1].x),height:Math.abs(p[i].y-p[i-1].y)},frame:false})}
+ const rim=gap/2,free=(q:Box)=>!solid.some(({box:o,frame})=>q.x<o.x+o.width+rim&&o.x<q.x+q.width+rim&&q.y<o.y+o.height+rim&&o.y<q.y+q.height+rim&&!(frame&&inside(o,q)));
+ if(free(b))return {x:0,y:0};const paper={x:0,y:0,...paperOf(d.page)},on=(k:number)=>k*gap,wide=Math.ceil(b.width/gap)*gap+gap,high=Math.ceil(b.height/gap)*gap+gap;let off:{x:number;y:number}|undefined;
+ for(let k=0;k<200;k++)for(const by of [{x:wide+on(k),y:0},{x:0,y:high+on(k)},{x:-wide-on(k),y:0},{x:0,y:-high-on(k)}]){const q={...b,x:b.x+by.x,y:b.y+by.y};if(!free(q))continue;if(inside(paper,q))return by;off??=by}
+ return off??{x:gap,y:gap};
+}

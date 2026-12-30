@@ -49,6 +49,6 @@
 .bd-under{pointer-events:none}
 [data-paper]{fill:none;stroke:transparent;pointer-events:stroke}[data-paper=e]{cursor:ew-resize}[data-paper=s]{cursor:ns-resize}[data-paper=se]{fill:transparent;pointer-events:all;cursor:nwse-resize}[data-paper]:hover{stroke:#0828502e}[data-paper=se]:hover{fill:#0828504d;stroke:none}.bd-paper-edge{fill:none;stroke:#082850;pointer-events:none}.bd-paper-size{fill:#082850;font-weight:640;pointer-events:none;paint-order:stroke;stroke:#fff;stroke-width:.25em}
 .bd-type-tools{position:absolute;z-index:7}
-.bd-port.still{pointer-events:none}.bd-port.used{fill:#2d5f9a}
+.bd-wire.bd-made{stroke:#0a7a86;stroke-opacity:.45}.bd-open{fill:#d5322d;fill-opacity:.12;stroke:#d5322d;pointer-events:none}.bd-swapped{fill:none;stroke:#2d5f9a;pointer-events:none}.bd-port.still{pointer-events:none}.bd-port.used{fill:#2d5f9a}
 .bd-cross{fill:none;stroke:#2d5f9a;stroke-opacity:.5;pointer-events:none}.bd-space{fill:none;stroke:#7a8798;pointer-events:none}.bd-space.even{stroke:#0a7a86}
 .bd-tag{pointer-events:none}.bd-tag rect{fill:#eef2f7;stroke:#b9c5d3;stroke-width:.75}.bd-tag text{fill:#33475f;font-weight:560}.bd-tag.cross rect{fill:#082850;stroke:none}.bd-tag.cross text{fill:#fff}.bd-tag.even rect{fill:#0a7a86;stroke:none}.bd-tag.even text{fill:#fff}

@@ -1,15 +1,32 @@
 /** What happens to wires when the parts they hold on to go away, or go to another side. */
-import {shapePorts,connect,defaultWireStyle,portDirection,portPosition,type Connector,type Drawing,type Endpoint,type Shape} from './drawing';
-import {isLoose} from './junction';
+import {addShape,wirePoints,shapePorts,connect,defaultWireStyle,portDirection,portPosition,type Connector,type Drawing,type Endpoint,type Shape} from './drawing';
+import {LOOSE,isLoose} from './junction';
 import {isDrawn,places} from './places';
 import {layWire} from './smart-route';
-/** Wires of a part that is taken out from between two others become one. */
+import {spec} from './symbols';
+const EARTH:ReadonlySet<string>=new Set(['ground','via']),SUPPLY:ReadonlySet<string>=new Set(['vdd','vgg']);
+/** The signal goes through between these two ports, so a plain line can take the place of the part. Between the drain and the
+ * source of a transistor it can not: that would join the supply to ground. */
+const straight=(s:Shape,a:string,b:string)=>{const t=spec(s.kind);return t.group!=='電晶體'&&(shapePorts(s).length===2||!!s.ports||s.kind==='block'||!t.through||t.through.some(p=>p.includes(a)&&p.includes(b)))};
+/** Grounds and supplies that hang on these parts and on nothing else: they go where the parts go. */
+export function hangers(d:Drawing,ids:readonly string[]):string[]{
+ const own=new Set(ids),on=new Map<string,boolean>();for(const w of d.connectors)for(const [e,o] of [[w.from,w.to],[w.to,w.from]])on.set(e.shapeId,(on.get(e.shapeId)??true)&&own.has(o.shapeId));
+ return d.shapes.filter(s=>(EARTH.has(s.kind)||SUPPLY.has(s.kind))&&!own.has(s.id)&&!s.locked&&!s.groupId&&!s.hidden&&on.get(s.id)).map(s=>s.id);
+}
+/** Wires of a part that is taken out from between two others become one, unless that would tie something to ground. */
 export function bridgeParts(d:Drawing,gone:ReadonlySet<string>):Drawing{
- let out=d;
- for(const s of d.shapes){if(!gone.has(s.id)||s.locked||isLoose(s))continue;const two=out.connectors.filter(w=>w.from.shapeId===s.id||w.to.shapeId===s.id);if(two.length!==2||two.some(w=>w.cable||w.from.shapeId===w.to.shapeId))continue;
-  const into=(w:Connector)=>w.to.shapeId===s.id,[a,b]=into(two[0])?two:[two[1],two[0]],near=(w:Connector)=>into(w)?w.to:w.from,away=(w:Connector)=>into(w)?w.from:w.to;if(near(a).portId===near(b).portId||away(a).shapeId===away(b).shapeId)continue;
+ let out=d;const at=(w:Connector,id:string)=>w.to.shapeId===id?w.to:w.from,away=(w:Connector,id:string)=>w.to.shapeId===id?w.from:w.to;
+ const one=(s:Shape,two:readonly Connector[])=>{
+  const into=(w:Connector)=>w.to.shapeId===s.id,[a,b]=into(two[0])?two:[two[1],two[0]];if(away(a,s.id).shapeId===away(b,s.id).shapeId)return;
   const end=(w:Connector)=>{const l=w.style??defaultWireStyle;return into(w)?{arrow:l.startArrow,head:l.startHead}:{arrow:l.endArrow,head:l.endHead}},u=end(a),v=end(b),{startHead:_s,endHead:_e,...look}=a.style??defaultWireStyle,{bends:_b,label:_l,...rest}=a,label=a.label??b.label,cut={...out,connectors:out.connectors.filter(w=>w!==a&&w!==b)};
-  out=connect(cut,layWire({...cut,shapes:cut.shapes.filter(q=>q.id!==s.id)},{...rest,from:away(a),to:away(b),style:{...look,startArrow:u.arrow,endArrow:v.arrow,...(u.head?{startHead:u.head}:{}),...(v.head?{endHead:v.head}:{})},...(label?{label}:{})}));
+  out=connect(cut,layWire({...cut,shapes:cut.shapes.filter(q=>q.id!==s.id)},{...rest,from:away(a,s.id),to:away(b,s.id),style:{...look,startArrow:u.arrow,endArrow:v.arrow,...(u.head?{startHead:u.head}:{}),...(v.head?{endHead:v.head}:{})},...(label?{label}:{})}));
+ };
+ for(const s of d.shapes){if(!gone.has(s.id)||s.locked||isLoose(s))continue;const on=()=>out.connectors.filter(w=>(w.from.shapeId===s.id)!==(w.to.shapeId===s.id)&&!w.cable),all=on();
+  if(all.length===2&&at(all[0],s.id).portId!==at(all[1],s.id).portId){if(straight(s,at(all[0],s.id).portId,at(all[1],s.id).portId)&&!all.some(w=>EARTH.has(d.shapes.find(q=>q.id===away(w,s.id).shapeId)!.kind)))one(s,all);continue}
+  // Wires that met at one port stay joined there.
+  for(const port of new Set(all.map(w=>at(w,s.id).portId))){const met=on().filter(w=>at(w,s.id).portId===port&&!gone.has(away(w,s.id).shapeId));if(met.length===2)one(s,met);else if(met.length>2){
+   const p=portPosition(d,{shapeId:s.id,portId:port}),id=s.id+'-'+port,node:Shape={id,kind:'node',bare:true,x:p.x-LOOSE/2,y:p.y-LOOSE/2,width:LOOSE,height:LOOSE,label:''},side=(w:Connector)=>{const l=wirePoints(d,w),q=w.to.shapeId===s.id?l[l.length-2]:l[1],x=q.x-p.x,y=q.y-p.y;return Math.abs(x)>=Math.abs(y)?x<0?'in':'out':y<0?'top':'bottom'};if(out.shapes.some(q=>q.id===id))continue;
+   out={...addShape(out,node),connectors:out.connectors.map(w=>!met.includes(w)?w:w.to.shapeId===s.id?{...w,to:{shapeId:id,portId:side(w)}}:{...w,from:{shapeId:id,portId:side(w)}})}}}
  }
  return out;
 }

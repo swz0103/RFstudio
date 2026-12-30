@@ -49,6 +49,7 @@ export const ICONS:Readonly<Record<string,string>>={
  turn:'<path d="M19 12a7 7 0 1 1-2.500-5.400"/><path d="M17 3v4h-4"/>',
  flip:'<path d="M12 3v18" stroke-dasharray="2 2"/><path d="M9.500 7v10H3zM14.500 7v10H21z"/>',
  tight:'<rect x="3" y="8" width="5" height="8" rx="1"/><rect x="16" y="8" width="5" height="8" rx="1"/><path d="M8 4l3 0M13 4h3M9.500 2.500L11 4L9.500 5.500M14.500 2.500L13 4L14.500 5.500M12 7v10"/>',
+ check:'<path d="M3 12h4M17 12h4"/><circle cx="12" cy="12" r="5"/><path d="M12 9.500v3M12 14.800v.1"/>',
  even:'<rect x="3" y="8" width="4" height="8" rx="1"/><rect x="10" y="8" width="4" height="8" rx="1"/><rect x="17" y="8" width="4" height="8" rx="1"/><path d="M3 4h18M3 20h18"/>',
  group:'<rect x="4" y="4" width="10" height="10" rx="1.500"/><rect x="10" y="10" width="10" height="10" rx="1.500"/>',
  form:'<rect x="4" y="4" width="16" height="16" rx="2.500"/><path d="M8 9h8M8 12.500h8M8 16h5"/>',
