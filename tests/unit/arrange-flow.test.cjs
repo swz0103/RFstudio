@@ -11,7 +11,7 @@ test('a receiver chain becomes one straight row with the oscillator below the mi
  const d=front(),before=JSON.stringify(d),q=tidy(d);assert.equal(JSON.stringify(d),before);apart(q);
  const row=['lna','bpf','mix','pa'].map(id=>at(q,id));row.slice(1).forEach((b,i)=>{assert.ok(b.x>row[i].x+row[i].width);assert.equal(b.y,row[i].y)});
  for(const id of ['lnabpf','bpfmix','pamix'])assert.equal(new Set(wirePoints(q,q.connectors.find(w=>w.id===id)).map(p=>p.y)).size,1,id+' is straight');
- assert.ok(at(q,'lo').y>at(q,'mix').y+60&&at(q,'lo').x<at(q,'pa').x);assert.ok(at(q,'ant').y+60<at(q,'pa').y+30,'the antenna stands above its wire');
+ assert.ok(at(q,'lo').y>at(q,'mix').y+at(q,'mix').height&&at(q,'lo').x<at(q,'pa').x);assert.ok(at(q,'ant').y+at(q,'ant').height<=at(q,'pa').y+at(q,'pa').height/2,'the antenna stands above its wire');
  assert.deepEqual(at(q,'note'),at(d,'note'),'a part without a wire stays');assert.deepEqual(tidy(q).shapes,q.shapes,'a second time changes nothing');
 });
 test('branches are stacked and nothing overlaps',()=>{

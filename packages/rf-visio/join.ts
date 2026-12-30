@@ -4,11 +4,11 @@ import {isLoose} from "./junction";
 import {MM,spec,type SymbolKind} from "./symbols";
 type Point={x:number;y:number};
 /** Space in front of a part that is added at a port. */
-export const JOIN_GAP=10*MM;
+export const JOIN_GAP=4*MM;
 /** Parts let go this close to each other, port facing port, are wired; nobody means that from further away. */
 const CLOSE=10*MM,LEVEL=1.05*MM;
 /** Wire left on either side of a part that others gave way to. */
-const ROOM=5*MM;
+const ROOM=4*MM;
 export const freePort=(d:Drawing,e:Endpoint)=>!d.connectors.some(w=>[w.from,w.to].some(o=>o.shapeId===e.shapeId&&o.portId===e.portId));
 export const isInput=(d:Drawing,e:Endpoint)=>{const s=d.shapes.find(s=>s.id===e.shapeId)!,t=spec(s.kind).through??[];return t.some(p=>p[0]===e.portId)&&!t.some(p=>p[1]===e.portId)||!t.length&&/^in/.test(e.portId)};
 /** A new wire that finds its own way, drawn from output to input. */
@@ -84,7 +84,7 @@ export function newShape(id:string,kind:SymbolKind,at:Point,style:Shape["style"]
 export function attachNext(d:Drawing,from:Endpoint,kind:SymbolKind,ids:readonly [string,string],style?:Shape["style"],wire?:Connector["style"]):Drawing{
  // An antenna hangs above the chain: what it receives goes on to the right, a power amplifier drives it from the left.
  const aerial=['antenna','array'].includes(d.shapes.find(q=>q.id===from.shapeId)!.kind),want=aerial?kind==='pa':isInput(d,from);
- const way=portDirection(d,from),turned=aerial&&way.y!==0,v=turned?{x:want?-1:1,y:0}:way,port=portPosition(d,from),p=turned?{x:port.x,y:port.y+way.y*8*MM}:port;let s=newShape(ids[0],kind,p,style);const ports=shapePorts(s);if(!ports.length)throw Error("這個圖形不能接線");
+ const way=portDirection(d,from),turned=aerial&&way.y!==0,v=turned?{x:want?-1:1,y:0}:way,port=portPosition(d,from),p=turned?{x:port.x,y:port.y+way.y*6*MM}:port;let s=newShape(ids[0],kind,p,style);const ports=shapePorts(s);if(!ports.length)throw Error("這個圖形不能接線");
  // The side that already faces back is used first; otherwise the part is turned until its first port does.
  const probe=()=>addShape({version:1,shapes:[],connectors:[]},s),facing=()=>ports.filter(q=>{const u=portDirection(probe(),{shapeId:s.id,portId:q.id});return u.x===-v.x&&u.y===-v.y});
  const pairs=spec(kind).through??[],fit=(q:{id:string})=>want?pairs.some(t=>t[1]===q.id):pairs.some(t=>t[0]===q.id)||!pairs.length;

@@ -41,7 +41,7 @@ test('automatic wires never slant, double back or run through their own parts', 
     const p = [D.portPosition(d, w.from), ...smartBends(d, w), D.portPosition(d, w.to)], at = `${ra} ${rb} ${dx} ${dy}`;
     for (let i = 1; i < p.length; i++) {
       const u = p[i - 1], v = p[i]; assert.ok(Math.abs(u.x - v.x) < 1e-6 || Math.abs(u.y - v.y) < 1e-6, at);
-      for (const s of d.shapes) assert.ok(!(Math.max(u.x, v.x) > s.x + .5 && Math.min(u.x, v.x) < s.x + 59.5 && Math.max(u.y, v.y) > s.y + .5 && Math.min(u.y, v.y) < s.y + 59.5), 'through ' + s.id + ' at ' + at);
+      for (const s of d.shapes) assert.ok(!(Math.max(u.x, v.x) > s.x + .5 && Math.min(u.x, v.x) < s.x + s.width - .5 && Math.max(u.y, v.y) > s.y + .5 && Math.min(u.y, v.y) < s.y + s.height - .5), 'through ' + s.id + ' at ' + at);
       if (i > 1) assert.ok((v.x - u.x) * (u.x - p[i - 2].x) >= -1e-9 && (v.y - u.y) * (u.y - p[i - 2].y) >= -1e-9, 'back at ' + at);
     }
   }
@@ -65,7 +65,7 @@ test('a part dropped on a wire goes into it where it was dropped, and nothing el
   const make = far => { const d = J.autoWire(draw(['a', 'lna', 0, 0], ['c', 'mixer', far, 0]), 'w', e('a', 'out'), e('c', 'in')); return D.addShape(d, draw(['b', 'attenuator', 100, 6]).shapes[0]); }, base = make(260);
   assert.equal(J.findSplice(base, 'b', 14), 'w'); const d = J.applySplice(base, 'b', 'w', 'n'), at = id => d.shapes.find(s => s.id === id), was = id => base.shapes.find(s => s.id === id);
   assert.equal(d.connectors.length, 2); assert.deepEqual([at('a'), at('c')], [was('a'), was('c')]); assert.equal(at('b').x, 100); assert.equal(D.portPosition(d, e('b', 'in')).y, D.portPosition(d, e('a', 'out')).y);
-  assert.equal(J.findSplice(make(130), 'b', 14), undefined, 'no room for it');
+  assert.equal(J.findSplice(make(80), 'b', 14), undefined, 'the wire ends before it');
 });
 
 test('the next part is placed in front of a port, turned if needed', () => {

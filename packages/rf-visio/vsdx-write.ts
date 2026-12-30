@@ -7,7 +7,7 @@ import {boundsOf,contoursOf,type Contour,type P,type Seg} from './contours';
 import {type Connector,type Drawing,type Shape,type Port,type ShapeStyle,SIDE_PORTS,defaultStyle,defaultWireStyle,layerNames,portPosition,shapeBounds,shapeLayer,shapePorts,transformPoint,vectorNodes,wireCurve,wirePoints} from './drawing';
 import {type ArrowHead,type HeadKind,type LineType,PLAIN_HEAD} from './line-ends';
 import {gridAt,paperOf} from './page-setup';
-import {backParts,type Box,caption,marksOf,overParts,textWidth,wireText,wireTextPlace} from './svg';
+import {backParts,type Box,caption,marksOf,overParts,textWidth,wireTextPlace} from './svg';
 /** Writes pages as a Visio drawing (.vsdx): parts and groups stay parts and groups, wires are connectors glued to them. */
 const NS='http://schemas.microsoft.com/office/visio/2012/main',REL='http://schemas.openxmlformats.org/officeDocument/2006/relationships',PACK='http://schemas.openxmlformats.org/package/2006',MS='http://schemas.microsoft.com/visio/2010/relationships',HEAD='<?xml version="1.0" encoding="utf-8" standalone="yes"?>\n';
 const ARROW:Record<HeadKind,number>={triangle:13,hollow:14,open:1,stealth:5,diamond:11,hollowdiamond:22,dot:10,circle:20,square:21,bar:25,slash:9},ARROW_SIZE=[.75,.85,1,1.3,1.7,2.4,3.2],LINE:Record<LineType,number>={solid:1,dash:2,dot:3,dashdot:4,dashdotdot:5,longdash:16};
@@ -90,7 +90,7 @@ class PageWriter{
   const ax=(a.x-of.x)/96,ay=(of.y+of.height-a.y)/96,bx=(b.x-of.x)/96,by=(of.y+of.height-b.y)/96,ends=[w.from,w.to].map(e=>({sheet:this.sheets.get(e.shapeId),k:this.held(d.shapes.find(q=>q.id===e.shapeId)!).findIndex(p=>p.id===e.portId)+1})),glue=(i:number)=>ends[i].sheet===undefined?undefined:`PAR(PNT(Sheet.${ends[i].sheet}!Connections.X${ends[i].k},Sheet.${ends[i].sheet}!Connections.Y${ends[i].k}))`;
   // An end in the open holds on to nothing.
   ends.forEach((e,i)=>e.sheet!==undefined&&this.connects.push(`<Connect FromSheet="${id}" FromCell="${i?'EndX':'BeginX'}" FromPart="${i?12:9}" ToSheet="${e.sheet}" ToCell="Connections.X${e.k}" ToPart="${99+e.k}"/>`));
-  let t={cells:'',sections:'',text:''};if(w.label){const at=wireTextPlace(d,w),size=wireText(w),n=textWidth(w.label,size),box=at.level?{x:at.x-n/2,y:at.y-7-size,width:n,height:size*1.2}:{x:at.x+8,y:at.y-size*.6,width:n,height:size*1.2},corner={x:Math.min(a.x,a.x+wide)-(thinX?FLAT/2:0),y:0,width:0,height:0};
+  let t={cells:'',sections:'',text:''};if(w.label){const at=wireTextPlace(d,w),size=at.size,n=textWidth(w.label,size),box=at.level?{x:at.x-n/2,y:at.y-7-size,width:n,height:size*1.2}:{x:at.x+8,y:at.y-size*.6,width:n,height:size*1.2},corner={x:Math.min(a.x,a.x+wide)-(thinX?FLAT/2:0),y:0,width:0,height:0};
    // The box of a connector starts at its first end; its sides may run backwards.
    t=words([{text:w.label,size}],box,at.level?'middle':'start',{...faceOf({...defaultStyle,fontFamily:'inter'}),colour:s.stroke,opacity:s.opacity},{...corner,x:thinX?a.x-FLAT/2:a.x,y:thinY?a.y+FLAT/2:a.y})}
   const kind=w.path==='straight'?cell('ShapeRouteStyle',2)+cell('ConLineRouteExt',1):cell('ShapeRouteStyle',1)+cell('ConLineRouteExt',curve?2:1);

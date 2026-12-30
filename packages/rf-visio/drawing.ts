@@ -475,7 +475,11 @@ export function assertLockedUnchanged(before:Drawing,after:Drawing):void{
 export function wirePoints(d:Drawing,w:Connector):{x:number;y:number}[]{
  if(w.path==="straight")return [portPosition(d,w.from),portPosition(d,w.to)];
  if(w.path==="curved"){const {a,b,c}=wireCurve(d,w),n=24;return Array.from({length:n+1},(_,i)=>{const t=i/n,u=1-t,f=(k:"x"|"y")=>u*u*u*a[k]+3*u*u*t*c[0][k]+3*u*t*t*c[1][k]+t*t*t*b[k];return i===0?a:i===n?b:{x:f("x"),y:f("y")}})}
- return routePoints(portPosition(d,w.from),portPosition(d,w.to),w.bends);
+ return level(routePoints(portPosition(d,w.from),portPosition(d,w.to),w.bends));
+}
+/** Two ports at the same height can differ in the last digit; a line between them is level all the same. */
+function level(p:readonly {x:number;y:number}[]):{x:number;y:number}[]{
+ const out:{x:number;y:number}[]=[];for(const q of p){const o=out[out.length-1],near=(k:'x'|'y')=>o&&Math.abs(o[k]-q[k])<1e-6?o[k]:q[k];out.push({x:near('x'),y:near('y')})}return out;
 }
 /** Direction a wire leaves a port in: away from the part, as one of the four axis directions. */
 export function portDirection(d:Drawing,e:Endpoint):{x:number;y:number}{

@@ -15,7 +15,7 @@ import {healNodes,isLoose,middleOf,wireNear} from '../../../packages/rf-visio/ju
 import {drawWire,holdLine,holds,lineNear,linePoints,moveEnd,tidyLines,type Spot} from '../../../packages/rf-visio/line';
 import {isDrawn,nearestPlace,places} from '../../../packages/rf-visio/places';
 import {applyJoin,applySplice,attachNext,findJoin,findSplice,freePort,newShape} from '../../../packages/rf-visio/join';
-import {caption,drawingBox,drawingMarkup,marksOf,wireTextPlace,wireText} from '../../../packages/rf-visio/svg';
+import {caption,drawingBox,drawingMarkup,marksOf,wireTextPlace} from '../../../packages/rf-visio/svg';
 import {straightenWires,moveWirePiece,portDirection,refreshSmart,wirePieces} from '../../../packages/rf-visio/smart-route';
 import {spec,type SymbolKind} from '../../../packages/rf-visio/symbols';
 import {paintLook,pickLook,type Look} from '../../../packages/rf-visio/text';
@@ -29,6 +29,8 @@ export const LEAST=.02,MOST=64;
 const READABLE=.7,CORNERS=24;
 /** What a tool waits for, said while it is chosen. */
 const HINT:Partial<Record<Mode,string>>={pen:'逐點點下去；按兩下或按 Enter 結束'};
+/** Two supplies look the same: these always say which one they are. */
+const SUPPLY:Readonly<Record<string,string>>={vdd:'VDD',vgg:'VGG'};
 const NS='http://www.w3.org/2000/svg',HANDLES:readonly ResizeHandle[]=['nw','n','ne','e','se','s','sw','w'];
 export type Mode='select'|'text'|'pen'|'paint'|'figure';
 export type Figure='line'|'arrow'|'rectangle'|'ellipse'|'arc';
@@ -42,7 +44,7 @@ const onFace=(s:Shape,id:string)=>{const p=s.bare?undefined:shapePorts(s).find(q
 /** The page itself: shows the drawing and turns pointer movements into changes. */
 export class DiagramCanvas{
  readonly root=el('div','bd-stage');private readonly rulers=new Rulers();private readonly svg=document.createElementNS(NS,'svg');private readonly world=this.g();private readonly paper=this.g();private readonly art=this.g();private readonly over=this.g();
- private view:Viewport={x:0,y:0,zoom:1};private readonly views=new Map<string,Viewport>();private page='';private session?:Session|undefined;private space=false;private hover='';private strip?:HTMLElement|undefined;private editor?:HTMLElement|undefined;private frame=0;private shown?:Drawing;private readonly urls=new Map<string,string>();
+ private view:Viewport={x:0,y:0,zoom:1};private readonly views=new Map<string,Viewport>();private page='';private session?:Session|undefined;private space=false;private hover='';private strip?:HTMLElement|undefined;/** The port whose arrow was pressed last: the next part from the library goes there. */private aimed?:Endpoint|undefined;private editor?:HTMLElement|undefined;private frame=0;private shown?:Drawing;private readonly urls=new Map<string,string>();
  mode:Mode='select';grid=true;snap=true;nodes='';private look:Look|undefined;private sticky=false;private pen:{p:Point;out?:Point;spot?:Spot}[]=[];/** The points belong to a line that may hold on to things. */private trail=false;private penAt?:Point|undefined;private finger=new Map<number,Point>();private pinch?:{gap:number;view:Viewport;mid:Point}|undefined;
  /** The part whose name is chosen on its own, and the one whose ports are being moved. */
  private named='';private pins='';figure:Figure='line';/** What the tool for lines draws, when that is not a plain line. */cable:CableKind|undefined;/** New parts come with their name written under them. */names=(()=>{try{return localStorage.getItem(NAMES)==='1'}catch{return false}})();
@@ -140,9 +142,12 @@ export class DiagramCanvas{
    if(b&&ids.length>1)out.push(box(b,'bd-sel'));
    // A side has its own handle while there is room for it between the corners.
    const tall=(b?.height??one!.height)*z>=24,wide=(b?.width??one!.width)*z>=24,near=(q:Point)=>tips?.at.some(({p})=>Math.hypot(p.x-q.x,p.y-q.y)*z<14),list=tips?.straight?[]:one?.kind==='annotation'&&!one.groupId&&!tall?(['w','e'] as const):HANDLES.filter(h=>h.length===2||(h==='n'||h==='s'?wide:tall));
-   for(const h of list){const q=corner(h);if(near(q))continue;out.push(`<rect data-handle="${h}" class="bd-handle ${h}" x="${q.x-3.5/z}" y="${q.y-3.5/z}" width="${7/z}" height="${7/z}" stroke-width="${1.2/z}"/>`)}
+   // Round a small part they stand a little outside, so that the part stays visible.
+   const high=(b?.height??one!.height)*z,broad=(b?.width??one!.width)*z,apart=Math.min(high,broad)<56?5/z:0,off=(h:ResizeHandle)=>{const m=corner(h);if(!apart)return m;const c=b?{x:b.x+b.width/2,y:b.y+b.height/2}:transformPoint(one!,one!.width/2,one!.height/2),e=corner(h.includes('w')?'w':h.includes('e')?'e':h),f=corner(h.includes('n')?'n':h.includes('s')?'s':h),way=(q:Point)=>{const l=Math.hypot(q.x-c.x,q.y-c.y)||1;return {x:(q.x-c.x)/l*apart,y:(q.y-c.y)/l*apart}},u=way(e),v=way(f);return h.length===1?{x:m.x+u.x,y:m.y+u.y}:{x:m.x+u.x+v.x,y:m.y+u.y+v.y}};
+   const called=one&&(one.label||one.params)?caption(one).box:undefined,onName=(q:Point)=>!!called&&q.x>called.x&&q.x<called.x+called.width&&q.y>called.y-6/z&&q.y<called.y+called.height+6/z;
+   for(const h of list){if(near(corner(h)))continue;const q=off(h);if(apart&&h.length===1&&onName(q))continue;out.push(`<rect data-handle="${h}" class="bd-handle ${h}" x="${q.x-3.5/z}" y="${q.y-3.5/z}" width="${7/z}" height="${7/z}" stroke-width="${1.2/z}"/>`)}
    const top=b??shapeBounds(one!),spin={x:top.x+top.width+16/z,y:top.y-16/z};if(!tips?.straight||tips.at.length>2)out.push(`<g data-spin="1" class="bd-spin" transform="translate(${spin.x} ${spin.y}) scale(${1/z})"><circle r="9"/><path d="M4 -2.500A4.500 4.500 0 1 0 4.500 1M4.700 -5V-2H1.700"/></g>`);
-   const plug=one??s.part;if(plug&&plug.kind!=='node')for(const p of shapePorts(plug)){const e={shapeId:plug.id,portId:p.id};if(!freePort(d,e))continue;const q=portPosition(d,e),v=portDirection(d,e),r=20/z;out.push(`<g data-next="${p.id}" class="bd-next" transform="translate(${n1(q.x+v.x*r)} ${n1(q.y+v.y*r)}) rotate(${Math.atan2(v.y,v.x)*180/Math.PI}) scale(${1/z})"><rect x="-10" y="-10" width="20" height="20" rx="10"/><path d="M-3.500 -5L4.500 0L-3.500 5Z"/></g>`)}
+   const plug=one??s.part;if(plug&&plug.kind!=='node')for(const p of shapePorts(plug)){const e={shapeId:plug.id,portId:p.id};if(!freePort(d,e))continue;const q=portPosition(d,e),v=portDirection(d,e),r=20/z;out.push(`<g data-next="${p.id}" class="bd-next${this.aimed?.shapeId===plug.id&&this.aimed.portId===p.id?' on':''}" transform="translate(${n1(q.x+v.x*r)} ${n1(q.y+v.y*r)}) rotate(${Math.atan2(v.y,v.x)*180/Math.PI}) scale(${1/z})"><rect x="-10" y="-10" width="20" height="20" rx="10"/><path d="M-3.500 -5L4.500 0L-3.500 5Z"/></g>`)}
   }
   if(tips&&!busy)for(const {i,p} of tips.at)out.push(`<circle data-tip="${i}" class="bd-end tip" cx="${p.x}" cy="${p.y}" r="${5/z}" stroke-width="${w}"/>`);
   // The same marks at every step: with the line in hand, while it is pulled, and at the end of a wire that is moved.
@@ -236,6 +241,7 @@ export class DiagramCanvas{
  snapped(p:Point):Point{const g=this.net,to=(v:number,o:number)=>+(Math.round((v-o)/g.snap)*g.snap+o).toFixed(3);return this.snap?{x:to(p.x,g.x),y:to(p.y,g.y)}:p}
  // ---- pointer down
  private down(e:PointerEvent){
+  this.aimed=undefined;
   this.closeStrip();this.closeEditor();this.svg.focus({preventScroll:true});if(e.pointerType==='touch'){this.finger.set(e.pointerId,{x:e.clientX,y:e.clientY});if(this.finger.size===2){this.session?.cancel?.();this.session=undefined;const [a,b]=[...this.finger.values()];this.pinch={gap:Math.hypot(a.x-b.x,a.y-b.y),view:this.view,mid:this.screen({clientX:(a.x+b.x)/2,clientY:(a.y+b.y)/2})};this.paint();return}}
   if(e.button===2||this.session)return;this.mark=e.target as Element;this.from={x:e.clientX,y:e.clientY};const p=this.at(e),t=e.target as Element,d=this.store.drawing,s=this.store;this.svg.setPointerCapture(e.pointerId);
   if(e.button===1||this.space){e.preventDefault();return this.pan(e)}
@@ -321,19 +327,24 @@ export class DiagramCanvas{
   addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',stop);addEventListener('keydown',key,true);move(e);
  }
  /** A new part has no name of its own unless that is wanted; text is what a text is for. */
- private part0(q:Shape):Shape{return this.names||q.kind==='annotation'?q:{...q,label:''}}
- private plain=(d:Drawing,id:string)=>this.names?d:renameShape(d,id,'');
+ private part0(q:Shape):Shape{const own=SUPPLY[q.kind];return own?{...q,label:own}:this.names||q.kind==='annotation'?q:{...q,label:''}}
+ private plain=(d:Drawing,id:string)=>{const own=SUPPLY[d.shapes.find(q=>q.id===id)!.kind];return own||!this.names?renameShape(d,id,own??''):d};
  setNames(on:boolean){this.names=on;try{localStorage.setItem(NAMES,on?'1':'0')}catch{/* preference only */}}
  /** Where a chain begins on an empty page: at the left, so that it has room to grow; the middle of the view when that is not in sight. */
  private get start():Point{const {width,height}=paperOf(this.store.drawing.page),p={x:width/8,y:height/2},q=this.toScreen(p),e=this.rulers.edge+40;return q.x>e&&q.y>e&&q.x<this.root.clientWidth-e&&q.y<this.root.clientHeight-e?p:this.middle}
+ /** The port whose arrow was pressed; else a ground goes below a part and a supply above it. */
+ private wanted(one:Shape,free:ReturnType<typeof shapePorts>,kind:SymbolKind){
+  const a=this.aimed;this.aimed=undefined;const own=a?.shapeId===one.id?free.find(p=>p.id===a.portId):undefined,way=['ground','via'].includes(kind)?1:kind==='vdd'||kind==='vgg'?-1:0;
+  return own??(way&&shapePorts(one).length>2?free.find(p=>portDirection(this.store.drawing,{shapeId:one.id,portId:p.id}).y===way):undefined);
+ }
  /** Add a part without dragging: behind the chosen one when it has a free way out, else on an empty spot. */
  add(kind:SymbolKind,at?:Point){
   const s=this.store,d=s.drawing,one=s.shape,id=s.id();remember(kind);
-  if(one&&!at&&!one.locked&&spec(kind).ports.length){const t=spec(one.kind).through??[],ports=shapePorts(one).filter(p=>freePort(d,{shapeId:one.id,portId:p.id})),port=ports.find(p=>t.some(q=>q[1]===p.id)&&p.id!=='in')??(t.length?undefined:ports[0]);if(port){this.next({shapeId:one.id,portId:port.id},kind);return}}
+  if(one&&!at&&!one.locked&&spec(kind).ports.length){const t=spec(one.kind).through??[],gated=kind==='vgg'&&shapePorts(one).some(p=>p.id==='gate'),ports=shapePorts(one).filter(p=>freePort(d,{shapeId:one.id,portId:p.id})&&(!gated||p.id==='gate')),port=this.wanted(one,ports,kind)??ports.find(p=>t.some(q=>q[1]===p.id)&&p.id!=='in')??(t.length&&ports.length===shapePorts(one).length?undefined:ports[0]);if(port){this.next({shapeId:one.id,portId:port.id},kind);return}}
   const c=at??(d.shapes.some(q=>!q.hidden)||kind==='annotation'?this.middle:this.start),p=this.snapped(c);if(kind==='annotation'){this.newText(c);return}let q=this.part0(newShape(id,kind,p,styleFor(kind)));if(!at)for(let i=0;i<24&&d.shapes.some(o=>!o.hidden&&q.x<o.x+o.width+20&&o.x<q.x+q.width+20&&q.y<o.y+o.height+20&&o.y<q.y+q.height+20);i++)q={...q,x:q.x+(i%6===5?-500:100),y:q.y+(i%6===5?100:0)};
   if(s.edit(v=>this.placed(addShape(v,q),[id]),[id]))this.reveal(shapeBounds(q));
  }
- next(from:Endpoint,kind:SymbolKind){const s=this.store,id=s.id();remember(kind);if(s.edit(d=>{const v=this.plain(attachNext(d,from,kind,[id,s.id()],styleFor(kind),this.wireLook),id),p=portPosition(d,from),a=anchorOf(v,[id]);return this.pull?snapTogether(v,[id],this.pull,Math.abs(a.y-p.y)<.01?'x':Math.abs(a.x-p.x)<.01?'y':undefined):v},[id])){const q=s.drawing.shapes.find(q=>q.id===id);if(q)this.reveal(shapeBounds(q))}}
+ next(from:Endpoint,kind:SymbolKind){const s=this.store,id=s.id();remember(kind);if(s.edit(d=>{const v=this.plain(attachNext(d,from,kind,[id,s.id()],styleFor(kind),this.wireLook),id),p=portPosition(d,from),w=v.connectors[v.connectors.length-1],a=portPosition(v,w.to.shapeId===id?w.to:w.from);return this.pull?snapTogether(v,[id],{...this.pull,step:Math.min(this.pull.step,MM)},Math.abs(a.y-p.y)<.01?'x':Math.abs(a.x-p.x)<.01?'y':undefined):v},[id])){const q=s.drawing.shapes.find(q=>q.id===id);if(q)this.reveal(shapeBounds(q))}}
  // ---- wires
  private wireFrom(from:Endpoint,e:PointerEvent,arrow:boolean){
   const s=this.store,d=s.drawing,a=portPosition(d,from),start={x:e.clientX,y:e.clientY};let moved=false;
@@ -345,7 +356,8 @@ export class DiagramCanvas{
  }
  /** A short row of parts next to a port; the chosen one is placed there and wired. */
  private offer(from:Endpoint,at:Point){
-  const put=(kind:SymbolKind)=>{this.closeStrip();this.next(from,kind)};
+  this.aimed=from;this.overlay();
+  const put=(kind:SymbolKind)=>{this.closeStrip();this.aimed=undefined;this.next(from,kind)};
   const box=el('div','bd-strip',...nextParts(8).map(k=>partButton(k,()=>put(k))));box.setAttribute('role','menu');box.setAttribute('aria-label','接下一個元件');this.root.append(box);this.strip=box;
   const w=box.offsetWidth,h=box.offsetHeight;box.style.left=Math.max(8,Math.min(this.root.clientWidth-w-8,at.x+6))+'px';box.style.top=Math.max(8,Math.min(this.root.clientHeight-h-8,at.y-h/2))+'px';box.onkeydown=e=>{const all=Array.from(box.querySelectorAll('button')),i=all.indexOf(document.activeElement as HTMLButtonElement),k={ArrowRight:1,ArrowLeft:-1,ArrowDown:4,ArrowUp:-4}[e.key];if(e.key==='Escape'){this.closeStrip();this.svg.focus()}else if(k)all[(i+k+all.length)%all.length].focus();else return;e.preventDefault();e.stopPropagation()};box.querySelector('button')?.focus({preventScroll:true});
  }
@@ -471,7 +483,7 @@ export class DiagramCanvas{
  write(at:{shape?:string|undefined;wire?:string|undefined;/** The letters inside a symbol that has any, rather than its name. */inner?:boolean|undefined},fresh?:Shape){
   this.closeEditor();const s=this.store,d=s.drawing,z=this.view.zoom,shape=fresh??(at.shape&&d.shapes.find(q=>q.id===at.shape)),wire=at.wire&&d.connectors.find(q=>q.id===at.wire);if(!shape&&!wire||shape&&shape.locked){if(shape)this.on.report('這個物件鎖定了；先解除鎖定');return}
   const inside=at.inner&&shape&&!shape.bare&&!shape.glyph&&!shape.rings?spec(shape.kind).marks??[]:[];
-  let c:Point,size:number,text:string;if(shape&&inside.length){const seen=marksOf(shape),used=seen.length?seen:inside,q=used.map(m=>transformPoint(shape,m.x*shape.width/100,m.y*shape.height/100));c={x:q.reduce((n,v)=>n+v.x,0)/q.length,y:q.reduce((n,v)=>n+v.y,0)/q.length};size=used[0].size*Math.min(shape.width,shape.height)/100;text=shape.mark??inside.map(m=>m.text).join('\n')}else if(shape){const b=caption(shape).box;c={x:b.x+b.width/2,y:b.y+b.height/2};size=shape.style?.fontSize??13;text=shape.label}else{const q=wireTextPlace(d,wire as Exclude<typeof wire,''|undefined>);c={x:q.x,y:q.y-10};size=wireText(wire as Exclude<typeof wire,''|undefined>);text=(wire as {label?:string}).label??''}
+  let c:Point,size:number,text:string;if(shape&&inside.length){const seen=marksOf(shape),used=seen.length?seen:inside,q=used.map(m=>transformPoint(shape,m.x*shape.width/100,m.y*shape.height/100));c={x:q.reduce((n,v)=>n+v.x,0)/q.length,y:q.reduce((n,v)=>n+v.y,0)/q.length};size=used[0].size*Math.min(shape.width,shape.height)/100;text=shape.mark??inside.map(m=>m.text).join('\n')}else if(shape){const b=caption(shape).box;c={x:b.x+b.width/2,y:b.y+b.height/2};size=shape.style?.fontSize??13;text=shape.label}else{const q=wireTextPlace(d,wire as Exclude<typeof wire,''|undefined>);c={x:q.x,y:q.y-10};size=q.size;text=(wire as {label?:string}).label??''}
   const box=richBox(inside.length?'元件裡的文字':shape?'元件文字':'線上的文字',text,!wire);box.classList.add('bd-type');const bar=boxTools(box);bar.classList.add('bd-type-tools');const before=box.value;box.style.fontSize=Math.max(12,size*z)+'px';const p=this.toScreen(c),keeps=shape&&!inside.length&&shape.caption?.wrap&&holdsText(shape),grow=()=>{const w=this.root.clientWidth,above=Math.min(p.y-box.offsetHeight/2,shape&&this.root.clientWidth?this.toScreen(shapeBounds(shape)).y:1e9)-bar.offsetHeight-10;box.style.left=p.x+'px';box.style.top=p.y+'px';bar.style.left=Math.max(6,Math.min(w-bar.offsetWidth-6,p.x-bar.offsetWidth/2))+'px';bar.style.top=(above>4?above:p.y+box.offsetHeight/2+8)+'px'};if(keeps){box.style.width=shape.width*z+10+'px';box.style.whiteSpace='pre-wrap'}if(shape&&!inside.length&&shape.style?.bold)box.style.fontWeight='700';
   let done=false;const finish=(ok:boolean)=>{if(done)return;done=true;const v=box.value.replace(/\s+$/,''),same=v===before.replace(/\s+$/,'');this.editor=undefined;box.remove();bar.remove();
    if(fresh){if(ok&&v.trim())s.edit(q=>this.placed(fitWritten(addShape(q,{...fresh,label:v}),fresh.id),[fresh.id]),[fresh.id])}else if(shape&&inside.length){if(ok&&!same)s.edit(q=>markShape(q,shape.id,v))}else if(shape){if(ok&&!same)s.edit(q=>fitWritten(renameShape(q,shape.id,v),shape.id))}else if(ok&&!same)s.edit(q=>labelWire(q,at.wire!,v.replace(/\n/g,' ')))};
