@@ -4,7 +4,7 @@ export {fixed,show} from './number-text';
 import {madeFrom,type Recipe} from '../../../packages/model/recipe';
 import type {Curve,Plot} from '../../../packages/chart/multi';
 import {DOUBTFUL,type NetworkView} from '../../../packages/model/network';
-import {csvCell} from '../../../packages/format/csv';
+import {csvCell,csvField} from '../../../packages/format/csv';
 import {download} from '../browser/export';
 import {FigureView,type Band} from '../cal/figure-view';
 import {curves,fileField,openPicker,outline} from '../cal/picker';
@@ -59,7 +59,7 @@ export abstract class ToolFrame implements RfTool{
  }
  protected row(name:string,value:string,unit=''){return el('div','b-opt b-value',el('span','',name),el('b','',value),el('span','b-opt-unit',unit))}
  protected input(name:string,value:string,unit:string,set:(v:string)=>void){return el('label','b-opt',el('span','',name),el('span','b-unit',entry(name,value,t=>{set(t);this.render()},true),el('span','',unit)))}
- protected csv(file:string,rows:readonly (readonly (string|number)[])[]){const cell=(v:string|number)=>{const t=String(v);return /[",\n]/.test(t)?`"${t.replace(/"/g,'""')}"`:t};download(new Blob(['\ufeff'+rows.map(r=>r.map(cell).join()).join('\r\n')],{type:'text/csv'}),file);this.host.report('已輸出 '+file)}
+ protected csv(file:string,rows:readonly (readonly (string|number)[])[]){download(new Blob(['\ufeff'+rows.map(r=>r.map(csvField).join()).join('\r\n')],{type:'text/csv'}),file);this.host.report('已輸出 '+file)}
  /** A table becomes a file of the project, to be drawn, edited and saved with it. */
  protected addTable(name:string,t:{readonly columns:readonly string[];readonly rows:readonly (readonly (string|number|null)[])[]},work?:Recipe['work']){
   const text=[t.columns,...t.rows].map(r=>r.map(v=>v===null?'':typeof v==='number'?String(v):csvCell(v)).join()).join('\n')+'\n',file=name.replace(/[\\/:*?"<>|]/g,' ')+'.csv';
