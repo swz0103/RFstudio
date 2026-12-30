@@ -1,3 +1,4 @@
+import {parallelSides} from '../../../packages/rf-visio/parallel';
 import {arrangeSignalFlow} from '../../../packages/rf-visio/arrange';
 import {shapeOperation,takeApart,type ShapeOperation} from '../../../packages/rf-visio/shape-ops';
 import {copySelection,groupShapes,mirrorSelection,orientShapes,pasteSelection,reorderShapes,rotateSelection,selectionBounds,setLocked,setPage,shapePorts,topGroup,ungroupShapes,vectorNodes,wiresAmong,CABLES,type Drawing} from '../../../packages/rf-visio/drawing';
@@ -121,6 +122,7 @@ export class DiagramPage{
    {label:'剪下',shortcut:'Ctrl X',disabled:lock,run:()=>{this.take();c.remove()}},{label:'複製',shortcut:'Ctrl C',run:()=>this.take()},paste,{label:'再製',shortcut:'Ctrl D',run:()=>this.twin()},'-',
    {label:'旋轉與翻轉',disabled:lock,run(){},items:[{label:'轉 90°',shortcut:'Ctrl R',run:()=>this.turn()},{label:'左右翻轉',shortcut:'Ctrl H',run:()=>this.flip('x')},{label:'上下翻轉',shortcut:'Ctrl J',run:()=>this.flip('y')}]},
    shapes.length>1&&!whole&&!lock&&{label:'切割與合併',run(){},items:OPERATIONS.map(([w,name])=>({label:name,run:()=>this.operate(w)}))},
+   ...(lock?[]:parallelSides(d,s.chosen).map(q=>({label:'並聯'+q.name,run:()=>c.parallel(q.port,q.ids)}))),
    {label:'排列',run(){},items:M([{label:'移到最上層',shortcut:'Ctrl Shift F',disabled:lock,run:()=>s.edit(q=>reorderShapes(q,ids,'front'))},{label:'移到最下層',shortcut:'Ctrl Shift B',disabled:lock,run:()=>s.edit(q=>reorderShapes(q,ids,'back'))},{label:'靠齊格線',disabled:lock,run:()=>c.straighten()},grouped&&{label:'解散群組',shortcut:'Ctrl Shift G',run:()=>s.edit(q=>ungroupShapes(q,ids))},!lock&&{label:'鎖定',run:()=>s.edit(q=>setLocked(q,ids,true))}])},
    {label:'更多',run(){},items:M([part&&(part.bare||part.kind==='block'&&!one?.glyph)&&!lock&&{label:'編輯接點',run:()=>c.editPins(part.id)},{label:'複製樣式',run:()=>c.paintFrom(false)},{label:'加到我的元件',run:()=>this.library.save()},{label:'複製到另一頁',run:()=>this.pages()}])},'-',
    {label:'改樣式',run:()=>this.toggle('style',true)}]);

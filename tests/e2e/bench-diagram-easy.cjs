@@ -84,6 +84,12 @@ const MM = 96 / 25.4, pass = n => console.log('PASS', n);
     // Names in the library are never cut off.
     await find.fill(''); await settle(); assert.deepEqual(await p.locator('.bd-library .bd-part > span:not(.bd-icon)').evaluateAll(l => l.filter(e => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1).map(e => e.textContent)), []);
     pass('an amplifier stage by pressing parts stays small, even and in order');
+    // The last stage of a power amplifier: one cell, repeated, both sides joined at one press each, a line drawn level to the common line stays level.
+    await page(); await put('ganhemt', 100, 30); await p.mouse.click(...await mid(0)); await settle(); await press('via'); await key('Escape'); await key('Control+a'); if (!await p.getByRole('button', { name: '複製成陣列' }).isVisible()) await rib('樣式');
+    await p.getByRole('button', { name: '複製成陣列' }).click(); for (const [k, v] of [['欄數', '1'], ['列數', '4'], ['上下間距', '4']]) { await p.getByLabel(k).fill(v); await key('Enter'); } await p.getByRole('button', { name: '建立' }).click(); await settle();
+    const before = (await wires()).length; for (const k of ['閘極', '汲極']) { await p.getByRole('button', { name: '並聯' + k }).click(); await settle(); } assert.equal((await wires()).length, before + 10); const dots = () => p.locator('.bd-art [data-joint]').count(), had = await dots(); assert.equal(had, 4);
+    await put('tline', 140, 53); const bus = Math.max(...(await wires()).flat().map(v => v[0])), t = (await shapes()).at(-1); await line([t.x, t.y + t.h / 2], [bus, t.y + t.h / 2]); const last = (await wires()).find(w => w.some(v => Math.abs(v[0] - t.x) < .3 && Math.abs(v[1] - t.y - t.h / 2) < .3)); assert.equal(new Set(last.map(v => Math.round(v[1] * 5))).size, 1, 'level'); assert.equal(await dots(), had + 1);
+    pass('equal transistors are joined at one press, and a line drawn level to them stays level');
   }
 
   await page(); await put('lna', 250, 60); const was = (await view()).x, edge = await p.locator('.bd-stage').boundingBox(); await p.mouse.move(...await mid(0)); await p.mouse.down(); await p.mouse.move(edge.x + edge.width - 5, edge.y + 300, { steps: 5 }); await p.waitForTimeout(400); await p.mouse.up(); await settle(); assert.ok((await view()).x < was - 20, 'the page comes along');
