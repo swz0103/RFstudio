@@ -6,6 +6,8 @@ type Row={line:number;cells:Cell[];marker?:boolean};
 type Block={header:Row[];rows:Row[]};
 const CELLS=2_000_000;
 const MISSING=/^(?:|nan|n\/a|#n\/a|null|-{1,3})$/i;
+/** What instruments print where a reading left their range: no number, and said so. */
+const OVERRANGE=/^[<>]?\s*(?:over(?:flow|range|load)?|ovr|ovld|ovfl|under(?:flow|range)?|unlock(?:ed)?)$/i;
 const GROUPED=/^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/;
 const COMMA=/^[+-]?\d*,\d+(?:[eE][+-]?\d+)?$/;
 const UNIT=/^[([]?(?:|-|%|°|[fpnuµμmkMGT]?(?:Hz|V|A|W|F|H|s|S|Ω|ohms?|m)|dB(?:m|c|i|V|µV)?|deg(?:rees?)?|rad|mm|cm|mil|U|K|°C|°F|re|im|real|imag|mag|lin|x)[)\]]?$/i;
@@ -85,14 +87,14 @@ export function parseLooseTable(text:string):{table:Dataset;note:string}{
   }catch(e){why??=e}
  }
  if(!best)throw why instanceof Error?why:Error('找不到數據：需要至少兩欄數字');
- const value=reader(best.blocks.flatMap(b=>b.rows),best.sep),notes:string[]=[];
+ const value=reader(best.blocks.flatMap(b=>b.rows),best.sep),notes:string[]=[];let beyond=0;
  const parts=best.blocks.map(b=>{
   const {names,unit}=named(b),width=b.rows[0].cells.length,keep:number[]=[],texts:{c:number;before:number}[]=[];
   for(let c=0;c<width;c++){const filled=b.rows.filter(r=>!MISSING.test(r.cells[c].text));
    if(filled.length&&filled.every(r=>!number(r.cells[c].text))){texts.push({c,before:keep.length});continue}
    if(filled.length||names[c])keep.push(c)}
   if(keep.length<2&&(best!.sep===' '||!keep.length||!texts.length))throw Error('找不到數據：需要至少兩欄數字');
-  const rows=b.rows.map(r=>keep.map(c=>{const cell=r.cells[c];if(MISSING.test(cell.text))return null;const v=value(cell);if(!Number.isFinite(v))throw Error(`第 ${r.line} 列非數字：${cell.text.slice(0,20)}`);return v}));
+  const rows=b.rows.map(r=>keep.map(c=>{const cell=r.cells[c];if(MISSING.test(cell.text))return null;if(OVERRANGE.test(cell.text)){beyond++;return null}const v=value(cell);if(!Number.isFinite(v))throw Error(`第 ${r.line} 列非數字：${cell.text.slice(0,20)}`);return v}));
   return {columns:keep.map(c=>names[c]),rows,unit,texts:texts.map(({c,before})=>({name:names[c],before,values:b.rows.map(r=>MISSING.test(r.cells[c].text)?null:r.cells[c].text.replace(/[\u0000-\u001f\u007f]+/g,' ').slice(0,500))}))};
  });
  const [first,...rest]=parts;let columns=first.columns,rows=first.rows;const words=[...first.texts];
@@ -104,6 +106,6 @@ export function parseLooseTable(text:string):{table:Dataset;note:string}{
  const own=(base:string)=>{let name=base,k=2;while(used.has(name)){name=`${base} (${k++})`;repeated=true}used.add(name);return name};
  columns=columns.map((n,i)=>own(n||generatedColumn(i)));const texts:TextColumn[]=words.map((x,i)=>({...x,id:-1-i,name:own(x.name||'文字'+(words.length>1?' '+(i+1):''))}));
  const skipped=remarks+kept.filter(l=>!l.marker).length-best.blocks.reduce((n,b,i)=>n+b.rows.length+(named(b).names.some(Boolean)?1:0)+(parts[i].unit?1:0),0);
- if(skipped)notes.push(`略過 ${skipped} 列說明`);if(rest.length)notes.push(`${parts.length} 段數據併成一張表`);if(repeated)notes.push('重複的欄名加上編號');
+ if(skipped)notes.push(`略過 ${skipped} 列說明`);if(rest.length)notes.push(`${parts.length} 段數據併成一張表`);if(repeated)notes.push('重複的欄名加上編號');if(beyond)notes.push(`${beyond} 格超出儀器範圍，留空`);
  return {table:{columns,rows,sourceId:'',...(texts.length?{texts}:{})},note:notes.join('、')};
 }

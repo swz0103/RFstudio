@@ -51,6 +51,12 @@ const book = (rows, lie) => zip([['[Content_Types].xml', `<Types xmlns="${S}/pac
   assert.deepEqual(await names(), ['網路分析儀', 'z']); await send('#file', file('two.csv', 'f,a\nGHz,dB\n1,2\n\nf,b\n5,6\n'), '請分成不同檔案'); assert.equal((await names()).length, 2);
   pass('gaps stay gaps; damaged, contradictory and repeated files change nothing');
 
+  // A workbook as people make them: a title, a formula with its stored result, a fault, a cell that is true.
+  const cell = (at, v, more = '') => `<c r="${at}"${more}>${v}</c>`, formula = (n, v, kind = '') => `<row r="${n}">${cell('A' + n, `<v>${n}</v>`)}${cell('B' + n, `<f>A${n}*2</f>${v}`, kind)}${cell('C' + n, '<v>1</v>', ' t="b"')}</row>`, headed = `<row r="1">${cell('A1', '<is><t>測試報告</t></is>', ' t="inlineStr"')}</row><row r="2">${['f', 'p', 'ok'].map((t, i) => cell('ABC'[i] + 2, `<is><t>${t}</t></is>`, ' t="inlineStr"')).join('')}</row>`;
+  await fresh(); await send('#file', file('公式.xlsx', book(headed + formula(3, '<v>6</v>') + formula(4, '<v>#DIV/0!</v>', ' t="e"') + formula(5, '<v>10</v>'))), '略過 1 列說明、3 個公式用 Excel 存下的結果、1 個錯誤值留空'); assert.deepEqual(await names(), ['公式']);
+  await send('#file', file('空.xlsx', book(headed + formula(3, ''))), '「量測」的 B3 是公式，但檔案裡沒有存下結果'); await send('#file', file('vna.cti', 'CITIFILE A.01.00\nVAR FREQ MAG 2\nDATA S[1,1] RI\nVAR_LIST_BEGIN\n1e9\n2e9\nVAR_LIST_END\nBEGIN\n.1,.2\n.3,.4\nEND\n'), '當作 50 Ω'); assert.deepEqual(await names(), ['公式', 'vna']);
+  pass('a workbook with a title and formulas, and a CITI file, are read and say what was taken');
+
   // The project file, taken apart without the product.
   const raw = '# GHz S RI R 50\n1 .1 .2 .7 .1 .7 .1 .1 0\n2 .2 .1 .6 .2 .6 .2 .2 0\n3 .3 0 .5 .3 .5 .3 .3 0\n'; await fresh(); await send('#file', file('原始.s2p', raw), '已匯入'); await p.evaluate(() => { delete window.showSaveFilePicker; delete window.showOpenFilePicker; });
   await nav('圖表'); await details(p); const props = p.locator('.b-chart .b-props'), tab = n => props.locator('.b-props-head').getByText(n, { exact: true }).click(); await tab('標記'); await button('標最低點').click();
