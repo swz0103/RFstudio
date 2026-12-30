@@ -5,6 +5,7 @@ import {drawingBox,exportSvg} from '../../../packages/rf-visio/svg';
 import {copySelection,type Drawing} from '../../../packages/rf-visio/drawing';
 import {zipFiles} from '../../../packages/chart/export';
 import {download,picture,telling} from '../browser/export';
+import {printSheets} from '../browser/print';
 import {el} from '../dom';
 import {MIME,written} from '../output';
 import type {BenchHost} from '../host';
@@ -56,8 +57,7 @@ export class DiagramOutput{
  }
  /** The browser writes the PDF: every page exactly as large as its drawing, with real text and lines. */
  private print(list:readonly DrawingPage[]):string{
-  const sheet=el('div','b-print'),rule=el('style');rule.textContent=list.map((p,i)=>{const s=this.size(p)!;return `@page d${i}{size:${s.widthMm}mm ${s.heightMm}mm;margin:0}.b-print>.d${i}{page:d${i};width:${s.widthMm}mm;height:calc(${s.heightMm}mm - .4mm);overflow:hidden;break-after:page}.b-print>.d${i} svg{display:block;width:${s.widthMm}mm;height:${s.heightMm}mm}`}).join('')+'.b-print>div:last-child{break-after:auto}';
-  const name=document.title;sheet.append(rule,...list.map((p,i)=>{const d=el('div','d'+i);d.innerHTML=this.svg(p);return d}));document.body.append(sheet);document.title=list.length===1?clean(list[0].name):'方塊圖';
-  addEventListener('afterprint',()=>{sheet.remove();document.title=name},{once:true});window.print();return '在列印視窗選「另存為 PDF」，紙張就是圖的大小';
+  const paper=list.map((p,i)=>{const s=this.size(p)!;return `@page d${i}{size:${s.widthMm}mm ${s.heightMm}mm;margin:0}.b-print>.d${i}{page:d${i};width:${s.widthMm}mm;height:calc(${s.heightMm}mm - .4mm);overflow:hidden;break-after:page}.b-print>.d${i} svg{display:block;width:${s.widthMm}mm;height:${s.heightMm}mm}`}).join('')+'.b-print>div:last-child{break-after:auto}';
+  printSheets(list.length===1?clean(list[0].name):'方塊圖',paper,list.map((p,i)=>{const d=el('div','d'+i);d.innerHTML=this.svg(p);return d}));return '在列印視窗選「另存為 PDF」，紙張就是圖的大小';
  }
 }

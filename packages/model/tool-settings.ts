@@ -2,7 +2,8 @@
  * answer on another computer. Numbers are kept as typed; an empty text means "not given". */
 export interface LimitRow{param:string;side:'max'|'min';db:string;from:string;to:string}
 /** `files` are judged together, `shown` is the one on the picture. */
-export interface LimitSettings{rows:LimitRow[];files:string[];shown:string}
+export interface ReportWords{title:string;operator:string;note:string}
+export interface LimitSettings{rows:LimitRow[];files:string[];shown:string;/** What was written on the report. */report?:ReportWords}
 export interface BudgetRow{name:string;gain:string;nf:string;oip3:string}
 export interface BudgetSettings{stages:BudgetRow[];bandwidth:string;temperature:string}
 export interface LineSettings{kind:'microstrip'|'stripline'|'cpwg';ohms:string;width:string;er:string;height:string;thickness:string;gap:string;freq:string;/** The one typed last decides. */from:'ohms'|'width'}
@@ -22,8 +23,9 @@ const flag=(v:unknown):boolean=>typeof v==='boolean'?v:bad();
 const amount=(v:unknown,ok:(n:number)=>boolean=()=>true):number=>typeof v==='number'&&Number.isFinite(v)&&ok(v)?v:bad();
 const list=<T>(v:unknown,most:number,read:(q:unknown)=>T):T[]=>Array.isArray(v)&&v.length<=most?v.map(read):bad();
 const file=(v:unknown)=>text(v,64);
+const words=(v:Record<string,unknown>):ReportWords=>({title:text(v.title,TOOL_LIMITS.name),operator:text(v.operator),note:text(v.note,1000)});
 const READ:{readonly [K in keyof ToolSettings]-?:(v:Record<string,unknown>)=>NonNullable<ToolSettings[K]>}={
- limits:v=>({rows:list(v.rows,TOOL_LIMITS.rows,q=>{const r=object(q),param=text(r.param);if(!/^\d{1,2},\d{1,2}$/.test(param))bad();return {param,side:one(r.side,['max','min'] as const),db:text(r.db),from:text(r.from),to:text(r.to)}}),files:list(v.files,256,file),shown:file(v.shown)}),
+ limits:v=>({rows:list(v.rows,TOOL_LIMITS.rows,q=>{const r=object(q),param=text(r.param);if(!/^\d{1,2},\d{1,2}$/.test(param))bad();return {param,side:one(r.side,['max','min'] as const),db:text(r.db),from:text(r.from),to:text(r.to)}}),files:list(v.files,256,file),shown:file(v.shown),...(v.report===undefined?{}:{report:words(object(v.report))})}),
  budget:v=>({stages:list(v.stages,TOOL_LIMITS.stages,q=>{const r=object(q);return {name:text(r.name,TOOL_LIMITS.name),gain:text(r.gain),nf:text(r.nf),oip3:text(r.oip3)}}),bandwidth:text(v.bandwidth),temperature:text(v.temperature)}),
  line:v=>({kind:one(v.kind,['microstrip','stripline','cpwg'] as const),ohms:text(v.ohms),width:text(v.width),er:text(v.er),height:text(v.height),thickness:text(v.thickness),gap:text(v.gap),freq:text(v.freq),from:one(v.from,['ohms','width'] as const)}),
  match:v=>({from:one(v.from,['typed','file'] as const),r:text(v.r),x:text(v.x),f:text(v.f),z0:text(v.z0),sections:one(v.sections,['1','2'] as const),lo:text(v.lo),hi:text(v.hi),limit:text(v.limit),mid:text(v.mid),ql:text(v.ql),qc:text(v.qc),tol:text(v.tol)}),

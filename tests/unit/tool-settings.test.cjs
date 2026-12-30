@@ -3,7 +3,7 @@ const { parseTools, storedTools, TOOL_LIMITS } = at('model/tool-settings'), { CU
 const { sha256 } = at('model/source'), { WorkspaceController } = at('app/workspace-controller');
 const file = async (name, text) => { const bytes = new TextEncoder().encode(text).buffer; return { id: await sha256(bytes), name, bytes }; };
 const full = (files = [], shown = '') => ({
-  limits: { rows: [{ param: '1,0', side: 'min', db: '-0.2', from: '1.95', to: '' }], files, shown },
+  limits: { rows: [{ param: '1,0', side: 'min', db: '-0.2', from: '1.95', to: '' }], files, shown, report: { title: 'A01', operator: '', note: '' } },
   budget: { stages: [{ name: '放大器', gain: '20', nf: '1.2', oip3: '' }], bandwidth: '20', temperature: '290' },
   line: { kind: 'cpwg', ohms: '50', width: '', er: '3.66', height: '0.254', thickness: '0.035', gap: '0.2', freq: '10', from: 'ohms' },
   match: { from: 'typed', r: '25', x: '0', f: '2.4', z0: '50', sections: '2', lo: '', hi: '', limit: '-10', mid: '', ql: '', qc: '', tol: '5' },
