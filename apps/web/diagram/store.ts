@@ -5,11 +5,11 @@ import {paperOf} from '../../../packages/rf-visio/page-setup';
 import {adopt} from '../../../packages/rf-visio/adopt';
 import {titleBlock,type TitleField,writeTitle} from '../../../packages/rf-visio/title-block';
 import {parseDrawing} from '../../../packages/rf-visio/editor';
-import {refreshSmart} from '../../../packages/rf-visio/smart-route';
+import {refreshSmart,squareWires} from '../../../packages/rf-visio/smart-route';
 import type {TextHit} from '../../../packages/rf-visio/text';
 import type {BenchHost} from '../host';
-export const PART_STYLE:Readonly<ShapeStyle>={stroke:'#171c21',strokeWidth:1.8,lineType:'solid',fill:'#ffffff',opacity:1,fontSize:13,textColor:'#171c21',fontFamily:'inter',textAlign:'center'};
-export const FRAME_STYLE:Readonly<ShapeStyle>={...PART_STYLE,fill:'none'};
+export const PART_STYLE:Readonly<ShapeStyle>={stroke:'#171c21',strokeWidth:1.8,lineType:'solid',fill:'#ffffff',opacity:1,fontSize:10,textColor:'#171c21',fontFamily:'inter',textAlign:'center'};
+export const FRAME_STYLE:Readonly<ShapeStyle>={...PART_STYLE,fill:'none',fontSize:13};
 export const WIRE_STYLE:Readonly<WireStyle>={stroke:'#171c21',strokeWidth:1.8,lineType:'solid',opacity:1,startArrow:false,endArrow:false,cornerRadius:3.78};
 export const styleFor=(kind:Shape['kind']):ShapeStyle=>['rectangle','ellipse','annotation','image'].includes(kind)?{...FRAME_STYLE}:{...PART_STYLE};
 export const problem=(e:unknown)=>{const t=e instanceof Error?e.message:String(e);if(/[\u4e00-\u9fff]/.test(t))return t;return /Locked|Unlock/.test(t)?'有元件鎖定了；先解除鎖定':/Assembly exceeds/.test(t)?'一個元件最多 1000 個圖形、400 條線':/duplicate layer/i.test(t)?'已經有這個名稱的圖層':/layer name/.test(t)?'圖層名稱不能空白，最多 80 字':/Group spans/.test(t)?'群組裡的元件要在同一個圖層':/group members/.test(t)?'群組裡有隱藏的元件；先讓它顯示':/limit|large|exceed/i.test(t)?'內容太多，超過上限':'這個動作不能用在目前的選取'};
@@ -35,7 +35,7 @@ export class DiagramStore{
  get canUndo(){return this.past.length>0}get canRedo(){return this.future.length>0}
  get empty(){return this.state.pages.length===1&&!this.drawing.shapes.length}
  /** Another project was opened: start over with its diagrams. */
- sync(first=false){const b=this.host.diagram();if(b===this.book&&!first)return false;this.book=b;this.state=b?{pages:b.pages,active:b.activePageId}:this.blank();this.past=[];this.future=[];this.clear();if(!first)this.changed();return true}
+ sync(first=false){const b=this.host.diagram();if(b===this.book&&!first)return false;this.book=b;this.state=b?{pages:b.pages.map(p=>{const d=squareWires(p.drawing);return d===p.drawing?p:{...p,drawing:d}}),active:b.activePageId}:this.blank();this.past=[];this.future=[];this.clear();if(!first)this.changed();return true}
  private publish(next:State):boolean{
   const book=bookOf(next.pages,next.active);if(!this.host.setDiagram(book)){this.host.report('正在存檔，請再試一次');return false}
   this.book=book;this.state=next;return true;

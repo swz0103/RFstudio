@@ -88,7 +88,7 @@ export function matchShapeSize(d:Drawing,ids:readonly string[],referenceId:strin
 const STEP=24;
 /** Lay out connected parts from left to right in the order of the signal. Each stage is one column, set so that its
  * wires run as straight as they can; parts without a wire to the others stay. The wires between the parts are routed again. */
-export function arrangeSignalFlow(d:Drawing,ids:readonly string[],gapX=16*MM,gapY=10*MM):Drawing{
+export function arrangeSignalFlow(d:Drawing,ids:readonly string[],gapX=10*MM,gapY=8*MM):Drawing{
  if(![gapX,gapY].every(g=>Number.isFinite(g)&&g>=0&&g<=100000))throw Error('間距須為 0–100000');
  const all=selection(d,ids,1),home=new Map(all.flatMap((u,i)=>u.members.map(s=>[s.id,i] as const)));
  // A wire drawn from an input back to an output still carries the signal forwards.
@@ -120,7 +120,7 @@ export function arrangeSignalFlow(d:Drawing,ids:readonly string[],gapX=16*MM,gap
   for(let n=0;n<=placed.size;n++){const a=box(i,at),hit=[...placed].map(([k,v])=>box(k,v)).find(b=>a.l<b.r+10&&b.l<a.r+10&&a.t<b.b+STEP&&b.t<a.b+STEP);if(!hit)break;at.y+=way>0?hit.b+STEP-a.t:hit.t-STEP-a.b}
   placed.set(i,at);
  }
- const between=new Set(flow.map(e=>e.w.id)),moved=translate(d,units,u=>placed.get(all.indexOf(u))!);
+ const between=new Set(flow.map(e=>e.w.id)),still=(n:number)=>Math.abs(n)<1e-6?0:n,moved=translate(d,units,u=>{const v=placed.get(all.indexOf(u))!;return {x:still(v.x),y:still(v.y)}});
  return {...moved,connectors:moved.connectors.map(w=>{if(!between.has(w.id))return w;const {bends,...rest}=w;return w.path?rest:{...rest,autoRouteClearance:WIRE_GAP}})};
 }
 

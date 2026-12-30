@@ -34,7 +34,7 @@ function price(path:readonly Point[],others:readonly Segment[]):number{
  let sum=0;for(let i=1;i<path.length;i++){const s=path[i-1],t=path[i];sum+=Math.abs(s.x-t.x)+Math.abs(s.y-t.y)+(i>1?30:0)+overlap(s,t,others)*4+meets(s,t,i<path.length-1,others)*40}return sum;
 }
 function route(d:Drawing,w:Pick<Connector,"id"|"from"|"to">,u:Point,v:Point,others:readonly Segment[]):Point[]{
- const a=portPosition(d,w.from),b=portPosition(d,w.to),near=1e-6;
+ const near=1e-6,a=portPosition(d,w.from),end=portPosition(d,w.to),b={x:Math.abs(end.x-a.x)<near?a.x:end.x,y:Math.abs(end.y-a.y)<near?a.y:end.y};
  // Facing each other on one line: nothing to bend.
  if(u.x===-v.x&&u.y===-v.y&&(u.x?Math.abs(a.y-b.y)<near&&(b.x-a.x)*u.x>0:Math.abs(a.x-b.x)<near&&(b.y-a.y)*u.y>0)&&obstacles(d,[a,b],[w.from.shapeId,w.to.shapeId]).every(r=>segmentClear(a,b,[r])))return [];
  // Two parts close together leave less room than two full stubs need.
@@ -85,6 +85,13 @@ function overlap(a:Point,b:Point,others:readonly Segment[]):number{
  }return sum;
 }
 const auto=(w:Connector)=>w.autoRouteClearance!==undefined;
+/** Parts whose ports were moved a little, onto whole millimetres: in an older drawing the wires that end there are laid again, or they would run askew. */
+const SHIFTED:ReadonlySet<string>=new Set(["opamp","comparator","diffpair","cascode","dff","airbridge"]);
+export function squareWires(d:Drawing):Drawing{
+ const ids=new Set(d.shapes.filter(s=>SHIFTED.has(s.kind)&&!s.ports).map(s=>s.id));if(!ids.size)return d;let next=d;
+ for(const w of d.connectors){if(w.path||w.cable||!ids.has(w.from.shapeId)&&!ids.has(w.to.shapeId))continue;const p=wirePoints(d,w);if(p.every((q,i)=>!i||Math.abs(q.x-p[i-1].x)<1e-6||Math.abs(q.y-p[i-1].y)<1e-6))continue;const laid=layWire(next,w);next={...next,connectors:next.connectors.map(c=>c.id===w.id?laid:c)}}
+ return next;
+}
 /** The wire laid anew by the program, of its own kind or of the given one. */
 export function layWire(d:Drawing,w:Connector,path:WirePath|""=w.path??""):Connector{
  const {bends:_b,path:_p,autoRouteClearance:_c,autoRouteAvoidWires:_a,...rest}=w;return path?{...rest,path}:{...rest,autoRouteClearance:WIRE_GAP,bends:smartBends(d,rest)};

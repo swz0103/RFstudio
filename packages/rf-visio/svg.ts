@@ -4,7 +4,7 @@ import {type Seg,glyphRuns,pointAt,slopeAt,piece} from "./contours";
 import {type ArrowHead,PLAIN_HEAD,dashes,headInset,headMarkup} from "./line-ends";
 import {isOpenLine,outlineAt} from "./line-touch";
 import {dotRadius,drawnDots,junctions,lineOnNode,middleOf,seenPoints} from "./junction";
-import { spec } from "./symbols";
+import { MM, spec } from "./symbols";
 import type {Mark} from "./symbol-art";
 import { dressed } from "./symbol-art";
 import {partsWidth,textLines} from "./wrap";
@@ -106,9 +106,16 @@ export function innerText(s:Shape):string|undefined{const own=s.glyph||s.rings||
 /** Letters keep their size while there is room across the middle of the part, and are smaller only then; in a symbol that narrows to the right they grow that way. */
 const fit=(m:Mark,text:string,s?:Shape):Mark=>{const own=textWidth(m.text,1),now=textWidth(text,1),free=s&&Math.abs(m.x-50)<5&&Math.abs(m.y-50)<12?76*s.width/Math.min(s.width,s.height)/m.size:0,size=m.size*Math.min(1,Math.max(.35,Math.max(own*(m.x<45?1.4:1.15),1.9,free)/now)),wider=now*size-own*m.size;return {...m,text,size,x:m.x<45&&wider>0?m.x+wider*.45:m.x}};
 export const textWidth=(t:string,size:number)=>partsWidth([{text:plainText(t),level:0}],size);
-/** Where the text of this wire goes: the middle of a curve, else of its longest piece. */
-export function wireTextPlace(d:Drawing,w:Connector):{x:number;y:number;level:boolean}{
- const p=wirePoints(d,w);if(w.path!=="curved")return wireLabelPlace(p);const i=p.length>>1,a=p[i-1],b=p[i+1];return {...p[i],level:Math.abs(b.x-a.x)>=Math.abs(b.y-a.y)};
+/** Where the text of this wire goes, and how large: the middle of a curve, else of its longest piece. Between two parts that
+ * leave less room than the text needs it stands above them, small enough not to reach the text of the next wire. */
+export function wireTextPlace(d:Drawing,w:Connector):{x:number;y:number;level:boolean;size:number}{
+ const p=wirePoints(d,w),size=wireText(w);if(w.path==="curved"){const i=p.length>>1,a=p[i-1],b=p[i+1];return {...p[i],level:Math.abs(b.x-a.x)>=Math.abs(b.y-a.y),size}}
+ const at=wireLabelPlace(p),wide=textWidth(w.label??"",size),free=Math.abs(p[0].x-p[p.length-1].x);if(p.length!==2||!at.level||wide+4<=free)return {...at,size};
+ const ends=[w.from,w.to].map(e=>d.shapes.find(s=>s.id===e.shapeId)!).map(shapeBounds).filter(b=>b.height<=20*MM),top=Math.min(at.y,...ends.map(b=>b.y+4)),room=free+ends.reduce((n,b)=>n+b.width/2,0)-5;
+ const small=room>0&&wide>room?Math.max(9,size*room/wide):size,half=textWidth(w.label??"",small)/2;let y=top;
+ // A name that stands above one of the parts keeps its place.
+ for(const e of [w.from,w.to]){const s=d.shapes.find(s=>s.id===e.shapeId)!,c=caption(s),b=c.box;if(c.lines.length&&b.y<y-7&&b.y+b.height>y-7-small&&b.x<at.x+half&&b.x+b.width>at.x-half)y=b.y+4}
+ return {...at,y,size:small};
 }
 /** Middle of the longest straight piece of a wire, where its text goes. */
 export function wireLabelPlace(points:readonly Point[]):{x:number;y:number;level:boolean}{
@@ -147,7 +154,7 @@ export const wireRadius=(w:Connector)=>w.style?.cornerRadius??0;
 /** Everything the drawing shows, with its frame. Used for text and thin lines at the edge as well. */
 export function drawingBox(d:Drawing,margin=0):Box|undefined{
  const seen=d.shapes.filter(s=>!s.hidden),ids=new Set(seen.map(s=>s.id)),boxes:Box[]=seen.flatMap(s=>{const c=caption(s);return [shapeBounds(s),...(c.lines.length?[c.box]:[])]});
- for(const w of d.connectors)if(ids.has(w.from.shapeId)&&ids.has(w.to.shapeId)){const p=wirePoints(d,w);boxes.push(...p.map(q=>({...q,width:0,height:0})));if(w.label){const at=wireTextPlace(d,w),size=wireText(w),n=textWidth(w.label,size);boxes.push(at.level?{x:at.x-n/2,y:at.y-size-7,width:n,height:size}:{x:at.x+8,y:at.y-size/2,width:n,height:size})}}
+ for(const w of d.connectors)if(ids.has(w.from.shapeId)&&ids.has(w.to.shapeId)){const p=wirePoints(d,w);boxes.push(...p.map(q=>({...q,width:0,height:0})));if(w.label){const at=wireTextPlace(d,w),size=at.size,n=textWidth(w.label,size);boxes.push(at.level?{x:at.x-n/2,y:at.y-size-7,width:n,height:size}:{x:at.x+8,y:at.y-size/2,width:n,height:size})}}
  if(!boxes.length)return undefined;
  const x=Math.min(...boxes.map(b=>b.x))-margin,y=Math.min(...boxes.map(b=>b.y))-margin;return {x,y,width:Math.max(1,Math.max(...boxes.map(b=>b.x+b.width))+margin-x),height:Math.max(1,Math.max(...boxes.map(b=>b.y+b.height))+margin-y)};
 }
@@ -169,7 +176,7 @@ export function drawingMarkup(d:Drawing,hops=true,picture:(data:string)=>string=
   if(p.length>1){if(start)back(headInset(start,s.strokeWidth),p,q=>move(p[0],q));else back(dotReach(s),p,q=>move(p[0],q));const away=[...p].reverse();if(end)back(headInset(end,s.strokeWidth),away,q=>move(away[0],q));else back(dotReach(s),away,q=>move(away[0],q))}
   return `<g data-wire="${escapeXml(w.id)}" opacity="${s.opacity}" stroke="${s.stroke}" stroke-width="${s.strokeWidth}" stroke-linecap="butt"><path fill="none"${dashes(s.lineType,s.strokeWidth)} d="${wireOutline(body,wireRadius(w),over?.get(w.id))}"/>${p.length>1&&start?headMarkup(start,p[0],p[1],s.stroke,s.strokeWidth):""}${p.length>1&&end?headMarkup(end,p[p.length-1],p[p.length-2],s.stroke,s.strokeWidth):""}${round}</g>`;
  };
- const written=(w:Connector)=>{const s=validateWireStyle(w.style??defaultWireStyle);const at=wireTextPlace(d,w),n=wireText(w);return `<text data-wire-text="${escapeXml(w.id)}" x="${at.level?at.x:at.x+8}" y="${at.level?at.y-7:at.y+n*.35}" text-anchor="${at.level?"middle":"start"}" font-family="${drawingFontStack("inter")}" font-size="${n}" fill="${s.stroke}" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round" opacity="${s.opacity}">${richText(w.label??"")}</text>`};
+ const written=(w:Connector)=>{const s=validateWireStyle(w.style??defaultWireStyle);const at=wireTextPlace(d,w),n=+at.size.toFixed(2);return `<text data-wire-text="${escapeXml(w.id)}" x="${at.level?at.x:at.x+8}" y="${at.level?at.y-7:at.y+n*.35}" text-anchor="${at.level?"middle":"start"}" font-family="${drawingFontStack("inter")}" font-size="${n}" fill="${s.stroke}" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round" opacity="${s.opacity}">${richText(w.label??"")}</text>`};
  const part=(s:Shape)=>{
   const a=validateStyle(s.style??defaultStyle),c=spec(s.kind),sx=s.width/100,sy=s.height/100,mid=`${s.width/2} ${s.height/2}`,font=drawingFontStack(a.fontFamily??"sans-serif");
   const body=s.kind==="image"?(s.image?`<image width="${s.width}" height="${s.height}" preserveAspectRatio="none" href="${picture(s.image)}"/>`:`<rect width="${s.width}" height="${s.height}"/>`):(endedLine(s,a,onOutline)??stretchGlyph(s.bare?"":s.rings?`<path fill-rule="evenodd" d="${s.rings.map(r=>"M"+r.map(p=>p.x+" "+p.y).join("L")+"Z").join("")}"/>`:s.glyph?closedVectorFill(s,a.fill)+customGlyph(s.glyph):dressed(c.glyph,a),sx,sy));
