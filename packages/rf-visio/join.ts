@@ -1,4 +1,4 @@
-import {type Connector,type Drawing,type Endpoint,type Shape,addShape,connect,portPosition,selectionBounds,shapePorts,topGroup,wirePoints} from "./drawing";
+import {type Connector,type Drawing,type Endpoint,type Shape,addShape,connect,portPosition,shapeBounds,shapePorts,topGroup,wirePoints} from "./drawing";
 import {refreshSmart,portDirection,layWire} from "./smart-route";
 import {isLoose} from "./junction";
 import {MM,spec,type SymbolKind} from "./symbols";
@@ -80,6 +80,8 @@ export function applySplice(d:Drawing,id:string,wireId:string,newId:string):Draw
 export function newShape(id:string,kind:SymbolKind,at:Point,style:Shape["style"]):Shape{
  const c=spec(kind);return {id,kind,x:+(at.x-c.width/2).toFixed(4),y:+(at.y-c.height/2).toFixed(4),width:c.width,height:c.height,label:["rectangle","ellipse","image","node"].includes(kind)?"":c.name,...(style?{style}:{})};
 }
+/** Grounds and supplies stand close to what they end. */
+const CLOSING=['ground','via','vdd','vgg'];
 /** The next part, placed in front of a port, lined up with it and wired. Moves along until the place is empty. */
 export function attachNext(d:Drawing,from:Endpoint,kind:SymbolKind,ids:readonly [string,string],style?:Shape["style"],wire?:Connector["style"]):Drawing{
  // An antenna hangs above the chain: what it receives goes on to the right, a power amplifier drives it from the left.
@@ -94,8 +96,11 @@ export function attachNext(d:Drawing,from:Endpoint,kind:SymbolKind,ids:readonly 
  for(const turn of [90,180,270]){if(choice)break;s={...s,rotation:turn};choice=facing()[0]}
  if(!choice)throw Error("這個圖形不能接線");
  if(!s.rotation)delete s.rotation;if(!s.flipX)delete s.flipX;
- const q=portPosition(probe(),{shapeId:s.id,portId:choice.id});s={...s,x:s.x+p.x-q.x+v.x*JOIN_GAP,y:s.y+p.y-q.y+v.y*JOIN_GAP};
- const taken=()=>{const b=selectionBounds(addShape({version:1,shapes:[],connectors:[]},s),[s.id]);return d.shapes.some(o=>!o.hidden&&o.kind!=="annotation"&&o.id!==from.shapeId&&b.x<o.x+o.width+8&&o.x<b.x+b.width+8&&b.y<o.y+o.height+8&&o.y<b.y+b.height+8&&!(o.x<b.x&&o.y<b.y&&o.x+o.width>b.x+b.width&&o.y+o.height>b.y+b.height))};
- for(let i=0;i<12&&taken();i++)s=v.x?{...s,y:s.y+12*MM}:{...s,x:s.x+12*MM};
+ const gap=CLOSING.includes(kind)?2*MM:JOIN_GAP,q=portPosition(probe(),{shapeId:s.id,portId:choice.id});s={...s,x:s.x+p.x-q.x+v.x*gap,y:s.y+p.y-q.y+v.y*gap};
+ // What stands in the way, as it is seen: a turned part takes the room it has now.
+ const others=d.shapes.filter(o=>!o.hidden&&o.kind!=="annotation"&&!isLoose(o)&&o.id!==from.shapeId).map(o=>shapeBounds(o)),own=shapeBounds(s),free=(x:number,y:number,rim:number)=>!others.some(o=>own.x+x<o.x+o.width+rim&&o.x<own.x+x+own.width+rim&&own.y+y<o.y+o.height+rim&&o.y<own.y+y+own.height+rim&&!(o.x<own.x+x&&o.y<own.y+y&&o.x+o.width>own.x+x+own.width&&o.y+o.height>own.y+y+own.height));
+ // Straight ahead, if need be close to its neighbours; else beside it, at the nearest free place.
+ let shift={x:0,y:0};if(!free(0,0,MM-.01))for(let i=4;i<=150;i++){const put=[i,-i].map(k=>v.x?{x:0,y:k*MM}:{x:k*MM,y:0}).find(q=>free(q.x,q.y,2*MM));if(put){shift=put;break}}
+ s={...s,x:s.x+shift.x,y:s.y+shift.y};
  return refreshSmart(d,autoWire(addShape(d,s),ids[1],from,{shapeId:s.id,portId:choice.id},wire));
 }

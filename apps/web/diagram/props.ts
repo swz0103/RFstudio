@@ -9,6 +9,7 @@ import type {ShapeOperation} from '../../../packages/rf-visio/shape-ops';
 import {dashes,headInset,headMarkup,PLAIN_HEAD,type ArrowHead,type HeadKind} from '../../../packages/rf-visio/line-ends';
 import {resizePaper} from '../../../packages/rf-visio/snap';
 import {MM,PAPERS,paperOf} from '../../../packages/rf-visio/page-setup';
+import {parallelSides} from '../../../packages/rf-visio/parallel';
 import {alignShapes,arrangeSignalFlow,matchShapeSize} from '../../../packages/rf-visio/arrange';
 import type {LineType} from '../../../packages/rf-visio/line-ends';
 import {isPassive,isStage} from '../../../packages/rf-visio/chain';
@@ -125,7 +126,7 @@ export class DiagramProps{
    return [el('div','b-group',el('p','b-opt-head','複製成陣列'),row('欄 × 列',cell('欄數','columns',1,100,true),el('span','b-dash','×'),cell('列數','rows',1,100,true)),row('間距',cell('左右間距','gapX',0,2500),el('span','b-dash','×'),cell('上下間距','gapY',0,2500),el('span','b-dash','mm'))),el('div','b-actions',make,act('取消',()=>{this.array=null;this.render()}))];
   }
   const what=this.swapName,swap=what?deed('swap',what,()=>this.swap(swap!)):undefined;
-  return [deeds(swap,deed('array','複製成陣列',()=>{this.array={columns:2,rows:1,gapX:40,gapY:40};this.render()}))];
+  return [deeds(...parallelSides(s.drawing,s.chosen).map(q=>deed('flow','並聯'+q.name,()=>this.canvas.parallel(q.port,q.ids))),swap,deed('array','複製成陣列',()=>{this.array={columns:2,rows:1,gapX:10*MM,gapY:10*MM};this.render()}))];
  }
  private get chosen(){return this.store.drawing.shapes.filter(q=>this.store.chosen.has(q.id))}
  /** What another thing in the place of the chosen ones is called, if there can be one. */

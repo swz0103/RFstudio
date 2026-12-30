@@ -14,6 +14,7 @@ import {fitWritten,holdsText,wrapPulled} from '../../../packages/rf-visio/wrap';
 import {healNodes,isLoose,middleOf,wireNear} from '../../../packages/rf-visio/junction';
 import {drawWire,holdLine,holds,lineNear,linePoints,moveEnd,tidyLines,type Spot} from '../../../packages/rf-visio/line';
 import {isDrawn,nearestPlace,places} from '../../../packages/rf-visio/places';
+import {joinParallel} from '../../../packages/rf-visio/parallel';
 import {applyJoin,applySplice,attachNext,findJoin,findSplice,freePort,newShape} from '../../../packages/rf-visio/join';
 import {caption,drawingBox,drawingMarkup,marksOf,wireTextPlace} from '../../../packages/rf-visio/svg';
 import {straightenWires,moveWirePiece,portDirection,refreshSmart,wirePieces} from '../../../packages/rf-visio/smart-route';
@@ -219,10 +220,12 @@ export class DiagramCanvas{
  /** What the end of a line would hold on to here: a port, a small part, another line, or nothing. */
  private grip(p:Point,from?:Spot,o:{readonly wire?:string;readonly not?:string}={}):Spot{
   const s=this.store,all=s.drawing,z=this.view.zoom;if(s.inside&&all.shapes.some(q=>s.member(q.id)&&q.bare&&!isLoose(q)))return {at:this.aim(p)};
-  const d=o.wire||o.not?{...all,shapes:all.shapes.filter(q=>q.id!==o.not),connectors:all.connectors.filter(w=>w.id!==o.wire&&w.from.shapeId!==o.not&&w.to.shapeId!==o.not)}:all,near=nearestPlace(d,p,14/z,from?.port,q=>!!linePoints(q));if(near)return {at:portPosition(d,near),port:near};
+  const d=o.wire||o.not?{...all,shapes:all.shapes.filter(q=>q.id!==o.not),connectors:all.connectors.filter(w=>w.id!==o.wire&&w.from.shapeId!==o.not&&w.to.shapeId!==o.not)}:all,near=nearestPlace(d,p,14/z,from?.port,q=>!!linePoints(q)),hit=wireNear(d,p,9/z,from?.port),off=(q:Point)=>Math.hypot(q.x-p.x,q.y-p.y),aside=(q:Point)=>from?Math.min(Math.abs(q.x-from.at.x),Math.abs(q.y-from.at.y)):0;
+  // Right on a line, a joint further along it does not pull the end away; nor does a port when the way to the line is straight.
+  if(near&&!(hit&&off(hit.at)<=3/z&&(off(portPosition(d,near))>6/z&&isLoose(d.shapes.find(q=>q.id===near.shapeId)!)||from&&aside(p)<=3/z&&aside(portPosition(d,near))>4/z)))return {at:portPosition(d,near),port:near};
   // On a level or upright stretch the place is a whole one, as long as it stays within the stretch.
-  const along=(at:Point,u:Point,v:Point,rim:number):Point=>{const g=this.snapped(at),k=Math.abs(u.y-v.y)<.01?'x':Math.abs(u.x-v.x)<.01?'y':undefined;return k&&(g[k]-Math.min(u[k],v[k]))>=rim&&(Math.max(u[k],v[k])-g[k])>=rim?{...at,[k]:g[k]}:at};
-  const hit=wireNear(d,p,9/z,from?.port);if(hit&&hit.id!==from?.wire){const l=wirePoints(d,d.connectors.find(q=>q.id===hit.id)!);return {at:along(hit.at,l[hit.segment-1],l[hit.segment],MM-.01),wire:hit.id}}
+  const along=(at:Point,u:Point,v:Point,rim:number):Point=>{const g=this.snapped(at),k=Math.abs(u.y-v.y)<.01?'x':Math.abs(u.x-v.x)<.01?'y':undefined;return k&&/* A line that comes in square stays straight. */from&&Math.abs(from.at[k]-at[k])<=Math.max(8/z,this.net.snap*.51)&&from.at[k]-Math.min(u[k],v[k])>=rim&&Math.max(u[k],v[k])-from.at[k]>=rim?{...at,[k]:from.at[k]}:k&&(g[k]-Math.min(u[k],v[k]))>=rim&&(Math.max(u[k],v[k])-g[k])>=rim?{...at,[k]:g[k]}:at};
+  if(hit&&hit.id!==from?.wire){const l=wirePoints(d,d.connectors.find(q=>q.id===hit.id)!);return {at:along(hit.at,l[hit.segment-1],l[hit.segment],MM-.01),wire:hit.id}}
   const line=lineNear(d,p,9/z,o.not);if(line&&line.id!==from?.line)return {at:along(line.at,line.a,line.b,0),line:line.id};
   const id=this.part(p),body=id?d.shapes.find(q=>q.id===id):undefined;if(body&&!body.locked&&!isLoose(body)&&(!isDrawn(body)||Math.min(body.width,body.height)<=10*MM&&!isOpenLine(body))){const to=from?from.at:p,far=(e:Endpoint)=>{const q=portPosition(d,e);return Math.hypot(q.x-to.x,q.y-to.y)},e=places(body).map(q=>({shapeId:body.id,portId:q.id})).filter(q=>q.shapeId!==from?.port?.shapeId).sort((u,v)=>(from?Number(freePort(d,v))-Number(freePort(d,u)):0)||far(u)-far(v))[0];if(e)return {at:portPosition(d,e),port:e}}
   const at=this.aim(p,o.not);if(!from||!this.snap)return {at};
@@ -231,6 +234,8 @@ export class DiagramCanvas{
  }
  /** New wires look like the others of this page. */
  private get wireLook():WireStyle{const {cornerRadius,...q}=WIRE_STYLE;return this.store.drawing.page?.sharp?q:{...q,cornerRadius}}
+ /** The chosen parts side by side, joined by one line. */
+ parallel(port:string,ids:readonly string[]){const s=this.store;s.edit(d=>joinParallel(d,ids,port,()=>s.id(),this.wireLook))}
  private joined(a:Spot,b:Spot,id:string,arrow=false,bends?:readonly Point[]):Drawing|undefined{
   const s=this.store,cable=this.cable;if(!bends?.length&&(a.port&&b.port&&a.port.shapeId===b.port.shapeId||Math.hypot(a.at.x-b.at.x,a.at.y-b.at.y)<2))return undefined;try{return drawWire(s.drawing,a,b,id,()=>s.id(),cable?{...CABLE_STYLE[cable]}:{...this.wireLook,...(arrow?{endArrow:true}:{})},cable?{path:'curved',cable}:bends?.length?{bends}:{})}catch{return undefined}
  }
