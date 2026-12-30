@@ -14,14 +14,14 @@ test('smoothing and slope are exact on a parabola', () => {
 });
 
 test('area carries its unit, gaps are not joined and dB is refused', () => {
-  const a = curve(line(101, i => i / 10, x => 2 * x)), r = run('integral', a); near(value(r, '面積'), 100, 1e-9); near(value(r, '平均'), 10, 1e-9); assert.equal(r.values[0][2], 'V·s');
+  const a = curve(line(101, i => i / 10, x => 2 * x)), r = run('integral', a); near(value(r, '面積'), 100, 1e-9); near(value(r, '曲線平均'), 10, 1e-9); assert.equal(r.values[0][2], 'V·s');
   const holed = curve(a.points.map(p => p.x === 5 ? { x: 5, y: NaN } : p)); assert.ok(value(run('integral', holed), '有數據的比例') < 100);
   near(value(run('integral', a, {}, undefined, 0, 5), '面積'), 25, 1e-9);
   assert.throws(() => run('integral', curve(a.points, '頻率 (GHz)', 'S21 (dB)')), /不能直接積分/); assert.throws(() => run('smooth', holed), /缺值/);
 });
 
 test('statistics weigh X, not samples', () => {
-  const r = run('stats', curve([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 9, y: 0 }, { x: 10, y: 10 }])); near(value(r, '平均'), .5); near(value(r, '最大處'), 10);
+  const r = run('stats', curve([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 9, y: 0 }, { x: 10, y: 10 }])); near(value(r, '曲線平均'), .5); near(value(r, '最大處'), 10); near(value(r, '各點平均'), 2.5); near(value(r, '各點標準差'), 5);
   assert.match(run('stats', curve([{ x: 0, y: NaN }, { x: 1, y: 3 }, { x: 2, y: 5 }])).head, /統計/);
   const e = run('error', curve(line(11, i => i, x => x)), {}, curve(line(11, i => i, x => 7 - x))); near(value(e, '交點'), 3.5);
 });

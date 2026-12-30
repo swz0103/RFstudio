@@ -67,7 +67,7 @@ export class CurveTool extends ToolFrame{
   let r:CurveAnswer|undefined,why=typeof a==='string'?a:typeof b==='string'?b:'';if(!why)try{r=runCurve(op,a as PickedCurve,b as PickedCurve|undefined,this.keep.value,...this.span)}catch(e){why=plain(e,'這條曲線算不出來')}
   const input=typeof a==='string'?undefined:a,unit=input?unitOf(input.y):'';
   refill(this.form,opt('運算',choice('要做什麼',CURVE_OPS.filter(([k])=>k!=='delay'||net||op==='delay'),op,v=>this.set({op:v}))),...this.settings(op,unit),el('p','b-opt-head',two?'曲線 A':'曲線'),...first,...(two?[el('p','b-opt-head','曲線 B'),...other]:[]),
-   opt('X 範圍',el('div','b-cell',limit('範圍起點','from'),el('span','b-dash','–'),limit('範圍終點','to'))),...(r?.values.length?[el('p','b-opt-head','結果'),...r.values.map(([n,v,u])=>this.row(n,show(v,5),u))]:[]));
+   opt('X 範圍',el('div','b-cell',limit('範圍起點','from'),el('span','b-dash','–'),limit('範圍終點','to'))),...(r?.values.length?[el('p','b-opt-head','結果'),...r.values.map(([n,v,u])=>this.row(n,show(v,5),u)),...(op==='stats'?[el('p','b-steps-note b-note','曲線平均依 X 的間隔加權；各點平均與各點標準差和試算表的 AVERAGE、STDEV 相同。')]:[])]:[]));
   const base:Curve[]=input?[{id:'a',name:two?'A':'原始',color:ORANGE,axis:'left',xLabel:input.x,yLabel:input.y,points:input.points}]:[];if(two&&b&&typeof b!=='string')base.push({id:'b',name:'B',color:GREEN,axis:'left',xLabel:b.x,yLabel:b.y,points:b.points});
   // A spectrum is drawn over frequency, where the range does not belong.
   this.figure.reach=op==='spectrum'&&r?undefined:this.reach;

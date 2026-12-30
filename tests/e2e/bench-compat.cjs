@@ -22,7 +22,7 @@ const numbers = b => b.toString('utf8').replace('\ufeff', '').trim().split(/\r?\
   for (const name of ['alpha30.json', 'alpha30.rfproject']) {
     const p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })).newPage(); p.setDefaultTimeout(10000); p.on('pageerror', e => errors.push(String(e)));
     await p.goto('file://' + path.resolve(html)); await plain(p); const open = (n, buffer, t) => p.locator('#project').setInputFiles({ name: n, mimeType: 'application/octet-stream', buffer }).then(() => said(p, t));
-    await open('old.rfproject', old(name), '專案完整性驗證通過');
+    await open('old.rfproject', old(name), '檔案沒有損壞');
     const now = await project(p); assert.deepEqual(now.plots, before.plots, 'charts, line styles and markers are kept as they were'); assert.equal(now.sources[0].id, before.sources[0].id);
     await nav(p, '圖表'); await button(p, '圖表細節').click(); const props = p.locator('.b-chart .b-props'), tab = n => props.locator('.b-props-head').getByText(n, { exact: true }).click(), csv = {};
     for (const [i, kind] of ['xy', 'smith'].entries()) {

@@ -225,7 +225,7 @@ export class Project {
  private replace(name:string,file:()=>Promise<Blob>|Blob,handle?:localFile.ProjectHandle){
   return this.task(async()=>{try{
    const a=await this.read(await file());if(!await this.allowed()){this.on.report('已取消開啟專案');return}
-   this.publish(a);this.handle=handle;this.name=name;this.fileRevision=this.workspace.revision;this.sync();this.on.report(`已開啟 ${name}，專案完整性驗證通過`);
+   this.publish(a);this.handle=handle;this.name=name;this.fileRevision=this.workspace.revision;this.sync();this.on.report(`已開啟 ${name}，檔案沒有損壞`);
   }catch(e){this.on.report(`開啟 ${name} 失敗：`+say(e))}});
  }
  async open(){
@@ -239,7 +239,7 @@ export class Project {
   if(this.busy||this.dirty&&!confirm('還原瀏覽器裡的那份會取代目前未儲存的變更，確定繼續？'))return;
   return this.task(async()=>{try{
    const stored=await readWorkspace();if(!stored)throw Error('瀏覽器裡還沒有存檔');await preparePlotLoad(stored.project,this.parse);
-   this.publish(stored.project);this.state.acknowledge(stored.generation,this.workspace.revision);this.sync();this.on.report('已還原瀏覽器裡的那份，完整性驗證通過');
+   this.publish(stored.project);this.state.acknowledge(stored.generation,this.workspace.revision);this.sync();this.on.report('已還原瀏覽器裡的那份，內容沒有損壞');
   }catch(e){this.on.report('還原失敗：'+say(e))}});
  }
  recover(){

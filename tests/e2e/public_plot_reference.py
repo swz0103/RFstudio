@@ -224,7 +224,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
             image.verify()
         binary,before=saved(p)
         p.goto('about:blank');p.goto(PAGE);p.locator("#project").set_input_files({"name":"roundtrip.rfproject","mimeType":"application/octet-stream","buffer":binary})
-        p.wait_for_function("document.querySelector('#status').textContent.includes('專案完整性驗證通過') && !document.querySelector('#bench').inert")
+        p.wait_for_function("document.querySelector('#status').textContent.includes('檔案沒有損壞') && !document.querySelector('#bench').inert")
         go(p,'圖表');again,after=saved(p);assert after==before and again==binary,'binary roundtrip not byte-exact'
         panel=style(p,'檔案');panel.get_by_label('檔案格式',exact=True).select_option('svg')
         assert download(p,panel.get_by_role('button',name='輸出',exact=True))==svg,'SVG roundtrip not byte-exact'
