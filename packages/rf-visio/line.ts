@@ -24,14 +24,14 @@ const length=(p:readonly P[])=>p.reduce((n,q,i)=>i?n+Math.hypot(q.x-p[i-1].x,q.y
 /** The connector between two spots; `bends` are the corners that were set by hand. */
 export function drawWire(d:Drawing,a:Spot,b:Spot,id:string,fresh:()=>string,style:WireStyle,how:{readonly bends?:readonly P[];readonly path?:WirePath;readonly cable?:CableKind}={}):Drawing{
  const by=how.bends??[],u=hold(d,a,by[0]??b.at,fresh),v=hold(u.d,b,by[by.length-1]??a.at,fresh),way=how.path??v.d.page?.wires,free=!style.startArrow&&!style.endArrow;let best:Connector|undefined,least=Infinity;
- for(const from of u.ends)for(const to of v.ends){if(from.shapeId===to.shapeId)continue;const turn=free&&!by.length&&isInput(v.d,from)&&!isInput(v.d,to),w:Connector={id,from:turn?to:from,to:turn?from:to,style,...(how.cable?{cable:how.cable}:{})},laid=by.length?{...w,bends:by.map(p=>({...p}))}:layWire(v.d,w,way),n=length(wirePoints(v.d,laid));if(n<least-1e-6){least=n;best=laid}}
+ for(const from of u.ends)for(const to of v.ends){if(from.shapeId===to.shapeId&&(from.portId===to.portId||isLoose(v.d.shapes.find(q=>q.id===from.shapeId)!)))continue;const turn=free&&!by.length&&isInput(v.d,from)&&!isInput(v.d,to),w:Connector={id,from:turn?to:from,to:turn?from:to,style,...(how.cable?{cable:how.cable}:{})},laid=by.length?{...w,bends:by.map(p=>({...p}))}:layWire(v.d,w,way),n=length(wirePoints(v.d,laid));if(n<least-1e-6){least=n;best=laid}}
  if(!best)throw Error('線的兩端在同一個地方');return connect(v.d,best);
 }
 /** One end of a connector goes somewhere else. */
 export function moveEnd(d:Drawing,id:string,side:'from'|'to',to:Spot,fresh:()=>string):Drawing{
  const w=d.connectors.find(q=>q.id===id);if(!w)throw Error('Unknown wire');const other=portPosition(d,w[side==='from'?'to':'from']),h=hold({...d,connectors:d.connectors.filter(q=>q!==w)},to,other,fresh);let best:Connector|undefined,least=Infinity;
  for(const e of h.ends){const far=w[side==='from'?'to':'from'],o=h.d.shapes.find(q=>q.id===far.shapeId)!,back=isLoose(o)?SIDES.map(s=>({shapeId:o.id,portId:s[0] as string})).filter(q=>freePort(h.d,q)):[far];
-  for(const f of back){if(f.shapeId===e.shapeId)continue;const laid=layWire(h.d,{...w,from:side==='from'?e:f,to:side==='to'?e:f}),n=length(wirePoints(h.d,laid));if(n<least-1e-6){least=n;best=laid}}}
+  for(const f of back){if(f.shapeId===e.shapeId&&(f.portId===e.portId||isLoose(o)))continue;const laid=layWire(h.d,{...w,from:side==='from'?e:f,to:side==='to'?e:f}),n=length(wirePoints(h.d,laid));if(n<least-1e-6){least=n;best=laid}}}
  if(!best)throw Error('線的兩端在同一個地方');return tidyLines(healNodes(d,connect(h.d,best)));
 }
 /** Ends nobody holds any more go, and a connector without any hold is an ordinary line again. */

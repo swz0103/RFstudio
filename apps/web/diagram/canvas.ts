@@ -8,16 +8,17 @@ import {fitShell,shapeOf} from '../../../packages/rf-visio/shape-ops';
 import {topGroup,addCubicPath,addPolyline,addShape,copySelection,deletePolylineVertex,dragVectorNode,expandGroups,insertCubicAnchor,insertPolylineVertex,labelWire,markShape,wiresAmong,mergeCubicAnchor,pasteSelection,placeCaption,setCustomPorts,setParams,portPosition,removeWire,renameShape,rotateSelection,selectionBounds,setPage,shapeBounds,shapePorts,transformPoint,vectorNodes,wireCurve,wirePoints,type WireStyle,type CableKind,type Drawing,type Endpoint,type Shape} from '../../../packages/rf-visio/drawing';
 import {guidedDrag,type Gap,type Guide} from '../../../packages/rf-visio/guides';
 import {evenOut} from '../../../packages/rf-visio/even';
+import {tighten} from '../../../packages/rf-visio/tighten';
 import {hitWire,marqueeSelection,marqueeWires,nearestPort,pullSelection,resizeShape,stretchShape,zoomAt,type Point,type ResizeHandle,type Viewport} from '../../../packages/rf-visio/interaction';
-import {bridgeParts,turnEnds} from '../../../packages/rf-visio/keep-wired';
+import {bridgeParts,endsInPlace,turnEnds} from '../../../packages/rf-visio/keep-wired';
 import {fitWritten,holdsText,wrapPulled} from '../../../packages/rf-visio/wrap';
 import {healNodes,isLoose,middleOf,wireNear} from '../../../packages/rf-visio/junction';
 import {drawWire,holdLine,holds,lineNear,linePoints,moveEnd,tidyLines,type Spot} from '../../../packages/rf-visio/line';
 import {isDrawn,nearestPlace,places} from '../../../packages/rf-visio/places';
 import {joinParallel} from '../../../packages/rf-visio/parallel';
-import {applyJoin,applySplice,attachNext,findJoin,findSplice,freePort,newShape} from '../../../packages/rf-visio/join';
+import {applyJoin,applySplice,attachNext,findJoin,findSplice,freePort,isSymbol,newShape} from '../../../packages/rf-visio/join';
 import {caption,drawingBox,drawingMarkup,marksOf,wireTextPlace} from '../../../packages/rf-visio/svg';
-import {straightenWires,moveWirePiece,portDirection,refreshSmart,wirePieces} from '../../../packages/rf-visio/smart-route';
+import {straightenWires,moveWirePiece,portDirection,refreshSmart,wirePieces,ways} from '../../../packages/rf-visio/smart-route';
 import {spec,type SymbolKind} from '../../../packages/rf-visio/symbols';
 import {paintLook,pickLook,type Look} from '../../../packages/rf-visio/text';
 import {drag,rightPull} from '../frame/panes';
@@ -224,7 +225,11 @@ export class DiagramCanvas{
   // Right on a line, a joint further along it does not pull the end away; nor does a port when the way to the line is straight.
   if(near&&!(hit&&off(hit.at)<=3/z&&(off(portPosition(d,near))>6/z&&isLoose(d.shapes.find(q=>q.id===near.shapeId)!)||from&&aside(p)<=3/z&&aside(portPosition(d,near))>4/z)))return {at:portPosition(d,near),port:near};
   // On a level or upright stretch the place is a whole one, as long as it stays within the stretch.
-  const along=(at:Point,u:Point,v:Point,rim:number):Point=>{const g=this.snapped(at),k=Math.abs(u.y-v.y)<.01?'x':Math.abs(u.x-v.x)<.01?'y':undefined;return k&&/* A line that comes in square stays straight. */from&&Math.abs(from.at[k]-at[k])<=Math.max(8/z,this.net.snap*.51)&&from.at[k]-Math.min(u[k],v[k])>=rim&&Math.max(u[k],v[k])-from.at[k]>=rim?{...at,[k]:from.at[k]}:k&&(g[k]-Math.min(u[k],v[k]))>=rim&&(Math.max(u[k],v[k])-g[k])>=rim?{...at,[k]:g[k]}:at};
+  const along=(at:Point,u:Point,v:Point,rim:number):Point=>{const g=this.snapped(at),k=Math.abs(u.y-v.y)<.01?'x':Math.abs(u.x-v.x)<.01?'y':undefined;
+   // A port that looks along the stretch needs a little way before its line can turn; level with it, the line would loop back.
+   const out=k&&from?.port&&!isLoose(d.shapes.find(q=>q.id===from.port!.shapeId)!)?ways(d,from.port).map(w=>w[k]):[],to=k&&out.length&&out.every(Boolean)?from!.at[k]+out[0]*2*MM:undefined;
+   if(k&&to!==undefined&&Math.abs(from!.at[k]-at[k])<=Math.max(8/z,this.net.snap*.51)&&to-Math.min(u[k],v[k])>=rim&&Math.max(u[k],v[k])-to>=rim)return {...at,[k]:to};
+   return k&&/* A line that comes in square stays straight. */from&&Math.abs(from.at[k]-at[k])<=Math.max(8/z,this.net.snap*.51)&&from.at[k]-Math.min(u[k],v[k])>=rim&&Math.max(u[k],v[k])-from.at[k]>=rim?{...at,[k]:from.at[k]}:k&&(g[k]-Math.min(u[k],v[k]))>=rim&&(Math.max(u[k],v[k])-g[k])>=rim?{...at,[k]:g[k]}:at};
   if(hit&&hit.id!==from?.wire){const l=wirePoints(d,d.connectors.find(q=>q.id===hit.id)!);return {at:along(hit.at,l[hit.segment-1],l[hit.segment],MM-.01),wire:hit.id}}
   const line=lineNear(d,p,9/z,o.not);if(line&&line.id!==from?.line)return {at:along(line.at,line.a,line.b,0),line:line.id};
   const id=this.part(p),body=id?d.shapes.find(q=>q.id===id):undefined;if(body&&!body.locked&&!isLoose(body)&&(!isDrawn(body)||Math.min(body.width,body.height)<=10*MM&&!isOpenLine(body))){const to=from?from.at:p,far=(e:Endpoint)=>{const q=portPosition(d,e);return Math.hypot(q.x-to.x,q.y-to.y)},e=places(body).map(q=>({shapeId:body.id,portId:q.id})).filter(q=>q.shapeId!==from?.port?.shapeId).sort((u,v)=>(from?Number(freePort(d,v))-Number(freePort(d,u)):0)||far(u)-far(v))[0];if(e)return {at:portPosition(d,e),port:e}}
@@ -237,12 +242,13 @@ export class DiagramCanvas{
  /** The chosen parts side by side, joined by one line. */
  parallel(port:string,ids:readonly string[]){const s=this.store;s.edit(d=>joinParallel(d,ids,port,()=>s.id(),this.wireLook))}
  private joined(a:Spot,b:Spot,id:string,arrow=false,bends?:readonly Point[]):Drawing|undefined{
-  const s=this.store,cable=this.cable;if(!bends?.length&&(a.port&&b.port&&a.port.shapeId===b.port.shapeId||Math.hypot(a.at.x-b.at.x,a.at.y-b.at.y)<2))return undefined;try{return drawWire(s.drawing,a,b,id,()=>s.id(),cable?{...CABLE_STYLE[cable]}:{...this.wireLook,...(arrow?{endArrow:true}:{})},cable?{path:'curved',cable}:bends?.length?{bends}:{})}catch{return undefined}
+  const s=this.store,cable=this.cable;if(!bends?.length&&(a.port&&b.port&&a.port.shapeId===b.port.shapeId&&a.port.portId===b.port.portId||Math.hypot(a.at.x-b.at.x,a.at.y-b.at.y)<2))return undefined;try{return drawWire(s.drawing,a,b,id,()=>s.id(),cable?{...CABLE_STYLE[cable]}:{...this.wireLook,...(arrow?{endArrow:true}:{})},cable?{path:'curved',cable}:bends?.length?{bends}:{})}catch{return undefined}
  }
  /** How far a copy lies from its original; a whole number of steps, so the grid does not put it back on top. */
  get apart(){const g=this.pull;return g?Math.ceil(20/g.step-1e-9)*g.step:20}
  /** New things start on the grid. */
- placed(d:Drawing,ids:readonly string[]):Drawing{return this.pull?snapTogether(d,ids,this.pull):d}
+ placed(d:Drawing,ids:readonly string[]):Drawing{return this.pull?snapTogether(d,ids,{...this.pull,step:this.stepOf(d,ids)}):d}
+ private stepOf(d:Drawing,ids:readonly string[]){const g=gridAt(d.page,this.view.zoom);return ids.some(id=>{const q=d.shapes.find(s=>s.id===id);return !!q&&isSymbol(q)})?g.part:g.snap}
  snapped(p:Point):Point{const g=this.net,to=(v:number,o:number)=>+(Math.round((v-o)/g.snap)*g.snap+o).toFixed(3);return this.snap?{x:to(p.x,g.x),y:to(p.y,g.y)}:p}
  // ---- pointer down
  private down(e:PointerEvent){
@@ -309,7 +315,7 @@ export class DiagramCanvas{
  private entered=-1e9;
  /** Positions while the pointer holds the parts, with guide lines and what will be wired on release. */
  private carry(base:Drawing,ids:readonly string[],id:string,from:Point,p:Point,e:{readonly altKey:boolean;readonly shiftKey:boolean}):Drawing{
-  const z=this.view.zoom,o=base.shapes.find(q=>q.id===id)!,origin=anchorOf(base,[o.id]),g=gridAt(base.page,z),loose=e.altKey,still=e.shiftKey?Math.abs(p.x-from.x)>Math.abs(p.y-from.y)?'y' as const:'x' as const:undefined,r=guidedDrag({id,ids,start:from,origin,base,zero:{x:g.x,y:g.y},...(base.page?.guides?{lines:base.page.guides}:{})},still?{...p,[still]:from[still]}:p,this.snap&&!loose?g.snap:0,this.snap&&!loose?8/z:0);
+  const z=this.view.zoom,o=base.shapes.find(q=>q.id===id)!,origin=anchorOf(base,[o.id]),g=gridAt(base.page,z),loose=e.altKey,still=e.shiftKey?Math.abs(p.x-from.x)>Math.abs(p.y-from.y)?'y' as const:'x' as const:undefined,r=guidedDrag({id,ids,start:from,origin,base,zero:{x:g.x,y:g.y},...(base.page?.guides?{lines:base.page.guides}:{})},still?{...p,[still]:from[still]}:p,this.snap&&!loose?this.stepOf(base,ids):0,this.snap&&!loose?8/z:0);
   // Shift keeps the row or the column, also for what does not stand on the grid.
   const put=still?{...r.drawing,shapes:r.drawing.shapes.map((q,i)=>q===base.shapes[i]?q:{...q,[still]:base.shapes[i][still]})}:r.drawing,cut=loose||ids.length!==1?undefined:findSplice(put,ids[0],14/z);
   // Over a wire that will take it in, the wire waits; it does not run around the part.
@@ -320,16 +326,26 @@ export class DiagramCanvas{
  }
  private settle(d:Drawing,ids:readonly string[],loose:boolean):Drawing{
   if(loose)return d;const s=this.store,cut=ids.length===1?findSplice(d,ids[0],14/this.view.zoom):undefined;if(cut)return applySplice(d,ids[0],cut,s.id());
-  const j=findJoin(d,ids);return j?applyJoin(d,ids,j,s.id(),this.wireLook):d;
+  return this.reach(d,ids);
  }
+ /** Wired to what it faces. */
+ private reach(d:Drawing,ids:readonly string[]):Drawing{const j=findJoin(d,ids);return j?applyJoin(d,ids,j,this.store.id(),this.wireLook):d}
  /** A part pulled out of the library: it is on the page as soon as the pointer is. */
  bring(kind:SymbolKind,e:PointerEvent){
   const s=this.store,id=s.id(),ghost=el('div','bd-ghost',partButton(kind,()=>{},false));document.body.append(ghost);let inside=false,last:Drawing|undefined;const shape=this.part0(newShape(id,kind,{x:0,y:0},styleFor(kind))),base=addShape(s.drawing,shape),from={x:0,y:0};
   // The window hears every move; the view asks again only when it has rolled under a still pointer.
   let heard:PointerEvent|undefined;this.from={x:e.clientX,y:e.clientY};this.session={move:(_,m)=>{if(m===heard)move(m)},up:()=>{}};const move=(m:PointerEvent)=>{heard=m;const r=this.svg.getBoundingClientRect();inside=m.clientX>r.left&&m.clientX<r.right&&m.clientY>r.top&&m.clientY<r.bottom;ghost.hidden=inside;ghost.style.transform=`translate(${m.clientX-26}px,${m.clientY-22}px)`;if(inside){const p=this.at(m);last=this.carry(base,[id],id,from,p.x||p.y?p:{x:.01,y:0},{altKey:m.altKey,shiftKey:false})}else{last=undefined;this.preview(s.drawing)}};
-  const done=(ok:boolean,m?:PointerEvent)=>{removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',stop);removeEventListener('keydown',key,true);ghost.remove();cancelAnimationFrame(this.frame);this.session=undefined;if(ok&&inside&&last){try{remember(kind);s.commit(this.settle(last,[id],!!m?.altKey),[id])}catch(x){this.on.report(problem(x))}this.svg.focus({preventScroll:true})}this.paint()};
+  const done=(ok:boolean,m?:PointerEvent)=>{removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',stop);removeEventListener('keydown',key,true);ghost.remove();cancelAnimationFrame(this.frame);this.session=undefined;if(ok&&inside&&last){try{remember(kind);if(s.commit(this.settle(last,[id],!!m?.altKey),[id])&&!m?.altKey)this.laid={id,put:last,now:s.drawing}}catch(x){this.on.report(problem(x))}this.svg.focus({preventScroll:true})}this.paint()};
   const up=(m:PointerEvent)=>{move(m);done(true,m)},stop=()=>done(false),key=(k:KeyboardEvent)=>{if(k.key==='Escape'){k.stopImmediatePropagation();done(false)}};
   addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',stop);addEventListener('keydown',key,true);move(e);
+ }
+ /** The part put down last, as it was before it was wired by itself. */
+ private laid?:{readonly id:string;readonly put:Drawing;readonly now:Drawing};
+ /** Turn or flip what is chosen. A part that was just put down looks again for what it faces; one in a line stays in its line. */
+ turned(change:(d:Drawing)=>Drawing){
+  const s=this.store,l=this.laid;this.laid=undefined;
+  if(l&&l.now===s.drawing&&s.chosen.size===1&&s.chosen.has(l.id)&&!findSplice(l.put,l.id,14/this.view.zoom)){const put=change(l.put);if(s.commit(this.reach(put,[l.id]),[l.id]))this.laid={id:l.id,put,now:s.drawing};return}
+  s.edit(d=>endsInPlace(d,change(d)));
  }
  /** A new part has no name of its own unless that is wanted; text is what a text is for. */
  private part0(q:Shape):Shape{const own=SUPPLY[q.kind];return own?{...q,label:own}:this.names||q.kind==='annotation'?q:{...q,label:''}}
@@ -369,7 +385,7 @@ export class DiagramCanvas{
  closeStrip(){this.strip?.remove();this.strip=undefined}
  private dragEnd(side:'from'|'to'){
   const s=this.store,d=s.drawing,w=s.connector;if(!w)return;const other=w[side==='from'?'to':'from'],now=d.shapes.find(q=>q.id===w[side].shapeId)!,alone=isLoose(now)&&d.connectors.filter(q=>q.from.shapeId===now.id||q.to.shapeId===now.id).length===1?now.id:undefined,fixed:Spot={at:portPosition(d,other),port:other};let moved=false;
-  const make=(p:Point)=>{const b=this.grip(p,fixed,{wire:w.id,...(alone?{not:alone}:{})});if(b.port?.shapeId===other.shapeId||Math.hypot(b.at.x-fixed.at.x,b.at.y-fixed.at.y)<2)return undefined;try{return {b,d:moveEnd(d,w.id,side,b,()=>s.id())}}catch{return undefined}};
+  const make=(p:Point)=>{const b=this.grip(p,fixed,{wire:w.id,...(alone?{not:alone}:{})});if(b.port?.shapeId===other.shapeId&&b.port.portId===other.portId||Math.hypot(b.at.x-fixed.at.x,b.at.y-fixed.at.y)<2)return undefined;try{return {b,d:moveEnd(d,w.id,side,b,()=>s.id())}}catch{return undefined}};
   this.session={link:true,move:p=>{moved=true;const t=make(p);this.follow(t?.d,w.id,t?holds(t.b)?this.dots([t.b.at]):'':'',t?[fixed.at,t.b.at]:undefined)},up:p=>{const t=moved?make(p):undefined;if(!t){this.paint();return}const had=new Set(d.shapes.map(q=>q.id));if(!s.edit(()=>t.d,[]))return;if(t.d.connectors.some(q=>q.id===w.id))s.pick([],w.id);else{const q=t.d.shapes.find(q=>!had.has(q.id)||isOpenLine(q)&&isLoose(d.shapes.find(o=>o.id===q.id)!));if(q)s.pick([q.id])}}};
  }
  /** Pull at one of the two control points of a curved wire. */
@@ -506,6 +522,8 @@ export class DiagramCanvas{
  /** Put what is there on the grid: every chosen thing by itself, or the whole page without pulling it apart. */
  straighten(){const s=this.store,g=this.net,ids=s.ids;if(ids.length?s.edit(d=>snapEach(d,ids,{step:g.snap,x:g.x,y:g.y})):s.edit(d=>straightenWires(snapPage(d,netOf(d.page)))))this.on.report('已靠齊格線')}
  /** Rows, columns and equal spaces, for what is chosen or for the whole page. */
+ /** Without a choice the whole page. */
+ tighten(){const s=this.store,ids=s.ids,was=s.drawing;if(s.edit(d=>tighten(d,ids.length>1?ids:undefined)))this.on.report(s.drawing===was?'已經夠緊了':'已收緊間距')}
  even(){const s=this.store,ids=s.ids;if(s.edit(d=>evenOut(d,ids.length>1?ids:undefined)))this.on.report('已對齊，間距也一樣了')}
  nudge(x:number,y:number){const s=this.store;if(!s.chosen.size)return;s.edit(d=>turnEnds(d,{...d,shapes:d.shapes.map((q:Shape)=>s.chosen.has(q.id)&&!q.locked?{...q,x:q.x+x,y:q.y+y}:q)},s.chosen))}
 }

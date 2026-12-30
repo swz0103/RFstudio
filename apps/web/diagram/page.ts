@@ -108,7 +108,7 @@ export class DiagramPage{
   if(hit.wire)return [{label:'寫文字',run:()=>c.write({wire:hit.wire!})},{label:'複製樣式',run:()=>c.paintFrom(false)},{label:'改樣式',run:()=>this.toggle('style',true)},'-',{label:'刪除',shortcut:'Del',run:()=>c.remove()}];
   const M=(list:readonly (MenuItem|false|null|undefined|'')[])=>list.filter((q):q is MenuItem=>!!q);
   if(!hit.shape)return [paste,{label:'全選',shortcut:'Ctrl A',disabled:!d.shapes.length,run:()=>this.all()},{label:'加文字',run:()=>c.newText(at)},'-',
-   {label:'整理',run(){},items:[{label:'自動對齊與間距',disabled:d.shapes.length<2,run:()=>c.even()},{label:'全部靠齊格線',disabled:!d.shapes.length,run:()=>c.straighten()},{label:'依訊號流向排整齊',disabled:!d.connectors.length,run:()=>{const free=d.shapes.filter(q=>!q.hidden&&!q.locked).map(q=>q.id);if(s.edit(q=>arrangeSignalFlow(q,free)))c.fit()}},{label:'對齊線端並接上元件',disabled:!d.shapes.some(q=>isOpenLine(q)),run:()=>{const had=d.connectors.length;if(s.edit(q=>adopt(q,()=>s.id())))this.host.report(`線端已對齊，接上 ${s.drawing.connectors.length-had} 條線`)}}]},
+   {label:'整理',run(){},items:[{label:'自動對齊與間距',disabled:d.shapes.length<2,run:()=>c.even()},{label:'收緊間距',disabled:d.shapes.length<2,run:()=>c.tighten()},{label:'全部靠齊格線',disabled:!d.shapes.length,run:()=>c.straighten()},{label:'依訊號流向排整齊',disabled:!d.connectors.length,run:()=>{const free=d.shapes.filter(q=>!q.hidden&&!q.locked).map(q=>q.id);if(s.edit(q=>arrangeSignalFlow(q,free)))c.fit()}},{label:'對齊線端並接上元件',disabled:!d.shapes.some(q=>isOpenLine(q)),run:()=>{const had=d.connectors.length;if(s.edit(q=>adopt(q,()=>s.id())))this.host.report(`線端已對齊，接上 ${s.drawing.connectors.length-had} 條線`)}}]},
    {label:'顯示',run(){},items:M([{label:'顯示格線',checked:c.grid,run:()=>{c.grid=!c.grid;this.render()}},{label:'顯示尺標',checked:c.ruler,run:()=>{c.ruler=!c.ruler;this.render()}},d.page?.guides&&{label:'清除參考線',run:()=>{s.edit(q=>setPage(q,{guides:undefined}))}}])},
    {label:'看全部',run:()=>c.fit()},'-',{label:'複製圖片',run:()=>void this.out.copy()},{label:'輸出',run:()=>void this.out.write()}];
   const lock=shapes.every(q=>q.locked),grouped=shapes.some(q=>q.groupId),part=s.part,whole=shapes.length>0&&shapes.every(q=>topGroup(q)!==undefined&&topGroup(q)===topGroup(shapes[0]));
@@ -137,8 +137,8 @@ export class DiagramPage{
  private pages(){const s=this.store;openContextMenu([...s.pages.filter(p=>p.id!==s.active).map(p=>({label:p.name,run:()=>s.copyTo(p.id)})),'-',{label:'新的一頁',run:()=>s.copyTo('')}],this.menuAt[0],this.menuAt[1],'複製到哪一頁')}
  private all(){const s=this.store;s.pick(s.drawing.shapes.filter(q=>!q.hidden&&!q.locked).map(q=>q.id),s.drawing.connectors.filter(w=>s.holds(w)).map(w=>w.id))}
  private group(){const s=this.store;if(s.chosen.size>1){const id=s.id();s.edit(d=>groupShapes(d,s.ids,id))}}
- private turn(way=1){const s=this.store;s.edit(d=>s.chosen.size===1&&way>0?orientShapes(d,s.ids,'rotate'):rotateSelection(d,s.ids,90*way))}
- private flip(axis:'x'|'y'){const s=this.store;s.edit(d=>s.chosen.size===1?orientShapes(d,s.ids,axis==='x'?'flipX':'flipY'):mirrorSelection(d,s.ids,axis))}
+ private turn(way=1){const s=this.store;this.canvas.turned(d=>s.chosen.size===1&&way>0?orientShapes(d,s.ids,'rotate'):rotateSelection(d,s.ids,90*way))}
+ private flip(axis:'x'|'y'){const s=this.store;this.canvas.turned(d=>s.chosen.size===1?orientShapes(d,s.ids,axis==='x'?'flipX':'flipY'):mirrorSelection(d,s.ids,axis))}
  // ---- clipboard
  private take():string{const s=this.store;if(!s.chosen.size)return '';this.clip=copySelection(s.drawing,s.ids);this.pasted=0;this.canvas.spot=undefined;return CLIP+JSON.stringify(this.clip)}
  /** To the place that was pressed after copying; again and again there, each a little further. */

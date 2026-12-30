@@ -33,7 +33,7 @@ function zeroY(p:PageSetup|undefined):number{
 /** The grid as it is at this view: it follows the ruler and the zoom unless the page has a distance of its own. */
 export function gridAt(p:PageSetup|undefined,zoom:number){
  const own=follows(p)?undefined:p!.gap!,s=scaleAt(MM*zoom),snap=p?.gap!==undefined&&own===undefined?undefined:p?.snap;
- return {auto:own===undefined,gap:own??s.line*MM,strong:own===undefined?s.step*MM:own*5,snap:snap??(own===undefined?Math.max(1,s.line)*MM:own),ownSnap:snap,x:p?.x??0,y:zeroY(p)};
+ return {auto:own===undefined,gap:own??s.line*MM,strong:own===undefined?s.step*MM:own*5,snap:snap??(own===undefined?Math.max(1,s.line)*MM:own),/** Circuit symbols go to the finest marks of the ruler: their ports lie 7, 8 or 10 mm apart and would miss a wider grid. */part:snap??(own===undefined?Math.max(1,s.tick)*MM:own),ownSnap:snap,x:p?.x??0,y:zeroY(p)};
 }
 /** What a whole page is put to: the grid as it is at full size, whatever the view shows now. */
 export const netOf=(p:PageSetup|undefined)=>{const g=gridAt(p,1);return {step:g.snap,x:g.x,y:g.y}};
