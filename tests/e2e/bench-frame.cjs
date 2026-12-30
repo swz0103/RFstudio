@@ -59,7 +59,7 @@ const data = path.join(root, 'tests/fixtures/measured/pcb-sma-multiline'), pass 
 
   // Keys known from Visio, Excel and Office.
   await p.mouse.click(cx, cy); await key('Control+8'); await pull(cx, cy, cx + 90, cy + 60); assert.equal(await p.locator('.bd-art [data-shape]').count(), 1, 'Ctrl 8 draws a rectangle'); await key('Control+d'); assert.equal(await p.locator('.bd-art [data-shape]').count(), 2, 'Ctrl D once more');
-  await key('F1'); const dialog = p.getByRole('dialog', { name: '快捷鍵' }); assert.ok(await dialog.isVisible()); assert.equal(await dialog.locator('h3').first().innerText(), '方塊圖', 'the page in use comes first'); await key('Escape'); assert.equal(await dialog.count(), 0);
+  await key('F1'); const dialog = p.getByRole('dialog', { name: '使用說明' }); assert.ok(await dialog.isVisible()); assert.equal(await dialog.locator('article > h3').innerText(), '方塊圖', 'the page in use is explained'); await dialog.getByRole('button', { name: '快捷鍵', exact: true }).click(); assert.equal(await dialog.locator('section h3').first().innerText(), '方塊圖', 'its keys come first'); await key('Escape'); assert.equal(await dialog.count(), 0);
   await key('Alt+3'); assert.equal(await p.locator('.b-nav [aria-current]').textContent(), '圖表'); await key('Control+F1'); assert.ok(!await p.locator('.w-rib').isVisible()); await key('Control+F1'); assert.ok(await p.locator('.w-rib').isVisible());
   await table(p, 'iv'); await cell(0, 1).click(); await key('Shift+ArrowDown'); await key('Control+d'); assert.equal(await cell(1, 1).innerText(), await cell(0, 1).innerText(), 'Ctrl D fills down');
   assert.deepEqual(errors, []); pass('keys of Visio, Excel and Office'); await b.close(); console.log('PASS bench frame');

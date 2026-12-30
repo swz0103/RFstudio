@@ -84,6 +84,7 @@ export class ChartPage {
  /** What more windows should show first: the numbers behind the chart, then the other charts. */
  private wanted(k:Layout):string[]{const p=this.current(),t=p?.traces.find(t=>!t.derivation)?.sourceId??this.host.sources().at(-1)?.id,plots=this.host.plots().map(q=>'p:'+q.id),own=p?['p:'+p.id]:[];return [...new Set([...this.windows.visible,...own,...(t?['t:'+t]:[]),...plots,...(k==='grid'?this.host.sources().map(s=>'t:'+s.id):[])])]}
  get active():'chart'|'table'|''{const k=this.windows.active[0];return k==='p'?'chart':k==='t'?'table':''}
+ get topic(){return this.tableNow?'表格':'畫圖'}
  private get tableNow(){return this.active==='table'?this.tables.get(this.windows.active.slice(2)):undefined}
  private get chartNow(){const p=this.current();return p&&this.charts.get(p.id)}
  /** The chart the settings belong to: it stays the same while a table is worked on. */

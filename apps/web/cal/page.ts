@@ -59,6 +59,8 @@ export class CalPage {
  }
  /** Without a view the page stays as it was left, with its result. */
  open(view?:'setup'|'design'|'extract',family?:string){this.follow();if(!view){this.go(this.view);if(this.waiting)queueMicrotask(()=>{if(this.waiting)void this.again()});return}this.adopt();if(family==='sol4'){this.ports=4;this.family='solt'}else if(family==='split'){this.family='deembed';this.split=true}else if(METHODS.some(([m])=>m===family))this.family=family as Family;this.go(view)}
+ /** The part of the help that fits what is shown. */
+ get topic(){return this.view==='design'?'線長設計':this.view==='extract'?'參數萃取':this.family==='deembed'?'去嵌入':'校正'}
  private go(view:View){this.view=view;closePicker();this.result.outdated=this.outdated;this.render()}
  update(){if(this.follow()){if(this.waiting)void this.again();else this.go('setup');return}const now=this.host.sources().map(s=>s.id+sourceLabel(s)).join();if(now===this.seen)return;this.seen=now;closePicker();this.render()}
  // ---- what the project remembers ----
