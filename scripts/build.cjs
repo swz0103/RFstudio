@@ -47,8 +47,8 @@ const commit=git('rev-parse','--short=12','HEAD'),version=[JSON.parse(read(path.
 const words=text=>text.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]);
 const parts={
  __VERSION__:version,
- // The fonts are inside the file, so their licences travel with it.
- __LICENSES__:['INTER-LICENSE.txt','NOTO-LICENSE.txt'].map(f=>words(read(path.join(web,'assets',f)).replace(/\r\n/g,'\n').trim())).join('\n\n'),
+ // The fonts, and a calculation that follows scikit-rf, are inside the file, so their licences travel with it.
+ __LICENSES__:[['Inter','INTER-LICENSE.txt'],['Noto Sans TC','NOTO-LICENSE.txt'],['scikit-rf','SCIKIT-RF-LICENSE.txt']].map(([name,f])=>name+'\n\n'+words(read(path.join(web,'assets',f)).replace(/\r\n/g,'\n').trim())).join('\n\n\n'),
  __STYLES__:read(path.join(web,'base.css')),
  __FONT__:"@font-face{font-family:Inter;font-weight:100 900;src:url("+asset('inter-latin.woff2','font/woff2')+") format('woff2')}",
  // Only for the interface: exported pictures carry the face above, and this one would make every one of them 2 MB larger.

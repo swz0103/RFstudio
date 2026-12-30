@@ -206,7 +206,7 @@ export function prepareApproximateTrl(input:{thru:ComplexMatrix;line:ComplexMatr
  // normalization and the measured thru determinant, not an ideal reciprocal
  // determinant constraint. Compare the two possible normalization charts.
  // Reference implementation: scikit-rf determine_reflect (BSD-3-Clause);
- // retained upstream attribution in tests/fixtures/public-skrf-tier1/LICENSE.txt.
+ // its notice is in apps/web/assets/SCIKIT-RF-LICENSE.txt and inside the product.
  const wave=(s:ComplexMatrix)=>{const [[a,b],[c,d]]=s;return [[div(sub(mul(b,c),mul(a,d)),c),div(a,c)],[div(scale(d,-1),c),div(one,c)]];};
  const wt=wave(thru),wl=wave(line),w=transpose(solveComplexMatrix(transpose(wt),transpose(wl)).value);
  const vectors=lambdas.map(lambda=>eigenvector(w,lambda));
