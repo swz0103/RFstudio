@@ -72,3 +72,9 @@ npm run test:e2e
 3. GitHub 會用通過檢查的同一個檔案備好發行草稿，附上 SHA-256。看過後按「Publish」。
 
 規格與架構：[docs/RF_STUDIO_SPEC.md](docs/RF_STUDIO_SPEC.md)　實測與文獻紀錄：[docs/EVIDENCE.md](docs/EVIDENCE.md)　後續計畫：[docs/ROADMAP.md](docs/ROADMAP.md)　安全：[SECURITY.md](SECURITY.md)
+
+## 授權
+
+RF Studio 以 [Apache License 2.0](LICENSE) 開源：可以使用、修改、散布與販售，散布時附上授權全文與 [NOTICE](NOTICE)，並註明改了哪些檔案。授權不包含「RF Studio」這個名稱的商標使用權。送進來的修改也以同一份授權提供。
+
+內含的字型與參考的程式列在 `NOTICE`。`tests/fixtures/` 裡取自公開專案的量測資料沿用各自的授權，不會進入產品。

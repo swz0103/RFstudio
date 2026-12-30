@@ -5,7 +5,8 @@ import {renormalizeRealScattering} from '../rf-core/network-matrix';
 /** Halves of a 2x-thru whose two sides need not be alike: IEEE 370-2020, no impedance correction (NZC).
  * Ellison, Smith, Agili (2020), DOI 10.1002/mop.32098. The thru is cut where its impulse arrives; what each port
  * reflects before that time belongs to its own side, and the rest follows from the signal flow graph.
- * The sign of the square root is followed from point to point as scikit-rf does. A fixture that differs between
+ * The sign of the square root is followed from point to point as scikit-rf does (BSD-3-Clause, notice in
+ * apps/web/assets/SCIKIT-RF-LICENSE.txt and inside the product). A fixture that differs between
  * the thru board and the board of the device is not corrected. */
 export interface SplitFixture{readonly left:ComplexMatrix[];readonly right:ComplexMatrix[];/** Impedance at the cut. */readonly ohms:number;readonly delaySeconds:number;/** The thru was brought to evenly spaced frequencies to find the halves. */readonly resampled:boolean}
 const MOST=10000,one:Complex={re:1,im:0};

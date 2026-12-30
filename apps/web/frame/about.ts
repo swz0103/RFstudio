@@ -20,6 +20,6 @@ export function openAbout(host:BenchHost,page:string){
   el('dl','',...row('版本',PROGRAM.version+(PROGRAM.date?`（${PROGRAM.date}）`:'')),...row('這個專案存檔時的版本',by===readable(madeBy)?'':by)),
   el('p','','量測資料只在這台電腦上處理，程式不連線。'),
   el('h3','','回報問題'),el('p','b-note','把診斷資料貼到回報裡。沒有檔名和量測數值，貼上後也可以刪改。'),copy,inside,
-  el('h3','','授權'),el('p','b-note','程式內含字型 Inter 與 Noto Sans TC（SIL Open Font License 1.1）；部分校正計算依照 scikit-rf（BSD 3-Clause）。'),others));
+  el('h3','','授權'),el('p','b-note','RF Studio 以 Apache License 2.0 開源，© 2026 swz0103。內含字型 Inter 與 Noto Sans TC，部分校正計算依照 scikit-rf。'),others));
  d.onclick=e=>{if(e.target===d)d.close()};d.onclose=()=>d.remove();byId('bench').append(d);d.showModal();
 }
