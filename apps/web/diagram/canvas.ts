@@ -18,7 +18,7 @@ import {healNodes,isLoose,middleOf,wireNear} from '../../../packages/rf-visio/ju
 import {drawWire,holdLine,holds,lineNear,linePoints,moveEnd,tidyLines,type Spot} from '../../../packages/rf-visio/line';
 import {isDrawn,nearestPlace,places} from '../../../packages/rf-visio/places';
 import {joinParallel} from '../../../packages/rf-visio/parallel';
-import {applyJoin,applySplice,attachNext,findJoin,findReplaced,findSplice,freePort,isSymbol,newShape,turnInto} from '../../../packages/rf-visio/join';
+import {type Join,applyJoin,applySplice,attachNext,findJoin,findReplaced,findSplice,freePort,isSymbol,newShape,turnInto} from '../../../packages/rf-visio/join';
 import {caption,captionOf,drawingBox,drawingMarkup,fitsInside,marksOf,wireTextPlace,writesInside} from '../../../packages/rf-visio/svg';
 import {straightenWires,moveWirePiece,portDirection,refreshSmart,wirePieces,ways} from '../../../packages/rf-visio/smart-route';
 import {spec,type SymbolKind} from '../../../packages/rf-visio/symbols';
@@ -38,7 +38,8 @@ const SUPPLY:Readonly<Record<string,string>>={vdd:'VDD',vgg:'VGG'};
 const NS='http://www.w3.org/2000/svg',HANDLES:readonly ResizeHandle[]=['nw','n','ne','e','se','s','sw','w'];
 export type Mode='select'|'text'|'pen'|'paint'|'figure';
 export type Figure='line'|'arrow'|'rectangle'|'ellipse'|'arc';
-const NAMES='rf-diagram-names';
+const NAMES='rf-diagram-names',AUTO='rf-diagram-auto-wire';
+const pairKey=(j:Join)=>[j.from,j.to].map(e=>e.shapeId+' '+e.portId).sort().join(' '),meetKey=(m:NonNullable<ReturnType<typeof findMeet>>)=>`${m.port.shapeId} ${m.port.portId} ${m.wire}`;
 type Session={/** A line is being pulled: every place it can hold on to is marked. */readonly link?:boolean;/** The view stays where it is. */readonly still?:boolean;move(p:Point,e:PointerEvent):void;up(p:Point,e:PointerEvent):void;cancel?():void};
 export interface CanvasEvents{menu(e:MouseEvent,at:Point,hit:{shape?:string;wire?:string;node?:number;pin?:string}):void;mode(m:Mode):void;/** Take a hint away again, if it still stands there. */quiet(text:string):void;inside(on:boolean):void;more():void;report(text:string):void;view():void}
 const n1=(v:number)=>Math.round(v*1000)/1000;
@@ -118,6 +119,7 @@ export class DiagramCanvas{
  /** The page as it looks, on top of the background it shares with others. */
  private ink(d:Drawing):string{const of=this.store.behind;if(of!==this.under.of)this.under={of,markup:of?`<g class="bd-under">${drawingMarkup(of,true,this.href)}</g>`:''};return this.under.markup+drawingMarkup(d,true,this.href)}
  paint(d:Drawing=this.store.drawing){
+  const m=this.made;if(m&&this.store.drawing!==m.now){if(this.store.drawing===m.plain&&m.key)this.refused.add(m.key);this.made=undefined}
   if(this.page!==this.store.active){this.page=this.store.active;this.nodes='';this.pen=[];const v=this.views.get(this.page);if(v){this.view=v;this.on.view()}else if(this.root.clientWidth){this.shown=d;this.art.innerHTML=this.ink(d);this.settleView();return}}
   if(this.nodes&&!this.store.chosen.has(this.nodes))this.nodes='';if(this.pins&&!this.store.chosen.has(this.pins))this.pins='';if(this.named&&!this.store.chosen.has(this.named))this.named='';this.on.inside(!!this.store.inside);
   if(d!==this.shown||this.under.of!==this.store.behind){this.shown=d;this.art.innerHTML=this.ink(d)}
@@ -143,6 +145,7 @@ export class DiagramCanvas{
   if(this.named){const q=d.shapes.find(q=>q.id===this.named);if(q)out.push(box(captionOf(d,q).box,'bd-sel'))}
   else if(!this.pins)for(const id of ids)if(id!==this.nodes&&!tips?.straight)out.push(box(shapeBounds(d.shapes.find(q=>q.id===id)!),ids.length>1?'bd-sel soft':'bd-sel'));
   const wire=s.connector&&d.connectors.find(q=>q.id===s.wire);
+  if(this.lit&&this.made&&d===this.made.now)for(const id of this.made.wires){const q=d.connectors.find(v=>v.id===id);if(q)out.push(`<path class="bd-wire bd-made" d="M${wirePieces(d,q).map(v=>v.x+' '+v.y).join('L')}" stroke-width="${7/z}"/>`)}
   if(!wire)for(const w of s.wires){const p=d.connectors.find(q=>q.id===w.id);if(p)out.push(`<path class="bd-wire" d="M${wirePieces(d,p).map(q=>q.x+' '+q.y).join('L')}" stroke-width="${5/z}"/>`)}
   if(wire){const p=wirePieces(d,wire);out.push(`<path class="bd-wire" d="M${p.map(q=>q.x+' '+q.y).join('L')}" stroke-width="${5/z}"/>`);
    if(!busy&&this.mode==='select'&&wire.path==='curved'){const {a,b,c}=wireCurve(d,wire);out.push(`<path class="bd-lever" stroke-width="${1/z}" d="M${a.x} ${a.y}L${c[0].x} ${c[0].y}M${b.x} ${b.y}L${c[1].x} ${c[1].y}"/>`,...c.map((q,i)=>`<circle data-pull="${i}" class="bd-node lever" cx="${q.x}" cy="${q.y}" r="${4.5/z}" stroke-width="${w}"/>`))}
@@ -253,8 +256,10 @@ export class DiagramCanvas{
  /** The chosen parts side by side, joined by one line. */
  parallel(port:string,ids:readonly string[]){const s=this.store;s.edit(d=>joinParallel(d,ids,port,()=>s.id(),this.wireLook))}
  private joined(a:Spot,b:Spot,id:string,arrow=false,bends?:readonly Point[]):Drawing|undefined{
-  const s=this.store,cable=this.cable;if(!bends?.length&&(a.port&&b.port&&a.port.shapeId===b.port.shapeId&&a.port.portId===b.port.portId||Math.hypot(a.at.x-b.at.x,a.at.y-b.at.y)<2))return undefined;try{const n=drawWire(s.drawing,a,b,id,()=>s.id(),cable?{...CABLE_STYLE[cable]}:{...this.wireLook,...(arrow?{endArrow:true}:{})},cable?{path:'curved',cable}:bends?.length?{bends}:{});return bends?.length||cable?n:meetParts(s.drawing,neatWire(n,id),id,()=>s.id(),this.wireLook)}catch{return undefined}
+  const s=this.store,cable=this.cable;if(!bends?.length&&(a.port&&b.port&&a.port.shapeId===b.port.shapeId&&a.port.portId===b.port.portId||Math.hypot(a.at.x-b.at.x,a.at.y-b.at.y)<2))return undefined;try{const n=drawWire(s.drawing,a,b,id,()=>s.id(),cable?{...CABLE_STYLE[cable]}:{...this.wireLook,...(arrow?{endArrow:true}:{})},cable?{path:'curved',cable}:bends?.length?{bends}:{});return bends?.length||cable?n:this.met(neatWire(n,id),id)}catch{return undefined}
  }
+ /** What the line passes a millimetre in front of is wired to it, as a step of its own. */
+ private met(d:Drawing,id:string):Drawing{if(!this.auto)return d;const s=this.store,n=meetParts(s.drawing,d,id,()=>s.id(),this.wireLook);if(n!==d)this.offers.set(n,{plain:d,key:''});return n}
  /** The free space left between a copy and what stands beside it. */
  get gap(){const g=this.pull;return g?Math.ceil(5*MM/g.step-1e-9)*g.step:5*MM}
  /** New things start on the grid. */
@@ -263,7 +268,7 @@ export class DiagramCanvas{
  snapped(p:Point):Point{const g=this.net,to=(v:number,o:number)=>+(Math.round((v-o)/g.snap)*g.snap+o).toFixed(3);return this.snap?{x:to(p.x,g.x),y:to(p.y,g.y)}:p}
  // ---- pointer down
  private down(e:PointerEvent){
-  this.aimed=undefined;
+  this.aimed=undefined;this.lit=false;
   this.closeStrip();this.closeEditor();this.svg.focus({preventScroll:true});if(e.pointerType==='touch'){this.finger.set(e.pointerId,{x:e.clientX,y:e.clientY});if(this.finger.size===2){this.session?.cancel?.();this.session=undefined;const [a,b]=[...this.finger.values()];this.pinch={gap:Math.hypot(a.x-b.x,a.y-b.y),view:this.view,mid:this.screen({clientX:(a.x+b.x)/2,clientY:(a.y+b.y)/2})};this.paint();return}}
   if(e.button===2||this.session)return;this.mark=e.target as Element;this.from={x:e.clientX,y:e.clientY};const p=this.at(e),t=e.target as Element,d=this.store.drawing,s=this.store;this.svg.setPointerCapture(e.pointerId);
   if(e.button===1||this.space){e.preventDefault();return this.pan(e)}
@@ -322,34 +327,52 @@ export class DiagramCanvas{
    all=made||e.altKey?ids:[...ids,...hangers(base,ids)];last=this.carry(base,all,id,from,p,e);
   },up:(p,e)=>{if(!moved){if(tapped)return tapped();if(this.nodes&&!s.chosen.has(this.nodes))this.nodes='';
    // A second press on a group reaches the thing itself.
-   if(!fresh&&s.chosen.size>1&&topGroup(s.drawing.shapes.find(q=>q.id===id)??{}))this.entered=s.enter(id)?e.timeStamp:-1e9;return}last=this.carry(base,all,id,from,p,e);{const n=this.settle(last,all,e.altKey);s.commit(n,ids,made?wiresAmong(n,ids):lines)}},cancel:()=>{if(made)s.clear()}};
+   if(!fresh&&s.chosen.size>1&&topGroup(s.drawing.shapes.find(q=>q.id===id)??{}))this.entered=s.enter(id)?e.timeStamp:-1e9;return}last=this.carry(base,all,id,from,p,e);{const n=this.settle(last,all,e.altKey);this.land(n,ids,made?wiresAmong(n,ids):lines)}},cancel:()=>{if(made)s.clear()}};
  }
  private entered=-1e9;
  /** Positions while the pointer holds the parts, with guide lines and what will be wired on release. */
  private carry(base:Drawing,ids:readonly string[],id:string,from:Point,p:Point,e:{readonly altKey:boolean;readonly shiftKey:boolean}):Drawing{
-  const z=this.view.zoom,o=base.shapes.find(q=>q.id===id)!,origin=anchorOf(base,[o.id]),g=gridAt(base.page,z),loose=e.altKey,still=e.shiftKey?Math.abs(p.x-from.x)>Math.abs(p.y-from.y)?'y' as const:'x' as const:undefined,r=guidedDrag({id,ids,start:from,origin,base,zero:{x:g.x,y:g.y},...(base.page?.guides?{lines:base.page.guides}:{})},still?{...p,[still]:from[still]}:p,this.snap&&!loose?this.stepOf(base,ids):0,this.snap&&!loose?8/z:0);
+  const z=this.view.zoom,o=base.shapes.find(q=>q.id===id)!,origin=anchorOf(base,[o.id]),g=gridAt(base.page,z),loose=e.altKey,still=e.shiftKey?Math.abs(p.x-from.x)>Math.abs(p.y-from.y)?'y' as const:'x' as const:undefined,hands=loose||!this.auto,r=guidedDrag({id,ids,start:from,origin,base,zero:{x:g.x,y:g.y},...(base.page?.guides?{lines:base.page.guides}:{})},still?{...p,[still]:from[still]}:p,this.snap&&!loose?this.stepOf(base,ids):0,this.snap&&!loose?8/z:0);
   // Shift keeps the row or the column, also for what does not stand on the grid.
-  let put=still?{...r.drawing,shapes:r.drawing.shapes.map((q,i)=>q===base.shapes[i]?q:{...q,[still]:base.shapes[i][still]})}:r.drawing,cut=loose||ids.length!==1?undefined:findSplice(put,ids[0],14/z);
-  if(!cut&&!loose&&ids.length===1){const t=turnInto(put,ids[0],14/z);if(t){put=t;cut=findSplice(t,ids[0],14/z)}}
+  let put=still?{...r.drawing,shapes:r.drawing.shapes.map((q,i)=>q===base.shapes[i]?q:{...q,[still]:base.shapes[i][still]})}:r.drawing,cut=hands||ids.length!==1?undefined:findSplice(put,ids[0],14/z);
+  if(!cut&&!hands&&ids.length===1){const t=turnInto(put,ids[0],14/z),n=t&&findSplice(t,ids[0],14/z);if(n){put=t;cut=n}}
   // Over a wire that will take it in, the wire waits; it does not run around the part.
-  const d=cut?put:refreshSmart(base,loose?put:turnEnds(base,put,new Set(ids))),j=loose||cut?undefined:findJoin(d,ids);let mark=this.guides(r.guides)+this.spaces(r.gaps)+this.cross(anchorOf(d,[o.id]));
+  const d=cut?put:refreshSmart(base,loose?put:turnEnds(base,put,new Set(ids))),{j,m}=hands||cut?{j:undefined,m:undefined}:this.faced(d,ids);let mark=this.guides(r.guides)+this.spaces(r.gaps)+this.cross(anchorOf(d,[o.id]));
   if(cut)mark+=`<path class="bd-wire" d="M${wirePieces(d,d.connectors.find(w=>w.id===cut)!).map(q=>q.x+' '+q.y).join('L')}" stroke-width="${6/z}"/>`;
   if(j){const a=portPosition(d,j.from),b=portPosition(d,j.to);mark+=`<path class="bd-pen" stroke-width="${2/z}" stroke-dasharray="${5/z} ${4/z}" d="M${a.x} ${a.y}L${b.x} ${b.y}"/>`+this.dots([a,b])}
-  else if(!loose&&!cut){const m=findMeet(d,ids);if(m)mark+=this.dots([m.at])}
+  else if(m){const a=portPosition(d,m.port);mark+=`<path class="bd-pen" stroke-width="${2/z}" stroke-dasharray="${5/z} ${4/z}" d="M${a.x} ${a.y}L${m.at.x} ${m.at.y}"/>`+this.dots([a,m.at])}
   this.preview(d,mark);return d;
  }
  private settle(d:Drawing,ids:readonly string[],loose:boolean):Drawing{
-  if(loose)return d;const s=this.store,cut=ids.length===1?findSplice(d,ids[0],14/this.view.zoom):undefined;if(cut)return applySplice(d,ids[0],cut,s.id());
-  return levelParts(this.reach(d,ids),ids);
+  if(loose)return d;const s=this.store,cut=this.auto&&ids.length===1?findSplice(d,ids[0],14/this.view.zoom):undefined;if(cut)return applySplice(d,ids[0],cut,s.id());
+  const n=this.reach(d,ids),l=levelParts(n,ids),o=this.offers.get(n);if(o&&l!==n)this.offers.set(l,o);return l;
  }
  /** Wired to what it faces. */
- private reach(d:Drawing,ids:readonly string[]):Drawing{const j=findJoin(d,ids);if(j)return applyJoin(d,ids,j,this.store.id(),this.wireLook);const m=findMeet(d,ids);return m?meetWire(d,ids,m,this.store.id(),()=>this.store.id(),this.wireLook):d}
+ private reach(d:Drawing,ids:readonly string[]):Drawing{
+  const s=this.store,{j,m}=this.auto?this.faced(d,ids):{j:undefined,m:undefined};if(!j&&!m)return d;
+  const n=j?applyJoin(d,ids,j,s.id(),this.wireLook):meetWire(d,ids,m!,s.id(),()=>s.id(),this.wireLook);this.offers.set(n,{plain:d,key:j?pairKey(j):meetKey(m!)});return n;
+ }
+ /** Parts wire themselves to what they are put in front of; off for those who draw every line. */
+ auto=(()=>{try{return localStorage.getItem(AUTO)!=='0'}catch{return true}})();
+ setAuto(on:boolean){this.auto=on;try{localStorage.setItem(AUTO,on?'1':'0')}catch{/* preference only */}}
+ /** What a drawing was before it was wired by itself. */
+ private readonly offers=new WeakMap<Drawing,{readonly plain:Drawing;readonly key:string}>();
+ /** Taken back once, a connection is not offered again. */
+ private readonly refused=new Set<string>();private made?:{readonly plain:Drawing;readonly now:Drawing;readonly key:string;readonly wires:readonly string[]};private toldAuto=false;private lit=false;
+ private faced(d:Drawing,ids:readonly string[]){const j=findJoin(d,ids),m=j?undefined:findMeet(d,ids);return {j:j&&!this.refused.has(pairKey(j))?j:undefined,m:m&&!this.refused.has(meetKey(m))?m:undefined}}
+ /** The change first, then the wires that came by themselves: one step back takes only those away. They are shown until the next press. */
+ private land(n:Drawing,select:readonly string[],wires:readonly string[]=[]):boolean{
+  const s=this.store,o=this.offers.get(n);if(!o)return s.commit(n,select,wires);if(o.plain!==s.drawing&&!s.commit(o.plain,select,wires))return false;
+  const plain=s.drawing;if(!s.commit(n,select,wires))return false;const had=plain.connectors.map(w=>wirePoints(plain,w)),on=(p:Point)=>had.some(l=>l.some((b,i)=>{const a=l[i-1];return !!a&&Math.abs(Math.hypot(a.x-p.x,a.y-p.y)+Math.hypot(b.x-p.x,b.y-p.y)-Math.hypot(a.x-b.x,a.y-b.y))<.05}));
+  const fresh=s.drawing.connectors.filter(w=>!plain.connectors.some(q=>q.id===w.id)&&!wirePoints(s.drawing,w).every(on)).map(w=>w.id);this.made={plain,now:s.drawing,key:o.key,wires:fresh};this.lit=true;this.paint();
+  if(!this.toldAuto){this.toldAuto=true;this.on.report('已自動接線；接錯按 Ctrl+Z，只取消接線')}return true;
+ }
  /** A part pulled out of the library: it is on the page as soon as the pointer is. */
  bring(kind:SymbolKind,e:PointerEvent){
   const s=this.store,id=s.id(),ghost=el('div','bd-ghost',partButton(kind,()=>{},false));document.body.append(ghost);let inside=false,last:Drawing|undefined,other:string|undefined;const shape=this.part0(newShape(id,kind,{x:0,y:0},styleFor(kind))),base=addShape(s.drawing,shape),from={x:0,y:0};
   // The window hears every move; the view asks again only when it has rolled under a still pointer.
   let heard:PointerEvent|undefined;this.from={x:e.clientX,y:e.clientY};this.session={move:(_,m)=>{if(m===heard)move(m)},up:()=>{}};const move=(m:PointerEvent)=>{heard=m;const r=this.svg.getBoundingClientRect();inside=m.clientX>r.left&&m.clientX<r.right&&m.clientY>r.top&&m.clientY<r.bottom;ghost.hidden=inside;ghost.style.transform=`translate(${m.clientX-26}px,${m.clientY-22}px)`;if(inside){const p=this.at(m);other=m.altKey?undefined:findReplaced(s.drawing,kind,p);if(other){last=this.replaced(s.drawing,other,kind);const b=shapeBounds(last.shapes.find(q=>q.id===other)!),z=this.view.zoom;this.preview(last,`<rect class="bd-swapped" x="${b.x-5/z}" y="${b.y-5/z}" width="${b.width+10/z}" height="${b.height+10/z}" rx="${4/z}" stroke-width="${2/z}"/>`);return}last=this.carry(base,[id],id,from,p.x||p.y?p:{x:.01,y:0},{altKey:m.altKey,shiftKey:false})}else{last=undefined;this.preview(s.drawing)}};
-  const done=(ok:boolean,m?:PointerEvent)=>{removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',stop);removeEventListener('keydown',key,true);ghost.remove();cancelAnimationFrame(this.frame);this.session=undefined;if(ok&&inside&&last){try{remember(kind);if(other){if(last===s.drawing)s.pick([other]);else s.commit(last,[other])}else if(s.commit(this.settle(last,[id],!!m?.altKey),[id])&&!m?.altKey)this.laid={id,put:last,now:s.drawing}}catch(x){this.on.report(problem(x))}this.svg.focus({preventScroll:true})}this.paint()};
+  const done=(ok:boolean,m?:PointerEvent)=>{removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',stop);removeEventListener('keydown',key,true);ghost.remove();cancelAnimationFrame(this.frame);this.session=undefined;if(ok&&inside&&last){try{remember(kind);if(other){if(last===s.drawing)s.pick([other]);else s.commit(last,[other])}else if(this.land(this.settle(last,[id],!!m?.altKey),[id])&&!m?.altKey)this.laid={id,put:last,now:s.drawing}}catch(x){this.on.report(problem(x))}this.svg.focus({preventScroll:true})}this.paint()};
   const up=(m:PointerEvent)=>{move(m);done(true,m)},stop=()=>done(false),key=(k:KeyboardEvent)=>{if(k.key==='Escape'){k.stopImmediatePropagation();done(false)}};
   addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',stop);addEventListener('keydown',key,true);move(e);
  }
@@ -360,7 +383,7 @@ export class DiagramCanvas{
  /** Turn or flip what is chosen. A part that was just put down looks again for what it faces; one in a line stays in its line. */
  turned(change:(d:Drawing)=>Drawing){
   const s=this.store,l=this.laid;this.laid=undefined;
-  if(l&&l.now===s.drawing&&s.chosen.size===1&&s.chosen.has(l.id)&&!findSplice(l.put,l.id,14/this.view.zoom)){const put=change(l.put);if(s.commit(this.reach(put,[l.id]),[l.id]))this.laid={id:l.id,put,now:s.drawing};return}
+  if(l&&l.now===s.drawing&&s.chosen.size===1&&s.chosen.has(l.id)&&!findSplice(l.put,l.id,14/this.view.zoom)){const put=change(l.put);if(this.land(this.reach(put,[l.id]),[l.id]))this.laid={id:l.id,put,now:s.drawing};return}
   s.edit(d=>endsInPlace(d,change(d)));
  }
  /** A new part has no name of its own unless that is wanted; text is what a text is for. */
@@ -389,7 +412,7 @@ export class DiagramCanvas{
   this.session={link:true,move:(p,m)=>{if(!moved&&Math.hypot(m.clientX-start.x,m.clientY-start.y)<4)return;moved=true;const t=make(p),b=t.b.at,z=this.view.zoom,w=t.d?.connectors.find(q=>q.id===id);let path=`M${a.x} ${a.y}L${b.x} ${b.y}`;if(t.d&&w)path='M'+wirePoints(t.d,w).map(q=>q.x+' '+q.y).join('L');
    this.overlay(d,`<path class="bd-pen" stroke-width="${2/z}" d="${path}"/>${w&&holds(t.b)?this.dots([b]):this.cross(b)}`)},
    up:p=>{if(!moved){if(arrow)this.offer(from,this.toScreen({x:a.x+portDirection(d,from).x*34/this.view.zoom,y:a.y+portDirection(d,from).y*34/this.view.zoom}));else s.pick([from.shapeId]);return}
-    const n=make(p).d;if(n){s.edit(()=>n,[]);s.pick([],id)}else this.paint()}};
+    const n=make(p).d;if(n){this.land(n,[]);s.pick([],id)}else this.paint()}};
  }
  /** A short row of parts next to a port; the chosen one is placed there and wired. */
  private offer(from:Endpoint,at:Point){
@@ -469,7 +492,7 @@ export class DiagramCanvas{
    return {d:addShape(d,shapeOf(id,[{segs:[{a:a.at,b:to}],closed:false}],{...styleFor('rectangle'),...(arrow?{endHead:{kind:'triangle' as const,size:1}}:{})})),b:{at:to},wire:false}};
   const held=(b:Spot)=>this.dots([a,b].filter(holds).map(q=>q.at));
   this.session={link:true,move:(p,e)=>{const q=this.screen(e);if(!moved&&Math.hypot(q.x-home.x,q.y-home.y)<4)return;moved=true;const n=make(p,e);this.follow(n?.d,id,n?(holds(n.b)?'':this.cross(n.b.at))+(n.wire?held(n.b):this.measure(a.at,n.b.at)):'')},
-   up:(p,e)=>{if(!moved){this.setMode('pen');this.trail=true;this.pen=[{p:a.at,spot:a}];this.overlay();return}const n=make(p,e);if(n){s.edit(()=>n.d,n.wire?[]:[id]);if(n.wire)s.pick([],id)}else this.paint();if(!e.ctrlKey&&!this.cable)this.setMode('select')}};
+   up:(p,e)=>{if(!moved){this.setMode('pen');this.trail=true;this.pen=[{p:a.at,spot:a}];this.overlay();return}const n=make(p,e);if(n){this.land(n.d,n.wire?[]:[id]);if(n.wire)s.pick([],id)}else this.paint();if(!e.ctrlKey&&!this.cable)this.setMode('select')}};
  }
  editNodes(id:string){this.nodes=id;this.store.pick([id])}
  addNode(i:number){const id=this.nodes;this.store.edit(d=>vectorNodes(d.shapes.find(s=>s.id===id)!)!.cubic?insertCubicAnchor(d,id,i-i%3):insertPolylineVertex(d,id,i))}
