@@ -56,7 +56,7 @@ export function wireNear(d:Drawing,p:P,reach:number,not?:Endpoint):{id:string;at
   const l=wirePoints(d,w);for(let i=1;i<l.length;i++){const a=l[i-1],b=l[i],x=b.x-a.x,y=b.y-a.y,n=Math.hypot(x,y);if(n<.01)continue;const m=Math.min(.5,END/n),t=Math.max(i>1?0:m,Math.min(i<l.length-1?1:1-m,((p.x-a.x)*x+(p.y-a.y)*y)/n/n)),at={x:a.x+t*x,y:a.y+t*y},far=Math.hypot(at.x-p.x,at.y-p.y);if(far<least){least=far;best={id:w.id,at,segment:i}}}}
  return best;
 }
-const facing=(from:P,to:P)=>{const x=to.x-from.x,y=to.y-from.y;return NODE_PORTS.find(([,u,v])=>Math.abs(x)>=Math.abs(y)?u===Math.sign(x||1):v===Math.sign(y))![0]};
+export const facing=(from:P,to:P)=>{const x=to.x-from.x,y=to.y-from.y;return NODE_PORTS.find(([,u,v])=>Math.abs(x)>=Math.abs(y)?u===Math.sign(x||1):v===Math.sign(y))![0]};
 /** Opens a wire at one of its points and puts a node there; both halves keep the way they had. */
 export function tapWire(d:Drawing,hit:{id:string;at:P;segment:number},node:Shape,newId:string):Drawing{
  const w=d.connectors.find(w=>w.id===hit.id);if(!w)throw Error('Unknown wire');const p=wirePoints(d,w),i=hit.segment,s={...node,x:hit.at.x-node.width/2,y:hit.at.y-node.height/2},look=w.style??defaultWireStyle;

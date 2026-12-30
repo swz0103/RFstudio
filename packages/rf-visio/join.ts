@@ -1,4 +1,4 @@
-import {type Connector,type Drawing,type Endpoint,type Shape,addShape,connect,portPosition,shapeBounds,shapePorts,topGroup,wirePoints} from "./drawing";
+import {type Connector,type Drawing,type Endpoint,type Shape,addShape,connect,portPosition,portsAfterSwap,shapeBounds,shapePorts,topGroup,wirePoints} from "./drawing";
 import {refreshSmart,portDirection,layWire,ways} from "./smart-route";
 import {isLoose} from "./junction";
 import {MM,spec,type SymbolKind} from "./symbols";
@@ -50,8 +50,8 @@ export function findSplice(d:Drawing,id:string,tolerance:number):string|undefine
    if(level?Math.abs(c.y-u.y)<=tolerance&&c.x>Math.min(u.x,v.x)&&c.x<Math.max(u.x,v.x):Math.abs(c.x-u.x)<=tolerance&&c.y>Math.min(u.y,v.y)&&c.y<Math.max(u.y,v.y)){if(!short)return w.id;if(tight===undefined&&behind(d,w,id))tight=w.id}}}
  return tight;
 }
-/** Everything that follows this wire and gives way when a part goes into it; nothing when that is held in place or leads back to its start. */
-function behind(d:Drawing,w:Connector,id:string):Set<string>|undefined{
+/** Everything that follows this wire and gives way when something changes in it; nothing when that is held in place or leads back to its start. */
+export function behind(d:Drawing,w:Connector,id:string):Set<string>|undefined{
  const seen=new Set([w.to.shapeId]),next=[w.to.shapeId];
  while(next.length){const at=next.pop()!,take=(q:string)=>{if(!seen.has(q)){seen.add(q);next.push(q)}};for(const o of d.connectors)if(o.id!==w.id){if(o.from.shapeId===at)take(o.to.shapeId);if(o.to.shapeId===at)take(o.from.shapeId)}const g=topGroup(d.shapes.find(s=>s.id===at)!);if(g!==undefined)for(const s of d.shapes)if(topGroup(s)===g)take(s.id)}
  if(seen.has(w.from.shapeId)||seen.has(id))return undefined;
@@ -60,11 +60,26 @@ function behind(d:Drawing,w:Connector,id:string):Set<string>|undefined{
  for(const s of d.shapes)if(s.kind==="annotation"&&!s.locked&&topGroup(s)===undefined&&!seen.has(s.id)){const c=middle(s),far=(o:Shape)=>Math.hypot(Math.max(o.x-c.x,0,c.x-o.x-o.width),Math.max(o.y-c.y,0,c.y-o.y-o.height)),o=[...solid].sort((a,b)=>far(a)-far(b))[0];if(o&&far(o)<15*MM&&seen.has(o.id))seen.add(s.id)}
  return d.shapes.some(s=>seen.has(s.id)&&s.locked)?undefined:seen;
 }
+/** These parts and the wires among them somewhere else. */
+export const shiftAll=(d:Drawing,move:ReadonlySet<string>,by:Point):Drawing=>({...d,shapes:d.shapes.map(s=>move.has(s.id)?{...s,x:s.x+by.x,y:s.y+by.y}:s),connectors:d.connectors.map(c=>c.bends&&move.has(c.from.shapeId)&&move.has(c.to.shapeId)?{...c,bends:c.bends.map(p=>({x:p.x+by.x,y:p.y+by.y}))}:c)});
+/** A part with two ends that is dropped on a wire that runs the other way is turned to go into it, forward along the wire. */
+export function turnInto(d:Drawing,id:string,tolerance:number):Drawing|undefined{
+ const s=d.shapes.find(s=>s.id===id),pair=s&&spec(s.kind).through?.[0];if(!s||!pair||s.ports||shapePorts(s).length!==2)return undefined;let out:Drawing|undefined;
+ for(const turn of [90,270]){const rotation=((s.rotation??0)+turn)%360,q:Shape={...s,rotation};if(!rotation)delete q.rotation;const n={...d,shapes:d.shapes.map(o=>o===s?q:o)},w=findSplice(n,id,Math.min(tolerance,2.5*MM));if(!w)continue;
+  const wire=n.connectors.find(o=>o.id===w)!,p=wirePoints(n,wire),c={x:s.x+s.width/2,y:s.y+s.height/2},v=portDirection(n,{shapeId:id,portId:pair[0]}),i=p.findIndex((b,k)=>k>0&&(v.x?b.y===p[k-1].y&&Math.abs(c.y-b.y)<=tolerance&&(c.x-b.x)*(c.x-p[k-1].x)<0:b.x===p[k-1].x&&Math.abs(c.x-b.x)<=tolerance&&(c.y-b.y)*(c.y-p[k-1].y)<0));
+  out??=n;if(i>0&&(p[i].x-p[i-1].x)*v.x+(p[i].y-p[i-1].y)*v.y<0)return n}
+ return out;
+}
+/** The part of a circuit that a new one is dropped on, when that one can take its place with all its wires. */
+export function findReplaced(d:Drawing,kind:SymbolKind,at:Point):string|undefined{
+ if(!isSymbol({kind} as Shape))return undefined;
+ return [...d.shapes].reverse().find(s=>{if(s.hidden||s.locked||s.groupId||s.ports||!isSymbol(s)||isLoose(s))return false;const b=shapeBounds(s);return Math.abs(at.x-b.x-b.width/2)<=b.width*.3&&Math.abs(at.y-b.y-b.height/2)<=b.height*.3&&!!portsAfterSwap(d,s.id,kind)})?.id;
+}
 /** Room for the part in a wire that is too short for it: what follows moves on, just far enough. */
 function makeRoom(d:Drawing,id:string,wireId:string,length:number,u:Point,v:Point):{by:Point;drawing:Drawing}{
  const none={by:{x:0,y:0},drawing:d},w=d.connectors.find(w=>w.id===wireId)!,flat=u.y===v.y,free=Math.abs(flat?v.x-u.x:v.y-u.y);if(free>=length+2*MM-.01)return none;const move=behind(d,w,id);if(!move)return none;
  const by=Math.ceil((length+2*ROOM-free)/MM-1e-6)*MM,x=flat?Math.sign(v.x-u.x)*by:0,y=flat?0:Math.sign(v.y-u.y)*by;
- return {by:{x,y},drawing:{...d,shapes:d.shapes.map(s=>move.has(s.id)?{...s,x:s.x+x,y:s.y+y}:s),connectors:d.connectors.map(c=>c.bends&&move.has(c.from.shapeId)&&move.has(c.to.shapeId)?{...c,bends:c.bends.map(p=>({x:p.x+x,y:p.y+y}))}:c)}};
+ return {by:{x,y},drawing:shiftAll(d,move,{x,y})};
 }
 /** Into the wire, where the part was dropped; when the wire is too short, what follows gives way. */
 export function applySplice(d:Drawing,id:string,wireId:string,newId:string):Drawing{

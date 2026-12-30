@@ -1,5 +1,5 @@
 import { type Drawing, type Connector, wireCurve, wirePoints, shapeBounds, shapePorts, transformPoint, defaultWireStyle, defaultStyle, drawingFontStack, validateStyle, validateWireStyle, vectorNodes, type GlyphPrimitive, type Shape, type ShapeStyle } from "./drawing";
-import {plainText,richText} from "../format/rich-text";
+import {richText} from "../format/rich-text";
 import {type Seg,glyphRuns,pointAt,slopeAt,piece} from "./contours";
 import {type ArrowHead,PLAIN_HEAD,dashes,headInset,headMarkup} from "./line-ends";
 import {isOpenLine,outlineAt} from "./line-touch";
@@ -7,9 +7,9 @@ import {dotRadius,drawnDots,junctions,lineOnNode,middleOf,seenPoints} from "./ju
 import { MM, spec } from "./symbols";
 import type {Mark} from "./symbol-art";
 import { dressed } from "./symbol-art";
-import {partsWidth,textLines} from "./wrap";
+import {type Box,captionOf,inFront,textWidth} from "./caption";
 import { cableMarkup } from "./cable";
-import { paramText } from "./text";
+export {type Box,type Caption,caption,captionOf,textWidth} from "./caption";
 type Straight=Extract<GlyphPrimitive,{kind:"line"|"cubic"}>;
 const run=(list:readonly GlyphPrimitive[])=>(list as readonly Straight[]).map((p,i)=>(i?"":`M${p.x1} ${p.y1} `)+(p.kind==="line"?`L${p.x2} ${p.y2}`:`C${p.cx1} ${p.cy1} ${p.cx2} ${p.cy2} ${p.x2} ${p.y2}`)).join(" ");
 function customGlyph(glyph:readonly GlyphPrimitive[]):string{
@@ -63,7 +63,6 @@ function closedVectorFill(s:Shape,fill:string):string{
 function escapeXml(s:string):string {return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c] ?? c));}
 
 type Point={x:number;y:number};
-export interface Box{x:number;y:number;width:number;height:number}
 /** Numbers of a glyph written in its 100×100 box, stretched to the size of the part. Doing this in the numbers
  * instead of a nested viewport keeps line widths true at every zoom and in every program that opens the file. */
 export function stretchGlyph(markup:string,sx:number,sy:number):string{
@@ -78,34 +77,20 @@ export function stretchGlyph(markup:string,sx:number,sy:number):string{
   return `<${oval?"ellipse":tag}${attrs}/>`;
  });
 }
-/** Two numbers to a line, so that what stands under a part is not wider than the space it has. */
-const pairs=(t:string)=>{const p=t.split(" · ").filter(Boolean),out:string[]=[];for(let i=0;i<p.length;i+=2)out.push(p.slice(i,i+2).join(" · "));return out};
-const INSIDE=new Set(["annotation","block","rectangle","ellipse"]);
-export interface Caption{readonly lines:readonly {readonly text:string;readonly x:number;readonly y:number;readonly size:number;readonly soft:boolean}[];readonly anchor:"start"|"middle"|"end";readonly box:Box}
-/** Where the name and the numbers of a part are written: below it, above when a wire can leave downwards, beside it
- * when wires can leave both ways. */
-export function caption(s:Shape):Caption{
- const a=s.style??defaultStyle,b=shapeBounds(s),size=a.fontSize,small=Math.max(6,size-2),text=textLines(s),side=s.caption?.side,info=s.params?.hidden?[]:pairs(paramText(s.params)),step=size*1.3,inside=side?side==="inside":INSIDE.has(s.kind)&&!s.glyph&&!s.rings&&!s.bare;
- const ends=shapePorts(s).map(p=>transformPoint(s,p.x*s.width,p.y*s.height)),middle=(v:number,from:number,size:number)=>v>from+1&&v<from+size-1,down=side?side==="above":!s.ports&&shapePorts(s).some(inFront)||ends.some(c=>Math.abs(c.y-b.y-b.height)<1e-6&&middle(c.x,b.x,b.width)),up=ends.some(c=>Math.abs(c.y-b.y)<1e-6&&middle(c.x,b.x,b.width)),beside=side?side==="left"||side==="right":!inside&&down&&up&&!ends.some(c=>Math.abs(c.x-b.x-b.width)<1e-6);
- const anchor=side==="left"?"end" as const:beside||a.textAlign==="left"?"start" as const:a.textAlign==="right"?"end" as const:"middle" as const;
- const x=(s.caption?.dx??0)+(side==="left"?b.x-8:beside?b.x+b.width+8:anchor==="start"?b.x:anchor==="end"?b.x+b.width:b.x+b.width/2),tall=text.length*step+info.length*small*1.35;
- let y=(s.caption?.dy??0)+(inside||beside?b.y+(b.height-tall)/2:down?b.y-6-tall:b.y+b.height+4);const top=y;
- const lines:{text:string;x:number;y:number;size:number;soft:boolean}[]=[],pad=inside&&anchor!=="middle"?anchor==="start"?8:-8:0;for(const t of text){lines.push({text:t,x:x+pad,y:y+size,size,soft:false});y+=step}
- for(const t of info){lines.push({text:t,x:x+pad,y:y+small,size:small,soft:true});y+=small*1.3}
- const wide=Math.max(24,...lines.map(l=>textWidth(l.text,l.size)*(a.bold?1.06:1)));
- return {lines,anchor,box:{x:anchor==="start"?x+pad:anchor==="end"?x+pad-wide:x-wide/2,y:top,width:wide,height:Math.max(tall,step)}};
-}
 /** Letters inside a symbol as they are drawn: its own, or what was typed there, small enough to stay inside. */
 export function marksOf(s:Shape):readonly Mark[]{
  if(s.glyph||s.rings||s.bare)return [];const own=spec(s.kind).marks??[];if(s.mark===undefined||!own.length)return own;const lines=s.mark.split("\n"),level=own.every(m=>m.x===own[0].x);
  if(lines.length===1&&own.length>1&&level)return lines[0]?[fit({...own[0],y:own.reduce((n,m)=>n+m.y,0)/own.length},lines[0],s)]:[];
  return own.flatMap((m,i)=>{const t=i<own.length-1?lines[i]??"":lines.slice(i).join(" ");return t?[fit(m,t,level?s:undefined)]:[]});
 }
+/** Text that is typed on this part goes into it. A transistor has no room: what is written there stands beside it, and the sign of its kind stays. */
+export const writesInside=(s:Shape):boolean=>innerText(s)!==undefined&&(s.mark!==undefined||spec(s.kind).group!=="電晶體");
+/** The text can be read inside the symbol: it does not have to be made much smaller than the letters that stand there now. */
+export const fitsInside=(s:Shape,text:string):boolean=>{const own=spec(s.kind).marks??[],now=marksOf({...s,mark:text});return !text||Math.min(...now.map(m=>m.size))>=.6*Math.min(...own.map(m=>m.size))};
 /** The letters inside a symbol as one text, or nothing when it has no room for any. */
 export function innerText(s:Shape):string|undefined{const own=s.glyph||s.rings||s.bare?[]:spec(s.kind).marks??[];return own.length?s.mark??own.map(m=>m.text).join("\n"):undefined}
 /** Letters keep their size while there is room across the middle of the part, and are smaller only then; in a symbol that narrows to the right they grow that way. */
 const fit=(m:Mark,text:string,s?:Shape):Mark=>{const own=textWidth(m.text,1),now=textWidth(text,1),free=s&&Math.abs(m.x-50)<5&&Math.abs(m.y-50)<12?76*s.width/Math.min(s.width,s.height)/m.size:0,size=m.size*Math.min(1,Math.max(.35,Math.max(own*(m.x<45?1.4:1.15),1.9,free)/now)),wider=now*size-own*m.size;return {...m,text,size,x:m.x<45&&wider>0?m.x+wider*.45:m.x}};
-export const textWidth=(t:string,size:number)=>partsWidth([{text:plainText(t),level:0}],size);
 /** Where the text of this wire goes, and how large: the middle of a curve, else of its longest piece. Between two parts that
  * leave less room than the text needs it stands above them, small enough not to reach the text of the next wire. */
 export function wireTextPlace(d:Drawing,w:Connector):{x:number;y:number;level:boolean;size:number}{
@@ -114,7 +99,7 @@ export function wireTextPlace(d:Drawing,w:Connector):{x:number;y:number;level:bo
  const ends=[w.from,w.to].map(e=>d.shapes.find(s=>s.id===e.shapeId)!).map(shapeBounds).filter(b=>b.height<=20*MM),top=Math.min(at.y,...ends.map(b=>b.y+4)),room=free+ends.reduce((n,b)=>n+b.width/2,0)-5;
  const small=room>0&&wide>room?Math.max(9,size*room/wide):size,half=textWidth(w.label??"",small)/2;let y=top;
  // A name that stands above one of the parts keeps its place.
- for(const e of [w.from,w.to]){const s=d.shapes.find(s=>s.id===e.shapeId)!,c=caption(s),b=c.box;if(c.lines.length&&b.y<y-7&&b.y+b.height>y-7-small&&b.x<at.x+half&&b.x+b.width>at.x-half)y=b.y+4}
+ for(const e of [w.from,w.to]){const s=d.shapes.find(s=>s.id===e.shapeId)!,c=captionOf(d,s),b=c.box;if(c.lines.length&&b.y<y-7&&b.y+b.height>y-7-small&&b.x<at.x+half&&b.x+b.width>at.x-half)y=b.y+4}
  return {...at,y,size:small};
 }
 /** Middle of the longest straight piece of a wire, where its text goes. */
@@ -153,14 +138,12 @@ export function wireOutline(points:readonly Point[],radius:number,hops:readonly 
 export const wireRadius=(w:Connector)=>w.style?.cornerRadius??0;
 /** Everything the drawing shows, with its frame. Used for text and thin lines at the edge as well. */
 export function drawingBox(d:Drawing,margin=0):Box|undefined{
- const seen=d.shapes.filter(s=>!s.hidden),ids=new Set(seen.map(s=>s.id)),boxes:Box[]=seen.flatMap(s=>{const c=caption(s);return [shapeBounds(s),...(c.lines.length?[c.box]:[])]});
+ const seen=d.shapes.filter(s=>!s.hidden),ids=new Set(seen.map(s=>s.id)),boxes:Box[]=seen.flatMap(s=>{const c=captionOf(d,s);return [shapeBounds(s),...(c.lines.length?[c.box]:[])]});
  for(const w of d.connectors)if(ids.has(w.from.shapeId)&&ids.has(w.to.shapeId)){const p=wirePoints(d,w);boxes.push(...p.map(q=>({...q,width:0,height:0})));if(w.label){const at=wireTextPlace(d,w),size=at.size,n=textWidth(w.label,size);boxes.push(at.level?{x:at.x-n/2,y:at.y-size-7,width:n,height:size}:{x:at.x+8,y:at.y-size/2,width:n,height:size})}}
  if(!boxes.length)return undefined;
  const x=Math.min(...boxes.map(b=>b.x))-margin,y=Math.min(...boxes.map(b=>b.y))-margin;return {x,y,width:Math.max(1,Math.max(...boxes.map(b=>b.x+b.width))+margin-x),height:Math.max(1,Math.max(...boxes.map(b=>b.y+b.height))+margin-y)};
 }
 export const wireText=(w:Connector)=>Math.max(10,Math.min(18,11+(w.style?.strokeWidth??2)/2));
-/** A socket on the face of an instrument, not on its edge. */
-const inFront=(p:{readonly x:number;readonly y:number})=>p.x>0&&p.x<1&&p.y>0&&p.y<1;
 /** Cables, and lines that end in a socket on a face, lie over the parts; other lines run behind them. */
 export const overParts=(d:Drawing,w:Connector)=>!!w.cable||[w.from,w.to].some(e=>{const s=d.shapes.find(q=>q.id===e.shapeId);return !!s&&!s.ports&&shapePorts(s).some(p=>p.id===e.portId&&inFront(p))});
 /** Frames and pictures behind parts: they must not cover the wires between those. */
@@ -184,7 +167,7 @@ export function drawingMarkup(d:Drawing,hops=true,picture:(data:string)=>string=
   if(s.kind==='node'&&!s.glyph&&!s.bare){const line=lineOnNode(d,s.id);if(line!==undefined){const c=middleOf(s);return `<g data-shape="${escapeXml(s.id)}" transform="translate(${s.x} ${s.y})" opacity="${a.opacity}"><circle cx="${+(c.x-s.x).toFixed(3)}" cy="${+(c.y-s.y).toFixed(3)}" r="${dotRadius(line)}" fill="${a.stroke}" stroke="none"/></g>`}}
   const turn=s.rotation||s.flipX||s.flipY?` transform="translate(${mid}) rotate(${s.rotation??0}) scale(${s.flipX?-1:1} ${s.flipY?-1:1}) translate(${-s.width/2} ${-s.height/2})"`:"";
   const marks=marksOf(s).map(m=>{const q=transformPoint(s,m.x*sx,m.y*sy),n=m.size*Math.min(sx,sy)*(m.size>28?.9:1);return `<text x="${+(q.x-s.x).toFixed(2)}" y="${+(q.y-s.y+n*.36).toFixed(2)}" text-anchor="middle" font-family="${drawingFontStack("inter")}" font-weight="600" font-size="${+n.toFixed(2)}" fill="${a.stroke}" stroke="none">${escapeXml(m.text)}</text>`}).join("");
-  const words=caption(s),text=words.lines.map(l=>`<text x="${+(l.x-s.x).toFixed(2)}" y="${+(l.y-s.y).toFixed(2)}" text-anchor="${words.anchor}" font-family="${font}"${a.bold?' font-weight="700"':""}${a.italic?' font-style="italic"':""} font-size="${l.size}" fill="${a.textColor}"${l.soft?' fill-opacity=".72"':""} stroke="none">${l.soft?escapeXml(l.text):richText(l.text)}</text>`).join("");
+  const words=captionOf(d,s),text=words.lines.map(l=>`<text x="${+(l.x-s.x).toFixed(2)}" y="${+(l.y-s.y).toFixed(2)}" text-anchor="${words.anchor}" font-family="${font}"${a.bold?' font-weight="700"':""}${a.italic?' font-style="italic"':""} font-size="${l.size}" fill="${a.textColor}"${l.soft?' fill-opacity=".72"':""} stroke="none">${l.soft?escapeXml(l.text):richText(l.text)}</text>`).join("");
   return `<g data-shape="${escapeXml(s.id)}" transform="translate(${s.x} ${s.y})" opacity="${a.opacity}"><g color="${a.stroke}" stroke="${a.stroke}" stroke-width="${a.strokeWidth}"${dashes(a.lineType,a.strokeWidth)} fill="${a.fill}"${turn}>${body}</g>${marks}${text}</g>`;
  };
  const behind=backParts(seen),lines=d.connectors.filter(w=>ids.has(w.from.shapeId)&&ids.has(w.to.shapeId)),upper=new Set(lines.filter(w=>overParts(d,w))),under=lines.filter(w=>!upper.has(w));

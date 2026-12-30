@@ -15,9 +15,11 @@ function wholeOf(d:Drawing){
 }
 const inside=(p:Point,r:Rect)=>p.x>r.left&&p.x<r.right&&p.y>r.top&&p.y<r.bottom;
 const box=(d:Drawing,id:string,gap:number):Rect=>{const b=shapeBounds(d.shapes.find(s=>s.id===id)!);return {left:b.x-gap,right:b.x+b.width+gap,top:b.y-gap,bottom:b.y+b.height+gap}};
+/** Close to a part that stands right beside an end the wire keeps as far away as it can. */
+const NEAR=[WIRE_GAP,2*MM,MM];
 /** Parts a wire has to go around. Text, and frames drawn around either end, do not block it. */
 function obstacles(d:Drawing,ends:readonly Point[],own:readonly string[]):Rect[]{
- return d.shapes.filter(s=>!s.hidden&&!own.includes(s.id)&&s.kind!=="annotation").map(s=>box(d,s.id,WIRE_GAP)).filter(r=>!ends.some(p=>inside(p,r)));
+ return d.shapes.filter(s=>!s.hidden&&!own.includes(s.id)&&s.kind!=="annotation").flatMap(s=>{const gap=NEAR.find(g=>{const r=box(d,s.id,g);return !ends.some(p=>inside(p,r))});return gap===undefined?[]:[box(d,s.id,gap)]});
 }
 /** An antenna stands on its foot: a line may leave there downwards or to either side. The drain and the source of a
  * transistor also let a line go off to the side away from the gate, so what stands level with them needs no corner. */
@@ -43,7 +45,11 @@ function route(d:Drawing,w:Pick<Connector,"id"|"from"|"to">,u:Point,v:Point,othe
  const facing=u.x===-v.x&&u.y===-v.y,deep=(e:Endpoint,at:Point,way:Point)=>{const r=box(d,e.shapeId,0),n=way.x?(way.x>0?r.right-at.x:at.x-r.left):way.y>0?r.bottom-at.y:at.y-r.top;return n>1?n:0},m=deep(w.from,a,u),n=deep(w.to,b,v),room=(u.x?(b.x-a.x)*u.x:(b.y-a.y)*u.y)-m-n,stub=facing&&room>0?Math.min(STUB,room/2):STUB;
  // A socket on the face of an instrument: the stub counts from the edge.
  const whole=wholeOf(d),tight=facing&&room>0&&room<2*whole.step,leave=(e:Point,way:Point,reach:number)=>{const o={x:e.x+way.x*reach,y:e.y+way.y*reach},g=whole.near(o);return tight?o:way.x?{x:g.x,y:e.y}:{x:e.x,y:g.y}};
- const p=leave(a,u,m+stub),q=leave(b,v,n+stub),wide=(r:Rect)=>{const o=whole.out(r);return [a,b,p,q].some(e=>inside(e,o))?r:o};
+ // Where another part stands right in front of a port the wire turns before it.
+ const rest=d.shapes.filter(s=>!s.hidden&&s.id!==w.from.shapeId&&s.id!==w.to.shapeId&&s.kind!=="annotation"&&spec(s.kind).ports.length>0&&s.kind!=="node"),out=(e:Point,way:Point,deep:number)=>{
+  const hits=(reach:number,gap:number)=>rest.some(s=>{const r=box(d,s.id,gap),o=leave(e,way,deep+reach);return inside(o,r)&&!inside(e,box(d,s.id,MM))});if(facing||!hits(stub,MM))return leave(e,way,deep+stub);
+  for(const gap of [2*MM,MM])for(const reach of [3*MM,2*MM,MM])if(reach<stub&&!hits(reach,gap-.01))return leave(e,way,deep+reach);return leave(e,way,deep+stub)};
+ const p=out(a,u,m),q=out(b,v,n),wide=(r:Rect)=>{const o=whole.out(r);return [a,b,p,q].some(e=>inside(e,o))?r:o};
  const own=[w.from.shapeId,w.to.shapeId].map(id=>box(d,id,0)).map(r=>({left:r.left-Math.min(WIRE_GAP,stub/2),right:r.right+Math.min(WIRE_GAP,stub/2),top:r.top-Math.min(WIRE_GAP,stub/2),bottom:r.bottom+Math.min(WIRE_GAP,stub/2)})).filter(r=>!inside(p,r)&&!inside(q,r)).map(wide);
  const around=obstacles(d,[a,b,p,q],[w.from.shapeId,w.to.shapeId]).map(wide),rects=[...around,...own];
  const mid=whole.near({x:(p.x+q.x)/2,y:(p.y+q.y)/2}),xs=new Set([p.x,q.x,mid.x]),ys=new Set([p.y,q.y,mid.y]);

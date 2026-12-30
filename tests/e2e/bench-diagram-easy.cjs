@@ -99,6 +99,20 @@ const MM = 96 / 25.4, pass = n => console.log('PASS', n);
     pass('a turned part is wired where it stands, and empty room goes at one press');
   }
 
+  { // Twelve things a circuit drawn by hand ran into. A stage with its bias, supply and ground first.
+    const text = () => p.locator('.bd-art').evaluate(e => [...e.querySelectorAll('text')].map(v => v.textContent)), typed = () => count('.bd-type'), stage = async () => { await page(); await put('ganhemt', 100, 100); await put('ground', 102, 113); await put('vdd', 102, 85); };
+    await stage(); assert.equal(await count('.bd-art [data-wire]'), 2); const from = await shapes(), q = await mid(0); await drag(q, [q[0] + 15 * MM * (await view()).z, q[1] + 10 * MM * (await view()).z]); const to = await shapes(); for (const i of [0, 1, 2]) { near(to[i].x - from[i].x, 15); near(to[i].y - from[i].y, 10); } await key('Escape');
+    await p.mouse.click(...await mid(0)); await key('Delete'); assert.equal(await count('.bd-art [data-wire]'), 0, 'the supply is not tied to ground'); await key('Control+z'); assert.equal(await count('.bd-art [data-wire]'), 2); await key('Escape');
+    await p.mouse.dblclick(...await mid(0)); await settle(); await p.keyboard.type('8×75 µm'); await key('Escape'); assert.equal(await typed(), 0); const all = await text(); assert.ok(all.includes('8×75 µm') && all.includes('GaN'), String(all)); await key('Escape'); await key('Escape');
+    await rib('檢查漏接'); assert.equal(await count('.bd-open'), 1, 'the gate'); await rib('檢查漏接'); assert.equal(await count('.bd-open'), 0);
+    pass('ground and supply go along, a deleted transistor leaves no short, text stays on Escape, open ends are shown');
+    await page(); await put('capacitor', 60, 60); await put('resistor', 100, 60); await line([64, 60], [96, 60]); await put('inductor', 60, 60); assert.equal((await shapes()).length, 2, 'takes the place'); assert.equal(await count('.bd-art [data-wire]'), 1);
+    await p.mouse.click(...await mid(1)); await key('Control+d'); let s = await shapes(); assert.equal(s.length, 3); const apart = (a, b) => a.x + a.w <= b.x + .5 || b.x + b.w <= a.x + .5 || a.y + a.h <= b.y + .5 || b.y + b.h <= a.y + .5; for (const o of s.slice(0, 2)) assert.ok(apart(o, s[2]), 'a copy covers nothing');
+    pass('a part dropped on another takes its place, and a copy stands beside it');
+    await page(); await put('antenna', 100, 50); await put('ground', 100, 100); { const [a, g] = await shapes(); await line([a.x + a.w / 2, a.y + a.h], [g.x + g.w / 2, g.y]); } assert.equal(await count('.bd-art [data-wire]'), 1); await put('resistor', 100, 78); s = await shapes(); assert.ok(s[2].h > s[2].w, 'upright'); assert.equal(await count('.bd-art [data-wire]'), 2);
+    pass('a part put on an upright wire turns into it');
+  }
+
   await page(); await put('lna', 250, 60); const was = (await view()).x, edge = await p.locator('.bd-stage').boundingBox(); await p.mouse.move(...await mid(0)); await p.mouse.down(); await p.mouse.move(edge.x + edge.width - 5, edge.y + 300, { steps: 5 }); await p.waitForTimeout(400); await p.mouse.up(); await settle(); assert.ok((await view()).x < was - 20, 'the page comes along');
   const said = () => p.locator('.b-toast').evaluate(e => e.hidden ? '' : e.textContent); await rib('畫線'); assert.notEqual(await said(), ''); await key('Escape'); assert.equal(await said(), '');
   pass('the view follows to the edge, and a hint goes with its tool');
