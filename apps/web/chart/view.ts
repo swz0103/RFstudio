@@ -23,7 +23,10 @@ export function attachView(host:BenchHost,chart:HTMLElement,plot:Plot,curves:Cur
  const pull=(axis:AxisKey|undefined)=>{const by=(dx:number,dy:number):Turn=>{const m=svg.getScreenCTM()!;return only(axis,(r,k,along)=>{const d=(along(1)<along(0)?-1:1)*(r[1]-r[0])*(k==='x'?-dx/m.a/(x1-x0):dy/m.d/(y1-y0));return [r[0]+d,r[1]+d]})};
   return {move(dx:number,dy:number){svg.classList.add('b-moving');draw(by(dx,dy))},end(dx:number,dy:number,ok:boolean){cancelAnimationFrame(frame);svg.classList.remove('b-moving');if(!ok||!change(by(dx,dy)))again()}}};
  svg.style.touchAction=boxing()||drawing()?'none':'pan-y';svg.style.cursor=boxing()||drawing()?'crosshair':'default';
- svg.addEventListener('wheel',e=>{const p=at(e),axis=beside(p);if(legend(e)||!p||!inside(p)&&!axis)return;e.preventDefault();const factor=Math.exp(Math.max(-1,Math.min(1,e.deltaY*(e.deltaMode===1?.04:e.deltaMode===2?.5:.0015))));change(only(axis,(r,k,along)=>zoomRange(r,along(k==='x'?p.x:p.y),factor)))},{passive:false});
+ // The wheel can turn several times between two pictures: the next one shows them together.
+ let turns:Turn[]=[];
+ svg.addEventListener('wheel',e=>{const p=at(e),axis=beside(p);if(legend(e)||!p||!inside(p)&&!axis)return;e.preventDefault();const factor=Math.exp(Math.max(-1,Math.min(1,e.deltaY*(e.deltaMode===1?.04:e.deltaMode===2?.5:.0015))));turns.push(only(axis,(r,k,along)=>zoomRange(r,along(k==='x'?p.x:p.y),factor)));
+  if(turns.length===1)requestAnimationFrame(()=>{const all=turns;turns=[];if(svg.isConnected)change((r,k,along)=>all.reduce((q,f)=>f(q,k,along),r))})},{passive:false});
  rightPull(svg,e=>{const p=at(e),axis=beside(p);return legend(e)||!inside(p)&&!axis?undefined:pull(axis)},true);
  let start:{x:number;y:number;id:number;px:number;py:number}|null=null,box:SVGRectElement|null=null;const stop=()=>{box?.remove();box=null;start=null;svg.classList.remove('b-boxing')};
  // A pull that is nearly level or upright takes only that direction; the other axis keeps its range.
