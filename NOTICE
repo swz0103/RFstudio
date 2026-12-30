@@ -1,6 +1,11 @@
 RF Studio
 Copyright 2026 swz0103
 
+The RF Studio logo (apps/web/assets/logo.png, also inside RF_Studio.html) is
+not under the Apache License 2.0. All rights in it are reserved, except that it
+may be passed on as part of unmodified copies of RF Studio. A modified version
+must use a logo of its own.
+
 This product includes:
 
 - Inter, Copyright 2016 The Inter Project Authors,
