@@ -4,6 +4,7 @@ import type {ParsedView} from '../../packages/model/dataset';
 import type {PlotView} from '../../packages/model/plot-view';
 import type {RecentProject} from '../../packages/platform/recent-projects';
 import type {CalibrationSetup} from '../../packages/model/calibration-setup';
+import type {ToolSettings} from '../../packages/model/tool-settings';
 import type {TableEdits} from '../../packages/model/table-edit';
 import type {RowsMoved} from '../../packages/app/workspace-controller';
 import type {DrawingBook} from '../../packages/rf-visio/book';
@@ -51,6 +52,12 @@ export interface BenchHost {
  calibration():CalibrationSetup|undefined;
  /** `quiet` when nothing worth saving changed. False while the project is busy. */
  setCalibration(setup:CalibrationSetup,quiet:boolean):boolean;
+ /** Settings of the analysis tools. They take part in undo; a new object means they were changed. */
+ tools():ToolSettings|undefined;
+ /** `look` is only a view, `fill` puts what the screen shows into the project; a step is a change of the user. False while the project is busy. */
+ setTools(tools:ToolSettings,how:'look'|'fill'|{step:string}):boolean;
+ /** Another project was opened in this window. */
+ opened():boolean;
  /** `plain` is for what everyone sees for themselves: it stays in the last row and is not said beside the pointer. */
  report(message:string,plain?:boolean):void;
  newId():string;

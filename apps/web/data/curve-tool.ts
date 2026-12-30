@@ -11,7 +11,8 @@ import type {Source} from '../../../packages/model/source';
 import {columnTrace,newPlot,shortName} from '../files';
 import type {BenchHost} from '../host';
 import {joinChart} from '../rf/to-chart';
-import {BLUE,GREEN,number,ORANGE,plain,remembered,show,ToolFrame} from '../rf/frame';
+import {BLUE,GREEN,number,ORANGE,plain,show,ToolFrame} from '../rf/frame';
+import {kept} from '../rf/kept';
 import {CurvePick,opt,type PickedCurve} from './curve-pick';
 /** Column of the table that holds a curve of the answer. */
 const columnOf=(r:CurveAnswer,c:CurveAnswer['curves'][number])=>{const k=r.table.columns.map(n=>n===c.y||n.startsWith(c.name)).lastIndexOf(true);return k>0?k:r.table.columns.length-1};
@@ -21,7 +22,7 @@ let asked:{op?:CurveOp;file?:string}={};
 export const startCurve=(op?:CurveOp,file?:string)=>{asked={op,file}};
 /** Smoothing, slope, area, spectrum, peaks, bandwidth and two-curve arithmetic, one at a time on one picture. */
 export class CurveTool extends ToolFrame{
- private readonly keep=remembered('curve',{op:'smooth' as CurveOp,...curveDefaults});private readonly a:CurvePick;private readonly b:CurvePick;private second=false;private many=false;private from=NaN;private to=NaN;private readonly table=el('div','b-fit-files');
+ private readonly keep=kept('curve','曲線運算的設定',{op:'smooth',...curveDefaults});private readonly a:CurvePick;private readonly b:CurvePick;private second=false;private many=false;private from=NaN;private to=NaN;private readonly table=el('div','b-fit-files');
  constructor(host:BenchHost,protected readonly chart:()=>void){super(host,chart);this.a=new CurvePick(host);this.b=new CurvePick(host,' B');this.a.ask=()=>this.ask(this.a);this.b.ask=()=>this.ask(this.b);this.main.append(this.table)}
  private readonly reach={get:():[number,number]=>[this.from,this.to],set:(from:number,to:number)=>{this.from=from;this.to=to;this.render()}};
  /** Pasted numbers become a table of the project, where they can also be typed over. */

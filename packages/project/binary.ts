@@ -4,18 +4,19 @@ import type {Plot} from '../model/plot';
 import {checkSourceSizes,LIMITS,validateMetadata,validateSourceInfo,Archive} from './archive';
 import type {DrawingBook} from '../rf-visio/book';
 import type {CalibrationSetup} from '../model/calibration-setup';
-import {projectCalibration,projectDiagram,workspaceMetadata,validateWorkspacePlots,unpackWorkspace,VERSIONS} from './workspace';
+import type {ToolSettings} from '../model/tool-settings';
+import {projectCalibration,projectDiagram,projectTools,workspaceMetadata,validateWorkspacePlots,unpackWorkspace,VERSIONS} from './workspace';
 
 // RFSBIN01: 8-byte magic, uint32 LE manifest length, 64 ASCII hex SHA-256,
 // UTF-8 manifest, then consecutive uncompressed raw source bytes in manifest order.
 // Hashes detect corruption, not authenticity. The manifest's offsets are implicit.
 const MAGIC='RFSBIN01', HEADER=76, encoder=new TextEncoder(), decoder=new TextDecoder('utf-8',{fatal:true});
-export async function packBinary(sources:Source[],plots:Plot[],view:Archive['view'],plotView?:PlotView,overviewColumns?:OverviewColumns,diagram?:DrawingBook,calibration?:CalibrationSetup):Promise<Blob>{
+export async function packBinary(sources:Source[],plots:Plot[],view:Archive['view'],plotView?:PlotView,overviewColumns?:OverviewColumns,diagram?:DrawingBook,calibration?:CalibrationSetup,tools?:ToolSettings):Promise<Blob>{
  checkSourceSizes(sources.map(s=>sourceByteLength(s)));
  // Snapshot plain source metadata and bytes before any await. Owned sources
  // already share immutable storage, so this adds no copy on workspace export.
  sources=sources.map(ownSource);
- const metadata=workspaceMetadata(sources,plots,plotView,overviewColumns,view,diagram,calibration),ids=new Set<string>(),entries:{id:string;name:string;alias?:string;edits?:Source['edits'];made?:Source['made'];length:number}[]=[],parts:Blob[]=[];
+ const metadata=workspaceMetadata(sources,plots,plotView,overviewColumns,view,diagram,calibration,tools),ids=new Set<string>(),entries:{id:string;name:string;alias?:string;edits?:Source['edits'];made?:Source['made'];length:number}[]=[],parts:Blob[]=[];
  for(const s of sources){
   validateSourceInfo(s);if(ids.has(s.id))throw Error('重複來源');
   // Hash and Blob construction use the same private immutable snapshot.
@@ -28,7 +29,7 @@ export async function packBinary(sources:Source[],plots:Plot[],view:Archive['vie
  const header=new Uint8Array(HEADER);header.set(encoder.encode(MAGIC));new DataView(header.buffer).setUint32(8,manifest.length,true);header.set(encoder.encode(await sha256(manifest.buffer)),12);
  return new Blob([header,manifest,...parts],{type:'application/octet-stream'});
 }
-export async function unpackProject(blob:Blob):Promise<{sources:Source[];view:Archive['view'];plots:Plot[];plotView?:PlotView;overviewColumns?:OverviewColumns;diagram?:DrawingBook;calibration?:CalibrationSetup}>{
+export async function unpackProject(blob:Blob):Promise<{sources:Source[];view:Archive['view'];plots:Plot[];plotView?:PlotView;overviewColumns?:OverviewColumns;diagram?:DrawingBook;calibration?:CalibrationSetup;tools?:ToolSettings}>{
  if(blob.size>HEADER+LIMITS.metadataBytes+LIMITS.totalBytes)throw Error('專案檔案超過容量限制');
  const prefix=new Uint8Array(await blob.slice(0,8).arrayBuffer());
  if(String.fromCharCode(...prefix)!==MAGIC){
@@ -48,5 +49,5 @@ export async function unpackProject(blob:Blob):Promise<{sources:Source[];view:Ar
  if(HEADER+length+entries.reduce((n,s)=>n+s.length,0)!==blob.size)throw Error('專案來源長度不符');
  const {view}=validateMetadata(a,ids),sources:Source[]=[];let offset=HEADER+length;
  for(const s of entries){const raw=await blob.slice(offset,offset+s.length).arrayBuffer();if(await sha256(raw)!==s.id)throw Error('原始檔雜湊不符');sources.push({id:s.id,name:s.name,...sourceNotes(s),bytes:raw});offset+=s.length;}
- const plots=validateWorkspacePlots(a.plots,a.version,sources,view),plotView=validatePlotView(a.plotView,plots),overviewColumns=validateOverviewColumns(a.overviewColumns),diagram=projectDiagram(a),calibration=projectCalibration(a,sources);return {sources,view,plots,...(diagram?{diagram}:{}),...(calibration?{calibration}:{}),...(overviewColumns===1?{}:{overviewColumns}),...(plotView===undefined?{}:{plotView})};
+ const plots=validateWorkspacePlots(a.plots,a.version,sources,view),plotView=validatePlotView(a.plotView,plots),overviewColumns=validateOverviewColumns(a.overviewColumns),diagram=projectDiagram(a),calibration=projectCalibration(a,sources),tools=projectTools(a,sources);return {sources,view,plots,...(diagram?{diagram}:{}),...(calibration?{calibration}:{}),...(tools?{tools}:{}),...(overviewColumns===1?{}:{overviewColumns}),...(plotView===undefined?{}:{plotView})};
 }

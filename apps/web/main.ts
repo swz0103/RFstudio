@@ -9,7 +9,7 @@ import {initBench,type Bench} from './shell';
 /** Entry point of the product: one project, one shell, and the inputs of the page wired to them. */
 let bench:Bench|undefined;
 const status=byId('status'),report=(message:string,plain=false)=>{status.dataset.plain=plain?'1':'';status.textContent=message};
-const project=new Project({changed(){bench?.changed()},draw(){bench?.draw()},report,imported(ids){bench?.imported(ids)},remembered(){bench?.remembered()},opened(){bench?.opened()}});
+const project=new Project({changed(own){bench?.changed(own)},draw(){bench?.draw()},report,imported(ids){bench?.imported(ids)},remembered(){bench?.remembered()},opened(){bench?.opened()}});
 const {workspace}=project;
 
 const host:BenchHost={
@@ -23,6 +23,7 @@ const host:BenchHost={
  async addResult(name,text,made){return await project.result(name,text,made)||undefined},follow:(id,on)=>project.follow(id,on),
  diagram:()=>workspace.diagram,setDiagram(book){if(project.busy)return false;if(workspace.setDiagram(book))project.touched();return true},
  calibration:()=>workspace.calibration,setCalibration(setup,quiet){if(project.busy)return false;workspace.setCalibration(setup,quiet);project.touched();return true},
+ tools:()=>workspace.tools,setTools:(tools,how)=>project.setTools(tools,how),opened:()=>workspace.opened,
  report,newId,
 };
 bench=initBench(host);initMenus();bench.draw();

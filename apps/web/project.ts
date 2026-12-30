@@ -15,6 +15,7 @@ import type {TraceInput} from '../../packages/model/plot';
 import type {Recipe} from '../../packages/model/recipe';
 import {workedOut} from '../../packages/app/worked-out';
 import {sha256,sourceByteLength,sourceLabel,withSourceMade,type Source} from '../../packages/model/source';
+import type {ToolSettings} from '../../packages/model/tool-settings';
 import type {TableEdits} from '../../packages/model/table-edit';
 import {hasGeneratedColumns} from '../../packages/parsers/table';
 import {forgetProject,listRecent,RECENT_BYTES,rememberProject,type RecentProject} from '../../packages/platform/recent-projects';
@@ -36,12 +37,13 @@ const shortFile=(n:string)=>n.length>24?n.slice(0,23)+'…':n;
 /** The storage of the browser or the disk is full; each browser has its own English words for it. */
 const full=(e:unknown):boolean=>e instanceof Error&&(e.name==='QuotaExceededError'||full(e.cause));
 const say=(e:unknown)=>full(e)?'儲存空間不足':e instanceof Error?e.message:String(e);
+const named=(s:Source)=>sourceLabel(s).replace(/\.[a-z0-9]{1,5}$/i,'');
 let serial=0;
 export const newId=()=>Date.now().toString(36)+'-'+(++serial).toString(36);
 
 export interface ProjectEvents {
- /** Anything the user can see may have changed. */
- changed():void;
+ /** Anything the user can see may have changed; `own` when an analysis tool only stored what it shows already. */
+ changed(own?:boolean):void;
  /** Charts have to be drawn again. */
  draw():void;
  report(message:string):void;
@@ -61,7 +63,7 @@ export class Project {
  private fellBack=false;
  private readonly parser=new BrowserParser(()=>(window as Window & {rfParserWorker?:string}).rfParserWorker);
  private readonly cache=new ParsedCache(async s=>{const r=await this.parser.parse(s);this.fellBack||=r.fallback;return r.value});
- private action='';private failed=false;private arrived:string[]=[];
+ private failed=false;private arrived:string[]=[];
  /** Revision that is the same as the project file: just opened from it, or written and read back. A download proves nothing. */
  private fileRevision:number|undefined;private handle:localFile.ProjectHandle|undefined;private name:string|undefined;
  private recentId=newId();private recentRevision=0;private timer=0;private warned='';
@@ -74,10 +76,11 @@ export class Project {
  private get dirty(){const w=this.workspace;return w.revision!==0&&!this.state.isSaved(w.revision)&&this.fileRevision!==w.revision}
  private readonly leave=(e:BeforeUnloadEvent)=>{if(this.busy||this.dirty){e.preventDefault();e.returnValue=''}};
  private guard(){removeEventListener('beforeunload',this.leave);if(this.busy||this.dirty)addEventListener('beforeunload',this.leave)}
- private sync(){
+ private set action(v:string){this.workspace.step=v}
+ private sync(own=false){
   this.guard();const w=this.workspace;document.title=(this.name??'未命名專案')+(w.revision!==0&&this.fileRevision!==w.revision?'*':'')+' — RF Studio';
   if(w.revision!==this.recentRevision){clearTimeout(this.timer);this.timer=window.setTimeout(()=>void this.remember(),1500)}
-  this.on.changed();
+  this.on.changed(own);
  }
  /** One change of the whole project at a time; the page is closed to input meanwhile. */
  async task(work:()=>Promise<void>){
@@ -107,9 +110,9 @@ export class Project {
   try{
    const staged=await stageSources(this.workspace.retainedSources,files,this.parse);if(!staged.active)return;
    const selected=recipe?staged.selected.map(s=>withSourceMade(s,recipe)):staged.selected,first=this.first(staged.active);validateSelection(first,this.view(staged.active),'xy');
-   this.action='匯入檔案';this.workspace.importSelected(selected,first);this.arrived=staged.selected.map(s=>s.id);this.edited();
+   this.action=staged.selected.length>1?`匯入 ${staged.selected.length} 個檔案`:`匯入「${named(staged.selected[0])}」`;this.workspace.importSelected(selected,first);this.arrived=staged.selected.map(s=>s.id);this.edited();
    const made=hasGeneratedColumns(this.view(staged.active).table?.columns??[])?'；第一列是數字，已當成資料並自動命名欄位':'',notes=staged.selected.flatMap(s=>{const n=this.view(s).note;return n?[staged.selected.length>1?`${shortFile(s.name)}：${n}`:n]:[]}),said=notes.length?`；${notes.slice(0,2).join('；')}${notes.length>2?`；另有 ${notes.length-2} 個檔案也整理過`:''}`:'',back=this.fellBack?'（Worker 備援模式）':'';
-   this.on.report(`已匯入${staged.selected.length>1?` ${staged.selected.length} 個檔案`:`「${sourceLabel(staged.selected[0]).replace(/\.[a-z0-9]{1,5}$/i,'')}」`}`+made+said+back);
+   this.on.report(`已匯入${staged.selected.length>1?` ${staged.selected.length} 個檔案`:`「${named(staged.selected[0])}」`}`+made+said+back);
   }catch(e){this.on.report('匯入失敗：'+say(e))}
  }
  import(files:readonly ImportFile[]){return this.task(()=>this.load(files))}
@@ -124,7 +127,7 @@ export class Project {
  /** Let a result follow its data, or keep the numbers it has now. */
  follow(id:string,on:boolean){
   const s=this.workspace.sources.find(v=>v.id===id);if(this.busy||!s?.made)return;
-  try{this.action=on?'跟著原始數據更新':'不再跟著更新';const held=on?undefined:this.base(s).value.table?.rows;this.workspace.setMade(id,{work:s.made.work,...(held?{held:held.map(r=>[...r])}:{})},(sources,plots)=>this.check(sources,plots,new Set([id])));this.edited();this.on.draw();this.on.report(this.action)}catch(e){this.on.report(say(e))}
+  try{const said=on?'跟著原始數據更新':'不再跟著更新';this.action=said;const held=on?undefined:this.base(s).value.table?.rows;this.workspace.setMade(id,{work:s.made.work,...(held?{held:held.map(r=>[...r])}:{})},(sources,plots)=>this.check(sources,plots,new Set([id])));this.edited();this.on.draw();this.on.report(said)}catch(e){this.on.report(say(e))}
  }
  demo(){return this.importText('示範.s2p',DEMO)}
  /** Something kept outside the chart history changed: the title, the leave question and the copy in this browser follow. */
@@ -133,7 +136,7 @@ export class Project {
  rename(id:string,name:string){if(this.busy)return;try{this.action='改檔案名稱';this.workspace.rename(id,name);this.edited();this.on.draw()}catch(e){this.on.report(say(e))}}
  remove(ids:readonly string[]){
   if(this.busy)return;
-  try{const {curves,charts}=this.workspace.removal(ids),what=ids.length>1?`${ids.length} 個檔案`:'這個檔案';if(curves&&!confirm(`${what}畫出的 ${curves} 條曲線${charts?`和 ${charts} 張圖`:''}也會拿掉。可以復原，電腦上的原始檔不會動。`))return;this.action='移除檔案';this.workspace.remove(ids);this.edited();this.on.draw();this.on.report(`已移除${what}，Ctrl+Z 可以復原`)}catch(e){this.on.report(say(e))}
+  try{const {curves,charts}=this.workspace.removal(ids),what=ids.length>1?`${ids.length} 個檔案`:'這個檔案';if(curves&&!confirm(`${what}畫出的 ${curves} 條曲線${charts?`和 ${charts} 張圖`:''}也會拿掉。可以復原，電腦上的原始檔不會動。`))return;this.action=ids.length>1?`移除 ${ids.length} 個檔案`:`移除「${named(this.workspace.sources.find(s=>s.id===ids[0])!)}」`;this.workspace.remove(ids);this.edited();this.on.draw();this.on.report(`已移除${what}，Ctrl+Z 可以復原`)}catch(e){this.on.report(say(e))}
  }
  downloadSource(id:string){const s=this.workspace.sources.find(v=>v.id===id);const t=s?.made&&this.base(s).value.table;if(s)download(new Blob([t?[t.columns.map(csvCell),...t.rows.map(r=>r.map(v=>v===null?'':String(v)))].map(r=>r.join()).join('\n')+'\n':s.bytes]),s.name)}
  editTables(changes:ReadonlyMap<string,TableEdits|undefined>,action:string,moved?:RowsMoved):string|undefined{
@@ -153,16 +156,21 @@ export class Project {
   }catch(e){this.on.report((committed?'已套用，但畫面更新失敗：':'圖表命令失敗：')+say(e));return false}
  }
  openPlot(id:PlotView){if(this.busy)return;try{if(this.workspace.setPresentation({...this.workspace.presentation,plotView:id},this.verify)){this.sync();this.on.draw()}}catch(e){this.on.report(say(e))}}
- history(){return {...this.workspace.historyDepth,last:this.action}}
+ /** Settings of the analysis tools. Without files or charts there is nothing to save yet: the browser keeps them for the next time. */
+ setTools(tools:ToolSettings,how:'look'|'fill'|{step:string}):boolean{
+  if(this.busy)return false;const w=this.workspace,blank=!w.sources.length&&!w.plots.length&&!hasDrawing(w.diagram)&&!this.name,stored=this.fileRevision===w.revision||this.state.isSaved(w.revision);
+  try{w.setTools(tools,typeof how==='object'?how.step:undefined,blank||how==='look'||how==='fill'&&!stored);this.sync(true);return true}catch(e){this.on.report(say(e));return false}
+ }
+ history(){return {...this.workspace.historyDepth,last:this.workspace.lastStep}}
  step(direction:'undo'|'redo'){
   const w=this.workspace;if(this.busy||!(direction==='undo'?w.canUndo:w.canRedo))return;
-  w[direction]();this.edited();this.on.draw();this.on.report(direction==='undo'?'已復原':'已重做');
+  const step=w[direction]();this.edited();this.on.draw();this.on.report((direction==='undo'?'已復原':'已重做')+(step?'：'+step:''));
  }
 
  // ---- Saving ----
  save():{kind:SaveKind;name:string|undefined}{const r=this.workspace.revision;return {kind:this.failed?'failed':r===0&&!this.name?'empty':this.fileRevision===r?'saved':this.state.isSaved(r)?'local':'dirty',name:this.name}}
  private checked(){const s=this.workspace.snapshot();for(const p of s.plots)validateMarkers(p,this.resolve(p,s.sources));return s}
- private pack(s=this.checked()){return packBinary([...s.sources],s.plots,s.view,s.plotView,s.overviewColumns,s.diagram,s.calibration)}
+ private pack(s=this.checked()){return packBinary([...s.sources],s.plots,s.view,s.plotView,s.overviewColumns,s.diagram,s.calibration,s.tools)}
  private async checkpoint(){
   const snapshot=this.checked();
   try{const r=await saveWorkspace(snapshot,this.state.generation);this.state.acknowledge(r.generation,r.revision);this.failed=false;this.sync();this.on.report('已存在瀏覽器裡，並讀回確認')}
@@ -201,7 +209,7 @@ export class Project {
  /** Everything was checked before this: the open project is replaced as a whole. */
  private publish(a:Awaited<ReturnType<typeof unpackProject>>,id=newId()){
   this.handle=undefined;this.name=undefined;this.fileRevision=undefined;this.recentId=id;this.recentRevision=-1;this.failed=false;
-  this.workspace.reset(a.sources,a.plots,{view:a.view,plotView:a.plotView,overviewColumns:a.overviewColumns??1},'diagram' in a?a.diagram:undefined,'calibration' in a?a.calibration:undefined);
+  this.workspace.reset(a.sources,a.plots,{view:a.view,plotView:a.plotView,overviewColumns:a.overviewColumns??1},'diagram' in a?a.diagram:undefined,'calibration' in a?a.calibration:undefined,'tools' in a?a.tools:undefined);
   this.state.invalidate();this.prune();this.sync();this.on.draw();this.on.opened();
  }
  /** Asked only after the candidate has passed its checks. Saving must succeed before replacement. */

@@ -9,12 +9,15 @@ import {validatePlots} from '../model/plot-validation';
 import {applyPlotCommand,type PlotCommand} from './plot-commands';
 import type {DrawingBook} from '../rf-visio/book';
 import type {CalibrationSetup} from '../model/calibration-setup';
+import {parseTools,type ToolSettings} from '../model/tool-settings';
 import {renameSource,sourceUsage,withoutSources} from './source-management';
 
-interface Snapshot {sources:Source[];plots:Plot[]}
+/** `step` says what was done to get here; it is not part of the state. Settings of the tools are replaced, never changed in place. */
+interface Snapshot {sources:Source[];plots:Plot[];tools?:ToolSettings|undefined;step:string}
 // Immutable source records share one private raw backing across history.
-const copy=(s:Snapshot):Snapshot=>({sources:s.sources.map(ownSource),plots:structuredClone(s.plots)});
+const copy=(s:Snapshot):Snapshot=>({sources:s.sources.map(ownSource),plots:structuredClone(s.plots),tools:s.tools,step:s.step});
 const signature=(s:Snapshot)=>JSON.stringify([s.sources.map(({id,name,alias,edits,made})=>[id,name,alias,edits,made]),s.plots]);
+const same=(a:Snapshot,b:Snapshot)=>signature(a)===signature(b)&&(a.tools===b.tools||JSON.stringify(a.tools)===JSON.stringify(b.tools));
 /** Rows of one sheet that were put in or taken out. */
 export interface RowsMoved{readonly source:string;readonly sheet:number;readonly to:(row:number)=>number|null}
 /** Markers stay on the row they were put on, and go with it when it is taken away. */
@@ -22,7 +25,7 @@ function followRows(p:Plot,m:RowsMoved):Plot{
  const on=new Set(p.traces.filter(t=>t.sourceId===m.source&&t.mode.startsWith(`table:${m.sheet}:`)&&t.bins===undefined).map(t=>t.id));if(!p.markers.some(q=>on.has(q.traceId)))return p;
  return {...p,markers:p.markers.flatMap(q=>{if(!on.has(q.traceId))return [q];const index=m.to(q.index);return index===null?[]:[{...q,index}]})};
 }
-/** One chronological history for source membership, aliases, and plot edits.
+/** One chronological history for source membership, aliases, plot edits and settings of the analysis tools.
  * UI receives detached plot snapshots; only commands publish plot changes.
  * Removed sources remain available until their last retained history snapshot is released. */
 export class WorkspaceController {
@@ -30,7 +33,7 @@ export class WorkspaceController {
  #revision=0;
  get presentation():WorkspacePresentation{return structuredClone(this.#presentation);}
  get revision(){return this.#revision;}
- snapshot():WorkspaceSnapshot{return {...this.presentation,revision:this.#revision,sources:this.sources,plots:this.plots,diagram:this.#diagram,calibration:this.#calibration};}
+ snapshot():WorkspaceSnapshot{return {...this.presentation,revision:this.#revision,sources:this.sources,plots:this.plots,diagram:this.#diagram,calibration:this.#calibration,tools:this.#tools};}
  #diagram:DrawingBook|undefined;
  /** The block diagrams of the project. The editor keeps their undo; here they only count as a change to save. */
  get diagram(){return this.#diagram;}
@@ -39,6 +42,20 @@ export class WorkspaceController {
  get calibration(){return this.#calibration;}
  /** Only looking around on the calibration page is `quiet`: kept with the next save, but not a change to save. */
  setCalibration(setup:CalibrationSetup,quiet=false):void{this.assertIdle();this.#calibration=setup;if(!quiet)this.#revision++;}
+ #tools:ToolSettings|undefined;
+ get tools(){return this.#tools;}
+ /** With a name it is a step of the history. `quiet` when nothing worth saving changed. */
+ setTools(raw:ToolSettings,step:string|undefined,quiet=false):void{
+  this.assertIdle();const tools=parseTools(raw),next={sources:this.liveSources,plots:this.#livePlots,tools,step:step??this.history.now.step};
+  if(step===undefined)this.history.amend(next);else if(!this.history.commit(next))return;this.#tools=tools;if(!quiet)this.#revision++;
+ }
+ #opened=false;
+ /** A project was read into this workspace, so nothing in it comes from elsewhere. */
+ get opened(){return this.#opened;}
+ /** What the next change is called in the history. */
+ step='';
+ /** What was done last, or undone to get here. */
+ get lastStep(){return this.history.now.step;}
  setPresentation(p:WorkspacePresentation,verify:(view:TraceInput)=>void=()=>{}):boolean{
   this.assertIdle();this.commandRunning=true;
   try{const next=validatePresentation(p,this.liveSources,this.#livePlots);
@@ -55,7 +72,7 @@ export class WorkspaceController {
  private readonly history:History<Snapshot>;
  private commandRunning=false;
  private assertIdle(){if(this.commandRunning)throw Error('圖表命令正在處理');}
- constructor(limit=50){this.history=new History({sources:[],plots:[]},limit,copy,(a,b)=>signature(a)===signature(b));}
+ constructor(limit=50){this.history=new History<Snapshot>({sources:[],plots:[],step:''},limit,copy,same);}
  get historyDepth(){return this.history.depth;}
  get canUndo(){return this.history.canUndo;}
  get canRedo(){return this.history.canRedo;}
@@ -83,17 +100,18 @@ export class WorkspaceController {
    checkSourceSizes(this.retainedSources.map(sourceByteLength));
    const previous=new Map(current.map(p=>[p.id,JSON.stringify(p)]));
    for(const p of candidate)if(previous.get(p.id)!==JSON.stringify(p))verify(structuredClone(p));
-   const changed=this.history.commit({sources:this.liveSources,plots:candidate});
+   const changed=this.history.commit({sources:this.liveSources,plots:candidate,tools:this.#tools,step:this.step});
    if(changed){this.#livePlots=candidate;this.reconcile();this.#revision++;}
    return changed;
   }finally{this.commandRunning=false;}
  }
- private publishSources(next:Source[],preview?:TraceInput,plots:Plot[]=this.#livePlots){this.assertIdle();this.validate(next,plots);const admitted=next.map(ownSource);const presentation=preview===undefined?reconcilePresentation(this.#presentation,admitted,plots):validatePresentation({...this.#presentation,view:preview},admitted,plots);const changed=this.history.commit({sources:admitted,plots});if(changed)this.#livePlots=plots;if(changed||JSON.stringify(presentation)!==JSON.stringify(this.#presentation))this.#revision++;this.liveSources=admitted;this.#presentation=presentation;return changed;}
- reset(sources=this.sources,plots=this.#livePlots,presentation:WorkspacePresentation=defaultPresentation(),diagram?:DrawingBook,calibration?:CalibrationSetup){this.assertIdle();this.validate(sources,plots);const preferences=validatePresentation(presentation,sources,plots);const next=copy({sources:[...sources],plots:validatePlots(plots,sources)});this.history.reset(next);this.liveSources=next.sources;this.#livePlots=next.plots;this.#presentation=preferences;this.#diagram=diagram;this.#calibration=calibration;this.#revision++;}
- clearHistory(){this.assertIdle();this.history.reset({sources:this.liveSources,plots:this.#livePlots});}
- private apply(s:Snapshot){this.liveSources=s.sources;this.#livePlots=s.plots;this.reconcile();this.#revision++;}
- undo(){this.assertIdle();if(this.canUndo)this.apply(this.history.undo());}
- redo(){this.assertIdle();if(this.canRedo)this.apply(this.history.redo());}
+ private publishSources(next:Source[],preview?:TraceInput,plots:Plot[]=this.#livePlots){this.assertIdle();this.validate(next,plots);const admitted=next.map(ownSource);const presentation=preview===undefined?reconcilePresentation(this.#presentation,admitted,plots):validatePresentation({...this.#presentation,view:preview},admitted,plots);const changed=this.history.commit({sources:admitted,plots,tools:this.#tools,step:this.step});if(changed)this.#livePlots=plots;if(changed||JSON.stringify(presentation)!==JSON.stringify(this.#presentation))this.#revision++;this.liveSources=admitted;this.#presentation=presentation;return changed;}
+ reset(sources=this.sources,plots=this.#livePlots,presentation:WorkspacePresentation=defaultPresentation(),diagram?:DrawingBook,calibration?:CalibrationSetup,tools?:ToolSettings){this.assertIdle();this.validate(sources,plots);const preferences=validatePresentation(presentation,sources,plots);const next=copy({sources:[...sources],plots:validatePlots(plots,sources),tools:tools&&parseTools(tools),step:''});this.history.reset(next);this.#tools=next.tools;this.#opened=true;this.liveSources=next.sources;this.#livePlots=next.plots;this.#presentation=preferences;this.#diagram=diagram;this.#calibration=calibration;this.#revision++;}
+ clearHistory(){this.assertIdle();this.history.reset({sources:this.liveSources,plots:this.#livePlots,tools:this.#tools,step:''});}
+ private apply(s:Snapshot){this.liveSources=s.sources;this.#livePlots=s.plots;this.#tools=s.tools;this.reconcile();this.#revision++;}
+ /** Both say which step was taken back or done again. */
+ undo():string{this.assertIdle();const step=this.lastStep;if(!this.canUndo)return '';this.apply(this.history.undo());return step;}
+ redo():string{this.assertIdle();if(!this.canRedo)return '';this.apply(this.history.redo());return this.lastStep;}
  rename(id:string,value:string){this.assertIdle();const s=this.sources.find(v=>v.id===id);if(!s)throw Error('來源不存在');const n=renameSource(s,value);return this.publishSources(this.sources.map(v=>v.id===id?n:v));}
  /** Change the numbers of a table without touching its file. The verifier sees the candidate sources
   * first, so a change that would break a chart is refused as a whole. */

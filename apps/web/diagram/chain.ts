@@ -3,7 +3,7 @@ import {findChain,type Chain} from '../../../packages/rf-visio/chain';
 import {labelWire,setParams,type Drawing} from '../../../packages/rf-visio/drawing';
 import type {NetworkView} from '../../../packages/model/network';
 import {gainAt} from '../../../packages/rf-tools/measured-part';
-import type {Row} from '../rf/budget';
+import type {BudgetRow as Row} from '../../../packages/model/tool-settings';
 import {fixed,show} from '../rf/number-text';
 export interface ChainResult{readonly chain:Chain;/** Parts whose gain, or noise figure, the drawing does not say. */readonly missing:readonly string[];readonly gainDb?:number;readonly nfDb?:number;readonly iip3Dbm?:number}
 /** Gain and noise of the drawn chain. Nothing is guessed: a part without numbers is named instead. */

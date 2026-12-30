@@ -1,14 +1,15 @@
+import type {LineSettings} from '../../../packages/model/tool-settings';
 import {lineOf,widthFor,type LineKind,type Stack} from '../../../packages/rf-tools/line-size';
 import {act,choice,el,refill} from '../dom';
-import {BLUE,number,ORANGE,plain,remembered,show,ToolFrame} from './frame';
+import {BLUE,number,ORANGE,plain,show,ToolFrame} from './frame';
+import {kept} from './kept';
 const KIND={microstrip:'微帶線',stripline:'帶線',cpwg:'共面波導（有底層地）'} as const,NS='http://www.w3.org/2000/svg';
-type Values={kind:LineKind;ohms:string;width:string;er:string;height:string;thickness:string;gap:string;freq:string;from:'ohms'|'width'};
 /** Trace width from impedance, or impedance from width. The last one typed decides. */
 export class LineTool extends ToolFrame{
- private readonly store=remembered<Values>('line',{kind:'microstrip',ohms:'50',width:'',er:'3.66',height:'0.254',thickness:'0.035',gap:'0.2',freq:'10',from:'ohms'});private readonly board=el('div','b-section');
+ private readonly store=kept('line','線路尺寸的設定',{kind:'microstrip',ohms:'50',width:'',er:'3.66',height:'0.254',thickness:'0.035',gap:'0.2',freq:'10',from:'ohms'});private readonly board=el('div','b-section');
  constructor(...a:ConstructorParameters<typeof ToolFrame>){super(...a);this.main.prepend(this.board)}
  protected render(){
-  const s=this.store.value,set=(k:Exclude<keyof Values,'kind'|'from'>)=>(t:string)=>{s[k]=t;if(k==='ohms'||k==='width')s.from=k;this.store.save()},stack:Stack={kind:s.kind,height:number(s.height),er:number(s.er),thickness:s.kind==='cpwg'?0:number(s.thickness),gap:number(s.gap)};
+  const s=this.store.value,set=(k:Exclude<keyof LineSettings,'kind'|'from'>)=>(t:string)=>{s[k]=t;if(k==='ohms'||k==='width')s.from=k;this.store.save()},stack:Stack={kind:s.kind,height:number(s.height),er:number(s.er),thickness:s.kind==='cpwg'?0:number(s.thickness),gap:number(s.gap)};
   let w=number(s.width),z=number(s.ohms),e=NaN,problem='';
   try{if(s.from==='ohms'){const r=widthFor(stack,z);if(r===undefined)throw Error('這個疊構做不出這個阻抗，請改板厚或介電常數');w=r}const r=lineOf(stack,w);z=s.from==='ohms'?z:r.z0;e=r.eeff}catch(x){problem=plain(x,'請把每一格都填上數字')}
   if(!problem&&!Number.isFinite(z+w+e))problem='請把每一格都填上數字';
