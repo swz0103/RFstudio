@@ -17,7 +17,7 @@ const pass = n => console.log('PASS', n), near = (a, b, d, m) => assert.ok(Math.
   await p.locator('#file').setInputFiles([csv('raw.csv', i => 2 * i + 1), csv('raw2.csv', i => 3 * i)]); await row('raw2').waitFor();
 
   // ---- the range is pulled out on the picture
-  let t = await analysis(p, '曲線擬合'); await t.own.getByRole('button', { name: 'raw', exact: true }).click(); const layer = t.own.locator('.b-reach'), at = async f => { const r = await boxOf(layer); return [r.x + r.width * f, r.y + r.height / 2]; }, range = async () => [Number(await t.own.getByLabel('範圍起點', { exact: true }).inputValue()), Number(await t.own.getByLabel('範圍終點', { exact: true }).inputValue())];
+  let t = await analysis(p, '曲線擬合'); await t.own.locator('.b-ready-file').filter({ has: p.getByText('raw', { exact: true }) }).click(); const layer = t.own.locator('.b-reach'), at = async f => { const r = await boxOf(layer); return [r.x + r.width * f, r.y + r.height / 2]; }, range = async () => [Number(await t.own.getByLabel('範圍起點', { exact: true }).inputValue()), Number(await t.own.getByLabel('範圍終點', { exact: true }).inputValue())];
   const pull = async (a, z, hold) => { await p.mouse.move(...await at(a)); await p.mouse.down(); await p.mouse.move(...await at((a + z) / 2), { steps: 3 }); await p.mouse.move(...await at(z), { steps: 3 }); if (hold) await hold(); await p.mouse.up(); await settle(); };
   await pull(.25, .75, () => shot('f_pull')); const [lo, hi] = await range(); near(lo, 10, 1.6, 'from'); near(hi, 30, 1.6, 'to'); await shot('f_range');
   await p.mouse.move(...await at(.75)); { const e = await boxOf(layer.locator('b').nth(1)); const from = [e.x + e.width / 2, e.y + e.height / 2], to = await at(.5); await p.mouse.move(...from); await p.mouse.down(); await p.mouse.move(...to, { steps: 5 }); await p.mouse.up(); await settle(); } { const [a, z] = await range(); assert.equal(a, lo, 'the other end stays'); near(z, 20, 1.6, 'edge'); }
@@ -26,7 +26,7 @@ const pass = n => console.log('PASS', n), near = (a, b, d, m) => assert.ok(Math.
   // ---- a fit follows the numbers
   await t.button('加到圖表').click(); await p.locator('.w-win.on .b-stage svg').first().waitFor(); await go(p, '圖表'); await table(p, 'raw 擬合'); near(await num(0, 2), 1, 1e-6); await shot('f_fit');
   // ---- smoothing follows them too, as a table and on its chart
-  t = await analysis(p, '曲線運算'); await t.own.getByRole('button', { name: 'raw', exact: true }).click(); await t.select('要做什麼', 'smooth'); await t.button('加到圖表').click(); await settle(300); await go(p, '圖表');
+  t = await analysis(p, '曲線運算'); await t.own.locator('.b-ready-file').filter({ has: p.getByText('raw', { exact: true }) }).click(); await t.select('要做什麼', 'smooth'); await t.button('加到圖表').click(); await settle(300); await go(p, '圖表');
   await table(p, 'raw 平滑'); const old = await num(10, 1); near(old, 21, 1e-6);
   const drawn = () => p.evaluate(() => [...document.querySelectorAll('.b-stage svg')].map(s => [...s.querySelectorAll('path,polyline')].map(n => n.getAttribute('d') ?? n.getAttribute('points')).join()).join('|')); const before = await drawn();
   const all = p.locator('.w-win').filter({ has: p.locator('.b-table') }); assert.ok(await all.count() > 0);

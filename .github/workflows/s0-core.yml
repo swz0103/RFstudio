@@ -41,6 +41,9 @@ jobs:
           npm ci
           npm test
           test -s release/RF_Studio.html
+      # The browser suites test the rest; this keeps the calculations from losing their own tests.
+      - name: Lines of the calculations that unit tests run
+        run: npm run test:coverage > /tmp/coverage.txt || { grep -E '^# |^not ok' /tmp/coverage.txt | tail -60; exit 1; }
       - name: Deliver exact standalone build
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

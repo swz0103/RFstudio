@@ -24,7 +24,7 @@ const ref = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/rf-tools/
   await tool('規格判定'); assert.match(await title(), /^放.*進來$/);
   await tool('線路尺寸'); assert.match(await title(), /^50 Ω 要畫 0\.52\d mm 寬$/);
   const m = ref.micro[1]; for (const [k, v] of [['介電常數', m.er], ['板厚', m.h], ['銅厚', m.t], ['線寬', m.w]]) await type(k, String(v));
-  assert.ok(Math.abs(Number(await own.getByLabel('阻抗').inputValue()) - m.z0) < .01, 'width gives the impedance of scikit-rf'); assert.ok(Math.abs(Number(await value('等效介電常數')) - m.eeff) < .001);
+  assert.ok(Math.abs(Number(await own.getByLabel('阻抗', { exact: true }).inputValue()) - m.z0) < .01, 'width gives the impedance of scikit-rf'); assert.ok(Math.abs(Number(await value('等效介電常數')) - m.eeff) < .001);
   await type('阻抗', '900'); assert.equal(await title(), '這組數值算不出來'); assert.match(await note(), /做不出這個阻抗/); await type('阻抗', '50');
   for (const [i, k] of ['微帶線', '帶線', '共面波導（有底層地）'].entries()) { if (i) { await own.getByLabel('種類').click(); await p.locator('.b-choice-menu').getByText(k, { exact: true }).click(); } assert.match(await title(), /^50 Ω 要畫 [\d.]+ mm 寬$/); assert.ok(await own.locator('.b-section svg').isVisible()); }
   await tool('串接預算'); assert.equal(await title(), '總增益 24.5 dB，雜訊 3.16 dB'); await type('第 2 級增益', '10'); assert.match(await title(), /^總增益 14\.5 dB/); await type('第 2 級雜訊', '-1'); assert.equal(await title(), '這組數值算不出來'); assert.ok(await button('輸出數值').isDisabled()); await type('第 2 級雜訊', '1.2');
