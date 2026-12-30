@@ -51,6 +51,7 @@ export interface BenchHost {
  calibration():CalibrationSetup|undefined;
  /** `quiet` when nothing worth saving changed. False while the project is busy. */
  setCalibration(setup:CalibrationSetup,quiet:boolean):boolean;
- report(message:string):void;
+ /** `plain` is for what everyone sees for themselves: it stays in the last row and is not said beside the pointer. */
+ report(message:string,plain?:boolean):void;
  newId():string;
 }

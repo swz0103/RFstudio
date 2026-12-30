@@ -73,7 +73,7 @@ export class TableView implements Pane{
  private change(action:string,make:(e:SheetEdit,base:DatasetView)=>SheetEdit,quiet=false,moved?:(r:number)=>number|null):boolean{
   const t=this.table0();if(!t){void this.copy(v=>v.change(action,make,quiet,moved));return true}
   let next:TableEdits|undefined;try{next=changeSheet(t.s.edits,this.sheet,e=>make(e,t.base))}catch(e){this.host.report((e as Error).message);return false}
-  const refused=this.host.editTables(new Map([[t.s.id,next]]),action,moved&&{source:t.s.id,sheet:this.sheet,to:moved});if(refused){this.host.report(refused);return false}if(!quiet)this.host.report(action);return true;
+  const refused=this.host.editTables(new Map([[t.s.id,next]]),action,moved&&{source:t.s.id,sheet:this.sheet,to:moved});if(refused){this.host.report(refused);return false}if(!quiet)this.host.report(action,true);return true;
  }
  /** A measured file stays as it is: the first change makes a table of it and goes on there. */
  private async copy(work:(v:TableView)=>void){const at=this.grid.active,{view,rows}=this,v=await this.convert();if(!v)return;if(rows){v.view=structuredClone(view);v.rows=[...rows];v.known=v.count();v.table(true)}v.grid.select(at.r,at.c);v.focus();work(v);this.host.report('原始檔不變，改的是另存的表格「'+v.title()+'」')}

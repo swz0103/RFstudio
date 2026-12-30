@@ -75,6 +75,7 @@ const pass = n => console.log('PASS', n);
   await p.locator('.b-name').click(); await p.locator('.b-menu').getByText('另存新檔').click();
   await p.waitForFunction(() => document.querySelector('.b-saved').textContent === '存檔失敗');
   assert.ok(await p.locator('.b-toast.bad').isVisible(), 'the reason stays on screen');
+  assert.ok(await p.locator('.b-near.bad').isVisible(), 'and is said where it was pressed');
   pass('saved state is honest: unsaved, saved in this browser, failed');
 
   await p.locator('.b-name').click(); await p.locator('.b-menu').getByText('匯入檔案').click(); await settle();

@@ -1,4 +1,5 @@
 import {act,byId,el,press,refill} from './dom';
+import {sayNear} from './near';
 import {CalPage} from './cal/page';
 import {ChartPage} from './chart-page';
 import type {BenchHost,SaveKind} from './host';
@@ -118,7 +119,7 @@ export function initBench(host:BenchHost):Bench{
 
  // Messages: quiet ones fade, problems stay until the next message.
  let fade=0;const status=byId('status');
- const announce=()=>{const text=(status.textContent??'').replace(/^(Error|TypeError): /,'').replace(/：(Error|TypeError): /,'：').trim();clearTimeout(fade);toast.hidden=!text;toast.textContent=text;toast.title=text;const bad=/失敗|錯誤|無法|不能|請先|Error|超過|不足/.test(text);toast.classList.toggle('bad',bad);toast.classList.toggle('pop',bad);if(bad)fade=window.setTimeout(()=>toast.classList.remove('pop'),7000);else fade=window.setTimeout(()=>{toast.hidden=true},6000)};
+ const announce=()=>{const text=(status.textContent??'').replace(/^(Error|TypeError): /,'').replace(/：(Error|TypeError): /,'：').trim();clearTimeout(fade);toast.hidden=!text;toast.textContent=text;toast.title=text;const bad=/失敗|錯誤|無法|不能|請先|Error|超過|不足/.test(text);toast.classList.toggle('bad',bad);if(bad||status.dataset.plain!=='1')sayNear(text,bad);if(!bad)fade=window.setTimeout(()=>{toast.hidden=true},6000)};
  new MutationObserver(announce).observe(status,{childList:true,characterData:true,subtree:true});
 
  function paint(){
