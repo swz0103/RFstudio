@@ -29,7 +29,7 @@ export class ResultView {
  private readonly list=el('div','b-result-list');private devices:readonly Device[]=[];/** Device on screen; −1 shows all of them together. */private at=0;private shown=new Set<string>();private files:readonly Candidate[]=[]; private against='';/** Files made from the results, by the file of the device. */private added:Record<string,string>={};
  /** Reach of the errors for readings that repeat to −60 dB; other values follow in proportion. */
  private range?:ErrorRange;private ranging=0;private repeat='-50';
- constructor(private readonly host:BenchHost,private readonly back:()=>void,private readonly toChart:()=>void,private readonly judge:(ids:readonly string[])=>void){this.figure=new FigureView(host);this.list.setAttribute('role','group');this.list.setAttribute('aria-label','待測件');this.root.append(this.list,this.head,this.params,this.figure.root,this.foot)}
+ constructor(private readonly host:BenchHost,private readonly back:()=>void,private readonly toChart:()=>void,private readonly judge:(ids:readonly string[])=>void){this.figure=new FigureView(host,true);this.list.setAttribute('role','group');this.list.setAttribute('aria-label','待測件');this.root.append(this.list,this.head,this.params,this.figure.root,this.foot)}
  set(devices:readonly Device[]){
   const ports=(d:readonly Device[])=>d.find(q=>q.outcome)?.outcome!.ports,n=ports(devices)??0;if(n!==ports(this.devices)||!this.shown.size)this.shown=new Set(n===1?['0,0']:n===2?['1,0','0,0']:['1,0','2,0','3,0','0,0']);
   this.devices=devices;this.at=devices.length>1?-1:0;this.added={};delete this.range;this.ranging=0;
