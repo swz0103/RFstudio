@@ -1,11 +1,11 @@
-import type {NetworkView} from '../model/network';
+import {index,type NetworkView} from '../model/network';
 import type {Pick} from './workflow';
 export type Method='solt'|'trl'|'mtrl'|'sol'|'deembed'|'split';
 export type SlotKind='short'|'open'|'load'|'reflect'|'thru'|'line'|'dut'|'switch'|'isolation'|'left'|'right';
 /** One place on the calibration page that takes one file. `ports` are analyser ports, from 0. */
 export interface Slot{readonly key:string;readonly kind:SlotKind;readonly ports:readonly number[];readonly optional?:boolean}
 export interface Candidate{readonly id:string;readonly name:string;readonly net:NetworkView|undefined}
-export interface NameHints{readonly kind?:SlotKind|undefined;readonly port?:number|undefined;readonly pair?:readonly [number,number]|undefined;readonly lengthM?:number|undefined;/** The length was joined from two numbers, as in 2_50mm, which could also be line 2 of 50 mm. */readonly unsure?:boolean}
+export interface NameHints{readonly kind?:SlotKind|undefined;readonly port?:number|undefined;/** The name says port, p or 埠, so that the number is not just the second part. */readonly said?:boolean;readonly pair?:readonly [number,number]|undefined;readonly lengthM?:number|undefined;/** The length was joined from two numbers, as in 2_50mm, which could also be line 2 of 50 mm. */readonly unsure?:boolean}
 const KINDS:readonly (readonly [SlotKind,RegExp])[]=[
  ['switch',/switch|切換|(^|[^a-z])sw([^a-z]|$)|gamma/],['isolation',/isolation|隔離|(^|[^a-z])iso([^a-z]|$)/],['dut',/(^|[^a-z])dut([^a-z]|$)|待測/],['short',/short|短路/],['open',/open|開路/],['load',/load|match(?!ing)|匹配|負載/],['reflect',/reflect|反射/],
  ['left',/left|左/],['right',/right|右/],['thru',/thru|through|直通/],['line',/(^|[^a-z])line|傳輸線|delay/]];
@@ -18,19 +18,30 @@ export function nameHints(name:string):NameHints{
  if(kind==='line'&&lengthM===0)kind='thru';
  const rest=size?s.replace(size[0],' '):s,pair=/(?:^|[^0-9])p?([1-4])[ _-]?p?([1-4])$/.exec(rest),one=/(?:port|p|埠)[ _-]?([1-4])(?!\d)/.exec(rest)??/[ _-]([1-4])$/.exec(rest),letter=/[ _-]([ab])$/.exec(rest);
  const port=kind==='switch'&&/forward|fwd/.test(s)?1:kind==='switch'&&/reverse|rev/.test(s)?0:one?Number(one[1])-1:kind==='switch'&&pair?Number(pair[1])-1:letter?'ab'.indexOf(letter[1]):undefined;
- return {kind,lengthM,port,...(size&&/_\d\d/.test(size[1])?{unsure:true}:{}),...(pair&&pair[1]!==pair[2]?{pair:[Number(pair[1])-1,Number(pair[2])-1] as const}:{})};
+ return {kind,lengthM,port,...(/(?:port|p|埠)[ _-]?[1-4](?!\d)/.test(rest)?{said:true}:{}),...(size&&/_\d\d/.test(size[1])?{unsure:true}:{}),...(pair&&pair[1]!==pair[2]?{pair:[Number(pair[1])-1,Number(pair[2])-1] as const}:{})};
 }
 /** The slots of a method. Pairs of a four-port job share port 1. */
 export function slotsOf(method:Method,ports:2|4,lines=1,unknownThru=false):Slot[]{
- const each=Array.from({length:ports},(_,p)=>p),pairs=ports===2?[[0,1]]:[[0,1],[0,2],[0,3]],one=(kind:SlotKind,optional=false)=>each.map(p=>({key:kind+p,kind,ports:[p],...(optional?{optional}:{})})),two=(kind:SlotKind,key:string)=>pairs.map(q=>({key:key+q.map(v=>v+1).join(''),kind,ports:q})),dut:Slot={key:'dut',kind:'dut',ports:method==='sol'?[0]:each};
+ const each=Array.from({length:ports},(_,p)=>p),pairs=ports===2?[[0,1]]:[[0,1],[0,2],[0,3]],one=(kind:SlotKind,optional=false)=>each.map(p=>({key:kind+p,kind,ports:[p],...(optional?{optional}:{})})),two=(kind:SlotKind,key:string)=>pairs.map(q=>({key:key+q.map(v=>v+1).join(''),kind,ports:q})),dut:Slot={key:'dut',kind:'dut',ports:each};
  switch(method){
-  case 'sol':return [...(['short','open','load'] as const).map(kind=>({key:kind+0,kind,ports:[0]})),dut];
+  // Each port stands by itself, and the second one can stay empty.
+  case 'sol':return [...(['short','open','load'] as const).flatMap(kind=>[{key:kind+0,kind,ports:[0]},{key:kind+1,kind,ports:[1],optional:true}]),{key:'dut',kind:'dut',ports:[0]},{key:'dut1',kind:'dut',ports:[1],optional:true}];
   case 'solt':return [...one('short'),...one('open'),...one('load'),...two('thru','thru'),dut,...(unknownThru?one('switch',true):ports===2?[{key:'isolation',kind:'isolation' as const,ports:[0,1],optional:true}]:[])];
   case 'deembed':return [{key:'left',kind:'left',ports:each},{key:'right',kind:'right',ports:each},dut];
   case 'split':return [{key:'thru12',kind:'thru',ports:each},dut];
   default:return [...two('thru','thru'),...Array.from({length:lines},(_,k)=>two('line',`line${k+1}:`)).flat(),...one('reflect'),dut,...one('switch',true)];
  }
 }
+const lone=new WeakMap<NetworkView,number>();
+/** Instruments that measured one reflection may still write a two-port file, with zeros (in dB: 0 dB, 0°) for the rest.
+ * The port that was measured, or −1 for a file that really holds both. */
+function measuredAlone(n:NetworkView):number{
+ if(n.ports!==2)return -1;const known=lone.get(n);if(known!==undefined)return known;
+ const is=(k:number,p:number,q:number,v:number)=>{const a=index(n,k,p,q);return n.data.at(a)===v&&n.data.at(a+1)===0},all=(p:number,q:number,v:number)=>{for(let k=0;k<n.freqHz.length;k++)if(!is(k,p,q,v))return false;return true};
+ const port=[0,1].find(p=>[0,1].some(v=>all(1,0,v)&&all(0,1,v)&&all(1-p,1-p,v)&&!all(p,p,v)))??-1;lone.set(n,port);return port;
+}
+/** A file with a reflection for either port. */
+export const servesBoth=(n:NetworkView):boolean=>n.ports>1&&measuredAlone(n)<0;
 /** Which ports of the file belong to the slot, or why the file cannot be used. */
 export function filePorts(slot:Slot,n:NetworkView|undefined):{ports:number[]}|{reason:string}{
  if(!n)return {reason:'不是 S 參數檔'};
@@ -38,7 +49,7 @@ export function filePorts(slot:Slot,n:NetworkView|undefined):{ports:number[]}|{r
  if(need===1){
   const p=slot.ports[0];if(n.ports===1)return {ports:[0]};
   // A two-port reading of a reflect: port 1 comes first, the other analyser port second.
-  if(n.ports===2)return {ports:[p?1:0]};return p<n.ports?{ports:[p]}:{reason:`只有 ${n.ports} 埠`};
+  if(n.ports===2){const only=measuredAlone(n);return {ports:[only<0?p?1:0:only]}}return p<n.ports?{ports:[p]}:{reason:`只有 ${n.ports} 埠`};
  }
  if(n.ports===need)return {ports:Array.from({length:need},(_,i)=>i)};
  if(need===2&&n.ports===4)return {ports:[...slot.ports]};
@@ -53,6 +64,8 @@ export function score(slot:Slot,h:NameHints):number{
  if(slot.ports.length===2&&h.pair)s+=h.pair.every((v,i)=>v===slot.ports[i])?4:slot.kind==='line'?0:-8;
  return s;
 }
+/** Port a file name states in so many words. */
+export const portOf=(f:Candidate):number|undefined=>{const h=nameHints(f.name);return h.said?h.port:undefined};
 export interface Option{readonly id:string;readonly name:string;readonly ports?:readonly number[]|undefined;readonly reason?:string|undefined;readonly best:boolean}
 /** Files for one slot, the most likely first and the unusable ones, with the reason, last. */
 export function rank(slot:Slot,files:readonly Candidate[]):Option[]{
@@ -75,6 +88,14 @@ export function autofill(slots:readonly Slot[],files:readonly Candidate[],chosen
  if(dut&&!out[dut.key]){
   const taken=new Set(Object.values(out)),loose=(f:Candidate)=>{const h=nameHints(f.name);return !h.kind||h.kind==='dut'||h.kind==='line'&&h.lengthM===undefined},open=files.filter(f=>'ports' in filePorts(dut,f.net)&&!taken.has(f.id)&&loose(f)),named=open.filter(f=>nameHints(f.name).kind==='dut'),only=named.length?named:open;
   if(only.length===1)out[dut.key]=only[0].id;
+  // One reading for each port: the names have to say so.
+  else if(slots.some(s=>s.key==='dut1')){const first=only.filter(f=>portOf(f)===0);if(first.length===1)out[dut.key]=first[0].id}
+ }
+ // The second port of a one-port method takes the same two-port file, or the one whose name says port 2, once its standards are there.
+ const next=slots.find(s=>s.key==='dut1');
+ if(dut&&next&&!out.dut1&&slots.every(s=>s.ports[0]!==1||s.kind==='dut'||out[s.key])){
+  const same=files.find(f=>f.id===out[dut.key]),named=files.filter(f=>f.net&&!servesBoth(f.net)&&portOf(f)===1&&['dut',undefined].includes(nameHints(f.name).kind)&&!Object.values(out).includes(f.id));
+  if(same?.net&&servesBoth(same.net))out.dut1=same.id;else if(named.length===1)out.dut1=named[0].id;
  }
  return out;
 }

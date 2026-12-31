@@ -16,7 +16,7 @@ import {dbFloor,FigureView,type Band} from './figure-view';
 import {closePicker,openPicker} from './picker';
 export interface ResultInfo{readonly title:string;readonly name:string;readonly method:string;readonly notes:readonly string[];/** What was solved, to find how far the result can move. */readonly job:Job;/** What the result rests on, written into the exported file. */readonly assumed:readonly string[];/** The files it was made from, to be told apart later. */readonly files:readonly {readonly name:string;readonly sha256:string}[];readonly redo:()=>void;/** Things to correct, with the way to do it. */readonly alerts:readonly Alert[]}
 /** One device of a run: its result, or why there is none. */
-export interface Device{readonly id:string;readonly name:string;readonly outcome?:Outcome;readonly info?:ResultInfo;readonly reason?:string;readonly retry?:NonNullable<Alert['fix']>}
+export interface Device{readonly id:string;readonly name:string;/** Port that was calibrated by itself (SOL), from 0; negative when all ports belong together. */readonly port?:number;readonly outcome?:Outcome;readonly info?:ResultInfo;readonly reason?:string;readonly retry?:NonNullable<Alert['fix']>}
 export interface Alert{readonly say:string;readonly fix?:{readonly label:string;readonly run:()=>void}}
 const number=(t:string)=>t.trim()?Number(t.trim().replace('−','-')):NaN;
 const db=(re:number,im:number)=>20*Math.log10(Math.max(Math.hypot(re,im),1e-15));
@@ -37,6 +37,8 @@ export class ResultView {
  private show(k:number){this.at=k;delete this.range;this.ranging=0;this.render()}
  /** The settings were changed after this result. */outdated=false;
  get ready(){return this.devices.length>0}
+ /** A port that was calibrated by itself is S11 in its own file, and S22 on screen when it is port 2. */
+ private sOf(i:number,j:number,port=this.devices[this.at]?.port??0):string{const p=Math.max(0,port);return `S${i+p+1}${j+p+1}`}
  private get outcome():Outcome|undefined{return this.devices[this.at]?.outcome}
  private get info():ResultInfo{return this.devices[this.at].info!}
  clear(){this.devices=[];this.at=0;delete this.range;this.ranging=0;this.against='';this.added={}}
@@ -49,7 +51,7 @@ export class ResultView {
  }
  private async check(list:readonly Device[]){const ids=await this.keep(list);if(ids.length)this.judge(ids)}
  private async chartAll(){
-  const [i,j]=[...this.shown][0].split(',').map(Number),ids=await this.keep(this.done),p=newPlot(this.host,'xy',`${this.done.length} 顆待測件`);
+  const [i,j]=[...this.shown][0].split(',').map(Number),ids=await this.keep(this.done),p=newPlot(this.host,'xy',this.unit==='顆'?`${this.done.length} 顆待測件`:'SOL 校正結果');
   for(const id of ids){const s=this.host.sources().find(v=>v.id===id);if(s)p.traces.push(networkTrace(this.host,p,s,i,j))}
   if(p.traces.length&&this.host.dispatch({type:'add',plot:p},p.id))this.toChart();
  }
@@ -72,19 +74,21 @@ export class ResultView {
  private brief(d:Device):string{const n=(t:(r:Row)=>boolean)=>d.outcome!.rows.filter(t).length;if(!d.outcome)return '沒有校正';const bad=n(r=>'s' in r&&!!r.suspect),lost=n(r=>'reason' in r);return bad?`${bad} 點不可信`:lost?`${lost} 點沒有結果`:'正常'}
  private render(){
   const many=this.devices.length>1;this.root.classList.toggle('many',many);this.list.hidden=!many;
-  if(many)refill(this.list,...[undefined,...this.devices].map((d,k)=>{const b=act('',()=>this.show(k-1),'b-tab');b.append(el('span','',d?.name??'全部'),el('span','b-note'+(d&&!d.outcome?' b-bad':''),d?this.brief(d):`${this.devices.length} 顆`));if(d)b.title=d.name;b.setAttribute('aria-pressed',String(k-1===this.at));return b}));
+  if(many)refill(this.list,...[undefined,...this.devices].map((d,k)=>{const b=act('',()=>this.show(k-1),'b-tab');b.append(el('span','',d?.name??'全部'),el('span','b-note'+(d&&!d.outcome?' b-bad':''),d?this.brief(d):`${this.devices.length} ${this.unit}`));if(d)b.title=d.name;b.setAttribute('aria-pressed',String(k-1===this.at));return b}));
   if(this.at<0)this.together();else if(this.outcome)this.single();else this.missing(this.devices[this.at]);
  }
+ /** With ports calibrated by themselves, the entries are results and not parts. */
+ private get unit(){return this.devices.some(d=>(d.port??-1)>=0)?'個結果':'顆'}
  private missing(d:Device){
   refill(this.head,el('div','',el('h1','',d.name+' 沒有校正'),el('p','b-note b-bad',d.reason??'')),el('div','b-actions',act('改設定',()=>this.back(),'b-link'),d.retry?act(d.retry.label,d.retry.run,'b-primary'):null));
-  refill(this.params);this.foot.textContent='其他待測件不受影響';this.figure.show([],[],[undefined,undefined]);
+  refill(this.params);this.foot.textContent=this.unit==='顆'?'其他待測件不受影響':'其他結果不受影響';this.figure.show([],[],[undefined,undefined]);
  }
  /** One parameter of every device in one picture. */
  private together(){
   const done=this.done,failed=this.devices.length-done.length,first=done[0]?.outcome,unsure=done.filter(d=>this.brief(d)!=='正常').length,actions=done.length?[act('規格判定',()=>void this.check(done),'b-link'),act('畫成圖表',()=>void this.chartAll(),'b-link'),act('全部輸出',()=>this.saveAll(),'b-primary')]:[];
-  refill(this.head,el('div','',el('h1','',done.length?`${done.length} 顆${done[0].info!.title}${failed?`，${failed} 顆沒有校正`:''}`:'沒有一顆能校正'),el('p','b-note',unsure?`${unsure} 顆有不可信或沒有結果的頻率`:done.length?`每一點都正常　${done[0].info!.method}`:''),...(this.outdated&&done.length?[this.warn({say:'設定改過了，這是改之前的結果',fix:{label:'重新校正',run:done[0].info!.redo}})]:[])),el('div','b-actions',act('改設定',()=>{closePicker();this.back()},'b-link'),...actions));
+  refill(this.head,el('div','',el('h1','',done.length?this.unit==='顆'?`${done.length} 顆${done[0].info!.title}${failed?`，${failed} 顆沒有校正`:''}`:`${done[0].info!.title}，${done.length} 個結果${failed?`，${failed} 個沒有校正`:''}`:this.unit==='顆'?'沒有一顆能校正':'沒有校正'),el('p','b-note',unsure?`${unsure} ${this.unit}有不可信或沒有結果的頻率`:done.length?`每一點都正常　${done[0].info!.method}`:''),...(this.outdated&&done.length?[this.warn({say:'設定改過了，這是改之前的結果',fix:{label:'重新校正',run:done[0].info!.redo}})]:[])),el('div','b-actions',act('改設定',()=>{closePicker();this.back()},'b-link'),...actions));
   if(!first){refill(this.params);this.foot.textContent='';this.figure.show([],[],[undefined,undefined]);return}
-  const n=first.ports,key=[...this.shown][0],[i,j]=key.split(',').map(Number),params=Array.from({length:n**2},(_,k)=>{const q=Math.floor(k/n)+','+k%n,b=act('S'+q.split(',').map(v=>+v+1).join(''),()=>{this.shown=new Set([q]);this.render()},'b-param');b.setAttribute('aria-pressed',String(q===key));if(q===key)b.style.setProperty('--c',this.colour(0));return b});
+  const n=first.ports,key=[...this.shown][0],[i,j]=key.split(',').map(Number),params=Array.from({length:n**2},(_,k)=>{const q=Math.floor(k/n)+','+k%n,b=act(n===1?[...new Set(done.map(d=>this.sOf(0,0,d.port??0)))].join('、'):'S'+q.split(',').map(v=>+v+1).join(''),()=>{this.shown=new Set([q]);this.render()},'b-param');b.setAttribute('aria-pressed',String(q===key));if(q===key)b.style.setProperty('--c',this.colour(0));return b});
   this.params.className='b-result-params p'+n;refill(this.params,el('div','b-params',...params));
   const curves=done.map((d,k)=>magnitudeCurve(this.whole(d.outcome!),i,j,'d'+k,d.name,this.colour(k)));this.figure.show(curves,[],dbFloor(curves));this.foot.textContent=done[0].info!.notes.join('　');
  }
@@ -94,14 +98,14 @@ export class ResultView {
   const range=(b:{from:number;to:number})=>b.from===b.to?(b.from/1e9).toPrecision(4)+' GHz':frequencyRange(b.from,b.to),list=(b:readonly {from:number;to:number}[])=>b.slice(0,2).map(range).join('、')+(b.length>2?` 等 ${b.length} 段`:'');
   const reason=o.rows.find((r):r is Extract<Row,{reason:string}>=>'reason' in r)?.reason,says=[...(lost.length?[`${list(lost)} 沒有結果：${reason}`]:[]),...(suspect.length?[`${list(suspect)} 標準件互相對不上，不可信`]:[]),...(weak.length?[`${list(weak)} 線長差不合適，誤差較大`]:[]),...this.gain()];
   refill(this.head,el('div','',el('h1','',`${this.info.title}，${fine===o.rows.length?`${fine} 點都正常`:counts}`),el('p','b-note',says.join('；')||`${this.info.name}　${this.info.method}`),...[...(this.outdated?[{say:'設定改過了，這是改之前的結果',fix:{label:'重新校正',run:this.info.redo}}]:[]),...this.info.alerts,...this.old()].map((a:Alert)=>this.warn(a))),el('div','b-actions',act('改設定',()=>{closePicker();this.back()},'b-link'),act('規格判定',()=>void this.check([this.devices[this.at]]),'b-link'),act('畫成圖表',()=>void this.chart(),'b-link'),act(`輸出 S${o.ports}P`,()=>{const d=this.devices[this.at],name=this.file(d);download(new Blob([this.text(d)],{type:'text/plain'}),name);this.host.report('已輸出 '+name)},'b-primary')));
-  const cell=(i:number,j:number)=>{const key=i+','+j,b=act(`S${i+1}${j+1}`,()=>{if(this.shown.has(key)){if(this.shown.size>1)this.shown.delete(key)}else this.shown.add(key);this.render()},'b-param');b.setAttribute('aria-pressed',String(this.shown.has(key)));const k=[...this.shown].indexOf(key);if(k>=0)b.style.setProperty('--c',this.colour(k));return b};
+  const cell=(i:number,j:number)=>{const key=i+','+j,b=act(this.sOf(i,j),()=>{if(this.shown.has(key)){if(this.shown.size>1)this.shown.delete(key)}else this.shown.add(key);this.render()},'b-param');b.setAttribute('aria-pressed',String(this.shown.has(key)));const k=[...this.shown].indexOf(key);if(k>=0)b.style.setProperty('--c',this.colour(k));return b};
   const slot:Slot={key:'compare',kind:'dut',ports:Array.from({length:o.ports},(_,p)=>p)},other=this.host.sources().find(s=>s.id===this.against);
   const compare=act(other?'對照 '+shortName(other):'和已知答案比較',()=>openPicker(compare,'對照檔案',()=>rank(slot,this.files).map(r=>{const n=this.files.find(f=>f.id===r.id)?.net;return {...r,best:false,net:n,info:n?[`${n.ports} 埠`,frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0),`${n.freqHz.length} 點`]:[]}}),this.against,id=>{this.against=id;this.render()}),'b-link b-blue');compare.setAttribute('aria-haspopup','listbox');
   this.params.className='b-result-params p'+o.ports;refill(this.params,el('div','b-params',...Array.from({length:o.ports**2},(_,k)=>cell(Math.floor(k/o.ports),k%o.ports))),compare,...this.errors(),el('span','b-note',this.difference()));
   const curves=this.curves();this.figure.show(curves,this.strip(),dbFloor(curves));this.foot.textContent=this.info.notes.join('　');
  }
  private colour(k:number){return benchPalette[k%benchPalette.length]}
- refresh(files:readonly Candidate[]){this.files=files;if(this.against&&!files.some(f=>f.id===this.against&&f.net?.ports===this.outcome?.ports)&&this.outcome)this.against='';if(this.ready)this.render()}
+ refresh(files:readonly Candidate[]){this.files=files;if(this.against&&!files.some(f=>f.id===this.against&&(f.net?.ports===this.outcome?.ports||this.outcome?.ports===1&&f.net))&&this.outcome)this.against='';if(this.ready)this.render()}
  private converted?:{from:NetworkView;ohms:number;to:NetworkView|undefined};
  /** The file to compare with, brought to the impedance of the result. */
  private get reference(){
@@ -114,9 +118,11 @@ export class ResultView {
   o.rows.forEach((r,k)=>{if('s' in r)r.s.forEach((q,i)=>q.forEach((c,j)=>{const a=k*n*n+i*n+j;full[2*a]=c.re;full[2*a+1]=c.im;mask[a]=1}))});
   return {...all,freqHz:Float64Array.from(o.rows,r=>r.hz),data:full,mask,quality:Uint8Array.from(o.rows,r=>'s' in r&&r.suspect?DOUBTFUL:FINE),gaps:undefined};
  }
+ /** Where the calibrated port is in the file it is compared with. */
+ private shift(n:NetworkView|undefined):number{const p=this.devices[this.at]?.port??0;return n&&p>0&&n.ports>p?p:0}
  private curves():Curve[]{
   const net=this.whole(this.outcome!),ref=this.reference,out:Curve[]=[];
-  [...this.shown].forEach((key,k)=>{const [i,j]=key.split(',').map(Number),name=`S${i+1}${j+1}`;if(ref)out.push({...magnitudeCurve(ref,i,j,'r'+key,name+' 對照',this.colour(k)),dash:'5 3',width:1.2});const c=magnitudeCurve(net,i,j,'c'+key,name,this.colour(k)),near=this.range?.radius;out.push(near?{...c,errorShow:'band',...this.width(i,j)}:c)});return out;
+  [...this.shown].forEach((key,k)=>{const [i,j]=key.split(',').map(Number),name=this.sOf(i,j),at=this.shift(ref);if(ref)out.push({...magnitudeCurve(ref,i+at,j+at,'r'+key,name+' 對照',this.colour(k)),dash:'5 3',width:1.2});const c=magnitudeCurve(net,i,j,'c'+key,name,this.colour(k)),near=this.range?.radius;out.push(near?{...c,errorShow:'band',...this.width(i,j)}:c)});return out;
  }
  /** The band in dB. Downwards it is wider, and without end once the error is as large as the value. */
  private width(i:number,j:number){
@@ -147,7 +153,7 @@ export class ResultView {
  /** Largest and typical distance to the known answer, over the parameters on screen. */
  private difference():string{
   const ref=this.reference,o=this.outcome!;if(!ref)return this.against?'對照檔案的參考阻抗不是實數，不能比較':'';const was=[...new Set(this.converted!.from.z0.map(z=>z.re))].join('、');const net=outcomeNetwork(o),g=commonGrid([net,ref]);if(!g.hz.length)return '沒有相同的頻率點';
-  const d:number[]=[];g.hz.forEach((_,k)=>{for(const key of this.shown){const [i,j]=key.split(',').map(Number),a=index(net,g.at[0][k],i,j),b=index(ref,g.at[1][k],i,j);if(ref.mask.at(b/2))d.push(Math.hypot(net.data.at(a)!-ref.data.at(b)!,net.data.at(a+1)!-ref.data.at(b+1)!))}});
+  const d:number[]=[];g.hz.forEach((_,k)=>{for(const key of this.shown){const [i,j]=key.split(',').map(Number),a=index(net,g.at[0][k],i,j),b=index(ref,g.at[1][k],i+this.shift(ref),j+this.shift(ref));if(ref.mask.at(b/2))d.push(Math.hypot(net.data.at(a)!-ref.data.at(b)!,net.data.at(a+1)!-ref.data.at(b+1)!))}});
   if(!d.length)return '';d.sort((a,b)=>a-b);return `複數差異：一般 ${d[d.length>>1].toPrecision(2)}，最大 ${d[d.length-1].toPrecision(2)}`+(ref!==this.converted!.from?`（對照檔案已從 ${was} Ω 換算到 ${o.z0} Ω）`:was===String(o.z0)?'':'（有一方的參考阻抗寫 1 Ω，是正規化的寫法，直接比較）');
  }
  private strip():Band[]{

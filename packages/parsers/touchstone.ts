@@ -56,6 +56,18 @@ function parseOption(line?:string):Option{
  if(option.r<=0)throw Error('參考阻抗須為正數');
  return option;
 }
+/** One- and two-port files under the name of the other. Read by the name, the numbers would run together: three rows of a
+ * one-port file have as many of them as one row of a two-port file. The columns tell, when the first one is the frequency all the way down. */
+function columns(text:string,ports:number):number{
+ if(ports>2)return ports;let width=0,rows=0,last=NaN,up=true,down=true,packed=false;
+ for(const {line} of lines(text)){
+  if(line.startsWith('#'))continue;const n=tokenCount(line),f=parseFloat(line);if(width?n!==width:n!==(ports===1?9:3))return ports;
+  if(!width&&n===9){const t=line.split(/\s+/).map(Number);packed=t[3]>t[0]&&t[6]>t[3]}
+  width=n;rows++;if(f<last)up=false;if(f>last)down=false;last=f;
+ }
+ // One row does not show which column is the frequency, and three rows of three may be one two-port point, wrapped.
+ return rows<2||rows===3&&width===3||!up&&!down?ports:width===3?1:packed?ports:2;
+}
 function scan1(text:string,ports:number):Section{
  if(!Number.isInteger(ports)||ports<1||ports>16)throw Error('此切片僅支援 .s1p–.s16p（Touchstone 1.x）');
  let option:string|undefined,start=text.length,tokens=0,last=-1;
@@ -135,7 +147,7 @@ export interface NoiseRow{readonly freqHz:number;readonly fminDb:number;readonly
 /** Noise parameters at the end of a two-port file; `rn` is normalized to the reference impedance. Empty when there are none. */
 export function readNoise(name:string,text:string):NoiseRow[]{
  if(!/\.s2p$/i.test(name)||/^[^\S\r\n]*\[Version\]/im.test(text))return [];
- const {end,option}=scan1(text,2),out:NoiseRow[]=[];
+ if(columns(text,2)!==2)return [];const {end,option}=scan1(text,2),out:NoiseRow[]=[];
  for(const {line} of lines(text,end)){
   const t=line.split(/\s+/).map(num);if(t.length!==5)throw Error('雜訊資料每列要有 5 個數字');
   const [f,fminDb,m,a,rn]=t,freqHz=f*factors[option.unit],p=a*Math.PI/180;
@@ -192,7 +204,8 @@ function toScattering(net:Network,option:Option,second:boolean,references:readon
  * typed arrays. A physical line need not coincide with a frequency record. */
 export function parseTouchstone(name:string,text:string,sourceId='',notes:string[]=[]):Network{
  const extensionPorts=Number(/\.s(\d+)p$/i.exec(name)?.[1]);
- const second=/^[^\S\r\n]*\[Version\]/im.test(text),section=second?scan2(text,extensionPorts):scan1(text,extensionPorts);
+ const second=/^[^\S\r\n]*\[Version\]/im.test(text),section=second?scan2(text,extensionPorts):scan1(text,columns(text,extensionPorts));
+ if(!second&&section.ports!==extensionPorts)notes.push(`檔名是 .s${extensionPorts}p，內容是${section.ports===1?'一':'二'}埠，照內容讀`);
  const {ports:n,order,option,start,end,tokens}=section,{unit,form}=option;
  const count=checkedNetworkCount(n,tokens),width=1+2*n*n,pairs=n*n;
  const freqHz=new Float64Array(count),data=new Float64Array(count*pairs*2),mask=new Uint8Array(count*pairs).fill(1);

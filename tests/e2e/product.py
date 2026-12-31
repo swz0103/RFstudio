@@ -143,8 +143,10 @@ class Calibration:
             raise AssertionError('no result: ' + self.page.locator('#status').inner_text()) from error
         return title.inner_text()
 
-    def export(self):
-        """The corrected file as the user gets it."""
+    def export(self, result=None):
+        """The corrected file as the user gets it; with several results, the one of that name."""
+        if result:
+            self.root.locator('.b-result-list .b-tab').filter(has=self.page.get_by_text(result, exact=True)).click()
         with self.page.expect_download(timeout=60000) as info:
             self.root.get_by_role('button', name=re.compile(r'^輸出 S\dP$')).click()
         return Path(info.value.path()).read_bytes()

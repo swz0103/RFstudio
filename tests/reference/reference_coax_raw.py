@@ -1143,11 +1143,14 @@ with tempfile.TemporaryDirectory() as tmp:
     max_independent_wave_delta=float(np.max(abs(mix.s-mixed_wave))),
     max_all_original_delta=float(np.max(abs(mix.s-original_net.s[band_ix]))),
     physical_qualification='NOT_ESTABLISHED',scope='same-device withheld Thru repeat; no interpolation')
-  # One port: the same standards read at port 1 and an independent mismatch.
+  # Each port by itself: the same standards read at both ports and an independent mismatch.
   cal=Calibration(page,'SOL')
-  for kind,role,name in roles3:cal.known(kind,name);cal.files(**{kind:f'Measured{role}P1.s1p'})
-  cal.files(dut='IndependentMismatchP1.s1p')
-  direct,_,_=corrected(cal,'sol-direct-original-known.s1p',len(common));np.testing.assert_array_equal(direct.f,common)
+  for kind,role,name in roles3:cal.known(kind,name);cal.files(**{kind:[f'Measured{role}P{port}.s1p' for port in (1,2)]})
+  cal.files(dut=[f'IndependentMismatchP{port}.s1p' for port in (1,2)]);cal.run(len(common));sol_delta=[]
+  for port in (2,1):  # port 1 last: it is compared with the local jobs below
+   path=Path(tmp)/f'sol-direct-p{port}.s1p';path.write_bytes(cal.export(f'IndependentMismatchP{port} 埠 {port}'));direct=rf.Network(str(path))
+   np.testing.assert_array_equal(direct.f,common);np.testing.assert_allclose(direct.s[:,0,0],refs[:,0,port-1],rtol=1e-8,atol=1e-10);sol_delta.append(float(np.max(abs(direct.s[:,0,0]-refs[:,0,port-1]))))
+  report['browser_sol_both_ports']=dict(points=len(common),max_reference_delta=max(sol_delta))
   assert not errors,errors;browser.close()
  # The same data through hashed local jobs: manifest -> subprocess -> original-grid SnP.
  from local_job_reference import run_local_job,source

@@ -61,9 +61,9 @@
 .b-design-boards i{display:block;height:23px;border-radius:4px;background:linear-gradient(#23272b 0 7px,#c9a45a 7px 10px,#23272b 10px 12px,#e2bd72 12px 15px,#23272b 15px 17px,#c9a45a 17px 20px,#23272b 20px);border-left:4px solid var(--c);max-width:493px}
 .b-cal-fail{position:absolute;inset:0;overflow:auto;display:grid;place-items:center;padding:26px}.b-cal-fail>div{width:min(669px,100%)}#bench .b-cal-fail .b-note{margin:7px 0 19px}
 .b-fail-table{max-height:46vh;overflow:auto;margin-bottom:23px}.b-fail-table>div{display:grid;grid-template-columns:132px minmax(0,1fr) 132px 79px;gap:12px;padding:8px 0;border-bottom:1px solid var(--b-line)}.b-fail-table span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.b-fail-table span:last-child{text-align:right}.b-fail-table .odd{color:#bd2424;font-weight:640}
-#bench :is(.b-form,.b-result-head) .b-note.b-bad{color:#bd2424}
+#bench :is(.b-form,.b-result-head,.b-opt-fields) .b-note.b-bad{color:#bd2424}.b-opt-fields>.b-note{grid-column:1/-1}
 #bench .b-kinds{gap:2px;margin-bottom:9px}#bench .b-kinds .b-seg-item{padding:6px 11px}
-.b-kit{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.b-kit :is(th,td){padding:7px 0;border-bottom:1px solid var(--b-line);text-align:left;font-weight:400;white-space:nowrap}.b-kit th{padding:0 0 5px;color:var(--b-mute);font-size:12.5px}.b-kit :is(th,td):nth-child(n+3){text-align:right}.b-kit td:nth-child(2){font-weight:600}.b-kit .odd{color:#bd2424;font-weight:640}
+.b-kit{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.b-kit :is(th,td){padding:7px 0;border-bottom:1px solid var(--b-line);text-align:left;font-weight:400;white-space:nowrap}.b-kit th{padding:0 0 5px;color:var(--b-mute);font-size:12.5px}.b-kit :is(th,td):nth-child(n+3){text-align:right}.b-kit td:nth-child(2){font-weight:600}.b-kit .odd{color:#bd2424;font-weight:640}.b-kit .b-poor td:nth-child(2),.b-opt.b-value.b-poor>b{color:var(--b-mute);font-weight:400}
 .b-kit i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px}
 .b-form .b-opt-files .b-slot{margin:0}.b-form .b-opt-files{padding:5px 0 12px}
 .b-repeat{display:flex;align-items:center;gap:7px;color:var(--b-mute);font-size:13px;white-space:nowrap}#bench#bench .b-repeat .b-input{width:46px;text-align:right}
