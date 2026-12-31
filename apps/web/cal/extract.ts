@@ -92,7 +92,7 @@ export class ExtractView {
  }
  private field(k:Kind,label:string,title:string,id:string,files:readonly Candidate[],pick:(id:string)=>void,used:(id:string)=>string|undefined=()=>undefined):HTMLElement{
   const f=this.host.sources().find(s=>s.id===id);
-  return fileField(label,f&&shortName(f),b=>openPicker(b,title,()=>rank(slotOf(k),files).map(r=>{const m=files.find(v=>v.id===r.id)?.net;return {...r,net:m,used:used(r.id),info:m?[`${m.ports} 埠`,frequencyRange(m.freqHz.at(0)??0,m.freqHz.at(m.freqHz.length-1)??0),`${m.freqHz.length} 點`]:[]}}),id,pick));
+  return fileField(label,f&&shortName(f),b=>openPicker(this.host,b,title,()=>rank(slotOf(k),files).map(r=>{const m=files.find(v=>v.id===r.id)?.net;return {...r,net:m,used:used(r.id),info:m?[`${m.ports} 埠`,frequencyRange(m.freqHz.at(0)??0,m.freqHz.at(m.freqHz.length-1)??0),`${m.freqHz.length} 點`]:[]}}),id,pick));
  }
  /** A standard that does not fit is used as well, and carries its difference along. */
  private top(title:string,say:string,fits:readonly {kind:Kind;fit:Fit}[],save:()=>void,bad=false){

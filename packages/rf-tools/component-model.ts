@@ -14,6 +14,15 @@ export function componentImpedance(n:NetworkView,k:number,mount:Mount):C|undefin
  if(!ok(1,0))return undefined;const t=s(1,0);// Exact for a lone series or shunt element between equal ports.
  const z=mount==='series'?div({re:2*(1-t.re),im:-2*t.im},t):div(t,{re:2*(1-t.re),im:-2*t.im});return {re:z.re*r,im:z.im*r};
 }
+/** How a lone part sits between the ports, from what is true of every such part: in line S11 + S21 = 1, to ground S21 − S11 = 1.
+ * It cannot be left to S21 alone, which reads as a capacitor one way and as an inductor the other. When nothing comes through, only the reflection says something. */
+export function likelyMount(n:NetworkView):Mount{
+ if(n.ports!==2)return 'one';let line=0,ground=0,most=0;
+ for(let k=0;k<n.freqHz.length;k++){if(!usable(n,k,0,0)||!usable(n,k,1,0))continue;const a=index(n,k,0,0),b=index(n,k,1,0),r=n.data.at(a)!,x=n.data.at(a+1)!,t=n.data.at(b)!,u=n.data.at(b+1)!;line+=Math.hypot(r+t-1,x+u);ground+=Math.hypot(t-r-1,u-x);most=Math.max(most,Math.hypot(t,u))}
+ return most<.01?'one':line<=ground?'series':'shunt';
+}
+/** Capacitance or inductance that the reactance alone stands for at one frequency; it runs away towards the resonance, and beyond it there is none. */
+export const valueAt=(kind:ComponentModel['kind'],f:number,x:number)=>{const v=kind==='inductor'?x/(2*Math.PI*f):-1/(2*Math.PI*f*x);return v>0?v:NaN};
 /** R-L with parallel C, or R-L-C in series. Lossless reactances are straight lines in ω², so two
  * least-squares lines give L and C below the first resonance; no iteration, no starting guess. */
 export function componentModel(n:NetworkView,mount:Mount):ComponentModel{

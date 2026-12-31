@@ -10,7 +10,7 @@ export const OWN='[data-legend],[data-inset],[data-note],[data-marker],[data-ref
 /** Room beside the plot that belongs to an axis. */
 const BESIDE=76,BELOW=48;
 /** Wheel zoom at the pointer, a box to zoom into, and axes that are pulled along. Over the numbers of an axis only that axis changes. It uses the geometry of the renderer. */
-export function attachView(host:BenchHost,chart:HTMLElement,plot:Plot,curves:Curve[],size:DisplaySize|undefined,boxing:()=>boolean,/** Something is being drawn on the chart. */drawing:()=>boolean,again:()=>void){
+export function attachView(host:Pick<BenchHost,'dispatch'|'report'>,chart:HTMLElement,plot:Plot,curves:Curve[],size:DisplaySize|undefined,boxing:()=>boolean,/** Something is being drawn on the chart. */drawing:()=>boolean,again:()=>void){
  const svg=chart.querySelector('svg');if(!svg||plot.kind!=='xy'||!curves.some(c=>!c.hidden))return;
  const seen=viewport(plot,curves,size??false),l=seen.layout,x0=l.left,x1=l.width-l.right,y0=l.top,y1=l.height-l.bottom;
  const at=(e:MouseEvent)=>{const m=svg.getScreenCTM()?.inverse();if(!m)return null;const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(m);return {x:(p.x-x0)/(x1-x0),y:1-(p.y-y0)/(y1-y0)}};

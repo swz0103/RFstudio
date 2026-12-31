@@ -3,10 +3,13 @@
 interface Level{box:HTMLElement;from:HTMLElement}
 const open:Level[]=[];
 /** The field itself, or the one that took its place when the panel was drawn anew. */
-const field=(from:HTMLElement)=>{const name=from.getAttribute('aria-label');return from.isConnected||!name?from:(document.querySelector('#bench dialog[open]')??document.getElementById('bench'))?.querySelector<HTMLElement>(`[aria-label="${CSS.escape(name)}"]`)??from};
+const field=(from:HTMLElement)=>{if(from.isConnected)return from;const {place}=from.dataset,name=from.getAttribute('aria-label'),at=place?`[data-place="${CSS.escape(place)}"]`:name&&`[aria-label="${CSS.escape(name)}"]`;return at&&(document.querySelector('#bench dialog[open]')??document.getElementById('bench'))?.querySelector<HTMLElement>(at)||from};
+let held=false;
+/** The boxes stay open while `work` draws the page behind them anew. */
+export function keepPopover(work:()=>void){held=true;try{work()}finally{held=false}}
 /** Closes the box on top. */
-export function closePopover(focus=false){const top=open.pop();if(!top)return;top.box.remove();const from=field(top.from);from.setAttribute('aria-expanded','false');if(focus)from.focus()}
-const closeDownTo=(keep:(l:Level)=>boolean)=>{while(open.length&&!keep(open.at(-1)!))closePopover()};
+export function closePopover(focus=false){if(held)return;const top=open.pop();if(!top)return;top.box.remove();const from=field(top.from);from.setAttribute('aria-expanded','false');if(focus)from.focus()}
+const closeDownTo=(keep:(l:Level)=>boolean)=>{while(!held&&open.length&&!keep(open.at(-1)!))closePopover()};
 document.addEventListener('pointerdown',e=>{const t=e.target as Node;closeDownTo(l=>l.box.contains(t)||l.from.contains(t)||field(l.from).contains(t))});
 // Escape closes the box on top wherever the keyboard is.
 document.addEventListener('keydown',e=>{if(e.key!=='Escape'||!open.length||open.at(-1)!.box.contains(e.target as Node))return;e.preventDefault();e.stopImmediatePropagation();closePopover(true)},true);

@@ -38,7 +38,7 @@ export class CurvePick{
  private first(s:Source){const d=this.host.parsed(s.id),c=d?.table?listed(d.table):[];if(c.length<2)return undefined;const v=readCurve(d,{file:s.id,x:c[0]!,y:c[1]!});return typeof v==='string'?undefined:v.points}
  /** Shown while no file is chosen. */
  chooser(ways:readonly (readonly [string,()=>void])[],importing:()=>void,change:()=>void){
-  return fileField('檔案',undefined,b=>openPicker(b,'檔案',()=>this.host.sources().map(s=>{const d=this.host.parsed(s.id),n=d?.net;return {id:s.id,name:shortName(s),best:false,...(n?{net:n}:{}),reason:d?undefined:'讀不到',info:n?[`${n.ports} 埠`,frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0),`${n.freqHz.length} 點`]:[]}}),'',id=>{this.file=id;change()},undefined,ways,importing));
+  return fileField('檔案',undefined,b=>openPicker(this.host,b,'檔案',()=>this.host.sources().map(s=>{const d=this.host.parsed(s.id),n=d?.net;return {id:s.id,name:shortName(s),best:false,...(n?{net:n}:{}),reason:d?undefined:'讀不到',info:n?[`${n.ports} 埠`,frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0),`${n.freqHz.length} 點`]:[]}}),'',id=>{this.file=id;change()},undefined,ways,importing));
  }
  rows(change:()=>void,modes:readonly Mode[]=['db','phase-unwrapped']):HTMLElement[]{
   this.allowed=modes;

@@ -45,7 +45,7 @@ export function initBench(host:BenchHost):Bench{
  keepIn(host);const root=el('div','bench');root.id='bench';
  let page:Page='desk',queued=false,only=false,due=false;
  const log:{depth:number;text:string;at:string}[]=[],ribbon=new Ribbon();
- const chart:ChartPage=new ChartPage(host,new FigureOutput(host),{changed:()=>refresh(),curve:id=>curve(undefined,id)}),tools=new ToolsPage(host,{chart:()=>go('chart')},()=>refresh()),cal=new CalPage(host,()=>go('chart'),ids=>{go('analysis');tools.open('規格判定');tools.judge(ids)},()=>refresh()),last=new LastPage(host);
+ const chart:ChartPage=new ChartPage(host,new FigureOutput(host),{changed:()=>refresh(),curve:id=>curve(undefined,id)}),tools=new ToolsPage(host,{chart:()=>go('chart')},()=>refresh()),cal=new CalPage(host,()=>go('chart'),(tool,ids)=>{go('analysis');tools.take(tool,ids)},()=>refresh()),last=new LastPage(host);
  const desk=new HomePage(host,()=>go(last.page),()=>{go('chart');void chart.fresh()},()=>go('diagram'),()=>about());
  const diagram=new DiagramPage(host,{chart(id){host.openPlot(id);go('chart')},budget(r){loadBudget(chainRows(r.chain));go('analysis');tools.open('串接預算')},changed:()=>refresh()});
  const sheet=el('main','b-sheet',chart.root,cal.root,tools.root,diagram.root);

@@ -158,7 +158,7 @@ export class DiagramProps{
   const pick=(to:string)=>{
    if(!to){s.edit(d=>setParams(d,[one.id],{fileId:undefined,atGHz:undefined,gainDb:undefined}));return}
    const f=this.host.parsed(to)!.net!.freqHz,ghz=s.drawing.shapes.find(q=>q.id!==one.id&&q.params?.fileId)?.params?.atGHz??one.params?.atGHz??f.at(f.length>>1)!/1e9;this.gains([{id:one.id,name,fileId:to}],ghz)};
-  const b=act(now?shortName(now):id?'檔案已刪除':'選檔案',()=>openPicker(b,'實測檔',()=>all.flatMap(q=>{const n=this.host.parsed(q.id)?.net;return n?[{id:q.id,name:q.alias??q.name,net:n,best:false,reason:n.ports===2?undefined:'需要二埠檔',info:[`${n.ports} 埠`,frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0),`${n.freqHz.length} 點`]}]:[]}),id??'',pick),'b-link bd-file','實測檔');b.title=now?.name??'';return [row('實測檔',b)];
+  const b=act(now?shortName(now):id?'檔案已刪除':'選檔案',()=>openPicker(this.host,b,'實測檔',()=>all.flatMap(q=>{const n=this.host.parsed(q.id)?.net;return n?[{id:q.id,name:q.alias??q.name,net:n,best:false,reason:n.ports===2?undefined:'需要二埠檔',info:[`${n.ports} 埠`,frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0),`${n.freqHz.length} 點`]}]:[]}),id??'',pick),'b-link bd-file','實測檔');b.title=now?.name??'';return [row('實測檔',b)];
  }
  private gains(parts:Parameters<typeof readGains>[1],ghz:number){try{const next=readGains(this.store.drawing,parts,ghz,id=>this.host.parsed(id)?.net);this.store.edit(()=>next)}catch(e){this.host.report((e as Error).message);this.render()}}
  private link(one:Shape):HTMLElement[]{

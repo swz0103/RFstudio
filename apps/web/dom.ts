@@ -48,7 +48,7 @@ export function refill(box:Element,...children:(Node|string)[]):void{
 const GLYPH:Record<string,string>={
  undo:'M9 7H4V2M4 7a9 9 0 1 1-1 7',redo:'M15 7h5V2M20 7a9 9 0 1 0 1 7',
  fit:'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',box:'M4 4h4M12 4h4M20 4v4M20 12v4M4 8v4M4 16v4h4M12 20h4M14 14l7 3-3 1-1 3z',
- close:'M6 6l12 12M18 6L6 18',pin:'M4 5h16v14H4zM14.500 5v14',tick:'M5 12.500l4.500 4.500L19 7.500',plus:'M12 5v14M5 12h14',file:'M6 3h8l4 4v14H6zM9 14l2-3 2 4 2-3',more:'M6 12h.01M12 12h.01M18 12h.01',
+ close:'M6 6l12 12M18 6L6 18',pin:'M4 5h16v14H4zM14.500 5v14',tick:'M5 12.500l4.500 4.500L19 7.500',minus:'M6 12h12',full:'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7',small:'M19 11h-6V5M13 11l7-7M5 13h6v6M11 13l-7 7',plus:'M12 5v14M5 12h14',file:'M6 3h8l4 4v14H6zM9 14l2-3 2 4 2-3',more:'M6 12h.01M12 12h.01M18 12h.01',
 };
 export function glyph(name:keyof typeof GLYPH|string):SVGSVGElement{
  const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');s.classList.add('b-glyph');

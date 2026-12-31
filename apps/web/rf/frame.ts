@@ -17,7 +17,7 @@ import {isOwn,ownFiles,ownRows,pasteIn,typeIn} from './own-data';
 import {chartsFor,figureToChart} from './to-chart';
 interface Ready{readonly id:string;readonly name:string;readonly info:string;readonly net?:NetworkView|undefined;/** Curve of a file without a network. */readonly points?:Curve['points']|undefined}
 /** One RF tool: the answer as the headline, one picture, and what it depends on beside it. */
-export interface RfTool{readonly root:HTMLElement;label:string;open():void;/** The files that come next were asked for here, so the tool uses them. */expect():void;/** What was asked for is no longer waited for. */forget():void;/** Files have arrived. */receive(ids:readonly string[]):void;/** Text pasted while the tool is on screen. */paste(text:string):void}
+export interface RfTool{readonly root:HTMLElement;label:string;open():void;/** The files that come next were asked for here, so the tool uses them. */expect():void;/** What was asked for is no longer waited for. */forget():void;/** Files have arrived. */receive(ids:readonly string[]):void;/** These files take the place of what the tool showed. */showFiles(ids:readonly string[]):void;/** Text pasted while the tool is on screen. */paste(text:string):void}
 export {remembered,type NetFile} from './remembered';
 export const RED='#cf3b2e',GREEN='#1b8a4b',BLUE='#1f5fa8',ORANGE='#d6453d';
 /** Said wherever a result is read from a file with points that its calibration does not vouch for. */
@@ -40,6 +40,7 @@ export abstract class ToolFrame implements RfTool{
  expect(use:(ids:readonly string[])=>void=ids=>this.bring(ids)){this.waiting=use}
  forget(){this.waiting=undefined}
  receive(ids:readonly string[]){const use=this.waiting;if(!use)return;this.waiting=undefined;use(ids);this.render()}
+ showFiles(ids:readonly string[]){this.forget();this.bring(ids);this.render()}
  /** The first of these files that fits. */
  protected fitting(ids:readonly string[],why:(f:NetFile)=>string|undefined){return this.files().find(f=>ids.includes(f.source.id)&&!why(f))?.source.id??''}
  protected bring(ids:readonly string[]){const id=this.fitting(ids,f=>this.reason(f,this.why0));if(id)this.chosen=id;else this.host.report('已匯入，但這個工具用不上；原因在「選檔案」裡')}
@@ -86,7 +87,7 @@ export abstract class ToolFrame implements RfTool{
   const f=find()??(this.example?(typeIn(this.host,this.example),find()):undefined);this.chosen=f?.source.id??'';return f;
  }
  protected fileRow(why:(f:NetFile)=>string|undefined,f:NetFile|undefined,change:()=>void=()=>{}){
-  const field=fileField('資料',f&&shortName(f.source),b=>openPicker(b,'資料',()=>{const rows=this.files().map(({source,net},i)=>({id:source.id,name:source.alias??source.name,net,best:false,reason:this.reason({source,net},why),info:[`${net.ports} 埠`,frequencyRange(net.freqHz.at(0)??0,net.freqHz.at(net.freqHz.length-1)??0),`${net.freqHz.length} 點`],i}));return rows.sort((a,b)=>Number(!!a.reason)-Number(!!b.reason)||a.i-b.i)},this.chosen,id=>{this.chosen=id;change();this.render()},undefined,this.ways(id=>{change();this.use(id)}),()=>this.expect(ids=>{const id=this.fitting(ids,q=>this.reason(q,why));if(id){change();this.chosen=id}})));
+  const field=fileField('資料',f&&shortName(f.source),b=>openPicker(this.host,b,'資料',()=>{const rows=this.files().map(({source,net},i)=>({id:source.id,name:source.alias??source.name,net,best:false,reason:this.reason({source,net},why),info:[`${net.ports} 埠`,frequencyRange(net.freqHz.at(0)??0,net.freqHz.at(net.freqHz.length-1)??0),`${net.freqHz.length} 點`],i}));return rows.sort((a,b)=>Number(!!a.reason)-Number(!!b.reason)||a.i-b.i)},this.chosen,id=>{this.chosen=id;change();this.render()},undefined,this.ways(id=>{change();this.use(id)}),()=>this.expect(ids=>{const id=this.fitting(ids,q=>this.reason(q,why));if(id){change();this.chosen=id}})));
   // Made-up numbers are on screen: measured files of the project are one press away.
   const other=f&&isOwn(f.source.id)?this.files().filter(q=>!isOwn(q.source.id)&&!this.reason(q,why)).slice(0,3):[],ready=other.length?el('div','b-ready-row','改用',...other.map(q=>{const b=act(shortName(q.source),()=>{change();this.use(q.source.id)},'b-link');b.title=q.source.name;return b})):'';
   return f&&isOwn(f.source.id)?el('div','b-own',field,ready,...ownRows(this.host,f.source.id,this.noisy,id=>{this.chosen=id;this.render()})):field;

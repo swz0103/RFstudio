@@ -25,7 +25,7 @@ export class LimitsTool extends ToolFrame{
  private readonly why=()=>undefined;/** Pictures in one document must not share names. */private drawn=0;
  /** Files judged together, in the order they were chosen. */private get group():readonly string[]{return this.store.value.files}
  private together(ids:readonly string[]){const s=this.store.value,files=ids.length>1?[...ids]:[];if(JSON.stringify(files)===JSON.stringify(s.files))return;s.files=files;this.store.save()}
- judge(ids:readonly string[]){this.settle();this.together(ids);this.chosen=ids[0]??'';this.render()}
+ override showFiles(ids:readonly string[]){this.settle();this.together(ids);this.chosen=ids[0]??'';this.render()}
  /** Another project, or a step that was taken back, brings its own file to show. */
  private settle(){const s=this.store.value;if(s===this.seen)return;this.seen=s;if(s.shown)this.chosen=s.shown}
  protected render(){
@@ -64,7 +64,7 @@ export class LimitsTool extends ToolFrame{
  /** Worst answer of a file over all rows of the specification. */
  private sum(v:readonly (Verdict|string)[]):Verdict['state']|undefined{if(!v.length||v.some(q=>typeof q==='string'))return undefined;const s=v.map(q=>(q as Verdict).state);return s.includes('fail')?'fail':s.every(q=>q==='pass')?'pass':'partial'}
  private more(all:readonly NetFile[],f:NetFile):HTMLElement|string{
-  if(all.length<2)return '';const b=act(this.group.length>1?'換一起判定的檔案':'一起判定多個檔案',()=>openPicker(b,'一起判定的檔案',()=>all.map(({source,net})=>({id:source.id,name:shortName(source),net,best:false,reason:net.ports===f.net.ports?undefined:`${net.ports} 埠檔，這裡要 ${f.net.ports} 埠`,info:[`${net.ports} 埠`,frequencyRange(net.freqHz.at(0)??0,net.freqHz.at(net.freqHz.length-1)??0),`${net.freqHz.length} 點`]})),'',()=>{},{on:this.group.length>1?this.group:[f.source.id],set:ids=>{this.together(ids);if(ids.length&&!ids.includes(this.chosen))this.chosen=ids[0];this.render()}}),'b-link b-blue');
+  if(all.length<2)return '';const b=act(this.group.length>1?'換一起判定的檔案':'一起判定多個檔案',()=>openPicker(this.host,b,'一起判定的檔案',()=>all.map(({source,net})=>({id:source.id,name:shortName(source),net,best:false,reason:net.ports===f.net.ports?undefined:`${net.ports} 埠檔，這裡要 ${f.net.ports} 埠`,info:[`${net.ports} 埠`,frequencyRange(net.freqHz.at(0)??0,net.freqHz.at(net.freqHz.length-1)??0),`${net.freqHz.length} 點`]})),'',()=>{},{on:this.group.length>1?this.group:[f.source.id],set:ids=>{this.together(ids);if(ids.length&&!ids.includes(this.chosen))this.chosen=ids[0];this.render()}}),'b-link b-blue');
   b.setAttribute('aria-haspopup','listbox');return el('div','b-cal-links',b);
  }
  private verdict(v:Verdict){return STATE[v.state]+(v.state==='pass'||v.state==='fail'?` ${v.margin!<0?'差':'餘'} ${amount(Math.abs(v.margin!))} dB`:v.missing?` ${range(v.missing)}`:'')}

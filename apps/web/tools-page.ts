@@ -61,7 +61,8 @@ export class ToolsPage {
  ribbon():Group[]{return GROUPS.map(([name,list])=>({name,many:true,tools:list.map(n=>{const t=ANALYSES.find(a=>a.name===n)!;return {icon:t.icon,text:n,on:t===this.analysis,run:()=>this.open(t)}})}))}
  paste(text:string){this.made.get(this.analysis)?.paste(text)}
  receive(ids:readonly string[]){this.made.get(this.analysis)?.receive(ids)}
- judge(ids:readonly string[]){for(const [t,v] of this.made)if(t===this.analysis&&v instanceof LimitsTool)v.judge(ids)}
+ /** Opens an analysis with these files in it. */
+ take(name:string,ids:readonly string[]){this.open(name);this.made.get(this.analysis)?.showFiles(ids)}
  /** Files came or went while a tool is on screen. */
  update(){if(!this.root.hidden&&!this.own.contains(document.activeElement?.closest('input')??null))this.made.get(this.analysis)?.open()}
 }
