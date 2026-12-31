@@ -24,7 +24,7 @@ export function methodSteps(m:Method,ports:2|4,unknownThru=false,inTime=false):H
  }
 }
 export function kitSteps(limit:number):HTMLElement{
- return steps([['每個校正件各算一次，取最接近量測的參數',v('Γ','模型'),' = ',v('Γ','端'),exp('−2γℓ')],['整段頻率裡差最多的那一點',v('Δ'),' = max |',v('Γ','量測'),' − ',v('Γ','模型'),'|'],[`差 ${limit} 以內才能用在校正`,v('Δ'),` ≤ ${limit}　(${Math.round(20*Math.log10(limit))} dB)`]]);
+ return steps([['每個校正件各算一次，取最接近量測的參數',v('Γ','模型'),' = ',v('Γ','端'),exp('−2γℓ')],['整段頻率裡差最多的那一點',v('Δ'),' = max |',v('Γ','量測'),' − ',v('Γ','模型'),'|'],[`差 ${limit} 以內才算符合`,v('Δ'),` ≤ ${limit}　(${Math.round(20*Math.log10(limit))} dB)`]]);
 }
 export function extractSteps(kind:'open'|'short'|'load'|'thru'):HTMLElement{
  const w=v('ω'),delay:Step=['扣掉偏移線的延遲與損耗',v('Γ','端'),' ≈ ',v('Γ','量測'),exp('2γℓ'),' ,  ',v('γℓ'),' ≈ ',v('jωτ'),' + ',v('α'),'√f'];

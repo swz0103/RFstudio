@@ -21,3 +21,16 @@ test('load and thru',()=>{
  const thru=extractKit(standard('thru',{},{delayPs:42,lossGohmPerS:1,offsetZ0:50},20e9,1e-5),'thru',0,20e9,.05).fit;assert.ok(Math.abs(thru.offset.delayPs-42)<.05,JSON.stringify(thru.offset));
  assert.throws(()=>extractKit(standard('open',{C0:5e-14},{delayPs:30,lossGohmPerS:0,offsetZ0:50},1e9,0,3),'open',0,1e9,.05),/4 個點/);
 });
+test('a standard that does not fit still gives the closest parameters, and says how far off they are',()=>{
+ const off={delayPs:30,lossGohmPerS:1.5,offsetZ0:50},poor=extractKit(standard('open',{C0:50e-15},off,20e9,.05),'open',0,20e9,.05).fit;
+ assert.ok(!poor.accepted&&poor.maxError>.05);assert.ok(Object.values(poor.parametersSI).every(Number.isFinite));
+ // Delay and capacitance trade against each other; what they do together is what the reading shows.
+ const lag=fit=>fit.offset.delayPs+fit.parametersSI.C0*50*1e12;assert.ok(Math.abs(lag(poor)-32.5)<1.5,String(lag(poor)));
+});
+test('a line measured through long cables gives a delay, not an impedance no line has',()=>{
+ const fs=require('node:fs'),path=require('node:path'),{parseTouchstone}=require('../../build/packages/parsers/touchstone');
+ const read=f=>{const n=parseTouchstone(f,fs.readFileSync(path.join(__dirname,'../fixtures/measured/pcb-sma-multiline',f),'utf8'));return extractKit(n,'thru',n.freqHz.at(0),n.freqHz.at(n.freqHz.length-1),.05).fit};
+ const short=read('line_0_0mm.s2p'),long=read('line_50_0mm.s2p');for(const q of [short,long]){assert.ok(!q.accepted);assert.ok(q.offset.offsetZ0>.5&&q.offset.offsetZ0<2,JSON.stringify(q.offset));assert.ok(q.offset.lossGohmPerS<20);assert.equal(q.maxHz,20e9)}
+ // 50 mm of board at an effective permittivity between 2.5 and 4.5.
+ const more=long.offset.delayPs-short.offset.delayPs;assert.ok(more>50e-3*Math.sqrt(2.5)/299792458e-12&&more<50e-3*Math.sqrt(4.5)/299792458e-12,String(more));
+});

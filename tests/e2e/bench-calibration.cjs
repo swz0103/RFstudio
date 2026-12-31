@@ -134,6 +134,21 @@ const pass = n => console.log('PASS', n);
     await button('用在校正').click(); for (const [k, v] of [['短路', 'model'], ['開路', 'model'], ['匹配', 'ideal'], ['直通', 'ideal']]) assert.equal(await p.getByLabel(k + '的定義').inputValue(), v, k + ': only what fits is used');
     assert.deepEqual([await p.getByLabel('開路 C0').inputValue(), await p.getByLabel('短路 L0').inputValue(), await p.getByLabel('短路 延遲').inputValue()].map(v => Math.round(Number(v) * 100) / 100), [60, 20, 25]);
     pass('a whole kit is extracted at once, and only the standards that fit are used');
+
+    // One that does not fit still has its closest values: plain, marked, and used only on a press of its own.
+    const poor = p.locator('.b-kit .b-poor'), look = (l, k) => l.evaluate((e, k) => getComputedStyle(e)[k], k), take = async press => { const wait = p.waitForEvent('download'); await press(); const d = await wait; return { name: d.suggestedFilename(), text: fs.readFileSync(await d.path(), 'utf8') }; };
+    await button('SOL').click(); await button('參數萃取').click(); await ready('2 個可用，匹配不合'); const [who, value, delay, far] = (await poor.innerText()).split(/[\t\n]+/).map(v => v.trim());
+    assert.equal(who, '匹配'); assert.match(value, /^[\d.]+ Ω$/); assert.match(delay, /^[\d.]+$/); assert.ok(Number(far) > .05); assert.equal(await look(poor.locator('td').nth(1), 'fontWeight'), '400', 'not the look of a result'); assert.equal(await look(poor.locator('td').last(), 'color'), 'rgb(189, 36, 36)');
+    await button('匹配').click(); await ready('這個檔案和匹配的模型不合'); assert.equal(await p.locator('.b-value.b-poor').count(), 5); assert.match(await p.locator('.b-cal-design .b-result-head:visible').innerText(), new RegExp(`最多差 ${far}（[\\d.]+ GHz），數值只供參考`)); assert.ok(await button('用在校正').isDisabled());
+    const model = await take(() => button('輸出模型檔').click()); assert.equal(model.name, '匹配_模型_不合.s1p'); assert.match(model.text, new RegExp(`^! 和量測最多差 ${far}，超過 0\\.05`, 'm'));
+    await button('整組').click(); await button('連不合的一起用').click(); await p.waitForFunction(() => /其中匹配不合模型$/.test(document.querySelector('#status').textContent)); const warning = p.locator('.b-opt-fields .b-bad'); assert.equal(await warning.count(), 1); assert.equal(await p.getByLabel('匹配的定義').inputValue(), 'model');
+    assert.equal(Number(JSON.parse((await take(() => button('儲存校正件').click())).text).standards.load.values.misfit), Number(far));
+    await p.locator('#file').setInputFiles([file('board.s1p', f => turn(f, 10))]); await p.waitForFunction(() => /^已匯入/.test(document.querySelector('#status').textContent)); await choose('待測件', 'board'); await button('開始校正').click(); const top = p.locator('.b-cal-result .b-result-head'), said = `匹配的參數和量測最多差 ${Number(far)}，結果可能不準`; await top.getByText(said).waitFor();
+    assert.match((await take(() => button('輸出 S1P').click())).text, /^! 標準件：.*匹配 電阻=.*（和量測最多差 [\d.]+，不合模型）/m);
+    await p.evaluate(() => { delete window.showSaveFilePicker; }); const project = p.waitForEvent('download'); await p.keyboard.press('Control+s'); const bytesOf = fs.readFileSync(await (await project).path()); await p.goto(url); await p.locator('#bench').waitFor(); await p.locator('#project').setInputFiles({ name: 'a.rfproject', mimeType: 'application/octet-stream', buffer: bytesOf }); await p.waitForFunction(() => /已開啟/.test(document.querySelector('#status').textContent));
+    await go('校正'); await top.getByText(said).waitFor(); await button('改設定').click(); await button('標準件與選項').click(); assert.equal(await warning.count(), 1);
+    await p.getByLabel('匹配 電阻').fill('50'); await p.keyboard.press('Enter'); await warning.waitFor({ state: 'detached' }); await button('開始校正').click(); await top.waitFor(); assert.equal(await top.getByText('結果可能不準').count(), 0, 'a value typed by hand is no longer the extracted one');
+    pass('a standard that does not fit still shows its closest values, and carries the warning along when it is used');
   }
 
   // SOLR: a 4 mm line whose length nobody tells the program, and the definitions kept in a file.
