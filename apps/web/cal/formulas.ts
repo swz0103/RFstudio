@@ -10,6 +10,8 @@ export type Step=readonly [string,...Part[]];
 export function steps(list:readonly Step[],note=''):HTMLElement{
  const box=el('div','b-steps');list.forEach(([text,...math],i)=>{const m=row(...math);m.setAttribute('role','math');box.append(el('div','w-step',el('p','',el('b','',String(i+1)),text),m))});if(note)box.append(el('p','b-steps-note',note));return box;
 }
+/** The two readings that an open and a short at the plane would give come out of the thru and two pairs of equal reflects. */
+const reflectSteps=(both:string):Step[]=>[['標準件隔著直通看，會變成倒數',v('Γ'),'  ⟷  1 / ',v('Γ')],[`${both}各成一對，找出 Γ = ±1 的讀值`,v('m','+'),' ,  ',v('m','−')],['匹配的值由檔案的低頻算出',v('y','L'),' = ',v('Z','0'),'(1/',v('R'),' + ',v('jωC'),')'],['讀值換成導納，誤差就知道了',v('y'),' = ',v('y','L'),frac([v('q'),'(',v('m'),')'],[v('q'),'(',v('m','L'),')']),' ,  ',v('q'),' = ',frac([v('m'),' − ',v('m','+')],[v('m'),' − ',v('m','−')])]];
 const three=():Step=>['三個已知的反射，解出每一埠的三個誤差',v('Γ','m'),' = ',v('e','00'),' + ',frac([v('e','10'),v('e','01'),v('Γ')],['1 − ',v('e','11'),v('Γ')])];
 export function methodSteps(m:Method,ports:2|4,unknownThru=false,inTime=false):HTMLElement{
  const many=ports===4;
@@ -19,9 +21,23 @@ export function methodSteps(m:Method,ports:2|4,unknownThru=false,inTime=false):H
   case 'sol':return steps([three(),['反過來算出待測件',v('Γ'),' = ',frac([v('Γ','m'),' − ',v('e','00')],[v('e','10'),v('e','01'),' + ',v('e','11'),'(',v('Γ','m'),' − ',v('e','00'),')'])]]);
   case 'solt':return steps([three(),['直通：解出另一埠的匹配',v('e','22'),' = ',frac([v('x')],[v('e','10'),v('e','01'),' + ',v('e','11'),v('x')]),' ,  ',v('x'),' = ',v('S','11m'),' − ',v('e','00')],['傳輸追蹤',v('e','10'),v('e','32'),' = ',v('S','21m'),'(1 − ',v('e','11'),v('e','22'),')']],many?'四個埠各做一次步驟 1，再用三個直通接起來':'');
   case 'trl':case 'mtrl':return steps([['直通與傳輸線，各量一次',v('T','T'),' = ',v('A'),v('B'),' ,  ',v('T','L'),' = ',v('A'),v('L'),v('B')],['相除後的特徵值，就是傳播常數',v('T','L'),v('T','T','−1'),' = ',v('A'),v('L'),v('A','','−1'),' ,  ',v('λ'),' = ',exp('±γΔℓ')],['反射：兩埠相同，定出剩下的未知數',v('Γ','1'),' = ',v('Γ','2')],['扣掉兩側',v('T','DUT'),' = ',v('A','','−1'),v('T','M'),v('B','','−1')]],m==='mtrl'?'線越多，每個頻率越容易有合適的線長差':many?'埠 1 分別和埠 2、3、4 做一次，再接起來':'');
+  case 'lrm':case 'lrrm':return steps(reflectSteps(m==='lrm'?'短路、匹配':'短路、開路'));
   case 'deembed':return steps([['量到的是三段相接',v('T','M'),' = ',v('T','左'),v('T','DUT'),v('T','右')],['兩側各乘反矩陣，只留下待測件',v('T','DUT'),' = ',v('T','左','−1'),v('T','M'),v('T','右','−1')]]);
   default:return steps([['直通板是左右兩半相接',v('T','2×'),' = ',v('T','左'),v('T','右')],['左右對稱，所以能分成兩半',v('S','21','2'),' = ',v('S','21,2×'),'(1 − ',v('S','22','2'),')'],['再從量測扣掉兩半',v('T','DUT'),' = ',v('T','左','−1'),v('T','M'),v('T','右','−1')]],'只適合左右一樣的治具');
  }
+}
+const square=()=>el('span','b-math-v','|',v('S','校正'),' − ',v('S','線'),'|',el('sup','','2'));
+/** How the methods are told apart. */
+export function compareSteps(pass:number,smooth:number):HTMLElement{
+ return steps([['沒用到的線校正後，應該是一條均勻的線',v('Z','c'),' ,  ',v('γℓ'),' = ',v('jωτ'),' + ',v('α'),'√f'],['只用低頻段，找出最接近的阻抗、延遲和損耗','min Σ',square()],['對不上的部分就是誤差',v('ε'),' = ( ',frac(['1'],['4']),' Σ',square(),el('span','b-math-v',' )',el('sup','','1/2'))],[`平均 ${smooth/1e9} GHz 的寬度，找出 ε 還沒超過 ${pass*100} % 的最高頻率`,v('ε'),'(',v('f'),` ≤ `,v('f','上限'),`) ≤ ${pass*100} %`],['用到這個頻率為止的資料再配一次，直到上限不變',v('f','上限'),' → ',v('f','上限')]],'線的阻抗沒有先假設，所以整體阻抗差一個比例時看不出來；要一起看「需要先相信」什麼。電容、電感和廠商資料接不接近，不用來選方法。');
+}
+/** What the pads add, and how it is taken off. */
+export function padSteps(measured:boolean,bridged:boolean):HTMLElement{
+ const w=v('jω');
+ return steps([['兩埠之間是待測件，兩埠到地是焊墊',v('Z'),' = −',frac(['1'],[v('Y','21')]),' ,  ',v('Y','地'),' = ',v('Y','11'),' + ',v('Y','21')],
+  measured?['空焊墊板直接量到電容',v('C'),' = ',frac(['Im ',v('Y','地,空')],[v('ω')])]:['低頻時，到地的部分就是焊墊的電容',v('C'),' = ',frac(['Im ',v('Y','地')],[v('ω')])],
+  ...(bridged?[['短接板扣掉空焊墊，剩下焊墊加短接的電感',w,'(',v('L','焊墊'),' + ',v('L','短接'),') = 1 / (',v('y','短'),' − ',v('y','空'),')'] as Step,['短接和走線一樣寬時，由多出來的電容算它的電感',v('L','短接'),' = ',v('Z','c','2'),'(',v('C','短'),' − ',v('C','空'),')'] as Step]:[]),
+  ['扣掉電容，再扣電感',v('Z','待測件'),' = ',frac(['1'],[v('y'),measured?' − ':'',...(measured?[v('y','空')]:[])]),' − ',w,v('L','焊墊')]]);
 }
 export function kitSteps(limit:number):HTMLElement{
  return steps([['每個校正件各算一次，取最接近量測的參數',v('Γ','模型'),' = ',v('Γ','端'),exp('−2γℓ')],['整段頻率裡差最多的那一點',v('Δ'),' = max |',v('Γ','量測'),' − ',v('Γ','模型'),'|'],[`差 ${limit} 以內才算符合`,v('Δ'),` ≤ ${limit}　(${Math.round(20*Math.log10(limit))} dB)`]]);

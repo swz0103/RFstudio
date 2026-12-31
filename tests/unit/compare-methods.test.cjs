@@ -31,7 +31,7 @@ const world = (load, more = {}) => {
 const simple = w => c(1 / 51.3, w * 7e-14);
 
 test('with a load that is a resistor and a capacitor LRM passes everywhere; ideal standards and a line taken as 50 ohm do not give the device', async () => {
-  const q = await compareMethods(world(simple)), at = k => q.rows.find(r => r.key === k); assert.equal(q.best, 'lrm'); assert.equal(q.top, 7e9); assert.ok(at('lrm').check.whole && at('lrm').error < 1e-6 && at('lrrm').error < 1e-6);
+  const q = await compareMethods(world(simple)), at = k => q.rows.find(r => r.key === k); assert.equal(q.best, 'lrm'); assert.equal(q.lead, 'lrm'); assert.equal(q.top, 7e9); assert.ok(at('lrm').check.whole && at('lrm').error < 1e-6 && at('lrrm').error < 1e-6);
   for (const k of ['lrm', 'lrrm']) { near(at(k).part.farads, 5.4e-12, 1e-6); near(at(k).part.henries, 4.5e-10, 1e-6); } assert.equal(at('lrm').apart, undefined); assert.ok(at('lrrm').apart < 1e-7);
   assert.ok(at('solt').error > .01 && at('solt').apart > .01, 'the reflects are not ideal'); near(at('lrm').check.lines[1].ohms, 41, 1e-5);
   // The line of TRL passes although every impedance is off by 41 / 50: that is why its assumption counts.
@@ -44,7 +44,7 @@ test('a load that changes towards the top ends what is passed, and the second wa
   const e = world(real)[1], fixed = await withLoadFromLines(e), true1 = await runCalibration({ ...e.job, admittance: f => { const v = real(2 * Math.PI * f); return c(v.re * 50, v.im * 50); } }), plain = await runCalibration(e.job); assert.ok(distance(fixed, true1, 6e9) < distance(plain, true1, 6e9) / 5, `${distance(fixed, true1, 6e9)} ${distance(plain, true1, 6e9)}`);
 });
 test('without lines nothing is recommended, a method that fails says why, and the work can be stopped', async () => {
-  const all = world(simple), none = await compareMethods(all.slice(0, 3).map(e => ({ ...e, lines: [] }))); assert.equal(none.best, undefined); assert.equal(none.top, 0); assert.ok(none.rows.every(r => r.part && r.error === undefined && r.apart === undefined)); assert.equal(none.second, undefined);
+  const all = world(simple), none = await compareMethods(all.slice(0, 3).map(e => ({ ...e, lines: [] }))); assert.equal(none.best, undefined); assert.equal(none.top, 0); assert.equal(none.lead, 'lrm'); assert.ok(none.rows.every(r => r.part && r.error === undefined && (r.key === 'lrm' ? r.apart === undefined : r.apart > 0))); assert.equal(none.second, undefined);
   const lrm = all[1], broken = { ...lrm, key: 'x', job: { ...lrm.job, measured: { ...lrm.job.measured, load: lrm.job.measured.short } } }, q = await compareMethods([broken, lrm]); assert.match(q.rows[0].reason, /不像匹配/); assert.equal(q.best, 'lrm');
   let seen = 0; assert.equal(await compareMethods(all, undefined, () => ++seen < 4), undefined); assert.equal(seen, 4); assert.equal(await withLoadFromLines(all[0]), undefined);
 });

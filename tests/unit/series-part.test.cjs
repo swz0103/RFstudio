@@ -27,7 +27,9 @@ test('capacitance to ground from the board itself, and the board without it', ()
 test('empty and bridged pads give C and L of the pads and the device alone', () => {
   const zc = 46, own = 1.22e-10, more = own / zc ** 2, dut = device(hz, board(cap)), empty = device(hz, board(undefined)), bridged = device(hz, board(w => c(.01, w * own), 1e-10, 1.44e-13, 1.4e-13, 1.5e-14, more));
   const p = padsFromBoards(dut, empty, bridged, zc), part = seriesPart(p.network), raw = seriesPart(dut); near(p.farads[0], 1.44e-13, .02, 'left'); near(p.farads[1], 1.4e-13, .02, 'right'); near(p.gapFarads, 1.5e-14, .05, 'gap'); near(p.bridgeHenries, own, .02, 'bridge'); near(p.henries, 1e-10, .06, 'pads');
-  near(part.farads, 5.4e-12, .003, 'C'); near(part.henries, 3.62e-10, .03, 'L'); assert.ok(raw.henries > 4.4e-10, 'with pads'); assert.throws(() => padsFromBoards(dut, empty, device(hz.slice(1), board(cap)), zc), /頻率點要相同/);
+  near(part.farads, 5.4e-12, .003, 'C'); near(part.henries, 3.62e-10, .03, 'L'); assert.ok(raw.henries > 4.4e-10, 'with pads'); // The empty board alone gives the capacitors; the inductance is then only what was typed.
+  const some = padsFromBoards(dut, empty, undefined, zc), typed = padsFromBoards(dut, empty, undefined, zc, 1e-10); assert.equal(some.henries, undefined); assert.deepEqual(some.farads, p.farads); near(seriesPart(some.network).henries, 4.62e-10, .03, 'pads still in'); near(seriesPart(typed.network).henries, 3.62e-10, .03, 'taken off as typed');
+  assert.throws(() => padsFromBoards(dut, empty, device(hz.slice(1), board(cap)), zc), /頻率點要相同/);
 });
 test('a little noise moves the pads by a few percent, not more', () => {
   const zc = 46, own = 1.22e-10, n = (f, k) => noise(device(hz, f), .003 * k), p = padsFromBoards(n(board(cap), 1), n(board(undefined), 1), n(board(w => c(.01, w * own), 1e-10, 1.44e-13, 1.4e-13, 1.5e-14, own / zc ** 2), 1), zc); near(p.farads[0], 1.44e-13, .08); near(p.henries, 1e-10, .25); near(seriesPart(p.network).farads, 5.4e-12, .01);

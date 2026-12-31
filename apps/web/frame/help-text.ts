@@ -1,6 +1,6 @@
 /** What a person needs to know to use each part: which file, which steps, how to read the answer, and where it stops being true.
  * The names of the analyses are the names in the ribbon; a test keeps the two lists equal. */
-export interface Topic{readonly name:string;/** One sentence. */readonly what:string;readonly needs?:string;readonly steps:readonly string[];/** How the numbers are found and where they do not hold. */readonly notes?:readonly string[]}
+export interface Topic{readonly name:string;/** One sentence. */readonly what:string;readonly needs?:string;readonly steps:readonly string[];/** From the readings to the answer, step by step. */readonly how?:readonly string[];/** How the numbers are found and where they do not hold. */readonly notes?:readonly string[];/** Papers the method comes from. */readonly papers?:readonly string[]}
 export const HELP:readonly (readonly [string,readonly Topic[]])[]=[
  ['開始',[
   {name:'匯入量測檔',what:'把儀器或試算表的檔案放進專案，原始檔會原樣保留。',needs:'Touchstone（S1P 到 S16P、TS）、CITI、CSV、TXT、XLSX、Visio 的 VSDX。',
@@ -13,8 +13,23 @@ export const HELP:readonly (readonly [string,readonly Topic[]])[]=[
  ]],
  ['校正',[
   {name:'校正',what:'用標準件的量測，把纜線和治具的影響從待測件的量測裡扣掉。',needs:'未校正的標準件與待測件的 S 參數檔；所有檔案的頻率點和參考阻抗要相同。',
-   steps:['選校正方法：SOL（各埠的反射）、SOLT（短路、開路、匹配、直通）、單線 TRL 或多線 TRL。','把所有檔案一起拖進來，會照檔名放到位置上；放錯的點檔名換掉。','填標準件的定義：理想值、廠商參數，或已知值的檔案。','按「開始校正」，再看結果上哪些頻率被標成不可信。'],
+   steps:['選校正方法：SOL（各埠的反射）、SOLT（短路、開路、匹配、直通）、LRM、LRRM、單線 TRL 或多線 TRL。不知道選哪一個時，先匯入檔案，再按「全部比較」。','把所有檔案一起拖進來，會照檔名放到位置上；放錯的點檔名換掉。','填標準件的定義：理想值、廠商參數，或已知值的檔案。','按「開始校正」，再看結果上哪些頻率被標成不可信。'],
    notes:['結果可以直接按「分析」看電容、電感、傳輸線或時域，不必先輸出檔案。','圖的座標範圍可以自己定：按「範圍」或按座標軸上的數字。','圖的右上角可以放大到整個視窗（Esc 返回）；滾輪或框選可以看細節，不影響輸出的檔案。','不要的檔案，在選檔案的選單裡按右邊的 × 移除。','TRL 只在直通與傳輸線的相位差離 0° 和 180° 夠遠時準；一條線不夠時用多線 TRL。','儀器沒有先處理切換項時，請一起放切換項的檔案，否則可能有百分之幾的誤差。','反射標準只知道兩個方向相同就可以；要是短路或開路，請選對種類。反射最好用一個 S2P 同時量兩埠；拆成兩個 S1P 會少掉兩埠之間的量測，結果可能差到百分之幾。','誤差範圍只算你填的量測重複性，標準件的定義當作正確，所以是最少會有的誤差。','計算和公開量測資料與獨立程式比對過，但這不是計量認證。']},
+  {name:'LRM 與 LRRM',what:'短路和開路不必知道是多少、匹配的值由檔案算出的二埠校正。',needs:'直通一個檔；兩埠的短路、匹配（LRRM 再加開路）；待測件。',
+   steps:['選「LRM」或「LRRM」，把檔案一起拖進來。','按「標準件與選項」看匹配算出來是多少；離 50 Ω 很遠時，先檢查檔案有沒有放錯。','按「開始校正」。參考面在直通的正中央。'],
+   how:['同一種標準件接在兩埠。把埠 2 的讀值用直通的量測換算到埠 1，它對應的反射係數正好是倒數：一個是 Γ，另一個是 1/Γ。','兩種標準件（LRM 用短路和匹配，LRRM 用短路和開路）給兩對讀值，就能定出這個對應。對應之後不變的兩個讀值，就是 Γ = +1 和 Γ = −1 會量到的 m₊ 和 m₋。到這裡都不需要知道標準件的值。','從匹配的讀值扣掉半個直通，在低頻用最小平方找出 Y = 1/R + jωC。頻率取最低頻到它的 3 倍，至少 10 點。','最後用匹配定出比例：讀值 m 的導納 y = y_L · q(m) / q(m_L)，其中 q(m) = (m − m₊) / (m − m₋)，y_L = Z₀(1/R + jωC)。','埠 1 的誤差就這樣解出，直通剩下的部分就是埠 2 的誤差，再從待測件的量測扣掉。'],
+   notes:['短路和開路可以不理想，但兩埠要做得一樣。','匹配的值在低頻算出，再一路用到高頻；各塊板的接頭和焊點也不會完全一樣。頻率越高，這兩件事影響越大。用「全部比較」看通過驗證到幾 GHz。','短路從最低頻一路跟上去判斷；短路和另一個標準件的讀值太像的頻率，會標「誤差較大」。','儀器沒有先處理切換項時，請一起放切換項的檔案。','用在二埠。'],
+   papers:['H.-J. Eul, B. Schiek, “Thru-Match-Reflect: One result of a rigorous theory for de-embedding and network analyzer calibration,” 18th European Microwave Conference, 1988, pp. 909–914. doi:10.1109/EUMA.1988.333924','H.-J. Eul, B. Schiek, “A generalized theory and new calibration procedures for network analyzer self-calibration,” IEEE Trans. Microw. Theory Tech., vol. 39, no. 4, pp. 724–731, 1991. doi:10.1109/22.76439','A. Davidson, K. Jones, E. Strid, “LRM and LRRM calibrations with automatic determination of load inductance,” 36th ARFTG Conference Digest, 1990, pp. 57–63. doi:10.1109/ARFTG.1990.323996','D. F. Williams, R. B. Marks, “LRM probe-tip calibrations using nonideal standards,” IEEE Trans. Microw. Theory Tech., vol. 43, no. 2, pp. 466–469, 1995. doi:10.1109/22.348112','F. Purroy, L. Pradell, “New theoretical analysis of the LRRM calibration technique for vector network analyzers,” IEEE Trans. Instrum. Meas., vol. 50, no. 5, pp. 1307–1314, 2001. doi:10.1109/19.963202']},
+  {name:'方法比較',what:'檔案夠用的方法全部算一次，用沒用到的傳輸線驗證哪一個比較準。',needs:'二埠的標準件和待測件；要驗證時，再加一條以上的傳輸線（不用知道長度）。',
+   steps:['把所有檔案一起拖進來，按「全部比較」。','看「驗證誤差」和「驗證到」，再看那個方法「需要先相信」什麼。','在那一列按「用這個方法」，就會打開它的校正結果。'],
+   how:['傳輸線沒有參加校正，所以可以當考題：校正後它應該像一條均勻的線，也就是整條只有一個阻抗 Zc、一個延遲 τ，損耗隨頻率開根號增加。','先用最低的五分之一頻段，找出最接近的 Zc、τ 和損耗。','四個 S 參數和這條線的差，取均方根，再取 0.2 GHz 寬的平均，就是每個頻率的驗證誤差。','從低頻往上，誤差還沒超過 5% 的最高頻率就是上限。用到上限為止的資料再配一次線、再找一次上限，直到不變。','各方法的驗證誤差在同一段頻率比較。相差一成以內當作一樣，選標準件比較少的。'],
+   notes:['「X GHz 以上沒通過驗證」表示在那之上，沒用到的線和均勻的線差超過 5%。原因通常有兩個：匹配的值在低頻算出，再用到高頻；各塊板的接頭和焊點不完全一樣。兩者都隨頻率變大。','線都參加校正的方法不能驗證自己，會寫「線都用掉了」。沒有線時寫「沒有線可以驗證」，不會建議方法。','驗證誤差小，不代表數值一定對：線的阻抗沒有先假設，所以整體阻抗差一個比例時看不出來。例如 TRL 把線當作 50 Ω，線其實是 45 Ω 時，電容會差一成，驗證誤差卻很小。所以優先建議不需要外來數值的方法。','電容、電感和廠商資料接不接近，不用來選方法。','「匹配改由線算出」是另一種估計：匹配的值改從傳輸線得到，再看待測件的 S 參數移動多少。線這樣就用掉了，不能再拿來驗證，所以不用它選方法。'],
+   papers:['R. B. Marks, D. F. Williams, “Characteristic impedance determination using propagation constant measurement,” IEEE Microw. Guided Wave Lett., vol. 1, no. 6, pp. 141–143, 1991. doi:10.1109/75.91092','D. F. Williams, R. B. Marks, “LRM probe-tip calibrations using nonideal standards,” IEEE Trans. Microw. Theory Tech., vol. 43, no. 2, pp. 466–469, 1995. doi:10.1109/22.348112']},
+  {name:'扣焊墊',what:'校正之後，把焊墊的電容和電感從串接的電容或電感裡扣掉。',needs:'校正好的二埠結果，元件串在兩埠之間。想量到焊墊，再加空焊墊和短接焊墊兩塊板。',
+   steps:['校正完按「扣焊墊」。只有待測件時，會推算焊墊的電容；電感量不到。','有板子時放進「空焊墊」（不放元件）和「短接焊墊」（用焊錫接起來，和走線一樣寬），電容和電感就都是量測值。','沒有短接板、又想知道電感影響多大時，可以填一個估計值。','按「輸出」：扣電感和不扣電感的結果可以各存一份來比較。'],
+   how:['把二埠結果看成一個串在中間的阻抗 Z = −1/Y₂₁，和兩埠各一個到地的導納 Y₁₁ + Y₂₁、Y₂₂ + Y₁₂。','焊墊電容 = 到地的導納 ÷ ω，取自振頻率三分之一以下的頻段。有空焊墊板就用它的，沒有就用待測件板推算。','短接板扣掉空焊墊後，剩下的串聯電感是「焊墊加短接」：L = Im[1/(y短 − y空)]/ω。','短接和走線一樣寬時，可以當成一小段走線，它自己的電感由它多出來的電容算出：L短接 = Zc²·(C短 − C空)。Zc 來自沒用到的傳輸線。','待測件的阻抗 = 1/(y − y空) − jωL焊墊。'],
+   notes:['每個數字都標出來源。量測：來自空焊墊、短接焊墊板。推算：由待測件板的低頻算出。估計：自己填的數字。量不到：沒有板子也沒有填，電感仍留在結果裡。','不要用 0 Ω 電阻代替短接：它自己的電感會被算進焊墊，扣掉太多。','檔名有「空焊墊」「短接焊墊」（或 empty_pad、bridged_pad）會自動放好。','焊墊板的頻率點要和待測件相同。','元件和焊墊之間的耦合沒有另外分開。'],
+   papers:['M. C. A. M. Koolen, J. A. M. Geelen, M. P. J. G. Versleijen, “An improved de-embedding technique for on-wafer high-frequency characterization,” Proc. IEEE Bipolar Circuits and Technology Meeting, 1991, pp. 188–191. doi:10.1109/BIPOL.1991.160985']},
   {name:'去嵌入',what:'已知治具時，直接把治具從量測裡拿掉。',needs:'待測件的量測，加上左右治具各一個檔，或一塊直通板。',
    steps:['選「去嵌入」，再選有治具檔還是只有直通板。','放進檔案；治具檔的埠 1 朝左。','按「開始扣除」。'],
    notes:['直通板分成左右兩半的方法照 IEEE 370：左右可以不一樣時，直通板在最高頻率要有 3 個波長以上。','「完全一樣」只適合左右相同而且前後對稱的治具。','直通板和待測件的板子要做得一樣。']},

@@ -53,15 +53,18 @@ export const removePads=(n:NetworkView,farads:readonly [number,number],henries=0
 /** What an empty board and a bridged one say about the pads. The bridge is part of the bridged board and not of the
  * pads; a bridge as wide as the line adds a capacitance to ground, and as a piece of that line its inductance is the
  * square of the impedance times that. */
-export interface PadBoards{readonly farads:readonly [number,number];/** Between the empty pads. */readonly gapFarads:number;readonly henries:number;readonly bridgeHenries:number;readonly lineOhms:number;readonly to:number;/** The device without its pads. */readonly network:Network}
-export function padsFromBoards(device:NetworkView,empty:NetworkView,bridged:NetworkView,lineOhms:number):PadBoards{
- const count=device.freqHz.length,z0=device.z0[0].re;for(const n of [empty,bridged])if(n.ports!==2||n.freqHz.length!==count||n.z0[0].re!==z0||Array.from({length:count},(_,k)=>n.freqHz.at(k)).some((f,k)=>Math.abs(f!-device.freqHz.at(k)!)>1e-9*f!))throw Error('空焊墊、短接焊墊和待測件的頻率點要相同');
- const part=seriesPart(device),to=lowEnd(device,part),c=padShunt(empty,to),d=padShunt(bridged,to),bridgeHenries=lineOhms**2*(d.farads[0]+d.farads[1]-c.farads[0]-c.farads[1]);
+export interface PadBoards{readonly farads:readonly [number,number];/** Between the empty pads. */readonly gapFarads:number;/** Of the pads; only with a bridged board. */readonly henries?:number|undefined;readonly bridgeHenries?:number|undefined;/** Highest frequency for the capacitors. */readonly to:number;/** The device without what the boards show of its pads. */readonly network:Network}
+/** Without a bridged board only the capacitors are measured, and `henries` is taken off as the inductance. */
+export function padsFromBoards(device:NetworkView,empty:NetworkView,bridged:NetworkView|undefined,lineOhms:number,henries=0):PadBoards{
+ const count=device.freqHz.length,z0=device.z0[0].re,boards=[empty,...(bridged?[bridged]:[])];for(const n of boards)if(n.ports!==2||n.freqHz.length!==count||n.z0[0].re!==z0||Array.from({length:count},(_,k)=>n.freqHz.at(k)!).some((f,k)=>Math.abs(f-device.freqHz.at(k)!)>1e-9*f))throw Error('空焊墊、短接焊墊和待測件的頻率點要相同');
+ const part=seriesPart(device),to=lowEnd(device,part),c=padShunt(empty,to),d=bridged&&padShunt(bridged,to),bridgeHenries=d&&lineOhms**2*(d.farads[0]+d.farads[1]-c.farads[0]-c.farads[1]),line=(n:NetworkView,k:number)=>div(one,branches(pointOf(n,k),z0).series),there=(k:number)=>boards.every(n=>good(n,k));
  // Series impedance of pads and bridge: what the bridged board has between its ports beyond the empty one.
- const left=(k:number)=>div(one,sub(div(one,branches(pointOf(bridged,k),z0).series),div(one,branches(pointOf(empty,k),z0).series)));
- let ww=0,wx=0,wg=0;for(let k=0;k<count;k++){const w=TAU*device.freqHz.at(k)!;if(!(w>0)||w>=TAU*(part?.to??to)&&ww||!good(empty,k)||!good(bridged,k))continue;ww+=w*w;wx+=w*left(k).im;wg+=w*div(one,branches(pointOf(empty,k),z0).series).im}
- const henries=wx/ww-bridgeHenries,network=change(device,(s,k,w)=>{if(!good(empty,k)||!good(bridged,k))throw Error('沒有資料');const e=branches(pointOf(empty,k),z0),b=branches(s,z0),z=sub(div(one,sub(div(one,b.series),div(one,e.series))),sub(left(k),{re:0,im:w*bridgeHenries})),y=[0,1].map(i=>sub(b.shunt[i],e.shunt[i])) as [Complex,Complex];
+ const left=(k:number)=>div(one,sub(line(bridged!,k),line(empty,k)));
+ let ww=0,wx=0,wg=0;for(let k=0;k<count;k++){const w=TAU*device.freqHz.at(k)!;if(!(w>0)||w>=TAU*(part?.to??to)&&ww||!there(k))continue;ww+=w*w;wg+=w*line(empty,k).im;if(bridged)wx+=w*left(k).im}
+ const network=change(device,(s,k,w)=>{
+  if(!there(k))throw Error('沒有資料');const e=branches(pointOf(empty,k),z0),b=branches(s,z0),pads:Complex=bridged?sub(left(k),{re:0,im:w*bridgeHenries!}):{re:0,im:w*henries},z=sub(div(one,sub(div(one,b.series),div(one,e.series))),pads),y1=sub(b.shunt[0],e.shunt[0]),y2=sub(b.shunt[1],e.shunt[1]);
   // Back to a board of its own: what is still there to ground stays outside the branch.
-  const m=add(one,mul(z,y[1])),p=add(one,mul(z,y[0]));return abcdToScattering([[m,z],[add(add(y[0],y[1]),mul(mul(y[0],y[1]),z)),p]],z0)});
- return {farads:c.farads,gapFarads:wg/ww,henries,bridgeHenries,lineOhms,to:c.to,network};
+  return abcdToScattering([[add(one,mul(z,y2)),z],[add(add(y1,y2),mul(mul(y1,y2),z)),add(one,mul(z,y1))]],z0);
+ });
+ return {farads:c.farads,gapFarads:wg/ww,...(bridged?{henries:wx/ww-bridgeHenries!,bridgeHenries}:{}),to:c.to,network};
 }

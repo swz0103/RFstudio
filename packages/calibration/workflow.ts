@@ -71,6 +71,11 @@ export function jobPicks(j:Job):Pick[]{
   default:return [j.dut,...j.lines.flatMap(l=>[...l.picks]),...j.reflect.flat(),...(j.switches??[])];
  }
 }
+/** Value of the load of an LRM or LRRM job by itself, from the files of the load and the thru. */
+export function loadOf(j:Job):LoadValue|undefined{
+ if(j.method!=='lrm'&&j.method!=='lrrm')return undefined;const {thru,measured:{load},switches=[]}=j,nets=[thru,...load,...switches].map(p=>p.network),{hz,at}=commonGrid(nets),[t,a,b,...gammas]=[thru,...load,...switches].map((p,k)=>take(p,hz,at[k])),of=(n:Network,i:number)=>sampleScattering(n,i).value;
+ return loadFromThru(hz,i=>gammas.length?unterminateMultiport(of(t,i),gammas.map(n=>of(n,i)[0][0])):of(t,i),(i,p)=>of(p?b:a,i)[0][0],thru.network.z0[0]?.re??NaN);
+}
 const zero:Complex={re:0,im:0},one:Complex={re:1,im:0};
 function known(kind:Reflect|'thru',d:Definition,hz:Float64Array,z:number,get:(p:Pick)=>Network,port=0):Network{
  if(d.kind==='unknown')throw Error('未知的標準件沒有已知值');
@@ -144,7 +149,7 @@ export async function runCalibration(j:Job,pause:()=>Promise<void>=async()=>{}):
  if(!('lines' in j)){
   const other=j.method==='lrm'?j.measured.load:j.measured.open;if(ports!==2||!other)throw Error(ports!==2?'LRM 和 LRRM 用在二埠':'LRRM 還要兩埠的開路');
   const gammas=j.switches?.map(get),clean=(p:Pick,i:number)=>{const m=at(get(p),i);return gammas?unterminateMultiport(m,gammas.map(n=>at(n,i)[0][0])):m},read=(p:readonly [Pick,Pick],i:number):readonly [Complex,Complex]=>[at(get(p[0]),i)[0][0],at(get(p[1]),i)[0][0]];
-  const load=loadFromThru(hz,i=>clean(j.thru,i),(i,p)=>at(get(j.measured.load[p]),i)[0][0],z);
+  const load=loadFromThru(hz,i=>clean(j.thru,i),(i,p)=>read(j.measured.load,i)[p],z);
   // The short is followed upwards from the lowest frequency, where it has to look like one.
   let short:Complex|undefined,lost=false;await each(i=>{const q=reflectMatch(clean(j.thru,i),read(j.measured.short,i),read(other,i),at(get(j.measured.load[0]),i)[0][0],j.admittance?.(hz[i])??loadAdmittance(load,hz[i],z),short),old=short??{re:-1,im:0};lost||=(q.short.re*old.re+q.short.im*old.im)<.5*Math.hypot(q.short.re,q.short.im)*Math.hypot(old.re,old.im);short=q.short;return {s:correctTwelveTerm(clean(j.dut,i),q.terms).value,weak:lost||q.apart<.3}});
   return {...done(),load};

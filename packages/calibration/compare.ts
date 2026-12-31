@@ -6,10 +6,10 @@ import {seriesPart,type SeriesPart} from './series-part';
 import {outcomeNetwork,runCalibration,withDevice,type Job,type Outcome,type Pick,type Row} from './workflow';
 /* Every method the files allow, side by side. What decides is how well each one corrects lines it has not used, and
  * what it takes for granted; never how close the device comes to a value that is expected of it. */
-export interface Entry{readonly key:string;readonly job:Job;/** Lines that this method leaves over. */readonly lines:readonly Pick[];/** How many kinds of standard it rests on. */readonly boards:number;/** It needs a value that none of the files gives, such as an ideal open or the impedance of a line. */readonly given:boolean}
+export interface Entry{readonly key:string;readonly job:Job;/** Lines that this method leaves over. */readonly lines:readonly Pick[];/** How many kinds of standard it rests on. */readonly boards:number;/** It needs a value that none of the files gives, such as an ideal open or the impedance of a line. */readonly given:boolean;/** There are lines, but this method has used them. */readonly used?:boolean|undefined}
 export interface Compared{readonly key:string;readonly outcome?:Outcome|undefined;/** Why there is no result. */readonly reason?:string|undefined;readonly part?:SeriesPart|undefined;readonly check?:LineCheck|undefined;
- /** Error of the unused lines up to `top`. */readonly error?:number|undefined;/** Distance of the S-parameters from those of the recommended method, over the same band. */readonly apart?:number|undefined}
-export interface Comparison{readonly rows:readonly Compared[];/** Top of the band in which the errors are compared: the highest limit among methods that need no value from outside the files, or among all when there is none of those; 0 when nothing passes. */readonly top:number;readonly best?:string|undefined;
+ /** Error of the unused lines up to `top`. */readonly error?:number|undefined;/** Distance of the S-parameters from those of `lead`, over the same band. */readonly apart?:number|undefined}
+export interface Comparison{readonly rows:readonly Compared[];/** Top of the band in which the errors are compared: the highest limit among methods that need no value from outside the files, or among all when there is none of those; 0 when nothing passes. */readonly top:number;readonly best?:string|undefined;/** The others are held against this one: the best, or the first that needs least from outside. */readonly lead?:string|undefined;
  /** The load of LRM worked out in a second way, from the lines, and how far that moves the device. */readonly second?:{readonly apart:number}|undefined}
 type Solved=Extract<Row,{s:ComplexMatrix}>;
 const solved=(o:Outcome)=>o.rows.filter((r):r is Solved=>'s' in r);
@@ -37,10 +37,10 @@ export async function compareMethods(entries:readonly Entry[],pause:()=>Promise<
    const each=lines.length?shared(lines):[];rows.push({entry,outcome,part:outcome.ports===2?seriesPart(outcomeNetwork(outcome)):undefined,lines:each,...(each[0]?.length>=8?{check:checkLines(each,outcome.z0)}:{})});await pause();
   }catch(e){rows.push({entry,reason:(e as Error).message,lines:[]})}
  }
- const own=rows.filter(r=>!r.entry.given&&r.check?.limit),top=Math.max(0,...(own.length?own:rows).map(r=>r.check?.limit??0)),errors=rows.map(r=>r.check&&top?lineError(r.lines,r.outcome!.z0,top):undefined),best=recommended(rows.map((r,i)=>({key:r.entry.key,error:errors[i],limit:r.check?.limit??0,given:r.entry.given,boards:r.entry.boards}))),lead=rows.find(r=>r.entry.key===best)?.outcome;
+ const own=rows.filter(r=>!r.entry.given&&r.check?.limit),top=Math.max(0,...(own.length?own:rows).map(r=>r.check?.limit??0)),errors=rows.map(r=>r.check&&top?lineError(r.lines,r.outcome!.z0,top):undefined),best=recommended(rows.map((r,i)=>({key:r.entry.key,error:errors[i],limit:r.check?.limit??0,given:r.entry.given,boards:r.entry.boards}))),solvedRows=rows.filter(r=>r.outcome),first=solvedRows.find(r=>r.entry.key===best)??solvedRows.find(r=>!r.entry.given)??solvedRows[0],lead=first?.outcome;
  const band=top||Infinity;let second:Comparison['second'];const lrm=rows.find(r=>r.entry.job.method==='lrm'&&r.outcome&&r.entry.lines.length);
  if(lrm)try{const o=await withLoadFromLines(lrm.entry,pause),apart=o&&distance(o,lrm.outcome!,band);if(apart!==undefined)second={apart}}catch{/* Lines too short or too alike: there is no second way. */}
- return {rows:rows.map((r,i)=>({key:r.entry.key,outcome:r.outcome,reason:r.reason,part:r.part,check:r.check,error:errors[i],apart:lead&&r.outcome&&r.outcome!==lead?distance(r.outcome,lead,band):undefined})),top,best,second};
+ return {rows:rows.map((r,i)=>({key:r.entry.key,outcome:r.outcome,reason:r.reason,part:r.part,check:r.check,error:errors[i],apart:lead&&r.outcome&&r.outcome!==lead?distance(r.outcome,lead,band):undefined})),top,best,lead:first?.entry.key,second};
 }
 /** Least squares polynomial through complex values, x from 0 to 1. */
 function polynomial(x:readonly number[],y:readonly Complex[],degree:number):(x:number)=>Complex{
