@@ -39,6 +39,16 @@ export function padSteps(measured:boolean,bridged:boolean):HTMLElement{
   ...(bridged?[['短接板扣掉空焊墊，剩下焊墊加短接的電感',w(),'(',v('L','焊墊'),' + ',v('L','短接'),') = 1 / (',v('y','短'),' − ',v('y','空'),')'] as Step,['短接和走線一樣寬時，由多出來的電容算它的電感',v('L','短接'),' = ',v('Z','c','2'),'(',v('C','短'),' − ',v('C','空'),')'] as Step]:[]),
   ['扣掉電容，再扣電感',v('Z','待測件'),' = ',frac(['1'],[v('y'),measured?' − ':'',...(measured?[v('y','空')]:[])]),' − ',w(),v('L','焊墊')]]);
 }
+/** What the terms of the analyzer say about an adapter that was not taken into account. */
+export function adapterSteps():HTMLElement{
+ const e=(a:string,b='')=>v('E',a,b);
+ return steps([['正向和反向經過同一組硬體，校正對的話兩個方向會對得上',e('TF'),e('TR'),' = [',e('RR'),' + ',e('DR'),'(',e('LF'),' − ',e('SR'),')] [',e('RF'),' + ',e('DF'),'(',e('LR'),' − ',e('SF'),')]'],
+  ['直通漏算了穿透是 t 的轉接頭，這四項就多乘了 t',e('T','錯'),' = ',v('t'),e('T'),' ,  ',e('L','錯'),' = ',v('t','','2'),e('L')],
+  ['代回去是 t² 的二次方程式，係數全部來自校正檔',v('a'),v('t','','4'),' + ',v('b'),v('t','','2'),' + ',v('c'),' = 0'],
+  ['相位從 0 Hz 的 0° 連續算起，斜率就是延遲',v('τ'),' = −',frac([v('dφ')],[v('dω')])],
+  ['先還原成儀器的原始讀值，再用對的誤差項算一次',v('S','檔案'),' → ',v('S','原始'),' → ',v('S','修正')],
+  ['檢查：被動元件出來的能量不會比進去的多',v('σ','max'),'(',v('S'),') ≤ 1']]);
+}
 export function kitSteps(limit:number):HTMLElement{
  return steps([['每個校正件各算一次，取最接近量測的參數',v('Γ','模型'),' = ',v('Γ','端'),exp('−2γℓ')],['整段頻率裡差最多的那一點',v('Δ'),' = max |',v('Γ','量測'),' − ',v('Γ','模型'),'|'],[`差 ${limit} 以內才算符合`,v('Δ'),` ≤ ${limit}　(${Math.round(20*Math.log10(limit))} dB)`]]);
 }

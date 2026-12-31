@@ -37,5 +37,6 @@ export function ownParsed(input:ParsedSource):ParsedView {
   });
   tables.set(s,result);return result;
  }
- return admit(Object.freeze({net:undefined,table:table(input.table),...(input.sheets===undefined?{}:{sheets:Object.freeze(input.sheets.map(table))}),...note}));
+ const s=input.instrument,own=(v:NumericVector)=>vector(Float64Array.from(v)),instrument=s&&Object.freeze({freqHz:own(s.freqHz),terms:own(s.terms),...(s.thru?{thru:own(s.thru)}:{})});
+ return admit(Object.freeze({net:undefined,table:table(input.table),...(input.sheets===undefined?{}:{sheets:Object.freeze(input.sheets.map(table))}),...(instrument?{instrument}:{}),...note}));
 }

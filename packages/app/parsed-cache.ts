@@ -5,7 +5,7 @@ import {LIMITS} from '../model/source-policy';
 /** Conservative accounting estimate, not a JS heap measurement. Shared sheet references count once. */
 export function estimatedParsedBytes(value:ParsedView):number {
  if(value.net){const n=value.net;return n.freqHz.byteLength+n.data.byteLength+n.mask.byteLength+n.z0.length*48+256;}
- const sheets=new Set([value.table,...(value.sheets??[])]);let bytes=256;
+ const sheets=new Set([value.table,...(value.sheets??[])]);let bytes=256+(value.instrument?8*(value.instrument.freqHz.length+value.instrument.terms.length+(value.instrument.thru?.length??0)):0);
  for(const s of sheets){bytes+=128+s.columns.reduce((sum,c)=>sum+32+2*c.length,0);for(const row of s.rows)bytes+=48+16*row.length;for(const x of s.texts??[])bytes+=x.values.reduce((sum,v)=>sum+16+2*(v?.length??0),0);}
  return bytes;
 }

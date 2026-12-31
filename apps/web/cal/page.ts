@@ -1,7 +1,9 @@
+import {AdapterCheck} from '../../../packages/calibration/adapter';
 import {autofill,filePorts,lineCount,nameHints,pickOf,portOf,rank,servesBoth,slotsOf,type Candidate,type Method,type Slot,type SlotKind} from '../../../packages/calibration/file-match';
 import {checkDistance,commonGrid,jobPicks,loadOf,resultCheck,runCalibration,withDevice,type Definition,type Definitions,type Job,type Outcome,type Pick,type Plane,lossGrowth} from '../../../packages/calibration/workflow';
 import {compareMethods,type Entry} from '../../../packages/calibration/compare';
-import {CAL_TEXT,emptyCalibration,PAD_OPEN,PAD_SHORT,type CalFamily as Family,type CalibrationSetup,type DeviceResult,type KnownStandard as Known} from '../../../packages/model/calibration-setup';
+import {CAL_TEXT,emptyCalibration,INSTRUMENT,PAD_OPEN,PAD_SHORT,type CalFamily as Family,type CalibrationSetup,type DeviceResult,type KnownStandard as Known} from '../../../packages/model/calibration-setup';
+import type {InstrumentState} from '../../../packages/model/instrument';
 import type {NetworkView} from '../../../packages/model/network';
 import {sourceLabel} from '../../../packages/model/source';
 import {download} from '../browser/export';
@@ -9,6 +11,7 @@ import {act,choice,el,entry,refill} from '../dom';
 import type {Group} from '../frame/ribbon';
 import {frequencyRange,shortName} from '../files';
 import type {BenchHost} from '../host';
+import {AdapterView,picoseconds,type Looked} from './adapter';
 import {CompareView,limitText,loadText,type Choice,type Lack} from './compare';
 import {DesignView} from './design';
 import {ExtractView,type KitDefinition} from './extract';
@@ -17,7 +20,7 @@ import {PadsView} from './pads';
 import {closePicker,fileField,openPicker,wholeCards} from './picker';
 import {ResultView,type Alert,type Device,type ResultInfo} from './result';
 
-type View='setup'|'result'|'fail'|'design'|'extract'|'compare'|'pads';
+type View='setup'|'result'|'fail'|'design'|'extract'|'compare'|'pads'|'adapter';
 const METHODS:readonly (readonly [Family,string,string])[]=[['solt','SOLT','cal'],['lrm','LRM','lrm'],['lrrm','LRRM','lrrm'],['trl','單線 TRL','width'],['mtrl','多線 TRL','rows'],['sol','SOL','sol'],['deembed','去嵌入','ext']];
 const NAMES:Record<SlotKind,string>={short:'短路',open:'開路',load:'匹配',reflect:'反射',thru:'直通',line:'傳輸線',dut:'待測件',switch:'切換項',isolation:'隔離',left:'左側治具',right:'右側治具',padOpen:'空焊墊',padShort:'短接焊墊'};
 const KNOWN:readonly Known[]=['short','open','load','thru'];
@@ -35,7 +38,7 @@ const number=(t:string)=>Number(t.trim().replace('−','-').replace(',','.'));
 const ordered=(s:CalibrationSetup)=>JSON.stringify(s,(_,v:unknown)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:1)):v);
 export class CalPage {
  readonly root=el('section','b-page b-cal');private readonly setup=el('div','b-cal-setup');private readonly boards=el('div','b-boards');private readonly side=el('div','b-cal-side');private readonly fail=el('div','b-cal-fail');
- private readonly result:ResultView;private readonly design:DesignView;private readonly extract:ExtractView;private readonly compare:CompareView;private readonly pads:PadsView;/** What the last comparison was made from. */private compared='';/** Inductance of the pads as typed, an estimate. */private padInductance='';
+ private readonly result:ResultView;private readonly design:DesignView;private readonly extract:ExtractView;private readonly compare:CompareView;private readonly pads:PadsView;private readonly adapter:AdapterView;/** What the last comparison was made from. */private compared='';/** Inductance of the pads as typed, an estimate. */private padInductance='';
  private family:Family='solt';private ports:2|4=2;private lines=0;private split=false;/** Halves of a thru board: told apart in time, or taken as equal. */private apart=true;private view:View='setup';private options=false;private working=false;
  /** Choices by hand ('' means deliberately none) for two- and four-port work; guesses are made anew each time. */
  private readonly chosen:Record<2|4,Record<string,string>>={2:{},4:{}};private readonly more:Record<2|4,readonly string[]>={2:[],4:[]};private lengths:Record<string,string>={};
@@ -44,9 +47,9 @@ export class CalPage {
  private kept:CalibrationSetup|undefined;/** Settings at the last result, with the files that were found for them. */private solved?:{readonly live:string;readonly pinned:string;readonly setup:CalibrationSetup}|undefined;/** A result of the opened project that has not been worked out again yet. */private waiting=false;private turn=0;private progress='';
  private plane:Plane='thru-midpoint';private reflectKind:''|'short'|'open'='';private permittivity='';private lineOhms='';private thruDelay='';private seen='';/** Place of the file that is being dropped. */private aim:string|undefined;
  constructor(private readonly host:BenchHost,toChart:()=>void,analyse:(tool:string,ids:readonly string[])=>void,/** What the ribbon says may have changed. */private readonly changed:()=>void){
-  this.result=new ResultView(host,()=>this.go('setup'),toChart,analyse,()=>this.go('pads'));this.compare=new CompareView(host,()=>this.go('setup'),()=>void this.versus());this.pads=new PadsView(host,()=>this.go('result'));this.design=new DesignView(host,()=>this.go('setup'));
+  this.result=new ResultView(host,()=>this.go('setup'),toChart,analyse,()=>this.go('pads'));this.compare=new CompareView(host,()=>this.go('setup'),()=>void this.versus());this.pads=new PadsView(host,()=>this.go('result'));this.design=new DesignView(host,()=>this.go('setup'));this.adapter=new AdapterView(host,()=>this.go('setup'));
   this.extract=new ExtractView(host,()=>this.go('setup'),d=>this.useKit(d));
-  this.setup.append(this.boards,this.side);const cards=wholeCards(this.boards,'.b-board-row:not(.pairs),.b-pair,.b-embed-files>.b-slot');this.root.addEventListener('drop',e=>{this.aim=this.view==='setup'?cards.at(e):undefined},true);this.root.append(this.setup,this.fail,this.result.root,this.design.root,this.extract.root,this.compare.root,this.pads.root);
+  this.setup.append(this.boards,this.side);const cards=wholeCards(this.boards,'.b-board-row:not(.pairs),.b-pair,.b-embed-files>.b-slot');this.root.addEventListener('drop',e=>{this.aim=this.view==='setup'?cards.at(e):undefined},true);this.root.append(this.setup,this.fail,this.result.root,this.design.root,this.extract.root,this.compare.root,this.pads.root,this.adapter.root);
  }
  private get method():Method{return this.family==='deembed'&&this.split?'split':this.family}
  private get inTime(){return this.apart||this.width===4}
@@ -58,6 +61,21 @@ export class CalPage {
  private whole(c=this.choices):number[]{return [0,1].filter(p=>this.places(p).every(s=>c[s.key]))}
  private get unknownThru(){return this.family==='solt'&&this.standards.thru.kind==='unknown'}
  private files():Candidate[]{return this.host.sources().map(s=>({id:s.id,name:sourceLabel(s),net:this.host.parsed(s.id)?.net}))}
+ // ---- calibration that the analyzer was using ----
+ private readonly checks=new WeakMap<InstrumentState,AdapterCheck>();
+ /** State files of the analyzer in the project. */
+ private states():{id:string;name:string;check:AdapterCheck}[]{
+  return this.host.sources().flatMap(s=>{const p=this.host.parsed(s.id),state=p&&!p.net?p.instrument:undefined;if(!state)return [];let check=this.checks.get(state);if(!check)this.checks.set(state,check=new AdapterCheck(state));return [{id:s.id,name:sourceLabel(s),check}]});
+ }
+ /** Every measured file and what that calibration makes of it. */
+ private looked(check:AdapterCheck,files=this.files()):Looked[]{const own=files.flatMap(f=>f.net&&f.net.ports<3?[{id:f.id,name:f.name,net:f.net}]:[]),said=check.judge(own.map(f=>f.net));return own.map(({id,name},i)=>({id,name,judged:said[i]}))}
+ /** The state file in the project that matters: the chosen one, or the first that some file has to be corrected with. */
+ private get instrument():{id:string;name:string;check:AdapterCheck;files:Looked[];/** Files are corrected with it. */on:boolean}|undefined{
+  const list=this.width===2?this.states():[];if(!list.length)return undefined;const id=this.chosen[2][INSTRUMENT],files=this.files(),all=list.map(s=>({...s,files:this.looked(s.check,files)})),own=all.find(s=>s.id===id),first=own??all.find(s=>s.files.some(f=>f.judged.fate==='taken'))??all[0];
+  return {...first,on:id!==''&&first.files.some(f=>f.judged.fate==='taken')};
+ }
+ /** The network to calibrate with: without the adapter where that calibration had forgotten it. Files with known values are not measured with it. */
+ private measured():(id:string|undefined)=>NetworkView|undefined{const q=this.instrument,right=new Map(q?.on?q.files.map(f=>[f.id,f.judged.network] as const):[]),files=this.files();return id=>id===undefined?undefined:right.get(id)??files.find(f=>f.id===id)?.net}
  private get slots():Slot[]{return slotsOf(this.method,this.width,this.lineTotal,this.unknownThru)}
  private get choices():Record<string,string>{
   const files=this.files(),ids=new Set(files.map(f=>f.id)),kept=this.chosen[this.width],known:Record<string,string>={};
@@ -69,7 +87,7 @@ export class CalPage {
  /** Without a view the page stays as it was left, with its result. */
  open(view?:'setup'|'design'|'extract',family?:string){this.follow();if(!view){this.go(this.view);if(this.waiting)queueMicrotask(()=>{if(this.waiting)void this.again()});return}this.adopt();if(family==='sol4'){this.ports=4;this.family='solt'}else if(family==='split'){this.family='deembed';this.split=true}else if(METHODS.some(([m])=>m===family))this.family=family as Family;this.go(view)}
  /** The part of the help that fits what is shown. */
- get topic(){return this.view==='design'?'線長設計':this.view==='extract'?'參數萃取':this.view==='compare'?'方法比較':this.view==='pads'?'扣焊墊':this.family==='deembed'?'去嵌入':this.family==='lrm'||this.family==='lrrm'?'LRM 與 LRRM':'校正'}
+ get topic(){return this.view==='design'?'線長設計':this.view==='extract'?'參數萃取':this.view==='compare'?'方法比較':this.view==='pads'?'扣焊墊':this.view==='adapter'?'儀器校正檔':this.family==='deembed'?'去嵌入':this.family==='lrm'||this.family==='lrrm'?'LRM 與 LRRM':'校正'}
  private go(view:View){this.view=view;closePicker();this.result.outdated=this.outdated;if(view==='compare')this.compare.outdated=this.compare.ready&&this.choicesNow().sign!==this.compared;this.render()}
  update(){if(this.follow()){if(this.waiting)void this.again();else this.go('setup');return}const now=this.host.sources().map(s=>s.id+sourceLabel(s)).join();if(now===this.seen)return;this.seen=now;closePicker();this.render()}
  // ---- what the project remembers ----
@@ -86,8 +104,10 @@ export class CalPage {
  /** The setup with everything that was read from file names written out, so that later files or names cannot change it. */
  private pinned():CalibrationSetup{
   const s=this.take(),c=this.choices,lined=this.family==='trl'||this.family==='mtrl';
-  return {...s,lines:this.family==='mtrl'?this.lineTotal:s.lines,chosen:{...s.chosen,[this.width]:{...s.chosen[this.width],...Object.fromEntries(this.slots.map(q=>[q.key,c[q.key]??'']))}},...(lined?{reflectKind:this.reflect,lengths:{...s.lengths,...Object.fromEntries(this.slots.filter(q=>q.kind==='line'||q.kind==='thru').map(q=>[q.key,this.lengthOf(q.key).slice(0,CAL_TEXT)]))}}:{})};
+  return {...s,lines:this.family==='mtrl'?this.lineTotal:s.lines,chosen:{...s.chosen,[this.width]:{...s.chosen[this.width],...Object.fromEntries(this.slots.map(q=>[q.key,c[q.key]??''])),...this.instrumentKept()}},...(lined?{reflectKind:this.reflect,lengths:{...s.lengths,...Object.fromEntries(this.slots.filter(q=>q.kind==='line'||q.kind==='thru').map(q=>[q.key,this.lengthOf(q.key).slice(0,CAL_TEXT)]))}}:{})};
  }
+ /** Which state file a result was corrected with, or that it was left out by hand. */
+ private instrumentKept():Record<string,string>{const q=this.instrument;return !q||this.width===4?{}:q.on?{[INSTRUMENT]:q.id}:this.chosen[2][INSTRUMENT]===''?{[INSTRUMENT]:''}:{}}
  /** Files of all devices, the one on the board first. */
  private get devices():string[]{const first=this.choices.dut,slot=this.slots.find(s=>s.kind==='dut')!,files=this.files();return [...new Set([...(first?[first]:[]),...this.more[this.width].filter(id=>'ports' in filePorts(slot,files.find(f=>f.id===id)?.net))])]}
  private set devices(ids:readonly string[]){this.chosen[this.width].dut=ids[0]??'';this.more[this.width]=ids.slice(1)}
@@ -116,8 +136,8 @@ export class CalPage {
  render(){
   this.seen=this.host.sources().map(s=>s.id+sourceLabel(s)).join();
   this.keep();
-  this.setup.hidden=this.view!=='setup';this.fail.hidden=this.view!=='fail';this.result.root.hidden=this.view!=='result';this.design.root.hidden=this.view!=='design';this.extract.root.hidden=this.view!=='extract';this.compare.root.hidden=this.view!=='compare';this.pads.root.hidden=this.view!=='pads';
-  if(this.view==='design')this.design.render();else if(this.view==='extract')this.extract.render(this.files());else if(this.view==='compare')this.compare.render();else if(this.view==='pads')this.drawPads();else if(this.view==='result')this.result.refresh(this.files());else if(this.view==='setup'){this.drawBoards();this.boards.dataset.n=String(this.boards.querySelectorAll('.b-board-row').length);this.drawSide()}this.changed();
+  this.setup.hidden=this.view!=='setup';this.fail.hidden=this.view!=='fail';this.result.root.hidden=this.view!=='result';this.design.root.hidden=this.view!=='design';this.extract.root.hidden=this.view!=='extract';this.compare.root.hidden=this.view!=='compare';this.pads.root.hidden=this.view!=='pads';this.adapter.root.hidden=this.view!=='adapter';
+  if(this.view==='design')this.design.render();else if(this.view==='extract')this.extract.render(this.files());else if(this.view==='compare')this.compare.render();else if(this.view==='pads')this.drawPads();else if(this.view==='adapter')this.drawAdapter();else if(this.view==='result')this.result.refresh(this.files());else if(this.view==='setup'){this.drawBoards();this.boards.dataset.n=String(this.boards.querySelectorAll('.b-board-row').length);this.drawSide()}this.changed();
  }
  // ---- boards and their files ----
  private label(s:Slot):string{
@@ -204,7 +224,7 @@ export class CalPage {
  ribbon():Group[]{
   const {miss,length,ready}=this.state,setup=this.view==='setup',to=(run:()=>void)=>()=>{run();this.go('setup')},total=this.lineTotal,what=this.family==='deembed'?'開始扣除':'開始校正';
   return [
-   {name:'網路分析儀',tools:([2,4] as const).map(n=>({icon:'m'+n,text:n+' 埠',on:this.width===n,run:to(()=>{this.ports=n;if(n===4&&['sol','lrm','lrrm'].includes(this.family))this.family='solt'})}))},
+   {name:'網路分析儀',tools:[...([2,4] as const).map(n=>({icon:'m'+n,text:n+' 埠',on:this.width===n,run:to(()=>{this.ports=n;if(n===4&&['sol','lrm','lrrm'].includes(this.family))this.family='solt'})})),{icon:'state',text:'儀器校正檔',on:this.view==='adapter',off:this.width===4?'四埠還不能用儀器的校正檔':!this.states().length&&'先匯入儀器存的 .csa 檔',run:()=>this.go(this.view==='adapter'?'setup':'adapter')}]},
    {name:'校正方法',tools:METHODS.map(([m,text,i])=>({icon:i,text,on:m===this.family,run:to(()=>{this.family=m;if(m==='sol'||m==='lrm'||m==='lrrm')this.ports=2})}))},
    ...(this.family==='mtrl'?[{name:'傳輸線',tools:[{icon:'plus',text:'加一條線',off:total>=8&&'已經是最多條',run:to(()=>{this.lines=Math.min(8,total+1)})},{icon:'minus',text:'少一條線',off:total<=2&&'至少要兩條線',run:to(()=>{this.lines=total-1})}]}]:[]),
    {name:'計算',tools:[{icon:'run',text:this.working?'計算中':what,main:true,off:this.working?'計算中':!ready&&(length??`還差 ${miss.length} 個檔案：${miss.slice(0,3).join('、').replaceAll('　',' ')}${miss.length>3?'…':''}`),run:()=>{this.go('setup');void this.start()}},{icon:'chart',text:'看結果',on:this.view==='result',off:!(this.result.ready&&this.solved)&&'還沒有結果',run:()=>this.go(this.view==='result'?'setup':'result')},{icon:'versus',text:'全部比較',on:this.view==='compare',off:this.working?'計算中':this.compare.ready?false:this.ports===4?'四埠還不能比較':!this.any&&'還沒有一種方法的檔案到齊',run:()=>{if(this.view==='compare')this.go('setup');else if(this.compare.ready&&this.choicesNow().sign===this.compared)this.go('compare');else void this.versus()}},{icon:'pads',text:'扣焊墊',on:this.view==='pads',off:!this.padDevice&&'先校正一個二埠的待測件',run:()=>this.go(this.view==='pads'?'result':'pads')}]},
@@ -214,7 +234,12 @@ export class CalPage {
   const c=this.choices,{need,miss,length,ready}=this.state;
   const some=need-miss.length,title=this.working?'計算中'+this.progress:ready?`${need} 個檔案都對上了`:length??(some?`還差 ${miss.length} 個檔案`:'選檔案'),sub=ready&&this.result.ready&&this.outdated?'設定改過，重新校正後結果才會更新':ready&&this.half(c)?this.half(c):ready?this.family==='trl'||this.family==='mtrl'?'長度與檔名點一下就能改':'檔名點一下就能換':length?'單位是 mm':some?miss.slice(0,3).join('、').replaceAll('　',' ')+(miss.length>3?'…':''):'把量測檔拖進來，會自動對到板子上';
   const old=this.side.scrollLeft;
-  refill(this.side,el('div','b-cal-state',el('h1','',title),el('p','b-note',sub)),this.options&&this.method!=='deembed'?this.drawOptions(c):methodSteps(this.method,this.width,this.unknownThru,this.inTime));this.side.scrollLeft=old;
+  refill(this.side,el('div','b-cal-state',el('h1','',title),el('p','b-note',sub),this.instrumentLine()),this.options&&this.method!=='deembed'?this.drawOptions(c):methodSteps(this.method,this.width,this.unknownThru,this.inTime));this.side.scrollLeft=old;
+ }
+ /** One line on what the calibration of the analyzer changes. */
+ private instrumentLine():HTMLElement|null{
+  const q=this.instrument;if(!q)return null;const a=q.check.adapter,late=picoseconds(a.seconds),off=this.chosen[2][INSTRUMENT]===''&&q.files.some(f=>f.judged.fate==='taken');
+  return el('p','b-note b-cal-instrument'+(a.odd||off?' b-bad':''),a.odd?'儀器的校正兩個方向對不上':a.none?'儀器的校正沒有漏算':q.on?`已扣掉轉接頭 ${late}`:off?`沒有扣轉接頭 ${late}`:q.files.some(f=>f.judged.fate!=='free')?'量測檔不用扣轉接頭':`漏算的轉接頭 ${late}`,' ',act('細節',()=>this.go('adapter'),'b-link b-blue','儀器校正檔的細節'));
  }
  /** One port of two is there, and something was chosen for the other. */
  private half(c:Record<string,string>):string{
@@ -269,7 +294,7 @@ export class CalPage {
  private get any(){return (['solt','lrm','trl','mtrl'] as const).some(f=>this.as(f,()=>this.state.ready))}
  /** What can be compared with these files, why the rest cannot, and a text that changes with either. */
  private choicesNow():{list:Choice[];lack:Lack[];sign:string}{
-  const list:Choice[]=[],lack:Lack[]=[],files=this.files(),net=(id:string)=>files.find(f=>f.id===id)!.net!,sure:Standard={kind:'ideal',values:{}},plain=this.unknownThru||this.standards.thru.kind==='unknown'?sure:this.standards.thru,open:Standard={kind:'unknown',values:{}};
+  const list:Choice[]=[],lack:Lack[]=[],at=this.measured(),net=(id:string)=>at(id)!,sure:Standard={kind:'ideal',values:{}},plain=this.unknownThru||this.standards.thru.kind==='unknown'?sure:this.standards.thru,open:Standard={kind:'unknown',values:{}};
   // Shortest first, whichever place they are in, so that a line that changes its place is no other comparison.
   const found=this.as('mtrl',()=>{const c=this.choices;return this.slots.filter(s=>s.kind==='line').flatMap((s,at)=>c[s.key]?[{at:at+1,key:s.key,id:c[s.key],mm:this.lengthOf(s.key),pick:pickOf(s,net(c[s.key]))}]:[])}).sort((a,b)=>number(a.mm)-number(b.mm)||(a.id<b.id?-1:1)),spare=found.map(l=>l.pick),lined=(j:Job,use=found)=>({...(j as Extract<Job,{method:'trl'|'mtrl'}>),lines:'lines' in j?[j.lines[0],...use.map(l=>j.lines[l.at])]:[]});
   const use=(family:Family,more:()=>void=()=>{})=>()=>{this.family=family;more();void this.start()},words=(kinds:readonly Known[])=>{const ideal=kinds.filter(k=>this.standards[k].kind==='ideal').map(k=>NAMES[k]);return ideal.length?ideal.join('、')+'是理想值':'填的標準件定義'};
@@ -308,10 +333,14 @@ export class CalPage {
  private padFile(key:string,kind:'padOpen'|'padShort'):string{const files=this.files(),id=this.chosen[2][key];return id===''||id!==undefined&&files.some(f=>f.id===id)?id:files.find(f=>f.net?.ports===2&&nameHints(f.name).kind===kind)?.id??''}
  private drawPads(){
   const device=this.padDevice;if(!device){this.go('setup');return}
-  const files=this.files(),c=this.choices,slots=([[PAD_OPEN,'padOpen'],[PAD_SHORT,'padShort']] as const).map(([key,kind]):Slot=>({key,kind,ports:[0,1],optional:true})),ids=slots.map(s=>this.padFile(s.key,s.kind as 'padOpen'|'padShort')),pick=(k:number):Pick|undefined=>{const n=files.find(f=>f.id===ids[k])?.net;return n&&pickOf(slots[k],n)};
+  const c=this.choices,slots=([[PAD_OPEN,'padOpen'],[PAD_SHORT,'padShort']] as const).map(([key,kind]):Slot=>({key,kind,ports:[0,1],optional:true})),ids=slots.map(s=>this.padFile(s.key,s.kind as 'padOpen'|'padShort')),at=this.measured(),pick=(k:number):Pick|undefined=>{const n=at(ids[k]);return n&&pickOf(slots[k],n)};
   const key=device.info!.job.method==='solt'&&'definitions' in device.info!.job&&device.info!.job.definitions.thru.kind==='unknown'?'solr':device.info!.job.method,lines='lines' in device.info!.job?[]:this.choicesNow().list.find(l=>l.key===key)?.lines??[];
   void this.pads.show({device,empty:pick(0),bridged:pick(1),lines,typed:this.padInductance,text:(n,more)=>this.result.text(device,n,more),type:v=>{this.padInductance=v.slice(0,CAL_TEXT);this.render()},
    fields:()=>slots.map((s,k)=>{const f=this.host.sources().find(q=>q.id===ids[k]);return fileField(NAMES[s.kind],f&&shortName(f),b=>openPicker(this.host,b,NAMES[s.kind]+'的檔案',()=>this.rows(s,{...c,[slots[1-k].key]:ids[1-k]}),ids[k],v=>{if(v)this.chosen[2][s.key]=v;else{delete this.chosen[2][s.key];if(this.padFile(s.key,s.kind as 'padOpen'|'padShort'))this.chosen[2][s.key]=''}this.render()}),true)})});
+ }
+ private drawAdapter(){
+  const q=this.instrument;if(!q){this.go('setup');return}
+  this.adapter.show({states:this.states().map(s=>[s.id,s.name] as const),id:q.id,name:q.name,check:q.check,on:q.on,files:q.files,use:id=>{this.chosen[2][INSTRUMENT]=id;this.render()}});
  }
  // ---- running ----
  /** What is worked out one after the other: every device, and with SOL each port of it. */
@@ -321,7 +350,7 @@ export class CalPage {
   return whole.flatMap(p=>[...new Set([c[p?'dut1':'dut'],...extra(p)])].map(id=>({key:id+(p?'#2':''),id,port:p,name:name(id)+(p||whole.length>1?` 埠 ${p+1}`:'')}))).sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
  }
  private job(device=this.choices.dut,port=this.family==='sol'?0:-1):Job{
-  const c=this.choices,files=this.files(),net=(id:string|undefined)=>{const n=files.find(f=>f.id===id)?.net;if(!n)throw Error('檔案已經不在專案裡');return n},pick=(s:Slot):Pick=>pickOf(s,net(c[s.key])),of=(kind:SlotKind)=>this.places(port).filter(s=>s.kind===kind&&c[s.key]).map(pick),dut=pickOf(this.places(port).find(s=>s.kind==='dut')!,net(device));
+  const c=this.choices,at=this.measured(),there=(n:NetworkView|undefined)=>{if(!n)throw Error('檔案已經不在專案裡');return n},net=(id:string|undefined)=>there(at(id)),pick=(s:Slot):Pick=>pickOf(s,net(c[s.key])),of=(kind:SlotKind)=>this.places(port).filter(s=>s.kind===kind&&c[s.key]).map(pick),dut=pickOf(this.places(port).find(s=>s.kind==='dut')!,net(device));
   if(this.method==='deembed')return {method:'deembed',dut,left:of('left')[0],right:of('right')[0]};if(this.method==='split')return {method:'split',dut,thru:of('thru')[0],symmetryTolerance:.05,inTime:this.inTime};
   const sw=of('switch');if(sw.length&&sw.length<this.width)throw Error(`切換項要每一埠都有，還差 ${this.width-sw.length} 個`);
   if(this.family==='trl'||this.family==='mtrl'){
@@ -334,7 +363,7 @@ export class CalPage {
   const define=(k:Known):Definition=>{
    const s=this.standards[k];if(!this.uses(k)||s.kind==='ideal')return {kind:'ideal'};
    if(s.kind==='unknown'){const t=this.thruDelay.trim()?number(this.thruDelay):undefined;if(t!==undefined&&!(t>=0&&t<1e6))throw Error('直通的大約延遲不是正數');return {kind:'unknown',delayPs:t}}
-   if(s.kind==='file'){const n=net(this.chosen[2]['known-'+k]);return {kind:'file',picks:k==='thru'?Array.from({length:this.width===4?3:1},()=>pickOf({key:'',kind:k,ports:[0,1]},n)):(port<0?Array.from({length:this.width},(_,p)=>p):[port]).map(p=>pickOf({key:'',kind:k,ports:[n.ports===2?Math.min(p,1):n.ports===4?p:0]},n))}}
+   if(s.kind==='file'){const n=there(this.files().find(f=>f.id===this.chosen[2]['known-'+k])?.net);return {kind:'file',picks:k==='thru'?Array.from({length:this.width===4?3:1},()=>pickOf({key:'',kind:k,ports:[0,1]},n)):(port<0?Array.from({length:this.width},(_,p)=>p):[port]).map(p=>pickOf({key:'',kind:k,ports:[n.ports===2?Math.min(p,1):n.ports===4?p:0]},n))}}
    const all=Object.fromEntries(FIELDS[k].map(([key,name,,scale,start])=>{const v=number(s.values[key]??String(start));if(!Number.isFinite(v))throw Error(`${NAMES[k]}的${name}不是數字`);return [key,v*scale]}));
    const {delayPs,lossGohmPerS,offsetZ0,...parameters}=all;return {kind:'model',offset:{delayPs,lossGohmPerS,offsetZ0},parameters};
   };
@@ -353,7 +382,7 @@ export class CalPage {
    if(!grid||!common&&nets.some(n=>n.freqHz.length!==grid)){this.explain(nets,'grid',grid,ports[k]);return}
   }
   // The files found by their names stay chosen, so that adding the result to the project does not disturb them.
-  const turn=++this.turn,pinned=this.pinned();for(const [k,id] of Object.entries(this.choices))if(id)this.chosen[this.width][k]=id;const live=this.work(this.take());this.working=true;this.progress='';this.drawSide();
+  const turn=++this.turn,pinned=this.pinned();for(const [k,id] of Object.entries(this.choices))if(id)this.chosen[this.width][k]=id;Object.assign(this.chosen[this.width],this.instrumentKept());const live=this.work(this.take());this.working=true;this.progress='';this.drawSide();
   const pause=()=>new Promise<void>(r=>setTimeout(r)),solved:Record<string,DeviceResult>={},out:Device[]=[],ideal=KNOWN.filter(k=>this.uses(k)&&this.standards[k].kind==='ideal').map(k=>NAMES[k]);
   try{
    for(const [k,{key:id,id:file,port,name}] of runs.entries()){
@@ -383,9 +412,13 @@ export class CalPage {
   const [a,b]=this.slots.filter(s=>s.kind==='switch').map(s=>s.key),c=this.choices,fix=this.width===2&&a&&b?{label:'對調再算',run:()=>{const [x,y]=[c[a],c[b]];this.chosen[2][a]=y;this.chosen[2][b]=x;void this.start(true)}}:undefined;
   return {say:'正向和反向的切換項看起來放反了',...(fix?{fix}:{})};
  }
+ /** What the calibration of the analyzer had to do with the measured files of a result. */
+ private corrected(device:string,port:number):{state:NonNullable<CalPage['instrument']>;taken:string[];other:string[]}|undefined{
+  const q=this.instrument;if(!q?.on)return undefined;const c=this.choices,ids=new Set(this.places(port).map(s=>s.kind==='dut'?device:c[s.key])),of=(fate:Looked['judged']['fate'])=>q.files.filter(f=>ids.has(f.id)&&f.judged.fate===fate).map(f=>f.name),taken=of('taken');return taken.length?{state:q,taken,other:of('other')}:undefined;
+ }
  /** Every file that went into a result, once. */
  private used(device:string,port:number):{name:string;sha256:string}[]{
-  const c=this.choices,ids=new Set([...this.places(port).map(s=>s.kind==='dut'?device:c[s.key]),...KNOWN.filter(k=>this.uses(k)&&this.standards[k].kind==='file').map(k=>this.chosen[2]['known-'+k])]);
+  const c=this.choices,q=this.corrected(device,port),ids=new Set([...(q?[q.state.id]:[]),...this.places(port).map(s=>s.kind==='dut'?device:c[s.key]),...KNOWN.filter(k=>this.uses(k)&&this.standards[k].kind==='file').map(k=>this.chosen[2]['known-'+k])]);
   return this.host.sources().filter(s=>ids.has(s.id)).map(s=>({name:sourceLabel(s),sha256:s.id}));
  }
  /** What the result rests on, for the head of the exported file. */
@@ -393,12 +426,13 @@ export class CalPage {
   const c=this.choices,name=(id:string|undefined)=>{const f=this.host.sources().find(s=>s.id===id);return f?sourceLabel(f):''},z=job.dut.network.z0[0]?.re;
   const known=KNOWN.filter(k=>this.uses(k)).map(k=>{const s=this.standards[k];return NAMES[k]+' '+(s.kind==='ideal'?'理想值':s.kind==='unknown'?'未知，只假設兩個方向相同':s.kind==='file'?name(this.chosen[2]['known-'+k]):FIELDS[k].map(([key,label,unit,,start])=>`${label}=${s.values[key]??start} ${unit}`).join(' ')+(misfit(s)&&`（${misfit(s)}，不合模型）`))});
   const lines='lines' in job?[`長度：${job.lines.map(l=>Number((l.lengthM*1e3).toPrecision(6))+' mm').join('、')}；參考面：${job.plane==='thru-ends'?'直通的兩端':'直通的正中央'}；線的阻抗：${job.lineOhms===undefined?'當作和參考阻抗相同':job.lineOhms+' Ω'}；等效介電常數：${job.permittivity??'從線算出'}`]:[];
-  return [`參考阻抗 ${z} Ω（檔案寫的）`,...(known.length?['標準件：'+known.join('；')]:[]),...lines,...(o.load?[`匹配：${loadText(o.load,4)}，由匹配和直通的檔案在 ${frequencyRange(o.load.from,o.load.to)} 算出`,`${job.method==='lrm'?'短路':'短路、開路'}：不需要已知值，只假設兩埠相同`]:[]),...(job.method==='solt'&&!this.unknownThru?[job.isolation?'隔離：已扣除':'隔離：沒有扣除']:[]),...(job.method==='deembed'||job.method==='split'||job.method==='sol'?[]:['switches' in job&&job.switches?'切換項：已使用':'切換項：沒有提供']),...this.places(port).filter(s=>s.kind==='dut'||c[s.key]).map(s=>`${this.label(s).replace('　',' ')}：${name(s.kind==='dut'?device:c[s.key])}`)];
+  const q=this.corrected(device,port);
+  return [`參考阻抗 ${z} Ω（檔案寫的）`,...(q?[`儀器校正檔 ${q.state.name}：校正時漏算的轉接頭（延遲 ${picoseconds(q.state.check.adapter.seconds)}）已從 ${q.taken.join('、')} 扣掉`]:[]),...(known.length?['標準件：'+known.join('；')]:[]),...lines,...(o.load?[`匹配：${loadText(o.load,4)}，由匹配和直通的檔案在 ${frequencyRange(o.load.from,o.load.to)} 算出`,`${job.method==='lrm'?'短路':'短路、開路'}：不需要已知值，只假設兩埠相同`]:[]),...(job.method==='solt'&&!this.unknownThru?[job.isolation?'隔離：已扣除':'隔離：沒有扣除']:[]),...(job.method==='deembed'||job.method==='split'||job.method==='sol'?[]:['switches' in job&&job.switches?'切換項：已使用':'切換項：沒有提供']),...this.places(port).filter(s=>s.kind==='dut'||c[s.key]).map(s=>`${this.label(s).replace('　',' ')}：${name(s.kind==='dut'?device:c[s.key])}`)];
  }
  private describe(job:Job,o:Outcome,id:string,port:number,name:string,ideal:string[],redo:()=>void,moved?:number):ResultInfo{
   const alert=o.cut&&o.cut.waves<3?{say:`直通板偏短，在最高頻只有 ${o.cut.waves.toPrecision(2)} 個波長（建議 3 個以上），左右可能分不乾淨`,...(this.width===2?{fix:{label:'當作左右一樣再算',run:()=>{this.apart=false;void this.start(true)}}}:{})}:this.switching(o);
-  const grown=lossGrowth(job),poor=KNOWN.filter(k=>this.uses(k)&&misfit(this.standards[k]));
-  return {job,title:this.family==='deembed'?'扣除完成':'校正完成',name,method:(this.unknownThru?'SOLR':METHODS.find(([m])=>m===this.family)![1])+(this.width===4?' 四埠':''),notes:[...(o.cut?[`直通板中間 ${o.cut.ohms.toFixed(1)} Ω，全長延遲 ${(o.cut.delaySeconds*1e12).toFixed(0)} ps`,...(o.cut.resampled?['頻率不是等距從一格開始，分治具時重新取樣；待測件沒有補點']:[])]:[]),...(o.permittivity?[`等效介電常數 ${o.permittivity.toFixed(2)}${this.permittivity.trim()?'':'（從線算出）'}`]:[]),...(o.load?[`匹配 ${loadText(o.load)}，由匹配和直通的檔案算出`]:[]),...this.tested(),...(ideal.length?[ideal.join('、')+'當作理想標準件']:[]),...(job.method==='sol'&&servesBoth(job.dut.network)?['SOL 只修正這一埠的反射；待測件另一埠接的東西和穿透要用 SOLT']:[]),...((this.unknownThru||'lines' in job||o.load)&&!('switches' in job)?['沒有切換項，儀器要已經處理過']:[]),...(job.method==='trl'&&job.reflect.some(([a,b])=>a.network!==b.network)?['反射是兩個一埠檔，少了兩埠之間的量測；和同時量兩埠的 S2P 比，結果可能差到百分之幾']:[]),...('lineOhms' in job&&job.lineOhms?[`線的阻抗當作 ${job.lineOhms} Ω`]:[])],assumed:this.assumed(job,id,port,o),files:this.used(id,port),redo,alerts:[...(alert?[alert]:[]),...(poor.length?[{say:poor.map(k=>`${NAMES[k]}的參數${misfit(this.standards[k])}`).join('，')+'，結果可能不準'}]:[]),...(grown>=2?[{say:`參考面在直通兩端，兩條線接頭的差異會放大約 ${grown.toPrecision(2)} 倍，變成損耗誤差；換長一點的線可以減少`,fix:{label:'改用正中央再算',run:()=>{this.plane='thru-midpoint';void this.start(true)}}}]:[]),...(moved!==undefined&&!(moved<1e-9)?[{say:`重新計算後和存檔時不一樣${Number.isFinite(moved)?`，最多差 ${moved.toPrecision(2)}`:''}；可能是軟體更新過`}]:[])]};
+  const q=this.corrected(id,port),grown=lossGrowth(job),poor=KNOWN.filter(k=>this.uses(k)&&misfit(this.standards[k]));
+  return {job,title:this.family==='deembed'?'扣除完成':'校正完成',name,method:(this.unknownThru?'SOLR':METHODS.find(([m])=>m===this.family)![1])+(this.width===4?' 四埠':''),notes:[...(q?[`已扣掉校正時漏算的轉接頭 ${picoseconds(q.state.check.adapter.seconds)}`]:[]),...(o.cut?[`直通板中間 ${o.cut.ohms.toFixed(1)} Ω，全長延遲 ${(o.cut.delaySeconds*1e12).toFixed(0)} ps`,...(o.cut.resampled?['頻率不是等距從一格開始，分治具時重新取樣；待測件沒有補點']:[])]:[]),...(o.permittivity?[`等效介電常數 ${o.permittivity.toFixed(2)}${this.permittivity.trim()?'':'（從線算出）'}`]:[]),...(o.load?[`匹配 ${loadText(o.load)}，由匹配和直通的檔案算出`]:[]),...this.tested(),...(ideal.length?[ideal.join('、')+'當作理想標準件']:[]),...(job.method==='sol'&&servesBoth(job.dut.network)?['SOL 只修正這一埠的反射；待測件另一埠接的東西和穿透要用 SOLT']:[]),...((this.unknownThru||'lines' in job||o.load)&&!('switches' in job)?['沒有切換項，儀器要已經處理過']:[]),...(job.method==='trl'&&job.reflect.some(([a,b])=>a.network!==b.network)?['反射是兩個一埠檔，少了兩埠之間的量測；和同時量兩埠的 S2P 比，結果可能差到百分之幾']:[]),...('lineOhms' in job&&job.lineOhms?[`線的阻抗當作 ${job.lineOhms} Ω`]:[])],assumed:this.assumed(job,id,port,o),files:this.used(id,port),redo,alerts:[...(alert?[alert]:[]),...(q?.other.length?[{say:`${q.other.join('、')} 的頻率設定和儀器校正檔不同，沒有扣掉轉接頭；和其他檔案混用，結果可能不準`,fix:{label:'看細節',run:()=>this.go('adapter')}}]:[]),...(poor.length?[{say:poor.map(k=>`${NAMES[k]}的參數${misfit(this.standards[k])}`).join('，')+'，結果可能不準'}]:[]),...(grown>=2?[{say:`參考面在直通兩端，兩條線接頭的差異會放大約 ${grown.toPrecision(2)} 倍，變成損耗誤差；換長一點的線可以減少`,fix:{label:'改用正中央再算',run:()=>{this.plane='thru-midpoint';void this.start(true)}}}]:[]),...(moved!==undefined&&!(moved<1e-9)?[{say:`重新計算後和存檔時不一樣${Number.isFinite(moved)?`，最多差 ${moved.toPrecision(2)}`:''}；可能是軟體更新過`}]:[])]};
  }
  /** Why the files do not go together, as a table, with the way out as the main button. */
  private explain(nets:readonly NetworkView[],what:'grid'|'z0',common:number,port=-1){

@@ -1,3 +1,4 @@
+import type {InstrumentState} from './instrument';
 import type {Network,NetworkView} from './network';
 /** A column of words. Columns of the file that hold words are not numbered with the rest: their id is negative, so that
  * charts, formulas and older projects keep the numbers they know. A numbered column may hold words as well; its rows are blank then. */
@@ -28,8 +29,8 @@ export const cellOf=(t:DatasetView,row:number,id:number):number|string|null|unde
 /** `note` says what the parser did beyond reading, such as skipping a text column. */
 export type ParsedSource =
  | {net:Network;table:undefined;sheets?:undefined;note?:string}
- | {net:undefined;table:Dataset;sheets?:Dataset[];note?:string};
+ | {net:undefined;table:Dataset;sheets?:Dataset[];note?:string;/** The table shows the calibration of a network analyzer. */instrument?:InstrumentState};
 /** Committed parsed values are safe to share with projection, analysis and UI. */
 export type ParsedView =
  | {readonly net:NetworkView;readonly table:undefined;readonly sheets?:undefined;readonly note?:string}
- | {readonly net:undefined;readonly table:DatasetView;readonly sheets?:readonly DatasetView[];readonly note?:string};
+ | {readonly net:undefined;readonly table:DatasetView;readonly sheets?:readonly DatasetView[];readonly note?:string;readonly instrument?:InstrumentState};
