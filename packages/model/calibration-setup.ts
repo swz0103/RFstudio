@@ -25,6 +25,10 @@ const STANDARDS=['short','open','load','thru'] as const,ideal:StandardSetup={kin
 export const emptyCalibration:CalibrationSetup={family:'solt',ports:2,lines:0,split:false,apart:true,chosen:{2:{},4:{}},more:{2:[],4:[]},lengths:{},standards:{short:ideal,open:ideal,load:ideal,thru:ideal},plane:'thru-midpoint',reflectKind:'',permittivity:'',lineOhms:'',thruDelay:''};
 /** Places of the two boards that tell what the pads add: empty pads, and pads bridged with solder. */
 export const PAD_OPEN='pad-open',PAD_SHORT='pad-short';
+/** Place of the file with the calibration of the analyzer; '' when it is not to be used. */
+export const INSTRUMENT='instrument';
+/** Files corrected with that calibration came with project format 11. */
+export const usesInstrument=(s:CalibrationSetup|undefined):boolean=>!!s&&INSTRUMENT in s.chosen[2];
 /** LRM, LRRM and what is known of the pads came with project format 10. */
 export const usesReflectMatch=(s:CalibrationSetup|undefined):boolean=>!!s&&(s.family==='lrm'||s.family==='lrrm'||s.padInductance!==undefined||[PAD_OPEN,PAD_SHORT].some(k=>k in s.chosen[2]));
 /** Text fields are kept as typed, but not without end. */

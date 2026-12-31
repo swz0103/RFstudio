@@ -10,6 +10,7 @@ export const ICONS:Readonly<Record<string,string>>={
  cal:'<rect x="6" y="6" width="12" height="12" rx="1.500"/><path d="M2 12h7M15 12h7M2 10v4M22 10v4"/><rect class="s" x="9.500" y="9.500" width="5" height="5" rx=".8"/>',
  lrm:'<path d="M2.500 8h19M2.500 16h5M16.500 16h5"/><rect x="7.500" y="12.500" width="9" height="7" rx="1.500"/><path d="M4.500 6v4M19.500 6v4"/>',
  lrrm:'<path d="M2.500 6h19M2.500 13h6M15.500 13h6M8.500 11v4M15.500 11v4M2.500 19.500h6M15.500 19.500h6"/><rect class="s" x="8.500" y="17" width="7" height="5" rx=".8"/>',
+ state:'<rect x="2.500" y="5" width="19" height="14" rx="2"/><rect x="5" y="8" width="8.500" height="8" rx=".8"/><path d="M16.500 9h2M16.500 12h2"/><circle class="s" cx="17.500" cy="15.300" r="1.100"/>',
  versus:'<path d="M4 5h9M4 12h16M4 19h6"/><path d="m15 18.500 2 2 4-4.500"/>',
  pads:'<rect x="3" y="8" width="6" height="8" rx="1"/><rect x="15" y="8" width="6" height="8" rx="1"/><path d="M9 12h6M6 16v4M18 16v4M4 20h4M16 20h4"/>',
  sol:'<path d="M3 12h7M5 9.500v5"/><rect x="10" y="6" width="10.500" height="12" rx="1.500"/><rect class="s" x="13" y="9.500" width="4.500" height="5" rx=".8"/>',

@@ -21,9 +21,14 @@ test('both project formats bring the settings back, and an untouched page leaves
 test('LRM, LRRM and the pads ask for format 10; everything else keeps the format it had', async () => {
   const s = await file('a.csv', 'x,y\n1,2\n'); for (const more of [{ family: 'lrm' }, { family: 'lrrm' }, { padInductance: '80' }, { chosen: { 2: { 'pad-open': s.id }, 4: {} } }, { chosen: { 2: { 'pad-short': s.id }, 4: {} } }]) {
     const cal = { ...full(s.id), ...more }, json = JSON.parse(JSON.stringify(await packWorkspace([s], [], undefined, undefined, null, undefined, cal))); assert.equal(json.version, 10, JSON.stringify(more)); assert.deepEqual((await unpackWorkspace(json)).calibration, cal); assert.deepEqual((await unpackProject(await packBinary([s], [], null, undefined, undefined, undefined, cal))).calibration, cal);
-    await assert.rejects(unpackWorkspace({ ...json, version: 9 }), /V10/); await assert.rejects(unpackWorkspace({ ...json, version: 11 }), /不支援/);
+    await assert.rejects(unpackWorkspace({ ...json, version: 9 }), /V10/); await assert.rejects(unpackWorkspace({ ...json, version: 12 }), /不支援/);
   }
   assert.throws(() => parseCalibration({ ...full('a'), padInductance: 80 }, new Set(['a'])), /校正設定/); assert.ok(!('padInductance' in parseCalibration(full('a'), new Set(['a']))));
+});
+test('a state file of the analyzer asks for format 11, also when it was turned off by hand', async () => {
+  const s = await file('a.csv', 'x,y\n1,2\n'); for (const instrument of [s.id, '']) {
+    const cal = { ...full(s.id), family: 'lrm', chosen: { 2: { instrument }, 4: {} } }, json = JSON.parse(JSON.stringify(await packWorkspace([s], [], undefined, undefined, null, undefined, cal))); assert.equal(json.version, 11); assert.deepEqual((await unpackWorkspace(json)).calibration, cal); assert.deepEqual((await unpackProject(await packBinary([s], [], null, undefined, undefined, undefined, cal))).calibration, cal); await assert.rejects(unpackWorkspace({ ...json, version: 10 }), /V11/);
+  }
 });
 test('a result is not kept once one of its files is gone; the other settings are', () => {
   const kept = storedCalibration(full('gone'), new Set()); assert.equal(kept.solved, undefined); assert.deepEqual(kept.chosen[2], { isolation: '' }); assert.equal(kept.lineOhms, '49');
