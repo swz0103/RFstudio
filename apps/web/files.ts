@@ -103,7 +103,8 @@ export class FileList {
  readonly root=el('div','b-files');private open='';private query='';private editing='';/** Chosen besides the open one, with Ctrl or Shift. */private more=new Set<string>();
  constructor(private readonly host:BenchHost,private readonly pick:(id:string)=>void,private readonly below?:(list:readonly Source[])=>HTMLElement|null,/** Two presses. */private readonly enter?:(id:string)=>void,/** A press on a name that may become a pull. */private readonly lift?:(e:PointerEvent,list:readonly Source[])=>void){
   // The first press may move the rows, so the second one counts for the file pressed first, wherever that stands by now.
-  this.root.addEventListener('click',e=>{const p=this.pressed;if(!this.enter||!p||e.timeStamp-p.t>450||Math.hypot(e.clientX-p.x,e.clientY-p.y)>6)return;this.pressed=undefined;e.preventDefault();e.stopPropagation();this.enter(p.id)},true);
+  // Anything else pressed in between makes them two single presses.
+  this.root.addEventListener('click',e=>{const p=this.pressed;this.pressed=undefined;if(!this.enter||!p||e.timeStamp-p.t>450||Math.hypot(e.clientX-p.x,e.clientY-p.y)>6)return;e.preventDefault();e.stopPropagation();this.enter(p.id)},true);
  }
  private pressed:{id:string;t:number;x:number;y:number}|undefined;
  get selected(){return this.open}
