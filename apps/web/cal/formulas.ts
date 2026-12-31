@@ -33,11 +33,11 @@ export function compareSteps(pass:number,smooth:number):HTMLElement{
 }
 /** What the pads add, and how it is taken off. */
 export function padSteps(measured:boolean,bridged:boolean):HTMLElement{
- const w=v('jω');
+ const w=()=>v('jω');
  return steps([['兩埠之間是待測件，兩埠到地是焊墊',v('Z'),' = −',frac(['1'],[v('Y','21')]),' ,  ',v('Y','地'),' = ',v('Y','11'),' + ',v('Y','21')],
   measured?['空焊墊板直接量到電容',v('C'),' = ',frac(['Im ',v('Y','地,空')],[v('ω')])]:['低頻時，到地的部分就是焊墊的電容',v('C'),' = ',frac(['Im ',v('Y','地')],[v('ω')])],
-  ...(bridged?[['短接板扣掉空焊墊，剩下焊墊加短接的電感',w,'(',v('L','焊墊'),' + ',v('L','短接'),') = 1 / (',v('y','短'),' − ',v('y','空'),')'] as Step,['短接和走線一樣寬時，由多出來的電容算它的電感',v('L','短接'),' = ',v('Z','c','2'),'(',v('C','短'),' − ',v('C','空'),')'] as Step]:[]),
-  ['扣掉電容，再扣電感',v('Z','待測件'),' = ',frac(['1'],[v('y'),measured?' − ':'',...(measured?[v('y','空')]:[])]),' − ',w,v('L','焊墊')]]);
+  ...(bridged?[['短接板扣掉空焊墊，剩下焊墊加短接的電感',w(),'(',v('L','焊墊'),' + ',v('L','短接'),') = 1 / (',v('y','短'),' − ',v('y','空'),')'] as Step,['短接和走線一樣寬時，由多出來的電容算它的電感',v('L','短接'),' = ',v('Z','c','2'),'(',v('C','短'),' − ',v('C','空'),')'] as Step]:[]),
+  ['扣掉電容，再扣電感',v('Z','待測件'),' = ',frac(['1'],[v('y'),measured?' − ':'',...(measured?[v('y','空')]:[])]),' − ',w(),v('L','焊墊')]]);
 }
 export function kitSteps(limit:number):HTMLElement{
  return steps([['每個校正件各算一次，取最接近量測的參數',v('Γ','模型'),' = ',v('Γ','端'),exp('−2γℓ')],['整段頻率裡差最多的那一點',v('Δ'),' = max |',v('Γ','量測'),' − ',v('Γ','模型'),'|'],[`差 ${limit} 以內才算符合`,v('Δ'),` ≤ ${limit}　(${Math.round(20*Math.log10(limit))} dB)`]]);
