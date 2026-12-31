@@ -12,7 +12,7 @@ HERE = Path(__file__).resolve().parent
 HTML = ROOT / 'release/RF_Studio.html'
 SUITES = {
     # The pages of the program.
-    'pages': ('bench.cjs', 'bench-frame.cjs', 'bench-chart.cjs', 'bench-settings.cjs', 'bench-data.cjs', 'bench-diagram.cjs', 'bench-diagram-shapes.cjs', 'bench-diagram-easy.cjs', 'bench-calibration.cjs', 'bench-cal-sol.cjs', 'bench-cal-remembered.cjs', 'bench-cal-many.cjs', 'bench-plot-table.cjs', 'bench-rf-tools.cjs',
+    'pages': ('bench.cjs', 'bench-frame.cjs', 'bench-chart.cjs', 'bench-settings.cjs', 'bench-data.cjs', 'bench-diagram.cjs', 'bench-diagram-shapes.cjs', 'bench-diagram-easy.cjs', 'bench-calibration.cjs', 'bench-cal-sol.cjs', 'bench-cal-remembered.cjs', 'bench-cal-many.cjs', 'bench-cal-compare.cjs', 'bench-plot-table.cjs', 'bench-rf-tools.cjs',
               'bench-analyses.cjs', 'bench-mouse.cjs', 'line-characterization.cjs',
               'bench-pull.cjs', 'bench-cells.cjs', 'bench-follow.cjs', 'bench-diagram-change.cjs', 'bench-jobs.cjs'),
     # What comes in, what is kept and what goes out.

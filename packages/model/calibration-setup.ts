@@ -1,6 +1,6 @@
 /** What the user set on the calibration page, so that a project can work its result out again. Files are named by
  * their hash and are the original measurements; the result itself is not stored, only enough of it to compare. */
-export type CalFamily='solt'|'trl'|'mtrl'|'sol'|'deembed';
+export type CalFamily='solt'|'lrm'|'lrrm'|'trl'|'mtrl'|'sol'|'deembed';
 export type KnownStandard='short'|'open'|'load'|'thru';
 export interface StandardSetup{readonly kind:'ideal'|'model'|'file'|'unknown';/** As typed. */readonly values:Readonly<Record<string,string>>}
 /** `points` counts all frequencies, `solved` those with a result; `values` are real and imaginary parts at a few of them. */
@@ -17,11 +17,16 @@ export interface CalibrationSetup{
  readonly lengths:Readonly<Record<string,string>>;
  readonly standards:Readonly<Record<KnownStandard,StandardSetup>>;
  readonly plane:'thru-midpoint'|'thru-ends';readonly reflectKind:''|'short'|'open';readonly permittivity:string;readonly lineOhms:string;readonly thruDelay:string;
+ /** Inductance of the pads in pH, as typed. An estimate: only there when it was given. */readonly padInductance?:string|undefined;
  /** Results these settings gave, by the file of the device; `#2` after it is the second port of a one-port method. */
  readonly solved?:Readonly<Record<string,DeviceResult>>|undefined;
 }
 const STANDARDS=['short','open','load','thru'] as const,ideal:StandardSetup={kind:'ideal',values:{}};
 export const emptyCalibration:CalibrationSetup={family:'solt',ports:2,lines:0,split:false,apart:true,chosen:{2:{},4:{}},more:{2:[],4:[]},lengths:{},standards:{short:ideal,open:ideal,load:ideal,thru:ideal},plane:'thru-midpoint',reflectKind:'',permittivity:'',lineOhms:'',thruDelay:''};
+/** Places of the two boards that tell what the pads add: empty pads, and pads bridged with solder. */
+export const PAD_OPEN='pad-open',PAD_SHORT='pad-short';
+/** LRM, LRRM and what is known of the pads came with project format 10. */
+export const usesReflectMatch=(s:CalibrationSetup|undefined):boolean=>!!s&&(s.family==='lrm'||s.family==='lrrm'||s.padInductance!==undefined||[PAD_OPEN,PAD_SHORT].some(k=>k in s.chosen[2]));
 /** Text fields are kept as typed, but not without end. */
 export const CAL_TEXT=80;
 const MOST_VALUES=2000,MOST_ENTRIES=100,KEY=/^[A-Za-z][A-Za-z0-9:-]{0,31}$/;
@@ -36,9 +41,9 @@ export function parseCalibration(raw:unknown,ids:ReadonlySet<string>):Calibratio
  const a=object(raw),chosen=object(a.chosen),more=a.more===undefined?{2:[],4:[]}:object(a.more),standards=object(a.standards);
  const standard=(k:KnownStandard):StandardSetup=>{const s=object(standards[k]);return {kind:one(s.kind,k==='thru'?['ideal','model','file','unknown'] as const:['ideal','model','file'] as const),values:texts(s.values,text)}};
  const solved=():CalibrationSetup['solved']=>{const all=Object.entries(object(a.solved));if(!all.length)bad();return Object.fromEntries(all.map(([id,v])=>{const s=object(v),c=object(s.check),points=count(c.points,1e8);if(!id||!Array.isArray(c.values)||c.values.length>MOST_VALUES||!c.values.every(Number.isFinite))bad();return [file(id.replace(/#2$/,''))&&id,{common:flag(s.common),check:{points,solved:count(c.solved,points),values:[...c.values as number[]]}}]}))};
- return {family:one(a.family,['solt','trl','mtrl','sol','deembed'] as const),ports:one(a.ports,[2,4] as const),lines:count(a.lines,8),split:flag(a.split),apart:flag(a.apart),
+ return {family:one(a.family,['solt','lrm','lrrm','trl','mtrl','sol','deembed'] as const),ports:one(a.ports,[2,4] as const),lines:count(a.lines,8),split:flag(a.split),apart:flag(a.apart),
   chosen:{2:texts(chosen[2],file),4:texts(chosen[4],file)},more:{2:list(more[2]),4:list(more[4])},lengths:texts(a.lengths,text),standards:Object.fromEntries(STANDARDS.map(k=>[k,standard(k)])) as Record<KnownStandard,StandardSetup>,
-  plane:one(a.plane,['thru-midpoint','thru-ends'] as const),reflectKind:one(a.reflectKind,['','short','open'] as const),permittivity:text(a.permittivity),lineOhms:text(a.lineOhms),thruDelay:text(a.thruDelay),...(a.solved===undefined?{}:{solved:solved()})};
+  plane:one(a.plane,['thru-midpoint','thru-ends'] as const),reflectKind:one(a.reflectKind,['','short','open'] as const),permittivity:text(a.permittivity),lineOhms:text(a.lineOhms),thruDelay:text(a.thruDelay),...(a.padInductance===undefined?{}:{padInductance:text(a.padInductance)}),...(a.solved===undefined?{}:{solved:solved()})};
 }
 /** What a project file holds: nothing for an untouched page, and no result once one of its files was removed. */
 export function storedCalibration(s:CalibrationSetup|undefined,ids:ReadonlySet<string>):CalibrationSetup|undefined{

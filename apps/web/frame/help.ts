@@ -3,8 +3,8 @@ import {HELP,topicOf,type Topic} from './help-text';
 import {icon} from './icons';
 import {KEYS,shortcutTables} from './shortcuts';
 const part=(name:string,list:readonly string[]|undefined,kind:'ol'|'ul'='ul')=>list?.length?[el('h4','',name),el(kind,'',...list.map(t=>el('li','',t)))]:[];
-const page=(t:Topic)=>el('article','',el('h3','',t.name),el('p','',t.what),...(t.needs?[el('h4','','需要'),el('p','',t.needs)]:[]),...part('怎麼做',t.steps,'ol'),...part('要知道的',t.notes));
-const text=(t:Topic)=>[t.name,t.what,t.needs??'',...t.steps,...(t.notes??[])].join(' ').toLowerCase();
+const page=(t:Topic)=>el('article','',el('h3','',t.name),el('p','',t.what),...(t.needs?[el('h4','','需要'),el('p','',t.needs)]:[]),...part('怎麼做',t.steps,'ol'),...part('怎麼算出來的',t.how,'ol'),...part('要知道的',t.notes),...part('文獻',t.papers));
+const text=(t:Topic)=>[t.name,t.what,t.needs??'',...t.steps,...(t.how??[]),...(t.notes??[]),...(t.papers??[])].join(' ').toLowerCase();
 /** The help, at the part the person is working on. `where` is the page in use, whose keys come first. */
 export function openHelp(first:string,where:string){
  if(document.querySelector('dialog[open]'))return;let now=first===KEYS||topicOf(first)?first:HELP[0][1][0].name;

@@ -225,6 +225,54 @@
       "gap": "Uncertainty budget and absolute impedance of the lines."
     },
     {
+      "family": "reflect-match",
+      "paths": [
+        "packages/calibration/reflect-match.ts"
+      ],
+      "basis": [
+        "Eul/Schiek DOI 10.1109/22.76439 (LRM)",
+        "Purroy/Pradell DOI 10.1109/19.963202 (LRRM)",
+        "Davidson/Jones/Strid DOI 10.1109/ARFTG.1990.323996"
+      ],
+      "evidence": [
+        "tests/unit/reflect-match.test.cjs"
+      ],
+      "status": "recovery of known synthetic boards only; unqualified",
+      "gap": "No public measured reference and no independent physical holdout. The load is taken as a fixed resistor with a capacitor, read at the low end and used over the whole band."
+    },
+    {
+      "family": "method-comparison",
+      "paths": [
+        "packages/calibration/compare.ts",
+        "packages/calibration/line-check.ts"
+      ],
+      "basis": [
+        "Marks/Williams DOI 10.1109/75.91092 (impedance of a line from its propagation constant)",
+        "Williams/Marks DOI 10.1109/22.348112",
+        "a line left out of the calibration compared with the uniform line that fits it best"
+      ],
+      "evidence": [
+        "tests/unit/compare-methods.test.cjs"
+      ],
+      "status": "software contract on synthetic boards; unqualified",
+      "gap": "The 5 % limit and the 0.2 GHz width are chosen values. An impedance that is wrong by the same share everywhere does not show, so the error is no upper bound."
+    },
+    {
+      "family": "series-part-pads",
+      "paths": [
+        "packages/calibration/series-part.ts"
+      ],
+      "basis": [
+        "Koolen/Geelen/Versleijen DOI 10.1109/BIPOL.1991.160985 (open and short de-embedding)",
+        "least squares fit of R, L and C in series"
+      ],
+      "evidence": [
+        "tests/unit/series-part.test.cjs"
+      ],
+      "status": "recovery of known synthetic parts only; unqualified",
+      "gap": "No measured empty or bridged pads yet. The inductance of the bridge assumes that it is as wide as the line; coupling between part and pads is not separated."
+    },
+    {
       "family": "chart-and-curve",
       "paths": [
         "packages/analysis/curve-operations.ts",

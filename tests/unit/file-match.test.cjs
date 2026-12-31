@@ -52,3 +52,14 @@ test('one-port method on two ports: one file for each, or one two-port file for 
  // Two numbered parts are two parts, not two ports.
  const parts=fill([...std('_p1',1),...std('_p2',1),file('board_1',1),file('board_2',1)]);assert.equal(parts.dut,undefined);assert.equal(parts.dut1,undefined);
 });
+test('LRM and LRRM take the boards of SOLT that they need, for two ports, with switch terms if there are any',()=>{
+ const keys=m=>slotsOf(m,2).filter(s=>!s.optional).map(s=>s.key);assert.deepEqual(keys('lrm'),['short0','short1','load0','load1','thru12','dut']);assert.deepEqual(keys('lrrm'),['short0','short1','open0','open1','load0','load1','thru12','dut']);assert.deepEqual(slotsOf('lrm',2).filter(s=>s.optional).map(s=>s.key),['switch0','switch1']);
+ // Files that were found for SOLT are found for these as well.
+ const files=[file('short',2),file('open',2),file('load',2),file('thru',2),file('amp',2)],solt=autofill(slotsOf('solt',2),files,{});for(const m of ['lrm','lrrm']){const got=autofill(slotsOf(m,2),files,{});for(const [k,v] of Object.entries(got))assert.equal(v,solt[k],m+' '+k)}
+});
+test('boards of pads are no standards and no device, whatever word is in their name',()=>{
+ for(const n of ['空焊墊','C1_空焊墊','empty_pad','pads-only'])assert.equal(nameHints(n+'.s2p').kind,'padOpen',n);for(const n of ['短接焊墊','bridged_pad','shorted pads','pad_bridged'])assert.equal(nameHints(n+'.s2p').kind,'padShort',n);
+ // These could as well be standards that stand on pads, so they stay what they were.
+ assert.equal(nameHints('open_pad.s2p').kind,'open');assert.equal(nameHints('pad_short.s2p').kind,'short');
+ const got=autofill(slotsOf('solt',2),[file('空焊墊',2),file('短接焊墊',2),file('短路',2),file('開路',2),file('匹配',2),file('直通',2),file('amp',2)],{});assert.deepEqual([got.short0,got.open0,got.dut],['短路','開路','amp']);
+});
