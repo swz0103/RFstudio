@@ -1,6 +1,6 @@
 // What a screen reader, a voice command or weak eyes need on every page: names, roles and contrast.
 // Run after `npm run build`: node tests/e2e/bench-access.cjs
-const assert = require('node:assert/strict'), path = require('node:path'), { pathToFileURL } = require('node:url'), { engine } = require('../support/browser.cjs');
+const assert = require('node:assert/strict'), path = require('node:path'), { pathToFileURL } = require('node:url'), { engine } = require('../support/browser.cjs'), { c, times, series, shunt, line, rlc, y, boards, grid: steps } = require('../support/boards.cjs');
 const html = process.env.RF_BENCH_HTML || path.resolve(__dirname, '../../release/RF_Studio.html'), pass = n => console.log('PASS', n);
 /** Runs in the page. Returns what is wrong, as short lines. */
 const audit = () => {
@@ -43,6 +43,13 @@ const audit = () => {
     // Every stop of the Tab key shows where it is.
     await p.mouse.click(5, 5); await go('分析'); const dark = []; for (let i = 0; i < 45; i++) { await p.keyboard.press('Tab'); const s = await p.evaluate(() => { const e = document.activeElement; if (!e || e === document.body) return ''; const look = n => { const c = getComputedStyle(n), a = getComputedStyle(n, '::after'); return [c.outlineStyle, c.outlineWidth, c.boxShadow, c.backgroundColor, a.height, a.backgroundColor].join(); }, on = look(e); e.blur(); const off = look(e); e.focus({ focusVisible: true }); return on === off ? e.outerHTML.slice(0, 90) : ''; }); if (s) dark.push(s); }
     assert.deepEqual(dark, []); pass('the Tab key always shows where it stands');
+    // The calibration that needs a set of boards: its settings, all methods side by side, its result, and the pads.
+    const hz = steps(1e8, 5e9, 99), made = boards(hz, line(47, 95, .01), line(47, 95.4, .01)), cap = w => c(0, w * 1.4e-13), text = (name, n) => ({ name, mimeType: 'text/plain', buffer: Buffer.from('# Hz S RI R 50\n' + Array.from(n.freqHz, (f, k) => [f, ...(n.ports === 1 ? [0, 1] : [0, 1, 4, 5, 2, 3, 6, 7]).map(i => n.data[2 * n.ports ** 2 * k + i])].join(' ')).join('\n') + '\n') }), pair = (n, f) => made.behind(f).map((v, i) => text(`${n}_p${i + 1}.s1p`, v.network));
+    await p.goto(pathToFileURL(html).href); await p.locator('#bench').waitFor(); await go('校正'); await p.locator('#file').setInputFiles([...pair('short', y(rlc(.05, 7e-11))), ...pair('load', w => c(1 / 51, w * 6e-14)), text('thru.s2p', made.through().network), text('line_4mm.s2p', made.through(line(42, 24)).network), text('part_dut.s2p', made.through(w => times(shunt(cap(w)), series(rlc(.12, 3.6e-10, 4.7e-12)(w)), shunt(cap(w)))).network)]);
+    await p.waitForFunction(() => document.querySelectorAll('.b-field:not(.empty)').length > 3); const press = (n, scope = p) => scope.getByRole('button', { name: n, exact: true }).click(); await press('LRM'); await check('LRM'); await press('標準件與選項'); await check('LRM 選項'); await press('標準件與選項');
+    await press('全部比較'); await p.locator('.b-cal-compare .b-methods').waitFor({ timeout: 60000 }); await check('全部比較'); await press('用 LRM 看結果'); await p.locator('.b-cal-result h1').waitFor(); await check('LRM 結果'); await press('扣焊墊', p.locator('.b-cal-result .b-result-head')); await p.locator('.b-cal-pads .b-methods').first().waitFor(); await check('扣焊墊');
+    for (const [w, h] of [[1024, 700], [390, 800]]) { await p.setViewportSize({ width: w, height: h }); await check('扣焊墊 ' + w); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'pads fit ' + w); await press('全部比較'); await p.locator('.b-cal-compare .b-methods').waitFor(); await check('全部比較 ' + w); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'compare fits ' + w); if (process.env.RF_SHOTS) await p.screenshot({ path: path.join(process.env.RF_SHOTS, 'compare-' + w + '.png') }); await press('扣焊墊'); await p.locator('.b-cal-pads .b-methods').first().waitFor(); if (process.env.RF_SHOTS) await p.screenshot({ path: path.join(process.env.RF_SHOTS, 'pads-' + w + '.png') }); }
+    pass('the comparison of methods and the pads can be read and named, on narrow windows too');
   } catch (e) { console.error(e); process.exitCode = 1; } finally { await b.close(); }
   if (!process.exitCode) console.log('PASS bench access');
 })();
