@@ -60,7 +60,8 @@ function closedVectorFill(s:Shape,fill:string):string{
  else for(const q of p.slice(1))d+=' L'+q.x+' '+q.y;
  return `<path data-vector-fill="" d="${d} Z" fill="${fill}" fill-rule="evenodd" stroke="none"/>`;
 }
-function escapeXml(s:string):string {return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c] ?? c));}
+/** Everything from a file that is not a number passes through here on its way into markup. */
+export function escapeXml(s:string):string {return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c] ?? c));}
 
 type Point={x:number;y:number};
 /** Numbers of a glyph written in its 100×100 box, stretched to the size of the part. Doing this in the numbers

@@ -4,7 +4,7 @@ export {fixed,show} from './number-text';
 import {madeFrom,type Recipe} from '../../../packages/model/recipe';
 import type {Curve,Plot} from '../../../packages/chart/multi';
 import {DOUBTFUL,type NetworkView} from '../../../packages/model/network';
-import {csvCell} from '../../../packages/format/csv';
+import {csvCell,csvField} from '../../../packages/format/csv';
 import {download} from '../browser/export';
 import {FigureView,type Band} from '../cal/figure-view';
 import {curves,fileField,openPicker,outline} from '../cal/picker';
@@ -46,7 +46,7 @@ export abstract class ToolFrame implements RfTool{
  protected abstract render():void;
  /** A tool that draws its own chart of the project does not need the general button. */
  protected get draws(){return false}
- protected title(text:string,note:string,...actions:(HTMLElement|null)[]){this.form.classList.remove('none');refill(this.head,el('div','',el('h1','',text),el('p','b-note',note)),el('div','b-actions',this.place(),...actions.slice(0,-1),this.toChart,...actions.slice(-1)))}
+ protected title(text:string,note:string|{readonly bad:string},...actions:(HTMLElement|null)[]){this.form.classList.remove('none');refill(this.head,el('div','',el('h1','',text),typeof note==='string'?el('p','b-note',note):el('p','b-note b-bad',note.bad)),el('div','b-actions',this.place(),...actions.slice(0,-1),this.toChart,...actions.slice(-1)))}
  /** Chart the results are drawn in, offered as soon as there is one. A tool may say which one suits when nothing was chosen. */
  protected suits():string{return ''}
  private place():HTMLElement|null{
@@ -59,7 +59,7 @@ export abstract class ToolFrame implements RfTool{
  }
  protected row(name:string,value:string,unit=''){return el('div','b-opt b-value',el('span','',name),el('b','',value),el('span','b-opt-unit',unit))}
  protected input(name:string,value:string,unit:string,set:(v:string)=>void){return el('label','b-opt',el('span','',name),el('span','b-unit',entry(name,value,t=>{set(t);this.render()},true),el('span','',unit)))}
- protected csv(file:string,rows:readonly (readonly (string|number)[])[]){const cell=(v:string|number)=>{const t=String(v);return /[",\n]/.test(t)?`"${t.replace(/"/g,'""')}"`:t};download(new Blob(['\ufeff'+rows.map(r=>r.map(cell).join()).join('\r\n')],{type:'text/csv'}),file);this.host.report('已輸出 '+file)}
+ protected csv(file:string,rows:readonly (readonly (string|number)[])[]){download(new Blob(['\ufeff'+rows.map(r=>r.map(csvField).join()).join('\r\n')],{type:'text/csv'}),file);this.host.report('已輸出 '+file)}
  /** A table becomes a file of the project, to be drawn, edited and saved with it. */
  protected addTable(name:string,t:{readonly columns:readonly string[];readonly rows:readonly (readonly (string|number|null)[])[]},work?:Recipe['work']){
   const text=[t.columns,...t.rows].map(r=>r.map(v=>v===null?'':typeof v==='number'?String(v):csvCell(v)).join()).join('\n')+'\n',file=name.replace(/[\\/:*?"<>|]/g,' ')+'.csv';
@@ -106,6 +106,6 @@ export abstract class ToolFrame implements RfTool{
   this.title(text,note,...this.ways(id=>this.use(id)).map(([t,run])=>act(t,run)),pick??(field?act('選檔案',()=>field.querySelector('button')?.click(),'b-primary'):act('匯入檔案',()=>{this.expect();press('file')},'b-primary')));this.form.classList.toggle('none',!field||!!pick);this.head.querySelector('.b-target')?.remove();this.draw([]);
   const list=this.ready();this.figure.root.hidden=true;
   if(!list.length){const place=dropPlace('把檔案拖到這裡',some?'專案裡的檔案這個工具用不上，原因在「選檔案」裡':'');place.classList.add('b-ready');this.main.append(place);return}
-  this.main.append(el('div','b-ready',el('p','',this.prompt),...list.map(q=>{const b=act('',()=>this.begin(q.id),'b-ready-file');b.title=q.name;b.setAttribute('aria-label',q.name);b.append(q.net?curves({id:q.id,name:q.name,best:false,info:[],net:q.net},200,64):q.points?outline(q.points,200,64):'',el('b','',q.name),el('span','',q.info));return b})));
+  this.main.append(el('div','b-ready',el('p','',this.prompt),...list.map(q=>{const b=act('',()=>this.begin(q.id),'b-ready-file');b.title=q.name;b.append(q.net?curves({id:q.id,name:q.name,best:false,info:[],net:q.net},200,64):q.points?outline(q.points,200,64):'',el('b','',q.name),el('span','',q.info));return b})));
  }
 }

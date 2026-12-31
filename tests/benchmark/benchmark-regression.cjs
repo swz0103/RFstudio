@@ -7,8 +7,12 @@ const {spawnSync}=require('node:child_process'),{performance}=require('node:perf
 const sizes=[10000,100000],features=['complex-div','parse','trace-db','trace-phase','trace-delay','xy','smith','polar','curve-add','curve-sub','curve-mul','curve-div','curve-phase','intersection','marker','csv','s1p','sweep-s','sweep-z','sweep-y','sweep-abcd','sweep-gain','sweep-stability','sol','twelve-term','known-thru','solt-sweep','solt-repeat-dut','kit-reflection-fit','kit-thru-fit','kit-model-export','resolve-repeat','cascade-network','deembed-network','verify-network','kit-offset-search','kit-offset-z0-search','kit-offset-polynomial','line-single','line-two','trl-unknown','trl-repeat-dut','trl-multiline-pairs','trl-multiline'];
 // Outputs that were changed on purpose: the exact text before and after, each looked at. Anything else that differs still fails.
 // smith, 2026-12: the grid thins toward high impedance; the path of the data curve is the same, character by character.
+// xy, 2026-12: a long line keeps the points of each half unit of the frame instead of each 1/800 of the list. Against the picture with every point,
+// pixels that differ by more than 32/255: 278 before and 28 now at 10,000 points, 92,640 and 11,795 at 100,000.
 const reviewed={
  '1444dc6c1af4543602c76943de00aea0adddbd4f4679e3c4be9e30aee9c41a3e':'2cd3320756aa8fea5138609926b7dffc5be12a060ab78c71dd0ad49e20c15e26',
+ 'df5948e17a436762eb0639897877b0250669a0b142c6c5c0d7fb58dc2ea1d501':'71b5a4734b25ae412c32f6231b638a6b34f98b39d0729684ab6bca2ed0b9c3fb',
+ '0c4ba9b494436ab7fc31cd93a81afef6b0ba846cdb4283e0827e2f679f67cd00':'47831cf29da6ae775dcc21830ba767dc2052b39fa163450777d71b1580e384c8',
  '4105fb24af6a30a69aa9acec915b9d21780951b003671f01dcdb198e2cd282b5':'55bf812070abd3102867fabe1d187a3516268ef95a4cde7078164393bc1cf7ff',
 };
 const same=(now,before,why)=>{if(reviewed[before]!==now)assert.equal(now,before,why)};

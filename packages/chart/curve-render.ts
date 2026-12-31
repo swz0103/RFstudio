@@ -1,6 +1,6 @@
 import type {CurveDoubt} from '../model/network';
 import {svgCoordinate} from './coordinate';
-import {downsample,Point} from './xy';
+import {thin,Point} from './xy';
 import {TraceStyle,validateTraceStyle} from '../model/trace-style';
 export const MAX_SYMBOLS=10000;
 export function validatePointCount(points:Point[],style:TraceStyle):void {
@@ -53,20 +53,21 @@ function split(points:readonly Point[],{pale,breaks}:CurveDoubt):{sure:Point[];p
  });
  return {sure,pale:rest};
 }
-/** Symbols are exact unless an explicit sample count is requested. */
-export function renderCurve(points:Point[],style:TraceStyle,color:string,projectX:(x:number)=>number,projectY:(y:number)=>number,reduce:boolean,doubt?:CurveDoubt):string {
+/** With a `frame`, a long line keeps what can be seen between its sides. Symbols are exact unless an explicit sample count is requested. */
+export function renderCurve(points:Point[],style:TraceStyle,color:string,projectX:(x:number)=>number,projectY:(y:number)=>number,frame?:{readonly left:number;readonly right:number},doubt?:CurveDoubt):string {
  validateTraceStyle(style);validatePointCount(points,style);
  const safeColor=/^#[0-9a-f]{6}$/i.test(color)?color:'#315d89';
  const display=style.display??'line',valid=(p:Point)=>Number.isFinite(p.x)&&Number.isFinite(p.y);
  const drawable=(p:Point)=>Number.isFinite(projectX(p.x))&&Number.isFinite(projectY(p.y));
- let result='';
+ let result='',fewer=false;
  if(display!=='points'){
-  const trace=(list:Point[])=>{
-   const selected=reduce?downsample(list,800,drawable):list;let d='',open=false;
+  const trace=(list:readonly Point[])=>{
+   const selected=frame?thin(list,projectX,p=>Number.isFinite(projectY(p.y)),frame.left,frame.right):list;let d='',open=false;if(selected!==list)fewer=true;
    for(const p of selected){const x=projectX(p.x),y=projectY(p.y);if(!Number.isFinite(x)||!Number.isFinite(y)){open=false;continue;}d+=(open?'L':'M')+svgCoordinate(x)+' '+svgCoordinate(y);open=true;}
    return d;
   };
-  const paint=(d:string,dash:string,more='')=>`<path d="${d}" stroke="${safeColor}" stroke-width="${style.width??1.8}" stroke-dasharray="${dash}" fill="none"${more}/>`,parts=doubt&&split(points,doubt);
+  // With fewer points a turn is sharper than it was: only a round corner reaches as far as the many small ones did.
+  const paint=(d:string,dash:string,more='')=>`<path d="${d}" stroke="${safeColor}" stroke-width="${style.width??1.8}" stroke-dasharray="${dash}" fill="none"${fewer?' stroke-linejoin="round"':''}${more}/>`,parts=doubt&&split(points,doubt);
   result+=paint(trace(parts?parts.sure:points),style.dash??'');if(parts?.pale.length)result+=paint(trace(parts.pale),'2.5 3',' stroke-opacity=".5" data-doubtful="true"');
  }
  if(display!=='line'||points.length===1){

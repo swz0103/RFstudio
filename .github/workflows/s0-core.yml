@@ -41,6 +41,9 @@ jobs:
           npm ci
           npm test
           test -s release/RF_Studio.html
+      # The browser suites test the rest; this keeps the calculations from losing their own tests.
+      - name: Lines of the calculations that unit tests run
+        run: npm run test:coverage > /tmp/coverage.txt || { grep -E '^# |^not ok' /tmp/coverage.txt | tail -60; exit 1; }
       - name: Deliver exact standalone build
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -213,7 +216,7 @@ jobs:
           cp verified/RF_Studio.html site/index.html
           cmp verified/RF_Studio.html site/index.html
           printf '{"commit":"%s","run_id":"%s"}\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > site/revision.json
-          printf '/index.html\n  Cache-Control: no-cache\n/revision.json\n  Cache-Control: no-store\n' > site/_headers
+          printf "/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  Content-Security-Policy: frame-ancestors 'none'\n/index.html\n  Cache-Control: no-cache\n/revision.json\n  Cache-Control: no-store\n" > site/_headers
       - name: Deliver verified deployment package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

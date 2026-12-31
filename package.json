@@ -1,11 +1,13 @@
 {
   "name": "rf-studio-r2",
-  "version": "0.57.0",
+  "version": "0.58.0",
+  "license": "Apache-2.0",
   "private": true,
   "scripts": {
     "preview:live": "node scripts/preview.cjs",
     "build": "node -e \"require('node:fs').rmSync('build',{recursive:true,force:true})\" && tsc && node scripts/build.cjs",
     "test": "npm run build && node --test tests/unit/*.test.cjs",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=build/packages/** --test-coverage-lines=93 --test-coverage-branches=86 --test-coverage-functions=93 tests/unit/*.test.cjs",
     "test:e2e": "python tests/e2e/run_regression.py",
     "benchmark": "node --expose-gc tests/benchmark/benchmark.cjs",
     "benchmark:workspace": "node --expose-gc tests/benchmark/benchmark-workspace.cjs"

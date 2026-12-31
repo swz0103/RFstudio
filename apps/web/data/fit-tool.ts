@@ -4,7 +4,7 @@ import {freshTable} from './table-view';
 import {parseExpression} from '../../../packages/analysis/expression';
 import {fitRows,solveFit} from '../../../packages/app/worked-out';
 import type {FitWork} from '../../../packages/model/recipe';
-import {PRESETS,type FitResult,type PresetId} from '../../../packages/analysis/fit';
+import {PRESETS,type FitResult} from '../../../packages/analysis/fit';
 import {benchPlotSettings} from '../../../packages/model/origin-style';
 import type {Point} from '../../../packages/model/point';
 import type {Source} from '../../../packages/model/source';
@@ -14,12 +14,12 @@ import {CurvePick,opt,type PickedCurve as Curve} from './curve-pick';
 import {columnTrace,newPlot,shortName} from '../files';
 import type {BenchHost} from '../host';
 import {joinChart} from '../rf/to-chart';
-import {BLUE,RED,number,ORANGE,plain,remembered,show,ToolFrame} from '../rf/frame';
+import {BLUE,RED,number,ORANGE,plain,show,ToolFrame} from '../rf/frame';
+import {kept} from '../rf/kept';
 import {mathParts} from './math';
-type ModelId=PresetId|'custom';
 /** Any curve to any formula: parameters with their errors, for one file or for every file alike. */
 export class FitTool extends ToolFrame{
- private readonly keep=remembered('fit',{model:'line' as ModelId,formula:'a + b*x'});private readonly pick=new CurvePick(this.host);
+ private readonly keep=kept('fit','曲線擬合的設定',{model:'line',formula:'a + b*x'});private readonly pick=new CurvePick(this.host);
  private from=NaN;private to=NaN;private start:Record<string,string>={};private view:'fit'|'rest'='fit';private many=false;private readonly table=el('div','b-fit-files');
  constructor(host:BenchHost,protected readonly chart:()=>void){super(host,chart);this.pick.ask=()=>this.ask(this.pick);this.main.append(this.table)}
  private readonly reach={get:():[number,number]=>[this.from,this.to],set:(from:number,to:number)=>{this.from=from;this.to=to;this.render()}};

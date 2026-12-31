@@ -93,6 +93,17 @@ with tempfile.TemporaryDirectory() as tmp:
     return dict(accepted=len(accepted),refused=len(rows)-len(accepted),mismatches=sum(r['status']=='mismatch' for r in rows),max_dut_abs_error=max(accepted,default=None),classification='PASS' if len(accepted)==len(t) and max(accepted,default=1)<=1e-6 else 'NOT_VALIDATED',per_frequency=rows)
    results[name]=dict(paired_qr=summary(paired_rows),fixed_ideals_qr=summary(fixed_rows),points_total=len(t),points_compared=len(indices),switch_max_abs_error=switch_error,accepted=len(errors),refused=len(indices)-len(errors),skipped=len(t)-len(indices),max_dut_abs_error=max(errors,default=None),diagnostics=diagnostics,determinant_residual_quantiles=np.quantile(determinants,[0,.5,.95,1]).tolist() if determinants else None,min_solve_rcond=min(conditions,default=None),measured_qr=dict(standard_fit_tolerance=.01,accepted=len(fit_errors),refused=len(indices)-len(fit_errors),mismatches=fit_mismatch,max_dut_abs_error=max(fit_errors,default=None),refusal_reasons=fit_refused,per_frequency=fit_rows,classification='PASS' if len(fit_errors)==len(t) and fit_mismatch==0 else 'NOT_VALIDATED'),per_frequency=points,classification='PASS' if len(errors)==len(t) and max(errors,default=1)<=1e-6 else 'NOT_VALIDATED')
   report[group]=dict(files=meta,results=results,reference='scikit-rf '+rf.__version__,scope='oracle-assisted branch; ideal model diagnostic, not absolute impedance or uncertainty validation')
+# What a person gets: the solver used by the program, against scikit-rf, at the frequencies that the program does not
+# mark as weak (line and thru differ by 20 to 160 degrees). A reflect kept as one S2P file must give the same answer;
+# two S1P files lack the coupling between the ports and may differ, but not more than what is written in EVIDENCE.md.
+WEAK=float(np.sin(np.deg2rad(20)));failures=[]
+for g,v in report.items():
+ for n,r in v['results'].items():
+  for mode,limits in (('paired_qr',dict(over=2,p90=1e-9,top=.01)),('measured_qr',dict(over=None,p90=.01,top=.06))):
+   rows=r[mode]['per_frequency'];good=[q for q in rows if 'max_dut_abs_error' in q];e=np.array([q['max_dut_abs_error'] for q in good if abs(np.sin(q['result']['gammaPerM']['im']))>=WEAK])
+   got=dict(accepted=len(good)/len(rows),trusted=len(e),over=int(np.sum(e>1e-6)),p90=float(np.quantile(e,.9)),max=float(e.max()));r[mode]['gate']=dict(limits=limits,**got)
+   if got['accepted']<.97 or got['p90']>limits['p90'] or got['max']>limits['top'] or limits['over'] is not None and got['over']>limits['over']:failures.append((g,n,mode,got))
 out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True)
 (out/'public-trl-reference.json').write_text(json.dumps(report,indent=2,allow_nan=False))
 print(json.dumps({g:{n:{k:v for k,v in q.items() if k not in ('per_frequency','measured_qr','paired_qr','fixed_ideals_qr')} | {mode:{k:v for k,v in q[mode].items() if k not in ('per_frequency','refusal_reasons')} for mode in ('measured_qr','paired_qr','fixed_ideals_qr')} for n,q in x['results'].items()} for g,x in report.items()}))
+assert not failures,failures

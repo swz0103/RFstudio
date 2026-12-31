@@ -3,6 +3,7 @@ import {axisGutter} from '../../packages/chart/gutter';
 import {viewport} from '../../packages/chart/viewport';
 import {transform} from '../../packages/chart/settings';
 import {axisMap} from '../../packages/chart/axis-map';
+import {thin,type Point} from '../../packages/chart/xy';
 import {appearancePreset} from '../../packages/model/appearance';
 import {defaults} from '../../packages/model/plot';
 import {legendScale,legendStretch,type DisplaySize} from '../../packages/model/plot-geometry';
@@ -24,14 +25,22 @@ const appearanceOf=(p:Plot)=>p.kind==='xy'?p.settings?.appearance:p.settings?.rf
 export function pageSize(p:Plot,page:Page):DisplaySize{
  const k=(appearanceOf(p)?.fontSize??12)/(page.pt*96/72),px=(mm:number)=>Math.round(mm/25.4*96*k);return {width:px(page.widthMm),height:px(page.heightMm)};
 }
+/** A long curve as far as finding room needs it, kept with its points: only a small part of it has to be looked at point by point. */
+const sketches=new WeakMap<readonly Point[],{readonly points:readonly Point[];readonly wide:number}>();
+function sketch(points:readonly Point[],wide:number):readonly Point[]{
+ if(points.length<=20_000)return points;let s=sketches.get(points);
+ if(!s){let lo=Infinity,hi=-Infinity;for(const q of points){if(q.x<lo)lo=q.x;if(q.x>hi)hi=q.x}s={points:hi>lo?thin(points,x=>x,q=>Number.isFinite(q.y),lo,hi,(hi-lo)/4000):points,wide:hi-lo};sketches.set(points,s)}
+ return wide*5>=s.wide?s.points:points;
+}
 type Corner=NonNullable<DisplaySize['corner']>;
 /** How many steps along the curves fall in a box of that size in each corner. */
 function crowding(p:Plot,curves:readonly Curve[],size:DisplaySize,box:(w:number,h:number)=>[number,number]):Record<Corner,number>{
  const v=viewport(p,[...curves],size),{width:w,height:h,left:l,right:r,top:t,bottom:b}=v.layout,cfg=p.settings??defaults(),[lw,lh]=box(w-l-r,h-t-b);
  const hit:Record<Corner,number>={'top-right':0,'bottom-right':0,'bottom-left':0,'top-left':0};
  for(const c of curves){const axis=c.axis??'left',mx=axisMap(v.x,cfg.x),my=axisMap(v[axis],cfg[axis]);let last:[number,number]|null=null;
-  for(const q of c.points){
-   const x=mx.at(transform(q.x,cfg.x))*(w-l-r),y=(1-my.at(transform(q.y,cfg[axis])))*(h-t-b);if(!Number.isFinite(x)||!Number.isFinite(y)){last=null;continue}
+  const X=(x:number)=>mx.at(transform(x,cfg.x))*(w-l-r),Y=(q:Point)=>(1-my.at(transform(q.y,cfg[axis])))*(h-t-b);
+  for(const q of thin(cfg.x.scale==='linear'?sketch(c.points,v.x[1]-v.x[0]):c.points,X,q=>Number.isFinite(Y(q)),0,w-l-r,2)){
+   const x=X(q.x),y=Y(q);if(!Number.isFinite(x)||!Number.isFinite(y)){last=null;continue}
    const from:[number,number]=last??[x,y],steps=Math.min(60,Math.max(1,Math.ceil(Math.hypot(x-from[0],y-from[1])/6)));
    for(let i=1;i<=steps;i++){const a=from[0]+(x-from[0])*i/steps,d=from[1]+(y-from[1])*i/steps,row=d<lh?'top':d>h-t-b-lh?'bottom':null,side=a<lw?'left':a>w-l-r-lw?'right':null;if(row&&side)hit[`${row}-${side}`]++}
    last=[x,y];

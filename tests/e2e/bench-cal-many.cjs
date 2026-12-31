@@ -1,5 +1,6 @@
 // Several devices with one set of standards. Run after `npm run build`: node tests/e2e/bench-cal-many.cjs
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -28,7 +29,7 @@ const pass = n => console.log('PASS', n);
 
   const zip = await take(() => button('全部輸出').click()), entries = zip.bytes.toString('latin1'); assert.equal(zip.name, '校正結果.zip');
   await row('board2').click(); assert.equal(await heading(), '校正完成，9 點都正常'); const alone = await take(() => button('輸出 S2P').click()); assert.equal(alone.name, 'board2_校正.s2p'); assert.ok(entries.includes(alone.bytes.toString('latin1')), 'the file in the archive is the one written alone');
-  assert.match(alone.bytes.toString('utf8'), /^! 待測件：board2\.s2p \[/m);
+  const said = alone.bytes.toString('utf8'); assert.match(said, /^! 待測件：board2\.s2p$/m); assert.ok(said.includes(`! board2.s2p　${crypto.createHash('sha256').update(boards[1].buffer).digest('hex')}\n`)); assert.doesNotMatch(said, /board[1345]/, 'a device names its own file and not the others');
   await row('board3').click(); assert.equal(await heading(), 'board3 沒有校正'); await shot('m_missing'); await button('只用相同的 5 點').click(); await p.waitForFunction(() => /^5 顆校正完成$/.test(document.querySelector('.b-cal-result h1').textContent), undefined, { timeout: 20000 }); assert.match(await row('board3').innerText(), /正常/);
   await row('board1').click(); assert.equal(await heading(), '校正完成，9 點都正常', 'the others keep all their points');
   pass('one archive, each file named after its device; the shared points are used only for the device that needs it');
@@ -39,7 +40,8 @@ const pass = n => console.log('PASS', n);
 
   await row('全部').click(); await button('規格判定').click(); await button('加一條規格').click(); await p.getByLabel('第 1 條參數').selectOption('1,0'); await p.getByLabel('第 1 條方向').selectOption('min'); await p.getByLabel('第 1 條數值', { exact: true }).fill('-0.5'); await p.keyboard.press('Enter');
   const judged = p.locator('.b-judged .b-tab'); await p.waitForFunction(() => document.querySelectorAll('.b-judged b.fail').length > 0); assert.equal(await judged.count(), 5); assert.deepEqual(await judged.locator('b').allInnerTexts(), ['合格', '合格', '合格', '不合格', '不合格']); assert.equal(await p.locator('.b-tool-own h1').innerText(), '2 個不合格，3 個合格'); await shot('m_judge');
-  const report = (await take(() => button('輸出報告').click())).bytes.toString('utf8').trim().split('\r\n'); assert.equal(report.length, 6); assert.match(report[0], /^\ufeff?檔案,參數/); assert.match(report[4], /^board4_校正,S21,.*不合格/);
+  await button('輸出報告').click(); const pages = p.locator('.w-report .rp-page'); assert.equal(await pages.count(), 6, 'a list and one page for each file'); assert.match(await pages.first().innerText(), /不合格[^]*5 個檔案，2 個沒有通過/);
+  const [report, origin] = (await take(() => p.locator('.w-report').getByRole('button', { name: '輸出數值' }).click())).bytes.toString('utf8').trim().split('\r\n\r\n').map(t => t.split('\r\n')); await p.keyboard.press('Escape'); assert.equal(report.length, 6); assert.equal(origin.filter(l => /,[0-9a-f]{64}$/.test(l)).length, 5, 'every file with its hash'); assert.match(report[0], /^\ufeff?檔案,參數/); assert.match(report[4], /^board4_校正,S21,.*不合格/);
   await go('校正'); await button('畫成圖表').click(); await p.locator('.w-win .b-canvas > svg').waitFor(); await shot('m_chart');
   assert.deepEqual(errors, []); pass('all are judged against one specification and drawn in one chart');
   await b.close(); console.log('PASS bench several devices');

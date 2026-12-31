@@ -9,9 +9,12 @@ import {HomePage} from './frame/home';
 import {icon} from './frame/icons';
 import {keep,recall} from './frame/panes';
 import {Ribbon} from './frame/ribbon';
-import {openShortcuts} from './frame/shortcuts';
+import {openAbout} from './frame/about';
+import {openHelp} from './frame/help';
+import {KEYS} from './frame/shortcuts';
 import {FigureOutput} from './output';
 import {loadBudget} from './rf/budget';
+import {keepIn} from './rf/kept';
 import {CURVE_OPS,type CurveOp} from '../../packages/app/curve-tool';
 import {startCurve} from './data/curve-tool';
 import {openSearch,type Command} from './search';
@@ -25,7 +28,7 @@ const PAGES:readonly (readonly [Page,string])[]=[['desk','檔案'],['cal','校�
 const SAVED:Record<SaveKind,string>={empty:'',dirty:'未存檔',saved:'已存檔',local:'已存在這台電腦的瀏覽器',failed:'存檔失敗'};
 export interface Bench {
  /** The application changed: sources, charts, history or saved state. */
- changed():void;remembered():void;
+ changed(own?:boolean):void;remembered():void;
  /** Another project was opened: show it where it was left. */
  opened():void;
  /** Called after new files were accepted. */
@@ -39,11 +42,11 @@ const FOLD='rf-ribbon-folded';
 /** Workbench shell: names of the pages on top, what the page offers below them, the page, and one line that says what goes on.
  * It owns no engineering state. */
 export function initBench(host:BenchHost):Bench{
- const root=el('div','bench');root.id='bench';
- let page:Page='desk',queued=false,due=false;
+ keepIn(host);const root=el('div','bench');root.id='bench';
+ let page:Page='desk',queued=false,only=false,due=false;
  const log:{depth:number;text:string;at:string}[]=[],ribbon=new Ribbon();
  const chart:ChartPage=new ChartPage(host,new FigureOutput(host),{changed:()=>refresh(),curve:id=>curve(undefined,id)}),tools=new ToolsPage(host,{chart:()=>go('chart')},()=>refresh()),cal=new CalPage(host,()=>go('chart'),ids=>{go('analysis');tools.open('規格判定');tools.judge(ids)},()=>refresh()),last=new LastPage(host);
- const desk=new HomePage(host,()=>go(last.page),()=>{go('chart');void chart.fresh()},()=>go('diagram'));
+ const desk=new HomePage(host,()=>go(last.page),()=>{go('chart');void chart.fresh()},()=>go('diagram'),()=>about());
  const diagram=new DiagramPage(host,{chart(id){host.openPlot(id);go('chart')},budget(r){loadBudget(chainRows(r.chain));go('analysis');tools.open('串接預算')},changed:()=>refresh()});
  const sheet=el('main','b-sheet',chart.root,cal.root,tools.root,diagram.root);
  const logo=el('img','b-logo');logo.alt='RF Studio';logo.src=byId<HTMLImageElement>('logo').src;
@@ -56,7 +59,7 @@ export function initBench(host:BenchHost):Bench{
  const menu=el('div','b-menu');menu.hidden=true;
  const searchButton=act('',()=>search(),'w-find','搜尋 (Ctrl+K)');searchButton.append(icon('search'),el('span','','搜尋'));
  const foldButton=pic('down','收起工具列 (Ctrl+F1)',()=>fold(!root.classList.contains('fold')),'w-qb fd');
- root.append(el('header','w-tabs',logo,el('div','w-q',pic('save','儲存 (Ctrl+S)',()=>void host.project.write()),undo,redo),nav,el('div','w-doc',name,saved),searchButton,pic('key','快捷鍵 (F1)',()=>openShortcuts(PAGES.find(([k])=>k===page)![1])),foldButton),ribbon.root,desk.root,sheet,el('footer','w-stat',chart.status,diagram.status,toast),menu);
+ root.append(el('header','w-tabs',logo,el('div','w-q',pic('save','儲存 (Ctrl+S)',()=>void host.project.write()),undo,redo),nav,el('div','w-doc',name,saved),searchButton,pic('help','使用說明 (F1)',()=>help()),foldButton),ribbon.root,desk.root,sheet,el('footer','w-stat',chart.status,diagram.status,toast),menu);
  byId('workspace').append(root);
 
  function fold(on:boolean){root.classList.toggle('fold',on);keep(FOLD,on);const t=on?'打開工具列 (Ctrl+F1)':'收起工具列 (Ctrl+F1)';foldButton.title=t;foldButton.setAttribute('aria-label',t);foldButton.setAttribute('aria-expanded',String(!on))}
@@ -89,18 +92,21 @@ export function initBench(host:BenchHost):Bench{
    {name:'TRL 線長設計',where:'校正',words:'線長 design',run:()=>{go('cal');cal.open('design')}},{name:'校正件參數萃取',where:'校正',words:'cal kit C0 L0 延遲',run:()=>{go('cal');cal.open('extract')}},
    ...ANALYSES.map(t=>({name:t.name,where:'分析',words:t.words,run:()=>{go('analysis');tools.open(t)}})),
    {name:'複製圖片',where:page==='diagram'?'方塊圖':'圖表',words:'copy',run:()=>void(page==='diagram'?diagram.copyPicture():chart.copy())},{name:'輸出',where:'圖表',words:'png svg pdf csv 列印 export',run:write},{name:'預覽輸出',where:page==='diagram'?'方塊圖':'圖表',words:'preview 預覽視窗',run:()=>{if(page==='diagram')diagram.preview();else{if(page!=='chart')go('chart');chart.preview()}}},
-   {name:'示範資料',where:'資料',words:'demo',run:()=>void host.project.demo()},{name:'存一份在瀏覽器',where:'專案',words:'備份 keep',run:()=>void host.project.keep()},{name:'還原瀏覽器裡的那份',where:'專案',words:'存檔 繼續上次 restore',run:()=>void host.project.restore()},{name:'還原更早的一份',where:'專案',words:'備份 復原 recover',run:()=>void host.project.recover()},{name:'快捷鍵',where:'說明',words:'keyboard shortcut 鍵盤',run:()=>openShortcuts(PAGES.find(([k])=>k===page)![1])},{name:'遷移舊工作區',where:'專案',run:()=>press('legacy')}];
+   {name:'示範資料',where:'資料',words:'demo',run:()=>void host.project.demo()},{name:'存一份在瀏覽器',where:'專案',words:'備份 keep',run:()=>void host.project.keep()},{name:'還原瀏覽器裡的那份',where:'專案',words:'存檔 繼續上次 restore',run:()=>void host.project.restore()},{name:'還原更早的一份',where:'專案',words:'備份 復原 recover',run:()=>void host.project.recover()},{name:'使用說明',where:'說明',words:'help manual 手冊 教學 F1',run:()=>help()},{name:'快捷鍵',where:'說明',words:'keyboard shortcut 鍵盤',run:()=>help(KEYS)},{name:'關於 RF Studio',where:'說明',words:'about version 版本 授權 license 診斷 錯誤 回報',run:about},{name:'遷移舊工作區',where:'專案',run:()=>press('legacy')}];
   const setting=(name:string,tab:Tab,words:string,label?:string):Command=>({name,where:'圖表設定',words,run:()=>{go('chart');if(!chart.style(tab,label))host.report('請先打開一張圖')}});
   return [...list,...CURVE_OPS.map(([op,name])=>({name,where:'曲線運算',words:'資料運算 curve',run:()=>curve(op)})),setting('標記','marks','marker 最高 最低 目標值 差值'),setting('局部放大','look','inset zoom','局部放大'),setting('對數座標','look','log 刻度 軸','X 軸下限'),setting('刻度間距','look','主刻度 次刻度 小刻度 刻度線 tick unit','X 軸主刻度間距'),setting('格線','look','grid 主格線 次格線 顏色 粗細 虛線','X 軸主格線'),setting('軸名稱與範圍','look','座標軸 標題 單位 上限 下限 刻度','X 軸名稱'),setting('參考線','look','水平線 垂直線 限制線 reference line','參考線 1 的位置'),setting('圖例','look','legend 外框 底色 欄數 位置','圖例'),setting('字體與字級','look','font 文字 大小 名稱','字體'),setting('配色','look','顏色 黑白 color','配色'),
    setting('群延遲','curves','格式 group delay ns','格式'),setting('駐波比','curves','VSWR SWR 格式 反射','格式'),setting('相位','curves','格式 展開相位 phase unwrap','格式'),setting('幅度、實部與虛部','curves','格式 dB magnitude real imaginary','格式'),setting('資料點符號','curves','symbol marker 圓 方 三角 空心','資料點'),setting('誤差棒','curves','error bar 誤差帶','誤差'),setting('線型與線寬','curves','虛線 點線 顏色 粗細','線條樣式'),setting('左右 Y 軸','curves','雙 Y 軸 右軸 第二軸','Y 軸'),setting('我的樣式','look','style 樣式庫'),setting('多圖合成一張','file','組圖 figure panel 排版')];
  }
+ /** Help on what is being used now. */
+ const help=(topic=page==='analysis'?tools.name:page==='cal'?cal.topic:page==='chart'?chart.topic:page==='diagram'?'方塊圖':'匯入量測檔')=>openHelp(topic,PAGES.find(([k])=>k===page)![1]);
+ const about=()=>openAbout(host,PAGES.find(([k])=>k===page)![1]);
  function search(){if(!document.querySelector('dialog[open]'))openSearch(host,commands(),id=>{go('chart');chart.table(id)})}
  function fileMenu(on:boolean){
   menu.hidden=!on;name.setAttribute('aria-expanded',String(on));if(!on)return;
   const item=(text:string,run:()=>void,key='')=>{const b=act('',()=>{fileMenu(false);run()},'b-menu-item');b.append(el('span','',text),el('span','b-key',key));return b},h=host.history();
   const back=log.filter(e=>e.depth<h.past).slice(-4).reverse().map(e=>{const b=item(e.at+'　'+e.text,()=>{for(let n=host.history().past;n>e.depth;n--)host.undo()},'回到這裡');return b});
   refill(menu,item('儲存',()=>void host.project.write(),'Ctrl S'),item('另存新檔',()=>void host.project.write(true)),item('開啟專案',()=>void host.project.open(),'Ctrl O'),el('hr'),
-   item('存一份在瀏覽器',()=>void host.project.keep()),item('還原瀏覽器裡的那份',()=>void host.project.restore()),item('還原更早的一份',()=>void host.project.recover()),...(back.length?[el('hr'),...back]:[]));
+   item('存一份在瀏覽器',()=>void host.project.keep()),item('還原瀏覽器裡的那份',()=>void host.project.restore()),item('還原更早的一份',()=>void host.project.recover()),...(back.length?[el('hr'),...back]:[]),el('hr'),item('使用說明',()=>help(),'F1'),item('關於 RF Studio',about));
   const r=name.getBoundingClientRect();menu.style.left=r.left+'px';menu.style.top=r.bottom+6+'px';menu.querySelector<HTMLElement>('button')?.focus();
  }
  document.addEventListener('pointerdown',e=>{if(!menu.hidden&&!menu.contains(e.target as Node)&&!name.contains(e.target as Node))fileMenu(false)});
@@ -109,7 +115,7 @@ export function initBench(host:BenchHost):Bench{
  addEventListener('keydown',e=>{
   if(e.isComposing||e.defaultPrevented)return;const mod=e.ctrlKey||e.metaKey,k=e.key.toLowerCase(),done=()=>e.preventDefault();
   if(mod&&!e.altKey&&!e.shiftKey&&k==='k'){done();search();return}if(document.querySelector('dialog[open]'))return;
-  if(e.key==='F1'){done();if(mod)fold(!root.classList.contains('fold'));else if(!e.altKey){openShortcuts(PAGES.find(([p])=>p===page)![1]);return}else if(page==='chart')chart.key(e);return}
+  if(e.key==='F1'){done();if(mod)fold(!root.classList.contains('fold'));else if(!e.altKey){help();return}else if(page==='chart')chart.key(e);return}
   if(mod&&!e.altKey&&!e.shiftKey&&k==='p'){done();write();return}
   const to=e.altKey&&!mod&&!e.shiftKey?PAGES[Number(/^Digit([1-5])$/.exec(e.code)?.[1])-1]:undefined;if(to){done();go(to[0]);return}
   if(page==='chart'&&!typing(e.target)&&chart.key(e))done();
@@ -122,17 +128,18 @@ export function initBench(host:BenchHost):Bench{
  const announce=()=>{const text=(status.textContent??'').replace(/^(Error|TypeError): /,'').replace(/：(Error|TypeError): /,'：').trim();clearTimeout(fade);toast.hidden=!text;toast.textContent=text;toast.title=text;const bad=/失敗|錯誤|無法|不能|請先|Error|超過|不足/.test(text);toast.classList.toggle('bad',bad);if(bad||status.dataset.plain!=='1')sayNear(text,bad);if(!bad)fade=window.setTimeout(()=>{toast.hidden=true},6000)};
  new MutationObserver(announce).observe(status,{childList:true,characterData:true,subtree:true});
 
- function paint(){
+ /** `own`: an analysis tool stored what it already shows, so it is not drawn again under the hands of the user. */
+ function paint(own=false){
   last.note(page);
-  const s=host.save();name.textContent=(s.name??'新專案').replace(/\.rfproject$/i,'');saved.textContent=SAVED[s.kind];saved.dataset.kind=s.kind;saved.title=SAVED[s.kind];
+  const s=host.save();name.textContent=(s.name??'新專案').replace(/\.rfproject$/i,'');name.setAttribute('aria-label','專案 '+name.textContent);saved.textContent=SAVED[s.kind];saved.dataset.kind=s.kind;saved.title=SAVED[s.kind];
   const h=host.history();while(log.length&&log.at(-1)!.depth>h.past)log.pop();
   if(h.past>(log.at(-1)?.depth??0))log.push({depth:h.past,text:h.last,at:new Date().toLocaleTimeString('zh-Hant',{hour:'2-digit',minute:'2-digit',hour12:false})});
   refresh();
-  if(page==='desk')desk.update();else if(page==='chart')chart.update();else if(page==='cal')cal.update();else if(page==='analysis')tools.update();else if(page==='diagram')diagram.update();
+  if(page==='desk')desk.update();else if(page==='chart')chart.update();else if(page==='cal')cal.update();else if(page==='analysis'){if(!own)tools.update()}else if(page==='diagram')diagram.update();
  }
  fold(recall(FOLD,(v):v is boolean=>typeof v==='boolean',false));go('desk');
  return {
-  changed(){if(queued)return;queued=true;queueMicrotask(()=>{queued=false;paint()})},
+  changed(own=false){only=queued?only&&own:own;if(queued)return;queued=true;queueMicrotask(()=>{queued=false;paint(only)})},
   imported(ids){
    if(page==='analysis')tools.receive(ids);else if(page==='cal')cal.arrived(ids);
    const files=host.sources().filter(s=>ids.includes(s.id));if(!files.length||page==='cal'||page==='analysis'||page==='diagram')return;

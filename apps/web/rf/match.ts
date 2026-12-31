@@ -7,13 +7,15 @@ import {matchWithParts,mountOf,partValue,type MeasuredPart} from '../../../packa
 import type {Mount} from '../../../packages/rf-tools/component-model';
 import {steps,v} from '../cal/formulas';
 import type {BenchHost} from '../host';
-import {BLUE,fixed,ghz,inOhms,number,ohmNote,ORANGE,plain,remembered,show,type NetFile} from './frame';
+import {BLUE,fixed,ghz,inOhms,number,ohmNote,ORANGE,plain,show,type NetFile} from './frame';
+import {kept} from './kept';
+import type {MatchSettings} from '../../../packages/model/tool-settings';
 import {GREY,impedance,NetworkTool} from './network-tool';
 /** One or two L sections; a missing second section has no parts. */
 type Ladder={first:LMatch;second:LMatch};type Sample={hz:number;z?:Complex};
 export interface MatchLoad{readonly ohms:Complex;readonly hz:number;readonly z0:number}
-const START={from:'typed' as 'typed'|'file',r:'25',x:'0',f:'2.4',z0:'50',sections:'1' as '1'|'2',lo:'',hi:'',limit:'-10',mid:'',ql:'',qc:'',tol:''};
-const box=remembered('match',START);
+const START:MatchSettings={from:'typed',r:'25',x:'0',f:'2.4',z0:'50',sections:'1',lo:'',hi:'',limit:'-10',mid:'',ql:'',qc:'',tol:''};
+const box=kept('match','匹配電路的設定',START);
 export function matchLoad(q:MatchLoad){Object.assign(box.value,{from:'typed',r:String(Number(q.ohms.re.toPrecision(7))),x:String(Number(q.ohms.im.toPrecision(7))),f:String(q.hz/1e9),z0:String(q.z0),lo:'',hi:'',mid:''});box.save()}
 const NS='http://www.w3.org/2000/svg',PLACES=['第一段串聯','第一段並聯','第二段串聯','第二段並聯'] as const;
 const parts=(q:Ladder):Element[]=>[q.first.series,q.first.shunt,q.second.series,q.second.shunt],scale=(e:Element)=>e.kind==='L'?1e9:1e12,unit=(e:Element)=>e.kind==='L'?'nH':'pF',label=(e:Element)=>`${show(e.value*scale(e),3)} ${unit(e)}`;
@@ -35,7 +37,7 @@ export class MatchTool extends NetworkTool{
  constructor(host:BenchHost,chart:()=>void){super(host,chart)}
  private readonly why=(f:NetFile)=>f.net.ports===1?undefined:'需要一埠檔';
  protected render(){
-  const s=box.value,set=(k:keyof typeof START)=>(t:string)=>{(s as Record<string,string>)[k]=t.trim();box.save();this.hz=0},file=s.from==='file',f=file?this.file(this.why):undefined;
+  const s=box.value,set=(k:keyof MatchSettings)=>(t:string)=>{(s as unknown as Record<string,string>)[k]=t.trim();box.save();this.hz=0},file=s.from==='file',f=file?this.file(this.why):undefined;
   const source=this.option('負載',[['typed','輸入阻抗'],['file','用量測檔']] as const,s.from,k=>{s.from=k;box.save()}),head:HTMLElement[]=[source,...(file?[this.fileRow(this.why,f),...(f?[this.frequency(f.net)]:[])]:[this.input('負載 R',s.r,'Ω',set('r')),this.input('負載 X',s.x,'Ω',set('x')),this.input('頻率',s.f,'GHz',set('f'))]),this.input('要匹配到',s.z0,'Ω',set('z0')),
    this.option('電路',[['1','一段'],['2','兩段，頻帶較寬']] as const,s.sections,k=>{s.sections=k;box.save()})];
   if(file&&!f){refill(this.form,...head);this.title('先選一個 S1P 檔','或改成直接輸入負載阻抗');this.draw([]);return}
@@ -63,7 +65,7 @@ export class MatchTool extends NetworkTool{
   const curves=[line('r',used.length?'用實測元件':this.edited?'改過的數值':real?'含損耗':'S11',BLUE,response.map(r=>({hz:r.hz,y:r.reflection})))];
   if(this.edited||real||used.length)curves.unshift(line('i','算出的理想值',GREY,sweep.map(p=>({hz:p.hz,y:p.z?twoSectionReflection(base,p.z,p.hz,z0):NaN})),'5 3'));
   if(tol>0&&!bad&&!used.length)try{curves.push(line('t',`容差 ±${show(tol)}% 最差`,ORANGE,twoSectionTolerance(q,sweep,z0,tol).rows.map(r=>({hz:r.hz,y:r.worst})),'5 3'))}catch(e){this.host.report((e as Error).message)}
-  this.draw(curves,[{from:lo/1e9,to:hi/1e9,color:band.pass===band.total?'#1a7f4b':'#d9805f',text:band.pass===band.total?'頻帶內合格':`${band.pass} / ${band.total} 點合格`}],[Math.max(-60,Math.min(limit-10,Math.floor(((Number.isFinite(at.reflection)?db(at.reflection):0)-3)/10)*10)),0],[limit]);
+  this.draw(curves,[{from:lo/1e9,to:hi/1e9,...(band.pass===band.total?{}:{color:'#d9805f'}),text:band.pass===band.total?'頻帶內合格':`${band.pass} / ${band.total} 點合格`}],[Math.max(-60,Math.min(limit-10,Math.floor(((Number.isFinite(at.reflection)?db(at.reflection):0)-3)/10)*10)),0],[limit]);
  }
  private solve(f:NetFile|undefined){
   const s=box.value,z0=number(s.z0),limit=number(s.limit);let load:Complex,hz:number,sweep:Sample[];

@@ -54,6 +54,8 @@ export function glyph(name:keyof typeof GLYPH|string):SVGSVGElement{
  const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');s.classList.add('b-glyph');
  const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',GLYPH[name]??name);s.append(p);return s;
 }
+/** A picture drawn as SVG text, with its description for a screen reader. */
+export function picture(box:HTMLElement,svg:string,words:string):void{box.innerHTML=svg;const s=box.querySelector('svg');s?.setAttribute('role','img');s?.setAttribute('aria-label',words)}
 export function iconAct(name:string,label:string,run:(e:MouseEvent)=>void):HTMLButtonElement{const b=act('',run,'b-icon',label);b.append(glyph(name));return b}
 /** Runs `work` after the element has changed size, in the next frame: drawing inside the notice itself makes WebKit report a loop. */
 export function onResize(e:Element,work:()=>void){new ResizeObserver(()=>requestAnimationFrame(work)).observe(e)}

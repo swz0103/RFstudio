@@ -1,4 +1,4 @@
-import {Drawing,copySelection,pasteSelection,selectionAnchor,expandGroups,assertLockedUnchanged,type SelectionAnchor} from "./drawing";
+import {Drawing,isPlainId,copySelection,pasteSelection,selectionAnchor,expandGroups,assertLockedUnchanged,type SelectionAnchor} from "./drawing";
 import {parseDrawing} from "./editor";
 import {refreshSmart} from "./smart-route";
 export type DrawingPage={id:string;name:string;drawing:Drawing;/** Another page that is drawn behind this one. */background?:string};
@@ -17,7 +17,7 @@ export function parseDrawingBook(json:string):DrawingBook{
  const pages:DrawingPage[]=v.pages.map((p:unknown)=>{
   if(!p||typeof p!=="object")throw Error("Invalid drawing page");
   const q=p as Record<string,unknown>,id=q.id;
-  if(typeof id!=="string"||!id||id.length>128||ids.has(id))throw Error("Invalid page identifier");
+  if(!isPlainId(id)||id.length>128||ids.has(id))throw Error("Invalid page identifier");
   ids.add(id);
   const drawing=JSON.stringify(q.drawing);
   if(typeof drawing!=="string"||new TextEncoder().encode(drawing).length>5_000_000)throw Error("Drawing page too large");

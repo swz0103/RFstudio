@@ -50,12 +50,14 @@ export function runCurve(op:CurveOp,a:NamedCurve,b:NamedCurve|undefined,s:CurveS
  }
  if(op==='stats'){
   const r=intervalCurveStats(p,lo,hi),good=p.filter(q=>Number.isFinite(q.y)),low=good.reduce((m,q)=>q.y<m.y?q:m),high=good.reduce((m,q)=>q.y>m.y?q:m);
-  return answer('統計',{values:[['平均',r.mean,uy],['標準差',r.std,uy],['最大',high.y,uy],['最大處',high.x,ux],['最小',low.y,uy],['最小處',low.x,ux],['有效點數',good.length,'']],lines:[r.mean],table:{columns:['平均','標準差','最大','最大處','最小','最小處','有效點數'],rows:[[r.mean,r.std,high.y,high.x,low.y,low.x,good.length]]}});
+  // The curve is weighted by its distance in X; the points count alike, as in a spreadsheet. A sweep with uneven steps gives two different numbers.
+  const mean=good.reduce((t,q)=>t+q.y/good.length,0),spread=Math.sqrt(good.reduce((t,q)=>t+(q.y-mean)**2/Math.max(1,good.length-1),0));
+  return answer('統計',{values:[['曲線平均',r.mean,uy],['曲線標準差',r.std,uy],['最大',high.y,uy],['最大處',high.x,ux],['最小',low.y,uy],['最小處',low.x,ux],['有效點數',good.length,''],['各點平均',mean,uy],['各點標準差',spread,uy]],lines:[r.mean],table:{columns:['曲線平均','曲線標準差','最大','最大處','最小','最小處','有效點數','各點平均','各點標準差'],rows:[[r.mean,r.std,high.y,high.x,low.y,low.x,good.length,mean,spread]]}});
  }
  if(op==='integral'){
   if(/dB|°/.test(uy))throw Error('dB 和相位不能直接積分；請改選線性的數值');
   const r=worksheetIntegralMany(sheet(p),0,[1],lo,hi),sum=integrateCurve(p,lo,hi),out=pick(r.rows,0,2),unit=product(a.y,a.x),y=`累積積分${unit?` (${unit})`:''}`;
-  return answer('積分',{apart:true,curves:[{name:'累積積分',points:out,y}],values:[['面積',sum.integral,unit],['平均',sum.mean,uy],...(sum.coverage<.999999?[['有數據的比例',sum.coverage*100,'%'] as [string,number,string]]:[])],table:both(y,out,y)});
+  return answer('積分',{apart:true,curves:[{name:'累積積分',points:out,y}],values:[['面積',sum.integral,unit],['曲線平均',sum.mean,uy],...(sum.coverage<.999999?[['有數據的比例',sum.coverage*100,'%'] as [string,number,string]]:[])],table:both(y,out,y)});
  }
  if(op==='baseline'){
   const w=(hi-lo)*.1,bands=s.bands.trim()?parseBands(s.bands):[[lo,lo+w],[hi-w,hi]] as [number,number][],r=worksheetBaselineMany(sheet(p),0,[1],bands,s.degree),m=r.metrics[0];

@@ -232,6 +232,7 @@
         "packages/chart/axis-map.ts",
         "packages/chart/coordinate.ts",
         "packages/chart/curve-render.ts",
+        "packages/chart/describe.ts",
         "packages/chart/export.ts",
         "packages/chart/figure-table.ts",
         "packages/chart/gutter.ts",
@@ -245,7 +246,7 @@
         "packages/chart/extras.ts"
       ],
       "basis": [
-        "piecewise linear interpolation, exact extrema downsampling, Smith reflection bilinear mapping; Kurokawa DOI 10.1109/TMTT.1965.1125964"
+        "piecewise linear interpolation, first, last, lowest and highest point of each column of the frame, Smith reflection bilinear mapping; Kurokawa DOI 10.1109/TMTT.1965.1125964"
       ],
       "evidence": [],
       "status": "software/visual regression, real data re-audit pending",

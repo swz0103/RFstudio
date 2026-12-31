@@ -59,6 +59,8 @@ export class CalPage {
  }
  /** Without a view the page stays as it was left, with its result. */
  open(view?:'setup'|'design'|'extract',family?:string){this.follow();if(!view){this.go(this.view);if(this.waiting)queueMicrotask(()=>{if(this.waiting)void this.again()});return}this.adopt();if(family==='sol4'){this.ports=4;this.family='solt'}else if(family==='split'){this.family='deembed';this.split=true}else if(METHODS.some(([m])=>m===family))this.family=family as Family;this.go(view)}
+ /** The part of the help that fits what is shown. */
+ get topic(){return this.view==='design'?'線長設計':this.view==='extract'?'參數萃取':this.family==='deembed'?'去嵌入':'校正'}
  private go(view:View){this.view=view;closePicker();this.result.outdated=this.outdated;this.render()}
  update(){if(this.follow()){if(this.waiting)void this.again();else this.go('setup');return}const now=this.host.sources().map(s=>s.id+sourceLabel(s)).join();if(now===this.seen)return;this.seen=now;closePicker();this.render()}
  // ---- what the project remembers ----
@@ -293,9 +295,14 @@ export class CalPage {
   const [a,b]=this.slots.filter(s=>s.kind==='switch').map(s=>s.key),c=this.choices,fix=this.width===2&&a&&b?{label:'對調再算',run:()=>{const [x,y]=[c[a],c[b]];this.chosen[2][a]=y;this.chosen[2][b]=x;void this.start(true)}}:undefined;
   return {say:'正向和反向的切換項看起來放反了',...(fix?{fix}:{})};
  }
+ /** Every file that went into a result, once. */
+ private used(device:string):{name:string;sha256:string}[]{
+  const c=this.choices,ids=new Set([...this.slots.map(s=>s.kind==='dut'?device:c[s.key]),...KNOWN.filter(k=>this.uses(k)&&this.standards[k].kind==='file').map(k=>this.chosen[2]['known-'+k])]);
+  return this.host.sources().filter(s=>ids.has(s.id)).map(s=>({name:sourceLabel(s),sha256:s.id}));
+ }
  /** What the result rests on, for the head of the exported file. */
  private assumed(job:Job,device:string):string[]{
-  const c=this.choices,name=(id:string|undefined)=>{const f=this.host.sources().find(s=>s.id===id);return f?`${sourceLabel(f)} [${f.id.slice(0,8)}]`:''},z=job.dut.network.z0[0]?.re;
+  const c=this.choices,name=(id:string|undefined)=>{const f=this.host.sources().find(s=>s.id===id);return f?sourceLabel(f):''},z=job.dut.network.z0[0]?.re;
   const known=KNOWN.filter(k=>this.uses(k)).map(k=>{const s=this.standards[k];return NAMES[k]+' '+(s.kind==='ideal'?'理想值':s.kind==='unknown'?'未知，只假設兩個方向相同':s.kind==='file'?name(this.chosen[2]['known-'+k]):FIELDS[k].map(([key,label,unit,,start])=>`${label}=${s.values[key]??start} ${unit}`).join(' '))});
   const lines='lines' in job?[`長度：${job.lines.map(l=>Number((l.lengthM*1e3).toPrecision(6))+' mm').join('、')}；參考面：${job.plane==='thru-ends'?'直通的兩端':'直通的正中央'}；線的阻抗：${job.lineOhms===undefined?'當作和參考阻抗相同':job.lineOhms+' Ω'}；等效介電常數：${job.permittivity??'從線算出'}`]:[];
   return [`參考阻抗 ${z} Ω（檔案寫的）`,...(known.length?['標準件：'+known.join('；')]:[]),...lines,...(job.method==='solt'&&!this.unknownThru?[job.isolation?'隔離：已扣除':'隔離：沒有扣除']:[]),...(job.method==='deembed'||job.method==='split'||job.method==='sol'?[]:['switches' in job&&job.switches?'切換項：已使用':'切換項：沒有提供']),...this.slots.filter(s=>c[s.key]).map(s=>`${this.label(s).replace('　',' ')}：${name(s.kind==='dut'?device:c[s.key])}`)];
@@ -303,7 +310,7 @@ export class CalPage {
  private describe(job:Job,o:Outcome,id:string,name:string,ideal:string[],redo:()=>void,moved?:number):ResultInfo{
   const alert=o.cut&&o.cut.waves<3?{say:`直通板偏短，在最高頻只有 ${o.cut.waves.toPrecision(2)} 個波長（建議 3 個以上），左右可能分不乾淨`,...(this.width===2?{fix:{label:'當作左右一樣再算',run:()=>{this.apart=false;void this.start(true)}}}:{})}:this.switching(o);
   const grown=lossGrowth(job);
-  return {job,title:this.family==='deembed'?'扣除完成':'校正完成',name,method:(this.unknownThru?'SOLR':METHODS.find(([m])=>m===this.family)![1])+(this.width===4?' 四埠':''),notes:[...(o.cut?[`直通板中間 ${o.cut.ohms.toFixed(1)} Ω，全長延遲 ${(o.cut.delaySeconds*1e12).toFixed(0)} ps`,...(o.cut.resampled?['頻率不是等距從一格開始，分治具時重新取樣；待測件沒有補點']:[])]:[]),...(o.permittivity?[`等效介電常數 ${o.permittivity.toFixed(2)}${this.permittivity.trim()?'':'（從線算出）'}`]:[]),...(ideal.length?[ideal.join('、')+'當作理想標準件']:[]),...((this.unknownThru||'lines' in job)&&!('switches' in job)?['沒有切換項，儀器要已經處理過']:[]),...('lineOhms' in job&&job.lineOhms?[`線的阻抗當作 ${job.lineOhms} Ω`]:[])],assumed:this.assumed(job,id),redo,alerts:[...(alert?[alert]:[]),...(grown>=2?[{say:`參考面在直通兩端，兩條線接頭的差異會放大約 ${grown.toPrecision(2)} 倍，變成損耗誤差；換長一點的線可以減少`,fix:{label:'改用正中央再算',run:()=>{this.plane='thru-midpoint';void this.start(true)}}}]:[]),...(moved!==undefined&&!(moved<1e-9)?[{say:`重新計算後和存檔時不一樣${Number.isFinite(moved)?`，最多差 ${moved.toPrecision(2)}`:''}；可能是軟體更新過`}]:[])]};
+  return {job,title:this.family==='deembed'?'扣除完成':'校正完成',name,method:(this.unknownThru?'SOLR':METHODS.find(([m])=>m===this.family)![1])+(this.width===4?' 四埠':''),notes:[...(o.cut?[`直通板中間 ${o.cut.ohms.toFixed(1)} Ω，全長延遲 ${(o.cut.delaySeconds*1e12).toFixed(0)} ps`,...(o.cut.resampled?['頻率不是等距從一格開始，分治具時重新取樣；待測件沒有補點']:[])]:[]),...(o.permittivity?[`等效介電常數 ${o.permittivity.toFixed(2)}${this.permittivity.trim()?'':'（從線算出）'}`]:[]),...(ideal.length?[ideal.join('、')+'當作理想標準件']:[]),...((this.unknownThru||'lines' in job)&&!('switches' in job)?['沒有切換項，儀器要已經處理過']:[]),...(job.method==='trl'&&job.reflect.some(([a,b])=>a.network!==b.network)?['反射是兩個一埠檔，少了兩埠之間的量測；和同時量兩埠的 S2P 比，結果可能差到百分之幾']:[]),...('lineOhms' in job&&job.lineOhms?[`線的阻抗當作 ${job.lineOhms} Ω`]:[])],assumed:this.assumed(job,id),files:this.used(id),redo,alerts:[...(alert?[alert]:[]),...(grown>=2?[{say:`參考面在直通兩端，兩條線接頭的差異會放大約 ${grown.toPrecision(2)} 倍，變成損耗誤差；換長一點的線可以減少`,fix:{label:'改用正中央再算',run:()=>{this.plane='thru-midpoint';void this.start(true)}}}]:[]),...(moved!==undefined&&!(moved<1e-9)?[{say:`重新計算後和存檔時不一樣${Number.isFinite(moved)?`，最多差 ${moved.toPrecision(2)}`:''}；可能是軟體更新過`}]:[])]};
  }
  /** Why the files do not go together, as a table, with the way out as the main button. */
  private explain(nets:readonly NetworkView[],what:'grid'|'z0',common:number){

@@ -1,18 +1,18 @@
 import {cascade,type Budget,type Stage} from '../../../packages/rf-tools/budget';
 import {act,el,entry,iconAct,refill} from '../dom';
 import {frac,steps,v} from '../cal/formulas';
-import {BLUE,fixed,number,ORANGE,plain,remembered,show,ToolFrame} from './frame';
-export interface Row{name:string;gain:string;nf:string;oip3:string}
-interface Values{stages:Row[];bandwidth:string;temperature:string}
+import {BLUE,fixed,number,ORANGE,plain,show,ToolFrame} from './frame';
+import {kept} from './kept';
+import type {BudgetRow as Row} from '../../../packages/model/tool-settings';
 const START:Row[]=[{name:'濾波器',gain:'-1.5',nf:'1.5',oip3:''},{name:'低雜訊放大器',gain:'20',nf:'1.2',oip3:'30'},{name:'鏡像濾波器',gain:'-2',nf:'2',oip3:''},{name:'混頻器',gain:'-7',nf:'7',oip3:'12'},{name:'中頻放大器',gain:'15',nf:'3',oip3:'32'}];
-const kept=remembered<Values>('budget',{stages:START,bandwidth:'20',temperature:'290'});
+const box=kept('budget','串接預算的設定',{stages:START,bandwidth:'20',temperature:'290'},true);
 /** Show another chain, such as the one drawn in a block diagram. */
-export function loadBudget(stages:Row[]){kept.value.stages=stages;kept.save()}
+export function loadBudget(stages:Row[]){box.value.stages=stages;box.save()}
 /** Narrowest and widest column, and the names before them. */
 const COL=132,WIDE=230,LEFT=54,NS='http://www.w3.org/2000/svg';
 /** Gain, noise and linearity of a receiver chain, stage by stage. Every column is one part. */
 export class BudgetTool extends ToolFrame{
- private readonly store=kept;private readonly chain=el('div','b-chain');private col=COL;
+ private readonly store=box;private readonly chain=el('div','b-chain');private col=COL;
  constructor(host:ConstructorParameters<typeof ToolFrame>[0]){super(host);refill(this.main,this.chain);
   // The parts share the width there is; a field that is being typed in is left alone.
   new ResizeObserver(()=>{if(this.chain.clientWidth&&this.fit()!==this.col&&!this.chain.contains(document.activeElement?.closest('input')??null))this.render()}).observe(this.chain)}
@@ -27,8 +27,9 @@ export class BudgetTool extends ToolFrame{
   const table=el('div','b-chain-grid',...row('','name'),...row('增益','gain'),...row('雜訊','nf'),...row('OIP3','oip3'),el('span'),...s.stages.map((_,i)=>el('span','b-chain-tools',iconAct('plus',`在第 ${i+1} 級後面加一級`,()=>{s.stages.splice(i+1,0,{name:'新元件',gain:'0',nf:'0',oip3:''});save()}),...(s.stages.length>1?[iconAct('close',`刪除第 ${i+1} 級`,()=>{s.stages.splice(i,1);save()})]:[]))));
   table.style.gridTemplateColumns=`${LEFT}px repeat(${s.stages.length},${this.col}px)`;
   refill(this.chain,table,...(r?[this.stems('累積增益 (dB)',r.rows.map(q=>q.gainDb),BLUE,1),this.stems('累積雜訊指數 (dB)',r.rows.map(q=>q.nfDb),ORANGE,2)]:[]));this.chain.scrollLeft=x;
+  const before=JSON.stringify(s.stages)===JSON.stringify(START)?box.last():undefined;
   const linear=last&&Number.isFinite(last.iip3Dbm);
-  refill(this.form,this.input('頻寬',s.bandwidth,'MHz',set('bandwidth')),this.input('輸入溫度',s.temperature,'K',set('temperature')),el('p','b-opt-head','整條鏈'),this.row('輸入端雜訊',fixed(r?.floorDbm),'dBm'),this.row('IIP3',linear?fixed(last.iip3Dbm):'',linear?'dBm':''),this.row('OIP3',linear?fixed(last.iip3Dbm+last.gainDb):'',linear?'dBm':''),this.row('無雜散範圍',linear?fixed(r?.sfdrDb):'',linear?'dB':''),
+  refill(this.form,before&&JSON.stringify(before.stages)!==JSON.stringify(START)?act(`用上次的 ${before.stages.length} 級`,()=>{Object.assign(s,before);save()},'b-link b-blue'):'',this.input('頻寬',s.bandwidth,'MHz',set('bandwidth')),this.input('輸入溫度',s.temperature,'K',set('temperature')),el('p','b-opt-head','整條鏈'),this.row('輸入端雜訊',fixed(r?.floorDbm),'dBm'),this.row('IIP3',linear?fixed(last.iip3Dbm):'',linear?'dBm':''),this.row('OIP3',linear?fixed(last.iip3Dbm+last.gainDb):'',linear?'dBm':''),this.row('無雜散範圍',linear?fixed(r?.sfdrDb):'',linear?'dB':''),
    steps([['雜訊：前面的增益越大，後面影響越小',v('F'),' = ',v('F','1'),' + ',frac([v('F','2'),' − 1'],[v('G','1')]),' + ',frac([v('F','3'),' − 1'],[v('G','1'),v('G','2')]),' + …'],['線性度：後面的級先飽和',frac(['1'],[v('IIP','總')]),' = ',frac(['1'],[v('IIP','1')]),' + ',frac([v('G','1')],[v('IIP','2')]),' + …']],'OIP3 留空表示不影響線性度'));
  }
  /** One value per stage, on the same columns as the table above, with its own vertical axis. */

@@ -158,7 +158,7 @@ function readQuality(text:string,freqHz:Float64Array,notes:string[]):Pick<Networ
  return {quality,...(gaps.length?{gaps}:{})};
 }
 /** Frequencies that go down, or the same point twice: put in order when that loses nothing. */
-function ordered(ports:number,freqHz:Float64Array,data:Float64Array,notes:string[]):Network{
+export function ordered(ports:number,freqHz:Float64Array,data:Float64Array,notes:string[]):Network{
  const size=2*ports*ports,count=freqHz.length;let down=true,up=true;
  for(let k=1;k<count;k++){if(freqHz[k]>freqHz[k-1])down=false;if(freqHz[k]<freqHz[k-1])up=false}
  if(!down&&!up)throw Error('頻率忽大忽小，可能有多段掃描；請分成不同檔案');

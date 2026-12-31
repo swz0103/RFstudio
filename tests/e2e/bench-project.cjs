@@ -68,11 +68,11 @@ const pickers = () => {
     await w.menu('儲存'); await w.said('原檔未變更'); assert.deepEqual(await w.disk(FILE), saved); assert.equal(await w.state(), '存檔失敗'); assert.ok(await w.blocked()); await w.undo(); pass('a failed write leaves the file as it was and says so');
     await w.add(); await p.evaluate(() => { const f = FileSystemWritableFileStream.prototype, old = f.close; f.close = async function () { f.close = old; await old.call(this); throw new DOMException('close result lost', 'UnknownError'); }; });
     await w.menu('儲存'); await w.said('無法確認寫入結果'); assert.equal(await w.state(), '存檔失敗'); assert.ok((await w.disk(FILE)).length > saved.length);
-    for (const mode of ['reject', 'wrong-size']) {
-      await w.add(); await p.evaluate(m => { const f = FileSystemFileHandle.prototype, old = f.getFile; f.getFile = async function () { f.getFile = old; if (m === 'reject') throw new DOMException('readback failed', 'NotReadableError'); return new File([], this.name); }; }, mode);
+    for (const mode of ['reject', 'wrong-size', 'wrong-byte']) {
+      await w.add(); await p.evaluate(m => { const f = FileSystemFileHandle.prototype, old = f.getFile; f.getFile = async function () { f.getFile = old; if (m === 'reject') throw new DOMException('readback failed', 'NotReadableError'); if (m === 'wrong-size') return new File([], this.name); const bytes = new Uint8Array(await (await old.call(this)).arrayBuffer()); bytes[bytes.length - 1] ^= 1; return new File([bytes], this.name); }; }, mode);
       await w.menu('儲存'); await w.said('已寫入但無法驗證'); assert.equal(await w.state(), '存檔失敗'); assert.doesNotMatch(await p.locator('#status').textContent(), /原檔未變更/);
     }
-    for (let i = 0; i < 3; i++) await w.undo(); assert.ok(await w.blocked(), 'going back does not make an unverified file count as saved'); await w.menu('儲存'); await w.said('已儲存到'); assert.equal(await w.state(), '已存檔'); assert.equal((await w.charts()).length, 2); pass('a write that cannot be confirmed is never shown as saved');
+    for (let i = 0; i < 4; i++) await w.undo(); assert.ok(await w.blocked(), 'going back does not make an unverified file count as saved'); await w.menu('儲存'); await w.said('已儲存到'); assert.equal(await w.state(), '已存檔'); assert.equal((await w.charts()).length, 2); pass('a write that cannot be confirmed is never shown as saved');
 
     await w.add(); await w.menu('存一份在瀏覽器'); await w.said('讀回確認'); assert.equal(await w.state(), '已存在這台電腦的瀏覽器'); assert.match(await p.title(), /\* — RF Studio$/, 'the file on disk is still behind'); await w.key('Control+s'); await w.said('已儲存到'); assert.equal((await w.charts()).length, 3);
     await p.evaluate(() => { window.__saveAs = '天線比較.rfproject'; }); await w.key('Control+Shift+S'); await w.said('已儲存到 天線比較.rfproject'); assert.equal(await w.name(), '天線比較'); pass('a copy in the browser, the file, and another file are kept apart'); await ctx.close();

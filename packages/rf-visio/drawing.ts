@@ -225,7 +225,11 @@ export function renameLayer(d:Drawing,oldName:string,newName:string):Drawing{
  if(expandGroups(d,ids).some(id=>!set.has(id)))throw Error("Group spans layers; assign the whole group to one layer first");
  return {...d,...(d.declaredLayers===undefined?{}:{declaredLayers:d.declaredLayers.map(n=>n===oldName?newName:n)}),shapes:d.shapes.map(s=>set.has(s.id)?{...s,layer:newName}:s)};
 }
+/** Names of things in a file are written into the page and into SVG, so only plain characters are taken, as for charts. */
+const PLAIN_ID=/^[-A-Za-z0-9_.:]{1,200}$/;
+export const isPlainId=(v:unknown):v is string=>typeof v==="string"&&PLAIN_ID.test(v);
 export function addShape(d:Drawing,s:Shape):Drawing {
+ if(s.id&&!isPlainId(s.id))throw Error("圖檔裡的物件代號有不允許的字元");
  if(s.layer!==undefined)validateLayerName(s.layer);
  if(s.bare!==undefined&&s.bare!==true||s.mark!==undefined&&(typeof s.mark!=="string"||s.mark.length>200))throw Error("Invalid shape");
  if(s.ports!==undefined&&s.kind!=="block"&&!s.bare)throw Error("Custom ports require RF block");
@@ -240,12 +244,13 @@ export function addShape(d:Drawing,s:Shape):Drawing {
  if(s.image!==undefined)validateImage(s.image);
  if(s.locked!==undefined&&typeof s.locked!=='boolean')throw Error('Invalid lock');
  if(s.hidden!==undefined&&typeof s.hidden!=='boolean')throw Error('Invalid visibility');
- if(s.groupId!==undefined&&(typeof s.groupId!=='string'||!s.groupId||s.groupId.length>600))throw Error('Invalid group');
+ if(s.groupId!==undefined&&(typeof s.groupId!=='string'||!s.groupId||s.groupId.length>600||!s.groupId.split("/").every(isPlainId)))throw Error('Invalid group');
  if((s.rotation!==undefined&&!Number.isFinite(s.rotation))||(s.flipX!==undefined&&typeof s.flipX!=='boolean')||(s.flipY!==undefined&&typeof s.flipY!=='boolean'))throw Error('Invalid transform');
  if(!s.id || d.shapes.some(x=>x.id===s.id)||!Object.prototype.hasOwnProperty.call(symbols,s.kind)||![s.x,s.y,s.width,s.height].every(Number.isFinite)||s.width<=0||s.height<=0) throw new Error("Invalid shape");
  const {caption:_old,...plain}=s;return {...d,shapes:[...d.shapes,{...plain,...(place?{caption:place}:{}),...(ports===undefined?{}:{ports}),...(glyph===undefined?{}:{glyph}),...(rings===undefined?{}:{rings}),...(params===undefined?{}:{params}),...(plotId===undefined?{}:{plotId}),...(s.style===undefined?{}:{style:validateStyle(s.style)})}]};
 }
 export function connect(d:Drawing,c:Connector):Drawing {
+ if(c.id&&!isPlainId(c.id))throw Error("圖檔裡的連線代號有不允許的字元");
  if(!c.id||d.connectors.some(x=>x.id===c.id)|| (c.from.shapeId===c.to.shapeId&&c.from.portId===c.to.portId)) throw new Error("Invalid connector");
  if(c.autoRouteAvoidWires!==undefined&&(c.autoRouteAvoidWires!==true||c.autoRouteClearance===undefined))throw Error('Invalid dynamic wire clearance intent');
  if(c.autoRouteClearance!==undefined&&(!Number.isFinite(c.autoRouteClearance)||c.autoRouteClearance<0||c.autoRouteClearance>1000))throw Error('Invalid dynamic route clearance');
@@ -332,7 +337,7 @@ export function expandGroups(d:Drawing,ids:readonly string[]):string[]{
 }
 export function groupShapes(d:Drawing,ids:readonly string[],groupId:string):Drawing{
  const set=new Set(expandGroups(d,ids));
- if(set.size<2||!groupId||groupId.length>128||groupId.includes("/")||d.shapes.some(s=>s.groupId?.split("/").includes(groupId)))throw Error("Invalid group");
+ if(set.size<2||!isPlainId(groupId)||groupId.length>128||d.shapes.some(s=>s.groupId?.split("/").includes(groupId)))throw Error("Invalid group");
  return {...d,shapes:d.shapes.map(s=>set.has(s.id)?{...s,groupId:s.groupId?groupId+"/"+s.groupId:groupId}:s)};
 }
 /** Opens the outermost group; groups inside it stay together. */

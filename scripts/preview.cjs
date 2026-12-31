@@ -1,6 +1,7 @@
 const {execFile}=require('node:child_process');
 const {existsSync,mkdirSync,readFileSync,watch}=require('node:fs');
 const {createServer}=require('node:http');
+const {createHash}=require('node:crypto');
 const path=require('node:path');
 const {promisify}=require('node:util');
 const run=promisify(execFile);
@@ -13,6 +14,9 @@ async function buildProject(root){
  await run(process.execPath,[path.join(root,'scripts/build.cjs'),jsDir,output],{cwd:root});
  return readFileSync(output,'utf8');
 }
+
+/** The delivered page runs only its own scripts and connects to nothing; the preview adds its reload script and its own address. */
+const admit=(page,script)=>page.replace('script-src ',`script-src 'sha256-${createHash('sha256').update(script).digest('base64')}' `).replace("connect-src 'none'","connect-src 'self'");
 
 /** Local development only. Failed builds never replace the last successful page. */
 function startPreview({root=path.join(__dirname,'..'),port=Number(process.env.RF_PREVIEW_PORT??4173),build=buildProject,log=console.log}={}){
@@ -35,7 +39,7 @@ function startPreview({root=path.join(__dirname,'..'),port=Number(process.env.RF
   if(req.method!=='GET'){res.writeHead(405).end();return}
   if(req.url==='/preview-revision'){res.writeHead(200,{'Content-Type':'text/plain'}).end(String(revision));return}
   if(req.url!=='/'){res.writeHead(404).end();return}
-  const reload=`<script>(function(){
+  const reload=`(function(){
  const builtRevision=${revision};
  let checking=false,reloading=false;
  const state=()=>typeof window.rfPreviewReloadState==='function'?window.rfPreviewReloadState():'safe';
@@ -67,8 +71,8 @@ function startPreview({root=path.join(__dirname,'..'),port=Number(process.env.RF
    }
   }catch{}finally{checking=false}
  },1000);
-})();</script>`;
-  res.writeHead(page?200:503,{'Content-Type':'text/html; charset=utf-8'}).end((page||'<!doctype html><meta charset="utf-8"><title>RF Studio 預覽</title><p>等待第一次成功建置…</p>')+reload);
+})();`;
+  res.writeHead(page?200:503,{'Content-Type':'text/html; charset=utf-8'}).end((page?admit(page,reload):'<!doctype html><meta charset="utf-8"><title>RF Studio 預覽</title><p>等待第一次成功建置…</p>')+'<script>'+reload+'</script>');
  });
  server.once('close',()=>{closed=true;clearTimeout(timer);watchers.forEach(w=>w.close())});
  server.listen(port,'127.0.0.1',()=>{

@@ -4,6 +4,7 @@ import {curveCsv} from '../../packages/chart/operations';
 import {zipFiles} from '../../packages/chart/export';
 import {exportPlotBatch} from '../../packages/app/export-plot-batch';
 import {download,picture,svgExport,telling} from './browser/export';
+import {printSheets} from './browser/print';
 import {el} from './dom';
 import {arrange,defaultPage,pageSize,restorePage,type Page} from './figure';
 import type {BenchHost} from './host';
@@ -54,8 +55,7 @@ export class FigureOutput {
  /** The browser writes the PDF: one page per chart, exactly as large as the figure, with real fonts and vector lines. */
  print(plots:readonly Plot[]):string{return this.sheets(plots.map((p,i)=>this.svg(p,'-print'+i)),this.page.widthMm,this.page.heightMm,plots.length===1?clean(plots[0].title):'圖表')}
  private sheets(svgs:readonly string[],w:number,h:number,title:string):string{
-  const sheet=el('div','b-print'),rule=el('style');rule.textContent=`@page{size:${w}mm ${h}mm;margin:0}.b-print>div{width:${w}mm;height:calc(${h}mm - .4mm);overflow:hidden;break-after:page}.b-print>div:last-child{break-after:auto}.b-print svg{display:block;width:${w}mm;height:${h}mm}`;
-  const name=document.title;sheet.append(rule,...svgs.map(s=>{const d=el('div');d.innerHTML=s;return d}));document.body.append(sheet);document.title=title;
-  addEventListener('afterprint',()=>{sheet.remove();document.title=name},{once:true});window.print();return '在列印視窗選「另存為 PDF」，紙張就是圖的大小';
+  printSheets(title,`@page{size:${w}mm ${h}mm;margin:0}.b-print>div{width:${w}mm;height:calc(${h}mm - .4mm);overflow:hidden;break-after:page}.b-print>div:last-child{break-after:auto}.b-print svg{display:block;width:${w}mm;height:${h}mm}`,svgs.map(s=>{const d=el('div');d.innerHTML=s;return d}));
+  return '在列印視窗選「另存為 PDF」，紙張就是圖的大小';
  }
 }

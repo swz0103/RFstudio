@@ -3,6 +3,7 @@ import type {Network,NetworkView} from '../../../packages/model/network';
 import {gainModes,rfModeLabels,stabilityModes} from '../../../packages/model/projection-version';
 import {benchPalette} from '../../../packages/model/origin-style';
 import {writeTouchstone} from '../../../packages/project/touchstone-writer';
+import {madeBy} from '../program';
 import type {Complex} from '../../../packages/rf-core/complex';
 import type {ComplexMatrix} from '../../../packages/rf-core/matrix';
 import {download} from '../browser/export';
@@ -86,7 +87,7 @@ export abstract class NetworkTool extends ToolFrame{
  /** Frequencies without a result are left out of the file, and its first line says so. */
  protected touchstone(rows:readonly Row[],ports:number,z0:number,what:string){
   const good=rows.filter(r=>r.s);if(!good.length)throw Error('沒有任何頻率算得出來');
-  return `! ${what}${good.length<rows.length?`；${rows.length-good.length} 個算不出來的頻率沒有寫入`:''}\n`+writeTouchstone(asNetwork(good,ports,z0));
+  return `! ${what}${good.length<rows.length?`；${rows.length-good.length} 個算不出來的頻率沒有寫入`:''}\n`+writeTouchstone(asNetwork(good,ports,z0),madeBy);
  }
  protected lost(rows:readonly Row[]){const hz=rows.map(r=>r.hz/1e9),b=stretches(rows,r=>!r.s).map(s=>({from:Math.max(s.from,hz[0]),to:Math.min(s.to,hz.at(-1)!)}));return b.length?`${listed(b)} 沒有結果`:''}
  protected strip(rows:readonly Row[]):Band[]{return stretches(rows,r=>!r.s).map(b=>({...b,color:'#c2352b',text:'沒有結果'}))}

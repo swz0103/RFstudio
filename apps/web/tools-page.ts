@@ -57,6 +57,7 @@ export class ToolsPage {
   if(which!==undefined)this.analysis=(typeof which==='string'?ANALYSES.find(t=>t.name===which):which)??this.analysis;
   const t=this.analysis;let v=this.made.get(t);if(!v){this.made.set(t,v=t.make(this.host,{...this.go,tool:n=>this.open(n)}));v.label=t.name}refill(this.own,v.root);this.root.setAttribute('aria-label',t.name);v.forget();v.open();this.changed();
  }
+ get name(){return this.analysis.name}
  ribbon():Group[]{return GROUPS.map(([name,list])=>({name,many:true,tools:list.map(n=>{const t=ANALYSES.find(a=>a.name===n)!;return {icon:t.icon,text:n,on:t===this.analysis,run:()=>this.open(t)}})}))}
  paste(text:string){this.made.get(this.analysis)?.paste(text)}
  receive(ids:readonly string[]){this.made.get(this.analysis)?.receive(ids)}

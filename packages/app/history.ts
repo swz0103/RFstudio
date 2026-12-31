@@ -5,11 +5,15 @@ export class History<T>{
   get depth(){return {past:this.past.length,future:this.future.length};}
   get canUndo(){return this.past.length>0;}
   get canRedo(){return this.future.length>0;}
+  /** The present state itself, for reading. */
+  get now():Readonly<T>{return this.present;}
   get current(){return this.copy(this.present);}
   /** Inspect retained snapshots, including redo. Predicates must not mutate state. */
   some(predicate:(value:Readonly<T>)=>boolean):boolean{if(predicate(this.present))return true;for(let i=this.past.length-1;i>=0;i--)if(predicate(this.past[i]))return true;for(let i=this.future.length-1;i>=0;i--)if(predicate(this.future[i]))return true;return false;}
   reset(value:T){const next=this.copy(value);this.past=[];this.future=[];this.present=next;}
   commit(value:T){if(this.equal(value,this.present))return false;const next=this.copy(value);this.past.push(this.present);if(this.past.length>this.limit)this.past.shift();this.present=next;this.future=[];return true;}
+  /** Replace the present state without a step. */
+  amend(value:T){this.present=this.copy(value);}
   undo():T{if(this.canUndo){this.future.push(this.present);this.present=this.past.pop()!;}return this.current;}
   redo():T{if(this.canRedo){this.past.push(this.present);this.present=this.future.pop()!;}return this.current;}
 }

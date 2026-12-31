@@ -1,11 +1,11 @@
 const test = require('node:test'), assert = require('node:assert/strict'), at = p => require('../../build/packages/' + p);
 const { renderCurve } = at('chart/curve-render'), { renderUnder } = at('chart/extras'), { runCalibration, outcomeNetwork } = at('calibration/workflow'), { ownParsed } = at('model/parsed-ownership'), { resolveCurves } = at('app/resolve-plot'), { parseSource } = at('parsers/dispatch'), { writeTouchstone } = at('project/touchstone-writer');
-const plain = s => s.replaceAll('.0000', ''), paths = s => [...plain(s).matchAll(/<path d="([^"]*)"([^>]*)>/g)].map(m => [m[1], m[2].includes('data-doubtful')]), draw = (count, doubt, reduce = false) => paths(renderCurve(Array.from({ length: count }, (_, x) => ({ x, y: 1 })), {}, '#112233', x => x, y => y, reduce, doubt));
+const plain = s => s.replaceAll('.0000', ''), paths = s => [...plain(s).matchAll(/<path d="([^"]*)"([^>]*)>/g)].map(m => [m[1], m[2].includes('data-doubtful')]), draw = (count, doubt, frame = undefined) => paths(renderCurve(Array.from({ length: count }, (_, x) => ({ x, y: 1 })), {}, '#112233', x => x, y => y, frame, doubt));
 
 test('doubtful points leave the solid line and join it by a dashed one; a hole breaks both', () => {
   assert.equal(draw(5).length, 1); assert.deepEqual(draw(6, { pale: Uint8Array.of(0, 0, 1, 1, 0, 0), breaks: [5] }), [['M0 1L1 1M4 1M5 1', false], ['M1 1L2 1L3 1L4 1', true]]);
   assert.deepEqual(draw(4, { pale: Uint8Array.of(1, 1, 1, 1), breaks: [2] }), [['', false], ['M0 1L1 1M2 1L3 1', true]]);
-  const [solid, pale] = draw(9000, { pale: Uint8Array.from({ length: 9000 }, (_, k) => k >= 3000 && k < 4000 ? 1 : 0), breaks: [] }, true); assert.equal(solid[0].match(/M/g).length, 2); assert.ok(!/(M|L)3[1-9]\d\d /.test(solid[0])); assert.equal(pale[0].match(/M/g).length, 1);
+  const [solid, pale] = draw(9000, { pale: Uint8Array.from({ length: 9000 }, (_, k) => k >= 3000 && k < 4000 ? 1 : 0), breaks: [] }, { left: 0, right: 9000 }); assert.equal(solid[0].match(/M/g).length, 2); assert.ok(!/(M|L)3[1-9]\d\d /.test(solid[0])); assert.equal(pale[0].match(/M/g).length, 1);
 });
 test('numbers handed on as a table leave doubtful points empty', () => {
   const { figureTable } = at('chart/figure-table'); assert.equal(figureTable([{ id: 'a', name: 'S11', color: '', xLabel: 'f', points: [{ x: 1, y: 5 }, { x: 2, y: 6 }], doubt: { pale: Uint8Array.of(0, 1), breaks: [] } }]).text, '"f","S11"\n1,5\n2,\n');

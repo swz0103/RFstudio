@@ -8,7 +8,7 @@ class ParserInputError extends Error {}
 export class BrowserParser {
  constructor(private readonly workerCode:()=>string|undefined){}
  async parse(source:Source):Promise<{value:Parsed;fallback:boolean}>{
-  if(/\.xlsx$/i.test(source.name)){const sheets=await parseXlsx(source.bytes);return {value:{net:undefined,table:sheets[0],sheets},fallback:false};}
+  if(/\.xlsx$/i.test(source.name)){const notes:string[]=[],sheets=await parseXlsx(source.bytes,notes);return {value:{net:undefined,table:sheets[0],sheets,...(notes.length?{note:notes.join('、')}:{})},fallback:false};}
   try {return {value:await this.runWorker(source),fallback:false};}
   catch(e){if(e instanceof ParserInputError)throw e;return {value:parseSource(source.name,source.bytes),fallback:true};}
  }

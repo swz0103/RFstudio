@@ -3,7 +3,7 @@ const {runBatch,batchValues,batchRows,batchCurves}=require('../../build/packages
 const c=(k,n=41,x='f (GHz)')=>({x,y:'loss (dB)',points:Array.from({length:n},(_,i)=>({x:i/4,y:k*Math.sin(i/3)}))}),list=[{id:'1',name:'a',curve:c(1)},{id:'2',name:'b',curve:c(2)},{id:'3',name:'b',curve:c(3,21)},{id:'4',name:'odd',curve:c(1,41,'t (ns)')},{id:'5',name:'gone',curve:'讀不到'}];
 test('every file gets the answer it would get alone, or a reason',()=>{
  const r=runBatch('stats',list,list[0].curve,undefined,curveDefaults);a.deepEqual(r.map(l=>l.why),['','','','欄位不同','讀不到']);a.deepEqual(r[1].answer,runCurve('stats',list[1].curve,undefined,curveDefaults));
- const v=batchValues(r);a.equal(v.columns[1],'平均 (dB)');a.equal(v.rows.length,5);a.deepEqual(v.rows[4],['gone',...v.columns.slice(1).map(()=>null)]);a.ok(Math.abs(v.rows[1][1]-2*v.rows[0][1])<1e-12);
+ const v=batchValues(r);a.equal(v.columns[1],'曲線平均 (dB)');a.equal(v.rows.length,5);a.deepEqual(v.rows[4],['gone',...v.columns.slice(1).map(()=>null)]);a.ok(Math.abs(v.rows[1][1]-2*v.rows[0][1])<1e-12);
 });
 test('all peaks of all files stand in one list',()=>{const r=runBatch('peaks',list,list[0].curve,undefined,{...curveDefaults,prominence:.5}),t=batchRows(r);a.equal(t.rows.length,r.reduce((n,l)=>n+(l.answer?.table.rows.length??0),0));a.ok(t.rows.length>3);a.equal(t.rows[0].length,t.columns.length)});
 test('curves share an X column only when they were measured at the same places',()=>{

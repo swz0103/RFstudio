@@ -1,5 +1,6 @@
 import {chartGeometry,type ChartDisplay} from '../model/plot-geometry';
 import type {Curve} from '../model/curve';
+import type {Point} from '../model/point';
 import type {Plot} from '../model/plot';
 import {extents} from './extras';
 import {niceStep} from './axes';
@@ -8,14 +9,22 @@ import {Axis,Settings,defaults,domainFromExtents,transform,validateSettings,grou
 export type Range=[number,number];
 /** Without limits of its own the axis stops at 10: outside a passband the ratio runs into the thousands. */
 const standingWaveBounds=(hi:number):readonly [number,number]=>Number.isFinite(hi)?[1,Math.max(1.1,Math.min(10,hi))]:[Infinity,-Infinity];
+/** How far points reach on two axes, kept per list: a list of points is never changed, and one picture asks for this several times. */
+const known=new WeakMap<readonly Point[],Map<string,readonly [number,number,number,number]>>();
+function reachOf(points:readonly Point[],x:Axis,y:Axis):readonly [number,number,number,number]{
+ const key=`${x.scale} ${y.scale}`,had=known.get(points),hit=had?.get(key);if(hit)return hit;
+ let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+ // A point must be drawable on BOTH axes.
+ for(const q of points){const a=transform(q.x,x),b=transform(q.y,y);if(!Number.isFinite(a)||!Number.isFinite(b))continue;if(a<x0)x0=a;if(a>x1)x1=a;if(b<y0)y0=b;if(b>y1)y1=b}
+ const out=[x0,x1,y0,y1] as const;if(had)had.set(key,out);else known.set(points,new Map([[key,out]]));return out;
+}
 /** Viewport can also be used with a geometry/settings-only descriptor. */
 export function viewport(plot:Pick<Plot,'settings'|'aspectRatio'>&Partial<Pick<Plot,'traces'>>,curves:Curve[],display:ChartDisplay=false){
   const cfg=plot.settings??defaults(), visible=curves.filter(c=>!c.hidden);
   const dual=visible.some(c=>c.axis==='right');
-  // A point must be drawable on BOTH axes; scan each curve only once.
   const bounds={x:[Infinity,-Infinity],left:[Infinity,-Infinity],right:[Infinity,-Infinity]};
   const add=(key:'x'|'left'|'right',v:number)=>{const a=bounds[key];if(v<a[0])a[0]=v;if(v>a[1])a[1]=v;};
-  for(const c of visible){const axis=c.axis??'left';for(const q of c.points){const x=transform(q.x,cfg.x),y=transform(q.y,cfg[axis]);if(Number.isFinite(x)&&Number.isFinite(y)){add('x',x);add(axis,y);}}
+  for(const c of visible){const axis=c.axis??'left',reach=reachOf(c.points,cfg.x,cfg[axis]);if(reach[0]<=reach[1]){for(const v of [reach[0],reach[1]])add('x',v);for(const v of [reach[2],reach[3]])add(axis,v)}
    for(const e of extents(c)){for(const v of e.x??[]){const x=transform(v,cfg.x);if(Number.isFinite(x))add('x',x)}for(const v of e.y??[]){const y=transform(v,cfg[axis]);if(Number.isFinite(y))add(axis,y)}}}
   // A line drawn at a value is part of the picture, as long as its axis has curves.
   for(const r of cfg.references)if(Number.isFinite(bounds[r.axis][0])){const v=transform(r.value,cfg[r.axis]);if(Number.isFinite(v))add(r.axis,v)}
