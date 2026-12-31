@@ -12,8 +12,9 @@ import {passiveHalf,splitFixture,splitFixturePair} from './fixture-split';
 import {solveOnePort} from './one-port';
 import {solRows} from './session';
 import {switchSpread,switchVerdict,type SwitchFinding} from './switch-check';
+import {loadAdmittance,loadFromThru,reflectMatch,type LoadValue} from './reflect-match';
 import {calibrateSeparateSoltBatch} from './solt-sweep';
-import {solveKnownThru,type TwelveTerms} from './twelve-term';
+import {correctTwelveTerm,solveKnownThru,type TwelveTerms} from './twelve-term';
 import {negated,reciprocalTerms,signs} from './unknown-thru';
 import {prepareMeasuredTrl} from './trl-known-reflect';
 import {prepareMultilineTrl} from './trl-multiline';
@@ -34,12 +35,14 @@ export type Job={readonly dut:Pick}&(
  |{readonly method:'sol';readonly measured:Readonly<Record<Reflect,Pick>>;readonly definitions:Definitions}
  |{readonly method:'solt';readonly measured:Readonly<Record<Reflect,readonly Pick[]>>;readonly thru:readonly Pick[];readonly definitions:Definitions;readonly isolation?:Pick|undefined;/** Only used with an unknown thru. */readonly switches?:readonly Pick[]|undefined}
  |({readonly method:'trl'|'mtrl'}&Lines)
+ /** Nothing has to be known of the reflects, only that both ports see the same one; the value of the load comes from its own file. LRM uses short and load, LRRM short and open. */
+ |{readonly method:'lrm'|'lrrm';readonly measured:Readonly<Record<'short'|'load',readonly [Pick,Pick]>>&{readonly open?:readonly [Pick,Pick]|undefined};readonly thru:Pick;readonly switches?:readonly Pick[]|undefined;/** Admittance of the load relative to the reference, in place of the value from the files. */readonly admittance?:((hz:number)=>Complex)|undefined}
  |{readonly method:'deembed';readonly left:Pick;readonly right:Pick}
  |{readonly method:'split';readonly thru:Pick;readonly symmetryTolerance:number;/** The two sides may differ: they are told apart in time (IEEE 370 without impedance correction). */readonly inTime?:boolean|undefined});
 export type Row={readonly hz:number;readonly s:ComplexMatrix;readonly residual?:number|undefined;readonly weak?:boolean|undefined;readonly suspect?:boolean|undefined}|{readonly hz:number;readonly reason:string};
 /** `weak`: no pair of lines is long enough at this frequency. `suspect`: the corrected standards miss
  * their own definition by so much that they cannot all be right (switch terms, connectors, wrong file). */
-export interface Outcome{readonly rows:readonly Row[];readonly z0:number;readonly ports:number;readonly permittivity?:number|undefined;/** Line methods: what the lines say about the switch terms. */readonly switching?:SwitchFinding|undefined;/** Thru board split in time: impedance and delay at the cut, and its length in waves at the top frequency. */readonly cut?:{readonly ohms:number;readonly delaySeconds:number;readonly waves:number;readonly resampled:boolean}|undefined}
+export interface Outcome{readonly rows:readonly Row[];readonly z0:number;readonly ports:number;readonly permittivity?:number|undefined;/** Line methods: what the lines say about the switch terms. */readonly switching?:SwitchFinding|undefined;/** Thru board split in time: impedance and delay at the cut, and its length in waves at the top frequency. */readonly cut?:{readonly ohms:number;readonly delaySeconds:number;readonly waves:number;readonly resampled:boolean}|undefined;/** LRM and LRRM: the load as it was found from the files. */readonly load?:LoadValue|undefined}
 
 const same=(a:number,b:number)=>Math.abs(a-b)<=1e-9*Math.max(a,b,1);
 /** The same standards with another device. */
@@ -63,6 +66,7 @@ export function jobPicks(j:Job):Pick[]{
  switch(j.method){
   case 'sol':return [j.dut,...Object.values(j.measured),...of(j.definitions)];
   case 'solt':return [j.dut,...Object.values(j.measured).flat(),...j.thru,...(j.isolation?[j.isolation]:[]),...(j.switches??[]),...of(j.definitions)];
+  case 'lrm':case 'lrrm':return [j.dut,...j.measured.short,...(j.method==='lrrm'?j.measured.open??[]:[]),...j.measured.load,j.thru,...(j.switches??[])];
   case 'deembed':return [j.dut,j.left,j.right];case 'split':return [j.dut,j.thru];
   default:return [j.dut,...j.lines.flatMap(l=>[...l.picks]),...j.reflect.flat(),...(j.switches??[])];
  }
@@ -136,6 +140,14 @@ export async function runCalibration(j:Job,pause:()=>Promise<void>=async()=>{}):
    return {s:correctMultiport(at(dut,i),starTerms(pairs))};
   });
   return done();
+ }
+ if(!('lines' in j)){
+  const other=j.method==='lrm'?j.measured.load:j.measured.open;if(ports!==2||!other)throw Error(ports!==2?'LRM 和 LRRM 用在二埠':'LRRM 還要兩埠的開路');
+  const gammas=j.switches?.map(get),clean=(p:Pick,i:number)=>{const m=at(get(p),i);return gammas?unterminateMultiport(m,gammas.map(n=>at(n,i)[0][0])):m},read=(p:readonly [Pick,Pick],i:number):readonly [Complex,Complex]=>[at(get(p[0]),i)[0][0],at(get(p[1]),i)[0][0]];
+  const load=loadFromThru(hz,i=>clean(j.thru,i),(i,p)=>at(get(j.measured.load[p]),i)[0][0],z);
+  // The short is followed upwards from the lowest frequency, where it has to look like one.
+  let short:Complex|undefined,lost=false;await each(i=>{const q=reflectMatch(clean(j.thru,i),read(j.measured.short,i),read(other,i),at(get(j.measured.load[0]),i)[0][0],j.admittance?.(hz[i])??loadAdmittance(load,hz[i],z),short),old=short??{re:-1,im:0};lost||=(q.short.re*old.re+q.short.im*old.im)<.5*Math.hypot(q.short.re,q.short.im)*Math.hypot(old.re,old.im);short=q.short;return {s:correctTwelveTerm(clean(j.dut,i),q.terms).value,weak:lost||q.apart<.3}});
+  return {...done(),load};
  }
  // Line methods. Lengths are taken from the shortest line, which acts as the thru.
  const lines=[...j.lines].sort((a,b)=>a.lengthM-b.lengthM);

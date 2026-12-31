@@ -1,6 +1,6 @@
 import {index,type NetworkView} from '../model/network';
 import type {Pick} from './workflow';
-export type Method='solt'|'trl'|'mtrl'|'sol'|'deembed'|'split';
+export type Method='solt'|'lrm'|'lrrm'|'trl'|'mtrl'|'sol'|'deembed'|'split';
 export type SlotKind='short'|'open'|'load'|'reflect'|'thru'|'line'|'dut'|'switch'|'isolation'|'left'|'right';
 /** One place on the calibration page that takes one file. `ports` are analyser ports, from 0. */
 export interface Slot{readonly key:string;readonly kind:SlotKind;readonly ports:readonly number[];readonly optional?:boolean}
@@ -27,6 +27,7 @@ export function slotsOf(method:Method,ports:2|4,lines=1,unknownThru=false):Slot[
   // Each port stands by itself, and the second one can stay empty.
   case 'sol':return [...(['short','open','load'] as const).flatMap(kind=>[{key:kind+0,kind,ports:[0]},{key:kind+1,kind,ports:[1],optional:true}]),{key:'dut',kind:'dut',ports:[0]},{key:'dut1',kind:'dut',ports:[1],optional:true}];
   case 'solt':return [...one('short'),...one('open'),...one('load'),...two('thru','thru'),dut,...(unknownThru?one('switch',true):ports===2?[{key:'isolation',kind:'isolation' as const,ports:[0,1],optional:true}]:[])];
+  case 'lrm':case 'lrrm':return [...one('short'),...(method==='lrrm'?one('open'):[]),...one('load'),...two('thru','thru'),dut,...one('switch',true)];
   case 'deembed':return [{key:'left',kind:'left',ports:each},{key:'right',kind:'right',ports:each},dut];
   case 'split':return [{key:'thru12',kind:'thru',ports:each},dut];
   default:return [...two('thru','thru'),...Array.from({length:lines},(_,k)=>two('line',`line${k+1}:`)).flat(),...one('reflect'),dut,...one('switch',true)];
