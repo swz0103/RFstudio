@@ -42,6 +42,9 @@ const pass = n => console.log('PASS', n);
   assert.equal(await heading(), '5 顆校正完成'); await row('board2').click(); assert.ok((await take(() => button('輸出 S2P').click())).bytes.equals(alone.bytes)); assert.equal(await p.locator('.b-cal-result .b-bad').count(), 0);
   pass('all of them come back with the project');
 
+  { // A typed range stays from one device to the next.
+    const range = p.locator('.b-cal-result').getByRole('button', { name: '圖的範圍', exact: true }), low = p.getByRole('textbox', { name: 'Y 軸下限', exact: true }); await row('board1').click(); await range.click(); await low.fill('-90'); await p.keyboard.press('Enter'); await p.keyboard.press('Escape'); await row('board2').click(); await range.click(); assert.equal(await low.inputValue(), '-90'); await button('全部自動').click(); await row('board1').click(); await range.click(); assert.equal(await low.inputValue(), ''); await p.keyboard.press('Escape');
+  }
   { // All results against each other, or one of them by itself.
     const more = p.locator('.b-cal-result').getByRole('button', { name: '分析', exact: true }), item = n => p.getByRole('menuitem', { name: n, exact: true }), own = p.locator('.b-tool-own');
     await row('全部').click(); await more.click(); await item('多檔統計').click(); await own.locator('h1').waitFor(); assert.match(await own.innerText(), /board1_校正[^]*board5_校正/); await go('校正'); await row('全部').click(); await more.click(); await item('board4').hover(); await item('濾波器指標').click(); await own.locator('.b-field').getByText('board4_校正').waitFor(); await go('校正');
