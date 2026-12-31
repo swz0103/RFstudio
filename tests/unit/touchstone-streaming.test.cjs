@@ -31,3 +31,16 @@ test('direct decoder rejects invalid numeric and late data rather than returning
  assert.throws(()=>parseTouchstone('a.s1p','# Hz S MA\n1 -1 0'),/負幅度/);
  assert.throws(()=>parseTouchstone('a.s1p','# Hz S DB\n1 10000 0'),/溢位/);
 });
+test('a one-port file named .s2p, and the other way round, are read by their columns',()=>{
+ const rows=(n,row)=>'# GHz S RI R 50\n'+Array.from({length:n},(_,k)=>row(k+1)).join('\n')+'\n',one=k=>`${k} .${k%9+1} -.2`,two=k=>`${k} .${k%9+1} -.2 .5 0 .4 0 .3 .1`,read=(name,text)=>{const notes=[],n=parseTouchstone(name,text,'',notes);return {n,notes}};
+ // 36 numbers are also four rows of nine: this file used to come in as four wrong points.
+ for(const count of [12,13]){const {n,notes}=read('a.s2p',rows(count,one)),want=parseTouchstone('a.s1p',rows(count,one));assert.equal(n.ports,1);assert.deepEqual([...n.freqHz],[...want.freqHz]);assert.deepEqual([...n.data],[...want.data]);assert.match(notes.join(),/檔名是 \.s2p，內容是一埠/)}
+ const back=read('a.s1p',rows(12,two));assert.equal(back.n.ports,2);assert.deepEqual([...back.n.data],[...parseTouchstone('a.s2p',rows(12,two)).data]);assert.match(back.notes.join(),/內容是二埠/);
+ // From high to low is a frequency column too.
+ assert.equal(read('a.s2p',rows(12,k=>one(13-k))).n.ports,1);
+ // Points wrapped over several rows, or several in one row, stay what the name says.
+ const wrapped=k=>`${k} .1 -.2\n.5 0 .4\n0 .3 .1`;for(const count of [1,4]){const {n,notes}=read('a.s2p',rows(count,wrapped));assert.equal(n.ports,2);assert.equal(n.freqHz.length,count);assert.deepEqual(notes,[])}
+ const packed=read('a.s1p',rows(4,k=>[3*k-2,3*k-1,3*k].map(one).join(' ')));assert.equal(packed.n.ports,1);assert.equal(packed.n.freqHz.length,12);
+ assert.throws(()=>parseTouchstone('a.s2p',rows(12,k=>`${k} .1 -.2 .3 .4`)));
+ assert.throws(()=>parseTouchstone('a.s2p',rows(1,one)),/不完整/,'one short row is a damaged file');
+});
