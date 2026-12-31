@@ -13,6 +13,7 @@ import {act,el,entry,refill} from '../dom';
 import {frequencyRange,networkTrace,newPlot,plotFile,shortName} from '../files';
 import type {BenchHost} from '../host';
 import {dbFloor,FigureView,type Band} from './figure-view';
+import {openContextMenu,type MenuItem} from '../menu';
 import {closePicker,openPicker} from './picker';
 export interface ResultInfo{readonly title:string;readonly name:string;readonly method:string;readonly notes:readonly string[];/** What was solved, to find how far the result can move. */readonly job:Job;/** What the result rests on, written into the exported file. */readonly assumed:readonly string[];/** The files it was made from, to be told apart later. */readonly files:readonly {readonly name:string;readonly sha256:string}[];readonly redo:()=>void;/** Things to correct, with the way to do it. */readonly alerts:readonly Alert[]}
 /** One device of a run: its result, or why there is none. */
@@ -29,7 +30,7 @@ export class ResultView {
  private readonly list=el('div','b-result-list');private devices:readonly Device[]=[];/** Device on screen; −1 shows all of them together. */private at=0;private shown=new Set<string>();private files:readonly Candidate[]=[]; private against='';/** Files made from the results, by the file of the device. */private added:Record<string,string>={};
  /** Reach of the errors for readings that repeat to −60 dB; other values follow in proportion. */
  private range?:ErrorRange;private ranging=0;private repeat='-50';
- constructor(private readonly host:BenchHost,private readonly back:()=>void,private readonly toChart:()=>void,private readonly judge:(ids:readonly string[])=>void){this.figure=new FigureView(host,true);this.list.setAttribute('role','group');this.list.setAttribute('aria-label','待測件');this.root.append(this.list,this.head,this.params,this.figure.root,this.foot)}
+ constructor(private readonly host:BenchHost,private readonly back:()=>void,private readonly toChart:()=>void,private readonly analyse:(tool:string,ids:readonly string[])=>void){this.figure=new FigureView(host);this.list.setAttribute('role','group');this.list.setAttribute('aria-label','待測件');this.root.append(this.list,this.head,this.params,this.figure.root,this.foot)}
  set(devices:readonly Device[]){
   const ports=(d:readonly Device[])=>d.find(q=>q.outcome)?.outcome!.ports,n=ports(devices)??0;if(n!==ports(this.devices)||!this.shown.size)this.shown=new Set(n===1?['0,0']:n===2?['1,0','0,0']:['1,0','2,0','3,0','0,0']);
   this.devices=devices;this.at=devices.length>1?-1:0;this.added={};delete this.range;this.ranging=0;
@@ -49,7 +50,17 @@ export class ResultView {
  private async keep(list:readonly Device[]):Promise<string[]>{
   const ids:string[]=[];for(const d of list){if(!this.added[d.id]||!this.host.sources().some(s=>s.id===this.added[d.id]))this.added[d.id]=await this.host.addFile(this.file(d),this.text(d))??'';if(this.added[d.id])ids.push(this.added[d.id])}return ids;
  }
- private async check(list:readonly Device[]){const ids=await this.keep(list);if(ids.length)this.judge(ids)}
+ private async check(list:readonly Device[]){const ids=await this.keep(list);if(ids.length)this.analyse('規格判定',ids)}
+ /** Analyses that start from the numbers of a result, by the ports it has. What they are asked for comes before their names. */
+ private ways(d:Device):MenuItem[]{
+  const n=d.outcome!.ports,go=(tool:string,label=tool):MenuItem=>({label,run:()=>void this.keep([d]).then(ids=>{if(ids.length)this.analyse(tool,ids)})}),both:MenuItem[]=n===2?[go('傳輸線特性'),go('濾波器指標'),'-',go('穩定度'),go('增益與匹配'),'-']:[];
+  return [...(n<=2?[go('元件模型','元件值（電容、電感、Q）')]:[go('差模與共模')]),...both,go('時域','時域（沿線阻抗、時間閘）'),go('矩陣數值','矩陣數值（S、Z、Y）'),go('兩檔比較'),go('曲線運算')];
+ }
+ /** Every result by itself, or all of them against each other. */
+ private analysing(list:readonly Device[]):HTMLElement{
+  const b=act('分析',()=>{const r=b.getBoundingClientRect(),one=list.length===1?list[0]:undefined;openContextMenu(one?this.ways(one):[{label:'多檔統計',run:()=>void this.keep(list).then(ids=>{if(ids.length>1)this.analyse('多檔統計',ids)})},'-',...list.map((d):MenuItem=>({label:d.name,items:this.ways(d),run:()=>{/* opens beside */}}))],r.left,r.bottom+4,'分析')},'b-link');
+  b.setAttribute('aria-haspopup','menu');return b;
+ }
  private async chartAll(){
   const [i,j]=[...this.shown][0].split(',').map(Number),ids=await this.keep(this.done),p=newPlot(this.host,'xy',this.unit==='顆'?`${this.done.length} 顆待測件`:'SOL 校正結果');
   for(const id of ids){const s=this.host.sources().find(v=>v.id===id);if(s)p.traces.push(networkTrace(this.host,p,s,i,j))}
@@ -85,7 +96,7 @@ export class ResultView {
  }
  /** One parameter of every device in one picture. */
  private together(){
-  const done=this.done,failed=this.devices.length-done.length,first=done[0]?.outcome,unsure=done.filter(d=>this.brief(d)!=='正常').length,actions=done.length?[act('規格判定',()=>void this.check(done),'b-link'),act('畫成圖表',()=>void this.chartAll(),'b-link'),act('全部輸出',()=>this.saveAll(),'b-primary')]:[];
+  const done=this.done,failed=this.devices.length-done.length,first=done[0]?.outcome,unsure=done.filter(d=>this.brief(d)!=='正常').length,actions=done.length?[this.analysing(done),act('規格判定',()=>void this.check(done),'b-link'),act('畫成圖表',()=>void this.chartAll(),'b-link'),act('全部輸出',()=>this.saveAll(),'b-primary')]:[];
   refill(this.head,el('div','',el('h1','',done.length?this.unit==='顆'?`${done.length} 顆${done[0].info!.title}${failed?`，${failed} 顆沒有校正`:''}`:`${done[0].info!.title}，${done.length} 個結果${failed?`，${failed} 個沒有校正`:''}`:this.unit==='顆'?'沒有一顆能校正':'沒有校正'),el('p','b-note',unsure?`${unsure} ${this.unit}有不可信或沒有結果的頻率`:done.length?`每一點都正常　${done[0].info!.method}`:''),...(this.outdated&&done.length?[this.warn({say:'設定改過了，這是改之前的結果',fix:{label:'重新校正',run:done[0].info!.redo}})]:[])),el('div','b-actions',act('改設定',()=>{closePicker();this.back()},'b-link'),...actions));
   if(!first){refill(this.params);this.foot.textContent='';this.figure.show([],[],[undefined,undefined]);return}
   const n=first.ports,key=[...this.shown][0],[i,j]=key.split(',').map(Number),params=Array.from({length:n**2},(_,k)=>{const q=Math.floor(k/n)+','+k%n,b=act(n===1?[...new Set(done.map(d=>this.sOf(0,0,d.port??0)))].join('、'):'S'+q.split(',').map(v=>+v+1).join(''),()=>{this.shown=new Set([q]);this.render()},'b-param');b.setAttribute('aria-pressed',String(q===key));if(q===key)b.style.setProperty('--c',this.colour(0));return b});
@@ -97,10 +108,10 @@ export class ResultView {
   const o=this.outcome!,lost=bands(o.rows,r=>'reason' in r),suspect=bands(o.rows,r=>'s' in r&&!!r.suspect),weak=bands(o.rows,r=>'s' in r&&!!r.weak&&!r.suspect),count=(b:readonly {points:number}[])=>b.reduce((n,q)=>n+q.points,0),fine=o.rows.length-count(lost)-count(suspect)-count(weak),counts=([[fine,'正常'],[count(suspect),'不可信'],[count(weak),'誤差較大'],[count(lost),'沒有結果']] as const).filter(([n],k)=>n||!k).map(([n,t])=>`${n} 點${t}`).join('、');
   const range=(b:{from:number;to:number})=>b.from===b.to?(b.from/1e9).toPrecision(4)+' GHz':frequencyRange(b.from,b.to),list=(b:readonly {from:number;to:number}[])=>b.slice(0,2).map(range).join('、')+(b.length>2?` 等 ${b.length} 段`:'');
   const reason=o.rows.find((r):r is Extract<Row,{reason:string}>=>'reason' in r)?.reason,says=[...(lost.length?[`${list(lost)} 沒有結果：${reason}`]:[]),...(suspect.length?[`${list(suspect)} 標準件互相對不上，不可信`]:[]),...(weak.length?[`${list(weak)} 線長差不合適，誤差較大`]:[]),...this.gain()];
-  refill(this.head,el('div','',el('h1','',`${this.info.title}，${fine===o.rows.length?`${fine} 點都正常`:counts}`),el('p','b-note',says.join('；')||`${this.info.name}　${this.info.method}`),...[...(this.outdated?[{say:'設定改過了，這是改之前的結果',fix:{label:'重新校正',run:this.info.redo}}]:[]),...this.info.alerts,...this.old()].map((a:Alert)=>this.warn(a))),el('div','b-actions',act('改設定',()=>{closePicker();this.back()},'b-link'),act('規格判定',()=>void this.check([this.devices[this.at]]),'b-link'),act('畫成圖表',()=>void this.chart(),'b-link'),act(`輸出 S${o.ports}P`,()=>{const d=this.devices[this.at],name=this.file(d);download(new Blob([this.text(d)],{type:'text/plain'}),name);this.host.report('已輸出 '+name)},'b-primary')));
+  refill(this.head,el('div','',el('h1','',`${this.info.title}，${fine===o.rows.length?`${fine} 點都正常`:counts}`),el('p','b-note',says.join('；')||`${this.info.name}　${this.info.method}`),...[...(this.outdated?[{say:'設定改過了，這是改之前的結果',fix:{label:'重新校正',run:this.info.redo}}]:[]),...this.info.alerts,...this.old()].map((a:Alert)=>this.warn(a))),el('div','b-actions',act('改設定',()=>{closePicker();this.back()},'b-link'),this.analysing([this.devices[this.at]]),act('規格判定',()=>void this.check([this.devices[this.at]]),'b-link'),act('畫成圖表',()=>void this.chart(),'b-link'),act(`輸出 S${o.ports}P`,()=>{const d=this.devices[this.at],name=this.file(d);download(new Blob([this.text(d)],{type:'text/plain'}),name);this.host.report('已輸出 '+name)},'b-primary')));
   const cell=(i:number,j:number)=>{const key=i+','+j,b=act(this.sOf(i,j),()=>{if(this.shown.has(key)){if(this.shown.size>1)this.shown.delete(key)}else this.shown.add(key);this.render()},'b-param');b.setAttribute('aria-pressed',String(this.shown.has(key)));const k=[...this.shown].indexOf(key);if(k>=0)b.style.setProperty('--c',this.colour(k));return b};
-  const slot:Slot={key:'compare',kind:'dut',ports:Array.from({length:o.ports},(_,p)=>p)},other=this.host.sources().find(s=>s.id===this.against);
-  const compare=act(other?'對照 '+shortName(other):'和已知答案比較',()=>openPicker(compare,'對照檔案',()=>rank(slot,this.files).map(r=>{const n=this.files.find(f=>f.id===r.id)?.net;return {...r,best:false,net:n,info:n?[`${n.ports} 埠`,frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0),`${n.freqHz.length} 點`]:[]}}),this.against,id=>{this.against=id;this.render()}),'b-link b-blue');compare.setAttribute('aria-haspopup','listbox');
+  const slot:Slot={key:'compare',kind:'dut',ports:Array.from({length:o.ports},(_,p)=>p)},other=this.host.sources().find(s=>s.id===this.against),own=this.devices[this.at]?.id,here=new Set(this.info.files.map(f=>f.sha256));
+  const compare=act(other?'對照 '+shortName(other):'和已知答案比較',()=>openPicker(this.host,compare,'對照檔案',()=>rank(slot,this.files).map(r=>{const n=this.files.find(f=>f.id===r.id)?.net;return {...r,best:false,net:n,used:here.has(r.id)?r.id===own?'待測件':'標準件':undefined,info:n?[`${n.ports} 埠`,frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0),`${n.freqHz.length} 點`]:[]}}).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})),this.against,id=>{this.against=id;this.render()}),'b-link b-blue');compare.setAttribute('aria-haspopup','listbox');compare.dataset.place='compare';
   this.params.className='b-result-params p'+o.ports;refill(this.params,el('div','b-params',...Array.from({length:o.ports**2},(_,k)=>cell(Math.floor(k/o.ports),k%o.ports))),compare,...this.errors(),el('span','b-note',this.difference()));
   const curves=this.curves();this.figure.show(curves,this.strip(),dbFloor(curves));this.foot.textContent=this.info.notes.join('　');
  }

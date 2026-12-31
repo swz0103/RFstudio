@@ -51,7 +51,7 @@ const ref = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/rf-tools/
   pass('a specification is judged, reported and remembered');
 
   await p.locator('#file').setInputFiles(path.join(root, 'tests/fixtures/measured/pcb-sma-multiline/short_0_0mm.s2p')); await p.waitForFunction(() => /short_0_0mm/.test(document.getElementById('status').textContent)); await tool('元件模型'); await pick('short_0_0mm'); assert.match(await title(), /^量測不像一個電[感容]$/, 'a value that does not fit is no headline'); assert.match(await own.locator('.b-result-head .b-bad').innerText(), /和量測差 \d/); await pick('filter');
-  for (const [w, h] of [[1920, 1080], [1366, 768], [1280, 720], [390, 844]]) { await p.setViewportSize({ width: w, height: h }); for (const t of ['規格判定', '濾波器指標', '元件模型', '串接預算', '線路尺寸']) { await tool(t); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${t} ${w}x${h} overflows`); assert.ok(await own.locator('svg').first().isVisible(), `${t} ${w}x${h}`); } }
+  for (const [w, h] of [[1920, 1080], [1366, 768], [1280, 720], [390, 844]]) { await p.setViewportSize({ width: w, height: h }); for (const t of ['規格判定', '濾波器指標', '元件模型', '串接預算', '線路尺寸']) { await tool(t); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${t} ${w}x${h} overflows`); assert.ok(await own.locator('svg').evaluateAll(a => a.some(e => { const r = e.getBoundingClientRect(); return r.width > 100 && r.height > 30; })) || /^解不出/.test(await title()), `${t} ${w}x${h} shows a picture or says why there is none`); } }
   pass('the tools fit four screen sizes');
   assert.deepEqual(errors, []); await b.close(); console.log('PASS bench RF tools');
 })().catch(e => { console.error(e); process.exit(1); });

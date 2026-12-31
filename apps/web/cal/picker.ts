@@ -1,7 +1,8 @@
 import type {Option} from '../../../packages/calibration/file-match';
 import {index,type NetworkView} from '../../../packages/model/network';
-import {act,el,glyph,press,refill} from '../dom';
-import {closePopover,openPopover} from '../popover';
+import {act,el,glyph,iconAct,press,refill} from '../dom';
+import type {BenchHost} from '../host';
+import {closePopover,keepPopover,openPopover} from '../popover';
 export interface PickerRow extends Option{readonly info:readonly string[];readonly part?:string|undefined;readonly used?:string|undefined;readonly net?:NetworkView|undefined}
 export {closePopover as closePicker};
 /** Magnitude of the file as a small picture: transmission in blue, reflection in red. */
@@ -21,27 +22,36 @@ export function outline(points:readonly {readonly x:number;readonly y:number}[],
  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;for(const q of good){x0=Math.min(x0,q.x);x1=Math.max(x1,q.x);y0=Math.min(y0,q.y);y1=Math.max(y1,q.y)}
  const line=document.createElementNS('http://www.w3.org/2000/svg','path');line.setAttribute('d',good.map((q,i)=>`${i?'L':'M'}${((q.x-x0)/(x1-x0||1)*(w-4)+2).toFixed(1)} ${(y1===y0?h/2:(y1-q.y)/(y1-y0)*(h-6)+3).toFixed(1)}`).join(''));line.setAttribute('stroke','#1f5fa8');svg.append(line);return svg;
 }
-/** File menu of one standard: free files first with the likely one on top, then files in use, then unusable ones with the reason. */
-export function openPicker(from:HTMLElement,title:string,rows:()=>readonly PickerRow[],current:string,pick:(id:string)=>void,/** Several files: rows switch on and off, and the menu stays open. */several?:{readonly on:readonly string[];set(ids:readonly string[]):void},/** Other ways to give the numbers. */others:readonly (readonly [string,()=>void])[]=[],/** Called before new files are asked for here. */importing:()=>void=()=>{}){
+/** A long name breaks where its parts meet. */
+const parted=(name:string)=>name.split(/(?<=[_\-\s])/).flatMap((t,i)=>i?[el('wbr'),t]:[t]);
+/** File menu of one standard: free files first with the likely one on top, then files in use, then unusable ones with the reason. A file that is not wanted any more is taken out of the project here as well. */
+export function openPicker(host:Pick<BenchHost,'sources'|'remove'>,from:HTMLElement,title:string,rows:()=>readonly PickerRow[],current:string,pick:(id:string)=>void,/** Several files: rows switch on and off, and the menu stays open. */several?:{readonly on:readonly string[];set(ids:readonly string[]):void},/** Other ways to give the numbers. */others:readonly (readonly [string,()=>void])[]=[],/** Called before new files are asked for here. */importing:()=>void=()=>{}){
  let on=[...several?.on??[]];const picked=(id:string)=>several?on.includes(id):id===current;
  const change=(ids:string[])=>{on=ids;several!.set(on);const top=body.scrollTop,at=(document.activeElement as HTMLElement|null)?.dataset.id;draw(find.value.trim().toLowerCase());body.scrollTop=top;if(at)body.querySelector<HTMLElement>(`[data-id="${CSS.escape(at)}"]`)?.focus({preventScroll:true})};
  const box=el('div','b-picker b-files-menu');box.setAttribute('role','listbox');box.setAttribute('aria-label',title);if(several)box.setAttribute('aria-multiselectable','true');
- const list=rows(),many=list.length>8,body=el('div','b-pick-body'),side=el('div','b-pick-side');
- const detail=(r:PickerRow|undefined)=>{refill(side,...(r?[curves(r,230,120),el('b','',r.name),...(r.reason?[el('p','b-pick-why',r.reason)]:r.info.map((t,i)=>el('p','',el('span','',['埠數','頻率','點數'][i]),el('span','',t)))),...(r.part?[el('p','',el('span','','取用'),el('span','',r.part.replace('用 ','')))]:[]),...(r.used?[el('p','',el('span','','已用在'),el('span','',r.used))]:[])]:[]))};
+ let list=rows();const many=list.length>8,body=el('div','b-pick-body'),side=el('div','b-pick-side');
+ const detail=(r:PickerRow|undefined)=>{refill(side,...(r?[curves(r,230,120),el('b','',...parted(r.name)),...(r.reason?[el('p','b-pick-why',r.reason)]:r.info.map((t,i)=>el('p','',el('span','',['埠數','頻率','點數'][i]),el('span','',t)))),...(r.part?[el('p','',el('span','','取用'),el('span','',r.part.replace('用 ','')))]:[]),...(r.used?[el('p','',el('span','','已用在'),el('span','',r.used))]:[])]:[]))};
  const row=(r:PickerRow)=>{
   const b=act('',()=>{if(several){change(picked(r.id)?on.filter(v=>v!==r.id):[...on,r.id]);return}closePopover(true);pick(r.id)},'b-pick'+(picked(r.id)?' on':''));b.dataset.id=r.id;b.setAttribute('role','option');b.setAttribute('aria-selected',String(picked(r.id)));if(r.reason)b.setAttribute('aria-disabled','true');b.title=r.name;if(r.reason)b.onclick=null;
   const tick=el('span','b-pick-tick');if(picked(r.id))tick.append(glyph('tick'));
-  const name=el('span','b-pick-name',r.name),tag=r.best?el('span','b-pick-tag','建議'):null;
+  const name=el('span','b-pick-name',...parted(r.name)),tag=r.best?el('span','b-pick-tag','建議'):null;
   b.append(tick,name,tag??'',el('span','b-pick-end',r.reason?r.info[0]??'':r.used??''));
-  b.onmouseenter=b.onfocus=()=>detail(r);return b;
+  b.onmouseenter=b.onfocus=()=>detail(r);if(!known(r.id))return b;
+  b.setAttribute('aria-keyshortcuts','Delete');b.onkeydown=e=>{if(e.key==='Delete'){e.preventDefault();e.stopPropagation();drop(r.id)}};const off=iconAct('close','移除 '+r.name,()=>drop(r.id));off.onmouseenter=()=>detail(r);return el('div','b-pick-line',b,off);
+ };
+ const known=(id:string)=>host.sources().some(s=>s.id===id);
+ /** The menu stays for the next one, with the row after it in hand. */
+ const drop=(id:string)=>{
+  keepPopover(()=>host.remove(id));if(known(id))return;const all=Array.from(body.querySelectorAll<HTMLElement>('.b-pick')),i=all.findIndex(b=>b.dataset.id===id),next=(all[i+1]??all[i-1])?.dataset.id,top=body.scrollTop;
+  list=list.filter(r=>r.id!==id);on=on.filter(v=>v!==id);draw(find.value.trim().toLowerCase());body.scrollTop=top;((next&&body.querySelector<HTMLElement>(`[data-id="${CSS.escape(next)}"]`))||add).focus({preventScroll:true});
  };
  const draw=(query='')=>{
   const seen=list.filter(r=>r.name.toLowerCase().includes(query)),group=(name:string,part:readonly PickerRow[])=>part.length?[el('div','b-pick-group',name),...part.map(row)]:[];
   const free=seen.filter(r=>!r.reason&&(!r.used||picked(r.id))),used=seen.filter(r=>!r.reason&&r.used&&!picked(r.id)),bad=seen.filter(r=>r.reason);
-  refill(body,...(seen.length?[...free.map(row),...group('已用在其他位置',used),...group('不能用在這裡',bad)]:[el('p','b-note',list.length?'找不到這個名字':'還沒有檔案')]));
+  box.classList.toggle('plain',!several&&!list.some(r=>picked(r.id)));refill(body,...(seen.length?[...free.map(row),...group('已用在其他位置',used),...group('不能用在這裡',bad)]:[el('p','b-note',list.length?'找不到這個名字':'還沒有檔案')]));
   detail(seen.find(r=>picked(r.id))??free[0]);
  };
- const add=act('匯入檔案',()=>{closePopover();importing();press('file')},'b-link b-blue'),all=list.filter(r=>!r.reason&&!r.used).map(r=>r.id),none=several?act('全選',()=>change(all.every(id=>on.includes(id))?[]:[...new Set([...on,...all])]),'b-link'):current?act('清除',()=>{closePopover(true);pick('')},'b-link'):null;
+ const add=act('匯入檔案',()=>{closePopover();importing();press('file')},'b-link b-blue'),none=several?act('全選',()=>{const all=list.filter(r=>!r.reason&&!r.used).map(r=>r.id);change(all.every(id=>on.includes(id))?[]:[...new Set([...on,...all])])},'b-link'):current?act('清除',()=>{closePopover(true);pick('')},'b-link'):null;
  const find=el('input','b-input');find.type='search';find.placeholder='找檔案';find.setAttribute('aria-label','找檔案');find.oninput=()=>draw(find.value.trim().toLowerCase());
  box.append(el('div','b-pick-head',el('b','',title),none,...others.map(([t,run])=>act(t,()=>{closePopover();run()},'b-link b-blue')),add),many?find:'',el('div','b-pick-list',body,side));draw();
  openPopover(from,box,'.b-pick:not([aria-disabled])',()=>many?find:box.querySelector<HTMLElement>('.b-pick.on')??box.querySelector<HTMLElement>('.b-pick:not([aria-disabled])')??add);

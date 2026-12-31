@@ -40,8 +40,8 @@ export class CalPage {
  /** The setup as the project holds it; another object there means that another project was opened. */
  private kept:CalibrationSetup|undefined;/** Settings at the last result, with the files that were found for them. */private solved?:{readonly live:string;readonly pinned:string;readonly setup:CalibrationSetup}|undefined;/** A result of the opened project that has not been worked out again yet. */private waiting=false;private turn=0;private progress='';
  private plane:Plane='thru-midpoint';private reflectKind:''|'short'|'open'='';private permittivity='';private lineOhms='';private thruDelay='';private seen='';/** Place of the file that is being dropped. */private aim:string|undefined;
- constructor(private readonly host:BenchHost,toChart:()=>void,judge:(ids:readonly string[])=>void,/** What the ribbon says may have changed. */private readonly changed:()=>void){
-  this.result=new ResultView(host,()=>this.go('setup'),toChart,judge);this.design=new DesignView(host,()=>this.go('setup'));
+ constructor(private readonly host:BenchHost,toChart:()=>void,analyse:(tool:string,ids:readonly string[])=>void,/** What the ribbon says may have changed. */private readonly changed:()=>void){
+  this.result=new ResultView(host,()=>this.go('setup'),toChart,analyse);this.design=new DesignView(host,()=>this.go('setup'));
   this.extract=new ExtractView(host,()=>this.go('setup'),d=>this.useKit(d));
   this.setup.append(this.boards,this.side);const cards=wholeCards(this.boards,'.b-board-row:not(.pairs),.b-pair,.b-embed-files>.b-slot');this.root.addEventListener('drop',e=>{this.aim=this.view==='setup'?cards.at(e):undefined},true);this.root.append(this.setup,this.fail,this.result.root,this.design.root,this.extract.root);
  }
@@ -127,11 +127,11 @@ export class CalPage {
  private put1(s:Slot,v:string){this.chosen[this.width][s.key]=v;if(s.kind==='dut')this.more[this.width]=this.more[this.width].filter(q=>v&&q!==v);if(s.kind==='line'||s.kind==='thru')delete this.lengths[s.key]}
  private field(s:Slot,label=this.label(s),choices=this.choices):HTMLElement{
   const id=choices[s.key]??'',file=this.host.sources().find(f=>f.id===id);
-  return fileField(label,file&&shortName(file),b=>openPicker(b,this.label(s).replace('　',' '),()=>this.rows(s,choices),id,v=>{this.put1(s,v);this.render()}),s.optional,s.key);
+  return fileField(label,file&&shortName(file),b=>openPicker(this.host,b,this.label(s).replace('　',' '),()=>this.rows(s,choices),id,v=>{this.put1(s,v);this.render()}),s.optional,s.key);
  }
  /** One set of standards serves any number of devices. */
  private others():HTMLElement{
-  const slot=this.slots.find(s=>s.kind==='dut')!,n=this.devices.length,b=act(n>1?`共 ${n} 顆`:'一次校多顆',()=>openPicker(b,'待測件，可選多個',()=>this.rows(slot,this.choices).map(r=>({...r,best:false})),'',()=>{},{on:this.devices,set:ids=>{this.devices=ids;this.render()}}),'b-link b-blue');
+  const slot=this.slots.find(s=>s.kind==='dut')!,n=this.devices.length,b=act(n>1?`共 ${n} 顆`:'一次校多顆',()=>openPicker(this.host,b,'待測件，可選多個',()=>this.rows(slot,this.choices).map(r=>({...r,best:false})),'',()=>{},{on:this.devices,set:ids=>{this.devices=ids;this.render()}}),'b-link b-blue');
   b.setAttribute('aria-haspopup','listbox');return b;
  }
  private rows(s:Slot,choices:Record<string,string>){
@@ -224,7 +224,7 @@ export class CalPage {
    const s=this.standards[k];line(NAMES[k],choice(NAMES[k]+'的定義',[['ideal','理想值'],['model','輸入參數'],['file','標準件檔案'],...(k==='thru'?[['unknown','未知，只要兩個方向相同']] as const:[])],s.kind,v=>{s.kind=v;again()}));
    if(s.kind==='model')box.append(el('div','b-opt-fields',...FIELDS[k].map(([key,name,unit,,start])=>{const e=entry(NAMES[k]+' '+name,s.values[key]??String(start),v=>{s.values[key]=v;delete s.values.misfit;again()},true);return el('label','',el('span','',name),e,el('span','b-opt-unit',unit))}),...(misfit(s)?[el('p','b-note b-bad','參數'+misfit(s)+'，校正結果可能不準')]:[])));
    if(s.kind==='unknown'){const e=entry('直通的大約延遲',this.thruDelay,v=>{this.thruDelay=v;again()},true);e.placeholder='自動判斷';line('大約延遲',el('span','b-unit',e,el('span','','ps')));this.switches(box,c)}
-   if(s.kind==='file'){const slot:Slot={key:'known-'+k,kind:k,ports:k==='thru'?[0,1]:[0]},id=this.chosen[2][slot.key]??'',f=this.host.sources().find(v=>v.id===id);box.append(el('div','b-opt-files',fileField('廠商或已知值的檔案',f&&shortName(f),b=>openPicker(b,NAMES[k]+'的標準件',()=>this.rows(slot,c).map(r=>({...r,best:false})),id,v=>{this.chosen[2][slot.key]=v;again()}))))}
+   if(s.kind==='file'){const slot:Slot={key:'known-'+k,kind:k,ports:k==='thru'?[0,1]:[0]},id=this.chosen[2][slot.key]??'',f=this.host.sources().find(v=>v.id===id);box.append(el('div','b-opt-files',fileField('廠商或已知值的檔案',f&&shortName(f),b=>openPicker(this.host,b,NAMES[k]+'的標準件',()=>this.rows(slot,c).map(r=>({...r,best:false})),id,v=>{this.chosen[2][slot.key]=v;again()}))))}
   }
   const iso=this.slots.find(q=>q.kind==='isolation');if(iso){box.append(el('div','b-opt-group',el('p','b-opt-head','隔離（沒有就不用選）'),el('div','b-opt-files',this.field(iso,'兩埠都接匹配',c))))}
   const pick=el('input');pick.type='file';pick.accept='.rfkit,.json';pick.hidden=true;pick.setAttribute('aria-label','校正件檔');pick.onchange=()=>{const f=pick.files?.[0];if(f)void this.openKit(f)};

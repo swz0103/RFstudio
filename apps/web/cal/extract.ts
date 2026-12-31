@@ -46,7 +46,7 @@ export class ExtractView {
  /** Files chosen by hand ('' means deliberately none); the others are found by their names. */
  private readonly chosen:Partial<Record<Kind,string>>={};private readonly again:Partial<Record<Kind,string>>={};private readonly solved:Partial<Record<Kind,Solved>>={};/** The port the standard was on, chosen by hand. */private readonly side:Partial<Record<Kind,number>>={};
  private check:ReturnType<typeof evaluateKitModel>|undefined;private checkSay='';
- constructor(private readonly host:BenchHost,private readonly back:()=>void,private readonly use:(d:readonly KitDefinition[])=>void){this.figure=new FigureView(host,true);this.root.append(this.head,el('div','b-design-body',el('div','b-design-main',this.figure.root,this.drop),this.form))}
+ constructor(private readonly host:BenchHost,private readonly back:()=>void,private readonly use:(d:readonly KitDefinition[])=>void){this.figure=new FigureView(host);this.root.append(this.head,el('div','b-design-body',el('div','b-design-main',this.figure.root,this.drop),this.form))}
  private get picked():Partial<Record<Kind,string>>{return this.matched(this.named)}
  private matched(named:boolean):Partial<Record<Kind,string>>{
   const usable=(k:Kind,id:string)=>'ports' in filePorts(slotOf(k),this.files.find(f=>f.id===id)?.net),kept=KINDS.filter(k=>{const id=this.chosen[k];return id===''||id!==undefined&&usable(k,id)});
@@ -92,7 +92,7 @@ export class ExtractView {
  }
  private field(k:Kind,label:string,title:string,id:string,files:readonly Candidate[],pick:(id:string)=>void,used:(id:string)=>string|undefined=()=>undefined):HTMLElement{
   const f=this.host.sources().find(s=>s.id===id);
-  return fileField(label,f&&shortName(f),b=>openPicker(b,title,()=>rank(slotOf(k),files).map(r=>{const m=files.find(v=>v.id===r.id)?.net;return {...r,net:m,used:used(r.id),info:m?[`${m.ports} 埠`,frequencyRange(m.freqHz.at(0)??0,m.freqHz.at(m.freqHz.length-1)??0),`${m.freqHz.length} 點`]:[]}}),id,pick));
+  return fileField(label,f&&shortName(f),b=>openPicker(this.host,b,title,()=>rank(slotOf(k),files).map(r=>{const m=files.find(v=>v.id===r.id)?.net;return {...r,net:m,used:used(r.id),info:m?[`${m.ports} 埠`,frequencyRange(m.freqHz.at(0)??0,m.freqHz.at(m.freqHz.length-1)??0),`${m.freqHz.length} 點`]:[]}}),id,pick));
  }
  /** A standard that does not fit is used as well, and carries its difference along. */
  private top(title:string,say:string,fits:readonly {kind:Kind;fit:Fit}[],save:()=>void,bad=false){

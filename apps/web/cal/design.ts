@@ -11,7 +11,7 @@ import {FigureView} from './figure-view';
 export class DesignView {
  readonly root=el('div','b-cal-design');private readonly head=el('div','b-result-head');private readonly figure:FigureView;private readonly form=el('div','b-form');private readonly boards=el('div','b-design-boards');
  private readonly values={start:'1',stop:'20',permittivity:'2.9',thru:'0'};
- constructor(private readonly host:BenchHost,private readonly back:()=>void){this.figure=new FigureView(host,true);this.root.append(this.head,el('div','b-design-body',el('div','b-design-main',this.figure.root,this.boards),this.form))}
+ constructor(private readonly host:BenchHost,private readonly back:()=>void){this.figure=new FigureView(host);this.root.append(this.head,el('div','b-design-body',el('div','b-design-main',this.figure.root,this.boards),this.form))}
  render(){
   const v=this.values,num=(k:keyof typeof v)=>Number(v[k]),field=(k:keyof typeof v,name:string,unit:string)=>el('label','b-opt',el('span','',name),el('span','b-unit',entry(name,v[k],t=>{v[k]=t;this.render()},true),el('span','',unit)));
   const f=[field('start','最低頻率','GHz'),field('stop','最高頻率','GHz'),field('permittivity','等效介電常數',''),field('thru','直通長度','mm')];

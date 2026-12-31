@@ -23,11 +23,12 @@ export class SpreadTool extends ToolFrame{
   return {hz:Array.from(n.freqHz),y:networkTrace(n,i,j,this.mode,1e9,'engineering-v2').map((p,k)=>whole(k)?p.y*scale:NaN)};
  }
  protected use(id:string){this.ids=[...this.ids,id];this.render()}
+ override showFiles(ids:readonly string[]){this.ids=[];super.showFiles(ids)}
  protected bring(ids:readonly string[]){this.ids=[...this.ids,...ids]}
  /** Menu that switches files on and off; the first one decides how many ports the others have. */
  private menu(from:HTMLElement,files:readonly NetFile[]){
   const p=files[0]?.net.ports;
-  openPicker(from,'一起統計的檔案',()=>this.files().map(({source,net})=>({id:source.id,name:shortName(source),net,best:false,reason:net.freqHz.length<2?'只有一個頻率':p===undefined||net.ports===p?undefined:`${net.ports} 埠檔，這裡要 ${p} 埠`,info:[`${net.ports} 埠`,frequencyRange(net.freqHz.at(0)??0,net.freqHz.at(net.freqHz.length-1)??0),`${net.freqHz.length} 點`]})),'',()=>{},{on:files.map(f=>f.source.id),set:ids=>{const few=ids.length<2&&this.ids.length>1;this.ids=ids;if(few)this.host.report('至少要選兩個檔案');else if(this.group().length<ids.length)this.host.report('只統計埠數相同的檔案');this.render()}},this.ways(id=>this.use(id)),()=>this.expect());
+  openPicker(this.host,from,'一起統計的檔案',()=>this.files().map(({source,net})=>({id:source.id,name:shortName(source),net,best:false,reason:net.freqHz.length<2?'只有一個頻率':p===undefined||net.ports===p?undefined:`${net.ports} 埠檔，這裡要 ${p} 埠`,info:[`${net.ports} 埠`,frequencyRange(net.freqHz.at(0)??0,net.freqHz.at(net.freqHz.length-1)??0),`${net.freqHz.length} 點`]})),'',()=>{},{on:files.map(f=>f.source.id),set:ids=>{const few=ids.length<2&&this.ids.length>1;this.ids=ids;if(few)this.host.report('至少要選兩個檔案');else if(this.group().length<ids.length)this.host.report('只統計埠數相同的檔案');this.render()}},this.ways(id=>this.use(id)),()=>this.expect());
  }
  protected get prompt(){return this.group().length?'再按一個':'按一下加進來'}
  protected ready(){const one=this.group()[0];return super.ready().filter(q=>!this.ids.includes(q.id)&&(!one||q.net?.ports===one.net.ports))}
