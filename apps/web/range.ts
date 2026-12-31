@@ -19,6 +19,6 @@ export function rangeFields(w:RangeWork):[HTMLInputElement,HTMLElement,HTMLInput
   let next:number|undefined;if(t.trim()){next=w.number(t);if(next===undefined)return}else if(!w.auto){w.again();return}
   const pair:Pair=side?[shown[0],next]:[next,shown[1]],to=sorted(pair);
   if(pair[0]!==undefined&&pair[0]===pair[1]){typed.set(w.key,{pair,now:w.now});w.say('兩個數字一樣；再填另一個就會套用');w.again();return}
-  typed.set(w.key,{pair,now:to});if(w.set(to[0],to[1])===false){typed.delete(w.key);w.again()}},true);if(w.auto)i.placeholder=w.auto[side];return i};
+  typed.set(w.key,{pair,now:to});if(w.set(to[0],to[1])===false){typed.delete(w.key);w.again()}});/* Not the number pad: on a phone it has no minus. */if(w.auto)i.placeholder=w.auto[side];return i};
  return [field(0),el('span','b-dash','–'),field(1)];
 }

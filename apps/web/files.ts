@@ -11,6 +11,7 @@ import {stageSourceReplacement} from '../../packages/app/replace-source';
 import {openContextMenu} from './menu';
 import {act,el,entry,glyph,iconAct,press,refill} from './dom';
 import type {BenchHost} from './host';
+import {applyRanges,type Ranges} from './cal/figure-range';
 import {icon} from './frame/icons';
 /** "0.1 – 20 GHz" in the unit that keeps the numbers short. */
 export function frequencyRange(lo:number,hi:number):string{
@@ -44,11 +45,11 @@ export function columnTrace(host:BenchHost,p:Plot,s:Source,sheet:number,x:number
  return {id:host.newId(),sourceId:s.id,param:String(y),mode:`table:${sheet}:${x}`,...(p.kind==='xy'&&axisForUnit(units,columnUnit(host,s.id,sheet,y))==='right'?{axis:'right' as const}:{}),name,color:nextTraceColor(p)};
 }
 /** First view of a file: transmission and reflection for a two-port, reflection for a one-port. */
-export function plotFile(host:BenchHost,s:Source):boolean{
+export function plotFile(host:BenchHost,s:Source,/** Ranges it was looked at with. */ranges:Ranges={}):boolean{
  const d=host.parsed(s.id);if(!d)return false;const p=newPlot(host,'xy',shortName(s));
  if(d.net)for(const [i,j] of d.net.ports>1?[[1,0],[0,0]]:[[0,0]])p.traces.push(networkTrace(host,p,s,i,j));
  else{const [x,...ys]=listed(d.table);for(const y of ys.slice(0,3))p.traces.push(columnTrace(host,p,s,0,x,y,d.table.columns[y]))}
- return p.traces.length>0&&host.dispatch({type:'add',plot:p},p.id);
+ p.settings=applyRanges(p.settings!,ranges);return p.traces.length>0&&host.dispatch({type:'add',plot:p},p.id);
 }
 /** Several measurements in one chart: a colour for each file, transmission solid and reflection dashed. Many files show the
  * transmission only, or the chart could not be read. */

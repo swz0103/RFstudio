@@ -56,7 +56,7 @@ export abstract class ToolFrame implements RfTool{
  }
  private async plotFigure(){
   const f=this.picture,s=this.host.sources().find(q=>q.id===this.chosen);if(!f||!chartable(f))return;
-  try{if(await figureToChart(this.host,[s&&shortName(s),this.label].filter(Boolean).join(' '),f,this.into))this.chart?.()}catch(e){this.host.report((e as Error).message)}
+  try{if(await figureToChart(this.host,[s&&shortName(s),this.label].filter(Boolean).join(' '),f,this.into,this.figure.own))this.chart?.()}catch(e){this.host.report((e as Error).message)}
  }
  protected row(name:string,value:string,unit=''){return el('div','b-opt b-value',el('span','',name),el('b','',value),el('span','b-opt-unit',unit))}
  protected input(name:string,value:string,unit:string,set:(v:string)=>void){return el('label','b-opt',el('span','',name),el('span','b-unit',entry(name,value,t=>{set(t);this.render()},true),el('span','',unit)))}

@@ -12,6 +12,7 @@ import {download} from '../browser/export';
 import {act,el,entry,refill} from '../dom';
 import {frequencyRange,networkTrace,newPlot,plotFile,shortName} from '../files';
 import type {BenchHost} from '../host';
+import {applyRanges} from './figure-range';
 import {dbFloor,FigureView,type Band} from './figure-view';
 import {openContextMenu,type MenuItem} from '../menu';
 import {closePicker,openPicker} from './picker';
@@ -64,13 +65,13 @@ export class ResultView {
  private async chartAll(){
   const [i,j]=[...this.shown][0].split(',').map(Number),ids=await this.keep(this.done),p=newPlot(this.host,'xy',this.unit==='顆'?`${this.done.length} 顆待測件`:'SOL 校正結果');
   for(const id of ids){const s=this.host.sources().find(v=>v.id===id);if(s)p.traces.push(networkTrace(this.host,p,s,i,j))}
-  if(p.traces.length&&this.host.dispatch({type:'add',plot:p},p.id))this.toChart();
+  p.settings=applyRanges(p.settings!,this.figure.own);if(p.traces.length&&this.host.dispatch({type:'add',plot:p},p.id))this.toChart();
  }
  private saveAll(){
   const used=new Set<string>(),files=this.done.map(d=>{const [,stem,end]=/^(.*)(\.s\dp)$/.exec(this.file(d))!;let name=stem+end;for(let k=2;used.has(name.toLowerCase());k++)name=`${stem} ${k}${end}`;used.add(name.toLowerCase());return {name,bytes:new TextEncoder().encode(this.text(d))}});
   download(new Blob([zipFiles(files) as BlobPart],{type:'application/zip'}),'校正結果.zip');this.host.report(`已輸出 ${files.length} 個檔案`);
  }
- private async chart(){const [id]=await this.keep([this.devices[this.at]]),s=this.host.sources().find(v=>v.id===id);if(s&&plotFile(this.host,s))this.toChart()}
+ private async chart(){const [id]=await this.keep([this.devices[this.at]]),s=this.host.sources().find(v=>v.id===id);if(s&&plotFile(this.host,s,this.figure.own))this.toChart()}
  /** A chart still showing an earlier result of the same device. */
  private old():Alert[]{
   const now=outcomeNetwork(this.outcome!),same=(n:NetworkView)=>n.freqHz.length===now.freqHz.length&&n.data.length===now.data.length&&now.data.every((v,k)=>Math.abs(v-n.data.at(k)!)<1e-9);

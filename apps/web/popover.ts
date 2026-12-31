@@ -8,7 +8,7 @@ let held=false;
 /** The boxes stay open while `work` draws the page behind them anew. */
 export function keepPopover(work:()=>void){held=true;try{work()}finally{held=false}}
 /** Closes the box on top. */
-export function closePopover(focus=false){if(held)return;const top=open.pop();if(!top)return;top.box.remove();const from=field(top.from);from.setAttribute('aria-expanded','false');if(focus)from.focus()}
+export function closePopover(focus=false){if(held)return;const top=open.pop();if(!top)return;const at=document.activeElement;/* What was typed counts. Firefox says nothing when a field in use is taken away. */if(at instanceof HTMLElement&&top.box.contains(at))at.blur();top.box.remove();const from=field(top.from);from.setAttribute('aria-expanded','false');if(focus)from.focus()}
 const closeDownTo=(keep:(l:Level)=>boolean)=>{while(!held&&open.length&&!keep(open.at(-1)!))closePopover()};
 document.addEventListener('pointerdown',e=>{const t=e.target as Node;closeDownTo(l=>l.box.contains(t)||l.from.contains(t)||field(l.from).contains(t))});
 // Escape closes the box on top wherever the keyboard is.
