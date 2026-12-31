@@ -52,7 +52,9 @@ export function prepareReflectionKit(n:NetworkView,kind:'open'|'short'|'load',or
  const {z,out}=read(n,1,min,max),f=out.map(q=>q.f),fit=kind==='load'?undefined:preparePolyfit(f,order);
  return (o:KitOffset,includeRows=true)=>{
  validate(o);const lines=out.map(q=>kitLine(q.f,o,z)),g=out.map((q,i)=>terminal(q.s[0],lines[i]));
- if(kind==='load'){const Z=g.map(v=>div(scale(add(one,v),z),sub(one,v))),R=Z.reduce((a,b)=>a+b.re,0)/f.length,X=Z.reduce((a,b)=>a+b.im,0)/f.length;if(R<0)throw Error('Nonpassive fitted Load');return report(kind,o,z,out,{loadRealOhm:R,loadImagOhm:X},(_hz,i)=>[embed(div(c(R-z,X),c(R+z,X)),lines[i])],limit,includeRows);}
+ if(kind==='load'){
+  // The mean of the reflections is the closest constant one. A mean of impedances would follow the few points near an open.
+  const mean=scale(g.reduce(add,c(0)),1/f.length),{re:R,im:X}=div(scale(add(one,mean),z),sub(one,mean));if(!(R>=0))throw Error('Nonpassive fitted Load');return report(kind,o,z,out,{loadRealOhm:R,loadImagOhm:X},(_hz,i)=>[embed(div(c(R-z,X),c(R+z,X)),lines[i])],limit,includeRows);}
  const y=g.map((v,i)=>kind==='open'?div(sub(one,v),scale(add(one,v),z)).im/(2*Math.PI*f[i]):div(scale(add(one,v),z),sub(one,v)).im/(2*Math.PI*f[i])),a=fit!(y),prefix=kind==='open'?'C':'L';
  return report(kind,o,z,out,Object.fromEntries(a.map((v,i)=>[prefix+i,v])),(hz,i)=>{const v=evalPoly(a,hz),q=kind==='open'?c(0,2*Math.PI*hz*v*z):c(0,2*Math.PI*hz*v/z);return [embed(kind==='open'?div(sub(one,q),add(one,q)):div(sub(q,one),add(q,one)),lines[i])];},limit,includeRows);
  };

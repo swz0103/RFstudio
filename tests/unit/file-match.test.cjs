@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {nameHints,slotsOf,rank,autofill,filePorts,lineCount}=require('../../build/packages/calibration/file-match');
-const net=ports=>({ports,freqHz:Float64Array.of(1),z0:[]}),file=(name,ports)=>({id:name,name,net:ports?net(ports):undefined});
+const net=(ports,data=new Float64Array(2*ports*ports).fill(.5))=>({ports,freqHz:Float64Array.of(1),z0:[],data}),file=(name,ports)=>({id:name,name,net:ports?net(ports):undefined});
 test('file names say which standard, port, pair and length',()=>{
  assert.deepEqual(['short_port2.s1p','open_A.s1p','Load-1.s1p','through_1_2.s2p','line_2_5mm.s2p','line_0_0mm.s2p','line_15mm.s2p','sw_forward.s1p','Gamma_12.s1p','amplifier_board.s2p','直通.s2p'].map(n=>{const h=nameHints(n);return [h.kind,h.port,h.pair?.join(),h.lengthM]}),
   [['short',1,undefined,undefined],['open',0,undefined,undefined],['load',0,undefined,undefined],['thru',1,'0,1',undefined],['line',undefined,undefined,.0025],['thru',undefined,undefined,0],['line',undefined,undefined,.015],['switch',1,undefined,undefined],['switch',0,'0,1',undefined],[undefined,undefined,undefined,undefined],['thru',undefined,undefined,undefined]]);
@@ -33,4 +33,22 @@ test('designed lines cover the asked range with the fewest boards',()=>{
  const {chooseTrlLines,designTrlLines}=require('../../build/packages/calibration/trl-line-design');
  for(const [lo,hi,n] of [[1e9,8e9,1],[1e9,40e9,2],[1e8,2e10,3]]){const l=chooseTrlLines(2.9,1e-3,lo,hi),q=designTrlLines({effectivePermittivity:2.9,thruLengthM:1e-3,lineLengthsM:l,startHz:lo*1.0000001,stopHz:hi*.9999999});assert.equal(l.length,n);assert.ok(q.fullyCovered,JSON.stringify(q.gaps));assert.ok(l.every((v,i)=>v>1e-3&&(!i||v>l[i-1])))}
  assert.throws(()=>chooseTrlLines(2.9,0,1e9,1e9));
+});
+test('a two-port file that holds one reflection only counts as a one-port file',()=>{
+ const slots=slotsOf('solt',2),at=(key,data)=>filePorts(slots.find(s=>s.key===key),net(2,Float64Array.from(data))).ports,z=[0,0],r=[.9,.1],one=[1,0];
+ assert.deepEqual([at('short0',[...r,...z,...z,...z]),at('short1',[...r,...z,...z,...z])],[[0],[0]]);assert.deepEqual([at('short0',[...z,...z,...z,...r]),at('short1',[...z,...z,...z,...r])],[[1],[1]]);
+ assert.deepEqual(at('short1',[...r,...one,...one,...one]),[0],'0 dB and 0° stand for nothing as well');
+ // Two real reflections, a thru without reflection, and a perfect load are what they are.
+ for(const d of [[...r,...z,...z,...r],[...z,...one,...one,...z],[...z,...z,...z,...z]])assert.deepEqual([at('short0',d),at('short1',d)],[[0],[1]]);
+ // So each port gets a file of its own.
+ const only=id=>({...file(id,2),net:net(2,Float64Array.from([...r,...z,...z,...z]))}),got=autofill(slots,[only('short_p1'),only('short_p2')],{});assert.deepEqual([got.short0,got.short1],['short_p1','short_p2']);assert.equal(autofill(slots,[only('short')],{}).short1,undefined);
+});
+test('one-port method on two ports: one file for each, or one two-port file for both',()=>{
+ const slots=slotsOf('sol',2),std=(end,ports)=>['short','open','load'].map(k=>file(k+end,ports)),fill=files=>autofill(slots,files,{});
+ assert.deepEqual(slots.filter(s=>!s.optional).map(s=>s.key),['short0','open0','load0','dut'],'the second port can stay empty');
+ assert.deepEqual(fill([...std('_p1',1),...std('_p2',1),file('part_p1',1),file('part_p2',1)]),{short0:'short_p1',short1:'short_p2',open0:'open_p1',open1:'open_p2',load0:'load_p1',load1:'load_p2',dut:'part_p1',dut1:'part_p2'});
+ assert.deepEqual(fill([...std('',2),file('amp',2)]),{short0:'short',short1:'short',open0:'open',open1:'open',load0:'load',load1:'load',dut:'amp',dut1:'amp'});
+ assert.deepEqual(fill([...std('',1),file('amp',2)]),{short0:'short',open0:'open',load0:'load',dut:'amp'},'no second port without its standards');
+ // Two numbered parts are two parts, not two ports.
+ const parts=fill([...std('_p1',1),...std('_p2',1),file('board_1',1),file('board_2',1)]);assert.equal(parts.dut,undefined);assert.equal(parts.dut1,undefined);
 });

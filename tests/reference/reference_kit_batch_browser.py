@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory() as tmp:
  with urlopen(offset_url,timeout=60) as response: offset_data=response.read(2*1024*1024+1)
  assert hashlib.sha1(b'blob '+str(len(offset_data)).encode()+b'\0'+offset_data).hexdigest()=='0620702ec0781114fd76e33ac77473a90b9b5970'
  offset_path=Path(tmp)/offset_name;offset_path.write_bytes(offset_data);offset=rf.Network(str(offset_path))
- # The extraction view, on both bands: a model that does not hold for a standard is refused, not exported.
+ # The extraction view, on both bands: a model that does not hold for a standard is exported with a warning in the file.
  cases=[]
  with sync_playwright() as pw:
   browser=pw.chromium.launch(executable_path=os.environ.get('RF_CHROMIUM') or None)

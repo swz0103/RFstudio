@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const {standardResponse}=require('../../build/packages/calibration/kit-fit'),{extractKit}=require('../../build/packages/calibration/kit-extract');
+const {standardResponse}=require('../../build/packages/calibration/kit-fit'),{extractKit,loadPort}=require('../../build/packages/calibration/kit-extract');
 let seed=3;const u=()=>(seed=(seed*48271)%2147483647)/2147483647,gauss=()=>Math.sqrt(-2*Math.log(u()+1e-12))*Math.cos(2*Math.PI*u());
 function standard(kind,p,offset,top,noise,N=200){
  const k=kind==='thru'?4:1,hz=Array.from({length:N},(_,i)=>(i+1)*top/N),data=new Float64Array(2*k*N);
@@ -26,6 +26,17 @@ test('a standard that does not fit still gives the closest parameters, and says 
  assert.ok(!poor.accepted&&poor.maxError>.05);assert.ok(Object.values(poor.parametersSI).every(Number.isFinite));
  // Delay and capacitance trade against each other; what they do together is what the reading shows.
  const lag=fit=>fit.offset.delayPs+fit.parametersSI.C0*50*1e12;assert.ok(Math.abs(lag(poor)-32.5)<1.5,String(lag(poor)));
+});
+test('a load is near the reference impedance; what reflects nearly everything is not one',()=>{
+ const at=(kind,g,N=101)=>({...standard(kind,{},{delayPs:0,lossGohmPerS:0,offsetZ0:50},10e9,0,N),data:Float64Array.from(Array.from({length:N},(_,i)=>g(i)).flat())}),turn=(r,a)=>[r*Math.cos(a),r*Math.sin(a)],one=(g)=>({...at('thru',i=>[0,0,0,0,0,0,0,0]),ports:1,z0:[{re:50,im:0}],mask:new Uint8Array(101).fill(1),data:Float64Array.from(Array.from({length:101},(_,i)=>g(i)).flat())}),fit=g=>extractKit(one(g),'load',0,10e9,.05).fit;
+ // These used to be 50 kΩ and 5 kΩ that "fit", and about 50 Ω for an open with noise.
+ for(const g of [()=>[.998,0],i=>turn(.98,-i/9),i=>[1+(i%2?.004:-.004),.003]])assert.throws(()=>fit(g),/反射平均 (1\.00|0\.98)，匹配應該接近 0/);
+ // A few points near an open do not carry the rest away.
+ const spikes=fit(i=>i<3?[.9999,0]:[.02,.01]);assert.ok(!spikes.accepted);assert.ok(spikes.parametersSI.loadRealOhm>49&&spikes.parametersSI.loadRealOhm<57,JSON.stringify(spikes.parametersSI));assert.equal(spikes.offset.delayPs,0);
+ // The constant that is closest to the reflections, worked out here.
+ let re=0,im=0;for(let i=0;i<101;i++){re+=(i<3?.9999:.02)/101;im+=(i<3?0:.01)/101}const d=(1-re)**2+im**2;assert.ok(Math.abs(spikes.parametersSI.loadRealOhm-50*(1-re*re-im*im)/d)<1e-9);assert.ok(Math.abs(spikes.parametersSI.loadImagOhm-50*2*im/d)<1e-9);
+ // In a two-port reading only the port with the load on it counts.
+ const both=(a,b)=>at('thru',()=>[...a,0,0,0,0,...b]);assert.equal(loadPort(both([.99,0],[.02,0])),1);assert.equal(loadPort(both([.02,0],[.99,0])),0);assert.equal(loadPort(both([.01,0],[.02,0])),0);assert.equal(loadPort(both([.99,0],[.98,0])),0);
 });
 test('a line measured through long cables gives a delay, not an impedance no line has',()=>{
  const fs=require('node:fs'),path=require('node:path'),{parseTouchstone}=require('../../build/packages/parsers/touchstone');

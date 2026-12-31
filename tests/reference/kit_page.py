@@ -48,12 +48,10 @@ def check(page, path, kind, low, high, limit=None, rtol=1e-8, atol=1e-10):
     fit = extracted(path, kind, low, high)
     measured = rf.Network(str(path))
     used = (measured.f >= low * 1e9) & (measured.f <= high * 1e9)
-    if not fit['accepted']:
-        assert '不合' in title, title
-        assert page.get_by_role('button', name='輸出模型檔', exact=True).is_disabled()
-        return dict(fit, title=title)
-    assert '的參數' in title, title
+    assert ('的參數' if fit['accepted'] else '不合') in title, title
     data = view.export()
+    # A model that does not hold is written as well, and the file says so itself.
+    assert ('只供參考' in data.decode()) == (not fit['accepted'])
     assert view.export() == data
     with tempfile.TemporaryDirectory() as tmp:
         file = Path(tmp) / f'model.s{measured.nports}p'
