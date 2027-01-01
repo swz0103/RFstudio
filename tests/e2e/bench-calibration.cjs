@@ -90,7 +90,7 @@ const pass = n => console.log('PASS', n);
   { // Switch terms: without them the lines are only measured; with them the lines show that the two files are the wrong way round.
     const as = (from, name) => ({ name, mimeType: 'text/plain', buffer: fs.readFileSync(path.join(data, from)) }), lines = [as('line_0_0mm.s2p', 'thru_0mm.s2p'), as('line_2_5mm.s2p', 'line_2.5mm.s2p'), as('line_10_0mm.s2p', 'board.s2p'), as('short_0_0mm.s2p', 'short.s2p')], head = p.locator('.b-cal-result .b-result-head');
     const run = async more => { await open([...lines, ...more]); await button('單線 TRL').click(); await button('開始校正').click(); await p.locator('.b-cal-result h1').waitFor({ timeout: 20000 }); return head.innerText(); };
-    assert.doesNotMatch(await run([]), /少了切換項|放反/); await result.getByText(/沒有放切換項（儀器自己校正過就不用）；直通和線的兩個方向差 [\d.]+%/).waitFor(); assert.match(await run([as('Gamma_12.s1p', 'switch_forward.s1p'), as('Gamma_21.s1p', 'switch_reverse.s1p')]), /看起來放反了/);
+    assert.doesNotMatch(await run([]), /少了切換項|放反/); await p.locator('.b-cal-result').getByText(/沒有放切換項（儀器自己校正過就不用）；直通和線的兩個方向差 [\d.]+%/).waitFor(); assert.match(await run([as('Gamma_12.s1p', 'switch_forward.s1p'), as('Gamma_21.s1p', 'switch_reverse.s1p')]), /看起來放反了/);
     await button('對調再算').click(); await head.getByText('放反').waitFor({ state: 'detached', timeout: 20000 }); assert.match(await heading(), /^校正完成，2\d\d 點正常、\d+ 點不可信、\d+ 點誤差較大、\d+ 點沒有結果$/); await button('改設定').click(); await button('標準件與選項').click(); assert.match(await field('正向').innerText(), /switch_reverse/);
   }
   pass('swapped switch terms are noticed, and one press puts them right');
