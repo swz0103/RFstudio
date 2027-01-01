@@ -39,7 +39,7 @@ test('text of a drawing is written as text', () => {
 test('the page runs only the scripts it was delivered with and connects to nothing', () => {
   const policy = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html)[1], scripts = Array.from(html.matchAll(/<script>(.*?)<\/script>/gs), m => m[1]), allowed = /script-src ([^;]+)/.exec(policy)[1].split(' ');
   assert.ok(html.indexOf('Content-Security-Policy') < html.indexOf('<script'), 'the policy comes first');
-  assert.equal(scripts.length, 2); assert.deepEqual(allowed, scripts.map(s => `'sha256-${createHash('sha256').update(s).digest('base64')}'`));
+  assert.equal(scripts.length, 3, 'what reads files, the formulas as they are set, and the program'); assert.deepEqual(allowed, scripts.map(s => `'sha256-${createHash('sha256').update(s).digest('base64')}'`));
   for (const rule of ["default-src 'none'", "connect-src 'none'", "base-uri 'none'", "form-action 'none'"]) assert.ok(policy.includes(rule), rule);
   assert.doesNotMatch(policy, /unsafe-eval|script-src[^;]*(unsafe-inline|https?:|\*)/);
 });

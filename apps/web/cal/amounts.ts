@@ -1,0 +1,16 @@
+import type {Compared} from '../../../packages/calibration/compare';
+import type {SeriesPart} from '../../../packages/calibration/series-part';
+/* Values in words, the same wherever a calibration is shown. */
+/** A number with its unit in steps of a thousand. */
+export function quantity(v:number,unit:string,digits=4):string{
+ if(!Number.isFinite(v))return '—';const steps=[[1e9,'G'],[1e6,'M'],[1e3,'k'],[1,''],[1e-3,'m'],[1e-6,'µ'],[1e-9,'n'],[1e-12,'p'],[1e-15,'f']] as const,[by,letter]=steps.find(([s])=>Math.abs(v)>=s*.99995)??(v?steps[8]:steps[3]);
+ return `${Number((v/by).toPrecision(digits))}`.replace('-','−')+' '+letter+unit;
+}
+/** Resistances stay in ohms, however small they are. */
+export const ohms=(v:number)=>v.toFixed(Math.abs(v)<10?2:1).replace('-','−')+' Ω';
+/** A load whose reactance is an inductance comes out with a capacitance below zero. */
+export const loadText=(l:{readonly ohms:number;readonly farads:number},digits=3)=>`${ohms(l.ohms)} 並聯 ${quantity(l.farads,'F',digits)}${l.farads<0?'（偏電感）':''}`;
+export const partCells=(p:SeriesPart|undefined):string[]=>p?[p.farads===undefined?'—':quantity(p.farads,'F'),quantity(p.henries,'H'),ohms(p.ohms)]:['—','—','—'];
+export const percent=(v:number)=>v<1e-4?'小於 0.01 %':`${Number((v*100).toPrecision(2))} %`,giga=(hz:number)=>`${Number((hz/1e9).toPrecision(3))} GHz`;
+/** Where a method stops being checked, in the words used everywhere. */
+export const limitText=(c:Compared|undefined):string=>!c?.check?'沒有線可以驗證':c.check.whole?`整段到 ${giga(c.check.limit)} 都通過驗證`:c.check.limit?`${giga(c.check.limit)} 以上沒通過驗證`:'沒有一段通過驗證';

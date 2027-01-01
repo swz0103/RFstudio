@@ -73,7 +73,7 @@ function weigh(n:NetworkView,s:InstrumentState,a:Adapter,at:readonly number[]):W
  * the adapter is taken a second time. That tells for each file whether it still has to be corrected. */
 export class AdapterCheck{
  readonly adapter:Adapter;/** Frequencies of the calibration. */readonly hz:InstrumentState['freqHz'];private readonly known=new WeakMap<NetworkView,Weighed|'free'|'other'>();
- constructor(private readonly state:InstrumentState){this.adapter=findAdapter(state);this.hz=state.freqHz}
+ constructor(readonly state:InstrumentState){this.adapter=findAdapter(state);this.hz=state.freqHz}
  private look(n:NetworkView):Weighed|'free'|'other'{
   const old=this.known.get(n);if(old)return old;const at=n.ports===2&&n.z0.every(z=>z.re===n.z0[0].re&&z.im===0)?places(n,this.state):undefined;
   let v:Weighed|'free'|'other';if(n.ports===1)v='free';else if(!at)v='other';else try{v=weigh(n,this.state,this.adapter,at);if(v.through<NOTHING)v='free'}catch{v='other'}this.known.set(n,v);return v;

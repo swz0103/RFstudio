@@ -12,15 +12,19 @@ import {topicOf} from '../frame/help-text';
 import type {Group,Tool} from '../frame/ribbon';
 import {frequencyRange,shortName} from '../files';
 import type {BenchHost} from '../host';
+import type {ChapterId} from '../theory/types';
 import {AdapterView,picoseconds,type Looked} from './adapter';
-import {CompareView,limitText,loadText,type Choice,type Lack} from './compare';
+import {limitText,loadText} from './amounts';
+import {CompareView,type Choice,type Judgement,type Lack} from './compare';
 import {DesignView} from './design';
 import {ExtractView,type KitDefinition} from './extract';
 import {explained,methodSteps} from './formulas';
-import {PadsView} from './pads';
+import {PadsView,type PadWork} from './pads';
 import {closePicker,fileField,openPicker,wholeCards} from './picker';
 import {ResultView,type Alert,type Device,type ResultInfo} from './result';
 
+/** What a chapter of 「原理」 explains, with the files that are there: each kind of board with the names of its files, and the calculation or what it still lacks. */
+export interface Study{readonly name:string;readonly files:readonly (readonly [string,string])[];readonly job?:Job|undefined;readonly why?:string|undefined}
 type View='setup'|'steps'|'result'|'fail'|'design'|'extract'|'compare'|'pads'|'adapter';
 /** Each method with the boards it is made from. */
 const METHODS:readonly (readonly [Family,string,string])[]=[['lrm','LRM','直通、短路、匹配'],['lrrm','LRRM','直通、短路、開路、匹配'],['solt','SOLT','直通、短路、開路、匹配'],['trl','單線 TRL','直通、一條線、短路或開路'],['mtrl','多線 TRL','直通、多條線、短路或開路'],['sol','SOL','單埠：短路、開路、匹配'],['deembed','去嵌入','直通板或治具檔']];
@@ -50,8 +54,8 @@ export class CalPage {
  /** The setup as the project holds it; another object there means that another project was opened. */
  private kept:CalibrationSetup|undefined;/** Settings at the last result, with the files that were found for them. */private solved?:{readonly live:string;readonly pinned:string;readonly setup:CalibrationSetup}|undefined;/** A result of the opened project that has not been worked out again yet. */private waiting=false;private turn=0;private progress='';
  private plane:Plane='thru-midpoint';private reflectKind:''|'short'|'open'='';private permittivity='';private lineOhms='';private thruDelay='';private seen='';/** Place of the file that is being dropped. */private aim:string|undefined;
- constructor(private readonly host:BenchHost,toChart:()=>void,analyse:(tool:string,ids:readonly string[])=>void,/** What the ribbon says may have changed. */private readonly changed:()=>void){
-  this.result=new ResultView(host,()=>this.go('setup'),toChart,analyse,()=>this.go('pads'));this.compare=new CompareView(host,()=>this.go('setup'),()=>void this.versus());this.pads=new PadsView(host,()=>this.go('result'));this.design=new DesignView(host,()=>this.go('setup'));this.adapter=new AdapterView(host,()=>this.go('setup'));
+ constructor(private readonly host:BenchHost,toChart:()=>void,analyse:(tool:string,ids:readonly string[])=>void,/** What the ribbon says may have changed. */private readonly changed:()=>void,/** Opens a chapter of 「原理」. */private readonly theory:(chapter:ChapterId)=>void){
+  this.result=new ResultView(host,()=>this.go('setup'),toChart,analyse,()=>this.go('pads'));this.compare=new CompareView(host,()=>this.go('setup'),()=>void this.versus(),()=>theory('compare'));this.pads=new PadsView(host,()=>this.go('result'),()=>theory('pads'));this.design=new DesignView(host,()=>this.go('setup'));this.adapter=new AdapterView(host,()=>this.go('setup'),()=>theory('adapter'));
   this.extract=new ExtractView(host,()=>this.go('setup'),d=>this.useKit(d));
   const left=el('div','b-cal-left',this.head,this.boards,this.spare);this.setup.append(left,this.side);const cards=wholeCards(left,'.b-board-row:not(.pairs),.b-pair,.b-embed-files>.b-slot');this.root.addEventListener('drop',e=>{this.aim=this.view==='setup'?cards.at(e):undefined},true);this.root.append(this.setup,this.process,this.fail,this.result.root,this.design.root,this.extract.root,this.compare.root,this.pads.root,this.adapter.root);
  }
@@ -242,7 +246,7 @@ export class CalPage {
   const busy=this.working&&'計算中',tool=(icon:string,text:string,view:View,off:string|false=false):Tool=>({icon,text,small:true,on:this.view===view,off,run:()=>this.go(this.view===view?'setup':view)});
   return [
    {name:'步驟',tools:[{icon:'files',text:'量測檔案',on:setup||this.view==='fail',run:()=>this.go('setup')},
-    {icon:'versus',text:'方法比較',main:all&&setup,on:this.view==='compare',off:busy||(this.compare.ready?false:this.ports===4?'四埠還不能比較':!this.any&&'還沒有一種方法的檔案到齊'),run:()=>{if(this.compare.ready&&this.choicesNow().sign===this.compared)this.go('compare');else void this.versus()}},
+    {icon:'versus',text:'方法比較',main:all&&setup,on:this.view==='compare',off:busy||(this.compare.ready?false:this.ports===4?'四埠還不能比較':!this.any&&'還沒有一種方法的檔案到齊'),run:()=>this.weigh()},
     {icon:'fx',text:'計算過程',on:this.view==='steps',run:()=>this.go('steps')},
     {icon:'chart',text:'校正結果',on:this.view==='result',off:!(this.result.ready&&this.solved)&&'還沒有結果',run:()=>this.go('result')}]},
    {name:'校正方法',rows:[[{kind:'pick',label:'校正方法',options:METHODS.map(([m,text])=>[m,text] as const),value:this.family,wide:104,run:v=>this.choose(v as Family)}],[2,4].map(n=>({kind:'flag' as const,label:n+' 埠',face:n+' 埠',on:this.width===n,run:to(()=>{this.ports=n as 2|4;if(n===4&&['sol','lrm','lrrm'].includes(this.family))this.family='solt'})}))]},
@@ -269,7 +273,7 @@ export class CalPage {
  private drawProcess(){
   const box=methodSteps(this.method,this.width,this.unknownThru,this.inTime),more=explained(this.method,this.unknownThru,this.inTime);box.querySelectorAll('.w-step').forEach((n,i)=>{if(more[i])n.insertBefore(el('p','b-why',more[i]),n.lastElementChild)});
   const name=METHODS.find(([m])=>m===this.family)!,papers=topicOf(this.topic)?.papers??[],values=this.found();
-  refill(this.process,el('div','b-process-main',el('h1','',(this.unknownThru?'SOLR':name[1])+' 怎麼算'),el('p','b-note','用到的板子：'+name[2]),box),el('div','b-process-side',...(values.length?[el('h2','','從檔案算出來的值'),...values]:[]),...(papers.length?[el('h2','','文獻'),el('ol','',...papers.map(p=>el('li','',p)))]:[])));
+  refill(this.process,el('div','b-process-main',el('h1','',(this.unknownThru?'SOLR':name[1])+' 怎麼算'),el('p','b-note','用到的板子：'+name[2],'　',act('完整推導',()=>this.theory(this.family),'b-link b-accent')),box),el('div','b-process-side',...(values.length?[el('h2','','從檔案算出來的值'),...values]:[]),...(papers.length?[el('h2','','文獻'),el('ol','',...papers.map(p=>el('li','',p)))]:[])));
  }
  /** One line on what the calibration of the analyzer changes. */
  private instrumentLine():HTMLElement|null{
@@ -352,6 +356,8 @@ export class CalPage {
   }
   const sign=JSON.stringify([list.map(({name:_n,use:_u,...e})=>e).sort((a,b)=>a.key<b.key?-1:1),lack],(k,v:unknown)=>k==='network'?(v as NetworkView).sourceId:v);return {list,lack,sign};
  }
+ /** Every method side by side; worked out again only when the files have changed. */
+ weigh(){if(this.compare.ready&&this.choicesNow().sign===this.compared)this.go('compare');else void this.versus()}
  private async versus(){
   if(this.working)return;const {list,lack,sign}=this.choicesNow();if(!list.length)return;const turn=++this.turn,kept=this.host.calibration();this.working=true;this.view='compare';closePicker();this.compare.outdated=false;this.compare.working('比較中');this.render();
   const alive=()=>turn===this.turn&&this.host.calibration()===kept;
@@ -366,17 +372,41 @@ export class CalPage {
  private get padDevice():Device|undefined{const d=this.result.current;return this.solved&&d?.outcome?.ports===2&&d.info&&!['split','deembed'].includes(d.info.job.method)?d:undefined}
  /** The board chosen for the pads, or the one whose name says so. */
  private padFile(key:string,kind:'padOpen'|'padShort'):string{const files=this.files(),id=this.chosen[2][key];return id===''||id!==undefined&&files.some(f=>f.id===id)?id:files.find(f=>f.net?.ports===2&&nameHints(f.name).kind===kind)?.id??''}
+ private padParts(job:Job){
+  const slots=([[PAD_OPEN,'padOpen'],[PAD_SHORT,'padShort']] as const).map(([key,kind]):Slot=>({key,kind,ports:[0,1],optional:true})),ids=slots.map(s=>this.padFile(s.key,s.kind as 'padOpen'|'padShort')),at=this.measured(),pick=(k:number):Pick|undefined=>{const n=at(ids[k]);return n&&pickOf(slots[k],n)};
+  const key=job.method==='solt'&&job.definitions.thru.kind==='unknown'?'solr':job.method;return {slots,ids,empty:pick(0),bridged:pick(1),lines:'lines' in job?[]:this.choicesNow().list.find(l=>l.key===key)?.lines??[],typed:this.padInductance};
+ }
  private drawPads(){
   const device=this.padDevice;if(!device){this.go('setup');return}
-  const c=this.choices,slots=([[PAD_OPEN,'padOpen'],[PAD_SHORT,'padShort']] as const).map(([key,kind]):Slot=>({key,kind,ports:[0,1],optional:true})),ids=slots.map(s=>this.padFile(s.key,s.kind as 'padOpen'|'padShort')),at=this.measured(),pick=(k:number):Pick|undefined=>{const n=at(ids[k]);return n&&pickOf(slots[k],n)};
-  const key=device.info!.job.method==='solt'&&'definitions' in device.info!.job&&device.info!.job.definitions.thru.kind==='unknown'?'solr':device.info!.job.method,lines='lines' in device.info!.job?[]:this.choicesNow().list.find(l=>l.key===key)?.lines??[];
-  void this.pads.show({device,empty:pick(0),bridged:pick(1),lines,typed:this.padInductance,text:(n,more)=>this.result.text(device,n,more),type:v=>{this.padInductance=v.slice(0,CAL_TEXT);this.render()},
+  const c=this.choices,{slots,ids,...work}=this.padParts(device.info!.job);
+  void this.pads.show({device,...work,text:(n,more)=>this.result.text(device,n,more),type:v=>{this.padInductance=v.slice(0,CAL_TEXT);this.render()},
    fields:()=>slots.map((s,k)=>{const f=this.host.sources().find(q=>q.id===ids[k]);return fileField(NAMES[s.kind],f&&shortName(f),b=>openPicker(this.host,b,NAMES[s.kind]+'的檔案',()=>this.rows(s,{...c,[slots[1-k].key]:ids[1-k]}),ids[k],v=>{if(v)this.chosen[2][s.key]=v;else{delete this.chosen[2][s.key];if(this.padFile(s.key,s.kind as 'padOpen'|'padShort'))this.chosen[2][s.key]=''}this.render()}),true)})});
  }
  private drawAdapter(){
   const q=this.instrument;if(!q){this.go('setup');return}
   this.adapter.show({states:this.states().map(s=>[s.id,s.name] as const),id:q.id,name:q.name,check:q.check,on:q.on,files:q.files,use:id=>{this.chosen[2][INSTRUMENT]=id;this.render()}});
  }
+ // ---- what 「原理」 shows ----
+ /** Always with two ports, whatever is on screen. */
+ private two<T>(run:()=>T,split=this.split):T{const old=[this.ports,this.split] as const;this.ports=2;this.split=split;try{return run()}finally{[this.ports,this.split]=old}}
+ study(family:Family,split=this.split):Study{
+  return this.two(()=>this.as(family,()=>{
+   const c=this.choices,port=family==='sol'?this.whole(c)[0]??0:-1,slots=this.places(port),name=(id:string)=>{const s=this.host.sources().find(q=>q.id===id);return s?shortName(s):''},files=[...new Set(slots.map(s=>s.kind))].flatMap(k=>{const names=[...new Set(slots.filter(s=>s.kind===k&&c[s.key]).map(s=>name(c[s.key])))];return names.length?[[NAMES[k],names.join('、')] as const]:[]});
+   const method=this.unknownThru?'SOLR':METHODS.find(([m])=>m===family)![1],miss=this.missing(),length=miss.length?null:this.badLength();if(miss.length||length)/* Of a board that is there in part, the port that is missing. */return {name:method,files,why:length??'還差'+[...new Set(miss.map(m=>{const [k,at]=m.split('　'),name=k.replace(/ \d$/,'');return at&&files.some(([f])=>f===name)?`${name}的${at}`:name}))].join('、')};
+   try{return {name:method,files,job:this.job(c[port===1?'dut1':'dut'],port)}}catch(e){return {name:method,files,why:(e as Error).message}}
+  }),split);
+ }
+ /** What the chapters about no method in particular show: the result on screen, else the method that the comparison recommends,
+  * else the first whose files are all there. Methods that need no value from outside the files come first. */
+ current():Study&{readonly outcome?:Outcome|undefined}{
+  const d=this.outdated?undefined:this.padDevice;if(d?.outcome&&d.info)return {...this.study(this.family),name:d.info.method,job:d.info.job,outcome:d.outcome};
+  const q=this.judgement,best=q?.list.find(c=>c.key===q.data.best);if(best)return {...this.study(best.key==='solr'?'solt':best.key.startsWith('trl')?'trl':best.key as Family),name:best.name.replace('　',' '),job:best.job,outcome:q!.data.rows.find(r=>r.key===best.key)?.outcome};
+  const all=(['lrrm','lrm','solt','mtrl','trl','sol'] as const).map(f=>this.study(f));return all.find(s=>s.job)??this.study(this.family==='deembed'?'lrrm':this.family);
+ }
+ padWork(device:{readonly outcome:Outcome;readonly job:Job}):PadWork{return this.two(()=>{const {empty,bridged,lines,typed}=this.padParts(device.job);return {device:{outcome:device.outcome,info:{job:device.job}},empty,bridged,lines,typed}})}
+ get analyzer():{readonly name:string;readonly check:AdapterCheck;readonly files:readonly Looked[]}|undefined{return this.two(()=>this.instrument)}
+ /** The comparison, as long as it was made from the files that are there. */
+ get judgement():Judgement|undefined{return this.ports===2&&this.compare.ready&&this.choicesNow().sign===this.compared?this.compare.latest:undefined}
  // ---- running ----
  /** What is worked out one after the other: every device, and with SOL each port of it. */
  private runs():{key:string;id:string;port:number;name:string}[]{
