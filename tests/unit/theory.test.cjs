@@ -40,7 +40,7 @@ const jobs = {
   sol: [{ method: 'sol', dut: b.behind(load)[0], measured: one(measured), definitions: ideal }],
   solt: [{ method: 'solt', dut, measured, thru: [thru], definitions: ideal }, { method: 'solt', dut: ended(dut), measured, thru: [ended(b.through(line(50, 80)))], definitions: { ...ideal, thru: { kind: 'unknown' } }, switches: [all(net(hz, 1, () => [[c(-.04, .01)]])), all(net(hz, 1, () => [[c(.03, .02)]]))] }],
   lrm: [{ method: 'lrm', dut, thru, measured: { short: measured.short, load: measured.load } }], lrrm: [{ method: 'lrrm', dut, thru, measured }],
-  trl: [{ method: 'trl', dut, lines: lines([0, 15]), reflect: [b.behind(open)], reflectKind: 'open', plane: 'thru-midpoint' }], mtrl: [{ method: 'mtrl', dut, lines: lines([0, 15, 37]), reflect: [b.behind(short)], reflectKind: 'short', plane: 'thru-midpoint' }],
+  trl: [{ method: 'trl', dut, lines: lines([0, 15]), reflect: [b.behind(open)], reflectKind: 'open', plane: 'thru-midpoint', load: measured.load }], mtrl: [{ method: 'mtrl', dut, lines: lines([0, 15, 37]), reflect: [b.behind(short)], reflectKind: 'short', plane: 'thru-midpoint', load: measured.load }],
   deembed: [{ method: 'split', dut: e.through(part), thru: e.through(), symmetryTolerance: .05 }, { method: 'split', dut: wide.through(part), thru: wide.through(), symmetryTolerance: .05, inTime: true }]
 };
 /** Names of all values that a chapter shows, apart from those that only some files give. */
@@ -52,7 +52,7 @@ test('beside every method: each value that a chapter names is there, for the clo
   for (const [id, list] of Object.entries(jobs)) fills(id, list.map(j => { const s = V.methodValues(id, j, 1.13e9); assert.ok(Math.abs(s.hz - 1.13e9) < 6e7); assert.ok(s.band[0] < s.band[1]); return s; }));
   const seen = Object.values(jobs).flat().filter(j => j.method !== 'split').map(j => V.methodValues('model', j, 1.13e9)); fills('model', seen); assert.throws(() => V.methodValues('model', jobs.deembed[0], 1e9), /沒有這三個誤差/);
   const r = V.methodValues('lrrm', jobs.lrrm[0], 1e9); assert.equal(r.text.shortIs, '60 pH'); assert.equal(r.text.openIs, '40 fF'); assert.equal(r.text.ohms, '51.3 Ω'); assert.equal(r.text.farads, '70 fF'); assert.ok(r.plane.load && !V.methodValues('lrm', jobs.lrm[0], 1e9).plane.load);
-  const t = V.methodValues('trl', jobs.trl[0], 1e9).text; assert.equal(t.product, '1.000 ∠ 0.0°'); assert.equal(t.longer, '15 mm'); assert.equal(Number(t.eps), 3.74); assert.match(V.methodValues('trl', { ...jobs.trl[0], lines: lines([0, 15]).map(l => ({ ...l, lengthM: l.lengthM * 2 })) }, 1e9).text.eps, /檢查線長/);
+  const t = V.methodValues('trl', jobs.trl[0], 1e9).text; assert.equal(t.product, '1.000 ∠ 0.0°'); assert.equal(t.longer, '15 mm'); assert.equal(Number(t.eps), 3.74); assert.match(t.zc, /^50\.\d Ω$/); assert.equal(t.zl, '51.3 Ω'); const { load: _, ...bare } = jobs.trl[0]; assert.ok(!('zc' in V.methodValues('trl', bare, 1e9).text), 'nothing is said about an impedance that is not known'); assert.match(V.methodValues('trl', { ...jobs.trl[0], lines: lines([0, 15]).map(l => ({ ...l, lengthM: l.lengthM * 2 })) }, 1e9).text.eps, /檢查線長/);
 });
 test('beside the device, its pads, the adapter and the comparison', async () => {
   const outcome = await runCalibration(jobs.lrrm[0]), raw = outcomeNetwork(outcome), plain = V.partValues(outcome, 1e9); assert.equal(plain.text.c, '5.4 pF'); assert.equal(plain.text.l, '450 pH'); assert.equal(plain.text.srf, plain.text.srfLC);

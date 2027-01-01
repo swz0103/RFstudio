@@ -20,7 +20,7 @@ test('the limit is the last frequency before the smoothed error passes 5 %, foun
 test('errors within a tenth of each other are equal, then fewer boards win; a method that needs outside values comes last', () => {
   const r = (key, error, boards, given, limit = 4e9) => ({ key, error, boards, given, limit });
   assert.equal(recommended([r('a', .0183, 3, false), r('b', .0178, 4, false)]), 'a'); assert.equal(recommended([r('a', .03, 3, false), r('b', .0178, 4, false)]), 'b'); assert.equal(recommended([r('a', .0183, 3, false), r('b', .001, 4, true)]), 'a');
-  assert.equal(recommended([r('a', undefined, 3, false), r('b', .02, 4, true)]), 'b'); assert.equal(recommended([r('a', .4, 3, false, 0)]), undefined); assert.equal(recommended([]), undefined);
+  assert.equal(recommended([r('a', undefined, 3, false), r('b', .02, 4, true)]), 'b'); assert.equal(recommended([r('a', .4, 3, false, 0)]), undefined); assert.equal(recommended([]), undefined); assert.equal(recommended([r('a', 9e-5, 3, false), r('b', 1e-9, 4, false)]), 'a', 'both are nothing');
 });
 const world = (load, more = {}) => {
   const b = boards(hz, half, half), short = y(rlc(.05, 6e-11)), open = w => c(1e-6, w * 4e-14), dut = b.through(w => times(shunt(jw(w, 1.4e-13)), series(rlc(.14, 4.5e-10, 5.4e-12)(w)), shunt(jw(w, 1.2e-13)))), measured = { short: b.behind(short), open: b.behind(open), load: b.behind(load) }, l = [[41, 24], [41, 48]].map(v => b.through(line(...v)));

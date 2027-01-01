@@ -7,6 +7,7 @@ import {deembedScattering} from '../rf-core/two-port';
 import {connectionRows,equalFixtureRows} from '../analysis/two-port-workspace';
 import {standardResponse,type KitOffset} from './kit-fit';
 import {estimatePermittivity,velocityOf} from './line-delay';
+import {HIGHEST,lineFromLoad,LOWEST,SPARSE,type LineValue} from './line-impedance';
 import {correctMultiport,starTerms,termsOfCorrection,unterminateMultiport} from './multiport';
 import {passiveHalf,splitFixture,splitFixturePair} from './fixture-split';
 import {solveOnePort} from './one-port';
@@ -29,7 +30,7 @@ export type Definition={readonly kind:'ideal'}|{readonly kind:'model';readonly o
  |{readonly kind:'unknown';readonly delayPs?:number|undefined};
 export type Definitions=Readonly<Record<Reflect|'thru',Definition>>;
 export type Plane='thru-midpoint'|'thru-ends';
-interface Lines{readonly lines:readonly {readonly lengthM:number;readonly picks:readonly Pick[]}[];readonly reflect:readonly (readonly [Pick,Pick])[];readonly reflectKind:'short'|'open';readonly plane:Plane;readonly permittivity?:number|undefined;readonly switches?:readonly Pick[]|undefined;/** Impedance of the lines, when it is not that of the files. */readonly lineOhms?:number|undefined}
+interface Lines{readonly lines:readonly {readonly lengthM:number;readonly picks:readonly Pick[]}[];readonly reflect:readonly (readonly [Pick,Pick])[];readonly reflectKind:'short'|'open';readonly plane:Plane;readonly permittivity?:number|undefined;readonly switches?:readonly Pick[]|undefined;/** Impedance of the lines, when it is known. */readonly lineOhms?:number|undefined;/** Two ports: a load on either one, from which the impedance is found when it is not known. Without both it is that of the files. */readonly load?:readonly [Pick,Pick]|undefined}
 /** One calibration as chosen on screen. In four-port jobs `picks` follow the pairs 1-2, 1-3, 1-4. */
 export type Job={readonly dut:Pick}&(
  |{readonly method:'sol';readonly measured:Readonly<Record<Reflect,Pick>>;readonly definitions:Definitions}
@@ -42,7 +43,7 @@ export type Job={readonly dut:Pick}&(
 export type Row={readonly hz:number;readonly s:ComplexMatrix;readonly residual?:number|undefined;readonly weak?:boolean|undefined;readonly suspect?:boolean|undefined}|{readonly hz:number;readonly reason:string};
 /** `weak`: no pair of lines is long enough at this frequency. `suspect`: the corrected standards miss
  * their own definition by so much that they cannot all be right (switch terms, connectors, wrong file). */
-export interface Outcome{readonly rows:readonly Row[];readonly z0:number;readonly ports:number;readonly permittivity?:number|undefined;/** Line methods: what the lines say about the switch terms. */readonly switching?:SwitchFinding|undefined;/** Thru board split in time: impedance and delay at the cut, and its length in waves at the top frequency. */readonly cut?:{readonly ohms:number;readonly delaySeconds:number;readonly waves:number;readonly resampled:boolean}|undefined;/** LRM and LRRM: the load as it was found from the files. */readonly load?:LoadValue|undefined}
+export interface Outcome{readonly rows:readonly Row[];readonly z0:number;readonly ports:number;readonly permittivity?:number|undefined;/** Line methods: what the lines say about the switch terms. */readonly switching?:SwitchFinding|undefined;/** Thru board split in time: impedance and delay at the cut, and its length in waves at the top frequency. */readonly cut?:{readonly ohms:number;readonly delaySeconds:number;readonly waves:number;readonly resampled:boolean}|undefined;/** LRM and LRRM: the load as it was found from the files. */readonly load?:LoadValue|undefined;/** Line methods: the impedance of the lines as it was found from a load, */readonly line?:LineValue|undefined;/** or why that could not be done; the lines are then taken to have the impedance of the files. */readonly lineLost?:string|undefined}
 
 const same=(a:number,b:number)=>Math.abs(a-b)<=1e-9*Math.max(a,b,1);
 /** The same standards with another device. */
@@ -61,6 +62,7 @@ function take(p:Pick,hz:Float64Array,at:Int32Array):Network{
  for(let i=0;i<hz.length;i++)for(let a=0;a<k;a++)for(let b=0;b<k;b++){const from=index(n,at[i],p.ports[a],p.ports[b]),to=2*(i*k*k+a*k+b),re=n.data.at(from)!,im=n.data.at(from+1)!;data[to]=re;data[to+1]=im;mask[to/2]=n.mask.at(from/2)&&Number.isFinite(re)&&Number.isFinite(im)?1:0}
  return {ports:k,waveDef:'power',freqHz:hz,data,mask,z0:p.ports.map(q=>({...n.z0[q]})),sourceId:n.sourceId+'#'+p.ports.map(q=>q+1).join('')};
 }
+/** Everything that has to be there at every frequency. A load that only tells the impedance of the lines is not among it. */
 export function jobPicks(j:Job):Pick[]{
  const of=(d:Definitions)=>Object.values(d).flatMap(v=>v.kind==='file'?[...v.picks]:[]);
  switch(j.method){
@@ -71,11 +73,13 @@ export function jobPicks(j:Job):Pick[]{
   default:return [j.dut,...j.lines.flatMap(l=>[...l.picks]),...j.reflect.flat(),...(j.switches??[])];
  }
 }
-/** Value of the load of an LRM or LRRM job by itself, from the files of the load and the thru. */
-export function loadOf(j:Job):LoadValue|undefined{
- if(j.method!=='lrm'&&j.method!=='lrrm')return undefined;const {thru,measured:{load},switches=[]}=j,nets=[thru,...load,...switches].map(p=>p.network),{hz,at}=commonGrid(nets),[t,a,b,...gammas]=[thru,...load,...switches].map((p,k)=>take(p,hz,at[k])),of=(n:Network,i:number)=>sampleScattering(n,i).value;
- return loadFromThru(hz,i=>gammas.length?unterminateMultiport(of(t,i),gammas.map(n=>of(n,i)[0][0])):of(t,i),(i,p)=>of(p?b:a,i)[0][0],thru.network.z0[0]?.re??NaN);
+const of=(n:NetworkView,i:number)=>sampleScattering(n,i).value;
+function loadValue(thru:Pick,load:readonly [Pick,Pick],switches:readonly Pick[]=[],ports?:readonly (0|1)[]):LoadValue{
+ const nets=[thru,...load,...switches].map(p=>p.network),{hz,at}=commonGrid(nets),[t,a,b,...gammas]=[thru,...load,...switches].map((p,k)=>take(p,hz,at[k]));
+ return loadFromThru(hz,i=>gammas.length?unterminateMultiport(of(t,i),gammas.map(n=>of(n,i)[0][0])):of(t,i),(i,p)=>of(p?b:a,i)[0][0],thru.network.z0[0]?.re??NaN,ports);
 }
+/** Value of the load of an LRM or LRRM job by itself, from the files of the load and the thru. */
+export const loadOf=(j:Job):LoadValue|undefined=>j.method==='lrm'||j.method==='lrrm'?loadValue(j.thru,j.measured.load,j.switches):undefined;
 const zero:Complex={re:0,im:0},one:Complex={re:1,im:0};
 function known(kind:Reflect|'thru',d:Definition,hz:Float64Array,z:number,get:(p:Pick)=>Network,port=0):Network{
  if(d.kind==='unknown')throw Error('未知的標準件沒有已知值');
@@ -95,6 +99,57 @@ export function reasonOf(e:unknown):string{
 }
 const SUSPECT={trl:.05,mtrl:.3} as const;
 const WEAK=Math.sin(20*Math.PI/180);
+type LineJob=Extract<Job,{method:'trl'|'mtrl'}>;
+type Get=(p:Pick)=>Network;
+/** What the lines say before anything is corrected with them. Lengths are taken from the shortest line, which acts as the thru. */
+function ruleLines(j:LineJob,hz:ArrayLike<number>,get:Get){
+ const lines=[...j.lines].sort((a,b)=>a.lengthM-b.lengthM);
+ if(lines.length<(j.method==='mtrl'?3:2)||lines.some((l,i)=>!Number.isFinite(l.lengthM)||l.lengthM<0||i>0&&l.lengthM<=lines[i-1].lengthM))throw Error('每條線的長度要不一樣');
+ const permittivity=j.permittivity??estimatePermittivity(lines.map(l=>({lengthM:l.lengthM,network:get(l.picks[0])})))?.value;
+ if(!permittivity)throw Error('從這幾條線看不出傳播速度，請填等效介電常數');
+ const v=velocityOf(permittivity);
+ // How far the real speed may be from the estimate. One short line may be far off in percent; a long one
+ // may not, or the next half wave would fit as well. So the allowance is about 35 degrees at the top frequency.
+ const top=2*Math.PI*hz[hz.length-1]*(lines[1].lengthM-lines[0].lengthM)/v,spread=j.method==='mtrl'?.12:Math.min(.2,Math.max(.05,.6/top));
+ const turn=(f:number,long:number,short=0)=>2*Math.PI*f*(lines[long].lengthM-lines[short].lengthM)/v,/** How well the best pair of lines is told apart, from 0 to 1. */clear=(f:number)=>{let best=0;for(let a=0;a<lines.length;a++)for(let b=a+1;b<lines.length;b++)best=Math.max(best,Math.abs(Math.sin(turn(f,b,a))));return best};
+ return {lines,permittivity,phaseVelocityMin:v*(1-spread),phaseVelocityMax:v*(1+spread),base:lines[0].lengthM,expected:j.reflectKind==='short'?Math.PI:0,clear,/** Phase of the longest line over the shortest, */longest:(f:number)=>turn(f,lines.length-1),/** and of the one that comes next after the shortest. */next:(f:number)=>turn(f,1)};
+}
+/** A two-port device between the lines, relative to their impedance, at the frequencies that `get` gives. */
+function* betweenLines(j:LineJob,{lines,phaseVelocityMin,phaseVelocityMax,base,expected,clear}:ReturnType<typeof ruleLines>,get:Get,dut:Network):Generator<Row>{
+ const weak=(f:number)=>clear(f)<WEAK;
+ const [r1,r2]=j.reflect[0],sw=j.switches,switchTerms=sw?{kind:'measured' as const,forward:get(sw[1]),reverse:get(sw[0])}:{kind:'resolved' as const};
+ // A reflect kept as one two-port file can have its switch terms removed like the lines.
+ const paired=r1.network===r2.network&&r1.network.ports===2&&r1.ports[0]===0&&r2.ports[0]===1,both=paired?get({network:r1.network,ports:[0,1]}):undefined;
+ const isolation='explicit-zero-assumption' as const;
+ if(j.method==='mtrl')for(const q of calibrateMultilineDutSweep({lines:lines.map(l=>({lengthM:l.lengthM,network:get(l.picks[0])})),phaseVelocityMin,phaseVelocityMax,isolation,switchTerms,reflect1:get(r1),reflect2:get(r2),dut,reflectOffsetM:base/2,expectedReflectPhaseRad:expected,outputPlane:j.plane})){
+  yield q.status==='ok'?{hz:q.frequencyHz,s:q.calibrated,residual:Math.max(0,...q.diagnostics.perLine.map(l=>'maxComplexSResidual' in l?l.maxComplexSResidual??0:0)),weak:weak(q.frequencyHz)}:{hz:q.frequencyHz,reason:reasonOf(q.diagnostic)};
+ }else for(const q of calibrateTrlSweep({thru:get(lines[0].picks[0]),line:get(lines[1].picks[0]),reflect1:both??get(r1),reflect2:both??get(r2),reflectInput:both?'paired-s2p':'separate-s1p',dut,thruLengthM:base,lineLengthM:lines[1].lengthM,phaseVelocityMin,phaseVelocityMax,expectedReflectPhaseRad:expected,reflectPlane:'thru-midpoint',outputPlane:j.plane,isolation,switchTerms,solver:{kind:'measured-qr',standardTolerance:.1,excess:'report'}})){
+  yield q.status==='ok'?{hz:q.frequencyHz,s:q.value.calibrated,residual:'standardFitResidual' in q.value?q.value.standardFitResidual:undefined,weak:weak(q.frequencyHz)}:{hz:q.frequencyHz,reason:reasonOf(q.diagnostic)};
+ }
+}
+/** Enough frequencies for the impedance of the lines; more of them only take longer. With fewer than the other number the
+ * band goes further up, as far as the shorter lines allow. */
+const MOST=200,LEAST=12;
+function findLine(j:LineJob,load:readonly [Pick,Pick],picks:readonly Pick[]):LineValue{
+ const z=j.lines[0]?.picks[0]?.network.z0[0]?.re??NaN;if(picks.some(p=>p.ports.some(q=>p.network.z0[q]?.re!==z||p.network.z0[q]?.im!==0)))throw Error('匹配檔的參考阻抗和其他檔案不一樣');
+ const nets=[...new Set(picks.map(p=>p.network))],{hz,at}=commonGrid(nets);if(!hz.length)throw Error('匹配和線沒有共同的頻率點');
+ const ruled=ruleLines({...j,plane:'thru-midpoint'},hz,p=>take(p,hz,at[nets.indexOf(p.network)])),band=Array.from(hz,(_,i)=>i).filter(i=>ruled.longest(hz[i])>=LOWEST&&ruled.next(hz[i])<=HIGHEST).filter((i,k)=>k<LEAST||ruled.longest(hz[i])<=HIGHEST),some=band.length>MOST?Array.from({length:MOST},(_,k)=>band[Math.round(k*(band.length-1)/(MOST-1))]):band;
+ if(!some.length)throw Error(SPARSE);
+ const few=Float64Array.from(some,i=>hz[i]),kept=new Map<string,Network>(),get:Get=p=>{const key=nets.indexOf(p.network)+':'+p.ports.join();let n=kept.get(key);if(!n)kept.set(key,n=take(p,few,Int32Array.from(some,i=>at[nets.indexOf(p.network)][i])));return n};
+ // Both loads at once, as a device that lets nothing through.
+ const [a,b]=load.map(get),data=new Float64Array(8*few.length),mask=new Uint8Array(4*few.length).fill(1);some.forEach((_,i)=>{data.set(a.data.slice(2*i,2*i+2),8*i);data.set(b.data.slice(2*i,2*i+2),8*i+6);mask[4*i]=a.mask[i];mask[4*i+3]=b.mask[i]});
+ const rows=[...betweenLines({...j,plane:'thru-midpoint'},ruled,get,{...a,ports:2,data,mask,z0:[a.z0[0],b.z0[0]]})],limit=SUSPECT[j.method],why=rows.find(r=>'reason' in r);if(why&&'reason' in why&&!rows.some(r=>'s' in r))throw Error(why.reason);
+ return lineFromLoad(rows.flatMap(r=>'s' in r&&(r.residual??0)<=limit?[{hz:r.hz,weight:ruled.clear(r.hz)**2,s:r.s}]:[]),[loadValue(ruled.lines[0].picks[0],load,j.switches,[0]),loadValue(ruled.lines[0].picks[0],load,j.switches,[1])],z);
+}
+/** Files are told apart by what they are, not by their names: one that was corrected has the name of the original. */
+const numbers=new WeakMap<object,number>(),lineValues=new WeakMap<object,Map<string,LineValue|string>>();let numbered=0;
+/** Impedance of the lines of a job from its files, or a text that says why it could not be found. Nothing when it is given,
+ * or when there is no load on both ports. Worked out once for the same files. */
+export function lineOf(j:Job):LineValue|string|undefined{
+ if(j.method!=='trl'&&j.method!=='mtrl'||!j.load||j.lineOhms!==undefined||j.lines.some(l=>l.picks.length!==1))return undefined;
+ const number=(n:object)=>{let k=numbers.get(n);if(!k)numbers.set(n,k=++numbered);return k},picks=[...j.lines.flatMap(l=>[...l.picks]),...j.reflect.flat(),...(j.switches??[]),...j.load],key=JSON.stringify([j.method,j.reflectKind,j.permittivity,j.lines.map(l=>l.lengthM),!!j.switches,picks.map(p=>[number(p.network),p.ports])]);
+ let kept=lineValues.get(j.load[0].network);if(!kept)lineValues.set(j.load[0].network,kept=new Map());let v=kept.get(key);if(v===undefined){try{v=findLine(j,j.load,picks)}catch(e){v=reasonOf(e)}kept.set(key,v)}return v;
+}
 /** Run in slices, so a long sweep never blocks the screen. */
 export async function runCalibration(j:Job,pause:()=>Promise<void>=async()=>{}):Promise<Outcome>{
  const picks=jobPicks(j),nets=[...new Set(picks.map(p=>p.network))],grid=commonGrid(nets),{hz}=grid,z=j.dut.network.z0[0]?.re??NaN;
@@ -154,32 +209,11 @@ export async function runCalibration(j:Job,pause:()=>Promise<void>=async()=>{}):
   let short:Complex|undefined,lost=false;await each(i=>{const q=reflectMatch(clean(j.thru,i),read(j.measured.short,i),read(other,i),at(get(j.measured.load[0]),i)[0][0],j.admittance?.(hz[i])??loadAdmittance(load,hz[i],z),short),old=short??{re:-1,im:0};lost||=(q.short.re*old.re+q.short.im*old.im)<.5*Math.hypot(q.short.re,q.short.im)*Math.hypot(old.re,old.im);short=q.short;return {s:correctTwelveTerm(clean(j.dut,i),q.terms).value,weak:lost||q.apart<.3}});
   return {...done(),load};
  }
- // Line methods. Lengths are taken from the shortest line, which acts as the thru.
- const lines=[...j.lines].sort((a,b)=>a.lengthM-b.lengthM);
- if(lines.length<(j.method==='mtrl'?3:2)||lines.some((l,i)=>!Number.isFinite(l.lengthM)||l.lengthM<0||i>0&&l.lengthM<=lines[i-1].lengthM))throw Error('每條線的長度要不一樣');
- const permittivity=j.permittivity??estimatePermittivity(lines.map(l=>({lengthM:l.lengthM,network:get(l.picks[0])})))?.value;
- if(!permittivity)throw Error('從這幾條線看不出傳播速度，請填等效介電常數');
- const v=velocityOf(permittivity);
- // How far the real speed may be from the estimate. One short line may be far off in percent; a long one
- // may not, or the next half wave would fit as well. So the allowance is about 35 degrees at the top frequency.
- const top=2*Math.PI*hz[hz.length-1]*(lines[1].lengthM-lines[0].lengthM)/v,spread=j.method==='mtrl'?.12:Math.min(.2,Math.max(.05,.6/top)),phaseVelocityMin=v*(1-spread),phaseVelocityMax=v*(1+spread),base=lines[0].lengthM,expected=j.reflectKind==='short'?Math.PI:0;
- const weak=(f:number)=>{let best=0;for(let a=0;a<lines.length;a++)for(let b=a+1;b<lines.length;b++)best=Math.max(best,Math.abs(Math.sin(2*Math.PI*f*(lines[b].lengthM-lines[a].lengthM)/v)));return best<WEAK};
- const multi=j.method==='mtrl',limit=SUSPECT[j.method],lineZ=j.lineOhms??z;if(!(lineZ>0&&Number.isFinite(lineZ)))throw Error('線的阻抗要大於 0');
+ const ruled=ruleLines(j,hz,get),{permittivity,lines,base,expected,phaseVelocityMin,phaseVelocityMax,clear}=ruled,weak=(f:number)=>clear(f)<WEAK,multi=j.method==='mtrl',limit=SUSPECT[j.method],own=ports===2?lineOf(j):undefined,lineZ=j.lineOhms??(typeof own==='object'?own.ohms:z);if(!(lineZ>0&&Number.isFinite(lineZ)))throw Error('線的阻抗要大於 0');
  // The lines set the reference of the result; from there it is brought to the impedance of the files.
- const checked=():Outcome=>({...done(permittivity),switching,rows:rows.map(r=>{if(!('s' in r))return r;const q=(r.residual??0)>limit?{...r,suspect:true}:r;if(lineZ===z)return q;try{return {...q,s:renormalizeRealScattering(q.s,lineZ,z).value}}catch(e){return {hz:r.hz,reason:reasonOf(e)}}})});
+ const checked=():Outcome=>({...done(permittivity),switching,...(typeof own==='object'?{line:own}:own?{lineLost:own}:{}),rows:rows.map(r=>{if(!('s' in r))return r;const q=(r.residual??0)>limit?{...r,suspect:true}:r;if(lineZ===z)return q;try{return {...q,s:renormalizeRealScattering(q.s,lineZ,z).value}}catch(e){return {hz:r.hz,reason:reasonOf(e)}}})});
  const switching=switchVerdict(lines[0].picks.map((_,k)=>switchSpread(lines.map(l=>get(l.picks[k])),j.switches&&[get(j.switches[0]),get(j.switches[k+1])])));
- if(ports===2){
-  const [r1,r2]=j.reflect[0],sw=j.switches,switchTerms=sw?{kind:'measured' as const,forward:get(sw[1]),reverse:get(sw[0])}:{kind:'resolved' as const};
-  // A reflect kept as one two-port file can have its switch terms removed like the lines.
-  const paired=r1.network===r2.network&&r1.network.ports===2&&r1.ports[0]===0&&r2.ports[0]===1,both=paired?get({network:r1.network,ports:[0,1]}):undefined;
-  const isolation='explicit-zero-assumption' as const;
-  if(multi)for(const q of calibrateMultilineDutSweep({lines:lines.map(l=>({lengthM:l.lengthM,network:get(l.picks[0])})),phaseVelocityMin,phaseVelocityMax,isolation,switchTerms,reflect1:get(r1),reflect2:get(r2),dut,reflectOffsetM:base/2,expectedReflectPhaseRad:expected,outputPlane:j.plane})){
-   await push(q.status==='ok'?{hz:q.frequencyHz,s:q.calibrated,residual:Math.max(0,...q.diagnostics.perLine.map(l=>'maxComplexSResidual' in l?l.maxComplexSResidual??0:0)),weak:weak(q.frequencyHz)}:{hz:q.frequencyHz,reason:reasonOf(q.diagnostic)});
-  }else for(const q of calibrateTrlSweep({thru:get(lines[0].picks[0]),line:get(lines[1].picks[0]),reflect1:both??get(r1),reflect2:both??get(r2),reflectInput:both?'paired-s2p':'separate-s1p',dut,thruLengthM:base,lineLengthM:lines[1].lengthM,phaseVelocityMin,phaseVelocityMax,expectedReflectPhaseRad:expected,reflectPlane:'thru-midpoint',outputPlane:j.plane,isolation,switchTerms,solver:{kind:'measured-qr',standardTolerance:.1,excess:'report'}})){
-   await push(q.status==='ok'?{hz:q.frequencyHz,s:q.value.calibrated,residual:'standardFitResidual' in q.value?q.value.standardFitResidual:undefined,weak:weak(q.frequencyHz)}:{hz:q.frequencyHz,reason:reasonOf(q.diagnostic)});
-  }
-  return checked();
- }
+ if(ports===2){for(const r of betweenLines(j,ruled,get,dut))await push(r);return checked()}
  const gammas=j.switches?.map(get);
  await each(i=>{
   const g=gammas?.map(n=>at(n,i)[0][0]),frequencyHz=hz[i],state='common-error-boxes-switch-terms-resolved' as const;let residual=0;

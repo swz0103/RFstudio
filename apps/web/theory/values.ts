@@ -2,7 +2,7 @@ import type {AdapterCheck} from '../../../packages/calibration/adapter';
 import type {Compared,Comparison} from '../../../packages/calibration/compare';
 import {seriesPart} from '../../../packages/calibration/series-part';
 import type {Job,Outcome} from '../../../packages/calibration/workflow';
-import {outcomeNetwork} from '../../../packages/calibration/workflow';
+import {lineOf,outcomeNetwork} from '../../../packages/calibration/workflow';
 import {frequenciesOf,permittivityOf,workedAdapter,workedFixture,workedLine,workedLines,workedOnePort,workedPart,workedReflects,workedSwitching,workedTwoPort,type Box} from '../../../packages/calibration/worked';
 import {add,div,magnitude,mul,scale,sub,type Complex} from '../../../packages/rf-core/complex';
 import type {InstrumentState} from '../../../packages/model/instrument';
@@ -46,9 +46,10 @@ export function methodValues(id:ChapterId,job:Job,f:number):Shown{
    ohms:ohms(load.ohms),farads:quantity(load.farads,'F',3)+(load.farads<0?'（偏電感）':''),band:span(load.from,load.to),yl:rect(w.loadAdmittance,'',3),ml:polar(w.loadReading),shortIs:looksLike(w.shortAdmittance,w.hz,z0),openIs:looksLike(w.otherAdmittance,w.hz,z0),...before(w.raw,w.corrected),series:rect(through(w.corrected,z0),'Ω')}};
  }
  if(job.method==='deembed'||job.method==='split'){const w=workedFixture(job,f);return {hz:w.hz,band:all,rows:{},text:{...(w.cut?{cutOhms:ohms(w.cut.ohms),cutDelay:ps(w.cut.seconds)}:{}),l21:polar(w.left[1][0]),l11:polar(w.left[0][0]),r21:polar(w.right[1][0]),r22:polar(w.right[1][1]),...before(w.raw,w.corrected)}}}
+ const own=lineOf(job),line:Record<string,string>=typeof own==='object'?{zc:ohms(own.ohms),zc1:ohms(own.ports[0]),zc2:ohms(own.ports[1]),zl:[...new Set(own.loads.map(l=>ohms(l.ohms)))].join('、'),zcBand:span(own.from,own.to)}:{};
  const reflects=(g:Complex,hz:number)=>({reflect:polar(g),reflectIs:looksLike(div(sub(one,g),add(one,g)),hz,z0)});
- if(job.method==='trl'){const w=workedLine(job,f);return {hz:w.hz,band:all,rows:{},text:{l1:polar(w.transmission),l2:polar(w.other),product:polar(mul(w.transmission,w.other)),longer:mm(w.longer),degrees:`${w.degrees.toFixed(1)}°`,...isLine(w.gamma,w.hz),pg:polar(w.leftReflect),gp:polar(w.rightReflect),...reflects(w.reflect,w.hz),...before(w.raw,w.corrected)}}}
- if(!('lines' in job))throw Error('沒有這個方法');const w=workedLines(job,f);return {hz:w.hz,band:all,rows:{lengths:w.lengths.map((l,i)=>[lineName(i),mm(l)] as const),misses:w.misses.map((m,i)=>[lineName(i),size(m)] as const)},text:{longer:mm(w.pair.longer),trace:rect(w.pair.trace,'',3),expected:rect(w.pair.expected,'',3),...isLine(w.gamma,w.hz),...reflects(w.reflect,w.hz),...before(w.raw,w.corrected)}};
+ if(job.method==='trl'){const w=workedLine(job,f);return {hz:w.hz,band:all,rows:{},text:{l1:polar(w.transmission),l2:polar(w.other),product:polar(mul(w.transmission,w.other)),longer:mm(w.longer),degrees:`${w.degrees.toFixed(1)}°`,...line,...isLine(w.gamma,w.hz),pg:polar(w.leftReflect),gp:polar(w.rightReflect),...reflects(w.reflect,w.hz),...before(w.raw,w.corrected)}}}
+ if(!('lines' in job))throw Error('沒有這個方法');const w=workedLines(job,f);return {hz:w.hz,band:all,rows:{lengths:w.lengths.map((l,i)=>[lineName(i),mm(l)] as const),misses:w.misses.map((m,i)=>[lineName(i),size(m)] as const)},text:{longer:mm(w.pair.longer),trace:rect(w.pair.trace,'',3),expected:rect(w.pair.expected,'',3),...line,...isLine(w.gamma,w.hz),...reflects(w.reflect,w.hz),...before(w.raw,w.corrected)}};
 }
 /** What the calibration of the analyzer left out. */
 export function adapterValues(state:InstrumentState,q:{readonly check:AdapterCheck;readonly files:readonly {readonly name:string;readonly judged:{readonly fate:string}}[]},f:number):Shown{
@@ -66,7 +67,7 @@ export function partValues(outcome:Outcome,f:number,pads?:PadsFound):Shown{
 /** Which method came out best, and why. */
 export function comparisonValues(list:readonly {readonly key:string;readonly name:string}[],d:Comparison):Shown{
  const name=(r:Compared)=>(list.find(c=>c.key===r.key)?.name??r.key).replace('　',' '),best=d.rows.find(r=>r.key===d.best),lead=best??d.rows.find(r=>r.check);
- return {rows:{lines:lead?.check?.lines.flatMap((l,i)=>[[`線 ${i+1}　阻抗`,ohms(l.ohms)],[`線 ${i+1}　延遲`,ps(l.seconds)],[`線 ${i+1}　1 GHz 損耗`,minus(`${(l.loss*20/Math.LN10).toFixed(3)} dB`)]] as const)??[],limits:d.rows.filter(r=>r.outcome).map(r=>[name(r),r.check?r.check.limit?hertz(r.check.limit)+(r.check.whole?'（整段）':''):'沒通過':'不能驗證'] as const)},text:{best:best?name(best):'沒有',error:best?.error===undefined?'不能驗證':percent(best.error),top:d.top?hertz(d.top):'沒有'}};
+ return {rows:{lines:lead?.check?.low.flatMap((l,i)=>[[`線 ${i+1}　阻抗`,ohms(l.ohms)],[`線 ${i+1}　延遲`,ps(l.seconds)],[`線 ${i+1}　1 GHz 損耗`,minus(`${(l.loss*20/Math.LN10).toFixed(3)} dB`)]] as const)??[],limits:d.rows.filter(r=>r.outcome).map(r=>[name(r),r.check?r.check.limit?hertz(r.check.limit)+(r.check.whole?'（整段）':''):'沒通過':'不能驗證'] as const)},text:{best:best?name(best):'沒有',error:best?.error===undefined?'不能驗證':percent(best.error),top:d.top?hertz(d.top):'沒有'}};
 }
 /** Steps of 1, 2 and 5 inside a band. */
 export function steps([low,high]:readonly [number,number]):number[]{const out:number[]=[];for(let e=Math.floor(Math.log10(Math.max(1,low)));e<=Math.log10(high);e++)for(const m of [1,2,5]){const f=m*10**e;if(f>=low*.999&&f<=high*1.001)out.push(f)}return out.length?out:[low]}

@@ -29,6 +29,10 @@ export const PAD_OPEN='pad-open',PAD_SHORT='pad-short';
 export const INSTRUMENT='instrument';
 /** Files corrected with that calibration came with project format 11. */
 export const usesInstrument=(s:CalibrationSetup|undefined):boolean=>!!s&&INSTRUMENT in s.chosen[2];
+/** Places of the load, one for each port, from which a line method finds the impedance of its lines. */
+export const LINE_LOADS=['line-load0','line-load1'] as const;
+/** That came with project format 12. An older program would take the lines for 50 ohms and give another result. */
+export const usesLineLoad=(s:CalibrationSetup|undefined):boolean=>!!s&&(s.family==='trl'||s.family==='mtrl')&&s.ports===2&&!s.lineOhms.trim()&&LINE_LOADS.every(k=>s.chosen[2][k]);
 /** LRM, LRRM and what is known of the pads came with project format 10. */
 export const usesReflectMatch=(s:CalibrationSetup|undefined):boolean=>!!s&&(s.family==='lrm'||s.family==='lrrm'||s.padInductance!==undefined||[PAD_OPEN,PAD_SHORT].some(k=>k in s.chosen[2]));
 /** Text fields are kept as typed, but not without end. */
