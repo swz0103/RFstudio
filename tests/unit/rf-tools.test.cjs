@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert/strict'), at = p => require('../../build/packages/' + p);
-const { cascade } = at('rf-tools/budget'), { noiseCircle, noiseFactorAt, gainCircle, availableGain, topGain } = at('rf-tools/circles'), { lineOf, permittivityAt, planes, widthFor } = at('rf-tools/line-size');
+const { cascade, gainRange } = at('rf-tools/budget'), { noiseCircle, noiseFactorAt, gainCircle, availableGain, inputMismatch, possibleNoise, quietestAt, topGain } = at('rf-tools/circles'), { lineOf, permittivityAt, planes, widthFor } = at('rf-tools/line-size');
 const { judge } = at('rf-tools/limits'), { filterMetrics } = at('rf-tools/filter-metrics'), { componentModel, likelyMount, valueAt } = at('rf-tools/component-model'), { parseTouchstone, readNoise } = at('parsers/touchstone');
 const ref = require('../fixtures/rf-tools/reference.json'), near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m ?? ''} ${a} vs ${b}`), db = x => 10 * Math.log10(x);
 const net = (rows, ports = 2, z = 50) => ({ ports, waveDef: 'power', freqHz: Float64Array.from(rows, r => r[0]), data: Float64Array.from(rows.flatMap(r => r.slice(1))), mask: new Uint8Array(rows.length * ports * ports).fill(1), z0: Array.from({ length: ports }, () => ({ re: z, im: 0 })), sourceId: 'x' });
@@ -43,18 +43,67 @@ test('the permittivity follows the frequency, as Kirschning and Jansen and as Ha
 test('noise and gain circles', () => {
   for (const a of ref.amps) {
     const c = ([re, im]) => ({ re, im }), s = a.s.map(r => r.map(c)), n = { freqHz: 1e9, fminDb: a.fmin, gopt: c(a.gopt), rn: a.rn }, t = topGain(s);
-    near(t.k, a.k, 1e-9); near(t.db, t.stable ? a.mag : a.msg, 1e-9); assert.equal(t.stable, a.k > 1 && a.delta < 1);
+    near(t.k, a.k, 1e-9); near(t.stable ? t.mag : t.msg, t.stable ? a.mag : a.msg, 1e-9); assert.equal(t.stable, a.k > 1 && a.delta < 1); near(t.circles, t.stable ? a.mag : a.msg + Math.min(0, db(2 * a.k)), 1e-9);
     near(db(noiseFactorAt(n, c(a.probe))), a.nf, 1e-9); near(db(availableGain(s, c(a.probe))), a.ga, 1e-9);
-    for (const more of [.2, .5, 1.5]) { const q = noiseCircle(n, a.fmin + more), g = gainCircle(s, t.db - more); for (let i = 0; i < 12; i++) { const on = (z, r = z.radius) => ({ re: z.center.re + r * Math.cos(i * .52), im: z.center.im + r * Math.sin(i * .52) }), p = on(q), v = on(g); if (Math.hypot(p.re, p.im) < .999) near(db(noiseFactorAt(n, p)), a.fmin + more, 1e-9); if (Math.hypot(v.re, v.im) < .999) near(db(availableGain(s, v)), t.db - more, 1e-9); } }
+    for (const more of [.2, .5, 1.5]) { const q = noiseCircle(n, a.fmin + more), g = gainCircle(s, t.circles - more); for (let i = 0; i < 12; i++) { const on = (z, r = z.radius) => ({ re: z.center.re + r * Math.cos(i * .52), im: z.center.im + r * Math.sin(i * .52) }), p = on(q), v = on(g); if (Math.hypot(p.re, p.im) < .999) near(db(noiseFactorAt(n, p)), a.fmin + more, 1e-9); if (Math.hypot(v.re, v.im) < .999) near(db(availableGain(s, v)), t.circles - more, 1e-9); } }
     assert.equal(noiseCircle(n, a.fmin - .1), undefined);
   }
   assert.ok(ref.amps.some(a => a.k > 1) && ref.amps.some(a => a.k < 1), 'both a stable and an unstable device');
+});
+const complex = { mul: (a, b) => ({ re: a.re * b.re - a.im * b.im, im: a.re * b.im + a.im * b.re }), div: (a, b) => { const d = b.re ** 2 + b.im ** 2; return { re: (a.re * b.re + a.im * b.im) / d, im: (a.im * b.re - a.re * b.im) / d }; }, size: a => Math.hypot(a.re, a.im) };
+test('mismatch of the input on a gain circle, and the lowest noise at a wanted gain', () => {
+  const { mul, div, size } = complex, plus = (a, b) => ({ re: a.re + b.re, im: a.im + b.im }), minus = (a, b) => ({ re: a.re - b.re, im: a.im - b.im }), one = { re: 1, im: 0 }, conj = a => ({ re: a.re, im: -a.im });
+  const seen = (own, loop, other, g) => plus(own, div(mul(loop, g), minus(one, mul(other, g))));
+  for (const a of ref.amps) {
+    const c = ([re, im]) => ({ re, im }), s = a.s.map(r => r.map(c)), loop = mul(s[0][1], s[1][0]), n = { freqHz: 1e9, fminDb: a.fmin, gopt: c(a.gopt), rn: a.rn }, t = topGain(s), at0 = db(availableGain(s, n.gopt));
+    for (const more of [.3, 1, 3]) {
+      const q = gainCircle(s, t.circles - more), want = inputMismatch(s, t.circles - more); assert.ok(want < 1, 'a passive source reaches it');
+      for (let i = 0; i < 12; i++) {
+        const g = { re: q.center.re + q.radius * Math.cos(i * .5), im: q.center.im + q.radius * Math.sin(i * .5) }; if (size(g) > .99) continue;
+        const load = conj(seen(s[1][1], loop, s[0][0], g)), into = seen(s[0][0], loop, s[1][1], load); near(size(div(minus(into, conj(g)), minus(one, mul(into, g)))), want, 1e-8);
+      }
+    }
+    for (const more of [.2, .5]) {
+      const g = quietestAt(n, s, at0 + more); if (!g) { assert.ok(t.stable && at0 + more > t.mag); continue; }
+      near(db(availableGain(s, g)), at0 + more, 1e-5); const f = noiseFactorAt(n, g), ring = gainCircle(s, at0 + more); let least = Infinity;
+      for (let i = 0; i < 20000; i++) { const p = { re: ring.center.re + ring.radius * Math.cos(i * Math.PI / 1e4), im: ring.center.im + ring.radius * Math.sin(i * Math.PI / 1e4) }; if (size(p) < 1) least = Math.min(least, noiseFactorAt(n, p)); }
+      assert.ok(f <= least * (1 + 1e-9) && f > least * (1 - 1e-6), `${f} ${least}`);
+    }
+    assert.deepEqual(quietestAt(n, s, at0 - 1), n.gopt); if (t.stable) assert.equal(quietestAt(n, s, t.mag + .01), undefined);
+    assert.ok(possibleNoise(n)); assert.ok(!possibleNoise({ ...n, rn: n.rn / 50 }));
+  }
+  // K below 0: whatever the source is, the input gives back more than it gets, and there is no circle to offer.
+  const bad = [[{ re: .9, im: 0 }, { re: .35, im: 0 }], [{ re: 2, im: 0 }, { re: .8, im: 0 }]], b = topGain(bad); assert.ok(b.k < 0 && !b.stable && b.circles === undefined && b.msg > 0);
+  // No reverse transmission: the circles are still there.
+  const alone = [[{ re: .5, im: 0 }, { re: 0, im: 0 }], [{ re: 3, im: 0 }, { re: .4, im: 0 }]], u = topGain(alone); near(u.mag, db(9 / .75 / .84), 1e-12); assert.equal(u.msg, undefined); near(inputMismatch(alone, u.mag), 0, 1e-7); assert.ok(gainCircle(alone, u.circles - 1));
+});
+test('noise rows of a version 2 file are in ohms, and refer to the option line', () => {
+  const file = ref => `[Version] 2.0\n# GHz S RI R 50\n[Number of Ports] 2\n[Two-Port Data Order] 21_12\n[Number of Frequencies] 2\n[Number of Noise Frequencies] 2\n${ref}[Network Data]\n1 .1 0 2 0 .03 0 .4 0\n2 .1 0 2 0 .03 0 .4 0\n[Noise Data]\n1 .5 .4 30 10 ! ohms\n1.5 .6 .3 45 12\n[End]\n`;
+  const plain = readNoise('a.ts', file('')); assert.equal(plain.length, 2); near(plain[0].rn, .2, 1e-12); near(plain[1].freqHz, 1.5e9, 1); near(plain[0].gopt.im, .2, 1e-12);
+  const other = readNoise('a.ts', file('[Reference] 75 75\n')), z = (g, r) => complex.div({ re: r * (1 + g.re), im: r * g.im }, { re: 1 - g.re, im: -g.im }), x = z(plain[0].gopt, 50), y = z(other[0].gopt, 75); near(x.re, y.re, 1e-9); near(x.im, y.im, 1e-9); near(other[0].rn * 75, 10, 1e-12);
+  assert.deepEqual(readNoise('a.ts', file('').replace(/\[Number of Noise Frequencies\] 2\n|\[Noise Data\][^[]*/g, '')), []);
+  const notes = []; assert.equal(parseTouchstone('a.ts', file('').replace('1.5 .6 .3 45 12', '1.5 .6 .3 45'), '', notes).ports, 2); assert.match(notes.join(), /雜訊資料沒有使用/);
+});
+test('S between two samples turns the shorter way and keeps its size in dB', () => {
+  const { scatteringAt } = at('analysis/termination'), polar = (m, a) => [m * Math.cos(a * Math.PI / 180), m * Math.sin(a * Math.PI / 180)], n = net([[1e9, ...polar(.8, 170), 0, 0, ...polar(4, 90), ...polar(.5, -20)], [3e9, ...polar(.2, -170), ...polar(.1, 0), ...polar(1, 30), ...polar(.5, -60)]]);
+  const s = scatteringAt(n, 2e9), is = (v, m, a) => { const [re, im] = polar(m, a); near(v.re, re, 1e-12); near(v.im, im, 1e-12); }; is(s[0][0], .4, 180); is(s[1][0], 2, 60); is(s[1][1], .5, -40); is(s[0][1], .05, 0);
+  const first = scatteringAt(n, 1e9); near(first[1][0].im, 4, 1e-12); assert.throws(() => scatteringAt(n, .9e9), /沒有量到/); assert.throws(() => scatteringAt(n, 3.1e9), /沒有量到/);
 });
 test('cascade follows Friis and the intercept sum', () => {
   const r = cascade([{ name: 'a', gainDb: 20, nfDb: 2, oip3Dbm: 30 }, { name: 'b', gainDb: -7, nfDb: 7, oip3Dbm: 10 }], 1e6);
   near(r.rows[1].nfDb, db(10 ** .2 + (10 ** .7 - 1) / 100), 1e-12); near(r.rows[1].gainDb, 13, 1e-12); near(r.rows[1].iip3Dbm, -db(10 ** -1 + 100 / 10 ** 1.7), 1e-12);
   near(r.floorDbm, -173.975 + 60 + r.rows[1].nfDb, .01); near(r.sfdrDb, 2 / 3 * (r.rows[1].iip3Dbm - r.floorDbm), 1e-12);
-  assert.equal(cascade([{ name: 'x', gainDb: 1, nfDb: 1 }], 1e6).rows[0].iip3Dbm, Infinity); assert.throws(() => cascade([], 1)); assert.throws(() => cascade([{ name: 'x', gainDb: 1, nfDb: -1 }], 1e6));
+  near(r.rows[0].noise + r.rows[1].noise, 1, 1e-12); near(r.rows[1].noise, (10 ** .7 - 1) / 100 / (10 ** (r.rows[1].nfDb / 10) - 1), 1e-12); near(r.rows[0].distortion, .1 / (.1 + 100 / 10 ** 1.7), 1e-12); near(r.rows[0].distortion + r.rows[1].distortion, 1, 1e-12);
+  assert.equal(cascade([{ name: 'x', gainDb: 1, nfDb: 1 }], 1e6).rows[0].iip3Dbm, Infinity); assert.equal(cascade([{ name: 'x', gainDb: 0, nfDb: 0 }], 1e6).rows[0].noise, 0); assert.throws(() => cascade([], 1)); assert.throws(() => cascade([{ name: 'x', gainDb: 1, nfDb: -1 }], 1e6));
+});
+test('the gain of a chain with reflecting ports stays inside its range, and reaches it', () => {
+  const { mul, div, size } = complex, one = { re: 1, im: 0 }, turn = a => ({ re: Math.cos(a), im: Math.sin(a) }), times = (a, k) => ({ re: a.re * k, im: a.im * k });
+  const chain = [-1.5, 20, -2, -7, 15].map((gainDb, i) => ({ name: String(i), gainDb, nfDb: 1 })), loss = 15, r = gainRange(chain, loss), x = 10 ** (-loss / 20); near(r.high, 1.40, .01); near(r.low, -1.35, .01);
+  // Signal flow with any phases: |S21|² of each part over |1 − Γ S11|², Γ being what the part looks back into.
+  const change = angles => { let g = { re: 0, im: 0 }, sum = 0; chain.forEach((s, i) => { const a = times(turn(angles[3 * i]), x), b = times(turn(angles[3 * i + 1]), x), loop = times(turn(angles[3 * i + 2]), s.gainDb > 0 ? 0 : 10 ** (s.gainDb / 10)), ag = mul(a, g), d = { re: 1 - ag.re, im: -ag.im }; sum -= 20 * Math.log10(size(d)); const back = div(mul(loop, g), d); g = { re: b.re + back.re, im: b.im + back.im }; }); return sum; };
+  let seed = 3, low = 0, high = 0; const u = () => (seed = seed * 16807 % 2147483647) / 2147483647; for (let i = 0; i < 20000; i++) { const c = change(Array.from({ length: 15 }, () => u() * 2 * Math.PI)); low = Math.min(low, c); high = Math.max(high, c); }
+  assert.ok(high <= r.high && low >= r.low); near(change(Array(15).fill(0)), r.high, 1e-9); assert.ok(r.high - high < .3 && low - r.low < .3);
+  assert.deepEqual(gainRange(chain, Infinity), { low: 0, high: 0 }); assert.equal(gainRange([{ name: 'a', gainDb: 0, nfDb: 0 }, { name: 'b', gainDb: 0, nfDb: 0 }, { name: 'c', gainDb: 0, nfDb: 0 }], .1).high, Infinity); assert.throws(() => gainRange(chain, 0), /回波損耗/);
 });
 test('limits look between the samples and never pass a range that was not measured', () => {
   const rows = [[1e9, -20], [2e9, -10], [3e9, -20]].map(([f, v]) => [f, 10 ** (v / 20), 0]), n = net(rows, 1), lim = (from, to, side, v) => ({ i: 0, j: 0, from, to, side, db: v });

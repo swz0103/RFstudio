@@ -12,7 +12,10 @@ const sizes=[10000,100000],features=['complex-div','parse','trace-db','trace-pha
 // trl-multiline, trl-unknown, trl-repeat-dut, 2027-01: the propagation is followed from point to point, and the transmission comes from all lines. On
 // these lines without errors the calibrated devices differ by at most 9e-16 and the propagation by 4e-14; the multiline diagnostics hold the phases too.
 // line-single, line-two, 2027-01: the rows have other fields, for the line that all frequencies give together. The propagation differs by at most 1e-10 of itself.
+// sweep-stability, 2027-01: K, |Delta| and both mu are the same; the verdict follows from mu alone, and the safe mismatch and the largest power ratio are new.
 const reviewed={
+ '52ed12d53015154eca0d1bc4cbd9877a11dafd2038d9f1d2f07c45d0d4f59f51':'a2fcc0d8a0e01ea295b62d5b80e16e5125c8b2c5029d1b73b9693406ef904d40',
+ 'e7d8e9d77a1b63f310fc77d2850574feabe3e022833cacb7d6530d47685d3095':'cbc27ae6ef097957597a31edaa75b6dab1bc6c65416b6cdd78cc81a9bb994d78',
  'af986aae2fb91ace819970455e8455f8b729c2fbafc5dc3b05acf87141ef169e':'39aa7a02c0ad29d0278105f2f13f1f11353e015e635dfd813e7c292f3eea9fb7',
  '64ade4821daa1447971384e5a825f957ac2c6828ff5d77d5c552bbac295337cc':'dc6fec41dc8a67e7dd69fe5ec6a3e3d8d8970da208ef329966fecfa94b74b460',
  'b488931f1eb50966c6d81c4b04ebbf2eda2ff4cae796d49797add844f73df87f':'13b4426a051048ba41181232b5c6f22099c0d1839d95ad4447c83101a127db6b',

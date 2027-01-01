@@ -64,12 +64,16 @@
       ],
       "basis": [
         "Rollett DOI 10.1109/TCT.1962.1086854",
-        "Edwards/Sinsky DOI 10.1109/22.179894"
+        "Edwards/Sinsky DOI 10.1109/22.179894 (mu alone decides; used multiplied out)",
+        "Colangeli et al. DOI 10.1109/LMWC.2022.3166280 (largest mismatch that both ports may have)",
+        "Higham 2002 lemma 3.1 (rounding error at the border)"
       ],
       "evidence": [
-        "measured-active-analysis.json"
+        "measured-active-analysis.json",
+        "tests/unit/rf-analysis.test.cjs",
+        "tests/reference/reference_amplifier.py"
       ],
-      "status": "new measured comparison pending",
+      "status": "verdict, radius and power ratio equal a search over the terminations of a measured transistor; MAG equals the makers' column within 0.02 dB",
       "gap": "Loaded gain computed from measured S; no independent loaded physical gain or out-of-band stability."
     },
     {
@@ -545,11 +549,17 @@
         "packages/rf-tools/budget.ts"
       ],
       "basis": [
-        "Friis cascade at 290 K",
-        "Constant noise and available gain circles from the two-port definitions"
+        "Friis DOI 10.1109/JRPROC.1944.232049 (cascade at 290 K)",
+        "Maas DOI 10.1109/75.386127 (intercepts that add in phase)",
+        "Fukui DOI 10.1109/TCT.1966.1082556 and Link/Gudimetla DOI 10.1109/22.466187 (least noise at a wanted gain)",
+        "Ghione/Pirola DOI 10.1109/JMW.2023.3289979 eq. 4 (mismatch of the input on a gain circle)",
+        "Edwards/Cheng/Sinsky DOI 10.1109/22.392916 (the limit 2K MSG)",
+        "Pospieszalski/Wiatr DOI 10.1109/TMTT.1986.1133309 (4N >= Fmin-1)",
+        "Range of the gain with reflecting ports: own algebra, docs/DERIVATIONS.md section 2; bounds of this kind in Kanaglekar et al. DOI 10.1109/22.3574"
       ],
       "evidence": [
         "tests/unit/rf-tools.test.cjs",
+        "tests/reference/reference_amplifier.py",
         "tests/fixtures/rf-tools/reference.json"
       ],
       "status": "numerical agreement with scikit-rf and closed forms on published device values",

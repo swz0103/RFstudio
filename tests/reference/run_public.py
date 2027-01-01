@@ -31,6 +31,7 @@ SCRIPTS = (  # The long ones first, so that no single one is left running at the
     'reference/reference_lrm.py',
     'reference/reference_load_value.py',
     'reference/reference_pads.py',
+    'reference/reference_amplifier.py',
     'reference/reference_adapter.py',
     'reference/reference_comparison.py',
     'reference/reference_nist_2808.py',

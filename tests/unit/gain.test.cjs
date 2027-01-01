@@ -9,7 +9,9 @@ test('matched and arbitrary termination gain for a unilateral amplifier',()=>{
  near(transducerGain(s,z(0),z(0)),4);
  near(transducerGain(s,z(.2),z(.3)),4/((1-.04)*(1-.09)));
  assert.throws(()=>transducerGain(s,z(1),z(0)),/單位圓/);
- assert.equal(twoPortGain(s).mag,null);
+ // No feedback: the best match of each port for itself gives the maximum, and nothing limits the gain of an unstable part.
+ near(twoPortGain(s).mag,4/((1-.04)*(1-.09)));assert.equal(twoPortGain(s).msg,null);assert.equal(twoPortGain([[z(1.2),z(0)],[z(2),z(.3)]]).mag,null);
+ for(const r of [1e-7,1e-8,1e-9,1e-12])assert.ok(Math.abs(twoPortGain([[z(.2),z(r)],[z(2),z(.3)]]).mag/twoPortGain(s).mag-1)<2*r+1e-12,String(r));
  assert.equal(stabilityBoundary(s,'load').kind,'degenerate');
 });
 test('MAG agrees with independent stable formula; unstable network never receives MAG',()=>{

@@ -43,7 +43,7 @@ test('frequencies in the wrong order are put right only when nothing is lost', (
 });
 test('Touchstone 2.1, its free text and its noise rows', () => {
   const r = read('a.ts', '[Version] 2.1\n[Begin Information]\nany [text]\n[End Information]\n# GHz S RI R 50\n[Number of Ports] 2\n[Two-Port Data Order] 21_12\n[Number of Frequencies] 1\n[Number of Noise Frequencies] 1\n[Network Data]\n1 .1 0 .2 0 .3 0 .4 0\n[Noise Data]\n1 .5 .4 30 .2\n[End]\n');
-  a.deepEqual([...r.net.data], [.1, 0, .3, 0, .2, 0, .4, 0]); a.match(r.note, /雜訊資料沒有使用/); a.throws(() => read('a.ts', '[Version] 3.0\n'), /2\.0 與 2\.1/);
+  a.deepEqual([...r.net.data], [.1, 0, .3, 0, .2, 0, .4, 0]); a.doesNotMatch(r.note ?? '', /雜訊/); a.throws(() => read('a.ts', '[Version] 3.0\n'), /2\.0 與 2\.1/);
 });
 const citi = (vars, data, body, list = 'VAR_LIST_BEGIN\n1e9\n2e9\nVAR_LIST_END\n') => `CITIFILE A.01.00\n#NA VERSION X\n${vars}\n${data}\n${list}${body.map(b => `BEGIN\n${b}\nEND\n`).join('')}`;
 test('CITI files of network analyzers give the S-parameters of scikit-rf', () => {

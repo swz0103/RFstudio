@@ -1,14 +1,14 @@
 # 文獻登記表
 
-每一類演算法都要逐篇看過至少 100 篇相關的論文或專利，才決定要不要改。這裡是登記表，一行一篇。24 類完成，共 4635 筆（同一篇可能和兩類有關）。
+每一類演算法都要逐篇看過至少 100 篇相關的論文或專利，才決定要不要改。這裡是登記表，一行一篇。30 類完成，共 5639 筆（同一篇可能和兩類有關）。
 
 | 演算法（和 `tests/fixtures/algorithm-evidence-inventory.json` 同名） | 相關文獻 | 讀過全文 | 讀過摘要 | 只有標題 | 採用或已在用 | 比過，沒有比較好 |
 |---|---|---|---|---|---|---|
-| complex-lu | 還沒完成 | | | | | |
-| network-matrices | 還沒完成 | | | | | |
+| [complex-lu](complex-lu.jsonl) | 133 | 11 | 107 | 15 | 6 | 37 |
+| [network-matrices](network-matrices.jsonl) | 141 | 11 | 127 | 3 | 14 | 1 |
 | [two-port-connection](two-port-connection.jsonl) | 122 | 10 | 108 | 4 | 10 | 8 |
 | [stability-gain](stability-gain.jsonl) | 189 | 10 | 168 | 11 | 21 | 9 |
-| phase-delay | 還沒完成 | | | | | |
+| [phase-delay](phase-delay.jsonl) | 170 | 11 | 151 | 8 | 13 | 12 |
 | [line-rlgc](line-rlgc.jsonl) | 240 | 12 | 213 | 15 | 14 | 4 |
 | [sol](sol.jsonl) | 178 | 11 | 165 | 2 | 16 | 17 |
 | [solt](solt.jsonl) | 188 | 19 | 168 | 1 | 10 | 8 |
@@ -26,8 +26,8 @@
 | [time-domain](time-domain.jsonl) | 195 | 10 | 168 | 17 | 12 | 22 |
 | [fixture-split](fixture-split.jsonl) | 238 | 10 | 222 | 6 | 10 | 8 |
 | [error-range](error-range.jsonl) | 203 | 10 | 188 | 5 | 15 | 7 |
-| l-match | 還沒完成 | | | | | |
-| worksheet-spectrum | 還沒完成 | | | | | |
+| [l-match](l-match.jsonl) | 173 | 10 | 161 | 2 | 16 | 0 |
+| [worksheet-spectrum](worksheet-spectrum.jsonl) | 183 | 12 | 145 | 26 | 22 | 44 |
 | calibration-workflow | 還沒完成 | | | | | |
 | calibration-worked-out | 還沒完成 | | | | | |
 | [kit-extraction](kit-extraction.jsonl) | 110 | 10 | 94 | 6 | 6 | 12 |
@@ -38,7 +38,7 @@
 | [component-and-filter-readings](component-and-filter-readings.jsonl) | 211 | 14 | 194 | 3 | 11 | 7 |
 | specification-verdict | 還沒完成 | | | | | |
 | file-spread | 還沒完成 | | | | | |
-| typed-network | 還沒完成 | | | | | |
+| [typed-network](typed-network.jsonl) | 204 | 11 | 187 | 6 | 12 | 5 |
 
 欄位（內容是英文）：
 
