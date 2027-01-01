@@ -424,11 +424,19 @@
     {
       "family": "l-match",
       "paths": [
-        "packages/rf-core/l-match.ts"
+        "packages/rf-core/l-match.ts",
+        "packages/rf-core/nelder-mead.ts"
       ],
-      "basis": "Single-frequency two-element L-network synthesis by series and shunt reactance; published QuickSmith 500 Ω to 50 Ω example.",
+      "basis": [
+        "Single-frequency two-element L-network synthesis by series and shunt reactance; published QuickSmith 500 Ω to 50 Ω example.",
+        "Carlin DOI 10.1109/TCS.1977.1084325, Carlin/Yarman DOI 10.1109/TCS.1983.1085281 (matching judged by sample points of the load)",
+        "Nelder/Mead DOI 10.1093/comjnl/7.4.308 (direct search over the four values)",
+        "Wheeler DOI 10.1109/JRPROC.1942.232015 (resistance of a coil with the square root of the frequency)",
+        "Fano DOI 10.1016/0016-0032(50)90006-8 (limit of any lossless circuit; the text was not open, the formulas are quoted from later papers)"
+      ],
       "evidence": [
-        "tests/unit/l-match.test.cjs"
+        "tests/unit/l-match.test.cjs",
+        "tests/reference/reference_matching.py"
       ],
       "status": "published analytic example and synthetic boundary regression; unqualified",
       "gap": "Ideal lumped elements only; no measured physical matching-network accuracy or component parasitics."

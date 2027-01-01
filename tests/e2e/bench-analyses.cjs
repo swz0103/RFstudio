@@ -1,5 +1,6 @@
 // Analyses of S-parameter files on the delivered product file, against answers worked out here. Run after `npm run build`.
 const assert = require('node:assert/strict');
+const path = require('node:path');
 const { PAGE, analysis } = require('./product.cjs');
 const { engine } = require('../support/browser.cjs');
 
@@ -54,6 +55,10 @@ const know = ([[a, b], [c, d]]) => { const D = a * d - b * c, K = (1 - a * a - d
   await (t = await analysis(p, '最大增益')).pick('hot.s2p'); assert.match(await t.title(), new RegExp(know([[.6, .1], [5, .5]]).max.toFixed(1)));
   pass('stability, its circles and gain agree with the closed formulas; gain leads to a matching circuit');
 
+  t = await analysis(p, '阻抗匹配'); await t.fill('負載 R', 200); await t.fill('負載 X', -300); await t.fill('頻率', 2.4); await t.select('電路', '2'); await t.fill('開始', 2.1); await t.fill('結束', 2.7);
+  const worst = async () => Number(/最差 [−-]([\d.]+) dB/.exec(await t.note())[1]), whole = await worst(); await t.fill('中間阻抗', 100); const centre = await worst(); assert.ok(centre < whole, `set for the band ${whole}, perfect at the centre ${centre}`); await t.fill('中間阻抗', ''); assert.equal(await worst(), whole);
+  await t.fill('S11 要低於', -80); assert.match(await t.note(), /^這個頻帶不管用多少元件，S11 都不能全部低於/); assert.ok(-await t.value('無損耗電路的極限').then(v => parseFloat(v)) > whole); if (process.env.RF_SHOTS) await p.screenshot({ path: path.join(process.env.RF_SHOTS, 'match2.png') }); await t.fill('S11 要低於', -10); await t.fill('開始', ''); await t.fill('結束', ''); await t.select('電路', '1');
+  pass('two sections are set for the whole band, and a demand that no circuit can meet is named');
   t = await analysis(p, '阻抗匹配'); await t.fill('負載 R', 25); await t.fill('負載 X', 0); await t.fill('頻率', 2.4); assert.match(await t.title(), /用 2 個元件/);
   // Q = 1: a shunt 50 ohm and a series 25 ohm reactance.
   near(+await t.own.getByLabel('並聯電容', { exact: true }).inputValue(), 1e12 / (2 * Math.PI * 2.4e9 * 50), 1e-3, 'C'); near(+await t.own.getByLabel('串聯電感', { exact: true }).inputValue(), 1e9 * 25 / (2 * Math.PI * 2.4e9), 1e-3, 'L');

@@ -2,7 +2,7 @@ import {gapBetween,index,usable,type NetworkView} from '../model/network';
 import {type Complex,add,div,mul,scale} from '../rf-core/complex';
 import type {ComplexMatrix} from '../rf-core/matrix';
 import {scatteringToAbcd} from '../rf-core/two-port';
-import type {Element,LMatch} from '../rf-core/l-match';
+import {partImpedance,type Element,type LMatch} from '../rf-core/l-match';
 import {componentImpedance,type Mount} from './component-model';
 /** A component as it was measured: alone against ground, between the two ports, or from a through line to ground. */
 export interface MeasuredPart{readonly net:NetworkView;readonly mount:Mount}
@@ -48,9 +48,9 @@ export function partChain(part:MeasuredPart,place:Place,hz:number):ComplexMatrix
   return part.mount===place?t:lone(div(t[0][1],t[1][1]));
  }catch{return undefined}
 }
-/** An ideal element, or one with a constant Q, as a chain matrix. */
-export function elementChain(e:Element,place:Place,hz:number,q:number):ComplexMatrix{
- if(e.kind==='none')return [[one,zero],[zero,one]];const w=2*Math.PI*hz,x=e.kind==='L'?w*e.value:-1/(w*e.value),z={re:Math.abs(x)/q,im:x};
+/** An ideal element, or one whose Q was given at the design frequency, as a chain matrix. */
+export function elementChain(e:Element,place:Place,hz:number,design:number,q:number):ComplexMatrix{
+ if(e.kind==='none')return [[one,zero],[zero,one]];const z=partImpedance(e,hz,design,q);
  return place==='series'?[[one,z],[zero,one]]:[[one,zero],[div(one,z),one]];
 }
 export interface PartMatch{readonly reflection:number;/** Share of the available power that reaches the load. */readonly toLoad:number}
@@ -60,7 +60,7 @@ export function matchWithParts(q:{readonly first:LMatch;readonly second:LMatch},
  for(const [k,s] of [[1,q.second],[0,q.first]] as const){
   const places=s.order==='series-shunt'?['shunt','series'] as const:['series','shunt'] as const;
   for(const place of places){
-   const e=place==='series'?s.series:s.shunt,part=e.kind==='none'?undefined:parts[2*k+(place==='series'?0:1)],t=part?partChain(part,place,hz):elementChain(e,place,hz,e.kind==='L'?inductorQ:capacitorQ);if(!t)return undefined;
+   const e=place==='series'?s.series:s.shunt,part=e.kind==='none'?undefined:parts[2*k+(place==='series'?0:1)],t=part?partChain(part,place,hz):elementChain(e,place,hz,s.frequencyHz,e.kind==='L'?inductorQ:capacitorQ);if(!t)return undefined;
    [v,i]=[add(mul(t[0][0],v),mul(t[0][1],i)),add(mul(t[1][0],v),mul(t[1][1],i))];
   }
  }
