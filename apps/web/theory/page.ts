@@ -78,7 +78,7 @@ export class TheoryPage{
   const cal=this.cal,setup=(family?:ChapterId):readonly [string,()=>void]=>['到「校正」放檔案',()=>this.toCal('setup',family)];
   if(id==='papers')return {};
   if(id==='adapter'){const q=cal.analyzer;if(!q)return {why:'匯入網路分析儀存的 .csa 檔，這裡就會有數字。',go:['到「校正」放檔案',()=>this.toCal('setup')]};return {study:{name:'',files:[['校正檔',q.name]]},shown:adapterValues(q.check.state,q,this.hz)}}
-  if(id==='compare'){const q=cal.judgement,study=cal.study('mtrl'),lines=study.files.filter(([k])=>k==='傳輸線');if(!q)return {study:{...study,files:lines},why:'比較過之後，這裡會有每個方法的數字。',go:['到「校正」比較',()=>this.toCal('compare')]};return {study:{...study,files:lines},shown:comparisonValues(q.list,q.data)}}
+  if(id==='compare'){const q=cal.judgement,study=cal.study('mtrl'),lines=study.files.filter(([k])=>k==='傳輸線');if(!q)return {study:{...study,files:lines},why:'比較過之後，這裡會有每個方法的數字。',go:['到「校正」比較',()=>this.toCal('compare')]};return {study:{...study,files:lines},shown:comparisonValues(q.list,q.data,q.top)}}
   if(id==='part'||id==='pads'){
    const study=cal.current(),{job}=study;if(!job||job.method==='sol')return {study,why:job?'要有二埠的待測件才看得出來。':this.lack(study),go:setup()};
    return this.device(job,study.outcome).then(async outcome=>{let pads:PadsFound|undefined;if(id==='pads'){const work=cal.padWork({outcome,job});pads=await this.once('pads '+sign(work),()=>findPads(work))}return {study,shown:partValues(outcome,this.hz,pads)}});

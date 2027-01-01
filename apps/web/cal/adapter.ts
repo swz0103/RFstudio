@@ -52,6 +52,6 @@ export class AdapterView{
   const fact=(name:string,value:string)=>el('div','b-opt',el('span','',name),el('span','',value)),top=q.check.hz.at(q.check.hz.length-1)!/1e9;
   refill(this.form,...(q.states.length>1?[el('div','b-opt',el('span','','校正檔'),choice('校正檔',q.states,q.id,v=>q.use(v)))]:[fact('校正檔',q.name)]),
    ...(a.assumed===undefined?[]:[fact('儀器把直通當作',picoseconds(Math.abs(a.assumed)<5e-14?0:a.assumed))]),...(usable?[fact(word+'的延遲',late),fact(`${Number(top.toPrecision(3))} GHz 的損耗`,`${a.lossDb.toFixed(2).replace('-','−')} dB`),fact('和固定延遲最多差',degrees(a.bend)),fact('正負號相反時會差',degrees(a.flip)),fact('另一個解要的負載反射',`${Number(a.other.toPrecision(2))}　（最多只能 1）`),fact('轉接頭每反射 1%',`穿透多差 ${share(a.reflect/100)}`)]:[]),
-   adapterSteps(),el('p','b-note','假設轉接頭自己沒有反射、兩個方向相同。它的反射量不到，會留在結果裡。找轉接頭的算法是本程式自行推導的，每一步寫在「完整推導」。修正後的檔案只用在校正、全部比較和扣焊墊；曲線圖和計算要用時，先輸出再匯入。'),act('完整推導',this.theory,'b-link b-accent'));
+   adapterSteps(),el('p','b-note','假設轉接頭自己沒有反射、兩個方向相同。它的反射量不到，會留在結果裡。找轉接頭的算法是本程式自行推導的，每一步寫在「完整推導」。修正後的檔案只用在校正、方法比較和扣焊墊；曲線圖和計算要用時，先輸出再匯入。'),act('完整推導',this.theory,'b-link b-accent'));
  }
 }

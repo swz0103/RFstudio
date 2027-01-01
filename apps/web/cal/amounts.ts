@@ -1,4 +1,4 @@
-import {NONE,type Compared} from '../../../packages/calibration/compare';
+import {largest,type Compared} from '../../../packages/calibration/compare';
 import type {SeriesPart} from '../../../packages/calibration/series-part';
 /* Values in words, the same wherever a calibration is shown. */
 /** A number with its unit in steps of a thousand. */
@@ -13,6 +13,8 @@ export const longer=(seconds:number|readonly number[])=>{const all=[seconds].fla
 /** A load whose reactance is a capacitance comes out with an inductance below zero. */
 export const loadText=(l:{readonly ohms:number;readonly henries:number},digits=3)=>`${ohms(l.ohms)} 串聯 ${quantity(l.henries,'H',digits)}${l.henries<0?'（偏電容）':''}`;
 export const partCells=(p:SeriesPart|undefined):string[]=>p?[p.farads===undefined?'—':quantity(p.farads,'F'),quantity(p.henries,'H'),ohms(p.ohms)]:['—','—','—'];
-export const percent=(v:number)=>v<NONE?'小於 0.01 %':`${Number((v*100).toPrecision(2))} %`,giga=(hz:number)=>`${Number((hz/1e9).toPrecision(3))} GHz`;
-/** Where a method stops being checked, in the words used everywhere. */
-export const limitText=(c:Compared|undefined):string=>!c?.check?'沒有線可以驗證':c.check.whole?`整段到 ${giga(c.check.limit)} 都通過驗證`:c.check.limit?`${giga(c.check.limit)} 以上沒通過驗證`:'沒有一段通過驗證';
+/** Files have four or five digits, so nothing smaller is told apart. */
+export const percent=(v:number)=>v<1e-4?'小於 0.01 %':`${Number((v*100).toPrecision(2))} %`,giga=(hz:number)=>`${Number((hz/1e9).toPrecision(3))} GHz`;
+export const atMost=(v:number)=>v<1e-4?'差不到 0.01 %':'最多差 '+percent(v);
+/** What the lines say about a method, in the words used everywhere. */
+export function againstText(c:Compared,benchmark:string,top:number):string|undefined{const e=largest(c.deviation,top);return e===undefined?undefined:`和 ${benchmark} 比，到 ${giga(top)} ${atMost(e)}`}

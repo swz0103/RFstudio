@@ -40,10 +40,10 @@ export function explained(m:Method,unknownThru=false,inTime=false):readonly stri
   default:return inTime?['訊號走到中間再反射回來，花的時間剛好等於走完整塊板子，所以 S21 到達的時間就是中間的位置。','比這個時間更早回來的反射都發生在左邊，取出來就是左治具的 S11。','左右兩半接起來要等於整塊直通板，剩下的項就由這個條件算出來。','兩半之間會來回反射，這一部分也要算進去，不然高頻會差很多。','左右都知道後，各乘反矩陣，就只剩待測件。']:['直通板就是左右兩邊的治具直接相接，中間沒有待測件。','兩半一樣，而且各自前後對稱時，一塊直通板就能分成兩半。','左右各乘反矩陣，就只剩待測件。'];
  }
 }
-const square=()=>el('span','b-math-v','|',v('S','校正'),' − ',v('S','線'),'|',el('sup','','2'));
-/** How the methods are told apart. */
-export function compareSteps(pass:number,smooth:number):HTMLElement{
- return steps([['沒用到的線校正後，應該是一條均勻的線',v('Z','c'),' ,  ',v('γℓ'),' = ',v('jωτ'),' + ',v('α'),'√f'],['只用低頻段，找出最接近的阻抗、延遲和損耗','min Σ',square()],['對不上的部分就是誤差',v('ε'),' = ( ',frac(['1'],['4']),' Σ',square(),el('span','b-math-v',' )',el('sup','','1/2'))],[`平均 ${smooth/1e9} GHz 的寬度，找出 ε 還沒超過 ${pass*100} % 的最高頻率`,v('ε'),'(',v('f'),` ≤ `,v('f','上限'),`) ≤ ${pass*100} %`],['用到這個頻率為止的資料再配一次，直到上限不變',v('f','上限'),' → ',v('f','上限')]],'線的阻抗沒有先假設，所以整體阻抗差一個比例時看不出來；要一起看「需要先相信」什麼。電容、電感和廠商資料接不接近，不用來選方法。');
+/** How far apart two methods can be. */
+export function compareSteps():HTMLElement{
+ const t=(a:string)=>v('T',a),d=(a:string,b:string)=>el('span','b-math-v','δ',el('sub','',b),el('sup','',a)),size=(...a:(Node|string)[])=>el('span','','|',...a,'|');
+ return steps([['同一份讀值用兩種方法校正，只差左右各一個矩陣',t('方法'),' = ',v('X'),' ',t('基準'),' ',v('Y'),'′'],['待測件不同，X 和 Y 都一樣，所以用三個讀值就能解出來',v('X'),' , ',v('Y')],['參考面和阻抗調成一樣後，離「完全相同」多遠',el('span','b-math-v','δ',el('sup','','X')),' = ',v('X'),' ',v('R'),' − 1'],['反射最多差多少（另一埠相同）',size('Δ',v('S','11')),' ≤ ',size(d('X','11'),' − ',d('X','22')),' + ',size(d('X','21')),' + ',size(d('X','12')),' + ',size(d('Y','21'))],['穿透最多差多少，和自己的大小比',size('Δ',v('S','21')),' / ',size(v('S','21')),' ≤ ',size(d('Y','11'),' − ',d('X','22')),' + ',size(d('X','21')),' + ',size(d('Y','21'))]],'四個裡最大的就是「最多差」。對任何被動元件都成立，不只這個待測件。電容、電感和廠商資料接不接近，不用來選方法。');
 }
 /** What the pads add, and how it is taken off. */
 export function padSteps(measured:boolean,bridged:boolean):HTMLElement{

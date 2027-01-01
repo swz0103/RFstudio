@@ -16,7 +16,7 @@ import {frequencyRange,shortName} from '../files';
 import type {BenchHost} from '../host';
 import type {ChapterId} from '../theory/types';
 import {AdapterView,leftOut,picoseconds,type Looked} from './adapter';
-import {limitText,loadText,longer,ohms,quantity} from './amounts';
+import {againstText,loadText,longer,ohms,quantity} from './amounts';
 import {CompareView,type Choice,type Judgement,type Lack} from './compare';
 import {DesignView} from './design';
 import {ExtractView,type KitDefinition} from './extract';
@@ -361,7 +361,7 @@ export class CalPage {
  private choicesNow():{list:Choice[];lack:Lack[];sign:string}{
   const list:Choice[]=[],lack:Lack[]=[],at=this.measured(),net=(id:string)=>at(id)!,sure:Standard={kind:'ideal',values:{}},plain=this.unknownThru||this.standards.thru.kind==='unknown'?sure:this.standards.thru,open:Standard={kind:'unknown',values:{}};
   // Shortest first, whichever place they are in, so that a line that changes its place is no other comparison.
-  const found=this.as('mtrl',()=>{const c=this.choices,late=this.lineDelays();return this.slots.filter(s=>s.kind==='line').flatMap((s,at)=>c[s.key]?[{at:at+1,key:s.key,id:c[s.key],mm:this.lengthOf(s.key),late:typeof late==='object'?late[at+1]:undefined,pick:pickOf(s,net(c[s.key]))}]:[])}).sort((a,b)=>(a.late!==undefined&&b.late!==undefined?a.late-b.late:number(a.mm)-number(b.mm))||(a.id<b.id?-1:1)),spare=found.map(l=>l.pick),lined=(j:Job,use=found)=>({...(j as Extract<Job,{method:'trl'|'mtrl'}>),lines:'lines' in j?[j.lines[0],...use.map(l=>j.lines[l.at])]:[]});
+  const found=this.as('mtrl',()=>{const c=this.choices,late=this.lineDelays();return this.slots.filter(s=>s.kind==='line').flatMap((s,at)=>c[s.key]?[{at:at+1,key:s.key,id:c[s.key],mm:this.lengthOf(s.key),late:typeof late==='object'?late[at+1]:undefined,pick:pickOf(s,net(c[s.key]))}]:[])}).sort((a,b)=>(a.late!==undefined&&b.late!==undefined?a.late-b.late:number(a.mm)-number(b.mm))||(a.id<b.id?-1:1)),lined=(j:Job,use=found)=>({...(j as Extract<Job,{method:'trl'|'mtrl'}>),lines:'lines' in j?[j.lines[0],...use.map(l=>j.lines[l.at])]:[]});
   const use=(family:Family,more:()=>void=()=>{})=>()=>{this.family=family;more();void this.start()},words=(kinds:readonly Known[])=>{const ideal=kinds.filter(k=>this.standards[k].kind==='ideal').map(k=>NAMES[k]);return ideal.length?ideal.join('、')+'是理想值':'填的標準件定義'};
   const add=(name:string,family:Family,e:(j:Job)=>Omit<Entry,'job'>&{assumes:string;use:()=>void;job?:Job},thru=this.standards.thru)=>this.as(family,()=>{
    const miss=this.missing(),length=miss.length?null:this.badLength();if(miss.length||length){lack.push({name,why:length??'還差'+[...new Set(miss.map(m=>m.split('　')[0].replace(/ \d$/,'')))].join('、')});return}
@@ -369,17 +369,17 @@ export class CalPage {
   },thru);
   // What a match has at 0 Hz is no matter of the files: as long as nobody measured it, it is taken for granted.
   const load=(j:Job,reflect:string)=>{const l=loadOf(j)!;return {given:l.assumed,assumes:`匹配的直流電阻是 ${ohms(l.ohms)}${l.assumed?'（沒有填）':''}，${reflect}沒有損耗`}};
-  add('LRM','lrm',j=>({key:'lrm',lines:spare,boards:3,...load(j,'短路'),use:use('lrm')}));
-  add('LRRM','lrrm',j=>({key:'lrrm',lines:spare,boards:4,...load(j,'開路'),use:use('lrrm')}));
-  add('SOLT','solt',()=>({key:'solt',lines:spare,boards:4,given:true,assumes:words(['short','open','load','thru']),use:use('solt',()=>{if(this.standards.thru.kind==='unknown')this.standards.thru.kind='ideal'})}),plain);
-  add('SOLR','solt',()=>({key:'solr',lines:spare,boards:4,given:true,assumes:words(['short','open','load']),use:use('solt',()=>{this.standards.thru.kind='unknown'})}),open);
-  // With a load the impedance of the lines comes out of the files as well; that takes one more kind of board.
-  const rest=(j:Job,boards:number)=>{const own=lineOf(j);return typeof own==='object'?{boards:boards+1,given:own.load.assumed,assumes:`匹配的直流電阻是 ${ohms(own.load.ohms)}${own.load.assumed?'（沒有填）':''}，由它算出線是 ${ohms(own.ohms)}`}:{boards,given:true,assumes:`線的阻抗是 ${'lines' in j?j.lineOhms??j.dut.network.z0[0]?.re:''} Ω${own?`（由匹配算不出來：${own}）`:''}`}};
-  if(found.length<2)add('單線 TRL','trl',j=>({key:'trl:'+(found[0]?.id??''),lines:[],used:true,...rest(j,3),use:use('trl')}));
+  add('LRM','lrm',j=>({key:'lrm',...load(j,'短路'),use:use('lrm')}));
+  add('LRRM','lrrm',j=>({key:'lrrm',...load(j,'開路'),use:use('lrrm')}));
+  add('SOLT','solt',()=>({key:'solt',given:true,assumes:words(['short','open','load','thru']),use:use('solt',()=>{if(this.standards.thru.kind==='unknown')this.standards.thru.kind='ideal'})}),plain);
+  add('SOLR','solt',()=>({key:'solr',given:true,assumes:words(['short','open','load']),use:use('solt',()=>{this.standards.thru.kind='unknown'})}),open);
+  // With a load the impedance of the lines comes out of the files as well.
+  const rest=(j:Job)=>{const own=lineOf(j);return typeof own==='object'?{given:own.load.assumed,assumes:`匹配的直流電阻是 ${ohms(own.load.ohms)}${own.load.assumed?'（沒有填）':''}，由它算出線是 ${ohms(own.ohms)}`}:{given:true,assumes:`線的阻抗是 ${'lines' in j?j.lineOhms??j.dut.network.z0[0]?.re:''} Ω${own?`（由匹配算不出來：${own}）`:''}`}};
+  if(found.length<2)add('單線 TRL','trl',j=>({key:'trl:'+(found[0]?.id??''),benchmark:true,...rest(j),use:use('trl')}));
   else{
-   add('多線 TRL','mtrl',j=>({key:'mtrl',job:lined(j),lines:[],used:true,...rest(lined(j),2+found.length),use:use('mtrl')}));
-   // One line by itself leaves the others over to test it. The line that is taken moves to the first place.
-   for(const [k,l] of found.entries())add(`單線 TRL　${l.mm.trim()?l.mm+' mm':'線 '+(k+1)}`,'mtrl',j=>{const job:Job={...lined(j,[l]),method:'trl'};return {key:'trl:'+l.id,job,lines:spare.filter((_,i)=>i!==k),...rest(job,3),use:use('trl',()=>{
+   add('多線 TRL','mtrl',j=>({key:'mtrl',job:lined(j),benchmark:true,...rest(lined(j)),use:use('mtrl')}));
+   // Each line by itself as well: how far those are from all lines together shows how well the lines repeat. The line that is taken moves to the first place.
+   for(const [k,l] of found.entries())add(`單線 TRL　${l.mm.trim()?l.mm+' mm':'線 '+(k+1)}`,'mtrl',j=>{const job:Job={...lined(j,[l]),method:'trl'};return {key:'trl:'+l.id,job,shares:true,...rest(job),use:use('trl',()=>{
     const c=this.chosen[2],typed=!this.timed;for(const q of found){c[q.key]=q.id;if(typed)this.lengths[q.key]=q.mm}const a=found.find(q=>q.at===1);if(a&&a!==l){c[a.key]=l.id;c[l.key]=a.id;if(typed){this.lengths[a.key]=l.mm;this.lengths[l.key]=a.mm}}})}});
   }
   const sign=JSON.stringify([list.map(({name:_n,use:_u,...e})=>e).sort((a,b)=>a.key<b.key?-1:1),lack],(k,v:unknown)=>k==='network'?(v as NetworkView).sourceId:v);return {list,lack,sign};
@@ -394,7 +394,7 @@ export class CalPage {
  }
  /** What the comparison says about the method in use, as long as it was made from the same files. */
  private tested():string[]{
-  if(!this.compare.ready||this.width===4||this.choicesNow().sign!==this.compared)return [];const key=this.family==='solt'?this.unknownThru?'solr':'solt':this.family==='trl'?'trl:'+this.choices['line1:12']:this.family,row=this.compare.of(key);return row?.check?[limitText(row)]:[];
+  if(!this.compare.ready||this.width===4||this.choicesNow().sign!==this.compared)return [];const key=this.family==='solt'?this.unknownThru?'solr':'solt':this.family==='trl'?'trl:'+this.choices['line1:12']:this.family,row=this.compare.of(key),q=this.compare.latest!,says=row&&q.data.benchmark?againstText(row,q.list.find(c=>c.key===q.data.benchmark)!.name.replace('　',' '),q.top):undefined;return says?[says]:[];
  }
  // ---- pads ----
  private get padDevice():Device|undefined{const d=this.result.current;return this.solved&&d?.outcome?.ports===2&&d.info&&!['split','deembed'].includes(d.info.job.method)?d:undefined}
@@ -402,7 +402,12 @@ export class CalPage {
  private padFile(key:string,kind:'padOpen'|'padShort'):string{const files=this.files(),id=this.chosen[2][key];return id===''||id!==undefined&&files.some(f=>f.id===id)?id:files.find(f=>f.net?.ports===2&&nameHints(f.name).kind===kind)?.id??''}
  private padParts(job:Job){
   const slots=([[PAD_OPEN,'padOpen'],[PAD_SHORT,'padShort']] as const).map(([key,kind]):Slot=>({key,kind,ports:[0,1],optional:true})),ids=slots.map(s=>this.padFile(s.key,s.kind as 'padOpen'|'padShort')),at=this.measured(),pick=(k:number):Pick|undefined=>{const n=at(ids[k]);return n&&pickOf(slots[k],n)};
-  const key=job.method==='solt'&&job.definitions.thru.kind==='unknown'?'solr':job.method;return {slots,ids,empty:pick(0),bridged:pick(1),lines:'lines' in job?[]:this.choicesNow().list.find(l=>l.key===key)?.lines??[],typed:this.padInductance};
+  return {slots,ids,empty:pick(0),bridged:pick(1),line:'lines' in job?undefined:this.padLine(job),typed:this.padInductance};
+ }
+ /** Impedance of the lines beside a calibration that does without them, from the load that it used itself. */
+ private padLine(job:Job){
+  const q=this.choicesNow().list.find(l=>l.benchmark)?.job;if(!q||!('lines' in q))return undefined;if(q.lineOhms!==undefined)return {ohms:q.lineOhms,from:'填的線阻抗'};
+  const load='measured' in job&&job.method!=='sol'?job.measured.load:[],own=lineOf(load.length===2?{...q,load:[load[0],load[1]],loadOhms:'loadOhms' in job?job.loadOhms:undefined}:q);return typeof own==='object'?{ohms:own.ohms,from:'由匹配和傳輸線算出'}:undefined;
  }
  private drawPads(){
   const device=this.padDevice;if(!device){this.go('setup');return}
@@ -424,14 +429,14 @@ export class CalPage {
    try{return {name:method,files,job:this.job(c[port===1?'dut1':'dut'],port)}}catch(e){return {name:method,files,why:(e as Error).message}}
   }),split);
  }
- /** What the chapters about no method in particular show: the result on screen, else the method that the comparison recommends,
+ /** What the chapters about no method in particular show: the result on screen, else the benchmark of the comparison,
   * else the first whose files are all there. Methods that need no value from outside the files come first. */
  current():Study&{readonly outcome?:Outcome|undefined}{
   const d=this.outdated?undefined:this.padDevice;if(d?.outcome&&d.info)return {...this.study(this.family),name:d.info.method,job:d.info.job,outcome:d.outcome};
-  const q=this.judgement,best=q?.list.find(c=>c.key===q.data.best);if(best)return {...this.study(best.key==='solr'?'solt':best.key.startsWith('trl')?'trl':best.key as Family),name:best.name.replace('　',' '),job:best.job,outcome:q!.data.rows.find(r=>r.key===best.key)?.outcome};
+  const q=this.judgement,best=q?.list.find(c=>c.key===q.data.lead);if(best)return {...this.study(best.key==='solr'?'solt':best.key.startsWith('trl')?'trl':best.key as Family),name:best.name.replace('　',' '),job:best.job,outcome:q!.data.rows.find(r=>r.key===best.key)?.outcome};
   const all=(['lrrm','lrm','solt','mtrl','trl','sol'] as const).map(f=>this.study(f));return all.find(s=>s.job)??this.study(this.family==='deembed'?'lrrm':this.family);
  }
- padWork(device:{readonly outcome:Outcome;readonly job:Job}):PadWork{return this.two(()=>{const {empty,bridged,lines,typed}=this.padParts(device.job);return {device:{outcome:device.outcome,info:{job:device.job}},empty,bridged,lines,typed}})}
+ padWork(device:{readonly outcome:Outcome;readonly job:Job}):PadWork{return this.two(()=>{const {empty,bridged,line,typed}=this.padParts(device.job);return {device:{outcome:device.outcome,info:{job:device.job}},empty,bridged,line,typed}})}
  get analyzer():{readonly name:string;readonly check:AdapterCheck;readonly files:readonly Looked[]}|undefined{return this.two(()=>this.instrument)}
  /** The comparison, as long as it was made from the files that are there. */
  get judgement():Judgement|undefined{return this.ports===2&&this.compare.ready&&this.choicesNow().sign===this.compared?this.compare.latest:undefined}

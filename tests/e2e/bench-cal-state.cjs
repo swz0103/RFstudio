@@ -41,7 +41,7 @@ const files = [...two('short', y(rlc(0, 7e-11))), ...two('load', y(rlc(50, 2e-11
   pass('the page says how it is known, shows every file, and can be turned off');
 
   // The same comes back from the project, and the comparison uses the corrected files as well.
-  await button('方法比較').click(); await p.getByRole('heading', { name: /^建議用 LRM，整段到 7 GHz/ }).waitFor({ timeout: 60000 }); await button('用 LRM 看結果').click(); await p.locator('.b-cal-result h1').waitFor(); const saved = await take(() => p.keyboard.press('Control+s'));
+  await button('方法比較').click(); await p.getByRole('heading', { name: /最接近的是 LRM$|基準是/ }).waitFor({ timeout: 60000 }); await button('用這個方法：LRM').click(); await p.locator('.b-cal-result h1').waitFor(); const saved = await take(() => p.keyboard.press('Control+s'));
   await p.goto(url); await p.locator('#bench').waitFor(); await p.locator('#project').setInputFiles({ name: 'a.rfproject', mimeType: 'application/octet-stream', buffer: saved }); await p.waitForFunction(() => /已開啟/.test(document.querySelector('#status').textContent)); await go('校正'); await p.locator('.b-cal-result h1').waitFor();
   assert.ok(!/不一樣|改過/.test(await head())); assert.match(await foot(), /已扣掉校正時漏算的轉接頭 61\.2 ps（自行推導的算法）/); assert.ok(off(await take(() => button('輸出 S2P').click())) < 2e-3); assert.equal(await p.locator('.w-tabs').getByText('未存檔').count(), 0);
   pass('saved and opened again with the same result');

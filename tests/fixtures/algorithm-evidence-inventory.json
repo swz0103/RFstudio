@@ -267,19 +267,17 @@
     {
       "family": "method-comparison",
       "paths": [
-        "packages/calibration/compare.ts",
-        "packages/calibration/line-check.ts"
+        "packages/calibration/compare.ts"
       ],
       "basis": [
-        "Marks/Williams DOI 10.1109/75.91092 (impedance of a line from its propagation constant)",
-        "Williams/Marks DOI 10.1109/22.348112",
-        "a line left out of the calibration compared with the uniform line that fits it best"
+        "Williams/Marks/Davidson DOI 10.1109/ARFTG.1991.324040, eqs. 3-19 (calibrations held against one with lines)"
       ],
       "evidence": [
-        "tests/unit/compare-methods.test.cjs"
+        "tests/unit/compare-methods.test.cjs",
+        "tests/reference/reference_comparison.py"
       ],
-      "status": "software contract on synthetic boards; unqualified",
-      "gap": "The 5 % limit and the 0.2 GHz width are chosen values. An impedance that is wrong by the same share everywhere does not show, so the error is no upper bound."
+      "status": "the bound agrees with one worked out from the error boxes of scikit-rf and Hayden's equations within 0.5 %, and no board of a real set differs by more than it up to where it reaches 20 %; unqualified",
+      "gap": "The benchmark has errors of its own: how well connections and lines repeat, and the impedance of the lines. The bound holds to first order, so a large value only says that the methods differ much."
     },
     {
       "family": "series-part-pads",

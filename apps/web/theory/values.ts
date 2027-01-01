@@ -1,5 +1,5 @@
 import type {AdapterCheck} from '../../../packages/calibration/adapter';
-import type {Compared,Comparison} from '../../../packages/calibration/compare';
+import {closest,largest,type Compared,type Comparison} from '../../../packages/calibration/compare';
 import {seriesPart} from '../../../packages/calibration/series-part';
 import type {Job,Outcome} from '../../../packages/calibration/workflow';
 import {LIGHT} from '../../../packages/calibration/line-delay';
@@ -67,10 +67,10 @@ export function partValues(outcome:Outcome,f:number,pads?:PadsFound):Shown{
  if(pads){const b=pads.boards;Object.assign(text,{c1:quantity(pads.farads[0],'F',3),c2:quantity(pads.farads[1],'F',3),cKind:pads.cKind,cTo:'到 '+hertz(pads.to),l:pads.henries===undefined?'量不到':quantity(pads.henries,'H',3),...(pads.henries===undefined?{}:{lKind:pads.lKind}),...(b?.bridgeHenries===undefined?{}:{bridge:quantity(b.bridgeHenries,'H',3)}),...(pads.line?{zc:ohms(pads.line.ohms)}:{}),before:part(pads.raw),opened:part(pads.open),both:part(pads.both)})}
  return {hz:w.hz,band:band(Array.from(n.freqHz)),rows:{},text};
 }
-/** Which method came out best, and why. */
-export function comparisonValues(list:readonly {readonly key:string;readonly name:string}[],d:Comparison):Shown{
- const name=(r:Compared)=>(list.find(c=>c.key===r.key)?.name??r.key).replace('　',' '),best=d.rows.find(r=>r.key===d.best),lead=best??d.rows.find(r=>r.check);
- return {rows:{lines:lead?.check?.low.flatMap((l,i)=>[[`線 ${i+1}　阻抗`,ohms(l.ohms)],[`線 ${i+1}　延遲`,ps(l.seconds)],[`線 ${i+1}　1 GHz 損耗`,minus(`${(l.loss*20/Math.LN10).toFixed(3)} dB`)]] as const)??[],limits:d.rows.filter(r=>r.outcome).map(r=>[name(r),r.check?r.check.limit?hertz(r.check.limit)+(r.check.whole?'（整段）':''):'沒通過':'不能驗證'] as const)},text:{best:best?name(best):'沒有',error:best?.error===undefined?'不能驗證':percent(best.error),top:d.top?hertz(d.top):'沒有'}};
+/** How far every method is from the one with the lines. */
+export function comparisonValues(list:readonly {readonly key:string;readonly name:string}[],d:Comparison,top=d.top):Shown{
+ const name=(r:Compared|undefined)=>r?(list.find(c=>c.key===r.key)?.name??r.key).replace('　',' '):'沒有',near=closest(d,top),held=d.rows.filter(r=>r.deviation),most=largest(near?.deviation,top);
+ return {rows:{most:held.map(r=>{const e=largest(r.deviation,top);return [name(r),e===undefined?'比不出來':percent(e)] as const}),planes:held.map(r=>[name(r),minus(`${Number((r.deviation!.seconds*1e12).toFixed(2))} ps`)] as const)},text:{benchmark:name(d.rows.find(r=>r.key===d.benchmark)),near:name(near),error:most===undefined?'沒有':percent(most),top:d.top?hertz(top):'沒有'}};
 }
 /** Steps of 1, 2 and 5 inside a band. */
 export function steps([low,high]:readonly [number,number]):number[]{const out:number[]=[];for(let e=Math.floor(Math.log10(Math.max(1,low)));e<=Math.log10(high);e++)for(const m of [1,2,5]){const f=m*10**e;if(f>=low*.999&&f<=high*1.001)out.push(f)}return out.length?out:[low]}

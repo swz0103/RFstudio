@@ -1,5 +1,4 @@
 import {outcomeNetwork,runCalibration,withDevice,type Job,type Pick,type Outcome} from '../../../packages/calibration/workflow';
-import {checkLines} from '../../../packages/calibration/line-check';
 import {padsFromBoards,padShunt,removePads,seriesPart,type PadBoards,type PadShunt} from '../../../packages/calibration/series-part';
 import type {Network} from '../../../packages/model/network';
 import {benchPalette} from '../../../packages/model/origin-style';
@@ -11,7 +10,7 @@ import {partCells,quantity} from './amounts';
 import {dbFloor,FigureView} from './figure-view';
 import {padSteps} from './formulas';
 import {magnitudeCurve,type Device} from './result';
-export interface PadInput{readonly device:Device;/** Boards with pads only: empty, and bridged with solder. */readonly empty?:Pick|undefined;readonly bridged?:Pick|undefined;/** Lines the calibration has not used, for the impedance of the bridge. */readonly lines:readonly Pick[];/** Estimate of the inductance in pH, as typed. */readonly typed:string;readonly fields:()=>HTMLElement[];readonly type:(v:string)=>void;/** The result as a file, with more lines in its head. */readonly text:(n:Network,more:readonly string[])=>string}
+export interface PadInput{readonly device:Device;/** Boards with pads only: empty, and bridged with solder. */readonly empty?:Pick|undefined;readonly bridged?:Pick|undefined;/** Impedance of the lines and where it comes from, when the calibration itself has not used them: the bridge continues one. */readonly line?:{readonly ohms:number;readonly from:string}|undefined;/** Estimate of the inductance in pH, as typed. */readonly typed:string;readonly fields:()=>HTMLElement[];readonly type:(v:string)=>void;/** The result as a file, with more lines in its head. */readonly text:(n:Network,more:readonly string[])=>string}
 export type Kind='量測'|'推算'|'估計'|'量不到';
 export interface PadsFound{readonly raw:Network;/** Without the capacitors. */readonly open:Network;/** Without the inductance as well. */readonly both?:Network|undefined;readonly farads:readonly [number,number];readonly cKind:Kind;readonly to:number;readonly henries?:number|undefined;readonly lKind:Kind;readonly boards?:PadBoards|undefined;readonly line?:{readonly ohms:number;readonly from:string}|undefined}
 const number=(t:string)=>Number(t.trim().replace('−','-').replace(',','.'));
@@ -26,13 +25,13 @@ export async function findPads(q:PadWork):Promise<PadsFound>{
  if(q.bridged&&!q.empty)throw Error('短接焊墊要和空焊墊一起用，還差空焊墊的檔案');
  if(!q.empty){const c:PadShunt=padShunt(raw);return {raw,farads:c.farads,cKind:'推算',to:c.to,open:removePads(raw,c.farads),...(typed===undefined?{lKind:'量不到'}:{henries:typed,lKind:'估計',both:removePads(raw,c.farads,typed)})}}
  const empty=await same(q.empty),only=padsFromBoards(raw,empty,undefined,1),base={raw,farads:only.farads,cKind:'量測' as const,to:only.to,open:only.network};
- if(q.bridged){const line=await bridgeLine(q,job),b=padsFromBoards(raw,empty,await same(q.bridged),line.ohms);return {...base,henries:b.henries,lKind:'量測',both:b.network,boards:b,line}}
+ if(q.bridged){const line=bridgeLine(q,job),b=padsFromBoards(raw,empty,await same(q.bridged),line.ohms);return {...base,henries:b.henries,lKind:'量測',both:b.network,boards:b,line}}
  return {...base,...(typed===undefined?{lKind:'量不到'}:{henries:typed,lKind:'估計',both:padsFromBoards(raw,empty,undefined,1,typed).network})};
 }
 /** Impedance of the line that the bridge continues. */
-async function bridgeLine(q:PadWork,job:Job):Promise<{ohms:number;from:string}>{
- const z0=q.device.outcome!.z0;if(!q.lines.length)return 'lines' in job?q.device.outcome!.line?{ohms:q.device.outcome!.line.ohms,from:'由匹配算出的線'}:{ohms:job.lineOhms??z0,from:'校正用的線'}:{ohms:z0,from:'沒有多的線，用檔案的參考阻抗'};
- const rows=[];for(const l of q.lines)rows.push((await runCalibration(withDevice(job,l))).rows.flatMap(r=>'s' in r?[r]:[]));const at=rows.map(r=>new Set(r.map(p=>p.hz))),{low}=checkLines(rows.map(r=>r.filter(p=>at.every(a=>a.has(p.hz)))),z0);return {ohms:low.reduce((s,l)=>s+l.ohms,0)/low.length,from:'由沒用到的線算出'};
+function bridgeLine(q:PadWork,job:Job):{ohms:number;from:string}{
+ const z0=q.device.outcome!.z0,own=q.device.outcome!.line;if('lines' in job)return own?{ohms:own.ohms,from:'由匹配和傳輸線算出'}:{ohms:job.lineOhms??z0,from:'校正用的線'};
+ return q.line??{ohms:z0,from:'線的阻抗算不出來，用檔案的參考阻抗'};
 }
 /** After the calibration: what the pads add to a part between the ports, and the part without them. */
 export class PadsView{

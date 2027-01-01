@@ -1,50 +1,64 @@
-// Methods side by side on boards whose answer is known: what an unused line proves, and what it does not.
-const { test } = require('node:test'), assert = require('node:assert/strict'), { c, times, series, shunt, line, rlc, y, boards, device, grid, inv, add } = require('../support/boards.cjs');
-const { fitUniformLine, uniformLine, checkLines, lineError, PASS } = require('../../build/packages/calibration/line-check'), { compareMethods, recommended, distance, withLoadFromLines } = require('../../build/packages/calibration/compare'), { runCalibration } = require('../../build/packages/calibration/workflow');
-const hz = grid(1e8, 7e9, 277), jw = (w, v) => c(0, w * v), half = line(46, 90, .01), ideal = { kind: 'ideal' }, definitions = { short: ideal, open: ideal, load: ideal, thru: ideal };
-const points = (hz, f) => { const n = device(hz, f); return hz.map((f, k) => ({ hz: f, s: [0, 1].map(i => [0, 1].map(j => c(n.data[8 * k + 4 * i + 2 * j], n.data[8 * k + 4 * i + 2 * j + 1]))) })); };
-const near = (a, b, part) => assert.ok(Math.abs(a - b) <= part * Math.abs(b), `${a} is not ${b}`);
+// Methods held against the calibration with lines (Williams, Marks and Davidson 1991), on boards whose answer is known.
+const { test } = require('node:test'), assert = require('node:assert/strict'), { c, mul, sub, times, series, shunt, line, rlc, y, boards, device, grid, inv, add } = require('../support/boards.cjs');
+const { bound, closest, compareMethods, distance, largest, reference, relation } = require('../../build/packages/calibration/compare'), { runCalibration, withDevice } = require('../../build/packages/calibration/workflow');
+const hz = grid(1e8, 7e9, 139), jw = (w, v) => c(0, w * v), ideal = { kind: 'ideal' }, definitions = { short: ideal, open: ideal, load: ideal, thru: ideal }, size = z => Math.hypot(z.re, z.im), near = (a, b, by) => assert.ok(Math.abs(a - b) <= by, `${a} is not ${b}`);
+let seed = 7; const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647, some = r => { const a = 2 * Math.PI * random(); return c(r * Math.cos(a), r * Math.sin(a)); };
+const scale = (z, k) => c(z.re * k, z.im * k), product = (a, b) => a.map(r => [0, 1].map(j => add(mul(r[0], b[0][j]), mul(r[1], b[1][j])))), back = ([[a, b], [d, e]]) => { const n = inv(sub(mul(a, e), mul(b, d))); return [[mul(e, n), mul(scale(b, -1), n)], [mul(scale(d, -1), n), mul(a, n)]]; };
+const cascade = ([[a, b], [d, e]]) => { const n = inv(d); return [[mul(sub(mul(b, d), mul(a, e)), n), mul(a, n)], [mul(scale(e, -1), n), n]]; }, scattering = ([[a, b], [d, e]]) => { const n = inv(e); return [[mul(b, n), mul(sub(mul(a, e), mul(b, d)), n)], [n, mul(scale(d, -1), n)]]; }, turned = ([[a, b], [d, e]]) => [[e, d], [b, a]];
+/** Any device that gives back no more than it gets: a matrix made smaller than one. */
+const passive = part => { const m = [[some(random()), some(random())], [some(random()), some(random())]], most = Math.sqrt(m.flat().reduce((s, z) => s + size(z) ** 2, 0)); return m.map(r => r.map(z => scale(z, part / most))); };
+const close = r => [[add(c(1), some(r * random())), some(r * random())], [some(r * random()), add(c(1), some(r * random()))]], reciprocal = m => { const d = sub(mul(m[0][0], m[1][1]), mul(m[0][1], m[1][0])), a = Math.atan2(d.im, d.re) / 2, n = inv(c(Math.sqrt(size(d)) * Math.cos(a), Math.sqrt(size(d)) * Math.sin(a))); return m.map(r => r.map(z => mul(z, n))); };
+const apply = (x, y1, s) => scattering(product(product(x, cascade(s)), turned(back(y1))));
 
-test('a uniform line is found whatever its impedance, delay and loss', () => {
-  for (const [ohms, ps, loss] of [[41, 48, .004], [50.5, 400, .02], [75, 12, .001], [30, 1500, .08]]) { const p = points(hz, line(ohms, ps, loss)), f = fitUniformLine(p, 50); near(f.ohms, ohms, 1e-6); near(f.seconds, ps * 1e-12, 1e-6); near(f.loss, loss, 1e-4); assert.ok(lineError([p], 50, 7e9) < 1e-9); const u = uniformLine(f, hz[40], 50); near(u[0], p[40].s[0][0].re, 1e-5); }
-  assert.throws(() => fitUniformLine(points(hz.slice(0, 3), line(50, 50)), 50), /太少/); assert.throws(() => checkLines([], 50), /沒有線可以驗證/);
+test('equations (3) and (14) to (19): the two matrices come back from three devices, and no passive device differs by more than the bound', () => {
+  let tight = 0;
+  for (let n = 0; n < 200; n++) {
+    const r = 1e-3, x = reciprocal(close(r)), y1 = close(r), three = [[0, 0], [.4, 0], [0, .4]].map(([a, b]) => [[add(c(a), some(.2)), c(.6, -.5)], [c(.6, -.5), add(c(b), some(.2))]]), got = relation(three.map(s => apply(x, y1, s)), three); for (const [a, b] of [[got.x, x], [got.y, y1]]) a.flat().forEach((z, k) => assert.ok(size(sub(z, b.flat()[k])) < 1e-9));
+    const most = bound(x, y1, [[c(1), c(0)], [c(0), c(1)]]);
+    for (let k = 0; k < 60; k++) { const s = passive(1), m = apply(x, y1, s), off = Math.max(...[[0, 0], [1, 1]].map(([i, j]) => size(sub(m[i][j], s[i][j]))), ...[[0, 1], [1, 0]].map(([i, j]) => size(sub(m[i][j], s[i][j])) / size(s[i][j]))); assert.ok(off <= most * (1 + 20 * r), `${off} ${most}`); tight = Math.max(tight, off / most); }
+  }
+  assert.ok(tight > .5, 'the bound is not far above what happens: ' + tight);
+  // The first-order terms themselves, one element at a time.
+  const e = 1e-6, unit = () => [[c(1), c(0)], [c(0), c(1)]], at = (k, i, j) => { const q = [unit(), unit()]; q[k][i][j] = add(q[k][i][j], c(e)); return bound(q[0], q[1], unit()) / e; }; for (const [k, i, j] of [[0, 0, 0], [0, 1, 1], [0, 0, 1], [0, 1, 0], [1, 0, 0], [1, 1, 1], [1, 0, 1], [1, 1, 0]]) near(at(k, i, j), 1, 1e-5);
 });
-test('the limit is the last frequency before the smoothed error passes 5 %, found from the low end upwards', () => {
-  // An error that grows with the square of the frequency, the same size on all four parameters.
-  const bad = (f, at) => points(hz, f).map((p, k) => ({ ...p, s: p.s.map(r => r.map(z => c(z.re + .05 * (p.hz / at) ** 2 * (k % 2 ? 1 : -1), z.im))) })), k = checkLines([bad(line(41, 48), 4e9), bad(line(41, 24), 4e9)], 50);
-  assert.ok(!k.whole && Math.abs(k.limit - 4e9) < 1.5e8, String(k.limit)); near(k.lines[0].ohms, 41, .005); near(k.each[hz.findIndex(f => f >= 2e9)], .05 / 4, .1); assert.equal(PASS, .05);
-  // One odd point is smoothed away; a line that never fits has no limit at all.
-  const one = points(hz, line(41, 48)); one[100] = { ...one[100], s: one[100].s.map(r => r.map(z => c(z.re + .1, z.im))) }; const q = checkLines([one], 50); assert.ok(q.whole); assert.equal(q.limit, hz.at(-1));
-  assert.equal(checkLines([points(hz, line(41, 48)).map((p, k) => ({ ...p, s: p.s.map(r => r.map(z => c(z.re + (k % 2 ? .3 : -.3), z.im))) }))], 50).limit, 0);
+test('equations (7) and (8): a line of another impedance seen from planes further out', () => {
+  const zc = c(41, -1.5), turn = c(.01, .3), r = reference(50, zc, turn), d = sub(mul(r[0][0], r[1][1]), mul(r[0][1], r[1][0])); near(d.re, 1, 1e-12); near(d.im, 0, 1e-12); near(bound(back(r), back(r), r), 0, 1e-12);
+  // A through between the planes of the lines is a piece of line, backwards, between planes that lie further out on either side.
+  const s = scattering(product(product(back(r), cascade([[c(0), c(1)], [c(1), c(0)]])), turned(r))), zn = c(zc.re / 50, zc.im / 50), g = c(-2 * turn.re, -2 * turn.im), ch = c(Math.cosh(g.re) * Math.cos(g.im), Math.sinh(g.re) * Math.sin(g.im)), sh = c(Math.sinh(g.re) * Math.cos(g.im), Math.cosh(g.re) * Math.sin(g.im)), den = add(scale(ch, 2), mul(add(zn, inv(zn)), sh)); const t = inv(den); near(size(sub(s[1][0], scale(t, 2))), 0, 1e-12); near(size(sub(s[0][0], mul(mul(sub(zn, inv(zn)), sh), t))), 0, 1e-12);
 });
-test('errors within a tenth of each other are equal, then fewer boards win; a method that needs outside values comes last', () => {
-  const r = (key, error, boards, given, limit = 4e9) => ({ key, error, boards, given, limit });
-  assert.equal(recommended([r('a', .0183, 3, false), r('b', .0178, 4, false)]), 'a'); assert.equal(recommended([r('a', .03, 3, false), r('b', .0178, 4, false)]), 'b'); assert.equal(recommended([r('a', .0183, 3, false), r('b', .001, 4, true)]), 'a');
-  assert.equal(recommended([r('a', undefined, 3, false), r('b', .02, 4, true)]), 'b'); assert.equal(recommended([r('a', .4, 3, false, 0)]), undefined); assert.equal(recommended([]), undefined); assert.equal(recommended([r('a', 9e-5, 3, false), r('b', 1e-9, 4, false)]), 'a', 'both are nothing');
-});
-const world = (load, more = {}) => {
-  const b = boards(hz, half, half), short = y(rlc(0, 6e-11)), open = w => c(0, w * 4e-14), dut = b.through(w => times(shunt(jw(w, 1.4e-13)), series(rlc(.14, 4.5e-10, 5.4e-12)(w)), shunt(jw(w, 1.2e-13)))), measured = { short: b.behind(short), open: b.behind(open), load: b.behind(load) }, l = [[41, 24], [41, 48]].map(v => b.through(line(...v)));
-  const lines = (...n) => ({ dut, lines: [{ lengthM: 0, picks: [b.through()] }, ...n.map(k => ({ lengthM: [4e-3, 8e-3][k], picks: [l[k]] }))], reflect: [measured.short], reflectKind: 'short', plane: 'thru-midpoint' });
-  return [{ key: 'solt', job: { method: 'solt', dut, measured, thru: [b.through()], definitions }, lines: l, boards: 4, given: true }, { key: 'lrm', job: { method: 'lrm', dut, measured, thru: b.through(), loadOhms: 51.3 }, lines: l, boards: 3, given: false }, { key: 'lrrm', job: { method: 'lrrm', dut, measured, thru: b.through(), loadOhms: 51.3 }, lines: l, boards: 4, given: false },
-    { key: 'trl', job: { method: 'trl', ...lines(1) }, lines: [l[0]], boards: 3, given: true }, { key: 'mtrl', job: { method: 'mtrl', ...lines(0, 1) }, lines: [], boards: 4, given: true }, ...(more.entries ?? [])];
+const half = line(46, 90, .01), ZC = 41, LOAD = 51.3, part = w => times(shunt(jw(w, 1.4e-13)), series(rlc(.14, 4.5e-10, 5.4e-12)(w)), shunt(jw(w, 1.2e-13)));
+const world = (load, ohms = LOAD) => {
+  const b = boards(hz, half, half), measured = { short: b.behind(y(rlc(0, 6e-11))), open: b.behind(w => c(0, w * 4e-14)), load: b.behind(load) }, l = [24, 48].map(ps => b.through(line(ZC, ps))), dut = b.through(part);
+  const lines = (...n) => ({ dut, lines: [{ lengthM: 0, picks: [b.through()] }, ...n.map(k => ({ lengthM: [4e-3, 8e-3][k], picks: [l[k]] }))], reflect: [measured.short], reflectKind: 'short', plane: 'thru-midpoint', load: measured.load, loadOhms: LOAD });
+  return { b, entries: [{ key: 'lrm', job: { method: 'lrm', dut, measured, thru: b.through(), loadOhms: ohms }, given: false }, { key: 'lrrm', job: { method: 'lrrm', dut, measured, thru: b.through(), loadOhms: ohms }, given: false }, { key: 'solt', job: { method: 'solt', dut, measured, thru: [b.through()], definitions }, given: true },
+    { key: 'solr', job: { method: 'solt', dut, measured, thru: [b.through()], definitions: { ...definitions, thru: { kind: 'unknown' } } }, given: true }, { key: 'mtrl', job: { method: 'mtrl', ...lines(0, 1) }, given: false, benchmark: true }, { key: 'trl', job: { method: 'trl', ...lines(1) }, given: false, shares: true }] };
 };
-const simple = y(rlc(51.3, 1.8e-10));
+const simple = y(rlc(LOAD, 1.8e-10)), row = (q, k) => q.rows.find(r => r.key === k);
 
-test('with a load that is a resistor and an inductance LRM passes everywhere; ideal standards and a line taken as 50 ohm do not give the device', async () => {
-  const q = await compareMethods(world(simple)), at = k => q.rows.find(r => r.key === k); assert.equal(q.best, 'lrm'); assert.equal(q.lead, 'lrm'); assert.equal(q.top, 7e9); assert.ok(at('lrm').check.whole && at('lrm').error < 1e-6 && at('lrrm').error < 1e-6);
-  for (const k of ['lrm', 'lrrm']) { near(at(k).part.farads, 5.4e-12, 1e-6); near(at(k).part.henries, 4.5e-10, 1e-6); } assert.equal(at('lrm').apart, undefined); assert.ok(at('lrrm').apart < 1e-7);
-  assert.ok(at('solt').error > .01 && at('solt').apart > .01, 'the reflects are not ideal'); near(at('lrm').check.lines[1].ohms, 41, 1e-5);
-  // The line of TRL passes although every impedance is off by 41 / 50: that is why its assumption counts.
-  assert.ok(at('trl').error < 1e-5); near(at('trl').part.farads, 5.4e-12 * 41 / 50, .02); assert.equal(at('mtrl').error, undefined); assert.equal(at('mtrl').check, undefined);
-  assert.ok(q.second.apart < 1e-3, 'the lines give the same load: ' + q.second.apart);
+test('methods that are right agree with the lines; ideal standards do not, by as much as the device shows or more', async () => {
+  const { entries } = world(simple), q = await compareMethods(entries); assert.equal(q.benchmark, 'mtrl'); assert.equal(q.lead, 'mtrl'); assert.equal(q.top, 7e9); assert.equal(row(q, 'mtrl').deviation, undefined);
+  for (const k of ['lrm', 'lrrm', 'trl']) { const d = row(q, k).deviation; assert.equal(d.hz.length, hz.length); assert.ok(largest(d) < 1e-3, `${k} ${largest(d)}`); assert.ok(Math.abs(d.seconds) < 1e-16); near(row(q, k).part.farads * 1e12, 5.4, .01); }
+  for (const k of ['solt', 'solr']) { const r = row(q, k); assert.ok(largest(r.deviation) > .01, k); assert.ok(r.deviation.seconds !== 0); }
+  assert.ok(['lrm', 'lrrm'].includes(closest(q).key)); assert.equal(closest({ ...q, rows: q.rows.slice(4) }), undefined, 'one line of the benchmark is no other method'); assert.equal(closest({ ...q, rows: q.rows.filter(r => r.key === 'solt' || r.key === 'mtrl') }).key, 'solt'); assert.equal(closest({ ...q, rows: [] }), undefined);
+  // The short lines say nothing at the lowest frequencies: those points are marked and do not count.
+  const d = row(q, 'lrm').deviation; assert.ok(!d.clear[0] && d.clear.at(-1)); assert.equal(largest(d, 1.5e8), undefined); assert.ok(largest(d, 3e9) <= largest(d)); assert.equal(largest(undefined), undefined);
 });
-test('a load that changes towards the top ends what is passed, and the second way of finding it shows how much that matters', async () => {
-  // One inductance stands for the load at all frequencies, so a capacitance beside it is missed.
-  const real = w => add(inv(c(51.3, w * 1.2e-9)), jw(w, 7e-14)), q = await compareMethods(world(real)), lrm = q.rows.find(r => r.key === 'lrm'); assert.ok(!lrm.check.whole && lrm.check.limit > 1.5e9 && lrm.check.limit < 6e9, String(lrm.check.limit)); assert.equal(q.best, 'lrm'); assert.equal(q.top, Math.max(lrm.check.limit, q.rows.find(r => r.key === 'lrrm').check.limit)); assert.ok(lrm.error < PASS); assert.ok(q.second.apart > .005 && q.second.apart < .1, String(q.second.apart));
-  const e = world(real)[1], fixed = await withLoadFromLines(e), true1 = await runCalibration({ ...e.job, admittance: f => { const v = real(2 * Math.PI * f); return c(v.re * 50, v.im * 50); } }), plain = await runCalibration(e.job); assert.ok(distance(fixed, true1, 6e9) < distance(plain, true1, 6e9) / 5, `${distance(fixed, true1, 6e9)} ${distance(plain, true1, 6e9)}`);
+test('a wrong resistance of the load shows as the reflection between both impedances, for any device', async () => {
+  // LRM with a load that is 10 % off measures relative to 55 ohm: Γ = 5 / 105 in both directions, and (15) adds three of them.
+  const { b, entries } = world(y(rlc(LOAD * 1.1, 0))), q = await compareMethods([entries[0], { ...entries[4], job: { ...entries[4].job, load: undefined, lineOhms: ZC } }]), d = row(q, 'lrm').deviation, g = .1 / 2.1; near(d.most.at(-1), 3 * g / Math.sqrt(1 - g * g), 2e-3); near(d.seconds * 1e12, 0, .02);
+  // Any device stays below it: a mismatch, a part across the line, next to nothing through.
+  for (const f of [series(c(30)), shunt(c(.03, .01)), series(c(0, 400)), times(shunt(c(.02)), series(c(20, 30)))]) { const pick = b.through(() => f), [x, z] = await Promise.all([entries[0].job, { ...entries[4].job, load: undefined, lineOhms: ZC }].map(j => runCalibration(withDevice(j, pick)))); const far = distance(x, z); assert.ok(far > .01 && far <= d.most.at(-1) * 1.1, String(far)); }
 });
-test('without lines nothing is recommended, a method that fails says why, and the work can be stopped', async () => {
-  const all = world(simple), none = await compareMethods(all.slice(0, 3).map(e => ({ ...e, lines: [] }))); assert.equal(none.best, undefined); assert.equal(none.top, 0); assert.equal(none.lead, 'lrm'); assert.ok(none.rows.every(r => r.part && r.error === undefined && (r.key === 'lrm' ? r.apart === undefined : r.apart > 0))); assert.equal(none.second, undefined);
-  const lrm = all[1], broken = { ...lrm, key: 'x', job: { ...lrm.job, measured: { ...lrm.job.measured, load: lrm.job.measured.short } } }, q = await compareMethods([broken, lrm]); assert.match(q.rows[0].reason, /看起來一樣/); assert.equal(q.best, 'lrm');
-  let seen = 0; assert.equal(await compareMethods(all, undefined, () => ++seen < 4), undefined); assert.equal(seen, 4); assert.equal(await withLoadFromLines(all[0]), undefined);
+test('planes that lie elsewhere are told apart from errors', async () => {
+  // The standards of SOLT at the far ends of pieces of line of 7 ps: its planes are further out by that much, and nothing else differs.
+  const { b, entries } = world(simple), out = line(50, 7), known = (f, n) => b.behind(w => { const [[a, q], [d, e]] = out(w), t = f(w); return [add(mul(d, c(1)), mul(e, t)), add(a, mul(q, t))].reduce((n1, n2) => mul(n1, inv(n2))); }), measured = { short: known(() => c(1e9)), open: known(() => c(0)), load: known(() => c(.02)) };
+  const thru = b.through(w => times(out(w), out(w))), job = { method: 'solt', dut: entries[0].job.dut, measured, thru: [thru], definitions }, q = await compareMethods([{ key: 'far', job, given: true }, { ...entries[4], job: { ...entries[4].job, load: undefined, lineOhms: ZC } }]), d = row(q, 'far').deviation;
+  assert.ok(Math.abs(d.seconds * 1e12 - 7) < .5, String(d.seconds)); assert.ok(largest(d) < .2, String(largest(d))); assert.ok(distance(row(q, 'far').outcome, row(q, 'mtrl').outcome) > .5, 'the device itself moves by both');
+});
+test('without lines there is no benchmark, a method that fails says why, and the work can be stopped', async () => {
+  const { entries: all } = world(simple), none = await compareMethods(all.slice(0, 3)); assert.equal(none.benchmark, undefined); assert.equal(none.lead, 'lrm'); assert.ok(none.rows.every(r => r.part && r.deviation === undefined)); assert.equal(closest(none), undefined);
+  const lrm = all[0], broken = { ...lrm, key: 'x', job: { ...lrm.job, measured: { ...lrm.job.measured, load: lrm.job.measured.short } } }, q = await compareMethods([broken, lrm, all[4]]); assert.match(q.rows[0].reason, /看起來一樣/); assert.equal(q.rows[0].deviation, undefined); assert.equal(closest(q).key, 'lrm');
+  const lost = { ...all[4], job: { ...all[4].job, lines: all[4].job.lines.slice(0, 2) } }, without = await compareMethods([lrm, lost]); assert.equal(without.benchmark, undefined); assert.ok(without.rows[1].reason); assert.equal(without.lead, 'lrm');
+  let calls = 0; assert.equal(await compareMethods(all, undefined, () => ++calls < 4), undefined); assert.equal(calls, 4); calls = 0; assert.equal(await compareMethods(all, undefined, () => ++calls < 9), undefined); assert.equal(calls, 9);
+  const other = await runCalibration(withDevice(lrm.job, { ...lrm.job.dut, network: { ...lrm.job.dut.network, freqHz: Float64Array.from(hz, f => f + 5e6) } })).catch(() => undefined); assert.equal(other, undefined);
 });
