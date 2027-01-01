@@ -5,10 +5,12 @@ Only the resistance of the load at 0 Hz is told: 49 ohms, what the authors measu
 
 Is the arithmetic right?
 - LRM and LRRM against the equations of Hayden's patent (hayden_lrrm.py).
-- The capacitance of the lines against the formula of Williams and Marks, worked out here with scikit-rf's multiline
-  TRL, and the finished device against scikit-rf's NISTMultilineTRL when it is given that capacitance.
+- The capacitance of the lines against the same least squares worked out here with SciPy, on scikit-rf's multiline
+  TRL: a resistor with an inductance and a capacitance, with or without a short line in front. And the finished device against scikit-rf's NISTMultilineTRL when it is given that capacitance.
 Is the result right?
-- The impedance of the lines against the authors' simulation of their cross section.
+- The impedance of the lines against the authors' simulation of their cross section, and whether it stays the same when
+  the files end earlier, or when only one line is used. Their phase constant is 2.4 % below the simulated one: with the
+  measured one and the simulated inductance, which the board material does not change, it would be 53.9 instead of 52.6 ohms.
 - The step in the line against a multiline TRL that takes its impedance from that simulation. Both use the same lines, so
   this shows what the load does, not that either is the truth."""
 import hashlib
@@ -26,6 +28,7 @@ import numpy as np
 import skrf as rf
 from public_data import urlopen
 from reference_published_tug import by_all_lines
+from scipy.optimize import least_squares
 from skrf.calibration import NISTMultilineTRL
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -46,11 +49,13 @@ const { runCalibration } = require('./build/packages/calibration/workflow');
 const x = JSON.parse(require('node:fs').readFileSync(0, 'utf8')), fifty = { re: 50, im: 0 }; let id = 0;
 const net = v => ({ sourceId: 'n' + ++id, ports: 2, waveDef: 'power', z0: [fifty, fifty], freqHz: Float64Array.from(x.f), data: Float64Array.from(v), mask: new Uint8Array(4 * x.f.length).fill(1) });
 const n = Object.fromEntries(Object.entries(x.nets).map(([k, v]) => [k, net(v)])), two = k => ({ network: n[k], ports: [0, 1] }), ends = k => [0, 1].map(p => ({ network: n[k], ports: [p] }));
+const upTo = (v, to) => v && typeof v === 'object' ? Array.isArray(v) ? v.map(q => upTo(q, to)) : v.network ? { ...v, network: { ...v.network, sourceId: 'n' + ++id, freqHz: v.network.freqHz.slice(0, to), data: v.network.data.slice(0, 8 * to), mask: v.network.mask.slice(0, 4 * to) } } : Object.fromEntries(Object.entries(v).map(([k, q]) => [k, upTo(q, to)])) : v;
 (async () => {
   const out = [], dut = two('dut'), load = ends('match'), loadOhms = x.ohms;
   for (const j of x.jobs) {
-    const o = await runCalibration(j.lines ? { method: j.lines.length > 2 ? 'mtrl' : 'trl', dut, lines: j.lines.map(k => ({ lengthM: x.lengths[k], picks: [two('line' + k)] })), reflect: [ends('open')], reflectKind: 'open', plane: 'thru-midpoint', load, loadOhms }
-      : { method: j.method, dut, thru: two('line0'), measured: { short: ends('short'), open: ends('open'), load }, loadOhms, ...(j.plain ? { admittance: () => ({ re: 50 / x.ohms, im: 0 }) } : {}) });
+    const given = j.lines ? { method: j.lines.length > 2 ? 'mtrl' : 'trl', dut, lines: j.lines.map(k => ({ lengthM: x.lengths[k], picks: [two('line' + k)] })), reflect: [ends('open')], reflectKind: 'open', plane: 'thru-midpoint', load, loadOhms }
+      : { method: j.method, dut, thru: two('line0'), measured: { short: ends('short'), open: ends('open'), load }, loadOhms, ...(j.plain ? { admittance: () => ({ re: 50 / x.ohms, im: 0 }) } : {}) };
+    const o = await runCalibration(j.to ? upTo(given, j.to) : given);
     out.push({ load: o.load, line: o.line, lost: o.lineLost, rows: o.rows.map(r => r.s ? { s: r.s.flat().flatMap(z => [z.re, z.im]), fine: !r.weak && !r.suspect } : null) });
   }
   process.stdout.write(JSON.stringify(out));
@@ -73,6 +78,8 @@ z_simulated = np.interp(f, simulated[:, 0], simulated[:, 3]) + 1j * np.interp(f,
 
 flat = lambda a: np.stack([a.real, a.imag], -1).ravel().tolist()
 jobs = [dict(method='lrm'), dict(method='lrrm'), dict(lines=[0, 1, 2, 3, 4, 5]), dict(lines=[0, 3]), dict(lines=[0, 4]), dict(lines=[0, 1]), dict(method='lrm', plain=True), dict(method='lrrm', plain=True)]
+TOPS = (10, 15, 20, 30, 40)
+jobs += [dict(lines=[0, 1, 2, 3, 4, 5], to=int(np.sum(f <= top * 1e9))) for top in TOPS]
 done = subprocess.run(['node', '-e', JS], cwd=ROOT, text=True, capture_output=True, input=json.dumps(dict(
     f=f.tolist(), ohms=OHMS, lengths=LENGTHS.tolist(), jobs=jobs,
     nets={**{f'line{i}': flat(n.s) for i, n in enumerate(lines)}, 'short': flat(short.s), 'open': flat(opened.s), 'match': flat(match.s), 'dut': flat(dut.s)})))
@@ -118,23 +125,49 @@ for (method, opens), got, bare in zip((('lrm', None), ('lrrm', both(opened))), a
     report[method] = dict(henries=got['load']['henries'], henries_from_hayden=henries, fine_points=int(fine.sum()), difference_from_hayden=worst(s, hayden_lrrm.correct(dut.s, x, y), fine),
                           difference_from_multiline=apart(s, fine), without_the_inductance=apart(*taken(bare)))
 
-# 2. The impedance of the lines. Williams and Marks: C = Re[gamma / (j w R) (1 + G) / (1 - G)] towards 0 Hz, G relative
-# to the lines; a + b w² is fitted with the weights that the best pair of lines gives.
+# 2. The impedance of the lines: C of gamma / (jwC) so that the loads are resistors of known value with an inductance in line
+# and a capacitance across both, or the same behind a short line; the lower BIC decides. One C for both ports.
 loads = [match.s[:, p, p] for p in (0, 1)]
 gamma, corrected = cal.gamma, relative_to_the_lines(match.s)
-each = [(gamma / (1j * w * OHMS) * (1 + corrected[:, p, p]) / (1 - corrected[:, p, p])).real for p in (0, 1)]
 turn = [abs(np.sin(gamma.imag * (a - b))) for i, a in enumerate(LENGTHS) for b in LENGTHS[:i]]
-weight = np.max(turn, axis=0)  # numpy squares it
-capacitance = [np.polynomial.polynomial.polyfit((w / w[-1]) ** 2, c, 1, w=weight)[0] for c in each]
-here = float(np.mean(capacitance))
+weight = np.max(turn, axis=0)
+first = np.average(gamma.imag / w, weights=weight ** 2) / OHMS
+
+
+def missed(x, size):
+    zc, out = gamma / (1j * w * first * np.exp(x[0])), []
+    for p in (0, 1):
+        # Inductance in nH, capacitance in pF, the line in ln(Z / R) and ps.
+        nh, pf, *ahead = x[1 + p * size:1 + (p + 1) * size]
+        z = 1 / (1 / (OHMS + 1j * w * nh * 1e-9) + 1j * w * pf * 1e-12)
+        if ahead:
+            z0, t = OHMS * np.exp(ahead[0]), np.tan(w * ahead[1] * 1e-12)
+            z = z0 * (z + 1j * z0 * t) / (z0 + 1j * z * t)
+        d = weight * ((z - zc) / (z + zc) - corrected[:, p, p])
+        out += [d.real, d.imag]
+    return np.concatenate(out)
+
+
+def lowest(size, count):
+    low, high = ([-1] + [-.5, 0, -1.5, 0][:size] * 2), ([1] + [1.5, .5, 1.5, 9][:size] * 2)
+    rng = np.random.default_rng(3)
+    tries = [least_squares(missed, [0, *rng.uniform(low[1:], high[1:])], args=(size,), bounds=(low, high), x_scale=np.array(high, float)) for _ in range(count)]
+    return min(tries, key=lambda q: q.cost)
+
+
+found = {size: lowest(size, count) for size, count in ((2, 6), (4, 24))}
+many = 4 * len(f)
+bic = {size: many * np.log(2 * q.cost / many) + len(q.x) * np.log(many) for size, q in found.items()}
+here = float(first * np.exp(found[min(bic, key=bic.get)].x[0]))
 line = answer[2]['line']
 s, fine = taken(answer[2])
 at = abs(f - 10e9).argmin()
 impedance = gamma / (1j * w * line['farads'])
 report['lines'] = dict(farads_per_m=line['farads'], farads_per_m_worked_out_here=here, ohms=line['ohms'], ports=line['ports'],
-                       ohms_at_10_ghz=float(impedance[at].real), simulated_at_10_ghz=float(z_simulated[at].real),
+                       ohms_at_10_ghz=float(impedance[at].real), simulated_at_10_ghz=float(z_simulated[at].real), misfit=line['misfit'], parts=line['parts'],
+                       ohms_at_10_ghz_when_files_end_at={f'{top} GHz': float((gamma[at] / (1j * w[at] * got['line']['farads'])).real) for top, got in zip(TOPS, answer[8:])},
                        fine_points=int(fine.sum()), difference_from_scikit_rf=worst(s, relative_to_50(dut.s, impedance), fine),
-                       difference_from_simulated_impedance=worst(s, held, fine))
+                       difference_from_simulated_impedance=apart(s, fine))
 for name, got in (('line_5.5mm', answer[3]), ('line_6.5mm', answer[4]), ('line_0.5mm', answer[5])):
     s, fine = taken(got)
     report[name] = dict(ohms=got['line']['ohms'], ports=got['line']['ports'], fine_points=int(fine.sum()))
@@ -144,7 +177,7 @@ out.mkdir(parents=True, exist_ok=True)
 (out / 'load-value.json').write_text(json.dumps(report, indent=2))
 print(json.dumps(report, indent=1))
 assert len(f) == 197
-# The two loads of this board are 6 % apart, and LRRM takes them for equal: 0.14 up to 20 GHz. With the short and the open alone it
+# The two loads of this board are not quite alike, and LRRM takes them for equal: 0.14 up to 20 GHz. With the short and the open alone it
 # was 0.10, but on the coaxial set, where the loads are alike and short and open look alike at some frequencies, 0.23 instead of 0.006.
 for method, limits in (('lrm', {'5 GHz': .11, '20 GHz': .22}), ('lrrm', {'5 GHz': .08, '20 GHz': .15})):
     q = report[method]
@@ -152,8 +185,9 @@ for method, limits in (('lrm', {'5 GHz': .11, '20 GHz': .22}), ('lrrm', {'5 GHz'
     assert all(q['difference_from_multiline'][k] < v for k, v in limits.items()), (method, q)
     assert all(q['difference_from_multiline'][k] < q['without_the_inductance'][k] for k in ('20 GHz', '50 GHz')), (method, q)
 q = report['lines']
-assert abs(q['farads_per_m'] / here - 1) < 1e-4, q  # the two programs weight the lines in different ways
-assert q['fine_points'] >= 190 and q['difference_from_scikit_rf'] < .002 and q['difference_from_simulated_impedance'] < .01, q
-assert abs(q['ohms_at_10_ghz'] / q['simulated_at_10_ghz'] - 1) < .01, q
-for name in ('line_5.5mm', 'line_6.5mm'):
+assert abs(q['farads_per_m'] / here - 1) < 2e-3, q  # the two programs weight the lines in different ways
+assert q['fine_points'] >= 190 and q['difference_from_scikit_rf'] < .002 and q['difference_from_simulated_impedance']['50 GHz'] < .02, q
+assert abs(q['ohms_at_10_ghz'] / q['simulated_at_10_ghz'] - 1) < .01 and abs(q['ports'][0] / q['ports'][1] - 1) < .02, q
+assert all(abs(v / q['ohms_at_10_ghz'] - 1) < .02 for v in q['ohms_at_10_ghz_when_files_end_at'].values()), q
+for name in ('line_5.5mm', 'line_6.5mm', 'line_0.5mm'):
     assert abs(report[name]['ohms'] / q['ohms'] - 1) < .01, (name, report[name])

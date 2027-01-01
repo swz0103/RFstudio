@@ -7,7 +7,7 @@ import {delayInNanoseconds} from '../model/delay-unit';
 export {validatePlots} from '../model/plot-validation';
 import {bookOf,parseDrawingBook,type DrawingBook} from '../rf-visio/book';
 import {linesFromFiles,parseCalibration,storedCalibration,usesInstrument,usesLineLoad,usesLoadOhms,usesReflectMatch,type CalibrationSetup} from '../model/calibration-setup';
-import {parseTools,storedTools,usesOffsetLine,usesPortLoss,type ToolSettings} from '../model/tool-settings';
+import {parseTools,storedTools,usesOffsetLine,usesPortLoss,usesUncertainty,type ToolSettings} from '../model/tool-settings';
 import {JsonProjectSizeError,LIMITS,pack,unpack,validateMetadata,type Archive} from './archive';
 export function workspaceMetadata(sources:Source[],plots:Plot[],plotView?:PlotView,overviewColumns?:OverviewColumns,view:Archive['view']=null,diagram?:DrawingBook,calibration?:CalibrationSetup,settings?:ToolSettings){
  const ids=new Set(sources.map(s=>s.id)),cal=storedCalibration(calibration,ids),tools=storedTools(settings,ids);
@@ -15,7 +15,7 @@ export function workspaceMetadata(sources:Source[],plots:Plot[],plotView?:PlotVi
  const checked=validatePlots(plots,sources);
  const selection=validatePlotView(plotView,checked);
  const columns=validateOverviewColumns(overviewColumns);
- return {...(tools?{tools}:{}),...(cal?{calibration:cal}:{}),...(drawn?{diagram:drawn}:{}),...(columns===1?{}:{overviewColumns:columns}),...(selection===undefined?{}:{plotView:selection}),format:'RF Studio Project' as const,version:usesLoadOhms(cal)||usesOffsetLine(tools)||usesPortLoss(tools)?13:usesLineLoad(cal)||cal&&linesFromFiles(cal)?12:usesInstrument(cal)?11:usesReflectMatch(cal)?10:tools?9:usesLater(sources,checked)?8:cal?7:drawn?6:sources.some(s=>s.edits)||usesFigureExtras(checked)?5:hasEngineeringProjection(checked,view)?4:checked.some(p=>p.traces.some(t=>t.derivation))?3:2,plots:checked,operations:checked.flatMap(p=>p.traces.map(t=>({sourceId:t.sourceId,algorithm:t.derivation?'curve-math':'plot-view',version:t.derivation?1:2,parameters:{plotId:p.id,traceId:t.id,param:t.param,mode:t.mode,kind:p.kind,grid:p.grid,...(t.projectionVersion===2?{projectionVersion:'2'}:{}),...(t.derivation?{derivation:JSON.stringify(t.derivation)}:{})}})))};
+ return {...(tools?{tools}:{}),...(cal?{calibration:cal}:{}),...(drawn?{diagram:drawn}:{}),...(columns===1?{}:{overviewColumns:columns}),...(selection===undefined?{}:{plotView:selection}),format:'RF Studio Project' as const,version:usesLoadOhms(cal)||usesOffsetLine(tools)||usesPortLoss(tools)||usesUncertainty(tools)?13:usesLineLoad(cal)||cal&&linesFromFiles(cal)?12:usesInstrument(cal)?11:usesReflectMatch(cal)?10:tools?9:usesLater(sources,checked)?8:cal?7:drawn?6:sources.some(s=>s.edits)||usesFigureExtras(checked)?5:hasEngineeringProjection(checked,view)?4:checked.some(p=>p.traces.some(t=>t.derivation))?3:2,plots:checked,operations:checked.flatMap(p=>p.traces.map(t=>({sourceId:t.sourceId,algorithm:t.derivation?'curve-math':'plot-view',version:t.derivation?1:2,parameters:{plotId:p.id,traceId:t.id,param:t.param,mode:t.mode,kind:p.kind,grid:p.grid,...(t.projectionVersion===2?{projectionVersion:'2'}:{}),...(t.derivation?{derivation:JSON.stringify(t.derivation)}:{})}})))};
 }
 /** Forms of project this program reads. */
 export const VERSIONS:readonly number[]=[2,3,4,5,6,7,8,9,10,11,12,13];
@@ -41,7 +41,7 @@ export function projectCalibration(a:{version:number;calibration?:unknown},sourc
 /** Settings of the analysis tools stored with format 9: without them an older program would judge by another specification. */
 export function projectTools(a:{version:number;tools?:unknown},sources:readonly Source[]):ToolSettings|undefined{
  if(a.tools===undefined)return undefined;if(a.version<9)throw Error('分析工具的設定需要專案格式 V9');
- const t=parseTools(a.tools,new Set(sources.map(s=>s.id)));if(a.version<13&&usesOffsetLine(t))throw Error('不在正中央的帶線需要專案格式 V13');if(a.version<13&&usesPortLoss(t))throw Error('各級之間的回波損耗需要專案格式 V13');return t;
+ const t=parseTools(a.tools,new Set(sources.map(s=>s.id)));if(a.version<13&&usesOffsetLine(t))throw Error('不在正中央的帶線需要專案格式 V13');if(a.version<13&&usesPortLoss(t))throw Error('各級之間的回波損耗需要專案格式 V13');if(a.version<13&&usesUncertainty(t))throw Error('規格檢查的不確定度需要專案格式 V13');return t;
 }
 export async function packWorkspace(sources:Source[],plots:Plot[],plotView?:PlotView,overviewColumns?:OverviewColumns,view:Archive['view']=null,diagram?:DrawingBook,calibration?:CalibrationSetup,tools?:ToolSettings){const meta=workspaceMetadata(sources,plots,plotView,overviewColumns,view,diagram,calibration,tools);const a=await pack(sources,null);return {...a,...meta};}
 /** Encode once, using the exact UTF-8 file size checked by the project reader. */

@@ -1,7 +1,9 @@
+import {commonGrid} from '../analysis/two-port-workspace';
 import {usable,index,type Network,type NetworkView} from '../model/network';
-import {add,assertComplex,div,mul,scale,sub,type Complex} from '../rf-core/complex';
+import {add,assertComplex,div,magnitude,mul,scale,sub,type Complex} from '../rf-core/complex';
 import type {ComplexMatrix} from '../rf-core/matrix';
-import {abcdToScattering,scatteringToAbcd} from '../rf-core/two-port';
+import {removeFixtures} from '../rf-core/network-matrix';
+import {abcdToScattering} from '../rf-core/two-port';
 /* A part soldered in line between two ports, and the pads it stands on. The board is read as a branch between the ports
  * with a capacitor to ground on either side: the branch is −1/Y21, what is left of Y11 and Y22 are the capacitors. */
 const one:Complex={re:1,im:0},TAU=2*Math.PI;
@@ -42,11 +44,10 @@ function change(n:NetworkView,by:(s:ComplexMatrix,k:number,w:number)=>ComplexMat
  for(let k=0;k<count;k++)try{if(!good(n,k))continue;by(pointOf(n,k),k,TAU*n.freqHz.at(k)!).forEach((r,i)=>r.forEach((c,j)=>{assertComplex(c);const a=index(n,k,i,j);data[a]=c.re;data[a+1]=c.im;mask[a/2]=1}))}catch{mask.fill(0,4*k,4*k+4)}
  return {ports:2,waveDef:'power',freqHz:Float64Array.from({length:count},(_,k)=>n.freqHz.at(k)!),data,mask,z0:n.z0,sourceId:n.sourceId,...(n.quality?{quality:Uint8Array.from({length:count},(_,k)=>n.quality!.at(k)!)}:{}),...(n.gaps?{gaps:n.gaps}:{})};
 }
-/** Chain matrix without an admittance to ground at either end and without an impedance in line, half of it on each side. */
+/** Without an admittance to ground at either end and without an impedance in line, half of it on each side: two small fixtures. */
 const strip=(s:ComplexMatrix,z0:number,[y1,y2]:readonly [Complex,Complex],z:Complex):ComplexMatrix=>{
- let [[a,b],[c,d]]=scatteringToAbcd(s,z0);const h=scale(z,.5);
- c=sub(c,mul(y1,a));d=sub(d,mul(y1,b));a=sub(a,mul(b,y2));c=sub(c,mul(d,y2));
- a=sub(a,mul(h,c));b=sub(b,mul(h,d));b=sub(b,mul(a,h));d=sub(d,mul(c,h));return abcdToScattering([[a,b],[c,d]],z0);
+ const h=scale(z,.5);if(!magnitude(y1)&&!magnitude(y2)&&!magnitude(h))return s;
+ return removeFixtures(s,abcdToScattering([[one,h],[y1,add(one,mul(y1,h))]],z0),abcdToScattering([[add(one,mul(h,y2)),h],[y2,one]],z0)).value;
 };
 /** Take pads off by their values: a capacitor to ground at either port, then an inductance in line, half on each side. */
 export const removePads=(n:NetworkView,farads:readonly [number,number],henries=0):Network=>change(n,(s,_k,w)=>strip(s,n.z0[0].re,[{re:0,im:w*farads[0]},{re:0,im:w*farads[1]}],{re:0,im:w*henries}));
@@ -56,7 +57,7 @@ export const removePads=(n:NetworkView,farads:readonly [number,number],henries=0
 export interface PadBoards{readonly farads:readonly [number,number];/** Between the empty pads. */readonly gapFarads:number;/** Of the pads; only with a bridged board. */readonly henries?:number|undefined;readonly bridgeHenries?:number|undefined;/** Highest frequency for the capacitors. */readonly to:number;/** The device without what the boards show of its pads. */readonly network:Network}
 /** Without a bridged board only the capacitors are measured, and `henries` is taken off as the inductance. */
 export function padsFromBoards(device:NetworkView,empty:NetworkView,bridged:NetworkView|undefined,lineOhms:number,henries=0):PadBoards{
- const count=device.freqHz.length,z0=device.z0[0].re,boards=[empty,...(bridged?[bridged]:[])];for(const n of boards)if(n.ports!==2||n.freqHz.length!==count||n.z0[0].re!==z0||Array.from({length:count},(_,k)=>n.freqHz.at(k)!).some((f,k)=>Math.abs(f-device.freqHz.at(k)!)>1e-9*f))throw Error('空焊墊、短接焊墊和待測件的頻率點要相同');
+ const count=device.freqHz.length,z0=device.z0[0].re,boards=[empty,...(bridged?[bridged]:[])];for(const n of boards)if(n.ports!==2||n.freqHz.length!==count||n.z0[0].re!==z0||commonGrid([device,n]).hz.length!==count)throw Error('空焊墊、短接焊墊和待測件的頻率點要相同');
  const part=seriesPart(device),to=lowEnd(device,part),c=padShunt(empty,to),d=bridged&&padShunt(bridged,to),bridgeHenries=d&&lineOhms**2*(d.farads[0]+d.farads[1]-c.farads[0]-c.farads[1]),line=(n:NetworkView,k:number)=>div(one,branches(pointOf(n,k),z0).series),there=(k:number)=>boards.every(n=>good(n,k));
  // Series impedance of pads and bridge: what the bridged board has between its ports beyond the empty one.
  const left=(k:number)=>div(one,sub(line(bridged!,k),line(empty,k)));

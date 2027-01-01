@@ -1,6 +1,6 @@
 const test = require('node:test'), assert = require('node:assert/strict'), at = p => require('../../build/packages/' + p);
 const { cascade, gainRange } = at('rf-tools/budget'), { noiseCircle, noiseFactorAt, gainCircle, availableGain, inputMismatch, possibleNoise, quietestAt, topGain } = at('rf-tools/circles'), { lineOf, permittivityAt, planes, widthFor } = at('rf-tools/line-size');
-const { judge } = at('rf-tools/limits'), { filterMetrics } = at('rf-tools/filter-metrics'), { componentModel, likelyMount, valueAt } = at('rf-tools/component-model'), { parseTouchstone, readNoise } = at('parsers/touchstone');
+const { judge, repeatability, worstOf } = at('rf-tools/limits'), { studentFactor } = at('rf-core/student'), { filterMetrics } = at('rf-tools/filter-metrics'), { componentModel, likelyMount, valueAt } = at('rf-tools/component-model'), { parseTouchstone, readNoise } = at('parsers/touchstone');
 const ref = require('../fixtures/rf-tools/reference.json'), near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m ?? ''} ${a} vs ${b}`), db = x => 10 * Math.log10(x);
 const net = (rows, ports = 2, z = 50) => ({ ports, waveDef: 'power', freqHz: Float64Array.from(rows, r => r[0]), data: Float64Array.from(rows.flatMap(r => r.slice(1))), mask: new Uint8Array(rows.length * ports * ports).fill(1), z0: Array.from({ length: ports }, () => ({ re: z, im: 0 })), sourceId: 'x' });
 
@@ -110,6 +110,19 @@ test('limits look between the samples and never pass a range that was not measur
   const [a, b, c, d, e] = judge(n, [lim(1e9, 3e9, 'max', -9), lim(1e9, 1.5e9, 'max', -16), lim(2.5e9, 4e9, 'max', -5), lim(5e9, 6e9, 'max', 0), lim(1e9, 2e9, 'min', -15)]);
   assert.deepEqual([a, b, c, d, e].map(v => v.state), ['pass', 'fail', 'partial', 'none', 'fail']); near(a.margin, 1, 1e-9); near(b.worst, -15, 1e-9); assert.equal(b.at, 1.5e9); near(e.margin, -5, 1e-9);
   assert.throws(() => judge(n, [lim(2e9, 1e9, 'max', 0)]), /結束頻率/);
+});
+test('with an uncertainty there are four answers, with the limits of the guard band on the right side', () => {
+  const n = net([[1e9, .1, 0], [2e9, .1, 0]], 1), ask = (db, U, side = 'max') => judge(n, [{ i: 0, j: 0, from: 1e9, to: 2e9, side, db }], U === undefined ? undefined : () => U)[0].state;
+  assert.deepEqual([-19.4, -19.6, -20.4, -20.6].map(db => ask(db, .5)), ['pass', 'near-pass', 'near-fail', 'fail']); assert.deepEqual([-20.6, -20.4, -19.6, -19.4].map(db => ask(db, .5, 'min')), ['pass', 'near-pass', 'near-fail', 'fail']);
+  assert.deepEqual([-19.9, -20, -20.1].map(db => ask(db)), ['pass', 'pass', 'fail']); assert.deepEqual([-19.9, -20, -20.1].map(db => ask(db, 0)), ['pass', 'pass', 'fail']); assert.equal(ask(-10, NaN), 'partial', 'an uncertainty that is asked for but not known decides nothing');
+  const half = judge(n, [{ i: 0, j: 0, from: 1e9, to: 3e9, side: 'max', db: -19.9 }, { i: 0, j: 0, from: 1e9, to: 3e9, side: 'max', db: -20.1 }], () => .5); assert.deepEqual(half.map(v => v.state), ['partial', 'near-fail']);
+  assert.deepEqual([['pass', 'near-pass'], ['near-pass', 'near-fail', 'pass'], ['none', 'near-fail'], ['partial', 'fail'], ['pass', 'pass'], []].map(worstOf), ['near-pass', 'near-fail', 'partial', 'fail', 'pass', undefined]);
+});
+test('repeated measurements give the uncertainty of one reading, with the factor for so few of them', () => {
+  // scipy.stats.t.ppf(0.5 + 0.9545 / 2, n); table G.2 of JCGM 100:2008 gives 13.97, 4.53, 3.31, 2.87, 2.65, 2.32, 2.14.
+  for (const [n, t] of [[1, 13.96781148750255], [2, 4.526550760081986], [3, 3.306829920720108], [4, 2.8693151696963826], [5, 2.6486542542831177], [9, 2.3198094410224304], [19, 2.1404966299111416], [49, 2.0523231581424732], [200, 2.012579405071285]]) near(studentFactor(n), t, 1e-11 * t); near(studentFactor(7, .95), 2.364624251592784, 1e-11); for (const bad of [0, 1.5, -1, NaN]) assert.throws(() => studentFactor(bad)); assert.throws(() => studentFactor(3, 1));
+  const at = (...db) => net(db.map((v, k) => [(k + 1) * 1e9, 10 ** (v / 20), 0]), 1), files = [at(-20, -10), at(-20.2, -10), at(-19.8, -10)], l = { i: 0, j: 0, from: 1e9, to: 2e9, side: 'max', db: -9 }, U = repeatability(files);
+  near(U(l, 1e9), 4.526550760081986 * .2, 1e-9); near(U(l, 2e9), 0, 1e-9); near(U(l, 1.5e9), 4.526550760081986 * .1, 1e-9); assert.equal(U(l, 3e9), undefined); assert.equal(repeatability([files[0]])(l, 1e9), undefined); assert.equal(U({ ...l, i: 1 }, 1e9), undefined);
 });
 test('missing, doubtful and zero values never make a pass, and a trusted miss still fails', () => {
   const at = (v, more = {}) => ({ ...net(v.map((x, k) => [(k + 1) * 1e9, x === 0 ? 0 : 10 ** (x / 20), 0]), 1), ...more }), one = (n, side, db, from = 1e9, to = 5e9) => judge(n, [{ i: 0, j: 0, from, to, side, db }])[0];

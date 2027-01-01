@@ -28,6 +28,12 @@ export const inverse=(m:ComplexMatrix):ComplexMatrix=>{const q=determinant(m),[[
 /** T from S, and back. */
 export const toWaves=(s:ComplexMatrix):ComplexMatrix=>{const [[a],[c,d]]=s,b=s[0][1];return [[div(sub(mul(b,c),mul(a,d)),c),div(a,c)],[div(neg(d),c),div(one,c)]]};
 export const fromWaves=(t:ComplexMatrix):ComplexMatrix=>{const [[a,b],[c,d]]=t;return [[div(b,d),div(sub(mul(a,d),mul(b,c)),d)],[div(one,d),div(neg(c),d)]]};
+/** The S-parameters of before · T · after for the reading `m` whose matrix is T. S21 is in the denominator of T, so a weak one loses its
+ * digits there and none at all stops the calculation (Perez-Alvarez et al., SIAM J. Sci. Comput., 2015, 10.1137/140993442). T is taken
+ * S21 times larger here, and the factor leaves again at the end; S12 comes from the determinant, which is S12 / S21 of a part. */
+export const between=(before:ComplexMatrix,m:ComplexMatrix,after:ComplexMatrix):ComplexMatrix=>{
+ const [[a,b],[c,d]]=m,[[,y],[z,q]]=times(before,[[sub(mul(b,c),mul(a,d)),a],[neg(d),one]],after);return [[div(y,q),div(mul(b,mul(determinant(before),determinant(after))),q)],[div(c,q),div(neg(z),q)]];
+};
 /** One side of the set-up as three numbers: what is read without any device, what the device sees looking back, and the way there and back. */
 export interface Box{readonly directivity:Complex;readonly match:Complex;readonly tracking:Complex}
 /** The left matrix reads Γ as (A11 Γ + A12) / (A21 Γ + A22). */
@@ -53,7 +59,7 @@ function defined(kind:Reflect,d:Definition,f:number,z0:number,read:(p:Pick)=>Com
 /** A pair of equal boards: read on the left port, on the right port, and the right one as the left port would read it. */
 export interface PairReading{readonly left:Complex;readonly right:Complex;readonly moved:Complex}
 export interface WorkedReflects{readonly hz:number;readonly load:LoadValue;readonly short:PairReading;readonly match:PairReading;/** Besides the short: the load in LRM, the open in LRRM. */readonly other:PairReading;
- readonly alpha:Complex;readonly beta:Complex;readonly gamma:Complex;/** Readings an ideal open and an ideal short would give. */readonly open:Complex;readonly closed:Complex;
+ readonly alpha:Complex;readonly beta:Complex;readonly gamma:Complex;/** LRRM has one pair more than it needs: length of what the three equations, each of length one, leave over. */readonly misfit?:number|undefined;/** Readings an ideal open and an ideal short would give. */readonly open:Complex;readonly closed:Complex;
  readonly loadReading:Complex;/** q of the load, mean of both ports. */readonly scale:Complex;readonly loadAdmittance:Complex;/** The boards themselves, relative to the reference: known only now. */readonly shortAdmittance:Complex;readonly otherAdmittance:Complex;
  readonly box:Box;readonly raw:ComplexMatrix;readonly corrected:ComplexMatrix}
 /** What port 1 reads for a board on port 2: its reading, seen through the thru. */
@@ -64,12 +70,13 @@ export function workedReflects(job:Extract<Job,{method:'lrm'|'lrrm'}>,f:number):
  const short=pair(job.measured.short),match=pair(job.measured.load),other=third?pair(third):match,y=job.admittance?.(hz[k])??loadAdmittance(load,hz[k],z0);
  // Two pairs tell the relation in closed form, three of them by least squares.
  const s=add(short.left,short.moved),p=mul(short.left,short.moved),t=add(other.left,other.moved),q=mul(other.left,other.moved),[alpha,beta,gamma]=third?exchange([short,other,match].map(b=>[b.left,[b.moved,one]] as const)):[sub(s,t),sub(q,p),sub(mul(p,t),mul(q,s))],w=root(sub(mul(beta,beta),mul(alpha,gamma)));
+ const left=(b:PairReading)=>{const row=[mul(b.left,b.moved),add(b.left,b.moved),one],n=Math.hypot(...row.map(magnitude));return magnitude([alpha,beta,gamma].reduce((t,c,i)=>add(t,mul(c,row[i])),zero))/n},misfit=third?Math.hypot(...[short,other,match].map(left)):undefined;
  let open=div(sub(w,beta),alpha),closed=div(sub(neg(beta),w),alpha);const ratio=(m:Complex)=>div(sub(m,open),sub(m,closed)),middle=()=>scale(sub(ratio(match.left),ratio(match.moved)),.5),admittance=(m:Complex)=>div(mul(y,ratio(m)),middle());
  // Which of the two is the short follows from all frequencies of the boards together.
  const known=reflectMatch(thru,{short:[short.left,short.right],load:[match.left,match.right],...(third?{open:[other.left,other.right] as const}:{})},y,turned(hz[k])).short[0],seen=reflectionOf(admittance(short.left));if(seen.re*known.re+seen.im*known.im<0)[open,closed]=[closed,open];
  // The left matrix reads the two points and the load where they were found.
  const scaleAt=middle(),reading=div(sub(open,mul(scaleAt,closed)),sub(one,scaleAt)),g=reflectionOf(y),x=sub(one,g),up=add(one,g),c=div(sub(add(mul(open,up),mul(closed,x)),scale(reading,2)),add(sub(scale(mul(reading,g),2),mul(open,up)),mul(closed,x))),a=scale(sub(mul(open,add(one,c)),mul(closed,sub(one,c))),.5),b=scale(add(mul(open,add(one,c)),mul(closed,sub(one,c))),.5),A=[[a,b],[c,one]];
- const raw=clean(job.dut);return {hz:hz[k],load,short,match,other,alpha,beta,gamma,open,closed,loadReading:match.left,scale:scaleAt,loadAdmittance:y,shortAdmittance:admittance(short.left),otherAdmittance:admittance(other.left),box:boxOf(A),raw,corrected:fromWaves(times(inverse(A),toWaves(raw),inverse(toWaves(thru)),A))};
+ const raw=clean(job.dut);return {hz:hz[k],load,short,match,other,alpha,beta,gamma,misfit,open,closed,loadReading:match.left,scale:scaleAt,loadAdmittance:y,shortAdmittance:admittance(short.left),otherAdmittance:admittance(other.left),box:boxOf(A),raw,corrected:between(inverse(A),raw,times(inverse(toWaves(thru)),A))};
 }
 
 // ---- SOL and SOLT ----
@@ -131,7 +138,7 @@ export function workedLine(job:Extract<Job,{method:'trl'|'mtrl'}>,f:number):Work
  const own=(l:Complex):readonly [Complex,Complex]=>{const u=[Q[0][1],sub(l,Q[0][0])] as const,v=[sub(l,Q[1][1]),Q[1][0]] as const;return Math.hypot(...u.map(magnitude))>=Math.hypot(...v.map(magnitude))?u:v},u=own(transmission),v=own(other),basis=[[u[0],v[0]],[u[1],v[1]]];
  const [a,b]=job.reflect[0],m=read(a)[0][0],n=read(b)[0][0],leftReflect=div(sub(v[0],mul(m,v[1])),sub(mul(m,u[1]),u[0])),[[x],[y]]=times(inverse(basis),thru,[[one,zero],[n,zero]]),rightReflect=div(y,x);
  const size=root(mul(leftReflect,rightReflect)),reflect=size.re*(job.reflectKind==='short'?-1:1)>=0?size:neg(size),p=div(leftReflect,reflect),A=[[mul(u[0],p),v[0]],[mul(u[1],p),v[1]]],raw=clean(job.dut);
- return {hz:hz[k],longer,transmission,other,gamma,degrees:turned.im*360/TAU,leftReflect,rightReflect,reflect,box:boxOf(A),raw,corrected:fromWaves(times(inverse(A),toWaves(raw),inverse(thru),A))};
+ return {hz:hz[k],longer,transmission,other,gamma,degrees:turned.im*360/TAU,leftReflect,rightReflect,reflect,box:boxOf(A),raw,corrected:between(inverse(A),raw,times(inverse(thru),A))};
 }
 export interface WorkedLines{readonly hz:number;readonly lengths:readonly number[];/** The two lines that differ most in length: trace of the inverse of the one times the other, 2 cosh γΔℓ. */readonly pair:{readonly longer:number;readonly trace:Complex;readonly expected:Complex};readonly gamma:Complex;readonly reflect:Complex;/** How far each corrected line is from a line of its length. */readonly misses:readonly number[];readonly raw:ComplexMatrix;/** In the middle of the thru, relative to the impedance of the lines. */readonly corrected:ComplexMatrix}
 export function workedLines(job:Extract<Job,{method:'trl'|'mtrl'}>,f:number):WorkedLines{
@@ -146,9 +153,9 @@ export function workedLines(job:Extract<Job,{method:'trl'|'mtrl'}>,f:number):Wor
 // ---- fixtures ----
 export interface WorkedFixture{readonly hz:number;readonly left:ComplexMatrix;readonly right:ComplexMatrix;readonly cut?:{readonly ohms:number;readonly seconds:number}|undefined;readonly raw:ComplexMatrix;readonly corrected:ComplexMatrix}
 /** Half of a board that is made of two equal halves, each the same from either end: [T + I] / √(tr T + 2), by the theorem of Cayley and Hamilton. */
-export function halfOf(thru:ComplexMatrix,sign=1):ComplexMatrix{const t=toWaves(thru),q=root(determinant(t)),n=scale(root(add(add(t[0][0],t[1][1]),scale(q,2))),sign);return fromWaves([[div(add(t[0][0],q),n),div(t[0][1],n)],[div(t[1][0],n),div(add(t[1][1],q),n)]])}
+export function halfOf(thru:ComplexMatrix,sign=1):ComplexMatrix{const t=toWaves(thru),q=root(determinant(t)),n=scale(root(add(add(t[0][0],t[1][1]),scale(q,2))),sign);if(!(magnitude(n)>1e-7))throw Error('直通板在這個頻率正好是半個波長，看不出一半是什麼');return fromWaves([[div(add(t[0][0],q),n),div(t[0][1],n)],[div(t[1][0],n),div(add(t[1][1],q),n)]])}
 export function workedFixture(job:Extract<Job,{method:'deembed'|'split'}>,f:number):WorkedFixture{
- const {hz,k,z0,read}=readings(job,f),raw=read(job.dut),done=(left:ComplexMatrix,right:ComplexMatrix,cut?:WorkedFixture['cut']):WorkedFixture=>({hz:hz[k],left,right,cut,raw,corrected:fromWaves(times(inverse(toWaves(left)),toWaves(raw),inverse(toWaves(right))))});
+ const {hz,k,z0,read}=readings(job,f),raw=read(job.dut),done=(left:ComplexMatrix,right:ComplexMatrix,cut?:WorkedFixture['cut']):WorkedFixture=>({hz:hz[k],left,right,cut,raw,corrected:between(inverse(toWaves(left)),raw,inverse(toWaves(right)))});
  if(job.method==='deembed')return done(read(job.left),read(job.right));if(job.inTime){const s=splitFixture(hz,Array.from(hz,(_,i)=>read(job.thru,i)),z0);return done(s.left[k],s.right[k],{ohms:s.ohms,seconds:s.delaySeconds})}
  // The half turns half as far as the whole board, counted from 0 Hz.
  let was=0,sum=0;for(let i=0;i<=k;i++){const a=angle(read(job.thru,i)[1][0]);sum=i?sum+a-was-TAU*Math.round((a-was)/TAU):a;was=a}const h=halfOf(read(job.thru)),turned=Math.cos(angle(h[1][0])-sum/2)<0?halfOf(read(job.thru),-1):h;return done(turned,turned);

@@ -1,6 +1,7 @@
 import {type NetworkView,index} from '../model/network';
 import {type Complex,assertComplex,scale,add,sub,mul,div,magnitude} from './complex';
 import {identity,solveComplexMatrix,type ComplexMatrix,type SolvePolicy,type SolveResult} from './matrix';
+import {cascadeScattering} from './two-port';
 
 /** Immutable, exact sampled matrix with explicit common-real-reference contract. */
 export function sampleScattering(n:NetworkView,k:number):{value:Complex[][];frequencyHz:number;z0:number}{
@@ -86,10 +87,7 @@ export function renormalizeRealScattering(s:ComplexMatrix,oldOhms:number,newOhms
 /** Four-port single-ended wave cascade: ports 1,2 on left and 3,4 on
  * right, paired in order. All ports use the same positive real power-wave
  * reference. No implicit port reorder, mixed-mode conversion or interpolation.
- * Multiport transfer representation: [bL;aL]=T[aR;bR].
- * See DOI 10.1002/mmce.23336 (known-fixture multiport de-embedding)
- * and https://scikit-rf.readthedocs.io/en/latest/api/generated/skrf.network.s2t.html.
- * This is a known-fixture numerical operation, not IEEE 370 extraction. */
+ */
 function checkFour(a:ComplexMatrix){
  if(a.length!==4||a.some(r=>r.length!==4))throw Error('Expected 4x4 scattering matrix');
  for(const r of a)for(const z of r)assertComplex(z);
@@ -112,22 +110,6 @@ function checkFourResidual(a:ComplexMatrix,b:ComplexMatrix){
  if(!Number.isFinite(e)||e>1e-9)throw Error('Four-port roundtrip/re-embedding residual exceeded');
  return e;
 }
-function toTransfer4(s:ComplexMatrix,p:SolvePolicy){
- checkFour(s);const a=block4(s,0,0),b=block4(s,0,2),c=block4(s,2,0),d=block4(s,2,2);
- const ci=solveComplexMatrix(c,identity(2),p),h=negMatrix(mm(ci.value,d)),g=mm(a,ci.value);
- return {value:join4(minusMatrix(b,negMatrix(mm(a,h))),g,h,ci.value),rcond:ci.reciprocalCondition};
-}
-function fromTransfer4(t:ComplexMatrix,p:SolvePolicy){
- checkFour(t);const e=block4(t,0,0),f=block4(t,0,2),g=block4(t,2,0),h=block4(t,2,2);
- const c=solveComplexMatrix(h,identity(2),p),d=negMatrix(mm(c.value,g));
- return {value:join4(mm(f,c.value),minusMatrix(e,negMatrix(mm(f,d))),c.value,d),rcond:c.reciprocalCondition};
-}
-export function scatteringToTransfer4(s:ComplexMatrix,p:SolvePolicy={}){
- const t=toTransfer4(s,p);checkFourResidual(s,fromTransfer4(t.value,p).value);return t;
-}
-export function transferToScattering4(t:ComplexMatrix,p:SolvePolicy={}){
- const s=fromTransfer4(t,p);checkFourResidual(t,toTransfer4(s.value,p).value);return s;
-}
 /** Direct connected-wave block solve. Forward cascade does not require
  * an invertible transmission block, unlike fixture removal. */
 export function cascadeFourPort(left:ComplexMatrix,right:ComplexMatrix,p:SolvePolicy={}){
@@ -140,17 +122,24 @@ export function cascadeFourPort(left:ComplexMatrix,right:ComplexMatrix,p:SolvePo
  const value=join4(minusMatrix(a,negMatrix(mm(b,mm(e,x)))),mm(b,minusMatrix(f,negMatrix(mm(e,z)))),mm(g,x),minusMatrix(h,negMatrix(mm(g,z))));
  return {value,reciprocalCondition:q.reciprocalCondition,relativeResidual:q.relativeResidual};
 }
-/** Known fixtures already oriented left to right; never infer fixture
- * matrices from a 2xThru. Both transmission and fixture solves must pass. */
-export function deembedFourPort(measured:ComplexMatrix,left:ComplexMatrix,right:ComplexMatrix,p:SolvePolicy={}){
- const m=scatteringToTransfer4(measured,p),l=scatteringToTransfer4(left,p),r=scatteringToTransfer4(right,p);
- const first=solveComplexMatrix(l.value,m.value,p);
- const second=solveComplexMatrix(transMatrix(r.value),transMatrix(first.value),p);
- const dut=transMatrix(second.value),s=transferToScattering4(dut,p);
- const back=cascadeFourPort(cascadeFourPort(left,s.value,p).value,right,p);
- const reembedResidual=checkFourResidual(measured,back.value);
- return {value:s.value,leftRcond:first.reciprocalCondition,rightRcond:second.reciprocalCondition,
- transmissionRcond:Math.min(m.rcond,l.rcond,r.rcond,s.rcond),reembedResidual};
+export interface RemovedFixtures{readonly value:Complex[][];/** Of the transmission of each fixture (1 when both directions are alike), and of the last solution. */readonly leftRcond:number;readonly rightRcond:number;readonly innerRcond:number;readonly reembedResidual:number}
+/** Takes known fixtures off a two-port or a four-port in one step. Both are oriented left to right; ports are [left, right].
+ * With the fixtures split into their outer side m and the side d at the part, F = [[Fmm,Fmd],[Fdm,Fdd]], the measured matrix is
+ *   M = Fmm + Fmd X (I - Fdd X)^-1 Fdm, so Y = Fmd^-1 (M - Fmm) Fdm^-1 and X = (I + Y Fdd)^-1 Y.
+ * W. Bauer, P. Penfield, IEEE Trans. Microw. Theory Techn. 22(3), 1974, 10.1109/TMTT.1974.1128212; for any number of ports
+ * A. Ferrero, U. Pisani, K. J. Kerwin, 40(11), 1992, 10.1109/22.168766, eqs. 9 and 10. Only the transmission of the fixtures is divided by,
+ * never that of the part, which may be zero. Joining everything again is a check of the arithmetic, not of the files. */
+export function removeFixtures(measured:ComplexMatrix,left:ComplexMatrix,right:ComplexMatrix,p:SolvePolicy={}):RemovedFixtures{
+ const n=measured.length,h=n/2;if(n!==2&&n!==4||[measured,left,right].some(m=>m.length!==n||m.some(r=>r.length!==n)))throw Error('治具和量測要同樣是二埠或四埠');
+ for(const r of [...measured,...left,...right])for(const z of r)assertComplex(z);
+ const part=(a:ComplexMatrix,i:number,j:number)=>a.slice(i*h,(i+1)*h).map(r=>r.slice(j*h,(j+1)*h)),inverse=(a:ComplexMatrix)=>{try{return solveComplexMatrix(a,identity(h),p)}catch{throw Error('治具沒有穿透，扣不掉')}};
+ const ins=[inverse(part(left,0,1)),inverse(part(right,1,0))],outs=[inverse(part(left,1,0)),inverse(part(right,0,1))],none=Array.from({length:h},()=>Array.from({length:h},()=>({re:0,im:0})));
+ const join=(b:readonly ComplexMatrix[][])=>b.flatMap(row=>row[0].map((_,i)=>row.flatMap(m=>m[i])));
+ const y=join([0,1].map(i=>[0,1].map(j=>mm(mm(ins[i].value,i===j?minusMatrix(part(measured,i,i),i?part(right,1,1):part(left,0,0)):part(measured,i,j)),outs[j].value))));
+ const yd=mm(y,join([[part(left,1,1),none],[none,part(right,0,0)]])),last=solveComplexMatrix(yd.map((r,i)=>r.map((v,j)=>i===j?add(v,{re:1,im:0}):v)),y,p);
+ const joined=(a:ComplexMatrix,b:ComplexMatrix)=>n===4?cascadeFourPort(a,b,p).value:cascadeScattering(a,b),back=joined(joined(left,last.value),right),size=Math.max(1,maxMatrix(measured)),reembedResidual=maxMatrix(minusMatrix(measured,back))/size;
+ if(!(reembedResidual<=1e-9))throw Error('扣掉治具後接回去，和量測不一樣');
+ return {value:last.value,leftRcond:Math.min(ins[0].reciprocalCondition,outs[0].reciprocalCondition),rightRcond:Math.min(ins[1].reciprocalCondition,outs[1].reciprocalCondition),innerRcond:last.reciprocalCondition,reembedResidual};
 }
 
 /** Explicit new-index -> old-index permutation; same permutation on both

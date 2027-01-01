@@ -9,16 +9,17 @@ import {add,div,magnitude,mul,scale,sub,type Complex} from '../../../packages/rf
 import type {InstrumentState} from '../../../packages/model/instrument';
 import type {NetworkView} from '../../../packages/model/network';
 import type {PadsFound} from '../cal/pads';
-import {ohms,partCells,percent,quantity} from '../cal/amounts';
+import {ohms,partCells,partsText,percent,quantity} from '../cal/amounts';
 import type {PlaneDots} from './figures';
 import type {ChapterId} from './types';
 /* The numbers beside the text of 「原理」, all of them out of the files in the project. Nothing here touches the page. */
 export interface Shown{/** Frequency that was really measured, in Hz. */readonly hz?:number|undefined;/** Lowest and highest frequency to choose from. */readonly band?:readonly [number,number]|undefined;
  readonly text:Readonly<Record<string,string>>;/** Lists without fixed names: one row for each line or method. */readonly rows:Readonly<Record<string,readonly (readonly [string,string])[]>>;readonly plane?:PlaneDots|undefined}
 const TAU=2*Math.PI,one:Complex={re:1,im:0},minus=(t:string)=>t.replace(/-/g,'−');
-/** Three digits behind the point, or two that count when it is smaller than that. */
-const size=(v:number)=>v===0?'0':v>=.00995?v.toFixed(3):v>=1e-4?String(Number(v.toPrecision(2))):v.toExponential(1).replace(/e-(\d+)$/,(_,n:string)=>' × 10⁻'+[...n].map(d=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(d)]).join(''));
-const degrees=(a:number)=>`${(a*180/Math.PI).toFixed(1)}°`.replace(/^-(0\.0°)$/,'$1');
+/** Four digits that count, so that a reader who repeats a step with the numbers shown comes to the next one shown (JCGM 100:2008, 7.2.6:
+ * keep further digits so that later calculations do not suffer from rounding). An error needs only two. */
+const size=(v:number,digits=4)=>v===0?'0':v>=1e-4?v.toPrecision(digits):v.toExponential(digits-1).replace(/e-(\d+)$/,(_,n:string)=>' × 10⁻'+[...n].map(d=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(d)]).join(''));
+const degrees=(a:number)=>`${(a*180/Math.PI).toFixed(2)}°`.replace(/^-(0\.00°)$/,'$1');
 export const polar=(z:Complex)=>minus(`${size(magnitude(z))} ∠ ${degrees(Math.atan2(z.im,z.re))}`);
 export const rect=(z:Complex,unit='',digits=2)=>`${minus(z.re.toFixed(digits))} ${z.im<0?'−':'+'} j${Math.abs(z.im).toFixed(digits)}${unit&&' '+unit}`;
 export const hertz=(f:number)=>f>=1e9?`${Number((f/1e9).toPrecision(3))} GHz`:f>=1e6?`${Number((f/1e6).toPrecision(3))} MHz`:`${Number((f/1e3).toPrecision(3))} kHz`;
@@ -45,14 +46,14 @@ export function methodValues(id:ChapterId,job:Job,f:number):Shown{
  if(job.method==='solt'){const w=workedTwoPort(job,f);return {hz:w.hz,band:all,rows:{},text:{...named(w.left.box),...named(w.right.box,'2'),elf:polar(w.forward.loadMatch),elr:polar(w.reverse.loadMatch),etf:polar(w.forward.tracking),etr:polar(w.reverse.tracking),...before(w.raw,w.corrected),...(w.thru?{t21:polar(w.thru[1][0]),t12:polar(w.thru[0][1]),t11:polar(w.thru[0][0])}:{})}}}
  if(job.method==='lrm'||job.method==='lrrm'){
   const w=workedReflects(job,f),{short:s,other:o,match:m,load}=w;
-  return {hz:w.hz,band:all,rows:{},plane:{pairs:[s.left,s.moved,o.left,o.moved],...(job.method==='lrrm'?{load:w.loadReading}:{}),short:w.closed,open:w.open},text:{ws:polar(s.left),m2s:polar(s.right),zs:polar(s.moved),wo:polar(o.left),m2o:polar(o.right),zo:polar(o.moved),wl:polar(m.left),m2l:polar(m.right),zl:polar(m.moved),alpha:polar(w.alpha),beta:polar(w.beta),gamma:polar(w.gamma),closed:polar(w.closed),open:polar(w.open),
+  return {hz:w.hz,band:all,rows:{},plane:{pairs:[s.left,s.moved,o.left,o.moved],...(job.method==='lrrm'?{load:w.loadReading}:{}),short:w.closed,open:w.open},text:{ws:polar(s.left),m2s:polar(s.right),zs:polar(s.moved),wo:polar(o.left),m2o:polar(o.right),zo:polar(o.moved),wl:polar(m.left),m2l:polar(m.right),zl:polar(m.moved),alpha:polar(w.alpha),beta:polar(w.beta),gamma:polar(w.gamma),...(w.misfit===undefined?{}:{misfit:percent(w.misfit)}),closed:polar(w.closed),open:polar(w.open),
    ohms:ohms(load.ohms)+(load.assumed?'（沒有填）':''),henries:quantity(load.henries,'H',3)+(load.henries<0?'（偏電容）':''),band:load.points?span(load.from,load.to):'—',yl:rect(w.loadAdmittance,'',3),ml:polar(w.loadReading),shortIs:looksLike(w.shortAdmittance,w.hz,z0),openIs:looksLike(w.otherAdmittance,w.hz,z0),...before(w.raw,w.corrected),series:rect(through(w.corrected,z0),'Ω')}};
  }
  if(job.method==='deembed'||job.method==='split'){const w=workedFixture(job,f);return {hz:w.hz,band:all,rows:{},text:{...(w.cut?{cutOhms:ohms(w.cut.ohms),cutDelay:ps(w.cut.seconds)}:{}),l21:polar(w.left[1][0]),l11:polar(w.left[0][0]),r21:polar(w.right[1][0]),r22:polar(w.right[1][1]),...before(w.raw,w.corrected)}}}
- const own=lineOf(job),line:Record<string,string>=typeof own==='object'?{zc:ohms(own.ohms),zc1:ohms(own.ports[0]),zc2:ohms(own.ports[1]),zl:ohms(own.load.ohms)+(own.load.assumed?'（沒有填）':''),zcBand:span(own.from,own.to)}:{};
+ const own=lineOf(job),line:Record<string,string>=typeof own==='object'?{zc:ohms(own.ohms),zc1:ohms(own.ports[0]),zc2:ohms(own.ports[1]),zl:ohms(own.load.ohms)+(own.load.assumed?'（沒有填）':''),zl1:partsText(own.load.ohms,own.parts[0]),zl2:partsText(own.load.ohms,own.parts[1]),zcMisfit:percent(own.misfit),zcBand:span(own.from,own.to)}:{};
  const reflects=(g:Complex,hz:number)=>({reflect:polar(g),reflectIs:looksLike(div(sub(one,g),add(one,g)),hz,z0)});
  if(job.method==='trl'){const w=workedLine(job,f);return {hz:w.hz,band:all,rows:{},text:{l1:polar(w.transmission),l2:polar(w.other),product:polar(mul(w.transmission,w.other)),longer:mm(w.longer),degrees:`${w.degrees.toFixed(1)}°`,...line,...(job.timed?timedLine(w,w.gamma):isLine(w.gamma,w.hz)),pg:polar(w.leftReflect),gp:polar(w.rightReflect),...reflects(w.reflect,w.hz),...before(w.raw,w.corrected)}}}
- if(!('lines' in job))throw Error('沒有這個方法');const w=workedLines(job,f);return {hz:w.hz,band:all,rows:{lengths:w.lengths.map((l,i)=>[lineName(i),job.timed?late(l):mm(l)] as const),misses:w.misses.map((m,i)=>[lineName(i),size(m)] as const)},text:{longer:mm(w.pair.longer),trace:rect(w.pair.trace,'',3),expected:rect(w.pair.expected,'',3),...line,...(job.timed?timedLine(w.pair,w.gamma):isLine(w.gamma,w.hz)),...reflects(w.reflect,w.hz),...before(w.raw,w.corrected)}};
+ if(!('lines' in job))throw Error('沒有這個方法');const w=workedLines(job,f);return {hz:w.hz,band:all,rows:{lengths:w.lengths.map((l,i)=>[lineName(i),job.timed?late(l):mm(l)] as const),misses:w.misses.map((m,i)=>[lineName(i),size(m,2)] as const)},text:{longer:mm(w.pair.longer),trace:rect(w.pair.trace,'',3),expected:rect(w.pair.expected,'',3),...line,...(job.timed?timedLine(w.pair,w.gamma):isLine(w.gamma,w.hz)),...reflects(w.reflect,w.hz),...before(w.raw,w.corrected)}};
 }
 /** What the calibration of the analyzer left out. */
 export function adapterValues(state:InstrumentState,q:{readonly check:AdapterCheck;readonly files:readonly {readonly name:string;readonly judged:{readonly fate:string}}[]},f:number):Shown{

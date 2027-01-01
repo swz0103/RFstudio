@@ -1,3 +1,4 @@
+import {typedNumber} from '../../../packages/model/typed-number';
 import {rank,type Candidate,type Slot} from '../../../packages/calibration/file-match';
 import {errorRange,type ErrorRange} from '../../../packages/calibration/error-range';
 import {bands,commonGrid,outcomeNetwork,referredTo,type Job,type Outcome,type Row} from '../../../packages/calibration/workflow';
@@ -20,7 +21,7 @@ export interface ResultInfo{readonly title:string;readonly name:string;readonly 
 /** One device of a run: its result, or why there is none. */
 export interface Device{readonly id:string;readonly name:string;/** Port that was calibrated by itself (SOL), from 0; negative when all ports belong together. */readonly port?:number;readonly outcome?:Outcome;readonly info?:ResultInfo;readonly reason?:string;readonly retry?:NonNullable<Alert['fix']>}
 export interface Alert{readonly say:string;readonly fix?:{readonly label:string;readonly run:()=>void}}
-const number=(t:string)=>t.trim()?Number(t.trim().replace('−','-')):NaN;
+const number=typedNumber;
 const db=(re:number,im:number)=>20*Math.log10(Math.max(Math.hypot(re,im),1e-15));
 /** Every frequency as a point; a frequency without a value breaks the line. */
 export function magnitudeCurve(n:NetworkView,i:number,j:number,id:string,name:string,color:string):Curve{

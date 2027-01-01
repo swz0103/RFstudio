@@ -1,3 +1,4 @@
+import {clearNumber,commaDoubt} from '../../packages/model/typed-number';
 import {closePopover,openPopover} from './popover';
 type Child=Node|string|null|undefined|false;
 export function el<K extends keyof HTMLElementTagNameMap>(tag:K,cls='',...children:Child[]):HTMLElementTagNameMap[K]{
@@ -29,7 +30,9 @@ export function choice<T extends string>(label:string,options:readonly (readonly
 /** Text entry that commits on Enter or blur, and only when the text really changed. `defaultValue` holds the committed text. */
 export function entry(label:string,value:string,commit:(v:string)=>void,numeric=false):HTMLInputElement{
  const i=el('input','b-input');i.setAttribute('aria-label',label);i.defaultValue=i.value=value;i.spellcheck=false;if(numeric)i.inputMode='decimal';
- const done=()=>{if(i.value===i.defaultValue)return;i.defaultValue=i.value;commit(i.value)};
+ // A number with two readings is asked back (main.ts says why); one with a decimal comma is shown with a point.
+ const done=()=>{if(i.value===i.defaultValue)return;const why=numeric?commaDoubt(i.value):undefined;if(why){i.value=i.defaultValue;i.dispatchEvent(new CustomEvent('doubt',{bubbles:true,detail:why}));return}
+  if(numeric)i.value=clearNumber(i.value);i.defaultValue=i.value;commit(i.value)};
  i.onblur=done;i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(i.value!==i.defaultValue)i.blur()}else if(e.key==='Escape'){i.value=i.defaultValue;i.blur()}};
  return i;
 }

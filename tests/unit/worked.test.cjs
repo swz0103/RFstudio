@@ -15,6 +15,18 @@ test('S to waves and back, and parts in a row multiply', () => {
   const box = W.boxOf([[c(.9, .1), c(.05, .02)], [c(-.1, .2), c(1.1)]]), g = c(.3, -.6), want = div(add(mul(c(.9, .1), g), c(.05, .02)), add(mul(c(-.1, .2), g), c(1.1)));
   const got = add(box.directivity, div(mul(box.tracking, g), sub(one, mul(box.match, g)))); assert.ok(far(got, want) < 1e-15); assert.ok(far(W.behind(got, box), g) < 1e-14);
 });
+test('a part that lets nothing through still has its reflections, and a weak S12 keeps its digits', () => {
+  const before = [[c(.9, .1), c(.05, .02)], [c(-.1, .2), c(1.1)]], after = [[c(.8, -.3), c(.02, .04)], [c(.03, -.06), c(1, .1)]], join = s => W.fromWaves(times(W.inverse(before), W.toWaves(s), W.inverse(after)));
+  for (const size of [0, 1e-8, 1e-6, 1e-3, .5]) {
+    const s = [[c(.5, .2), c(.3 * size, -.4 * size)], [c(-.5 * size, .2 * size), c(.05, -.7)]], got = W.between(before, join(size ? s : [[s[0][0], c(1e-300)], [c(1e-150), s[1][1]]]), after);
+    assert.ok(far(got[0][0], s[0][0]) < 1e-14 && far(got[1][1], s[1][1]) < 1e-14, `reflections at ${size}`); if (size >= 1e-3) { assert.ok(far(got[1][0], s[1][0]) < 1e-13 * size); assert.ok(far(got[0][1], s[0][1]) < 1e-9 * size); }
+  }
+  // Both directions nothing: two boards that do not touch.
+  const apart = W.between(before, [[c(.2, .1), c(0)], [c(0), c(-.3, .4)]], after), g = (m, [[p, q], [r, s]]) => div(add(mul(p, m), q), add(mul(r, m), s)); assert.ok(far(apart[0][0], g(c(.2, .1), before)) < 1e-15); assert.deepEqual([apart[0][1], apart[1][0]].map(z => Math.hypot(z.re, z.im)), [0, 0]);
+});
+test('a thru of exactly half a wave has no half that could be told', () => {
+  assert.throws(() => W.halfOf([[c(0), c(-1)], [c(-1), c(0)]]), /半個波長/); const t = -3.1, h = W.halfOf([[c(0), c(Math.cos(t), Math.sin(t))], [c(Math.cos(t), Math.sin(t)), c(0)]]); assert.ok(far(h[1][0], c(Math.cos(t / 2), Math.sin(t / 2))) < 1e-14);
+});
 test('LRM and LRRM: every step leads to the result of the solver, at the bottom and at the top of the band', async () => {
   for (const method of ['lrm', 'lrrm']) for (const switches of [undefined, [one1(r), one1(f)]]) {
     const own = p => switches ? ended(p) : p, job = { method, dut: own(b.through(part)), thru: own(b.through()), measured: { short: b.behind(short), open: b.behind(open), load: b.behind(load) }, admittance: known, ...(switches ? { switches } : {}) }, o = await runCalibration(job);

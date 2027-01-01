@@ -13,7 +13,10 @@ const sizes=[10000,100000],features=['complex-div','parse','trace-db','trace-pha
 // these lines without errors the calibrated devices differ by at most 9e-16 and the propagation by 4e-14; the multiline diagnostics hold the phases too.
 // line-single, line-two, 2027-01: the rows have other fields, for the line that all frequencies give together. The propagation differs by at most 1e-10 of itself.
 // sweep-stability, 2027-01: K, |Delta| and both mu are the same; the verdict follows from mu alone, and the safe mismatch and the largest power ratio are new.
+// deembed-network, 2027-01: both fixtures come off in one step, and a row has one more field. The values differ by at most 1.4e-15.
 const reviewed={
+ 'aed0017260235064f229ce37cd5cbaf1a64992aff46b727c4b63ddffef45a3f1':'1c5a14cc38c944e914a7f3442f60cf775f77ed6e4c805e83b6cf205d74d1b741',
+ '45d9ebb8b06825ccffa64a1f25f48c703ef1c5ac367ded14e34fca2d270e2c1b':'6bf18a676205004a095d1dedc662c6db55ff493975569b62c672c0f2449ed8e2',
  '52ed12d53015154eca0d1bc4cbd9877a11dafd2038d9f1d2f07c45d0d4f59f51':'a2fcc0d8a0e01ea295b62d5b80e16e5125c8b2c5029d1b73b9693406ef904d40',
  'e7d8e9d77a1b63f310fc77d2850574feabe3e022833cacb7d6530d47685d3095':'cbc27ae6ef097957597a31edaa75b6dab1bc6c65416b6cdd78cc81a9bb994d78',
  'af986aae2fb91ace819970455e8455f8b729c2fbafc5dc3b05acf87141ef169e':'39aa7a02c0ad29d0278105f2f13f1f11353e015e635dfd813e7c292f3eea9fb7',

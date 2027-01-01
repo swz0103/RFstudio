@@ -190,11 +190,11 @@ export function ordered(ports:number,freqHz:Float64Array,data:Float64Array,notes
  const out=new Float64Array(pick.length*size);pick.forEach((k,i)=>out.set(data.subarray(k*size,(k+1)*size),i*size));
  return {ports,freqHz:Float64Array.from(pick,k=>freqHz[k]),data:out,z0:[],waveDef:'power',mask:new Uint8Array(pick.length*ports*ports).fill(1),sourceId:''};
 }
-/** Y, Z and per-port references become S at one impedance, which is returned. Version 1 writes Y and Z normalized to R. */
+/** Y, Z and per-port references become S at one impedance, which is returned. Version 1 writes Y and Z normalized to R; version 2
+ * writes them in siemens and ohms, so the references of the ports do not enter. */
 function toScattering(net:Network,option:Option,second:boolean,references:readonly number[],notes:string[]):number{
  const common=references[0]??option.r,mixed=references.some(r=>r!==common),kind=option.param;
  if(kind==='s'&&!mixed)return common;
- if(kind!=='s'&&mixed)throw Error('Y、Z 參數加上各埠不同的參考阻抗，尚未支援');
  const n=net.ports,size=2*n*n;
  for(let k=0;k<net.freqHz.length;k++){
   const m:Complex[][]=Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>{const o=k*size+2*(i*n+j);return {re:net.data[o],im:net.data[o+1]}}));
@@ -203,6 +203,15 @@ function toScattering(net:Network,option:Option,second:boolean,references:readon
  }
  notes.push(kind==='s'?`各埠參考阻抗不同，已換算成 ${common} Ω`:`${kind.toUpperCase()} 參數已換成 S 參數（${common} Ω）`);
  return common;
+}
+/** Simulators write the impedances that the numbers belong to in a comment after every frequency, and R 50 in the option line all the
+ * same. What is meant cannot be told from the file, so nothing is converted, but it is said. */
+function notedImpedance(text:string,ohms:number,notes:string[]):void{
+ const found=/^[^\S\r\n]*![^\S\r\n]*Port Impedance[^\S\r\n:]*:?[^\S\r\n]+([-+.\deE \t]+)/im.exec(text);if(!found)return;
+ const v=found[1].trim().split(/\s+/).map(Number),ports=Array.from({length:v.length>>1},(_,k)=>({re:v[2*k],im:v[2*k+1]}));
+ if(!ports.length||!v.every(Number.isFinite)||ports.every(z=>Math.hypot(z.re-ohms,z.im)<=1e-3*ohms))return;
+ const say=(x:number)=>String(Number(x.toPrecision(4)));
+ notes.push(`檔案的註解寫著各埠阻抗是 ${[...new Set(ports.map(z=>Math.abs(z.im)<=1e-3*Math.abs(z.re)?say(z.re):`${say(z.re)}${z.im<0?'−':'+'}j${say(Math.abs(z.im))}`))].join('、')} Ω，和檔案設定的 ${say(ohms)} Ω 不同。這裡照 ${say(ohms)} Ω 讀；匯出時沒有換算成 ${say(ohms)} Ω 的話，請重新匯出`);
 }
 /** Two passes: count/validate headers, then decode directly into the final
  * typed arrays. A physical line need not coincide with a frequency record. */
@@ -226,7 +235,7 @@ export function parseTouchstone(name:string,text:string,sourceId='',notes:string
   else{
    let re=a,im=value;
    if(form!=='ri'){
-    const mag=form==='db'?10**(a/20):a;if(mag<0)throw Error('負幅度');
+    const mag=form==='db'?10**(a/20):a;if(mag<0)throw Error('幅度是負的；這些數值是 dB 嗎？');
     const ph=value*Math.PI/180;re=mag*Math.cos(ph);im=mag*Math.sin(ph);
    }
    if(!Number.isFinite(re)||!Number.isFinite(im))throw Error('複數溢位');
@@ -248,7 +257,7 @@ export function parseTouchstone(name:string,text:string,sourceId='',notes:string
  if(section.noise)try{readNoise(name,text)}catch(e){notes.push('檔案裡的雜訊資料沒有使用：'+(e as Error).message)}
  if(k!==count||field!==0)throw Error('資料列不完整或含不支援的雜訊資料');
  const net:Network=disordered?ordered(n,freqHz,data,notes):{ports:n,freqHz,data,z0:[],waveDef:'power',mask,sourceId};
- const references=section.references??[],common=toScattering(net,option,second,references,notes);
+ const references=section.references??[],common=toScattering(net,option,second,references,notes);if(!second)notedImpedance(text,option.r,notes);
  return {...net,...readQuality(text,net.freqHz,notes),sourceId,z0:Array.from({length:n},()=>({re:common,im:0}))};
 }
 

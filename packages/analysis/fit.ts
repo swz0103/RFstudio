@@ -46,6 +46,9 @@ export function firstGuess(id:PresetId|'custom',model:FitModel,points:Points):nu
 }
 /** Every so many points, so that no more than `most` are left. */
 const thinned=(points:Points,most:number)=>{const every=Math.max(1,Math.ceil(points.length/most));return points.filter((_,i)=>i%every===0)};
+const PRIMES=[2,3,5,7,11,13,17,19,23];
+/** Number `n` of the evenly spread points of Halton, between 0 and 1, for the coordinate `k`. */
+export function spreadEvenly(n:number,k:number):number{const b=PRIMES[k%PRIMES.length];let f=1,r=0;for(;n>0;n=Math.floor(n/b)){f/=b;r+=f*(n%b)}return r}
 /** Places to start from when nobody gave any: the shape read off the data, and the best of many points spread evenly over
  * all sizes that the parameters may have (J. H. Halton, Numerische Mathematik 2, 1960, 10.1007/BF01386213; S. Kucherenko,
  * Y. Sytsko, Comput. Optim. Appl. 30, 2005, 10.1007/s10589-005-4615-1), each followed some way down. Plain factors are
@@ -56,9 +59,9 @@ export function searchStarts(model:FitModel,points:Points,guess:readonly number[
  const some=thinned(points,200),lo=points.reduce((m,q)=>Math.min(m,q.x),Infinity),hi=points.reduce((m,q)=>Math.max(m,q.x),-Infinity),wide=hi-lo||Math.abs(hi)||1;
  // A place in the data, or a size of either sign: of x, of one over x, or without a unit.
  const spread=(u:number)=>{if(u<.25)return lo+(hi-lo)*u*4;const v=(u-.25)/.75*6,t=v%2;return (t<1?-1:1)*[wide,1/wide,1][Math.floor(v/2)]*10**(6*(t%1)-3)};
- const prime=[2,3,5,7,11,13,17,19],halton=(n:number,b:number)=>{let f=1,r=0;for(;n>0;n=Math.floor(n/b)){f/=b;r+=f*(n%b)}return r},use=problem(model,some,model.names.map((_,i)=>i)),found:State[]=[];
+ const use=problem(model,some,model.names.map((_,i)=>i)),found:State[]=[];
  const rate=(p:readonly number[])=>{const q=plain.length?project(model,some,plain,p):p,t=q&&use.at(q);if(t)found.push(t)},low=(a:State,b:State)=>a.s-b.s;
- rate(first);for(let n=1;n<=200*open.length;n++){const p=[...first];open.forEach((j,a)=>{p[j]=spread(halton(n,prime[a%prime.length]))});rate(p)}
+ rate(first);for(let n=1;n<=200*open.length;n++){const p=[...first];open.forEach((j,a)=>{p[j]=spread(spreadEvenly(n,a))});rate(p)}
  const ends=found.sort(low).slice(0,16).flatMap(q=>[damped(use,q,40),bounded(use,q,40)]).sort(low);
  return [first,...ends.filter((q,i)=>!i||q.s>ends[i-1].s*(1+1e-6)).slice(0,2).map(q=>[...q.p])];
 }
@@ -102,6 +105,17 @@ function problem(model:FitModel,points:Points,free:readonly number[]):Problem{
    return out;
   },
   moved:(p,h)=>{const q=[...p];free.forEach((j,a)=>{q[j]+=h[a]});return q}};
+}
+/** The least sum of squares of any list of differences, by the same two ways down: some rounds from each of the `follow` lowest
+ * starts, the best to the end. Without `slopes`, which gives how every difference falls with every parameter, central differences
+ * take its place. Nothing when no start gives numbers. */
+export function leastSquares(differences:(p:readonly number[])=>Float64Array,starts:readonly (readonly number[])[],{slopes,rough=40,most=400,follow=Infinity}:{readonly slopes?:(p:readonly number[])=>Float64Array[];readonly rough?:number;readonly most?:number;readonly follow?:number}={}):{readonly p:readonly number[];readonly sse:number}|undefined{
+ const free=starts[0]?.map((_,i)=>i)??[],use:Problem={free,
+  at:p=>{const r=differences(p);let s=0;for(const v of r)s+=v*v;return Number.isFinite(s)?{p,r,s}:undefined},
+  slopes:p=>{const out=slopes?.(p)??free.map(j=>{const h=Math.cbrt(Number.EPSILON)*(Math.abs(p[j])||1),a=[...p],b=[...p];a[j]+=h;b[j]-=h;const u=differences(a),v=differences(b),d=b[j]-a[j];return u.map((x,i)=>(x-v[i])/d)});return out.every(c=>c.every(Number.isFinite))?out:null},
+  moved:(p,h)=>p.map((v,i)=>v+h[i])};
+ const down=(q:State,n:number)=>[q,damped(use,q,n),bounded(use,q,n)],order=(a:State,b:State)=>a.s-b.s;
+ const first=starts.flatMap(p=>{const q=use.at(p);return q?[q]:[]}).sort(order).slice(0,follow).flatMap(q=>down(q,rough)).sort(order)[0],best=first&&down(first,most).sort(order)[0];return best&&{p:best.p,sse:best.s};
 }
 /** The same parameters with the plain factors solved for. */
 function project(model:FitModel,points:Points,plain:readonly number[],p:readonly number[]):number[]|undefined{

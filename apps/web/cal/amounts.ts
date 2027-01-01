@@ -1,4 +1,5 @@
 import {largest,type Compared} from '../../../packages/calibration/compare';
+import type {LoadParts} from '../../../packages/calibration/line-impedance';
 import type {SeriesPart} from '../../../packages/calibration/series-part';
 /* Values in words, the same wherever a calibration is shown. */
 /** A number with its unit in steps of a thousand. */
@@ -12,6 +13,8 @@ export const ohms=(v:number)=>v.toFixed(Math.abs(v)<10?2:1).replace('-','−')+'
 export const longer=(seconds:number|readonly number[])=>{const all=[seconds].flat() as number[];return `比直通${all.every(t=>t<0)?'短':'長'} ${all.map(t=>(all.every(q=>q<0)?-t*1e12:t*1e12).toFixed(1).replace('-','−')).join('、')} ps`};
 /** A load whose reactance is a capacitance comes out with an inductance below zero. */
 export const loadText=(l:{readonly ohms:number;readonly henries:number},digits=3)=>`${ohms(l.ohms)} 串聯 ${quantity(l.henries,'H',digits)}${l.henries<0?'（偏電容）':''}`;
+/** The same with what else was found in a load, when the whole reflection was used. */
+export const partsText=(ohm:number,l:LoadParts)=>`${ohms(ohm)} 串聯 ${quantity(l.henries,'H',3)}、並聯 ${quantity(l.farads,'F',3)}${l.line?`，前面有 ${ohms(l.line.ohms)} 的線 ${quantity(l.line.seconds,'s',2)}`:''}`;
 export const partCells=(p:SeriesPart|undefined):string[]=>p?[p.farads===undefined?'—':quantity(p.farads,'F'),quantity(p.henries,'H'),ohms(p.ohms)]:['—','—','—'];
 /** Files have four or five digits, so nothing smaller is told apart. */
 export const percent=(v:number)=>v<1e-4?'小於 0.01 %':`${Number((v*100).toPrecision(2))} %`,giga=(hz:number)=>`${Number((hz/1e9).toPrecision(3))} GHz`;

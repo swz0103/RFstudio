@@ -1,3 +1,4 @@
+import {typedNumber} from '../../../packages/model/typed-number';
 import {outcomeNetwork,runCalibration,withDevice,type Job,type Pick,type Outcome} from '../../../packages/calibration/workflow';
 import {padsFromBoards,padShunt,removePads,seriesPart,type PadBoards,type PadShunt} from '../../../packages/calibration/series-part';
 import type {Network} from '../../../packages/model/network';
@@ -13,7 +14,7 @@ import {magnitudeCurve,type Device} from './result';
 export interface PadInput{readonly device:Device;/** Boards with pads only: empty, and bridged with solder. */readonly empty?:Pick|undefined;readonly bridged?:Pick|undefined;/** Impedance of the lines and where it comes from, when the calibration itself has not used them: the bridge continues one. */readonly line?:{readonly ohms:number;readonly from:string}|undefined;/** Estimate of the inductance in pH, as typed. */readonly typed:string;readonly fields:()=>HTMLElement[];readonly type:(v:string)=>void;/** The result as a file, with more lines in its head. */readonly text:(n:Network,more:readonly string[])=>string}
 export type Kind='量測'|'推算'|'估計'|'量不到';
 export interface PadsFound{readonly raw:Network;/** Without the capacitors. */readonly open:Network;/** Without the inductance as well. */readonly both?:Network|undefined;readonly farads:readonly [number,number];readonly cKind:Kind;readonly to:number;readonly henries?:number|undefined;readonly lKind:Kind;readonly boards?:PadBoards|undefined;readonly line?:{readonly ohms:number;readonly from:string}|undefined}
-const number=(t:string)=>Number(t.trim().replace('−','-').replace(',','.'));
+const number=typedNumber;
 /** Typed inductance in henries, nothing when the field is empty. */
 export function typedHenries(t:string):number|undefined{if(!t.trim())return undefined;const v=number(t);if(!(v>=0&&v<=1e5))throw Error('焊墊電感要在 0 到 100000 pH 之間');return v*1e-12}
 /** What the calculation needs of the page. */

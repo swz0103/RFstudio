@@ -1,5 +1,6 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const own = require('../../build/packages/rf-tools/own-network.js'), { parseTouchstone, readNoise } = require('../../build/packages/parsers/touchstone.js'), T = require('../../build/packages/app/table-edits.js'), { ownParsed } = require('../../build/packages/model/parsed-ownership.js'), rich = require('../../build/packages/format/rich-text.js');
+const { typedNumber, commaDoubt, clearNumber } = require('../../build/packages/model/typed-number.js');
 const near = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) <= e, `${a} is not ${b}`), HOW = { unit: 'GHz', form: 'DB', z0: '50' };
 
 test('a parameter can be typed in the usual ways', () => {
@@ -29,4 +30,30 @@ test('rows go in and out, and what was written in them goes along', () => {
 test('bold, italic and signs above and below the line can stand inside each other', () => {
   assert.deepEqual(rich.textParts('\\b{S_{21}} (dB)').map(p => [p.text, p.level, !!p.bold]), [['S', 0, true], ['21', -1, true], [' (dB)', 0, false]]);
   assert.equal(rich.plainText('10^{-3} \\i{V}'), '10-3 V'); assert.equal(rich.plainText('board_2 v1'), 'board_2 v1'); assert.equal(rich.richText('S21 L_12.5mm'), 'S21 L_12.5mm', 'a length in a file name is no subscript'); assert.match(rich.richText('\\i{f}_{0}'), /font-style="italic"[^>]*>f<.*font-size="72%"/);
+});
+test('a number has one reading or is refused', () => {
+  for (const [t, v] of [['2.4', 2.4], ['2,4', 2.4], ['−0,125', -.125], [',5', .5], ['–3', -3], ['１２．５', 12.5], ['1,2345', 1.2345], ['1234,567', 1234.567], ['1e-3', .001], [' 7 ', 7]]) { assert.equal(typedNumber(t), v, t); assert.equal(typedNumber(clearNumber(t)), v, t); }
+  for (const t of ['', '2,400', '1,234.5', '1.234,5', '1,2,3', '0x10', '1e400', '10²', '5 mm', '--3', 'Infinity']) assert.ok(Number.isNaN(typedNumber(t)), t);
+  assert.match(commaDoubt('2,400'), /2\.400，也可以讀成 2400/); for (const t of ['2,4', '2.4', 'abc', '0,400']) assert.equal(commaDoubt(t), undefined);
+});
+test('a parameter with two readings is asked back, and what was read is shown', () => {
+  const s = Math.sqrt(3) / 2;
+  for (const [t, re, im, shown] of [['0,60 -60', .3, -.6 * s, '0.60 ∠ −60'], ['0,60 ∠ –60', .3, -.6 * s, '0.60 ∠ −60'], ['-20,0 dB 90', 0, .1, '−20.0 dB ∠ 90'], ['0,30 – j0,50', .3, -.5, '0.30 − j0.50'], ['０．６＜３０', .6 * s, .3, '0.6 ∠ 30'], ['0.60, -60 deg', .3, -.6 * s, '0.60 ∠ −60'], ['-0,5', -.5, 0, null], ['0,-60', 0, 0, '0 ∠ −60']]) {
+    if (shown === null) { assert.throws(() => own.complexText(t), /可以讀成 -0\.5，也可以讀成 -0 ∠ 5/); continue; }
+    const z = own.complexText(t); near(z.re, re); near(z.im, im); assert.equal(own.clearComplex(t), shown); const again = own.complexText(shown); near(again.re, re); near(again.im, im);
+  }
+  for (const [t, why] of [['0,60', /0\.60，也可以讀成 0 ∠ 60/], ['-4.4 -60', /是負的。是 dB 的話，寫成 -4\.4 dB ∠ -60/], ['1e400', /太大/], ['20000 dB', /太大/], ['3,500.5', /看不出逗號/]]) { assert.throws(() => own.complexText(t), why, t); assert.equal(own.clearComplex(t), t, 'what cannot be read stays as it was typed'); }
+});
+test('a pasted table loses no row without a word', () => {
+  const row = (f, sep, mark = '.') => [f, -20, 10.5, -3.25, -45, -3.25, -45, -18, 12].map(v => String(v).replace('.', mark)).join(sep), table = (sep, mark) => ['Freq S11 S21 S12 S22', ...[1.5, 2.5, 3.5].map(f => row(f, sep, mark))].join('\n'), want = parseTouchstone('a.s2p', own.pastedTouchstone(table(' '), HOW).text);
+  for (const [sep, mark] of [[',', '.'], [', ', '.'], ['\t', ','], [';', ','], [' ', ',']]) { const p = own.pastedTouchstone(table(sep, mark), HOW); assert.equal(p.left, 1); assert.deepEqual([...parseTouchstone('a.s2p', p.text).data], [...want.data], sep + mark); }
+  assert.deepEqual([...parseTouchstone('a.s2p', own.pastedTouchstone(table(' ').replace(/-/g, '–'), HOW).text).data], [...want.data], 'dashes');
+  const t = table(' ').split('\n'); assert.throws(() => own.pastedTouchstone([...t.slice(0, 2), t[2].replace('12', '-'), t[3]].join('\n'), HOW), /第 3 行有看不懂的數字/); assert.throws(() => own.pastedTouchstone([t[0], t[1].replace('12', 'n/a'), t[2]].join('\n'), HOW), /第 2 行/);
+  assert.throws(() => own.pastedTouchstone([...t.slice(0, 2), t[2].slice(0, -3), t[3]].join('\n'), HOW), /第 3 行有 8 個數字，其他行是 9 個/); assert.equal(own.pastedTouchstone('2026-12-25 measured\n' + t.join('\n'), HOW).left, 2, 'words above the numbers may begin with a date');
+  assert.throws(() => parseTouchstone('a.s2p', own.pastedTouchstone(table(' '), { ...HOW, form: 'MA' }).text), /幅度是負的；這些數值是 dB 嗎/);
+});
+test('numbers that give back more than goes in are pointed out', () => {
+  const said = (...cells) => own.typedWarning(parseTouchstone(`a.s${cells.length === 1 ? 1 : 2}p`, own.typedTouchstone({ ports: cells.length === 1 ? 1 : 2, ghz: '1', z0: '50', cells }))); const h = '0.71';
+  for (const q of [['0.6 ∠ 60'], ['1 ∠ 30'], [h, h, h, '-' + h], ['0.6', '0.05', '3.5', '0.5']]) assert.equal(said(...q), undefined, q.join());
+  for (const q of [['1.2'], [h, h, h, h], ['0.9', '0.9', '0.9', '0.9 ∠ 90'], ['6', '0.5', '0.5', '0.1']]) assert.match(said(...q), /送出的功率比進來的多/, q.join());
 });

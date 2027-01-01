@@ -1,3 +1,4 @@
+import {typedNumber} from '../../packages/model/typed-number';
 import {pointGlyph} from '../../packages/chart/curve-render';
 import {chartFontStack,type ChartFont,type TextLook} from '../../packages/model/appearance';
 import {lineDashes,type LineLook} from '../../packages/model/line-look';
@@ -18,7 +19,7 @@ const stroke=(l:LineLook,w:number)=>picture(w,14,`<path d="M1 7H${w-1}" stroke="
 type Refuse=(why:string)=>void;
 /** A number typed into a small field; anything outside the limits is refused with the reason. */
 export function amount(label:string,value:number,lo:number,hi:number,set:(v:number)=>void,refuse:Refuse,unit=''):HTMLElement{
- const i=entry(label,String(Number(value.toFixed(2))),t=>{const v=Number(t.replace('−','-').trim());if(!t.trim()||!Number.isFinite(v)||v<lo||v>hi){refuse(`${label}要在 ${lo} 到 ${hi}${unit&&' '+unit} 之間`);i.value=i.defaultValue=String(Number(value.toFixed(2)));return}set(v)},true);i.dataset.narrow='';return unit?el('span','b-unit',i,el('span','b-dash',unit)):i;
+ const i=entry(label,String(Number(value.toFixed(2))),t=>{const v=typedNumber(t);if(!Number.isFinite(v)||v<lo||v>hi){refuse(`${label}要在 ${lo} 到 ${hi}${unit&&' '+unit} 之間`);i.value=i.defaultValue=String(Number(value.toFixed(2)));return}set(v)},true);i.dataset.narrow='';return unit?el('span','b-unit',i,el('span','b-dash',unit)):i;
 }
 let pressed=false;for(const [k,v] of [['pointerdown',true],['pointerup',false],['pointercancel',false]] as const)document.addEventListener(k,()=>{pressed=v},true);
 /** `body` is asked again after every change, so the box shows what is set now. */

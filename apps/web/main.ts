@@ -10,6 +10,7 @@ import {initBench,type Bench} from './shell';
 /** Entry point of the product: one project, one shell, and the inputs of the page wired to them. */
 let bench:Bench|undefined;
 const status=byId('status'),report=(message:string,plain=false)=>{status.dataset.plain=plain?'1':'';status.textContent=message};
+document.addEventListener('doubt',e=>report((e as CustomEvent<string>).detail));
 const project=new Project({changed(own){bench?.changed(own)},draw(){bench?.draw()},report,imported(ids){bench?.imported(ids)},remembered(){bench?.remembered()},opened(){bench?.opened()}});
 const {workspace}=project;
 watchFaults(report);

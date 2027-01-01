@@ -1,3 +1,4 @@
+import {typedNumber} from '../../packages/model/typed-number';
 import type {Source} from '../../packages/model/source';
 import type {TracePatch} from '../../packages/app/plot-commands';
 import {defaults,type Plot,type Settings} from '../../packages/model/plot';
@@ -159,7 +160,7 @@ export class ChartPage {
   const r=from.getBoundingClientRect(),a:Appearance=p.settings?.appearance??appearancePreset('standard'),one=(label:string,k:'x'|'left',level:'major'|'minor'):MenuItem=>{const g=gridOf(a,k,level);return {label,checked:g.on,run:()=>this.settings(p,s=>{s.appearance={...a,frame:a.frame??!a.open,axes:{...a.axes,[k]:{...a.axes?.[k],[level==='major'?'grid':'minorGrid']:{...g,on:!g.on}}}}})}};
   openContextMenu([one('主要水平格線','left','major'),one('主要垂直格線','x','major'),one('次要水平格線','left','minor'),one('次要垂直格線','x','minor'),'-',{label:'顏色、粗細與線型…',run:()=>{this.style('look','X 軸主格線')}}],r.left,r.bottom+4,'格線');
  }
- private number(text:string):number|undefined{const v=Number(text.replace('−','-').trim());if(text.trim()&&Number.isFinite(v))return v;this.host.report('請輸入數字');return undefined}
+ private number(text:string):number|undefined{const v=typedNumber(text);if(Number.isFinite(v))return v;this.host.report('請輸入數字');return undefined}
  ribbon():Group[]{
   const h=this.host,p=this.current(),none=!p?.traces.length&&'先畫一條曲線',data:Tool={icon:'list',text:'檔案清單',small:true,on:this.open.has('data'),run:()=>this.toggle('data')},files:Tool={icon:'imp',text:'匯入',run:()=>press('file')},t=this.tableNow;
   if(t)return [{name:'檔案',tools:[files,data]},...t.tools()];

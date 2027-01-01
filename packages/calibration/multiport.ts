@@ -1,4 +1,4 @@
-import {type Complex,add,sub,mul,div,magnitude} from '../rf-core/complex';
+import {type Complex,add,sub,mul,div,magnitude,sqrt} from '../rf-core/complex';
 import {solveComplexMatrix,type ComplexMatrix} from '../rf-core/matrix';
 import {solveOnePort,type OnePortTerms} from './one-port';
 import {solveKnownThru,type TwelveTerms} from './twelve-term';
@@ -6,17 +6,22 @@ const one:Complex={re:1,im:0},zero:Complex={re:0,im:0};
 /** Error terms of an N-port analyser. `tracking[i][j]` is seen at port i while port j drives. */
 export interface MultiportTerms{readonly ports:readonly (OnePortTerms&{loadMatch:Complex})[];readonly tracking:ComplexMatrix}
 const transpose=(m:ComplexMatrix)=>m[0].map((_,j)=>m.map(r=>r[j]));
-/** Combine port 1 with every other port (1-2, 1-3, 1-4). The remaining paths follow from
- * T[i][k] = T[1][k] T[i][1] / (ER1 + ED1 (EL1 - ES1)): the denominator is port 1 acting as
- * source and as receiver at once, including its change of termination. Leakage is taken as zero. */
+/** Combine port 1 with every other port (1-2, 1-3, 1-4). Leakage is taken as zero.
+ * Every port p is a source and a receiver: T[i][k] = (receiver i)(source k), and both of port p together are
+ * u[p] = ER + ED (EL - ES), including its change of termination (R. B. Marks, 50th ARFTG Conference Digest, 1997, pp. 115-126,
+ * 10.1109/ARFTG.1997.327265). So for the paths that have no thru
+ *   T[i][k] T[k][i] = u[i] u[k]   and   T[i][k] / T[k][i] = T[i][1] T[1][k] / (T[1][i] T[k][1]),
+ * and their product is the square of T[i][k]; the root is the one closer to T[i][1] T[1][k] / u[1]. That last form alone is exact too,
+ * but a wrong length or loss of a thru enters it twice, and here it cancels. */
 export function starTerms(pairs:readonly TwelveTerms[]):MultiportTerms{
  if(!pairs.length||pairs.length>15)throw Error('需要埠 1 與其他各埠的直通');
  const n=pairs.length+1,f=pairs[0].forward,mean=(pick:(p:TwelveTerms)=>Complex)=>{const t=pairs.reduce((s,p)=>add(s,pick(p)),zero);return {re:t.re/pairs.length,im:t.im/pairs.length};};
  const first={directivity:f.directivity,sourceMatch:f.sourceMatch,reflectionTracking:f.reflectionTracking,loadMatch:mean(p=>p.reverse.loadMatch)};
  const ports=[first,...pairs.map(p=>({directivity:p.reverse.directivity,sourceMatch:p.reverse.sourceMatch,reflectionTracking:p.reverse.reflectionTracking,loadMatch:p.forward.loadMatch}))];
- const common=add(first.reflectionTracking,mul(first.directivity,sub(first.loadMatch,first.sourceMatch)));
- if(magnitude(common)<1e-12)throw Error('埠 1 的追蹤過小');
- const tracking=Array.from({length:n},(_,i)=>Array.from({length:n},(_,k)=>i===k?one:k===0?pairs[i-1].forward.transmissionTracking:i===0?pairs[k-1].reverse.transmissionTracking:div(mul(pairs[k-1].reverse.transmissionTracking,pairs[i-1].forward.transmissionTracking),common)));
+ const both=ports.map(p=>add(p.reflectionTracking,mul(p.directivity,sub(p.loadMatch,p.sourceMatch)))),weak=both.findIndex(u=>magnitude(u)<1e-12);if(weak>=0)throw Error(`埠 ${weak+1} 的追蹤過小`);
+ const out=(i:number)=>pairs[i-1].forward.transmissionTracking,back=(k:number)=>pairs[k-1].reverse.transmissionTracking;
+ const path=(i:number,k:number)=>{const near=div(mul(back(k),out(i)),both[0]),t=sqrt(mul(mul(both[i],both[k]),div(mul(out(i),back(k)),mul(back(i),out(k)))));return magnitude(sub(t,near))<=magnitude(add(t,near))?t:{re:-t.re,im:-t.im}};
+ const tracking=Array.from({length:n},(_,i)=>Array.from({length:n},(_,k)=>i===k?one:k===0?out(i):i===0?back(k):path(i,k)));
  return {ports,tracking};
 }
 /** For every driven port write the waves at the device, then solve S A = B. */

@@ -38,11 +38,24 @@ test('what is not known of the load, the lengths or the plane does not matter', 
 });
 test('the resistance of the load is taken at its word: the impedance follows it, and so do loads that differ', () => {
   const plain = value(job()), other = value({ ...job(), loadOhms: 50.7 * 1.02 }), none = value({ ...job(), loadOhms: undefined }); near(other.ohms, plain.ohms * 1.02, 1e-9); near(none.ohms, plain.ohms * 50 / 50.7, 1e-9); assert.deepEqual(none.load, { ohms: 50, assumed: true });
-  const two = value(job({ loads: [load(46), load(55)] })); near(two.ports[0], 46 * 50.7 / 46, 2e-3); near(two.ports[1], 46 * 50.7 / 55, 2e-3); near(1 / two.ohms, (1 / two.ports[0] + 1 / two.ports[1]) / 2, 1e-9, 'the mean of both capacitances:');
+  const two = value(job({ loads: [load(46), load(55)] })); near(two.ports[0], 46 * 50.7 / 46, 2e-3); near(two.ports[1], 46 * 50.7 / 55, 2e-3); near(1 / two.ohms, (1 / two.ports[0] + 1 / two.ports[1]) / 2, .01, 'near the mean of both capacitances:'); assert.ok(two.misfit > .02 && plain.misfit < 1e-9);
 });
-test('a + b ω² is fitted with the weights that are given', () => {
-  const r = 48, z0 = c(50, -1), made = [1e9, 2e9, 3e9, 5e9, 8e9].map((f, k) => { const w = 2 * Math.PI * f, cap = 1e-10 * (1 + .03 * (f / 1e10) ** 2), gamma = c(.2 * k + .1, w * 5e-9), zc = lineImpedance(gamma, f, cap), g = div(sub(c(r), zc), add(c(r), zc)); return { hz: f, weight: k + 1, gamma, s: [[g, c(0)], [c(0), g]] }; });
-  const v = lineFromLoad(made, { ohms: r, assumed: false }); near(v.farads, 1e-10, 1e-9); assert.equal(v.points, 5); const odd = { ...made[2], hz: 6e9, weight: 0 }; near(lineFromLoad([...made, odd], { ohms: r, assumed: false }).farads, 1e-10, 1e-9, 'no weight, no say:'); assert.throws(() => lineFromLoad(made.slice(0, 2), { ohms: r, assumed: false }), /頻率點不夠/); assert.ok(z0.re);
+/** What a load of 48 ohms looks like from lines of a complex impedance, 1 to 50 GHz. */
+const seen = (parts, { noise = 0, top = 50, farads = 1e-10, weight = f => Math.sin(Math.PI * f / 31) ** 2 + .05 } = {}) => {
+  let seed = 5; const u = () => ((seed = seed * 16807 % 2147483647) / 2147483647 - .5) * 2 * noise;
+  return Array.from({ length: top }, (_, k) => { const hz = (k + 1) * 1e9, w = 2 * Math.PI * hz, gamma = c(.9 * Math.sqrt(k + 1), w * 5e-9), zc = lineImpedance(gamma, hz, farads), g = parts.map(p => { const z = p(w); return add(div(sub(z, zc), add(z, zc)), c(u(), u())); }); return { hz, weight: weight(k + 1), gamma, s: [[g[0], c(0)], [c(0), g[1]]] }; });
+};
+const resistor = (l, f) => w => inv(add(inv(c(48, w * l)), c(0, w * f))), behindLine = (z0, ps, z) => w => { const t = Math.tan(w * ps * 1e-12), q = z(w); return mul(c(z0), div(add(q, c(0, z0 * t)), add(c(z0), mul(c(0, t), q)))); };
+test('the capacitance comes from the whole reflection of a load: a resistor with an inductance and a capacitance, or the same behind a short line', () => {
+  const known = { ohms: 48, assumed: false }, both = (a, b, more) => lineFromLoad(seen([a, b], more), known), plain = both(resistor(6e-11, 9e-15), resistor(1.1e-10, 4e-15));
+  near(plain.farads, 1e-10, 1e-8); assert.equal(plain.points, 50); assert.ok(plain.misfit < 1e-7 && plain.parts.every(p => !p.line)); near(plain.parts[0].henries, 6e-11, 1e-5); near(plain.parts[0].farads, 9e-15, 1e-5); near(plain.parts[1].henries, 1.1e-10, 1e-5); near(plain.ports[0], plain.ohms, 1e-7);
+  // The low end alone, with a + b ω² for the real part, was off by several per cent once the loads leave it.
+  const longer = both(behindLine(70, .6, resistor(6e-11, 9e-15)), behindLine(36, .4, resistor(3e-11, 2e-14))); near(longer.farads, 1e-10, 2e-3); assert.ok(longer.parts.every(p => p.line) && longer.misfit < 1e-3);
+  // Noise moves it little, and the simpler of two models is taken that do equally well.
+  const noisy = both(resistor(6e-11, 9e-15), resistor(1.1e-10, 4e-15), { noise: .01 }); near(noisy.farads, 1e-10, 3e-3); assert.ok(!noisy.parts[0].line && noisy.misfit > .005 && noisy.misfit < .012, String(noisy.misfit));
+  // A frequency without a weight has no say, and too few or wrong files are refused: a short, an open.
+  const read = seen([resistor(6e-11, 9e-15), resistor(6e-11, 9e-15)]), odd = { ...read[3], weight: 0, s: [[c(.9), c(0)], [c(0), c(.9)]] }; near(lineFromLoad([...read.slice(0, 20), odd, ...read.slice(20)], known).farads, 1e-10, 1e-7);
+  assert.throws(() => lineFromLoad(read.slice(0, 2), known), /頻率點不夠/); for (const [z, why] of [[w => c(.1, w * 1e-13), /超過 1000 Ω/], [w => c(5, -1 / (w * 1e-16)), /只有 .* Ω/]]) assert.throws(() => both(z, z), why);
 });
 test('switch terms are taken off the lines and the thru that the load is read through', () => {
   const [f, r] = [c(.03, .02), c(-.04, .01)], ended = p => all(net(hz, 2, (_, k) => terminateSwitchTerms([0, 1].map(i => [0, 1].map(j => c(p.network.data[8 * k + 4 * i + 2 * j], p.network.data[8 * k + 4 * i + 2 * j + 1]))), { forward: f, reverse: r }))), j = job({ ended }), switches = [r, f].map(g => all(net(hz, 1, () => [[g]])));

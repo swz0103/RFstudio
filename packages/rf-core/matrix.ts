@@ -1,7 +1,8 @@
 import {type Complex,assertComplex,add,sub,mul,div,magnitude} from './complex';
 
 export type ComplexMatrix=readonly (readonly Complex[])[];
-export interface SolvePolicy {readonly minReciprocalCondition?:number;readonly maxRelativeResidual?:number}
+/** maxLoss is the largest cond(A) = ‖ |A⁻¹| |A| ‖∞ that is accepted. */
+export interface SolvePolicy {readonly maxLoss?:number;readonly maxRelativeResidual?:number}
 export interface SolveResult {readonly value:Complex[][];readonly reciprocalCondition:number;readonly relativeResidual:number}
 export class MatrixSolveError extends Error{
  constructor(readonly reason:'singular'|'ill-conditioned'|'residual'|'range',message:string,readonly reciprocalCondition?:number,readonly relativeResidual?:number){super(message);this.name='MatrixSolveError';}
@@ -16,8 +17,10 @@ export function identity(n:number):Complex[][]{
  return Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>({re:i===j?1:0,im:0})));
 }
 /** Solve A X=B for bounded RF matrices (1–16 ports, 1–16 RHS).
- * LU partial pivoting, infinity-norm rcond estimate from solves with I,
- * and relative backward residual. No diagonal loading, epsilon pivot
+ * LU partial pivoting and relative backward residual (Rigal and Gaches 1967, 10.1145/321406.321416). Whether the answer can be trusted
+ * is judged by cond(A) = ‖ |A⁻¹| |A| ‖∞ (R. D. Skeel, J. ACM 26(3), 1979, 10.1145/322139.322148; N. J. Higham, 1994,
+ * 10.1090/psapm/048/1314843, eq. 2.11): the answer is off by about cond(A) times the rounding of one number, 2⁻⁵³, and writing an
+ * equation in another unit changes nothing. Six digits, which is what files carry, need cond(A) ≤ 1e-6 · 2⁵³. No diagonal loading, epsilon pivot
  * substitution or silent pseudoinverse. Inputs are never modified. */
 export function solveComplexMatrix(a:ComplexMatrix,b:ComplexMatrix,policy:SolvePolicy={}):SolveResult{
  const n=a.length,m=b[0]?.length??0;
@@ -33,8 +36,8 @@ export function prepareComplexMatrix(a:ComplexMatrix,policy:SolvePolicy={}){
 }
 function prepareValidated(a:ComplexMatrix,policy:SolvePolicy){
  const n=a.length;
- const min=policy.minReciprocalCondition??1e-12,max=policy.maxRelativeResidual??1e-10;
- if(!Number.isFinite(min)||min<=0||min>1||!Number.isFinite(max)||max<=0||max>=1)throw Error('矩陣求解容差錯誤');
+ const most=policy.maxLoss??1e-6*2**53,max=policy.maxRelativeResidual??1e-10;
+ if(!(most>=1)||!Number.isFinite(max)||max<=0||max>=1)throw Error('矩陣求解容差錯誤');
  const factor=componentMax(a);if(factor===0)throw new MatrixSolveError('singular','零矩陣無法求解',0);
  try{
   const original=normalized(a,factor),lu=original.map(row=>row.slice()),perm=Array.from({length:n},(_,i)=>i);
@@ -58,7 +61,8 @@ function prepareValidated(a:ComplexMatrix,policy:SolvePolicy){
   }
   const inv=solve(identity(n)),an=norm(original),inorm=norm(inv);
   const rcond=(1/an)/inorm;
-  if(!Number.isFinite(rcond)||rcond<min)throw new MatrixSolveError('ill-conditioned','矩陣病態：rcond='+rcond,rcond);
+  const sums=original.map(row=>row.reduce((s,z)=>s+magnitude(z),0)),loss=Math.max(...inv.map(row=>row.reduce((s,z,k)=>s+magnitude(z)*sums[k],0)));
+  if(!(loss<=most))throw new MatrixSolveError('ill-conditioned',`矩陣太接近無解，會少掉 ${Number.isFinite(loss)?Math.ceil(Math.log10(loss)):'全部'} 位數`,rcond);
   return {applyValidated(b:ComplexMatrix,m:number):SolveResult{try{
   const rhs=normalized(b,factor),x=solve(rhs);
   // Same arithmetic and row order; no temporary residual matrix.
