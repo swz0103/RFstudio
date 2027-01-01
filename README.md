@@ -4,7 +4,7 @@
 
 ## 使用
 
-下載或建置 `RF_Studio.html`，用 Chrome 或 Edge 開啟；Firefox 與 Safari 也能用，但存檔時會下載一份新檔，不能直接寫回原檔。線上版：https://rfstudio.pages.dev （需登入）。
+下載或建置 `RF_Studio.html`，用 Chrome 或 Edge 開啟；Firefox 與 Safari 也能用，但存檔時會下載一份新檔，不能直接寫回原檔。線上版：https://rfstudio.pages.dev （不用登入）。
 
 | 頁面 | 做什麼 |
 |---|---|
