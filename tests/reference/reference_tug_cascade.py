@@ -1,6 +1,5 @@
 """TU Graz second-tier Cascade measurements: first-tier already calibrated.
-Held-out line NIST reference and RF Studio research propagation comparison.
-Neither reference creation nor pair consensus qualifies full mTRL."""
+Held-out line: NIST reference, the program of the authors of the method, and the product."""
 import hashlib,json,subprocess,tempfile
 import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
 from public_data import urlopen
@@ -25,19 +24,9 @@ with tempfile.TemporaryDirectory() as tmp:
  lengths=[0,250e-6,700e-6,1600e-6,3300e-6]
  cal=NISTMultilineTRL(measured=[lines[0],short,*lines[1:5]],Grefls=[-1],l=lengths,refl_offset=[0],er_est=5+0j)
  cal.run();dut=cal.apply_cal(lines[-1]);assert np.isfinite(dut.s).all()
- # Independent physical velocity bounds, deliberately not oracle-derived.
- cases=[dict(lines=[dict(lengthM=l,measured=[[c(z) for z in row] for row in n.s[i]]) for l,n in zip(lengths,lines[:5])],frequencyHz=float(f),referenceOhms=float(lines[0].z0[i,0].real),phaseVelocityMin=1e8,phaseVelocityMax=2e8,measurementState='common-error-boxes-switch-terms-resolved') for i,f in enumerate(dut.f)]
- js="const fs=require('node:fs'),{estimateMultilinePropagation}=require('./build/packages/calibration/trl-multiline-propagation');process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(0,'utf8')).map(q=>{try{return estimateMultilinePropagation(q)}catch(e){return {status:'refused',diagnostic:e.message}}})));"
- actual=json.loads(subprocess.run(['node','-e',js],cwd=ROOT,input=json.dumps(cases),text=True,capture_output=True,check=True).stdout)
- errors=[];rows=[]
- for f,q,g in zip(dut.f,actual,cal.gamma,strict=True):
-  row=dict(frequency_Hz=float(f),result=q)
-  if q['status']=='estimated':
-   x=q['gammaPerM'];error=float(abs(complex(x['re'],x['im'])-g));errors.append(error);row['gamma_abs_error_per_m']=error
-  rows.append(row)
- report=dict(source='TU Graz example_1.py, second-tier Cascade',revision=REV,files=meta,reference_points=len(dut),held_out='Cascade_line_5250u.s2p',estimated=len(errors),refused=len(dut)-len(errors),gamma_max_abs_error_per_m=max(errors,default=None),gamma_median_abs_error_per_m=float(np.median(errors)) if errors else None,qualification='RESEARCH_PROPAGATION_ONLY',rows=rows,reference_s=[[[c(z) for z in row] for row in m] for m in dut.s])
+ report=dict(source='TU Graz example_1.py, second-tier Cascade',revision=REV,files=meta,reference_points=len(dut),held_out='Cascade_line_5250u.s2p',qualification='REFERENCE_ONLY',reference_s=[[[c(z) for z in row] for row in m] for m in dut.s])
  out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True);(out/'tug-cascade-reference.json').write_text(json.dumps(report,indent=2,allow_nan=False))
- print(json.dumps({k:v for k,v in report.items() if k not in ['rows','reference_s','files']}))
+ print(json.dumps({k:v for k,v in report.items() if k not in ['reference_s','files']}))
  joint=compare_joint(lines[:5],short,lines[-1],[200e-6,450e-6,900e-6,1800e-6,3500e-6],0)
  (out/'tug-cascade-multiline.json').write_text(json.dumps(joint,indent=2,allow_nan=False))
  print(json.dumps(dict(dataset='TU Graz Cascade multiline',**{k:v for k,v in joint.items() if k!='rows'})),flush=True)

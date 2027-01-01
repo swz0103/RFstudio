@@ -11,6 +11,7 @@ import {solveOnePort} from './one-port';
 import {loadAdmittance,reflectMatch,type LoadValue} from './reflect-match';
 import {branches,pointOf} from './series-part';
 import {prepareMultilineTrl} from './trl-multiline';
+import {expectation,nearestPropagation} from './propagation';
 import {reciprocalTerms,signs} from './unknown-thru';
 import {commonGrid,jobPicks,loadOf,type Definition,type Job,type Pick,type Reflect} from './workflow';
 /* Every method at one frequency, written out step by step the way the page 「原理」 explains it, so that each value in
@@ -106,9 +107,11 @@ export function workedTwoPort(job:Extract<Job,{method:'solt'}>,f:number):WorkedT
 }
 
 // ---- lines ----
-/** Speed of a wave on the lines: as it was typed in, or from the phase of the lines themselves. */
-function speed(job:Extract<Job,{method:'trl'|'mtrl'}>):{permittivity:number;speed:number}{
- const permittivity=job.permittivity??estimatePermittivity([...job.lines].sort((a,b)=>a.lengthM-b.lengthM).map(l=>({lengthM:l.lengthM,network:l.picks[0].network})))?.value;if(!permittivity)throw Error('從這幾條線看不出傳播速度，請填等效介電常數');return {permittivity,speed:velocityOf(permittivity)};
+/** What the propagation per metre is expected to be at point k: followed from the lowest frequency as the calibration does, over at most 200 points. */
+function expectedAt(job:Extract<Job,{method:'trl'|'mtrl'}>,k:number,hz:Float64Array,found:(i:number,expected:Complex)=>Complex):Complex{
+ const lines=[...job.lines].sort((a,b)=>a.lengthM-b.lengthM),lengths=lines.map(l=>l.lengthM),seen=job.timed?undefined:estimatePermittivity(lines.map(l=>({lengthM:l.lengthM,network:l.picks[0].network})))?.value,permittivity=seen??job.permittivity;if(!permittivity)throw Error('從這幾條線看不出傳播速度，請填等效介電常數');
+ const e=expectation(velocityOf(permittivity)),step=Math.max(1,Math.ceil(k/200));for(let i=k%step;i<k;i+=step)try{e.learn(hz[i],found(i,e.at(hz[i])),lengths)}catch{/* A point without a result teaches nothing. */}
+ return e.at(hz[k]);
 }
 /** √ε of the line from its phase constant. */
 export const permittivityOf=(gamma:Complex,hz:number)=>(299792458*gamma.im/(TAU*hz))**2;
@@ -116,18 +119,20 @@ export interface WorkedLine{readonly hz:number;/** Metres that the line is longe
  /** Phase of the extra length, in degrees. */readonly degrees:number;/** What the left and the right reading say about the reflect, each with one unknown factor: p Γ and Γ / p. */readonly leftReflect:Complex;readonly rightReflect:Complex;readonly reflect:Complex;readonly box:Box;readonly raw:ComplexMatrix;readonly corrected:ComplexMatrix}
 export function workedLine(job:Extract<Job,{method:'trl'|'mtrl'}>,f:number):WorkedLine{
  const {hz,k,read,clean}=readings(job,f),[short,long]=[...job.lines].sort((a,b)=>a.lengthM-b.lengthM),longer=long.lengthM-short.lengthM,thru=toWaves(clean(short.picks[0])),Q=times(toWaves(clean(long.picks[0])),inverse(thru));
- const half=scale(add(Q[0][0],Q[1][1]),.5),w=root(sub(mul(half,half),determinant(Q))),both=[add(half,w),sub(half,w)],want=TAU*hz[k]*longer/speed(job).speed,turn=(z:Complex)=>{const a=-angle(z);return a+TAU*Math.round((want-a)/TAU)};
- const [transmission,other]=Math.abs(turn(both[0])-want)<=Math.abs(turn(both[1])-want)?both:[both[1],both[0]],gamma={re:-Math.log(magnitude(transmission))/longer,im:turn(transmission)/longer};
+ const eigenvalues=(q:ComplexMatrix):readonly [Complex,Complex]=>{const half=scale(add(q[0][0],q[1][1]),.5),w=root(sub(mul(half,half),determinant(q)));return [add(half,w),sub(half,w)]};
+ const at=(roots:readonly [Complex,Complex],e:Complex)=>nearestPropagation(roots,scale(e,longer)),expected=expectedAt(job,k,hz,(i,e)=>scale(at(eigenvalues(times(toWaves(clean(long.picks[0],i)),inverse(toWaves(clean(short.picks[0],i))))),e).turned,1/longer));
+ const {transmission,other,turned}=at(eigenvalues(Q),expected),gamma=scale(turned,1/longer);
  // A direction that the ratio only stretches, by its eigenvalue.
  const own=(l:Complex):readonly [Complex,Complex]=>{const u=[Q[0][1],sub(l,Q[0][0])] as const,v=[sub(l,Q[1][1]),Q[1][0]] as const;return Math.hypot(...u.map(magnitude))>=Math.hypot(...v.map(magnitude))?u:v},u=own(transmission),v=own(other),basis=[[u[0],v[0]],[u[1],v[1]]];
  const [a,b]=job.reflect[0],m=read(a)[0][0],n=read(b)[0][0],leftReflect=div(sub(v[0],mul(m,v[1])),sub(mul(m,u[1]),u[0])),[[x],[y]]=times(inverse(basis),thru,[[one,zero],[n,zero]]),rightReflect=div(y,x);
  const size=root(mul(leftReflect,rightReflect)),reflect=size.re*(job.reflectKind==='short'?-1:1)>=0?size:neg(size),p=div(leftReflect,reflect),A=[[mul(u[0],p),v[0]],[mul(u[1],p),v[1]]],raw=clean(job.dut);
- return {hz:hz[k],longer,transmission,other,gamma,degrees:turn(transmission)*360/TAU,leftReflect,rightReflect,reflect,box:boxOf(A),raw,corrected:fromWaves(times(inverse(A),toWaves(raw),inverse(thru),A))};
+ return {hz:hz[k],longer,transmission,other,gamma,degrees:turned.im*360/TAU,leftReflect,rightReflect,reflect,box:boxOf(A),raw,corrected:fromWaves(times(inverse(A),toWaves(raw),inverse(thru),A))};
 }
 export interface WorkedLines{readonly hz:number;readonly lengths:readonly number[];/** The two lines that differ most in length: trace of the inverse of the one times the other, 2 cosh γΔℓ. */readonly pair:{readonly longer:number;readonly trace:Complex;readonly expected:Complex};readonly gamma:Complex;readonly reflect:Complex;/** How far each corrected line is from a line of its length. */readonly misses:readonly number[];readonly raw:ComplexMatrix;/** In the middle of the thru, relative to the impedance of the lines. */readonly corrected:ComplexMatrix}
 export function workedLines(job:Extract<Job,{method:'trl'|'mtrl'}>,f:number):WorkedLines{
- const {hz,k,z0,read,clean}=readings(job,f),lines=[...job.lines].sort((a,b)=>a.lengthM-b.lengthM).map(l=>({lengthM:l.lengthM,measured:clean(l.picks[0])})),v=speed(job).speed,[a,b]=job.reflect[0];
- const {diagnostics:d,apply}=prepareMultilineTrl({referenceOhms:z0,frequencyHz:hz[k],phaseVelocityMin:v*.88,phaseVelocityMax:v*1.12,expectedReflectPhaseRad:job.reflectKind==='short'?Math.PI:0,measurementState:'common-error-boxes-switch-terms-resolved',measuredPort1Reflect:read(a)[0][0],measuredPort2Reflect:read(b)[0][0],lines,reflectOffsetM:lines[0].lengthM/2,isolation:'explicit-zero-assumption',outputPlane:'thru-midpoint'}),raw=clean(job.dut);
+ const {hz,k,read,clean}=readings(job,f),sorted=[...job.lines].sort((a,b)=>a.lengthM-b.lengthM),lines=sorted.map(l=>({lengthM:l.lengthM,measured:clean(l.picks[0])})),[a,b]=job.reflect[0];
+ const solve=(i:number,expectedPerM:Complex)=>prepareMultilineTrl({expectedPerM,expectedReflectPhaseRad:job.reflectKind==='short'?Math.PI:0,measurementState:'common-error-boxes-switch-terms-resolved',measuredPort1Reflect:read(a,i)[0][0],measuredPort2Reflect:read(b,i)[0][0],lines:i===k?lines:sorted.map(l=>({lengthM:l.lengthM,measured:clean(l.picks[0],i)})),reflectOffsetM:lines[0].lengthM/2,isolation:'explicit-zero-assumption',outputPlane:'thru-midpoint'});
+ const {diagnostics:d,apply}=solve(k,expectedAt(job,k,hz,(i,e)=>solve(i,e).diagnostics.gammaPerM)),raw=clean(job.dut);
  const last=lines[lines.length-1],longer=last.lengthM-lines[0].lengthM,t=times(inverse(toWaves(last.measured)),toWaves(lines[0].measured)),x=scale(d.gammaPerM,longer),expected={re:2*Math.cosh(x.re)*Math.cos(x.im),im:2*Math.sinh(x.re)*Math.sin(x.im)};
  return {hz:hz[k],lengths:lines.map(l=>l.lengthM),pair:{longer,trace:add(t[0][0],t[1][1]),expected},gamma:d.gammaPerM,reflect:d.solvedReflect,misses:d.perLine.map(l=>l.maxComplexSResidual),raw,corrected:apply(raw)};
 }

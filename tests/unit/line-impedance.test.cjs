@@ -19,6 +19,12 @@ test('lines of any impedance are found from a load of known resistance, and the 
     near(v.farads * v.ohms, 5.6e-9, 1e-3, 'delay per metre:'); near(seriesPart(outcomeNetwork(o)).farads, 5.4e-12, 2e-3, `${ohms} ohms, ${ps} ps:`); assert.ok(apart(o) < 2e-3, String(apart(o)));
   }
 });
+test('a file that is used in two places is named', async () => {
+  const j = job({ ps: [24, 48] }), twice = lines => runCalibration({ ...j, load: undefined, lineOhms: 46, lines }), [thru, a, b] = j.lines;
+  await assert.rejects(twice([thru, a, { ...a }]), /^Error: 傳輸線 1和傳輸線 2是同一個檔案$/); await assert.rejects(twice([thru, a, b, { ...thru, lengthM: .05 }]), /^Error: 直通和傳輸線 3是同一個檔案$/);
+  await assert.rejects(runCalibration({ ...j, dut: b.picks[0] }), /^Error: 待測件和傳輸線 2是同一個檔案$/);
+  const one = job(); await assert.rejects(runCalibration({ ...one, dut: one.lines[1].picks[0] }), /^Error: 待測件和傳輸線是同一個檔案$/);
+});
 test('the impedance of a line with losses is complex, and every frequency is corrected with its own', async () => {
   const b = boards(hz, real(46, 45), real(46, 45)), j = { ...job(), dut: b.through(cap), lines: [{ lengthM: 0, picks: [b.through()] }, { lengthM: 8e-3, picks: [b.through(real(46, 48))] }], reflect: [b.behind(y(rlc(.05, 6e-11)))], load: b.behind(load(50.7)) }, v = value(j), o = await runCalibration(j);
   near(v.farads, 48e-12 / 46 / 8e-3, 1e-3, 'the capacitance:'); assert.ok(apart(o) < 1e-3, String(apart(o)));

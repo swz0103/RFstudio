@@ -10,9 +10,9 @@ const pcb=n=>read('pcb-sma-multiline/'+n),board=n=>read('pcb-15mm-trl/'+n);
 const planes={reflectPlane:'thru-midpoint',outputPlane:'thru-midpoint',isolation:'explicit-zero-assumption'};
 const report={kind:'measured-qr',standardTolerance:.1,excess:'report'};
 const pcbTrl=(dut,solver)=>{const reflect=pcb('short_0_0mm.s2p');return {...planes,thru:pcb('line_0_0mm.s2p'),line:pcb('line_2_5mm.s2p'),reflectInput:'paired-s2p',reflect1:reflect,reflect2:reflect,dut:pcb(dut),
- thruLengthM:0,lineLengthM:2.5e-3,phaseVelocityMin:1.4e8,phaseVelocityMax:1.8e8,expectedReflectPhaseRad:Math.PI,switchTerms:{kind:'measured',forward:pcb('Gamma_21.s1p'),reverse:pcb('Gamma_12.s1p')},solver};};
+ thruLengthM:0,lineLengthM:2.5e-3,phaseVelocity:1.6e8,expectedReflectPhaseRad:Math.PI,switchTerms:{kind:'measured',forward:pcb('Gamma_21.s1p'),reverse:pcb('Gamma_12.s1p')},solver};};
 const boardTrl=solver=>({...planes,thru:board('thru.s2p'),line:board('line_15mm.s2p'),reflectInput:'separate-s1p',reflect1:board('open_A.s1p'),reflect2:board('open_B.s1p'),dut:board('line_15mm.s2p'),
- thruLengthM:0,lineLengthM:15e-3,phaseVelocityMin:1.7e8,phaseVelocityMax:2e8,expectedReflectPhaseRad:0,switchTerms:{kind:'measured',forward:board('sw_forward.s1p'),reverse:board('sw_reverse.s1p')},solver});
+ thruLengthM:0,lineLengthM:15e-3,phaseVelocity:1.85e8,expectedReflectPhaseRad:0,switchTerms:{kind:'measured',forward:board('sw_forward.s1p'),reverse:board('sw_reverse.s1p')},solver});
 
 test('single-line TRL solves measured PCB standards where the ideal solver refuses every point',()=>{
  assert.equal(ok([...calibrateTrlSweep(pcbTrl('line_10_0mm.s2p',undefined))]).length,0);
@@ -39,7 +39,7 @@ test('a large standard residual is reported, not refused',()=>{
 test('multiline TRL: held-out 50 mm PCB line is matched and nearly lossless in trend',()=>{
  const short=pcb('short_0_0mm.s2p'),one=(n,k)=>({...n,ports:1,sourceId:n.sourceId+'p'+k,z0:[n.z0[0]],mask:new Uint8Array(n.freqHz.length).fill(1),data:Float64Array.from({length:2*n.freqHz.length},(_,i)=>n.data[8*(i>>1)+6*k+i%2])});
  const lines=[['0_0',0],['2_5',2.5e-3],['10_0',10e-3],['15_0',15e-3]].map(([n,lengthM])=>({lengthM,network:pcb('line_'+n+'mm.s2p')}));
- const rows=[...calibrateMultilineDutSweep({lines,phaseVelocityMin:1.4e8,phaseVelocityMax:1.8e8,switchTerms:{kind:'measured',forward:pcb('Gamma_21.s1p'),reverse:pcb('Gamma_12.s1p')},isolation:'explicit-zero-assumption',reflect1:one(short,0),reflect2:one(short,1),dut:pcb('line_50_0mm.s2p'),reflectOffsetM:0,expectedReflectPhaseRad:Math.PI,outputPlane:'thru-midpoint'})],good=ok(rows);
+ const rows=[...calibrateMultilineDutSweep({lines,phaseVelocity:1.6e8,switchTerms:{kind:'measured',forward:pcb('Gamma_21.s1p'),reverse:pcb('Gamma_12.s1p')},isolation:'explicit-zero-assumption',reflect1:one(short,0),reflect2:one(short,1),dut:pcb('line_50_0mm.s2p'),reflectOffsetM:0,expectedReflectPhaseRad:Math.PI,outputPlane:'thru-midpoint'})],good=ok(rows);
  assert.ok(good.length>=.95*rows.length,String(good.length));
  const band=good.filter(q=>q.frequencyHz>=1e9&&q.frequencyHz<=15e9);assert.ok(median(band.map(q=>abs(q.calibrated[0][0])))<.08);
 });

@@ -11,7 +11,7 @@ from skrf.calibration import NISTMultilineTRL,unterminate
 from reference_published_tug import published_tug
 ROOT=Path(__file__).resolve().parents[2]
 TUG_LIMIT,NIST_LIMIT=1e-9,.006
-def compare_joint(lines,reflect,dut,absolute_lengths,reflect_offset,switch_terms=None,velocity=(1e8,2e8),er_est=5+0j,browser_check=False):
+def compare_joint(lines,reflect,dut,absolute_lengths,reflect_offset,switch_terms=None,er_est=5+0j,browser_check=False):
     """The product's multiline solver against the authors' program for the same method and scikit-rf's NIST one.
     Both limits are asserted, so a solver that gets worse fails here."""
     ref=NISTMultilineTRL(measured=[lines[0],reflect,*lines[1:]],Grefls=[-1],
@@ -30,15 +30,16 @@ def compare_joint(lines,reflect,dut,absolute_lengths,reflect_offset,switch_terms
     def matrix(v):return [[c(x) for x in row] for row in v]
     def array(m):return np.array([[complex(v['re'],v['im']) for v in r] for r in m])
     cases=[dict(lines=[dict(lengthM=l,measured=matrix(n.s[i])) for l,n in zip(absolute_lengths,lc)],
-                referenceOhms=float(lines[0].z0[i,0].real),frequencyHz=float(f),
-                phaseVelocityMin=velocity[0],phaseVelocityMax=velocity[1],
+                frequencyHz=float(f),
                 measurementState='common-error-boxes-switch-terms-resolved',
                 isolation='explicit-zero-assumption',measuredPort1Reflect=c(rc.s[i,0,0]),
                 measuredPort2Reflect=c(rc.s[i,1,1]),reflectOffsetM=reflect_offset,
                 expectedReflectPhaseRad=float(np.pi),outputPlane='thru-ends',dut=matrix(dc.s[i]))
            for i,f in enumerate(dut.f)]
-    js="""const fs=require('node:fs'),{prepareMultilineTrl}=require('./build/packages/calibration/trl-multiline');process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(0,'utf8')).map(q=>{try{const p=prepareMultilineTrl(q);return {status:'estimated',diagnostics:p.diagnostics,calibrated:p.apply(q.dut)}}catch(e){return {status:'refused',diagnostic:e.message}}})));"""
-    run=lambda inputs:json.loads(subprocess.run(['node','-e',js],cwd=ROOT,input=json.dumps(inputs),text=True,capture_output=True,check=True).stdout)
+    # The product follows the propagation from point to point, as its own sweep does; the speed starts it.
+    speed=299792458/np.sqrt(float(np.real(er_est)))
+    js="""const fs=require('node:fs'),{prepareMultilineTrl}=require('./build/packages/calibration/trl-multiline'),{expectation}=require('./build/packages/calibration/propagation'),e=expectation(Number(process.argv[1]));process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(0,'utf8')).map(q=>{try{const p=prepareMultilineTrl({...q,expectedPerM:e.at(q.frequencyHz)});e.learn(q.frequencyHz,p.diagnostics.gammaPerM,q.lines.map(l=>l.lengthM));return {status:'estimated',diagnostics:p.diagnostics,calibrated:p.apply(q.dut)}}catch(e){return {status:'refused',diagnostic:e.message}}})));"""
+    run=lambda inputs:json.loads(subprocess.run(['node','-e',js,str(speed)],cwd=ROOT,input=json.dumps(inputs),text=True,capture_output=True,check=True).stdout)
     actual=run(cases);assert len(actual)==len(dut)
     rows=[];tug_errors=[];errors=[];gamma=[];tug_gamma_errors=[];db=[]
     for i,(f,q) in enumerate(zip(dut.f,actual)):
@@ -59,9 +60,8 @@ def compare_joint(lines,reflect,dut,absolute_lengths,reflect_offset,switch_terms
     assert split.mean()<.01 and max(clear)<NIST_LIMIT,(int(split.sum()),max(clear))
     browser=None
     if browser_check:
-        # What the page assumes: the reflect at the middle of the thru, and a speed within 12 % of the one entered.
-        er=float(np.real(er_est));v=299792458/np.sqrt(er)
-        page=run([dict(q,reflectOffsetM=absolute_lengths[0]/2,phaseVelocityMin=v*(1-.12),phaseVelocityMax=v*(1+.12)) for q in cases])
+        # What the page assumes: the reflect at the middle of the thru.
+        er=float(np.real(er_est));page=run([dict(q,reflectOffsetM=absolute_lengths[0]/2) for q in cases])
         browser=browser_measured_sweep(lc,rc,dc,absolute_lengths,er,page)
         print(json.dumps(dict(dataset='measured MPI multiline Web sweep',**browser)),flush=True)
     return dict(browser_sweep=browser,published_tug=tug_meta,scope='external physical holdout; natural line impedance; zero isolation assumption; not formal qualification',

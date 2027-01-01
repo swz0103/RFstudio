@@ -5,10 +5,12 @@ import {prepareFiniteThruTrl,prepareMeasuredTrl,prepareApproximateTrl,type Unkno
 import {div,mul,sub} from '../rf-core/complex';
 import {exactKnownGrid} from './known-standard-grid';
 import {unterminateSwitchTerms} from './switch-terms';
+import {expectation} from './propagation';
 export interface TrlSweepInput{
  readonly thru:NetworkView;readonly line:NetworkView;readonly reflect1:NetworkView;readonly reflect2:NetworkView;readonly dut:NetworkView;
  readonly thruLengthM:number;readonly lineLengthM:number;
- readonly phaseVelocityMin:number;readonly phaseVelocityMax:number;
+ /** About how fast waves run on the lines, for the first frequency; the later ones follow the result. */
+ readonly phaseVelocity:number;
  readonly expectedReflectPhaseRad:number;
  readonly reflectPlane:'thru-midpoint';readonly outputPlane:'thru-midpoint'|'thru-ends';
  /** Measured additive leakage is removed in raw directional coordinates,
@@ -54,7 +56,7 @@ export function* calibrateTrlBatch(input:Omit<TrlSweepInput,'dut'>&{readonly dut
  if(input.isolation==='measured'?(!leakage||switchTerms.kind!=='measured'):leakage!==undefined)throw Error('Measured isolation requires raw switch-term measurements and a separate matched-port S2P');
  if(input.reflectPlane!=='thru-midpoint'||!['thru-midpoint','thru-ends'].includes(input.outputPlane))throw Error('Explicit reference planes required');
  const approximate=input.solver?.kind==='approximate-flush';if(approximate&&!Number.isFinite(input.expectedReflectPhaseRad))throw Error('Reflect phase hint required');if(input.solver?.kind==='approximate-flush'){const s=input.solver;const modes=Number(s.linePhaseDeg!==undefined)+Number(s.lineEstimate!==undefined)+Number(s.lineDelayPs!==undefined);if(input.thruLengthM!==0||!paired||modes!==1||s.linePhaseDeg!==undefined&&!Number.isFinite(s.linePhaseDeg)||s.lineEstimate!==undefined&&s.lineEstimate!=='measured-ratio'||s.lineDelayPs!==undefined&&(!Number.isFinite(s.lineDelayPs)||s.lineDelayPs<=0))throw Error('Approximate TRL requires zero thru, paired reflect and exactly one valid line estimate');}const d=input.lineLengthM-input.thruLengthM;
- if(!approximate&&(![d,input.thruLengthM,input.lineLengthM,input.phaseVelocityMin,input.phaseVelocityMax,input.expectedReflectPhaseRad].every(Number.isFinite)||input.thruLengthM<0||d<=0||input.phaseVelocityMin<=0||input.phaseVelocityMax<input.phaseVelocityMin))throw Error('Invalid TRL dimensions or phase bounds');
+ if(!approximate&&(![d,input.thruLengthM,input.lineLengthM,input.phaseVelocity,input.expectedReflectPhaseRad].every(Number.isFinite)||input.thruLengthM<0||d<=0||input.phaseVelocity<=0))throw Error('Invalid TRL dimensions or wave speed');
  const two=[thru,line,...duts,...(paired?[reflect1]:[])],one=[...(paired?[]:[reflect1,reflect2]),...(switchTerms.kind==='measured'?[switchTerms.forward,switchTerms.reverse]:[])];
  for(const n of two)checkSweep(n,'abcd');
  for(const n of one){checkSweep(n,'s');if(n.ports!==1)throw Error('Reflect and switch terms require S1P');}
@@ -73,6 +75,7 @@ export function* calibrateTrlBatch(input:Omit<TrlSweepInput,'dut'>&{readonly dut
  }
  const independent=[...two,...one,...(leakage?[leakage]:[])];
  if(independent.some(n=>!n.sourceId)||new Set(independent.map(n=>n.sourceId)).size!==independent.length)throw Error('TRL standards, switch terms and independent DUT require distinct sources');
+ const expected=approximate?undefined:expectation(input.phaseVelocity);
  for(let index=first;index<end;index++){
   const frequencyHz=dut.freqHz.at(index)!;
   try{
@@ -85,9 +88,9 @@ export function* calibrateTrlBatch(input:Omit<TrlSweepInput,'dut'>&{readonly dut
    const reflects=paired?corrected(reflect1):undefined;
    // Reflect S1P inputs must already be isolated one-port measurements;
    // two-port switch correction is applied only to the two-port standards/DUT.
-   const standards={thru:corrected(thru),line:corrected(line),referenceOhms:thru.z0[0].re,frequencyHz,deltaLengthM:d,thruLengthM:input.thruLengthM,phaseVelocityMin:input.phaseVelocityMin,phaseVelocityMax:input.phaseVelocityMax,expectedReflectPhaseRad:input.expectedReflectPhaseRad,measurementState:'common-error-boxes-switch-terms-resolved',measuredPort1Reflect:reflects?reflects[0][0]:sample(reflect1)[0][0],measuredPort2Reflect:reflects?reflects[1][1]:sample(reflect2)[0][0],reflectPlane:input.reflectPlane,outputPlane:input.outputPlane} as const;
+   const standards={thru:corrected(thru),line:corrected(line),referenceOhms:thru.z0[0].re,frequencyHz,deltaLengthM:d,thruLengthM:input.thruLengthM,expectedPerM:expected?.at(frequencyHz)??{re:0,im:0},expectedReflectPhaseRad:input.expectedReflectPhaseRad,measurementState:'common-error-boxes-switch-terms-resolved',measuredPort1Reflect:reflects?reflects[0][0]:sample(reflect1)[0][0],measuredPort2Reflect:reflects?reflects[1][1]:sample(reflect2)[0][0],reflectPlane:input.reflectPlane,outputPlane:input.outputPlane} as const;
    if(input.solver?.kind==='approximate-flush'){const s=input.solver,angle=s.lineDelayPs!==undefined?-2*Math.PI*frequencyHz*s.lineDelayPs*1e-12:(s.linePhaseDeg??0)*Math.PI/180,phase=input.expectedReflectPhaseRad;const guess=s.lineEstimate==='measured-ratio'?div(standards.line[1][0],standards.thru[1][0]):{re:Math.cos(angle),im:Math.sin(angle)};const p=prepareApproximateTrl({thru:standards.thru,line:standards.line,measuredReflectMatrix:reflects!,referenceOhms:standards.referenceOhms,approximateLine:guess,approximateReflect:{re:Math.cos(phase),im:Math.sin(phase)},standardTolerance:input.solver.standardTolerance});const {apply,...diagnostics}=p;yield {index,frequencyHz,rows:duts.map(dut=>{try{return {index,frequencyHz,status:'ok' as const,value:{...diagnostics,calibrated:apply(corrected(dut))}};}catch(e){return {index,frequencyHz,status:'invalid' as const,diagnostic:String(e)};}})};continue;}
-   const prepared=input.solver?.kind==='measured-qr'?prepareMeasuredTrl({...standards,thruLengthM:0,standardTolerance:input.solver.standardTolerance,excess:input.solver.excess,measuredReflectMatrix:reflects}):prepareFiniteThruTrl(standards);
+   const prepared=input.solver?.kind==='measured-qr'?prepareMeasuredTrl({...standards,thruLengthM:0,standardTolerance:input.solver.standardTolerance,excess:input.solver.excess,measuredReflectMatrix:reflects}):prepareFiniteThruTrl(standards);expected?.learn(frequencyHz,prepared.gammaPerM,[0,d]);
    const rows:TrlSweepRow[]=duts.map(dut=>{try{const value=prepared.apply(corrected(dut));if(input.solver?.kind==='measured-qr'&&input.outputPlane==='thru-ends'&&input.thruLengthM>0){const r=Math.exp(-value.gammaPerM.re*input.thruLengthM),p=-value.gammaPerM.im*input.thruLengthM,factor={re:r*Math.cos(p),im:r*Math.sin(p)};return {index,frequencyHz,status:'ok',value:{...value,calibrated:value.calibrated.map(row=>row.map(v=>mul(v,factor)))}};}return {index,frequencyHz,status:'ok',value};}catch(e){return {index,frequencyHz,status:'invalid',diagnostic:e instanceof Error?e.message:String(e)};}});
    yield {index,frequencyHz,rows};
   }catch(e){yield {index,frequencyHz,rows:duts.map(()=>({index,frequencyHz,status:'invalid',diagnostic:e instanceof Error?e.message:String(e)}))};}

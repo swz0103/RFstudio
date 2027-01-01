@@ -33,6 +33,7 @@ SCRIPTS = (  # The long ones first, so that no single one is left running at the
     'reference/reference_pads.py',
     'reference/reference_adapter.py',
     'reference/reference_comparison.py',
+    'reference/reference_nist_2808.py',
     'reference/adapter_derivation.py',
     'reference/reference_public_trl.py',
     'reference/reference_tug_heldout.py',

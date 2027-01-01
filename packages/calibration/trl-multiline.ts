@@ -1,7 +1,6 @@
 import {type Complex,add,sub,mul,div,scale,magnitude,conjugate,assertComplex} from '../rf-core/complex';
 import type {ComplexMatrix} from '../rf-core/matrix';
 import {solveComplexMatrix} from '../rf-core/matrix';
-import {estimateMultilinePropagation,type MultilinePropagationInput} from './trl-multiline-propagation';
 const one:Complex={re:1,im:0},zero:Complex={re:0,im:0};
 type Pair=readonly [Complex,Complex];
 type Two=readonly [Pair,Pair];
@@ -33,7 +32,14 @@ function singular(a:Two,b:Two):readonly [Two,Two]{
  if(!(magnitude(root)>1e-9*Math.max(magnitude(qa),magnitude(qb),magnitude(qc))))throw Error('Multiline eigenspace unresolved');
  return [mix(a,qa,b,q),mix(a,q,b,qc)];
 }
-export interface MultilineTrlInput extends MultilinePropagationInput{
+/** Three lines or more, the shortest first, with at least two different lengths. */
+export const manyLines=(lines:readonly {readonly lengthM:number}[])=>lines.length>=3&&lines.length<=16&&lines.every((l,i)=>Number.isFinite(l.lengthM)&&l.lengthM>=(i?lines[i-1].lengthM:0))&&lines[lines.length-1].lengthM>lines[0].lengthM;
+export interface MultilineTrlInput{
+ /** Shortest first. The same length may come more than once. */
+ readonly lines:readonly {lengthM:number;measured:ComplexMatrix}[];
+ /** About what the propagation per metre is. It settles which wave is which and the whole turns, nothing else. */
+ readonly expectedPerM:Complex;
+ readonly measurementState:'common-error-boxes-switch-terms-resolved';
  /** Absolute physical line lengths. Identical reflect standards at both ports; its offset is from
   * the physical line ends (signed metres). The expected phase, at the reflect, only settles the sign. */
  readonly measuredPort1Reflect:Complex;readonly measuredPort2Reflect:Complex;
@@ -50,25 +56,26 @@ export interface MultilineTrlInput extends MultilinePropagationInput{
 export function prepareMultilineTrl(input:MultilineTrlInput){
  const {lines,measuredPort1Reflect:m,measuredPort2Reflect:n}=input;
  if(!['resolved','explicit-zero-assumption'].includes(input.isolation)||!['thru-midpoint','thru-ends'].includes(input.outputPlane)||!Number.isFinite(input.reflectOffsetM)||!Number.isFinite(input.expectedReflectPhaseRad))throw Error('Explicit reflect plane and isolation required');
- assertComplex(m);assertComplex(n);
- const prop=estimateMultilinePropagation(input);
- if(prop.status!=='estimated')throw Error('Insufficient uniquely resolved propagation pairs');
+ if(!manyLines(lines)||input.measurementState!=='common-error-boxes-switch-terms-resolved')throw Error('Require 3–16 lines in order of length, of two lengths at least');
+ const expected=input.expectedPerM;assertComplex(m);assertComplex(n);assertComplex(expected);
  const t=lines.map(l=>transfer(l.measured)),inverse=t.map(x=>div(one,det(x))),length=lines.map(l=>l.lengthM-lines[0].lengthM);
  // Dominant space of the symmetric matrix K_ij = form(T_i,T_j)/det(T_i), which without noise is
- // e^{γ(l_i-l_j)}+e^{-γ(l_i-l_j)}. The estimate is close, so a few steps of the power method settle it.
+ // e^{γ(l_i-l_j)}+e^{-γ(l_i-l_j)}. The power method starts from the two columns of K that differ most.
  const pairs=t.map(a=>t.map(b=>form(a,b))),K=(v:readonly Complex[])=>pairs.map((row,i)=>mul(inverse[i],row.reduce((s,x,j)=>add(s,mul(x,v[j])),zero)));
  const adjoint=(v:readonly Complex[])=>t.map((_,j)=>v.reduce((s,x,i)=>add(s,mul(conjugate(mul(inverse[i],pairs[i][j])),x)),zero));
- let [u,v]=basis(length.map(l=>exp(scale(prop.gammaPerM,l))),length.map(l=>exp(scale(prop.gammaPerM,-l))));
- for(let step=0;;step++){
+ const columns=t.map((_,j)=>K(t.map((_,i)=>i===j?one:zero))),first=columns.reduce((a,b)=>norm(b)>norm(a)?b:a),rest=(x:readonly Complex[])=>{const k=scale(dot(first,x),1/norm(first)**2);return norm(x.map((q,i)=>sub(q,mul(k,first[i]))))};
+ let [u,v]=basis(first,columns.reduce((a,b)=>rest(b)>rest(a)?b:a));
+ for(let step=0,last=Infinity;;step++){
   const next=basis(K(adjoint(u)),K(adjoint(v))),left=(x:readonly Complex[])=>{const a=dot(u,x),b=dot(v,x);return norm(x.map((q,i)=>sub(q,add(mul(a,u[i]),mul(b,v[i])))));};
   const change=Math.max(left(next[0]),left(next[1]));[u,v]=next;
-  if(change<1e-13)break;if(step>=200)throw Error('Multiline line weights did not settle');
+  // Each step brings it closer by the same factor, until only rounding is left: it is done when a step gains nothing.
+  if(change<1e-13||step>2&&change>=last&&change<1e-6)break;if(step>=200)throw Error('Multiline line weights did not settle');last=change;
  }
  const sum=(w:readonly Complex[],k?:readonly Complex[])=>t.reduce<Two>((s,x,i)=>mix(s,one,x,k?mul(conjugate(w[i]),k[i]):conjugate(w[i])),[[zero,zero],[zero,zero]]);
  // Columns and rows with the same number come from the weighted lines, mixed ones from what is orthogonal to them.
  const [r1,r2]=singular(sum(u),sum(v)),[o1,o2]=orthogonal(sum(u,inverse),sum(v,inverse));
  // The first pair falls with length and the second grows, which the estimated propagation tells apart.
- const grows=(x:Two,sign:number)=>magnitude(t.reduce((s,q,i)=>add(s,mul(conjugate(exp(scale(prop.gammaPerM,sign*length[i]))),form(q,x))),zero));
+ const grows=(x:Two,sign:number)=>magnitude(t.reduce((s,q,i)=>add(s,mul(conjugate(exp(scale(expected,sign*length[i]))),form(q,x))),zero));
  const same=grows(r2,-1)*grows(r1,1)>=grows(r1,-1)*grows(r2,1)?[r1,r2]:[r2,r1];
  const column=div(same[0][1][0],same[0][0][0]),off=(x:Two)=>(magnitude(sub(mul(column,x[0][0]),x[1][0]))+magnitude(sub(mul(column,x[0][1]),x[1][1])))/norm(x.flat());
  const cross=singular(o1,o2),mixed=off(cross[0])<=off(cross[1])?cross:[cross[1],cross[0]];
@@ -91,7 +98,7 @@ export function prepareMultilineTrl(input:MultilineTrlInput){
  // Both directions of a line carry the same transmission apart from one factor each.
  const shared=plain.reduce((s,x)=>add(s,mul(x[1][0],conjugate(x[0][1]))),zero),half=plain.reduce((s,x)=>s+magnitude(x[1][0])**2-magnitude(x[0][1])**2,0)/2,main=half+Math.hypot(half,magnitude(shared));
  const direct=plain.map(x=>add(scale(x[1][0],main),mul(shared,x[0][1])));
- const gamma=propagation(direct,length,prop.gammaPerM);
+ const gamma=propagation(direct,length,expected);
  const seen1=div(sub(m,a12),sub(one,mul(a21,m))),seen2=div(add(b21,n),add(one,mul(b12,n)));
  if(magnitude(seen1)<1e-8||magnitude(seen2)<1e-8)throw Error('Multiline reflect unresolved');
  const p0=sqrt(mul(div(seen1,seen2),product)),g0=div(seen1,p0);
@@ -100,7 +107,7 @@ export function prepareMultilineTrl(input:MultilineTrlInput){
  const p=alignment>0?p0:scale(p0,-1),q=div(product,p),solvedReflect=div(seen1,p),correct=(s:ComplexMatrix)=>corrected(s,p,q,k);
  const perLine=lines.map((l,index)=>{const e=exp(scale(gamma,-length[index])),s=correct(l.measured);return {index,lengthM:l.lengthM,maxComplexSResidual:Math.max(magnitude(s[0][0]),magnitude(s[1][1]),magnitude(sub(s[0][1],e)),magnitude(sub(s[1][0],e)))};});
  const factor=input.outputPlane==='thru-ends'?exp(scale(gamma,-lines[0].lengthM)):one;
- return {diagnostics:{gammaPerM:gamma,weightedSpreadPerM:prop.weightedSpreadPerM,pairDiagnostics:prop.pairs,perLine,solvedReflect,isolation:input.isolation,outputPlane:input.outputPlane},apply:(dut:ComplexMatrix)=>correct(dut).map(r=>r.map(x=>mul(x,factor)))};
+ return {diagnostics:{gammaPerM:gamma,perLine,solvedReflect,isolation:input.isolation,outputPlane:input.outputPlane},apply:(dut:ComplexMatrix)=>correct(dut).map(r=>r.map(x=>mul(x,factor)))};
 }
 /** Two independent matrices whose form with both a and b is zero. */
 function orthogonal(a:Two,b:Two):readonly [Two,Two]{

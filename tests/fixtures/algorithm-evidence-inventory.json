@@ -197,6 +197,7 @@
         "Engen/Hoer DOI 10.1109/TMTT.1979.1129778",
         "Eul/Schiek DOI 10.1109/22.76439",
         "Marks 1997 switch terms",
+        "Hatab/Gadringer/Bösch 2023 DOI 10.1109/TIM.2023.3296123, eq. 15: eigenvalue and whole turns nearest to the estimate",
         "Keysight TRL Calibration: nonzero Thru is LRL; practical 20–160 degree line separation"
       ],
       "evidence": [
@@ -209,20 +210,22 @@
     {
       "family": "multiline",
       "paths": [
-        "packages/calibration/trl-multiline-propagation.ts",
+        "packages/calibration/propagation.ts",
         "packages/calibration/trl-multiline.ts",
         "packages/calibration/trl-multiline-sweep.ts"
       ],
       "basis": [
         "Marks DOI 10.1109/22.85388",
         "Hatab DOI 10.1109/ARFTG52954.2022.9844064",
+        "Hatab DOI 10.1109/TIM.2023.3296123, eq. 15 (whole turns and direction)",
         "Speciale DOI 10.1109/MWSYM.1981.1129979"
       ],
       "evidence": [
         "nist-2970/rf-studio-multiline.json",
-        "multiline-literature-evidence.json"
+        "multiline-literature-evidence.json",
+        "nist-2808-lines.json"
       ],
-      "status": "agrees with the authors' program within 1e-9 on three measured sets; physical uncertainty unqualified",
+      "status": "agrees with the authors' program within 1e-9 on thirteen measured calibrations; physical uncertainty unqualified",
       "gap": "Uncertainty budget and absolute impedance of the lines."
     },
     {

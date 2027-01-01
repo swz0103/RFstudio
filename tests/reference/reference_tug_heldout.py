@@ -34,20 +34,9 @@ with tempfile.TemporaryDirectory() as tmp:
  cal=NISTMultilineTRL(measured=[lines[0],short,*lines[1:5]],Grefls=[-1],l=[0,250e-6,700e-6,1600e-6,3300e-6],refl_offset=[-100e-6],er_est=5+0j,switch_terms=st)
  cal.run();dut=cal.apply_cal(lines[-1])
  assert np.isfinite(dut.s).all()
- lengths=[0,250e-6,700e-6,1600e-6,3300e-6]
- corrected=[unterminate(n,*st) for n in lines[:5]]
- inputs=[dict(lines=[dict(lengthM=l,measured=[[c(z) for z in row] for row in n.s[i]]) for l,n in zip(lengths,corrected)],frequencyHz=float(f),referenceOhms=float(lines[0].z0[i,0].real),phaseVelocityMin=1e8,phaseVelocityMax=2e8,measurementState='common-error-boxes-switch-terms-resolved') for i,f in enumerate(dut.f)]
- js2="const fs=require('node:fs'),{estimateMultilinePropagation}=require('./build/packages/calibration/trl-multiline-propagation');process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(0,'utf8')).map(q=>{try{return estimateMultilinePropagation(q)}catch(e){return {status:'refused',diagnostic:e.message}}})));"
- estimates=json.loads(subprocess.run(['node','-e',js2],cwd=ROOT,input=json.dumps(inputs),text=True,capture_output=True,check=True).stdout)
- errors=[];estimate_rows=[]
- for hz,q,g in zip(dut.f,estimates,cal.gamma,strict=True):
-  row=dict(frequency_Hz=float(hz),result=q)
-  if q['status']=='estimated':
-   x=q['gammaPerM'];err=float(abs(complex(x['re'],x['im'])-g));errors.append(err);row['gamma_abs_error_per_m']=err
-  estimate_rows.append(row)
- report=dict(source='TU Graz example_2.py, raw first-tier MPI measurements',revision=REV,files=meta,switch_compared=len(cases),switch_max_abs_error=float(np.max(np.abs(actual-expected))),held_out='MPI_line_5250u.s2p',reference='scikit-rf NISTMultilineTRL',reference_points=len(dut),estimated=len(errors),refused=len(dut)-len(errors),gamma_max_abs_error_per_m=max(errors,default=None),gamma_median_abs_error_per_m=float(np.median(errors)) if errors else None,estimate_rows=estimate_rows,qualification='REFERENCE_ONLY_RF_STUDIO_MULTILINE_NOT_IMPLEMENTED',reference_s=[[[c(z) for z in row] for row in m] for m in dut.s],frequency_Hz=dut.f.tolist())
+ report=dict(source='TU Graz example_2.py, raw first-tier MPI measurements',revision=REV,files=meta,switch_compared=len(cases),switch_max_abs_error=float(np.max(np.abs(actual-expected))),held_out='MPI_line_5250u.s2p',reference='scikit-rf NISTMultilineTRL',reference_points=len(dut),qualification='REFERENCE_ONLY',reference_s=[[[c(z) for z in row] for row in m] for m in dut.s],frequency_Hz=dut.f.tolist())
  out=ROOT/'release'/'public-solt';out.mkdir(parents=True,exist_ok=True);(out/'tug-heldout-reference.json').write_text(json.dumps(report,indent=2,allow_nan=False))
- print(json.dumps({k:v for k,v in report.items() if k not in ['reference_s','frequency_Hz','files','estimate_rows']}))
+ print(json.dumps({k:v for k,v in report.items() if k not in ['reference_s','frequency_Hz','files']}))
  joint=compare_joint(lines[:5],short,lines[-1],[200e-6,450e-6,900e-6,1800e-6,3500e-6],-100e-6,st)
  (out/'tug-mpi-multiline.json').write_text(json.dumps(joint,indent=2,allow_nan=False))
  print(json.dumps(dict(dataset='TU Graz MPI multiline',**{k:v for k,v in joint.items() if k!='rows'})),flush=True)
@@ -57,15 +46,15 @@ with tempfile.TemporaryDirectory() as tmp:
  (out/'tug-mpi-multiline-author-plane.json').write_text(json.dumps(author_plane,indent=2,allow_nan=False))
  print(json.dumps(dict(dataset='TU Graz mpi multiline author plane',**{k:v for k,v in author_plane.items() if k!='rows'})),flush=True)
 
- # P0 single-line TRL: physical length difference and predeclared velocity
- # interval, no DUT or oracle-derived phase/reflect hint. Use the same
+ # P0 single-line TRL: physical length difference and one speed to
+ # start from, no DUT or oracle-derived phase/reflect hint. Use the same
  # full paired reflect matrix in both solvers; no fabricated cross channels.
  band=(lines[0].f>=1e9)&(lines[0].f<=6e9)
  assert np.any(band),'No measured points in priority 1–6 GHz band'
  def subset(n):
   a=unterminate(n,*st);return rf.Network(frequency=rf.Frequency.from_f(a.f[band],unit='hz'),s=a.s[band],z0=a.z0[band])
  th,ln,rr,du=map(subset,[lines[0],lines[4],short,lines[-1]])
- delta=3300e-6;vmin,vmax=1e8,2e8
+ delta=3300e-6;speed=1.5e8
  reflect=rr.copy()
  approx=ln.copy();approx.s[:]=0;approx.s[:,1,0]=approx.s[:,0,1]=np.exp(-1j*2*np.pi*th.f*delta/1.5e8)
  independent=rf.TRL(measured=[th,reflect,ln],ideals=[None,-1,approx],switch_terms=None)
@@ -89,9 +78,9 @@ with tempfile.TemporaryDirectory() as tmp:
    isolation={'state':'explicit-zero'},switch_terms={'state':'resolved-before-import'}))
  assert all(direct_report['valid']);np.testing.assert_allclose(direct.s,expected,rtol=1e-8,atol=1e-10)
  mature_trl=dict(points=len(direct),max_reference_difference=float(np.max(abs(direct.s-expected))),coefficient_max_delta=compare_coefficients(direct_report,independent),scope='Numerical library wrapper parity at virtual midpoint')
- inputs=[dict(thru=[[c(z) for z in row] for row in th.s[i]],line=[[c(z) for z in row] for row in ln.s[i]],dut=[[c(z) for z in row] for row in du.s[i]],measuredPort1Reflect=c(rr.s[i,0,0]),measuredPort2Reflect=c(rr.s[i,1,1]),measuredReflectMatrix=[[c(z) for z in row] for row in rr.s[i]],thruLengthM=0,referenceOhms=float(th.z0[i,0].real),frequencyHz=float(hz),deltaLengthM=delta,phaseVelocityMin=vmin,phaseVelocityMax=vmax,measurementState='common-error-boxes-switch-terms-resolved',expectedReflectPhaseRad=np.pi,standardTolerance=.01) for i,hz in enumerate(th.f)]
- js3="const fs=require('node:fs'),{prepareMeasuredTrl}=require('./build/packages/calibration/trl-known-reflect');process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(0,'utf8')).map(q=>{try{return {status:'ok',value:prepareMeasuredTrl(q).apply(q.dut)}}catch(e){return {status:'refused',diagnostic:e.message}}})));"
- actual=json.loads(subprocess.run(['node','-e',js3],cwd=ROOT,input=json.dumps(inputs),text=True,capture_output=True,check=True).stdout)
+ inputs=[dict(thru=[[c(z) for z in row] for row in th.s[i]],line=[[c(z) for z in row] for row in ln.s[i]],dut=[[c(z) for z in row] for row in du.s[i]],measuredPort1Reflect=c(rr.s[i,0,0]),measuredPort2Reflect=c(rr.s[i,1,1]),measuredReflectMatrix=[[c(z) for z in row] for row in rr.s[i]],thruLengthM=0,referenceOhms=float(th.z0[i,0].real),frequencyHz=float(hz),deltaLengthM=delta,measurementState='common-error-boxes-switch-terms-resolved',expectedReflectPhaseRad=np.pi,standardTolerance=.01) for i,hz in enumerate(th.f)]
+ js3="const fs=require('node:fs'),{prepareMeasuredTrl}=require('./build/packages/calibration/trl-known-reflect'),{expectation}=require('./build/packages/calibration/propagation'),e=expectation(Number(process.argv[1]));process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(0,'utf8')).map(q=>{try{const p=prepareMeasuredTrl({...q,expectedPerM:e.at(q.frequencyHz)});e.learn(q.frequencyHz,p.gammaPerM,[0,q.deltaLengthM]);return {status:'ok',value:p.apply(q.dut)}}catch(e){return {status:'refused',diagnostic:e.message}}})));"
+ actual=json.loads(subprocess.run(['node','-e',js3,str(speed)],cwd=ROOT,input=json.dumps(inputs),text=True,capture_output=True,check=True).stdout)
  accepted=[];points=[];mismatches=0
  for i,q in enumerate(actual):
   row=dict(frequency_Hz=float(th.f[i]),result=q)
@@ -99,7 +88,7 @@ with tempfile.TemporaryDirectory() as tmp:
    result=np.array([[complex(v['re'],v['im']) for v in r] for r in q['value']['calibrated']])
    err=float(np.max(abs(result-expected[i])));accepted.append(err);row['max_dut_abs_error']=err;row['comparison']='pass' if err<=1e-6 else 'mismatch';mismatches+=int(err>1e-6)
   points.append(row)
- single=dict(direct_mature_library=mature_trl,scope='Independent physical-length branch hint, complete measured paired reflect representation, held-out 5250um physical line, midpoint natural reference numerical comparison; no absolute impedance or physical qualification',revision=REV,files=meta,frequency_points=len(th),frequency_range_Hz=[float(th.f[0]),float(th.f[-1])],thru_length_m=200e-6,line_length_m=3500e-6,phase_velocity_bounds=[vmin,vmax],standard_fit_tolerance=.01,accepted=len(accepted),refused=len(th)-len(accepted),mismatches=mismatches,max_dut_abs_error=max(accepted,default=None),classification='PASS' if len(accepted)==len(th) and mismatches==0 else 'NOT_VALIDATED',rows=points)
+ single=dict(direct_mature_library=mature_trl,scope='Independent physical-length branch hint, complete measured paired reflect representation, held-out 5250um physical line, midpoint natural reference numerical comparison; no absolute impedance or physical qualification',revision=REV,files=meta,frequency_points=len(th),frequency_range_Hz=[float(th.f[0]),float(th.f[-1])],thru_length_m=200e-6,line_length_m=3500e-6,start_speed=speed,standard_fit_tolerance=.01,accepted=len(accepted),refused=len(th)-len(accepted),mismatches=mismatches,max_dut_abs_error=max(accepted,default=None),classification='PASS' if len(accepted)==len(th) and mismatches==0 else 'NOT_VALIDATED',rows=points)
  (out/'tug-single-trl-priority-band.json').write_text(json.dumps(single,indent=2,allow_nan=False))
  print(json.dumps(dict(dataset='TU Graz MPI single-line physical phase hint',**{k:v for k,v in single.items() if k not in ('files','rows')})),flush=True)
 

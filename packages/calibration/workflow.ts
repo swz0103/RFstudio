@@ -18,7 +18,8 @@ import {calibrateSeparateSoltBatch} from './solt-sweep';
 import {correctTwelveTerm,solveKnownThru,type TwelveTerms} from './twelve-term';
 import {negated,reciprocalTerms,signs} from './unknown-thru';
 import {prepareMeasuredTrl} from './trl-known-reflect';
-import {prepareMultilineTrl} from './trl-multiline';
+import {manyLines,prepareMultilineTrl} from './trl-multiline';
+import {CLEAR,expectation,toldApart} from './propagation';
 import {calibrateMultilineDutSweep} from './trl-multiline-sweep';
 import {calibrateTrlSweep} from './trl-sweep';
 
@@ -107,33 +108,32 @@ export function reasonOf(e:unknown):string{
  return t;
 }
 const SUSPECT={trl:.05,mtrl:.3} as const;
-const WEAK=Math.sin(20*Math.PI/180);
 type LineJob=Extract<Job,{method:'trl'|'mtrl'}>;
 type Get=(p:Pick)=>Network;
+const lineName=(k:number,lines:number)=>k?lines>2?'傳輸線 '+k:'傳輸線':'直通';
 /** What the lines say before anything is corrected with them. Lengths are taken from the shortest line, which acts as the thru. */
-function ruleLines(j:LineJob,hz:ArrayLike<number>,get:Get){
- const lines=[...j.lines].sort((a,b)=>a.lengthM-b.lengthM);
- if(lines.length<(j.method==='mtrl'?3:2)||lines.some((l,i)=>!Number.isFinite(l.lengthM)||l.lengthM<0||i>0&&l.lengthM<=lines[i-1].lengthM))throw Error('每條線的長度要不一樣');
- const permittivity=j.permittivity??estimatePermittivity(lines.map(l=>({lengthM:l.lengthM,network:get(l.picks[0])})))?.value;
+function ruleLines(j:LineJob,get:Get){
+ const lines=[...j.lines].sort((a,b)=>a.lengthM-b.lengthM),lengths=lines.map(l=>l.lengthM);
+ if(lengths.some(l=>!Number.isFinite(l)||l<0)||!(lengths[lengths.length-1]>lengths[0]))throw Error('每條線的長度要不一樣');
+ if(j.method==='mtrl'&&!manyLines(lines))throw Error('多線 TRL 要 3 到 16 條線，連直通在內');
+ const held=new Map<string,string>(),file=(p:Pick)=>number(p.network)+':'+p.ports.join(',');
+ for(const [k,l] of j.lines.entries())for(const p of l.picks){const name=lineName(k,j.lines.length),twin=held.get(file(p));if(twin)throw Error(`${twin}和${name}是同一個檔案`);held.set(file(p),name)}
+ const own=held.get(file(j.dut));if(own)throw Error(`待測件和${own}是同一個檔案`);
+ // The files know the speed better than a typed value, which may be for a neighbouring board.
+ const seen=j.timed?undefined:estimatePermittivity(lines.map(l=>({lengthM:l.lengthM,network:get(l.picks[0])})))?.value,permittivity=j.permittivity??seen;
  if(!permittivity)throw Error('從這幾條線看不出傳播速度，請填等效介電常數');
- const v=velocityOf(permittivity);
- // How far the real speed may be from the estimate. One short line may be far off in percent; a long one
- // may not, or the next half wave would fit as well. So the allowance is about 35 degrees at the top frequency.
- const top=2*Math.PI*hz[hz.length-1]*(lines[1].lengthM-lines[0].lengthM)/v,spread=j.method==='mtrl'?.12:Math.min(.2,Math.max(.05,.6/top));
- const turn=(f:number,long:number,short=0)=>2*Math.PI*f*(lines[long].lengthM-lines[short].lengthM)/v,/** How well the best pair of lines is told apart, from 0 to 1. */clear=(f:number)=>{let best=0;for(let a=0;a<lines.length;a++)for(let b=a+1;b<lines.length;b++)best=Math.max(best,Math.abs(Math.sin(turn(f,b,a))));return best};
- return {lines,permittivity,phaseVelocityMin:v*(1-spread),phaseVelocityMax:v*(1+spread),base:lines[0].lengthM,expected:j.reflectKind==='short'?Math.PI:0,clear,/** Phase of the longest line over the shortest, */longest:(f:number)=>turn(f,lines.length-1),/** and of the one that comes next after the shortest. */next:(f:number)=>turn(f,1)};
+ return {lines,permittivity,phaseVelocity:velocityOf(seen??permittivity),base:lengths[0],expected:j.reflectKind==='short'?Math.PI:0,/** How well the lines are told apart where their propagation is this, from 0 to 1. */clear:(gamma:Complex)=>toldApart(gamma.im,lengths)};
 }
 /** A two-port device between the lines, relative to their impedance, at the frequencies that `get` gives. */
-function* betweenLines(j:LineJob,{lines,phaseVelocityMin,phaseVelocityMax,base,expected,clear}:ReturnType<typeof ruleLines>,get:Get,dut:Network):Generator<Row>{
- const weak=(f:number)=>clear(f)<WEAK;
+function* betweenLines(j:LineJob,{lines,phaseVelocity,base,expected,clear}:ReturnType<typeof ruleLines>,get:Get,dut:Network):Generator<Row>{
  const [r1,r2]=j.reflect[0],sw=j.switches,switchTerms=sw?{kind:'measured' as const,forward:get(sw[1]),reverse:get(sw[0])}:{kind:'resolved' as const};
  // A reflect kept as one two-port file can have its switch terms removed like the lines.
  const paired=r1.network===r2.network&&r1.network.ports===2&&r1.ports[0]===0&&r2.ports[0]===1,both=paired?get({network:r1.network,ports:[0,1]}):undefined;
  const isolation='explicit-zero-assumption' as const;
- if(j.method==='mtrl')for(const q of calibrateMultilineDutSweep({lines:lines.map(l=>({lengthM:l.lengthM,network:get(l.picks[0])})),phaseVelocityMin,phaseVelocityMax,isolation,switchTerms,reflect1:get(r1),reflect2:get(r2),dut,reflectOffsetM:base/2,expectedReflectPhaseRad:expected,outputPlane:j.plane})){
-  yield q.status==='ok'?{hz:q.frequencyHz,s:q.calibrated,gamma:q.diagnostics.gammaPerM,residual:Math.max(0,...q.diagnostics.perLine.map(l=>'maxComplexSResidual' in l?l.maxComplexSResidual??0:0)),weak:weak(q.frequencyHz)}:{hz:q.frequencyHz,reason:reasonOf(q.diagnostic)};
- }else for(const q of calibrateTrlSweep({thru:get(lines[0].picks[0]),line:get(lines[1].picks[0]),reflect1:both??get(r1),reflect2:both??get(r2),reflectInput:both?'paired-s2p':'separate-s1p',dut,thruLengthM:base,lineLengthM:lines[1].lengthM,phaseVelocityMin,phaseVelocityMax,expectedReflectPhaseRad:expected,reflectPlane:'thru-midpoint',outputPlane:j.plane,isolation,switchTerms,solver:{kind:'measured-qr',standardTolerance:.1,excess:'report'}})){
-  yield q.status==='ok'?{hz:q.frequencyHz,s:q.value.calibrated,gamma:'gammaPerM' in q.value?q.value.gammaPerM:undefined,residual:'standardFitResidual' in q.value?q.value.standardFitResidual:undefined,weak:weak(q.frequencyHz)}:{hz:q.frequencyHz,reason:reasonOf(q.diagnostic)};
+ if(j.method==='mtrl')for(const q of calibrateMultilineDutSweep({lines:lines.map(l=>({lengthM:l.lengthM,network:get(l.picks[0])})),phaseVelocity,isolation,switchTerms,reflect1:get(r1),reflect2:get(r2),dut,reflectOffsetM:base/2,expectedReflectPhaseRad:expected,outputPlane:j.plane})){
+  yield q.status==='ok'?{hz:q.frequencyHz,s:q.calibrated,gamma:q.diagnostics.gammaPerM,residual:Math.max(0,...q.diagnostics.perLine.map(l=>'maxComplexSResidual' in l?l.maxComplexSResidual??0:0)),weak:clear(q.diagnostics.gammaPerM)<CLEAR}:{hz:q.frequencyHz,reason:reasonOf(q.diagnostic)};
+ }else for(const q of calibrateTrlSweep({thru:get(lines[0].picks[0]),line:get(lines[1].picks[0]),reflect1:both??get(r1),reflect2:both??get(r2),reflectInput:both?'paired-s2p':'separate-s1p',dut,thruLengthM:base,lineLengthM:lines[1].lengthM,phaseVelocity,expectedReflectPhaseRad:expected,reflectPlane:'thru-midpoint',outputPlane:j.plane,isolation,switchTerms,solver:{kind:'measured-qr',standardTolerance:.1,excess:'report'}})){
+  yield q.status==='ok'?{hz:q.frequencyHz,s:q.value.calibrated,...('gammaPerM' in q.value?{gamma:q.value.gammaPerM,weak:clear(q.value.gammaPerM)<CLEAR}:{}),residual:'standardFitResidual' in q.value?q.value.standardFitResidual:undefined}:{hz:q.frequencyHz,reason:reasonOf(q.diagnostic)};
  }
 }
 /** Frequencies that the impedance of the lines is worked out from, evenly spread: more of them only take longer. */
@@ -141,12 +141,12 @@ const MOST=200;
 function findLine(j:LineJob,load:readonly [Pick,Pick],picks:readonly Pick[]):LineValue{
  const z=j.lines[0]?.picks[0]?.network.z0[0]?.re??NaN;if(picks.some(p=>p.ports.some(q=>p.network.z0[q]?.re!==z||p.network.z0[q]?.im!==0)))throw Error('匹配檔的參考阻抗和其他檔案不一樣');
  const nets=[...new Set(picks.map(p=>p.network))],{hz,at}=commonGrid(nets);if(!hz.length)throw Error('匹配和線沒有共同的頻率點');
- const ruled=ruleLines({...j,plane:'thru-midpoint'},hz,p=>take(p,hz,at[nets.indexOf(p.network)])),some=Array.from({length:Math.min(hz.length,MOST)},(_,k)=>hz.length>MOST?Math.round(k*(hz.length-1)/(MOST-1)):k).filter(i=>hz[i]>0);
+ const ruled=ruleLines({...j,plane:'thru-midpoint'},p=>take(p,hz,at[nets.indexOf(p.network)])),some=Array.from({length:Math.min(hz.length,MOST)},(_,k)=>hz.length>MOST?Math.round(k*(hz.length-1)/(MOST-1)):k).filter(i=>hz[i]>0);
  const few=Float64Array.from(some,i=>hz[i]),kept=new Map<string,Network>(),get:Get=p=>{const key=nets.indexOf(p.network)+':'+p.ports.join();let n=kept.get(key);if(!n)kept.set(key,n=take(p,few,Int32Array.from(some,i=>at[nets.indexOf(p.network)][i])));return n};
  // Both loads at once, as a device that lets nothing through.
  const [a,b]=load.map(get),data=new Float64Array(8*few.length),mask=new Uint8Array(4*few.length).fill(1);some.forEach((_,i)=>{data.set(a.data.slice(2*i,2*i+2),8*i);data.set(b.data.slice(2*i,2*i+2),8*i+6);mask[4*i]=a.mask[i];mask[4*i+3]=b.mask[i]});
  const rows=[...betweenLines({...j,plane:'thru-midpoint'},ruled,get,{...a,ports:2,data,mask,z0:[a.z0[0],b.z0[0]]})],why=rows.find(r=>'reason' in r);if(why&&'reason' in why&&!rows.some(r=>'s' in r))throw Error(why.reason);
- return lineFromLoad(rows.flatMap(r=>'s' in r&&r.gamma?[{hz:r.hz,weight:ruled.clear(r.hz)**2,gamma:r.gamma,s:r.s}]:[]),resistance(j.loadOhms,z));
+ return lineFromLoad(rows.flatMap(r=>'s' in r&&r.gamma?[{hz:r.hz,weight:ruled.clear(r.gamma)**2,gamma:r.gamma,s:r.s}]:[]),resistance(j.loadOhms,z));
 }
 /** Files are told apart by what they are, not by their names: one that was corrected has the name of the original. */
 const numbers=new WeakMap<object,number>(),number=(n:object)=>{let k=numbers.get(n);if(!k)numbers.set(n,k=++numbered);return k},lineValues=new WeakMap<object,Map<string,LineValue|string>>(),loadValues=new WeakMap<object,Map<string,LoadValue>>();let numbered=0;
@@ -168,8 +168,8 @@ export function delaysOf(lines:readonly Pick[],switches:readonly Pick[]=[]):read
 function findDelays(lines:readonly Pick[],switches:readonly Pick[]):readonly number[]{
  const {hz,at}=commonGrid([...lines,...switches].map(p=>p.network));if(!hz.length)throw Error('線的檔案沒有共同的頻率點');const nets=[...lines,...switches].map((p,k)=>take(p,hz,at[k])),gammas=nets.slice(lines.length);
  const clean=nets.slice(0,lines.length).map(n=>Array.from(hz,(_,i):ComplexMatrix|undefined=>{try{const m=of(n,i);return gammas.length?unterminateMultiport(m,gammas.map(g=>of(g,i)[0][0])):m}catch{return undefined}}));
- const found=clean.map((c,k)=>k?lineDelay(hz,i=>clean[0][i],i=>c[i]):0),lost=found.findIndex(t=>t===undefined);if(lost>=0)throw Error(`${lines.length>2?'傳輸線 '+lost:'傳輸線'}和直通的相位對不起來`);
- const all=found as number[],least=Math.min(...all),order=all.map((t,k)=>({t,k})).sort((a,b)=>a.t-b.t),name=(k:number)=>k?lines.length>2?'傳輸線 '+k:'傳輸線':'直通',twin=order.findIndex((o,i)=>i>0&&(o.t-order[i-1].t)*hz[hz.length-1]<SAME);if(twin>0){const [a,b]=[order[twin-1].k,order[twin].k].sort((x,y)=>x-y);throw Error(`${name(a)}和${name(b)}一樣長`)}
+ const found=clean.map((c,k)=>k?lineDelay(hz,i=>clean[0][i],i=>c[i]):0),lost=found.findIndex(t=>t===undefined);if(lost>=0)throw Error(`${lineName(lost,lines.length)}和直通的相位對不起來`);
+ const all=found as number[],least=Math.min(...all),order=all.map((t,k)=>({t,k})).sort((a,b)=>a.t-b.t),name=(k:number)=>lineName(k,lines.length),close=(a:number,b:number)=>(b-a)*hz[hz.length-1]<SAME,/** Three lines or more may hold the same one twice. */twin=lines.length>2&&!close(least,Math.max(...all))?-1:order.findIndex((o,i)=>i>0&&close(order[i-1].t,o.t));if(twin>0){const [a,b]=[order[twin-1].k,order[twin].k].sort((x,y)=>x-y);throw Error(`${name(a)}和${name(b)}一樣長`)}
  return all.map(t=>t-least);
 }
 /** The same as lengths for a job: as far as light goes in that time. The permittivity is 1 then, and `timed` says so. */
@@ -240,24 +240,24 @@ export async function runCalibration(j:Job,pause:()=>Promise<void>=async()=>{}):
   let short:Complex|undefined,lost=false;await each(i=>{const q=reflectMatch(clean(j.thru,i),read(j.measured.short,i),read(other,i),at(get(j.measured.load[0]),i)[0][0],j.admittance?.(hz[i])??loadAdmittance(load,hz[i],z),short),old=short??{re:-1,im:0};lost||=(q.short.re*old.re+q.short.im*old.im)<.5*Math.hypot(q.short.re,q.short.im)*Math.hypot(old.re,old.im);short=q.short;return {s:correctTwelveTerm(clean(j.dut,i),q.terms).value,weak:lost||q.apart<.3}});
   return {...done(),load};
  }
- const ruled=ruleLines(j,hz,get),{permittivity,lines,base,expected,phaseVelocityMin,phaseVelocityMax,clear}=ruled,weak=(f:number)=>clear(f)<WEAK,multi=j.method==='mtrl',limit=SUSPECT[j.method],own=ports===2?lineOf(j):undefined,lineZ=j.lineOhms??z;if(!(lineZ>0&&Number.isFinite(lineZ)))throw Error('線的阻抗要大於 0');
+ const ruled=ruleLines(j,get),{permittivity,lines,base,expected,clear}=ruled,multi=j.method==='mtrl',limit=SUSPECT[j.method],own=ports===2?lineOf(j):undefined,lineZ=j.lineOhms??z;if(!(lineZ>0&&Number.isFinite(lineZ)))throw Error('線的阻抗要大於 0');
  // The lines set the reference of the result; from there it is brought to the impedance of the files. A load tells the
  // impedance of the lines at every frequency; a typed value is the same at all of them.
  const checked=():Outcome=>({...(j.timed?{...done(),delays:j.lines.map(l=>l.lengthM/LIGHT)}:done(permittivity)),switching,...(typeof own==='object'?{line:own}:own?{lineLost:own}:{}),rows:rows.map(r=>{if(!('s' in r))return r;const q=(r.residual??0)>limit?{...r,suspect:true}:r;if(typeof own!=='object'&&lineZ===z)return q;try{return {...q,s:(typeof own==='object'?renormalizeFromLine(q.s,lineImpedance(r.gamma!,r.hz,own.farads),z):renormalizeRealScattering(q.s,lineZ,z)).value}}catch(e){return {hz:r.hz,reason:reasonOf(e)}}})});
  const switching=switchCheck(lines[0].picks.map((_,k)=>({lines:lines.map(l=>get(l.picks[k])),gammas:j.switches&&[get(j.switches[0]),get(j.switches[k+1])] as const})));
  if(ports===2){for(const r of betweenLines(j,ruled,get,dut))await push(r);return checked()}
- const gammas=j.switches?.map(get);
+ const gammas=j.switches?.map(get),expect=j.reflect.map(()=>expectation(ruled.phaseVelocity)),lengths=lines.map(l=>l.lengthM);
  await each(i=>{
-  const g=gammas?.map(n=>at(n,i)[0][0]),frequencyHz=hz[i],state='common-error-boxes-switch-terms-resolved' as const;let residual=0;
+  const g=gammas?.map(n=>at(n,i)[0][0]),frequencyHz=hz[i],state='common-error-boxes-switch-terms-resolved' as const;let residual=0,weak=false;const learn=(k:number,gamma:Complex)=>{expect[k].learn(frequencyHz,gamma,lengths);weak||=clear(gamma)<CLEAR};
   const pairs=j.reflect.map(([a,b],k)=>{
    const clean=(p:Pick)=>{const m=at(get(p),i);return g?unterminateMultiport(m,[g[0],g[k+1]]):m},measured=lines.map(l=>({lengthM:l.lengthM,measured:clean(l.picks[k])}));
-   const common={referenceOhms:z,frequencyHz,phaseVelocityMin,phaseVelocityMax,expectedReflectPhaseRad:expected,measurementState:state,measuredPort1Reflect:at(get(a),i)[0][0],measuredPort2Reflect:at(get(b),i)[0][0]};
-   if(multi){const p=prepareMultilineTrl({...common,lines:measured,reflectOffsetM:base/2,isolation:'explicit-zero-assumption',outputPlane:j.plane});residual=Math.max(residual,...p.diagnostics.perLine.map(l=>'maxComplexSResidual' in l?l.maxComplexSResidual??0:0));return termsOfCorrection(p.apply,measured[0].measured)}
-   const p=prepareMeasuredTrl({...common,thru:measured[0].measured,line:measured[1].measured,thruLengthM:0,deltaLengthM:lines[1].lengthM-base,standardTolerance:.1,excess:'report'});
+   const common={expectedPerM:expect[k].at(frequencyHz),expectedReflectPhaseRad:expected,measurementState:state,measuredPort1Reflect:at(get(a),i)[0][0],measuredPort2Reflect:at(get(b),i)[0][0]};
+   if(multi){const p=prepareMultilineTrl({...common,lines:measured,reflectOffsetM:base/2,isolation:'explicit-zero-assumption',outputPlane:j.plane});learn(k,p.diagnostics.gammaPerM);residual=Math.max(residual,...p.diagnostics.perLine.map(l=>'maxComplexSResidual' in l?l.maxComplexSResidual??0:0));return termsOfCorrection(p.apply,measured[0].measured)}
+   const p=prepareMeasuredTrl({...common,referenceOhms:z,frequencyHz,thru:measured[0].measured,line:measured[1].measured,thruLengthM:0,deltaLengthM:lines[1].lengthM-base,standardTolerance:.1,excess:'report'});learn(k,p.gammaPerM);
    const turn=(m:ComplexMatrix)=>{const r=p.apply(m);residual=Math.max(residual,r.standardFitResidual);if(j.plane!=='thru-ends'||!base)return r.calibrated;const t=Math.exp(-r.gammaPerM.re*base),c={re:t*Math.cos(r.gammaPerM.im*base),im:-t*Math.sin(r.gammaPerM.im*base)};return r.calibrated.map(q=>q.map(x=>({re:x.re*c.re-x.im*c.im,im:x.re*c.im+x.im*c.re})))};
    return termsOfCorrection(turn,measured[0].measured);
   });
-  const m=at(dut,i);return {s:correctMultiport(g?unterminateMultiport(m,g):m,starTerms(pairs)),residual,weak:weak(frequencyHz)};
+  const m=at(dut,i);return {s:correctMultiport(g?unterminateMultiport(m,g):m,starTerms(pairs)),residual,weak};
  });
  return checked();
 }

@@ -542,7 +542,7 @@ def main():
     from reference_multiline_joint import compare_joint
     switches=tuple(rf.Network(frequency=f,s=data[SWITCH][:,i,None,None],z0=50) for i in (1,0))
     product=compare_joint([network(f,data[name]) for name in LINES],network(f,data[REFLECT]),network(f,data[DUT]),
-                          [mm*1e-3 for mm in LINES.values()],0,switches,velocity=(2.8e8,3.1e8),er_est=1)
+                          [mm*1e-3 for mm in LINES.values()],0,switches,er_est=1)
     solved=[r["result"] for r in product["rows"]];pick=lambda v:complex(v["re"],v["im"])
     gamma=np.array([pick(q["diagnostics"]["gammaPerM"]) for q in solved]);zc=gamma/(1j*2*np.pi*common*c0)
     at50=rf.network.renormalize_s(np.array([[[pick(v) for v in row] for row in q["calibrated"]] for q in solved]),np.repeat(zc[:,None],2,1),50)

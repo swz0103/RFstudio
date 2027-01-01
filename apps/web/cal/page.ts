@@ -246,7 +246,7 @@ export class CalPage {
  private badLength():string|null{
   if(!this.lined)return null;if(this.timed){const d=this.lineDelays();return typeof d==='string'?d:null}const keys=[this.slots.find(s=>s.kind==='thru')!,...this.slots.filter(s=>s.kind==='line'&&s.ports[1]===1)],v=keys.map(s=>this.lengthOf(s.key));
   const i=v.findIndex(t=>!t.trim()||!(number(t)>=0));if(i>=0)return `填上「${i?'傳輸線 '+(this.lineTotal>1?i:''):'直通'}」的長度`.replace(' 」','」');
-  return new Set(v.map(number)).size<v.length?'每條線的長度要不一樣':null;
+  const kinds=new Set(v.map(number)).size;return kinds<(v.length>2?2:v.length)?'每條線的長度要不一樣':null;
  }
  /** Seconds that the thru and each line take longer than the shortest, from their files, or why these do not tell. Nothing while one of them is missing, or when the lengths are typed in. */
  private lineDelays():readonly number[]|string|undefined{

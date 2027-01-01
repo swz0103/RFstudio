@@ -7,7 +7,7 @@ test('unknown identical reflect TRL resolves open and short without exact reflec
  const thru=[[c(0),c(1)],[c(1),c(0)]],dut=[[c(.2,.1),c(.18,-.07)],[c(.65,.12),c(-.13,.09)]];
  for(const sign of [-1,1])for(const z of [50,75])for(let i=0;i<201;i++){
   const g=c(sign*.93,.04),m=embed([[g,c(0)],[c(0),g]]),f=1e8+i*5.9e9/200,v=1.8e8,d=.027,a=.3,phase=2*Math.PI*f*d/v,p=c(Math.exp(-a*d)*Math.cos(phase),-Math.exp(-a*d)*Math.sin(phase));
-  const q=prepareUnknownReflectTrl({thru:embed(thru),line:embed([[c(0),p],[p,c(0)]]),referenceOhms:z,deltaLengthM:d,frequencyHz:f,phaseVelocityMin:v*.999,phaseVelocityMax:v*1.001,measurementState:'common-error-boxes-switch-terms-resolved',thruLengthM:0,measuredPort1Reflect:m[0][0],measuredPort2Reflect:m[1][1],expectedReflectPhaseRad:sign<0?Math.PI:0}).apply(embed(dut));
+  const q=prepareUnknownReflectTrl({thru:embed(thru),line:embed([[c(0),p],[p,c(0)]]),referenceOhms:z,deltaLengthM:d,frequencyHz:f,expectedPerM:c(0,2*Math.PI*f/v),measurementState:'common-error-boxes-switch-terms-resolved',thruLengthM:0,measuredPort1Reflect:m[0][0],measuredPort2Reflect:m[1][1],expectedReflectPhaseRad:sign<0?Math.PI:0}).apply(embed(dut));
   assert.ok(Math.hypot(q.solvedReflect.re-g.re,q.solvedReflect.im-g.im)<1e-8);
   for(let j=0;j<2;j++)for(let k=0;k<2;k++)assert.ok(Math.hypot(q.calibrated[j][k].re-dut[j][k].re,q.calibrated[j][k].im-dut[j][k].im)<1e-8);
  }

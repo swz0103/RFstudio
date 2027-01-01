@@ -4,7 +4,7 @@
 // is characterized; digest mismatch is a hard failure for unchanged contracts.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {spawnSync}=require('node:child_process'),{performance}=require('node:perf_hooks'),{createHash}=require('node:crypto'),assert=require('node:assert/strict');
-const sizes=[10000,100000],features=['complex-div','parse','trace-db','trace-phase','trace-delay','xy','smith','polar','curve-add','curve-sub','curve-mul','curve-div','curve-phase','intersection','marker','csv','s1p','sweep-s','sweep-z','sweep-y','sweep-abcd','sweep-gain','sweep-stability','sol','twelve-term','known-thru','solt-sweep','solt-repeat-dut','kit-reflection-fit','kit-thru-fit','kit-model-export','resolve-repeat','cascade-network','deembed-network','verify-network','kit-offset-search','kit-offset-z0-search','kit-offset-polynomial','line-single','line-two','trl-unknown','trl-repeat-dut','trl-multiline-pairs','trl-multiline'];
+const sizes=[10000,100000],features=['complex-div','parse','trace-db','trace-phase','trace-delay','xy','smith','polar','curve-add','curve-sub','curve-mul','curve-div','curve-phase','intersection','marker','csv','s1p','sweep-s','sweep-z','sweep-y','sweep-abcd','sweep-gain','sweep-stability','sol','twelve-term','known-thru','solt-sweep','solt-repeat-dut','kit-reflection-fit','kit-thru-fit','kit-model-export','resolve-repeat','cascade-network','deembed-network','verify-network','kit-offset-search','kit-offset-z0-search','kit-offset-polynomial','line-single','line-two','trl-unknown','trl-repeat-dut','trl-multiline'];
 // Outputs that were changed on purpose: the exact text before and after, each looked at. Anything else that differs still fails.
 // smith, 2026-12: the grid thins toward high impedance; the path of the data curve is the same, character by character.
 // xy, 2026-12: a long line keeps the points of each half unit of the frame instead of each 1/800 of the list. Against the picture with every point,
@@ -16,8 +16,8 @@ const reviewed={
  '4105fb24af6a30a69aa9acec915b9d21780951b003671f01dcdb198e2cd282b5':'55bf812070abd3102867fabe1d187a3516268ef95a4cde7078164393bc1cf7ff',
 };
 const same=(now,before,why)=>{if(reviewed[before]!==now)assert.equal(now,before,why)};
-const cap=(k,n)=>k==='kit-offset-polynomial'?Math.min(n,10000):k==='solt-repeat-dut'?Math.min(n,10000):['trl-multiline-pairs','trl-multiline'].includes(k)?Math.min(n,1000):['trl-unknown','trl-repeat-dut'].includes(k)?Math.min(n,10000):k.startsWith('line-')?Math.min(n,50000):k.startsWith('sweep-')?Math.min(n,50000):['sol','twelve-term','known-thru','solt-sweep','kit-reflection-fit','kit-thru-fit','kit-model-export','cascade-network','deembed-network','verify-network','kit-offset-search','kit-offset-z0-search'].includes(k)?Math.min(n,50000):n;
-const priority=['trl-multiline','trl-multiline-pairs','complex-div','trl-repeat-dut','trl-unknown','deembed-network','solt-repeat-dut','solt-sweep','kit-offset-polynomial','xy'];
+const cap=(k,n)=>k==='kit-offset-polynomial'?Math.min(n,10000):k==='solt-repeat-dut'?Math.min(n,10000):['trl-multiline'].includes(k)?Math.min(n,1000):['trl-unknown','trl-repeat-dut'].includes(k)?Math.min(n,10000):k.startsWith('line-')?Math.min(n,50000):k.startsWith('sweep-')?Math.min(n,50000):['sol','twelve-term','known-thru','solt-sweep','kit-reflection-fit','kit-thru-fit','kit-model-export','cascade-network','deembed-network','verify-network','kit-offset-search','kit-offset-z0-search'].includes(k)?Math.min(n,50000):n;
+const priority=['trl-multiline','complex-div','trl-repeat-dut','trl-unknown','deembed-network','solt-repeat-dut','solt-sweep','kit-offset-polynomial','xy'];
 const rank=k=>priority.includes(k)?priority.indexOf(k):priority.length;
 const cases=features.flatMap(k=>[...new Set(sizes.map(n=>cap(k,n)))].map(n=>[k,n])).sort((a,b)=>rank(a[0])-rank(b[0]));
 const digest=v=>createHash('sha256').update(typeof v==='string'?v:JSON.stringify(v,(_k,x)=>typeof x==='number'&&!Number.isFinite(x)?String(x):x)).digest('hex');
@@ -62,20 +62,14 @@ function runChild(root,kind,count){
   const file=path.join(root,'packages/calibration/trl-multiline.js');if(!fs.existsSync(file))return {status:'not-available'};
   const {prepareMultilineTrl}=require(file),v=2e8,c=(re,im=0)=>({re,im});
   // Synthetic timing workload only; independent physical accuracy evidence lives in measured-reference CI.
-  const inputs=Array.from({length:count},(_,i)=>{const frequencyHz=1e9+i*10000;return {frequencyHz,referenceOhms:50,phaseVelocityMin:v*.999,phaseVelocityMax:v*1.001,measurementState:'common-error-boxes-switch-terms-resolved',isolation:'explicit-zero-assumption',measuredPort1Reflect:c(-.9,.02),measuredPort2Reflect:c(-.9,.02),reflectOffsetM:0,expectedReflectPhaseRad:Math.PI,outputPlane:'thru-ends',lines:Array.from({length:8},(_,j)=>{const lengthM=j*.003,a=-2*Math.PI*frequencyHz*lengthM/v,t=c(Math.exp(-.3*lengthM)*Math.cos(a),Math.exp(-.3*lengthM)*Math.sin(a));return {lengthM,measured:[[c(0),t],[t,c(0)]]};})};});
+  const inputs=Array.from({length:count},(_,i)=>{const frequencyHz=1e9+i*10000;return {frequencyHz,referenceOhms:50,phaseVelocityMin:v*.999,phaseVelocityMax:v*1.001,expectedPerM:c(0,2*Math.PI*frequencyHz/v),measurementState:'common-error-boxes-switch-terms-resolved',isolation:'explicit-zero-assumption',measuredPort1Reflect:c(-.9,.02),measuredPort2Reflect:c(-.9,.02),reflectOffsetM:0,expectedReflectPhaseRad:Math.PI,outputPlane:'thru-ends',lines:Array.from({length:8},(_,j)=>{const lengthM=j*.003,a=-2*Math.PI*frequencyHz*lengthM/v,t=c(Math.exp(-.3*lengthM)*Math.cos(a),Math.exp(-.3*lengthM)*Math.sin(a));return {lengthM,measured:[[c(0),t],[t,c(0)]]};})};});
   const dut=[[c(.2,.1),c(.3,-.1)],[c(.7,.1),c(-.1,.05)]];
   fn=()=>inputs.map(q=>{const r=prepareMultilineTrl(q);return {diagnostics:r.diagnostics,calibrated:r.apply(dut)};});
- }
- else if(kind==='trl-multiline-pairs'){
-  const file=path.join(root,'packages/calibration/trl-multiline-propagation.js');if(!fs.existsSync(file))return {status:'not-available'};
-  const {estimateMultilinePropagation}=require(file),v=2e8,c=(re,im=0)=>({re,im});
-  const inputs=Array.from({length:count},(_,i)=>{const frequencyHz=1e9+i*10000;return {frequencyHz,referenceOhms:50,phaseVelocityMin:v*.999,phaseVelocityMax:v*1.001,measurementState:'common-error-boxes-switch-terms-resolved',lines:Array.from({length:8},(_,j)=>{const lengthM=j*.003,a=-2*Math.PI*frequencyHz*lengthM/v,t=c(Math.exp(-.3*lengthM)*Math.cos(a),Math.exp(-.3*lengthM)*Math.sin(a));return {lengthM,measured:[[c(0),t],[t,c(0)]]};})};});
-  fn=()=>inputs.map(q=>{const r=estimateMultilinePropagation(q);assert.equal(r.status,'estimated');return r;});
  }
  else if(kind==='trl-unknown'||kind==='trl-repeat-dut'){
   const file=path.join(root,'packages/calibration/trl-known-reflect.js');if(!fs.existsSync(file))return {status:'not-available'};
   const {prepareUnknownReflectTrl}=require(file),c=(re,im=0)=>({re,im}),v=2e8,d=.02;
-  const cases=Array.from({length:count},(_,i)=>{const frequencyHz=1e9+i*10000,a=-2*Math.PI*frequencyHz*d/v,p=c(Math.exp(-.3*d)*Math.cos(a),Math.exp(-.3*d)*Math.sin(a));return {thru:[[c(0),c(1)],[c(1),c(0)]],line:[[c(0),p],[p,c(0)]],dut:[[c(.2,.1),c(.3,-.1)],[c(.7,.1),c(-.1,.05)]],referenceOhms:50,deltaLengthM:d,frequencyHz,phaseVelocityMin:v*.999,phaseVelocityMax:v*1.001,measurementState:'common-error-boxes-switch-terms-resolved',thruLengthM:0,measuredPort1Reflect:c(-.9,.02),measuredPort2Reflect:c(-.9,.02),expectedReflectPhaseRad:Math.PI};});
+  const cases=Array.from({length:count},(_,i)=>{const frequencyHz=1e9+i*10000,a=-2*Math.PI*frequencyHz*d/v,p=c(Math.exp(-.3*d)*Math.cos(a),Math.exp(-.3*d)*Math.sin(a));return {thru:[[c(0),c(1)],[c(1),c(0)]],line:[[c(0),p],[p,c(0)]],dut:[[c(.2,.1),c(.3,-.1)],[c(.7,.1),c(-.1,.05)]],referenceOhms:50,deltaLengthM:d,frequencyHz,phaseVelocityMin:v*.999,phaseVelocityMax:v*1.001,expectedPerM:c(0,2*Math.PI*frequencyHz/v),measurementState:'common-error-boxes-switch-terms-resolved',thruLengthM:0,measuredPort1Reflect:c(-.9,.02),measuredPort2Reflect:c(-.9,.02),expectedReflectPhaseRad:Math.PI};});
   fn=()=>cases.map(q=>{if(kind==='trl-repeat-dut'){const p=prepareUnknownReflectTrl(q);return Array.from({length:5},(_,i)=>{const dut=[[c(.2+i*.01,.1),q.dut[0][1]],q.dut[1]],r=p.apply(dut);assert.ok(Math.abs(r.calibrated[1][0].re-.7)<1e-8);return r;});}const r=prepareUnknownReflectTrl(q).apply(q.dut);assert.ok(Math.abs(r.calibrated[1][0].re-.7)<1e-8);return r;});
  }
  else if(kind==='line-single'||kind==='line-two'){
