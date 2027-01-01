@@ -144,10 +144,10 @@ export function workedFixture(job:Extract<Job,{method:'deembed'|'split'}>,f:numb
 }
 
 // ---- calibration of the analyzer ----
-export interface WorkedAdapter{readonly hz:number;/** Both sides of the relation between the two directions, with the values of the file. */readonly tracks:Complex;readonly paths:Complex;/** Coefficients of a x² + b x + c = 0 for x = t². */readonly a:Complex;readonly b:Complex;readonly c:Complex;readonly square:Complex}
+export interface WorkedAdapter{readonly hz:number;/** Both sides of the relation between the two directions, with the values of the file. */readonly tracks:Complex;readonly paths:Complex;/** Coefficients of a x² + b x + c = 0 for x = t². */readonly a:Complex;readonly b:Complex;readonly c:Complex;readonly square:Complex;/** Load match that the other solution would need. */readonly other:number}
 export function workedAdapter(state:InstrumentState,f:number):WorkedAdapter{
  const k=nearest(Array.from(state.freqHz),f),{forward:e,reverse:r}=termsAt(state,k),A=sub(r.reflectionTracking,mul(r.directivity,r.sourceMatch)),B=mul(r.directivity,e.loadMatch),C=sub(e.reflectionTracking,mul(e.directivity,e.sourceMatch)),D=mul(e.directivity,r.loadMatch),tracks=mul(e.transmissionTracking,r.transmissionTracking);
- return {hz:state.freqHz.at(k)!,tracks,paths:mul(add(A,B),add(C,D)),a:mul(A,C),b:sub(add(mul(A,D),mul(B,C)),tracks),c:mul(B,D),square:forgotten({forward:e,reverse:r})};
+ return {hz:state.freqHz.at(k)!,tracks,paths:mul(add(A,B),add(C,D)),a:mul(A,C),b:sub(add(mul(A,D),mul(B,C)),tracks),c:mul(B,D),...(({value,other})=>({square:value,other}))(forgotten({forward:e,reverse:r}))};
 }
 
 // ---- part ----

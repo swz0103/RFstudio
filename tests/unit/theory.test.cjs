@@ -72,7 +72,7 @@ test('values in words: minus signs, small numbers, frequencies and their steps',
 
 test('a method without a real measurement behind it says so in the help and in its chapter', () => {
   const { UNPROVEN } = at('apps/web/unproven'), { HELP } = at('apps/web/frame/help-text'), topic = name => HELP.flatMap(g => g[1]).find(x => x.name === name);
-  for (const [id, name, chapter] of [['pads', '扣焊墊', 'pads'], ['adapter', '儀器校正檔', 'adapter']]) {
-    assert.match(UNPROVEN[id], /^驗證中：/); assert.ok(topic(name).notes.includes(UNPROVEN[id]), name); assert.ok(blocks(CHAPTERS.find(x => x.id === chapter)).some(b => b.p === UNPROVEN[id]), chapter);
+  for (const [id, name, chapter, word] of [['pads', '扣焊墊', 'pads', /^驗證中：/], ['adapter', '儀器校正檔', 'adapter', /^自行推導：/]]) {
+    assert.match(UNPROVEN[id], word); assert.ok(topic(name).notes.includes(UNPROVEN[id]), name); assert.ok(blocks(CHAPTERS.find(x => x.id === chapter)).some(b => b.p === UNPROVEN[id]), chapter);
   }
 });

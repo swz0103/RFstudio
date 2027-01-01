@@ -57,7 +57,7 @@ export function methodValues(id:ChapterId,job:Job,f:number):Shown{
 /** What the calibration of the analyzer left out. */
 export function adapterValues(state:InstrumentState,q:{readonly check:AdapterCheck;readonly files:readonly {readonly name:string;readonly judged:{readonly fate:string}}[]},f:number):Shown{
  const w=workedAdapter(state,f),a=q.check.adapter,k=Array.from(state.freqHz).indexOf(w.hz),t={re:a.t[2*k],im:a.t[2*k+1]},none=!!a.odd||a.none,taken=none?0:q.files.filter(x=>x.judged.fate==='taken').length;
- return {hz:w.hz,band:[state.freqHz.at(0)!,state.freqHz.at(state.freqHz.length-1)!],rows:{},text:{tracks:polar(w.tracks),paths:polar(w.paths),square:polar(w.square),t:polar(t),delay:ps(a.seconds),loss:`${minus(a.lossDb.toFixed(2))} dB`,bend:`${(a.bend*180/Math.PI).toFixed(1)}°`,taken:`${taken} 個`,kept:`${q.files.length-taken} 個`}};
+ return {hz:w.hz,band:[state.freqHz.at(0)!,state.freqHz.at(state.freqHz.length-1)!],rows:{},text:{tracks:polar(w.tracks),paths:polar(w.paths),square:polar(w.square),other:String(Number(w.other.toPrecision(2))),t:polar(t),delay:ps(a.seconds),loss:`${minus(a.lossDb.toFixed(2))} dB`,bend:a.bend<1.7e-4?'小於 0.01°':`${Number((a.bend*180/Math.PI).toPrecision(2))}°`,flip:`${(a.flip*180/Math.PI).toFixed(0)}°`,taken:`${taken} 個`,kept:`${q.files.length-taken} 個`}};
 }
 /** The part between the ports, and its pads once they have been worked out. */
 export function partValues(outcome:Outcome,f:number,pads?:PadsFound):Shown{

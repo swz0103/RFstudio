@@ -1,6 +1,6 @@
 const { test } = require('node:test'), assert = require('node:assert/strict'), at = p => require('../../build/packages/' + p);
-const { parseSource } = at('parsers/dispatch'), { AdapterCheck, findAdapter, largestGain } = at('calibration/adapter'), { embedTwelveTerm } = at('calibration/twelve-term'), { ownParsed } = at('model/parsed-ownership');
-const { c, grid, device, line, series, rlc, net, times } = require('../support/boards.cjs'), { analyzer, adapter, forgot, seen, stateFile, block } = require('../support/state-file.cjs');
+const { parseSource } = at('parsers/dispatch'), { AdapterCheck, findAdapter, forgotten, largestGain } = at('calibration/adapter'), { embedTwelveTerm, solveKnownThru } = at('calibration/twelve-term'), { ownParsed } = at('model/parsed-ownership');
+const { c, mul, grid, device, line, series, rlc, net, times } = require('../support/boards.cjs'), { analyzer, adapter, forgot, seen, stateFile, block } = require('../support/state-file.cjs');
 const hz = grid(1e8, 7e9, 139), right = hz.map(analyzer), late = (ps, loss, terms = right, at = hz) => terms.map((e, k) => forgot(e, adapter(ps, loss)(at[k])));
 const read = b => parseSource('x.csa', b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), state = (terms, more) => read(stateFile(hz, terms, more)).instrument;
 const through = device(hz, line(47, 190, .01)), part = device(hz, w => times(line(47, 95, .01)(w), series(rlc(.1, 4e-10, 5e-12)(w)), line(47, 95, .01)(w))), far = (a, b) => Math.max(...a.data.map((v, i) => Math.abs(v - b.data[i])));
@@ -29,24 +29,36 @@ test('the forgotten adapter comes out of the terms alone', () => {
   }
   const fine = findAdapter(state(right)); assert.ok(fine.none); assert.equal(fine.odd, undefined); assert.ok(Math.abs(fine.seconds) < 1e-15);
 });
-test('terms that do not look like a forgotten adapter are left alone', () => {
-  const bent = right.map((e, k) => forgot(e, adapter(50)(hz[k]) && c(Math.cos(1.5 * Math.sin(k / 9)), Math.sin(1.5 * Math.sin(k / 9))))), odd = findAdapter(state(bent)); assert.match(odd.odd, /不像一段延遲/);
-  assert.match(findAdapter(state(late(-40, 0))).odd, /負的/); assert.match(findAdapter(state(late(50, .4))).odd, /大小/);
+test('what the derivation does not settle is left alone', () => {
+  const bent = right.map((e, k) => forgot(e, adapter(50)(hz[k]) && c(Math.cos(1.5 * Math.sin(k / 9)), Math.sin(1.5 * Math.sin(k / 9))))), odd = findAdapter(state(bent)); assert.equal(odd.none, true, 'the delay is smaller than what is left without it'); assert.ok(odd.apart > 1, 'but the two directions do not agree');
+  const short = findAdapter(state(late(-40, 0))); assert.ok(Math.abs(short.seconds * 1e12 + 40) < 1e-3 && !short.none && !short.odd, 'the analyzer may also take its thru for too long'); assert.ok(Math.abs(findAdapter(state(late(50, .4))).lossDb - .4 * Math.sqrt(7) * 20 / Math.LN10) < 1e-3);
+  // An analyzer whose own reflections are so large that both solutions are possible.
+  const poor = right.map(e => ({ forward: { ...e.forward, directivity: c(.9), loadMatch: c(.9) }, reverse: { ...e.reverse, directivity: c(.9), loadMatch: c(.9), sourceMatch: c(0) } })), unsure = findAdapter(state(poor)); assert.match(unsure.odd, /個頻率點兩個解都說得通/); assert.equal(unsure.none, false); assert.ok(unsure.other <= 1);
   const s = new AdapterCheck(state(bent)), [q] = s.judge([through]); assert.equal(q.fate, 'free'); assert.equal(q.network, through);
 });
 test('each file is judged by itself: as measured, already right, only reflection, other frequencies', () => {
   const wrong = late(53.7, .002), check = new AdapterCheck(state(wrong)), raw = [through, part].map(n => seen(n, right, wrong)), apart = device(hz, () => [[c(1), c(1e5)], [c(1e-9), c(1)]]), short = net(hz, 1, () => [[c(-1)]]), other = device(grid(1e8, 7e9, 140), line(47, 190, .01)), four = net(hz, 4, () => Array.from({ length: 4 }, (_, i) => Array.from({ length: 4 }, (_, j) => c(i === j ? 0 : .3))));
-  const said = check.judge([...raw, apart, short, other, four]); assert.deepEqual(said.map(q => q.fate), ['taken', 'taken', 'free', 'free', 'other', 'other']);
-  assert.ok(far(raw[0], through) > .1, 'the files were really wrong'); assert.ok(far(said[0].network, through) < 1e-5); assert.ok(far(said[1].network, part) < 1e-5); assert.ok(said[0].before > .01 && said[0].after < 1e-6); assert.notEqual(said[0].network.sourceId, raw[0].sourceId); assert.equal(said[3].network, short); assert.equal(said[4].network, other);
+  const said = check.judge([...raw, apart, short, other, four]); assert.deepEqual(said.map(q => q.fate), ['taken', 'taken', 'taken', 'free', 'other', 'other']);
+  assert.ok(far(raw[0], through) > .1, 'the files were really wrong'); assert.ok(far(said[0].network, through) < 1e-5); assert.ok(far(said[1].network, part) < 1e-5); assert.ok(said[0].before > .01 && said[0].after < 1e-6); assert.notEqual(said[0].network.sourceId, raw[0].sourceId); assert.equal(said[2].follows, true); assert.ok(said[2].change < .003 && said[0].change > .1, 'next to nothing goes through, so next to nothing changes'); assert.equal(said[3].network, short); assert.equal(said[4].network, other);
   assert.deepEqual(raw[0].data, seen(through, right, wrong).data, 'the measured file is not touched'); assert.equal(check.judge(raw)[0].network, said[0].network, 'worked out once');
   const again = check.judge([said[0].network, part]); assert.deepEqual(again.map(q => q.fate), ['right', 'right']); assert.equal(again[0].network, said[0].network, 'the adapter is not taken twice');
 });
 test('a file that does not show it goes with the others', () => {
   const wrong = late(53.7, 0), check = new AdapterCheck(state(wrong)), lossy = device(hz, () => { const a = 1.2; return [[c(Math.cosh(a)), c(50 * Math.sinh(a))], [c(Math.sinh(a) / 50), c(Math.cosh(a))]]; }), raw = seen(lossy, right, wrong), clear = seen(through, right, wrong);
-  assert.deepEqual(check.judge([raw]).map(q => [q.fate, q.follows]), [['taken', true]]); assert.deepEqual(check.judge([raw, clear]).map(q => q.fate), ['taken', 'taken']); const [q] = check.judge([lossy, through]); assert.equal(q.fate, 'right'); assert.equal(q.follows, true);
+  assert.deepEqual(check.judge([raw]).map(q => [q.fate, q.follows, q.network === raw]), [['unclear', true, true]], 'nothing is changed without evidence'); assert.deepEqual(check.judge([raw], true).map(q => [q.fate, q.follows]), [['taken', true]], 'unless somebody says so'); assert.deepEqual(check.judge([raw, clear]).map(q => q.fate), ['taken', 'taken']); const [q] = check.judge([lossy, through]); assert.equal(q.fate, 'right'); assert.equal(q.follows, true);
 });
 test('missing points stay missing, and the largest gain is that of the matrix', () => {
   const wrong = late(53.7, 0), n = seen(through, right, wrong), mask = new Uint8Array(n.mask); mask[4 * 7 + 1] = 0; const [q] = new AdapterCheck(state(wrong)).judge([{ ...n, mask, gaps: [[1, 2]], quality: new Uint8Array(hz.length) }]);
   assert.deepEqual([...q.network.mask.slice(28, 32)], [0, 0, 0, 0]); assert.equal(q.gains.hz.length, hz.length - 1); assert.deepEqual(q.network.gaps, [[1, 2]]); assert.equal(q.network.quality.length, hz.length);
   assert.equal(largestGain([[c(0), c(.5)], [c(0, 2), c(0)]]), 2); assert.ok(Math.abs(largestGain([[c(.6), c(.8)], [c(.8), c(-.6)]]) - 1) < 1e-12); assert.ok(embedTwelveTerm([[c(0), c(1)], [c(1), c(0)]], right[0]));
+});
+test('a delay as small as the errors of the standards changes no file', () => {
+  // The one-port terms are a little wrong, as with any real standards: that looks like a very short adapter.
+  const turned = right.map((e, k) => { const r = c(Math.cos(2e-4 * k), -Math.sin(2e-4 * k) + 1e-3 * Math.sin(k / 5)), off = d => ({ ...d, reflectionTracking: mul(d.reflectionTracking, r) }); return { forward: off(e.forward), reverse: off(e.reverse) }; }), check = new AdapterCheck(state(turned));
+  assert.equal(check.adapter.none, false); assert.ok(Math.abs(check.adapter.seconds) < 2e-12); const said = check.judge([through, part]); assert.deepEqual(said.map(q => q.fate), ['unclear', 'unclear']); assert.equal(said[0].network, through);
+});
+test('the error that reflections of the adapter make is as large as it says', () => {
+  const e = right[60], r = 1e-4, tell = forgotten(e).reflect, one = c(1), t = adapter(53.7, .002)(hz[60]), real = [[c(r), t], [t, c(r)]], read = embedTwelveTerm(real, e), sol = d => ({ directivity: d.directivity, sourceMatch: d.sourceMatch, reflectionTracking: d.reflectionTracking });
+  const wrong = solveKnownThru(sol(e.forward), sol(e.reverse), [[c(0), one], [one, c(0)]], read, { forward: c(0), reverse: c(0) }), got = forgotten(wrong), u = mul(t, t), off = Math.hypot(got.value.re - u.re, got.value.im - u.im) / Math.hypot(u.re, u.im) / 2;
+  assert.ok(off > 0 && off <= 1.001 * r * got.reflect, `${off} ${r * got.reflect}`); assert.ok(tell > 0);
 });
