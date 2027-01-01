@@ -2,18 +2,18 @@ import {DOUBTFUL,FINE,index,WEAK as LARGER,type Network,type NetworkView} from '
 import type {ResultCheck} from '../model/calibration-setup';
 import {type Complex} from '../rf-core/complex';
 import type {ComplexMatrix} from '../rf-core/matrix';
-import {deembedFourPort,renormalizeRealReferences,renormalizeRealScattering,sampleScattering} from '../rf-core/network-matrix';
+import {deembedFourPort,renormalizeFromLine,renormalizeRealReferences,renormalizeRealScattering,sampleScattering} from '../rf-core/network-matrix';
 import {deembedScattering} from '../rf-core/two-port';
 import {connectionRows,equalFixtureRows} from '../analysis/two-port-workspace';
 import {standardResponse,type KitOffset} from './kit-fit';
 import {estimatePermittivity,LIGHT,lineDelay,velocityOf} from './line-delay';
-import {HIGHEST,lineFromLoad,LOWEST,SPARSE,type LineValue} from './line-impedance';
+import {lineFromLoad,lineImpedance,type LineValue} from './line-impedance';
 import {correctMultiport,starTerms,termsOfCorrection,unterminateMultiport} from './multiport';
 import {passiveHalf,splitFixture,splitFixturePair} from './fixture-split';
 import {solveOnePort} from './one-port';
 import {solRows} from './session';
 import {switchSpread,switchVerdict,type SwitchFinding} from './switch-check';
-import {loadAdmittance,loadFromThru,reflectMatch,type LoadValue} from './reflect-match';
+import {loadAdmittance,loadInductance,reflectMatch,type LoadValue,type ReflectReading} from './reflect-match';
 import {calibrateSeparateSoltBatch} from './solt-sweep';
 import {correctTwelveTerm,solveKnownThru,type TwelveTerms} from './twelve-term';
 import {negated,reciprocalTerms,signs} from './unknown-thru';
@@ -30,20 +30,20 @@ export type Definition={readonly kind:'ideal'}|{readonly kind:'model';readonly o
  |{readonly kind:'unknown';readonly delayPs?:number|undefined};
 export type Definitions=Readonly<Record<Reflect|'thru',Definition>>;
 export type Plane='thru-midpoint'|'thru-ends';
-interface Lines{readonly lines:readonly {readonly lengthM:number;readonly picks:readonly Pick[]}[];/** The lengths are those of `timedLines`, found from the files. */readonly timed?:true|undefined;readonly reflect:readonly (readonly [Pick,Pick])[];readonly reflectKind:'short'|'open';readonly plane:Plane;readonly permittivity?:number|undefined;readonly switches?:readonly Pick[]|undefined;/** Impedance of the lines, when it is known. */readonly lineOhms?:number|undefined;/** Two ports: a load on either one, from which the impedance is found when it is not known. Without both it is that of the files. */readonly load?:readonly [Pick,Pick]|undefined}
+interface Lines{readonly lines:readonly {readonly lengthM:number;readonly picks:readonly Pick[]}[];/** The lengths are those of `timedLines`, found from the files. */readonly timed?:true|undefined;readonly reflect:readonly (readonly [Pick,Pick])[];readonly reflectKind:'short'|'open';readonly plane:Plane;readonly permittivity?:number|undefined;readonly switches?:readonly Pick[]|undefined;/** Impedance of the lines, when it is known. */readonly lineOhms?:number|undefined;/** Two ports: a load on either one, from which the impedance is found when it is not known. Without both it is that of the files. */readonly load?:readonly [Pick,Pick]|undefined;/** Resistance of those loads at 0 Hz; without it, the reference impedance of the files. */readonly loadOhms?:number|undefined}
 /** One calibration as chosen on screen. In four-port jobs `picks` follow the pairs 1-2, 1-3, 1-4. */
 export type Job={readonly dut:Pick}&(
  |{readonly method:'sol';readonly measured:Readonly<Record<Reflect,Pick>>;readonly definitions:Definitions}
  |{readonly method:'solt';readonly measured:Readonly<Record<Reflect,readonly Pick[]>>;readonly thru:readonly Pick[];readonly definitions:Definitions;readonly isolation?:Pick|undefined;/** Only used with an unknown thru. */readonly switches?:readonly Pick[]|undefined}
  |({readonly method:'trl'|'mtrl'}&Lines)
- /** Nothing has to be known of the reflects, only that both ports see the same one; the value of the load comes from its own file. LRM uses short and load, LRRM short and open. */
- |{readonly method:'lrm'|'lrrm';readonly measured:Readonly<Record<'short'|'load',readonly [Pick,Pick]>>&{readonly open?:readonly [Pick,Pick]|undefined};readonly thru:Pick;readonly switches?:readonly Pick[]|undefined;/** Admittance of the load relative to the reference, in place of the value from the files. */readonly admittance?:((hz:number)=>Complex)|undefined}
+ /** Nothing has to be known of the reflects, only that both ports see the same one and that one of them has no losses: the short of LRM, the open of LRRM. LRM uses short and load, LRRM short and open. */
+ |{readonly method:'lrm'|'lrrm';readonly measured:Readonly<Record<'short'|'load',readonly [Pick,Pick]>>&{readonly open?:readonly [Pick,Pick]|undefined};readonly thru:Pick;readonly switches?:readonly Pick[]|undefined;/** Resistance of the load at 0 Hz; without it, the reference impedance of the files. */readonly loadOhms?:number|undefined;/** Admittance of the load relative to the reference, in place of a resistor and an inductance. */readonly admittance?:((hz:number)=>Complex)|undefined}
  |{readonly method:'deembed';readonly left:Pick;readonly right:Pick}
  |{readonly method:'split';readonly thru:Pick;readonly symmetryTolerance:number;/** The two sides may differ: they are told apart in time (IEEE 370 without impedance correction). */readonly inTime?:boolean|undefined});
-export type Row={readonly hz:number;readonly s:ComplexMatrix;readonly residual?:number|undefined;readonly weak?:boolean|undefined;readonly suspect?:boolean|undefined}|{readonly hz:number;readonly reason:string};
+export type Row={readonly hz:number;readonly s:ComplexMatrix;/** Line methods: the propagation constant of the lines, in the unit of their lengths. */readonly gamma?:Complex|undefined;readonly residual?:number|undefined;readonly weak?:boolean|undefined;readonly suspect?:boolean|undefined}|{readonly hz:number;readonly reason:string};
 /** `weak`: no pair of lines is long enough at this frequency. `suspect`: the corrected standards miss
  * their own definition by so much that they cannot all be right (switch terms, connectors, wrong file). */
-export interface Outcome{readonly rows:readonly Row[];readonly z0:number;readonly ports:number;readonly permittivity?:number|undefined;/** Line methods, when nobody gave the lengths: seconds that each line takes longer than the shortest. */readonly delays?:readonly number[]|undefined;/** Line methods: what the lines say about the switch terms. */readonly switching?:SwitchFinding|undefined;/** Thru board split in time: impedance and delay at the cut, and its length in waves at the top frequency. */readonly cut?:{readonly ohms:number;readonly delaySeconds:number;readonly waves:number;readonly resampled:boolean}|undefined;/** LRM and LRRM: the load as it was found from the files. */readonly load?:LoadValue|undefined;/** Line methods: the impedance of the lines as it was found from a load, */readonly line?:LineValue|undefined;/** or why that could not be done; the lines are then taken to have the impedance of the files. */readonly lineLost?:string|undefined}
+export interface Outcome{readonly rows:readonly Row[];readonly z0:number;readonly ports:number;readonly permittivity?:number|undefined;/** Line methods, when nobody gave the lengths: seconds that each line takes longer than the shortest. */readonly delays?:readonly number[]|undefined;/** Line methods: what the lines say about the switch terms. */readonly switching?:SwitchFinding|undefined;/** Thru board split in time: impedance and delay at the cut, and its length in waves at the top frequency. */readonly cut?:{readonly ohms:number;readonly delaySeconds:number;readonly waves:number;readonly resampled:boolean}|undefined;/** LRM and LRRM: the load that set the scale. */readonly load?:LoadValue|undefined;/** Line methods: the impedance of the lines as it was found from a load, */readonly line?:LineValue|undefined;/** or why that could not be done; the lines are then taken to have the impedance of the files. */readonly lineLost?:string|undefined}
 
 const same=(a:number,b:number)=>Math.abs(a-b)<=1e-9*Math.max(a,b,1);
 /** The same standards with another device. */
@@ -74,12 +74,21 @@ export function jobPicks(j:Job):Pick[]{
  }
 }
 const of=(n:NetworkView,i:number)=>sampleScattering(n,i).value;
-function loadValue(thru:Pick,load:readonly [Pick,Pick],switches:readonly Pick[]=[],ports?:readonly (0|1)[]):LoadValue{
- const nets=[thru,...load,...switches].map(p=>p.network),{hz,at}=commonGrid(nets),[t,a,b,...gammas]=[thru,...load,...switches].map((p,k)=>take(p,hz,at[k]));
- return loadFromThru(hz,i=>gammas.length?unterminateMultiport(of(t,i),gammas.map(n=>of(n,i)[0][0])):of(t,i),(i,p)=>of(p?b:a,i)[0][0],thru.network.z0[0]?.re??NaN,ports);
+type MatchJob=Extract<Job,{method:'lrm'|'lrrm'}>;
+/** The boards of the second kind: the load itself in LRM, the open in LRRM. */
+function secondOf(j:MatchJob):readonly [Pick,Pick]{const p=j.method==='lrm'?j.measured.load:j.measured.open;if(!p)throw Error('LRRM 還要兩埠的開路');return p}
+/** Resistance of a load at 0 Hz: as it was given, or else the reference impedance. */
+function resistance(given:number|undefined,z:number):LineValue['load']{const ohms=given??z;if(!(ohms>0&&Number.isFinite(ohms)))throw Error('匹配的直流電阻要大於 0');return {ohms,assumed:given===undefined}}
+/** The load of an LRM or LRRM job. Every frequency that its boards have counts, also where the device was not measured. */
+function findLoad(j:MatchJob):LoadValue{
+ const other=secondOf(j),picks=[...j.measured.short,...other,...j.measured.load,j.thru,...(j.switches??[])],{hz,at}=commonGrid(picks.map(p=>p.network)),z=j.thru.network.z0[0]?.re??NaN,r=resistance(j.loadOhms,z);
+ const [s1,s2,o1,o2,l1,,thru,...gammas]=picks.map((p,k)=>take(p,hz,at[k])),g=(n:Network,i:number)=>of(n,i)[0][0],read:ReflectReading[]=[];let short:Complex|undefined;
+ hz.forEach((f,i)=>{try{
+  const through=gammas.length?unterminateMultiport(of(thru,i),gammas.map(n=>g(n,i))):of(thru,i),q=reflectMatch(through,[g(s1,i),g(s2,i)],[g(o1,i),g(o2,i)],g(l1,i),{re:z/r.ohms,im:0},short);
+  short=q.short;read.push({hz:f,seen:j.method==='lrm'?q.short:q.other});
+ }catch{/* A point without a reading is left out. */}});
+ return {...r,...loadInductance(read,r.ohms)};
 }
-/** Value of the load of an LRM or LRRM job by itself, from the files of the load and the thru. */
-export const loadOf=(j:Job):LoadValue|undefined=>j.method==='lrm'||j.method==='lrrm'?loadValue(j.thru,j.measured.load,j.switches):undefined;
 const zero:Complex={re:0,im:0},one:Complex={re:1,im:0};
 function known(kind:Reflect|'thru',d:Definition,hz:Float64Array,z:number,get:(p:Pick)=>Network,port=0):Network{
  if(d.kind==='unknown')throw Error('未知的標準件沒有已知值');
@@ -122,27 +131,31 @@ function* betweenLines(j:LineJob,{lines,phaseVelocityMin,phaseVelocityMax,base,e
  const paired=r1.network===r2.network&&r1.network.ports===2&&r1.ports[0]===0&&r2.ports[0]===1,both=paired?get({network:r1.network,ports:[0,1]}):undefined;
  const isolation='explicit-zero-assumption' as const;
  if(j.method==='mtrl')for(const q of calibrateMultilineDutSweep({lines:lines.map(l=>({lengthM:l.lengthM,network:get(l.picks[0])})),phaseVelocityMin,phaseVelocityMax,isolation,switchTerms,reflect1:get(r1),reflect2:get(r2),dut,reflectOffsetM:base/2,expectedReflectPhaseRad:expected,outputPlane:j.plane})){
-  yield q.status==='ok'?{hz:q.frequencyHz,s:q.calibrated,residual:Math.max(0,...q.diagnostics.perLine.map(l=>'maxComplexSResidual' in l?l.maxComplexSResidual??0:0)),weak:weak(q.frequencyHz)}:{hz:q.frequencyHz,reason:reasonOf(q.diagnostic)};
+  yield q.status==='ok'?{hz:q.frequencyHz,s:q.calibrated,gamma:q.diagnostics.gammaPerM,residual:Math.max(0,...q.diagnostics.perLine.map(l=>'maxComplexSResidual' in l?l.maxComplexSResidual??0:0)),weak:weak(q.frequencyHz)}:{hz:q.frequencyHz,reason:reasonOf(q.diagnostic)};
  }else for(const q of calibrateTrlSweep({thru:get(lines[0].picks[0]),line:get(lines[1].picks[0]),reflect1:both??get(r1),reflect2:both??get(r2),reflectInput:both?'paired-s2p':'separate-s1p',dut,thruLengthM:base,lineLengthM:lines[1].lengthM,phaseVelocityMin,phaseVelocityMax,expectedReflectPhaseRad:expected,reflectPlane:'thru-midpoint',outputPlane:j.plane,isolation,switchTerms,solver:{kind:'measured-qr',standardTolerance:.1,excess:'report'}})){
-  yield q.status==='ok'?{hz:q.frequencyHz,s:q.value.calibrated,residual:'standardFitResidual' in q.value?q.value.standardFitResidual:undefined,weak:weak(q.frequencyHz)}:{hz:q.frequencyHz,reason:reasonOf(q.diagnostic)};
+  yield q.status==='ok'?{hz:q.frequencyHz,s:q.value.calibrated,gamma:'gammaPerM' in q.value?q.value.gammaPerM:undefined,residual:'standardFitResidual' in q.value?q.value.standardFitResidual:undefined,weak:weak(q.frequencyHz)}:{hz:q.frequencyHz,reason:reasonOf(q.diagnostic)};
  }
 }
-/** Enough frequencies for the impedance of the lines; more of them only take longer. With fewer than the other number the
- * band goes further up, as far as the shorter lines allow. */
-const MOST=200,LEAST=12;
+/** Frequencies that the impedance of the lines is worked out from, evenly spread: more of them only take longer. */
+const MOST=200;
 function findLine(j:LineJob,load:readonly [Pick,Pick],picks:readonly Pick[]):LineValue{
  const z=j.lines[0]?.picks[0]?.network.z0[0]?.re??NaN;if(picks.some(p=>p.ports.some(q=>p.network.z0[q]?.re!==z||p.network.z0[q]?.im!==0)))throw Error('匹配檔的參考阻抗和其他檔案不一樣');
  const nets=[...new Set(picks.map(p=>p.network))],{hz,at}=commonGrid(nets);if(!hz.length)throw Error('匹配和線沒有共同的頻率點');
- const ruled=ruleLines({...j,plane:'thru-midpoint'},hz,p=>take(p,hz,at[nets.indexOf(p.network)])),band=Array.from(hz,(_,i)=>i).filter(i=>ruled.longest(hz[i])>=LOWEST&&ruled.next(hz[i])<=HIGHEST).filter((i,k)=>k<LEAST||ruled.longest(hz[i])<=HIGHEST),some=band.length>MOST?Array.from({length:MOST},(_,k)=>band[Math.round(k*(band.length-1)/(MOST-1))]):band;
- if(!some.length)throw Error(SPARSE);
+ const ruled=ruleLines({...j,plane:'thru-midpoint'},hz,p=>take(p,hz,at[nets.indexOf(p.network)])),some=Array.from({length:Math.min(hz.length,MOST)},(_,k)=>hz.length>MOST?Math.round(k*(hz.length-1)/(MOST-1)):k).filter(i=>hz[i]>0);
  const few=Float64Array.from(some,i=>hz[i]),kept=new Map<string,Network>(),get:Get=p=>{const key=nets.indexOf(p.network)+':'+p.ports.join();let n=kept.get(key);if(!n)kept.set(key,n=take(p,few,Int32Array.from(some,i=>at[nets.indexOf(p.network)][i])));return n};
  // Both loads at once, as a device that lets nothing through.
  const [a,b]=load.map(get),data=new Float64Array(8*few.length),mask=new Uint8Array(4*few.length).fill(1);some.forEach((_,i)=>{data.set(a.data.slice(2*i,2*i+2),8*i);data.set(b.data.slice(2*i,2*i+2),8*i+6);mask[4*i]=a.mask[i];mask[4*i+3]=b.mask[i]});
- const rows=[...betweenLines({...j,plane:'thru-midpoint'},ruled,get,{...a,ports:2,data,mask,z0:[a.z0[0],b.z0[0]]})],limit=SUSPECT[j.method],why=rows.find(r=>'reason' in r);if(why&&'reason' in why&&!rows.some(r=>'s' in r))throw Error(why.reason);
- return lineFromLoad(rows.flatMap(r=>'s' in r&&(r.residual??0)<=limit?[{hz:r.hz,weight:ruled.clear(r.hz)**2,s:r.s}]:[]),[loadValue(ruled.lines[0].picks[0],load,j.switches,[0]),loadValue(ruled.lines[0].picks[0],load,j.switches,[1])],z);
+ const rows=[...betweenLines({...j,plane:'thru-midpoint'},ruled,get,{...a,ports:2,data,mask,z0:[a.z0[0],b.z0[0]]})],why=rows.find(r=>'reason' in r);if(why&&'reason' in why&&!rows.some(r=>'s' in r))throw Error(why.reason);
+ return lineFromLoad(rows.flatMap(r=>'s' in r&&r.gamma?[{hz:r.hz,weight:ruled.clear(r.hz)**2,gamma:r.gamma,s:r.s}]:[]),resistance(j.loadOhms,z));
 }
 /** Files are told apart by what they are, not by their names: one that was corrected has the name of the original. */
-const numbers=new WeakMap<object,number>(),number=(n:object)=>{let k=numbers.get(n);if(!k)numbers.set(n,k=++numbered);return k},lineValues=new WeakMap<object,Map<string,LineValue|string>>();let numbered=0;
+const numbers=new WeakMap<object,number>(),number=(n:object)=>{let k=numbers.get(n);if(!k)numbers.set(n,k=++numbered);return k},lineValues=new WeakMap<object,Map<string,LineValue|string>>(),loadValues=new WeakMap<object,Map<string,LoadValue>>();let numbered=0;
+/** Load of an LRM or LRRM job by itself, worked out once for the same files. */
+export function loadOf(j:Job):LoadValue|undefined{
+ if(j.method!=='lrm'&&j.method!=='lrrm')return undefined;
+ const key=JSON.stringify([j.method,j.loadOhms,[...j.measured.short,...secondOf(j),...j.measured.load,j.thru,...(j.switches??[])].map(p=>[number(p.network),p.ports])]);let kept=loadValues.get(j.thru.network);if(!kept)loadValues.set(j.thru.network,kept=new Map());
+ let v=kept.get(key);if(!v)kept.set(key,v=findLoad(j));return v;
+}
 const delayValues=new WeakMap<object,Map<string,readonly number[]|string>>();
 /** Lines that differ by less than this at the top frequency are the same one, in turns. */
 const SAME=1/360;
@@ -165,7 +178,7 @@ export const timedLines=(delays:readonly number[]):{readonly lengths:readonly nu
  * or when there is no load on both ports. Worked out once for the same files. */
 export function lineOf(j:Job):LineValue|string|undefined{
  if(j.method!=='trl'&&j.method!=='mtrl'||!j.load||j.lineOhms!==undefined||j.lines.some(l=>l.picks.length!==1))return undefined;
- const picks=[...j.lines.flatMap(l=>[...l.picks]),...j.reflect.flat(),...(j.switches??[]),...j.load],key=JSON.stringify([j.method,j.reflectKind,j.permittivity,j.lines.map(l=>l.lengthM),!!j.switches,picks.map(p=>[number(p.network),p.ports])]);
+ const picks=[...j.lines.flatMap(l=>[...l.picks]),...j.reflect.flat(),...(j.switches??[]),...j.load],key=JSON.stringify([j.method,j.reflectKind,j.permittivity,j.loadOhms,j.lines.map(l=>l.lengthM),!!j.switches,picks.map(p=>[number(p.network),p.ports])]);
  let kept=lineValues.get(j.load[0].network);if(!kept)lineValues.set(j.load[0].network,kept=new Map());let v=kept.get(key);if(v===undefined){try{v=findLine(j,j.load,picks)}catch(e){v=reasonOf(e)}kept.set(key,v)}return v;
 }
 /** Run in slices, so a long sweep never blocks the screen. */
@@ -220,16 +233,17 @@ export async function runCalibration(j:Job,pause:()=>Promise<void>=async()=>{}):
   return done();
  }
  if(!('lines' in j)){
-  const other=j.method==='lrm'?j.measured.load:j.measured.open;if(ports!==2||!other)throw Error(ports!==2?'LRM 和 LRRM 用在二埠':'LRRM 還要兩埠的開路');
+  if(ports!==2)throw Error('LRM 和 LRRM 用在二埠');const other=secondOf(j);
   const gammas=j.switches?.map(get),clean=(p:Pick,i:number)=>{const m=at(get(p),i);return gammas?unterminateMultiport(m,gammas.map(n=>at(n,i)[0][0])):m},read=(p:readonly [Pick,Pick],i:number):readonly [Complex,Complex]=>[at(get(p[0]),i)[0][0],at(get(p[1]),i)[0][0]];
-  const load=loadFromThru(hz,i=>clean(j.thru,i),(i,p)=>read(j.measured.load,i)[p],z);
+  const load=loadOf(j)!;
   // The short is followed upwards from the lowest frequency, where it has to look like one.
   let short:Complex|undefined,lost=false;await each(i=>{const q=reflectMatch(clean(j.thru,i),read(j.measured.short,i),read(other,i),at(get(j.measured.load[0]),i)[0][0],j.admittance?.(hz[i])??loadAdmittance(load,hz[i],z),short),old=short??{re:-1,im:0};lost||=(q.short.re*old.re+q.short.im*old.im)<.5*Math.hypot(q.short.re,q.short.im)*Math.hypot(old.re,old.im);short=q.short;return {s:correctTwelveTerm(clean(j.dut,i),q.terms).value,weak:lost||q.apart<.3}});
   return {...done(),load};
  }
- const ruled=ruleLines(j,hz,get),{permittivity,lines,base,expected,phaseVelocityMin,phaseVelocityMax,clear}=ruled,weak=(f:number)=>clear(f)<WEAK,multi=j.method==='mtrl',limit=SUSPECT[j.method],own=ports===2?lineOf(j):undefined,lineZ=j.lineOhms??(typeof own==='object'?own.ohms:z);if(!(lineZ>0&&Number.isFinite(lineZ)))throw Error('線的阻抗要大於 0');
- // The lines set the reference of the result; from there it is brought to the impedance of the files.
- const checked=():Outcome=>({...(j.timed?{...done(),delays:j.lines.map(l=>l.lengthM/LIGHT)}:done(permittivity)),switching,...(typeof own==='object'?{line:own}:own?{lineLost:own}:{}),rows:rows.map(r=>{if(!('s' in r))return r;const q=(r.residual??0)>limit?{...r,suspect:true}:r;if(lineZ===z)return q;try{return {...q,s:renormalizeRealScattering(q.s,lineZ,z).value}}catch(e){return {hz:r.hz,reason:reasonOf(e)}}})});
+ const ruled=ruleLines(j,hz,get),{permittivity,lines,base,expected,phaseVelocityMin,phaseVelocityMax,clear}=ruled,weak=(f:number)=>clear(f)<WEAK,multi=j.method==='mtrl',limit=SUSPECT[j.method],own=ports===2?lineOf(j):undefined,lineZ=j.lineOhms??z;if(!(lineZ>0&&Number.isFinite(lineZ)))throw Error('線的阻抗要大於 0');
+ // The lines set the reference of the result; from there it is brought to the impedance of the files. A load tells the
+ // impedance of the lines at every frequency; a typed value is the same at all of them.
+ const checked=():Outcome=>({...(j.timed?{...done(),delays:j.lines.map(l=>l.lengthM/LIGHT)}:done(permittivity)),switching,...(typeof own==='object'?{line:own}:own?{lineLost:own}:{}),rows:rows.map(r=>{if(!('s' in r))return r;const q=(r.residual??0)>limit?{...r,suspect:true}:r;if(typeof own!=='object'&&lineZ===z)return q;try{return {...q,s:(typeof own==='object'?renormalizeFromLine(q.s,lineImpedance(r.gamma!,r.hz,own.farads),z):renormalizeRealScattering(q.s,lineZ,z)).value}}catch(e){return {hz:r.hz,reason:reasonOf(e)}}})});
  const switching=switchVerdict(lines[0].picks.map((_,k)=>switchSpread(lines.map(l=>get(l.picks[k])),j.switches&&[get(j.switches[0]),get(j.switches[k+1])])));
  if(ports===2){for(const r of betweenLines(j,ruled,get,dut))await push(r);return checked()}
  const gammas=j.switches?.map(get);

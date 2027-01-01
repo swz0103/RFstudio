@@ -31,7 +31,7 @@ test('figures: drawn with lines and words only, with a description, and the plan
 });
 
 const hz = grid(1e8, 7e9, 70), jw = (w, v) => c(0, w * v), half = line(47, 110, .02), b = boards(hz, half, half);
-const part = w => times(shunt(jw(w, 1.4e-13)), series(rlc(.14, 4.5e-10, 5.4e-12)(w)), shunt(jw(w, 1.2e-13))), short = y(rlc(.05, 6e-11)), open = w => c(1e-6, w * 4e-14), load = w => c(1 / 51.3, w * 7e-14), cut = mm => w => line(50, mm / .155, mm * .0004)(w);
+const part = w => times(shunt(jw(w, 1.4e-13)), series(rlc(.14, 4.5e-10, 5.4e-12)(w)), shunt(jw(w, 1.2e-13))), short = y(rlc(0, 6e-11)), open = w => c(0, w * 4e-14), load = y(rlc(51.3, 3e-11)), cut = mm => w => line(50, mm / .155, mm * .0004)(w);
 const ideal = { short: { kind: 'ideal' }, open: { kind: 'ideal' }, load: { kind: 'ideal' }, thru: { kind: 'ideal' } }, measured = { short: b.behind(short), open: b.behind(open), load: b.behind(load) }, lines = l => l.map(mm => ({ lengthM: mm * 1e-3, picks: [b.through(cut(mm))] }));
 const ended = p => all(net(hz, 2, (_, k) => terminateSwitchTerms([0, 1].map(i => [0, 1].map(j => c(p.network.data[8 * k + 4 * i + 2 * j], p.network.data[8 * k + 4 * i + 2 * j + 1]))), { forward: c(.03, .02), reverse: c(-.04, .01) })));
 const thru = b.through(), dut = b.through(part), one = m => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v[0]]));
@@ -39,8 +39,8 @@ const same = line(46, 90, .01), e = boards(hz, same, same), fine = grid(1e7, 4e1
 const jobs = {
   sol: [{ method: 'sol', dut: b.behind(load)[0], measured: one(measured), definitions: ideal }],
   solt: [{ method: 'solt', dut, measured, thru: [thru], definitions: ideal }, { method: 'solt', dut: ended(dut), measured, thru: [ended(b.through(line(50, 80)))], definitions: { ...ideal, thru: { kind: 'unknown' } }, switches: [all(net(hz, 1, () => [[c(-.04, .01)]])), all(net(hz, 1, () => [[c(.03, .02)]]))] }],
-  lrm: [{ method: 'lrm', dut, thru, measured: { short: measured.short, load: measured.load } }], lrrm: [{ method: 'lrrm', dut, thru, measured }],
-  trl: [{ method: 'trl', dut, lines: lines([0, 15]), reflect: [b.behind(open)], reflectKind: 'open', plane: 'thru-midpoint', load: measured.load }], mtrl: [{ method: 'mtrl', dut, lines: lines([0, 15, 37]), reflect: [b.behind(short)], reflectKind: 'short', plane: 'thru-midpoint', load: measured.load }],
+  lrm: [{ method: 'lrm', dut, thru, measured: { short: measured.short, load: measured.load }, loadOhms: 51.3 }], lrrm: [{ method: 'lrrm', dut, thru, measured, loadOhms: 51.3 }],
+  trl: [{ method: 'trl', dut, lines: lines([0, 15]), reflect: [b.behind(open)], reflectKind: 'open', plane: 'thru-midpoint', load: measured.load, loadOhms: 51.3 }], mtrl: [{ method: 'mtrl', dut, lines: lines([0, 15, 37]), reflect: [b.behind(short)], reflectKind: 'short', plane: 'thru-midpoint', load: measured.load }],
   deembed: [{ method: 'split', dut: e.through(part), thru: e.through(), symmetryTolerance: .05 }, { method: 'split', dut: wide.through(part), thru: wide.through(), symmetryTolerance: .05, inTime: true }]
 };
 /** Names of all values that a chapter shows, apart from those that only some files give. */
@@ -51,7 +51,7 @@ const fills = (id, list) => { for (const s of list) sound(s); for (const [label,
 test('beside every method: each value that a chapter names is there, for the closest measured frequency', () => {
   for (const [id, list] of Object.entries(jobs)) fills(id, list.map(j => { const s = V.methodValues(id, j, 1.13e9); assert.ok(Math.abs(s.hz - 1.13e9) < 6e7); assert.ok(s.band[0] < s.band[1]); return s; }));
   const seen = Object.values(jobs).flat().filter(j => j.method !== 'split').map(j => V.methodValues('model', j, 1.13e9)); fills('model', seen); assert.throws(() => V.methodValues('model', jobs.deembed[0], 1e9), /沒有這三個誤差/);
-  const r = V.methodValues('lrrm', jobs.lrrm[0], 1e9); assert.equal(r.text.shortIs, '60 pH'); assert.equal(r.text.openIs, '40 fF'); assert.equal(r.text.ohms, '51.3 Ω'); assert.equal(r.text.farads, '70 fF'); assert.ok(r.plane.load && !V.methodValues('lrm', jobs.lrm[0], 1e9).plane.load);
+  const r = V.methodValues('lrrm', jobs.lrrm[0], 1e9); assert.equal(r.text.shortIs, '60 pH'); assert.equal(r.text.openIs, '40 fF'); assert.equal(r.text.ohms, '51.3 Ω'); assert.equal(r.text.henries, '30 pH'); assert.equal(r.text.band, '100 MHz–7 GHz'); const bare0 = V.methodValues('lrm', { ...jobs.lrm[0], loadOhms: undefined }, 1e9).text; assert.equal(bare0.ohms, '50.0 Ω（沒有填）'); assert.ok(r.plane.load && !V.methodValues('lrm', jobs.lrm[0], 1e9).plane.load);
   const t = V.methodValues('trl', jobs.trl[0], 1e9).text; assert.equal(t.product, '1.000 ∠ 0.0°'); assert.equal(t.longer, '15 mm'); assert.equal(Number(t.eps), 3.74); assert.match(t.zc, /^50\.\d Ω$/); assert.equal(t.zl, '51.3 Ω'); const { load: _, ...bare } = jobs.trl[0]; assert.ok(!('zc' in V.methodValues('trl', bare, 1e9).text), 'nothing is said about an impedance that is not known'); const { delaysOf, timedLines } = at('packages/calibration/workflow'); for (const m of ['trl', 'mtrl']) { const j = jobs[m][0], found = timedLines(delaysOf(j.lines.map(l => l.picks[0]))), own = V.methodValues(m, { ...j, lines: j.lines.map((l, k) => ({ ...l, lengthM: found.lengths[k] })), permittivity: 1, timed: true }, 1e9), typed = V.methodValues(m, j, 1e9); assert.match(own.text.longer, /^\d+\.\d ps$/); assert.match(own.text.alpha, /^整段 .* dB$/); assert.match(own.text.beta, /^整段 .*°$/); assert.ok(!('eps' in own.text), 'no metre, no permittivity'); assert.equal(own.text.done21, typed.text.done21); } assert.match(V.methodValues('trl', { ...jobs.trl[0], lines: lines([0, 15]).map(l => ({ ...l, lengthM: l.lengthM * 2 })) }, 1e9).text.eps, /檢查線長/);
 });
 test('beside the device, its pads, the adapter and the comparison', async () => {
@@ -72,7 +72,7 @@ test('values in words: minus signs, small numbers, frequencies and their steps',
 
 test('a method without a real measurement behind it says so in the help and in its chapter', () => {
   const { UNPROVEN } = at('apps/web/unproven'), { HELP } = at('apps/web/frame/help-text'), topic = name => HELP.flatMap(g => g[1]).find(x => x.name === name);
-  for (const [id, name, chapter] of [['pads', '扣焊墊', 'pads'], ['adapter', '儀器校正檔', 'adapter'], ['impedance', '校正', 'trl']]) {
+  for (const [id, name, chapter] of [['pads', '扣焊墊', 'pads'], ['adapter', '儀器校正檔', 'adapter']]) {
     assert.match(UNPROVEN[id], /^驗證中：/); assert.ok(topic(name).notes.includes(UNPROVEN[id]), name); assert.ok(blocks(CHAPTERS.find(x => x.id === chapter)).some(b => b.p === UNPROVEN[id]), chapter);
   }
 });

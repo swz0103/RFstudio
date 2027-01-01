@@ -16,7 +16,7 @@ const pass = n => console.log('PASS', n);
 const hz = grid(1e8, 7e9, 139), right = hz.map(analyzer), wrong = right.map((e, k) => forgot(e, adapter(61.2, .002)(hz[k]))), b0 = boards(hz, line(47, 95, .01), line(47, 95.4, .01)), part = w => series(rlc(.12, 3.6e-10, 4.7e-12)(w));
 const file = (name, n) => ({ name, mimeType: 'text/plain', buffer: Buffer.from('# Hz S RI R 50\n' + Array.from(n.freqHz, (f, k) => [f, ...(n.ports === 1 ? [0, 1] : [0, 1, 4, 5, 2, 3, 6, 7]).map(i => n.data[2 * n.ports ** 2 * k + i])].join(' ')).join('\n') + '\n') });
 const two = (kind, f) => b0.behind(f).map((p, i) => file(`${kind}_p${i + 1}.s1p`, p.network)), bad = (name, f) => file(name, seen(b0.through(f).network, right, wrong)), state = (name, terms) => ({ name, mimeType: 'application/octet-stream', buffer: stateFile(hz, terms) });
-const files = [...two('short', y(rlc(.05, 7e-11))), ...two('load', w => c(1 / 51, w * 6e-14)), bad('thru.s2p'), bad('line_4mm.s2p', line(47, 24, .002)), bad('part_dut.s2p', part)];
+const files = [...two('short', y(rlc(0, 7e-11))), ...two('load', y(rlc(50, 2e-11))), bad('thru.s2p'), bad('line_4mm.s2p', line(47, 24, .002)), bad('part_dut.s2p', part)];
 
 (async () => {
   const b = await engine.launch(), context = await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true }), errors = [];

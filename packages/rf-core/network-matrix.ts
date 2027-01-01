@@ -1,5 +1,5 @@
 import {type NetworkView,index} from '../model/network';
-import {type Complex,assertComplex,scale,add,sub,mul,magnitude} from './complex';
+import {type Complex,assertComplex,scale,add,sub,mul,div,magnitude} from './complex';
 import {identity,solveComplexMatrix,type ComplexMatrix,type SolvePolicy,type SolveResult} from './matrix';
 
 /** Immutable, exact sampled matrix with explicit common-real-reference contract. */
@@ -172,6 +172,15 @@ export function mixedModeFourPort(s:ComplexMatrix,z0:number,order:readonly numbe
  const value=mm(mm(u,a),transMatrix(u));
  checkFourResidual(a,mm(mm(transMatrix(u),value),u));
  return {value,modalOhms:[2*z0,2*z0,z0/2,z0/2],order:[...order],modes:['dL','dR','cL','cR'] as const};
+}
+
+/** From the impedance of the lines that a calibration rests on, which is complex where they have losses, to a real reference;
+ * the same at every port. Marks & Williams (1992), DOI 10.6028/jres.097.024, sec. 3: with Z=Zc(I+S)(I-S)^-1 and
+ * r=(Rnew-Zc)/(Rnew+Zc), Snew=(S-rI)(I-rS)^-1. Both factors are polynomials in S, so they commute. */
+export function renormalizeFromLine(s:ComplexMatrix,line:Complex,newOhms:number,policy:SolvePolicy={}):SolveResult{
+ assertComplex(line);if(!(newOhms>0)||!Number.isFinite(newOhms)||!(line.re>0)||!s.length||s.some(r=>r.length!==s.length))throw Error('參考阻抗的實部要大於 0');
+ const to:Complex={re:newOhms,im:0},r=div(sub(to,line),add(to,line)),mix=(d:Complex,m:Complex)=>s.map((row,i)=>row.map((v,j)=>i===j?add(d,mul(m,v)):mul(m,v))),one:Complex={re:1,im:0};
+ return solveComplexMatrix(mix(one,scale(r,-1)),mix(scale(r,-1),one),policy);
 }
 
 /** From one real reference to a complex one, the same at every port, in power waves: Kurokawa (1965),

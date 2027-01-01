@@ -1,15 +1,16 @@
 """LRM and LRRM on raw 40 GHz coaxial measurements with traceable standards (Hatab et al., the files of SRM).
 
-Two questions are kept apart:
+Three questions are kept apart:
 - Is the arithmetic right? The same readings go through scikit-rf's LRM and LRRM.
+- Is the load right that the product finds by itself? Only its resistance at 0 Hz is told. The equations of Hayden's
+  patent, written out in hayden_lrrm.py, have to find the same inductance and the same devices.
 - Is the result right? A mismatch, an offset short and (for LRM) an open take no part in the calibration. What comes
   out is compared with the definition of their manufacturer.
 
 The analyzer was not calibrated when these readings were taken, so its switch terms, measured with the thru, are given
 to both programs. The thru is 77 ps long. Where it is an odd number of half waves its middle is not defined, so points
-within 20 degrees of that are left out. The value of the load is the definition of its manufacturer.
-
-What the product makes of the load by itself is printed, not judged: see docs/EVIDENCE.md."""
+within 20 degrees of that are left out. Where the first and the third question need the value of the load, it is the
+definition of its manufacturer."""
 import hashlib
 import io
 import json
@@ -24,9 +25,10 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 import numpy as np
+import hayden_lrrm
 import skrf as rf
 from public_data import urlopen
-from skrf.calibration import LRM, LRRM, OnePort
+from skrf.calibration import LRM, LRRM, OnePort, unterminate
 from skrf.io import read_zipped_touchstones
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -54,7 +56,10 @@ ALLOWED = {
     'lrm': {'mismatch': 0.01, 'offsetshort': 0.05, 'open': 0.05},
     'lrrm': {'mismatch': 0.06, 'offsetshort': 0.05},
 }
-SAME = 1e-9  # between the two programs
+# With the load that the product finds: the mismatch, at worst and in the middle. Without the inductance of the load
+# it is 0.050 and 0.019 (LRM) and 0.084 and 0.020 (LRRM).
+ALONE = {'lrm': (0.045, 0.012), 'lrrm': (0.07, 0.014)}
+SAME = 1e-9  # between two programs
 JS = r"""
 const { runCalibration } = require('./build/packages/calibration/workflow');
 const x = JSON.parse(require('node:fs').readFileSync(0, 'utf8')), fifty = { re: 50, im: 0 }; let id = 0;
@@ -65,7 +70,7 @@ const at = x.y && new Map(x.f.map((f, i) => [f, { re: x.y[2 * i], im: x.y[2 * i 
   const out = [];
   for (const dut of x.duts) {
     const o = await runCalibration({ method: x.method, dut: pick(2, dut), thru: pick(2, x.thru), switches: both(x.switches),
-      measured: { short: both(x.short), open: both(x.open), load: both(x.load) }, ...(at ? { admittance: f => at.get(f) } : {}) });
+      measured: { short: both(x.short), open: both(x.open), load: both(x.load) }, loadOhms: x.ohms, ...(at ? { admittance: f => at.get(f) } : {}) });
     out.push({ load: o.load, rows: o.rows.map(r => r.s ? { s: r.s.flat().flatMap(z => [z.re, z.im]), fine: !r.weak && !r.suspect } : null) });
   }
   process.stdout.write(JSON.stringify(out));
@@ -138,9 +143,9 @@ read = {k: pair(k) for k in ('short', 'open', 'match', 'mismatch', 'offsetshort'
 devices = {'mismatch': ends(*read['mismatch']), 'offsetshort': ends(*read['offsetshort']), 'open': ends(*read['open']), 'thru': held}
 
 
-def product(method, admittance=None):
+def product(method, admittance=None, ohms=None):
     flat = lambda a: np.stack([np.real(a), np.imag(a)], -1).ravel().tolist()
-    job = dict(method=method, f=f.tolist(), y=None if admittance is None else flat(admittance), thru=flat(thru),
+    job = dict(method=method, ohms=ohms, f=f.tolist(), y=None if admittance is None else flat(admittance), thru=flat(thru),
                switches=[flat(reverse), flat(forward)], duts=[flat(d) for d in devices.values()],
                short=[flat(v) for v in read['short']], open=[flat(v) for v in read['open']], load=[flat(v) for v in read['match']])
     done = subprocess.run(['node', '-e', JS], cwd=ROOT, input=json.dumps(job), text=True, capture_output=True)
@@ -205,7 +210,21 @@ differences = {'lrm': distance(ours, lrm, np.ones(count), fine)}
 ours, fine, _ = product('lrrm', admittance(lrrm.solved_m.s[:, 0, 0] / shift))
 differences['lrrm'] = distance(ours, lrrm, shift, fine)
 
-# 2. The result. The same pieces through a SOL calibration with all three definitions show what the readings allow.
+# 2. The load that the product finds by itself. Its resistance at 0 Hz is what the definition says at the lowest frequency.
+ohms = float((50 * (1 + truth['match'][0]) / (1 - truth['match'][0])).real)
+clean = lambda s: unterminate(net(s), *switches).s
+x_thru, alone = clean(thru), {}
+for method, second, lossless in (('lrm', 'match', 'short'), ('lrrm', 'open', 'open')):
+    ours, fine, load = product(method, ohms=ohms)
+    x, y, henries = hayden_lrrm.solve(w, x_thru, read['short'], read[second], read['match'][0], read[lossless][0], ohms)
+    found = lambda s: max(abs(np.stack([to_connector(s[:, p, p]) for p in (0, 1)]) - truth['mismatch']), key=lambda v: v.max())
+    bare, _, _ = product(method, np.full(count, 50 / ohms + 0j))
+    alone[method] = dict(ohms=ohms, henries=load['henries'], henries_from_hayden=henries, points=load['points'],
+                         difference_from_hayden=max(float(abs(ours['thru'] - hayden_lrrm.correct(clean(held), x, y)).max((1, 2))[fine].max()),
+                                                    *(float(abs(ours[k][:, 0, 0] - hayden_lrrm.reflection(read[k][0], x))[fine].max()) for k in ('mismatch', 'offsetshort', 'open'))),
+                         mismatch={k: dict(max=float(v[fine].max()), median=float(np.median(v[fine]))) for k, v in (('with', found(ours['mismatch'])), ('without', found(bare['mismatch'])))})
+
+# 3. The result. The same pieces through a SOL calibration with all three definitions show what the readings allow.
 one_port = lambda g: rf.Network(frequency=frequency, s=g[:, None, None], z0=50)
 sol = {k: 0.0 for k in ('mismatch', 'offsetshort')}
 for port in (0, 1):
@@ -219,13 +238,11 @@ report['sol_distance_from_definition'] = sol
 for method, allowed in ALLOWED.items():
     ours, fine, _ = results[method]
     away = {k: np.stack([abs(to_connector(ours[k][:, p, p]) - truth[k])[fine] for p in (0, 1)]) for k in allowed}
-    alone, _, load = product(method)
     report['methods'][method] = dict(
         fine_points=int(fine.sum()), difference_from_scikit_rf=differences[method],
         distance_from_definition={k: dict(max=float(v.max()), median=float(np.median(v)), allowed=allowed[k]) for k, v in away.items()},
         held_out_thru=float(abs(ours['thru'] - [[0, 1], [1, 0]]).max((1, 2))[fine].max()),
-        load_worked_out_by_the_product={k: load[k] for k in ('ohms', 'farads', 'from', 'to', 'misfit')},
-        mismatch_with_that_load=max(float(abs(to_connector(alone['mismatch'][:, p, p]) - truth['mismatch']).max()) for p in (0, 1)))
+        load_found_by_the_product=alone[method])
 out = ROOT / 'release/public-solt'
 out.mkdir(parents=True, exist_ok=True)
 (out / 'lrm-lrrm.json').write_text(json.dumps(report, indent=2))
@@ -235,3 +252,9 @@ for method, found in report['methods'].items():
     assert found['difference_from_scikit_rf'] < SAME, (method, found['difference_from_scikit_rf'])
     for k, v in found['distance_from_definition'].items():
         assert v['max'] < v['allowed'], (method, k, v)
+    own = found['load_found_by_the_product']
+    assert abs(own['henries'] / own['henries_from_hayden'] - 1) < SAME, (method, own)
+    assert own['difference_from_hayden'] < SAME, (method, own)
+    with_it, without = own['mismatch']['with'], own['mismatch']['without']
+    assert with_it['max'] < ALONE[method][0] and with_it['median'] < ALONE[method][1], (method, own)
+    assert with_it['max'] < without['max'] and with_it['median'] < without['median'], (method, own)

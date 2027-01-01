@@ -35,12 +35,12 @@ export class CompareView{
   const back=act('改設定',()=>this.back(),'b-link'),d=this.data;if(this.progress||!d){refill(this.head,el('div','',el('h1','',this.progress||'還沒有比較'),el('p','b-note','每一種檔案夠用的方法都算一次')),el('div','b-actions',back));this.figure.show([]);refill(this.tabs);refill(this.table);refill(this.form,compareSteps(PASS,SMOOTH));return}
   const best=d.rows.find(r=>r.key===d.best),choice=this.list.find(c=>c.key===d.best),better=best&&!choice!.given?this.list.filter(c=>c.given&&(this.of(c.key)?.error??Infinity)<best.error!).map(c=>c.name.replace('　',' ')).join('、'):'',lines=Math.max(0,...d.rows.map(r=>r.check?.lines.length??0)),counts=d.rows.flatMap(r=>r.outcome?[r.outcome.rows.length]:[]),most=Math.max(0,...this.list.map(c=>c.job.dut.network.freqHz.length)),fewer=counts.some(n=>n<most);
   refill(this.head,el('div','',el('h1','',best?`建議用 ${choice!.name}，${limitText(best)}`:lines?'沒有方法通過驗證':'沒有線可以驗證'),
-   el('p','b-note',best?`到 ${giga(d.top)} 為止，沒用到的線校正後和均勻的線差 ${percent(best.error!)}；${choice!.given?`其他方法不能驗證，這個方法要先相信「${choice!.assumes}」`:'這個方法的數值都從量測檔算出'}`:lines?'校正後的線和均勻的線差太多，先檢查檔案有沒有放錯':'放進一條傳輸線（不用知道長度），就能看出哪個方法比較準'),
+   el('p','b-note',best?`到 ${giga(d.top)} 為止，沒用到的線校正後和均勻的線差 ${percent(best.error!)}；${choice!.given?`這個方法要先相信「${choice!.assumes}」`:'這個方法的數值都是量出來的'}`:lines?'校正後的線和均勻的線差太多，先檢查檔案有沒有放錯':'放進一條傳輸線（不用知道長度），就能看出哪個方法比較準'),
    ...(better?[el('p','b-note',`${better} 的驗證誤差更小，但要先相信檔案裡沒有的值，所以沒有建議它`)]:[]),
    ...(fewer?[el('p','b-note',`檔案的頻率點不一樣，只用共同的 ${Math.min(...counts)} 點`)]:[]),...(this.outdated?[el('p','b-note b-bad','檔案或設定改過了，這是改之前的比較','　',act('重新比較',()=>this.again(),'b-link b-accent'))]:[])),el('div','b-actions',back,...(choice?[act(`用 ${choice.name} 看結果`,()=>choice.use(),'b-primary')]:[])));
   this.draw(d);this.fill(d);
   const load=d.rows.find(r=>r.outcome?.load)?.outcome!.load,own=best??d.rows.find(r=>r.check),fact=(name:string,value:string)=>el('div','b-opt',el('span','',name),el('span','',value));
-  refill(this.form,...(load||own?.check?[el('h2','','從檔案算出來的值')]:[]),...(load?[fact('匹配的值',loadText(load)),el('p','b-note',`由匹配和直通的檔案，在 ${giga(load.from)} 到 ${giga(load.to)} 算出`)]:[]),
+  refill(this.form,...(load||own?.check?[el('h2','','從檔案算出來的值')]:[]),...(load?[fact('匹配的值',loadText(load)),el('p','b-note',`直流電阻${load.assumed?'沒有填，當作和檔案相同':'是填的'}${load.points?`；電感在 ${giga(load.from)} 到 ${giga(load.to)} 算出`:''}`)]:[]),
    ...(own?.check?own.check.low.map((l,i)=>fact(`沒用到的線 ${i+1}`,`${ohms(l.ohms)}，${(l.seconds*1e12).toFixed(1)} ps`)):[]),
    ...(d.second?[fact('匹配改由線算出',`S 參數差 ${percent(d.second.apart)}`),el('p','b-note','另一種估計誤差的方法。線這樣就用掉了，不能再拿來驗證，所以不用它選方法。')]:[]),el('h2','b-form-next','驗證誤差怎麼算'),compareSteps(PASS,SMOOTH),act('完整推導',this.theory,'b-link b-accent'));
  }
