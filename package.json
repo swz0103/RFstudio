@@ -13,6 +13,7 @@
     "benchmark:workspace": "node --expose-gc tests/benchmark/benchmark-workspace.cjs"
   },
   "devDependencies": {
+    "katex": "0.19.6",
     "typescript": "5.8.3"
   }
 }

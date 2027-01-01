@@ -68,7 +68,7 @@ const file = (name, shift) => ({ name, mimeType: 'text/plain', buffer: Buffer.fr
   // ---- names of functions are never cut off: what has no room stands behind 「更多」
   await go(p, '曲線圖'); await p.locator('.w-stat:visible .b-tab').filter({ hasText: '2 個檔案' }).click();
   for (const width of [1440, 1280, 1024]) {
-    await p.setViewportSize({ width, height: 800 }); for (const page of ['校正', '曲線圖', '計算', '方塊圖']) {
+    await p.setViewportSize({ width, height: 800 }); for (const page of ['校正', '曲線圖', '計算', '方塊圖', '原理']) {
       await go(p, page); await p.waitForTimeout(150);
       const cut = await p.locator('.w-rib').evaluate(root => [...root.querySelectorAll('.w-g>button>span')].filter(n => n.getClientRects().length).filter(n => { const r = n.getBoundingClientRect(), hit = x => n.parentElement.contains(document.elementFromPoint(x, r.y + r.height / 2)); return n.scrollWidth > n.clientWidth + 1 || !hit(r.x + 1) || !hit(r.right - 1); }).map(n => n.textContent)); assert.deepEqual(cut, [], page + ' ' + width);
     }

@@ -12,6 +12,10 @@ This product includes:
   under the SIL Open Font License 1.1 (apps/web/assets/INTER-LICENSE.txt).
 - Noto Sans TC, Copyright 2014-2021 Adobe,
   under the SIL Open Font License 1.1 (apps/web/assets/NOTO-LICENSE.txt).
+- Formulas set by KaTeX 0.19.6, Copyright 2013-2020 Khan Academy and other
+  contributors, under the MIT License, with its fonts, Copyright 2009-2010
+  Design Science, Inc. and 2014-2018 Khan Academy, under the SIL Open Font
+  License 1.1 (apps/web/assets/KATEX-LICENSE.txt).
 - Two calculations that follow scikit-rf, Copyright 2010 Alexander Arsenovic
   and 2020 scikit-rf Developers, under the BSD 3-Clause License
   (apps/web/assets/SCIKIT-RF-LICENSE.txt): the choice of the reflect in

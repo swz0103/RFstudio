@@ -1,37 +1,27 @@
 import type {Comparison,Compared,Entry} from '../../../packages/calibration/compare';
 import {PASS,SMOOTH} from '../../../packages/calibration/line-check';
-import type {SeriesPart} from '../../../packages/calibration/series-part';
 import {bands,outcomeNetwork,type Outcome} from '../../../packages/calibration/workflow';
 import type {Curve} from '../../../packages/chart/multi';
 import {benchPalette} from '../../../packages/model/origin-style';
 import {act,el,refill} from '../dom';
 import type {BenchHost} from '../host';
 import {dbFloor,FigureView} from './figure-view';
+import {giga,limitText,loadText,ohms,partCells,percent} from './amounts';
 import {compareSteps} from './formulas';
 import {magnitudeCurve} from './result';
 /** A method the files allow, with what it takes for granted and the way to use it on the page. */
 export interface Choice extends Entry{readonly name:string;readonly assumes:string;readonly use:()=>void}
 export interface Lack{readonly name:string;readonly why:string}
-/** A number with its unit in steps of a thousand. */
-export function quantity(v:number,unit:string,digits=4):string{
- if(!Number.isFinite(v))return '—';const steps=[[1e9,'G'],[1e6,'M'],[1e3,'k'],[1,''],[1e-3,'m'],[1e-6,'µ'],[1e-9,'n'],[1e-12,'p'],[1e-15,'f']] as const,[by,letter]=steps.find(([s])=>Math.abs(v)>=s*.99995)??(v?steps[8]:steps[3]);
- return `${Number((v/by).toPrecision(digits))}`.replace('-','−')+' '+letter+unit;
-}
-/** Resistances stay in ohms, however small they are. */
-export const ohms=(v:number)=>v.toFixed(Math.abs(v)<10?2:1).replace('-','−')+' Ω';
-/** A load whose reactance is an inductance comes out with a capacitance below zero. */
-export const loadText=(l:{readonly ohms:number;readonly farads:number},digits=3)=>`${ohms(l.ohms)} 並聯 ${quantity(l.farads,'F',digits)}${l.farads<0?'（偏電感）':''}`;
-export const partCells=(p:SeriesPart|undefined):string[]=>p?[p.farads===undefined?'—':quantity(p.farads,'F'),quantity(p.henries,'H'),ohms(p.ohms)]:['—','—','—'];
-const percent=(v:number)=>v<1e-4?'小於 0.01 %':`${Number((v*100).toPrecision(2))} %`,giga=(hz:number)=>`${Number((hz/1e9).toPrecision(3))} GHz`;
-/** Where a method stops being checked, in the words used everywhere. */
-export const limitText=(c:Compared|undefined):string=>!c?.check?'沒有線可以驗證':c.check.whole?`整段到 ${giga(c.check.limit)} 都通過驗證`:c.check.limit?`${giga(c.check.limit)} 以上沒通過驗證`:'沒有一段通過驗證';
 type Look='error'|'0,0'|'1,0';
+export interface Judgement{readonly list:readonly Choice[];readonly data:Comparison}
 export class CompareView{
  readonly root=el('div','b-cal-design b-cal-compare');private readonly head=el('div','b-result-head');private readonly tabs=el('div','b-params b-compare-tabs');private readonly figure:FigureView;private readonly table=el('div','b-compare-table');private readonly form=el('div','b-form');
  private list:readonly Choice[]=[];private lack:readonly Lack[]=[];private data?:Comparison|undefined;private look:Look='error';private progress='';
  /** What the comparison was made from has changed. */outdated=false;
- constructor(host:BenchHost,private readonly back:()=>void,private readonly again:()=>void){this.figure=new FigureView(host);this.tabs.setAttribute('role','group');this.tabs.setAttribute('aria-label','圖上畫什麼');this.root.append(this.head,el('div','b-design-body',el('div','b-design-main',this.tabs,this.figure.root,this.table),this.form))}
+ constructor(host:BenchHost,private readonly back:()=>void,private readonly again:()=>void,/** Opens the chapter that explains this. */private readonly theory:()=>void){this.figure=new FigureView(host);this.tabs.setAttribute('role','group');this.tabs.setAttribute('aria-label','圖上畫什麼');this.root.append(this.head,el('div','b-design-body',el('div','b-design-main',this.tabs,this.figure.root,this.table),this.form))}
  get ready(){return !!this.data}
+ /** The methods that were compared and what came out. */
+ get latest():Judgement|undefined{return this.data&&{list:this.list,data:this.data}}
  clear(){this.data=undefined;this.list=[];this.lack=[];this.outdated=false}
  working(progress:string){this.progress=progress;this.render()}
  set(list:readonly Choice[],lack:readonly Lack[],data:Comparison){this.list=list;this.lack=lack;this.data=data;this.progress='';this.look=data.rows.some(r=>r.check)?'error':'1,0'}
@@ -52,7 +42,7 @@ export class CompareView{
   const load=d.rows.find(r=>r.outcome?.load)?.outcome!.load,own=best??d.rows.find(r=>r.check),fact=(name:string,value:string)=>el('div','b-opt',el('span','',name),el('span','',value));
   refill(this.form,...(load||own?.check?[el('h2','','從檔案算出來的值')]:[]),...(load?[fact('匹配的值',loadText(load)),el('p','b-note',`由匹配和直通的檔案，在 ${giga(load.from)} 到 ${giga(load.to)} 算出`)]:[]),
    ...(own?.check?own.check.lines.map((l,i)=>fact(`沒用到的線 ${i+1}`,`${ohms(l.ohms)}，${(l.seconds*1e12).toFixed(1)} ps`)):[]),
-   ...(d.second?[fact('匹配改由線算出',`S 參數差 ${percent(d.second.apart)}`),el('p','b-note','另一種估計誤差的方法。線這樣就用掉了，不能再拿來驗證，所以不用它選方法。')]:[]),el('h2','b-form-next','驗證誤差怎麼算'),compareSteps(PASS,SMOOTH));
+   ...(d.second?[fact('匹配改由線算出',`S 參數差 ${percent(d.second.apart)}`),el('p','b-note','另一種估計誤差的方法。線這樣就用掉了，不能再拿來驗證，所以不用它選方法。')]:[]),el('h2','b-form-next','驗證誤差怎麼算'),compareSteps(PASS,SMOOTH),act('完整推導',this.theory,'b-link b-accent'));
  }
  private draw(d:Comparison){
   const some=d.rows.some(r=>r.check),looks:(readonly [Look,string])[]=[...(some?[['error','驗證誤差'] as const]:[]),['1,0','S21'],['0,0','S11']];

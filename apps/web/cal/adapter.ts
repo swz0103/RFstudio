@@ -18,7 +18,7 @@ const FATES:Readonly<Record<Fate,string>>={taken:'扣掉轉接頭',right:'原本
 export class AdapterView{
  readonly root=el('div','b-cal-design b-cal-adapter');private readonly head=el('div','b-result-head');private readonly tabs=el('div','b-params b-compare-tabs');private readonly figure:FigureView;private readonly table=el('div','b-compare-table');private readonly form=el('div','b-form');
  private input?:AdapterInput;private look:'gain'|'delay'='gain';private file='';
- constructor(private readonly host:BenchHost,private readonly back:()=>void){this.figure=new FigureView(host);this.tabs.setAttribute('role','group');this.tabs.setAttribute('aria-label','圖上畫什麼');this.root.append(this.head,el('div','b-design-body',el('div','b-design-main',this.tabs,this.figure.root,this.table),this.form))}
+ constructor(private readonly host:BenchHost,private readonly back:()=>void,/** Opens the chapter that explains this. */private readonly theory:()=>void){this.figure=new FigureView(host);this.tabs.setAttribute('role','group');this.tabs.setAttribute('aria-label','圖上畫什麼');this.root.append(this.head,el('div','b-design-body',el('div','b-design-main',this.tabs,this.figure.root,this.table),this.form))}
  show(q:AdapterInput){this.input=q;this.render()}
  private save(list:readonly Looked[]){
   const q=this.input!,late=picoseconds(q.check.adapter.seconds),used=new Set<string>(),files=list.map(f=>{const stem=f.name.replace(/\.s2p$/i,'').replace(/[\\/:*?"<>|]/g,' ');let name=`${stem}_扣轉接頭.s2p`;for(let k=2;used.has(name.toLowerCase());k++)name=`${stem}_扣轉接頭 ${k}.s2p`;used.add(name.toLowerCase());
@@ -47,6 +47,6 @@ export class AdapterView{
   const fact=(name:string,value:string)=>el('div','b-opt',el('span','',name),el('span','',value)),top=q.check.hz.at(q.check.hz.length-1)!/1e9;
   refill(this.form,...(q.states.length>1?[el('div','b-opt',el('span','','校正檔'),choice('校正檔',q.states,q.id,v=>q.use(v)))]:[fact('校正檔',q.name)]),
    ...(a.assumed===undefined?[]:[fact('儀器把直通當作',picoseconds(Math.abs(a.assumed)<5e-14?0:a.assumed))]),...(usable?[fact('漏算的延遲',late),fact(`${Number(top.toPrecision(3))} GHz 的損耗`,`${a.lossDb.toFixed(2).replace('-','−')} dB`),fact('和固定延遲最多差',`${(a.bend*180/Math.PI).toFixed(2)}°`)]:[]),
-   adapterSteps(),el('p','b-note','假設轉接頭自己沒有反射、兩個方向相同；它的反射量不到，會留在結果裡。修正後的檔案只用在校正、全部比較和扣焊墊；曲線圖和計算要用時，先輸出再匯入。'));
+   adapterSteps(),el('p','b-note','假設轉接頭自己沒有反射、兩個方向相同；它的反射量不到，會留在結果裡。修正後的檔案只用在校正、全部比較和扣焊墊；曲線圖和計算要用時，先輸出再匯入。'),act('完整推導',this.theory,'b-link b-accent'));
  }
 }

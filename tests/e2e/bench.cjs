@@ -25,7 +25,7 @@ const pass = n => console.log('PASS', n);
   await p.goto(url); await p.locator('#bench').waitFor();
   assert.equal(await p.locator('.b-saved').textContent(), '', 'nothing to save yet');
   assert.ok(await button('匯入檔案').isVisible());
-  assert.deepEqual(await p.locator('.w-do').allTextContents(), ['開啟專案', '匯入檔案', '儲存', '另存新檔', '關於']); assert.deepEqual(await p.locator('.w-start').allTextContents(), ['方塊圖', '直角座標', '史密斯圖', '空白表格', '校正', '示範資料']); assert.equal(await p.locator('.w-tool').count(), 18); assert.deepEqual(await p.locator('.b-nav button').allTextContents(), ['首頁', '方塊圖', '曲線圖', '計算', '校正']);
+  assert.deepEqual(await p.locator('.w-do').allTextContents(), ['開啟專案', '匯入檔案', '儲存', '另存新檔', '關於']); assert.deepEqual(await p.locator('.w-start').allTextContents(), ['方塊圖', '直角座標', '史密斯圖', '空白表格', '校正', '示範資料']); assert.equal(await p.locator('.w-tool').count(), 18); assert.deepEqual(await p.locator('.b-nav button').allTextContents(), ['首頁', '方塊圖', '曲線圖', '計算', '校正', '原理']);
   pass('the file page offers what can be started');
 
   await p.locator('#file').setInputFiles(files);
@@ -90,7 +90,7 @@ const pass = n => console.log('PASS', n);
   for (let i = 0; i < 12 && !await button('重做').isDisabled(); i++) await button('重做').click();
   assert.equal(await lines(), 3); pass('history goes back to a named step and forward again');
 
-  for (const page of ['首頁', '校正', '計算', '方塊圖', '曲線圖']) { await go(page); assert.equal(await p.locator('.b-nav [aria-current]').textContent(), page); }
+  for (const page of ['首頁', '校正', '計算', '方塊圖', '原理', '曲線圖']) { await go(page); assert.equal(await p.locator('.b-nav [aria-current]').textContent(), page); }
   await button('新增曲線圖或表格').click(); await p.getByRole('menuitem', { name: '新增史密斯圖' }).click(); await button('S11', p.locator('.b-params')).click(); await settle();
   assert.equal(await p.locator('.w-stat .b-tab[data-k^="p:"]').count(), 2); await p.locator('.w-stat .b-tab[data-k^="p:"]').first().click(); assert.equal(await tool(p, '直角座標').getAttribute('aria-pressed'), 'true');
   pass('every page opens; a second chart gets a tab');

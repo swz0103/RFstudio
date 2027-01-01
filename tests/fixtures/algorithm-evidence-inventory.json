@@ -417,6 +417,21 @@
       "gap": "No measured four-port calibration, independent physical holdout or uncertainty; permittivity from line phase assumes low dispersion; file assignment by name is a suggestion."
     },
     {
+      "family": "calibration-worked-out",
+      "paths": [
+        "packages/calibration/worked.ts"
+      ],
+      "basis": [
+        "The formulas of the page 「原理」 (apps/web/theory/chapters), each with its source there"
+      ],
+      "evidence": [
+        "tests/unit/worked.test.cjs",
+        "tests/unit/theory.test.cjs"
+      ],
+      "status": "same result as the solvers of the product on synthetic boards, at single frequencies",
+      "gap": "Shows the steps of one frequency and is not used for any result that is exported. It agrees with the solvers; that is no independent proof of either."
+    },
+    {
       "family": "kit-extraction",
       "paths": [
         "packages/calibration/kit-extract.ts",

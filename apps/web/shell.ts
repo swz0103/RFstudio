@@ -19,12 +19,14 @@ import {CURVE_OPS,type CurveOp} from '../../packages/app/curve-tool';
 import {startCurve} from './data/curve-tool';
 import {openSearch,type Command} from './search';
 import type {Tab} from './props';
+import {CHAPTERS} from './theory/index';
+import {TheoryPage} from './theory/page';
 import {ANALYSES,ToolsPage} from './tools-page';
 import {plotFile,plotTogether} from './files';
 import {LastPage} from './landing';
 
-export type Page='desk'|'cal'|'chart'|'analysis'|'diagram';
-const PAGES:readonly (readonly [Page,string])[]=[['desk','首頁'],['diagram','方塊圖'],['chart','曲線圖'],['analysis','計算'],['cal','校正']];
+export type Page='desk'|'cal'|'chart'|'analysis'|'diagram'|'theory';
+const PAGES:readonly (readonly [Page,string])[]=[['desk','首頁'],['diagram','方塊圖'],['chart','曲線圖'],['analysis','計算'],['cal','校正'],['theory','原理']];
 const SAVED:Record<SaveKind,string>={empty:'',dirty:'未存檔',saved:'已存檔',local:'已存在這台電腦的瀏覽器',failed:'存檔失敗'};
 export interface Bench {
  /** The application changed: sources, charts, history or saved state. */
@@ -45,10 +47,11 @@ export function initBench(host:BenchHost):Bench{
  keepIn(host);const root=el('div','bench');root.id='bench';
  let page:Page='desk',queued=false,only=false,due=false;
  const log:{depth:number;text:string;at:string}[]=[],ribbon=new Ribbon();
- const chart:ChartPage=new ChartPage(host,new FigureOutput(host),{changed:()=>refresh(),curve:id=>curve(undefined,id)}),tools=new ToolsPage(host,{chart:()=>go('chart')},()=>refresh()),cal=new CalPage(host,()=>go('chart'),(tool,ids)=>{go('analysis');tools.take(tool,ids)},()=>refresh()),last=new LastPage(host);
+ const chart:ChartPage=new ChartPage(host,new FigureOutput(host),{changed:()=>refresh(),curve:id=>curve(undefined,id)}),tools=new ToolsPage(host,{chart:()=>go('chart')},()=>refresh()),cal=new CalPage(host,()=>go('chart'),(tool,ids)=>{go('analysis');tools.take(tool,ids)},()=>refresh(),chapter=>{go('theory');theory.open(chapter)}),last=new LastPage(host);
+ const theory:TheoryPage=new TheoryPage(cal,(view,family)=>{go('cal');if(view==='compare')cal.weigh();else cal.open('setup',family)},()=>refresh());
  const desk=new HomePage(host,()=>go(last.page),start,name=>{go('analysis');tools.open(name)},()=>about());
  const diagram=new DiagramPage(host,{chart(id){host.openPlot(id);go('chart')},budget(r){loadBudget(chainRows(r.chain));go('analysis');tools.open('系統增益與雜訊')},changed:()=>refresh()});
- const sheet=el('main','b-sheet',chart.root,cal.root,tools.root,diagram.root);
+ const sheet=el('main','b-sheet',chart.root,cal.root,tools.root,diagram.root,theory.root);
  const logo=el('img','b-logo');logo.alt='RF Studio';logo.src=byId<HTMLImageElement>('logo').src;
  const pic=(name:string,label:string,run:()=>void,cls='w-qb')=>{const b=act('',run,cls,label);b.append(icon(name));return b};
  const undo=pic('undo','復原',()=>{if(page==='diagram')diagram.undo();else host.undo()}),redo=pic('redo','重做',()=>{if(page==='diagram')diagram.redo();else host.redo()});undo.title='復原 (Ctrl+Z)';redo.title='重做 (Ctrl+Y)';
@@ -66,16 +69,16 @@ export function initBench(host:BenchHost):Bench{
  /** What the page offers now; asked for once after everything that happened together. */
  function refresh(){if(due)return;due=true;queueMicrotask(()=>{due=false;show()})}
  function show(){
-  const p=page==='chart'?chart:page==='cal'?cal:page==='analysis'?tools:page==='diagram'?diagram:undefined;if(p)ribbon.render(p.ribbon());
+  const p=page==='chart'?chart:page==='cal'?cal:page==='analysis'?tools:page==='diagram'?diagram:page==='theory'?theory:undefined;if(p)ribbon.render(p.ribbon());
   const h=page==='diagram'?diagram.past:{undo:host.history().past>0,redo:host.history().future>0};undo.disabled=!h.undo;redo.disabled=!h.redo;
  }
  function start(what:Start){if(what==='demo'){void host.project.demo();return}if(what==='cal'||what==='diagram'){go(what);return}go('chart');if(what==='table')void chart.fresh();else chart.add(what)}
  function curve(op?:CurveOp,file?:string){startCurve(op,file);go('analysis');tools.open('曲線處理')}
  function go(next:Page){
   page=next;root.dataset.page=next;
-  desk.root.hidden=next!=='desk';sheet.hidden=next==='desk';chart.root.hidden=next!=='chart';cal.root.hidden=next!=='cal';tools.root.hidden=next!=='analysis';diagram.root.hidden=next!=='diagram';chart.status.hidden=next!=='chart';diagram.status.hidden=next!=='diagram';
+  desk.root.hidden=next!=='desk';sheet.hidden=next==='desk';chart.root.hidden=next!=='chart';cal.root.hidden=next!=='cal';tools.root.hidden=next!=='analysis';diagram.root.hidden=next!=='diagram';theory.root.hidden=next!=='theory';chart.status.hidden=next!=='chart';diagram.status.hidden=next!=='diagram';
   for(const [k,b] of links)if(k===next)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
-  if(next==='cal')cal.open();if(next==='analysis')tools.open();if(next==='desk')void desk.refresh();
+  if(next==='cal')cal.open();if(next==='analysis')tools.open();if(next==='theory')theory.open();if(next==='desk')void desk.refresh();
   paint();if(next==='chart')chart.draw();refresh();
  }
  /** Everything about the file is set where the figure is made, so this only writes it. */
@@ -91,6 +94,7 @@ export function initBench(host:BenchHost):Bench{
    ...PAGES.map(([p,t])=>({name:t,where:'頁面',run:toPage(p)})),
    ...([['SOLT','solt','短路 開路 匹配 直通 二埠'],['四埠 SOLT','sol4','四埠 S4P'],['單線 TRL','trl','直通 反射 傳輸線'],['多線 TRL','mtrl','multiline 傳輸線'],['SOL','sol','單埠 一埠'],['去嵌入','deembed','扣除治具 fixture deembed 夾具 左右治具'],['去嵌入：用直通板','split','2xthru 2×thru 對半分 扣除治具 夾具']] as const).map(([name,key,words])=>({name,where:'校正',words,run:()=>{go('cal');cal.open('setup',key)}})),
    {name:'TRL 線長設計',where:'校正',words:'線長 design',run:()=>{go('cal');cal.open('design')}},{name:'校正件參數萃取',where:'校正',words:'cal kit C0 L0 延遲',run:()=>{go('cal');cal.open('extract')}},
+   ...CHAPTERS.map(c=>({name:c.name+(c.id==='papers'?'':'的原理'),where:'原理',words:c.words+' 公式 推導',run:()=>{go('theory');theory.open(c.id)}})),
    ...ANALYSES.map(t=>({name:t.name,where:'計算',words:t.words,run:()=>{go('analysis');tools.open(t)}})),
    {name:'複製圖片',where:page==='diagram'?'方塊圖':'曲線圖',words:'copy',run:()=>void(page==='diagram'?diagram.copyPicture():chart.copy())},{name:'輸出',where:'曲線圖',words:'png svg pdf csv 列印 export',run:write},{name:'預覽輸出',where:page==='diagram'?'方塊圖':'曲線圖',words:'preview 預覽視窗',run:()=>{if(page==='diagram')diagram.preview();else{if(page!=='chart')go('chart');chart.preview()}}},
    {name:'示範資料',where:'資料',words:'demo',run:()=>void host.project.demo()},{name:'存一份在瀏覽器',where:'專案',words:'備份 keep',run:()=>void host.project.keep()},{name:'還原瀏覽器裡的那份',where:'專案',words:'存檔 繼續上次 restore',run:()=>void host.project.restore()},{name:'還原更早的一份',where:'專案',words:'備份 復原 recover',run:()=>void host.project.recover()},{name:'使用說明',where:'說明',words:'help manual 手冊 教學 F1',run:()=>help()},{name:'快捷鍵',where:'說明',words:'keyboard shortcut 鍵盤',run:()=>help(KEYS)},{name:'關於 RF Studio',where:'說明',words:'about version 版本 授權 license 診斷 錯誤 回報',run:about},{name:'遷移舊工作區',where:'專案',run:()=>press('legacy')}];
@@ -99,7 +103,7 @@ export function initBench(host:BenchHost):Bench{
    setting('群延遲','curves','格式 group delay ns','格式'),setting('駐波比','curves','VSWR SWR 格式 反射','格式'),setting('相位','curves','格式 展開相位 phase unwrap','格式'),setting('幅度、實部與虛部','curves','格式 dB magnitude real imaginary','格式'),setting('資料點符號','curves','symbol marker 圓 方 三角 空心','資料點'),setting('誤差棒','curves','error bar 誤差帶','誤差'),setting('線型與線寬','curves','虛線 點線 顏色 粗細','線條樣式'),setting('左右 Y 軸','curves','雙 Y 軸 右軸 第二軸','Y 軸'),setting('我的樣式','look','style 樣式庫'),setting('多圖合成一張','file','組圖 figure panel 排版')];
  }
  /** Help on what is being used now. */
- const help=(topic=page==='analysis'?tools.name:page==='cal'?cal.topic:page==='chart'?chart.topic:page==='diagram'?'方塊圖':'匯入量測檔')=>openHelp(topic,PAGES.find(([k])=>k===page)![1]);
+ const help=(topic=page==='analysis'?tools.name:page==='cal'?cal.topic:page==='chart'?chart.topic:page==='diagram'?'方塊圖':page==='theory'?'原理':'匯入量測檔')=>openHelp(topic,PAGES.find(([k])=>k===page)![1]);
  const about=()=>openAbout(host,PAGES.find(([k])=>k===page)![1]);
  function search(){if(!document.querySelector('dialog[open]'))openSearch(host,commands(),id=>{go('chart');chart.table(id)})}
  function fileMenu(on:boolean){
@@ -118,7 +122,7 @@ export function initBench(host:BenchHost):Bench{
   if(mod&&!e.altKey&&!e.shiftKey&&k==='k'){done();search();return}if(document.querySelector('dialog[open]'))return;
   if(e.key==='F1'){done();if(mod)fold(!root.classList.contains('fold'));else if(!e.altKey){help();return}else if(page==='chart')chart.key(e);return}
   if(mod&&!e.altKey&&!e.shiftKey&&k==='p'){done();write();return}
-  const to=e.altKey&&!mod&&!e.shiftKey?PAGES[Number(/^Digit([1-5])$/.exec(e.code)?.[1])-1]:undefined;if(to){done();go(to[0]);return}
+  const to=e.altKey&&!mod&&!e.shiftKey?PAGES[Number(/^Digit([1-6])$/.exec(e.code)?.[1])-1]:undefined;if(to){done();go(to[0]);return}
   if(page==='chart'&&!typing(e.target)&&chart.key(e))done();
  });
  // Numbers copied elsewhere become a table of their own when no table is being worked on.
@@ -136,7 +140,7 @@ export function initBench(host:BenchHost):Bench{
   const h=host.history();while(log.length&&log.at(-1)!.depth>h.past)log.pop();
   if(h.past>(log.at(-1)?.depth??0))log.push({depth:h.past,text:h.last,at:new Date().toLocaleTimeString('zh-Hant',{hour:'2-digit',minute:'2-digit',hour12:false})});
   refresh();
-  if(page==='desk')desk.update();else if(page==='chart')chart.update();else if(page==='cal')cal.update();else if(page==='analysis'){if(!own)tools.update()}else if(page==='diagram')diagram.update();
+  if(page==='desk')desk.update();else if(page==='chart')chart.update();else if(page==='cal')cal.update();else if(page==='analysis'){if(!own)tools.update()}else if(page==='diagram')diagram.update();else if(page==='theory')theory.update();
  }
  fold(recall(FOLD,(v):v is boolean=>typeof v==='boolean',false));go('desk');
  return {
