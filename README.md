@@ -72,7 +72,7 @@ npm run test:e2e
 2. 等 `main` 的檢查全部通過，再在那個 commit 加上 `v版本號` 的標籤。
 3. GitHub 會用通過檢查的同一個檔案備好發行草稿，附上 SHA-256。看過後按「Publish」。
 
-規格與架構：[docs/RF_STUDIO_SPEC.md](docs/RF_STUDIO_SPEC.md)　實測與文獻紀錄：[docs/EVIDENCE.md](docs/EVIDENCE.md)　自行推導的算法：[docs/DERIVATIONS.md](docs/DERIVATIONS.md)　後續計畫：[docs/ROADMAP.md](docs/ROADMAP.md)　安全：[SECURITY.md](SECURITY.md)　參與開發：[CONTRIBUTING.md](CONTRIBUTING.md)
+規格與架構：[docs/RF_STUDIO_SPEC.md](docs/RF_STUDIO_SPEC.md)　實測與文獻紀錄：[docs/EVIDENCE.md](docs/EVIDENCE.md)　文獻登記表：[docs/literature](docs/literature/README.md)　自行推導的算法：[docs/DERIVATIONS.md](docs/DERIVATIONS.md)　後續計畫：[docs/ROADMAP.md](docs/ROADMAP.md)　安全：[SECURITY.md](SECURITY.md)　參與開發：[CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## 授權
 
