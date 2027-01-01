@@ -11,6 +11,7 @@ the product finds the delays from the files.
    transmission from the first line; here it is set by all lines, as in the product, by a calculation of its own.
 3. Single-line TRL with the first line as the thru and each of the others: every frequency where the two lines are told
    apart (20 to 160 degrees) has to have an answer, with the propagation of all lines together up to a quarter turn.
+4. The thru with one other reciprocal part, as in an LRM, LRRM or SOLR job: are the switch terms right, swapped, or already used.
 The resistor takes no part in any solution. No physical value of it is claimed."""
 import json,subprocess,tempfile
 from pathlib import Path
@@ -25,7 +26,7 @@ ROOT=Path(__file__).resolve().parents[2]
 LIMIT,LENGTH_LIMIT=1e-9,5e-6
 LIGHT=299792458.
 JS="""
-const fs=require('node:fs'),B='./build/packages/calibration/',{runCalibration,delaysOf,timedLines}=require(B+'workflow'),{switchCheck}=require(B+'switch-check');
+const fs=require('node:fs'),B='./build/packages/calibration/',{runCalibration,delaysOf,timedLines}=require(B+'workflow'),{switchCheck}=require(B+'switch-check'),{unterminateMultiport}=require(B+'multiport'),{sampleScattering}=require('./build/packages/rf-core/network-matrix');
 const {name,hz,nets,gammas}=JSON.parse(fs.readFileSync(process.argv[1],'utf8')),f=Float64Array.from(hz),fifty={re:50,im:0};
 const net=(id,ports,data)=>({sourceId:id,ports,waveDef:'power',z0:Array(ports).fill(fifty),freqHz:f,data:Float64Array.from(data),mask:new Uint8Array(ports*ports*hz.length).fill(1)});
 const two=k=>({network:net(k,2,nets[k]),ports:[0,1]}),short=two('S1').network,reflect=[[{network:short,ports:[0]},{network:short,ports:[1]}]],switches=gammas.map((g,k)=>({network:net('g'+k,1,g),ports:[0]}));
@@ -34,8 +35,10 @@ const held=Object.fromEntries(Object.keys(nets).map(k=>[k,two(k)]));
  const all=['L1','L2','L3','L4','L5','L6','L7'],solve=async ids=>{const picks=ids.map(k=>held[k]),delays=delaysOf(picks,switches);if(typeof delays==='string')throw Error(delays);
   const {lengths,...timed}=timedLines(delays),o=await runCalibration({method:ids.length>2?'mtrl':'trl',dut:held.Rs,lines:picks.map((p,k)=>({lengthM:lengths[k],picks:[p]})),...timed,reflect,reflectKind:'short',plane:'thru-midpoint',switches});return {delays,lengths:o.lengths,rows:o.rows.map(r=>({hz:r.hz,s:r.s,gamma:r.gamma,reason:r.reason,weak:r.weak}))}};
  const check=order=>switchCheck([{lines:all.map(k=>held[k].network),gammas:order.map(k=>switches[k].network)}]),turned=[check([0,1]),check([1,0])];
+ const clean=n=>{const data=new Float64Array(n.data.length);for(let i=0;i<hz.length;i++)unterminateMultiport(sampleScattering(n,i).value,switches.map(s=>sampleScattering(s.network,i).value[0][0])).flat().forEach((v,k)=>{data[i*8+2*k]=v.re;data[i*8+2*k+1]=v.im});return {...n,data}};
+ const L1=held.L1.network,one=Object.keys(held).filter(k=>k!=='L1'&&k!=='S1').map(k=>{const n=held[k].network,say=(lines,order)=>switchCheck([{lines,gammas:order.map(q=>switches[q].network)}],true).verdict??'silent';return [k,say([L1,n],[0,1]),say([L1,n],[1,0]),say([clean(L1),clean(n)],[0,1])]});
  const many=await solve(all),single={};for(const k of all.slice(1))single[k]=await solve(['L1',k]);
- process.stdout.write(JSON.stringify({many,single,turned}));
+ process.stdout.write(JSON.stringify({many,single,turned,one}));
 })().catch(e=>{console.error(e);process.exit(1)});
 """
 flat=lambda s:np.stack([s.real,s.imag],-1).ravel().tolist()
@@ -52,6 +55,7 @@ def check(name,f,raw,switch):
     # The same delays as lengths for the program of the authors. Of the short only the two reflections, as the product takes
     # them: nothing passes it, so there is nothing for the switch terms to change.
     net=lambda m:unterminate(rf.Network(f=f,f_unit='hz',s=m,z0=50),*terms);short=rf.Network(f=f,f_unit='hz',s=raw['S1']*np.eye(2),z0=50)
+    with_one_part=[sum(q[k]==want for q in got['one']) for k,want in ((1,'fine'),(2,'swapped'),(3,'worse'))]
     lengths=got['many']['lengths'];theirs,solved,their_gamma,meta=published_tug([net(raw[k]) for k in LINES],short,net(raw['Rs']),lengths,0,None,1+0j)
     # The lengths that the product found have to be those that come out of the lines as the authors' program corrects them.
     again=shown_lengths(f,solved,lengths,their_gamma);length_gap=float(max(abs(again-lengths)));assert length_gap<LENGTH_LIMIT,(name,length_gap)
@@ -67,7 +71,7 @@ def check(name,f,raw,switch):
             if not r.get('gamma'):none+=1
             elif abs(r['gamma']['im']-b)*d>np.pi/2:wrong+=1
     assert clear>500 and not none and not wrong,(name,clear,none,wrong)
-    return dict(calibration=name,points=len(f),no_answer=0,delays_ps=[round(t*1e12,3) for t in got['many']['delays']],spread_of_the_two_directions=[round(t['spread'],5) for t in got['turned']],max_difference_from_authors_program=float(gap.max()),
+    return dict(calibration=name,parts_with_the_thru=[len(got['one']),*with_one_part],points=len(f),no_answer=0,delays_ps=[round(t*1e12,3) for t in got['many']['delays']],spread_of_the_two_directions=[round(t['spread'],5) for t in got['turned']],max_difference_from_authors_program=float(gap.max()),
                 max_gamma_difference=float(np.abs(gamma-their_gamma).max()),slowest_part_of_speed_at_50_GHz=round(float(slow.min()),3),below_88_percent_of_that_speed=int((slow<.88).sum()),
                 single_line_clear_points=clear,single_line_without_answer=none,single_line_wrong=wrong),meta
 report=[];meta=None

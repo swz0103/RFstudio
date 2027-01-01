@@ -15,7 +15,7 @@ import {shownLengths} from './line-lengths';
 import {expectation,nearestPropagation} from '../rf-core/propagation';
 import {followSign} from './phase-sign';
 import {reciprocalTerms} from './unknown-thru';
-import {commonGrid,jobPicks,prepared,reflectsOf,type Definition,type Job,type Pick,type Reflect} from './workflow';
+import {commonGrid,delayOfThru,jobPicks,prepared,reflectsOf,type Definition,type Job,type Pick,type Reflect} from './workflow';
 /* Every method at one frequency, written out step by step the way the page 「原理」 explains it, so that each value in
  * the text has a name. The solvers themselves hold the same things in forms that lose fewer digits; the tests hold both
  * against each other. Waves: [b1, a1] = T [a2, b2], so that parts one after the other multiply. */
@@ -100,7 +100,7 @@ export function workedTwoPort(given:Extract<Job,{method:'solt'}>,f:number):Worke
  const thru=clean(job.thru[0]),leak=job.isolation?read(job.isolation):[[zero,zero],[zero,zero]];let forward:Direction,reverse:Direction,found:ComplexMatrix|undefined;
  if(d.kind==='unknown'){
   const terms=(b:Box)=>({directivity:b.directivity,sourceMatch:b.match,reflectionTracking:b.tracking}),all=Array.from(hz,(_,i)=>{try{return reciprocalTerms(terms(side(0,i).box),terms(side(1,i).box),clean(job.thru[0],i)).thru[1][0]}catch{return undefined}});
-  const size=root(div(mul(mul(l.tracking,r.tracking),thru[1][0]),thru[0][1])),way=followSign(hz,all,1,d.delayPs).turned[k]?neg(size):size;
+  const size=root(div(mul(mul(l.tracking,r.tracking),thru[1][0]),thru[0][1])),way=followSign(hz,all,1,delayOfThru(d,0)).turned[k]?neg(size):size;
   forward={loadMatch:r.match,tracking:way,seen:behind(thru[0][0],l)};reverse={loadMatch:l.match,tracking:div(mul(l.tracking,r.tracking),way),seen:behind(thru[1][1],r)};
  }else{
   const s=d.kind==='file'?read(d.picks[0]):d.kind==='model'?(([a,b,c,e])=>[[a,b],[c,e]])(standardResponse('thru',d.offset,d.parameters,hz[k],z0)):[[zero,one],[one,zero]];

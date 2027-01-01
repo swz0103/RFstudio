@@ -2,7 +2,7 @@ import {typedNumber} from '../../../packages/model/typed-number';
 import {AdapterCheck} from '../../../packages/calibration/adapter';
 import {MOST_OHMS,type LineValue} from '../../../packages/calibration/line-impedance';
 import {autofill,filePorts,lineCount,nameHints,pickOf,portOf,rank,servesBoth,slotsOf,type Candidate,type Method,type Slot,type SlotKind} from '../../../packages/calibration/file-match';
-import {checkDistance,commonGrid,delaysOf,jobPicks,lineOf,loadOf,prepared,resultCheck,runCalibration,spareSummary,timedLines,withDevice,type Definition,type Definitions,type Job,type Outcome,type Pick,type Plane,lossGrowth} from '../../../packages/calibration/workflow';
+import {checkDistance,commonGrid,delayOfThru,delaysOf,jobPicks,lineOf,loadOf,prepared,resultCheck,runCalibration,spareSummary,timedLines,withDevice,type Definition,type Definitions,type Job,type Outcome,type Pick,type Plane,lossGrowth} from '../../../packages/calibration/workflow';
 import {compareMethods,type Entry} from '../../../packages/calibration/compare';
 import {CAL_TEXT,emptyCalibration,INSTRUMENT,LINE_LOADS,linesFromFiles,PAD_OPEN,PAD_SHORT,type CalFamily as Family,type CalibrationSetup,type DeviceResult,type KnownStandard as Known} from '../../../packages/model/calibration-setup';
 import type {InstrumentState} from '../../../packages/model/instrument';
@@ -52,8 +52,8 @@ const ordered=(s:CalibrationSetup)=>JSON.stringify(s,(_,v:unknown)=>v&&typeof v=
 function signText(job:Job,o:Outcome):string[]{
  const left=(v:number)=>`${Math.round(Math.abs(v))}°`,worst=(q:readonly {readonly left:number}[])=>q.reduce((m,t)=>Math.max(m,Math.abs(t.left)),0);
  if(o.shortSign)return [`短路的相位延伸到 0 Hz 剩 ${left(o.shortSign.left)}（接近 90° 就分不出短路和開路）`];
- if(!o.thruSigns?.length)return [];const given=job.method==='solt'&&job.definitions.thru.kind==='unknown'&&job.definitions.thru.delayPs!==undefined,ps=(v:number)=>`${Number((v*1e12).toPrecision(3))} ps`,most=Math.min(...o.thruSigns.map(t=>t.most));
- return [`直通約 ${o.thruSigns.map(t=>ps(t.seconds)).join('、')}${given||!Number.isFinite(most)?'':`（超過 ${ps(most)} 就要自己填）`}；相位${given?'在最低頻率':'延伸到 0 Hz '}剩 ${left(worst(o.thruSigns))}（接近 90° 就分不出正負）`];
+ if(!o.thruSigns?.length)return [];const d=job.method==='solt'?job.definitions.thru:undefined,own=o.thruSigns.map((_,k)=>d?.kind==='unknown'&&delayOfThru(d,k)!==undefined),given=own.every(v=>v),size=Math.max(...o.thruSigns.map(t=>t.reflection)),ps=(v:number)=>`${Number((v*1e12).toPrecision(3))} ps`,most=Math.min(...o.thruSigns.map((t,k)=>own[k]?Infinity:t.most));
+ return [`直通約 ${o.thruSigns.map(t=>ps(t.seconds)).join('、')}${Number.isFinite(most)?`（超過 ${ps(most)} 就要自己填）`:''}；相位${given?'在最低頻率':'延伸到 0 Hz '}剩 ${left(worst(o.thruSigns))}（接近 90° 就分不出正負）`,`算出來的直通反射最大 ${size.toPrecision(2)}；切換項少了或放反，或標準件的值不對，都會讓它變大`];
 }
 export class CalPage {
  readonly root=el('section','b-page b-cal');private readonly setup=el('div','b-cal-setup');private readonly boards=el('div','b-boards');private readonly head=el('div','b-cal-state');private readonly spare=el('div','b-more-boards');private readonly side=el('div','b-cal-side');private readonly process=el('div','b-cal-process');private readonly fail=el('div','b-cal-fail');
@@ -332,7 +332,10 @@ export class CalPage {
   for(const k of KNOWN)if(this.uses(k)){
    const s=this.standards[k];line(NAMES[k],choice(NAMES[k]+'的定義',[['ideal','理想值'],['model','輸入參數'],['file','標準件檔案'],...(k==='thru'?[['unknown','未知，只要兩個方向相同']] as const:[])],s.kind,v=>{s.kind=v;again()}));
    if(s.kind==='model')box.append(el('div','b-opt-fields',...FIELDS[k].map(([key,name,unit,,start])=>{const e=entry(NAMES[k]+' '+name,s.values[key]??String(start),v=>{s.values[key]=v;delete s.values.misfit;again()},true);return el('label','',el('span','',name),e,el('span','b-opt-unit',unit))}),...(misfit(s)?[el('p','b-note b-bad','參數'+misfit(s)+'，校正結果可能不準')]:[])));
-   if(s.kind==='unknown'){const e=entry('直通的大約延遲',this.thruDelay,v=>{this.thruDelay=v;again()},true);e.placeholder='自動判斷';line('大約延遲',el('span','b-unit',e,el('span','','ps')));this.switches(box,c)}
+   if(s.kind==='unknown'){
+    const typed=this.thruDelays;typed.forEach((v,i)=>{const name=typed.length>1?`直通 1–${i+2} 的大約延遲`:'直通的大約延遲',e=entry(name,v,w=>{const all=this.thruDelays;all[i]=w;this.thruDelay=all.every(q=>q.trim()===all[0].trim())?all[0]:all.join(';');again()},true);e.placeholder='自動判斷';line(typed.length>1?`大約延遲 1–${i+2}`:'大約延遲',el('span','b-unit',e,el('span','','ps')))});
+    this.switches(box,c);
+   }
    if(s.kind==='file'){const slot:Slot={key:'known-'+k,kind:k,ports:k==='thru'?[0,1]:[0]},id=this.chosen[2][slot.key]??'',f=this.host.sources().find(v=>v.id===id);box.append(el('div','b-opt-files',fileField('廠商或已知值的檔案',f&&shortName(f),b=>openPicker(this.host,b,NAMES[k]+'的標準件',()=>this.rows(slot,c).map(r=>({...r,best:false})),id,v=>{this.chosen[2][slot.key]=v;again()}))))}
   }
   const iso=this.slots.find(q=>q.kind==='isolation');if(iso){box.append(el('div','b-opt-group',el('p','b-opt-head','隔離（沒有就不用選）'),el('div','b-opt-files',this.field(iso,'兩埠都接匹配',c))))}
@@ -340,6 +343,8 @@ export class CalPage {
   box.append(el('div','b-cal-links',act('儲存校正件',()=>this.saveKit(),'b-link'),act('開啟校正件',()=>pick.click(),'b-link'),pick));
   return box;
  }
+ /** Typed delay of each thru. One value without semicolons holds for all of them. */
+ private get thruDelays():string[]{const of=this.thruDelay.split(';');return Array.from({length:this.width===4?3:1},(_,k)=>of.length>1?of[k]??'':of[0])}
  /** Resistance of the match at 0 Hz as typed, if it was. */
  private matchOhms():number|undefined{if(!this.loadOhms.trim())return undefined;const v=number(this.loadOhms);if(!(v>0&&v<=1000))throw Error('匹配的直流電阻要在 0 到 1000 Ω 之間');return v}
  private resistance(box:HTMLElement,more:string){
@@ -471,7 +476,7 @@ export class CalPage {
   if(this.family==='lrm'||this.family==='lrrm'){const two=(k:'short'|'open'|'load')=>{const [a,b]=of(k);return [a,b] as const};return {method:this.family,dut,measured:{short:two('short'),load:two('load'),...(this.family==='lrrm'?{open:two('open')}:{})},thru:of('thru')[0],loadOhms:this.matchOhms(),...(sw.length?{switches:sw}:{})}}
   const define=(k:Known):Definition=>{
    const s=this.standards[k];if(!this.uses(k)||s.kind==='ideal')return {kind:'ideal'};
-   if(s.kind==='unknown'){const t=this.thruDelay.trim()?number(this.thruDelay):undefined;if(t!==undefined&&!(t>=0&&t<1e6))throw Error('直通的大約延遲不是正數');return {kind:'unknown',delayPs:t}}
+   if(s.kind==='unknown'){const t=this.thruDelays.map(v=>{const t=v.trim()?number(v):undefined;if(t!==undefined&&!(t>=0&&t<1e6))throw Error('直通的大約延遲不是正數');return t});return {kind:'unknown',delayPs:t.every(v=>v===t[0])?t[0]:t}}
    if(s.kind==='file'){const n=there(this.files().find(f=>f.id===this.chosen[2]['known-'+k])?.net);return {kind:'file',picks:k==='thru'?Array.from({length:this.width===4?3:1},()=>pickOf({key:'',kind:k,ports:[0,1]},n)):(port<0?Array.from({length:this.width},(_,p)=>p):[port]).map(p=>pickOf({key:'',kind:k,ports:[n.ports===2?Math.min(p,1):n.ports===4?p:0]},n))}}
    const all=Object.fromEntries(FIELDS[k].map(([key,name,,scale,start])=>{const v=number(s.values[key]??String(start));if(!Number.isFinite(v))throw Error(`${NAMES[k]}的${name}不是數字`);return [key,v*scale]}));
    const {delayPs,lossGohmPerS,offsetZ0,...parameters}=all;return {kind:'model',offset:{delayPs,lossGohmPerS,offsetZ0},parameters};
@@ -517,7 +522,8 @@ export class CalPage {
  /** What the lines themselves say about the switch terms. */
  private switching(o:Outcome):Alert|undefined{
   const q=o.switching;if(!q?.verdict||q.verdict==='fine')return undefined;
-  if(q.verdict==='worse')return {say:`用了切換項，直通和線的兩個方向反而更對不上（差 ${percent(q.spread)}）；檔案可能不對，或儀器已經處理過`};
+  const what=q.device?'待測件':'直通和線';
+  if(q.verdict==='worse')return {say:`用了切換項，${what}的兩個方向反而更對不上（差 ${percent(q.spread*(q.device?2:1))}）；檔案可能不對，或儀器已經處理過`};
   const [a,b]=this.slots.filter(s=>s.kind==='switch').map(s=>s.key),c=this.choices,fix=this.width===2&&a&&b?{label:'對調再算',run:()=>{const [x,y]=[c[a],c[b]];this.chosen[2][a]=y;this.chosen[2][b]=x;void this.start(true)}}:undefined;
   return {say:'正向和反向的切換項看起來放反了',...(fix?{fix}:{})};
  }
@@ -541,7 +547,7 @@ export class CalPage {
  private describe(job:Job,o:Outcome,id:string,port:number,name:string,ideal:string[],redo:()=>void,moved?:number):ResultInfo{
   const alert=o.cut&&o.cut.waves<3?{say:`直通板偏短，在最高頻只有 ${o.cut.waves.toPrecision(2)} 個波長（建議 3 個以上），左右可能分不乾淨`,...(this.width===2?{fix:{label:'當作左右一樣再算',run:()=>{this.apart=false;void this.start(true)}}}:{})}:this.switching(o);
   const q=this.corrected(id,port),grown=lossGrowth(job),poor=KNOWN.filter(k=>this.uses(k)&&misfit(this.standards[k]));
-  return {job,title:this.family==='deembed'?'扣除完成':'校正完成',name,method:(this.unknownThru?'SOLR':METHODS.find(([m])=>m===this.family)![1])+(this.width===4?' 四埠':''),notes:[...(o.between?[`已知值的檔案在 ${o.between} 個頻率沒有值，由前後兩點補上（量測檔不補點）`]:[]),...((v=>v?[spareText(v)]:[])(spareSummary(o))),...(q?[`已扣掉校正時${leftOut(q.state.check.adapter)}的轉接頭 ${picoseconds(q.state.check.adapter.seconds)}（自行推導的算法）`]:[]),...(o.cut?[`直通板中間 ${o.cut.ohms.toFixed(1)} Ω，全長延遲 ${(o.cut.delaySeconds*1e12).toFixed(0)} ps`,...(o.cut.resampled?['頻率不是等距從一格開始，分治具時重新取樣；待測件沒有補點']:[])]:[]),...(o.permittivity?[`等效介電常數 ${o.permittivity.toFixed(2)}${this.permittivity.trim()?'':'（從線算出）'}`]:[]),...(o.switching&&!o.switching.verdict&&Number.isFinite(o.switching.spread)?[`沒有放切換項（儀器自己校正過就不用）；直通和線的兩個方向差 ${percent(o.switching.spread)}`]:[]),...(o.delays?[`線${longer(o.delays.slice(1).map(t=>t-o.delays![0]))}（從檔案算出）`]:[]),...(o.load?[`匹配 ${loadText(o.load)}${o.load.assumed?'；直流電阻沒有填，當作和檔案相同':''}`]:[]),...signText(job,o),...this.tested(),...(ideal.length?[ideal.join('、')+'當作理想標準件']:[]),...(job.method==='sol'&&servesBoth(job.dut.network)?['SOL 只修正這一埠的反射；待測件另一埠接的東西和穿透要用 SOLT']:[]),...((this.unknownThru||'lines' in job||o.load)&&!('switches' in job)?['沒有切換項，儀器要已經處理過']:[]),...(job.method==='trl'&&job.reflect.some(([a,b])=>a.network!==b.network)?['反射是兩個一埠檔，少了兩埠之間的量測；和同時量兩埠的 S2P 比，結果可能差到百分之幾']:[]),...('lines' in job?[o.line?`線的阻抗 ${ohms(o.line.ohms)}，由匹配算出${o.line.load.assumed?'；匹配的直流電阻沒有填，當作和檔案相同':''}`:`線的阻抗當作 ${job.lineOhms??o.z0} Ω`]:[])],assumed:this.assumed(job,id,port,o),files:this.used(id,port),redo,alerts:[...(alert?[alert]:[]),...(o.misplaced??[]).map(q=>({say:`${o.ports>1?`埠 ${q.port+1} 的`:''}標準件檔案可能放錯了格子：算出來的源匹配是 ${q.match.toFixed(1)}，測試埠一定小於 1${q.load===undefined?'':`。「${q.load?'開路':'短路'}」格裡的檔案比較像匹配`}`})),...(q?.other.length?[{say:`${q.other.join('、')} 的頻率設定和儀器校正檔不同，沒有扣掉轉接頭；和其他檔案混用，結果可能不準`,fix:{label:'看細節',run:()=>this.go('adapter')}}]:[]),...(o.lineLost?[{say:`線的阻抗由匹配算不出來：${o.lineLost}。先當作 ${o.z0} Ω，所有阻抗可能差同樣的比例`}]:[]),...(poor.length?[{say:poor.map(k=>`${NAMES[k]}的參數${misfit(this.standards[k])}`).join('，')+'，結果可能不準'}]:[]),...(grown>=2?[{say:`參考面在直通兩端，兩條線接頭的差異會放大約 ${grown.toPrecision(2)} 倍，變成損耗誤差；換長一點的線可以減少`,fix:{label:'改用正中央再算',run:()=>{this.plane='thru-midpoint';void this.start(true)}}}]:[]),...(moved!==undefined&&!(moved<1e-9)?[{say:`重新計算後和存檔時不一樣${Number.isFinite(moved)?`，最多差 ${moved.toPrecision(2)}`:''}；可能是軟體更新過`}]:[])]};
+  return {job,title:this.family==='deembed'?'扣除完成':'校正完成',name,method:(this.unknownThru?'SOLR':METHODS.find(([m])=>m===this.family)![1])+(this.width===4?' 四埠':''),notes:[...(o.between?[`已知值的檔案在 ${o.between} 個頻率沒有值，由前後兩點補上（量測檔不補點）`]:[]),...((v=>v?[spareText(v)]:[])(spareSummary(o))),...(q?[`已扣掉校正時${leftOut(q.state.check.adapter)}的轉接頭 ${picoseconds(q.state.check.adapter.seconds)}（自行推導的算法）`]:[]),...(o.cut?[`直通板中間 ${o.cut.ohms.toFixed(1)} Ω，全長延遲 ${(o.cut.delaySeconds*1e12).toFixed(0)} ps`,...(o.cut.resampled?['頻率不是等距從一格開始，分治具時重新取樣；待測件沒有補點']:[])]:[]),...(o.permittivity?[`等效介電常數 ${o.permittivity.toFixed(2)}${this.permittivity.trim()?'':'（從線算出）'}`]:[]),...((this.unknownThru||'lines' in job||o.load)&&!('switches' in job&&job.switches)?[`沒有放切換項（儀器自己處理過就不用）${!Number.isFinite(o.switching?.spread)?'':o.switching!.device?`；待測件的 S21 和 S12 差 ${percent(2*o.switching!.spread)}，沒有放大器或隔離器時應該接近 0`:`；直通和線的兩個方向差 ${percent(o.switching!.spread)}`}`]:[]),...(o.delays?[`線${longer(o.delays.slice(1).map(t=>t-o.delays![0]))}（從檔案算出）`]:[]),...(o.load?[`匹配 ${loadText(o.load)}${o.load.assumed?'；直流電阻沒有填，當作和檔案相同':''}`]:[]),...signText(job,o),...this.tested(),...(ideal.length?[ideal.join('、')+'當作理想標準件']:[]),...(job.method==='sol'&&servesBoth(job.dut.network)?['SOL 只修正這一埠的反射；待測件另一埠接的東西和穿透要用 SOLT']:[]),...(job.method==='trl'&&job.reflect.some(([a,b])=>a.network!==b.network)?['反射是兩個一埠檔，少了兩埠之間的量測；和同時量兩埠的 S2P 比，結果可能差到百分之幾']:[]),...('lines' in job?[o.line?`線的阻抗 ${ohms(o.line.ohms)}，由匹配算出${o.line.load.assumed?'；匹配的直流電阻沒有填，當作和檔案相同':''}`:`線的阻抗當作 ${job.lineOhms??o.z0} Ω`]:[])],assumed:this.assumed(job,id,port,o),files:this.used(id,port),redo,alerts:[...(alert?[alert]:[]),...(o.misplaced??[]).map(q=>({say:`${o.ports>1?`埠 ${q.port+1} 的`:''}標準件檔案可能放錯了格子：算出來的源匹配是 ${q.match.toFixed(1)}，測試埠一定小於 1${q.load===undefined?'':`。「${q.load?'開路':'短路'}」格裡的檔案比較像匹配`}`})),...(q?.other.length?[{say:`${q.other.join('、')} 的頻率設定和儀器校正檔不同，沒有扣掉轉接頭；和其他檔案混用，結果可能不準`,fix:{label:'看細節',run:()=>this.go('adapter')}}]:[]),...(o.lineLost?[{say:`線的阻抗由匹配算不出來：${o.lineLost}。先當作 ${o.z0} Ω，所有阻抗可能差同樣的比例`}]:[]),...(poor.length?[{say:poor.map(k=>`${NAMES[k]}的參數${misfit(this.standards[k])}`).join('，')+'，結果可能不準'}]:[]),...(grown>=2?[{say:`參考面在直通兩端，兩條線接頭的差異會放大約 ${grown.toPrecision(2)} 倍，變成損耗誤差；換長一點的線可以減少`,fix:{label:'改用正中央再算',run:()=>{this.plane='thru-midpoint';void this.start(true)}}}]:[]),...(moved!==undefined&&!(moved<1e-9)?[{say:`重新計算後和存檔時不一樣${Number.isFinite(moved)?`，最多差 ${moved.toPrecision(2)}`:''}；可能是軟體更新過`}]:[])]};
  }
  /** Why the files do not go together, as a table, with the way out as the main button. */
  private explain(nets:readonly NetworkView[],what:'grid'|'z0',common:number,port=-1){

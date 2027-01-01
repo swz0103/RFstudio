@@ -185,7 +185,7 @@
         "tests/unit/switch-check.test.cjs"
       ],
       "status": "measured solver agreement",
-      "gap": "Independent measured isolation not established. The thru/line comparison of leaving the files out, using them and using them the other way round told all 109 choices of lines of three public raw sets right; without files it gives a number and no verdict."
+      "gap": "Independent measured isolation not established. The thru/line comparison of leaving the files out, using them and using them the other way round told all 109 choices of lines of three public raw sets right; without files it gives a number and no verdict. With one thru the device stands in for a line: 209 of 210 right on NIST mds2-2808 (reference_nist_2808.py), and nothing is said where more is left than the files can cause."
     },
     {
       "family": "kit",

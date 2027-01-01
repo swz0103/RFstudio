@@ -91,7 +91,7 @@ const pass = n => console.log('PASS', n);
   { // Switch terms: without them the lines are only measured; with them the lines show that the two files are the wrong way round.
     const as = (from, name) => ({ name, mimeType: 'text/plain', buffer: fs.readFileSync(path.join(data, from)) }), lines = [as('line_0_0mm.s2p', 'thru_0mm.s2p'), as('line_2_5mm.s2p', 'line_2.5mm.s2p'), as('line_10_0mm.s2p', 'board.s2p'), as('short_0_0mm.s2p', 'short.s2p')], head = p.locator('.b-cal-result .b-result-head');
     const run = async more => { await open([...lines, ...more]); await button('單線 TRL').click(); await button('開始校正').click(); await p.locator('.b-cal-result h1').waitFor({ timeout: 20000 }); return head.innerText(); };
-    assert.doesNotMatch(await run([]), /少了切換項|放反/); await p.locator('.b-cal-result').getByText(/沒有放切換項（儀器自己校正過就不用）；直通和線的兩個方向差 [\d.]+%/).waitFor(); assert.match(await run([as('Gamma_12.s1p', 'switch_forward.s1p'), as('Gamma_21.s1p', 'switch_reverse.s1p')]), /看起來放反了/);
+    assert.doesNotMatch(await run([]), /少了切換項|放反/); await p.locator('.b-cal-result').getByText(/沒有放切換項（儀器自己處理過就不用）；直通和線的兩個方向差 [\d.]+%/).waitFor(); assert.match(await run([as('Gamma_12.s1p', 'switch_forward.s1p'), as('Gamma_21.s1p', 'switch_reverse.s1p')]), /看起來放反了/);
     await button('對調再算').click(); await head.getByText('放反').waitFor({ state: 'detached', timeout: 20000 }); assert.match(await heading(), /^校正完成，3\d\d 點正常、\d+ 點不可信、\d+ 點誤差較大$/, 'every point has an answer'); await button('改設定').click(); await button('標準件與選項').click(); assert.match(await field('正向').innerText(), /switch_reverse/);
   }
   pass('swapped switch terms are noticed, and one press puts them right');
@@ -185,12 +185,20 @@ const pass = n => console.log('PASS', n);
   const two = [...['short', 'open', 'load'].flatMap(k => [0, 1].map(i => snp(`${k}_p${i + 1}.s1p`, fx.reflect[k][i]))), snp('thru.s2p', fx.line['4'][0]), snp('board.s2p', fx.line['11'][0]), snp('switch_1.s1p', fx.switch[0]), snp('switch_2.s1p', fx.switch[1])];
   await open(two); await button('標準件與選項').click(); await p.getByLabel('直通的定義').selectOption('unknown'); await p.getByLabel('開路的定義').selectOption('model'); await p.getByLabel('開路 C0').fill('0'); await p.keyboard.press('Enter');
   const kitFile = p.waitForEvent('download'); await button('儲存校正件').click(); const kept = fs.readFileSync(await (await kitFile).path());
-  await button('開始校正').click(); await p.locator('.b-cal-result h1').waitFor(); assert.match(await p.locator('.b-cal-result .b-result-head').innerText(), /9 點都正常[\s\S]*SOLR/);
+  await button('開始校正').click(); await p.locator('.b-cal-result h1').waitFor(); assert.match(await p.locator('.b-cal-result .b-result-head').innerText(), /9 點都正常[\s\S]*SOLR/); await p.locator('.b-cal-result').getByText(/算出來的直通反射最大 \S+；/).waitFor();
   const solr = p.waitForEvent('download'); await button('輸出 S2P').click(); const lineRows = fs.readFileSync(await (await solr).path(), 'utf8').split('\n').filter(l => /^\s*\d/.test(l)).map(l => l.trim().split(/\s+/).map(Number));
   lineRows.forEach(r => { const want = -2 * Math.PI * r[0] * 11e-3 / 1.55e8; assert.ok(Math.hypot(r[1], r[2]) < 1e-8 && Math.abs(Math.sin((Math.atan2(r[4], r[3]) - want) / 2)) < 1e-6, 'an 11 mm line comes back with the right sign'); }); assert.equal(lineRows.length, 9);
   await open(two); await button('標準件與選項').click(); await p.getByLabel('校正件檔').setInputFiles({ name: 'a.rfkit', mimeType: 'application/json', buffer: kept }); await p.waitForFunction(() => document.querySelector('[aria-label="直通的定義"]')?.value === 'unknown'); assert.equal(await p.getByLabel('開路的定義').inputValue(), 'model');
   await p.getByLabel('校正件檔').setInputFiles({ name: 'b.rfkit', mimeType: 'application/json', buffer: Buffer.from('{"format":"rf-studio-kit","version":1,"standards":{}}') }); await p.waitForFunction(() => document.querySelector('#status').textContent === '這不是校正件檔'); assert.equal(await p.getByLabel('開路的定義').inputValue(), 'model', 'a bad file changes nothing');
-  pass('an unknown thru (SOLR), and a kit that is saved and opened again');
+  // The device, a line, tells that the two files are the wrong way round; without them it says how far apart its two directions are.
+  const turned = [...two.slice(0, -2), { ...two.at(-2), buffer: two.at(-1).buffer }, { ...two.at(-1), buffer: two.at(-2).buffer }], solrOf = async files => { await open(files); await button('標準件與選項').click(); await p.getByLabel('直通的定義').selectOption('unknown'); await button('開始校正').click(); await p.locator('.b-cal-result h1').waitFor(); };
+  await solrOf(turned); await p.locator('.b-result-head').getByText('正向和反向的切換項看起來放反了').waitFor(); await button('對調再算').click(); await p.locator('.b-result-head').getByText('放反').waitFor({ state: 'detached' });
+  await solrOf(two.slice(0, -2)); await p.locator('.b-cal-result').getByText(/沒有放切換項（儀器自己處理過就不用）；待測件的 S21 和 S12 差 [\d.]+%，沒有放大器或隔離器時應該接近 0/).waitFor();
+  // Four ports: a delay for each of the three thrus. The one that is filled in belongs to its own thru.
+  await open([...four, ...fx.switch.map((r, i) => snp(`switch_${i + 1}.s1p`, r))]); await button('4 埠').click(); await button('標準件與選項').click(); await p.getByLabel('直通的定義').selectOption('unknown'); const late = [2, 3, 4].map(k => p.getByLabel(`直通 1–${k} 的大約延遲`));
+  await late[2].fill('3'); await p.keyboard.press('Enter'); assert.deepEqual(await Promise.all(late.map(q => q.inputValue())), ['', '', '3']); await button('開始校正').click(); await p.locator('.b-cal-result h1').waitFor(); assert.match(await p.locator('.b-cal-result .b-result-head').innerText(), /9 點都正常[\s\S]*SOLR 四埠/);
+  await button('改設定').click(); await button('2 埠').click();
+  pass('an unknown thru (SOLR), and a kit that is saved and opened again; switch terms the wrong way round are noticed with one thru too');
 
   // Small screens: every method keeps the primary button and the boards reachable.
   await go('校正');
