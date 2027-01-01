@@ -28,5 +28,5 @@ test('rows go in and out, and what was written in them goes along', () => {
 });
 test('bold, italic and signs above and below the line can stand inside each other', () => {
   assert.deepEqual(rich.textParts('\\b{S_{21}} (dB)').map(p => [p.text, p.level, !!p.bold]), [['S', 0, true], ['21', -1, true], [' (dB)', 0, false]]);
-  assert.equal(rich.plainText('10^{-3} \\i{V}'), '10-3 V'); assert.equal(rich.plainText('board_2 v1'), 'board_2 v1'); assert.match(rich.richText('\\i{f}_{0}'), /font-style="italic"[^>]*>f<.*font-size="72%"/);
+  assert.equal(rich.plainText('10^{-3} \\i{V}'), '10-3 V'); assert.equal(rich.plainText('board_2 v1'), 'board_2 v1'); assert.equal(rich.richText('S21 L_12.5mm'), 'S21 L_12.5mm', 'a length in a file name is no subscript'); assert.match(rich.richText('\\i{f}_{0}'), /font-style="italic"[^>]*>f<.*font-size="72%"/);
 });
