@@ -1,6 +1,6 @@
 // LRM and LRRM on boards whose answer is known, seen through error boxes that the methods are not told about.
 const { test } = require('node:test'), assert = require('node:assert/strict'), { c, times, series, shunt, line, rlc, y, boards, device, worst, grid, all, net } = require('../support/boards.cjs');
-const { runCalibration, loadOf } = require('../../build/packages/calibration/workflow'), { loadInductance } = require('../../build/packages/calibration/reflect-match'), { terminateSwitchTerms } = require('../../build/packages/calibration/switch-terms'), { errorRange } = require('../../build/packages/calibration/error-range');
+const { runCalibration, loadOf } = require('../../build/packages/calibration/workflow'), { exchange, loadInductance } = require('../../build/packages/calibration/reflect-match'), { terminateSwitchTerms } = require('../../build/packages/calibration/switch-terms'), { errorRange } = require('../../build/packages/calibration/error-range');
 const hz = grid(1e8, 7e9, 139), jw = (w, v) => c(0, w * v), half = line(46, 90, .01);
 // Two halves that are neither alike nor symmetric.
 const left = w => times(line(50, 400, .03)(w), shunt(jw(w, 3e-13)), series(c(.4, w * 5e-10)), line(44, 35, .01)(w)), right = w => times(line(47, 28, .012)(w), series(c(.2, w * 3e-10)), shunt(c(2e-4, w * 2e-13)), line(50, 310, .02)(w));
@@ -38,13 +38,15 @@ test('a resistance that nobody gave is that of the files, and every impedance is
 test('the line through the origin counts every frequency by the inverse of its variance', () => {
   // By hand: two points, y = G + jB, X = -R G / B, weight B⁴ / (|1 + y|⁴ |y|²).
   const at = (g, b) => { const d = (1 + g) ** 2 + b ** 2; return { seen: c((1 - g * g - b * b) / d, -2 * b / d), x: -R * g / b, h: b ** 4 / (d * d * (g * g + b * b)) }; }, [p, q] = [at(.02, -3), at(-.01, .8)], [w1, w2] = [1e9, 2.5e9].map(f => 2 * Math.PI * f);
-  near(loadInductance([{ hz: 1e9, seen: p.seen }, { hz: 2.5e9, seen: q.seen }], R).henries, (p.h * w1 * p.x + q.h * w2 * q.x) / (p.h * w1 * w1 + q.h * w2 * w2), 1e-9);
+  near(loadInductance([{ hz: 1e9, seen: [p.seen] }, { hz: 2.5e9, seen: [q.seen] }], R).henries, (p.h * w1 * p.x + q.h * w2 * q.x) / (p.h * w1 * w1 + q.h * w2 * w2), 1e-9);
+  // Both ports count alike, and one frequency stays one.
+  const both = loadInductance([{ hz: 1e9, seen: [p.seen, q.seen] }], R); near(both.henries, (p.h * w1 * p.x + q.h * w1 * q.x) / ((p.h + q.h) * w1 * w1), 1e-9); assert.equal(both.points, 1);
   // That is what the variance is: readings that are all equally uncertain, drawn many times.
   let seed = 7; const draw = () => { const u = () => (seed = seed * 48271 % 2147483647) / 2147483647; return Math.sqrt(-2 * Math.log(u())) * Math.cos(2 * Math.PI * u()); }; for (const [g, b] of [[.02, -3], [.01, .8], [.3, -1.2]]) {
-    const t = at(g, b), n = 40000, e = 1e-4; let sum = 0; for (let i = 0; i < n; i++) sum += (loadInductance([{ hz: 1e9, seen: c(t.seen.re + e * draw(), t.seen.im + e * draw()) }], R).henries * w1 - t.x) ** 2; near(Math.sqrt(sum / n), e * R / (2 * Math.sqrt(t.h)), .02, `y = ${g} + ${b}j:`);
+    const t = at(g, b), n = 40000, e = 1e-4; let sum = 0; for (let i = 0; i < n; i++) sum += (loadInductance([{ hz: 1e9, seen: [c(t.seen.re + e * draw(), t.seen.im + e * draw())] }], R).henries * w1 - t.x) ** 2; near(Math.sqrt(sum / n), e * R / (2 * Math.sqrt(t.h)), .02, `y = ${g} + ${b}j:`);
   }
   // An ideal short or open tells nothing, whatever the load is, and neither does 0 Hz.
-  assert.deepEqual(loadInductance([{ hz: 1e9, seen: c(-1) }, { hz: 2e9, seen: c(1) }, { hz: 0, seen: p.seen }], R), { henries: 0, from: 0, to: 0, points: 0 });
+  assert.deepEqual(loadInductance([{ hz: 1e9, seen: [c(-1)] }, { hz: 2e9, seen: [c(1)] }, { hz: 0, seen: [p.seen] }], R), { henries: 0, from: 0, to: 0, points: 0 });
 });
 test('losses of the reflect turn up as an inductance: of the short in LRM, of the open in LRRM', async () => {
   const b = boards(hz, left, right), r = .05, l = 6e-11, lossy = { short: y(rlc(r, l)), open: pure.open };
@@ -55,13 +57,20 @@ test('losses of the reflect turn up as an inductance: of the short in LRM, of th
 test('boards that are the same are refused, and so is LRRM without an open', async () => {
   const b = boards(hz, half, half), k = told('lrm', b, 0), twice = await runCalibration({ ...k, measured: { ...k.measured, load: k.measured.short } }); assert.ok(twice.rows.every(r => /看起來一樣/.test(r.reason))); assert.equal(twice.load.points, 0); const j = told('lrrm', b, 0); await assert.rejects(runCalibration({ ...j, measured: { short: j.measured.short, load: j.measured.load } }), /開路/);
 });
-test('a short beyond an eighth of a wave is followed from below; LRRM marks where short and open look alike', async () => {
+test('boards at the end of a line: no frequency is lost where short and open look alike, and the short is told wherever the sweep starts', async () => {
   const far = f => w => { const [[a, b], [e, d]] = line(50, 55)(w), v = f(w), n = { re: a.re + b.re * v.re - b.im * v.im, im: a.im + b.re * v.im + b.im * v.re }, m = { re: e.re + d.re * v.re - d.im * v.im, im: e.im + d.re * v.im + d.im * v.re }, q = n.re ** 2 + n.im ** 2; return c((m.re * n.re + m.im * n.im) / q, (m.im * n.re - m.re * n.im) / q); };
-  const b = boards(hz, left, right), measured = { short: b.behind(far(short)), open: b.behind(far(open)), load: b.behind(load) }, run = method => runCalibration({ ...job(method, b, part), measured, admittance: f => known(2 * Math.PI * f) });
-  const lrm = await run('lrm'); assert.ok(worst(lrm, device(hz, part)) < 1e-8, String(worst(lrm, device(hz, part)))); assert.ok(lrm.rows.every(r => !r.weak));
-  const lrrm = await run('lrrm'), odd = lrrm.rows.filter(r => r.weak || r.reason).map(r => r.hz); assert.ok(odd.length > 3 && odd.length < 60, String(odd.length)); assert.ok(Math.min(...odd) < 4.5e9 && Math.max(...odd) > 3.5e9, odd.join());
-  // A sweep that only starts there cannot tell a short from an open, so nothing in it is called good.
-  const high = grid(2.4e9, 7e9, 41), h = boards(high, left, right), o = await runCalibration({ ...job('lrm', h, part), measured: { short: h.behind(far(short)), load: h.behind(load) }, admittance: f => known(2 * Math.PI * f) }); assert.ok(o.rows.every(r => r.weak));
+  const run = (b, method, more) => runCalibration({ ...job(method, b, part), measured: { short: b.behind(far(short)), open: b.behind(far(open)), load: b.behind(load), ...more }, admittance: f => known(2 * Math.PI * f) });
+  for (const at of [hz, grid(2.4e9, 7e9, 41)]) { const b = boards(at, left, right); for (const method of ['lrm', 'lrrm']) { const o = await run(b, method); assert.ok(worst(o, device(at, part)) < 1e-8, `${method} ${worst(o, device(at, part))}`); assert.ok(o.rows.every(r => r.s && !r.weak)); assert.ok(Math.abs(o.shortSign.left) < 10, String(o.shortSign.left)); } }
+  // Even two shorts of one kind and the load are enough.
+  const b = boards(hz, left, right), same = b.behind(far(short)); const o = await run(b, 'lrrm', { short: same, open: same }); assert.ok(worst(o, device(hz, part)) < 1e-8, String(worst(o, device(hz, part))));
+});
+test('three kinds of board are solved for the smallest residual in all equations', () => {
+  // By hand on rows that fit no relation: the smallest singular direction of the 3 x 3 matrix, found here from RᴴR by inverse iteration.
+  let seed = 11; const u = () => (seed = seed * 48271 % 2147483647) / 2147483647 - .5, z = () => c(u(), u()), mul = (a, b) => c(a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re), plus = (...v) => c(v.reduce((s, q) => s + q.re, 0), v.reduce((s, q) => s + q.im, 0)), size = v => Math.hypot(...v.flatMap(q => [q.re, q.im]));
+  for (let n = 0; n < 20; n++) {
+    const pairs = [0, 1, 2].map(() => [z(), [z(), c(1)]]), rows = pairs.map(([p, [q]]) => { const r = [mul(p, q), plus(p, q), c(1)], s = size(r); return r.map(v => c(v.re / s, v.im / s)) }), off = x => size(rows.map(r => plus(...r.map((v, i) => mul(v, x[i]))))), x = exchange(pairs), best = off(x);
+    assert.ok(Math.abs(size(x) - 1) < 1e-12); for (let k = 0; k < 300; k++) { const y = x.map(v => plus(v, c(u() * 10 ** (-k % 6), u() * 10 ** (-k % 6)))), s = size(y); assert.ok(off(y.map(v => c(v.re / s, v.im / s))) >= best - 1e-12) }
+  }
 });
 test('switch terms are taken off the thru and the device', async () => {
   const b = boards(hz, left, right), f = c(.03, .02), r = c(-.04, .01), one = z => all(net(hz, 1, () => [[z]])), m = p => all(net(hz, 2, (_, k) => terminateSwitchTerms([0, 1].map(i => [0, 1].map(j => c(p.network.data[8 * k + 4 * i + 2 * j], p.network.data[8 * k + 4 * i + 2 * j + 1]))), { forward: f, reverse: r })));

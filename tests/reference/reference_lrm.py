@@ -1,7 +1,8 @@
 """LRM and LRRM on raw 40 GHz coaxial measurements with traceable standards (Hatab et al., the files of SRM).
 
 Three questions are kept apart:
-- Is the arithmetic right? The same readings go through scikit-rf's LRM and LRRM.
+- Is the arithmetic right? The same readings go through scikit-rf's LRM. Its LRRM leaves the loads out of the relation between
+  the ports, so there the question is which result is nearer to the definitions.
 - Is the load right that the product finds by itself? Only its resistance at 0 Hz is told. The equations of Hayden's
   patent, written out in hayden_lrrm.py, have to find the same inductance and the same devices.
 - Is the result right? A mismatch, an offset short and (for LRM) an open take no part in the calibration. What comes
@@ -54,11 +55,11 @@ DEFINED = {
 # Largest distance from the definition that is let through. An open belongs to the standards of LRRM.
 ALLOWED = {
     'lrm': {'mismatch': 0.01, 'offsetshort': 0.05, 'open': 0.05},
-    'lrrm': {'mismatch': 0.06, 'offsetshort': 0.05},
+    'lrrm': {'mismatch': 0.01, 'offsetshort': 0.05},
 }
 # With the load that the product finds: the mismatch, at worst and in the middle. Without the inductance of the load
-# it is 0.050 and 0.019 (LRM) and 0.084 and 0.020 (LRRM).
-ALONE = {'lrm': (0.045, 0.012), 'lrrm': (0.07, 0.014)}
+# it is 0.051 and 0.019 (LRM) and 0.052 and 0.020 (LRRM).
+ALONE = {'lrm': (0.045, 0.012), 'lrrm': (0.047, 0.013)}
 SAME = 1e-9  # between two programs
 JS = r"""
 const { runCalibration } = require('./build/packages/calibration/workflow');
@@ -207,16 +208,21 @@ with warnings.catch_warnings():
     lrrm.run()
 ours, fine, _ = results['lrm']
 differences = {'lrm': distance(ours, lrm, np.ones(count), fine)}
-ours, fine, _ = product('lrrm', admittance(lrrm.solved_m.s[:, 0, 0] / shift))
-differences['lrrm'] = distance(ours, lrrm, shift, fine)
+# scikit-rf settles LRRM by the short and the open alone and takes the load of port 1. The product uses the loads of both
+# ports as well, so the two differ, and what counts is which one is nearer to the definitions. Both use the same load here.
+load = admittance(lrrm.solved_m.s[:, 0, 0] / shift)
+ours, fine, _ = product('lrrm', load)
+away_from = lambda s, k: np.stack([abs(to_connector(s[:, p, p]) - truth[k]) for p in (0, 1)])
+against = {k: dict(product=away_from(ours[k], k), scikit_rf=away_from(lrrm.apply_cal(net(devices[k])).s / shift[:, None, None], k)) for k in ('mismatch', 'offsetshort')}
+report['lrrm_with_the_load_of_scikit_rf'] = {k: {who: dict(max=float(v.max()), median=float(np.median(v))) for who, v in q.items()} for k, q in against.items()}
 
 # 2. The load that the product finds by itself. Its resistance at 0 Hz is what the definition says at the lowest frequency.
 ohms = float((50 * (1 + truth['match'][0]) / (1 - truth['match'][0])).real)
 clean = lambda s: unterminate(net(s), *switches).s
 x_thru, alone = clean(thru), {}
-for method, second, lossless in (('lrm', 'match', 'short'), ('lrrm', 'open', 'open')):
+for method in ('lrm', 'lrrm'):
     ours, fine, load = product(method, ohms=ohms)
-    x, y, henries = hayden_lrrm.solve(w, x_thru, read['short'], read[second], read['match'][0], read[lossless][0], ohms)
+    x, y, henries = hayden_lrrm.solve(w, x_thru, read['short'], read['match'], ohms, read['open'] if method == 'lrrm' else None)
     found = lambda s: max(abs(np.stack([to_connector(s[:, p, p]) for p in (0, 1)]) - truth['mismatch']), key=lambda v: v.max())
     bare, _, _ = product(method, np.full(count, 50 / ohms + 0j))
     alone[method] = dict(ohms=ohms, henries=load['henries'], henries_from_hayden=henries, points=load['points'],
@@ -239,7 +245,7 @@ for method, allowed in ALLOWED.items():
     ours, fine, _ = results[method]
     away = {k: np.stack([abs(to_connector(ours[k][:, p, p]) - truth[k])[fine] for p in (0, 1)]) for k in allowed}
     report['methods'][method] = dict(
-        fine_points=int(fine.sum()), difference_from_scikit_rf=differences[method],
+        fine_points=int(fine.sum()), **({'difference_from_scikit_rf': differences[method]} if method in differences else {}),
         distance_from_definition={k: dict(max=float(v.max()), median=float(np.median(v)), allowed=allowed[k]) for k, v in away.items()},
         held_out_thru=float(abs(ours['thru'] - [[0, 1], [1, 0]]).max((1, 2))[fine].max()),
         load_found_by_the_product=alone[method])
@@ -249,7 +255,7 @@ out.mkdir(parents=True, exist_ok=True)
 print(json.dumps(report, indent=1))
 for method, found in report['methods'].items():
     assert found['fine_points'] >= 65, (method, found['fine_points'])
-    assert found['difference_from_scikit_rf'] < SAME, (method, found['difference_from_scikit_rf'])
+    assert found.get('difference_from_scikit_rf', 0) < SAME, (method, found)
     for k, v in found['distance_from_definition'].items():
         assert v['max'] < v['allowed'], (method, k, v)
     own = found['load_found_by_the_product']
@@ -258,3 +264,5 @@ for method, found in report['methods'].items():
     with_it, without = own['mismatch']['with'], own['mismatch']['without']
     assert with_it['max'] < ALONE[method][0] and with_it['median'] < ALONE[method][1], (method, own)
     assert with_it['max'] < without['max'] and with_it['median'] < without['median'], (method, own)
+for k, q in report['lrrm_with_the_load_of_scikit_rf'].items():
+    assert q['product']['max'] < q['scikit_rf']['max'], (k, q)

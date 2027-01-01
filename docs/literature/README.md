@@ -1,13 +1,13 @@
 # 文獻登記表
 
-每一類演算法都要逐篇看過至少 100 篇相關的論文或專利，才決定要不要改。這裡是登記表，一行一篇。20 類完成，共 3933 筆（同一篇可能和兩類有關）。
+每一類演算法都要逐篇看過至少 100 篇相關的論文或專利，才決定要不要改。這裡是登記表，一行一篇。24 類完成，共 4635 筆（同一篇可能和兩類有關）。
 
 | 演算法（和 `tests/fixtures/algorithm-evidence-inventory.json` 同名） | 相關文獻 | 讀過全文 | 讀過摘要 | 只有標題 | 採用或已在用 | 比過，沒有比較好 |
 |---|---|---|---|---|---|---|
 | complex-lu | 還沒完成 | | | | | |
 | network-matrices | 還沒完成 | | | | | |
 | [two-port-connection](two-port-connection.jsonl) | 122 | 10 | 108 | 4 | 10 | 8 |
-| stability-gain | 還沒完成 | | | | | |
+| [stability-gain](stability-gain.jsonl) | 189 | 10 | 168 | 11 | 21 | 9 |
 | phase-delay | 還沒完成 | | | | | |
 | [line-rlgc](line-rlgc.jsonl) | 240 | 12 | 213 | 15 | 14 | 4 |
 | [sol](sol.jsonl) | 178 | 11 | 165 | 2 | 16 | 17 |
@@ -19,13 +19,13 @@
 | [multiline](multiline.jsonl) | 156 | 12 | 143 | 1 | 12 | 10 |
 | [reflect-match](reflect-match.jsonl) | 201 | 19 | 176 | 6 | 31 | 11 |
 | [line-impedance](line-impedance.jsonl) | 205 | 12 | 187 | 6 | 17 | 7 |
-| method-comparison | 還沒完成 | | | | | |
+| [method-comparison](method-comparison.jsonl) | 135 | 10 | 125 | 0 | 7 | 4 |
 | [series-part-pads](series-part-pads.jsonl) | 314 | 13 | 297 | 4 | 3 | 13 |
 | [analyzer-forgotten-adapter](analyzer-forgotten-adapter.jsonl) | 150 | 11 | 135 | 4 | 6 | 4 |
 | chart-and-curve | 還沒完成 | | | | | |
 | [time-domain](time-domain.jsonl) | 195 | 10 | 168 | 17 | 12 | 22 |
 | [fixture-split](fixture-split.jsonl) | 238 | 10 | 222 | 6 | 10 | 8 |
-| error-range | 還沒完成 | | | | | |
+| [error-range](error-range.jsonl) | 203 | 10 | 188 | 5 | 15 | 7 |
 | l-match | 還沒完成 | | | | | |
 | worksheet-spectrum | 還沒完成 | | | | | |
 | calibration-workflow | 還沒完成 | | | | | |
@@ -33,7 +33,7 @@
 | [kit-extraction](kit-extraction.jsonl) | 110 | 10 | 94 | 6 | 6 | 12 |
 | [formula-fit](formula-fit.jsonl) | 268 | 11 | 219 | 38 | 32 | 9 |
 | [line-dimensions](line-dimensions.jsonl) | 238 | 13 | 220 | 5 | 11 | 22 |
-| amplifier-circles-and-budget | 還沒完成 | | | | | |
+| [amplifier-circles-and-budget](amplifier-circles-and-budget.jsonl) | 175 | 12 | 155 | 8 | 24 | 3 |
 | [measured-parts-in-circuits](measured-parts-in-circuits.jsonl) | 205 | 11 | 194 | 0 | 4 | 12 |
 | [component-and-filter-readings](component-and-filter-readings.jsonl) | 211 | 14 | 194 | 3 | 11 | 7 |
 | specification-verdict | 還沒完成 | | | | | |

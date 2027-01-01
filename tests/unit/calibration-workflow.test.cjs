@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const B='../../build/packages/',{parseTouchstone}=require(B+'parsers/touchstone');
 const {runCalibration,outcomeNetwork,commonGrid,bands}=require(B+'calibration/workflow'),{estimatePermittivity}=require(B+'calibration/line-delay');
 const {calibrateSeparateSoltBatch}=require(B+'calibration/solt-sweep');
-const {starTerms,correctMultiport,unterminateMultiport}=require(B+'calibration/multiport'),{signs}=require(B+'calibration/unknown-thru');
+const {starTerms,correctMultiport,unterminateMultiport}=require(B+'calibration/multiport');
 const {solveComplexMatrix}=require(B+'rf-core/matrix'),mul=(a,b)=>({re:a.re*b.re-a.im*b.im,im:a.re*b.im+a.im*b.re}),add=(a,b)=>({re:a.re+b.re,im:a.im+b.im});
 const root=path.join(__dirname,'../fixtures');let id=0;
 const read=f=>parseTouchstone(path.basename(f),fs.readFileSync(path.join(root,'measured',f),'utf8'),f+'#'+(++id));
@@ -52,13 +52,6 @@ test('SOLR: a reciprocal thru of unknown length gives the device back, in two an
  o.rows.forEach((r,k)=>{assert.ok(abs(r.s[0][0])<1e-9);const want=-2*Math.PI*fx.hz[k]*11e-3/1.55e8,got=Math.atan2(r.s[1][0].im,r.s[1][0].re);assert.ok(Math.abs(Math.sin((got-want)/2))<1e-6,k+' '+got+' '+want)});
  // Without switch terms the two directions disagree on this analyser, so the answer must differ.
  assert.ok(worst(await runCalibration({...job(4,'4',net(fx.measured,4)),switches:undefined}),fx.dut)>1e-4);
-});
-test('the sign of an unknown thru: followed over frequency, given as a delay, or refused',()=>{
- const hz=Array.from({length:40},(_,k)=>(k+1)*2.5e8),ps=90,wave=(k,f=1)=>({re:f*Math.cos(2*Math.PI*hz[k]*ps*1e-12),im:-f*Math.sin(2*Math.PI*hz[k]*ps*1e-12)}),flip=hz.map((_,k)=>k%3===1),s=hz.map((_,k)=>wave(k,flip[k]?-1:1));
- assert.deepEqual(signs(hz,s),flip);assert.deepEqual(signs(hz,s,100),flip);
- assert.deepEqual(signs(hz,s.map((z,k)=>k===5?undefined:z)),flip.map((v,k)=>k===5?false:v));
- // Far from 0 Hz with a constant extra phase, or in steps too wide to follow, no sign can be read off.
- assert.throws(()=>signs(hz,s.map(z=>({re:-z.im,im:z.re}))),/延遲/);assert.throws(()=>signs([1e9,5e9,9e9,13e9],[0,1,2,3].map(k=>{const p=-2*Math.PI*(1+4*k)*.09;return {re:Math.cos(p),im:Math.sin(p)}})),/延遲/);
 });
 test('lines that are not 50 ohm: the result is brought back to the impedance of the files',async()=>{
  const reflect=net(fx.reflectPair[0],2),lines=[0,11].map(mm=>({lengthM:mm*1e-3,picks:[all(net(fx.line[mm][0],2))]})),job={method:'trl',dut:all(net(fx.line['4'][0],2)),lines,reflect:[[port(reflect,0),port(reflect,1)]],reflectKind:'short',plane:'thru-midpoint',permittivity:(299792458/1.55e8)**2,switches:fx.switch.slice(0,2).map(r=>all(net(r,1)))};

@@ -114,8 +114,8 @@ def reference(length):  # (7)
 
 
 report, clear = {}, np.array(got['rows']['lrm']['deviation']['clear'])
-for method, second, lossless in (('lrm', match, short), ('lrrm', opened, opened)):
-    x, y, _ = hayden_lrrm.solve(w, lines[0].s, both(short), both(second), both(match)[0], both(lossless)[0], OHMS)
+for method, opens in (('lrm', None), ('lrrm', both(opened))):
+    x, y, _ = hayden_lrrm.solve(w, lines[0].s, both(short), both(match), OHMS, opens)
     left, right = boxes(lambda s: hayden_lrrm.correct(s, x, y))
     X = np.linalg.solve(left, trl[0])                             # T(method) = X T(lines) Y-bar
     bar = trl[1] @ np.linalg.inv(right)

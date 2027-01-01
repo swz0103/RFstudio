@@ -146,13 +146,17 @@
     {
       "family": "solr",
       "paths": [
-        "packages/calibration/unknown-thru.ts"
+        "packages/calibration/unknown-thru.ts",
+        "packages/calibration/phase-sign.ts"
       ],
       "basis": [
-        "Ferrero/Pisani 1992 DOI 10.1109/75.173410 (two-port calibration with an unknown thru)"
+        "Ferrero/Pisani 1992 DOI 10.1109/75.173410 (two-port calibration with an unknown thru)",
+        "Du/Chen/Wu/Wang 2024 DOI 10.1088/1742-6596/2724/1/012004 sec. 2.3.3 (the sign, by following twice the phase)",
+        "US 6,300,775 B1 column 12 (the phase as a straight line to 0 Hz); the weight 1/f² of that line is our own choice"
       ],
       "evidence": [
-        "unknown-thru.json"
+        "unknown-thru.json",
+        "tests/unit/phase-sign.test.cjs"
       ],
       "status": "numerical agreement on measured boards",
       "gap": "Compared with scikit-rf using ideal definitions and zero switch terms; no independent physical holdout."
@@ -248,6 +252,8 @@
       "basis": [
         "Eul/Schiek DOI 10.1109/22.76439 (LRM)",
         "Purroy/Pradell DOI 10.1109/19.963202 (LRRM)",
+        "Rumiantsev/Fu/Doerner DOI 10.1109/ARFTG.2018.8423837 (the loads are alike on both ports as well)",
+        "Hatab/Gadringer/Boesch DOI 10.1109/TIM.2024.3350124 eqs. 14-16 and 23-24 (least squares over all boards, mean of both ports)",
         "Davidson/Jones/Strid DOI 10.1109/ARFTG.1990.323996 (the load as a known resistance with an inductance that the calibration finds)",
         "Hayden US 7,908,107 B2 eqs. 30-37 and Pulido Gaytan CICESE 2012 eq. 128 (the inductance from a reflect without losses)",
         "Williams/Marks DOI 10.1109/22.348112 p. 467 (one weighted line through the origin for all frequencies)",
@@ -258,7 +264,7 @@
         "tests/reference/reference_lrm.py",
         "tests/reference/reference_load_value.py"
       ],
-      "status": "partial: agrees with scikit-rf on raw 40 GHz coaxial measurements, and with the equations of Hayden's patent there and on a circuit board up to 50 GHz; held-out mismatch, offset short and open against the definitions of their manufacturer",
+      "status": "partial: LRM agrees with scikit-rf on raw 40 GHz coaxial measurements, LRM and LRRM with a solution of their own in NumPy (chain matrices, singular vectors) there and on a circuit board up to 50 GHz; held-out mismatch, offset short and open against the definitions of their manufacturer",
       "gap": "No traceable two-port device. Losses of the short (LRM) or of the open (LRRM) are taken for an inductance of the load. One inductance stands for all frequencies, which a soldered resistor does not keep up: on the circuit board LRM and LRRM leave multiline TRL by up to 0.8 at 50 GHz."
     },
     {

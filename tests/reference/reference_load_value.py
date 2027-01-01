@@ -112,9 +112,9 @@ report = dict(revision=REV, points=len(f), from_hz=f[0], to_hz=f[-1], ohms=OHMS)
 # 1. LRM and LRRM.
 both = lambda n: (n.s[:, 0, 0], n.s[:, 1, 1])
 apart = lambda s, fine: {f'{top} GHz': worst(s, held, fine & (f <= top * 1e9)) for top in (5, 10, 20, 50)}
-for (method, second, lossless), got, bare in zip((('lrm', match, short), ('lrrm', opened, opened)), answer, answer[6:]):
+for (method, opens), got, bare in zip((('lrm', None), ('lrrm', both(opened))), answer, answer[6:]):
     s, fine = taken(got)
-    x, y, henries = hayden_lrrm.solve(w, lines[0].s, both(short), both(second), both(match)[0], both(lossless)[0], OHMS)
+    x, y, henries = hayden_lrrm.solve(w, lines[0].s, both(short), both(match), OHMS, opens)
     report[method] = dict(henries=got['load']['henries'], henries_from_hayden=henries, fine_points=int(fine.sum()), difference_from_hayden=worst(s, hayden_lrrm.correct(dut.s, x, y), fine),
                           difference_from_multiline=apart(s, fine), without_the_inductance=apart(*taken(bare)))
 
@@ -144,7 +144,9 @@ out.mkdir(parents=True, exist_ok=True)
 (out / 'load-value.json').write_text(json.dumps(report, indent=2))
 print(json.dumps(report, indent=1))
 assert len(f) == 197
-for method, limits in (('lrm', {'5 GHz': .11, '20 GHz': .22}), ('lrrm', {'5 GHz': .08, '20 GHz': .12})):
+# The two loads of this board are 6 % apart, and LRRM takes them for equal: 0.14 up to 20 GHz. With the short and the open alone it
+# was 0.10, but on the coaxial set, where the loads are alike and short and open look alike at some frequencies, 0.23 instead of 0.006.
+for method, limits in (('lrm', {'5 GHz': .11, '20 GHz': .22}), ('lrrm', {'5 GHz': .08, '20 GHz': .15})):
     q = report[method]
     assert q['fine_points'] >= 190 and abs(q['henries'] / q['henries_from_hayden'] - 1) < 1e-9 and q['difference_from_hayden'] < 1e-9, (method, q)
     assert all(q['difference_from_multiline'][k] < v for k, v in limits.items()), (method, q)

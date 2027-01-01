@@ -13,19 +13,29 @@ def impedance(gamma):
     return Z0 * (1 + gamma) / (1 - gamma)
 
 
-def ideal_readings(thru, first, second):
-    """What an ideal open and an ideal short would read at port X, in no order: (15) to (26)."""
-    chain = rf.network.s2a(thru, np.full((len(thru), 2), Z0))
-    t1, t2, t3, t4 = chain[:, 0, 0], chain[:, 0, 1], chain[:, 1, 0], chain[:, 1, 1]
+def carried(chain, reading):
+    """A board on port Y as port X would read it, in ohm: through the thru, its admittance changes sign (15) to (20)."""
+    y = impedance(reading)
+    return -(chain[:, 0, 0] * y - chain[:, 0, 1]) / (chain[:, 1, 1] - chain[:, 1, 0] * y)
 
-    def row(pair):
-        x, y = impedance(pair[0]), impedance(pair[1])
-        return t1 * y - t2 + t3 * x * y - t4 * x, 2 * t4 - 2 * t3 * y, 2 * t1 * x * y - 2 * t2 * x
-    (a1, a2, v1), (b1, b2, v2) = row(first), row(second)
-    d = a1 * b2 - a2 * b1
-    total, product = (v1 * b2 - v2 * a2) / d, (v2 * a1 - v1 * b1) / d
-    root = np.sqrt(total ** 2 - 4 * product)
-    return chain, (total + root) / 2, (total - root) / 2
+
+def ideal_readings(thru, boards):
+    """What an ideal open and an ideal short would read at port X, in no order.
+
+    Two boards give two equations for two unknowns, which is (21) to (26). Three give one too many; then the relation
+    a p q + b (p + q) + c = 0 between the two readings of a board, as reflections, is the singular vector that leaves
+    the smallest residual, with every equation scaled to the length one (Hatab, Gadringer, Boesch 2024, 10.1109/TIM.2024.3350124,
+    eqs. 14 to 16)."""
+    chain = rf.network.s2a(thru, np.full((len(thru), 2), Z0))
+    rows = []
+    for x, y in boards:
+        z = carried(chain, y)
+        over, under = z - Z0, z + Z0  # a reading may be infinite
+        row = np.stack([x * over, x * under + over, under], -1)
+        rows.append(row / np.linalg.norm(row, axis=1)[:, None])
+    a, b, c = np.linalg.svd(np.stack(rows, 1))[2][:, 2].conj().T
+    root = np.sqrt(b ** 2 - a * c)
+    return chain, impedance((-b + root) / a), impedance((-b - root) / a)
 
 
 def scale(y_load, z_load, opened, shorted):
@@ -36,13 +46,13 @@ def admittance(c, z, opened, shorted):
     return c * (z - opened) / (shorted - z)  # (29)
 
 
-def solve(w, thru, short, second, load, lossless, ohms):
-    """`short` and `second` are read on both ports; `second` is the load in LRM and the open in LRRM. `load` and
-    `lossless`, the board whose admittance has to come out without a real part, are read on port X.
-    Gives the chain matrices of both error boxes and the inductance of the load."""
-    chain, opened, shorted = ideal_readings(thru, short, second)
+def solve(w, thru, short, load, ohms, opens=None):
+    """Every board as it is read on both ports; LRRM has the open as well. The board without losses, whose admittance has to come
+    out without a real part, is the short in LRM and the open in LRRM. Gives the chain matrices of both error boxes and
+    the inductance of the load."""
+    chain, opened, shorted = ideal_readings(thru, [short, load] if opens is None else [short, load, opens])
     opened, shorted, before = opened.copy(), shorted.copy(), -1
-    z_load, z_short, z_lossless = impedance(load), impedance(short[0]), impedance(lossless)
+    z_load, z_short = impedance(load[0]), impedance(short[0])
     for k in range(len(w)):  # Which of the two is the short: the one that lets the reflection of the short go on.
         for _ in range(2):
             y = Z0 * admittance(scale(1 / ohms, z_load[k], opened[k], shorted[k]), z_short[k], opened[k], shorted[k])
@@ -51,12 +61,17 @@ def solve(w, thru, short, second, load, lossless, ohms):
                 break
             opened[k], shorted[k] = shorted[k], opened[k]
         before = gamma
-    y = admittance(scale(1 / ohms, z_load, opened, shorted), z_lossless, opened, shorted)
-    each = -ohms * y.real / (w * y.imag)  # (37)
-    # One straight line through the origin for all frequencies, every value by the inverse of its variance.
-    weight = (Z0 * y.imag) ** 4 / (abs(1 + Z0 * y) ** 4 * abs(Z0 * y) ** 2)
-    henries = float(np.sum(weight * w ** 2 * each) / np.sum(weight * w ** 2))
-    c = scale(1 / (ohms + 1j * w * henries), z_load, opened, shorted)
+    # The load is read twice, and what both ports say about the scale counts alike. A board on port Y has the other sign.
+    factor = lambda y: 2 * y / (1 / scale(1, z_load, opened, shorted) - 1 / scale(1, carried(chain, load[1]), opened, shorted))
+    lossless, top, bottom = short if opens is None else opens, 0, 0
+    for z, sign in ((impedance(lossless[0]), 1), (carried(chain, lossless[1]), -1)):
+        y = sign * admittance(factor(1 / ohms), z, opened, shorted)
+        each = -ohms * y.real / (w * y.imag)  # (37)
+        # One straight line through the origin for all frequencies, every value by the inverse of its variance.
+        weight = (Z0 * y.imag) ** 4 / (abs(1 + Z0 * y) ** 4 * abs(Z0 * y) ** 2)
+        top, bottom = top + np.sum(weight * w ** 2 * each), bottom + np.sum(weight * w ** 2)
+    henries = float(top / bottom)
+    c = factor(1 / (ohms + 1j * w * henries))
     x = np.stack([np.stack([opened * c, shorted], -1), np.stack([c, np.ones_like(c)], -1)], -2)  # (4), (5)
     return x, np.linalg.inv(x) @ chain, henries  # (8)
 
