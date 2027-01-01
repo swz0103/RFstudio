@@ -15,6 +15,7 @@ export interface CalibrationSetup{
  readonly more:Readonly<Record<2|4,readonly string[]>>;
  /** Lengths in mm, as typed. */
  readonly lengths:Readonly<Record<string,string>>;
+ /** The files of the lines tell how long they are. When nothing is said, they do unless there are lengths. */readonly autoLengths?:boolean|undefined;
  readonly standards:Readonly<Record<KnownStandard,StandardSetup>>;
  readonly plane:'thru-midpoint'|'thru-ends';readonly reflectKind:''|'short'|'open';readonly permittivity:string;readonly lineOhms:string;readonly thruDelay:string;
  /** Inductance of the pads in pH, as typed. An estimate: only there when it was given. */readonly padInductance?:string|undefined;
@@ -29,6 +30,13 @@ export const PAD_OPEN='pad-open',PAD_SHORT='pad-short';
 export const INSTRUMENT='instrument';
 /** Files corrected with that calibration came with project format 11. */
 export const usesInstrument=(s:CalibrationSetup|undefined):boolean=>!!s&&INSTRUMENT in s.chosen[2];
+/** Places of the load, one for each port, from which a line method finds the impedance of its lines. */
+export const LINE_LOADS=['line-load0','line-load1'] as const;
+/** That came with project format 12. An older program would take the lines for 50 ohms and give another result. */
+export const usesLineLoad=(s:CalibrationSetup|undefined):boolean=>!!s&&(s.family==='trl'||s.family==='mtrl')&&s.ports===2&&!s.lineOhms.trim()&&LINE_LOADS.every(k=>s.chosen[2][k]);
+/** The lengths of the lines come from their files. The middle of the thru needs no more than that; its ends need a real length.
+ * This came with project format 12 as well: an older program would take the lengths from the names of the files. */
+export const linesFromFiles=(s:Pick<CalibrationSetup,'family'|'plane'|'lengths'|'autoLengths'>):boolean=>(s.family==='trl'||s.family==='mtrl')&&s.plane==='thru-midpoint'&&(s.autoLengths??!Object.keys(s.lengths).length);
 /** LRM, LRRM and what is known of the pads came with project format 10. */
 export const usesReflectMatch=(s:CalibrationSetup|undefined):boolean=>!!s&&(s.family==='lrm'||s.family==='lrrm'||s.padInductance!==undefined||[PAD_OPEN,PAD_SHORT].some(k=>k in s.chosen[2]));
 /** Text fields are kept as typed, but not without end. */
@@ -46,7 +54,7 @@ export function parseCalibration(raw:unknown,ids:ReadonlySet<string>):Calibratio
  const standard=(k:KnownStandard):StandardSetup=>{const s=object(standards[k]);return {kind:one(s.kind,k==='thru'?['ideal','model','file','unknown'] as const:['ideal','model','file'] as const),values:texts(s.values,text)}};
  const solved=():CalibrationSetup['solved']=>{const all=Object.entries(object(a.solved));if(!all.length)bad();return Object.fromEntries(all.map(([id,v])=>{const s=object(v),c=object(s.check),points=count(c.points,1e8);if(!id||!Array.isArray(c.values)||c.values.length>MOST_VALUES||!c.values.every(Number.isFinite))bad();return [file(id.replace(/#2$/,''))&&id,{common:flag(s.common),check:{points,solved:count(c.solved,points),values:[...c.values as number[]]}}]}))};
  return {family:one(a.family,['solt','lrm','lrrm','trl','mtrl','sol','deembed'] as const),ports:one(a.ports,[2,4] as const),lines:count(a.lines,8),split:flag(a.split),apart:flag(a.apart),
-  chosen:{2:texts(chosen[2],file),4:texts(chosen[4],file)},more:{2:list(more[2]),4:list(more[4])},lengths:texts(a.lengths,text),standards:Object.fromEntries(STANDARDS.map(k=>[k,standard(k)])) as Record<KnownStandard,StandardSetup>,
+  chosen:{2:texts(chosen[2],file),4:texts(chosen[4],file)},more:{2:list(more[2]),4:list(more[4])},lengths:texts(a.lengths,text),...(a.autoLengths===undefined?{}:{autoLengths:flag(a.autoLengths)}),standards:Object.fromEntries(STANDARDS.map(k=>[k,standard(k)])) as Record<KnownStandard,StandardSetup>,
   plane:one(a.plane,['thru-midpoint','thru-ends'] as const),reflectKind:one(a.reflectKind,['','short','open'] as const),permittivity:text(a.permittivity),lineOhms:text(a.lineOhms),thruDelay:text(a.thruDelay),...(a.padInductance===undefined?{}:{padInductance:text(a.padInductance)}),...(a.solved===undefined?{}:{solved:solved()})};
 }
 /** What a project file holds: nothing for an untouched page, and no result once one of its files was removed. */

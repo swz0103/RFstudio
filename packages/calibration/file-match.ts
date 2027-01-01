@@ -1,5 +1,6 @@
 import {index,type NetworkView} from '../model/network';
 import type {Pick} from './workflow';
+import {LINE_LOADS} from '../model/calibration-setup';
 export type Method='solt'|'lrm'|'lrrm'|'trl'|'mtrl'|'sol'|'deembed'|'split';
 export type SlotKind='short'|'open'|'load'|'reflect'|'thru'|'line'|'dut'|'switch'|'isolation'|'left'|'right'|/** Boards that tell what the pads add. */'padOpen'|'padShort';
 /** One place on the calibration page that takes one file. `ports` are analyser ports, from 0. */
@@ -22,8 +23,10 @@ export function nameHints(name:string):NameHints{
  const port=kind==='switch'&&/forward|fwd/.test(s)?1:kind==='switch'&&/reverse|rev/.test(s)?0:one?Number(one[1])-1:kind==='switch'&&pair?Number(pair[1])-1:letter?'ab'.indexOf(letter[1]):undefined;
  return {kind,lengthM,port,...(/(?:port|p|埠)[ _-]?[1-4](?!\d)/.test(rest)?{said:true}:{}),...(size&&/_\d\d/.test(size[1])?{unsure:true}:{}),...(pair&&pair[1]!==pair[2]?{pair:[Number(pair[1])-1,Number(pair[2])-1] as const}:{})};
 }
-/** The slots of a method. Pairs of a four-port job share port 1. */
-export function slotsOf(method:Method,ports:2|4,lines=1,unknownThru=false):Slot[]{
+/** The slots of a method. Pairs of a four-port job share port 1. Two-port line methods can take a load on either port, which
+ * tells the impedance of the lines, unless that is known. Its places have names of their own: a load that was chosen for
+ * another method says nothing about a result that was made without one. */
+export function slotsOf(method:Method,ports:2|4,lines=1,unknownThru=false,knownLine=false):Slot[]{
  const each=Array.from({length:ports},(_,p)=>p),pairs=ports===2?[[0,1]]:[[0,1],[0,2],[0,3]],one=(kind:SlotKind,optional=false)=>each.map(p=>({key:kind+p,kind,ports:[p],...(optional?{optional}:{})})),two=(kind:SlotKind,key:string)=>pairs.map(q=>({key:key+q.map(v=>v+1).join(''),kind,ports:q})),dut:Slot={key:'dut',kind:'dut',ports:each};
  switch(method){
   // Each port stands by itself, and the second one can stay empty.
@@ -32,7 +35,7 @@ export function slotsOf(method:Method,ports:2|4,lines=1,unknownThru=false):Slot[
   case 'lrm':case 'lrrm':return [...one('short'),...(method==='lrrm'?one('open'):[]),...one('load'),...two('thru','thru'),dut,...one('switch',true)];
   case 'deembed':return [{key:'left',kind:'left',ports:each},{key:'right',kind:'right',ports:each},dut];
   case 'split':return [{key:'thru12',kind:'thru',ports:each},dut];
-  default:return [...two('thru','thru'),...Array.from({length:lines},(_,k)=>two('line',`line${k+1}:`)).flat(),...one('reflect'),dut,...one('switch',true)];
+  default:return [...two('thru','thru'),...Array.from({length:lines},(_,k)=>two('line',`line${k+1}:`)).flat(),...one('reflect'),...(ports===2&&!knownLine?LINE_LOADS.map((key,p):Slot=>({key,kind:'load',ports:[p],optional:true})):[]),dut,...one('switch',true)];
  }
 }
 const lone=new WeakMap<NetworkView,number>();

@@ -30,8 +30,8 @@ export async function findPads(q:PadWork):Promise<PadsFound>{
 }
 /** Impedance of the line that the bridge continues. */
 async function bridgeLine(q:PadWork,job:Job):Promise<{ohms:number;from:string}>{
- const z0=q.device.outcome!.z0;if(!q.lines.length)return 'lines' in job?{ohms:job.lineOhms??z0,from:'校正用的線'}:{ohms:z0,from:'沒有多的線，用檔案的參考阻抗'};
- const rows=[];for(const l of q.lines)rows.push((await runCalibration(withDevice(job,l))).rows.flatMap(r=>'s' in r?[r]:[]));const at=rows.map(r=>new Set(r.map(p=>p.hz))),{lines}=checkLines(rows.map(r=>r.filter(p=>at.every(a=>a.has(p.hz)))),z0);return {ohms:lines.reduce((s,l)=>s+l.ohms,0)/lines.length,from:'由沒用到的線算出'};
+ const z0=q.device.outcome!.z0;if(!q.lines.length)return 'lines' in job?q.device.outcome!.line?{ohms:q.device.outcome!.line.ohms,from:'由匹配算出的線'}:{ohms:job.lineOhms??z0,from:'校正用的線'}:{ohms:z0,from:'沒有多的線，用檔案的參考阻抗'};
+ const rows=[];for(const l of q.lines)rows.push((await runCalibration(withDevice(job,l))).rows.flatMap(r=>'s' in r?[r]:[]));const at=rows.map(r=>new Set(r.map(p=>p.hz))),{low}=checkLines(rows.map(r=>r.filter(p=>at.every(a=>a.has(p.hz)))),z0);return {ohms:low.reduce((s,l)=>s+l.ohms,0)/low.length,from:'由沒用到的線算出'};
 }
 /** After the calibration: what the pads add to a part between the ports, and the part without them. */
 export class PadsView{

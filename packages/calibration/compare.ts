@@ -6,7 +6,7 @@ import {seriesPart,type SeriesPart} from './series-part';
 import {outcomeNetwork,runCalibration,withDevice,type Job,type Outcome,type Pick,type Row} from './workflow';
 /* Every method the files allow, side by side. What decides is how well each one corrects lines it has not used, and
  * what it takes for granted; never how close the device comes to a value that is expected of it. */
-export interface Entry{readonly key:string;readonly job:Job;/** Lines that this method leaves over. */readonly lines:readonly Pick[];/** How many kinds of standard it rests on. */readonly boards:number;/** It needs a value that none of the files gives, such as an ideal open or the impedance of a line. */readonly given:boolean;/** There are lines, but this method has used them. */readonly used?:boolean|undefined}
+export interface Entry{readonly key:string;readonly job:Job;/** Lines that this method leaves over. */readonly lines:readonly Pick[];/** How many kinds of standard it rests on. */readonly boards:number;/** It needs a value that none of the files gives, such as an ideal open or the impedance of a line that no load tells. */readonly given:boolean;/** There are lines, but this method has used them. */readonly used?:boolean|undefined}
 export interface Compared{readonly key:string;readonly outcome?:Outcome|undefined;/** Why there is no result. */readonly reason?:string|undefined;readonly part?:SeriesPart|undefined;readonly check?:LineCheck|undefined;
  /** Error of the unused lines up to `top`. */readonly error?:number|undefined;/** Distance of the S-parameters from those of `lead`, over the same band. */readonly apart?:number|undefined}
 export interface Comparison{readonly rows:readonly Compared[];/** Top of the band in which the errors are compared: the highest limit among methods that need no value from outside the files, or among all when there is none of those; 0 when nothing passes. */readonly top:number;readonly best?:string|undefined;/** The others are held against this one: the best, or the first that needs least from outside. */readonly lead?:string|undefined;
@@ -22,9 +22,11 @@ export function distance(a:Outcome,b:Outcome,top:number):number|undefined{
 }
 /** Two errors closer than this are taken as equal; then the method with fewer boards is the better one. */
 const LEVEL=1.1;
+/** Errors below this one are none at all: no board is made that well. It is also the smallest one that is shown. */
+export const NONE=1e-4;
 export function recommended(rows:readonly Judged[]):string|undefined{
  const tested=rows.filter(r=>r.error!==undefined&&r.limit>0),own=tested.filter(r=>!r.given),from=own.length?own:tested;if(!from.length)return undefined;
- const least=Math.min(...from.map(r=>r.error!));return from.filter(r=>r.error!<=least*LEVEL).sort((a,b)=>a.boards-b.boards||a.error!-b.error!)[0].key;
+ const least=Math.min(...from.map(r=>r.error!));return from.filter(r=>r.error!<=Math.max(least*LEVEL,NONE)).sort((a,b)=>a.boards-b.boards||a.error!-b.error!)[0].key;
 }
 interface Judged{readonly key:string;readonly error?:number|undefined;readonly limit:number;readonly given:boolean;readonly boards:number}
 export async function compareMethods(entries:readonly Entry[],pause:()=>Promise<void>=async()=>{},progress:(done:number)=>boolean=()=>true):Promise<Comparison|undefined>{

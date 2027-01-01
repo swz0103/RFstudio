@@ -41,7 +41,7 @@ export class CompareView{
   this.draw(d);this.fill(d);
   const load=d.rows.find(r=>r.outcome?.load)?.outcome!.load,own=best??d.rows.find(r=>r.check),fact=(name:string,value:string)=>el('div','b-opt',el('span','',name),el('span','',value));
   refill(this.form,...(load||own?.check?[el('h2','','從檔案算出來的值')]:[]),...(load?[fact('匹配的值',loadText(load)),el('p','b-note',`由匹配和直通的檔案，在 ${giga(load.from)} 到 ${giga(load.to)} 算出`)]:[]),
-   ...(own?.check?own.check.lines.map((l,i)=>fact(`沒用到的線 ${i+1}`,`${ohms(l.ohms)}，${(l.seconds*1e12).toFixed(1)} ps`)):[]),
+   ...(own?.check?own.check.low.map((l,i)=>fact(`沒用到的線 ${i+1}`,`${ohms(l.ohms)}，${(l.seconds*1e12).toFixed(1)} ps`)):[]),
    ...(d.second?[fact('匹配改由線算出',`S 參數差 ${percent(d.second.apart)}`),el('p','b-note','另一種估計誤差的方法。線這樣就用掉了，不能再拿來驗證，所以不用它選方法。')]:[]),el('h2','b-form-next','驗證誤差怎麼算'),compareSteps(PASS,SMOOTH),act('完整推導',this.theory,'b-link b-accent'));
  }
  private draw(d:Comparison){

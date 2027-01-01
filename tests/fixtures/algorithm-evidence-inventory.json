@@ -241,6 +241,22 @@
       "gap": "No public measured reference and no independent physical holdout. The load is taken as a fixed resistor with a capacitor, read at the low end and used over the whole band."
     },
     {
+      "family": "line-impedance",
+      "paths": [
+        "packages/calibration/line-impedance.ts"
+      ],
+      "basis": [
+        "Williams/Marks DOI 10.1109/75.84601 (a resistor between its ends tells about the line)",
+        "Marks/Williams DOI 10.1109/75.91092 (impedance of a line from its propagation constant)",
+        "straight line over the square of the frequency, for a resistor with an inductance in series"
+      ],
+      "evidence": [
+        "tests/unit/line-impedance.test.cjs"
+      ],
+      "status": "recovery of known synthetic boards only; unqualified",
+      "gap": "No public measured reference. One real number stands for the impedance, so losses in the conductor raise it by about the share that the attenuation has of the phase constant. An error of the load at the low end goes into the impedance by the same share. The 5 % and the 5 to 45 degrees are chosen values."
+    },
+    {
       "family": "method-comparison",
       "paths": [
         "packages/calibration/compare.ts",
@@ -411,10 +427,11 @@
       "evidence": [
         "tests/unit/calibration-workflow.test.cjs",
         "tests/unit/measured-calibration.test.cjs",
+        "tests/unit/line-delay.test.cjs",
         "tests/fixtures/multiport-skrf/four-port.json"
       ],
-      "status": "partial: four-port agreement with scikit-rf on simulated data; one held-out measured PCB line",
-      "gap": "No measured four-port calibration, independent physical holdout or uncertainty; permittivity from line phase assumes low dispersion; file assignment by name is a suggestion."
+      "status": "partial: four-port agreement with scikit-rf on simulated data; one held-out measured PCB line; line delays within 0.15 mm of the nominal lengths of four measured lines",
+      "gap": "No measured four-port calibration, independent physical holdout or uncertainty; permittivity and delay from line phase assume low dispersion; file assignment by name is a suggestion."
     },
     {
       "family": "calibration-worked-out",

@@ -49,12 +49,12 @@ export function reflectMatch(thru:ComplexMatrix,short:readonly [Complex,Complex]
 export interface LoadValue{readonly ohms:number;readonly farads:number;readonly from:number;readonly to:number;readonly points:number;readonly misfit:number}
 /** The value of the load from the files alone: half of the thru is taken off each reading, and at the low end, where
  * nothing else matters yet, conductance and capacitance are averaged over both ports. The band goes from the lowest
- * frequency to three times that, or over ten points when that is more. */
-export function loadFromThru(hz:ArrayLike<number>,thru:(i:number)=>ComplexMatrix,load:(i:number,port:0|1)=>Complex,z0:number):LoadValue{
+ * frequency to three times that, or over ten points when that is more. With `ports`, the load of one port by itself. */
+export function loadFromThru(hz:ArrayLike<number>,thru:(i:number)=>ComplexMatrix,load:(i:number,port:0|1)=>Complex,z0:number,ports:readonly (0|1)[]=[0,1]):LoadValue{
  const at=Array.from({length:hz.length},(_,i)=>i).filter(i=>hz[i]>0),band=at.filter((i,k)=>k<10||hz[i]<=3*hz[at[0]]),read:{w:number;y:Complex}[]=[];
  for(const i of band)try{
   const [[a,b],[c,d]]=scatteringToAbcd(thru(i),z0),q=root(sub(mul(a,d),mul(b,c))),n=root(add(add(a,d),scale(q,2))),half=(z:Complex)=>div(z,n),[A,B,C,D]=[half(add(a,q)),half(b),half(c),half(add(d,q))];
-  for(const p of [0,1] as const){const g=load(i,p),v=add(one,g),j=scale(sub(one,g),1/z0),[near,far]=p?[D,A]:[A,D];read.push({w:2*Math.PI*hz[i],y:div(sub(mul(near,j),mul(C,v)),sub(mul(far,v),mul(B,j)))})}
+  for(const p of ports){const g=load(i,p),v=add(one,g),j=scale(sub(one,g),1/z0),[near,far]=p?[D,A]:[A,D];read.push({w:2*Math.PI*hz[i],y:div(sub(mul(near,j),mul(C,v)),sub(mul(far,v),mul(B,j)))})}
  }catch{/* A point without a reading is left out. */}
  if(read.length<6)throw Error('低頻沒有足夠的匹配和直通讀值，算不出匹配的值');
  let g=0,s=0,ww=0,e=0;for(const {w,y} of read){g+=y.re/read.length;s+=y.im*w;ww+=w*w}const farads=s/ww,ohms=1/g;for(const {w,y} of read)e+=(y.re-g)**2+(y.im-w*farads)**2;

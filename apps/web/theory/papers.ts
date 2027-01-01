@@ -6,6 +6,7 @@ export const PAPERS={
  frickey:{who:'D. A. Frickey',title:'Conversions between S, Z, Y, h, ABCD, and T parameters which are valid for complex source and load impedances',where:MTT+', vol. 42, no. 2, pp. 205–211, 1994',doi:'10.1109/22.275248',about:'波和參數'},
  eisenstadt:{who:'W. R. Eisenstadt, Y. Eo',title:'S-parameter-based IC interconnect transmission line characterization',where:'IEEE Trans. Compon. Hybrids Manuf. Technol., vol. 15, no. 4, pp. 483–490, 1992',doi:'10.1109/33.159877',about:'波和參數'},
  impedance:{who:'R. B. Marks, D. F. Williams',title:'Characteristic impedance determination using propagation constant measurement',where:MGWL+', vol. 1, no. 6, pp. 141–143, 1991',doi:'10.1109/75.91092',about:'波和參數'},
+ capacitance:{who:'D. F. Williams, R. B. Marks',title:'Transmission line capacitance measurement',where:MGWL+', vol. 1, no. 9, pp. 243–245, 1991',doi:'10.1109/75.84601',about:'波和參數'},
  kruppa:{who:'W. Kruppa, K. F. Sodomsky',title:'An explicit solution for the scattering parameters of a linear two-port measured with an imperfect test set',where:MTT+', vol. 19, no. 1, pp. 122–123, 1971',doi:'10.1109/TMTT.1971.1127466',about:'誤差模型'},
  rehnmark:{who:'S. Rehnmark',title:'On the calibration process of automatic network analyzer systems',where:MTT+', vol. 22, no. 4, pp. 457–458, 1974',doi:'10.1109/TMTT.1974.1128250',about:'誤差模型'},
  speciale:{who:'R. A. Speciale',title:'Projective matrix transformations in microwave network theory',where:'IEEE MTT-S Int. Microw. Symp. Dig., pp. 510–512, 1981',doi:'10.1109/MWSYM.1981.1129979',about:'誤差模型'},

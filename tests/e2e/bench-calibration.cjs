@@ -48,7 +48,7 @@ const pass = n => console.log('PASS', n);
   pass('file menu explains each file; different frequency points need an explicit yes');
 
   await open(['line_0_0mm', 'line_2_5mm', 'line_10_0mm', 'line_15_0mm', 'short_0_0mm', 'step_line'].map(f => path.join(data, f + '.s2p')).concat(['Gamma_12.s1p', 'Gamma_21.s1p'].map(f => path.join(data, f))));
-  await button('多線 TRL').click(); assert.deepEqual(await p.locator('.b-length').evaluateAll(v => v.map(i => i.value)), ['0', '2.5', '10', '15']);
+  await button('多線 TRL').click(); assert.equal(await p.locator('.b-length').count(), 0, 'nobody has to type a length'); assert.deepEqual(await p.locator('.b-board-late').allInnerTexts(), ['比直通長 16.3 ps', '比直通長 65.6 ps', '比直通長 99.4 ps']);
   await button('開始校正').click(); await p.locator('.b-cal-result h1').waitFor({ timeout: 20000 }); assert.match(await heading(), /^校正完成，3\d\d 點正常、\d+ 點不可信/); assert.match(await p.locator('.b-cal-result .b-note').first().innerText(), /不可信/);
   { // What is not to be trusted stays marked in the file, in the chart, and in every verdict read from it.
     const wait = p.waitForEvent('download'); await button('輸出 S2P').click(); const text = fs.readFileSync(await (await wait).path(), 'utf8'); assert.match(text, /^! RF-Studio unreliable Hz: \d+\.\.20000000000$/m);
@@ -81,7 +81,7 @@ const pass = n => console.log('PASS', n);
     const result = p.locator('.b-cal-result'), compared = result.locator('.b-result-params'), z = name => ({ name, mimeType: 'text/plain', buffer: Buffer.from('# Hz S RI R 75\n' + fs.readFileSync(path.join(data, 'line_0_0mm.s2p'), 'utf8').split('\n').filter(l => /^\s*\d/.test(l)).map(l => l.trim().split(/\s+/)[0] + ' 0 0 1 0 1 0 0 0').join('\n') + '\n') });
     await p.locator('#file').setInputFiles([z('known_75ohm.s2p')]); await p.waitForFunction(() => !document.querySelector('#bench').inert);
     await button('和已知答案比較').click(); await p.locator('.b-pick').filter({ hasText: 'known_75ohm' }).click(); await compared.getByText('是正規化的寫法，直接比較').waitFor();
-    await button('改設定').click(); await button('標準件與選項').click(); await p.getByLabel('參考面', { exact: true }).click(); await p.locator('.b-choice-menu').getByText('直通的兩端').click();
+    await button('改設定').click(); await button('標準件與選項').click(); await p.getByLabel('參考面', { exact: true }).click(); await p.locator('.b-choice-menu').getByText('直通的兩端').click(); assert.match(await p.locator('.b-cal-options').innerText(), /參考面在直通的兩端時，線長要自己填/); assert.deepEqual(await p.locator('.b-length').evaluateAll(v => v.map(i => i.value)), ['0', '2.5', '10', '15'], 'the names of the files are where it starts');
     for (const [i, mm] of ['60', '62.5', '70', '75'].entries()) { const f = p.locator('.b-length').nth(i); await f.fill(mm); await p.keyboard.press('Tab'); }
     await button('開始校正').click(); await result.getByText('會放大約 4.0 倍').waitFor({ timeout: 20000 }); assert.equal(await result.getByText('設定改過了').count(), 0, 'a fresh result is not called outdated'); await button('改用正中央再算').click(); await result.getByText('會放大約').waitFor({ state: 'detached', timeout: 20000 });
   }

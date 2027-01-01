@@ -30,7 +30,7 @@ export function fitUniformLine(points:Points,z0:number):UniformLine{
 }
 /** Largest error of a corrected line that counts as passed, and the width over which it is smoothed. */
 export const PASS=.05,SMOOTH=2e8;
-export interface LineCheck{readonly hz:readonly number[];/** What the lines came out as. */readonly lines:readonly UniformLine[];/** Error at each frequency, over all lines and parameters, as measured and smoothed. */readonly each:readonly number[];readonly smoothed:readonly number[];/** Highest frequency up to which it stays within `PASS`, or 0. */readonly limit:number;/** It never went above. */readonly whole:boolean}
+export interface LineCheck{readonly hz:readonly number[];/** What the lines came out as. */readonly lines:readonly UniformLine[];/** The same from the lowest fifth of the band alone, where little is left uncorrected: the values to tell people. Further up an error that grows with the frequency goes into the impedance. */readonly low:readonly UniformLine[];/** Error at each frequency, over all lines and parameters, as measured and smoothed. */readonly each:readonly number[];readonly smoothed:readonly number[];/** Highest frequency up to which it stays within `PASS`, or 0. */readonly limit:number;/** It never went above. */readonly whole:boolean}
 /** Error of the lines against the uniform lines that fit them up to `top`. */
 function errors(lines:readonly Points[],z0:number,top:number):{fits:UniformLine[];each:number[]}{
  const fits=lines.map(l=>fitUniformLine(l.filter(p=>p.hz<=top),z0));
@@ -41,10 +41,10 @@ function smooth(hz:readonly number[],each:readonly number[]):number[]{let a=0,b=
 /** How far up the unused lines pass. The uniform line is fitted to the lowest fifth of the band, then again to all
  * that passed, until the limit stays where it is. All lines have the same frequencies. */
 export function checkLines(lines:readonly Points[],z0:number):LineCheck{
- if(!lines.length||lines[0].length<8)throw Error('沒有線可以驗證');const hz=lines[0].map(p=>p.hz),last=hz.length-1,seen=new Set<number>();let at=Math.max(7,hz.findIndex(f=>f>=hz[0]+(hz[last]-hz[0])/5));
+ if(!lines.length||lines[0].length<8)throw Error('沒有線可以驗證');const hz=lines[0].map(p=>p.hz),last=hz.length-1,seen=new Set<number>();let at=Math.max(7,hz.findIndex(f=>f>=hz[0]+(hz[last]-hz[0])/5)),low:UniformLine[]|undefined;
  for(;;){
   const {fits,each}=errors(lines,z0,hz[at]),smoothed=smooth(hz,each),over=smoothed.findIndex(e=>!(e<=PASS)),to=over<0?last:over-1;
-  if(to===at||to<7||seen.has(to))return {hz,lines:fits,each,smoothed,limit:to<0?0:hz[to],whole:over<0};seen.add(to);at=to;
+  low??=fits;if(to===at||to<7||seen.has(to))return {hz,lines:fits,low,each,smoothed,limit:to<0?0:hz[to],whole:over<0};seen.add(to);at=to;
  }
 }
 /** Error of the lines over one band, fitted in that band: the number to compare methods by. */
