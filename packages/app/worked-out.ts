@@ -1,6 +1,6 @@
 /** Tables that were worked out from other data of the project: done again when those change. */
 import {networkTrace} from '../analysis/network-projection';
-import {firstGuess,fitCurve,fitModel,PRESETS,type FitResult,type PresetId} from '../analysis/fit';
+import {firstGuess,fitCurve,fitModel,searchStarts,PRESETS,type FitResult,type PresetId} from '../analysis/fit';
 import {columnTitle,type ParsedView} from '../model/dataset';
 import {ownParsed} from '../model/parsed-ownership';
 import type {Point} from '../model/point';
@@ -20,7 +20,7 @@ export function readCurve(d:ParsedView|undefined,c:CurveFrom):{points:Point[];x:
 /** Fit a formula to the points with a value inside the range. */
 export function solveFit(c:NamedCurve,w:Pick<FitWork,'model'|'formula'|'start'|'from'|'to'>):{fit:FitResult;used:Point[]}{
  const used=c.points.filter(p=>Number.isFinite(p.y)&&!(w.from!==null&&p.x<w.from)&&!(w.to!==null&&p.x>w.to)),model=fitModel(w.formula),id:PresetId|'custom'=PRESETS.find(p=>p[0]===w.model)?.[0]??'custom';if(used.length<2)throw Error('範圍內的點不夠');
- return {fit:fitCurve(model,used,firstGuess(id,model,used).map((g,i)=>w.start[model.names[i]]??g)),used};
+ return {fit:fitCurve(model,used,searchStarts(model,used,firstGuess(id,model,used),model.names.map(k=>w.start[k]))),used};
 }
 /** Data, fitted curve and what is left, in rising X. */
 export const fitRows=({fit,used}:{fit:FitResult;used:readonly Point[]}):number[][]=>[...used].sort((a,b)=>a.x-b.x).map(p=>[p.x,p.y,fit.at(p.x),p.y-fit.at(p.x)]);

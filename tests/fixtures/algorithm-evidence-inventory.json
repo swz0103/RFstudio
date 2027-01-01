@@ -483,15 +483,19 @@
         "packages/analysis/fit.ts"
       ],
       "basis": [
-        "Levenberg-Marquardt nonlinear least squares; parameter covariance from residual variance and Jacobian"
+        "Madsen, Nielsen and Tingleff 2004, algorithm 3.16, and Moré 1978 (10.1007/BFb0067700), algorithms 5.5 and 7.1, from every start; the lower sum of squares counts",
+        "Starts: shape of the data and Halton points (10.1007/BF01386213), plain factors solved for (Golub and Pereyra, 10.1137/0710036)",
+        "Covariance from residual variance and the slopes; convergence by the relative offset of Bates and Watts (10.1080/00401706.1981.10486262)"
       ],
       "evidence": [
+        "tests/unit/curve-fit.test.cjs",
         "tests/unit/table-and-figure.test.cjs",
         "tests/unit/table-words.test.cjs",
+        "tests/fixtures/strd/README.md",
         "tests/fixtures/curve-fit/reference.json"
       ],
-      "status": "numerical agreement with SciPy on generated data",
-      "gap": "Unweighted fits only; standard errors assume independent residuals of equal variance; a local minimum depends on the starting values."
+      "status": "27 certified problems of NIST StRD from both published starts, 25 of them without a start; agreement with SciPy on generated data",
+      "gap": "Unweighted fits only; standard errors assume independent residuals of equal variance; no method can promise the lowest of several minima of a formula of one's own."
     },
     {
       "family": "line-dimensions",
