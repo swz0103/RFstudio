@@ -235,10 +235,11 @@
         "Davidson/Jones/Strid DOI 10.1109/ARFTG.1990.323996"
       ],
       "evidence": [
-        "tests/unit/reflect-match.test.cjs"
+        "tests/unit/reflect-match.test.cjs",
+        "tests/reference/reference_lrm.py"
       ],
-      "status": "recovery of known synthetic boards only; unqualified",
-      "gap": "No public measured reference and no independent physical holdout. The load is taken as a fixed resistor with a capacitor, read at the low end and used over the whole band."
+      "status": "partial: agrees with scikit-rf on raw 40 GHz coaxial measurements; held-out mismatch, offset short and open against the definitions of their manufacturer, with the value of the load given",
+      "gap": "No traceable two-port device. The value of the load that the product works out by itself fails on readings of an analyzer that was not calibrated, and the product does not say so. It is taken as a fixed resistor with a capacitor, read at the low end and used over the whole band."
     },
     {
       "family": "line-impedance",
@@ -283,9 +284,10 @@
         "least squares fit of R, L and C in series"
       ],
       "evidence": [
-        "tests/unit/series-part.test.cjs"
+        "tests/unit/series-part.test.cjs",
+        "tests/reference/reference_pads.py"
       ],
-      "status": "recovery of known synthetic parts only; unqualified",
+      "status": "arithmetic agrees with scikit-rf and NumPy on made-up boards; marked as not yet proven in the product; unqualified",
       "gap": "No measured empty or bridged pads yet. The inductance of the bridge assumes that it is as wide as the line; coupling between part and pads is not separated."
     },
     {

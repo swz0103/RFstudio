@@ -5,6 +5,7 @@ import type {Network} from '../../../packages/model/network';
 import {benchPalette} from '../../../packages/model/origin-style';
 import {download} from '../browser/export';
 import {act,el,entry,refill} from '../dom';
+import {UNPROVEN} from '../unproven';
 import type {BenchHost} from '../host';
 import {partCells,quantity} from './amounts';
 import {dbFloor,FigureView} from './figure-view';
@@ -49,11 +50,11 @@ export class PadsView{
  }
  private save(f:PadsFound,n:Network,both:boolean){
   const q=this.input!,[c,l]=this.sources(f),name=`${q.device.name.replace(/[\\/:*?"<>|]/g,' ')}_${both?'扣電容電感':'扣電容'}.s2p`;
-  download(new Blob([q.text(n,['已扣掉 '+c,both?'已扣掉 '+l:f.henries===undefined?l!:'沒有扣焊墊電感'])],{type:'text/plain'}),name);this.host.report('已輸出 '+name);
+  download(new Blob([q.text(n,['已扣掉 '+c,both?'已扣掉 '+l:f.henries===undefined?l!:'沒有扣焊墊電感',UNPROVEN.pads])],{type:'text/plain'}),name);this.host.report('已輸出 '+name);
  }
  private render(){
   const q=this.input!,f=this.found,back=act('回到結果',()=>this.back(),'b-link'),kind=(k:Kind)=>el('span','b-kind '+({量測:'sure',推算:'worked',估計:'guess',量不到:'none'})[k],k);
-  refill(this.head,el('div','',el('h1','',f?f.cKind===f.lKind?`焊墊的電容和電感都是${f.cKind}值`:`焊墊電容是${f.cKind}值，電感${f.lKind==='量不到'?'量不到':`是${f.lKind}值`}`:this.wrong?'扣不掉焊墊':'計算中'),el('p','b-note'+(this.wrong?' b-bad':''),this.wrong||`${q.device.name}　${q.device.info!.method}`)),el('div','b-actions',back,...(f?[act('輸出（只扣電容）',()=>this.save(f,f.open,false),f.both?'b-link':'b-primary'),...(f.both?[act(`輸出（再扣${f.lKind==='估計'?'估計的':''}電感）`,()=>this.save(f,f.both!,true),'b-primary')]:[])]:[])));
+  refill(this.head,el('div','',el('h1','',f?f.cKind===f.lKind?`焊墊的電容和電感都是${f.cKind}值`:`焊墊電容是${f.cKind}值，電感${f.lKind==='量不到'?'量不到':`是${f.lKind}值`}`:this.wrong?'扣不掉焊墊':'計算中'),el('p','b-note'+(this.wrong?' b-bad':''),this.wrong||`${q.device.name}　${q.device.info!.method}`),el('p','b-note',UNPROVEN.pads)),el('div','b-actions',back,...(f?[act('輸出（只扣電容）',()=>this.save(f,f.open,false),f.both?'b-link':'b-primary'),...(f.both?[act(`輸出（再扣${f.lKind==='估計'?'估計的':''}電感）`,()=>this.save(f,f.both!,true),'b-primary')]:[])]:[])));
   const inductance=entry('估計的焊墊電感',q.typed,v=>{try{typedHenries(v)}catch(e){this.host.report((e as Error).message)}q.type(v)},true);inductance.placeholder='不填';if(q.bridged){inductance.disabled=true;inductance.title='已經有量測值，不用估計'}
   refill(this.form,el('p','b-opt-head','有這兩塊板就能量到'),el('div','b-opt-files',...q.fields()),el('p','b-note','空焊墊：不放元件。短接焊墊：用焊錫接起來，和走線一樣寬。不要用 0 Ω 電阻，它自己的電感會被算進焊墊。'),
    el('label','b-opt',el('span','','焊墊電感（估計）'),el('span','b-unit',inductance,el('span','','pH'))),el('p','b-note',q.bridged?'已經有量測值，不用估計的數字。':'沒有短接板時才用。這是猜的數字，結果會標「估計」，也能和不扣電感的結果比較。'),padSteps(!!q.empty,!!q.bridged),act('完整推導',this.theory,'b-link b-accent'));

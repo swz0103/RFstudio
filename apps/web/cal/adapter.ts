@@ -5,6 +5,7 @@ import {writeTouchstone} from '../../../packages/project/touchstone-writer';
 import {zipFiles} from '../../../packages/chart/export';
 import {download} from '../browser/export';
 import {act,choice,el,refill} from '../dom';
+import {UNPROVEN} from '../unproven';
 import type {BenchHost} from '../host';
 import {madeBy} from '../program';
 import {FigureView} from './figure-view';
@@ -22,13 +23,13 @@ export class AdapterView{
  show(q:AdapterInput){this.input=q;this.render()}
  private save(list:readonly Looked[]){
   const q=this.input!,late=picoseconds(q.check.adapter.seconds),used=new Set<string>(),files=list.map(f=>{const stem=f.name.replace(/\.s2p$/i,'').replace(/[\\/:*?"<>|]/g,' ');let name=`${stem}_扣轉接頭.s2p`;for(let k=2;used.has(name.toLowerCase());k++)name=`${stem}_扣轉接頭 ${k}.s2p`;used.add(name.toLowerCase());
-   return {name,text:`! 已扣掉校正時漏算的轉接頭（延遲 ${late}），由 ${q.name.replace(/[\r\n]+/g,' ')} 的誤差項算出\n! 原檔 ${f.name.replace(/[\r\n]+/g,' ')}　SHA-256 ${f.id}\n`+writeTouchstone(f.judged.network as Network,madeBy)}});
+   return {name,text:`! 已扣掉校正時漏算的轉接頭（延遲 ${late}），由 ${q.name.replace(/[\r\n]+/g,' ')} 的誤差項算出\n! 原檔 ${f.name.replace(/[\r\n]+/g,' ')}　SHA-256 ${f.id}\n! ${UNPROVEN.adapter}\n`+writeTouchstone(f.judged.network as Network,madeBy)}});
   try{if(files.length===1)download(new Blob([files[0].text],{type:'text/plain'}),files[0].name);else download(new Blob([zipFiles(files.map(f=>({name:f.name,bytes:new TextEncoder().encode(f.text)}))) as BlobPart],{type:'application/zip'}),'扣轉接頭.zip');this.host.report(`已輸出 ${files.length} 個檔案`)}catch(e){this.host.report((e as Error).message)}
  }
  private render(){
   const q=this.input!,a=q.check.adapter,late=picoseconds(a.seconds),two=q.files.filter(f=>f.judged.fate!=='free'),taken=q.files.filter(f=>f.judged.fate==='taken'),usable=!a.none&&!a.odd,done=q.on&&taken.length;
   const [title,note]=a.none?['這份校正沒有漏算轉接頭','正向和反向的誤差項互相對得上，量測檔不用修正。']:a.odd?['這份校正的兩個方向對不上',`${a.odd}，不能當成轉接頭扣掉，所以沒有修正。請在儀器上重新校正。`]:!two.length?[`校正時漏算了 ${late} 的轉接頭`,'放進用這份校正量的二埠檔，需要扣的就會扣掉。']:!taken.length?['量測檔不用修正',`校正時漏算了 ${late} 的轉接頭，但專案裡沒有檔案要扣。`]:done?[`已扣掉漏算的轉接頭，${late}`,'校正做直通時中間接了轉接頭，儀器卻當作直接相接。延遲由校正檔算出，不用填數字；原檔不會改。']:[`漏算了 ${late} 的轉接頭，目前沒有扣掉`,'校正做直通時中間接了轉接頭，儀器卻當作直接相接，所以量測檔是錯的。'];
-  refill(this.head,el('div','',el('h1','',title),el('p','b-note'+(a.odd||usable&&taken.length&&!q.on?' b-bad':''),note)),el('div','b-actions',act('回到設定',()=>this.back(),'b-link'),...(usable&&taken.length?[q.on?act('不要扣掉',()=>q.use(''),'b-link'):act('扣掉轉接頭',()=>q.use(q.id),'b-primary'),act(taken.length>1?`輸出修正後的 ${taken.length} 個檔`:'輸出修正後的檔案',()=>this.save(taken),q.on?'b-primary':'b-link')]:[])));
+  refill(this.head,el('div','',el('h1','',title),el('p','b-note'+(a.odd||usable&&taken.length&&!q.on?' b-bad':''),note),el('p','b-note',UNPROVEN.adapter)),el('div','b-actions',act('回到設定',()=>this.back(),'b-link'),...(usable&&taken.length?[q.on?act('不要扣掉',()=>q.use(''),'b-link'):act('扣掉轉接頭',()=>q.use(q.id),'b-primary'),act(taken.length>1?`輸出修正後的 ${taken.length} 個檔`:'輸出修正後的檔案',()=>this.save(taken),q.on?'b-primary':'b-link')]:[])));
   const own=two.find(f=>f.id===this.file&&f.judged.gains)??two.find(f=>f.judged.gains),look=own?this.look:'delay';
   refill(this.tabs,...(own?([['gain','出來 ÷ 進去'],['delay','轉接頭的相位']] as const):[]).map(([k,t])=>{const b=act(t,()=>{this.look=k;this.render()},'b-param');b.setAttribute('aria-pressed',String(k===look));if(k===look)b.style.setProperty('--c',benchPalette[0]);return b}));
   if(look==='gain'&&own){

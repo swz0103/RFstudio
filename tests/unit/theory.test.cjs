@@ -69,3 +69,10 @@ test('values in words: minus signs, small numbers, frequencies and their steps',
   assert.equal(V.polar(c(-1, 0)), '1.000 ∠ 180.0°'); assert.equal(V.polar(c(0, 0)), '0 ∠ 0.0°'); assert.equal(V.polar(c(1, -1e-9)), '1.000 ∠ 0.0°'); assert.equal(V.polar(c(0, -2e-3)), '0.002 ∠ −90.0°'); assert.match(V.polar(c(3.2e-12, 0)), /^3\.2 × 10⁻¹² ∠/); assert.equal(V.rect(c(-1, -2), 'Ω'), '−1.00 − j2.00 Ω');
   assert.deepEqual([9.97e8, 1e9, 4.33e9, 1e5].map(V.hertz), ['997 MHz', '1 GHz', '4.33 GHz', '100 kHz']); assert.deepEqual(V.steps([1e8, 1e9]), [1e8, 2e8, 5e8, 1e9]); assert.deepEqual(V.steps([3e8, 4e8]), [3e8]);
 });
+
+test('a method without a real measurement behind it says so in the help and in its chapter', () => {
+  const { UNPROVEN } = at('apps/web/unproven'), { HELP } = at('apps/web/frame/help-text'), topic = name => HELP.flatMap(g => g[1]).find(x => x.name === name);
+  for (const [id, name, chapter] of [['pads', '扣焊墊', 'pads'], ['adapter', '儀器校正檔', 'adapter'], ['impedance', '校正', 'trl']]) {
+    assert.match(UNPROVEN[id], /^驗證中：/); assert.ok(topic(name).notes.includes(UNPROVEN[id]), name); assert.ok(blocks(CHAPTERS.find(x => x.id === chapter)).some(b => b.p === UNPROVEN[id]), chapter);
+  }
+});
