@@ -17,6 +17,8 @@ export const loadText=(l:{readonly ohms:number;readonly henries:number},digits=3
 export const partsText=(ohm:number,l:LoadParts)=>`${ohms(ohm)} 串聯 ${quantity(l.henries,'H',3)}、並聯 ${quantity(l.farads,'F',3)}${l.line?`，前面有 ${ohms(l.line.ohms)} 的線 ${quantity(l.line.seconds,'s',2)}`:''}`;
 export const partCells=(p:SeriesPart|undefined):string[]=>p?[p.farads===undefined?'—':quantity(p.farads,'F'),quantity(p.henries,'H'),ohms(p.ohms)]:['—','—','—'];
 /** Files have four or five digits, so nothing smaller is told apart. */
+/** What the spare equation of a known thru says (`spareSummary`), in words. */
+export const spareText=(q:{readonly worst:number;readonly seconds?:number}):string=>`直通多出一條式子可以檢查：最多差 ${percent(q.worst)}${q.seconds===undefined?'，直通和短路、開路的定義對不起來':Math.abs(q.seconds)<5e-16?'':`，像是直通的定義${q.seconds>0?'長':'短'}了 ${Number((Math.abs(q.seconds)*1e12).toPrecision(2))} ps，或短路、開路${q.seconds>0?'短':'長'}了這麼多`}`;
 export const percent=(v:number)=>v<1e-4?'小於 0.01 %':`${Number((v*100).toPrecision(2))} %`,giga=(hz:number)=>`${Number((hz/1e9).toPrecision(3))} GHz`;
 export const atMost=(v:number)=>v<1e-4?'差不到 0.01 %':'最多差 '+percent(v);
 /** What the lines say about a method, in the words used everywhere. */

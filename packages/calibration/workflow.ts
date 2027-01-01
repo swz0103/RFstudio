@@ -1,5 +1,6 @@
 import {DOUBTFUL,FINE,index,WEAK as LARGER,type Network,type NetworkView} from '../model/network';
 import type {ResultCheck} from '../model/calibration-setup';
+import {sharedPoints} from '../model/frequency-grid';
 import {type Complex} from '../rf-core/complex';
 import type {ComplexMatrix} from '../rf-core/matrix';
 import {removeFixtures,renormalizeFromLine,renormalizeRealScattering,sampleScattering} from '../rf-core/network-matrix';
@@ -16,7 +17,7 @@ import {solRows} from './session';
 import {switchCheck,type SwitchFinding} from './switch-check';
 import {loadAdmittance,loadInductance,reflectMatch,type LoadValue,type ReflectReading} from './reflect-match';
 import {calibrateSeparateSoltBatch} from './solt-sweep';
-import {correctTwelveTerm,solveKnownThru,type TwelveTerms} from './twelve-term';
+import {correctTwelveTerm,solveKnownThru,spareEquation,type TwelveTerms} from './twelve-term';
 import {negated,reciprocalTerms} from './unknown-thru';
 import {followSign,type FollowedSign} from './phase-sign';
 import {prepareMeasuredTrl} from './trl-known-reflect';
@@ -47,7 +48,7 @@ export type Job={readonly dut:Pick}&(
 export type Row={readonly hz:number;readonly s:ComplexMatrix;/** Line methods: the propagation constant of the lines, in the unit of their lengths. */readonly gamma?:Complex|undefined;readonly residual?:number|undefined;readonly weak?:boolean|undefined;readonly suspect?:boolean|undefined}|{readonly hz:number;readonly reason:string};
 /** `weak`: no pair of lines is long enough at this frequency. `suspect`: the corrected standards miss
  * their own definition by so much that they cannot all be right (switch terms, connectors, wrong file). */
-export interface Outcome{readonly rows:readonly Row[];readonly z0:number;readonly ports:number;readonly permittivity?:number|undefined;/** Line methods, when nobody gave the lengths: seconds that each line takes longer than the shortest. */readonly delays?:readonly number[]|undefined;/** Unknown thru, one for each: how its sign was found. */readonly thruSigns?:readonly FollowedSign[]|undefined;/** LRM and LRRM: the same for which of two points is the short. Its phase goes there and back. */readonly shortSign?:FollowedSign|undefined;/** Multiline TRL: the lengths that the lines themselves show, in the order of the lines of the job. */readonly lengths?:readonly number[]|undefined;/** Line methods: what the lines say about the switch terms. */readonly switching?:SwitchFinding|undefined;/** Thru board split in time: impedance and delay at the cut, and its length in waves at the top frequency. */readonly cut?:{readonly ohms:number;readonly delaySeconds:number;readonly waves:number;readonly resampled:boolean}|undefined;/** SOL and SOLT: ports whose load file seems to be in another place. */readonly misplaced?:readonly (LoadSlot&{readonly port:number})[]|undefined;/** LRM and LRRM: the load that set the scale. */readonly load?:LoadValue|undefined;/** Line methods: the impedance of the lines as it was found from a load, */readonly line?:LineValue|undefined;/** or why that could not be done; the lines are then taken to have the impedance of the files. */readonly lineLost?:string|undefined}
+export interface Outcome{readonly rows:readonly Row[];readonly z0:number;readonly ports:number;readonly permittivity?:number|undefined;/** Line methods, when nobody gave the lengths: seconds that each line takes longer than the shortest. */readonly delays?:readonly number[]|undefined;/** Unknown thru, one for each: how its sign was found. */readonly thruSigns?:readonly FollowedSign[]|undefined;/** LRM and LRRM: the same for which of two points is the short. Its phase goes there and back. */readonly shortSign?:FollowedSign|undefined;/** Multiline TRL: the lengths that the lines themselves show, in the order of the lines of the job. */readonly lengths?:readonly number[]|undefined;/** Line methods: what the lines say about the switch terms. */readonly switching?:SwitchFinding|undefined;/** Thru board split in time: impedance and delay at the cut, and its length in waves at the top frequency. */readonly cut?:{readonly ohms:number;readonly delaySeconds:number;readonly waves:number;readonly resampled:boolean}|undefined;/** Known thru, for each of them and at every row: 1 where the standards agree with each other. */readonly spare?:readonly (readonly (Complex|undefined)[])[]|undefined;/** SOL and SOLT: frequencies that lie between the points of a file that says what a standard is. */readonly between?:number|undefined;/** SOL and SOLT: ports whose load file seems to be in another place. */readonly misplaced?:readonly (LoadSlot&{readonly port:number})[]|undefined;/** LRM and LRRM: the load that set the scale. */readonly load?:LoadValue|undefined;/** Line methods: the impedance of the lines as it was found from a load, */readonly line?:LineValue|undefined;/** or why that could not be done; the lines are then taken to have the impedance of the files. */readonly lineLost?:string|undefined}
 
 /** The same standards with another device. */
 export const withDevice=(j:Job,dut:Pick):Job=>({...j,dut});
@@ -67,6 +68,29 @@ export function jobPicks(j:Job):Pick[]{
   case 'deembed':return [j.dut,j.left,j.right];case 'split':return [j.dut,j.thru];
   default:return [j.dut,...j.lines.flatMap(l=>[...l.picks]),...j.reflect.flat(),...(j.switches??[])];
  }
+}
+/** What a standard is, between the points of its file: magnitude and phase go straight from one point to the next, the phase the short way round. So the
+ * points have to be less than half a turn apart, a quarter of one over the delay of the standard. Outside the file there is no value. Standards may be
+ * interpolated as their reflection is smooth (M. G. Cox et al., IEEE Trans. Instrum. Meas. 52(1), 2003, pp. 27-37, 10.1109/TIM.2003.809101); this rule was the best of
+ * three that were tried (docs/DERIVATIONS.md). Readings are never filled in. */
+function between(n:NetworkView,hz:Float64Array):NetworkView{
+ const [own,there]=sharedPoints([hz,Float64Array.from(n.freqHz)]);if(own.length===hz.length)return n;
+ const last=n.freqHz.length-1,exact=new Map(own.map((i,k)=>[i,there[k]])),keep=Array.from(hz.keys()).filter(i=>exact.has(i)||hz[i]>n.freqHz.at(0)!&&hz[i]<n.freqHz.at(last)!),size=n.ports*n.ports,data=new Float64Array(2*size*keep.length),mask=new Uint8Array(size*keep.length);
+ let q=0;keep.forEach((i,k)=>{
+  const at=exact.get(i);while(q<last-1&&n.freqHz.at(q+1)!<hz[i])q++;const a=at??q,b=at??q+1,t=at===undefined?(hz[i]-n.freqHz.at(q)!)/(n.freqHz.at(q+1)!-n.freqHz.at(q)!):0;
+  for(let c=0;c<size;c++){
+   const x=2*(a*size+c),y=2*(b*size+c),u={re:n.data.at(x)!,im:n.data.at(x+1)!},v={re:n.data.at(y)!,im:n.data.at(y+1)!},to=2*(k*size+c);mask[to/2]=n.mask.at(x/2)&&n.mask.at(y/2)?1:0;if(!t){data[to]=u.re;data[to+1]=u.im;continue}
+   const m=(1-t)*Math.hypot(u.re,u.im)+t*Math.hypot(v.re,v.im),p=Math.atan2(u.im,u.re)+t*Math.atan2(v.im*u.re-v.re*u.im,v.re*u.re+v.im*u.im);data[to]=m*Math.cos(p);data[to+1]=m*Math.sin(p);
+  }
+ });
+ return {...n,freqHz:Float64Array.from(keep,i=>hz[i]),data,mask,sourceId:n.sourceId+'~'};
+}
+/** The job with the files of its definitions at the frequencies of its readings; the device counts among them unless it is left out. */
+export function prepared(j:Job,device=true):Job{
+ if(j.method!=='sol'&&j.method!=='solt'||!Object.values(j.definitions).some(d=>d.kind==='file'))return j;
+ const ideal={kind:'ideal'} as const,{hz}=commonGrid([...new Set(jobPicks({...j,definitions:{short:ideal,open:ideal,load:ideal,thru:ideal}}).filter(p=>device||p!==j.dut).map(p=>p.network))]),made=new Map<NetworkView,NetworkView>();let changed=false;
+ const fill=(p:Pick):Pick=>{let n=made.get(p.network);if(!n)made.set(p.network,n=between(p.network,hz));if(n===p.network)return p;changed=true;return {...p,network:n}};
+ const definitions=Object.fromEntries(Object.entries(j.definitions).map(([k,d])=>[k,d.kind==='file'?{...d,picks:d.picks.map(fill)}:d])) as Definitions;return changed?{...j,definitions}:j;
 }
 const of=(n:NetworkView,i:number)=>sampleScattering(n,i).value;
 type MatchJob=Extract<Job,{method:'lrm'|'lrrm'}>;
@@ -93,6 +117,13 @@ function known(kind:Reflect|'thru',d:Definition,hz:Float64Array,z:number,get:(p:
  const k=kind==='thru'?2:1,data=new Float64Array(2*k*k*hz.length);
  hz.forEach((f,i)=>{const v:Complex[]=d.kind==='model'?standardResponse(kind,d.offset,d.parameters,f,z):kind==='thru'?[zero,one,one,zero]:[kind==='short'?{re:-1,im:0}:kind==='open'?one:zero];v.forEach((c,q)=>{data[2*(i*k*k+q)]=c.re;data[2*(i*k*k+q)+1]=c.im})});
  return {ports:k,waveDef:'power',freqHz:hz,data,mask:new Uint8Array(k*k*hz.length).fill(1),z0:Array.from({length:k},()=>({re:z,im:0})),sourceId:'known:'+kind+':'+port};
+}
+/** What the standards of a job are at these frequencies, each as a file, by kind and then by port. An unknown thru is not among them. */
+export function definitionFiles(j:Extract<Job,{method:'sol'|'solt'}>,hz:Float64Array):Map<Reflect|'thru',Pick[]>{
+ const z=j.dut.network.z0[0]?.re??NaN,get=(p:Pick)=>take(p,hz,commonGrid([p.network,{...p.network,freqHz:hz}]).at[0]),out=new Map<Reflect|'thru',Pick[]>();
+ for(const kind of ['short','open','load','thru'] as const){const d=j.definitions[kind];if(d.kind==='unknown'||kind==='thru'&&j.method==='sol')continue;
+  const made=new Map<Pick|undefined,Pick>();out.set(kind,(d.kind==='file'?d.picks:[undefined]).map(p=>{let n=made.get(p);if(!n){const network=known(kind,d,hz,z,()=>get(p!));made.set(p,n={network,ports:Array.from({length:network.ports},(_,i)=>i)})}return n}))}
+ return out;
 }
 /** Plain wording for a point that could not be solved. */
 export function reasonOf(e:unknown):string{
@@ -185,17 +216,29 @@ function misplacedLoads(j:Extract<Job,{method:'sol'|'solt'}>,hz:Float64Array,z:n
  const order=['short','load','open'] as const,picks=(k:Reflect):readonly Pick[]=>[j.measured[k]].flat(),value=(n:Network,i:number)=>sampleScattering(n,i).value[0][0];
  return picks('short').flatMap((_,port)=>{const ideal=order.map(k=>known(k,j.definitions[k],hz,z,get,port)),read=order.map(k=>get(picks(k)[port])),q=loadSlot(hz.length,i=>ideal.map(n=>value(n,i)),i=>read.map(n=>value(n,i)));return q?[{port,...q}]:[]});
 }
+/** At how many of these frequencies some definition had to be filled in. */
+function countBetween(j:Job,hz:Float64Array):number{
+ if(j.method!=='sol'&&j.method!=='solt')return 0;const lost=new Set<number>();for(const d of Object.values(j.definitions))if(d.kind==='file')for(const n of new Set(d.picks.map(p=>p.network))){const own=new Set(sharedPoints([hz,Float64Array.from(n.freqHz)])[0]);hz.forEach((_,i)=>{if(!own.has(i))lost.add(i)})}return lost.size;
+}
+/** What the spare equation of a known thru says: how far it misses at most, and the delay that is too much in the thru or missing in short and open. */
+export function spareSummary(o:Outcome):{readonly worst:number;readonly seconds?:number}|undefined{
+ const all=(o.spare??[]).flatMap(v=>v.flatMap((q,i)=>q?[{w:2*Math.PI*o.rows[i].hz,q}]:[]));if(!all.length)return undefined;
+ // Nearer than one to one, the phase is less than a quarter turn and cannot be mistaken. It is twice the delay of both ends.
+ const worst=Math.max(...all.map(({q})=>Math.hypot(q.re-1,q.im)));if(!(worst<1))return {worst};
+ return {worst,seconds:all.reduce((s,{w,q})=>s+w*Math.atan2(q.im,q.re),0)/all.reduce((s,{w})=>s+2*w*w,0)};
+}
 /** Run in slices, so a long sweep never blocks the screen. */
 export async function runCalibration(given:Job,pause:()=>Promise<void>=async()=>{}):Promise<Outcome>{
  // A known fixture may have been measured with another reference; the files of a calibration may not.
- const as=(p:Pick):Pick=>({...p,network:sameReference(p.network,given.dut.network.z0[0]?.re??NaN)}),j:Job=given.method==='deembed'?{...given,left:as(given.left),right:as(given.right)}:given;
+ const as=(p:Pick):Pick=>({...p,network:sameReference(p.network,given.dut.network.z0[0]?.re??NaN)}),j:Job=given.method==='deembed'?{...given,left:as(given.left),right:as(given.right)}:prepared(given);
  const picks=jobPicks(j),nets=[...new Set(picks.map(p=>p.network))],grid=commonGrid(nets),{hz}=grid,z=j.dut.network.z0[0]?.re??NaN;
  if(!hz.length)throw Error('這些檔案沒有共同的頻率點');if(!(z>0)||picks.some(p=>p.ports.some(q=>p.network.z0[q]?.re!==z||p.network.z0[q]?.im!==0)))throw Error('檔案的參考阻抗不一樣');
  const kept=new Map<string,Network>(),key=(p:Pick)=>nets.indexOf(p.network)+':'+p.ports.join(','),get=(p:Pick)=>{let n=kept.get(key(p));if(!n)kept.set(key(p),n=take(p,hz,grid.at[nets.indexOf(p.network)]));return n};
  const rows:Row[]=[];let last=performance.now();
  const push=async(r:Row)=>{rows.push(r);if(performance.now()-last>24){await pause();last=performance.now()}};
  const each=async(solve:(i:number)=>{s:ComplexMatrix;residual?:number;weak?:boolean})=>{for(let i=0;i<hz.length;i++){let r:Row;try{r={hz:hz[i],...solve(i)}}catch(e){r={hz:hz[i],reason:reasonOf(e)}}await push(r)}};
- const at=(n:NetworkView,i:number)=>sampleScattering(n,i).value,dut=get(j.dut),ports=dut.ports,places=j.method==='sol'||j.method==='solt'?misplacedLoads(j,hz,z,get):[],done=(permittivity?:number):Outcome=>({rows,z0:z,ports,permittivity,...(places.length?{misplaced:places}:{})});
+ const at=(n:NetworkView,i:number)=>sampleScattering(n,i).value,dut=get(j.dut),ports=dut.ports,places=j.method==='sol'||j.method==='solt'?misplacedLoads(j,hz,z,get):[],spare:(Complex|undefined)[][]=[],filled=j===given||j.method==='deembed'?0:countBetween(given,hz),done=(permittivity?:number):Outcome=>({rows,z0:z,ports,permittivity,...(places.length?{misplaced:places}:{}),...(spare.length?{spare}:{}),...(filled?{between:filled}:{})});
+ const told=(pairs:readonly TwelveTerms[],i:number)=>pairs.forEach((t,k)=>{(spare[k]??=Array.from(hz,()=>undefined))[i]=spareEquation(t)});
  if(j.method==='sol'){
   const order=['short','load','open'] as const;
   for(const q of solRows({known:order.map(k=>known(k,j.definitions[k],hz,z,get)),measured:order.map(k=>get(j.measured[k])),dut}))await push(q.status==='ok'?{hz:q.frequencyHz,s:[[q.corrected]],residual:q.solution.relativeResidual}:{hz:q.frequencyHz,reason:reasonOf(q.diagnostic)});
@@ -227,13 +270,13 @@ export async function runCalibration(given:Job,pause:()=>Promise<void>=async()=>
   }
   if(ports===2){
    const batch=calibrateSeparateSoltBatch({known:order.map(k=>[ideal(k,0),ideal(k,1)] as const),measured:order.map(k=>[get(j.measured[k][0]),get(j.measured[k][1])] as const),knownThru:known('thru',j.definitions.thru,hz,z,get),measuredThru:get(j.thru[0]),isolation:j.isolation?{kind:'measured',network:get(j.isolation)}:{kind:'explicit-zero'},duts:[dut]});
-   for(const {rows:[q]} of batch)await push(q.status==='ok'?{hz:q.frequencyHz,s:q.corrected}:{hz:q.frequencyHz,reason:reasonOf(q.diagnostic)});
+   for(const {index:i,rows:[q]} of batch){if(q.status==='ok')told([q.terms],i);await push(q.status==='ok'?{hz:q.frequencyHz,s:q.corrected}:{hz:q.frequencyHz,reason:reasonOf(q.diagnostic)})}
    return done();
   }
   const models=order.map(k=>Array.from({length:ports},(_,p)=>ideal(k,p))),thru=j.thru.map((_,i)=>known('thru',j.definitions.thru,hz,z,get,i));
   await each(i=>{
    const port=Array.from({length:ports},(_,p)=>solveOnePort(models.map(m=>at(m[p],i)[0][0]),order.map(k=>at(get(j.measured[k][p]),i)[0][0])).terms);
-   const pairs=j.thru.map((t,k)=>solveKnownThru(port[0],port[k+1],at(thru[k],i),at(get(t),i),{forward:zero,reverse:zero}));
+   const pairs=j.thru.map((t,k)=>solveKnownThru(port[0],port[k+1],at(thru[k],i),at(get(t),i),{forward:zero,reverse:zero}));told(pairs,i);
    return {s:correctMultiport(at(dut,i),starTerms(pairs))};
   });
   return done();

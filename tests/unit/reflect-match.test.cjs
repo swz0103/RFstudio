@@ -78,5 +78,5 @@ test('switch terms are taken off the thru and the device', async () => {
   assert.deepEqual(loadOf({ ...raw, switches: [one(r), one(f)] }), right1.load); assert.ok(worst(right1, device(hz, part)) < 1e-9, String(worst(right1, device(hz, part)))); assert.ok(worst(await runCalibration(raw), device(hz, part)) > 1e-3);
 });
 test('the reach of repeat errors can be found for LRM as for the other methods', async () => {
-  const few = grid(1e8, 3e9, 24), b = boards(few, half, half), j = told('lrm', b, 4e-11), o = await runCalibration(j), r = await errorRange(j, o, 1e-3); assert.ok(r.radius.every(m => m.flat().every(v => v > 0 && v < .1))); assert.ok(r.readings >= 12);
+  const few = grid(1e8, 3e9, 24), b = boards(few, half, half), j = told('lrm', b, 4e-11), o = await runCalibration(j), r = await errorRange(j, o, 1e-3); assert.ok(r.radius(1e-3).every(m => m.flat().every(v => v > 0 && v < .1))); assert.ok(r.readings >= 12);
 });

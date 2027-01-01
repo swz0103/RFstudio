@@ -419,13 +419,20 @@
         "packages/calibration/error-range.ts"
       ],
       "basis": [
-        "GUM (JCGM 100:2008) section 5.1, linear propagation of independent inputs, with numerical derivatives"
+        "JCGM 100:2008 eq. 10 and 4.3.7: independent inputs, limits without further knowledge",
+        "JCGM 101:2008 clause 7: Monte Carlo for LRM and LRRM, whose load comes from the whole sweep",
+        "JCGM 102:2011, 6.5.2.3: 95 % circle of a complex value",
+        "V. Teppati and A. Ferrero, IEEE Trans. Instrum. Meas. 63(4), 2014, 10.1109/TIM.2013.2287796: a contact changes a transmission in proportion to its size",
+        "R. B. Marks, 50th ARFTG, 1997, 10.1109/ARFTG.1997.327265: constraint between the twelve terms (docs/DERIVATIONS.md, 1.4)",
+        "J. A. Jargon, C. Cho, D. F. Williams, P. D. Hale, 85th ARFTG, 2015, 10.1109/ARFTG.2015.7162913: tolerances of the offsets of coaxial kits"
       ],
       "evidence": [
-        "tests/unit/fixture-split.test.cjs"
+        "tests/unit/error-range.test.cjs",
+        "tests/unit/fixture-split.test.cjs",
+        "tests/reference/reference_solt_range.py"
       ],
-      "status": "closed form for a one-port and coverage by repeated random readings",
-      "gap": "Repeatability of the readings only, entered by the user. Definitions of the standards, drift and cable movement are not included; not a statement of calibration uncertainty."
+      "status": "closed forms, coverage by fresh random readings and by known pieces of a public 40 GHz coaxial set, spare equation against scikit-rf",
+      "gap": "Drift, cable movement and receiver noise are not included. Tolerances are entered by the user. Of public raw data, only one connection per standard: coverage over new connections is simulated. Not a statement of calibration uncertainty."
     },
     {
       "family": "l-match",

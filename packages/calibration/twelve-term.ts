@@ -33,6 +33,13 @@ export function correctTwelveTerm(m:ComplexMatrix,e:TwelveTerms):{value:Complex[
  if(!Number.isFinite(residual)||residual>1e-10)throw Error('十二項重新嵌入殘差超限');
  return {value,relativeResidual:residual};
 }
+/** What is left over in a calibration with a known thru: ten terms come from ten readings, but an analyzer without leakage has only nine free values, seven
+ * in its two error boxes and two switch terms. So this number is one when the standards are what they are said to be. That the twelve terms obey such a
+ * constraint is from R. B. Marks, 50th ARFTG Conf. Dig., 1997, pp. 115-126, 10.1109/ARFTG.1997.327265; this form follows from his equations (docs/DERIVATIONS.md, 1.4, eq. 2). */
+export function spareEquation(t:TwelveTerms):Complex{
+ const {forward:f,reverse:r}=t,way=(e:DirectionTerms,other:Complex)=>add(e.reflectionTracking,mul(e.directivity,sub(other,e.sourceMatch)));
+ return quotient(mul(f.transmissionTracking,r.transmissionTracking),mul(way(f,r.loadMatch),way(r,f.loadMatch)));
+}
 /** Fully known non-ideal thru at the same reference plane. Both directions
  * must transmit measurably; asymmetric reflections/transmission are allowed.
  * First undo the one-port errors to find the loaded input reflection rho;

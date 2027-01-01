@@ -15,7 +15,7 @@ import {shownLengths} from './line-lengths';
 import {expectation,nearestPropagation} from '../rf-core/propagation';
 import {followSign} from './phase-sign';
 import {reciprocalTerms} from './unknown-thru';
-import {commonGrid,jobPicks,reflectsOf,type Definition,type Job,type Pick,type Reflect} from './workflow';
+import {commonGrid,jobPicks,prepared,reflectsOf,type Definition,type Job,type Pick,type Reflect} from './workflow';
 /* Every method at one frequency, written out step by step the way the page 「原理」 explains it, so that each value in
  * the text has a name. The solvers themselves hold the same things in forms that lose fewer digits; the tests hold both
  * against each other. Waves: [b1, a1] = T [a2, b2], so that parts one after the other multiply. */
@@ -40,7 +40,7 @@ export interface Box{readonly directivity:Complex;readonly match:Complex;readonl
 export const boxOf=(a:ComplexMatrix):Box=>({directivity:div(a[0][1],a[1][1]),match:neg(div(a[1][0],a[1][1])),tracking:div(determinant(a),mul(a[1][1],a[1][1]))});
 export const reflectionOf=(y:Complex):Complex=>div(sub(one,y),add(one,y));
 const nearest=(hz:ArrayLike<number>,f:number)=>{let k=0;for(let i=1;i<hz.length;i++)if(Math.abs(hz[i]-f)<Math.abs(hz[k]-f))k=i;return k};
-/** The files of a job at the measured frequency closest to `f`. */
+/** The files of a job at the measured frequency closest to `f`. The job has to be a prepared one. */
 function readings(job:Job,f:number):{hz:Float64Array;k:number;z0:number;read:(p:Pick,i?:number)=>ComplexMatrix;clean:(p:Pick,i?:number)=>ComplexMatrix}{
  const nets=[...new Set(jobPicks(job).map(p=>p.network))],{hz,at}=commonGrid(nets);if(!hz.length)throw Error('這些檔案沒有共同的頻率點');const k=nearest(hz,f);
  const read=(p:Pick,i=k)=>{const n=p.network,row=at[nets.indexOf(n)][i];return p.ports.map(a=>p.ports.map(b=>{const q=index(n,row,a,b),z={re:n.data.at(q)!,im:n.data.at(q+1)!};if(!n.mask.at(q/2)||!Number.isFinite(z.re)||!Number.isFinite(z.im))throw Error('檔案在這個頻率沒有有效資料');return z}))};
@@ -49,7 +49,7 @@ function readings(job:Job,f:number):{hz:Float64Array;k:number;z0:number;read:(p:
 /** Reflections of the analyzer's own ends when it receives, for waves from port 1 and from port 2. */
 export function workedSwitching(job:Job,f:number):readonly [Complex,Complex]|undefined{const sw='switches' in job?job.switches:undefined;if(!sw||sw.length!==2)return undefined;const {read}=readings(job,f);return [read(sw[1])[0][0],read(sw[0])[0][0]]}
 /** Frequencies that all files of a job have. */
-export const frequenciesOf=(job:Job):Float64Array=>commonGrid([...new Set(jobPicks(job).map(p=>p.network))]).hz;
+export const frequenciesOf=(job:Job):Float64Array=>commonGrid([...new Set(jobPicks(prepared(job)).map(p=>p.network))]).hz;
 /** Value of a standard as it was set. */
 function defined(kind:Reflect,d:Definition,f:number,z0:number,read:(p:Pick)=>ComplexMatrix,port:number):Complex{
  if(d.kind==='file')return read(d.picks[Math.min(port,d.picks.length-1)])[0][0];if(d.kind==='model')return standardResponse(kind,d.offset,d.parameters,f,z0)[0];return kind==='short'?neg(one):kind==='open'?one:zero;
@@ -89,14 +89,14 @@ function port(of:(k:Reflect)=>StandardReading):WorkedPort{
 /** What lies behind one box, from its reading. */
 export const behind=(m:Complex,b:Box):Complex=>{const q=sub(m,b.directivity);return div(q,add(b.tracking,mul(b.match,q)))};
 export interface WorkedOnePort extends WorkedPort{readonly hz:number;readonly raw:Complex;readonly corrected:Complex}
-export function workedOnePort(job:Extract<Job,{method:'sol'}>,f:number):WorkedOnePort{
- const {hz,k,z0,read}=readings(job,f),p=port(q=>({known:defined(q,job.definitions[q],hz[k],z0,read,0),read:read(job.measured[q])[0][0]})),raw=read(job.dut)[0][0];return {...p,hz:hz[k],raw,corrected:behind(raw,p.box)};
+export function workedOnePort(given:Extract<Job,{method:'sol'}>,f:number):WorkedOnePort{
+ const job=prepared(given) as typeof given,{hz,k,z0,read}=readings(job,f),p=port(q=>({known:defined(q,job.definitions[q],hz[k],z0,read,0),read:read(job.measured[q])[0][0]})),raw=read(job.dut)[0][0];return {...p,hz:hz[k],raw,corrected:behind(raw,p.box)};
 }
 /** One direction: what the thru adds to the three numbers of its own port. */
 export interface Direction{readonly loadMatch:Complex;readonly tracking:Complex;/** Input of the other port seen through the thru, with the own port taken off. */readonly seen:Complex}
 export interface WorkedTwoPort{readonly hz:number;readonly left:WorkedPort;readonly right:WorkedPort;readonly forward:Direction;readonly reverse:Direction;/** With an unknown thru: the thru as it came out. */readonly thru?:ComplexMatrix|undefined;readonly raw:ComplexMatrix;readonly corrected:ComplexMatrix}
-export function workedTwoPort(job:Extract<Job,{method:'solt'}>,f:number):WorkedTwoPort{
- const {hz,k,z0,read,clean}=readings(job,f),side=(p:number,i=k)=>port(q=>({known:defined(q,job.definitions[q],hz[i],z0,s=>read(s,i),p),read:read(job.measured[q][p],i)[0][0]})),left=side(0),right=side(1),l=left.box,r=right.box,d=job.definitions.thru;
+export function workedTwoPort(given:Extract<Job,{method:'solt'}>,f:number):WorkedTwoPort{
+ const job=prepared(given) as typeof given,{hz,k,z0,read,clean}=readings(job,f),side=(p:number,i=k)=>port(q=>({known:defined(q,job.definitions[q],hz[i],z0,s=>read(s,i),p),read:read(job.measured[q][p],i)[0][0]})),left=side(0),right=side(1),l=left.box,r=right.box,d=job.definitions.thru;
  const thru=clean(job.thru[0]),leak=job.isolation?read(job.isolation):[[zero,zero],[zero,zero]];let forward:Direction,reverse:Direction,found:ComplexMatrix|undefined;
  if(d.kind==='unknown'){
   const terms=(b:Box)=>({directivity:b.directivity,sourceMatch:b.match,reflectionTracking:b.tracking}),all=Array.from(hz,(_,i)=>{try{return reciprocalTerms(terms(side(0,i).box),terms(side(1,i).box),clean(job.thru[0],i)).thru[1][0]}catch{return undefined}});

@@ -1,6 +1,6 @@
 import {typedNumber} from '../../../packages/model/typed-number';
 import {rank,type Candidate,type Slot} from '../../../packages/calibration/file-match';
-import {errorRange,type ErrorRange} from '../../../packages/calibration/error-range';
+import {errorRange,magnitudeBand,repeatability,type ErrorRange,type Tolerance} from '../../../packages/calibration/error-range';
 import {bands,commonGrid,outcomeNetwork,referredTo,type Job,type Outcome,type Row} from '../../../packages/calibration/workflow';
 import {stageSourceReplacement} from '../../../packages/app/replace-source';
 import {zipFiles} from '../../../packages/chart/export';
@@ -17,6 +17,7 @@ import {applyRanges} from './figure-range';
 import {dbFloor,FigureView,type Band} from './figure-view';
 import {openContextMenu,type MenuItem} from '../menu';
 import {closePicker,openPicker} from './picker';
+import {keepPopover} from '../popover';
 export interface ResultInfo{readonly title:string;readonly name:string;readonly method:string;readonly notes:readonly string[];/** What was solved, to find how far the result can move. */readonly job:Job;/** What the result rests on, written into the exported file. */readonly assumed:readonly string[];/** The files it was made from, to be told apart later. */readonly files:readonly {readonly name:string;readonly sha256:string}[];readonly redo:()=>void;/** Things to correct, with the way to do it. */readonly alerts:readonly Alert[]}
 /** One device of a run: its result, or why there is none. */
 export interface Device{readonly id:string;readonly name:string;/** Port that was calibrated by itself (SOL), from 0; negative when all ports belong together. */readonly port?:number;readonly outcome?:Outcome;readonly info?:ResultInfo;readonly reason?:string;readonly retry?:NonNullable<Alert['fix']>}
@@ -30,8 +31,9 @@ export function magnitudeCurve(n:NetworkView,i:number,j:number,id:string,name:st
 export class ResultView {
  readonly root=el('div','b-cal-result');private readonly head=el('div','b-result-head');private readonly params=el('div','b-result-params');private readonly figure:FigureView;private readonly foot=el('p','b-note b-result-foot');
  private readonly list=el('div','b-result-list');private devices:readonly Device[]=[];/** Device on screen; −1 shows all of them together. */private at=0;private shown=new Set<string>();private files:readonly Candidate[]=[]; private against='';/** Files made from the results, by the file of the device. */private added:Record<string,string>={};
- /** Reach of the errors for readings that repeat to −60 dB; other values follow in proportion. */
- private range?:ErrorRange;private ranging=0;private repeat='-50';
+ private range?:ErrorRange;private ranging=0;/** Counts the requests: only the last one is finished. */private ranged=0;/** The button that shows how far the work on it is. */private busy?:HTMLElement;
+ /** How well a reading repeats, and how well the standards are known: empty counts as exact. Coaxial connections of one public set stay within a circle made with −40 dB in 84 to 100 % of the cases, and with −50 dB in 59 to 93 %. */
+ private repeat='-40';private known={length:'',reflection:'',ohms:''};/** Files that the repeatability was found from, and how much wider the range is as they are few. */private repeats?:{readonly ids:readonly string[];readonly wider:number};
  constructor(private readonly host:BenchHost,private readonly back:()=>void,private readonly toChart:()=>void,private readonly analyse:(tool:string,ids:readonly string[])=>void,/** Look at what the pads add. */private readonly pads:()=>void){this.figure=new FigureView(host);this.list.setAttribute('role','group');this.list.setAttribute('aria-label','待測件');this.root.append(this.list,this.head,this.params,this.figure.root,this.foot)}
  set(devices:readonly Device[]){
   const ports=(d:readonly Device[])=>d.find(q=>q.outcome)?.outcome!.ports,n=ports(devices)??0;if(n!==ports(this.devices)||!this.shown.size)this.shown=new Set(n===1?['0,0']:n===2?['1,0','0,0']:['1,0','2,0','3,0','0,0']);
@@ -117,7 +119,7 @@ export class ResultView {
   const cell=(i:number,j:number)=>{const key=i+','+j,b=act(this.sOf(i,j),()=>{if(this.shown.has(key)){if(this.shown.size>1)this.shown.delete(key)}else this.shown.add(key);this.render()},'b-param');b.setAttribute('aria-pressed',String(this.shown.has(key)));const k=[...this.shown].indexOf(key);if(k>=0)b.style.setProperty('--c',this.colour(k));return b};
   const slot:Slot={key:'compare',kind:'dut',ports:Array.from({length:o.ports},(_,p)=>p)},other=this.host.sources().find(s=>s.id===this.against),own=this.devices[this.at]?.id,here=new Set(this.info.files.map(f=>f.sha256));
   const compare=act(other?'對照 '+shortName(other):'和已知答案比較',()=>openPicker(this.host,compare,'對照檔案',()=>rank(slot,this.files).map(r=>{const n=this.files.find(f=>f.id===r.id)?.net;return {...r,best:false,net:n,used:here.has(r.id)?r.id===own?'待測件':'標準件':undefined,info:n?[`${n.ports} 埠`,frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0),`${n.freqHz.length} 點`]:[]}}).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})),this.against,id=>{this.against=id;this.render()}),'b-link b-accent');compare.setAttribute('aria-haspopup','listbox');compare.dataset.place='compare';
-  this.params.className='b-result-params p'+o.ports;refill(this.params,el('div','b-params',...Array.from({length:o.ports**2},(_,k)=>cell(Math.floor(k/o.ports),k%o.ports))),compare,...this.errors(),el('span','b-note',this.difference()));
+  this.params.className='b-result-params p'+o.ports;refill(this.params,el('div','b-params',...Array.from({length:o.ports**2},(_,k)=>cell(Math.floor(k/o.ports),k%o.ports))),compare,...(e=>this.range?[el('span','b-note',this.difference()),...e]:[...e,el('span','b-note',this.difference())])(this.errors()));
   const curves=this.curves();this.figure.show(curves,this.strip(),dbFloor(curves));this.foot.textContent=this.info.notes.join('　');
  }
  private colour(k:number){return benchPalette[k%benchPalette.length]}
@@ -138,33 +140,52 @@ export class ResultView {
  private shift(n:NetworkView|undefined):number{const p=this.devices[this.at]?.port??0;return n&&p>0&&n.ports>p?p:0}
  private curves():Curve[]{
   const net=this.whole(this.outcome!),ref=this.reference,out:Curve[]=[];
-  [...this.shown].forEach((key,k)=>{const [i,j]=key.split(',').map(Number),name=this.sOf(i,j),at=this.shift(ref);if(ref)out.push({...magnitudeCurve(ref,i+at,j+at,'r'+key,name+' 對照',this.colour(k)),dash:'5 3',width:1.2});const c=magnitudeCurve(net,i,j,'c'+key,name,this.colour(k)),near=this.range?.radius;out.push(near?{...c,errorShow:'band',...this.width(i,j)}:c)});return out;
+  [...this.shown].forEach((key,k)=>{const [i,j]=key.split(',').map(Number),name=this.sOf(i,j),at=this.shift(ref);if(ref)out.push({...magnitudeCurve(ref,i+at,j+at,'r'+key,name+' 對照',this.colour(k)),dash:'5 3',width:1.2});const c=magnitudeCurve(net,i,j,'c'+key,name,this.colour(k)),near=this.range;out.push(near?{...c,errorShow:'band',...this.width(i,j)}:c)});return out;
  }
  /** The band in dB. Downwards it is wider, and without end once the error is as large as the value. */
  private width(i:number,j:number){
-  const part=this.outcome!.rows.map((r,q)=>{const e=this.range?.radius[q]?.[i][j];return 's' in r&&e!==undefined?e*this.reach/Math.max(Math.hypot(r.s[i][j].re,r.s[i][j].im),1e-9):NaN});
-  return {err:part.map(e=>20*Math.log10(1+e)),errLow:part.map(e=>e<1?-20*Math.log10(1-e):e>=1?Infinity:NaN)};
+  const radius=this.range!.radius(this.reach),part=this.outcome!.rows.map((r,q)=>{const e=radius[q]?.[i][j],size='s' in r?Math.max(Math.hypot(r.s[i][j].re,r.s[i][j].im),1e-9):NaN;return e===undefined?[NaN,NaN]:magnitudeBand(size,e).map(v=>20*Math.log10(v/size))});
+  return {err:part.map(b=>b[1]),errLow:part.map(b=>-b[0])};
  }
  /** A little more out than in, or only at a few points, is what a wrong standard looks like; an amplifier gives far more over a band. */
  private gain():string[]{
   let top=0,at=0,over=0,all=0;for(const r of this.outcome!.rows)if('s' in r&&!r.suspect){const m=Math.max(...r.s.flat().map(c=>Math.hypot(c.re,c.im)));all++;if(m>1.0116)over++;if(m>top){top=m;at=r.hz}}
   const more=20*Math.log10(top);return more>.1&&(more<3||over<.1*all)?[`${(at/1e9).toPrecision(4)} GHz 高出 0 dB 有 ${more.toFixed(1)} dB；待測件若沒有放大，請檢查標準件`]:[];
  }
- private get reach(){return 10**(number(this.repeat)/20)/1e-3}
+ private get reach(){return Math.min(.1,10**(number(this.repeat)/20)*(this.repeats?.wider??1))}
  /** The usual and the largest radius of the error, over the parameters on screen or over all of them. */
  private spread(all=false):string{
-  const d=(this.range?.radius??[]).flatMap(m=>m?m.flatMap((r,i)=>r.filter((_,j)=>all||this.shown.has(i+','+j))):[]).map(v=>v*this.reach).sort((a,b)=>a-b);
-  return d.length?`95% 誤差：一般 ±${d[d.length>>1].toPrecision(2)}，最大 ±${d[d.length-1].toPrecision(2)}`+(all?`（複數值；每次量測重複到 ${this.repeat} dB，標準件的定義當作正確）`:''):'';
+  const d=(this.range?.radius(this.reach)??[]).flatMap(m=>m?m.flatMap((r,i)=>r.filter((_,j)=>all||this.shown.has(i+','+j))):[]).sort((a,b)=>a-b);
+  return d.length?`95% 誤差：一般 ±${d[d.length>>1].toPrecision(2)}，最大 ±${d[d.length-1].toPrecision(2)}`+(all?`（複數值；每次量測重複到 ${this.repeat} dB${this.repeats?`，由 ${this.repeats.ids.length} 個檔案算出，檔案少所以放寬 ${this.repeats.wider.toPrecision(3)} 倍`:""}，${this.stated()}）`:''):'';
  }
  private errors():HTMLElement[]{
-  if(!this.range)return [act(this.ranging?`計算中 ${Math.round(this.ranging*100)}%`:'顯示誤差範圍',e=>void this.measure(e.currentTarget as HTMLElement),'b-link b-accent')];
-  const v=entry('每次量測重複到',this.repeat,t=>{const q=number(t);if(q>=-120&&q<=-20){this.repeat=String(q);this.render()}else{this.host.report('重複性要在 −120 到 −20 dB 之間');this.render()}},true);
-  return [el('label','b-repeat','重複性',el('span','b-unit',v,el('span','','dB'))),el('span','b-note',this.spread()),act('隱藏誤差',()=>{delete this.range;this.render()},'b-link')];
+  if(!this.range){this.busy=act(this.ranging?`計算中 ${Math.round(this.ranging*100)}%`:'顯示誤差範圍',()=>void this.measure(),'b-link b-accent');return [this.busy]}
+  const method=this.info.job.method,again=()=>void this.measure();
+  const field=(name:string,label:string,value:string,unit:string,fits:(v:number)=>boolean,wrong:string,put:(t:string)=>void,title:string)=>{const e=entry(label,value,t=>{const q=number(t);if(t.trim()===''&&name!=='重複性'){put('');return}if(fits(q))put(String(q));else{this.host.report(wrong);this.render()}},true);if(name!=='重複性')e.placeholder='不計';const row=el('label','b-repeat',name,el('span','b-unit',e,el('span','',unit)));row.title=title;return row};
+  const fields:HTMLElement[]=[field('重複性','每次量測重複到',this.repeat,'dB',q=>q>=-120&&q<=-20,'重複性要在 −120 到 −20 dB 之間',t=>{this.repeat=t;delete this.repeats;if(this.range?.only)again();else this.render()},'同一個標準件拆下再接上，讀值會差多少（均方根）')];
+  const from=act(this.repeats?`由 ${this.repeats.ids.length} 個檔案算出`:'由檔案算',()=>openPicker(this.host,from,'同一個標準件重複接上的檔案',()=>rank({key:'repeat',kind:'dut',ports:[0]},this.files).map(r=>{const n=this.files.find(f=>f.id===r.id)?.net;return {...r,best:false,net:n,info:n?[`${n.ports} 埠`,frequencyRange(n.freqHz.at(0)??0,n.freqHz.at(n.freqHz.length-1)??0),`${n.freqHz.length} 點`]:[]}}).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})),'',()=>{},{on:this.repeats?.ids??[],set:ids=>this.fromFiles(ids,again)}),'b-link');
+  fields.push(from);if(method==='sol'||method==='solt')fields.push(field('長度公差 ±','標準件的長度公差',this.known.length,'mm',q=>q>0&&q<=5,'長度公差要在 0 到 5 mm 之間',t=>{this.known.length=t;again()},'短路、開路和直通的長度可能差多少。校正件的規格書會寫，例如 NIST 用的 2.4 mm 校正件是 ±0.02 mm、3.5 mm 是 ±0.05 mm'),field('匹配公差','匹配的反射公差',this.known.reflection,'dB',q=>q>=-80&&q<=-10,'匹配公差要在 −80 到 −10 dB 之間',t=>{this.known.reflection=t;again()},'匹配和直通兩端的反射，規格書保證在多少以下'));
+  if(method==='lrm'||method==='lrrm')fields.push(field('匹配電阻 ±','匹配電阻的公差',this.known.ohms,'%',q=>q>0&&q<=20,'匹配電阻的公差要在 0 到 20% 之間',t=>{this.known.ohms=t;again()},'直流電阻可能差多少'));
+  this.busy=el('span','b-note',this.ranging?`計算中 ${Math.round(this.ranging*100)}%`:[this.spread(),this.agreement()].filter(Boolean).join('　'));return [el('div','b-range',...fields,this.busy,act('隱藏誤差',()=>{this.ranged++;this.ranging=0;delete this.range;this.render()},'b-link'))];
  }
- private async measure(button:HTMLElement){
-  if(this.ranging)return;const o=this.outcome!,job=this.info.job;this.ranging=.001;button.textContent='計算中';
-  try{const r=await errorRange(job,o,1e-3,()=>new Promise(k=>setTimeout(k)),q=>{if(this.outcome!==o)return false;button.textContent=`計算中 ${Math.round(q*100)}%`;return true});if(r&&this.outcome===o)this.range=r}
-  catch(e){this.host.report('算不出誤差範圍：'+(e as Error).message)}finally{if(this.outcome===o){this.ranging=0;this.render()}}
+ /** The spare equation of a known thru against what the stated tolerances allow: without them nothing can be said. */
+ private agreement():string{
+  const o=this.outcome!,{length,reflection}=this.known;if(!o.spare||!this.range||!length&&!reflection)return '';const room=this.range.spare(this.reach),part=Math.max(...o.spare.flatMap((v,k)=>v.map((q,i)=>q&&room[i]?Math.hypot(q.re-1,q.im)/room[i]![k]:0)));
+  return part>1.5?`直通檢查：差是公差允許的 ${part.toPrecision(2)} 倍，可能有檔案放錯或定義不對`:`直通檢查：差是公差允許的 ${part.toPrecision(2)} 倍，沒有發現問題`;
+ }
+ private fromFiles(ids:readonly string[],again:()=>void){
+  const nets=ids.flatMap(id=>this.files.find(f=>f.id===id)?.net??[]);if(nets.length<2){if(this.repeats){delete this.repeats;keepPopover(again)}return}
+  try{const q=repeatability(nets);this.repeat=String(Number((20*Math.log10(Math.min(.1,Math.max(1e-6,q.rms)))).toFixed(1)));this.repeats={ids,wider:q.wider};keepPopover(again)}catch(e){this.host.report('算不出重複性：'+(e as Error).message)}
+ }
+ /** What the range takes for granted, or what it allows for. */
+ private stated():string{
+  const {length,reflection,ohms}=this.known,method=this.info.job.method;if(method==='lrm'||method==='lrrm')return ohms?`匹配電阻 ±${ohms}%`:'匹配電阻當作正確';if(method!=='sol'&&method!=='solt')return '標準件的定義當作正確';
+  return length||reflection?[length?`標準件長度 ±${length} mm`:'標準件長度當作正確',reflection?`匹配公差 ${reflection} dB`:'匹配當作正確'].join('，'):'標準件的定義當作正確';
+ }
+ private async measure(){
+  const o=this.outcome!,turn=++this.ranged,here=()=>this.outcome===o&&turn===this.ranged,job=this.info.job,{length,reflection,ohms}=this.known,allowed:Tolerance={...(length?{lengthM:number(length)/1e3}:{}),...(reflection?{reflection:10**(number(reflection)/20)}:{}),...(ohms?{ohms:number(ohms)/100}:{})};this.ranging=.001;this.render();
+  try{const r=await errorRange(job,o,this.reach,allowed,()=>new Promise(k=>setTimeout(k)),q=>{if(!here())return false;this.ranging=Math.max(q,.001);if(this.busy)this.busy.textContent=`計算中 ${Math.round(q*100)}%`;return true});if(r&&here())this.range=r}
+  catch(e){this.host.report('算不出誤差範圍：'+(e as Error).message)}finally{if(here()){this.ranging=0;this.render()}}
  }
  /** Largest and typical distance to the known answer, over the parameters on screen. */
  private difference():string{

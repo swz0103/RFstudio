@@ -17,6 +17,7 @@ const pass = n => console.log('PASS', n);
   const errors = []; p.on('pageerror', e => errors.push(String(e)));
   const go = async name => { await p.locator('.b-nav').getByText(name, { exact: true }).click(); await p.locator('.b-nav [aria-current]').getByText(name, { exact: true }).waitFor(); };
   const button = (name, scope = p) => scope.getByRole('button', { name, exact: true });
+  const shot = async (q, n) => { if (process.env.RF_SHOTS) await q.screenshot({ path: path.join(process.env.RF_SHOTS, n + '.png') }); };
   const settle = () => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
 
   // Calibration, with data whose answer is known from an independent program (scikit-rf).
@@ -208,11 +209,26 @@ const pass = n => console.log('PASS', n);
     assert.match(await q.locator('.b-cal-result').innerText(), /扣除完成，120 點都正常/);
     const saved = async () => { const w = q.waitForEvent('download'); await button('輸出 S2P', q).click(); return fs.readFileSync(await (await w).path(), 'utf8'); }, rows = t => t.split('\n').filter(l => /^\s*\d/.test(l)).map(l => l.trim().split(/\s+/).map(Number));
     let text = await saved(); assert.equal(rows(text).length, 120); for (const r of rows(text)) assert.ok(Math.hypot(r[1], r[2]) < 1e-9 && Math.hypot(r[3] - 1, r[4]) < 1e-9, 'nothing is left between the halves'); assert.ok(!/95%/.test(text));
-    await button('顯示誤差範圍', q).click(); const reach = async () => Number((await q.locator('.b-cal-result').innerText()).match(/一般 ±([\d.]+)/)[1]); await q.getByText('隱藏誤差').waitFor(); const at50 = await reach();
-    await q.getByLabel('每次量測重複到').fill('-70'); await q.keyboard.press('Enter'); await q.waitForFunction(v => Number(document.querySelector('.b-cal-result').innerText.match(/一般 ±([\d.]+)/)?.[1]) < v / 5, at50); assert.ok(Math.abs(await reach() / at50 - .1) < .01, 'twenty decibels are a factor of ten');
-    text = await saved(); assert.match(text, /! 95% 誤差.*−?-70 dB/); await q.close();
+    await button('顯示誤差範圍', q).click(); const reach = async () => Number((await q.locator('.b-cal-result').innerText()).match(/一般 ±([\d.]+)/)[1]); await q.getByText('隱藏誤差').waitFor(); const at40 = await reach();
+    await q.getByLabel('每次量測重複到').fill('-60'); await q.keyboard.press('Enter'); await q.waitForFunction(v => Number(document.querySelector('.b-cal-result').innerText.match(/一般 ±([\d.]+)/)?.[1]) < v / 5, at40); assert.ok(Math.abs(await reach() / at40 - .1) < .01, 'twenty decibels are a factor of ten');
+    text = await saved(); assert.match(text, /! 95% 誤差.*−?-60 dB/); await q.close();
   }
   pass('a thru board with unlike sides is split in time, and the result shows how far it can move');
+
+  { // How well the standards are known goes into the range, the thru checks itself, and repeats of one piece say how well it connects.
+    const q = await (await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })).newPage(); q.setDefaultTimeout(10000); q.on('pageerror', e => errors.push(String(e))); await q.goto(url);
+    const hz = Array.from({ length: 60 }, (_, i) => 2e9 + i * 3e8), late = h => 2 * Math.PI * h * 2e-13, t = h => [Math.cos(late(h)), -Math.sin(late(h))], row = ([name, f]) => ({ name, mimeType: 'text/plain', buffer: Buffer.from('# Hz S RI R 50\n' + hz.map(h => [h, ...f(h)].join(' ')).join('\n')) }), flat = v => h => [v + h * 1e-17, 0];
+    // The thru is 0.2 ps long and is taken to be flush.
+    const files = [1, 2].flatMap(k => [[`short_p${k}.s1p`, flat(-1 + k * 1e-6)], [`open_p${k}.s1p`, flat(1 - k * 1e-6)], [`load_p${k}.s1p`, flat(k * 1e-6)]]).concat([['thru.s2p', h => [0, 0, ...t(h), ...t(h), 0, 0]], ['part.s2p', () => [.3, 0, .6, 0, .6, 0, .3, 0]], ['again_1.s1p', flat(.1)], ['again_2.s1p', flat(.104)]]);
+    await q.locator('#file').setInputFiles(files.map(row)); await q.waitForFunction(() => document.querySelector('#status').textContent.startsWith('已匯入') && !document.querySelector('#bench').inert); await q.locator('.b-nav').getByText('校正', { exact: true }).click(); await button('開始校正', q).click(); await q.locator('.b-cal-result h1').waitFor();
+    const text = () => q.locator('.b-cal-result').innerText(), until = re => q.waitForFunction(s => new RegExp(s).test(document.querySelector('.b-cal-result').innerText), re.source); assert.match(await text(), /直通多出一條式子可以檢查：最多差 5 %，像是直通的定義短了 0\.2 ps，或短路、開路長了這麼多/);
+    await button('顯示誤差範圍', q).click(); await until(/95% 誤差/); assert.ok(!/直通檢查/.test(await text()), 'without a tolerance nothing can be said'); const reach = async () => Number((await text()).match(/最大 ±([\d.]+)/)[1]), bare = await reach();
+    const fill = async (name, v) => { await q.getByLabel(name).fill(v); await q.keyboard.press('Enter'); }; await fill('每次量測重複到', '-80'); await fill('標準件的長度公差', '0.2'); await until(/直通檢查：差是公差允許的 0\.\d+ 倍，沒有發現問題/); await shot(q, 'range');
+    await fill('標準件的長度公差', '0.01'); await until(/直通檢查：差是公差允許的 [\d.]+ 倍，可能有檔案放錯或定義不對/); await fill('匹配的反射公差', '-30'); await until(/匹配的反射公差|95% 誤差/); await q.waitForFunction(v => Number(document.querySelector('.b-cal-result').innerText.match(/最大 ±([\d.]+)/)?.[1]) > v, .02);
+    await fill('匹配的反射公差', ''); await button('由檔案算', q).click(); for (const n of ['again_1', 'again_2']) await q.locator('.b-pick').filter({ hasText: n }).click(); await q.keyboard.press('Escape'); await until(/由 2 個檔案算出/); assert.equal(await q.getByLabel('每次量測重複到').inputValue(), '-51'); await until(/95% 誤差/); assert.ok(bare > 0);
+    const w = q.waitForEvent('download'); await button('輸出 S2P', q).click(); const head = fs.readFileSync(await (await w).path(), 'utf8'); assert.match(head, /每次量測重複到 -51 dB，由 2 個檔案算出，檔案少所以放寬 2.52 倍，標準件長度 ±0.01 mm，匹配當作正確/); await q.close();
+  }
+  pass('tolerances of the standards widen the range, the thru checks itself, repeats tell the repeatability');
 
   { // A capacitor behind ideal standards: its value without saving a file first, and a file menu that can be read and tidied.
     await p.setViewportSize({ width: 1440, height: 900 }); const hz = Array.from({ length: 120 }, (_, i) => 1e8 + i * 5e7), row = f => ({ name: f[0], mimeType: 'text/plain', buffer: Buffer.from('# Hz S RI R 50\n' + hz.map(h => [h, ...f[1](h)].join(' ')).join('\n')) });

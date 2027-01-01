@@ -27,12 +27,12 @@ test('the error reach follows the readings: exact for a one-port, right 19 times
  const hz=[1e9,2e9],refl=v=>net(hz,hz.map(()=>[[[v,0]]])),ideal={short:{kind:'ideal'},open:{kind:'ideal'},load:{kind:'ideal'},thru:{kind:'ideal'}};
  const job={method:'sol',dut:all(refl(0)),measured:{short:all(refl(-1)),open:all(refl(1)),load:all(refl(0))},definitions:ideal},base=await runCalibration(job),e=await errorRange(job,base,1e-3);
  // A match read through a perfect analyser: device and load count once each, short and open not at all.
- assert.equal(e.readings,4);assert.ok(Math.abs(e.radius[0][0][0]-Math.sqrt(Math.log(20)*2)*1e-3)<1e-7,String(e.radius[0][0][0]));
+ assert.equal(e.readings,4);assert.ok(Math.abs(e.radius(1e-3)[0][0][0]-Math.sqrt(Math.log(20)*2)*1e-3)<1e-7,String(e.radius(1e-3)[0][0][0]));
  let seed=5;const uniform=()=>(seed=seed*48271%2147483647)/2147483647,normal=()=>Math.sqrt(-2*Math.log(uniform()))*Math.cos(2*Math.PI*uniform());
- const q=fx.split.even,thru=net(q.hz,q.thru),dut=net(q.hz,turned(q.thru)),noisy=n=>({...n,data:n.data.map(v=>v+1e-3/Math.SQRT2*normal())}),split=(t,d)=>({method:'split',inTime:true,symmetryTolerance:.05,thru:all(t),dut:all(d)});
- const o=await runCalibration(split(thru,dut)),reach=await errorRange(split(thru,dut),o,1e-3);let hit=0,n=0;
+ const q=fx.split.even,thru=net(q.hz,q.thru),dut=net(q.hz,turned(q.thru)),noisy=n=>({...n,data:n.data.map((v,q)=>{const c=q>>1,own=c%4===0||c%4===3;return v+1e-3/Math.SQRT2*normal()*(own?1:Math.hypot(n.data[2*c],n.data[2*c+1]))})}),split=(t,d)=>({method:'split',inTime:true,symmetryTolerance:.05,thru:all(t),dut:all(d)});
+ const o=await runCalibration(split(thru,dut)),reach={radius:(await errorRange(split(thru,dut),o,1e-3)).radius(1e-3)};let hit=0,n=0;
  for(let k=0;k<40;k++){const r=await runCalibration(split(noisy(thru),noisy(dut)));r.rows.forEach((row,i)=>row.s.forEach((w,x)=>w.forEach((v,y)=>{const b=o.rows[i].s[x][y];n++;hit+=Math.hypot(v.re-b.re,v.im-b.im)<=reach.radius[i][x][y]})))}
- assert.ok(hit/n>.92&&hit/n<.98,String(hit/n));assert.equal(await errorRange(job,base,1e-3,undefined,()=>false),undefined);await assert.rejects(errorRange(job,base,1),/重複性/);
+ assert.ok(hit/n>.92&&hit/n<.98,String(hit/n));assert.equal(await errorRange(job,base,1e-3,{},undefined,()=>false),undefined);await assert.rejects(errorRange(job,base,1),/重複性/);
 });
 test('complex reference impedances are power waves, as in scikit-rf',()=>{
  for(const q of fx.cases)q.s.forEach((s,k)=>assert.ok(away(renormalizeToComplex(m(s),50,c(q.z)).value,q.want[k])<1e-12,q.ports+' '+q.z));
