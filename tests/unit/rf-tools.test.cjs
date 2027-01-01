@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert/strict'), at = p => require('../../build/packages/' + p);
-const { cascade } = at('rf-tools/budget'), { noiseCircle, noiseFactorAt, gainCircle, availableGain, topGain } = at('rf-tools/circles'), { lineOf, widthFor } = at('rf-tools/line-size');
+const { cascade } = at('rf-tools/budget'), { noiseCircle, noiseFactorAt, gainCircle, availableGain, topGain } = at('rf-tools/circles'), { lineOf, permittivityAt, planes, widthFor } = at('rf-tools/line-size');
 const { judge } = at('rf-tools/limits'), { filterMetrics } = at('rf-tools/filter-metrics'), { componentModel, likelyMount, valueAt } = at('rf-tools/component-model'), { parseTouchstone, readNoise } = at('parsers/touchstone');
 const ref = require('../fixtures/rf-tools/reference.json'), near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m ?? ''} ${a} vs ${b}`), db = x => 10 * Math.log10(x);
 const net = (rows, ports = 2, z = 50) => ({ ports, waveDef: 'power', freqHz: Float64Array.from(rows, r => r[0]), data: Float64Array.from(rows.flatMap(r => r.slice(1))), mask: new Uint8Array(rows.length * ports * ports).fill(1), z0: Array.from({ length: ports }, () => ({ re: z, im: 0 })), sourceId: 'x' });
@@ -11,6 +11,34 @@ test('line sizes equal scikit-rf, and the width search is the inverse', () => {
   const K = k => { let a = 1, b = Math.sqrt(1 - k * k); for (let i = 0; i < 30; i++) [a, b] = [(a + b) / 2, Math.sqrt(a * b)]; return Math.PI / 2 / a; };
   for (const w of [.1, .4, 1, 2.5]) { const k = Math.tanh(Math.PI * w / 2); near(lineOf({ kind: 'stripline', height: 1, er: 4, thickness: 0, gap: 0 }, w).z0, 15 * Math.PI * K(Math.sqrt(1 - k * k)) / K(k), .3, 'stripline'); }
   assert.equal(widthFor({ kind: 'microstrip', height: 1, er: 4, thickness: 0, gap: 0 }, 900), undefined); assert.throws(() => lineOf({ kind: 'microstrip', height: 1, er: .5, thickness: 0, gap: 0 }, 1));
+});
+test('copper of any thickness, off the middle or not, stays near the field solution', () => {
+  const field = require('../fixtures/rf-tools/field.json'), off = (a, b) => 100 * Math.abs(a / b - 1);
+  for (const c of field.microstrip) { const r = lineOf({ kind: 'microstrip', height: c.h, er: c.er, thickness: c.t, gap: 0 }, c.w); assert.ok(off(r.z0, c.z0) < .7 && off(r.eeff, c.eeff) < 2.2, JSON.stringify(c)); }
+  let taken = 0; for (const c of field.coplanar) {
+    const s = { kind: 'cpwg', height: c.h, er: c.er, thickness: c.t, gap: c.gap }, r = lineOf(s, c.w), flat = lineOf({ ...s, thickness: 0 }, c.w), thin = lineOf({ ...s, kind: 'microstrip' }, c.w);
+    assert.ok(off(r.z0, c.z0) <= off(flat.z0, c.z0) && off(r.eeff, c.eeff) <= off(flat.eeff, c.eeff) + 1e-9, 'never worse than copper without thickness ' + JSON.stringify(c)); if (c.w < .2 && c.t > .03) assert.ok(off(flat.z0, c.z0) > 5);
+    if (c.gap <= c.h) { taken++; assert.ok(off(r.z0, c.z0) < 4.2 && off(r.eeff, c.eeff) < 2.5, JSON.stringify(c)); }
+    else if (c.gap > 1.5 * c.h) assert.ok(off(thin.z0, c.z0) < off(r.z0, c.z0) && r.z0 > c.z0, 'a gap wider than the board is thick: too high, and the microstrip is nearer');
+  }
+  assert.ok(taken > 60);
+  for (const c of field.offset) { const s = { kind: 'stripline', height: +(c.near + c.far + c.t).toFixed(6), er: c.er, thickness: c.t, gap: 0, near: c.near }, e = off(lineOf(s, c.w).z0, c.z0); near(planes(s)[1], c.far, 1e-9); assert.ok(e < (c.far <= 2 * c.near ? 1.3 : c.far <= 3.001 * c.near ? 3.3 : 6.5), JSON.stringify(c)); }
+  // Without the distance it is the line in the middle, the same as before; the nearer plane is the one that is asked for.
+  const mid = { kind: 'stripline', height: .5, er: 4, thickness: .035, gap: 0 }; near(lineOf({ ...mid, near: .2325 }, .2).z0, lineOf(mid, .2).z0, 1e-9); for (const d of [0, -.1, .3, NaN]) assert.throws(() => lineOf({ ...mid, near: d }, .2), /離地/);
+});
+test('a coplanar line with copper goes over smoothly, for any shape a board can have', () => {
+  for (const er of [2.2, 10]) for (const gap of [.05, .2, 1]) for (const t of [1e-9, 1e-6, 1e-4, .005, .035, .07]) { let last = Infinity; for (let k = 0; k < 24; k++) { const z = lineOf({ kind: 'cpwg', height: .254, er, thickness: t, gap }, .03 * 1.25 ** k).z0; assert.ok(z > 0 && z < last, [er, gap, t, k].join()); last = z; } }
+  const s = { kind: 'cpwg', height: .254, er: 3.66, thickness: 0, gap: .2 }; near(lineOf({ ...s, thickness: 1e-5 }, .5).z0, lineOf(s, .5).z0, .005); near(lineOf({ ...s, thickness: .035 }, widthFor({ ...s, thickness: .035 }, 50)).z0, 50, 1e-9);
+  assert.throws(() => lineOf({ ...s, gap: .05, thickness: .5 }, .3), /間隙比銅箔窄太多/);
+});
+test('the permittivity follows the frequency, as Kirschning and Jansen and as Hasnain give it', () => {
+  const board = { kind: 'microstrip', height: 1.55, er: 4.42, thickness: .05, gap: 0 }, low = lineOf(board, 3).eeff, at = f => permittivityAt(board, 3, f);
+  near(at(0).eeff, low, 1e-12); near(at(1e6).eeff, 4.42, .01, 'all of it in the board at last'); let last = low; for (let f = 1; f < 60; f += 1) { const e = at(f).eeff; assert.ok(e > last && e < 4.42); last = e; }
+  assert.ok(at(9.5).known && !at(40).known && !permittivityAt(board, .1, 1).known); assert.throws(() => at(-1), /頻率/);
+  for (const er of [1, 4.42]) { const s = { kind: 'stripline', height: 1, er, thickness: 0, gap: 0 }; assert.deepEqual(permittivityAt(s, 1, 30), { eeff: er, known: true }); }
+  const side = { kind: 'cpwg', height: 1.55, er: 4.42, thickness: .05, gap: .5 }, wave = f => permittivityAt(side, 1.7, f); near(wave(0).eeff, lineOf(side, 1.7).eeff, 1e-12); near(wave(1e-3).eeff, lineOf(side, 1.7).eeff, 1e-4); assert.ok(wave(9.5).eeff > wave(5).eeff && wave(1e6).eeff < 4.42 && wave(9.5).known && !permittivityAt(side, .1, 9.5).known);
+  // scikit-rf has the formula for the microstrip as well.
+  for (const m of ref.dispersion) near(permittivityAt({ kind: 'microstrip', height: m.h, er: m.er, thickness: m.t, gap: 0 }, m.w, m.f).eeff, m.eeff, 1e-6 * m.eeff);
 });
 test('noise and gain circles', () => {
   for (const a of ref.amps) {

@@ -102,7 +102,7 @@ with tempfile.TemporaryDirectory() as tmp:
  full_f=lines[0].f
  full=[]
  for j in range(1,5):
-  length=lengths[j]
+  length=[0,250e-6,700e-6,1600e-6,3300e-6][j]
   cfg=dict(method='trl',lines=[str(Path(tmp)/list(FILES)[0]),str(Path(tmp)/list(FILES)[j])],lengths_m=[0.,length],
       reflect=str(Path(tmp)/'MPI_short.s2p'),dut=str(Path(tmp)/'MPI_line_5250u.s2p'),
       reflect_sign=-1,reflect_offset_m=0.,er_est=5.,reference_plane_evidence='Virtual midpoint of physical 200um line; NIST comparison uses relative lengths and -100um reflect hint',

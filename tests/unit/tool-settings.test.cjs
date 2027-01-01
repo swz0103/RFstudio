@@ -19,6 +19,11 @@ test('settings of every tool come back from both project formats, and an older f
   // A file that was removed is not named any more; one that never was there makes the project invalid.
   assert.deepEqual(storedTools(full(['gone', s.id], 'gone'), new Set([s.id])).limits, { ...tools.limits, files: [s.id], shown: '' }); assert.throws(() => parseTools(full(['gone']), new Set([s.id])), /設定格式錯誤/);
 });
+test('a stripline off the middle needs the newer format, and only that one does', async () => {
+  const s = await file('a.csv', 'x,y\n1,2\n'), pack = tools => packWorkspace([s], [], undefined, undefined, null, undefined, undefined, tools).then(j => JSON.parse(JSON.stringify(j))), line = near => ({ line: { ...full().line, kind: 'stripline', near } });
+  const json = await pack(line('0.1')); assert.equal(json.version, 13); assert.deepEqual((await unpackWorkspace(json)).tools, line('0.1')); await assert.rejects(unpackWorkspace({ ...json, version: 12 }), /V13/);
+  for (const near of ['', ' ']) { const plain = await pack(line(near)); assert.equal(plain.version, 9); assert.deepEqual((await unpackWorkspace(plain)).tools, line(near)); } assert.throws(() => parseTools(line(3)), /設定格式錯誤/);
+});
 test('anything unexpected is an error, never a default', () => {
   assert.deepEqual(parseTools(full()), full()); for (const [op] of CURVE_OPS) assert.equal(parseTools({ curve: { ...full().curve, op } }).curve.op, op);
   const broken = (change) => { const t = structuredClone(full()); change(t); return () => parseTools(t); };

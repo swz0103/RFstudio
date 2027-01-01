@@ -47,6 +47,7 @@ SCRIPTS = (  # The long ones first, so that no single one is left running at the
     'reference/public-coax-batch-reference.py',
     'reference/reference_nist_calnet.py',
     'reference/reference_measured_parts.py',
+    'reference/reference_line_size.py',
     'reference/reference_measured_active_analysis.py',
     'reference/reference_measured_equal_fixture.py',
     'reference/reference_measured_four_port.py',

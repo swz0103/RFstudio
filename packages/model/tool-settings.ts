@@ -6,7 +6,9 @@ export interface ReportWords{title:string;operator:string;note:string}
 export interface LimitSettings{rows:LimitRow[];files:string[];shown:string;/** What was written on the report. */report?:ReportWords}
 export interface BudgetRow{name:string;gain:string;nf:string;oip3:string}
 export interface BudgetSettings{stages:BudgetRow[];bandwidth:string;temperature:string}
-export interface LineSettings{kind:'microstrip'|'stripline'|'cpwg';ohms:string;width:string;er:string;height:string;thickness:string;gap:string;freq:string;/** The one typed last decides. */from:'ohms'|'width'}
+export interface LineSettings{kind:'microstrip'|'stripline'|'cpwg';ohms:string;width:string;er:string;height:string;thickness:string;gap:string;freq:string;/** The one typed last decides. */from:'ohms'|'width';/** Stripline: from the copper to the nearer plane. Nothing, or left empty, when it is in the middle. */near?:string}
+/** That a stripline can be off the middle came with project format 13: an older program would take it as centred. */
+export const usesOffsetLine=(t:ToolSettings|undefined):boolean=>!!t?.line?.near?.trim();
 export interface MatchSettings{from:'typed'|'file';r:string;x:string;f:string;z0:string;sections:'1'|'2';lo:string;hi:string;limit:string;mid:string;ql:string;qc:string;tol:string}
 export type CurveOpName='smooth'|'slope'|'stats'|'integral'|'baseline'|'resample'|'spectrum'|'peaks'|'width'|'delay'|'math'|'error';
 export interface CurveToolSettings{op:CurveOpName;window:number;bands:string;degree:0|1;count:number;taper:'hann'|'rectangular';demean:boolean;prominence:number;dips:boolean;edge:'peak'|'below'|'above';level:number;math:'sub'|'add'|'mul'|'div';tolerance:number}
@@ -27,7 +29,7 @@ const words=(v:Record<string,unknown>):ReportWords=>({title:text(v.title,TOOL_LI
 const READ:{readonly [K in keyof ToolSettings]-?:(v:Record<string,unknown>)=>NonNullable<ToolSettings[K]>}={
  limits:v=>({rows:list(v.rows,TOOL_LIMITS.rows,q=>{const r=object(q),param=text(r.param);if(!/^\d{1,2},\d{1,2}$/.test(param))bad();return {param,side:one(r.side,['max','min'] as const),db:text(r.db),from:text(r.from),to:text(r.to)}}),files:list(v.files,256,file),shown:file(v.shown),...(v.report===undefined?{}:{report:words(object(v.report))})}),
  budget:v=>({stages:list(v.stages,TOOL_LIMITS.stages,q=>{const r=object(q);return {name:text(r.name,TOOL_LIMITS.name),gain:text(r.gain),nf:text(r.nf),oip3:text(r.oip3)}}),bandwidth:text(v.bandwidth),temperature:text(v.temperature)}),
- line:v=>({kind:one(v.kind,['microstrip','stripline','cpwg'] as const),ohms:text(v.ohms),width:text(v.width),er:text(v.er),height:text(v.height),thickness:text(v.thickness),gap:text(v.gap),freq:text(v.freq),from:one(v.from,['ohms','width'] as const)}),
+ line:v=>({kind:one(v.kind,['microstrip','stripline','cpwg'] as const),ohms:text(v.ohms),width:text(v.width),er:text(v.er),height:text(v.height),thickness:text(v.thickness),gap:text(v.gap),freq:text(v.freq),from:one(v.from,['ohms','width'] as const),...(v.near===undefined?{}:{near:text(v.near)})}),
  match:v=>({from:one(v.from,['typed','file'] as const),r:text(v.r),x:text(v.x),f:text(v.f),z0:text(v.z0),sections:one(v.sections,['1','2'] as const),lo:text(v.lo),hi:text(v.hi),limit:text(v.limit),mid:text(v.mid),ql:text(v.ql),qc:text(v.qc),tol:text(v.tol)}),
  curve:v=>({op:one(v.op,OPS),window:amount(v.window,n=>Number.isInteger(n)&&n%2===1&&n>=5&&n<=101),bands:text(v.bands,TOOL_LIMITS.formula),degree:one(v.degree,[0,1] as const),count:amount(v.count,n=>Number.isInteger(n)&&n>=2&&n<=65536),taper:one(v.taper,['hann','rectangular'] as const),demean:flag(v.demean),prominence:amount(v.prominence,n=>n>=0),dips:flag(v.dips),edge:one(v.edge,['peak','below','above'] as const),level:amount(v.level),math:one(v.math,['sub','add','mul','div'] as const),tolerance:amount(v.tolerance,n=>n>=0)}),
  fit:v=>{const model=text(v.model,20);if(!/^[a-z0-9-]+$/i.test(model))bad();return {model,formula:text(v.formula,TOOL_LIMITS.formula)}},

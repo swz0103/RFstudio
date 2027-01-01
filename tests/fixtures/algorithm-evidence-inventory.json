@@ -156,7 +156,7 @@
       ],
       "basis": [
         "Marks 1997 Formulations of the Basic VNA Error Model including Switch Terms",
-    "Hatab, Gadringer, Boesch 2023 10.1109/LMWT.2023.3311032 eq. 11"
+        "Hatab, Gadringer, Boesch 2023 10.1109/LMWT.2023.3311032 eq. 11"
       ],
       "evidence": [
         "tug-heldout-reference.json",
@@ -507,16 +507,18 @@
         "packages/rf-tools/line-size.ts"
       ],
       "basis": [
-        "Hammerstad and Jensen 1980 microstrip",
-        "Wheeler 1978 stripline",
-        "Coplanar waveguide with ground, conformal mapping"
+        "Microstrip: Hammerstad and Jensen 1980 (10.1109/MWSYM.1980.1124303); over frequency Kirschning and Jansen 1982 (10.1049/el:19820186)",
+        "Stripline: Wheeler 1978 (10.1109/TMTT.1978.1129505); off the middle half of each of two centred lines (Canright 1990, 10.1109/SECON.1990.117950, abstract only)",
+        "Grounded coplanar line: Ghione and Naldi 1983 (10.1049/el:19830500), copper by the map of Zhao and others 2018 (10.1088/1361-6668/aacc53, eqs 36 and 38-41); over frequency Hasnain and others 1986 (10.1109/TMTT.1986.1133427)"
       ],
       "evidence": [
         "tests/unit/rf-tools.test.cjs",
-        "tests/fixtures/rf-tools/reference.json"
+        "tests/fixtures/rf-tools/reference.json",
+        "tests/fixtures/rf-tools/field.json",
+        "tests/reference/reference_line_size.py"
       ],
-      "status": "numerical agreement with scikit-rf and the exact zero-thickness stripline",
-      "gap": "Quasi-static formulas without loss or dispersion; no measured line of known dimensions."
+      "status": "numerical agreement with scikit-rf; 233 field solutions; two measured FR-4 line pairs of known size",
+      "gap": "No loss and no solder mask; the impedance is the one at low frequency; one laminate was measured."
     },
     {
       "family": "amplifier-circles-and-budget",
