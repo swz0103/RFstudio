@@ -18,7 +18,7 @@ def go(page, name):
 
 
 class Analysis:
-    """One tool of the 分析 page: choose files, set values, take the exported file."""
+    """One tool of the 計算 page: choose files, set values, take the exported file."""
 
     def __init__(self, page, name):
         self.page, self.own = page, page.locator('.b-tool-own')
@@ -72,7 +72,7 @@ class Calibration:
         back = page.get_by_role('button', name='改設定', exact=True)
         if back.is_visible():
             back.click()
-        page.get_by_role('group', name='校正方法').get_by_role('button', name=method, exact=True).click()
+        self.root.locator('.b-method').and_(page.get_by_role('button', name=method, exact=True)).click()
 
     def _board(self, board):
         name = self.BOARD.get(board, board) + '電路板'

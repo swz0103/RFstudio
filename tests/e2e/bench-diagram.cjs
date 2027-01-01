@@ -81,7 +81,7 @@ const pass = n => console.log('PASS', n);
 
   // A second row that crosses the first: the crossing must be drawn as a bridge.
   await p.keyboard.press('Control+0'); await settle(); const w0 = await wires(), m = await body('混頻器'), n = await body('帶通濾波器'), below = { x: (m.x + n.x) / 2, y: m.y };
-  await bring('capacitor', below.x - 34, below.y + 170); await bring('ground', below.x, below.y - 130);
+  await bring('capacitor', below.x - 34, below.y + 170); await bring('ground', below.x - 12, below.y - 130); // the wire goes up beside it, so through the middle of the gap
   if (await wires() > w0) throw Error('far parts must not be wired');
   const hover = await body('接地'); await empty(); await p.mouse.move(hover.x, hover.y); await settle(); const g = await middle(p.locator('.bd-port').first()), cap = await body('電容'); await p.mouse.move(cap.x, cap.y); await settle(); const right = await middle(p.locator('.bd-port[data-port=out]'));
   await p.mouse.move(right.x, right.y); await p.mouse.down(); await p.mouse.move(below.x, below.y + 40, { steps: 3 }); await p.mouse.move(g.x, g.y, { steps: 5 }); await p.mouse.up(); await settle();

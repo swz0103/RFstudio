@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
     page.locator('#file').set_input_files([str(v) for v in files.values()])
     page.wait_for_function("() => document.querySelector('#status').textContent.startsWith('已匯入') && !document.querySelector('#bench').inert")
     def compare(a,b):
-        tool=Analysis(page,'兩檔比較');tool.pick(Path(a).name);tool.pick(Path(b).name,1)
+        tool=Analysis(page,'檔案比對');tool.pick(Path(a).name);tool.pick(Path(b).name,1)
         rows=[r for r in csv.reader(io.StringIO(tool.export('輸出報告').decode('utf-8-sig'))) if r];head={r[0]:r[1] for r in rows[:7]}
         return dict(accepted=head['結果']=='合格',max_error=float(head['最大差異']),rms_error=float(head['平均差異']),points=len(rows)-8)
     report={'revision':REV,'source_sha256':ids,'measured_operands':3,'derived_composite':True,'points':10000}
@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         path=tmp/(mode+'.s2p');path.write_bytes(data);n=rf.Network(str(path))
         np.testing.assert_array_equal(n.f,expected.f);np.testing.assert_allclose(n.s,expected.s,rtol=1e-8,atol=1e-10)
         report[mode]={'max_error':float(np.max(np.abs(n.s-expected.s)))}
-    tool=Analysis(page,'串接');tool.pick(names['left']);tool.pick(names['right'],1)
+    tool=Analysis(page,'S 參數串接');tool.pick(names['left']);tool.pick(names['right'],1)
     check('cascade',tool.export('輸出 S2P'),nets['left']**nets['right'])
     # Known fixtures on both sides: the 去嵌入 method of the calibration page.
     go(page,'校正');page.get_by_role('button',name='去嵌入',exact=True).click()

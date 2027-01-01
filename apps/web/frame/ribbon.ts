@@ -3,7 +3,7 @@ import {colorField} from '../colors';
 import {icon} from './icons';
 import {openContextMenu,type MenuItem} from '../menu';
 /** One button of the ribbon. `off` says why it cannot be used now; pressing it then shows that reason. */
-export interface Tool{readonly icon:string;readonly text:string;run(from:HTMLElement):void;readonly on?:boolean|undefined;readonly off?:string|false|undefined;readonly main?:boolean;/** Used less often: stands in two rows, with its words beside the picture. */readonly small?:boolean;/** Hardly ever used: always stands behind 「更多」. */readonly rare?:boolean;/** Keys, shown when the pointer rests on it. */readonly key?:string}
+export interface Tool{readonly icon:string;readonly text:string;run(from:HTMLElement):void;readonly on?:boolean|undefined;readonly off?:string|false|undefined;readonly main?:boolean;/** Used less often: stands in two rows, with its words beside the picture. */readonly small?:boolean;/** Hardly ever used: always stands behind 「更多」. */readonly rare?:boolean;/** The way to many settings: stays in the row when others have to go. */readonly keep?:boolean;/** Keys, shown when the pointer rests on it. */readonly key?:string}
 /** Small fields that stand in two rows. */
 export type Field=
  |{readonly kind:'pick';readonly label:string;readonly options:readonly (readonly [string,string])[];readonly value:string;run(v:string):void;readonly wide?:number;readonly off?:string|false|undefined}
@@ -31,7 +31,7 @@ export class Ribbon{
   const more=()=>{if(!this.rest.isConnected)root.insertBefore(el('div','w-g w-rest',this.rest),this.boxes[end]??null)};if(this.buttons.some(q=>of(q).rare))more();
   if(innerWidth<=900||!root.clientWidth||!full())return;
   more();for(const [i,g] of this.groups.entries())if(g.panel)show(this.boxes[i]!,false);if(!full())return;
-  for(const q of this.buttons.filter(q=>q.i<end&&!of(q).rare).reverse()){show(q.b,false);tidy();for(const [i,g] of this.groups.entries())if(g.panel)show(this.boxes[i]!,false);if(!full())break}
+  const give=this.buttons.filter(q=>q.i<end&&!of(q).rare).reverse();for(const q of [...give.filter(q=>!of(q).keep),...give.filter(q=>of(q).keep)]){show(q.b,false);tidy();for(const [i,g] of this.groups.entries())if(g.panel)show(this.boxes[i]!,false);if(!full())break}
  }
  private others(){
   const list:MenuItem[]=[],item=(t:Omit<Tool,'small'|'rare'|'main'>,now:()=>Omit<Tool,'small'|'rare'|'main'>|undefined):MenuItem=>({label:t.text,icon:icon(t.icon),...(t.key?{shortcut:t.key}:{}),...(t.on?{checked:true}:{}),run:()=>{const n=now();if(!n)return;if(n.off)this.tell(this.rest,n.off);else n.run(this.rest)}});

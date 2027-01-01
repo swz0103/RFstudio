@@ -64,7 +64,7 @@ const kill = dir => { let n = 0; for (const pid of readdirSync('/proc').filter(v
       for (let i = 0; i < ROUNDS; i++) {
         const before = await w.charts(), bytes = await readFile(file); await w.add(); await wait(2500); await w.menu('儲存'); await wait(i * 30); await crash();
         assert.ok(bytes.equals(await readFile(file))); await w.p.locator('#file').setInputFiles(file); await w.said('已開啟'); assert.equal(await w.charts(), before, 'the file downloaded before is whole');
-        const [name] = await w.recents(); w.p.once('dialog', d => d.accept()); await w.p.getByRole('option', { name, exact: true }).first().dblclick(); await w.said(`已打開 ${name}`); const now = await w.charts(); assert.equal(now, before + 1, 'the chart added since is there'); seen.push(now - before); await save();
+        const [name] = await w.recents(); w.p.once('dialog', d => d.accept()); await w.p.locator('.w-open').filter({ has: w.p.locator('b').getByText(name, { exact: true }) }).first().click(); await w.said(`已打開 ${name}`); const now = await w.charts(); assert.equal(now, before + 1, 'the chart added since is there'); seen.push(now - before); await save();
       }
       pass(`儲存 as a download, killed in the middle ${ROUNDS} times: the earlier file is whole and the work comes back (${seen.join(' ')})`);
     }
