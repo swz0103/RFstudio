@@ -23,7 +23,7 @@ const ground=(x:number,y:number)=>`M${x-14} ${y}h28M${x-9} ${y+6}h18M${x-4} ${y+
 const pad=svg(200,ink('M70 60H228M300 60h20M372 60H630'),ink(toGround(150)+toGround(550)),ink(coil(228,60)),green('M320 60h18M354 60h18'),plates(346,60,18),port(70,60),port(630,60),words(tx(150,186,'焊墊到地的電容',MID),tx(550,186,'焊墊到地的電容',MID),tx(264,30,'焊墊的電感',MID),tx(346,104,'元件',MID+' '+BOLD)));
 const zig=(x:number,y:number)=>`M${x} ${y}l5-9 10 18 10-18 10 18 10-18 10 18 5-9`;
 const part=svg(118,ink('M110 50H180M240 50h42M354 50h48M454 50H590'),ink(zig(180,50)),ink(coil(282,50)),green('M402 50h18M436 50h18'),plates(428,50,18),port(110,50),port(590,50),words(tx(110,80,'左埠',MID),tx(590,80,'右埠',MID)),math(210,96,'R'),math(318,96,'L'),math(428,96,'C',`style="fill:${A}"`));
-const load=svg(150,ink('M170 26H460M250 26v20M250 98v20M400 26v40M400 74v44'),`<path d="${zig(0,0)}" transform="translate(250 42) rotate(90)" fill="none" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>`,ink('M386 66h28M386 74h28'+ground(250,118)+ground(400,118)),port(170,26),`<g font-size="13.5" fill="${G}">${tx(480,58,'低頻只剩電阻和電容')}${tx(480,80,'看得出來，所以在這裡算')}</g>`,math(222,78,'R'),math(436,78,'C'));
+const load=svg(132,ink('M170 46H220M280 46h44M396 46h54v22'+ground(450,68)),ink(zig(220,46)),ink(coil(324,46)),port(170,46),`<g font-size="13.5" fill="${G}">${tx(250,112,'用電表量',MID)}${tx(360,112,'從檔案算',MID)}</g>`,math(250,86,'R'),math(360,86,'L'));
 const lines=svg(150,board(36,'直通',0),board(104,'線',150,'ℓ'),`<g font-size="13.5" fill="${G}">${tx(520,110,'只差中間這一段')}</g>`);
 const many=svg(226,board(34,'直通',0),board(86,'線 1',60),board(138,'線 2',140),board(190,'線 3',260));
 const adapter=svg(170,ink('M60 62H92M220 62H286M414 62h66M608 62h32'),box(92,62,128),box(480,62,128),`<rect x="286" y="44" width="128" height="36" rx="8" fill="#dcebe3"/>`,port(60,62),port(640,62),words(tx(60,92,'左埠',MID),tx(640,92,'右埠',MID),tx(350,67,'轉接頭',MID+' '+BOLD)),greek(350,106,'t',MID+' style="font-family:KaTeX_Math;font-style:italic"'),`<g font-size="13.5" fill="${G}">${tx(350,142,'儀器以為左右直接相接，少算了這一段',MID)}</g>`);
@@ -33,7 +33,7 @@ export const FIGURES:Readonly<Record<string,readonly [string,string]>>={
  bounce:[bounce,'送進去的波，一部分在接頭就彈回來，一部分走到元件再反射回來，其中一些又被接頭彈回元件'],
  chain:[chain,'左埠、左邊的接頭和走線 A、元件 T、右邊的走線和接頭 B、右埠，接成一串'],
  mirror:[mirror,'同一種板子在左埠讀到 w，在右埠讀到 m₂；右邊的讀值用直通板換算後，等於在左埠量到反射是 1/Γ 的板子，讀值是 ζ'],
- pad:[pad,'兩個焊墊到地各有一個電容，中間是焊墊的電感和元件串聯'],part:[part,'左埠和右埠之間，電阻、電感、電容串聯'],load:[load,'匹配是一個電阻並聯一個電容'],
+ pad:[pad,'兩個焊墊到地各有一個電容，中間是焊墊的電感和元件串聯'],part:[part,'左埠和右埠之間，電阻、電感、電容串聯'],load:[load,'匹配是一個電阻串聯一個電感，接到地'],
  lines:[lines,'直通是左半和右半直接相接，線是中間多一段長度 ℓ'],many:[many,'直通和三條長度不同的線，左右兩半都一樣'],
  adapter:[adapter,'做直通時，左右兩邊的線中間多接了一個轉接頭，穿透是 t'],halves:[halves,'直通板從正中央切成左半和右半'],
 };

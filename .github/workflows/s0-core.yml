@@ -6,12 +6,10 @@ on:
     paths-ignore:
       - 'README.md'
       - 'docs/**'
-  # The same comparisons run before a merge; packaging and deployment only on main.
+  # The same comparisons run before a merge; packaging and deployment only on main. Every pull request runs them, also
+  # one that changes only documents: main requires these checks, and a check that never starts would block it for good.
   pull_request:
     branches: [main]
-    paths-ignore:
-      - 'README.md'
-      - 'docs/**'
 permissions:
   contents: read
 concurrency:

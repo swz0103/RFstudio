@@ -1,11 +1,12 @@
 import {add,div,magnitude,mul,scale,sub,type Complex} from '../rf-core/complex';
 import type {ComplexMatrix} from '../rf-core/matrix';
-import {scatteringToAbcd} from '../rf-core/two-port';
 import type {OnePortTerms} from './one-port';
 import type {TwelveTerms} from './twelve-term';
 /* LRM and LRRM: a thru, reflects that only have to be the same on both ports, and one load of known value.
  * H.-J. Eul and B. Schiek, IEEE Trans. Microw. Theory Techn. 39(4), 1991, 10.1109/22.76439 (LRM);
  * F. Purroy and L. Pradell, IEEE Trans. Instrum. Meas. 50(5), 2001, 10.1109/19.963202 (LRRM).
+ * The load is a resistor whose value at 0 Hz is known, in series with an inductance that a reflect without losses tells:
+ * A. Davidson, K. Jones and E. Strid, 36th ARFTG Conf. Dig., 1990, 10.1109/ARFTG.1990.323996.
  * Seen through the thru, a reflect on port 2 is read on port 1 as if its admittance had the other sign. Zero and
  * infinity are the only admittances that do not change, so the two fixed points of that exchange are the readings an
  * ideal open and an ideal short would give; the load then sets the scale between them. Readings must be free of
@@ -16,7 +17,7 @@ const root=(z:Complex):Complex=>{const r=Math.sqrt(magnitude(z)),a=Math.atan2(z.
 type Quotient=readonly [Complex,Complex];
 export interface ReflectMatch{readonly terms:TwelveTerms;
  /** How different the two kinds of board look, from 0 (the same) to 1. */readonly apart:number;
- /** Reflection of the short at the plane. */readonly short:Complex}
+ /** Reflection of the short at the plane, */readonly short:Complex;/** and of the board that `other` is a pair of. */readonly other:Complex}
 /** One frequency. Reflects are read as [port 1, port 2]; `other` is the load (LRM) or the open (LRRM), `load` the
  * reading of the load on port 1 and `admittance` its value relative to the reference. Which of the two points is the
  * short follows from the reflection of the short one frequency earlier, `before`: the wrong choice turns its sign.
@@ -41,24 +42,36 @@ export function reflectMatch(thru:ComplexMatrix,short:readonly [Complex,Complex]
  const port=(gain:Complex,offset:Complex,back:Complex,base:Complex):OnePortTerms=>{const directivity=div(offset,base),sourceMatch=div(scale(back,-1),base);return {directivity,sourceMatch,reflectionTracking:add(div(gain,base),mul(directivity,sourceMatch))}};
  const left=port(p,q,g,h),right=port(y00,scale(y10,-1),scale(y01,-1),y11),loop=sub(one,mul(left.sourceMatch,right.sourceMatch));
  const square=(w:Complex)=>{const n=from(w,open),m=mul(from(w,closed),k),u=mul(n,n),v=mul(m,m),z=1/Math.hypot(magnitude(u),magnitude(v));return [scale(u,z),scale(v,z)] as const},[u1,v1]=square(short[0]),[u2,v2]=square(other[0]);
- return {apart:magnitude(sub(mul(u1,v2),mul(u2,v1))),short:seen,
+ return {apart:magnitude(sub(mul(u1,v2),mul(u2,v1))),short:seen,other:reflection(other[0],y),
   terms:{forward:{...left,loadMatch:right.sourceMatch,transmissionTracking:mul(t21,loop),isolation:zero},reverse:{...right,loadMatch:left.sourceMatch,transmissionTracking:mul(t12,loop),isolation:zero}}};
 }
-/** A load as a resistor with a capacitor across it, and the frequencies it was read from. `misfit` is how far the
- * readings are from that, relative to the conductance. */
-export interface LoadValue{readonly ohms:number;readonly farads:number;readonly from:number;readonly to:number;readonly points:number;readonly misfit:number}
-/** The value of the load from the files alone: half of the thru is taken off each reading, and at the low end, where
- * nothing else matters yet, conductance and capacitance are averaged over both ports. The band goes from the lowest
- * frequency to three times that, or over ten points when that is more. With `ports`, the load of one port by itself. */
-export function loadFromThru(hz:ArrayLike<number>,thru:(i:number)=>ComplexMatrix,load:(i:number,port:0|1)=>Complex,z0:number,ports:readonly (0|1)[]=[0,1]):LoadValue{
- const at=Array.from({length:hz.length},(_,i)=>i).filter(i=>hz[i]>0),band=at.filter((i,k)=>k<10||hz[i]<=3*hz[at[0]]),read:{w:number;y:Complex}[]=[];
- for(const i of band)try{
-  const [[a,b],[c,d]]=scatteringToAbcd(thru(i),z0),q=root(sub(mul(a,d),mul(b,c))),n=root(add(add(a,d),scale(q,2))),half=(z:Complex)=>div(z,n),[A,B,C,D]=[half(add(a,q)),half(b),half(c),half(add(d,q))];
-  for(const p of ports){const g=load(i,p),v=add(one,g),j=scale(sub(one,g),1/z0),[near,far]=p?[D,A]:[A,D];read.push({w:2*Math.PI*hz[i],y:div(sub(mul(near,j),mul(C,v)),sub(mul(far,v),mul(B,j)))})}
- }catch{/* A point without a reading is left out. */}
- if(read.length<6)throw Error('低頻沒有足夠的匹配和直通讀值，算不出匹配的值');
- let g=0,s=0,ww=0,e=0;for(const {w,y} of read){g+=y.re/read.length;s+=y.im*w;ww+=w*w}const farads=s/ww,ohms=1/g;for(const {w,y} of read)e+=(y.re-g)**2+(y.im-w*farads)**2;
- if(!(ohms>z0/5&&ohms<z0*5))throw Error(`「匹配」的檔案在低頻算出來是 ${Number.isFinite(ohms)?ohms.toPrecision(3):'?'} Ω，不像匹配`);
- return {ohms,farads,from:hz[band[0]],to:hz[band[band.length-1]],points:band.length,misfit:Math.sqrt(e/read.length)*Math.abs(ohms)};
+/** A load as a resistor in series with an inductance, below zero when it acts as a capacitance. */
+export interface LoadValue{
+ /** Resistance at 0 Hz: a value from outside the files. */readonly ohms:number;
+ /** Nobody gave it, so it is taken as the reference impedance of the files. */readonly assumed:boolean;
+ readonly henries:number;
+ /** Frequencies that tell the inductance, and how many; none when the reflect cannot be told from an ideal one. */readonly from:number;readonly to:number;readonly points:number;
 }
-export const loadAdmittance=(l:LoadValue,hz:number,z0:number):Complex=>({re:z0/l.ohms,im:2*Math.PI*hz*l.farads*z0});
+/** What the boards say about the load when it is corrected with as if it were the resistance alone. */
+export interface ReflectReading{readonly hz:number;/** Reflection of a board without losses. */readonly seen:Complex}
+/** The inductance of the load. Its true impedance R + jωL turns every admittance that was found with R alone by the same
+ * factor; a board without losses has to end up without a real part, so G + jB tells ωL = -R G / B (L. Hayden,
+ * US 7,908,107 B2, 2011, eqs. 30-37, which gives it as the way LRRM has always done it; M. A. Pulido Gaytán, CICESE, 2012,
+ * eq. 128). One line through the origin is then laid through ωL of all frequencies, as D. F. Williams and R. B. Marks do
+ * it, IEEE Trans. Microw. Theory Techn. 43(2), 1995, p. 467, 10.1109/22.348112. Every value counts by the inverse of its
+ * variance (JCGM 100:2008, 5.1.2) for reflections that are all equally uncertain. */
+export function loadInductance(read:readonly ReflectReading[],ohms:number):{readonly henries:number;readonly from:number;readonly to:number;readonly points:number}{
+ let top=0,bottom=0,from=0,to=0,points=0;
+ for(const {hz,seen} of read){
+  const up=add(one,seen);if(!(hz>0)||magnitude(up)===0)continue;
+  const y=div(sub(one,seen),up),size=magnitude(y),w=2*Math.PI*hz;
+  // With δy = (1 + y)² δΓ / 2 and X = -R G / B, the variance of X is that of Γ times (R |1 + y|² |y| / 2 B²)².
+  const weight=size>0?(y.im**2/(magnitude(add(one,y))**2*size))**2:0;
+  // An ideal short or open stays what it is whatever the load: only rounding would speak here.
+  if(!(weight>1e-24))continue;
+  top+=weight*w*(-ohms*y.re/y.im);bottom+=weight*w*w;from||=hz;to=hz;points++;
+ }
+ return {henries:points?top/bottom:0,from,to,points};
+}
+/** Relative to the reference impedance `z0` (that of the files). */
+export const loadAdmittance=(l:{readonly ohms:number;readonly henries:number},hz:number,z0:number):Complex=>div({re:z0,im:0},{re:l.ohms,im:2*Math.PI*hz*l.henries});

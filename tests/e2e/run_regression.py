@@ -61,8 +61,10 @@ def main(argv=None):
             print(f'{group}: {name}')
         return 0
     counts = dict.fromkeys(('PASS', 'FAIL', 'BLOCKED'), 0)
+    # Chromium writes downloads under their own names, and without UTF-8 it turns Chinese ones into underscores.
+    env = {**os.environ, 'LC_ALL': 'C.UTF-8'}
     with ThreadPoolExecutor(max(1, args.jobs)) as pool:
-        for (name, group), (state, detail, output) in zip(suites, pool.map(lambda s: run_suite(s[0], os.environ), suites)):
+        for (name, group), (state, detail, output) in zip(suites, pool.map(lambda s: run_suite(s[0], env), suites)):
             counts[state] += 1
             print(f'=== {group}: {name} ===\n{output.rstrip()}\n{state}: {name}' + (f' ({detail})' if detail else ''), flush=True)
     print(f"SUMMARY: {counts['PASS']} PASS / {counts['FAIL']} FAIL / "

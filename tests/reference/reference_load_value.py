@@ -1,0 +1,146 @@
+"""LRM, LRRM and the impedance of TRL lines on a real circuit board (Hatab et al., the microstrip files of SRM).
+
+Only the resistance of the load at 0 Hz is told: 49 ohms, what the authors measured and use themselves
+(example_ms_w_model_fit.py). Everything else about the load has to come out of the files.
+
+Is the arithmetic right?
+- LRM and LRRM against the equations of Hayden's patent (hayden_lrrm.py).
+- The capacitance of the lines against the formula of Williams and Marks, worked out here with scikit-rf's multiline
+  TRL, and the finished device against scikit-rf's NISTMultilineTRL when it is given that capacitance.
+Is the result right?
+- The impedance of the lines against the authors' simulation of their cross section.
+- The step in the line against a multiline TRL that takes its impedance from that simulation. Both use the same lines, so
+  this shows what the load does, not that either is the truth."""
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import warnings
+from pathlib import Path
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+import hayden_lrrm
+import numpy as np
+import skrf as rf
+from public_data import urlopen
+from skrf.calibration import NISTMultilineTRL
+
+ROOT = Path(__file__).resolve().parents[2]
+REV = '0141813e80e4376f3129e9cd9efb169f536cc944'
+BASE = f'https://raw.githubusercontent.com/ZiadHatab/srm-calibration/{REV}/Microstrip_measurements/'
+FILES = {
+    'trl_line_0_0mm.s2p': 'b17ca8c6541f96f4ef4c68d47de6adfb966f3fee', 'trl_line_0_5mm.s2p': '271a84acfb46fadcc42acd9b3716fe5c94b68167',
+    'trl_line_4_0mm.s2p': 'e078fb3f9b5f4a5ab29bc6ca22107b4447ead6f0', 'trl_line_5_5mm.s2p': '3d265571b099e3895aeef6c4080c44a8cd6ca7c8',
+    'trl_line_6_5mm.s2p': '0a8eb169e01316959b295f4faa8656513d1d5b0d', 'trl_line_8_5mm.s2p': '3cf8bbd8eabf7d9a47b6dfb8c261f3581ab59555',
+    'srm_open.s2p': '9bdc07d2183f3c1b2c9cbda38533b1bbb0e1b171', 'srm_short.s2p': 'c1d8126db143e0b45360332e522abd8420b3f0e2',
+    'srm_match.s2p': 'cb588a5950a0f87ed3173c437e82558591769841', 'dut_stepline.s2p': '3e885099f206e20496ef6efc3d735a60126210a9',
+    'microstrip_sim_gamma_z0.csv': '75ab43657ed2437ac84adeb71a0297bc662e2a18',
+}
+LENGTHS = np.array([0, .5, 4, 5.5, 6.5, 8.5]) * 1e-3
+OHMS = 49.0
+JS = r"""
+const { runCalibration } = require('./build/packages/calibration/workflow');
+const x = JSON.parse(require('node:fs').readFileSync(0, 'utf8')), fifty = { re: 50, im: 0 }; let id = 0;
+const net = v => ({ sourceId: 'n' + ++id, ports: 2, waveDef: 'power', z0: [fifty, fifty], freqHz: Float64Array.from(x.f), data: Float64Array.from(v), mask: new Uint8Array(4 * x.f.length).fill(1) });
+const n = Object.fromEntries(Object.entries(x.nets).map(([k, v]) => [k, net(v)])), two = k => ({ network: n[k], ports: [0, 1] }), ends = k => [0, 1].map(p => ({ network: n[k], ports: [p] }));
+(async () => {
+  const out = [], dut = two('dut'), load = ends('match'), loadOhms = x.ohms;
+  for (const j of x.jobs) {
+    const o = await runCalibration(j.lines ? { method: j.lines.length > 2 ? 'mtrl' : 'trl', dut, lines: j.lines.map(k => ({ lengthM: x.lengths[k], picks: [two('line' + k)] })), reflect: [ends('open')], reflectKind: 'open', plane: 'thru-midpoint', load, loadOhms }
+      : { method: j.method, dut, thru: two('line0'), measured: { short: ends('short'), open: ends('open'), load }, loadOhms, ...(j.plain ? { admittance: () => ({ re: 50 / x.ohms, im: 0 }) } : {}) });
+    out.push({ load: o.load, line: o.line, lost: o.lineLost, rows: o.rows.map(r => r.s ? { s: r.s.flat().flatMap(z => [z.re, z.im]), fine: !r.weak && !r.suspect } : null) });
+  }
+  process.stdout.write(JSON.stringify(out));
+})();
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    for name, blob in FILES.items():
+        with urlopen(BASE + name, timeout=60) as response:
+            data = response.read(8 * 1024 * 1024 + 1)
+        assert hashlib.sha1(b'blob ' + str(len(data)).encode() + b'\0' + data).hexdigest() == blob, name
+        (Path(tmp) / name).write_bytes(data)
+    nets = {name: rf.Network(str(Path(tmp) / name)) for name in FILES if name.endswith('.s2p')}
+    simulated = np.loadtxt(Path(tmp) / 'microstrip_sim_gamma_z0.csv', delimiter=',', skiprows=1)
+lines = [n for name, n in nets.items() if name.startswith('trl_line')]
+opened, short, match, dut = (nets[k] for k in ('srm_open.s2p', 'srm_short.s2p', 'srm_match.s2p', 'dut_stepline.s2p'))
+f = dut.f
+assert all(np.array_equal(n.f, f) and np.all(n.z0 == 50) for n in nets.values()), 'nothing is interpolated'
+w = 2 * np.pi * f
+z_simulated = np.interp(f, simulated[:, 0], simulated[:, 3]) + 1j * np.interp(f, simulated[:, 0], simulated[:, 4])
+
+flat = lambda a: np.stack([a.real, a.imag], -1).ravel().tolist()
+jobs = [dict(method='lrm'), dict(method='lrrm'), dict(lines=[0, 1, 2, 3, 4, 5]), dict(lines=[0, 3]), dict(lines=[0, 4]), dict(lines=[0, 1]), dict(method='lrm', plain=True), dict(method='lrrm', plain=True)]
+done = subprocess.run(['node', '-e', JS], cwd=ROOT, text=True, capture_output=True, input=json.dumps(dict(
+    f=f.tolist(), ohms=OHMS, lengths=LENGTHS.tolist(), jobs=jobs,
+    nets={**{f'line{i}': flat(n.s) for i, n in enumerate(lines)}, 'short': flat(short.s), 'open': flat(opened.s), 'match': flat(match.s), 'dut': flat(dut.s)})))
+assert done.returncode == 0, done.stderr[-2000:]
+answer = json.loads(done.stdout)
+
+
+def taken(a):
+    """S-parameters and the points that the product calls good."""
+    s = np.array([r['s'] if r else [np.nan] * 8 for r in a['rows']]).reshape(-1, 4, 2)
+    return (s[..., 0] + 1j * s[..., 1]).reshape(-1, 2, 2), np.array([bool(r and r['fine']) for r in a['rows']])
+
+
+def multiline(**more):
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        cal = NISTMultilineTRL([lines[0], opened, *lines[1:]], [1], LENGTHS, er_est=2.5, refl_offset=[0], **more)
+        cal.run()
+    return cal
+
+
+worst = lambda a, b, where: float(abs(a - b).max((1, 2))[where].max())
+held = multiline(z0_line=z_simulated, z0_ref=50).apply_cal(dut).s
+report = dict(revision=REV, points=len(f), from_hz=f[0], to_hz=f[-1], ohms=OHMS)
+
+# 1. LRM and LRRM.
+both = lambda n: (n.s[:, 0, 0], n.s[:, 1, 1])
+apart = lambda s, fine: {f'{top} GHz': worst(s, held, fine & (f <= top * 1e9)) for top in (5, 10, 20, 50)}
+for (method, second, lossless), got, bare in zip((('lrm', match, short), ('lrrm', opened, opened)), answer, answer[6:]):
+    s, fine = taken(got)
+    x, y, henries = hayden_lrrm.solve(w, lines[0].s, both(short), both(second), both(match)[0], both(lossless)[0], OHMS)
+    report[method] = dict(henries=got['load']['henries'], henries_from_hayden=henries, fine_points=int(fine.sum()), difference_from_hayden=worst(s, hayden_lrrm.correct(dut.s, x, y), fine),
+                          difference_from_multiline=apart(s, fine), without_the_inductance=apart(*taken(bare)))
+
+# 2. The impedance of the lines. Williams and Marks: C = Re[gamma / (j w R) (1 + G) / (1 - G)] towards 0 Hz, G relative
+# to the lines; a + b w² is fitted with the weights that the best pair of lines gives.
+cal = multiline()
+loads = [match.s[:, p, p] for p in (0, 1)]
+gamma, corrected = cal.gamma, cal.apply_cal(match).s
+each = [(gamma / (1j * w * OHMS) * (1 + corrected[:, p, p]) / (1 - corrected[:, p, p])).real for p in (0, 1)]
+turn = [abs(np.sin(gamma.imag * (a - b))) for i, a in enumerate(LENGTHS) for b in LENGTHS[:i]]
+weight = np.max(turn, axis=0)  # numpy squares it
+capacitance = [np.polynomial.polynomial.polyfit((w / w[-1]) ** 2, c, 1, w=weight)[0] for c in each]
+here = float(np.mean(capacitance))
+line = answer[2]['line']
+s, fine = taken(answer[2])
+at = abs(f - 10e9).argmin()
+impedance = gamma / (1j * w * line['farads'])
+report['lines'] = dict(farads_per_m=line['farads'], farads_per_m_worked_out_here=here, ohms=line['ohms'], ports=line['ports'],
+                       ohms_at_10_ghz=float(impedance[at].real), simulated_at_10_ghz=float(z_simulated[at].real),
+                       fine_points=int(fine.sum()), difference_from_scikit_rf=worst(s, multiline(c0=line['farads'], z0_ref=50).apply_cal(dut).s, fine),
+                       difference_from_simulated_impedance=worst(s, held, fine))
+for name, got in (('line_5.5mm', answer[3]), ('line_6.5mm', answer[4]), ('line_0.5mm', answer[5])):
+    s, fine = taken(got)
+    report[name] = dict(ohms=got['line']['ohms'], ports=got['line']['ports'], fine_points=int(fine.sum()))
+
+out = ROOT / 'release/public-solt'
+out.mkdir(parents=True, exist_ok=True)
+(out / 'load-value.json').write_text(json.dumps(report, indent=2))
+print(json.dumps(report, indent=1))
+assert len(f) == 197
+for method, limits in (('lrm', {'5 GHz': .11, '20 GHz': .22}), ('lrrm', {'5 GHz': .08, '20 GHz': .12})):
+    q = report[method]
+    assert q['fine_points'] >= 190 and abs(q['henries'] / q['henries_from_hayden'] - 1) < 1e-9 and q['difference_from_hayden'] < 1e-9, (method, q)
+    assert all(q['difference_from_multiline'][k] < v for k, v in limits.items()), (method, q)
+    assert all(q['difference_from_multiline'][k] < q['without_the_inductance'][k] for k in ('20 GHz', '50 GHz')), (method, q)
+q = report['lines']
+assert abs(q['farads_per_m'] / here - 1) < 2e-3, q  # the two programs weight the lines in different ways
+assert q['fine_points'] >= 190 and q['difference_from_scikit_rf'] < .003 and q['difference_from_simulated_impedance'] < .01, q
+assert abs(q['ohms_at_10_ghz'] / q['simulated_at_10_ghz'] - 1) < .01, q
+for name in ('line_5.5mm', 'line_6.5mm'):
+    assert abs(report[name]['ohms'] / q['ohms'] - 1) < .01, (name, report[name])

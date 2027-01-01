@@ -232,13 +232,18 @@
       "basis": [
         "Eul/Schiek DOI 10.1109/22.76439 (LRM)",
         "Purroy/Pradell DOI 10.1109/19.963202 (LRRM)",
-        "Davidson/Jones/Strid DOI 10.1109/ARFTG.1990.323996"
+        "Davidson/Jones/Strid DOI 10.1109/ARFTG.1990.323996 (the load as a known resistance with an inductance that the calibration finds)",
+        "Hayden US 7,908,107 B2 eqs. 30-37 and Pulido Gaytan CICESE 2012 eq. 128 (the inductance from a reflect without losses)",
+        "Williams/Marks DOI 10.1109/22.348112 p. 467 (one weighted line through the origin for all frequencies)",
+        "JCGM 100:2008 5.1.2 (the weights, as inverse variances)"
       ],
       "evidence": [
-        "tests/unit/reflect-match.test.cjs"
+        "tests/unit/reflect-match.test.cjs",
+        "tests/reference/reference_lrm.py",
+        "tests/reference/reference_load_value.py"
       ],
-      "status": "recovery of known synthetic boards only; unqualified",
-      "gap": "No public measured reference and no independent physical holdout. The load is taken as a fixed resistor with a capacitor, read at the low end and used over the whole band."
+      "status": "partial: agrees with scikit-rf on raw 40 GHz coaxial measurements, and with the equations of Hayden's patent there and on a circuit board up to 50 GHz; held-out mismatch, offset short and open against the definitions of their manufacturer",
+      "gap": "No traceable two-port device. Losses of the short (LRM) or of the open (LRRM) are taken for an inductance of the load. One inductance stands for all frequencies, which a soldered resistor does not keep up: on the circuit board LRM and LRRM leave multiline TRL by up to 0.8 at 50 GHz."
     },
     {
       "family": "line-impedance",
@@ -246,15 +251,18 @@
         "packages/calibration/line-impedance.ts"
       ],
       "basis": [
-        "Williams/Marks DOI 10.1109/75.84601 (a resistor between its ends tells about the line)",
+        "Williams/Marks DOI 10.1109/75.84601 and Marks/Williams IEEE Trans. CHMT 15(4) 1992 p. 603 eqs. 9-11 (the capacitance of a line from a small resistor)",
         "Marks/Williams DOI 10.1109/75.91092 (impedance of a line from its propagation constant)",
-        "straight line over the square of the frequency, for a resistor with an inductance in series"
+        "Williams/Marks DOI 10.1109/22.348112 pp. 467-468 (the resistance changes with the square of the frequency)",
+        "Marks DOI 10.1109/22.85388 (weights of the lines)",
+        "Marks/Williams DOI 10.6028/jres.097.024 (change of the reference impedance)"
       ],
       "evidence": [
-        "tests/unit/line-impedance.test.cjs"
+        "tests/unit/line-impedance.test.cjs",
+        "tests/reference/reference_load_value.py"
       ],
-      "status": "recovery of known synthetic boards only; unqualified",
-      "gap": "No public measured reference. One real number stands for the impedance, so losses in the conductor raise it by about the share that the attenuation has of the phase constant. An error of the load at the low end goes into the impedance by the same share. The 5 % and the 5 to 45 degrees are chosen values."
+      "status": "partial: on a real circuit board the impedance is 0.8 % from the simulation of its cross section, and the corrected device agrees with scikit-rf's NISTMultilineTRL given the same capacitance within 0.002 up to 50 GHz",
+      "gap": "No traceable impedance. The conductance of the line is taken as small beside its susceptance, and its capacitance as constant. The resistance of the load is taken at its word, and the two ports of the circuit board differ by 6 %."
     },
     {
       "family": "method-comparison",
@@ -283,9 +291,10 @@
         "least squares fit of R, L and C in series"
       ],
       "evidence": [
-        "tests/unit/series-part.test.cjs"
+        "tests/unit/series-part.test.cjs",
+        "tests/reference/reference_pads.py"
       ],
-      "status": "recovery of known synthetic parts only; unqualified",
+      "status": "arithmetic agrees with scikit-rf and NumPy on made-up boards; marked as not yet proven in the product; unqualified",
       "gap": "No measured empty or bridged pads yet. The inductance of the bridge assumes that it is as wide as the line; coupling between part and pads is not separated."
     },
     {
