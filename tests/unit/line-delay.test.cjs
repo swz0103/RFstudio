@@ -34,6 +34,15 @@ test('lengths in the names of the files that are wrong spoil nothing any more', 
   assert.equal(solved(own).length, hz.length); for (const o of [named, own]) assert.ok(worst({ rows: o.rows }, { data: device(hz, cap).data }) < 1e-2);
   assert.equal(outcomeNetwork(own).freqHz.length, hz.length);
 });
+test('all lines set the transmission, with the lengths that they show, so one poor thru counts for little', async () => {
+  // One joint of the thru has 2.06 ohms in series: in a line of 46 ohms 2.24 % less comes through. Taken from the thru alone, every device would come
+  // out 2.24 % too strong. A straight line through 0, 11, 24, 50 and 75 ps follows its first point by 1/5 + 32²/3702 = .48 of what that one is off.
+  const weak = w => times(halves(w), series(c(2.06))), b = boards(hz, halves, halves), lines = [boards(hz, weak, halves).through(), ...made([11, 24, 50, 75]).slice(1)];
+  const job = { method: 'mtrl', dut: b.through(cap), reflect: [b.behind(y(rlc(.05, 6e-11)))], reflectKind: 'short', plane: 'thru-midpoint', lineOhms: 46 }, o = await runCalibration({ ...job, lines: [0, 2, 4, 8.5, 12].map((mm, k) => ({ lengthM: mm * 1e-3, picks: [lines[k]] })) });
+  const one = o.lengths.at(-1) / 75; [0, 11, 24, 50, 75].forEach((ps, k) => close(o.lengths[k], ps * one, 2e-5, `line ${k}:`));
+  const truth = device(hz, cap).data, more = o.rows.filter(r => 's' in r && r.hz > 2e9).map(r => { const k = 2 * (4 * hz.indexOf(r.hz) + 2); return Math.hypot(r.s[1][0].re, r.s[1][0].im) / Math.hypot(truth[k], truth[k + 1]) - 1; });
+  assert.ok(more.length > 150); assert.ok(Math.max(...more.map(Math.abs)) < .65 * .0224, `${Math.min(...more)} to ${Math.max(...more)}`);
+});
 test('the files tell the lengths unless somebody did, and the ends of the thru need real ones', () => {
   const s = more => linesFromFiles({ ...emptyCalibration, family: 'trl', ...more }); assert.ok(s({})); assert.ok(s({ family: 'mtrl' })); assert.ok(!s({ family: 'solt' })); assert.ok(!s({ plane: 'thru-ends' })); assert.ok(!s({ lengths: { 'line1:12': '8' } })); assert.ok(s({ lengths: { 'line1:12': '8' }, autoLengths: true })); assert.ok(!s({ autoLengths: false }));
 });

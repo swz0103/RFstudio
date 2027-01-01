@@ -1,6 +1,6 @@
 # 文獻登記表
 
-每一類演算法都要逐篇看過至少 100 篇相關的論文或專利，才決定要不要改。這裡是登記表，一行一篇。4 類完成，共 767 筆（同一篇可能和兩類有關）。
+每一類演算法都要逐篇看過至少 100 篇相關的論文或專利，才決定要不要改。這裡是登記表，一行一篇。16 類完成，共 3142 筆（同一篇可能和兩類有關）。
 
 | 演算法（和 `tests/fixtures/algorithm-evidence-inventory.json` 同名） | 相關文獻 | 讀過全文 | 讀過摘要 | 只有標題 | 採用或已在用 | 比過，沒有比較好 |
 |---|---|---|---|---|---|---|
@@ -10,32 +10,32 @@
 | stability-gain | 還沒完成 | | | | | |
 | phase-delay | 還沒完成 | | | | | |
 | [line-rlgc](line-rlgc.jsonl) | 240 | 12 | 213 | 15 | 14 | 4 |
-| sol | 還沒完成 | | | | | |
-| solt | 還沒完成 | | | | | |
+| [sol](sol.jsonl) | 178 | 11 | 165 | 2 | 16 | 17 |
+| [solt](solt.jsonl) | 188 | 19 | 168 | 1 | 10 | 8 |
 | [solr](solr.jsonl) | 145 | 16 | 126 | 3 | 9 | 2 |
 | [switch](switch.jsonl) | 144 | 12 | 130 | 2 | 10 | 4 |
-| kit | 還沒完成 | | | | | |
-| trl | 還沒完成 | | | | | |
-| multiline | 還沒完成 | | | | | |
-| reflect-match | 還沒完成 | | | | | |
-| line-impedance | 還沒完成 | | | | | |
+| [kit](kit.jsonl) | 197 | 21 | 176 | 0 | 7 | 6 |
+| [trl](trl.jsonl) | 228 | 11 | 217 | 0 | 8 | 0 |
+| [multiline](multiline.jsonl) | 156 | 12 | 143 | 1 | 12 | 10 |
+| [reflect-match](reflect-match.jsonl) | 201 | 19 | 176 | 6 | 31 | 11 |
+| [line-impedance](line-impedance.jsonl) | 205 | 12 | 187 | 6 | 17 | 7 |
 | method-comparison | 還沒完成 | | | | | |
 | series-part-pads | 還沒完成 | | | | | |
 | analyzer-forgotten-adapter | 還沒完成 | | | | | |
 | chart-and-curve | 還沒完成 | | | | | |
-| time-domain | 還沒完成 | | | | | |
-| fixture-split | 還沒完成 | | | | | |
+| [time-domain](time-domain.jsonl) | 195 | 10 | 168 | 17 | 12 | 22 |
+| [fixture-split](fixture-split.jsonl) | 238 | 10 | 222 | 6 | 10 | 8 |
 | error-range | 還沒完成 | | | | | |
 | l-match | 還沒完成 | | | | | |
 | worksheet-spectrum | 還沒完成 | | | | | |
 | calibration-workflow | 還沒完成 | | | | | |
 | calibration-worked-out | 還沒完成 | | | | | |
-| kit-extraction | 還沒完成 | | | | | |
-| formula-fit | 還沒完成 | | | | | |
+| [kit-extraction](kit-extraction.jsonl) | 110 | 10 | 94 | 6 | 6 | 12 |
+| [formula-fit](formula-fit.jsonl) | 268 | 11 | 219 | 38 | 32 | 9 |
 | [line-dimensions](line-dimensions.jsonl) | 238 | 13 | 220 | 5 | 11 | 22 |
 | amplifier-circles-and-budget | 還沒完成 | | | | | |
 | measured-parts-in-circuits | 還沒完成 | | | | | |
-| component-and-filter-readings | 還沒完成 | | | | | |
+| [component-and-filter-readings](component-and-filter-readings.jsonl) | 211 | 14 | 194 | 3 | 11 | 7 |
 | specification-verdict | 還沒完成 | | | | | |
 | file-spread | 還沒完成 | | | | | |
 | typed-network | 還沒完成 | | | | | |

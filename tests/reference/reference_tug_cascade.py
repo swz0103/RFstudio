@@ -7,10 +7,11 @@ from pathlib import Path
 import numpy as np
 import skrf as rf
 from skrf.calibration import NISTMultilineTRL
+from line_sets import GRAZ
 from reference_multiline_joint import compare_joint
 ROOT=Path(__file__).resolve().parents[2]
 REV='fb73c1c563bec2c82749ad005df73cfd7c5ff29e'
-FILES={'Cascade_line_0200u.s2p':'292ff074996e650e7742042d5890590f189e935c','Cascade_line_0450u.s2p':'170e45433300761e9616368b41313cde5d0ca980','Cascade_line_0900u.s2p':'091ec508363c18504e7189fccec3cbd4ec800d73','Cascade_line_1800u.s2p':'bf3571ba8eca7e7a34a63940f9018e064224e9cb','Cascade_line_3500u.s2p':'d508d32a5a920bd757e9ce05b69de18520202717','Cascade_line_5250u.s2p':'c9eab79710a021e2e8a1b8a427910852d78cafe6','Cascade_short.s2p':'3bd7a6a4b6e227b45583033ba55a63006f7df87d'}
+FILES=GRAZ['Cascade']['files']
 base='https://raw.githubusercontent.com/ZiadHatab/multiline-trl-calibration/'+REV+'/s2p_example_1/'
 def c(z):return dict(re=float(z.real),im=float(z.imag))
 with tempfile.TemporaryDirectory() as tmp:
@@ -29,9 +30,9 @@ with tempfile.TemporaryDirectory() as tmp:
  print(json.dumps({k:v for k,v in report.items() if k not in ['reference_s','files']}))
  joint=compare_joint(lines[:5],short,lines[-1],[200e-6,450e-6,900e-6,1800e-6,3500e-6],0)
  (out/'tug-cascade-multiline.json').write_text(json.dumps(joint,indent=2,allow_nan=False))
- print(json.dumps(dict(dataset='TU Graz Cascade multiline',**{k:v for k,v in joint.items() if k!='rows'})),flush=True)
+ print(json.dumps(dict(dataset='TU Graz Cascade multiline',**{k:v for k,v in joint.items() if k not in ('rows','first_line_transmission')})),flush=True)
 
  # Author example offset is from the midpoint; translate to the product end convention.
  author_plane=compare_joint(lines[:5],short,lines[-1],[200e-6,450e-6,900e-6,1800e-6,3500e-6],100e-6,None)
  (out/'tug-cascade-multiline-author-plane.json').write_text(json.dumps(author_plane,indent=2,allow_nan=False))
- print(json.dumps(dict(dataset='TU Graz cascade multiline author plane',**{k:v for k,v in author_plane.items() if k!='rows'})),flush=True)
+ print(json.dumps(dict(dataset='TU Graz cascade multiline author plane',**{k:v for k,v in author_plane.items() if k not in ('rows','first_line_transmission')})),flush=True)

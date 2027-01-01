@@ -95,11 +95,20 @@
         "packages/analysis/line-sweep.ts"
       ],
       "basis": [
-        "Marks/Williams DOI 10.6028/jres.097.024"
+        "Propagation from the eigenvalues of T(long) inv(T(short)): Franzen and Speciale 1975 (10.1109/EUMA.1975.332155), Bianco, Parodi and others 1976 (10.1109/TIM.1976.6312235), Janezic and Jargon 1999 (10.1109/75.755052); one line: Eisenstadt and Eo 1992 (10.1109/33.159877)",
+        "No impedance from lengths alone: Steer, Goldberg and Franzon 1992 (10.1109/22.120117)",
+        "Impedance from the propagation and the shunt admittance: Marks and Williams 1991 (10.1109/75.91092), causal: Amakawa and others 2019 (10.1109/ARFTG.2019.8637225, abstract only)",
+        "Admittance of constant loss angle: Kjartansson 1979 (10.1029/JB084iB09p04737); robust weights: Huber 1964 (10.1214/aoms/1177703732)"
       ],
-      "evidence": [],
-      "status": "unqualified",
-      "gap": "Independent measured line-end Zc/RLGC reference missing."
+      "evidence": [
+        "tests/unit/line-characterization.test.cjs",
+        "tests/unit/line-sweep.test.cjs",
+        "tests/unit/measured-calibration.test.cjs",
+        "tests/reference/reference_line_characterization.py",
+        "tests/reference/reference_line_extraction.py"
+      ],
+      "status": "agreement with an independent NumPy calculation on two measured boards and two wafer lines; exact lines with connectors, pads and leftover reflections",
+      "gap": "No public line of independently known impedance; R and G are poor by any method; the weighting of the readings by |sinh|^2 is the first-order error of sqrt(C/B), not a published rule."
     },
     {
       "family": "sol",
@@ -210,12 +219,15 @@
     {
       "family": "multiline",
       "paths": [
-        "packages/calibration/propagation.ts",
+        "packages/rf-core/propagation.ts",
         "packages/calibration/trl-multiline.ts",
-        "packages/calibration/trl-multiline-sweep.ts"
+        "packages/calibration/trl-multiline-sweep.ts",
+        "packages/calibration/line-lengths.ts"
       ],
       "basis": [
         "Marks DOI 10.1109/22.85388",
+        "Williams/Wang/Arz DOI 10.1109/TMTT.2003.819211, eq. 2 (the transmission from all lines, by least squares)",
+        "Reynoso-Hernandez DOI 10.1109/LMWC.2002.804572 (the phase of each line without its length)",
         "Hatab DOI 10.1109/ARFTG52954.2022.9844064",
         "Hatab DOI 10.1109/TIM.2023.3296123, eq. 15 (whole turns and direction)",
         "Speciale DOI 10.1109/MWSYM.1981.1129979"

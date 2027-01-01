@@ -2,10 +2,14 @@ import type {NetworkView} from '../model/network';
 import {checkSweep} from '../analysis/network-sweep';
 import {sampleScattering} from '../rf-core/network-matrix';
 import {unterminateSwitchTerms} from './switch-terms';
-import {expectation} from './propagation';
+import {expectation} from '../rf-core/propagation';
 import {manyLines,prepareMultilineTrl,type MultilineTrlInput} from './trl-multiline';
 import type {TrlSweepInput} from './trl-sweep';
+import {shownLengths} from './line-lengths';
+import type {Complex} from '../rf-core/complex';
+import type {ComplexMatrix} from '../rf-core/matrix';
 export interface MultilineSweepInput{
+ /** Shortest first. What the lines themselves show is used in place of all lengths but the first. */
  readonly lines:readonly {lengthM:number;network:NetworkView}[];
  /** About how fast waves run on the lines, for the first frequency; the later ones follow the result. */
  readonly phaseVelocity:number;
@@ -34,12 +38,12 @@ export function* calibrateMultilineDutSweep(input:MultilineDutSweepInput):Genera
   if(q.freqHz.length!==n||q.z0[0].re!==ref.z0[0].re)throw Error('Multiline grid/reference mismatch');
   for(let i=0;i<n;i++)if(q.freqHz.at(i)!==ref.freqHz.at(i))throw Error('Multiline frequency grid mismatch');
  }
- const expected=expectation(phaseVelocity),lengths=lines.map(l=>l.lengthM);
+ const sample=(q:NetworkView,k:number)=>sampleScattering(q,k).value;
+ const corrected=(q:NetworkView,k:number):ComplexMatrix=>switchTerms.kind==='measured'?unterminateSwitchTerms(sample(q,k),{forward:sample(switchTerms.forward,k)[0][0],reverse:sample(switchTerms.reverse,k)[0][0]}):sample(q,k);
+ const solve=(k:number,lengths:readonly number[],expectedPerM:Complex)=>prepareMultilineTrl({lines:lines.map((l,i)=>({lengthM:lengths[i],measured:corrected(l.network,k)})),expectedPerM,measurementState:'common-error-boxes-switch-terms-resolved',measuredPort1Reflect:sample(reflect1,k)[0][0],measuredPort2Reflect:sample(reflect2,k)[0][0],reflectOffsetM:input.reflectOffsetM,expectedReflectPhaseRad:input.expectedReflectPhaseRad,isolation:input.isolation,outputPlane:input.outputPlane});
+ const {lengths,speed}=shownLengths({hz:Float64Array.from({length:n},(_,k)=>ref.freqHz.at(k)!),lengths:lines.map(l=>l.lengthM),speed:phaseVelocity,line:(i,k)=>{try{return corrected(lines[i].network,k)}catch{return undefined}},solve:(k,l,e)=>solve(k,l,e).diagnostics}),expected=expectation(speed);
  for(let index=0;index<n;index++){const frequencyHz=ref.freqHz.at(index)!;try{
-  const sample=(q:NetworkView)=>sampleScattering(q,index).value;
-  const terms=switchTerms.kind==='measured'?{forward:sample(switchTerms.forward)[0][0],reverse:sample(switchTerms.reverse)[0][0]}:undefined;
-  const corrected=(q:NetworkView)=>terms?unterminateSwitchTerms(sample(q),terms):sample(q);
-  const p=prepareMultilineTrl({lines:lines.map(l=>({lengthM:l.lengthM,measured:corrected(l.network)})),expectedPerM:expected.at(frequencyHz),measurementState:'common-error-boxes-switch-terms-resolved',measuredPort1Reflect:sample(reflect1)[0][0],measuredPort2Reflect:sample(reflect2)[0][0],reflectOffsetM:input.reflectOffsetM,expectedReflectPhaseRad:input.expectedReflectPhaseRad,isolation:input.isolation,outputPlane:input.outputPlane});expected.learn(frequencyHz,p.diagnostics.gammaPerM,lengths);
-  yield {index,frequencyHz,status:'ok',calibrated:p.apply(corrected(dut)),diagnostics:p.diagnostics};
+  const p=solve(index,lengths,expected.at(frequencyHz));expected.learn(frequencyHz,p.diagnostics.gammaPerM,lengths);
+  yield {index,frequencyHz,status:'ok',calibrated:p.apply(corrected(dut,index)),diagnostics:p.diagnostics};
  }catch(e){yield {index,frequencyHz,status:'invalid',diagnostic:e instanceof Error?e.message:String(e)};}}
 }

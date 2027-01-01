@@ -35,6 +35,8 @@ function ldexp(x:number,e:number):number{
  return x*2**e;
 }
 function ordinaryProduct(a:number,b:number,p:number){return a===0||b===0||Number.isFinite(p)&&Math.abs(p)>=2**-1022;}
+/** The root in the right half plane; the other one is its negative. */
+export function sqrt(z:Complex):Complex{const r=Math.sqrt(magnitude(z)),a=Math.atan2(z.im,z.re)/2;return {re:r*Math.cos(a),im:r*Math.sin(a)}}
 export function mul(a:Complex,b:Complex):Complex{
  assertComplex(a);assertComplex(b);
  const ac=a.re*b.re,bd=a.im*b.im,ad=a.re*b.im,bc=a.im*b.re;

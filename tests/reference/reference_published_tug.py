@@ -14,7 +14,28 @@ BLOBS={'LICENSE':'e2f3ec2bb62762935f4e5d90e0e6bbe57320ced9',
        'mTRL.py':'6daa23dc2d7dd6aff934be0151c5d53c54b61e68',
        'MultiCal.py':'d876846b079b27722985b4c6470d4160ee45633b',
        'TUGmTRL.py':'340adf8f729cf82bdfd734d529d8e42edaee4046'}
+def level(s,corrected_lines,lengths,gamma):
+    """A calibration whose transmission is set by the first line, set by all of them instead.
+
+    Every corrected line should have S21 = S12 = exp(-gamma l). The factor of each direction that comes nearest to that for all
+    lines, in the sense of least squares, is the one of Williams, Wang and Arz 2003 (10.1109/TMTT.2003.819211, eq. 2) over
+    this factor alone; the error boxes only change by a diagonal matrix, so S11 and S22 take the geometric mean of both."""
+    ideal=np.exp(-np.outer(lengths,gamma));power=np.sum(abs(ideal)**2,0)
+    there,back=(np.sum(ideal.conj()*np.array([c[:,i,j] for c in corrected_lines]),0)/power for i,j in ((1,0),(0,1)))
+    both=np.sqrt(there)*np.sqrt(back)
+    return np.stack([np.stack([s[:,0,0]/both,s[:,0,1]/back],-1),np.stack([s[:,1,0]/there,s[:,1,1]/both],-1)],-2)
+def shown_lengths(f,corrected_lines,lengths,gamma):
+    """Lengths that the corrected lines show: the phase of each over the first, which needs no length (Reynoso-Hernandez 2002,
+    10.1109/LMWC.2002.804572), as a straight line over the phase constant, at up to 600 frequencies evenly apart where two lines
+    are told apart (20 to 160 degrees). One factor for all brings them as near as possible to the given ones."""
+    rel=np.array(lengths,float)-lengths[0];k=np.arange(0,len(f),max(1,int(np.ceil(len(f)/600))));beta=gamma.imag
+    k=k[np.max([abs(np.sin(beta[k]*(a-b))) for a in rel for b in rel],0)>=np.sin(np.pi/9)];beta=beta[k]
+    both=np.stack([np.array([c[k][:,i,j] for c in corrected_lines]).T for i,j in ((1,0),(0,1))],-1)
+    # What the two directions of all lines have in common, apart from one factor each: the largest singular vector.
+    shared=np.linalg.svd(both)[0][:,:,0];a=-np.angle(shared/shared[:,:1]);want=np.outer(beta,rel);turned=a+2*np.pi*np.round((want-a)/2/np.pi)
+    found=beta@turned/(beta@beta);return lengths[0]+found*(found@rel)/(found@found)
 def published_tug(lines,reflect,dut,lengths,offset_from_ends,switch_terms,er_est):
+    """The held-out device and the lines, both corrected, the propagation, and what was used."""
     # The author API defines offset from the thru MIDPOINT, while RF Studio
     # and scikit-rf input are relative to the physical thru ends.
     offset_mid=offset_from_ends-lengths[0]/2
@@ -35,12 +56,12 @@ def published_tug(lines,reflect,dut,lengths,offset_from_ends,switch_terms,er_est
                 model.run_tug()
                 # Author's apply_cal returns thru-midpoint; identical physical
                 # shift to thru ends, NOT an arbitrary phase alignment to DUT.
-                result=model.apply_cal(dut).s*np.exp(-model.gamma*lengths[0])[:,None,None]
+                ends=np.exp(-model.gamma*lengths[0])[:,None,None];result=model.apply_cal(dut).s*ends;solved=[model.apply_cal(n).s*ends for n in lines]
                 gamma=model.gamma.copy()
         finally:
             sys.path.remove(tmp)
             for name in modules:sys.modules.pop(name,None)
     assert np.isfinite(result).all() and np.isfinite(gamma).all()
-    return result,gamma,dict(revision=REV,license='BSD-3-Clause',source_files=metadata,offset_from_midpoint_m=offset_mid,
+    return result,solved,gamma,dict(revision=REV,license='BSD-3-Clause',source_files=metadata,offset_from_midpoint_m=offset_mid,
                               output_plane='thru-ends',method='author run_tug, default lnorm=1, no DUT in solve',
                               paper_dois=['10.1109/ARFTG52954.2022.9844064','10.1109/TIM.2023.3296123'])

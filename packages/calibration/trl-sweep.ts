@@ -5,7 +5,7 @@ import {prepareFiniteThruTrl,prepareMeasuredTrl,prepareApproximateTrl,type Unkno
 import {div,mul,sub} from '../rf-core/complex';
 import {exactKnownGrid} from './known-standard-grid';
 import {unterminateSwitchTerms} from './switch-terms';
-import {expectation} from './propagation';
+import {expectation} from '../rf-core/propagation';
 export interface TrlSweepInput{
  readonly thru:NetworkView;readonly line:NetworkView;readonly reflect1:NetworkView;readonly reflect2:NetworkView;readonly dut:NetworkView;
  readonly thruLengthM:number;readonly lineLengthM:number;

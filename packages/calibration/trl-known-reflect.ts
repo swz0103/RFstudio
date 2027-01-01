@@ -2,7 +2,7 @@ import {type Complex,add,sub,mul,div,scale,magnitude,assertComplex,conjugate} fr
 import {type ComplexMatrix,solveComplexMatrix,prepareComplexMatrix} from '../rf-core/matrix';
 import {scatteringToAbcd,abcdToScattering} from '../rf-core/two-port';
 import {prepareTrlPropagation,type TrlPropagationInput} from './trl-propagation';
-import {nearestPropagation} from './propagation';
+import {nearestPropagation} from '../rf-core/propagation';
 const one:Complex={re:1,im:0},zero:Complex={re:0,im:0};
 function transpose(a:ComplexMatrix):Complex[][]{return [[a[0][0],a[1][0]],[a[0][1],a[1][1]]];}
 function product(a:ComplexMatrix,b:ComplexMatrix):Complex[][]{const row=(r:readonly Complex[])=>[add(mul(r[0],b[0][0]),mul(r[1],b[1][0])),add(mul(r[0],b[0][1]),mul(r[1],b[1][1]))];return [row(a[0]),row(a[1])];}

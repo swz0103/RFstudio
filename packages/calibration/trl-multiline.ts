@@ -1,11 +1,10 @@
-import {type Complex,add,sub,mul,div,scale,magnitude,conjugate,assertComplex} from '../rf-core/complex';
+import {type Complex,add,sub,mul,div,scale,magnitude,conjugate,assertComplex,sqrt} from '../rf-core/complex';
 import type {ComplexMatrix} from '../rf-core/matrix';
 import {solveComplexMatrix} from '../rf-core/matrix';
 const one:Complex={re:1,im:0},zero:Complex={re:0,im:0};
 type Pair=readonly [Complex,Complex];
 type Two=readonly [Pair,Pair];
 function exp(z:Complex):Complex{const r=Math.exp(z.re),q={re:r*Math.cos(z.im),im:r*Math.sin(z.im)};assertComplex(q);return q;}
-function sqrt(z:Complex):Complex{const r=Math.sqrt(magnitude(z)),a=Math.atan2(z.im,z.re)/2;return {re:r*Math.cos(a),im:r*Math.sin(a)};}
 const det=(a:Two)=>sub(mul(a[0][0],a[1][1]),mul(a[0][1],a[1][0]));
 /** The symmetric form whose value for twice the same matrix is 2 det: xᵀ P Q y of the paper. */
 const form=(a:Two,b:Two)=>sub(add(mul(a[0][0],b[1][1]),mul(a[1][1],b[0][0])),add(mul(a[0][1],b[1][0]),mul(a[1][0],b[0][1])));
@@ -35,7 +34,7 @@ function singular(a:Two,b:Two):readonly [Two,Two]{
 /** Three lines or more, the shortest first, with at least two different lengths. */
 export const manyLines=(lines:readonly {readonly lengthM:number}[])=>lines.length>=3&&lines.length<=16&&lines.every((l,i)=>Number.isFinite(l.lengthM)&&l.lengthM>=(i?lines[i-1].lengthM:0))&&lines[lines.length-1].lengthM>lines[0].lengthM;
 export interface MultilineTrlInput{
- /** Shortest first. The same length may come more than once. */
+ /** The first one sets the plane. The same length may come more than once. */
  readonly lines:readonly {lengthM:number;measured:ComplexMatrix}[];
  /** About what the propagation per metre is. It settles which wave is which and the whole turns, nothing else. */
  readonly expectedPerM:Complex;
@@ -48,7 +47,7 @@ export interface MultilineTrlInput{
 }
 /** Multiline TRL after Hatab, Gadringer and Bösch, DOI 10.1109/ARFTG52954.2022.9844064 and
  * 10.1109/TIM.2023.3296123, written from the equations. All lines are weighted together and none is taken
- * as free of error, the shortest included; it only sets the plane and the transmission.
+ * as free of error, the shortest included; it only sets the plane.
  *
  * With T_i = A diag(e^-γl, e^γl) B, the optimal weight of the lines has rank two. So the 4×4 eigenvalue problem of
  * the paper comes down to two pairs of 2×2 matrices, whose combinations without inverse are the columns
@@ -56,7 +55,7 @@ export interface MultilineTrlInput{
 export function prepareMultilineTrl(input:MultilineTrlInput){
  const {lines,measuredPort1Reflect:m,measuredPort2Reflect:n}=input;
  if(!['resolved','explicit-zero-assumption'].includes(input.isolation)||!['thru-midpoint','thru-ends'].includes(input.outputPlane)||!Number.isFinite(input.reflectOffsetM)||!Number.isFinite(input.expectedReflectPhaseRad))throw Error('Explicit reflect plane and isolation required');
- if(!manyLines(lines)||input.measurementState!=='common-error-boxes-switch-terms-resolved')throw Error('Require 3–16 lines in order of length, of two lengths at least');
+ if(lines.length<3||lines.length>16||lines.some(l=>!Number.isFinite(l.lengthM))||lines.every(l=>l.lengthM===lines[0].lengthM)||input.measurementState!=='common-error-boxes-switch-terms-resolved')throw Error('Require 3–16 lines, of two lengths at least');
  const expected=input.expectedPerM;assertComplex(m);assertComplex(n);assertComplex(expected);
  const t=lines.map(l=>transfer(l.measured)),inverse=t.map(x=>div(one,det(x))),length=lines.map(l=>l.lengthM-lines[0].lengthM);
  // Dominant space of the symmetric matrix K_ij = form(T_i,T_j)/det(T_i), which without noise is
@@ -94,11 +93,17 @@ export function prepareMultilineTrl(input:MultilineTrlInput){
   const x=solveComplexMatrix([[a11,a2],[a10,a3]],[[b11,b2],[b10,b3]]).value;
   return [[x[0][0],x[1][0]],[x[0][1],x[1][1]]];
  };
- const plain=lines.map(l=>corrected(l.measured,one,one,one)),k=div(one,plain[0][1][0]),product=div(plain[0][0][1],k);
+ const plain=lines.map(l=>corrected(l.measured,one,one,one));
  // Both directions of a line carry the same transmission apart from one factor each.
  const shared=plain.reduce((s,x)=>add(s,mul(x[1][0],conjugate(x[0][1]))),zero),half=plain.reduce((s,x)=>s+magnitude(x[1][0])**2-magnitude(x[0][1])**2,0)/2,main=half+Math.hypot(half,magnitude(shared));
  const direct=plain.map(x=>add(scale(x[1][0],main),mul(shared,x[0][1])));
  const gamma=propagation(direct,length,expected);
+ const turned=direct.map((x,i)=>{const r=div(x,direct[0]),a=-Math.atan2(r.im,r.re);return a+2*Math.PI*Math.round((gamma.im*length[i]-a)/(2*Math.PI))});
+ // The transmission of both directions is set by all lines together, e^-γl each, in the sense of least squares (D. F. Williams,
+ // J. C. M. Wang, U. Arz, IEEE Trans. MTT 51(12), 2003, 10.1109/TMTT.2003.819211, eq. 2, over these two factors alone). Taking it
+ // from the first line alone would put the whole error of its two connections into every result.
+ const ideal=length.map(l=>exp(scale(gamma,-l))),power=ideal.reduce((n,e)=>n+magnitude(e)**2,0),over=(i:0|1,j:0|1)=>scale(plain.reduce((n,x,a)=>add(n,mul(conjugate(ideal[a]),x[i][j])),zero),1/power);
+ const k=div(one,over(1,0)),product=div(over(0,1),k);
  const seen1=div(sub(m,a12),sub(one,mul(a21,m))),seen2=div(add(b21,n),add(one,mul(b12,n)));
  if(magnitude(seen1)<1e-8||magnitude(seen2)<1e-8)throw Error('Multiline reflect unresolved');
  const p0=sqrt(mul(div(seen1,seen2),product)),g0=div(seen1,p0);
@@ -107,7 +112,7 @@ export function prepareMultilineTrl(input:MultilineTrlInput){
  const p=alignment>0?p0:scale(p0,-1),q=div(product,p),solvedReflect=div(seen1,p),correct=(s:ComplexMatrix)=>corrected(s,p,q,k);
  const perLine=lines.map((l,index)=>{const e=exp(scale(gamma,-length[index])),s=correct(l.measured);return {index,lengthM:l.lengthM,maxComplexSResidual:Math.max(magnitude(s[0][0]),magnitude(s[1][1]),magnitude(sub(s[0][1],e)),magnitude(sub(s[1][0],e)))};});
  const factor=input.outputPlane==='thru-ends'?exp(scale(gamma,-lines[0].lengthM)):one;
- return {diagnostics:{gammaPerM:gamma,perLine,solvedReflect,isolation:input.isolation,outputPlane:input.outputPlane},apply:(dut:ComplexMatrix)=>correct(dut).map(r=>r.map(x=>mul(x,factor)))};
+ return {diagnostics:{gammaPerM:gamma,/** Phase of every line over the first, which needs no length beyond the whole turns. */turned,perLine,solvedReflect,isolation:input.isolation,outputPlane:input.outputPlane},apply:(dut:ComplexMatrix)=>correct(dut).map(r=>r.map(x=>mul(x,factor)))};
 }
 /** Two independent matrices whose form with both a and b is zero. */
 function orthogonal(a:Two,b:Two):readonly [Two,Two]{

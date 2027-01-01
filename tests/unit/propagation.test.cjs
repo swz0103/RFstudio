@@ -1,6 +1,6 @@
 // The propagation of the lines is followed from one frequency to the next, without a limit for the speed.
 const test = require('node:test'), assert = require('node:assert/strict');
-const at = p => require('../../build/packages/' + p), { CLEAR, expectation, nearestPropagation, toldApart } = at('calibration/propagation'), { runCalibration } = at('calibration/workflow'), { cascadeScattering } = at('rf-core/two-port');
+const at = p => require('../../build/packages/' + p), { CLEAR, expectation, nearestPropagation, toldApart } = at('rf-core/propagation'), { runCalibration } = at('calibration/workflow'), { cascadeScattering } = at('rf-core/two-port');
 const c = (re, im = 0) => ({ re, im }), C = 299792458, TAU = 2 * Math.PI, wave = (g, l) => c(Math.exp(-g.re * l) * Math.cos(g.im * l), -Math.exp(-g.re * l) * Math.sin(g.im * l));
 
 test('the nearest whole turn and the wave that runs along the line', () => {

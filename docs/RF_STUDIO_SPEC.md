@@ -203,12 +203,14 @@ RF-05 二埠穩定度、增益、K/Δ/μ 等以已知定義、線性 S 參數、
 
 ### 傳輸線特性（C09）
 
-- 單線或同截面的兩條線：要知道共同的正實參考阻抗、線端參考面與長度（公尺），且線必須均勻、互易。
-- 兩條線時 `MΔ = M長·M短⁻¹`，`Zc = ±√(B/C)`，`γ = acosh((A+D)/2)/Δ長`；分支由宣告的相速範圍決定，不唯一、幾乎沒有傳輸或接近半波長時拒絕。
-- 兩端接頭未知但相同時，MΔ 只差一個相似變換：能得到 γ，不能得到絕對 Zc，也不可用對稱假設補出來。
+- 單線或同截面的兩條線：要知道共同的正實參考阻抗與長度（公尺），且線必須均勻、互易。單線的檔案必須校正到線的兩端。
+- 兩條線時 `MΔ = M長·M短⁻¹`，γ 取自 MΔ 的特徵值；兩個波裡取最接近 `S21長/S21短` 的那個。整數圈由前一個頻率的結果按比例推估，第一個估計來自相位對頻率的斜率，或使用者填的等效介電常數。
+- 兩端接頭未知但相同時，MΔ 只差一個相似變換：能得到 γ，不能得到絕對 Zc，也不可用對稱假設補出來。介面要先選「接頭還在裡面」，只給等效介電常數與損耗。
+- 校正到線的兩端時，各頻率的 `Y = γ·√(C/B)` 依 `|sinh γℓ|²` 加權，合成 `Y = jω·C₁(jω/ω₀)^(−κ)`（κ ≥ 0，Huber 權重），再由 `Zc = γ/Y` 得到阻抗與 R、L、G、C。每個頻率自己的 `√(B/C)` 另外畫出來，也寫進輸出檔。
+- 一定寫出讀值的起伏與介質損耗；量到的損耗是負的時，說明接頭還在檔案裡，或校正誤差比介質損耗大。不設通過或不通過的門檻。
 - TRL 的絕對阻抗要另有依據：`Zc = γ/(G+jωC)`，G=0 必須明示為近似。沒有依據時只輸出以線為基準的結果，不默默當成 50 Ω。介面的做法見「TRL 線的阻抗」。
 - 隨頻率變化的 Zc 不等於校正件定義裡的單一 Offset Z0。
-- 依據：[NIST 傳輸線特性](https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=3071)、[SOLT/TRL 阻抗萃取（2023）](https://doi.org/10.3390/mi14010215)、[Keysight TRL/LRM](https://helpfiles.keysight.com/csg/N1930xB/VNACalAndMeas/TRL_and_LRM_Calibration.htm)。
+- 依據：`docs/EVIDENCE.md` 的「傳輸線的量測」、[NIST 傳輸線特性](https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=3071)、[SOLT/TRL 阻抗萃取（2023）](https://doi.org/10.3390/mi14010215)、[Keysight TRL/LRM](https://helpfiles.keysight.com/csg/N1930xB/VNACalAndMeas/TRL_and_LRM_Calibration.htm)。
 
 ### TRL 的線長
 
@@ -222,9 +224,10 @@ RF-05 二埠穩定度、增益、K/Δ/μ 等以已知定義、線性 S 參數、
 
 ### TRL 的傳播常數
 
-- 線的量測只能把 γℓ 定到差整圈，也分不出兩個特徵值誰是誰。兩件事都由「最接近預期值」決定（`packages/calibration/propagation.ts` 的 `nearestPropagation`）。
+- 線的量測只能把 γℓ 定到差整圈，也分不出兩個特徵值誰是誰。兩件事都由「最接近預期值」決定（`packages/rf-core/propagation.ts` 的 `nearestPropagation`）。
 - 預期值是最近一次分得清楚的結果，照頻率比例放大；分得清楚的意思是最好的一對線 `|sin(βΔℓ)|` 大於 sin 20°。第一個頻率用檔案算出的平均波速，檔案看不出來時才用填的等效介電常數。不限制波速的範圍。
 - 依據：Hatab、Gadringer、Bösch（2023，DOI 10.1109/TIM.2023.3296123，式 15）；逐點沿用和作者公開的程式、scikit-rf 相同；20° 到 160° 是 Keysight TRL 的線長規則。
+- 多線 TRL 的穿透大小由全部的線一起決定（最小平方，Williams、Wang、Arz 2003，DOI 10.1109/TMTT.2003.819211，式 2），不以最短的線為準。用到的線長由線自己決定（`packages/calibration/line-lengths.ts`，Reynoso-Hernández 2002，DOI 10.1109/LMWC.2002.804572）：填的長度只決定公尺的大小和直通的位置，結果的說明寫出量測顯示的長度。
 - 證據：NIST mds2-2808 的薄金線，100 MHz 時波速不到 50 GHz 的一半（`tests/reference/reference_nist_2808.py`），見 [EVIDENCE](EVIDENCE.md)。
 
 ### TRL 線的阻抗

@@ -1,11 +1,10 @@
-import {type Complex,add,sub,mul,scale,magnitude,assertComplex} from '../rf-core/complex';
+import {type Complex,add,sub,mul,scale,magnitude,assertComplex,sqrt} from '../rf-core/complex';
 import {type ComplexMatrix,solveComplexMatrix} from '../rf-core/matrix';
-import {nearestPropagation} from './propagation';
+import {nearestPropagation} from '../rf-core/propagation';
 import {scatteringToAbcd} from '../rf-core/two-port';
 const one:Complex={re:1,im:0};
 function transpose(a:ComplexMatrix):Complex[][]{return [[a[0][0],a[1][0]],[a[0][1],a[1][1]]];}
 function chain(s:ComplexMatrix,z:number):Complex[][]{const a=scatteringToAbcd(s,z);return [[a[0][0],scale(a[0][1],1/z)],[scale(a[1][0],z),a[1][1]]];}
-function sqrt(z:Complex):Complex{const r=Math.sqrt(magnitude(z)),a=Math.atan2(z.im,z.re)/2;return {re:r*Math.cos(a),im:r*Math.sin(a)};}
 /** Keep numerical gate unchanged; expose measured magnitude for diagnosis. */
 export class TrlDeterminantError extends Error{
  constructor(readonly determinantResidual:number,readonly solveRcond:number){super('TRL line pair determinant inconsistent with common reciprocal line');this.name='TrlDeterminantError';}

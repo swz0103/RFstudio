@@ -10,10 +10,11 @@ from pathlib import Path
 import numpy as np
 import skrf as rf
 from skrf.calibration import NISTMultilineTRL,unterminate
+from line_sets import GRAZ
 from reference_multiline_joint import compare_joint
 ROOT=Path(__file__).resolve().parents[2]
 REV='fb73c1c563bec2c82749ad005df73cfd7c5ff29e'
-FILES={'MPI_line_0200u.s2p':'a5e423560269e1fcdfb8f399164330d6ae18077a','MPI_line_0450u.s2p':'0a7741b89c23f055f0309765b90a70abde7084d3','MPI_line_0900u.s2p':'d88a44140772b97dfb0566d09dbdb7f138e7475b','MPI_line_1800u.s2p':'22a9cb246aaa854b910a2511c8d3d3fa7368113e','MPI_line_3500u.s2p':'7d2998a6a4a8aadd64329eb7d20d0d267eed82e6','MPI_line_5250u.s2p':'567fdacdf91762be13270e9d73d545eb4021934a','MPI_short.s2p':'2ae603204d1e92cd24cb3c7f9c893e20ddaee029','VNA_switch_term.s2p':'bb3a8bf0f56610c1bb41f2cf3f82b3c42987a979'}
+FILES=GRAZ['MPI']['files']
 base='https://raw.githubusercontent.com/ZiadHatab/multiline-trl-calibration/'+REV+'/s2p_example_2/'
 with tempfile.TemporaryDirectory() as tmp:
  nets={};meta={}
@@ -39,12 +40,12 @@ with tempfile.TemporaryDirectory() as tmp:
  print(json.dumps({k:v for k,v in report.items() if k not in ['reference_s','frequency_Hz','files']}))
  joint=compare_joint(lines[:5],short,lines[-1],[200e-6,450e-6,900e-6,1800e-6,3500e-6],-100e-6,st)
  (out/'tug-mpi-multiline.json').write_text(json.dumps(joint,indent=2,allow_nan=False))
- print(json.dumps(dict(dataset='TU Graz MPI multiline',**{k:v for k,v in joint.items() if k!='rows'})),flush=True)
+ print(json.dumps(dict(dataset='TU Graz MPI multiline',**{k:v for k,v in joint.items() if k not in ('rows','first_line_transmission')})),flush=True)
 
  # Author example offset is from the midpoint; translate to the product end convention.
  author_plane=compare_joint(lines[:5],short,lines[-1],[200e-6,450e-6,900e-6,1800e-6,3500e-6],0,st,browser_check=True)
  (out/'tug-mpi-multiline-author-plane.json').write_text(json.dumps(author_plane,indent=2,allow_nan=False))
- print(json.dumps(dict(dataset='TU Graz mpi multiline author plane',**{k:v for k,v in author_plane.items() if k!='rows'})),flush=True)
+ print(json.dumps(dict(dataset='TU Graz mpi multiline author plane',**{k:v for k,v in author_plane.items() if k not in ('rows','first_line_transmission')})),flush=True)
 
  # P0 single-line TRL: physical length difference and one speed to
  # start from, no DUT or oracle-derived phase/reflect hint. Use the same
@@ -79,7 +80,7 @@ with tempfile.TemporaryDirectory() as tmp:
  assert all(direct_report['valid']);np.testing.assert_allclose(direct.s,expected,rtol=1e-8,atol=1e-10)
  mature_trl=dict(points=len(direct),max_reference_difference=float(np.max(abs(direct.s-expected))),coefficient_max_delta=compare_coefficients(direct_report,independent),scope='Numerical library wrapper parity at virtual midpoint')
  inputs=[dict(thru=[[c(z) for z in row] for row in th.s[i]],line=[[c(z) for z in row] for row in ln.s[i]],dut=[[c(z) for z in row] for row in du.s[i]],measuredPort1Reflect=c(rr.s[i,0,0]),measuredPort2Reflect=c(rr.s[i,1,1]),measuredReflectMatrix=[[c(z) for z in row] for row in rr.s[i]],thruLengthM=0,referenceOhms=float(th.z0[i,0].real),frequencyHz=float(hz),deltaLengthM=delta,measurementState='common-error-boxes-switch-terms-resolved',expectedReflectPhaseRad=np.pi,standardTolerance=.01) for i,hz in enumerate(th.f)]
- js3="const fs=require('node:fs'),{prepareMeasuredTrl}=require('./build/packages/calibration/trl-known-reflect'),{expectation}=require('./build/packages/calibration/propagation'),e=expectation(Number(process.argv[1]));process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(0,'utf8')).map(q=>{try{const p=prepareMeasuredTrl({...q,expectedPerM:e.at(q.frequencyHz)});e.learn(q.frequencyHz,p.gammaPerM,[0,q.deltaLengthM]);return {status:'ok',value:p.apply(q.dut)}}catch(e){return {status:'refused',diagnostic:e.message}}})));"
+ js3="const fs=require('node:fs'),{prepareMeasuredTrl}=require('./build/packages/calibration/trl-known-reflect'),{expectation}=require('./build/packages/rf-core/propagation'),e=expectation(Number(process.argv[1]));process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(0,'utf8')).map(q=>{try{const p=prepareMeasuredTrl({...q,expectedPerM:e.at(q.frequencyHz)});e.learn(q.frequencyHz,p.gammaPerM,[0,q.deltaLengthM]);return {status:'ok',value:p.apply(q.dut)}}catch(e){return {status:'refused',diagnostic:e.message}}})));"
  actual=json.loads(subprocess.run(['node','-e',js3,str(speed)],cwd=ROOT,input=json.dumps(inputs),text=True,capture_output=True,check=True).stdout)
  accepted=[];points=[];mismatches=0
  for i,q in enumerate(actual):

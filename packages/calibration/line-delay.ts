@@ -34,8 +34,9 @@ function eigenvalues(thru:ComplexMatrix,long:ComplexMatrix):readonly [Complex,Co
 }
 /** How many seconds later a line lets a wave out than the thru does; below zero when it is the shorter one. Nobody has to
  * know a length for that. S21 tells roughly how many, as it holds the connectors as well; the eigenvalues of TRL, from which
- * these drop out, tell exactly. Nothing when the two do not behave like lines. */
-export function lineDelay(hz:ArrayLike<number>,thru:(i:number)=>ComplexMatrix|undefined,line:(i:number)=>ComplexMatrix|undefined):number|undefined{
+ * these drop out, tell exactly. Nothing when the two do not behave like lines. Frequencies far apart cannot tell a delay from one
+ * that is a whole turn per step longer; then it is the one nearest to `near`. */
+export function lineDelay(hz:ArrayLike<number>,thru:(i:number)=>ComplexMatrix|undefined,line:(i:number)=>ComplexMatrix|undefined,near?:number):number|undefined{
  const step=Math.max(1,Math.ceil(hz.length/600)),use:{w:number;r:Complex;both:readonly [Complex,Complex]}[]=[];let turned=0,over=0,was:{w:number;r:Complex}|undefined;const gaps=Array.from({length:hz.length-1},(_,i)=>hz[i+1]-hz[i]).sort((a,b)=>a-b),usual=gaps[gaps.length>>1]??0;
  for(let i=0;i<hz.length;i++){
   const a=thru(i),b=line(i);if(!a||!b||!(hz[i]>0))continue;const q=div(b[1][0],a[1][0]),m=magnitude(q);if(!(m>0&&Number.isFinite(m)))continue;const r=scale(q,1/m),w=TAU*hz[i];
@@ -46,7 +47,8 @@ export function lineDelay(hz:ArrayLike<number>,thru:(i:number)=>ComplexMatrix|un
  const top=use[use.length-1].w/TAU,about=turned/over,score=(t:number)=>use.reduce((s,u)=>s+u.r.re*Math.cos(u.w*t)-u.r.im*Math.sin(u.w*t),0)/use.length;
  let t=about,best=-2;for(let k=-100;k<=100;k++){const v=about+k*.01/top,s=score(v);if(s>best){best=s;t=v}}
  if(best<.5)return undefined;
- const near=(z:Complex,want:number)=>{const a=-Math.atan2(z.im,z.re);return a+TAU*Math.round((want-a)/TAU)};
- for(let k=0;k<4;k++){let up=0,down=0;for(const u of use){const want=u.w*t,[p,q]=u.both.map(z=>near(z,want)),turn=Math.abs(p-want)<=Math.abs(q-want)?p:q,weight=Math.sin(turn)**2;up+=weight*u.w*turn;down+=weight*u.w*u.w}if(down>0)t=up/down}
+ if(near!==undefined&&usual>0){const other=t+Math.round((near-t)*usual)/usual;if(score(other)>best-1e-9)t=other}
+ const nearest=(z:Complex,want:number)=>{const a=-Math.atan2(z.im,z.re);return a+TAU*Math.round((want-a)/TAU)};
+ for(let k=0;k<4;k++){let up=0,down=0;for(const u of use){const want=u.w*t,[p,q]=u.both.map(z=>nearest(z,want)),turn=Math.abs(p-want)<=Math.abs(q-want)?p:q,weight=Math.sin(turn)**2;up+=weight*u.w*turn;down+=weight*u.w*u.w}if(down>0)t=up/down}
  return t;
 }

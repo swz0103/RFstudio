@@ -7,43 +7,23 @@ the product finds the delays from the files.
 
 1. Every frequency of every calibration has to have an answer.
 2. The resistor, corrected by the product, against the program of the authors of the method (pinned, see
-   reference_published_tug.py), which follows the propagation from point to point by itself.
+   reference_published_tug.py), which follows the propagation from point to point by itself. That program takes the
+   transmission from the first line; here it is set by all lines, as in the product, by a calculation of its own.
 3. Single-line TRL with the first line as the thru and each of the others: every frequency where the two lines are told
    apart (20 to 160 degrees) has to have an answer, with the propagation of all lines together up to a quarter turn.
 The resistor takes no part in any solution. No physical value of it is claimed."""
-import hashlib,io,json,subprocess,tempfile,zipfile
-import os,sys;sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'))
-from public_data import urlopen
+import json,subprocess,tempfile
 from pathlib import Path
 import numpy as np
 import skrf as rf
 from skrf.calibration import unterminate
-from reference_published_tug import published_tug
+from line_sets import LINES,PIN,URL,calibrations
+from reference_published_tug import level,published_tug,shown_lengths
 ROOT=Path(__file__).resolve().parents[2]
-URL='https://data.nist.gov/od/ds/mds2-2808/Raw%20S%20parameters%20of%20Parylene%20C%20devices.zip'
-PIN='83ba111a1701647e40272d2c9ae7300746dca3c95c16e5cf6a4253d855b1ac5a'
-CHIP='/Au reference chip/'
-LIMIT=1e-9
-LINES=[f'L{i}' for i in range(1,8)]
+# The product takes one round from the delays to the lengths. Another round, which is what the check does, may still move them
+# a little: 5 µm is the way of light in 17 fs.
+LIMIT,LENGTH_LIMIT=1e-9,5e-6
 LIGHT=299792458.
-def table(data):
-    """Columns as the files have them: frequency in GHz, then S11, S21, S12, S22."""
-    x=np.array([[float(v) for v in line.split()] for line in data.decode('latin1').splitlines() if line.strip() and line.strip()[0] not in '#!'])
-    return x[:,0]*1e9,(x[:,1::2]+1j*x[:,2::2])[:,[0,2,1,3]].reshape(-1,2,2)
-def calibrations():
-    """The distinct calibrations: one of the folders repeats another one."""
-    with urlopen(URL,timeout=120) as response:data=response.read(16*1024*1024+1)
-    assert hashlib.sha256(data).hexdigest()==PIN,hashlib.sha256(data).hexdigest()
-    with zipfile.ZipFile(io.BytesIO(data)) as held:
-        seen=set()
-        for first in sorted(n for n in held.namelist() if CHIP in n and n.endswith('_L1_g5_HF.s2p') and '/SW_' not in n):
-            day=first[:first.index(CHIP)];chip=first[len(day+CHIP):].split('_')[0];read=lambda part:held.read(f'{day}{CHIP}{part}')
-            files={k:read(f'{chip}_{k}_g5_HF.s2p') for k in (*LINES,'S1','Rs')};mark=hashlib.sha256(files['L3']).hexdigest()
-            if mark in seen:continue
-            seen.add(mark);f,_=table(files['L1']);switch=table(read(f'SW_{chip}_L1_g5_HF_corrected.s2p'))[1]
-            # Which of the two columns belongs to which port is not documented. This order is the one of NIST's mds2-2970;
-            # the check of the product for swapped files has to agree with it, for every calibration by itself.
-            yield f'{day}, chip {chip}',f,{k:table(v)[1] for k,v in files.items()},(switch[:,1,0],switch[:,0,0])
 JS="""
 const fs=require('node:fs'),B='./build/packages/calibration/',{runCalibration,delaysOf,timedLines}=require(B+'workflow'),{switchCheck}=require(B+'switch-check');
 const {name,hz,nets,gammas}=JSON.parse(fs.readFileSync(process.argv[1],'utf8')),f=Float64Array.from(hz),fifty={re:50,im:0};
@@ -52,7 +32,7 @@ const two=k=>({network:net(k,2,nets[k]),ports:[0,1]}),short=two('S1').network,re
 const held=Object.fromEntries(Object.keys(nets).map(k=>[k,two(k)]));
 (async()=>{
  const all=['L1','L2','L3','L4','L5','L6','L7'],solve=async ids=>{const picks=ids.map(k=>held[k]),delays=delaysOf(picks,switches);if(typeof delays==='string')throw Error(delays);
-  const {lengths,...timed}=timedLines(delays),o=await runCalibration({method:ids.length>2?'mtrl':'trl',dut:held.Rs,lines:picks.map((p,k)=>({lengthM:lengths[k],picks:[p]})),...timed,reflect,reflectKind:'short',plane:'thru-midpoint',switches});return {delays,rows:o.rows.map(r=>({hz:r.hz,s:r.s,gamma:r.gamma,reason:r.reason,weak:r.weak}))}};
+  const {lengths,...timed}=timedLines(delays),o=await runCalibration({method:ids.length>2?'mtrl':'trl',dut:held.Rs,lines:picks.map((p,k)=>({lengthM:lengths[k],picks:[p]})),...timed,reflect,reflectKind:'short',plane:'thru-midpoint',switches});return {delays,lengths:o.lengths,rows:o.rows.map(r=>({hz:r.hz,s:r.s,gamma:r.gamma,reason:r.reason,weak:r.weak}))}};
  const check=order=>switchCheck([{lines:all.map(k=>held[k].network),gammas:order.map(k=>switches[k].network)}]),turned=[check([0,1]),check([1,0])];
  const many=await solve(all),single={};for(const k of all.slice(1))single[k]=await solve(['L1',k]);
  process.stdout.write(JSON.stringify({many,single,turned}));
@@ -72,7 +52,10 @@ def check(name,f,raw,switch):
     # The same delays as lengths for the program of the authors. Of the short only the two reflections, as the product takes
     # them: nothing passes it, so there is nothing for the switch terms to change.
     net=lambda m:unterminate(rf.Network(f=f,f_unit='hz',s=m,z0=50),*terms);short=rf.Network(f=f,f_unit='hz',s=raw['S1']*np.eye(2),z0=50)
-    lengths=[t*LIGHT for t in got['many']['delays']];theirs,their_gamma,meta=published_tug([net(raw[k]) for k in LINES],short,net(raw['Rs']),lengths,0,None,1+0j)
+    lengths=got['many']['lengths'];theirs,solved,their_gamma,meta=published_tug([net(raw[k]) for k in LINES],short,net(raw['Rs']),lengths,0,None,1+0j)
+    # The lengths that the product found have to be those that come out of the lines as the authors' program corrects them.
+    again=shown_lengths(f,solved,lengths,their_gamma);length_gap=float(max(abs(again-lengths)));assert length_gap<LENGTH_LIMIT,(name,length_gap)
+    theirs=level(theirs,solved,lengths,their_gamma)
     gap=np.abs(s-theirs).max((1,2));assert gap.max()<LIMIT,(name,float(gap.max()),float(f[gap.argmax()]))
     # Slowing down: the speed at each frequency against the one at 50 GHz.
     speed=f/gamma.imag;slow=speed/np.interp(50e9,f,speed);beta=gamma.imag;clear=none=wrong=0

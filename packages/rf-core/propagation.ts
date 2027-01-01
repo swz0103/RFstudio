@@ -1,4 +1,4 @@
-import {type Complex,scale,sub,magnitude} from '../rf-core/complex';
+import {type Complex,scale,sub,magnitude} from './complex';
 const TAU=2*Math.PI;
 /** Lines are told apart well when the phase between two of them is at least this far from a multiple of half a turn: 20° to
  * 160°, the usual rule for TRL (Keysight, and Engen and Hoer 1979, 10.1109/TMTT.1979.1129778, on the eigenvalues that meet). */

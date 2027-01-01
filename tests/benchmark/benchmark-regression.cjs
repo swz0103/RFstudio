@@ -9,7 +9,17 @@ const sizes=[10000,100000],features=['complex-div','parse','trace-db','trace-pha
 // smith, 2026-12: the grid thins toward high impedance; the path of the data curve is the same, character by character.
 // xy, 2026-12: a long line keeps the points of each half unit of the frame instead of each 1/800 of the list. Against the picture with every point,
 // pixels that differ by more than 32/255: 278 before and 28 now at 10,000 points, 92,640 and 11,795 at 100,000.
+// trl-multiline, trl-unknown, trl-repeat-dut, 2027-01: the propagation is followed from point to point, and the transmission comes from all lines. On
+// these lines without errors the calibrated devices differ by at most 9e-16 and the propagation by 4e-14; the multiline diagnostics hold the phases too.
+// line-single, line-two, 2027-01: the rows have other fields, for the line that all frequencies give together. The propagation differs by at most 1e-10 of itself.
 const reviewed={
+ 'af986aae2fb91ace819970455e8455f8b729c2fbafc5dc3b05acf87141ef169e':'39aa7a02c0ad29d0278105f2f13f1f11353e015e635dfd813e7c292f3eea9fb7',
+ '64ade4821daa1447971384e5a825f957ac2c6828ff5d77d5c552bbac295337cc':'dc6fec41dc8a67e7dd69fe5ec6a3e3d8d8970da208ef329966fecfa94b74b460',
+ 'b488931f1eb50966c6d81c4b04ebbf2eda2ff4cae796d49797add844f73df87f':'13b4426a051048ba41181232b5c6f22099c0d1839d95ad4447c83101a127db6b',
+ '9228381a12a4771da3010de6be5ee13f791e2129bcb38bdd3f0377db93463a95':'e5f521981e3d11f60290b353ef8d8030021099d2c93a8990428022230ddbf5a8',
+ 'efe8ad609bd0ded959507fe054d6b9e406c09fc7a7131a12ca8be2973cf6cae8':'67f645e25b31d32211f27704fb5c7c6b1c6507e62fd546e0db88e731b9828aa7',
+ '1241701b6e8e86afef7c238cfdb0de52d3a6477b973751f0f1dcd59f08c040df':'4585988118b3a088615549f4281311dd8bfddce11463f8f49b67b30d6443a2e8',
+ '355a38e8ff5324369c74fc0ebcf44a2d06a4e1bae7bcd5d040ff4ca418010d92':'447349ea2d297d4d242fa9a0585ac4ef7360d98297c093c762b3120383a07849',
  '1444dc6c1af4543602c76943de00aea0adddbd4f4679e3c4be9e30aee9c41a3e':'2cd3320756aa8fea5138609926b7dffc5be12a060ab78c71dd0ad49e20c15e26',
  'df5948e17a436762eb0639897877b0250669a0b142c6c5c0d7fb58dc2ea1d501':'71b5a4734b25ae412c32f6231b638a6b34f98b39d0729684ab6bca2ed0b9c3fb',
  '0c4ba9b494436ab7fc31cd93a81afef6b0ba846cdb4283e0827e2f679f67cd00':'47831cf29da6ae775dcc21830ba767dc2052b39fa163450777d71b1580e384c8',
@@ -74,9 +84,9 @@ function runChild(root,kind,count){
  }
  else if(kind==='line-single'||kind==='line-two'){
   const file=path.join(root,'packages/analysis/line-sweep.js');if(!fs.existsSync(file))return {status:'not-available'};
-  const {characterizeLineSweep}=require(file),v=2e8,make=(length,sourceId)=>{const data=new Float64Array(count*8);for(let i=0;i<count;i++){const p=-2*Math.PI*n.freqHz[i]*length/v;for(const k of [2,4]){data[i*8+k]=Math.cos(p);data[i*8+k+1]=Math.sin(p);}}return {...n,data,sourceId,mask:new Uint8Array(count*4).fill(1)};};
-  const input={longer:make(.04,'long'),lengthM:.04,referencePlane:'calibrated-line-ends',phaseVelocityMin:1.99e8,phaseVelocityMax:2.01e8,...(kind==='line-two'?{shorter:{network:make(.01,'short'),lengthM:.01}}:{})};
-  fn=()=>{const rows=[...characterizeLineSweep(input)];assert.equal(rows.length,count);assert.ok(rows.every(q=>q.status==='ok'));return rows;};
+  const {characterizeLineSweep,characterizeLine}=require(file),v=2e8,make=(length,sourceId)=>{const data=new Float64Array(count*8);for(let i=0;i<count;i++){const p=-2*Math.PI*n.freqHz[i]*length/v;for(const k of [2,4]){data[i*8+k]=Math.cos(p);data[i*8+k+1]=Math.sin(p);}}return {...n,data,sourceId,mask:new Uint8Array(count*4).fill(1)};};
+  const input={longer:make(.04,'long'),lengthM:.04,referencePlane:'calibrated-line-ends',phaseVelocityMin:1.99e8,phaseVelocityMax:2.01e8,calibratedEnds:true,permittivity:(299792458/v)**2,...(kind==='line-two'?{shorter:{network:make(.01,'short'),lengthM:.01}}:{})};
+  fn=()=>{const rows=characterizeLine?characterizeLine(input).rows:[...characterizeLineSweep(input)];assert.equal(rows.length,count);assert.ok(rows.every(q=>q.status==='ok'));return rows;};
  }
  const times=[];let hash,bytes;
  for(let i=0;i<8;i++){global.gc?.();const t=performance.now(),v=fn(),elapsed=performance.now()-t;const h=digest(v);if(hash!==undefined)assert.equal(h,hash,kind+' repeat changed');hash=h;bytes=typeof v==='string'?Buffer.byteLength(v):null;if(i>=1)times.push(elapsed);}

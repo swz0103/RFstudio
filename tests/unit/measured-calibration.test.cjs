@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const B='../../build/packages/',{parseTouchstone}=require(B+'parsers/touchstone');
 const {calibrateTrlSweep}=require(B+'calibration/trl-sweep'),{calibrateMultilineDutSweep}=require(B+'calibration/trl-multiline-sweep');
-const {characterizeLineSweep,MEASURED_LINE_TOLERANCE}=require(B+'analysis/line-sweep');
+const {characterizeLine}=require(B+'analysis/line-sweep');
 const root=path.join(__dirname,'../fixtures/measured');let id=0;
 const read=f=>parseTouchstone(path.basename(f),fs.readFileSync(path.join(root,f),'utf8'),f+'#'+(++id));
 const median=v=>[...v].sort((a,b)=>a-b)[v.length>>1],abs=z=>Math.hypot(z.re,z.im),ok=rows=>rows.filter(q=>q.status==='ok');
@@ -43,14 +43,12 @@ test('multiline TRL: held-out 50 mm PCB line is matched and nearly lossless in t
  assert.ok(good.length>=.95*rows.length,String(good.length));
  const band=good.filter(q=>q.frequencyHz>=1e9&&q.frequencyHz<=15e9);assert.ok(median(band.map(q=>abs(q.calibrated[0][0])))<.08);
 });
-test('line characterization accepts measured lines and marks half-wave regions',()=>{
- const longer=read('wafer-lines/Cascade_line_1800u.s2p'),shorter={network:read('wafer-lines/Cascade_line_0450u.s2p'),lengthM:.45e-3};
- for(const pair of [undefined,shorter]){
-  const input={longer,lengthM:1.8e-3,...(pair?{shorter:pair}:{}),referencePlane:'calibrated-line-ends',phaseVelocityMin:1.15e8,phaseVelocityMax:1.5e8};
-  assert.equal(ok([...characterizeLineSweep(input)]).length,0);
-  const rows=[...characterizeLineSweep({...input,modelTolerance:MEASURED_LINE_TOLERANCE})],good=ok(rows);assert.ok(good.length>=.9*rows.length);
-  const clear=good.filter(q=>!q.value.nearHalfWave),near=good.filter(q=>q.value.nearHalfWave);
-  assert.ok(near.length>0);assert.ok(Math.abs(median(clear.map(q=>q.value.characteristicOhms.re))-50)<2);
+test('line characterization of measured lines on a wafer: 50 Ω from one line and from two',()=>{
+ const longer=read('wafer-lines/Cascade_line_1800u.s2p'),short=read('wafer-lines/Cascade_line_0450u.s2p');
+ for(const input of [{longer,lengthM:1.8e-3},{longer:short,lengthM:.45e-3},{longer,lengthM:1.8e-3,shorter:{network:short,lengthM:.45e-3}}]){
+  const {rows,law}=characterizeLine({...input,calibratedEnds:true}),good=ok(rows);assert.equal(good.length,rows.length);
+  const clear=good.filter(q=>!q.weak);assert.ok(Math.abs(median(clear.map(q=>q.line.ohms.re))-50)<1);assert.ok(law.rawLossTangent>0&&law.misfit<.05);
+  // Near a half wave one frequency alone is far off; the line through all of them is not.
+  assert.ok(Math.max(...clear.map(q=>Math.abs(q.line.ohms.re-50)))<3);const far=get=>Math.max(...good.filter(q=>q.weak!=='short').map(q=>Math.abs(get(q).re-50)));assert.ok(far(q=>q.line.ohms)<far(q=>q.seenOhms)/2,far(q=>q.line.ohms)+' '+far(q=>q.seenOhms));
  }
- for(const modelTolerance of [0,-1,1,NaN])assert.ok(ok([...characterizeLineSweep({longer,lengthM:1.8e-3,referencePlane:'calibrated-line-ends',phaseVelocityMin:1.15e8,phaseVelocityMax:1.5e8,modelTolerance})]).length===0);
 });
