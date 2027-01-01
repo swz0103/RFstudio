@@ -7,7 +7,7 @@ import {act,el,refill} from '../dom';
 import {frac,steps,v} from '../cal/formulas';
 import {shortName} from '../files';
 import type {BenchHost} from '../host';
-import {BLUE,ghz,number,ORANGE,plain,show} from './frame';
+import {DARK,ghz,number,ORANGE,plain,show} from './frame';
 import {floor,impedance,netValues,NetworkTool,QUANTITIES,rowValues,trace,type Quantity,type Row} from './network-tool';
 type Kind='s'|'z'|'y'|'abcd';
 const KINDS=[['s','S'],['z','Z'],['y','Y'],['abcd','ABCD']] as const,CHAIN=['A','B','C','D'];
@@ -42,6 +42,6 @@ export class MatrixTool extends NetworkTool{
    const curves=[...this.shown].flatMap(key=>{const [i,j]=key.split(',').map(Number),c=this.tint(this.shown,key),s=this.name(i,j,p),now=trace('n'+key,other?`${s} ${z} Ω`:s,c,this.view,rowValues(list,i,j));return other?[{...trace('o'+key,`${s} ${show(from)} Ω`,c,this.view,netValues(n,i,j)),dash:'5 3',width:1.2},now]:[now]});
    this.draw(curves,this.strip(list),floor(curves,this.view),[],this.view==='smith'?'smith':'xy');return}
   const values=rowValues(list,ci,cj),label=this.name(ci,cj,p),u=this.unit(ci,cj),part=(id:'re'|'im',text:string,color:string)=>({id,name:`${label} ${text}`,color,axis:'left' as const,xLabel:'頻率 (GHz)',yLabel:label+(u?` (${u})`:''),points:values.map(q=>({x:q.hz/1e9,y:q.v?q.v[id]:NaN}))});
-  this.draw(rows.length<2?[]:[part('re','實部',BLUE),part('im','虛部',ORANGE)],this.strip(list));
+  this.draw(rows.length<2?[]:[part('re','實部',DARK),part('im','虛部',ORANGE)],this.strip(list));
  }
 }

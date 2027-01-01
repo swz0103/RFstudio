@@ -22,7 +22,7 @@ const f = Array.from({ length: 40 }, (_, i) => 1 + i / 4), loss = (a, b) => [['f
   const paste = async t => { await p.evaluate(v => { const a = document.createElement('textarea'); window.before = document.activeElement; a.id = 'copied'; a.value = v; document.body.append(a); a.select(); }, t); await p.keyboard.press('Control+c'); await p.evaluate(() => { document.getElementById('copied').remove(); window.before.focus(); }); await p.keyboard.press('Control+v'); };
   await p.goto(url); await p.locator('#bench').waitFor();
   // Without a file: a blank table, or one from the clipboard.
-  await button('新增空白表格').click(); await cell(0, 0).click(); await paste('1\t2\n3\t4'); assert.equal(await text(1, 1), '4'); await p.reload(); await p.locator('#bench').waitFor();
+  await button('空白表格').click(); await cell(0, 0).click(); await paste('1\t2\n3\t4'); assert.equal(await text(1, 1), '4'); await p.reload(); await p.locator('#bench').waitFor();
   await p.locator('#file').setInputFiles([csv('board_1.csv', loss(-.3, -.05)), csv('board_2.csv', loss(-.5, -.02)), csv('map.csv', [['x', 'y', 'z'], ...Array.from({ length: 30 }, (_, i) => [i % 6, Math.floor(i / 6), i])])]);
   await p.waitForFunction(() => /已匯入/.test(document.getElementById('status')?.textContent ?? '')); await table(p, 'board_1');
 
@@ -58,11 +58,11 @@ const f = Array.from({ length: 40 }, (_, i) => 1 + i / 4), loss = (a, b) => [['f
   }
 
   // Words: a column of the file, an empty column that takes them, sorting and filtering by them.
-  await go(p, '檔案'); await p.locator('#file').setInputFiles([csv('samples.csv', [['date', 'x', 'sample', 'y'], ['2026-12-01', 1, 'W3', 5], ['2026-12-02', 2, 'W1', 6], ['2026-12-03', 3, 'W2', 7]])]); await table(p, 'samples'); assert.deepEqual([await text(0, 0), await text(0, 1), await text(0, 2), await text(0, 3)], ['2026-12-01', '1', 'W3', '5']); assert.match(await head(), /4 欄/);
+  await go(p, '首頁'); await p.locator('#file').setInputFiles([csv('samples.csv', [['date', 'x', 'sample', 'y'], ['2026-12-01', 1, 'W3', 5], ['2026-12-02', 2, 'W1', 6], ['2026-12-03', 3, 'W2', 7]])]); await table(p, 'samples'); assert.deepEqual([await text(0, 0), await text(0, 1), await text(0, 2), await text(0, 3)], ['2026-12-01', '1', 'W3', '5']); assert.match(await head(), /4 欄/);
   await cell(1, 2).click(); await p.keyboard.type('W9 重測'); await p.keyboard.press('Enter'); assert.equal(await text(1, 2), 'W9 重測'); await p.locator('.w-win.on .b-col-add button').click(); await p.keyboard.press('Escape'); await cell(0, 4).click(); await p.keyboard.type('good'); await p.keyboard.press('Enter'); assert.equal(await text(0, 4), 'good'); assert.match(await cell(0, 4).getAttribute('class'), /words/);
   await cell(0, 3).click(); await p.keyboard.type('bad'); await p.keyboard.press('Enter'); await p.waitForFunction(() => /不是數字/.test(document.getElementById('status').textContent)); await p.keyboard.press('Escape'); assert.equal(await text(0, 3), '5');
   await cell(0, 2).click(); await tool(p, '排序').click(); await item('由小到大'); assert.equal(await text(0, 2), 'W2'); await tool(p, '篩選').click(); await p.locator('.b-ask input').fill('重測'); await p.keyboard.press('Enter'); await p.waitForFunction(() => document.querySelectorAll('.w-win.on .b-table td[data-c="2"]').length <= 2); assert.equal(await text(0, 2), 'W9 重測'); await shot('words'); await button('全部列出').click();
-  await tool(p, '畫成圖表').click(); await p.locator('.b-stage svg [data-plot-curve]').first().waitFor(); await table(p, 'board_2');
+  await tool(p, '畫成曲線圖').click(); await p.locator('.b-stage svg [data-plot-curve]').first().waitFor(); await table(p, 'board_2');
   pass('words and dates stand beside the numbers and are edited, sorted and searched');
 
   // Pasting a block, a blank table, order and filter.
@@ -83,7 +83,7 @@ const f = Array.from({ length: 40 }, (_, i) => 1 + i / 4), loss = (a, b) => [['f
   await other('分布圖', ['z']); assert.ok(await p.locator('.w-win.on .b-stage [data-bars]').count()); await other('長條圖', ['y']); assert.ok(await p.locator('.w-win.on .b-stage [data-bars]').count()); { await curves(); const wide = () => on('[data-bars] rect').first().evaluate(e => Number(e.getAttribute('width'))), was = await wide(); await styled(p, '長條', async (at, put) => { await put('長條寬度', '38'); await put('長條透明度', '50'); }); assert.ok(Math.abs(await wide() / was - .5) < .06, 'half as wide'); assert.equal(await on('[data-bars]').getAttribute('fill-opacity'), '0.5'); }
   await table(p, 'board_2'); await column('loss').click(); await column('sd').click({ modifiers: ['Control'] }); await button('其他圖').click(); await item('誤差圖'); assert.ok(await p.locator('.w-win.on .b-stage [data-error-bars]').count());
   { await curves(); await styled(p, '誤差棒', async (at, put) => { await color(at('誤差棒顏色'), '#aa0000'); await put('誤差棒粗細', '2'); await put('誤差棒端點長', '0'); }); const e = on('[data-error-bars]'); assert.deepEqual(await e.evaluate(n => [n.getAttribute('stroke'), n.getAttribute('stroke-width'), /h/.test(n.getAttribute('d'))]), ['#aa0000', '2', false]);
-    await props.getByLabel('誤差畫成', { exact: true }).selectOption('band'); await props.getByLabel('填色', { exact: true }).selectOption('zero'); await styled(p, '填色', async (at, put) => { await color(at('填色顏色'), '#00aa55'); await put('填色透明度', '60'); }); assert.ok(await on('path[fill="#00aa55"][fill-opacity="0.4"]').count()); await shot('data-error'); await props.getByLabel('填色', { exact: true }).selectOption(''); await props.getByLabel('誤差畫成', { exact: true }).selectOption('bars'); await button('關閉圖表細節').click(); }
+    await props.getByLabel('誤差畫成', { exact: true }).selectOption('band'); await props.getByLabel('填色', { exact: true }).selectOption('zero'); await styled(p, '填色', async (at, put) => { await color(at('填色顏色'), '#00aa55'); await put('填色透明度', '60'); }); assert.ok(await on('path[fill="#00aa55"][fill-opacity="0.4"]').count()); await shot('data-error'); await props.getByLabel('填色', { exact: true }).selectOption(''); await props.getByLabel('誤差畫成', { exact: true }).selectOption('bars'); await button('關閉曲線圖細節').click(); }
   // Text on the chart: signs, arrow, moving, removal.
   await p.locator('.w-win.on .b-stage svg').first().click({ button: 'right', position: { x: 420, y: 300 } }); await item('加文字'); await p.locator('.b-note-entry').fill('S_{21} \\Omega'); await p.keyboard.press('Enter');
   const note = p.locator('.b-chart-note'); assert.equal(await note.locator('text').textContent(), 'S21 Ω'); await note.dblclick(); await button('箭頭').click(); await note.locator('path').first().waitFor({ state: 'attached' });
@@ -100,14 +100,14 @@ const f = Array.from({ length: 40 }, (_, i) => 1 + i / 4), loss = (a, b) => [['f
   pass('one figure becomes a one-page vector PDF of its own size');
 
   // Fit: known parameters come back, for both files.
-  await analysis(p, '曲線擬合'); const own = p.locator('.b-tool-own'), value = async n => Number((await own.locator('.b-value').filter({ has: p.getByText(n, { exact: true }) }).locator('b').innerText()).replace('−', '-'));
+  await analysis(p, '公式擬合'); const own = p.locator('.b-tool-own'), value = async n => Number((await own.locator('.b-value').filter({ has: p.getByText(n, { exact: true }) }).locator('b').innerText()).replace('−', '-'));
   assert.match(await own.locator('h1').innerText(), /進來$/); await own.getByRole('button', { name: '選檔案', exact: true }).first().click(); await p.locator('.b-pick').getByText('board_2', { exact: true }).click();
   await own.getByLabel('公式', { exact: true }).fill('p*sqrt(x) + q*x'); await p.keyboard.press('Enter'); assert.ok(Math.abs(await value('p') + .5) < .002); assert.ok(Math.abs(await value('q') + .02) < .001); assert.equal(await own.locator('h1').innerText(), '自訂公式擬合');
   await own.getByRole('button', { name: /也照樣擬合/ }).click(); assert.equal(await own.locator('.b-fit-files tbody tr').count(), 4); const [d] = await Promise.all([p.waitForEvent('download'), button('輸出表格').click()]); assert.match(fs.readFileSync(await d.path(), 'utf8'), /board_1/);
   await own.getByLabel('公式', { exact: true }).fill('p*sqrt('); await p.keyboard.press('Enter'); assert.equal(await own.locator('h1').innerText(), '還不能擬合');
   pass('a typed formula is fitted with its errors, for every file alike');
   // Digits of a column: what is shown changes, the numbers do not, and undo takes it back.
-  await nav('圖表'); await table(p, 'board_2'); const head2 = p.locator('.w-win.on .b-table th[data-h="1"]'), format = async (style, n) => { await head2.click({ button: 'right' }); await item('數字格式'); const box = p.locator('.b-look'); await box.getByLabel('數字寫法').selectOption(style); if (n !== undefined) { await box.getByLabel('數字位數').fill(String(n)); await p.keyboard.press('Enter'); } await p.keyboard.press('Escape'); }, was = await text(1, 1);
+  await nav('曲線圖'); await table(p, 'board_2'); const head2 = p.locator('.w-win.on .b-table th[data-h="1"]'), format = async (style, n) => { await head2.click({ button: 'right' }); await item('數字格式'); const box = p.locator('.b-look'); await box.getByLabel('數字寫法').selectOption(style); if (n !== undefined) { await box.getByLabel('數字位數').fill(String(n)); await p.keyboard.press('Enter'); } await p.keyboard.press('Escape'); }, was = await text(1, 1);
   await format('fixed', 2); assert.match(await text(1, 1), /^-?\d+\.\d\d$/); await format('sci', 3); assert.match(await text(1, 1), /^-?\d\.\d{3}e/); await shot('data-digits'); await format('', undefined); assert.equal(await text(1, 1), was);
   pass('the digits of a column are chosen');
   assert.deepEqual(errors, []); await b.close();

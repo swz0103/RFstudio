@@ -5,7 +5,7 @@ export const originPalette=['#000000','#e00000','#0033cc','#008a00','#cc00cc','#
 /** Classic RF Studio order, kept for plots that use the classic appearance. */
 export const classicPalette=['#315d89','#b46d60','#548b78','#8568a6','#b18a3d','#287c9b'] as const;
 /** Workbench colours in fixed order; checked for colour-vision separation and contrast on white. */
-export const benchPalette=['#1f5fa8','#d6453d','#0f9d78','#8a55d0','#b8860b','#d6458b'] as const;
+export const benchPalette=['#2b3035','#d6453d','#0f9d78','#8a55d0','#b8860b','#d6458b'] as const;
 /** Starting points of a workbench chart; everything in them can be changed one by one. */
 export type Look='paper'|'open';
 export function lookAppearance(look:Look,keep?:Appearance):Appearance{

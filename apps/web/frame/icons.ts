@@ -100,6 +100,8 @@ export const ICONS:Readonly<Record<string,string>>={
  swap:'<path d="M4 8.500h14M14.500 5 18 8.500 14.500 12M20 15.500H6M9.500 12 6 15.500 9.500 19"/>',
  array:'<rect x="3.500" y="3.500" width="7" height="7" rx="1"/><rect x="13.500" y="3.500" width="7" height="7" rx="1"/><rect x="3.500" y="13.500" width="7" height="7" rx="1"/><rect x="13.500" y="13.500" width="7" height="7" rx="1"/>',
  unlock:'<rect x="5" y="11" width="14" height="9.500" rx="1.500"/><path d="M8 11V8a4 4 0 0 1 7.500-2"/>',
+ files:'<path d="M8 3.500h7l4.500 4.500v9.500H8zM15 3.500V8h4.500"/><path d="M5 7.500v13h10"/>',
+ extract:'<path d="M4 19c4 0 4-12 8-12M12 7h8"/><circle cx="8" cy="14" r="1.800"/><circle cx="15" cy="7" r="1.800"/><path d="M4 4v16h16"/>',
  layers:'<path d="m12 4 9 4.500-9 4.500-9-4.500zM3.500 13 12 17.500 20.500 13M3.500 17 12 21.500 20.500 17"/>',
  route:'<circle cx="5" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6h5v12h5"/>',
  flow:'<rect x="3" y="8.500" width="5" height="7" rx="1"/><rect x="16" y="8.500" width="5" height="7" rx="1"/><path d="M8 12h7M12.500 9.500 15 12l-2.500 2.500"/>',

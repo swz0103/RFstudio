@@ -63,7 +63,7 @@ test('JSON project export is reopened by the public reader with its view, plots 
   const actual=await unpackProject(json);
   assert.deepEqual(actual,{sources:[a,b],plots:[plot],view,plotView:plot.id,overviewColumns:2});
   assert.equal(resolveCurves(actual.plots[0],lookup(actual.sources))[0].points[1].y,-180);
-  await assert.rejects(packJsonProject([a],[xy],{...view,sourceId:'missing'}),/圖表來源錯誤/);
+  await assert.rejects(packJsonProject([a],[xy],{...view,sourceId:'missing'}),/曲線圖來源錯誤/);
 });
 
 test('16 MiB source can exceed the JSON file-size limit and must use binary for a lossless round trip',async()=>{

@@ -33,7 +33,7 @@ export function chartGeometry(p:Pick<Plot,'settings'|'aspectRatio'>&Partial<Pick
   const bottomExtra=cfg.legend==='bottom'?(p.aspectRatio===undefined?Math.max(0,lh-30):visibleCount?lh:0):0;
   const H=p.aspectRatio===undefined?(cfg.legend==='bottom'?base+bottomExtra:Math.max(base,lh+60)):Math.round(w/p.aspectRatio);
   const h=p.aspectRatio===undefined?base:H-bottomExtra;
-  if(p.aspectRatio!==undefined&&(h<300||(cfg.legend!=='bottom'&&cfg.legend!=='none'&&lh+60>H)))throw Error('圖表比例無法容納圖例，請增加高度或調整圖例欄數');
+  if(p.aspectRatio!==undefined&&(h<300||(cfg.legend!=='bottom'&&cfg.legend!=='none'&&lh+60>H)))throw Error('曲線圖比例無法容納圖例，請增加高度或調整圖例欄數');
   const head=open?legendHead(cfg,visibleCount,w-side-(dual?side:30),dual):0;
   return {legendY:p.aspectRatio===undefined?h-40:h-8,head,layout:{width:w,height:h,left:side,right:dual?side+key:open?30:22,top:(open?(cfg.appearance?.title?70:45)+head*20:45)+(look?.title?roomOf(look,'title'):0),bottom:65+below},H,cols,lw,lh,style,cx:w/2,cy:h/2-5,radius:Math.min(350,h/2-58)};
 }

@@ -28,12 +28,12 @@ const kill = dir => { let n = 0; for (const pid of readdirSync('/proc').filter(v
     p.on('pageerror', e => errors.push(String(e))); await p.goto(url); await p.locator('#bench').waitFor();
     const status = () => p.locator('#status').textContent(), idle = () => p.waitForFunction(() => !document.querySelector('#bench').inert);
     const said = async t => { await p.waitForFunction(v => document.getElementById('status').textContent.includes(v), t).catch(async e => { throw new Error(`waited for 「${t}」, the page says 「${await status()}」`, { cause: e }); }); await idle(); };
-    const menu = async n => { await p.evaluate(() => { document.getElementById('status').textContent = ''; }); await p.locator('.b-name').click(); await p.locator('.b-menu').getByText(n, { exact: true }).click(); };
+    const menu = async n => { await p.evaluate(() => { document.getElementById('status').textContent = ''; }); if (!await p.locator('.b-name').isVisible()) await p.locator('.b-nav').getByText('曲線圖', { exact: true }).click(); await p.locator('.b-name').click(); await p.locator('.b-menu').getByText(n, { exact: true }).click(); };
     const go = n => p.locator('.b-nav').getByText(n, { exact: true }).click();
     return { ctx, p, status, said, menu, go, state: () => p.locator('.b-saved').textContent(),
-      add: async () => { await go('圖表'); await p.getByRole('button', { name: '新增圖表或表格', exact: true }).click(); await p.getByRole('menuitem', { name: '直角座標圖' }).click(); await idle(); },
-      charts: async () => { await go('圖表'); await idle(); return (await p.locator('.w-stat .b-tab[data-k^="p:"]').evaluateAll(a => a.map(e => e.textContent))).length; },
-      recents: async () => { await go('檔案'); return p.locator('.w-item b').allTextContents(); } };
+      add: async () => { await go('曲線圖'); await p.getByRole('button', { name: '新增曲線圖或表格', exact: true }).click(); await p.getByRole('menuitem', { name: '直角座標圖' }).click(); await idle(); },
+      charts: async () => { await go('曲線圖'); await idle(); return (await p.locator('.w-stat .b-tab[data-k^="p:"]').evaluateAll(a => a.map(e => e.textContent))).length; },
+      recents: async () => { await go('首頁'); return p.locator('.w-item b').allTextContents(); } };
   };
   try {
     if (kind === 'chromium') { // Only Chromium lets a test set how much room there is. It remembers the room for a while, so the limit comes first.
@@ -50,7 +50,7 @@ const kill = dir => { let n = 0; for (const pid of readdirSync('/proc').filter(v
     }
     const dir = await profile(); let w = await open(dir); const crash = async () => { assert.ok(kill(dir)); await wait(300); w = await open(dir); };
     await w.p.locator('#file').setInputFiles(sweep('lost.s1p', 1, 3)); await w.said('已匯入'); await w.add(); const had = await w.charts(); await wait(2500); await crash();
-    assert.deepEqual(await w.recents(), ['lost']); await w.p.getByRole('option', { name: 'lost' }).dblclick(); await w.said('已打開 lost'); assert.equal(await w.charts(), had); assert.notEqual(await w.state(), '已存檔'); pass('work that was never saved comes back after a crash');
+    assert.deepEqual(await w.recents(), ['lost']); await w.p.locator('.w-open').filter({ hasText: 'lost' }).click(); await w.said('已打開 lost'); assert.equal(await w.charts(), had); assert.notEqual(await w.state(), '已存檔'); pass('work that was never saved comes back after a crash');
     for (const [name, done, back, opened] of [['存一份在瀏覽器', '讀回確認', '還原瀏覽器裡的那份', '已還原'], ...(kind === 'firefox' ? [] : [['儲存', '已儲存到', '開啟專案', '已開啟']])]) {
       await w.menu(name); await w.said(done); const seen = [];
       for (let i = 0; i < ROUNDS; i++) {
@@ -64,7 +64,7 @@ const kill = dir => { let n = 0; for (const pid of readdirSync('/proc').filter(v
       for (let i = 0; i < ROUNDS; i++) {
         const before = await w.charts(), bytes = await readFile(file); await w.add(); await wait(2500); await w.menu('儲存'); await wait(i * 30); await crash();
         assert.ok(bytes.equals(await readFile(file))); await w.p.locator('#file').setInputFiles(file); await w.said('已開啟'); assert.equal(await w.charts(), before, 'the file downloaded before is whole');
-        const [name] = await w.recents(); w.p.once('dialog', d => d.accept()); await w.p.getByRole('option', { name, exact: true }).first().dblclick(); await w.said(`已打開 ${name}`); const now = await w.charts(); assert.equal(now, before + 1, 'the chart added since is there'); seen.push(now - before); await save();
+        const [name] = await w.recents(); w.p.once('dialog', d => d.accept()); await w.p.locator('.w-open').filter({ has: w.p.locator('b').getByText(name, { exact: true }) }).first().click(); await w.said(`已打開 ${name}`); const now = await w.charts(); assert.equal(now, before + 1, 'the chart added since is there'); seen.push(now - before); await save();
       }
       pass(`儲存 as a download, killed in the middle ${ROUNDS} times: the earlier file is whole and the work comes back (${seen.join(' ')})`);
     }

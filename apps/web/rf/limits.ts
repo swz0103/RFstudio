@@ -21,7 +21,7 @@ const range=([a,b]:readonly [number,number])=>`${show(a/1e9)}–${show(b/1e9)} G
 /** Pass or fail of a measurement against a specification. */
 export class LimitsTool extends ToolFrame{
  protected get single(){return true}
- private readonly store=kept('limits','規格判定的設定',{rows:[],files:[],shown:''},true);private seen:LimitSettings|undefined;
+ private readonly store=kept('limits','規格檢查的設定',{rows:[],files:[],shown:''},true);private seen:LimitSettings|undefined;
  private readonly why=()=>undefined;/** Pictures in one document must not share names. */private drawn=0;
  /** Files judged together, in the order they were chosen. */private get group():readonly string[]{return this.store.value.files}
  private together(ids:readonly string[]){const s=this.store.value,files=ids.length>1?[...ids]:[];if(JSON.stringify(files)===JSON.stringify(s.files))return;s.files=files;this.store.save()}
@@ -41,7 +41,7 @@ export class LimitsTool extends ToolFrame{
   const several=table.length>1,whole=table.map(q=>this.sum(q.verdicts)),of=(v:Verdict['state'])=>whole.filter(w=>w===v).length;
   const report=act('輸出報告',()=>{
    const old=this.store.value.report??{title:'',operator:localStorage.getItem('rf-report-operator')??'',note:''},limits=rows.map(limit),project=(this.host.save().name??'').replace(/\.rfproject$/i,'');
-   openReport({words:old,numbers:()=>this.report(table,rows,ends),name:w=>`${w.title||(several?`${table.length} 個檔案`:shortName(f.source))} 規格判定報告`.replace(/[\\/:*?"<>|]/g,'_'),
+   openReport({words:old,numbers:()=>this.report(table,rows,ends),name:w=>`${w.title||(several?`${table.length} 個檔案`:shortName(f.source))} 規格檢查報告`.replace(/[\\/:*?"<>|]/g,'_'),
     pages:w=>reportPages(table.map(q=>{const c=figure(q.file.net,q.verdicts);return this.page(q,limits,l=>label(l.i+','+l.j),this.figure.picture('report'+this.drawn++,c,dbFloor(c),{width:760,height:330}))}),w,project),
     save:w=>{this.store.value.report=w;this.store.save();try{localStorage.setItem('rf-report-operator',w.operator)}catch{/* Typed again next time. */}}});
   },'b-primary');report.disabled=!rows.length||table.some(q=>q.verdicts.some(v=>typeof v==='string'));
@@ -58,13 +58,13 @@ export class LimitsTool extends ToolFrame{
    const v=verdicts[k],num=(key:'db'|'from'|'to',name:string)=>{const e=entry(`第 ${k+1} 條${name}`,r[key].replace('-','−'),t=>{r[key]=t.trim().replace('−','-');save()},true);if(key!=='db')e.placeholder=show(ends[key==='from'?0:1]/1e9);return e},bad=typeof v==='string',options=(names.includes(r.param)?names:[r.param,...names]).map(p=>[p,label(p)] as const);
    return el('div','b-limit',el('div','',choice(`第 ${k+1} 條參數`,options,r.param,p=>{r.param=p;save()}),choice(`第 ${k+1} 條方向`,[['max','低於'],['min','高於']] as const,r.side,s=>{r.side=s;save()}),num('db','數值'),el('span','','dB'),iconAct('close',`刪除第 ${k+1} 條`,()=>{rows.splice(k,1);save()})),
     el('div','',num('from','開始'),el('span','','–'),num('to','結束'),el('span','','GHz'),el('b',bad?'':v.state,bad?v:this.verdict(v))));
-  }),act(rows.length?'加一條':'加一條規格',()=>{const last=rows[rows.length-1];if(last)rows.push({...last});else add('0,0','max','');save();if(!last)this.form.querySelector<HTMLInputElement>('[aria-label="第 1 條數值"]')?.focus()},rows.length?'b-link b-blue':'b-primary'),before?.rows.length?act(`用上次的 ${before.rows.length} 條規格`,()=>{rows.push(...before.rows);save()},'b-link b-blue'):'',
+  }),act(rows.length?'加一條':'加一條規格',()=>{const last=rows[rows.length-1];if(last)rows.push({...last});else add('0,0','max','');save();if(!last)this.form.querySelector<HTMLInputElement>('[aria-label="第 1 條數值"]')?.focus()},rows.length?'b-link b-accent':'b-primary'),before?.rows.length?act(`用上次的 ${before.rows.length} 條規格`,()=>{rows.push(...before.rows);save()},'b-link b-accent'):'',
    ...(several?[el('p','b-opt-head','一起判定的檔案'),el('div','b-judged',...table.map((q,k)=>{const b=act('',()=>{this.chosen=q.file.source.id;this.render()},'b-tab'),w=whole[k];b.append(el('span','',shortName(q.file.source)),el('b',w??'',w?STATE[w]:''));b.title=shortName(q.file.source);b.setAttribute('aria-pressed',String(q.file.source.id===f.source.id));return b}))]:[]),this.more(all,f));
  }
  /** Worst answer of a file over all rows of the specification. */
  private sum(v:readonly (Verdict|string)[]):Verdict['state']|undefined{if(!v.length||v.some(q=>typeof q==='string'))return undefined;const s=v.map(q=>(q as Verdict).state);return s.includes('fail')?'fail':s.every(q=>q==='pass')?'pass':'partial'}
  private more(all:readonly NetFile[],f:NetFile):HTMLElement|string{
-  if(all.length<2)return '';const b=act(this.group.length>1?'換一起判定的檔案':'一起判定多個檔案',()=>openPicker(this.host,b,'一起判定的檔案',()=>all.map(({source,net})=>({id:source.id,name:shortName(source),net,best:false,reason:net.ports===f.net.ports?undefined:`${net.ports} 埠檔，這裡要 ${f.net.ports} 埠`,info:[`${net.ports} 埠`,frequencyRange(net.freqHz.at(0)??0,net.freqHz.at(net.freqHz.length-1)??0),`${net.freqHz.length} 點`]})),'',()=>{},{on:this.group.length>1?this.group:[f.source.id],set:ids=>{this.together(ids);if(ids.length&&!ids.includes(this.chosen))this.chosen=ids[0];this.render()}}),'b-link b-blue');
+  if(all.length<2)return '';const b=act(this.group.length>1?'換一起判定的檔案':'一起判定多個檔案',()=>openPicker(this.host,b,'一起判定的檔案',()=>all.map(({source,net})=>({id:source.id,name:shortName(source),net,best:false,reason:net.ports===f.net.ports?undefined:`${net.ports} 埠檔，這裡要 ${f.net.ports} 埠`,info:[`${net.ports} 埠`,frequencyRange(net.freqHz.at(0)??0,net.freqHz.at(net.freqHz.length-1)??0),`${net.freqHz.length} 點`]})),'',()=>{},{on:this.group.length>1?this.group:[f.source.id],set:ids=>{this.together(ids);if(ids.length&&!ids.includes(this.chosen))this.chosen=ids[0];this.render()}}),'b-link b-accent');
   b.setAttribute('aria-haspopup','listbox');return el('div','b-cal-links',b);
  }
  private verdict(v:Verdict){return STATE[v.state]+(v.state==='pass'||v.state==='fail'?` ${v.margin!<0?'差':'餘'} ${amount(Math.abs(v.margin!))} dB`:v.missing?` ${range(v.missing)}`:'')}
@@ -79,6 +79,6 @@ export class LimitsTool extends ToolFrame{
  }
  private report(table:readonly {file:NetFile;verdicts:readonly (Verdict|string)[]}[],rows:readonly Row[],ends:readonly [number,number]){
   const several=table.length>1,wide=table[0].file.net.ports>9?',':'';
-  this.csv((several?`${table.length} 個檔案`:shortName(table[0].file.source))+'_規格判定.csv',[[...(several?['檔案']:[]),'參數','條件','限制 (dB)','開始 (GHz)','結束 (GHz)','結果','最差值 (dB)','最差頻率 (GHz)','餘量 (dB)','誤差較大的點','缺資料 (GHz)'],...table.flatMap(({file,verdicts})=>rows.map((r,k)=>{const v=verdicts[k] as Verdict;return [...(several?[shortName(file.source)]:[]),'S'+r.param.split(',').map(x=>+x+1).join(wide),r.side==='max'?'低於':'高於',r.db,r.from||ends[0]/1e9,r.to||ends[1]/1e9,STATE[v.state],v.worst?.toFixed(3)??'',v.at===undefined?'':v.at/1e9,v.margin?.toFixed(3)??'',v.weak??0,v.missing?v.missing.map(q=>q/1e9).join('–'):'']})),[],['檔案','SHA-256'],...table.map(({file:{source:s}})=>[s.name,isOwn(s.id)?'輸入的數值，不是量測檔':s.id]),['程式',madeBy]]);
+  this.csv((several?`${table.length} 個檔案`:shortName(table[0].file.source))+'_規格檢查.csv',[[...(several?['檔案']:[]),'參數','條件','限制 (dB)','開始 (GHz)','結束 (GHz)','結果','最差值 (dB)','最差頻率 (GHz)','餘量 (dB)','誤差較大的點','缺資料 (GHz)'],...table.flatMap(({file,verdicts})=>rows.map((r,k)=>{const v=verdicts[k] as Verdict;return [...(several?[shortName(file.source)]:[]),'S'+r.param.split(',').map(x=>+x+1).join(wide),r.side==='max'?'低於':'高於',r.db,r.from||ends[0]/1e9,r.to||ends[1]/1e9,STATE[v.state],v.worst?.toFixed(3)??'',v.at===undefined?'':v.at/1e9,v.margin?.toFixed(3)??'',v.weak??0,v.missing?v.missing.map(q=>q/1e9).join('–'):'']})),[],['檔案','SHA-256'],...table.map(({file:{source:s}})=>[s.name,isOwn(s.id)?'輸入的數值，不是量測檔':s.id]),['程式',madeBy]]);
  }
 }

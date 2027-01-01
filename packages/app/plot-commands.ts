@@ -38,8 +38,8 @@ export type PlotCommand =
  * rebind and may not alter plot identity, membership or order. */
 export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Plot[]{
  const plots=structuredClone([...current]);
- const locate=(id:string)=>{const index=plots.findIndex(p=>p.id===id);if(index<0)throw Error('圖表不存在');return index;};
- const ensureNew=(id:string)=>{if(plots.some(p=>p.id===id))throw Error('圖表識別重複');};
+ const locate=(id:string)=>{const index=plots.findIndex(p=>p.id===id);if(index<0)throw Error('曲線圖不存在');return index;};
+ const ensureNew=(id:string)=>{if(plots.some(p=>p.id===id))throw Error('曲線圖識別重複');};
  const findTrace=(p:Plot,id:string)=>{const index=p.traces.findIndex(t=>t.id===id);if(index<0)throw Error('曲線不存在');return index;};
  // A zoom belonged to the curves that were there; limits that were typed stay.
  const refit=(p:Plot)=>{if(p.kind!=='xy')return;fillLeft(p);const s=p.settings;if(s)for(const k of ['x','left','right'] as const)s[k]=unzoomed(s[k])};
@@ -62,22 +62,22 @@ export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Pl
   }
   case 'remove':plots.splice(locate(command.id),1);for(const p of plots){if(!p.figure)continue;p.figure.plotIds=p.figure.plotIds.filter(id=>id!==command.id);if(!p.figure.plotIds.length)delete p.figure;}return plots;
   case 'move':
-   locate(command.id);if(command.direction!==-1&&command.direction!==1)throw Error('圖表排序方向錯誤');
+   locate(command.id);if(command.direction!==-1&&command.direction!==1)throw Error('曲線圖排序方向錯誤');
    return movePlot(plots,command.id,command.direction);
   case 'replace':
-   if(command.plots.length!==plots.length||command.plots.some((p,i)=>p.id!==plots[i].id))throw Error('替換不得改變圖表識別或順序');
+   if(command.plots.length!==plots.length||command.plots.some((p,i)=>p.id!==plots[i].id))throw Error('替換不得改變曲線圖識別或順序');
    return structuredClone([...command.plots]);
   case 'plot-unlink-x':{delete plots[locate(command.plotId)].xLink;return plots;}
   case 'plot-sync-x':{
-   if(command.plotIds.length<2||new Set(command.plotIds).size!==command.plotIds.length)throw Error('至少選取兩張不同圖表');
+   if(command.plotIds.length<2||new Set(command.plotIds).size!==command.plotIds.length)throw Error('至少選取兩張不同曲線圖');
    if(command.axis.min===undefined||command.axis.max===undefined)throw Error('同步須明示 X 軸範圍');
    const ids=new Set(command.plotIds);if(command.linkGroup!==undefined){if(!/^[-a-zA-Z0-9_]{1,128}$/.test(command.linkGroup))throw Error('無效聯動群組');for(const p of plots)if(p.xLink===command.linkGroup&&!ids.has(p.id))delete p.xLink;}
-   for(const id of command.plotIds){const p=plots[locate(id)];if(p.kind!=='xy')throw Error('僅支援 XY 圖表同步');const settings=structuredClone(p.settings??defaults());settings.x=structuredClone(command.axis);validateSettings(settings);p.settings=settings;if(command.linkGroup!==undefined)p.xLink=command.linkGroup;else delete p.xLink;}
+   for(const id of command.plotIds){const p=plots[locate(id)];if(p.kind!=='xy')throw Error('僅支援 XY 曲線圖同步');const settings=structuredClone(p.settings??defaults());settings.x=structuredClone(command.axis);validateSettings(settings);p.settings=settings;if(command.linkGroup!==undefined)p.xLink=command.linkGroup;else delete p.xLink;}
    return plots;
   }
   case 'plot-edit':{
    const p=plots[locate(command.plotId)];
-   if(Object.keys(command.patch).some(key=>!plotPatchKeys.has(key)))throw Error('不允許修改圖表識別或資料引用');
+   if(Object.keys(command.patch).some(key=>!plotPatchKeys.has(key)))throw Error('不允許修改曲線圖識別或資料引用');
    const before=JSON.stringify((p.settings??defaults()).x),group=p.xLink;
    Object.assign(p,structuredClone(command.patch));
    if(p.kind!=='xy'){delete p.xLink;delete p.inset;delete p.insets;}
@@ -115,7 +115,7 @@ export function applyPlotCommand(current:readonly Plot[],command:PlotCommand):Pl
   }
   case 'trace-transfer':{
    const from=plots[locate(command.plotId)],to=plots[locate(command.targetId)];
-   if(from===to||from.kind!==to.kind||typeof command.move!=='boolean')throw Error('請選擇另一張相同類型圖表');
+   if(from===to||from.kind!==to.kind||typeof command.move!=='boolean')throw Error('請選擇另一張相同類型曲線圖');
    const i=findTrace(from,command.traceId),trace=structuredClone(from.traces[i]),oldId=trace.id;
    let id=oldId,n=1;while(to.traces.some(t=>t.id===id))id=oldId+'-copy-'+n++;
    trace.id=id;if(trace.fill&&trace.fill.to!==FILL_ZERO)delete trace.fill;

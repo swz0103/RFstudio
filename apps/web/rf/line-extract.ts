@@ -5,7 +5,7 @@ import {index,type NetworkView} from '../../../packages/model/network';
 import {act,refill} from '../dom';
 import {exp,frac,steps,v} from '../cal/formulas';
 import {shortName} from '../files';
-import {BLUE,number,plain,show,type NetFile} from './frame';
+import {DARK,number,plain,show,type NetFile} from './frame';
 import {calm,inside,listed,NetworkTool,stretches} from './network-tool';
 const C=299792458,DB=20/Math.LN10;
 type Ok=Extract<LineSweepRow,{status:'ok'}>;type View='z'|'eps'|'loss'|'r'|'l'|'g'|'c';
@@ -40,6 +40,6 @@ export class LineExtractTool extends NetworkTool{
    act('輸出數值',()=>this.csv(file+'_傳輸線.csv',[['頻率 (Hz)','特性阻抗 實部 (Ω)','特性阻抗 虛部 (Ω)','衰減 (Np/m)','相位常數 (rad/m)','等效介電常數','R (Ω/m)','L (H/m)','G (S/m)','C (F/m)','和均勻線的差異','備註'],...rows.map(r=>r.status==='ok'?[r.frequencyHz,r.value.characteristicOhms.re,r.value.characteristicOhms.im,r.value.gammaPerM.re,r.value.gammaPerM.im,r.effectivePermittivity,r.value.resistanceOhmsPerM,r.value.inductanceHPerM,r.value.conductanceSPerM,r.value.capacitanceFPerM,r.value.modelResidual,brief(r)?'線不夠長':r.value.nearHalfWave?'接近半波長':'']:[r.frequencyHz,'','','','','','','','','','','沒有結果'])]),'b-primary'));
   refill(this.form,...form,this.option('畫出',(Object.keys(SHOWN) as View[]).map(k=>[k,SHOWN[k][0]] as const),this.view,k=>{this.view=k}),this.frequency(n),...(['z','eps','loss','r','l','g','c'] as const).map(k=>this.row(SHOWN[k][0],show(SHOWN[k][2](near)),SHOWN[k][1])),
    steps(b?[['兩條線相除，只留下長度差',v('T','長'),v('T','短','−1'),' = ',v('A'),v('L'),v('A','','−1'),' ,  ',v('λ'),' = ',exp('±γΔℓ')],['相位給介電常數，幅度給損耗',v('γ'),' = ',v('α'),' + j',v('β'),' ,  ',v('ε','eff'),' = (',v('c'),v('β'),' / ',v('ω'),')²']]:[['由 ABCD 得到傳播常數與阻抗',v('A'),' = cosh ',v('γℓ'),' ,  ',v('Z','c'),' = √',frac([v('B')],[v('C')])],['相位給介電常數，幅度給損耗',v('γ'),' = ',v('α'),' + j',v('β'),' ,  ',v('ε','eff'),' = (',v('c'),v('β'),' / ',v('ω'),')²']]));
-  this.draw([{id:'l',name,color:BLUE,axis:'left',xLabel:'頻率 (GHz)',yLabel:name+(unit?` (${unit})`:''),points:rows.map(r=>({x:r.frequencyHz/1e9,y:r.status==='ok'?get(r):NaN}))}],[...lost.map(q=>({...q,color:'#c2352b',text:'沒有結果'})),...weak.map(q=>({...q,color:'#e8a317',text:'誤差較大'}))],calm(pool.map(get)));
+  this.draw([{id:'l',name,color:DARK,axis:'left',xLabel:'頻率 (GHz)',yLabel:name+(unit?` (${unit})`:''),points:rows.map(r=>({x:r.frequencyHz/1e9,y:r.status==='ok'?get(r):NaN}))}],[...lost.map(q=>({...q,color:'#c2352b',text:'沒有結果'})),...weak.map(q=>({...q,color:'#e8a317',text:'誤差較大'}))],calm(pool.map(get)));
  }
 }

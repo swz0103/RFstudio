@@ -26,7 +26,7 @@ export function defaultPresentation():WorkspacePresentation{return {view:null,ov
 export function validatePreview(raw:unknown,ids:ReadonlySet<string>):TraceInput|null {
  if(raw===null)return null;
  const v=raw as Partial<TraceInput>|undefined;
- if(!v||typeof v.sourceId!=='string'||!ids.has(v.sourceId)||typeof v.param!=='string'||typeof v.mode!=='string')throw Error('圖表來源錯誤');
+ if(!v||typeof v.sourceId!=='string'||!ids.has(v.sourceId)||typeof v.param!=='string'||typeof v.mode!=='string')throw Error('曲線圖來源錯誤');
  const projectionVersion=validateProjectionVersion(v.projectionVersion,v.mode);
  return {sourceId:v.sourceId,param:v.param,mode:v.mode,...(projectionVersion===undefined?{}:{projectionVersion})};
 }

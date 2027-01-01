@@ -8,15 +8,15 @@ const go = (page, name) => page.locator('.b-nav').getByText(name, { exact: true 
 const tool = (page, name) => page.locator('.w-rib').getByRole('button', { name, exact: true });
 /** The numbers of a file in their window: as a user does it, two presses on its name. */
 async function table(page, file) {
-  await go(page, '圖表'); if (!await page.locator('.b-chart .b-file').first().isVisible()) await tool(page, '檔案清單').click();
+  await go(page, '曲線圖'); if (!await page.locator('.b-chart .b-file').first().isVisible()) await tool(page, '檔案清單').click();
   await page.locator('.b-chart .b-file').filter({ hasText: file ?? '' }).first().dblclick(); await page.locator('.w-win.on .b-table').waitFor();
 }
 /** The details of the chart, open or opened. */
-async function details(page) { if (!await page.locator('.b-chart .b-props').isVisible()) await tool(page, '圖表細節').click(); }
+async function details(page) { if (!await page.locator('.b-chart .b-props').isVisible()) await tool(page, '曲線圖細節').click(); }
 /** One tool of the 分析 page: choose files, set values, take the exported file. */
 async function analysis(page, name) {
   const button = (n, scope = page) => scope.getByRole('button', { name: n, exact: true }), own = page.locator('.b-tool-own');
-  await go(page, '分析'); await tool(page, name).click();
+  await go(page, '計算'); await tool(page, name).click();
   return {
     own, button: n => button(n, own), title: () => own.locator('h1').innerText(), note: () => own.locator('.b-result-head .b-note').innerText(),
     async pick(file, slot = 0) { await own.locator('.b-field, .b-primary[aria-haspopup]').nth(slot).click(); await page.locator('.b-pick').filter({ has: page.getByText(file, { exact: true }) }).first().click(); },

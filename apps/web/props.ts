@@ -48,7 +48,7 @@ export class PropsPanel {
   const number=(text:string)=>{const v=Number(text.replace('−','-').trim());if(!text.trim()||!Number.isFinite(v)){host.report('請輸入數字');this.render();return undefined}return v};
   const refuse=(why:string)=>{host.report(why);this.render()},tabs=TABS.map(([k,n])=>{const b=act(n,()=>{this.tab=k;this.render()},'b-tab');b.setAttribute('aria-pressed',String(this.tab===k));return b}),body=el('div','b-props-body',...(this.tab==='curves'?this.curves(p,some,trace,number,refuse):this.tab==='marks'?this.marks.render(p,settings,refuse):this.tab==='file'?this.file(p):this.look(p,settings,number,refuse)));
   const {page}=this.out;
-  refill(this.root,el('div','b-props-head',...tabs,this.pin,iconAct('close','關閉圖表細節',this.close)),body,el('div','b-props-out',act('輸出',()=>void this.out.image(p),'b-primary'),act('預覽',()=>previewChart(host,this.out,p.id),'b-second'),choice('檔案格式',FIGURE_FILES,page.format,v=>{this.out.set({format:v});host.redraw()})));
+  refill(this.root,el('div','b-props-head',...tabs,this.pin,iconAct('close','關閉曲線圖細節',this.close)),body,el('div','b-props-out',act('輸出',()=>void this.out.image(p),'b-primary'),act('預覽',()=>previewChart(host,this.out,p.id),'b-second'),choice('檔案格式',FIGURE_FILES,page.format,v=>{this.out.set({format:v});host.redraw()})));
   body.scrollTop=scroll;if(active)this.focus(active);
  }
  private look(p:Plot,settings:(change:(s:Settings)=>void)=>void,number:(text:string)=>number|undefined,refuse:(why:string)=>void):HTMLElement[]{

@@ -9,8 +9,8 @@ export function rank(commands:readonly Command[],query:string,limit=8):Command[]
   .filter(v=>v.s>0).sort((a,b)=>b.s-a.s||a.i-b.i).slice(0,limit).map(v=>v.c);
 }
 export function openSearch(host:BenchHost,commands:readonly Command[],openFile:(id:string)=>void){
- const all=[...commands,...host.plots().map(p=>({name:p.title||'未命名圖表',where:'圖表',run:()=>host.openPlot(p.id)})),...host.sources().map(s=>({name:sourceLabel(s),where:'資料',run:()=>openFile(s.id)}))];
- const d=el('dialog','b-search'),input=el('input'),list=el('div','b-search-list');input.type='search';input.placeholder='找功能、檔案或圖表';input.setAttribute('aria-label','搜尋');d.setAttribute('aria-label','搜尋');
+ const all=[...commands,...host.plots().map(p=>({name:p.title||'未命名曲線圖',where:'曲線圖',run:()=>host.openPlot(p.id)})),...host.sources().map(s=>({name:sourceLabel(s),where:'資料',run:()=>openFile(s.id)}))];
+ const d=el('dialog','b-search'),input=el('input'),list=el('div','b-search-list');input.type='search';input.placeholder='找功能、檔案或曲線圖';input.setAttribute('aria-label','搜尋');d.setAttribute('aria-label','搜尋');
  let hits:Command[]=[],at=0;
  /** Gone at once: the close event comes later, and a new search may be open by then. */
  const shut=()=>{d.close();d.remove()},choose=(c:Command|undefined)=>{if(!c)return;shut();c.run()};

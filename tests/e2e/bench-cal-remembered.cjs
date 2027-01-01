@@ -32,18 +32,18 @@ const pass = n => console.log('PASS', n);
   assert.ok(text.split('! 使用的檔案（SHA-256）\n')[1].includes(`! board.s2p　${crypto.createHash('sha256').update(fs.readFileSync(path.join(data, 'line_10_0mm.s2p'))).digest('hex')}\n`), 'the end proves which file was corrected');
   pass('the exported file states what it rests on');
 
-  await go('圖表'); await go('校正'); assert.equal(await heading(), said, 'the result is still there after a look at another page');
+  await go('曲線圖'); await go('校正'); assert.equal(await heading(), said, 'the result is still there after a look at another page');
   const saved = await project(); await openProject(saved); await go('校正'); await solved(); assert.equal(await heading(), said);
   assert.ok((await output()).equals(first), 'every number is the same'); assert.ok(!/不一樣/.test(await head.innerText())); assert.equal(await p.locator('.w-tabs').getByText('未存檔').count(), 0, 'opening and working it out again changes nothing');
   await button('改設定').click(); await button('標準件與選項').click(); assert.equal(await p.getByLabel('線的阻抗', { exact: true }).inputValue(), '49');
   pass('saved, opened again, and worked out to the same bytes');
 
   // The chart keeps the earlier numbers until the user says otherwise.
-  await button('看結果').click(); await button('畫成圖表').click(); await p.locator('.w-win .b-canvas > svg').waitFor(); await go('校正');
+  await button('校正結果').click(); await button('畫成曲線圖').click(); await p.locator('.w-win .b-canvas > svg').waitFor(); await go('校正');
   await button('改設定').click(); await p.getByLabel('線的阻抗', { exact: true }).fill('45'); await p.keyboard.press('Enter');
-  await p.getByText('設定改過，重新校正後結果才會更新').waitFor(); await button('看結果').click(); assert.match(await head.innerText(), /這是改之前的結果/);
-  await button('重新校正').click(); await head.getByText('改之前').waitFor({ state: 'detached', timeout: 20000 }); assert.match(await head.innerText(), /圖表畫的還是之前的結果/); assert.ok(!(await output()).equals(first));
-  await button('更新圖表').click(); await head.getByText('圖表畫的還是').waitFor({ state: 'detached' });
+  await p.getByText('設定改過，重新校正後結果才會更新').waitFor(); await button('校正結果').click(); assert.match(await head.innerText(), /這是改之前的結果/);
+  await button('重新校正').click(); await head.getByText('改之前').waitFor({ state: 'detached', timeout: 20000 }); assert.match(await head.innerText(), /曲線圖畫的還是之前的結果/); assert.ok(!(await output()).equals(first));
+  await button('更新曲線圖').click(); await head.getByText('曲線圖畫的還是').waitFor({ state: 'detached' });
   pass('a changed setting marks the result and the chart as out of date until both are renewed');
 
   // Settings without a result, and a project without a calibration.

@@ -30,10 +30,10 @@ import * as localFile from './browser/local-file';
 import {csvCell} from '../../packages/format/csv';
 import {el} from './dom';
 import {madeBy} from './program';
-import {diagramPicture,hasDrawing,projectPicture} from './recent';
+import {hasDrawing} from './recent';
 
 const DEMO='# RI GHz S R 75\n1 .1 0 .8 0 .02 0 .2 0\n2 .05 0 .6 0 .02 0 .3 0\n3 .2 0 .4 0 .01 0 .1 0';
-const ACTIONS:Partial<Record<PlotCommand['type'],string>>={add:'新增圖表',duplicate:'複製圖表',remove:'刪除圖表','trace-add':'加入曲線','trace-remove':'移除曲線','trace-view':'換資料或格式','trace-edit':'改曲線樣式','trace-order':'改曲線順序','plot-edit':'改圖表設定','marker-add':'加標記'};
+const ACTIONS:Partial<Record<PlotCommand['type'],string>>={add:'新增曲線圖',duplicate:'複製曲線圖',remove:'刪除曲線圖','trace-add':'加入曲線','trace-remove':'移除曲線','trace-view':'換資料或格式','trace-edit':'改曲線樣式','trace-order':'改曲線順序','plot-edit':'改曲線圖設定','marker-add':'加標記'};
 const shortFile=(n:string)=>n.length>24?n.slice(0,23)+'…':n;
 /** The storage of the browser or the disk is full; each browser has its own English words for it. */
 const full=(e:unknown):boolean=>e instanceof Error&&(e.name==='QuotaExceededError'||full(e.cause));
@@ -106,7 +106,7 @@ export class Project {
  resolve(p:Plot,available:readonly Source[]=this.workspace.sources):Curve[]{const byId=new Map(available.map(s=>[s.id,s]));return resolveCurves(p,id=>{const s=byId.get(id);return s?this.view(s,available):undefined},this.projections)}
  /** Selection stored with the project, for tools that start from the current file. */
  private first(s:Source):TraceInput{const d=this.view(s);return d.net?{sourceId:s.id,param:'0,0',mode:'db',projectionVersion:2}:{sourceId:s.id,param:String(Math.min(1,d.table.columns.length-1)),mode:'table:0:0'}}
- private readonly verify=(v:TraceInput)=>{const d=this.lookup(v.sourceId);if(!d)throw Error('圖表來源錯誤');validateSelection(v,d,'xy')};
+ private readonly verify=(v:TraceInput)=>{const d=this.lookup(v.sourceId);if(!d)throw Error('曲線圖來源錯誤');validateSelection(v,d,'xy')};
  active(){return this.workspace.presentation.view?.sourceId??this.workspace.sources[0]?.id??''}
  async load(files:readonly ImportFile[],recipe?:Recipe){
   if(!files.length)return;
@@ -152,12 +152,12 @@ export class Project {
  // ---- Charts and history ----
  /** The change is committed before anything is drawn, so a drawing error never undoes it. */
  dispatch(command:PlotCommand,selectAfter?:string):boolean{
-  if(this.busy)return false;let committed=false;this.action=ACTIONS[command.type]??'編輯圖表';
+  if(this.busy)return false;let committed=false;this.action=ACTIONS[command.type]??'編輯曲線圖';
   try{
    committed=this.workspace.executePlotCommand(command,p=>{const c=this.resolve(p);validateMarkers(p,c);renderPlot(p,c)});if(!committed)return true;
    if(selectAfter!==undefined)this.workspace.setPresentation({...this.workspace.presentation,plotView:selectAfter},this.verify);
    this.edited();this.on.draw();return true;
-  }catch(e){this.on.report((committed?'已套用，但畫面更新失敗：':'圖表命令失敗：')+say(e));return false}
+  }catch(e){this.on.report((committed?'已套用，但畫面更新失敗：':'曲線圖命令失敗：')+say(e));return false}
  }
  openPlot(id:PlotView){if(this.busy)return;try{if(this.workspace.setPresentation({...this.workspace.presentation,plotView:id},this.verify)){this.sync();this.on.draw()}}catch(e){this.on.report(say(e))}}
  /** Settings of the analysis tools. Without files or charts there is nothing to save yet: the browser keeps them for the next time. */
@@ -263,8 +263,8 @@ export class Project {
   if(w.sources.reduce((n,s)=>n+sourceByteLength(s),0)>RECENT_BYTES){this.unprotected('專案較大，不會自動備份');return}
   try{
    const id=this.recentId,name=(this.name??(w.sources[0]?sourceLabel(w.sources[0]):undefined)??w.plots[0]?.title??(hasDrawing(w.diagram)?w.diagram.pages[0].name:'')).replace(/\.[^.]+$/,'')||'未命名';
-   const s={...w.snapshot(),program:madeBy},plot=s.plots.find(p=>p.id===s.plotView&&p.traces.length)??s.plots.find(p=>p.traces.length),picture=plot?projectPicture(plot,this.resolve(plot,s.sources)):diagramPicture(s.diagram);
-   await rememberProject({id,name,at:Date.now(),picture,archive:await this.pack(s)});if(id===this.recentId)this.recentRevision=revision;this.warned='';this.on.remembered();
+   const s={...w.snapshot(),program:madeBy};
+   await rememberProject({id,name,at:Date.now(),archive:await this.pack(s)});if(id===this.recentId)this.recentRevision=revision;this.warned='';this.on.remembered();
   }catch(e){this.unprotected(full(e)?'瀏覽器空間不足，無法自動備份':'無法自動備份')}
  }
  /** Said once for each project and reason: from here on only a saved file survives a crash. */

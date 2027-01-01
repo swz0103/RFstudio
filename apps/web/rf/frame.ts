@@ -7,7 +7,8 @@ import {DOUBTFUL,type NetworkView} from '../../../packages/model/network';
 import {csvCell,csvField} from '../../../packages/format/csv';
 import {download} from '../browser/export';
 import {FigureView,type Band} from '../cal/figure-view';
-import {curves,fileField,openPicker,outline} from '../cal/picker';
+import {fileField,openPicker} from '../cal/picker';
+import {icon} from '../frame/icons';
 import {act,choice,el,entry,press,refill} from '../dom';
 import {dropPlace} from '../drop-place';
 import {frequencyRange,shortName} from '../files';
@@ -15,11 +16,11 @@ import type {BenchHost} from '../host';
 import {chartable,type Figure} from '../../../packages/chart/figure-table';
 import {isOwn,ownFiles,ownRows,pasteIn,typeIn} from './own-data';
 import {chartsFor,figureToChart} from './to-chart';
-interface Ready{readonly id:string;readonly name:string;readonly info:string;readonly net?:NetworkView|undefined;/** Curve of a file without a network. */readonly points?:Curve['points']|undefined}
+interface Ready{readonly id:string;readonly name:string;readonly info:string;readonly net?:NetworkView|undefined}
 /** One RF tool: the answer as the headline, one picture, and what it depends on beside it. */
 export interface RfTool{readonly root:HTMLElement;label:string;open():void;/** The files that come next were asked for here, so the tool uses them. */expect():void;/** What was asked for is no longer waited for. */forget():void;/** Files have arrived. */receive(ids:readonly string[]):void;/** These files take the place of what the tool showed. */showFiles(ids:readonly string[]):void;/** Text pasted while the tool is on screen. */paste(text:string):void}
 export {remembered,type NetFile} from './remembered';
-export const RED='#cf3b2e',GREEN='#1b8a4b',BLUE='#1f5fa8',ORANGE='#d6453d';
+export const RED='#cf3b2e',GREEN='#1b8a4b',DARK='#2b3035',ORANGE='#d6453d';
 /** Said wherever a result is read from a file with points that its calibration does not vouch for. */
 export const doubtNote=(n:NetworkView)=>{let k=0;for(const q of n.quality??[])if(q===DOUBTFUL)k++;return k?`　${k} 個不可信的點沒有採用`:''};
 /** Some instruments write their files against 1 Ω, whatever the real impedance was. Where ohms matter, 50 Ω is taken and said. */
@@ -33,7 +34,7 @@ export abstract class ToolFrame implements RfTool{
  /** Name of the tool, for the files and charts it makes. */
  label='';
  /** The chart that results are added to; empty for a new one. */
- protected into='';private asked=false;private picture?:Figure;private readonly toChart=act('畫成圖表',()=>void this.plotFigure(),'b-link');
+ protected into='';private asked=false;private picture?:Figure;private readonly toChart=act('畫成曲線圖',()=>void this.plotFigure(),'b-link');
  constructor(protected readonly host:BenchHost,protected readonly chart?:()=>void){this.toChart.hidden=true;this.figure=new FigureView(host);this.main.append(this.figure.root);this.root.append(this.head,el('div','b-design-body',this.main,this.form))}
  private waiting:((ids:readonly string[])=>void)|undefined;
  open(){this.render()}
@@ -52,7 +53,7 @@ export abstract class ToolFrame implements RfTool{
  protected suits():string{return ''}
  private place():HTMLElement|null{
   if(!this.chart)return null;const all=chartsFor(this.host);if(!this.asked||!all.some(([id])=>id===this.into)&&this.into)this.into=this.suits();if(!all.length)return null;
-  const c=choice('畫在哪張圖',[['','畫成新圖表'],...all.map(([id,t])=>[id,'加進「'+t+'」'] as const)],this.into,v=>{this.into=v;this.asked=true});c.classList.add('b-target');return c;
+  const c=choice('畫在哪張圖',[['','畫成新曲線圖'],...all.map(([id,t])=>[id,'加進「'+t+'」'] as const)],this.into,v=>{this.into=v;this.asked=true});c.classList.add('b-target');return c;
  }
  private async plotFigure(){
   const f=this.picture,s=this.host.sources().find(q=>q.id===this.chosen);if(!f||!chartable(f))return;
@@ -107,6 +108,6 @@ export abstract class ToolFrame implements RfTool{
   this.title(text,note,...this.ways(id=>this.use(id)).map(([t,run])=>act(t,run)),pick??(field?act('選檔案',()=>field.querySelector('button')?.click(),'b-primary'):act('匯入檔案',()=>{this.expect();press('file')},'b-primary')));this.form.classList.toggle('none',!field||!!pick);this.head.querySelector('.b-target')?.remove();this.draw([]);
   const list=this.ready();this.figure.root.hidden=true;
   if(!list.length){const place=dropPlace('把檔案拖到這裡',some?'專案裡的檔案這個工具用不上，原因在「選檔案」裡':'');place.classList.add('b-ready');this.main.append(place);return}
-  this.main.append(el('div','b-ready',el('p','',this.prompt),...list.map(q=>{const b=act('',()=>this.begin(q.id),'b-ready-file');b.title=q.name;b.append(q.net?curves({id:q.id,name:q.name,best:false,info:[],net:q.net},200,64):q.points?outline(q.points,200,64):'',el('b','',q.name),el('span','',q.info));return b})));
+  this.main.append(el('div','b-ready',el('p','',this.prompt),...list.map(q=>{const b=act('',()=>this.begin(q.id),'b-ready-file');b.title=q.name;b.append(icon(q.net?'file':'data'),el('span','',el('b','',q.name),el('small','',q.info)));return b})));
  }
 }

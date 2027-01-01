@@ -27,7 +27,7 @@ test('a drawing whose things are named with anything else is refused as a whole'
 test('a project that holds such a drawing or chart does not open', async () => {
   const bad = book(drawing([shape('a"b')])), blob = await packBinary([], [], null, undefined, undefined, bad);
   await assert.rejects(unpackProject(blob), /不允許的字元/);
-  assert.throws(() => validatePlots([{ id: 'a"b', title: '', kind: 'xy', grid: 'z', traces: [], markers: [] }], []), /圖表設定錯誤/);
+  assert.throws(() => validatePlots([{ id: 'a"b', title: '', kind: 'xy', grid: 'z', traces: [], markers: [] }], []), /曲線圖設定錯誤/);
 });
 test('numbers of a drawing are numbers', () => {
   for (const key of ['x', 'y', 'width', 'height', 'rotation']) assert.throws(() => parseDrawing(JSON.stringify(drawing([shape('s1', 100, { [key]: '1" y="2' })]))), Error, key);

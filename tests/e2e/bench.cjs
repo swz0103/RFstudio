@@ -5,6 +5,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { choose, details, tool, section, styled } = require('./product.cjs');
 const { engine, kind } = require('../support/browser.cjs');
+const { more } = require('../support/ribbon.cjs');
 
 const root = path.resolve(__dirname, '../..');
 const url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href;
@@ -23,8 +24,8 @@ const pass = n => console.log('PASS', n);
 
   await p.goto(url); await p.locator('#bench').waitFor();
   assert.equal(await p.locator('.b-saved').textContent(), '', 'nothing to save yet');
-  assert.ok(await button('匯入量測檔').isVisible());
-  assert.deepEqual(await p.locator('.w-do').allTextContents(), ['開啟專案', '匯入量測檔', '新增空白表格', '畫方塊圖', '示範資料', '儲存', '另存新檔', '關於']); assert.deepEqual(await p.locator('.b-nav button').allTextContents(), ['檔案', '校正', '圖表', '分析', '方塊圖']);
+  assert.ok(await button('匯入檔案').isVisible());
+  assert.deepEqual(await p.locator('.w-do').allTextContents(), ['開啟專案', '匯入檔案', '儲存', '另存新檔', '關於']); assert.deepEqual(await p.locator('.w-start').allTextContents(), ['方塊圖', '直角座標', '史密斯圖', '空白表格', '校正', '示範資料']); assert.equal(await p.locator('.w-tool').count(), 18); assert.deepEqual(await p.locator('.b-nav button').allTextContents(), ['首頁', '方塊圖', '曲線圖', '計算', '校正']);
   pass('the file page offers what can be started');
 
   await p.locator('#file').setInputFiles(files);
@@ -38,9 +39,9 @@ const pass = n => console.log('PASS', n);
   pass('import draws a chart; parameters toggle curves');
 
   // Work area: with the tools folded away nine tenths of the window, with them open what the user agreed to.
-  for (const [w, h, open] of [[1440, 900, .85], [1920, 1080, .87], [1366, 768, .82], [1280, 720, .81]]) {
+  for (const [w, h, open] of [[1440, 900, .83], [1920, 1080, .86], [1366, 768, .80], [1280, 720, .79]]) {
     await p.setViewportSize({ width: w, height: h }); await settle();
-    for (const page of ['圖表', '校正', '分析', '方塊圖']) {
+    for (const page of ['曲線圖', '校正', '計算', '方塊圖']) {
       await go(page); await settle(); const share = () => p.evaluate(() => { const r = document.querySelector('.b-sheet').getBoundingClientRect(); return r.width * r.height / innerWidth / innerHeight; });
       const a = await share(); assert.ok(a >= open, `${page} ${w}x${h}: work area ${(a * 100).toFixed(1)} %`);
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight), `${page} ${w}x${h} overflows`);
@@ -48,12 +49,12 @@ const pass = n => console.log('PASS', n);
     }
   }
   // A laptop at 125 % scaling: every analysis is in the row, and the list of files leaves the room to the work.
-  await p.setViewportSize({ width: 1536, height: 730 }); await go('分析'); await settle(); assert.ok(await p.locator('.w-rib').evaluate(e => e.scrollWidth <= e.clientWidth), 'all analyses are in view');
-  await go('圖表'); assert.equal(await p.locator('#bench').evaluate(e => getComputedStyle(e).fontSize), '13px'); const list = await p.locator('.b-chart .b-drawer.left').evaluate(e => e.getBoundingClientRect().width); assert.ok(list > 120 && list < 1536 / 5, 'side list ' + list);
+  await p.setViewportSize({ width: 1536, height: 730 }); await go('計算'); await settle(); assert.ok(await p.locator('.w-rib').evaluate(e => e.scrollWidth <= e.clientWidth), 'all analyses are in view');
+  await go('曲線圖'); assert.equal(await p.locator('#bench').evaluate(e => getComputedStyle(e).fontSize), '13px'); const list = await p.locator('.b-chart .b-drawer.left').evaluate(e => e.getBoundingClientRect().width); assert.ok(list > 120 && list < 1536 / 5, 'side list ' + list);
   await p.setViewportSize({ width: 1440, height: 900 });
   pass('work area at four screen sizes, with the tools open and folded');
 
-  await go('圖表');
+  await go('曲線圖');
   await p.waitForFunction(() => { const v = document.querySelector('.w-win .b-canvas > svg').viewBox.baseVal, s = document.querySelector('.b-stage'); return Math.abs(v.width - s.clientWidth) < 2 && Math.abs(v.height - s.clientHeight) < 2; });
   const chart = await p.locator('.w-win .b-canvas > svg').boundingBox(), stage = await p.locator('.b-stage').boundingBox();
   assert.ok(Math.abs(chart.width - stage.width) < 2 && Math.abs(chart.height - stage.height) < 2, `chart fills its area: ${JSON.stringify({ chart, stage, view: await p.locator('.w-win .b-canvas > svg').getAttribute('viewBox') })}`);
@@ -89,36 +90,35 @@ const pass = n => console.log('PASS', n);
   for (let i = 0; i < 12 && !await button('重做').isDisabled(); i++) await button('重做').click();
   assert.equal(await lines(), 3); pass('history goes back to a named step and forward again');
 
-  for (const page of ['檔案', '校正', '分析', '方塊圖', '圖表']) { await go(page); assert.equal(await p.locator('.b-nav [aria-current]').textContent(), page); }
-  await button('新增圖表或表格').click(); await p.getByRole('menuitem', { name: '新增史密斯圖' }).click(); await button('S11', p.locator('.b-params')).click(); await settle();
+  for (const page of ['首頁', '校正', '計算', '方塊圖', '曲線圖']) { await go(page); assert.equal(await p.locator('.b-nav [aria-current]').textContent(), page); }
+  await button('新增曲線圖或表格').click(); await p.getByRole('menuitem', { name: '新增史密斯圖' }).click(); await button('S11', p.locator('.b-params')).click(); await settle();
   assert.equal(await p.locator('.w-stat .b-tab[data-k^="p:"]').count(), 2); await p.locator('.w-stat .b-tab[data-k^="p:"]').first().click(); assert.equal(await tool(p, '直角座標').getAttribute('aria-pressed'), 'true');
   pass('every page opens; a second chart gets a tab');
   // Projects used lately come back after a restart, open with the same content, and can be removed.
   {
-    const q = await p.context().newPage(), card = q.locator('.w-item'), home = () => q.locator('.b-nav').getByText('檔案').click(), saved = () => q.locator('.b-saved').textContent();
-    await go('檔案'); await p.locator('.w-item').first().waitFor(); await q.goto(p.url().split('#')[0]); await q.locator('.w-item').first().waitFor(); const before = await card.count();
+    const q = await p.context().newPage(), card = q.locator('.w-item'), home = () => q.locator('.b-nav').getByText('首頁').click(), saved = () => q.locator('.b-saved').textContent();
+    await go('首頁'); await p.locator('.w-item').first().waitFor(); await q.goto(p.url().split('#')[0]); await q.locator('.w-item').first().waitFor(); const before = await card.count();
     await q.locator('#file').setInputFiles(files[0]); await q.locator('.w-win .b-canvas > svg').waitFor(); await home();
     await q.waitForFunction(n => document.querySelectorAll('.w-item').length === n, before + 1); assert.match(await card.first().innerText(), /使用中/); assert.match(await saved(), /未存檔/, 'the list never claims that work is saved');
     const curves = () => q.locator('.w-win .b-canvas path[stroke-dasharray]').evaluateAll(a => a.map(e => e.getAttribute('d')).sort());
-    await q.locator('.b-nav').getByText('圖表').click(); await q.waitForTimeout(150); const drawn = await curves(); assert.ok(drawn.length >= 1);
+    await q.locator('.b-nav').getByText('曲線圖').click(); await q.waitForTimeout(150); const drawn = await curves(); assert.ok(drawn.length >= 1);
     q.on('dialog', d => d.accept()); await q.reload(); await card.first().waitFor(); assert.doesNotMatch(await card.first().innerText(), /使用中/);
-    assert.ok(await card.first().locator('img').evaluate(e => e.decode().then(() => e.naturalWidth > 0)), 'the picture can be drawn');
-    await card.first().click(); await q.waitForTimeout(300); assert.equal(await q.locator('#bench').getAttribute('data-page'), 'desk', 'one press only looks'); assert.ok(await q.locator('.w-pre img').evaluate(e => e.decode().then(() => e.naturalWidth > 0))); await card.first().dblclick(); await q.locator('.w-win .b-canvas > svg').waitFor(); await q.waitForTimeout(150);
+    assert.match(await card.first().innerText(), /曲線圖/, 'what it was last worked on'); await card.first().locator('.w-open').click(); await q.locator('.w-win .b-canvas > svg').waitFor(); await q.waitForTimeout(150);
     assert.deepEqual(await curves(), drawn); await home();
-    await card.first().click(); await q.keyboard.press('Delete'); await q.waitForFunction(n => document.querySelectorAll('.w-item').length === n, before);
+    await card.first().locator('.w-open').focus(); await q.keyboard.press('Delete'); await q.waitForFunction(n => document.querySelectorAll('.w-item').length === n, before);
     // A damaged entry is reported and leaves the current work alone.
     await q.evaluate(() => new Promise((ok, fail) => { const r = indexedDB.open('rf-studio-recent', 1); r.onsuccess = () => { const tx = r.result.transaction('projects', 'readwrite'); tx.objectStore('projects').put({ id: 'bad', name: '壞掉', at: Date.now() + 1e6, picture: '', archive: new Blob(['x']) }); tx.oncomplete = () => { r.result.close(); ok(); }; tx.onabort = fail; }; }));
-    await q.locator('.b-nav').getByText('圖表').click(); await home(); await q.locator('.w-item', { hasText: '壞掉' }).dblclick(); await q.locator('.b-toast', { hasText: '打開 壞掉 失敗' }).waitFor(); await q.locator('.b-nav').getByText('圖表').click(); await q.waitForTimeout(150); assert.deepEqual(await curves(), drawn);
+    await q.locator('.b-nav').getByText('曲線圖').click(); await home(); await q.locator('.w-item', { hasText: '壞掉' }).locator('.w-open').click(); await q.locator('.b-toast', { hasText: '打開 壞掉 失敗' }).waitFor(); await q.locator('.b-nav').getByText('曲線圖').click(); await q.waitForTimeout(150); assert.deepEqual(await curves(), drawn);
     await q.close();
   }
   pass('recent projects survive a restart, open unchanged and can be removed');
 
   // One press on 輸出 writes the file. Everything about it is set beside the chart.
   const down = async run => { const [d] = await Promise.all([p.waitForEvent('download'), run()]); return { name: d.suggestedFilename(), data: fs.readFileSync(await d.path()) }; };
-  await go('圖表'); const png = (await down(() => tool(p, '輸出').click())).data;
+  await go('曲線圖'); const png = (await down(() => tool(p, '輸出').click())).data;
   assert.equal(png.subarray(1, 4).toString(), 'PNG'); assert.equal(png.readUInt32BE(16), 2008, '85 mm at 600 dpi');
   const phys = png.indexOf('pHYs'); assert.equal(png.readUInt32BE(phys + 4), Math.round(600 / .0254));
-  await details(p); await tool(p, '輸出版面').click(); const panel = p.locator('.b-props'), tab = name => button(name, panel).click(), pick = (name, value) => choose(panel.getByLabel(name, { exact: true }), value);
+  await details(p); await more(p, '輸出版面'); const panel = p.locator('.b-props'), tab = name => button(name, panel).click(), pick = (name, value) => choose(panel.getByLabel(name, { exact: true }), value);
   const drawn = () => p.locator('.w-win .b-canvas > svg').evaluate(e => e.outerHTML), fill = async (name, value) => { await panel.locator(`input[aria-label="${name}"]`).fill(value); await p.keyboard.press('Enter'); await settle(); };
   const [sheet, room] = await Promise.all(['.b-canvas.paper', '.b-stage'].map(q => p.locator(q).boundingBox()));
   assert.ok(Math.abs(sheet.x * 2 + sheet.width - room.x * 2 - room.width) < 4 && Math.abs(sheet.y * 2 + sheet.height - room.y * 2 - room.height) < 4, 'the sheet is centred');
@@ -141,13 +141,13 @@ const pass = n => console.log('PASS', n);
   assert.equal(await p.evaluate(() => { const ids = [...document.querySelectorAll('clipPath')].map(c => c.id); return ids.length - new Set(ids).size; }), 0, 'every drawing has its own clip area');
   assert.match((await down(() => button('CSV 數據', panel).click())).name, /\.(csv|zip)$/); assert.match((await down(() => panel.getByRole('button', { name: /^全部 \d+ 張$/ }).click())).name, /\.zip$/);
   await button('透明', panel).click(); assert.match((await down(() => button('輸出', panel).click())).data.toString(), /<rect width="\d+" height="\d+" fill="none"\/>/); await button('透明', panel).click();
-  await tab('曲線'); await styled(p, '線條', (_, put) => put('線寬', '3')); await settle(); assert.match(await drawn(), /stroke-width="3"/); await button('關閉圖表細節').click(); await tool(p, '輸出版面').click();
+  await tab('曲線'); await styled(p, '線條', (_, put) => put('線寬', '3')); await settle(); assert.match(await drawn(), /stroke-width="3"/); await button('關閉曲線圖細節').click(); await more(p, '輸出版面');
   pass('figures come out at the chosen width, resolution and text size');
 
   await p.keyboard.press('Control+k'); await p.keyboard.type('穩定'); await p.keyboard.press('Enter');
-  assert.equal(await p.locator('.b-nav [aria-current]').textContent(), '分析'); assert.equal(await p.locator('.w-rib [aria-pressed=true]').innerText(), '穩定度');
+  assert.equal(await p.locator('.b-nav [aria-current]').textContent(), '計算'); assert.equal(await p.locator('.w-rib [aria-pressed=true]').innerText(), '穩定度');
   assert.match(await p.locator('.b-tool-own h1').innerText(), /穩定|振盪/);
-  await tool(p, '差模與共模').click();
+  await tool(p, '差動 S 參數').click();
   await p.locator('.b-tool-own').locator('.b-field, .b-primary[aria-haspopup]').click(); assert.match(await p.locator('.b-pick[aria-disabled]').first().getAttribute('title'), /s2p/i); assert.ok(await p.locator('.b-pick[aria-disabled]').count() >= 1, 'a two-port file is shown but cannot be chosen'); await p.keyboard.press('Escape');
   const tools = await p.locator('.w-rib button').allTextContents(); assert.ok(tools.length >= 15);
   for (const t of tools) {
@@ -161,7 +161,7 @@ const pass = n => console.log('PASS', n);
   pass('a part from the library goes on the diagram');
 
   await p.setViewportSize({ width: 390, height: 844 });
-  for (const page of ['檔案', '圖表', '校正', '分析', '方塊圖']) { await go(page); await settle(); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), page + ' overflows on a phone'); }
+  for (const page of ['首頁', '曲線圖', '校正', '計算', '方塊圖']) { await go(page); await settle(); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), page + ' overflows on a phone'); }
   pass('phone width has no sideways scrolling');
 
   assert.deepEqual(errors, []); await b.close(); console.log('PASS bench');

@@ -110,7 +110,7 @@ test('preflight cannot re-enter command or legacy mutators and change history',(
  const w=new WorkspaceController();w.importSelected([source]);add(w,plot());add(w,plot('q'));w.undo();
  const state=w.committedPlots;
  for(const mutate of [()=>w.undo(),()=>w.redo(),()=>w.reset(),()=>w.clearHistory(),()=>w.rename(source.id,'alias'),()=>w.remove([source.id]),()=>w.importSelected([]),()=>add(w,plot('nested'))]){
-  assert.throws(()=>w.executePlotCommand({type:'add',plot:plot('r')},mutate),/圖表命令正在處理/);
+  assert.throws(()=>w.executePlotCommand({type:'add',plot:plot('r')},mutate),/曲線圖命令正在處理/);
   assert.deepEqual(w.committedPlots,state);assert.equal(w.canRedo,true);assert.equal(w.sources[0].alias,undefined);
  }
  assert.equal(add(w,plot('r')),true);
@@ -140,6 +140,6 @@ test('source metadata reads and admissions are isolated along with raw bytes',()
 });
 test('reset validates plot schema before replacing prior workspace',()=>{
  const w=new WorkspaceController();add(w,plot());
- assert.throws(()=>w.reset([], [{...plot('q'),kind:'bad'}]),/圖表設定/);
+ assert.throws(()=>w.reset([], [{...plot('q'),kind:'bad'}]),/曲線圖設定/);
  assert.equal(w.plots[0].id,'p');assert.equal(w.canUndo,true);
 });

@@ -39,7 +39,7 @@ def browser_renorm(path,n,tmp):
         page=browser.new_page(accept_downloads=True);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto(PAGE);page.locator('#file').set_input_files(str(path))
         page.wait_for_function("() => document.querySelector('#status').textContent.startsWith('已匯入') && !document.querySelector('#bench').inert")
-        tool=Analysis(page,'矩陣數值')
+        tool=Analysis(page,'參數轉換')
         original=hashlib.sha256(path.read_bytes()).hexdigest()
         tool.pick(path.name);tool.fill('換成',75)
         exported=Path(tmp)/'active-renormalized.s2p';exported.write_bytes(tool.export('輸出 S2P'));q=rf.Network(str(exported))

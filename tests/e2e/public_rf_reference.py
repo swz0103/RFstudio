@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         np.testing.assert_allclose(s[:,0]*1e9,n.f,rtol=1e-14)
         np.testing.assert_allclose((s[:,1::2]+1j*s[:,2::2]).reshape(n.s.shape),n.s,rtol=1e-10,atol=1e-12)
         tool=Analysis(p,"穩定度");tool.pick(file.name);_,st=tool.table()
-        tool=Analysis(p,"增益與匹配");tool.pick(file.name);_,g=tool.table()
+        tool=Analysis(p,"最大增益");tool.pick(file.name);_,g=tool.table()
         assert len(st)==len(g)==len(n) and all(all(v for v in r[1:5]) for r in st)
         assert np.array_equal([float(r[0]) for r in g],n.f) and np.array_equal([float(r[0]) for r in st],n.f)
         ratio=lambda v:10**(float(v)/10)
@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as pw:
         stable=(n.stability>1+1e-12)&(np.abs(delta)<1-1e-12)&(mu>1+1e-12)&(mup>1+1e-12)
         assert np.array_equal([bool(r[2]) for r in g],stable)
         magerr=compare([ratio(r[2]) for r in g if r[2]],n.max_gain[stable])
-        p.get_by_role('button',name='畫成圖表',exact=True).click()
+        p.get_by_role('button',name='畫成曲線圖',exact=True).click()
         assert p.locator(".w-win .b-canvas > svg").count()==1
         archive=saved(p)[1]
         archive["plots"]=archive["plots"][-1:]

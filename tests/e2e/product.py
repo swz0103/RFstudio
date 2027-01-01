@@ -18,11 +18,11 @@ def go(page, name):
 
 
 class Analysis:
-    """One tool of the 分析 page: choose files, set values, take the exported file."""
+    """One tool of the 計算 page: choose files, set values, take the exported file."""
 
     def __init__(self, page, name):
         self.page, self.own = page, page.locator('.b-tool-own')
-        go(page, '分析')
+        go(page, '計算')
         page.locator('.w-rib').get_by_role('button', name=name, exact=True).click()
 
     def pick(self, name, slot=0):
@@ -72,7 +72,7 @@ class Calibration:
         back = page.get_by_role('button', name='改設定', exact=True)
         if back.is_visible():
             back.click()
-        page.get_by_role('group', name='校正方法').get_by_role('button', name=method, exact=True).click()
+        self.root.locator('.b-method').and_(page.get_by_role('button', name=method, exact=True)).click()
 
     def _board(self, board):
         name = self.BOARD.get(board, board) + '電路板'
@@ -192,7 +192,7 @@ class Extraction:
 
 def original(page):
     """Download the newest file exactly as it is kept."""
-    go(page, '圖表')
+    go(page, '曲線圖')
     page.locator('.b-chart').get_by_role('button', name='檔案動作：').last.click()
     with page.expect_download() as info:
         page.get_by_role('menuitem', name='下載原始檔', exact=True).click()
@@ -201,7 +201,7 @@ def original(page):
 
 def sheet(page):
     """Every value of the newest S-parameter file, through 轉成表格: names of the columns, then the rows."""
-    go(page, '圖表')
+    go(page, '曲線圖')
     page.locator('.b-chart .b-file').last.dblclick()
     page.locator('.w-win.on .b-table').wait_for()
     page.locator('.w-rib').get_by_label('數值格式', exact=True).select_option('complex')

@@ -71,7 +71,7 @@ export class WorkspaceController {
  get plots():Plot[]{return structuredClone(this.#livePlots);}
  private readonly history:History<Snapshot>;
  private commandRunning=false;
- private assertIdle(){if(this.commandRunning)throw Error('圖表命令正在處理');}
+ private assertIdle(){if(this.commandRunning)throw Error('曲線圖命令正在處理');}
  constructor(limit=50){this.history=new History<Snapshot>({sources:[],plots:[],step:''},limit,copy,same);}
  get historyDepth(){return this.history.depth;}
  get canUndo(){return this.history.canUndo;}
@@ -86,7 +86,7 @@ export class WorkspaceController {
   checkSourceSizes(sources.map(sourceByteLength));const ids=new Set<string>();
   for(const s of sources){validateSourceInfo(s);if(ids.has(s.id))throw Error('重複來源識別');ids.add(s.id);}
   if(sources.reduce((n,s)=>n+editSize(s.edits),0)>EDIT_LIMITS.total)throw Error('修改的儲存格太多；請改用貼上成新表格');
-  for(const id of sourceUsage(plots).keys())if(!ids.has(id))throw Error('圖表來源不存在');
+  for(const id of sourceUsage(plots).keys())if(!ids.has(id))throw Error('曲線圖來源不存在');
  }
  /** Commands validate a detached candidate before publishing any history or state.
   * The verifier receives a separate copy of each changed plot. */

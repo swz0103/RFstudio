@@ -5,7 +5,7 @@ const SYMBOLS:Record<string,string>={alpha:'α',beta:'β',gamma:'γ',delta:'δ',
 export interface Part{readonly text:string;readonly level:-1|0|1;readonly bold?:boolean;readonly italic?:boolean}
 type Look=Omit<Part,'text'>;
 /** `S_21`, `x^2` and `10^-3` without braces, when a single letter or a number stands before the sign and nothing after it. */
-const SHORT=/(?<![\p{L}\p{N}_.\\}])(?:(\p{L})_([A-Za-z0-9]{1,2})|(\p{L}|\d+)\^([-−+]?\d{1,3}))(?![\p{L}\p{N}_^{]|\.\p{L})/gu;
+const SHORT=/(?<![\p{L}\p{N}_.\\}])(?:(\p{L})_([A-Za-z0-9]{1,2})|(\p{L}|\d+)\^([-−+]?\d{1,3}))(?![\p{L}\p{N}_^{]|\.[\p{L}\p{N}])/gu;
 /** Where the brace opened just before `from` closes, or -1. */
 function closing(s:string,from:number):number{let deep=1;for(let i=from;i<s.length;i++){if(s[i]==='{')deep++;else if(s[i]==='}'&&!--deep)return i}return -1}
 function read(s:string,look:Look,out:Part[]){

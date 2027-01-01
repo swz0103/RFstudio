@@ -5,7 +5,7 @@ import {validateTraceStyle,type TraceStyle} from '../model/trace-style';
 /** Compatible legacy common appearance fields, with separate XY and RF settings. */
 export function migrateLegacyAppearance(cfg:Settings,s:Record<string,unknown>,xy:boolean,warn:(s:string)=>void){
  if(['bg','textColor','gridColor','axisColor','fontFamily','font','grid','showTitle'].some(k=>s[k]!==undefined)){
-  try{if(xy)cfg.appearance=legacyAppearance(s);else cfg.rfAppearance=legacyAppearance(s)}catch(e){warn('部分舊圖表外觀不支援，使用預設外觀：'+String(e))}
+  try{if(xy)cfg.appearance=legacyAppearance(s);else cfg.rfAppearance=legacyAppearance(s)}catch(e){warn('部分舊曲線圖外觀不支援，使用預設外觀：'+String(e))}
  }
  if(['legendBackground','legendOpacity','legendBorder','legendColumns'].some(k=>s[k]!==undefined)){
   const background=s.legendBackground??'#ffffff',opacity=s.legendOpacity??94,border=s.legendBorder??true,columns=s.legendColumns??0;

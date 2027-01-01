@@ -1,6 +1,7 @@
 // The frame around the work: windows, tables as in a spreadsheet, panning with the right button, guides, the strip of parts, and keys.
 const fs = require('node:fs'), path = require('node:path'), { pathToFileURL } = require('node:url'), assert = require('node:assert/strict');
 const { go, table, tool } = require('./product.cjs'), { engine } = require('../support/browser.cjs');
+const { more } = require('../support/ribbon.cjs');
 const root = path.resolve(__dirname, '../..'), url = pathToFileURL(process.env.RF_BENCH_HTML || path.join(root, 'release/RF_Studio.html')).href;
 const data = path.join(root, 'tests/fixtures/measured/pcb-sma-multiline'), pass = n => console.log('PASS', n);
 
@@ -14,7 +15,7 @@ const data = path.join(root, 'tests/fixtures/measured/pcb-sma-multiline'), pass 
   await p.goto(url); await p.locator('#file').setInputFiles([{ name: 'line_0_0mm.s2p', mimeType: 'text/plain', buffer: fs.readFileSync(path.join(data, 'line_0_0mm.s2p')) }, { name: 'iv.csv', mimeType: 'text/csv', buffer: Buffer.from('Vd,Id\n0,0\n1,2\n2,4\n3,6\n') }]); await p.waitForFunction(() => !document.querySelector('#bench').inert && document.querySelectorAll('.b-file').length === 2);
 
   // Windows fill the page, share it, change places and give it to one of them.
-  await go(p, '圖表'); await button('新增圖表或表格').click(); await item('新增直角座標圖'); await p.locator('.b-chart .b-file').filter({ hasText: 'line_0_0mm' }).click(); if (await button('S21', p.locator('.b-params')).getAttribute('aria-pressed') !== 'true') await button('S21', p.locator('.b-params')).click(); await table(p, 'iv'); await button('左右並排').click(); await settle();
+  await go(p, '曲線圖'); await button('新增曲線圖或表格').click(); await item('新增直角座標圖'); await p.locator('.b-chart .b-file').filter({ hasText: 'line_0_0mm' }).click(); if (await button('S21', p.locator('.b-params')).getAttribute('aria-pressed') !== 'true') await button('S21', p.locator('.b-params')).click(); await table(p, 'iv'); await button('左右並排').click(); await settle();
   assert.equal(await wins.count(), 2); const page = await box(p.locator('.w-mdi')), area = async () => { let a = 0; for (const w of await wins.all()) { const r = await box(w); a += r.width * r.height; } return a / page.width / page.height; };
   assert.ok(await area() > .995, 'no room is lost between windows');
   const drawn = await p.locator('.w-win .b-canvas > svg').evaluate(e => { const s = e.getBoundingClientRect(), w = e.closest('.b-stage').getBoundingClientRect(); return s.width * s.height / w.width / w.height; }); assert.ok(drawn > .97, 'the chart fills its window: ' + drawn);
@@ -53,14 +54,14 @@ const data = path.join(root, 'tests/fixtures/measured/pcb-sma-multiline'), pass 
   { const g = () => p.locator('.bd-stage [data-guide]').count(); await pull(stage.x + 8, cy, cx - 100, cy); assert.equal(await g(), 1, 'a guide is pulled out of the ruler'); const l = await box(p.locator('.bd-stage [data-guide]').first()); await pull(l.x + l.width / 2, cy, stage.x + 5, cy); assert.equal(await g(), 0, 'and put back'); }
   pass('the right button pans; guides come out of the rulers and go back');
 
-  { const strip = p.locator('.bd-palette'); if (!await strip.isVisible()) await tool(p, '快速區').click(); await settle(); assert.ok(await strip.isVisible()); const h = await box(strip.locator('.w-qh')); await pull(h.x + 6, h.y + h.height / 2, cx, stage.y + 120); const a = await box(strip); assert.ok(Math.abs(a.y - stage.y - 120) < 40, 'the strip lies where it is put'); const k = await box(strip.locator('.w-qh')); await pull(k.x + 6, k.y + k.height / 2, stage.x + stage.width - 30, cy); const u = await box(strip); assert.ok(u.height > u.width, 'upright at the side');
-    await button('關掉快速區').click(); await settle(); assert.ok(!await strip.isVisible()); await tool(p, '快速區').click(); await settle(); assert.ok(await strip.isVisible()); }
+  { const strip = p.locator('.bd-palette'); if (!await strip.isVisible()) await more(p, '快速區'); await settle(); assert.ok(await strip.isVisible()); const h = await box(strip.locator('.w-qh')); await pull(h.x + 6, h.y + h.height / 2, cx, stage.y + 120); const a = await box(strip); assert.ok(Math.abs(a.y - stage.y - 120) < 40, 'the strip lies where it is put'); const k = await box(strip.locator('.w-qh')); await pull(k.x + 6, k.y + k.height / 2, stage.x + stage.width - 30, cy); const u = await box(strip); assert.ok(u.height > u.width, 'upright at the side');
+    await button('關掉快速區').click(); await settle(); assert.ok(!await strip.isVisible()); await more(p, '快速區'); await settle(); assert.ok(await strip.isVisible()); }
   pass('the strip of parts is moved, stands upright at a side, and is switched off and on');
 
   // Keys known from Visio, Excel and Office.
   await p.mouse.click(cx, cy); await key('Control+8'); await pull(cx, cy, cx + 90, cy + 60); assert.equal(await p.locator('.bd-art [data-shape]').count(), 1, 'Ctrl 8 draws a rectangle'); await key('Control+d'); assert.equal(await p.locator('.bd-art [data-shape]').count(), 2, 'Ctrl D once more');
   await key('F1'); const dialog = p.getByRole('dialog', { name: '使用說明' }); assert.ok(await dialog.isVisible()); assert.equal(await dialog.locator('article > h3').innerText(), '方塊圖', 'the page in use is explained'); await dialog.getByRole('button', { name: '快捷鍵', exact: true }).click(); assert.equal(await dialog.locator('section h3').first().innerText(), '方塊圖', 'its keys come first'); await key('Escape'); assert.equal(await dialog.count(), 0);
-  await key('Alt+3'); assert.equal(await p.locator('.b-nav [aria-current]').textContent(), '圖表'); await key('Control+F1'); assert.ok(!await p.locator('.w-rib').isVisible()); await key('Control+F1'); assert.ok(await p.locator('.w-rib').isVisible());
+  await key('Alt+3'); assert.equal(await p.locator('.b-nav [aria-current]').textContent(), '曲線圖'); await key('Control+F1'); assert.ok(!await p.locator('.w-rib').isVisible()); await key('Control+F1'); assert.ok(await p.locator('.w-rib').isVisible());
   await table(p, 'iv'); await cell(0, 1).click(); await key('Shift+ArrowDown'); await key('Control+d'); assert.equal(await cell(1, 1).innerText(), await cell(0, 1).innerText(), 'Ctrl D fills down');
   assert.deepEqual(errors, []); pass('keys of Visio, Excel and Office'); await b.close(); console.log('PASS bench frame');
 })().catch(e => { console.error(e); process.exit(1); });

@@ -3,7 +3,7 @@ export type PlotView = string | undefined;
 type Identified = {id:string};
 export function validatePlotView(value:unknown,plots:readonly Identified[]):PlotView {
   if(value===undefined)return undefined;
-  if(typeof value!=='string'||!plots.some(p=>p.id===value))throw Error('圖表分頁不存在');
+  if(typeof value!=='string'||!plots.some(p=>p.id===value))throw Error('曲線圖分頁不存在');
   return value;
 }
 export function reconcilePlotView(value:PlotView,plots:readonly Identified[]):PlotView {
@@ -25,13 +25,13 @@ export function validateOverviewColumns(value:unknown):OverviewColumns {
 }
 export function validateTileLayout(value:unknown):void {
   if(value===undefined)return;
-  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('圖表配置錯誤');
+  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('曲線圖配置錯誤');
   const {span,minHeight}=value as TileLayout;
-  if(![1,2,3].includes(span)||!Number.isSafeInteger(minHeight)||minHeight<0||minHeight>2000)throw Error('圖表跨度或最小高度錯誤');
+  if(![1,2,3].includes(span)||!Number.isSafeInteger(minHeight)||minHeight<0||minHeight>2000)throw Error('曲線圖跨度或最小高度錯誤');
 }
 
 /** Width / height of the entire exported chart. Undefined preserves the legacy automatic layout. */
 export function validateAspectRatio(value:unknown):void {
   if(value===undefined)return;
-  if(typeof value!=='number'||!Number.isFinite(value)||value<0.8||value>2.5)throw Error('圖表長寬比須介於 0.8 至 2.5（0 為自動）');
+  if(typeof value!=='number'||!Number.isFinite(value)||value<0.8||value>2.5)throw Error('曲線圖長寬比須介於 0.8 至 2.5（0 為自動）');
 }

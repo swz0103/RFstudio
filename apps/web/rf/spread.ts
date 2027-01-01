@@ -7,7 +7,7 @@ import {dbFloor} from '../cal/figure-view';
 import {openPicker} from '../cal/picker';
 import {act,choice,el,refill} from '../dom';
 import {frequencyRange,shortName} from '../files';
-import {BLUE,ORANGE,plain,show,ToolFrame,type NetFile} from './frame';
+import {DARK,ORANGE,plain,show,ToolFrame,type NetFile} from './frame';
 const MODES=[['db','dB'],['mag','|S|'],['phase-unwrapped','展開相位'],['group-delay','群延遲'],['vswr','駐波比'],['re','實部'],['im','虛部']] as const;
 type Mode=typeof MODES[number][0];const UNITS:Partial<Record<Mode,string>>={db:'dB','phase-unwrapped':'°','group-delay':'ns'},neighbours=(m:Mode)=>m==='group-delay'||m==='phase-unwrapped';
 /** An unwrapped phase starts anywhere in one turn, so whole turns between files say nothing and are taken out. */
@@ -35,7 +35,7 @@ export class SpreadTool extends ToolFrame{
  protected chooser(){return this.field(this.group())}
  /** The chosen files that are still there and have as many ports as the first. */
  private group():NetFile[]{const all=this.files().filter(f=>f.net.freqHz.length>1),known=this.ids.flatMap(id=>all.find(f=>f.source.id===id)??[]);return known.filter(f=>f.net.ports===known[0].net.ports)}
- private field(files:readonly NetFile[]){const b=act(files.length?`${files.length} 個檔案`:'選檔案',()=>this.menu(b,files),'b-link b-blue');b.setAttribute('aria-haspopup','listbox');return el('div','b-opt',el('span','','檔案'),b)}
+ private field(files:readonly NetFile[]){const b=act(files.length?`${files.length} 個檔案`:'選檔案',()=>this.menu(b,files),'b-link b-accent');b.setAttribute('aria-haspopup','listbox');return el('div','b-opt',el('span','','檔案'),b)}
  protected render(){
   const files=this.group();
   if(files.length<2){this.empty(files.length?'再選一個檔案':'放兩個以上的 S 參數檔進來','會畫出最大、最小與中位數，並標出每一點是哪個檔案');return}
@@ -46,11 +46,11 @@ export class SpreadTool extends ToolFrame{
   const good=r.rows.filter(q=>Number.isFinite(q.max)&&Number.isFinite(q.min));if(!good.length){refill(this.form,...form);this.title(r.rows.length?'沒有可以統計的數值':'這些檔案沒有相同的頻率',r.rows.length?`${name} 在這些檔案裡都沒有可信的數值`:'請選頻率點一樣的檔案');this.draw([]);return}
   const wide=good.reduce((a,b)=>b.max-b.min>a.max-a.min?b:a),short=r.rows.filter(q=>q.count<files.length).length;
   this.title(`${name} 最多差 ${show(wide.max-wide.min,3)}${unit&&' '+unit}`,[`在 ${show(wide.hz/1e9,5)} GHz，最高 ${names[wide.top]}，最低 ${names[wide.bottom]}`,r.left?`只用大家都有的 ${r.rows.length} 個頻率`:'',short?`${short} 個頻率少了檔案，畫成虛線`:''].filter(Boolean).join('　'),
-   act('輸出表格',()=>this.csv(`${name} 多檔統計.csv`,[['頻率 (GHz)',`最大${unit&&` (${unit})`}`,'最大的檔案',`中位數${unit&&` (${unit})`}`,`最小${unit&&` (${unit})`}`,'最小的檔案','檔案數'],...r.rows.map(q=>[q.hz/1e9,...(q.count?[q.max,names[q.top],q.median,q.min,names[q.bottom]]:['','','','','']),q.count])]),'b-primary'));
+   act('輸出表格',()=>this.csv(`${name} 批次統計.csv`,[['頻率 (GHz)',`最大${unit&&` (${unit})`}`,'最大的檔案',`中位數${unit&&` (${unit})`}`,`最小${unit&&` (${unit})`}`,'最小的檔案','檔案數'],...r.rows.map(q=>[q.hz/1e9,...(q.count?[q.max,names[q.top],q.median,q.min,names[q.bottom]]:['','','','','']),q.count])]),'b-primary'));
   // Where a file is missing the edges jump although nothing was measured differently, so those points are drawn as doubtful.
   const pale=Uint8Array.from(r.rows,q=>q.count<files.length?1:0),doubt=short?{doubt:{pale,breaks:[]}}:{};
   const line=(id:string,title:string,color:string,value:(k:number)=>number,more:Partial<Curve>={}):Curve=>({id,name:title,color,axis:'left',xLabel:'頻率 (GHz)',yLabel:y,points:r.rows.map((q,k)=>({x:q.hz/1e9,y:value(k)})),...(id==='own'?{}:doubt),...more});
-  const at=files.findIndex(f=>f.source.id===this.lit),curves=[line('max','最大',BLUE,k=>r.rows[k].max,{fill:{to:'min'},width:1.4}),line('median','中位數','#171c21',k=>r.rows[k].median,{width:2}),line('min','最小',BLUE,k=>r.rows[k].min,{width:1.4}),...(at<0?[]:[line('own',names[at],ORANGE,k=>data[at].y[r.at[k][at]],{width:2})])];
+  const at=files.findIndex(f=>f.source.id===this.lit),curves=[line('max','最大',DARK,k=>r.rows[k].max,{fill:{to:'min'},width:1.4}),line('median','中位數','#171c21',k=>r.rows[k].median,{width:2}),line('min','最小',DARK,k=>r.rows[k].min,{width:1.4}),...(at<0?[]:[line('own',names[at],ORANGE,k=>data[at].y[r.at[k][at]],{width:2})])];
   this.figure.reads={name:(id,k)=>{const q=r.rows[k];return !q?.count?'':id==='max'?names[q.top]:id==='min'?names[q.bottom]:''},pick:(id,k)=>{const q=r.rows[k],n=id==='max'?q?.top:id==='min'?q?.bottom:undefined;if(n!==undefined&&n>=0){this.lit=files[n].source.id;this.render()}}};
   this.draw(curves,[],this.mode==='db'?dbFloor(curves):[undefined,undefined]);
   const edge=(n:number,k:'top'|'bottom')=>r.rows.filter(q=>q[k]===n).length;

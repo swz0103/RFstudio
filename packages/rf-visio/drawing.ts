@@ -76,7 +76,7 @@ export function validateImage(value:unknown):string{
  if(typeof value!=="string"||value.length>MAX_IMAGE_CHARS||!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value))throw Error("圖片格式錯誤或太大");
  return value;
 }
-function validatePlotId(value:unknown):string{if(typeof value!=="string"||!value||value.length>200||/[\x00-\x1f]/.test(value))throw Error("圖表連結格式錯誤");return value;}
+function validatePlotId(value:unknown):string{if(typeof value!=="string"||!value||value.length>200||/[\x00-\x1f]/.test(value))throw Error("曲線圖連結格式錯誤");return value;}
 /** Change what is recorded about parts. Clearing every number removes the record. */
 export function setParams(d:Drawing,ids:readonly string[],patch:Partial<PartParams>):Drawing{
  const set=new Set(ids);if(!set.size||ids.some(id=>!d.shapes.some(s=>s.id===id)))throw Error("Invalid selection");

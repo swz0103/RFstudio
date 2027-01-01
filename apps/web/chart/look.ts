@@ -44,7 +44,7 @@ export function lookSections(host:BenchHost,out:FigureOutput,p:Plot,settings:(ch
  const auto:Record<'x'|'left'|'right',string>={x:one(curves.map(c=>c.xLabel)),left:one(curves.filter(c=>c.axis!=='right').map(c=>c.yLabel)),right:one(curves.filter(c=>c.axis==='right').map(c=>c.yLabel))};
  // The chart itself.
  const chart:(Node|null)[]=[],ink=inkNow(p);
- if(p.traces.length&&p.traces.every(t=>!t.derivation&&!!host.parsed(t.sourceId)?.net&&(!xy||!isTwoPortMetricMode(t.mode)&&!isAdvancedPhaseMode(t.mode))))chart.push(row('類型',pictures('圖表類型',KIND_PICTURES,p.kind,kind=>{if(!host.dispatch({type:'plot-edit',plotId:p.id,patch:{kind}}))host.redraw()})));
+ if(p.traces.length&&p.traces.every(t=>!t.derivation&&!!host.parsed(t.sourceId)?.net&&(!xy||!isTwoPortMetricMode(t.mode)&&!isAdvancedPhaseMode(t.mode))))chart.push(row('類型',pictures('曲線圖類型',KIND_PICTURES,p.kind,kind=>{if(!host.dispatch({type:'plot-edit',plotId:p.id,patch:{kind}}))host.redraw()})));
  chart.push(row('圖名',richField(entry('圖名',p.title,v=>{host.dispatch({type:'plot-edit',plotId:p.id,patch:{title:v}})})),flag('顯示',a.title,()=>style(q=>({title:!q.title})))));
  if(p.traces.length)chart.push(row('配色',choice('配色',[...(ink?[]:[['','自訂']]),...inkList()] as [Ink|'',string][],ink,v=>{if(v)setInk(host,p,v)}),inkButton(host,p)));
  const keys=(['x','left','right'] as const).filter(k=>auto[k]&&english(auto[k])!==auto[k]),on=keys.length>0&&keys.every(k=>cfg.axisTitles?.[k]===english(auto[k]));

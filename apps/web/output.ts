@@ -44,7 +44,7 @@ export class FigureOutput {
  private async bytes(p:Plot,format:string){const svg=this.svg(p);if(format!=='png')return new TextEncoder().encode(svg);return new Uint8Array(await (await picture(svg,this.page.widthMm,this.page.heightMm,this.page.dpi)).arrayBuffer())}
  private async run(work:()=>Promise<string>|string){return telling(t=>this.host.report(t),work)}
  image(p:Plot){const f=this.page.format;if(f==='pdf')return this.run(()=>this.print([p]));return this.run(async()=>{const name=clean(p.title)+'.'+f;download(new Blob([await this.bytes(p,f) as BlobPart],{type:MIME[f]}),name);return written(name)})}
- all(){const f=this.page.format;if(f==='pdf')return this.run(()=>this.print(this.host.plots()));return this.run(async()=>{const {archive,count}=await exportPlotBatch(this.host.plots(),f,(p,f)=>this.bytes(p,f));download(new Blob([archive],{type:'application/zip'}),'圖表.zip');return `已輸出 ${count} 張圖`})}
+ all(){const f=this.page.format;if(f==='pdf')return this.run(()=>this.print(this.host.plots()));return this.run(async()=>{const {archive,count}=await exportPlotBatch(this.host.plots(),f,(p,f)=>this.bytes(p,f));download(new Blob([archive],{type:'application/zip'}),'曲線圖.zip');return `已輸出 ${count} 張圖`})}
  copy(p:Plot){return this.run(async()=>{const blob=this.bytes(p,'png').then(v=>new Blob([v as BlobPart],{type:'image/png'}));try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);return '已複製圖片'}catch{return '瀏覽器不允許複製圖片；請改用輸出'}})}
  csv(p:Plot){return this.run(()=>{
   const files=this.host.curves(p).map(c=>({name:clean(c.name)+'.csv',bytes:new TextEncoder().encode('\ufeff'+curveCsv(c.name,p.kind==='xy'?c.xLabel??'X':'實部',p.kind==='xy'?c.yLabel??'Y':'虛部',c.points))}));
@@ -53,7 +53,7 @@ export class FigureOutput {
   return `已輸出 ${files.length} 條曲線的數據`;
  })}
  /** The browser writes the PDF: one page per chart, exactly as large as the figure, with real fonts and vector lines. */
- print(plots:readonly Plot[]):string{return this.sheets(plots.map((p,i)=>this.svg(p,'-print'+i)),this.page.widthMm,this.page.heightMm,plots.length===1?clean(plots[0].title):'圖表')}
+ print(plots:readonly Plot[]):string{return this.sheets(plots.map((p,i)=>this.svg(p,'-print'+i)),this.page.widthMm,this.page.heightMm,plots.length===1?clean(plots[0].title):'曲線圖')}
  private sheets(svgs:readonly string[],w:number,h:number,title:string):string{
   printSheets(title,`@page{size:${w}mm ${h}mm;margin:0}.b-print>div{width:${w}mm;height:calc(${h}mm - .4mm);overflow:hidden;break-after:page}.b-print>div:last-child{break-after:auto}.b-print svg{display:block;width:${w}mm;height:${h}mm}`,svgs.map(s=>{const d=el('div');d.innerHTML=s;return d}));
   return '在列印視窗選「另存為 PDF」，紙張就是圖的大小';
