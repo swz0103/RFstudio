@@ -9,7 +9,9 @@ const onward=new WeakMap<readonly Point[],boolean>();
 function rises(p:readonly Point[]):boolean{let is=onward.get(p);if(is===undefined){is=true;for(let i=0;i<p.length&&is;i++)is=i?p[i].x>=p[i-1].x:!Number.isNaN(p[i].x);onward.set(p,is)}return is}
 /** The points that draw the same picture as all of them: of each run of points in one column of the frame, the first, the last, the lowest and the highest. `across` tells
  * where an x stands in the frame and `has` whether the point has a place at all; what lies left or right of it counts as one column, so a small part of a long curve keeps all of its own points.
- * Points without a place break the line, and one of them is kept to say so. */
+ * Points without a place break the line, and one of them is kept to say so.
+ * Jugel, Jerzak, Hackenbroich and Markl, "M4", PVLDB 7(10), 2014, pp. 797-808, 10.14778/2732951.2732953: these four give the line without an error when
+ * a column is one pixel of the OUTPUT (theorem 2), so `column` has to follow the screen or the file. It is half a pixel here because lines have soft edges. */
 export function thin(p:readonly Point[],across:(x:number)=>number,has:(q:Point)=>boolean,left:number,right:number,column=.5):readonly Point[]{
  if(!(right>left)||!(column>0))throw Error('降採樣寬度錯誤');
  if(p.length<=DRAWN_WHOLE)return p;

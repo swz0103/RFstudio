@@ -22,7 +22,7 @@ export class FigureOutput {
  constructor(private readonly host:BenchHost){try{this.page=restorePage(JSON.parse(localStorage.getItem(MEMORY)??'null'))}catch{/* defaults */}}
  set(change:Partial<Page>){this.page={...this.page,...change};try{localStorage.setItem(MEMORY,JSON.stringify(this.page))}catch{/* holds until the page closes */}}
  svg(p:Plot,copy='',box:Pick<Page,'widthMm'|'heightMm'>=this.page):string{
-  const curves=this.host.curves(p),size=p.aspectRatio===undefined?arrange(p,curves,pageSize(p,{...this.page,...box})):undefined,svg=svgExport({...p,id:p.id+copy},curves,size,box.widthMm).replace('<svg ','<svg stroke-linejoin="round" ');
+  const curves=this.host.curves(p),size=p.aspectRatio===undefined?arrange(p,curves,pageSize(p,{...this.page,...box})):undefined,svg=svgExport({...p,id:p.id+copy},curves,size,box.widthMm,this.page.format==='png'?this.page.dpi:undefined).replace('<svg ','<svg stroke-linejoin="round" ');
   return this.page.clear?svg.replace(/(<rect width="\d+" height="\d+" fill=")#[0-9a-f]{6}/i,'$1none'):svg;
  }
  /** The box of the legend on paper: its size in millimetres, and what each side would be at the size of its names. */

@@ -369,9 +369,15 @@
         "packages/chart/extras.ts"
       ],
       "basis": [
-        "piecewise linear interpolation, first, last, lowest and highest point of each column of the frame, Smith reflection bilinear mapping; Kurokawa DOI 10.1109/TMTT.1965.1125964"
+        "piecewise linear interpolation, first, last, lowest and highest point of each column of the frame, Smith reflection bilinear mapping; Kurokawa DOI 10.1109/TMTT.1965.1125964",
+        "Jugel et al. DOI 10.14778/2732951.2732953, theorem 2 (four points per pixel column of the output)",
+        "Heckbert, Graphics Gems 1990, pp. 61-63 (1-2-5 steps and the decimals a step needs)",
+        "Cox DOI 10.1177/1536867x1801800116 (1, 1 3 and 1 2 5 as labels of a logarithmic axis)"
       ],
-      "evidence": [],
+      "evidence": [
+        "tests/unit/long-curve.test.cjs",
+        "tests/unit/axis-format.test.cjs"
+      ],
       "status": "software/visual regression, real data re-audit pending",
       "gap": "Do not treat visual regression as calibration accuracy."
     },

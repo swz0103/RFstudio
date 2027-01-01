@@ -54,7 +54,7 @@ function split(points:readonly Point[],{pale,breaks}:CurveDoubt):{sure:Point[];p
  return {sure,pale:rest};
 }
 /** With a `frame`, a long line keeps what can be seen between its sides. Symbols are exact unless an explicit sample count is requested. */
-export function renderCurve(points:Point[],style:TraceStyle,color:string,projectX:(x:number)=>number,projectY:(y:number)=>number,frame?:{readonly left:number;readonly right:number},doubt?:CurveDoubt):string {
+export function renderCurve(points:Point[],style:TraceStyle,color:string,projectX:(x:number)=>number,projectY:(y:number)=>number,frame?:{readonly left:number;readonly right:number;readonly column?:number},doubt?:CurveDoubt):string {
  validateTraceStyle(style);validatePointCount(points,style);
  const safeColor=/^#[0-9a-f]{6}$/i.test(color)?color:'#315d89';
  const display=style.display??'line',valid=(p:Point)=>Number.isFinite(p.x)&&Number.isFinite(p.y);
@@ -62,7 +62,7 @@ export function renderCurve(points:Point[],style:TraceStyle,color:string,project
  let result='',fewer=false;
  if(display!=='points'){
   const trace=(list:readonly Point[])=>{
-   const selected=frame?thin(list,projectX,p=>Number.isFinite(projectY(p.y)),frame.left,frame.right):list;let d='',open=false;if(selected!==list)fewer=true;
+   const selected=frame?thin(list,projectX,p=>Number.isFinite(projectY(p.y)),frame.left,frame.right,frame.column):list;let d='',open=false;if(selected!==list)fewer=true;
    for(const p of selected){const x=projectX(p.x),y=projectY(p.y);if(!Number.isFinite(x)||!Number.isFinite(y)){open=false;continue;}d+=(open?'L':'M')+svgCoordinate(x)+' '+svgCoordinate(y);open=true;}
    return d;
   };

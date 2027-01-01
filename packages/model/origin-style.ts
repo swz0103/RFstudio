@@ -2,6 +2,9 @@ import {appearancePreset,scientificAxes,type Appearance} from './appearance';
 import {defaults,type Plot,type Settings} from './plot';
 /** Origin-like default colour order: black, red, blue, green, magenta, olive, navy, violet, wine, teal. */
 export const originPalette=['#000000','#e00000','#0033cc','#008a00','#cc00cc','#808000','#000080','#7a00cc','#800000','#008080'] as const;
+/** Six colours that stay apart for every kind of colour vision: M. A. Petroff, "Accessible Color Sequences for Data Visualization", 2021, arXiv:2107.02270.
+ * Two of them, #f89c20 and #9c9ca1, are lighter than the 3:1 against white that the other sets keep, so it is a choice and not the usual one. */
+export const clearPalette=['#5790fc','#f89c20','#e42536','#964a8b','#9c9ca1','#7a21dd'] as const;
 /** Classic RF Studio order, kept for plots that use the classic appearance. */
 export const classicPalette=['#315d89','#b46d60','#548b78','#8568a6','#b18a3d','#287c9b'] as const;
 /** Workbench colours in fixed order; checked for colour-vision separation and contrast on white. */
