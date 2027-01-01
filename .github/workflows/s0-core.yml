@@ -261,7 +261,7 @@ jobs:
             -H "Authorization: Bearer $CF_TOKEN" \
             "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/pages/projects/$CF_PROJECT")
           test "$(jq -er 'select(.success == true) | .result.production_branch' <<< "$project")" = main
-          # Refuse to publish if an anonymous request can reach the existing site.
+          # The site itself is open to everyone; the addresses of single deployments stay behind the login.
           # Do not send the deployment credential to public website hosts.
           primary=$(jq -er '.result.subdomain' <<< "$project")
           existing=$(jq -er '.result.canonical_deployment.url' <<< "$project")
@@ -280,7 +280,6 @@ jobs:
             case "$location" in https://*.cloudflareaccess.com/cdn-cgi/access/login/*) ;; *) echo "Expected Cloudflare Access login redirect"; return 1;; esac
             echo "Anonymous request requires Cloudflare Access"
           }
-          check_access "https://$primary/"
           check_access "$existing"
       - name: Deploy exact verified bytes to configured Pages project
         env:
@@ -290,3 +289,15 @@ jobs:
           WRANGLER_SEND_METRICS: 'false'
         run: |
           npm exec --yes --package=wrangler@4.173.1 -- wrangler pages deploy site --project-name="$CF_PROJECT" --branch=main
+      - name: The open site serves this commit
+        env:
+          CF_PROJECT: ${{ vars.RF_PREVIEW_CF_PROJECT }}
+        run: |
+          set -euo pipefail
+          for try in $(seq 12); do
+            served=$(curl --silent --show-error --max-time 20 "https://$CF_PROJECT.pages.dev/revision.json" | jq -r .commit 2>/dev/null || true)
+            if [ "$served" = "$GITHUB_SHA" ]; then echo "Served without a login: $served"; exit 0; fi
+            sleep 10
+          done
+          echo "https://$CF_PROJECT.pages.dev does not serve $GITHUB_SHA without a login (last answer: ${served:-none})"
+          exit 1
