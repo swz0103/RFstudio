@@ -25,6 +25,7 @@ import hayden_lrrm
 import numpy as np
 import skrf as rf
 from public_data import urlopen
+from reference_published_tug import by_all_lines
 from skrf.calibration import NISTMultilineTRL
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -85,16 +86,27 @@ def taken(a):
     return (s[..., 0] + 1j * s[..., 1]).reshape(-1, 2, 2), np.array([bool(r and r['fine']) for r in a['rows']])
 
 
-def multiline(**more):
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore')
-        cal = NISTMultilineTRL([lines[0], opened, *lines[1:]], [1], LENGTHS, er_est=2.5, refl_offset=[0], **more)
-        cal.run()
+def multiline(lengths):
+    cal = NISTMultilineTRL([lines[0], opened, *lines[1:]], [1], lengths, er_est=2.5, refl_offset=[0])
+    cal.run()
     return cal
 
 
+# scikit-rf lets the first line alone set the transmission. Like the product, all of them do here.
+with warnings.catch_warnings():
+    warnings.simplefilter('ignore')
+    cal, relative_to_the_lines = by_all_lines(f, multiline, lines, LENGTHS)
+
+
+def relative_to_50(s, line):
+    """Pseudo-waves relative to the impedance of the lines, taken to 50 ohm."""
+    n = rf.Network(f=f, f_unit='hz', s=relative_to_the_lines(s), z0=np.stack([line, line], 1), s_def='pseudo')
+    n.renormalize(50, s_def='pseudo')
+    return n.s
+
+
 worst = lambda a, b, where: float(abs(a - b).max((1, 2))[where].max())
-held = multiline(z0_line=z_simulated, z0_ref=50).apply_cal(dut).s
+held = relative_to_50(dut.s, z_simulated)
 report = dict(revision=REV, points=len(f), from_hz=f[0], to_hz=f[-1], ohms=OHMS)
 
 # 1. LRM and LRRM.
@@ -108,9 +120,8 @@ for (method, second, lossless), got, bare in zip((('lrm', match, short), ('lrrm'
 
 # 2. The impedance of the lines. Williams and Marks: C = Re[gamma / (j w R) (1 + G) / (1 - G)] towards 0 Hz, G relative
 # to the lines; a + b w² is fitted with the weights that the best pair of lines gives.
-cal = multiline()
 loads = [match.s[:, p, p] for p in (0, 1)]
-gamma, corrected = cal.gamma, cal.apply_cal(match).s
+gamma, corrected = cal.gamma, relative_to_the_lines(match.s)
 each = [(gamma / (1j * w * OHMS) * (1 + corrected[:, p, p]) / (1 - corrected[:, p, p])).real for p in (0, 1)]
 turn = [abs(np.sin(gamma.imag * (a - b))) for i, a in enumerate(LENGTHS) for b in LENGTHS[:i]]
 weight = np.max(turn, axis=0)  # numpy squares it
@@ -122,7 +133,7 @@ at = abs(f - 10e9).argmin()
 impedance = gamma / (1j * w * line['farads'])
 report['lines'] = dict(farads_per_m=line['farads'], farads_per_m_worked_out_here=here, ohms=line['ohms'], ports=line['ports'],
                        ohms_at_10_ghz=float(impedance[at].real), simulated_at_10_ghz=float(z_simulated[at].real),
-                       fine_points=int(fine.sum()), difference_from_scikit_rf=worst(s, multiline(c0=line['farads'], z0_ref=50).apply_cal(dut).s, fine),
+                       fine_points=int(fine.sum()), difference_from_scikit_rf=worst(s, relative_to_50(dut.s, impedance), fine),
                        difference_from_simulated_impedance=worst(s, held, fine))
 for name, got in (('line_5.5mm', answer[3]), ('line_6.5mm', answer[4]), ('line_0.5mm', answer[5])):
     s, fine = taken(got)
@@ -139,8 +150,8 @@ for method, limits in (('lrm', {'5 GHz': .11, '20 GHz': .22}), ('lrrm', {'5 GHz'
     assert all(q['difference_from_multiline'][k] < v for k, v in limits.items()), (method, q)
     assert all(q['difference_from_multiline'][k] < q['without_the_inductance'][k] for k in ('20 GHz', '50 GHz')), (method, q)
 q = report['lines']
-assert abs(q['farads_per_m'] / here - 1) < 2e-3, q  # the two programs weight the lines in different ways
-assert q['fine_points'] >= 190 and q['difference_from_scikit_rf'] < .003 and q['difference_from_simulated_impedance'] < .01, q
+assert abs(q['farads_per_m'] / here - 1) < 1e-4, q  # the two programs weight the lines in different ways
+assert q['fine_points'] >= 190 and q['difference_from_scikit_rf'] < .002 and q['difference_from_simulated_impedance'] < .01, q
 assert abs(q['ohms_at_10_ghz'] / q['simulated_at_10_ghz'] - 1) < .01, q
 for name in ('line_5.5mm', 'line_6.5mm'):
     assert abs(report[name]['ohms'] / q['ohms'] - 1) < .01, (name, report[name])

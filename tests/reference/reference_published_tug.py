@@ -34,6 +34,14 @@ def shown_lengths(f,corrected_lines,lengths,gamma):
     # What the two directions of all lines have in common, apart from one factor each: the largest singular vector.
     shared=np.linalg.svd(both)[0][:,:,0];a=-np.angle(shared/shared[:,:1]);want=np.outer(beta,rel);turned=a+2*np.pi*np.round((want-a)/2/np.pi)
     found=beta@turned/(beta@beta);return lengths[0]+found*(found@rel)/(found@found)
+def by_all_lines(f,run,lines,lengths):
+    """A calibration whose transmission is set by the first line, `run(lengths)`, with the lengths that the lines show and with the
+    transmission that all of them set. Gives the calibration and its correction, both relative to the impedance of the lines."""
+    import skrf as rf
+    net=lambda s:rf.Network(f=f,f_unit='hz',s=s,z0=50)
+    first=run(lengths);found=shown_lengths(f,[first.apply_cal(l).s for l in lines],lengths,first.gamma)
+    cal=run(found);solved=[cal.apply_cal(l).s for l in lines]
+    return cal,lambda s:level(cal.apply_cal(net(s)).s,solved,found,cal.gamma)
 def published_tug(lines,reflect,dut,lengths,offset_from_ends,switch_terms,er_est):
     """The held-out device and the lines, both corrected, the propagation, and what was used."""
     # The author API defines offset from the thru MIDPOINT, while RF Studio

@@ -20,6 +20,7 @@ import hayden_lrrm
 import numpy as np
 import skrf as rf
 from public_data import urlopen
+from reference_published_tug import by_all_lines
 from skrf.calibration import NISTMultilineTRL
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -90,16 +91,18 @@ def boxes(correct):
     return left, np.linalg.solve(left @ device[0], seen[0])
 
 
-def network(s):
-    return rf.Network(f=f, s=s, z0=50, f_unit='hz')
+def multiline(lengths):
+    cal = NISTMultilineTRL([lines[0], opened, *lines[1:]], [1], lengths, er_est=2.5, refl_offset=[0])
+    cal.run()
+    return cal
 
 
 with warnings.catch_warnings():
     warnings.simplefilter('ignore')
-    cal = NISTMultilineTRL([lines[0], opened, *lines[1:]], [1], LENGTHS, er_est=2.5, refl_offset=[0])
-    cal.run()
+    # scikit-rf lets the first line alone set the transmission. Like the product, all of them do here.
+    cal, correct = by_all_lines(f, multiline, lines, LENGTHS)
     gamma = cal.gamma
-    trl = boxes(lambda s: cal.apply_cal(network(s)).s)
+    trl = boxes(correct)
 both = lambda n: (n.s[:, 0, 0], n.s[:, 1, 1])
 line_ohms = gamma / (1j * w * got['farads'])
 G = (50 - line_ohms) / (50 + line_ohms)  # (8)
@@ -155,7 +158,7 @@ out.mkdir(parents=True, exist_ok=True)
 print(json.dumps(report, indent=1))
 for method in ('lrm', 'lrrm'):
     # scikit-rf weights the lines in another way, which is all that is left.
-    assert report[method]['largest_difference_of_the_bound'] < .01 and abs(report[method]['seconds'] - report[method]['seconds_here']) < 2e-15, (method, report[method])
+    assert report[method]['largest_difference_of_the_bound'] < .005 and abs(report[method]['seconds'] - report[method]['seconds_here']) < 2e-15, (method, report[method])
 for method, q in report.items():
     assert q['points_below_20_percent'] >= 10 and all(v < 1 for v in q['largest_part_of_the_bound'].values()), (method, q)
 for method in ('trl 5.5 mm', 'trl 6.5 mm'):
